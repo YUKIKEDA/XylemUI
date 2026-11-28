@@ -25,9 +25,7 @@ public static class ThemeFollowApp
                     (ref text) =>
                     {
                         SystemAppearance read = system.Get();
-                        text.Write(
-                            $"OS: {read.Scheme}, high contrast {(read.HighContrast ? "on" : "off")}, accent {Hex(read.Accent)}"
-                        );
+                        text.Write($"OS: {read.Scheme}, high contrast {(read.HighContrast ? "on" : "off")}, accent {Hex(read.Accent)}");
                     }
                 ),
                 Text(
