@@ -17,7 +17,7 @@ namespace XylemUI.E2E;
 //                theme changes (weight, size, line height), first with the values it holds (a change of the colors alone), then
 //                with other values each pass (a change of the typography): the time of the setters, the leaves resolved and
 //                marked by a pass, and the layout pass after the change of the typography. The scene sets the values on the rows
-//                itself, so that the executable keeps no theme's tokens (IconCost reads FluentIcons alone).
+//                itself, not through a theme's tokens (the executable holds the Fluent theme since ThemeFollowCost, row TH1).
 internal static class TextStyleCost
 {
     private const string Word = "日本語のテキスト";
