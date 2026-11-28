@@ -553,17 +553,23 @@ internal static class ThemeFollowCost
             CheckLooks(expected);
         }
 
-        // The first button, a Standard one, has the background and the hovered background of the theme.
+        // Three buttons of the three kinds have the theme's looks: the first (Standard) its background and hovered background, the
+        // fifth (Primary) the brand background, and the last (Primary and disabled) the disabled background. Outside the timed
+        // windows, so the checks cost nothing measured.
         private void CheckLooks(FluentTheme theme)
         {
-            NodeVisual? visual = _tree.Nodes.GetRef(_buttons[0]).Visual;
+            NodeVisual? standard = _tree.Nodes.GetRef(_buttons[0]).Visual;
+            NodeVisual? primary = _tree.Nodes.GetRef(_buttons[4]).Visual;
+            NodeVisual? disabled = _tree.Nodes.GetRef(_buttons[Buttons - 1]).Visual;
             if (
-                visual is null
-                || visual.Background?.Color != theme.Colors.ColorNeutralBackground1
-                || visual.States?.Hovered?.Background?.Color != theme.Colors.ColorNeutralBackground1Hover
+                standard is null
+                || standard.Background?.Color != theme.Colors.ColorNeutralBackground1
+                || standard.States?.Hovered?.Background?.Color != theme.Colors.ColorNeutralBackground1Hover
+                || primary?.Background?.Color != theme.Colors.ColorBrandBackground
+                || disabled?.States?.Disabled?.Background?.Color != theme.Colors.ColorNeutralBackgroundDisabled
             )
             {
-                throw new InvalidOperationException("The change did not write the theme's looks to the first button.");
+                throw new InvalidOperationException("The change did not write the theme's looks to the standard, primary, and last buttons.");
             }
         }
 
