@@ -7726,7 +7726,7 @@ public static class Fluent
 - **C、描く時にトークンを引く:** ノードの塗りにトークンの番号を持ち、描く段で今のテーマの表から引く（Avalonia の `DynamicResource` や CSS の変数に近い）。描く段（`DrawNode`）のすべての塗りに、トークンかどうかの確認が入り、テーマを使わない木もその費用を払うので採らない（`.cursor/rules/perf.mdc`）。木を 1 度歩いて書き直す近い形（C'）は、切り替え 1 回が 1.2 ms で、B より 0.18 ms 短く、メモリはボタン 1 つに 320 バイト少なかった
 - **D、部分木を作り直す:** 切り替え 1 回は 12.5 ms で、3.6 MB を割り当てた。フォーカス、欄の文字、スクロールの位置などの状態も失う
 - 3 つの形（A・B・C'）の切り替えは 0 バイトで、ホバーのフレームは 4 つとも 0 バイトだった。ホバーのフレームの時間に、形の間の差は見えなかった
-- 計測の記録と場面（`benchmarks/XylemUI.E2E/ThemeFollowCost.cs`、`theme-follow`）は、ブランチ `spike/th1-theme-follow` にある。行 TH1 の実装の PR で main に入れ、本物の Theme.Fluent の部品で測り直して、記録を書き足す（上の「行 TH1 の手順」の 3）
+- 計測の記録（`docs/benchmarks/th1-theme-follow.md`）は、行 TH1 の 6 つ目の PR（#993）で main に入れた。spike の 4 つの形の場面は、ブランチ `spike/th1-theme-follow`（`a1cb375`）にだけある。main の `theme-follow` の場面（`benchmarks/XylemUI.E2E/ThemeFollowCost.cs`）は、本物の Theme.Fluent の部品で測り直したものである（上の「行 TH1 の手順」の 3）
 
 **確かめ方（行 TH1 の実装）:**
 
