@@ -5316,11 +5316,14 @@ internal interface IPlatformSettings
     TextEditingSettings TextEditing { get; }      // キャレットの点滅と幅、選択の色、キーボードの印、ドラッグの閾値（§4.9）
     IReadOnlyList<string> UiLanguages { get; }    // OS の優先言語の一覧（§4.11）
     bool Use24HourFormat { get; }                 // 24 時間表示（§4.11「24 時間表示の鍵」。行 LC2 の値を PR 5 で足した）
+    KeyboardRepeat KeyboardRepeat { get; }        // キーの繰り返しの遅れと間隔（RepeatButton の既定。行 B1、Issue #996。名前と形は §13.1「ボタンの組」の推奨）
     event Action<PlatformSettingsChanges>? Changed;   // SynchronousRenderGuard.RunOrDefer を通して上げる（§2.11.1）
 }
 
+internal readonly record struct KeyboardRepeat(TimeSpan Delay, TimeSpan Interval);   // 読めない OS は 300 ms と 100 ms
+
 [Flags]
-internal enum PlatformSettingsChanges : byte { None = 0, ReducesMotion = 1, TextEditing = 2, UiLanguages = 4, Use24HourFormat = 8 }
+internal enum PlatformSettingsChanges : byte { None = 0, ReducesMotion = 1, TextEditing = 2, UiLanguages = 4, Use24HourFormat = 8, KeyboardRepeat = 16 }
 
 // ウィンドウの段: 窓ごとに 1 つ。大きさは物理画素（§6.1.1）
 internal interface IPlatformWindow : IDisposable
@@ -7326,7 +7329,7 @@ Web の Radix UI / shadcn/ui と同じ考え方で、**振る舞いだけを持�
 **出す部品の範囲（D14 の Grill でオーナーが決定、Issue #169）:** 出す部品は、デスクトップのアプリでよく使う部品を網羅する。比べた 3 つ（Flutter 3.47.8、Avalonia 12.1.4、GPUI と zed v1.25.3 の `ui`）と WinUI 3 Gallery にあるかどうかで絞らない。部品は機能ごとに 1 つに数え、同じ機能の別名と見た目の違い（Flutter の `ElevatedButton`・`FilledButton`・`OutlinedButton`・`TextButton`、Material と Cupertino の対）は 1 つにする。
 
 - **一覧の元:** Flutter・Avalonia・zed の `ui` の本体（下の表の宣言は、それぞれのタグで読んだ）、WinUI 3 Gallery のページ（`microsoft/WinUI-Gallery` の `WinUIGallery/SampleSupport/Data/ControlInfoData.json`、コミット `6de91fecca`、19 の組で 126 ページ）、デスクトップのツールキット（Qt Widgets と Qt Quick Controls、WPF、Windows Forms、GTK 4、libadwaita）と Web の部品のライブラリ（MUI と MUI X、Ant Design、Radix Primitives、shadcn/ui、Fluent 2 の React、WAI-ARIA APG のパターン）の公式の一覧のページ。Apple の HIG の一覧は読めなかったので、元にしていない
-- **Primitives とテーマ:** 振る舞い（キーの操作、フォーカス、a11y の役と状態）を持つ部品は、`XylemUI.Primitives`（見た目なし）とテーマ（§13.2）の両方に置く。見た目だけの部品（Card、区切り線、InfoBadge、Chip の飾り、人のアイコン、重ねたアバター、在席の印、Skeleton、空の状態、結果の画面、数値の強調、時系列、キーと値の一覧、キーの表記）は、テーマだけに置く。Switch は、Primitive としては ToggleButton と同じ振る舞いなので、テーマが ToggleButton に被せる見た目にする（Avalonia の `ToggleSwitch` も `ToggleButton` の派生、`src/Avalonia.Controls/ToggleSwitch.cs` 19 行目）
+- **Primitives とテーマ:** 振る舞い（キーの操作、フォーカス、a11y の役と状態）を持つ部品は、`XylemUI.Primitives`（見た目なし）とテーマ（§13.2）の両方に置く。見た目だけの部品（Card、区切り線、InfoBadge、Chip の飾り、人のアイコン、重ねたアバター、在席の印、Skeleton、空の状態、結果の画面、数値の強調、時系列、キーと値の一覧、キーの表記）は、テーマだけに置く。Switch は、Primitive としては ToggleButton と同じ振る舞いである（Avalonia の `ToggleSwitch` も `ToggleButton` の派生、`src/Avalonia.Controls/ToggleSwitch.cs` 19 行目）。a11y の役は Primitives が持つ決まりなので、Primitives にも入口 `Switch` を置き、中身は ToggleButton で、役だけを Switch にする（B1・B2 の Grill の 1 巡目でオーナーが決定、Issue #860。下の「ボタンの組」）。テーマの Switch は、この入口に被せる見た目である
 - **時期:** 下の 12 の組の部品は、G1（§13.3）の前に入れる。組ごとにロードマップの 1 行（B1〜B12）とし、行ごとに Grill、設計の PR、実装の PR の順で進める。部品ごとの API とキーの表は、その行の Grill で決めて、この節に足す
 - **別の行にするもの:** 編集できる表（並べ替え、絞り込み、セルの編集、行のグループ、列の固定。行 DG1）、チャート（行 CH1）、予定表（行 SC1）、文書とコードの表示（行 DV1）、チャットの UI（行 CT1）は、部品 1 つでなく機能のまとまりなので、それぞれの行で Grill から始める。時期は G1 の後。ドッキング（パネルをドラッグして分け、タブにまとめる）は、比べた相手の本体にも WinUI 3 Gallery にも無いが、エディタ型のデスクトップのアプリに要るので、行 DK1 として G1 の後に Grill から始める。土台は、行 B3 の SplitView と Tabs、§7 のドラッグ＆ドロップである
 - **入れないもの:** タッチとモバイルが前提の形、Web のページに特有の形、用途の狭いもの、OS が持つ機能を包むもの、レイアウトの道具は入れない。一覧と理由は `docs/design-decisions.md`「デザインシステム / Gallery」
@@ -7334,7 +7337,7 @@ Web の Radix UI / shadcn/ui と同じ考え方で、**振る舞いだけを持�
 | 組（行） | 部品（**太字**は実装済み） |
 | --- | --- |
 | ボタン（B1） | Button、ToggleButton、RepeatButton、SplitButton、ToggleSplitButton、DropDownButton、HyperlinkButton、まとめたトグル（SegmentedButton）、ボタンの束（ButtonGroup）、副題付きのボタン、長押しで働くボタン |
-| 選ぶ（B2） | Checkbox、RadioGroup、Slider、範囲のスライダー、**Select**、Switch（テーマ）、評価（RatingControl）、色の選択（ColorPicker）、見本から選ぶ（SwatchPicker）、つまみ（Dial）、ツリーから選ぶ Select、多段の Select（Cascader）、2 つの一覧の間で移す（Transfer）、フォントの選択 |
+| 選ぶ（B2） | Checkbox、RadioGroup、Slider、範囲のスライダー、**Select**、Switch（Primitives の入口は行 B1 と B2a に共通の変更）、評価（RatingControl）、色の選択（ColorPicker）、見本から選ぶ（SwatchPicker）、つまみ（Dial）、ツリーから選ぶ Select、多段の Select（Cascader）、2 つの一覧の間で移す（Transfer）、フォントの選択 |
 | 入れ物（B3） | Tabs、Expander、Accordion（Expander の束）、SplitView と区切りのドラッグ、見出し付きの箱（GroupBox）、重ねて 1 つだけ見せる入れ物と切り替え（Stack と Switcher）、Stepper、Viewbox |
 | 一覧とデータ（B4） | ListBox（仮想化対応）、格子の一覧（GridView）、ツリー、表（列と見出し、読むだけ）、列のあるツリー、並べ替えのできる一覧、めくる一覧（FlipView）、チェックや切り替えの付いた行の一覧、列で階層を見せる一覧、プロパティの一覧（PropertyGrid）、設定の行 |
 | ナビゲーション（B5） | NavigationView、BreadcrumbBar、Pivot と SelectorBar（TabStrip）、PipsPager、PagerControl、ステータスバー、タイトルバー（HeaderBar）、タブの一覧（TabOverview） |
@@ -7444,7 +7447,7 @@ public sealed record SelectOptions<T>
   - 時間切れでは隠さない（Avalonia と GPUI。Flutter はタッチのときだけ 1.5 秒）
 - **置き場所:** 既定は、出すときのポインタの位置の 20 px 下（`PopupPlacement.AtPoint`）。Avalonia は既定がポインタの位置で、縦に 20 px ずらす（`ToolTip.cs` 42・54 行目）。GPUI もポインタの位置から (1, 1) に出す（`window.rs` 3816〜3817 行目）。Flutter は、アンカーの中心の 24 px 下に出す（`material/tooltip.dart` 389 行目）。はみ出したときの反転とスライドは §7.3 の「置き場所」のまま。`TooltipOptions.Placement` を渡したときは、ポインタでなくアンカーに対して置き、ポインタでもタッチとペンの長押しでも同じ場所に出す
 - **ポップアップの形:** Tooltip のポップアップは一時のポップアップ（`PopupOptions.IsTransient`、§7.3「入れ子」）である。フォーカスのスコープを積まず、開くときに兄弟のポップアップを閉じない。ほかのポップアップ（メニュー、Select、ダイアログ）が開くと閉じる。Tooltip はそれらの前置きの案内なので、開いたものの上に残さない。積むと、Tooltip が出ている間 Tab が空のスコープで回る。兄弟を閉じると、メニューの項目の Tooltip が、その項目のサブメニューを閉じる。Avalonia の Tooltip も、フォーカスを取らない（`ToolTip.cs` 435〜438 行目、`TakesFocusFromNativeControl = false`）
-- **フォーカスとタッチ:** キーボードのフォーカスでは出さない（3 つとも出さない）。タッチとペンの長押しで、待たずに出し、離したら隠す（GPUI の `div.rs` 3759〜3790 行目。Flutter も長押しで出す）。長押しは、タッチかペンの押下が、押した所から §7 の「タッチとペンのドラッグ」の閾値（18 論理画素）を超えて動かずに 500 ms 続くことで、Tooltip が自分で判定する（Flutter の `kLongPressTimeout` は 500 ms、`gestures/constants.dart` 29 行目。GPUI の `long_press_duration` も 500 ms、`gpui/src/gestures.rs` 138 行目）。Core の長押しの判定（`WindowInput.DragDrop.cs` 17 行目の 500 ms）は、ドラッグの元の上のタッチとペンの押下だけに働く DD1 の内部のもので、部品からは使えない。そこで Tooltip は自分の判定を持つ。行 B1 の長押しで働くボタンは Core の判定にそろえるので（Grill の 7 巡目でオーナーが決定、Issue #912）、2 つの部品が判定をどう共有するかは、行 B1 の設計で決める。Disabled のアンカーには出さない（Avalonia の `ShowOnDisabled` の既定は false、`ToolTip.cs` 76 行目）
+- **フォーカスとタッチ:** キーボードのフォーカスでは出さない（3 つとも出さない）。タッチとペンの長押しで、待たずに出し、離したら隠す（GPUI の `div.rs` 3759〜3790 行目。Flutter も長押しで出す）。長押しは、タッチかペンの押下が、押した所から §7 の「タッチとペンのドラッグ」の閾値（18 論理画素）を超えて動かずに 500 ms 続くことで、Tooltip が自分で判定する（Flutter の `kLongPressTimeout` は 500 ms、`gestures/constants.dart` 29 行目。GPUI の `long_press_duration` も 500 ms、`gpui/src/gestures.rs` 138 行目）。Core の長押しの判定（`WindowInput.DragDrop.cs` 17 行目の 500 ms）は、ドラッグの元の上のタッチとペンの押下だけに働く DD1 の内部のもので、部品からは使えない。そこで Tooltip は自分の判定を持つ。行 B1 の長押しで働くボタンは、自分の `Delay`（既定 3000 ms）を窓の時計で数え、Tooltip と判定を分け合わない。そのボタンの押下では Tooltip の長押しの判定を始めず、ボタンは押されている間、自分の Tooltip を出さない（Issue #996 でオーナーが決定。Grill の 7 巡目の「Core の判定にそろえる」を改めた。§13.1「ボタンの組」）。Disabled のアンカーには出さない（Avalonia の `ShowOnDisabled` の既定は false、`ToolTip.cs` 76 行目）
 - **Select の箱:** 箱はフォーカスでき、選ばれている値を `item(value)` で作って中に見せる。値が変わったら作り直す。値が `options` に無いときも、その値を `item` で見せる。箱は見た目を付けない（§13.1）。一覧が開いている間、フォーカスは一覧の行へ移るので、箱の `Focused` の見た目は消える。開いている箱は `.Open(PaintStyle)` で示す（§7.3「アンカーの Open」、行 P02d4）
 - **一覧の見た目（P02d2 の 2 つ目の PR で決めた）:** 一覧の行は、`item(option)` が作る要素そのもので、部品が包まない。行はフォーカスでき、使えない選択肢の行は Disabled なので、行の見た目はアプリが `item` の `.Hovered`・`.Focused`・`.Disabled` で付ける。箱の中の要素はフォーカスできないので、`.Focused` の見た目は出ない。一覧全体の見た目（背景・枠・余白）は `SelectOptions.Panel` で付ける。設計の最初の版の API では、アプリが一覧の背景も行の強調も付けられなかった。§13.1 のメニューは `panel` が見た目で、同じ考え方である
 - **閉じているときのキー**（Avalonia の `ComboBox.cs` 258〜292 行目。Windows の標準のコンボボックスも同じ）:
@@ -7511,6 +7514,189 @@ public static Element Label(Element content, Element target);              // co
 - **確かめ方:**
   - `XylemUI.Desktop.Tests`（文字を使うので Windows）: 相手の 4 つの種類、`Label` の押下、モーダルの中だけ、Alt が要ることと Ctrl+Alt、同じキーと使えないもの、欄にフォーカスがあるとき。メニューバーの選んだ状態に入る 2 つと抜ける 3 つ、キーの表の各行、ポインタの開閉と切り替え、Tab で止まらないこと
   - golden: 選んだ状態のメニューバーの 1 枚。開いたメニューバー（開いている項目を `Open` で強調）の 1 枚は、行 P02d4 で撮る
+
+**ボタンの組（行 B1。Grill は B1・B2 の 1 巡目（Issue #860）、7・10・11・13 巡目（Issue #912・#917・#918・#931）と Issue #996）:** §13.1「出す部品の範囲」の組 B1 の部品である。比べた版は Flutter 3.47.8、Avalonia 12.1.4、zed v1.25.3 で、Fluent v9 は microsoft/fluentui のコミット `1f59fc2`（§13.2「トークンの元」と同じ）である。決まった項には、決めた Issue を書く。「推奨（オーナーの確認待ち）」の項は、この設計の PR でオーナーに問うている勧めで、決まるまで実装しない。手元の `.repos/` で読めたのは Avalonia（`src/Avalonia.Controls`）、AccessKit、zed の `gpui` だけである。Fluent v9 の Button、Flutter の `material`、zed の `crates/ui`、WPF、WinUI、Qt、APG は web で読んだ。web で読んだファイルの行番号は取ってきた側が数えたものなので「行番号は要確認」と添え、実装の PR の前に、固定したコミットで数え直す。
+
+- **部品:** Button、ToggleButton、Switch の入口、RepeatButton、長押しで働くボタン、HyperlinkButton、DropDownButton、SplitButton、ToggleSplitButton、SegmentedButton は、振る舞いを持つので Primitives とテーマの両方に置く。ButtonGroup は見た目だけの部品としてテーマだけに置き、矢印で動くツールバーの振る舞いは行 B8 の CommandBar が持つ（Issue #912）。副題付きのボタン（Fluent 2 の CompoundButton）はテーマの部品で、副題の文字を `AccessibilityInfo.Description` に入れ、副題の葉を名前のたたみから外す（Issue #912）
+- **ほかの行で作るもの:** 動作（`IAction`）を指すボタン（WinUI の AppBarButton に当たる）は行 B8 の CommandBar で、Enter と Esc で働く既定のボタンと取り消しのボタン（`IsDefault`・`IsCancel`）は行 B7 の「ダイアログのボタンの並び」で作る（Issue #912）。絞り込みのチップは、この組の ToggleButton と SegmentedButton にテーマが被せる見た目、押せるカードは Button にテーマが被せる見た目である（Issue #931）
+- **Switch:** Primitives に入口を置く。中身は ToggleButton と同じで、a11y の役だけが Switch である。a11y の役は Primitives が持つ決まりだからである（B1・B2 の Grill の 1 巡目、Issue #860。上の「Primitives とテーマ」の文もこれに合わせて直した）
+
+```csharp
+// XylemUI.Primitives の Primitive に足す。推奨（オーナーの確認待ち）。Button は今のまま
+public static Element ToggleButton(Element content, Signal<bool> isChecked, Action? onClick = null);
+public static Element Switch(Element content, Signal<bool> isOn, Action? onClick = null);   // 中身は ToggleButton、役だけが Switch
+public static Element RepeatButton(Element content, Action onRepeat, RepeatButtonOptions? options = null);
+public static Element HoldButton(Element content, Action onActivated, Signal<double>? progress = null, HoldButtonOptions? options = null);
+public static Element HyperlinkButton(Element content, Action onClick);   // URI を受ける多重定義は行 PL2
+public static Element DropDownButton(Element content, Signal<bool> isOpen, Func<Element> popup, PopupOptions? options = null);
+public static Element SplitButton(Element content, Action onClick, Signal<bool> isOpen, Func<Element> popup, PopupOptions? options = null);
+public static Element ToggleSplitButton(Element content, Signal<bool> isChecked, Signal<bool> isOpen, Func<Element> popup, PopupOptions? options = null);
+public static Element SegmentedButton<T>(Signal<IReadOnlySet<T>> selected, IReadOnlyList<T> segments, Func<T, Element> segment, SegmentedButtonOptions<T>? options = null);
+
+public sealed record RepeatButtonOptions
+{
+    public TimeSpan? Delay { get; init; }      // 最初の繰り返しまで。null は OS のキーの繰り返しの遅れ（下の「RepeatButton」）
+    public TimeSpan? Interval { get; init; }   // 以後の繰り返しの間。null は OS のキーの繰り返しの間隔
+}
+
+public sealed record HoldButtonOptions
+{
+    public TimeSpan Delay { get; init; } = TimeSpan.FromMilliseconds(3000);   // 押してから働くまで（Qt の DelayButton の delay。Issue #996）
+}
+
+public sealed record SegmentedButtonOptions<T>
+{
+    public bool MultiSelect { get; init; }        // 既定は 1 つを選ぶ（Flutter の multiSelectionEnabled）
+    public bool AllowEmpty { get; init; }         // 既定は空を許さない（Flutter の emptySelectionAllowed）
+    public Func<T, bool>? Enabled { get; init; }  // null はすべて使える
+}
+```
+
+- **API の形（推奨（オーナーの確認待ち））:** 今ある部品の形にそろえる。値は両方向のシグナル（`Select<T>` と行 B2a）、ポップアップの中身は `Func<Element>`（`Menu`）、細かい設定は options の record（`TooltipOptions`）で受ける
+  - `isOpen` を引数で受けるのは、`Menu(anchor, isOpen, panel)` と同じ形である。Avalonia の `Button.Flyout` と WinUI の `DropDownButton.Flyout` は、開閉を部品の中に持つ。引数で受ければ、アプリが開閉を読み書きでき、§13.1 のメニューと同じ書き方になる
+  - SegmentedButton は、選んだものの集合を受ける。Flutter の `SegmentedButton<T>.selected` は `Set<T>` で（web で読んだ）、行 B4 も選択をキーの集合で持つ。1 つを選ぶ設定でも同じ集合で受ける
+  - 長押しで働くボタンの進み具合は、アプリが渡したシグナルに部品が書く。Qt の `DelayButton.progress` はプロパティである（doc.qt.io）
+  - 名前は `HoldButton` を勧める。Qt の名前は `DelayButton` である。`HoldButton` は押し続ける操作を名前で言い、RepeatButton の `Delay`（最初の繰り返しまでの遅れ）と同じ語が、別の意味で型の名前に入らない。代わりの案は Qt と同じ `DelayButton` である。決まった名前は §13.1 の表の「長押しで働くボタン」にも添える
+  - ToggleSplitButton は、WinUI と Avalonia にならって別の部品にする。主の操作が値を変えてからクリックを呼ぶ順は ToggleButton と同じで、Avalonia の `ToggleSplitButton.cs` 72〜81・111〜115 行目も同じ順である
+  - 引数の確かめ: null の中身、ハンドラ、シグナル、関数は `ArgumentNullException`。`RepeatButtonOptions` の `Delay`・`Interval` と `HoldButtonOptions.Delay` が 0 以下なら、init アクセサーで `ArgumentOutOfRangeException`（`SemanticsRange` と同じ）。`segments` が空か、同じ値を 2 つ持てば `ArgumentException`
+- **中身（推奨（オーナーの確認待ち））:**
+  - Primitives の部品は `Element content` だけを受ける（Radix の考え）。今の `Button(string, Action)` のような文字の多重定義は、ほかの部品にも同じく付ける
+  - テーマは、Fluent v9 の `icon` と `iconPosition`（`Button.types.ts` 11〜13・51〜55 行目。行番号は要確認）に当たる引数 `IconGlyph? icon` と `IconPosition`（`Before`・`After`）を、`Fluent.Button` などに足す
+  - アイコンだけのボタンは `Fluent.IconButton(IconGlyph icon, string label, Action onClick, ...)` にする。`label` は a11y の名前（`AccessibilityInfo.Name`）と Tooltip の両方になる。zed の `IconButton` の `tooltip` と Flutter の `IconButton.tooltip` も名前になる形で（web で読んだ）、名前の無いアイコンだけのボタンを型で作れなくする
+  - アイコンの大きさと、アイコンと文字の間は、下の寸法の表のトークンで決める。右から左に書く向きでは、アイコンの前後を行 P03b で入れ替える
+
+```csharp
+// XylemUI.Theme.Fluent に足す。推奨（オーナーの確認待ち）。ButtonAppearance の 3 つは決定（Issue #907、PR #929）
+public enum ButtonAppearance { Standard, Primary, Outline, Subtle, Transparent }
+public enum ButtonSize { Small, Medium, Large }           // 既定は Medium
+public enum ButtonShape { Rounded, Circular, Square }     // 既定は Rounded
+public enum IconPosition { Before, After }
+
+public static class Fluent
+{
+    public static Element Button(Element content, Action onClick, ButtonAppearance appearance = ButtonAppearance.Standard,
+        ButtonStyle? style = null, ButtonSize size = ButtonSize.Medium, ButtonShape shape = ButtonShape.Rounded,
+        IconGlyph? icon = null, IconPosition iconPosition = IconPosition.Before);
+    public static Element IconButton(IconGlyph icon, string label, Action onClick, ButtonAppearance appearance = ButtonAppearance.Standard,
+        ButtonStyle? style = null, ButtonSize size = ButtonSize.Medium, ButtonShape shape = ButtonShape.Rounded);
+    public static Element CompoundButton(Element content, string secondary, Action onClick, ButtonAppearance appearance = ButtonAppearance.Standard,
+        ButtonStyle? style = null, ButtonSize size = ButtonSize.Medium, IconGlyph? icon = null);
+    public static Element ButtonGroup(params ReadOnlySpan<Element> buttons);   // 見た目だけ。隣り合う角丸と枠をつなぐ
+    // ToggleButton・Switch・RepeatButton・HoldButton・HyperlinkButton・DropDownButton・SplitButton・ToggleSplitButton・SegmentedButton は、
+    // Primitives の同じ名前の部品の引数に、appearance・style・size・shape を足した形
+}
+```
+
+- **見た目の種類（決定。Issue #907、PR #929）:** `ButtonAppearance` に `Outline`・`Subtle`・`Transparent` を足す。色は Fluent v9 の `useButtonStyles.styles.ts` の別名のトークンで読む。outline は背景が `colorTransparentBackground*`、subtle は背景が `colorSubtleBackground*` でホバーの文字が `colorNeutralForeground2Hover`、transparent は背景が `colorTransparentBackground*` でホバーの文字が `colorNeutralForeground2BrandHover` である（outline は 140〜150 行目、subtle は 191〜241 行目、transparent は 242〜281 行目。行番号は要確認）
+- **大きさと形（推奨（オーナーの確認待ち））:** `ButtonSize`（Small・Medium・Large、既定は Medium）と `ButtonShape`（Rounded・Circular・Square、既定は Rounded）をテーマに足す。Fluent v9 は `size` と `shape` を持ち（`Button.types.ts` 19・58〜62・67〜69 行目。行番号は要確認）、zed は `ButtonSize` で 32・28・22・18・16 px を持つ（`button_like.rs` 455〜473 行目。行番号は要確認）。密度は大きさとは別の軸で、窓全体の値を縮める。Avalonia の Compact の辞書が `ButtonPadding` を縮めるのと同じ形である
+- **寸法:** Fluent v9 のボタンの寸法は次のとおりである（`useButtonStyles.styles.ts` の 17〜21 行目に余白の定数、291〜299 行目に small、307〜315 行目に large、502〜522 行目にアイコンだけ、524〜551 行目にアイコンの大きさ。行番号は要確認）
+
+  | | Small | Medium | Large |
+  | --- | --- | --- | --- |
+  | 縦の余白 | 3 px | 5 px | 8 px |
+  | 横の余白 | `spacingHorizontalS` | `spacingHorizontalM` | `spacingHorizontalL` |
+  | 最小の幅 | 64 | 96 | 96 |
+  | 文字 | `fontSizeBase200`・`lineHeightBase200` | `fontSizeBase300`・`lineHeightBase300` | `fontSizeBase400`・`lineHeightBase400` |
+  | アイコンだけの時の幅と余白 | 24、余白 1 px | 32、余白 5 px | 40、余白 7 px |
+  | アイコンの大きさ | 20 px | 20 px | 24 px |
+  | アイコンと文字の間 | `spacingHorizontalXS` | `spacingHorizontalSNudge` | `spacingHorizontalSNudge` |
+
+- **高さの置き場所（推奨（オーナーの確認待ち）。決まった形を変える）:** §13.2「高さの置き場所」は、部品の高さを `FluentSizes` の欄と密度ごとの値として足すと決めた（PR #929 のレビューの後）。この設計は、ボタンの高さを欄にせず、余白・行の高さ・枠の幅から決めることを勧める。Fluent のボタンは高さを直に持たず、この 3 つから決まる。テーマは Fluent の Web の値を写すので、余白と行の高さを持てば、高さは計算で Fluent と一致する（Medium は 5 + 20 + 5 + 枠 1 × 2 で 32）。高さの欄を別に持つと、文字の大きさを変えたアプリで、余白と高さが食い違う。`FluentSizes` には、アイコンだけのボタンの正方形の大きさ（24・32・40）を欄として密度ごとに足す。`Compact` の余白は、決まったとおり `FluentSpacing` の手で書く部分に足す（道具の出力は変えない）
+- **Compact の値（まだ決まっていない）:** WinUI の `DensityStyles/Compact.xaml` を microsoft-ui-xaml の固定したコミットで読んでから決める（下の「残っていること」の S1）。手がかりは、Avalonia の Compact の辞書（`src/Avalonia.Themes.Fluent/DensityStyles/Compact.xaml` 26 行目、master を web で読んだ。12.1.4 のタグで要確認）の `ButtonPadding` 6,4（標準は 8,5,8,6）と、WinUI の文書（learn.microsoft.com の「Spacing」）の、Compact の的を 32×32 epx（標準は 40×40）とする記述である。値を決めるまでは、`FluentTheme.Create` は `Compact` でも `Standard` の余白と大きさを使う（PR #929）
+- **疑似状態 Checked（Checked を疑似状態に足すことは決定、Issue #860。収め方は推奨（オーナーの確認待ち））:** `PseudoState` は 8 ビットを使い切っている（`src/XylemUI.Core/Input/PseudoState.cs`）。`UiNode` では、`IsAttached`・`RouteWatched`・`Pseudo`・`_textStyleBits` の 4 バイトが `Depth` の後の枠を埋めていて（`src/XylemUI.Core/Layout/UiNode.cs` 32〜53 行目）、2 バイトの欄を 1 つ足すとノードが 8 バイト大きくなり、上限の 592 を超える（52 行目のコメント。上限は `tests/XylemUI.Core.Tests/WindowInputTests.cs` 740 行目）
+  - 勧めは、`IsAttached` と `RouteWatched` を 1 バイトのビットにまとめて 1 バイトを空け、`Pseudo` を `ushort` にする形である。ノードの大きさは 592 のままで、Flutter の `WidgetState.selected` と Avalonia の `:checked` に並ぶ。ルートを監視する読みの時間が変わらないかを測る（下の S5）
+  - 採らない案: `PseudoState` を `ushort` にして欄をそのまま足す形（ノードが 600 になり、上限を上げる別の Issue が要る）と、Checked のビットを `UiNode` の外に置く形（ホバーと同じ描く段の経路で、別の表を引くことになる）
+  - Checked の見た目は、Open・DragOver と同じく `RareStyles` に参照で持つ（`src/XylemUI.Core/Layout/PaintStyle.cs` の `PseudoStyles.Rare`）。`PseudoStyles` の大きさ（上限 344 バイト、`WindowInputTests.cs` 744 行目）は変わらない。アプリは `.Checked(PaintStyle)` で付ける（`.Open(PaintStyle)` と同じ形）
+  - 重ねる順は、基本、Checked、Hovered、Pressed、Open、DragOver、フォーカスの 3 つ、Disabled である。Checked をホバーと押下の下に置くので、選んだボタンにもホバーと押した見た目が出る。Avalonia の ToggleButton の `:checked:pointerover` も同じ考え方である
+  - ToggleButton は、`isChecked` を読む Effect でビットを立て、同じ値から a11y の `SemanticsStates.Checked`（AccessKit の `toggled`）を書く
+- **押した時（推奨（オーナーの確認待ち））:** クリックは離した時（WinUI と Avalonia の `ClickMode.Release`）のままにし、`ClickMode.Press` と `Hover` は入れない。Flutter・GPUI・Fluent はどれも離した時に働き、WinUI と Avalonia も既定は Release である。押した時だけに働く部品はこの組に無く、RepeatButton は自分のタイマーを持つ
+- **RepeatButton（形は決定、Issue #912。時機は Issue #996 でオーナーが決定）:** 押している間、`onRepeat` を繰り返し呼ぶ。ポインタが外に出ても押している間は続け、1 回も繰り返さずに離せば 1 回呼ぶ（Avalonia の形）。Enter を押し続けた時は、OS のキーの繰り返し（Down の繰り返し）ごとに 1 回呼ぶ。タイマーは窓の時計（`TimeProvider`）の 1 つのタイマーで数え、UI スレッドへ送る。待つ間はフレームを回さない（Tooltip と同じ形）
+  - **既定の遅れと間隔（Issue #996）:** OS のキーの繰り返しの設定から取る。WPF の形である（dotnet/wpf の `RepeatButton.cs` 48〜51・75〜78・153〜175 行目。main を web で読んだ。コミットを固定して行番号は要確認）。最初の繰り返しまでは `(SPI_GETKEYBOARDDELAY + 1) × 250` ms（設定の 0〜3 で 250〜1000 ms）、以後の間隔は `SPI_GETKEYBOARDSPEED`（0〜31）を WPF の式で 400〜33 ms に写したものである。Enter を押し続けた時は OS の繰り返しに任せると決めたので（Issue #912）、ポインタでもキーでも同じ速さになる
+  - **OS の設定:** 行 PL1 の OS の設定のオブジェクト（§6.0 の `IPlatformSettings`）に、この 2 つの値を足す（Issue #996）。読めない OS は 300 ms と 100 ms を使う（Avalonia の既定、`src/Avalonia.Controls/RepeatButton.cs` 15〜22 行目）。WinUI の既定（`RepeatButton.Delay` と `Interval` は 250 ms と 250 ms、learn.microsoft.com）は採らない
+  - 推奨（オーナーの確認待ち）: 値は `IPlatformSettings.KeyboardRepeat`（遅れと間隔の 2 つの `TimeSpan` の組 `KeyboardRepeat`。§6.0 の一覧に書いた）とし、変わった時の印 `PlatformSettingsChanges.KeyboardRepeat` を足す。Windows は `WM_SETTINGCHANGE` で読み直す（どの `wParam` で届くかは S7 で確かめる）。部品は押した時に値を読み、押している間に設定が変わっても次の押下から使う。ヘッドレスは OS を読まず、`HeadlessOptions` の値（既定は 300 ms と 100 ms）を使う
+  - `RepeatButtonOptions` の欄に値があれば、OS の設定より勝つ
+- **トグルの状態（決定、Issue #912。残りの 1 つは推奨（オーナーの確認待ち））:** ToggleButton は `Signal<bool>` を両方向でつなぎ、3 つ目の状態は持たない（Checkbox が持つ）。押すと値を変えてからクリックを呼ぶ（Avalonia の順）。勧めは、アプリが `isChecked` を書き換えた時にはクリックを呼ばないことである。値の変化はシグナルで見え、クリックは利用者の操作だけで呼ぶ。Avalonia の `IsCheckedChanged` は、どちらの変更でも出る（`ToggleSplitButton.cs` 88〜90 行目）が、XylemUI ではそれに当たるものはシグナルである
+- **DropDownButton と SplitButton（決定、Issue #912）:** 中身はメニューに限らず任意のポップアップ（§7.3 の `Popup`）である。開いている時にアンカーを押すと、閉じるだけで開き直さない（メニューバーの規則と同じ）。SplitButton は Tab で 1 回だけ止まり、主の操作は Enter と Space、ポップアップは F4・Alt+Down・Down で開く。F4 と Alt+Down は、離した時に働く Avalonia と違い、XylemUI の Select と同じく押した時に働く。ポインタでは、主の部分を押すと主の操作、開く部分（矢印）を押すと開閉である
+- **SplitButton と ToggleSplitButton の a11y（決定、Issue #917・#918。親の名前と役は推奨（オーナーの確認待ち））:**
+  - 開閉を持つ親の節の子に、主の操作のボタン（Invoke）を置く。AccessKit は開閉を持つ節に Invoke を付けない（`accesskit_consumer` 0.39.1 の `accesskit_consumer/src/node.rs` 661〜668 行目の `supports_expand_collapse` と 670〜685 行目の `is_invocable`）。上流が 1 つの節に両方を許したら、親の節に Invoke を付けて 1 つに戻す（行 AX2）
+  - ToggleSplitButton の子は `toggled` を持つので、Invoke でなく Toggle になる。Avalonia の `ToggleSplitButtonAutomationPeer` は Toggle と ExpandCollapse を持ち、Invoke も継ぐ。XylemUI の 2 つの節でも Toggle と ExpandCollapse が UIA に出るので、主の操作は支援技術から呼べる
+  - 勧めは、親の節を役 Button に開閉を付けたものにし、名前は子からたたむことである。UIA の「SplitButton Control Type」のページの木では、親の名前は主のボタンの文字と同じである。親の説明（Description）には、下の「組み込みの文言」の 1 つを入れる
+  - 2 つの節の並べ方と、ToggleSplitButton の Toggle と ExpandCollapse は、Narrator で確かめる（決定、下の S4）
+- **「フォーカスは取れるが Tab では止まらない」印（印を足すことは決定、Issue #860。名前と細部は推奨（オーナーの確認待ち））:**
+  - 名前は `.TabStop(bool)` を勧める。Avalonia の `IsTabStop`、GPUI の `tab_stop` に当たり、Flutter は `FocusNode.skipTraversal` である。`.TabStop(false)` のノードは、押下、矢印のキー、`Element.Focus()` でフォーカスを取り、Tab と Shift+Tab の順（§7.1）では飛ばされる。採るなら §7.1 の Tab の順の文にこの例外を書く
+  - SegmentedButton の中で Tab が止まる項目は、1 つを選ぶ設定では選ばれた項目（APG の radio group。選ばれた項目が無ければ最初の使える項目）、複数を選ぶ設定では最後にフォーカスした項目、無ければ最初の使える項目（APG の toolbar）である
+  - 1 万個のノードの木で、Tab の時間を前後で測る（決定、Issue #860）
+- **使えないがフォーカスできる（推奨（オーナーの確認待ち））:** Core に `.FocusableWhenDisabled()` を足すことを勧める。WinUI は `Control.AllowFocusWhenDisabled`、Fluent v9 は `disabledFocusable`（`Button.types.ts` 35〜41 行目。行番号は要確認）を持ち、Avalonia・Flutter・zed は持たない。テーマが写す Fluent が持ち、APG の toolbar と menu も、使えない項目にフォーカスできることを勧める（web で読んだ）
+  - 付けたノードは、Disabled の見た目と a11y の Disabled を持ち、フォーカスと Tab を受け、クリックとキーの操作のハンドラは呼ばない
+  - 採るなら、§7「Disabled（K1b）」の「Disabled のノードはフォーカスできない」の隣に、この例外を書く。採らないなら、その理由を `docs/design-decisions.md` に書く
+- **キー（決定、Issue #912。一部は推奨（オーナーの確認待ち））:** 一点のキーはキーマップの行と動作に、押して離すキーは部品のハンドラにする（KM2 の規則）。キーは、ボタンの今のキーと同じく修飾キーの無いものだけを受ける（§7「ボタンのキー（K1b）」）。Shift などの付いたキーは部品が受けず、先へ流す
+
+  | 部品 | キー | すること | 置き場所 |
+  | --- | --- | --- | --- |
+  | Button・ToggleButton・Switch・HyperlinkButton | Enter・Space | §7「ボタンのキー（K1b）」のまま。ToggleButton と Switch は値を変えてからクリックを呼ぶ | 部品のハンドラ（今のまま） |
+  | RepeatButton | Space | Down で押し、タイマーを始める。Up で止め、1 回も繰り返していなければ 1 回呼ぶ | 部品のハンドラ |
+  | RepeatButton | Enter | Down とその繰り返しごとに 1 回呼ぶ | 部品のハンドラ |
+  | 長押しで働くボタン | Space | Down で進み始め、Up で、働く前なら 0 に戻る | 部品のハンドラ |
+  | DropDownButton | Enter・Space | 開閉する（ボタンのクリック） | 部品のハンドラ |
+  | DropDownButton | Down・Up | 押した時に開く（決定）。Down は最初の項目に、Up は最後の項目にフォーカスする（Up の行き先は推奨。メニューバーの規則と同じ） | キーマップの行 |
+  | SplitButton・ToggleSplitButton | Enter・Space | 主の操作 | 部品のハンドラ |
+  | SplitButton・ToggleSplitButton | F4・Alt+Down・Down | 押した時に開く | キーマップの行 |
+  | SegmentedButton | 左右と上下の矢印 | 次と前の使える項目へ動き、端では反対の端へ回る。1 つを選ぶ設定では、動いた項目を選ぶ（APG の radio group）。複数を選ぶ設定では動くだけで、Space で選び外しする（APG の toolbar）。左右は右から左に書く向き（P03b）で入れ替える | キーマップの行 |
+
+  - 長押しで働くボタンの Enter は、推奨（オーナーの確認待ち）として受けない。押し続けの判定には Down と Up の 2 つの時点が要り、Enter は Down とその繰り返しでクリックする今の形と合わないからである。Qt のボタンのキーの扱いは読んでいない（要確認）
+  - **HyperlinkButton の Space（推奨（オーナーの確認待ち））:** APG の link は Enter だけを書き、Space を書かない（w3.org の APG の「Link」の頁）。WinUI と Avalonia の `HyperlinkButton` は Button の派生なので、Space でも働く（Avalonia の `HyperlinkButton.cs` は `Button` を継ぐ）。勧めは、デスクトップの 2 つに合わせて Space でも働かせることである
+- **アクセスキー（推奨（オーナーの確認待ち））:** 中身の `AccessText` が何をするかを部品ごとに決め、`ButtonHost` と同じ形の相手を部品ごとに登録する（§13.1「窓全体のアクセスキーの相手」）。ToggleButton と Switch は値を変える。SplitButton と ToggleSplitButton は主の操作をする。DropDownButton は開いて、ポップアップの最初の項目にフォーカスする。SegmentedButton は、その項目を選んでフォーカスする。HyperlinkButton と RepeatButton はクリックする（RepeatButton は 1 回呼ぶ）。長押しで働くボタンは、支援技術の Invoke と同じくすぐに働く
+- **a11y の役と状態（役は決定、Issue #912。DropDownButton の扱いは推奨（オーナーの確認待ち））:**
+
+  | 部品 | 役 | 状態とパターン |
+  | --- | --- | --- |
+  | Button・RepeatButton | Button | Invoke |
+  | ToggleButton | Button | Checked（AccessKit の `toggled`）。UIA は Toggle |
+  | Switch | Switch | Checked |
+  | 長押しで働くボタン | Button | Invoke はすぐに働く（決定）。進み具合は a11y に出さない |
+  | HyperlinkButton | Hyperlink | Invoke |
+  | DropDownButton | Button | 開閉はポップアップのアンカーとして疑似状態 `Open` から読む（§4.4.1） |
+  | SplitButton・ToggleSplitButton | 上の 2 つの節 | 親は開閉、子は Invoke か Toggle |
+  | SegmentedButton | 1 つを選ぶなら RadioGroup と RadioButton、複数なら Toolbar と、Checked を持つ Button | — |
+
+  - DropDownButton は、アンカーとして開閉を持つので、AccessKit の `is_invocable` が Invoke を外し、UIA には ExpandCollapse だけが出る（`accesskit_consumer/src/node.rs` 670〜685 行目）。WinUI の DropDownButton は Button の peer を継ぐので Invoke も持つ。主の操作が開閉なので、勧めはこのまま受けることである。上流への頼みは、SplitButton と同じ issue にまとめる（行 AX2）
+  - 調べ物は `has_popup` を DropDownButton に付ける形を書いたが、Core の `SemanticsStates` には has_popup に当たる状態が無い。勧めは、B1 では足さず、上のアンカーの開閉で出すことである。UIA の側に has_popup の写し先があるかは読んでいない（要確認）
+  - アイコンだけのボタンの名前は、上の「中身」の `label` である
+- **組み込みの文言（行 LC4 の辞書に足すことは決定、Issue #910。中身は推奨（オーナーの確認待ち））:** `PrimitiveStrings` に足すのは 1 つで、SplitButton・ToggleSplitButton・DropDownButton の開く部分の説明である。英語は Flutter の `MaterialLocalizations.showMenuTooltip`（"Show menu"、web で読んだ）を、同じ意味の文として取る。SplitButton の親の節の説明に入れ、名前は子からたたむ。WinUI の 2 つ目の部分の `AutomationProperties.Name` のキーと英語の文は、検索の結果では「More options」とされるが確かめていない（S3）。長押しで働くボタンの「押し続けて〜」の案内は、上流に対応する文が無いので持たず、アプリの文に任せる
+- **focus-visible の残りの 2 つ（推奨（オーナーの確認待ち）。外側の線は決まった文を変える）:** §13.2「TH1 のボタンの値」は、Fluent の focus-visible（`useButtonStyles.styles.ts` 105〜114 行目）のうち残りの 2 つ、枠の内側の 1 px の影と外側の 2 px の透明な `outline` を、行 B1 が足すと書いた（PR #950 のレビュー）
+  - 内側の 1 px（枠と同じ色）は足す。`PaintStyle` に、レイアウトを変えない内側の輪（色と幅）の欄を足す形を勧める。§11.6 の Invariant 14（疑似状態の変化はレイアウトを無効化しない）は保たれる。`PaintStyle` の上限 104 バイト（`tests/XylemUI.Core.Tests/WindowInputTests.cs` 741 行目）の内に収まるかを測る
+  - 外側 2 px の透明な `outline` は、足さないことを勧める。Fluent の Web がこれを置くのは、forced-colors のブラウザが透明の線を見える色で描くためである。XylemUI のハイコントラストは、`colorStrokeFocus2` を OS の `Highlight` に当てたトークンで描き、透明の線を色に変える仕組みを持たない。どのテーマでも何も描かない線なので、Core の `outline` は要らない。採るなら、その理由を `docs/design-decisions.md` に書き、§13.2 の文を直す
+- **ハイコントラストの上書き（推奨（オーナーの確認待ち））:** Fluent の Web のボタンの forced-colors の上書き 5 つを写すことを勧める。base（83〜101 行目）はホバーと押した時に背景を `HighlightText`、枠と文字を `Highlight` にする。primary（168〜185 行目）は平常で背景 `Highlight`、文字 `HighlightText` にし、ホバーで入れ替える。subtle（225〜240 行目）と transparent（271〜280 行目）はホバーの文字を `Highlight` にする。disabled（373〜405 行目）は `ButtonFace` の上に `GrayText` である（行番号は、§13.2 が TH1 で読んだ 83〜100・168〜185・371〜405 行目と少し違うので、要確認）。TH1 のトークンのままでは、`Primary` のホバーが `Highlight` の上の `ButtonText` になり、平常と見分けにくい。写し方は、`ButtonLooks` の `HighContrast` の時だけの値にし、`FluentColors` の欄（OS の 8 色）から引く。トークンの道具は変えない
+- **`ButtonStyle` に足す欄（推奨（オーナーの確認待ち））:** `Checked`（`PaintStyle?`、ToggleButton と SegmentedButton）と `IconColor`（`Color?`）だけを足す。余白と大きさの欄は足さない。Flutter の `ButtonStyle` は padding と size を持つが、XylemUI ではレイアウトの値を部品の Effect が書くので、アプリは `ButtonSize` で選ぶ。ToggleButton などの部品ごとに record を分けず、`ButtonStyle` を共有する
+- **長押しで働くボタン（形は決定、Issue #912。判定は Issue #996 でオーナーが決定）:** Qt の `DelayButton` の形である。押している間、進み具合 0〜1 のシグナルを書き、1 になったら `onActivated` を呼び、途中で離すと 0 に戻る。支援技術からの Invoke は、待たずにすぐに働く（Issue #912）
+  - **判定（Issue #996）:** 部品が自分の `HoldButtonOptions.Delay`（既定 3000 ms、Qt の `DelayButton.delay` の既定。doc.qt.io）を、窓の時計（`TimeProvider`）で数える。Grill の 7 巡目は Core の長押しの判定（`WindowInput.DragDrop.cs` 17 行目の 500 ms）にそろえると決めていたが、その判定はドラッグの元の上のタッチとペンだけに働く手振りの閾値で、マウスと Space でも押し続けるこの部品とは意味が違うので、Issue #996 で改めた
+  - **Tooltip（Issue #996）:** Tooltip と判定を分け合わない。部品は、自分が押されている間、自分の Tooltip を出さない。同じアンカーの Tooltip は、タッチとペンの長押しの 500 ms で出るので（§13.1 の Tooltip の「フォーカスとタッチ」）、長押しで働くボタンの押下では Tooltip の長押しの判定を始めない
+  - 推奨（オーナーの確認待ち）: 押すのは、左ボタン、タッチ、ペン、Space である。進み具合は押した時刻からの経過を `Delay` で割った値で、押している間はフレームごとに書く（§2.14 の動きと同じく、押している間だけフレームを回す）。1 になったら `onActivated` を 1 回だけ呼び、離すまで 1 のまま、離すと 0 に戻る。Qt の `DelayButton` は働くと checked になるが（doc.qt.io）、XylemUI の部品は押している間だけの状態にし、値を残したいアプリは ToggleButton を使う。タッチとペンの押下が §7「タッチとペンのドラッグ」の閾値（18 論理画素）を超えて動いたら、囲むスクロールの箱が取り、部品は 0 に戻る。ドラッグの元の中に置いた時は、§7 の規則どおり中の部品（このボタン）が勝つ。ポインタが外に出た時の扱いは、Qt の実装を読んで決める（要確認）
+  - 推奨（オーナーの確認待ち）: テーマは進み具合を、背景の上に左から進み具合の幅だけブランドの色（`colorBrandBackground`）の帯で描く。帯はノードの描く関数（`.Draw`）で描き、レイアウトを変えない
+- **測ること（設計の PR と実装の PR。`bench` の規則のとおり、NativeAOT の Release で交互に 3 回以上、各側の最良）:**
+  1. `OnActionsOf<T>` を公開する前後の NativeAOT の sample の大きさ（ILC の map。決定、Issue #912）
+  2. キーマップの行を足す前後の `input` と `keymap` の時間（決定、Issue #912）
+  3. RepeatButton と長押しで働くボタンを押している間のフレームの割り当て 0（窓の総数で読む。RepeatButton は決定、Issue #912）
+  4. 1 万個のノードの木の Tab の時間（`.TabStop` の前後。決定、Issue #860）
+  5. `UiNode`・`PseudoStyles`・`PaintStyle` の大きさ（Checked と内側の輪の後。ノードの大きさは決定、Issue #860）
+  6. 1,000 個の `Fluent.Button`・`ToggleButton`・`SplitButton` を作る時間と割り当てと、生きている Scope（`theme-follow` の場面を広げる）
+  7. ホバーのフレームの時間と割り当て 0（Checked のビットの前後。決定、Issue #860）
+  8. 密度の切り替え 1 回の時間とバイト（高さと余白の値が入った後）
+  9. SegmentedButton の矢印のフレームの割り当て 0
+- **残っていること（実装の前に読んで確かめる）:**
+  - S1: WinUI の `DensityStyles/Compact.xaml` と標準の値（`ButtonPadding`、`ControlContentThemeFontSize`、Compact の高さ）を、microsoft-ui-xaml の固定したコミットで読む。raw の URL を 2 つ試したが、どちらも 404 だったので、リポジトリの中の道のりから探す
+  - S2: WinUI の `RepeatButton` が、ポインタが外に出た時に止まるかを読む。決まった形は Avalonia の「続ける」である
+  - S3: WinUI の SplitButton の 2 つ目の部分の `AutomationProperties.Name` のキーと英語の文
+  - S4: Narrator で、SplitButton の 2 つの節と、ToggleSplitButton の Toggle と ExpandCollapse を確かめる（行 B1 の文の残りの 1）
+  - S5: `IsAttached` と `RouteWatched` を 1 バイトにまとめた時に、`UiNode` が 592 のままか、ルートを監視する読みの時間が変わらないかを測る
+  - S6: Fluent v9 の `useButtonStyles.styles.ts`（`1f59fc2`）と `Button.types.ts` の行番号を、固定したコミットで数え直す
+  - S7: `SPI_GETKEYBOARDDELAY` と `SPI_GETKEYBOARDSPEED` の読み方と、変わった時に届く `WM_SETTINGCHANGE` の `wParam`（`SPI_SETKEYBOARDDELAY`・`SPI_SETKEYBOARDSPEED`）を確かめる。WPF の式の行も、固定したコミットで読み直す
+- **確かめ方:**
+  - `XylemUI.Primitives.Tests`: 部品ごとのキーの表の各行、アプリが値を書いた時にクリックを呼ばないこと、開いている時のアンカーの押下が閉じるだけなこと、RepeatButton の遅れと間隔と、繰り返す前に離した時の 1 回（`TestTime`）、長押しで働くボタンの進み具合と途中で離した時の 0 と Invoke、押している間に Tooltip が出ないこと、SegmentedButton の 3 つの設定と Tab で止まる項目、`.TabStop(false)` のノードが押下でフォーカスを取り Tab で飛ばされること、a11y の木（SplitButton の 2 つの節、ToggleButton の Checked、SegmentedButton の役）
+  - `XylemUI.Desktop.Tests`（文字を使うので Windows）: アクセスキーの部品ごとの相手。OS のキーの繰り返しの設定を読む写し
+  - `XylemUI.Theme.Fluent.Tests`: 見た目の種類・大きさ・形の値、`Compact` の余白、ハイコントラストの上書き（採った時）、`ButtonStyle` の欄が勝つこと
+  - golden: 見た目の種類 5 つと大きさ 3 つと、ToggleButton の Checked、SplitButton、SegmentedButton を、明・暗・ハイコントラストで（WARP）
+  - 費用（`XylemUI.E2E`）: 上の「測ること」
 
 ### 13.2 XylemUI.Theme.Fluent
 

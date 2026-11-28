@@ -744,6 +744,9 @@ Decision（Grill の 10 巡目、Issue #917）:
 Decision（Grill の 11 巡目、Issue #918）:
   2 つの節は、開閉を持つ親の節の子に、主の操作（Invoke）のボタンを置く形にする。上流が 1 つの節に両方を許したら、親の節に Invoke を付ける。
 
+Decision（Issue #996）:
+  RepeatButton の既定の遅れと間隔は、WPF と同じく OS のキーの繰り返しの設定（`SPI_GETKEYBOARDDELAY`・`SPI_GETKEYBOARDSPEED`）から取り、読めない OS は 300 ms と 100 ms を使う。長押しで働くボタンは、自分の `Delay`（既定 3000 ms）を窓の時計で数え、Tooltip と判定を分け合わず、押されている間は自分の Tooltip を出さない。
+
 Reason:
   動作を今受けられるかを、Flutter（`Action.isEnabled`、3.47.8 の `packages/flutter/lib/src/widgets/actions.dart` 267 行目）と Avalonia（`ICommand.CanExecute`、12.1.4 の `src/Avalonia.Controls/Button.cs` 205・371 行目が読む）は、どのパッケージの部品にも公開する。B1 の部品だけが内部の口を使うと、ほかのパッケージの部品は同じ部品を同じ費用で作れない。
 
@@ -762,6 +765,10 @@ Rejected:
   - SplitButton の a11y を、開閉を持つ 1 つの節にする（7 巡目の形）（`accesskit_consumer` 0.39.1 は開閉を持つ節に Invoke を付けない（`accesskit_consumer/src/node.rs` 661〜668 行目の `supports_expand_collapse`、670〜685 行目の `is_invocable`）。支援技術から主の操作を呼べない。UIA の「SplitButton Control Type」のページは Invoke と ExpandCollapse の両方を Required にしている。Grill の 10 巡目、Issue #917）
   - 上流が 1 つの節に Invoke と ExpandCollapse を許すまで、SplitButton を出さずに待つ（Chromium も同じ規則で（`ui/accessibility/ax_node_data.cc` の `AXNodeData::IsInvocable`、コミット `0272ce59`）、上流がいつ変わるかは決まっていない。2 つの節なら今の AccessKit で両方の操作を出せる。同じ Grill）
   - SplitButton の 2 つの節を兄弟に並べる（UIA の「SplitButton Control Type」のページ（Microsoft Learn、2025-07-14 の版）の木は、1 つの SplitButton の節が Invoke と ExpandCollapse を持ち、その下に Button を 1 つか 2 つ置く形で、兄弟の 2 つの節は文書の形ではない。親と子なら、上流が両方を許した時に親へ Invoke を付けるだけで文書の形になる。Grill の 11 巡目、Issue #918）
+  - RepeatButton の既定の遅れと間隔を、Avalonia と同じ決まった 300 ms と 100 ms にする（7 巡目の形。Avalonia 12.1.4 の `src/Avalonia.Controls/RepeatButton.cs` 15〜22 行目）（Enter を押し続けた時は OS のキーの繰り返しに任せると決めたので、ポインタとキーで繰り返しの速さがずれる。WPF は OS のキーの繰り返しの設定から取る（dotnet/wpf の `RepeatButton.cs`。行番号は固定したコミットで要確認）。300 ms と 100 ms は、設定を読めない OS の値として残す。Issue #996）
+  - RepeatButton の既定を WinUI と同じ 250 ms と 250 ms にする（learn.microsoft.com の `RepeatButton.Delay`・`Interval`）（上と同じく、Enter の繰り返しとずれる。Issue #996）
+  - 長押しで働くボタンの判定を、Core の長押しの判定（`src/XylemUI.Core/Input/WindowInput.DragDrop.cs` 17 行目の 500 ms）にそろえる（7 巡目の形）（その判定はドラッグの元の上のタッチとペンだけに働く、手振りを見分ける閾値で、マウスと Space でも押し続ける部品とは意味が違う。Qt の `DelayButton` の `delay` の既定は 3000 ms である（doc.qt.io）。Issue #996）
+  - 長押しで働くボタンと Tooltip が、1 つの長押しの判定を分け合う（Tooltip の判定はタッチとペンの 500 ms、ボタンの判定はどのポインタと Space でも 3000 ms で、数える長さも働く入力も違う。ボタンは押されている間、自分の Tooltip を出さない。Issue #996）
 
 ---
 
