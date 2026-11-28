@@ -1,3 +1,4 @@
+using System.Runtime.CompilerServices;
 using XylemUI.Text;
 
 namespace XylemUI;
@@ -24,6 +25,15 @@ internal readonly record struct TextStyleKey(FontRequest Font, float Size, TextL
     public static TextStyleKey Of(in TextStyle style) => new(style.Font, style.Size, style.Language, style.LineHeight);
 
     /// <summary>
+    /// Returns whether two keys are the same, field by field as <see cref="Compare"/> reads them (design §3.2, row T15): a
+    /// <see cref="float.NaN"/> size or line height is the same as another <see cref="float.NaN"/>.
+    /// </summary>
+    /// <param name="a">The one key.</param>
+    /// <param name="b">The other key.</param>
+    /// <returns><see langword="true"/> when every field is the same.</returns>
+    public static bool Same(in TextStyleKey a, in TextStyleKey b) => SameFields(in a, b.Font, b.Size, b.Language, b.LineHeight);
+
+    /// <summary>
     /// Returns what writing a style over a key and a color changes, in one comparison (design §3.2, row T15).
     /// </summary>
     /// <param name="key">The key there.</param>
@@ -35,13 +45,18 @@ internal readonly record struct TextStyleKey(FontRequest Font, float Size, TextL
     /// </returns>
     public static TextStyleChange Compare(in TextStyleKey key, Color? color, in TextStyle style)
     {
-        // The fields are compared as the record's equality compares them (EqualityComparer<T>.Default), so NaN line heights are
-        // equal, as they were when the whole style was compared.
-        if (key.Font != style.Font || !key.Size.Equals(style.Size) || key.Language != style.Language || !key.LineHeight.Equals(style.LineHeight))
+        if (!SameFields(in key, style.Font, style.Size, style.Language, style.LineHeight))
         {
             return TextStyleChange.Layout;
         }
 
         return color != style.Color ? TextStyleChange.PaintOnly : TextStyleChange.Same;
     }
+
+    // The fields are compared as the record's equality compares them (EqualityComparer<T>.Default), so NaN sizes and line heights
+    // are equal, as they were when the whole style was compared; the font by the record's equality, and the language by its handle.
+    // Field by field, not by a record's generated ==, the slowest form row T15 measured (docs/benchmarks/t15-text-style-color.md).
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static bool SameFields(in TextStyleKey key, FontRequest font, float size, TextLanguage language, float lineHeight) =>
+        key.Font == font && key.Size.Equals(size) && key.Language == language && key.LineHeight.Equals(lineHeight);
 }

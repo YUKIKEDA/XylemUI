@@ -63,7 +63,7 @@ public readonly ref struct DrawingContext
     /// <summary>
     /// Draws the lines <see cref="LayoutText"/> made last, with the top left of their box at a point, in the color of the layout's
     /// style; a style with no color draws in the text color the node drawn resolves (its ancestors' and its own <c>Foreground</c>
-    /// and pseudo-states, design §5.0, "The color of text").
+    /// and pseudo-states; for a text node, its own color first, as its own text takes, design §5.0, "The color of text").
     /// </summary>
     /// <param name="layout">The text.</param>
     /// <param name="x">The left edge, in logical pixels.</param>

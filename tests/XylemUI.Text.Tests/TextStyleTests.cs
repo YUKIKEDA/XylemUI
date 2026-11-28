@@ -143,6 +143,42 @@ public sealed class TextStyleTests(UiThreadFixture ui) : IDisposable
         });
 
     /// <summary>
+    /// A style whose key and color both differ marks the leaf's layout, drops its shaped text, and takes the new color.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column whose foreground is ink, around a text "nn" given the style of 20 px in red, drawn.
+    ///
+    /// Steps:
+    /// - Write the style at 30 px in green; read the marks, the shaped text, and the color; draw; read the glyph run's color.
+    ///
+    /// Expected:
+    /// - The layout and text marks; the shaped text not valid; the leaf's size 30 and its color green; the glyph run green.
+    /// </remarks>
+    [Fact]
+    public void SetTextStyle_KeyAndColorTogether_MarksLayout_AndTakesTheColor() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new TextScene(_font);
+            Element text = default;
+            scene.Mount(() => Column(text = Elements.Text("nn")).Foreground(Ink));
+            TextStyle red = Style() with { Color = Red };
+            scene.Tree.SetTextStyle(text.Node, red);
+            scene.Draw();
+
+            scene.Tree.SetTextStyle(text.Node, red with { Size = 30, Color = Green });
+            DirtyFlags marks = Marks(scene, text);
+            bool shaped = scene.Leaf(text).Shaped!.Valid;
+            scene.Draw();
+
+            Assert.Equal(DirtyFlags.Layout | DirtyFlags.Text, marks & (DirtyFlags.Layout | DirtyFlags.Text));
+            Assert.False(shaped);
+            Assert.Equal(30, scene.Leaf(text).Style.Size);
+            Assert.Equal(Green, scene.Leaf(text).Color);
+            Assert.Equal(Green, scene.Commands()[0].Color);
+        });
+
+    /// <summary>
     /// A style with no color takes the ancestors' foreground again after one with a color, and marks paint only.
     /// </summary>
     /// <remarks>
@@ -205,6 +241,111 @@ public sealed class TextStyleTests(UiThreadFixture ui) : IDisposable
             Assert.Equal(Red, read.Color);
             Assert.Equal(FontWeight.Bold.Value, scene.Leaf(text).Style.Font.Weight.Value);
             Assert.Equal(Red, scene.Leaf(text).Color);
+            Assert.Equal(Red, scene.Commands()[0].Color);
+        });
+
+    /// <summary>
+    /// A style read with TextStyleOf from a leaf whose size and line height come from an ancestor holds those values and the
+    /// leaf's own color, so a write back of it with the size changed by <c>with</c> keeps the color the leaf's <c>Foreground</c>
+    /// gave it (design §3.2, "The shape of row T15").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column whose font size is 25, line height 50 px, and foreground ink, around a text "nn" whose own foreground is red,
+    ///   drawn.
+    ///
+    /// Steps:
+    /// - Read the leaf's style; write it back with the size 30; draw; read the leaf's key, its color, and the glyph run's color.
+    ///
+    /// Expected:
+    /// - The style read has the size 25, the line height 2 (50 px over 25), and red; after the write the leaf's size is 30, its
+    ///   line height still 2, its color red, and the glyph run red.
+    /// </remarks>
+    [Fact]
+    public void TextStyleOf_WithInheritedFields_WrittenBackWithASize_KeepsTheForeground() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new TextScene(_font);
+            Element text = default;
+            scene.Mount(() => Column(text = Elements.Text("nn").Foreground(Red)).FontSize(25).LineHeight(50).Foreground(Ink));
+            scene.Draw();
+            TextStyle read = scene.Tree.TextStyleOf(text.Node);
+
+            scene.Tree.SetTextStyle(text.Node, read with { Size = 30 });
+            scene.Draw();
+
+            Assert.Equal((25f, 2f, (Color?)Red), (read.Size, read.LineHeight, read.Color));
+            Assert.Equal((30f, 2f), (scene.Leaf(text).Style.Size, scene.Leaf(text).Style.LineHeight));
+            Assert.Equal(Red, scene.Leaf(text).Color);
+            Assert.Equal(Red, scene.Commands()[0].Color);
+        });
+
+    /// <summary>
+    /// A text leaf's own color is no part of the key that row TS1 resolves (design §3.2, "The shape of row T15"): a change of a
+    /// container's field, of the leaf's language, or of each of its own fields changes the key and keeps the color its
+    /// <c>Foreground</c> gave it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column whose foreground is ink, around a text "n" whose own foreground is red, drawn. The cases: the column's font size
+    ///   set to 25 (0, which resolves the leaf from the column, <c>ResolveTextStyles</c>); the leaf's language set to Korean (1,
+    ///   <c>SetTextLanguage</c>, which writes the key alone, as a change of the locale does); the leaf's own font size 18 (2), font
+    ///   weight bold (3), and line height 36 px (4), which resolve the leaf from its ancestors with its own fields
+    ///   (<c>SetOwnTextStyle</c>). Each reaches <c>TextLeaf.SetStyle</c> with a key.
+    ///
+    /// Steps:
+    /// - Read the leaf's key; make the case's change; read the key, the color, and the shaped text; draw; read the glyph run's
+    ///   color.
+    ///
+    /// Expected:
+    /// - The key differs from the one before (by the record's equality); the shaped text not valid; the leaf's color red; the
+    ///   glyph run red.
+    /// </remarks>
+    /// <param name="change">The change made.</param>
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    [InlineData(4)]
+    public void KeyChange_OfAContainerOrTheLanguageOrAnOwnField_KeepsTheLeafsForeground(int change) =>
+        ui.Invoke(() =>
+        {
+            using var scene = new TextScene(_font);
+            Element column = default;
+            Element text = default;
+            scene.Mount(() => column = Column(text = Elements.Text("n").Foreground(Red)).Foreground(Ink));
+            scene.Draw();
+            TextStyleKey before = scene.Leaf(text).Style;
+
+            switch (change)
+            {
+                case 0:
+                    _ = column.FontSize(25);
+                    break;
+                case 1:
+                    scene.Tree.SetTextLanguage(text.Node, TextLanguage.FromTag("ko"));
+                    break;
+                case 2:
+                    _ = text.FontSize(18);
+                    break;
+                case 3:
+                    _ = text.FontWeight(FontWeight.Bold);
+                    break;
+                default:
+                    _ = text.LineHeight(36);
+                    break;
+            }
+
+            TextStyleKey after = scene.Leaf(text).Style;
+            Color? color = scene.Leaf(text).Color;
+            bool shaped = scene.Leaf(text).Shaped!.Valid;
+            scene.Draw();
+
+            // The record's own equality, not TextStyleKey.Same, which the change goes through.
+            Assert.NotEqual(before, after);
+            Assert.False(shaped);
+            Assert.Equal(Red, color);
             Assert.Equal(Red, scene.Commands()[0].Color);
         });
 
@@ -364,6 +505,68 @@ public sealed class TextStyleTests(UiThreadFixture ui) : IDisposable
             Assert.Equal([Red, Ink, Green], inherited);
             Assert.Equal([Red, Red, Green], own);
             Assert.Equal([Red, Green, Green], hovered);
+        });
+
+    /// <summary>
+    /// DrawText with no color, called by a text leaf's own draw function on a layout with no color, draws in the color the leaf's
+    /// own text is drawn in: the leaf's own color over its pseudo-states' and its ancestors', and without one, the color it resolves
+    /// (design §5.0, "The color of text").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column whose foreground is ink, around a text "nn" whose own foreground is red and whose draw function lays out a layout
+    ///   of "nn" with no color and draws it at (0, 30); the leaf's hovered style has a green foreground.
+    ///
+    /// Steps:
+    /// - Draw and read the glyph runs' colors: the layout's, then the leaf's own text. Hover the leaf; draw; read them. Set the
+    ///   leaf's text color null; draw; read them. Leave the hover; draw; read them.
+    ///
+    /// Expected:
+    /// - Red, red; red, red (the leaf's own color wins over the hover, as for its own text); green, green; ink, ink.
+    /// </remarks>
+    [Fact]
+    public void DrawText_WithNoColorGiven_OnATextLeaf_TakesTheColorOfTheLeafsOwnText() =>
+        ui.Invoke(() =>
+        {
+            var plain = new TextLayout("nn", Style());
+            Element text = default;
+
+            using var scene = new TextScene(_font);
+            scene.Mount(() =>
+                Column(
+                        text = Elements
+                            .Text("nn")
+                            .Foreground(Red)
+                            .Draw(
+                                (DrawingContext context, Rect bounds) =>
+                                {
+                                    _ = context.LayoutText(plain, float.PositiveInfinity);
+                                    context.DrawText(plain, 0, 30);
+                                }
+                            )
+                    )
+                    .Foreground(Ink)
+            );
+            scene.Tree.SetHoveredStyle(text.Node, new PaintStyle { Foreground = Green });
+            scene.Draw();
+            List<Color> own = scene.Commands().ConvertAll(drawn => drawn.Color);
+
+            scene.Tree.SetPseudoState(text.Node, PseudoState.Hovered, true);
+            scene.Draw();
+            List<Color> ownHovered = scene.Commands().ConvertAll(drawn => drawn.Color);
+
+            scene.Tree.SetTextColor(text.Node, null);
+            scene.Draw();
+            List<Color> hovered = scene.Commands().ConvertAll(drawn => drawn.Color);
+
+            scene.Tree.SetPseudoState(text.Node, PseudoState.Hovered, false);
+            scene.Draw();
+            List<Color> inherited = scene.Commands().ConvertAll(drawn => drawn.Color);
+
+            Assert.Equal([Red, Red], own);
+            Assert.Equal([Red, Red], ownHovered);
+            Assert.Equal([Green, Green], hovered);
+            Assert.Equal([Ink, Ink], inherited);
         });
 
     /// <summary>

@@ -181,13 +181,14 @@ internal sealed class TextLeaf
     }
 
     /// <summary>
-    /// Replaces the key of the style, and keeps the color. When it differs from the key there, both caches are dropped.
+    /// Replaces the key of the style, and keeps the color. When it differs from the key there (<see cref="TextStyleKey.Same"/>),
+    /// both caches are dropped.
     /// </summary>
     /// <param name="style">The key.</param>
     /// <returns><see langword="true"/> when the key changed.</returns>
     public bool SetStyle(TextStyleKey style)
     {
-        if (style == Style)
+        if (TextStyleKey.Same(in style, Style))
         {
             return false;
         }

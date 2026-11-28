@@ -689,7 +689,9 @@ internal sealed partial class WindowFrames
 
         if (!hitsOnly && visual?.Draw is { } draw)
         {
-            CallDraw(draw, handle, box, text);
+            // A text leaf's draw function takes the color the leaf's own text is drawn in: its own color over the resolved one
+            // (design §5.0, "The color of text").
+            CallDraw(draw, handle, box, node.Text?.Color ?? text);
         }
 
         ref UiNode after = ref _tree.Nodes.GetRef(handle);

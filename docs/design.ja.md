@@ -2290,7 +2290,16 @@ public readonly record struct TextStyle(
     FontRequest Font,       // §4.5
     float Size,             // 論理ピクセルの em の大きさ。有限で 0 より大きい
     TextLanguage Language,  // 漢字の字形とフォールバックを選ぶ（§4.5）
-    float LineHeight);      // 行の高さの倍率（大きさに掛ける）。NaN はフォントの値。指定するなら有限で 0 より大きい
+    float LineHeight,       // 行の高さの倍率（大きさに掛ける）。NaN はフォントの値。指定するなら有限で 0 より大きい
+    Color? Color = null);   // 行 T15。null は祖先の解いた文字の色を受け継ぐ（§5.0「文字の色」）
+
+// 行 T15。葉の layout が読む鍵。TextStyle から色を除いた欄
+internal readonly record struct TextStyleKey(FontRequest Font, float Size, TextLanguage Language, float LineHeight)
+{
+    public static TextStyleKey Of(in TextStyle style);
+    public static bool Same(in TextStyleKey a, in TextStyleKey b);   // 欄ごとに比べる。NaN は NaN と等しい
+    public static TextStyleChange Compare(in TextStyleKey key, Color? color, in TextStyle style);  // Same・PaintOnly・Layout
+}
 
 internal sealed class TextContext          // UI スレッドに 1 つ。各 UiTree に渡す
 {
@@ -2302,10 +2311,13 @@ internal sealed class TextLeaf             // 文字の葉だけが持つ。ほ�
 {
     public char[]? Buffer;                 // SetContent が写す。使い回し、足りないときだけ広げる。空の葉は null
     public int Length;                     // UTF-16 コード単位
-    public TextStyle Style;
+    public TextStyleKey Style { get; }     // 行 T15。layout と描画が読む鍵。色は持たない
+    public Color? Color { get; set; }      // 葉の自分の色。null は祖先の解いた文字の色（§5.0「文字の色」）
     public ShapedTextCache? Shaped;        // 初めて測るときに作る
     public LineBreakCache? LineBreaks;     // 同上
     public bool SetContent(ReadOnlySpan<char> text);  // 写して、内容が変わったら 2 段のキャッシュを捨てて true を返す
+    public bool SetStyle(TextStyleKey style);         // 鍵だけを置き、色は残す。鍵が変わったら 2 段のキャッシュを捨てて true を返す
+    public TextStyleChange SetStyle(in TextStyle style);  // 鍵と色を置く。鍵が変われば Layout、色だけなら PaintOnly
 }
 
 // UiTree（internal）
@@ -2313,13 +2325,14 @@ public UiTree(TextContext? text = null);
 public NodeHandle CreateTextNode(LayoutStyle style, TextStyle textStyle);   // TextContext の無い木では InvalidOperationException
 public void SetText(NodeHandle node, ReadOnlySpan<char> text);             // SetContent が true なら layout の dirty にする。文字の葉でなければ InvalidOperationException
 public void SetTextStyle(NodeHandle node, TextStyle style);
+internal TextStyle TextStyleOf(NodeHandle node);                          // 行 T15。鍵の欄に TextLeaf.Color を添えて返す
 ```
 
 - **`TextStyle` の欄（V1a、D3 で改めた）:** フォントの指定・大きさ・言語・行の高さの倍率を持つ。V1a では色を持たせなかった。色は描画の状態で、`TextLeaf.Color` に持ち、持たない文字の葉は祖先の `NodeVisual.Foreground` を受け継ぐ（§5.0「描画の段とフレームの駆動」、V1b・V1c）。比べた 3 つは、色も同じ型に入れる（Flutter 3.47.8 の `TextStyle.color`、`text_style.dart` 544 行目。Avalonia 12.1.4 の `TextRunProperties.ForegroundBrush`、`TextRunProperties.cs` 35 行目。GPUI（zed v1.25.3）の `TextStyle.color`、`style.rs` 438〜440 行目）。**決め直し（D3 の Grill、Issue #441）:** 公開の `TextStyle` に `Color?`（null は受け継ぐ）を足す。比べた 3 つと形を揃え、色を持つ公開の `SpanStyle`（§4.8）とも揃える。中では、layout の鍵（今の欄）と色に分けて持ち、`SetTextStyle` は鍵が変われば layout の印を、色だけが変われば描画の印（`ChangeKind.Color`）を付ける。色だけの変更で layout をし直さないのは、比べた相手より良い。Avalonia の `TextBlock` は前景を変えると整形と測り直しをし（`src/Avalonia.Controls/TextBlock.cs` 948〜950 行目）、Flutter は描画の印だけを付けるが、描くときに段落を同じ幅で組み直す（`painting/text_painter.dart` 1335〜1348 行目）。前に挙げた理由（欄ごとの比べの費用）は測っていなかった。行 T15 で入れ、比べの費用を測る。 1 つの文章の中の範囲ごとのスタイルは、行 D9 で決める。`ShapingResult.Shape` は run の並びを受け取るので、範囲ごとのフォントは後から足せる。`Size` と `LineHeight` が範囲の外なら、`CreateTextNode` と `SetTextStyle` が `ArgumentOutOfRangeException` を投げる。フォント・大きさ・行の高さは、行 TS1 から祖先の容器から受け継ぐ（下の「容器が渡す文字のスタイル」）。行 TS1 は行 T15 の前に入れる（Issue #960 の Grill でオーナーが決定）
   - **行 T15 の形（Issue #979 の Grill でオーナーが決定）:**
     - **公開の形:** `Color? Color = null` を最後の省ける引数に足す（`record struct TextStyle(FontRequest Font, float Size, TextLanguage Language, float LineHeight, Color? Color = null)`）。`new TextStyle(f, s, l, lh)` と `with` は今のまま使える
     - **中の持ち方:** 文字の葉は、書体・大きさ・言語・行の高さだけを持つ internal の layout の鍵の型を持つ。公開の `TextStyle.Color` は、今の `TextLeaf.Color` に入る。葉の色を書く口（`TextStyle` を丸ごと置く `SetTextStyle`、文字の葉の `Foreground` が呼ぶ `SetTextColor`）は、どれも同じ `TextLeaf.Color` に書くので、後に書いた値が効く（`SetTextStyle` の `Color` が null なら、葉の色を受け継ぐ形に戻す）。`TextLayout.SetStyle` に色だけが違うスタイルを渡した時も、鍵が同じなので、整形と折り返しのキャッシュを捨てない。行 TS1 の `InheritedTextStyle.Resolve` は鍵の型を返し、色は今のまま文字のスタイルの受け継ぎに入れない（下の「容器が渡す文字のスタイル」）。公開の型の等しさは変えない。GPUI も、型は色を持ち、行のレイアウトのキャッシュの鍵からは色を外す（`crates/gpui/src/text_system/line_layout.rs`）。葉のスタイルを読む中の口（`UiTree.TextStyleOf`）は、鍵の欄に `TextLeaf.Color` を添えた公開の `TextStyle` を返すので、読んだ値を `with` で一部だけ変えて書き戻しても色は消えない
-    - **描く関数:** 公開の型で `TextStyle` を受け取るのは `TextLayout` だけである（`UiTree` と `TextLeaf` は internal）。色を取らない `DrawingContext.DrawText(TextLayout layout, float x, float y)` を足し、スタイルの色で描く。色が null なら、描く関数のノードの解いた文字の色（祖先の `Foreground` と疑似状態、§5.0「文字の色」）で描く。色を取る今の `DrawText(layout, x, y, color)` は、上書きとして残す。Avalonia の `TextLayout` は構築子で `foreground` を取り（`src/Avalonia.Base/Media/TextFormatting/TextLayout.cs` 45 行目）、GPUI は文字の run が色を持つ
+    - **描く関数:** 公開の型で `TextStyle` を受け取るのは `TextLayout` だけである（`UiTree` と `TextLeaf` は internal）。色を取らない `DrawingContext.DrawText(TextLayout layout, float x, float y)` を足し、スタイルの色で描く。色が null なら、描く関数のノードの解いた文字の色（祖先の `Foreground` と疑似状態、§5.0「文字の色」）で描く。描く関数のノードが文字の葉で、葉が自分の色（`TextLeaf.Color`、文字の葉の `Foreground` が書く）を持つなら、その色で描く。葉の自分の文字を描く色と同じ順である（§5.0「文字の色」）。色を取る今の `DrawText(layout, x, y, color)` は、上書きとして残す。Avalonia の `TextLayout` は構築子で `foreground` を取り（`src/Avalonia.Base/Media/TextFormatting/TextLayout.cs` 45 行目）、GPUI は文字の run が色を持つ
     - **比べ方:** 実装の PR が、3 つの形（今の `==`、鍵の `==` と色の `==` の 2 回、一度の比べで変更の種類を返す形）を BenchmarkDotNet で測ってから決める。測るのは、同じ値、色だけの変更、書体の変更で、行 TS1 の 1 万個の葉の場面（`text-style`）も前後で流す。実装の PR が測り、一度の比べ（`TextStyleKey.Compare`）に決めた。どの場合も 3 つのうち最も速いか、最も速い形と差が標準偏差の中にあり、割り当ては 0 バイトだった（`docs/benchmarks/t15-text-style-color.md`）
 - **容器が渡す文字のスタイル（行 TS1、Issue #960 の Grill でオーナーが決定）:** 公開の口と優先の順は §2.13「容器が渡す文字のスタイル」に書く
   - **受け継ぐ欄:** フォント全体（ファミリー・太さ・傾き・幅）、大きさ、行の高さ。色は `NodeVisual.Foreground` のまま（§5.0「文字の色」）、言語は Reactive Context のロケールのまま（§4.11「文字の既定の言語」）で、この受け継ぎには入れない
@@ -2367,7 +2380,7 @@ public sealed class TextLayout
 // DrawingContext に足す
 public Size LayoutText(TextLayout layout, float maxWidth);           // 整形と、最大の幅での折り返し。行の箱の大きさを返す
 public void DrawText(TextLayout layout, float x, float y, Color color);  // 直前の LayoutText の行を、(x, y) を左上として描く
-public void DrawText(TextLayout layout, float x, float y);               // 行 T15。スタイルの色で描く。null なら描く関数のノードの解いた文字の色
+public void DrawText(TextLayout layout, float x, float y);               // 行 T15。スタイルの色で描く。null なら描く関数のノードの解いた文字の色（文字の葉は自分の色が先）
 ```
 
 - `LayoutText` は、木の `TextContext`（§3.2「文字の葉」）で整形する。木が `TextContext` を持たなければ `InvalidOperationException`。`DrawText` の前に `LayoutText` が呼ばれていなければ `InvalidOperationException`
