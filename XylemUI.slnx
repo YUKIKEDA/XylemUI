@@ -7,6 +7,7 @@
     <Project Path="samples/Todo/Todo.csproj" />
     <Project Path="samples/HelloText/HelloText.csproj" />
     <Project Path="samples/HelloWindow/HelloWindow.csproj" />
+    <Project Path="samples/ThemeFollow/ThemeFollow.csproj" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/XylemUI.Analyzers.CodeFixes/XylemUI.Analyzers.CodeFixes.csproj" />
