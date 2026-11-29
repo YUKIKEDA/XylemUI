@@ -53,13 +53,14 @@ $all = [ordered]@{
     topdown  = @('INST_RETIRED.ANY', 'CPU_CLK_UNHALTED.THREAD', 'TOPDOWN.SLOTS', 'TOPDOWN.SLOTS_P', 'TOPDOWN.BAD_SPEC_SLOTS', 'TOPDOWN.BR_MISPREDICT_SLOTS', 'TOPDOWN.BACKEND_BOUND_SLOTS', 'IDQ_BUBBLES.CORE', 'IDQ_BUBBLES.CYCLES_0_UOPS_DELIV.CORE', 'UOPS_RETIRED.SLOTS')
     misses   = @('INST_RETIRED.ANY:sa=2000003', 'CPU_CLK_UNHALTED.THREAD:sa=2000003', 'BR_MISP_RETIRED.INDIRECT:sa=2003', 'BR_MISP_RETIRED.INDIRECT_CALL:sa=2003', 'BACLEARS.ANY:sa=2003')
 }
-$groups = [ordered]@{}
+# PowerShell names are not case-sensitive: the selected table must not be called $groups, or it replaces the $Groups parameter.
+$selected = [ordered]@{}
 foreach ($name in $Groups) {
     if (-not $all.Contains($name)) { throw "No group $name; the groups are $($all.Keys -join ', ')." }
-    $groups[$name] = $all[$name]
+    $selected[$name] = $all[$name]
 }
 
-$runs = $Rounds * $Ways.Count * $groups.Count * 2
+$runs = $Rounds * $Ways.Count * $selected.Count * 2
 # The first run (32 runs) took about 10 minutes: about 18 s a run, VTune's start and end included.
 Write-Host ("message read loop under VTune: {0} runs, about {1:N0} minutes. Output: {2}" -f $runs, ($runs * 18 / 60), $Out)
 New-Item -ItemType Directory -Force $Out | Out-Null
@@ -71,8 +72,8 @@ try {
     for ($round = 1; $round -le $Rounds; $round++) {
         $order = if ($round % 2 -eq 1) { $Ways } else { $Ways[($Ways.Count - 1)..0] }
         foreach ($way in $order) {
-            foreach ($group in $groups.Keys) {
-                $config = ($groups[$group] | ForEach-Object { if ($_.Contains(':sa=')) { $_ } else { "${_}:sa=100003" } }) -join ','
+            foreach ($group in $selected.Keys) {
+                $config = ($selected[$group] | ForEach-Object { if ($_.Contains(':sa=')) { $_ } else { "${_}:sa=100003" } }) -join ','
                 foreach ($count in $Low, $High) {
                     $index++
                     $tag = '{0:D2}-{1}-{2}-{3}-r{4}' -f $index, $way, $group, $count, $round
