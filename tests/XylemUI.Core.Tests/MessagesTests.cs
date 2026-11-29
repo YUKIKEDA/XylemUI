@@ -166,6 +166,7 @@ public sealed class MessagesTests(UiThreadFixture ui)
         IReadOnlyList<LocaleData> supported = TestStrings.SupportedLocales;
 
         Assert.Same(supported, TestStrings.SupportedLocales);
+
         // A read-only collection, which a caller cannot cast back to an array and write.
         _ = Assert.IsType<System.Collections.ObjectModel.ReadOnlyCollection<LocaleData>>(supported);
         Assert.Equal(5, supported.Count);
