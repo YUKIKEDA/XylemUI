@@ -632,7 +632,7 @@ Reason:
   同じスパイクで、`DWMWA_SYSTEMBACKDROP_TYPE` を 2 にした GDI の窓は Mica の素材を出したが、透明度を持たない GDI の文字とボタンは、その上で読めなかった。
 
 Rejected:
-  - `WM_NCHITTEST` に、最後のマウスの事象の当たりを使い回して答える（2 巡目の 1。GPUI の形、zed v1.25.3 の `crates/gpui/src/window.rs` 2050〜2065 行目が `mouse_hit_test` を読む。メッセージの点でなく 1 つ前のマウスの事象の位置で答えるので、`WM_NCHITTEST` が同じ位置の移動より先に来る時は 1 回古い。スパイクの数では、点ごとに試しても約 110 回/秒 × p50 10.6 µs で、1 秒に約 1.2 ms である。使い回す理由になる費用が無い）
+  - `WM_NCHITTEST` に、最後のマウスの事象の当たりを使い回して答える（2 巡目の 1。GPUI の形、zed v1.25.3 の `crates/gpui/src/window.rs` 2050〜2065 行目が `mouse_hit_test` を読む。メッセージの点でなく 1 つ前のマウスの事象の位置で答えるので、`WM_NCHITTEST` が同じ位置の移動より先に来る時は 1 回古い。スパイクの数では、点ごとに試しても、最大の秒の 109 回/秒 × p50 10.6 µs で 1 秒に 1.16 ms、1,000 Hz のマウスの動きがまとまらずに届くとした上限でも 1 秒に 10.6 ms（1.06%）である（スパイクの記録の「2. 1 回の答えの時間と割り当て」）。使い回す理由になる費用が無い）
   - 棒の右クリックのシステムメニューを `DefWindowProc` に任せる（2 巡目の 2。GPUI と 1 巡目の 5 の形。スパイクで、上の辺を消した `WS_OVERLAPPEDWINDOW` の窓では `DefWindowProc` がメニューを出さなかった）
   - すべての窓を今 DirectComposition のスワップチェーンに移す（2 巡目の 4。GPUI は DirectComposition が使える時は常に使う、`crates/gpui_windows/src/directx_renderer.rs` 135・174 行目。Mica を使わない窓では、Present から表示までの遅れ、起動の時間、メモリ、待てるスワップチェーンの時計（設計書 §2.11 の S7）への影響を測っていない。行 TB1 の Mica の PR で測ってから決める）
   - Mica の窓を今の不透明のスワップチェーン（`CreateSwapChainForHwnd`、`DXGI_ALPHA_MODE_UNSPECIFIED`）のまま描く（2 巡目の 4。どの比べた実装も使っていない。スパイクで、透明度を持たない描き方（GDI）では Mica の上の文字とボタンが読めなかった。アルファを持たない不透明のスワップチェーンも同じで、描いた画素の透明度を DWM に渡せない、とスパイクの記録の「設計への意味」は読む。D3D11 の flip のスワップチェーンでは試していない）
