@@ -58,6 +58,42 @@ Electron / Tauri（Webエンジン依存、バンドルサイズ大、メモリ�
 
 - **ターゲット**: .NET 10（LTS）、C# 14。.NET 11 以降への追従は LTS 単位で行う。
 - **ビルド構成**: リリースは NativeAOT。開発時は JIT で実行し、デバッガと .NET Hot Reload（`MetadataUpdateHandler` によるUI再構築フック、要件8）を使う。両構成で同じ挙動になるよう、フレームワーク本体は **trim / AOT 互換（警告ゼロ）** を必須とする。リフレクションに頼る仕組み（リフレクションベースのシリアライザ、動的コード生成）は使わず、必要な定型コードは Source Generator で生成する。
+- **record の文字（行 TH3。Issue #1004 の Grill の 1 巡目と 2 巡目でオーナーが決定）**: 「両構成で同じ挙動」の例外である。出荷するアセンブリの record の `ToString` は、JIT（テスト、`dotnet run`、デバッガ）ではコンパイラが作るのと同じ値の文字（`Rect { X = 1, Y = 2, Width = 3, Height = 4 }`）を返し、NativeAOT の発行では型の名前（`"Rect"`）を返す。
+  - **理由:** コンパイラが作る `ToString` は `PrintMembers` を呼び、すべての欄の名前と値を書く。`ToString` は `object` の仮想メソッドなので、どのコードも呼ばなくても、NativeAOT は作られる型の `PrintMembers` と欄の名前の凍った文字列を残す。`samples/ThemeFollow` では、86 の型の `PrintMembers` 29,565 B と凍った文字列 14,160 B で、この形で実行ファイルが 5,583,872 B から 5,521,408 B（−62,464 B、−1.12 %）になった。いつも型の名前を返す形と同じ大きさである（`docs/benchmarks/th3-record-switch.md`）。一方で、record を文字として読むのは xUnit の失敗の文とデバッガで、そこでは値が要る。Flutter・Avalonia・GPUI の幾何と色の型は、デバッグで値を出す。Flutter の `Diagnosticable` も、詳しい文字を assert の中でだけ作る（GitHub の `c02bb08`、`packages/flutter/lib/src/foundation/diagnostics.dart` 3087〜3095 行目）。ただし release の文字は型の名前でなく `<optimized out>#1a2b3` である（同じファイルの 2974〜2975 行目の `describeIdentity` が、`foundation/object.dart` 12〜19 行目の `objectRuntimeType` に `'<optimized out>'` を渡し、`objectRuntimeType` は assert の中でだけ型の名前を返す）。XylemUI は NativeAOT で型の名前を返す。1 巡目はこれを「Flutter と同じ形」と書いたが、2 巡目で release の中身が違うと直した
+  - **形:** 各 record に次の `ToString` を書く。switch が切れていれば、ILC は `IsEnabled` を定数 `false` にし、値の枝と `PrintMembers` と欄の名前を落とす。型の名前は文字列で書く（型引数を持つ record の `nameof(EdgeInsets)` は CS0305 になる）。例の `RecordText` は、record のファイルが下の「switch」の名前空間を `using` で取り込んだ形である（試しは `global::XylemUI.RecordTextSwitches.Core.RecordText` と完全名で書いた）
+
+    ```csharp
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "Rect";
+        }
+
+        var text = RecordText.Begin("Rect");                 // new StringBuilder("Rect").Append(" { ")
+        return RecordText.End(text, PrintMembers(text));     // 真なら ' ' を足し、'}' で閉じる（Roslyn の合成と同じ並び）
+    }
+    ```
+
+  - **switch:** 名前は `XylemUI.RecordValueText.IsSupported`。出荷する各アセンブリが internal の `RecordText` を 1 つずつ持ち、どれも同じ名前の switch を読む（2 巡目の決定 5）。Text と Imaging は Core が参照する側で、Core の internal を見られないからである。`IsEnabled` は `[FeatureSwitchDefinition("XylemUI.RecordValueText.IsSupported")] internal static bool IsEnabled => !AppContext.TryGetSwitch("XylemUI.RecordValueText.IsSupported", out bool enabled) || enabled;` で、既定は入り。同じ完全名の internal の型を InternalsVisibleTo でつながるアセンブリに置くと CS0436 になるはずなので（試していない）、名前空間はアセンブリごとに分け、`XylemUI.RecordTextSwitches.<アセンブリ>`（`Core`・`Text`・`Imaging`・`Primitives`・`Desktop`・`PlatformWindows`・`ThemeFluent`）にする（試しと同じ）。公開の API にはしない。アプリの record の文字はアプリが決める（下の `UiMessage` と同じ線）
+  - **切る所（2 巡目の決定 3）:** `XylemUI.Core` のパッケージの `buildTransitive/XylemUI.Core.targets` が、`PublishAot` が true でアプリのプロパティ `XylemUIRecordValueTextSupport`（名前は PR #1020 の問い 3 でオーナーが決定）が true でない時に、`BeforeTargets="PrepareForILLink"` の target の中で `<RuntimeHostConfigurationOption Include="XylemUI.RecordValueText.IsSupported" Value="false" Trim="true" />` を足す。`PrepareForILLink`（`microsoft.net.illink.tasks` 10.0.15 の `build/Microsoft.NET.ILLink.targets` 203 行目）は、`Trim="true"` の項目から `_TrimmerFeatureSettings` を作る（同じファイルの 308 行目）。ILCompiler 10.0.15 の `build/Microsoft.NETCore.Native.targets` では、ILC のコンパイルが `PrepareForILLink` に依り（104 行目の `IlcCompileDependsOn`）、`_TrimmerFeatureSettings` を `--feature:` に（265 行目）、`RuntimeHostConfigurationOption` のすべてを `--runtimeknob:` に（266 行目。記録の「埋め込みの実行時設定 +52 B」）変える。target の中で足すので、ビルドの `runtimeconfig.json` には入らず、JIT の実行には届かない。`dotnet publish` でも `dotnet msbuild -t:Publish` でも効く（どちらも 5,521,408 B）。アプリが NativeAOT でも値の文字を残したい時は、`<XylemUIRecordValueTextSupport>true</XylemUIRecordValueTextSupport>` と書く（ThemeFollow で 5,577,728 B。コンパイラの `ToString` より 6,144 B 小さい。試しはこの数を、名前を決める前のプロパティ `XylemUIRecordValueText` で測った）。.NET 自身の feature switch と同じ形である。ILCompiler 10.0.15 の `build/Microsoft.NETCore.Native.targets` は、NativeAOT の既定として `EventSourceSupport` を false にし（38 行目）、`DebuggerSupport` が true でなければ `--feature:System.Diagnostics.Debugger.IsSupported=false` を渡す（304 行目）。SDK 10.0.404 の `Microsoft.NET.Sdk.targets` は、そのプロパティを `RuntimeHostConfigurationOption` に変える（547 行目）。`PublishAot` だけを条件にした `ItemGroup` は、ビルドの `runtimeconfig.json` にも入り JIT でも switch を切る。`_IsPublishing` は `dotnet publish` が立て、`dotnet msbuild -t:Publish` は立てない。試しで `-t:Publish` は、`SelfContained` を自分で渡すまで NETSDK1102 で止まった。SDK 10.0.404 の `Microsoft.NET.RuntimeIdentifierInference.targets` 87〜89 行目は、`_IsPublishing` が立った時だけ `SelfContained` を `PublishSelfContained` から決める。`_IsPublishing` を条件にした項目は、そのような発行では効かない。リポジトリの中では、パッケージを通らないので、NativeAOT で発行するプロジェクト（`samples` の Counter・Todo・ThemeFollow・HelloWindow・HelloText と `benchmarks/XylemUI.E2E`）が、`src/XylemUI.Text/XylemUI.Text.targets` と同じく `src/XylemUI.Core/XylemUI.Core.targets` を import する。試しで測ったのは ThemeFollow の csproj に置いた target で、NuGet のパッケージの `buildTransitive` を通る道は測っていない。実装の PR がパッケージを作って確かめる
+  - **Core を参照しないアプリ:** targets は `XylemUI.Core` のパッケージだけが持つ。`XylemUI.Text` か `XylemUI.Imaging` だけを参照するアプリ（Core は両方を参照し、逆は無い）は、NativeAOT でも値の文字を持つ。これを意図した動きとする。XylemUI のアプリは `XylemUI.Desktop` を通して必ず Core を参照するので、これは Text や Imaging を部品のライブラリとして使う場合だけで、その record は Text の 22 と Imaging の 1 である。そのアプリが自分で同じ項目を書けば切れる
+  - **当てる範囲（1 巡目の決定 2、2 巡目の決定 2）:** 出荷する 7 つのアセンブリ（Core、Text、Imaging、Primitives、Desktop、Platform.Windows、Theme.Fluent）のすべての record に、public・internal・private を問わず当てる。部品の行が足す options の record（行 B1・B12）も、行 TH2 が型の名前を返すようにした 15 の型（§13.2「値の型の文字列」）も含める。コンパイラの中で動く `XylemUI.Generators` と、テストだけで使う `XylemUI.Testing` の record は、コンパイラの `ToString` のままにする。record はふつうの struct や class に変えない（1 巡目の決定 5）
+  - **抽象の基底:** `LayoutAlgorithm`（internal）の `ToString` に `sealed` を付けず、4 つの派生（`Block`・`Flex`・`Grid`・`Virtual`）がそれぞれ上の形を持つ（2 巡目の決定 4 が 1 巡目の決定 4 を改めた）。`sealed` で減るのは 34 B だけで、その代わり NativeAOT の文字が派生の名前でなく `"LayoutAlgorithm"` になる。`UiMessage`（public、アプリが派生を書く）も `sealed` を付けず、自身は上の形を持つ（値の枝の名前は `GetType().Name`）。アプリが書く派生の record の `ToString` はアプリのものとし、XylemUI は手を入れない
+  - **抜けを止める（2 巡目の決定 1）:** 反射の確かめの助けを置き、出荷する 7 つのアセンブリのテストのプロジェクト（`XylemUI.<名前>.Tests`）がそれぞれ自分のアセンブリに当てる。
+    - **助けの置き場（PR #1020 の問い 5 でオーナーが決定、2026-11-29。問い 1 の決定を改めた）:** 助けのソースを `tests/Shared/RecordTextChecks.cs` に置き、`tests/Directory.Build.props` が `tests/Shared/UiThreadFixture.cs` と同じくすべてのテストのプロジェクトにリンクする。問い 1 は「`XylemUI.Testing` の internal にし、7 つのテストのプロジェクトに `InternalsVisibleTo` で見せる」と決めたが、`Directory.Build.props` は `src/` の下のすべてのプロジェクト（免除は Analyzers・Analyzers.CodeFixes・Generators だけ）に `IsAotCompatible` を付け、警告をエラーにする。助けの `GetTypes()` の戻りから名前でメンバーを探すと IL2075 になり、`aot.mdc` はそれを `[DynamicallyAccessedMembers]` などで黙らせることを禁じる。テストのプロジェクトは `src/` の外で、`IsAotCompatible` を付けない（JIT だけで走る）。リンクする形なら `InternalsVisibleTo` も要らず、公開の API にもならない（上の「アプリの record の文字はアプリが決める」と合う）。ほかの案は、`XylemUI.Testing` だけを `IsAotCompatible` の外にすること（`XylemUI.Testing` はアプリのテストが参照するパッケージで、そのうち反射を使うのはこの助けだけになる）である
+    - **record の見つけ方:** アセンブリの全型（private の入れ子も）を `GetTypes()` で調べ、`[CompilerGenerated]` が付き `StringBuilder` を取る `PrintMembers` を持つ型を record とする
+    - **(1) コンパイラの `ToString` でない:** `ToString` に `[CompilerGenerated]` が付いていない。開いた総称の定義と抽象の型にも、そのまま当てる
+    - **(2) 両方の枝の文字:** switch が入っている時は `"<型の名前> { "` で始まる文字を、切った時は型の名前だけを返す。値は `RuntimeHelpers.GetUninitializedObject` で作り、構築子を通らない。switch を読まない本体や、switch を static の欄に覚える本体（JIT の実行時に切り替わらない）を見つける。次の型は、そのままでは値を作れないので、こう扱う
+      - **開いた総称の record**（今は `Handle<T>`・`DropTargetOptions<T>`・`EdgeInsets<T>`・`SelectOptions<T>`、行 B1 の `SegmentedButtonOptions<T>`）: 助けは型を作らない（`MakeGenericType` を使わない）。テストのプロジェクトが閉じた型を `typeof(Handle<int>)` のようにソースに書いて渡し、助けはそれを (2) に当てる。閉じた型を渡されなかった開いた総称の record があれば、助けは落ちて、その型を名指す。今の 4 つの制約（無し、`notnull`、`struct`）は、どれも `int` で満たす
+      - **抽象の record**（`LayoutAlgorithm`・`UiMessage`）: 抽象の型には `GetUninitializedObject` が投げるので、(2) を飛ばす。`LayoutAlgorithm` の 4 つの派生は、それぞれ record として (2) を受ける。`UiMessage` の派生は出荷するアセンブリに無いので、Core のテストが `base.ToString()` を呼ぶ派生の record を 1 つ書き、それで基底の枝を確かめる
+      - **初期化していない値で値の枝が投げる record**（null の欄を使う計算つきの get など。今いくつあるかは数えていない）: 助けは投げたことを型の名前と一緒に報告して落ちる。テストのプロジェクトが、その型の値を作る関数を渡すと、助けはそれで (2) を確かめる。切った枝は欄を読まないので、どの型も値を作らずに確かめられる
+    - **(3) 属性:** アセンブリの `RecordText.IsEnabled` に `[FeatureSwitchDefinition("XylemUI.RecordValueText.IsSupported")]` が付いている。属性を消すと、JIT では何も変わらないのに NativeAOT で 62 KB が戻る。その穴をふさぐ
+    - **並列のテストとの関係:** switch はプロセスに 1 つで、(2) の切った枝は `AppContext.SetSwitch` で switch を切る。テストは並列に走る（`.cursor/rules/testing.mdc`「Structure」）ので、助けは切った switch を `finally` で戻し、助けのテストは `DisableParallelization = true` のコレクション（`tests/Shared` に置く `RecordTextGroup`）で走る。record の値の文字を確かめるテスト（書き替える行 TH2 の 15 の型のテストなど）も、同じコレクションに入れる。`DisableParallelization` のコレクションは、そのプロジェクトのほかのテストと並んで走らない（今の `HeavyWorkGroup` などと同じ使い方）
+    - **新しく出荷するアセンブリ:** 7 つの名前の一覧を `tests/Shared` に置く。助けは、当てたアセンブリが参照する `XylemUI.*` のアセンブリを読み、一覧にも外す一覧（コンパイラの中で動く `XylemUI.Generators`・`XylemUI.Analyzers`・`XylemUI.Analyzers.CodeFixes` と、テストだけで使う `XylemUI.Testing`・`XylemUI.Testing.D3D11`・`XylemUI.Testing.XUnit`）にも無いアセンブリが record を持てば落ちる。アプリに入るのに今 record を持たない `XylemUI.Rendering.D3D11` は、どちらの一覧にも入れず、record が入った時に落ちるようにする（`XylemUI.Platform.Windows` が参照するので、その確かめで読まれる）。どれからも参照されない新しいアセンブリは、この確かめでは見つからず、そのテストのプロジェクトが一覧に足して助けを呼ぶ
+    - **試しで流したもの:** (1) だけを Core・Text・Imaging の 139 の record に当てた（23.6 ms、試しの枝のコミット `436983a`）。(2) と (3) は流していない。(2) にあたる手作業のテスト 3 つ（`Rect`・`Size`・`LayoutAlgorithm` の派生の値の文字と、切った後の `"Rect"`・`"LayoutAlgorithm"`、コミット `48e27ca`）だけである。アナライザーと生成器は採らなかった（`docs/design-decisions.md`「デザインシステム / Gallery」の TH3）
+  - **実装の PR:** 1 つにする（PR #1020 の問い 2 でオーナーが決定、2026-11-29）。中身は、7 つのアセンブリの `RecordText`、すべての record の `ToString`（行 TH2 の 15 の型を含む）、`XylemUI.Core.targets` とそのパッケージの指定、リポジトリの 6 つのプロジェクトの import、`tests/Shared` の助けとコレクション、7 つのテストのプロジェクトのテスト（閉じた総称の型と、値を作る関数を渡すもの）、行 TH2 の 15 の型の今のテスト（`FluentThemeTests.ToString_EachValueType_ReturnsTheTypesName` ほか）を JIT の値の文字に書き替えること。測るもの: ThemeFollow と Counter の NativeAOT の実行ファイルと ILC の map を、枝の基点と比べる。ThemeFollow の `PrintMembers` が 0 B であること、行 TH2 の 15 の型の分が今の型の名前の形と同じ大きさ（`Nullable<T>` などの中に展開するかの数十 B の差を除く）であることを、記録 `docs/benchmarks/th3-record-switch.md` に足す。`XylemUI.Core` のパッケージを作り、それを参照するアプリで `buildTransitive` の targets が効くこと（`PrintMembers` が 0 B）も確かめる。NativeAOT の実行ファイルを 1 度走らせ、record の文字が型の名前になることを見る（窓を開かない `benchmarks/XylemUI.E2E` の場面に、record の文字を出力する 1 行を足す形など）。試しは実行ファイルを走らせず、逆アセンブル（`lea rax,[__Str_Rect]; ret` の形）で確かめただけである
 - **グローバリゼーション**: フレームワーク本体は .NET のカルチャ依存API（カルチャ依存の文字列比較・`StringInfo` 等）に依存しない。テキスト処理は自前の Unicode 実装（§4）で行い、文字列比較は Ordinal とする。これによりアプリは `InvariantGlobalization=true` で動かせ、Linux で `libicu` を要求しない（§6.3、§9）。ローカライズ（辞書、複数形、数値と日付の書式）も、.NET のカルチャを通さずに自前で持つ（§4.11）。
 - **unsafe の範囲**: `unsafe` / 関数ポインタ / `Span<T>` の再解釈は Interop 層と Render 層に限定する。Core（Reactive・Layout・Invalidation）は safe なコードで書く。
 - **Nullable 参照型**: 全プロジェクトで有効化する。
@@ -5429,7 +5465,7 @@ internal interface IPlatformSettings
     event Action<PlatformSettingsChanges>? Changed;   // SynchronousRenderGuard.RunOrDefer を通して上げる（§2.11.1）
 }
 
-internal readonly record struct KeyboardRepeat(TimeSpan Delay, TimeSpan Interval);   // 読めない OS は 300 ms と 100 ms。行 B1 の推奨の形。ToString は行 TH3
+internal readonly record struct KeyboardRepeat(TimeSpan Delay, TimeSpan Interval);   // 読めない OS は 300 ms と 100 ms。行 B1 の推奨の形。ToString は §0.1「record の文字」の形
 
 [Flags]
 internal enum PlatformSettingsChanges : byte
@@ -7612,6 +7648,8 @@ Invariant 9 / 10 はアセンブリ構成（§2.9.1）でも担保する。Core 
 
 **Core との関係:** `XylemUI.Testing` は Core と同じ版で出し、`InternalsVisibleTo` で Core の internal（`WindowInput`、`PointerInput`、`KeyInput`、`UiTree`、`WindowFrames`）を使う。これらを公開すると、Platform との間の内部の型が公開の API になるためである。テストのための公開の口を Core に置かない（`D3D11Renderer.ReadPixel` は S7 でサンプルの検査のために公開したが、P02a2 で公開の API から外す。ウィンドウなしの読み戻しは `XylemUI.Testing.D3D11` が持ち、レンダラのテストは internal の読み戻しを使う（§12.3「差し込み」）。HelloWindow の自己検査はテストへ移す）。`HeadlessApp` は、本物の窓と同じ窓の核（`WindowCore`、Core の internal）を使う（行 PL1、§6.0）。根の値（ロケール、テーマ）、`Mount`、最初のフレーム、閉じた時の後始末は、2 つのホストで同じコードになる。
 
+**record の文字の確かめ（行 TH3、Issue #1004）:** 出荷するアセンブリの record がすべて §0.1「record の文字」の `ToString` を持つことを反射で確かめる助けがあり、出荷する 7 つのアセンブリのテストのプロジェクトがそれぞれ自分のアセンブリに当てる。助けは `XylemUI.Testing` でなく `tests/Shared` に置き、テストのプロジェクトにリンクする（PR #1020 の問い 5 でオーナーが決定、2026-11-29。`XylemUI.Testing` は `src/` の下で `IsAotCompatible` が付くため）。確かめる 3 つのこと、値を作れない型の扱い、並列のテストとの関係は §0.1 に書いた。
+
 ### 12.1 テストピラミッド（5層）
 
 | 層                              | 内容                                                            | 実行するOS                  | プロジェクト              |
@@ -7937,7 +7975,7 @@ public sealed record SegmentedButtonOptions<T>
 ```
 
 - **API の形（推奨（オーナーの確認待ち））:** 今ある部品の形にそろえる。値は両方向のシグナル（`Select<T>` と行 B2a）、ポップアップの中身は `Func<Element>`（`Menu`）、細かい設定は options の record（`TooltipOptions`）で受ける
-  - options の record（`RepeatButtonOptions`・`HoldButtonOptions`・`SegmentedButtonOptions<T>`）と、§6.0 の internal の `KeyboardRepeat` は、コンパイラが作る `ToString` のまま書く。手で書くか、まとめて落とす仕組みにするかは、行 TH3（Issue #1004）で決める。行 TH2 の規則（§13.2「値の型の文字列」）は、決めた 15 の型だけに当てたものである。`ButtonStyle` に足す欄（下の「`ButtonStyle` に足す欄」）は、行 TH2 で手で書いた `ToString` のままである（PR #1003 で、行 B1 と B12 をそろえて足した）
+  - options の record（`RepeatButtonOptions`・`HoldButtonOptions`・`SegmentedButtonOptions<T>`）と、§6.0 の internal の `KeyboardRepeat` は、§0.1「record の文字」の `ToString`（JIT では値、NativeAOT の発行では型の名前）を書く（行 TH3、Issue #1004 でオーナーが決定）。`ButtonStyle` に足す欄（下の「`ButtonStyle` に足す欄」）は、`ButtonStyle` の `ToString` に入るだけで、`ToString` は行 TH3 で §0.1 の形になる（PR #1003 で、行 B1 と B12 をそろえて足した）
   - `isOpen` を引数で受けるのは、`Menu(anchor, isOpen, panel)` と同じ形である。Avalonia の `Button.Flyout` と WinUI の `DropDownButton.Flyout` は、開閉を部品の中に持つ。引数で受ければ、アプリが開閉を読み書きでき、§13.1 のメニューと同じ書き方になる
   - SegmentedButton は、選んだものの集合を受ける。Flutter の `SegmentedButton<T>.selected` は `Set<T>` で（web で読んだ）、行 B4 も選択をキーの集合で持つ。1 つを選ぶ設定でも同じ集合で受ける
   - 長押しで働くボタンの進み具合は、アプリが渡したシグナルに部品が書く。Qt の `DelayButton.progress` はプロパティである（doc.qt.io）
@@ -8128,8 +8166,8 @@ public static class Fluent
   - 推奨（オーナーの確認待ち）: 入れ替えた 3 つ目が公開するのは `DateTimeField` と `DateTimeRangeField` で、どちらも区切られた欄のキーと a11y と誤りを全部持って出る。時刻だけの区切られた欄は、3 つ目では Primitives の内部の部品として作り、公開しない。4 つ目が、その欄に回る列のポップアップを足した TimePicker を、DatePicker と一緒に公開する。TimePicker は 4 つ目で全部の機能を持って初めて出る。ほかの案は、時刻だけの欄を公開の `TimeField`（Qt の `QTimeEdit` に当たる）として 3 つ目で出す形である。利点は、ポップアップの要らないアプリが時刻だけの欄を使えることで、欠点は、1 巡目の「TimePicker は打てる区切られた欄で、回る列も開く」と同じ欄を、もう 1 つの公開の部品として持つことである。Qt の `QTimeEdit` のふるまいは読んでいない
 - **前に要る行:** 行 B1 の実装の 1 つ目（Core）が足す 2 つの印、行 B9 のフォームの枠（Invalid と誤りの文）、行 LC4 の部品の文言、行 TH1 のテーマの土台。B1 の 2 つの印は、「フォーカスは取れるが Tab では止まらない」印（勧めは `.TabStop(bool)`。格子の日のセルと区切られた欄の区切りが使う）と、「使えないがフォーカスできる」印（勧めは `.FocusableWhenDisabled()`。使えない日のセルが使う。下の「使えない日とフォーカス」）である。1 つ目の印を足すことは決まっていて（Issue #860）、その名前と 2 つ目の印は §13.1「ボタンの組」の推奨で、オーナーの答えを待っている。UIA の Grid の選択（行 AX2）は待たない（13 巡目）。フォーカスを欄に残すポップアップ（行 PP1）は要らない（下の「開いた時のフォーカス」、1 巡目でオーナーが決定）
 - **値の型（13 巡目）:** 日付が `DateOnly`、時刻が `TimeOnly`、日付と時刻が `Kind` の `Unspecified` な `DateTime`（時間帯を持たない壁時計の時刻）、範囲が `DateRange`（両端を含む）である。部品は `DateTime` の `Kind` を見ず、書く値の `Kind` は `Unspecified` にする
-  - 推奨（オーナーの確認待ち）: `DateRange` は `XylemUI.Primitives` に置く、両端を含む `readonly struct` にする（下のコードの形）。`start` が `end` より後なら `ArgumentException` で、行 LC2 の `TryFormatRange` と同じ向きである。等しさは手で書く。ふつうの struct は `PrintMembers` を持たず、`ToString` は `ValueType` のもので、名前空間つきの型の名前（`"XylemUI.Primitives.DateRange"`）を返す。欄の名前と値を書かない点は、行 TH2 が record に手で書いた `ToString`（§13.2「値の型の文字列」）と同じだが、文字は違う。TH2 の `ToString` は名前空間の無い短い名前（`"FluentColors"`）を返す
-  - ほかの案は、行 TH2 の形（record のまま `ToString` を手で書く）の `readonly record struct` である。等しさをコンパイラが作り、手で書く 5 つのメンバー（`Equals` の 2 つ、`GetHashCode`、`==`、`!=`）が要らない。`Start` と `End` を get だけにすれば、`with` の式も両端を書き替えられず（init アクセサーが無い）、コンストラクターの確かめを抜けない。費用はどちらも小さい。行 TH1 の Counter の NativeAOT の map では、`readonly record struct` の `SystemAppearance` と `HighContrastColors`（`DateRange` より欄が多い）の `PrintMembers` と `ToString` が、2 つの型で合わせて 1,104 B（`PrintMembers` 774 B と `ToString` 330 B。`docs/benchmarks/th1-windows-host.md`、§13.2「OS の見た目」の「値の型の文字列」）だった。手で `ToString` を書けば、NativeAOT はそのうち `PrintMembers` を落とす（行 TH2 の記録 `docs/benchmarks/th2-record-tostring.md` では、15 の型で `PrintMembers` が 25,163 B 減った）。行 TH2 がふつうの struct の形（形 B）を退けた理由のうち、`FluentColors` を読むたびに 1,128 B（`Color` の 4 B が 282 の欄）を写すことと、`HighContrastColors` を名前付きの引数で作れなくなることは、`docs/design-decisions.md` の TH2 が Issue #998 から引く理由で、TH2 の記録には無い。どちらも、8 B（`DateOnly` の 4 B が 2 つ）で、コンストラクターで作る `DateRange` には当たらない。残る理由の、15 の型で減った量の差（実行ファイルで形 B は 50,688 B、形 A は 61,440 B。TH2 の記録の値で、比べる側のコミットは形 B が `af9011a`、形 A が `a639245` と違う）は、`DateRange` 1 つでは測っていない
+  - 推奨（オーナーの確認待ち）: `DateRange` は `XylemUI.Primitives` に置く、両端を含む `readonly struct` にする（下のコードの形）。`start` が `end` より後なら `ArgumentException` で、行 LC2 の `TryFormatRange` と同じ向きである。等しさは手で書く。ふつうの struct は `PrintMembers` を持たず、`ToString` は `ValueType` のもので、名前空間つきの型の名前（`"XylemUI.Primitives.DateRange"`）を返す。欄の名前と値を書かない点は、record の NativeAOT の文字（§0.1「record の文字」）と同じだが、文字は違い（record は名前空間の無い短い名前、`"FluentColors"`）、JIT でも値を書かない
+  - ほかの案は、§0.1「record の文字」の形（JIT では値、NativeAOT の発行では型の名前を返す `ToString`）の `readonly record struct` である。等しさをコンパイラが作り、手で書く 5 つのメンバー（`Equals` の 2 つ、`GetHashCode`、`==`、`!=`）が要らない。`Start` と `End` を get だけにすれば、`with` の式も両端を書き替えられず（init アクセサーが無い）、コンストラクターの確かめを抜けない。費用はどちらも小さい。行 TH1 の Counter の NativeAOT の map では、`readonly record struct` の `SystemAppearance` と `HighContrastColors`（`DateRange` より欄が多い）の `PrintMembers` と `ToString` が、2 つの型で合わせて 1,104 B（`PrintMembers` 774 B と `ToString` 330 B。`docs/benchmarks/th1-windows-host.md`、§13.2「OS の見た目」の「値の型の文字列」）だった。§0.1 の形の `ToString` なら、NativeAOT はそのうち `PrintMembers` を落とす（行 TH3 の記録 `docs/benchmarks/th3-record-switch.md`。型の名前を返すだけの形と同じ大きさ。行 TH2 の記録 `docs/benchmarks/th2-record-tostring.md` では、15 の型で `PrintMembers` が 25,163 B 減った）。行 TH2 がふつうの struct の形（形 B）を退けた理由のうち、`FluentColors` を読むたびに 1,128 B（`Color` の 4 B が 282 の欄）を写すことと、`HighContrastColors` を名前付きの引数で作れなくなることは、`docs/design-decisions.md` の TH2 が Issue #998 から引く理由で、TH2 の記録には無い。どちらも、8 B（`DateOnly` の 4 B が 2 つ）で、コンストラクターで作る `DateRange` には当たらない。残る理由の、15 の型で減った量の差（実行ファイルで形 B は 50,688 B、形 A は 61,440 B。TH2 の記録の値で、比べる側のコミットは形 B が `af9011a`、形 A が `a639245` と違う）は、`DateRange` 1 つでは測っていない
 
 ```csharp
 // XylemUI.Primitives の Primitive に足す
@@ -8261,7 +8299,7 @@ public sealed record DateTimeFieldOptions
 - **見た目の口:** 推奨（オーナーの確認待ち）。§13.1 の決まり（見せる箇所ごとに、アプリが見た目を渡す所を書く）に沿って、上の `Func` の欄で受ける。日のセル（`Day`）、年と 10 年の表示のセル（`PeriodCell`）、前と次と見出しのボタン（`Button`）、曜日の見出し（`WeekdayHeader`）、週の番号（`WeekNumber`）、欄（`Field`）、ポップアップ（`Panel`）、回る列の行（`Item`）、確定と取り消しのボタン（`Button`）、区切り（`Segment`）である。Select の行と同じく（上の「一覧の見た目」）、部品は返った要素を包まず、その要素にフォーカスと押下を付ける。アプリは `.Hovered`・`.Focused`・`.Disabled` の `PaintStyle` を返す要素に付けられる。`Button` と `Field` は部品が作った中身（見出しの文字、欄と開くボタンの並び）を受け取り、それを含む要素を返す（Select の `Panel` と同じ形）。`null` は見た目なしの既定で、テーマ（下の「テーマ」）が既定の中身を渡す
 - **スレッド:** 部品の関数は、ほかの `Element` を作る関数と同じく UI スレッドで呼ぶ（§2.12）。options の関数の欄（`DayDisabled`、`Day`、`Message` など）も、部品が UI スレッドで呼ぶ。`DateRange`・`CalendarDayState`・`DateInputProblem` は不変の値で、どのスレッドからも読める
 - **多重定義:** `Calendar(null)` は、4 つの形のどれにも当たり、コンパイラがあいまいとする（CS0121）。options だけを渡す時は `Calendar(options: o)` と名前で書く。`CalendarDatePicker` も、値の型で 2 つの形を選ぶ
-- **options と見た目の record の `ToString`（推奨（オーナーの確認待ち））:** Primitives の options の record（上の 5 つ）は、コンパイラが作る `ToString` のまま書き、手で書くか、まとめて落とす仕組みにするかは、今ある `MenuOptions`・`DialogOptions`・`TooltipOptions`・`SelectOptions` と一緒に行 TH3（Issue #1004）で決める。行 TH2 の規則（§13.2「値の型の文字列」）は、決めた 15 の型だけに当てたものである。テーマの見た目の record（下の `CalendarStyle`・`PickerStyle`）は、同じテーマの `ButtonStyle` が行 TH2 の 15 の型に入っているので、それと同じく `ToString` を手で書き、型の名前を返す
+- **options と見た目の record の `ToString`（行 TH3、Issue #1004 でオーナーが決定）:** Primitives の options の record（上の 5 つ）も、テーマの見た目の record（下の `CalendarStyle`・`PickerStyle`）も、今ある `MenuOptions`・`DialogOptions`・`TooltipOptions`・`SelectOptions` や `ButtonStyle` と同じく、§0.1「record の文字」の `ToString`（JIT では値、NativeAOT の発行では型の名前）を書く
 
 **Calendar:**
 
@@ -8392,7 +8430,7 @@ public sealed record CalendarStyle
     public PaintStyle? RangeMiddle { get; init; }
     public PaintStyle? OutsideMonth { get; init; }
     public Color? WeekendForeground { get; init; }
-    public override string ToString();            // 型の名前。§13.2「値の型の文字列」（ButtonStyle と同じ）
+    public override string ToString();            // JIT では値、NativeAOT の発行では型の名前。§0.1「record の文字」
 }
 
 public sealed record PickerStyle
@@ -8504,7 +8542,7 @@ public sealed record FluentTheme
     public static void RequestForWindow(IReadOnlySignal<FluentTheme>? theme);          // 下の「窓のテーマ」
     internal static IReadOnlySignal<FluentTheme> UseForControl();                      // 部品が引く。TryUse で引き、無ければ属性を名指しして投げる
     public static Element ProvideVariant(ThemeVariant variant, Func<Element> body);   // 下の「一部だけ別のテーマ」
-    public override string ToString();                    // 型の名前。下の「トークンの元」の「値の型の文字列」
+    public override string ToString();                    // JIT では値、NativeAOT の発行では型の名前。§0.1「record の文字」
 }
 
 public enum ThemeVariant { Light, Dark, HighContrast }
@@ -8543,11 +8581,11 @@ public enum Density { Standard, Compact }
 - **ファイルの置き場所（PR #929 でオーナーが決定）:** アイコンの JSON と同じ形にする（§5.0.4「フォントの置き場所」）。道具が読む 17 個のファイル（上の表のファイルと、`sharedColorNames.ts`）を、`vendor/versions.lock` に 1 つずつ、固定したコミットの `raw.githubusercontent.com` の URL と SHA-256 で書く。`vendor/build.ps1` が取って確かめ、`vendor/out/fluent/tokens` に `packages/tokens/src/` からの道のりのまま置く。TypeScript のファイルはリポジトリに入れず、生成したものだけを入れる
 - **読み方:** 道具は、各ファイルを全部、行ごとに読む。どの行も、読む行（要素、別名の色、テンプレート、上書き、影、名前）か、どのファイルにもあってよい行（空の行、コメント、import）か、固定したコミットのファイルにある JavaScript の枠の行（読む関数ごとに一覧で持つ。`reduce` の呼び出しや `return Object.assign(acc, …)` など）でなければ止まる。読まないオブジェクト（`fonts.ts` の書体、ほかの製品のブランドの段、人の色の組）とパレットの人の色のテンプレートは、閉じる行まで丸ごと飛ばす。ほかに、184 個でない別名の色のファイル、明と名前の組が違う暗かハイコントラストの色、コメントの CSS のシステムの色と引く定数が合わない行でも止まる。新しいコミットで `Object.assign(colorStatusTokens, …)` のような文が足されても、黙って落とさないためである（PR #929 のレビュー）
 - **欄の名前（PR #929 でオーナーが決定）:** 生成した型（`FluentColors`・`FluentSpacing`・`FluentStrokeWidths`・`FluentRadii`・`FluentTypography`・`FluentShadows`。どれも `sealed partial record`）の欄は、トークンの名前を PascalCase にしたものである（`colorNeutralForeground1` は `ColorNeutralForeground1`、`borderRadius2XLarge` は `BorderRadius2XLarge`、`body1` は `Body1`、`shadow4Brand` は `Shadow4Brand`）。Fluent の文書、TypeScript、C# で同じ名前になる。Fluent v9 のアプリも `tokens.colorNeutralForeground1` と書く（`packages/tokens/src/tokens.ts` 5 行目）。`borderRadius2XLarge` は、接頭辞を残さないと C# の名前にならない
-- **値の型の文字列（Issue #998 でオーナーが決定）:** テーマの値の型は record のままにして、値の等しさと `with` を残す。テーマを比べる所（OS の見た目のシグナルは、値が変わった時だけ知らせる。下の「OS の見た目」の「置き方」）と、アプリがトークンの組を `with` で差し替える使い方（上の「作り方」）に要るからである。`ToString` だけは手で書き、型の名前を返す（`FluentColors` の値なら `"FluentColors"`）。コンパイラが作る `ToString` は `PrintMembers` を呼び、すべての欄の名前と値を書く。`ToString` は `object` の仮想メソッドなので、どのコードも呼ばなくても、NativeAOT は `PrintMembers` と、欄の名前の凍った文字列を残す。手で書いた `ToString` は `PrintMembers` を呼ばないので、NativeAOT はそれを落とす
+- **値の型の文字列（Issue #998 でオーナーが決定）:** テーマの値の型は record のままにして、値の等しさと `with` を残す。テーマを比べる所（OS の見た目のシグナルは、値が変わった時だけ知らせる。下の「OS の見た目」の「置き方」）と、アプリがトークンの組を `with` で差し替える使い方（上の「作り方」）に要るからである。`ToString` は、行 TH2 では手で書いて型の名前だけを返す形にした（`FluentColors` の値なら `"FluentColors"`）。行 TH3 で、ほかの record と同じく §0.1「record の文字」の形にする（Issue #1004 の Grill の 2 巡目の決定 2）: JIT では値の文字、NativeAOT の発行では型の名前を返す。コンパイラが作る `ToString` は `PrintMembers` を呼び、どのコードも呼ばなくても NativeAOT が `PrintMembers` と欄の名前の凍った文字列を残す。§0.1 の形では switch が切れた枝しか残らないので、NativeAOT は行 TH2 の形と同じくそれを落とす（行 TH3 の試しの 86 の型で同じ大きさ。この 15 の型では、実装の PR で測る）
   - **当てる型:** トークンの 6 つの型、`FluentTheme`・`FluentSizes`・`FluentShadow`・`FluentTextStyle`・`ButtonStyle`、Core の `SystemAppearance`・`HighContrastColors`・`Color`・`BoxShadow` である。トークンの 6 つの `ToString` は、生成した型の手で書く部分（`src/XylemUI.Theme.Fluent/FluentTokens.ToString.cs`）に置き、道具の出力の形は変えない
-  - **色を文字にする時:** 色の文字は `"Color"` だけなので、色を文字で比べるコード（テストの描画の命令の一覧など）は、`Color.Packed` か各成分を自分で書式にする。xUnit の `Assert.Equal` が失敗した時の文も、デバッガの値の表示（`ToString` を呼ぶ所）も、値でなく型の名前を出す（Issue #998 でオーナーが受けた）
+  - **色を文字にする時:** 色の文字は、JIT では値の文字、NativeAOT の発行では `"Color"` で、構成によって違う。そこで、色を文字で比べるコード（テストの描画の命令の一覧など）は、`ToString` に頼らず、`Color.Packed` か各成分を自分で書式にする（Issue #998 で決め、行 TH3 の後も変えない）。xUnit の `Assert.Equal` が失敗した時の文とデバッガの値の表示（`ToString` を呼ぶ所）は、行 TH3 の後は JIT で値を出す
   - **測った効果:** 上の 15 の型に当てた後で、`samples/ThemeFollow` を NativeAOT の Release で発行し、main（`315c5f5` と同じコードの `a639245`）と比べた。実行ファイルは 5,645,312 B から 5,583,872 B（−61,440 B）、ILC の map は −59,690 B（`PrintMembers` −25,163、凍った欄の名前 −31,920、`ToString` −2,420、スタックトレースの対応表 −187）だった。`vendor/out` は main の `vendor/versions.lock` で作ったもの
-  - **残っているもの:** 当てた後の map にも、ほかの record の `PrintMembers` と `ToString` が残る。公開の record で 14,236 B（`AccessibilityInfo`・`SpanStyle`・`ClipCommand`・`GlyphKey` ほか 31 の型）、internal の record で 27,236 B（`LayoutStyle` の 2,386 B ほか）で、どちらもメソッドのコードだけの数である。公開の型の多くは、テストやデバッグで文字として読まれる（`Rect`、`Size`、表示リストの命令など）。どれに当てるか、まとめて落とす仕組み（アナライザーか生成器）にするかは、行 TH3 で決める
+  - **残っているもの:** 当てた後の map にも、ほかの record の `PrintMembers` と `ToString` が残る。公開の record で 14,236 B（`AccessibilityInfo`・`SpanStyle`・`ClipCommand`・`GlyphKey` ほか 31 の型）、internal の record で 27,236 B（`LayoutStyle` の 2,386 B ほか）で、どちらもメソッドのコードだけの数である。公開の型の多くは、テストやデバッグで文字として読まれる（`Rect`、`Size`、表示リストの命令など）。行 TH3 が、これらを含む出荷するアセンブリのすべての record に §0.1「record の文字」の形を当てると決めた（Issue #1004）
   - **採らなかった形:** ふつうの struct にして等しさを手で書く形と、参照で比べる形（`docs/design-decisions.md`「デザインシステム / Gallery」の TH2）
 - **半透明の色（PR #929 でオーナーが決定）:** `rgba(...)` のアルファは、255 を掛けて最も近い整数に丸め、ちょうど半分は 0 から遠い方にする（`0.12` は 31、`0.5` は 128）。`'transparent'` は透明の黒、`'#00000000'` は 8 桁の 16 進として読む
 - **色の組は状態の色だけ（PR #929 でオーナーが決定）:** `Colors` に入る色の組は、状態の 7 色（`statusSharedColors` の red・green・darkOrange・yellow・berry・lightGreen・marigold。`colorPalette{Red,…}*` の 66 個）と、状態の色（`colorStatus{Success,Warning,Danger}*` の 32 個）である。人の 28 色（`personaSharedColors`、`global/colorPalette.ts` 51〜80 行目）は入れない。これを使う部品は §13.1 の行 B11 の人のアイコン（Avatar）で、Fluent v9 の Avatar は名前から選ぶ色にこの組を使う（`packages/react-components/react-avatar/library/src/components/Avatar/useAvatarStyles.styles.ts` 262〜478 行目に 90 個）。人の色の組は、行 B11 が Avatar と一緒に道具に足す
@@ -8577,7 +8615,7 @@ public readonly record struct SystemAppearance(
     HighContrastColors? Contrast)    // ハイコントラストが on の時の OS の色。off なら null
 {
     public static Context<IReadOnlySignal<SystemAppearance>> Current { get; }   // 既定値なし。ウィンドウが根で置く
-    public override string ToString();   // 型の名前。上の「値の型の文字列」
+    public override string ToString();   // JIT では値、NativeAOT の発行では型の名前。§0.1「record の文字」
 }
 
 public enum ColorScheme { Light, Dark }
@@ -8587,11 +8625,11 @@ public readonly record struct HighContrastColors(
     Color Window, Color WindowText, Color Hotlight, Color GrayText,
     Color Highlight, Color HighlightText, Color ButtonFace, Color ButtonText)
 {
-    public override string ToString();   // 型の名前。上の「値の型の文字列」
+    public override string ToString();   // JIT では値、NativeAOT の発行では型の名前。§0.1「record の文字」
 }
 ```
 
-- **値の型の文字列（Issue #998 でオーナーが決定）:** `SystemAppearance` と `HighContrastColors` も record のままにし、`ToString` は型の名前を返す（上の「トークンの元」の「値の型の文字列」）。値の等しさは、`WindowAppearance` のシグナルが同じ値を知らせないために要る。`with` は、テストが 1 つの欄だけを変えた値を作るのに使う。Counter の NativeAOT の map では、この 2 つの型の record のメンバーが 2,985 B だった（`docs/benchmarks/th1-windows-host.md`）。そのうち `PrintMembers` と `ToString` が 1,104 B（774 B と 330 B）である
+- **値の型の文字列（Issue #998 でオーナーが決定）:** `SystemAppearance` と `HighContrastColors` も record のままにする。`ToString` は行 TH2 で型の名前を返す形にし、行 TH3 で §0.1「record の文字」の形（JIT では値、NativeAOT の発行では型の名前）にする（上の「トークンの元」の「値の型の文字列」）。値の等しさは、`WindowAppearance` のシグナルが同じ値を知らせないために要る。`with` は、テストが 1 つの欄だけを変えた値を作るのに使う。Counter の NativeAOT の map では、この 2 つの型の record のメンバーが 2,985 B だった（`docs/benchmarks/th1-windows-host.md`）。そのうち `PrintMembers` と `ToString` が 1,104 B（774 B と 330 B）である
 
 - **置き方:** 行 LC1 の `WindowLocale`（`src/XylemUI.Core/Localization/WindowLocale.cs`）と同じ形の internal の `WindowAppearance` を Core に置く。ホストがウィンドウごとに 1 つ作り、根の関数を `SystemAppearance.Current.Provide` で包み、OS が変わったら `Update` で入れ直す。シグナルは、値が変わった時だけ知らせる。`HighContrast` と `Contrast` が食い違う値（on で色が無い、off で色がある）は、値を受ける所（`WindowAppearance` を作る時と `Update`、窓の核の `Mount` と `SetSystemAppearance`、`HeadlessApp.StartAsync` の `HeadlessOptions.SystemAppearance` と `HeadlessApp.SetSystemAppearance`）で `ArgumentException` を投げる。食い違った値を通すと、`FluentTheme.Create` が `Light` か `Dark` に渡された色で投げ、原因から離れた所で止まるからである（Issue #907 でオーナーが決定）
 - **Windows で読むもの（Issue #879 の Grill でオーナーが決定）:** 明暗は、WinRT の `UISettings.GetColorValue(UIColorType.Foreground)` の色が明るければ暗にする。明るさの式は Microsoft の文書のもの（`((5 * G) + (2 * R) + B) > (8 * 128)`。learn.microsoft.com の「Support Dark and Light themes in Win32 apps」、https://learn.microsoft.com/en-us/windows/apps/desktop/modernize/ui/apply-windows-themes ）である。アクセントの色は `UIColorType.Accent` で読む（Avalonia も同じ、`src/Windows/Avalonia.Win32/Win32PlatformSettings.cs` 50〜51 行目）。ハイコントラストは `SystemParametersInfo(SPI_GETHIGHCONTRAST)` の `HIGHCONTRAST.dwFlags` の `HCF_HIGHCONTRASTON`（learn.microsoft.com の「HIGHCONTRASTW」）で読み、on の時は 8 つの色を `GetSysColor` で読む（`COLOR_WINDOW`・`COLOR_WINDOWTEXT`・`COLOR_HOTLIGHT`・`COLOR_GRAYTEXT`・`COLOR_HIGHLIGHT`・`COLOR_HIGHLIGHTTEXT`・`COLOR_3DFACE`・`COLOR_BTNTEXT`。learn.microsoft.com の「GetSysColor」は、Windows 10 以降ではほかの番号に対応しないと書く）。ハイコントラストの時の明暗は、`COLOR_WINDOWTEXT` が明るければ暗にする

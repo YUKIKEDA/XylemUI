@@ -1227,6 +1227,26 @@ Rejected:
   - ふつうの struct にして、等しさを手で書く（形 B）。減るのは 50,688 B で、形 A より少ない。`HighContrastColors` を名前付きの引数で作る書き方が使えなくなる。`FluentColors` は 1,128 B の struct になり、`FluentTheme.Colors` を読むたびにその全体を写す。Issue #998
   - record をやめて参照で比べる（形 C）。`with` が使えなくなり、テーマの比べが値でなくオブジェクトの同一性になる。同じ値を作り直したテーマも別のものとして知らせる。Issue #998
 
+  行 TH3 が、この 15 の型の `ToString` を下の TH3 の形（JIT では値、NativeAOT の発行では型の名前）に改めた（Issue #1004 の Grill の 2 巡目の決定 2）。record のままにすることと、形 B・形 C を採らないことは変わらない。
+
+Decision（record の文字、行 TH3。Issue #1004 の Grill の 1 巡目と 2 巡目でオーナーが決定）:
+  出荷する 7 つのアセンブリのすべての record の `ToString` は、feature switch `XylemUI.RecordValueText.IsSupported` で分け、JIT では値の文字、NativeAOT の発行では型の名前を返す。switch は XylemUI.Core のパッケージの targets が NativeAOT の発行の時だけ切る。抜けは反射の確かめの助けで止め、出荷する各アセンブリのテストのプロジェクトが当てる（設計書 §0.1「record の文字」）。
+
+Reason:
+  コンパイラの `ToString` は仮想なので、どのコードも呼ばなくても NativeAOT が `PrintMembers` と欄の名前の凍った文字列を残す。switch を切った ThemeFollow は 62,464 B 小さく、いつも型の名前を返す形と同じ大きさだった（`docs/benchmarks/th3-record-switch.md`）。record を文字として読むのは xUnit の失敗の文とデバッガで、JIT ではそこで値が出る。
+
+Rejected:
+  - いつも型の名前を返す（行 TH2 の形 A を全部の record に当てる）。NativeAOT の大きさは switch の形と同じ（ThemeFollow で同じ 5,521,408 B、map の差 +64 B）で、テストの失敗の文とデバッガで値が出ない（`Expected: Rect / Actual: Rect`）。Flutter・Avalonia・GPUI の幾何と色の型は、デバッグで値を出す。Issue #1004 の 1 巡目
+  - 値を書く短い `ToString` を手で書く（Avalonia 12.1.4 の `src/Avalonia.Base/Rect.cs` 576〜583 行目の `"{0}, {1}, {2}, {3}"`、Flutter 3.47.8 の `engine/src/flutter/lib/ui/geometry.dart` 933 行目の `Rect.fromLTRB(…)`）。どのビルドでも値が出るが、仮想なので NativeAOT がすべての型の書式のコードを残す。量は測っていない。同じ巡
+  - コンパイラの `ToString` のまま残す。ThemeFollow で 62 KB（`PrintMembers` 29,565 B、凍った文字列 14,160 B ほか）が残る。同じ巡
+  - 抜けをアナライザーで止める（リポジトリだけのアナライザーのプロジェクトを新しく作るか、`XylemUI.Analyzers` に足す）。見るのは構文で、ILC が枝を畳める形か（switch を static の欄に覚えていないか、属性が付いているか）を確かめられない。反射の助けは、JIT で switch の両方の枝を走らせて振る舞いを確かめる。Issue #1004 の 2 巡目
+  - `ToString` を生成器で書く。全 record に `partial` が要り、付け忘れを止める診断が別に要る。今の `XylemUI.Generators` は Core・Text・Imaging では走らず（`Directory.Build.props` の生成器の条件）、7 つのアセンブリの record は 166 で、行 TH2 の 15 の型を除いた 151 のうち 135 がその 3 つにある（Core 116、Text 22、Imaging 1 の 139 から、行 TH2 の Core の 4 つを除く）。同じ巡
+  - record をふつうの struct や class にする（行 TH2 の形 B と同じ理由。値の等しさと `with` をコンパイラが作らなくなる）。Issue #1004 の 1 巡目
+  - `LayoutAlgorithm` の基底の `ToString` に `sealed` を付ける（1 巡目の決定 4）。減るのは 34 B だけで、NativeAOT の文字が派生の名前でなく `"LayoutAlgorithm"` になる。2 巡目で改めた
+  - switch のクラスを公開する。アプリが自分の record に使えるが、公開の API が増え、アプリの record の文字はアプリが決めるという線（`UiMessage` の派生の扱い）と合わない。switch を切った既定では大きさは同じ。2 巡目
+  - switch を各アプリが切る。書き忘れたアプリは ThemeFollow で 62 KB を余分に持つ。.NET の `EventSourceSupport`・`DebuggerSupport` も、枠組みの targets が NativeAOT の既定を決める。2 巡目
+  - switch を `PublishAot` を条件にした `ItemGroup` で切る。ビルドの `runtimeconfig.json` にも入り、JIT でも値の文字が消える。`_IsPublishing` を足すと `msbuild -t:Publish` では効かない。同じ巡
+
 Decision（入れ物の組の前半、行 B3。Grill の 8 巡目でオーナーが決定、Issue #914）:
   Viewbox は Core の要素（変形と layout のノード）、Stack と Switcher は B3 の Primitives。
   SplitView の大きさは区画ごとの重みと、区画ごとの「窓の大きさが変わっても画素で保つ」印で持つ。
