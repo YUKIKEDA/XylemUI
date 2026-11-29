@@ -79,18 +79,73 @@ internal static class MessagesCost
         report.Number("messages", Messages);
         report.Number("switches", Switches);
         report.Number("same_text", sameText ? 1 : 0);
+        if (reader == "alternate")
+        {
+            report.Number("reader", 3);
+            Alternate(sameText, report);
+            return 0;
+        }
+
         Reader kind = reader switch
         {
             "switch" => Reader.Switch,
             "delegate" => Reader.Delegate,
             "array" => Reader.Array,
-            _ => throw new ArgumentException($"The reader '{reader}' is not switch, delegate, or array.", nameof(reader)),
+            _ => throw new ArgumentException($"The reader '{reader}' is not switch, delegate, array, or alternate.", nameof(reader)),
         };
         report.Number("reader", (int)kind);
         using var scene = new SwitchScene(sameText, kind);
         scene.Measure(report);
         scene.MeasureReads(report);
         return 0;
+    }
+
+    // The three ways in one process (--reader alternate): a tree for each, made one after the other, and the switches taken in turn,
+    // a switch of each tree in a round whose order turns, so that the three series share the process, its code's addresses, and the
+    // machine's state over the same span of time.
+    private static void Alternate(bool sameText, Report report)
+    {
+        Reader[] kinds = [Reader.Switch, Reader.Delegate, Reader.Array];
+        var scenes = new SwitchScene[kinds.Length];
+        var series = new List<double>[kinds.Length];
+        try
+        {
+            for (int k = 0; k < kinds.Length; k++)
+            {
+                scenes[k] = new SwitchScene(sameText, kinds[k]);
+                series[k] = new List<double>(Switches);
+                _ = Stopwatch.GetElapsedTime(Stopwatch.GetTimestamp()).TotalMicroseconds;
+                _ = scenes[k].Step(CldrLocales.Ja);
+                for (int i = 0; i < SwitchWarmUp; i++)
+                {
+                    _ = scenes[k].Step((i & 1) == 0 ? CldrLocales.En : CldrLocales.Ja);
+                }
+            }
+
+            for (int i = 0; i < Switches; i++)
+            {
+                LocaleData tables = (i & 1) == 0 ? CldrLocales.En : CldrLocales.Ja;
+                for (int k = 0; k < kinds.Length; k++)
+                {
+                    int turn = (k + i) % kinds.Length;
+                    series[turn].Add(scenes[turn].Step(tables).Microseconds);
+                }
+            }
+
+            for (int k = 0; k < kinds.Length; k++)
+            {
+                report.Series("alternate_" + kinds[k].ToString().ToLowerInvariant() + "_us", series[k]);
+            }
+
+            scenes[0].MeasureReads(report);
+        }
+        finally
+        {
+            foreach (SwitchScene? scene in scenes)
+            {
+                scene?.Dispose();
+            }
+        }
     }
 
     public static int Plural()
@@ -316,12 +371,43 @@ internal static class MessagesCost
             long length = 0;
 
             // switch_one and delegate_one read message 0 at every index through the same switch and through delegates that are all
-            // message 0's: the same code, with one target at each indirect jump and call in place of 1,000.
-            string[] ways = ["switch", "delegate", "array", "switch_one", "delegate_one"];
+            // message 0's: the same code, with one target at each indirect jump and call in place of 1,000. switch_kK reads the
+            // messages 0 to K - 1 over and over (1,000 reads a round), so that the targets and the code they run grow with K.
+            // switch_shuffled and delegate_shuffled read the 1,000 messages in one fixed shuffled order in place of 0 to 999: the
+            // same targets and code, in an order a predictor cannot follow from the one before.
+            string[] ways =
+            [
+                "switch",
+                "delegate",
+                "array",
+                "switch_one",
+                "delegate_one",
+                "switch_k10",
+                "switch_k100",
+                "switch_k250",
+                "switch_k500",
+                "switch_shuffled",
+                "delegate_shuffled",
+            ];
+            int[] shuffled = new int[Messages];
+            for (int i = 0; i < Messages; i++)
+            {
+                shuffled[i] = i;
+            }
+
+            new Random(1021).Shuffle(shuffled);
             Func<BenchMessages, string> first = BenchMessageReader.MemberOf(0);
             for (int pass = 0; pass < 2 * ways.Length; pass++)
             {
                 int way = pass % ways.Length;
+                int k = way switch
+                {
+                    5 => 10,
+                    6 => 100,
+                    7 => 250,
+                    8 => 500,
+                    _ => Messages,
+                };
                 long start = Stopwatch.GetTimestamp();
                 for (int round = 0; round < Rounds; round++)
                 {
@@ -335,7 +421,10 @@ internal static class MessagesCost
                             1 => members[i](generated).Length,
                             2 => hand.Message(i).Length,
                             3 => BenchMessageReader.Read(generated, 0).Length,
-                            _ => first(generated).Length,
+                            4 => first(generated).Length,
+                            9 => BenchMessageReader.Read(generated, shuffled[i]).Length,
+                            10 => members[shuffled[i]](generated).Length,
+                            _ => BenchMessageReader.Read(generated, i % k).Length,
                         };
                     }
                 }
@@ -378,6 +467,9 @@ internal static class MessagesCost
         // A frame that switches the tables: its time in microseconds, its bytes, the thread's cycles, and the collections that began
         // across it. The counts and the cycles are read outside the timed window. It throws when the first leaf did not read the
         // message of the new locale: the frame would time a switch that changed nothing.
+        // One switch of the tables, for the rounds of --reader alternate.
+        public SwitchSample Step(LocaleData tables) => SwitchFrame(tables);
+
         private SwitchSample SwitchFrame(LocaleData tables)
         {
             int gen0 = GC.CollectionCount(0);

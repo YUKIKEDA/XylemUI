@@ -2,7 +2,7 @@ namespace XylemUI.E2E;
 
 // The message of each index of the generated dictionary BenchMessages (l10n/bench_en.arb and bench_ja.arb, which hold message0 to
 // message999), so that a leaf of messages-switch reads its own member: a switch on the index, then the member's virtual call. The
-// ARB files and this switch were written by a loop over the 1,000 indexes; the texts are "Message {i} of the dictionary" and
+// ARB files and this switch are written by WriteBenchMessages.ps1; the texts are "Message {i} of the dictionary" and
 // "辞書のメッセージ {i}".
 internal static class BenchMessageReader
 {
