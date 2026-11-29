@@ -1,8 +1,12 @@
 # TB1: 自前のタイトルバー（Windows）のスパイク
 
-行 TB1 のスパイク（Issue #995）。設計の前に、下調べの 10 項目のうち、設計の判断に効く 1・2・3・6・7・8 と右クリックのメニューを、実機の NativeAOT の実行ファイルで確かめた。結果は末尾の「記録」と「分かったこと」にまとめた。項目ごとの節は、手順の枠として残す（「記入」の表は埋めていない）。4・5・9・10 は流していない（「分かったこと」の最後）。
+行 TB1 のスパイク（Issue #995）。設計の前に、下調べの 10 項目のうち 1・2・3・6・7・8 と右クリックのメニューを、実機の NativeAOT の実行ファイルで確かめた。4・5・9・10 は流していない。この 4 つは、行 TB1 の実装の PR で確かめる（末尾の「流していない項目」）。
 
-Issue #995 の 1 回目の Grill で決まっている形を、そのまま試す。
+項目ごとの数は、プローブのログ（1 行に 1 つの JSON）から写した。ログは git に入れていない。数ごとに、どのログのどの行から取ったかを書く。
+
+## 試した形
+
+Issue #995 の Grill の 1 巡目で決めた形を、そのまま試す。
 
 - 窓の様式は `WS_OVERLAPPEDWINDOW` のまま。`WM_NCCALCSIZE` で上の辺だけを消す（GPUI の形。`DefWindowProc` に計算させて上を元に戻し、最大化の時は上に `GetSystemMetricsForDpi(SM_CXSIZEFRAME) + SM_CXPADDEDBORDER` を足す）
 - 領域の印は Drag・Minimize・Maximize・Close の 4 つ。スナップレイアウトは `HTMAXBUTTON` を返すだけで出す
@@ -12,12 +16,14 @@ spike のコードは main に入れない。ブランチ `spike/995-tb1-title-b
 
 ## 方法
 
-- **機械:** Windows 11 10.0.26300、Intel Core i5-13400F。日付と UBR は記入する
-- **ビルド:** NativeAOT の Release（win-x64）。発行の警告の数と実行ファイルの大きさを記入する
-- **ログ:** 1 行に 1 つの JSON を、コンソールとファイル（既定は今のフォルダの `titlebar-<モード>-<時刻>.jsonl`）に書く。計測の窓の中では書かない
-- **時計:** `Stopwatch`。この機械の分解能は `start` の行の `stopwatch_frequency` から決まる（10 MHz なら 100 ns）。`WM_NCHITTEST` の 1 回の答えはこの分解能で丸まる
+- **日付と機械:** 2026-11-29。Windows 11 10.0.26300.9974（ログの `os` は `10.0.26300.0` で UBR を持たないので、UBR 9974 はレジストリの `UBR` から読んだ）、Intel Core i5-13400F
+- **モニタ:** 2 つ（ログの `monitor_rect` と `work_rect`）。主のモニタは 2560 × 1440、拡大率 125%（DPI 120）、作業領域は下の 60 px を除く。もう 1 つは主のモニタの左にあり、1920 × 1080、100%（DPI 96）、作業領域は下の 48 px を除く
+- **ビルド:** NativeAOT の Release（win-x64）、発行の警告 0、`TitleBarSpike.exe` は 1,655,808 B（12:04:06 の発行）。コミットはブランチ `spike/995-tb1-title-bar` の `f871070` で、この発行と同じソースである
+- **版の違い:** `Probe.cs` の最後の書き換えは 12:03:59 で、`HitList.cs` と `Program.cs` は 0:44 から変わっていない（ファイルの時刻）。12:04 より前に走らせた 3 つ（下の表の `a-hittest`・`s-animations`・`a-animations`）は、その前の `Probe.cs` で走った。前の版の `Probe.cs` は残っていない
+- **ログ:** 1 行に 1 つの JSON を、コンソールとファイル（`--log PATH`）に書く。計測の窓の中では書かない
+- **時計:** `Stopwatch`。`stopwatch_frequency` は 10,000,000 で、分解能は 100 ns（`summary` の `stopwatch_resolution_ns`）。`WM_NCHITTEST` の 1 回の答えはこの分解能で丸まる
 - **割り当て:** `GC.GetAllocatedBytesForCurrentThread()` を答えの前後で読む。時計と数え方は最初の窓の前に 1 回読む（`bench` の規則、PR #951）。数え方が働くことは、わざと 1 つ割り当てる窓（`hit_bench_control`）で確かめる
-- **CPU:** 時間を比べる走らせ方は `--pin`（論理プロセッサ 2、優先度 High）で行う
+- **CPU:** 時間を見る走らせ方は `--pin` で行う。プロセスを論理プロセッサ 2 に固定し、優先度を High にする（`Program.cs`）。走らせる前と後の CPU の負荷と、ほかのプロセスは、記録していない
 
 ```powershell
 $env:PATH += ';C:\Program Files (x86)\Microsoft Visual Studio\Installer'
@@ -28,12 +34,12 @@ dotnet publish spike/TitleBar -c Release -r win-x64 -o <dir>
 
 | 名前 | 引数 | 窓 |
 | --- | --- | --- |
-| A | （なし） | `WS_OVERLAPPEDWINDOW`、上の辺を消す、GDI の棒（高さ 32 px、ボタン幅 46 px、96 DPI の値を窓の DPI で拡大） |
-| B | `--no-caption` | A から `WS_CAPTION` を外す（GPUI の様式 `WS_SYSMENU \| WS_THICKFRAME \| WS_MINIMIZEBOX \| WS_MAXIMIZEBOX`）。拡張様式は A と同じ 0 |
+| A | （なし） | `WS_OVERLAPPEDWINDOW`（ログの `style` は `0x00CF0000`）、上の辺を消す、GDI の棒（高さ 32 px、ボタン幅 46 px、96 DPI の値を窓の DPI で拡大。125% で 40 px と 58 px） |
+| B | `--no-caption` | A から `WS_CAPTION` を外す（GPUI の様式 `WS_SYSMENU \| WS_THICKFRAME \| WS_MINIMIZEBOX \| WS_MAXIMIZEBOX`、`style` は `0x000F0000`）。拡張様式は A と同じ 0 |
 | S | `--system` | OS のタイトルバーのまま。何も横取りせず、メッセージを数えるだけ（比べる基準） |
 | M | `--mica` | A に `DWMWA_SYSTEMBACKDROP_TYPE = 2`（`DWMSBT_MAINWINDOW`）と `DwmExtendFrameIntoClientArea(-1)` を足し、クライアントを黒で塗る |
 
-ほかの切り替え: `--dark`（`DWMWA_USE_IMMERSIVE_DARK_MODE`）、`--backdrop N`（Mica 以外の値。3 は Acrylic、4 は Mica Alt）、`--post-mousemove`（Flutter の 500 ms の止まりの対策）、`--eat-ncmousemove`（`WM_NCMOUSEMOVE` を `DefWindowProc` に渡さない）、`--autohide-fix`（最大化の時、自動で隠れるタスクバーの辺を 2 px 空ける。Windows Terminal の形）、`--entries N`（偽の当たりの一覧の数、既定 10,101）、`--seconds N`、`--no-bench`、`--log PATH`。
+ほかの切り替え: `--dark`（`DWMWA_USE_IMMERSIVE_DARK_MODE`）、`--backdrop N`（Mica 以外の値。3 は Acrylic、4 は Mica Alt）、`--post-mousemove`（Flutter の 500 ms の止まりの対策）、`--eat-ncmousemove`（`WM_NCMOUSEMOVE` を `DefWindowProc` に渡さない）、`--autohide-fix`（最大化の時、自動で隠れるタスクバーの辺を 2 px 空ける。Windows Terminal の形）、`--entries N`（偽の当たりの一覧の数、既定 10,101）、`--seconds N`、`--no-bench`、`--log PATH`。このうち、下の走らせ方で使ったのは `--pin`・`--system`・`--no-caption`・`--mica`・`--seconds`・`--no-bench`・`--log` だけである。
 
 ### 棒の当たり
 
@@ -43,7 +49,7 @@ A・B・M の `WM_NCHITTEST` は次の順に答える（GPUI の `events.rs` 955
 2. クライアントの外（左右と下の枠）は `DefWindowProc` に任せる
 3. 残りは、偽の当たりの一覧（`HitList.cs`）を後ろから試し、当たったノードから根へ歩いて最初の印を返す。Drag は `HTCAPTION`、Minimize は `HTMINBUTTON`、Maximize は `HTMAXBUTTON`、Close は `HTCLOSE`、印の前に操作できるノードがあるか印が無ければ `HTCLIENT`
 
-偽の一覧は XylemUI の `DisplayList.Hits`（平らな矩形の一覧、描いた順、後ろから試す）を真似る。0 番が根、1 番が棒（Drag）、2〜4 番が 3 つのボタン、その後に棒の下の中身（行とその升）が続く。棒は中身より先に描かれるので、棒の上の点は中身の 10,096 個を全部試してから当たる。これが最悪の場合である。答えは、棒の算数（Terminal の形）の答えと毎回比べ、違った数を `mismatches` に数える。
+偽の一覧は XylemUI の `DisplayList.Hits`（平らな矩形の一覧、描いた順、後ろから試す）を真似る。0 番が根、1 番が棒（Drag）、2〜4 番が 3 つのボタン、その後に棒の下の中身（行とその升）の 10,096 個が続く。棒は中身より先に描かれるので、棒の上の点は、中身の 10,096 個と 3 つのボタンと棒の 10,100 個を試して当たる（`hit_bench` の `scanned`）。これが最悪の場合である。答えは、棒の算数（Terminal の形）の答えと毎回比べ、違った数を `mismatches` に数える。
 
 ボタンの押下は GPUI の形にする。`WM_NCLBUTTONDOWN` が `HTMINBUTTON`・`HTMAXBUTTON`・`HTCLOSE` なら押したボタンを覚えて 0 を返し、`DefWindowProc` に渡さない。`WM_NCLBUTTONUP` が同じボタンの上なら、`ShowWindowAsync(SW_MINIMIZE / SW_MAXIMIZE / SW_NORMAL)` か `PostMessageW(WM_CLOSE)`。ホバーは `WM_NCMOUSEMOVE` の wParam で決め、`TME_LEAVE | TME_NONCLIENT` で離れたことを追う。閉じるのホバーは `#E81123`。字形は Segoe Fluent Icons（スパイクの間だけ。製品は同梱の Fluent UI System Icons）。
 
@@ -51,241 +57,210 @@ A・B・M の `WM_NCHITTEST` は次の順に答える（GPUI の `events.rs` 955
 
 | `event` | いつ | 主な値 |
 | --- | --- | --- |
-| `start` | 起動 | 引数、OS の版、`stopwatch_frequency`、AOT か、PID |
+| `start` | 起動 | 引数、OS の版、`stopwatch_frequency`、AOT か、PID、`pinned` |
 | `hit_bench` | 窓を開く前（`--no-bench` で省く） | 4 つの点（棒の Drag、閉じる、中身の 1 行目、最後の行）の 1 回の ns（p50・最小・最大、50 回の繰り返しを 200 標本）、`bytes_total`、`scanned` |
 | `hit_bench_control` | 同上 | わざと 1 つ割り当てた窓のバイト数（0 でないこと） |
 | `window` / `size` / `dpi_changed` | 開いた時、最小化・最大化・元に戻した時、DPI が変わった時 | DPI、枠の値（`SM_CXSIZEFRAME` など）、窓とクライアントの矩形、`DWMWA_EXTENDED_FRAME_BOUNDS`、`DWMWA_CAPTION_BUTTON_BOUNDS`（窓の座標）、モニタと作業領域、タスクバーの状態（`ABM_GETSTATE`、1 が自動で隠れる） |
 | `nccalcsize` | 最初の 3 回と、最大化の有無が変わった時 | 提案の矩形、`DefWindowProc` の結果、返したクライアントの矩形 |
-| `second` | マウスが動いた秒ごと | その秒の `WM_NCHITTEST`・`WM_MOUSEMOVE`・`WM_NCMOUSEMOVE`・`WM_SETCURSOR`・ほかのスレッドから送られた `WM_NCHITTEST`・`WM_GETOBJECT`・`WM_NCPOINTERUPDATE` の数、15 ms の時計（`WM_TIMER`）の最大の間隔、最も長い答え |
-| `nc_down` | `WM_NCLBUTTONDOWN` | 当たりの値、入力の元（mouse・pen・touch、`GetMessageExtraInfo`）。`DefWindowProc` に渡したものは、その時間、中で届いた最初のメッセージまでの時間、`WM_SYSCOMMAND`・`WM_ENTERSIZEMOVE`・`WM_MOVING`・`WM_CAPTURECHANGED` までの時間、15 ms の時計の最大の間隔、中で届いたメッセージの列 |
+| `second` | 下の数のどれかが 0 でない秒 | その秒の `WM_NCHITTEST`・`WM_MOUSEMOVE`・`WM_NCMOUSEMOVE`・`WM_SETCURSOR`・ほかのスレッドから送られた `WM_NCHITTEST`・`WM_GETOBJECT`・`WM_NCPOINTERUPDATE` の数、15 ms の時計（`WM_TIMER`）の最大の間隔、最も長い答え |
+| `nc_down` | `WM_NCLBUTTONDOWN` | 当たりの値、入力の元（mouse・pen・touch、`GetMessageExtraInfo`）。`DefWindowProc` に渡したものは、その時間、中で届いたメッセージの列と時間 |
 | `after_down` | `DefWindowProc` が戻った後の最初のメッセージ | メッセージと、押下からの時間 |
 | `nc_up` / `nc_button` | 離した時、ダブルクリック、右ボタン | 当たりの値、動作 |
+| `system_menu` | 窓が自分でシステム メニューを出した時 | 点、`GetSystemMenu` の結果、`TrackPopupMenu` が返したコマンド |
 | `nc_pointer` | `WM_NCPOINTERDOWN`・`UP` と、接触ごとの最初の `UPDATE` | ポインタの種類、当たりの値、座標 |
-| `syscommand` / `modal` / `activate` / `ncactivate` | その時 | コマンド、モーダルループの出入り、活性 |
+| `syscommand` / `modal` / `activate` / `ncactivate` | その時 | コマンド（`wParam` の上位と下位 4 ビット）、モーダルループとメニューのループの出入り、活性 |
 | `backdrop` / `dark_mode` | 開く前 | `DwmSetWindowAttribute` と `DwmExtendFrameIntoClientArea` の HRESULT、読み戻した値 |
-| `summary` | 終わる時 | 全体の数、秒あたりの最大、`WM_NCHITTEST` と移動の比、答えと処理全体の ns（p50・p99・最大）、`answer_bytes_total`、`answers_with_bytes`、`scanned_avg`、`mismatches`、`DefWindowProc` に渡した押下の一覧 |
+| `summary` | 終わる時 | 全体の数、秒あたりの最大、`WM_NCHITTEST` と移動の比、答えと処理全体の ns（p50・p99・最大）、`answer_bytes_total`、`answers_with_bytes`、`scanned_avg`、`mismatches`、`top_band_answers`、`DefWindowProc` に渡した押下の一覧 |
 
-## 走らせる前の見込み
+`WM_CONTEXTMENU` と、`SC_KEYMENU` の `lParam`（押したキー）は記録しない。
 
-`bench` の規則に従い、走らせる前に見込みを書く。
+### 走らせたもの
 
-| 項目 | 最悪 | 実際の幅の見込み |
-| --- | --- | --- |
-| 1. 秒あたりの `WM_NCHITTEST` | マウスの報告の速さ（1,000 Hz のマウスなら 1,000 回/秒）に `WM_SETCURSOR` などの分が加わる | 動かしている間 125〜1,000 回/秒。`WM_MOUSEMOVE` は列でまとまるので、比は 1 以上 |
-| 2. 1 回の答え（10,101 個、棒の上） | 10,096 個の矩形を全部試す。ループで 1 個 1 ns として約 10 µs、メッセージの中ではキャッシュが冷えて 2〜3 倍 | ループで 3〜15 µs、メッセージの中で 5〜40 µs。割り当ては 0 バイト |
-| 3. `WS_CAPTION` の有無 | B で最小化と最大化のアニメーションが出ない | A は S と同じ。B は差が出る見込み（未確認） |
-| 4. `DWMWA_CAPTION_BUTTON_BOUNDS` | 自前の枠では空か意味の無い矩形 | S の 100% で幅 138〜141 px・高さ 29〜33 px、150% でその 1.5 倍 |
-| 9. `HTCAPTION` を押して止めた時 | 押下から `WM_SYSCOMMAND` まで約 500 ms、その間 15 ms の時計が届かない | 約 500 ms。`--post-mousemove` で 30 ms 未満 |
+時刻はログのファイルの最後の書き込みである。`summary` の行が無いログは、`--seconds` の時間の前に止めた走らせ方である。
 
-## 項目と手順
+| ログ | 時刻 | 窓 | 引数 | `summary` | 使った項目 |
+| --- | --- | --- | --- | --- | --- |
+| `a-hittest` | 11:25 | A | `--pin --seconds 40` | あり | 1、2 |
+| `s-animations` | 12:01 | S | `--system --seconds 90 --no-bench` | なし | 3、右クリック |
+| `a-animations` | 12:03 | A | `--seconds 120 --no-bench` | なし | 3、右クリック |
+| `a-sysmenu` | 12:04 | A | `--seconds 60 --no-bench` | なし | 3、右クリック、6 |
+| `b-animations` | 12:05 | B | `--no-caption --seconds 120 --no-bench` | なし | 3、右クリック |
+| `uia-system` | 12:06 | S | `--system --seconds 20 --no-bench` | なし | 8 |
+| `uia-custom` | 12:06 | A | `--seconds 20 --no-bench` | なし | 8 |
+| `mica` | 12:45 | M | `--mica --seconds 60 --no-bench` | あり | 7 |
+| `mica2` | 14:37 | M | `--mica --seconds 60 --no-bench` | あり | 7、2 の参考 |
+| `maximize` | 14:44 | A | `--seconds 180 --no-bench` | あり | 6、2 の参考 |
 
-各項目で、オーナーが手でやることを **手で** と書く。
+見る項目（3、6、7、右クリック）は、オーナーが窓を操作して見た。目で見た結果は、ログに行が無いものに限り「オーナーが見た」と書く。
 
-### 1. 秒あたりの `WM_NCHITTEST` と `WM_MOUSEMOVE` との比
+## 走らせる前の見込みと結果
 
-- 走らせ方: A を `--pin` で開く。**手で:** マウスを窓の上で 10 秒、止めずに大きく動かす（棒の上と中身の上の両方）。その後、窓を閉じる
-- 読む値: `second` の行の `nchittest`・`mousemove`・`ncmousemove`・`setcursor`・`nchittest_cross_thread`、`summary` の `nchittest_per_s_max`・`nchittest_per_move`
-- **オーナーに聞くこと:** マウスの報告の速さ（Hz）。分からなければ製品名
+`bench` の規則に従い、走らせる前に見込みを書いた。流した項目の分を、結果と並べる。
 
-| 走らせ方 | マウス（Hz） | `nchittest` /秒（最大） | `mousemove` /秒（最大） | `ncmousemove` /秒（最大） | `nchittest_per_move` | ほかのスレッドから |
-| --- | --- | ---: | ---: | ---: | ---: | ---: |
-| A `--pin` | | | | | | |
-| S `--pin` | | | | | | |
-
-### 2. 10,101 個の一覧から 1 回答える時間と割り当て
-
-- 走らせ方: 1 と同じ走らせ方で、`hit_bench` の行（ループ）と `summary`（メッセージの中）を読む。答えの数と `scanned_avg` で、答えが一覧を試したことを確かめる。`mismatches` が 0 であること
-- 読む値: `hit_bench` の `ns_per_call_p50`・`ns_per_call_max`・`bytes_total`・`scanned`、`hit_bench_control` の `bytes_for_one_object`、`summary` の `answer_ns_p50`・`answer_ns_p99`・`answer_ns_max`・`handler_ns_*`・`answer_bytes_total`・`answers_with_bytes`・`scanned_avg`・`mismatches`
-
-| 場所 | 点 | 試した数 | p50（ns） | 最大（ns） | 割り当て（バイト） |
-| --- | --- | ---: | ---: | ---: | ---: |
-| ループ | 棒の Drag | | | | |
-| ループ | 閉じる | | | | |
-| ループ | 中身の 1 行目 | | | | |
-| ループ | 最後の行 | | | | |
-| メッセージの中（答えだけ） | 全部 | （平均） | | | |
-| メッセージの中（処理全体） | 全部 | | | | |
-
-数え方の確かめ: `bytes_for_one_object` = （記入）。
-
-### 3. `WS_CAPTION` の有無と OS の動き
-
-- 走らせ方: S、A、B を 1 つずつ開く
-- **手で（3 つの窓のそれぞれで）:**
-  - 最小化のボタンで最小化し、タスクバーから戻す。最小化と戻る時のアニメーションを見る
-  - 最大化のボタンで最大化し、元に戻す。アニメーションを見る
-  - 最大化のボタンにマウスを乗せて止める。スナップレイアウトの飛び出しが出るかを見る
-  - 窓を選んで Win+Z を押す。スナップレイアウトが出るかを見る
-  - 棒をつかんで画面の上の端へ運ぶ（最大化）、左右の端へ運ぶ（半分のスナップ）
-  - 棒をつかんで左右に振る（シェイク。設定で無効なら書く）
-  - 棒をダブルクリックする（最大化と元に戻す）
-  - 棒を右クリックする、Alt+Space を押す（システムメニュー）
-  - Win+↑・Win+↓・Win+←
-- 読む値: `syscommand`・`modal`・`size` の行（何が起きたかの裏付け）
-
-| 動き | S | A | B |
+| 項目 | 最悪 | 実際の幅の見込み | 結果 |
 | --- | --- | --- | --- |
-| 最小化のアニメーション | | | |
-| 最大化のアニメーション | | | |
-| スナップレイアウト（ホバー） | | | |
-| Win+Z | | | |
-| 上の端への最大化、左右のスナップ | | | |
-| シェイク | | | |
-| ダブルクリック | | | |
-| 右クリックのシステムメニュー | | | |
-| Alt+Space | | | |
-| Win+矢印 | | | |
+| 1. 秒あたりの `WM_NCHITTEST` | マウスの報告の速さ（1,000 Hz のマウスなら 1,000 回/秒）に `WM_SETCURSOR` などの分が加わる | 動かしている間 125〜1,000 回/秒。`WM_MOUSEMOVE` は列でまとまるので、比は 1 以上 | 最大の秒で 109 回、比 1.003（下の 1） |
+| 2. 1 回の答え（10,101 個、棒の上） | 10,100 個の矩形を全部試す。ループで 1 個 1 ns として約 10 µs、メッセージの中ではキャッシュが冷えて 2〜3 倍 | ループで 3〜15 µs、メッセージの中で 5〜40 µs。割り当ては 0 バイト | ループの棒の点 8.0 µs。メッセージの中は p50 10.6 µs、p99 25.9 µs、最大 72.8 µs。0 B（下の 2） |
+| 3. `WS_CAPTION` の有無 | B で最小化と最大化のアニメーションが出ない | A は S と同じ。B は差が出る見込み（未確認） | 3 つとも違いが見えなかった（下の 3） |
 
-スナップレイアウトが A で出ない時は、`--eat-ncmousemove` の有無でも試す（`WM_NCMOUSEMOVE` を `DefWindowProc` が見ることが要るかを分ける）。
+見込みに判定の基準（何回以下、フレームの何%以下なら足りる）は書いていなかった。項目 2 の基準は、数を見た後に「設計への意味」で置いた。
 
-### 4. `DWMWA_CAPTION_BUTTON_BOUNDS` と枠の値（100% と 150%）
+## 1. 秒あたりの `WM_NCHITTEST`
 
-- 走らせ方: 表示の拡大を 100% にして S と A を開く。次に 150% にして S と A を開く。**手で:** 拡大の設定を変える（サインインし直さなくてよい。窓は `GetDpiForWindow` を読む）。開いたまま設定を変えれば `dpi_changed` の行も出る
-- 読む値: `window`・`dpi_changed` の行の `caption_button_bounds`（窓の座標）、`frame`（`cxsizeframe`・`cysizeframe`・`cxpaddedborder`・`cycaption`・`cxsize`・`cysize`）、`adjust_insets`、`extended_frame_bounds` と `window_rect` の差
+`a-hittest`（A、`--pin`）の 1 回である。手順は「マウスを窓の上で 10 秒、止めずに大きく動かす」だったが、ログの動きはそうなっていない。40 秒のうち `WM_NCHITTEST` が来た秒は 21 秒で、50 回/秒以上の秒は 4 秒（67・109・103・50 回）だけである。109 回/秒は、この 1 つのマウスの、この 1 回の、大半が静かな走らせ方の最大で、上限ではない。
 
-| 拡大 | モード | `caption_button_bounds` | 幅 × 高さ | `cxsizeframe` | `cxpaddedborder` | `cycaption` | 見えない枠（`window_rect` − `extended_frame_bounds`） |
-| --- | --- | --- | --- | ---: | ---: | ---: | --- |
-| 100% | S | | | | | | |
-| 100% | A | | | | | | |
-| 150% | S | | | | | | |
-| 150% | A | | | | | | |
+| 値 | 数（`summary` と `second` の行） |
+| --- | ---: |
+| 走らせた時間（`run_s`） | 39.999 s |
+| `WM_NCHITTEST` の合計 | 598 |
+| 平均 | 15.0 回/秒（598 ÷ 40 s） |
+| 最大の秒（`nchittest_per_s_max`） | 109 回（3.3 s で終わる秒） |
+| `WM_MOUSEMOVE` / `WM_NCMOUSEMOVE` の合計 | 414 / 182 |
+| `WM_MOUSEMOVE` / `WM_NCMOUSEMOVE` の最大の秒 | 109 / 40 回 |
+| `nchittest_per_move` | 1.003（598 ÷ 596） |
+| `WM_SETCURSOR` の合計 | 598 |
+| ほかのスレッドから送られた `WM_NCHITTEST` | 0 |
+| マウスのボタンの押下（`nc_down` の行） | 0 |
+| マウスの報告の速さ（Hz） | 記録していない |
 
-### 5. 上の枠を消した窓の縁と角
+109 回が見込みの下端（125 回/秒）より下である理由は、ログからは分けられない。マウスの報告の速さを記録していないので、マウスの速さの上限か、動かし方が遅かったかが分からない。下の 2 の計算は、1,000 回/秒の場合も書く。
 
-- 走らせ方: A を開く
-- **手で:** 窓の 4 つの辺と角を拡大して見る（拡大鏡、Win++）。1 px の縁が上にもあるか、丸い角が 4 つとも残るか、影があるか。次に「設定 → 個人用設定 → 色 → タイトル バーとウィンドウの境界線にアクセント カラーを表示する」をオンにし、活性と非活性で縁の色が変わるかを見る。S と並べて見る
-- 上の辺の当たり: 上の端にマウスを乗せ、上下のリサイズのカーソルになる帯の厚さを見る（ログの `top_band_answers` が増える）
+`--pin` でない 2 回の走らせ方も `summary` を持つ。最大の秒は `maximize` で 98 回、`mica2` で 100 回、比は 1.005 と 1.011 だった。
 
-| 見るもの | S | A |
-| --- | --- | --- |
-| 上の 1 px の縁 | | |
-| 左右と下の縁 | | |
-| 丸い角（4 つ） | | |
-| 影 | | |
-| アクセントの色の縁（活性 / 非活性） | | |
-| 上の端のリサイズ | | |
+## 2. 1 回の答えの時間と割り当て
 
-### 6. 最大化と、自動で隠れるタスクバー
+窓を開く前の繰り返し（`a-hittest` の `hit_bench`、200 標本 × 50 回）:
 
-- 走らせ方: A を開き、最大化する。次に `--autohide-fix` を付けて同じことをする
-- **手で:** 最大化した時に棒の上の端が画面の上に揃い、切れていないかを見る（最大化の時は上に枠の厚さを足している）。タスクバーの設定で「タスク バーを自動的に隠す」をオンにし、最大化した窓の上でマウスをタスクバーの辺へ運ぶ。タスクバーが出るかを見る。終わったら設定を戻す
-- 読む値: `size`（`maximized`）の行の `window_rect`・`client_rect`・`monitor_rect`・`work_rect`・`taskbar_state`、`nccalcsize` の行の `client` と `autohide_edges`
+| 点（論理の座標） | 試した数（`scanned`） | p50（ns） | 最小（ns） | 最大（ns） | 割り当て（`bytes_total`） |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 棒の Drag（320, 16） | 10,100 | 8,006 | 7,874 | 8,600 | 0 |
+| 閉じる（937, 16） | 10,097 | 7,560 | 7,470 | 10,236 | 0 |
+| 中身の 1 行目（10.5, 34.5） | 10,094 | 5,938 | 5,896 | 8,648 | 0 |
+| 中身の最後の行（949.5, 637.5） | 97 | 78 | 62 | 82 | 0 |
 
-| 走らせ方 | タスクバー | 棒の上の端 | `client_rect` | タスクバーが出るか |
-| --- | --- | --- | --- | --- |
-| A | 常に表示 | | | — |
-| A | 自動で隠す | | | |
-| A `--autohide-fix` | 自動で隠す | | | |
+棒の点は 1 個あたり約 0.79 ns（8,006 ÷ 10,100）である。数え方の確かめ: `hit_bench_control` の `bytes_for_one_object` は 24 で、0 でない。この数え方は、窓の中の割り当てを数える。
 
-### 7. Mica（GDI で描いた窓）
+実際の `WM_NCHITTEST` の中（`summary`）:
 
-- 走らせ方: `--mica`、`--mica --dark`。比べに `--backdrop 4`（Mica Alt）
-- **手で:** 窓の後ろに色のはっきりした壁紙か窓を置き、窓の中（黒で塗った所）と棒に Mica が透けるかを見る。窓を非活性にした時に単色に戻るかを見る。ボタンの字とホバーの色（GDI は α を 0 で書く）がどう見えるかを見る。DWM の標準のボタンが現れるかも見る
-- 読む値: `backdrop` の行の 3 つの HRESULT と読み戻した値
-- **このスパイクで確かめないこと:** D3D11 の flip のスワップチェーン（`CreateSwapChainForHwnd`）と DirectComposition（`CreateSwapChainForComposition`）で透けるか、その時のフレームの時間・遅れ・起動・大きさ（下調べ §8 の 7 の後半）。GDI の窓で透けても、XylemUI の flip の窓で透けることにはならない
+| ログ | `--pin` | 答えの数 | `scanned_avg` / 最大 | 答え p50 / p99 / 最大（µs） | 処理全体 p50 / p99 / 最大（µs） | 割り当て | `mismatches` |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| `a-hittest` | あり | 580 | 7,614.5 / 10,100 | 10.6 / 25.9 / 72.8 | 12.8 / 30.8 / 75.2 | 0 B（0 回） | 0 |
+| `maximize` | なし | 1,001 | 4,697.7 / 10,100 | 7.3 / 25.6 / 74.1 | 9.1 / 30.4 / 80.0 | 0 B（0 回） | 0 |
+| `mica2` | なし | 760 | 8,215.4 / 10,100 | 13.4 / 40.3 / 57.6 | 15.9 / 44.7 / 64.2 | 0 B（0 回） | 0 |
 
-| 走らせ方 | HRESULT（set / extend / read） | 読み戻し | 中身に透けるか | 棒に透けるか | 非活性 | ボタンの見え方 |
-| --- | --- | --- | --- | --- | --- | --- |
-| `--mica` | | | | | | |
-| `--mica --dark` | | | | | | |
-| `--backdrop 4` | | | | | | |
+割り当ての列は `answer_bytes_total` と、括弧の中は `answers_with_bytes` である。`a-hittest` の答えの数 580 は、`WM_NCHITTEST` の 598 回から、上の帯の 12 回（`top_band_answers`）と、クライアントの外で `DefWindowProc` に渡した 6 回を引いた数である。答えが一覧を試したことは `scanned_avg` で分かる。1 回に平均 7,614.5 個を試し、最悪の 10,100 個を試した回もある。棒・ボタン・中身のどこに何回答えたかの内訳は、記録していない。時間を見るのは `a-hittest` の 1 回で、残りの 2 回は `--pin` でなく、拡大率の違うモニタの間で窓を動かしたので、参考の数である。
 
-### 8. UIA の木
+`a-hittest` の p50 と p99 は見込みの幅（5〜40 µs）に入り、最大の 72.8 µs は外れた。72.8 µs は 1 回だけで、4.3 s で終わる秒にある（その秒の `max_answer_ns`）。ほかの秒の最長は 10.4〜28.7 µs である。プローブは答えごとの点も、スレッドが割り込まれたかも残さないので、この 1 回の原因はログから分けられない。
 
-- 走らせ方: S と A を開き、それぞれで次を実行する（Windows PowerShell 5.1 で動かす）
+1 秒あたりの費用（`a-hittest` の数から計算した）:
 
-```powershell
-powershell.exe -NoProfile -File spike/TitleBar/uia-tree.ps1 -ProcessName TitleBarSpike
-powershell.exe -NoProfile -File spike/TitleBar/uia-tree.ps1 -ProcessName TitleBarSpike -ControlView
-# 窓を名指す時は、ログの window の行の hwnd を渡す
-powershell.exe -NoProfile -File spike/TitleBar/uia-tree.ps1 -Hwnd 0x1234AB
-# 比べる基準（標準の窓）
-powershell.exe -NoProfile -File spike/TitleBar/uia-tree.ps1 -ProcessName notepad
-```
+- 109 回/秒 × 答えの p50 10.6 µs = 1.16 ms/秒（1 秒の 0.12%）。処理全体の p50 12.8 µs では 1.40 ms/秒
+- 1,000 回/秒 × 10.6 µs = 10.6 ms/秒（1.06%）。1,000 回/秒は、1,000 Hz のマウスの動きが 1 つもまとまらずに届くとした上限である。60 Hz の 1 フレーム（16.7 ms）あたりでは 16.7 回、177 µs になる。処理全体の p50 では 12.8 ms/秒（1.28%）、p99 の 30.8 µs では 30.8 ms/秒（3.1%）
 
-  スクリプトは `UIAutomationClient` の `TreeWalker` で、窓の子を 3 段まで、型（`ControlType.TitleBar`・`ControlType.Button` など）・名前・AutomationId・クラス・矩形・`IsOffscreen`・パターンを出す。
-- **手で:** ナレーター（Ctrl+Win+Enter）を起動し、窓を活性にして、ナレーターのキー + 矢印で棒の辺りを読ませる。何と読むかを書く。Inspect（Windows SDK の `inspect.exe`）があれば、それでも見る
-- 確かめること: A で、OS の HWND の代理が見えない `TitleBar` とその子のボタン（最小化・最大化・閉じる）を木に残すか。残るなら、その矩形と `IsOffscreen`。残ると、XylemUI の a11y の木の棒と二重に読まれる（下調べ §5）
-- 読む値: `second` の行の `getobject`（UIA の問い合わせの数）
+## 3. `WS_CAPTION` の有無と OS の動き
 
-| 窓 | `TitleBar` の要素 | その子のボタン | 矩形 / `IsOffscreen` | ナレーターの読み |
-| --- | --- | --- | --- | --- |
-| S | | | | |
-| A | | | | |
-| メモ帳 | | | | — |
+S・A・B の 1 つずつで、オーナーが窓を操作した。操作が起きたことは、`syscommand`・`modal`・`size`・`nc_up`・`nc_button` の行で分かる。`syscommand` の括弧の中は `wParam` の下位 4 ビットで、2 は `HTCAPTION` から、0 はタスクバーやキーなど点の無い所からである。
 
-### 9. `HTCAPTION` を押した時の 500 ms の止まりと、窓の活性
+| 操作 | S（`s-animations`） | A（`a-animations`・`a-sysmenu`） | B（`b-animations`） |
+| --- | --- | --- | --- |
+| 最小化のボタン | `SC_MINIMIZE`（0）、`size` が minimized | 自前のボタンで `minimize`、2 回 | 自前のボタンで `minimize`、1 回 |
+| タスクバーから戻す | `SC_RESTORE`（0） | `SC_RESTORE`（0）、2 回 | `SC_RESTORE`（0） |
+| 最大化のボタンと元に戻す | `SC_MAXIMIZE`（0）と `SC_RESTORE`（0） | 自前のボタンで `maximize` と `restore`、3 組 | 自前のボタンで `maximize` と `restore`、1 組 |
+| 棒のダブルクリック | `WM_NCLBUTTONDBLCLK` の後 `SC_MAXIMIZE`（2）と `SC_RESTORE`（2）、1 組 | 同じ、2 組 | ログに無い |
+| 棒のドラッグ | `SC_MOVE`（2）と `WM_ENTERSIZEMOVE`、1 回 | 同じ、1 回 | ログに無い |
+| 枠のリサイズ | `SC_SIZE`（8、`HTBOTTOMRIGHT`）、1 回 | ログに無い | ログに無い |
+| Alt+Space | ログに無い | `SC_KEYMENU`（0）の後 `WM_ENTERMENULOOP`、1 回（押したキーは記録していない） | ログに無い |
+| 右クリック | 下の「右クリックのシステム メニュー」 | 同じ | 同じ |
 
-- 走らせ方: A、A `--post-mousemove`、S
-- **手で（それぞれ 5 回）:** 棒の Drag の所を押し、マウスを動かさずに 1 秒待ってから離す。次に、押してすぐ動かす（ドラッグ）。最後に、ほかの窓を活性にしてから、棒を 1 回クリックする（窓が活性になるか）
-- 読む値: `nc_down` の行の `defwindowproc_ms`・`first_nested_ms`・`first_syscommand_ms`・`first_entersizemove_ms`・`max_frame_timer_gap_ms`・`nested`、`after_down`、`activate`。15 ms の時計の最大の間隔が、その間に描けなかった時間の目安になる
+ログに行が残らない動きは、オーナーが目で見た。最小化と最大化のアニメーション、Win+Z、最大化のボタンの上のスナップレイアウトは、S・A・B で違いが無かった。A のスナップレイアウトは、`HTMAXBUTTON` を返すだけで出た。画面の端へのスナップ、シェイク、Win+矢印は、確かめていない。B のダブルクリックとドラッグはログに無いので、確かめたとは言えない。
 
-| 走らせ方 | 操作 | `first_syscommand_ms` | `max_frame_timer_gap_ms` | `defwindowproc_ms` | 活性になったか |
-| --- | --- | ---: | ---: | ---: | --- |
-| A | 押して止める | | | | |
-| A | 押してすぐ動かす | | | | |
-| A `--post-mousemove` | 押して止める | | | | |
-| S | 押して止める | | | | |
-| A | 非活性からクリック | | | | |
+この結果は、このビルド（26300.9974）の、この 2 つの様式の組み合わせのものである。B も `WS_THICKFRAME`・`WS_MINIMIZEBOX`・`WS_MAXIMIZEBOX`・`WS_SYSMENU` を残す（`style` が `0x000F0000`）。
 
-### 10. タッチとペン
+## 右クリックのシステム メニュー
 
-- 走らせ方: A。**手で（タッチの画面かペンがあれば）:** 棒の Drag の所を指で押して動かす、ボタンを指で押す、同じことをペンでする。無ければ「無い」と書く
-- 読む値: `nc_pointer` の行（`WM_NCPOINTERDOWN`・`UP` が来るか、種類、当たりの値）、続く `nc_down` の `source`（`touch`・`pen`）、`summary` の `ncpointer_*`
+窓ごとに、プローブが受けたメッセージの順:
 
-| 入力 | `WM_NCPOINTER*` | `nc_down` の `source` | 棒のドラッグで窓が動くか | ボタンが効くか |
-| --- | --- | --- | --- | --- |
-| タッチ | | | | |
-| ペン | | | | |
+- **S（`s-animations`）:** `HTCAPTION` の `WM_NCRBUTTONDOWN` を `DefWindowProc` に渡すと、152.6 ms 後に `WM_ENTERMENULOOP` が来た（OS のメニュー）。`WM_NCRBUTTONUP` の行は無い。1 回
+- **A の前の版（`a-animations`）:** `HTCAPTION` の右クリックで、`WM_NCRBUTTONDOWN` が 9 行、`WM_NCRBUTTONUP` が 16 行あり、どれも `DefWindowProc` に渡した。`WM_ENTERMENULOOP` は 1 度も来ず、メニューは出なかった。`WM_NCRBUTTONUP` が `WM_NCRBUTTONDOWN` より 7 行多い理由は、ログから分けられない（その版の `Probe.cs` は残っていない）
+- **A の今の版（`a-sysmenu`）:** `HTCAPTION` の `WM_NCRBUTTONUP` で、窓が `GetSystemMenu(hwnd, FALSE)` と `TrackPopupMenu(TPM_RETURNCMD | TPM_RIGHTBUTTON)` を呼ぶ（Windows Terminal の形、`Probe.cs` の `ShowSystemMenu`）。2 回とも、`WM_NCRBUTTONUP` の 1.5〜1.7 ms 後に `WM_ENTERMENULOOP` が来て、メニューが出た。`HTTOP` の上の右クリック 1 回では、`DefWindowProc` に渡し、メニューは出なかった
+- **B（`b-animations`、今の版）:** A の今の版と同じで、2 回とも出た
 
-## オーナーが手でやること（まとめ）
+`WM_CONTEXTMENU` は数えていない（`Native.cs` に名前はあるが、窓の手続きの `switch` に無い）。`DefWindowProc` が `WM_CONTEXTMENU` まで進んだかは、このログから分からない。窓が出したメニューの 4 回は、どれも `command` が 0（項目を選ばずに閉じた）で、どれも元の大きさの窓だった。最大化の時の Restore・Move・Size の項目の状態と、選んだ項目を `WM_SYSCOMMAND` で返す道は、確かめていない。
 
-1. A を `--pin` で開き、マウスを窓の上で 10 秒動かして閉じる。S でも同じ。マウスの報告の速さを教える（項目 1、2）
-2. S・A・B のそれぞれで、最小化と最大化のアニメーション、最大化のボタンのホバー（スナップレイアウト）、Win+Z、端へのスナップ、シェイク、ダブルクリック、右クリックと Alt+Space、Win+矢印を見る（項目 3）
-3. 100% と 150% で S と A を開く（項目 4）
-4. A の縁と角を S と並べて拡大して見る。アクセントの色の縁をオンにして見る（項目 5）
-5. A を最大化し、棒の上の端を見る。自動で隠れるタスクバーにして、`--autohide-fix` の有無で、タスクバーが出るかを見る（項目 6）
-6. `--mica` などで Mica が透けるかを見る（項目 7）
-7. S と A で `uia-tree.ps1` を実行し、ナレーターで棒を読ませる（項目 8）
-8. A・A `--post-mousemove`・S で、棒を押して止める、押して動かす、非活性からクリックする（項目 9）
-9. タッチかペンがあれば、棒とボタンを押す（項目 10）
+## 6. 最大化と、自動で隠れるタスクバー
 
-各走らせ方のログのファイル（`.jsonl`）を残す。記録を書き終えたら消す（`scratch` の規則）。
+A を、2 つのモニタで最大化した（125% は `a-sysmenu` の最大化のボタン、100% は `maximize` の最大化のボタン）。比べに、S の最大化（`s-animations`）を並べる。
+
+| 窓とモニタ | `nccalcsize` の提案 / `DefWindowProc` / 返した矩形 | `window_rect` | `client_rect` | `extended_frame_bounds` | `work_rect` |
+| --- | --- | --- | --- | --- | --- |
+| A、125% | [-9,-9,2569,1389] / [0,29,2560,1380] / [0,0,2560,1380] | [-9,-9,2569,1389] | 2560 × 1380 | [0,0,2560,1380] | [0,0,2560,1380] |
+| A、100% | [-1928,148,8,1196] / [-1920,179,0,1188] / [-1920,156,0,1188] | [-1928,148,8,1196] | 1920 × 1032 | [-1920,156,0,1188] | [-1920,156,0,1188] |
+| S、125% | — | [-9,-9,2569,1389] | 2560 × 1351 | — | [0,0,2560,1380] |
+
+最大化した窓は、枠の厚さ（`frame_x`、125% で 9 px、100% で 8 px）だけモニタから張り出す。`DefWindowProc` は、上にタイトルの分も足した 38 px（125%）と 31 px（100%）を除く。プローブは上を提案のまま戻して枠の厚さだけを足すので、クライアント領域は作業領域とちょうど重なる。棒の上の端はモニタの上の端（0 と 156）にあり、切れず、隙間も無い。S のクライアント領域は、OS のタイトルバーの 29 px だけ短い。
+
+自動で隠れるタスクバーは、どのログにも無い。`taskbar_state` はすべてのログのすべての行で 0（自動で隠さない）で、`--autohide-fix` の走らせ方も無い。`maximize` は最大化の後 78.9 s 開いていたが、その間に `size` の行は無く、作業領域が変わった跡も無い。前の版の記録は「自動で隠す設定でも、画面の下にマウスを動かすとタスクバーが出た（オーナーが見た）。Windows Terminal の 2 px の対策は要らなかった」と書いた。この確かめのログは無いので、結果から外した。2 px の対策が要るかは、まだ分からない。タスクバーは 2 つのモニタとも下の辺にあり、ほかの辺も確かめていない。
+
+## 7. Mica（GDI で描いた窓）
+
+| ログ | 引数 | `requested` | HRESULT（set / extend / read） | 読み戻し | 見たこと |
+| --- | --- | ---: | --- | ---: | --- |
+| `mica` | `--mica` | 2 | `0x00000000` / `0x00000000` / `0x00000000` | 2 | 見ていない。窓は開いて 0.14 s で非活性になり、閉じるまでマウスは来なかった |
+| `mica2` | `--mica` | 2 | `0x00000000` / `0x00000000` / `0x00000000` | 2 | オーナーが見た。窓を 4 回ドラッグし、そのうち 3 回でモニタの拡大率が変わった（`dpi_changed` が 3 行） |
+
+`mica2` で、オーナーは次を見た。黒で塗った所が Mica の素材（明るい灰色）になった。GDI で描いた文字とボタンは透明度を持たないので、Mica の上で読めなかった。
+
+計画した比べのうち、`--mica --dark`（暗い Mica）と `--backdrop 4`（Mica Alt）は流していない（`dark_mode` の行も、`requested` が 4 の行も無い）。`mica2` の窓は何度か非活性になった（`activate` が false の行）が、その時に単色に戻ったかは記録していない。DWM の標準のボタンが現れたかも記録していない。
+
+## 8. UIA の木
+
+スクリプト `uia-tree.ps1` は、`AutomationElement.FromHandle` で窓の要素を取り、`TreeWalker` で子を歩く。既定は生の見方（`RawViewWalker`）で、`-ControlView` でコントロールの見方（`ControlViewWalker`）になる。深さは `-Depth` で、既定は 3（窓の要素を 0 段として 3 段目まで）である。
+
+分かっていることは次のとおりで、前の版の記録の結論を支えない。
+
+- スクリプトの出力は残っていない。生とコントロールのどちらの見方で、どの深さで流したかも記録していない
+- 前の版の記録は、S と A のどちらにも生の木に TitleBar の子が無く（窓の要素だけ）、メモ帳では子が出た、と書いた。この「子が無い」は、出力の無い今、確かめられない
+- `uia-system`（S）の 20 秒で、窓に届いた `WM_GETOBJECT` は最初の 1 秒の 2 回だけである。スクリプトを流していない `a-hittest` と `mica` にも、最初の 1 秒に同じ 2 回がある。スクリプトの問い合わせが S の窓に届いたことは、このログからは分からない
+- `uia-custom`（A）では、最初の 1 秒の 2 回の後、窓が活性に戻った 2.4 s の後の秒に 3 回届いた
+- メモ帳は、OS の標準のタイトルバーを持つ古典的な Win32 の窓の対照にならない。この機械のメモ帳はストアのパッケージのアプリ（`Microsoft.WindowsNotepad` 11.2609.11.0）で、窓の作りはこの記録で確かめていない。スクリプトが TitleBar の型の要素を見つけられることの対照にだけなる
+- 手順にあったナレーターと Inspect での確かめは、記録が無い
+
+PR #1010 のレビューは、標準の Win32 の窓では OS の代理が TitleBar の要素（System・最小化・最大化・閉じるの子を持つ）を出す、と指摘した。この記録では確かめていない。S で TitleBar が見えなかったという前の版の結論は、この指摘と食い違う。食い違いが OS の性質か、スクリプト・深さ・見方によるかは、分けていない。
 
 ## 確かめていないこと（このスパイクの外）
 
-- D3D11 の flip のスワップチェーンと DirectComposition での Mica（項目 7 の後半）
+- D3D11 の flip のスワップチェーンと DirectComposition での Mica と、その時のフレームの時間・遅れ・起動・大きさ（Issue #995 の「スパイクで測ること」の Mica の後半）
 - 本物の表示リストでの答え（XylemUI の `DisplayList.Hits` と、印のある先祖を探す歩き）。このスパイクは同じ形の偽の一覧で測る
 - 同期の描画（`SynchronousRenderGuard`）とモーダルループの間に `WM_NCHITTEST` が来た時に、どの表示リストを読むか
-- ほかのプロセスから送られた `WM_NCHITTEST` がフレームの途中に来るか（`nchittest_cross_thread` の数だけを見る）
+- ほかのプロセスから送られた `WM_NCHITTEST` がフレームの途中に来るか（`nchittest_cross_thread` の数だけを見て、0 だった）
 - RTL の並び、Windows 11 21H2（22000）
-
-## 記録
-
-- 日付、UBR: 2026-11-29、Windows 11 10.0.26300.9974（UBR 9974）。Intel Core i5-13400F、表示の拡大率 125%（DPI 120）
-- コミット: ブランチ `spike/995-tb1-title-bar` の `f871070`
-- 発行: NativeAOT の Release、警告 0、`TitleBarSpike.exe` は 1,655,808 B
-- 見る項目（3、6、7、右クリック）は、オーナーが窓を操作して見た。ログは JSON の行で、エージェントの手元にある
 
 ## 分かったこと
 
 | 項目 | 結果 |
 | --- | --- |
-| 1. 秒あたりの `WM_NCHITTEST` | 窓 A の上でマウスを動かした 40 秒で、最大 109 回/秒。`WM_MOUSEMOVE` と `WM_NCMOUSEMOVE` の合計の 1.003 倍で、マウスが動くたびに 1 回届く。ほかのスレッドから送られた分は 0 |
-| 2. 1 回の答え（10,101 個の一覧、後ろから試す） | 実際の `WM_NCHITTEST` の中で、p50 10.6 µs、p99 25.9 µs、最大 72.8 µs（580 回）。割り当て 0 B。簡単な計算との食い違い 0。窓を開く前の繰り返しでは、棒の上の点が最も遅く p50 8.0 µs |
-| 3. `WS_CAPTION` の有無と OS の動き | OS のタイトルバーの窓（S）、`WS_CAPTION` を残した窓（A）、外した窓（B）で、最小化と最大化のアニメーション、Win+Z、スナップレイアウト、ダブルクリックの最大化に違いは無かった（オーナーが見た）。最大化ボタンの上のスナップレイアウトは、`HTMAXBUTTON` を返すだけで出た |
-| 右クリックのシステム メニュー | `HTCAPTION` の上の右クリックでは、`WM_NCRBUTTONUP` が届いても、`DefWindowProc` はメニューを出さなかった。窓が `GetSystemMenu` と `TrackPopupMenu` を自分で呼ぶと出た（Windows Terminal の形）。メニューの項目を選んだ時の動きは確かめていない |
-| 6. 最大化と、自動で隠れるタスクバー | 最大化しても、棒の上は切れず、隙間も無かった。タスクバーを自動で隠す設定でも、画面の下にマウスを動かすとタスクバーが出た（オーナーが見た）。Windows Terminal の 2 px の対策は要らなかった |
-| 7. Mica（GDI で描いた窓） | `DWMWA_SYSTEMBACKDROP_TYPE` を 2（Mica）にし、`DwmExtendFrameIntoClientArea` を -1 にすると、どちらも S_OK で、黒で塗った所が Mica の素材（明るい灰色）になった。GDI で描いた文字とボタンは透明度を持たないので、Mica の上で読めなかった |
-| 8. UIA の木 | OS のタイトルバーの窓（S）も、自前の窓（A）も、生の木に TitleBar の子は無かった（窓の要素だけ）。メモ帳では子が出るので、スクリプトは働いている |
+| 1. 秒あたりの `WM_NCHITTEST` | 窓 A の上でマウスを動かした 40 秒で、平均 15.0 回/秒、最大の秒で 109 回。`WM_MOUSEMOVE` と `WM_NCMOUSEMOVE` の合計の 1.003 倍。ほかのスレッドから送られた分は 0。1 つのマウスの 1 回の走らせ方で、マウスの報告の速さは記録していない |
+| 2. 1 回の答え（10,101 個の一覧、後ろから試す） | 実際の `WM_NCHITTEST` の中で、p50 10.6 µs、p99 25.9 µs、最大 72.8 µs（580 回、平均 7,614.5 個を試した）。割り当て 0 B（数え方は 24 B の割り当てを数えた）。簡単な計算との食い違い 0。窓を開く前の繰り返しでは、棒の上の点が最も遅く p50 8.0 µs |
+| 3. `WS_CAPTION` の有無と OS の動き | S・A・B で、最小化と最大化のアニメーション、Win+Z、スナップレイアウトに違いは無かった（オーナーが見た）。ダブルクリックの最大化は S と A で確かめ、B ではログに無い。最大化ボタンの上のスナップレイアウトは、`HTMAXBUTTON` を返すだけで出た |
+| 右クリックのシステム メニュー | `HTCAPTION` の右クリックを `DefWindowProc` に渡した前の版の A では、メニューのループに 1 度も入らなかった。窓が `GetSystemMenu` と `TrackPopupMenu` を自分で呼ぶと出た（A と B で 2 回ずつ）。S では `DefWindowProc` がメニューを出した。項目を選んだ時の動きは確かめていない |
+| 6. 最大化と、自動で隠れるタスクバー | 125% と 100% のモニタで、最大化した A のクライアント領域は作業領域とちょうど重なり、棒の上は切れず、隙間も無かった。自動で隠れるタスクバーはどのログにも無い |
+| 7. Mica（GDI で描いた窓） | `DWMWA_SYSTEMBACKDROP_TYPE` を 2（Mica）にし、`DwmExtendFrameIntoClientArea` を -1 にすると、どちらも S_OK で、読み戻しも 2。黒で塗った所が Mica の素材（明るい灰色）になった。GDI で描いた文字とボタンは透明度を持たないので、Mica の上で読めなかった（オーナーが見た）。暗い Mica、Mica Alt、非活性は確かめていない |
+| 8. UIA の木 | スクリプトの出力が残っておらず、S と A に TitleBar の要素があるかは、この記録からは言えない |
 
-設計への意味:
+## 設計への意味
 
-- **当たり判定（Grill の D5）:** `WM_NCHITTEST` は 1 秒に約 110 回で、1 回の答えは 1 万個の一覧で p50 10.6 µs、0 B だった。最後の表示リストを、そのたびに後ろから試す形で足りる。GPUI のように前のマウスの当たりを使い回す必要は無い。
-- **OS に任せる操作（1 巡目の Q5）:** ダブルクリックと Alt+Space は `DefWindowProc` に任せられるが、右クリックのメニューはホストが自分で出す。2 巡目で決定を直す。
-- **窓の様式（1 巡目の Q4）:** `WS_CAPTION` を残しても外しても違いが見えなかったので、残す決定のままでよい。
-- **最大化:** GPUI の `WM_NCCALCSIZE` の形で、上の縁もタスクバーも崩れなかった。
-- **Mica（Grill の D13）:** Mica の素材は今の窓の作りでも出るが、その上に文字と部品を描くには、透明度を持てる描き方が要る。今の D3D11 の不透明のスワップチェーン（`CreateSwapChainForHwnd`）のままでは描けず、DirectComposition の premultiplied のスワップチェーン（GPUI の形）に変える必要がある。
-- **a11y（Grill の D14）:** OS のタイトルバーも UIA に TitleBar の要素を出さないので、上の縁を消しても失うものは無い。タイトルバーの a11y は、行 AX1 の `TitleBar` の役で、部品が自分で出す。
+- **当たり判定（2 巡目の 1）:** 基準を、1 回の答えの最大が 60 Hz の 1 フレーム（16.7 ms）の 1% 未満（167 µs 未満）とする。この基準は、走らせる前でなく、数を見た後に置いた。最大は `a-hittest` で 72.8 µs（16.7 ms の 0.44%）、処理全体で 75.2 µs（0.45%）、`--pin` でない 2 回を含めても、答えで 74.1 µs（0.44%）、処理全体で 80.0 µs（0.48%）だった。1,000 回/秒が届いても、p50 で 1 秒の 1.06% である。この基準で、最後の表示リストをそのたびに後ろから試す形は足りる。GPUI のように前のマウスの当たりを使い回す必要は無い。ただし、これは次の条件の上の結論である。一覧は `DisplayList.Hits` の代役（平らな矩形の一覧）で、本物の一覧と、印のある先祖を探す歩きでは測っていない。同期の描画とモーダルループの間は確かめていない。マウスのボタンを押していない移動だけで、走らせたのは 1 回、機械の負荷は記録していない
+- **右クリック（1 巡目の 5 を、2 巡目の 2 で直した）:** 右クリックのメニューは、ホストが自分で出す。ダブルクリックは S と A で `DefWindowProc` が最大化した。Alt+Space は A で 1 回、`SC_KEYMENU` の後にメニューのループに入ったが、押したキーを記録していないので、Alt+Space だったとはログから言えない
+- **窓の様式（1 巡目の 4）:** `WS_CAPTION` を残しても外しても、見た範囲では違いが見えなかった。残す決定の理由は、この結果と、比べた実装（Avalonia・Windows Terminal・Flutter のプラグイン）が残すこと（Issue #995 の 1 巡目の 4）である。B のダブルクリックとドラッグ、画面の端へのスナップ、シェイク、Win+矢印は見ていない
+- **最大化:** GPUI の `WM_NCCALCSIZE` の形で、125% と 100% で上の縁が崩れなかった。自動で隠れるタスクバーの扱いは、まだ決められない
+- **a11y（2 巡目の 5）:** 2 巡目の 5 は、前の版の記録の「OS のタイトルバーも UIA に TitleBar の要素を出さない」に立つ。上の 8 のとおり、この記録からは言えない。上の縁を消して失うものが無いかは、確かめ直してから言う
 
-流していない項目: 4（拡大率 150% の `DWMWA_CAPTION_BUTTON_BOUNDS`）、5（縁と角の見た目の比べ）、9（`HTCAPTION` を押したまま止めた時の止まり）、10（タッチとペン）。どれも、実装の PR の確かめに回す（オーナーが決定、2026-11-29）。
+### 測っていない推測（Mica、1 巡目の 6 と 2 巡目の 4）
+
+この節は測っていない。GDI の窓で分かったのは、Mica の素材が今の窓の作りでも出ること、その上に透明度を持たない描き方で描いた文字とボタンは読めないこと、の 2 つだけである。ここから、Mica の上に文字と部品を描くには透明度を持てる描き方が要り、今の D3D11 の不透明のスワップチェーン（`CreateSwapChainForHwnd`）のままでは描けず、DirectComposition の premultiplied のスワップチェーン（GPUI の形）に変える必要がある、と推した。flip のスワップチェーンでも DirectComposition でも試していない。この経路のフレームの時間、Present から表示までの遅れ、起動、大きさは、行 TB1 の実装の 4 つ目の PR（Mica）で測る（設計の PR #1012 の §6.0.2「実装の PR」と「測ること」の 2・3）。
+
+## 流していない項目
+
+4（拡大率 100% と 150% の `DWMWA_CAPTION_BUTTON_BOUNDS`）、5（縁と角の見た目の比べ）、9（`HTCAPTION` を押したまま止めた時の止まりと、非活性からのクリック）、10（タッチとペン）は、行 TB1 の実装の 2 つ目の PR（Windows のホスト）の実機の確かめで行う（オーナーが決定、2026-11-29。設計の PR #1012 の §6.0.2「確かめ方」と「実装の PR」）。暗い Mica、Mica Alt、非活性の時の Mica は、4 つ目の PR（Mica）で行う。`--dark`（`DWMWA_USE_IMMERSIVE_DARK_MODE`）も流しておらず、上の辺を消した窓で、この属性が縁・影・キャプション ボタンの色に効くかは確かめていない。自動で隠れるタスクバーと UIA の木（上の 6 と 8）は、確かめ直しが要る。
+
+設計書 §8.8 の古い文（Windows は `DwmExtendFrameIntoClientArea` と `WM_NCHITTEST`）、§11.2 の表の「Supported（§8.8 の DWM API）」、`docs/roadmap.md` の行 TB1 の文（実装の 4 つの PR と Issue #995）は、設計の PR #1012 が書き直す。
