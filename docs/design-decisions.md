@@ -919,6 +919,9 @@ Rejected:
 Decision（Grill の 13 巡目、Issue #931）:
   値の型は、日付が `DateOnly`、時刻が `TimeOnly`、日付と時刻の欄が `Kind` の `Unspecified` な `DateTime`（壁時計の時刻）、範囲が `DateRange`（両端を含む）である。月の格子は常に 6 週を出す。Calendar は月・年・10 年の 3 つの表示と、1 日・範囲・飛び飛びの複数の日・なしの選択のモードを持つ。格子の矢印はフォーカスだけを動かし、a11y は役 Grid・Row・GridCell・ColumnHeader で出す。DatePicker と TimePicker はポップアップの中の回る列にし、書式は行 LC2 のスケルトンで書く。打った日付は Enter とフォーカスが離れた時に解析し、解けない日・範囲の外の日・使えない日を Invalid にする。
 
+Decision（行 B12 の Grill の 1 巡目、Issue #1002）:
+  Calendar は選択のモードごとの関数の組（`Calendar(Signal<DateOnly?>)`・`Calendar(Signal<DateRange?>)`・`Calendar(Signal<IReadOnlySet<DateOnly>>)`・`Calendar()`）にする。CalendarDatePicker を開くと格子にフォーカスを移し、Esc で欄に戻す。最小と最大の既定は今日の ±100 年で、使えない日は述語で受ける。誤りは 4 つの種類の列挙で出し、範囲の外の文は読んだ日を 4 桁の年で入れる。暦はグレゴリオ暦だけにする（設計書 §13.1「日付と時刻の組」）。
+
 Reason:
   時間帯を持たない型なら、日付の部品に夏時間の曖昧さが入らない。行と列の位置は、格子の役でしか支援技術に伝わらない。XylemUI のアプリは `InvariantGlobalization` で動かせる（設計書 §0.1）。
 
@@ -929,6 +932,11 @@ Rejected:
   - 格子を、選べるボタンの一覧として a11y に出す（Avalonia 12.1.4 は日のボタンを `ButtonAutomationPeer` にし（`src/Avalonia.Controls/Automation/Peers/CalendarDayButtonAutomationPeer.cs` 9 行目）、Flutter 3.47.8 は日ごとに `button` と `selected` の意味の節を作る（`calendar_date_picker.dart` 1288〜1302 行目））（行と列の位置を伝えないので、読み上げで何曜日の列か、何週目かが分からない。同じ Grill）
   - 列の書式を .NET の書式の文字列で受ける（Avalonia 12.1.4 の `DayFormat` は既定が `"%d"`（`DatePicker.cs` 33〜34 行目））（`InvariantGlobalization` の下では、書式は不変のカルチャになり、ロケールの月の名前や数字を出せない。行 LC2 のスケルトンで書く。同じ Grill）
   - 範囲の外の日や使えない日を、打った後に範囲の中へ丸める（打った値と違う日が黙って入り、利用者が誤りに気づかない。Flutter 3.47.8 の `InputDatePickerFormField` も、範囲の外の日を誤りの文で知らせる（`packages/flutter/lib/src/material/input_date_picker_form_field.dart` 219〜234 行目）。同じ Grill）
+  - Calendar を 1 つの関数にし、選択のモードの列挙と選択の集まりを渡す（Avalonia 12.1.4 の `SelectionMode`（`src/Avalonia.Controls/Calendar/Calendar.cs` 438 行目）と `SelectedDates`（658 行目）、WinUI の CalendarView の `SelectionMode` と `SelectedDates`）（値の型がモードで決まらず、1 日のモードのアプリも集まりを読み書きすることになる。モードと値の型が食い違う組（範囲のモードに 3 つの飛び飛びの日）も書けてしまう。モードごとの関数なら、Select・Slider と同じく型の付いた両方向のシグナルになる。行 B12 の Grill の 1 巡目、Issue #1002）
+  - CalendarDatePicker を開いた時に、フォーカスを欄に残して矢印で格子を動かす（Fluent UI React v9 の DatePicker の `disableAutoFocus` の既定 true）（フォーカスを欄に残すポップアップ（行 PP1）が要り、格子の Grid・GridCell の役にフォーカスが無いので、読み上げで今の日が伝わらない。APG の Date Picker Dialog の例も、Avalonia 12.1.4 も、開くと格子にフォーカスを移す（`src/Avalonia.Controls/CalendarDatePicker/CalendarDatePicker.cs` 693〜696 行目）。同じ Grill）
+  - 最小と最大の日に既定を持たない（Avalonia 12.1.4 の `DisplayDateStart`・`DisplayDateEnd`（`src/Avalonia.Controls/Calendar/Calendar.cs` 837・944 行目の `DateTime?`）と Fluent UI React v9 の `minDate`・`maxDate` は、置かなければ範囲が無い）（`y` が 1 つのロケールで打った `11/14/26` が 26 年として通り、Grill の 13 巡目の「範囲の外として伝える」が効かない。WinUI の CalendarView の `MinDate`・`MaxDate` の既定は今日の ±100 年である。同じ Grill）
+  - 範囲の外の誤りの文を、読んだ日を入れない固定の文にする（Flutter 3.47.8 の `dateOutOfRangeLabel`「Out of range.」、Fluent UI React v9 の `out-of-bounds` の既定の文「Date is out of bounds」）（`y` が 1 つの読み方では、打った `26` が 26 年に読まれたことを、年を見せないと利用者が知れない（設計書 §4.11「年の読み方」、PR #884 のレビュー）。同じ Grill）
+  - 暦を差し替える口（Flutter 3.47.8 の `CalendarDelegate`）を持つ（本体は `GregorianCalendarDelegate` だけで、ほかの暦は説明に挙げるだけである。行 LC2 の書式の表も解析もグレゴリオ暦だけなので、口だけを置くと出す機能が半分になる（`scope.mdc`）。和暦や仏暦が要件になれば、ロードマップの行として立てる。同じ Grill）
 
 ---
 
