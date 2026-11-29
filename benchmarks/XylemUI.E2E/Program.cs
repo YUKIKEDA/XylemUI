@@ -87,7 +87,8 @@
 //   messages-switch            no window and no GPU, the frames of a tree of 800 x 600: the frame that switches 1,000 text leaves of a stand-in
 //                              message dictionary from en to ja and back, its bytes, and frames with no change (row LC3,
 //                              design §4.11 "決める前に測ること" 1, MessagesCost.cs); --same-text: each leaf reads its message
-//                              and shows the template's text in a language of its own, so a switch lays out no text
+//                              and shows the template's text in a language of its own, so a switch lays out no text;
+//                              --reader switch|delegate|array: how a leaf reads its message (MessagesCost.cs)
 //   messages-plural            no window, the same tree: 1 and 100 text leaves of a plural message whose count changes in every
 //                              frame, written as a string and through a NodeTextWriter: the frames' time and bytes, and the
 //                              frames that allocated with the collections across them, from the counts 1,000 and 3,000 (row
@@ -252,7 +253,10 @@ return scenario switch
     "segment" => SegmentCost.Run(),
     "number-format" => NumberFormatCost.Run(Option("--calls", 200_000)),
     "date-format" => DateFormatCost.Run(Option("--calls", 200_000)),
-    "messages-switch" => MessagesCost.Switch(sameText: args.Contains("--same-text")),
+    "messages-switch" => MessagesCost.Switch(
+        sameText: args.Contains("--same-text"),
+        reader: Array.IndexOf(args, "--reader") is int readerAt and >= 0 && readerAt + 1 < args.Length ? args[readerAt + 1] : "switch"
+    ),
     "messages-plural" => MessagesCost.Plural(),
     "rich-text" => RichTextCost.Run(args.Length > 1 ? args[1] : null),
     "inline-objects" => InlineCost.Run(args.Length > 1 ? args[1] : null),
