@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.CompilerServices;
+using System.Runtime.InteropServices;
 using XylemUI.Platform.Windows;
 using XylemUI.Text;
 using static XylemUI.Elements;
@@ -20,14 +21,29 @@ namespace XylemUI.E2E;
 // signal of the tables from en to ja or back and runs. Reported:
 //   first_switch_us                the first switch to ja, the first time its glyphs are shaped.
 //   switch_us                      the switches after 20 unmeasured, en to ja and ja to en alternating, as a series (200).
+//   switch_to_en_us, switch_to_ja_us  the same switches by direction, as two series (100 each).
+//   switch_cycles                  the UI thread's cycles in each of those switches (QueryThreadCycleTime), as a series (200).
+//   longest_K_switch, _us, _cycles, _gen0, _gen1, _gen2  for K = 0 to 2, the three longest switches: their index in the series,
+//                                  time, the thread's cycles, and the collections of each generation that began across the frame.
 //   switch_bytes_per_frame         the bytes of those frames (GC.GetAllocatedBytesForCurrentThread around each frame).
 //   idle_us, idle_bytes_per_frame  frames with no change, for a reference.
 //   message_reads_per_switch       the reads of a message in the switch frames, divided by them: 1,000, or the scene throws.
+//   message_read_chars             with --same-text, the characters of the messages read and not shown (0 without it).
+//   same_text                      1 with --same-text, 0 without it.
+// messages-switch --same-text: the same switches, with each leaf showing the template's text whatever the locale and in a language
+// of its own (en), so that a switch reads the 1,000 messages and lays out no text: the time of the reads and the signals alone.
+// A leaf's language follows the locale unless the leaf has one of its own (UiTree.SetTextLanguage), and a switch to ja would shape
+// every leaf again for the language even with an equal text.
 // messages-plural: N text leaves (1 and 100), each showing ItemCount(count + i), the message "{count, plural, one {# item} other
 // {# items}}" in en, whose count changes in every frame. Two runs for each N, the string form (Elements.Text(Func<string>) and
 // ItemCount(long), which makes a string) and the writer form (Elements.Text(TextBuilder) and ItemCount(ref NodeTextWriter, long)).
-// 1,000 frames each after 100 unmeasured. Reported under string_N_ and writer_N_: frame_us (a series), bytes_per_frame, and
-// writes_per_frame (N, or the scene throws).
+// 1,000 frames each after 100 unmeasured, the count starting at 1,000. Reported under string_N_ and writer_N_: frame_us (a
+// series), bytes_per_frame, bytes_max_frame, frames_that_allocated, and writes_per_frame (N, or the scene throws). Then the frames
+// that allocated more than the pass's least (extra_frames, and for K = 0 to 7, extra_K_frame, _count, _bytes, _gen0, _gen1, _gen2,
+// _background: the frame's index, the count it wrote, its bytes, and the collections and the background collections that ended
+// across it), and the collections of the pass (gen0_collections and so on). The same four runs again with the count starting at
+// 3,000 (still four digits), under string_N_from3000_ and writer_N_from3000_: a frame that allocates because of the count's value
+// moves to another index, one that allocates because of the frames' number stays.
 //
 // What is expected before the run (.cursor/rules/bench.mdc): a switch shapes and lays out 1,000 leaves again, about 1 to 15 µs each
 // (S8b's line: 1.35 µs in a loop, about 15 µs as the first call of a frame), so 2 to 20 ms; past 16.7 ms it drops a frame at 60 Hz,
@@ -38,16 +54,19 @@ internal static class MessagesCost
     private const int Messages = 1_000;
     private const int SwitchWarmUp = 20;
     private const int Switches = 200;
+    private const int Longest = 3;
     private const int PluralWarmUp = 100;
     private const int PluralFrames = 1_000;
+    private const int ExtraFrames = 8;
 
-    public static int Switch()
+    public static int Switch(bool sameText)
     {
         UiThread.Initialize();
         using var report = new Report("messages-switch");
         report.Number("messages", Messages);
         report.Number("switches", Switches);
-        using var scene = new SwitchScene();
+        report.Number("same_text", sameText ? 1 : 0);
+        using var scene = new SwitchScene(sameText);
         scene.Measure(report);
         return 0;
     }
@@ -57,17 +76,37 @@ internal static class MessagesCost
         UiThread.Initialize();
         using var report = new Report("messages-plural");
         report.Number("frames", PluralFrames);
-        foreach (int leaves in new[] { 1, 100 })
+        foreach (long start in new[] { 1_000L, 3_000L })
         {
-            foreach (bool writer in new[] { false, true })
+            foreach (int leaves in new[] { 1, 100 })
             {
-                using var scene = new PluralScene(leaves, writer);
-                scene.Measure(report, $"{(writer ? "writer" : "string")}_{leaves}_");
+                foreach (bool writer in new[] { false, true })
+                {
+                    using var scene = new PluralScene(leaves, writer, start);
+                    string from = start == 1_000 ? string.Empty : $"from{start}_";
+                    scene.Measure(report, $"{(writer ? "writer" : "string")}_{leaves}_{from}");
+                }
             }
         }
 
         return 0;
     }
+
+    // The cycles the calling thread has run since it started (QueryThreadCycleTime): time on the processor, which a wait or
+    // another thread on the same processor does not add to.
+    private static ulong ThreadCycles()
+    {
+        // GetCurrentThread's pseudo handle is -2; TerraFX does not declare QueryThreadCycleTime.
+        if (!ThreadCycleTime.Query(-2, out ulong cycles))
+        {
+            throw new InvalidOperationException("QueryThreadCycleTime did not return the thread's cycles.");
+        }
+
+        return cycles;
+    }
+
+    // One measured switch: its time, its bytes, the thread's cycles, and the collections of each generation that began across it.
+    private readonly record struct SwitchSample(double Microseconds, long Bytes, ulong Cycles, int Gen0, int Gen1, int Gen2);
 
     // The fonts, the tree, and the frames of a window with no GPU, and the signal of the tables its content reads.
     private sealed class TreeFrames : IDisposable
@@ -118,16 +157,19 @@ internal static class MessagesCost
     {
         private readonly TreeFrames _window = new();
         private long _reads;
+        private long _readLength;
         private string _first = string.Empty;
 
-        public SwitchScene() =>
+        public SwitchScene(bool sameText) =>
             _window.Mount(() =>
             {
                 IReadOnlySignal<BenchStrings> strings = BenchStrings.Use();
+                TextLanguage english = TextLanguage.FromTag("en");
                 var leaves = new Element[Messages];
                 for (int i = 0; i < leaves.Length; i++)
                 {
                     int index = i;
+                    string template = BenchStrings.TemplateText(index);
                     leaves[i] = Elements.Text(() =>
                     {
                         _reads++;
@@ -137,8 +179,19 @@ internal static class MessagesCost
                             _first = text;
                         }
 
+                        if (sameText)
+                        {
+                            // The message is read and kept observable, and the leaf shows the same text as before.
+                            _readLength += text.Length;
+                            return template;
+                        }
+
                         return text;
                     });
+                    if (sameText)
+                    {
+                        _ = leaves[i].Language(english);
+                    }
                 }
 
                 return Column(leaves);
@@ -148,8 +201,9 @@ internal static class MessagesCost
         {
             // The clock's first call in the process allocates (docs/benchmarks/km1a-actions.md), so it is made before the frames.
             _ = Stopwatch.GetElapsedTime(Stopwatch.GetTimestamp()).TotalMicroseconds;
-            (double first, _) = SwitchFrame(CldrLocales.Ja);
-            report.Number("first_switch_us", first);
+            _ = ThreadCycles();
+            SwitchSample first = SwitchFrame(CldrLocales.Ja);
+            report.Number("first_switch_us", first.Microseconds);
 
             // Ends on ja, so that the first measured switch goes to en and each measured frame changes the tables.
             for (int i = 0; i < SwitchWarmUp; i++)
@@ -158,13 +212,21 @@ internal static class MessagesCost
             }
 
             var times = new List<double>(Switches);
+            var toEn = new List<double>(Switches / 2);
+            var toJa = new List<double>(Switches / 2);
+            var cycles = new List<double>(Switches);
+            var samples = new SwitchSample[Switches];
             long bytes = 0;
             _reads = 0;
             for (int i = 0; i < Switches; i++)
             {
-                (double time, long allocated) = SwitchFrame((i & 1) == 0 ? CldrLocales.En : CldrLocales.Ja);
-                times.Add(time);
-                bytes += allocated;
+                bool english = (i & 1) == 0;
+                SwitchSample sample = SwitchFrame(english ? CldrLocales.En : CldrLocales.Ja);
+                samples[i] = sample;
+                times.Add(sample.Microseconds);
+                (english ? toEn : toJa).Add(sample.Microseconds);
+                cycles.Add(sample.Cycles);
+                bytes += sample.Bytes;
             }
 
             if (_reads != (long)Messages * Switches)
@@ -173,8 +235,15 @@ internal static class MessagesCost
             }
 
             report.Series("switch_us", times);
+            report.Series("switch_to_en_us", toEn);
+            report.Series("switch_to_ja_us", toJa);
+            report.Series("switch_cycles", cycles);
+            ReportLongest(report, samples);
             report.Number("switch_bytes_per_frame", (double)bytes / Switches);
             report.Number("message_reads_per_switch", (double)_reads / Switches);
+
+            // With --same-text, the characters of the messages read and not shown, which keeps the reads from being taken out.
+            report.Number("message_read_chars", _readLength);
 
             var idle = new List<double>(Switches);
             long idleBytes = 0;
@@ -194,35 +263,73 @@ internal static class MessagesCost
 
         public void Dispose() => _window.Dispose();
 
-        // A frame that switches the tables, its time in microseconds and its bytes. It throws when the first leaf does not show the
-        // message of the new locale: the frame would time a switch that changed nothing.
-        private (double Microseconds, long Bytes) SwitchFrame(LocaleData tables)
+        // The three longest switches of the series, longest first.
+        private static void ReportLongest(Report report, SwitchSample[] samples)
         {
+            int[] order = new int[samples.Length];
+            for (int i = 0; i < order.Length; i++)
+            {
+                order[i] = i;
+            }
+
+            Array.Sort(order, (a, b) => samples[b].Microseconds.CompareTo(samples[a].Microseconds));
+            for (int k = 0; k < Longest; k++)
+            {
+                SwitchSample sample = samples[order[k]];
+                string name = $"longest_{k}_";
+                report.Number(name + "switch", order[k]);
+                report.Number(name + "us", sample.Microseconds);
+                report.Number(name + "cycles", (double)sample.Cycles);
+                report.Number(name + "gen0", sample.Gen0);
+                report.Number(name + "gen1", sample.Gen1);
+                report.Number(name + "gen2", sample.Gen2);
+            }
+        }
+
+        // A frame that switches the tables: its time in microseconds, its bytes, the thread's cycles, and the collections that began
+        // across it. The counts and the cycles are read outside the timed window. It throws when the first leaf did not read the
+        // message of the new locale: the frame would time a switch that changed nothing.
+        private SwitchSample SwitchFrame(LocaleData tables)
+        {
+            int gen0 = GC.CollectionCount(0);
+            int gen1 = GC.CollectionCount(1);
+            int gen2 = GC.CollectionCount(2);
+            ulong cyclesBefore = ThreadCycles();
             long before = GC.GetAllocatedBytesForCurrentThread();
             long start = Stopwatch.GetTimestamp();
             _window.Tables.Set(tables);
             _window.Frames.RunFrame();
             long end = Stopwatch.GetTimestamp();
             long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+            ulong cyclesAfter = ThreadCycles();
+            var sample = new SwitchSample(
+                Stopwatch.GetElapsedTime(start, end).TotalMicroseconds,
+                bytes,
+                cyclesAfter - cyclesBefore,
+                GC.CollectionCount(0) - gen0,
+                GC.CollectionCount(1) - gen1,
+                GC.CollectionCount(2) - gen2
+            );
             if (!ReferenceEquals(_first, BenchStrings.Text(tables, 0)))
             {
-                throw new InvalidOperationException($"The first leaf shows '{_first}' after the switch to {tables.Locale}.");
+                throw new InvalidOperationException($"The first leaf read '{_first}' after the switch to {tables.Locale}.");
             }
 
-            return (Stopwatch.GetElapsedTime(start, end).TotalMicroseconds, bytes);
+            return sample;
         }
     }
 
     private sealed class PluralScene : IDisposable
     {
         private readonly TreeFrames _window = new();
-        private readonly Signal<long> _count = Signal.Create(1_000L);
+        private readonly Signal<long> _count;
         private readonly int _leaves;
         private long _writes;
 
-        public PluralScene(int leaves, bool writer)
+        public PluralScene(int leaves, bool writer, long start)
         {
             _leaves = leaves;
+            _count = Signal.Create(start);
             _window.Mount(() =>
             {
                 IReadOnlySignal<BenchStrings> strings = BenchStrings.Use();
@@ -258,26 +365,82 @@ internal static class MessagesCost
 
             _ = Stopwatch.GetElapsedTime(Stopwatch.GetTimestamp()).TotalMicroseconds;
             var times = new List<double>(PluralFrames);
-            long bytes = 0;
-            long mostBytes = 0;
-            int framesThatAllocated = 0;
+            long[] frameBytes = new long[PluralFrames];
+            long[] counts = new long[PluralFrames];
+            int[] gen0 = new int[PluralFrames];
+            int[] gen1 = new int[PluralFrames];
+            int[] gen2 = new int[PluralFrames];
+            long[] background = new long[PluralFrames];
+            int gen0Start = GC.CollectionCount(0);
+            int gen1Start = GC.CollectionCount(1);
+            int gen2Start = GC.CollectionCount(2);
             _writes = 0;
             for (int i = 0; i < PluralFrames; i++)
             {
+                // Read outside the counted window: GC.GetGCMemoryInfo allocates its result's data. The index of the last background
+                // collection moves when one ends, which the counts of collections (they move when one begins) do not show.
+                int collections0 = GC.CollectionCount(0);
+                int collections1 = GC.CollectionCount(1);
+                int collections2 = GC.CollectionCount(2);
+                long backgroundBefore = GC.GetGCMemoryInfo(GCKind.Background).Index;
                 long before = GC.GetAllocatedBytesForCurrentThread();
                 long start = Stopwatch.GetTimestamp();
                 Frame();
                 long end = Stopwatch.GetTimestamp();
-                long frameBytes = GC.GetAllocatedBytesForCurrentThread() - before;
-                bytes += frameBytes;
-                mostBytes = Math.Max(mostBytes, frameBytes);
-                framesThatAllocated += frameBytes > 0 ? 1 : 0;
+                frameBytes[i] = GC.GetAllocatedBytesForCurrentThread() - before;
+                background[i] = GC.GetGCMemoryInfo(GCKind.Background).Index - backgroundBefore;
+                gen0[i] = GC.CollectionCount(0) - collections0;
+                gen1[i] = GC.CollectionCount(1) - collections1;
+                gen2[i] = GC.CollectionCount(2) - collections2;
+                counts[i] = _count.Get();
                 times.Add(Stopwatch.GetElapsedTime(start, end).TotalMicroseconds);
+            }
+
+            long bytes = 0;
+            long mostBytes = 0;
+            long leastBytes = long.MaxValue;
+            int framesThatAllocated = 0;
+            for (int i = 0; i < PluralFrames; i++)
+            {
+                bytes += frameBytes[i];
+                mostBytes = Math.Max(mostBytes, frameBytes[i]);
+                leastBytes = Math.Min(leastBytes, frameBytes[i]);
+                framesThatAllocated += frameBytes[i] > 0 ? 1 : 0;
             }
 
             // Whether the bytes are in every frame or in a few (a buffer that grows once).
             report.Number(prefix + "bytes_max_frame", mostBytes);
             report.Number(prefix + "frames_that_allocated", framesThatAllocated);
+
+            // The frames that allocated more than the pass's least: in the writer form the frames that allocated at all, in the
+            // string form those that allocated more than their strings.
+            int extra = 0;
+            for (int i = 0; i < PluralFrames; i++)
+            {
+                if (frameBytes[i] <= leastBytes)
+                {
+                    continue;
+                }
+
+                if (extra < ExtraFrames)
+                {
+                    string name = $"{prefix}extra_{extra}_";
+                    report.Number(name + "frame", i);
+                    report.Number(name + "count", counts[i]);
+                    report.Number(name + "bytes", frameBytes[i]);
+                    report.Number(name + "gen0", gen0[i]);
+                    report.Number(name + "gen1", gen1[i]);
+                    report.Number(name + "gen2", gen2[i]);
+                    report.Number(name + "background", background[i]);
+                }
+
+                extra++;
+            }
+
+            report.Number(prefix + "extra_frames", extra);
+            report.Number(prefix + "gen0_collections", GC.CollectionCount(0) - gen0Start);
+            report.Number(prefix + "gen1_collections", GC.CollectionCount(1) - gen1Start);
+            report.Number(prefix + "gen2_collections", GC.CollectionCount(2) - gen2Start);
 
             // A frame whose leaves did not write the new count would time a frame with nothing to lay out.
             if (_writes != (long)_leaves * PluralFrames)
@@ -329,6 +492,9 @@ internal static class MessagesCost
 
         // The text a message has in a locale's object, for the scene's check.
         public static string Text(LocaleData tables, int index) => For(tables).Message(index);
+
+        // The template's text of a message, which a leaf of messages-switch --same-text shows in every locale.
+        public static string TemplateText(int index) => EnTexts[index];
 
         public virtual string Message(int index) => EnTexts[index];
 
@@ -390,4 +556,12 @@ internal static class MessagesCost
 
         public void CancelFrame() { }
     }
+}
+
+// kernel32's QueryThreadCycleTime, which TerraFX.Interop.Windows does not declare.
+internal static partial class ThreadCycleTime
+{
+    [LibraryImport("kernel32.dll", EntryPoint = "QueryThreadCycleTime")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    internal static partial bool Query(nint thread, out ulong cycles);
 }
