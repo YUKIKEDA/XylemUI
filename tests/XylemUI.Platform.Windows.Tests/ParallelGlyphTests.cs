@@ -97,12 +97,13 @@ public sealed class ParallelGlyphTests
         {
             if (tag == CommandTag.FillRect)
             {
-                _ = text.Append(CultureInfo.InvariantCulture, $"{reader.ReadFillRect()}\n");
+                FillRectCommand fill = reader.ReadFillRect();
+                _ = text.Append(CultureInfo.InvariantCulture, $"fill {fill.X},{fill.Y},{fill.Width},{fill.Height} {fill.Color.Packed:X8}\n");
                 continue;
             }
 
             GlyphRunCommand run = reader.ReadGlyphRun();
-            _ = text.Append(CultureInfo.InvariantCulture, $"run {run.Coverage} {run.Color} {run.Glyphs.Length}:");
+            _ = text.Append(CultureInfo.InvariantCulture, $"run {run.Coverage} {run.Color.Packed:X8} {run.Glyphs.Length}:");
             foreach (GlyphInstance glyph in run.Glyphs)
             {
                 _ = text.Append(

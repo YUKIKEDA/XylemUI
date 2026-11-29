@@ -17,4 +17,10 @@ public sealed record FluentSizes
     /// theme has these too.
     /// </summary>
     internal static FluentSizes Standard { get; } = new() { StrokeWidths = FluentStrokeWidths.Standard };
+
+    /// <summary>
+    /// Returns the type's name, not its values (design §13.2, "値の型の文字列").
+    /// </summary>
+    /// <returns><c>FluentSizes</c>.</returns>
+    public override string ToString() => nameof(FluentSizes);
 }

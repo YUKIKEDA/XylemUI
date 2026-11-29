@@ -288,6 +288,96 @@ public sealed class FluentThemeTests
         Assert.Equal(4f, theme.Radii.BorderRadiusMedium);
     }
 
+    /// <summary>
+    /// The text of each value type of Theme.Fluent is the type's name, not its values (design §13.2, "値の型の文字列").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The light theme of the measured blue, and a button style with a background.
+    ///
+    /// Steps:
+    /// - Call <c>ToString</c> on the theme, its six token groups, its sizes, one of its shadows, one of its text styles, and the
+    ///   button style.
+    ///
+    /// Expected:
+    /// - Each returns its type's name: FluentTheme, FluentColors, FluentSpacing, FluentSizes, FluentStrokeWidths, FluentRadii,
+    ///   FluentTypography, FluentShadows, FluentShadow, FluentTextStyle, ButtonStyle.
+    /// </remarks>
+    [Fact]
+    public void ToString_EachValueType_ReturnsTheTypesName()
+    {
+        FluentTheme theme = FluentTheme.Create(ThemeVariant.Light, Density.Standard, Color.FromRgb(0x0078D4));
+        var style = new ButtonStyle { Background = new Paint(Color.FromRgb(0x123456)) };
+
+        string[] texts =
+        [
+            theme.ToString(),
+            theme.Colors.ToString(),
+            theme.Spacing.ToString(),
+            theme.Sizes.ToString(),
+            theme.Sizes.StrokeWidths.ToString(),
+            theme.Radii.ToString(),
+            theme.Typography.ToString(),
+            theme.Shadows.ToString(),
+            theme.Shadows.Shadow4.ToString(),
+            theme.Typography.Body1.ToString(),
+            style.ToString(),
+        ];
+
+        Assert.Equal(
+            [
+                "FluentTheme",
+                "FluentColors",
+                "FluentSpacing",
+                "FluentSizes",
+                "FluentStrokeWidths",
+                "FluentRadii",
+                "FluentTypography",
+                "FluentShadows",
+                "FluentShadow",
+                "FluentTextStyle",
+                "ButtonStyle",
+            ],
+            texts
+        );
+    }
+
+    /// <summary>
+    /// A token group keeps the value equality and the <see langword="with"/> of a record beside its own text (design §13.2,
+    /// "値の型の文字列").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The colors of the light theme, and the colors of a second light theme made from the same arguments.
+    ///
+    /// Steps:
+    /// - Copy the colors with <see langword="with"/>, once with colorNeutralBackground1 changed and once with it set back.
+    ///
+    /// Expected:
+    /// - The colors of the two themes are equal and have the same hash code, though they are two objects.
+    /// - The changed copy has the new color, is not equal to the colors, and leaves the colors' own color as it was.
+    /// - The copy set back is equal to the colors again.
+    /// </remarks>
+    [Fact]
+    public void Equals_ATokenGroupCopiedWithWith_ComparesItsValues()
+    {
+        FluentColors colors = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null).Colors;
+        FluentColors other = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null).Colors;
+        Color white = colors.ColorNeutralBackground1;
+        var red = new Color(0xFF, 0x00, 0x00);
+
+        FluentColors changed = colors with { ColorNeutralBackground1 = red };
+        FluentColors back = changed with { ColorNeutralBackground1 = white };
+
+        Assert.NotSame(colors, other);
+        Assert.Equal(colors, other);
+        Assert.Equal(colors.GetHashCode(), other.GetHashCode());
+        Assert.Equal(red, changed.ColorNeutralBackground1);
+        Assert.NotEqual(colors, changed);
+        Assert.Equal(white, colors.ColorNeutralBackground1);
+        Assert.Equal(colors, back);
+    }
+
     // Brand tokens of the light alias colors, steps 30, 40, 70, 80, 100, 110, and 160 (alias/lightColor.ts).
     private static Color[] BrandTokens(FluentColors colors) =>
         [

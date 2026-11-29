@@ -20,4 +20,10 @@ public readonly record struct SystemAppearance(ColorScheme Scheme, bool HighCont
     /// appearance does. The key has no default, so a lookup outside a window throws <see cref="InvalidOperationException"/>.
     /// </summary>
     public static Context<IReadOnlySignal<SystemAppearance>> Current { get; } = new();
+
+    /// <summary>
+    /// Returns the type's name, not its values (design §13.2, "値の型の文字列").
+    /// </summary>
+    /// <returns><c>SystemAppearance</c>.</returns>
+    public override string ToString() => nameof(SystemAppearance);
 }

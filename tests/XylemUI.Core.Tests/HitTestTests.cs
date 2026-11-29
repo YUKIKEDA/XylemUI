@@ -614,24 +614,25 @@ public sealed class HitTestTests
         return tags;
     }
 
-    // Each command with what the reader returns for it, as text, so two lists compare command by command.
-    private static List<string> Commands(DisplayList list)
+    // Each command with what the reader returns for it, so two lists compare command by command. The values are kept, not their
+    // text: a color's text is its type's name (design §13.2, "値の型の文字列"), so text would not compare the colors.
+    private static List<object> Commands(DisplayList list)
     {
-        var commands = new List<string>();
+        var commands = new List<object>();
         DisplayListReader reader = list.GetReader();
         while (reader.TryNext(out CommandTag tag))
         {
             commands.Add(
                 tag switch
                 {
-                    CommandTag.FillRect => reader.ReadFillRect().ToString(),
-                    CommandTag.Shape => reader.ReadShape().ToString(),
-                    CommandTag.Shadow => reader.ReadShadow().ToString(),
-                    CommandTag.PushState => reader.ReadState(out _).ToString(),
-                    CommandTag.PushOpacity => reader.ReadGroup().ToString(),
-                    CommandTag.GlyphRun => reader.ReadGlyphRun().Glyphs.Length.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    CommandTag.FillRect => reader.ReadFillRect(),
+                    CommandTag.Shape => reader.ReadShape(),
+                    CommandTag.Shadow => reader.ReadShadow(),
+                    CommandTag.PushState => reader.ReadState(out _),
+                    CommandTag.PushOpacity => reader.ReadGroup(),
+                    CommandTag.GlyphRun => reader.ReadGlyphRun().Glyphs.Length,
                     CommandTag.Pop => Pop(ref reader),
-                    _ => reader.ReadCurve().ToString(),
+                    _ => reader.ReadCurve(),
                 }
             );
         }

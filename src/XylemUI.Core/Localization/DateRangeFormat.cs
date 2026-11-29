@@ -213,7 +213,7 @@ internal sealed class DateRangeFormat
 
     /// <summary>
     /// How a range whose dates first differ in one field is written. The default value writes the earlier date alone. A plain struct,
-    /// not a record: NativeAOT keeps a record's PrintMembers and GetHashCode, about 530 bytes that nothing calls (row TH2).
+    /// not a record: NativeAOT keeps a record's PrintMembers and GetHashCode, about 530 bytes that nothing calls (rows TH2 and TH3).
     /// </summary>
     /// <param name="kind">The way.</param>
     /// <param name="first">For <see cref="SlotKind.Split"/>, the first part; for <see cref="SlotKind.Fallback"/>, the pattern of

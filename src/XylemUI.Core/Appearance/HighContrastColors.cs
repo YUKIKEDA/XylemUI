@@ -21,4 +21,11 @@ public readonly record struct HighContrastColors(
     Color HighlightText,
     Color ButtonFace,
     Color ButtonText
-);
+)
+{
+    /// <summary>
+    /// Returns the type's name, not its values (design §13.2, "値の型の文字列").
+    /// </summary>
+    /// <returns><c>HighContrastColors</c>.</returns>
+    public override string ToString() => nameof(HighContrastColors);
+}
