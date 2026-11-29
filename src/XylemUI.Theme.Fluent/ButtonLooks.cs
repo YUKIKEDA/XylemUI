@@ -182,15 +182,6 @@ internal sealed class ButtonLooks
     internal readonly record struct Insets(float Horizontal, float Vertical)
     {
         /// <inheritdoc/>
-        public override string ToString()
-        {
-            if (!global::XylemUI.RecordTextSwitches.ThemeFluent.RecordText.IsEnabled)
-            {
-                return "Insets";
-            }
-
-            var text = global::XylemUI.RecordTextSwitches.ThemeFluent.RecordText.Begin("Insets");
-            return global::XylemUI.RecordTextSwitches.ThemeFluent.RecordText.End(text, PrintMembers(text));
-        }
+        public override string ToString() => "Insets";
     }
 }

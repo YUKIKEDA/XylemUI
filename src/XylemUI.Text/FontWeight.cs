@@ -7,16 +7,7 @@ namespace XylemUI.Text;
 public readonly record struct FontWeight
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Text.RecordText.IsEnabled)
-        {
-            return "FontWeight";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Text.RecordText.Begin("FontWeight");
-        return global::XylemUI.RecordTextSwitches.Text.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "FontWeight";
 
     // The distance from 400, so that default(FontWeight) is the regular weight, not an invalid 0.
     private readonly short _fromNormal;

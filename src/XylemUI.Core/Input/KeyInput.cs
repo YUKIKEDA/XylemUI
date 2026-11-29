@@ -28,14 +28,5 @@ internal readonly record struct KeyInput(
 )
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-        {
-            return "KeyInput";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("KeyInput");
-        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "KeyInput";
 }

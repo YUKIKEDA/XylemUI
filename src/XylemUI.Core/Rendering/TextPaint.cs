@@ -11,14 +11,5 @@ namespace XylemUI;
 internal readonly record struct TextPaint(int Brush, Vector4 Box)
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-        {
-            return "TextPaint";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("TextPaint");
-        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "TextPaint";
 }

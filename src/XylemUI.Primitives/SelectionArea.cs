@@ -26,16 +26,7 @@ public static partial class Primitive
     private readonly record struct TextPoint(int Leaf, int Offset) : IComparable<TextPoint>
     {
         /// <inheritdoc/>
-        public override string ToString()
-        {
-            if (!global::XylemUI.RecordTextSwitches.Primitives.RecordText.IsEnabled)
-            {
-                return "TextPoint";
-            }
-
-            var text = global::XylemUI.RecordTextSwitches.Primitives.RecordText.Begin("TextPoint");
-            return global::XylemUI.RecordTextSwitches.Primitives.RecordText.End(text, PrintMembers(text));
-        }
+        public override string ToString() => "TextPoint";
 
         public int CompareTo(TextPoint other) => Leaf != other.Leaf ? Leaf.CompareTo(other.Leaf) : Offset.CompareTo(other.Offset);
     }

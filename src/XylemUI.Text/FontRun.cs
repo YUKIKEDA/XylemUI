@@ -10,14 +10,5 @@ namespace XylemUI.Text;
 public readonly record struct FontRun(Font Font, int Start, int Length, float Scale)
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Text.RecordText.IsEnabled)
-        {
-            return "FontRun";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Text.RecordText.Begin("FontRun");
-        return global::XylemUI.RecordTextSwitches.Text.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "FontRun";
 }

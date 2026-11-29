@@ -12,14 +12,5 @@ namespace XylemUI.Text;
 public readonly record struct AtlasRegion(int Page, int X, int Y, int Width, int Height, GlyphCoverage Coverage = GlyphCoverage.Gray)
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Text.RecordText.IsEnabled)
-        {
-            return "AtlasRegion";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Text.RecordText.Begin("AtlasRegion");
-        return global::XylemUI.RecordTextSwitches.Text.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "AtlasRegion";
 }

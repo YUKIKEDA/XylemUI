@@ -74,14 +74,5 @@ public static class ScopeTracker
 public readonly record struct TrackedScope(int Id, string Owner, bool IsEffect, bool IsOwned, string? StackTrace)
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-        {
-            return "TrackedScope";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("TrackedScope");
-        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "TrackedScope";
 }

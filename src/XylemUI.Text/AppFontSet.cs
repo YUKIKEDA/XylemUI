@@ -234,16 +234,7 @@ internal static unsafe class AppFontSet
 internal sealed record AppFontFile(byte[] Data, int Index)
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Text.RecordText.IsEnabled)
-        {
-            return "AppFontFile";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Text.RecordText.Begin("AppFontFile");
-        return global::XylemUI.RecordTextSwitches.Text.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "AppFontFile";
 }
 
 /// <summary>
@@ -258,14 +249,5 @@ internal sealed record AppFontFile(byte[] Data, int Index)
 internal sealed record AppFontFace(AppFontFile File, Font Font, string Family, FontWeight Weight, FontSlant Slant, FontStretch Stretch)
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Text.RecordText.IsEnabled)
-        {
-            return "AppFontFace";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Text.RecordText.Begin("AppFontFace");
-        return global::XylemUI.RecordTextSwitches.Text.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "AppFontFace";
 }

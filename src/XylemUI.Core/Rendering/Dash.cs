@@ -12,14 +12,5 @@ namespace XylemUI;
 public readonly record struct Dash(float On, float Off, float Offset = 0)
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-        {
-            return "Dash";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("Dash");
-        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "Dash";
 }

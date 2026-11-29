@@ -34,14 +34,5 @@ public readonly record struct GlyphKey(
 )
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Text.RecordText.IsEnabled)
-        {
-            return "GlyphKey";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Text.RecordText.Begin("GlyphKey");
-        return global::XylemUI.RecordTextSwitches.Text.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "GlyphKey";
 }

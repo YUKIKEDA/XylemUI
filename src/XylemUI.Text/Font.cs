@@ -329,14 +329,5 @@ public sealed unsafe class Font : IDisposable
 internal readonly record struct DecorationMetrics(int? UnderlineOffset, int? UnderlineSize, int? StrikeoutOffset, int? StrikeoutSize, int? XHeight)
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Text.RecordText.IsEnabled)
-        {
-            return "DecorationMetrics";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Text.RecordText.Begin("DecorationMetrics");
-        return global::XylemUI.RecordTextSwitches.Text.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "DecorationMetrics";
 }

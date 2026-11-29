@@ -36,16 +36,7 @@ public enum DragEffects : byte
 public sealed record DragSourceOptions
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-        {
-            return "DragSourceOptions";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("DragSourceOptions");
-        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "DragSourceOptions";
 
     /// <summary>
     /// Gets what is drawn under the pointer while the value is dragged, in front of every popup and hit by nothing; with
@@ -80,16 +71,7 @@ public sealed record DropTargetOptions<T>
     where T : notnull
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-        {
-            return "DropTargetOptions";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("DropTargetOptions");
-        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "DropTargetOptions";
 
     /// <summary>
     /// Gets whether the target takes a value now; with <see langword="null"/>, the default, it takes every value of the type.
@@ -180,16 +162,7 @@ public readonly struct DragEvent<T>
 public sealed record DroppedFiles(IReadOnlyList<string> Paths)
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-        {
-            return "DroppedFiles";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("DroppedFiles");
-        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "DroppedFiles";
 }
 
 /// <summary>
@@ -199,16 +172,7 @@ public sealed record DroppedFiles(IReadOnlyList<string> Paths)
 public sealed record DroppedText(string Text)
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-        {
-            return "DroppedText";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("DroppedText");
-        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "DroppedText";
 }
 
 /// <summary>
@@ -219,14 +183,5 @@ public sealed record DroppedText(string Text)
 public sealed record ExternalDragData(IReadOnlyList<string>? Files, string? Text)
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-        {
-            return "ExternalDragData";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("ExternalDragData");
-        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "ExternalDragData";
 }

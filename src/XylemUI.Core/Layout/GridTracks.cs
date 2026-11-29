@@ -10,16 +10,7 @@ namespace XylemUI;
 public readonly record struct TrackSize
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-        {
-            return "TrackSize";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("TrackSize");
-        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "TrackSize";
 
     /// <summary>
     /// Initializes a new instance of the <see cref="TrackSize"/> struct from its two sizing functions.
@@ -97,16 +88,7 @@ public enum Repeat : byte
 public readonly record struct GridTrack
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-        {
-            return "GridTrack";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("GridTrack");
-        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "GridTrack";
 
     private GridTrack(
         TrackSize single,
@@ -404,16 +386,7 @@ public static class Track
 public readonly record struct GridLine
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-        {
-            return "GridLine";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("GridLine");
-        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "GridLine";
 
     private const int SpanBase = Track.MaxTracks + 1;
     private const int LowestLine = -((2 * Track.MaxTracks) + 1);
@@ -674,16 +647,7 @@ internal enum TrackKind : byte
 internal readonly record struct TrackFunction(TrackKind Kind, float Value)
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-        {
-            return "TrackFunction";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("TrackFunction");
-        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "TrackFunction";
 
     /// <summary>
     /// Gets <c>auto</c>.

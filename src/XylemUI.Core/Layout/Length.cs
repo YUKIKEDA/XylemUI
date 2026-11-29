@@ -45,16 +45,7 @@ internal enum LengthKind : byte
 internal readonly record struct Length(LengthKind Kind, float Value)
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-        {
-            return "Length";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("Length");
-        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "Length";
 
     /// <summary>
     /// Gets the length the layout decides.
@@ -146,16 +137,7 @@ internal readonly record struct Length(LengthKind Kind, float Value)
 internal readonly record struct LengthPercentage(bool IsPercent, float Value)
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-        {
-            return "LengthPercentage";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("LengthPercentage");
-        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "LengthPercentage";
 
     /// <summary>
     /// Gets zero pixels.
@@ -199,16 +181,7 @@ internal readonly record struct LengthPercentage(bool IsPercent, float Value)
 internal readonly record struct LengthPercentageAuto(LengthKind Kind, float Value)
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-        {
-            return "LengthPercentageAuto";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("LengthPercentageAuto");
-        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "LengthPercentageAuto";
 
     /// <summary>
     /// Gets the length the layout decides.

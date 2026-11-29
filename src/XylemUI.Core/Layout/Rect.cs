@@ -10,14 +10,5 @@ namespace XylemUI;
 public readonly record struct Rect(float X, float Y, float Width, float Height)
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-        {
-            return "Rect";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("Rect");
-        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "Rect";
 }

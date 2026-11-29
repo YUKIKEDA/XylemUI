@@ -12,16 +12,7 @@ namespace XylemUI;
 public readonly record struct Handle<T>(int Index, ulong Generation)
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-        {
-            return "Handle";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("Handle");
-        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "Handle";
 
     /// <summary>Gets a value indicating whether this is the <see langword="default"/> handle, which points to nothing.</summary>
     public bool IsNone => Generation == 0;

@@ -301,16 +301,7 @@ public enum SemanticsOrientation : byte
 public readonly record struct SemanticsRange(double Minimum, double Maximum, double Value, double Step = 0, double LargeStep = 0)
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-        {
-            return "SemanticsRange";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("SemanticsRange");
-        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "SemanticsRange";
 
     /// <summary>
     /// Gets the change of a small step; 0 for none.
@@ -347,16 +338,7 @@ public readonly record struct SemanticsRange(double Minimum, double Maximum, dou
 public sealed record AccessibilityInfo
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-        {
-            return "AccessibilityInfo";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("AccessibilityInfo");
-        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "AccessibilityInfo";
 
     /// <summary>
     /// Gets the node's role; with <see langword="null"/>, the one its part gives.

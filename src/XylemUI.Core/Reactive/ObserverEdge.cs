@@ -8,14 +8,5 @@ namespace XylemUI;
 internal readonly record struct ObserverEdge(Computation Observer, int SlotInObserver)
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-        {
-            return "ObserverEdge";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("ObserverEdge");
-        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "ObserverEdge";
 }

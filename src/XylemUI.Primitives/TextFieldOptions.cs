@@ -7,16 +7,7 @@ namespace XylemUI.Primitives;
 public sealed record TextFieldOptions
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Primitives.RecordText.IsEnabled)
-        {
-            return "TextFieldOptions";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Primitives.RecordText.Begin("TextFieldOptions");
-        return global::XylemUI.RecordTextSwitches.Primitives.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "TextFieldOptions";
 
     /// <summary>
     /// Gets a value indicating whether the field holds many lines: it wraps them and scrolls down, and Enter breaks a line. A field of

@@ -8,16 +8,7 @@ namespace XylemUI;
 internal abstract record LayoutAlgorithm
 {
     /// <inheritdoc/>
-    public sealed override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-        {
-            return "LayoutAlgorithm";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin(GetType().Name);
-        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-    }
+    public sealed override string ToString() => "LayoutAlgorithm";
 
     private LayoutAlgorithm() { }
 
@@ -117,16 +108,7 @@ internal abstract record LayoutAlgorithm
 internal readonly record struct FlexProps
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-        {
-            return "FlexProps";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("FlexProps");
-        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "FlexProps";
 
     /// <summary>
     /// Gets the main axis.
@@ -171,16 +153,7 @@ internal readonly record struct FlexProps
 internal readonly record struct GridProps
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-        {
-            return "GridProps";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("GridProps");
-        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "GridProps";
 
     /// <summary>
     /// Gets the explicit grid's columns (<c>grid-template-columns</c>); empty for none.
@@ -249,16 +222,7 @@ internal readonly record struct GridProps
 internal readonly record struct GridPlacement(GridLine Start, GridLine End)
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-        {
-            return "GridPlacement";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("GridPlacement");
-        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "GridPlacement";
 }
 
 /// <summary>
@@ -267,16 +231,7 @@ internal readonly record struct GridPlacement(GridLine Start, GridLine End)
 internal readonly record struct BlockProps
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-        {
-            return "BlockProps";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("BlockProps");
-        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "BlockProps";
 
     /// <summary>
     /// Gets where the children go along the width, unless a child's <see cref="LayoutStyle.JustifySelf"/> says otherwise.
@@ -295,16 +250,7 @@ internal readonly record struct BlockProps
 internal readonly record struct VirtualProps
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-        {
-            return "VirtualProps";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("VirtualProps");
-        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "VirtualProps";
 
     /// <summary>
     /// Gets a value indicating whether the rows go along the horizontal axis; along the vertical one otherwise.

@@ -9,16 +9,7 @@ namespace XylemUI;
 public readonly record struct TextSelection(int Anchor, int Caret)
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-        {
-            return "TextSelection";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("TextSelection");
-        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "TextSelection";
 
     /// <summary>
     /// Gets the smaller end.

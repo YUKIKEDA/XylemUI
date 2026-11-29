@@ -28,14 +28,5 @@ public readonly record struct ShapeCommand(
 )
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-        {
-            return "ShapeCommand";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("ShapeCommand");
-        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "ShapeCommand";
 }

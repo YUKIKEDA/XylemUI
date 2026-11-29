@@ -27,16 +27,7 @@ namespace XylemUI;
 public readonly record struct StateCommand(Matrix3x2 Transform, float TextScale, Vector4 ClipRect, Vector4 Bounds, int Index)
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-        {
-            return "StateCommand";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("StateCommand");
-        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "StateCommand";
 
     /// <summary>
     /// Gets a value indicating whether <see cref="Transform"/> only moves the commands, or leaves them where they are.

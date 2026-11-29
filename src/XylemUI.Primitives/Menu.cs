@@ -11,16 +11,7 @@ namespace XylemUI.Primitives;
 public sealed record MenuOptions
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Primitives.RecordText.IsEnabled)
-        {
-            return "MenuOptions";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Primitives.RecordText.Begin("MenuOptions");
-        return global::XylemUI.RecordTextSwitches.Primitives.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "MenuOptions";
 
     /// <summary>
     /// Gets where the menu goes against its anchor; below it from the left edge by default.

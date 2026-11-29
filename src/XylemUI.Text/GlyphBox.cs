@@ -14,14 +14,5 @@ namespace XylemUI.Text;
 public readonly record struct GlyphBox(int Left, int Top, int Width, int Height, bool IsColor = false, bool UsesTextColor = false)
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Text.RecordText.IsEnabled)
-        {
-            return "GlyphBox";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Text.RecordText.Begin("GlyphBox");
-        return global::XylemUI.RecordTextSwitches.Text.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "GlyphBox";
 }

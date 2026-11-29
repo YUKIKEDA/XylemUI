@@ -98,15 +98,6 @@ public sealed class AccessibleChildren
     internal readonly record struct Entry(int Key, Rect Bounds, AccessibilityInfo Info, int Parent)
     {
         /// <inheritdoc/>
-        public override string ToString()
-        {
-            if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-            {
-                return "Entry";
-            }
-
-            var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("Entry");
-            return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-        }
+        public override string ToString() => "Entry";
     }
 }

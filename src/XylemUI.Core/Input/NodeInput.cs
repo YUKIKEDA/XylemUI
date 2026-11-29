@@ -345,16 +345,7 @@ internal sealed class NodeInput
 internal readonly record struct HandlerEntry(PointerEventKind Kind, EventPhase Phase, PointerHandler Handler, ScopeRef Scope)
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-        {
-            return "HandlerEntry";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("HandlerEntry");
-        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "HandlerEntry";
 }
 
 /// <summary>
@@ -367,16 +358,7 @@ internal readonly record struct HandlerEntry(PointerEventKind Kind, EventPhase P
 internal readonly record struct KeyHandlerEntry(KeyEventKind Kind, EventPhase Phase, KeyHandler Handler, ScopeRef Scope)
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-        {
-            return "KeyHandlerEntry";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("KeyHandlerEntry");
-        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "KeyHandlerEntry";
 }
 
 /// <summary>
@@ -389,16 +371,7 @@ internal readonly record struct KeyHandlerEntry(KeyEventKind Kind, EventPhase Ph
 internal readonly record struct FocusHandlerEntry(FocusEventKind Kind, EventPhase Phase, FocusHandler Handler, ScopeRef Scope)
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-        {
-            return "FocusHandlerEntry";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("FocusHandlerEntry");
-        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "FocusHandlerEntry";
 }
 
 /// <summary>
@@ -410,14 +383,5 @@ internal readonly record struct FocusHandlerEntry(FocusEventKind Kind, EventPhas
 internal readonly record struct TextHandlerEntry(EventPhase Phase, TextInputHandler Handler, ScopeRef Scope)
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-        {
-            return "TextHandlerEntry";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("TextHandlerEntry");
-        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "TextHandlerEntry";
 }

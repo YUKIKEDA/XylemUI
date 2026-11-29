@@ -10,16 +10,7 @@ namespace XylemUI;
 public readonly record struct CornerRadii(float TopLeft, float TopRight, float BottomRight, float BottomLeft)
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-        {
-            return "CornerRadii";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("CornerRadii");
-        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "CornerRadii";
 
     /// <summary>
     /// Initializes a new instance of the <see cref="CornerRadii"/> struct with one radius for every corner.

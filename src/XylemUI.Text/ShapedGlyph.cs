@@ -11,14 +11,5 @@ namespace XylemUI.Text;
 public readonly record struct ShapedGlyph(uint GlyphId, int Cluster, int XAdvance, int XOffset, int YOffset)
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Text.RecordText.IsEnabled)
-        {
-            return "ShapedGlyph";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Text.RecordText.Begin("ShapedGlyph");
-        return global::XylemUI.RecordTextSwitches.Text.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "ShapedGlyph";
 }

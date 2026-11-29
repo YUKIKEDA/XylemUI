@@ -7,16 +7,7 @@ namespace XylemUI;
 public readonly record struct ScopeHandle
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-        {
-            return "ScopeHandle";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("ScopeHandle");
-        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "ScopeHandle";
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ScopeHandle"/> struct.

@@ -26,14 +26,5 @@ internal readonly record struct HitTestEntry(
 )
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-        {
-            return "HitTestEntry";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("HitTestEntry");
-        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "HitTestEntry";
 }

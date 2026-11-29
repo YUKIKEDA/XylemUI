@@ -12,14 +12,5 @@ namespace XylemUI;
 internal readonly record struct ResolvedBox(OptionalSize Size, OptionalSize Min, OptionalSize Max, Edges Margin, Edges PaddingBorder)
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-        {
-            return "ResolvedBox";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("ResolvedBox");
-        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "ResolvedBox";
 }

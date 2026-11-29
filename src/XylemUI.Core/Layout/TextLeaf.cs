@@ -327,16 +327,7 @@ internal sealed class ShapedTextCache
 internal readonly record struct LineMetrics(float Ascent, float Descent, float LineGap, float Size)
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-        {
-            return "LineMetrics";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("LineMetrics");
-        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "LineMetrics";
 }
 
 /// <summary>

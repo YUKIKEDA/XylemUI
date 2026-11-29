@@ -29,16 +29,7 @@ public readonly record struct SpanStyle(
 )
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-        {
-            return "SpanStyle";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("SpanStyle");
-        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "SpanStyle";
 
     /// <summary>
     /// Returns this style laid over the style of the range around it: this inner range's fields where it sets them, the outer's where it
@@ -166,16 +157,7 @@ public readonly record struct TextDecoration(
 )
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-        {
-            return "TextDecoration";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("TextDecoration");
-        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "TextDecoration";
 
     // The bit of Lines that marks a clause's underline: a bit no line uses, so that the mark takes no byte of its own and the
     // ranges keep design §4.8's sizes.
@@ -209,16 +191,7 @@ public readonly record struct TextDecoration(
 public readonly record struct TextShadow(Color Color, Vector2 Offset, float BlurRadius)
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-        {
-            return "TextShadow";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("TextShadow");
-        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "TextShadow";
 }
 
 /// <summary>

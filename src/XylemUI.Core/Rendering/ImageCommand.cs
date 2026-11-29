@@ -16,14 +16,5 @@ namespace XylemUI;
 internal readonly record struct ImageCommand(float X, float Y, float Width, float Height, Color Color, ImageHandle Image, Vector4 Source)
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-        {
-            return "ImageCommand";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("ImageCommand");
-        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "ImageCommand";
 }

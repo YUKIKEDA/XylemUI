@@ -14,14 +14,5 @@ namespace XylemUI;
 public readonly record struct GlyphInstance(int X, int Y, int Width, int Height, int Page, int AtlasX, int AtlasY)
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-        {
-            return "GlyphInstance";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("GlyphInstance");
-        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "GlyphInstance";
 }

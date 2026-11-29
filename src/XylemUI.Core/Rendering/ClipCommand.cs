@@ -22,14 +22,5 @@ namespace XylemUI;
 public readonly record struct ClipCommand(Matrix3x2 Inverse, float X, float Y, float Width, float Height, CornerRadii Radii, float Scale, int Groups)
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-        {
-            return "ClipCommand";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("ClipCommand");
-        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "ClipCommand";
 }

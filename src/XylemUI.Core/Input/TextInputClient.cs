@@ -197,14 +197,5 @@ public readonly record struct ImeAttributeRun(
 )
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-        {
-            return "ImeAttributeRun";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("ImeAttributeRun");
-        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "ImeAttributeRun";
 }

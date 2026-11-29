@@ -20,14 +20,5 @@ namespace XylemUI;
 public readonly record struct GroupCommand(float X, float Y, float Width, float Height, float Alpha, bool Layer, bool Clip = false)
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-        {
-            return "GroupCommand";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("GroupCommand");
-        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "GroupCommand";
 }

@@ -11,14 +11,5 @@ namespace XylemUI;
 public readonly record struct FillRectCommand(float X, float Y, float Width, float Height, Color Color)
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-        {
-            return "FillRectCommand";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("FillRectCommand");
-        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "FillRectCommand";
 }

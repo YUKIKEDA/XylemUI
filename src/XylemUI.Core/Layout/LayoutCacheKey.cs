@@ -28,16 +28,7 @@ internal readonly record struct LayoutCacheKey(
 )
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-        {
-            return "LayoutCacheKey";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("LayoutCacheKey");
-        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "LayoutCacheKey";
 
     /// <summary>
     /// Returns the key of <paramref name="input"/> for <paramref name="node"/>. The available space of an axis whose size is

@@ -27,16 +27,7 @@ public readonly record struct TextRenderingParameters(
 )
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Text.RecordText.IsEnabled)
-        {
-            return "TextRenderingParameters";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Text.RecordText.Begin("TextRenderingParameters");
-        return global::XylemUI.RecordTextSwitches.Text.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "TextRenderingParameters";
 
     /// <summary>
     /// Gets the parameters where the OS has none: grayscale, gamma 1.8, and contrast 1.0 for grayscale and 0.5 for ClearType, GPUI's defaults off

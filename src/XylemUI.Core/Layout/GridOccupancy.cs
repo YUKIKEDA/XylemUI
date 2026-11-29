@@ -14,16 +14,7 @@ namespace XylemUI;
 internal readonly record struct TrackCounts(int NegativeImplicit, int Explicit, int PositiveImplicit)
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-        {
-            return "TrackCounts";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("TrackCounts");
-        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "TrackCounts";
 
     /// <summary>
     /// Gets the number of tracks.

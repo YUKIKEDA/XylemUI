@@ -14,16 +14,7 @@ namespace XylemUI.Primitives;
 public readonly record struct IconGlyph(string Family, int CodePoint, float Size)
 {
     /// <inheritdoc/>
-    public override string ToString()
-    {
-        if (!global::XylemUI.RecordTextSwitches.Primitives.RecordText.IsEnabled)
-        {
-            return "IconGlyph";
-        }
-
-        var text = global::XylemUI.RecordTextSwitches.Primitives.RecordText.Begin("IconGlyph");
-        return global::XylemUI.RecordTextSwitches.Primitives.RecordText.End(text, PrintMembers(text));
-    }
+    public override string ToString() => "IconGlyph";
 }
 
 /// <content>
