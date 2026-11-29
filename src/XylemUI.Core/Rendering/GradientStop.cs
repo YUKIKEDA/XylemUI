@@ -8,5 +8,14 @@ namespace XylemUI;
 public readonly record struct GradientStop(float Offset, Color Color)
 {
     /// <inheritdoc/>
-    public override string ToString() => "GradientStop";
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "GradientStop";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("GradientStop");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
 }

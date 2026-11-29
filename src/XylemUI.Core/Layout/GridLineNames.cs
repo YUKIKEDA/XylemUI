@@ -151,6 +151,15 @@ internal sealed class GridLineNames
     internal readonly record struct Placement(int Name, short Index, bool IsSpan, int StartEdge, int EndEdge)
     {
         /// <inheritdoc/>
-        public override string ToString() => "Placement";
+        public override string ToString()
+        {
+            if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+            {
+                return "Placement";
+            }
+
+            var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("Placement");
+            return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+        }
     }
 }

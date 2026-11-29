@@ -29,7 +29,16 @@ internal enum Affinity : byte
 internal readonly record struct CaretPosition(int TextOffset, Affinity Affinity, Rect Rect)
 {
     /// <inheritdoc/>
-    public override string ToString() => "CaretPosition";
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "CaretPosition";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("CaretPosition");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
 }
 
 /// <summary>

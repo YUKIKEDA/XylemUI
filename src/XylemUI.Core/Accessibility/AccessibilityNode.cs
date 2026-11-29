@@ -11,7 +11,16 @@ namespace XylemUI;
 internal readonly record struct AccessibilityNodeId(ulong Value)
 {
     /// <inheritdoc/>
-    public override string ToString() => "AccessibilityNodeId";
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "AccessibilityNodeId";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("AccessibilityNodeId");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
 }
 
 /// <summary>
@@ -37,7 +46,16 @@ internal enum AccessibilityChangeKind : byte
 internal readonly record struct AccessibilityChange(AccessibilityNodeId Id, AccessibilityChangeKind Kind)
 {
     /// <inheritdoc/>
-    public override string ToString() => "AccessibilityChange";
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "AccessibilityChange";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("AccessibilityChange");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
 }
 
 /// <summary>
@@ -475,7 +493,16 @@ internal sealed class AccessibilityNode(AccessibilityNodeId id, NodeHandle node)
     private readonly record struct RangeValues(double Minimum, double Maximum, double Value)
     {
         /// <inheritdoc/>
-        public override string ToString() => "RangeValues";
+        public override string ToString()
+        {
+            if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+            {
+                return "RangeValues";
+            }
+
+            var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("RangeValues");
+            return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+        }
     }
 }
 

@@ -8,7 +8,16 @@ namespace XylemUI;
 internal readonly record struct MeasureResult(Size Size, float FirstBaseline)
 {
     /// <inheritdoc/>
-    public override string ToString() => "MeasureResult";
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "MeasureResult";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("MeasureResult");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
 
     /// <summary>
     /// Returns a size without a baseline.
@@ -42,7 +51,16 @@ internal delegate MeasureResult MeasureFunc(OptionalSize known, AvailableSize av
 internal readonly record struct IntrinsicWidths(float Min, float Max, bool DependsOnHeight)
 {
     /// <inheritdoc/>
-    public override string ToString() => "IntrinsicWidths";
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "IntrinsicWidths";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("IntrinsicWidths");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
 }
 
 /// <summary>

@@ -475,13 +475,31 @@ internal sealed class TextEditor(bool multiline)
     private readonly record struct Edit(int Start, string Removed, string Inserted, TextSelection Before, TextSelection After)
     {
         /// <inheritdoc/>
-        public override string ToString() => "Edit";
+        public override string ToString()
+        {
+            if (!global::XylemUI.RecordTextSwitches.Primitives.RecordText.IsEnabled)
+            {
+                return "Edit";
+            }
+
+            var text = global::XylemUI.RecordTextSwitches.Primitives.RecordText.Begin("Edit");
+            return global::XylemUI.RecordTextSwitches.Primitives.RecordText.End(text, PrintMembers(text));
+        }
     }
 
     // The edits one undo takes back.
     private sealed record UndoGroup(List<Edit> Edits)
     {
         /// <inheritdoc/>
-        public override string ToString() => "UndoGroup";
+        public override string ToString()
+        {
+            if (!global::XylemUI.RecordTextSwitches.Primitives.RecordText.IsEnabled)
+            {
+                return "UndoGroup";
+            }
+
+            var text = global::XylemUI.RecordTextSwitches.Primitives.RecordText.Begin("UndoGroup");
+            return global::XylemUI.RecordTextSwitches.Primitives.RecordText.End(text, PrintMembers(text));
+        }
     }
 }

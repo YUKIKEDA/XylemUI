@@ -11,7 +11,16 @@ namespace XylemUI.Text.LineBreak;
 internal readonly record struct LineBreakOpportunity(int Position, bool Mandatory)
 {
     /// <inheritdoc/>
-    public override string ToString() => "LineBreakOpportunity";
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Text.RecordText.IsEnabled)
+        {
+            return "LineBreakOpportunity";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Text.RecordText.Begin("LineBreakOpportunity");
+        return global::XylemUI.RecordTextSwitches.Text.RecordText.End(text, PrintMembers(text));
+    }
 }
 
 /// <summary>

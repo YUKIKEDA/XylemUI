@@ -12,5 +12,14 @@ namespace XylemUI;
 internal readonly record struct NumberAffixes(string Prefix, string Suffix, bool SpaceAfterPrefix, bool SpaceBeforeSuffix)
 {
     /// <inheritdoc/>
-    public override string ToString() => "NumberAffixes";
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "NumberAffixes";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("NumberAffixes");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
 }

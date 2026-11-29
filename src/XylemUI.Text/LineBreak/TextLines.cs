@@ -12,7 +12,16 @@ namespace XylemUI.Text.LineBreak;
 internal readonly record struct LaidGlyph(uint GlyphId, int Cluster, float Advance, float OffsetX, float OffsetY, int Run)
 {
     /// <inheritdoc/>
-    public override string ToString() => "LaidGlyph";
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Text.RecordText.IsEnabled)
+        {
+            return "LaidGlyph";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Text.RecordText.Begin("LaidGlyph");
+        return global::XylemUI.RecordTextSwitches.Text.RecordText.End(text, PrintMembers(text));
+    }
 
     /// <summary>
     /// The glyph of the room an inline object takes (design §4.8): no font has it (OpenType counts glyphs in 16 bits), its advance
@@ -37,7 +46,16 @@ internal readonly record struct LaidGlyph(uint GlyphId, int Cluster, float Advan
 internal readonly record struct LineSpan(int Start, int End, bool Hyphenated, bool Mandatory, bool Emergency)
 {
     /// <inheritdoc/>
-    public override string ToString() => "LineSpan";
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Text.RecordText.IsEnabled)
+        {
+            return "LineSpan";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Text.RecordText.Begin("LineSpan");
+        return global::XylemUI.RecordTextSwitches.Text.RecordText.End(text, PrintMembers(text));
+    }
 }
 
 /// <summary>
@@ -51,7 +69,16 @@ internal readonly record struct LineSpan(int Start, int End, bool Hyphenated, bo
 internal readonly record struct LaidLine(LineSpan Span, int GlyphStart, int GlyphCount, float Width, float WidthWithSpaces)
 {
     /// <inheritdoc/>
-    public override string ToString() => "LaidLine";
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Text.RecordText.IsEnabled)
+        {
+            return "LaidLine";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Text.RecordText.Begin("LaidLine");
+        return global::XylemUI.RecordTextSwitches.Text.RecordText.End(text, PrintMembers(text));
+    }
 }
 
 /// <summary>

@@ -17,7 +17,16 @@ namespace XylemUI;
 internal readonly record struct TextStyleKey(FontRequest Font, float Size, TextLanguage Language, float LineHeight)
 {
     /// <inheritdoc/>
-    public override string ToString() => "TextStyleKey";
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "TextStyleKey";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("TextStyleKey");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
 
     /// <summary>
     /// Returns the key of a style.

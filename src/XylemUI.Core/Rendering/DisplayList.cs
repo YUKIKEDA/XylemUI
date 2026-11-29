@@ -1761,7 +1761,16 @@ public sealed partial class DisplayList
     private readonly record struct Pending(int Instance, int Request, float Position, int Pixel, int Row)
     {
         /// <inheritdoc/>
-        public override string ToString() => "Pending";
+        public override string ToString()
+        {
+            if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+            {
+                return "Pending";
+            }
+
+            var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("Pending");
+            return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+        }
     }
 
     // The glyphs DrawText left room for, in the order of their instances; the distinct glyphs they ask the atlas for, with each one's

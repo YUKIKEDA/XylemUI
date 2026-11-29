@@ -12,5 +12,14 @@ namespace XylemUI;
 internal record struct SourceEdge(ReactiveNode Source, int SlotInSource, ulong SeenVersion)
 {
     /// <inheritdoc/>
-    public override string ToString() => "SourceEdge";
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "SourceEdge";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("SourceEdge");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
 }

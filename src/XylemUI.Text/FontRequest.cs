@@ -10,7 +10,16 @@ namespace XylemUI.Text;
 public readonly record struct FontRequest(string? Family, FontWeight Weight, FontSlant Slant, FontStretch Stretch)
 {
     /// <inheritdoc/>
-    public override string ToString() => "FontRequest";
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Text.RecordText.IsEnabled)
+        {
+            return "FontRequest";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Text.RecordText.Begin("FontRequest");
+        return global::XylemUI.RecordTextSwitches.Text.RecordText.End(text, PrintMembers(text));
+    }
 
     /// <summary>
     /// Gets the OS's UI font at its normal weight, slant, and stretch.

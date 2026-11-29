@@ -59,7 +59,16 @@ internal readonly record struct PointerInput(
 )
 {
     /// <inheritdoc/>
-    public override string ToString() => "PointerInput";
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "PointerInput";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("PointerInput");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
 }
 
 /// <summary>
@@ -97,7 +106,16 @@ internal enum PenFlags : byte
 public readonly record struct PointerPoint(Vector2 Position, float Pressure, float TiltX, float TiltY, float Twist, TimeSpan Timestamp)
 {
     /// <inheritdoc/>
-    public override string ToString() => "PointerPoint";
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "PointerPoint";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("PointerPoint");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
 }
 
 /// <summary>

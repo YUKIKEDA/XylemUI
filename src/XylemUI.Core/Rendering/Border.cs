@@ -9,5 +9,14 @@ namespace XylemUI;
 public readonly record struct Border(BorderWidths Widths, Paint Paint)
 {
     /// <inheritdoc/>
-    public override string ToString() => "Border";
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "Border";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("Border");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
 }

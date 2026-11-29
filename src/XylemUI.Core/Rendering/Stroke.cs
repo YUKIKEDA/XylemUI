@@ -15,5 +15,14 @@ namespace XylemUI;
 public readonly record struct Stroke(Paint Paint, float Width, LineCap Cap = LineCap.Flat, Dash? Dash = null)
 {
     /// <inheritdoc/>
-    public override string ToString() => "Stroke";
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "Stroke";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("Stroke");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
 }

@@ -9,5 +9,14 @@ namespace XylemUI.Theme.Fluent;
 internal readonly record struct Lab(double L, double A, double B)
 {
     /// <inheritdoc/>
-    public override string ToString() => "Lab";
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.ThemeFluent.RecordText.IsEnabled)
+        {
+            return "Lab";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.ThemeFluent.RecordText.Begin("Lab");
+        return global::XylemUI.RecordTextSwitches.ThemeFluent.RecordText.End(text, PrintMembers(text));
+    }
 }

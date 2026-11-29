@@ -24,7 +24,16 @@ internal readonly record struct LayoutRun(
 )
 {
     /// <inheritdoc/>
-    public override string ToString() => "LayoutRun";
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "LayoutRun";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("LayoutRun");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
 
     /// <summary>
     /// Returns a value indicating whether a style has the same layout as this range: the fields the shaping reads, the features
@@ -62,7 +71,16 @@ internal readonly record struct PaintRun(
 )
 {
     /// <inheritdoc/>
-    public override string ToString() => "PaintRun";
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "PaintRun";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("PaintRun");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
 
     /// <summary>
     /// Returns a value indicating whether a style and a link have the same look as this range, so that the range takes them in. A
@@ -92,7 +110,16 @@ internal readonly record struct PaintRun(
 internal readonly record struct TextLink(PointerHandler OnClick, PointerHandler? OnEnter, PointerHandler? OnLeave, SpanStyle Hovered)
 {
     /// <inheritdoc/>
-    public override string ToString() => "TextLink";
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "TextLink";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("TextLink");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
 
     /// <summary>
     /// Returns a value indicating whether another link is the same: the same handlers, compared by reference, and the same
@@ -121,7 +148,16 @@ internal readonly record struct TextLink(PointerHandler OnClick, PointerHandler?
 internal readonly record struct InlineObject(NodeHandle Child, int Position, PlaceholderAlignment Alignment)
 {
     /// <inheritdoc/>
-    public override string ToString() => "InlineObject";
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "InlineObject";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("InlineObject");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
 }
 
 /// <summary>
@@ -135,7 +171,16 @@ internal readonly record struct InlineObject(NodeHandle Child, int Position, Pla
 internal readonly record struct InlineBox(float Width, float Height, float Baseline)
 {
     /// <inheritdoc/>
-    public override string ToString() => "InlineBox";
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "InlineBox";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("InlineBox");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
 }
 
 /// <summary>

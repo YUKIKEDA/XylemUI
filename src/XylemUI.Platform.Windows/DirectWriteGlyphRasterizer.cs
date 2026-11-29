@@ -549,7 +549,16 @@ public sealed unsafe class DirectWriteGlyphRasterizer : IGlyphRasterizer, IDispo
     private readonly record struct Bitmap(int Width, int Height, uint Strike, int OriginX, int OriginY)
     {
         /// <inheritdoc/>
-        public override string ToString() => "Bitmap";
+        public override string ToString()
+        {
+            if (!global::XylemUI.RecordTextSwitches.PlatformWindows.RecordText.IsEnabled)
+            {
+                return "Bitmap";
+            }
+
+            var text = global::XylemUI.RecordTextSwitches.PlatformWindows.RecordText.Begin("Bitmap");
+            return global::XylemUI.RecordTextSwitches.PlatformWindows.RecordText.End(text, PrintMembers(text));
+        }
     }
 
     private static DWRITE_GLYPH_RUN RunOf(IDWriteFontFace3* face, ushort* index, float* advance, DWRITE_GLYPH_OFFSET* offset, float pixelSize) =>
@@ -784,6 +793,15 @@ public sealed unsafe class DirectWriteGlyphRasterizer : IGlyphRasterizer, IDispo
     private readonly record struct Layer(RECT Bounds, DXGI_RGBA Color, int Offset)
     {
         /// <inheritdoc/>
-        public override string ToString() => "Layer";
+        public override string ToString()
+        {
+            if (!global::XylemUI.RecordTextSwitches.PlatformWindows.RecordText.IsEnabled)
+            {
+                return "Layer";
+            }
+
+            var text = global::XylemUI.RecordTextSwitches.PlatformWindows.RecordText.Begin("Layer");
+            return global::XylemUI.RecordTextSwitches.PlatformWindows.RecordText.End(text, PrintMembers(text));
+        }
     }
 }

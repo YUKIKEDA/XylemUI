@@ -30,5 +30,14 @@ public readonly record struct ShadowCommand(
 )
 {
     /// <inheritdoc/>
-    public override string ToString() => "ShadowCommand";
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "ShadowCommand";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("ShadowCommand");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
 }

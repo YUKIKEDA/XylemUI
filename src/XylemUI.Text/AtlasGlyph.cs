@@ -25,5 +25,14 @@ public readonly record struct AtlasGlyph(
 )
 {
     /// <inheritdoc/>
-    public override string ToString() => "AtlasGlyph";
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Text.RecordText.IsEnabled)
+        {
+            return "AtlasGlyph";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Text.RecordText.Begin("AtlasGlyph");
+        return global::XylemUI.RecordTextSwitches.Text.RecordText.End(text, PrintMembers(text));
+    }
 }

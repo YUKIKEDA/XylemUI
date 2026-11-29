@@ -305,7 +305,16 @@ public static partial class Primitive
     private sealed record AccessKeyTarget(NodeHandle Node, NodeHandle FocusNode, Action<WindowInput, NodeHandle, TimeSpan>? Action)
     {
         /// <inheritdoc/>
-        public override string ToString() => "AccessKeyTarget";
+        public override string ToString()
+        {
+            if (!global::XylemUI.RecordTextSwitches.Primitives.RecordText.IsEnabled)
+            {
+                return "AccessKeyTarget";
+            }
+
+            var text = global::XylemUI.RecordTextSwitches.Primitives.RecordText.Begin("AccessKeyTarget");
+            return global::XylemUI.RecordTextSwitches.Primitives.RecordText.End(text, PrintMembers(text));
+        }
 
         public void Invoke(WindowInput input, TimeSpan timestamp)
         {

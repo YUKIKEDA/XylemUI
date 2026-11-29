@@ -8,5 +8,14 @@ namespace XylemUI;
 internal readonly record struct CleanupEntry(Action Run, Handle<CleanupEntry> Older)
 {
     /// <inheritdoc/>
-    public override string ToString() => "CleanupEntry";
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "CleanupEntry";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("CleanupEntry");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
 }

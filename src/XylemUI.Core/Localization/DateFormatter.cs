@@ -1059,7 +1059,16 @@ public sealed class DateFormatter
     private readonly record struct OffsetPattern(string Prefix, string Separator, string Suffix)
     {
         /// <inheritdoc/>
-        public override string ToString() => "OffsetPattern";
+        public override string ToString()
+        {
+            if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+            {
+                return "OffsetPattern";
+            }
+
+            var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("OffsetPattern");
+            return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+        }
 
         // tools/CldrTableGen checks the form: text, H or HH, text, mm, text.
         public static OffsetPattern Parse(string pattern)

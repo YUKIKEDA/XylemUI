@@ -34,5 +34,14 @@ public readonly record struct CurveCommand(
 )
 {
     /// <inheritdoc/>
-    public override string ToString() => "CurveCommand";
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "CurveCommand";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("CurveCommand");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
 }

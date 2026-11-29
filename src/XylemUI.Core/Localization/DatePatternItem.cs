@@ -10,5 +10,14 @@ namespace XylemUI;
 internal readonly record struct DatePatternItem(char Symbol, int Length, string Literal)
 {
     /// <inheritdoc/>
-    public override string ToString() => "DatePatternItem";
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "DatePatternItem";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("DatePatternItem");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
 }

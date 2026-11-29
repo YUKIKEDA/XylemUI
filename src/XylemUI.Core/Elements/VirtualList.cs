@@ -6,7 +6,16 @@ namespace XylemUI;
 public sealed record VirtualOptions
 {
     /// <inheritdoc/>
-    public override string ToString() => "VirtualOptions";
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "VirtualOptions";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("VirtualOptions");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
 
     /// <summary>
     /// Gets the length, in logical pixels, before and after the viewport whose rows are made and laid out but not drawn; 250 by
@@ -53,7 +62,16 @@ public sealed record VirtualOptions
 public readonly record struct IndexRange(int Start, int End)
 {
     /// <inheritdoc/>
-    public override string ToString() => "IndexRange";
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "IndexRange";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("IndexRange");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
 
     /// <summary>
     /// Gets the number of indices in the range.

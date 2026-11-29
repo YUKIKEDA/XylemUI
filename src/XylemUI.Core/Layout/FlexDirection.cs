@@ -111,7 +111,16 @@ internal enum AlignContentKeyword : byte
 internal readonly record struct ItemAlignment(AlignItemsKeyword Keyword, bool Safe = false)
 {
     /// <inheritdoc/>
-    public override string ToString() => "ItemAlignment";
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "ItemAlignment";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("ItemAlignment");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
 }
 
 /// <summary>
@@ -122,5 +131,14 @@ internal readonly record struct ItemAlignment(AlignItemsKeyword Keyword, bool Sa
 internal readonly record struct ContentAlignment(AlignContentKeyword Keyword, bool Safe = false)
 {
     /// <inheritdoc/>
-    public override string ToString() => "ContentAlignment";
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "ContentAlignment";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("ContentAlignment");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
 }

@@ -79,6 +79,15 @@ public static class WindowRoot
     private sealed record State(Func<Func<Element>, Element>? Wrapper, bool Read)
     {
         /// <inheritdoc/>
-        public override string ToString() => "State";
+        public override string ToString()
+        {
+            if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+            {
+                return "State";
+            }
+
+            var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("State");
+            return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+        }
     }
 }

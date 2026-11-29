@@ -14,7 +14,16 @@ internal readonly record struct EdgeInsets<T>(T Left, T Top, T Right, T Bottom)
     where T : struct
 {
     /// <inheritdoc/>
-    public override string ToString() => "EdgeInsets";
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "EdgeInsets";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("EdgeInsets");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
 
     /// <summary>
     /// Returns the same value on every side.
@@ -119,7 +128,16 @@ internal static class EdgeInsets
 internal readonly record struct Edges(float Left, float Top, float Right, float Bottom)
 {
     /// <inheritdoc/>
-    public override string ToString() => "Edges";
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "Edges";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("Edges");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
 
     /// <summary>
     /// Gets the left and right sides together.

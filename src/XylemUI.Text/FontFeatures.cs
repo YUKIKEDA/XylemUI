@@ -9,7 +9,16 @@ namespace XylemUI.Text;
 public readonly record struct FontFeature(uint Tag, uint Value)
 {
     /// <inheritdoc/>
-    public override string ToString() => "FontFeature";
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Text.RecordText.IsEnabled)
+        {
+            return "FontFeature";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Text.RecordText.Begin("FontFeature");
+        return global::XylemUI.RecordTextSwitches.Text.RecordText.End(text, PrintMembers(text));
+    }
 
     /// <summary>
     /// Makes a feature from its tag's letters.

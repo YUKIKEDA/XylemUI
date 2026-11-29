@@ -190,6 +190,15 @@ public sealed class UiDispatcher : IUiDispatcher
     )
     {
         /// <inheritdoc/>
-        public override string ToString() => "WorkItem";
+        public override string ToString()
+        {
+            if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+            {
+                return "WorkItem";
+            }
+
+            var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("WorkItem");
+            return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+        }
     }
 }

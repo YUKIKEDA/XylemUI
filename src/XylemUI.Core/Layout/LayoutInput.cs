@@ -55,7 +55,16 @@ internal readonly record struct LayoutInput(
 )
 {
     /// <inheritdoc/>
-    public override string ToString() => "LayoutInput";
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "LayoutInput";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("LayoutInput");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
 
     /// <summary>
     /// Returns the input of a node the parent decides fully: both sizes known and definite, the same size as the parent size and

@@ -9,5 +9,14 @@ namespace XylemUI.Text;
 public readonly record struct GlyphRequest(GlyphKey Key, uint TextColor)
 {
     /// <inheritdoc/>
-    public override string ToString() => "GlyphRequest";
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Text.RecordText.IsEnabled)
+        {
+            return "GlyphRequest";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Text.RecordText.Begin("GlyphRequest");
+        return global::XylemUI.RecordTextSwitches.Text.RecordText.End(text, PrintMembers(text));
+    }
 }
