@@ -6132,7 +6132,8 @@ public static class ElementExtensions
   - 右から左: 右から左の窓で `TPM_RIGHTALIGN` と `TPM_LAYOUTRTL` を付けるかは、ボタンの並びと一緒に行 P03b で決める（2 巡目の 6）。それまでは付けない
 - **ダブルクリック（1 巡目の 5）:** `HTCAPTION` の `WM_NCLBUTTONDBLCLK` は `DefWindowProc` に任せる。最大化と元に戻すを OS が行う。スパイクで、OS のタイトルバーの窓と同じに動いた
 - **Alt+Space（1 巡目の 5 と 2 巡目の 2 で、`DefWindowProc` に任せると決まった）:** 今の窓は、§7「Alt とメニューのキー」のとおり、`WM_SYSCOMMAND` の `SC_KEYMENU` に 0 を返して `DefWindowProc` に渡さない（`src/XylemUI.Platform.Windows/Win32Window.Keyboard.cs` の `WmSysCommand`、360〜367 行目）。そのため、このままでは Alt+Space は何も開かず、決まった形にならない
-  - 推奨（オーナーの確認待ち、問い 23）: 自前のタイトルバーの窓では、`lParam` が空白（`' '`、0x20）の `SC_KEYMENU` だけを `DefWindowProc` に渡す。ほかの `SC_KEYMENU`（Alt を押して離した時、F10、Alt と文字）は、今どおり 0 を返す
+  - 推奨（オーナーの確認待ち、問い 23）: 自前のタイトルバーの窓では、`lParam` が空白（`' '`、0x20）の `SC_KEYMENU` だけを `DefWindowProc` に渡す。ほかの `SC_KEYMENU`（Alt を押して離した時、F10、Alt と文字）は、今どおり 0 を返す。Alt+Space のキーの押下は、その前に木のキーの入力を通るので、Space で働くフォーカスのある部品（ボタン）が Alt の有無を見ずに押下を処理済みにすると、`SC_KEYMENU` は作られない。PR 2 のテストに、フォーカスのあるボタンの上で Alt+Space がシステム メニューを開くことを足す
+  - 推奨（オーナーの確認待ち、問い 23）: OS のタイトルバーの窓でも、同じく空白の `SC_KEYMENU` を通す。OS のタイトルバーの窓で、OS の標準の Alt+Space が働かない理由が無いためである。§7 の「Alt とメニューのキー」の止め方は、メニューバーの無い窓で Alt を離した時と F10 に当たり、空白は当たらない
   - 理由: §7 が止める理由は「XylemUI のウィンドウにはメニューが無い」ことである。Alt を離した時、F10、Alt と文字は、窓に無いメニューバーを選ぶ操作で、止めても失うものが無い。Alt+Space が開くのはシステムメニューで、自前のタイトルバーの窓にも在る（右クリックで出すのと同じ `GetSystemMenu` のメニュー）。空白の時だけを通しても、§7 の理由は崩れない。`SC_KEYMENU` の `lParam` が押した文字であることは、§7 が引く文書のとおりである。ホストが右クリックと同じ形で自分で出す形より `DefWindowProc` を先に選ぶのは、1 巡目の 5 の決定のとおりで、キーで開いた時のメニューの位置と、矢印・Enter・Esc・項目の下線の文字の操作を OS が持つためである
   - スパイク: A の窓（`SC_KEYMENU` を止めない GDI の窓）では、`SC_KEYMENU` の後に `WM_ENTERMENULOOP` が 1 回来た（記録の「3. `WS_CAPTION` の有無と OS の動き」の表）。押したキーを記録していないので、それが Alt+Space だったとは言えない（記録の「設計への意味」）。実装の PR 2 で、自前のタイトルバーの窓で Alt+Space がメニューを出し、項目が働くことを確かめる。`DefWindowProc` が出さなければ、ホストが右クリックと同じ形で、窓の左上に出す
   - OS のタイトルバーの窓: §7 の今の扱いでは、OS のタイトルバーの窓でも Alt+Space は何も開かない。同じ理由はこの窓にも当たるので、すべての窓で空白の `SC_KEYMENU` を通すかも問い 23 で聞く（その時は §7 の文と `WmSysCommand` のテストを、行 TB1 の PR 2 で直す）
@@ -6185,7 +6186,9 @@ public sealed class WindowControls
 - **棒:** 役 `SemanticsRole.TitleBar`（`main` にある。`src/XylemUI.Core/Elements/Accessibility.cs` 89 行目、行 AX1 の PR #896 が §4.4.1 の「AX1 で足す形」で足した。AccessKit 0.35.1 の Windows のアダプタは UIA の Pane にする、§4.4.1 の役の表）、名前は `WindowControls.Title`
 - **ボタン:** 役 `Button`。名前は行 LC4 の辞書（`PrimitiveStrings`）から読み、窓のロケールで出す。最大化のボタンは、`IsMaximized` が true の間「元に戻す」の名前にする。Avalonia は名前を変えない（上の「比べたもの」）
 - **フォーカス:** ボタンは Tab で止まらず、押してもフォーカスを取らない（推奨（オーナーの確認待ち）、問い 14）。押してもフォーカスを動かさないのは、今ある `.KeepsFocusOnPress()`（`src/XylemUI.Core/Elements/ElementExtensions.cs` 810 行目、行 P02b。`FocusManager` が押下の時に読む、`src/XylemUI.Core/Input/FocusManager.cs` 324 行目）を部品が付けて行う。新しい印は足さない。OS のタイトルバーのボタンもフォーカスを取らず、キーボードの道は上の「キーボードだけの道」（Alt+Space のシステムメニューと OS のショートカット。Alt+Space は問い 23 の推奨を採った時）である。押下でフォーカスを取ると、文字の欄の利用者が最小化のボタンを押した時に、欄のフォーカスが外れる。支援技術の Invoke は、フォーカスなしで今どおりクリックを呼ぶ
-- **OS の代理（確かめ直した）:** 上の辺を消すと、OS の代理のタイトルバーの要素も無くなる。そのため、木の棒と OS の要素が二重に読まれることは無く、2 巡目の 5 の形（木の棒が役 `TitleBar` を持つ）で足りる。根拠は PR #1016 の記録の「8. UIA の木」の「確かめ直し（2026-11-29）」である。スパイクのスクリプトが使う .NET の UIA の口（`System.Windows.Automation`）は、OS の標準のタイトルバーを持つ文字コード表（`charmap.exe`）でも TitleBar を見せなかった。前の結論はこの口の性質だった。Windows の UIA を使う Inspect（Watch Cursor）では、文字コード表とプローブの OS のタイトルバーの窓で、題の文字と閉じるボタンの上の要素を拾い、上の辺を消したプローブの棒では何も拾わなかった（オーナーが見た）。拾った要素の型は記録しておらず、Narrator は流していない。要素の型と Narrator の読み上げは、実装の PR 2 の実機で確かめる
+- **OS の代理（確かめていない）:** 上の辺を消すと、OS の代理のタイトルバーの要素も無くなる、と読む。そうなら、木の棒と OS の要素が二重に読まれることは起きない。ただし確かめていない。PR #1016 の記録の「8. UIA の木」の「確かめ直し（2026-11-29）」で分かったのは、次の 2 つだけである。スパイクのスクリプトが使う .NET の UIA の口（`System.Windows.Automation`）は、OS の標準のタイトルバーを持つ文字コード表（`charmap.exe`）でも TitleBar を見せなかった（前の結論はこの口の性質だった）。Windows の UIA を使う Inspect（Watch Cursor）は、文字コード表とプローブの OS のタイトルバーの窓では、題の文字と閉じるボタンの上で要素を拾い、上の辺を消したプローブの棒の上では何も拾わなかった（オーナーが見た）。拾った要素の型と名前は記録しておらず、ナレーターは流していない。OS の棒が TitleBar（システム メニュー・最小化・最大化・閉じるの子）を出すことも、観察でなく伝聞である。棒の上で窓の要素さえ拾わなかったことは、道具の癖かもしれない
+  - **2 巡目の 5 の前提:** 2 巡目の 5 は「OS のタイトルバーも UIA に TitleBar を出さない」という前の記録の上で決まった。その前提は崩れた。二重に読まれないとしても、OS の棒と同じには並ばない所がある。自前の棒にはシステム メニューの子が無く、ボタンの名前は OS のロケールの文字でなく行 LC4 の辞書から来る。AccessKit は役 `TitleBar` を UIA の Pane に写す（§4.4.1）。2 巡目の 5 をこのまま保つかを、オーナーに問う（問い 27）
+  - **受け入れの確かめ:** 実装の PR 2（本物の窓）と PR 3（部品の棒）の受け入れに、Inspect（型と名前を控える）とナレーターの読み上げを入れる。OS のタイトルバーの窓と、上の辺を消した窓の両方で見る
 #### 変わる契約（§6.0）
 
 どれも internal である。§6.0 のコードに書いた。
@@ -7180,7 +7183,7 @@ GPU描画コマンドとPresentは毎フレーム画面全体に対して行う�
 SDL3のテキスト入力矩形指定APIが内部的にXIM/`text-input-v3`を経由してIBus/Fcitxへ位置情報を渡す仕組みを持つため、これを一次経路として採用する。IBus/Fcitxへの直接リンクは不要。
 
 ### 8.8 カスタムタイトルバーとOSスナップ機構の統合 — §6
-Windows は、`WS_OVERLAPPEDWINDOW` のまま `WM_NCCALCSIZE` で上の辺だけを消し、`WM_NCHITTEST` に木の領域の印（Drag・Minimize・Maximize・Close）で答える。スナップレイアウトは最大化の印に `HTMAXBUTTON` を返すことで出す。`DwmExtendFrameIntoClientArea` で DWM の枠をクライアント領域に広げ、タイトルバーとボタンを DWM に描かせる形は採らない（GPUI と同じ。GPUI はこの関数を呼ばない。行 TB1 の Grill、Issue #995。形は §6.0.2）。Mica の窓で、素材をクライアント領域に透かすためだけに余白 -1 で呼ぶことは、§6.0.2「Mica の描き方」の代わりの手として残す（スパイクの GDI の窓は -1 で呼んだ。Microsoft のサンプルも -1 で呼ぶ、と PR #1012 のレビューは書くが、この PR では確かめていない。GPUI は `WS_EX_NOREDIRECTIONBITMAP` と DirectComposition で、呼ばずに出す）。macOS は `titlebarAppearsTransparent` + フルコンテンツビュー（行 P06）という、両OSで公式に文書化された解法を採用する。「継続対応が必要なリスク」ではなく「標準的な実装パターン」として扱い、OSメジャーアップデート時の通常保守に含める。
+Windows は、`WS_OVERLAPPEDWINDOW` のまま `WM_NCCALCSIZE` で上の辺だけを消し、`WM_NCHITTEST` に木の領域の印（Drag・Minimize・Maximize・Close）で答える。スナップレイアウトは最大化の印に `HTMAXBUTTON` を返すことで出す。`DwmExtendFrameIntoClientArea` で DWM の枠をクライアント領域に広げ、タイトルバーとボタンを DWM に描かせる形は採らない（GPUI と同じ。GPUI はこの関数を呼ばない。行 TB1 の Grill、Issue #995。形は §6.0.2）。Mica の窓で、素材をクライアント領域に透かすためだけに余白 -1 で呼ぶことは、§6.0.2「Mica の描き方」の代わりの手として残す（スパイクの GDI の窓は -1 で呼んだ。GPUI は `WS_EX_NOREDIRECTIONBITMAP` と DirectComposition で、呼ばずに出す）。macOS は `titlebarAppearsTransparent` + フルコンテンツビュー（行 P06）という、両OSで公式に文書化された解法を採用する。「継続対応が必要なリスク」ではなく「標準的な実装パターン」として扱い、OSメジャーアップデート時の通常保守に含める。
 
 ### 8.9 capture/bubbleハンドラ登録APIのシグネチャ — §7
 ```csharp
