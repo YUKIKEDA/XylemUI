@@ -6,4 +6,11 @@ namespace XylemUI.Theme.Fluent;
 /// </summary>
 /// <param name="Ambient">The shadow around the shape, not offset.</param>
 /// <param name="Key">The shadow offset downward.</param>
-public readonly record struct FluentShadow(BoxShadow Ambient, BoxShadow Key);
+public readonly record struct FluentShadow(BoxShadow Ambient, BoxShadow Key)
+{
+    /// <summary>
+    /// Returns the type's name, not its values (design §13.2, "値の型の文字列").
+    /// </summary>
+    /// <returns><c>FluentShadow</c>.</returns>
+    public override string ToString() => nameof(FluentShadow);
+}

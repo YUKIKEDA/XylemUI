@@ -744,6 +744,9 @@ Decision（Grill の 10 巡目、Issue #917）:
 Decision（Grill の 11 巡目、Issue #918）:
   2 つの節は、開閉を持つ親の節の子に、主の操作（Invoke）のボタンを置く形にする。上流が 1 つの節に両方を許したら、親の節に Invoke を付ける。
 
+Decision（Issue #996）:
+  RepeatButton の既定の遅れと間隔は、WPF と同じく OS のキーの繰り返しの設定（`SPI_GETKEYBOARDDELAY`・`SPI_GETKEYBOARDSPEED`）から取り、読めない OS は 300 ms と 100 ms を使う。長押しで働くボタンは、自分の `Delay`（既定 3000 ms）を窓の時計で数え、Tooltip と判定を分け合わず、押されている間は自分の Tooltip を出さない。
+
 Reason:
   動作を今受けられるかを、Flutter（`Action.isEnabled`、3.47.8 の `packages/flutter/lib/src/widgets/actions.dart` 267 行目）と Avalonia（`ICommand.CanExecute`、12.1.4 の `src/Avalonia.Controls/Button.cs` 205・371 行目が読む）は、どのパッケージの部品にも公開する。B1 の部品だけが内部の口を使うと、ほかのパッケージの部品は同じ部品を同じ費用で作れない。
 
@@ -762,6 +765,10 @@ Rejected:
   - SplitButton の a11y を、開閉を持つ 1 つの節にする（7 巡目の形）（`accesskit_consumer` 0.39.1 は開閉を持つ節に Invoke を付けない（`accesskit_consumer/src/node.rs` 661〜668 行目の `supports_expand_collapse`、670〜685 行目の `is_invocable`）。支援技術から主の操作を呼べない。UIA の「SplitButton Control Type」のページは Invoke と ExpandCollapse の両方を Required にしている。Grill の 10 巡目、Issue #917）
   - 上流が 1 つの節に Invoke と ExpandCollapse を許すまで、SplitButton を出さずに待つ（Chromium も同じ規則で（`ui/accessibility/ax_node_data.cc` の `AXNodeData::IsInvocable`、コミット `0272ce59`）、上流がいつ変わるかは決まっていない。2 つの節なら今の AccessKit で両方の操作を出せる。同じ Grill）
   - SplitButton の 2 つの節を兄弟に並べる（UIA の「SplitButton Control Type」のページ（Microsoft Learn、2025-07-14 の版）の木は、1 つの SplitButton の節が Invoke と ExpandCollapse を持ち、その下に Button を 1 つか 2 つ置く形で、兄弟の 2 つの節は文書の形ではない。親と子なら、上流が両方を許した時に親へ Invoke を付けるだけで文書の形になる。Grill の 11 巡目、Issue #918）
+  - RepeatButton の既定の遅れと間隔を、Avalonia と同じ決まった 300 ms と 100 ms にする（7 巡目の形。Avalonia 12.1.4 の `src/Avalonia.Controls/RepeatButton.cs` 15〜22 行目）（Enter を押し続けた時は OS のキーの繰り返しに任せると決めたので、ポインタとキーで繰り返しの速さがずれる。WPF は OS のキーの繰り返しの設定から取る（dotnet/wpf の `RepeatButton.cs`。行番号は固定したコミットで要確認）。300 ms と 100 ms は、設定を読めない OS の値として残す。Issue #996）
+  - RepeatButton の既定を WinUI と同じ 250 ms と 250 ms にする（learn.microsoft.com の `RepeatButton.Delay`・`Interval`）（上と同じく、Enter の繰り返しとずれる。Issue #996）
+  - 長押しで働くボタンの判定を、Core の長押しの判定（`src/XylemUI.Core/Input/WindowInput.DragDrop.cs` 17 行目の 500 ms）にそろえる（7 巡目の形）（その判定はドラッグの元の上のタッチとペンだけに働く、手振りを見分ける閾値で、マウスと Space でも押し続ける部品とは意味が違う。Qt の `DelayButton` の `delay` の既定は 3000 ms である（doc.qt.io）。Issue #996）
+  - 長押しで働くボタンと Tooltip が、1 つの長押しの判定を分け合う（Tooltip の判定はタッチとペンの 500 ms、ボタンの判定はどのポインタと Space でも 3000 ms で、数える長さも働く入力も違う。ボタンは押されている間、自分の Tooltip を出さない。Issue #996）
 
 ---
 
@@ -1188,6 +1195,16 @@ Rejected:
   - OS の 7 色を折れ線の点にし、各段の明度だけを `brandWeb` に揃える。対比は守られ、測った青では 4 組とも 0.1 以内で `brandWeb` と同じだった。一方で、`SystemAppearance.Accent` と `FluentTheme.Create` の `accent` を 7 色の値に変える必要がある。1 色しか返さない macOS と Linux では別の規則が要り、同じアクセントの色が OS ごとに違って見える（設計書 §13.2 の「全OSで同じ見た目」）。同じ Grill
   - theme designer の計算をそのまま使う（明度は `colors/hueMap.ts` の色相ごとの表）。測った青で、明度が L\* 0.9〜86.0 になり、`#292929` の上の暗の `colorBrandForeground1`（`brand[100]`）が 3.75 だった。theme designer 自身はこのトークンを `brand[110]` に替えるが（`utils/getOverridableTokenBrandColors.ts` 70〜75 行目）、それでも 4.48 で、固定したトークンの対応とも違う。段 160 も `brandWeb` の L\* 95.4 より暗い。同じ Grill
   - 制御点を theme designer の画面の既定（Vibrancy 0、つまり 0 と 0）にする。キーを `brandWeb` の段 80 にすると、キーより明るい段の彩度が早く落ちる。`brandWeb` との色差は最大 ΔE 18.7 で、2/3 と 1/3 の 10.9 より大きい。同じ Grill
+
+Decision（テーマの値の型の文字列、行 TH2。Issue #998 でオーナーが決定）:
+  テーマの値の型（トークンの 6 つの型、`FluentTheme`・`FluentSizes`・`FluentShadow`・`FluentTextStyle`・`ButtonStyle`、Core の `SystemAppearance`・`HighContrastColors`・`Color`・`BoxShadow`）は record のままにし、`ToString` を手で書いて型の名前を返す（形 A。設計書 §13.2「値の型の文字列」）。
+
+Reason:
+  コンパイラが作る `ToString` は `PrintMembers` を呼び、どのコードも呼ばなくても NativeAOT が欄の名前の凍った文字列と一緒に残す。手で書いた `ToString` はそれを呼ばないので、NativeAOT が落とす。15 の型に当てて、ThemeFollow の実行ファイルが 61,440 B、ILC の map が 59,690 B 減った（`docs/benchmarks/th2-record-tostring.md`。Issue #998 の 8 つの型だけの試しでは 58,368 B と 57,374 B）。値の等しさと `with` は残る。OS の見た目のシグナルが同じ値を知らせないことと、アプリがトークンの組を `with` で差し替えることに要る。
+
+Rejected:
+  - ふつうの struct にして、等しさを手で書く（形 B）。減るのは 50,688 B で、形 A より少ない。`HighContrastColors` を名前付きの引数で作る書き方が使えなくなる。`FluentColors` は 1,128 B の struct になり、`FluentTheme.Colors` を読むたびにその全体を写す。Issue #998
+  - record をやめて参照で比べる（形 C）。`with` が使えなくなり、テーマの比べが値でなくオブジェクトの同一性になる。同じ値を作り直したテーマも別のものとして知らせる。Issue #998
 
 Decision（入れ物の組の前半、行 B3。Grill の 8 巡目でオーナーが決定、Issue #914）:
   Viewbox は Core の要素（変形と layout のノード）、Stack と Switcher は B3 の Primitives。

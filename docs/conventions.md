@@ -48,6 +48,7 @@ docs/                        設計・判断・ロードマップ・規約（本
 | `src/XylemUI.Testing.D3D11` | ヘッドレスのアプリに差し込む WARP の描画（`WarpRenderer`、設計書 §12.3「差し込み」）。`D3D11Renderer` をウィンドウなしでテクスチャに描かせ、フレームを読み戻す。グリフは DirectWrite で描く（`net10.0-windows10.0.22000.0`） |
 | `src/XylemUI.Testing.XUnit` | xUnit v3 の `[UiFact]` / `[UiTheory]`。テストのクラスと本体を `HeadlessSession` の UI スレッドで動かす（`net10.0`） |
 | `samples/Counter` | 部品の API の最初のアプリ（設計書 §2.13）。`Column` に `Text`（`clicks: N`）と `Button`。テストが根の関数（`CounterApp.Counter`）を使う（`PublishAot`、`WinExe`）。ホストは `samples/PlatformHost.targets` が RID で選んで参照する（`samples/Todo` も同じ。設計書 §6.0「ホストの選び方」） |
+| `samples/ThemeFollow` | OS の見た目に従う窓のサンプル（行 TH1）。Fluent のテーマで、窓が読んだ OS の見た目とテーマを 1 行ずつ出し、`Fluent.Button` の Standard と Primary を置く。明暗とハイコントラストを切り替えた実機の記録（`docs/benchmarks/th1-real-machine.md`）に使う（`PublishAot`、`WinExe`。ホストは `samples/PlatformHost.targets` が選ぶ） |
 | `tests/Shared` | すべてのテストのプロジェクトが `tests/Directory.Build.props` でリンクするファイル。`UiThreadFixture` は、テストのコードを `HeadlessSession` の UI スレッドに渡す（プロセスで UI スレッドは 1 つ） |
 | `tests/XylemUI.Testing.Tests` | テスト基盤のテスト。文字を使わない木で、3 つの OS で動く |
 | `tests/XylemUI.Core.Tests` | Core の単体テスト。UI スレッドが要るテストは `UiThreadFixture` の上で走る |

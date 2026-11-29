@@ -51,6 +51,11 @@
 //   text-style-buttons [buttons] [passes]  no window: the three setters Fluent.Button's effect writes on N centering rows (1,000
 //                              by default), with the values they hold and with others: their time, the leaves resolved (three
 //                              walks a button) and marked, and the layout pass after a change of the typography (row TS1)
+//   theme-follow               no window: 1,000 Fluent.Buttons in a window core wrapped by FluentRoot.Wrap, with a window tier
+//                              of the scene's: their build (time, bytes, live scopes), the app's theme switched light to dark
+//                              and back and Standard to Compact and back, the OS's appearance changed light to dark and back
+//                              while the window follows it, the way back from the app's theme to the OS's, each in stages
+//                              with its bytes and frames, and a hover frame (row TH1, ThemeFollowCost.cs)
 //   layout [samples]           the four layout times of 10,101 nodes in three scenes (design §3.2, row L1a)
 //   layout-loop scene kind N   one of them (kind change, fixed_row, content, or width; scene absolute: its change) repeated N times on one tree, for a profile
 //   glyph-refused [requests]   a request refused at the atlas's page limit, against a cached one
@@ -201,6 +206,7 @@ return scenario switch
     "lists" => ListCost.Run(testIds: args.Contains("--test-ids")),
     "todo" => TodoCost.Run(),
     "context" => ContextCost.Run(),
+    "theme-follow" => ThemeFollowCost.Run(),
     "a11y" => A11yCost.Run(
         Number(1, 1_000),
         accessKit: args.Contains("--accesskit"),

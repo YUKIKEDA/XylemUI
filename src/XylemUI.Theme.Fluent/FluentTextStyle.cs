@@ -9,4 +9,11 @@ namespace XylemUI.Theme.Fluent;
 /// <param name="FontSize">The size of the text, in logical pixels.</param>
 /// <param name="LineHeight">The height of a line, in logical pixels.</param>
 /// <param name="Weight">The weight.</param>
-public readonly record struct FluentTextStyle(float FontSize, float LineHeight, FontWeight Weight);
+public readonly record struct FluentTextStyle(float FontSize, float LineHeight, FontWeight Weight)
+{
+    /// <summary>
+    /// Returns the type's name, not its values (design §13.2, "値の型の文字列").
+    /// </summary>
+    /// <returns><c>FluentTextStyle</c>.</returns>
+    public override string ToString() => nameof(FluentTextStyle);
+}

@@ -20,4 +20,11 @@ public readonly record struct Color(byte R, byte G, byte B, byte A = 255)
     /// <param name="rgb">The red, green, and blue channels, red in the highest byte.</param>
     /// <returns>The color.</returns>
     public static Color FromRgb(uint rgb) => new((byte)(rgb >> 16), (byte)(rgb >> 8), (byte)rgb);
+
+    /// <summary>
+    /// Returns the type's name, not its channels (design §13.2, "値の型の文字列"); text that shows a color formats
+    /// <see cref="Packed"/> or the channels itself.
+    /// </summary>
+    /// <returns><c>Color</c>.</returns>
+    public override string ToString() => nameof(Color);
 }
