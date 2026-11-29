@@ -182,7 +182,8 @@ public sealed class MessagesGenerator : IIncrementalGenerator
                 return null;
             }
 
-            string folder = Normalize(Path.Combine(project.Folder, declaration.Directory));
+            // A Directory is written with / or \ whatever the OS, as MSBuild takes both in a path of a project.
+            string folder = Normalize(Path.Combine(project.Folder, declaration.Directory.Replace('\\', '/')));
             List<ArbFile> own = [.. files.Where(file => SamePath(Normalize(Path.GetDirectoryName(file.Path) ?? string.Empty), folder))];
             if (own.Count == 0)
             {
@@ -444,7 +445,7 @@ public sealed class MessagesGenerator : IIncrementalGenerator
                 }
 
                 ArbMetadata? metadata = template.File.Metadata.FirstOrDefault(entry => entry.Key == message.Key);
-                List<MessageParameter>? parameters = Parameters(message, parts, metadata);
+                List<MessageParameter>? parameters = Parameters(message, parts, metadata, template);
                 if (parameters is not null)
                 {
                     messages.Add(new MessageDefinition(message.Key, member, metadata?.Description, message.Text, parameters, parts));
@@ -456,8 +457,13 @@ public sealed class MessagesGenerator : IIncrementalGenerator
 
         // The parameters of a template's message: the placeholders of its metadata in their order, then the ones its text uses and
         // the metadata does not declare, in the order the text uses them.
-        private List<MessageParameter>? Parameters(ArbMessage message, List<MessagePart> parts, ArbMetadata? metadata)
+        private List<MessageParameter>? Parameters(ArbMessage message, List<MessagePart> parts, ArbMetadata? metadata, Bundle template)
         {
+            if (!DeclaredNames(message, metadata, template))
+            {
+                return null;
+            }
+
             var uses = new List<(string Name, bool Select)>();
             Uses(parts, uses);
             var order = new List<string>();
@@ -604,6 +610,7 @@ public sealed class MessagesGenerator : IIncrementalGenerator
                 }
 
                 ArbMetadata? metadata = bundle.File.Metadata.FirstOrDefault(entry => entry.Key == message.Key);
+                valid &= DeclaredNames(message, metadata, bundle);
                 foreach (ArbPlaceholder placeholder in metadata?.Placeholders ?? default)
                 {
                     MessageParameter? parameter = definition.Parameters.FirstOrDefault(p => p.Name == placeholder.Name);
@@ -698,16 +705,42 @@ public sealed class MessagesGenerator : IIncrementalGenerator
             }
             catch (MessageSyntaxException error)
             {
-                Report(
-                    error.Kind == MessageError.Syntax ? MessageDiagnostics.BadSyntax : MessageDiagnostics.UnknownWord,
-                    message.Location.ToLocation(),
-                    message.Key,
-                    bundle.Locale.Tag,
-                    error.Position.ToString(System.Globalization.CultureInfo.InvariantCulture),
-                    error.Message
-                );
+                string at = error.Position.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                if (error.Kind == MessageError.Syntax)
+                {
+                    Report(
+                        MessageDiagnostics.BadSyntax,
+                        message.Location.ToLocation(),
+                        message.Key,
+                        bundle.Locale.Tag,
+                        "at character " + at + ": " + error.Message
+                    );
+                }
+                else
+                {
+                    Report(MessageDiagnostics.UnknownWord, message.Location.ToLocation(), message.Key, bundle.Locale.Tag, at, error.Message);
+                }
+
                 return null;
             }
+        }
+
+        // Whether every placeholder a message's metadata declares has a name that is a C# identifier, as the names its text uses are
+        // (MessagePattern): a declared placeholder is a parameter even when the text does not use it.
+        private bool DeclaredNames(ArbMessage message, ArbMetadata? metadata, Bundle bundle)
+        {
+            bool valid = true;
+            foreach (ArbPlaceholder placeholder in metadata?.Placeholders ?? default)
+            {
+                if (!SyntaxFacts.IsValidIdentifier(placeholder.Name))
+                {
+                    string wrong = "in its metadata: the placeholder name '" + placeholder.Name + "' is not an identifier";
+                    Report(MessageDiagnostics.BadSyntax, placeholder.Location.ToLocation(), message.Key, bundle.Locale.Tag, wrong);
+                    valid = false;
+                }
+            }
+
+            return valid;
         }
 
         // The placeholders a message's text uses, in its order, and whether each use is the value of a select.
@@ -742,9 +775,15 @@ public sealed class MessagesGenerator : IIncrementalGenerator
 
         private static string Normalize(string path) => Path.GetFullPath(path).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
 
-        // Paths compare without case where the file system is Windows'.
-        private static bool SamePath(string left, string right) =>
-            string.Equals(left, right, Path.DirectorySeparatorChar == '\\' ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal);
+        // Paths compare without case on Windows and macOS, whose file systems do not tell case by default (NTFS, APFS), and with case
+        // elsewhere: a Directory of another case than the folder finds it where the file system does.
+        private static bool SamePath(string left, string right) => string.Equals(left, right, PathComparison);
+
+        private static StringComparison PathComparison =>
+            Path.DirectorySeparatorChar == '\\'
+            || System.Runtime.InteropServices.RuntimeInformation.IsOSPlatform(System.Runtime.InteropServices.OSPlatform.OSX)
+                ? StringComparison.OrdinalIgnoreCase
+                : StringComparison.Ordinal;
     }
 }
 

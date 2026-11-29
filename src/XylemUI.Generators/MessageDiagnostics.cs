@@ -89,7 +89,7 @@ internal static class MessageDiagnostics
     public static readonly DiagnosticDescriptor BadSyntax = new(
         "XYLEM018",
         "The message's text breaks the syntax",
-        "The message '{0}' of the locale '{1}' breaks the syntax at character {2}: {3}",
+        "The message '{0}' of the locale '{1}' breaks the syntax {2}",
         Category,
         DiagnosticSeverity.Error,
         isEnabledByDefault: true

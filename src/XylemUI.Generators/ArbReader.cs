@@ -265,7 +265,12 @@ internal static class ArbReader
     // RFC 8259, with a key given twice in one object refused: a translation tool would keep one of the two, and which is not said.
     private sealed class JsonParser(string text)
     {
+        // An ARB file is an object of strings and of objects a few levels deep; a reader that recursed without a limit would let a file
+        // of nested brackets overflow the compiler's stack.
+        private const int DeepestNesting = 64;
+
         private int _position;
+        private int _depth;
 
         public JsonNode ReadDocument()
         {
@@ -322,13 +327,14 @@ internal static class ArbReader
 
         private JsonObjectNode ReadObject()
         {
-            int start = _position++;
+            int start = Enter();
             var members = new List<JsonMember>();
             var keys = new HashSet<string>(StringComparer.Ordinal);
             SkipWhitespace();
             if (Peek() == '}')
             {
                 _position++;
+                _depth--;
                 return new JsonObjectNode(start, _position - start, members);
             }
 
@@ -359,18 +365,20 @@ internal static class ArbReader
                 }
 
                 Expect('}');
+                _depth--;
                 return new JsonObjectNode(start, _position - start, members);
             }
         }
 
         private JsonArrayNode ReadArray()
         {
-            int start = _position++;
+            int start = Enter();
             var items = new List<JsonNode>();
             SkipWhitespace();
             if (Peek() == ']')
             {
                 _position++;
+                _depth--;
                 return new JsonArrayNode(start, _position - start, items);
             }
 
@@ -386,6 +394,7 @@ internal static class ArbReader
                 }
 
                 Expect(']');
+                _depth--;
                 return new JsonArrayNode(start, _position - start, items);
             }
         }
@@ -404,6 +413,11 @@ internal static class ArbReader
                 char c = text[_position++];
                 if (c == '"')
                 {
+                    if (HasUnpairedSurrogate(value))
+                    {
+                        throw new JsonException("the JSON string holds a surrogate that is not one of a pair", start);
+                    }
+
                     return value.ToString();
                 }
 
@@ -532,6 +546,35 @@ internal static class ArbReader
             }
 
             return _position > start;
+        }
+
+        // A JSON escape names a UTF-16 unit, and a high surrogate with no low one after it (or a low one alone) is no character.
+        private static bool HasUnpairedSurrogate(StringBuilder value)
+        {
+            for (int i = 0; i < value.Length; i++)
+            {
+                if (char.IsHighSurrogate(value[i]) && i + 1 < value.Length && char.IsLowSurrogate(value[i + 1]))
+                {
+                    i++;
+                }
+                else if (char.IsSurrogate(value[i]))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        // Moves past the bracket that opens an object or an array, one level deeper.
+        private int Enter()
+        {
+            if (++_depth > DeepestNesting)
+            {
+                throw new JsonException("the JSON nests objects and arrays deeper than 64 levels", _position);
+            }
+
+            return _position++;
         }
 
         private char Peek() => _position < text.Length ? text[_position] : '\0';

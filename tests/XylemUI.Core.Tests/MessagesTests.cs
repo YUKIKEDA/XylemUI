@@ -157,7 +157,7 @@ public sealed class MessagesTests(UiThreadFixture ui)
     /// - Read <c>SupportedLocales</c>; resolve zh-HK against their locales.
     ///
     /// Expected:
-    /// - CldrLocales.En, EnGB, Ja, and Zh themselves, then tables whose locale is zh-TW; the same list object each time. zh-HK
+    /// - CldrLocales.En, EnGB, Ja, and Zh themselves, then tables whose locale is zh-TW; the same read-only collection each time. zh-HK
     ///   resolves to zh-TW, whose likely script is Hant.
     /// </remarks>
     [Fact]
@@ -166,6 +166,8 @@ public sealed class MessagesTests(UiThreadFixture ui)
         IReadOnlyList<LocaleData> supported = TestStrings.SupportedLocales;
 
         Assert.Same(supported, TestStrings.SupportedLocales);
+        // A read-only collection, which a caller cannot cast back to an array and write.
+        _ = Assert.IsType<System.Collections.ObjectModel.ReadOnlyCollection<LocaleData>>(supported);
         Assert.Equal(5, supported.Count);
         Assert.Same(CldrLocales.En, supported[0]);
         Assert.Same(CldrLocales.EnGB, supported[1]);
@@ -245,12 +247,13 @@ public sealed class MessagesTests(UiThreadFixture ui)
     /// - Read the lists of ja, ja-JP, en, and zh-TW.
     ///
     /// Expected:
-    /// - ja and ja-JP: version; en and zh-TW: empty.
+    /// - ja and ja-JP: version, in a read-only collection; en and zh-TW: empty.
     /// </remarks>
     [Fact]
     public void UntranslatedFor_GivesTheListOfTheLocalesFile()
     {
         Assert.Equal(Version, TestStrings.UntranslatedFor(Locale.Parse("ja")));
+        _ = Assert.IsType<System.Collections.ObjectModel.ReadOnlyCollection<string>>(TestStrings.UntranslatedFor(Locale.Parse("ja")));
         Assert.Equal(Version, TestStrings.UntranslatedFor(Locale.Parse("ja-JP")));
         Assert.Empty(TestStrings.UntranslatedFor(Locale.Parse("en")));
         Assert.Empty(TestStrings.UntranslatedFor(Locale.Parse("zh-TW")));

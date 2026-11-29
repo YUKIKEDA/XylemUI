@@ -366,7 +366,7 @@ public sealed class MessagesGeneratorTests
             "global::XylemUI.CldrLocales.Zh,",
             "global::XylemUI.CldrLocales.ZhHant.WithLocale(global::XylemUI.Locale.Parse(\"zh-TW\")),",
         ];
-        string expected = string.Concat(entries.Select(static e => "            " + e + "\n"));
+        string expected = string.Concat(entries.Select(static e => "                " + e + "\n"));
         Assert.Contains(expected, result.Sources["Demo.AppStrings.g.cs"], StringComparison.Ordinal);
     }
 
@@ -510,16 +510,16 @@ public sealed class MessagesGeneratorTests
     /// - Run the generator.
     ///
     /// Expected:
-    /// - One error XYLEM013, and no file written.
+    /// - One error XYLEM013 whose message names the condition, and no file written.
     /// </remarks>
     /// <param name="file">The file's name.</param>
     /// <param name="text">Its text.</param>
     [Theory]
-    [InlineData("strings.arb", """{ "title": "x" }""")]
-    [InlineData("app_ja.arb", """{ "@@locale": "ja_JP_", "title": "x" }""")]
-    [InlineData("app_ja.arb", """{ "@@locale": "ko", "title": "x" }""")]
-    public void Xylem013_AFileWithNoLocaleOrAWrongOne(string file, string text) =>
-        AssertError("XYLEM013", Run(Declaration, ("app_en.arb", English), (file, text)));
+    [InlineData("strings.arb", """{ "title": "x" }""", "has no @@locale, and its name does not end with a locale")]
+    [InlineData("app_ja.arb", """{ "@@locale": "ja_JP_", "title": "x" }""", "has the @@locale 'ja_JP_', which is not a well-formed language tag")]
+    [InlineData("app_ja.arb", """{ "@@locale": "ko", "title": "x" }""", "has the @@locale 'ko', and its name ends with the locale 'ja'")]
+    public void Xylem013_AFileWithNoLocaleOrAWrongOne(string file, string text, string part) =>
+        AssertError("XYLEM013", part, Run(Declaration, ("app_en.arb", English), (file, text)));
 
     /// <summary>
     /// XYLEM014: two files of one locale, and two files of a region found by one locale once their likely script is filled in.
@@ -532,17 +532,18 @@ public sealed class MessagesGeneratorTests
     /// - Run the generator.
     ///
     /// Expected:
-    /// - One error XYLEM014, and no file written.
+    /// - One error XYLEM014 whose message names the condition, and no file written.
     /// </remarks>
     /// <param name="first">The first file.</param>
     /// <param name="second">The second file, whose @@locale is the third argument.</param>
     /// <param name="locale">The second file's @@locale.</param>
     [Theory]
-    [InlineData("app_ja.arb", "strings_ja.arb", "ja")]
-    [InlineData("app_zh_TW.arb", "strings.arb", "zh_Hant_TW")]
-    public void Xylem014_TwoFilesOfOneLocale(string first, string second, string locale) =>
+    [InlineData("app_ja.arb", "strings_ja.arb", "ja", "of the locale 'ja': 'app_ja.arb' and 'strings_ja.arb'")]
+    [InlineData("app_zh_TW.arb", "strings.arb", "zh_Hant_TW", "(zh-TW and zh-Hant-TW, with their likely script)")]
+    public void Xylem014_TwoFilesOfOneLocale(string first, string second, string locale, string part) =>
         AssertError(
             "XYLEM014",
+            part,
             Run(
                 Declaration,
                 ("app_en.arb", """{ "title": "Settings" }"""),
@@ -563,14 +564,14 @@ public sealed class MessagesGeneratorTests
     /// - Run the generator.
     ///
     /// Expected:
-    /// - One error XYLEM015, and no file written.
+    /// - One error XYLEM015 whose message names the condition, and no file written.
     /// </remarks>
     /// <param name="file">The file.</param>
     [Theory]
-    [InlineData("app_zh_TW.arb")]
-    [InlineData("app_sr_Latn.arb")]
-    public void Xylem015_ARegionWithNoLanguageFile(string file) =>
-        AssertError("XYLEM015", Run(Declaration, ("app_en.arb", """{ "title": "Settings" }"""), (file, """{ "title": "x" }""")));
+    [InlineData("app_zh_TW.arb", "of the locale 'zh-TW', and the dictionary has no ARB file of the language 'zh' alone")]
+    [InlineData("app_sr_Latn.arb", "of the locale 'sr-Latn', and the dictionary has no ARB file of the language 'sr' alone")]
+    public void Xylem015_ARegionWithNoLanguageFile(string file, string part) =>
+        AssertError("XYLEM015", part, Run(Declaration, ("app_en.arb", """{ "title": "Settings" }"""), (file, """{ "title": "x" }""")));
 
     /// <summary>
     /// XYLEM016: an attribute whose name is not an identifier, with no Template or a malformed one, with no Directory, a Directory
@@ -584,31 +585,44 @@ public sealed class MessagesGeneratorTests
     /// - Run the generator with each attribute.
     ///
     /// Expected:
-    /// - An error XYLEM016 each time (the second of the same name reports it once), and no file of the wrong dictionary.
+    /// - An error XYLEM016 each time whose message names the condition (the second of the same name reports it once), and no file of
+    ///   the wrong dictionary.
     /// </remarks>
     [Fact]
     public void Xylem016_AWrongAttribute()
     {
         (string Name, string Text)[] files = [("app_en.arb", English), ("app_ja.arb", Japanese)];
-        string[] attributes =
+        const string Name = "has a name that is not a C# identifier, or one with a namespace before it";
+        (string Attribute, string Part)[] attributes =
         [
-            "[assembly: XylemUI.Messages(\"1Strings\", Template = \"en\", Directory = \"l10n\")]",
-            "[assembly: XylemUI.Messages(\"My.class.Strings\", Template = \"en\", Directory = \"l10n\")]",
-            "[assembly: XylemUI.Messages(\"\", Template = \"en\", Directory = \"l10n\")]",
-            "[assembly: XylemUI.Messages(\"AppStrings\", Directory = \"l10n\")]",
-            "[assembly: XylemUI.Messages(\"AppStrings\", Template = \"e\", Directory = \"l10n\")]",
-            "[assembly: XylemUI.Messages(\"AppStrings\", Template = \"en\")]",
-            "[assembly: XylemUI.Messages(\"AppStrings\", Template = \"en\", Directory = \"none\")]",
-            "[assembly: XylemUI.Messages(\"AppStrings\", Template = \"fr\", Directory = \"l10n\")]",
+            ("[assembly: XylemUI.Messages(\"1Strings\", Template = \"en\", Directory = \"l10n\")]", Name),
+            ("[assembly: XylemUI.Messages(\"My.class.Strings\", Template = \"en\", Directory = \"l10n\")]", Name),
+            ("[assembly: XylemUI.Messages(\"\", Template = \"en\", Directory = \"l10n\")]", Name),
+            ("[assembly: XylemUI.Messages(\"AppStrings\", Directory = \"l10n\")]", "has no Template, the locale of the template's ARB file"),
+            (
+                "[assembly: XylemUI.Messages(\"AppStrings\", Template = \"e\", Directory = \"l10n\")]",
+                "has the Template 'e', which is not a well-formed language tag"
+            ),
+            ("[assembly: XylemUI.Messages(\"AppStrings\", Template = \"en\")]", "has no Directory, the folder of its ARB files"),
+            (
+                "[assembly: XylemUI.Messages(\"AppStrings\", Template = \"en\", Directory = \"none\")]",
+                "names the Directory 'none', which has no ARB file among the project's AdditionalFiles"
+            ),
+            (
+                "[assembly: XylemUI.Messages(\"AppStrings\", Template = \"fr\", Directory = \"l10n\")]",
+                "has the Template 'fr', and its Directory has no ARB file of that locale"
+            ),
         ];
-        foreach (string attribute in attributes)
+        foreach ((string attribute, string part) in attributes)
         {
-            AssertError("XYLEM016", Run(attribute, files));
+            AssertError("XYLEM016", part, Run(attribute, files));
         }
 
         Result twice = Run(Declaration + "\n" + Declaration, files);
-        Assert.Equal("XYLEM016", Assert.Single(twice.GeneratorDiagnostics).Id);
-        AssertError("XYLEM016", Run(Declaration, null, "Demo", files));
+        Diagnostic second = Assert.Single(twice.GeneratorDiagnostics);
+        Assert.Equal("XYLEM016", second.Id);
+        Assert.Contains("names the class 'Demo.AppStrings' of another dictionary of the assembly", second.GetMessage(), StringComparison.Ordinal);
+        AssertError("XYLEM016", "the project's folder (build_property.ProjectDir) is not known", Run(Declaration, null, "Demo", files));
     }
 
     /// <summary>
@@ -623,21 +637,22 @@ public sealed class MessagesGeneratorTests
     /// - Run the generator.
     ///
     /// Expected:
-    /// - One error XYLEM017, and no file written.
+    /// - One error XYLEM017 whose message names the condition, and no file written.
     /// </remarks>
     /// <param name="keys">The template's members, as JSON.</param>
     [Theory]
-    [InlineData("\"1st\": \"x\"")]
-    [InlineData("\"a-b\": \"x\"")]
-    [InlineData("\"\": \"x\"")]
-    [InlineData("\"use\": \"x\"")]
-    [InlineData("\"supportedLocales\": \"x\"")]
-    [InlineData("\"untranslatedFor\": \"x\"")]
-    [InlineData("\"tables\": \"x\"")]
-    [InlineData("\"toString\": \"x\"")]
-    [InlineData("\"appStrings\": \"x\"")]
-    [InlineData("\"itemCount\": \"x\", \"ItemCount\": \"y\"")]
-    public void Xylem017_AKeyThatMakesNoMember(string keys) => AssertError("XYLEM017", Run(Declaration, ("app_en.arb", "{ " + keys + " }")));
+    [InlineData("\"1st\": \"x\"", "makes the member name '1st', which is not a C# identifier")]
+    [InlineData("\"a-b\": \"x\"", "makes the member name 'A-b', which is not a C# identifier")]
+    [InlineData("\"\": \"x\"", "makes the member name '', which is not a C# identifier")]
+    [InlineData("\"use\": \"x\"", "makes the member name 'Use', which the dictionary's class has already")]
+    [InlineData("\"supportedLocales\": \"x\"", "makes the member name 'SupportedLocales', which the dictionary's class has already")]
+    [InlineData("\"untranslatedFor\": \"x\"", "makes the member name 'UntranslatedFor', which the dictionary's class has already")]
+    [InlineData("\"tables\": \"x\"", "makes the member name 'Tables', which the dictionary's class has already")]
+    [InlineData("\"toString\": \"x\"", "makes the member name 'ToString', which the dictionary's class has already")]
+    [InlineData("\"appStrings\": \"x\"", "makes the member name 'AppStrings', which the dictionary's class has already")]
+    [InlineData("\"itemCount\": \"x\", \"ItemCount\": \"y\"", "makes the member name 'ItemCount', as the message 'itemCount' does")]
+    public void Xylem017_AKeyThatMakesNoMember(string keys, string part) =>
+        AssertError("XYLEM017", part, Run(Declaration, ("app_en.arb", "{ " + keys + " }")));
 
     /// <summary>
     /// XYLEM018: a text that breaks the syntax, in the template or in a translation, with the character where it breaks.
@@ -678,13 +693,54 @@ public sealed class MessagesGeneratorTests
 
         foreach (Result result in (Result[])[template, translation])
         {
-            AssertError("XYLEM018", result);
+            AssertError(
+                "XYLEM018",
+                "breaks the syntax at character " + position.ToString(System.Globalization.CultureInfo.InvariantCulture) + ":",
+                result
+            );
             Assert.Contains(
                 "at character " + position.ToString(System.Globalization.CultureInfo.InvariantCulture) + ":",
                 result.GeneratorDiagnostics[0].GetMessage(),
                 StringComparison.Ordinal
             );
         }
+    }
+
+    /// <summary>
+    /// XYLEM018: a placeholder that only the metadata declares, in the template or in a translation, whose name is not a C#
+    /// identifier: the generator would make a parameter of it that does not compile.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A template whose message <c>m</c> is <c>hi</c> and whose metadata declares the row's name; or a template whose metadata
+    ///   declares <c>name</c>, and a translation whose metadata declares the row's name.
+    ///
+    /// Steps:
+    /// - Run the generator each way.
+    ///
+    /// Expected:
+    /// - One error XYLEM018 that names the placeholder, and no file written.
+    /// </remarks>
+    /// <param name="name">The declared name.</param>
+    [Theory]
+    [InlineData("user name")]
+    [InlineData("1st")]
+    [InlineData("a-b")]
+    public void Xylem018_ADeclaredPlaceholderThatIsNotAnIdentifier(string name)
+    {
+        string declared = SymbolDisplay.FormatLiteral(name, quote: true);
+        Result template = Run(
+            Declaration,
+            ("app_en.arb", "{ \"m\": \"hi\", \"@m\": { \"placeholders\": { " + declared + ": { \"type\": \"String\" } } } }")
+        );
+        Result translation = Run(
+            Declaration,
+            ("app_en.arb", """{ "m": "{name}", "@m": { "placeholders": { "name": { "type": "String" } } } }"""),
+            ("app_ja.arb", "{ \"m\": \"{name}\", \"@m\": { \"placeholders\": { " + declared + ": { \"type\": \"String\" } } } }")
+        );
+
+        AssertError("XYLEM018", "the placeholder name '" + name + "' is not an identifier", template);
+        AssertError("XYLEM018", "the placeholder name '" + name + "' is not an identifier", translation);
     }
 
     /// <summary>
@@ -699,20 +755,20 @@ public sealed class MessagesGeneratorTests
     /// - Run the generator.
     ///
     /// Expected:
-    /// - One error XYLEM019, and no file written.
+    /// - One error XYLEM019 whose message names the condition, and no file written.
     /// </remarks>
     /// <param name="text">The message's text.</param>
     [Theory]
-    [InlineData("{n, number}")]
-    [InlineData("{n, number, percent}")]
-    [InlineData("{d, date, short}")]
-    [InlineData("{t, time}")]
-    [InlineData("{n, choice, 0#none|1#one}")]
-    [InlineData("{n, spellout}")]
-    [InlineData("{n, plural, other {# items}}")]
-    [InlineData("{n, selectordinal, other {#th}}")]
-    public void Xylem019_AnArgumentTypeTheGeneratorDoesNotRead(string text) =>
-        AssertError("XYLEM019", Run(Declaration, ("app_en.arb", "{ \"title\": " + SymbolDisplay.FormatLiteral(text, quote: true) + " }")));
+    [InlineData("{n, number}", "the argument type 'number' is not one of plural, select, and selectordinal")]
+    [InlineData("{n, number, percent}", "the argument type 'number' is not one of plural, select, and selectordinal")]
+    [InlineData("{d, date, short}", "the argument type 'date' is not one of plural, select, and selectordinal")]
+    [InlineData("{t, time}", "the argument type 'time' is not one of plural, select, and selectordinal")]
+    [InlineData("{n, choice, 0#none|1#one}", "the argument type 'choice' is not one of plural, select, and selectordinal")]
+    [InlineData("{n, spellout}", "the argument type 'spellout' is not one of plural, select, and selectordinal")]
+    [InlineData("{n, plural, other {# items}}", "'plural' comes with row LC3's second pull request")]
+    [InlineData("{n, selectordinal, other {#th}}", "'selectordinal' comes with row LC3's second pull request")]
+    public void Xylem019_AnArgumentTypeTheGeneratorDoesNotRead(string text, string part) =>
+        AssertError("XYLEM019", part, Run(Declaration, ("app_en.arb", "{ \"title\": " + SymbolDisplay.FormatLiteral(text, quote: true) + " }")));
 
     /// <summary>
     /// XYLEM020: a type not in the design's table, the value of a select that is not a string, and a placeholder with no type
@@ -726,27 +782,31 @@ public sealed class MessagesGeneratorTests
     /// - Run the generator.
     ///
     /// Expected:
-    /// - One error XYLEM020, and no file written.
+    /// - One error XYLEM020 whose message names the condition, and no file written.
     /// </remarks>
     [Fact]
     public void Xylem020_ATypeThatCannotBeUsed()
     {
-        string[] templates =
+        (string Template, string Part)[] templates =
         [
-            """{ "m": "{n}", "@m": { "placeholders": { "n": { "type": "Object" } } } }""",
-            """{ "m": "{n}", "@m": { "placeholders": { "n": { "type": "Int" } } } }""",
-            """{ "m": "{n, select, a {x} other {y}}", "@m": { "placeholders": { "n": { "type": "int" } } } }""",
-            """{ "m": "{n}" }""",
-            """{ "m": "x", "@m": { "placeholders": { "n": {} } } }""",
+            ("""{ "m": "{n}", "@m": { "placeholders": { "n": { "type": "Object" } } } }""", "has the type 'Object', which is not one of int,"),
+            ("""{ "m": "{n}", "@m": { "placeholders": { "n": { "type": "Int" } } } }""", "has the type 'Int', which is not one of int,"),
+            (
+                """{ "m": "{n, select, a {x} other {y}}", "@m": { "placeholders": { "n": { "type": "int" } } } }""",
+                "is the value of a select, which takes a string, and has the type 'int'"
+            ),
+            ("""{ "m": "{n}" }""", "has no type, which only the value of a select may leave out"),
+            ("""{ "m": "x", "@m": { "placeholders": { "n": {} } } }""", "has no type, which only the value of a select may leave out"),
         ];
-        foreach (string template in templates)
+        foreach ((string template, string part) in templates)
         {
-            AssertError("XYLEM020", Run(Declaration, ("app_en.arb", template)));
+            AssertError("XYLEM020", part, Run(Declaration, ("app_en.arb", template)));
         }
 
         const string Translation = """{ "m": "{n}", "@m": { "placeholders": { "n": { "type": "Object" } } } }""";
         AssertError(
             "XYLEM020",
+            "has the type 'Object', which is not one of int,",
             Run(
                 Declaration,
                 ("app_en.arb", """{ "m": "{n}", "@m": { "placeholders": { "n": { "type": "String" } } } }"""),
@@ -776,15 +836,18 @@ public sealed class MessagesGeneratorTests
         const string Template = """
             { "m": "{name} {count}", "@m": { "placeholders": { "name": { "type": "String" }, "count": { "type": "int" } } } }
             """;
-        string[] wrong =
+        (string Translation, string Part)[] wrong =
         [
-            """{ "m": "{name} {other}" }""",
-            """{ "m": "{name} {count}", "@m": { "placeholders": { "count": { "type": "double" } } } }""",
-            """{ "m": "{count, select, a {x} other {y}}" }""",
+            ("""{ "m": "{name} {other}" }""", "uses the placeholder 'other', which the template's message does not have"),
+            (
+                """{ "m": "{name} {count}", "@m": { "placeholders": { "count": { "type": "double" } } } }""",
+                "gives the placeholder 'count' the type 'double', and the template's type of it is long"
+            ),
+            ("""{ "m": "{count, select, a {x} other {y}}" }""", "uses the placeholder 'count' as the value of a select, which takes a string"),
         ];
-        foreach (string translation in wrong)
+        foreach ((string translation, string part) in wrong)
         {
-            AssertError("XYLEM021", Run(Declaration, ("app_en.arb", Template), ("app_ja.arb", translation)));
+            AssertError("XYLEM021", part, Run(Declaration, ("app_en.arb", Template), ("app_ja.arb", translation)));
         }
 
         Result fewer = Run(Declaration, ("app_en.arb", Template), ("app_ja.arb", """{ "m": "{count}" }"""));
@@ -810,20 +873,30 @@ public sealed class MessagesGeneratorTests
     /// - Run the generator.
     ///
     /// Expected:
-    /// - One error XYLEM022, and no file written.
+    /// - One error XYLEM022 whose message names the condition, and no file written.
     /// </remarks>
     /// <param name="placeholder">The placeholder's metadata, as JSON.</param>
     [Theory]
-    [InlineData("""{ "type": "int", "format": "compact" }""")]
-    [InlineData("""{ "type": "double", "optionalParameters": { "decimalDigits": 2 } }""")]
-    [InlineData("""{ "type": "DateTime", "format": "yMd" }""")]
-    [InlineData("""{ "type": "DateTime", "isCustomDateFormat": "true", "format": "y" }""")]
-    [InlineData("""{ "type": "DateTime" }""")]
-    [InlineData("""{ "type": "DateOnly" }""")]
-    [InlineData("""{ "type": "TimeOnly" }""")]
-    [InlineData("""{ "type": "DateTimeOffset" }""")]
-    public void Xylem022_AFormatTheGeneratorCannotWrite(string placeholder) =>
-        AssertError("XYLEM022", Run(Declaration, ("app_en.arb", "{ \"m\": \"{n}\", \"@m\": { \"placeholders\": { \"n\": " + placeholder + " } } }")));
+    [InlineData("""{ "type": "int", "format": "compact" }""", "has a \"format\", which the generator reads from row LC3's third pull request")]
+    [InlineData(
+        """{ "type": "double", "optionalParameters": { "decimalDigits": 2 } }""",
+        "has a \"optionalParameters\", which the generator reads from row LC3's third pull request"
+    )]
+    [InlineData("""{ "type": "DateTime", "format": "yMd" }""", "has a \"format\", which the generator reads from row LC3's third pull request")]
+    [InlineData(
+        """{ "type": "DateTime", "isCustomDateFormat": "true", "format": "y" }""",
+        "has a \"isCustomDateFormat\", which the generator reads from row LC3's third pull request"
+    )]
+    [InlineData("""{ "type": "DateTime" }""", "has the type 'DateTime' and no \"format\", which a date or a time needs")]
+    [InlineData("""{ "type": "DateOnly" }""", "has the type 'DateOnly' and no \"format\", which a date or a time needs")]
+    [InlineData("""{ "type": "TimeOnly" }""", "has the type 'TimeOnly' and no \"format\", which a date or a time needs")]
+    [InlineData("""{ "type": "DateTimeOffset" }""", "has the type 'DateTimeOffset' and no \"format\", which a date or a time needs")]
+    public void Xylem022_AFormatTheGeneratorCannotWrite(string placeholder, string part) =>
+        AssertError(
+            "XYLEM022",
+            part,
+            Run(Declaration, ("app_en.arb", "{ \"m\": \"{n}\", \"@m\": { \"placeholders\": { \"n\": " + placeholder + " } } }"))
+        );
 
     /// <summary>
     /// The warnings of the translations (XYLEM025, XYLEM026): a message the template does not have, a key of
@@ -873,10 +946,162 @@ public sealed class MessagesGeneratorTests
         Assert.Contains("Demo.AppStrings.ZhTW.g.cs", result.Sources.Keys);
     }
 
-    private static void AssertError(string id, Result result)
+    /// <summary>
+    /// A template's message that an error leaves out gets no XYLEM025 in its translation beside the template's error: the dictionary
+    /// stops after the template's errors, before it reads a translation.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A template whose message <c>m</c> breaks the syntax (XYLEM018), whose key makes no member (XYLEM017), or whose placeholder
+    ///   has no type (XYLEM020), and a translation of <c>m</c>.
+    ///
+    /// Steps:
+    /// - Run the generator.
+    ///
+    /// Expected:
+    /// - The template's error alone each time.
+    /// </remarks>
+    /// <param name="key">The message's key.</param>
+    /// <param name="text">The template's text.</param>
+    /// <param name="id">The template's error.</param>
+    [Theory]
+    [InlineData("m", "a } b", "XYLEM018")]
+    [InlineData("use", "x", "XYLEM017")]
+    [InlineData("m", "{n}", "XYLEM020")]
+    public void TemplateError_IsNotFollowedByAWarningOfItsTranslation(string key, string text, string id)
+    {
+        string message = SymbolDisplay.FormatLiteral(key, quote: true) + ": " + SymbolDisplay.FormatLiteral(text, quote: true);
+        Result result = Run(
+            Declaration,
+            ("app_en.arb", "{ " + message + " }"),
+            ("app_ja.arb", "{ " + SymbolDisplay.FormatLiteral(key, quote: true) + ": \"x\" }")
+        );
+
+        Assert.Equal(id, Assert.Single(result.GeneratorDiagnostics).Id);
+    }
+
+    /// <summary>
+    /// A Directory is read with either separator and with <c>..</c>, relative to the project's folder, and compares with the files'
+    /// folders without case on Windows and macOS; two dictionaries may read one folder.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The files of the first test in sub/strings under the project's folder.
+    ///
+    /// Steps:
+    /// - Run the generator with the Directory <c>sub\strings</c>, <c>sub/./x/../strings/</c>, and <c>SUB/Strings</c>; then with two
+    ///   attributes of the Directory <c>sub/strings</c>.
+    ///
+    /// Expected:
+    /// - No diagnostic for the first two, and the base's file. The third finds the files on Windows and macOS, and is XYLEM016 on the
+    ///   other systems. The two attributes give two dictionaries of the same messages.
+    /// </remarks>
+    [Fact]
+    public void Directory_TakesEitherSeparatorAndTheFileSystemsCase()
+    {
+        (string Name, string Text)[] files = [("../sub/strings/app_en.arb", English), ("../sub/strings/app_ja.arb", Japanese)];
+        foreach (string directory in (string[])["sub\\\\strings", "sub/./x/../strings/"])
+        {
+            Result result = Run("[assembly: XylemUI.Messages(\"AppStrings\", Template = \"en\", Directory = \"" + directory + "\")]", files);
+            Assert.Empty(result.GeneratorDiagnostics);
+            Assert.Contains("Demo.AppStrings.g.cs", result.Sources.Keys);
+        }
+
+        Result cased = Run("[assembly: XylemUI.Messages(\"AppStrings\", Template = \"en\", Directory = \"SUB/Strings\")]", files);
+        if (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS())
+        {
+            Assert.Empty(cased.GeneratorDiagnostics);
+        }
+        else
+        {
+            AssertError("XYLEM016", "names the Directory 'SUB/Strings', which has no ARB file", cased);
+        }
+
+        Result two = Run(
+            "[assembly: XylemUI.Messages(\"AppStrings\", Template = \"en\", Directory = \"sub/strings\")]\n"
+                + "[assembly: XylemUI.Messages(\"OtherStrings\", Template = \"en\", Directory = \"sub/strings\")]",
+            files
+        );
+        Assert.Empty(two.GeneratorDiagnostics);
+        Assert.Empty(two.CompilerErrors);
+        Assert.Contains("public virtual string Title => \"Settings\";", two.Sources["Demo.AppStrings.g.cs"], StringComparison.Ordinal);
+        Assert.Contains("public virtual string Title => \"Settings\";", two.Sources["Demo.OtherStrings.g.cs"], StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The JSON reader takes a byte order mark and a surrogate pair written as two escapes, and refuses a surrogate alone and an
+    /// escape of fewer than 4 hexadecimal digits (XYLEM012).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A template with a byte order mark and the title <c>\ud83d\ude00</c>; templates whose title is <c>\ud83d</c>, <c>\ude00x</c>,
+    ///   and <c>\u12G4</c>.
+    ///
+    /// Steps:
+    /// - Run the generator on each.
+    ///
+    /// Expected:
+    /// - The first gives the title 😀 and no diagnostic; each other gives one XYLEM012.
+    /// </remarks>
+    [Fact]
+    public void Json_SurrogatesAndTheByteOrderMark()
+    {
+        Result emoji = Run(Declaration, ("app_en.arb", "\uFEFF{ \"title\": \"\\ud83d\\ude00\" }"));
+        Assert.Empty(emoji.GeneratorDiagnostics);
+        Assert.Contains("public virtual string Title => \"\U0001F600\";", emoji.Sources["Demo.AppStrings.g.cs"], StringComparison.Ordinal);
+        foreach (string title in (string[])["\\ud83d", "\\ude00x", "\\u12G4"])
+        {
+            Result result = Run(Declaration, ("app_en.arb", "{ \"title\": \"" + title + "\" }"));
+            Assert.Equal("XYLEM012", Assert.Single(result.GeneratorDiagnostics).Id);
+        }
+    }
+
+    /// <summary>
+    /// The JSON and the selects nest 64 levels at most: a deeper file is XYLEM012 and a deeper text XYLEM018, and a file or a text
+    /// nested 100,000 levels deep reports the same error and does not overflow the stack.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Files nested 64, 65, and 100,000 levels deep (the file's object and the arrays in it); texts of 64, 65, and 100,000 nested
+    ///   selects.
+    ///
+    /// Steps:
+    /// - Run the generator on each.
+    ///
+    /// Expected:
+    /// - 64 levels: no error of the nesting (an array is no message, XYLEM012 for that; a text of 64 selects compiles). 65 and
+    ///   100,000: the error of the nesting.
+    /// </remarks>
+    [Fact]
+    public void Nesting_StopsAt64Levels()
+    {
+        foreach (int depth in (int[])[64, 65, 100_000])
+        {
+            Result json = Run(Declaration, ("app_en.arb", "{ \"title\": " + new string('[', depth - 1) + new string(']', depth - 1) + " }"));
+            Diagnostic error = Assert.Single(json.GeneratorDiagnostics);
+            Assert.Equal("XYLEM012", error.Id);
+            Assert.Equal(depth > 64, error.GetMessage().Contains("deeper than 64 levels", StringComparison.Ordinal));
+
+            string text = string.Concat(Enumerable.Repeat("{g, select, other {", depth)) + "x" + new string('}', 2 * depth);
+            Result select = Run(Declaration, ("app_en.arb", "{ \"m\": \"" + text + "\" }"));
+            if (depth > 64)
+            {
+                AssertError("XYLEM018", "the selects nest deeper than 64 levels", select);
+            }
+            else
+            {
+                Assert.Empty(select.GeneratorDiagnostics);
+                Assert.Empty(select.CompilerErrors);
+            }
+        }
+    }
+
+    // One error of the id, whose message holds the part that names its condition, and no file written.
+    private static void AssertError(string id, string part, Result result)
     {
         Diagnostic error = Assert.Single(result.GeneratorDiagnostics);
         Assert.Equal((id, DiagnosticSeverity.Error), (error.Id, error.Severity));
+        Assert.Contains(part, error.GetMessage(), StringComparison.Ordinal);
         Assert.Empty(result.Sources);
     }
 

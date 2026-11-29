@@ -236,8 +236,9 @@ internal static class MessagesWriter
     {
         Line(text, 2, "private static class supportedLocales");
         Line(text, 2, "{");
-        Line(text, 3, "public static readonly " + LocaleData + "[] Value =");
-        Line(text, 3, "[");
+        Line(text, 3, "public static readonly global::System.Collections.ObjectModel.ReadOnlyCollection<" + LocaleData + "> Value = new(");
+        Line(text, 4, "new " + LocaleData + "[]");
+        Line(text, 4, "{");
         IEnumerable<Bundle> ordered = new[] { dictionary.Template }.Concat(
             dictionary.Bundles.Where(b => !ReferenceEquals(b, dictionary.Template)).OrderBy(static b => b.Locale.Tag, StringComparer.Ordinal)
         );
@@ -257,10 +258,11 @@ internal static class MessagesWriter
                 }
             }
 
-            Line(text, 4, tables + ",");
+            Line(text, 5, tables + ",");
         }
 
-        Line(text, 3, "];");
+        Line(text, 4, "}");
+        Line(text, 3, ");");
         Line(text, 2, "}");
     }
 
@@ -273,7 +275,13 @@ internal static class MessagesWriter
             Bundle bundle = dictionary.Bundles[i];
             if (bundle.File.Untranslated is { Values.Count: > 0 } list && !ReferenceEquals(bundle, dictionary.Template))
             {
-                lines.Add("public static readonly string[] Bundle" + Number(i) + " = [" + string.Join(", ", list.Values.Select(Quote)) + "];");
+                lines.Add(
+                    "public static readonly global::System.Collections.ObjectModel.ReadOnlyCollection<string> Bundle"
+                        + Number(i)
+                        + " = new(new string[] { "
+                        + string.Join(", ", list.Values.Select(Quote))
+                        + " });"
+                );
             }
         }
 

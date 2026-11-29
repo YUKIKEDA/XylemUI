@@ -31,7 +31,11 @@ internal static class MessagePattern
 
     private sealed class Reader(string text)
     {
+        // The reader recurses into the message of each selector; a limit keeps a text of nested selects from overflowing the stack.
+        private const int DeepestNesting = 64;
+
         private int _position;
+        private int _depth;
 
         public List<MessagePart> ReadMessage(bool nested)
         {
@@ -233,7 +237,13 @@ internal static class MessagePattern
                 }
 
                 _position++;
+                if (++_depth > DeepestNesting)
+                {
+                    throw Syntax("the selects nest deeper than 64 levels", _position);
+                }
+
                 List<MessagePart> message = ReadMessage(nested: true);
+                _depth--;
                 _position++;
                 cases.Add(new SelectCase(selector, message));
             }
