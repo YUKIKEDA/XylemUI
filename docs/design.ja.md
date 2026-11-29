@@ -8003,6 +8003,7 @@ public static class Fluent
   - 1 万個のノードの木で、Tab の時間を前後で測る（決定、Issue #860）
 - **使えないがフォーカスできる（推奨（オーナーの確認待ち））:** Core に `.FocusableWhenDisabled()` を足すことを勧める。WinUI は `Control.AllowFocusWhenDisabled`、Fluent v9 は `disabledFocusable`（`Button.types.ts` 35〜41 行目。行番号は要確認）を持ち、Avalonia・Flutter・zed は持たない。テーマが写す Fluent が持つ。APG の menu は使えない項目にフォーカスできるとし、toolbar は使えないものにフォーカスできると役に立つことがある、と書くだけである（web で読んだ。PR #997 のレビューの読み）
   - 付けたノードは、Disabled の見た目と a11y の Disabled を持ち、フォーカスと Tab を受け、クリックとキーの操作のハンドラは呼ばない
+  - フォーカスがこのノードにある時のキーは、Disabled でない祖先のハンドラへ届く。行 B12 の Calendar の格子が、矢印などの格子のキーを、使えない日のセルでなく格子のノードのハンドラで受けるためである（§13.1「日付と時刻の組」の「使えない日とフォーカス」）
   - 採るなら、§7「Disabled（K1b）」の「Disabled のノードはフォーカスできない」の隣に、この例外を書く。採らないなら、その理由を `docs/design-decisions.md` に書く
 - **キー（行の分け方と、表の「決定」の印の付いた行は決定、Issue #912。「推奨」の印の付いた所は推奨（オーナーの確認待ち））:** 一点のキーはキーマップの行と動作に、押して離すキーは部品のハンドラにする（KM2 の規則）。キーは、ボタンの今のキーと同じく修飾キーの無いものだけを受ける（§7「ボタンのキー（K1b）」）。Shift などの付いたキーは部品が受けず、先へ流す（この「修飾キーの無いものだけ」を新しいキーにも当てることは推奨）
 
@@ -8085,7 +8086,7 @@ public static class Fluent
   - S7: `SPI_GETKEYBOARDDELAY` と `SPI_GETKEYBOARDSPEED` の読み方（返す値の型と範囲）を Microsoft Learn の `SystemParametersInfo` の頁で確かめる。WPF の式の行も、固定したコミットで読み直す。どの `wParam` で届くかは問わない。`Win32PlatformSettings.ReadAgain` は `wParam` で絞らずに全部を読み直すからである（上の「OS の設定」）
 - **確かめ方:**
   - `XylemUI.Primitives.Tests`: 部品ごとのキーの表の各行、アプリが値を書いた時にクリックを呼ばないこと、開いている時のアンカーの押下が閉じるだけなこと、RepeatButton の遅れと間隔と、繰り返す前に離した時の 1 回（`TestTime`）、長押しで働くボタンの進み具合と途中で離した時の 0 と Invoke、押している間に Tooltip が出ないこと（上の「Tooltip の仕組み」の 5 つ）、SegmentedButton の 3 つの設定と Tab で止まる項目、`.TabStop(false)` のノードが押下でフォーカスを取り Tab で飛ばされること、a11y の木（SplitButton の 2 つの節、ToggleButton の Checked と、選ばれていない時の toggled の false、SegmentedButton の役）
-  - `XylemUI.Core.Tests`: `PlatformSettingsChanges` の値が互いに重ならないこと（ヘッドレスの設定で、キーの繰り返しと見た目を 1 つずつ変えると、`KeyboardRepeat` と `Appearance` の別の印で届くこと）
+  - `XylemUI.Core.Tests`: `.FocusableWhenDisabled()`（採った時）のノードが押下と Tab でフォーカスを取り、自分のクリックとキーのハンドラを呼ばないこと、フォーカスがそのノードにある時のキーが Disabled でない祖先のハンドラへ届くこと（行 B12 の格子が使う。実装の 1 つ目で足す）。`PlatformSettingsChanges` の値が互いに重ならないこと（ヘッドレスの設定で、キーの繰り返しと見た目を 1 つずつ変えると、`KeyboardRepeat` と `Appearance` の別の印で届くこと）
 - **実装の PR の分け方（推奨（オーナーの確認待ち））:** 行 B1 の実装は、次の 5 つの PR に分ける。どの PR も、入れる部品のキーと a11y の役を同じ PR に持ち、半分だけの機能を出さない（`scope` の規則）
   1. Core: 疑似状態 Checked と `UiNode` のビットのまとめ（S5 の測定を含む）、`.Checked(PaintStyle)`、`.TabStop(bool)`、`.FocusableWhenDisabled()`、`SemanticsStates.Checkable` と Windows の写し、`OnActionsOf<T>` の公開
   2. 行 PL1 の値: `IPlatformSettings.KeyboardRepeat` と `PlatformSettingsChanges.KeyboardRepeat`（32）、Windows の読み、`HeadlessOptions` の値
@@ -8104,8 +8105,8 @@ public static class Fluent
   - 推奨（オーナーの確認待ち）: 入れ替えた 3 つ目が公開するのは `DateTimeField` と `DateTimeRangeField` で、どちらも区切られた欄のキーと a11y と誤りを全部持って出る。時刻だけの区切られた欄は、3 つ目では Primitives の内部の部品として作り、公開しない。4 つ目が、その欄に回る列のポップアップを足した TimePicker を、DatePicker と一緒に公開する。TimePicker は 4 つ目で全部の機能を持って初めて出る。ほかの案は、時刻だけの欄を公開の `TimeField`（Qt の `QTimeEdit` に当たる）として 3 つ目で出す形である。利点は、ポップアップの要らないアプリが時刻だけの欄を使えることで、欠点は、1 巡目の「TimePicker は打てる区切られた欄で、回る列も開く」と同じ欄を、もう 1 つの公開の部品として持つことである。Qt の `QTimeEdit` のふるまいは読んでいない
 - **前に要る行:** 行 B1 の実装の 1 つ目（Core）が足す 2 つの印、行 B9 のフォームの枠（Invalid と誤りの文）、行 LC4 の部品の文言、行 TH1 のテーマの土台。B1 の 2 つの印は、「フォーカスは取れるが Tab では止まらない」印（勧めは `.TabStop(bool)`。格子の日のセルと区切られた欄の区切りが使う）と、「使えないがフォーカスできる」印（勧めは `.FocusableWhenDisabled()`。使えない日のセルが使う。下の「使えない日とフォーカス」）である。1 つ目の印を足すことは決まっていて（Issue #860）、その名前と 2 つ目の印は §13.1「ボタンの組」の推奨で、オーナーの答えを待っている。UIA の Grid の選択（行 AX2）は待たない（13 巡目）。フォーカスを欄に残すポップアップ（行 PP1）は要らない（下の「開いた時のフォーカス」、1 巡目でオーナーが決定）
 - **値の型（13 巡目）:** 日付が `DateOnly`、時刻が `TimeOnly`、日付と時刻が `Kind` の `Unspecified` な `DateTime`（時間帯を持たない壁時計の時刻）、範囲が `DateRange`（両端を含む）である。部品は `DateTime` の `Kind` を見ず、書く値の `Kind` は `Unspecified` にする
-  - 推奨（オーナーの確認待ち）: `DateRange` は `XylemUI.Primitives` に置く、両端を含む `readonly struct` にする（下のコードの形）。`start` が `end` より後なら `ArgumentException` で、行 LC2 の `TryFormatRange` と同じ向きである。等しさは手で書く。ふつうの struct は `PrintMembers` を持たず、`ToString` は `ValueType` のもので型の名前を返すので、行 TH2 が record に手で書いた形（§13.2「値の型の文字列」）と同じ文字になる
-  - ほかの案は、行 TH2 の形（record のまま `ToString` を手で書く）の `readonly record struct` である。等しさをコンパイラが作り、手で書く 5 つのメンバー（`Equals` の 2 つ、`GetHashCode`、`==`、`!=`）が要らない。`Start` と `End` を get だけにすれば、`with` の式も両端を書き替えられず（init アクセサーが無い）、コンストラクターの確かめを抜けない。費用はどちらも小さい。行 TH2 の測った値では、`readonly record struct` の `SystemAppearance` と `HighContrastColors`（`DateRange` より欄が多い）の `PrintMembers` と `ToString` が、2 つの型で合わせて 1,104 B で（§13.2「OS の見た目」の「値の型の文字列」）、手で `ToString` を書けば NativeAOT はそのうち `PrintMembers` を落とす。行 TH2 がふつうの struct の形（形 B）を退けた理由のうち、1,128 B の `FluentColors` を読むたびに写すことと、`HighContrastColors` を名前付きの引数で作れなくなること（`docs/design-decisions.md` の TH2）は、8 B で、コンストラクターで作る `DateRange` には当たらない。残る理由の、15 の型で減った量（形 B の 50,688 B と形 A の 61,440 B）の差は、`DateRange` 1 つでは測っていない
+  - 推奨（オーナーの確認待ち）: `DateRange` は `XylemUI.Primitives` に置く、両端を含む `readonly struct` にする（下のコードの形）。`start` が `end` より後なら `ArgumentException` で、行 LC2 の `TryFormatRange` と同じ向きである。等しさは手で書く。ふつうの struct は `PrintMembers` を持たず、`ToString` は `ValueType` のもので、名前空間つきの型の名前（`"XylemUI.Primitives.DateRange"`）を返す。欄の名前と値を書かない点は、行 TH2 が record に手で書いた `ToString`（§13.2「値の型の文字列」）と同じだが、文字は違う。TH2 の `ToString` は名前空間の無い短い名前（`"FluentColors"`）を返す
+  - ほかの案は、行 TH2 の形（record のまま `ToString` を手で書く）の `readonly record struct` である。等しさをコンパイラが作り、手で書く 5 つのメンバー（`Equals` の 2 つ、`GetHashCode`、`==`、`!=`）が要らない。`Start` と `End` を get だけにすれば、`with` の式も両端を書き替えられず（init アクセサーが無い）、コンストラクターの確かめを抜けない。費用はどちらも小さい。行 TH1 の Counter の NativeAOT の map では、`readonly record struct` の `SystemAppearance` と `HighContrastColors`（`DateRange` より欄が多い）の `PrintMembers` と `ToString` が、2 つの型で合わせて 1,104 B（`PrintMembers` 774 B と `ToString` 330 B。`docs/benchmarks/th1-windows-host.md`、§13.2「OS の見た目」の「値の型の文字列」）だった。手で `ToString` を書けば、NativeAOT はそのうち `PrintMembers` を落とす（行 TH2 の記録 `docs/benchmarks/th2-record-tostring.md` では、15 の型で `PrintMembers` が 25,163 B 減った）。行 TH2 がふつうの struct の形（形 B）を退けた理由のうち、`FluentColors` を読むたびに 1,128 B（`Color` の 4 B が 282 の欄）を写すことと、`HighContrastColors` を名前付きの引数で作れなくなることは、`docs/design-decisions.md` の TH2 が Issue #998 から引く理由で、TH2 の記録には無い。どちらも、8 B（`DateOnly` の 4 B が 2 つ）で、コンストラクターで作る `DateRange` には当たらない。残る理由の、15 の型で減った量の差（実行ファイルで形 B は 50,688 B、形 A は 61,440 B。TH2 の記録の値で、比べる側のコミットは形 B が `af9011a`、形 A が `a639245` と違う）は、`DateRange` 1 つでは測っていない
 
 ```csharp
 // XylemUI.Primitives の Primitive に足す
@@ -8120,7 +8121,7 @@ public static Element TimePicker(Signal<TimeOnly?> value, TimePickerOptions? opt
 public static Element DateTimeField(Signal<DateTime?> value, DateTimeFieldOptions? options = null);
 public static Element DateTimeRangeField(Signal<DateTime?> start, Signal<DateTime?> end, DateTimeFieldOptions? options = null);
 
-// 両端を含む日付の範囲。ふつうの struct で、ToString は ValueType のもの（型の名前）。record struct の案は上の問い
+// 両端を含む日付の範囲。ふつうの struct で、ToString は ValueType のもの（名前空間つきの型の名前）。record struct の案は上の問い
 public readonly struct DateRange : IEquatable<DateRange>
 {
     public DateRange(DateOnly start, DateOnly end);   // start が end より後なら ArgumentException
@@ -8277,6 +8278,7 @@ public sealed record DateTimeFieldOptions
 | Ctrl＋Home・End | 推奨: 扱わない（APG の表に無い）。先へ流す | 同じ |
 | Tab | 格子で 1 回だけ止まる（13 巡目。行 B1 の印）。推奨: 格子に入る時は、選ばれた日、無ければ今日、それも見せる月に無ければ月の 1 日にフォーカスする | 同じ |
 
+- **Tab で 1 回だけ止まる作り方（推奨（オーナーの確認待ち））:** 格子の日のセルのうち 1 つだけを `.TabStop(true)` にし、ほかは `.TabStop(false)` にする（行 B1 の印。§13.1「ボタンの組」の「フォーカスは取れるが Tab では止まらない」印）。フォーカスが格子の中にある間は、フォーカスのあるセルを `.TabStop(true)` にする。そうしないと、フォーカスのあるセルから押した Tab が、木の順で後ろにある `.TabStop(true)` のセルに止まり、格子の中で 2 回止まる。フォーカスが格子の外にある間は、上の表の Tab の行の推奨で格子に入る時のセル（選ばれた日、今日、月の 1 日の順）を `.TabStop(true)` にする。使えない日のセルも、`.FocusableWhenDisabled()` が Tab を受けるので、印を持てる。年と 10 年の表示のセルも同じにする
 - **右から左:** 左右の入れ替えは、行 B2a と同じく行 P03b まで扱わない
 - **a11y（13 巡目）:** 格子は役 Grid、週は Row、日は GridCell、曜日の見出しは ColumnHeader で出す（行 AX1）。UIA の Grid のパターンと、選ばれた項目が空になる問題は行 AX2 で解く
   - 推奨（オーナーの確認待ち）: 日のセルの名前は、日の数を先に置き、その後に曜日まで入れた日付の全体（スケルトン `"yMMMMEEEEd"`、41 個の中にある）を続ける。格子の中を動くたびに、変わる日の数が最初に読まれる。Flutter は日の数を先に置き、その後に日付の全体を続ける（`calendar_date_picker.dart` 1286〜1303 行目の `'${formatDecimal(day)}, ${formatFullDate}$suffix'`。日の数を最初に読ませるというコメントがある。PR #1003 のレビューが読んだ。読み直していないので要確認）。Fluent UI React v9 の名前も「5, March, 2025」の形で、日の数が先である。2 つをつなぐ並びと区切りは、行 LC4 の文言（日の数と日付の 2 つの差し込み）にし、訳がロケールに合わせる。Flutter の区切りは、どのロケールでも `", "` である。選ばれた日は `Selected`、使えない日と月の外の日は Disabled にし、範囲と複数の日のモードでは格子を `Multiselectable` にする
@@ -8565,7 +8567,7 @@ public readonly record struct HighContrastColors(
 }
 ```
 
-- **値の型の文字列（Issue #998 でオーナーが決定）:** `SystemAppearance` と `HighContrastColors` も record のままにし、`ToString` は型の名前を返す（上の「トークンの元」の「値の型の文字列」）。値の等しさは、`WindowAppearance` のシグナルが同じ値を知らせないために要る。`with` は、テストが 1 つの欄だけを変えた値を作るのに使う。Counter の NativeAOT の map では、この 2 つの型の record のメンバーが 2,985 B だった（`docs/benchmarks/th1-windows-host.md`）。そのうち `PrintMembers` と `ToString` が 1,104 B である
+- **値の型の文字列（Issue #998 でオーナーが決定）:** `SystemAppearance` と `HighContrastColors` も record のままにし、`ToString` は型の名前を返す（上の「トークンの元」の「値の型の文字列」）。値の等しさは、`WindowAppearance` のシグナルが同じ値を知らせないために要る。`with` は、テストが 1 つの欄だけを変えた値を作るのに使う。Counter の NativeAOT の map では、この 2 つの型の record のメンバーが 2,985 B だった（`docs/benchmarks/th1-windows-host.md`）。そのうち `PrintMembers` と `ToString` が 1,104 B（774 B と 330 B）である
 
 - **置き方:** 行 LC1 の `WindowLocale`（`src/XylemUI.Core/Localization/WindowLocale.cs`）と同じ形の internal の `WindowAppearance` を Core に置く。ホストがウィンドウごとに 1 つ作り、根の関数を `SystemAppearance.Current.Provide` で包み、OS が変わったら `Update` で入れ直す。シグナルは、値が変わった時だけ知らせる。`HighContrast` と `Contrast` が食い違う値（on で色が無い、off で色がある）は、値を受ける所（`WindowAppearance` を作る時と `Update`、窓の核の `Mount` と `SetSystemAppearance`、`HeadlessApp.StartAsync` の `HeadlessOptions.SystemAppearance` と `HeadlessApp.SetSystemAppearance`）で `ArgumentException` を投げる。食い違った値を通すと、`FluentTheme.Create` が `Light` か `Dark` に渡された色で投げ、原因から離れた所で止まるからである（Issue #907 でオーナーが決定）
 - **Windows で読むもの（Issue #879 の Grill でオーナーが決定）:** 明暗は、WinRT の `UISettings.GetColorValue(UIColorType.Foreground)` の色が明るければ暗にする。明るさの式は Microsoft の文書のもの（`((5 * G) + (2 * R) + B) > (8 * 128)`。learn.microsoft.com の「Support Dark and Light themes in Win32 apps」、https://learn.microsoft.com/en-us/windows/apps/desktop/modernize/ui/apply-windows-themes ）である。アクセントの色は `UIColorType.Accent` で読む（Avalonia も同じ、`src/Windows/Avalonia.Win32/Win32PlatformSettings.cs` 50〜51 行目）。ハイコントラストは `SystemParametersInfo(SPI_GETHIGHCONTRAST)` の `HIGHCONTRAST.dwFlags` の `HCF_HIGHCONTRASTON`（learn.microsoft.com の「HIGHCONTRASTW」）で読み、on の時は 8 つの色を `GetSysColor` で読む（`COLOR_WINDOW`・`COLOR_WINDOWTEXT`・`COLOR_HOTLIGHT`・`COLOR_GRAYTEXT`・`COLOR_HIGHLIGHT`・`COLOR_HIGHLIGHTTEXT`・`COLOR_3DFACE`・`COLOR_BTNTEXT`。learn.microsoft.com の「GetSysColor」は、Windows 10 以降ではほかの番号に対応しないと書く）。ハイコントラストの時の明暗は、`COLOR_WINDOWTEXT` が明るければ暗にする
