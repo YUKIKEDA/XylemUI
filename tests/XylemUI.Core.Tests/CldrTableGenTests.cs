@@ -378,6 +378,7 @@ public sealed class CldrTableGenTests
             Assert.Contains("tests/XylemUI.Core.Tests/CldrPluralSamples.g.cs", firstFiles);
             Assert.Contains("src/XylemUI.Core/Localization/Cldr/CldrNumberTables.g.cs", firstFiles);
             Assert.Contains("src/XylemUI.Core/Localization/Cldr/CldrDateTables.g.cs", firstFiles);
+            Assert.Contains("src/XylemUI.Generators/CldrLocaleTable.g.cs", firstFiles);
             foreach (string file in firstFiles)
             {
                 Assert.True(File.ReadAllBytes(Path.Combine(first, file)).AsSpan().SequenceEqual(File.ReadAllBytes(Path.Combine(second, file))), file);
@@ -454,7 +455,8 @@ public sealed class CldrTableGenTests
     ///
     /// Expected:
     /// - 6 keys, 1 with a script, 1 with a region left out, 4 entries, 3 scripts; the scripts Hans, Hant, Jpan; the keys ja, und-TW,
-    ///   zh, zh-TW as little-endian bytes; their scripts 2, 1, 0, 1.
+    ///   zh, zh-TW as little-endian bytes; their scripts 2, 1, 0, 1. The message generator's table holds the same keys and scripts
+    ///   as strings, in the same order.
     /// </remarks>
     [Fact]
     public void Tool_LikelyScripts_HoldTheKeysWithoutAScript()
@@ -474,6 +476,19 @@ public sealed class CldrTableGenTests
             {
                 Assert.Contains(line, table, StringComparison.Ordinal);
             }
+
+            // The same entries as strings, for the message generator (design §4.11, "ARB のロケールと CldrLocales").
+            string generator = File.ReadAllText(Path.Combine(output, "src/XylemUI.Generators/CldrLocaleTable.g.cs"));
+            Assert.Contains(
+                "LikelyKeys =\n    [\n        \"ja\",\n        \"und-TW\",\n        \"zh\",\n        \"zh-TW\",\n    ];",
+                generator,
+                StringComparison.Ordinal
+            );
+            Assert.Contains(
+                "LikelyValues =\n    [\n        \"Jpan\",\n        \"Hant\",\n        \"Hans\",\n        \"Hant\",\n    ];",
+                generator,
+                StringComparison.Ordinal
+            );
         }
         finally
         {

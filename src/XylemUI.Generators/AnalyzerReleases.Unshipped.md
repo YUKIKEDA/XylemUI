@@ -16,3 +16,17 @@ XYLEM008 | XylemUI | Error | The app references more than one platform host
 XYLEM009 | XylemUI | Error | The class of the platform host has no Register method
 XYLEM010 | XylemUI | Error | The app has more than one window theme
 XYLEM011 | XylemUI | Error | The class of the window theme has no Wrap method
+XYLEM012 | XylemUI | Error | An ARB file of a message dictionary cannot be read
+XYLEM013 | XylemUI | Error | An ARB file has no locale or a wrong one
+XYLEM014 | XylemUI | Error | A message dictionary has two ARB files of one locale
+XYLEM015 | XylemUI | Error | The ARB file of a region or a script has no file of its language
+XYLEM016 | XylemUI | Error | The attribute of a message dictionary is wrong
+XYLEM017 | XylemUI | Error | A message's key makes no member
+XYLEM018 | XylemUI | Error | A message's text breaks the syntax
+XYLEM019 | XylemUI | Error | A message has an argument type the generator does not read
+XYLEM020 | XylemUI | Error | A placeholder's type cannot be used
+XYLEM021 | XylemUI | Error | A translation's placeholders differ from the template's
+XYLEM022 | XylemUI | Error | A placeholder's format cannot be written
+XYLEM025 | XylemUI | Warning | A translation has a message the template does not have
+XYLEM026 | XylemUI | Warning | A locale does not translate a message
+XYLEM027 | XylemUI | Warning | An ARB file's locale is not one of CLDR's

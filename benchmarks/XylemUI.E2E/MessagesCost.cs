@@ -6,16 +6,21 @@ using XylemUI.Text;
 using static XylemUI.Elements;
 using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
+[assembly: XylemUI.Messages("XylemUI.E2E.BenchMessages", Template = "en", Directory = "l10n")]
+
 namespace XylemUI.E2E;
 
-// The two measurements that check the shape of the API the message generator writes, before it is written (row LC3, design §4.11,
-// "決める前に測ること" 1 and 2). The dictionary is a hand-written stand-in of the generated shape (design §4.11, "生成する API"): an
-// abstract base whose virtual members return the template's (en) text, a subclass for ja that overrides them, one immutable object
-// for each table of Localization.Data, and Use(), which returns that object through a signal computed from the key of the tables.
-// Where the generator writes one virtual member for each message, the stand-in has one virtual method that takes the message's
-// index, so that 1,000 messages need no 1,000 members written by hand: a read is one virtual call and one array read either way.
-// The texts are made up ("Message 12 of the dictionary", "辞書のメッセージ 12"); each is another string, so no two text leaves shape
-// the same text. No window opens: a tree of 800 x 600 with text and a target that draws nothing, as `readers` makes it.
+// The two measurements that check the shape of the API the message generator writes (row LC3, design §4.11, "決める前に測ること" 1
+// and 2). messages-switch reads the dictionary the generator writes from l10n/bench_en.arb and bench_ja.arb (row LC3's first pull
+// request): an abstract base whose virtual property of each message returns the template's (en) text, a class of ja that overrides
+// them, one immutable object for each table of Localization.Data, and Use(), which returns that object through a signal computed
+// from the key of the tables. A leaf reads its message through BenchMessageReader, a switch on its index and the member's virtual
+// call. messages-plural still reads a hand-written stand-in of the same shape (BenchStrings below), since the generator reads plural
+// from row LC3's second pull request. bench_ja.arb lists message0 in @@x-xylem-untranslated, which it translates all the same: the
+// scene never calls UntranslatedFor, so a map file of the binary shows that the list does not stay (design §4.11, "UntranslatedFor
+// を持つ辞書"). The texts are made up ("Message 12 of the dictionary", "辞書のメッセージ 12"); each is another
+// string, so no two text leaves shape the same text. No window opens: a tree of 800 x 600 with text and a target that draws nothing,
+// as `readers` makes it.
 //
 // messages-switch: 1,000 text leaves in a column, each showing one message through Elements.Text(Func<string>). A frame sets the
 // signal of the tables from en to ja or back and runs. Reported:
@@ -30,6 +35,14 @@ namespace XylemUI.E2E;
 //   message_reads_per_switch       the reads of a message in the switch frames, divided by them: 1,000, or the scene throws.
 //   message_read_chars             with --same-text, the characters of the messages read and not shown (0 without it).
 //   same_text                      1 with --same-text, 0 without it.
+//   reader                         how a leaf reads its message (--reader): 0 switch (the default, BenchMessageReader.Read's switch
+//                                  on the index), 1 delegate (the member's delegate chosen once, BenchMessageReader.MemberOf), 2
+//                                  array (the hand-written stand-in of the design PR, HandMessages). Each leaf calls one closure
+//                                  of the same shape first in every way.
+//   read_ns_switch, _delegate, _array, _switch_one, _delegate_one  the reads alone after the frames, outside any frame, in
+//                                  nanoseconds a read: 200 rounds of the 1,000 messages of the en and the ja objects in turn, the
+//                                  second of two passes of each way. The _one ways read message 0 at every index through the
+//                                  same switch and through delegates that are all message 0's: one target of each indirect jump.
 // messages-switch --same-text: the same switches, with each leaf showing the template's text whatever the locale and in a language
 // of its own (en), so that a switch reads the 1,000 messages and lays out no text: the time of the reads and the signals alone.
 // A leaf's language follows the locale unless the leaf has one of its own (UiTree.SetTextLanguage), and a switch to ja would shape
@@ -59,15 +72,88 @@ internal static class MessagesCost
     private const int PluralFrames = 1_000;
     private const int ExtraFrames = 8;
 
-    public static int Switch(bool sameText)
+    public static int Switch(bool sameText, string reader)
     {
         UiThread.Initialize();
         using var report = new Report("messages-switch");
         report.Number("messages", Messages);
         report.Number("switches", Switches);
         report.Number("same_text", sameText ? 1 : 0);
-        using var scene = new SwitchScene(sameText);
+        if (reader == "alternate")
+        {
+            report.Number("reader", 3);
+            Alternate(sameText, report);
+            return 0;
+        }
+
+        Reader kind = reader switch
+        {
+            "switch" => Reader.Switch,
+            "delegate" => Reader.Delegate,
+            "array" => Reader.Array,
+            _ => throw new ArgumentException($"The reader '{reader}' is not switch, delegate, array, or alternate.", nameof(reader)),
+        };
+        report.Number("reader", (int)kind);
+        using var scene = new SwitchScene(sameText, kind);
         scene.Measure(report);
+        scene.MeasureReads(report);
+        return 0;
+    }
+
+    // The three ways in one process (--reader alternate): a tree for each, made one after the other, and the switches taken in turn,
+    // a switch of each tree in a round whose order turns, so that the three series share the process, its code's addresses, and the
+    // machine's state over the same span of time.
+    private static void Alternate(bool sameText, Report report)
+    {
+        Reader[] kinds = [Reader.Switch, Reader.Delegate, Reader.Array];
+        var scenes = new SwitchScene[kinds.Length];
+        var series = new List<double>[kinds.Length];
+        try
+        {
+            for (int k = 0; k < kinds.Length; k++)
+            {
+                scenes[k] = new SwitchScene(sameText, kinds[k]);
+                series[k] = new List<double>(Switches);
+                _ = Stopwatch.GetElapsedTime(Stopwatch.GetTimestamp()).TotalMicroseconds;
+                _ = scenes[k].Step(CldrLocales.Ja);
+                for (int i = 0; i < SwitchWarmUp; i++)
+                {
+                    _ = scenes[k].Step((i & 1) == 0 ? CldrLocales.En : CldrLocales.Ja);
+                }
+            }
+
+            for (int i = 0; i < Switches; i++)
+            {
+                LocaleData tables = (i & 1) == 0 ? CldrLocales.En : CldrLocales.Ja;
+                for (int k = 0; k < kinds.Length; k++)
+                {
+                    int turn = (k + i) % kinds.Length;
+                    series[turn].Add(scenes[turn].Step(tables).Microseconds);
+                }
+            }
+
+            for (int k = 0; k < kinds.Length; k++)
+            {
+                report.Series("alternate_" + kinds[k].ToString().ToLowerInvariant() + "_us", series[k]);
+            }
+
+            scenes[0].MeasureReads(report);
+        }
+        finally
+        {
+            foreach (SwitchScene? scene in scenes)
+            {
+                scene?.Dispose();
+            }
+        }
+    }
+
+    // message-reads <way> <rounds>: the scene's tree, then the read loop of one way alone, for a counter of hardware events.
+    public static int Reads(string way, int rounds)
+    {
+        UiThread.Initialize();
+        using var scene = new SwitchScene(sameText: true, Reader.Switch);
+        Console.WriteLine(scene.RunReads(way, rounds));
         return 0;
     }
 
@@ -159,21 +245,35 @@ internal static class MessagesCost
         private long _reads;
         private long _readLength;
         private string _first = string.Empty;
+        private IReadOnlySignal<BenchMessages>? _generated;
+        private IReadOnlySignal<HandMessages>? _hand;
 
-        public SwitchScene(bool sameText) =>
+        public SwitchScene(bool sameText, Reader reader) =>
             _window.Mount(() =>
             {
-                IReadOnlySignal<BenchStrings> strings = BenchStrings.Use();
+                IReadOnlySignal<BenchMessages> strings = _generated = BenchMessages.Use();
+                IReadOnlySignal<HandMessages> hand = _hand = HandMessages.Use();
                 TextLanguage english = TextLanguage.FromTag("en");
                 var leaves = new Element[Messages];
                 for (int i = 0; i < leaves.Length; i++)
                 {
                     int index = i;
-                    string template = BenchStrings.TemplateText(index);
+
+                    // The tables start as en's, so the object at the mount is the template's. The way the leaf reads is chosen
+                    // here: the generated member through the index's switch, the generated member's delegate chosen once, or the
+                    // hand-written stand-in of the design PR's measurement (one virtual method and an array).
+                    string template = BenchMessageReader.Read(strings.Get(), index);
+                    Func<BenchMessages, string> member = BenchMessageReader.MemberOf(index);
+                    Func<string> read = reader switch
+                    {
+                        Reader.Switch => () => BenchMessageReader.Read(strings.Get(), index),
+                        Reader.Delegate => () => member(strings.Get()),
+                        _ => () => hand.Get().Message(index),
+                    };
                     leaves[i] = Elements.Text(() =>
                     {
                         _reads++;
-                        string text = strings.Get().Message(index);
+                        string text = read();
                         if (index == 0)
                         {
                             _first = text;
@@ -261,6 +361,51 @@ internal static class MessagesCost
             report.Number("idle_bytes_per_frame", (double)idleBytes / Switches);
         }
 
+        // The reads alone, outside any frame and with no signal read: for each way a leaf can read, 200 rounds of the 1,000 messages,
+        // of the en object and the ja object in turn, timed together, in nanoseconds a read. Each way runs twice and the second pass
+        // is reported, so that its code is warm. The lengths are summed so that the reads are not taken out.
+        public void MeasureReads(Report report)
+        {
+            const int Rounds = 200;
+            ReadLoop loop = Reads();
+            long length = 0;
+            for (int pass = 0; pass < 2 * ReadLoop.Ways.Length; pass++)
+            {
+                int way = pass % ReadLoop.Ways.Length;
+                long start = Stopwatch.GetTimestamp();
+                length += loop.Run(way, Rounds);
+                double nanoseconds = Stopwatch.GetElapsedTime(start).TotalNanoseconds / (Rounds * (double)Messages);
+                if (pass >= ReadLoop.Ways.Length)
+                {
+                    report.Number("read_ns_" + ReadLoop.Ways[way], nanoseconds);
+                }
+            }
+
+            report.Number("read_loop_chars", length);
+        }
+
+        // The read loop of one way alone, for message-reads: what a profiler or a counter of hardware events samples.
+        public long RunReads(string way, int rounds)
+        {
+            int index = Array.IndexOf(ReadLoop.Ways, way);
+            if (index < 0)
+            {
+                throw new ArgumentException($"The way '{way}' is not one of {string.Join(", ", ReadLoop.Ways)}.", nameof(way));
+            }
+
+            return Reads().Run(index, rounds);
+        }
+
+        // The objects of en and ja of both dictionaries, read from the scene's signals.
+        private ReadLoop Reads()
+        {
+            _window.Tables.Set(CldrLocales.En);
+            (BenchMessages generatedEn, HandMessages handEn) = (_generated!.Get(), _hand!.Get());
+            _window.Tables.Set(CldrLocales.Ja);
+            (BenchMessages generatedJa, HandMessages handJa) = (_generated.Get(), _hand.Get());
+            return new ReadLoop(generatedEn, generatedJa, handEn, handJa);
+        }
+
         public void Dispose() => _window.Dispose();
 
         // The three longest switches of the series, longest first.
@@ -289,6 +434,9 @@ internal static class MessagesCost
         // A frame that switches the tables: its time in microseconds, its bytes, the thread's cycles, and the collections that began
         // across it. The counts and the cycles are read outside the timed window. It throws when the first leaf did not read the
         // message of the new locale: the frame would time a switch that changed nothing.
+        // One switch of the tables, for the rounds of --reader alternate.
+        public SwitchSample Step(LocaleData tables) => SwitchFrame(tables);
+
         private SwitchSample SwitchFrame(LocaleData tables)
         {
             int gen0 = GC.CollectionCount(0);
@@ -310,7 +458,7 @@ internal static class MessagesCost
                 GC.CollectionCount(1) - gen1,
                 GC.CollectionCount(2) - gen2
             );
-            if (!ReferenceEquals(_first, BenchStrings.Text(tables, 0)))
+            if (_first != (tables == CldrLocales.Ja ? "辞書のメッセージ 0" : "Message 0 of the dictionary"))
             {
                 throw new InvalidOperationException($"The first leaf read '{_first}' after the switch to {tables.Locale}.");
             }
@@ -475,13 +623,11 @@ internal static class MessagesCost
         }
     }
 
-    // The stand-in of a generated dictionary (design §4.11, "生成する API"): the base returns the template's text, and a locale's
-    // subclass overrides what it translates. One object for each table, which formats with that table, as a generated object would.
+    // The stand-in of a generated dictionary of a plural message, which the generator writes from row LC3's second pull request
+    // (design §4.11, "生成する API"): the base returns the template's text, and a locale's subclass overrides what it translates. One
+    // object for each table, which formats with that table, as a generated object does.
     private abstract class BenchStrings
     {
-        private static readonly string[] EnTexts = Make(static i => $"Message {i} of the dictionary");
-        private static readonly string[] JaTexts = Make(static i => $"辞書のメッセージ {i}");
-
         // The dictionary's signal for each signal of the tables, so that every reader under one key shares one computed value.
         private static readonly ConditionalWeakTable<IReadOnlySignal<LocaleData>, IReadOnlySignal<BenchStrings>> Signals = new();
 
@@ -503,14 +649,6 @@ internal static class MessagesCost
         public static IReadOnlySignal<BenchStrings> Use() =>
             Signals.GetValue(Localization.Data.Use(), static tables => Computed.Create(() => For(tables.Get())));
 
-        // The text a message has in a locale's object, for the scene's check.
-        public static string Text(LocaleData tables, int index) => For(tables).Message(index);
-
-        // The template's text of a message, which a leaf of messages-switch --same-text shows in every locale.
-        public static string TemplateText(int index) => EnTexts[index];
-
-        public virtual string Message(int index) => EnTexts[index];
-
         // "{count, plural, one {# item} other {# items}}", made into a string.
         public virtual string ItemCount(long count) =>
             _plurals.Select(count) == PluralCategory.One ? $"{Numbers.Of(count)} item" : $"{Numbers.Of(count)} items";
@@ -531,6 +669,128 @@ internal static class MessagesCost
         private static BenchStrings For(LocaleData tables) =>
             Objects.GetValue(tables, static t => t.Locale.Language == "ja" ? new BenchStringsJa(t) : new BenchStringsEn(t));
 
+        // The template's object: it overrides nothing.
+        private sealed class BenchStringsEn(LocaleData tables) : BenchStrings(tables);
+
+        // ja has the category other alone, so its plural has one text.
+        private sealed class BenchStringsJa(LocaleData tables) : BenchStrings(tables)
+        {
+            public override string ItemCount(long count) => $"{Numbers.Of(count)} 個の項目";
+
+            public override void ItemCount(ref NodeTextWriter writer, long count) => writer.Write($"{Numbers.Of(count)} 個の項目");
+        }
+    }
+
+    // The reads alone, outside any frame and with no signal read: rounds of 1,000 reads, of the en object and the ja object in turn.
+    // switch_one and delegate_one read message 0 at every index through the same switch and through delegates that are all message
+    // 0's: the same code, with one target at each indirect jump and call in place of 1,000. switch_kK reads the messages 0 to K - 1
+    // over and over (1,000 reads a round), so that the targets and the code they run grow with K. switch_shuffled and
+    // delegate_shuffled read the 1,000 messages in one fixed shuffled order in place of 0 to 999: the same targets and code, in an
+    // order a predictor cannot follow from the one before.
+    private sealed class ReadLoop
+    {
+        public static readonly string[] Ways =
+        [
+            "switch",
+            "delegate",
+            "array",
+            "switch_one",
+            "delegate_one",
+            "switch_k10",
+            "switch_k100",
+            "switch_k250",
+            "switch_k500",
+            "switch_shuffled",
+            "delegate_shuffled",
+        ];
+
+        private readonly BenchMessages _generatedEn;
+        private readonly BenchMessages _generatedJa;
+        private readonly HandMessages _handEn;
+        private readonly HandMessages _handJa;
+        private readonly Func<BenchMessages, string>[] _members = new Func<BenchMessages, string>[Messages];
+        private readonly int[] _shuffled = new int[Messages];
+        private readonly Func<BenchMessages, string> _first = BenchMessageReader.MemberOf(0);
+
+        public ReadLoop(BenchMessages generatedEn, BenchMessages generatedJa, HandMessages handEn, HandMessages handJa)
+        {
+            (_generatedEn, _generatedJa, _handEn, _handJa) = (generatedEn, generatedJa, handEn, handJa);
+            for (int i = 0; i < Messages; i++)
+            {
+                _members[i] = BenchMessageReader.MemberOf(i);
+                _shuffled[i] = i;
+            }
+
+            new Random(1021).Shuffle(_shuffled);
+        }
+
+        // The rounds of one way; the lengths are summed so that the reads are not taken out.
+        public long Run(int way, int rounds)
+        {
+            int k = way switch
+            {
+                5 => 10,
+                6 => 100,
+                7 => 250,
+                8 => 500,
+                _ => Messages,
+            };
+            long length = 0;
+            for (int round = 0; round < rounds; round++)
+            {
+                BenchMessages generated = (round & 1) == 0 ? _generatedEn : _generatedJa;
+                HandMessages hand = (round & 1) == 0 ? _handEn : _handJa;
+                for (int i = 0; i < Messages; i++)
+                {
+                    length += way switch
+                    {
+                        0 => BenchMessageReader.Read(generated, i).Length,
+                        1 => _members[i](generated).Length,
+                        2 => hand.Message(i).Length,
+                        3 => BenchMessageReader.Read(generated, 0).Length,
+                        4 => _first(generated).Length,
+                        9 => BenchMessageReader.Read(generated, _shuffled[i]).Length,
+                        10 => _members[_shuffled[i]](generated).Length,
+                        _ => BenchMessageReader.Read(generated, i % k).Length,
+                    };
+                }
+            }
+
+            return length;
+        }
+    }
+
+    // How a leaf of messages-switch reads its message (--reader).
+    private enum Reader
+    {
+        // The generated member through BenchMessageReader.Read's switch on the index.
+        Switch,
+
+        // The generated member through a delegate chosen once when the leaf is made (BenchMessageReader.MemberOf).
+        Delegate,
+
+        // The hand-written stand-in of the design PR's measurement: one virtual method that reads an array.
+        Array,
+    }
+
+    // The hand-written dictionary that the design PR measured before the generator was written (commit 6f908c0's BenchStrings): an
+    // abstract base whose one virtual method reads the template's array, a ja class that reads its own, and one object for each
+    // table through Use(), so that messages-switch --reader array compares the generated shape with it in one binary.
+    private abstract class HandMessages
+    {
+        private static readonly string[] EnTexts = Make(static i => $"Message {i} of the dictionary");
+        private static readonly string[] JaTexts = Make(static i => $"辞書のメッセージ {i}");
+        private static readonly ConditionalWeakTable<IReadOnlySignal<LocaleData>, IReadOnlySignal<HandMessages>> Signals = new();
+        private static readonly ConditionalWeakTable<LocaleData, HandMessages> Objects = new();
+
+        public static IReadOnlySignal<HandMessages> Use() =>
+            Signals.GetValue(Localization.Data.Use(), static tables => Computed.Create(() => For(tables.Get())));
+
+        public virtual string Message(int index) => EnTexts[index];
+
+        private static HandMessages For(LocaleData tables) =>
+            Objects.GetValue(tables, static t => t.Locale.Language == "ja" ? new HandMessagesJa() : new HandMessagesEn());
+
         private static string[] Make(Func<int, string> text)
         {
             var texts = new string[Messages];
@@ -542,17 +802,11 @@ internal static class MessagesCost
             return texts;
         }
 
-        // The template's object: it overrides nothing.
-        private sealed class BenchStringsEn(LocaleData tables) : BenchStrings(tables);
+        private sealed class HandMessagesEn : HandMessages;
 
-        // ja has the category other alone, so its plural has one text.
-        private sealed class BenchStringsJa(LocaleData tables) : BenchStrings(tables)
+        private sealed class HandMessagesJa : HandMessages
         {
             public override string Message(int index) => JaTexts[index];
-
-            public override string ItemCount(long count) => $"{Numbers.Of(count)} 個の項目";
-
-            public override void ItemCount(ref NodeTextWriter writer, long count) => writer.Write($"{Numbers.Of(count)} 個の項目");
         }
     }
 

@@ -1,0 +1,577 @@
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.Linq;
+using System.Text;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+
+namespace XylemUI.Generators;
+
+/// <summary>
+/// Writes the C# of a dictionary (design §4.11, "生成する API"): the abstract base, whose members return the template's texts, and a
+/// class for each locale that overrides what it translates, each in a file of its own (<c>MyApp.AppStrings.g.cs</c>,
+/// <c>MyApp.AppStrings.Ja.g.cs</c>).
+/// </summary>
+internal static class MessagesWriter
+{
+    private const string Generated = "[global::System.CodeDom.Compiler.GeneratedCode(\"XylemUI.Generators\", \"1\")]";
+    private const string LocaleData = "global::XylemUI.LocaleData";
+    private const string Locale = "global::XylemUI.Locale";
+    private const string Writer = "global::XylemUI.NodeTextWriter";
+    private const string WriteCall = "global::XylemUI.NodeTextWriterExtensions.Write";
+
+    /// <summary>
+    /// Adds the files of a dictionary to the compilation.
+    /// </summary>
+    /// <param name="output">Where the files go.</param>
+    /// <param name="dictionary">The dictionary.</param>
+    public static void Write(SourceProductionContext output, MessageDictionary dictionary)
+    {
+        string hint = dictionary.Namespace is null ? dictionary.Name : dictionary.Namespace + "." + dictionary.Name;
+        output.AddSource(hint + ".g.cs", Base(dictionary));
+        foreach (Bundle bundle in dictionary.Bundles)
+        {
+            output.AddSource(hint + "." + bundle.Locale.Name + ".g.cs", Subclass(dictionary, bundle));
+        }
+    }
+
+    private static string Base(MessageDictionary dictionary)
+    {
+        string name = dictionary.Name;
+        var text = new StringBuilder();
+        Open(text, dictionary);
+        Line(text, 1, "/// <summary>");
+        string summary =
+            "/// The messages of the dictionary <c>" + name + "</c>, in the template's locale <c>" + dictionary.Template.Locale.Tag + "</c>";
+        Line(text, 1, summary + " (XylemUI.Generators).");
+        Line(text, 1, "/// A locale's class overrides what it translates; <see cref=\"Use\"/> returns the object of the resolved locale's tables.");
+        Line(text, 1, "/// </summary>");
+        Line(text, 1, Generated);
+        Line(text, 1, "public abstract partial class " + name);
+        Line(text, 1, "{");
+
+        // The private names start with a lower-case letter: a key's member name starts with an upper-case one, so none can be the same.
+        string signal = "global::XylemUI.IReadOnlySignal<" + name + ">";
+        string signals =
+            "global::System.Runtime.CompilerServices.ConditionalWeakTable<global::XylemUI.IReadOnlySignal<" + LocaleData + ">, " + signal + ">";
+        Line(text, 2, "private static readonly " + signals + " signals = new();");
+        Line(
+            text,
+            2,
+            "private static readonly global::System.Runtime.CompilerServices.ConditionalWeakTable<" + LocaleData + ", " + name + "> objects = new();"
+        );
+        Line(text, 0, string.Empty);
+        Line(text, 2, "/// <summary>");
+        Line(text, 2, "/// Initializes a new instance of the <see cref=\"" + name + "\"/> class with the tables its numbers are written with.");
+        Line(text, 2, "/// </summary>");
+        Line(text, 2, "/// <param name=\"tables\">The tables of the locale the object is for.</param>");
+        Line(text, 2, "protected " + name + "(" + LocaleData + " tables)");
+        Line(text, 2, "{");
+        Line(text, 3, "global::System.ArgumentNullException.ThrowIfNull(tables);");
+        Line(text, 3, "Tables = tables;");
+        Line(text, 2, "}");
+        Line(text, 0, string.Empty);
+        Line(text, 2, "/// <summary>");
+        Line(
+            text,
+            2,
+            "/// Gets the locales of the dictionary's ARB files, the template's first, as tables of <see cref=\"global::XylemUI.CldrLocales\"/>: give"
+        );
+        Line(text, 2, "/// them to <c>WindowOptions.SupportedLocales</c>.");
+        Line(text, 2, "/// </summary>");
+        Line(
+            text,
+            2,
+            "public static global::System.Collections.Generic.IReadOnlyList<" + LocaleData + "> SupportedLocales => supportedLocales.Value;"
+        );
+        Line(text, 0, string.Empty);
+        Line(text, 2, "/// <summary>");
+        Line(text, 2, "/// Gets the tables the object writes its numbers with: those of the locale it was made for.");
+        Line(text, 2, "/// </summary>");
+        Line(text, 2, "protected " + LocaleData + " Tables { get; }");
+        Line(text, 0, string.Empty);
+        Line(text, 2, "/// <summary>");
+        Line(
+            text,
+            2,
+            "/// Returns the object of the tables under <see cref=\"global::XylemUI.Localization.Data\"/>, as a signal that changes with them: the"
+        );
+        Line(text, 2, "/// messages of the locale's region, script, or language, and of the template for a locale the dictionary does not have.");
+        Line(text, 2, "/// </summary>");
+        Line(text, 2, "/// <returns>The signal; the same one for the same signal of tables, and the same object for the same tables.</returns>");
+        Line(
+            text,
+            2,
+            "/// <exception cref=\"global::System.InvalidOperationException\">No tables are provided, or the calling thread is not the UI thread.</exception>"
+        );
+        Line(text, 2, "[global::XylemUI.UiThreadOnly]");
+        Line(text, 2, "public static " + signal + " Use() =>");
+        Line(
+            text,
+            3,
+            "signals.GetValue(global::XylemUI.Localization.Data.Use(), static tables => global::XylemUI.Computed.Create(() => objectOf(tables.Get())));"
+        );
+        Line(text, 0, string.Empty);
+        Line(text, 2, "/// <summary>");
+        Line(
+            text,
+            2,
+            "/// Returns the keys that the ARB file of a locale lists in <c>@@x-xylem-untranslated</c>, in the file's order: the messages it falls"
+        );
+        Line(text, 2, "/// back to the template's text for on purpose. The file is the one <see cref=\"Use\"/> takes the locale's messages from.");
+        Line(text, 2, "/// </summary>");
+        Line(text, 2, "/// <param name=\"locale\">The locale.</param>");
+        Line(text, 2, "/// <returns>The keys; empty when the file lists none.</returns>");
+        Line(text, 2, "public static global::System.Collections.Generic.IReadOnlyList<string> UntranslatedFor(" + Locale + " locale) =>");
+        Line(text, 3, "bundleOf(locale) switch");
+        Line(text, 3, "{");
+        for (int i = 0; i < dictionary.Bundles.Count; i++)
+        {
+            if (dictionary.Bundles[i].File.Untranslated is { Values.Count: > 0 } && !ReferenceEquals(dictionary.Bundles[i], dictionary.Template))
+            {
+                Line(text, 4, Number(i) + " => untranslatedKeys.Bundle" + Number(i) + ",");
+            }
+        }
+
+        Line(text, 4, "_ => global::System.Array.Empty<string>(),");
+        Line(text, 3, "};");
+        foreach (MessageDefinition message in dictionary.Messages)
+        {
+            Line(text, 0, string.Empty);
+            Member(text, message, message.Parts, "virtual");
+        }
+
+        Line(text, 0, string.Empty);
+        Line(text, 2, "private static " + name + " objectOf(" + LocaleData + " tables) => objects.GetValue(tables, static t => create(t));");
+        Line(text, 0, string.Empty);
+        Line(text, 2, "private static " + name + " create(" + LocaleData + " tables) =>");
+        Line(text, 3, "bundleOf(tables.Locale) switch");
+        Line(text, 3, "{");
+        int template = dictionary.Bundles.IndexOf(dictionary.Template);
+        for (int i = 0; i < dictionary.Bundles.Count; i++)
+        {
+            if (i != template)
+            {
+                Line(text, 4, Number(i) + " => new " + ClassOf(dictionary, dictionary.Bundles[i]) + "(tables),");
+            }
+        }
+
+        Line(text, 4, "_ => new " + ClassOf(dictionary, dictionary.Template) + "(tables),");
+        Line(text, 3, "};");
+        Line(text, 0, string.Empty);
+        BundleOf(text, dictionary, template);
+        Line(text, 0, string.Empty);
+        SupportedList(text, dictionary);
+        UntranslatedLists(text, dictionary);
+        Line(text, 1, "}");
+        return text.ToString();
+    }
+
+    // The search of a locale's bundle (design §4.11, "束を探す順"): the locale with its likely script, then its region, its script, its
+    // language, and the template. A bundle's locale is compared with its own likely script, as the generator found it.
+    private static void BundleOf(StringBuilder text, MessageDictionary dictionary, int template)
+    {
+        Line(text, 2, "private static int bundleOf(" + Locale + " locale)");
+        Line(text, 2, "{");
+        Line(text, 3, Locale + " likely = locale.WithLikelyScript();");
+        Line(text, 3, "string language = likely.Language;");
+        Line(text, 3, "string? script = likely.Script;");
+        Line(text, 3, "string? region = likely.Region;");
+        var steps = new List<(int Index, string Condition)>();
+        for (int i = 0; i < dictionary.Bundles.Count; i++)
+        {
+            Bundle bundle = dictionary.Bundles[i];
+            if (bundle.IsRegion)
+            {
+                steps.Add(
+                    (
+                        i,
+                        "language == "
+                            + Quote(bundle.Key.Language)
+                            + " && script == "
+                            + QuoteOrNull(bundle.Key.Script)
+                            + " && region == "
+                            + Quote(bundle.Key.Region!)
+                    )
+                );
+            }
+        }
+
+        for (int i = 0; i < dictionary.Bundles.Count; i++)
+        {
+            Bundle bundle = dictionary.Bundles[i];
+            if (!bundle.IsRegion && !bundle.IsLanguage)
+            {
+                steps.Add((i, "language == " + Quote(bundle.Key.Language) + " && script == " + Quote(bundle.Key.Script!)));
+            }
+        }
+
+        for (int i = 0; i < dictionary.Bundles.Count; i++)
+        {
+            Bundle bundle = dictionary.Bundles[i];
+            if (bundle.IsLanguage)
+            {
+                steps.Add((i, "language == " + Quote(bundle.Locale.Language)));
+            }
+        }
+
+        foreach ((int index, string condition) in steps)
+        {
+            Line(text, 3, "if (" + condition + ")");
+            Line(text, 3, "{");
+            Line(text, 4, "return " + Number(index) + ";");
+            Line(text, 3, "}");
+            Line(text, 0, string.Empty);
+        }
+
+        Line(text, 3, "return " + Number(template) + ";");
+        Line(text, 2, "}");
+    }
+
+    // The list of SupportedLocales, in a class of its own so that the tables stay in a NativeAOT binary only when it is read. A locale
+    // whose entry of CldrLocales has another tag keeps its own under the entry's tables, so that a window that resolves to it finds
+    // its bundle; one no entry fits takes the root's tables.
+    private static void SupportedList(StringBuilder text, MessageDictionary dictionary)
+    {
+        Line(text, 2, "private static class supportedLocales");
+        Line(text, 2, "{");
+        Line(text, 3, "public static readonly global::System.Collections.ObjectModel.ReadOnlyCollection<" + LocaleData + "> Value = new(");
+        Line(text, 4, "new " + LocaleData + "[]");
+        Line(text, 4, "{");
+        IEnumerable<Bundle> ordered = new[] { dictionary.Template }.Concat(
+            dictionary.Bundles.Where(b => !ReferenceEquals(b, dictionary.Template)).OrderBy(static b => b.Locale.Tag, StringComparer.Ordinal)
+        );
+        foreach (Bundle bundle in ordered)
+        {
+            string tables;
+            if (bundle.Entry < 0)
+            {
+                tables = LocaleData + ".Root.WithLocale(" + Locale + ".Parse(" + Quote(bundle.Locale.Tag) + "))";
+            }
+            else
+            {
+                tables = "global::XylemUI.CldrLocales." + CldrLocaleTable.Names[bundle.Entry];
+                if (CldrLocaleTable.Tags[bundle.Entry] != bundle.Locale.Tag)
+                {
+                    tables += ".WithLocale(" + Locale + ".Parse(" + Quote(bundle.Locale.Tag) + "))";
+                }
+            }
+
+            Line(text, 5, tables + ",");
+        }
+
+        Line(text, 4, "}");
+        Line(text, 3, ");");
+        Line(text, 2, "}");
+    }
+
+    // The lists of UntranslatedFor, in a class of their own so that they stay in a NativeAOT binary only when it is called.
+    private static void UntranslatedLists(StringBuilder text, MessageDictionary dictionary)
+    {
+        var lines = new List<string>();
+        for (int i = 0; i < dictionary.Bundles.Count; i++)
+        {
+            Bundle bundle = dictionary.Bundles[i];
+            if (bundle.File.Untranslated is { Values.Count: > 0 } list && !ReferenceEquals(bundle, dictionary.Template))
+            {
+                lines.Add(
+                    "public static readonly global::System.Collections.ObjectModel.ReadOnlyCollection<string> Bundle"
+                        + Number(i)
+                        + " = new(new string[] { "
+                        + string.Join(", ", list.Values.Select(Quote))
+                        + " });"
+                );
+            }
+        }
+
+        if (lines.Count == 0)
+        {
+            return;
+        }
+
+        Line(text, 0, string.Empty);
+        Line(text, 2, "private static class untranslatedKeys");
+        Line(text, 2, "{");
+        foreach (string line in lines)
+        {
+            Line(text, 3, line);
+        }
+
+        Line(text, 2, "}");
+    }
+
+    private static string Subclass(MessageDictionary dictionary, Bundle bundle)
+    {
+        string name = ClassOf(dictionary, bundle);
+        string parent = bundle.Parent is null ? dictionary.Name : ClassOf(dictionary, bundle.Parent);
+        var text = new StringBuilder();
+        Open(text, dictionary);
+        Line(text, 1, "/// <summary>");
+        Line(
+            text,
+            1,
+            "/// The messages of the locale <c>" + bundle.Locale.Tag + "</c> of the dictionary <c>" + dictionary.Name + "</c> (XylemUI.Generators)."
+        );
+        Line(text, 1, "/// </summary>");
+        Line(text, 1, Generated);
+        string header =
+            "internal " + (bundle.HasChildren ? string.Empty : "sealed ") + "class " + name + "(" + LocaleData + " tables) : " + parent + "(tables)";
+
+        // The template's messages are the base's own; a template of a region or a script derives from its language, and overrides
+        // every message back.
+        bool own = !ReferenceEquals(bundle, dictionary.Template) || bundle.Parent is not null;
+        var overrides = new List<(MessageDefinition Message, List<MessagePart> Parts)>();
+        foreach (MessageDefinition message in dictionary.Messages)
+        {
+            if (ReferenceEquals(bundle, dictionary.Template))
+            {
+                if (own)
+                {
+                    overrides.Add((message, message.Parts));
+                }
+            }
+            else if (bundle.Translations.TryGetValue(message.Key, out List<MessagePart>? parts))
+            {
+                overrides.Add((message, parts));
+            }
+        }
+
+        if (overrides.Count == 0)
+        {
+            Line(text, 1, header + ";");
+        }
+        else
+        {
+            Line(text, 1, header);
+            Line(text, 1, "{");
+            for (int i = 0; i < overrides.Count; i++)
+            {
+                if (i > 0)
+                {
+                    Line(text, 0, string.Empty);
+                }
+
+                Member(text, overrides[i].Message, overrides[i].Parts, "override");
+            }
+
+            Line(text, 1, "}");
+        }
+
+        return text.ToString();
+    }
+
+    // The members of a message: a property for one with no parameter; else a method that makes a string, and one of the same name
+    // that writes into a text node's writer, with the writer first (design §4.11, "書き手の版の名前").
+    private static void Member(StringBuilder text, MessageDefinition message, List<MessagePart> parts, string modifier)
+    {
+        bool isBase = modifier == "virtual";
+        if (message.Parameters.Count == 0)
+        {
+            if (isBase)
+            {
+                Summary(text, message);
+            }
+            else
+            {
+                Line(text, 2, "/// <inheritdoc/>");
+            }
+
+            string constant = Quote(string.Concat(parts.OfType<TextPart>().Select(static p => p.Text)));
+            Line(text, 2, "public " + modifier + " string " + message.Member + " => " + constant + ";");
+            return;
+        }
+
+        var used = new HashSet<string>(message.Parameters.Select(static p => p.Name), StringComparer.Ordinal);
+        string builder = Unique("text", used);
+        string writer = Unique("writer", used);
+        string parameters = string.Join(", ", message.Parameters.Select(static p => p.Type.Type + " " + Identifier(p.Name)));
+        if (isBase)
+        {
+            Summary(text, message);
+            Parameters(text, message);
+            Line(text, 2, "/// <returns>The text.</returns>");
+        }
+        else
+        {
+            Line(text, 2, "/// <inheritdoc/>");
+        }
+
+        Line(text, 2, "public " + modifier + " string " + message.Member + "(" + parameters + ")");
+        Line(text, 2, "{");
+        (int literal, int formatted) = Counts(parts);
+        string handler = "global::System.Runtime.CompilerServices.DefaultInterpolatedStringHandler";
+        Line(text, 3, "var " + builder + " = new " + handler + "(" + Number(literal) + ", " + Number(formatted) + ");");
+        Statements(text, 3, parts, message, new Sink(builder, IsString: true));
+        Line(text, 3, "return " + builder + ".ToStringAndClear();");
+        Line(text, 2, "}");
+        Line(text, 0, string.Empty);
+        if (isBase)
+        {
+            Summary(text, message);
+            Line(text, 2, "/// <param name=\"" + writer + "\">The writer of the text node.</param>");
+            Parameters(text, message);
+        }
+        else
+        {
+            Line(text, 2, "/// <inheritdoc/>");
+        }
+
+        Line(text, 2, "public " + modifier + " void " + message.Member + "(ref " + Writer + " " + writer + ", " + parameters + ")");
+        Line(text, 2, "{");
+        Statements(text, 3, parts, message, new Sink(writer, IsString: false));
+        Line(text, 2, "}");
+    }
+
+    private static void Statements(StringBuilder text, int depth, List<MessagePart> parts, MessageDefinition message, Sink sink)
+    {
+        foreach (MessagePart part in parts)
+        {
+            switch (part)
+            {
+                case TextPart literal:
+                    string written = sink.IsString
+                        ? sink.Name + ".AppendLiteral(" + Quote(literal.Text) + ");"
+                        : WriteCall + "(ref " + sink.Name + ", " + Quote(literal.Text) + ");";
+                    Line(text, depth, written);
+                    break;
+                case ArgumentPart argument:
+                    MessageParameter parameter = message.Parameters.First(p => p.Name == argument.Name);
+                    string value = Identifier(parameter.Name);
+                    if (parameter.Type.IsNumber)
+                    {
+                        // A number with no format is written with the locale's decimal format (design §4.11, "書式を書かない数の差し込み").
+                        value = "this.Tables.DecimalFormat.Of(" + value + ")";
+                    }
+
+                    Line(
+                        text,
+                        depth,
+                        sink.IsString ? sink.Name + ".AppendFormatted(" + value + ");" : WriteCall + "(ref " + sink.Name + ", " + value + ");"
+                    );
+                    break;
+                case SelectPart select:
+                    Line(text, depth, "switch (" + Identifier(select.Name) + ")");
+                    Line(text, depth, "{");
+                    foreach (SelectCase item in select.Cases.Where(static c => c.Selector != "other"))
+                    {
+                        Line(text, depth + 1, "case " + Quote(item.Selector) + ":");
+                        Statements(text, depth + 2, item.Message, message, sink);
+                        Line(text, depth + 2, "break;");
+                    }
+
+                    Line(text, depth + 1, "default:");
+                    Statements(text, depth + 2, select.Cases.First(static c => c.Selector == "other").Message, message, sink);
+                    Line(text, depth + 2, "break;");
+                    Line(text, depth, "}");
+                    break;
+            }
+        }
+    }
+
+    // The lengths a string handler starts with: the characters of every literal, and the number of values, across all branches.
+    private static (int Literal, int Formatted) Counts(List<MessagePart> parts)
+    {
+        int literal = 0;
+        int formatted = 0;
+        foreach (MessagePart part in parts)
+        {
+            switch (part)
+            {
+                case TextPart text:
+                    literal += text.Text.Length;
+                    break;
+                case ArgumentPart:
+                    formatted++;
+                    break;
+                case SelectPart select:
+                    foreach (SelectCase item in select.Cases)
+                    {
+                        (int l, int f) = Counts(item.Message);
+                        literal += l;
+                        formatted += f;
+                    }
+
+                    break;
+            }
+        }
+
+        return (literal, formatted);
+    }
+
+    private static void Summary(StringBuilder text, MessageDefinition message)
+    {
+        Line(text, 2, "/// <summary>");
+        Line(text, 2, "/// " + Xml(message.Description ?? message.Text));
+        Line(text, 2, "/// </summary>");
+    }
+
+    private static void Parameters(StringBuilder text, MessageDefinition message)
+    {
+        foreach (MessageParameter parameter in message.Parameters)
+        {
+            Line(text, 2, "/// <param name=\"" + parameter.Name + "\">The placeholder <c>" + parameter.Name + "</c>.</param>");
+        }
+    }
+
+    private static void Open(StringBuilder text, MessageDictionary dictionary)
+    {
+        Line(text, 0, "// <auto-generated/>");
+        Line(text, 0, "#nullable enable");
+        Line(text, 0, string.Empty);
+        if (dictionary.Namespace is not null)
+        {
+            Line(text, 0, "namespace " + dictionary.Namespace + ";");
+            Line(text, 0, string.Empty);
+        }
+    }
+
+    private static string ClassOf(MessageDictionary dictionary, Bundle bundle) => dictionary.Name + bundle.Locale.Name;
+
+    // A name that no parameter has: the name, or the name with a number after it.
+    private static string Unique(string name, HashSet<string> used)
+    {
+        string unique = name;
+        for (int i = 1; used.Contains(unique); i++)
+        {
+            unique = name + Number(i);
+        }
+
+        return unique;
+    }
+
+    // A placeholder's name as a parameter's: with an @ when it is a keyword.
+    private static string Identifier(string name) => SyntaxFacts.GetKeywordKind(name) == SyntaxKind.None ? name : "@" + name;
+
+    private static string Quote(string value) => SymbolDisplay.FormatLiteral(value, quote: true);
+
+    private static string QuoteOrNull(string? value) => value is null ? "null" : Quote(value);
+
+    private static string Number(int value) => value.ToString(CultureInfo.InvariantCulture);
+
+    // A text for a line of an XML doc comment: the characters C# ends a line at become spaces.
+    private static string Xml(string value) =>
+        value
+            .Replace("&", "&amp;")
+            .Replace("<", "&lt;")
+            .Replace(">", "&gt;")
+            .Replace("\r", " ")
+            .Replace("\n", " ")
+            .Replace("\u0085", " ")
+            .Replace("\u2028", " ")
+            .Replace("\u2029", " ");
+
+    // A file-scoped namespace leaves the members one level less deep; the depths here are those of a block-scoped one, less one.
+    private static void Line(StringBuilder text, int depth, string line)
+    {
+        if (line.Length > 0)
+        {
+            _ = text.Append(' ', Math.Max(0, depth - 1) * 4);
+        }
+
+        _ = text.Append(line).Append('\n');
+    }
+
+    // Where a member's statements write: a string handler, or a text node's writer.
+    private readonly record struct Sink(string Name, bool IsString);
+}
