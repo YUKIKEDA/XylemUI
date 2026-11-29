@@ -89,6 +89,9 @@
 //                              design §4.11 "決める前に測ること" 1, MessagesCost.cs); --same-text: each leaf reads its message
 //                              and shows the template's text in a language of its own, so a switch lays out no text;
 //                              --reader switch|delegate|array: how a leaf reads its message (MessagesCost.cs)
+//   message-reads <way> <n>    no window: the tree of messages-switch, then n rounds of 1,000 reads of the way (switch, delegate,
+//                              array, switch_one, delegate_one, switch_k10 to switch_k500, switch_shuffled, delegate_shuffled)
+//                              and nothing else, for a counter of hardware events (row LC3, MessagesCost.cs)
 //   messages-plural            no window, the same tree: 1 and 100 text leaves of a plural message whose count changes in every
 //                              frame, written as a string and through a NodeTextWriter: the frames' time and bytes, and the
 //                              frames that allocated with the collections across them, from the counts 1,000 and 3,000 (row
@@ -258,6 +261,7 @@ return scenario switch
         reader: Array.IndexOf(args, "--reader") is int readerAt and >= 0 && readerAt + 1 < args.Length ? args[readerAt + 1] : "switch"
     ),
     "messages-plural" => MessagesCost.Plural(),
+    "message-reads" => MessagesCost.Reads(args.Length > 1 ? args[1] : "switch", Number(2, 1_000)),
     "rich-text" => RichTextCost.Run(args.Length > 1 ? args[1] : null),
     "inline-objects" => InlineCost.Run(args.Length > 1 ? args[1] : null),
     "shapes" => ShapeGallery.Run(),

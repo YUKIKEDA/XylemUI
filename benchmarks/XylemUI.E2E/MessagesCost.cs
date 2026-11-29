@@ -148,6 +148,15 @@ internal static class MessagesCost
         }
     }
 
+    // message-reads <way> <rounds>: the scene's tree, then the read loop of one way alone, for a counter of hardware events.
+    public static int Reads(string way, int rounds)
+    {
+        UiThread.Initialize();
+        using var scene = new SwitchScene(sameText: true, Reader.Switch);
+        Console.WriteLine(scene.RunReads(way, rounds));
+        return 0;
+    }
+
     public static int Plural()
     {
         UiThread.Initialize();
@@ -358,85 +367,43 @@ internal static class MessagesCost
         public void MeasureReads(Report report)
         {
             const int Rounds = 200;
-            _window.Tables.Set(CldrLocales.En);
-            (BenchMessages generatedEn, HandMessages handEn) = (_generated!.Get(), _hand!.Get());
-            _window.Tables.Set(CldrLocales.Ja);
-            (BenchMessages generatedJa, HandMessages handJa) = (_generated.Get(), _hand.Get());
-            var members = new Func<BenchMessages, string>[Messages];
-            for (int i = 0; i < Messages; i++)
-            {
-                members[i] = BenchMessageReader.MemberOf(i);
-            }
-
+            ReadLoop loop = Reads();
             long length = 0;
-
-            // switch_one and delegate_one read message 0 at every index through the same switch and through delegates that are all
-            // message 0's: the same code, with one target at each indirect jump and call in place of 1,000. switch_kK reads the
-            // messages 0 to K - 1 over and over (1,000 reads a round), so that the targets and the code they run grow with K.
-            // switch_shuffled and delegate_shuffled read the 1,000 messages in one fixed shuffled order in place of 0 to 999: the
-            // same targets and code, in an order a predictor cannot follow from the one before.
-            string[] ways =
-            [
-                "switch",
-                "delegate",
-                "array",
-                "switch_one",
-                "delegate_one",
-                "switch_k10",
-                "switch_k100",
-                "switch_k250",
-                "switch_k500",
-                "switch_shuffled",
-                "delegate_shuffled",
-            ];
-            int[] shuffled = new int[Messages];
-            for (int i = 0; i < Messages; i++)
+            for (int pass = 0; pass < 2 * ReadLoop.Ways.Length; pass++)
             {
-                shuffled[i] = i;
-            }
-
-            new Random(1021).Shuffle(shuffled);
-            Func<BenchMessages, string> first = BenchMessageReader.MemberOf(0);
-            for (int pass = 0; pass < 2 * ways.Length; pass++)
-            {
-                int way = pass % ways.Length;
-                int k = way switch
-                {
-                    5 => 10,
-                    6 => 100,
-                    7 => 250,
-                    8 => 500,
-                    _ => Messages,
-                };
+                int way = pass % ReadLoop.Ways.Length;
                 long start = Stopwatch.GetTimestamp();
-                for (int round = 0; round < Rounds; round++)
-                {
-                    BenchMessages generated = (round & 1) == 0 ? generatedEn : generatedJa;
-                    HandMessages hand = (round & 1) == 0 ? handEn : handJa;
-                    for (int i = 0; i < Messages; i++)
-                    {
-                        length += way switch
-                        {
-                            0 => BenchMessageReader.Read(generated, i).Length,
-                            1 => members[i](generated).Length,
-                            2 => hand.Message(i).Length,
-                            3 => BenchMessageReader.Read(generated, 0).Length,
-                            4 => first(generated).Length,
-                            9 => BenchMessageReader.Read(generated, shuffled[i]).Length,
-                            10 => members[shuffled[i]](generated).Length,
-                            _ => BenchMessageReader.Read(generated, i % k).Length,
-                        };
-                    }
-                }
-
+                length += loop.Run(way, Rounds);
                 double nanoseconds = Stopwatch.GetElapsedTime(start).TotalNanoseconds / (Rounds * (double)Messages);
-                if (pass >= ways.Length)
+                if (pass >= ReadLoop.Ways.Length)
                 {
-                    report.Number("read_ns_" + ways[way], nanoseconds);
+                    report.Number("read_ns_" + ReadLoop.Ways[way], nanoseconds);
                 }
             }
 
             report.Number("read_loop_chars", length);
+        }
+
+        // The read loop of one way alone, for message-reads: what a profiler or a counter of hardware events samples.
+        public long RunReads(string way, int rounds)
+        {
+            int index = Array.IndexOf(ReadLoop.Ways, way);
+            if (index < 0)
+            {
+                throw new ArgumentException($"The way '{way}' is not one of {string.Join(", ", ReadLoop.Ways)}.", nameof(way));
+            }
+
+            return Reads().Run(index, rounds);
+        }
+
+        // The objects of en and ja of both dictionaries, read from the scene's signals.
+        private ReadLoop Reads()
+        {
+            _window.Tables.Set(CldrLocales.En);
+            (BenchMessages generatedEn, HandMessages handEn) = (_generated!.Get(), _hand!.Get());
+            _window.Tables.Set(CldrLocales.Ja);
+            (BenchMessages generatedJa, HandMessages handJa) = (_generated.Get(), _hand.Get());
+            return new ReadLoop(generatedEn, generatedJa, handEn, handJa);
         }
 
         public void Dispose() => _window.Dispose();
@@ -711,6 +678,85 @@ internal static class MessagesCost
             public override string ItemCount(long count) => $"{Numbers.Of(count)} 個の項目";
 
             public override void ItemCount(ref NodeTextWriter writer, long count) => writer.Write($"{Numbers.Of(count)} 個の項目");
+        }
+    }
+
+    // The reads alone, outside any frame and with no signal read: rounds of 1,000 reads, of the en object and the ja object in turn.
+    // switch_one and delegate_one read message 0 at every index through the same switch and through delegates that are all message
+    // 0's: the same code, with one target at each indirect jump and call in place of 1,000. switch_kK reads the messages 0 to K - 1
+    // over and over (1,000 reads a round), so that the targets and the code they run grow with K. switch_shuffled and
+    // delegate_shuffled read the 1,000 messages in one fixed shuffled order in place of 0 to 999: the same targets and code, in an
+    // order a predictor cannot follow from the one before.
+    private sealed class ReadLoop
+    {
+        public static readonly string[] Ways =
+        [
+            "switch",
+            "delegate",
+            "array",
+            "switch_one",
+            "delegate_one",
+            "switch_k10",
+            "switch_k100",
+            "switch_k250",
+            "switch_k500",
+            "switch_shuffled",
+            "delegate_shuffled",
+        ];
+
+        private readonly BenchMessages _generatedEn;
+        private readonly BenchMessages _generatedJa;
+        private readonly HandMessages _handEn;
+        private readonly HandMessages _handJa;
+        private readonly Func<BenchMessages, string>[] _members = new Func<BenchMessages, string>[Messages];
+        private readonly int[] _shuffled = new int[Messages];
+        private readonly Func<BenchMessages, string> _first = BenchMessageReader.MemberOf(0);
+
+        public ReadLoop(BenchMessages generatedEn, BenchMessages generatedJa, HandMessages handEn, HandMessages handJa)
+        {
+            (_generatedEn, _generatedJa, _handEn, _handJa) = (generatedEn, generatedJa, handEn, handJa);
+            for (int i = 0; i < Messages; i++)
+            {
+                _members[i] = BenchMessageReader.MemberOf(i);
+                _shuffled[i] = i;
+            }
+
+            new Random(1021).Shuffle(_shuffled);
+        }
+
+        // The rounds of one way; the lengths are summed so that the reads are not taken out.
+        public long Run(int way, int rounds)
+        {
+            int k = way switch
+            {
+                5 => 10,
+                6 => 100,
+                7 => 250,
+                8 => 500,
+                _ => Messages,
+            };
+            long length = 0;
+            for (int round = 0; round < rounds; round++)
+            {
+                BenchMessages generated = (round & 1) == 0 ? _generatedEn : _generatedJa;
+                HandMessages hand = (round & 1) == 0 ? _handEn : _handJa;
+                for (int i = 0; i < Messages; i++)
+                {
+                    length += way switch
+                    {
+                        0 => BenchMessageReader.Read(generated, i).Length,
+                        1 => _members[i](generated).Length,
+                        2 => hand.Message(i).Length,
+                        3 => BenchMessageReader.Read(generated, 0).Length,
+                        4 => _first(generated).Length,
+                        9 => BenchMessageReader.Read(generated, _shuffled[i]).Length,
+                        10 => _members[_shuffled[i]](generated).Length,
+                        _ => BenchMessageReader.Read(generated, i % k).Length,
+                    };
+                }
+            }
+
+            return length;
         }
     }
 
