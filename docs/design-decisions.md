@@ -622,7 +622,7 @@ Rejected:
 
 ## タイトルバー（行 TB1）
 
-Decision（行 TB1。Grill の 1 巡目と 2 巡目でオーナーが決定、Issue #995。設計書 §6.0.2・§13.1・§13.2）:
+Decision（行 TB1。Grill の 1 巡目と 2 巡目、設計の PR #1012 の問い 1〜27 でオーナーが決定、Issue #995。設計書 §6.0.2・§13.1・§13.2）:
   窓ごとに `WindowOptions` で選び、既定は OS のタイトルバー。アプリの木が描き、Core の 4 つの領域の印（Drag・Minimize・Maximize・Close）で `WM_NCHITTEST` に答える。`WS_OVERLAPPEDWINDOW` のまま `WM_NCCALCSIZE` で上の辺を消す。
   `WM_NCHITTEST` のたびに、メッセージの点で最後の表示リストを試す。棒の右クリックのシステムメニューはホストが出す。Mica の窓だけを DirectComposition の premultiplied のスワップチェーンで描く。
 
@@ -636,6 +636,8 @@ Rejected:
   - 棒の右クリックのシステムメニューを `DefWindowProc` に任せる（2 巡目の 2。GPUI と 1 巡目の 5 の形。スパイクで、上の辺を消した `WS_OVERLAPPEDWINDOW` の窓では `DefWindowProc` がメニューを出さなかった）
   - すべての窓を今 DirectComposition のスワップチェーンに移す（2 巡目の 4。GPUI は DirectComposition が使える時は常に使う、`crates/gpui_windows/src/directx_renderer.rs` 135・174 行目。Mica を使わない窓では、Present から表示までの遅れ、起動の時間、メモリ、待てるスワップチェーンの時計（設計書 §2.11 の S7）への影響を測っていない。行 TB1 の Mica の PR で測ってから決める）
   - Mica の窓を今の不透明のスワップチェーン（`CreateSwapChainForHwnd`、`DXGI_ALPHA_MODE_UNSPECIFIED`）のまま描く（2 巡目の 4。どの比べた実装も使っていない。スパイクで、透明度を持たない描き方（GDI）では Mica の上の文字とボタンが読めなかった。アルファを持たない不透明のスワップチェーンも同じで、描いた画素の透明度を DWM に渡せない、とスパイクの記録の「設計への意味」は読む。D3D11 の flip のスワップチェーンでは試していない）
+  - 行 MW1 の実装を行 TB1 より先に入れる（設計の PR #1012 の問い 24、2026-11-29 にオーナーが決定）。§13.3 の「別の行にした機能のページはそれぞれの行で足す」を読めば、G1 は行 TB1 を待たず、順は決まらない。採らないのは、G1 が §13.1 の表の 12 の組をすべて見せ、ナビゲーションの組はタイトルバーを含むので、行 TB1 の部品を欠いた Gallery は Primitives と Theme.Fluent の完成点にならないためである。順は行 TB1 → 行 G1 → 行 MW1
+  - モーダルのポップアップが開いている間、棒の `Drag` だけを通す形と、今の歩きのまま棒とボタンを遮る形（設計の PR #1012 の問い 25）。OS のタイトルバーの窓では、窓の中のモーダルが開いていても OS の棒で窓を動かし、最小化し、閉じられるので、モーダルの背景に当たった時は窓の表示リストを試し直して、4 つの印を返す
 
 ---
 
