@@ -134,7 +134,7 @@ dotnet publish benchmarks/XylemUI.E2E -c Release -r win-x64 -o <dir>
 cmd /c start "" /b /wait /high /affinity 4 <dir>\XylemUI.E2E.exe theme-follow
 ```
 
-**条件:** 計測したコミットは `1b2d5a2`（このブランチ。`vendor/out` は main の `vendor/versions.lock` で作り直したもの）。2026-11-29、Windows 11（ビルド 26300）、Intel Core i5-13400F、NativeAOT の Release、論理プロセッサ 2 に固定、優先度は高。`.dev/scene-runs.ps1` で 3 回流し、各回の前に CPU の負荷が 3 回続けて 25% 未満になるのを待った。記録した負荷は 20%、23%、11% である。その時に CPU を使っていたのは、ほかのセッションのコンパイラ（`VBCSCompiler`）、ほかのプロジェクトの E2E（`HyperPlot.E2E`）、エディタとタスク マネージャーで、静かな PC ではない。各回の JSON は `th1-theme-follow/runs.jsonl` にある。値は 3 回の各 p50 の最小〜最大で、割り当てと数は 3 回とも同じだった。
+**条件:** 計測したコミットは `1b2d5a2`（このブランチ。`vendor/out` は main の `vendor/versions.lock` で作り直したもの）。2026-11-29、Windows 11（ビルド 26300）、Intel Core i5-13400F、NativeAOT の Release、論理プロセッサ 2 に固定、優先度は高。`.dev/scene-runs.ps1` で 3 回流し、各回の前に CPU の負荷が 3 回続けて 25% 未満になるのを待った。記録した負荷は 20%、23%、11% である。その時に CPU を使っていたのは、ほかのセッションのコンパイラ（`VBCSCompiler`）、ほかのプロジェクトの E2E、エディタとタスク マネージャーで、静かな PC ではない。各回の JSON は `th1-theme-follow/runs.jsonl` にある。値は 3 回の各 p50 の最小〜最大で、割り当てと数は 3 回とも同じだった。
 
 | 項目 | 時間（3 回の p50） | 変更の段（p50） | 割り当て |
 | --- | --- | --- | --- |
