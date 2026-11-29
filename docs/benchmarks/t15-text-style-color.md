@@ -46,7 +46,9 @@ dotnet run -c Release --project benchmarks/XylemUI.Benchmarks -- --filter * --ru
 
 NativeAOT の Release で `samples/Counter` を発行し、main の `5b6c5dd` と、レビューの直しの前の PR の head `71a685a` を比べた。`Counter.exe` はどちらも 5,478,400 B で、ILC のマップの差は +371 B だった。`TextStyle` の record の `Equals`（200 B）が消え、同じ大きさの `TextStyleKey` の `Equals` が入った。ほかは `TextStyleKey.Of` 132、`TextLeaf` の構築子 90、`Elements.DefaultTextStyle` 53、メタデータ 55 などである。色の欄を足しても、`TextStyle` の record のメンバーは増えていない。
 
-マージした head の `0f7651e`（レビューの直しの後）でも測り直した（#988 のレビューの任意の指摘）。`Counter.exe` は 5,478,400 B で変わらず、ILC のマップの差は +476 B だった。欄ごとの比べに変えたので、`TextStyleKey` の record の `Equals` は残らなくなり、`TextStyleKey.Same` の 225 B が入った。`WindowFrames.DrawNode` は +130 B で、描く関数に色を渡す変更の分である（レビューの前の head では +13 B で、残りは文字の葉の自分の色を先にした直しの分）。`TextLeaf.SetStyle` は −36 B だった。
+マージした head の `0f7651e`（レビューの直しの後）でも測り直した（#988 のレビューの任意の指摘）。ILC のマップの差は +476 B だった。
+
+**実行ファイルの大きさの直し（2026-11-29）:** 上の 5,478,400 B は、古い `vendor/out` の写し（AccessKit 0.23.1。測ったコミットの `vendor/versions.lock` は 0.23.2）で発行した値で、main のものでない。ILC のマップは管理されたコードだけを数えるので、マップの差（+371 B と +476 B）は変わらない。main の `vendor/versions.lock` で作り直した `vendor/out` で発行し直すと、`5b6c5dd` は 5,467,136 B、`0f7651e` は 5,467,648 B（+512 B）だった。欄ごとの比べに変えたので、`TextStyleKey` の record の `Equals` は残らなくなり、`TextStyleKey.Same` の 225 B が入った。`WindowFrames.DrawNode` は +130 B で、描く関数に色を渡す変更の分である（レビューの前の head では +13 B で、残りは文字の葉の自分の色を先にした直しの分）。`TextLeaf.SetStyle` は −36 B だった。
 
 **決めたこと:** 一度の比べ（`TextStyleKey.Compare`）にする。比べる所は `TextLeaf.SetStyle` の 1 か所で、変更の種類をそのまま印の種類（`ChangeKind.Font` か `ChangeKind.Color`）に使えるので、鍵と色を別々に比べ直さずに済む。NativeAOT で速さを決めたのは、比べる回数ではなく、欄を直に比べることだった。鍵を作って生成された `==` で比べる形は、今の `==` より遅い。行 TS1 の解き直しなどが鍵だけを置く `TextLeaf.SetStyle(TextStyleKey)` も、レビューで、生成された `==` をやめ、欄ごとの比べ（`TextStyleKey.Same`）にした。
 
