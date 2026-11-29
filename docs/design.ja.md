@@ -5263,6 +5263,8 @@ GPUドライバの不具合対応は「一度作れば終わり」ではなく�
 
 **S7（C# 版で検証済み、Issue #34）:** `XylemUI.Rendering.D3D11` の `D3D11Renderer` が、TerraFX の宣言で D3D11 / DXGI の COM vtable を直接呼び、ハードウェア（無ければ WARP）のデバイスと flip モデル（`FLIP_DISCARD`、2 バッファ）のスワップチェーンで FillRect を描いた。1 矩形は 1 インスタンスで、頂点シェーダが `SV_VertexID` から 4 隅を作る（頂点バッファは無い）。シェーダは実行時の `D3DCompile`（ビルド時のコンパイルは C0）。画素はバックバッファの readback で確かめた（JIT・NativeAOT）。COM の参照は `Dispose` と `Resize` の中で順に `Release` する。GPU との同期（Frame-in-flight と Event Query）は S8、デバイス消失は検出して `GpuDeviceLostException` を投げるだけで、作り直しは R1。`D3D11` という名前空間を自分で持つと TerraFX の `D3D11` クラスが隠れるので、`TerraFX.Interop.DirectX.D3D11` と書く。
 
+**Mica の窓のスワップチェーン（行 TB1、Issue #995 の Grill の 2 巡目でオーナーが決定）:** Mica の窓（22621 から。窓ごとに選ぶ口は §6.0.2 の推奨の `WindowOptions.Backdrop` で、オーナーの確認待ち）だけは、`CreateSwapChainForHwnd` でなく、DirectComposition の premultiplied のスワップチェーン（`CreateSwapChainForComposition`、`DXGI_ALPHA_MODE_PREMULTIPLIED`）で描き、透明で消す。ほかの窓は上の flip モデルの不透明のスワップチェーンのままである。すべての窓を移すかは、測ってから別に決める。作り方と測ることは §6.0.2「Mica の描き方」に書く。
+
 **失敗の後の後始末（S7 のレビューで追加）:** コンストラクタが途中で失敗したら（ウィンドウがすでにスワップチェーンを持っている、シェーダがコンパイルできない）、作ったものを解放してから投げる。`Resize` の `ResizeBuffers` が失敗すると（デバイス消失が典型）、レンダラはビューを持たないまま残る。`Draw` は `InvalidOperationException` を投げ、`Dispose` はすべての COM 参照を解放できる（R1 の作り直しの前提）。`DXGI_ERROR_DRIVER_INTERNAL_ERROR` もデバイス消失として扱う
 
 **作成にかかる時間（S7、M1a の起動時間の材料）:** NativeAOT・ハードウェアで `D3D11Renderer.Create` は 161〜167 ms。そのうち `D3D11CreateDevice` が 160〜175 ms（プロセスで最初の作成。別に測った値）で、実行時の `D3DCompile` は頂点 3.2 ms・ピクセル 1.3 ms（最初の呼び出し、DLL の読み込みを含む）。C0 でビルド時のコンパイルに替えて削れるのは数 ms で、起動時間の大部分はデバイスの作成
@@ -5401,7 +5403,9 @@ internal interface IPlatformApp : IDisposable
 
     // OS の窓・レンダラ・フレームの時計・IME・a11y の adapter を組にして作る。core の木を a11y が読む。窓は隠して作り、
     // IPlatformWindow.Show で見せる（Issue #907）。窓が開いている間にもう 1 つ開くと InvalidOperationException（2 つ目の窓は行 MW1）
-    IPlatformWindow OpenWindow(WindowCore core, string title, float width, float height);
+    // titleBar（実装の PR 1）と backdrop（PR 4）は行 TB1 で足す（§6.0.2）。窓を作る時に決まり、開いた後は変わらない。行 MW1 の WindowSpec がこの 2 つも持つ
+    // 型 TitleBarKind と WindowBackdrop は §6.0.2 の推奨（オーナーの確認待ち、問い 1・2）
+    IPlatformWindow OpenWindow(WindowCore core, string title, float width, float height, TitleBarKind titleBar, WindowBackdrop backdrop);
 
     int Run();                                // Quit まで、OS のメッセージ・取り出し・フレームを回す。戻り値は Quit の値
     void Quit(int exitCode);                  // UI スレッドから
@@ -5452,6 +5456,15 @@ internal interface IPlatformWindow : IDisposable
     void Show();          // 隠して作った窓を見せる。最初のフレームの Present と RootMounted の後に 1 回（作る順の 7、Issue #907）
     void RequestClose();
     void SetDarkTitleBar(bool dark);   // 題名の棒の明暗（§13.2「題名の棒」）。行 TH1 の 5 つ目の PR（#986）で足した
+
+    // 行 TB1 で足す（§6.0.2「変わる契約」）。窓の核が Connect で 1 回読み、WindowControls と WindowSurface に渡す
+    // どの欄も §6.0.2 の推奨（オーナーの確認待ち、問い 1・2・9・10・11）。UsesMica は実装の PR 4、ほかは PR 1
+    string Title { get; }                 // OpenWindow の title
+    TitleBarKind TitleBar { get; }        // OpenWindow の titleBar
+    bool UsesMica { get; }                // backdrop が Mica で、OS が Mica を描ける（22621 から）。描けなければ false
+    bool IsMaximized { get; }             // 今、最大化しているか。変わった時はホストが WindowCore.SetMaximized を呼ぶ
+    void Minimize();                      // 推奨（オーナーの確認待ち）: WM_SYSCOMMAND の SC_MINIMIZE を積む（§6.0.2「窓の操作」）
+    void ToggleMaximize();                // 同じ推奨: 最大化していれば SC_RESTORE、していなければ SC_MAXIMIZE を積む
 }
 
 // 窓の核: OS によらない窓の半分。本物の窓と HeadlessApp が使う（Core、internal sealed）
@@ -5481,6 +5494,12 @@ internal sealed class WindowCore : IDisposable
     public void Resize(Size size, float scale);   // 同期の描画（§2.11.1）。size は論理画素で、WindowFrames.Resize と同じ形。割るのは呼ぶ側
     public void TextRenderingChanged(TextRenderingParameters value);
     public void WindowClosed();
+
+    // 行 TB1 で足す（§6.0.2）。ホストが呼ぶ。HeadlessApp も同じものを呼ぶ
+    public WindowControls Controls { get; }                         // 根で置く窓の操作の口（Connect の後）。型は問い 9 の推奨（オーナーの確認待ち）
+    public WindowControlArea? HitTestWindowControl(int x, int y);   // WM_NCHITTEST の答え。クライアント領域の物理画素。null はクライアント領域
+    public void SetActive(bool active);                             // 活性化の知らせ。Input.SetActive を呼び、Controls.IsActive を書く
+    public void SetMaximized(bool maximized);                       // WM_SIZE の最大化と元に戻すで、同期の描画の前に呼ぶ
 }
 
 // ホストの登録（下の「ホストの選び方」）
@@ -5583,11 +5602,11 @@ E2E の場面とホスト（4b、Issue #933 でオーナーが決定）:
 
 | 機能                               | Windows                                              | macOS               | Linux(Wayland)                              | Linux(X11)                      |
 | ---------------------------------- | ---------------------------------------------------- | ------------------- | ------------------------------------------- | ------------------------------- |
-| カスタムタイトルバー               | Supported（§8.8のDWM API）                           | Supported           | Best effort（コンポジタ依存）               | Supported                       |
+| カスタムタイトルバー               | Supported（§6.0.2、行 TB1）                          | Supported           | Best effort（コンポジタ依存）               | Supported                       |
 | システムトレイ                     | Supported                                            | Supported           | Requires compositor support（§8.6）         | Supported                       |
 | ファイルダイアログ                 | Supported                                            | Supported           | Requires portal（xdg-desktop-portal）       | Best effort                     |
 | Fractional Scaling                 | Supported(Per-Monitor DPI v2)                        | N/A(2x固定)         | Supported(`wp_fractional_scale_v1`、§6.1.1) | Unsupported（整数スケールのみ） |
-| ウィンドウ背景 Mica                | Supported（Windows 11 22H2+、§13.2）。それ以前は単色 | Unsupported（単色） | Unsupported（単色）                         | Unsupported（単色）             |
+| ウィンドウ背景 Mica                | Supported（Windows 11 22H2+、§6.0.2・§13.2）。それ以前は単色 | Unsupported（単色） | Unsupported（単色）                         | Unsupported（単色）             |
 | 別ウィンドウのポップアップ（§7.3） | v1.0 で Supported                                    | v1.0（P06）         | v1.0（P04・P05）                            | v1.0（P04・P05）                |
 
 ### 6.0.1 複数ウィンドウ（行 MW1）
@@ -5661,6 +5680,8 @@ public sealed record WindowOptions(string Title = "XylemUI", float Width = 800, 
     public Func<IReadOnlyList<Locale>, IReadOnlyList<Locale>, Locale>? ResolveLocale { get; init; }
     public ScreenPoint? Position { get; init; }                        // MW1-h。クライアント領域でなく窓の左上。null は OS の既定（CW_USEDEFAULT）
     public WindowState State { get; init; } = WindowState.Normal;      // MW1-h
+    public TitleBarKind TitleBar { get; init; } = TitleBarKind.System; // 行 TB1（§6.0.2）。開いた後は変わらない。型は推奨（オーナーの確認待ち、問い 1）
+    public WindowBackdrop Backdrop { get; init; } = WindowBackdrop.Solid;   // 行 TB1（§6.0.2）。開いた後は変わらない。推奨（オーナーの確認待ち、問い 2）
 }
 
 public enum WindowState : byte { Normal, Maximized, Minimized, FullScreen }   // MW1-h。FullScreen は PR #921 でオーナーが決定
@@ -5717,6 +5738,8 @@ public sealed record OwnedWindowOptions(string Title = "", float Width = 400, fl
     public ScreenPoint? Position { get; init; }                     // MW1-h。null は持ち主の中央
     public Signal<WindowState>? State { get; init; }                // 両方向。開く時の値が初めの状態、null は Normal（PR #921 でオーナーが決定）
     public Action<WindowPlacement>? PlacementChanged { get; init; } // PR #921 でオーナーが決定。下の「窓の位置と状態」
+    public TitleBarKind TitleBar { get; init; } = TitleBarKind.System; // 行 TB1（§6.0.2）。行 TB1 が先なら、この型を入れる 3 つ目の PR が一緒に入れる。問い 1 の推奨
+    public WindowBackdrop Backdrop { get; init; } = WindowBackdrop.Solid;   // 同じ。問い 2 の推奨
 }
 ```
 
@@ -5876,7 +5899,7 @@ sequenceDiagram
 
 行 MW1 の実装の PR が、行 PL1 で入れた契約（§6.0 のコード）を次のように変える。どれも internal で、行 PL1 の 7 つの PR の後に入れる。行 PL1 の PR は変えない（PL1 は Windows の振る舞いを変えない約束で、2 つ目の `OpenWindow` を投げるまま終える）。
 
-- `IPlatformApp.OpenWindow(WindowCore core, WindowSpec spec, IPlatformWindow? owner)`: 窓が開いている間の 2 つ目を投げるのをやめる。窓は今どおり隠して作り、`IPlatformWindow.Show` で見せる（Issue #907 で `show` の引数を外した）。`WindowSpec` は題・論理画素の大きさ・位置（null なら一番上の窓は OS の既定、持ち主のある窓は持ち主の中央）・状態を持つ internal の値で、`WindowOptions` と `OwnedWindowOptions` から作る。`owner` が null でなければ、持ち主のある窓として作る（Win32 は持ち主の HWND を親に渡す）。行 MW1 の 1 つ目の PR
+- `IPlatformApp.OpenWindow(WindowCore core, WindowSpec spec, IPlatformWindow? owner)`: 窓が開いている間の 2 つ目を投げるのをやめる。窓は今どおり隠して作り、`IPlatformWindow.Show` で見せる（Issue #907 で `show` の引数を外した）。`WindowSpec` は題・論理画素の大きさ・位置（null なら一番上の窓は OS の既定、持ち主のある窓は持ち主の中央）・状態と、行 TB1 のタイトルバーと背景（§6.0.2 の推奨、オーナーの確認待ち。行 TB1 が先に入れば、その時の `OpenWindow` の 2 つの引数。行 MW1 が先なら、行 TB1 の PR 2 と PR 4 が足す）を持つ internal の値で、`WindowOptions` と `OwnedWindowOptions` から作る。`owner` が null でなければ、持ち主のある窓として作る（Win32 は持ち主の HWND を親に渡す）。行 MW1 の 1 つ目の PR
 - `IPlatformApp.WindowAt(Vector2 screenPoint)`（物理画素の画面の座標）: その点の一番上のアプリの窓の核を返し、無ければ null。Win32 は `WindowFromPoint` と `GetAncestor(GA_ROOT)` で引き、自分の窓の表で窓の核に直す。4 つ目の PR
 - `IPlatformWindow` に `Activate()`、`Destroy()`、`ClientToScreen(Vector2)`・`ScreenToClient(Vector2)`（物理画素）を足す。`RequestClose()` は、今どおり利用者の閉じる操作と同じ要求（`WM_CLOSE`）を出す。`Activate` と `Destroy` は 2 つ目の PR、座標の 2 つは 4 つ目の PR
 - `WindowCore` に `CloseRequested()`（ホストが `WM_CLOSE` で呼ぶ）を足し、`AppCore` に窓を登録する入口を足す。2 つ目の PR
@@ -5954,7 +5977,7 @@ public sealed class HeadlessWindow
 
 - ドッキング（パネルを浮いた窓にする、タブにまとめる、窓の外へ出す）: 行 DK1。行 MW1 は、DK1 が使う持ち主のある窓と窓をまたぐドラッグまでを入れる
 - 生きた部分木を窓の間で動かすこと: 行 RP1（部分木のつなぎ替え）。窓は窓ごとに `UiTree` を持つ（ノードのアリーナも木ごと）ので、窓をまたぐ移動は木をまたぐ移動であり、ノードの番号、フォーカス、ポインタのキャプチャ、IME の相手、a11y の節の ID、画像のキャッシュ（§5.0.4、木ごと）を、元の木から先の木へ移すことになる。どう移すかは RP1 の設計で決める。もう 1 つの形は、DK1 の浮いた窓を、持ち主の木の 2 つ目の根として別の HWND に描く形（行 P10 の別ウィンドウのポップアップと同じ）で、これなら移動は 1 つの木の中で済む。どちらにするかは RP1 と DK1 の Grill で決める。行 MW1 は、どちらも閉じないために、次を守る: Scope の木は `UiTree` に縛らない（今のとおり、§2.13「部品の関数が木を見つける方法」）、`Element` はどの木のノードかを持つ（同じ）、窓の核と木を 1 対 1 に固定する前提を `AppCore` の外に出さない（窓の一覧は窓の核の一覧で、木の一覧ではない）
-- 自前のタイトルバー: 行 TB1
+- 自前のタイトルバー: 行 TB1（§6.0.2）。ただし、行 TB1 の実装が行 MW1 より先に入る時（§6.0.2「実装の PR」の推奨、オーナーの確認待ち）は、全画面の間に自前のタイトルバーの窓を OS の既定に戻すこと（§6.0.2「全画面（行 MW1）との関係」）を、全画面を入れる 2 つ目の PR が入れる。行 MW1 が先に入る時は、行 TB1 の PR 2 が入れる（§6.0.2「行 MW1 が先に入る時」）
 - 外部サーフェス: 行 XS1。デバイスがプロセスに 1 つになっても、契約（§5.0.5）は変わらない
 - macOS と Linux のホスト: 行 P06（macOS の `QuitMode.Default` の振る舞いを含む）と行 P04・P05
 - 別ウィンドウのポップアップと、その節の実機の確かめ: 行 P10
@@ -5976,6 +5999,265 @@ public sealed class HeadlessWindow
 - **測ること:** グリフアトラス（Todo の 2 つと 4 つの窓のメモリ、共有した時の送りの費用）、2 つの窓のフレームの間隔と取りこぼし、2 つ目の窓を開く時間、窓 B のアニメーション中の窓 A の入力から表示、窓をまたぐドラッグの割り当て 0（上の「測ること」と「実装の PR」）
 - **本物の窓で確かめること:** 2 つの窓の TSF、持ち主の最小化で隠れた窓の `WM_WINDOWPOSCHANGED`、全画面の間に OS が送る `WM_SIZE`（Win+D とタスクバーでの最小化と戻し、Win+Up。上の「開いた後に状態を変える」）
 - **行 P10 で確かめること:** 別ウィンドウのメニューを Narrator が読むこと、ポップアップの上の `ElementFromPoint`（上の「ポップアップの窓の a11y」）
+
+### 6.0.2 自前のタイトルバー（行 TB1）
+
+窓ごとに OS のタイトルバーを外し、アプリの木がタイトルバーを描けるようにする。木は最小化・最大化・閉じるのボタンと、窓を動かす所を領域の印で示し、Windows のホストは OS の当たり判定の問い（`WM_NCHITTEST`）に、その印で答える。この節は Windows のホストだけを書く。macOS と Linux のホストは行 P06 と行 P04 で入れる（下の「ほかの OS」）。§6.0 の契約（行 PL1）の上に載せる。
+
+形は、Grill の 1 巡目（Issue #995 の本文）と 2 巡目（Issue #995 のコメント「Grill の 2 巡目」）で、推奨の形をオーナーが選んだ。1 巡目はスパイクの前で、窓の様式の違いと Mica は「スパイクで確かめてから確定する」「スパイクで測ってから決める」とした（Issue #995 の本文の 1 巡目の 4 と 6）。2 巡目は、実機のスパイク（`docs/benchmarks/tb1-title-bar.md`、PR #1010）の結果の上で決めた。スパイクは、XylemUI を参照しない GDI の窓で、1 巡目の形をそのまま試した。下でスパイクの記録を引く時は、記録の節の名で書く。下の「推奨（オーナーの確認待ち）」は、2 つの巡の答えから直接は決まらない点で、この設計の PR で答えを待つ。
+
+**決まったこと（Grill の 1 巡目でオーナーが決定、Issue #995）:**
+
+1. **選び方:** 窓ごとに選ぶ。`WindowOptions`（と、行 MW1 の `OwnedWindowOptions`）の値で、既定は OS のタイトルバーである。開いた後は変えない
+2. **誰が描くか:** アプリの木が描く。振る舞い（印、ボタン、a11y）は Primitives の部品、Fluent の見た目は Theme.Fluent に置く（§13.1 の「振る舞いのある部品は両方に置く」）
+3. **領域の印:** Core に公開の印を 4 つ置く: Drag（窓を動かす所）、Minimize、Maximize、Close。リサイズの辺は印にせず、プラットフォームが当てる。当たったノードから根へ歩き、`Drag` の印より手前に操作できるノードがあれば、その点はクライアント領域にする
+4. **窓の様式:** `WS_OVERLAPPEDWINDOW` のまま持ち（Avalonia・Windows Terminal・Flutter のプラグインと同じ。GPUI だけが `WS_CAPTION` を外す）、`WM_NCCALCSIZE` で上の辺だけを消す（この計算は GPUI の形）。スパイクでは、`WS_CAPTION` の有無で、最小化と最大化のアニメーション、Win+Z、スナップレイアウトに違いが見えなかった（オーナーが見た）。ダブルクリックの最大化は、OS のタイトルバーの窓と `WS_CAPTION` のある窓でログに残り、外した窓ではログに無い（スパイクの記録の「3. `WS_CAPTION` の有無と OS の動き」）
+5. **OS に任せる操作:** ダブルクリックと Alt+Space は `DefWindowProc` に任せる。Alt+Space は、今の §7「Alt とメニューのキー」が `SC_KEYMENU` を止めるので、そのままでは `DefWindowProc` に届かない。扱いは下の「システムメニュー、ダブルクリック、キー」の推奨（問い 23）
+6. **行の範囲:** 行 TB1 は、Core の印、Windows のホスト（`WM_NCCALCSIZE`、`WM_NCHITTEST`、クライアント領域でない所の入力）、Primitives の `TitleBar`、その Fluent の見た目を出す。行 B5 の「タイトルバー（HeaderBar）」は、この部品を指す（§13.1 の表）
+
+**決まったこと（Grill の 2 巡目でオーナーが決定、Issue #995）:**
+
+1. **当たり判定:** `WM_NCHITTEST` のたびに、メッセージの点で最後の表示リストを試す。スパイクでは、`WM_NCHITTEST` は窓の上でマウスを動かす間に、40 秒の平均 15.0 回/秒、最大の秒で 109 回（1 つのマウスの 1 回の走らせ方。マウスの報告の速さは記録していない）で、10,101 個の当たりの一覧を後ろから試す答えは、実際のメッセージの中で p50 10.6 µs、p99 25.9 µs、最大 72.8 µs、割り当て 0 B だった。答えの数 580 回は、598 回の `WM_NCHITTEST` から、上の帯で答えた 12 回とクライアントの外で `DefWindowProc` に渡した 6 回を引いた数で、p99 はその上位 1%（約 6 回）から出た値である。109 回/秒は観測した最大で、最悪の場合ではない。1,000 Hz のマウスの動きがまとまらずに届くとした上限でも、p50 で 1 秒の 1.06% である（スパイクの記録の「1. 秒あたりの `WM_NCHITTEST`」と「2. 1 回の答えの時間と割り当て」）。1 回の答えの最大が 60 Hz の 1 フレームの 1% 未満（167 µs 未満）、という基準は、数を見た後に置き、オーナーが PR #1010 で確かめた（記録の「設計への意味」）
+2. **右クリックのメニュー:** 棒（`HTCAPTION`）の右クリックでは、ホストが自分でシステムメニューを出す（`GetSystemMenu`、`TrackPopupMenu`、`WM_SYSCOMMAND`）。スパイクでは、`WM_NCRBUTTONUP` が届いても `DefWindowProc` はメニューを出さず、窓が自分で `GetSystemMenu` と `TrackPopupMenu` を呼ぶと出た。1 巡目の 5 のうち、右クリックだけをこれで改めた
+3. **ボタンの入力:** ボタンの上のマウス・タッチ・ペンは、木のポインタの入力に作り直し、部品のクリックで働かせる。閉じるは `WM_CLOSE` を通り、行 MW1 の閉じる問い（§6.0.1「閉じる順と取り消し」）を通る
+4. **Mica:** Mica の窓は、DirectComposition の premultiplied のスワップチェーンで描く。ほかの窓は今の不透明のスワップチェーンのままにする。すべての窓を DirectComposition に移すかは、測ってから別に決める。22621 より前の Windows では単色にする（§1、§13.2）。スパイクでは、GDI の窓で Mica の素材は出たが、透明度を持たない GDI の文字とボタンはその上で読めなかった（スパイクの記録の「7. Mica（GDI で描いた窓）」）
+5. **a11y:** 棒は役 `TitleBar`（`main` にある値。行 AX1 の PR #896 が §4.4.1 で足した）、名前は窓の題。ボタンの名前は行 LC4 の辞書から読み、最大化のボタンは最大化の間「元に戻す」に名前を変える。ボタンは Tab で止まらない
+6. **大きさと状態:** 棒の高さは部品のレイアウトで決まる。上のリサイズの帯の厚さは、窓の DPI で読む（GPUI の形）。非活性の色はテーマのトークンで決める。全画面の間は OS の既定の扱いに戻す。右から左の並びは行 P03b で決める
+7. **スパイクで流していない項目:** 4（150% の `DWMWA_CAPTION_BUTTON_BOUNDS`）、5（縁と角の見た目）、9（`HTCAPTION` を押したまま止めた時の止まり）、10（タッチとペン）は、実装の PR の確かめに回す（下の「確かめ方」）
+
+**比べたもの:** GPUI（zed v1.25.3、`.repos/zed` は `8dd255c` の v1.25.3）、Avalonia 12.1.4、Flutter 3.47.8。
+
+- GPUI: 窓は `WS_CAPTION` を付けず（`crates/gpui_windows/src/window.rs` 492〜512 行目）、DirectComposition を使う時は `WS_EX_NOREDIRECTIONBITMAP` を足す（513〜515 行目）。`WM_NCCALCSIZE` は、OS のタイトルバーの窓、全画面、`wParam` が 0 の時は何もせず、ほかは `DefWindowProc` に計算させて上の辺だけを元に戻し、最大化の時は上に枠の厚さを足す（`crates/gpui_windows/src/events.rs` 764〜785 行目）。枠の厚さは `GetSystemMetricsForDpi(SM_CXSIZEFRAME)` と `SM_CXPADDEDBORDER` の和である（1771〜1781 行目）。`WM_CREATE` で `SWP_FRAMECHANGED` を送る（853〜860 行目、1783 行目からの `notify_frame_changed`）。`WM_NCHITTEST` は、全画面なら `DefWindowProc` に任せ、印を `HTCAPTION`・`HTCLOSE`・`HTMAXBUTTON`・`HTMINBUTTON` に写し（955〜980 行目）、上から枠の厚さの帯を自分で `HTTOP`・`HTTOPLEFT`・`HTTOPRIGHT` にする（987〜1018 行目）。印は、メッセージの点でなく、最後のマウスの事象の当たり（`mouse_hit_test`）に含まれるかで引く（`crates/gpui/src/window.rs` 2050〜2065 行目）。ボタンの上の `WM_NCLBUTTONDOWN` は `DefWindowProc` に渡さずに覚え（`events.rs` 1079〜1090 行目）、同じボタンの上の `WM_NCLBUTTONUP` で `ShowWindowAsync` か `PostMessageW(WM_CLOSE)` を呼ぶ（1123〜1154 行目）。`WM_NCMOUSEMOVE` を `TME_LEAVE | TME_NONCLIENT` で追う（1023〜1044 行目）。`WM_NCLBUTTONDBLCLK` は押下として扱う（118〜120 行目）。`WM_MOUSEACTIVATE` には常に `MA_ACTIVATE` を返す（96 行目）。Mica は 22621 からで、`DWMWA_SYSTEMBACKDROP_TYPE` を 2 にする（`window.rs` 932〜935 行目、1604〜1626 行目）。DirectComposition のスワップチェーンは、`DXGI_SCALING_STRETCH`、`DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL`、`DXGI_ALPHA_MODE_PREMULTIPLIED`、印なし（`Flags: 0`）で作る（`crates/gpui_windows/src/directx_renderer.rs` 1314〜1321 行目）。窓の的は `CreateTargetForHwnd(hwnd, true)` である（1017 行目）
+- Avalonia: `WM_NCHITTEST` で、まず `DwmDefWindowProc` に聞き（`src/Windows/Avalonia.Win32/WindowImpl.CustomCaptionProc.cs` 96 行目）、窓の 3×3 の区画が `HTNOWHERE` か `HTCAPTION` なら、メッセージごとにビジュアルの木を試す（104〜123 行目）。役を `HTCAPTION`・`HTMINBUTTON`・`HTMAXBUTTON`・`HTCLOSE` に写し、入力を通す役（`DecorationsElement`・`User`）は `HTCLIENT` にする（224〜256 行目）。ボタンの上の `WM_NCMOUSEMOVE`・`WM_NCLBUTTONDOWN`・`WM_NCLBUTTONUP` と `WM_NCPOINTER*` を、クライアント領域のポインタの事象に作り直して木に渡し（125〜208 行目。ボタンの上だけ、280〜294 行目）、テーマのボタンの `Click` で動作する。ボタンの名前は英語の固定で、最大化と元に戻すで変わらない（`src/Avalonia.Controls/Chrome/WindowDrawnDecorations.cs` 455〜478 行目）
+- Flutter: Windows の embedder の普通の窓は `WS_OVERLAPPEDWINDOW` で、サイズを変えられない時に `WS_THICKFRAME` と `WS_MAXIMIZEBOX` を外すだけである（`engine/src/flutter/shell/platform/windows/host_window_regular.cc` 18〜24 行目）。embedder（`engine/src/flutter/shell/platform/windows`）を `WM_NCHITTEST` で検索すると、当たるのは `host_window.cc` 415 行目だけで、`WM_NCLBUTTONDOWN` の点が `HTCAPTION` かを自分に聞き、500 ms の止まりの対策の `WM_MOUSEMOVE` を積む所である（411〜425 行目）。領域を答える所は無い。parity は GPUI と Avalonia で判断する
+- ここと違う所: 当たりは GPUI と違い、メッセージの点で試す（2 巡目の 1）。GPUI は前のマウスの事象の当たりを使うので、`WM_NCHITTEST` が同じ位置の `WM_NCMOUSEMOVE` より先に来る時は、1 つ前の位置で答える。`Drag` の手前の操作できるノードは、GPUI では押下を木に渡して木が使ったかで決まり、Avalonia ではアプリが `User` の役を付けて決める。ここは木の形だけで決める（1 巡目の 3）ので、アプリは役を足さなくてよく、`HTCAPTION` の押下を木に渡す回り道（GPUI の `WM_MOUSEACTIVATE` の対策）も要らない。ボタンの名前を状態で変えるのは、Avalonia と違う（2 巡目の 5）
+
+#### 選び方と型
+
+```csharp
+// XylemUI（Core）。行 MW1 の 2 つ目の PR が WindowOptions を Core に移すまで、WindowOptions は XylemUI.Desktop にある
+public enum TitleBarKind : byte   // 推奨（オーナーの確認待ち、問い 1）。窓ごとの値と既定は 1 巡目の 1
+{
+    System,   // OS のタイトルバー（既定）
+    Custom,   // OS のタイトルバーを外し、アプリの木が描く（行 TB1）
+}
+
+public enum WindowBackdrop : byte   // 推奨（オーナーの確認待ち、問い 2）。下の「Mica の描き方」。実装の PR 4 で入れる
+{
+    Solid,    // テーマの単色（既定）
+    Mica,     // Mica。22621 より前の Windows とほかの OS では Solid と同じに描く
+}
+
+public sealed record WindowOptions(string Title = "XylemUI", float Width = 800, float Height = 600)
+{
+    // 今の欄（SupportedLocales・ResolveLocale）と行 MW1 の欄（Position・State）は §6.0.1「API」のとおり
+    public TitleBarKind TitleBar { get; init; } = TitleBarKind.System;      // 問い 1 の推奨。実装の PR 2
+    public WindowBackdrop Backdrop { get; init; } = WindowBackdrop.Solid;   // 問い 2 の推奨。実装の PR 4
+}
+```
+
+- **型（推奨（オーナーの確認待ち））:** 1 巡目の 1 は窓ごとの値と既定だけを決めた。値は `bool` でなく列挙 `TitleBarKind` にする。行 P04 の Linux では、コンポジタが枠を描く形とアプリが描く形がある（GPUI の `WindowDecorations { Server, Client }`、`crates/gpui/src/platform.rs` 783〜789 行目）。OS ごとの値が増えても、`WindowOptions` の型を変えずに済む。GPUI の `TitlebarOptions.appears_transparent` と Avalonia の `ExtendClientAreaToDecorationsHint` は `bool` である
+- **変えない:** 開いた後は変えない（1 巡目の 1）。`WindowOptions` は開く時にだけ読まれ、窓の様式と枠の計算は `WM_CREATE` の後の 1 回で決まる。Avalonia は開いた後も変えられる（`ExtendClientAreaToDecorationsHint` は StyledProperty で、`src/Avalonia.Controls/Window.cs` 276 行目が窓に結び付ける）。WinUI も変えられる、という下調べの読みは、この PR では確かめていない。開いた後に変える場面は、§13.3 の Gallery の範囲に無い。開いた後は変えないことは、Issue #995 の 1 巡目の 1 でオーナーが決めた
+- **持ち主のある窓:** `OwnedWindowOptions`（§6.0.1）にも同じ 2 つの欄を置く。行 MW1 の 3 つ目の PR が型と一緒に入れる。推奨の順（下の「実装の PR」、問い 24）で行 TB1 の実装が先に入れば、その時の `OwnedWindowOptions` はまだ無い。行 MW1 が先に入れば、行 TB1 の PR 2 と PR 4 が足す
+- **ヘッドレス:** `HeadlessOptions` に `TitleBar`（`TitleBarKind`、実装の PR 2）と `Backdrop`（`WindowBackdrop`、PR 4）を足す。`HeadlessApp` は行 MW1 の前は `WindowOptions` を受けないためである。どちらも、本物の窓の `WindowOptions` の欄と同じ PR で入れる。ヘッドレスの窓は Mica を描かない（下の「ヘッドレス」）
+
+#### 領域の印（Core の公開の API）
+
+```csharp
+// XylemUI（Core）
+public enum WindowControlArea : byte
+{
+    Drag = 1,       // 窓を動かす所。Windows は HTCAPTION
+    Minimize = 2,   // HTMINBUTTON
+    Maximize = 3,   // HTMAXBUTTON。Windows 11 のスナップレイアウトはこれで出る
+    Close = 4,      // HTCLOSE
+}
+
+public static class ElementExtensions
+{
+    // ノードに印を付ける。範囲の外の値は ArgumentOutOfRangeException。もう 1 度呼ぶと置き換える
+    [UiThreadOnly] public static Element WindowControlArea(this Element element, WindowControlArea area);
+}
+```
+
+- **値:** 0 は印なしの意味で使うので、印の値は 1 から始める。`default(WindowControlArea)` は範囲の外で、メソッドは投げる。名前は GPUI の `WindowControlArea`（`crates/gpui/src/window.rs` 751〜760 行目。`Drag`・`Close`・`Max`・`Min`）に合わせ、値の名前は 1 巡目の 3 のとおり略さない
+- **置き場所:** 印はノードの入力の部分（`NodeInput`）の 1 バイトに置く。印のあるノードは当たりを書く。今の `NodeInput.WritesHitRegion` はハンドラ・カーソル・遮り・フォーカスの 4 つで当たりを書くので（`src/XylemUI.Core/Input/NodeInput.cs` 183 行目）、ハンドラの無い `Drag` の箱は、印を足さないと当たりを書かず、後ろのノードが当たる。印を 5 つ目の条件にする
+- **メソッドの名前と型の名前:** メソッドと列挙は同じ名前である。`ElementExtensions` の中の式で列挙を名前だけで書くと、メソッドの群れに当たる（CS0119）ので、本体では `XylemUI.WindowControlArea` と書く。`Cursor(this Element, CursorKind)` と違い、型の名前を変えない理由は、GPUI の名前と同じにして、印の語彙を 1 つに保つためである
+- **OS のタイトルバーの窓:** 印は付けられるが、ホストは読まない（下の「当たり判定」の手順 1）。棒の部品は、OS のタイトルバーの窓では 3 つのボタンを出さない（§13.1「タイトルバー」の推奨）
+
+#### 当たり判定（WM_NCHITTEST から窓の核へ）
+
+ホストは、自前のタイトルバーの窓の `WM_NCHITTEST` に、次の順で答える。GPUI の順（`events.rs` 955〜1021 行目）に、窓の核の当たりを足した形である。
+
+1. OS のタイトルバーの窓か、全画面の間（行 MW1）なら、`DefWindowProc` に任せる
+2. 最大化していなければ、クライアント領域の上から枠の厚さ（窓の DPI の `GetSystemMetricsForDpi(SM_CXSIZEFRAME)` と `SM_CXPADDEDBORDER` の和、2 巡目の 6。GPUI の上の帯の `frame_y` も、990 行目で横の `SM_CXSIZEFRAME` の値を使う。`WM_NCCALCSIZE` の最大化の時に足す値と同じである）の帯を、左端は `HTTOPLEFT`、右端は `HTTOPRIGHT`、ほかは `HTTOP` にする。端の決め方は GPUI 1000〜1016 行目のとおりで、帯は y が 0 以上で厚さ以下の行である。x が 0 以下なら `HTTOPLEFT` で、これはクライアント領域の左の外の、OS の残した枠の列（x が −枠の横の厚さから 0）も含む。x が窓の幅 − 1 − 2 × 枠の横の厚さ以上なら `HTTOPRIGHT` で、右の枠の列も含む。枠の上の点も、手順 3 より先にこの帯で答える。GPUI はサイズを変えられる窓（`is_resizable`）だけで帯を答えるが、XylemUI の窓にはまだサイズを変えられない窓が無い（今の様式は常に `WS_THICKFRAME` を含む）。上の辺を消した窓では、`DefWindowProc` は上の 1 px しかリサイズに当てないためである（GPUI 987〜989 行目のコメント）。厚さは `WM_NCHITTEST` のたびに `GetDpiForWindow` で読む
+3. 点（`lParam` の画面の座標を `ScreenToClient` で直した物理画素）がクライアント領域の外（左右と下の、OS の残した枠）なら、`DefWindowProc` に任せる
+4. 窓の核の `HitTestWindowControl(x, y)` を呼び、`Drag` は `HTCAPTION`、`Minimize` は `HTMINBUTTON`、`Maximize` は `HTMAXBUTTON`、`Close` は `HTCLOSE`、null は `HTCLIENT` を返す
+
+窓の核の `HitTestWindowControl` は、ポインタの当たりと同じ規則で、最後の表示リストを試す（2 巡目の 1）。
+
+- **当たるノード:** 今のポインタの当たり（`WindowInput.HitAt`、`src/XylemUI.Core/Input/WindowInput.cs` 1512〜1526 行目）と同じものを使う。開いたポップアップの一覧を前から試し（`HitPopups`）、無ければ窓の表示リストを後ろから試し（`DisplayList.HitTestAt`、`src/XylemUI.Core/Rendering/DisplayList.Hits.cs` 100〜112 行目）、使えない（disabled）ノードは使えるいちばん近い祖先にする。使えない最大化のボタンの点は、祖先の棒の `Drag` に当たる
+- **歩き方（1 巡目の 3）:** 当たったノードから親へ歩く。ノードに印があれば、その印を返す。印が無く、操作できるノードなら null（クライアント領域）を返す。根を過ぎたら null を返す。ポップアップの中の点は、ポップアップの根で歩きが終わるので、印が無ければクライアント領域になる
+- **モーダルのポップアップ（推奨（オーナーの確認待ち）、問い 25）:** モーダルのポップアップの根は窓全体のヒット領域を書き（`BlocksPointer`、§7.3「閉じ方」）、手前から試されるので、上の歩きのままでは、モーダルが開いている間は棒の点がすべてポップアップの根に当たり、クライアント領域になる。窓を動かすこと、最小化、最大化、閉じるが、モーダルを閉じるまで効かない。推奨は、当たったのがモーダルの根そのもの（内容の外の背景）の時だけ、窓の表示リストを後ろから試し直し、当たったノードからの歩きで印（`Drag`・`Minimize`・`Maximize`・`Close`）が見つかればそれを返し、見つからなければ null を返すことである。理由は、OS のタイトルバーの窓では、窓の中のモーダル（§7.3 の、同じ窓の中に重ねるダイアログ）が開いていても、OS の棒で窓を動かし、最小化し、閉じられるためで、自前のタイトルバーの窓もそれに合わせる。閉じるは `WM_CLOSE` を通るので、行 MW1 からはアプリが `Closing` で取り消せる。この形では、ボタンの上の入力（下の「クライアント領域でない所の入力」）を木に渡す時も、モーダルの背景を越えてボタンに当てる必要があり、§7.3 の「後ろへの押下をすべて遮る」の例外になる。`Drag` だけを通す形（`HTCAPTION` は木に入力を渡さないので、§7.3 の規則を変えない）と、今の歩きのまま遮る形もある。Avalonia の `ShowDialog` は持ち主の窓を OS の側で使えなくする（§7.3）が、それは別の窓のダイアログの場合で、窓の中のモーダルの時の Avalonia・GPUI・WinUI の棒の振る舞いは確かめていない
+- **操作できるノード（推奨（オーナーの確認待ち））:** ポインタのハンドラのうち押下の種類（`PointerEventKind.Down`・`Up`・`Click`）を持つノードと、フォーカスを取るノード（`NodeInput.Focusable`）にする。ホバーだけのハンドラ（`Enter`・`Leave`・`Move`）、ホイールとタッチパッドのパン、カーソル、遮り（`BlocksPointer`）は、操作に数えない。題の文字にカーソルやホバーの見た目を付けても、窓を動かせるようにするためである。ハンドラの配列を前から見るだけで、割り当ては無い。Avalonia は入力を通す役をアプリが付け、GPUI は押下を木が使ったかで決めるので、どちらにもこの判定は無い
+  - Tooltip（推奨（オーナーの確認待ち））: 今の `Tooltip` は、アンカーに押下（`Down`）のハンドラを付ける（§13.1 の行 B1 の「Tooltip の仕組み」）。上の判定のままでは、Tooltip を付けた題の文字の上が、クライアント領域になる。Tooltip が付けるハンドラに、Core の内部の印（「操作に数えない」）を付ける。Primitives は Core の internal を見られる（`src/XylemUI.Core/XylemUI.Core.csproj` の `InternalsVisibleTo`）。なお、`Drag` の上の点は `HTCAPTION` なので、マウスはそこで木に届かず、Tooltip は出ない（下の「クライアント領域でない所の入力」）。Avalonia と同じである
+- **どの表示リストか（推奨（オーナーの確認待ち））:** 窓の表示リストは 1 つを作り直して使う（`WindowFrames` の `_building` は `_list` を指す、`src/XylemUI.Core/Rendering/WindowFrames.cs` 93 行目）。フレームの表示リストを作る途中に `WM_NCHITTEST` が来た時（UI スレッドが送られたメッセージを処理する呼び出しに入った時）は、一覧が半分なので試さず、null（クライアント領域）を返す。スパイクでは、ほかのスレッドから送られた `WM_NCHITTEST` は 0 回だった。実装の PR で、作る途中に来た回を数える。同期の描画（§2.11.1）とモーダルループの間は、フレームの外であれば、最後に作った一覧を試す
+- **費用:** フレームの道の外で、マウスが動くたびに 1 回である。割り当ては 0 でなければならない（`.cursor/rules/perf.mdc`）。木を変えず、Effect を走らせない。測り方は下の「測ること」
+
+#### 枠（WM_NCCALCSIZE）と窓の様式
+
+- **様式（1 巡目の 4）:** `WS_OVERLAPPEDWINDOW`（`src/XylemUI.Platform.Windows/Win32Window.cs` 30 行目）のまま持つ。GPUI は `WS_CAPTION` を外すが、スパイクで違いが見えなかった
+- **`WM_NCCALCSIZE`:** OS のタイトルバーの窓、全画面の間、`wParam` が 0 の時は `DefWindowProc` に任せる。ほかは、提案の矩形の上の辺を取っておき、`DefWindowProc` に計算させてから上の辺を戻す。最大化の時は、上に枠の厚さ（上の手順 2 と同じ値）を足す（GPUI 764〜785 行目）。スパイクでは、この形で最大化した窓のクライアント領域は、125% と 100% のモニタで作業領域とちょうど重なり、上は切れなかった（スパイクの記録の「6. 最大化と、自動で隠れるタスクバー」）。自動で隠れるタスクバーは、ログで確かめられていない（記録の `taskbar_state` はすべて 0）。実装の PR 2 で、自動で隠す設定にして確かめ、隠れたタスクバーが出なければ、Windows Terminal の 2 px の対策を足すかをオーナーに問う
+- **作った後:** `WM_CREATE` で `SWP_FRAMECHANGED` を付けた `SetWindowPos` を呼び、枠を計算し直させる（GPUI 853〜860 行目）
+- **クライアント領域の大きさ:** 今の `ResizeClient` は `AdjustWindowRectExForDpi` で標準の枠を足す（`Win32Window.cs` 411〜425 行目）。自前のタイトルバーの窓では、結果の上の辺を 0 にした矩形（左右と下の枠だけを足した窓）にする。`WM_NCCALCSIZE` と同じ枠である
+- **DPI:** `WM_DPICHANGED` は今どおり OS の提案の矩形に従う。枠の厚さは、上の手順 2 のとおり、使うたびに窓の DPI で読む
+
+#### クライアント領域でない所の入力
+
+ボタン（`HTMINBUTTON`・`HTMAXBUTTON`・`HTCLOSE`）の上の入力は、OS からはクライアント領域でない所のメッセージで来る。ホストはそれを木のポインタの入力（`PointerInput`）に作り直す（2 巡目の 3）。座標は、`lParam` の画面の座標を `ScreenToClient` で直したクライアント領域の物理画素で、今の `Decode` と同じ形の入力にする（`src/XylemUI.Platform.Windows/Win32Window.Pointer.cs` 412〜449 行目）。
+
+- **マウスの移動:** 当たりがボタンの `WM_NCMOUSEMOVE` は、`TME_LEAVE | TME_NONCLIENT` で離れたことを追い（GPUI 1024 行目、Avalonia 140〜151 行目）、移動として木に渡す。`DefWindowProc` にも渡す（返す値で止めない）。スナップレイアウトの飛び出しの合図を OS から取らないためである（推奨（オーナーの確認待ち）。スパイクの `--eat-ncmousemove` の比べは記録が無いので、実装の PR で、渡さない時に飛び出しが出るかを確かめる）。当たりが `HTCAPTION` などボタンでない `WM_NCMOUSEMOVE` は、ボタンを追っていた時だけ、木に離れた（`Leave`）を渡す（Avalonia 167〜178 行目）
+- **離れた:** `WM_NCMOUSELEAVE` は、クライアント領域の離れたの追い（今の `_trackingLeave`）が働いていない時だけ、木に `Leave` を渡す。ボタンからクライアント領域へ動くと、`WM_NCMOUSELEAVE` がクライアント領域の移動の後に来ることがあり、そのまま渡すと木のホバーが消えるためである（推奨（オーナーの確認待ち）。GPUI は `WM_MOUSELEAVE` と同じに扱う、`events.rs` 113 行目）
+- **押下:** 当たりがボタンの `WM_NCLBUTTONDOWN`・`WM_NCLBUTTONDBLCLK`（GPUI 118〜120 行目と同じく押下として扱う）・`WM_NCRBUTTONDOWN`・`WM_NCMBUTTONDOWN` は、押下として木に渡し、0 を返して `DefWindowProc` に渡さない。渡すと、`DefWindowProc` が OS の古いボタンの動き（押している間のループ）をする（GPUI 1079〜1090 行目のコメント）。押下で木はマウスをキャプチャするので（§7「キャプチャ」、`IPointerPlatform.Capture`）、離す時はクライアント領域の `WM_LBUTTONUP` で届く。キャプチャが無いまま `WM_NCLBUTTONUP` などが来た時も、離したとして渡す
+- **タッチとペン:** 当たりがボタンの `WM_NCPOINTERDOWN`・`WM_NCPOINTERUPDATE`・`WM_NCPOINTERUP` は、今の `WM_POINTER*` の道（`HandleTouchOrPen`、`Win32Window.Pointer.cs` 454 行目から）と同じ入力にする（Avalonia 191〜208 行目）。`HTCAPTION` のタッチとペンは `DefWindowProc` に任せ、OS が窓を動かす。スパイクの項目 10 は流していないので、実装の PR で確かめる
+  - `DefWindowProc` に渡すか（推奨（オーナーの確認待ち）、問い 26）: ボタンの上の `WM_NCPOINTER*` は、木に渡した後に 0 を返し、`DefWindowProc` に渡さない。渡すと、`DefWindowProc` が同じ接触からマウスのメッセージ（`WM_NCLBUTTONDOWN` など）を作って送り、同じ入力が木に 2 度届くか、上の「押下」で止めた OS の古いボタンの動きに入るためである。それでも作られたマウスのメッセージが届いた時のために、ボタンの上の `WM_NCMOUSEMOVE`・`WM_NCLBUTTON*` も、クライアント領域の道と同じく `GetMessageExtraInfo` の印でタッチとペンから作られたものを捨てる（`Win32Window.Pointer.cs` 41 行目の `TouchOrPenSignature`、123〜125 行目の `Decode` の `extraInfo`）。`HTCAPTION` の上の `WM_NCPOINTER*` は、上のとおり `DefWindowProc` に渡す。スパイクは `WM_NCPOINTER*` を流していない（記録の「流していない項目」の 10）ので、実装の PR 2 で、渡さない時にタッチでボタンが 1 回だけ押されること、渡した時に何が届くかを確かめる
+- **`Drag` の上:** `HTCAPTION` の上のマウスは木に渡さない。木から見ると、ポインタは窓を離れている（クライアント領域の `WM_MOUSELEAVE`）。押下はすぐ `DefWindowProc` が受け、移動、ダブルクリックの最大化、Aero Snap になる（1 巡目の 5）
+- **カーソル:** `WM_SETCURSOR` は今どおり `HTCLIENT` の時だけ木のカーソルにし（`Win32Window.Pointer.cs` 396〜406 行目）、ボタンと帯と棒は `DefWindowProc` のカーソルになる
+- **活性化:** GPUI は `WM_MOUSEACTIVATE` に常に `MA_ACTIVATE` を返す（96 行目）。`HTCAPTION` の押下を木が使うと窓が活性にならないことへの対策で、ここでは `HTCAPTION` の押下を木に渡さないので足さない。ただし、GPUI の注釈（`events.rs` 90〜95 行目）は、活性化が `DefWindowProc` の `WM_NCLBUTTONDOWN` の処理で起きると言う。ここでは最小化・最大化・閉じるのボタンの `WM_NCLBUTTONDOWN` を `DefWindowProc` に渡さない（上の「押下」）ので、この理由づけが覆うのは `HTCAPTION` だけである。実装の PR で、非活性の窓の棒を押した時と、非活性の窓の最小化・最大化・閉じるのボタンを押した時に、活性になるか、ボタンが 1 回のクリックで働くかを確かめる（スパイクの項目 9）。ボタンで活性にならず、OS のタイトルバーの窓と振る舞いが違えば、GPUI の `MA_ACTIVATE` を足すかをオーナーに問う
+
+#### システムメニュー、ダブルクリック、キー
+
+- **右クリック（2 巡目の 2）:** 当たりが `HTCAPTION` の `WM_NCRBUTTONUP` で、ホストが `GetSystemMenu(hwnd, FALSE)` のメニューを `TrackPopupMenu` で点の位置に出す。`TPM_RETURNCMD` で選んだコマンドを受け、0 でなければ `WM_SYSCOMMAND` を窓に積む（`PostMessageW`）。出す前に、今の状態に合わせて項目を使える・使えないにする（推奨（オーナーの確認待ち））: 最大化の間は「元のサイズに戻す」（`SC_RESTORE`）を使え、「最大化」（`SC_MAXIMIZE`）・「移動」（`SC_MOVE`）・「サイズ変更」（`SC_SIZE`）を使えなくし、通常の間はその逆にする。`DefWindowProc` が自分でメニューを出す時に行うことの代わりである。メニューの間は OS のモーダルループで、§2.11.1 のシステムメニューの対策がそのまま効く。スパイクは項目を選んだ時の動きを確かめていないので、実装の PR で 6 つの項目を確かめる
+  - 出す前後（推奨（オーナーの確認待ち）、問い 8）: 出す前に `SetForegroundWindow(hwnd)` を呼び、`TrackPopupMenu` が戻った後に `PostMessageW(hwnd, WM_NULL, 0, 0)` を積む。Microsoft Learn の `TrackPopupMenu` の頁の Remarks が、前面でない窓のメニューの外を押しても閉じないことと、2 度目に出したメニューがすぐ消えることへの対策として書く形である（その記述は通知領域のアイコンのメニューについてで、この PR では頁を開いていない。非活性の窓の棒を右クリックした時に要るかを、実装の PR 2 で確かめる）。「閉じる」（`SC_CLOSE`）を `SetMenuDefaultItem` で既定の項目（太字）にする。OS が自分で出すメニューと同じ見た目にするためで、OS のメニューで太字であることは実装の PR 2 の実機で並べて確かめる
+  - 右から左: 右から左の窓で `TPM_RIGHTALIGN` と `TPM_LAYOUTRTL` を付けるかは、ボタンの並びと一緒に行 P03b で決める（2 巡目の 6）。それまでは付けない
+- **ダブルクリック（1 巡目の 5）:** `HTCAPTION` の `WM_NCLBUTTONDBLCLK` は `DefWindowProc` に任せる。最大化と元に戻すを OS が行う。スパイクで、OS のタイトルバーの窓と同じに動いた
+- **Alt+Space（1 巡目の 5 と 2 巡目の 2 で、`DefWindowProc` に任せると決まった）:** 今の窓は、§7「Alt とメニューのキー」のとおり、`WM_SYSCOMMAND` の `SC_KEYMENU` に 0 を返して `DefWindowProc` に渡さない（`src/XylemUI.Platform.Windows/Win32Window.Keyboard.cs` の `WmSysCommand`、360〜367 行目）。そのため、このままでは Alt+Space は何も開かず、決まった形にならない
+  - 推奨（オーナーの確認待ち、問い 23）: 自前のタイトルバーの窓では、`lParam` が空白（`' '`、0x20）の `SC_KEYMENU` だけを `DefWindowProc` に渡す。ほかの `SC_KEYMENU`（Alt を押して離した時、F10、Alt と文字）は、今どおり 0 を返す。Alt+Space のキーの押下は、その前に木のキーの入力を通るので、Space で働くフォーカスのある部品（ボタン）が Alt の有無を見ずに押下を処理済みにすると、`SC_KEYMENU` は作られない。PR 2 のテストに、フォーカスのあるボタンの上で Alt+Space がシステム メニューを開くことを足す
+  - 推奨（オーナーの確認待ち、問い 23）: OS のタイトルバーの窓でも、同じく空白の `SC_KEYMENU` を通す。OS のタイトルバーの窓で、OS の標準の Alt+Space が働かない理由が無いためである。§7 の「Alt とメニューのキー」の止め方は、メニューバーの無い窓で Alt を離した時と F10 に当たり、空白は当たらない
+  - 理由: §7 が止める理由は「XylemUI のウィンドウにはメニューが無い」ことである。Alt を離した時、F10、Alt と文字は、窓に無いメニューバーを選ぶ操作で、止めても失うものが無い。Alt+Space が開くのはシステムメニューで、自前のタイトルバーの窓にも在る（右クリックで出すのと同じ `GetSystemMenu` のメニュー）。空白の時だけを通しても、§7 の理由は崩れない。`SC_KEYMENU` の `lParam` が押した文字であることは、§7 が引く文書のとおりである。ホストが右クリックと同じ形で自分で出す形より `DefWindowProc` を先に選ぶのは、1 巡目の 5 の決定のとおりで、キーで開いた時のメニューの位置と、矢印・Enter・Esc・項目の下線の文字の操作を OS が持つためである
+  - スパイク: A の窓（`SC_KEYMENU` を止めない GDI の窓）では、`SC_KEYMENU` の後に `WM_ENTERMENULOOP` が 1 回来た（記録の「3. `WS_CAPTION` の有無と OS の動き」の表）。押したキーを記録していないので、それが Alt+Space だったとは言えない（記録の「設計への意味」）。実装の PR 2 で、自前のタイトルバーの窓で Alt+Space がメニューを出し、項目が働くことを確かめる。`DefWindowProc` が出さなければ、ホストが右クリックと同じ形で、窓の左上に出す
+  - OS のタイトルバーの窓: §7 の今の扱いでは、OS のタイトルバーの窓でも Alt+Space は何も開かない。同じ理由はこの窓にも当たるので、すべての窓で空白の `SC_KEYMENU` を通すかも問い 23 で聞く（その時は §7 の文と `WmSysCommand` のテストを、行 TB1 の PR 2 で直す）
+- **キーボードだけの道:** 自前のボタンは Tab で止まらず（下の「a11y」）、支援技術の Invoke には支援技術が要る。キーボードで窓を操作する道は、上の Alt+Space のシステムメニューと、OS のショートカットである: Win+↑（最大化）、Win+↓（元に戻す、最小化）、Alt+F4（閉じる、下の「Alt+F4」）。Win+↑ と Win+↓ は OS が窓に対して行い、ホストは何も足さない。実装の PR 2 の実機で、3 つが OS のタイトルバーの窓と同じに働くことを確かめる
+- **Alt+F4:** 今どおり `DefWindowProc` が `WM_CLOSE` を送る
+
+#### 窓の操作と状態（WindowControls）
+
+ボタンは部品のクリックで働く（2 巡目の 3）。そのため、部品とアプリのボタンが、自分の窓を最小化・最大化・閉じる公開の口を Core に足す。口の形（`WindowControls`）は推奨（オーナーの確認待ち、問い 9）である。窓の活性（2 巡目の 6 の非活性の色）と最大化の状態（2 巡目の 5 の名前の切り替え）も、ここで読む。
+
+```csharp
+// XylemUI（Core）。窓の根で置く窓の口。WindowSurface（§13.2「根の箱」）と同じ置き方。推奨（オーナーの確認待ち）
+public sealed class WindowControls
+{
+    public static Context<WindowControls> Current { get; }   // 窓が根で置く。既定値なし（窓の外の Use は投げる）
+    public string Title { get; }                    // 窓の題。棒の a11y の名前
+    public TitleBarKind TitleBar { get; }           // 窓を開いた時の値
+    public IReadOnlySignal<bool> IsActive { get; }  // 窓が活性か
+    public IReadOnlySignal<bool> IsMaximized { get; }
+    [UiThreadOnly] public void Minimize();
+    [UiThreadOnly] public void ToggleMaximize();    // 最大化していれば元に戻し、していなければ最大化する
+    [UiThreadOnly] public void Close();             // 閉じるボタンと同じ要求（IPlatformWindow.RequestClose、WM_CLOSE）
+}
+```
+
+- **置き方:** 窓の核が `Mount` で、`WindowSurface.Current` と同じ所に置く。持ち主のある窓（行 MW1）の根でも置き直す（窓ごとの物なので、§6.0.1「窓そのものの鍵は受け継がない」と同じ）
+- **操作（推奨（オーナーの確認待ち））:** 3 つとも、窓にメッセージを積んで、すぐ戻る。`Minimize` は `WM_SYSCOMMAND` の `SC_MINIMIZE`、`ToggleMaximize` は `SC_MAXIMIZE` か `SC_RESTORE`、`Close` は今の `RequestClose`（`WM_CLOSE` を `PostMessageW` で積む、`Win32Window.cs` 250〜257 行目）である。クリックのハンドラは木の入力の配りの中で走るので、`ShowWindow` をその場で呼ぶと、`WM_SIZE` の同期の描画（§2.11.1）が配りの中で走る。GPUI も `ShowWindowAsync` で積む（`events.rs` 1129〜1137 行目）。`WM_SYSCOMMAND` にするのは、システムメニューの項目と同じ道を通り、OS のアニメーションと Aero Snap の扱いを OS に任せるためである。行 MW1 の `WindowHandle.SetState` は `ShowWindow` を使うが（§6.0.1「開いた後に状態を変える」）、それは呼んだ時の状態を返す口で、ここはボタンの代わりである。どちらも UI スレッドだけから呼べ、閉じた後は何もしない
+- **閉じる（2 巡目の 3）:** `WM_CLOSE` を通るので、行 MW1 の前は今どおり窓を壊し、行 MW1 からは `Closing`（理由 `User`）を通る（§6.0.1「OS の閉じる要求」）
+- **状態の値:** `IsActive` は、ホストが活性化の知らせで呼ぶ `WindowCore.SetActive`（今の `Window.ActivationChanged = input.SetActive`、`src/XylemUI.Platform.Windows/Win32PlatformWindow.cs` 146 行目、を置き換える）が書く。`IsMaximized` は、ホストが `WM_SIZE` の `SIZE_MAXIMIZED` と `SIZE_RESTORED` で、同期の描画の前に呼ぶ `WindowCore.SetMaximized` が書く。最大化した `WM_SIZE` のフレームが、新しい名前と字形で描かれるためである。初めの値は `Connect` で `IPlatformWindow.IsActive`・`IsMaximized` から読む。値が変わった時だけ Signal を書く
+- **全画面と最小化:** 全画面の間（行 MW1）は `IsMaximized` を変えない。最小化は棒が見えないので値にしない。行 MW1 の `WindowState` は、推奨の順で行 TB1 が先に入る時はまだ無い（下の「実装の PR」、問い 24）
+
+#### Mica の描き方
+
+2 巡目の 4 のとおり、Mica の窓だけを DirectComposition で描き、ほかの窓は今の `CreateSwapChainForHwnd`（`DXGI_SWAP_EFFECT_FLIP_DISCARD`、`DXGI_ALPHA_MODE_UNSPECIFIED`、`src/XylemUI.Rendering.D3D11/D3D11Renderer.cs` 1133〜1139 行目）のままにする。§5.2 の S7 のスワップチェーンに、もう 1 つの作り方を足す形である。
+
+- **選び方（推奨（オーナーの確認待ち）、問い 2）:** 窓を開く時の `WindowOptions.Backdrop`（上の「選び方と型」）。この欄と `WindowBackdrop`、`HeadlessOptions.Backdrop`、`IPlatformWindow.UsesMica` と `WindowSurface.UsesMica` は、Mica を描く実装の PR 4 で一緒に入れる。前の PR で `Mica` を選べて、何も変わらない間を作らないためである（`.cursor/rules/scope.mdc`）。スワップチェーンの種類と窓の拡張様式を作る時に決めるので、開いた後は変えない。Mica は自前のタイトルバーと別に選べる（OS のタイトルバーの窓でも、Mica は OS のタイトルバーの後ろに広がる）
+- **使う時:** `Backdrop` が `Mica` で、OS のビルドが 22621 以上の時だけである。それより前は、その窓も今の不透明のスワップチェーンで、テーマの単色で塗る（§1、§11.2 の表）。§1「Windows 10 で起動した時」の GPUI と同じく、起動を止めず、この機能の所でビルドを比べる
+- **窓:** 拡張様式に `WS_EX_NOREDIRECTIONBITMAP` を付けて作る（GPUI 513〜515 行目）。作った後に `DwmSetWindowAttribute(DWMWA_SYSTEMBACKDROP_TYPE, DWMSBT_MAINWINDOW)`（値 2。GPUI 932〜935 行目）を設定する。`DwmExtendFrameIntoClientArea` は、まず呼ばない形で作る（GPUI は呼ばない）。スパイクの GDI の窓は、余白 -1 で呼んで Mica を出した（記録の「7. Mica（GDI で描いた窓）」）。リダイレクトのビットマップを持たない DirectComposition の窓でも、呼ばずにクライアント領域に Mica が透けるかは、実装の PR 4 で確かめる。透けなければ、余白 -1 で呼ぶ。これは Mica の素材をクライアント領域に透かすためだけの呼び方で、§8.8 が採らない形（DWM の枠を広げてタイトルバーとボタンを DWM に描かせる形）とは別である
+- **スワップチェーン:** `DCompositionCreateDevice` の上に、`CreateTargetForHwnd(hwnd, TRUE)` の的（GPUI 1017 行目）と visual を作り、`CreateSwapChainForComposition` のスワップチェーンを visual の中身にして `Commit` する。形は `DXGI_ALPHA_MODE_PREMULTIPLIED`、`DXGI_SCALING_STRETCH`（GPUI のコメントは、コンポジションのスワップチェーンは STRETCH だけと書く、`directx_renderer.rs` 1315 行目）、2 バッファである。flip の種類は `DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL` である。Microsoft Learn の `IDXGIFactory2::CreateSwapChainForComposition` の頁は「SwapEffect に `DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL` を指定しなければならない」「Scaling に `DXGI_SCALING_STRETCH` を指定しなければならない」と書くので、それに従い、今の窓の `FLIP_DISCARD` でなく `FLIP_SEQUENTIAL` にする（GPUI も `FLIP_SEQUENTIAL`）。`FLIP_DISCARD` が作れないとは、この設計は言わない。Windows Terminal の AtlasEngine は、別の作り方（`IDXGIFactoryMedia::CreateSwapChainForCompositionSurfaceHandle`）のコンポジションのスワップチェーンで、`FLIP_DISCARD` も使う（`src/renderer/atlas/AtlasEngine.r.cpp` 352・376 行目。`.repos/terminal` は `9e6cf22`）。フレームの時計（§2.11 の S7）を保つため、今と同じ `DXGI_SWAP_CHAIN_FLAG_FRAME_LATENCY_WAITABLE_OBJECT` を付け、待つ数は `IDXGISwapChain2::SetMaximumFrameLatency` で決める（推奨（オーナーの確認待ち）、問い 12）。GPUI は印を付けない（1319 行目）。この印がコンポジションのスワップチェーンで使えるかは、`CreateSwapChainForComposition` の頁にも `DXGI_SWAP_CHAIN_FLAG` の頁にも書かれていない（2026-11-29 に読んだ）。Windows Terminal は、上の作り方のスワップチェーンにこの印を付け、`GetFrameLatencyWaitableObject` と `SetMaximumFrameLatency(1)` を使う（同じファイルの 327・356・381・386 行目）。作る関数が違うので、`CreateSwapChainForComposition` で使えることの証拠にはならない。実装の PR 4 で、作れることと待てることを確かめ、作れなければ印なしで作って、フレームの時計を Mica の窓でどう回すかをオーナーに問う
+- **色:** 木の後ろの色（`WindowFrames` の背景の色）の代わりに、透明（0, 0, 0, 0）で消す。§13.2 のとおり、Mica の窓のテーマは根の箱の背景を塗らない。今のブレンドの状態は premultiplied のアルファで書く（`D3D11Renderer.cs` 1395〜1399 行目の `ONE` と `INV_SRC_ALPHA`）ので、バックバッファの中身は、そのまま premultiplied のスワップチェーンに出せる。ClearType のブレンド（1416〜1420 行目、アルファは `ONE` と `ZERO`）は、Mica の窓の文字がグレースケールなので（§5.0.3「ClearType」）使わない
+- **テーマに知らせる:** 窓の核は `IPlatformWindow.UsesMica` を `WindowSurface` に渡し、公開の `WindowSurface.UsesMica`（`bool`）で読ませる（推奨（オーナーの確認待ち）、問い 11）。`FluentRoot.Wrap` は、これが true の窓で根の箱の背景を塗らず、`SetBackdrop` に透明を渡す
+- **寿命:** DirectComposition の装置・的・visual は、レンダラが窓ごとに作って持ち、スワップチェーンの後に放す。作れなければ、その窓は不透明のスワップチェーンで作り直し、単色で塗る（§11.2）。行 MW1 のプロセスに 1 つのデバイスとの組み合わせ（装置を窓ごとにするか、デバイスに 1 つにするか）は、行 MW1 の 1 つ目の PR が決める
+- **スレッドと COM:** DirectComposition の装置・的・visual は、レンダラが D3D11 を呼ぶのと同じ UI スレッドで作り、`Commit` もそのスレッドで呼ぶ（推奨（オーナーの確認待ち）、問い 12）。DirectComposition の物が COM のアパートメント（`CoInitializeEx`）を要るか、作ったスレッドの外から触れてよいかは、この PR では Microsoft Learn で確かめていない。実装の PR 4 の前に `DCompositionCreateDevice` と `IDCompositionDevice` の頁を読み、ここに書く（`.cursor/rules/interop.mdc`）
+- **デバイスの喪失:** DirectComposition の装置は D3D11 のデバイスの上に作るので、デバイスが失われた時（§5.2「失敗の後の後始末」）は、スワップチェーンと一緒に装置・的・visual も作り直す。装置そのものの状態は `IDCompositionDevice::CheckDeviceState` で読める（頁はこの PR で読んでいない）。作り直しの順は、デバイスの作り直しを入れる行 R1 の設計に、不透明の窓の作り直しと並べて書く。実装の PR 4 は、前の的を放してから新しい的を作ることをテストに入れる（同じ窓に 2 つ目の的を作れるかは確かめていない）
+- **リサイズの間:** `DXGI_SCALING_STRETCH` のスワップチェーンは、visual の大きさと違う大きさの絵を伸ばして合成する。§2.11.1 の同期の描画は、`WM_SIZE` の中で新しい大きさの絵を描いて Present するので、多くの場合は伸びた絵の時間は短い。ただし、DirectComposition の合成と窓の大きさの変化が同じ合成の回に揃うかは確かめていない。実装の PR 4 で、枠をドラッグしてリサイズする間に伸びた絵や、絵と窓の枠のずれが見えるかを実機で見て、不透明の窓と並べて書く。見えれば、対策（`Commit` の時期、GPUI の扱い）をオーナーに問う
+- **すべての窓を DirectComposition にするか（2 巡目の 4。推奨（オーナーの確認待ち）、問い 13）:** 下の「測ること」の Mica の経路の数を、行 TB1 の Mica の PR（実装の 4 つ目）に書き、その PR でオーナーに聞く。GPUI は使える時は常に使う（`directx_renderer.rs` 135・174 行目の分かれ道）。オーナーが「すべての窓を移す」と答え、その PR の中で移さない時は、移す作業の行をその PR で `docs/roadmap.md` に足す（`.cursor/rules/defer.mdc`）
+
+#### a11y（2 巡目の 5）
+
+- **棒:** 役 `SemanticsRole.TitleBar`（`main` にある。`src/XylemUI.Core/Elements/Accessibility.cs` 89 行目、行 AX1 の PR #896 が §4.4.1 の「AX1 で足す形」で足した。AccessKit 0.35.1 の Windows のアダプタは UIA の Pane にする、§4.4.1 の役の表）、名前は `WindowControls.Title`
+- **ボタン:** 役 `Button`。名前は行 LC4 の辞書（`PrimitiveStrings`）から読み、窓のロケールで出す。最大化のボタンは、`IsMaximized` が true の間「元に戻す」の名前にする。Avalonia は名前を変えない（上の「比べたもの」）
+- **フォーカス:** ボタンは Tab で止まらず、押してもフォーカスを取らない（推奨（オーナーの確認待ち）、問い 14）。押してもフォーカスを動かさないのは、今ある `.KeepsFocusOnPress()`（`src/XylemUI.Core/Elements/ElementExtensions.cs` 810 行目、行 P02b。`FocusManager` が押下の時に読む、`src/XylemUI.Core/Input/FocusManager.cs` 324 行目）を部品が付けて行う。新しい印は足さない。OS のタイトルバーのボタンもフォーカスを取らず、キーボードの道は上の「キーボードだけの道」（Alt+Space のシステムメニューと OS のショートカット。Alt+Space は問い 23 の推奨を採った時）である。押下でフォーカスを取ると、文字の欄の利用者が最小化のボタンを押した時に、欄のフォーカスが外れる。支援技術の Invoke は、フォーカスなしで今どおりクリックを呼ぶ
+- **OS の代理（確かめていない）:** 上の辺を消すと、OS の代理のタイトルバーの要素も無くなる、と読む。そうなら、木の棒と OS の要素が二重に読まれることは起きない。ただし確かめていない。PR #1016 の記録の「8. UIA の木」の「確かめ直し（2026-11-29）」で分かったのは、次の 2 つだけである。スパイクのスクリプトが使う .NET の UIA の口（`System.Windows.Automation`）は、OS の標準のタイトルバーを持つ文字コード表（`charmap.exe`）でも TitleBar を見せなかった（前の結論はこの口の性質だった）。Windows の UIA を使う Inspect（Watch Cursor）は、文字コード表とプローブの OS のタイトルバーの窓では、題の文字と閉じるボタンの上で要素を拾い、上の辺を消したプローブの棒の上では何も拾わなかった（オーナーが見た）。拾った要素の型と名前は記録しておらず、ナレーターは流していない。OS の棒が TitleBar（システム メニュー・最小化・最大化・閉じるの子）を出すことも、観察でなく伝聞である。棒の上で窓の要素さえ拾わなかったことは、道具の癖かもしれない
+  - **2 巡目の 5 の前提:** 2 巡目の 5 は「OS のタイトルバーも UIA に TitleBar を出さない」という前の記録の上で決まった。その前提は崩れた。二重に読まれないとしても、OS の棒と同じには並ばない所がある。自前の棒にはシステム メニューの子が無く、ボタンの名前は OS のロケールの文字でなく行 LC4 の辞書から来る。AccessKit は役 `TitleBar` を UIA の Pane に写す（§4.4.1）。2 巡目の 5 をこのまま保つかを、オーナーに問う（問い 27）
+  - **受け入れの確かめ:** 実装の PR 2（本物の窓）と PR 3（部品の棒）の受け入れに、Inspect（型と名前を控える）とナレーターの読み上げを入れる。OS のタイトルバーの窓と、上の辺を消した窓の両方で見る
+#### 変わる契約（§6.0）
+
+どれも internal である。§6.0 のコードに書いた。
+
+- `IPlatformApp.OpenWindow` に `TitleBarKind titleBar`（実装の PR 1）と `WindowBackdrop backdrop`（PR 4）を足す。行 MW1 の `WindowSpec`（§6.0.1「変わる契約」）がこの 2 つを持つ
+- `IPlatformWindow` に `Title`・`TitleBar`・`IsMaximized`・`Minimize()`・`ToggleMaximize()`（PR 1）と `UsesMica`（PR 4）を足す。閉じるは今の `RequestClose()` を使う。型と欄は問い 1・2・9・10・11 の推奨に従う
+- `WindowCore` に `Controls`・`HitTestWindowControl(int, int)`・`SetActive(bool)`・`SetMaximized(bool)` を足す。`HitTestWindowControl` の座標は、`WindowInput` の入力と同じクライアント領域の物理画素（§6.1.1）である
+- Windows のホストの中: `Win32Window` の `HandleMessage`（`Win32Window.cs` 506〜573 行目）に、`WM_CREATE`・`WM_NCCALCSIZE`・`WM_NCHITTEST`・クライアント領域でない所のマウスとポインタのメッセージ・`WM_NCRBUTTONUP` を足す。`ResizeClient` の枠を変える。Mica の窓のレンダラの作り方を足す（上の「Mica の描き方」）
+
+#### 全画面（行 MW1）との関係
+
+2 巡目の 6 のとおり、全画面の間は OS の既定の扱いに戻す。`WM_NCCALCSIZE` と `WM_NCHITTEST` は `DefWindowProc` に任せ（GPUI 770 行目と 956〜958 行目も同じ）、クライアント領域は窓全体になり、棒の点は `HTCLIENT` になる。棒の部品は描かれたままで、ボタンはクライアント領域の普通のボタンとして働く（推奨（オーナーの確認待ち）。全画面の間に棒を隠すかはアプリが決める）。全画面から戻る時は、行 MW1 が様式を戻す `SetWindowPos` に `SWP_FRAMECHANGED` を付けるので（§6.0.1「入り方と出方」）、枠は計算し直される。推奨の順（行 TB1 が先、下の「実装の PR」、問い 24）では、この扱いは全画面を入れる行 MW1 の 2 つ目の PR が入れる（§6.0.1「行 MW1 に入れないもの」）。行 MW1 が先に入れば、行 TB1 の PR 2 が入れる
+
+#### ヘッドレス
+
+- `HeadlessOptions.TitleBar`（実装の PR 2）と `Backdrop`（PR 4）（上の「選び方と型」）。ヘッドレスの窓は Mica を描かず、`UsesMica` は false である
+- `HeadlessApp.WindowControlAt(float x, float y)`（推奨（オーナーの確認待ち）、問い 16。PR 2）: 窓の論理画素の点の答え（`WindowControlArea?`）を返す。ヘッドレスの入力の座標と同じ論理画素で受け（§12.4）、倍率を掛けて窓の核の `HitTestWindowControl` を呼ぶ
+- `HeadlessApp.IsMaximized` と `HeadlessApp.SetMaximized(bool)`: 最大化の状態を読み、OS の最大化の代わりに変える。`WindowControls.Minimize`・`ToggleMaximize`・`Close` は、ヘッドレスの窓が受けた回数（`HeadlessApp.MinimizeRequests` など）として見せ、`ToggleMaximize` は状態を変える。行 MW1 の後は、`HeadlessWindow` に同じ物を置く
+
+#### 測ること
+
+`.cursor/rules/bench.mdc` のとおり、NativeAOT Release で main と交互に、3 回以上ずつ測る。
+
+1. **本物の表示リストの当たり:** `XylemUI.E2E` に `nchittest` の場面を足す。1 万個の箱の木（`frames --tree` の場面）の窓の上に Fluent の棒を置き、`SendMessage(WM_NCHITTEST)` を棒の `Drag`・閉じる・中身の最初の行・最後の行の 4 つの点に送って、1 回の時間（p50・p99・最大）と割り当て（0 B であること）を測る。スパイクの偽の一覧（p50 10.6 µs）との違いを書く。印のある先祖を探す歩きの時間も分けて出す
+2. **Mica の経路:** 同じ場面を、不透明の窓と Mica の窓で、`frames 600 --tree`（フレームの間隔、Present から表示まで、取りこぼし）、`app-startup`（起動から中身が画面に出るまで）、何もしていない時の CPU と working set で比べる。`input-latency` も比べる。DirectComposition の窓の Present が DWM の合成を通る時の遅れを、PresentMon の表示の形（`PresentMode`）と一緒に書く
+3. **大きさ:** Counter と Todo の NativeAOT の実行ファイルの大きさを main と比べる（`.cursor/rules/aot.mdc`）。自前のタイトルバーを使わないアプリで増えないこと
+4. Zero-Alloc のテスト（§11.3）の数が変わらないこと。棒のボタンのホバーのフレームが 0 B であること
+
+#### 確かめ方
+
+- **層 2（`XylemUI.Core.Tests`）:** 印の値の範囲の外が投げること。印のある箱が、ハンドラが無くても当たりを書くこと。`HitTestWindowControl` の歩き: `Drag` の箱の点が `Drag`、その中のボタン（押下のハンドラ）の点が null、ホバーだけのハンドラの子の点が `Drag`、フォーカスを取る子の点が null、印のあるボタンの中の文字の点がそのボタンの印、使えない `Maximize` のボタンの点が `Drag`、ポップアップの点が null、作る途中の点が null、モーダルのポップアップが開いている間の棒とボタンの点（問い 25 で決まった答え）。答えが 0 B であること（`PerformanceAssert.DoesNotAllocate`）。`SetActive` と `SetMaximized` が値の変わった時だけ Signal を書くこと
+- **層 5（`XylemUI.Primitives.Tests`・`XylemUI.Theme.Fluent.Tests`）:** `HeadlessApp.WindowControlAt` で、部品の棒・3 つのボタン・棒の上の検索の欄の点。ボタンのクリックが `WindowControls` の操作を呼ぶこと。a11y の木（棒の役と名前、ボタンの名前、最大化の間の名前、Tab で止まらないこと）。OS のタイトルバーの窓でボタンを出さないこと（採った時）。非活性の色（`SetActive(false)`）
+- **本物の窓（`XylemUI.Platform.Windows.Tests`、WARP）:** `SendMessage(WM_NCHITTEST)` で、棒の `Drag`（`HTCAPTION`）、3 つのボタン、上の帯（左端・中・右端）、左右と下の枠、最大化の時（帯が無いこと）の値を、100% と 150% で確かめる。`WM_NCCALCSIZE` の後のクライアント領域の矩形（通常と最大化）。`WM_NCMOUSEMOVE` と `WM_NCLBUTTONDOWN` で、ボタンのホバーと押下の疑似状態が付き、`WM_LBUTTONUP` で `WM_SYSCOMMAND` か `WM_CLOSE` が積まれること。OS のタイトルバーの窓では `WM_NCHITTEST` を横取りしないこと。`lParam` が空白の `SC_KEYMENU` を `DefWindowProc` に渡し、ほかの `SC_KEYMENU` に 0 を返すこと（問い 23 の推奨を採った時）。タッチとペンから作られた `WM_NCLBUTTONDOWN`（`GetMessageExtraInfo` の印）が木に入力を渡さないこと。全画面は、推奨の順では行 MW1 の 2 つ目の PR のテストに、行 MW1 が先なら PR 2 のテストに足す
+- **Mica の窓（`XylemUI.Platform.Windows.Tests` と `XylemUI.Rendering.D3D11.Tests`、WARP、PR 4）:** 何も描かない所のアルファが 0 であること（バックバッファを読み戻す。手で見るだけにしない）。待てるオブジェクトを 1 つ取って返さない使い手（Present せずに戻るフレーム）の後も、フレームの時計が期限で戻ること（`.cursor/rules/interop.mdc` の待てるオブジェクトの規則。印なしで作る時は、その時の時計で同じことを確かめる）。デバイスを失った後に、DirectComposition の装置と的を作り直して描けること（行 R1 の後）
+- **golden:** Fluent の棒を、明・暗・ハイコントラスト、活性と非活性、ボタンのホバーと押下で（WARP）
+- **実機（手で見る。スパイクの項目 4・5・9・10 を含む）:** 実装の PR で、オーナーに手順を先に伝えてから行う（`.cursor/rules/consent.mdc`）。100% と 150% の `DWMWA_CAPTION_BUTTON_BOUNDS` と、Fluent のボタンの大きさとの比べ（項目 4）。上の辺を消した窓の縁・丸い角・影・アクセントの色の縁（項目 5）。`HTCAPTION` を押して止めた時の 15 ms の時計の間隔と、非活性の窓の棒のクリックで活性になること、非活性の窓の最小化・最大化・閉じるのボタンを押した時の活性と動作（項目 9）。タッチとペンで棒を動かすこととボタンを押すこと（項目 10。機材が無ければそう書く）。スナップレイアウトの飛び出しと、飛び出しの領域を選んで押した時に窓がその配置になること、Win+Z、システムメニューの 6 つの項目と、非活性の窓で出した時のメニューの閉じ方、Alt+Space、Win+↑・Win+↓・Alt+F4、モーダルのポップアップが開いている間の棒とボタン、自動で隠すタスクバーの最大化、UIA の木（上の「OS の代理」。OS のタイトルバーの窓で Inspect が拾う要素の型と、自前の棒で OS の要素が無いこと）と Narrator の読み上げ、Mica が透けることと非活性で単色に戻ること
+
+#### 実装の PR（推奨（オーナーの確認待ち））
+
+行 TB1 の実装は、次の 4 つの PR に分け、この順に入れる。行 LC4 の後に入れる（ボタンの名前を辞書から読むため）。どの PR も公開の機能を半分だけ出さない。自前のタイトルバーを選ぶ口（`WindowOptions.TitleBar` と `HeadlessOptions.TitleBar`）は、本物の窓とヘッドレスの窓が両方とも答えられる PR 2 で入れ、Mica を選ぶ口（`WindowBackdrop` と 2 つの `Backdrop`）は、Mica を描く PR 4 で入れる。選べて何も変わらない間や、ヘッドレスの窓だけが自前のタイトルバーを持つ間を作らないためである（`.cursor/rules/scope.mdc`）。
+
+1. **Core の印と口:** `WindowControlArea` と `.WindowControlArea(...)`、印が当たりを書くこと、`HitTestWindowControl` の歩き、`WindowControls`、`TitleBarKind`、契約の足し（`titleBar` の引数、`IPlatformWindow` の `Title`・`TitleBar`・`IsMaximized`・`Minimize`・`ToggleMaximize`。ホストは自前のタイトルバーを持たないまま、OS のタイトルバーの窓として答える）、ヘッドレスの `IsMaximized`・`SetMaximized` と受けた操作の回数。層 2 のテスト（自前のタイトルバーの窓は internal の口で作る）。この PR の後、`WindowControls.TitleBar` はいつも `System` である
+2. **Windows のホスト:** `WindowOptions.TitleBar` と `HeadlessOptions.TitleBar`、`HeadlessApp.WindowControlAt`、`WM_CREATE`・`WM_NCCALCSIZE`・`WM_NCHITTEST`・上の帯・`ResizeClient`、クライアント領域でない所の入力、システムメニュー、Alt+Space（問い 23）、`WM_SYSCOMMAND` の操作。本物の窓のテスト、上の「測ること」の 1（棒は印を付けた素の箱で測る）、スパイクの項目 4・5・9・10 の実機。この PR から、アプリは自分の箱に印を付けて自前のタイトルバーを作れる。行 MW1 が先に入っていれば、全画面の扱い（下の「行 MW1 が先に入る時」）もこの PR が入れる
+3. **部品と見た目:** Primitives の `TitleBar` と `TitleBarButton`、行 LC4 の辞書の 4 つの文言とその訳、a11y、Fluent の `TitleBar`、golden、Gallery の場面（行 G1 の前なら sample）。「測ること」の 1 を Fluent の棒で測り直す
+4. **Mica:** `WindowBackdrop`、`WindowOptions.Backdrop` と `HeadlessOptions.Backdrop`、`backdrop` の引数と `IPlatformWindow.UsesMica`、DirectComposition のスワップチェーン、`WindowSurface.UsesMica` と `FluentRoot` の根の箱、22621 より前の単色。「測ること」の 2 と 3、すべての窓を移すかのオーナーへの問い
+
+**行 MW1 との順（推奨（オーナーの確認待ち）、問い 24）:** 推奨は、行 TB1 の実装を行 MW1 の実装の前に入れることである。ただし、この順はロードマップに書かれた依存からは出てこない。行 MW1 の実装は行 G1 の後で（行 MW1 の文）、行 G1 の文は「行 B1〜B12 の後」だけで行 TB1 に触れない。行 B5 の文も、タイトルバーを行 TB1 に分けたと書くだけで、行 B5 が行 TB1 を待つとは書かない。
+
+- 根拠にできる文: §13.3 は、G1 が「§13.1「出す部品の範囲」の 12 の組の部品をすべて」見せると書き、§13.1 の表のナビゲーションの組（B5）は「タイトルバー（HeaderBar。行 TB1 の `TitleBar` を指す）」を含む。この読みでは、G1 は行 TB1 の部品を要り、行 TB1 → 行 G1 → 行 MW1 の順になる。推奨の理由はこれで、G1 は Primitives と Theme.Fluent の最初の完成点（§13.3）なので、§13.1 の表にある部品を欠いた Gallery は完成点にならない
+- もう 1 つの読み: §13.3 は、別の行にした機能のページはそれぞれの行で足す、とも書く。行 TB1 は行 B5 から分けた行なので、タイトルバーのページは行 TB1 が自分で足し、G1 は行 TB1 を待たない、とも読める。この読みでは、行 TB1 と行 MW1 の順は決まらない
+- オーナーが前の読みを採れば、行 G1 の文に「行 TB1 の後」を足す。この PR では行 G1 の文を変えていない
+
+**行 MW1 が先に入る時:** 設計はどちらの順でも成り立つ。行 MW1 が先に入ると、次のように受け持ちが入れ替わる。
+
+- 全画面の間に `WM_NCCALCSIZE` と `WM_NCHITTEST` を `DefWindowProc` に任せること（上の「全画面（行 MW1）との関係」、2 巡目の 6 でオーナーが決定）は、行 TB1 の PR 2 が入れる。行 MW1 の 2 つ目の PR が全画面を入れる時には、まだ自前のタイトルバーの窓が無いためである。PR 2 の本物の窓のテストに、全画面の間の `WM_NCHITTEST`（棒の点が `HTCLIENT`）と `WM_NCCALCSIZE`（クライアント領域が窓全体）、全画面から戻った時の枠を足す。全画面の間の棒の部品の扱い（問い 15）も、この PR 2 と PR 3 で確かめる
+- `TitleBar`（PR 2）と `Backdrop`（PR 4）は、行 MW1 の 2 つ目の PR が Core に移した `WindowOptions` と、3 つ目の PR が入れた `OwnedWindowOptions` に、行 TB1 の同じ PR が足す。`WindowSpec` にも同じ PR が 2 つの値を足し、`IPlatformApp.OpenWindow` に引数を足す形は採らない
+- `WindowControls.IsMaximized` は、行 MW1 の `WindowState` があっても、今の形のまま置く（全画面の間は変えない、上の「全画面と最小化」）
+- 行 MW1 の文の「行 TB1 の実装が先に入る時」の 2 つの項目は、行 MW1 が受け持たない
+
+#### ほかの OS（推奨（オーナーの確認待ち））
+
+Core の印、`WindowControls`、部品と見た目は OS によらない。macOS のホストは行 P06 で、`titlebarAppearsTransparent` とフルサイズの中身のビュー（§8.8）の上に、印の `Drag` で窓を動かし、3 つのボタンは OS の信号機のボタンを残すかを P06 の Grill で決める。Linux のホストは行 P04 で、コンポジタに枠を任せるか、アプリが描くか（`TitleBarKind` の値を足すか）を、その行の Grill で決める。どちらの行の文にもこの点を書いた。
+
+#### 残っていること
+
+- **実装の PR で確かめること:** コンポジションのスワップチェーンに待てる印を付けて作れ、待てること（上の「スワップチェーン」。頁に書かれていない）
+- **実装の PR 2 の前に読むこと:** Microsoft Learn の `WM_NCPOINTERUPDATE` の頁で、`wParam` の上の語が当たりの値であること。`TrackPopupMenu` の頁の Remarks（上の「出す前後」）
+- **実装の PR 4 の前に読むこと:** `DCompositionCreateDevice` と `IDCompositionDevice`（`CheckDeviceState` を含む）の頁で、スレッドと COM の要件と、デバイスの喪失の扱い（上の「スレッドと COM」と「デバイスの喪失」）
+- **実機:** 上の「確かめ方」の「実機」
 
 ### 6.1 Linuxプラットフォーム層の構造化
 
@@ -6044,6 +6326,7 @@ AT-SPIはD-Bus IPCを前提とするプロトコルであり、SDL3はD-Busの�
 
 - **イベントディスパッチ**: DOM方式（capture+bubble）を採用。モーダルのフォーカストラップとグローバル/ローカルショートカットの共存に伝播の概念が必須で、WPF/Avaloniaも同じ理由でTunneling+Bubblingを採用している。Fine-grained reactive（§2）の各ノードが自スコープでハンドラを登録する設計とも整合する。メッセージキュー方式(Elm)は中央集権的でノード単位に閉じる設計思想と衝突するため却下。
 - **ヒットテスト**: v1 の正本は DisplayList 構築と同時に作るフラットな `HitTestList` である。`HitTestList` は、表示リストの中のヒット領域の一覧（`DisplayList.HitEntries`、R4e）を指す呼び名で、その名前の型は無い（PR #319 のレビュー）。入力は直近完成リストを末尾（最前面）から走査する。ポップアップ（P02d、§7.3）があれば、描画ルートごとのリストを手前のルートから順に走査し、最後に主のリストを走査する。祖先への木登りはしない。空間索引は持たない。将来 Canvas 等で O(N) がボトルネックになった場合に備え `IHitTester` で差し替え可能にしておく。木探索実装は将来の `TreeHitTester` 用であり、v1 の入力経路では使わない。ヒット領域は矩形と角丸の矩形で、任意のパスの当たり判定は行 R5 で入れる（§5.0「描く語彙とオフスクリーンの層」、D10 の Grill）。項目は表示リストの状態の番号を通して角丸のクリップを判定し、描画と同じ距離の式で角まで判定する（§5.0「層・クリップ・変換・`DrawingContext` の API」、R4c の Grill。`HitTestList` は行 R4e で作る）。
+  - 自前のタイトルバーの窓（行 TB1）では、OS の当たり判定の問い（`WM_NCHITTEST`）にも、同じ一覧と同じ当たりの規則で答える。当たったノードから根へ歩き、領域の印（`WindowControlArea`）を探す（§6.0.2「当たり判定」）
 
 **Transform とクリップ:** 項目は表示リストの状態の番号を持ち、変換とクリップを写さない（R4e の Grill）。判定は、点を状態の変換の逆（`Matrix3x2.Invert`。逆行列が無い変換の中では何も当たらない）でノードの座標に移し、ノードの角丸と、状態のまとめた矩形と角丸のクリップを、描画と同じ距離の式で試す。クリップの層の中の項目は、層を重ねる状態も試す。
 
@@ -6500,7 +6783,7 @@ internal sealed class FocusManager
   - Windows は AltGr を左の Ctrl と右の Alt の 2 つの Down で送る。K1 はそのまま 2 つを配る（`Modifiers` は Control と Alt）。Flutter は偽の Ctrl の Up を作り（`keyboard_manager.cc` 20〜42・256〜279 行目）、GPUI は文字の入力を優先する印を立てる（`gpui/src/interactive.rs` 25〜35 行目）。文字の入力では、修飾キーを外した `ToUnicodeEx`（キーボードの状態を変えない印で呼ぶ）と比べて `PrefersCharacter` を立て、TextField はその印のキーを命令にしない（P02b の Grill、§4.9）
   - メッセージを `KeyInput` に直す関数は、修飾キーの状態と `ToUnicodeEx` の結果を引数で受ける。`SendMessage` ではキーの状態と配列を作れないので、本物のウィンドウのテストではその関数を直接確かめる（上の「ポインタの入力」の Alt と同じ）
 - **OS に返す値:** `Handle` が止めた（`StopPropagation` された）キーには 0 を返し（「処理したら 0」、文書）、止めなかったものは `DefWindowProc` に渡す（Avalonia の `AppWndProc.cs` 987〜993 行目、GPUI の `events.rs` 417〜442 行目）。Flutter は止めなかったキーを送り直して `DefWindowProc` に届け、`WM_SYS*` は答えによらず OS に渡す（`keyboard_manager.cc` 109〜121・218〜220 行目）。P02b から、メッセージループは `WM_KEYDOWN` と `WM_SYSKEYDOWN` を `TranslateMessage` の前に配り、止めたキーは翻訳しないので、止めた Down からは `WM_CHAR` が生まれない（GPUI の形、§4.9）。K1 の間は、すべてのキーを `TranslateMessage` してから配り、`WM_CHAR` と `WM_SYSCHAR` を `DefWindowProc` に渡していた。`WM_CHAR` は `TextInputEvent` になり、`WM_SYSCHAR` は今のまま `DefWindowProc` に渡す
-- **Alt とメニューのキー:** XylemUI のウィンドウにはメニューが無いので、`WM_SYSCOMMAND` の `wParam & 0xFFF0`（下の 4 ビットはシステムが使う、文書）が `SC_KEYMENU`（キーで開くウィンドウメニュー）なら 0 を返し、`DefWindowProc` に渡さない。Alt を押して離したとき、F10（`WM_KEYDOWN` の文書の Remarks）、Alt と文字、Alt+Space のどれも開かない。`SC_KEYMENU` の `lParam` は Alt と押した文字の文字コードである（文書）。Avalonia も上の語が 0 以下の `SC_KEYMENU` に 0 を返す（`AppWndProc.cs` 239〜243 行目）が、文字コードの上の語は常に 0 なので同じになる。`WM_MENUCHAR` には `MNC_CLOSE` を上の語にして返し、警告音を止める（Avalonia の 245〜249 行目、文書）。マウスで開く `SC_MOUSEMENU` は止めない。Alt+F4 は `WM_SYSKEYDOWN` を `DefWindowProc` に渡すと閉じる（アプリが止めれば閉じない。Avalonia と同じ）
+- **Alt とメニューのキー:** XylemUI のウィンドウにはメニューが無いので、`WM_SYSCOMMAND` の `wParam & 0xFFF0`（下の 4 ビットはシステムが使う、文書）が `SC_KEYMENU`（キーで開くウィンドウメニュー）なら 0 を返し、`DefWindowProc` に渡さない。Alt を押して離したとき、F10（`WM_KEYDOWN` の文書の Remarks）、Alt と文字、Alt+Space のどれも開かない。`SC_KEYMENU` の `lParam` は Alt と押した文字の文字コードである（文書）。Avalonia も上の語が 0 以下の `SC_KEYMENU` に 0 を返す（`AppWndProc.cs` 239〜243 行目）が、文字コードの上の語は常に 0 なので同じになる。`WM_MENUCHAR` には `MNC_CLOSE` を上の語にして返し、警告音を止める（Avalonia の 245〜249 行目、文書）。マウスで開く `SC_MOUSEMENU` は止めない。Alt+F4 は `WM_SYSKEYDOWN` を `DefWindowProc` に渡すと閉じる（アプリが止めれば閉じない。Avalonia と同じ）。自前のタイトルバーの窓（行 TB1）では、`lParam` が空白の `SC_KEYMENU`（Alt+Space）だけを `DefWindowProc` に渡し、システムメニューを開かせることを推奨する（オーナーの確認待ち。§6.0.2「システムメニュー、ダブルクリック、キー」）。ここで止める理由は窓にメニューバーが無いことで、Alt+Space が開くシステムメニューは窓に在るためである。OS のタイトルバーの窓も同じにするかは、同じ所で問う。決まるまで、この段落の扱いとコードは変えない
 - **配る経路:** 元は、ウィンドウがアクティブでフォーカスしたノードがあればそのノード、なければ根である（Avalonia の `KeyboardDevice.cs` 238 行目、GPUI の `gpui/src/window.rs` 6463〜6471 行目）。ウィンドウ（デスクトップとヘッドレスの両方が使う窓の核 `WindowCore`、§6.0。行 PL1 の前は `DesktopWindow` と `HeadlessApp`）は、根の関数が返したノードを自分の根の子に付けるので、フォーカスが無いときの元は、木の根でなく、根の関数が返したノード（`UiTree.KeyRoot`）にする。アプリが自分の根に付けたキーと動作のハンドラが、フォーカスが無くても経路に入る（行 KM1a で直した。それまでは木の根が元で、アプリのハンドラはフォーカスが無いと呼ばれなかった）。ポインタと同じく、capture のフェーズを根から元へ、bubble のフェーズを元から根へ呼び、`StopPropagation` で止める（Avalonia の Tunnel と Bubble、`InputElement.cs` 109 行目。GPUI の `window.rs` 6260〜6289 行目。Flutter は葉から根の bubble だけ、`fm` 2273〜2303 行目）。届ける時機、`Batch`、ハンドラの例外、ハンドラを動かす Scope は、上の「ポインタの入力」と同じ。止められなかった Down には、次の既定の動作をこの順で行う
   1. スクロールする箱のキー（下の「キーボードでのスクロール」）は、bubble の各ノードのハンドラの後に、そのノードで行う（ホイールと同じ場所）
   2. Tab（下の「Tab の順」）は、既定のキーマップの行 `tab`・`shift-tab` が動作 `focus::Next`・`focus::Previous` を頼み、木が受ける（行 KM2a、下の「既定のキーと動作」。キーのハンドラより先になった）。K1 では、bubble の最後、根の後で行っていた（Avalonia の `KeyboardNavigationHandler` は TopLevel の bubble のハンドラ、`KeyboardNavigationHandler.cs` 36・127〜133 行目）
@@ -6900,7 +7183,7 @@ GPU描画コマンドとPresentは毎フレーム画面全体に対して行う�
 SDL3のテキスト入力矩形指定APIが内部的にXIM/`text-input-v3`を経由してIBus/Fcitxへ位置情報を渡す仕組みを持つため、これを一次経路として採用する。IBus/Fcitxへの直接リンクは不要。
 
 ### 8.8 カスタムタイトルバーとOSスナップ機構の統合 — §6
-Windowsは`DwmExtendFrameIntoClientArea`+`WM_NCHITTEST`、macOSは`titlebarAppearsTransparent`+フルコンテンツビューという、両OSで公式に文書化された解法を採用する。「継続対応が必要なリスク」ではなく「標準的な実装パターン」として扱い、OSメジャーアップデート時の通常保守に含める。
+Windows は、`WS_OVERLAPPEDWINDOW` のまま `WM_NCCALCSIZE` で上の辺だけを消し、`WM_NCHITTEST` に木の領域の印（Drag・Minimize・Maximize・Close）で答える。スナップレイアウトは最大化の印に `HTMAXBUTTON` を返すことで出す。`DwmExtendFrameIntoClientArea` で DWM の枠をクライアント領域に広げ、タイトルバーとボタンを DWM に描かせる形は採らない（GPUI と同じ。GPUI はこの関数を呼ばない。行 TB1 の Grill、Issue #995。形は §6.0.2）。Mica の窓で、素材をクライアント領域に透かすためだけに余白 -1 で呼ぶことは、§6.0.2「Mica の描き方」の代わりの手として残す（スパイクの GDI の窓は -1 で呼んだ。GPUI は `WS_EX_NOREDIRECTIONBITMAP` と DirectComposition で、呼ばずに出す）。macOS は `titlebarAppearsTransparent` + フルコンテンツビュー（行 P06）という、両OSで公式に文書化された解法を採用する。「継続対応が必要なリスク」ではなく「標準的な実装パターン」として扱い、OSメジャーアップデート時の通常保守に含める。
 
 ### 8.9 capture/bubbleハンドラ登録APIのシグネチャ — §7
 ```csharp
@@ -7449,7 +7732,7 @@ Web の Radix UI / shadcn/ui と同じ考え方で、**振る舞いだけを持�
 | 選ぶ（B2） | Checkbox、RadioGroup、Slider、範囲のスライダー、**Select**、Switch（Primitives の入口は行 B1 と B2a に共通の変更）、評価（RatingControl）、色の選択（ColorPicker）、見本から選ぶ（SwatchPicker）、つまみ（Dial）、ツリーから選ぶ Select、多段の Select（Cascader）、2 つの一覧の間で移す（Transfer）、フォントの選択 |
 | 入れ物（B3） | Tabs、Expander、Accordion（Expander の束）、SplitView と区切りのドラッグ、見出し付きの箱（GroupBox）、重ねて 1 つだけ見せる入れ物と切り替え（Stack と Switcher）、Stepper、Viewbox |
 | 一覧とデータ（B4） | ListBox（仮想化対応）、格子の一覧（GridView）、ツリー、表（列と見出し、読むだけ）、列のあるツリー、並べ替えのできる一覧、めくる一覧（FlipView）、チェックや切り替えの付いた行の一覧、列で階層を見せる一覧、プロパティの一覧（PropertyGrid）、設定の行 |
-| ナビゲーション（B5） | NavigationView、BreadcrumbBar、Pivot と SelectorBar（TabStrip）、PipsPager、PagerControl、ステータスバー、タイトルバー（HeaderBar）、タブの一覧（TabOverview） |
+| ナビゲーション（B5） | NavigationView、BreadcrumbBar、Pivot と SelectorBar（TabStrip）、PipsPager、PagerControl、ステータスバー、タイトルバー（HeaderBar。行 TB1 の `TitleBar` を指す。下の「タイトルバー（行 TB1）」）、タブの一覧（TabOverview） |
 | 状態と知らせ（B6） | **Tooltip**、ProgressBar、ProgressRing、計器（Meter）、InfoBar、通知（Toast）、TeachingTip。テーマだけ: InfoBadge、Skeleton、空の状態、結果の画面、数値の強調、時系列、キーと値の一覧 |
 | ダイアログとフライアウト（B7） | **Dialog**、メッセージと確認のダイアログ、近くに出る小さな確認、値を 1 つ聞くダイアログ、進み具合のダイアログ、ダイアログのボタンの並び、About のダイアログ、Flyout（Popover）、端から出るパネル（Drawer）、ホバーで出るカード |
 | メニューとツールバー（B8） | **Menu**、**MenuBar**、**ContextMenu**、CommandBar（ツールバー）、CommandBarFlyout、収まらない項目をメニューへ逃がす（Overflow）、コマンドパレット、ショートカットの入力と表示、絵文字の選択。コマンドパレットとショートカットの入力は、行 K2 の仕組みの上に作る |
@@ -8162,6 +8445,34 @@ public sealed record PickerStyle
 - `XylemUI.Desktop.Tests`（文字を使うので Windows）: 解析と書式を通す欄の文字、`ko` の列の順、12 時間と 24 時間
 - golden: 月の表示の Calendar（今日・選ばれた日・範囲・使えない日・月の外）、開いた CalendarDatePicker、開いた DatePicker と TimePicker、区切られた欄の 1 枚ずつ（`HeadlessPixelTests`）
 
+**タイトルバー（行 TB1。Issue #995 の Grill の 1 巡目と 2 巡目でオーナーが決定。窓の側は §6.0.2）:** 自前のタイトルバーの窓（`WindowOptions.TitleBar = TitleBarKind.Custom`）の棒と、最小化・最大化・閉じるのボタンの振る舞いを、Primitives に置く（1 巡目の 2）。行 B5 の「タイトルバー（HeaderBar）」はこの部品である（1 巡目の 6）。窓を動かす所とボタンは、Core の領域の印（`WindowControlArea`、§6.0.2「領域の印」、1 巡目の 3）で示し、ボタンはクリックで窓を操作する（2 巡目の 3）。操作の口 `WindowControls`（§6.0.2「窓の操作と状態」）は推奨（オーナーの確認待ち、問い 9）である。
+
+```csharp
+// XylemUI.Primitives。推奨（オーナーの確認待ち）
+public static partial class Primitive
+{
+    // 棒: Drag の印、役 TitleBar、名前は窓の題（WindowControls.Title）。content は題・アイコン・アプリの部品と、下のボタンを並べたもの
+    [UiThreadOnly] public static Element TitleBar(Element content);
+
+    // ボタン: area の印（Minimize・Maximize・Close。Drag と範囲の外の値は ArgumentOutOfRangeException）、役 Button、名前は行 LC4 の辞書、
+    // Tab で止まらず押してもフォーカスを取らない、クリックで WindowControls の Minimize・ToggleMaximize・Close
+    [UiThreadOnly] public static Element TitleBarButton(WindowControlArea area, Element content);
+}
+```
+
+- **形（推奨（オーナーの確認待ち））:** 棒とボタンを別の入口にし、テーマが並べる。見た目の付け所は、棒は返す要素、ボタンは返す要素とその疑似状態（Hovered・Pressed・Disabled）である（見た目のない部品は、画面の各部の見た目を付けられる所を言う。`.cursor/rules/design-docs.mdc` の最後の決まり）。1 つの入口でボタンを部品の中で作る形は、ボタンの中身と見た目を渡す引数が要り、ボタンの並び（右から左、行 P03b）や、アプリが棒にボタンを 1 つ足す形（全画面のボタン）を部品の引数で決めることになる。Avalonia のテーマの棒（`WindowDrawnDecorations`）は、ボタンをテンプレートの部品（`PART_CloseButton` など、`src/Avalonia.Controls/Chrome/WindowDrawnDecorations.cs` 21〜23 行目）として持ち、並びと見た目をテンプレートに任せる。ここでは C# のテーマの関数がテンプレートに当たる
+- **振る舞い:**
+  - 棒は `.WindowControlArea(WindowControlArea.Drag)` を付ける。棒の上の操作できる部品（検索の欄、メニューバー、タブ）は、1 巡目の 3 の歩きで、そのままクライアント領域になる
+  - ボタンは印を付け、押下・ホバー・押した見た目は普通のボタンと同じ疑似状態で動く。木のポインタの入力に作り直されるためである（§6.0.2「クライアント領域でない所の入力」）。クリックは左ボタンだけで、キーと支援技術の Invoke も同じ操作を呼ぶ
+  - ボタンはフォーカスできるノードにせず（Tab で止まらない）、今ある `.KeepsFocusOnPress()` を付けて、押しても今のフォーカスを動かさない（§6.0.2「a11y」の推奨、問い 14）
+  - 最大化のボタンは `IsMaximized` を読み、名前を「最大化」と「元に戻す」で切り替える（2 巡目の 5）。字形の切り替えはテーマが同じ値を読んで行う
+  - 高さは部品のレイアウトで決まる（2 巡目の 6）。部品は高さを持たず、テーマかアプリが付ける
+- **OS のタイトルバーの窓（推奨（オーナーの確認待ち））:** `WindowControls.TitleBar` が `System` の窓では、`TitleBarButton` は何も描かない（大きさ 0 の、a11y の木に入らないノードを返す）。OS のボタンと二重にならないためである。棒は描き、`Drag` の印はホストが読まないので、ただの見出しの箱になる
+- **全画面（行 MW1）:** 部品は何もしない。§6.0.2「全画面」のとおり、全画面の間はボタンがクライアント領域の普通のボタンとして働く
+- **右から左（2 巡目の 6）:** ボタンを左上に置くかは、行 P03b で決める（Microsoft の「タイトルバーの変更」の頁、https://learn.microsoft.com/en-us/windows/apps/develop/title-bar 、は OS が右から左で左上をボタンのために取ると書く。2026-11-29 に読んだ）。それまでは、テーマは右から左でも右上に置く
+- **文言:** 「最小化」「最大化」「元に戻す」「閉じる」の 4 つの文言とその訳を、行 LC4 の辞書に足す。対応する Flutter の ARB の訳があるかは、行 LC4 の規則（同じ意味のキーの対応表）で決め、無ければ英語と日本語だけにする
+- **確かめ方:** §6.0.2「確かめ方」の層 5
+
 ### 13.2 XylemUI.Theme.Fluent
 
 **目標:** Microsoft の **Fluent 2 のデザイントークン**（色・角丸・余白・タイポグラフィ・モーション・エレベーション）に準拠する。モーションのトークンは、8 つの長さ（`durationUltraFast` 50 ms 〜 `durationUltraSlow` 500 ms）と 9 つの 3 次ベジェのカーブ（`curveAccelerate*`・`curveDecelerate*`・`curveEasyEase*`・`curveLinear`）で、Core の `Curve` と `TimeSpan` の定数として持つ（§2.14「カーブ」）。WinUI 3 とピクセル単位で同一の見た目は約束しない。**全OSで同じ見た目**にし、OS ごとにネイティブ風へ切り替えることはしない。トークンは C# の静的な値として持つ。テーマ（ライト・ダーク・ハイコントラスト）の値の形、鍵、切り替え方、部品がテーマに付いていく形は、下の「テーマの土台」に書く。テーマの鍵は既定値を持たない（§2.13「値が無い時」）。この節の前の版は「既定値を持つ」と書き、§2.13 と食い違っていた（行 TH1 で直した。Issue #868）。
@@ -8420,8 +8731,37 @@ public static class Fluent
 - 費用（`XylemUI.E2E`）: 上の `theme-follow` の場面を本物の部品で流し、作る時間と割り当て、生きている Scope、明暗の切り替え、密度の切り替え（時間とバイト）、ホバーのフレームを記録する
 - 実機: 手順の 1 のスパイクの結果（NativeAOT の `UISettings`、届いたメッセージ、7 つのアクセントの色）を記録する。実装では、Windows で明暗とハイコントラストを切り替え、読んだ値、題名の棒、画面の変化を実装の PR に書く
 
+**タイトルバーの見た目（行 TB1。部品は §13.1「タイトルバー」、窓の側は §6.0.2）:** Fluent の見た目を Theme.Fluent に置く（Issue #995 の Grill の 1 巡目の 2）。非活性の色はテーマのトークンで決める（2 巡目の 6）。下の値は推奨（オーナーの確認待ち）である。
+
+```csharp
+// XylemUI.Theme.Fluent。推奨（オーナーの確認待ち）
+public static partial class Fluent
+{
+    // content は題とアプリの部品。部品はその後に最小化・最大化・閉じるのボタンを並べる
+    [UiThreadOnly] public static Element TitleBar(Element content, TitleBarStyle? style = null);
+}
+
+public sealed record TitleBarStyle
+{
+    public Color? Background { get; init; }           // 棒の背景。null は透明（根の箱か Mica が見える）
+    public Color? Foreground { get; init; }           // 題とボタンの字形の色（活性）
+    public Color? InactiveForeground { get; init; }   // 非活性の窓の色
+    public PaintStyle? ButtonHovered { get; init; }
+    public PaintStyle? ButtonPressed { get; init; }
+    public PaintStyle? CloseHovered { get; init; }
+    public PaintStyle? ClosePressed { get; init; }
+}
+```
+
+- **大きさ:** 棒の高さ 32 論理画素、ボタンの幅 46、高さは棒いっぱい。スパイクの GDI の窓と同じ値である。実装の PR で、この機械の OS のボタンの矩形（スパイクの項目 4、`DWMWA_CAPTION_BUTTON_BOUNDS` を 100% と 150% で）と比べ、違えばオーナーに聞く。密度の `Compact` でも変えない
+- **字形:** 同梱の Fluent UI System Icons の `FluentIcons.Subtract16Regular`（最小化）、`Maximize16Regular`（最大化）、`SquareMultiple16Regular`（元に戻す）、`Dismiss16Regular`（閉じる）を 10 論理画素で描く。どれも今の `src/XylemUI.Theme.Fluent/FluentIcons.g.cs`（7393・2680・11389・1555 行目）にある。Segoe Fluent Icons は同梱しないので（下の「フォントとアイコン」）、OS のボタンの字形とは形が違う。10 の大きさは、実装の PR で OS のボタンと並べて見て決め直す。12 px の字形は `Subtract12Regular` と `Dismiss12Regular`（`FluentIcons.g.cs` 7390・1552 行目）だけがあり、`Maximize12Regular` と `SquareMultiple12Regular` は無い。4 つの線の太さを揃えるため、16 px の組を 4 つとも使う（推奨（オーナーの確認待ち）、問い 19）。並べて見て 16 px の組を 10 に縮めた線が細すぎれば、2 つだけ 12 px にするかを問う
+- **色:** 棒の背景は無し（透明）。題と字形は `colorNeutralForeground1`、非活性の窓では `colorNeutralForegroundDisabled`（`WindowControls.IsActive` を部品の Effect で読む。上の「Effect は部品に 1 つ」）。ボタンのホバーと押下は `colorSubtleBackgroundHover` と `colorSubtleBackgroundPressed` の上に、字形を `colorNeutralForeground1Hover` と `colorNeutralForeground1Pressed`（明と暗では `colorNeutralForeground1` と同じ値）にする。閉じるのホバーは `colorStatusDangerBackground3Hover`（明と暗で #B10E1C）、押下は `colorStatusDangerBackground3Pressed`（#960B18）で、字形は `colorNeutralForegroundOnBrand`（白）である。押下がホバーと同じ色にならないように、2 つのトークンを分けて使う。スパイクの閉じるのホバー（#E81123）と値が違うのは、トークンにすると、ハイコントラストで OS の色に替わるためである
+- **ハイコントラスト:** ハイコントラストでは、ボタンと閉じるのホバーと押下の背景は、どれも `Highlight` になる（`FluentTokens.g.cs` の 1549・1550 行目と 1736・1737 行目）。普通のボタンの字形は `colorNeutralForeground1Hover`・`Pressed` が `HighlightText` になる（1457・1458 行目）ので、`Highlight` の上の `HighlightText` で読める。閉じるの字形の `colorNeutralForegroundOnBrand` は `ButtonText`（1503 行目）になり、`Highlight` の上で読めるとは限らない。明と暗で白、ハイコントラストで `HighlightText` になるトークンは無いので、ハイコントラストの間は、閉じるの字形を `HighlightText` に替える（行 B1 の「ハイコントラストの上書き」と同じ形。推奨（オーナーの確認待ち）、問い 19）。golden で、組み込みのハイコントラストのテーマの字形が背景と違う色であることを確かめる
+- **Mica の窓:** 背景を塗らないので、棒の後ろにも Mica が見える（下の「Mica と Acrylic」）
+- **確かめ方:** §6.0.2「確かめ方」の golden と層 5
+
 **Mica と Acrylic:**
-- **v1 で入れるもの**: ウィンドウ背景の **Mica**（Mica のウィンドウは背景が不透明でないので、文字は ClearType でなくグレースケールで描く。§5.0.3「ClearType」）。DWM のシステムバックドロップ（Windows 11 22H2 以降）を使い、フレームワーク側ではぼかしの描画をしない。対応しない環境（Windows 11 21H2・macOS・Linux）ではテーマの単色にフォールバックする（§11.2）
+- **v1 で入れるもの**: ウィンドウ背景の **Mica**（Mica のウィンドウは背景が不透明でないので、文字は ClearType でなくグレースケールで描く。§5.0.3「ClearType」）。DWM のシステムバックドロップ（Windows 11 22H2 以降）を使い、フレームワーク側ではぼかしの描画をしない。対応しない環境（Windows 11 21H2・macOS・Linux）ではテーマの単色にフォールバックする（§11.2）。入れるのは行 TB1 で、Mica の窓だけを DirectComposition の premultiplied のスワップチェーンで描く（Issue #995 の Grill の 2 巡目でオーナーが決定。§5.2、§6.0.2「Mica の描き方」）。窓が Mica かは `WindowSurface.UsesMica` で読み、`FluentRoot.Wrap` はその窓で根の箱の背景を塗らない（推奨（オーナーの確認待ち）、§6.0.2）
 - **v1.x に送るもの**: アプリ内の **Acrylic**（背後の UI をぼかす効果）。v1 の部品の範囲に要らないためである。レンダラは層を持てる形にしたので（§5.0「描く語彙とオフスクリーンの層」、D10 の Grill）、背景のぼかしはその上に乗せる。以前の理由「v1 の 1 パスのレンダラの前提が崩れる」は、D10 で 1 パスにこだわらないと決めたので取り下げた（Issue #54 の見直し）
 
 **フォントとアイコン:** Segoe UI Variable と Segoe Fluent Icons は再配布できないため同梱しない。テキストは各 OS のシステム UI フォント（Windows: Segoe UI Variable、macOS: SF、Linux: fontconfig の sans）を指定し、Segoe UI Variable が無ければ、エンジンの既定のフォント（§4.5、Windows は `SPI_GETICONTITLELOGFONT` のフォント）に戻る。どのフォントにも無い文字は、OS のフォールバックと同梱フォント（§4.5）で描く。アイコンは MIT ライセンスの **Fluent UI System Icons** を同梱する（リポジトリの LICENSE を、固定した版のまま `src/XylemUI.Theme.Fluent/LICENSE-FluentSystemIcons.txt` に置いた。IC1。パッケージにも入れる。PR #925 でオーナーが決定）。フォント（Regular と Filled）の字形として描き、アプリが使う字形だけをビルドで残す。どのフォントにも使える `Icon` は Primitives に、Fluent のフォントと名前の一覧はこのテーマに置く（§5.0.4、行 IC1）。
