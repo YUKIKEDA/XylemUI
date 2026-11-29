@@ -79,6 +79,12 @@
 //   date-format [--calls N]    no window: the same two ways and figures for en's and ja's yMd and yMMMMEEEEd with a DateOnly, jm
 //                              12-hour and 24-hour with a TimeOnly, jmz with a DateTimeOffset at +9 h, and yMd joined with jm
 //                              with a DateTime (row LC2, DateFormatCost.cs)
+//   messages-switch            no window and no GPU, the frames of a tree of 800 x 600: the frame that switches 1,000 text leaves of a stand-in
+//                              message dictionary from en to ja and back, its bytes, and frames with no change (row LC3,
+//                              design §4.11 "決める前に測ること" 1, MessagesCost.cs)
+//   messages-plural            no window, the same tree: 1 and 100 text leaves of a plural message whose count changes in every
+//                              frame, written as a string and through a NodeTextWriter: the frames' time and bytes (row LC3,
+//                              "決める前に測ること" 2, MessagesCost.cs)
 //   rich-text                  the layout, draw, restyle, and link hover of text leaves with ranges, next to plain ones (row T12)
 //   inline-objects             the layout, draw, and relayout of text leaves with inline objects, next to plain ones (row T13)
 //   shapes                     the shapes of row R4a, to compare with benchmarks/compare/shapes.html in a browser
@@ -238,6 +244,8 @@ return scenario switch
     "segment" => SegmentCost.Run(),
     "number-format" => NumberFormatCost.Run(Option("--calls", 200_000)),
     "date-format" => DateFormatCost.Run(Option("--calls", 200_000)),
+    "messages-switch" => MessagesCost.Switch(),
+    "messages-plural" => MessagesCost.Plural(),
     "rich-text" => RichTextCost.Run(args.Length > 1 ? args[1] : null),
     "inline-objects" => InlineCost.Run(args.Length > 1 ? args[1] : null),
     "shapes" => ShapeGallery.Run(),
