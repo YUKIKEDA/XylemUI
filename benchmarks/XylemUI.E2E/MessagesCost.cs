@@ -15,8 +15,7 @@ namespace XylemUI.E2E;
 // request): an abstract base whose virtual property of each message returns the template's (en) text, a class of ja that overrides
 // them, one immutable object for each table of Localization.Data, and Use(), which returns that object through a signal computed
 // from the key of the tables. A leaf reads its message through BenchMessageReader, a switch on its index and the member's virtual
-// call. messages-plural still reads a hand-written stand-in of the same shape (BenchStrings below), since the generator reads plural
-// from row LC3's second pull request. bench_ja.arb lists message0 in @@x-xylem-untranslated, which it translates all the same: the
+// call. messages-plural reads the generated plural itemCount of the same dictionary (row LC3's second pull request). bench_ja.arb lists message0 in @@x-xylem-untranslated, which it translates all the same: the
 // scene never calls UntranslatedFor, so a map file of the binary shows that the list does not stay (design §4.11, "UntranslatedFor
 // を持つ辞書"). The texts are made up ("Message 12 of the dictionary", "辞書のメッセージ 12"); each is another
 // string, so no two text leaves shape the same text. No window opens: a tree of 800 x 600 with text and a target that draws nothing,
@@ -480,7 +479,7 @@ internal static class MessagesCost
             _count = Signal.Create(start);
             _window.Mount(() =>
             {
-                IReadOnlySignal<BenchStrings> strings = BenchStrings.Use();
+                IReadOnlySignal<BenchMessages> strings = BenchMessages.Use();
                 var texts = new Element[leaves];
                 for (int i = 0; i < texts.Length; i++)
                 {
@@ -620,64 +619,6 @@ internal static class MessagesCost
         {
             _count.Set(_count.Get() + 1);
             _window.Frames.RunFrame();
-        }
-    }
-
-    // The stand-in of a generated dictionary of a plural message, which the generator writes from row LC3's second pull request
-    // (design §4.11, "生成する API"): the base returns the template's text, and a locale's subclass overrides what it translates. One
-    // object for each table, which formats with that table, as a generated object does.
-    private abstract class BenchStrings
-    {
-        // The dictionary's signal for each signal of the tables, so that every reader under one key shares one computed value.
-        private static readonly ConditionalWeakTable<IReadOnlySignal<LocaleData>, IReadOnlySignal<BenchStrings>> Signals = new();
-
-        // The object of each table: an object is immutable and the same for the same table.
-        private static readonly ConditionalWeakTable<LocaleData, BenchStrings> Objects = new();
-
-        private readonly PluralRules _plurals;
-
-        protected BenchStrings(LocaleData tables)
-        {
-            _plurals = tables.Plurals;
-            Numbers = tables.DecimalFormat;
-        }
-
-        // The format of #: the table's decimal format (design §4.11, "#").
-        protected NumberFormatter Numbers { get; }
-
-        // The object of the tables under the key, as a signal (the generated AppStrings.Use()).
-        public static IReadOnlySignal<BenchStrings> Use() =>
-            Signals.GetValue(Localization.Data.Use(), static tables => Computed.Create(() => For(tables.Get())));
-
-        // "{count, plural, one {# item} other {# items}}", made into a string.
-        public virtual string ItemCount(long count) =>
-            _plurals.Select(count) == PluralCategory.One ? $"{Numbers.Of(count)} item" : $"{Numbers.Of(count)} items";
-
-        // The same message, written into a text leaf's writer.
-        public virtual void ItemCount(ref NodeTextWriter writer, long count)
-        {
-            if (_plurals.Select(count) == PluralCategory.One)
-            {
-                writer.Write($"{Numbers.Of(count)} item");
-            }
-            else
-            {
-                writer.Write($"{Numbers.Of(count)} items");
-            }
-        }
-
-        private static BenchStrings For(LocaleData tables) =>
-            Objects.GetValue(tables, static t => t.Locale.Language == "ja" ? new BenchStringsJa(t) : new BenchStringsEn(t));
-
-        // The template's object: it overrides nothing.
-        private sealed class BenchStringsEn(LocaleData tables) : BenchStrings(tables);
-
-        // ja has the category other alone, so its plural has one text.
-        private sealed class BenchStringsJa(LocaleData tables) : BenchStrings(tables)
-        {
-            public override string ItemCount(long count) => $"{Numbers.Of(count)} 個の項目";
-
-            public override void ItemCount(ref NodeTextWriter writer, long count) => writer.Write($"{Numbers.Of(count)} 個の項目");
         }
     }
 

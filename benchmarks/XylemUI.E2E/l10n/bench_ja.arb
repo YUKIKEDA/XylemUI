@@ -1000,5 +1000,6 @@
   "message996": "辞書のメッセージ 996",
   "message997": "辞書のメッセージ 997",
   "message998": "辞書のメッセージ 998",
-  "message999": "辞書のメッセージ 999"
+  "message999": "辞書のメッセージ 999",
+  "itemCount": "{count, plural, other {# 個の項目}}"
 }

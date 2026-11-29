@@ -588,7 +588,41 @@ internal sealed class Output
         }
 
         Line(text, "    ];");
+
+        // The plural categories of each entry's rules, for the warnings of a plural or a selectordinal that writes a category the
+        // locale does not have or leaves out one it has (design §4.11, "区分の一覧").
+        foreach ((string name, bool ordinal) in new[] { ("CardinalCategories", false), ("OrdinalCategories", true) })
+        {
+            string kind = ordinal ? "ordinal" : "cardinal";
+            Line(text, string.Empty);
+            Line(text, "    /// <summary>");
+            Line(
+                text,
+                "    /// The " + kind + " plural categories of each entry, in the order of <see cref=\"Tags\"/>: the keywords zero, one, two, few,"
+            );
+            Line(text, "    /// many, and other that its rules can select, joined by spaces.");
+            Line(text, "    /// </summary>");
+            Line(text, "    public static readonly string[] " + name + " =");
+            Line(text, "    [");
+            foreach (LocaleEntry entry in _locales.Entries)
+            {
+                (PluralRuleSet cardinal, _, PluralRuleSet ordinalSet, _) = _plurals.ByTag[entry.DataTag];
+                Line(text, "        " + Literal(CategoryList(ordinal ? ordinalSet : cardinal)) + ",");
+            }
+
+            Line(text, "    ];");
+            Line(text, string.Empty);
+            Line(text, "    /// <summary>");
+            Line(text, "    /// The " + kind + " plural categories of the root locale, for a locale no entry has.");
+            Line(text, "    /// </summary>");
+            (PluralRuleSet rootCardinal, _, PluralRuleSet rootOrdinal, _) = _plurals.ByTag[_locales.Root.DataTag];
+            Line(text, "    public const string Root" + name + " = " + Literal(CategoryList(ordinal ? rootOrdinal : rootCardinal)) + ";");
+        }
+
         Line(text, "}");
         return text.ToString();
     }
+
+    // The categories a set selects: those of its rules, in their order, then other, which a value no rule holds for takes.
+    private static string CategoryList(PluralRuleSet set) => string.Join(" ", set.Rules.Select(rule => rule.Category).Append("other"));
 }

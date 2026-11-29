@@ -465,8 +465,90 @@ internal static class MessagesWriter
                     Line(text, depth + 2, "break;");
                     Line(text, depth, "}");
                     break;
+                case PoundPart pound:
+                    // # is the value less the offset, in the locale's decimal format (design §4.11, "#").
+                    string number = "this.Tables.DecimalFormat.Of(" + LessOffset(message, pound.Name, pound.Offset) + ")";
+                    Line(
+                        text,
+                        depth,
+                        sink.IsString ? sink.Name + ".AppendFormatted(" + number + ");" : WriteCall + "(ref " + sink.Name + ", " + number + ");"
+                    );
+                    break;
+                case PluralPart plural:
+                    Plural(text, depth, plural, message, sink);
+                    break;
             }
         }
+    }
+
+    // A plural or a selectordinal: the =N equal to the value before the offset first, then the category of the value less the offset
+    // (design §4.11, "=N" and "offset:n"). A decimal's category is that of the number the decimal format writes, its Round.
+    private static void Plural(StringBuilder text, int depth, PluralPart plural, MessageDefinition message, Sink sink)
+    {
+        MessageParameter parameter = message.Parameters.First(p => p.Name == plural.Name);
+        bool isDecimal = parameter.Type == MessageType.Decimal;
+        string value = Identifier(plural.Name);
+        string less = LessOffset(message, plural.Name, plural.Offset);
+        string category = plural.Ordinal
+            ? "this.Tables.Plurals.SelectOrdinal(" + less + ")"
+            : "this.Tables.Plurals.Select(" + (isDecimal ? "this.Tables.DecimalFormat.Round(" + less + ")" : less) + ")";
+        string keyword = "if";
+        foreach (PluralCase item in plural.Cases.Where(static c => c.Exact is not null))
+        {
+            decimal exact = item.Exact!.Value;
+            bool whole = exact == decimal.Truncate(exact) && !isDecimal;
+            string literal = whole
+                ? decimal.Truncate(exact).ToString(CultureInfo.InvariantCulture) + "L"
+                : exact.ToString(CultureInfo.InvariantCulture) + "m";
+            Line(text, depth, keyword + " (" + value + " == " + literal + ")");
+            Line(text, depth, "{");
+            Statements(text, depth + 1, item.Message, message, sink);
+            Line(text, depth, "}");
+            keyword = "else if";
+        }
+
+        int inner = depth;
+        if (keyword != "if")
+        {
+            Line(text, depth, "else");
+            Line(text, depth, "{");
+            inner = depth + 1;
+        }
+
+        Line(text, inner, "switch (" + category + ")");
+        Line(text, inner, "{");
+        foreach (PluralCase item in plural.Cases.Where(static c => c.Category is not null && c.Category != "other"))
+        {
+            Line(
+                text,
+                inner + 1,
+                "case global::XylemUI.PluralCategory." + char.ToUpperInvariant(item.Category![0]) + item.Category.Substring(1) + ":"
+            );
+            Statements(text, inner + 2, item.Message, message, sink);
+            Line(text, inner + 2, "break;");
+        }
+
+        Line(text, inner + 1, "default:");
+        Statements(text, inner + 2, plural.Cases.First(static c => c.Category == "other").Message, message, sink);
+        Line(text, inner + 2, "break;");
+        Line(text, inner, "}");
+        if (inner != depth)
+        {
+            Line(text, depth, "}");
+        }
+    }
+
+    // The value of a placeholder less an offset, as the parameter's type writes it.
+    private static string LessOffset(MessageDefinition message, string name, long offset)
+    {
+        string value = Identifier(name);
+        if (offset == 0)
+        {
+            return value;
+        }
+
+        bool isDecimal = message.Parameters.First(p => p.Name == name).Type == MessageType.Decimal;
+        return "(" + value + " - " + offset.ToString(CultureInfo.InvariantCulture) + (isDecimal ? "m" : "L") + ")";
     }
 
     // The lengths a string handler starts with: the characters of every literal, and the number of values, across all branches.
@@ -486,6 +568,18 @@ internal static class MessagesWriter
                     break;
                 case SelectPart select:
                     foreach (SelectCase item in select.Cases)
+                    {
+                        (int l, int f) = Counts(item.Message);
+                        literal += l;
+                        formatted += f;
+                    }
+
+                    break;
+                case PoundPart:
+                    formatted++;
+                    break;
+                case PluralPart plural:
+                    foreach (PluralCase item in plural.Cases)
                     {
                         (int l, int f) = Counts(item.Message);
                         literal += l;

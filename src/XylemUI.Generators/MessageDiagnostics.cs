@@ -4,7 +4,7 @@ namespace XylemUI.Generators;
 
 /// <summary>
 /// The diagnostics of the message generator (design §4.11, "診断"). The numbers follow the design's table; XYLEM023 and XYLEM024
-/// (the plural categories) come with row LC3's second pull request.
+/// are the plural categories' warnings.
 /// </summary>
 internal static class MessageDiagnostics
 {
@@ -140,6 +140,30 @@ internal static class MessageDiagnostics
         "The placeholder '{0}' of the message '{1}' {2}",
         Category,
         DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>
+    /// The warning of a plural's or a selectordinal's category that the locale's rules never select (English few).
+    /// </summary>
+    public static readonly DiagnosticDescriptor ExtraCategory = new(
+        "XYLEM023",
+        "The plural category is not one the locale's rules select",
+        "The message '{0}' of the locale '{1}' gives the {2} of '{3}' the category '{4}', which the locale's rules never select (they select {5})",
+        Category,
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>
+    /// The warning of a plural's or a selectordinal's category that the locale's rules select and the message leaves out (Polish few).
+    /// </summary>
+    public static readonly DiagnosticDescriptor MissingCategory = new(
+        "XYLEM024",
+        "The plural category the locale's rules select is missing",
+        "The message '{0}' of the locale '{1}' gives the {2} of '{3}' no category '{4}', which the locale's rules select; its values fall to other",
+        Category,
+        DiagnosticSeverity.Warning,
         isEnabledByDefault: true
     );
 

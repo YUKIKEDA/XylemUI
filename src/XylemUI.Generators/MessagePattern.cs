@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text;
 using Microsoft.CodeAnalysis.CSharp;
 
@@ -7,8 +8,8 @@ namespace XylemUI.Generators;
 
 /// <summary>
 /// Reads the text of a message (design §4.11, "構文"): ICU MessageFormat 1 with its meaning, its apostrophe rule
-/// (<c>MessagePattern.ApostropheMode.DOUBLE_OPTIONAL</c>), named arguments, and <c>select</c>. <c>plural</c> and
-/// <c>selectordinal</c> are read by row LC3's second pull request; until then they stop the read with an error.
+/// (<c>MessagePattern.ApostropheMode.DOUBLE_OPTIONAL</c>), named arguments, <c>select</c>, <c>plural</c>, and <c>selectordinal</c>
+/// with <c>=N</c>, <c>offset:</c>, and <c>#</c>.
 /// </summary>
 internal static class MessagePattern
 {
@@ -21,9 +22,12 @@ internal static class MessagePattern
     public static List<MessagePart> Parse(string text)
     {
         var reader = new Reader(text);
-        List<MessagePart> parts = reader.ReadMessage(nested: false);
+        List<MessagePart> parts = reader.ReadMessage(nested: false, plural: null);
         return parts;
     }
+
+    // The keywords of CLDR's plural categories, which a plural's and a selectordinal's selectors other than =N are.
+    private static readonly string[] Categories = ["zero", "one", "two", "few", "many", "other"];
 
     // A white space of Pattern_White_Space, which ICU skips between the tokens of an argument.
     private static bool IsPatternWhiteSpace(char c) =>
@@ -37,7 +41,9 @@ internal static class MessagePattern
         private int _position;
         private int _depth;
 
-        public List<MessagePart> ReadMessage(bool nested)
+        // A message: the whole text, or the message of a selector. plural is the plural or the selectordinal whose message this is
+        // immediately, where # is its number and '# starts quoted text; null elsewhere, a select's message inside a plural included.
+        public List<MessagePart> ReadMessage(bool nested, PluralContext? plural)
         {
             var parts = new List<MessagePart>();
             var literal = new StringBuilder();
@@ -46,7 +52,13 @@ internal static class MessagePattern
                 char c = text[_position];
                 if (c == '\'')
                 {
-                    ReadApostrophe(literal);
+                    ReadApostrophe(literal, plural is not null);
+                }
+                else if (c == '#' && plural is not null)
+                {
+                    Flush(parts, literal);
+                    parts.Add(new PoundPart(plural.Name, plural.Offset));
+                    _position++;
                 }
                 else if (c == '{')
                 {
@@ -72,7 +84,7 @@ internal static class MessagePattern
 
             if (nested)
             {
-                throw Syntax("a message of a select has no closing '}'", text.Length);
+                throw Syntax("a message of a selector has no closing '}'", text.Length);
             }
 
             Flush(parts, literal);
@@ -89,9 +101,9 @@ internal static class MessagePattern
         }
 
         // A pair of apostrophes is one apostrophe, in quoted text or not. A single apostrophe starts quoted text only before a curly
-        // brace (no plural or selectordinal is read here, so '# is two characters); any other is the character itself. Quoted text
-        // ends at the next single apostrophe, and one that is not closed is an error (Issue #982's Grill).
-        private void ReadApostrophe(StringBuilder literal)
+        // brace, and before # in the message immediately inside a plural or a selectordinal; any other is the character itself.
+        // Quoted text ends at the next single apostrophe, and one that is not closed is an error (Issue #982's Grill).
+        private void ReadApostrophe(StringBuilder literal, bool inPlural)
         {
             int start = _position;
             char next = _position + 1 < text.Length ? text[_position + 1] : '\0';
@@ -102,7 +114,7 @@ internal static class MessagePattern
                 return;
             }
 
-            if (next is not ('{' or '}'))
+            if (next is not ('{' or '}') && !(next == '#' && inPlural))
             {
                 _ = literal.Append('\'');
                 _position++;
@@ -180,7 +192,7 @@ internal static class MessagePattern
                 case "select":
                     return ReadSelect(name, start);
                 case "plural" or "selectordinal":
-                    throw new MessageSyntaxException(MessageError.NotYet, "'" + type + "' comes with row LC3's second pull request", typeStart);
+                    return ReadPlural(name, start, ordinal: type == "selectordinal");
                 default:
                     // number, date, time, choice, spellout, ordinal, duration, and any other word: a format is the placeholder's in the
                     // ARB (design §4.11, "書式の指定").
@@ -242,7 +254,7 @@ internal static class MessagePattern
                     throw Syntax("the selects nest deeper than 64 levels", _position);
                 }
 
-                List<MessagePart> message = ReadMessage(nested: true);
+                List<MessagePart> message = ReadMessage(nested: true, plural: null);
                 _depth--;
                 _position++;
                 cases.Add(new SelectCase(selector, message));
@@ -254,6 +266,137 @@ internal static class MessagePattern
             }
 
             return new SelectPart(name, start, cases);
+        }
+
+        // pluralStyle = [offsetValue] (selector '{' message '}')+, a selector being =N (no white space after the =) or a keyword of
+        // CLDR's plural categories, with other among them. offset: takes a whole number of 0 or more.
+        private PluralPart ReadPlural(string name, int start, bool ordinal)
+        {
+            string kind = ordinal ? "selectordinal" : "plural";
+            SkipWhiteSpace();
+            if (Peek() != ',')
+            {
+                throw Syntax("the " + kind + " of '" + name + "' has no ',' before its selectors", _position);
+            }
+
+            _position++;
+            SkipWhiteSpace();
+            long offset = 0;
+            if (string.CompareOrdinal(text, _position, "offset:", 0, 7) == 0)
+            {
+                if (ordinal)
+                {
+                    throw Syntax("the selectordinal of '" + name + "' has an offset, which only a plural takes", _position);
+                }
+
+                _position += 7;
+                SkipWhiteSpace();
+                int offsetStart = _position;
+                string digits = ReadToken();
+                if (digits.Length == 0 || !long.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out offset))
+                {
+                    throw Syntax("the offset of '" + name + "' is not a whole number of 0 or more", offsetStart);
+                }
+            }
+
+            var context = new PluralContext(name, offset);
+            var cases = new List<PluralCase>();
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            var exact = new HashSet<decimal>();
+            while (true)
+            {
+                SkipWhiteSpace();
+                if (_position >= text.Length)
+                {
+                    throw Syntax("the " + kind + " of '" + name + "' has no closing '}'", start);
+                }
+
+                if (Peek() == '}')
+                {
+                    _position++;
+                    break;
+                }
+
+                int selectorStart = _position;
+                string selector = ReadToken();
+                decimal? value = null;
+                if (selector.StartsWith("=", StringComparison.Ordinal))
+                {
+                    if (
+                        selector.Length == 1
+                        || !decimal.TryParse(
+                            selector.Substring(1),
+                            NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+                            CultureInfo.InvariantCulture,
+                            out decimal number
+                        )
+                    )
+                    {
+                        throw Syntax(
+                            "the "
+                                + kind
+                                + " of '"
+                                + name
+                                + "' has the selector '"
+                                + selector
+                                + "', which is no =N with a number after the = and no white space",
+                            selectorStart
+                        );
+                    }
+
+                    if (!exact.Add(number))
+                    {
+                        throw Syntax("the " + kind + " of '" + name + "' has the value " + selector + " twice", selectorStart);
+                    }
+
+                    value = number;
+                }
+                else
+                {
+                    if (Array.IndexOf(Categories, selector) < 0)
+                    {
+                        throw Syntax(
+                            "the "
+                                + kind
+                                + " of '"
+                                + name
+                                + "' has the selector '"
+                                + selector
+                                + "', which is no =N and none of zero, one, two, few, many, and other",
+                            selectorStart
+                        );
+                    }
+
+                    if (!seen.Add(selector))
+                    {
+                        throw Syntax("the " + kind + " of '" + name + "' has the selector '" + selector + "' twice", selectorStart);
+                    }
+                }
+
+                SkipWhiteSpace();
+                if (Peek() != '{')
+                {
+                    throw Syntax("the selector '" + selector + "' has no '{'", _position);
+                }
+
+                _position++;
+                if (++_depth > DeepestNesting)
+                {
+                    throw Syntax("the selects nest deeper than 64 levels", _position);
+                }
+
+                List<MessagePart> message = ReadMessage(nested: true, plural: context);
+                _depth--;
+                _position++;
+                cases.Add(new PluralCase(value is null ? selector : null, value, message));
+            }
+
+            if (!seen.Contains("other"))
+            {
+                throw Syntax("the " + kind + " of '" + name + "' has no selector 'other'", start);
+            }
+
+            return new PluralPart(name, start, ordinal, offset, cases);
         }
 
         // The characters up to a white space or a character of the syntax.
@@ -310,11 +453,6 @@ internal enum MessageError
     /// An argument has a type the generator does not know (XYLEM019).
     /// </summary>
     UnknownWord,
-
-    /// <summary>
-    /// An argument is a <c>plural</c> or a <c>selectordinal</c>, which row LC3's second pull request reads (XYLEM019 until then).
-    /// </summary>
-    NotYet,
 }
 
 /// <summary>
@@ -406,6 +544,104 @@ internal sealed class SelectCase(string selector, List<MessagePart> message)
     /// Gets the selector.
     /// </summary>
     public string Selector { get; } = selector;
+
+    /// <summary>
+    /// Gets the message.
+    /// </summary>
+    public List<MessagePart> Message { get; } = message;
+}
+
+/// <summary>
+/// The plural or the selectordinal whose message is being read: the number a <c>#</c> in it writes.
+/// </summary>
+/// <param name="name">The placeholder's name.</param>
+/// <param name="offset">The offset that # takes away.</param>
+internal sealed class PluralContext(string name, long offset)
+{
+    /// <summary>
+    /// Gets the placeholder's name.
+    /// </summary>
+    public string Name { get; } = name;
+
+    /// <summary>
+    /// Gets the offset that # takes away.
+    /// </summary>
+    public long Offset { get; } = offset;
+}
+
+/// <summary>
+/// A <c>#</c> in the message immediately inside a plural or a selectordinal: the placeholder's value less the offset, in the
+/// locale's decimal format.
+/// </summary>
+/// <param name="name">The placeholder's name.</param>
+/// <param name="offset">The offset taken away.</param>
+internal sealed class PoundPart(string name, long offset) : MessagePart
+{
+    /// <summary>
+    /// Gets the placeholder's name.
+    /// </summary>
+    public string Name { get; } = name;
+
+    /// <summary>
+    /// Gets the offset taken away.
+    /// </summary>
+    public long Offset { get; } = offset;
+}
+
+/// <summary>
+/// A <c>plural</c> or a <c>selectordinal</c>: the message of the =N equal to the placeholder's value, else of the category the
+/// locale's rules select for the value less the offset, else of <c>other</c>.
+/// </summary>
+/// <param name="name">The placeholder's name.</param>
+/// <param name="position">The index of its <c>{</c> in the message's text.</param>
+/// <param name="ordinal">Whether it is a selectordinal.</param>
+/// <param name="offset">The offset (0 for none).</param>
+/// <param name="cases">The selectors and their messages, in the text's order.</param>
+internal sealed class PluralPart(string name, int position, bool ordinal, long offset, List<PluralCase> cases) : MessagePart
+{
+    /// <summary>
+    /// Gets the placeholder's name.
+    /// </summary>
+    public string Name { get; } = name;
+
+    /// <summary>
+    /// Gets the index of its <c>{</c> in the message's text.
+    /// </summary>
+    public int Position { get; } = position;
+
+    /// <summary>
+    /// Gets a value indicating whether it is a selectordinal.
+    /// </summary>
+    public bool Ordinal { get; } = ordinal;
+
+    /// <summary>
+    /// Gets the offset (0 for none).
+    /// </summary>
+    public long Offset { get; } = offset;
+
+    /// <summary>
+    /// Gets the selectors and their messages, in the text's order.
+    /// </summary>
+    public List<PluralCase> Cases { get; } = cases;
+}
+
+/// <summary>
+/// A selector of a plural or a selectordinal and its message: a category's keyword, or an exact value.
+/// </summary>
+/// <param name="category">The keyword, or <see langword="null"/> for an exact value.</param>
+/// <param name="exact">The value of =N, or <see langword="null"/> for a keyword.</param>
+/// <param name="message">The message.</param>
+internal sealed class PluralCase(string? category, decimal? exact, List<MessagePart> message)
+{
+    /// <summary>
+    /// Gets the keyword, or <see langword="null"/> for an exact value.
+    /// </summary>
+    public string? Category { get; } = category;
+
+    /// <summary>
+    /// Gets the value of =N, or <see langword="null"/> for a keyword.
+    /// </summary>
+    public decimal? Exact { get; } = exact;
 
     /// <summary>
     /// Gets the message.

@@ -216,6 +216,76 @@ public sealed class MessagesTests(UiThreadFixture ui)
     }
 
     /// <summary>
+    /// A plural and a selectordinal choose their message by the locale's rules, after an =N equal to the value before the offset
+    /// (design §4.11, "=N", "offset:n", "#"); # writes the value less the offset, in the decimal format of the object's tables, and a
+    /// decimal's category is that of the number the format writes. Both forms write the same text.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The template's items (=0, one, other), guests (offset:1, =0, =1, one, other, with the host), distance (a num, one and
+    ///   other), and place (a selectordinal of one, two, few, other); ja's and de's objects (de has no file and takes the
+    ///   template's texts with its own tables).
+    ///
+    /// Steps:
+    /// - Write each with the row's values, in both forms.
+    ///
+    /// Expected:
+    /// - The texts below.
+    /// </remarks>
+    [Fact]
+    public void Plurals_ChooseByTheLocalesRules()
+    {
+        TestStrings en = ObjectOf(CldrLocales.En);
+        TestStrings ja = ObjectOf(CldrLocales.Ja);
+        TestStrings de = ObjectOf(CldrLocales.De);
+        (TestStrings Strings, long Count, string Text)[] items =
+        [
+            (en, 0, "No items"),
+            (en, 1, "1 item"),
+            (en, 2, "2 items"),
+            (en, 1234, "1,234 items"),
+            (ja, 0, "項目はありません"),
+            (ja, 1, "1 個の項目"),
+            (de, 1234, "1.234 items"),
+        ];
+        foreach ((TestStrings strings, long count, string expected) in items)
+        {
+            Assert.Equal(expected, Both(strings, s => s.Items(count), (s, ref w) => s.Items(ref w, count)));
+        }
+
+        (long Count, string Text)[] guests = [(0, "Nobody came"), (1, "Ann came"), (2, "Ann and 1 other came"), (3, "Ann and 2 others came")];
+        foreach ((long count, string expected) in guests)
+        {
+            Assert.Equal(expected, Both(en, s => s.Guests("Ann", count), (s, ref w) => s.Guests(ref w, "Ann", count)));
+        }
+
+        Assert.Equal("Ann さんとほか 4 人が来ました", Both(ja, s => s.Guests("Ann", 5), (s, ref w) => s.Guests(ref w, "Ann", 5)));
+        (decimal Km, string Text)[] distances = [(1m, "1 kilometer"), (1.0m, "1 kilometer"), (1.5m, "1.5 kilometers"), (1.0004m, "1 kilometer")];
+        foreach ((decimal km, string expected) in distances)
+        {
+            Assert.Equal(expected, Both(en, s => s.Distance(km), (s, ref w) => s.Distance(ref w, km)));
+        }
+
+        (long Place, string Text)[] places =
+        [
+            (1, "1st"),
+            (2, "2nd"),
+            (3, "3rd"),
+            (4, "4th"),
+            (11, "11th"),
+            (12, "12th"),
+            (21, "21st"),
+            (102, "102nd"),
+        ];
+        foreach ((long place, string expected) in places)
+        {
+            Assert.Equal(expected, Both(en, s => s.Place(place), (s, ref w) => s.Place(ref w, place)));
+        }
+
+        Assert.Equal("3 番目", Both(ja, s => s.Place(3), (s, ref w) => s.Place(ref w, 3)));
+    }
+
+    /// <summary>
     /// The apostrophes of a message follow ICU's rule: a quote before a curly brace is quoted text, a pair is one apostrophe, and
     /// any other apostrophe is itself (design §4.11, "エスケープ").
     /// </summary>
@@ -269,7 +339,8 @@ public sealed class MessagesTests(UiThreadFixture ui)
     ///
     /// Steps:
     /// - 1,000 times, in the windows of <c>PerformanceAssert.DoesNotAllocate</c>: write the greeting, the count of the run's index,
-    ///   the total, and the reply of each object into a new writer over the same buffer.
+    ///   the total, the reply, and the plurals and the selectordinal of the run's index of each object into a new writer over the same
+    ///   buffer.
     ///
     /// Expected:
     /// - No byte is allocated, and every run wrote.
@@ -294,6 +365,10 @@ public sealed class MessagesTests(UiThreadFixture ui)
                     strings.ItemCount(ref writer, i);
                     strings.Total(ref writer, i + 0.5m, i * 0.25);
                     strings.Reply(ref writer, "Ann", (i & 1) == 0 ? "male" : "other");
+                    strings.Items(ref writer, i);
+                    strings.Guests(ref writer, "Ann", i);
+                    strings.Distance(ref writer, i + 0.5m);
+                    strings.Place(ref writer, i);
                 }
 
                 if (writer.Length > 0)

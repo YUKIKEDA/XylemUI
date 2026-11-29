@@ -316,6 +316,20 @@ pwsh -NoProfile -File .dev/scene-runs.ps1 -Exe <dir>\XylemUI.E2E.exe -Scene 'mes
 ### 比べる基準が動いたこと
 
 `messages-switch --same-text` の既定の読み方は、コミット `f5398c3` から `switch`（生成した辞書と番号の `switch`）になり、設計の PR の記録の約 49 µs と同じ場面ではない。後の PR は、`--reader array` か、この PR の `switch` の数と比べる。生成した辞書と手書きの辞書を同じ回の中で比べたのは、`--reader alternate` の回だけである。
+### 生成した辞書で測り直した messages-plural（行 LC3 の実装の 2 つ目）
+
+2026-11-30、同じ機械と同じ流し方（`scene-runs.ps1`、3 回）。場面の辞書を、生成器が `bench_en.arb`・`bench_ja.arb` の `itemCount`（`{count, plural, one {# item} other {# items}}`、ja は `{count, plural, other {# 個の項目}}`）から書いたコード（`BenchMessages.ItemCount`）に替え、手書きの `BenchStrings` を外した。生成した文字列の版は、区分を `Tables.Plurals.Select` で選び、`#` を `Tables.DecimalFormat.Of` で `DefaultInterpolatedStringHandler` に書く。書き手の版は、同じ `Of` を `NodeTextWriter` に書く。場面の暖機（各桁に 0〜9 を描く）は前の回と同じである。各回の出力は `lc3-messages/messages-plural-generated.jsonl` にある。
+
+| 版 | 葉 | 1 フレームの平均の確保（1,000 フレーム、3 回とも、1,000 からと 3,000 から） | 1 フレームの最大 | 確保したフレーム |
+| --- | --- | --- | --- | --- |
+| 文字列 | 1 | 48 バイト | 48 バイト | 1,000 |
+| 書き手 | 1 | 0 バイト | 0 バイト | 0 |
+| 文字列 | 100 | 4,800 バイト | 4,800 バイト | 1,000 |
+| 書き手 | 100 | 0 バイト | 0 バイト | 0 |
+
+- 確保は、手書きの辞書の「字形を暖機した回」と同じ値だった。書き手の版は、どのフレームも 0 バイトである。文字列の版は、葉 1 個・1 フレームに 48 バイトの文字列（`"1,234 items"`）だけで、ほかより多く確保したフレームは無い。
+- 時間は、3 回とも、走っている間にほかのプロジェクトのテストのプロセスが 2.5〜4.3 CPU 秒を使い（3 回目は、前の静かさを 10 分待っても読めず、前の負荷の値が無い）、葉 100 個の p95 が 543〜928 µs に開いた。そのため時間は比べない。葉 1 個の p50 は 5.4〜6.3 µs で、手書きの回の 5.2〜6.1 µs と同じ程度である。
+- 条件（設計書 §4.11 の「2」）に照らすと、書き手の版は確保せず、文字列の版はフレームごとに文字列を確保するので、差し込みのあるメッセージに書き手の版を生成する決定のままにする。
 ## 読み取り
 
 設計書の条件（推奨、オーナーの確認待ち）に照らした読みである。
@@ -325,7 +339,7 @@ pwsh -NoProfile -File .dev/scene-runs.ps1 -Exe <dir>\XylemUI.E2E.exe -Scene 'mes
 
 ## 測っていないこと
 
-- 生成したコードの `messages-plural`。生成器が `plural` を読む行 LC3 の実装の 2 つ目で測り直す。`messages-switch` は、上の「生成した辞書で測り直した回」で測り直した。
+- 生成したコードの `messages-plural` の時間。確保は上の「生成した辞書で測り直した messages-plural」で測り直したが、時間はほかのプロセスの負荷の中だった。`messages-switch` は、上の「生成した辞書で測り直した回」で測り直した。
 - GPU の描画と Present。場面は描かない target の木で動く。
 - `ja` の子クラスの上書きを通る複数形。`messages-plural` は `en` だけで流れる。
 - 切り替えの時間のうち、文字の形と組版の内訳と、文字数との関係。
