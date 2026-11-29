@@ -43,4 +43,4 @@ Grill で比べた形（Issue #998）は、次の値だった。
 - 公開の record: 14,236 B。`AccessibilityInfo`、`SpanStyle`、`ClipCommand`、`GlyphKey` ほか 31 の型。
 - internal の record: 27,236 B。`LayoutStyle` の 2,386 B ほか。
 
-どちらもメソッドのコードだけの数で、凍った欄の名前は別である。どれに当てるか、まとめて落とす仕組みにするかは、行 TH3 で決める。数は `.dev/record-members.py`（map の `PrintMembers` と `ToString` を型ごとに足し、ソースの宣言から公開かどうかを見る）で出した。
+どちらもメソッドのコードだけの数で、凍った欄の名前は別である。行 TH3 が、これらと上の 15 の型を feature switch の形（JIT では値、NativeAOT の発行では型の名前）にすると決めた（Issue #1004、`docs/benchmarks/th3-record-switch.md`）。数は `.dev/record-members.py`（map の `PrintMembers` と `ToString` を型ごとに足し、ソースの宣言から公開かどうかを見る）で出した。
