@@ -7592,7 +7592,7 @@ public enum Density { Standard, Compact }
 - **欄の名前（PR #929 でオーナーが決定）:** 生成した型（`FluentColors`・`FluentSpacing`・`FluentStrokeWidths`・`FluentRadii`・`FluentTypography`・`FluentShadows`。どれも `sealed partial record`）の欄は、トークンの名前を PascalCase にしたものである（`colorNeutralForeground1` は `ColorNeutralForeground1`、`borderRadius2XLarge` は `BorderRadius2XLarge`、`body1` は `Body1`、`shadow4Brand` は `Shadow4Brand`）。Fluent の文書、TypeScript、C# で同じ名前になる。Fluent v9 のアプリも `tokens.colorNeutralForeground1` と書く（`packages/tokens/src/tokens.ts` 5 行目）。`borderRadius2XLarge` は、接頭辞を残さないと C# の名前にならない
 - **値の型の文字列（Issue #998 でオーナーが決定）:** テーマの値の型は record のままにして、値の等しさと `with` を残す。テーマを比べる所（OS の見た目のシグナルは、値が変わった時だけ知らせる。下の「OS の見た目」の「置き方」）と、アプリがトークンの組を `with` で差し替える使い方（上の「作り方」）に要るからである。`ToString` だけは手で書き、型の名前を返す（`FluentColors` の値なら `"FluentColors"`）。コンパイラが作る `ToString` は `PrintMembers` を呼び、すべての欄の名前と値を書く。`ToString` は `object` の仮想メソッドなので、どのコードも呼ばなくても、NativeAOT は `PrintMembers` と、欄の名前の凍った文字列を残す。手で書いた `ToString` は `PrintMembers` を呼ばないので、NativeAOT はそれを落とす
   - **当てる型:** トークンの 6 つの型、`FluentTheme`・`FluentSizes`・`FluentShadow`・`FluentTextStyle`・`ButtonStyle`、Core の `SystemAppearance`・`HighContrastColors`・`Color`・`BoxShadow` である。トークンの 6 つの `ToString` は、生成した型の手で書く部分（`src/XylemUI.Theme.Fluent/FluentTokens.ToString.cs`）に置き、道具の出力の形は変えない
-  - **色を文字にする時:** 色の文字は `"Color"` だけなので、色を文字で比べるコード（テストの描画の命令の一覧など）は、`Color.Packed` か各成分を自分で書式にする。xUnit の `Assert.Equal` が失敗した時の文も、値でなく型の名前を出す
+  - **色を文字にする時:** 色の文字は `"Color"` だけなので、色を文字で比べるコード（テストの描画の命令の一覧など）は、`Color.Packed` か各成分を自分で書式にする。xUnit の `Assert.Equal` が失敗した時の文も、デバッガの値の表示（`ToString` を呼ぶ所）も、値でなく型の名前を出す（Issue #998 でオーナーが受けた）
   - **測った効果:** 上の 15 の型に当てた後で、`samples/ThemeFollow` を NativeAOT の Release で発行し、main（`315c5f5` と同じコードの `a639245`）と比べた。実行ファイルは 5,645,312 B から 5,583,872 B（−61,440 B）、ILC の map は −59,690 B（`PrintMembers` −25,163、凍った欄の名前 −31,920、`ToString` −2,420、スタックトレースの対応表 −187）だった。`vendor/out` は main の `vendor/versions.lock` で作ったもの
   - **残っているもの:** 当てた後の map にも、ほかの record の `PrintMembers` と `ToString` が残る。公開の record で 14,236 B（`AccessibilityInfo`・`SpanStyle`・`ClipCommand`・`GlyphKey` ほか 31 の型）、internal の record で 27,236 B（`LayoutStyle` の 2,386 B ほか）で、どちらもメソッドのコードだけの数である。公開の型の多くは、テストやデバッグで文字として読まれる（`Rect`、`Size`、表示リストの命令など）。どれに当てるか、まとめて落とす仕組み（アナライザーか生成器）にするかは、行 TH3 で決める
   - **採らなかった形:** ふつうの struct にして等しさを手で書く形と、参照で比べる形（`docs/design-decisions.md`「デザインシステム / Gallery」の TH2）
@@ -7752,7 +7752,7 @@ public static class Fluent
 - **C、描く時にトークンを引く:** ノードの塗りにトークンの番号を持ち、描く段で今のテーマの表から引く（Avalonia の `DynamicResource` や CSS の変数に近い）。描く段（`DrawNode`）のすべての塗りに、トークンかどうかの確認が入り、テーマを使わない木もその費用を払うので採らない（`.cursor/rules/perf.mdc`）。木を 1 度歩いて書き直す近い形（C'）は、切り替え 1 回が 1.2 ms で、B より 0.18 ms 短く、メモリはボタン 1 つに 320 バイト少なかった
 - **D、部分木を作り直す:** 切り替え 1 回は 12.5 ms で、3.6 MB を割り当てた。フォーカス、欄の文字、スクロールの位置などの状態も失う
 - 3 つの形（A・B・C'）の切り替えは 0 バイトで、ホバーのフレームは 4 つとも 0 バイトだった。ホバーのフレームの時間に、形の間の差は見えなかった
-- 計測の記録と場面（`benchmarks/XylemUI.E2E/ThemeFollowCost.cs`、`theme-follow`）は、ブランチ `spike/th1-theme-follow` にある。行 TH1 の実装の PR で main に入れ、本物の Theme.Fluent の部品で測り直して、記録を書き足す（上の「行 TH1 の手順」の 3）
+- 計測の記録（`docs/benchmarks/th1-theme-follow.md`）は、行 TH1 の 6 つ目の PR（#993）で main に入れた。spike の 4 つの形の場面は、ブランチ `spike/th1-theme-follow`（`a1cb375`）にだけある。main の `theme-follow` の場面（`benchmarks/XylemUI.E2E/ThemeFollowCost.cs`）は、本物の Theme.Fluent の部品で測り直したものである（上の「行 TH1 の手順」の 3）
 
 **確かめ方（行 TH1 の実装）:**
 

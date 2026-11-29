@@ -1185,7 +1185,7 @@ Decision（テーマの値の型の文字列、行 TH2。Issue #998 でオーナ
   テーマの値の型（トークンの 6 つの型、`FluentTheme`・`FluentSizes`・`FluentShadow`・`FluentTextStyle`・`ButtonStyle`、Core の `SystemAppearance`・`HighContrastColors`・`Color`・`BoxShadow`）は record のままにし、`ToString` を手で書いて型の名前を返す（形 A。設計書 §13.2「値の型の文字列」）。
 
 Reason:
-  コンパイラが作る `ToString` は `PrintMembers` を呼び、どのコードも呼ばなくても NativeAOT が欄の名前の凍った文字列と一緒に残す。手で書いた `ToString` はそれを呼ばないので、NativeAOT が落とす。Issue #998 の表では、ThemeFollow の実行ファイルが 58,368 B、ILC の map が 57,374 B 減った。値の等しさと `with` は残る。OS の見た目のシグナルが同じ値を知らせないことと、アプリがトークンの組を `with` で差し替えることに要る。
+  コンパイラが作る `ToString` は `PrintMembers` を呼び、どのコードも呼ばなくても NativeAOT が欄の名前の凍った文字列と一緒に残す。手で書いた `ToString` はそれを呼ばないので、NativeAOT が落とす。15 の型に当てて、ThemeFollow の実行ファイルが 61,440 B、ILC の map が 59,690 B 減った（`docs/benchmarks/th2-record-tostring.md`。Issue #998 の 8 つの型だけの試しでは 58,368 B と 57,374 B）。値の等しさと `with` は残る。OS の見た目のシグナルが同じ値を知らせないことと、アプリがトークンの組を `with` で差し替えることに要る。
 
 Rejected:
   - ふつうの struct にして、等しさを手で書く（形 B）。減るのは 50,688 B で、形 A より少ない。`HighContrastColors` を名前付きの引数で作る書き方が使えなくなる。`FluentColors` は 1,128 B の struct になり、`FluentTheme.Colors` を読むたびにその全体を写す。Issue #998

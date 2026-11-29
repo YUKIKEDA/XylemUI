@@ -11,7 +11,11 @@ OS の見た目を Windows から読み（`Win32Appearance`）、題名の棒を
 | `Counter.exe` | 5,478,400 B | 5,490,688 B | +12,288 B |
 | ILC のマップの全体 | | | +11,497 B |
 
-実行ファイルの差は 4,096 B の 3 倍で、節の境界への丸めを含む。マップの差の全体を、名前で次のように分けた。分けた先が無い残りは 310 B（2.7%）である。
+実行ファイルの差は 4,096 B の 3 倍で、節の境界への丸めを含む。
+
+**実行ファイルの大きさの直し（2026-11-29、行 TH1 の 6 つ目の PR #993）:** 上の 2 つの実行ファイルは、古い `vendor/out` の写し（AccessKit 0.23.1。`5b6c5dd` の `vendor/versions.lock` は 0.23.2）で発行した。両方の側が同じ写しなので差は成り立つが、大きさそのものは main のものでない。ILC のマップは管理されたコードだけを数えるので、ネイティブのライブラリの版で変わらない。main の `vendor/versions.lock` で作り直した `vendor/out` で発行し直すと、`5b6c5dd` は 5,467,136 B、マージした head の `e485398`（レビューの直しを含む）は 5,479,936 B（+12,800 B）で、マップの差は +11,565 B だった（`daa1477` との差の 68 B は、レビューの直しの分である）。
+
+マップの差の全体を、名前で次のように分けた（`daa1477` の値）。分けた先が無い残りは 310 B（2.7%）である。
 
 | 分け方（ノードの名前） | 差 |
 | --- | --- |
@@ -30,7 +34,7 @@ record のメンバーの 2,985 B の内訳は、次のとおりである。
 - 型の情報: 箱に入れた型 216（3 つ）から `Boxed_SystemAppearance` の前の 32 を引いた分と、`IEquatable<T>` 96。
 - そのほか: GC の情報、読み取り専用のデータ、箱から出す 9 つのスタブ（各 9 B）、書き込める領域。
 
-型つきの `Equals` と `IEquatable<T>` は、値を比べる（`Signal<SystemAppearance>.Set`、`ReadAgain`）ので、ふつうの struct にしても残る。減るのは、それ以外の `PrintMembers`・`ToString`・`GetHashCode`・`__GetFieldHelper` の分である。record をやめるかどうかは、行 TH2 がトークンの record と同じ測り方で決める。
+型つきの `Equals` と `IEquatable<T>` は、値を比べる（`Signal<SystemAppearance>.Set`、`ReadAgain`）ので、ふつうの struct にしても残る。減るのは、それ以外の `PrintMembers`・`ToString`・`GetHashCode`・`__GetFieldHelper` の分である。行 TH2（Issue #998、PR #1001）は、record のまま `ToString` を手で書く形に決め、`PrintMembers` と `ToString` を落とした（`docs/benchmarks/th2-record-tostring.md`）。
 
 ## 起動
 
