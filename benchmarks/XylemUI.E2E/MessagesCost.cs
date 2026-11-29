@@ -363,6 +363,19 @@ internal static class MessagesCost
                 Frame();
             }
 
+            // A glyph at a pen position it has not been drawn at is rasterized into the atlas the first time (design §5.0.3,
+            // "Glyphs seen for the first time"), which is not the steady state: the measured numbers would draw a 5 and a 9 in the
+            // hundreds for the first time (Issue #1007). The digits have one advance, so drawing each digit in each of the four
+            // places (1,000, 1,111, ..., 9,999) puts every glyph the measured frames draw in the atlas.
+            long count = _count.Get();
+            for (int digit = 0; digit < 10; digit++)
+            {
+                _count.Set(digit == 0 ? 1_000 : 1_111 * digit);
+                _window.Frames.RunFrame();
+            }
+
+            _count.Set(count);
+            _window.Frames.RunFrame();
             _ = Stopwatch.GetElapsedTime(Stopwatch.GetTimestamp()).TotalMicroseconds;
             var times = new List<double>(PluralFrames);
             long[] frameBytes = new long[PluralFrames];
