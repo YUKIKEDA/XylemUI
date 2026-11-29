@@ -10,9 +10,13 @@
   </ItemGroup>
   <!-- Spike TH3 (Issue #1004): the NativeAOT publish drops the records' value text; dotnet run and the tests keep it.
        -p:XylemUIRecordValueText=true keeps it in the publish too (the spike's build c). -->
-  <ItemGroup Condition="'$(_IsPublishing)' == 'true' and '$(PublishAot)' == 'true' and '$(XylemUIRecordValueText)' != 'true'">
-    <RuntimeHostConfigurationOption Include="XylemUI.RecordValueText.IsSupported" Value="false" Trim="true" />
-  </ItemGroup>
+  <!-- The second form: the item is added only in front of ILC's inputs (PrepareForILLink makes _TrimmerFeatureSettings from it),
+       so no build's runtimeconfig.json gets it, whatever starts the publish. -->
+  <Target Name="XylemUIRecordValueTextOff" BeforeTargets="PrepareForILLink" Condition="'$(PublishAot)' == 'true' and '$(XylemUIRecordValueText)' != 'true'">
+    <ItemGroup>
+      <RuntimeHostConfigurationOption Include="XylemUI.RecordValueText.IsSupported" Value="false" Trim="true" />
+    </ItemGroup>
+  </Target>
   <Import Project="..\..\src\XylemUI.Text\XylemUI.Text.targets" />
   <Import Project="..\PlatformHost.targets" />
 </Project>
