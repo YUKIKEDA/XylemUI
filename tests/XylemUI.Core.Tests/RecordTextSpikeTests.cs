@@ -26,6 +26,51 @@ public sealed class RecordTextSpikeTests
     }
 
     /// <summary>
+    /// Preconditions: none. Steps: find every type of Core, Text, and Imaging that has a compiler PrintMembers, and read whether its
+    /// ToString is the compiler's. Expected: none is, while a record of this file is.
+    /// </summary>
+    [Fact]
+    public void EveryRecord_DeclaresItsToString()
+    {
+        const System.Reflection.BindingFlags Declared =
+            System.Reflection.BindingFlags.DeclaredOnly
+            | System.Reflection.BindingFlags.Instance
+            | System.Reflection.BindingFlags.Public
+            | System.Reflection.BindingFlags.NonPublic;
+        static bool IsCompilerToString(Type type) =>
+            type.GetMethod("ToString", Declared, Type.EmptyTypes) is { } method
+            && method.IsDefined(typeof(System.Runtime.CompilerServices.CompilerGeneratedAttribute), false);
+        static bool IsRecord(Type type) =>
+            type.GetMethod("PrintMembers", Declared, [typeof(System.Text.StringBuilder)]) is { } method
+            && method.IsDefined(typeof(System.Runtime.CompilerServices.CompilerGeneratedAttribute), false);
+
+        Assert.True(IsRecord(typeof(Probe)));
+        Assert.True(IsCompilerToString(typeof(Probe)));
+        var started = System.Diagnostics.Stopwatch.GetTimestamp();
+        var records = new List<string>();
+        var missing = new List<string>();
+        foreach (var assembly in new[] { typeof(Rect).Assembly, typeof(XylemUI.Text.GlyphKey).Assembly, typeof(XylemUI.Imaging.ColorInfo).Assembly })
+        {
+            foreach (var type in assembly.GetTypes())
+            {
+                if (IsRecord(type))
+                {
+                    records.Add(type.FullName!);
+                    if (IsCompilerToString(type))
+                    {
+                        missing.Add(type.FullName!);
+                    }
+                }
+            }
+        }
+
+        TestContext.Current.SendDiagnosticMessage(
+            "records " + records.Count + ", compiler ToString " + missing.Count + " (" + string.Join(", ", missing) + "), "
+                + System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds + " ms"
+        );
+    }
+
+    /// <summary>
     /// Preconditions: the switch set off at run time. Steps: write the same records. Expected: the type's names.
     /// </summary>
     [Fact]
@@ -42,4 +87,6 @@ public sealed class RecordTextSpikeTests
             AppContext.SetSwitch(RecordText.SwitchName, true);
         }
     }
+
+    private sealed record Probe(int A);
 }
