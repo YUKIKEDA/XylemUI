@@ -25,6 +25,10 @@ A record that says two data sets are the same ("the two fonts give the same code
 
 A spike that writes that a library cannot do something reads the library's API for it first, and tells a failure of the call the harness made from a thing the library cannot do. S11 wrote that libjpeg-turbo's default build does not read a 12-bit JPEG because the harness called the 8-bit `jpeg_read_scanlines`; libjpeg-turbo 3 reads it with `jpeg12_read_scanlines` (PR #732's review).
 
+A check that finds something absent (no element, no message, no event) is first run on a case where it must be present, with the same tool, and that output is kept. TB1's spike wrote that neither the OS title bar window nor the custom one has a UIA TitleBar element, with Notepad as the control; Notepad is a packaged app that draws its own title bar, no output was kept, and the review said that standard Win32 windows have one (PR #1010). The re-check ran the same script on charmap, a classic dialog: it showed no TitleBar either, so the script's .NET UIA client (`System.Windows.Automation`) cannot see it, and the first result was the tool's, not the OS's. Inspect, which uses the native UIA, picked elements on charmap's title bar and on the probe's system one, and nothing on the probe's own bar (PR #1016).
+
+A record keeps what the owner saw apart from what a log shows. TB1's first record turned the owner's "the taskbar appeared" into "the auto-hidden taskbar appeared, so the 2-px fix is not needed"; every log line had `taskbar_state` 0, so the setting at the time is unknown. Quote the owner's words, and write the claim only from the log or from a check whose conditions were set and logged.
+
 A size a record gives for a type is read from the type's definition (its fields' types, or `Unsafe.SizeOf`), not from what the field stands for. V1d's record said the handler entry grew by a reference, 8 bytes; the field is a `Handle<ScopeData>(int, ulong)`, 16 bytes, and the review found it (PR #340).
 
 A comment in the code is held to the same line: it says what was measured, and marks a cause that was not confirmed as not confirmed, with the Issue number.
