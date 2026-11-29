@@ -25,7 +25,7 @@ pwsh -NoProfile -File .dev/scene-runs.ps1 -Exe <dir>\XylemUI.E2E.exe -Scene 'mes
 
 ## 条件
 
-2026-11-29、Windows 11（ビルド 26300）、Intel Core i5-13400F、NativeAOT の Release、論理プロセッサ 2 に固定、優先度は高。場面のコードは、300e95c に `ThreadCycleTime` の宣言を足したもの（次のコミット）である。`vendor/out` は main の `vendor/versions.lock` で作ったもの。各場面を 3 回流し、各回の前に CPU の負荷が 3 回続けて 25% 未満になるのを待った。その後の 2 秒（前）と、場面が走っている間（間）に CPU を多く使ったプロセスを 5 つずつと、走った後の負荷を読んだ（`.dev/scene-runs.ps1`）。
+2026-11-29、Windows 11（ビルド 26300）、Intel Core i5-13400F、NativeAOT の Release、論理プロセッサ 2 に固定、優先度は高。場面のコードは、300e95c に `ThreadCycleTime` の宣言を足したもの（コミット `6f908c0`）である。`vendor/out` は main の `vendor/versions.lock` で作ったもの。各場面を 3 回流し、各回の前に CPU の負荷が 3 回続けて 25% 未満になるのを待った。その後の 2 秒（前）と、場面が走っている間（間）に CPU を多く使ったプロセスを 5 つずつと、走った後の負荷を読んだ（`.dev/scene-runs.ps1`）。
 
 | 場面 | 回 | 負荷（前・後） | 走った時間 | 前に CPU を多く使ったプロセス（CPU 秒） | 間に CPU を多く使ったプロセス（CPU 秒） |
 | --- | --- | --- | --- | --- | --- |
