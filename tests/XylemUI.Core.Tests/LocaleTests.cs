@@ -439,6 +439,37 @@ public sealed class LocaleTests
         Assert.False(LocaleSubtags.TryGetTagReplacement("zh-min", out _));
     }
 
+    /// <summary>
+    /// <see cref="Locale.WithLikelyScript"/> fills in the likely script of a locale that writes none, from its language and region,
+    /// then its language, and keeps a written script, the language, and the region (design §4.11, "推定の手順", "文字体系を補う口").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - CLDR 49's likely subtags.
+    ///
+    /// Steps:
+    /// - Fill in the script of each tag of the rows.
+    ///
+    /// Expected:
+    /// - The row's tag: a locale whose language the table does not have comes back as it is, the undetermined locale takes Latn
+    ///   (CLDR's und), and Zzzz counts as no script.
+    /// </remarks>
+    /// <param name="tag">The tag.</param>
+    /// <param name="expected">The tag with the likely script.</param>
+    [Theory]
+    [InlineData("zh-TW", "zh-Hant-TW")]
+    [InlineData("zh", "zh-Hans")]
+    [InlineData("zh-HK", "zh-Hant-HK")]
+    [InlineData("sr-ME", "sr-Latn-ME")]
+    [InlineData("en-AU", "en-Latn-AU")]
+    [InlineData("ja", "ja-Jpan")]
+    [InlineData("zh-Hans-TW", "zh-Hans-TW")]
+    [InlineData("zh-Zzzz-TW", "zh-Hant-TW")]
+    [InlineData("tlh", "tlh")]
+    [InlineData("und", "und-Latn")]
+    public void WithLikelyScript_FillsInAMissingScript(string tag, string expected) =>
+        Assert.Equal(expected, Locale.Parse(tag).WithLikelyScript().ToLanguageTag());
+
     private static void AssertFields(Locale locale, string language, string? script, string? region)
     {
         Assert.Equal(language, locale.Language);

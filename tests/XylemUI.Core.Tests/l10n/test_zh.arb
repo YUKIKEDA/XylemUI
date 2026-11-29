@@ -1,0 +1,9 @@
+{
+  "title": "设置",
+  "greeting": "你好，{name}！",
+  "itemCount": "{count} 个项目",
+  "total": "合计：{amount}，{ratio}",
+  "reply": "{gender, select, male {他} female {她} other {对方}}回复了{name}。",
+  "quoted": "'{name}' 原样书写",
+  "version": "版本"
+}

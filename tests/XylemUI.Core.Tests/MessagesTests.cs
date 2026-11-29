@@ -1,0 +1,338 @@
+using XylemUI.Tests.Strings;
+
+[assembly: XylemUI.Messages("XylemUI.Tests.Strings.TestStrings", Template = "en", Directory = "l10n")]
+
+namespace XylemUI.Tests;
+
+// The dictionary the generator writes from l10n/*.arb (row LC3, design §4.11, "メッセージの辞書"), as an app reads it: Use() under
+// the tables a part of the screen is given, the texts of each locale and of its fallbacks, the placeholders and the select, and the
+// writer form. The generator's diagnostics and its code are checked in XylemUI.Generators.Tests.
+//
+// The files: en (the template) with a title, a greeting of a string, a count of an int, a total of a num and a double, a reply with a
+// select of a gender and a string, a quoted text, and a version; en-GB with the title alone; ja with all but the version, which it
+// lists in @@x-xylem-untranslated; zh with all; zh-TW with the title and the version.
+[Collection(UiThreadGroup.Name)]
+public sealed class MessagesTests(UiThreadFixture ui)
+{
+    private static readonly string[] EnglishReplies = ["He replied to Ann.", "She replied to Ann.", "They replied to Ann."];
+    private static readonly string[] JapaneseReplies =
+    [
+        "Ann さんに彼が返信しました",
+        "Ann さんに彼女が返信しました",
+        "Ann さんにその人が返信しました",
+    ];
+
+    private static readonly string[] Version = ["version"];
+
+    /// <summary>
+    /// <c>Use()</c> returns the object of the provided tables: one object for one table, the same signal for the same signal of
+    /// tables, and an object of the new locale when the tables change.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A signal of the ja tables, provided with <see cref="Localization.Provide"/> around a body that calls <c>Use()</c> twice and
+    ///   keeps both signals.
+    ///
+    /// Steps:
+    /// - Read the title; set the signal to the en tables and read it; set it back to the ja tables and read the object.
+    ///
+    /// Expected:
+    /// - The two calls gave the same signal. The titles are 設定 and Settings. The object of the ja tables the second time is the
+    ///   one of the first time.
+    /// </remarks>
+    [Fact]
+    public void Use_TablesChange_GivesTheObjectOfEachTable() =>
+        ui.Invoke(() =>
+        {
+            Signal<LocaleData> tables = Signal.Create(CldrLocales.Ja);
+            IReadOnlySignal<TestStrings>? first = null;
+            IReadOnlySignal<TestStrings>? second = null;
+            ScopeHandle root = Scope.Create(() =>
+                _ = Localization.Provide(
+                    tables,
+                    () =>
+                    {
+                        first = TestStrings.Use();
+                        second = TestStrings.Use();
+                        return default;
+                    }
+                )
+            );
+            TestStrings ja = first!.Get();
+            string japanese = ja.Title;
+            tables.Set(CldrLocales.En);
+            string english = first.Get().Title;
+            tables.Set(CldrLocales.Ja);
+
+            Assert.Same(first, second);
+            Assert.Equal("設定", japanese);
+            Assert.Equal("Settings", english);
+            Assert.Same(ja, first.Get());
+            Scope.Dispose(root);
+        });
+
+    /// <summary>
+    /// A locale's object takes the messages of its region, then of its script, then of its language, then of the template, with its
+    /// likely script filled in first (design §4.11, "束を探す順"); a locale the dictionary does not have falls back to the template.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The dictionary's files: zh-TW has the title and the version; zh has every message; en-GB has the title.
+    ///
+    /// Steps:
+    /// - Read the title, the version, and the greeting of the objects of the tables of zh-TW (the entry of the supported locales),
+    ///   zh-Hant-HK, zh, zh-Hant-TW (the zh-Hant tables under that tag), en-GB, en-AU, and de.
+    ///
+    /// Expected:
+    /// - zh-TW and zh-Hant-TW: 設定, 版本號, and zh's greeting (zh-TW falls back to its language). zh-Hant-HK and zh: zh's title 设置
+    ///   and version 版本 (no zh-Hant or zh-Hant-HK file). en-GB: Settings (UK) and the template's version. en-AU and de: the
+    ///   template's texts.
+    /// </remarks>
+    [Fact]
+    public void Object_OfEachLocale_TakesItsRegionScriptLanguageThenTemplate()
+    {
+        LocaleData zhTW = TestStrings.SupportedLocales[^1];
+        Assert.Equal(("設定", "版本號", "你好，Ann！"), Read(zhTW));
+        Assert.Equal(("设置", "版本", "你好，Ann！"), Read(CldrLocales.ZhHantHK));
+        Assert.Equal(("设置", "版本", "你好，Ann！"), Read(CldrLocales.Zh));
+        Assert.Equal(("設定", "版本號", "你好，Ann！"), Read(CldrLocales.ZhHant.WithLocale(Locale.Parse("zh-Hant-TW"))));
+        Assert.Equal(("Settings (UK)", "Version", "Hello, Ann!"), Read(CldrLocales.EnGB));
+        Assert.Equal(("Settings", "Version", "Hello, Ann!"), Read(CldrLocales.EnAU));
+        Assert.Equal(("Settings", "Version", "Hello, Ann!"), Read(CldrLocales.De));
+        Assert.Equal(("設定", "Version", "こんにちは、Ann さん"), Read(CldrLocales.Ja));
+
+        (string, string, string) Read(LocaleData tables)
+        {
+            TestStrings strings = ObjectOf(tables);
+            return (strings.Title, strings.Version, strings.Greeting("Ann"));
+        }
+    }
+
+    /// <summary>
+    /// The class of a region derives from the class of its language, and the class of a language that another derives from is not
+    /// sealed; the template's class overrides nothing (design §4.11, "子クラスの継ぎ方", "雛形のロケールの子クラス").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The generated classes.
+    ///
+    /// Steps:
+    /// - Read their base classes and whether they are sealed; read the members the template's class declares.
+    ///
+    /// Expected:
+    /// - TestStringsZhTW derives from TestStringsZh, TestStringsEnGB from TestStringsEn, and TestStringsJa, TestStringsZh, and
+    ///   TestStringsEn from TestStrings. TestStringsZhTW, TestStringsEnGB, and TestStringsJa are sealed; TestStringsZh and
+    ///   TestStringsEn are not. TestStringsEn declares no member of its own but its constructor. TestStrings is abstract.
+    /// </remarks>
+    [Fact]
+    public void Classes_RegionsDeriveFromTheirLanguage()
+    {
+        Assert.Equal(typeof(TestStringsZh), typeof(TestStringsZhTW).BaseType);
+        Assert.Equal(typeof(TestStringsEn), typeof(TestStringsEnGB).BaseType);
+        Assert.Equal(typeof(TestStrings), typeof(TestStringsJa).BaseType);
+        Assert.Equal(typeof(TestStrings), typeof(TestStringsZh).BaseType);
+        Assert.Equal(typeof(TestStrings), typeof(TestStringsEn).BaseType);
+        Assert.True(typeof(TestStringsZhTW).IsSealed && typeof(TestStringsEnGB).IsSealed && typeof(TestStringsJa).IsSealed);
+        Assert.False(typeof(TestStringsZh).IsSealed || typeof(TestStringsEn).IsSealed);
+        Assert.True(typeof(TestStrings).IsAbstract);
+        const System.Reflection.BindingFlags Own =
+            System.Reflection.BindingFlags.Public
+            | System.Reflection.BindingFlags.NonPublic
+            | System.Reflection.BindingFlags.Instance
+            | System.Reflection.BindingFlags.Static
+            | System.Reflection.BindingFlags.DeclaredOnly;
+        Assert.All(typeof(TestStringsEn).GetMembers(Own), member => Assert.Equal(System.Reflection.MemberTypes.Constructor, member.MemberType));
+    }
+
+    /// <summary>
+    /// The supported locales are the tables of the files' locales, the template's first and the others in ordinal order of their tags;
+    /// a locale whose entry of <c>CldrLocales</c> has another tag keeps its own on the entry's tables, and a window that supports
+    /// them resolves the OS's zh-HK to it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The files of en, en-GB, ja, zh, and zh-TW; CLDR has no zh-TW entry, and puts it on zh-Hant.
+    ///
+    /// Steps:
+    /// - Read <c>SupportedLocales</c>; resolve zh-HK against their locales.
+    ///
+    /// Expected:
+    /// - CldrLocales.En, EnGB, Ja, and Zh themselves, then tables whose locale is zh-TW; the same list object each time. zh-HK
+    ///   resolves to zh-TW, whose likely script is Hant.
+    /// </remarks>
+    [Fact]
+    public void SupportedLocales_AreTheFilesLocales_TheTemplateFirst()
+    {
+        IReadOnlyList<LocaleData> supported = TestStrings.SupportedLocales;
+
+        Assert.Same(supported, TestStrings.SupportedLocales);
+        Assert.Equal(5, supported.Count);
+        Assert.Same(CldrLocales.En, supported[0]);
+        Assert.Same(CldrLocales.EnGB, supported[1]);
+        Assert.Same(CldrLocales.Ja, supported[2]);
+        Assert.Same(CldrLocales.Zh, supported[3]);
+        Assert.Equal(Locale.Parse("zh-TW"), supported[4].Locale);
+        Locale resolved = Localization.Resolve([Locale.Parse("zh-HK")], [.. supported.Select(static t => t.Locale)]);
+        Assert.Equal(Locale.Parse("zh-TW"), resolved);
+    }
+
+    /// <summary>
+    /// The string form and the writer form of a message write the same text: a string placeholder as it is, a whole number, a num,
+    /// and a double in the decimal format of the object's tables, and the select's message of the value, or other's.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The objects of the en, de, and ja tables; a writer over a buffer.
+    ///
+    /// Steps:
+    /// - Write the count 1234, the total of 1234.5 and 0.25, and the reply to Ann of the genders male, female, and none, in both forms:
+    ///   the reply's parameters are the placeholder its metadata declares (name), then the one only its text uses (gender).
+    ///
+    /// Expected:
+    /// - en: 1,234 items; Total: 1,234.5 and 0.25; He, She, and They replied to Ann. de (the template's texts): 1.234 items; Total:
+    ///   1.234,5 and 0,25. ja: 1,234 個の項目; Ann さんに彼が返信しました (and 彼女, その人). Each writer form writes what its string
+    ///   form returns.
+    /// </remarks>
+    [Fact]
+    public void Placeholders_StringAndWriterForms_WriteTheSameText()
+    {
+        TestStrings en = ObjectOf(CldrLocales.En);
+        TestStrings de = ObjectOf(CldrLocales.De);
+        TestStrings ja = ObjectOf(CldrLocales.Ja);
+
+        Assert.Equal("1,234 items", Both(en, s => s.ItemCount(1234), (s, ref w) => s.ItemCount(ref w, 1234)));
+        Assert.Equal("Total: 1,234.5 and 0.25", Both(en, s => s.Total(1234.5m, 0.25), (s, ref w) => s.Total(ref w, 1234.5m, 0.25)));
+        Assert.Equal("1.234 items", Both(de, s => s.ItemCount(1234), (s, ref w) => s.ItemCount(ref w, 1234)));
+        Assert.Equal("Total: 1.234,5 and 0,25", Both(de, s => s.Total(1234.5m, 0.25), (s, ref w) => s.Total(ref w, 1234.5m, 0.25)));
+        Assert.Equal("1,234 個の項目", Both(ja, s => s.ItemCount(1234), (s, ref w) => s.ItemCount(ref w, 1234)));
+        string[] genders = ["male", "female", "none"];
+        string[] english = genders.Select(g => Both(en, s => s.Reply("Ann", g), (s, ref w) => s.Reply(ref w, "Ann", g))).ToArray();
+        string[] japanese = genders.Select(g => Both(ja, s => s.Reply("Ann", g), (s, ref w) => s.Reply(ref w, "Ann", g))).ToArray();
+        Assert.Equal(EnglishReplies, english);
+        Assert.Equal(JapaneseReplies, japanese);
+    }
+
+    /// <summary>
+    /// The apostrophes of a message follow ICU's rule: a quote before a curly brace is quoted text, a pair is one apostrophe, and
+    /// any other apostrophe is itself (design §4.11, "エスケープ").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The template's message <c>Write '{name}' as it is; don''t miss it, don't'</c>, and ja's <c>'{name}' はそのまま書く</c>.
+    ///
+    /// Steps:
+    /// - Read the message of en and ja.
+    ///
+    /// Expected:
+    /// - <c>Write {name} as it is; don't miss it, don't'</c> and <c>{name} はそのまま書く</c>: a property, since the text has no
+    ///   placeholder.
+    /// </remarks>
+    [Fact]
+    public void Quotes_FollowIcu()
+    {
+        Assert.Equal("Write {name} as it is; don't miss it, don't'", ObjectOf(CldrLocales.En).Quoted);
+        Assert.Equal("{name} はそのまま書く", ObjectOf(CldrLocales.Ja).Quoted);
+    }
+
+    /// <summary>
+    /// <c>UntranslatedFor</c> returns the keys the file the locale's messages come from lists in <c>@@x-xylem-untranslated</c>.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - ja lists version; no other file lists a key.
+    ///
+    /// Steps:
+    /// - Read the lists of ja, ja-JP, en, and zh-TW.
+    ///
+    /// Expected:
+    /// - ja and ja-JP: version; en and zh-TW: empty.
+    /// </remarks>
+    [Fact]
+    public void UntranslatedFor_GivesTheListOfTheLocalesFile()
+    {
+        Assert.Equal(Version, TestStrings.UntranslatedFor(Locale.Parse("ja")));
+        Assert.Equal(Version, TestStrings.UntranslatedFor(Locale.Parse("ja-JP")));
+        Assert.Empty(TestStrings.UntranslatedFor(Locale.Parse("en")));
+        Assert.Empty(TestStrings.UntranslatedFor(Locale.Parse("zh-TW")));
+    }
+
+    /// <summary>
+    /// The writer form allocates nothing (design §4.11, "確保とスレッド", §11.3).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The objects of the en and ja tables; a writer's buffer, made before the measured runs.
+    ///
+    /// Steps:
+    /// - 1,000 times, in the windows of <c>PerformanceAssert.DoesNotAllocate</c>: write the greeting, the count of the run's index,
+    ///   the total, and the reply of each object into a new writer over the same buffer.
+    ///
+    /// Expected:
+    /// - No byte is allocated, and every run wrote.
+    /// </remarks>
+    [Fact]
+    public void WriterForm_AllocatesNothing()
+    {
+        TestStrings en = ObjectOf(CldrLocales.En);
+        TestStrings ja = ObjectOf(CldrLocales.Ja);
+        char[] buffer = new char[256];
+        var ranges = new TextRangeWriter();
+        int done = 0;
+
+        int runs = PerformanceAssert.DoesNotAllocate(
+            1_000,
+            i =>
+            {
+                var writer = new NodeTextWriter(buffer, ranges);
+                foreach (TestStrings strings in (ReadOnlySpan<TestStrings>)[en, ja])
+                {
+                    strings.Greeting(ref writer, "Ann");
+                    strings.ItemCount(ref writer, i);
+                    strings.Total(ref writer, i + 0.5m, i * 0.25);
+                    strings.Reply(ref writer, "Ann", (i & 1) == 0 ? "male" : "other");
+                }
+
+                if (writer.Length > 0)
+                {
+                    done++;
+                }
+            }
+        );
+
+        Assert.Equal(runs, done);
+    }
+
+    // The object Use() gives under the tables, read in a scope of its own.
+    private TestStrings ObjectOf(LocaleData tables)
+    {
+        TestStrings? strings = null;
+        ui.Invoke(() =>
+        {
+            ScopeHandle root = Scope.Create(() =>
+                _ = Localization.Provide(
+                    Signal.Create(tables),
+                    () =>
+                    {
+                        strings = TestStrings.Use().Get();
+                        return default;
+                    }
+                )
+            );
+            Scope.Dispose(root);
+        });
+        return strings!;
+    }
+
+    // The string form's text, after checking that the writer form writes the same.
+    private static string Both(TestStrings strings, Func<TestStrings, string> make, WriteMessage write)
+    {
+        var writer = new NodeTextWriter(new char[8], new TextRangeWriter());
+        write(strings, ref writer);
+        string written = new(writer.Buffer, 0, writer.Length);
+        string made = make(strings);
+        Assert.Equal(made, written);
+        return made;
+    }
+
+    private delegate void WriteMessage(TestStrings strings, ref NodeTextWriter writer);
+}

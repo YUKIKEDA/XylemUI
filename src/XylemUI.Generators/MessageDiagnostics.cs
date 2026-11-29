@@ -1,0 +1,181 @@
+using Microsoft.CodeAnalysis;
+
+namespace XylemUI.Generators;
+
+/// <summary>
+/// The diagnostics of the message generator (design §4.11, "診断"). The numbers follow the design's table; XYLEM023 and XYLEM024
+/// (the plural categories) come with row LC3's second pull request.
+/// </summary>
+internal static class MessageDiagnostics
+{
+    private const string Category = "XylemUI";
+
+    /// <summary>
+    /// The error of an ARB file that cannot be read: its JSON, a message that is not a string, the shape of an <c>@key</c> entry,
+    /// or an <c>@@x-xylem-untranslated</c> that is not an array of strings.
+    /// </summary>
+    public static readonly DiagnosticDescriptor Unreadable = new(
+        "XYLEM012",
+        "The ARB file cannot be read",
+        "The ARB file '{0}' cannot be read: {1}",
+        Category,
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>
+    /// The error of an ARB file whose locale is missing, malformed, or given two ways that differ.
+    /// </summary>
+    public static readonly DiagnosticDescriptor BadLocale = new(
+        "XYLEM013",
+        "The ARB file has no locale or a wrong one",
+        "The ARB file '{0}' {1}",
+        Category,
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>
+    /// The error of a dictionary with two ARB files of one locale.
+    /// </summary>
+    public static readonly DiagnosticDescriptor TwoFiles = new(
+        "XYLEM014",
+        "Two ARB files of one locale",
+        "The dictionary '{0}' has two ARB files of the locale '{1}': '{2}' and '{3}'{4}",
+        Category,
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>
+    /// The error of an ARB file of a region or a script with no file of its language alone.
+    /// </summary>
+    public static readonly DiagnosticDescriptor NoLanguageFile = new(
+        "XYLEM015",
+        "The ARB file of a region or a script has no file of its language",
+        "The ARB file '{0}' is of the locale '{1}', and the dictionary has no ARB file of the language '{2}' alone, whose class it derives from",
+        Category,
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>
+    /// The error of a wrong <c>[assembly: Messages]</c>.
+    /// </summary>
+    public static readonly DiagnosticDescriptor BadDeclaration = new(
+        "XYLEM016",
+        "The dictionary's attribute is wrong",
+        "[assembly: Messages(\"{0}\")] {1}",
+        Category,
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>
+    /// The error of a key that makes no member name, or of two keys that make one.
+    /// </summary>
+    public static readonly DiagnosticDescriptor BadKey = new(
+        "XYLEM017",
+        "The message's key makes no member",
+        "The message '{0}' {1}",
+        Category,
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>
+    /// The error of a message's text that breaks the syntax.
+    /// </summary>
+    public static readonly DiagnosticDescriptor BadSyntax = new(
+        "XYLEM018",
+        "The message's text breaks the syntax",
+        "The message '{0}' of the locale '{1}' breaks the syntax at character {2}: {3}",
+        Category,
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>
+    /// The error of an argument type the generator does not read.
+    /// </summary>
+    public static readonly DiagnosticDescriptor UnknownWord = new(
+        "XYLEM019",
+        "The message has an argument type the generator does not read",
+        "The message '{0}' of the locale '{1}', at character {2}: {3}",
+        Category,
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>
+    /// The error of a placeholder's type that is not in the design's table or cannot be used where it is.
+    /// </summary>
+    public static readonly DiagnosticDescriptor BadType = new(
+        "XYLEM020",
+        "The placeholder's type cannot be used",
+        "The placeholder '{0}' of the message '{1}' {2}",
+        Category,
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>
+    /// The error of a translation whose placeholders differ from the template's.
+    /// </summary>
+    public static readonly DiagnosticDescriptor Mismatch = new(
+        "XYLEM021",
+        "The translation's placeholders differ from the template's",
+        "The message '{0}' of the locale '{1}' {2}",
+        Category,
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>
+    /// The error of a placeholder's format that the generator cannot write.
+    /// </summary>
+    public static readonly DiagnosticDescriptor BadFormat = new(
+        "XYLEM022",
+        "The placeholder's format cannot be written",
+        "The placeholder '{0}' of the message '{1}' {2}",
+        Category,
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>
+    /// The warning of a translation's message that the template does not have.
+    /// </summary>
+    public static readonly DiagnosticDescriptor NotInTemplate = new(
+        "XYLEM025",
+        "The translation has a message the template does not have",
+        "The ARB file of the locale '{0}' {1} '{2}', which the template does not have",
+        Category,
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>
+    /// The warning of a message a locale does not translate.
+    /// </summary>
+    public static readonly DiagnosticDescriptor Untranslated = new(
+        "XYLEM026",
+        "The locale does not translate the message",
+        "The locale '{0}' does not translate the message '{1}', which falls back to the template's text; list it in @@x-xylem-untranslated if it is meant to",
+        Category,
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>
+    /// The warning of an ARB's locale that no table of CLDR fits.
+    /// </summary>
+    public static readonly DiagnosticDescriptor NotCldr = new(
+        "XYLEM027",
+        "The ARB file's locale is not one of CLDR's",
+        "No table of CldrLocales has the language of the locale '{0}'; its numbers are written with the root locale's tables",
+        Category,
+        DiagnosticSeverity.Warning,
+        isEnabledByDefault: true
+    );
+}

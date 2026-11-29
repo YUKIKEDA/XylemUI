@@ -6,16 +6,21 @@ using XylemUI.Text;
 using static XylemUI.Elements;
 using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
+[assembly: XylemUI.Messages("XylemUI.E2E.BenchMessages", Template = "en", Directory = "l10n")]
+
 namespace XylemUI.E2E;
 
-// The two measurements that check the shape of the API the message generator writes, before it is written (row LC3, design §4.11,
-// "決める前に測ること" 1 and 2). The dictionary is a hand-written stand-in of the generated shape (design §4.11, "生成する API"): an
-// abstract base whose virtual members return the template's (en) text, a subclass for ja that overrides them, one immutable object
-// for each table of Localization.Data, and Use(), which returns that object through a signal computed from the key of the tables.
-// Where the generator writes one virtual member for each message, the stand-in has one virtual method that takes the message's
-// index, so that 1,000 messages need no 1,000 members written by hand: a read is one virtual call and one array read either way.
-// The texts are made up ("Message 12 of the dictionary", "辞書のメッセージ 12"); each is another string, so no two text leaves shape
-// the same text. No window opens: a tree of 800 x 600 with text and a target that draws nothing, as `readers` makes it.
+// The two measurements that check the shape of the API the message generator writes (row LC3, design §4.11, "決める前に測ること" 1
+// and 2). messages-switch reads the dictionary the generator writes from l10n/bench_en.arb and bench_ja.arb (row LC3's first pull
+// request): an abstract base whose virtual property of each message returns the template's (en) text, a class of ja that overrides
+// them, one immutable object for each table of Localization.Data, and Use(), which returns that object through a signal computed
+// from the key of the tables. A leaf reads its message through BenchMessageReader, a switch on its index and the member's virtual
+// call. messages-plural still reads a hand-written stand-in of the same shape (BenchStrings below), since the generator reads plural
+// from row LC3's second pull request. bench_ja.arb lists message0 in @@x-xylem-untranslated, which it translates all the same: the
+// scene never calls UntranslatedFor, so a map file of the binary shows that the list does not stay (design §4.11, "UntranslatedFor
+// を持つ辞書"). The texts are made up ("Message 12 of the dictionary", "辞書のメッセージ 12"); each is another
+// string, so no two text leaves shape the same text. No window opens: a tree of 800 x 600 with text and a target that draws nothing,
+// as `readers` makes it.
 //
 // messages-switch: 1,000 text leaves in a column, each showing one message through Elements.Text(Func<string>). A frame sets the
 // signal of the tables from en to ja or back and runs. Reported:
@@ -163,17 +168,19 @@ internal static class MessagesCost
         public SwitchScene(bool sameText) =>
             _window.Mount(() =>
             {
-                IReadOnlySignal<BenchStrings> strings = BenchStrings.Use();
+                IReadOnlySignal<BenchMessages> strings = BenchMessages.Use();
                 TextLanguage english = TextLanguage.FromTag("en");
                 var leaves = new Element[Messages];
                 for (int i = 0; i < leaves.Length; i++)
                 {
                     int index = i;
-                    string template = BenchStrings.TemplateText(index);
+
+                    // The tables start as en's, so the object at the mount is the template's.
+                    string template = BenchMessageReader.Read(strings.Get(), index);
                     leaves[i] = Elements.Text(() =>
                     {
                         _reads++;
-                        string text = strings.Get().Message(index);
+                        string text = BenchMessageReader.Read(strings.Get(), index);
                         if (index == 0)
                         {
                             _first = text;
@@ -310,7 +317,7 @@ internal static class MessagesCost
                 GC.CollectionCount(1) - gen1,
                 GC.CollectionCount(2) - gen2
             );
-            if (!ReferenceEquals(_first, BenchStrings.Text(tables, 0)))
+            if (_first != (tables == CldrLocales.Ja ? "辞書のメッセージ 0" : "Message 0 of the dictionary"))
             {
                 throw new InvalidOperationException($"The first leaf read '{_first}' after the switch to {tables.Locale}.");
             }
@@ -475,13 +482,11 @@ internal static class MessagesCost
         }
     }
 
-    // The stand-in of a generated dictionary (design §4.11, "生成する API"): the base returns the template's text, and a locale's
-    // subclass overrides what it translates. One object for each table, which formats with that table, as a generated object would.
+    // The stand-in of a generated dictionary of a plural message, which the generator writes from row LC3's second pull request
+    // (design §4.11, "生成する API"): the base returns the template's text, and a locale's subclass overrides what it translates. One
+    // object for each table, which formats with that table, as a generated object does.
     private abstract class BenchStrings
     {
-        private static readonly string[] EnTexts = Make(static i => $"Message {i} of the dictionary");
-        private static readonly string[] JaTexts = Make(static i => $"辞書のメッセージ {i}");
-
         // The dictionary's signal for each signal of the tables, so that every reader under one key shares one computed value.
         private static readonly ConditionalWeakTable<IReadOnlySignal<LocaleData>, IReadOnlySignal<BenchStrings>> Signals = new();
 
@@ -503,14 +508,6 @@ internal static class MessagesCost
         public static IReadOnlySignal<BenchStrings> Use() =>
             Signals.GetValue(Localization.Data.Use(), static tables => Computed.Create(() => For(tables.Get())));
 
-        // The text a message has in a locale's object, for the scene's check.
-        public static string Text(LocaleData tables, int index) => For(tables).Message(index);
-
-        // The template's text of a message, which a leaf of messages-switch --same-text shows in every locale.
-        public static string TemplateText(int index) => EnTexts[index];
-
-        public virtual string Message(int index) => EnTexts[index];
-
         // "{count, plural, one {# item} other {# items}}", made into a string.
         public virtual string ItemCount(long count) =>
             _plurals.Select(count) == PluralCategory.One ? $"{Numbers.Of(count)} item" : $"{Numbers.Of(count)} items";
@@ -531,25 +528,12 @@ internal static class MessagesCost
         private static BenchStrings For(LocaleData tables) =>
             Objects.GetValue(tables, static t => t.Locale.Language == "ja" ? new BenchStringsJa(t) : new BenchStringsEn(t));
 
-        private static string[] Make(Func<int, string> text)
-        {
-            var texts = new string[Messages];
-            for (int i = 0; i < texts.Length; i++)
-            {
-                texts[i] = text(i);
-            }
-
-            return texts;
-        }
-
         // The template's object: it overrides nothing.
         private sealed class BenchStringsEn(LocaleData tables) : BenchStrings(tables);
 
         // ja has the category other alone, so its plural has one text.
         private sealed class BenchStringsJa(LocaleData tables) : BenchStrings(tables)
         {
-            public override string Message(int index) => JaTexts[index];
-
             public override string ItemCount(long count) => $"{Numbers.Of(count)} 個の項目";
 
             public override void ItemCount(ref NodeTextWriter writer, long count) => writer.Write($"{Numbers.Of(count)} 個の項目");

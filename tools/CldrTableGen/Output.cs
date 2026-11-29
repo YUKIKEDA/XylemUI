@@ -14,6 +14,7 @@ internal sealed class Output
     private const string CldrFolder = "src/XylemUI.Core/Localization/Cldr";
     private const string LicenseFile = "src/XylemUI.Core/LICENSE-CLDR.txt";
     private const string SamplesFile = "tests/XylemUI.Core.Tests/CldrPluralSamples.g.cs";
+    private const string GeneratorsFile = "src/XylemUI.Generators/CldrLocaleTable.g.cs";
 
     private static readonly UTF8Encoding Utf8 = new(encoderShouldEmitUTF8Identifier: false);
 
@@ -86,6 +87,9 @@ internal sealed class Output
         Save(Path.Combine(folder, "CldrNumberTables.g.cs"), NumberTableFile());
         Save(Path.Combine(folder, "CldrDateTables.g.cs"), DateTableFile());
         Save(Path.Combine(root, LicenseFile), _license);
+        string generators = Path.Combine(root, GeneratorsFile);
+        Directory.CreateDirectory(Path.GetDirectoryName(generators)!);
+        Save(generators, GeneratorTable());
         string samples = Path.Combine(root, SamplesFile);
         Directory.CreateDirectory(Path.GetDirectoryName(samples)!);
         Save(samples, Samples());
@@ -515,6 +519,75 @@ internal sealed class Output
         Bytes(text, "Keys", keys, _likely.Entries.SelectMany(entry => LittleEndian(entry.Key)));
         string values = "Gets the index in Scripts of the script of each key, in the order of Keys.";
         Bytes(text, "Values", values, _likely.Entries.Select(entry => entry.Script));
+        Line(text, "}");
+        return text.ToString();
+    }
+
+    // What the message generator of XylemUI.Generators reads to put the locale of an ARB on an entry of CldrLocales (design §4.11,
+    // "ARB のロケールと CldrLocales"): the entries' tags and names, and the likely scripts of CldrLikelyScripts.g.cs, as strings.
+    private string GeneratorTable()
+    {
+        var text = new StringBuilder();
+        Header(text);
+        Line(text, "namespace XylemUI.Generators;");
+        Line(text, string.Empty);
+        Line(text, "/// <summary>");
+        Line(
+            text,
+            "/// The entries of XylemUI.Core's <c>CldrLocales</c> and CLDR's likely scripts, the tables the message generator puts the locale"
+        );
+        Line(text, "/// of an ARB on an entry with (design §4.11, \"ARB のロケールと CldrLocales\").");
+        Line(text, "/// </summary>");
+        Line(text, "internal static class CldrLocaleTable");
+        Line(text, "{");
+        Line(text, "    /// <summary>");
+        Line(text, "    /// The tags of the entries, in ordinal order, as <c>CldrLocales.All</c> lists them.");
+        Line(text, "    /// </summary>");
+        Line(text, "    public static readonly string[] Tags =");
+        Line(text, "    [");
+        foreach (LocaleEntry entry in _locales.Entries)
+        {
+            Line(text, "        " + Literal(entry.Tag) + ",");
+        }
+
+        Line(text, "    ];");
+        Line(text, string.Empty);
+        Line(text, "    /// <summary>");
+        Line(text, "    /// The name of the property of <c>CldrLocales</c> of each entry, in the order of <see cref=\"Tags\"/>.");
+        Line(text, "    /// </summary>");
+        Line(text, "    public static readonly string[] Names =");
+        Line(text, "    [");
+        foreach (LocaleEntry entry in _locales.Entries)
+        {
+            Line(text, "        " + Literal(entry.Identifier) + ",");
+        }
+
+        Line(text, "    ];");
+        Line(text, string.Empty);
+        Line(text, "    /// <summary>");
+        Line(text, "    /// The keys of the likely scripts: a language, or a language and a region joined by a hyphen, in the order of");
+        Line(text, "    /// XylemUI.Core's packed keys.");
+        Line(text, "    /// </summary>");
+        Line(text, "    public static readonly string[] LikelyKeys =");
+        Line(text, "    [");
+        foreach ((_, _, string tag) in _likely.Entries)
+        {
+            Line(text, "        " + Literal(tag) + ",");
+        }
+
+        Line(text, "    ];");
+        Line(text, string.Empty);
+        Line(text, "    /// <summary>");
+        Line(text, "    /// The likely script of each key, in the order of <see cref=\"LikelyKeys\"/>.");
+        Line(text, "    /// </summary>");
+        Line(text, "    public static readonly string[] LikelyValues =");
+        Line(text, "    [");
+        foreach ((_, byte script, _) in _likely.Entries)
+        {
+            Line(text, "        " + Literal(_likely.Scripts[script]) + ",");
+        }
+
+        Line(text, "    ];");
         Line(text, "}");
         return text.ToString();
     }

@@ -7,7 +7,8 @@
 //   dotnet run --project tools/CldrTableGen -c Release
 //
 // Downloads the zip into vendor/.cache once, and stops when its SHA-256 is not the lock's. Writes every *.g.cs of
-// src/XylemUI.Core/Localization/Cldr/ (the ones there before are deleted), src/XylemUI.Core/LICENSE-CLDR.txt, and
+// src/XylemUI.Core/Localization/Cldr/ (the ones there before are deleted), src/XylemUI.Core/LICENSE-CLDR.txt,
+// src/XylemUI.Generators/CldrLocaleTable.g.cs (the entries and the likely scripts for the message generator), and
 // tests/XylemUI.Core.Tests/CldrPluralSamples.g.cs. Two runs from the same zip write the same bytes. The output is committed; the
 // gate does not run this tool.
 //

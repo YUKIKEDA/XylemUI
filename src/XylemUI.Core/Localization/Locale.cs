@@ -163,6 +163,30 @@ public readonly struct Locale : IEquatable<Locale>
         return new string(buffer[..length]);
     }
 
+    /// <summary>
+    /// Returns this locale with its likely script filled in, as CLDR's likely subtags give it (design §4.11, "Adding the script a
+    /// region implies"): a locale that writes a script other than <c>Zzzz</c> is returned as it is; for one that writes none, the
+    /// script is looked up with the language and the region, then with the language alone. The language and the region are kept.
+    /// </summary>
+    /// <remarks>
+    /// <c>zh-TW</c> gives <c>zh-Hant-TW</c>, <c>zh</c> gives <c>zh-Hans</c>, and <c>sr-ME</c> gives <c>sr-Latn-ME</c>. A locale whose
+    /// language the table does not know (<c>tlh</c>) is returned as it is; the undetermined locale takes <c>Latn</c>, as CLDR's
+    /// <c>und</c> gives it. A generated message
+    /// dictionary reads it to find the messages of a locale (design §4.11, "束を探す順"). It allocates the script's string when it
+    /// fills one in.
+    /// </remarks>
+    /// <returns>The locale with a script, or this locale when it has one or none is found.</returns>
+    public Locale WithLikelyScript()
+    {
+        if (_script is not null && _script != "Zzzz")
+        {
+            return this;
+        }
+
+        uint script = LikelyScripts.Infer(this);
+        return script == 0 ? this : new Locale(_language, LikelyScripts.Unpack(script), _region);
+    }
+
     /// <inheritdoc />
     public bool Equals(Locale other) =>
         string.Equals(_language, other._language, StringComparison.Ordinal)

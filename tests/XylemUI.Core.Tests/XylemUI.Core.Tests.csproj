@@ -23,6 +23,10 @@
     <PackageReference Include="xunit.v3" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The ARB files of the dictionary the message tests generate (MessagesTests.cs, design §4.11, "メッセージの辞書"). -->
+    <AdditionalFiles Include="l10n\*.arb" />
+  </ItemGroup>
+  <ItemGroup>
     <None Include="Fixtures\Taffy\*.xml" CopyToOutputDirectory="PreserveNewest" />
     <None Include="Fixtures\XylemUI\*.xml" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>

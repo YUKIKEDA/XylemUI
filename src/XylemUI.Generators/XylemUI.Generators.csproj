@@ -20,4 +20,8 @@
     <AdditionalFiles Include="AnalyzerReleases.Shipped.md" />
     <AdditionalFiles Include="AnalyzerReleases.Unshipped.md" />
   </ItemGroup>
+  <ItemGroup>
+    <!-- The tests read the message generator's locale reader beside XylemUI.Core's Locale.Parse (design §4.11, "生成器の中でタグを読む"). -->
+    <InternalsVisibleTo Include="XylemUI.Generators.Tests" />
+  </ItemGroup>
 </Project>

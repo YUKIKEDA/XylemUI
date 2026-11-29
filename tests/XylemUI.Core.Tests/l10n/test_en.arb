@@ -1,0 +1,34 @@
+{
+  "@@locale": "en",
+  "title": "Settings",
+  "@title": {
+    "description": "The title of the settings page."
+  },
+  "greeting": "Hello, {name}!",
+  "@greeting": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "itemCount": "{count} items",
+  "@itemCount": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "total": "Total: {amount} and {ratio}",
+  "@total": {
+    "placeholders": {
+      "amount": { "type": "num" },
+      "ratio": { "type": "double" }
+    }
+  },
+  "reply": "{gender, select, male {He} female {She} other {They}} replied to {name}.",
+  "@reply": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "quoted": "Write '{name}' as it is; don''t miss it, don't'",
+  "version": "Version"
+}

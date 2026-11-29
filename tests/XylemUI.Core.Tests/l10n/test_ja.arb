@@ -1,0 +1,10 @@
+{
+  "@@locale": "ja",
+  "@@x-xylem-untranslated": ["version"],
+  "title": "設定",
+  "greeting": "こんにちは、{name} さん",
+  "itemCount": "{count} 個の項目",
+  "total": "合計: {amount}、{ratio}",
+  "reply": "{name} さんに{gender, select, male {彼} female {彼女} other {その人}}が返信しました",
+  "quoted": "'{name}' はそのまま書く"
+}

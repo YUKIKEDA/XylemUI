@@ -16,7 +16,13 @@ namespace XylemUI.Tools.CldrTableGen;
 /// </remarks>
 internal sealed class LikelyScriptTable
 {
-    private LikelyScriptTable(List<string> scripts, List<(uint Key, byte Script)> entries, int sourceKeys, int keysWithScript, int regionKeysLeftOut)
+    private LikelyScriptTable(
+        List<string> scripts,
+        List<(uint Key, byte Script, string Tag)> entries,
+        int sourceKeys,
+        int keysWithScript,
+        int regionKeysLeftOut
+    )
     {
         Scripts = scripts;
         Entries = entries;
@@ -31,9 +37,10 @@ internal sealed class LikelyScriptTable
     public IReadOnlyList<string> Scripts { get; }
 
     /// <summary>
-    /// Gets the entries in ascending order of their keys: each packed key, and the index of its script in <see cref="Scripts"/>.
+    /// Gets the entries in ascending order of their keys: each packed key, the index of its script in <see cref="Scripts"/>, and the
+    /// key as likelySubtags.json writes it (<c>zh</c>, <c>zh-TW</c>).
     /// </summary>
-    public IReadOnlyList<(uint Key, byte Script)> Entries { get; }
+    public IReadOnlyList<(uint Key, byte Script, string Tag)> Entries { get; }
 
     /// <summary>
     /// Gets the number of keys of likelySubtags.json.
@@ -93,10 +100,10 @@ internal sealed class LikelyScriptTable
         }
 
         var scripts = new SortedSet<string>(StringComparer.Ordinal);
-        var keyed = new List<(uint Key, string Script)>();
+        var keyed = new List<(uint Key, string Script, string Tag)>();
         foreach ((string language, string script) in languages)
         {
-            keyed.Add((Key(language, null), script));
+            keyed.Add((Key(language, null), script, language));
         }
 
         int regionKeysLeftOut = 0;
@@ -108,10 +115,10 @@ internal sealed class LikelyScriptTable
                 continue;
             }
 
-            keyed.Add((Key(language, region), script));
+            keyed.Add((Key(language, region), script, language + "-" + region));
         }
 
-        foreach ((_, string script) in keyed)
+        foreach ((_, string script, _) in keyed)
         {
             scripts.Add(script);
         }
@@ -123,10 +130,10 @@ internal sealed class LikelyScriptTable
 
         List<string> scriptList = [.. scripts];
         keyed.Sort((left, right) => left.Key.CompareTo(right.Key));
-        var entries = new List<(uint Key, byte Script)>(keyed.Count);
-        foreach ((uint key, string script) in keyed)
+        var entries = new List<(uint Key, byte Script, string Tag)>(keyed.Count);
+        foreach ((uint key, string script, string tag) in keyed)
         {
-            entries.Add((key, (byte)scriptList.IndexOf(script)));
+            entries.Add((key, (byte)scriptList.IndexOf(script), tag));
         }
 
         return new LikelyScriptTable(scriptList, entries, sourceKeys, keysWithScript, regionKeysLeftOut);

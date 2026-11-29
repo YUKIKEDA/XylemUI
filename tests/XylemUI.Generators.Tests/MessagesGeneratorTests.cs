@@ -1,0 +1,967 @@
+using System.Collections.Immutable;
+using System.Diagnostics.CodeAnalysis;
+using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
+using Microsoft.CodeAnalysis.Diagnostics;
+using Microsoft.CodeAnalysis.Text;
+
+namespace XylemUI.Generators.Tests;
+
+// The message generator (row LC3's first pull request, design §4.11, "メッセージの辞書"), run through the compiler's API on an
+// attribute and ARB files written here. What the generated dictionary does in a running app is checked in XylemUI.Core.Tests
+// (MessagesTests), whose project generates one from its own ARB files.
+public sealed class MessagesGeneratorTests
+{
+    private const string Declaration = "[assembly: XylemUI.Messages(\"AppStrings\", Template = \"en\", Directory = \"l10n\")]";
+
+    private const string English = """
+        {
+          "title": "Settings",
+          "greeting": "Hello, {name}!",
+          "@greeting": { "placeholders": { "name": { "type": "String" } } }
+        }
+        """;
+
+    private const string Japanese = """
+        {
+          "title": "設定",
+          "greeting": "こんにちは、{name} さん"
+        }
+        """;
+
+    // One language version for the sources here and the generated ones: a compilation refuses trees of two.
+    private static readonly CSharpParseOptions Options = new(LanguageVersion.Preview);
+
+    // The project's folder the tests give the generator; the files are not read from the disk.
+    private static readonly string Project = Path.Combine(Path.GetTempPath(), "xylemui-messages", "App");
+
+    /// <summary>
+    /// A dictionary of a template and a translation gets an abstract base whose members return the template's texts, a class of the
+    /// template that overrides nothing, and a class of the translation that overrides what it translates, each in a file named by the
+    /// namespace, the class, and the locale; the code compiles.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - <c>[assembly: Messages("AppStrings", Template = "en", Directory = "l10n")]</c> in a project whose root namespace is Demo;
+    ///   <c>l10n/app_en.arb</c> with a title and a greeting of a string, and <c>l10n/app_ja.arb</c> that translates both.
+    ///
+    /// Steps:
+    /// - Run the generator; compile the result.
+    ///
+    /// Expected:
+    /// - No diagnostic from the generator or the compiler. The files Demo.AppStrings.g.cs, Demo.AppStrings.En.g.cs, and
+    ///   Demo.AppStrings.Ja.g.cs. The base is <c>public abstract partial class AppStrings</c> with the GeneratedCode attribute, a
+    ///   protected constructor of the tables, the virtual property <c>Title</c> of the template's text, and the two virtual forms of
+    ///   <c>Greeting</c>, the writer's first; the class of en is sealed with no body; the class of ja is sealed and overrides both
+    ///   messages.
+    /// </remarks>
+    [Fact]
+    public void Dictionary_OfATemplateAndATranslation_WritesABaseAndAClassForEachLocale()
+    {
+        Result result = Run(Declaration, ("app_en.arb", English), ("app_ja.arb", Japanese));
+
+        Assert.Empty(result.GeneratorDiagnostics);
+        Assert.Empty(result.CompilerErrors);
+        Assert.Equal(
+            ["Demo.AppStrings.En.g.cs", "Demo.AppStrings.Ja.g.cs", "Demo.AppStrings.g.cs"],
+            result.Sources.Keys.Order(StringComparer.Ordinal)
+        );
+        string source = result.Sources["Demo.AppStrings.g.cs"];
+        Assert.Contains("namespace Demo;", source, StringComparison.Ordinal);
+        Assert.Contains(
+            "[global::System.CodeDom.Compiler.GeneratedCode(\"XylemUI.Generators\", \"1\")]\npublic abstract partial class AppStrings",
+            source,
+            StringComparison.Ordinal
+        );
+        Assert.Contains("protected AppStrings(global::XylemUI.LocaleData tables)", source, StringComparison.Ordinal);
+        Assert.Contains("public virtual string Title => \"Settings\";", source, StringComparison.Ordinal);
+        Assert.Contains("public virtual string Greeting(string name)", source, StringComparison.Ordinal);
+        Assert.Contains("public virtual void Greeting(ref global::XylemUI.NodeTextWriter writer, string name)", source, StringComparison.Ordinal);
+        Assert.Contains(
+            "internal sealed class AppStringsEn(global::XylemUI.LocaleData tables) : AppStrings(tables);",
+            result.Sources["Demo.AppStrings.En.g.cs"],
+            StringComparison.Ordinal
+        );
+        string ja = result.Sources["Demo.AppStrings.Ja.g.cs"];
+        Assert.Contains("internal sealed class AppStringsJa(global::XylemUI.LocaleData tables) : AppStrings(tables)", ja, StringComparison.Ordinal);
+        Assert.Contains("public override string Title => \"設定\";", ja, StringComparison.Ordinal);
+        Assert.Contains("public override string Greeting(string name)", ja, StringComparison.Ordinal);
+        Assert.Contains("public override void Greeting(ref global::XylemUI.NodeTextWriter writer, string name)", ja, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The namespace is the part of the attribute's name before its last dot, or else the project's root namespace, or else none.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The files of the first test.
+    ///
+    /// Steps:
+    /// - Run the generator with the row's name and root namespace; compile the result.
+    ///
+    /// Expected:
+    /// - The base's file is the row's, and holds the row's namespace line, or none; no diagnostic.
+    /// </remarks>
+    /// <param name="name">The attribute's name.</param>
+    /// <param name="rootNamespace">The project's root namespace, or <see langword="null"/>.</param>
+    /// <param name="file">The base's file.</param>
+    /// <param name="line">The namespace line, or empty for none.</param>
+    [Theory]
+    [InlineData("MyApp.Strings.AppStrings", "Demo", "MyApp.Strings.AppStrings.g.cs", "namespace MyApp.Strings;")]
+    [InlineData("AppStrings", "Demo", "Demo.AppStrings.g.cs", "namespace Demo;")]
+    [InlineData("AppStrings", null, "AppStrings.g.cs", "")]
+    public void Namespace_IsTheNamesOrTheRootNamespace(string name, string? rootNamespace, string file, string line)
+    {
+        string declaration = "[assembly: XylemUI.Messages(\"" + name + "\", Template = \"en\", Directory = \"l10n\")]";
+
+        Result result = Run(declaration, Project, rootNamespace, ("app_en.arb", English));
+
+        Assert.Empty(result.GeneratorDiagnostics);
+        Assert.Empty(result.CompilerErrors);
+        string source = result.Sources[file];
+        if (line.Length == 0)
+        {
+            Assert.DoesNotContain("namespace", source, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.Contains(line, source, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    /// An assembly with no attribute gets nothing, whatever ARB files it has; one with two attributes gets two dictionaries, each
+    /// from its own folder.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - ARB files in l10n and in other/strings.
+    ///
+    /// Steps:
+    /// - Run the generator with no attribute; then with one for AppStrings in l10n and one for OtherStrings in other/strings.
+    ///
+    /// Expected:
+    /// - No file and no diagnostic; then the files of both, with no diagnostic, and OtherStrings has only the title of its folder.
+    /// </remarks>
+    [Fact]
+    public void Attributes_EachDeclaresOneDictionary()
+    {
+        const string Other = """{ "@@locale": "en", "title": "Other" }""";
+        Result none = Run("public static class Nothing;", ("app_en.arb", English), ("../other/strings/other_en.arb", Other));
+        Result two = Run(
+            Declaration + "\n[assembly: XylemUI.Messages(\"OtherStrings\", Template = \"en\", Directory = \"other/strings\")]",
+            ("app_en.arb", English),
+            ("../other/strings/other_en.arb", Other)
+        );
+
+        Assert.Empty(none.GeneratorDiagnostics);
+        Assert.Empty(none.Sources);
+        Assert.Empty(two.GeneratorDiagnostics);
+        Assert.Empty(two.CompilerErrors);
+        Assert.Contains("Demo.AppStrings.g.cs", two.Sources.Keys);
+        Assert.Contains("public virtual string Title => \"Other\";", two.Sources["Demo.OtherStrings.g.cs"], StringComparison.Ordinal);
+        Assert.DoesNotContain("Greeting", two.Sources["Demo.OtherStrings.g.cs"], StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The generator reads a tag as XylemUI.Core's <c>Locale.TryParse</c> does (design §4.11, "生成器の中でタグを読む").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Tags of each shape <c>Locale.Parse</c> knows: case, deprecated codes, extended languages, grandfathered and redundant tags
+    ///   with and without extensions, variants, extensions, private use, and malformed ones.
+    ///
+    /// Steps:
+    /// - Read each with the generator's reader and with <c>Locale.TryParse</c>.
+    ///
+    /// Expected:
+    /// - The same tag, or both refuse it.
+    /// </remarks>
+    /// <param name="tag">The tag.</param>
+    [Theory]
+    [InlineData("en")]
+    [InlineData("EN-us")]
+    [InlineData("zh-hant-tw")]
+    [InlineData("iw")]
+    [InlineData("in-ID")]
+    [InlineData("my-BU")]
+    [InlineData("zh-yue")]
+    [InlineData("zh-min")]
+    [InlineData("zh-abc")]
+    [InlineData("zh-min-nan")]
+    [InlineData("i-klingon")]
+    [InlineData("art-lojban")]
+    [InlineData("sgn-BR")]
+    [InlineData("sgn-BR-u-nu-latn")]
+    [InlineData("sgn-BR-u")]
+    [InlineData("en-GB-oed")]
+    [InlineData("cel-gaulish")]
+    [InlineData("i-default")]
+    [InlineData("ca-ES-valencia")]
+    [InlineData("de-CH-1901")]
+    [InlineData("en-US-u-ca-gregory-x-mine")]
+    [InlineData("en-US-u")]
+    [InlineData("en-x-a")]
+    [InlineData("x-foo")]
+    [InlineData("es-419")]
+    [InlineData("und")]
+    [InlineData("ja_JP")]
+    [InlineData("ja-")]
+    [InlineData("-ja")]
+    [InlineData("abcdefghi")]
+    [InlineData("a")]
+    [InlineData("1a")]
+    public void LocaleTag_ReadsAsLocaleParse(string tag)
+    {
+        string? core = Locale.TryParse(tag, out Locale locale) ? locale.ToLanguageTag() : null;
+
+        Assert.Equal(core, LocaleTag.TryParse(tag)?.Tag);
+    }
+
+    /// <summary>
+    /// The generator's likely scripts are XylemUI.Core's, and its locale table is the tags and the names of <c>CldrLocales</c>.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The tables tools/CldrTableGen wrote for both.
+    ///
+    /// Steps:
+    /// - For each entry of <c>CldrLocales.All</c>, each key of the likely scripts, and a few more tags, fill in the likely script with
+    ///   the generator and with <c>Locale.WithLikelyScript</c>; compare the table's tags with the entries', and look up each name as a
+    ///   property of <c>CldrLocales</c>.
+    ///
+    /// Expected:
+    /// - The same tags; the table's tags are the entries' in their order, and each name is the property of its entry.
+    /// </remarks>
+    [Fact]
+    public void Tables_AreCores()
+    {
+        string[] more = ["zh-TW", "zh-Zzzz-HK", "sr-ME", "en-AU", "tlh", "und", "und-TW", "pt-BR"];
+        foreach (string tag in CldrLocaleTable.LikelyKeys.Concat(CldrLocaleTable.Tags).Concat(more))
+        {
+            string core = Locale.Parse(tag).WithLikelyScript().ToLanguageTag();
+            Assert.Equal(core, CldrLocaleMap.WithLikelyScript(LocaleTag.TryParse(tag)!).Tag);
+        }
+
+        Assert.Equal(CldrLocales.All.Select(static t => t.Locale.ToLanguageTag()), CldrLocaleTable.Tags);
+        for (int i = 0; i < CldrLocaleTable.Names.Length; i++)
+        {
+            object? tables = typeof(CldrLocales).GetProperty(CldrLocaleTable.Names[i])?.GetValue(null);
+            Assert.Same(CldrLocales.All[i], tables);
+        }
+    }
+
+    /// <summary>
+    /// The entry a locale is put on is the one <c>Localization.Resolve</c> returns for it alone against every entry, when that one
+    /// has its language; with no entry of its language, none (design §4.11, "ARB のロケールと CldrLocales").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Every entry's tag, and tags CLDR does not have: zh-TW, zh-HK, zh-Hant-TW, sr-ME, en-RU, pt-MZ, es-AR, tlh, xx-YY.
+    ///
+    /// Steps:
+    /// - Put each on an entry; resolve it against the entries' locales.
+    ///
+    /// Expected:
+    /// - The entry is the resolved one when its language is the tag's, and none otherwise; zh-TW is on zh-Hant and tlh on none.
+    /// </remarks>
+    [Fact]
+    public void Map_ChoosesTheEntryResolveDoes()
+    {
+        Locale[] entries = [.. CldrLocales.All.Select(static t => t.Locale)];
+        string[] more = ["zh-TW", "zh-HK", "zh-Hant-TW", "sr-ME", "en-RU", "pt-MZ", "es-AR", "tlh", "xx-YY"];
+        foreach (string tag in CldrLocaleTable.Tags.Concat(more))
+        {
+            Locale locale = Locale.Parse(tag);
+            Locale resolved = Localization.Resolve([locale], entries);
+            int expected = resolved.Language == locale.Language ? Array.IndexOf(entries, resolved) : -1;
+            Assert.Equal(expected, CldrLocaleMap.Map(LocaleTag.TryParse(tag)!));
+        }
+
+        Assert.Equal("zh-Hant", CldrLocaleTable.Tags[CldrLocaleMap.Map(LocaleTag.TryParse("zh-TW")!)]);
+        Assert.Equal(-1, CldrLocaleMap.Map(LocaleTag.TryParse("tlh")!));
+    }
+
+    /// <summary>
+    /// A file's locale is its <c>@@locale</c>, read with <c>_</c> as <c>-</c>, or else the end of its name after the first underscore
+    /// whose rest is a tag of a language CLDR knows; deprecated codes are replaced in both.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The template app_en.arb, and the row's file with the row's <c>@@locale</c> or none, and app_zh.arb for a locale of zh.
+    ///
+    /// Steps:
+    /// - Run the generator.
+    ///
+    /// Expected:
+    /// - No diagnostic, and the class's file of the row.
+    /// </remarks>
+    /// <param name="file">The file's name.</param>
+    /// <param name="attribute">Its <c>@@locale</c>, or <see langword="null"/>.</param>
+    /// <param name="expected">The file of its class.</param>
+    [Theory]
+    [InlineData("app_ja.arb", null, "Demo.AppStrings.Ja.g.cs")]
+    [InlineData("my_strings_ja.arb", null, "Demo.AppStrings.Ja.g.cs")]
+    [InlineData("app_zh_TW.arb", null, "Demo.AppStrings.ZhTW.g.cs")]
+    [InlineData("app_zh_Hant.arb", null, "Demo.AppStrings.ZhHant.g.cs")]
+    [InlineData("app_iw.arb", null, "Demo.AppStrings.He.g.cs")]
+    [InlineData("strings.arb", "zh_Hant", "Demo.AppStrings.ZhHant.g.cs")]
+    [InlineData("app_ja.arb", "ja-JP", null)]
+    public void FileLocale_IsTheAttributeOrTheNamesEnd(string file, string? attribute, string? expected)
+    {
+        string text = attribute is null ? """{ "title": "x" }""" : "{ \"@@locale\": \"" + attribute + "\", \"title\": \"x\" }";
+        Result result = Run(Declaration, ("app_en.arb", """{ "title": "Settings" }"""), (file, text), ("app_zh.arb", """{ "title": "设置" }"""));
+
+        if (expected is null)
+        {
+            // A name's locale and an @@locale that differ.
+            Assert.Equal("XYLEM013", Assert.Single(result.GeneratorDiagnostics).Id);
+            return;
+        }
+
+        Assert.Empty(result.GeneratorDiagnostics);
+        Assert.Empty(result.CompilerErrors);
+        Assert.Contains(expected, result.Sources.Keys);
+    }
+
+    /// <summary>
+    /// The supported locales are the files' locales on entries of <c>CldrLocales</c>, the template's first: an entry of another tag
+    /// keeps the file's tag, and a locale no entry has takes the root's tables with the warning XYLEM027.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The files of en (the template), ja, zh, zh-TW, en-RU, iw, and tlh, each with the title.
+    ///
+    /// Steps:
+    /// - Run the generator; compile the result.
+    ///
+    /// Expected:
+    /// - One diagnostic, XYLEM027 for tlh, a warning. The list is En, En under en-RU, He, Ja, the root under tlh, Zh, and ZhHant under
+    ///   zh-TW, in that order; the code compiles.
+    /// </remarks>
+    [Fact]
+    public void SupportedLocales_PutTheFilesOnCldrLocales()
+    {
+        Result result = Run(
+            Declaration,
+            ("app_en.arb", """{ "title": "Settings" }"""),
+            ("app_ja.arb", """{ "title": "設定" }"""),
+            ("app_zh.arb", """{ "title": "设置" }"""),
+            ("app_zh_TW.arb", """{ "title": "設定" }"""),
+            ("app_en_RU.arb", """{ "title": "Settings" }"""),
+            ("app_iw.arb", """{ "title": "הגדרות" }"""),
+            ("app_tlh.arb", """{ "@@locale": "tlh", "title": "Settings" }""")
+        );
+
+        Diagnostic warning = Assert.Single(result.GeneratorDiagnostics);
+        Assert.Equal(("XYLEM027", DiagnosticSeverity.Warning), (warning.Id, warning.Severity));
+        Assert.Empty(result.CompilerErrors);
+        string[] entries =
+        [
+            "global::XylemUI.CldrLocales.En,",
+            "global::XylemUI.CldrLocales.En.WithLocale(global::XylemUI.Locale.Parse(\"en-RU\")),",
+            "global::XylemUI.CldrLocales.He,",
+            "global::XylemUI.CldrLocales.Ja,",
+            "global::XylemUI.LocaleData.Root.WithLocale(global::XylemUI.Locale.Parse(\"tlh\")),",
+            "global::XylemUI.CldrLocales.Zh,",
+            "global::XylemUI.CldrLocales.ZhHant.WithLocale(global::XylemUI.Locale.Parse(\"zh-TW\")),",
+        ];
+        string expected = string.Concat(entries.Select(static e => "            " + e + "\n"));
+        Assert.Contains(expected, result.Sources["Demo.AppStrings.g.cs"], StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The text of a message is read with ICU's apostrophe rule (design §4.11, "エスケープ"): a pair is one apostrophe, a single one
+    /// quotes only before a curly brace (no plural is read, so <c>'#</c> is two characters), a vertical bar does not start a quote,
+    /// any other apostrophe is itself, and a quote that is not closed is an error.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - None.
+    ///
+    /// Steps:
+    /// - Read the row's text, and, when it does not end with an apostrophe, the text of a select's message.
+    ///
+    /// Expected:
+    /// - The row's characters; an error for the unclosed quote.
+    /// </remarks>
+    /// <param name="text">The message's text.</param>
+    /// <param name="expected">The characters, or <see langword="null"/> for an error.</param>
+    [Theory]
+    [InlineData("don''t", "don't")]
+    [InlineData("don't", "don't")]
+    [InlineData("'{name}'", "{name}")]
+    [InlineData("'}'", "}")]
+    [InlineData("'{a''b}' c", "{a'b} c")]
+    [InlineData("'#'", "'#'")]
+    [InlineData("a'|b", "a'|b")]
+    [InlineData("end'", "end'")]
+    [InlineData("''''", "''")]
+    [InlineData("'{abc", null)]
+    public void Apostrophes_FollowIcu(string text, string? expected)
+    {
+        if (expected is null)
+        {
+            MessageSyntaxException error = Assert.Throws<MessageSyntaxException>(() => MessagePattern.Parse(text));
+            Assert.Equal((MessageError.Syntax, 0), (error.Kind, error.Position));
+            return;
+        }
+
+        Assert.Equal(expected, Assert.IsType<TextPart>(Assert.Single(MessagePattern.Parse(text))).Text);
+        if (text.EndsWith('\''))
+        {
+            // Before the brace that closes a select's message, the apostrophe would quote the brace, as ICU reads it.
+            return;
+        }
+
+        SelectPart select = Assert.IsType<SelectPart>(Assert.Single(MessagePattern.Parse("{g, select, other {" + text + "}}")));
+        Assert.Equal(expected, Assert.IsType<TextPart>(Assert.Single(Assert.Single(select.Cases).Message)).Text);
+    }
+
+    /// <summary>
+    /// A placeholder whose name is a keyword, or the name of the writer or of the string's handler, still compiles: the keyword gets
+    /// an @, and the generated names move aside.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A template whose message has the placeholders class, writer, and text, all strings.
+    ///
+    /// Steps:
+    /// - Run the generator; compile the result.
+    ///
+    /// Expected:
+    /// - No diagnostic; the writer form is <c>Line(ref global::XylemUI.NodeTextWriter writer1, string @class, string writer, string
+    ///   text)</c>.
+    /// </remarks>
+    [Fact]
+    public void Placeholders_NamedLikeGeneratedNames_Compile()
+    {
+        const string Template = """
+            {
+              "line": "{class} {writer} {text}",
+              "@line": { "placeholders": { "class": { "type": "String" }, "writer": { "type": "String" }, "text": { "type": "String" } } }
+            }
+            """;
+
+        Result result = Run(Declaration, ("app_en.arb", Template));
+
+        Assert.Empty(result.GeneratorDiagnostics);
+        Assert.Empty(result.CompilerErrors);
+        Assert.Contains(
+            "public virtual void Line(ref global::XylemUI.NodeTextWriter writer1, string @class, string writer, string text)",
+            result.Sources["Demo.AppStrings.g.cs"],
+            StringComparison.Ordinal
+        );
+    }
+
+    /// <summary>
+    /// XYLEM012: an ARB file that cannot be read stops its dictionary, with the place of the first error: JSON that is malformed, a
+    /// key given twice, a message that is not a string, metadata or placeholders of the wrong shape, a type that is not a string, and
+    /// an <c>@@x-xylem-untranslated</c> or an <c>@@locale</c> that is not of strings.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A template app_en.arb, and the row's text as app_ja.arb.
+    ///
+    /// Steps:
+    /// - Run the generator.
+    ///
+    /// Expected:
+    /// - One error XYLEM012, in app_ja.arb, at the row's line and column (both from 0), and no file written.
+    /// </remarks>
+    /// <param name="text">The text of app_ja.arb.</param>
+    /// <param name="line">The error's line.</param>
+    /// <param name="column">The error's column.</param>
+    [Theory]
+    [InlineData("{\n  \"title\": \"a\",\n  \"x\" 1\n}", 2, 6)]
+    [InlineData("{ \"title\": \"a\", \"title\": \"b\" }", 0, 16)]
+    [InlineData("{ \"title\": 1 }", 0, 11)]
+    [InlineData("{ \"title\": \"a\" } x", 0, 17)]
+    [InlineData("{ \"title\": \"a\\q\" }", 0, 13)]
+    [InlineData("{ \"title\": \"a\", \"@title\": [] }", 0, 26)]
+    [InlineData("{ \"title\": \"a\", \"@title\": { \"placeholders\": [] } }", 0, 44)]
+    [InlineData("{ \"title\": \"a\", \"@title\": { \"placeholders\": { \"n\": 1 } } }", 0, 51)]
+    [InlineData("{ \"title\": \"a\", \"@title\": { \"placeholders\": { \"n\": { \"type\": 1 } } } }", 0, 61)]
+    [InlineData("{ \"@@x-xylem-untranslated\": \"title\" }", 0, 28)]
+    [InlineData("{ \"@@x-xylem-untranslated\": [\"title\", 2] }", 0, 38)]
+    [InlineData("{ \"@@locale\": 1 }", 0, 14)]
+    [InlineData("[]", 0, 0)]
+    public void Xylem012_AnUnreadableFile(string text, int line, int column)
+    {
+        Result result = Run(Declaration, ("app_en.arb", English), ("app_ja.arb", text));
+
+        Diagnostic error = Assert.Single(result.GeneratorDiagnostics);
+        Assert.Equal("XYLEM012", error.Id);
+        FileLinePositionSpan span = error.Location.GetLineSpan();
+        Assert.Equal("app_ja.arb", Path.GetFileName(span.Path));
+        Assert.Equal(new LinePosition(line, column), span.StartLinePosition);
+        Assert.Empty(result.Sources);
+    }
+
+    /// <summary>
+    /// XYLEM013: a file with no locale, with an <c>@@locale</c> that is not a well-formed tag, or with an <c>@@locale</c> that differs
+    /// from the end of its name.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A template app_en.arb, and the row's file.
+    ///
+    /// Steps:
+    /// - Run the generator.
+    ///
+    /// Expected:
+    /// - One error XYLEM013, and no file written.
+    /// </remarks>
+    /// <param name="file">The file's name.</param>
+    /// <param name="text">Its text.</param>
+    [Theory]
+    [InlineData("strings.arb", """{ "title": "x" }""")]
+    [InlineData("app_ja.arb", """{ "@@locale": "ja_JP_", "title": "x" }""")]
+    [InlineData("app_ja.arb", """{ "@@locale": "ko", "title": "x" }""")]
+    public void Xylem013_AFileWithNoLocaleOrAWrongOne(string file, string text) =>
+        AssertError("XYLEM013", Run(Declaration, ("app_en.arb", English), (file, text)));
+
+    /// <summary>
+    /// XYLEM014: two files of one locale, and two files of a region found by one locale once their likely script is filled in.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A template app_en.arb and app_zh.arb, and the row's two files.
+    ///
+    /// Steps:
+    /// - Run the generator.
+    ///
+    /// Expected:
+    /// - One error XYLEM014, and no file written.
+    /// </remarks>
+    /// <param name="first">The first file.</param>
+    /// <param name="second">The second file, whose @@locale is the third argument.</param>
+    /// <param name="locale">The second file's @@locale.</param>
+    [Theory]
+    [InlineData("app_ja.arb", "strings_ja.arb", "ja")]
+    [InlineData("app_zh_TW.arb", "strings.arb", "zh_Hant_TW")]
+    public void Xylem014_TwoFilesOfOneLocale(string first, string second, string locale) =>
+        AssertError(
+            "XYLEM014",
+            Run(
+                Declaration,
+                ("app_en.arb", """{ "title": "Settings" }"""),
+                ("app_zh.arb", """{ "title": "设置" }"""),
+                (first, """{ "title": "x" }"""),
+                (second, "{ \"@@locale\": \"" + locale + "\", \"title\": \"y\" }")
+            )
+        );
+
+    /// <summary>
+    /// XYLEM015: a file of a region or a script with no file of its language alone.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A template app_en.arb and the row's file, with no file of its language.
+    ///
+    /// Steps:
+    /// - Run the generator.
+    ///
+    /// Expected:
+    /// - One error XYLEM015, and no file written.
+    /// </remarks>
+    /// <param name="file">The file.</param>
+    [Theory]
+    [InlineData("app_zh_TW.arb")]
+    [InlineData("app_sr_Latn.arb")]
+    public void Xylem015_ARegionWithNoLanguageFile(string file) =>
+        AssertError("XYLEM015", Run(Declaration, ("app_en.arb", """{ "title": "Settings" }"""), (file, """{ "title": "x" }""")));
+
+    /// <summary>
+    /// XYLEM016: an attribute whose name is not an identifier, with no Template or a malformed one, with no Directory, a Directory
+    /// with no ARB file, a Template with no file, a name another dictionary has, or a project whose folder is not known.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The files of the first test in l10n.
+    ///
+    /// Steps:
+    /// - Run the generator with each attribute.
+    ///
+    /// Expected:
+    /// - An error XYLEM016 each time (the second of the same name reports it once), and no file of the wrong dictionary.
+    /// </remarks>
+    [Fact]
+    public void Xylem016_AWrongAttribute()
+    {
+        (string Name, string Text)[] files = [("app_en.arb", English), ("app_ja.arb", Japanese)];
+        string[] attributes =
+        [
+            "[assembly: XylemUI.Messages(\"1Strings\", Template = \"en\", Directory = \"l10n\")]",
+            "[assembly: XylemUI.Messages(\"My.class.Strings\", Template = \"en\", Directory = \"l10n\")]",
+            "[assembly: XylemUI.Messages(\"\", Template = \"en\", Directory = \"l10n\")]",
+            "[assembly: XylemUI.Messages(\"AppStrings\", Directory = \"l10n\")]",
+            "[assembly: XylemUI.Messages(\"AppStrings\", Template = \"e\", Directory = \"l10n\")]",
+            "[assembly: XylemUI.Messages(\"AppStrings\", Template = \"en\")]",
+            "[assembly: XylemUI.Messages(\"AppStrings\", Template = \"en\", Directory = \"none\")]",
+            "[assembly: XylemUI.Messages(\"AppStrings\", Template = \"fr\", Directory = \"l10n\")]",
+        ];
+        foreach (string attribute in attributes)
+        {
+            AssertError("XYLEM016", Run(attribute, files));
+        }
+
+        Result twice = Run(Declaration + "\n" + Declaration, files);
+        Assert.Equal("XYLEM016", Assert.Single(twice.GeneratorDiagnostics).Id);
+        AssertError("XYLEM016", Run(Declaration, null, "Demo", files));
+    }
+
+    /// <summary>
+    /// XYLEM017: a key whose member name is not an identifier, is a member the class has (Use, SupportedLocales, UntranslatedFor,
+    /// Tables, those of object) or the class's own name, or is the name of another key's member.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A template with the row's keys.
+    ///
+    /// Steps:
+    /// - Run the generator.
+    ///
+    /// Expected:
+    /// - One error XYLEM017, and no file written.
+    /// </remarks>
+    /// <param name="keys">The template's members, as JSON.</param>
+    [Theory]
+    [InlineData("\"1st\": \"x\"")]
+    [InlineData("\"a-b\": \"x\"")]
+    [InlineData("\"\": \"x\"")]
+    [InlineData("\"use\": \"x\"")]
+    [InlineData("\"supportedLocales\": \"x\"")]
+    [InlineData("\"untranslatedFor\": \"x\"")]
+    [InlineData("\"tables\": \"x\"")]
+    [InlineData("\"toString\": \"x\"")]
+    [InlineData("\"appStrings\": \"x\"")]
+    [InlineData("\"itemCount\": \"x\", \"ItemCount\": \"y\"")]
+    public void Xylem017_AKeyThatMakesNoMember(string keys) => AssertError("XYLEM017", Run(Declaration, ("app_en.arb", "{ " + keys + " }")));
+
+    /// <summary>
+    /// XYLEM018: a text that breaks the syntax, in the template or in a translation, with the character where it breaks.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A template whose title is the row's text, or a translation whose title is.
+    ///
+    /// Steps:
+    /// - Run the generator each way.
+    ///
+    /// Expected:
+    /// - One error XYLEM018 naming the row's character, and no file written.
+    /// </remarks>
+    /// <param name="text">The message's text.</param>
+    /// <param name="position">The character where it breaks.</param>
+    [Theory]
+    [InlineData("a } b", 2)]
+    [InlineData("a {name", 7)]
+    [InlineData("a {}", 3)]
+    [InlineData("{1st}", 1)]
+    [InlineData("{a-b}", 1)]
+    [InlineData("{name x}", 6)]
+    [InlineData("{name,}", 6)]
+    [InlineData("{g, select male {x} other {y}}", 11)]
+    [InlineData("{g, select, male {x}}", 0)]
+    [InlineData("{g, select, male {x} male {y} other {z}}", 21)]
+    [InlineData("{g, select, a-b {x} other {y}}", 12)]
+    [InlineData("{g, select, male x}", 17)]
+    [InlineData("{g, select, other {x}", 0)]
+    [InlineData("{g, select, other {x", 20)]
+    [InlineData("'{x", 0)]
+    public void Xylem018_ATextThatBreaksTheSyntax(string text, int position)
+    {
+        string message = SymbolDisplay.FormatLiteral(text, quote: true);
+        Result template = Run(Declaration, ("app_en.arb", "{ \"title\": " + message + " }"));
+        Result translation = Run(Declaration, ("app_en.arb", """{ "title": "x" }"""), ("app_ja.arb", "{ \"title\": " + message + " }"));
+
+        foreach (Result result in (Result[])[template, translation])
+        {
+            AssertError("XYLEM018", result);
+            Assert.Contains(
+                "at character " + position.ToString(System.Globalization.CultureInfo.InvariantCulture) + ":",
+                result.GeneratorDiagnostics[0].GetMessage(),
+                StringComparison.Ordinal
+            );
+        }
+    }
+
+    /// <summary>
+    /// XYLEM019: an argument type other than select, a format written in the text included; plural and selectordinal, which come
+    /// with row LC3's second pull request, are reported the same way until then.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A template whose title is the row's text.
+    ///
+    /// Steps:
+    /// - Run the generator.
+    ///
+    /// Expected:
+    /// - One error XYLEM019, and no file written.
+    /// </remarks>
+    /// <param name="text">The message's text.</param>
+    [Theory]
+    [InlineData("{n, number}")]
+    [InlineData("{n, number, percent}")]
+    [InlineData("{d, date, short}")]
+    [InlineData("{t, time}")]
+    [InlineData("{n, choice, 0#none|1#one}")]
+    [InlineData("{n, spellout}")]
+    [InlineData("{n, plural, other {# items}}")]
+    [InlineData("{n, selectordinal, other {#th}}")]
+    public void Xylem019_AnArgumentTypeTheGeneratorDoesNotRead(string text) =>
+        AssertError("XYLEM019", Run(Declaration, ("app_en.arb", "{ \"title\": " + SymbolDisplay.FormatLiteral(text, quote: true) + " }")));
+
+    /// <summary>
+    /// XYLEM020: a type not in the design's table, the value of a select that is not a string, and a placeholder with no type
+    /// that is not the value of a select (written as it is, or only declared); a translation's type not in the table too.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A template whose message is the row's, or a translation that declares the type Object.
+    ///
+    /// Steps:
+    /// - Run the generator.
+    ///
+    /// Expected:
+    /// - One error XYLEM020, and no file written.
+    /// </remarks>
+    [Fact]
+    public void Xylem020_ATypeThatCannotBeUsed()
+    {
+        string[] templates =
+        [
+            """{ "m": "{n}", "@m": { "placeholders": { "n": { "type": "Object" } } } }""",
+            """{ "m": "{n}", "@m": { "placeholders": { "n": { "type": "Int" } } } }""",
+            """{ "m": "{n, select, a {x} other {y}}", "@m": { "placeholders": { "n": { "type": "int" } } } }""",
+            """{ "m": "{n}" }""",
+            """{ "m": "x", "@m": { "placeholders": { "n": {} } } }""",
+        ];
+        foreach (string template in templates)
+        {
+            AssertError("XYLEM020", Run(Declaration, ("app_en.arb", template)));
+        }
+
+        const string Translation = """{ "m": "{n}", "@m": { "placeholders": { "n": { "type": "Object" } } } }""";
+        AssertError(
+            "XYLEM020",
+            Run(
+                Declaration,
+                ("app_en.arb", """{ "m": "{n}", "@m": { "placeholders": { "n": { "type": "String" } } } }"""),
+                ("app_ja.arb", Translation)
+            )
+        );
+    }
+
+    /// <summary>
+    /// XYLEM021: a translation that uses a placeholder the template's message does not have, declares a type other than the
+    /// template's, or uses as a select's value a placeholder that is not a string; a translation that leaves a placeholder out, or
+    /// declares the template's type under another name of the table, is not an error.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A template whose message <c>m</c> has the string <c>name</c> and the int <c>count</c>, and the row's translation.
+    ///
+    /// Steps:
+    /// - Run the generator with each translation.
+    ///
+    /// Expected:
+    /// - One error XYLEM021 for the first three; no diagnostic for the last two.
+    /// </remarks>
+    [Fact]
+    public void Xylem021_ATranslationThatDiffersFromTheTemplate()
+    {
+        const string Template = """
+            { "m": "{name} {count}", "@m": { "placeholders": { "name": { "type": "String" }, "count": { "type": "int" } } } }
+            """;
+        string[] wrong =
+        [
+            """{ "m": "{name} {other}" }""",
+            """{ "m": "{name} {count}", "@m": { "placeholders": { "count": { "type": "double" } } } }""",
+            """{ "m": "{count, select, a {x} other {y}}" }""",
+        ];
+        foreach (string translation in wrong)
+        {
+            AssertError("XYLEM021", Run(Declaration, ("app_en.arb", Template), ("app_ja.arb", translation)));
+        }
+
+        Result fewer = Run(Declaration, ("app_en.arb", Template), ("app_ja.arb", """{ "m": "{count}" }"""));
+        Result renamed = Run(
+            Declaration,
+            ("app_en.arb", Template),
+            ("app_ja.arb", """{ "m": "{name} {count}", "@m": { "placeholders": { "name": { "type": "string" }, "count": { "type": "long" } } } }""")
+        );
+        Assert.Empty(fewer.GeneratorDiagnostics);
+        Assert.Empty(fewer.CompilerErrors);
+        Assert.Empty(renamed.GeneratorDiagnostics);
+    }
+
+    /// <summary>
+    /// XYLEM022: a placeholder with a format, which the generator reads from row LC3's third pull request, and a date or a time with
+    /// no format, which needs one.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A template whose message's placeholder is the row's.
+    ///
+    /// Steps:
+    /// - Run the generator.
+    ///
+    /// Expected:
+    /// - One error XYLEM022, and no file written.
+    /// </remarks>
+    /// <param name="placeholder">The placeholder's metadata, as JSON.</param>
+    [Theory]
+    [InlineData("""{ "type": "int", "format": "compact" }""")]
+    [InlineData("""{ "type": "double", "optionalParameters": { "decimalDigits": 2 } }""")]
+    [InlineData("""{ "type": "DateTime", "format": "yMd" }""")]
+    [InlineData("""{ "type": "DateTime", "isCustomDateFormat": "true", "format": "y" }""")]
+    [InlineData("""{ "type": "DateTime" }""")]
+    [InlineData("""{ "type": "DateOnly" }""")]
+    [InlineData("""{ "type": "TimeOnly" }""")]
+    [InlineData("""{ "type": "DateTimeOffset" }""")]
+    public void Xylem022_AFormatTheGeneratorCannotWrite(string placeholder) =>
+        AssertError("XYLEM022", Run(Declaration, ("app_en.arb", "{ \"m\": \"{n}\", \"@m\": { \"placeholders\": { \"n\": " + placeholder + " } } }")));
+
+    /// <summary>
+    /// The warnings of the translations (XYLEM025, XYLEM026): a message the template does not have, a key of
+    /// <c>@@x-xylem-untranslated</c> the template does not have, and a message a language does not translate; a message it lists in
+    /// <c>@@x-xylem-untranslated</c>, one a region leaves to its language, and one a region of the template's language leaves to the
+    /// template are not warned of. The files are still written.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A template with the title and the version; ja with the title, the message extra, and a list of the version and the key
+    ///   gone; zh with the title alone; zh-TW and en-GB with no message.
+    ///
+    /// Steps:
+    /// - Run the generator; compile the result.
+    ///
+    /// Expected:
+    /// - Three warnings: XYLEM025 for ja's extra, XYLEM025 for ja's listed gone, and XYLEM026 for zh's version. The files are
+    ///   written and compile.
+    /// </remarks>
+    [Fact]
+    public void Warnings_OfTheTranslations()
+    {
+        Result result = Run(
+            Declaration,
+            ("app_en.arb", """{ "title": "Settings", "version": "Version" }"""),
+            ("app_ja.arb", """{ "@@x-xylem-untranslated": ["version", "gone"], "title": "設定", "extra": "余分" }"""),
+            ("app_zh.arb", """{ "title": "设置" }"""),
+            ("app_zh_TW.arb", "{}"),
+            ("app_en_GB.arb", "{}")
+        );
+
+        string[] found = [.. result.GeneratorDiagnostics.Select(static d => d.Id + " " + d.Severity + " " + d.GetMessage())];
+        Assert.Equal(3, found.Length);
+        Assert.Contains(
+            found,
+            static d => d.StartsWith("XYLEM025 Warning", StringComparison.Ordinal) && d.Contains("'extra'", StringComparison.Ordinal)
+        );
+        Assert.Contains(
+            found,
+            static d => d.StartsWith("XYLEM025 Warning", StringComparison.Ordinal) && d.Contains("'gone'", StringComparison.Ordinal)
+        );
+        Assert.Contains(
+            found,
+            static d => d.StartsWith("XYLEM026 Warning", StringComparison.Ordinal) && d.Contains("'zh'", StringComparison.Ordinal)
+        );
+        Assert.Empty(result.CompilerErrors);
+        Assert.Contains("Demo.AppStrings.ZhTW.g.cs", result.Sources.Keys);
+    }
+
+    private static void AssertError(string id, Result result)
+    {
+        Diagnostic error = Assert.Single(result.GeneratorDiagnostics);
+        Assert.Equal((id, DiagnosticSeverity.Error), (error.Id, error.Severity));
+        Assert.Empty(result.Sources);
+    }
+
+    private static Result Run(string source, params (string Name, string Text)[] files) => Run(source, Project, "Demo", files);
+
+    private static Result Run(string source, string? project, string? rootNamespace, params (string Name, string Text)[] files)
+    {
+        // The reference assemblies of the running test: the framework's, and XylemUI.Core with the attribute and what the generated
+        // code calls.
+        string trusted = (string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!;
+        IEnumerable<MetadataReference> platform = trusted
+            .Split(Path.PathSeparator)
+            .Where(static path =>
+                Path.GetFileName(path) is "System.Runtime.dll" or "System.Private.CoreLib.dll" or "netstandard.dll" or "System.Collections.dll"
+            )
+            .Select(static path => (MetadataReference)MetadataReference.CreateFromFile(path));
+        MetadataReference core = MetadataReference.CreateFromFile(typeof(Locale).Assembly.Location);
+        CSharpCompilation compilation = CSharpCompilation.Create(
+            "Demo.App",
+            [CSharpSyntaxTree.ParseText(source, Options)],
+            [.. platform, core],
+            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable)
+        );
+        var options = new Dictionary<string, string>(StringComparer.Ordinal);
+        if (project is not null)
+        {
+            options.Add("build_property.ProjectDir", project + Path.DirectorySeparatorChar);
+        }
+
+        if (rootNamespace is not null)
+        {
+            options.Add("build_property.RootNamespace", rootNamespace);
+        }
+
+        AdditionalText[] texts =
+        [
+            .. files.Select(static f => (AdditionalText)new TestText(Path.GetFullPath(Path.Combine(Project, "l10n", f.Name)), f.Text)),
+        ];
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(
+            [new MessagesGenerator().AsSourceGenerator()],
+            texts,
+            Options,
+            new TestOptionsProvider(new TestOptions(options))
+        );
+        driver = driver.RunGeneratorsAndUpdateCompilation(
+            compilation,
+            out Compilation updated,
+            out ImmutableArray<Diagnostic> diagnostics,
+            TestContext.Current.CancellationToken
+        );
+        GeneratorDriverRunResult run = driver.GetRunResult();
+        return new Result(
+            diagnostics,
+            run.Results.SelectMany(static r => r.GeneratedSources)
+                .ToDictionary(static s => s.HintName, static s => s.SourceText.ToString(), StringComparer.Ordinal),
+            [.. updated.GetDiagnostics(TestContext.Current.CancellationToken).Where(static d => d.Severity == DiagnosticSeverity.Error)]
+        );
+    }
+
+    private sealed record Result(
+        ImmutableArray<Diagnostic> GeneratorDiagnostics,
+        Dictionary<string, string> Sources,
+        ImmutableArray<Diagnostic> CompilerErrors
+    );
+
+    private sealed class TestText(string path, string text) : AdditionalText
+    {
+        public override string Path { get; } = path;
+
+        public override SourceText GetText(CancellationToken cancellationToken = default) => SourceText.From(text);
+    }
+
+    private sealed class TestOptions(Dictionary<string, string> values) : AnalyzerConfigOptions
+    {
+        public override bool TryGetValue(string key, [NotNullWhen(true)] out string? value) => values.TryGetValue(key, out value);
+    }
+
+    private sealed class TestOptionsProvider(AnalyzerConfigOptions global) : AnalyzerConfigOptionsProvider
+    {
+        private static readonly TestOptions Empty = new([]);
+
+        public override AnalyzerConfigOptions GlobalOptions { get; } = global;
+
+        public override AnalyzerConfigOptions GetOptions(SyntaxTree tree) => Empty;
+
+        public override AnalyzerConfigOptions GetOptions(AdditionalText textFile) => Empty;
+    }
+}
