@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The spike of row TB1 (Issue #995): a custom-drawn title bar on a GDI-painted Win32 window, which logs JSON lines.
+    It is not in XylemUI.slnx and not on main; the record is docs/benchmarks/tb1-title-bar.md.
+    Publish from PowerShell with the Visual Studio installer on PATH (.cursor/rules/bench.mdc):
+      dotnet publish spike/TitleBar -c Release -r win-x64 -o <dir>
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>14</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <PublishAot>true</PublishAot>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>TitleBarSpike</RootNamespace>
+    <!-- Every trim and AOT warning is printed one by one, so that the publish log can count them. -->
+    <TrimmerSingleWarn>false</TrimmerSingleWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- DWMWA_SYSTEMBACKDROP_TYPE needs 22621; the probe runs on this machine's 26300 only. -->
+    <AssemblyAttribute Include="System.Runtime.Versioning.SupportedOSPlatformAttribute">
+      <_Parameter1>windows10.0.22621</_Parameter1>
+    </AssemblyAttribute>
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The version comes from the repository's Directory.Packages.props, which this folder's Directory.Packages.props imports. -->
+    <PackageReference Include="TerraFX.Interop.Windows" />
+  </ItemGroup>
+</Project>

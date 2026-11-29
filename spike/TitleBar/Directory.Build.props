@@ -1,0 +1,4 @@
+<Project>
+  <!-- Cuts the spike off from the repository's Directory.Build.props (warnings as errors, StyleCop, the source generator and the
+       analyzers, banned APIs). The probe is a throwaway measurement, not framework code (docs/benchmarks/tb1-title-bar.md). -->
+</Project>

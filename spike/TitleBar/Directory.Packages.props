@@ -1,0 +1,5 @@
+<Project>
+  <!-- Takes the repository's central package versions, so that TerraFX.Interop.Windows is the version that
+       src/XylemUI.Platform.Windows builds with. Nothing else of the repository's build reaches the spike (Directory.Build.props). -->
+  <Import Project="$(MSBuildThisFileDirectory)..\..\Directory.Packages.props" />
+</Project>
