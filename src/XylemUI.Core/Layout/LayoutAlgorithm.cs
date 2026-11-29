@@ -8,7 +8,7 @@ namespace XylemUI;
 internal abstract record LayoutAlgorithm
 {
     /// <inheritdoc/>
-    public override string ToString()
+    public sealed override string ToString()
     {
         if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
         {
@@ -48,18 +48,6 @@ internal abstract record LayoutAlgorithm
     /// <param name="Props">The block's alignment of its children.</param>
     public sealed record Block(BlockProps Props) : LayoutAlgorithm
     {
-        /// <inheritdoc/>
-        public override string ToString()
-        {
-            if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-            {
-                return "Block";
-            }
-
-            var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("Block");
-            return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-        }
-
         /// <summary>
         /// Gets a block with CSS's initial values.
         /// </summary>
@@ -72,18 +60,6 @@ internal abstract record LayoutAlgorithm
     /// <param name="Props">The container's flex properties.</param>
     public sealed record Flex(FlexProps Props) : LayoutAlgorithm
     {
-        /// <inheritdoc/>
-        public override string ToString()
-        {
-            if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-            {
-                return "Flex";
-            }
-
-            var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("Flex");
-            return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-        }
-
         /// <summary>
         /// Gets a flex row with CSS's initial values.
         /// </summary>
@@ -112,18 +88,6 @@ internal abstract record LayoutAlgorithm
     public sealed record Grid(GridProps Props) : LayoutAlgorithm
     {
         /// <inheritdoc/>
-        public override string ToString()
-        {
-            if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-            {
-                return "Grid";
-            }
-
-            var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("Grid");
-            return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-        }
-
-        /// <inheritdoc/>
         internal override LayoutAlgorithm WithGap(LengthPercentage gap) => new Grid(Props with { RowGap = gap, ColumnGap = gap });
 
         /// <inheritdoc/>
@@ -142,18 +106,6 @@ internal abstract record LayoutAlgorithm
     /// <param name="Props">The list's axis and gap.</param>
     public sealed record Virtual(VirtualProps Props) : LayoutAlgorithm
     {
-        /// <inheritdoc/>
-        public override string ToString()
-        {
-            if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
-            {
-                return "Virtual";
-            }
-
-            var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("Virtual");
-            return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-        }
-
         /// <inheritdoc/>
         internal override LayoutAlgorithm WithGap(LengthPercentage gap) => new Virtual(Props with { Gap = gap });
     }
