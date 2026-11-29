@@ -1,0 +1,2 @@
+hwnd=0x1321E36 view=control
+ControlType.Window name="TB1 spike (system)" id="" class="XylemUI.TitleBarSpike" rect=(288,288,1218,847) offscreen=False patterns=[WindowPattern,TransformPattern]

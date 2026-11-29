@@ -1,0 +1,2 @@
+hwnd=0x47F1D02 view=raw
+ControlType.Window name="TB1 spike (custom)" id="" class="XylemUI.TitleBarSpike" rect=(32,32,1218,847) offscreen=False patterns=[WindowPattern,TransformPattern]
