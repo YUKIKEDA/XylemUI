@@ -2816,7 +2816,7 @@ public enum SemanticsStates : ushort
 {
     None = 0, Checked = 1, Mixed = 2, Selected = 4, ReadOnly = 8, Required = 16,
     Invalid = 32, Multiselectable = 64, Busy = 128, Modal = 256, Expandable = 512, Expanded = 1024,   // 行 AX1
-    Checkable = 2048,   // 行 B1。推奨（オーナーの確認待ち）。§13.1「ボタンの組」の「選べる状態」
+    Checkable = 2048,   // 行 B1。推奨（オーナーの確認待ち）。§13.1「ボタンの組」の「選べる状態」。行ごとに足さない規則の例外（下の「行の例外」）
 }
 
 public enum SemanticsLive : byte { Inherit, Off, Polite, Assertive }              // 行 AX1
@@ -2980,6 +2980,8 @@ AccessKit の Windows の adapter がどう決めるか（下の表のもと）:
 | Figure | `Figure`（364） | Group（143） | — | — |
 | Pane | `Pane`（311） | Pane（93） | — | ほかの UIA の provider は埋め込めない（`node.rs` 1125〜1127 行目、行 D12） |
 
+- **日付と時刻の欄（行 B12）:** 表の DateInput・TimeInput・DateTimeInput は「子なし」だが、行 B12 の区切られた欄は、区切りごとに役 SpinButton を持つと決めた（Grill の 13 巡目、Issue #931）。この 2 つは両立しないので、どちらにするかを §13.1「日付と時刻の組」のスパイク S3（Narrator と NVDA での読み上げ）の後で決め、決めた形をこの表に書く（行 B12 の Grill の 1 巡目でオーナーが決定、Issue #1002）
+- **行の例外（推奨（オーナーの確認待ち））:** 上の「AX1 で足す形」は、公開の列挙型を行ごとに足さないとする（Grill の 3 巡目、Issue #863）。行 B1 の `SemanticsStates.Checkable`（§13.1「ボタンの組」の「選べる状態」）は、この規則の意図した例外として勧めている。理由は 3 つある。AX1 でそろえた値では、役 Button の切り替えボタンが、選ばれていない間に Toggle のパターンを持てず、Invoke のボタンとして読まれる（今の木で正しく出せない）。アプリが `.Accessible` で作る切り替えボタンにも同じ穴がある。同梱の AccessKit がもう運べる値（`toggled` の false）を書くだけで、上流の変更は要らない。AccessKit の `aria_current` は、ロードマップの行 B5 が「今のページ」のために公開の `AccessibilityInfo` に足すと書いている（同梱の accesskit-c が `accesskit_node_set_aria_current` を持つので、上流の変更は要らない）。足す時は、同じく意図した例外として、その理由を行 B5 の設計でこの項に書く。行 B12 の今日の印は、それとは別の型を足さない。名前に「今日」を足せば今の木で伝わり、`aria-current` が要るかはスパイク S4 で読み上げを比べるまで分からない。要ると分かったら、行 B5 が足す値の DATE を使う（§13.1「日付と時刻の組」の Calendar の a11y）。例外を足す時は、この項にその理由を書く
 - **オフでも書く値:** オフの時に `Toggled::False` を書く役は、CheckBox・RadioButton に Switch・MenuItemCheckBox・MenuItemRadio を足す。書かないと Toggle（SelectionItem）が付かない。選ばれていない時に false を書く役は、ListItem に ListBoxItem・TreeItem を足す
 - **Select の役:** Select の一覧と選択肢は ListBox と ListBoxItem にし、内部の状態 `SelectableList` を消す（上の「選択」）。`FindByRole(SemanticsRole.ListItem)` で選択肢を探していたテストは、`ListBoxItem` で探す
 
@@ -4000,7 +4002,7 @@ Primitives の英語の辞書と、行 LC4 の翻訳のパッケージは、モ�
   - **読む所と組版:** 葉が文字も言語も変えない場面（`messages-switch --same-text`。葉はメッセージを読み、雛形の文を自分の言語 `en` で出す）では、切り替えの p50 が 48.7〜48.9 µs、p95 が 51.8〜57.5 µs だった。メッセージを 1,000 個読むこととシグナルの仕事は、切り替えの 0.7% 以下で、残りの 99% 以上は葉の文字の形と組版である。
   - **条件に照らした読み:** p95 は、3 回とも 60 Hz の予算（16.6 ms）に収まった。120 Hz の予算（8.33 ms）には 3 回のうち 2 回（8.25 ms）が収まり、1 回（8.71 ms）が収まらなかった。上の条件の分かれ道では、読む所は目立たず、目立つのは文字の形と組版なので、`Use()` のオブジェクトを丸ごと替える形のままにし、組版の時間は文字の葉の組版の問題として扱う。今のロードマップに、この時間（葉 1 個に約 5〜8 µs の組み直し）を受け持つ行は無い。言語と文字が一度に変わる時の文字の葉の組み直しを測って詰める行を、テキストの行として足すことを推す（推奨、オーナーの確認待ち）。切り替えは利用者が頼んだ時の 1 フレームで、定常のフレームではないので、行を立てずに受け入れる読み方もある。
 - **2:** 確保は 3 回とも同じ値だった。書き手の版は、1,000 フレームのうち 2 フレームが確保し（3,632 バイトと 7,528 バイト）、残りの 998 フレームは 0 バイトだった。文字列の版は、どのフレームも確保した。1 フレームの平均は、葉 1 個で 59.16 バイト、葉 100 個で 4,811.16 バイトで、葉 1 個・1 フレームに 48 バイトの文字列（見込みの 40〜50 バイトの内）と、書き手の版と同じ 11.16 バイトの和に当たる。
-  - **2 フレームの確保:** 確保したフレームは、数を 1,000 から始めた回と 3,000 から始めた回で同じ番号（葉 1 個で 399 と 799、葉 100 個で 300 と 700）で、書いた数は違い、バイトも同じだった。文字列の版でも、同じフレームに同じバイトが文字列に足して乗った。どのフレームの窓でも GC は始まらず、背景 GC も終わらなかった。確保は、書いた数の値にも、2 つの版のどちらのメソッドの形にもよらず、同じ木で走ったフレームの数で起きる。窓が持つのは `_count.Set` と `RunFrame` だけで、元はフレームの経路の確保として Issue #1007 で追う。
+  - **2 フレームの確保:** 確保したフレームは、数を 1,000 から始めた回と 3,000 から始めた回で同じ番号（葉 1 個で 399 と 799、葉 100 個で 300 と 700）で、書いた数は違い、バイトも同じだった。文字列の版でも、同じフレームに同じバイトが文字列に足して乗った。どのフレームの窓でも GC は始まらず、背景 GC も終わらなかった。確保は 2 つの版のどちらのメソッドの形にもよらない。元は、百の位に 5 と 9 が初めて出た値（1,500 と 1,900、3,000 からは 3,500 と 3,900）で、その字形がその位置で初めてアトラスにラスタライズされたことである（§5.0.3「初めて出るグリフ」。Issue #1007 で `RunFrame` の段ごとに確保を挟んで確かめた）。定常のフレームの確保ではない。場面の暖機で各桁に 0〜9 を描いた後は、書き手の版はどのフレームも 0 バイトだった（`docs/benchmarks/lc3-messages.md`）。
   - **条件に照らした読み:** 確保の元が生成するメソッドの形に無いので、上の条件のとおり、差し込みのあるメッセージに書き手の版を生成する決定のままにする。
 
 3. **アセンブリをまたぐ辞書の大きさ:** 116 ロケールすべてを登録した時と、宣言したロケールだけを登録した時で、NativeAOT の実行ファイルの大きさを比べる。訳のデータには、Flutter の material の 150 メッセージを代わりに使う。測るのは、実装の 4 つ目（アセンブリをまたぐ辞書）の前で、登録の形はその後に決める（Issue #982 の Grill の 6 巡目でオーナーが決定）。116 個 × 150 メッセージの、生成したのと同じ形のコードは、実装の 1〜3 つ目の生成器で Flutter 3.47.8 の `packages/flutter_localizations/lib/src/l10n/material_*.arb` を変換して作る（同じ決定）。手書きの代わりでなく、測る対象そのもの（生成したコード）の大きさになる。3 が確かめるのは登録の形（上の「アセンブリをまたぐ辞書」）だけで、生成する API の形は 1 と 2 で確かめる。そのため、「決める前に」の順は、登録の形について守る。
@@ -4021,7 +4023,7 @@ Primitives の英語の辞書と、行 LC4 の翻訳のパッケージは、モ�
   - 短い日付の解析（B12 の日付の入力欄が使う）
   - 期間の書式、日付と時刻をつなぐパターン、日時の文字の解析、最初の週の最小の日数と週の番号、週末の曜日、通貨の記号、時間帯のスケルトンの GMT からの差（下の「範囲に足したもの」。Issue #880 の Grill でオーナーが決定）
   - 地域から文字体系を補う表（上の「解決」）
-- **暦:** グレゴリオ暦だけ。Flutter の `intl` も Avalonia の Calendar（`src/Avalonia.Controls/Calendar/DateTimeHelper.cs` 84〜107 行目）も、グレゴリオ暦だけで描く。
+- **暦:** グレゴリオ暦だけ。Flutter の `intl` も Avalonia の Calendar（`src/Avalonia.Controls/Calendar/DateTimeHelper.cs` 84〜107 行目）も、グレゴリオ暦だけで描く。行 B12 の日付と時刻の部品もグレゴリオ暦だけにし、和暦や仏暦の行は今は立てない（行 B12 の Grill の 1 巡目でオーナーが決定、Issue #1002。§13.1「日付と時刻の組」）。
 - **費用:** spike の計測（`docs/benchmarks/lc2-cldr-size.md`、CLDR 49.0.0、NativeAOT の Release、win-x64）で、実行ファイルの増分は、複数形・数値・日付の 3 つの表がロケール 1 個で 2,560 バイト（82,944 − 80,384）、10 個で約 28 KB、420 個で 613,376 バイトである。likelySubtags は、全部の値の表（7,868 件）なら、ロケールの数に依らず 80,384 バイトである。実装は文字体系だけに縮めた表（7,405 件）を入れ、データは 37,505 バイト、引くコードなどを合わせて 39,146 バイトである（同じ記録の「文字体系だけの likelySubtags」、PR #936）。spike が入れなかったもののうち、期間の書式と通貨の記号は実装の前に測り（下の「実装の前に測ること」）、週末の曜日、`gmtFormat`、表を読んで整形するコードは、実装の PR が同じ方法で測って書く。
 
 **表の作り方:**
@@ -4109,7 +4111,7 @@ Primitives の英語の辞書と、行 LC4 の翻訳のパッケージは、モ�
   - **年の読み方（Issue #880 の Grill でオーナーが決定。Flutter と同じ `intl` を読んでから決める）:** Flutter 3.47.8 が固定する `intl` は 0.20.3 である（`pubspec.lock` 541〜548 行目、`packages/flutter_tools/pubspec.yaml` 28 行目の `intl: 0.20.3`。`packages/flutter_localizations/pubspec.yaml` 16 行目は `^0.20.3`）。dart-lang/i18n の `intl-v0.20.3` のタグの `pkgs/intl` を読んだ。年の欄は、書式の `y` の数で読み方が変わる。
     - **`y` が 2 つ（`yy`）の時の `intl`:** 世紀が無いとみなす（`lib/src/intl/date_format_field.dart` 488〜491 行目の `parseYear` が、幅 2 の時だけ `hasAmbiguousCentury` を立てる）。読んだ 2 桁の年は、今から 80 年前より後、20 年後まで（両端は、20 年後を含み、80 年前を含まない）の中の年にする（`lib/src/intl/date_builder.dart` 219〜264 行目の `_estimatedYear`。窓の幅は 239 行目の `lookBehindYears = 80`、両端の扱いは 246〜253 行目のコメント）
     - **`y` が 1 つの時:** 数字をあるだけ読み、書いたとおりの年にする（`date_format_field.dart` 442〜461 行目の `_nextInteger`）。`26` は 26 年である。
-    - XylemUI は `y` が 1 つの読み方だけを持つ（Issue #880 の Grill でオーナーが決定）。CLDR の `"yMd"` の書式は、`en` の `M/d/y`、`ja` の `y/M/d` のように `y` が 1 つである。`26` と打つと 26 年になり、B12 の欄は、範囲の外の日として扱い、打った年が範囲の外であることを利用者にはっきり伝える（行 B12。PR #884 のレビュー）。
+    - XylemUI は `y` が 1 つの読み方だけを持つ（Issue #880 の Grill でオーナーが決定）。CLDR の `"yMd"` の書式は、`en` の `M/d/y`、`ja` の `y/M/d` のように `y` が 1 つである。`26` と打つと 26 年になり、B12 の欄は、範囲の外の日として扱い、打った年が範囲の外であることを利用者にはっきり伝える（行 B12。PR #884 のレビュー）。伝え方は、範囲の既定（今日の ±100 年）と、読んだ日を 4 桁の年で入れる誤りの文で、§13.1「日付と時刻の組」に書く（行 B12 の Grill の 1 巡目、Issue #1002）。`"yMd"` の書式は `y` を桁をそろえずに書くので（26 年は「26」）、4 桁の年の文は、`y` の欄を 4 桁で書く書式 `DateFormatter.WithMinimumYearDigits(4)`（下の `DateFormatter` の型。行 B12 で足す推奨）で作る。行 LC3 の日付の差し込みは 41 のスケルトンだけを受けるので、この文には使わない。
     - **`yy` の窓は持たない（Issue #906 の実装の 7 つ目の Grill でオーナーが決定）:** 生成器は `yy` を含むパターンを表に入れない（`tools/CldrTableGen/DateTables.cs` の `CheckPattern`。CLDR 49 の 41 個のスケルトンの書式に `yy` は無い）。窓はどの公開の API からも届かないので、作らない。`intl` の窓の「今」のための `TimeProvider` の引数も、`TryParse` に持たない。
     - Flutter の `parseStrict` は、読んだ後に文字が残るか、欄の値が日付として正しくなければ失敗する（`lib/src/intl/date_format.dart` 445〜446・464〜481 行目）。上の厳しい読み方と同じである。
   - **区切り、午前と午後、全角の記号（Issue #906 の実装の 7 つ目の Grill でオーナーが決定）:** `intl` の厳しい読み方は、区切りも午前と午後の文字も、生成した文字とそのまま比べる（`date_format_field.dart` 55〜57 行目の `parseLiteral`、472〜486 行目の `parseEnumeratedString`）。XylemUI は、次の 3 点でそれより緩く読む
@@ -4136,7 +4138,7 @@ Primitives の英語の辞書と、行 LC4 の翻訳のパッケージは、モ�
   - **表:** 生成器が、41 の骨格と違う欄（年・月・日・午前午後・時・分・秒）ごとに、選んで長さを合わせたパターンを表に書く。実行時は表を読むだけで、骨格を選ばない（日付の書式と同じ形）。書式は、期間を初めて書く時に期間の表を読む。期間を書かないアプリでは、NativeAOT が期間の表を落とす。読むのは書式ごとに 1 度で、その時だけ割り当てる。表の大きさは実装の PR が測る（spike の値は、同じ鍵の項目だけを入れた時のもの）。期間の口（`TryFormatRange`・`OfRange`）は `DateOnly` と `DateTime` だけを受け、`TimeOnly` と `DateTimeOffset` の口は置かない。期間を使う行（上の「期間の書式」の B12 の日付の範囲、SC1 の週の見出し、CH1 の時間の軸の目盛り）は、どれも `DateOnly` と `DateTime` で足りる。`DateTimeOffset` の期間が要るかは、時間帯を扱うかと一緒に、行 SC1 の Grill で決める（PR #966 のレビューの後、Issue #906 でオーナーが決定）。時間帯の 4 個の骨格（`jmv`・`jmz`・`jv`・`jz`）は `DateTimeOffset` だけを受け、期間は差を持たないので、期間の口は `ArgumentException` を投げる（同じ決定）。時刻の欄を持つ骨格の `DateOnly` の期間と、始まりが終わりより後の時も `ArgumentException` である。どれも引数の名前は `start` である。日付と時刻をつないだ書式（`FromSkeletons`）は、Flutter の 41 の骨格の 1 つでなく、期間の表を持たないので、期間の口は `InvalidOperationException` を投げる。
   - **`intervalFormatRanges`:** CLDR 49 の全部のロケールが持つ、両端が数字か文字かでつなぐ文字を変える表は、読まない。ICU は読まない（Issue #906 でオーナーが決定）。
 - **日付と時刻をつなぐパターン（CLDR の `dateTimeFormats-atTime` と `dateTimeFormats`）:** 日付のスケルトンと時刻のスケルトンを 1 つの書式にする。要るのは、B12 の日付と時刻を 1 つで選ぶ欄である。パターンは、ICU の `DateTimePatternGenerator::loadDateTimeFormats` と同じく、ロケールが `dateTimeFormats-atTime` を持てば、その `standard` の `full`・`long`・`medium`・`short` を、持たなければ `dateTimeFormats` の `full`・`long`・`medium`・`short` を読む（PR #966 のレビューの後、Issue #906 でオーナーが決定）。CLDR 49 の `pt` の `short` は、`dateTimeFormats` が `{1} {0}`、`atTime` が `{1}, {0}` で、ICU 78.3（Node 26）は `pt` の `yMd` と `jm` を「04/03/2026, 09:05」と書く。`en` の `atTime` は `full` と `long` が `{1} 'at' {0}`、`medium` と `short` が `{1}, {0}` で、ICU 78.3 は `dateStyle` が full、`timeStyle` が short の時に「Wednesday, March 4, 2026 at 9:05 AM」と書く。期間の書式の、時刻だけの骨格で日が違う時のつなぎ（上の「時刻だけの骨格で日が違う時」）も、同じパターンの `short` である（同じ決定）。4 つの長さのどれを使うかは、UTS #35 第 4 部の「Matching Skeletons」の結合の手順による。日付の欄に幅の広い月（`MMMM`、`LLLL`）と曜日があれば `full`、幅の広い月だけなら `long`、略した月（`MMM`、`LLL`）なら `medium`、ほかは `short` である。`FromSkeletons` は、いつもこのパターンでつなぎ、日付と時刻を合わせたスケルトンの全体（`Ehm` など）では照合しない（Issue #906 でオーナーが決定）。`en` の `E` と `jm` は `Tue, 1:05 PM`（`1:05` と `PM` の間は U+202F）で、CLDR の `Ehm` の `E h:mm a` ではない。日付の欄が曜日だけの時は、`appendItems` の `Time-Day-Of-Week` を使い、日付のスケルトンのパターン（`en` は単独の形の `ccc`）を `{1}` に入れる。つなぐパターンの `{0}`・`{1}` の外の文字は文字そのものである（UTS #35 第 4 部は、これらを simple formatter とする）。実行時はつないだ全体を 1 つの日付のパターンとして読むので、ツールは、`{0}`・`{1}` と引用符の外にある ASCII の英字の並びを引用符で囲んで表に入れる（`sl` の `{1} ob {0}` は `{1} 'ob' {0}`。囲まないと `o` と `b` が欄になる。PR #951 のレビュー）。英字の並びが引用符と隣り合う時は、囲むと引用符が 2 つ続いて引用符の文字になるので、ツールが止まる。実行時は、書けない欄の記号を持つパターンを不変条件の違反（`Invariant.Fail`）とする。時刻の欄が時間帯だけのスケルトンは 41 個に無く、届かないので、`Date-Timezone` は持たない（同じ決定）。spike は日付の表に `dateTimeFormats` を入れて測った（10 個で約 28 KB の中にある）。
-- **日時の文字の解析:** 上の「短い日付の解析」と同じ厳しい読み方で、`"yMd"` と `"jm"` をつないだ書式を読む。`"jm"` が 12 時間か 24 時間かは、上の「12 時間か 24 時間か」と同じ規則で決める。要るのは、B12 の日付と時刻を 1 つで選ぶ欄である。データは上のパターンのほかに要らない。
+- **日時の文字の解析:** 上の「短い日付の解析」と同じ厳しい読み方で、`"yMd"` と `"jm"` をつないだ書式を読む。`"jm"` が 12 時間か 24 時間かは、上の「12 時間か 24 時間か」と同じ規則で決める。要るのは、B12 の日付と時刻を 1 つで選ぶ欄である。その欄は打鍵を区切りごとに受け、文字の解析を通さないので、使うのは欄全体の文字を受ける時（貼り付けと a11y の SetValue）だけである（§13.1「日付と時刻の組」の「文字の解析の使い所」。行 B12 は、時刻だけの解析 `TryParse(out TimeOnly)` と、4 桁の年の書式 `WithMinimumYearDigits` を足すことを勧めている）。データは上のパターンのほかに要らない。
 - **最初の週の最小の日数（CLDR の `weekData` の `minDays`）と週の番号:** 値（`LocaleData.MinimalDaysInFirstWeek`）と、その値で週の番号を出す関数（`LocaleData.WeekOfYear`）を入れる。値だけを出して関数を出さない形は採らない（`scope.mdc`）。週の番号は、UTS #35 第 4 部の「Week Data」のとおりに数える。`FirstDayOfWeek` から始まる週が、新しい年の日を `minDays` 日以上含めば、その年の第 1 週である。含まなければ前の年の最後の週である。年は 52 週か 53 週になる。同じ節は、`minDays` は月の中の週の番号にも同じに使うと書くが、月の中の週の番号は、要る部品の行が無いので出さない。要るのは、B12 の Calendar の週の番号（B12 の Grill で出すと決めた時）と、SC1 の週の番号である。spike は日付の表に `minDays` を入れて測った（ロケールに 1 バイト）。
 - **週末の曜日（CLDR の `weekData` の `weekendStart`・`weekendEnd`）:** `LocaleData.WeekendStart` と `WeekendEnd` に持つ。要るのは、SC1 の稼働日の表示と、B12 の Calendar で週末を別の見た目にする時（テーマが読む状態）である。同じ節は、週末は週の始まりの前の日とは限らないので、週末の値から決めるべきだと書く。地域ごとに 2 つの曜日で、ロケールの地域は、週の始まりと同じく推定で補った地域である。増分は実装の PR が測って書く。
 - **通貨の記号:** 記号は、標準の形と narrow の形だけを入れ、名前は入れない。名前を出す部品は、今の行に無い。spike は通貨のパターンだけを入れたので、記号の大きさは実装の前に測る（下の「実装の前に測ること」）。
@@ -4327,6 +4329,14 @@ public sealed class DateFormatter
 
     // "yMd" と "jm" をつないだ書式（FromSkeletons）だけ。ほかは InvalidOperationException。確保しない
     public bool TryParse(ReadOnlySpan<char> text, out DateTime value);
+
+    // 行 B12 で足す。推奨（オーナーの確認待ち）。§13.1「日付と時刻の組」
+    // 同じパターンと表で、y の欄を少なくとも digits 桁で書く書式（足りない桁はロケールの 0 の数字）。解析は変わらない。
+    // digits が 1〜4 の外なら ArgumentOutOfRangeException。作る時に確保する
+    public DateFormatter WithMinimumYearDigits(int digits);
+
+    // 行 B12 で足す。推奨（オーナーの確認待ち）。"jm" と "jms" の書式だけ。ほかは InvalidOperationException。確保しない
+    public bool TryParse(ReadOnlySpan<char> text, out TimeOnly value);
 }
 
 // 書式と値の組。TryFormat は書式の TryFormat を呼び、format と provider は見ない。
@@ -5414,17 +5424,17 @@ internal interface IPlatformSettings
     IReadOnlyList<string> UiLanguages { get; }    // OS の優先言語の一覧（§4.11）
     bool Use24HourFormat { get; }                 // 24 時間表示（§4.11「24 時間表示の鍵」。行 LC2 の値を PR 5 で足した）
     SystemAppearance Appearance { get; }          // OS の見た目（明暗、ハイコントラストとその色、アクセントの色。§13.2「OS の見た目」）。行 TH1 で足した
-    KeyboardRepeat KeyboardRepeat { get; }        // キーの繰り返しの遅れと間隔（RepeatButton の既定。行 B1、Issue #996。名前と形は §13.1「ボタンの組」の推奨）
+    KeyboardRepeat KeyboardRepeat { get; }        // キーの繰り返しの遅れと間隔（RepeatButton の既定）。2 つの値を足すことは行 B1 で決定（Issue #996）。名前と形は §13.1「ボタンの組」の推奨（オーナーの確認待ち）
     event Action<PlatformSettingsChanges>? Changed;   // SynchronousRenderGuard.RunOrDefer を通して上げる（§2.11.1）
 }
 
-internal readonly record struct KeyboardRepeat(TimeSpan Delay, TimeSpan Interval);   // 読めない OS は 300 ms と 100 ms
+internal readonly record struct KeyboardRepeat(TimeSpan Delay, TimeSpan Interval);   // 読めない OS は 300 ms と 100 ms。行 B1 の推奨の形。ToString は行 TH3
 
 [Flags]
 internal enum PlatformSettingsChanges : byte
 {
     None = 0, ReducesMotion = 1, TextEditing = 2, UiLanguages = 4, Use24HourFormat = 8, Appearance = 16,   // 今のコード
-    KeyboardRepeat = 32,                                                                                    // 行 B1 で足す
+    KeyboardRepeat = 32,   // 行 B1 で足す。名前と値 32 は §13.1「ボタンの組」の推奨（オーナーの確認待ち）。16 は Appearance が使う
 }
 
 // ウィンドウの段: 窓ごとに 1 つ。大きさは物理画素（§6.1.1）
@@ -7904,6 +7914,7 @@ public sealed record SegmentedButtonOptions<T>
 ```
 
 - **API の形（推奨（オーナーの確認待ち））:** 今ある部品の形にそろえる。値は両方向のシグナル（`Select<T>` と行 B2a）、ポップアップの中身は `Func<Element>`（`Menu`）、細かい設定は options の record（`TooltipOptions`）で受ける
+  - options の record（`RepeatButtonOptions`・`HoldButtonOptions`・`SegmentedButtonOptions<T>`）と、§6.0 の internal の `KeyboardRepeat` は、コンパイラが作る `ToString` のまま書く。手で書くか、まとめて落とす仕組みにするかは、行 TH3（Issue #1004）で決める。行 TH2 の規則（§13.2「値の型の文字列」）は、決めた 15 の型だけに当てたものである。`ButtonStyle` に足す欄（下の「`ButtonStyle` に足す欄」）は、行 TH2 で手で書いた `ToString` のままである（PR #1003 で、行 B1 と B12 をそろえて足した）
   - `isOpen` を引数で受けるのは、`Menu(anchor, isOpen, panel)` と同じ形である。Avalonia の `Button.Flyout` と WinUI の `DropDownButton.Flyout` は、開閉を部品の中に持つ。引数で受ければ、アプリが開閉を読み書きでき、§13.1 のメニューと同じ書き方になる
   - SegmentedButton は、選んだものの集合を受ける。Flutter の `SegmentedButton<T>.selected` は `Set<T>` で（web で読んだ）、行 B4 も選択をキーの集合で持つ。1 つを選ぶ設定でも同じ集合で受ける
   - 長押しで働くボタンの進み具合は、アプリが渡したシグナルに部品が書く。Qt の `DelayButton.progress` はプロパティである（doc.qt.io）
@@ -8028,7 +8039,7 @@ public static class Fluent
   | SegmentedButton | 1 つを選び空を許さないなら RadioGroup と RadioButton（決定）。複数を選ぶなら Toolbar と、Checkable と Checked を持つ Button（Checkable は推奨）。1 つを選び空を許す設定は決まっていない（下の勧め） | — |
 
   - **選べる状態（推奨（オーナーの確認待ち））:** 役 Button の ToggleButton は、選ばれていない間、Toggle のパターンを持たない。今の Windows の a11y は、Checked も Mixed も無い節には、CheckBox・RadioButton・Switch・MenuItemCheckBox・MenuItemRadio の役でだけ toggled を書く（`src/XylemUI.Platform.Windows/Win32Accessibility.cs` 714〜734 行目）。AccessKit の `is_invocable` は、toggled も開閉も選択も無い節を Invoke にする（`accesskit_consumer` 0.39.1 の `accesskit_consumer/src/node.rs` 670〜685 行目）。そのため、選ばれていない ToggleButton は Invoke の Button として出て、選ばれると Toggle に変わる。Narrator は、最初のクリックまで「Bold, button」と読み、その後「toggle button, on」と読むことになる（PR #997 のレビューの場面。Narrator では確かめていない）。ToggleSplitButton の子と、複数を選ぶ SegmentedButton の Button も同じである
-    - 勧めは、公開の `SemanticsStates.Checkable`（2048）を足すことである。Checkable を持つ節は、Checked が無ければ toggled を false で書く。Checked と Mixed の書き方は変えない。`Expandable` と `Expanded` が、開閉を持つかと開いているかを 2 つのビットに分けたのと同じ形である（§4.4.1「2 つのビットの開閉」）。内部の `AccessibilityStates`（`uint`）にも 1 ビットを足す。公開にするのは、アプリが `.Accessible` で役 Button の切り替えボタンを作る時にも、同じ穴があるからである
+    - 勧めは、公開の `SemanticsStates.Checkable`（2048）を足すことである。Checkable を持つ節は、Checked が無ければ toggled を false で書く。Checked と Mixed の書き方は変えない。`Expandable` と `Expanded` が、開閉を持つかと開いているかを 2 つのビットに分けたのと同じ形である（§4.4.1「2 つのビットの開閉」）。内部の `AccessibilityStates`（`uint`）にも 1 ビットを足す。公開にするのは、アプリが `.Accessible` で役 Button の切り替えボタンを作る時にも、同じ穴があるからである。§4.4.1「AX1 で足す形」の「公開の列挙型を行ごとに足さない」の例外になるので、その理由を §4.4.1「行の例外」に書いた（PR #997 のレビューの任意 1 を受け、PR #1003 で足した）
     - 採らない案: Win32 の写しで、役 Button の節にいつも toggled を書く形（ふつうの Button が Toggle になる）。ToggleButton に新しい役を足す形（AccessKit に ToggleButton の役は無く、`toggled` を持つ Button が UIA の Toggle になる。行 B1 の文の「Grill の後に読んで確かめたこと」）
     - 確かめ方: a11y の木のテストで、選ばれていない ToggleButton が toggled を false で持ち、Invoke を持たないこと。Narrator では S4 で確かめる
   - **1 つを選び空を許す SegmentedButton の役（推奨（オーナーの確認待ち））:** RadioButton は、選んだものを押しても選びが外れない部品の役である。`AllowEmpty` の 1 つを選ぶ設定は、押して選びを外せるので、ラジオの意味に合わない。勧めは、この設定を複数を選ぶ設定と同じ Toolbar と、Checkable と Checked を持つ Button にすることである。矢印と Tab の止まり方は、1 つを選ぶ設定のまま（動いた項目を選ぶ。Tab は選ばれた項目に止まる）にする
@@ -8085,6 +8096,321 @@ public static class Fluent
   - `XylemUI.Theme.Fluent.Tests`: 見た目の種類・大きさ・形の値、`Compact` の余白、ハイコントラストの上書き（採った時）、`ButtonStyle` の欄が勝つこと
   - golden: 見た目の種類 5 つと大きさ 3 つと、ToggleButton の Checked、SplitButton、SegmentedButton を、明・暗・ハイコントラストで（WARP）
   - 費用（`XylemUI.E2E`）: 上の「測ること」
+
+**日付と時刻の組（行 B12。Grill の 13 巡目、Issue #931 と、行 B12 の Grill の 1 巡目、Issue #1002 でオーナーが決定）:** Calendar、CalendarDatePicker、DatePicker、TimePicker、日付の範囲の選択、日付と時刻を 1 つで選ぶ欄とその範囲を出す。行番号を書いた比べ先は、Avalonia 12.1.4（`.repos/avalonia12`）と、AccessKit の `accesskit_windows` 0.35.1（`.repos/accesskit` の tag `accesskit_windows-v0.35.1`）だけである。同梱の accesskit-c 0.23.2 は `accesskit_windows` 0.35.2 を使うが、ここで引く `node.rs` の行は 0.35.2 でも同じである（§4.4.1「AX1 で足す形」）。Flutter 3.47.8（GitHub の `3.47.8` のタグ）、Fluent UI React v9（`@fluentui/react-datepicker-compat`・`react-calendar-compat`・`react-timepicker-compat`）、WinUI 3（Microsoft Learn の「Calendar view」「Calendar date picker」「Date picker」「Time picker」「Guidelines for date and time controls」）、WAI-ARIA APG の「Date Picker Dialog」の例は Web で読んだので、ページの名前だけを書く。Fluent UI React v9 の主張のファイルと行と、本文に原文を引いていない WinUI の主張は、実装の前に S7 で読み直す（下の「スパイク」）。Avalonia のテーマの XAML（`src/Avalonia.Themes.Fluent`）と Flutter の行は、手元のチェックアウトに無く、PR #1003 のレビューが読んだものを「要確認」と添えて書く。GPUI と zed v1.25.3 の `ui` には、日付と時刻の部品が無い（`crates/` に date や calendar の名前のファイルが無い）。下で「推奨（オーナーの確認待ち）」と書いた項は、設計の PR の問いとしてオーナーが決める。
+
+- **範囲の選択と PR の分け方（1 巡目でオーナーが決定）:** 日付の範囲の選択は別の部品にせず、Calendar と CalendarDatePicker の選択のモードの 1 つにする。Avalonia も 1 つの `Calendar` の選択のモードで範囲を持つ（`src/Avalonia.Controls/Calendar/Calendar.cs` 438 行目の `SelectionMode`）。Flutter は別の関数（`showDateRangePicker`）を持ち、WinUI の CalendarView の選択のモード（`CalendarViewSelectionMode`）は None・Single・Multiple の 3 つで、範囲の値を持たない（learn.microsoft.com の「CalendarViewSelectionMode Enum」。手引きの「Calendar view」は "A user can select a single date or a range of dates." と書くが、範囲を表す型は無い）。日付と時刻の範囲は、始まりと終わりの 2 つの区切られた欄を並べる形にし、終わりが始まりより前なら Invalid にする。Flutter の範囲の文字の入力も、2 つの欄である。実装は、それぞれ単独でマージできる 4 つの PR に分け、設計の PR は 1 つにする。実装の 1 つ目は Calendar（月・年・10 年の表示と 4 つの選択のモード）、2 つ目は CalendarDatePicker（1 日と範囲）、3 つ目は回る列と DatePicker・TimePicker、4 つ目は区切られた欄（`DateTimeField` とその範囲）である。行 LC2 の `DateFormatter` に足す 2 つ（下の「誤り」の `WithMinimumYearDigits` と、「文字の解析の使い所」の `TryParse(out TimeOnly)`。どちらも推奨）は、それを初めて使う PR（前者は 2 つ目、後者は区切られた欄の PR）で入れる
+  - 推奨（オーナーの確認待ち）: 3 つ目と 4 つ目を入れ替える。TimePicker は区切られた欄で打てる部品なので（下の「TimePicker」）、回る列を先に入れると、3 つ目の TimePicker は打てないまま出ることになる（`scope.mdc` の「出す機能が半分」）。入れ替えれば、3 つ目が区切られた欄、4 つ目が回る列と DatePicker・TimePicker になる
+  - 推奨（オーナーの確認待ち）: 入れ替えた 3 つ目が公開するのは `DateTimeField` と `DateTimeRangeField` で、どちらも区切られた欄のキーと a11y と誤りを全部持って出る。時刻だけの区切られた欄は、3 つ目では Primitives の内部の部品として作り、公開しない。4 つ目が、その欄に回る列のポップアップを足した TimePicker を、DatePicker と一緒に公開する。TimePicker は 4 つ目で全部の機能を持って初めて出る。ほかの案は、時刻だけの欄を公開の `TimeField`（Qt の `QTimeEdit` に当たる）として 3 つ目で出す形である。利点は、ポップアップの要らないアプリが時刻だけの欄を使えることで、欠点は、1 巡目の「TimePicker は打てる区切られた欄で、回る列も開く」と同じ欄を、もう 1 つの公開の部品として持つことである。Qt の `QTimeEdit` のふるまいは読んでいない
+- **前に要る行:** 行 B1 の実装の 1 つ目（Core）が足す 2 つの印、行 B9 のフォームの枠（Invalid と誤りの文）、行 LC4 の部品の文言、行 TH1 のテーマの土台。B1 の 2 つの印は、「フォーカスは取れるが Tab では止まらない」印（勧めは `.TabStop(bool)`。格子の日のセルと区切られた欄の区切りが使う）と、「使えないがフォーカスできる」印（勧めは `.FocusableWhenDisabled()`。使えない日のセルが使う。下の「使えない日とフォーカス」）である。1 つ目の印を足すことは決まっていて（Issue #860）、その名前と 2 つ目の印は §13.1「ボタンの組」の推奨で、オーナーの答えを待っている。UIA の Grid の選択（行 AX2）は待たない（13 巡目）。フォーカスを欄に残すポップアップ（行 PP1）は要らない（下の「開いた時のフォーカス」、1 巡目でオーナーが決定）
+- **値の型（13 巡目）:** 日付が `DateOnly`、時刻が `TimeOnly`、日付と時刻が `Kind` の `Unspecified` な `DateTime`（時間帯を持たない壁時計の時刻）、範囲が `DateRange`（両端を含む）である。部品は `DateTime` の `Kind` を見ず、書く値の `Kind` は `Unspecified` にする
+  - 推奨（オーナーの確認待ち）: `DateRange` は `XylemUI.Primitives` に置く、両端を含む `readonly struct` にする（下のコードの形）。`start` が `end` より後なら `ArgumentException` で、行 LC2 の `TryFormatRange` と同じ向きである。等しさは手で書く。ふつうの struct は `PrintMembers` を持たず、`ToString` は `ValueType` のもので型の名前を返すので、行 TH2 が record に手で書いた形（§13.2「値の型の文字列」）と同じ文字になる
+  - ほかの案は、行 TH2 の形（record のまま `ToString` を手で書く）の `readonly record struct` である。等しさをコンパイラが作り、手で書く 5 つのメンバー（`Equals` の 2 つ、`GetHashCode`、`==`、`!=`）が要らない。`Start` と `End` を get だけにすれば、`with` の式も両端を書き替えられず（init アクセサーが無い）、コンストラクターの確かめを抜けない。費用はどちらも小さい。行 TH2 の測った値では、`readonly record struct` の `SystemAppearance` と `HighContrastColors`（`DateRange` より欄が多い）の `PrintMembers` と `ToString` が、2 つの型で合わせて 1,104 B で（§13.2「OS の見た目」の「値の型の文字列」）、手で `ToString` を書けば NativeAOT はそのうち `PrintMembers` を落とす。行 TH2 がふつうの struct の形（形 B）を退けた理由のうち、1,128 B の `FluentColors` を読むたびに写すことと、`HighContrastColors` を名前付きの引数で作れなくなること（`docs/design-decisions.md` の TH2）は、8 B で、コンストラクターで作る `DateRange` には当たらない。残る理由の、15 の型で減った量（形 B の 50,688 B と形 A の 61,440 B）の差は、`DateRange` 1 つでは測っていない
+
+```csharp
+// XylemUI.Primitives の Primitive に足す
+public static Element Calendar(Signal<DateOnly?> selected, CalendarOptions? options = null);               // 1 日
+public static Element Calendar(Signal<DateRange?> selected, CalendarOptions? options = null);              // 範囲
+public static Element Calendar(Signal<IReadOnlySet<DateOnly>> selected, CalendarOptions? options = null);  // 飛び飛びの複数の日
+public static Element Calendar(CalendarOptions? options = null);                                            // 選択なし
+public static Element CalendarDatePicker(Signal<DateOnly?> value, CalendarDatePickerOptions? options = null);
+public static Element CalendarDatePicker(Signal<DateRange?> value, CalendarDatePickerOptions? options = null);
+public static Element DatePicker(Signal<DateOnly?> value, DatePickerOptions? options = null);
+public static Element TimePicker(Signal<TimeOnly?> value, TimePickerOptions? options = null);
+public static Element DateTimeField(Signal<DateTime?> value, DateTimeFieldOptions? options = null);
+public static Element DateTimeRangeField(Signal<DateTime?> start, Signal<DateTime?> end, DateTimeFieldOptions? options = null);
+
+// 両端を含む日付の範囲。ふつうの struct で、ToString は ValueType のもの（型の名前）。record struct の案は上の問い
+public readonly struct DateRange : IEquatable<DateRange>
+{
+    public DateRange(DateOnly start, DateOnly end);   // start が end より後なら ArgumentException
+    public DateOnly Start { get; }
+    public DateOnly End { get; }
+    public bool Contains(DateOnly date);
+    public bool Equals(DateRange other);                // Equals(object) と GetHashCode も上書きする
+    public static bool operator ==(DateRange left, DateRange right);
+    public static bool operator !=(DateRange left, DateRange right);
+}
+
+// 日のセルの状態。1 バイトのビットで持ち、割り当てずに渡す
+public readonly struct CalendarDayState
+{
+    public bool IsToday { get; }
+    public bool IsWeekend { get; }
+    public bool IsOutsideMonth { get; }   // 年の表示では年の外、10 年の表示では 10 年の外
+    public bool IsDisabled { get; }
+    public bool IsSelected { get; }
+    public bool IsRangeStart { get; }
+    public bool IsRangeMiddle { get; }
+    public bool IsRangeEnd { get; }
+}
+
+public enum CalendarView : byte { Month, Year, Decade }
+public enum CalendarButton : byte { Previous, Next, Title }
+public enum PickerButton : byte { Confirm, Cancel }
+public enum DateTimeSegment : byte { Year, Month, Day, DayPeriod, Hour, Minute, Second }
+
+// 誤りの種類。EndBeforeStart は範囲の欄だけ（下の問い）
+public enum DateInputError : byte { Unreadable, OutOfRange, DisabledDay, Empty, EndBeforeStart }
+
+// 欄が読んだ結果の誤り。Date は読めた日（OutOfRange・DisabledDay）で、ほかは null
+public readonly struct DateInputProblem
+{
+    public DateInputError Kind { get; }
+    public DateOnly? Date { get; }
+}
+
+public sealed record CalendarOptions
+{
+    public DateOnly? Min { get; init; }                                  // null は今日の 100 年前（下の問い）
+    public DateOnly? Max { get; init; }                                  // null は今日の 100 年後
+    public Func<DateOnly, bool>? DayDisabled { get; init; }              // true の日は使えない。null はすべて使える
+    public Signal<DateOnly>? DisplayMonth { get; init; }                 // 見せる月（日は 1 日）。null は部品が持つ
+    public DayOfWeek? FirstDayOfWeek { get; init; }                      // null はロケールの既定
+    public bool ShowWeekNumbers { get; init; }
+    public int MonthCount { get; init; } = 1;                            // 並べる月の数。1〜3 でなければ init で ArgumentOutOfRangeException
+    public Func<DateOnly, CalendarDayState, Element>? Day { get; init; } // null は日の数字だけ（見た目なし）
+    public Func<CalendarView, DateOnly, CalendarDayState, Element>? PeriodCell { get; init; }   // 年と 10 年の表示のセル
+    public Func<CalendarButton, Element, Element>? Button { get; init; }  // 部品が作った中身を受け、それを含む要素を返す
+    public Func<DayOfWeek, Element>? WeekdayHeader { get; init; }
+    public Func<int, Element>? WeekNumber { get; init; }
+}
+
+public sealed record CalendarDatePickerOptions
+{
+    public CalendarOptions? Calendar { get; init; }                      // ポップアップの Calendar。範囲と使えない日もここで、打った日もこの範囲と述語で確かめる
+    public bool AllowTextInput { get; init; } = true;
+    public bool Required { get; init; }                                  // 空を誤り Empty にする
+    public Signal<DateInputProblem?>? Problem { get; init; }             // 部品が書く。範囲は 2 つの欄の先に見つけた誤り
+    public Func<DateInputProblem, string>? Message { get; init; }        // null は行 LC4 の文
+    public Func<Element, Element>? Field { get; init; }                  // 欄と開くボタンの並びを受け、それを含む要素を返す
+    public Func<Element, Element>? Panel { get; init; }                  // ポップアップの見た目
+    public ShowMotion? Motion { get; init; }
+}
+
+public sealed record DatePickerOptions
+{
+    public DateOnly? Min { get; init; }
+    public DateOnly? Max { get; init; }
+    public bool ShowDay { get; init; } = true;
+    public bool ShowMonth { get; init; } = true;
+    public bool ShowYear { get; init; } = true;
+    public string MonthSkeleton { get; init; } = "LLLL";                 // "M"・"MMM"・"MMMM"・"LLL"・"LLLL" のほかは init で ArgumentException
+    public Func<Element, Element>? Field { get; init; }
+    public Func<Element, Element>? Panel { get; init; }
+    public Func<Element, bool, Element>? Item { get; init; }             // 列の行。bool は選ばれている行か
+    public Func<PickerButton, Element, Element>? Button { get; init; }
+    public ShowMotion? Motion { get; init; }
+}
+
+public sealed record TimePickerOptions
+{
+    public int MinuteIncrement { get; init; } = 1;                       // 1〜59 でなければ init で ArgumentOutOfRangeException
+    public bool ShowSeconds { get; init; }
+    public bool? Use24HourFormat { get; init; }                          // null は Localization.Use24HourFormat
+    public bool Required { get; init; }
+    public Signal<DateInputProblem?>? Problem { get; init; }
+    public Func<DateInputProblem, string>? Message { get; init; }
+    public Func<DateTimeSegment, Element, Element>? Segment { get; init; }
+    public Func<Element, Element>? Field { get; init; }
+    public Func<Element, Element>? Panel { get; init; }
+    public Func<Element, bool, Element>? Item { get; init; }
+    public Func<PickerButton, Element, Element>? Button { get; init; }
+    public ShowMotion? Motion { get; init; }
+}
+
+public sealed record DateTimeFieldOptions
+{
+    public DateOnly? Min { get; init; }                                  // 日付の範囲。時刻の下限と上限は持たない（下の「区切られた欄」の「範囲」）
+    public DateOnly? Max { get; init; }
+    public Func<DateOnly, bool>? DayDisabled { get; init; }
+    public bool ShowSeconds { get; init; }
+    public bool? Use24HourFormat { get; init; }
+    public bool Required { get; init; }
+    public Signal<DateInputProblem?>? Problem { get; init; }
+    public Func<DateInputProblem, string>? Message { get; init; }
+    public Func<DateTimeSegment, Element, Element>? Segment { get; init; }
+    public Func<Element, Element>? Field { get; init; }
+}
+```
+
+- **見た目の口:** 推奨（オーナーの確認待ち）。§13.1 の決まり（見せる箇所ごとに、アプリが見た目を渡す所を書く）に沿って、上の `Func` の欄で受ける。日のセル（`Day`）、年と 10 年の表示のセル（`PeriodCell`）、前と次と見出しのボタン（`Button`）、曜日の見出し（`WeekdayHeader`）、週の番号（`WeekNumber`）、欄（`Field`）、ポップアップ（`Panel`）、回る列の行（`Item`）、確定と取り消しのボタン（`Button`）、区切り（`Segment`）である。Select の行と同じく（上の「一覧の見た目」）、部品は返った要素を包まず、その要素にフォーカスと押下を付ける。アプリは `.Hovered`・`.Focused`・`.Disabled` の `PaintStyle` を返す要素に付けられる。`Button` と `Field` は部品が作った中身（見出しの文字、欄と開くボタンの並び）を受け取り、それを含む要素を返す（Select の `Panel` と同じ形）。`null` は見た目なしの既定で、テーマ（下の「テーマ」）が既定の中身を渡す
+- **スレッド:** 部品の関数は、ほかの `Element` を作る関数と同じく UI スレッドで呼ぶ（§2.12）。options の関数の欄（`DayDisabled`、`Day`、`Message` など）も、部品が UI スレッドで呼ぶ。`DateRange`・`CalendarDayState`・`DateInputProblem` は不変の値で、どのスレッドからも読める
+- **多重定義:** `Calendar(null)` は、4 つの形のどれにも当たり、コンパイラがあいまいとする（CS0121）。options だけを渡す時は `Calendar(options: o)` と名前で書く。`CalendarDatePicker` も、値の型で 2 つの形を選ぶ
+- **options と見た目の record の `ToString`（推奨（オーナーの確認待ち））:** Primitives の options の record（上の 5 つ）は、コンパイラが作る `ToString` のまま書き、手で書くか、まとめて落とす仕組みにするかは、今ある `MenuOptions`・`DialogOptions`・`TooltipOptions`・`SelectOptions` と一緒に行 TH3（Issue #1004）で決める。行 TH2 の規則（§13.2「値の型の文字列」）は、決めた 15 の型だけに当てたものである。テーマの見た目の record（下の `CalendarStyle`・`PickerStyle`）は、同じテーマの `ButtonStyle` が行 TH2 の 15 の型に入っているので、それと同じく `ToString` を手で書き、型の名前を返す
+
+**Calendar:**
+
+- **4 つの形（1 巡目でオーナーが決定）:** 選択のモードごとに関数を分ける。13 巡目の「選択のモードは 1 つの部品が持つ」は、この多重定義の組を 1 つの部品と読む。値の型がモードごとに決まり、Select・Slider と同じく型の付いた両方向のシグナルになる。Avalonia と WinUI は、1 つの型に列挙のモードと `SelectedDates` の集まりを持つ（Avalonia の `SelectionMode` は `Calendar.cs` 438 行目、`SelectedDates` は 658 行目）。1 日の形は、選んでいない時に `null` である。飛び飛びの複数の日の値は、行 B4 の選択の形と同じくキーの集合（`IReadOnlySet<DateOnly>`）で、選ぶたびに部品が新しい集合を書く
+- **見せる月（1 巡目でオーナーが決定）:** `DisplayMonth` を渡すと、見せる月をアプリのシグナルで持てる（Avalonia の `DisplayDate`、`Calendar.cs` 757 行目）。行 SC1 の予定表の「見えている範囲を渡す」形と同じ向きである。細部は推奨（オーナーの確認待ち）である。部品は 1 日の日付を書き、アプリが書いた日の日は見ない。`Min` と `Max` の外の月を書いたら、近い方の端の月を見せる。`null` なら部品が持ち、最初は選ばれた日（範囲は始まり、複数の日は一番前の日）の月、選ばれていなければ今日の月を見せる
+- **日のセル（1 巡目でオーナーが決定）:** `Day` は日と状態を受けて、セルの中身を返す。状態（今日、週末、月の外、使えない、選ばれた、範囲の始まり・中・終わり）は `CalendarDayState` のビットで、割り当てずに渡す。WinUI の日ごとの色の帯（`SetDensityColors`）や、行 SC1 の「予定のある日」の印は、アプリがこの関数で描く。テーマが既定の中身を渡し、Primitives の既定は日の数字（スケルトン `"d"`）だけである。状態が変わった時にセルを作り直すか、作ったセルの値だけを替えるかは、スパイク S6 で決める
+- **使える日の範囲と使えない日（1 巡目でオーナーが決定）:** 最小と最大の日は `DateOnly` で、既定は今日の 100 年前と 100 年後である。WinUI の CalendarView と同じで、learn.microsoft.com の手引き「Calendar view」は "By default, the minimum date shown in the calendar view is 100 years prior to the current date, and the maximum date shown is 100 years past the current date." と書く（`MinDate`・`MaxDate` のプロパティの頁は既定を書かない）。「今日」は窓の時計で読む。範囲を持たないと、`y` が 1 つのロケールで打った `11/14/26` が 26 年として通り、「範囲の外として伝える」（§4.11「年の読み方」）が効かない。使えない日は述語 `Func<DateOnly, bool>?` で受ける（Flutter の `selectableDayPredicate` と同じ形）。Avalonia は範囲の集まりの `BlackoutDates` で受ける（`Calendar.cs` 900 行目）。述語がシグナルを読んだら、そのシグナルが変わった時に格子を作り直す。`Min` が `Max` より後なら、部品の関数が `ArgumentException` を投げる
+  - 推奨（オーナーの確認待ち）: 既定を表す形として `Min` と `Max` を `DateOnly?` にし、`null` を「今日の ±100 年」とする。1 巡目の答えは「`DateOnly?` ではなく `DateOnly`」だった。しかし、record の欄は窓の時計を知らないので、`DateOnly` のままでは既定を値で書けない。`default(DateOnly)`（1 年 1 月 1 日）を「未設定」と読む形は、1 年 1 月 1 日を本当の最小にしたいアプリが書けない。必須の引数にする形（Flutter の `firstDate`・`lastDate`）は、既定を持たないことになり、1 巡目の「既定は今日の ±100 年」と合わない
+  - 推奨（オーナーの確認待ち）: `Min` と `Max` の端のキーと押下。格子のフォーカスは `Min`〜`Max` の外へ動かさず、矢印・PageUp・PageDown・Home・End は、行き先が外なら端の日（`Min` か `Max`）で止まる。`Min` の月では前のボタンを、`Max` の月では次のボタンを Disabled にする。年と 10 年の表示も同じく、範囲の外の月と年のセルは押せない（`IsDisabled`）。比べた上流のこのふるまいは読んでいない
+  - 範囲を作る時と、打った範囲を確かめる時は、範囲の中の日ごとに述語を呼ぶ。最も長い範囲は ±100 年の約 73,000 日（$200 \times 365.2425 \approx 73{,}049$）で、その回数の時間をスパイク S1 で測る
+- **今日:** 窓の `TimeProvider` で読み、次の深夜にタイマーで読み直す（13 巡目）。Tooltip のタイマー（上の「出るまで」）と同じく、待つ間はフレームを回さない。ヘッドレスでは `TestTime` で進む
+  - 推奨（オーナーの確認待ち）: 今日は `TimeProvider.GetLocalNow()` の日付である。次の深夜までの長さは、読んだ時の `LocalTimeZone` で求める。タイマーが来たら日付を読み直し、まだ変わっていなければ（時計を戻した時、時間帯や夏時間が変わった時）次の深夜を求め直してタイマーを置き直す。窓が活性になった時（§7「ウィンドウの活性化」）にも読み直す。非活性の間の時計の跳びと時間帯の変更は、これで次に使う時に直る。OS の時刻と時間帯の変更の知らせ（Windows の `WM_TIMECHANGE`）は読まない。読むなら行 PL1 の OS の設定（§6.0 の `IPlatformSettings`）に足すことになる
+  - `TimeProvider` を読む Primitive は今は無く、Calendar が初めてである。`TestTime` の時間帯は UTC だけなので（`src/XylemUI.Testing/TestTime.cs` 50 行目）、夏時間の日を越えるテストは、`LocalTimeZone` を上書きしたテストの中の `TimeProvider` で行う。Linux と macOS の `TimeZoneInfo.Local` が `InvariantGlobalization` の下で読めるかは、行 SC1 の同じ前提として、そこで確かめる
+- **格子（13 巡目）:** 月の格子は、曜日の見出しと常に 6 週である（Avalonia の `Calendar.cs` 231〜232 行目の 7 行と 7 列）。月の外の日は見せるが押せない。週の始まりはロケールの既定（`LocaleData.FirstDayOfWeek`）で、`FirstDayOfWeek` で上書きできる。週の番号は `ShowWeekNumbers` で出し、`LocaleData.WeekOfYear` で数える。週末は `LocaleData.WeekendStart` と `WeekendEnd` から決める
+- **表示（13 巡目）:** 月・年・10 年の 3 つの表示を持ち、見出しのボタンを押すと上の表示へ移る。前と次のボタンは、月の表示では 1 か月、年の表示では 1 年、10 年の表示では 10 年動く
+  - 推奨（オーナーの確認待ち）: 年の表示は 12 か月を 4 列 3 段、10 年の表示は 10 年と前後の 1 年の 12 年を 4 列 3 段に並べる（Avalonia の `Calendar.cs` 233〜234 行目の `RowsPerYear = 3`・`ColumnsPerYear = 4`）。WinUI は 4×4 で、前後の年の月も見せる。前後の年（10 年の表示の端の 2 つ）は、月の外の日と同じく見せるが押せない（`IsOutsideMonth`）。年と 10 年の表示で Enter か Space を押すと、そのセルの下の表示へ移る（Avalonia の `ProcessEnterKey`、`Calendar.cs` 1965〜1983 行目）
+- **範囲の作り方（13 巡目）:** 始まりを押してから終わりを押す形と、Shift＋押す・Shift＋矢印で作る。使えない日をまたぐ範囲は拒み、押した日から作り直す。終わりが始まりより前なら入れ替える
+  - 推奨（オーナーの確認待ち）: 始まりを押した時に `DateRange(d, d)` を書き、部品は次の押下を終わりとして待つ。終わりを押した時に範囲を書く。CalendarDatePicker の範囲は、ここで閉じる。始まりだけの間に Esc で閉じた時は、`DateRange(d, d)` を残す。Flutter の `showDateRangePicker` は始まりより前を押すと範囲を捨てて新しい始まりにするが、13 巡目は入れ替えると決めた
+- **使えない日とフォーカス（13 巡目）:** 使えない日にもフォーカスは止まり、月の端を越えると次の月へ動く。Flutter と Fluent UI React v9 は矢印で使えない日を飛ばし（Flutter の `_nextDateInDirection`、Fluent の `CalendarGridDayCell`）、APG の例には使えない日が無い。XylemUI は止めるので、読み上げで使えない日の位置も分かる
+  - 作り方: 使えない日のセルは、行 B1 が勧める `.FocusableWhenDisabled()`（§13.1「ボタンの組」の「使えないがフォーカスできる」）を付けた Disabled のノードにする。§7「Disabled（K1b）」は、Disabled のノードはフォーカスできないとする。a11y の Disabled も疑似状態の Disabled から読む（§4.4.1 の `AccessibilityInfo.States` の注。`SemanticsStates` に Disabled は無い）ので、Disabled にせず見た目だけを替える形では、a11y に Disabled が出ない。この印が無いと、13 巡目の決定のとおりには作れない。矢印などの格子のキーは、セルでなく祖先の格子のノードのハンドラが受ける。B1 の印は、付けたノード自身のクリックとキーのハンドラを呼ばないが、フォーカスがそのノードにある時のキーは、Disabled でない祖先のハンドラへ届くことを求める（行 B1 の実装の 1 つ目で、この場合のテストを足す）
+  - 推奨（オーナーの確認待ち）: 行 B1 でオーナーが `.FocusableWhenDisabled()` を採らなかったら、Flutter と Fluent UI React v9 と同じく、矢印で使えない日を飛ばす形に替えるかを、行 B12 の決定の直しとしてオーナーに問い直す。どちらになっても、Tab の印が要るので、行 B12 の実装の 1 つ目（Calendar）は行 B1 の実装の 1 つ目の後に入れる
+
+格子のキー（月の表示。年と 10 年の表示は右の列）。矢印はフォーカスだけを動かし、選択は変えない（13 巡目。APG と Flutter。Avalonia は矢印で選択も動かす、`Calendar.cs` 1844〜1845 行目）。
+
+| キー | 月の表示 | 年と 10 年の表示 |
+| --- | --- | --- |
+| 左右 | 前と次の日。月の端を越えると隣の月を見せる | 前と次の月か年 |
+| 上下 | 前と次の週の同じ曜日 | 4 つ前と 4 つ後（1 段上と下） |
+| Shift＋矢印 | 範囲のモードでは、動かした先の日までを範囲にする（13 巡目）。ほかのモードでは矢印と同じ | 矢印と同じ |
+| Home・End | 推奨: 今の週の最初と最後の日（APG）。Avalonia は月の 1 日と月末（`ProcessHomeKey`・`ProcessEndKey`、`Calendar.cs` 1984〜2031 行目） | 推奨: 年の表示は 1 月と 12 月、10 年の表示は 10 年の最初と最後の年（Avalonia、`Calendar.cs` 1995〜2006・2032〜2043 行目） |
+| Shift＋Home・End | 推奨: 範囲のモードでは週の端までを範囲にする（Shift＋矢印と同じ規則）。ほかのモードでは Home・End と同じ | Home・End と同じ |
+| PageUp・PageDown | 前と次の月の同じ日。無ければその月の末日（APG） | 前と次の年か 10 年 |
+| Shift＋PageUp・PageDown | 前と次の年の同じ日（13 巡目）。推奨: 範囲のモードでも年を動かし、範囲は広げない（APG）。Avalonia は Shift ありで選択を 1 か月動かして範囲を広げる（`ProcessPageDownKey`、`Calendar.cs` 2046〜2074 行目） | PageUp・PageDown と同じ |
+| Ctrl＋Up・Down | 上の表示へ移る。月の表示の Ctrl＋Down は何もしない（13 巡目） | Ctrl＋Up で上、Ctrl＋Down で下の表示へ |
+| Enter・Space | 1 日は選ぶ。範囲は始まりか終わりにする。複数の日は入れるか外す（13 巡目）。推奨: なしのモードと使えない日では何もせず、処理済みにせず先へ流す | 下の表示へ移る（推奨。上の「表示」） |
+| Shift＋Enter・Space | 推奨: 範囲のモードでは、範囲の始まりからフォーカスの日までを範囲にする（Shift＋押すと同じ）。ほかのモードでは Enter・Space と同じ | Enter・Space と同じ |
+| Ctrl＋Home・End | 推奨: 扱わない（APG の表に無い）。先へ流す | 同じ |
+| Tab | 格子で 1 回だけ止まる（13 巡目。行 B1 の印）。推奨: 格子に入る時は、選ばれた日、無ければ今日、それも見せる月に無ければ月の 1 日にフォーカスする | 同じ |
+
+- **右から左:** 左右の入れ替えは、行 B2a と同じく行 P03b まで扱わない
+- **a11y（13 巡目）:** 格子は役 Grid、週は Row、日は GridCell、曜日の見出しは ColumnHeader で出す（行 AX1）。UIA の Grid のパターンと、選ばれた項目が空になる問題は行 AX2 で解く
+  - 推奨（オーナーの確認待ち）: 日のセルの名前は、日の数を先に置き、その後に曜日まで入れた日付の全体（スケルトン `"yMMMMEEEEd"`、41 個の中にある）を続ける。格子の中を動くたびに、変わる日の数が最初に読まれる。Flutter は日の数を先に置き、その後に日付の全体を続ける（`calendar_date_picker.dart` 1286〜1303 行目の `'${formatDecimal(day)}, ${formatFullDate}$suffix'`。日の数を最初に読ませるというコメントがある。PR #1003 のレビューが読んだ。読み直していないので要確認）。Fluent UI React v9 の名前も「5, March, 2025」の形で、日の数が先である。2 つをつなぐ並びと区切りは、行 LC4 の文言（日の数と日付の 2 つの差し込み）にし、訳がロケールに合わせる。Flutter の区切りは、どのロケールでも `", "` である。選ばれた日は `Selected`、使えない日と月の外の日は Disabled にし、範囲と複数の日のモードでは格子を `Multiselectable` にする
+  - 推奨（オーナーの確認待ち）: 今日は、Flutter の `currentDateLabel` と同じく名前の後ろに行 LC4 の文言「今日」を足す。AccessKit は `aria_current` の `Date` を UIA の AriaProperties の `current=date` に出す（`adapters/windows/src/node.rs` 466〜478 行目）が、XylemUI の `AccessibilityInfo` には無い。名前に足せば今の木で伝わるので、§4.4.1「AX1 で足す形」の「公開の列挙型を行ごとに足さない」の例外（行 B1 の `Checkable`、§4.4.1「行の例外」）には当たらない。どちらが読まれるかをスパイク S4 で比べる。同梱の accesskit-c は `accesskit_node_set_aria_current` を持ち、値に DATE がある（`include/accesskit.h` 2193 行目と 157〜163 行目。ロードマップの行 B5 の文が 0.23.1 で読んだ）ので、上流の変更は要らない。行 B5 は「今のページ」（`current=page`）のために、この値を公開の `AccessibilityInfo` に足すと書いている（ロードマップの行 B5）。S4 で `aria-current` が要ると分かったら、行 B5 が足す形の値 DATE を使い、行 B12 では別の公開の型を足さない。行 B12 が B5 より先に入るなら、B5 の形を先に決めるかをオーナーに問う
+  - 推奨（オーナーの確認待ち）: 格子の名前は、見せる月の見出しの文字（スケルトン `"yMMMM"`）にする。AX1 には labelled-by の口が無いので、名前を直接書く。月の見出しの節は polite のライブリージョンにし（APG と同じ。Flutter は `SemanticsService.sendAnnouncement` で読ませる）、月が変わった時に読ませる。読まれるかはスパイク S4 で確かめる。曜日の見出しは短い名前を見せ、a11y の名前は広い名前にする（APG の `abbr`）
+
+**CalendarDatePicker:**
+
+- **欄（13 巡目）:** 欄の文字は、Enter とフォーカスが離れた時に行 LC2 の解析（`DateFormatter.TryParse`、`"yMd"`）にかける。読めない文字は残したまま Invalid にし、範囲の外の日と使えない日も丸めずに Invalid にする（行 B9 のフォームの枠）。閉じた時の欄は、1 日なら `"yMd"` の書式で値を書く
+  - 推奨（オーナーの確認待ち）: 打てる形を既定にし、`AllowTextInput = false` で打てない形も持つ。WinUI の CalendarDatePicker は打てず、Fluent UI React v9 の DatePicker は `allowTextInput` の既定が false である。13 巡目は文字を解析すると決めたので、既定は打てる形にする
+- **開閉（13 巡目）:** Alt＋Down と F4 で開く（Select と同じ）。1 日を選んだ時と、範囲の終わりを選んだ時に閉じる。Avalonia は Ctrl＋Down で開閉する（`src/Avalonia.Controls/CalendarDatePicker/CalendarDatePicker.cs` 796〜817 行目）
+  - 推奨（オーナーの確認待ち）: 残りの入り方と出方。開くボタンの押下でも開く。Esc、Alt＋Up、開いている時の F4、開くボタンの押下でも閉じる。ポップアップは §7.3 のモーダルでないポップアップなので、外の押下、窓が非活性になった時、アンカーの祖先のスクロールで閉じる（§7.3「閉じ方」の「メニュー」と「ほかの閉じる時機」）。ほかのポップアップかモーダルのダイアログが開いた時も閉じる（§7.3「入れ子」の兄弟の規則）。フォーカスがポップアップと欄の外へ移った時（Tab で出た時を含む）も閉じる。アプリが値を書いた時は閉じない。選んで閉じた時と Esc・Alt＋Up・F4 で閉じた時は欄にフォーカスを戻し、外の押下とフォーカスが外へ移った時は戻さない（押した先か移った先にフォーカスがある）。ポップアップの中の Tab は、前と次のボタン、見出しのボタン、格子の順に止まり、最後の後の Tab でポップアップを出て閉じる。APG の「Date Picker Dialog」は、ダイアログの中で Tab を回す（最後の後は最初へ戻る）。XylemUI はポップアップをモーダルにしないので（下の「ポップアップの a11y」）、回さない
+- **開いた時のフォーカス（1 巡目でオーナーが決定）:** 開くと格子にフォーカスを移す（APG。Avalonia も開く時に `_calendar.Focus()` を呼ぶ、`CalendarDatePicker.cs` 693〜696 行目）。行 PP1 を待たない。Esc で閉じて欄に戻す。打ち直すには閉じる。Fluent UI React v9 は `disableAutoFocus` の既定が true で、フォーカスを欄に残す
+- **誤り（1 巡目でオーナーが決定）:** 誤りは 4 つの種類（読めない、範囲の外、使えない日、空）の列挙で出し、アプリが文を替えられる。範囲の外の文は、読めた日を 4 桁の年で入れる（作り方は下の推奨）。Fluent UI React v9 の `DatePickerErrorType` は 3 つ（`invalid-input`・`out-of-bounds`・`required-input`）、Flutter は 2 つ（`invalidDateFormatLabel`・`dateOutOfRangeLabel`）で、どちらも読んだ年を見せない。`y` が 1 つの読み方（§4.11「年の読み方」）では、打った `26` が 26 年に読まれたことを、年を見せないと利用者が知れない。比べた上流より詳しくする理由はこれである
+  - 推奨（オーナーの確認待ち）: 誤りの型と欄。列挙は `DateInputError`、読んだ結果は `DateInputProblem` である。部品は options の `Problem` に誤りを書き、行 B9 のフォームの枠に Invalid と文を渡す。空は `Required` の時だけ誤り `Empty` にする。文は `Message` があればそれで、無ければ行 LC4 の文言で作る
+  - 推奨（オーナーの確認待ち）: 4 桁の年の文の作り方。今の書式は 4 桁の年を書けない。`DateFormatter` は `y` の欄を、パターンの欄の文字の数を最小の桁として書く（`src/XylemUI.Core/Localization/DateFormatter.cs` 585〜587 行目の `WriteNumber(ref writer, clock.Year, length)`）。`"yMd"` のパターンは `y` が 1 つなので（§4.11「年の読み方」）、26 年は「26」になり、`en` の 26 年 11 月 14 日は「11/14/26」である。行 LC3 の日付の差し込みは 41 のスケルトンだけを受け、任意のパターン（Flutter の `isCustomDateFormat`）はエラーにする（§4.11「日付の書式」）。そこで、行 LC2 の `DateFormatter` に `WithMinimumYearDigits(int digits)` を足す（§4.11 の `DateFormatter` の型）。返す書式は、もとの書式と同じパターンと表を持ち、`y` の欄だけを少なくとも `digits` 桁で書く。足りない桁はロケールの 0 の数字で埋める（数の欄は、ほかの欄もロケールの 0 から書く。同じファイルの 844〜847 行目）。UTS #35 第 4 部の欄の表で、`yyyy` が 2 年を「0002」と書くのと同じ桁の埋め方である（この直しの書き手は表を読み直していない）。解析は変わらず、数字をあるだけ読む
+  - 部品は、作る時（とロケールが変わった時）に `"yMd"` の書式から 4 桁の書式を作り、誤りが変わった時だけ、読めた日と `Min`・`Max` をその書式で書く。フレームの経路では作らない。行 LC4 の範囲の外の文は、日付の差し込みでなく、部品が書いた 3 つの文字（日、最小、最大）の `string` の差し込みにする。日付の並び・区切り・数字はロケールの `"yMd"` のとおりで、`ja` は「0026/11/14 は範囲（1926/11/29〜2126/11/29）の外です」、`en` の日付は「11/14/0026」の並びになる。文の言い回しと範囲の両端のつなぎ方は、行 LC4 の訳が決める
+  - 採らない案: スケルトン `"yyyyMd"` を受ける形（Flutter の 41 個の外になり、行 LC3 の差し込みが受ける名前と、表の生成器の規則が変わる）。部品が年だけを別の文字で書く形（日付の中の年の位置と区切りが、ロケールのパターンと合わない）
+  - 推奨（オーナーの確認待ち）: 範囲の欄（CalendarDatePicker の範囲と `DateTimeRangeField`）の「終わりが始まりより前」を、5 つ目の種類 `EndBeforeStart` にする。1 巡目は日付と時刻の範囲でこれを Invalid と決めたが、4 つの種類のどれにも当たらない。Flutter も範囲の誤りを別の文（`invalidDateRangeLabel`）にする
+- **欄の見本:** 推奨（オーナーの確認待ち）。空の欄に見せる書式の見本（「yyyy/mm/dd」の類）は、CLDR の `"yMd"` のパターンから組み立て、並びと区切りをロケールのとおりにする。年・月・日の字は行 LC4 の文言にする。Flutter の `dateHelpText` は訳の値の 1 つの文で、WinUI の DatePicker は欄の名前（年・月・日）を見せる。CLDR の `dateFields` は行 LC2 に入っていないので使わない
+- **範囲の画面:** 推奨（オーナーの確認待ち）。並べる月の数は `CalendarOptions.MonthCount`（既定 1、1〜3）で選ぶ。閉じた欄は、文字を打てるように始まりと終わりの 2 つの欄にする（Flutter の範囲の文字の入力と同じ）。行 LC2 の期間の書式（§4.11「期間の書式」）は、`AllowTextInput = false` の時の読むだけの表示に使う
+- **a11y（推奨（オーナーの確認待ち））:** 使う役と状態は、どれも §4.4.1 にある（行 AX1 で入った Dialog・Button・Edit・Grid と、Selected・Expandable・Expanded）。足すものは無い
+  - 欄は今の文字の欄（役 Edit）で、行 B9 のフォームの枠から Invalid と誤りの文を受ける。`AllowTextInput = false` の欄は `ReadOnly` の Edit にし、押下でも開く
+  - 開くボタンは役 Button で、名前は行 LC4 の「カレンダーを開く」（下の「文言」）。開閉は Expandable と Expanded で出す。ボタンがポップアップのアンカーなら、疑似状態 `Open` から出る（§4.4.1「開閉できるアンカー」）。アンカーを欄と開くボタンの並びにする時は、部品がボタンに `SemanticsStates.Expandable` と `Expanded` を書き、`OnExpand`・`OnCollapse` で開閉を受ける
+  - ポップアップの根は役 Dialog で、名前は行 LC4 の「日付を選ぶ」（Flutter の `datePickerHelpText` と同じ意味）である。`Modal` は付けない。§7.3 のモーダルでないポップアップで、外の押下は後ろに届き、後ろの部品も使えるので、Modal と書くと、支援技術に後ろが使えないと伝えることになる。APG の「Date Picker Dialog」はダイアログをモーダルにする点が違う
+  - 中の前と次のボタンと見出しのボタンは役 Button で、名前は行 LC4 の「前の月」「次の月」「年を選ぶ」の類（表示ごと）である。格子は上の Calendar の a11y のまま
+
+**DatePicker と TimePicker（回る列）:**
+
+- **列（1 巡目でオーナーが決定）:** ポップアップの中の回る列にする（13 巡目。列は `VirtualFor` と `VirtualListState.ScrollToIndex` で作る）。月・日・時・分・午前午後の列は端で回り（ループ）、年の列は回らない。年の列は `Min` と `Max` の範囲の年だけを並べるので、回すと 2126 年の次が 1926 年になる。WinUI の文書（手引き「Date picker」「Time picker」）は列が回るかを書いていない。1 巡目は「WinUI と同じ」という前提で決めたが、その前提は確かめられていない。Avalonia は列ごとの `ShouldLoop`（`DateTimePickerPanel.cs` 48〜49・113〜117 行目）を持ち、テーマの XAML で列ごとに立てる。PR #1003 のレビューが Avalonia 12.1.4 の `src/Avalonia.Themes.Fluent/Controls/DatePicker.xaml` と `TimePicker.xaml` を読み、月（180 行目）・日（191 行目）・時（221 行目）・分（233 行目）・秒（245 行目）が `ShouldLoop="True"`、年（202 行目）と午前午後（257 行目）が `False` だと報告した（手元のチェックアウトにテーマの XAML が無く、この直しの書き手は読み直していないので要確認）。Avalonia の年の列も `MinYear`〜`MaxYear` の年だけを並べ、その既定は今日の年の ±100 年なので（下の「使える範囲」）、年を回さない理由は XylemUI と同じ向きである
+  - 推奨（オーナーの確認待ち）: 秒の列（`ShowSeconds`）も回す（Avalonia と同じ）。午前午後の列は回さない（Avalonia と同じ）。2 つの行の列を回すと、上と下に同じ 2 つの名前が繰り返して並び、列を見ても端が分からない。これは 1 巡目の「年のほかはループ」を、午前午後の列で直すことになる。区切られた欄の午前午後の区切り（下の「キーと文字」）は、上下キーで 2 つを入れ替える
+  - 推奨（オーナーの確認待ち）: 日の列は、いつも 1〜31 の 31 行で回す。存在しない日（2 月 30 日）は、確定のボタンを Disabled にする（下の「使える範囲」）。月と年の列を動かしても、日の列の長さを変えない
+  - 確定と取り消しのボタンを持つ（WinUI と Avalonia。Avalonia は `DatePickerPresenter.cs` 109〜113 行目の `_acceptButton` と `_dismissButton`）。列の順は、CLDR の `"yMd"` と `"jm"` のパターンの欄の順で決める（`ko` では午前午後が時の前に来る）。Avalonia は .NET の `ShortDatePattern` の中の `m`・`y`・`d` の位置で決める（`DatePicker.cs` 328〜376 行目）。ループの作り方は、スパイク S2 で決める。Avalonia は、ループする列に項目の 100 倍の高さを取り、その 50 周目から始める（`DateTimePickerPanel.cs` 442・446 行目）
+- **列の書式:** 書式は行 LC2 のスケルトンで書き、.NET の書式の文字列は使わない（13 巡目）。日の列は `"d"`、年の列は `"y"` で、月の列は `MonthSkeleton` で選ぶ
+  - 推奨（オーナーの確認待ち）: 1 巡目の「列の書式は 41 個のスケルトンから選ぶ引数にする」を、月の列だけの引数と読む。41 個のうち日だけの欄を持つのは `"d"`、年だけの欄を持つのは `"y"` だけなので、日と年の列に引数を置いても選べるものが無い。WinUI の `DayFormat` のように曜日を足す形（「5 (水)」）は、41 個のスケルトンに無い
+- **キー:** 推奨（オーナーの確認待ち）。列の中で上下キーは 1 つ、PageUp・PageDown は 4 つ動かす（Avalonia の `DateTimePickerPanel.cs` 365〜387 行目）。ループしない列は端で止まる。左右キーと Tab で列を移る。Enter で確定し、Esc で取り消して閉じる（Avalonia の `DatePickerPresenter.cs` 342〜366 行目。Avalonia の Tab はポップアップの中の次のものへ移る）
+- **開閉:** 推奨（オーナーの確認待ち）。開くのは、欄の押下、Enter・Space（DatePicker）、Alt＋Down と F4 である。閉じるのは、確定、取り消し、Esc、外の押下、フォーカスが外へ移った時、ほかのポップアップかモーダルのダイアログが開いた時で、確定のほかは値を変えない。確定と取り消しと Esc は欄にフォーカスを戻す。開くと、今の値の行（値が無ければ今日か今の時刻）を列の真ん中に置き、最初の列にフォーカスする
+- **使える範囲:** DatePicker の `Min`・`Max` は Calendar と同じ既定（今日の ±100 年）で、年の列はその範囲の年だけを並べる（WinUI の手引き「Date picker」は "By default, `MinYear` is set to 100 years prior to the current date and `MaxYear` is set to 100 years past the current date." と書く。Avalonia の `MaxYear`・`MinYear` は、プロパティの既定が `DateTimeOffset.MaxValue` と `MinValue` だが（`DatePicker.cs` 45〜46・51〜52 行目）、コンストラクターが今日の年の 100 年前の 1 月 1 日と 100 年後の 12 月 31 日を入れる（同じファイルの 116〜118 行目）。Avalonia は年の単位で、XylemUI は今日の日付から数える）。月と日の列の組み合わせで範囲の外になった日と存在しない日（2 月 30 日）は、確定の時に範囲の端か月末に寄せず、確定のボタンを Disabled にする。推奨（オーナーの確認待ち）。WinUI と Avalonia のふるまいは読んでいない
+- **TimePicker（1 巡目でオーナーが決定）:** 時刻だけの区切られた欄（下の「区切られた欄」）を持ち、打てて、回る列のポップアップも開ける。引数は分の刻み（`MinuteIncrement`）、秒の有無（`ShowSeconds`）、12 時間か 24 時間か（`Use24HourFormat`。`null` は `Localization.Use24HourFormat` と §4.11「12 時間か 24 時間か」の規則）である。分の刻みが 1〜59 の外なら、Avalonia と同じく `ArgumentOutOfRangeException` を投げる（`TimePicker.cs` 115〜118 行目）。時の列は、12 時間なら 1〜12、24 時間なら 0〜23 である（Avalonia の `TimePickerPresenter.cs` 284〜286 行目）。推奨（オーナーの確認待ち）: 分の列は刻みの倍数だけを並べ、欄に打った分は刻みに丸めない（13 巡目の「丸めない」に合わせる）。WinUI は秒を持たず、Avalonia は `UseSeconds` で持つ（`TimePicker.cs` 70 行目）
+- **a11y（推奨（オーナーの確認待ち））:** 使う役と状態は、どれも §4.4.1 にある（Dialog・Button・ListBox・ListBoxItem と、Selected・Expandable・Expanded）
+  - DatePicker の欄は、押すと開くボタン（役 Button）である。名前は行 B9 のフォームの枠のラベル（labelled-by）で、ラベルが無ければ中身の値の文字のたたみである。値の文字は `AccessibilityInfo.Value` にも書く。役 Button の節の値を Narrator と NVDA がどう読むかは、スパイク S4 で確かめる。開閉は、欄がポップアップのアンカーなので、疑似状態 `Open` から Expandable と Expanded で出る
+  - TimePicker の欄は、下の「区切られた欄」の a11y（スパイク S3 で決める形）に、開閉の Expandable と Expanded を足したものである。アンカーでない節に付ける時は、部品が `SemanticsStates.Expandable`・`Expanded` を書き、`OnExpand`・`OnCollapse` で開閉を受ける
+  - ポップアップの根は役 Dialog で、名前は行 LC4 の「日付を選ぶ」と「時刻を選ぶ」（Flutter の `datePickerHelpText`・`timePickerDialHelpText` と同じ意味）である。`Modal` は付けない（上の CalendarDatePicker の a11y と同じ理由）
+  - 列は役 ListBox で、名前は行 LC4 の列の名前（年・月・日・時・分・秒・午前午後。下の「文言」）である。行は ListBoxItem で、今の値の行に `Selected` を付ける。列は `VirtualFor` で作るので、仮想化した並びの既定の役 List と ListItem（§4.4.1「部品の既定の役」）を、部品が `.Accessible` の役で ListBox と ListBoxItem に替える。UIA の SelectionItem は List の子に付かないためである（§4.4.1「選択」）。行の `PositionInSet` と列の `SizeOfSet` は、ループする列でも 1 周の中の位置と項目の数（月なら 1〜12 と 12）を部品が書き、100 周の高さの中の番号（上の「列」）を出さない
+  - 確定と取り消しのボタンは役 Button で、名前は行 LC4 の「確定」「取り消し」（Flutter の `okButtonLabel`・`cancelButtonLabel`）である。確定のボタンは、範囲の外か存在しない日の組み合わせで Disabled になる（上の「使える範囲」）
+  - 採らない案: 列を役 SpinButton にする形。SpinButton は UIA の RangeValue（数の値）を持つ役で（§4.4.1 の役の表）、月の名前の列の値が数として出る。ListBox なら、行の名前（「11 月」）がそのまま読まれ、Select の一覧と同じ役になる
+
+**区切られた欄（`DateTimeField`、その範囲、TimePicker の欄）:**
+
+- **形（13 巡目）:** 行 LC2 のつなぐ書式（`DateFormatter.FromSkeletons`、`"yMd"` と `"jm"`、秒は `"jms"`）の欄ごとに区切りを作る（Qt の `QDateTimeEdit`、Windows Forms の `DateTimePicker`）。区切りの間の文字（区切りの字、空白、「年」の字）は、パターンの文字そのものを見せる
+- **a11y（スパイクの後で決めることは、1 巡目でオーナーが決定）:** §4.4.1 の役の表は DateInput・TimeInput・DateTimeInput を「子なし」の役にした（UIA の Edit で、Value と SetValue を持つ）。13 巡目は区切りごとに役 SpinButton を持つと決めた。この 2 つは両立しない。どちらにするかは、スパイク S3 で Narrator と NVDA の読み上げを確かめてから決める。比べる形は、(a) 欄全体を Group にして区切りを SpinButton の子にする、(b) 欄全体を DateTimeInput 1 つにして区切りを a11y に出さない、(c) §4.4.1 を直して DateInput の役に SpinButton の子を持たせる、の 3 つである。AccessKit は DateInput 系を UIA の Edit（`adapters/windows/src/node.rs` 79〜91 行目）に、SpinButton を Spinner（192 行目）に出す。決めた形は §4.4.1 の表と、この節に書く
+- **キーと文字:** 推奨（オーナーの確認待ち）。Windows Forms と同じく、左右キーで区切りを移り、Tab は欄を出る。区切りは行 B1 の印で Tab では止まらず、欄全体が 1 回だけ止まる。上下キーで区切りの値を 1 つ増減し、端で回る（月・日・時・分・秒・午前午後。年は回らない）。数字を打つと区切りに入り、区切りの桁が埋まるか、次の数字がその区切りに入らなくなった時に次の区切りへ移る。Backspace と Delete は区切りを空にする。空の区切りは許し、どれかが空の欄は `Unreadable`、全部が空の欄は空（`Required` の時は `Empty`）にする。午前午後の区切りは、`DateNames.DayPeriod` の名前の最初の文字（`en` の `a`・`p`）でも選べる。値は、どの区切りかが変わった時でなく、Enter とフォーカスが欄を離れた時に確定する（CalendarDatePicker と同じ）。Qt の `QDateTimeEdit` のキーは読んでいない
+- **文字の解析の使い所:** 推奨（オーナーの確認待ち）。区切られた欄は、打鍵を区切りごとに受け、文字の解析を通さない。行 LC2 の日時の文字の解析（`TryParse(DateTime)`、§4.11「日時の文字の解析」）は、欄全体の文字を受ける 2 つの道で使う。貼り付け（Ctrl+V）の文字と、a11y の SetValue の文字（スパイク S3 で、欄全体を Edit の DateTimeInput にする (b) か (c) に決めた時。§4.4.1 の役の表は DateInput 系に SetValue を持たせる）である。`DateTimeField` は `TryParse(DateTime)`、TimePicker の欄は `"jm"` の書式の時刻の解析を使う。時刻だけの解析は行 LC2 に無いので、`DateFormatter` に `TryParse(ReadOnlySpan<char>, out TimeOnly)`（`"jm"` と `"jms"` の書式だけ。ほかは `InvalidOperationException`、確保しない）を足すことを勧める。`DateOnly` と `DateTime` の解析と同じ厳しい読み方である。ほかの案は、TimePicker の欄で貼り付けと SetValue を受けない形で、欄全体の文字を受ける道が `DateTimeField` と TimePicker で違うことになる。読めない文字は欄を変えずに `Unreadable` にする
+- **IME:** 推奨（オーナーの確認待ち）。欄を IME の相手（TextField）にしない。IME が on の時の全角の数字のキーも、数字として受ける（行 LC2 の解析も全角の数字を読む、§4.11「短い日付の解析」）。TSF の入力の種類を数字にした時のふるまいを、スパイク S5 で確かめる
+- **日付と時刻の範囲（1 巡目でオーナーが決定）:** `DateTimeRangeField` は、始まりと終わりの 2 つの区切られた欄を並べる。終わりが始まりより前なら、終わりの欄を Invalid にする（上の問いの `EndBeforeStart`）。入れ替えはしない
+- **範囲:** 推奨（オーナーの確認待ち）。`DateTimeFieldOptions.Min`・`Max` は日付の範囲（`DateOnly?`、既定は Calendar と同じ今日の ±100 年）で、時刻の下限と上限は持たない。範囲の外の誤りは、`y` が 1 つの読み方で年を読み違えたことを伝えるためのもので（§4.11「年の読み方」）、日付で足りる。時刻の範囲（営業時間など）は、アプリの検証として行 B9 のフォームの枠の誤りで出す。ほかの案は `DateTime?` の範囲で、`DateInputProblem` に読めた日時の欄が要る。Qt の `QDateTimeEdit` と Windows Forms の `DateTimePicker` は日時の範囲を持つ、と記憶しているが読んでいない（S7）
+- **ポップアップ:** 推奨（オーナーの確認待ち）。`DateTimeField` はポップアップを開かない。カレンダーと時刻の列で選ばせたいアプリは、CalendarDatePicker と TimePicker を並べる。Windows Forms の `DateTimePicker` はカレンダーのドロップダウンを開き、`ShowUpDown` で上下のボタンに替えられる【要確認：記憶による。Microsoft Learn の `DateTimePicker` のページを読んでから決める】
+
+**暦（1 巡目でオーナーが決定）:** グレゴリオ暦だけにする（§4.11「暦」、Avalonia、Flutter の本体、Fluent UI React v9）。和暦や仏暦のための行は、今は立てない。WinUI は `CalendarIdentifier` で Windows の暦を全部選べる。Flutter の `CalendarDelegate` のような暦を差し替える口だけを置く形は採らない。表も解析もグレゴリオ暦だけなので、口だけを置くと出す機能が半分になる（`scope.mdc`）。
+
+**文言（行 LC4 に足すもの）:** 推奨（オーナーの確認待ち）。CLDR から取るものは文言にしない。月・曜日・午前午後の名前（`DateNames`）、月と年の見出し（`"yMMMM"`）、日付の書式、期間の書式、週の始まり・週末・`minDays` である。行 LC4 のメッセージにするのは、前と次の月、前と次の年、見出しのボタン（「年を選ぶ」）、今日（セルの名前に足す）、日のセルの名前のつなぎ（日の数と日付の 2 つの差し込み）、週の番号の列の見出し、カレンダーを開くボタン、ポップアップの名前（「日付を選ぶ」「時刻を選ぶ」）、確定と取り消し、欄の見本の年・月・日の字、誤りの 5 つの文（範囲の外は、部品が 4 桁の年で書いた日・最小・最大の 3 つの `string` の差し込みを持つ）、年・月・日・時・分・秒・午前午後の列と区切りの名前である。Flutter に同じ意味の文があるのは、`previousMonthTooltip`・`nextMonthTooltip`、`currentDateLabel`、`selectYearSemanticsLabel`、`datePickerHelpText`・`timePickerDialHelpText`、`okButtonLabel`・`cancelButtonLabel`、`invalidDateFormatLabel`・`invalidDateRangeLabel`、`dateHelpText`、`timePickerHourLabel`・`timePickerMinuteLabel` である（`datePickerHelpText` と `timePickerDialHelpText` は、この直しの書き手が名前を記憶で書いたので、行 LC4 の対応表を作る時に ARB で確かめる）。ほか（前と次の年、日のセルの名前のつなぎ、週の番号の見出し、使えない日の誤り、差し込みのある範囲の外の文、年・月・日の列の名前）は英語と日本語だけになる（§4.11「部品の文言」）。範囲の外の文は差し込みを持つので、Flutter の `dateOutOfRangeLabel` とは別のキーにする。
+
+**テーマ:** 推奨（オーナーの確認待ち）。`XylemUI.Theme.Fluent` の部品は、Primitives の部品の引数に見た目の record を足した形にする（§13.2「アプリが重ねた見た目」）。セルの大きさ、列の幅と高さ、ポップアップの大きさは、WinUI の CalendarView・DatePicker・TimePicker の寸法を読んで、行 B1 と同じく手で書いた `FluentSizes` に足す。`Compact` の寸法も同じ時に読む。
+
+```csharp
+// XylemUI.Theme.Fluent の Fluent に足す。ほかの部品も、Primitives の引数に style を足した形
+public static Element Calendar(Signal<DateOnly?> selected, CalendarOptions? options = null, CalendarStyle? style = null);
+public static Element Calendar(Signal<DateRange?> selected, CalendarOptions? options = null, CalendarStyle? style = null);
+public static Element Calendar(Signal<IReadOnlySet<DateOnly>> selected, CalendarOptions? options = null, CalendarStyle? style = null);
+public static Element Calendar(CalendarOptions? options = null, CalendarStyle? style = null);
+public static Element CalendarDatePicker(Signal<DateOnly?> value, CalendarDatePickerOptions? options = null, CalendarStyle? calendarStyle = null, PickerStyle? style = null);
+public static Element CalendarDatePicker(Signal<DateRange?> value, CalendarDatePickerOptions? options = null, CalendarStyle? calendarStyle = null, PickerStyle? style = null);
+public static Element DatePicker(Signal<DateOnly?> value, DatePickerOptions? options = null, PickerStyle? style = null);
+public static Element TimePicker(Signal<TimeOnly?> value, TimePickerOptions? options = null, PickerStyle? style = null);
+public static Element DateTimeField(Signal<DateTime?> value, DateTimeFieldOptions? options = null, PickerStyle? style = null);
+public static Element DateTimeRangeField(Signal<DateTime?> start, Signal<DateTime?> end, DateTimeFieldOptions? options = null, PickerStyle? style = null);
+
+public sealed record CalendarStyle
+{
+    public Paint? Background { get; init; }
+    public Color? Foreground { get; init; }
+    public float? Radius { get; init; }          // 日のセルの角
+    public PaintStyle? Hovered { get; init; }
+    public PaintStyle? Pressed { get; init; }
+    public PaintStyle? Disabled { get; init; }
+    public PaintStyle? Today { get; init; }
+    public PaintStyle? Selected { get; init; }
+    public PaintStyle? RangeMiddle { get; init; }
+    public PaintStyle? OutsideMonth { get; init; }
+    public Color? WeekendForeground { get; init; }
+    public override string ToString();            // 型の名前。§13.2「値の型の文字列」（ButtonStyle と同じ）
+}
+
+public sealed record PickerStyle
+{
+    public Paint? Background { get; init; }       // 欄
+    public Paint? Border { get; init; }
+    public Color? Foreground { get; init; }
+    public float? Radius { get; init; }
+    public PaintStyle? Hovered { get; init; }
+    public PaintStyle? Pressed { get; init; }
+    public PaintStyle? Disabled { get; init; }
+    public Paint? PanelBackground { get; init; }  // ポップアップ
+    public PaintStyle? SelectedItem { get; init; } // 回る列の選ばれた行
+    public override string ToString();            // 型の名前
+}
+```
+
+**スパイク（実装の前に行い、結果を Issue #1002 に書く）:** どのスパイクも、それが決めることを使う実装の PR の前に行う。S1・S4・S6 は実装の 1 つ目（Calendar）の前、S3・S5 は区切られた欄の PR の前、S2 は回る列の PR の前、S7 は、読み直す主張を使う PR の前である。
+
+- **S1（使えない日の述語）:** 最も長い範囲（±100 年の約 73,000 日）で述語を日ごとに呼ぶ時間を測る。範囲を作る押下のフレームの予算（§11.3）に入るかで、述語のままにするか、範囲の集まり（Avalonia の `BlackoutDates`）も受けるかをオーナーが決める
+- **S2（回る列のループ）:** Avalonia の「100 倍の高さ」を `VirtualFor` の上に作る形と、Core に端で回る仮想の一覧を足す形を作り、スクロールのフレームの時間と割り当てを比べる。どちらで回るかを決める
+- **S3（区切られた欄の a11y）:** 上の (a)・(b)・(c) の 3 つの形で欄を作り、Narrator と NVDA が値と区切りをどう読むかを確かめる。§4.4.1 の「子なし」を直すかを決める
+- **S4（月の見出しと今日の読み上げ）:** 月の見出しの polite のライブリージョンが、AccessKit 0.35.1 の UIA で Narrator と NVDA に読まれるかを確かめる（AX1 は読み上げを確かめていない）。名前の後ろの「今日」と、`aria-current=date` の読まれ方も同じ時に比べる。ライブリージョンのままにするか、別の知らせ方が要るか、`aria-current` が要るかを決める。要るなら、行 B5 が公開の `AccessibilityInfo` に足す値の DATE を使う（上の Calendar の a11y、§4.4.1「行の例外」）。DatePicker の欄（役 Button）の値の読まれ方も、同じ時に確かめる（上の DatePicker と TimePicker の a11y）
+- **S5（区切られた欄と IME）:** IME が on の時に、区切られた欄が数字を受ける形（TSF の入力の種類、全角の数字のキー）を確かめる。§4.7「入力の種類」の口で足りるかを決める
+- **S6（月の格子を作る費用）:** 月を替えるフレームで、42 のセルを作り直す形と、作ったセルの値だけを替える形の時間と割り当てを比べる。月を替えるフレームの割り当てを 0 にするかを、測った値でオーナーが決める
+- **S7（出典の読み直し）:** Web で読んだ主張を、固定した版で読み直して、ファイルと行か、Microsoft Learn の原文を書く。Fluent UI React v9 の `allowTextInput` と `disableAutoFocus` の既定、`DatePickerErrorType` の 3 つ、日のセルの名前（「5, March, 2025」、`CalendarGridDayCell`）、WinUI の 4×4 の年の表示、CalendarDatePicker に打てないこと、TimePicker に秒が無いこと、`CalendarIdentifier`、`SetDensityColors`、確定と取り消しのボタン、Windows Forms の `DateTimePicker`（上の「ポップアップ」）、Qt の `QDateTimeEdit` と Windows Forms の日時の範囲（上の「範囲」）、Avalonia のテーマの XAML の `ShouldLoop`（上の「列」）、Flutter の日のセルの名前（上の Calendar の a11y）である。読んで違っていたら、その項の推奨を直してオーナーに問い直す
+
+**測ること（`XylemUI.E2E`。`open-ends.mdc` の決まりで段ごとの時間を書く）:** 推奨（オーナーの確認待ち）。
+
+- 月の格子を作る時間と割り当て（42 のセル、7 つの見出し、週の番号）を、開いた時と月を替えた時で測る（S6）
+- 格子の中の矢印のフレーム。割り当て 0
+- ポップアップを開くフレーム（CalendarDatePicker、DatePicker、TimePicker）の時間
+- 回る列のスクロールのフレーム。割り当て 0（S2）
+- 「今日」のタイマーを待つ間に、フレームを回さないこと
+- 範囲を作る時に使えない日の述語を呼ぶ回数と時間（最も長い範囲で。S1）
+- NativeAOT の実行ファイルの大きさの増分（Gallery の外の見本で）
+
+**確かめ方:** 入力は §12.4 のキーとポインタの注入で入れる。
+
+- `XylemUI.Primitives.Tests`: 格子のキーの表の各行（年と 10 年の表示を含む）、4 つの選択のモード、範囲の作り方（入れ替え、使えない日をまたぐ範囲を拒むこと、Shift＋押す・Shift＋矢印）、使えない日でフォーカスが止まること、`Min`・`Max` と既定の ±100 年、`DisplayMonth`、今日のタイマー（`TestTime` で深夜を越える）、CalendarDatePicker の開閉の各道と戻す先、誤りの各種類、回る列のキーとループ、確定と取り消し、区切られた欄のキーと誤り、a11y の役と名前と状態（格子、欄、開くボタンの Expandable と Expanded、ポップアップの Dialog、回る列の ListBox と Selected と 1 周の中の位置、確定と取り消しのボタン）、`Min`・`Max` の端のキーと前と次のボタン、窓が活性になった時の今日の読み直し、使えない日にフォーカスがある時の格子のキー
+- `XylemUI.Core.Tests`: `WithMinimumYearDigits` の 4 桁の年（26 年、999 年、2026 年、ロケールの数字のロケール）、`TryParse(out TimeOnly)`
+- `XylemUI.Desktop.Tests`（文字を使うので Windows）: 解析と書式を通す欄の文字、`ko` の列の順、12 時間と 24 時間
+- golden: 月の表示の Calendar（今日・選ばれた日・範囲・使えない日・月の外）、開いた CalendarDatePicker、開いた DatePicker と TimePicker、区切られた欄の 1 枚ずつ（`HeadlessPixelTests`）
 
 **タイトルバー（行 TB1。Issue #995 の Grill の 1 巡目と 2 巡目でオーナーが決定。窓の側は §6.0.2）:** 自前のタイトルバーの窓（`WindowOptions.TitleBar = TitleBarKind.Custom`）の棒と、最小化・最大化・閉じるのボタンの振る舞いを、Primitives に置く（1 巡目の 2）。行 B5 の「タイトルバー（HeaderBar）」はこの部品である（1 巡目の 6）。窓を動かす所とボタンは、Core の領域の印（`WindowControlArea`、§6.0.2「領域の印」）で示し、ボタンはクリックで窓の口（`WindowControls`、§6.0.2「窓の操作と状態」）を呼ぶ（2 巡目の 3）。
 
