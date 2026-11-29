@@ -9,7 +9,7 @@ namespace XylemUI.TestSupport;
 /// Checks that every record of a shipped assembly has the <c>ToString</c> of design §0.1 ("record の文字"): the compiler's text of
 /// the values while the switch <c>XylemUI.RecordValueText.IsSupported</c> is on, and the type's name when it is off. Every test
 /// project links this file; the test project of each shipped assembly calls <see cref="Check"/> on its own assembly, in a test of
-/// <see cref="RecordTextGroup"/>, since the checks turn the process's switch off for a while.
+/// <c>RecordTextGroup</c> (<c>tests/Shared/RecordTextGroup.cs</c>), since the checks turn the process's switch off for a while.
 /// </summary>
 internal static class RecordTextChecks
 {
@@ -257,19 +257,4 @@ internal static class RecordTextChecks
             AppContext.SetSwitch(SwitchName, restore);
         }
     }
-}
-
-/// <summary>
-/// The tests that check the text of records, or turn its switch off; they run one after another and beside no other test of the
-/// project, since the switch is one for the process (design §0.1, "record の文字").
-/// </summary>
-#pragma warning disable xUnit1073 // Every test project links this file; only those of the shipped assemblies have its tests.
-[CollectionDefinition(Name, DisableParallelization = true)]
-public sealed class RecordTextGroup
-#pragma warning restore xUnit1073
-{
-    /// <summary>
-    /// The collection's name.
-    /// </summary>
-    public const string Name = "Record text";
 }
