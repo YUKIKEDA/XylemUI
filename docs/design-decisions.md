@@ -1537,6 +1537,11 @@ Rejected:
   - 翻訳漏れの警告を、診断の番号ごと消す（案 D）（本当の漏れも消える。同じ Grill）
   - 部品の文言の上書きを、メッセージごとにする（案 B）（生成器が、アプリの辞書と部品の辞書の 2 つを見て合わせる必要がある。基底を継いだクラスを鍵で渡す形なら、型で検査され、実行時にキーで引かない。Flutter 3.47.8 も、`MaterialApp` がアプリの渡した delegate を英語の既定より前に並べ、型ごとに最初の 1 つを使うことで上書きする（`packages/flutter/lib/src/material/app.dart` 930〜940 行目、`widgets/localizations.dart` 57〜66 行目）。同じ Grill）
   - 部品の文言を、実行時に文字列のキーで引く（案 C、Avalonia 12.1.4）（Avalonia は `src/Avalonia.Themes.Fluent/Strings/InvariantResources.xaml` の英語の文をキーで持ち、`Controls/TextBox.xaml` 25 行目の `DynamicResource` で引く。キーの誤りがビルドで見つからず、引くたびに文字列のキーで探す。同じ Grill）
+  - LC4 の上書きのクラスが文字列の版だけを上書きした時に、基底の書き手の版が文字列の版を呼ぶ（案 B）（基底は上書きされたかを知れないので、上書きしていない文まで書き手の版が文字列を作り、雛形のロケールで書き手の版の確保 0 が崩れる。両方の上書きを求め、片方だけならビルドのエラーにする。Issue #982 の Grill の 6 巡目でオーナーが決定）
+  - 仮想のメンバーを書き手の版だけにし、文字列の版を書き手の版から作る（案 C）（文字列を作るのに Core の公開の書き手が要り、今の `NodeTextWriter` のコンストラクターは internal である。設計の「引数のある文は `virtual` のメソッド」の形とも違う。同じ Grill）
+  - `currency` と `simpleCurrency` で `name` を書かない時に、決まった通貨（`USD` など）に落とす（XylemUI の表はロケールの既定の通貨を持たず、利用者に違う通貨が出る。エラーにする。同じ Grill）
+  - 表に無い `optionalParameters` の名前を黙って捨てる（書き間違い（`decimalDigit`）の桁が効かないまま通る。エラーにする。同じ Grill）
+  - 型が日付で `format` を書かない差し込みに、既定のスケルトン（`yMd`）を選ぶ（時刻を持つ `DateTime` の時刻が黙って消える。Flutter も日付の書式を要るものとする。エラーにする。同じ Grill）
 
 ---
 

@@ -166,7 +166,7 @@ WPF/Avalonia 方式は .NET で最も実績のある方式だが、`DependencyPr
   - Rendering.D3D11: `D3D11Renderer.Create`・`TextRendering` の `set`・`Render`・`Draw`（2 つ）・`Resize`・`Present`
   - Testing: `HeadlessApp.Popups`・`Find`・`FindAll`・`FindByRole`・`AccessibilityOf`・`Focus`・`SetActive`・`SetVisible`・`PumpAndSettle`・`Pump`・`AssertNoLeakedScopes`
 - **置き場:** 新しいアセンブリ `XylemUI.Analyzers`（規則）と `XylemUI.Analyzers.CodeFixes`（修正の提案）を作る。どちらも netstandard2.0 で、Microsoft.CodeAnalysis.CSharp 4.14.0（`XylemUI.Generators` と同じ版）に対して書き、修正の提案は Microsoft.CodeAnalysis.CSharp.Workspaces 4.14.0 も使う。2 つは `XylemUI.Core` のパッケージの `analyzers/dotnet/cs` に、`XylemUI.Generators.dll` と並べて入れる。`XylemUI.Core.csproj` の、生成器が無ければパックを止める検査も、2 つに広げる。アナライザーは `XylemUI.Core` を参照せず、型と属性を名前（`XylemUI.UiThreadOnlyAttribute` など）で探す。修正の提案を別のアセンブリにするのは、コマンドラインのコンパイラ（`dotnet build`）が Workspaces を持たないためである。Roslyn の規則 RS1038（Microsoft.CodeAnalysis.Analyzers の文書）は、どのコンパイルの場でも渡されるとは限らないアセンブリを参照するアセンブリに、コンパイラの拡張を置かないよう求める。Avalonia も、規則（`Avalonia.Analyzers.CSharp.csproj` 13 行目は CSharp だけを参照）と修正（`Avalonia.Analyzers.CodeFixes.CSharp.csproj` 12〜13 行目は Workspaces.Common も参照）を分ける。
-- **診断の番号:** 接頭辞は `XYLEM` のままにする。生成器は 001〜099（今は XYLEM001〜007、行 PL1 のホストの登録の XYLEM008・009、行 TH1 の XYLEM010・011）、アナライザーは 100 からで、スレッドが 10x、リアクティブが 11x、スコープが 12x、要素が 13x である。生成器と同じく、`XylemUI.Analyzers` に `AnalyzerReleases.Shipped.md` と `AnalyzerReleases.Unshipped.md` を置いて記録する（RS2008）。
+- **診断の番号:** 接頭辞は `XYLEM` のままにする。生成器は 001〜099（今は XYLEM001〜007、行 PL1 のホストの登録の XYLEM008・009、行 TH1 の XYLEM010・011。行 LC3 のメッセージの辞書は XYLEM012 から振る。推す一覧は §4.11 の「メッセージの辞書」の「診断」）、アナライザーは 100 からで、スレッドが 10x、リアクティブが 11x、スコープが 12x、要素が 13x である（行 LC3 のメッセージの辞書の上書きを調べる XYLEM140 を 14x の最初にするのは推奨。§4.11 の「メッセージの辞書」の「診断」）。生成器と同じく、`XylemUI.Analyzers` に `AnalyzerReleases.Shipped.md` と `AnalyzerReleases.Unshipped.md` を置いて記録する（RS2008）。
 - **修正の提案（code fix）:** 2 つ入れる。
   - XYLEM110 のうち `Text(string)` の分を、`Text(() => 引数の式)` に直す。
   - `XylemUI.*` の名前空間の中の CS0118 を、`Elements.Text(...)` に直す。その中では、`using static XylemUI.Elements;` の `Text(...)` より名前空間 `XylemUI.Text` が先に見つかる（§2.13「名前空間 `XylemUI.*` の中から `Text` を呼ぶ」）。提案を出すのは、CS0118 の名前が呼び出しの `Text` で、ファイルの名前空間が `XylemUI` かその下で、`XylemUI.Elements` に `Text` があるときだけである。
@@ -3772,7 +3772,9 @@ public static partial class Localization
 }
 ```
 
-**メッセージの辞書（行 LC3。Issue #910 の Grill の 6 巡目と、Issue #982 の Grill の 5 巡でオーナーが決定）:**
+**メッセージの辞書（行 LC3。Issue #910 の Grill の 6 巡目と、Issue #982 の Grill の 6 巡でオーナーが決定）:**
+
+この節の「推奨（オーナーの確認待ち）」は、行 LC3 の設計の PR が出した案で、オーナーが確かめるまで決定ではない。
 
 - **入力:** ARB（JSON）。ロケールごとに 1 ファイルで、メッセージごとに `@キー` の欄へ説明と差し込みの型を書く。Flutter の `gen-l10n` と同じ形式なので、ARB を読む翻訳ツールをそのまま使える。ただし、メッセージの意味は ICU MessageFormat 1 に合わせるので、`=0`・`=1`・`=2` と、`'` のエスケープでは、同じ ARB が Flutter と違う結果になる場合がある（下の「構文」。Issue #910 の Grill でオーナーが決定）。
 - **生成:** `XylemUI.Generators` の Source Generator が、ビルド時に ARB を読み、メッセージごとに C# のメンバーを生成する。差し込みはメソッドの引数になる。実行時には構文を解釈しない。リフレクションも使わない（§0.1）。
@@ -3780,11 +3782,16 @@ public static partial class Localization
 
 **宣言とロケール:**
 
-- **宣言（Issue #910 の Grill でオーナーが決定）:** 辞書はアセンブリの属性で宣言する（`[assembly: Messages("AppStrings", Template = "en")]`）。1 つ目の引数が生成するクラスの名前、`Template` が雛形のロケールである。KM1a の生成器（§7 の「動作」）と同じく属性を読む。1 つのアセンブリに辞書を複数置ける。
+- **宣言（Issue #910 の Grill でオーナーが決定）:** 辞書はアセンブリの属性で宣言する（`[assembly: Messages("AppStrings", Template = "en")]`）。1 つ目の引数が生成するクラスの名前（名前空間を含めて書ける。下の「生成する API」の「名前空間」）、`Template` が雛形のロケールである。KM1a の生成器（§7 の「動作」）と同じく属性を読む。1 つのアセンブリに辞書を複数置ける。
 - **ARB の置き場所（Issue #982 の Grill でオーナーが決定）:** 属性の `Directory` でフォルダを指す（`[assembly: Messages("AppStrings", Template = "en", Directory = "l10n")]`）。そのフォルダにある AdditionalFiles の `*.arb` を、その辞書の ARB とする。Flutter の `arb-dir` と同じ形である。
-- **ARB のロケール（Issue #910 の Grill でオーナーが決定）:** `@@locale` から取り、無ければファイル名の後ろ（`app_zh_TW.arb` の `zh_TW`）から取る。`_` は `-` に直してから `Locale.Parse` に渡す。両方あって食い違えばエラーにする。地域か文字体系を持つファイル（`app_zh_TW.arb`）には、同じ言語だけのファイル（`app_zh.arb`）が要り、無ければエラーにする。Flutter と同じ規則である。廃止されたコードの読み替え（上の「廃止されたコードの読み替え」。`iw` は `he`）は、ARB のロケールにも効く。
+  - **フォルダの基準（推奨、オーナーの確認待ち）:** `Directory` は、プロジェクトのフォルダ（`.csproj` のあるフォルダ）からの相対のパスとする。生成器は、そのフォルダを MSBuild の `build_property.ProjectDir` で読み、AdditionalFiles の絶対パスと比べる。SDK がこの値を既定でコンパイラに見せるかは実装の 1 つ目で確かめ、見せなければ `CompilerVisibleProperty` を足す。理由: アプリが `.csproj` に書く AdditionalFiles のパスも、同じフォルダからの相対である。ほかの基準のうち、属性を書いた `.cs` のファイルのフォルダはそのファイルを動かすと、ソリューションのフォルダはプロジェクトを別のソリューションでビルドすると、指すフォルダが変わる。
+  - **AdditionalFiles に入れる所（推奨、オーナーの確認待ち）:** アプリが `.csproj` に `<AdditionalFiles Include="l10n\*.arb" />` と書く。生成器は、AdditionalFiles に入っていないファイルを読めない。パッケージの `.targets` が `*.arb` を入れる形は、アプリがどのフォルダに ARB を置くかをパッケージが知れないので採らない。
+  - **辞書の ARB が無い時（推奨、オーナーの確認待ち）:** `Directory` のフォルダに ARB が 1 つも無い時と、`Template` のロケールの ARB が無い時は、エラー（下の「診断」の XYLEM016）にする。雛形の文が無ければ、基底のメンバーの本体（下の「基底のメンバーの本体」）を書けない。
+- **ARB のロケール（Issue #910 の Grill でオーナーが決定）:** `@@locale` から取り、無ければファイル名の後ろ（`app_zh_TW.arb` の `zh_TW`）から取る。`_` は `-` に直してから `Locale.Parse` と同じ規則で読む。両方あって食い違えばエラーにする。どちらも無い時もエラー（下の「診断」の XYLEM013）にする（推奨、オーナーの確認待ち。ロケールが無ければ、どのロケールの束かを決められない）。地域か文字体系を持つファイル（`app_zh_TW.arb`）には、同じ言語だけのファイル（`app_zh.arb`）が要り、無ければエラーにする。Flutter と同じ規則である。廃止されたコードの読み替え（上の「廃止されたコードの読み替え」。`iw` は `he`）は、ARB のロケールにも効く。
+  - **生成器の中でタグを読む（推奨、オーナーの確認待ち）:** 生成器（`XylemUI.Generators`）は netstandard2.0 で、Core を参照しないので、`Locale.Parse` を呼べない。そこで、`tools/LanguageSubtagGen` が、Core の `LocaleSubtags.g.cs` を書くのと同じ IANA の登録簿から、廃止されたコードの読み替えの表を `XylemUI.Generators` にも書く。タグの形の確かめ（`Locale.Parse` が受ける形）は、生成器が自分で持つ。2 つが Core と食い違わないことは、生成器のテストで、同じタグを Core の `Locale.Parse` と生成器の両方に読ませて比べて確かめる。下の「区分の一覧」を `tools/CldrTableGen` が生成器にも書くのと同じ形である。
+  - **1 つの辞書に同じロケールの ARB が 2 つある時（推奨、オーナーの確認待ち）:** エラー（下の「診断」の XYLEM014）にする。`app_ja.arb` と `@@locale` が `ja` の別のファイルが両方あれば、どちらの文を取るかを決める規則が無い。2 つのファイルを 1 つのロケールに合わせる形は、同じ鍵が両方にある時に、どちらかを黙って捨てることになる。
 - **ARB のロケールと `CldrLocales`（Issue #982 の Grill でオーナーが決定）:** ARB のロケールは、LC2 と同じ解決で `CldrLocales` のロケールに当てる。`tools/CldrTableGen` は、複数形の区分（下の「診断」の「区分の一覧」）と一緒に、CLDR のロケールの組と、文字体系を補う表（likelySubtags。上の「推定の手順」）も `XylemUI.Generators` に書く。生成器はこの表で、`Localization.Resolve` と同じ手順で当てる。`zh_TW` は `CldrLocales.ZhHant` になる。当てられなければ「CLDR に無いロケール」の警告にする。
-- **独自の属性（Issue #910 の Grill でオーナーが決定）:** わざと英語に落とすメッセージは、その言語の ARB に `"@@x-xylem-untranslated": ["key", ...]` と書く。下の「翻訳漏れ」の警告から外れる。ARB の仕様は、独自の大域の属性を `@@x-` で書くことを認める（仕様の例は `@@x-version`。Issue #982 の Grill で確かめた）。
+- **独自の属性（Issue #910 の Grill でオーナーが決定）:** わざと英語に落とすメッセージは、その言語の ARB に `"@@x-xylem-untranslated": ["key", ...]` と書く。下の「翻訳漏れ」の警告から外れる。ARB の仕様は、独自の大域の属性を `@@x-` で書くことを認める（仕様の例は `@@x-version`。Issue #982 の Grill で確かめた）。値が文字列の配列でなければ、ARB を読めない誤り（下の「診断」の XYLEM012）にする（推奨、オーナーの確認待ち。黙って捨てると、挙げたつもりの鍵が翻訳漏れの警告になり、理由が分からない）。
 - **対応するロケールの一覧（Issue #982 の Grill でオーナーが決定）:** 生成器は、辞書の ARB のロケールから、対応するロケールの一覧 `AppStrings.SupportedLocales`（`CldrLocales.X` の並び）を生成する。アプリはこれを `WindowOptions.SupportedLocales`（上の「宣言する所」）に渡す。Flutter の `AppLocalizations.supportedLocales` と同じ形である。生成器が警告にするのは、ARB にあって CLDR の表の組（下の「ロケールの組」）に当てられないロケール（上の「ARB のロケールと `CldrLocales`」）だけである。Issue #910 で決めた「`SupportedLocales` に並べた `LocaleData` と食い違えば警告する」は、この決定で改めた。
 
 **構文（Issue #910 の Grill でオーナーが決定）:**
@@ -3796,6 +3803,7 @@ ICU MessageFormat 1 の範囲で、意味も ICU に合わせる。名前付き�
 - **`#`:** `plural` と `selectordinal` の文の中の `#` は、値から `offset:` の数を引いた数に置き換わる。`PluralFormat` の文書は "An unquoted pound sign (`#`) in the selected sub-message itself (i.e., outside of arguments nested in the sub-message) is replaced by the input number minus the offset." と書く。数はロケールの小数の書式（`LocaleData.DecimalFormat`、下の「確保する所」）で出す。同じ文書は "The number-minus-offset value is formatted using a `NumberFormat` for the `PluralFormat`'s locale." と書く。`plural` の中で差し込みとして書いた `{count}` は、引く前の値を出す。同じ文書は "That argument is formatting without subtracting the offset!" と書く。
   - **入れ子の `select` の中の `#`:** 置き換えず、`#` の文字のまま出す。上の引用の "outside of arguments nested in the sub-message" のとおりである。`MessagePattern` の文書も "The REPLACE_NUMBER Part can occur only in an immediate sub-message of the pluralStyle." と書く。`plural` の中に `select` を入れた文で数を出すには、`#` でなく `{count}` を書く。User Guide は、`select` を外に置き、`plural` を中に入れる形を勧める（"and nest the plural arguments (hopefully at most one) inside."）。
   - **書式を書かない差し込み:** `plural` の値を `{count}` と書き、ARB の `format` を書かなければ、`#` と同じロケールの小数の書式で出す。
+  - **`decimal` の値の区分（推奨、オーナーの確認待ち）:** `plural` の値が `decimal` の時、区分は、値から `offset:` の数を引いた数を `#` の書式（`LocaleData.DecimalFormat`）の `Round` に通した数で選ぶ。下の「複数形」の「数の渡し方」の「書式で桁を決めた数は、その書式の `Round` を通してから渡す」を、`#` に当てたものである。`DecimalFormat` はロケールのパターンの桁で出す（`en` の `#,##0.###` は小数 3 桁まで、最後の桁で偶数に丸める）ので、`en` の `1.2345m` は `1.234` と出る。丸める前の値で選ぶと、出した数と区分が食い違いうる。`=N` は、上の「`=N`」のとおり、引く前の値と数として比べ（`1.0m` は `=1` に当たる）、見える桁は見ない。ICU の `PluralFormat` が書式にした数で区分を選ぶかは、ICU のコードを読んでいないので、実装の 2 つ目の前に読む。
 - **書式の指定（Issue #982 の Grill でオーナーが決定）:** 数値と日付の差し込みの書式は、ARB の `@キー` の `placeholders` に書く Flutter のメタデータ（`format` と `optionalParameters`）だけで決める（下の「数値の書式」と「日付の書式」）。文の中に ICU の書式を書く形（`{n, number, percent}`、`{d, date, short}`）はエラーにする。`plural`・`select`・`selectordinal` のほかの語（`choice`、`number`、`date`、`time`、`spellout`、`ordinal`、`duration` など）は、どれも未知の語としてエラーにする（Issue #910 の Grill でオーナーが決定）。ICU の `MessageFormat` の文書も "The `choice` argument type is deprecated." と書く。
 - **エスケープ（Issue #982 の Grill でオーナーが決定）:** ICU の標準の規則（`MessagePattern.ApostropheMode` の `DOUBLE_OPTIONAL`）にする。1 つの `'` が引用を始めるのは、`{`・`}` の前と、`plural`・`selectordinal` のすぐ中の `#` の前だけである。
   - **`''`:** いつも 1 つの `'` になる。引用の中でも外でも同じである。`ApostropheMode` の文書は "A pair of adjacent apostrophes always results in a single apostrophe in the output." と書く。
@@ -3821,13 +3829,17 @@ ICU MessageFormat 1 の範囲で、意味も ICU に合わせる。名前付き�
 
   Dart の `num` は `double` も取るが、生成するメソッドの引数は `decimal` なので、アプリの書き手は `double` の値をそのまま渡せない。C# に `double` から `decimal` への暗黙の変換は無く、明示の変換は `NaN`・無限大・`decimal` の範囲の外の値で `OverflowException` を投げる。`double` の値を渡すなら、ARB の `type` を `double` にする。
 
+  **C# の `int` も `long` にする（推奨、オーナーの確認待ち）:** 表の 1 行目は、C# の `int` と書いた差し込みも `long` の引数にする。書いた名前と違う型になるが、この形を保つ。C# は `int` から `long` へ暗黙に変換するので、呼ぶ側は `int` の値をそのまま渡せる。区分を選ぶ `PluralRules.Select` と `SelectOrdinal` も `long` で受ける（下の「`plural` と `selectordinal`」）ので、`int` の引数にしても、中で `long` に広げるだけで、呼ぶ側に得が無い。一方で、同じ ARB を `int` と `long` の 2 つの型で読めると、雛形と訳で `type` を書き分けた時に、XYLEM021（型の食い違い）にするかを決める規則が要る。1 つの型に読めば、その規則は要らない。
+
 - **`plural` と `selectordinal`:** `plural` を動かせるのは、整数の型と `decimal` である。`selectordinal` は整数の型だけである（Issue #982 の Grill でオーナーが決定）。`decimal` を受けるのは、見える小数の桁を保つためである。英語の `1` と `1.0` は区分が違う（下の「複数形」の「数の渡し方」）。区分は、`PluralRules.Select` と `SelectOrdinal`（下の「複数形」）で選ぶ。`SelectOrdinal` は `long` だけを受ける。Flutter は `plural` に `num` と `int` を受ける（`gen_l10n_types.dart` 591〜596 行目）。
 - **型を書かない差し込み:** `plural` に使えば `long`、`select` に使えば `string` と推す。ほかはエラーにする。`object` は箱に入れるので使わない。Flutter は、型の無い差し込みを `plural` なら `num`、`select` なら `String`、ほかは `Object` にする（同じファイルの 591〜612 行目）。
 - **テンプレートの差し込みを使わない訳:** 許す。
+  - **許す所とエラーの境目（推奨、オーナーの確認待ち）:** 下の「診断」の「差し込みの名前か型がロケールの間で食い違う時」のエラー（XYLEM021）は、次の 3 つとする。訳が、雛形に無い名前の差し込みを使う時。訳の ARB が `@キー` に型を書き、雛形の型と違う時。同じ名前の差し込みを、雛形と訳で違う使い方（雛形で `plural`、訳で `select`）にする時。訳が雛形の差し込みを使わない時と、訳の ARB が `@キー` を書かない時は許す。理由: 生成するメソッドの引数は雛形から作るので、雛形に無い差し込みは訳のメソッドに渡せない。型と使い方が違えば、引数の型が 1 つに決まらない。`@キー` を書かない訳の差し込みは、雛形の型で読む。
+- **書式を書かない数の差し込み（推奨、オーナーの確認待ち）:** `plural` の外で、数の型の差し込みを `format` なしで書いた時（`{n}`）も、`plural` の値の `{count}`（上の「書式を書かない差し込み」）と同じく、ロケールの小数の書式（`LocaleData.DecimalFormat`）で出す。上の「書式を書かない差し込み」は `plural` の値だけを書いていた。理由: ロケールの既定の数字（下の「既定の数字」。アラビア語はアラビア・インド数字）と桁区切りが、同じ文の `#` と揃う。.NET の `ToString()` は `InvariantGlobalization` のもとでロケールを見ない（§0.1）。
 
 **数値の書式（Issue #982 の Grill でオーナーが決定）:**
 
-差し込みの型が数で、`format` を書いた時は、その名前で `NumberFormatter`（下の「数値」）を作る。Flutter が受ける名前は 11 個である（Flutter 3.47.8 の `packages/flutter_tools/lib/src/localizations/gen_l10n_types.dart` 93〜105 行目の `_validNumberFormats`）。`optionalParameters` を受けるのはそのうち 8 個である（同じファイルの 119〜128 行目）。各名前の引数（`decimalDigits`、`name`、`symbol`、`customPattern`）は、`intl` の `NumberFormat` の引数で、`intl` は `.repos` に無いので読んでいない。下の表の「引数」の列は、実装の前に `intl` 0.20.3 の `number_format.dart` を読んで確かめる。
+差し込みの型が数で、`format` を書いた時は、その名前で `NumberFormatter`（下の「数値」）を作る。Flutter が受ける名前は 11 個である（Flutter 3.47.8 の `packages/flutter_tools/lib/src/localizations/gen_l10n_types.dart` 93〜105 行目の `_validNumberFormats`）。`optionalParameters` を受けるのはそのうち 8 個である（同じファイルの 119〜128 行目）。各名前の引数（`decimalDigits`、`name`、`symbol`、`customPattern`）は、`intl` の `NumberFormat` の引数で、`intl` は `.repos` に無いので読んでいない。下の表の「引数」の列は、数値の書式を入れる実装の 3 つ目の前に、`intl` 0.20.3 の `number_format.dart` を読んで確かめる。
 
 | Flutter の `format` | XylemUI | 引数 |
 | --- | --- | --- |
@@ -3845,7 +3857,8 @@ ICU MessageFormat 1 の範囲で、意味も ICU に合わせる。名前付き�
 
 `NumberFormatter` に対応の無い書式（`compactCurrency`・`compactSimpleCurrency`・`scientificPattern` と、`currency` の `symbol`・`customPattern`）は、名前を挙げてビルドのエラーにする。黙ってほかの書式に落とさない。要ると分かったら、ロードマップの名前のある行で足す。`simpleCurrency` は、`Currency` の狭い記号に当てる（どちらも Issue #982 の Grill でオーナーが決定）。
 
-未決: `currency` と `simpleCurrency` で `name` を書かない時（`intl` はロケールの既定の通貨を使う。XylemUI の表はロケールの既定の通貨を持たない）をエラーにするか。表に無い `optionalParameters` の名前をエラーにするか。
+- **`name` の無い通貨（Issue #982 の Grill の 6 巡目でオーナーが決定）:** `currency` と `simpleCurrency` で `name` を書かない差し込みは、エラー（下の「診断」の XYLEM022）にする。`intl` はロケールの既定の通貨を使うが、XylemUI の表はロケールの既定の通貨を持たない。黙ってほかの通貨に落とすと、利用者に違う通貨が出る。
+- **表に無い `optionalParameters` の名前（同じ決定）:** エラー（XYLEM022）にする。書き間違い（`decimalDigit`）を黙って捨てると、書いた桁が効かない。
 
 **日付の書式（Issue #982 の Grill でオーナーが決定）:**
 
@@ -3854,65 +3867,143 @@ ICU MessageFormat 1 の範囲で、意味も ICU に合わせる。名前付き�
 - **`+` の連結（Issue #982 の Grill でオーナーが決定）:** Flutter と同じく、`format` に `+` でつないだ名前（`yMd+jm`。同じファイルの 75 行目の `_dateFormatPartsDelimiter` と 258〜260 行目）を受け、`DateFormatter.FromSkeletons` に当てる。
 - **12 時間と 24 時間（同じ決定）:** `j` を含むスケルトン（`jm` など）の 12 時間と 24 時間は、窓の `Localization.Use24HourFormat` から取る。
 - **`isCustomDateFormat`（同じ決定）:** Flutter の `isCustomDateFormat`（同じファイルの 238 行目。任意のパターンを書く）はエラーにする。
-- 未決: 型が日付で `format` を書かない差し込みの扱い（Flutter は日付の書式を要るものとする。同じファイルの 566〜569 行目）。
+- **`format` の無い日付（Issue #982 の Grill の 6 巡目でオーナーが決定）:** 型が日付か時刻（`DateTime`・`DateOnly`・`TimeOnly`・`DateTimeOffset`）で `format` を書かない差し込みは、エラー（下の「診断」の XYLEM022）にする。Flutter も日付の書式を要るものとする（同じファイルの 566〜569 行目）。既定のスケルトンを黙って選ぶと、選んだスケルトンに無い欄（`yMd` なら時刻）が消える。
 
 **生成する API:**
 
 - **クラスの形（Issue #982 の Grill でオーナーが決定）:** Flutter と同じ形にする。抽象の基底クラス（属性の名前。例えば `AppStrings`）に、引数の無い文を `virtual` のプロパティ、引数のある文を `virtual` のメソッドとして置き、ロケールごとに子クラスを生成する。地域や文字体系のロケールの子クラスは、言語のロケールの子クラスを継ぐ（`zh-Hant` は `zh` を継ぐ。下の「子クラスの継ぎ方」）。行 LC4 の部品の文言の上書き（下の「部品の文言」の「差し替え」）は、この基底を継いで行う。Flutter の生成したコードの形は、`packages/flutter_tools/lib/src/localizations/gen_l10n_templates.dart` で確かめた（Issue #982 の Grill）。
-- **ロケールごとのオブジェクトと `Use()`（Issue #910 の Grill でオーナーが決定）:** ロケールごとのオブジェクトは不変である。`AppStrings.Use()` が、解決したロケールのオブジェクトをシグナルで返す（Flutter の `AppLocalizations.of(context)` に当たる）。差し込みのあるメッセージには、`ref NodeTextWriter` に書く版も生成する（§2.13。フレームの経路で文字列を作らないため）。
+- **不変のオブジェクトと `Use()`（Issue #910 の Grill でオーナーが決定）:** オブジェクトは不変である。`AppStrings.Use()` が、解決したロケールのオブジェクトをシグナルで返す（Flutter の `AppLocalizations.of(context)` に当たる）。差し込みのあるメッセージには、`ref NodeTextWriter` に書く版も生成する（§2.13。フレームの経路で文字列を作らないため）。
+  - **1 つのオブジェクトが持つもの（推奨、オーナーの確認待ち。Issue #910 の決定の「解決したロケールのオブジェクト」の読み方）:** オブジェクトは、束（ARB のロケールの子クラス）ごとでなく、表の鍵（`Localization.Data`）の表（`LocaleData`）ごとに 1 つとする。オブジェクトは、子クラスの文と、その表の書式（`LocaleData.DecimalFormat` と、差し込みの `format` から作る書式のオブジェクト）を持つ。理由: 書式は解決したロケールの表で出す（下の「書式のロケール」。LC2 の Grill でオーナーが決定）。ARB が `zh` だけの辞書で `zh-Hant-HK` の表が解決した時、文は `zh` の束から取り、`#` と数値と日付は `zh-Hant-HK` の表で書く。束ごとのオブジェクトでは、`zh` の束のオブジェクトが 1 つの表の書式しか持てず、`zh-Hant-HK` と `zh-Hans` の表で同じ書式になる。行 LC4 で鍵に渡すもの（下の「部品の文言」の「差し替え」の「鍵に渡すもの」）も、この読み方で決まる。
+  - **オブジェクトの持ち方（推奨、オーナーの確認待ち）:** 表の `LocaleData` を鍵にした `ConditionalWeakTable` に持ち、同じ表には同じオブジェクトを返す。`Use()` のシグナルも、表の鍵のシグナルごとに 1 つを `ConditionalWeakTable` に持つ。`Localization.Provide` が表のシグナルごとにロケールのシグナルを 1 つ持つ形（下の「ロケールのシグナルは表のシグナルごとに 1 つ」）と同じである。表は等しさを参照で比べる（下の「表の等しさ」）ので、同じ表のオブジェクトを作り直すことはない。行 LC3 の設計の PR の計測（下の「決める前に測ること」の 1 と 2）の手書きの辞書も、この形である。
+  - **24 時間表示の届け方（推奨、オーナーの確認待ち）:** `j` を含むスケルトンの差し込み（下の「日付の書式」の「12 時間と 24 時間」）を持つ辞書では、`Use()` の `Computed` が表の鍵と 24 時間表示の鍵（`Localization.Use24HourFormat`）の 2 つを読み、オブジェクトを（表、24 時間表示）の組ごとに 1 つ持つ。書式のオブジェクトは、作った後に 24 時間表示を変えられない（`DateFormatter.FromSkeleton` の引数で決まる）ので、24 時間表示が変われば別のオブジェクトにする。下の「確保する所」の「作るのは、部品を作る時と、ロケールか 24 時間表示のシグナルが変わった時だけ」と同じである。`j` のスケルトンを持たない辞書は 24 時間表示の鍵を読まず、24 時間表示が変わっても読む所は走り直さない。どちらの辞書かは、生成器が ARB から知っている。
 - **名前（Issue #982 の Grill でオーナーが決定）:** ARB の鍵は PascalCase にしてメンバーの名前にする（`itemCount` は `ItemCount`）。変えた名前がぶつかれば（`itemCount` と `ItemCount`）エラーにする。
+  - **名前にできない鍵（推奨、オーナーの確認待ち）:** PascalCase にしても C# の識別子にならない鍵（`1st`、`a-b`）と、生成するメンバー（`Use`、`SupportedLocales`、`UntranslatedFor`）か辞書のクラス（`AppStrings`。C# はメンバーにクラスと同じ名前を許さない、CS0542）と同じ名前になる鍵は、どちらもエラー（下の「診断」の XYLEM017）にする。C# のキーワードはどれも小文字で始まるので、PascalCase にした名前はキーワードにならない（`class` は `Class`）。生成するメンバーと同じ名前を許すと、どちらかを隠すか、別の名前に変えることになり、ARB の鍵から名前が読めなくなる。
 - **辞書に無いロケール（Issue #910 の Grill でオーナーが決定し、Issue #982 の Grill で保った）:** 投げずに雛形のロケールに落とす。Flutter の `lookupAppLocalizations` は `FlutterError` を投げるが、XylemUI は投げない。
 - **束を探す順（Issue #910 の Grill でオーナーが決定）:** 解決したロケールに likelySubtags で文字体系を補い（上の「推定の手順」）、そのロケールから、地域、文字体系、言語、雛形の順に束を探す。
+  - **文字体系を補う口（推奨、オーナーの確認待ち）:** 補うのは生成したコード（アプリのアセンブリ）だが、Core の文字体系の推定（`src/XylemUI.Core/Localization/LikelyScripts.cs` の `LikelyScripts.Infer`）は `internal` である。そこで、Core に公開の口を足す（例えば、文字体系を補った `Locale` を返す `Locale.WithLikelyScript()`）。生成器が束ごとに探す表を前もって書く形は採らない。表の鍵の `Locale` は、解決したロケール（OS の `zh-TW` のような、文字体系を持たないタグ）になりうる（下の「表のタグ」）ので、どのタグが来るかは生成器から見えず、実行時に補う口がやはり要る。表は Core にすでにあり（上の「費用」の文字体系だけの likelySubtags、39,146 バイト）、公開の口は表を増やさない。
 - **基底のメンバーの本体（Issue #982 の Grill でオーナーが決定）:** 基底の `virtual` のメンバーは、雛形の言語（`Template`）の文を返す。ロケールごとの子クラスは、訳した文だけを上書きする。訳し漏れたメッセージは、上書きが無いので、継いだ言語の訳、それも無ければ雛形の文になる（下の「翻訳漏れ」と合う）。行 LC4 のアプリは、部品の文言の一部だけを上書きできる。Flutter の基底は本体の無い抽象のメンバーだが、LC4 の上書きのためにこの形にする。
-- **子クラスの継ぎ方（Issue #982 の Grill でオーナーが決定）:** 地域や文字体系のロケール（`zh-Hant`・`pt-PT`）の子クラスは、言語のロケール（`zh`・`pt`）の子クラスを継ぎ、そのロケールにある文だけを上書きする。言語のロケールの子クラスは基底を継ぐ。訳し漏れは、言語の訳、雛形の文の順に落ち、上の「束を探す順」の地域・文字体系・言語・雛形と同じになる。言語の子クラスは継がれるので `sealed` にせず、継がれないロケールの子クラスだけを `sealed` にする。Flutter 3.47.8 の gen-l10n も、地域や文字体系の子クラスが言語のクラスを継ぐ（`packages/flutter_tools/lib/src/localizations/gen_l10n_templates.dart` の `subclassTemplate` の `extends @(baseLanguageClassName)`、`gen_l10n.dart` 1065〜1085 行目）
-- 未決: 生成するクラスの名前空間、生成するファイルの名前、ロケールごとの子クラスの名前、`ref NodeTextWriter` に書く版のメソッドの名前。
-- 未決: LC4 の上書きのクラスが文字列の版だけを上書きした時に、書き手に書く版をどうするか（両方の上書きを求めるか、書き手の版が文字列の版を呼ぶか）。
+- **子クラスの継ぎ方（Issue #982 の Grill でオーナーが決定）:** 地域や文字体系のロケール（`zh-Hant`・`pt-PT`）の子クラスは、言語のロケール（`zh`・`pt`）の子クラスを継ぎ、そのロケールにある文だけを上書きする。言語のロケールの子クラスは基底を継ぐ。訳し漏れは、言語の訳、雛形の文の順に落ち、上の「束を探す順」の地域・文字体系・言語・雛形と同じになる。言語の子クラスは継がれるので `sealed` にせず、継がれないロケールの子クラスだけを `sealed` にする。Flutter 3.47.8 の gen-l10n も、地域や文字体系の子クラスが言語のクラスを継ぐ（`packages/flutter_tools/lib/src/localizations/gen_l10n_templates.dart` の `subclassTemplate` の `extends @(baseLanguageClassName)`、`gen_l10n.dart` 1065〜1085 行目）。
+- **雛形のロケールの子クラス（推奨、オーナーの確認待ち）:** 基底は `abstract`（上の「クラスの形」）なので、`Use()` が雛形のロケールと辞書に無いロケールに返すオブジェクトには、具象のクラスが要る。生成器は、雛形のロケールにも子クラス（`AppStringsEn`、`internal`）を書く。雛形の文は基底の本体にあるので、この子クラスは何も上書きしない。雛形の言語の地域や文字体系の ARB（`app_en_GB.arb`）があれば、その子クラスがこれを継ぎ、無ければ `sealed` にする（上の「子クラスの継ぎ方」）。行 LC3 の設計の PR が、下の公開の形の例をコンパイルして見つけた穴である。
+- **基底のコンストラクター（推奨、オーナーの確認待ち）:** 基底は `protected AppStrings(LocaleData tables)` で、オブジェクトを作る表を受け、`protected LocaleData Tables { get; }` で子クラスと行 LC4 の上書きのクラスに見せる。オブジェクトは表ごとなので（上の「1 つのオブジェクトが持つもの」）、`#` と数値と日付を書く表は、作る時に決まる。これも、公開の形の例のコンパイルで見つけた。
+- **名前空間（Issue #982 の Grill の 6 巡目でオーナーが決定）:** 属性の 1 つ目の引数に名前空間を含めて書ける（`[assembly: Messages("MyApp.Strings.AppStrings", ...)]`）。最後の `.` の前が名前空間、後ろがクラスの名前である。含めない時は、プロジェクトの `RootNamespace` にする。生成器は `build_property.RootNamespace` で読む（SDK が既定でコンパイラに見せるかは実装の 1 つ目で確かめ、見せなければ `CompilerVisibleProperty` を足す）。
+- **子クラスの名前（同じ決定）:** 基底の名前の後ろに、ロケールの名前をつなぐ（`AppStringsJa`、`AppStringsZhHant`、`AppStringsPtPT`、`AppStringsEs419`）。ロケールの名前は、`CldrLocales` のプロパティの名前（下の「宣言と参照」の「名前」。タグの副タグをつないだもの）と同じ規則で作る。子クラスは `internal` で、基底と同じ名前空間に置く。
+  - **どのタグから作るか（推奨、オーナーの確認待ち）:** ARB のロケール（`@@locale` かファイル名から読んだタグ）から作る。`app_zh_TW.arb` の子クラスは `AppStringsZhTW` で、当てた `CldrLocales.ZhHant`（上の「ARB のロケールと `CldrLocales`」）の名前ではない。理由: 翻訳者が書いたタグとクラスの名前が一致し、`zh_TW` と `zh_Hant` の 2 つの ARB が同じ `CldrLocales` に当たっても、クラスの名前がぶつからない。上の決定の例の `AppStringsZhHant` は、ARB が `app_zh_Hant.arb` なら、この読み方でも同じ名前になる。2 つの読み方が違う名前を作るのは、`app_zh_TW.arb` のように、ARB のタグと当てた `CldrLocales` のタグが違う時だけである。
+- **書き手の版を上書きする時（Issue #982 の Grill の 6 巡目でオーナーが決定）:** LC4 の上書きのクラス（下の「部品の文言」の「差し替え」）は、差し込みのあるメッセージを上書きするなら、文字列の版と書き手の版の両方を上書きする。片方だけならビルドのエラー（下の「診断」の XYLEM140）にする。基底の書き手の版が文字列の版を呼ぶ形は、上書きしていない文まで文字列を作るので、雛形のロケールで書き手の版の確保 0（下の「確保とスレッド」の「フレームの経路」）が崩れる。
+  - **調べる所（推奨、オーナーの確認待ち）:** アナライザー（`XylemUI.Analyzers`）が、辞書の基底を継ぐ C# のクラスの上書きを調べる。生成器は基底に `System.CodeDom.Compiler.GeneratedCodeAttribute`（道具の名前は `XylemUI.Generators`）を付け、アナライザーはこの属性で辞書の基底を見つける。属性はメタデータに残るので、別のアセンブリの基底も同じに見つかる。行 LC4 の上書きが継ぐ `PrimitiveStrings` は Primitives のアセンブリにあり、アプリのコンパイルから見えるのはそのシンボルと属性だけなので、アプリの生成器が調べても、手がかりはアナライザーと同じである。アプリが書いた C# のコードを調べる診断は、§2.2 の分け方ではアナライザーの番号（100 から）である。
+- **生成するファイルの名前（推奨、オーナーの確認待ち）:** 辞書の基底とロケールごとの子クラスを、1 つずつ別のファイルにする。雛形のロケールの子クラス（上の「雛形のロケールの子クラス」）も別のファイルにする。ファイルの名前（生成器の hint name）は、名前空間を付けた名前で、`MyApp.AppStrings.g.cs`、`MyApp.AppStrings.En.g.cs`、`MyApp.AppStrings.Ja.g.cs` とする。hint name は 1 つのコンパイルの全部の辞書で一意でなければならないので、名前空間を付ける。訳の ARB を 1 つ直した時に、書き直すのはその子クラスのファイルだけになる。
+- **書き手の版の名前（推奨、オーナーの確認待ち）:** 文字列の版と同じ名前の多重定義にし、書き手を 1 つ目の引数にする（`ItemCount(ref NodeTextWriter writer, long count)`）。`NodeTextWriter` に書く拡張（`src/XylemUI.Core/Elements/NodeTextWriter.cs` の `NodeTextWriterExtensions.Write`）も書き手を 1 つ目に取る。別の名前（`WriteItemCount`）にすると、ARB の鍵 `writeItemCount` の PascalCase とぶつかりうる名前が増える。
 
-公開の形の例（名前空間、子クラスと書き手の版の名前は未決）:
+公開の形の例:
 
 ```csharp
-// アプリが書く
-[assembly: Messages("AppStrings", Template = "en", Directory = "l10n")]
+// アプリが書く。名前空間を書かなければ RootNamespace
+[assembly: Messages("MyApp.AppStrings", Template = "en", Directory = "l10n")]
 
-// 生成する
+// 生成する（名前空間は MyApp。ファイルは MyApp.AppStrings.g.cs で、ファイルの名前は推奨）
 public abstract partial class AppStrings
 {
+    // オブジェクトを作る表を受ける（推奨、オーナーの確認待ち。上の「基底のコンストラクター」）
+    protected AppStrings(LocaleData tables);
+
+    // #・数値・日付を書く表。子クラスと行 LC4 の上書きのクラスが読む（推奨）
+    protected LocaleData Tables { get; }
+
     // ARB のロケールの表（CldrLocales.X の並び）。WindowOptions.SupportedLocales に渡す
     public static IReadOnlyList<LocaleData> SupportedLocales { get; }
 
-    // 解決したロケールのオブジェクト。辞書に無いロケールは雛形に落とす
+    // 解決したロケールの表のオブジェクト。辞書に無いロケールは雛形に落とす
     public static IReadOnlySignal<AppStrings> Use();
+
+    // わざと英語に落としたメッセージの鍵（下の「翻訳漏れ」。どの辞書にも生成するのは推奨、オーナーの確認待ち）
+    public static IReadOnlyList<string> UntranslatedFor(Locale locale);
 
     public virtual string Title { get; }                                   // 引数の無い文。本体は雛形の文
     public virtual string ItemCount(long count);                           // 引数のある文
-    public virtual void ItemCount(ref NodeTextWriter writer, long count);  // 書き手に書く版
+    public virtual void ItemCount(ref NodeTextWriter writer, long count);  // 書き手に書く版（名前は推奨）
 }
 
-internal sealed class AppStringsJa : AppStrings { /* 訳した文だけを override */ }
+// 生成する（MyApp.AppStrings.En.g.cs）。雛形のロケールの子クラスで、何も上書きしない（推奨。上の「雛形のロケールの子クラス」）
+internal sealed class AppStringsEn(LocaleData tables) : AppStrings(tables);
+
+// 生成する（MyApp.AppStrings.Ja.g.cs。ファイルの名前は推奨）
+internal sealed class AppStringsJa(LocaleData tables) : AppStrings(tables) { /* 訳した文だけを override */ }
+
+// 行 LC4 の形の上書き（アプリが書く。部品の文言なら基底は PrimitiveStrings）。差し込みのある文は 2 つの版の両方を上書きする
+internal sealed class ShortAppStrings(LocaleData tables) : AppStrings(tables) { /* 変えたい文だけを override */ }
+
+// 鍵に渡すのは、表から上書きのオブジェクトを作る関数（推奨、オーナーの確認待ち。下の「部品の文言」の「差し替え」）
+Func<LocaleData, AppStrings> overrides = static tables => new ShortAppStrings(tables);
 ```
 
 **アセンブリをまたぐ辞書（Issue #910 の Grill でオーナーが決定）:**
 
 Primitives の英語の辞書と、行 LC4 の翻訳のパッケージは、モジュールの初期化子での登録でつなぐ。KM2a のキーの既定と同じ形である（ホストの登録とテーマの登録も同じ形。§6.0 と §13.2）。アプリの生成器は、アプリが宣言したロケールの分だけを登録する。宣言しないロケールの訳は、参照されないので NativeAOT が落とす。行 LC2 の表と同じ形である（下の「宣言と参照」）。
 
+登録の形は、下の「決める前に測ること」の 3 を測った後に、実装の 4 つ目（アセンブリをまたぐ辞書）の設計で決める（Issue #982 の Grill の 6 巡目でオーナーが決定）。その時に決めることが 1 つある。
+
+- **「アプリが宣言したロケール」とは何か（推奨、オーナーの確認待ち。実装の 4 つ目の設計で決める）:** アプリの生成器から見えるのは、アプリの辞書の ARB のロケールだけである。実行時に `WindowOptions.SupportedLocales` に渡す並びは、ふつうは生成した `AppStrings.SupportedLocales` だが、生成器はそれを確かめられない。そこで、アプリの辞書の ARB のロケールを「宣言したロケール」とする案を推す。アプリが辞書を持たない時（Primitives の文言だけを使う時）に何を登録するか（英語の辞書だけか、属性で並べたロケールか）も、その設計で決める。
+
 **診断（Issue #910 の Grill でオーナーが決定）:**
 
 - **エラー:** 差し込みの名前か型がロケールの間で食い違う時、構文が誤っている時、上の各節でエラーと書いた時である。
 - **警告:** 「ロケールが持たない複数形の区分を書いた」（英語の `few`）、「ロケールが要る区分が無い」（ポーランド語の `few`）、「雛形に無いメッセージが訳にある」の 3 つと、下の「翻訳漏れ」と、上の「ARB にあって CLDR に無いロケール」である。Flutter は前の 3 つを調べない。
-- **項目と番号:** Issue #910 の Grill の準備で挙げた 16 項目を採る。番号は、行 PL1 の XYLEM008・009 と行 TH1 の XYLEM010・011 の後の XYLEM012 から振る（§2.2 の「診断の番号」）。未決: 16 項目の一覧と番号。実装の PR が一覧にする。
+- **項目と番号:** Issue #910 の Grill の準備で挙げた 16 項目を採る。番号は、行 PL1 の XYLEM008・009 と行 TH1 の XYLEM010・011 の後の XYLEM012 から振る（§2.2 の「診断の番号」）。
+- **一覧と番号（推奨、オーナーの確認待ち）:** 下の表を推す。表は、この節の各所でエラーや警告と書いた条件から組んだ。Issue #910 の 16 項目そのものとは、まだ突き合わせていない。違う所があれば、オーナーが #910 の一覧と比べて決める。「決まっていること」の列は、条件と重さを設計が決めている時にその所を挙げ、組み分けと番号はどの行も推奨である。
+
+  | 番号 | 重さ | 条件 | メッセージが挙げるもの | 決まっていること |
+  | --- | --- | --- | --- | --- |
+  | XYLEM012 | Error | ARB を読めない（JSON の誤り、メッセージの値が文字列でない、`@キー` の欄の形の誤り、`@@x-xylem-untranslated` の値が文字列の配列でない） | ファイル、行と桁 | 推奨（オーナーの確認待ち。最後の 1 つは上の「独自の属性」） |
+  | XYLEM013 | Error | ARB のロケールが無い（`@@locale` もファイル名の後ろも無い）、タグの形が誤っている、`@@locale` とファイル名の後ろが食い違う | ファイル、読んだタグ | 食い違いは上の「ARB のロケール」。無い時は推奨（同じ所） |
+  | XYLEM014 | Error | 1 つの辞書に、同じロケールの ARB が 2 つある | ロケール、2 つのファイル | 推奨（上の「1 つの辞書に同じロケールの ARB が 2 つある時」） |
+  | XYLEM015 | Error | 地域か文字体系のファイルに、同じ言語だけのファイルが無い | ファイル、要る言語 | 上の「ARB のロケール」 |
+  | XYLEM016 | Error | 属性の誤り（名前が識別子でない、`Template` のタグが誤っている、`Directory` に ARB が無い、`Template` の ARB が無い、2 つの辞書が同じ名前） | 属性の引数 | 推奨（上の「辞書の ARB が無い時」） |
+  | XYLEM017 | Error | 鍵からメンバーの名前を作れない（識別子にならない、生成するメンバーか辞書のクラスと同じ名前）、または 2 つの鍵が同じ名前になる | 鍵、作った名前 | 衝突は上の「名前」。ほかは推奨（上の「名前にできない鍵」） |
+  | XYLEM018 | Error | 構文の誤り（括弧の対、閉じない引用、`plural`・`select`・`selectordinal` に `other` が無い、`=N` の中の空白、同じ選択肢が 2 つ） | 鍵、ロケール、文の中の位置 | 構文の誤りは下の「エラー」、閉じない引用は上の「閉じない引用」。項目の分け方は推奨 |
+  | XYLEM019 | Error | 未知の語（`choice`・`number`・`date` などと、文の中に書いた ICU の書式） | 鍵、語 | 上の「書式の指定」 |
+  | XYLEM020 | Error | 差し込みの型が対応表に無いか、その使い方に使えない（`plural` に `string`・`double`、`selectordinal` に `decimal`、型を書かない差し込みを `plural`・`select` の外で使う） | 鍵、差し込み、型 | 上の「差し込みの型」 |
+  | XYLEM021 | Error | 差し込みの名前か型か使い方が、ロケールの間で食い違う | 鍵、ロケール、差し込み | 下の「エラー」。境目は推奨（上の「許す所とエラーの境目」） |
+  | XYLEM022 | Error | 書式に対応が無いか誤っている（数値の 3 つの名前、`currency` の `symbol`・`customPattern`、知らない名前、`isCustomDateFormat`、`name` の無い通貨、表に無い `optionalParameters`、`format` の無い日付） | 鍵、差し込み、書式の名前 | 上の「数値の書式」と「日付の書式」（最後の 3 つは Issue #982 の Grill の 6 巡目） |
+  | XYLEM023 | Warning | ロケールが持たない複数形の区分を書いた（英語の `few`） | 鍵、ロケール、区分 | 下の「警告」 |
+  | XYLEM024 | Warning | ロケールが要る区分が無い（ポーランド語の `few`） | 鍵、ロケール、区分 | 下の「警告」 |
+  | XYLEM025 | Warning | 雛形に無いメッセージが訳にある。`@@x-xylem-untranslated` が雛形に無い鍵を挙げた時も含める | 鍵、ロケール | 前半は下の「警告」。後半は推奨 |
+  | XYLEM026 | Warning | 翻訳漏れ（訳に無く、`@@x-xylem-untranslated` にも無い） | 鍵、ロケール | 下の「翻訳漏れ」 |
+  | XYLEM027 | Warning | ARB のロケールが CLDR の表の組に当たらない | ロケール | 上の「ARB のロケールと `CldrLocales`」 |
+  | XYLEM140 | Error | LC4 の上書きのクラスが、差し込みのあるメッセージの文字列の版と書き手の版の片方だけを上書きした | クラス、メンバー | エラーにすることは上の「書き手の版を上書きする時」。アナライザーが調べることと番号は推奨（上の「調べる所」） |
+
+  XYLEM140 は、ARB でなく C# のクラスを調べるので、16 項目の外である。アプリの C# のコードを調べるので、アナライザーの番号（100 から。§2.2）の、メッセージの辞書の組の 14x の最初にする（推奨、オーナーの確認待ち）。`@@x-xylem-untranslated` が、そのロケールで訳した鍵を挙げた時は、害が無いので警告しない（推奨、オーナーの確認待ち）。
 - **区分の一覧（Issue #982 の Grill でオーナーが決定）:** 上の区分の警告のために、ロケールごとの複数形と序数の区分の一覧を、`tools/CldrTableGen` が `XylemUI.Generators` にも書く。書いたファイルはコミットする。テストで、Core の `PluralRules` が返しうる区分と一致することを確かめる（下の「複数形」の「LC3 との関係」）。
 
 **翻訳漏れ:**
 
 あるロケールにメッセージが無い時は、そのロケールの子クラスがメンバーを上書きしないので、継いだ言語の子クラスの訳、それも無ければ基底の雛形の文になる（上の「基底のメンバーの本体」と「子クラスの継ぎ方」）。生成器はこれをビルドの警告にする。Flutter も雛形の文でメソッドを生成し、漏れを数えて報告する（`packages/flutter_tools/lib/src/localizations/gen_l10n.dart` 1033〜1038 行目）。このリポジトリは警告をエラーにするので（`engineering` の規則）、フレームワーク自身の翻訳では漏れがビルドを止める。わざと英語に落とすメッセージは、上の `@@x-xylem-untranslated` に書けば警告にしない（Issue #910 の Grill でオーナーが決定）。G1 の一覧は、生成したコード（`PrimitiveStrings.UntranslatedFor(Locale)`）から読む（下の「部品の文言」）。
 
-**決める前に測ること（Issue #910 の Grill でオーナーが決定）:**
+- **`UntranslatedFor` を持つ辞書（推奨、オーナーの確認待ち）:** `UntranslatedFor` は、`PrimitiveStrings` だけでなく、どの辞書にも生成する（上の「公開の形の例」の `AppStrings.UntranslatedFor`）。生成器は 1 つで、`PrimitiveStrings` もアプリの辞書と同じ属性で宣言するので、辞書の名前で分ける理由が無い。アプリも、自分の翻訳の進み具合を同じ口から読める。返すのは、そのロケールの ARB が `@@x-xylem-untranslated` に挙げた鍵で、ARB の順のままである。呼ばないアプリでは一覧が参照されないので、NativeAOT が落とすはずである。落ちることは、実装の 1 つ目が ILC のマップファイルで確かめる。
 
-上の「生成する API」と「アセンブリをまたぐ辞書」は、決める前に次の 3 つを測って確かめ、数を設計の PR に書く。1 と 2 は生成する API の形を、3 はアセンブリをまたぐ登録を確かめる。
+**決める前に測ること（Issue #910 の Grill でオーナーが決定。3 の時期は Issue #982 の Grill の 6 巡目でオーナーが改めた）:**
 
-1. **ロケールの切り替え:** 訳した文字が 1,000 個あるロケールを切り替えたフレーム。
-2. **複数形の文字の割り当て:** 毎フレーム変わる複数形の文字の割り当てを、文字列を返す形と書き手に書く形で比べる。
-3. **アセンブリをまたぐ辞書の大きさ:** 116 ロケールすべてを登録した時と、宣言したロケールだけを登録した時で、NativeAOT の実行ファイルの大きさを比べる。訳のデータには、Flutter の material の 150 メッセージを代わりに使う。
+次の 3 つを測り、数を設計に書く。1 と 2 は上の「生成する API」を、3 は上の「アセンブリをまたぐ辞書」の登録の形を確かめる。
+
+1 と 2 は、行 LC3 の設計の PR で測る。場面は `benchmarks/XylemUI.E2E` の `messages-switch`（と、組版をしない `messages-switch --same-text`）と `messages-plural`（`MessagesCost.cs`）で、窓を開かない（描かない target の木）。辞書は、生成するコードの代わりに手で書いた。抽象の基底が雛形の文を返す `virtual` のメンバーを持ち、`ja` の子クラスが上書きし、表ごとに 1 つの不変のオブジェクトを `Use()` のシグナルで返す（上の「不変のオブジェクトと `Use()`」）。生成器はメッセージごとに `virtual` のメンバーを 1 つ書くが、手書きの辞書は、番号を取る `virtual` のメソッド 1 つで 1,000 のメッセージを持つ。1 回の読みはどちらも仮想呼び出し 1 回で、手書きの辞書は配列から文字列を読み、生成したコードは文字列の定数を返す。この差は、行 LC3 の実装の 1 つ目が生成したコードで 1 と 2 を測り直して確かめる（`docs/roadmap.md` の行 LC3 の (1)）。受け入れは NativeAOT の Release の数で見る（`bench` の規則）。
+
+「生成する API」のうち、クラスの形、基底のメンバーの本体、子クラスの継ぎ方は Issue #982 の Grill で、`Use()` が返す不変のオブジェクトと書き手の版は Issue #910 の Grill で、1 と 2 の数より先に決まった。1 と 2 は、それらの決定を確かめる。数が下の条件に合わなければ、その決定を開き直してオーナーに持ち帰る。下の 1 と 2 の条件（1 フレームの予算と 0 バイト）は、推奨（オーナーの確認待ち）である。条件は、数と同じ行 LC3 の設計の PR で書いたので、数より先に書いたとは示せない。下の結果は、この条件に照らした読みで、決定のままにするかは、オーナーが条件と一緒に決める。
+
+場面を流す前の見込み（`bench` の規則。`MessagesCost.cs` の頭の注釈）は次のとおりである。1 の切り替えは、1,000 個の葉の文字の形と組版をし直すので、葉 1 個に 1〜15 µs（行 S8b の文字の 1 行は、ループで 1.35 µs、フレームの最初の呼び出しで約 15 µs）、合わせて 2〜20 ms。2 の文字列の版は、葉ごと・フレームごとに約 40〜50 バイトの文字列（`"1,234 items"`）を確保し、書き手の版は 0 バイト。2 つの版の時間の差は、葉の組版よりずっと小さい。
+
+1. **ロケールの切り替え（場面 `messages-switch`）:** 訳した文字の葉が 1,000 個ある木で、表の鍵を `en` と `ja` で交互に替えたフレーム。最初の切り替えと、20 回の後の 200 回の系列、1 フレームの確保、変化の無いフレームを測り、切り替えのたびに 1,000 個のメッセージが読まれたことを数える（読まれなければ場面が止まる）。確かめるのは、切り替えで `Use()` のオブジェクトを丸ごと替える形（上の「不変のオブジェクトと `Use()`」）である。切り替えのフレームの CPU の時間の p95 が、§11.3 の 1 フレームの予算（60 Hz で 16.6 ms、120 Hz で 8.33 ms）に収まれば、この形のままにする。収まらなければ、利用者が頼んだ切り替えで 1 フレーム落ちる。その時は時間を、メッセージを読む所と、葉の文字の形と組版とに分けて測る。読む所が目立てば、オブジェクトを丸ごと替える形を開き直す。形と組版が目立てば、`Use()` の形でなく、文字の葉の組版の行の問題として Issue にする。GPU の描画と Present も同じ予算に入る（§11.3）が、場面は描かないので、CPU の時間が収まっても、フレームが収まったとまでは言えない。変化の無いフレームは 0 バイトでなければならない（§11.3）。
+2. **複数形の文字の割り当て（場面 `messages-plural`）:** 毎フレーム変わる数を `one {# item} other {# items}` の文で、文字列の版（`Elements.Text(Func<string>)`）と書き手の版（`Elements.Text(TextBuilder)`）に書く。葉は 1 個と 100 個で、それぞれ 1,000 フレームの時間の系列と 1 フレームの確保を測り、書いた数を数える。確かめるのは、差し込みのあるメッセージに書き手の版を生成する決定（上の「不変のオブジェクトと `Use()`」）である。書き手の版が 0 バイトで、文字列の版が葉ごと・フレームごとに文字列を確保すれば、書き手の版を生成する理由（フレームの経路で確保しない、§11.3）が数で立ち、決定のままにする。書き手の版も確保するなら、確保の元を突き止める。元が生成するメソッドの形にあれば、書き手の版の形を開き直す。
+
+**1 と 2 の結果（2026-11-29、NativeAOT の Release、論理プロセッサ 2 に固定、各場面 3 回。場面のコードは 300e95c に `ThreadCycleTime` の宣言を足したもの（コミット `6f908c0`）。記録は `docs/benchmarks/lc3-messages.md`）:**
+
+- **1:** 切り替えのフレーム（`Tables.Set` と `RunFrame`。CPU だけ）は、各回 200 回の p50 が 7.27〜7.69 ms、p95 が 8.25〜8.71 ms、p99 が 8.33〜9.47 ms、最大が 8.48〜11.70 ms だった。最初の切り替えは 6.22〜7.08 ms で、見込みの 2〜20 ms の内にある。切り替えのフレームの確保は 0 バイト、変化の無いフレーム（p50 0.1 µs）も 0 バイトで、どの切り替えでも 1,000 個のメッセージが読まれた。
+  - **向き:** `en` への切り替え（各回 100 回）は p50 が 7.52〜8.25 ms、`ja` への切り替えは 5.36〜5.89 ms だった。1,000 個の文は、`en` が 28,890 文字、`ja` が 11,890 文字である。時間を文字数で分けてはいない。
+  - **長い切り替え:** 各回の長い順に 3 回、合わせて 9 回は、どれも `en` への切り替えで、そのフレームの間に始まった GC は 0 回だった。UI スレッドのサイクル（`QueryThreadCycleTime`）は時間に比例して増えた（1 回目の最も長い 11.70 ms は、時間がその回の p50 の 1.52 倍、サイクルが 1.56 倍）。長い切り替えは、待ちやほかのスレッドに取られた時間でなく、UI スレッドの仕事で長い。この PR の最初のヘッド（98f3d34）の回の最大 16.23 ms は、サイクルを読んでいないので分けられず、上の回がそれに替わる。
+  - **読む所と組版:** 葉が文字も言語も変えない場面（`messages-switch --same-text`。葉はメッセージを読み、雛形の文を自分の言語 `en` で出す）では、切り替えの p50 が 48.7〜48.9 µs、p95 が 51.8〜57.5 µs だった。メッセージを 1,000 個読むこととシグナルの仕事は、切り替えの 0.7% 以下で、残りの 99% 以上は葉の文字の形と組版である。
+  - **条件に照らした読み:** p95 は、3 回とも 60 Hz の予算（16.6 ms）に収まった。120 Hz の予算（8.33 ms）には 3 回のうち 2 回（8.25 ms）が収まり、1 回（8.71 ms）が収まらなかった。上の条件の分かれ道では、読む所は目立たず、目立つのは文字の形と組版なので、`Use()` のオブジェクトを丸ごと替える形のままにし、組版の時間は文字の葉の組版の問題として扱う。今のロードマップに、この時間（葉 1 個に約 5〜8 µs の組み直し）を受け持つ行は無い。言語と文字が一度に変わる時の文字の葉の組み直しを測って詰める行を、テキストの行として足すことを推す（推奨、オーナーの確認待ち）。切り替えは利用者が頼んだ時の 1 フレームで、定常のフレームではないので、行を立てずに受け入れる読み方もある。
+- **2:** 確保は 3 回とも同じ値だった。書き手の版は、1,000 フレームのうち 2 フレームが確保し（3,632 バイトと 7,528 バイト）、残りの 998 フレームは 0 バイトだった。文字列の版は、どのフレームも確保した。1 フレームの平均は、葉 1 個で 59.16 バイト、葉 100 個で 4,811.16 バイトで、葉 1 個・1 フレームに 48 バイトの文字列（見込みの 40〜50 バイトの内）と、書き手の版と同じ 11.16 バイトの和に当たる。
+  - **2 フレームの確保:** 確保したフレームは、数を 1,000 から始めた回と 3,000 から始めた回で同じ番号（葉 1 個で 399 と 799、葉 100 個で 300 と 700）で、書いた数は違い、バイトも同じだった。文字列の版でも、同じフレームに同じバイトが文字列に足して乗った。どのフレームの窓でも GC は始まらず、背景 GC も終わらなかった。確保は、書いた数の値にも、2 つの版のどちらのメソッドの形にもよらず、同じ木で走ったフレームの数で起きる。窓が持つのは `_count.Set` と `RunFrame` だけで、元はフレームの経路の確保として Issue #1007 で追う。
+  - **条件に照らした読み:** 確保の元が生成するメソッドの形に無いので、上の条件のとおり、差し込みのあるメッセージに書き手の版を生成する決定のままにする。
+
+3. **アセンブリをまたぐ辞書の大きさ:** 116 ロケールすべてを登録した時と、宣言したロケールだけを登録した時で、NativeAOT の実行ファイルの大きさを比べる。訳のデータには、Flutter の material の 150 メッセージを代わりに使う。測るのは、実装の 4 つ目（アセンブリをまたぐ辞書）の前で、登録の形はその後に決める（Issue #982 の Grill の 6 巡目でオーナーが決定）。116 個 × 150 メッセージの、生成したのと同じ形のコードは、実装の 1〜3 つ目の生成器で Flutter 3.47.8 の `packages/flutter_localizations/lib/src/l10n/material_*.arb` を変換して作る（同じ決定）。手書きの代わりでなく、測る対象そのもの（生成したコード）の大きさになる。3 が確かめるのは登録の形（上の「アセンブリをまたぐ辞書」）だけで、生成する API の形は 1 と 2 で確かめる。そのため、「決める前に」の順は、登録の形について守る。
 
 **書式（数値と日付）:**
 
@@ -4291,10 +4382,11 @@ public sealed class DateNames
 - **本体:** `XylemUI.Primitives` の部品は、英語の文言だけを持ち、アプリの文言と同じ辞書の仕組みから読む。C# やテーマに英語を直に書かない。Avalonia は 3 通りが混ざっている（リソースのキー: `src/Avalonia.Themes.Fluent/Strings/InvariantResources.xaml` 13〜15 行目、C# の直書き: `src/Avalonia.Controls/ToggleSwitch.cs` 57 行目の `"Off"`、.NET のカルチャ）。
 - **翻訳:** 別のパッケージに、Flutter と同じ 82 言語を持つ（`packages/flutter_localizations/lib/src/l10n/` の `material_*.arb` は 116 ファイル）。Flutter に同じ意味のメッセージがあるもの（切り取り、コピー、貼り付け、OK、キャンセルなど）は、Flutter の ARB の訳を、BSD 3 条項の表示を付けて使う。
 - **Flutter に対応する文が無いメッセージ:** 英語と日本語だけを持ち、ほかの言語は英語に落とす。82 言語の訳を確かめられる人がいないためである。どのメッセージがどの言語で英語に落ちるかの一覧を、Gallery（G1）で見せる。
-- **読み方（Issue #910 の Grill でオーナーが決定）:** 部品は文言を、フレームワークの Context の鍵（`PrimitiveStrings`）から、アプリの文言と同じ形（ロケールごとの不変のオブジェクトをシグナルで返す。上の「メッセージの辞書」の「生成する API」）で読む。部分木ごとに替えられる。
+- **読み方（Issue #910 の Grill でオーナーが決定）:** 部品は文言を、フレームワークの Context の鍵（`PrimitiveStrings`）から、アプリの文言と同じ形（解決したロケールの不変のオブジェクトをシグナルで返す。上の「メッセージの辞書」の「生成する API」の「不変のオブジェクトと `Use()`」。オブジェクトを表ごとに 1 つにするのは推奨で、オーナーの確認待ち）で読む。部分木ごとに替えられる。
 - **つなぎ方（同じ決定）:** Primitives の英語の辞書と翻訳のパッケージは、行 LC3 のモジュールの初期化子での登録でつなぐ（上の「アセンブリをまたぐ辞書」）。アプリが宣言したロケールの訳だけが実行ファイルに残る。
 - **英語に落とすメッセージ（同じ決定）:** 翻訳のパッケージの ARB に `@@x-xylem-untranslated` で書く（上の「独自の属性」）。G1 は、一覧を生成したコードの `PrimitiveStrings.UntranslatedFor(Locale)` から読む。
 - **差し替え:** アプリは、部品の文言を上書きできる。生成した部品の文言の基底を継いだクラスを、部品が文言を読む Context の鍵（`PrimitiveStrings`）で渡す形にする（Flutter の形。メッセージごとの上書きと、実行時に文字列のキーで引く形は採らない。Issue #910 の Grill でオーナーが決定）。基底は、上の「生成する API」の抽象の基底クラスで、文は雛形の文を返す `virtual` のメンバーである。アプリは、変えたい文だけを上書きすればよい（Issue #982 の Grill でオーナーが決定。上の「基底のメンバーの本体」）。
+  - **鍵に渡すもの（推奨、オーナーの確認待ち）:** オブジェクトを表ごとに 1 つにする（上の「生成する API」の「1 つのオブジェクトが持つもの」。推奨）と、上書きのクラスも基底のコンストラクターに表を渡す（上の「基底のコンストラクター」）。そこで、アプリが鍵に渡すのは、上書きのクラスの 1 つのオブジェクトでなく、表から上書きのオブジェクトを作る関数（`Func<LocaleData, PrimitiveStrings>`）とする。部品は、解決した表ごとに関数を 1 度だけ呼び、作ったオブジェクトを表を鍵にして持つ（上の「オブジェクトの持ち方」と同じ形）。1 つのオブジェクトを渡す形では、そのオブジェクトを作った時の表の書式が、別の表が解決した部分木でも使われる。
 
 ---
 
