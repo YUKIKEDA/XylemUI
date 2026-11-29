@@ -41,4 +41,10 @@ public sealed record ButtonStyle
     /// Gets what the disabled state lays over the look; <see langword="null"/> for the theme's.
     /// </summary>
     public PaintStyle? Disabled { get; init; }
+
+    /// <summary>
+    /// Returns the type's name, not its values (design §13.2, "値の型の文字列").
+    /// </summary>
+    /// <returns><c>ButtonStyle</c>.</returns>
+    public override string ToString() => nameof(ButtonStyle);
 }

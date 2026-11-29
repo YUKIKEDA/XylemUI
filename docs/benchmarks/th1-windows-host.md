@@ -34,7 +34,7 @@ record のメンバーの 2,985 B の内訳は、次のとおりである。
 - 型の情報: 箱に入れた型 216（3 つ）から `Boxed_SystemAppearance` の前の 32 を引いた分と、`IEquatable<T>` 96。
 - そのほか: GC の情報、読み取り専用のデータ、箱から出す 9 つのスタブ（各 9 B）、書き込める領域。
 
-型つきの `Equals` と `IEquatable<T>` は、値を比べる（`Signal<SystemAppearance>.Set`、`ReadAgain`）ので、ふつうの struct にしても残る。減るのは、それ以外の `PrintMembers`・`ToString`・`GetHashCode`・`__GetFieldHelper` の分である。record をやめるかどうかは、行 TH2 がトークンの record と同じ測り方で決める。
+型つきの `Equals` と `IEquatable<T>` は、値を比べる（`Signal<SystemAppearance>.Set`、`ReadAgain`）ので、ふつうの struct にしても残る。減るのは、それ以外の `PrintMembers`・`ToString`・`GetHashCode`・`__GetFieldHelper` の分である。行 TH2（Issue #998、PR #1001）は、record のまま `ToString` を手で書く形に決め、`PrintMembers` と `ToString` を落とした（`docs/benchmarks/th2-record-tostring.md`）。
 
 ## 起動
 

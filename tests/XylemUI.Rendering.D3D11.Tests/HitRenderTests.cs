@@ -164,7 +164,7 @@ public sealed unsafe class HitRenderTests(UiThreadFixture ui)
             {
                 case CommandTag.GlyphRun:
                     GlyphRunCommand run = reader.ReadGlyphRun();
-                    runs.Add($"{run.Color} {string.Join(';', run.Glyphs.ToArray())}");
+                    runs.Add($"{run.Color.Packed:X8} {string.Join(';', run.Glyphs.ToArray())}");
                     break;
                 case CommandTag.PushState:
                     runs.Add(reader.ReadState(out _).ToString());
