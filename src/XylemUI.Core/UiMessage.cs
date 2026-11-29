@@ -10,6 +10,18 @@ namespace XylemUI;
 /// </remarks>
 public abstract record UiMessage
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "UiMessage";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin(GetType().Name);
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Adds a receiver of the messages of type <typeparamref name="T"/> that are posted as <typeparamref name="T"/>. It belongs to
     /// the current scope, and that scope's disposal removes it. Each message goes to every receiver of its type, in the order they

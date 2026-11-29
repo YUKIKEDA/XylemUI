@@ -10,6 +10,18 @@ namespace XylemUI;
 /// </param>
 internal readonly record struct ImageHandle(int Index, uint Generation)
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "ImageHandle";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("ImageHandle");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Gets a value indicating whether this is the <see langword="default"/> handle, which points to no image.
     /// </summary>

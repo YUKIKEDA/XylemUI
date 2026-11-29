@@ -108,11 +108,37 @@ internal enum AlignContentKeyword : byte
 /// </summary>
 /// <param name="Keyword">Where the item goes.</param>
 /// <param name="Safe">Whether the item goes to the start when it overflows (<c>safe</c>); otherwise <c>unsafe</c>.</param>
-internal readonly record struct ItemAlignment(AlignItemsKeyword Keyword, bool Safe = false);
+internal readonly record struct ItemAlignment(AlignItemsKeyword Keyword, bool Safe = false)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "ItemAlignment";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("ItemAlignment");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
+}
 
 /// <summary>
 /// A distribution of space, with its overflow alignment (CSS Box Alignment §4.4).
 /// </summary>
 /// <param name="Keyword">How the space is distributed.</param>
 /// <param name="Safe">Whether the content goes to the start when it overflows (<c>safe</c>); otherwise <c>unsafe</c>.</param>
-internal readonly record struct ContentAlignment(AlignContentKeyword Keyword, bool Safe = false);
+internal readonly record struct ContentAlignment(AlignContentKeyword Keyword, bool Safe = false)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "ContentAlignment";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("ContentAlignment");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
+}

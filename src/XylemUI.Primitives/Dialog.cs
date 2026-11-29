@@ -8,6 +8,18 @@ namespace XylemUI.Primitives;
 /// </summary>
 public sealed record DialogOptions
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Primitives.RecordText.IsEnabled)
+        {
+            return "DialogOptions";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Primitives.RecordText.Begin("DialogOptions");
+        return global::XylemUI.RecordTextSwitches.Primitives.RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Gets a value indicating whether a press on the backdrop closes the dialog; it does not by default (design §7.3, "Closing").
     /// </summary>

@@ -8,7 +8,20 @@ namespace XylemUI;
 /// made for a node of the UI tree that reuses a freed slot has another (AccessKit's node id is 64 bits).
 /// </summary>
 /// <param name="Value">The number.</param>
-internal readonly record struct AccessibilityNodeId(ulong Value);
+internal readonly record struct AccessibilityNodeId(ulong Value)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "AccessibilityNodeId";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("AccessibilityNodeId");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
+}
 
 /// <summary>
 /// What became of a node of the accessibility tree in an update (design §6).
@@ -30,7 +43,20 @@ internal enum AccessibilityChangeKind : byte
 /// </summary>
 /// <param name="Id">The node's id.</param>
 /// <param name="Kind">What became of it.</param>
-internal readonly record struct AccessibilityChange(AccessibilityNodeId Id, AccessibilityChangeKind Kind);
+internal readonly record struct AccessibilityChange(AccessibilityNodeId Id, AccessibilityChangeKind Kind)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "AccessibilityChange";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("AccessibilityChange");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
+}
 
 /// <summary>
 /// The states of a node of the accessibility tree, read from its pseudo-states, its input, and its information (design §4.4.1).
@@ -464,7 +490,20 @@ internal sealed class AccessibilityNode(AccessibilityNodeId id, NodeHandle node)
     }
 
     // A range's bounds and value, as a node held them before row AX1 added the steps.
-    private readonly record struct RangeValues(double Minimum, double Maximum, double Value);
+    private readonly record struct RangeValues(double Minimum, double Maximum, double Value)
+    {
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+            {
+                return "RangeValues";
+            }
+
+            var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("RangeValues");
+            return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+        }
+    }
 }
 
 /// <summary>

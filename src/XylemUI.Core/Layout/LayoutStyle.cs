@@ -8,6 +8,18 @@ namespace XylemUI;
 /// </summary>
 internal readonly record struct LayoutStyle
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "LayoutStyle";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("LayoutStyle");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Initializes a new instance of the <see cref="LayoutStyle"/> struct with the block algorithm, every length auto, no margin,
     /// and a flex shrink of 1.

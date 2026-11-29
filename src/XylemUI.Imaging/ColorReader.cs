@@ -273,6 +273,18 @@ internal static class ColorReader
 /// <param name="Gamma">A PNG's gAMA, the encoding gamma; 0 for none.</param>
 internal readonly record struct ColorInfo(byte[]? Icc, int IccLength, float[]? Chromaticities, float Gamma)
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Imaging.RecordText.IsEnabled)
+        {
+            return "ColorInfo";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Imaging.RecordText.Begin("ColorInfo");
+        return global::XylemUI.RecordTextSwitches.Imaging.RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Gets the information of an image with none: its colors are taken as sRGB.
     /// </summary>

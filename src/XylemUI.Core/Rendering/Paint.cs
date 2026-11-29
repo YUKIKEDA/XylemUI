@@ -7,6 +7,18 @@ namespace XylemUI;
 /// <param name="Gradient">The gradient, or <see langword="null"/> for the solid color.</param>
 public readonly record struct Paint(Color Color, GradientBrush? Gradient = null)
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "Paint";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("Paint");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Returns the paint of a solid color.
     /// </summary>

@@ -9,4 +9,17 @@ namespace XylemUI.Text;
 /// <param name="Width">The width.</param>
 /// <param name="Height">The height.</param>
 /// <param name="Coverage">The kind of the page.</param>
-public readonly record struct AtlasRegion(int Page, int X, int Y, int Width, int Height, GlyphCoverage Coverage = GlyphCoverage.Gray);
+public readonly record struct AtlasRegion(int Page, int X, int Y, int Width, int Height, GlyphCoverage Coverage = GlyphCoverage.Gray)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Text.RecordText.IsEnabled)
+        {
+            return "AtlasRegion";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Text.RecordText.Begin("AtlasRegion");
+        return global::XylemUI.RecordTextSwitches.Text.RecordText.End(text, PrintMembers(text));
+    }
+}

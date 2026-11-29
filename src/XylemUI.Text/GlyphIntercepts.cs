@@ -310,7 +310,20 @@ internal sealed unsafe class GlyphIntercepts
     }
 
     // A band and where an outline crosses it; left > right when it does not.
-    private readonly record struct Band(float Top, float Bottom, float Left, float Right);
+    private readonly record struct Band(float Top, float Bottom, float Left, float Right)
+    {
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            if (!global::XylemUI.RecordTextSwitches.Text.RecordText.IsEnabled)
+            {
+                return "Band";
+            }
+
+            var text = global::XylemUI.RecordTextSwitches.Text.RecordText.Begin("Band");
+            return global::XylemUI.RecordTextSwitches.Text.RecordText.End(text, PrintMembers(text));
+        }
+    }
 
     private sealed class Outline
     {

@@ -324,7 +324,20 @@ internal sealed class ShapedTextCache
 /// <param name="Descent">The distance from the baseline down.</param>
 /// <param name="LineGap">The gap the fonts ask for between lines.</param>
 /// <param name="Size">The largest size asked for on the line, in logical pixels per em, which a line height multiplies.</param>
-internal readonly record struct LineMetrics(float Ascent, float Descent, float LineGap, float Size);
+internal readonly record struct LineMetrics(float Ascent, float Descent, float LineGap, float Size)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "LineMetrics";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("LineMetrics");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
+}
 
 /// <summary>
 /// The second cache of a text leaf (design §3.2): the lines of its text at up to four widths. When it is full, a new width takes

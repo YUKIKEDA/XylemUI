@@ -6,4 +6,17 @@ namespace XylemUI;
 /// </summary>
 /// <param name="Text">The text: one or more whole code points, with no control character.</param>
 /// <param name="Timestamp">When the platform received the input.</param>
-internal readonly record struct TextInput(string Text, TimeSpan Timestamp);
+internal readonly record struct TextInput(string Text, TimeSpan Timestamp)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "TextInput";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("TextInput");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
+}

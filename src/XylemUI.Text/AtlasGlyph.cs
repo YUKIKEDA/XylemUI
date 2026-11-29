@@ -22,4 +22,17 @@ public readonly record struct AtlasGlyph(
     int BearingX,
     int BearingY,
     GlyphCoverage Coverage = GlyphCoverage.Gray
-);
+)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Text.RecordText.IsEnabled)
+        {
+            return "AtlasGlyph";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Text.RecordText.Begin("AtlasGlyph");
+        return global::XylemUI.RecordTextSwitches.Text.RecordText.End(text, PrintMembers(text));
+    }
+}

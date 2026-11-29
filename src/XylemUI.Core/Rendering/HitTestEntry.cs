@@ -23,4 +23,17 @@ internal readonly record struct HitTestEntry(
     CornerRadii Radii,
     int State,
     int Group
-);
+)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "HitTestEntry";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("HitTestEntry");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
+}

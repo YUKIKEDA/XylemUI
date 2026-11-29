@@ -145,5 +145,18 @@ internal sealed class BitmapScaler
         _taps[count++] = new Tap(index, weight);
     }
 
-    private readonly record struct Tap(int Index, float Weight);
+    private readonly record struct Tap(int Index, float Weight)
+    {
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            if (!global::XylemUI.RecordTextSwitches.Text.RecordText.IsEnabled)
+            {
+                return "Tap";
+            }
+
+            var text = global::XylemUI.RecordTextSwitches.Text.RecordText.Begin("Tap");
+            return global::XylemUI.RecordTextSwitches.Text.RecordText.End(text, PrintMembers(text));
+        }
+    }
 }

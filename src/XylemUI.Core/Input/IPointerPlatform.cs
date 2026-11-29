@@ -61,4 +61,17 @@ internal interface IPointerPlatform
 /// <param name="TiltY">The tilt along y, in degrees.</param>
 /// <param name="Twist">The twist, in degrees.</param>
 /// <param name="Timestamp">When the point was taken.</param>
-internal readonly record struct PointerHistoryPoint(int X, int Y, float Pressure, float TiltX, float TiltY, float Twist, TimeSpan Timestamp);
+internal readonly record struct PointerHistoryPoint(int X, int Y, float Pressure, float TiltX, float TiltY, float Twist, TimeSpan Timestamp)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "PointerHistoryPoint";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("PointerHistoryPoint");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
+}

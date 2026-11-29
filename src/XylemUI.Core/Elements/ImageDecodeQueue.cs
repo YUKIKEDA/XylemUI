@@ -202,6 +202,18 @@ internal sealed class Worker : IThreadPoolWorkItem
 /// <param name="Height">The height, in pixels.</param>
 internal readonly record struct ImageResult(byte[]? Pixels, int Width, int Height)
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "ImageResult";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("ImageResult");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Gets the frames after the first, when the image is an animation: <see cref="Pixels"/> is its first frame. Whoever takes the
     /// result plays them or disposes them.

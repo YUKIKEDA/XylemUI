@@ -10,6 +10,18 @@ namespace XylemUI.Primitives;
 /// <typeparam name="T">The type of an option.</typeparam>
 public sealed record SelectOptions<T>
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Primitives.RecordText.IsEnabled)
+        {
+            return "SelectOptions";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Primitives.RecordText.Begin("SelectOptions");
+        return global::XylemUI.RecordTextSwitches.Primitives.RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Gets whether an option can be chosen; <see langword="null"/>, the default, lets every option be chosen. The keys pass over
     /// the options that cannot.

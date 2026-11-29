@@ -148,5 +148,18 @@ internal sealed class GridLineNames
     /// <param name="IsSpan">Whether it spans to the line rather than naming it.</param>
     /// <param name="StartEdge">For the name alone, the number of <c>&lt;name&gt;-start</c>; else -1.</param>
     /// <param name="EndEdge">For the name alone, the number of <c>&lt;name&gt;-end</c>; else -1.</param>
-    internal readonly record struct Placement(int Name, short Index, bool IsSpan, int StartEdge, int EndEdge);
+    internal readonly record struct Placement(int Name, short Index, bool IsSpan, int StartEdge, int EndEdge)
+    {
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+            {
+                return "Placement";
+            }
+
+            var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("Placement");
+            return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+        }
+    }
 }

@@ -119,6 +119,18 @@ public readonly record struct PopupPlacement(
     Rect? AnchorRect = null
 )
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "PopupPlacement";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("PopupPlacement");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Gets the placement below the anchor, from its left edge: the default of a popup and of a menu.
     /// </summary>

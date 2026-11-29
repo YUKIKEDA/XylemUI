@@ -5,6 +5,18 @@ namespace XylemUI.Primitives;
 /// </summary>
 public sealed record SelectionAreaOptions
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Primitives.RecordText.IsEnabled)
+        {
+            return "SelectionAreaOptions";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Primitives.RecordText.Begin("SelectionAreaOptions");
+        return global::XylemUI.RecordTextSwitches.Primitives.RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Gets the selection's background; <see langword="null"/> for the OS's (Windows' <c>COLOR_HIGHLIGHT</c>).
     /// </summary>

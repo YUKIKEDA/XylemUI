@@ -8,6 +8,11 @@
     <ProjectReference Include="..\..\src\XylemUI.Desktop\XylemUI.Desktop.csproj" />
     <ProjectReference Include="..\..\src\XylemUI.Theme.Fluent\XylemUI.Theme.Fluent.csproj" />
   </ItemGroup>
+  <!-- Spike TH3 (Issue #1004): the NativeAOT publish drops the records' value text; dotnet run and the tests keep it.
+       -p:XylemUIRecordValueText=true keeps it in the publish too (the spike's build c). -->
+  <ItemGroup Condition="'$(_IsPublishing)' == 'true' and '$(PublishAot)' == 'true' and '$(XylemUIRecordValueText)' != 'true'">
+    <RuntimeHostConfigurationOption Include="XylemUI.RecordValueText.IsSupported" Value="false" Trim="true" />
+  </ItemGroup>
   <Import Project="..\..\src\XylemUI.Text\XylemUI.Text.targets" />
   <Import Project="..\PlatformHost.targets" />
 </Project>

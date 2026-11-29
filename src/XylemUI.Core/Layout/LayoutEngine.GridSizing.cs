@@ -1202,6 +1202,18 @@ internal static partial class LayoutEngine
     // those with an intrinsic maximum (1) or a max-content or fit-content() one (2).
     private readonly record struct Affected(TrackFilter Filter, float AxisInner, bool FlexOnly, byte BeyondLimits)
     {
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+            {
+                return "Affected";
+            }
+
+            var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("Affected");
+            return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+        }
+
         public bool Growable { get; init; }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

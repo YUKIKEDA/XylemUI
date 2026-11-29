@@ -342,7 +342,20 @@ internal sealed class NodeInput
 /// <param name="Handler">The handler.</param>
 /// <param name="Scope">The scope that was current when the handler was added, which the handler runs in (design §2.13); none for a
 /// handler added outside every scope, which runs in none.</param>
-internal readonly record struct HandlerEntry(PointerEventKind Kind, EventPhase Phase, PointerHandler Handler, ScopeRef Scope);
+internal readonly record struct HandlerEntry(PointerEventKind Kind, EventPhase Phase, PointerHandler Handler, ScopeRef Scope)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "HandlerEntry";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("HandlerEntry");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
+}
 
 /// <summary>
 /// A key handler of a node: the kind of event and the phase it is called for.
@@ -351,7 +364,20 @@ internal readonly record struct HandlerEntry(PointerEventKind Kind, EventPhase P
 /// <param name="Phase">The phase of the route.</param>
 /// <param name="Handler">The handler.</param>
 /// <param name="Scope">The scope the handler runs in, as <see cref="HandlerEntry.Scope"/>.</param>
-internal readonly record struct KeyHandlerEntry(KeyEventKind Kind, EventPhase Phase, KeyHandler Handler, ScopeRef Scope);
+internal readonly record struct KeyHandlerEntry(KeyEventKind Kind, EventPhase Phase, KeyHandler Handler, ScopeRef Scope)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "KeyHandlerEntry";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("KeyHandlerEntry");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
+}
 
 /// <summary>
 /// A focus handler of a node: the kind of event and the phase it is called for.
@@ -360,7 +386,20 @@ internal readonly record struct KeyHandlerEntry(KeyEventKind Kind, EventPhase Ph
 /// <param name="Phase">The phase of the route.</param>
 /// <param name="Handler">The handler.</param>
 /// <param name="Scope">The scope the handler runs in, as <see cref="HandlerEntry.Scope"/>.</param>
-internal readonly record struct FocusHandlerEntry(FocusEventKind Kind, EventPhase Phase, FocusHandler Handler, ScopeRef Scope);
+internal readonly record struct FocusHandlerEntry(FocusEventKind Kind, EventPhase Phase, FocusHandler Handler, ScopeRef Scope)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "FocusHandlerEntry";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("FocusHandlerEntry");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
+}
 
 /// <summary>
 /// A text input handler of a node: the phase it is called in.
@@ -368,4 +407,17 @@ internal readonly record struct FocusHandlerEntry(FocusEventKind Kind, EventPhas
 /// <param name="Phase">The phase of the route.</param>
 /// <param name="Handler">The handler.</param>
 /// <param name="Scope">The scope the handler runs in, as <see cref="HandlerEntry.Scope"/>.</param>
-internal readonly record struct TextHandlerEntry(EventPhase Phase, TextInputHandler Handler, ScopeRef Scope);
+internal readonly record struct TextHandlerEntry(EventPhase Phase, TextInputHandler Handler, ScopeRef Scope)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "TextHandlerEntry";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("TextHandlerEntry");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
+}

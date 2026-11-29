@@ -7,6 +7,18 @@ namespace XylemUI;
 /// <param name="FirstBaseline">The distance from the top of the content box to the first baseline, or NaN when there is none.</param>
 internal readonly record struct MeasureResult(Size Size, float FirstBaseline)
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "MeasureResult";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("MeasureResult");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Returns a size without a baseline.
     /// </summary>
@@ -36,7 +48,20 @@ internal delegate MeasureResult MeasureFunc(OptionalSize known, AvailableSize av
 /// The widths change with a decided content height (an aspect ratio, a vertical writing mode); otherwise one answer serves every
 /// height.
 /// </param>
-internal readonly record struct IntrinsicWidths(float Min, float Max, bool DependsOnHeight);
+internal readonly record struct IntrinsicWidths(float Min, float Max, bool DependsOnHeight)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "IntrinsicWidths";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("IntrinsicWidths");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
+}
 
 /// <summary>
 /// Returns the widths of a leaf's content (design §3.2, row L4). It reads only what is already written on the node, never a

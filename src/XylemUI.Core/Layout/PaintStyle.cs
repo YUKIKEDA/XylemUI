@@ -8,6 +8,18 @@ namespace XylemUI;
 /// </summary>
 public readonly record struct PaintStyle
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "PaintStyle";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("PaintStyle");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Gets the background; <see langword="null"/> keeps the one below.
     /// </summary>

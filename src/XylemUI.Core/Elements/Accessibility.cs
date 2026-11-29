@@ -300,6 +300,18 @@ public enum SemanticsOrientation : byte
 /// <exception cref="ArgumentOutOfRangeException">A step is negative or not a finite number.</exception>
 public readonly record struct SemanticsRange(double Minimum, double Maximum, double Value, double Step = 0, double LargeStep = 0)
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "SemanticsRange";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("SemanticsRange");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Gets the change of a small step; 0 for none.
     /// </summary>
@@ -334,6 +346,18 @@ public readonly record struct SemanticsRange(double Minimum, double Maximum, dou
 /// </summary>
 public sealed record AccessibilityInfo
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "AccessibilityInfo";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("AccessibilityInfo");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Gets the node's role; with <see langword="null"/>, the one its part gives.
     /// </summary>

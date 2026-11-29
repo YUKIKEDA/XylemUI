@@ -23,6 +23,18 @@ internal readonly record struct LayoutRun(
     FontFeatures? Features
 )
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "LayoutRun";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("LayoutRun");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Returns a value indicating whether a style has the same layout as this range: the fields the shaping reads, the features
     /// compared by reference.
@@ -58,6 +70,18 @@ internal readonly record struct PaintRun(
     int Link
 )
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "PaintRun";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("PaintRun");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Returns a value indicating whether a style and a link have the same look as this range, so that the range takes them in. A
     /// clause of an IME's composition is never taken in: each clause keeps its range, whose underline is shortened at its ends
@@ -85,6 +109,18 @@ internal readonly record struct PaintRun(
 /// <param name="Hovered">The look the link's range takes while a pointer hovers it.</param>
 internal readonly record struct TextLink(PointerHandler OnClick, PointerHandler? OnEnter, PointerHandler? OnLeave, SpanStyle Hovered)
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "TextLink";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("TextLink");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Returns a value indicating whether another link is the same: the same handlers, compared by reference, and the same
     /// hovered style.
@@ -109,7 +145,20 @@ internal readonly record struct TextLink(PointerHandler OnClick, PointerHandler?
 /// <param name="Child">The child node.</param>
 /// <param name="Position">The code unit of its U+FFFC in the text.</param>
 /// <param name="Alignment">Where it sits on its line.</param>
-internal readonly record struct InlineObject(NodeHandle Child, int Position, PlaceholderAlignment Alignment);
+internal readonly record struct InlineObject(NodeHandle Child, int Position, PlaceholderAlignment Alignment)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "InlineObject";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("InlineObject");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
+}
 
 /// <summary>
 /// The room an inline object takes, from the child's last measurement under the text's width (design §4.8): its margin box, and
@@ -119,7 +168,20 @@ internal readonly record struct InlineObject(NodeHandle Child, int Position, Pla
 /// <param name="Width">The width of the margin box.</param>
 /// <param name="Height">The height of the margin box.</param>
 /// <param name="Baseline">The distance from the margin box's top to the first baseline, or NaN when there is none.</param>
-internal readonly record struct InlineBox(float Width, float Height, float Baseline);
+internal readonly record struct InlineBox(float Width, float Height, float Baseline)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "InlineBox";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("InlineBox");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
+}
 
 /// <summary>
 /// The ranges of a text leaf (design §4.8): two flat lists that cover its text, the layout's and the look's, its links, and its

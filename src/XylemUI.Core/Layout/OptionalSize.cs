@@ -9,6 +9,18 @@ namespace XylemUI;
 /// <param name="Height">The height, or NaN.</param>
 internal readonly record struct OptionalSize(float Width, float Height)
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "OptionalSize";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("OptionalSize");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Gets a size with neither value.
     /// </summary>

@@ -24,6 +24,18 @@ internal enum AvailableSpaceKind : byte
 /// <param name="Value">The pixels of <see cref="AvailableSpaceKind.Definite"/>; 0 otherwise.</param>
 internal readonly record struct AvailableSpace(AvailableSpaceKind Kind, float Value)
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "AvailableSpace";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("AvailableSpace");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Gets the min-content constraint.
     /// </summary>
@@ -95,6 +107,18 @@ internal readonly record struct AvailableSpace(AvailableSpaceKind Kind, float Va
 /// <param name="Height">The vertical space.</param>
 internal readonly record struct AvailableSize(AvailableSpace Width, AvailableSpace Height)
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "AvailableSize";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("AvailableSize");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Gets the max-content constraint on both axes.
     /// </summary>

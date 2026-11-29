@@ -9,4 +9,17 @@ namespace XylemUI;
 /// symbol whose last character is neither a symbol nor a space (CLDR's <c>currencySpacing</c>).</param>
 /// <param name="SpaceBeforeSuffix">Whether a no-break space goes between the digits and the suffix, for a suffix that starts with
 /// such a currency symbol.</param>
-internal readonly record struct NumberAffixes(string Prefix, string Suffix, bool SpaceAfterPrefix, bool SpaceBeforeSuffix);
+internal readonly record struct NumberAffixes(string Prefix, string Suffix, bool SpaceAfterPrefix, bool SpaceBeforeSuffix)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "NumberAffixes";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("NumberAffixes");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
+}

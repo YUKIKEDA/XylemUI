@@ -179,5 +179,18 @@ internal sealed class ButtonLooks
     /// </summary>
     /// <param name="Horizontal">The left and right padding.</param>
     /// <param name="Vertical">The top and bottom padding.</param>
-    internal readonly record struct Insets(float Horizontal, float Vertical);
+    internal readonly record struct Insets(float Horizontal, float Vertical)
+    {
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            if (!global::XylemUI.RecordTextSwitches.ThemeFluent.RecordText.IsEnabled)
+            {
+                return "Insets";
+            }
+
+            var text = global::XylemUI.RecordTextSwitches.ThemeFluent.RecordText.Begin("Insets");
+            return global::XylemUI.RecordTextSwitches.ThemeFluent.RecordText.End(text, PrintMembers(text));
+        }
+    }
 }

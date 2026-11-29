@@ -10,6 +10,18 @@ namespace XylemUI.Primitives;
 /// </summary>
 public sealed record TooltipOptions
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Primitives.RecordText.IsEnabled)
+        {
+            return "TooltipOptions";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Primitives.RecordText.Begin("TooltipOptions");
+        return global::XylemUI.RecordTextSwitches.Primitives.RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Gets how long the pointer stays over the anchor before the tooltip shows; 400 ms by default, Windows' hover time. 0 shows it at
     /// once, as Flutter's tooltip does.

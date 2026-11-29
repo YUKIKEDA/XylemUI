@@ -5,6 +5,18 @@ namespace XylemUI;
 /// </summary>
 public sealed record PopupOptions
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "PopupOptions";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("PopupOptions");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Gets where the popup is placed against its anchor; <see cref="PopupPlacement.Below"/> by default.
     /// </summary>

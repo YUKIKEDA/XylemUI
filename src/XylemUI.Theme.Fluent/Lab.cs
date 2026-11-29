@@ -6,4 +6,17 @@ namespace XylemUI.Theme.Fluent;
 /// <param name="L">The lightness, L*, from 0 (black) to 100 (white).</param>
 /// <param name="A">The a* axis, green to red.</param>
 /// <param name="B">The b* axis, blue to yellow.</param>
-internal readonly record struct Lab(double L, double A, double B);
+internal readonly record struct Lab(double L, double A, double B)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.ThemeFluent.RecordText.IsEnabled)
+        {
+            return "Lab";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.ThemeFluent.RecordText.Begin("Lab");
+        return global::XylemUI.RecordTextSwitches.ThemeFluent.RecordText.End(text, PrintMembers(text));
+    }
+}

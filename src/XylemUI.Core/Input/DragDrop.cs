@@ -35,6 +35,18 @@ public enum DragEffects : byte
 /// </summary>
 public sealed record DragSourceOptions
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "DragSourceOptions";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("DragSourceOptions");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Gets what is drawn under the pointer while the value is dragged, in front of every popup and hit by nothing; with
     /// <see langword="null"/>, the default, the cursor alone shows the drag. It is made when a drag starts, in the source's scope.
@@ -67,6 +79,18 @@ public sealed record DragSourceOptions
 public sealed record DropTargetOptions<T>
     where T : notnull
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "DropTargetOptions";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("DropTargetOptions");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Gets whether the target takes a value now; with <see langword="null"/>, the default, it takes every value of the type.
     /// </summary>
@@ -153,17 +177,56 @@ public readonly struct DragEvent<T>
 /// The files dropped from outside the app, as the value of a drag (design §7, "Drag and drop", the second PR of row DD1).
 /// </summary>
 /// <param name="Paths">The files' full paths.</param>
-public sealed record DroppedFiles(IReadOnlyList<string> Paths);
+public sealed record DroppedFiles(IReadOnlyList<string> Paths)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "DroppedFiles";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("DroppedFiles");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
+}
 
 /// <summary>
 /// The text dropped from outside the app, as the value of a drag (design §7, "Drag and drop", the second PR of row DD1).
 /// </summary>
 /// <param name="Text">The text.</param>
-public sealed record DroppedText(string Text);
+public sealed record DroppedText(string Text)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "DroppedText";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("DroppedText");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
+}
 
 /// <summary>
 /// What a dragged value is outside the app (design §7, "Drag and drop", the second PR of row DD1): files, text, or both.
 /// </summary>
 /// <param name="Files">The files' full paths, or <see langword="null"/>.</param>
 /// <param name="Text">The text, or <see langword="null"/>.</param>
-public sealed record ExternalDragData(IReadOnlyList<string>? Files, string? Text);
+public sealed record ExternalDragData(IReadOnlyList<string>? Files, string? Text)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "ExternalDragData";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("ExternalDragData");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
+}

@@ -31,4 +31,17 @@ public readonly record struct GlyphKey(
     GlyphCoverage Coverage = GlyphCoverage.Gray,
     uint TextColor = 0,
     bool Aliased = false
-);
+)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Text.RecordText.IsEnabled)
+        {
+            return "GlyphKey";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Text.RecordText.Begin("GlyphKey");
+        return global::XylemUI.RecordTextSwitches.Text.RecordText.End(text, PrintMembers(text));
+    }
+}

@@ -878,6 +878,18 @@ internal static partial class LayoutEngine
     // (ResolveKeywordLimits).
     private readonly record struct KeywordLimits(Length MinWidth, Length MinHeight, Length MaxWidth, Length MaxHeight, float AspectRatio)
     {
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+            {
+                return "KeywordLimits";
+            }
+
+            var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("KeywordLimits");
+            return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+        }
+
         public static KeywordLimits Of(in LayoutStyle style) =>
             new(style.MinWidth, style.MinHeight, style.MaxWidth, style.MaxHeight, style.AspectRatio);
     }

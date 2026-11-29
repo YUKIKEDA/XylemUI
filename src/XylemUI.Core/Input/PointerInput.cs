@@ -56,7 +56,20 @@ internal readonly record struct PointerInput(
     float Twist = 0,
     PenFlags PenFlags = PenFlags.None,
     int HistoryCount = 1
-);
+)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "PointerInput";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("PointerInput");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
+}
 
 /// <summary>
 /// The marks of a pen (design §7, "Touch and pen").
@@ -90,7 +103,20 @@ internal enum PenFlags : byte
 /// <param name="TiltY">The tilt along y, in degrees.</param>
 /// <param name="Twist">The twist, in degrees.</param>
 /// <param name="Timestamp">When the point was taken.</param>
-public readonly record struct PointerPoint(Vector2 Position, float Pressure, float TiltX, float TiltY, float Twist, TimeSpan Timestamp);
+public readonly record struct PointerPoint(Vector2 Position, float Pressure, float TiltX, float TiltY, float Twist, TimeSpan Timestamp)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "PointerPoint";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("PointerPoint");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
+}
 
 /// <summary>
 /// What a <see cref="PointerInput"/> reports.

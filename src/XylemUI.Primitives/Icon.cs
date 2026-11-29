@@ -11,7 +11,20 @@ namespace XylemUI.Primitives;
 /// <param name="Family">The family of the font, registered with <see cref="AppFonts"/> or one of the OS's.</param>
 /// <param name="CodePoint">The code point of the glyph, a Unicode scalar value (usually in a private use area).</param>
 /// <param name="Size">The size the glyph was drawn for, in logical pixels.</param>
-public readonly record struct IconGlyph(string Family, int CodePoint, float Size);
+public readonly record struct IconGlyph(string Family, int CodePoint, float Size)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Primitives.RecordText.IsEnabled)
+        {
+            return "IconGlyph";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Primitives.RecordText.Begin("IconGlyph");
+        return global::XylemUI.RecordTextSwitches.Primitives.RecordText.End(text, PrintMembers(text));
+    }
+}
 
 /// <content>
 /// The icon (design §5.0.4, "Icons").

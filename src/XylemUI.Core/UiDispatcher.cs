@@ -187,5 +187,18 @@ public sealed class UiDispatcher : IUiDispatcher
         SendOrPostCallback? Callback,
         object? State,
         bool Batched
-    );
+    )
+    {
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+            {
+                return "WorkItem";
+            }
+
+            var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("WorkItem");
+            return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+        }
+    }
 }

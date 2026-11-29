@@ -44,6 +44,18 @@ internal enum LengthKind : byte
 /// otherwise.</param>
 internal readonly record struct Length(LengthKind Kind, float Value)
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "Length";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("Length");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Gets the length the layout decides.
     /// </summary>
@@ -133,6 +145,18 @@ internal readonly record struct Length(LengthKind Kind, float Value)
 /// <param name="Value">The pixels, or the fraction (0.5 is 50 %).</param>
 internal readonly record struct LengthPercentage(bool IsPercent, float Value)
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "LengthPercentage";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("LengthPercentage");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Gets zero pixels.
     /// </summary>
@@ -174,6 +198,18 @@ internal readonly record struct LengthPercentage(bool IsPercent, float Value)
 /// <param name="Value">The pixels, or the fraction (0.5 is 50 %); 0 for <see cref="LengthKind.Auto"/>.</param>
 internal readonly record struct LengthPercentageAuto(LengthKind Kind, float Value)
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!global::XylemUI.RecordTextSwitches.Core.RecordText.IsEnabled)
+        {
+            return "LengthPercentageAuto";
+        }
+
+        var text = global::XylemUI.RecordTextSwitches.Core.RecordText.Begin("LengthPercentageAuto");
+        return global::XylemUI.RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Gets the length the layout decides.
     /// </summary>
