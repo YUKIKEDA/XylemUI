@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.Core;
+
 namespace XylemUI;
 
 /// <summary>
@@ -71,4 +73,17 @@ public static class ScopeTracker
 /// <param name="IsEffect">Whether it is the scope of an effect.</param>
 /// <param name="IsOwned">Whether it was made inside another scope; an effect made outside any scope is <see langword="false"/>.</param>
 /// <param name="StackTrace">The stack trace of its creation, when <see cref="ScopeTracker.CaptureStackTrace"/> was on.</param>
-public readonly record struct TrackedScope(int Id, string Owner, bool IsEffect, bool IsOwned, string? StackTrace);
+public readonly record struct TrackedScope(int Id, string Owner, bool IsEffect, bool IsOwned, string? StackTrace)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "TrackedScope";
+        }
+
+        var text = RecordText.Begin("TrackedScope");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}

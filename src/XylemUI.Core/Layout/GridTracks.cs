@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Runtime.CompilerServices;
+using XylemUI.RecordTextSwitches.Core;
 
 namespace XylemUI;
 
@@ -9,6 +10,18 @@ namespace XylemUI;
 /// </summary>
 public readonly record struct TrackSize
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "TrackSize";
+        }
+
+        var text = RecordText.Begin("TrackSize");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Initializes a new instance of the <see cref="TrackSize"/> struct from its two sizing functions.
     /// </summary>
@@ -84,6 +97,18 @@ public enum Repeat : byte
 /// </summary>
 public readonly record struct GridTrack
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "GridTrack";
+        }
+
+        var text = RecordText.Begin("GridTrack");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
     private GridTrack(
         TrackSize single,
         ImmutableArray<TrackSize> repeated,
@@ -379,6 +404,18 @@ public static class Track
 /// </remarks>
 public readonly record struct GridLine
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "GridLine";
+        }
+
+        var text = RecordText.Begin("GridLine");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
     private const int SpanBase = Track.MaxTracks + 1;
     private const int LowestLine = -((2 * Track.MaxTracks) + 1);
     private const int PositiveNamed = GridLineNames.FirstPositive;
@@ -637,6 +674,18 @@ internal enum TrackKind : byte
 /// <param name="Value">The pixels, the fraction, or the flex factor; 0 for a kind without a value.</param>
 internal readonly record struct TrackFunction(TrackKind Kind, float Value)
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "TrackFunction";
+        }
+
+        var text = RecordText.Begin("TrackFunction");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Gets <c>auto</c>.
     /// </summary>

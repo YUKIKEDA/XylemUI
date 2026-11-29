@@ -615,7 +615,8 @@ public sealed class HitTestTests
     }
 
     // Each command with what the reader returns for it, so two lists compare command by command. The values are kept, not their
-    // text: a color's text is its type's name (design §13.2, "値の型の文字列"), so text would not compare the colors.
+    // text: a color's text is its type's name in a NativeAOT publish (design §0.1, "record の文字", and §13.2, "値の型の文字列"), so
+    // text does not compare the colors in every build.
     private static List<object> Commands(DisplayList list)
     {
         var commands = new List<object>();

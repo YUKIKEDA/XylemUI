@@ -1,4 +1,5 @@
 using System.Text;
+using XylemUI.RecordTextSwitches.Core;
 
 namespace XylemUI;
 
@@ -25,4 +26,17 @@ internal readonly record struct KeyInput(
     bool IsRepeat,
     TimeSpan Timestamp,
     bool PrefersCharacter = false
-);
+)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "KeyInput";
+        }
+
+        var text = RecordText.Begin("KeyInput");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}

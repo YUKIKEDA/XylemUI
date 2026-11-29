@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.Text;
+
 namespace XylemUI.Text;
 
 /// <summary>
@@ -8,4 +10,17 @@ namespace XylemUI.Text;
 /// <param name="Length">The number of UTF-16 characters the match covers, at least 1.</param>
 /// <param name="Scale">The factor to multiply the font's em size by (DirectWrite's <c>MapCharacters</c> scale); 1 when the font
 /// is used at the size asked for.</param>
-public readonly record struct FontMatch(Font? Font, int Length, float Scale);
+public readonly record struct FontMatch(Font? Font, int Length, float Scale)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "FontMatch";
+        }
+
+        var text = RecordText.Begin("FontMatch");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}

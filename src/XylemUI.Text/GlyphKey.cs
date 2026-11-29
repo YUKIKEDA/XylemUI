@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.Text;
+
 namespace XylemUI.Text;
 
 /// <summary>
@@ -31,4 +33,17 @@ public readonly record struct GlyphKey(
     GlyphCoverage Coverage = GlyphCoverage.Gray,
     uint TextColor = 0,
     bool Aliased = false
-);
+)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "GlyphKey";
+        }
+
+        var text = RecordText.Begin("GlyphKey");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}

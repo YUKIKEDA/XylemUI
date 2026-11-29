@@ -1,0 +1,19 @@
+<Project>
+  <!--
+    Imported by an app that references XylemUI.Core: the package carries it under buildTransitive, and the repository's NativeAOT
+    projects import it from here. A NativeAOT publish turns the switch of the records' value text off, so that ILC takes it as a
+    constant and leaves out the values' text and the compiler's PrintMembers (design §0.1, "record の文字"). The item is added
+    in a target before PrepareForILLink, which turns the items with Trim="true" into ILC's feature settings: added there, it reaches
+    neither the build's runtimeconfig.json nor a JIT run. An app that keeps the value text under NativeAOT sets
+    XylemUIRecordValueTextSupport to true.
+  -->
+  <Target
+    Name="XylemUITurnOffRecordValueText"
+    BeforeTargets="PrepareForILLink"
+    Condition="'$(PublishAot)' == 'true' and '$(XylemUIRecordValueTextSupport)' != 'true'"
+  >
+    <ItemGroup>
+      <RuntimeHostConfigurationOption Include="XylemUI.RecordValueText.IsSupported" Value="false" Trim="true" />
+    </ItemGroup>
+  </Target>
+</Project>

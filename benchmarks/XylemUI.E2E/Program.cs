@@ -76,6 +76,8 @@
 //   select                     a 10-option select over the todo sample: the frame that opens it, and its key and hover frames (row P02d2)
 //   touchpad                   a frame's poll of a hidden window's DirectManipulation viewport with no contact (row I1c)
 //   segment                    grapheme clusters and line break opportunities of a screen of text, per character (row T1)
+//   record-text                no window: the text of a record of each kind, the type's name in a NativeAOT publish and the
+//                              values under the JIT (design §0.1, "record の文字", row TH3)
 //   number-format [--calls N]  no window: one TryFormat into a span and one Of(value) written through a NodeTextWriter's
 //                              interpolation, for en's and ja's decimal, percent, USD, and short compact formats with a decimal
 //                              and a double; per case the ns of a call (median, min, max of 7 batches of N calls, 200,000 by
@@ -254,6 +256,7 @@ return scenario switch
     ),
     "hit-region" => HitCost.Run(),
     "segment" => SegmentCost.Run(),
+    "record-text" => RecordTextScene.Run(),
     "number-format" => NumberFormatCost.Run(Option("--calls", 200_000)),
     "date-format" => DateFormatCost.Run(Option("--calls", 200_000)),
     "messages-switch" => MessagesCost.Switch(

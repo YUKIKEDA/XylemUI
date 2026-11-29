@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.Core;
+
 namespace XylemUI;
 
 /// <summary>
@@ -23,4 +25,17 @@ internal readonly record struct HitTestEntry(
     CornerRadii Radii,
     int State,
     int Group
-);
+)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "HitTestEntry";
+        }
+
+        var text = RecordText.Begin("HitTestEntry");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}

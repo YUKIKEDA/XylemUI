@@ -1,4 +1,5 @@
 using System.Numerics;
+using XylemUI.RecordTextSwitches.Core;
 using XylemUI.Text;
 
 namespace XylemUI;
@@ -28,6 +29,18 @@ public readonly record struct SpanStyle(
     TextShadow? Shadow = null
 )
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "SpanStyle";
+        }
+
+        var text = RecordText.Begin("SpanStyle");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Returns this style laid over the style of the range around it: this inner range's fields where it sets them, the outer's where it
     /// does not.
@@ -153,6 +166,18 @@ public readonly record struct TextDecoration(
     float Thickness = 1
 )
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "TextDecoration";
+        }
+
+        var text = RecordText.Begin("TextDecoration");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
     // The bit of Lines that marks a clause's underline: a bit no line uses, so that the mark takes no byte of its own and the
     // ranges keep design §4.8's sizes.
     private const DecorationLines ClauseBit = (DecorationLines)0x80;
@@ -182,7 +207,20 @@ public readonly record struct TextDecoration(
 /// <param name="Color">The shadow's color.</param>
 /// <param name="Offset">Where it falls from the text, in logical pixels.</param>
 /// <param name="BlurRadius">How far it blurs, in logical pixels.</param>
-public readonly record struct TextShadow(Color Color, Vector2 Offset, float BlurRadius);
+public readonly record struct TextShadow(Color Color, Vector2 Offset, float BlurRadius)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "TextShadow";
+        }
+
+        var text = RecordText.Begin("TextShadow");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}
 
 /// <summary>
 /// A range a text writer opened (<see cref="NodeTextWriterExtensions.Style"/>, <see cref="NodeTextWriterExtensions.Link"/>), closed

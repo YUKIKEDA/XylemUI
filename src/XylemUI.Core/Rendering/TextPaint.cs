@@ -1,4 +1,5 @@
 using System.Numerics;
+using XylemUI.RecordTextSwitches.Core;
 
 namespace XylemUI;
 
@@ -8,4 +9,17 @@ namespace XylemUI;
 /// </summary>
 /// <param name="Brush">The gradient, as an index into the list's brushes.</param>
 /// <param name="Box">The box the gradient's fractions are of: left, top, width, and height.</param>
-internal readonly record struct TextPaint(int Brush, Vector4 Box);
+internal readonly record struct TextPaint(int Brush, Vector4 Box)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "TextPaint";
+        }
+
+        var text = RecordText.Begin("TextPaint");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}

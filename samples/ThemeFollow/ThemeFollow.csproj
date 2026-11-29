@@ -8,6 +8,7 @@
     <ProjectReference Include="..\..\src\XylemUI.Desktop\XylemUI.Desktop.csproj" />
     <ProjectReference Include="..\..\src\XylemUI.Theme.Fluent\XylemUI.Theme.Fluent.csproj" />
   </ItemGroup>
+  <Import Project="..\..\src\XylemUI.Core\XylemUI.Core.targets" />
   <Import Project="..\..\src\XylemUI.Text\XylemUI.Text.targets" />
   <Import Project="..\PlatformHost.targets" />
 </Project>

@@ -1,5 +1,6 @@
 using System.Buffers.Binary;
 using System.IO.Compression;
+using XylemUI.RecordTextSwitches.Imaging;
 
 namespace XylemUI.Imaging;
 
@@ -273,6 +274,18 @@ internal static class ColorReader
 /// <param name="Gamma">A PNG's gAMA, the encoding gamma; 0 for none.</param>
 internal readonly record struct ColorInfo(byte[]? Icc, int IccLength, float[]? Chromaticities, float Gamma)
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "ColorInfo";
+        }
+
+        var text = RecordText.Begin("ColorInfo");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Gets the information of an image with none: its colors are taken as sRGB.
     /// </summary>

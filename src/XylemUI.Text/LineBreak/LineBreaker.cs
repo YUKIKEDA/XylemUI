@@ -1,3 +1,4 @@
+using XylemUI.RecordTextSwitches.Text;
 using XylemUI.Text.Unicode;
 using static XylemUI.Text.Unicode.LineBreakClass;
 
@@ -8,7 +9,20 @@ namespace XylemUI.Text.LineBreak;
 /// </summary>
 /// <param name="Position">The position, in UTF-16 code units, after the last character of the line.</param>
 /// <param name="Mandatory">Whether the line must end here (rules LB3, LB4, LB5).</param>
-internal readonly record struct LineBreakOpportunity(int Position, bool Mandatory);
+internal readonly record struct LineBreakOpportunity(int Position, bool Mandatory)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "LineBreakOpportunity";
+        }
+
+        var text = RecordText.Begin("LineBreakOpportunity");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}
 
 /// <summary>
 /// Finds the line break opportunities of a text with the default rules of UAX #14 (Unicode 18.0.0; design §4.1, "Line breaking and

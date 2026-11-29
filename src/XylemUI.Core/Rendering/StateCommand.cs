@@ -1,4 +1,5 @@
 using System.Numerics;
+using XylemUI.RecordTextSwitches.Core;
 
 namespace XylemUI;
 
@@ -26,6 +27,18 @@ namespace XylemUI;
 /// <param name="Index">The state's place among the list's states, for <see cref="DisplayListReader.GetState"/>.</param>
 public readonly record struct StateCommand(Matrix3x2 Transform, float TextScale, Vector4 ClipRect, Vector4 Bounds, int Index)
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "StateCommand";
+        }
+
+        var text = RecordText.Begin("StateCommand");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Gets a value indicating whether <see cref="Transform"/> only moves the commands, or leaves them where they are.
     /// </summary>

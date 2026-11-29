@@ -1,5 +1,6 @@
 using System.IO.MemoryMappedFiles;
 using System.Runtime.CompilerServices;
+using XylemUI.RecordTextSwitches.Text;
 using XylemUI.Text.Interop;
 
 namespace XylemUI.Text;
@@ -326,4 +327,17 @@ public sealed unsafe class Font : IDisposable
 /// <param name="StrikeoutOffset">The top of the line through from the baseline (<c>OS/2.yStrikeoutPosition</c>).</param>
 /// <param name="StrikeoutSize">The line through's thickness.</param>
 /// <param name="XHeight">The height of a lower-case x.</param>
-internal readonly record struct DecorationMetrics(int? UnderlineOffset, int? UnderlineSize, int? StrikeoutOffset, int? StrikeoutSize, int? XHeight);
+internal readonly record struct DecorationMetrics(int? UnderlineOffset, int? UnderlineSize, int? StrikeoutOffset, int? StrikeoutSize, int? XHeight)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "DecorationMetrics";
+        }
+
+        var text = RecordText.Begin("DecorationMetrics");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}

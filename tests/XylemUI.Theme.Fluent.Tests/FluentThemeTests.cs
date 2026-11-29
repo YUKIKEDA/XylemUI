@@ -289,60 +289,6 @@ public sealed class FluentThemeTests
     }
 
     /// <summary>
-    /// The text of each value type of Theme.Fluent is the type's name, not its values (design §13.2, "値の型の文字列").
-    /// </summary>
-    /// <remarks>
-    /// Preconditions:
-    /// - The light theme of the measured blue, and a button style with a background.
-    ///
-    /// Steps:
-    /// - Call <c>ToString</c> on the theme, its six token groups, its sizes, one of its shadows, one of its text styles, and the
-    ///   button style.
-    ///
-    /// Expected:
-    /// - Each returns its type's name: FluentTheme, FluentColors, FluentSpacing, FluentSizes, FluentStrokeWidths, FluentRadii,
-    ///   FluentTypography, FluentShadows, FluentShadow, FluentTextStyle, ButtonStyle.
-    /// </remarks>
-    [Fact]
-    public void ToString_EachValueType_ReturnsTheTypesName()
-    {
-        FluentTheme theme = FluentTheme.Create(ThemeVariant.Light, Density.Standard, Color.FromRgb(0x0078D4));
-        var style = new ButtonStyle { Background = new Paint(Color.FromRgb(0x123456)) };
-
-        string[] texts =
-        [
-            theme.ToString(),
-            theme.Colors.ToString(),
-            theme.Spacing.ToString(),
-            theme.Sizes.ToString(),
-            theme.Sizes.StrokeWidths.ToString(),
-            theme.Radii.ToString(),
-            theme.Typography.ToString(),
-            theme.Shadows.ToString(),
-            theme.Shadows.Shadow4.ToString(),
-            theme.Typography.Body1.ToString(),
-            style.ToString(),
-        ];
-
-        Assert.Equal(
-            [
-                "FluentTheme",
-                "FluentColors",
-                "FluentSpacing",
-                "FluentSizes",
-                "FluentStrokeWidths",
-                "FluentRadii",
-                "FluentTypography",
-                "FluentShadows",
-                "FluentShadow",
-                "FluentTextStyle",
-                "ButtonStyle",
-            ],
-            texts
-        );
-    }
-
-    /// <summary>
     /// A token group keeps the value equality and the <see langword="with"/> of a record beside its own text (design §13.2,
     /// "値の型の文字列").
     /// </summary>

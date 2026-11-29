@@ -1,4 +1,5 @@
 using System.Buffers;
+using XylemUI.RecordTextSwitches.Core;
 
 namespace XylemUI;
 
@@ -1058,6 +1059,18 @@ public sealed class DateFormatter
     /// <param name="Suffix">The text after the minutes.</param>
     private readonly record struct OffsetPattern(string Prefix, string Separator, string Suffix)
     {
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            if (!RecordText.IsEnabled)
+            {
+                return "OffsetPattern";
+            }
+
+            var text = RecordText.Begin("OffsetPattern");
+            return RecordText.End(text, PrintMembers(text));
+        }
+
         // tools/CldrTableGen checks the form: text, H or HH, text, mm, text.
         public static OffsetPattern Parse(string pattern)
         {

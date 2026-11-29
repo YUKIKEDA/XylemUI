@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.Core;
+
 namespace XylemUI;
 
 /// <summary>
@@ -11,4 +13,17 @@ namespace XylemUI;
 /// <param name="Page">The atlas page that holds the coverage.</param>
 /// <param name="AtlasX">The left edge of the coverage in the page.</param>
 /// <param name="AtlasY">The top edge of the coverage in the page.</param>
-public readonly record struct GlyphInstance(int X, int Y, int Width, int Height, int Page, int AtlasX, int AtlasY);
+public readonly record struct GlyphInstance(int X, int Y, int Width, int Height, int Page, int AtlasX, int AtlasY)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "GlyphInstance";
+        }
+
+        var text = RecordText.Begin("GlyphInstance");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}

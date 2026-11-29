@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.Text;
+
 namespace XylemUI.Text;
 
 /// <summary>
@@ -9,6 +11,18 @@ namespace XylemUI.Text;
 /// <param name="Stretch">The stretch.</param>
 public readonly record struct FontRequest(string? Family, FontWeight Weight, FontSlant Slant, FontStretch Stretch)
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "FontRequest";
+        }
+
+        var text = RecordText.Begin("FontRequest");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Gets the OS's UI font at its normal weight, slant, and stretch.
     /// </summary>
