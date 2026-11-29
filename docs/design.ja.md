@@ -7551,6 +7551,7 @@ public sealed record FluentTheme
     public static void RequestForWindow(IReadOnlySignal<FluentTheme>? theme);          // 下の「窓のテーマ」
     internal static IReadOnlySignal<FluentTheme> UseForControl();                      // 部品が引く。TryUse で引き、無ければ属性を名指しして投げる
     public static Element ProvideVariant(ThemeVariant variant, Func<Element> body);   // 下の「一部だけ別のテーマ」
+    public override string ToString();                    // 型の名前。下の「トークンの元」の「値の型の文字列」
 }
 
 public enum ThemeVariant { Light, Dark, HighContrast }
@@ -7589,6 +7590,12 @@ public enum Density { Standard, Compact }
 - **ファイルの置き場所（PR #929 でオーナーが決定）:** アイコンの JSON と同じ形にする（§5.0.4「フォントの置き場所」）。道具が読む 17 個のファイル（上の表のファイルと、`sharedColorNames.ts`）を、`vendor/versions.lock` に 1 つずつ、固定したコミットの `raw.githubusercontent.com` の URL と SHA-256 で書く。`vendor/build.ps1` が取って確かめ、`vendor/out/fluent/tokens` に `packages/tokens/src/` からの道のりのまま置く。TypeScript のファイルはリポジトリに入れず、生成したものだけを入れる
 - **読み方:** 道具は、各ファイルを全部、行ごとに読む。どの行も、読む行（要素、別名の色、テンプレート、上書き、影、名前）か、どのファイルにもあってよい行（空の行、コメント、import）か、固定したコミットのファイルにある JavaScript の枠の行（読む関数ごとに一覧で持つ。`reduce` の呼び出しや `return Object.assign(acc, …)` など）でなければ止まる。読まないオブジェクト（`fonts.ts` の書体、ほかの製品のブランドの段、人の色の組）とパレットの人の色のテンプレートは、閉じる行まで丸ごと飛ばす。ほかに、184 個でない別名の色のファイル、明と名前の組が違う暗かハイコントラストの色、コメントの CSS のシステムの色と引く定数が合わない行でも止まる。新しいコミットで `Object.assign(colorStatusTokens, …)` のような文が足されても、黙って落とさないためである（PR #929 のレビュー）
 - **欄の名前（PR #929 でオーナーが決定）:** 生成した型（`FluentColors`・`FluentSpacing`・`FluentStrokeWidths`・`FluentRadii`・`FluentTypography`・`FluentShadows`。どれも `sealed partial record`）の欄は、トークンの名前を PascalCase にしたものである（`colorNeutralForeground1` は `ColorNeutralForeground1`、`borderRadius2XLarge` は `BorderRadius2XLarge`、`body1` は `Body1`、`shadow4Brand` は `Shadow4Brand`）。Fluent の文書、TypeScript、C# で同じ名前になる。Fluent v9 のアプリも `tokens.colorNeutralForeground1` と書く（`packages/tokens/src/tokens.ts` 5 行目）。`borderRadius2XLarge` は、接頭辞を残さないと C# の名前にならない
+- **値の型の文字列（Issue #998 でオーナーが決定）:** テーマの値の型は record のままにして、値の等しさと `with` を残す。テーマを比べる所（OS の見た目のシグナルは、値が変わった時だけ知らせる。下の「OS の見た目」の「置き方」）と、アプリがトークンの組を `with` で差し替える使い方（上の「作り方」）に要るからである。`ToString` だけは手で書き、型の名前を返す（`FluentColors` の値なら `"FluentColors"`）。コンパイラが作る `ToString` は `PrintMembers` を呼び、すべての欄の名前と値を書く。`ToString` は `object` の仮想メソッドなので、どのコードも呼ばなくても、NativeAOT は `PrintMembers` と、欄の名前の凍った文字列を残す。手で書いた `ToString` は `PrintMembers` を呼ばないので、NativeAOT はそれを落とす
+  - **当てる型:** トークンの 6 つの型、`FluentTheme`・`FluentSizes`・`FluentShadow`・`FluentTextStyle`・`ButtonStyle`、Core の `SystemAppearance`・`HighContrastColors`・`Color`・`BoxShadow` である。トークンの 6 つの `ToString` は、生成した型の手で書く部分（`src/XylemUI.Theme.Fluent/FluentTokens.ToString.cs`）に置き、道具の出力の形は変えない
+  - **色を文字にする時:** 色の文字は `"Color"` だけなので、色を文字で比べるコード（テストの描画の命令の一覧など）は、`Color.Packed` か各成分を自分で書式にする。xUnit の `Assert.Equal` が失敗した時の文も、値でなく型の名前を出す
+  - **測った効果:** 上の 15 の型に当てた後で、`samples/ThemeFollow` を NativeAOT の Release で発行し、main（`315c5f5` と同じコードの `a639245`）と比べた。実行ファイルは 5,645,312 B から 5,583,872 B（−61,440 B）、ILC の map は −59,690 B（`PrintMembers` −25,163、凍った欄の名前 −31,920、`ToString` −2,420、スタックトレースの対応表 −187）だった。`vendor/out` は main の `vendor/versions.lock` で作ったもの
+  - **残っているもの:** 当てた後の map にも、ほかの record の `PrintMembers` と `ToString` が残る。公開の record で 14,236 B（`AccessibilityInfo`・`SpanStyle`・`ClipCommand`・`GlyphKey` ほか 31 の型）、internal の record で 27,236 B（`LayoutStyle` の 2,386 B ほか）で、どちらもメソッドのコードだけの数である。公開の型の多くは、テストやデバッグで文字として読まれる（`Rect`、`Size`、表示リストの命令など）。どれに当てるか、まとめて落とす仕組み（アナライザーか生成器）にするかは、行 TH3 で決める
+  - **採らなかった形:** ふつうの struct にして等しさを手で書く形と、参照で比べる形（`docs/design-decisions.md`「デザインシステム / Gallery」の TH2）
 - **半透明の色（PR #929 でオーナーが決定）:** `rgba(...)` のアルファは、255 を掛けて最も近い整数に丸め、ちょうど半分は 0 から遠い方にする（`0.12` は 31、`0.5` は 128）。`'transparent'` は透明の黒、`'#00000000'` は 8 桁の 16 進として読む
 - **色の組は状態の色だけ（PR #929 でオーナーが決定）:** `Colors` に入る色の組は、状態の 7 色（`statusSharedColors` の red・green・darkOrange・yellow・berry・lightGreen・marigold。`colorPalette{Red,…}*` の 66 個）と、状態の色（`colorStatus{Success,Warning,Danger}*` の 32 個）である。人の 28 色（`personaSharedColors`、`global/colorPalette.ts` 51〜80 行目）は入れない。これを使う部品は §13.1 の行 B11 の人のアイコン（Avatar）で、Fluent v9 の Avatar は名前から選ぶ色にこの組を使う（`packages/react-components/react-avatar/library/src/components/Avatar/useAvatarStyles.styles.ts` 262〜478 行目に 90 個）。人の色の組は、行 B11 が Avatar と一緒に道具に足す
 - **ライセンス（PR #929 でオーナーが決定）:** トークンの値は fluentui の MIT で、リポジトリの `LICENSE` を `src/XylemUI.Theme.Fluent/LICENSE-FluentUI.txt` に置いた（アイコンの `LICENSE-FluentSystemIcons.txt` と同じ形）。ブランドの 16 段の色の変換（`CieLab`）は、theme designer の `colors/csswg.ts` を写したもので、そのファイルの元は CSS Color 4 の見本のコード（`drafts.csswg.org/css-color-4/conversions.js`。W3C Software and Document License）と、色域に収める関数（Lea Verou の `css.land` の `lch/lch.js`。MIT）である。曲線の点の取り方（`BrandRamp`）は `colors/geometry.ts` を写したもので、そのファイルは関数の多くを three.js（MIT）から移したと書く。この 3 つの表示を `src/XylemUI.Theme.Fluent/LICENSE-ColorConversions.txt` に置く（§9。three.js は PR #929 のレビュー）
@@ -7617,6 +7624,7 @@ public readonly record struct SystemAppearance(
     HighContrastColors? Contrast)    // ハイコントラストが on の時の OS の色。off なら null
 {
     public static Context<IReadOnlySignal<SystemAppearance>> Current { get; }   // 既定値なし。ウィンドウが根で置く
+    public override string ToString();   // 型の名前。上の「値の型の文字列」
 }
 
 public enum ColorScheme { Light, Dark }
@@ -7624,8 +7632,13 @@ public enum ColorScheme { Light, Dark }
 // Windows 10 と 11 が対応する 8 つのシステムの色（GetSysColor の文書の「Windows 10/11 system colors」）
 public readonly record struct HighContrastColors(
     Color Window, Color WindowText, Color Hotlight, Color GrayText,
-    Color Highlight, Color HighlightText, Color ButtonFace, Color ButtonText);
+    Color Highlight, Color HighlightText, Color ButtonFace, Color ButtonText)
+{
+    public override string ToString();   // 型の名前。上の「値の型の文字列」
+}
 ```
+
+- **値の型の文字列（Issue #998 でオーナーが決定）:** `SystemAppearance` と `HighContrastColors` も record のままにし、`ToString` は型の名前を返す（上の「トークンの元」の「値の型の文字列」）。値の等しさは、`WindowAppearance` のシグナルが同じ値を知らせないために要る。`with` は、テストが 1 つの欄だけを変えた値を作るのに使う。Counter の NativeAOT の map では、この 2 つの型の record のメンバーが 2,985 B だった（`docs/benchmarks/th1-windows-host.md`）。そのうち `PrintMembers` と `ToString` が 1,104 B である
 
 - **置き方:** 行 LC1 の `WindowLocale`（`src/XylemUI.Core/Localization/WindowLocale.cs`）と同じ形の internal の `WindowAppearance` を Core に置く。ホストがウィンドウごとに 1 つ作り、根の関数を `SystemAppearance.Current.Provide` で包み、OS が変わったら `Update` で入れ直す。シグナルは、値が変わった時だけ知らせる。`HighContrast` と `Contrast` が食い違う値（on で色が無い、off で色がある）は、値を受ける所（`WindowAppearance` を作る時と `Update`、窓の核の `Mount` と `SetSystemAppearance`、`HeadlessApp.StartAsync` の `HeadlessOptions.SystemAppearance` と `HeadlessApp.SetSystemAppearance`）で `ArgumentException` を投げる。食い違った値を通すと、`FluentTheme.Create` が `Light` か `Dark` に渡された色で投げ、原因から離れた所で止まるからである（Issue #907 でオーナーが決定）
 - **Windows で読むもの（Issue #879 の Grill でオーナーが決定）:** 明暗は、WinRT の `UISettings.GetColorValue(UIColorType.Foreground)` の色が明るければ暗にする。明るさの式は Microsoft の文書のもの（`((5 * G) + (2 * R) + B) > (8 * 128)`。learn.microsoft.com の「Support Dark and Light themes in Win32 apps」、https://learn.microsoft.com/en-us/windows/apps/desktop/modernize/ui/apply-windows-themes ）である。アクセントの色は `UIColorType.Accent` で読む（Avalonia も同じ、`src/Windows/Avalonia.Win32/Win32PlatformSettings.cs` 50〜51 行目）。ハイコントラストは `SystemParametersInfo(SPI_GETHIGHCONTRAST)` の `HIGHCONTRAST.dwFlags` の `HCF_HIGHCONTRASTON`（learn.microsoft.com の「HIGHCONTRASTW」）で読み、on の時は 8 つの色を `GetSysColor` で読む（`COLOR_WINDOW`・`COLOR_WINDOWTEXT`・`COLOR_HOTLIGHT`・`COLOR_GRAYTEXT`・`COLOR_HIGHLIGHT`・`COLOR_HIGHLIGHTTEXT`・`COLOR_3DFACE`・`COLOR_BTNTEXT`。learn.microsoft.com の「GetSysColor」は、Windows 10 以降ではほかの番号に対応しないと書く）。ハイコントラストの時の明暗は、`COLOR_WINDOWTEXT` が明るければ暗にする

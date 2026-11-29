@@ -433,7 +433,7 @@ public sealed unsafe class DrawStageRenderTests(UiThreadFixture ui)
         {
             Assert.Equal(CommandTag.GlyphRun, tag);
             GlyphRunCommand run = reader.ReadGlyphRun();
-            runs.Add($"{run.Color} {string.Join(';', run.Glyphs.ToArray())}");
+            runs.Add($"{run.Color.Packed:X8} {string.Join(';', run.Glyphs.ToArray())}");
         }
 
         return runs;

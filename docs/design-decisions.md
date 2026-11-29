@@ -1181,6 +1181,16 @@ Rejected:
   - theme designer の計算をそのまま使う（明度は `colors/hueMap.ts` の色相ごとの表）。測った青で、明度が L\* 0.9〜86.0 になり、`#292929` の上の暗の `colorBrandForeground1`（`brand[100]`）が 3.75 だった。theme designer 自身はこのトークンを `brand[110]` に替えるが（`utils/getOverridableTokenBrandColors.ts` 70〜75 行目）、それでも 4.48 で、固定したトークンの対応とも違う。段 160 も `brandWeb` の L\* 95.4 より暗い。同じ Grill
   - 制御点を theme designer の画面の既定（Vibrancy 0、つまり 0 と 0）にする。キーを `brandWeb` の段 80 にすると、キーより明るい段の彩度が早く落ちる。`brandWeb` との色差は最大 ΔE 18.7 で、2/3 と 1/3 の 10.9 より大きい。同じ Grill
 
+Decision（テーマの値の型の文字列、行 TH2。Issue #998 でオーナーが決定）:
+  テーマの値の型（トークンの 6 つの型、`FluentTheme`・`FluentSizes`・`FluentShadow`・`FluentTextStyle`・`ButtonStyle`、Core の `SystemAppearance`・`HighContrastColors`・`Color`・`BoxShadow`）は record のままにし、`ToString` を手で書いて型の名前を返す（形 A。設計書 §13.2「値の型の文字列」）。
+
+Reason:
+  コンパイラが作る `ToString` は `PrintMembers` を呼び、どのコードも呼ばなくても NativeAOT が欄の名前の凍った文字列と一緒に残す。手で書いた `ToString` はそれを呼ばないので、NativeAOT が落とす。Issue #998 の表では、ThemeFollow の実行ファイルが 58,368 B、ILC の map が 57,374 B 減った。値の等しさと `with` は残る。OS の見た目のシグナルが同じ値を知らせないことと、アプリがトークンの組を `with` で差し替えることに要る。
+
+Rejected:
+  - ふつうの struct にして、等しさを手で書く（形 B）。減るのは 50,688 B で、形 A より少ない。`HighContrastColors` を名前付きの引数で作る書き方が使えなくなる。`FluentColors` は 1,128 B の struct になり、`FluentTheme.Colors` を読むたびにその全体を写す。Issue #998
+  - record をやめて参照で比べる（形 C）。`with` が使えなくなり、テーマの比べが値でなくオブジェクトの同一性になる。同じ値を作り直したテーマも別のものとして知らせる。Issue #998
+
 Decision（入れ物の組の前半、行 B3。Grill の 8 巡目でオーナーが決定、Issue #914）:
   Viewbox は Core の要素（変形と layout のノード）、Stack と Switcher は B3 の Primitives。
   SplitView の大きさは区画ごとの重みと、区画ごとの「窓の大きさが変わっても画素で保つ」印で持つ。

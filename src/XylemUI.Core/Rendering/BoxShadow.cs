@@ -11,4 +11,11 @@ namespace XylemUI;
 /// <param name="BlurRadius">The blur, CSS's: twice the standard deviation of the Gaussian (σ = <paramref name="BlurRadius"/> / 2).</param>
 /// <param name="Spread">How much the shadow grows (or, when negative, shrinks) before it is blurred.</param>
 /// <param name="Inset">Whether the shadow is drawn inside the shape, as from its edges, rather than outside it.</param>
-public readonly record struct BoxShadow(Color Color, Vector2 Offset, float BlurRadius, float Spread = 0, bool Inset = false);
+public readonly record struct BoxShadow(Color Color, Vector2 Offset, float BlurRadius, float Spread = 0, bool Inset = false)
+{
+    /// <summary>
+    /// Returns the type's name, not its values (design §13.2, "値の型の文字列").
+    /// </summary>
+    /// <returns><c>BoxShadow</c>.</returns>
+    public override string ToString() => nameof(BoxShadow);
+}

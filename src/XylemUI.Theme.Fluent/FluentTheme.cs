@@ -192,6 +192,12 @@ public sealed record FluentTheme
     }
 
     /// <summary>
+    /// Returns the type's name, not its values (design §13.2, "値の型の文字列").
+    /// </summary>
+    /// <returns><c>FluentTheme</c>.</returns>
+    public override string ToString() => nameof(FluentTheme);
+
+    /// <summary>
     /// Returns the theme a part of Theme.Fluent follows: the nearest one provided (design §13.2, "テーマの鍵"). A part calls it once,
     /// when it is made.
     /// </summary>
