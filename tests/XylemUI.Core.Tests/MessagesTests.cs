@@ -286,6 +286,117 @@ public sealed class MessagesTests(UiThreadFixture ui)
     }
 
     /// <summary>
+    /// The value less the offset is exact for every long, a negative offset and one on a selectordinal included, in the category and
+    /// in #, where the difference is outside of a long (design §4.11, "offset: の値").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The template's rank (a selectordinal with offset:-14), spare (a plural with offset:-1), guests (a plural with offset:1),
+    ///   after (a selectordinal with offset:14), and far (a selectordinal with offset:-9223372036854775808), of the en tables; far of
+    ///   the fr tables too.
+    ///
+    /// Steps:
+    /// - Write them with values near 0, long.MaxValue, and long.MinValue, in both forms.
+    ///
+    /// Expected:
+    /// - The texts below, worked out by hand: 9223372036854775807 + 14 ends in 21 (st), 2 more in 23 (rd) with 9223372036854775809
+    ///   passed; and 1 less than long.MinValue ends in 809.
+    /// </remarks>
+    [Fact]
+    public void Offsets_AreExactForEveryLong()
+    {
+        TestStrings en = ObjectOf(CldrLocales.En);
+        (long Value, string Text)[] ranks =
+        [
+            (7, "21st"),
+            (8, "22nd"),
+            (9, "23rd"),
+            (10, "24th"),
+            (-3, "11th"),
+            (long.MaxValue - 14, "9,223,372,036,854,775,807th"),
+            (long.MaxValue - 13, "9,223,372,036,854,775,808th"),
+            (long.MaxValue - 2, "9,223,372,036,854,775,819th"),
+            (long.MaxValue, "9,223,372,036,854,775,821st"),
+            (long.MinValue, "-9,223,372,036,854,775,794th"),
+        ];
+        foreach ((long value, string expected) in ranks)
+        {
+            Assert.Equal(expected, Both(en, s => s.Rank(value), (s, ref w) => s.Rank(ref w, value)));
+        }
+
+        (long Value, string Text)[] spares =
+        [
+            (0, "1 spare"),
+            (1, "2 spares"),
+            (-2, "-1 spare"),
+            (long.MaxValue, "9,223,372,036,854,775,808 spares"),
+            (long.MinValue, "-9,223,372,036,854,775,807 spares"),
+        ];
+        foreach ((long value, string expected) in spares)
+        {
+            Assert.Equal(expected, Both(en, s => s.Spare(value), (s, ref w) => s.Spare(ref w, value)));
+        }
+
+        (long Value, string Text)[] far =
+        [
+            (long.MinValue, "0th"),
+            (long.MinValue + 2, "2nd"),
+            (3, "9,223,372,036,854,775,811th"),
+            (long.MaxValue, "18,446,744,073,709,551,615th"),
+        ];
+        foreach ((long value, string expected) in far)
+        {
+            Assert.Equal(expected, Both(en, s => s.Far(value), (s, ref w) => s.Far(ref w, value)));
+        }
+
+        Assert.Equal("7th", Both(en, s => s.After(21), (s, ref w) => s.After(ref w, 21)));
+        Assert.Equal("-9,223,372,036,854,775,822nd", Both(en, s => s.After(long.MinValue), (s, ref w) => s.After(ref w, long.MinValue)));
+
+        // The French rules, over the template's texts: one is n = 1 alone, so 10^19 + 1 is other, and not the one of its remainder.
+        TestStrings fr = ObjectOf(CldrLocales.Fr);
+        Assert.EndsWith("th", fr.Far(776_627_963_145_224_193), StringComparison.Ordinal);
+        Assert.EndsWith("st", fr.Far(long.MinValue + 1), StringComparison.Ordinal);
+
+        Assert.Equal(
+            "Ann and -9,223,372,036,854,775,809 others came",
+            Both(en, s => s.Guests("Ann", long.MinValue), (s, ref w) => s.Guests(ref w, "Ann", long.MinValue))
+        );
+    }
+
+    /// <summary>
+    /// A difference outside of a long selects the ordinal category that 10^18 plus its remainder by 10^18 does, which the generated
+    /// code counts on (design §4.11, "offset: の値").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The ordinal rules of each entry of <c>CldrLocales</c>.
+    ///
+    /// Steps:
+    /// - Select with the operands of each number in 2,000 from 2^63, and from 10^19, 1.1 × 10^19, and 2^64 - 2,000, and with the number
+    ///   the generated code passes for it.
+    ///
+    /// Expected:
+    /// - The two categories are equal.
+    /// </remarks>
+    [Fact]
+    public void OrdinalRules_SelectADifferenceOutsideALongByItsRemainder()
+    {
+        const decimal Unit = 1_000_000_000_000_000_000m;
+        decimal[] starts = [9_223_372_036_854_775_808m, 10 * Unit, 11 * Unit, 18_446_744_073_709_549_616m];
+        foreach (PluralRule rule in CldrLocales.All.Select(static data => data.Plurals.Ordinal).Distinct())
+        {
+            foreach (decimal start in starts)
+            {
+                for (int i = 0; i < 2000; i++)
+                {
+                    decimal n = start + i;
+                    Assert.Equal(rule(PluralOperands.Of(n, 0)), rule(PluralOperands.Of(1_000_000_000_000_000_000L + (long)(n % Unit))));
+                }
+            }
+        }
+    }
+
+    /// <summary>
     /// The apostrophes of a message follow ICU's rule: a quote before a curly brace is quoted text, a pair is one apostrophe, and
     /// any other apostrophe is itself (design §4.11, "エスケープ").
     /// </summary>
@@ -350,7 +461,7 @@ public sealed class MessagesTests(UiThreadFixture ui)
     {
         TestStrings en = ObjectOf(CldrLocales.En);
         TestStrings ja = ObjectOf(CldrLocales.Ja);
-        char[] buffer = new char[256];
+        char[] buffer = new char[512];
         var ranges = new TextRangeWriter();
         int done = 0;
 
@@ -369,6 +480,9 @@ public sealed class MessagesTests(UiThreadFixture ui)
                     strings.Guests(ref writer, "Ann", i);
                     strings.Distance(ref writer, i + 0.5m);
                     strings.Place(ref writer, i);
+                    strings.Rank(ref writer, i);
+                    strings.Rank(ref writer, long.MaxValue - i);
+                    strings.Spare(ref writer, long.MaxValue - i);
                 }
 
                 if (writer.Length > 0)

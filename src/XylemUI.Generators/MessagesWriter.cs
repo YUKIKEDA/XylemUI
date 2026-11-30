@@ -467,7 +467,7 @@ internal static class MessagesWriter
                     break;
                 case PoundPart pound:
                     // # is the value less the offset, in the locale's decimal format (design §4.11, "#").
-                    string number = "this.Tables.DecimalFormat.Of(" + LessOffset(message, pound.Name, pound.Offset) + ")";
+                    string number = "this.Tables.DecimalFormat.Of(" + LessOffset(pound.Name, pound.Offset) + ")";
                     Line(
                         text,
                         depth,
@@ -488,15 +488,15 @@ internal static class MessagesWriter
         MessageParameter parameter = message.Parameters.First(p => p.Name == plural.Name);
         bool isDecimal = parameter.Type == MessageType.Decimal;
         string value = Identifier(plural.Name);
-        string less = LessOffset(message, plural.Name, plural.Offset);
+        string less = LessOffset(plural.Name, plural.Offset);
         string category = plural.Ordinal
-            ? "this.Tables.Plurals.SelectOrdinal(" + less + ")"
+            ? "this.Tables.Plurals.SelectOrdinal(" + OrdinalNumber(less, plural.Offset) + ")"
             : "this.Tables.Plurals.Select(" + (isDecimal ? "this.Tables.DecimalFormat.Round(" + less + ")" : less) + ")";
         string keyword = "if";
         foreach (PluralCase item in plural.Cases.Where(static c => c.Exact is not null))
         {
             decimal exact = item.Exact!.Value;
-            bool whole = exact == decimal.Truncate(exact) && !isDecimal;
+            bool whole = exact == decimal.Truncate(exact) && exact >= long.MinValue && exact <= long.MaxValue && !isDecimal;
             string literal = whole
                 ? decimal.Truncate(exact).ToString(CultureInfo.InvariantCulture) + "L"
                 : exact.ToString(CultureInfo.InvariantCulture) + "m";
@@ -538,8 +538,21 @@ internal static class MessagesWriter
         }
     }
 
-    // The value of a placeholder less an offset, as the parameter's type writes it.
-    private static string LessOffset(MessageDefinition message, string name, long offset)
+    // The number a selectordinal selects with. SelectOrdinal takes a long, which a difference can be outside of. Such a difference
+    // selects as 10^18 plus its remainder by 10^18 does, which a long holds: the sign is not read, every modulus of CLDR's ordinal
+    // rules divides 10^18, and both numbers are over every number the rules compare with.
+    private static string OrdinalNumber(string less, long offset) =>
+        offset == 0
+            ? less
+            : less
+                + " is >= -9223372036854775808m and <= 9223372036854775807m ? (long)"
+                + less
+                + " : 1000000000000000000L + global::System.Math.Abs((long)("
+                + less
+                + " % 1000000000000000000m))";
+
+    // The value of a placeholder less an offset. The difference of two longs can be outside of a long, and is a decimal.
+    private static string LessOffset(string name, long offset)
     {
         string value = Identifier(name);
         if (offset == 0)
@@ -547,8 +560,7 @@ internal static class MessagesWriter
             return value;
         }
 
-        bool isDecimal = message.Parameters.First(p => p.Name == name).Type == MessageType.Decimal;
-        return "(" + value + " - " + offset.ToString(CultureInfo.InvariantCulture) + (isDecimal ? "m" : "L") + ")";
+        return "(" + value + " - " + offset.ToString(CultureInfo.InvariantCulture) + "m)";
     }
 
     // The lengths a string handler starts with: the characters of every literal, and the number of values, across all branches.

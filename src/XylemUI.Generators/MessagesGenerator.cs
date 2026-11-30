@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using Microsoft.CodeAnalysis;
@@ -453,7 +454,7 @@ public sealed class MessagesGenerator : IIncrementalGenerator
                 List<MessageParameter>? parameters = Parameters(message, uses, metadata, template);
                 if (parameters is not null)
                 {
-                    CheckCategories(message, parts, template);
+                    CheckCategories(message, parts, template, parameters);
                     messages.Add(new MessageDefinition(message.Key, member, metadata?.Description, message.Text, parameters, parts, uses));
                 }
             }
@@ -675,7 +676,7 @@ public sealed class MessagesGenerator : IIncrementalGenerator
 
                 if (valid)
                 {
-                    CheckCategories(message, parts, bundle);
+                    CheckCategories(message, parts, bundle, definition.Parameters);
                     bundle.Translations.Add(message.Key, parts);
                 }
             }
@@ -837,8 +838,9 @@ public sealed class MessagesGenerator : IIncrementalGenerator
 
         // The warnings of a plural's or a selectordinal's categories against the rules of the bundle's locale (design §4.11,
         // "診断"): a keyword of a category the rules never select (English few, XYLEM023), and a category the rules select that no
-        // keyword has (Polish few, XYLEM024), whose values fall to other. other is always there; an =N stands for no category.
-        private void CheckCategories(ArbMessage message, List<MessagePart> parts, Bundle bundle)
+        // keyword has (Polish few, XYLEM024), whose values fall to other, unless the =N take every value that reaches it. other is
+        // always there.
+        private void CheckCategories(ArbMessage message, List<MessagePart> parts, Bundle bundle, IEnumerable<MessageParameter> parameters)
         {
             foreach (MessagePart part in parts)
             {
@@ -847,7 +849,7 @@ public sealed class MessagesGenerator : IIncrementalGenerator
                     case SelectPart select:
                         foreach (SelectCase item in select.Cases)
                         {
-                            CheckCategories(message, item.Message, bundle);
+                            CheckCategories(message, item.Message, bundle, parameters);
                         }
 
                         break;
@@ -865,7 +867,7 @@ public sealed class MessagesGenerator : IIncrementalGenerator
                         var written = new HashSet<string>(StringComparer.Ordinal);
                         foreach (PluralCase item in plural.Cases)
                         {
-                            CheckCategories(message, item.Message, bundle);
+                            CheckCategories(message, item.Message, bundle, parameters);
                             if (item.Category is { } category)
                             {
                                 _ = written.Add(category);
@@ -887,7 +889,7 @@ public sealed class MessagesGenerator : IIncrementalGenerator
 
                         foreach (string category in categories)
                         {
-                            if (!written.Contains(category))
+                            if (!written.Contains(category) && !IsTaken(plural, category, categories, bundle.Entry, parameters))
                             {
                                 Report(
                                     MessageDiagnostics.MissingCategory,
@@ -904,6 +906,28 @@ public sealed class MessagesGenerator : IIncrementalGenerator
                         break;
                 }
             }
+        }
+
+        // Whether no value of the placeholder's type, of 0 or more, is left for a category that has no keyword: each value whose
+        // difference from the offset is of the category is an =N (design §4.11, "区分に届く値"). The sign of the difference is not read.
+        // A decimal is rounded to the digits shown, so a number shown stands for a range of values, which no =N take whole: a decimal
+        // does not reach a category only when the differences, the negated offset and up, are all over the category's greatest number.
+        private static bool IsTaken(PluralPart plural, string category, string[] categories, int entry, IEnumerable<MessageParameter> parameters)
+        {
+            string reach = (plural.Ordinal ? CldrLocaleTable.OrdinalReach : CldrLocaleTable.CardinalReach)[entry];
+            string[] sides = reach.Split(' ')[Array.IndexOf(categories, category)].Split('/');
+            if (parameters.First(p => p.Name == plural.Name).Type == MessageType.Decimal)
+            {
+                return sides[1] != "*" && -(decimal)plural.Offset > decimal.Parse(sides[1], NumberStyles.Number, CultureInfo.InvariantCulture);
+            }
+
+            return sides[0] != "*"
+                && sides[0]
+                    .Split([','], StringSplitOptions.RemoveEmptyEntries)
+                    .Select(static number => decimal.Parse(number, NumberStyles.None, CultureInfo.InvariantCulture))
+                    .All(difference => !IsLeft(plural.Offset + difference) && !IsLeft(plural.Offset - difference));
+
+            bool IsLeft(decimal value) => value >= 0 && value <= long.MaxValue && !plural.Cases.Any(c => c.Exact == value);
         }
 
         private void Report(DiagnosticDescriptor descriptor, Location location, params object[] arguments)

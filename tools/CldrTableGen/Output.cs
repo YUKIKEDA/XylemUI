@@ -619,6 +619,32 @@ internal sealed class Output
             Line(text, "    public const string Root" + name + " = " + Literal(CategoryList(ordinal ? rootOrdinal : rootCardinal)) + ";");
         }
 
+        // The numbers that reach the categories, for a plural whose =N take all the numbers of a category it leaves out (design
+        // §4.11, "区分に届く値"). Entries share the text of a set.
+        Dictionary<string, string> reaches = _plurals.Cardinal.Concat(_plurals.Ordinal).ToDictionary(set => set.Method, PluralReach.Of);
+        foreach ((string name, bool ordinal) in new[] { ("CardinalReach", false), ("OrdinalReach", true) })
+        {
+            string kind = ordinal ? "ordinal" : "cardinal";
+            Line(text, string.Empty);
+            Line(text, "    /// <summary>");
+            Line(
+                text,
+                "    /// The numbers that reach each " + kind + " category of each entry but other, in the order of the categories, joined by"
+            );
+            Line(text, "    /// spaces: the whole numbers joined by commas, a slash, and the greatest decimal shown. <c>*</c> is numbers without an");
+            Line(text, "    /// end, and no whole numbers is none.");
+            Line(text, "    /// </summary>");
+            Line(text, "    public static readonly string[] " + name + " =");
+            Line(text, "    [");
+            foreach (LocaleEntry entry in _locales.Entries)
+            {
+                (PluralRuleSet cardinal, _, PluralRuleSet ordinalSet, _) = _plurals.ByTag[entry.DataTag];
+                Line(text, "        " + Literal(reaches[(ordinal ? ordinalSet : cardinal).Method]) + ",");
+            }
+
+            Line(text, "    ];");
+        }
+
         Line(text, "}");
         return text.ToString();
     }

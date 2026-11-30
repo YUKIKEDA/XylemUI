@@ -269,7 +269,7 @@ internal static class MessagePattern
         }
 
         // pluralStyle = [offsetValue] (selector '{' message '}')+, a selector being =N (no white space after the =) or a keyword of
-        // CLDR's plural categories, with other among them. offset: takes a whole number of 0 or more.
+        // CLDR's plural categories, with other among them. offset: takes a whole number of a long.
         private PluralPart ReadPlural(string name, int start, bool ordinal)
         {
             string kind = ordinal ? "selectordinal" : "plural";
@@ -284,18 +284,13 @@ internal static class MessagePattern
             long offset = 0;
             if (string.CompareOrdinal(text, _position, "offset:", 0, 7) == 0)
             {
-                if (ordinal)
-                {
-                    throw Syntax("the selectordinal of '" + name + "' has an offset, which only a plural takes", _position);
-                }
-
                 _position += 7;
                 SkipWhiteSpace();
                 int offsetStart = _position;
                 string digits = ReadToken();
-                if (digits.Length == 0 || !long.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out offset))
+                if (!long.TryParse(digits, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out offset))
                 {
-                    throw Syntax("the offset of '" + name + "' is not a whole number of 0 or more", offsetStart);
+                    throw Syntax("the offset of '" + name + "' is not a whole number of a long", offsetStart);
                 }
             }
 

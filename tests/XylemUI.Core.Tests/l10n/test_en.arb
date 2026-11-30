@@ -50,5 +50,9 @@
       "km": { "type": "num" }
     }
   },
-  "place": "{n, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}"
+  "place": "{n, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}",
+  "rank": "{n, selectordinal, offset:-14 one {#st} two {#nd} few {#rd} other {#th}}",
+  "spare": "{n, plural, offset:-1 one {# spare} other {# spares}}",
+  "after": "{n, selectordinal, offset:14 one {#st} two {#nd} few {#rd} other {#th}}",
+  "far": "{n, selectordinal, offset:-9223372036854775808 one {#st} two {#nd} few {#rd} other {#th}}"
 }

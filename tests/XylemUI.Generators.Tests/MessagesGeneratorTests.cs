@@ -1,5 +1,6 @@
 using System.Collections.Immutable;
 using System.Diagnostics.CodeAnalysis;
+using System.Globalization;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.Diagnostics;
@@ -1168,9 +1169,9 @@ public sealed class MessagesGeneratorTests
         [
             "public virtual string Guests(long count)",
             "if (count == 0L)",
-            "switch (this.Tables.Plurals.Select((count - 1L)))",
+            "switch (this.Tables.Plurals.Select((count - 1m)))",
             "case global::XylemUI.PluralCategory.One:",
-            "text.AppendFormatted(this.Tables.DecimalFormat.Of((count - 1L)));",
+            "text.AppendFormatted(this.Tables.DecimalFormat.Of((count - 1m)));",
             "public virtual string Distance(decimal km)",
             "switch (this.Tables.Plurals.Select(this.Tables.DecimalFormat.Round(km)))",
             "public virtual void Place(ref global::XylemUI.NodeTextWriter writer, long n)",
@@ -1184,8 +1185,8 @@ public sealed class MessagesGeneratorTests
 
     /// <summary>
     /// XYLEM018 for a plural or a selectordinal: white space after the = of =N, a selector that is neither =N nor a category's
-    /// keyword, an =N or a keyword given twice, no other, an offset that is not a whole number of 0 or more, and an offset on a
-    /// selectordinal.
+    /// keyword, an =N or a keyword given twice, an =N with an exponent or of infinity, no other, and an offset that is not a whole
+    /// number of a long (a fraction, an exponent, none, one out of range). ICU's grammar takes some of them (design §4.11).
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -1206,9 +1207,16 @@ public sealed class MessagesGeneratorTests
     [InlineData("{n, plural, =1 {a} =1.0 {b} other {c}}", "has the value =1.0 twice")]
     [InlineData("{n, plural, one {a} one {b} other {c}}", "has the selector 'one' twice")]
     [InlineData("{n, plural, one {a}}", "has no selector 'other'")]
-    [InlineData("{n, plural, offset:-1 other {a}}", "is not a whole number of 0 or more")]
-    [InlineData("{n, plural, offset:1.5 other {a}}", "is not a whole number of 0 or more")]
-    [InlineData("{n, selectordinal, offset:1 other {a}}", "has an offset, which only a plural takes")]
+    [InlineData("{n, plural, on {a} other {b}}", "which is no =N and none of zero, one, two, few, many, and other")]
+    [InlineData("{n, selectordinal, foo {a} other {b}}", "which is no =N and none of zero, one, two, few, many, and other")]
+    [InlineData("{n, plural, =1e3 {a} other {b}}", "which is no =N with a number after the = and no white space")]
+    [InlineData("{n, plural, =\u221E {a} other {b}}", "which is no =N with a number after the = and no white space")]
+    [InlineData("{n, plural, offset:1.5 other {a}}", "is not a whole number of a long")]
+    [InlineData("{n, plural, offset:1.0 other {a}}", "is not a whole number of a long")]
+    [InlineData("{n, plural, offset:1e1 other {a}}", "is not a whole number of a long")]
+    [InlineData("{n, plural, offset: other {a}}", "is not a whole number of a long")]
+    [InlineData("{n, plural, offset:9223372036854775808 other {a}}", "is not a whole number of a long")]
+    [InlineData("{n, selectordinal, offset:-1.5 other {a}}", "is not a whole number of a long")]
     [InlineData("{n, plural other {a}}", "has no ',' before its selectors")]
     public void Xylem018_APluralThatBreaksTheSyntax(string text, string part) =>
         AssertError("XYLEM018", part, Run(Declaration, ("app_en.arb", "{ \"m\": " + SymbolDisplay.FormatLiteral(text, quote: true) + " }")));
@@ -1387,6 +1395,207 @@ public sealed class MessagesGeneratorTests
 
         static string Names(HashSet<PluralCategory> categories) =>
             string.Join(" ", categories.Order().Select(static c => c.ToString().ToLowerInvariant()));
+    }
+
+    /// <summary>
+    /// An offset is a whole number of a long, with or without a sign, on a plural and on a selectordinal, and the code of the greatest
+    /// and the least compiles; so does an =N out of a long's range (design §4.11, "offset: の値").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A template whose message has the row's kind and offset, and an =N over long.MaxValue.
+    ///
+    /// Steps:
+    /// - Read the message; run the generator and compile the result.
+    ///
+    /// Expected:
+    /// - The offset is the row's number, and nothing is reported.
+    /// </remarks>
+    /// <param name="kind">plural or selectordinal.</param>
+    /// <param name="text">The offset's text.</param>
+    /// <param name="offset">The offset.</param>
+    [Theory]
+    [InlineData("plural", "-1", -1)]
+    [InlineData("plural", "+2", 2)]
+    [InlineData("plural", "-9223372036854775808", long.MinValue)]
+    [InlineData("plural", "9223372036854775807", long.MaxValue)]
+    [InlineData("selectordinal", "1", 1)]
+    [InlineData("selectordinal", " -1", -1)]
+    [InlineData("selectordinal", "-9223372036854775808", long.MinValue)]
+    [InlineData("selectordinal", "9223372036854775807", long.MaxValue)]
+    public void Offset_IsAnyWholeNumberOfALong(string kind, string text, long offset)
+    {
+        string message = "{n, " + kind + ", offset:" + text + " =99999999999999999999 {a} one {#} two {#} few {#} other {#}}";
+        PluralPart plural = Assert.IsType<PluralPart>(Assert.Single(MessagePattern.Parse(message)));
+        Assert.Equal(offset, plural.Offset);
+
+        Result result = Run(Declaration, ("app_en.arb", "{ \"m\": \"" + message.Replace("two {#} few {#} ", Extra(kind)) + "\" }"));
+        Assert.Empty(result.GeneratorDiagnostics);
+        Assert.Empty(result.CompilerErrors);
+
+        // English selects no two and no few of a plural.
+        static string Extra(string kind) => kind == "plural" ? string.Empty : "two {#} few {#} ";
+    }
+
+    /// <summary>
+    /// XYLEM024 is not reported for a category all of whose values are an =N: the whole numbers of 0 or more whose difference from the
+    /// offset, whatever its sign, is of the category. A decimal's category has no value that an =N takes whole, and is left out
+    /// silently only when the offset puts it out of reach (design §4.11, "区分に届く値").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A template whose only message is the row's, of the row's locale, with the row's type for n.
+    ///
+    /// Steps:
+    /// - Run the generator.
+    ///
+    /// Expected:
+    /// - A warning XYLEM024 for each of the row's categories, and nothing else.
+    /// </remarks>
+    /// <param name="locale">The locale.</param>
+    /// <param name="type">The type of n.</param>
+    /// <param name="style">The kind and the style before other.</param>
+    /// <param name="missing">The categories warned of.</param>
+    [Theory]
+    [InlineData("en", "int", "plural,", "one")]
+    [InlineData("en", "int", "plural, =0 {a}", "one")]
+    [InlineData("en", "int", "plural, =1 {a}", "")]
+    [InlineData("en", "int", "plural, =1.0 {a}", "")]
+    [InlineData("en", "int", "plural, =0 {a} =1 {b}", "")]
+    [InlineData("en", "int", "plural, offset:1 =1 {a}", "one")]
+    [InlineData("en", "int", "plural, offset:1 =2 {a}", "one")]
+    [InlineData("en", "int", "plural, offset:1 =0 {a} =2 {b}", "")]
+    [InlineData("en", "int", "plural, offset:2 =3 {a}", "one")]
+    [InlineData("en", "int", "plural, offset:2 =1 {a} =3 {b}", "")]
+    [InlineData("en", "int", "plural, offset:-1", "one")]
+    [InlineData("en", "int", "plural, offset:-1 =0 {a}", "")]
+    [InlineData("en", "int", "plural, offset:-2", "")]
+    [InlineData("en", "int", "plural, offset:9223372036854775807 =9223372036854775806 {a}", "")]
+    [InlineData("en", "int", "plural, offset:9223372036854775807", "one")]
+    [InlineData("en", "int", "plural, offset:-9223372036854775808", "")]
+    [InlineData("en", "num", "plural, =0 {a} =1 {b}", "one")]
+    [InlineData("en", "num", "plural, offset:-1 =0 {a}", "one")]
+    [InlineData("en", "num", "plural, offset:-2", "")]
+    [InlineData("fr", "int", "plural, =0 {a} =1 {b}", "many")]
+    [InlineData("fr", "int", "plural, =1 {b}", "many one")]
+    [InlineData("fr", "num", "plural, =0 {a} =1 {b}", "many one")]
+    [InlineData("fr", "num", "plural, offset:-1", "many one")]
+    [InlineData("fr", "num", "plural, offset:-2", "many")]
+    [InlineData("cs", "int", "plural, one {a} few {b}", "")]
+    [InlineData("cs", "num", "plural, one {a} few {b}", "many")]
+    [InlineData("cs", "int", "plural, one {a} =2 {b} =3 {c}", "few")]
+    [InlineData("cs", "int", "plural, one {a} =2 {b} =3 {c} =4 {d}", "")]
+    [InlineData("ru", "int", "plural, =0 {a} =1 {b}", "few many one")]
+    [InlineData("ar", "int", "plural, =0 {a} =1 {b} =2 {c}", "few many")]
+    [InlineData("it", "int", "selectordinal, =8 {a} =11 {b} =80 {c}", "many")]
+    [InlineData("it", "int", "selectordinal, =8 {a} =11 {b} =80 {c} =800 {d}", "")]
+    [InlineData("en", "int", "selectordinal, offset:1 =0 {a} =1 {b} =2 {c} =3 {d}", "few one two")]
+    public void Xylem024_IsOnlyOfACategoryTheExactValuesLeave(string locale, string type, string style, string missing)
+    {
+        const string Types = "\", \"@m\": { \"placeholders\": { \"n\": { \"type\": \"";
+        string text = "{ \"@@locale\": \"" + locale + "\", \"m\": \"{n, " + style + " other {o}}" + Types + type + "\" } } } }";
+        Result result = Run(Declaration.Replace("\"en\"", "\"" + locale + "\""), ("app_" + locale + ".arb", text));
+
+        Assert.All(result.GeneratorDiagnostics, static d => Assert.Equal("XYLEM024", d.Id));
+        string[] found =
+        [
+            .. result.GeneratorDiagnostics.Select(static d => d.GetMessage().Split("no category '")[1].Split('\'')[0]).Order(StringComparer.Ordinal),
+        ];
+        Assert.Equal(missing, string.Join(" ", found));
+        Assert.Empty(result.CompilerErrors);
+    }
+
+    /// <summary>
+    /// The numbers the generator's table gives each category of each entry are the ones for which Core's <c>PluralRules</c> select it
+    /// (design §4.11, "区分に届く値"), for a whole number and for a decimal as the decimal format rounds it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The table tools/CldrTableGen wrote.
+    ///
+    /// Steps:
+    /// - For each entry, select the cardinal and the ordinal category of the whole numbers 0 to 20,000, and of those within 1,000 of
+    ///   the multiples 1 to 3 of 10^6 and of 10^18; select the cardinal category of every decimal of up to 3 fraction digits, without
+    ///   trailing zeros, over the integers 0 to 30, 100 to 130, 1,000, 1,001, and 10^6.
+    /// - Round 1.23456 and 1.0 with each entry's decimal format.
+    ///
+    /// Expected:
+    /// - A category with a list is selected for the listed whole numbers and no other; one with * for a number over 20,000. A greatest
+    ///   decimal is the greatest selected; * is one selected for a number over 100; an empty side is none.
+    /// - The formats show at most 3 fraction digits and no trailing zero, which the table counts on.
+    /// </remarks>
+    [Fact]
+    public void ReachTables_AreCoresRules()
+    {
+        List<long> whole = [.. Enumerable.Range(0, 20_001).Select(static n => (long)n)];
+        foreach (long step in (long[])[1_000_000, 1_000_000_000_000_000_000])
+        {
+            for (long n = step; n <= 3 * step; n += step)
+            {
+                whole.AddRange(Enumerable.Range(-1000, 2001).Select(d => n + d));
+            }
+        }
+
+        List<decimal> decimals = [];
+        foreach (int integer in (int[])[.. Enumerable.Range(0, 31), .. Enumerable.Range(100, 31), 1000, 1001, 1_000_000])
+        {
+            decimals.Add(integer);
+            for (int scale = 1; scale <= 3; scale++)
+            {
+                int power = (int)Math.Pow(10, scale);
+                decimals.AddRange(
+                    Enumerable.Range(1, power - 1).Where(static f => f % 10 != 0).Select(f => integer + new decimal(f, 0, 0, false, (byte)scale))
+                );
+            }
+        }
+
+        for (int i = 0; i < CldrLocaleTable.Tags.Length; i++)
+        {
+            LocaleData data = CldrLocales.All[i];
+            PluralRules rules = data.Plurals;
+            Assert.Equal((3, 0), ((int)data.DecimalFormat.Round(1.23456m).Scale, (int)data.DecimalFormat.Round(1.0m).Scale));
+            Check(CldrLocaleTable.Tags[i], CldrLocaleTable.CardinalCategories[i], CldrLocaleTable.CardinalReach[i], rules.Select, rules.Select);
+            Check(CldrLocaleTable.Tags[i], CldrLocaleTable.OrdinalCategories[i], CldrLocaleTable.OrdinalReach[i], rules.SelectOrdinal, null);
+        }
+
+        void Check(string tag, string categories, string reach, Func<long, PluralCategory> ofWhole, Func<decimal, PluralCategory>? ofDecimal)
+        {
+            int count = Enum.GetValues<PluralCategory>().Length;
+            var numbers = new List<long>[count];
+            decimal?[] greatest = new decimal?[count];
+            for (int c = 0; c < count; c++)
+            {
+                numbers[c] = [];
+            }
+
+            foreach (long n in whole)
+            {
+                numbers[(int)ofWhole(n)].Add(n);
+            }
+
+            foreach (decimal n in ofDecimal is null ? [] : decimals)
+            {
+                ref decimal? known = ref greatest[(int)ofDecimal!(n)];
+                known = Math.Max(known ?? 0, n);
+            }
+
+            string[] names = categories.Split(' ');
+            string[] reaches = reach.Length == 0 ? [] : reach.Split(' ');
+            Assert.Equal(names.Length - 1, reaches.Length);
+            for (int c = 0; c < reaches.Length; c++)
+            {
+                int category = (int)Enum.Parse<PluralCategory>(names[c], ignoreCase: true);
+                string[] sides = reaches[c].Split('/');
+                string at = tag + " " + names[c] + " " + reaches[c];
+                string listed = numbers[category].Exists(static n => n > 20_000) ? "*" : string.Join(",", numbers[category]);
+                Assert.Equal(at + " " + sides[0], at + " " + listed);
+                if (ofDecimal is not null)
+                {
+                    string last = greatest[category] > 100 ? "*" : greatest[category]?.ToString(CultureInfo.InvariantCulture) ?? string.Empty;
+                    Assert.Equal(at + " " + sides[1], at + " " + last);
+                }
+            }
+        }
     }
 
     // One error of the id, whose message holds the part that names its condition, and no file written.
