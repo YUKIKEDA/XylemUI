@@ -96,7 +96,7 @@
 //                              frame, written as a string and through a NodeTextWriter: the frames' time and bytes, and the
 //                              frames that allocated with the collections across them, from the counts 1,000 and 3,000 (row
 //                              LC3, "決める前に測ること" 2, MessagesCost.cs)
-//   messages-offset [--calls N] [--sibling P]  no window: one call of a generated plural, selectordinal, and # with offset: on an integer, inside
+//   messages-offset [--calls N]  no window: one call of a generated plural, selectordinal, and # with offset: on an integer, inside
 //                              and outside of a long's range and without offset:, and of the selections and the number alone with
 //                              the difference as a long and as a decimal: time, thread cycles, and bytes (row LC3,
 //                              MessagesOffsetCost.cs)
@@ -265,7 +265,7 @@ return scenario switch
         reader: Array.IndexOf(args, "--reader") is int readerAt and >= 0 && readerAt + 1 < args.Length ? args[readerAt + 1] : "switch"
     ),
     "messages-plural" => MessagesCost.Plural(),
-    "messages-offset" => MessagesOffsetCost.Run(Option("--calls", 2_000_000), Option("--sibling", 3)),
+    "messages-offset" => MessagesOffsetCost.Run(Option("--calls", 2_000_000)),
     "message-reads" => MessagesCost.Reads(args.Length > 1 ? args[1] : "switch", Number(2, 1_000)),
     "rich-text" => RichTextCost.Run(args.Length > 1 ? args[1] : null),
     "inline-objects" => InlineCost.Run(args.Length > 1 ? args[1] : null),
