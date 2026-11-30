@@ -13,11 +13,14 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+# The repository is public: the name of a process that is not XylemUI's, the OS's, or the build's is written as "other".
+$named = '^(XylemUI\..*|pwsh|powershell|Taskmgr|explorer|dotnet|VBCSCompiler|MSBuild|conhost|cmd|csrss|dwm|lsass|services|svchost|System|Idle|MsMpEng)$'
+
 # The CPU seconds of each process that can be read, by process id.
 function Get-CpuSeconds {
     $seconds = @{}
     foreach ($process in Get-Process) {
-        if ($process.CPU) { $seconds[$process.Id] = @($process.ProcessName, $process.CPU) }
+        if ($process.CPU) { $seconds[$process.Id] = @($(if ($process.ProcessName -match $named) { $process.ProcessName } else { 'other' }), $process.CPU) }
     }
     return $seconds
 }
