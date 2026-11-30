@@ -6,6 +6,9 @@
 # Usage: pwsh -NoProfile -File benchmarks/XylemUI.E2E/scene-runs.ps1 -Exe <XylemUI.E2E.exe> -Scene 'theme-follow' -Runs 3 -Out <file.jsonl>
 param([Parameter(Mandatory)] [string] $Exe, [Parameter(Mandatory)] [string] $Scene, [int] $Runs = 3, [Parameter(Mandatory)] [string] $Out)
 
+# The repository is public: the name of a process that is not XylemUI's, the OS's, or the build's is written as "other".
+$named = '^(XylemUI\..*|pwsh|powershell|Taskmgr|explorer|dotnet|VBCSCompiler|MSBuild|conhost|cmd|csrss|dwm|lsass|services|svchost|System|Idle|MsMpEng)$'
+
 function Wait-Quiet {
     $quiet = 0
     $deadline = (Get-Date).AddMinutes(10)
@@ -21,7 +24,7 @@ function Wait-Quiet {
 # The CPU seconds of each process that can be read, by process id.
 function Get-CpuTimes {
     $times = @{}
-    foreach ($p in Get-Process) { if ($p.CPU) { $times[$p.Id] = [pscustomobject]@{ name = $p.ProcessName; cpu = $p.CPU } } }
+    foreach ($p in Get-Process) { if ($p.CPU) { $times[$p.Id] = [pscustomobject]@{ name = $(if ($p.ProcessName -match $named) { $p.ProcessName } else { 'other' }); cpu = $p.CPU } } }
     return $times
 }
 
