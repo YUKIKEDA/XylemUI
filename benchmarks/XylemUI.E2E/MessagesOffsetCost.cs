@@ -41,15 +41,15 @@ internal static class MessagesOffsetCost
         LocaleData data = CldrLocales.En;
         using var report = new Report("messages-offset");
         report.Number("calls", calls);
-        Time(report, "choice", calls, n => Write(strings.OffsetChoice, n, 1_000, 1_023));
-        Time(report, "ordinal", calls, n => Write(strings.OffsetOrdinal, n, 1_000, 1_023));
-        Time(report, "pound", calls, n => Write(strings.OffsetPound, n, 1_000, 1_023));
-        Time(report, "choice_outside", calls, n => Write(strings.OffsetChoice, n, long.MinValue, 0));
-        Time(report, "ordinal_outside", calls, n => Write(strings.OffsetOrdinal, n, long.MinValue, 0));
-        Time(report, "pound_outside", calls, n => Write(strings.OffsetPound, n, long.MinValue, 0));
-        Time(report, "choice_plain", calls, n => Write(strings.PlainChoice, n, 1_000, 1_023));
-        Time(report, "ordinal_plain", calls, n => Write(strings.PlainOrdinal, n, 1_000, 1_023));
-        Time(report, "pound_plain", calls, n => Write(strings.PlainPound, n, 1_000, 1_023));
+        Message(report, "choice", calls, strings.OffsetChoice, 1_000, 1_023);
+        Message(report, "ordinal", calls, strings.OffsetOrdinal, 1_000, 1_023);
+        Message(report, "pound", calls, strings.OffsetPound, 1_000, 1_023);
+        Message(report, "choice_outside", calls, strings.OffsetChoice, long.MinValue, 0);
+        Message(report, "ordinal_outside", calls, strings.OffsetOrdinal, long.MinValue, 0);
+        Message(report, "pound_outside", calls, strings.OffsetPound, long.MinValue, 0);
+        Message(report, "choice_plain", calls, strings.PlainChoice, 1_000, 1_023);
+        Message(report, "ordinal_plain", calls, strings.PlainOrdinal, 1_000, 1_023);
+        Message(report, "pound_plain", calls, strings.PlainPound, 1_000, 1_023);
         Time(report, "select_long", calls, n => SelectLong(data.Plurals, n));
         Time(report, "select_decimal", calls, n => SelectDecimal(data.Plurals, n));
         Time(report, "select_ordinal_long", calls, n => SelectOrdinalLong(data.Plurals, n));
@@ -77,6 +77,10 @@ internal static class MessagesOffsetCost
         Scope.Dispose(scope);
         return strings!;
     }
+
+    // The message's delegate is made here, once: made in each batch it was 48 bytes in the window of the bytes (NativeAOT).
+    private static void Message(Report report, string name, int calls, WriteMessage message, long first, int mask) =>
+        Time(report, name, calls, n => Write(message, n, first, mask));
 
     private static void Time(Report report, string name, int calls, Func<int, long> batch)
     {
