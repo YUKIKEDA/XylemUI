@@ -12,6 +12,8 @@
   "place": "{n, selectordinal, other {第 # 名}}",
   "rank": "{n, selectordinal, offset:-14 other {第 # 位}}",
   "spare": "{n, plural, offset:-1 other {备用 # 个}}",
+  "reach": "{n, plural, offset:-14 other {# 个}}",
+  "trip": "{km, plural, offset:1 other {# km}}",
   "after": "{n, selectordinal, offset:14 other {第 # 位}}",
   "far": "{n, selectordinal, offset:-9223372036854775808 other {第 # 位}}"
 }

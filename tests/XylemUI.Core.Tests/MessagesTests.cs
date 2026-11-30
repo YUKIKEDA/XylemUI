@@ -292,6 +292,7 @@ public sealed class MessagesTests(UiThreadFixture ui)
     /// <remarks>
     /// Preconditions:
     /// - The template's rank (a selectordinal with offset:-14), spare (a plural with offset:-1), guests (a plural with offset:1),
+    ///   reach (a plural with offset:-14, with the ru tables), trip (a decimal plural with offset:1),
     ///   after (a selectordinal with offset:14), and far (a selectordinal with offset:-9223372036854775808), of the en tables; far of
     ///   the fr tables too.
     ///
@@ -352,6 +353,15 @@ public sealed class MessagesTests(UiThreadFixture ui)
 
         Assert.Equal("7th", Both(en, s => s.After(21), (s, ref w) => s.After(ref w, 21)));
         Assert.Equal("-9,223,372,036,854,775,822nd", Both(en, s => s.After(long.MinValue), (s, ref w) => s.After(ref w, long.MinValue)));
+
+        // The Russian rules, over the template's texts: ...821 is one, and neither the value (...807) nor a difference that wraps
+        // round (-...795) is.
+        TestStrings ru = ObjectOf(CldrLocales.Ru);
+        Assert.EndsWith(" unit", ru.Reach(long.MaxValue), StringComparison.Ordinal);
+        Assert.EndsWith(" units", ru.Reach(long.MaxValue - 14), StringComparison.Ordinal);
+        Assert.EndsWith(" unit", ru.Reach(7), StringComparison.Ordinal);
+        Assert.Equal("1 km", Both(en, s => s.Trip(2m), (s, ref w) => s.Trip(ref w, 2m)));
+        Assert.Equal("1.5 kms", Both(en, s => s.Trip(2.5m), (s, ref w) => s.Trip(ref w, 2.5m)));
 
         // The French rules, over the template's texts: one is n = 1 alone, so 10^19 + 1 is other, and not the one of its remainder.
         TestStrings fr = ObjectOf(CldrLocales.Fr);
@@ -485,6 +495,8 @@ public sealed class MessagesTests(UiThreadFixture ui)
                     strings.Rank(ref writer, long.MaxValue - i);
                     strings.Spare(ref writer, i);
                     strings.Spare(ref writer, long.MaxValue);
+                    strings.Reach(ref writer, long.MaxValue);
+                    strings.Trip(ref writer, i + 0.5m);
                     strings.After(ref writer, i);
                     strings.After(ref writer, long.MinValue);
                     strings.Guests(ref writer, "Ann", long.MinValue);

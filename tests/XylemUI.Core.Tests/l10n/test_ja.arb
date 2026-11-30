@@ -13,6 +13,8 @@
   "place": "{n, selectordinal, other {# 番目}}",
   "rank": "{n, selectordinal, offset:-14 other {# 位}}",
   "spare": "{n, plural, offset:-1 other {予備 # 個}}",
+  "reach": "{n, plural, offset:-14 other {# 個}}",
+  "trip": "{km, plural, offset:1 other {# km}}",
   "after": "{n, selectordinal, offset:14 other {# 位}}",
   "far": "{n, selectordinal, offset:-9223372036854775808 other {# 位}}"
 }
