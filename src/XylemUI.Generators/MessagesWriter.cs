@@ -19,6 +19,9 @@ internal static class MessagesWriter
     private const string LocaleData = "global::XylemUI.LocaleData";
     private const string Locale = "global::XylemUI.Locale";
     private const string Writer = "global::XylemUI.NodeTextWriter";
+    private const string Category = "global::XylemUI.PluralCategory";
+    private const string Rules = "global::XylemUI.PluralRules";
+
     private const string WriteCall = "global::XylemUI.NodeTextWriterExtensions.Write";
 
     /// <summary>
@@ -40,6 +43,7 @@ internal static class MessagesWriter
     {
         string name = dictionary.Name;
         var text = new StringBuilder();
+        var outside = new Outside(dictionary);
         Open(text, dictionary);
         Line(text, 1, "/// <summary>");
         string summary =
@@ -139,7 +143,7 @@ internal static class MessagesWriter
         foreach (MessageDefinition message in dictionary.Messages)
         {
             Line(text, 0, string.Empty);
-            Member(text, message, message.Parts, "virtual");
+            Member(text, message, message.Parts, "virtual", outside);
         }
 
         Line(text, 0, string.Empty);
@@ -165,6 +169,7 @@ internal static class MessagesWriter
         SupportedList(text, dictionary);
         UntranslatedLists(text, dictionary);
         Line(text, 1, "}");
+        OutsideClass(text, outside);
         return text.ToString();
     }
 
@@ -306,6 +311,7 @@ internal static class MessagesWriter
         string name = ClassOf(dictionary, bundle);
         string parent = bundle.Parent is null ? dictionary.Name : ClassOf(dictionary, bundle.Parent);
         var text = new StringBuilder();
+        var outside = new Outside(dictionary);
         Open(text, dictionary);
         Line(text, 1, "/// <summary>");
         Line(
@@ -352,18 +358,19 @@ internal static class MessagesWriter
                     Line(text, 0, string.Empty);
                 }
 
-                Member(text, overrides[i].Message, overrides[i].Parts, "override");
+                Member(text, overrides[i].Message, overrides[i].Parts, "override", outside);
             }
 
             Line(text, 1, "}");
         }
 
+        OutsideClass(text, outside);
         return text.ToString();
     }
 
     // The members of a message: a property for one with no parameter; else a method that makes a string, and one of the same name
     // that writes into a text node's writer, with the writer first (design §4.11, "書き手の版の名前").
-    private static void Member(StringBuilder text, MessageDefinition message, List<MessagePart> parts, string modifier)
+    private static void Member(StringBuilder text, MessageDefinition message, List<MessagePart> parts, string modifier, Outside outside)
     {
         bool isBase = modifier == "virtual";
         if (message.Parameters.Count == 0)
@@ -402,7 +409,7 @@ internal static class MessagesWriter
         (int literal, int formatted) = Counts(parts);
         string handler = "global::System.Runtime.CompilerServices.DefaultInterpolatedStringHandler";
         Line(text, 3, "var " + builder + " = new " + handler + "(" + Number(literal) + ", " + Number(formatted) + ");");
-        Statements(text, 3, parts, message, new Sink(builder, IsString: true));
+        Statements(text, 3, parts, message, new Sink(builder, IsString: true, outside));
         Line(text, 3, "return " + builder + ".ToStringAndClear();");
         Line(text, 2, "}");
         Line(text, 0, string.Empty);
@@ -419,7 +426,7 @@ internal static class MessagesWriter
 
         Line(text, 2, "public " + modifier + " void " + message.Member + "(ref " + Writer + " " + writer + ", " + parameters + ")");
         Line(text, 2, "{");
-        Statements(text, 3, parts, message, new Sink(writer, IsString: false));
+        Statements(text, 3, parts, message, new Sink(writer, IsString: false, outside));
         Line(text, 2, "}");
     }
 
@@ -467,7 +474,15 @@ internal static class MessagesWriter
                     break;
                 case PoundPart pound:
                     // # is the value less the offset, in the locale's decimal format (design §4.11, "#").
-                    string number = "this.Tables.DecimalFormat.Of(" + LessOffset(pound.Name, pound.Offset) + ")";
+                    string number = LessOffset(
+                        message,
+                        pound.Name,
+                        pound.Offset,
+                        "this.Tables.DecimalFormat.Of($)",
+                        "Of",
+                        "this.Tables.DecimalFormat",
+                        sink.Outside
+                    );
                     Line(
                         text,
                         depth,
@@ -488,10 +503,9 @@ internal static class MessagesWriter
         MessageParameter parameter = message.Parameters.First(p => p.Name == plural.Name);
         bool isDecimal = parameter.Type == MessageType.Decimal;
         string value = Identifier(plural.Name);
-        string less = LessOffset(plural.Name, plural.Offset);
-        string category = plural.Ordinal
-            ? "this.Tables.Plurals.SelectOrdinal(" + OrdinalNumber(less, plural.Offset) + ")"
-            : "this.Tables.Plurals.Select(" + (isDecimal ? "this.Tables.DecimalFormat.Round(" + less + ")" : less) + ")";
+        string method = plural.Ordinal ? "SelectOrdinal" : "Select";
+        string select = "this.Tables.Plurals." + method + (isDecimal ? "(this.Tables.DecimalFormat.Round($))" : "($)");
+        string category = LessOffset(message, plural.Name, plural.Offset, select, method, "this.Tables.Plurals", sink.Outside);
         string keyword = "if";
         foreach (PluralCase item in plural.Cases.Where(static c => c.Exact is not null))
         {
@@ -538,29 +552,91 @@ internal static class MessagesWriter
         }
     }
 
-    // The number a selectordinal selects with. SelectOrdinal takes a long, which a difference can be outside of. Such a difference
-    // selects as 10^18 plus its remainder by 10^18 does, which a long holds: the sign is not read, every modulus of CLDR's ordinal
-    // rules divides 10^18, and both numbers are over every number the rules compare with.
-    private static string OrdinalNumber(string less, long offset) =>
-        offset == 0
-            ? less
-            : less
-                + " is >= -9223372036854775808m and <= 9223372036854775807m ? (long)"
-                + less
-                + " : 1000000000000000000L + global::System.Math.Abs((long)("
-                + less
-                + " % 1000000000000000000m))";
-
-    // The value of a placeholder less an offset. The difference of two longs can be outside of a long, and is a decimal.
-    private static string LessOffset(string name, long offset)
+    // An expression of a placeholder's value less an offset: what makes it of the value itself (no offset), of a decimal's difference,
+    // or of a long's. The difference of a long and the offset leaves a long only past a bound known here, and is then a decimal, which
+    // a method of the file's outside class makes (perf: the rare path is not inlined).
+    private static string LessOffset(MessageDefinition message, string name, long offset, string fast, string method, string owner, Outside outside)
     {
         string value = Identifier(name);
         if (offset == 0)
         {
-            return value;
+            return fast.Replace("$", value);
         }
 
-        return "(" + value + " - " + offset.ToString(CultureInfo.InvariantCulture) + "m)";
+        string constant = offset.ToString(CultureInfo.InvariantCulture);
+        if (message.Parameters.First(p => p.Name == name).Type == MessageType.Decimal)
+        {
+            return fast.Replace("$", value + " - " + constant + "m");
+        }
+
+        string inside =
+            offset > 0
+                ? value + " >= " + (long.MinValue + offset).ToString(CultureInfo.InvariantCulture) + "L"
+                : value + " <= " + (long.MaxValue + offset).ToString(CultureInfo.InvariantCulture) + "L";
+        _ = outside.Methods.Add(method);
+        return "("
+            + inside
+            + " ? "
+            + fast.Replace("$", value + " - " + constant + "L")
+            + " : "
+            + outside.Name
+            + "."
+            + method
+            + "("
+            + owner
+            + ", "
+            + value
+            + ", "
+            + constant
+            + "L))";
+    }
+
+    // The class of the differences outside of a long, when the file's members call it. It is local to the file, so each of the files
+    // has its own and no name outside meets it.
+    private static void OutsideClass(StringBuilder text, Outside outside)
+    {
+        if (outside.Methods.Count == 0)
+        {
+            return;
+        }
+
+        Line(text, 0, string.Empty);
+        Line(text, 1, "// The differences of a long and an offset that a long does not hold.");
+        Line(text, 1, "file static class " + outside.Name);
+        Line(text, 1, "{");
+        if (outside.Methods.Contains("Select"))
+        {
+            OutsideMethod(text, Category + " Select(" + Rules + " rules, long value, long offset) =>", "rules.Select((decimal)value - offset);");
+        }
+
+        if (outside.Methods.Contains("SelectOrdinal"))
+        {
+            // SelectOrdinal takes a long. 10^18 plus the remainder by 10^18 selects as the difference does: the sign is not read, every
+            // modulus of CLDR's ordinal rules divides 10^18, and both numbers are over every number the rules compare with.
+            OutsideMethod(
+                text,
+                Category + " SelectOrdinal(" + Rules + " rules, long value, long offset) =>",
+                "rules.SelectOrdinal(1000000000000000000L + global::System.Math.Abs((long)(((decimal)value - offset) % 1000000000000000000m)));"
+            );
+        }
+
+        if (outside.Methods.Contains("Of"))
+        {
+            OutsideMethod(
+                text,
+                "global::XylemUI.FormattedNumber Of(global::XylemUI.NumberFormatter format, long value, long offset) =>",
+                "format.Of((decimal)value - offset);"
+            );
+        }
+
+        Line(text, 1, "}");
+    }
+
+    private static void OutsideMethod(StringBuilder text, string signature, string body)
+    {
+        Line(text, 2, "[global::System.Runtime.CompilerServices.MethodImpl(global::System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]");
+        Line(text, 2, "internal static " + signature);
+        Line(text, 3, body);
     }
 
     // The lengths a string handler starts with: the characters of every literal, and the number of values, across all branches.
@@ -679,5 +755,15 @@ internal static class MessagesWriter
     }
 
     // Where a member's statements write: a string handler, or a text node's writer.
-    private readonly record struct Sink(string Name, bool IsString);
+    private readonly record struct Sink(string Name, bool IsString, Outside Outside);
+
+    // The file-local class of the differences outside of a long, with a name that no placeholder of the dictionary has (a member's
+    // parameter would hide it), and the methods the file's members call.
+    private sealed class Outside(MessageDictionary dictionary)
+    {
+        public string Name { get; } =
+            Unique("outsideOfLong", [.. dictionary.Messages.SelectMany(static m => m.Parameters).Select(static p => p.Name)]);
+
+        public HashSet<string> Methods { get; } = new(StringComparer.Ordinal);
+    }
 }

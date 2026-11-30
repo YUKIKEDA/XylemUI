@@ -1001,5 +1001,11 @@
   "message997": "辞書のメッセージ 997",
   "message998": "辞書のメッセージ 998",
   "message999": "辞書のメッセージ 999",
-  "itemCount": "{count, plural, other {# 個の項目}}"
+  "itemCount": "{count, plural, other {# 個の項目}}",
+  "offsetChoice": "{n, plural, offset:1 other {b}}",
+  "offsetOrdinal": "{n, selectordinal, offset:1 other {d}}",
+  "offsetPound": "{n, plural, offset:1 other {#}}",
+  "plainChoice": "{n, plural, other {b}}",
+  "plainOrdinal": "{n, selectordinal, other {d}}",
+  "plainPound": "{n, plural, other {#}}"
 }

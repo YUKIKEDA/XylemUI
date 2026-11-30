@@ -1001,5 +1001,11 @@
   "message998": "Message 998 of the dictionary",
   "message999": "Message 999 of the dictionary",
   "itemCount": "{count, plural, one {# item} other {# items}}",
-  "@itemCount": { "placeholders": { "count": { "type": "int" } } }
+  "@itemCount": { "placeholders": { "count": { "type": "int" } } },
+  "offsetChoice": "{n, plural, offset:1 one {a} other {b}}",
+  "offsetOrdinal": "{n, selectordinal, offset:1 one {a} two {b} few {c} other {d}}",
+  "offsetPound": "{n, plural, offset:1 one {#} other {#}}",
+  "plainChoice": "{n, plural, one {a} other {b}}",
+  "plainOrdinal": "{n, selectordinal, one {a} two {b} few {c} other {d}}",
+  "plainPound": "{n, plural, one {#} other {#}}"
 }

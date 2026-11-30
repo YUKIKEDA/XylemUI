@@ -329,6 +329,7 @@ public sealed class MessagesTests(UiThreadFixture ui)
             (0, "1 spare"),
             (1, "2 spares"),
             (-2, "-1 spare"),
+            (long.MaxValue - 1, "9,223,372,036,854,775,807 spares"),
             (long.MaxValue, "9,223,372,036,854,775,808 spares"),
             (long.MinValue, "-9,223,372,036,854,775,807 spares"),
         ];
@@ -461,7 +462,7 @@ public sealed class MessagesTests(UiThreadFixture ui)
     {
         TestStrings en = ObjectOf(CldrLocales.En);
         TestStrings ja = ObjectOf(CldrLocales.Ja);
-        char[] buffer = new char[512];
+        char[] buffer = new char[1024];
         var ranges = new TextRangeWriter();
         int done = 0;
 
@@ -482,7 +483,11 @@ public sealed class MessagesTests(UiThreadFixture ui)
                     strings.Place(ref writer, i);
                     strings.Rank(ref writer, i);
                     strings.Rank(ref writer, long.MaxValue - i);
-                    strings.Spare(ref writer, long.MaxValue - i);
+                    strings.Spare(ref writer, i);
+                    strings.Spare(ref writer, long.MaxValue);
+                    strings.After(ref writer, i);
+                    strings.After(ref writer, long.MinValue);
+                    strings.Guests(ref writer, "Ann", long.MinValue);
                 }
 
                 if (writer.Length > 0)

@@ -36,6 +36,8 @@ public sealed class MessagesGeneratorTests
     // The project's folder the tests give the generator; the files are not read from the disk.
     private static readonly string Project = Path.Combine(Path.GetTempPath(), "xylemui-messages", "App");
 
+    private static readonly string[] OutsideMethods = ["Select", "SelectOrdinal", "Of"];
+
     /// <summary>
     /// A dictionary of a template and a translation gets an abstract base whose members return the template's texts, a class of the
     /// template that overrides nothing, and a class of the translation that overrides what it translates, each in a file named by the
@@ -1169,9 +1171,11 @@ public sealed class MessagesGeneratorTests
         [
             "public virtual string Guests(long count)",
             "if (count == 0L)",
-            "switch (this.Tables.Plurals.Select((count - 1m)))",
+            "switch ((count >= -9223372036854775807L ? this.Tables.Plurals.Select(count - 1L) : outsideOfLong.Select(this.Tables.Plurals, count, 1L)))",
             "case global::XylemUI.PluralCategory.One:",
-            "text.AppendFormatted(this.Tables.DecimalFormat.Of((count - 1m)));",
+            "text.AppendFormatted((count >= -9223372036854775807L ? this.Tables.DecimalFormat.Of(count - 1L)"
+                + " : outsideOfLong.Of(this.Tables.DecimalFormat, count, 1L)));",
+            "file static class outsideOfLong",
             "public virtual string Distance(decimal km)",
             "switch (this.Tables.Plurals.Select(this.Tables.DecimalFormat.Round(km)))",
             "public virtual void Place(ref global::XylemUI.NodeTextWriter writer, long n)",
@@ -1435,6 +1439,84 @@ public sealed class MessagesGeneratorTests
 
         // English selects no two and no few of a plural.
         static string Extra(string kind) => kind == "plural" ? string.Empty : "two {#} few {#} ";
+    }
+
+    /// <summary>
+    /// A file has the class of the differences outside of a long only when a member calls it, with the methods called and a name that
+    /// no placeholder has; a decimal's difference is not a long's, and calls none of it (design §4.11, "offset: の値").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A template with the row's message, and a translation of it without a placeholder's choice.
+    ///
+    /// Steps:
+    /// - Run the generator; compile the result.
+    ///
+    /// Expected:
+    /// - The template's file has the row's methods in the class of the row's name, or no class; the translation's file has none.
+    /// </remarks>
+    /// <param name="text">The template's message.</param>
+    /// <param name="type">The type of the placeholder.</param>
+    /// <param name="methods">The methods, or empty.</param>
+    /// <param name="name">The name of the class.</param>
+    [Theory]
+    [InlineData("{n, plural, one {a} other {b}}", "int", "", "outsideOfLong")]
+    [InlineData("{n, plural, offset:0 one {#} other {#}}", "int", "", "outsideOfLong")]
+    [InlineData("{n, plural, offset:1 one {#} other {#}}", "num", "", "outsideOfLong")]
+    [InlineData("{n, plural, offset:1 one {a} other {b}}", "int", "Select", "outsideOfLong")]
+    [InlineData("{n, plural, offset:1 one {a} other {#}}", "int", "Select Of", "outsideOfLong")]
+    [InlineData("{n, selectordinal, offset:1 one {a} two {a} few {a} other {a}}", "int", "SelectOrdinal", "outsideOfLong")]
+    [InlineData("{outsideOfLong, plural, offset:1 one {a} other {#}}", "int", "Select Of", "outsideOfLong1")]
+    public void Offset_WritesTheClassOfWhatItCalls(string text, string type, string methods, string name)
+    {
+        string value = text[1..text.IndexOf(',', StringComparison.Ordinal)];
+        string metadata = "\", \"@m\": { \"placeholders\": { \"" + value + "\": { \"type\": \"" + type + "\" } } } }";
+        Result result = Run(Declaration, ("app_en.arb", "{ \"m\": \"" + text + metadata), ("app_ja.arb", "{ \"m\": \"{" + value + "}\" }"));
+
+        Assert.Empty(result.GeneratorDiagnostics);
+        Assert.Empty(result.CompilerErrors);
+        string source = result.Sources["Demo.AppStrings.g.cs"];
+        Assert.Equal(methods.Length > 0, source.Contains("file static class " + name + "\n", StringComparison.Ordinal));
+        string[] found = [.. OutsideMethods.Where(m => source.Contains(" " + m + "(global::", StringComparison.Ordinal))];
+        Assert.Equal(methods, string.Join(" ", found));
+        Assert.DoesNotContain("file static class", result.Sources["Demo.AppStrings.Ja.g.cs"], StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// The generated code of an offset takes the long's path for the last value whose difference a long holds, and the other path for
+    /// the next value (design §4.11, "offset: の値").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A template with a plural of the row's offset.
+    ///
+    /// Steps:
+    /// - Run the generator; compare the bound in the code with the one BigInteger gives.
+    ///
+    /// Expected:
+    /// - The bound's value less the offset is in a long, and the next value's is not.
+    /// </remarks>
+    /// <param name="offset">The offset.</param>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(14)]
+    [InlineData(long.MaxValue)]
+    [InlineData(-1)]
+    [InlineData(-14)]
+    [InlineData(long.MinValue)]
+    public void Offset_TakesALongUpToTheLastDifferenceItHolds(long offset)
+    {
+        string number = offset.ToString(CultureInfo.InvariantCulture);
+        Result result = Run(Declaration, ("app_en.arb", "{ \"m\": \"{n, plural, offset:" + number + " one {a} other {b}}\" }"));
+
+        // A code of Select, "(n >= -9223372036854775807L ? ...": the bound is the third word.
+        string source = result.Sources["Demo.AppStrings.g.cs"];
+        string[] words = source[source.IndexOf("switch ((n ", StringComparison.Ordinal)..].Split(' ');
+        Assert.Equal(offset > 0 ? ">=" : "<=", words[2]);
+        var bound = System.Numerics.BigInteger.Parse(words[3].TrimEnd('L'), CultureInfo.InvariantCulture);
+        Assert.InRange(bound - offset, long.MinValue, long.MaxValue);
+        System.Numerics.BigInteger next = bound + (offset > 0 ? -1 : 1) - offset;
+        Assert.True(next < long.MinValue || next > long.MaxValue, "The long's path ends before " + bound + ".");
     }
 
     /// <summary>

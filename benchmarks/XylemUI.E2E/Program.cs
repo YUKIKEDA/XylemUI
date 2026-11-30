@@ -96,6 +96,10 @@
 //                              frame, written as a string and through a NodeTextWriter: the frames' time and bytes, and the
 //                              frames that allocated with the collections across them, from the counts 1,000 and 3,000 (row
 //                              LC3, "決める前に測ること" 2, MessagesCost.cs)
+//   messages-offset [--calls N]  no window: one call of a generated plural, selectordinal, and # with offset: on an integer, inside
+//                              and outside of a long's range and without offset:, and of the selections and the number alone with
+//                              the difference as a long and as a decimal: time, thread cycles, and bytes (row LC3,
+//                              MessagesOffsetCost.cs)
 //   rich-text                  the layout, draw, restyle, and link hover of text leaves with ranges, next to plain ones (row T12)
 //   inline-objects             the layout, draw, and relayout of text leaves with inline objects, next to plain ones (row T13)
 //   shapes                     the shapes of row R4a, to compare with benchmarks/compare/shapes.html in a browser
@@ -261,6 +265,7 @@ return scenario switch
         reader: Array.IndexOf(args, "--reader") is int readerAt and >= 0 && readerAt + 1 < args.Length ? args[readerAt + 1] : "switch"
     ),
     "messages-plural" => MessagesCost.Plural(),
+    "messages-offset" => MessagesOffsetCost.Run(Option("--calls", 2_000_000)),
     "message-reads" => MessagesCost.Reads(args.Length > 1 ? args[1] : "switch", Number(2, 1_000)),
     "rich-text" => RichTextCost.Run(args.Length > 1 ? args[1] : null),
     "inline-objects" => InlineCost.Run(args.Length > 1 ? args[1] : null),
