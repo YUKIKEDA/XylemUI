@@ -53,3 +53,5 @@ Agent: switches the design to separate windows and opens the PR
 Owner: Should the popup be a separate window?
 Agent: overlay / separate window / both behind IPopupHost, each with its cost; recommends one; waits
 ```
+
+A fact that a question to the owner rests on is read or run by the agent that asks, also when a subagent reported it. For PR #1025 three premises of a subagent's report went into the questions unchecked and the answers were recorded on Issue #982: "the English `one` is only 1" (−1 and a `decimal` 1.0004 are also `one`), "no use of a fractional `offset:` was found" (nothing had been searched), and a claim about ICU that its source contradicts. A correction goes to the owner and to where the answer was recorded.
