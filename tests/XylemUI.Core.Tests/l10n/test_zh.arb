@@ -5,5 +5,16 @@
   "total": "合计：{amount}，{ratio}",
   "reply": "{gender, select, male {他} female {她} other {对方}}回复了{name}。",
   "quoted": "'{name}' 原样书写",
-  "version": "版本"
+  "version": "版本",
+  "items": "{count, plural, =0 {没有项目} other {# 个项目}}",
+  "guests": "{count, plural, offset:1 =0 {没有人来} =1 {{host}来了} other {{host}和另外 # 人来了}}",
+  "distance": "{km, plural, other {# 公里}}",
+  "place": "{n, selectordinal, other {第 # 名}}",
+  "rank": "{n, selectordinal, offset:-14 other {第 # 位}}",
+  "spare": "{n, plural, offset:-1 other {备用 # 个}}",
+  "reach": "{n, plural, offset:-14 other {# 个}}",
+  "trip": "{km, plural, offset:1 other {# km}}",
+  "lead": "{km, plural, offset:-1 other {# 公里}}",
+  "after": "{n, selectordinal, offset:14 other {第 # 位}}",
+  "far": "{n, selectordinal, offset:-9223372036854775808 other {第 # 位}}"
 }

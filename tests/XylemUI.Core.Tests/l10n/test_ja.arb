@@ -6,5 +6,16 @@
   "itemCount": "{count} 個の項目",
   "total": "合計: {amount}、{ratio}",
   "reply": "{name} さんに{gender, select, male {彼} female {彼女} other {その人}}が返信しました",
-  "quoted": "'{name}' はそのまま書く"
+  "quoted": "'{name}' はそのまま書く",
+  "items": "{count, plural, =0 {項目はありません} other {# 個の項目}}",
+  "guests": "{count, plural, offset:1 =0 {誰も来ませんでした} =1 {{host} さんが来ました} other {{host} さんとほか # 人が来ました}}",
+  "distance": "{km, plural, other {# キロメートル}}",
+  "place": "{n, selectordinal, other {# 番目}}",
+  "rank": "{n, selectordinal, offset:-14 other {# 位}}",
+  "spare": "{n, plural, offset:-1 other {予備 # 個}}",
+  "reach": "{n, plural, offset:-14 other {# 個}}",
+  "trip": "{km, plural, offset:1 other {# km}}",
+  "lead": "{km, plural, offset:-1 other {# km}}",
+  "after": "{n, selectordinal, offset:14 other {# 位}}",
+  "far": "{n, selectordinal, offset:-9223372036854775808 other {# 位}}"
 }
