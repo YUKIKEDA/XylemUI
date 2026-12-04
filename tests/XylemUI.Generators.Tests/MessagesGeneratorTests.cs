@@ -1520,6 +1520,86 @@ public sealed class MessagesGeneratorTests
     }
 
     /// <summary>
+    /// A plural or a selectordinal with no category but other selects none and rounds nothing: the values the =N leave write other's
+    /// message (design §4.11, "other だけの複数形"). One with another category selects.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A template of the row's locale whose message is the row's, with the row's type for n.
+    ///
+    /// Steps:
+    /// - Run the generator; compile the result.
+    ///
+    /// Expected:
+    /// - No diagnostic. The code calls Select, SelectOrdinal, and Round only when the row says it does.
+    /// </remarks>
+    /// <param name="locale">The locale.</param>
+    /// <param name="text">The message.</param>
+    /// <param name="type">The type of n.</param>
+    /// <param name="selects">Whether the code selects a category.</param>
+    [Theory]
+    [InlineData("ja", "{n, plural, other {#}}", "int", false)]
+    [InlineData("ja", "{n, plural, =0 {z} =1 {o} other {#}}", "int", false)]
+    [InlineData("ja", "{n, plural, offset:1 =0 {z} other {#}}", "int", false)]
+    [InlineData("ja", "{n, plural, other {#}}", "num", false)]
+    [InlineData("ja", "{n, selectordinal, other {#}}", "int", false)]
+    [InlineData("ja", "{g, select, a {{n, plural, other {#}}} other {b}}", "int", false)]
+    [InlineData("en", "{n, plural, one {a} other {#}}", "num", true)]
+    [InlineData("en", "{n, plural, =0 {z} one {a} other {#}}", "int", true)]
+    [InlineData("en", "{n, selectordinal, one {a} two {b} few {c} other {#}}", "int", true)]
+    public void OtherAlone_SelectsNoCategory(string locale, string text, string type, bool selects)
+    {
+        string types = "\", \"@m\": { \"placeholders\": { \"n\": { \"type\": \"" + type + "\" } } } }";
+        Result result = Run(
+            Declaration.Replace("\"en\"", "\"" + locale + "\""),
+            ("app_" + locale + ".arb", "{ \"@@locale\": \"" + locale + "\", \"m\": \"" + text + types)
+        );
+
+        Assert.Empty(result.GeneratorDiagnostics);
+        Assert.Empty(result.CompilerErrors);
+        string source = result.Sources["Demo.AppStrings.g.cs"];
+        Assert.Equal(selects, source.Contains("this.Tables.Plurals.Select", StringComparison.Ordinal));
+        Assert.Equal(selects && type == "num", source.Contains(".Round(", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// A member whose text, the template's or a translation's, takes an offset from a decimal says in its XML docs that it throws
+    /// <see cref="OverflowException"/>; one of a long, or of a decimal with no offset, does not (design §4.11, "offset: の値").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A template en and a translation ja of the row's messages, with the row's type for n.
+    ///
+    /// Steps:
+    /// - Run the generator; compile the result.
+    ///
+    /// Expected:
+    /// - Both members of the base (the string and the writer forms) have the exception when the row says so, and name n.
+    /// </remarks>
+    /// <param name="template">The template's message.</param>
+    /// <param name="translation">The translation's message.</param>
+    /// <param name="type">The type of n.</param>
+    /// <param name="throws">Whether the members have the exception.</param>
+    [Theory]
+    [InlineData("{n, plural, offset:1 one {a} other {b}}", "{n, plural, other {b}}", "num", true)]
+    [InlineData("{n, plural, offset:-1 one {a} other {b}}", "{n, plural, other {b}}", "num", true)]
+    [InlineData("{n, plural, one {a} other {b}}", "{n, plural, offset:2 other {#}}", "num", true)]
+    [InlineData("{g, select, a {{n, plural, offset:1 one {a} other {b}}} other {c}}", "{n}", "num", true)]
+    [InlineData("{n, plural, one {a} other {b}}", "{n, plural, other {#}}", "num", false)]
+    [InlineData("{n, plural, offset:1 one {a} other {b}}", "{n, plural, other {b}}", "int", false)]
+    public void DecimalOffset_DocumentsTheOverflow(string template, string translation, string type, bool throws)
+    {
+        string types = "\", \"@m\": { \"placeholders\": { \"n\": { \"type\": \"" + type + "\" }, \"g\": { \"type\": \"String\" } } } }";
+        Result result = Run(Declaration, ("app_en.arb", "{ \"m\": \"" + template + types), ("app_ja.arb", "{ \"m\": \"" + translation + "\" }"));
+
+        Assert.Empty(result.CompilerErrors);
+        string source = result.Sources["Demo.AppStrings.g.cs"];
+        const string Line = "/// <exception cref=\"global::System.OverflowException\">The value of <c>n</c> less its offset";
+        Assert.Equal(throws ? 2 : 0, source.Split(Line).Length - 1);
+        Assert.DoesNotContain("OverflowException", result.Sources["Demo.AppStrings.Ja.g.cs"], StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// XYLEM024 is not reported for a category all of whose values are an =N: the whole numbers of 0 or more whose difference from the
     /// offset, whatever its sign, is of the category. A decimal's category has no value that an =N takes whole, and is left out
     /// silently only when the offset puts it out of reach (design §4.11, "区分に届く値").

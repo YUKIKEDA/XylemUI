@@ -375,6 +375,44 @@ public sealed class MessagesTests(UiThreadFixture ui)
     }
 
     /// <summary>
+    /// A decimal less its offset that is outside of a decimal throws OverflowException, in both forms: a negative offset at
+    /// decimal.MaxValue and a positive one at decimal.MinValue (design §4.11, "offset: の値", decided by the owner). The values next to
+    /// them write.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The template's lead (a decimal plural with offset:-1) and trip (offset:1), and ja's, whose plurals have other alone.
+    ///
+    /// Steps:
+    /// - Write lead with decimal.MaxValue and trip with decimal.MinValue, in both forms, with the en and the ja objects; write lead
+    ///   with decimal.MaxValue - 1 and trip with decimal.MinValue + 1.
+    ///
+    /// Expected:
+    /// - The four writes at the ends throw OverflowException; the two next to them write.
+    /// </remarks>
+    [Fact]
+    public void DecimalOffsets_ThrowOutsideADecimal()
+    {
+        foreach (TestStrings strings in new[] { ObjectOf(CldrLocales.En), ObjectOf(CldrLocales.Ja) })
+        {
+            _ = Assert.Throws<OverflowException>(() => strings.Lead(decimal.MaxValue));
+            _ = Assert.Throws<OverflowException>(() => strings.Trip(decimal.MinValue));
+            _ = Assert.Throws<OverflowException>(() =>
+            {
+                var writer = new NodeTextWriter(new char[64], new TextRangeWriter());
+                strings.Lead(ref writer, decimal.MaxValue);
+            });
+            _ = Assert.Throws<OverflowException>(() =>
+            {
+                var writer = new NodeTextWriter(new char[64], new TextRangeWriter());
+                strings.Trip(ref writer, decimal.MinValue);
+            });
+            Assert.NotEmpty(strings.Lead(decimal.MaxValue - 1));
+            Assert.NotEmpty(strings.Trip(decimal.MinValue + 1));
+        }
+    }
+
+    /// <summary>
     /// A difference outside of a long selects the ordinal category that 10^18 plus its remainder by 10^18 does, which the generated
     /// code counts on (design §4.11, "offset: の値").
     /// </summary>
@@ -497,6 +535,7 @@ public sealed class MessagesTests(UiThreadFixture ui)
                     strings.Spare(ref writer, long.MaxValue);
                     strings.Reach(ref writer, long.MaxValue);
                     strings.Trip(ref writer, i + 0.5m);
+                    strings.Lead(ref writer, i + 0.5m);
                     strings.After(ref writer, i);
                     strings.After(ref writer, long.MinValue);
                     strings.Guests(ref writer, "Ann", long.MinValue);

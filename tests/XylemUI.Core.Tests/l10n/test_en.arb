@@ -56,6 +56,8 @@
   "reach": "{n, plural, offset:-14 one {# unit} other {# units}}",
   "trip": "{km, plural, offset:1 one {# km} other {# kms}}",
   "@trip": { "placeholders": { "km": { "type": "num" } } },
+  "lead": "{km, plural, offset:-1 one {# km} other {# kms}}",
+  "@lead": { "placeholders": { "km": { "type": "num" } } },
   "after": "{n, selectordinal, offset:14 one {#st} two {#nd} few {#rd} other {#th}}",
   "far": "{n, selectordinal, offset:-9223372036854775808 one {#st} two {#nd} few {#rd} other {#th}}"
 }

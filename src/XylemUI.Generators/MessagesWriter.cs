@@ -143,7 +143,7 @@ internal static class MessagesWriter
         foreach (MessageDefinition message in dictionary.Messages)
         {
             Line(text, 0, string.Empty);
-            Member(text, message, message.Parts, "virtual", outside);
+            Member(text, message, message.Parts, "virtual", outside, Overflows(dictionary, message));
         }
 
         Line(text, 0, string.Empty);
@@ -358,7 +358,7 @@ internal static class MessagesWriter
                     Line(text, 0, string.Empty);
                 }
 
-                Member(text, overrides[i].Message, overrides[i].Parts, "override", outside);
+                Member(text, overrides[i].Message, overrides[i].Parts, "override", outside, []);
             }
 
             Line(text, 1, "}");
@@ -370,7 +370,14 @@ internal static class MessagesWriter
 
     // The members of a message: a property for one with no parameter; else a method that makes a string, and one of the same name
     // that writes into a text node's writer, with the writer first (design §4.11, "書き手の版の名前").
-    private static void Member(StringBuilder text, MessageDefinition message, List<MessagePart> parts, string modifier, Outside outside)
+    private static void Member(
+        StringBuilder text,
+        MessageDefinition message,
+        List<MessagePart> parts,
+        string modifier,
+        Outside outside,
+        List<string> overflows
+    )
     {
         bool isBase = modifier == "virtual";
         if (message.Parameters.Count == 0)
@@ -398,6 +405,7 @@ internal static class MessagesWriter
             Summary(text, message);
             Parameters(text, message);
             Line(text, 2, "/// <returns>The text.</returns>");
+            Exception(text, overflows);
         }
         else
         {
@@ -418,6 +426,7 @@ internal static class MessagesWriter
             Summary(text, message);
             Line(text, 2, "/// <param name=\"" + writer + "\">The writer of the text node.</param>");
             Parameters(text, message);
+            Exception(text, overflows);
         }
         else
         {
@@ -503,9 +512,6 @@ internal static class MessagesWriter
         MessageParameter parameter = message.Parameters.First(p => p.Name == plural.Name);
         bool isDecimal = parameter.Type == MessageType.Decimal;
         string value = Identifier(plural.Name);
-        string method = plural.Ordinal ? "SelectOrdinal" : "Select";
-        string select = "this.Tables.Plurals." + method + (isDecimal ? "(this.Tables.DecimalFormat.Round($))" : "($)");
-        string category = LessOffset(message, plural.Name, plural.Offset, select, method, "this.Tables.Plurals", sink.Outside);
         string keyword = "if";
         foreach (PluralCase item in plural.Cases.Where(static c => c.Exact is not null))
         {
@@ -529,9 +535,27 @@ internal static class MessagesWriter
             inner = depth + 1;
         }
 
+        // With no category but other, every value the =N leave writes other's message: no category is selected (perf: the frame
+        // path does not round or select what it does not read).
+        PluralCase other = plural.Cases.First(static c => c.Category == "other");
+        List<PluralCase> categories = [.. plural.Cases.Where(static c => c.Category is not null && c.Category != "other")];
+        if (categories.Count == 0)
+        {
+            Statements(text, inner, other.Message, message, sink);
+            if (inner != depth)
+            {
+                Line(text, depth, "}");
+            }
+
+            return;
+        }
+
+        string method = plural.Ordinal ? "SelectOrdinal" : "Select";
+        string select = "this.Tables.Plurals." + method + (isDecimal ? "(this.Tables.DecimalFormat.Round($))" : "($)");
+        string category = LessOffset(message, plural.Name, plural.Offset, select, method, "this.Tables.Plurals", sink.Outside);
         Line(text, inner, "switch (" + category + ")");
         Line(text, inner, "{");
-        foreach (PluralCase item in plural.Cases.Where(static c => c.Category is not null && c.Category != "other"))
+        foreach (PluralCase item in categories)
         {
             Line(
                 text,
@@ -543,7 +567,7 @@ internal static class MessagesWriter
         }
 
         Line(text, inner + 1, "default:");
-        Statements(text, inner + 2, plural.Cases.First(static c => c.Category == "other").Message, message, sink);
+        Statements(text, inner + 2, other.Message, message, sink);
         Line(text, inner + 2, "break;");
         Line(text, inner, "}");
         if (inner != depth)
@@ -695,6 +719,53 @@ internal static class MessagesWriter
             Line(text, 2, "/// <param name=\"" + parameter.Name + "\">The placeholder <c>" + parameter.Name + "</c>.</param>");
         }
     }
+
+    // The exception of a member whose text, the template's or a translation's, takes an offset from a decimal: the difference of a
+    // value near decimal.MaxValue and a negative offset, or near decimal.MinValue and a positive one, is outside of a decimal (design
+    // §4.11, "offset: の値", decided by the owner).
+    private static void Exception(StringBuilder text, List<string> overflows)
+    {
+        if (overflows.Count == 0)
+        {
+            return;
+        }
+
+        string names = string.Join(", ", overflows.Select(static n => "<c>" + n + "</c>"));
+        string line =
+            "/// <exception cref=\"global::System.OverflowException\">The value of "
+            + names
+            + " less its offset is outside of the range of <see cref=\"decimal\"/>.</exception>";
+        Line(text, 2, line);
+    }
+
+    // The decimal placeholders of a message that a plural or a selectordinal of its texts takes an offset from.
+    private static List<string> Overflows(MessageDictionary dictionary, MessageDefinition message)
+    {
+        var names = new List<string>();
+        foreach (MessageParameter parameter in message.Parameters.Where(static p => p.Type == MessageType.Decimal))
+        {
+            IEnumerable<List<MessagePart>> texts = dictionary
+                .Bundles.Select(b => b.Translations.TryGetValue(message.Key, out List<MessagePart>? parts) ? parts : null)
+                .OfType<List<MessagePart>>()
+                .Prepend(message.Parts);
+            if (texts.Any(parts => HasOffset(parts, parameter.Name)))
+            {
+                names.Add(parameter.Name);
+            }
+        }
+
+        return names;
+    }
+
+    private static bool HasOffset(List<MessagePart> parts, string name) =>
+        parts.Any(part =>
+            part switch
+            {
+                PluralPart plural => (plural.Name == name && plural.Offset != 0) || plural.Cases.Any(c => HasOffset(c.Message, name)),
+                SelectPart select => select.Cases.Any(c => HasOffset(c.Message, name)),
+                _ => false,
+            }
+        );
 
     private static void Open(StringBuilder text, MessageDictionary dictionary)
     {
