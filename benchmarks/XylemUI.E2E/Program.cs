@@ -90,7 +90,8 @@
 //                              and shows the template's text in a language of its own, so a switch lays out no text;
 //                              --reader switch|delegate|array: how a leaf reads its message (MessagesCost.cs)
 //   message-reads <way> <n>    no window: the tree of messages-switch, then n rounds of 1,000 reads of the way (switch, delegate,
-//                              array, switch_one, delegate_one, switch_k10 to switch_k500, switch_shuffled, delegate_shuffled)
+//                              array, switch_one, delegate_one, switch_k10 to switch_k500, switch_shuffled, delegate_shuffled,
+//                              switch_k1)
 //                              and nothing else, for a counter of hardware events (row LC3, MessagesCost.cs)
 //   messages-plural            no window, the same tree: 1 and 100 text leaves of a plural message whose count changes in every
 //                              frame, written as a string and through a NodeTextWriter: the frames' time and bytes, and the
