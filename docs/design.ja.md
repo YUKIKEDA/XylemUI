@@ -4018,13 +4018,13 @@ Primitives の英語の辞書と、行 LC4 の翻訳のパッケージは、モ�
 - **届く値が無い区分（オーナーが決定、問い 4）:** チェコ語の `many` は小数だけの区分で、整数の差し込みでは届く値が無い。`=N` が無くても XYLEM024 を出さない。
 - **計算（推奨）:** `offset:` がある整数の差し込みの引き算は、差が `long` に入る値では `long` で行う（速い道）。`offset:` は定数なので、入るかどうかは生成の時に決まる 1 つの境目と値の比較で分かる（`offset:1` なら `n >= -9223372036854775807L`）。入らない値だけが、`decimal` で引く道を通る。この道は、ファイルの中だけの型（`file static class`）の、インライン展開しないメソッドである（区分・序数・`#` のうち、そのファイルが使うものだけを書く）。`selectordinal` は `PluralRules.SelectOrdinal(long)` で選ぶので、差が `long` に入らない時は、差を 10^18 で割った余りの絶対値に 10^18 を足した数で選ぶ（オーナーが決定、問い 5）。CLDR の序数の規則の法はすべて 10^18 を割り切り、規則が比べる数はどれも 10^18 より小さいので、区分は変わらない。公開の API は足さない。費用は、差が `long` に入る値では `offset:` を書かないメッセージと回の幅が重なる（`choice` は 42.0 ns から 14.9 ns になり、`choice_plain` は 14.9 ns。`docs/benchmarks/lc3-messages.md` の「`offset:` の速い道」）。確保は、どちらの道も 0 バイトである。
 - **`decimal` の桁あふれ（オーナーが決定、問い 6）:** `decimal` の差し込みの `offset:` の引き算は、守りを置かずに `decimal` で行う。`decimal.MaxValue` の近くの値と負の `offset:`、`decimal.MinValue` の近くの値と正の `offset:` では、引いた数が `decimal` に入らず、メンバーが `OverflowException` を投げる。生成するメンバーの XML ドキュメントは、雛形か訳の文が `decimal` から `offset:` を引く時に、`<exception cref="System.OverflowException">` を書く。テストは、両端で投げ、その隣の値では書くことを確かめる（`DecimalOffsets_ThrowOutsideADecimal`）。
-- **`other` だけの複数形（推奨）:** `other` のほかに区分を書かない `plural`・`selectordinal` は、区分を選ばず、`decimal` を丸めない（`=N` に当たらない値は、どれも `other` の文を書く）。フレームの経路で、読まない区分を計算しない（`perf` の規則）。`#` の引き算は残る。
+- **`other` だけの複数形（推奨）:** `other` のほかに区分を書かない `plural`・`selectordinal` は、区分を選ばず、`decimal` を丸めない（`=N` に当たらない値は、どれも `other` の文を書く）。フレームの経路で、読まない区分を計算しない（`perf` の規則）。`#` の引き算は残る（`OtherAlone_SelectsNoCategory`）。
 - **確かめ:** 全 422 項目の基数と序数について、表の値が Core の `PluralRules` の選ぶ値と同じことを、整数と小数でテストする（`ReachTables_AreCoresRules`）。10^18 の置き換えは、全部の序数の規則でテストする。
 
 **実装の 2 つ目が置いた形（推奨、オーナーの確認待ち。Issue #982）:** `plural` と `selectordinal` を読む実装の 2 つ目の PR が、設計が決めていないほかの所を次のように置いた。
 
 - **数の読み方:** ICU の文法が数を置く所で、`=N` は符号（`=+1`・`=-1`）、先頭の 0（`=01`）、前か後ろだけの小数点（`=.5`・`=1.`）を受ける。`offset:` は、コロンの後の空白（`offset: 1`。ICU も受ける）と `+` の符号（`offset:+1`）を受ける（`Numbers_ReadAsTheDesignSays`）。
-- **区分の警告の位置:** XYLEM023 と XYLEM024 は、選択肢の位置でなく、メッセージの文の位置に出す。
+- **区分の警告の位置:** XYLEM023 と XYLEM024 は、選択肢の位置でなく、メッセージの文の位置（ARB の文の文字列を開く引用符）に出す（`CategoryWarnings_PointAtTheTextAndTakeRootsCategories`）。
 - **CLDR に無いロケールの区分:** CLDR の表の組に当たらない ARB のロケールは、root の区分（`other` だけ）で調べる。そのため、`one` を書くと、ロケールの XYLEM027 に加えて XYLEM023 が出る（`CategoryWarnings_PointAtTheTextAndTakeRootsCategories`）。
 
 - **同じ値の `=N`:** 数として等しい `=N` が 2 つある時（`=1` と `=1.0`）は XYLEM018 にする（上の「同じ選択肢が 2 つ」）。
