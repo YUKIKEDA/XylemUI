@@ -757,11 +757,18 @@ internal static class MessagesWriter
         return names;
     }
 
+    // Whether a text subtracts an offset from the placeholder: to select a category (a plural that writes one besides other), or to
+    // write a # (PR #1025's review, R2). A plural with other alone and no # subtracts nothing, so it cannot overflow.
     private static bool HasOffset(List<MessagePart> parts, string name) =>
         parts.Any(part =>
             part switch
             {
-                PluralPart plural => (plural.Name == name && plural.Offset != 0) || plural.Cases.Any(c => HasOffset(c.Message, name)),
+                PluralPart plural => (
+                    plural.Name == name
+                    && plural.Offset != 0
+                    && plural.Cases.Any(static c => c.Category is not null && c.Category != "other")
+                ) || plural.Cases.Any(c => HasOffset(c.Message, name)),
+                PoundPart pound => pound.Name == name && pound.Offset != 0,
                 SelectPart select => select.Cases.Any(c => HasOffset(c.Message, name)),
                 _ => false,
             }

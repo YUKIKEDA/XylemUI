@@ -1657,6 +1657,8 @@ public sealed class MessagesGeneratorTests
     [InlineData("{n, plural, one {a} other {b}} {k, plural, offset:1 one {a} other {b}}", "{n}", "num", "k")]
     [InlineData("{k, plural, one {{n, plural, offset:1 one {a} other {b}}} other {c}}", "{n}", "num", "n")]
     [InlineData("{n, plural, offset:1 one {a} other {b}} {k, plural, offset:1 one {a} other {b}}", "{n}", "num", "n k")]
+    [InlineData("{n, plural, offset:1 other {b}}", "{n}", "num", "")]
+    [InlineData("{n, plural, offset:1 other {#}}", "{n}", "num", "n")]
     public void DecimalOffset_DocumentsTheOverflow(string template, string translation, string type, string names)
     {
         string types =
