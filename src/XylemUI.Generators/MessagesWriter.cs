@@ -764,9 +764,7 @@ internal static class MessagesWriter
             part switch
             {
                 PluralPart plural => (
-                    plural.Name == name
-                    && plural.Offset != 0
-                    && plural.Cases.Any(static c => c.Category is not null && c.Category != "other")
+                    plural.Name == name && plural.Offset != 0 && plural.Cases.Any(static c => c.Category is not null && c.Category != "other")
                 ) || plural.Cases.Any(c => HasOffset(c.Message, name)),
                 PoundPart pound => pound.Name == name && pound.Offset != 0,
                 SelectPart select => select.Cases.Any(c => HasOffset(c.Message, name)),
