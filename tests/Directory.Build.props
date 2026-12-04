@@ -11,6 +11,14 @@
     <Using Include="XylemUI.TestSupport" />
     <Using Include="XylemUI.Testing" />
   </ItemGroup>
+  <!-- The collection of the tests on the UI thread, for the test projects that have such tests only: xUnit reports a collection
+       definition no test uses (xUnit1073), and .cursor/rules/engineering.mdc forbids a pragma that silences it. -->
+  <PropertyGroup>
+    <XylemUIUiThreadTests>;XylemUI.Core.Tests;XylemUI.Desktop.Tests;XylemUI.Platform.Windows.Tests;XylemUI.Primitives.Tests;XylemUI.Rendering.D3D11.Tests;XylemUI.Text.Tests;</XylemUIUiThreadTests>
+  </PropertyGroup>
+  <ItemGroup Condition="$(XylemUIUiThreadTests.Contains(';$(MSBuildProjectName);'))">
+    <Compile Include="$(MSBuildThisFileDirectory)Shared/UiThreadGroup.cs" Link="UiThreadGroup.cs" />
+  </ItemGroup>
   <!-- The check of the records' text (design §0.1, "record の文字"), which the test project of each shipped assembly calls on its
        assembly. It reads the assemblies by reflection, which a project under src/, IsAotCompatible, may not. -->
   <ItemGroup>

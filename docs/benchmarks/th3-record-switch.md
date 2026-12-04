@@ -182,7 +182,8 @@ ThemeFollow の枝は、試しの b・d・e と同じ大きさである。
 
 - **XylemUI の `PrintMembers` は 3 つのアプリで 0 B になった**（基点で ThemeFollow 29,565 B・88 のメソッド、Counter 29,462 B・87、Todo 33,900 B・102）。Todo の枝に残る `PrintMembers` は、アプリ自身の record `Todo.TodoItem` の 188 B だけである（アプリの record の文字はアプリが決める、設計書 §0.1）。
 - XylemUI の型の `ToString` は、ThemeFollow で 18,565 B（120 のメソッド）から 3,417 B（115）になった。残りはどれも型の名前を返すメソッドと、record struct の unboxing のスタブ（864 B、基点と同じ）である。
-- ThemeFollow の `rest` −1,414 B は、試しの a → b と同じものである: スタックトレースの対応表 −1,040、`RuntimeHelpers.EnsureSufficientExecutionStack` と `InsufficientExecutionStackException` の構築子 −160（GC 情報 −13）、vtable −120（`InsufficientExecutionStackException` の 96 と、`LayoutAlgorithm`・`Block`・`Flex` が仮想の `PrintMembers` のスロットを失った 8 ずつ）、埋め込みのメタデータ −109、型のメタデータの表 −12、書き込みのデータ −8、外部参照の表 −4、埋め込みの実行時設定 +52（switch の値）。
+- **試しの a → b との違い:** 組の数は、試しの a → b（`ToString` −15,172、凍った文字列 −14,160、`rest` −1,425、合計 −60,322）と 24・8・11 B（合計 43 B）違う。43 B は、試しの e（`LayoutAlgorithm` に `sealed` を付けない形）の +34 B と、下の「行 TH2 の 15 の型の分」の +9 B の和である。基点から、15 の型だけを型の名前の形に戻したビルド（下の節の `th2name`、`sealed` を付けない形で、試しの e にあたる）への差は、合計 −60,288、`ToString` −15,157、凍った文字列 −14,152、`rest` −1,414 で、試しの a → b に e の +34 B の内訳（`ToString` の組 +15: `Flex` と `Block` の 8 B のコードと 2 B の GC 情報が残り、`LayoutAlgorithm` の 10 B が消え、`LayoutAlgorithm` の `ToString` の仮の印 5 B。凍った文字列 +8、スタックトレースの対応表 +11）を足した数と一致する。枝はそこから `Nullable<HighContrastColors>.ToString` の +9 B が `ToString` の組に加わる。`.dev/logs/th3i-sz/themefollow` の `base`・`th2name`・`head` の map を `.dev/mapgroups.py` で比べた。試しの map は残っていないので、試しの側の数は上の表から引いた。
+- ThemeFollow の `rest` −1,414 B は、試しの a → b と同じ項目で、スタックトレースの対応表だけが上の 11 B 違う: スタックトレースの対応表 −1,040、`RuntimeHelpers.EnsureSufficientExecutionStack` と `InsufficientExecutionStackException` の構築子 −160（GC 情報 −13）、vtable −120（`InsufficientExecutionStackException` の 96 と、`LayoutAlgorithm`・`Block`・`Flex` が仮想の `PrintMembers` のスロットを失った 8 ずつ）、埋め込みのメタデータ −109、型のメタデータの表 −12、書き込みのデータ −8、外部参照の表 −4、埋め込みの実行時設定 +52（switch の値）。
 - **値の文字を残す発行（+53,760 B）:** 基点では行 TH2 の 15 の型が型の名前だけを返していたが、このプロパティでは 15 の型も値の文字を書く。`printmembers` +25,163 B は、行 TH2 の記録（`docs/benchmarks/th2-record-tostring.md`）で 15 の型の `PrintMembers` が減った量と同じ数である。`frozen` +32,016 B は、行 TH2 の記録の凍った欄の名前 −31,920 B と、switch の名前の文字列 96 B（試しの c）の和である。`recordtext` +1,302 B は 6 つのアセンブリの `RecordText` で、試しの c と同じ数。この発行の枝の `PrintMembers` は 102 のメソッド、54,728 B だった。
 
 ### 行 TH2 の 15 の型の分
@@ -209,6 +210,14 @@ ThemeFollow の枝は、試しの b・d・e と同じ大きさである。
 ```
 
 JIT（`dotnet run -c Release`）では `"build":"jit"` で、`"rect":"Rect { X = 1, Y = 2, Width = 3, Height = 4 }"`、`"layout":"Flex { Props = FlexProps { Direction = Row, … } }"` だった。`LayoutAlgorithm` に `sealed` を付けないので、NativeAOT の文字は派生の名前 `Flex` である。
+
+### CI が確かめないこと
+
+CI（`.github/workflows/ci.yml` の `./build.ps1`）は、テストを JIT でだけ走らせる。テストの確かめ (3) が守るのは `IsEnabled` の属性だけで、NativeAOT の側、つまり `XylemUI.Core.targets` の条件（`PublishAot` と `XylemUIRecordValueTextSupport`）、`BeforeTargets="PrepareForILLink"` の hook、パッケージの `buildTransitive` の道は、CI では確かめられない。これらを変える PR は、次を手で流す。
+
+1. `dotnet publish samples/ThemeFollow -c Release -r win-x64 -p:IlcGenerateMapFile=true`（Visual Studio の Installer を `PATH` に入れて）で、`obj/Release/<TFM>/win-x64/native/ThemeFollow.map.xml` に `__PrintMembers` のノードが XylemUI の型で 0 個であること。`-p:XylemUIRecordValueTextSupport=true` で同じことをして、ノードが戻ること。
+2. `dotnet publish benchmarks/XylemUI.E2E -c Release -r win-x64 -o <dir>` の後、`<dir>/XylemUI.E2E.exe record-text`（窓を開かない）が `"build":"nativeaot"` で、`rect` などが型の名前であること。
+3. パッケージの道を変えた時は、上の「パッケージの道」のとおり、Text・Imaging・Core を pack し、それだけを参照するリポジトリの外のアプリで 1. を確かめる。
 
 ### テスト
 
