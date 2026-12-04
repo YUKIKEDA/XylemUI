@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using XylemUI.RecordTextSwitches.Core;
 
 namespace XylemUI;
 
@@ -1202,6 +1203,18 @@ internal static partial class LayoutEngine
     // those with an intrinsic maximum (1) or a max-content or fit-content() one (2).
     private readonly record struct Affected(TrackFilter Filter, float AxisInner, bool FlexOnly, byte BeyondLimits)
     {
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            if (!RecordText.IsEnabled)
+            {
+                return "Affected";
+            }
+
+            var text = RecordText.Begin("Affected");
+            return RecordText.End(text, PrintMembers(text));
+        }
+
         public bool Growable { get; init; }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

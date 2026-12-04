@@ -1,3 +1,4 @@
+using XylemUI.RecordTextSwitches.Core;
 using XylemUI.Text.LineBreak;
 using XylemUI.Text.Unicode;
 
@@ -26,7 +27,20 @@ internal enum Affinity : byte
 /// <param name="TextOffset">The position, in UTF-16 code units.</param>
 /// <param name="Affinity">Which side of it the caret belongs to.</param>
 /// <param name="Rect">The caret: from the line's top to its bottom, of width 0, from the leaf's content box.</param>
-internal readonly record struct CaretPosition(int TextOffset, Affinity Affinity, Rect Rect);
+internal readonly record struct CaretPosition(int TextOffset, Affinity Affinity, Rect Rect)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "CaretPosition";
+        }
+
+        var text = RecordText.Begin("CaretPosition");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}
 
 /// <summary>
 /// The text a text leaf laid out, by position (design §4.3, row T12): the line at a height, the caret at a point, the point of a

@@ -2,6 +2,7 @@ using System.Numerics;
 using System.Runtime.CompilerServices;
 using System.Runtime.Intrinsics;
 using System.Runtime.Intrinsics.X86;
+using XylemUI.RecordTextSwitches.Core;
 using XylemUI.Text;
 
 namespace XylemUI;
@@ -1758,7 +1759,20 @@ public sealed partial class DisplayList
     }
 
     // A glyph DrawText left room for: its instance, its request, and where it goes once its box is known.
-    private readonly record struct Pending(int Instance, int Request, float Position, int Pixel, int Row);
+    private readonly record struct Pending(int Instance, int Request, float Position, int Pixel, int Row)
+    {
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            if (!RecordText.IsEnabled)
+            {
+                return "Pending";
+            }
+
+            var text = RecordText.Begin("Pending");
+            return RecordText.End(text, PrintMembers(text));
+        }
+    }
 
     // The glyphs DrawText left room for, in the order of their instances; the distinct glyphs they ask the atlas for, with each one's
     // index in Requests, and the atlas's answers; and the streams Rebuild writes the resolved list into, then swaps with the list's

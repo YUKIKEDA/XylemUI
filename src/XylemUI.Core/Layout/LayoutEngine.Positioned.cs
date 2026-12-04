@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using XylemUI.RecordTextSwitches.Core;
 
 namespace XylemUI;
 
@@ -567,6 +568,18 @@ internal static partial class LayoutEngine
     /// <param name="End">The end of the line.</param>
     internal readonly record struct StaticArea(float Start, float End)
     {
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            if (!RecordText.IsEnabled)
+            {
+                return "StaticArea";
+            }
+
+            var text = RecordText.Begin("StaticArea");
+            return RecordText.End(text, PrintMembers(text));
+        }
+
         /// <summary>
         /// Returns the line moved back by an offset.
         /// </summary>
@@ -584,6 +597,18 @@ internal static partial class LayoutEngine
     /// <param name="Safe">The alignment is <c>safe</c>.</param>
     internal readonly record struct StaticPosition(StaticArea Area, StaticEdge Edge, bool Safe)
     {
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            if (!RecordText.IsEnabled)
+            {
+                return "StaticPosition";
+            }
+
+            var text = RecordText.Begin("StaticPosition");
+            return RecordText.End(text, PrintMembers(text));
+        }
+
         /// <summary>
         /// Returns the static position of an alignment in an area: <c>normal</c>, <c>stretch</c>, and the start alignments take
         /// the start.

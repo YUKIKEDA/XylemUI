@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.Core;
+
 namespace XylemUI;
 
 /// <summary>
@@ -8,4 +10,17 @@ namespace XylemUI;
 /// <param name="Width">The width.</param>
 /// <param name="Height">The height.</param>
 /// <param name="Color">The color.</param>
-public readonly record struct FillRectCommand(float X, float Y, float Width, float Height, Color Color);
+public readonly record struct FillRectCommand(float X, float Y, float Width, float Height, Color Color)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "FillRectCommand";
+        }
+
+        var text = RecordText.Begin("FillRectCommand");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}

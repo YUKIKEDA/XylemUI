@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using XylemUI.RecordTextSwitches.Core;
 
 namespace XylemUI;
 
@@ -13,6 +14,18 @@ namespace XylemUI;
 internal readonly record struct EdgeInsets<T>(T Left, T Top, T Right, T Bottom)
     where T : struct
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "EdgeInsets";
+        }
+
+        var text = RecordText.Begin("EdgeInsets");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Returns the same value on every side.
     /// </summary>
@@ -115,6 +128,18 @@ internal static class EdgeInsets
 /// <param name="Bottom">The bottom side.</param>
 internal readonly record struct Edges(float Left, float Top, float Right, float Bottom)
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "Edges";
+        }
+
+        var text = RecordText.Begin("Edges");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Gets the left and right sides together.
     /// </summary>

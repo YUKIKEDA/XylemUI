@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using XylemUI.RecordTextSwitches.Core;
 
 namespace XylemUI;
 
@@ -44,6 +45,18 @@ internal enum LengthKind : byte
 /// otherwise.</param>
 internal readonly record struct Length(LengthKind Kind, float Value)
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "Length";
+        }
+
+        var text = RecordText.Begin("Length");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Gets the length the layout decides.
     /// </summary>
@@ -133,6 +146,18 @@ internal readonly record struct Length(LengthKind Kind, float Value)
 /// <param name="Value">The pixels, or the fraction (0.5 is 50 %).</param>
 internal readonly record struct LengthPercentage(bool IsPercent, float Value)
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "LengthPercentage";
+        }
+
+        var text = RecordText.Begin("LengthPercentage");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Gets zero pixels.
     /// </summary>
@@ -174,6 +199,18 @@ internal readonly record struct LengthPercentage(bool IsPercent, float Value)
 /// <param name="Value">The pixels, or the fraction (0.5 is 50 %); 0 for <see cref="LengthKind.Auto"/>.</param>
 internal readonly record struct LengthPercentageAuto(LengthKind Kind, float Value)
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "LengthPercentageAuto";
+        }
+
+        var text = RecordText.Begin("LengthPercentageAuto");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Gets the length the layout decides.
     /// </summary>

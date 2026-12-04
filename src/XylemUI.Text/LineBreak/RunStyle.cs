@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.Text;
+
 namespace XylemUI.Text.LineBreak;
 
 /// <summary>
@@ -8,4 +10,17 @@ namespace XylemUI.Text.LineBreak;
 /// <param name="Language">The language.</param>
 /// <param name="LetterSpacing">Logical pixels added to the advance of each cluster.</param>
 /// <param name="Features">The OpenType features; <see langword="null"/> for the font's defaults.</param>
-internal readonly record struct RunStyle(float Size, TextLanguage Language, float LetterSpacing, FontFeatures? Features);
+internal readonly record struct RunStyle(float Size, TextLanguage Language, float LetterSpacing, FontFeatures? Features)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "RunStyle";
+        }
+
+        var text = RecordText.Begin("RunStyle");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}

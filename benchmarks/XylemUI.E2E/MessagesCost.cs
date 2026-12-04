@@ -627,7 +627,8 @@ internal static class MessagesCost
     // 0's: the same code, with one target at each indirect jump and call in place of 1,000. switch_kK reads the messages 0 to K - 1
     // over and over (1,000 reads a round), so that the targets and the code they run grow with K. switch_shuffled and
     // delegate_shuffled read the 1,000 messages in one fixed shuffled order in place of 0 to 999: the same targets and code, in an
-    // order a predictor cannot follow from the one before.
+    // order a predictor cannot follow from the one before. switch_k1 reads message 0 through the same remainder as switch_kK
+    // (i % 1), so that the division the kK ways do is compared with switch_one, which does none.
     private sealed class ReadLoop
     {
         public static readonly string[] Ways =
@@ -643,6 +644,7 @@ internal static class MessagesCost
             "switch_k500",
             "switch_shuffled",
             "delegate_shuffled",
+            "switch_k1",
         ];
 
         private readonly BenchMessages _generatedEn;
@@ -674,6 +676,7 @@ internal static class MessagesCost
                 6 => 100,
                 7 => 250,
                 8 => 500,
+                11 => 1,
                 _ => Messages,
             };
             long length = 0;

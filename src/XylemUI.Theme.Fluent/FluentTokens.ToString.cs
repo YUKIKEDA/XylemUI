@@ -1,4 +1,6 @@
 // The tool writes FluentTokens.g.cs, so the ToString of the token records is written here, beside it.
+using XylemUI.RecordTextSwitches.ThemeFluent;
+
 namespace XylemUI.Theme.Fluent;
 
 /// <content>
@@ -6,11 +8,17 @@ namespace XylemUI.Theme.Fluent;
 /// </content>
 public sealed partial record FluentColors
 {
-    /// <summary>
-    /// Returns the type's name, not its values (design §13.2, "値の型の文字列").
-    /// </summary>
-    /// <returns><c>FluentColors</c>.</returns>
-    public override string ToString() => nameof(FluentColors);
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "FluentColors";
+        }
+
+        var text = RecordText.Begin("FluentColors");
+        return RecordText.End(text, PrintMembers(text));
+    }
 }
 
 /// <content>
@@ -18,11 +26,17 @@ public sealed partial record FluentColors
 /// </content>
 public sealed partial record FluentSpacing
 {
-    /// <summary>
-    /// Returns the type's name, not its values (design §13.2, "値の型の文字列").
-    /// </summary>
-    /// <returns><c>FluentSpacing</c>.</returns>
-    public override string ToString() => nameof(FluentSpacing);
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "FluentSpacing";
+        }
+
+        var text = RecordText.Begin("FluentSpacing");
+        return RecordText.End(text, PrintMembers(text));
+    }
 }
 
 /// <content>
@@ -30,11 +44,17 @@ public sealed partial record FluentSpacing
 /// </content>
 public sealed partial record FluentStrokeWidths
 {
-    /// <summary>
-    /// Returns the type's name, not its values (design §13.2, "値の型の文字列").
-    /// </summary>
-    /// <returns><c>FluentStrokeWidths</c>.</returns>
-    public override string ToString() => nameof(FluentStrokeWidths);
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "FluentStrokeWidths";
+        }
+
+        var text = RecordText.Begin("FluentStrokeWidths");
+        return RecordText.End(text, PrintMembers(text));
+    }
 }
 
 /// <content>
@@ -42,11 +62,17 @@ public sealed partial record FluentStrokeWidths
 /// </content>
 public sealed partial record FluentRadii
 {
-    /// <summary>
-    /// Returns the type's name, not its values (design §13.2, "値の型の文字列").
-    /// </summary>
-    /// <returns><c>FluentRadii</c>.</returns>
-    public override string ToString() => nameof(FluentRadii);
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "FluentRadii";
+        }
+
+        var text = RecordText.Begin("FluentRadii");
+        return RecordText.End(text, PrintMembers(text));
+    }
 }
 
 /// <content>
@@ -54,11 +80,17 @@ public sealed partial record FluentRadii
 /// </content>
 public sealed partial record FluentTypography
 {
-    /// <summary>
-    /// Returns the type's name, not its values (design §13.2, "値の型の文字列").
-    /// </summary>
-    /// <returns><c>FluentTypography</c>.</returns>
-    public override string ToString() => nameof(FluentTypography);
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "FluentTypography";
+        }
+
+        var text = RecordText.Begin("FluentTypography");
+        return RecordText.End(text, PrintMembers(text));
+    }
 }
 
 /// <content>
@@ -66,9 +98,15 @@ public sealed partial record FluentTypography
 /// </content>
 public sealed partial record FluentShadows
 {
-    /// <summary>
-    /// Returns the type's name, not its values (design §13.2, "値の型の文字列").
-    /// </summary>
-    /// <returns><c>FluentShadows</c>.</returns>
-    public override string ToString() => nameof(FluentShadows);
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "FluentShadows";
+        }
+
+        var text = RecordText.Begin("FluentShadows");
+        return RecordText.End(text, PrintMembers(text));
+    }
 }

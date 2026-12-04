@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.Core;
+
 namespace XylemUI;
 
 /// <summary>
@@ -9,4 +11,17 @@ namespace XylemUI;
 /// is not registered with the source.
 /// </param>
 /// <param name="SeenVersion">The source's version when it was read.</param>
-internal record struct SourceEdge(ReactiveNode Source, int SlotInSource, ulong SeenVersion);
+internal record struct SourceEdge(ReactiveNode Source, int SlotInSource, ulong SeenVersion)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "SourceEdge";
+        }
+
+        var text = RecordText.Begin("SourceEdge");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}

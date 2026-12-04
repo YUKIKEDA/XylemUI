@@ -1,4 +1,5 @@
 using System.Numerics;
+using XylemUI.RecordTextSwitches.Core;
 
 namespace XylemUI;
 
@@ -31,4 +32,17 @@ public readonly record struct CurveCommand(
     Dash? Dash,
     float StartAngle,
     float SweepAngle
-);
+)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "CurveCommand";
+        }
+
+        var text = RecordText.Begin("CurveCommand");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}

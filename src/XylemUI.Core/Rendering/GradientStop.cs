@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.Core;
+
 namespace XylemUI;
 
 /// <summary>
@@ -5,4 +7,17 @@ namespace XylemUI;
 /// </summary>
 /// <param name="Offset">Where the color is, from 0 to 1.</param>
 /// <param name="Color">The color.</param>
-public readonly record struct GradientStop(float Offset, Color Color);
+public readonly record struct GradientStop(float Offset, Color Color)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "GradientStop";
+        }
+
+        var text = RecordText.Begin("GradientStop");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}

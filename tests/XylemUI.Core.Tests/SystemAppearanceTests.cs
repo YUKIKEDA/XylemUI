@@ -1,5 +1,3 @@
-using System.Numerics;
-
 namespace XylemUI.Tests;
 
 // The OS's appearance (row TH1, design §13.2, "OS の見た目"): its key has no default, and its default value is the one of a host
@@ -60,42 +58,6 @@ public sealed class SystemAppearanceTests(UiThreadFixture ui)
         Assert.False(value.HighContrast);
         Assert.Null(value.Accent);
         Assert.Null(value.Contrast);
-    }
-
-    /// <summary>
-    /// The text of the OS's appearance, its high-contrast colors, a color, and a box shadow is the type's name, not its values
-    /// (design §13.2, "値の型の文字列").
-    /// </summary>
-    /// <remarks>
-    /// Preconditions:
-    /// - An appearance with high contrast on, an accent color, and eight high-contrast colors; a color; a box shadow.
-    ///
-    /// Steps:
-    /// - Call <c>ToString</c> on each, and on the appearance and the colors when they are boxed.
-    ///
-    /// Expected:
-    /// - SystemAppearance, HighContrastColors, Color, BoxShadow, then SystemAppearance and HighContrastColors again.
-    /// </remarks>
-    [Fact]
-    public void ToString_EachValueType_ReturnsTheTypesName()
-    {
-        HighContrastColors contrast = Contrast(new Color(0x10, 0x20, 0x30));
-        var appearance = new SystemAppearance(ColorScheme.Dark, true, new Color(0x00, 0x78, 0xD4), contrast);
-        var shadow = new BoxShadow(new Color(0, 0, 0, 0x40), new Vector2(0, 2), 4, 1, Inset: true);
-        object boxedAppearance = appearance;
-        object boxedContrast = contrast;
-
-        string[] texts =
-        [
-            appearance.ToString(),
-            contrast.ToString(),
-            new Color(0x12, 0x34, 0x56, 0x78).ToString(),
-            shadow.ToString(),
-            boxedAppearance.ToString()!,
-            boxedContrast.ToString()!,
-        ];
-
-        Assert.Equal(["SystemAppearance", "HighContrastColors", "Color", "BoxShadow", "SystemAppearance", "HighContrastColors"], texts);
     }
 
     /// <summary>

@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.Core;
+
 namespace XylemUI;
 
 /// <summary>
@@ -9,6 +11,18 @@ namespace XylemUI;
 /// <param name="BottomLeft">The bottom-left radius.</param>
 public readonly record struct CornerRadii(float TopLeft, float TopRight, float BottomRight, float BottomLeft)
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "CornerRadii";
+        }
+
+        var text = RecordText.Begin("CornerRadii");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Initializes a new instance of the <see cref="CornerRadii"/> struct with one radius for every corner.
     /// </summary>

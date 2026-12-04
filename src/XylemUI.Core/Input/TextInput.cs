@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.Core;
+
 namespace XylemUI;
 
 /// <summary>
@@ -6,4 +8,17 @@ namespace XylemUI;
 /// </summary>
 /// <param name="Text">The text: one or more whole code points, with no control character.</param>
 /// <param name="Timestamp">When the platform received the input.</param>
-internal readonly record struct TextInput(string Text, TimeSpan Timestamp);
+internal readonly record struct TextInput(string Text, TimeSpan Timestamp)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "TextInput";
+        }
+
+        var text = RecordText.Begin("TextInput");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}

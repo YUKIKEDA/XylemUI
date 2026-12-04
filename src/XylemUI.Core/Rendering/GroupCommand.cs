@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.Core;
+
 namespace XylemUI;
 
 /// <summary>
@@ -17,4 +19,17 @@ namespace XylemUI;
 /// Whether the group is a clip's layer (row R4d): a rounded clip past <see cref="DisplayList.MaxRoundedClips"/> starts one, whose
 /// children are drawn with that clip and the ones after it, and which is composited with the clips around it.
 /// </param>
-public readonly record struct GroupCommand(float X, float Y, float Width, float Height, float Alpha, bool Layer, bool Clip = false);
+public readonly record struct GroupCommand(float X, float Y, float Width, float Height, float Alpha, bool Layer, bool Clip = false)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "GroupCommand";
+        }
+
+        var text = RecordText.Begin("GroupCommand");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}

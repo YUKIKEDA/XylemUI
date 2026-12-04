@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.Core;
+
 namespace XylemUI;
 
 /// <summary>
@@ -8,6 +10,18 @@ namespace XylemUI;
 /// <param name="Caret">Where the caret is: the end that moves.</param>
 public readonly record struct TextSelection(int Anchor, int Caret)
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "TextSelection";
+        }
+
+        var text = RecordText.Begin("TextSelection");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Gets the smaller end.
     /// </summary>

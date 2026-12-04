@@ -12,5 +12,7 @@
   <ItemGroup>
     <Compile Include="..\..\src\XylemUI.Theme.Fluent\CieLab.cs" Link="CieLab.cs" />
     <Compile Include="..\..\src\XylemUI.Theme.Fluent\Lab.cs" Link="Lab.cs" />
+    <!-- Lab is a record, whose ToString reads the theme's switch of its value text (design §0.1, "record の文字"). -->
+    <Compile Include="..\..\src\XylemUI.Theme.Fluent\RecordText.cs" Link="RecordText.cs" />
   </ItemGroup>
 </Project>

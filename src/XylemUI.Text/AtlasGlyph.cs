@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.Text;
+
 namespace XylemUI.Text;
 
 /// <summary>
@@ -22,4 +24,17 @@ public readonly record struct AtlasGlyph(
     int BearingX,
     int BearingY,
     GlyphCoverage Coverage = GlyphCoverage.Gray
-);
+)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "AtlasGlyph";
+        }
+
+        var text = RecordText.Begin("AtlasGlyph");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}

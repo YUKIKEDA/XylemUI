@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.Core;
+
 namespace XylemUI;
 
 /// <summary>
@@ -21,9 +23,15 @@ public readonly record struct SystemAppearance(ColorScheme Scheme, bool HighCont
     /// </summary>
     public static Context<IReadOnlySignal<SystemAppearance>> Current { get; } = new();
 
-    /// <summary>
-    /// Returns the type's name, not its values (design §13.2, "値の型の文字列").
-    /// </summary>
-    /// <returns><c>SystemAppearance</c>.</returns>
-    public override string ToString() => nameof(SystemAppearance);
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "SystemAppearance";
+        }
+
+        var text = RecordText.Begin("SystemAppearance");
+        return RecordText.End(text, PrintMembers(text));
+    }
 }

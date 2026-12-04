@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.Core;
+
 namespace XylemUI;
 
 /// <summary>
@@ -5,6 +7,18 @@ namespace XylemUI;
 /// </summary>
 public sealed record PopupOptions
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "PopupOptions";
+        }
+
+        var text = RecordText.Begin("PopupOptions");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Gets where the popup is placed against its anchor; <see cref="PopupPlacement.Below"/> by default.
     /// </summary>

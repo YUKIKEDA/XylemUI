@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Text;
+using XylemUI.RecordTextSwitches.Primitives;
 using XylemUI.Text.LineBreak;
 using static XylemUI.Elements;
 using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
@@ -25,6 +26,18 @@ public static partial class Primitive
     // A place in the area's text: a leaf of the list the area collected, and a position in its text.
     private readonly record struct TextPoint(int Leaf, int Offset) : IComparable<TextPoint>
     {
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            if (!RecordText.IsEnabled)
+            {
+                return "TextPoint";
+            }
+
+            var text = RecordText.Begin("TextPoint");
+            return RecordText.End(text, PrintMembers(text));
+        }
+
         public int CompareTo(TextPoint other) => Leaf != other.Leaf ? Leaf.CompareTo(other.Leaf) : Offset.CompareTo(other.Offset);
     }
 

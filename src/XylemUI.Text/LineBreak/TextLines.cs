@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.Text;
+
 namespace XylemUI.Text.LineBreak;
 
 /// <summary>
@@ -11,6 +13,18 @@ namespace XylemUI.Text.LineBreak;
 /// <param name="Run">The font run the glyph was shaped with (its index in <see cref="ShapingResult"/>).</param>
 internal readonly record struct LaidGlyph(uint GlyphId, int Cluster, float Advance, float OffsetX, float OffsetY, int Run)
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "LaidGlyph";
+        }
+
+        var text = RecordText.Begin("LaidGlyph");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// The glyph of the room an inline object takes (design §4.8): no font has it (OpenType counts glyphs in 16 bits), its advance
     /// is the object's width, and no glyph is drawn for it.
@@ -31,7 +45,20 @@ internal readonly record struct LaidGlyph(uint GlyphId, int Cluster, float Advan
 /// <param name="Hyphenated">Whether the line ends at a soft hyphen, drawn as a hyphen.</param>
 /// <param name="Mandatory">Whether the line ends at a hard line break or the end of the text.</param>
 /// <param name="Emergency">Whether the line was cut at a grapheme cluster boundary because no break opportunity fit.</param>
-internal readonly record struct LineSpan(int Start, int End, bool Hyphenated, bool Mandatory, bool Emergency);
+internal readonly record struct LineSpan(int Start, int End, bool Hyphenated, bool Mandatory, bool Emergency)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "LineSpan";
+        }
+
+        var text = RecordText.Begin("LineSpan");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}
 
 /// <summary>
 /// One line of a text laid out: its span, its glyphs, and its widths.
@@ -41,7 +68,20 @@ internal readonly record struct LineSpan(int Start, int End, bool Hyphenated, bo
 /// <param name="GlyphCount">The number of the line's glyphs.</param>
 /// <param name="Width">The width without the spaces and hard line breaks at the line's end, which hang past it.</param>
 /// <param name="WidthWithSpaces">The width with them.</param>
-internal readonly record struct LaidLine(LineSpan Span, int GlyphStart, int GlyphCount, float Width, float WidthWithSpaces);
+internal readonly record struct LaidLine(LineSpan Span, int GlyphStart, int GlyphCount, float Width, float WidthWithSpaces)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "LaidLine";
+        }
+
+        var text = RecordText.Begin("LaidLine");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}
 
 /// <summary>
 /// The line breaks of a text at one width (design §4.1, Pass1; cached by width, §3.2's <c>LineBreakCache</c>). Reused: a text

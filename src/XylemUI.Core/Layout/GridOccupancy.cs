@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.Core;
+
 namespace XylemUI;
 
 /// <summary>
@@ -13,6 +15,18 @@ namespace XylemUI;
 /// <param name="PositiveImplicit">The implicit tracks after the explicit grid.</param>
 internal readonly record struct TrackCounts(int NegativeImplicit, int Explicit, int PositiveImplicit)
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "TrackCounts";
+        }
+
+        var text = RecordText.Begin("TrackCounts");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Gets the number of tracks.
     /// </summary>

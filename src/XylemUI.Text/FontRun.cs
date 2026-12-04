@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.Text;
+
 namespace XylemUI.Text;
 
 /// <summary>
@@ -7,4 +9,17 @@ namespace XylemUI.Text;
 /// <param name="Start">The index of the run's first UTF-16 character in the text.</param>
 /// <param name="Length">The number of UTF-16 characters in the run.</param>
 /// <param name="Scale">The factor to multiply the size asked for by when the run is shaped and drawn.</param>
-public readonly record struct FontRun(Font Font, int Start, int Length, float Scale);
+public readonly record struct FontRun(Font Font, int Start, int Length, float Scale)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "FontRun";
+        }
+
+        var text = RecordText.Begin("FontRun");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}

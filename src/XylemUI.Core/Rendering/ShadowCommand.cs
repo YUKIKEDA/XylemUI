@@ -1,4 +1,5 @@
 using System.Numerics;
+using XylemUI.RecordTextSwitches.Core;
 
 namespace XylemUI;
 
@@ -27,4 +28,17 @@ public readonly record struct ShadowCommand(
     float Sigma,
     float Spread,
     bool Inset
-);
+)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "ShadowCommand";
+        }
+
+        var text = RecordText.Begin("ShadowCommand");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}

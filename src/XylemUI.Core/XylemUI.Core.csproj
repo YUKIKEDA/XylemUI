@@ -66,6 +66,11 @@
     <None Include="LICENSE-CLDR.txt" Pack="true" PackagePath="\" />
   </ItemGroup>
   <ItemGroup>
+    <!-- A NativeAOT publish of an app that references this package turns the records' value text off (design §0.1, "record の文字").
+         Under buildTransitive, an app that reaches this package through another one imports it too. -->
+    <None Include="XylemUI.Core.targets" Pack="true" PackagePath="buildTransitive" />
+  </ItemGroup>
+  <ItemGroup>
     <InternalsVisibleTo Include="XylemUI.Core.Tests" />
     <!-- The benchmarks time the internal layout and reactive paths (roadmap row M1a). -->
     <InternalsVisibleTo Include="XylemUI.E2E" />

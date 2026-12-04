@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using XylemUI.RecordTextSwitches.Text;
 using XylemUI.Text.Interop;
 
 namespace XylemUI.Text;
@@ -231,7 +232,20 @@ internal static unsafe class AppFontSet
 /// </summary>
 /// <param name="Data">The file's bytes.</param>
 /// <param name="Index">The file's place in <see cref="AppFontSet.Files"/>, a key a provider can give the OS for it.</param>
-internal sealed record AppFontFile(byte[] Data, int Index);
+internal sealed record AppFontFile(byte[] Data, int Index)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "AppFontFile";
+        }
+
+        var text = RecordText.Begin("AppFontFile");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}
 
 /// <summary>
 /// One face of a registered font file, with what the file's tables say of it.
@@ -242,4 +256,17 @@ internal sealed record AppFontFile(byte[] Data, int Index);
 /// <param name="Weight">The weight (<c>OS/2.usWeightClass</c>).</param>
 /// <param name="Slant">The slant (<c>OS/2.fsSelection</c>'s italic and oblique bits).</param>
 /// <param name="Stretch">The stretch (<c>OS/2.usWidthClass</c>).</param>
-internal sealed record AppFontFace(AppFontFile File, Font Font, string Family, FontWeight Weight, FontSlant Slant, FontStretch Stretch);
+internal sealed record AppFontFace(AppFontFile File, Font Font, string Family, FontWeight Weight, FontSlant Slant, FontStretch Stretch)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "AppFontFace";
+        }
+
+        var text = RecordText.Begin("AppFontFace");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}
