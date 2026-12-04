@@ -1,5 +1,7 @@
 using System.Diagnostics;
+using TerraFX.Interop.DirectX;
 using XylemUI.Platform.Windows;
+using XylemUI.Rendering.D3D11;
 
 namespace XylemUI.E2E;
 
@@ -9,7 +11,14 @@ namespace XylemUI.E2E;
 // statistics). One sample at a time, 50 ms apart: the next post waits until the last frame reached the display. The frame
 // statistics are read on the UI thread when the worker posts a poll message, every millisecond; a frame requested only to poll
 // would wait on the swap chain's waitable object without presenting and hold up the next sample (design §2.11).
-internal static class EventLatency
+//
+// A sample whose display the statistics do not report within 1 s is lost (lost_samples). Each lost sample is put in one of five
+// kinds by what the UI thread sees when the worker gives up (row M1c, Issue #947; PR #943 lost 17 to 87 of 100): the frame had
+// not presented (lost_not_presented); GetFrameStatistics failed (lost_statistics_failed, with the last HRESULT); the statistics'
+// last displayed present is before the sample's (lost_statistics_behind: not displayed yet, or replaced), after it
+// (lost_statistics_past: displayed but never read as the last), or the sample's own (lost_statistics_same: the renderer's record
+// of the present did not match). The sample's present is the swap chain's GetLastPresentCount after it.
+internal static unsafe class EventLatency
 {
     public static int Run(int samples)
     {
@@ -24,7 +33,9 @@ internal static class EventLatency
         long posted = 0;
         int frame = 0;
         bool waitingForDisplay = false;
-        int lost = 0;
+        bool presentedSincePing = false;
+        uint samplePresent = 0;
+        var lostKinds = new LostKinds();
         Action step = () =>
         {
             scene.Build(frame++);
@@ -35,6 +46,14 @@ internal static class EventLatency
             Win32MessageLoop.FrameScheduler.FramePresented();
             toPresent.Add(Stopwatch.GetElapsedTime(posted).TotalMilliseconds);
             waitingForDisplay = true;
+
+            // After the time is taken, so that post_to_present_call_ms keeps what it timed before.
+            presentedSincePing = true;
+            uint count;
+            if (scene.Renderer.SwapChain->GetLastPresentCount(&count) >= 0)
+            {
+                samplePresent = count;
+            }
         };
         using Effect requester = Effect.Create(() =>
         {
@@ -49,11 +68,12 @@ internal static class EventLatency
             UiMessage.On<Ping>(ping =>
             {
                 posted = ping.Qpc;
+                presentedSincePing = false;
                 value.Set(ping.Sequence);
             });
             UiMessage.On<Lost>(message =>
             {
-                lost++;
+                lostKinds.Note(scene.Renderer, presentedSincePing, samplePresent);
                 waitingForDisplay = false;
                 _ = shown.Release();
             });
@@ -103,8 +123,59 @@ internal static class EventLatency
         using var report = new Report("event-latency");
         report.Series("post_to_present_call_ms", toPresent);
         report.Series("post_to_display_ms", toDisplay);
-        report.Number("lost_samples", lost);
+        lostKinds.Write(report);
         return 0;
+    }
+
+    // The kinds of the lost samples (see the class's comment).
+    private sealed class LostKinds
+    {
+        private int _notPresented;
+        private int _failed;
+        private int _behind;
+        private int _past;
+        private int _same;
+        private int _lastFailure;
+
+        public void Note(D3D11Renderer renderer, bool presented, uint samplePresent)
+        {
+            if (!presented)
+            {
+                _notPresented++;
+                return;
+            }
+
+            DXGI_FRAME_STATISTICS statistics;
+            int result = renderer.SwapChain->GetFrameStatistics(&statistics);
+            if (result < 0)
+            {
+                _failed++;
+                _lastFailure = result;
+            }
+            else if (statistics.PresentCount < samplePresent)
+            {
+                _behind++;
+            }
+            else if (statistics.PresentCount > samplePresent)
+            {
+                _past++;
+            }
+            else
+            {
+                _same++;
+            }
+        }
+
+        public void Write(Report report)
+        {
+            report.Number("lost_samples", _notPresented + _failed + _behind + _past + _same);
+            report.Number("lost_not_presented", _notPresented);
+            report.Number("lost_statistics_failed", _failed);
+            report.Text("lost_statistics_hresult", _failed == 0 ? "none" : $"0x{(uint)_lastFailure:X8}");
+            report.Number("lost_statistics_behind", _behind);
+            report.Number("lost_statistics_past", _past);
+            report.Number("lost_statistics_same", _same);
+        }
     }
 
     private sealed record Ping(int Sequence, long Qpc) : UiMessage;
