@@ -1264,6 +1264,43 @@ public sealed class MessagesGeneratorTests
     }
 
     /// <summary>
+    /// A skeleton of j that a translation alone gives makes the dictionary one that reads the 24-hour setting: the base takes it, and
+    /// the translation's class makes its own format with it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A template whose message has a DateTime of yMd, and ja, which gives it jm.
+    ///
+    /// Steps:
+    /// - Run the generator; compile the result.
+    ///
+    /// Expected:
+    /// - No diagnostic. The base's constructor takes use24HourFormat and makes yMd with false; ja's class takes both and makes its
+    ///   own jm with use24HourFormat.
+    /// </remarks>
+    [Fact]
+    public void Hours_ATranslationsJ_MakesTheDictionaryReadTheSetting()
+    {
+        const string Template = """{ "m": "{d}", "@m": { "placeholders": { "d": { "type": "DateTime", "format": "yMd" } } } }""";
+        const string Japanese = """{ "m": "{d} に", "@m": { "placeholders": { "d": { "format": "jm" } } } }""";
+
+        Result result = Run(Declaration, ("app_en.arb", Template), ("app_ja.arb", Japanese));
+
+        Assert.Empty(result.GeneratorDiagnostics);
+        Assert.Empty(result.CompilerErrors);
+        string source = result.Sources["Demo.AppStrings.g.cs"];
+        Assert.Contains("protected AppStrings(global::XylemUI.LocaleData tables, bool use24HourFormat)", source, StringComparison.Ordinal);
+        Assert.Contains("this.format0 = global::XylemUI.DateFormatter.FromSkeleton(tables, \"yMd\", false);", source, StringComparison.Ordinal);
+        string ja = result.Sources["Demo.AppStrings.Ja.g.cs"];
+        Assert.Contains(
+            "(global::XylemUI.LocaleData tables, bool use24HourFormat) : AppStrings(tables, use24HourFormat)",
+            ja,
+            StringComparison.Ordinal
+        );
+        Assert.Contains("own0 = global::XylemUI.DateFormatter.FromSkeleton(tables, \"jm\", use24HourFormat);", ja, StringComparison.Ordinal);
+    }
+
+    /// <summary>
     /// The base makes one field for each format its members write a value with, however many write with it; a locale's class reads a
     /// format the base keeps from the base's field, and makes a field of its own only for a format its metadata, or its language's,
     /// gives (design §4.11, "確保する所", "実装の 3 つ目が置いた形").
