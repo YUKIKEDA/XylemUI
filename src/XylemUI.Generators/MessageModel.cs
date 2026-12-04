@@ -83,14 +83,42 @@ internal sealed class Bundle(LocaleTag locale, ArbFile file, Location localeLoca
 /// <param name="Text">The template's text as the file writes it.</param>
 /// <param name="Parameters">The parameters, in their order.</param>
 /// <param name="Parts">The parts of the template's text.</param>
+/// <param name="Uses">The placeholders the template's text uses, and how, in its order.</param>
 internal sealed record MessageDefinition(
     string Key,
     string Member,
     string? Description,
     string Text,
     List<MessageParameter> Parameters,
-    List<MessagePart> Parts
+    List<MessagePart> Parts,
+    List<(string Name, PlaceholderUse Use)> Uses
 );
+
+/// <summary>
+/// How a message's text uses a placeholder.
+/// </summary>
+internal enum PlaceholderUse
+{
+    /// <summary>
+    /// Written as it is: <c>{name}</c>.
+    /// </summary>
+    Plain,
+
+    /// <summary>
+    /// The value of a <c>select</c>, which takes a string.
+    /// </summary>
+    Select,
+
+    /// <summary>
+    /// The value of a <c>plural</c>, which takes a whole number or a decimal.
+    /// </summary>
+    Plural,
+
+    /// <summary>
+    /// The value of a <c>selectordinal</c>, which takes a whole number.
+    /// </summary>
+    Ordinal,
+}
 
 /// <summary>
 /// A parameter of a message's members.
@@ -142,11 +170,17 @@ internal sealed class MessageType
     /// </summary>
     public bool IsDate { get; }
 
-    private static MessageType Long { get; } = new("long", "long", true, false);
+    /// <summary>
+    /// Gets the type of a whole number, which a plural and a selectordinal take.
+    /// </summary>
+    public static MessageType Long { get; } = new("long", "long", true, false);
+
+    /// <summary>
+    /// Gets the type of a decimal number, which a plural takes with its visible fraction digits.
+    /// </summary>
+    public static MessageType Decimal { get; } = new("decimal", "decimal", true, false);
 
     private static MessageType Double { get; } = new("double", "double", true, false);
-
-    private static MessageType Decimal { get; } = new("decimal", "decimal", true, false);
 
     private static MessageType DateTime { get; } = new("DateTime", "global::System.DateTime", false, true);
 

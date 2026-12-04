@@ -27,6 +27,8 @@ XYLEM019 | XylemUI | Error | A message has an argument type the generator does n
 XYLEM020 | XylemUI | Error | A placeholder's type cannot be used
 XYLEM021 | XylemUI | Error | A translation's placeholders differ from the template's
 XYLEM022 | XylemUI | Error | A placeholder's format cannot be written
+XYLEM023 | XylemUI | Warning | A plural category is not one the locale's rules select
+XYLEM024 | XylemUI | Warning | A plural category the locale's rules select is missing
 XYLEM025 | XylemUI | Warning | A translation has a message the template does not have
 XYLEM026 | XylemUI | Warning | A locale does not translate a message
 XYLEM027 | XylemUI | Warning | An ARB file's locale is not one of CLDR's
