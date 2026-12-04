@@ -3878,7 +3878,7 @@ ICU MessageFormat 1 の範囲で、意味も ICU に合わせる。名前付き�
 
 **数値の書式（Issue #982 の Grill でオーナーが決定）:**
 
-差し込みの型が数で、`format` を書いた時は、その名前で `NumberFormatter`（下の「数値」）を作る。Flutter が受ける名前は 11 個である（Flutter 3.47.8 の `packages/flutter_tools/lib/src/localizations/gen_l10n_types.dart` 93〜105 行目の `_validNumberFormats`）。`optionalParameters` を受けるのはそのうち 8 個である（同じファイルの 119〜128 行目）。各名前の引数（`decimalDigits`、`name`、`symbol`、`customPattern`）は、`intl` の `NumberFormat` の引数で、`intl` は `.repos` に無いので読んでいない。下の表の「引数」の列は、数値の書式を入れる実装の 3 つ目の前に、`intl` 0.20.3 の `number_format.dart` を読んで確かめる。
+差し込みの型が数で、`format` を書いた時は、その名前で `NumberFormatter`（下の「数値」）を作る。Flutter が受ける名前は 11 個である（Flutter 3.47.8 の `packages/flutter_tools/lib/src/localizations/gen_l10n_types.dart` 93〜105 行目の `_validNumberFormats`）。`optionalParameters` を受けるのはそのうち 8 個である（同じファイルの 119〜128 行目）。各名前の引数（`decimalDigits`、`name`、`symbol`、`customPattern`）は、`intl` の `NumberFormat` の引数である。下の表の「引数」の列は、実装の 3 つ目が、`intl` 0.20.3（dart-lang/i18n の `intl-v0.20.3` のタグの `pkgs/intl`）の `lib/src/intl/number_format.dart` と `number_format_parser.dart` を読んで確かめた。`decimalPatternDigits` と `decimalPercentPattern` は `decimalDigits` だけを取り（`number_format.dart` 215〜236 行目）、`currency` は `name`・`symbol`・`decimalDigits`・`customPattern`（306〜319 行目）、`simpleCurrency` は `name`・`decimalDigits`（344〜357 行目）を取る。`decimalDigits` は、小数の最小と最大の桁を両方その数にする（`number_format_parser.dart` 158〜161 行目）。書かなければ、通貨は通貨の桁、ほかはパターンの桁である（同じファイル 155〜157 行目）。表に無かった引数が 1 つあった。`compact` と `compactLong` は `explicitSign`（正の数にも `+` を付ける）を取る（`number_format.dart` 452〜471 行目）。`NumberFormatter` に符号を付ける口が無いので、`symbol`・`customPattern` と同じくエラーにした（推奨、オーナーの確認待ち。下の「実装の 3 つ目が置いた形」）。
 
 | Flutter の `format` | XylemUI | 引数 |
 | --- | --- | --- |
@@ -3888,8 +3888,8 @@ ICU MessageFormat 1 の範囲で、意味も ICU に合わせる。名前付き�
 | `decimalPercentPattern` | `NumberFormatter.Percent(locale, options)` | `decimalDigits` を同じく 2 つの桁にする |
 | `currency` | `NumberFormatter.Currency(locale, isoCode, options)` | `name` を `isoCode`、`decimalDigits` を 2 つの桁にする。`symbol` と `customPattern` はエラー |
 | `simpleCurrency` | `NumberFormatter.Currency(locale, isoCode, options)` に `NarrowCurrencySymbol = true` を渡す | `name`、`decimalDigits` |
-| `compact` | `NumberFormatter.Compact(locale, CompactStyle.Short)` | なし |
-| `compactLong` | `NumberFormatter.Compact(locale, CompactStyle.Long)` | なし |
+| `compact` | `NumberFormatter.Compact(locale, CompactStyle.Short)` | なし。`explicitSign` はエラー（推奨） |
+| `compactLong` | `NumberFormatter.Compact(locale, CompactStyle.Long)` | なし。`explicitSign` はエラー（推奨） |
 | `compactCurrency` | エラー（XylemUI に対応する書式が無い） | |
 | `compactSimpleCurrency` | エラー（同じ） | |
 | `scientificPattern` | エラー（同じ） | |
@@ -3914,7 +3914,7 @@ ICU MessageFormat 1 の範囲で、意味も ICU に合わせる。名前付き�
 - **不変のオブジェクトと `Use()`（Issue #910 の Grill でオーナーが決定）:** オブジェクトは不変である。`AppStrings.Use()` が、解決したロケールのオブジェクトをシグナルで返す（Flutter の `AppLocalizations.of(context)` に当たる）。差し込みのあるメッセージには、`ref NodeTextWriter` に書く版も生成する（§2.13。フレームの経路で文字列を作らないため）。
   - **1 つのオブジェクトが持つもの（推奨、オーナーの確認待ち。Issue #910 の決定の「解決したロケールのオブジェクト」の読み方）:** オブジェクトは、束（ARB のロケールの子クラス）ごとでなく、表の鍵（`Localization.Data`）の表（`LocaleData`）ごとに 1 つとする。オブジェクトは、子クラスの文と、その表の書式（`LocaleData.DecimalFormat` と、差し込みの `format` から作る書式のオブジェクト）を持つ。理由: 書式は解決したロケールの表で出す（下の「書式のロケール」。LC2 の Grill でオーナーが決定）。ARB が `zh` だけの辞書で `zh-Hant-HK` の表が解決した時、文は `zh` の束から取り、`#` と数値と日付は `zh-Hant-HK` の表で書く。束ごとのオブジェクトでは、`zh` の束のオブジェクトが 1 つの表の書式しか持てず、`zh-Hant-HK` と `zh-Hans` の表で同じ書式になる。行 LC4 で鍵に渡すもの（下の「部品の文言」の「差し替え」の「鍵に渡すもの」）も、この読み方で決まる。
   - **オブジェクトの持ち方（推奨、オーナーの確認待ち）:** 表の `LocaleData` を鍵にした `ConditionalWeakTable` に持ち、同じ表には同じオブジェクトを返す。`Use()` のシグナルも、表の鍵のシグナルごとに 1 つを `ConditionalWeakTable` に持つ。`Localization.Provide` が表のシグナルごとにロケールのシグナルを 1 つ持つ形（下の「ロケールのシグナルは表のシグナルごとに 1 つ」）と同じである。表は等しさを参照で比べる（下の「表の等しさ」）ので、同じ表のオブジェクトを作り直すことはない。行 LC3 の設計の PR の計測（下の「決める前に測ること」の 1 と 2）の手書きの辞書も、この形である。
-  - **24 時間表示の届け方（推奨、オーナーの確認待ち）:** `j` を含むスケルトンの差し込み（下の「日付の書式」の「12 時間と 24 時間」）を持つ辞書では、`Use()` の `Computed` が表の鍵と 24 時間表示の鍵（`Localization.Use24HourFormat`）の 2 つを読み、オブジェクトを（表、24 時間表示）の組ごとに 1 つ持つ。書式のオブジェクトは、作った後に 24 時間表示を変えられない（`DateFormatter.FromSkeleton` の引数で決まる）ので、24 時間表示が変われば別のオブジェクトにする。下の「確保する所」の「作るのは、部品を作る時と、ロケールか 24 時間表示のシグナルが変わった時だけ」と同じである。`j` のスケルトンを持たない辞書は 24 時間表示の鍵を読まず、24 時間表示が変わっても読む所は走り直さない。どちらの辞書かは、生成器が ARB から知っている。
+  - **24 時間表示の届け方（推奨、オーナーの確認待ち）:** `j` を含むスケルトンの差し込み（下の「日付の書式」の「12 時間と 24 時間」）を持つ辞書では、`Use()` の `Computed` が表の鍵と 24 時間表示の鍵（`Localization.Use24HourFormat`）の 2 つを読み、オブジェクトを（表、24 時間表示）の組ごとに 1 つ持つ。書式のオブジェクトは、作った後に 24 時間表示を変えられない（`DateFormatter.FromSkeleton` の引数で決まる）ので、24 時間表示が変われば別のオブジェクトにする。下の「確保する所」の「作るのは、部品を作る時と、ロケールか 24 時間表示のシグナルが変わった時だけ」と同じである。`j` のスケルトンを持たない辞書は 24 時間表示の鍵を読まず、24 時間表示が変わっても読む所は走り直さない。どちらの辞書かは、生成器が ARB から知っている。実装の 3 つ目がこの形を入れた（下の「実装の 3 つ目が置いた形」の「24 時間表示の口」）。
 - **名前（Issue #982 の Grill でオーナーが決定）:** ARB の鍵は PascalCase にしてメンバーの名前にする（`itemCount` は `ItemCount`）。変えた名前がぶつかれば（`itemCount` と `ItemCount`）エラーにする。
   - **名前にできない鍵（推奨、オーナーの確認待ち）:** PascalCase にしても C# の識別子にならない鍵（`1st`、`a-b`）と、生成するメンバー（`Use`、`SupportedLocales`、`UntranslatedFor`）か辞書のクラス（`AppStrings`。C# はメンバーにクラスと同じ名前を許さない、CS0542）と同じ名前になる鍵は、どちらもエラー（下の「診断」の XYLEM017）にする。C# のキーワードはどれも小文字で始まるので、PascalCase にした名前はキーワードにならない（`class` は `Class`）。生成するメンバーと同じ名前を許すと、どちらかを隠すか、別の名前に変えることになり、ARB の鍵から名前が読めなくなる。
 - **辞書に無いロケール（Issue #910 の Grill でオーナーが決定し、Issue #982 の Grill で保った）:** 投げずに雛形のロケールに落とす。Flutter の `lookupAppLocalizations` は `FlutterError` を投げるが、XylemUI は投げない。
@@ -3938,7 +3938,7 @@ ICU MessageFormat 1 の範囲で、意味も ICU に合わせる。名前付き�
 - **束の比べ方:** `Use()` は、表の `Locale` に `Locale.WithLikelyScript()` で文字体系を補い、束の側も、ARB のロケールに生成器が同じ表で文字体系を補ったロケールで比べる。地域の段は言語・文字体系・地域の 3 つ、文字体系の段は地域の無い束の言語と文字体系、言語の段は言語だけの束の言語で比べる。`zh_TW` の束は `zh-Hant-TW` で比べる。補った後に同じになる地域の束が 2 つある時（`zh_TW` と `zh_Hant_TW`）は、片方が選ばれないので XYLEM014 にする。 この比べ方では、`zh-Hant` の表（`CldrLocales.ZhHant`）に、`zh_Hant` と、文字体系を補うと `zh-Hant` の地域になる束（`zh_TW` は地域の段なので、表に地域が無い時は当たらない）のどちらも無ければ、言語の段で `zh`（簡体字）の束に落ちる。繁体字の文を出すには、`zh_Hant` の ARB を置くか、上の `SupportedLocales` のとおり `zh_TW` の表で解決させる。
 - **ファイル名のロケール:** 名前の最初の `_` から順に、後ろの部分（`_` を `-` にしたもの）が、CLDR の likelySubtags が言語として持つ言語のタグになる所を取る（`app_zh_TW` は `zh-TW`、`my_strings_ja` は `ja`）。Flutter の gen-l10n も同じ探し方で、言語の一覧は ISO 639-1 である。
 - **翻訳漏れの警告（XYLEM026）を出す束:** 雛形と違う言語の、言語だけの束にだけ出す。地域や文字体系の束に無いメッセージは、まず言語の束の訳に落ち、その言語の束の警告で分かる。雛形の言語の地域の束（`en_GB`）に無いメッセージは、雛形の文そのものに落ちる。
-- **名前にできない鍵（XYLEM017）に足したもの:** 生成する `Tables` と、`object` のメンバー（`Equals`・`GetHashCode`・`ToString`・`GetType`・`MemberwiseClone`・`ReferenceEquals`・`Finalize`）。どれも、同じ名前のメンバーが基底の生成するメンバーか `object` のメンバーを隠す。
+- **名前にできない鍵（XYLEM017）に足したもの:** 生成する `Tables`（実装の 3 つ目で `Use24HourFormat` も足した。下の「実装の 3 つ目が置いた形」）と、`object` のメンバー（`Equals`・`GetHashCode`・`ToString`・`GetType`・`MemberwiseClone`・`ReferenceEquals`・`Finalize`）。どれも、同じ名前のメンバーが基底の生成するメンバーか `object` のメンバーを隠す。
 - **属性の必須の引数:** `Template` と `Directory` は、どちらも無ければ XYLEM016 にする。
 - **`select` の値:** `string` だけを受ける。型を書いた差し込みを `string` 以外にして `select` に使えば XYLEM020、雛形が `string` 以外にした差し込みを訳が `select` に使えば XYLEM021 にする。
 - **引数の順と名前:** 雛形の `@キー` の `placeholders` に書いた順、続けて、文だけが使う差し込みを文に出てくる順にする。差し込みの名前は C# の識別子でなければ XYLEM018 にし、C# のキーワード（`class`）には `@` を付ける。書き手の版の書き手の引数（`writer`）と、文字列の版の中の変数が差し込みの名前とぶつかれば、後ろに数を付ける（`writer1`）。
@@ -3946,7 +3946,7 @@ ICU MessageFormat 1 の範囲で、意味も ICU に合わせる。名前付き�
 
 **実装の PR の間の扱い（2026-11-29 にオーナーが決定、Issue #982。どれも実装の 1 つ目の PR の推奨のとおり）:**
 
-- **実装の 2 つ目と 3 つ目までの文:** 実装の 1 つ目では、`plural` と `selectordinal` を XYLEM019 のエラー、差し込みの `format`・`optionalParameters`・`isCustomDateFormat` を XYLEM022 のエラーにした。番号は足さず、メッセージが、実装の 2 つ目（`plural`・`selectordinal`）と 3 つ目（書式）で読むと書く。黙って捨てると、書いた区分や書式が効かない文を生成する。実装の 2 つ目で `plural` と `selectordinal` を読むようにし、XYLEM019 は未知の語だけになった。書式の XYLEM022 は実装の 3 つ目まで残る。
+- **実装の 2 つ目と 3 つ目までの文:** 実装の 1 つ目では、`plural` と `selectordinal` を XYLEM019 のエラー、差し込みの `format`・`optionalParameters`・`isCustomDateFormat` を XYLEM022 のエラーにした。番号は足さず、メッセージが、実装の 2 つ目（`plural`・`selectordinal`）と 3 つ目（書式）で読むと書く。黙って捨てると、書いた区分や書式が効かない文を生成する。実装の 2 つ目で `plural` と `selectordinal` を読むようにし、XYLEM019 は未知の語だけになった。実装の 3 つ目で書式を読むようにし、XYLEM022 は書けない書式（下の「診断」の表）だけになった。
 - **決める前に測ることの 2 の時期:** `messages-plural` は `plural` が要るので、生成したコードでは実装の 2 つ目で測り直す。それまで場面は手書きの辞書のままである。
 - **XYLEM140 の時期:** 上書きのクラスが文字列の版と書き手の版の片方だけを上書きした時のエラー（下の「診断」の XYLEM140）は、行 LC3 の実装の PR では入れず、行 LC4 の上書きと同じ PR で入れる（`docs/roadmap.md` の行 LC4）。
 
@@ -4021,6 +4021,18 @@ Primitives の英語の辞書と、行 LC4 の翻訳のパッケージは、モ�
 - **型を書かない差し込み:** `plural` か `selectordinal` に使えば `long` にする（上の「型を書かない差し込み」）。`select` と `plural` の両方に使うと `long` になり、`select` が XYLEM020 になる。
 - **使い方の食い違い:** 雛形が `plural` に使う差し込みを、訳が `selectordinal` か `select` に使えば XYLEM021 にする（上の「許す所とエラーの境目」の「違う使い方」）。そのまま書く使い方（`{count}`）は、どの使い方とも食い違わない。
 
+**実装の 3 つ目が置いた形（推奨、オーナーの確認待ち。Issue #982）:** 数値と日付の書式を読む実装の 3 つ目の PR が、設計が決めていないほかの所を次のように置いた。Flutter は 3.47.8 の `packages/flutter_tools/lib/src/localizations/gen_l10n_types.dart`（以下、行は同じファイル）と `gen_l10n.dart` で確かめた。
+
+- **訳の書式:** 訳の ARB の `@キー` が、差し込みに `format`・`optionalParameters`・`isCustomDateFormat` のどれかを書けば、そのロケールのクラスは、その差し込みをその書式で書く。どれも書かなければ、言語の束の書式、それも無ければ雛形の書式で書く。訳の書式も、雛形の型で同じように確かめる（エラーは XYLEM022 で、メッセージがロケールを挙げる）。Flutter も、訳の ARB の差し込みの欄を、そのロケールの書式に使う（373〜375 行目の `localePlaceholders`、417〜425 行目の `getPlaceholders`）。ただし Flutter は、訳が書いた差し込みの欄で雛形の欄を丸ごと置き換え、無ければ雛形に落ちる（言語の束は見ない）。XylemUI は、書式の 3 つの欄のどれかがある時だけ置き換え（型だけを書いた訳は雛形の書式のまま）、地域の束は言語の束に落ちる。訳し漏れの文が言語、雛形の順に落ちる（上の「子クラスの継ぎ方」）のと揃えた。
+- **`plural` の値の書式:** `plural` か `selectordinal` に使う差し込みに `format` を書くと、文の中の `{count}` をその書式で書く。`#` と区分は、書式を書かない時と同じく `LocaleData.DecimalFormat` で書き、選ぶ（上の「`#`」と「`decimal` の値の区分」）。Flutter も `{count}` を書式で書き、区分は値そのもので選ぶ（Flutter は `#` を持たない）。`compact` の値なら、`en` の 1234 は `{count}` が `1.2K`、`#` が `1,234` である。
+- **`+` でつなぐ名前:** 日付のスケルトン 1 つ、`+`、時刻のスケルトン 1 つの形だけを受ける（`DateFormatter.FromSkeletons` の引数の形）。順の逆（`jm+yMd`）、日付どうし、時刻どうし、3 つ以上は XYLEM022 にする。Flutter は `+` で分けた名前をいくつでも受け、2 つ目からを `add_X()` でつなぐ（`gen_l10n.dart` 182〜195 行目）。
+- **型と書式の欄:** 書式が書く欄を値の型が持たない組は、実行時に `DateFormatter` が `ArgumentException` を投げる（上の「値の型」）。生成器はこれをビルドの時に XYLEM022 にする。`DateOnly` は日付のスケルトンだけ、`TimeOnly` は時間帯の無い時刻のスケルトンだけ、`DateTime` は時間帯の 4 個（`jmv`・`jmz`・`jv`・`jz`）を含まない書式、`DateTimeOffset` はどれでも受ける。数の型に日付のスケルトン、日付の型に数値の書式の名前を書いた時も XYLEM022 で、メッセージが取り違えを挙げる。
+- **`isCustomDateFormat`:** `true`（真偽値か文字列の `"true"`）は XYLEM022 にする。`false` は何もしない。Flutter も両方の書き方を受け、`false` なら `format` を 41 個の名前として読む（281〜301 行目の `_boolAttribute`、`gen_l10n.dart` 161〜163 行目）。値がどちらでもなければ、ARB の形の誤り（XYLEM012）にする。Flutter もエラーにする。
+- **`optionalParameters` の値:** `decimalDigits` は 0 から 999 までの整数の JSON の数とする（999 は上の「桁の数の上限」）。文字列の `"2"`、`2.0`、`null` は XYLEM022 にする。Flutter は数ならそのまま、ほかは文字列として Dart のコードに書くので（`gen_l10n.dart` 223〜231 行目）、`"2"` と `2.0` は Dart のコンパイルが通らず、`null` は 321 行目の `!` で止まる。`name` は英大文字 3 つの文字列とする（`NumberFormatter.Currency` が受ける形）。Flutter は小文字の `usd` もそのまま `intl` に渡す。値の形は ARB の読み手が確かめ、文字列でも数でもない値（オブジェクトと配列）は XYLEM012 にする。
+- **書式を受けない差し込み:** `string` の差し込みに `format` か `optionalParameters` を書くと XYLEM022 にする。数の差し込みに `optionalParameters` だけを書いて `format` を書かない時も XYLEM022 にする。Flutter は、どちらも書式を作らず、黙って捨てる（254〜255 行目の `requiresNumFormatting` は、型が `int`・`num`・`double` で `format` がある時だけ真）。黙って捨てると、書いた書式が効かない（上の「表に無い `optionalParameters` の名前」と同じ理由）。
+- **書式のオブジェクトの持ち方:** オブジェクトは、メンバーが値を書く書式ごとに 1 つの欄を持ち、作る時に作る（上の「確保する所」）。同じ書式を書くメッセージが幾つあっても、欄は 1 つである。基底の欄（`format0`、`format1`…）は、作る時に基底のコンストラクターが作り、`private protected` にする。ロケールのクラスは、基底と同じ書式なら基底の欄を読み、自分の書式（上の「訳の書式」）にだけ自分の欄（`own0`…）を持つ。`decimalPattern` と `percentPattern`、`decimalDigits` を書かない `decimalPatternDigits` と `decimalPercentPattern` は、表が持ち続ける `LocaleData.DecimalFormat` と `PercentFormat` を読み、欄を作らない。メッセージが文に書かない差し込みの書式は作らない。
+- **24 時間表示の口:** `j` を含む書式を持つ辞書（訳の書式を含む）は、上の「24 時間表示の届け方」の形にした。基底のコンストラクターは `protected AppStrings(LocaleData tables, bool use24HourFormat)` になり、`protected bool Use24HourFormat { get; }` で子クラスと行 LC4 の上書きのクラスに見せる。ロケールのクラスも 2 つを受けて基底に渡す。`Use()` は、表のシグナルごと、24 時間表示のシグナルごとに 1 つのシグナルを `ConditionalWeakTable` に持ち、オブジェクトは表ごとに（12 時間、24 時間）の 2 つを持つ。`j` を含まない辞書の形（コンストラクターの引数が表だけで、`Use()` は 24 時間表示の鍵を読まない）は変えない。`Use24HourFormat` は、どの辞書でも、名前にできない鍵（XYLEM017）に足した。行 LC4 の上書きのクラスの形（下の「部品の文言」の「差し替え」の、表から上書きのオブジェクトを作る関数）は、`j` を持つ辞書では 24 時間表示も受ける必要がある。それを決めるのは行 LC4 の設計である。
+
 **診断（Issue #910 の Grill でオーナーが決定）:**
 
 - **エラー:** 差し込みの名前か型がロケールの間で食い違う時、構文が誤っている時、上の各節でエラーと書いた時である。
@@ -4040,7 +4052,7 @@ Primitives の英語の辞書と、行 LC4 の翻訳のパッケージは、モ�
   | XYLEM019 | Error | 未知の語（`choice`・`number`・`date` などと、文の中に書いた ICU の書式） | 鍵、語 | 上の「書式の指定」 |
   | XYLEM020 | Error | 差し込みの型が対応表に無いか、その使い方に使えない（`plural` に `string`・`double`、`selectordinal` に `decimal`、型を書かない差し込みを `plural`・`select` の外で使う） | 鍵、差し込み、型 | 上の「差し込みの型」 |
   | XYLEM021 | Error | 差し込みの名前か型か使い方が、ロケールの間で食い違う | 鍵、ロケール、差し込み | 下の「エラー」。境目は推奨（上の「許す所とエラーの境目」） |
-  | XYLEM022 | Error | 書式に対応が無いか誤っている（数値の 3 つの名前、`currency` の `symbol`・`customPattern`、知らない名前、`isCustomDateFormat`、`name` の無い通貨、表に無い `optionalParameters`、`format` の無い日付） | 鍵、差し込み、書式の名前 | 上の「数値の書式」と「日付の書式」（最後の 3 つは Issue #982 の Grill の 6 巡目） |
+  | XYLEM022 | Error | 書式に対応が無いか誤っている（数値の 3 つの名前、`currency` の `symbol`・`customPattern`、知らない名前、`isCustomDateFormat`、`name` の無い通貨、表に無い `optionalParameters`、`format` の無い日付。実装の 3 つ目が足したもの: `compact`・`compactLong` の `explicitSign`、`decimalDigits` と `name` の値、`+` のつなぎ方、型が持たない欄を書くスケルトン、数と日付の取り違え、`string` の書式、`format` の無い `optionalParameters`。訳の書式も同じ） | 鍵、差し込み、書式の名前（訳ならロケール） | 上の「数値の書式」と「日付の書式」（最後の 3 つは Issue #982 の Grill の 6 巡目）。実装の 3 つ目が足したものは推奨（上の「実装の 3 つ目が置いた形」） |
   | XYLEM023 | Warning | ロケールが持たない複数形の区分を書いた（英語の `few`） | 鍵、ロケール、区分 | 下の「警告」 |
   | XYLEM024 | Warning | ロケールが要る区分が無い（ポーランド語の `few`）。その区分に届く値がすべて `=N` で拾われる時は出さない（上の「区分に届く値」） | 鍵、ロケール、区分 | 下の「警告」 |
   | XYLEM025 | Warning | 雛形に無いメッセージが訳にある。`@@x-xylem-untranslated` が雛形に無い鍵を挙げた時も含める | 鍵、ロケール | 前半は下の「警告」。後半は推奨 |
