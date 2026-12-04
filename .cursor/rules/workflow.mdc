@@ -44,6 +44,15 @@ The owner decided (Issue #822): one row took a day and more while 70 rows wait, 
 - `docs/roadmap.md` has no paragraph that every PR rewrites. A row's PR changes its own row of the table and nothing else there; the history of a row is on its Issue and in `docs/benchmarks/`. Every PR rewrote the "作業中" paragraph before, which two PRs in flight cannot both do.
 - A design PR still comes before the code (`.cursor/rules/design-docs.mdc`): a design question is lost among the lines of an implementation. The implementation may start while the design PR is in review, but its branch changes neither `docs/design.ja.md` nor `docs/roadmap.md` until the design PR is merged; it takes `main` in then, and adds what the implementation taught in its last commit. PR #821 held PR #819's commits and changed the same paragraphs, and conflicted when #819 was squashed into `main`.
 
+## Delegated work
+
+The agent the owner works with is the contractor for everything it hands to a subagent: the subagent's progress, its stalls, and its results are the agent's to know and to answer for. The owner corrected this on 2026-12-04, after two subagents had sat idle for 45 minutes and the agent passed on "the agent is waiting on its background work" twice without looking: "放置しないで、きちんと管理しなさい" and "別会社に発注したから進捗分かりません、という言い訳は社会で通用しない".
+
+- In the turn that starts or resumes a subagent, arm a watch on its worktree: its commits, its pushes and PRs, and a stall (no process of its own and no file written for 10 minutes). Re-arm the watch when it expires, until the subagent reports.
+- On a stall, act at once: tell the subagent to stop waiting and finish, or finish the work yourself. A notice that a subagent "is waiting on its own background work" is not a status: check its processes, its last commit, and its log times first.
+- A question about progress is answered from those checks, with times, and with the next check named.
+- A subagent's report is checked before it is passed on: run or read what it claims (`.cursor/rules/consent.mdc`, the facts under a question).
+
 ## Gates
 
 - `./build.ps1`: tool restore, CSharpier check, restore, then Release and Debug builds with warnings as errors, each followed by every `tests/**/*.Tests.csproj`. CI runs it so. Before a push, the agent runs `./build.ps1 -Affected -Parallel`, which runs only the test projects the branch's changes reach, at the same time (`.cursor/rules/engineering.mdc`); the PR is merged after its CI passed. A head that is already in `main` has no changes to reach, so `-Affected` runs no test there; a gate asked for a merged head runs without `-Affected` (PR #973's merged head, whose first gate ran no test). With `-Parallel` under load (other sessions' builds and tests on the machine), the tests that open windows run into their watchdogs (Issue #793): on 2026-11-28 three heads lost 1 to 5 of them in Release, and each project passed alone. Such a failure is checked by running that project alone, and the gate's stages it stopped before (Debug) run one project at a time; the PR body names both runs. When the machine is busy before a gate starts, run it without `-Parallel`.
