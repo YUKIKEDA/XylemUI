@@ -234,9 +234,9 @@ internal sealed class MessageFormat : IEquatable<MessageFormat>
 
                 digits = value;
             }
-            else if (!option.IsString || !IsCurrencyCode(option.Value))
+            else if (!IsCurrencyCode(option.Value))
             {
-                // NumberFormatter.Currency takes three upper-case ASCII letters.
+                // NumberFormatter.Currency takes three upper-case ASCII letters, which no JSON number, true, false, or null is.
                 error = "has the currency name " + option.Value + ", which is not an ISO 4217 code of three upper-case letters";
                 return null;
             }

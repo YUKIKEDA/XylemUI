@@ -957,6 +957,10 @@ public sealed class MessagesGeneratorTests
         """{ "type": "num", "format": "simpleCurrency", "optionalParameters": { "name": 840 } }""",
         "the currency name 840, which is not an ISO 4217 code"
     )]
+    [InlineData(
+        """{ "type": "num", "format": "currency", "optionalParameters": { "name": "USDX" } }""",
+        "the currency name USDX, which is not an ISO 4217 code of three upper-case letters"
+    )]
     [InlineData("""{ "type": "num", "format": "currency" }""", "the format \"currency\" and no \"name\" in its optionalParameters")]
     [InlineData(
         """{ "type": "num", "format": "simpleCurrency", "optionalParameters": { "decimalDigits": 2 } }""",
