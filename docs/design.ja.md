@@ -3838,7 +3838,7 @@ public static partial class Localization
 ICU MessageFormat 1 の範囲で、意味も ICU に合わせる。名前付きの差し込み（`{name}`）、`plural`、`select`、`selectordinal` を持つ。Flutter の範囲（`packages/flutter_tools/lib/src/localizations/message_parser.dart` 19〜20 行目の `plural` と `select`）に、序数の `selectordinal` を足した。CLDR が序数の規則も持ち、複数形と同じ表から出せるためである。細部は、ICU User Guide の「Formatting Messages」（https://unicode-org.github.io/icu/userguide/format_parse/messages/ ）と、そこが構文の正本とする ICU4J の API の文書（ICU4J 79 の `PluralFormat`、`MessageFormat`、`MessagePattern`、`MessagePattern.ApostropheMode`。https://unicode-org.github.io/icu-docs/apidoc/released/icu4j/com/ibm/icu/text/ の下）を読んで決めた。User Guide の頁は `#` と `offset:` の意味と、`=N` と区分のどちらを先に見るかを書いていない。そこで、この 3 つは `PluralFormat` の文書から引く。
 
 - **`=N`:** 任意の数を書ける。区分より先に、値と完全に一致するかで見る。`PluralFormat` の文書は "When formatting, the input number is first matched against the explicitValue clauses." と書き、続けて "If there is no exact-number match, then a keyword is selected by calling the `PluralRules` with the input number minus the offset." と書く。構文は `explicitValue = '=' number  // adjacent, no white space in between` である。Flutter は `=0`・`=1`・`=2` だけを受け、区分の `zero`・`one`・`two` に読み替える（同じフォルダの `gen_l10n.dart` 249〜259 行目）。この形は採らない（Issue #910 の Grill でオーナーが決定）。
-- **`offset:n`:** 受ける。構文は `pluralStyle = [offsetValue] (selector '{' message '}')+`、`offsetValue = "offset:" number` である。区分は、値から `n` を引いた数で選ぶ（上の引用の "minus the offset"）。`n` は `long` に入る整数である（下の「実装の 2 つ目の問いへの答え」）。`=N` は、引く前の値と比べる。上の引用は、`=N` との照合を "the input number" とし、引くのは区分を選ぶ時だけと書く。
+- **`offset:n`:** 受ける。構文は `pluralStyle = [offsetValue] (selector '{' message '}')+`、`offsetValue = "offset:" number` である。区分は、値から `n` を引いた数で選ぶ（上の引用の "minus the offset"）。`n` は `long` に入る整数である（推奨、オーナーの確認待ち。下の「実装の 2 つ目の問いへの答え」）。`=N` は、引く前の値と比べる。上の引用は、`=N` との照合を "the input number" とし、引くのは区分を選ぶ時だけと書く。
 - **`#`:** `plural` と `selectordinal` の文の中の `#` は、値から `offset:` の数を引いた数に置き換わる。`PluralFormat` の文書は "An unquoted pound sign (`#`) in the selected sub-message itself (i.e., outside of arguments nested in the sub-message) is replaced by the input number minus the offset." と書く。数はロケールの小数の書式（`LocaleData.DecimalFormat`、下の「確保する所」）で出す。同じ文書は "The number-minus-offset value is formatted using a `NumberFormat` for the `PluralFormat`'s locale." と書く。`plural` の中で差し込みとして書いた `{count}` は、引く前の値を出す。同じ文書は "That argument is formatting without subtracting the offset!" と書く。
   - **入れ子の `select` の中の `#`:** 置き換えず、`#` の文字のまま出す。上の引用の "outside of arguments nested in the sub-message" のとおりである。`MessagePattern` の文書も "The REPLACE_NUMBER Part can occur only in an immediate sub-message of the pluralStyle." と書く。`plural` の中に `select` を入れた文で数を出すには、`#` でなく `{count}` を書く。User Guide は、`select` を外に置き、`plural` を中に入れる形を勧める（"and nest the plural arguments (hopefully at most one) inside."）。
   - **書式を書かない差し込み:** `plural` の値を `{count}` と書き、ARB の `format` を書かなければ、`#` と同じロケールの小数の書式で出す。
@@ -3951,7 +3951,7 @@ ICU MessageFormat 1 の範囲で、意味も ICU に合わせる。名前付き�
 **実装の PR の間の扱い（2026-11-29 にオーナーが決定。出どころは Issue #982 の 2026-11-29 のコメント（https://github.com/YUKIKEDA/XylemUI/issues/982#issuecomment-7257019062）。どれも実装の 1 つ目の PR の推奨のとおり）:**
 
 - **実装の 2 つ目と 3 つ目までの文:** 実装の 1 つ目では、`plural` と `selectordinal` を XYLEM019 のエラー、差し込みの `format`・`optionalParameters`・`isCustomDateFormat` を XYLEM022 のエラーにした。番号は足さず、メッセージが、実装の 2 つ目（`plural`・`selectordinal`）と 3 つ目（書式）で読むと書く。黙って捨てると、書いた区分や書式が効かない文を生成する。実装の 2 つ目で `plural` と `selectordinal` を読むようにし、XYLEM019 は未知の語だけになった。書式の XYLEM022 は実装の 3 つ目まで残る。
-- **決める前に測ることの 2 の時期:** `messages-plural` は `plural` が要るので、生成したコードでは実装の 2 つ目で測り直す。それまで場面は手書きの辞書のままである。
+- **決める前に測ることの 2 の時期:** `messages-plural` は `plural` が要るので、実装の 2 つ目が、生成したコードで測り直し、場面の手書きの辞書を外した（下の「生成したコードで測り直した回（行 LC3 の実装の 2 つ目、2026-11-30、同じ条件で 3 回）」）。
 - **XYLEM140 の時期:** 上書きのクラスが文字列の版と書き手の版の片方だけを上書きした時のエラー（下の「診断」の XYLEM140）は、行 LC3 の実装の PR では入れず、行 LC4 の上書きと同じ PR で入れる（`docs/roadmap.md` の行 LC4）。
 
 公開の形の例:
@@ -4008,18 +4008,24 @@ Primitives の英語の辞書と、行 LC4 の翻訳のパッケージは、モ�
 
 - **区分の語でない選択肢:** `=N` でもなく、`zero`・`one`・`two`・`few`・`many`・`other` のどれでもない選択肢（`foo`、書き間違いの `on`）は、XYLEM018 のエラーにする。ICU の文法は任意の識別子を受けるが（`keyword = [^[[:Pattern_Syntax:][:Pattern_White_Space:]]]+`）、XylemUI は CLDR の 6 語に限る。ICU でもその節は一度も選ばれず、書き間違いの文は黙って `other` に落ちる。Flutter も拒む（`message_parser.dart` の `checkExtraRules`）。同じ区分と同じ `=N` の重複（ICU は受けて最初の節を使う。`PluralFormat.java` 548 行目からの注釈 "The parser allows [does not check for] duplicate keywords."）と、指数で書いた `=1e3`（ICU は受ける）も拒む。ロケールが持たない区分の語（英語の `few`）は、警告（XYLEM023）のままである。
 - **`=N` と XYLEM024:** 規則が選ぶ区分が選択肢に無くても、その区分に届く値（差し込みの型の値で、`offset:` の数を引いた数がその区分になるもの）がすべて `=N` で拾われるなら、XYLEM024 を出さない。ICU User Guide の "if the English message has both `=0` and `=1` (up to `=offset`+1) then it does not need a "`one`" variant because that would never be selected." に合わせる。
-- **`offset:` の値:** `long` に入る整数を受ける。負の数も、`selectordinal` の `offset:` も受ける（ICU と同じ）。小数と指数は XYLEM018 にする。ICU は受けるが、整数から小数を引くと、表示される小数の桁が変わるためである。
+- **`offset:` の値:** 負の整数も、`selectordinal` の `offset:` も受ける（ICU と同じ）。小数と指数は XYLEM018 にする。ICU は受けるが、整数から小数を引くと、表示される小数の桁が変わるためである。受ける整数を `long` に入るものに限るのは、オーナーの決定ではなく推奨である（オーナーの確認待ち。ICU は double で読み、`1e400` も受ける）。
 
-**区分に届く値（上の決定の作り方。「推奨」と書いた所はオーナーの確認待ち）:** `tools/CldrTableGen` が、区分ごとに届く値を規則の式から求め、`CldrLocaleTable.g.cs` の `CardinalReach`・`OrdinalReach` に書く。
+**区分に届く値と引き算（上の決定の作り方）:** 「オーナーが決定」と書いた所は、2026-12-04 にオーナーが PR #1025 の問い 1〜6 を推奨のまま採ったものである（Issue #982 のコメント、https://github.com/YUKIKEDA/XylemUI/issues/982#issuecomment-7412961869 ）。「推奨」と書いた所は、オーナーの確認待ちである。 `tools/CldrTableGen` が、区分ごとに届く値を規則の式から求め、`CldrLocaleTable.g.cs` の `CardinalReach`・`OrdinalReach` に書く。
 
 - **求め方:** 式の中の最大の数を M、剰余の法の最小公倍数を P とする。M より大きい整数では、剰余を取らない比較の結果が変わらず、剰余は P ごとに繰り返す。M + 1 から M + P までの整数が 1 つも届かない区分は有限で、届く整数はすべて M 以下にある。小数は、`v`・`w`・`f`・`t` の比較の結果が同じになる小数部ごとに、代表を 1 つ選んで同じように調べる。`DecimalFormat.Round` の結果は小数 3 桁までで、末尾の 0 を持たない。`PluralRules` に渡す数の `c`（`e`）は 0 である。CLDR のサンプルは読まない。
-- **`decimal` の差し込み:** `=N` は丸める前の値と比べ、区分は丸めた数で選ぶ。英語で `1.0004` は `one` になるが、`=1` には当たらない。1 つの区分に届く値は無数にあるので、`=N` では拾いきれず、XYLEM024 は残る。出さないのは、負の `offset:` でどの値も届かない時（英語の `offset:-2`。引いた数は 2 以上になる）だけである。
-- **符号（推奨）:** `PluralRules` は符号を読まないので、英語では −1 も `one` になる。負の値まで数えると、`=0` と `=1` があっても `one` が要り、上の User Guide の文と合わない。そこで、差し込みの値は 0 以上として数える。引いた数は負になりうるので、`offset:1` の英語で `one` に届く値は 0 と 2 であり、要るのは `=0` と `=2` の両方である。
-- **届く値が無い区分（推奨）:** チェコ語の `many` は小数だけの区分で、整数の差し込みでは届く値が無い。`=N` が無くても XYLEM024 を出さない。
-- **計算:** `offset:` がある整数の差し込みの引き算は、差が `long` に入る値では `long` で行う（速い道）。`offset:` は定数なので、入るかどうかは生成の時に決まる 1 つの境目と値の比較で分かる（`offset:1` なら `n >= -9223372036854775807L`）。入らない値だけが、`decimal` で引く道を通る。この道は、ファイルの中だけの型（`file static class`）の、インライン展開しないメソッドである（区分・序数・`#` のうち、そのファイルが使うものだけを書く）。`selectordinal` は `PluralRules.SelectOrdinal(long)` で選ぶので、差が `long` に入らない時は、差を 10^18 で割った余りの絶対値に 10^18 を足した数で選ぶ（推奨）。CLDR の序数の規則の法はすべて 10^18 を割り切り、規則が比べる数はどれも 10^18 より小さいので、区分は変わらない。公開の API は足さない。費用は、差が `long` に入る値では `offset:` を書かないメッセージと回の幅が重なる（`choice` は 42.0 ns から 14.9 ns になり、`choice_plain` は 14.9 ns。`docs/benchmarks/lc3-messages.md` の「`offset:` の速い道」）。確保は、どちらの道も 0 バイトである。
+- **`decimal` の差し込み（オーナーが決定、問い 3）:** `=N` は丸める前の値と比べ、区分は丸めた数で選ぶ。英語で `1.0004` は `one` になるが、`=1` には当たらない。1 つの区分に届く値は無数にあるので、`=N` では拾いきれず、XYLEM024 は残る。出さないのは、負の `offset:` でどの値も届かない時（英語の `offset:-2`。引いた数は 2 以上になる）だけである。
+- **符号（オーナーが決定、問い 1 と 2）:** `PluralRules` は符号を読まないので、英語では −1 も `one` になる。負の値まで数えると、`=0` と `=1` があっても `one` が要り、上の User Guide の文と合わない。そこで、差し込みの値は 0 以上として数える。引いた数は負になりうるので、`offset:1` の英語で `one` に届く値は 0 と 2 であり、要るのは `=0` と `=2` の両方である。負の数を渡すアプリでは、欠けを見逃す。
+- **届く値が無い区分（オーナーが決定、問い 4）:** チェコ語の `many` は小数だけの区分で、整数の差し込みでは届く値が無い。`=N` が無くても XYLEM024 を出さない。
+- **計算（推奨）:** `offset:` がある整数の差し込みの引き算は、差が `long` に入る値では `long` で行う（速い道）。`offset:` は定数なので、入るかどうかは生成の時に決まる 1 つの境目と値の比較で分かる（`offset:1` なら `n >= -9223372036854775807L`）。入らない値だけが、`decimal` で引く道を通る。この道は、ファイルの中だけの型（`file static class`）の、インライン展開しないメソッドである（区分・序数・`#` のうち、そのファイルが使うものだけを書く）。`selectordinal` は `PluralRules.SelectOrdinal(long)` で選ぶので、差が `long` に入らない時は、差を 10^18 で割った余りの絶対値に 10^18 を足した数で選ぶ（オーナーが決定、問い 5）。CLDR の序数の規則の法はすべて 10^18 を割り切り、規則が比べる数はどれも 10^18 より小さいので、区分は変わらない。公開の API は足さない。費用は、差が `long` に入る値では `offset:` を書かないメッセージと回の幅が重なる（`choice` は 42.0 ns から 14.9 ns になり、`choice_plain` は 14.9 ns。`docs/benchmarks/lc3-messages.md` の「`offset:` の速い道」）。確保は、どちらの道も 0 バイトである。
+- **`decimal` の桁あふれ（オーナーが決定、問い 6）:** `decimal` の差し込みの `offset:` の引き算は、守りを置かずに `decimal` で行う。`decimal.MaxValue` の近くの値と負の `offset:`、`decimal.MinValue` の近くの値と正の `offset:` では、引いた数が `decimal` に入らず、メンバーが `OverflowException` を投げる。生成するメンバーの XML ドキュメントは、雛形か訳の文が `decimal` から `offset:` を引く時に、`<exception cref="System.OverflowException">` を書く。テストは、両端で投げ、その隣の値では書くことを確かめる（`DecimalOffsets_ThrowOutsideADecimal`）。
+- **`other` だけの複数形（推奨）:** `other` のほかに区分を書かない `plural`・`selectordinal` は、区分を選ばず、`decimal` を丸めない（`=N` に当たらない値は、どれも `other` の文を書く）。フレームの経路で、読まない区分を計算しない（`perf` の規則）。`#` の引き算は残る。
 - **確かめ:** 全 422 項目の基数と序数について、表の値が Core の `PluralRules` の選ぶ値と同じことを、整数と小数でテストする（`ReachTables_AreCoresRules`）。10^18 の置き換えは、全部の序数の規則でテストする。
 
 **実装の 2 つ目が置いた形（推奨、オーナーの確認待ち。Issue #982）:** `plural` と `selectordinal` を読む実装の 2 つ目の PR が、設計が決めていないほかの所を次のように置いた。
+
+- **数の読み方:** ICU の文法が数を置く所で、`=N` は符号（`=+1`・`=-1`）、先頭の 0（`=01`）、前か後ろだけの小数点（`=.5`・`=1.`）を受ける。`offset:` は、コロンの後の空白（`offset: 1`。ICU も受ける）と `+` の符号（`offset:+1`）を受ける（`Numbers_ReadAsTheDesignSays`）。
+- **区分の警告の位置:** XYLEM023 と XYLEM024 は、選択肢の位置でなく、メッセージの文の位置に出す。
+- **CLDR に無いロケールの区分:** CLDR の表の組に当たらない ARB のロケールは、root の区分（`other` だけ）で調べる。そのため、`one` を書くと、ロケールの XYLEM027 に加えて XYLEM023 が出る（`CategoryWarnings_PointAtTheTextAndTakeRootsCategories`）。
 
 - **同じ値の `=N`:** 数として等しい `=N` が 2 つある時（`=1` と `=1.0`）は XYLEM018 にする（上の「同じ選択肢が 2 つ」）。
 - **型を書かない差し込み:** `plural` か `selectordinal` に使えば `long` にする（上の「型を書かない差し込み」）。`select` と `plural` の両方に使うと `long` になり、`select` が XYLEM020 になる。

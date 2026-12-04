@@ -1520,6 +1520,72 @@ public sealed class MessagesGeneratorTests
     }
 
     /// <summary>
+    /// The numbers the reader takes where ICU's grammar takes a number (design §4.11, "実装の 2 つ目が置いた形"): an =N with a sign, a
+    /// leading zero, or a point at either end; an offset with white space after the colon or a plus sign.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - None.
+    ///
+    /// Steps:
+    /// - Read the row's message.
+    ///
+    /// Expected:
+    /// - The plural's first =N, or its offset, is the row's number.
+    /// </remarks>
+    /// <param name="text">The message.</param>
+    /// <param name="exact">The first =N, or null for none.</param>
+    /// <param name="offset">The offset.</param>
+    [Theory]
+    [InlineData("{n, plural, =+1 {a} other {b}}", "1", 0)]
+    [InlineData("{n, plural, =01 {a} other {b}}", "1", 0)]
+    [InlineData("{n, plural, =.5 {a} other {b}}", "0.5", 0)]
+    [InlineData("{n, plural, =1. {a} other {b}}", "1", 0)]
+    [InlineData("{n, plural, =-1 {a} other {b}}", "-1", 0)]
+    [InlineData("{n, plural, offset: 1 other {b}}", null, 1)]
+    [InlineData("{n, plural, offset:+1 other {b}}", null, 1)]
+    public void Numbers_ReadAsTheDesignSays(string text, string? exact, long offset)
+    {
+        PluralPart plural = Assert.IsType<PluralPart>(Assert.Single(MessagePattern.Parse(text)));
+        Assert.Equal(exact is null ? null : decimal.Parse(exact, CultureInfo.InvariantCulture), plural.Cases[0].Exact);
+        Assert.Equal(offset, plural.Offset);
+    }
+
+    /// <summary>
+    /// The category warnings point at the message's text, not at the selector, and a locale CLDR does not have takes root's
+    /// categories, other alone, so that its one is XYLEM023 beside the locale's XYLEM027 (design §4.11, "実装の 2 つ目が置いた形").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A template en whose m is a plural of one, few, and other on line 2; a translation zxx whose m is a plural of one and other.
+    ///
+    /// Steps:
+    /// - Run the generator.
+    ///
+    /// Expected:
+    /// - XYLEM023 for en's few, at line 2, column 8 (the 0-based 7), the quote that opens the message's text, not the selector's place;
+    ///   XYLEM027 for zxx, and XYLEM023 for zxx's one.
+    /// </remarks>
+    [Fact]
+    public void CategoryWarnings_PointAtTheTextAndTakeRootsCategories()
+    {
+        Result result = Run(
+            Declaration,
+            ("app_en.arb", "{\n  \"m\": \"{n, plural, one {a} few {b} other {c}}\"\n}"),
+            ("app_zxx.arb", "{ \"@@locale\": \"zxx\", \"m\": \"{n, plural, one {a} other {c}}\" }")
+        );
+
+        string[] found = [.. result.GeneratorDiagnostics.Select(static d => d.Id + " " + d.GetMessage()).Order(StringComparer.Ordinal)];
+        Assert.Equal(3, found.Length);
+        Assert.Contains(found, static d => d.StartsWith("XYLEM023", StringComparison.Ordinal) && d.Contains("'en'", StringComparison.Ordinal));
+        Assert.Contains(found, static d => d.StartsWith("XYLEM023", StringComparison.Ordinal) && d.Contains("'zxx'", StringComparison.Ordinal));
+        Assert.Contains(found, static d => d.StartsWith("XYLEM027", StringComparison.Ordinal) && d.Contains("'zxx'", StringComparison.Ordinal));
+        Diagnostic english = result.GeneratorDiagnostics.Single(d => d.Id == "XYLEM023" && d.GetMessage().Contains("'en'", StringComparison.Ordinal));
+        FileLinePositionSpan span = english.Location.GetLineSpan();
+        Assert.Equal(("app_en.arb", new LinePosition(1, 7)), (Path.GetFileName(span.Path), span.StartLinePosition));
+    }
+
+    /// <summary>
     /// A plural or a selectordinal with no category but other selects none and rounds nothing: the values the =N leave write other's
     /// message (design §4.11, "other だけの複数形"). One with another category selects.
     /// </summary>
@@ -1574,28 +1640,36 @@ public sealed class MessagesGeneratorTests
     /// - Run the generator; compile the result.
     ///
     /// Expected:
-    /// - Both members of the base (the string and the writer forms) have the exception when the row says so, and name n.
+    /// - Both members of the base (the string and the writer forms) have the exception when the row names placeholders, and it names
+    ///   them; otherwise neither has it.
     /// </remarks>
     /// <param name="template">The template's message.</param>
     /// <param name="translation">The translation's message.</param>
     /// <param name="type">The type of n.</param>
-    /// <param name="throws">Whether the members have the exception.</param>
+    /// <param name="names">The placeholders the exception names, or empty for none.</param>
     [Theory]
-    [InlineData("{n, plural, offset:1 one {a} other {b}}", "{n, plural, other {b}}", "num", true)]
-    [InlineData("{n, plural, offset:-1 one {a} other {b}}", "{n, plural, other {b}}", "num", true)]
-    [InlineData("{n, plural, one {a} other {b}}", "{n, plural, offset:2 other {#}}", "num", true)]
-    [InlineData("{g, select, a {{n, plural, offset:1 one {a} other {b}}} other {c}}", "{n}", "num", true)]
-    [InlineData("{n, plural, one {a} other {b}}", "{n, plural, other {#}}", "num", false)]
-    [InlineData("{n, plural, offset:1 one {a} other {b}}", "{n, plural, other {b}}", "int", false)]
-    public void DecimalOffset_DocumentsTheOverflow(string template, string translation, string type, bool throws)
+    [InlineData("{n, plural, offset:1 one {a} other {b}}", "{n, plural, other {b}}", "num", "n")]
+    [InlineData("{n, plural, offset:-1 one {a} other {b}}", "{n, plural, other {b}}", "num", "n")]
+    [InlineData("{n, plural, one {a} other {b}}", "{n, plural, offset:2 other {#}}", "num", "n")]
+    [InlineData("{g, select, a {{n, plural, offset:1 one {a} other {b}}} other {c}}", "{n}", "num", "n")]
+    [InlineData("{n, plural, one {a} other {b}}", "{n, plural, other {#}}", "num", "")]
+    [InlineData("{n, plural, offset:1 one {a} other {b}}", "{n, plural, other {b}}", "int", "")]
+    [InlineData("{n, plural, one {a} other {b}} {k, plural, offset:1 one {a} other {b}}", "{n}", "num", "k")]
+    [InlineData("{n, plural, offset:1 one {a} other {b}} {k, plural, offset:1 one {a} other {b}}", "{n}", "num", "n k")]
+    public void DecimalOffset_DocumentsTheOverflow(string template, string translation, string type, string names)
     {
-        string types = "\", \"@m\": { \"placeholders\": { \"n\": { \"type\": \"" + type + "\" }, \"g\": { \"type\": \"String\" } } } }";
+        string types =
+            "\", \"@m\": { \"placeholders\": { \"n\": { \"type\": \""
+            + type
+            + "\" }, \"k\": { \"type\": \"num\" }, \"g\": { \"type\": \"String\" } } } }";
         Result result = Run(Declaration, ("app_en.arb", "{ \"m\": \"" + template + types), ("app_ja.arb", "{ \"m\": \"" + translation + "\" }"));
 
         Assert.Empty(result.CompilerErrors);
         string source = result.Sources["Demo.AppStrings.g.cs"];
-        const string Line = "/// <exception cref=\"global::System.OverflowException\">The value of <c>n</c> less its offset";
-        Assert.Equal(throws ? 2 : 0, source.Split(Line).Length - 1);
+        string named = string.Join(", ", names.Split(' ', StringSplitOptions.RemoveEmptyEntries).Select(static n => "<c>" + n + "</c>"));
+        string line = "/// <exception cref=\"global::System.OverflowException\">The value of " + named + " less its offset";
+        Assert.Equal(names.Length == 0 ? 0 : 2, source.Split("OverflowException").Length - 1);
+        Assert.Equal(names.Length == 0 ? 0 : 2, source.Split(line).Length - 1);
         Assert.DoesNotContain("OverflowException", result.Sources["Demo.AppStrings.Ja.g.cs"], StringComparison.Ordinal);
     }
 
