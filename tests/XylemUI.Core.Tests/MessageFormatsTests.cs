@@ -11,7 +11,7 @@ namespace XylemUI.Tests;
 //
 // The values the formats write come from LC2's formatters with CLDR 49's tables; NumberFormatterTests and DateFormatterTests check
 // those formatters. The texts below were read from a run and checked against the CLDR data the formatters read: en's EUR symbol €
-// ja's narrow JPY ￥ (cldr-json 49.0.0, symbol-alt-narrow), zh's CNY ¥, zh-Hant's CN¥, en's medium date joined by "{1}, {0}", and en's 12-hour jm "h:mm a" with U+202F.
+// ja's CAD CA$ and its narrow $, zh's CNY ¥, zh-Hant's CN¥, en's medium date joined by "{1}, {0}", and en's 12-hour jm "h:mm a" with U+202F.
 [Collection(UiThreadGroup.Name)]
 public sealed class MessageFormatsTests(UiThreadFixture ui)
 {
@@ -26,7 +26,7 @@ public sealed class MessageFormatsTests(UiThreadFixture ui)
     /// <remarks>
     /// Preconditions:
     /// - The template's price is a num of the currency EUR with 1 fraction digit, its share a double of decimalPercentPattern with 1
-    ///   digit, and its visitors an int of compactLong; ja gives the price simpleCurrency of JPY, zh gives it the currency CNY, and
+    ///   digit, and its visitors an int of compactLong; ja gives the price simpleCurrency of CAD, zh gives it the currency CNY, and
     ///   zh-TW translates the price with no metadata. The objects of en, de (no file: the template's texts), ja, zh, and zh-TW's
     ///   entry of the supported locales (the zh-Hant tables).
     ///
@@ -35,7 +35,7 @@ public sealed class MessageFormatsTests(UiThreadFixture ui)
     ///
     /// Expected:
     /// - en: Price: €1,234.6; 12.3% done; 1.2 million visitors. de: Price: 1.234,6 €; 12,3 % done; 1,2 Millionen visitors. ja:
-    ///   価格: ￥1,235 (ja's narrow JPY; JPY has no fraction digit); 12.3% 完了; 訪問者 123万. zh: 价格：¥1,234.56. zh-TW: 價格：CN¥1,234.56, zh's
+    ///   価格: $1,234.56 (the narrow symbol of CAD, whose standard symbol in ja is CA$); 12.3% 完了; 訪問者 123万. zh: 价格：¥1,234.56. zh-TW: 價格：CN¥1,234.56, zh's
     ///   currency in the zh-Hant tables. Each writer form writes what its string form returns.
     /// </remarks>
     [Fact]
@@ -53,7 +53,7 @@ public sealed class MessageFormatsTests(UiThreadFixture ui)
         Assert.Equal("Price: 1.234,6 €", Both(de, s => s.Price(1234.56m), (s, ref w) => s.Price(ref w, 1234.56m)));
         Assert.Equal("12,3 % done", Both(de, s => s.Share(0.1234), (s, ref w) => s.Share(ref w, 0.1234)));
         Assert.Equal("1,2 Millionen visitors", Both(de, s => s.Visitors(1_234_567), (s, ref w) => s.Visitors(ref w, 1_234_567)));
-        Assert.Equal("価格: ￥1,235", Both(ja, s => s.Price(1234.56m), (s, ref w) => s.Price(ref w, 1234.56m)));
+        Assert.Equal("価格: $1,234.56", Both(ja, s => s.Price(1234.56m), (s, ref w) => s.Price(ref w, 1234.56m)));
         Assert.Equal("12.3% 完了", Both(ja, s => s.Share(0.1234), (s, ref w) => s.Share(ref w, 0.1234)));
         Assert.Equal("訪問者 123万", Both(ja, s => s.Visitors(1_234_567), (s, ref w) => s.Visitors(ref w, 1_234_567)));
         Assert.Equal("价格：¥1,234.56", Both(zh, s => s.Price(1234.56m), (s, ref w) => s.Price(ref w, 1234.56m)));

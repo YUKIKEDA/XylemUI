@@ -100,6 +100,9 @@
 //                              and outside of a long's range and without offset:, and of the selections and the number alone with
 //                              the difference as a long and as a decimal: time, thread cycles, and bytes (row LC3,
 //                              MessagesOffsetCost.cs)
+//   messages-format [--calls N]  no window: one call of a generated message that writes an int with no format, a currency, and
+//                              a date and a time of yMd+jm, next to the same formats written without the message: time, thread
+//                              cycles, and bytes (row LC3, MessagesFormatCost.cs)
 //   rich-text                  the layout, draw, restyle, and link hover of text leaves with ranges, next to plain ones (row T12)
 //   inline-objects             the layout, draw, and relayout of text leaves with inline objects, next to plain ones (row T13)
 //   shapes                     the shapes of row R4a, to compare with benchmarks/compare/shapes.html in a browser
@@ -266,6 +269,7 @@ return scenario switch
     ),
     "messages-plural" => MessagesCost.Plural(),
     "messages-offset" => MessagesOffsetCost.Run(Option("--calls", 2_000_000)),
+    "messages-format" => MessagesFormatCost.Run(Option("--calls", 2_000_000)),
     "message-reads" => MessagesCost.Reads(args.Length > 1 ? args[1] : "switch", Number(2, 1_000)),
     "rich-text" => RichTextCost.Run(args.Length > 1 ? args[1] : null),
     "inline-objects" => InlineCost.Run(args.Length > 1 ? args[1] : null),

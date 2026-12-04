@@ -20,7 +20,7 @@
   "price": "価格: {amount}",
   "@price": {
     "placeholders": {
-      "amount": { "format": "simpleCurrency", "optionalParameters": { "name": "JPY" } }
+      "amount": { "format": "simpleCurrency", "optionalParameters": { "name": "CAD" } }
     }
   },
   "share": "{ratio} 完了",
