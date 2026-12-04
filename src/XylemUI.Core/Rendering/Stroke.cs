@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.Core;
+
 namespace XylemUI;
 
 /// <summary>
@@ -12,4 +14,17 @@ namespace XylemUI;
 /// </param>
 /// <param name="Cap">The shape of the ends, and of each dash's ends.</param>
 /// <param name="Dash">The dash pattern, or <see langword="null"/> for a solid line.</param>
-public readonly record struct Stroke(Paint Paint, float Width, LineCap Cap = LineCap.Flat, Dash? Dash = null);
+public readonly record struct Stroke(Paint Paint, float Width, LineCap Cap = LineCap.Flat, Dash? Dash = null)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "Stroke";
+        }
+
+        var text = RecordText.Begin("Stroke");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}

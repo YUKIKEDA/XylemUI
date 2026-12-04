@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.Core;
+
 namespace XylemUI;
 
 /// <summary>
@@ -25,4 +27,17 @@ public readonly record struct ShapeCommand(
     BorderWidths BorderWidths,
     Color BorderColor,
     int BorderBrush
-);
+)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "ShapeCommand";
+        }
+
+        var text = RecordText.Begin("ShapeCommand");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}

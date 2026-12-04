@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.Core;
+
 namespace XylemUI;
 
 /// <summary>
@@ -6,6 +8,18 @@ namespace XylemUI;
 /// </summary>
 public readonly record struct ScopeHandle
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "ScopeHandle";
+        }
+
+        var text = RecordText.Begin("ScopeHandle");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Initializes a new instance of the <see cref="ScopeHandle"/> struct.
     /// </summary>

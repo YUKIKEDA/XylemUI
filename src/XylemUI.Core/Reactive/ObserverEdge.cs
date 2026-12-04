@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.Core;
+
 namespace XylemUI;
 
 /// <summary>
@@ -5,4 +7,17 @@ namespace XylemUI;
 /// </summary>
 /// <param name="Observer">The computation that reads the node.</param>
 /// <param name="SlotInObserver">The position of the matching <see cref="SourceEdge"/> in the observer's sources.</param>
-internal readonly record struct ObserverEdge(Computation Observer, int SlotInObserver);
+internal readonly record struct ObserverEdge(Computation Observer, int SlotInObserver)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "ObserverEdge";
+        }
+
+        var text = RecordText.Begin("ObserverEdge");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}

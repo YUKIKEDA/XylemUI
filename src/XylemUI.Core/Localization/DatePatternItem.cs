@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.Core;
+
 namespace XylemUI;
 
 /// <summary>
@@ -7,4 +9,17 @@ namespace XylemUI;
 /// <param name="Symbol">The field's letter; <c>'\0'</c> for literal text.</param>
 /// <param name="Length">The field's length; 0 for literal text.</param>
 /// <param name="Literal">The literal text; empty for a field.</param>
-internal readonly record struct DatePatternItem(char Symbol, int Length, string Literal);
+internal readonly record struct DatePatternItem(char Symbol, int Length, string Literal)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "DatePatternItem";
+        }
+
+        var text = RecordText.Begin("DatePatternItem");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}

@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.Core;
+
 namespace XylemUI;
 
 /// <summary>
@@ -6,4 +8,17 @@ namespace XylemUI;
 /// </summary>
 /// <param name="Widths">The width of each edge, in logical pixels.</param>
 /// <param name="Paint">The paint of the border.</param>
-public readonly record struct Border(BorderWidths Widths, Paint Paint);
+public readonly record struct Border(BorderWidths Widths, Paint Paint)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "Border";
+        }
+
+        var text = RecordText.Begin("Border");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}

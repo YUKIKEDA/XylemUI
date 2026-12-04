@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.Core;
+
 namespace XylemUI;
 
 /// <summary>
@@ -11,6 +13,18 @@ namespace XylemUI;
 /// </param>
 public readonly record struct Handle<T>(int Index, ulong Generation)
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "Handle";
+        }
+
+        var text = RecordText.Begin("Handle");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>Gets a value indicating whether this is the <see langword="default"/> handle, which points to nothing.</summary>
     public bool IsNone => Generation == 0;
 }

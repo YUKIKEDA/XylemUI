@@ -1,3 +1,4 @@
+using XylemUI.RecordTextSwitches.ThemeFluent;
 using XylemUI.Text;
 
 namespace XylemUI.Theme.Fluent;
@@ -11,9 +12,15 @@ namespace XylemUI.Theme.Fluent;
 /// <param name="Weight">The weight.</param>
 public readonly record struct FluentTextStyle(float FontSize, float LineHeight, FontWeight Weight)
 {
-    /// <summary>
-    /// Returns the type's name, not its values (design §13.2, "値の型の文字列").
-    /// </summary>
-    /// <returns><c>FluentTextStyle</c>.</returns>
-    public override string ToString() => nameof(FluentTextStyle);
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "FluentTextStyle";
+        }
+
+        var text = RecordText.Begin("FluentTextStyle");
+        return RecordText.End(text, PrintMembers(text));
+    }
 }

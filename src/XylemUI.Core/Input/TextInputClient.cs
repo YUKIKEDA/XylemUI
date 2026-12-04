@@ -1,4 +1,5 @@
 using System.Numerics;
+using XylemUI.RecordTextSwitches.Core;
 
 namespace XylemUI;
 
@@ -187,11 +188,17 @@ public enum TextInputKind : byte
 /// <param name="Thick">Whether the underline is thick: twice the normal one.</param>
 /// <param name="LineColor">The underline's color; <see langword="null"/> takes the color the clause's text is drawn in.</param>
 /// <param name="TextColor">The text's color; <see langword="null"/> takes the field's.</param>
-public readonly record struct ImeAttributeRun(
-    int Start,
-    int End,
-    DecorationStyle? Line,
-    bool Thick,
-    Color? LineColor = null,
-    Color? TextColor = null
-);
+public readonly record struct ImeAttributeRun(int Start, int End, DecorationStyle? Line, bool Thick, Color? LineColor = null, Color? TextColor = null)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "ImeAttributeRun";
+        }
+
+        var text = RecordText.Begin("ImeAttributeRun");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}

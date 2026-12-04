@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using XylemUI.RecordTextSwitches.ThemeFluent;
 
 namespace XylemUI.Theme.Fluent;
 
@@ -179,5 +180,18 @@ internal sealed class ButtonLooks
     /// </summary>
     /// <param name="Horizontal">The left and right padding.</param>
     /// <param name="Vertical">The top and bottom padding.</param>
-    internal readonly record struct Insets(float Horizontal, float Vertical);
+    internal readonly record struct Insets(float Horizontal, float Vertical)
+    {
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            if (!RecordText.IsEnabled)
+            {
+                return "Insets";
+            }
+
+            var text = RecordText.Begin("Insets");
+            return RecordText.End(text, PrintMembers(text));
+        }
+    }
 }

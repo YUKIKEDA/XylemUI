@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using XylemUI.RecordTextSwitches.Core;
 
 namespace XylemUI;
 
@@ -27,6 +28,18 @@ internal readonly record struct LayoutCacheKey(
     ulong DescendantLayoutVersion
 )
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "LayoutCacheKey";
+        }
+
+        var text = RecordText.Begin("LayoutCacheKey");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Returns the key of <paramref name="input"/> for <paramref name="node"/>. The available space of an axis whose size is
     /// known does not change the result (Taffy keys the same way), and neither does the parent size on an axis where the node

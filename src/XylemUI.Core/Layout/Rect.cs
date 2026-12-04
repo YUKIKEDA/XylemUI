@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.Core;
+
 namespace XylemUI;
 
 /// <summary>
@@ -7,4 +9,17 @@ namespace XylemUI;
 /// <param name="Y">The top edge, from the parent's top edge.</param>
 /// <param name="Width">The width.</param>
 /// <param name="Height">The height.</param>
-public readonly record struct Rect(float X, float Y, float Width, float Height);
+public readonly record struct Rect(float X, float Y, float Width, float Height)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "Rect";
+        }
+
+        var text = RecordText.Begin("Rect");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}

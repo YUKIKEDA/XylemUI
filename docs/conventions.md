@@ -49,7 +49,7 @@ docs/                        設計・判断・ロードマップ・規約（本
 | `src/XylemUI.Testing.XUnit` | xUnit v3 の `[UiFact]` / `[UiTheory]`。テストのクラスと本体を `HeadlessSession` の UI スレッドで動かす（`net10.0`） |
 | `samples/Counter` | 部品の API の最初のアプリ（設計書 §2.13）。`Column` に `Text`（`clicks: N`）と `Button`。テストが根の関数（`CounterApp.Counter`）を使う（`PublishAot`、`WinExe`）。ホストは `samples/PlatformHost.targets` が RID で選んで参照する（`samples/Todo` も同じ。設計書 §6.0「ホストの選び方」） |
 | `samples/ThemeFollow` | OS の見た目に従う窓のサンプル（行 TH1）。Fluent のテーマで、窓が読んだ OS の見た目とテーマを 1 行ずつ出し、`Fluent.Button` の Standard と Primary を置く。明暗とハイコントラストを切り替えた実機の記録（`docs/benchmarks/th1-real-machine.md`）に使う（`PublishAot`、`WinExe`。ホストは `samples/PlatformHost.targets` が選ぶ） |
-| `tests/Shared` | すべてのテストのプロジェクトが `tests/Directory.Build.props` でリンクするファイル。`UiThreadFixture` は、テストのコードを `HeadlessSession` の UI スレッドに渡す（プロセスで UI スレッドは 1 つ） |
+| `tests/Shared` | すべてのテストのプロジェクトが `tests/Directory.Build.props` でリンクするファイル。`UiThreadFixture` は、テストのコードを `HeadlessSession` の UI スレッドに渡す（プロセスで UI スレッドは 1 つ）。コレクションの定義 `UiThreadGroup`・`RecordTextGroup` は、そのコレクションのテストを持つプロジェクトにだけリンクする（使われない定義に xUnit1073 が出るため） |
 | `tests/XylemUI.Testing.Tests` | テスト基盤のテスト。文字を使わない木で、3 つの OS で動く |
 | `tests/XylemUI.Core.Tests` | Core の単体テスト。UI スレッドが要るテストは `UiThreadFixture` の上で走る |
 | `tests/XylemUI.Platform.Windows.Tests` | Win32 バックエンドのテスト。UI スレッド（`UiThreadFixture`）で実行する |
@@ -80,6 +80,7 @@ docs/                        設計・判断・ロードマップ・規約（本
 - 名前空間はアセンブリ名に合わせ、フォルダには合わせない
 - 不正な状態は型で表せないようにする。`bool` と、その `bool` 次第で意味を失う nullable の組み合わせは使わない
 - 引数・状態の検査は `ThrowHelper` 経由で例外を投げ、内部の不変条件の破れは `Invariant.Fail` にする
+- 出荷する 7 つのアセンブリの record には、設計書 §0.1「record の文字」の `ToString`（`RecordText.IsEnabled` が false なら型の名前、そうでなければ `RecordText.Begin` と `PrintMembers` と `RecordText.End`）を書く。書かないと、そのアセンブリの `RecordTextTests` が落ちる。開いた総称の record は、閉じた型をそのテストに渡す（`.cursor/rules/csharp.mdc`）
 - 公開 API と internal の要素には、英語の XML ドキュメントを書く（`stylecop.json` の `documentInternalElements`、行 Q6）。読み手はエージェントと保守する人で、Core の internal は `InternalsVisibleTo` を通したアセンブリ間の API である。private は必須にしない
 - 名前空間 `XylemUI.*` の中（部品・テーマ・テスト）では、文字の要素を `Elements.Text(...)` と書く。`using static XylemUI.Elements;` の `Text(...)` は、名前空間 `XylemUI.Text` が先に見つかって CS0118 になる（設計書 §2.13、V1d）
 - フレームの経路では、アロケーション・LINQ・キャプチャするラムダ・`params`・ボクシング・要素ごとのインターフェース呼び出しを使わない（詳細は `.cursor/rules/perf.mdc`）

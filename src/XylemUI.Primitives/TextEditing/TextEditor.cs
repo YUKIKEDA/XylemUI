@@ -1,4 +1,5 @@
 using System.Text;
+using XylemUI.RecordTextSwitches.Primitives;
 using XylemUI.Text.Unicode;
 
 namespace XylemUI.Primitives;
@@ -472,8 +473,34 @@ internal sealed class TextEditor(bool multiline)
     }
 
     // One edit: what it replaced where, and the selection before and after it.
-    private readonly record struct Edit(int Start, string Removed, string Inserted, TextSelection Before, TextSelection After);
+    private readonly record struct Edit(int Start, string Removed, string Inserted, TextSelection Before, TextSelection After)
+    {
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            if (!RecordText.IsEnabled)
+            {
+                return "Edit";
+            }
+
+            var text = RecordText.Begin("Edit");
+            return RecordText.End(text, PrintMembers(text));
+        }
+    }
 
     // The edits one undo takes back.
-    private sealed record UndoGroup(List<Edit> Edits);
+    private sealed record UndoGroup(List<Edit> Edits)
+    {
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            if (!RecordText.IsEnabled)
+            {
+                return "UndoGroup";
+            }
+
+            var text = RecordText.Begin("UndoGroup");
+            return RecordText.End(text, PrintMembers(text));
+        }
+    }
 }

@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.Desktop;
+
 namespace XylemUI;
 
 /// <summary>
@@ -8,6 +10,18 @@ namespace XylemUI;
 /// <param name="Height">The height of the client area, in logical pixels.</param>
 public sealed record WindowOptions(string Title = "XylemUI", float Width = 800, float Height = 600)
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "WindowOptions";
+        }
+
+        var text = RecordText.Begin("WindowOptions");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Gets the CLDR tables of the locales the app supports, such as <c>[CldrLocales.En, CldrLocales.Ja]</c> (design §4.11, "Where
     /// locales are declared"): the window's locale is the one of their locales that fits the user's languages best, and its tables

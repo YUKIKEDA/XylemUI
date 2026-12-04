@@ -1,7 +1,7 @@
-# Counts the hardware events of the message read loop of PR #1021 (row LC3, B2(d) of the owner's review): the same code read
+# Counts the hardware events of the message read loop of row LC3 (PR #1021, docs/benchmarks/lc3-messages.md): the same code read
 # through 1, 10, 500, and 1,000 jump targets, so that the indirect branch predictor's share (BTB, misses of indirect branches,
 # resteers) and the front end's share (L1 instruction cache misses and stalls, the uop cache against the legacy decoder) of the
-# 2 to 15 ns a read can be told apart (docs/benchmarks/lc3-messages.md). The executable is a NativeAOT publish of XylemUI.E2E, whose scene
+# 2 to 15 ns a read can be told apart. The executable is a NativeAOT publish of XylemUI.E2E, whose scene
 # `message-reads <way> <rounds>` builds the tree of messages-switch and then runs only the read loop of that way.
 #
 # Run it once from a PowerShell started as administrator (one UAC prompt): the hardware events need VTune's sampling driver,
@@ -10,7 +10,8 @@
 #
 # Each way runs at two counts of rounds (Low and High, 1,000 reads a round), so that the difference of the counts takes out the
 # start of the process and the build of the tree. Each run is pinned to logical processor 2 (a performance core) at high priority,
-# as the scene runs are. The events are in two groups, so that each group fits the core's counters without multiplexing; the
+# as the scene runs are. The events are in five groups (below; -Groups picks them), each run on its own, so that a group fits the
+# core's counters (topdown has more events than counters, and VTune multiplexes it: read only its ratios); the
 # order of the ways turns between the two rounds. Only the CSV reports stay under the output folder: each raw result is deleted
 # right after its report. No window opens; the console prints each run.
 param(

@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.Text;
+
 namespace XylemUI.Text;
 
 /// <summary>
@@ -26,6 +28,18 @@ public readonly record struct TextRenderingParameters(
     bool IsAliased = false
 )
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "TextRenderingParameters";
+        }
+
+        var text = RecordText.Begin("TextRenderingParameters");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Gets the parameters where the OS has none: grayscale, gamma 1.8, and contrast 1.0 for grayscale and 0.5 for ClearType, GPUI's defaults off
     /// Windows (Zed v1.24.3, <c>crates/gpui_wgpu/src/wgpu_renderer.rs</c>, lines 2585 to 2602).

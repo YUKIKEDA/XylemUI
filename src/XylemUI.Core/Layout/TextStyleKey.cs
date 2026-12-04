@@ -1,3 +1,4 @@
+using XylemUI.RecordTextSwitches.Core;
 using XylemUI.Text;
 
 namespace XylemUI;
@@ -16,6 +17,18 @@ namespace XylemUI;
 /// </param>
 internal readonly record struct TextStyleKey(FontRequest Font, float Size, TextLanguage Language, float LineHeight)
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "TextStyleKey";
+        }
+
+        var text = RecordText.Begin("TextStyleKey");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Returns the key of a style.
     /// </summary>

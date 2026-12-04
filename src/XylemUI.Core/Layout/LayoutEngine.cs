@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using XylemUI.RecordTextSwitches.Core;
 
 namespace XylemUI;
 
@@ -878,6 +879,18 @@ internal static partial class LayoutEngine
     // (ResolveKeywordLimits).
     private readonly record struct KeywordLimits(Length MinWidth, Length MinHeight, Length MaxWidth, Length MaxHeight, float AspectRatio)
     {
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            if (!RecordText.IsEnabled)
+            {
+                return "KeywordLimits";
+            }
+
+            var text = RecordText.Begin("KeywordLimits");
+            return RecordText.End(text, PrintMembers(text));
+        }
+
         public static KeywordLimits Of(in LayoutStyle style) =>
             new(style.MinWidth, style.MinHeight, style.MaxWidth, style.MaxHeight, style.AspectRatio);
     }

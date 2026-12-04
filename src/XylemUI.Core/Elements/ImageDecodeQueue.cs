@@ -1,5 +1,6 @@
 using System.Collections.Concurrent;
 using XylemUI.Imaging;
+using XylemUI.RecordTextSwitches.Core;
 
 namespace XylemUI;
 
@@ -202,6 +203,18 @@ internal sealed class Worker : IThreadPoolWorkItem
 /// <param name="Height">The height, in pixels.</param>
 internal readonly record struct ImageResult(byte[]? Pixels, int Width, int Height)
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "ImageResult";
+        }
+
+        var text = RecordText.Begin("ImageResult");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Gets the frames after the first, when the image is an animation: <see cref="Pixels"/> is its first frame. Whoever takes the
     /// result plays them or disposes them.

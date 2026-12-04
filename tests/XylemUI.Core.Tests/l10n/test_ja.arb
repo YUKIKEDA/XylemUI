@@ -15,6 +15,7 @@
   "spare": "{n, plural, offset:-1 other {予備 # 個}}",
   "reach": "{n, plural, offset:-14 other {# 個}}",
   "trip": "{km, plural, offset:1 other {# km}}",
+  "lead": "{km, plural, offset:-1 other {# km}}",
   "after": "{n, selectordinal, offset:14 other {# 位}}",
   "far": "{n, selectordinal, offset:-9223372036854775808 other {# 位}}",
   "price": "価格: {amount}",

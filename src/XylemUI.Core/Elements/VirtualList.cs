@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.Core;
+
 namespace XylemUI;
 
 /// <summary>
@@ -5,6 +7,18 @@ namespace XylemUI;
 /// </summary>
 public sealed record VirtualOptions
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "VirtualOptions";
+        }
+
+        var text = RecordText.Begin("VirtualOptions");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Gets the length, in logical pixels, before and after the viewport whose rows are made and laid out but not drawn; 250 by
     /// default, as Flutter's viewport.
@@ -49,6 +63,18 @@ public sealed record VirtualOptions
 /// <param name="End">The index after the last.</param>
 public readonly record struct IndexRange(int Start, int End)
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "IndexRange";
+        }
+
+        var text = RecordText.Begin("IndexRange");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Gets the number of indices in the range.
     /// </summary>

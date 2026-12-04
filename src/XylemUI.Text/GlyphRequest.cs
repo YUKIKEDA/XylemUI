@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.Text;
+
 namespace XylemUI.Text;
 
 /// <summary>
@@ -6,4 +8,17 @@ namespace XylemUI.Text;
 /// </summary>
 /// <param name="Key">The glyph, its size, its subpixel step, and its kind of coverage.</param>
 /// <param name="TextColor">The text's color, packed as red in the low byte, then green, blue, and alpha.</param>
-public readonly record struct GlyphRequest(GlyphKey Key, uint TextColor);
+public readonly record struct GlyphRequest(GlyphKey Key, uint TextColor)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "GlyphRequest";
+        }
+
+        var text = RecordText.Begin("GlyphRequest");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}

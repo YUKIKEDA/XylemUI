@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using XylemUI.RecordTextSwitches.Core;
 
 namespace XylemUI;
 
@@ -8,6 +9,18 @@ namespace XylemUI;
 /// </summary>
 internal readonly record struct LayoutStyle
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "LayoutStyle";
+        }
+
+        var text = RecordText.Begin("LayoutStyle");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Initializes a new instance of the <see cref="LayoutStyle"/> struct with the block algorithm, every length auto, no margin,
     /// and a flex shrink of 1.
