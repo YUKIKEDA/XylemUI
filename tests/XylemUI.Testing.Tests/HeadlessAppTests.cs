@@ -132,14 +132,11 @@ public sealed class HeadlessAppTests
                 .Width(20)
                 .Height(20)
                 .Focusable()
-                .OnTextInput(
-                    EventPhase.Bubble,
-                    (in TextInputEvent e) =>
-                    {
-                        texts.Add(e.Text);
-                        e.StopPropagation();
-                    }
-                )
+                .OnTextInput(EventPhase.Bubble, (in TextInputEvent e) =>
+                {
+                    texts.Add(e.Text);
+                    e.StopPropagation();
+                })
         );
         Assert.True(app.Focus(box));
 
@@ -384,9 +381,8 @@ public sealed class HeadlessAppTests
                 .Width(10)
                 .Height(10)
                 .TestId("p")
-                .Popup(
-                    open,
-                    () => inFirst = Box().Width(10).Height(10).TestId("p").Popup(open, () => inSecond = Box().Width(10).Height(10).TestId("q"))
+                .Popup(open, () =>
+                    inFirst = Box().Width(10).Height(10).TestId("p").Popup(open, () => inSecond = Box().Width(10).Height(10).TestId("q"))
                 )
         );
         _ = app.PumpAndSettle();

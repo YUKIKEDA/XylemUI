@@ -146,12 +146,8 @@ public static class TodoApp
 
     // An item that names an action of the field: its label, and the action's keys at the right.
     private static Element MenuEntry(string label, IAction action) =>
-        MenuItem(
-                action,
-                keys =>
-                    Row(Text(label).Width(84), Text(() => keys.Get()?.ToDisplayString() ?? string.Empty).Foreground(DisabledColor))
-                        .Gap(16)
-                        .Padding(8, 4)
+        MenuItem(action, keys =>
+                Row(Text(label).Width(84), Text(() => keys.Get()?.ToDisplayString() ?? string.Empty).Foreground(DisabledColor)).Gap(16).Padding(8, 4)
             )
             .CornerRadius(4)
             .Hovered(new PaintStyle { Background = ItemHighlight })

@@ -62,18 +62,13 @@ internal static class LikelyScripts
     /// </summary>
     /// <param name="script">The packed script, not 0.</param>
     /// <returns>The 4 letters of the script.</returns>
-    public static string Unpack(uint script) =>
-        string.Create(
-            4,
-            script,
-            static (letters, packed) =>
+    public static string Unpack(uint script) => string.Create(4, script, static (letters, packed) =>
+        {
+            for (int i = 0; i < 4; i++)
             {
-                for (int i = 0; i < 4; i++)
-                {
-                    letters[i] = (char)((packed >> (8 * i)) & 0xFF);
-                }
+                letters[i] = (char)((packed >> (8 * i)) & 0xFF);
             }
-        );
+        });
 
     // A language of 2 or 3 lower-case letters, each 1 to 26 in base 27; the table has no longer language.
     private static bool TryPackLanguage(string language, out uint packed)

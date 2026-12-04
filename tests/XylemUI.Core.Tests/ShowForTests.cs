@@ -34,20 +34,11 @@ public sealed class ShowForTests(UiThreadFixture ui)
             var when = Signal.Create(true);
             int renders = 0;
             Element column = default;
-            scene.Mount(() =>
-                column = Column(
-                    Box(),
-                    Show(
-                        when,
-                        () =>
-                        {
-                            renders++;
-                            return Box().Height(10);
-                        }
-                    ),
-                    Box()
-                )
-            );
+            scene.Mount(() => column = Column(Box(), Show(when, () =>
+                    {
+                        renders++;
+                        return Box().Height(10);
+                    }), Box()));
 
             NodeHandle first = scene.ChildrenOf(column.Node)[1];
             when.Set(false);
@@ -498,19 +489,12 @@ public sealed class ShowForTests(UiThreadFixture ui)
             var when = new CountingSignal<bool>(Signal.Create(true));
             var shared = Signal.Create(0);
             int renders = 0;
-            scene.Mount(() =>
-                Column(
-                    Show(
-                        when,
-                        () =>
-                        {
-                            renders++;
-                            _ = shared.Get();
-                            return Box();
-                        }
-                    )
-                )
-            );
+            scene.Mount(() => Column(Show(when, () =>
+                    {
+                        renders++;
+                        _ = shared.Get();
+                        return Box();
+                    })));
             int reads = when.Reads;
 
             shared.Set(1);

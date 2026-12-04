@@ -34,9 +34,8 @@ public sealed class MessagesGenerator : IIncrementalGenerator
             .AdditionalTextsProvider.Where(static file => file.Path.EndsWith(".arb", StringComparison.OrdinalIgnoreCase))
             .Select(static (file, cancellation) => ArbReader.Read(file, cancellation))
             .Collect();
-        context.RegisterSourceOutput(
-            declarations.Combine(project).Combine(files),
-            static (output, input) => Write(output, input.Left.Left, input.Left.Right, input.Right)
+        context.RegisterSourceOutput(declarations.Combine(project).Combine(files), static (output, input) =>
+            Write(output, input.Left.Left, input.Left.Right, input.Right)
         );
     }
 

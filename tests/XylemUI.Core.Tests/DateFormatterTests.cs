@@ -1316,25 +1316,22 @@ public sealed class DateFormatterTests
         var ranges = new TextRangeWriter();
         int done = 0;
 
-        int runs = PerformanceAssert.DoesNotAllocate(
-            1_000,
-            i =>
+        int runs = PerformanceAssert.DoesNotAllocate(1_000, i =>
+        {
+            DateTimeOffset value = Moment.AddMinutes(i);
+            bool all = full.TryFormat(value, destination, out _);
+            all &= full.TryFormat(DateOnly.FromDateTime(value.DateTime), destination, out _);
+            all &= zone.TryFormat(value, destination, out _);
+            all &= joined.TryFormat(value.DateTime, destination, out _);
+            all &= periods.TryFormat(TimeOnly.FromDateTime(value.DateTime), destination, out _);
+            all &= digits.TryFormat(value, destination, out _);
+            var writer = new NodeTextWriter(text, ranges);
+            writer.Write($"{full.Of(value)} {zone.Of(value)} {periods.Of(TimeOnly.FromDateTime(value.DateTime))}");
+            if (all && writer.Length > 0)
             {
-                DateTimeOffset value = Moment.AddMinutes(i);
-                bool all = full.TryFormat(value, destination, out _);
-                all &= full.TryFormat(DateOnly.FromDateTime(value.DateTime), destination, out _);
-                all &= zone.TryFormat(value, destination, out _);
-                all &= joined.TryFormat(value.DateTime, destination, out _);
-                all &= periods.TryFormat(TimeOnly.FromDateTime(value.DateTime), destination, out _);
-                all &= digits.TryFormat(value, destination, out _);
-                var writer = new NodeTextWriter(text, ranges);
-                writer.Write($"{full.Of(value)} {zone.Of(value)} {periods.Of(TimeOnly.FromDateTime(value.DateTime))}");
-                if (all && writer.Length > 0)
-                {
-                    done++;
-                }
+                done++;
             }
-        );
+        });
 
         Assert.Equal(runs, done);
     }
@@ -1374,24 +1371,21 @@ public sealed class DateFormatterTests
         Assert.True(months.TryFormatRange(startDay, startDay, destination, out _));
         int done = 0;
 
-        int runs = PerformanceAssert.DoesNotAllocate(
-            1_000,
-            i =>
+        int runs = PerformanceAssert.DoesNotAllocate(1_000, i =>
+        {
+            int steps = i + 100;
+            DateTime end = start.AddHours(steps);
+            DateOnly endDay = startDay.AddDays(steps);
+            bool all = times.TryFormatRange(start, end, destination, out _);
+            all &= days.TryFormatRange(startDay, endDay, destination, out _);
+            all &= months.TryFormatRange(startDay, endDay, destination, out _);
+            var writer = new NodeTextWriter(text, ranges);
+            writer.Write($"{times.OfRange(start, end)} {days.OfRange(startDay, endDay)} {months.OfRange(startDay, endDay)}");
+            if (all && writer.Length > 0)
             {
-                int steps = i + 100;
-                DateTime end = start.AddHours(steps);
-                DateOnly endDay = startDay.AddDays(steps);
-                bool all = times.TryFormatRange(start, end, destination, out _);
-                all &= days.TryFormatRange(startDay, endDay, destination, out _);
-                all &= months.TryFormatRange(startDay, endDay, destination, out _);
-                var writer = new NodeTextWriter(text, ranges);
-                writer.Write($"{times.OfRange(start, end)} {days.OfRange(startDay, endDay)} {months.OfRange(startDay, endDay)}");
-                if (all && writer.Length > 0)
-                {
-                    done++;
-                }
+                done++;
             }
-        );
+        });
 
         Assert.Equal(runs, done);
     }
@@ -1716,20 +1710,17 @@ public sealed class DateFormatterTests
         string impossible = "2/30/2026, 1:05 PM";
         int done = 0;
 
-        int runs = PerformanceAssert.DoesNotAllocate(
-            1_000,
-            _ =>
+        int runs = PerformanceAssert.DoesNotAllocate(1_000, _ =>
+        {
+            bool all = en.TryParse(enText, out DateTime _);
+            all &= ar.TryParse(arText, out DateOnly _);
+            all &= ja.TryParse(jaText, out DateOnly _);
+            all &= !en.TryParse(impossible, out DateTime _);
+            if (all)
             {
-                bool all = en.TryParse(enText, out DateTime _);
-                all &= ar.TryParse(arText, out DateOnly _);
-                all &= ja.TryParse(jaText, out DateOnly _);
-                all &= !en.TryParse(impossible, out DateTime _);
-                if (all)
-                {
-                    done++;
-                }
+                done++;
             }
-        );
+        });
 
         Assert.Equal(runs, done);
     }

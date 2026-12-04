@@ -248,17 +248,13 @@ public sealed class PopupTests
         Element box = default;
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
             Column(Box().Width(100).Height(30).Popup(open, () => box = Box().Width(200).Height(100).Focusable()))
-                .On(
-                    KeyEventKind.Down,
-                    EventPhase.Bubble,
-                    (in KeyEvent e) =>
+                .On(KeyEventKind.Down, EventPhase.Bubble, (in KeyEvent e) =>
+                {
+                    if (e.Key == Key.F5)
                     {
-                        if (e.Key == Key.F5)
-                        {
-                            keys++;
-                        }
+                        keys++;
                     }
-                )
+                })
                 .On(PointerEventKind.Down, EventPhase.Bubble, (in PointerEvent _) => presses++)
         );
         _ = app.PumpAndSettle();
@@ -329,13 +325,11 @@ public sealed class PopupTests
             Box()
                 .Width(100)
                 .Height(30)
-                .Popup(
-                    parent,
-                    () =>
-                        Column(
-                            Box().Width(100).Height(30).Popup(a, () => childA = Box().Width(100).Height(30), right),
-                            Box().Width(100).Height(30).Popup(b, () => Box().Width(100).Height(30), right)
-                        )
+                .Popup(parent, () =>
+                    Column(
+                        Box().Width(100).Height(30).Popup(a, () => childA = Box().Width(100).Height(30), right),
+                        Box().Width(100).Height(30).Popup(b, () => Box().Width(100).Height(30), right)
+                    )
                 )
         );
         _ = app.PumpAndSettle();
@@ -635,13 +629,11 @@ public sealed class PopupTests
             Box()
                 .Width(100)
                 .Height(30)
-                .Popup(
-                    open,
-                    () =>
-                        Column(
-                            first = Box().Width(200).Height(30).Focusable().Hovered(look).Focused(look),
-                            Box().Width(200).Height(30).Focusable().Hovered(look).Focused(look)
-                        )
+                .Popup(open, () =>
+                    Column(
+                        first = Box().Width(200).Height(30).Focusable().Hovered(look).Focused(look),
+                        Box().Width(200).Height(30).Focusable().Hovered(look).Focused(look)
+                    )
                 )
         );
         _ = app.PumpAndSettle();

@@ -40,19 +40,14 @@ public sealed class WindowInputTests(UiThreadFixture ui)
             bool stop = false;
             scene.Tree.AddPointerHandler(parent, PointerEventKind.Down, EventPhase.Capture, (in PointerEvent _) => log.Add("parent capture"));
             scene.Tree.AddPointerHandler(parent, PointerEventKind.Down, EventPhase.Bubble, (in PointerEvent _) => log.Add("parent bubble"));
-            scene.Tree.AddPointerHandler(
-                child,
-                PointerEventKind.Down,
-                EventPhase.Capture,
-                (in PointerEvent e) =>
+            scene.Tree.AddPointerHandler(child, PointerEventKind.Down, EventPhase.Capture, (in PointerEvent e) =>
+            {
+                log.Add("child capture");
+                if (stop)
                 {
-                    log.Add("child capture");
-                    if (stop)
-                    {
-                        e.StopPropagation();
-                    }
+                    e.StopPropagation();
                 }
-            );
+            });
             scene.Tree.AddPointerHandler(child, PointerEventKind.Down, EventPhase.Bubble, (in PointerEvent _) => log.Add("child bubble"));
             scene.Draw();
 
@@ -87,11 +82,8 @@ public sealed class WindowInputTests(UiThreadFixture ui)
             NodeHandle box = scene.Place(scene.Root, 10, 10, 50, 50);
             var log = new List<string>();
             scene.Tree.AddPointerHandler(box, PointerEventKind.Move, EventPhase.Bubble, (in PointerEvent e) => log.Add($"move {e.Position}"));
-            scene.Tree.AddPointerHandler(
-                box,
-                PointerEventKind.Up,
-                EventPhase.Bubble,
-                (in PointerEvent e) => log.Add($"up {e.Position} {scene.Platform.Releases}")
+            scene.Tree.AddPointerHandler(box, PointerEventKind.Up, EventPhase.Bubble, (in PointerEvent e) =>
+                log.Add($"up {e.Position} {scene.Platform.Releases}")
             );
             scene.Draw();
 
@@ -371,11 +363,8 @@ public sealed class WindowInputTests(UiThreadFixture ui)
             NodeHandle parent = scene.Place(scene.Root, 0, 0, 100, 100);
             NodeHandle child = scene.Place(parent, 10, 10, 50, 50);
             var log = new List<string>();
-            scene.Tree.AddPointerHandler(
-                child,
-                PointerEventKind.Down,
-                EventPhase.Bubble,
-                (in PointerEvent _) => throw new InvalidOperationException("thrown")
+            scene.Tree.AddPointerHandler(child, PointerEventKind.Down, EventPhase.Bubble, (in PointerEvent _) =>
+                throw new InvalidOperationException("thrown")
             );
             scene.Tree.AddPointerHandler(parent, PointerEventKind.Down, EventPhase.Bubble, (in PointerEvent _) => log.Add("parent"));
             scene.Draw();
@@ -464,22 +453,17 @@ public sealed class WindowInputTests(UiThreadFixture ui)
             {
                 scene.Tree.SetHoveredStyle(node, new PaintStyle { Background = Red });
                 scene.Tree.AddPointerHandler(node, PointerEventKind.Enter, EventPhase.Bubble, (in PointerEvent e) => log.Add($"enter {name}"));
-                scene.Tree.AddPointerHandler(
-                    node,
-                    PointerEventKind.Leave,
-                    EventPhase.Bubble,
-                    (in PointerEvent e) =>
+                scene.Tree.AddPointerHandler(node, PointerEventKind.Leave, EventPhase.Bubble, (in PointerEvent e) =>
+                {
+                    log.Add($"leave {name}");
+                    if (name == "A" && !swapped)
                     {
-                        log.Add($"leave {name}");
-                        if (name == "A" && !swapped)
-                        {
-                            swapped = true;
-                            scene.Tree.SetStyle(a, Scene.At(100, 10, 50, 50));
-                            scene.Tree.SetStyle(b, Scene.At(10, 10, 50, 50));
-                            scene.Frames.Resize(new Size(200, 100), 1);
-                        }
+                        swapped = true;
+                        scene.Tree.SetStyle(a, Scene.At(100, 10, 50, 50));
+                        scene.Tree.SetStyle(b, Scene.At(10, 10, 50, 50));
+                        scene.Frames.Resize(new Size(200, 100), 1);
                     }
-                );
+                });
             }
 
             scene.Draw();
@@ -519,20 +503,15 @@ public sealed class WindowInputTests(UiThreadFixture ui)
             foreach ((NodeHandle node, string name) in new[] { (a, "A"), (b, "B") })
             {
                 scene.Tree.AddPointerHandler(node, PointerEventKind.Enter, EventPhase.Bubble, (in PointerEvent e) => log.Add($"enter {name}"));
-                scene.Tree.AddPointerHandler(
-                    node,
-                    PointerEventKind.Leave,
-                    EventPhase.Bubble,
-                    (in PointerEvent e) =>
+                scene.Tree.AddPointerHandler(node, PointerEventKind.Leave, EventPhase.Bubble, (in PointerEvent e) =>
+                {
+                    log.Add($"leave {name}");
+                    if (name == "A" && !left)
                     {
-                        log.Add($"leave {name}");
-                        if (name == "A" && !left)
-                        {
-                            left = true;
-                            scene.Send(PointerInputKind.Leave, 0, 0, PointerButton.None, PointerButtons.None);
-                        }
+                        left = true;
+                        scene.Send(PointerInputKind.Leave, 0, 0, PointerButton.None, PointerButtons.None);
                     }
-                );
+                });
             }
 
             scene.Draw();
@@ -572,11 +551,8 @@ public sealed class WindowInputTests(UiThreadFixture ui)
             var seen = new List<(NodeHandle Node, Vector2 Position, Vector2 Local, NodeHandle Target)>();
             foreach (NodeHandle node in new[] { box, child })
             {
-                scene.Tree.AddPointerHandler(
-                    node,
-                    PointerEventKind.Down,
-                    EventPhase.Bubble,
-                    (in PointerEvent e) => seen.Add((e.CurrentNode, e.Position, e.LocalPosition, e.TargetNode))
+                scene.Tree.AddPointerHandler(node, PointerEventKind.Down, EventPhase.Bubble, (in PointerEvent e) =>
+                    seen.Add((e.CurrentNode, e.Position, e.LocalPosition, e.TargetNode))
                 );
             }
 

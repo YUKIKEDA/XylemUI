@@ -23,17 +23,13 @@ public static partial class Primitive
         UiTree tree = label.Tree!;
         NodeHandle to = target.Node;
         RegisterHost(tree, label.Node, new LabelHost(to));
-        return label.On(
-            PointerEventKind.Down,
-            EventPhase.Bubble,
-            (in PointerEvent e) =>
+        return label.On(PointerEventKind.Down, EventPhase.Bubble, (in PointerEvent e) =>
+        {
+            if (e.Button == PointerButton.Left && tree.Focus.CanFocus(to))
             {
-                if (e.Button == PointerButton.Left && tree.Focus.CanFocus(to))
-                {
-                    _ = tree.Focus.Focus(to);
-                }
+                _ = tree.Focus.Focus(to);
             }
-        );
+        });
     }
 
     // Whether a node shows: neither it nor an ancestor is hidden, nor disabled, and it is in a root.

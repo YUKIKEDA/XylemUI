@@ -167,18 +167,11 @@ public sealed class FluentThemeWindowTests
             Element content = Box();
             thrown.Add(Assert.Throws<InvalidOperationException>(() => Fluent.Button(content, () => { })));
             orphan = content.Tree!.Nodes.GetRef(content.Node).Parent.IsNone;
-            thrown.Add(
-                Assert.Throws<InvalidOperationException>(() =>
-                    FluentTheme.ProvideVariant(
-                        ThemeVariant.Dark,
-                        () =>
-                        {
-                            bodies++;
-                            return Box();
-                        }
-                    )
-                )
-            );
+            thrown.Add(Assert.Throws<InvalidOperationException>(() => FluentTheme.ProvideVariant(ThemeVariant.Dark, () =>
+                    {
+                        bodies++;
+                        return Box();
+                    })));
             return Column(content);
         });
         _ = app.PumpAndSettle();
@@ -218,15 +211,12 @@ public sealed class FluentThemeWindowTests
             () =>
             {
                 outer = Fluent.Button(Box(), () => { });
-                Element part = FluentTheme.Current.Provide(
-                    dark,
-                    () =>
-                    {
-                        inner = Fluent.Button(Box(), () => { });
-                        Element nearest = FluentTheme.Current.Provide(contrast, () => innermost = Fluent.Button(Box(), () => { }));
-                        return Column(inner, nearest);
-                    }
-                );
+                Element part = FluentTheme.Current.Provide(dark, () =>
+                {
+                    inner = Fluent.Button(Box(), () => { });
+                    Element nearest = FluentTheme.Current.Provide(contrast, () => innermost = Fluent.Button(Box(), () => { }));
+                    return Column(inner, nearest);
+                });
                 return Column(outer, part);
             },
             Options(Light)
@@ -268,14 +258,11 @@ public sealed class FluentThemeWindowTests
             () =>
             {
                 FluentTheme.RequestForWindow(window);
-                return FluentTheme.ProvideVariant(
-                    ThemeVariant.Dark,
-                    () =>
-                    {
-                        variant = FluentTheme.Current.Use();
-                        return button = Fluent.Button(Box(), () => { });
-                    }
-                );
+                return FluentTheme.ProvideVariant(ThemeVariant.Dark, () =>
+                {
+                    variant = FluentTheme.Current.Use();
+                    return button = Fluent.Button(Box(), () => { });
+                });
             },
             Options(Light)
         );
@@ -429,9 +416,8 @@ public sealed class FluentThemeWindowTests
         Element inPopup = default;
         await using HeadlessApp app = await HeadlessApp.StartAsync(
             () =>
-                FluentTheme.ProvideVariant(
-                    ThemeVariant.Dark,
-                    () => Box().Width(20).Height(20).Popup(open, () => inPopup = Fluent.Button(Box().Width(8).Height(8), () => { }))
+                FluentTheme.ProvideVariant(ThemeVariant.Dark, () =>
+                    Box().Width(20).Height(20).Popup(open, () => inPopup = Fluent.Button(Box().Width(8).Height(8), () => { }))
                 ),
             Options(Light)
         );

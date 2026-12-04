@@ -26,8 +26,7 @@ internal static class CldrLocaleMap
         var entries = new LocaleTag[CldrLocaleTable.Tags.Length];
         for (int i = 0; i < entries.Length; i++)
         {
-            entries[i] =
-                LocaleTag.TryParse(CldrLocaleTable.Tags[i])
+            entries[i] = LocaleTag.TryParse(CldrLocaleTable.Tags[i])
                 ?? throw new InvalidOperationException("The CLDR tag " + CldrLocaleTable.Tags[i] + " is not well-formed.");
         }
 

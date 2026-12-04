@@ -89,9 +89,8 @@ public sealed class DisplayListTests
             values.AddRange([half, MathF.BitIncrement(half), MathF.BitDecrement(half)]);
         }
 
-        Assert.All(
-            values,
-            value => Assert.Equal(BitConverter.SingleToInt32Bits(MathF.Round(value)), BitConverter.SingleToInt32Bits(DisplayList.RoundToPixel(value)))
+        Assert.All(values, value =>
+            Assert.Equal(BitConverter.SingleToInt32Bits(MathF.Round(value)), BitConverter.SingleToInt32Bits(DisplayList.RoundToPixel(value)))
         );
     }
 

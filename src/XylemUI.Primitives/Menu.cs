@@ -111,8 +111,8 @@ public static partial class Primitive
     {
         ArgumentNullException.ThrowIfNull(action);
         ArgumentNullException.ThrowIfNull(content);
-        UiTree tree =
-            UiTree.Current ?? throw new InvalidOperationException("MenuItem is made while a window's root function runs; no tree is current.");
+        UiTree tree = UiTree.Current
+            ?? throw new InvalidOperationException("MenuItem is made while a window's root function runs; no tree is current.");
         RequireScope(nameof(MenuItem));
         bool inMenu = MenuContext.TryUseInside(out NodeHandle context);
         var named = new NamedAction(tree, action, inMenu, context);

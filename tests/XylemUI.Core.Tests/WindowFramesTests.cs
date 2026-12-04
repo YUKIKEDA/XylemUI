@@ -113,17 +113,14 @@ public sealed class WindowFramesTests(UiThreadFixture ui)
             using var atlas = new GlyphAtlas(new NoGlyphs());
             var frames = new WindowFrames(tree, root, target, atlas, scheduler, Gray);
             bool change = false;
-            tree.SetDraw(
-                root,
-                (_, _) =>
+            tree.SetDraw(root, (_, _) =>
+            {
+                if (change)
                 {
-                    if (change)
-                    {
-                        change = false;
-                        tree.SetBackground(box, new Paint(Red));
-                    }
+                    change = false;
+                    tree.SetBackground(box, new Paint(Red));
                 }
-            );
+            });
             frames.Resize(new Size(200, 100), 1);
             scheduler.Requests = 0;
 
@@ -222,9 +219,8 @@ public sealed class WindowFramesTests(UiThreadFixture ui)
         {
             (UiTree tree, NodeHandle root, NodeHandle box) = Boxes();
             bool fail = false;
-            NodeHandle leaf = tree.CreateNode(
-                new LayoutStyle(),
-                (_, _) => fail ? throw new InvalidOperationException("Thrown from a measure function on purpose.") : MeasureResult.Of(10, 10)
+            NodeHandle leaf = tree.CreateNode(new LayoutStyle(), (_, _) =>
+                fail ? throw new InvalidOperationException("Thrown from a measure function on purpose.") : MeasureResult.Of(10, 10)
             );
             tree.AppendChild(root, leaf);
             var target = new CountingTarget();

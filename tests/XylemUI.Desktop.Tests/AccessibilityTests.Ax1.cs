@@ -1069,25 +1069,18 @@ public sealed partial class AccessibilityTests
     {
         var shown = Signal.Create(true);
         var active = Signal.Create<Element>(default);
-        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
-            Column(
-                Show(
-                    shown,
-                    () =>
-                    {
-                        Element label = Elements.Text("Name");
-                        Element field = Box()
-                            .Width(50)
-                            .Height(10)
-                            .Accessible(new AccessibilityInfo { Role = SemanticsRole.Edit })
-                            .LabelledBy(label)
-                            .ActiveDescendant(active);
-                        active.Set(label);
-                        return Column(label, field);
-                    }
-                )
-            )
-        );
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Column(Show(shown, () =>
+                {
+                    Element label = Elements.Text("Name");
+                    Element field = Box()
+                        .Width(50)
+                        .Height(10)
+                        .Accessible(new AccessibilityInfo { Role = SemanticsRole.Edit })
+                        .LabelledBy(label)
+                        .ActiveDescendant(active);
+                    active.Set(label);
+                    return Column(label, field);
+                })));
         _ = app.PumpAndSettle();
         AccessibilityTree tree = app.AccessibilityTree();
         for (int i = 0; i < 20; i++)

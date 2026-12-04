@@ -47,17 +47,12 @@ public sealed class MessagesTests(UiThreadFixture ui)
             Signal<LocaleData> tables = Signal.Create(CldrLocales.Ja);
             IReadOnlySignal<TestStrings>? first = null;
             IReadOnlySignal<TestStrings>? second = null;
-            ScopeHandle root = Scope.Create(() =>
-                _ = Localization.Provide(
-                    tables,
-                    () =>
-                    {
-                        first = TestStrings.Use();
-                        second = TestStrings.Use();
-                        return default;
-                    }
-                )
-            );
+            ScopeHandle root = Scope.Create(() => _ = Localization.Provide(tables, () =>
+                {
+                    first = TestStrings.Use();
+                    second = TestStrings.Use();
+                    return default;
+                }));
             TestStrings ja = first!.Get();
             string japanese = ja.Title;
             tables.Set(CldrLocales.En);
@@ -283,25 +278,22 @@ public sealed class MessagesTests(UiThreadFixture ui)
         var ranges = new TextRangeWriter();
         int done = 0;
 
-        int runs = PerformanceAssert.DoesNotAllocate(
-            1_000,
-            i =>
+        int runs = PerformanceAssert.DoesNotAllocate(1_000, i =>
+        {
+            var writer = new NodeTextWriter(buffer, ranges);
+            foreach (TestStrings strings in (ReadOnlySpan<TestStrings>)[en, ja])
             {
-                var writer = new NodeTextWriter(buffer, ranges);
-                foreach (TestStrings strings in (ReadOnlySpan<TestStrings>)[en, ja])
-                {
-                    strings.Greeting(ref writer, "Ann");
-                    strings.ItemCount(ref writer, i);
-                    strings.Total(ref writer, i + 0.5m, i * 0.25);
-                    strings.Reply(ref writer, "Ann", (i & 1) == 0 ? "male" : "other");
-                }
-
-                if (writer.Length > 0)
-                {
-                    done++;
-                }
+                strings.Greeting(ref writer, "Ann");
+                strings.ItemCount(ref writer, i);
+                strings.Total(ref writer, i + 0.5m, i * 0.25);
+                strings.Reply(ref writer, "Ann", (i & 1) == 0 ? "male" : "other");
             }
-        );
+
+            if (writer.Length > 0)
+            {
+                done++;
+            }
+        });
 
         Assert.Equal(runs, done);
     }
@@ -312,16 +304,11 @@ public sealed class MessagesTests(UiThreadFixture ui)
         TestStrings? strings = null;
         ui.Invoke(() =>
         {
-            ScopeHandle root = Scope.Create(() =>
-                _ = Localization.Provide(
-                    Signal.Create(tables),
-                    () =>
-                    {
-                        strings = TestStrings.Use().Get();
-                        return default;
-                    }
-                )
-            );
+            ScopeHandle root = Scope.Create(() => _ = Localization.Provide(Signal.Create(tables), () =>
+                {
+                    strings = TestStrings.Use().Get();
+                    return default;
+                }));
             Scope.Dispose(root);
         });
         return strings!;

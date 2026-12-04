@@ -31,18 +31,14 @@ public sealed partial class KeyFocusTests
             bool stop = false;
             scene.LogText(scene.Root, "root", log);
             scene.LogText(parent, "parent", log);
-            scene.Tree.AddTextHandler(
-                child,
-                EventPhase.Capture,
-                (in TextInputEvent e) =>
+            scene.Tree.AddTextHandler(child, EventPhase.Capture, (in TextInputEvent e) =>
+            {
+                log.Add($"child {e.Text} at {(e.TargetNode == child ? "child" : "other")}");
+                if (stop)
                 {
-                    log.Add($"child {e.Text} at {(e.TargetNode == child ? "child" : "other")}");
-                    if (stop)
-                    {
-                        e.StopPropagation();
-                    }
+                    e.StopPropagation();
                 }
-            );
+            });
             scene.Start();
             Assert.True(scene.Tree.Focus.Focus(child));
 

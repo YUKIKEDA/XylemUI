@@ -930,17 +930,14 @@ public sealed class MessagesGeneratorTests
 
         string[] found = [.. result.GeneratorDiagnostics.Select(static d => d.Id + " " + d.Severity + " " + d.GetMessage())];
         Assert.Equal(3, found.Length);
-        Assert.Contains(
-            found,
-            static d => d.StartsWith("XYLEM025 Warning", StringComparison.Ordinal) && d.Contains("'extra'", StringComparison.Ordinal)
+        Assert.Contains(found, static d =>
+            d.StartsWith("XYLEM025 Warning", StringComparison.Ordinal) && d.Contains("'extra'", StringComparison.Ordinal)
         );
-        Assert.Contains(
-            found,
-            static d => d.StartsWith("XYLEM025 Warning", StringComparison.Ordinal) && d.Contains("'gone'", StringComparison.Ordinal)
+        Assert.Contains(found, static d =>
+            d.StartsWith("XYLEM025 Warning", StringComparison.Ordinal) && d.Contains("'gone'", StringComparison.Ordinal)
         );
-        Assert.Contains(
-            found,
-            static d => d.StartsWith("XYLEM026 Warning", StringComparison.Ordinal) && d.Contains("'zh'", StringComparison.Ordinal)
+        Assert.Contains(found, static d =>
+            d.StartsWith("XYLEM026 Warning", StringComparison.Ordinal) && d.Contains("'zh'", StringComparison.Ordinal)
         );
         Assert.Empty(result.CompilerErrors);
         Assert.Contains("Demo.AppStrings.ZhTW.g.cs", result.Sources.Keys);

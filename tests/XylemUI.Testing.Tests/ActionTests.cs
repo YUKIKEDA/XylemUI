@@ -314,17 +314,11 @@ public sealed class ActionTests
             leaf = Box().Width(10).Height(10).Focusable();
             root = Column(leaf);
             Element owner = root;
-            return Column(
-                root,
-                Show(
-                    shown,
-                    () =>
-                    {
-                        _ = owner.OnAction((in ActionEvent<Save> e) => calls++);
-                        return Box().Width(1).Height(1);
-                    }
-                )
-            );
+            return Column(root, Show(shown, () =>
+                {
+                    _ = owner.OnAction((in ActionEvent<Save> e) => calls++);
+                    return Box().Width(1).Height(1);
+                }));
         });
         Assert.True(app.Focus(leaf));
         _ = app.PumpAndSettle();

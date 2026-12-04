@@ -73,11 +73,8 @@ public sealed partial class KeyFocusTests
             NodeHandle child = scene.Place(parent, 10, 10, 50, 50);
             var log = new List<string>();
             scene.Tree.AddPointerHandler(behind, PointerEventKind.Down, EventPhase.Bubble, (in PointerEvent _) => log.Add("behind"));
-            scene.Tree.AddPointerHandler(
-                parent,
-                PointerEventKind.Down,
-                EventPhase.Bubble,
-                (in PointerEvent e) => log.Add(e.TargetNode == parent ? "parent from parent" : "parent from other")
+            scene.Tree.AddPointerHandler(parent, PointerEventKind.Down, EventPhase.Bubble, (in PointerEvent e) =>
+                log.Add(e.TargetNode == parent ? "parent from parent" : "parent from other")
             );
             scene.Tree.AddPointerHandler(child, PointerEventKind.Down, EventPhase.Bubble, (in PointerEvent _) => log.Add("child"));
             scene.Tree.SetCursor(parent, CursorKind.Hand);
@@ -154,11 +151,8 @@ public sealed partial class KeyFocusTests
             NodeHandle c = scene.Focusable(scene.Root, 90, 0, 20, 20);
             var log = new List<string>();
             scene.Tree.AddFocusHandler(b, FocusEventKind.FocusOut, EventPhase.Bubble, (in FocusEvent _) => log.Add("b's own"));
-            scene.Tree.AddFocusHandler(
-                scene.Root,
-                FocusEventKind.FocusOut,
-                EventPhase.Bubble,
-                (in FocusEvent e) => log.Add(e.TargetNode == b ? "root: out b" : "root: out other")
+            scene.Tree.AddFocusHandler(scene.Root, FocusEventKind.FocusOut, EventPhase.Bubble, (in FocusEvent e) =>
+                log.Add(e.TargetNode == b ? "root: out b" : "root: out other")
             );
             scene.Start();
             Assert.True(scene.Tree.Focus.Focus(b));
@@ -203,19 +197,14 @@ public sealed partial class KeyFocusTests
             NodeHandle leaf = scene.Focusable(content, 0, 0, 20, 20);
             bool stop = false;
             int seen = 0;
-            scene.Tree.AddKeyHandler(
-                container,
-                KeyEventKind.Down,
-                EventPhase.Bubble,
-                (in KeyEvent e) =>
+            scene.Tree.AddKeyHandler(container, KeyEventKind.Down, EventPhase.Bubble, (in KeyEvent e) =>
+            {
+                seen++;
+                if (stop)
                 {
-                    seen++;
-                    if (stop)
-                    {
-                        e.StopPropagation();
-                    }
+                    e.StopPropagation();
                 }
-            );
+            });
             scene.Start();
             Assert.True(scene.Tree.Focus.Focus(leaf));
             scene.Draw();
@@ -467,16 +456,11 @@ public sealed partial class KeyFocusTests
             var scene = new Scene();
             NodeHandle box = scene.Focusable(scene.Root, 10, 10, 50, 50);
             int clicks = 0;
-            scene.Tree.AddKeyHandler(
-                box,
-                KeyEventKind.Down,
-                EventPhase.Bubble,
-                static (in KeyEvent e) =>
-                {
-                    e.StopPropagation();
-                    e.Input.ClickFromKey(e.CurrentNode, e.Timestamp);
-                }
-            );
+            scene.Tree.AddKeyHandler(box, KeyEventKind.Down, EventPhase.Bubble, static (in KeyEvent e) =>
+            {
+                e.StopPropagation();
+                e.Input.ClickFromKey(e.CurrentNode, e.Timestamp);
+            });
             scene.Tree.AddPointerHandler(box, PointerEventKind.Click, EventPhase.Bubble, (in PointerEvent _) => clicks++);
             scene.Start();
             Assert.True(scene.Tree.Focus.Focus(box));

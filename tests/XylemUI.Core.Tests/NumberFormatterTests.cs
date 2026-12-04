@@ -1229,31 +1229,28 @@ public sealed class NumberFormatterTests
         string percentText = "-12 %";
         int done = 0;
 
-        int runs = PerformanceAssert.DoesNotAllocate(
-            1_000,
-            i =>
+        int runs = PerformanceAssert.DoesNotAllocate(1_000, i =>
+        {
+            bool all = true;
+            foreach (NumberFormatter format in formats)
             {
-                bool all = true;
-                foreach (NumberFormatter format in formats)
-                {
-                    all &= format.TryFormat(i, destination, out _);
-                    all &= format.TryFormat((ulong)Math.Abs(i), destination, out _);
-                    all &= format.TryFormat(i + 0.5m, destination, out _);
-                    all &= format.TryFormat(i + 0.5, destination, out _);
-                    _ = format.Round(i + 0.5m);
-                }
-
-                all &= number.TryParse(numberText, out decimal parsed) && parsed == 1234.5m;
-                all &= number.TryParse(numberText, out double parsedDouble) && parsedDouble == 1234.5;
-                all &= percent.TryParse(percentText, out decimal parsedPercent) && parsedPercent == -0.12m;
-                var writer = new NodeTextWriter(text, ranges);
-                writer.Write($"{number.Of(i)} {percent.Of(i + 0.5m)} {formats[3].Of(i + 0.5)} {number.Of((ulong)Math.Abs(i))}");
-                if (all && writer.Length > 0)
-                {
-                    done++;
-                }
+                all &= format.TryFormat(i, destination, out _);
+                all &= format.TryFormat((ulong)Math.Abs(i), destination, out _);
+                all &= format.TryFormat(i + 0.5m, destination, out _);
+                all &= format.TryFormat(i + 0.5, destination, out _);
+                _ = format.Round(i + 0.5m);
             }
-        );
+
+            all &= number.TryParse(numberText, out decimal parsed) && parsed == 1234.5m;
+            all &= number.TryParse(numberText, out double parsedDouble) && parsedDouble == 1234.5;
+            all &= percent.TryParse(percentText, out decimal parsedPercent) && parsedPercent == -0.12m;
+            var writer = new NodeTextWriter(text, ranges);
+            writer.Write($"{number.Of(i)} {percent.Of(i + 0.5m)} {formats[3].Of(i + 0.5)} {number.Of((ulong)Math.Abs(i))}");
+            if (all && writer.Length > 0)
+            {
+                done++;
+            }
+        });
 
         Assert.Equal(runs, done);
     }
