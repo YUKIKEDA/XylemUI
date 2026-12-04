@@ -14,6 +14,14 @@ namespace XylemUI.E2E;
 // Each resize is timed from the call to the WM_SIZE the window procedure gets (a message hook set for the call alone), and from
 // there to the start of the Draw and to the end of the Present that the scene's TimingTarget records. Each is checked: the call
 // succeeded, one WM_SIZE came, the frame presented once, and the renderer has the new client size; a resize that did not throws.
+//
+// The time from WM_SIZE to the Draw is split in three (row M1c, Issue #947): to the window's synchronous render (the window
+// procedure's WM_SIZE before it: the touchpad's viewport and the render guard), the swap chain's resize (D3D11Renderer.Resize),
+// and the window core's Resize up to the Draw (the new size's invalidation, the layout pass, the accessibility stage, and the
+// display list). For the call alone, the window's SynchronousRender is a wrapper that resizes the renderer itself, timed, and
+// then calls the host's render, whose own Resize of the renderer finds the size already set and returns at once; the host's
+// order, the swap chain first and then the core, stays. The three add up to wm_size_to_draw_ms; a resize whose marks are out of
+// that order throws.
 internal sealed unsafe class HostResize
 {
     private const int Step = 16;
@@ -32,7 +40,14 @@ internal sealed unsafe class HostResize
     private readonly List<double> _draws;
     private readonly List<double> _presents;
     private readonly List<double> _wmSizeToPresent;
+    private readonly List<double> _wmSizeToRender;
+    private readonly List<double> _swapChainResizes;
+    private readonly List<double> _coreToDraw;
+    private readonly Action<Win32Window, int, int> _hostRender;
+    private readonly Action<Win32Window, int, int> _render;
     private long _wmSizeAt;
+    private long _renderAt;
+    private long _coreAt;
     private int _wmSizes;
     private int _count;
 
@@ -57,6 +72,21 @@ internal sealed unsafe class HostResize
         _draws = new List<double>(capacity);
         _presents = new List<double>(capacity);
         _wmSizeToPresent = new List<double>(capacity);
+        _wmSizeToRender = new List<double>(capacity);
+        _swapChainResizes = new List<double>(capacity);
+        _coreToDraw = new List<double>(capacity);
+        _hostRender = _window.SynchronousRender ?? throw new InvalidOperationException("The host attached no synchronous render to its window.");
+        _render = (window, width, height) =>
+        {
+            _renderAt = Stopwatch.GetTimestamp();
+            if (width > 0 && height > 0)
+            {
+                _scene.Renderer.Resize(width, height);
+            }
+
+            _coreAt = Stopwatch.GetTimestamp();
+            _hostRender(window, width, height);
+        };
     }
 
     // Resizes the window once, to the other of its two sizes, and records the times.
@@ -68,7 +98,10 @@ internal sealed unsafe class HostResize
         int presents = _target.Presents;
         int sizes = _wmSizes;
         _wmSizeAt = 0;
+        _renderAt = 0;
+        _coreAt = 0;
         _window.MessageHook = _hook;
+        _window.SynchronousRender = _render;
         long start = Stopwatch.GetTimestamp();
         BOOL resized = SetWindowPos(
             (HWND)_window.Handle,
@@ -81,6 +114,7 @@ internal sealed unsafe class HostResize
         );
         long end = Stopwatch.GetTimestamp();
         _window.MessageHook = null;
+        _window.SynchronousRender = _hostRender;
         _count++;
         (int Width, int Height) renderer = (_scene.Renderer.Width, _scene.Renderer.Height);
         if (resized == BOOL.FALSE || _wmSizes != sizes + 1 || _target.Presents != presents + 1 || renderer != (width, height))
@@ -92,9 +126,21 @@ internal sealed unsafe class HostResize
             );
         }
 
+        // The split of WM_SIZE to the Draw holds only when its marks came in the order of one render.
+        if (!(_wmSizeAt <= _renderAt && _renderAt <= _coreAt && _coreAt <= _target.DrawStart))
+        {
+            throw new InvalidOperationException(
+                $"Resize {_count}: the marks of WM_SIZE ({_wmSizeAt}), the synchronous render ({_renderAt}), the core's Resize ({_coreAt}), "
+                    + $"and the Draw ({_target.DrawStart}) are not in that order."
+            );
+        }
+
         _calls.Add(Milliseconds(start, end));
         _toWmSize.Add(Milliseconds(start, _wmSizeAt));
         _wmSizeToDraw.Add(Milliseconds(_wmSizeAt, _target.DrawStart));
+        _wmSizeToRender.Add(Milliseconds(_wmSizeAt, _renderAt));
+        _swapChainResizes.Add(Milliseconds(_renderAt, _coreAt));
+        _coreToDraw.Add(Milliseconds(_coreAt, _target.DrawStart));
         _draws.Add(Milliseconds(_target.DrawStart, _target.DrawEnd));
         _presents.Add(Milliseconds(_target.DrawEnd, _target.PresentEnd));
         _wmSizeToPresent.Add(Milliseconds(_wmSizeAt, _target.PresentEnd));
@@ -111,6 +157,9 @@ internal sealed unsafe class HostResize
         report.Series("set_window_pos_ms", _calls);
         report.Series("to_wm_size_ms", _toWmSize);
         report.Series("wm_size_to_draw_ms", _wmSizeToDraw);
+        report.Series("wm_size_to_render_ms", _wmSizeToRender);
+        report.Series("swap_chain_resize_ms", _swapChainResizes);
+        report.Series("core_resize_to_draw_ms", _coreToDraw);
         report.Series("resize_draw_ms", _draws);
         report.Series("resize_present_ms", _presents);
     }

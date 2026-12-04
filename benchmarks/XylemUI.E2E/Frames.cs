@@ -25,9 +25,10 @@ namespace XylemUI.E2E;
 // tree's accessibility tree), a11y_ms (the accessibility stage, which the tree scene runs and times before t0, so that build_ms
 // and cpu_frame_ms keep what they timed on main's direct window), uia_provider and os_pointer (Scene's two experiments, read
 // back), and with --hover hover_misses (moves after which the node the window's hit test gives at the move's point was not
-// hovered), hover_on_other_box (moves whose point that test gives to a box other than the target, _boxes[frame & 1]: a later box
-// over the target's middle), hover_other_box_index (the first such box's index in _boxes, or -1), and layout_width and
-// layout_height (the logical size the boxes' places wrap in).
+// hovered), hover_on_other_box (moves whose point that test gives to a box other than the target: a later box over the target's
+// middle), hover_other_box_index (the first such box's index in _boxes, or -1), hover_targets (the indexes of the two boxes the
+// moves aim at, TreeScene.ChooseTargets), and layout_width and layout_height (the logical size the boxes' places wrap in). A hover
+// run with a move that missed or hovered another box throws.
 // `wmSize` (the `wm-size` scenario) runs the tree scene with its --resizes and --resizes-late through the host's WM_SIZE
 // (HostResize) instead of the window core's Resize, and adds HostResize's fields.
 internal static class Frames
@@ -75,9 +76,10 @@ internal static class Frames
         // A resize drag's frames, each presented on the synchronous resize path without waiting on the swap chain's object, and
         // told to the loop's scheduler by the window core's WindowFrames: the object keeps a signal for each, up to 40 on the
         // measuring machine (PR #680's review), and the frames after them must not fall a refresh behind or stall.
+        var coreResizes = new List<double>(resizes + resizesLate);
         for (int i = 0; i < resizes && treeScene is not null; i++)
         {
-            Resize(treeScene, hostResize);
+            Resize(treeScene, hostResize, coreResizes);
         }
 
         var build = new List<double>(frames);
@@ -98,7 +100,7 @@ internal static class Frames
             {
                 for (int i = 0; i < lateResizes; i++)
                 {
-                    Resize(treeScene, hostResize);
+                    Resize(treeScene, hostResize, coreResizes);
                 }
 
                 lateResizes = 0;
@@ -203,6 +205,15 @@ internal static class Frames
             );
         }
 
+        // Each move of --hover changes the hover from one target to the other (bench.mdc, a scene checks each input): main aimed at
+        // boxes 0 and 1, and at 798 x 599 half of the moves hovered box 674, which covers box 1's middle (Issue #947).
+        if (hover && treeScene is not null && (treeScene.HoverMisses > 0 || treeScene.HoverOnOtherBox > 0))
+        {
+            throw new InvalidOperationException(
+                $"--hover: {treeScene.HoverMisses} moves left the box under the point unhovered and {treeScene.HoverOnOtherBox} hovered a box other than the target (box {treeScene.HoverOtherBoxIndex})."
+            );
+        }
+
         // Read before the clock goes back to the timer, which forgets the period.
         double derivedPeriod = Win32MessageLoop.Frames.DerivedPeriodMilliseconds;
         (long lateWakes, double latestWake) = Win32MessageLoop.Frames.LateWakes;
@@ -297,6 +308,7 @@ internal static class Frames
                 report.Number("hover_misses", treeScene.HoverMisses);
                 report.Number("hover_on_other_box", treeScene.HoverOnOtherBox);
                 report.Number("hover_other_box_index", treeScene.HoverOtherBoxIndex);
+                report.Text("hover_targets", $"{treeScene.HoverTargets[0]},{treeScene.HoverTargets[1]}");
 
                 // The size the boxes' places wrap in (TreeScene.Update), which decides which box lies over a target.
                 report.Number("layout_width", (int)(scene.Renderer.Width / scene.Window.ScaleFactor));
@@ -304,16 +316,31 @@ internal static class Frames
             }
         }
 
+        // The direct path's resizes from the window core's Resize to the Draw, the stage that wm-size times as
+        // core_resize_to_draw_ms after the swap chain's resize (Issue #947).
+        if (hostResize is null && coreResizes.Count > 0)
+        {
+            report.Series("core_resize_to_draw_ms", coreResizes);
+        }
+
         hostResize?.Write(report);
         return 0;
     }
 
-    // One resize on the synchronous resize path: through the host's WM_SIZE for `wm-size`, or the window core's Resize.
-    private static void Resize(TreeScene treeScene, HostResize? hostResize)
+    // One resize on the synchronous resize path: through the host's WM_SIZE for `wm-size`, or the window core's Resize, whose time
+    // to the Draw goes to coreResizes.
+    private static void Resize(TreeScene treeScene, HostResize? hostResize, List<double> coreResizes)
     {
         if (hostResize is null)
         {
+            long start = Stopwatch.GetTimestamp();
             treeScene.PresentOnResizePath();
+            if (treeScene.Target.DrawStart < start)
+            {
+                throw new InvalidOperationException("A resize on the window core's Resize drew nothing.");
+            }
+
+            coreResizes.Add(Stopwatch.GetElapsedTime(start, treeScene.Target.DrawStart).TotalMilliseconds);
         }
         else
         {
