@@ -1,4 +1,5 @@
 using System.Collections.Immutable;
+using XylemUI.RecordTextSwitches.Core;
 
 namespace XylemUI;
 
@@ -7,6 +8,18 @@ namespace XylemUI;
 /// </summary>
 internal abstract record LayoutAlgorithm
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "LayoutAlgorithm";
+        }
+
+        var text = RecordText.Begin(GetType().Name);
+        return RecordText.End(text, PrintMembers(text));
+    }
+
     private LayoutAlgorithm() { }
 
     // The two writes below are virtual, and each container type answers for itself, so that NativeAOT keeps a container's code
@@ -36,6 +49,18 @@ internal abstract record LayoutAlgorithm
     /// <param name="Props">The block's alignment of its children.</param>
     public sealed record Block(BlockProps Props) : LayoutAlgorithm
     {
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            if (!RecordText.IsEnabled)
+            {
+                return "Block";
+            }
+
+            var text = RecordText.Begin("Block");
+            return RecordText.End(text, PrintMembers(text));
+        }
+
         /// <summary>
         /// Gets a block with CSS's initial values.
         /// </summary>
@@ -48,6 +73,18 @@ internal abstract record LayoutAlgorithm
     /// <param name="Props">The container's flex properties.</param>
     public sealed record Flex(FlexProps Props) : LayoutAlgorithm
     {
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            if (!RecordText.IsEnabled)
+            {
+                return "Flex";
+            }
+
+            var text = RecordText.Begin("Flex");
+            return RecordText.End(text, PrintMembers(text));
+        }
+
         /// <summary>
         /// Gets a flex row with CSS's initial values.
         /// </summary>
@@ -76,6 +113,18 @@ internal abstract record LayoutAlgorithm
     public sealed record Grid(GridProps Props) : LayoutAlgorithm
     {
         /// <inheritdoc/>
+        public override string ToString()
+        {
+            if (!RecordText.IsEnabled)
+            {
+                return "Grid";
+            }
+
+            var text = RecordText.Begin("Grid");
+            return RecordText.End(text, PrintMembers(text));
+        }
+
+        /// <inheritdoc/>
         internal override LayoutAlgorithm WithGap(LengthPercentage gap) => new Grid(Props with { RowGap = gap, ColumnGap = gap });
 
         /// <inheritdoc/>
@@ -95,6 +144,18 @@ internal abstract record LayoutAlgorithm
     public sealed record Virtual(VirtualProps Props) : LayoutAlgorithm
     {
         /// <inheritdoc/>
+        public override string ToString()
+        {
+            if (!RecordText.IsEnabled)
+            {
+                return "Virtual";
+            }
+
+            var text = RecordText.Begin("Virtual");
+            return RecordText.End(text, PrintMembers(text));
+        }
+
+        /// <inheritdoc/>
         internal override LayoutAlgorithm WithGap(LengthPercentage gap) => new Virtual(Props with { Gap = gap });
     }
 }
@@ -104,6 +165,18 @@ internal abstract record LayoutAlgorithm
 /// </summary>
 internal readonly record struct FlexProps
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "FlexProps";
+        }
+
+        var text = RecordText.Begin("FlexProps");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Gets the main axis.
     /// </summary>
@@ -146,6 +219,18 @@ internal readonly record struct FlexProps
 /// </summary>
 internal readonly record struct GridProps
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "GridProps";
+        }
+
+        var text = RecordText.Begin("GridProps");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Gets the explicit grid's columns (<c>grid-template-columns</c>); empty for none.
     /// </summary>
@@ -210,13 +295,38 @@ internal readonly record struct GridProps
 /// </summary>
 /// <param name="Start">The start line.</param>
 /// <param name="End">The end line.</param>
-internal readonly record struct GridPlacement(GridLine Start, GridLine End);
+internal readonly record struct GridPlacement(GridLine Start, GridLine End)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "GridPlacement";
+        }
+
+        var text = RecordText.Begin("GridPlacement");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}
 
 /// <summary>
 /// The properties of a block container (design §3.2, CSS Box Alignment §5 and §6), with CSS's initial values by default.
 /// </summary>
 internal readonly record struct BlockProps
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "BlockProps";
+        }
+
+        var text = RecordText.Begin("BlockProps");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Gets where the children go along the width, unless a child's <see cref="LayoutStyle.JustifySelf"/> says otherwise.
     /// </summary>
@@ -233,6 +343,18 @@ internal readonly record struct BlockProps
 /// </summary>
 internal readonly record struct VirtualProps
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "VirtualProps";
+        }
+
+        var text = RecordText.Begin("VirtualProps");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Gets a value indicating whether the rows go along the horizontal axis; along the vertical one otherwise.
     /// </summary>

@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.InteropServices;
+using XylemUI.RecordTextSwitches.Text;
 
 namespace XylemUI.Text;
 
@@ -145,5 +146,18 @@ internal sealed class BitmapScaler
         _taps[count++] = new Tap(index, weight);
     }
 
-    private readonly record struct Tap(int Index, float Weight);
+    private readonly record struct Tap(int Index, float Weight)
+    {
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            if (!RecordText.IsEnabled)
+            {
+                return "Tap";
+            }
+
+            var text = RecordText.Begin("Tap");
+            return RecordText.End(text, PrintMembers(text));
+        }
+    }
 }

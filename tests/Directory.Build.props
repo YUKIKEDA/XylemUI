@@ -11,6 +11,19 @@
     <Using Include="XylemUI.TestSupport" />
     <Using Include="XylemUI.Testing" />
   </ItemGroup>
+  <!-- The check of the records' text (design §0.1, "record の文字"), which the test project of each shipped assembly calls on its
+       assembly. It reads the assemblies by reflection, which a project under src/, IsAotCompatible, may not. -->
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)Shared/RecordTextChecks.cs" Link="RecordTextChecks.cs" />
+  </ItemGroup>
+  <!-- The collection those checks run in, for the test projects of the seven shipped assemblies only: each has a test in it, and
+       xUnit reports a collection definition no test uses (xUnit1073). -->
+  <PropertyGroup>
+    <XylemUIRecordTextTests>;XylemUI.Core.Tests;XylemUI.Text.Tests;XylemUI.Imaging.Tests;XylemUI.Primitives.Tests;XylemUI.Desktop.Tests;XylemUI.Platform.Windows.Tests;XylemUI.Theme.Fluent.Tests;</XylemUIRecordTextTests>
+  </PropertyGroup>
+  <ItemGroup Condition="$(XylemUIRecordTextTests.Contains(';$(MSBuildProjectName);'))">
+    <Compile Include="$(MSBuildThisFileDirectory)Shared/RecordTextGroup.cs" Link="RecordTextGroup.cs" />
+  </ItemGroup>
   <!-- The package imports it in an app's test project; the repository's import it here (the goldens' folder, design §12.3). -->
   <Import Project="$(MSBuildThisFileDirectory)../src/XylemUI.Testing/build/XylemUI.Testing.targets" />
 </Project>

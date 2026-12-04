@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using XylemUI.RecordTextSwitches.Core;
 
 namespace XylemUI;
 
@@ -187,5 +188,18 @@ public sealed class UiDispatcher : IUiDispatcher
         SendOrPostCallback? Callback,
         object? State,
         bool Batched
-    );
+    )
+    {
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            if (!RecordText.IsEnabled)
+            {
+                return "WorkItem";
+            }
+
+            var text = RecordText.Begin("WorkItem");
+            return RecordText.End(text, PrintMembers(text));
+        }
+    }
 }

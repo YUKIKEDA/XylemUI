@@ -1,4 +1,5 @@
 using System.Numerics;
+using XylemUI.RecordTextSwitches.Core;
 
 namespace XylemUI;
 
@@ -119,6 +120,18 @@ public readonly record struct PopupPlacement(
     Rect? AnchorRect = null
 )
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "PopupPlacement";
+        }
+
+        var text = RecordText.Begin("PopupPlacement");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Gets the placement below the anchor, from its left edge: the default of a popup and of a menu.
     /// </summary>

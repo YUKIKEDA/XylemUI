@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.Primitives;
+
 namespace XylemUI.Primitives;
 
 /// <summary>
@@ -6,6 +8,18 @@ namespace XylemUI.Primitives;
 /// </summary>
 public sealed record TextFieldOptions
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "TextFieldOptions";
+        }
+
+        var text = RecordText.Begin("TextFieldOptions");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Gets a value indicating whether the field holds many lines: it wraps them and scrolls down, and Enter breaks a line. A field of
     /// one line scrolls sideways and keeps a pasted text's first line. <see langword="false"/> by default.

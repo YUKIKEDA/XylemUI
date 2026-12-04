@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.Core;
+
 namespace XylemUI;
 
 /// <summary>
@@ -5,4 +7,17 @@ namespace XylemUI;
 /// </summary>
 /// <param name="Run">The cleanup.</param>
 /// <param name="Older">The cleanup registered before this one in the same scope.</param>
-internal readonly record struct CleanupEntry(Action Run, Handle<CleanupEntry> Older);
+internal readonly record struct CleanupEntry(Action Run, Handle<CleanupEntry> Older)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "CleanupEntry";
+        }
+
+        var text = RecordText.Begin("CleanupEntry");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}

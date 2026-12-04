@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.Core;
+
 namespace XylemUI;
 
 /// <summary>
@@ -95,5 +97,18 @@ public sealed class AccessibleChildren
     /// <param name="Bounds">The node's box, in the coordinates of the node that draws.</param>
     /// <param name="Info">What the node is to assistive technology.</param>
     /// <param name="Parent">The index of the node that holds it, or -1 for the node that draws.</param>
-    internal readonly record struct Entry(int Key, Rect Bounds, AccessibilityInfo Info, int Parent);
+    internal readonly record struct Entry(int Key, Rect Bounds, AccessibilityInfo Info, int Parent)
+    {
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            if (!RecordText.IsEnabled)
+            {
+                return "Entry";
+            }
+
+            var text = RecordText.Begin("Entry");
+            return RecordText.End(text, PrintMembers(text));
+        }
+    }
 }

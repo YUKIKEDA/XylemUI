@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.Core;
+
 namespace XylemUI;
 
 /// <summary>
@@ -23,9 +25,15 @@ public readonly record struct HighContrastColors(
     Color ButtonText
 )
 {
-    /// <summary>
-    /// Returns the type's name, not its values (design §13.2, "値の型の文字列").
-    /// </summary>
-    /// <returns><c>HighContrastColors</c>.</returns>
-    public override string ToString() => nameof(HighContrastColors);
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "HighContrastColors";
+        }
+
+        var text = RecordText.Begin("HighContrastColors");
+        return RecordText.End(text, PrintMembers(text));
+    }
 }

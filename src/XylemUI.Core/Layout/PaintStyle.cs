@@ -1,4 +1,5 @@
 using System.Numerics;
+using XylemUI.RecordTextSwitches.Core;
 
 namespace XylemUI;
 
@@ -8,6 +9,18 @@ namespace XylemUI;
 /// </summary>
 public readonly record struct PaintStyle
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "PaintStyle";
+        }
+
+        var text = RecordText.Begin("PaintStyle");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Gets the background; <see langword="null"/> keeps the one below.
     /// </summary>

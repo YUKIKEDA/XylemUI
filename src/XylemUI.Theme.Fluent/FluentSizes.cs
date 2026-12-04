@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.ThemeFluent;
+
 namespace XylemUI.Theme.Fluent;
 
 /// <summary>
@@ -18,9 +20,15 @@ public sealed record FluentSizes
     /// </summary>
     internal static FluentSizes Standard { get; } = new() { StrokeWidths = FluentStrokeWidths.Standard };
 
-    /// <summary>
-    /// Returns the type's name, not its values (design §13.2, "値の型の文字列").
-    /// </summary>
-    /// <returns><c>FluentSizes</c>.</returns>
-    public override string ToString() => nameof(FluentSizes);
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "FluentSizes";
+        }
+
+        var text = RecordText.Begin("FluentSizes");
+        return RecordText.End(text, PrintMembers(text));
+    }
 }

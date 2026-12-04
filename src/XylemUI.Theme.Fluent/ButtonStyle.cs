@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.ThemeFluent;
+
 namespace XylemUI.Theme.Fluent;
 
 /// <summary>
@@ -42,9 +44,15 @@ public sealed record ButtonStyle
     /// </summary>
     public PaintStyle? Disabled { get; init; }
 
-    /// <summary>
-    /// Returns the type's name, not its values (design §13.2, "値の型の文字列").
-    /// </summary>
-    /// <returns><c>ButtonStyle</c>.</returns>
-    public override string ToString() => nameof(ButtonStyle);
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "ButtonStyle";
+        }
+
+        var text = RecordText.Begin("ButtonStyle");
+        return RecordText.End(text, PrintMembers(text));
+    }
 }

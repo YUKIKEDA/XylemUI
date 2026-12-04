@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Text;
+using XylemUI.RecordTextSwitches.Primitives;
 using static XylemUI.Elements;
 using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
@@ -304,6 +305,18 @@ public static partial class Primitive
     // action takes the focus.
     private sealed record AccessKeyTarget(NodeHandle Node, NodeHandle FocusNode, Action<WindowInput, NodeHandle, TimeSpan>? Action)
     {
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            if (!RecordText.IsEnabled)
+            {
+                return "AccessKeyTarget";
+            }
+
+            var text = RecordText.Begin("AccessKeyTarget");
+            return RecordText.End(text, PrintMembers(text));
+        }
+
         public void Invoke(WindowInput input, TimeSpan timestamp)
         {
             if (Action is { } action)

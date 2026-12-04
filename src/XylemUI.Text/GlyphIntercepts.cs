@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using XylemUI.RecordTextSwitches.Text;
 using XylemUI.Text.Interop;
 
 namespace XylemUI.Text;
@@ -310,7 +311,20 @@ internal sealed unsafe class GlyphIntercepts
     }
 
     // A band and where an outline crosses it; left > right when it does not.
-    private readonly record struct Band(float Top, float Bottom, float Left, float Right);
+    private readonly record struct Band(float Top, float Bottom, float Left, float Right)
+    {
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            if (!RecordText.IsEnabled)
+            {
+                return "Band";
+            }
+
+            var text = RecordText.Begin("Band");
+            return RecordText.End(text, PrintMembers(text));
+        }
+    }
 
     private sealed class Outline
     {

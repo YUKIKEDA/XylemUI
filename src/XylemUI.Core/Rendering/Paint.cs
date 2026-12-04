@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.Core;
+
 namespace XylemUI;
 
 /// <summary>
@@ -7,6 +9,18 @@ namespace XylemUI;
 /// <param name="Gradient">The gradient, or <see langword="null"/> for the solid color.</param>
 public readonly record struct Paint(Color Color, GradientBrush? Gradient = null)
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "Paint";
+        }
+
+        var text = RecordText.Begin("Paint");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Returns the paint of a solid color.
     /// </summary>

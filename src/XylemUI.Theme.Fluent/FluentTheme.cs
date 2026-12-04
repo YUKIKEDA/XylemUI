@@ -1,4 +1,5 @@
 using System.Runtime.CompilerServices;
+using XylemUI.RecordTextSwitches.ThemeFluent;
 
 namespace XylemUI.Theme.Fluent;
 
@@ -191,11 +192,17 @@ public sealed record FluentTheme
         return Current.Provide(theme, body);
     }
 
-    /// <summary>
-    /// Returns the type's name, not its values (design §13.2, "値の型の文字列").
-    /// </summary>
-    /// <returns><c>FluentTheme</c>.</returns>
-    public override string ToString() => nameof(FluentTheme);
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "FluentTheme";
+        }
+
+        var text = RecordText.Begin("FluentTheme");
+        return RecordText.End(text, PrintMembers(text));
+    }
 
     /// <summary>
     /// Returns the theme a part of Theme.Fluent follows: the nearest one provided (design §13.2, "テーマの鍵"). A part calls it once,

@@ -1,4 +1,5 @@
 using System.Numerics;
+using XylemUI.RecordTextSwitches.Core;
 
 namespace XylemUI;
 
@@ -19,4 +20,17 @@ namespace XylemUI;
 /// fewer groups, those around the group: it applies them once to the layer as it composites it, as they clip the group's children
 /// as one.
 /// </param>
-public readonly record struct ClipCommand(Matrix3x2 Inverse, float X, float Y, float Width, float Height, CornerRadii Radii, float Scale, int Groups);
+public readonly record struct ClipCommand(Matrix3x2 Inverse, float X, float Y, float Width, float Height, CornerRadii Radii, float Scale, int Groups)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "ClipCommand";
+        }
+
+        var text = RecordText.Begin("ClipCommand");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}

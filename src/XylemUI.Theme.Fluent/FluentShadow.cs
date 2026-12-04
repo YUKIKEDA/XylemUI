@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.ThemeFluent;
+
 namespace XylemUI.Theme.Fluent;
 
 /// <summary>
@@ -8,9 +10,15 @@ namespace XylemUI.Theme.Fluent;
 /// <param name="Key">The shadow offset downward.</param>
 public readonly record struct FluentShadow(BoxShadow Ambient, BoxShadow Key)
 {
-    /// <summary>
-    /// Returns the type's name, not its values (design §13.2, "値の型の文字列").
-    /// </summary>
-    /// <returns><c>FluentShadow</c>.</returns>
-    public override string ToString() => nameof(FluentShadow);
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "FluentShadow";
+        }
+
+        var text = RecordText.Begin("FluentShadow");
+        return RecordText.End(text, PrintMembers(text));
+    }
 }

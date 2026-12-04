@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Runtime.CompilerServices;
+using XylemUI.RecordTextSwitches.Primitives;
 using static XylemUI.Elements;
 using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
@@ -10,6 +11,18 @@ namespace XylemUI.Primitives;
 /// </summary>
 public sealed record TooltipOptions
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "TooltipOptions";
+        }
+
+        var text = RecordText.Begin("TooltipOptions");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Gets how long the pointer stays over the anchor before the tooltip shows; 400 ms by default, Windows' hover time. 0 shows it at
     /// once, as Flutter's tooltip does.

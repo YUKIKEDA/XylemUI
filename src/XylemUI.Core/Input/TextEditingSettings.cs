@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.Core;
+
 namespace XylemUI;
 
 /// <summary>
@@ -24,6 +26,18 @@ internal readonly record struct TextEditingSettings(
     int DragHeight = 4
 )
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "TextEditingSettings";
+        }
+
+        var text = RecordText.Begin("TextEditingSettings");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Gets the values of a tree no host has set: Windows' defaults (a blink of 530 ms, a caret 1 wide) and the selection's colors of
     /// Windows 11's default theme.

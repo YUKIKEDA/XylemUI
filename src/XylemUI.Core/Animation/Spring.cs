@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.Core;
+
 namespace XylemUI;
 
 /// <summary>
@@ -9,6 +11,18 @@ namespace XylemUI;
 /// <param name="Mass">The mass it moves; above 0.</param>
 public readonly record struct Spring(float Stiffness, float Damping, float Mass = 1)
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "Spring";
+        }
+
+        var text = RecordText.Begin("Spring");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Gets a spring that settles without overshooting in about a third of a second: critically damped, stiffness 300, mass 1
     /// (damping 2√300).

@@ -1,5 +1,6 @@
 using System.Numerics;
 using System.Text;
+using XylemUI.RecordTextSwitches.Primitives;
 using static XylemUI.Elements;
 using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
@@ -10,6 +11,18 @@ namespace XylemUI.Primitives;
 /// </summary>
 public sealed record MenuOptions
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "MenuOptions";
+        }
+
+        var text = RecordText.Begin("MenuOptions");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Gets where the menu goes against its anchor; below it from the left edge by default.
     /// </summary>

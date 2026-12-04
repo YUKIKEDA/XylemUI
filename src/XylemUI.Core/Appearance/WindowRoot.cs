@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.Core;
+
 namespace XylemUI;
 
 /// <summary>
@@ -76,5 +78,18 @@ public static class WindowRoot
         }
     }
 
-    private sealed record State(Func<Func<Element>, Element>? Wrapper, bool Read);
+    private sealed record State(Func<Func<Element>, Element>? Wrapper, bool Read)
+    {
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            if (!RecordText.IsEnabled)
+            {
+                return "State";
+            }
+
+            var text = RecordText.Begin("State");
+            return RecordText.End(text, PrintMembers(text));
+        }
+    }
 }

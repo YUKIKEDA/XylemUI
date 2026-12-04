@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.Text;
+
 namespace XylemUI.Text;
 
 /// <summary>
@@ -8,4 +10,17 @@ namespace XylemUI.Text;
 /// <param name="XAdvance">How far the pen moves after the glyph.</param>
 /// <param name="XOffset">The horizontal shift of the glyph from the pen.</param>
 /// <param name="YOffset">The vertical shift of the glyph from the pen, up positive.</param>
-public readonly record struct ShapedGlyph(uint GlyphId, int Cluster, int XAdvance, int XOffset, int YOffset);
+public readonly record struct ShapedGlyph(uint GlyphId, int Cluster, int XAdvance, int XOffset, int YOffset)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "ShapedGlyph";
+        }
+
+        var text = RecordText.Begin("ShapedGlyph");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}

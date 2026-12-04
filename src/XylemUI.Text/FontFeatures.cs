@@ -1,3 +1,5 @@
+using XylemUI.RecordTextSwitches.Text;
+
 namespace XylemUI.Text;
 
 /// <summary>
@@ -8,6 +10,18 @@ namespace XylemUI.Text;
 /// <param name="Value">The value: 0 turns the feature off, 1 on, and a larger value picks an alternate.</param>
 public readonly record struct FontFeature(uint Tag, uint Value)
 {
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "FontFeature";
+        }
+
+        var text = RecordText.Begin("FontFeature");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
     /// <summary>
     /// Makes a feature from its tag's letters.
     /// </summary>
