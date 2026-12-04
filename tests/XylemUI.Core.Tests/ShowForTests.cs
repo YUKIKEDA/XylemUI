@@ -34,11 +34,13 @@ public sealed class ShowForTests(UiThreadFixture ui)
             var when = Signal.Create(true);
             int renders = 0;
             Element column = default;
-            scene.Mount(() => column = Column(Box(), Show(when, () =>
-                    {
-                        renders++;
-                        return Box().Height(10);
-                    }), Box()));
+            Element Shown()
+            {
+                renders++;
+                return Box().Height(10);
+            }
+
+            scene.Mount(() => column = Column(Box(), Show(when, Shown), Box()));
 
             NodeHandle first = scene.ChildrenOf(column.Node)[1];
             when.Set(false);
