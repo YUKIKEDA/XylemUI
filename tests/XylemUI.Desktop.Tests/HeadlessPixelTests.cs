@@ -328,6 +328,42 @@ public sealed class HeadlessPixelTests
     }
 
     /// <summary>
+    /// The point that the startup measurement of the todo list reads (<c>XylemUI.E2E app-startup --at-logical 282,52</c>) is in the
+    /// Add button's background, away from its text and its corners, at every scale from 100 % to 200 % (row M1c, Issue #947).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The todo list in a headless app of 420 x 360 on WARP, at the scales 1, 1.25, 1.5, 1.75, and 2.
+    ///
+    /// Steps:
+    /// - At each scale, read the Add button's rectangle, and the pixel at the physical pixel that holds the logical point (282, 52)
+    ///   (each coordinate times the scale, rounded down, as the measurement's <c>DisplayWatch.PhysicalPoint</c> does).
+    ///
+    /// Expected:
+    /// - The point is at least 4 logical pixels inside the button's left, top, and bottom edges (its corner radius is 4), left of
+    ///   its text, and the pixel is <c>TodoApp.ButtonBackground</c> at every scale.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Todo_StartupMarkerPoint_IsInTheAddButtonAtEveryScale()
+    {
+        const int X = 282;
+        const int Y = 52;
+        foreach (float scale in new[] { 1, 1.25f, 1.5f, 1.75f, 2 })
+        {
+            await using HeadlessApp app = await HeadlessApp.StartAsync(TodoApp.Todo, Options(420, 360) with { Scale = scale });
+            Element text = app.Find("Add");
+            NodeHandle button = app.Tree.Nodes.GetRef(text.Node).Parent;
+            Rect box = AbsoluteRect(app.Tree, button);
+            Rect label = AbsoluteRect(app.Tree, text.Node);
+
+            Assert.InRange(X, box.X + 4, label.X - 1);
+            Assert.InRange(Y, box.Y + 4, box.Y + box.Height - 4);
+            Assert.Equal(TodoApp.ButtonBackground, Pixel(app, ((int)(X * scale), (int)(Y * scale))));
+        }
+    }
+
+    /// <summary>
     /// The todo field's context menu is drawn over the window at the pointer, with its panel's background, and matches its golden
     /// (row P02d, design §7.3, "Checks").
     /// </summary>
@@ -746,6 +782,19 @@ public sealed class HeadlessPixelTests
     {
         Color[] frame = app.Capture(out int width, out _);
         return frame[(point.Y * width) + point.X];
+    }
+
+    // A node's rectangle in the window, in logical pixels: its own rectangle moved by its ancestors' positions.
+    private static Rect AbsoluteRect(UiTree tree, NodeHandle node)
+    {
+        Rect rect = tree.GetRect(node);
+        for (NodeHandle parent = tree.Nodes.GetRef(node).Parent; !parent.IsNone; parent = tree.Nodes.GetRef(parent).Parent)
+        {
+            Rect outer = tree.GetRect(parent);
+            rect = new Rect(rect.X + outer.X, rect.Y + outer.Y, rect.Width, rect.Height);
+        }
+
+        return rect;
     }
 
     // A point 3 logical pixels into a button from its left, at its middle height: away from its text.

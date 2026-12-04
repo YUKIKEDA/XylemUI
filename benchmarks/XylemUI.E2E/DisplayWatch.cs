@@ -22,8 +22,11 @@ internal static unsafe class DisplayWatch
         LaunchToMarkerOnScreen(app, arguments, out process, out _, output: MonitorChoice.Device);
 
     // The same, also giving the performance counter of that present. The marker is read at (x, y) of the client area, in physical
-    // pixels: (20, 20), inside the scene's marker, unless another app's marker is elsewhere (app-startup). `output` names the
-    // output to duplicate (\\.\DISPLAYn); null takes the adapter's first output, where Windows opens an app it does not place.
+    // pixels: (20, 20), inside the scene's marker, unless another app's marker is elsewhere (app-startup). With `logical`, (x, y)
+    // is in logical pixels and is read at the physical pixel that holds it at the window's DPI (GetDpiForWindow, read with each
+    // desktop image, since the window can move to a monitor of another scale): a point inside a control that is not at the
+    // client area's corner moves with the scale (row M1c). `output` names the output to duplicate (\\.\DISPLAYn); null takes the
+    // adapter's first output, where Windows opens an app it does not place.
     public static double? LaunchToMarkerOnScreen(
         string app,
         string arguments,
@@ -31,7 +34,8 @@ internal static unsafe class DisplayWatch
         out long presentQpc,
         int x = 20,
         int y = 20,
-        string? output = null
+        string? output = null,
+        bool logical = false
     )
     {
         presentQpc = 0;
@@ -95,7 +99,7 @@ internal static unsafe class DisplayWatch
                             continue;
                         }
 
-                        var point = new POINT { x = x, y = y };
+                        var point = logical ? PhysicalPoint(x, y, GetDpiForWindow(window)) : new POINT { x = x, y = y };
                         _ = ClientToScreen(window, &point);
 
                         // The desktop image is the duplicated output's; a window outside it would never show the marker.
@@ -222,6 +226,9 @@ internal static unsafe class DisplayWatch
         _ = dxgiDevice->Release();
         return duplication;
     }
+
+    // The physical pixel that holds the logical point (x, y) at `dpi` (96 is 100 %).
+    internal static POINT PhysicalPoint(int x, int y, uint dpi) => new() { x = (int)(x * dpi / 96), y = (int)(y * dpi / 96) };
 
     private static void ThrowIfFailed(HRESULT result)
     {
