@@ -369,6 +369,24 @@ pwsh -NoProfile -File benchmarks/XylemUI.E2E/scene-runs.ps1 -Exe <dir>\XylemUI.E
 - **確かめた順:** この表の前に、場面を直しながら 3 回（24 回ずつ）流した。1 組目は、生成したメンバーの 9 つの場合に 336 バイトの確保があった。組ごとにデリゲートを作っていたためで（48 バイト × 7 組）、窓の外で 1 度だけ作ると 0 になった。また、2 回目の実行の間に `VBCSCompiler` が 33.7 CPU 秒を使った。3 組目は隣の論理プロセッサの空き時間も読んだが、2,520 組のうち 1,258 組で割合が負になり、使えないので外した。どの組でも、4 つの選択がそろって 2% を超えて遅い回は無かった。
 - 各回の出力は `lc3-messages/messages-offset.jsonl` にある。
 
+### 数値と日付の書式（行 LC3 の実装の 3 つ目）
+
+2026-12-05、同じ機械、NativeAOT の Release（コミット `b2ec174e`）。場面は `messages-format`（`benchmarks/XylemUI.E2E/MessagesFormatCost.cs`）で、生成したメッセージの書き手の版と、同じ書式を同じ書き手に直接書く呼び出しを、1 つのプロセスで順に呼ぶ。辞書は `l10n-formats/formats_en.arb` の `BenchFormats` で、書式の無い `int`（`number`）、`num` の通貨 EUR（`currency`）、`DateTime` の `yMd+jm`（`date`）である。`_direct` は、`LocaleData.DecimalFormat`、`NumberFormatter.Currency(En, "EUR")`、`DateFormatter.FromSkeletons(En, "yMd", "jm", false)` を場面の外で 1 度作り、`writer.Write(format.Of(value))` で書く。
+
+- **流し方:** `benchmarks/compare/messages-format.ps1` で 12 回。論理プロセッサ 2、優先度 high。1 回は、どの場合も 200 万回の呼び出しを 7 組。前の負荷は 0〜23%、走っている間にほかのプロセスが使ったのは、1 つあたり最大 1.39 CPU 秒だった。この PR のほかのビルドと変異の実行は、その間止めていた。
+- 表は 1 回の呼び出しの ns。中央値は 12 回の中央値（各回は 7 組の中央値）の中央値、組の幅は 84 組の最小と最大である。
+
+| 場合 | メッセージ: 中央値（回の幅） | 組の幅 | 直接: 中央値（回の幅） | 組の幅 |
+| --- | --- | --- | --- | --- |
+| `number` | 66.3（64.3〜69.2） | 61.9〜72.0 | 64.6（61.5〜67.8） | 61.0〜70.0 |
+| `currency` | 81.2（77.7〜84.3） | 77.0〜90.5 | 79.2（77.5〜85.8） | 77.1〜87.9 |
+| `date` | 83.0（76.5〜87.7） | 76.4〜91.9 | 81.0（78.0〜86.9） | 75.7〜96.1 |
+
+- **メッセージが足す分:** 3 つとも、メッセージと直接の回の幅が重なる。中央値の差は 1.7〜2.0 ns で、回の幅（3〜11 ns）より小さい。差の元は分けていないので、これをメッセージが足す分の値とは言わない。
+- **確保:** どの場合も 0 バイト、コレクション 0 回だった。テストの `MessageFormatsTests.WriterForm_OfFormats_AllocatesNothing` も、数値・通貨・短縮・日付・つないだ書式・時間帯・24 時間表示の書き手の版が確保しないことを確かめる。
+- **実行ファイルの大きさ:** `XylemUI.E2E.exe` は、main（`f6e8ee5c`）の 8,776,192 バイトから 8,795,648 バイトへ、19,456 バイト増えた。ILC のマップファイルを main と比べると、生成した辞書 `BenchFormats`（194 個の節）が 8,059 バイト、場面 `MessagesFormatCost` が 4,260 バイトで、ほかは、`j` を持つ辞書の `ConditionalWeakTable` の入れ子などの総称の型の表（`ConstructedEEType` 1,204 バイト、`TypeGenericDictionary` 552 バイトなど）と、メタデータとハッシュの表である。
+- 各回の出力は `lc3-messages/messages-format.jsonl` にある。
+
 ## 読み取り
 
 設計書の条件（推奨、オーナーの確認待ち）に照らした読みである。
