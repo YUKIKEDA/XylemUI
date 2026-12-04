@@ -170,24 +170,23 @@ internal static class ArbReader
                 }
 
                 string? type = null;
-                string? format = null;
                 foreach (JsonMember property in fields.Members)
                 {
-                    switch (property.Key)
+                    if (property.Key == "type")
                     {
-                        case "type":
-                            if (property.Value is not JsonStringNode typeName)
-                            {
-                                failed = Shape(path, text, property.Value, "the type of the placeholder '" + placeholder.Key + "' is not a string");
-                                return null;
-                            }
+                        if (property.Value is not JsonStringNode typeName)
+                        {
+                            failed = Shape(path, text, property.Value, "the type of the placeholder '" + placeholder.Key + "' is not a string");
+                            return null;
+                        }
 
-                            type = typeName.Value;
-                            break;
-                        case "format" or "optionalParameters" or "isCustomDateFormat":
-                            format ??= property.Key;
-                            break;
+                        type = typeName.Value;
                     }
+                }
+
+                if (!ReadFormat(path, text, placeholder, fields, out ArbFormat? format, out failed))
+                {
+                    return null;
                 }
 
                 placeholders.Add(
@@ -212,6 +211,112 @@ internal static class ArbReader
 
         return new ArbMetadata(key, description, new EquatableArray<ArbPlaceholder>(placeholders.ToImmutable()));
     }
+
+    // The format of a placeholder (design §4.11, "書式の指定"): Flutter's format, optionalParameters, and isCustomDateFormat. Their
+    // shapes are Flutter's: a string, an object of strings and numbers, and a boolean or the string "true" or "false". Which names
+    // and values the generator can write is checked where the placeholder's type is known.
+    private static bool ReadFormat(
+        string path,
+        SourceText text,
+        JsonMember placeholder,
+        JsonObjectNode fields,
+        out ArbFormat? format,
+        out ArbFile? failed
+    )
+    {
+        format = null;
+        failed = null;
+        string? name = null;
+        var options = ImmutableArray.CreateBuilder<ArbOption>();
+        bool custom = false;
+        bool any = false;
+        foreach (JsonMember property in fields.Members)
+        {
+            switch (property.Key)
+            {
+                case "format":
+                    if (property.Value is not JsonStringNode value)
+                    {
+                        failed = Shape(path, text, property.Value, "the format of the placeholder '" + placeholder.Key + "' is not a string");
+                        return false;
+                    }
+
+                    name = value.Value;
+                    any = true;
+                    break;
+                case "optionalParameters":
+                    if (property.Value is not JsonObjectNode list)
+                    {
+                        failed = Shape(
+                            path,
+                            text,
+                            property.Value,
+                            "the optionalParameters of the placeholder '" + placeholder.Key + "' are not an object"
+                        );
+                        return false;
+                    }
+
+                    foreach (JsonMember option in list.Members)
+                    {
+                        bool isString = option.Value is JsonStringNode;
+                        string optionValue = option.Value is JsonStringNode s ? s.Value : Raw(text, option.Value);
+                        if (option.Value is not (JsonStringNode or JsonLiteralNode))
+                        {
+                            failed = Shape(
+                                path,
+                                text,
+                                option.Value,
+                                "the optional parameter '" + option.Key + "' of the placeholder '" + placeholder.Key + "' is not a string or a number"
+                            );
+                            return false;
+                        }
+
+                        options.Add(
+                            new ArbOption(
+                                option.Key,
+                                isString,
+                                optionValue,
+                                Location(path, text, option.KeyStart, option.Value.Start + option.Value.Length - option.KeyStart)
+                            )
+                        );
+                    }
+
+                    any = true;
+                    break;
+                case "isCustomDateFormat":
+                    string written = property.Value is JsonStringNode said ? said.Value : Raw(text, property.Value);
+                    if (written is not ("true" or "false"))
+                    {
+                        failed = Shape(
+                            path,
+                            text,
+                            property.Value,
+                            "the isCustomDateFormat of the placeholder '" + placeholder.Key + "' is not true or false"
+                        );
+                        return false;
+                    }
+
+                    custom = written == "true";
+                    any = true;
+                    break;
+            }
+        }
+
+        if (any)
+        {
+            format = new ArbFormat(
+                name,
+                new EquatableArray<ArbOption>(options.ToImmutable()),
+                custom,
+                Location(path, text, placeholder.KeyStart, placeholder.Value.Start + placeholder.Value.Length - placeholder.KeyStart)
+            );
+        }
+
+        return true;
+    }
+
+    // The JSON text of a value as the file writes it.
+    private static string Raw(SourceText text, JsonNode node) => text.ToString(new TextSpan(node.Start, node.Length));
 
     private static ArbFile Shape(string path, SourceText text, JsonNode node, string message) =>
         ArbFile.Failed(path, message, Location(path, text, node.Start, node.Length));
@@ -668,7 +773,26 @@ internal sealed record ArbMetadata(string Key, string? Description, EquatableArr
 /// </summary>
 /// <param name="Name">The name.</param>
 /// <param name="Type">The type as the file writes it, when it has one.</param>
-/// <param name="Format">The first of <c>format</c>, <c>optionalParameters</c>, and <c>isCustomDateFormat</c> that it has; <see
-/// langword="null"/> for none.</param>
+/// <param name="Format">Its <c>format</c>, <c>optionalParameters</c>, and <c>isCustomDateFormat</c>; <see langword="null"/> when it
+/// has none of them.</param>
 /// <param name="Location">Where the placeholder is.</param>
-internal sealed record ArbPlaceholder(string Name, string? Type, string? Format, LocationInfo Location);
+internal sealed record ArbPlaceholder(string Name, string? Type, ArbFormat? Format, LocationInfo Location);
+
+/// <summary>
+/// The format a placeholder's metadata gives (design §4.11, "書式の指定"): Flutter's <c>format</c>, <c>optionalParameters</c>, and
+/// <c>isCustomDateFormat</c>.
+/// </summary>
+/// <param name="Name">The value of <c>format</c>, when the placeholder has one.</param>
+/// <param name="Options">The members of <c>optionalParameters</c>, in the file's order.</param>
+/// <param name="IsCustomDateFormat">Whether <c>isCustomDateFormat</c> is <c>true</c>.</param>
+/// <param name="Location">Where the placeholder is.</param>
+internal sealed record ArbFormat(string? Name, EquatableArray<ArbOption> Options, bool IsCustomDateFormat, LocationInfo Location);
+
+/// <summary>
+/// A member of a placeholder's <c>optionalParameters</c>.
+/// </summary>
+/// <param name="Name">The member's key.</param>
+/// <param name="IsString">Whether the value is a JSON string.</param>
+/// <param name="Value">The string's value, or the JSON text of a number, <c>true</c>, <c>false</c>, or <c>null</c>.</param>
+/// <param name="Location">Where the member is.</param>
+internal sealed record ArbOption(string Name, bool IsString, string Value, LocationInfo Location);

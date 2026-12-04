@@ -15,5 +15,16 @@
   "reach": "{n, plural, offset:-14 other {# 个}}",
   "trip": "{km, plural, offset:1 other {# km}}",
   "after": "{n, selectordinal, offset:14 other {第 # 位}}",
-  "far": "{n, selectordinal, offset:-9223372036854775808 other {第 # 位}}"
+  "far": "{n, selectordinal, offset:-9223372036854775808 other {第 # 位}}",
+  "price": "价格：{amount}",
+  "@price": {
+    "placeholders": {
+      "amount": { "format": "currency", "optionalParameters": { "name": "CNY" } }
+    }
+  },
+  "share": "完成 {ratio}",
+  "visitors": "访客 {count}",
+  "files": "{count, plural, other {{count} 个文件 (#)}}",
+  "due": "到期 {date}",
+  "since": "自 {when}"
 }

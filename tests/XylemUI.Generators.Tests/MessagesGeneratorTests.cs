@@ -460,11 +460,14 @@ public sealed class MessagesGeneratorTests
     /// <summary>
     /// XYLEM012: an ARB file that cannot be read stops its dictionary, with the place of the first error: JSON that is malformed, a
     /// key given twice, a message that is not a string, metadata or placeholders of the wrong shape, a type that is not a string, and
-    /// an <c>@@x-xylem-untranslated</c> or an <c>@@locale</c> that is not of strings.
+    /// an <c>@@x-xylem-untranslated</c> or an <c>@@locale</c> that is not of strings, and the fields of a placeholder's format in a
+    /// shape Flutter refuses.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A template app_en.arb, and the row's text as app_ja.arb.
+    /// - A template app_en.arb, and the row's text as app_ja.arb. The last five rows give a placeholder a format that is not a
+    ///   string, optionalParameters that are not an object or hold an object, and an isCustomDateFormat that is neither true nor
+    ///   false, as a number or as a string.
     ///
     /// Steps:
     /// - Run the generator.
@@ -489,6 +492,11 @@ public sealed class MessagesGeneratorTests
     [InlineData("{ \"@@x-xylem-untranslated\": [\"title\", 2] }", 0, 38)]
     [InlineData("{ \"@@locale\": 1 }", 0, 14)]
     [InlineData("[]", 0, 0)]
+    [InlineData("{ \"title\": \"a\", \"@title\": { \"placeholders\": { \"n\": { \"format\": 1 } } } }", 0, 63)]
+    [InlineData("{ \"title\": \"a\", \"@title\": { \"placeholders\": { \"n\": { \"optionalParameters\": 1 } } } }", 0, 75)]
+    [InlineData("{ \"title\": \"a\", \"@title\": { \"placeholders\": { \"n\": { \"optionalParameters\": { \"name\": {} } } } } }", 0, 85)]
+    [InlineData("{ \"title\": \"a\", \"@title\": { \"placeholders\": { \"n\": { \"isCustomDateFormat\": 1 } } } }", 0, 75)]
+    [InlineData("{ \"title\": \"a\", \"@title\": { \"placeholders\": { \"n\": { \"isCustomDateFormat\": \"yes\" } } } }", 0, 75)]
     public void Xylem012_AnUnreadableFile(string text, int line, int column)
     {
         Result result = Run(Declaration, ("app_en.arb", English), ("app_ja.arb", text));
@@ -865,12 +873,15 @@ public sealed class MessagesGeneratorTests
     }
 
     /// <summary>
-    /// XYLEM022: a placeholder with a format, which the generator reads from row LC3's third pull request, and a date or a time with
-    /// no format, which needs one.
+    /// XYLEM022: a format the generator cannot write (design §4.11, "数値の書式", "日付の書式"): intl's number formats and options
+    /// that NumberFormatter has no counterpart of, a name that is no format, an option the format does not take or a value it cannot
+    /// take, a currency with no name, isCustomDateFormat, a date or a time with no format, a skeleton that is not one of the 41, a
+    /// join with + other than a date skeleton and a time skeleton, a skeleton whose fields the type has not, and a format on a type
+    /// that takes none.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A template whose message's placeholder is the row's.
+    /// - A template whose message <c>{n}</c> has the row's placeholder.
     ///
     /// Steps:
     /// - Run the generator.
@@ -879,27 +890,492 @@ public sealed class MessagesGeneratorTests
     /// - One error XYLEM022 whose message names the condition, and no file written.
     /// </remarks>
     /// <param name="placeholder">The placeholder's metadata, as JSON.</param>
+    /// <param name="part">The part of the error's message that names the condition.</param>
     [Theory]
-    [InlineData("""{ "type": "int", "format": "compact" }""", "has a \"format\", which the generator reads from row LC3's third pull request")]
+    [InlineData("""{ "type": "num", "format": "compactCurrency" }""", "the format \"compactCurrency\", which XylemUI's NumberFormatter has no")]
+    [InlineData("""{ "type": "num", "format": "compactSimpleCurrency" }""", "the format \"compactSimpleCurrency\", which XylemUI's")]
+    [InlineData("""{ "type": "double", "format": "scientificPattern" }""", "the format \"scientificPattern\", which XylemUI's")]
     [InlineData(
-        """{ "type": "double", "optionalParameters": { "decimalDigits": 2 } }""",
-        "has a \"optionalParameters\", which the generator reads from row LC3's third pull request"
+        """{ "type": "num", "format": "currency", "optionalParameters": { "name": "USD", "symbol": "$" } }""",
+        "the optional parameter \"symbol\" of the format \"currency\", which XylemUI's NumberFormatter has no counterpart of"
     )]
-    [InlineData("""{ "type": "DateTime", "format": "yMd" }""", "has a \"format\", which the generator reads from row LC3's third pull request")]
     [InlineData(
-        """{ "type": "DateTime", "isCustomDateFormat": "true", "format": "y" }""",
-        "has a \"isCustomDateFormat\", which the generator reads from row LC3's third pull request"
+        """{ "type": "num", "format": "currency", "optionalParameters": { "name": "USD", "customPattern": "0" } }""",
+        "the optional parameter \"customPattern\" of the format \"currency\""
     )]
+    [InlineData(
+        """{ "type": "int", "format": "compact", "optionalParameters": { "explicitSign": true } }""",
+        "the optional parameter \"explicitSign\" of the format \"compact\""
+    )]
+    [InlineData(
+        """{ "type": "int", "format": "compactLong", "optionalParameters": { "explicitSign": true } }""",
+        "the optional parameter \"explicitSign\" of the format \"compactLong\""
+    )]
+    [InlineData("""{ "type": "int", "format": "decimal" }""", "the format \"decimal\", which is not one of Flutter's number formats")]
+    [InlineData("""{ "type": "int", "format": "" }""", "the format \"\", which is not one of Flutter's number formats")]
+    [InlineData(
+        """{ "type": "double", "format": "decimalPatternDigits", "optionalParameters": { "decimalDigit": 2 } }""",
+        "the optional parameter \"decimalDigit\", which the format \"decimalPatternDigits\" does not take"
+    )]
+    [InlineData(
+        """{ "type": "double", "format": "decimalPattern", "optionalParameters": { "decimalDigits": 2 } }""",
+        "the optional parameter \"decimalDigits\", which the format \"decimalPattern\" does not take"
+    )]
+    [InlineData(
+        """{ "type": "double", "format": "simpleCurrency", "optionalParameters": { "name": "USD", "symbol": "$" } }""",
+        "the optional parameter \"symbol\", which the format \"simpleCurrency\" does not take"
+    )]
+    [InlineData(
+        """{ "type": "double", "format": "currency", "optionalParameters": { "name": "USD", "locale": "en" } }""",
+        "the optional parameter \"locale\", which the format \"currency\" does not take"
+    )]
+    [InlineData(
+        """{ "type": "double", "format": "decimalPercentPattern", "optionalParameters": { "decimalDigits": "2" } }""",
+        "the decimalDigits 2, which is not a whole number from 0 to 999"
+    )]
+    [InlineData(
+        """{ "type": "double", "format": "decimalPatternDigits", "optionalParameters": { "decimalDigits": -1 } }""",
+        "the decimalDigits -1, which is not a whole number from 0 to 999"
+    )]
+    [InlineData(
+        """{ "type": "double", "format": "decimalPatternDigits", "optionalParameters": { "decimalDigits": 1000 } }""",
+        "the decimalDigits 1000, which is not a whole number from 0 to 999"
+    )]
+    [InlineData(
+        """{ "type": "double", "format": "currency", "optionalParameters": { "name": "USD", "decimalDigits": 2.0 } }""",
+        "the decimalDigits 2.0, which is not a whole number from 0 to 999"
+    )]
+    [InlineData(
+        """{ "type": "double", "format": "currency", "optionalParameters": { "name": "USD", "decimalDigits": null } }""",
+        "the decimalDigits null, which is not a whole number from 0 to 999"
+    )]
+    [InlineData(
+        """{ "type": "num", "format": "currency", "optionalParameters": { "name": "usd" } }""",
+        "the currency name usd, which is not an ISO 4217 code of three upper-case letters"
+    )]
+    [InlineData(
+        """{ "type": "num", "format": "simpleCurrency", "optionalParameters": { "name": 840 } }""",
+        "the currency name 840, which is not an ISO 4217 code"
+    )]
+    [InlineData("""{ "type": "num", "format": "currency" }""", "the format \"currency\" and no \"name\" in its optionalParameters")]
+    [InlineData(
+        """{ "type": "num", "format": "simpleCurrency", "optionalParameters": { "decimalDigits": 2 } }""",
+        "the format \"simpleCurrency\" and no \"name\" in its optionalParameters"
+    )]
+    [InlineData("""{ "type": "num", "optionalParameters": { "decimalDigits": 2 } }""", "has \"optionalParameters\" and no \"format\"")]
+    [InlineData("""{ "type": "int", "format": "yMd" }""", "has the type 'long' and the date format \"yMd\"")]
+    [InlineData("""{ "type": "int", "format": "yMd+jm" }""", "has the type 'long' and the date format \"yMd+jm\"")]
+    [InlineData("""{ "type": "DateTime", "isCustomDateFormat": "true", "format": "y" }""", "has \"isCustomDateFormat\": true, a date pattern")]
+    [InlineData("""{ "type": "DateTime", "isCustomDateFormat": true, "format": "yyyy" }""", "has \"isCustomDateFormat\": true, a date pattern")]
     [InlineData("""{ "type": "DateTime" }""", "has the type 'DateTime' and no \"format\", which a date or a time needs")]
     [InlineData("""{ "type": "DateOnly" }""", "has the type 'DateOnly' and no \"format\", which a date or a time needs")]
     [InlineData("""{ "type": "TimeOnly" }""", "has the type 'TimeOnly' and no \"format\", which a date or a time needs")]
     [InlineData("""{ "type": "DateTimeOffset" }""", "has the type 'DateTimeOffset' and no \"format\", which a date or a time needs")]
+    [InlineData("""{ "type": "DateTime", "isCustomDateFormat": false }""", "has the type 'DateTime' and no \"format\"")]
+    [InlineData(
+        """{ "type": "DateTime", "format": "yMd", "optionalParameters": { "decimalDigits": 2 } }""",
+        "has \"optionalParameters\", which no date format takes"
+    )]
+    [InlineData("""{ "type": "DateTime", "format": "yyyyMd" }""", "whose \"yyyyMd\" is not one of Flutter's 41 date skeletons")]
+    [InlineData("""{ "type": "DateTime", "format": "yMd+hm" }""", "whose \"hm\" is not one of Flutter's 41 date skeletons")]
+    [InlineData("""{ "type": "DateTime", "format": "yMd+" }""", "whose \"\" is not one of Flutter's 41 date skeletons")]
+    [InlineData("""{ "type": "DateTime", "format": "decimalPattern" }""", "has the type 'DateTime' and the number format \"decimalPattern\"")]
+    [InlineData("""{ "type": "DateTime", "format": "jm+yMd" }""", "which joins with + other than one date skeleton and one time skeleton")]
+    [InlineData("""{ "type": "DateTime", "format": "yMd+MEd" }""", "which joins with + other than one date skeleton")]
+    [InlineData("""{ "type": "DateTime", "format": "jm+Hm" }""", "which joins with + other than one date skeleton")]
+    [InlineData("""{ "type": "DateTime", "format": "yMd+jm+s" }""", "which joins with + other than one date skeleton")]
+    [InlineData("""{ "type": "DateOnly", "format": "jm" }""", "the format \"jm\", which writes a time, which a DateOnly has not")]
+    [InlineData("""{ "type": "DateOnly", "format": "yMd+Hm" }""", "the format \"yMd+Hm\", which writes a time, which a DateOnly has not")]
+    [InlineData("""{ "type": "TimeOnly", "format": "yMd" }""", "the format \"yMd\", which writes a date, which a TimeOnly has not")]
+    [InlineData("""{ "type": "TimeOnly", "format": "yMd+jm" }""", "the format \"yMd+jm\", which writes a date, which a TimeOnly has not")]
+    [InlineData("""{ "type": "TimeOnly", "format": "jz" }""", "the format \"jz\", which writes a time zone, which only a DateTimeOffset has")]
+    [InlineData("""{ "type": "DateTime", "format": "jmv" }""", "the format \"jmv\", which writes a time zone, which only a DateTimeOffset")]
+    [InlineData("""{ "type": "DateTime", "format": "yMd+jmz" }""", "the format \"yMd+jmz\", which writes a time zone")]
+    [InlineData("""{ "type": "String", "format": "compact" }""", "has the type 'string' and a format, which only a number or a date takes")]
+    [InlineData(
+        """{ "type": "String", "optionalParameters": { "name": "USD" } }""",
+        "has the type 'string' and a format, which only a number or a date takes"
+    )]
     public void Xylem022_AFormatTheGeneratorCannotWrite(string placeholder, string part) =>
         AssertError(
             "XYLEM022",
             part,
             Run(Declaration, ("app_en.arb", "{ \"m\": \"{n}\", \"@m\": { \"placeholders\": { \"n\": " + placeholder + " } } }"))
         );
+
+    /// <summary>
+    /// XYLEM022 in a translation: the format a translation's metadata gives a placeholder is checked as the template's is, by the
+    /// template's type, and the error names the translation's locale.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A template whose message <c>{n}</c> has a num with the format currency of USD, and the row's translation, which gives
+    ///   <c>n</c> no type.
+    ///
+    /// Steps:
+    /// - Run the generator.
+    ///
+    /// Expected:
+    /// - One error XYLEM022 whose message names the condition and the locale ja, and no file written.
+    /// </remarks>
+    /// <param name="placeholder">The translation's metadata of the placeholder, as JSON.</param>
+    /// <param name="part">The part of the error's message that names the condition.</param>
+    [Theory]
+    [InlineData("""{ "format": "currency" }""", "the format \"currency\" and no \"name\" in its optionalParameters")]
+    [InlineData("""{ "format": "yMd" }""", "has the type 'decimal' and the date format \"yMd\"")]
+    [InlineData("""{ "format": "scientificPattern" }""", "the format \"scientificPattern\", which XylemUI's")]
+    [InlineData("""{ "type": "num", "format": "compactCurrency" }""", "the format \"compactCurrency\", which XylemUI's")]
+    public void Xylem022_InATranslation_IsCheckedByTheTemplatesType(string placeholder, string part)
+    {
+        const string Template = """
+            { "m": "{n}", "@m": { "placeholders": { "n": { "type": "num", "format": "currency", "optionalParameters": { "name": "USD" } } } } }
+            """;
+        string translation = "{ \"m\": \"{n} です\", \"@m\": { \"placeholders\": { \"n\": " + placeholder + " } } }";
+
+        Result result = Run(Declaration, ("app_en.arb", Template), ("app_ja.arb", translation));
+
+        AssertError("XYLEM022", part, result);
+        Assert.Contains("(locale 'ja')", Assert.Single(result.GeneratorDiagnostics).GetMessage(), StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Each number format of Flutter that NumberFormatter has makes its format from the object's tables, with the options its
+    /// metadata gives (design §4.11, "数値の書式"); the code compiles.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A template whose message <c>{n}</c> has the row's placeholder.
+    ///
+    /// Steps:
+    /// - Run the generator; compile the result.
+    ///
+    /// Expected:
+    /// - No diagnostic. The members write the value with the row's format: the tables' decimal or percent format for the formats with
+    ///   no digits, else a field of the base that the constructor makes with the row's call.
+    /// </remarks>
+    /// <param name="placeholder">The placeholder's metadata, as JSON.</param>
+    /// <param name="written">The format the members write with.</param>
+    /// <param name="made">The call that makes the field, or empty for none.</param>
+    [Theory]
+    [InlineData("""{ "type": "num", "format": "decimalPattern" }""", "this.Tables.DecimalFormat.Of(n)", "")]
+    [InlineData("""{ "type": "num", "format": "decimalPatternDigits" }""", "this.Tables.DecimalFormat.Of(n)", "")]
+    [InlineData(
+        """{ "type": "double", "format": "decimalPatternDigits", "optionalParameters": { "decimalDigits": 2 } }""",
+        "this.format0.Of(n)",
+        "global::XylemUI.NumberFormatter.Decimal(tables, new global::XylemUI.NumberOptions { MinimumFractionDigits = 2, MaximumFractionDigits = 2 })"
+    )]
+    [InlineData("""{ "type": "int", "format": "percentPattern" }""", "this.Tables.PercentFormat.Of(n)", "")]
+    [InlineData("""{ "type": "double", "format": "decimalPercentPattern" }""", "this.Tables.PercentFormat.Of(n)", "")]
+    [InlineData(
+        """{ "type": "double", "format": "decimalPercentPattern", "optionalParameters": { "decimalDigits": 0 } }""",
+        "this.format0.Of(n)",
+        "global::XylemUI.NumberFormatter.Percent(tables, new global::XylemUI.NumberOptions { MinimumFractionDigits = 0, MaximumFractionDigits = 0 })"
+    )]
+    [InlineData(
+        """{ "type": "num", "format": "currency", "optionalParameters": { "name": "JPY" } }""",
+        "this.format0.Of(n)",
+        "global::XylemUI.NumberFormatter.Currency(tables, \"JPY\")"
+    )]
+    [InlineData(
+        """{ "type": "num", "format": "currency", "optionalParameters": { "decimalDigits": 3, "name": "EUR" } }""",
+        "this.format0.Of(n)",
+        "global::XylemUI.NumberFormatter.Currency(tables, \"EUR\", new global::XylemUI.NumberOptions { MinimumFractionDigits = 3, MaximumFractionDigits = 3 })"
+    )]
+    [InlineData(
+        """{ "type": "double", "format": "simpleCurrency", "optionalParameters": { "name": "USD" } }""",
+        "this.format0.Of(n)",
+        "global::XylemUI.NumberFormatter.Currency(tables, \"USD\", new global::XylemUI.NumberOptions { NarrowCurrencySymbol = true })"
+    )]
+    [InlineData(
+        """{ "type": "double", "format": "simpleCurrency", "optionalParameters": { "name": "USD", "decimalDigits": 0 } }""",
+        "this.format0.Of(n)",
+        "global::XylemUI.NumberFormatter.Currency(tables, \"USD\", new global::XylemUI.NumberOptions { MinimumFractionDigits = 0, MaximumFractionDigits = 0, NarrowCurrencySymbol = true })"
+    )]
+    [InlineData(
+        """{ "type": "int", "format": "compact" }""",
+        "this.format0.Of(n)",
+        "global::XylemUI.NumberFormatter.Compact(tables, global::XylemUI.CompactStyle.Short)"
+    )]
+    [InlineData(
+        """{ "type": "int", "format": "compactLong" }""",
+        "this.format0.Of(n)",
+        "global::XylemUI.NumberFormatter.Compact(tables, global::XylemUI.CompactStyle.Long)"
+    )]
+    public void NumberFormats_MakeTheirFormatFromTheTables(string placeholder, string written, string made)
+    {
+        Result result = Run(Declaration, ("app_en.arb", "{ \"m\": \"{n}\", \"@m\": { \"placeholders\": { \"n\": " + placeholder + " } } }"));
+
+        Assert.Empty(result.GeneratorDiagnostics);
+        Assert.Empty(result.CompilerErrors);
+        string source = result.Sources["Demo.AppStrings.g.cs"];
+        Assert.Contains("AppendFormatted(" + written + ");", source, StringComparison.Ordinal);
+        Assert.Contains("global::XylemUI.NodeTextWriterExtensions.Write(ref writer, " + written + ");", source, StringComparison.Ordinal);
+        if (made.Length == 0)
+        {
+            Assert.DoesNotContain("format0", source, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.Contains("this.format0 = " + made + ";", source, StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    /// Each of Flutter's 41 date skeletons is accepted with a type whose fields it writes, and a date skeleton joined with + to a
+    /// time skeleton with a DateTime and a DateTimeOffset (design §4.11, "日付の書式", "+ の連結"); the format reads the 24-hour setting
+    /// only for a skeleton with j. The code compiles.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - For each of the 41 skeletons, a template whose message has a placeholder of the skeleton and the type: DateOnly for the 28
+    ///   date skeletons, TimeOnly for the 9 time skeletons with no zone, and DateTimeOffset for the 4 of a zone; then DateTime for the
+    ///   date skeletons and for the time skeletons with no zone; then yMd+jm, yMMMMEEEEd+Hms, and E+jm with a DateTime, and yMd+jmz with a
+    ///   DateTimeOffset.
+    ///
+    /// Steps:
+    /// - Run the generator on each; compile the result.
+    ///
+    /// Expected:
+    /// - No diagnostic and no compiler error. The base's constructor makes the field with FromSkeleton of the skeleton, or
+    ///   FromSkeletons of the two, with use24HourFormat for a skeleton with j and false for the others.
+    /// </remarks>
+    [Fact]
+    public void DateSkeletons_All41_AndJoined_MakeTheirFormat()
+    {
+        string[] dates =
+        [
+            "d",
+            "E",
+            "EEEE",
+            "LLL",
+            "LLLL",
+            "M",
+            "Md",
+            "MEd",
+            "MMM",
+            "MMMd",
+            "MMMEd",
+            "MMMM",
+            "MMMMd",
+            "MMMMEEEEd",
+            "QQQ",
+            "QQQQ",
+            "y",
+            "yM",
+            "yMd",
+            "yMEd",
+            "yMMM",
+            "yMMMd",
+            "yMMMEd",
+            "yMMMM",
+            "yMMMMd",
+            "yMMMMEEEEd",
+            "yQQQ",
+            "yQQQQ",
+        ];
+        string[] times = ["H", "Hm", "Hms", "j", "jm", "jms", "m", "ms", "s"];
+        string[] zones = ["jmv", "jmz", "jv", "jz"];
+        var cases = new List<(string Format, string Type, string Made)>();
+        foreach (string skeleton in dates.Concat(times).Concat(zones))
+        {
+            string type =
+                Array.IndexOf(dates, skeleton) >= 0 ? "DateOnly"
+                : Array.IndexOf(times, skeleton) >= 0 ? "TimeOnly"
+                : "DateTimeOffset";
+            string clock = skeleton.Contains('j', StringComparison.Ordinal) ? "use24HourFormat" : "false";
+            string made = "global::XylemUI.DateFormatter.FromSkeleton(tables, \"" + skeleton + "\", " + clock + ")";
+            cases.Add((skeleton, type, made));
+            if (type != "DateTimeOffset")
+            {
+                cases.Add((skeleton, "DateTime", made));
+            }
+        }
+
+        cases.Add(("yMd+jm", "DateTime", "global::XylemUI.DateFormatter.FromSkeletons(tables, \"yMd\", \"jm\", use24HourFormat)"));
+        cases.Add(("yMMMMEEEEd+Hms", "DateTime", "global::XylemUI.DateFormatter.FromSkeletons(tables, \"yMMMMEEEEd\", \"Hms\", false)"));
+        cases.Add(("E+jm", "DateTime", "global::XylemUI.DateFormatter.FromSkeletons(tables, \"E\", \"jm\", use24HourFormat)"));
+        cases.Add(("yMd+jmz", "DateTimeOffset", "global::XylemUI.DateFormatter.FromSkeletons(tables, \"yMd\", \"jmz\", use24HourFormat)"));
+        Assert.Equal(41 + 37 + 4, cases.Count);
+
+        foreach ((string format, string type, string made) in cases)
+        {
+            string template =
+                "{ \"m\": \"{d}\", \"@m\": { \"placeholders\": { \"d\": { \"type\": \"" + type + "\", \"format\": \"" + format + "\" } } } }";
+
+            Result result = Run(Declaration, ("app_en.arb", template));
+
+            Assert.Empty(result.GeneratorDiagnostics);
+            Assert.Empty(result.CompilerErrors);
+            Assert.Contains("this.format0 = " + made + ";", result.Sources["Demo.AppStrings.g.cs"], StringComparison.Ordinal);
+        }
+    }
+
+    /// <summary>
+    /// A dictionary with a skeleton of j keeps an object for each of the tables and the 24-hour setting (design §4.11, "24 時間表示の
+    /// 届け方"): its constructors take the setting, its Use() reads the setting's key, and it shows the setting to the classes that
+    /// derive from it. A dictionary without one is as before: none of these.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A template whose message has a DateTime of the row's format, and a translation ja.
+    ///
+    /// Steps:
+    /// - Run the generator; compile the result.
+    ///
+    /// Expected:
+    /// - No diagnostic. For jm and yMd+jm: the base's constructor takes the tables and use24HourFormat, it has the protected property
+    ///   Use24HourFormat, Use() reads Localization.Use24HourFormat, and the classes of en and ja pass both to their base. For yMd and
+    ///   Hm: none of these, and the classes take the tables alone.
+    /// </remarks>
+    /// <param name="format">The DateTime's format.</param>
+    /// <param name="hours">Whether the format has a j.</param>
+    [Theory]
+    [InlineData("jm", true)]
+    [InlineData("yMd+jm", true)]
+    [InlineData("yMd", false)]
+    [InlineData("Hm", false)]
+    public void Hours_OnlyADictionaryWithJ_ReadsTheSetting(string format, bool hours)
+    {
+        string template = "{ \"m\": \"{d}\", \"@m\": { \"placeholders\": { \"d\": { \"type\": \"DateTime\", \"format\": \"" + format + "\" } } } }";
+
+        Result result = Run(Declaration, ("app_en.arb", template), ("app_ja.arb", """{ "m": "{d} に" }"""));
+
+        Assert.Empty(result.GeneratorDiagnostics);
+        Assert.Empty(result.CompilerErrors);
+        string source = result.Sources["Demo.AppStrings.g.cs"];
+        string ja = result.Sources["Demo.AppStrings.Ja.g.cs"];
+        string en = result.Sources["Demo.AppStrings.En.g.cs"];
+        Assert.Equal(
+            hours,
+            source.Contains("protected AppStrings(global::XylemUI.LocaleData tables, bool use24HourFormat)", StringComparison.Ordinal)
+        );
+        Assert.Equal(hours, source.Contains("protected bool Use24HourFormat { get; }", StringComparison.Ordinal));
+        Assert.Equal(hours, source.Contains("global::XylemUI.Localization.Use24HourFormat.Use()", StringComparison.Ordinal));
+        Assert.Equal(!hours, source.Contains("protected AppStrings(global::XylemUI.LocaleData tables)", StringComparison.Ordinal));
+        Assert.Equal(
+            hours,
+            ja.Contains("(global::XylemUI.LocaleData tables, bool use24HourFormat) : AppStrings(tables, use24HourFormat)", StringComparison.Ordinal)
+        );
+        Assert.Equal(
+            hours,
+            en.Contains("(global::XylemUI.LocaleData tables, bool use24HourFormat) : AppStrings(tables, use24HourFormat)", StringComparison.Ordinal)
+        );
+        Assert.Equal(!hours, ja.Contains("(global::XylemUI.LocaleData tables) : AppStrings(tables)", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// The base makes one field for each format its members write a value with, however many write with it; a locale's class reads a
+    /// format the base keeps from the base's field, and makes a field of its own only for a format its metadata, or its language's,
+    /// gives (design §4.11, "確保する所", "実装の 3 つ目が置いた形").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A template with two messages whose placeholders take the currency EUR, and a third whose metadata declares a placeholder of
+    ///   yMd that its text does not write; ja translates the first two and gives the second's placeholder the currency JPY; zh translates the
+    ///   first and gives it the format compact, and zh-TW translates the first with no metadata.
+    ///
+    /// Steps:
+    /// - Run the generator; compile the result.
+    ///
+    /// Expected:
+    /// - No diagnostic. The base has the field format0 of EUR alone, which both of its members write with, and no field of yMd. ja's
+    ///   first member writes with format0, and its second with its own field own0 of JPY. zh's class has the field own0 of compact;
+    ///   zh-TW's has one of compact too, which its member writes with: a region takes its language's format.
+    /// </remarks>
+    [Fact]
+    public void Fields_OneForEachFormat_SharedWithTheBase()
+    {
+        const string Template = """
+            {
+              "a": "{n}", "@a": { "placeholders": { "n": { "type": "num", "format": "currency", "optionalParameters": { "name": "EUR" } } } },
+              "b": "{n}!", "@b": { "placeholders": { "n": { "type": "num", "format": "currency", "optionalParameters": { "name": "EUR" } } } },
+              "c": "x", "@c": { "placeholders": { "d": { "type": "DateTime", "format": "yMd" } } }
+            }
+            """;
+        const string Japanese = """
+            {
+              "a": "{n} だ", "b": "{n} です", "c": "x",
+              "@b": { "placeholders": { "n": { "format": "currency", "optionalParameters": { "name": "JPY" } } } }
+            }
+            """;
+        const string Chinese = """
+            { "a": "{n} 元", "b": "{n}!", "c": "x", "@a": { "placeholders": { "n": { "format": "compact" } } } }
+            """;
+
+        Result result = Run(
+            Declaration,
+            ("app_en.arb", Template),
+            ("app_ja.arb", Japanese),
+            ("app_zh.arb", Chinese),
+            ("app_zh_TW.arb", """{ "a": "{n} 圓" }""")
+        );
+
+        Assert.Empty(result.GeneratorDiagnostics);
+        Assert.Empty(result.CompilerErrors);
+        string source = result.Sources["Demo.AppStrings.g.cs"];
+        Assert.Contains("this.format0 = global::XylemUI.NumberFormatter.Currency(tables, \"EUR\");", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("format1", source, StringComparison.Ordinal);
+        Assert.Equal(4, Count(source, "this.format0.Of(n)"));
+        string ja = result.Sources["Demo.AppStrings.Ja.g.cs"];
+        Assert.Contains(
+            "private readonly global::XylemUI.NumberFormatter own0 = global::XylemUI.NumberFormatter.Currency(tables, \"JPY\");",
+            ja,
+            StringComparison.Ordinal
+        );
+        Assert.Equal(2, Count(ja, "this.format0.Of(n)"));
+        Assert.Equal(2, Count(ja, "this.own0.Of(n)"));
+        Assert.DoesNotContain("own1", ja, StringComparison.Ordinal);
+        string compact = "own0 = global::XylemUI.NumberFormatter.Compact(tables, global::XylemUI.CompactStyle.Short);";
+        Assert.Contains(compact, result.Sources["Demo.AppStrings.Zh.g.cs"], StringComparison.Ordinal);
+        string zhTW = result.Sources["Demo.AppStrings.ZhTW.g.cs"];
+        Assert.Contains(compact, zhTW, StringComparison.Ordinal);
+        Assert.Equal(2, Count(zhTW, "this.own0.Of(n)"));
+
+        static int Count(string text, string part) => (text.Length - text.Replace(part, string.Empty, StringComparison.Ordinal).Length) / part.Length;
+    }
+
+    /// <summary>
+    /// A plural's value with a format writes <c>{count}</c> in that format, and <c>#</c> and the category as before, in the decimal
+    /// format (design §4.11, "実装の 3 つ目が置いた形"); isCustomDateFormat false is no error.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A template whose plural of an int with the format compact writes <c>{count}</c> and <c>#</c>; a second message with a
+    ///   DateTime of yMd and isCustomDateFormat false.
+    ///
+    /// Steps:
+    /// - Run the generator; compile the result.
+    ///
+    /// Expected:
+    /// - No diagnostic. <c>{count}</c> is written with the field of compact, <c>#</c> with the tables' decimal format, and the category
+    ///   is selected from the value.
+    /// </remarks>
+    [Fact]
+    public void Plural_WithAFormat_WritesThePlaceholderInIt()
+    {
+        const string Template = """
+            {
+              "m": "{count, plural, one {{count} file (#)} other {{count} files (#)}}",
+              "@m": { "placeholders": { "count": { "type": "int", "format": "compact" } } },
+              "d": "{when}",
+              "@d": { "placeholders": { "when": { "type": "DateTime", "format": "yMd", "isCustomDateFormat": false } } }
+            }
+            """;
+
+        Result result = Run(Declaration, ("app_en.arb", Template));
+
+        Assert.Empty(result.GeneratorDiagnostics);
+        Assert.Empty(result.CompilerErrors);
+        string source = result.Sources["Demo.AppStrings.g.cs"];
+        Assert.Contains(
+            "this.format0 = global::XylemUI.NumberFormatter.Compact(tables, global::XylemUI.CompactStyle.Short);",
+            source,
+            StringComparison.Ordinal
+        );
+        Assert.Contains("AppendFormatted(this.format0.Of(count));", source, StringComparison.Ordinal);
+        Assert.Contains("AppendFormatted(this.Tables.DecimalFormat.Of(count));", source, StringComparison.Ordinal);
+        Assert.Contains("switch (this.Tables.Plurals.Select(count))", source, StringComparison.Ordinal);
+    }
 
     /// <summary>
     /// The warnings of the translations (XYLEM025, XYLEM026): a message the template does not have, a key of

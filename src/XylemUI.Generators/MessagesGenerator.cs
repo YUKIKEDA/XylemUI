@@ -124,6 +124,7 @@ public sealed class MessagesGenerator : IIncrementalGenerator
             "SupportedLocales",
             "UntranslatedFor",
             "Tables",
+            "Use24HourFormat",
             "Equals",
             "GetHashCode",
             "ToString",
@@ -538,29 +539,10 @@ public sealed class MessagesGenerator : IIncrementalGenerator
                     continue;
                 }
 
-                if (declared?.Format is not null)
+                MessageFormat? format = MessageFormat.Read(declared?.Format, type, out string? wrongFormat);
+                if (wrongFormat is not null)
                 {
-                    // Number and date formats come with row LC3's third pull request (docs/roadmap.md, row LC3, "(3)").
-                    Report(
-                        MessageDiagnostics.BadFormat,
-                        at,
-                        name,
-                        message.Key,
-                        "has a \"" + declared.Format + "\", which the generator reads from row LC3's third pull request"
-                    );
-                    valid = false;
-                    continue;
-                }
-
-                if (type.IsDate)
-                {
-                    Report(
-                        MessageDiagnostics.BadFormat,
-                        at,
-                        name,
-                        message.Key,
-                        "has the type '" + declared!.Type + "' and no \"format\", which a date or a time needs"
-                    );
+                    Report(MessageDiagnostics.BadFormat, at, name, message.Key, wrongFormat);
                     valid = false;
                     continue;
                 }
@@ -581,7 +563,7 @@ public sealed class MessagesGenerator : IIncrementalGenerator
                     continue;
                 }
 
-                parameters.Add(new MessageParameter(name, type));
+                parameters.Add(new MessageParameter(name, type, format));
             }
 
             return valid ? parameters : null;
@@ -643,8 +625,14 @@ public sealed class MessagesGenerator : IIncrementalGenerator
                 foreach (ArbPlaceholder placeholder in metadata?.Placeholders ?? default)
                 {
                     MessageParameter? parameter = definition.Parameters.FirstOrDefault(p => p.Name == placeholder.Name);
-                    if (placeholder.Type is null || parameter is null)
+                    if (parameter is null)
                     {
+                        continue;
+                    }
+
+                    if (placeholder.Type is null)
+                    {
+                        valid &= ReadOwnFormat(bundle, message.Key, placeholder, parameter);
                         continue;
                     }
 
@@ -672,6 +660,10 @@ public sealed class MessagesGenerator : IIncrementalGenerator
                         Report(MessageDiagnostics.Mismatch, placeholder.Location.ToLocation(), message.Key, bundle.Locale.Tag, wrong);
                         valid = false;
                     }
+                    else
+                    {
+                        valid &= ReadOwnFormat(bundle, message.Key, placeholder, parameter);
+                    }
                 }
 
                 if (valid)
@@ -680,6 +672,37 @@ public sealed class MessagesGenerator : IIncrementalGenerator
                     bundle.Translations.Add(message.Key, parts);
                 }
             }
+        }
+
+        // The format a translation's metadata gives a placeholder, which the locale's class writes the value with in place of its
+        // language's or the template's, as Flutter's gen_l10n takes a locale's own placeholders (design §4.11, "実装の 3 つ目が置いた
+        // 形"). Metadata with none of the format's fields keeps the format it falls back to.
+        private bool ReadOwnFormat(Bundle bundle, string key, ArbPlaceholder placeholder, MessageParameter parameter)
+        {
+            if (placeholder.Format is null)
+            {
+                return true;
+            }
+
+            MessageFormat? format = MessageFormat.Read(placeholder.Format, parameter.Type, out string? wrong);
+            if (wrong is not null)
+            {
+                Report(
+                    MessageDiagnostics.BadFormat,
+                    placeholder.Location.ToLocation(),
+                    placeholder.Name,
+                    key,
+                    wrong + " (locale '" + bundle.Locale.Tag + "')"
+                );
+                return false;
+            }
+
+            if (format is not null)
+            {
+                bundle.Formats[Bundle.FormatKey(key, placeholder.Name)] = format;
+            }
+
+            return true;
         }
 
         // The warnings of a translation's list of untranslated keys, and of the messages a language does not translate. A locale of a

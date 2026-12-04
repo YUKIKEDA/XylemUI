@@ -16,5 +16,16 @@
   "reach": "{n, plural, offset:-14 other {# 個}}",
   "trip": "{km, plural, offset:1 other {# km}}",
   "after": "{n, selectordinal, offset:14 other {# 位}}",
-  "far": "{n, selectordinal, offset:-9223372036854775808 other {# 位}}"
+  "far": "{n, selectordinal, offset:-9223372036854775808 other {# 位}}",
+  "price": "価格: {amount}",
+  "@price": {
+    "placeholders": {
+      "amount": { "format": "simpleCurrency", "optionalParameters": { "name": "JPY" } }
+    }
+  },
+  "share": "{ratio} 完了",
+  "visitors": "訪問者 {count}",
+  "files": "{count, plural, other {{count} 個のファイル (#)}}",
+  "due": "期限 {date}",
+  "since": "{when} から"
 }

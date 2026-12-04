@@ -23,8 +23,10 @@
     <PackageReference Include="xunit.v3" />
   </ItemGroup>
   <ItemGroup>
-    <!-- The ARB files of the dictionary the message tests generate (MessagesTests.cs, design §4.11, "メッセージの辞書"). -->
+    <!-- The ARB files of the dictionaries the message tests generate (MessagesTests.cs, design §4.11, "メッセージの辞書"): l10n has
+         no skeleton of j, and l10n-hours has (MessageFormatsTests.cs). -->
     <AdditionalFiles Include="l10n\*.arb" />
+    <AdditionalFiles Include="l10n-hours\*.arb" />
   </ItemGroup>
   <ItemGroup>
     <None Include="Fixtures\Taffy\*.xml" CopyToOutputDirectory="PreserveNewest" />
