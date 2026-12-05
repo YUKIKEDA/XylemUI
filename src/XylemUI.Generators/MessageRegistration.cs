@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text;
 using Microsoft.CodeAnalysis;
@@ -73,8 +74,10 @@ internal static class MessageRegistration
             }
 
             string registration = "typeof(global::XylemUI.Generated." + type + ")";
-            foreach ((MessageDictionary dictionary, Bundle bundle) in own)
+            List<string> methods = Methods(own);
+            for (int i = 0; i < own.Count; i++)
             {
+                (MessageDictionary dictionary, Bundle bundle) = own[i];
                 _ = text.Append("[assembly: global::XylemUI.MessageBundleAttribute(typeof(")
                     .Append(Qualified(dictionary, dictionary.Name))
                     .Append("), ")
@@ -82,24 +85,23 @@ internal static class MessageRegistration
                     .Append(", ")
                     .Append(registration)
                     .Append(", ")
-                    .Append(Quote(Method(dictionary, bundle)))
+                    .Append(Quote(methods[i]))
                     .Append(")]\n");
             }
 
             _ = text.Append('\n');
             Open(text, "public", type);
-            bool first = true;
-            foreach ((MessageDictionary dictionary, Bundle bundle) in own)
+            for (int i = 0; i < own.Count; i++)
             {
-                _ = text.Append(first ? string.Empty : "\n");
-                first = false;
+                (MessageDictionary dictionary, Bundle bundle) = own[i];
+                _ = text.Append(i == 0 ? string.Empty : "\n");
                 _ = text.Append("        /// <summary>Adds the locale <c>")
                     .Append(bundle.Locale.Tag)
                     .Append("</c> of the dictionary <c>")
                     .Append(dictionary.Name)
                     .Append("</c>.</summary>\n");
                 _ = text.Append("        public static void ")
-                    .Append(Method(dictionary, bundle))
+                    .Append(methods[i])
                     .Append("() =>\n            ")
                     .Append(Add(dictionary, bundle))
                     .Append('\n');
@@ -259,9 +261,30 @@ internal static class MessageRegistration
     private static string Add(MessageDictionary dictionary, Bundle bundle) =>
         "global::XylemUI.MessageBundles.Add(new " + Qualified(dictionary, dictionary.Name + bundle.Locale.Name) + ".localeBundle());";
 
-    // The method of a locale: the dictionary's full name and the locale's, which no two locales of the assembly share.
-    private static string Method(MessageDictionary dictionary, Bundle bundle) =>
-        (dictionary.Namespace is null ? dictionary.Name : dictionary.Namespace.Replace('.', '_') + "_" + dictionary.Name) + "_" + bundle.Locale.Name;
+    // The method of each locale: the dictionary's full name and the locale's, joined with underscores. Two dictionaries can give
+    // the same name (A.B with C, and A with B_C), so a later one takes _2, _3, and so on, in the order of the locales; no name
+    // without one ends so, as it ends with the locale's name, which has no underscore. An app calls the method the attribute names.
+    private static List<string> Methods(List<(MessageDictionary Dictionary, Bundle Bundle)> own)
+    {
+        var used = new HashSet<string>(StringComparer.Ordinal);
+        var methods = new List<string>(own.Count);
+        foreach ((MessageDictionary dictionary, Bundle bundle) in own)
+        {
+            string name =
+                (dictionary.Namespace is null ? dictionary.Name : dictionary.Namespace.Replace('.', '_') + "_" + dictionary.Name)
+                + "_"
+                + bundle.Locale.Name;
+            string method = name;
+            for (int n = 2; !used.Add(method); n++)
+            {
+                method = name + "_" + n.ToString(CultureInfo.InvariantCulture);
+            }
+
+            methods.Add(method);
+        }
+
+        return methods;
+    }
 
     private static string Qualified(MessageDictionary dictionary, string name) =>
         "global::" + (dictionary.Namespace is null ? name : dictionary.Namespace + "." + name);

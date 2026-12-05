@@ -81,15 +81,16 @@ public sealed class MessageBundlesTests
     }
 
     /// <summary>
-    /// <c>Add</c> refuses a locale that is found by the same locales as one the dictionary has: the same tag, or a region that is the
-    /// same with its likely script; it keeps the one added first. A language, its script, and a region of it are added side by side.
+    /// <c>Add</c> refuses a locale of another class that is found by the same locales as one the dictionary has: the same tag, or a
+    /// region that is the same with its likely script; it keeps the one added first. A language, its script, and a region of it are
+    /// added side by side.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A dictionary of the template en with ja and zh-TW added, then zh and zh-Hant.
     ///
     /// Steps:
-    /// - Add ja again, and zh-Hant-TW; find ja and zh-Hant-TW.
+    /// - Add ja of another class, and zh-Hant-TW; find ja and zh-Hant-TW.
     ///
     /// Expected:
     /// - Both throw <see cref="ArgumentException"/> for the parameter bundle, whose message names the locale the dictionary has.
@@ -104,13 +105,135 @@ public sealed class MessageBundlesTests
         MessageBundles.Add(new Probe<Twice>("zh"));
         MessageBundles.Add(new Probe<Twice>("zh-Hant"));
 
-        ArgumentException same = Assert.Throws<ArgumentException>("bundle", () => MessageBundles.Add(new Probe<Twice>("ja")));
+        ArgumentException same = Assert.Throws<ArgumentException>("bundle", () => MessageBundles.Add(new OtherProbe<Twice>("ja")));
         ArgumentException likely = Assert.Throws<ArgumentException>("bundle", () => MessageBundles.Add(new Probe<Twice>("zh-Hant-TW")));
 
         Assert.Contains("the locale ja already", same.Message, StringComparison.Ordinal);
         Assert.Contains("the locale zh-TW already", likely.Message, StringComparison.Ordinal);
         Assert.Same(ja, MessageBundles.Find<Twice>(Locale.Parse("ja"), English));
         Assert.Equal("zh-TW", Found<Twice>("zh-Hant-TW"));
+    }
+
+    /// <summary>
+    /// <c>Add</c> of a bundle of the class and the locale the dictionary has does nothing, as two executables that declare the same
+    /// locale each add it (design §4.11, "ロケールの表"). The same class for another tag that the same locales find is still refused.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A dictionary of the template en with ja and zh-TW added.
+    ///
+    /// Steps:
+    /// - Add another bundle of the same class for ja; then one of the same class for zh-Hant-TW.
+    ///
+    /// Expected:
+    /// - The first does not throw, and ja still finds the bundle added first. The second throws <see cref="ArgumentException"/> for
+    ///   the parameter bundle.
+    /// </remarks>
+    [Fact]
+    public void Add_TheSameClassForTheSameLocale_DoesNothing()
+    {
+        var ja = new Probe<Again>("ja");
+        MessageBundles.Add(ja);
+        MessageBundles.Add(new Probe<Again>("zh-TW"));
+
+        MessageBundles.Add(new Probe<Again>("ja"));
+
+        Assert.Same(ja, MessageBundles.Find<Again>(Locale.Parse("ja"), English));
+        _ = Assert.Throws<ArgumentException>("bundle", () => MessageBundles.Add(new Probe<Again>("zh-Hant-TW")));
+    }
+
+    /// <summary>
+    /// <c>Add</c> from many threads at once keeps every locale, and <c>Find</c>, which reads without the lock, sees each locale either
+    /// not yet added or whole while they are added.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A dictionary of the template en with nothing added, and 32 locales of different languages.
+    ///
+    /// Steps:
+    /// - Start one thread per locale, each adding its locale at the same moment, and one thread that finds fr until the others end.
+    ///
+    /// Expected:
+    /// - No thread throws. The finding thread gets null or the bundle of fr each time. Afterwards each locale finds its own bundle.
+    /// </remarks>
+    [Fact]
+    public void Add_FromManyThreads_KeepsEveryLocaleWhileFindReads()
+    {
+        string[] tags =
+        [
+            "de",
+            "fr",
+            "es",
+            "it",
+            "pt",
+            "ru",
+            "ko",
+            "ar",
+            "he",
+            "hi",
+            "th",
+            "tr",
+            "pl",
+            "nl",
+            "sv",
+            "da",
+            "fi",
+            "nb",
+            "cs",
+            "el",
+            "hu",
+            "ro",
+            "uk",
+            "vi",
+            "id",
+            "ms",
+            "bg",
+            "hr",
+            "sk",
+            "sl",
+            "lt",
+            "lv",
+        ];
+        Probe<Many>[] bundles = [.. tags.Select(static tag => new Probe<Many>(tag))];
+        using var start = new Barrier(tags.Length + 1);
+        int adding = tags.Length;
+        bool seenOther = false;
+        Thread reader = new(() =>
+        {
+            start.SignalAndWait();
+            while (Volatile.Read(ref adding) > 0)
+            {
+                MessageBundle<Many>? found = MessageBundles.Find<Many>(Locale.Parse("fr"), English);
+                seenOther |= found is not null && !ReferenceEquals(found, bundles[1]);
+            }
+        });
+        Thread[] writers =
+        [
+            .. bundles.Select(bundle => new Thread(() =>
+            {
+                start.SignalAndWait();
+                MessageBundles.Add(bundle);
+                _ = Interlocked.Decrement(ref adding);
+            })),
+        ];
+
+        reader.Start();
+        foreach (Thread writer in writers)
+        {
+            writer.Start();
+        }
+
+        foreach (Thread writer in writers)
+        {
+            writer.Join();
+        }
+
+        reader.Join();
+        Assert.False(seenOther);
+        for (int i = 0; i < tags.Length; i++)
+        {
+            Assert.Same(bundles[i], MessageBundles.Find<Many>(Locale.Parse(tags[i]), English));
+        }
     }
 
     /// <summary>
@@ -169,6 +292,10 @@ public sealed class MessageBundlesTests
 
     private sealed class Twice;
 
+    private sealed class Again;
+
+    private sealed class Many;
+
     private sealed class Lists;
 
     // A locale of a dictionary that makes no object: the tests only find it.
@@ -177,6 +304,14 @@ public sealed class MessageBundlesTests
     {
         public override IReadOnlyList<string> Untranslated => keys ?? base.Untranslated;
 
+        public override TDictionary Create(LocaleData tables, bool use24HourFormat) =>
+            throw new NotSupportedException("The tests find the locale and make no object of it.");
+    }
+
+    // A locale of the same dictionary of another class, as another assembly would give it.
+    private sealed class OtherProbe<TDictionary>(string tag) : MessageBundle<TDictionary>(Locale.Parse(tag))
+        where TDictionary : class
+    {
         public override TDictionary Create(LocaleData tables, bool use24HourFormat) =>
             throw new NotSupportedException("The tests find the locale and make no object of it.");
     }

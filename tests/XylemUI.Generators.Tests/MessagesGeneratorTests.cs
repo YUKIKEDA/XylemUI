@@ -2510,8 +2510,28 @@ public sealed partial class MessagesGeneratorTests
         MetadataReference[] references
     )
     {
-        // The reference assemblies of the running test: the framework's, and XylemUI.Core with the attribute and what the generated
-        // code calls.
+        CSharpCompilation compilation = Compile(assembly, kind, source, references);
+        GeneratorDriver driver = Driver(project, rootNamespace, files, track: false);
+        driver = driver.RunGeneratorsAndUpdateCompilation(
+            compilation,
+            out Compilation updated,
+            out ImmutableArray<Diagnostic> diagnostics,
+            TestContext.Current.CancellationToken
+        );
+        GeneratorDriverRunResult run = driver.GetRunResult();
+        return new Result(
+            diagnostics,
+            run.Results.SelectMany(static r => r.GeneratedSources)
+                .ToDictionary(static s => s.HintName, static s => s.SourceText.ToString(), StringComparer.Ordinal),
+            [.. updated.GetDiagnostics(TestContext.Current.CancellationToken).Where(static d => d.Severity == DiagnosticSeverity.Error)],
+            updated
+        );
+    }
+
+    // An assembly of the name and the kind, of the source, which references the framework's assemblies, XylemUI.Core with the
+    // attributes and what the generated code calls, and the assemblies given.
+    private static CSharpCompilation Compile(string assembly, OutputKind kind, string source, MetadataReference[] references)
+    {
         string trusted = (string)AppContext.GetData("TRUSTED_PLATFORM_ASSEMBLIES")!;
         IEnumerable<MetadataReference> platform = trusted
             .Split(Path.PathSeparator)
@@ -2520,12 +2540,17 @@ public sealed partial class MessagesGeneratorTests
             )
             .Select(static path => (MetadataReference)MetadataReference.CreateFromFile(path));
         MetadataReference core = MetadataReference.CreateFromFile(typeof(Locale).Assembly.Location);
-        CSharpCompilation compilation = CSharpCompilation.Create(
+        return CSharpCompilation.Create(
             assembly,
             [CSharpSyntaxTree.ParseText(source, Options)],
             [.. platform, core, .. references],
             new CSharpCompilationOptions(kind, nullableContextOptions: NullableContextOptions.Enable)
         );
+    }
+
+    // The generator's driver with the project's build properties and its files, which tracks the steps when asked.
+    private static CSharpGeneratorDriver Driver(string? project, string? rootNamespace, (string Name, string Text)[] files, bool track)
+    {
         var options = new Dictionary<string, string>(StringComparer.Ordinal);
         if (project is not null)
         {
@@ -2541,25 +2566,12 @@ public sealed partial class MessagesGeneratorTests
         [
             .. files.Select(f => (AdditionalText)new TestText(Path.GetFullPath(Path.Combine(project ?? Project, "l10n", f.Name)), f.Text)),
         ];
-        GeneratorDriver driver = CSharpGeneratorDriver.Create(
+        return CSharpGeneratorDriver.Create(
             [new MessagesGenerator().AsSourceGenerator()],
             texts,
             Options,
-            new TestOptionsProvider(new TestOptions(options))
-        );
-        driver = driver.RunGeneratorsAndUpdateCompilation(
-            compilation,
-            out Compilation updated,
-            out ImmutableArray<Diagnostic> diagnostics,
-            TestContext.Current.CancellationToken
-        );
-        GeneratorDriverRunResult run = driver.GetRunResult();
-        return new Result(
-            diagnostics,
-            run.Results.SelectMany(static r => r.GeneratedSources)
-                .ToDictionary(static s => s.HintName, static s => s.SourceText.ToString(), StringComparer.Ordinal),
-            [.. updated.GetDiagnostics(TestContext.Current.CancellationToken).Where(static d => d.Severity == DiagnosticSeverity.Error)],
-            updated
+            new TestOptionsProvider(new TestOptions(options)),
+            new GeneratorDriverOptions(IncrementalGeneratorOutputKind.None, trackIncrementalGeneratorSteps: track)
         );
     }
 

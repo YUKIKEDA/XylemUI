@@ -48,8 +48,7 @@ public sealed class MessagesGenerator : IIncrementalGenerator
 
     private static CompilationInfo ReadCompilation(Compilation compilation)
     {
-        bool isApp =
-            compilation.Options.OutputKind is OutputKind.ConsoleApplication or OutputKind.WindowsApplication or OutputKind.WindowsRuntimeApplication;
+        bool isApp = ActionTableGenerator.IsApp(compilation);
         var translations = ImmutableArray.CreateBuilder<TranslationsInfo>();
         var locales = ImmutableArray.CreateBuilder<LocalesInfo>();
         foreach (AttributeData attribute in compilation.Assembly.GetAttributes())
@@ -61,8 +60,11 @@ public sealed class MessagesGenerator : IIncrementalGenerator
             }
             else if (kind == LocalesAttributeName && isApp)
             {
+                // MessageLocales(null) gives an array argument with no values (a default ImmutableArray): it declares nothing.
                 ImmutableArray<TypedConstant> values =
-                    attribute.ConstructorArguments.Length == 1 && attribute.ConstructorArguments[0].Kind == TypedConstantKind.Array
+                    attribute.ConstructorArguments.Length == 1
+                    && attribute.ConstructorArguments[0].Kind == TypedConstantKind.Array
+                    && !attribute.ConstructorArguments[0].Values.IsDefault
                         ? attribute.ConstructorArguments[0].Values
                         : ImmutableArray<TypedConstant>.Empty;
                 SyntaxReference? syntax = attribute.ApplicationSyntaxReference;

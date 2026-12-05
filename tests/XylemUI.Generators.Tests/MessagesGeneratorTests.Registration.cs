@@ -1,4 +1,5 @@
 using Microsoft.CodeAnalysis;
+using Microsoft.CodeAnalysis.CSharp;
 
 namespace XylemUI.Generators.Tests;
 
@@ -674,6 +675,280 @@ public sealed partial class MessagesGeneratorTests
         Assert.Empty(translations.GeneratorDiagnostics);
         Assert.Empty(translations.CompilerErrors);
         Assert.Contains("use24HourFormat", translations.Sources["Lib.LibStrings.De.g.cs"], StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Two assemblies that give a dictionary one locale are XYLEM030 even when the app does not declare it, so that which assembly's
+    /// locale is taken does not change when the app's declaration does (design §4.11, decided as question 5 of PR #1044).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The library Demo.Lib with LibStrings of en (the template), ja, and fr; translations Demo.Tr with fr.
+    ///
+    /// Steps:
+    /// - Run the generator on an app that references both and declares only ja.
+    ///
+    /// Expected:
+    /// - One error XYLEM030 that names Demo.Lib, Demo.Tr, and the locale fr; the initializer adds only the library's ja.
+    /// </remarks>
+    [Fact]
+    public void TwoAssemblies_GiveALocaleTheAppDoesNotDeclare_IsXYLEM030()
+    {
+        Result library = Library(
+            ("lib_en.arb", Text("en", "Library")),
+            ("lib_ja.arb", Text("ja", "ライブラリ")),
+            ("lib_fr.arb", Text("fr", "Bibliothèque"))
+        );
+        Result translations = Translations(library, LibraryTemplate, ("tr_fr.arb", Text("fr", "Librairie")));
+
+        Result app = App("[assembly: XylemUI.MessageLocales(\"ja\")]", [], library, translations);
+
+        Diagnostic error = Assert.Single(app.GeneratorDiagnostics);
+        Assert.Equal(
+            "XYLEM030 The assemblies 'Demo.Lib' and 'Demo.Tr' give the dictionary 'Lib.LibStrings' the locale 'fr'; the app could not tell which to take",
+            error.Id + " " + error.GetMessage()
+        );
+        Assert.Equal(["global::XylemUI.Generated.Demo_LibMessageBundles.Lib_LibStrings_Ja();"], Added(app));
+    }
+
+    /// <summary>
+    /// A library's <c>[assembly: MessageLocales]</c> does nothing: only an app declares locales, and a library's tags are not read.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The library Demo.Lib with LibStrings of en (the template) and ja, once with <c>[assembly: MessageLocales("fr", "not a
+    ///   tag")]</c> and once without.
+    ///
+    /// Steps:
+    /// - Run the generator on both; compile the results.
+    ///
+    /// Expected:
+    /// - No diagnostic, no compiler error, and the same files with the same text: no XYLEM029, and no module initializer.
+    /// </remarks>
+    [Fact]
+    public void Library_WithMessageLocales_DoesNothing()
+    {
+        (string, string)[] files = [("lib_en.arb", Text("en", "Library")), ("lib_ja.arb", Text("ja", "ライブラリ"))];
+
+        Result declaring = Run(
+            "Demo.Lib",
+            OutputKind.DynamicallyLinkedLibrary,
+            LibraryDeclaration + "\n[assembly: XylemUI.MessageLocales(\"fr\", \"not a tag\")]",
+            LibraryProject,
+            "Lib",
+            files,
+            []
+        );
+        Result plain = Library(files);
+
+        Assert.Empty(declaring.GeneratorDiagnostics);
+        Assert.Empty(declaring.CompilerErrors);
+        Assert.Equal(plain.Sources, declaring.Sources);
+        Assert.DoesNotContain("ModuleInitializer", declaring.Sources["XylemUI.MessageBundles.g.cs"], StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// An empty tag and a null one in <c>[assembly: MessageLocales]</c> are XYLEM029; a null array declares nothing and is no error.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The library Demo.Lib with LibStrings of en (the template) and ja.
+    ///
+    /// Steps:
+    /// - Run the generator on an app with <c>[assembly: MessageLocales("ja", "", null)]</c>; then on one with
+    ///   <c>[assembly: MessageLocales(null)]</c>. Compile both.
+    ///
+    /// Expected:
+    /// - The first: two errors XYLEM029, each naming the empty tag '', and the initializer adds ja. The second: no diagnostic, no
+    ///   compiler error, and no file, as it declares nothing and has no dictionary.
+    /// </remarks>
+    [Fact]
+    public void DeclaredLocale_EmptyOrNull_IsXYLEM029AndANullListDeclaresNothing()
+    {
+        Result library = Library(("lib_en.arb", Text("en", "Library")), ("lib_ja.arb", Text("ja", "ライブラリ")));
+
+        Result tags = App("[assembly: XylemUI.MessageLocales(\"ja\", \"\", null)]", [], library);
+        Result none = App("[assembly: XylemUI.MessageLocales(null)]", [], library);
+
+        Assert.Equal(2, tags.GeneratorDiagnostics.Length);
+        Assert.All(tags.GeneratorDiagnostics, static d =>
+        {
+            Assert.Equal("XYLEM029", d.Id);
+            Assert.Contains("the locale ''", d.GetMessage(), StringComparison.Ordinal);
+        });
+        Assert.Equal(["global::XylemUI.Generated.Demo_LibMessageBundles.Lib_LibStrings_Ja();"], Added(tags));
+        Assert.Empty(none.GeneratorDiagnostics);
+        Assert.Empty(none.CompilerErrors);
+        Assert.Empty(none.Sources);
+    }
+
+    /// <summary>
+    /// Translations of a dictionary of their own assembly, of one whose assembly gives no well-formed template, or in a project whose
+    /// folder is not known, are XYLEM028, and nothing is written.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A library whose class Lib.LibStrings has the generator's mark and constructor but no <c>[assembly: Messages]</c> gives its
+    ///   template; the library Demo.Lib with LibStrings of en (the template).
+    ///
+    /// Steps:
+    /// - Run the generator on translations of the first library's LibStrings; on an assembly that declares its own LibStrings and
+    ///   translates it; and on translations of Demo.Lib's LibStrings with no project folder.
+    ///
+    /// Expected:
+    /// - Each gives one error XYLEM028 whose message names its condition, and no file.
+    /// </remarks>
+    [Fact]
+    public void Translations_OfAnUnreadableBaseOrWithNoProjectFolder_IsXYLEM028()
+    {
+        const string Attribute =
+            "[assembly: XylemUI.MessageTranslations(typeof(Lib.LibStrings), Directory = \"l10n\", TemplateDirectory = \"../Lib/l10n\")]";
+        Result untemplated = Run(
+            "Demo.Lib",
+            OutputKind.DynamicallyLinkedLibrary,
+            "namespace Lib { [System.CodeDom.Compiler.GeneratedCode(\"XylemUI.Generators\", \"1\")] public abstract class LibStrings { protected LibStrings(XylemUI.LocaleData tables) { } } }",
+            LibraryProject,
+            "Lib",
+            [],
+            []
+        );
+        Result library = Library(("lib_en.arb", Text("en", "Library")));
+
+        Result noTemplate = Translations(untemplated, LibraryTemplate, ("tr_zh.arb", Text("zh", "库")));
+        Result own = Run(
+            "Demo.Tr",
+            OutputKind.DynamicallyLinkedLibrary,
+            "[assembly: XylemUI.Messages(\"Lib.LibStrings\", Template = \"en\", Directory = \"l10n\")]\n" + Attribute,
+            TranslationsProject,
+            "Tr",
+            [("tr_en.arb", Text("en", "Library")), LibraryTemplate],
+            []
+        );
+        Result noFolder = Run(
+            "Demo.Tr",
+            OutputKind.DynamicallyLinkedLibrary,
+            Attribute,
+            null,
+            "Tr",
+            [LibraryTemplate, ("tr_zh.arb", Text("zh", "库"))],
+            [library.Compilation.ToMetadataReference()]
+        );
+
+        AssertError("XYLEM028", "names a dictionary whose assembly gives it no well-formed Template", noTemplate);
+        Assert.Contains(own.GeneratorDiagnostics, static d =>
+            d.Id == "XYLEM028"
+            && d.GetMessage().Contains("names no base class of a message dictionary that another assembly declares", StringComparison.Ordinal)
+        );
+        AssertError("XYLEM028", "the project's folder (build_property.ProjectDir) is not known", noFolder);
+    }
+
+    /// <summary>
+    /// Two dictionaries whose full names and locale give the same method name (A.B with C, and A with B_C) get two methods: the later
+    /// takes the suffix _2, the attributes name each, and an app calls both.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The library Demo.Lib with the dictionaries Lib.B.C (in l10n/one) and Lib.B_C (in l10n/two), each of en (the template) and ja.
+    ///
+    /// Steps:
+    /// - Run the generator on the library and on an app that references it and declares ja; compile both.
+    ///
+    /// Expected:
+    /// - No diagnostic and no compiler error. The library names Lib_B_C_Ja for Lib.B.C and Lib_B_C_Ja_2 for Lib.B_C; the app calls
+    ///   both.
+    /// </remarks>
+    [Fact]
+    public void MethodNames_ThatWouldBeTheSame_TakeASuffix()
+    {
+        const string Declarations =
+            "[assembly: XylemUI.Messages(\"Lib.B.C\", Template = \"en\", Directory = \"l10n/one\")]\n"
+            + "[assembly: XylemUI.Messages(\"Lib.B_C\", Template = \"en\", Directory = \"l10n/two\")]";
+        Result library = Run(
+            "Demo.Lib",
+            OutputKind.DynamicallyLinkedLibrary,
+            Declarations,
+            LibraryProject,
+            "Lib",
+            [
+                ("one/c_en.arb", Text("en", "One")),
+                ("one/c_ja.arb", Text("ja", "一")),
+                ("two/c_en.arb", Text("en", "Two")),
+                ("two/c_ja.arb", Text("ja", "二")),
+            ],
+            []
+        );
+
+        Result app = App("[assembly: XylemUI.MessageLocales(\"ja\")]", [], library);
+
+        Assert.Empty(library.GeneratorDiagnostics);
+        Assert.Empty(library.CompilerErrors);
+        string source = library.Sources["XylemUI.MessageBundles.g.cs"];
+        Assert.Contains(
+            "(typeof(global::Lib.B.C), \"ja\", typeof(global::XylemUI.Generated.Demo_LibMessageBundles), \"Lib_B_C_Ja\")",
+            source,
+            StringComparison.Ordinal
+        );
+        Assert.Contains(
+            "(typeof(global::Lib.B_C), \"ja\", typeof(global::XylemUI.Generated.Demo_LibMessageBundles), \"Lib_B_C_Ja_2\")",
+            source,
+            StringComparison.Ordinal
+        );
+        Assert.Empty(app.GeneratorDiagnostics);
+        Assert.Empty(app.CompilerErrors);
+        Assert.Equal(
+            ["global::XylemUI.Generated.Demo_LibMessageBundles.Lib_B_C_Ja();", "global::XylemUI.Generated.Demo_LibMessageBundles.Lib_B_C_Ja_2();"],
+            Added(app).Order(StringComparer.Ordinal)
+        );
+    }
+
+    /// <summary>
+    /// An edit of the app that does not touch what the generator reads leaves its steps cached: the locales read from the referenced
+    /// assemblies compare equal from one run to the next.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The library Demo.Lib with LibStrings of en (the template), ja, and fr; an app that references it and declares ja.
+    ///
+    /// Steps:
+    /// - Run the generator on the app with the steps tracked; add a syntax tree with an unrelated class; run it again.
+    ///
+    /// Expected:
+    /// - The first run's initializer calls Lib_LibStrings_Ja. The second run's output steps are <c>Cached</c> or <c>Unchanged</c>,
+    ///   not <c>Modified</c> or <c>New</c>.
+    /// </remarks>
+    [Fact]
+    public void UnrelatedEdit_ToAnAppThatAddsReferencedLocales_DoesNotWriteItAgain()
+    {
+        Result library = Library(
+            ("lib_en.arb", Text("en", "Library")),
+            ("lib_ja.arb", Text("ja", "ライブラリ")),
+            ("lib_fr.arb", Text("fr", "Bibliothèque"))
+        );
+        CSharpCompilation compilation = Compile(
+            "Demo.App",
+            OutputKind.ConsoleApplication,
+            "[assembly: XylemUI.MessageLocales(\"ja\")]\n" + Main,
+            [library.Compilation.ToMetadataReference()]
+        );
+        GeneratorDriver driver = Driver(Project, "Demo", [], track: true);
+        driver = driver.RunGenerators(compilation, TestContext.Current.CancellationToken);
+        string first = Assert.Single(driver.GetRunResult().GeneratedTrees).GetText(TestContext.Current.CancellationToken).ToString();
+        Assert.Contains("global::XylemUI.Generated.Demo_LibMessageBundles.Lib_LibStrings_Ja();", first, StringComparison.Ordinal);
+        CSharpCompilation edited = compilation.AddSyntaxTrees(
+            CSharpSyntaxTree.ParseText("public sealed class Unrelated;", Options, cancellationToken: TestContext.Current.CancellationToken)
+        );
+
+        driver = driver.RunGenerators(edited, TestContext.Current.CancellationToken);
+
+        GeneratorRunResult run = Assert.Single(driver.GetRunResult().Results);
+        IncrementalStepRunReason[] reasons =
+        [
+            .. run.TrackedOutputSteps.SelectMany(static step => step.Value).SelectMany(static step => step.Outputs).Select(static o => o.Reason),
+        ];
+        Assert.NotEmpty(reasons);
+        Assert.All(reasons, static reason =>
+            Assert.True(reason is IncrementalStepRunReason.Cached or IncrementalStepRunReason.Unchanged, reason.ToString())
+        );
     }
 
     // An ARB file of the locale with only a title.
