@@ -219,22 +219,7 @@ public readonly struct Keystroke : IEquatable<Keystroke>
         Append(text, KeyModifiers.Alt, "alt-");
         Append(text, KeyModifiers.Shift, "shift-");
         Append(text, KeyModifiers.Meta, "win-");
-        return text.Append(KeyName(lower: true)).ToString();
-    }
-
-    /// <summary>
-    /// Returns the text a menu or a tooltip shows for the step on Windows: the modifiers in the order Ctrl, Alt, Shift, Win, joined
-    /// with <c>+</c>, then the key (design §7, "Shortcuts and actions"; WinUI's order of <c>VirtualKeyModifiers</c>).
-    /// </summary>
-    /// <returns>The text, as <c>Ctrl+Shift+P</c>.</returns>
-    public string ToDisplayString()
-    {
-        var text = new StringBuilder();
-        Append(text, KeyModifiers.Control, "Ctrl+");
-        Append(text, KeyModifiers.Alt, "Alt+");
-        Append(text, KeyModifiers.Shift, "Shift+");
-        Append(text, KeyModifiers.Meta, "Win+");
-        return text.Append(KeyName(lower: false)).ToString();
+        return text.Append(KeyName()).ToString();
     }
 
     private static bool TryModifier(ReadOnlySpan<char> text, out KeyModifiers modifier)
@@ -281,7 +266,7 @@ public readonly struct Keystroke : IEquatable<Keystroke>
         }
     }
 
-    private string KeyName(bool lower)
+    private string KeyName()
     {
         if (IsCharacter)
         {
@@ -292,14 +277,13 @@ public readonly struct Keystroke : IEquatable<Keystroke>
         {
             if (key == Key)
             {
-                return lower ? name : DisplayName(name);
+                return name;
             }
         }
 
         if (Key is >= Key.A and <= Key.Z)
         {
-            char letter = (char)('a' + (Key - Key.A));
-            return (lower ? letter : char.ToUpperInvariant(letter)).ToString();
+            return ((char)('a' + (Key - Key.A))).ToString();
         }
 
         if (Key is >= Key.D0 and <= Key.D9)
@@ -309,21 +293,9 @@ public readonly struct Keystroke : IEquatable<Keystroke>
 
         if (Key is >= Key.F1 and <= Key.F24)
         {
-            return (lower ? "f" : "F") + (Key - Key.F1 + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return "f" + (Key - Key.F1 + 1).ToString(System.Globalization.CultureInfo.InvariantCulture);
         }
 
         return Key.ToString();
     }
-
-    // The names Microsoft's style guide gives the keys ("Keys and keyboard shortcuts": Esc, Page up, Page down, Spacebar); the others
-    // are the text form's name with a capital. Row LC3 reads them from the dictionary of the parts' strings (design §4.11).
-    private static string DisplayName(string name) =>
-        name switch
-        {
-            "escape" => "Esc",
-            "pageup" => "Page up",
-            "pagedown" => "Page down",
-            "space" => "Spacebar",
-            _ => char.ToUpperInvariant(name[0]) + name[1..],
-        };
 }

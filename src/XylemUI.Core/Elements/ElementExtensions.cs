@@ -1451,11 +1451,11 @@ public static partial class ElementExtensions
     /// <summary>
     /// Finds the keys that ask for an action in the element's window now (design §7, "Shortcuts and actions"): the row of the
     /// window's keymap for an action of the type whose condition holds at the focused node and that no other row with the same
-    /// keys wins over, a row that takes the keys' binding away included. A menu item and a tooltip show its
-    /// <see cref="KeyBinding.ToDisplayString"/>, which is then what the keys do. Read in a computation, it is read again when a row
-    /// is added or taken out, the focus moves, or a node's context changes. Whether a node handles the action of a row is not
-    /// asked: a row that another row with the same keys wins over is not shown, also when nothing handles the winning row's action
-    /// and the key would go on to it.
+    /// keys wins over, a row that takes the keys' binding away included. A menu item and a tooltip show its keys in the window's
+    /// locale (the primitives' <c>ToDisplayString</c>, design §7, "キーの表示"), which are then what the keys do. Read in a
+    /// computation, it is read again when a row is added or taken out, the focus moves, or a node's context changes. Whether a
+    /// node handles the action of a row is not asked: a row that another row with the same keys wins over is not shown, also when
+    /// nothing handles the winning row's action and the key would go on to it.
     /// </summary>
     /// <typeparam name="TAction">
     /// The type of the action; a row for a type derived from it is not the type's. The rows are compared by the type alone:

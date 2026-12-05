@@ -144,15 +144,20 @@ public static class TodoApp
             .CornerRadius(6)
             .Shadow(new BoxShadow(new Color(0, 0, 0, 0x60), new System.Numerics.Vector2(0, 4), 12));
 
-    // An item that names an action of the field: its label, and the action's keys at the right.
-    private static Element MenuEntry(string label, IAction action) =>
-        MenuItem(action, keys =>
-                Row(Text(label).Width(84), Text(() => keys.Get()?.ToDisplayString() ?? string.Empty).Foreground(DisabledColor)).Gap(16).Padding(8, 4)
+    // An item that names an action of the field: its label, and the action's keys at the right, in the names of the window's locale.
+    private static Element MenuEntry(string label, IAction action)
+    {
+        IReadOnlySignal<PrimitiveStrings> strings = PrimitiveStrings.Use();
+        return MenuItem(action, keys =>
+                Row(Text(label).Width(84), Text(() => keys.Get()?.ToDisplayString(strings.Get()) ?? string.Empty).Foreground(DisabledColor))
+                    .Gap(16)
+                    .Padding(8, 4)
             )
             .CornerRadius(4)
             .Hovered(new PaintStyle { Background = ItemHighlight })
             .Focused(new PaintStyle { Background = ItemHighlight })
             .Disabled(new PaintStyle { Foreground = DisabledColor });
+    }
 
     // The dialog's panel: the question, and the buttons that remove the item and keep it.
     private static Element ConfirmPanel(TodoModel model) =>

@@ -306,8 +306,8 @@ public sealed class KeymapTests
     ///   take the last row out.
     ///
     /// Expected:
-    /// - After the start, the effect recorded "none" (a row for the derived type is not the type's), "Ctrl+S", "Ctrl+K Ctrl+S"
-    ///   (the row added later), "Ctrl+S".
+    /// - After the start, the effect recorded "none" (a row for the derived type is not the type's), "ctrl-s", "ctrl-k ctrl-s"
+    ///   (the row added later), "ctrl-s".
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -317,7 +317,7 @@ public sealed class KeymapTests
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
         {
             Element root = Box().Width(10).Height(10);
-            _ = Effect.Create(() => seen.Add(root.KeyBindingFor<Save>()?.ToDisplayString() ?? "none"));
+            _ = Effect.Create(() => seen.Add(root.KeyBindingFor<Save>()?.ToString() ?? "none"));
             return root;
         });
 
@@ -331,7 +331,7 @@ public sealed class KeymapTests
         Assert.Equal("ctrl-k ctrl-s", last.ToString());
         _ = app.Keymap.Remove(last);
 
-        Assert.Equal(["none", "Ctrl+S", "Ctrl+K Ctrl+S", "Ctrl+S"], seen);
+        Assert.Equal(["none", "ctrl-s", "ctrl-k ctrl-s", "ctrl-s"], seen);
     }
 
     /// <summary>
@@ -349,11 +349,11 @@ public sealed class KeymapTests
     ///   <c>ctrl-s</c> for <c>Close</c> in <c>Editor</c>; focus the first box.
     ///
     /// Expected:
-    /// - In the first box "F2" (the later row at the same depth); in the second "Ctrl+S" (the row of <c>Editor</c> does not hold
-    ///   there). With the keys taken away: "none". With the keys given to <c>Close</c> in <c>Editor</c>: "Ctrl+S" in the second
-    ///   box, and "F2" in the first, where <c>ctrl-s</c> asks for <c>Close</c>. The keys shown ask for <c>Save</c> when pressed.
-    ///   When the first box drops its context, an effect that read the keys runs once more and records "Ctrl+S"; when it takes
-    ///   the context again, "F2".
+    /// - In the first box "f2" (the later row at the same depth); in the second "ctrl-s" (the row of <c>Editor</c> does not hold
+    ///   there). With the keys taken away: "none". With the keys given to <c>Close</c> in <c>Editor</c>: "ctrl-s" in the second
+    ///   box, and "f2" in the first, where <c>ctrl-s</c> asks for <c>Close</c>. The keys shown ask for <c>Save</c> when pressed.
+    ///   When the first box drops its context, an effect that read the keys runs once more and records "ctrl-s"; when it takes
+    ///   the context again, "f2".
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -369,14 +369,14 @@ public sealed class KeymapTests
             first = Box().Width(10).Height(10).Focusable().KeyContext("Editor");
             second = Box().Width(10).Height(10).Focusable();
             Element own = first;
-            _ = Effect.Create(() => auto.Add(own.KeyBindingFor<Save>()?.ToDisplayString() ?? "none"));
+            _ = Effect.Create(() => auto.Add(own.KeyBindingFor<Save>()?.ToString() ?? "none"));
             return Column(first, second)
                 .OnAction((in ActionEvent<Save> e) => asked.Add("save"))
                 .OnAction((in ActionEvent<Close> e) => asked.Add("close"));
         });
         _ = app.Keymap.Bind("ctrl-s", new Save());
         _ = app.Keymap.Bind("f2", new Save(), "Editor");
-        string Shown() => first.KeyBindingFor<Save>()?.ToDisplayString() ?? "none";
+        string Shown() => first.KeyBindingFor<Save>()?.ToString() ?? "none";
 
         Assert.True(app.Focus(first));
         seen.Add(Shown());
@@ -389,7 +389,7 @@ public sealed class KeymapTests
         seen.Add(Shown());
         Assert.True(app.Focus(first));
         seen.Add(Shown());
-        Assert.Equal(["F2", "Ctrl+S", "none", "Ctrl+S", "F2"], seen);
+        Assert.Equal(["f2", "ctrl-s", "none", "ctrl-s", "f2"], seen);
 
         Assert.True(app.Keyboard.Press(Key.F2));
         Assert.True(app.Keyboard.Press(Key.S, KeyModifiers.Control));
@@ -398,9 +398,9 @@ public sealed class KeymapTests
         // The node stops calling itself an editor: the rows of that context hold no more, and a computation that read the keys runs again.
         auto.Clear();
         _ = first.KeyContext(null);
-        Assert.Equal(["Ctrl+S"], auto);
+        Assert.Equal(["ctrl-s"], auto);
         _ = first.KeyContext("Editor");
-        Assert.Equal(["Ctrl+S", "F2"], auto);
+        Assert.Equal(["ctrl-s", "f2"], auto);
         _ = app.PumpAndSettle();
     }
 

@@ -48,6 +48,15 @@ internal interface IPlatformApp : IDisposable
     IClipboardBackend Clipboard { get; }
 
     /// <summary>
+    /// Returns the character a key types in the keyboard layout now, without Shift (design §7, "名前の無いキー"): what the menus show
+    /// for a key that has no name, such as an OEM key. It is read when the text of the keys is composed, so a change of the layout
+    /// shows when the text is composed again.
+    /// </summary>
+    /// <param name="key">The key.</param>
+    /// <returns>The character; the default rune when the key types none.</returns>
+    System.Text.Rune KeyCharacter(Key key);
+
+    /// <summary>
     /// Makes a hidden window with the renderer, the frame clock, the input method, and the accessibility adapter paired with it, for
     /// <paramref name="core"/>, whose tree the adapter reads. The window shows when <see cref="IPlatformWindow.Show"/> is called.
     /// </summary>
