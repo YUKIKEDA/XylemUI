@@ -8191,7 +8191,7 @@ public static class Fluent
   5. `UiNode`・`PseudoStyles`・`PaintStyle` の大きさ（Checked と内側の輪の後。ノードの大きさは決定、Issue #860）
   6. 1,000 個の `Fluent.Button`・`ToggleButton`・`SplitButton` を作る時間と割り当てと、生きている Scope（`theme-follow` の場面を広げる）
   7. ホバーのフレームの時間と割り当て 0（Checked のビットの前後。決定、Issue #860）
-  8. 密度の切り替え 1 回の時間とバイト（高さと余白の値が入った後）
+  8. 密度の切り替えは、行 B1 では測らない。ボタンは `Compact` でも余白と大きさを変えず、アイコンだけのボタンの正方形の欄も 2 つの密度で同じ値なので（問い 5 と 2026-12-05 の決定）、切り替えでボタンの値は入れ替わらない。密度の切り替えの費用は、§13.2 の `theme-follow` の場面が測る
   9. SegmentedButton の矢印のフレームの割り当て 0
 - **残っていること（実装の前に読んで確かめる）:**
   - S1（読んだ）: WinUI の Compact の辞書はボタンの値を持たず、WinUI のボタンは Compact でも標準と同じ大きさである。値と行は上の「Compact の値」。これを受けて、ボタンを Compact で変えないと決めた（2026-12-05）
@@ -8209,7 +8209,7 @@ public static class Fluent
   2. 行 PL1 の値: `IPlatformSettings.KeyboardRepeat` と `PlatformSettingsChanges.KeyboardRepeat`（32）、Windows の読み、`HeadlessOptions` の値
   3. Primitives の押すボタン: ToggleButton、Switch、RepeatButton、長押しで働くボタン（Tooltip の仕組みを含む）、HyperlinkButton
   4. Primitives の開くボタンと選ぶボタン: DropDownButton、SplitButton、ToggleSplitButton、SegmentedButton と、そのキーマップの行
-  5. Theme.Fluent: 見た目の種類・大きさ・形、寸法（`Compact` でも変えない）、`ButtonStyle` の欄、focus-visible とハイコントラストの上書き、ButtonGroup と CompoundButton、golden
+  5. Theme.Fluent: 見た目の種類・大きさ・形、寸法（`Compact` でも変えない。`src/XylemUI.Theme.Fluent/FluentSizes.cs` の XML docs の「row B1 adds the heights here」を問い 5 の形に直す）、`ButtonStyle` の欄、focus-visible とハイコントラストの上書き、ButtonGroup と CompoundButton、golden
   - `XylemUI.Desktop.Tests`（文字を使うので Windows）: アクセスキーの部品ごとの相手。OS のキーの繰り返しの設定を読む写し
   - `XylemUI.Theme.Fluent.Tests`: 見た目の種類・大きさ・形の値、`Compact` でボタンの余白と大きさが変わらないこと、ハイコントラストの上書き、`ButtonStyle` の欄が勝つこと
   - golden: 見た目の種類 5 つと大きさ 3 つと、ToggleButton の Checked、SplitButton、SegmentedButton を、明・暗・ハイコントラストで（WARP）
