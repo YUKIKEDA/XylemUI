@@ -14,7 +14,13 @@ namespace XylemUI;
 /// </para>
 /// <para>
 /// An assembly may declare several dictionaries; their names differ. The generator reports what is wrong as the diagnostics XYLEM012
-/// to XYLEM027.
+/// to XYLEM030.
+/// </para>
+/// <para>
+/// An app adds every locale of its own dictionaries in a generated module initializer. A library names its locales with
+/// <see cref="MessageBundleAttribute"/>, and an app that references it adds those that the locales it declares take: the locales of
+/// its own ARB files and of <see cref="MessageLocalesAttribute"/> (design §4.11, "アセンブリをまたぐ辞書"). Another assembly
+/// translates the dictionary with <see cref="MessageTranslationsAttribute"/>.
 /// </para>
 /// </remarks>
 /// <param name="name">The name of the generated class, such as <c>AppStrings</c>; with a namespace before its last dot

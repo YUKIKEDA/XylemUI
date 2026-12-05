@@ -2,6 +2,7 @@
   <Folder Name="/benchmarks/">
     <Project Path="benchmarks/XylemUI.Benchmarks/XylemUI.Benchmarks.csproj" />
     <Project Path="benchmarks/XylemUI.E2E/XylemUI.E2E.csproj" />
+    <Project Path="benchmarks/MessagesRegistration/MessagesRegistration.csproj" />
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/Counter/Counter.csproj" />

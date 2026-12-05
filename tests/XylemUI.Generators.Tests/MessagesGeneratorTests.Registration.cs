@@ -434,6 +434,36 @@ public sealed partial class MessagesGeneratorTests
     }
 
     /// <summary>
+    /// The template's file may sit in the folder of the translations: it is read once, as the template, and gets no class.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The library Demo.Lib with LibStrings of en (the template); in the translations' l10n, a copy of the template's file and zh.
+    ///
+    /// Steps:
+    /// - Run the generator on translations whose Directory and TemplateDirectory are both l10n; compile the result.
+    ///
+    /// Expected:
+    /// - No diagnostic; the files Lib.LibStrings.Zh.g.cs and XylemUI.MessageBundles.g.cs only.
+    /// </remarks>
+    [Fact]
+    public void Translations_WithTheTemplateInTheirFolder_ReadItOnce()
+    {
+        Result library = Library(("lib_en.arb", Text("en", "Library")));
+
+        Result translations = Translations(
+            "[assembly: XylemUI.MessageTranslations(typeof(Lib.LibStrings), Directory = \"l10n\", TemplateDirectory = \"l10n\")]",
+            library,
+            ("tr_en.arb", Text("en", "Library")),
+            ("tr_zh.arb", Text("zh", "库"))
+        );
+
+        Assert.Empty(translations.GeneratorDiagnostics);
+        Assert.Empty(translations.CompilerErrors);
+        Assert.Equal(["Lib.LibStrings.Zh.g.cs", "XylemUI.MessageBundles.g.cs"], translations.Sources.Keys.Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>
     /// Translations of a type that is not a generated dictionary, or of one dictionary twice, are XYLEM028.
     /// </summary>
     /// <remarks>

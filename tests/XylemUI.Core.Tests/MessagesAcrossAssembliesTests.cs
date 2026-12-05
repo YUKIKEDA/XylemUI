@@ -28,7 +28,7 @@ public sealed class MessagesAcrossAssembliesTests(UiThreadFixture ui)
     /// - Look for the classes of fr and de in their assemblies.
     ///
     /// Expected:
-    /// - en: Library; ja: ライブラリ; zh: 库; zh-TW: 庫; en-GB: Library (UK); fr and de: Library.
+    /// - en: Library; ja: ライブラリ; zh: 函数库; zh-TW: 函式庫; en-GB: Library (UK); fr and de: Library.
     /// - Both classes are there.
     /// </remarks>
     [Fact]
@@ -36,8 +36,8 @@ public sealed class MessagesAcrossAssembliesTests(UiThreadFixture ui)
     {
         Assert.Equal("Library", ObjectOf(CldrLocales.En).Title);
         Assert.Equal("ライブラリ", ObjectOf(CldrLocales.Ja).Title);
-        Assert.Equal("库", ObjectOf(CldrLocales.Zh).Title);
-        Assert.Equal("庫", ObjectOf(ZhTW).Title);
+        Assert.Equal("函数库", ObjectOf(CldrLocales.Zh).Title);
+        Assert.Equal("函式庫", ObjectOf(ZhTW).Title);
         Assert.Equal("Library (UK)", ObjectOf(CldrLocales.EnGB).Title);
         Assert.Equal("Library", ObjectOf(CldrLocales.Fr).Title);
         Assert.Equal("Library", ObjectOf(CldrLocales.De).Title);
