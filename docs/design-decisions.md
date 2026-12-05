@@ -1699,6 +1699,9 @@ Rejected:
   - ロケールのクラスを `internal` のままにする（上書きは基底を継ぐしかなく、`ja` の窓で 1 つの文を替えると、ほかの文がすべて英語になる。Flutter はロケールのクラスを公開している。`generated_material_localizations.dart` 22617 行目。同じ Grill の問い 13）
   - 上書きの関数に、すべての表でオブジェクトを返させる（日本語だけを替えたいアプリも、ほかのロケールのオブジェクトを自分で作ることになる。Flutter の delegate は、`isSupported` が `false` のロケールを次の delegate に譲る。同じ Grill の問い 14）
   - 行 LC4 を 1 つの PR にする（取り込みの道具と 82 言語の訳を、キーの表示と上書きと一緒にレビューすることになる。単独でマージでき、出した機能が半分にならない 3 つに分ける。同じ Grill の問い 15）
+  - 継がれないロケールのクラスを `sealed` にする（`PrimitiveStringsJa` のように継がれないロケールをアプリが継げず、日本語を残して 1 つの文だけを替えられない。Flutter の `MaterialLocalizationJa` も継げるクラスである。`generated_material_localizations.dart` 22617 行目。決定（[PR #1059 の問い 1](https://github.com/YUKIKEDA/XylemUI/pull/1059#issuecomment-7434755894)））
+  - Flutter の鍵との対応を、別の対応表のファイルに書く（Flutter に当てたメッセージの鍵は Flutter の鍵と同じなので、表は取り込み元の組しか持たない。雛形の ARB の `@鍵` の独自の属性に書けば、メッセージと対応が 1 か所にある。Flutter も `@鍵` に `x-flutter-type` を置く。決定（[PR #1059 の問い 2](https://github.com/YUKIKEDA/XylemUI/pull/1059#issuecomment-7434755894)））
+  - 日本語の矢印のキーの名前を記号（「←」「→」「↑」「↓」）にする（キーを記号でなくメッセージにした理由は、スクリーンリーダーが語として読むことである。「左」「右」「上」「下」の語にする。決定（[PR #1059 の問い 5](https://github.com/YUKIKEDA/XylemUI/pull/1059#issuecomment-7434755894)））
 
 ---
 
