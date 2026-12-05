@@ -274,7 +274,7 @@ internal sealed partial class WindowInput
             timestamp,
             PointerType.Mouse
         );
-        CallLink(ranges.Links[link].OnClick, PointerEventKind.Click, leaf, input);
+        RunLinkClick(ranges.Links[link], leaf, input);
     }
 
     /// <summary>

@@ -1,0 +1,2 @@
+T:System.Diagnostics.Process;Open through the platform host (ShellExecuteExW on Windows, design §6.0): Process adds about 286 KB to a NativeAOT binary (.cursor/rules/aot.mdc)
+T:System.Diagnostics.ProcessStartInfo;Open through the platform host (ShellExecuteExW on Windows, design §6.0): Process adds about 286 KB to a NativeAOT binary (.cursor/rules/aot.mdc)

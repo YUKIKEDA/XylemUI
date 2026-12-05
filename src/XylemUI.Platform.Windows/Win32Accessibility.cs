@@ -481,6 +481,7 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
         SetText(made, node.Role == SemanticsRole.Text ? node.Value ?? node.Name : node.Value, TextProperty.Value);
         SetText(made, node.AutomationId, TextProperty.AuthorId);
         SetText(made, node.Placeholder, TextProperty.Placeholder);
+        SetText(made, node.Url, TextProperty.Url);
         SetStates(made, node);
         if (node.Range is { } range)
         {
@@ -867,6 +868,9 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
                 case TextProperty.Placeholder:
                     AccessKit.NodeSetPlaceholder(made, bytes, (nuint)length);
                     break;
+                case TextProperty.Url:
+                    AccessKit.NodeSetUrl(made, bytes, (nuint)length);
+                    break;
                 default:
                     AccessKit.NodeSetAuthorId(made, bytes, (nuint)length);
                     break;
@@ -891,5 +895,6 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
         Value,
         AuthorId,
         Placeholder,
+        Url,
     }
 }

@@ -80,7 +80,7 @@ internal sealed partial class WindowInput
                 ranges.HoveredLink = -1;
             }
 
-            CallLink(onLeave, PointerEventKind.Leave, before, input);
+            _ = CallLink(onLeave, PointerEventKind.Leave, before, input);
         }
 
         return link >= 0;
@@ -98,7 +98,7 @@ internal sealed partial class WindowInput
 
         ranges.HoveredLink = pointer.Link;
         Repaint(leaf, ranges, pointer.Link);
-        CallLink(ranges.Links[pointer.Link].OnEnter, PointerEventKind.Enter, leaf, input);
+        _ = CallLink(ranges.Links[pointer.Link].OnEnter, PointerEventKind.Enter, leaf, input);
     }
 
     // Whether a pointer other than this one is over the link.
@@ -129,7 +129,7 @@ internal sealed partial class WindowInput
             return false;
         }
 
-        CallLink(ranges.Links[link].OnClick, PointerEventKind.Click, pressed, input);
+        RunLinkClick(ranges.Links[link], pressed, input);
         return true;
     }
 
@@ -146,11 +146,31 @@ internal sealed partial class WindowInput
 
     // Calls a link's handler with the leaf as the target and the current target. Its exception goes to the handler of unhandled
     // exceptions, as a node's does.
-    private void CallLink(PointerHandler? handler, PointerEventKind kind, NodeHandle leaf, in PointerInput input)
+    // A link's click: its handler, then, when it has a URI and the handler did not throw, the URI given to the launcher read when the
+    // link was written, whose result is not waited for (design §4.8, "URI を開くリンク").
+    private void RunLinkClick(in TextLink link, NodeHandle leaf, in PointerInput input)
+    {
+        if (!CallLink(link.OnClick, PointerEventKind.Click, leaf, input) || link.Uri is not { } uri)
+        {
+            return;
+        }
+
+        try
+        {
+            _ = link.Launcher!.LaunchUriAsync(uri);
+        }
+        catch (Exception exception) when (exception is not InvariantViolationException)
+        {
+            ReactiveRuntime.ReportException(exception);
+        }
+    }
+
+    // Calls a link's handler; returns whether it returned, which it does when there is none.
+    private bool CallLink(PointerHandler? handler, PointerEventKind kind, NodeHandle leaf, in PointerInput input)
     {
         if (handler is null)
         {
-            return;
+            return true;
         }
 
         float scale = _frames.Scale;
@@ -163,10 +183,12 @@ internal sealed partial class WindowInput
         try
         {
             handler(in e);
+            return true;
         }
         catch (Exception exception) when (exception is not InvariantViolationException)
         {
             ReactiveRuntime.ReportException(exception);
+            return false;
         }
     }
 }

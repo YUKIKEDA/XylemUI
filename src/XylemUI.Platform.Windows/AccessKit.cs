@@ -315,6 +315,16 @@ internal static unsafe partial class AccessKit
     [LibraryImport(Library, EntryPoint = "accesskit_node_set_placeholder_with_length")]
     public static partial void NodeSetPlaceholder(nint node, byte* value, nuint length);
 
+    /// <summary>
+    /// Sets the URI a link opens (<c>accesskit_node_set_url_with_length</c>, accesskit.h line 1793); the Windows adapter gives it as
+    /// the UIA Value of a node whose role is Link (accesskit_windows 0.35.2's <c>adapters/windows/src/node.rs</c>, lines 592 to 607).
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="value">The UTF-8 text, not terminated.</param>
+    /// <param name="length">Its length in bytes.</param>
+    [LibraryImport(Library, EntryPoint = "accesskit_node_set_url_with_length")]
+    public static partial void NodeSetUrl(nint node, byte* value, nuint length);
+
     /// <summary>Sets the id an app's author gives a node, UIA's AutomationId (<c>accesskit_node_set_author_id_with_length</c>).</summary>
     /// <param name="node">The node.</param>
     /// <param name="value">The UTF-8 text, not terminated.</param>
@@ -650,6 +660,12 @@ internal static unsafe partial class AccessKit
     /// <returns>The UTF-8 text, terminated, or null.</returns>
     [LibraryImport(Library, EntryPoint = "accesskit_node_description")]
     public static partial byte* NodeDescription(nint node);
+
+    /// <summary>Reads the URI a node's link opens (<c>accesskit_node_url</c>), which <see cref="StringFree"/> frees.</summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The UTF-8 text, terminated, or null.</returns>
+    [LibraryImport(Library, EntryPoint = "accesskit_node_url")]
+    public static partial byte* NodeUrl(nint node);
 
     /// <summary>Frees a text AccessKit returned (<c>accesskit_string_free</c>).</summary>
     /// <param name="text">The text.</param>

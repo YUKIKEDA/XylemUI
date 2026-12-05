@@ -193,6 +193,11 @@ internal sealed class AccessibilityNode(AccessibilityNodeId id, NodeHandle node)
     public string? Placeholder { get; set; }
 
     /// <summary>
+    /// Gets or sets the URI a hyperlink opens, as text (design §4.8, "URI を開くリンク"; §13.1, "HyperlinkButton の URI").
+    /// </summary>
+    public string? Url { get; set; }
+
+    /// <summary>
     /// Gets or sets the node's states.
     /// </summary>
     public AccessibilityStates States { get; set; }

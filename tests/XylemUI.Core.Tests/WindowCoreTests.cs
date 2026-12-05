@@ -164,7 +164,7 @@ public sealed class WindowCoreTests(UiThreadFixture ui)
                 TextInput = new NoInputMethod(),
             };
             var settings = new FakeSettings { ReducesMotion = true, TextEditing = TextEditingSettings.Default with { CaretWidth = 3 } };
-            var core = new WindowCore(null, settings, null, null, null);
+            var core = new WindowCore(null, settings, null, null, null, null);
 
             core.Connect(window, atlas, Gray);
             NodeHandle node = core.Tree.CreateNode(new LayoutStyle());
@@ -200,11 +200,75 @@ public sealed class WindowCoreTests(UiThreadFixture ui)
         {
             var clipboard = new NoClipboard();
 
-            var core = new WindowCore(null, new FakeSettings(), clipboard, null, null);
-            ArgumentNullException thrown = Assert.Throws<ArgumentNullException>(() => new WindowCore(null, null!, clipboard, null, null));
+            var core = new WindowCore(null, new FakeSettings(), clipboard, null, null, null);
+            ArgumentNullException thrown = Assert.Throws<ArgumentNullException>(() => new WindowCore(null, null!, clipboard, null, null, null));
 
             Assert.Same(clipboard, core.Tree.Clipboard);
             Assert.Equal("settings", thrown.ParamName);
+        });
+
+    /// <summary>
+    /// The core provides the URI launcher it was given at the root, under <see cref="UriLauncher.Current"/>, around the root wrapper
+    /// too; a core given none provides none (design §6.0, "URI を開く口", question 6).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A connected core given a launcher, and one given none.
+    ///
+    /// Steps:
+    /// - Mount the first with a root wrapper and a root function that each look the key up; mount the second with a root function
+    ///   that tries to.
+    ///
+    /// Expected:
+    /// - The wrapper and the root function of the first find the launcher given; the second finds none.
+    /// </remarks>
+    [Fact]
+    public void Mount_ProvidesTheLauncherGiven_AndNoneWithoutOne() =>
+        ui.Invoke(() =>
+        {
+            using var atlas = new GlyphAtlas(new NoGlyphs());
+            var launcher = new FakeLauncher();
+            (WindowCore core, _) = Connected(atlas, launcher: launcher);
+            using var bareAtlas = new GlyphAtlas(new NoGlyphs());
+            (WindowCore bare, _) = Connected(bareAtlas);
+            IUriLauncher? inWrapper = null;
+            IUriLauncher? inRoot = null;
+            bool found = true;
+
+            core.Mount(
+                () =>
+                {
+                    inRoot = UriLauncher.Current.Use();
+                    return Box();
+                },
+                root =>
+                {
+                    inWrapper = UriLauncher.Current.Use();
+                    return root();
+                },
+                default,
+                "WindowCoreTests",
+                new Size(200, 100),
+                1
+            );
+            bare.Mount(
+                () =>
+                {
+                    found = UriLauncher.Current.TryUse(out _);
+                    return Box();
+                },
+                null,
+                default,
+                "WindowCoreTests",
+                new Size(200, 100),
+                1
+            );
+
+            Assert.Same(launcher, inWrapper);
+            Assert.Same(launcher, inRoot);
+            Assert.False(found);
+            core.DisposeRoot();
+            bare.DisposeRoot();
         });
 
     /// <summary>
@@ -346,7 +410,7 @@ public sealed class WindowCoreTests(UiThreadFixture ui)
             var order = new List<string>();
             var atlas = new GlyphAtlas(() => new DisposalGlyphs(order), threads: 1);
             var window = new FakeWindow(order);
-            var core = new WindowCore(null, new FakeSettings(), null, null, null);
+            var core = new WindowCore(null, new FakeSettings(), null, null, null, null);
             core.Connect(window, atlas, Gray);
             int closed = 0;
             core.Closed += (_, _) => closed++;
@@ -387,7 +451,7 @@ public sealed class WindowCoreTests(UiThreadFixture ui)
             {
                 TextRendering = TextRenderingParameters.Default with { Coverage = GlyphCoverage.Rgb, IsAliased = true },
             };
-            var core = new WindowCore(null, new FakeSettings(), null, null, null);
+            var core = new WindowCore(null, new FakeSettings(), null, null, null, null);
 
             _ = Assert.Throws<ArgumentException>(() => core.Connect(window, atlas, Gray));
             core.Dispose();
@@ -461,7 +525,7 @@ public sealed class WindowCoreTests(UiThreadFixture ui)
     public void DisposeRoot_BeforeConnect_DoesNothing() =>
         ui.Invoke(() =>
         {
-            var core = new WindowCore(null, new FakeSettings(), null, null, null);
+            var core = new WindowCore(null, new FakeSettings(), null, null, null, null);
 
             core.DisposeRoot();
             core.Dispose();
@@ -1441,10 +1505,11 @@ public sealed class WindowCoreTests(UiThreadFixture ui)
         GlyphAtlas atlas,
         FakeSettings? settings = null,
         IReadOnlyList<LocaleData>? supported = null,
-        Func<IReadOnlyList<Locale>, IReadOnlyList<Locale>, Locale>? resolve = null
+        Func<IReadOnlyList<Locale>, IReadOnlyList<Locale>, Locale>? resolve = null,
+        IUriLauncher? launcher = null
     )
     {
-        var core = new WindowCore(null, settings ?? new FakeSettings(), null, supported, resolve);
+        var core = new WindowCore(null, settings ?? new FakeSettings(), null, launcher, supported, resolve);
         var window = new FakeWindow();
         core.Connect(window, atlas, Gray);
         return (core, window);
@@ -1593,6 +1658,12 @@ public sealed class WindowCoreTests(UiThreadFixture ui)
         public void LayoutChanged() { }
 
         public void CommitComposition() { }
+    }
+
+    // A launcher that opens nothing; the tests compare it by reference.
+    private sealed class FakeLauncher : IUriLauncher
+    {
+        public Task<bool> LaunchUriAsync(Uri uri) => Task.FromResult(false);
     }
 
     private sealed class NoClipboard : IClipboardBackend
