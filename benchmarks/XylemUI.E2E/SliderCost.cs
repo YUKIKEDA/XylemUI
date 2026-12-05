@@ -12,8 +12,9 @@ namespace XylemUI.E2E;
 // The costs of a slider's drag and keys (row B2a, design §13.1, "The selection group", "Measures" 1, 2, and 5): a slider of 0 to 100
 // with the step 1, a 300 × 20 track and a 20 × 20 thumb, and a range slider below it, over the todo sample with 200 items, in a
 // window of 420 x 360 with text and no GPU. A drag presses every 50 moves and moves 3 px a time, more than the 2.8 px of one step,
-// over a sawtooth: from the start of its span to its end, then back at the start (DragAt). It is timed in three stages: the input (the move, the effect that writes the thumb's transform), the layout pass (which the
-// frame runs only when something asks for one: none does, so it shows the cost of the check), and the rest of the frame (the draw
+// over a sawtooth: from the start of its span to its end, then back at the start (DragAt). It is timed in three stages: the input
+// (the move, the effect that writes the thumb's transform), the layout pass (which the frame runs only when something asks for one:
+// none does, so it shows the cost of the check), and the rest of the frame (the draw
 // stage); with the median and the largest of each, the layouts that run, the moves that changed the value, and the bytes 1,000 such
 // frames allocate. The same for a key (Right, Left at the end) on the focused thumb, and for a drag of the range slider's end thumb.
 // Last, frames that the window's resize lays out (420 and 440 wide in turn): the frame runs the layout itself and tells the two
