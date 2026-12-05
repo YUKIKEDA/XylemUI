@@ -106,7 +106,7 @@ ILC のマップのノードを、名前で次の組に分けた。合計は、`
 
 ### MVID
 
-`none` と `en` の実行ファイルで、2 回の発行の差を除いて違う 16 バイト（`.rdata` の `__embedded_metadata` の中）が、それぞれの形で `dotnet build` したアプリの IL（`obj` の `PrimitiveTranslationsSize.dll`）の中に 1 回ずつあることを確かめた。決定的なビルドの MVID は IL の内容から決まり、`en` の IL だけが翻訳のアセンブリを参照するので、2 つで違う。
+`none` と `en` の実行ファイルで、2 回の発行の差を除いて違うのは、ファイルの位置 0xD16FE からの 16 バイト（`.rdata` の `__embedded_metadata` の中）だけである。`none` を同じ形でもう 1 度発行し、その実行ファイルの 0xD16FE からの 16 バイトが、その発行が `obj` に作った IL（`PrimitiveTranslationsSize.dll`）の MVID（`ModuleVersionId`、`0291e028…9dc5`）と同じであることを確かめた。`none` と `en` の IL は、`en` だけが翻訳のアセンブリを参照する別のモジュールなので、MVID が違う。
 
 ## 読み
 
