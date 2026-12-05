@@ -360,7 +360,7 @@ static void Reevaluate(ComputationState computation)
 - **安定しなかったとき:** 打ち切った時点で次の cycle の queue にある Effect は、`Queued` のまま残り、次の flush で実行される（dirty の伝播は `Queued` で止まるので、捨てると二度と実行されなくなる）
 - **自分を読む Computed:** 評価中に自分を読むと `InvalidOperationException`。例外として保持し、`Get` で投げ直す
 - **`Effect.Create`:** 作った時点で1回実行する。その実行は `Batch` として扱い、中で `Set` した Signal の Effect は実行の後に flush する（途中で他の Effect が走らない）。flush の中で作った場合は、その flush の次の cycle に回る。S6a のレビューで、`Batch` の外で作ると自分が読む Signal の `Set` が次の無関係な `Set` まで処理されないことが分かり、こうした
-- **破棄:** `Effect.Dispose` と `Computed.Dispose` は依存への辺を外す。queue で待っている Effect を破棄すると、その Effect は実行されない。`Computed` を破棄しても読み手には通知しない。読み手は別の依存が変わって再実行されたとき、`Get` で `ObjectDisposedException` を受ける（Effect ならハンドラへ）
+- **破棄:** `Effect.Dispose` と `Computed.Dispose` は依存への辺を外す。queue で待っている Effect を破棄すると、その Effect は実行されない。`Computed` を破棄しても読み手には通知しない。読み手は別の依存が変わって再実行されたとき、`Get` で `ObjectDisposedException` を受ける（Effect なら `ErrorReporting` へ）
 - **pull の再帰:** Computed の pull は鎖の長さに比例してスタックを使う。1,000 段は確かめたが、数万段の鎖は想定しない
 - **Computed の中の `Set`（S6b でオーナーが決定）:** Computed の計算中に `Signal.Set` すると、debug・release とも `InvalidOperationException`（Computed は副作用を持たない。自分を読む Computed と同じく、例外として保持して `Get` で投げ直す）。layout 中の `Get` / `Set` は §2.4.1 の不変条件違反
 - **Computed の所有（S9 の Grill でオーナーが決定）:** Scope は Computed を持たない。Computed は、最後の読み手（`Observers` の最後の辺）が外れたら、上流の `Observers` から自分を外す。読んだ依存とその版（`Sources` と `SeenVersion`）は残す。読み手のいない Computed は `Set` で dirty にされず、Signal から参照されないので GC に回収される。読み手のいない状態の `Get` は、ランタイム全体の版（どれかの Signal が変わるたびに進む）が前回と同じなら値をそのまま返し、違えば依存の版を順に確かめて、変わっていれば計算し直す。Effect や Computed の中で再び読まれたら、上流の `Observers` に登録し直す。`Dispose` はこれまでどおり使える。Preact Signals・Vue 3.5（最初の読み手で依存に登録し、最後の読み手で外れる。メモリ 56 % 減）・MobX（観測されない computed を止める）・Angular（live な読み手だけが逆向きの辺を張る）と同じ考え方。Solid の「所有者が Computed も持つ」は、Scope が生きている間、読まれない Computed も `Set` のたびに dirty にされるので採らない。弱参照で辺を持つ方式は、辺ごとの確保と GC の負担で採らない。**S9（C# 版で検証済み、Issue #60）:** 読み手のいない Computed の辺は `SlotInSource` が -1 で、上流には載らない。最初の読み手で上流に登録し、最後の読み手が外れると外れる（連鎖の上まで）。全体の版は `Signal.Set` が値を変えるたびに進む。テストで、最後の読み手を破棄すると `Set` で計算されず、`Get` は 1 回だけ計算して新しい値を返し、関係のない Signal が変わっても依存の版を比べて計算しないことを確かめた。また、Effect に再び読まれると登録し直すこと、参照の無くなった Computed が GC に回収される（`WeakReference`）こと、読み始めと読み終わりを 1,000 回繰り返してアロケーション 0 であることも確かめた
@@ -379,8 +379,12 @@ static void Reevaluate(ComputationState computation)
 
 **未処理の例外の行き先（行 ER1。Issue #1069 の Grill の 1 巡目でオーナーが決定。問い、選択肢、答えは [Issue #1069 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1069#issuecomment-7437730425)）:** フレームワークが捕まえて続ける例外（Effect、後始末、安定しない flush、layout、描画、入力のハンドラ、組み立て、メッセージの受け手、UI スレッドに積んだ処理、窓の手続きとフレームのコールバック）は、どれも 1 つの口 `ErrorReporting` に渡す。行 ER1 の前は口が 2 つあり（`ReactiveRuntime.UnhandledExceptionHandler` と `Win32MessageLoop.CallbackExceptionHandler`）、どちらも既定は `Trace.TraceError` だけだった。Trace の既定のリスナーは OutputDebugString に書くだけなので、コンソールにもテストにも出なかった。行 B1 の実装の 5 つ目では、部品の Effect が Gap を書いた後に投げ、Padding と枠を書かないまま、何も知らせなかった（Issue #1069）。
 
+この節で、オーナーが決めたのは、Grill の問い 1〜9（上のリンク）と、実装の問い E1〜E10（[Issue #1069 のコメント 7438622558](https://github.com/YUKIKEDA/XylemUI/issues/1069#issuecomment-7438622558)）の範囲である。「提案」と書いた細部は、行 ER1 の設計が選んだもので、オーナーの決定ではない。
+
 ```csharp
-// XylemUI.Core。名前と形は、実装の問い E1〜E10 でオーナーが決定（Issue #1069 のコメント 7438622558）
+// XylemUI.Core。3 つの型の形（列挙、Exception・Source・Owner を持つ record struct、DebugMode 1 つの静的な口）は、実装の問い E1・E2
+// でオーナーが決定。ExceptionSource の値のうち、問い 1 の 6 つ（Effect、Layout、Paint、Input、Build、Window）の外の
+// Cleanup・Stabilization・Message・Dispatch と、: byte は提案
 public enum ExceptionSource : byte
 {
     Effect, Cleanup, Stabilization, Layout, Paint, Input, Build, Message, Dispatch, Window,
@@ -388,26 +392,59 @@ public enum ExceptionSource : byte
 
 public readonly record struct ErrorReport(Exception Exception, ExceptionSource Source, string? Owner);
 // Owner は、投げた Effect の名前。ハンドラと受け手では、それを足した Scope の名前。組み立てでは、その部品を作った Scope の名前。
-// 窓の根では、根の Scope の名前。layout・描画・Dispatch・Window では null（ScopeTracker が見せる名前、§2.3。問い E4）
+// 窓の根では、根の Scope の名前。layout・描画・Dispatch・Window では null（ScopeTracker が見せる名前、§2.3。問い E4）。
+// Cleanup では、後始末を持つ Effect の名前。Stabilization では null（この 2 つは提案）
 
 public static class ErrorReporting
 {
-    public static Action<ErrorReport> Handler { get; set; }   // 既定は DefaultHandler。null は ArgumentNullException
+    public static Action<ErrorReport> Handler { get; set; }   // 既定は DefaultHandler。null は ArgumentNullException（提案、問い E11）
     public static void DefaultHandler(ErrorReport report);     // 標準エラーと Trace に書く（下）
     public static bool? DebugMode { get; set; }               // null は Debugger.IsAttached を報告のたびに読む
 }
 ```
 
-- **口は 1 つ（問い 1）:** `ErrorReport` は、例外と出どころと持ち主の名前を持つ。Flutter の口も `FlutterError.onError` の 1 つで、`FlutterErrorDetails` が library と context を持つ。Avalonia も `Dispatcher.UnhandledException` の 1 つである（Avalonia 12.1.4 の `src/Avalonia.Base/Threading/Dispatcher.Exceptions.cs` 24 行目）。`ReactiveRuntime.UnhandledExceptionHandler` と `Win32MessageLoop.CallbackExceptionHandler` は消す。Platform の層は、捕まえた例外を Core の `ErrorReporting` に渡す（出どころ `Window`）
-- **既定のハンドラ（問い 2）:** 標準エラーと Trace の両方に書く。プロセスで最初の報告は、出どころ、持ち主、`Exception.ToString()` の全文を書く。2 件目からは「Another exception was reported」に出どころと持ち主と例外の型と文を足した 1 行にする。Flutter の `dumpErrorToConsole` と同じ形である（Flutter 3.47.8 の `packages/flutter/lib/src/foundation/assertions.dart` 982・1012〜1043 行目）。WinExe のアプリでは標準エラーは見えないが、Trace は VS の出力窓に出る。標準エラーへは `System.Diagnostics` の `ConsoleTraceListener`（`useErrorStream: true`）で書く。エンジンの層は `BannedSymbols.txt` で `System.Console` を使わないので、その一覧は変えない（[実装の問い E7](https://github.com/YUKIKEDA/XylemUI/issues/1069#issuecomment-7438622558)）
-- **続ける（問い 3）:** 報告の後も、flush・pass・フレーム・経路を続ける（ここまでの決まりのまま）。`DebugMode` が true の時は、ハンドラを呼んだ後に `Debugger.Break()` で止める。`DebugMode` の既定（null）は `Debugger.IsAttached` で、デバッガの無いプロセスは止まらない
+- **口は 1 つ（問い 1）:** `ErrorReport` は、例外と出どころと持ち主の名前を持つ。Flutter の口も `FlutterError.onError` の 1 つで、`FlutterErrorDetails` が library と context を持つ。Avalonia も `Dispatcher.UnhandledException` の 1 つである（Avalonia 12.1.4 の `src/Avalonia.Base/Threading/Dispatcher.Exceptions.cs` 24 行目）。`ReactiveRuntime.UnhandledExceptionHandler` と `Win32MessageLoop.CallbackExceptionHandler` は消す。Platform の層は、捕まえた例外を Core の `ErrorReporting` に渡す（出どころ `Window`）。macOS と Linux の窓のコールバックは、その窓を作る行（P04・P05・P06）で同じく `ErrorReporting` に渡す。行 ER1 が変えるのは Windows の層だけである
+- **既定のハンドラ（問い 2）:** 標準エラーと Trace の両方に書く。プロセスで最初の報告は、出どころ、持ち主、`Exception.ToString()` の全文を書く。2 件目からは、出どころと持ち主と例外の型と文を足した 1 行にする。Flutter の `dumpErrorToConsole` と同じ形である（Flutter 3.47.8 の `packages/flutter/lib/src/foundation/assertions.dart` 982・1012〜1043 行目）。WinExe のアプリでは標準エラーは見えないが、Trace は VS の出力窓に出る。標準エラーへは `System.Diagnostics` の `ConsoleTraceListener`（`useErrorStream: true`）で書く。エンジンの層は `BannedSymbols.txt` で `System.Console` を使わないので、その一覧は変えない（[実装の問い E7](https://github.com/YUKIKEDA/XylemUI/issues/1069#issuecomment-7438622558)）。次の細部は提案である
+  - 「最初」の数は、プロセス全体で 1 つにする。戻す公開の口は持たない（Flutter の `resetErrorCount` に当たるものは無い）
+  - 2 件目からの文は「Another exception was reported: 出どころ, 持ち主, 型の名前: 文」とし、持ち主が無ければ「no owner」と書く
+  - `ConsoleTraceListener` は `Trace.Listeners` に足さず、既定のハンドラが自分で 1 つ持って書く。足すと、アプリの Trace の出力がすべて標準エラーに行くからである
+  - NativeAOT の `Exception.ToString()` のスタックトレースは、メソッドの名前だけで、ファイルと行を持たない（.NET の Native AOT の制限。この行では確かめていない）。そのため、最初の 1 件の全文は、Flutter の全文より手がかりが少ない。出どころと持ち主の名前が、その分を補う
+- **続ける（問い 3）:** 報告の後も、flush・pass・フレーム・経路を続ける（ここまでの決まりのまま）。デバッガが付いている時だけ、ハンドラを呼んだ後に `Debugger.Break()` で止める。`DebugMode` に false を書くと、デバッガが付いていても止めない。true を書いても、デバッガの無いプロセスは止めない（true が変えるのは、下の誤りのノードの形だけである）
+- **ハンドラが投げた時（提案）:** `ErrorReporting` は、ハンドラが投げた例外を捕まえて捨て、報告した側の処理を続ける。行 ER1 の前の `ReactiveRuntime` と同じ動きで、上の「例外」の「ハンドラ自体が投げた例外は捕捉して捨てる」のとおりである。ただし `InvariantViolationException` は捕まえない。テストの集める口は、一覧に足すだけで投げない
 - **投げた Effect（問い 4）:** 投げるまでに書いた値は残し、次の変更で走り直す（上の「Effect」のまま）。書いた欄を前の値へ戻すことはしない。Solid も、境界が無ければ投げ直すだけで、書いた値を戻さない（Solid v1.9.16 の `packages/solid/src/reactive/signal.ts` 1763〜1776 行目）
-- **組み立ての誤りのノード（問い 5）:** フレームワークが `Func<Element>` を呼んで木を作る所（`Show` の中身と `fallback`、`For` と `VirtualFor` の行、ポップアップの中身、窓の根の中身）は、その呼び出しを囲む。投げたら出どころ `Build` で報告し、作るはずだった要素の代わりに誤りのノードを置く。誤りのノードは、`DebugMode` が true なら赤い箱に例外の型と文を書き、そうでなければ `Hidden` のノード（場所を取らず、何も描かず、a11y にも出ない）である。0×0 の箱にしないのは、flex の中で gap を 1 つ取るからである（[実装の問い E6 と E8](https://github.com/YUKIKEDA/XylemUI/issues/1069#issuecomment-7438622558)）。`ImageBlock` の部品（読み込み中や失敗の時の要素）は Effect の中で作るので、投げれば出どころ `Effect` で報告し、誤りのノードは置かない（問い E9）。a11y は、赤い箱の時だけ文の節を出す。Flutter は build の例外を `ErrorWidget.builder` で置き換え、debug では文を出し、release では文を出さない（`packages/flutter/lib/src/widgets/framework.dart` 5678〜5690・5838・5857 行目）。§2.7 の `For` の「`Hidden` の空のノード」と `Show` の「そのまま投げる」は、これに置き換えた。`Scope.Create` を直に呼んだ時の例外は、今のまま呼んだ側へ投げ直す（§2.3）。呼んだ側が上のどれかの中なら、そこで誤りのノードになる
+- **組み立ての誤りのノード（問い 5）:** フレームワークが `Func<Element>` を呼んで木を作る所（`Show` の中身と `fallback`、`For` と `VirtualFor` の行、ポップアップの中身、窓の根の中身）は、その呼び出しを囲む（[実装の問い E3](https://github.com/YUKIKEDA/XylemUI/issues/1069#issuecomment-7438622558)）。投げたら出どころ `Build` で報告し、作るはずだった要素の代わりに誤りのノードを置く。誤りのノードは、`DebugMode`（null なら `Debugger.IsAttached`）が true なら赤い箱に例外の文を書き、そうでなければ `Hidden` のノード（場所を取らず、何も描かず、a11y にも出ない）である。0×0 の箱にしないのは、flex の中で gap を 1 つ取るからである（実装の問い E6 と E8）。`ImageBlock` の部品（読み込み中や失敗の時の要素）は Effect の中で作るので、投げれば出どころ `Effect` で報告し、誤りのノードは置かない（問い E9）。Flutter は build の例外を `ErrorWidget.builder` で置き換え、debug では文を出し、release では文を出さない（`packages/flutter/lib/src/widgets/framework.dart` 5678〜5690・5838・5857 行目）。§2.7 の `For` の「`Hidden` の空のノード」と `Show` の「そのまま投げる」は、これに置き換えた。次の細部は提案である
+  - 赤い箱には、文の前に例外の型の名前を書く（「型の名前: 文」）。同じ文を持つ違う型を見分けるためである
+  - a11y は、赤い箱の時だけ、その文を名前に持つ文の節を出す。`Hidden` のノードは a11y の木に入らない
+  - `Scope.Create` を直に呼んだ時の例外は、今のまま呼んだ側へ投げ直す（§2.3）。呼んだ側が上のどれかの中なら、そこで誤りのノードになる
 - **Debug と Release（問い 6）:** ライブラリは Release で配られ、アプリの構成をリフレクションで読めない（`aot.mdc`）ので、`DebugMode` の既定は `Debugger.IsAttached` で決める。アプリは `DebugMode` に true か false を書いて上書きする
-- **同じ例外は 1 回（問い 8）:** 同じ出どころで、同じノード（ノードの無い出どころでは同じ Effect・同じ受け手）が、前に報告したのと同じ型の例外を投げたら、報告しない。§2.4.1 の「layout 中の例外」の決まりを、ほかの出どころにも広げたものである。記録は、そのノードか Effect が投げずに済んだ時と、§2.4.1 の消す時機で消える。記録の置き場所は、例外が起きた時だけ作る表で、例外の無いフレームの割り当ては増やさない
+- **同じ例外は 1 回（問い 8）:** 同じ出どころで、同じ場所が、前に報告したのと同じ型の例外を投げたら、報告しない（鍵は出どころ、場所、型。実装の問い E5）。§2.4.1 の「layout 中の例外」の決まりを、ほかの出どころにも広げたものである。問い 8 が決めたのは、出どころと場所が同じものだけを 1 回にすることである。場所を持たない出どころは、毎回報告する。出どころごとの場所と、記録を消す時機は、下の表のとおりで、これは提案である
 - **不変条件の違反（問い 9）:** `InvariantViolationException`（Release では `FailFast`）は、今のまま捕まえない（§0.1）
-- **テスト（問い 7）:** `XylemUI.Testing` は、テストの本体を走らせる間（`HeadlessSession.Run` と `HeadlessApp`）、`ErrorReporting.Handler` を集める口に替える。テストの終わりに、取られていない報告が残っていれば、テストを失敗にする（報告を全部持つ例外を投げる）。予期した報告は `HeadlessSession.TakeExceptions()`（`HeadlessApp.TakeExceptions()` も同じ）で取る。Core などのテストの `UiThreadFixture` は `HeadlessSession.Run` を通るので、同じ規則になる。ハンドラを手で差し替えていた 12 のファイルは、これに置き換える。flutter_test も `FlutterError.onError` を差し替え、`takeException` で取らなかった例外でテストを失敗にする（`packages/flutter_test/lib/src/binding.dart` 1633・1774〜1794 行目）
-- **費用:** 報告は例外の経路だけで動く。例外の無いフレームの割り当てと時間は変えない（Zero-Alloc のテストをそのまま通す）。同じ例外の記録の表と、誤りのノードは、例外が起きた時だけ作る
+- **テスト（問い 7）:** `XylemUI.Testing` は、テストの本体を走らせる間、`ErrorReporting.Handler` を集める口に替える。テストの終わりに、取られていない報告が残っていれば、テストを失敗にする。予期した報告は `HeadlessSession.TakeExceptions()`（`HeadlessApp.TakeExceptions()` も同じ）で取る。flutter_test も `FlutterError.onError` を差し替え、`takeException` で取らなかった例外でテストを失敗にする（`packages/flutter_test/lib/src/binding.dart` 1633・1774〜1794 行目）。次の細部は提案である
+  - 集める口を置くのは `HeadlessSession` の UI スレッドで、スレッドを作る時に 1 度だけ置く。`HeadlessApp` は `HeadlessSession` の UI スレッドで走り、口を差し替えない。そのため、口は入れ子にならず、戻す者も要らない
+  - 確かめる時機は 3 つある。`[UiFact]` と `[UiTheory]` のテストの終わり（xUnit v3 の `IBeforeAfterTestAttribute.After`）、ほかのスレッドから `HeadlessSession.Run` に渡した本体の終わり、`HeadlessApp.DisposeAsync`。本体が投げて終わった時は、その失敗を優先し、残った報告は捨てる
+  - 失敗の形は `AggregateException` で、残った報告の例外を全部持ち、文に出どころと持ち主を並べる。確かめた時に、残った報告は消す
+  - 行 ER1 の前の `HeadlessApp` は、UI のキューの処理の例外を自分で集め（`ReportUnobserved`）、`AggregateException("Work on the UI queue threw.")` を投げていた。これは、集める口に置き換える。キューの処理の例外は `UiDispatcher.Drain` が出どころ `Dispatch` で報告し、同じ一覧に入る
+  - Core などのテストの `UiThreadFixture` は `HeadlessSession.Run` を通るので、同じ規則になる。`XylemUI.Platform.Windows.Tests` の 4 つ（`SynchronousResizeTests`・`UiDispatcherTests`・`Win32MessageLoopTests`・`Win32WindowTests`）も `UiThreadFixture` で、本物の窓とループを UI スレッドで回す。窓の手続きとループが報告する例外は、同じスレッドの集める口に入る。ハンドラを手で差し替えていたテスト 16 個（Core.Tests 8、Desktop.Tests 1、Text.Tests 3、Platform.Windows.Tests 4）は、`TakeExceptions()` で取る形に置き換える。サンプル `samples/HelloWindow/Program.cs` は `ErrorReporting.Handler` を書く形に置き換える
+- **UI スレッドの外の例外（提案、問い E12）:** 行 ER1 は扱わず、.NET の既定のままにする。ほかのスレッドの例外と `AppDomain.UnhandledException` ではプロセスが終わり、観測されない `Task` の例外（`TaskScheduler.UnobservedTaskException`）は捨てられる。UI スレッドの `async` の継続と `async void` の例外は、UI スレッドの `SynchronizationContext` から `UiDispatcher.Drain` に届き、出どころ `Dispatch` で報告する
+- **記録の置き場所（提案）:** 同じ例外の記録は、最初の例外が起きた時に作る表に置く。例外の無いフレームは表を作らず、引きもしない
+- **費用:** 報告は例外の経路だけで動く。例外の無いフレームの割り当てと時間は変えない（Zero-Alloc のテストをそのまま通す）。誤りのノードは、例外が起きた時だけ作る
+
+出どころごとの場所と、記録を消す時機（提案）。どの記録も、場所が投げずに走り終えた時に消える。下の「ほかに消す時」は、それに加えて消す時機である。
+
+| 出どころ | 場所（鍵） | ほかに消す時 | 持ち主 |
+| --- | --- | --- | --- |
+| `Effect` | Effect | Effect の破棄 | Effect の名前 |
+| `Cleanup` | Effect | Effect の破棄 | Effect の名前 |
+| `Layout` | 木とノード。葉の計測は §2.4.1 のとおりノードに記録する | ノードの layout の無効化（`MarkDirty`、内容・スタイル・計測関数の変更）、ノードの解放 | null |
+| `Paint` | 木とノード（描く関数）。a11y の値を読む Effect はその Effect | ノードの layout の無効化、ノードの解放。a11y はその破棄 | null |
+| `Input` | 木とノード（ハンドラを持つノード）。ドラッグとドロップの登録は、その登録 | ノードの layout の無効化、ノードの解放。登録は、その外れ | ハンドラを足した Scope の名前。リンクの開き方は null |
+| `Message` | 受け手 | 受け手の削除 | 受け手を足した Scope の名前 |
+| `Build` | 持たない（毎回） | なし | 部品を作った Scope の名前。窓の根は根の Scope の名前 |
+| `Stabilization` | 持たない（毎回） | なし | null |
+| `Dispatch` | 持たない（毎回） | なし | null |
+| `Window` | 持たない（毎回） | なし | null |
+
+場所を持たない出どころを毎回報告する理由は次のとおりである。組み立ては、作り直す時だけ走る。積んだ処理は 1 度だけ走る。安定しない flush と pass は、1 回の flush か pass で 1 度しか報告しない。窓のコールバックには、ノードも Effect も無い。窓の手続きやフレームのコールバックが毎フレーム投げると、毎フレーム報告する。既定のハンドラは、2 件目からを 1 行にするので、全文は 1 度だけ書かれる。鍵を例外の型だけにすると、ある型の最初の 1 件が、その型の後の例外をプロセスの終わりまで黙らせる。これは、問い 8 の範囲（出どころと場所が同じもの）を越える。
 
 **状態遷移（正式契約）:** Effect と Computed で分ける。`Queued` は Effect 専用。
 
@@ -463,7 +500,7 @@ batch outermost（最も外側のbatch）の終了時
 
 **S6b（C# 版で検証済み、Issue #30）:** `MarkDirty` は起点に `SelfDirty`、境界までの経路に `SubtreeDirty` を立て、境界（構造の境界・計算された境界・根）で `LayoutRoots` に積んで止まった。Color は積まない。worklist は浅い順に処理し、入れ子の根を二重に layout しなかった。pass の中で dirty になったものは次の cycle で処理され、上限（100）で打ち切って診断が届いた。Block / Flex は手計算した矩形と一致し、clean な子はキャッシュで省略された（測る実行と layout の実行の両方）。layout 中の Signal の `Get` / `Set` は不変条件違反になった。1 万ノードで1か所を変えた再 layout はアロケーション 0（テスト、Debug・Release）。NativeAOT で、10,101 ノードの最初の layout が約 1.6 ms、1か所を変えた再 layout が 21.1 µs、固定サイズの行の中の変更が 5.5 µs、ウィンドウ幅の変更（全ノードの制約が変わる）が約 1.6 ms（§11.3 の Layout 2.0 ms の内側）。
 
-**安定しない flush の扱い（C# 版で変更）:** 上限を超えるのはアプリ側の循環（Effect が自分の依存を書き続ける等）であり、内部の不変条件違反（§0.1）ではない。debug と release で振る舞いを変えず、テストで確かめられるよう、診断用の例外をハンドラに渡して打ち切る。.NET の `Debug.Fail` はデバッガが付いていないとプロセスを終えるので使わない。デバッガが付いていれば、`ErrorReporting` が報告の後に止める（上の「未処理の例外の行き先」、行 ER1）。
+**安定しない flush の扱い（C# 版で変更）:** 上限を超えるのはアプリ側の循環（Effect が自分の依存を書き続ける等）であり、内部の不変条件違反（§0.1）ではない。debug と release で振る舞いを変えず、テストで確かめられるよう、診断用の例外を `ErrorReporting` に出どころ `Stabilization` で渡して打ち切る。.NET の `Debug.Fail` はデバッガが付いていないとプロセスを終えるので使わない。デバッガが付いていれば、`ErrorReporting` が報告の後に止める（上の「未処理の例外の行き先」、行 ER1）。
 
 nested batchのネスト管理・安定化打ち切りの具体的アルゴリズムの詳細仕様化は、引き続き S6 の実装検証を経てから正式化する。例外の扱いは上の「例外」で確定した。
 
@@ -871,7 +908,7 @@ static void RunLayoutPass(UiTree tree)
     {
         if (++iterations > MaxLayoutIterations)  // 暫定値: 100。§2.2.2のMaxFlushIterationsと同型
         {
-            Diagnostics.LayoutFailedToStabilize();  // debug・release とも LayoutStabilizationException をハンドラに渡して打ち切る（§2.2.2 と同じ）
+            Diagnostics.LayoutFailedToStabilize();  // debug・release とも LayoutStabilizationException を ErrorReporting に出どころ Stabilization で渡して打ち切る（§2.2.2 と同じ）
             return;
         }
 
@@ -7555,7 +7592,7 @@ Acceptance: 下記11.3のフレーム予算・ベンチマークで定量的に�
 | トレイ作成失敗（Wayland等）               | メインウィンドウ内メニュー項目に代替導線                                                                           | §8.6    |
 | Grid の §3.3 の外の指定（`grid-template-areas`） | 型付きの API に口が無いので書けない。縮退は起きない                                                                | §3.3    |
 | Pass2後の行幅再オーバーフロー             | Pass1へ戻らず、最大1回の緊急グラフェムブレーク。それでも溢れる場合は視覚的オーバーフロー（clipまたははみ出し描画） | §4.1    |
-| OS コールバック内のマネージド例外         | `WndProc` 等の入口で捕捉し、診断ログを出して既定処理へ戻す。不変条件違反はクラッシュ・ファスト                     | §2.11.1 |
+| OS コールバック内のマネージド例外         | `WndProc` 等の入口で捕捉し、`ErrorReporting` に出どころ `Window` で渡して既定処理へ戻す。不変条件違反はクラッシュ・ファスト | §2.11.1 |
 | Scope の cleanup が例外を投げた           | 残りの cleanup を最後まで実行し、まとめて `AggregateException` で報告する                                          | §2.3    |
 | Mica 非対応（Windows 11 22H2 未満・他OS） | ウィンドウ背景をテーマの単色で塗る                                                                                 | §13.2   |
 | 別ウィンドウのポップアップを作れない      | ウィンドウ内オーバーレイ（`OverlayPopupHost`）にフォールバック                                                     | §7.3    |

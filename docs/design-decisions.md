@@ -55,7 +55,7 @@ Decision:
   スケジューラはトポロジカル Depth の昇順。再評価のたびに Depth を 0 から再構築する。Computed は lazy（Effect 実行前に pull）。
   依存元（`Sources`）は `ReactiveNodeId`（Signal と Computation）。
   Depth は実行順序のヒント。正しさは Version と pull。
-  `MaxFlushIterations` は stabilization 回数の上限であり、循環検出ではない。超えたら debug・release とも診断用の例外をハンドラに渡して flush を打ち切る。
+  `MaxFlushIterations` は stabilization 回数の上限であり、循環検出ではない。超えたら debug・release とも診断用の例外を `ErrorReporting` に出どころ `Stabilization` で渡して flush を打ち切る（行 ER1 の前はハンドラ `ReactiveRuntime.UnhandledExceptionHandler`）。
   依存追跡はランタイム追跡。Signal の API は `Get()` / `Set()` のメソッド。
   依存辺は SolidJS 方式のスロット配列（両端に相手側の位置を持ち、末尾との入れ替えで O(1) 削除、配列は再利用）。
   再評価では前回と同じ順に同じ依存を読む間は辺を残し、食い違った位置から先だけ付け替える。
@@ -104,7 +104,7 @@ Rejected:
 ## 未処理の例外（行 ER1）
 
 Decision（行 ER1 の Grill の 1 巡目、2026-12-05 にオーナーが決定。Issue #1069 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1069#issuecomment-7437730425 ）:
-  フレームワークが捕まえて続ける例外は、1 つの口 `ErrorReporting` に、例外と出どころと持ち主の名前を持つ `ErrorReport` で渡す。既定のハンドラは標準エラーと Trace に書き、最初の 1 件は全文、2 件目からは 1 行にする。報告の後も続け、デバッガが付いている時だけ止める。投げた Effect が書いた値は戻さない。組み立てで投げた所には誤りのノードを置く（デバッガが付いていれば例外の文を出す赤い箱、そうでなければ場所を取らない `Hidden` のノード。`Show` と `For` もそろえる）。Debug と Release の違いは `Debugger.IsAttached` で決め、アプリが上書きできる。テストは報告を集め、`TakeExceptions()` で取らなければ失敗にする。同じ出どころとノードの同じ例外は 1 回だけ報告する。不変条件の違反は捕まえない（設計書 §2.2.2「未処理の例外の行き先」）。名前と形（`ErrorReporting`・`ErrorReport`・`ExceptionSource`、`DebugMode` 1 つ、`UiDispatcher.Drain()`）は、実装の問い E1〜E10 でオーナーが決定（Issue #1069 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1069#issuecomment-7438622558 ）。
+  フレームワークが捕まえて続ける例外は、1 つの口 `ErrorReporting` に、例外と出どころと持ち主の名前を持つ `ErrorReport` で渡す。既定のハンドラは標準エラーと Trace に書き、最初の 1 件は全文、2 件目からは 1 行にする。報告の後も続け、デバッガが付いている時だけ止める。投げた Effect が書いた値は戻さない。組み立てで投げた所には誤りのノードを置く（デバッガが付いていれば例外の文を出す赤い箱、そうでなければ場所を取らない `Hidden` のノード。`Show` と `For` もそろえる）。Debug と Release の違いは `Debugger.IsAttached` で決め、アプリが上書きできる。テストは報告を集め、`TakeExceptions()` で取らなければ失敗にする。同じ出どころとノードの同じ例外は 1 回だけ報告する。不変条件の違反は捕まえない（設計書 §2.2.2「未処理の例外の行き先」）。名前と形（`ErrorReporting`・`ErrorReport`・`ExceptionSource`、`DebugMode` 1 つ、`UiDispatcher.Drain()`）は、実装の問い E1〜E10 でオーナーが決定（Issue #1069 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1069#issuecomment-7438622558 ）。`ExceptionSource` の問い 1 の外の値（`Cleanup`・`Stabilization`・`Message`・`Dispatch`）、出どころごとの鍵と記録を消す時機、既定のハンドラの文、`Handler` の null、UI スレッドの外の例外、テストの失敗の形などの細部は、設計の提案で、オーナーの決定ではない（設計書 §2.2.2）。
 
 Reason:
   行 ER1 の前は、口が 2 つあり、どちらも既定は Trace だけで、コンソールにもテストにも出なかった。行 B1 の実装の 5 つ目では、部品の Effect が Gap を書いた後に投げ、Padding と枠を書かないまま、どこにも知らせなかった。Flutter は 1 つの口でコンソールに書き、build の例外を `ErrorWidget` に置き換え、flutter_test は取らなかった例外でテストを失敗にする。
@@ -112,13 +112,13 @@ Reason:
 Rejected:
   - 口を 2 つのままにする（`ReactiveRuntime.UnhandledExceptionHandler` と `Win32MessageLoop.CallbackExceptionHandler`）（アプリが片方だけを替えると、もう片方の例外が見えない。Flutter の `FlutterError.onError` も、Avalonia 12.1.4 の `Dispatcher.UnhandledException`（`src/Avalonia.Base/Threading/Dispatcher.Exceptions.cs` 24 行目）も、口は 1 つ。行 ER1 の Grill の問い 1）
   - 既定のハンドラを Trace だけにする（Trace の既定のリスナーは OutputDebugString に書くだけで、コンソールにもテストにも出ない。Flutter の `dumpErrorToConsole` は、どのモードでもコンソールに書く（`packages/flutter/lib/src/foundation/assertions.dart` 1012〜1043 行目）。問い 2）
-  - 既定で落とす（Avalonia の既定。ハンドラが無ければ捕まえない、`Dispatcher.Exceptions.cs` 66 行目。GPUI は Effect の panic を捕まえない）（部品の Effect 1 つの例外で、アプリ全体が終わる。Flutter のアプリは build と layout の例外で落ちない。ここまでの §2.2.2・§2.4.1・§5.0・§7 の決まりとも食い違う。問い 2 と 3）
-  - デバッガが無くても `Debugger.Break` か `Debug.Fail` で止める（デバッガが無いとプロセスが終わるか、JIT デバッガの窓が出る。問い 3）
+  - 既定で落とす（Avalonia の既定。ハンドラが無ければ捕まえない、`Dispatcher.Exceptions.cs` 66 行目。GPUI は確かめていない）（部品の Effect 1 つの例外で、アプリ全体が終わる。Flutter のアプリは build と layout の例外で落ちない。ここまでの §2.2.2・§2.4.1・§5.0・§7 の決まりとも食い違う。問い 2 と 3）
+  - デバッガが無くても `Debugger.Break` か `Debug.Fail` で止める（止める相手がいない。デバッガの無い `Debugger.Break` が .NET 10 と NativeAOT でどう動くか（プロセスが終わるか、JIT デバッガの窓が出るか）は確かめていない。問い 3 は「デバッガが付いている時だけ止める」で、`DebugMode` に true を書いても、デバッガの無いプロセスは止めない）
   - 投げた Effect が書いた欄を前の値へ戻す（比べた先にこの形は無い。Solid v1.9.16 も、境界が無ければ投げ直すだけで戻さない、`packages/solid/src/reactive/signal.ts` 1763〜1776 行目。戻すには、例外の無い実行でも書き込みを記録することになり、フレームの経路の割り当てが増える。問い 4）
   - `Show` の中身の例外を呼び出し元へ投げ、`For` の投げた行を空の `Hidden` の行にする（V3a の形、PR #369）（`Show` の例外は、木を作っている外側まで届いて窓の中身ごと作れなくなる。空の行は失敗を画面から隠す。Flutter は投げた所を `ErrorWidget` に置き換える（`packages/flutter/lib/src/widgets/framework.dart` 5838・5857 行目）。問い 5）
   - 誤りを出す所を、アプリが置く境界（Solid の ErrorBoundary）だけにする（境界を置かないアプリでは、失敗が画面のどこにも出ない。境界はアプリが要るなら後から足せる。問い 5）
   - Debug と Release の違いを、アプリが `#if DEBUG` で設定する（設定しないアプリでは、デバッガを付けても赤い箱が出ない。アプリの構成をリフレクションで読むことは `aot.mdc` が許さない。問い 6）
-  - テストでハンドラを手で差し替える（今の 12 のファイル）（差し替えないテストは例外を見逃す。行 B1 の実装の 5 つ目がそうだった。flutter_test は `takeException` で取らなかった例外でテストを失敗にする（`packages/flutter_test/lib/src/binding.dart` 1633・1774〜1794 行目）。問い 7）
+  - テストでハンドラを手で差し替える（行 ER1 の前のテスト 16 個。Core.Tests 8、Desktop.Tests 1、Text.Tests 3、Platform.Windows.Tests 4）（差し替えないテストは例外を見逃す。行 B1 の実装の 5 つ目がそうだった。flutter_test は `takeException` で取らなかった例外でテストを失敗にする（`packages/flutter_test/lib/src/binding.dart` 1633・1774〜1794 行目）。問い 7）
   - 同じ例外を毎回報告する（フレームごとに投げるノードが、60 Hz で同じ全文を書き続け、ほかの報告が埋もれる。問い 8）
   - `InvariantViolationException` も捕まえて続ける（壊れた内部の状態のまま走り続ける。設計書 §0.1 のとおり止める。問い 9 で確かめた）
   - 口を `ReactiveRuntime.UnhandledExceptionHandler` のまま残し、型だけを `Action<ErrorReport>` にする（layout、描画、窓の手続きも渡すので、反応系の型の下では名前が中身と合わない。実装の問い E1）
@@ -127,6 +127,9 @@ Rejected:
   - Debug でない時の誤りのノードを 0×0 の箱にする（flex の中で gap を 1 つ取り、並びがずれる。問い E6 と E8）
   - 既定のハンドラを `Console.Error` で書き、`BannedSymbols.txt` に例外を足す（`System.Diagnostics` の `ConsoleTraceListener` で同じ所に書けるので、禁止の一覧を緩めずに済む。問い E7）
   - `UiDispatcher.Drain` の `Action<Exception>` の引数を残す（口が 1 つになり、引数は使われない。問い E10）
+  - 誤りのノードを `For` と `Show` だけに置く（ポップアップの中身や窓の根の中身で投げると、扱いが所によって変わる。窓の根では窓の中身ごと作れなくなる。問い E3）
+  - `Owner` をいつも null にし、例外のスタックだけに任せる（Effect や部品の名前は、スタックより早く投げた所を指す。`ScopeTracker` が見せる名前と同じなので、どこで投げたかを例外の外から辿れる。問い E4）
+  - `ImageBlock` の部品（読み込み中や失敗の時の要素）も組み立てとして囲む（部品は Effect の中で作るので、投げれば出どころ `Effect` で報告される。囲むと、同じ例外の行き先が 2 つになる。問い E9）
 
 ---
 
@@ -136,7 +139,7 @@ Decision:
   dirty な境界を `LayoutRequest` の worklist に載せ、局所 layout する。
   `SelfDirty.Layout || SubtreeDirty.Layout` ならそのノードの algorithm を実行する。
   LayoutPass は Signal を読まない。ネストした境界は Boundary barrier で内部へ潜らない。
-  `MaxLayoutIterations` を超えたら、Reactive と同じく診断用の例外をハンドラに渡して打ち切る。
+  `MaxLayoutIterations` を超えたら、Reactive と同じく診断用の例外を `ErrorReporting` に出どころ `Stabilization` で渡して打ち切る。
   親は clean で `LayoutCacheKey` が等しい子の中へ入らない（Boundary barrier を兼ねる）。layout 中の Signal の `Get` / `Set` は不変条件違反。Computed の中の `Set` は例外（S6b）。
   `Auto` の幅は使える幅いっぱい、高さは内容。Block はマージンを相殺しない。Flex の shrink は係数 × 仮の大きさの比。
   Block / Flex の意味と既定値は CSS（Chrome の結果、Taffy と同じ）。入力は Taffy の `LayoutInput`。Taffy の XML テストを基準にし、計測のキャッシュの数は測って決める（L1 の Grill）。
