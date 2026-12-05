@@ -380,14 +380,15 @@ static void Reevaluate(ComputationState computation)
 **未処理の例外の行き先（行 ER1。Issue #1069 の Grill の 1 巡目でオーナーが決定。問い、選択肢、答えは [Issue #1069 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1069#issuecomment-7437730425)）:** フレームワークが捕まえて続ける例外（Effect、後始末、安定しない flush、layout、描画、入力のハンドラ、組み立て、メッセージの受け手、UI スレッドに積んだ処理、窓の手続きとフレームのコールバック）は、どれも 1 つの口 `ErrorReporting` に渡す。行 ER1 の前は口が 2 つあり（`ReactiveRuntime.UnhandledExceptionHandler` と `Win32MessageLoop.CallbackExceptionHandler`）、どちらも既定は `Trace.TraceError` だけだった。Trace の既定のリスナーは OutputDebugString に書くだけなので、コンソールにもテストにも出なかった。行 B1 の実装の 5 つ目では、部品の Effect が Gap を書いた後に投げ、Padding と枠を書かないまま、何も知らせなかった（Issue #1069）。
 
 ```csharp
-// XylemUI.Core。下の名前と形は設計の PR の案（行 ER1 の Grill は口の数と中身を決めた）
+// XylemUI.Core。名前と形は、実装の問い E1〜E10 でオーナーが決定（Issue #1069 のコメント 7438622558）
 public enum ExceptionSource : byte
 {
     Effect, Cleanup, Stabilization, Layout, Paint, Input, Build, Message, Dispatch, Window,
 }
 
 public readonly record struct ErrorReport(Exception Exception, ExceptionSource Source, string? Owner);
-// Owner は、投げた Effect か、ノードの持ち主の Scope の名前（ScopeTracker が見せる名前、§2.3）
+// Owner は、投げた Effect の名前。ハンドラと受け手では、それを足した Scope の名前。組み立てでは、その部品を作った Scope の名前。
+// 窓の根では、根の Scope の名前。layout・描画・Dispatch・Window では null（ScopeTracker が見せる名前、§2.3。問い E4）
 
 public static class ErrorReporting
 {
@@ -398,10 +399,10 @@ public static class ErrorReporting
 ```
 
 - **口は 1 つ（問い 1）:** `ErrorReport` は、例外と出どころと持ち主の名前を持つ。Flutter の口も `FlutterError.onError` の 1 つで、`FlutterErrorDetails` が library と context を持つ。Avalonia も `Dispatcher.UnhandledException` の 1 つである（Avalonia 12.1.4 の `src/Avalonia.Base/Threading/Dispatcher.Exceptions.cs` 24 行目）。`ReactiveRuntime.UnhandledExceptionHandler` と `Win32MessageLoop.CallbackExceptionHandler` は消す。Platform の層は、捕まえた例外を Core の `ErrorReporting` に渡す（出どころ `Window`）
-- **既定のハンドラ（問い 2）:** 標準エラーと Trace の両方に書く。プロセスで最初の報告は、出どころ、持ち主、`Exception.ToString()` の全文を書く。2 件目からは「Another exception was reported」に出どころと持ち主と例外の型と文を足した 1 行にする。Flutter の `dumpErrorToConsole` と同じ形である（Flutter 3.47.8 の `packages/flutter/lib/src/foundation/assertions.dart` 982・1012〜1043 行目）。WinExe のアプリでは標準エラーは見えないが、Trace は VS の出力窓に出る
+- **既定のハンドラ（問い 2）:** 標準エラーと Trace の両方に書く。プロセスで最初の報告は、出どころ、持ち主、`Exception.ToString()` の全文を書く。2 件目からは「Another exception was reported」に出どころと持ち主と例外の型と文を足した 1 行にする。Flutter の `dumpErrorToConsole` と同じ形である（Flutter 3.47.8 の `packages/flutter/lib/src/foundation/assertions.dart` 982・1012〜1043 行目）。WinExe のアプリでは標準エラーは見えないが、Trace は VS の出力窓に出る。標準エラーへは `System.Diagnostics` の `ConsoleTraceListener`（`useErrorStream: true`）で書く。エンジンの層は `BannedSymbols.txt` で `System.Console` を使わないので、その一覧は変えない（[実装の問い E7](https://github.com/YUKIKEDA/XylemUI/issues/1069#issuecomment-7438622558)）
 - **続ける（問い 3）:** 報告の後も、flush・pass・フレーム・経路を続ける（ここまでの決まりのまま）。`DebugMode` が true の時は、ハンドラを呼んだ後に `Debugger.Break()` で止める。`DebugMode` の既定（null）は `Debugger.IsAttached` で、デバッガの無いプロセスは止まらない
 - **投げた Effect（問い 4）:** 投げるまでに書いた値は残し、次の変更で走り直す（上の「Effect」のまま）。書いた欄を前の値へ戻すことはしない。Solid も、境界が無ければ投げ直すだけで、書いた値を戻さない（Solid v1.9.16 の `packages/solid/src/reactive/signal.ts` 1763〜1776 行目）
-- **組み立ての誤りのノード（問い 5）:** フレームワークが `Func<Element>` を呼んで木を作る所（`Show` の中身と `fallback`、`For` と `VirtualFor` の行、ポップアップの中身、窓の根の中身）は、その呼び出しを囲む。投げたら出どころ `Build` で報告し、作るはずだった要素の代わりに誤りのノードを置く。誤りのノードは、`DebugMode` が true なら赤い箱に例外の型と文を書き、そうでなければ何も描かない大きさ 0 の箱である。a11y は、赤い箱の時だけ文の節を出す。Flutter は build の例外を `ErrorWidget.builder` で置き換え、debug では文を出し、release では文を出さない（`packages/flutter/lib/src/widgets/framework.dart` 5678〜5690・5838・5857 行目）。§2.7 の `For` の「`Hidden` の空のノード」と `Show` の「そのまま投げる」は、これに置き換えた。`Scope.Create` を直に呼んだ時の例外は、今のまま呼んだ側へ投げ直す（§2.3）。呼んだ側が上のどれかの中なら、そこで誤りのノードになる
+- **組み立ての誤りのノード（問い 5）:** フレームワークが `Func<Element>` を呼んで木を作る所（`Show` の中身と `fallback`、`For` と `VirtualFor` の行、ポップアップの中身、窓の根の中身）は、その呼び出しを囲む。投げたら出どころ `Build` で報告し、作るはずだった要素の代わりに誤りのノードを置く。誤りのノードは、`DebugMode` が true なら赤い箱に例外の型と文を書き、そうでなければ `Hidden` のノード（場所を取らず、何も描かず、a11y にも出ない）である。0×0 の箱にしないのは、flex の中で gap を 1 つ取るからである（[実装の問い E6 と E8](https://github.com/YUKIKEDA/XylemUI/issues/1069#issuecomment-7438622558)）。`ImageBlock` の部品（読み込み中や失敗の時の要素）は Effect の中で作るので、投げれば出どころ `Effect` で報告し、誤りのノードは置かない（問い E9）。a11y は、赤い箱の時だけ文の節を出す。Flutter は build の例外を `ErrorWidget.builder` で置き換え、debug では文を出し、release では文を出さない（`packages/flutter/lib/src/widgets/framework.dart` 5678〜5690・5838・5857 行目）。§2.7 の `For` の「`Hidden` の空のノード」と `Show` の「そのまま投げる」は、これに置き換えた。`Scope.Create` を直に呼んだ時の例外は、今のまま呼んだ側へ投げ直す（§2.3）。呼んだ側が上のどれかの中なら、そこで誤りのノードになる
 - **Debug と Release（問い 6）:** ライブラリは Release で配られ、アプリの構成をリフレクションで読めない（`aot.mdc`）ので、`DebugMode` の既定は `Debugger.IsAttached` で決める。アプリは `DebugMode` に true か false を書いて上書きする
 - **同じ例外は 1 回（問い 8）:** 同じ出どころで、同じノード（ノードの無い出どころでは同じ Effect・同じ受け手）が、前に報告したのと同じ型の例外を投げたら、報告しない。§2.4.1 の「layout 中の例外」の決まりを、ほかの出どころにも広げたものである。記録は、そのノードか Effect が投げずに済んだ時と、§2.4.1 の消す時機で消える。記録の置き場所は、例外が起きた時だけ作る表で、例外の無いフレームの割り当ては増やさない
 - **不変条件の違反（問い 9）:** `InvariantViolationException`（Release では `FailFast`）は、今のまま捕まえない（§0.1）
@@ -1707,7 +1708,7 @@ internal sealed class CurrentDispatcher
 - **型:** `IUiDispatcher` を返す（PR #883 のレビューの後、Issue #877 の Grill でオーナーが決定）。具体の型 `UiDispatcher` を公開の静的なメンバーで返すと、どのワーカーからも `Drain` を呼べてしまうためである。Issue #877 の Grill で一度 `UiDispatcher` を返すと決めたが、それを改めた。取り出しと `SynchronizationContext` には、ホストが自分の作った `UiDispatcher` への参照を持って使う（`IPlatformApp.Dispatcher`）。`IUiDispatcher` は行 U1（PR #875）の形（`Post<T>`）のままで、この設計はメンバーを足さない。`DroppedMessageCount`（行 U1）は具体の型にあり、ホストとテストが読む
 - **比べたもの:** Avalonia も、プラットフォームが UI スレッドのディスパッチャを差し込み（`Dispatcher.InitializeUIThreadDispatcher`、`src/Avalonia.Base/Threading/Dispatcher.ThreadStorage.cs` 82〜88 行目。Windows では `src/Windows/Avalonia.Win32/Win32Platform.cs` 86 行目）、静的な `Dispatcher.UIThread`（同 55〜69 行目）で引く。Avalonia は 2 度目の差し込みで `InvalidOperationException` を投げる（同 85〜86 行目）。ここは上の理由で、前の値に戻す
 
-**取り出し（`UiDispatcher.Drain`、Core）:** UI スレッドだけが呼べる。呼んだ時点でキューにあった件数だけを実行し、実行中に積まれたもの（すぐ完了する `await` の継続など）は次の反復に回す。取り出しが終わらなくなるのを防ぐためである。ハンドラや継続が投げた例外は `ErrorReporting` に出どころ `Dispatch` で渡し、残りを続ける（§2.2.2「未処理の例外の行き先」）。同期描画（§2.11.1）の中では何もしない（`SynchronousRenderGuard.IsActive` なら 0 件）。Platform のループは、OS メッセージを処理した後、待機に入る前に毎回取り出す。
+**取り出し（`UiDispatcher.Drain`、Core）:** UI スレッドだけが呼べる。呼んだ時点でキューにあった件数だけを実行し、実行中に積まれたもの（すぐ完了する `await` の継続など）は次の反復に回す。取り出しが終わらなくなるのを防ぐためである。`Drain()` は引数を取らない。ハンドラや継続が投げた例外は `ErrorReporting` に出どころ `Dispatch` で渡し、残りを続ける（§2.2.2「未処理の例外の行き先」。[実装の問い E10](https://github.com/YUKIKEDA/XylemUI/issues/1069#issuecomment-7438622558)）。同期描画（§2.11.1）の中では何もしない（`SynchronousRenderGuard.IsActive` なら 0 件）。Platform のループは、OS メッセージを処理した後、待機に入る前に毎回取り出す。
 
 取り出すのはメインループだけなので、OS のモーダルループ（タイトルバーのドラッグ、リサイズ、システムメニュー、`MessageBox`）の間は、キューのメッセージも `await` の継続も止まり、モーダルループが終わってから実行される。起床のメッセージはメッセージ専用ウィンドウに送るので、モーダルループの間に捨てられることはない。
 

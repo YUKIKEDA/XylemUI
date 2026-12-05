@@ -104,7 +104,7 @@ Rejected:
 ## 未処理の例外（行 ER1）
 
 Decision（行 ER1 の Grill の 1 巡目、2026-12-05 にオーナーが決定。Issue #1069 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1069#issuecomment-7437730425 ）:
-  フレームワークが捕まえて続ける例外は、1 つの口 `ErrorReporting` に、例外と出どころと持ち主の名前を持つ `ErrorReport` で渡す。既定のハンドラは標準エラーと Trace に書き、最初の 1 件は全文、2 件目からは 1 行にする。報告の後も続け、デバッガが付いている時だけ止める。投げた Effect が書いた値は戻さない。組み立てで投げた所には誤りのノードを置く（デバッガが付いていれば例外の文を出す赤い箱、そうでなければ何も描かない箱。`Show` と `For` もそろえる）。Debug と Release の違いは `Debugger.IsAttached` で決め、アプリが上書きできる。テストは報告を集め、`TakeExceptions()` で取らなければ失敗にする。同じ出どころとノードの同じ例外は 1 回だけ報告する。不変条件の違反は捕まえない（設計書 §2.2.2「未処理の例外の行き先」）。
+  フレームワークが捕まえて続ける例外は、1 つの口 `ErrorReporting` に、例外と出どころと持ち主の名前を持つ `ErrorReport` で渡す。既定のハンドラは標準エラーと Trace に書き、最初の 1 件は全文、2 件目からは 1 行にする。報告の後も続け、デバッガが付いている時だけ止める。投げた Effect が書いた値は戻さない。組み立てで投げた所には誤りのノードを置く（デバッガが付いていれば例外の文を出す赤い箱、そうでなければ場所を取らない `Hidden` のノード。`Show` と `For` もそろえる）。Debug と Release の違いは `Debugger.IsAttached` で決め、アプリが上書きできる。テストは報告を集め、`TakeExceptions()` で取らなければ失敗にする。同じ出どころとノードの同じ例外は 1 回だけ報告する。不変条件の違反は捕まえない（設計書 §2.2.2「未処理の例外の行き先」）。名前と形（`ErrorReporting`・`ErrorReport`・`ExceptionSource`、`DebugMode` 1 つ、`UiDispatcher.Drain()`）は、実装の問い E1〜E10 でオーナーが決定（Issue #1069 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1069#issuecomment-7438622558 ）。
 
 Reason:
   行 ER1 の前は、口が 2 つあり、どちらも既定は Trace だけで、コンソールにもテストにも出なかった。行 B1 の実装の 5 つ目では、部品の Effect が Gap を書いた後に投げ、Padding と枠を書かないまま、どこにも知らせなかった。Flutter は 1 つの口でコンソールに書き、build の例外を `ErrorWidget` に置き換え、flutter_test は取らなかった例外でテストを失敗にする。
@@ -121,6 +121,12 @@ Rejected:
   - テストでハンドラを手で差し替える（今の 12 のファイル）（差し替えないテストは例外を見逃す。行 B1 の実装の 5 つ目がそうだった。flutter_test は `takeException` で取らなかった例外でテストを失敗にする（`packages/flutter_test/lib/src/binding.dart` 1633・1774〜1794 行目）。問い 7）
   - 同じ例外を毎回報告する（フレームごとに投げるノードが、60 Hz で同じ全文を書き続け、ほかの報告が埋もれる。問い 8）
   - `InvariantViolationException` も捕まえて続ける（壊れた内部の状態のまま走り続ける。設計書 §0.1 のとおり止める。問い 9 で確かめた）
+  - 口を `ReactiveRuntime.UnhandledExceptionHandler` のまま残し、型だけを `Action<ErrorReport>` にする（layout、描画、窓の手続きも渡すので、反応系の型の下では名前が中身と合わない。実装の問い E1）
+  - 赤い箱と `Debugger.Break` を別々の切り替えにする（分ける要件が無い。Flutter も debug の 1 つの区別で ErrorWidget の中身を変える。問い E2）
+  - 同じ例外の鍵に例外の型を入れない（違う型の例外は新しい情報なのに報告されなくなる。§2.4.1 の layout の決まりとも食い違う。問い E5）
+  - Debug でない時の誤りのノードを 0×0 の箱にする（flex の中で gap を 1 つ取り、並びがずれる。問い E6 と E8）
+  - 既定のハンドラを `Console.Error` で書き、`BannedSymbols.txt` に例外を足す（`System.Diagnostics` の `ConsoleTraceListener` で同じ所に書けるので、禁止の一覧を緩めずに済む。問い E7）
+  - `UiDispatcher.Drain` の `Action<Exception>` の引数を残す（口が 1 つになり、引数は使われない。問い E10）
 
 ---
 
