@@ -35,7 +35,8 @@ namespace XylemUI.E2E;
 //   first button's background and hovered background are checked against the theme's tokens.
 //   - switch_dark / switch_light: the app's theme (FluentTheme.RequestForWindow of a signal) set from light to dark and back.
 //   - density_compact / density_standard: the app's light theme set to Density.Compact and back. Compact takes Standard's spacing
-//     and sizes until row B1, so no padding changes and no layout runs; density_same_size reads it back.
+//     and sizes, and buttons keep theirs in it (design §13.1, "Compact の値"), so no padding changes and no layout runs;
+//     density_same_size reads it back.
 //   - os_dark / os_light: the window follows the OS (no theme asked for), and the OS's appearance changes from light to dark and
 //     back: FluentRoot.Wrap makes a new theme each time, with its brand steps from the accent color.
 //   - os_return: the window shows the app's dark theme (asked for untimed), and the app asks for none again
@@ -44,6 +45,10 @@ namespace XylemUI.E2E;
 //     the instance, tell whether a theme was made.
 // - hover: a frame of the pointer moved between the first two buttons (input and frame), 31 timed after 100 unmeasured, and the
 //   bytes of 1,000 such frames, each counted around its input and frame; frames whose button did not take the hover are counted.
+// - toggle_ / split_: row B1's other buttons (design §13.1, "測ること" 6), built after the rest in place of the buttons: 1,000
+//   Fluent.ToggleButtons (every other one on, each with a signal of its own) and 1,000 Fluent.SplitButtons (each with a signal and
+//   an empty popup never opened), with the same labels and appearances; the build, its bytes, the first frame, and the live
+//   scopes of one build, as above. The split buttons are wider than 96 and overflow the window's width; no edge is checked.
 internal static class ThemeFollowCost
 {
     private const int Samples = 31;
@@ -145,7 +150,45 @@ internal static class ThemeFollowCost
         }
 
         back.Write(report, "os_return_");
+
+        // The other buttons of row B1 (design §13.1, "測ること" 6): the same build of 1,000 toggle buttons and of 1,000 split
+        // buttons, in place of the buttons, after the staying build is disposed.
+        scene.Clear();
+        foreach (ButtonKind kind in (ReadOnlySpan<ButtonKind>)[ButtonKind.Toggle, ButtonKind.Split])
+        {
+            scene.Kind = kind;
+            BuildKind(report, scene, kind == ButtonKind.Toggle ? "toggle_" : "split_");
+        }
+
         return 0;
+    }
+
+    // The build of one kind of button: time, bytes, and the first frame, as the buttons' build above, and the live scopes of a
+    // build that stays until it is measured.
+    private static void BuildKind(Report report, ThemeScene scene, string prefix)
+    {
+        var build = new double[Samples];
+        var bytes = new long[Samples];
+        var first = new double[Samples];
+        for (int i = -Warmup; i < Samples; i++)
+        {
+            (double us, long allocated) = scene.Build();
+            double frame = scene.Frame();
+            scene.Clear();
+            if (i >= 0)
+            {
+                (build[i], bytes[i], first[i]) = (us, allocated, frame);
+            }
+        }
+
+        report.Series(prefix + "build_us", [.. build]);
+        WriteBytes(report, prefix + "build_bytes", bytes, total: false);
+        report.Number(prefix + "build_bytes_per_button", (double)Sorted(bytes)[Samples / 2] / Buttons);
+        report.Series(prefix + "first_frame_us", [.. first]);
+        int scopes = Scope.LiveCount;
+        _ = scene.Build();
+        report.Number(prefix + "live_scopes", Scope.LiveCount - scopes);
+        scene.Clear();
     }
 
     // Alternates two changes, each timed, checked after it, and written under its prefix.
@@ -283,6 +326,7 @@ internal static class ThemeFollowCost
         private readonly Action _body;
         private readonly Action _askForApp;
         private readonly Action _askForNone;
+        private readonly Func<Element> _popup = static () => Elements.Box();
         private ScopeHandle _owner;
         private ScopeHandle _scope;
         private IReadOnlySignal<FluentTheme>? _theme;
@@ -318,6 +362,9 @@ internal static class ThemeFollowCost
             _core.Mount(Root, FluentRoot.Wrap, OsLight, "theme-follow", new Size(Width, Height), 1);
             _window.RootMounted();
         }
+
+        // The kind of button the build makes.
+        public ButtonKind Kind { get; set; }
 
         public Action ToDark { get; }
 
@@ -594,7 +641,13 @@ internal static class ThemeFollowCost
         private Element MakeButton(int index)
         {
             ButtonAppearance appearance = index % 5 == 4 ? ButtonAppearance.Primary : ButtonAppearance.Standard;
-            Element button = Fluent.Button(Elements.Text(Labels[index]), static () => { }, appearance);
+            Element label = Elements.Text(Labels[index]);
+            Element button = Kind switch
+            {
+                ButtonKind.Toggle => Fluent.ToggleButton(label, Signal.Create(index % 2 == 0), appearance: appearance),
+                ButtonKind.Split => Fluent.SplitButton(label, static () => { }, Signal.Create(false), _popup, appearance: appearance),
+                _ => Fluent.Button(label, static () => { }, appearance),
+            };
             if (index % 10 == 9)
             {
                 _ = button.Disabled();
@@ -734,5 +787,14 @@ internal static class ThemeFollowCost
         public void SetCursor(CursorKind cursor) { }
 
         public int ReadHistory(int pointerId, Span<PointerHistoryPoint> destination) => 0;
+    }
+
+    // The buttons a build makes: Fluent.Button, Fluent.ToggleButton (every other one on), or Fluent.SplitButton (with an empty
+    // popup that is never opened).
+    private enum ButtonKind
+    {
+        Button,
+        Toggle,
+        Split,
     }
 }
