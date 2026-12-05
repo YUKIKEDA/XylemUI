@@ -140,14 +140,6 @@ internal static unsafe class EventLatency
 
         var worker = new Thread(() =>
         {
-            // PresentMon's "Started recording." cannot be waited for (External.StartPresentMon): the first sample waits 2 s for its
-            // trace to start instead, on this thread, so that the UI thread goes on handling its messages. With it, no run left the
-            // first samples untraced (row M1c).
-            if (presentMon is not null)
-            {
-                Thread.Sleep(2_000);
-            }
-
             for (int i = 1; i <= samples; i++)
             {
                 Thread.Sleep(50);
@@ -202,6 +194,12 @@ internal static unsafe class EventLatency
                 {
                     int seconds = 7 + (int)Math.Ceiling(samples * (0.05 + statisticsWait.TotalSeconds + 0.05));
                     monitor = External.StartPresentMon(presentMon, csv, seconds, Environment.ProcessId, session);
+
+                    // PresentMon's "Started recording." cannot be waited for (External.StartPresentMon): the samples start 2 s later,
+                    // and no run left the first ones untraced. The wait stays before the message loop runs: with it on the worker,
+                    // the message loop running through it, the frame statistics stayed on the window's first present for all 100
+                    // samples in each of 4 runs (row M1c, docs/benchmarks/m1c-scenes.md; why is not known).
+                    Thread.Sleep(2_000);
                 }
 
                 worker.Start();
