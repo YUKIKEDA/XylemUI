@@ -790,16 +790,14 @@ public sealed class TextInlineTests(UiThreadFixture ui) : IDisposable
             {
                 box = Elements.Box().Width(30).Height(10);
                 return Elements.Column(
-                    Elements.Show(
-                        shown,
-                        () =>
-                            text = Elements.Text(
-                                (ref w) =>
-                                {
-                                    w.Write("nn".AsSpan());
-                                    w.Inline(box);
-                                }
-                            )
+                    Elements.Show(shown, () =>
+                        text = Elements.Text(
+                            (ref w) =>
+                            {
+                                w.Write("nn".AsSpan());
+                                w.Inline(box);
+                            }
+                        )
                     )
                 );
             });

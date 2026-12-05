@@ -424,14 +424,11 @@ public sealed unsafe partial class UiaTests(UiThreadFixture ui)
             _ = ReadByUia(() => AutomationElement.FromHandle((nint)hwnd).Current.Name);
             Assert.True(window.Tree.AccessibilityActive);
 
-            _ = Testing.PerformanceAssert.DoesNotAllocate(
-                1_000,
-                i =>
-                {
-                    _ = window.Tree.Focus.Focus(i % 2 == 0 ? first.Node : second.Node);
-                    RunAccessibilityStage(window);
-                }
-            );
+            _ = Testing.PerformanceAssert.DoesNotAllocate(1_000, i =>
+            {
+                _ = window.Tree.Focus.Focus(i % 2 == 0 ? first.Node : second.Node);
+                RunAccessibilityStage(window);
+            });
         });
 
     /// <summary>

@@ -83,8 +83,7 @@ public sealed class TestFontProvider : IFontProvider, IDisposable
 
     private static byte[] Read()
     {
-        using Stream stream =
-            typeof(TestFontProvider).Assembly.GetManifestResourceStream("XylemUITestSans.ttf")
+        using Stream stream = typeof(TestFontProvider).Assembly.GetManifestResourceStream("XylemUITestSans.ttf")
             ?? throw new InvalidOperationException("The test font is not embedded in XylemUI.Testing.");
         var bytes = new byte[stream.Length];
         stream.ReadExactly(bytes);

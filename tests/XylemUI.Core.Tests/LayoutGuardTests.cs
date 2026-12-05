@@ -103,14 +103,11 @@ public sealed class LayoutGuardTests(UiThreadFixture ui)
             {
                 var tree = new UiTree();
                 NodeHandle root = tree.CreateNode(new LayoutStyle());
-                NodeHandle leaf = tree.CreateNode(
-                    new LayoutStyle(),
-                    (_, _) =>
-                    {
-                        use();
-                        return MeasureResult.Of(10, 10);
-                    }
-                );
+                NodeHandle leaf = tree.CreateNode(new LayoutStyle(), (_, _) =>
+                {
+                    use();
+                    return MeasureResult.Of(10, 10);
+                });
                 tree.AppendChild(root, leaf);
 
                 Assert.Throws<InvariantViolationException>(() => LayOut(tree, root, 100, 100));
@@ -239,14 +236,11 @@ public sealed class LayoutGuardTests(UiThreadFixture ui)
                 LayoutEngine.RunLayoutPass(tree);
             }
 
-            PerformanceAssert.DoesNotAllocate(
-                1_000,
-                i =>
-                {
-                    tree.SetStyle(target, i % 2 == 0 ? wide : narrow);
-                    LayoutEngine.RunLayoutPass(tree);
-                }
-            );
+            PerformanceAssert.DoesNotAllocate(1_000, i =>
+            {
+                tree.SetStyle(target, i % 2 == 0 ? wide : narrow);
+                LayoutEngine.RunLayoutPass(tree);
+            });
 
             Assert.Equal(10, tree.GetRect(target).Width);
         });

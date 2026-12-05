@@ -514,14 +514,12 @@ public sealed class PartActionsTests
                         .Width(100)
                         .Height(20)
                         .Focusable()
-                        .Menu(
-                            open,
-                            () =>
-                                Column(
-                                    MenuItem(Box().Width(80).Height(20), () => chosen++),
-                                    withSubmenu = SubmenuItem(Box().Width(80).Height(20), SubPanel),
-                                    plain = Box().Width(80).Height(20).Focusable()
-                                )
+                        .Menu(open, () =>
+                            Column(
+                                MenuItem(Box().Width(80).Height(20), () => chosen++),
+                                withSubmenu = SubmenuItem(Box().Width(80).Height(20), SubPanel),
+                                plain = Box().Width(80).Height(20).Focusable()
+                            )
                         )
                 ),
             new HeadlessOptions { Width = 400, Height = 300 }
@@ -582,9 +580,8 @@ public sealed class PartActionsTests
         await using HeadlessApp app = await HeadlessApp.StartAsync(
             () =>
             {
-                file = MenuBarItem(
-                    AccessText("_File"),
-                    () => Column(MenuItem(Box().Width(80).Height(20), static () => { }), plain = Box().Width(80).Height(20).Focusable())
+                file = MenuBarItem(AccessText("_File"), () =>
+                    Column(MenuItem(Box().Width(80).Height(20), static () => { }), plain = Box().Width(80).Height(20).Focusable())
                 );
                 edit = MenuBarItem(AccessText("_Edit"), static () => Column(MenuItem(Box().Width(80).Height(20), static () => { })));
                 view = MenuBarItem(AccessText("_View"), static () => Column(MenuItem(Box().Width(80).Height(20), static () => { })));

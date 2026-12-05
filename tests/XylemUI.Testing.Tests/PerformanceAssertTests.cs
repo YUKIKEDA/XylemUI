@@ -100,17 +100,14 @@ public sealed class PerformanceAssertTests : IDisposable
         long gcs = 0;
         int runs = 0;
         PerformanceAssert.BackgroundGcCount = () => gcs;
-        int returned = PerformanceAssert.DoesNotAllocate(
-            10,
-            index =>
+        int returned = PerformanceAssert.DoesNotAllocate(10, index =>
+        {
+            runs++;
+            if (index == 3 && runs == 5)
             {
-                runs++;
-                if (index == 3 && runs == 5)
-                {
-                    gcs++;
-                }
+                gcs++;
             }
-        );
+        });
         Assert.Equal(12, runs);
         Assert.Equal(12, returned);
     }
@@ -133,17 +130,14 @@ public sealed class PerformanceAssertTests : IDisposable
     public void DoesNotAllocate_AGenerationTwoCollectionInAWindow_RunsItAgain()
     {
         bool collected = false;
-        int runs = PerformanceAssert.DoesNotAllocate(
-            10,
-            index =>
+        int runs = PerformanceAssert.DoesNotAllocate(10, index =>
+        {
+            if (index == 6 && !collected)
             {
-                if (index == 6 && !collected)
-                {
-                    collected = true;
-                    GC.Collect(2, GCCollectionMode.Forced, blocking: true);
-                }
+                collected = true;
+                GC.Collect(2, GCCollectionMode.Forced, blocking: true);
             }
-        );
+        });
         Assert.Equal(12, runs);
     }
 
@@ -167,17 +161,12 @@ public sealed class PerformanceAssertTests : IDisposable
         long gcs = 0;
         int runs = 0;
         PerformanceAssert.BackgroundGcCount = () => gcs;
-        ZeroAllocationException error = Assert.Throws<ZeroAllocationException>(() =>
-            PerformanceAssert.DoesNotAllocate(
-                10,
-                _ =>
-                {
-                    runs++;
-                    gcs++;
-                    GC.KeepAlive(new byte[100]);
-                }
-            )
-        );
+        ZeroAllocationException error = Assert.Throws<ZeroAllocationException>(() => PerformanceAssert.DoesNotAllocate(10, _ =>
+            {
+                runs++;
+                gcs++;
+                GC.KeepAlive(new byte[100]);
+            }));
         Assert.Equal(1 + (10 * (PerformanceAssert.MaxRetries + 1)), runs);
         Assert.Contains("run 3 more times, and a background GC overlapped it each time", error.Message, StringComparison.Ordinal);
     }
@@ -214,14 +203,11 @@ public sealed class PerformanceAssertTests : IDisposable
             }
         };
 
-        int returned = PerformanceAssert.DoesNotAllocate(
-            10,
-            index =>
-            {
-                runs++;
-                last = index;
-            }
-        );
+        int returned = PerformanceAssert.DoesNotAllocate(10, index =>
+        {
+            runs++;
+            last = index;
+        });
 
         Assert.Equal(12, runs);
         Assert.Equal(12, returned);
@@ -249,21 +235,18 @@ public sealed class PerformanceAssertTests : IDisposable
         int runs = 0;
         int windowTwo = 0;
         PerformanceAssert.BackgroundGcCount = () => gcs;
-        int returned = PerformanceAssert.DoesNotAllocate(
-            10,
-            index =>
+        int returned = PerformanceAssert.DoesNotAllocate(10, index =>
+        {
+            runs++;
+            if (index == 2)
             {
-                runs++;
-                if (index == 2)
+                gcs++;
+                if (windowTwo++ > 0)
                 {
-                    gcs++;
-                    if (windowTwo++ > 0)
-                    {
-                        GC.KeepAlive(new byte[100]);
-                    }
+                    GC.KeepAlive(new byte[100]);
                 }
             }
-        );
+        });
 
         Assert.Equal(14, runs);
         Assert.Equal(14, returned);

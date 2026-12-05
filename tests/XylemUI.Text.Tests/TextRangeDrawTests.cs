@@ -143,17 +143,14 @@ public sealed class TextRangeDrawTests(UiThreadFixture ui) : IDisposable
             Assert.Equal([Blue, Red], commands.Skip(2).Select(c => c.Color));
             Assert.Equal([0, hyphens], commands.Skip(2).Select(c => c.A), new Near());
             float thickness = metrics.UnderlineSize!.Value * units;
-            Assert.All(
-                commands.Skip(2),
-                line =>
-                {
-                    Assert.Equal(line.A + hyphens, line.C, 3);
-                    Assert.Equal(Baseline() - (metrics.UnderlineOffset!.Value * units), line.B, 3);
-                    Assert.Equal(line.B, line.D);
-                    Assert.Equal(thickness, line.Width, 3);
-                    Assert.Null(line.Dash);
-                }
-            );
+            Assert.All(commands.Skip(2), line =>
+            {
+                Assert.Equal(line.A + hyphens, line.C, 3);
+                Assert.Equal(Baseline() - (metrics.UnderlineOffset!.Value * units), line.B, 3);
+                Assert.Equal(line.B, line.D);
+                Assert.Equal(thickness, line.Width, 3);
+                Assert.Null(line.Dash);
+            });
         });
 
     /// <summary>

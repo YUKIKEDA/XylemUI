@@ -142,18 +142,13 @@ public sealed class MessageFormatsTests(UiThreadFixture ui)
             IReadOnlySignal<HoursStrings>? first = null;
             IReadOnlySignal<HoursStrings>? second = null;
             ScopeHandle root = Scope.Create(() =>
-                _ = Localization.Use24HourFormat.Provide(
-                    setting,
-                    () =>
-                        Localization.Provide(
-                            tables,
-                            () =>
-                            {
-                                first = HoursStrings.Use();
-                                second = HoursStrings.Use();
-                                return default;
-                            }
-                        )
+                _ = Localization.Use24HourFormat.Provide(setting, () =>
+                    Localization.Provide(tables, () =>
+                    {
+                        first = HoursStrings.Use();
+                        second = HoursStrings.Use();
+                        return default;
+                    })
                 )
             );
             var zone = new DateTimeOffset(Moment, TimeSpan.FromHours(9));
@@ -213,37 +208,34 @@ public sealed class MessageFormatsTests(UiThreadFixture ui)
         var ranges = new TextRangeWriter();
         int done = 0;
 
-        int runs = PerformanceAssert.DoesNotAllocate(
-            1_000,
-            i =>
+        int runs = PerformanceAssert.DoesNotAllocate(1_000, i =>
+        {
+            int n = i & 0x3FFF;
+            var writer = new NodeTextWriter(buffer, ranges);
+            foreach (TestStrings strings in (ReadOnlySpan<TestStrings>)[en, ja])
             {
-                int n = i & 0x3FFF;
-                var writer = new NodeTextWriter(buffer, ranges);
-                foreach (TestStrings strings in (ReadOnlySpan<TestStrings>)[en, ja])
-                {
-                    strings.Price(ref writer, n + 0.25m);
-                    strings.Share(ref writer, n * 0.001);
-                    strings.Visitors(ref writer, n * 1_000L);
-                    strings.Files(ref writer, n);
-                    strings.Due(ref writer, Day.AddDays(n));
-                    strings.Since(ref writer, Moment.AddMinutes(n));
-                }
-
-                foreach (HoursStrings strings in (ReadOnlySpan<HoursStrings>)[twelve, full])
-                {
-                    strings.Time(ref writer, TimeOnly.FromDateTime(Moment.AddMinutes(n)));
-                    strings.Meeting(ref writer, Moment.AddMinutes(n));
-                    strings.Zone(ref writer, new DateTimeOffset(Moment.AddMinutes(n), TimeSpan.FromHours(9)));
-                    strings.Clock(ref writer, TimeOnly.FromDateTime(Moment.AddMinutes(n)));
-                    strings.Day(ref writer, Day.AddDays(n));
-                }
-
-                if (writer.Length > 0)
-                {
-                    done++;
-                }
+                strings.Price(ref writer, n + 0.25m);
+                strings.Share(ref writer, n * 0.001);
+                strings.Visitors(ref writer, n * 1_000L);
+                strings.Files(ref writer, n);
+                strings.Due(ref writer, Day.AddDays(n));
+                strings.Since(ref writer, Moment.AddMinutes(n));
             }
-        );
+
+            foreach (HoursStrings strings in (ReadOnlySpan<HoursStrings>)[twelve, full])
+            {
+                strings.Time(ref writer, TimeOnly.FromDateTime(Moment.AddMinutes(n)));
+                strings.Meeting(ref writer, Moment.AddMinutes(n));
+                strings.Zone(ref writer, new DateTimeOffset(Moment.AddMinutes(n), TimeSpan.FromHours(9)));
+                strings.Clock(ref writer, TimeOnly.FromDateTime(Moment.AddMinutes(n)));
+                strings.Day(ref writer, Day.AddDays(n));
+            }
+
+            if (writer.Length > 0)
+            {
+                done++;
+            }
+        });
 
         Assert.Equal(runs, done);
     }
@@ -255,16 +247,11 @@ public sealed class MessageFormatsTests(UiThreadFixture ui)
         TestStrings? strings = null;
         ui.Invoke(() =>
         {
-            ScopeHandle root = Scope.Create(() =>
-                _ = Localization.Provide(
-                    Signal.Create(tables),
-                    () =>
-                    {
-                        strings = TestStrings.Use().Get();
-                        return default;
-                    }
-                )
-            );
+            ScopeHandle root = Scope.Create(() => _ = Localization.Provide(Signal.Create(tables), () =>
+                {
+                    strings = TestStrings.Use().Get();
+                    return default;
+                }));
             Scope.Dispose(root);
         });
         return strings!;
@@ -277,17 +264,12 @@ public sealed class MessageFormatsTests(UiThreadFixture ui)
         ui.Invoke(() =>
         {
             ScopeHandle root = Scope.Create(() =>
-                _ = Localization.Use24HourFormat.Provide(
-                    Signal.Create(use24HourFormat),
-                    () =>
-                        Localization.Provide(
-                            Signal.Create(tables),
-                            () =>
-                            {
-                                strings = HoursStrings.Use().Get();
-                                return default;
-                            }
-                        )
+                _ = Localization.Use24HourFormat.Provide(Signal.Create(use24HourFormat), () =>
+                    Localization.Provide(Signal.Create(tables), () =>
+                    {
+                        strings = HoursStrings.Use().Get();
+                        return default;
+                    })
                 )
             );
             Scope.Dispose(root);

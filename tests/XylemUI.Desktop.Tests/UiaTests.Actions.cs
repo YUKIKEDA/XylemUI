@@ -52,19 +52,13 @@ public sealed unsafe partial class UiaTests
         {
             int clicks = 0;
             int thread = 0;
-            using var window = new TestWindow(
-                () =>
-                    Button(
-                        "Go",
-                        () =>
-                        {
-                            clicks++;
-                            thread = Environment.CurrentManagedThreadId;
-                        }
-                    ),
-                new WindowOptions("UIA invoke", 200, 200),
-                useWarp: true
-            );
+            void Click()
+            {
+                clicks++;
+                thread = Environment.CurrentManagedThreadId;
+            }
+
+            using var window = new TestWindow(() => Button("Go", Click), new WindowOptions("UIA invoke", 200, 200), useWarp: true);
 
             ActByUia(window, root => ((InvokePattern)Named(root, "Go").GetCurrentPattern(InvokePattern.Pattern)).Invoke(), () => clicks > 0);
 

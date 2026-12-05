@@ -130,18 +130,16 @@ public sealed class AccessKeyTests
                 .Width(100)
                 .Height(30)
                 .Focusable()
-                .Menu(
-                    open,
-                    () =>
-                        Column(
-                            Item("_Open", "Open"),
-                            Item("_Copy", "Copy"),
-                            Item("_Cut", "Cut"),
-                            Item("_Delete", "Delete", enabled: false),
-                            Item("_Duplicate", "Duplicate"),
-                            Item("_Print", "Print"),
-                            items["More"] = SubmenuItem(Box(AccessText("_More")).Width(200).Height(24), () => Item("_Zoom", "Zoom"))
-                        )
+                .Menu(open, () =>
+                    Column(
+                        Item("_Open", "Open"),
+                        Item("_Copy", "Copy"),
+                        Item("_Cut", "Cut"),
+                        Item("_Delete", "Delete", enabled: false),
+                        Item("_Duplicate", "Duplicate"),
+                        Item("_Print", "Print"),
+                        items["More"] = SubmenuItem(Box(AccessText("_More")).Width(200).Height(24), () => Item("_Zoom", "Zoom"))
+                    )
                 )
         );
         void Open()

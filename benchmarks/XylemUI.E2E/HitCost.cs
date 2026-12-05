@@ -24,22 +24,16 @@ internal static class HitCost
             // One frame of regions, then the test of a point none holds.
             Write(list, scoped, 0);
             NodeHandle hit = default;
-            report.Number(
-                $"us_per_test_of_{Regions}_{name}_p50",
-                Median(
-                    21,
-                    () =>
+            report.Number($"us_per_test_of_{Regions}_{name}_p50", Median(21, () =>
+                {
+                    long start = Stopwatch.GetTimestamp();
+                    for (int i = 0; i < 100; i++)
                     {
-                        long start = Stopwatch.GetTimestamp();
-                        for (int i = 0; i < 100; i++)
-                        {
-                            hit = list.HitTest(-50 - i, -50);
-                        }
-
-                        return Stopwatch.GetElapsedTime(start).TotalMicroseconds / 100;
+                        hit = list.HitTest(-50 - i, -50);
                     }
-                )
-            );
+
+                    return Stopwatch.GetElapsedTime(start).TotalMicroseconds / 100;
+                }));
             if (hit != default)
             {
                 throw new InvalidOperationException("A point outside every region hit one.");

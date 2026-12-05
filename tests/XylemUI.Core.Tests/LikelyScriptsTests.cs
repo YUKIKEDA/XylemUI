@@ -175,17 +175,14 @@ public sealed class LikelyScriptsTests
         uint[] expected = [.. locales.Select(LikelyScripts.Infer)];
         int mismatches = 0;
 
-        PerformanceAssert.DoesNotAllocate(
-            1_000,
-            i =>
+        PerformanceAssert.DoesNotAllocate(1_000, i =>
+        {
+            int at = ((i % locales.Length) + locales.Length) % locales.Length;
+            if (LikelyScripts.Infer(locales[at]) != expected[at])
             {
-                int at = ((i % locales.Length) + locales.Length) % locales.Length;
-                if (LikelyScripts.Infer(locales[at]) != expected[at])
-                {
-                    mismatches++;
-                }
+                mismatches++;
             }
-        );
+        });
 
         Assert.Equal(0, mismatches);
         Assert.Equal(LikelyScripts.Pack("Hant"), expected[0]);

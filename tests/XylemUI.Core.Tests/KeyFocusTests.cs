@@ -42,19 +42,14 @@ public sealed partial class KeyFocusTests(UiThreadFixture ui)
             bool stop = false;
             scene.LogKeys(scene.Root, "root", log);
             scene.LogKeys(parent, "parent", log);
-            scene.Tree.AddKeyHandler(
-                child,
-                KeyEventKind.Down,
-                EventPhase.Capture,
-                (in KeyEvent e) =>
+            scene.Tree.AddKeyHandler(child, KeyEventKind.Down, EventPhase.Capture, (in KeyEvent e) =>
+            {
+                log.Add("child capture");
+                if (stop)
                 {
-                    log.Add("child capture");
-                    if (stop)
-                    {
-                        e.StopPropagation();
-                    }
+                    e.StopPropagation();
                 }
-            );
+            });
             scene.Tree.AddKeyHandler(child, KeyEventKind.Down, EventPhase.Bubble, (in KeyEvent _) => log.Add("child bubble"));
             scene.Start();
             Assert.True(scene.Tree.Focus.Focus(child));
@@ -88,12 +83,8 @@ public sealed partial class KeyFocusTests(UiThreadFixture ui)
             var scene = new Scene();
             NodeHandle box = scene.Focusable(scene.Root, 10, 10, 50, 50);
             var log = new List<string>();
-            scene.Tree.AddKeyHandler(
-                scene.Root,
-                KeyEventKind.Down,
-                EventPhase.Bubble,
-                (in KeyEvent e) =>
-                    log.Add($"{e.Target == new Element(scene.Tree, scene.Root)} {e.Key} {e.PhysicalKey} {e.Modifiers} {e.IsRepeat} {e.KeyChar.Value}")
+            scene.Tree.AddKeyHandler(scene.Root, KeyEventKind.Down, EventPhase.Bubble, (in KeyEvent e) =>
+                log.Add($"{e.Target == new Element(scene.Tree, scene.Root)} {e.Key} {e.PhysicalKey} {e.Modifiers} {e.IsRepeat} {e.KeyChar.Value}")
             );
             scene.Start();
 
@@ -173,19 +164,14 @@ public sealed partial class KeyFocusTests(UiThreadFixture ui)
             NodeHandle second = scene.Focusable(scene.Root, 60, 0, 50, 50);
             bool stop = false;
             int seen = 0;
-            scene.Tree.AddKeyHandler(
-                scene.Root,
-                KeyEventKind.Down,
-                EventPhase.Capture,
-                (in KeyEvent e) =>
+            scene.Tree.AddKeyHandler(scene.Root, KeyEventKind.Down, EventPhase.Capture, (in KeyEvent e) =>
+            {
+                seen++;
+                if (stop)
                 {
-                    seen++;
-                    if (stop)
-                    {
-                        e.StopPropagation();
-                    }
+                    e.StopPropagation();
                 }
-            );
+            });
             scene.Start();
             Assert.True(scene.Tree.Focus.Focus(first));
 
@@ -521,16 +507,11 @@ public sealed partial class KeyFocusTests(UiThreadFixture ui)
             scene.LogFocus(a, "a", log);
             scene.LogFocus(b, "b", log);
             scene.LogFocus(c, "c", log);
-            scene.Tree.AddFocusHandler(
-                b,
-                FocusEventKind.FocusIn,
-                EventPhase.Bubble,
-                (in FocusEvent _) =>
-                {
-                    Assert.True(scene.Tree.Focus.Focus(c));
-                    log.Add($"focused {(scene.Tree.Focus.Focused == b ? "b" : "other")}");
-                }
-            );
+            scene.Tree.AddFocusHandler(b, FocusEventKind.FocusIn, EventPhase.Bubble, (in FocusEvent _) =>
+            {
+                Assert.True(scene.Tree.Focus.Focus(c));
+                log.Add($"focused {(scene.Tree.Focus.Focused == b ? "b" : "other")}");
+            });
             scene.Start();
             Assert.True(scene.Tree.Focus.Focus(a));
             log.Clear();
@@ -569,11 +550,8 @@ public sealed partial class KeyFocusTests(UiThreadFixture ui)
             NodeHandle b = scene.Focusable(container, 60, 0, 50, 50);
             NodeHandle c = scene.Focusable(scene.Root, 0, 60, 50, 30);
             var log = new List<string>();
-            scene.Tree.AddFocusHandler(
-                a,
-                FocusEventKind.FocusOut,
-                EventPhase.Bubble,
-                (in FocusEvent e) => log.Add($"out a {(scene.Tree.Nodes.GetRef(e.TargetNode).IsAttached ? "in the tree" : "out")}")
+            scene.Tree.AddFocusHandler(a, FocusEventKind.FocusOut, EventPhase.Bubble, (in FocusEvent e) =>
+                log.Add($"out a {(scene.Tree.Nodes.GetRef(e.TargetNode).IsAttached ? "in the tree" : "out")}")
             );
             scene.LogFocus(b, "b", log);
             scene.LogFocus(c, "c", log);

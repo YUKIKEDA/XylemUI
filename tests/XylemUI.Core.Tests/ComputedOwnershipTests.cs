@@ -216,14 +216,11 @@ public sealed class ComputedOwnershipTests(UiThreadFixture ui)
                 flag.Set(false);
             }
 
-            PerformanceAssert.DoesNotAllocate(
-                1_000,
-                _ =>
-                {
-                    flag.Set(true);
-                    flag.Set(false);
-                }
-            );
+            PerformanceAssert.DoesNotAllocate(1_000, _ =>
+            {
+                flag.Set(true);
+                flag.Set(false);
+            });
 
             Assert.Equal(0, s.ObserverCount);
         });

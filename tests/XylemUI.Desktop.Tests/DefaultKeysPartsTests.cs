@@ -108,18 +108,15 @@ public sealed class DefaultKeysPartsTests
                     .Width(100)
                     .Height(20)
                     .Focusable()
-                    .Menu(
-                        open,
-                        () =>
+                    .Menu(open, () =>
+                    {
+                        for (int i = 0; i < items.Length; i++)
                         {
-                            for (int i = 0; i < items.Length; i++)
-                            {
-                                items[i] = MenuItem(Box().Width(80).Height(20), static () => { });
-                            }
-
-                            return Column(items);
+                            items[i] = MenuItem(Box().Width(80).Height(20), static () => { });
                         }
-                    );
+
+                        return Column(items);
+                    });
                 return ScrollView(Column(anchor, Box().Width(100).Height(580)), page).Width(300).Height(100);
             },
             new HeadlessOptions { Width = 400, Height = 300 }
