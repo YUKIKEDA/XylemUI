@@ -364,7 +364,7 @@ static void Reevaluate(ComputationState computation)
 - **pull の再帰:** Computed の pull は鎖の長さに比例してスタックを使う。1,000 段は確かめたが、数万段の鎖は想定しない
 - **Computed の中の `Set`（S6b でオーナーが決定）:** Computed の計算中に `Signal.Set` すると、debug・release とも `InvalidOperationException`（Computed は副作用を持たない。自分を読む Computed と同じく、例外として保持して `Get` で投げ直す）。layout 中の `Get` / `Set` は §2.4.1 の不変条件違反
 - **Computed の所有（S9 の Grill でオーナーが決定）:** Scope は Computed を持たない。Computed は、最後の読み手（`Observers` の最後の辺）が外れたら、上流の `Observers` から自分を外す。読んだ依存とその版（`Sources` と `SeenVersion`）は残す。読み手のいない Computed は `Set` で dirty にされず、Signal から参照されないので GC に回収される。読み手のいない状態の `Get` は、ランタイム全体の版（どれかの Signal が変わるたびに進む）が前回と同じなら値をそのまま返し、違えば依存の版を順に確かめて、変わっていれば計算し直す。Effect や Computed の中で再び読まれたら、上流の `Observers` に登録し直す。`Dispose` はこれまでどおり使える。Preact Signals・Vue 3.5（最初の読み手で依存に登録し、最後の読み手で外れる。メモリ 56 % 減）・MobX（観測されない computed を止める）・Angular（live な読み手だけが逆向きの辺を張る）と同じ考え方。Solid の「所有者が Computed も持つ」は、Scope が生きている間、読まれない Computed も `Set` のたびに dirty にされるので採らない。弱参照で辺を持つ方式は、辺ごとの確保と GC の負担で採らない。**S9（C# 版で検証済み、Issue #60）:** 読み手のいない Computed の辺は `SlotInSource` が -1 で、上流には載らない。最初の読み手で上流に登録し、最後の読み手が外れると外れる（連鎖の上まで）。全体の版は `Signal.Set` が値を変えるたびに進む。テストで、最後の読み手を破棄すると `Set` で計算されず、`Get` は 1 回だけ計算して新しい値を返し、関係のない Signal が変わっても依存の版を比べて計算しないことを確かめた。また、Effect に再び読まれると登録し直すこと、参照の無くなった Computed が GC に回収される（`WeakReference`）こと、読み始めと読み終わりを 1,000 回繰り返してアロケーション 0 であることも確かめた
-- **公開 API:** `Signal.Create(value, comparer)`・`Computed.Create(func, comparer)`・`Effect.Create(action)`（上記。`Dispose` で止める）・`ReactiveRuntime.Batch`・`ReactiveRuntime.UnhandledExceptionHandler`。読み取り専用の型は `IReadOnlySignal<T>`
+- **公開 API:** `Signal.Create(value, comparer)`・`Computed.Create(func, comparer)`・`Effect.Create(action)`（上記。`Dispose` で止める）・`ReactiveRuntime.Batch`・`ErrorReporting`（下の「未処理の例外の行き先」、行 ER1）。読み取り専用の型は `IReadOnlySignal<T>`
 
 **依存辺の差分維持:** 大半の再評価は前回と同じ依存を同じ順に読むので、`ReadCursor` が前回の `Sources` と一致している間は辺を張り替えない。条件分岐で読む依存が変わったときだけ、食い違った位置から先を付け替える（Preact Signals のノード再利用と同じ考え方）。1回の実行で同じ依存を2度読んだ場合は辺を2本持つ。dirty 化は冪等なので結果は変わらない。辺を外すときは、相手側の配列で末尾の辺を空いた位置へ移し、移した辺の相手が持つ `Slot*` を書き換える。
 
@@ -372,10 +372,41 @@ static void Reevaluate(ComputationState computation)
 
 **例外:**
 
-- **Effect** が投げた例外は `ReactiveRuntime.UnhandledExceptionHandler`（既定は `Trace` への出力）に渡し、flush は残りの Effect を続ける。購読は止めない。投げるまでに読んだ依存は残るので、それが変われば Effect は再実行される（R3 の OnErrorResume と同じ考え方）
+- **Effect** が投げた例外は `ErrorReporting` に出どころ `Effect` で渡し（下の「未処理の例外の行き先」）、flush は残りの Effect を続ける。購読は止めない。投げるまでに読んだ依存は残るので、それが変われば Effect は再実行される（R3 の OnErrorResume と同じ考え方）
 - **Computed** が投げた例外は値の代わりに `Error` として保持し、`Get` のたびに投げ直す（`ExceptionDispatchInfo` で元のスタックを保つ）。依存が変われば通常どおり再評価する
 - ハンドラ自体が投げた例外は捕捉して捨てる。flush を途中で止めない
 - 内部の不変条件違反（`Invariant.Fail`）は捕捉しない
+
+**未処理の例外の行き先（行 ER1。Issue #1069 の Grill の 1 巡目でオーナーが決定。問い、選択肢、答えは [Issue #1069 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1069#issuecomment-7437730425)）:** フレームワークが捕まえて続ける例外（Effect、後始末、安定しない flush、layout、描画、入力のハンドラ、組み立て、メッセージの受け手、UI スレッドに積んだ処理、窓の手続きとフレームのコールバック）は、どれも 1 つの口 `ErrorReporting` に渡す。行 ER1 の前は口が 2 つあり（`ReactiveRuntime.UnhandledExceptionHandler` と `Win32MessageLoop.CallbackExceptionHandler`）、どちらも既定は `Trace.TraceError` だけだった。Trace の既定のリスナーは OutputDebugString に書くだけなので、コンソールにもテストにも出なかった。行 B1 の実装の 5 つ目では、部品の Effect が Gap を書いた後に投げ、Padding と枠を書かないまま、何も知らせなかった（Issue #1069）。
+
+```csharp
+// XylemUI.Core。下の名前と形は設計の PR の案（行 ER1 の Grill は口の数と中身を決めた）
+public enum ExceptionSource : byte
+{
+    Effect, Cleanup, Stabilization, Layout, Paint, Input, Build, Message, Dispatch, Window,
+}
+
+public readonly record struct ErrorReport(Exception Exception, ExceptionSource Source, string? Owner);
+// Owner は、投げた Effect か、ノードの持ち主の Scope の名前（ScopeTracker が見せる名前、§2.3）
+
+public static class ErrorReporting
+{
+    public static Action<ErrorReport> Handler { get; set; }   // 既定は DefaultHandler。null は ArgumentNullException
+    public static void DefaultHandler(ErrorReport report);     // 標準エラーと Trace に書く（下）
+    public static bool? DebugMode { get; set; }               // null は Debugger.IsAttached を報告のたびに読む
+}
+```
+
+- **口は 1 つ（問い 1）:** `ErrorReport` は、例外と出どころと持ち主の名前を持つ。Flutter の口も `FlutterError.onError` の 1 つで、`FlutterErrorDetails` が library と context を持つ。Avalonia も `Dispatcher.UnhandledException` の 1 つである（Avalonia 12.1.4 の `src/Avalonia.Base/Threading/Dispatcher.Exceptions.cs` 24 行目）。`ReactiveRuntime.UnhandledExceptionHandler` と `Win32MessageLoop.CallbackExceptionHandler` は消す。Platform の層は、捕まえた例外を Core の `ErrorReporting` に渡す（出どころ `Window`）
+- **既定のハンドラ（問い 2）:** 標準エラーと Trace の両方に書く。プロセスで最初の報告は、出どころ、持ち主、`Exception.ToString()` の全文を書く。2 件目からは「Another exception was reported」に出どころと持ち主と例外の型と文を足した 1 行にする。Flutter の `dumpErrorToConsole` と同じ形である（Flutter 3.47.8 の `packages/flutter/lib/src/foundation/assertions.dart` 982・1012〜1043 行目）。WinExe のアプリでは標準エラーは見えないが、Trace は VS の出力窓に出る
+- **続ける（問い 3）:** 報告の後も、flush・pass・フレーム・経路を続ける（ここまでの決まりのまま）。`DebugMode` が true の時は、ハンドラを呼んだ後に `Debugger.Break()` で止める。`DebugMode` の既定（null）は `Debugger.IsAttached` で、デバッガの無いプロセスは止まらない
+- **投げた Effect（問い 4）:** 投げるまでに書いた値は残し、次の変更で走り直す（上の「Effect」のまま）。書いた欄を前の値へ戻すことはしない。Solid も、境界が無ければ投げ直すだけで、書いた値を戻さない（Solid v1.9.16 の `packages/solid/src/reactive/signal.ts` 1763〜1776 行目）
+- **組み立ての誤りのノード（問い 5）:** フレームワークが `Func<Element>` を呼んで木を作る所（`Show` の中身と `fallback`、`For` と `VirtualFor` の行、ポップアップの中身、窓の根の中身）は、その呼び出しを囲む。投げたら出どころ `Build` で報告し、作るはずだった要素の代わりに誤りのノードを置く。誤りのノードは、`DebugMode` が true なら赤い箱に例外の型と文を書き、そうでなければ何も描かない大きさ 0 の箱である。a11y は、赤い箱の時だけ文の節を出す。Flutter は build の例外を `ErrorWidget.builder` で置き換え、debug では文を出し、release では文を出さない（`packages/flutter/lib/src/widgets/framework.dart` 5678〜5690・5838・5857 行目）。§2.7 の `For` の「`Hidden` の空のノード」と `Show` の「そのまま投げる」は、これに置き換えた。`Scope.Create` を直に呼んだ時の例外は、今のまま呼んだ側へ投げ直す（§2.3）。呼んだ側が上のどれかの中なら、そこで誤りのノードになる
+- **Debug と Release（問い 6）:** ライブラリは Release で配られ、アプリの構成をリフレクションで読めない（`aot.mdc`）ので、`DebugMode` の既定は `Debugger.IsAttached` で決める。アプリは `DebugMode` に true か false を書いて上書きする
+- **同じ例外は 1 回（問い 8）:** 同じ出どころで、同じノード（ノードの無い出どころでは同じ Effect・同じ受け手）が、前に報告したのと同じ型の例外を投げたら、報告しない。§2.4.1 の「layout 中の例外」の決まりを、ほかの出どころにも広げたものである。記録は、そのノードか Effect が投げずに済んだ時と、§2.4.1 の消す時機で消える。記録の置き場所は、例外が起きた時だけ作る表で、例外の無いフレームの割り当ては増やさない
+- **不変条件の違反（問い 9）:** `InvariantViolationException`（Release では `FailFast`）は、今のまま捕まえない（§0.1）
+- **テスト（問い 7）:** `XylemUI.Testing` は、テストの本体を走らせる間（`HeadlessSession.Run` と `HeadlessApp`）、`ErrorReporting.Handler` を集める口に替える。テストの終わりに、取られていない報告が残っていれば、テストを失敗にする（報告を全部持つ例外を投げる）。予期した報告は `HeadlessSession.TakeExceptions()`（`HeadlessApp.TakeExceptions()` も同じ）で取る。Core などのテストの `UiThreadFixture` は `HeadlessSession.Run` を通るので、同じ規則になる。ハンドラを手で差し替えていた 12 のファイルは、これに置き換える。flutter_test も `FlutterError.onError` を差し替え、`takeException` で取らなかった例外でテストを失敗にする（`packages/flutter_test/lib/src/binding.dart` 1633・1774〜1794 行目）
+- **費用:** 報告は例外の経路だけで動く。例外の無いフレームの割り当てと時間は変えない（Zero-Alloc のテストをそのまま通す）。同じ例外の記録の表と、誤りのノードは、例外が起きた時だけ作る
 
 **状態遷移（正式契約）:** Effect と Computed で分ける。`Queued` は Effect 専用。
 
@@ -424,14 +455,14 @@ batch outermost（最も外側のbatch）の終了時
       超過は「循環を検出した」ではなく「configured cycle limit 内で安定しなかった」。
       診断は Reactive graph failed to stabilize within the configured cycle limit。
       debug・release とも、診断用の例外（ReactiveStabilizationException）を
-      ReactiveRuntime.UnhandledExceptionHandler に渡し、現在の flush を中断する（下記）
+      ErrorReporting に出どころ Stabilization で渡し、現在の flush を中断する（下記）
 ```
 
 **S6a（C# 版で検証済み、Issue #25）:** `Batch` 内の複数 `Set` は Effect を1回だけ flush し、ダイヤモンド（A→B,C→D）の D は pull で1回だけ評価され、新しい B と古い C を同時に読まなかった。Computed は queue に入らない。条件分岐で読む依存が変わると、変わった位置から先の辺だけが付け替わった。定常状態の `Set` → flush はアロケーション 0（Debug・Release、1 万回）。Effect 内の `Set` は次 cycle で処理され、安定しない Effect は 100 cycle で打ち切られて診断がハンドラに届いた。UI スレッドのキューから取り出した1件（`await` の継続・メッセージ）は暗黙の `Batch` になった。NativeAOT で、Signal → Computed → Effect の `Set` は 1 回約 53 ns、1 万個の Signal と Effect の `Batch` は約 0.34 ms（§11.3 の Reactive 更新 0.5 ms の内側）。
 
 **S6b（C# 版で検証済み、Issue #30）:** `MarkDirty` は起点に `SelfDirty`、境界までの経路に `SubtreeDirty` を立て、境界（構造の境界・計算された境界・根）で `LayoutRoots` に積んで止まった。Color は積まない。worklist は浅い順に処理し、入れ子の根を二重に layout しなかった。pass の中で dirty になったものは次の cycle で処理され、上限（100）で打ち切って診断が届いた。Block / Flex は手計算した矩形と一致し、clean な子はキャッシュで省略された（測る実行と layout の実行の両方）。layout 中の Signal の `Get` / `Set` は不変条件違反になった。1 万ノードで1か所を変えた再 layout はアロケーション 0（テスト、Debug・Release）。NativeAOT で、10,101 ノードの最初の layout が約 1.6 ms、1か所を変えた再 layout が 21.1 µs、固定サイズの行の中の変更が 5.5 µs、ウィンドウ幅の変更（全ノードの制約が変わる）が約 1.6 ms（§11.3 の Layout 2.0 ms の内側）。
 
-**安定しない flush の扱い（C# 版で変更）:** 上限を超えるのはアプリ側の循環（Effect が自分の依存を書き続ける等）であり、内部の不変条件違反（§0.1）ではない。debug と release で振る舞いを変えず、テストで確かめられるよう、診断用の例外をハンドラに渡して打ち切る。.NET の `Debug.Fail` はデバッガが付いていないとプロセスを終えるので使わない。debug で止めたい場合はハンドラ側でブレークする。
+**安定しない flush の扱い（C# 版で変更）:** 上限を超えるのはアプリ側の循環（Effect が自分の依存を書き続ける等）であり、内部の不変条件違反（§0.1）ではない。debug と release で振る舞いを変えず、テストで確かめられるよう、診断用の例外をハンドラに渡して打ち切る。.NET の `Debug.Fail` はデバッガが付いていないとプロセスを終えるので使わない。デバッガが付いていれば、`ErrorReporting` が報告の後に止める（上の「未処理の例外の行き先」、行 ER1）。
 
 nested batchのネスト管理・安定化打ち切りの具体的アルゴリズムの詳細仕様化は、引き続き S6 の実装検証を経てから正式化する。例外の扱いは上の「例外」で確定した。
 
@@ -496,7 +527,7 @@ async Task LoadAsync()
 
 **破棄の途中（S9 のレビューで追加）:** 破棄の途中の Scope は新しい子を取らない。破棄の途中の Scope が今の Scope のまま（たとえば `Create` の本体が自分の Scope を破棄した）その後始末が Scope や Effect を作ると、それは所有者のない物になり、破棄された Scope より長く生きる。実行中の Effect が自分を破棄した場合、その実行の残りには今の Scope がなく、`OnCleanup` は例外になり、作った Effect は所有者のない物になる。
 
-**後始末の例外の行き先（S9 のレビューで追加）:** `Scope.Dispose` と `Effect.Dispose` は、後始末の例外を `AggregateException` として呼び出し元に投げる。Effect の再実行の前の片付けは呼び出し元がいない（flush の中で起きる）ので、`ReactiveRuntime.UnhandledExceptionHandler` に渡す。`using` の中で `Dispose` が例外を投げると、`using` の本体の例外を隠すので、後始末は例外を投げないように書く。`Create` の本体と後始末の両方が例外を投げたときは、本体の例外を先頭にした `AggregateException` にする（本体の例外を失わない）。
+**後始末の例外の行き先（S9 のレビューで追加）:** `Scope.Dispose` と `Effect.Dispose` は、後始末の例外を `AggregateException` として呼び出し元に投げる。Effect の再実行の前の片付けは呼び出し元がいない（flush の中で起きる）ので、`ErrorReporting` に出どころ `Cleanup` で渡す（§2.2.2「未処理の例外の行き先」）。`using` の中で `Dispose` が例外を投げると、`using` の本体の例外を隠すので、後始末は例外を投げないように書く。`Create` の本体と後始末の両方が例外を投げたときは、本体の例外を先頭にした `AggregateException` にする（本体の例外を失わない）。
 
 **Scope の外の Effect（S9 の Grill でオーナーが決定）:** どの Scope の中でもないところで作った Effect（アプリの起動時の処理など）は許し、`Dispose` で止める。アプリの状態を Scope の外に置けるようにするためである。`ScopeTracker` を有効にしているときは、所有者のない Effect も一覧に出す（Solid は root の外の computation を開発時に警告するだけで、作ることは許している）。
 
@@ -884,9 +915,9 @@ static void RunLayoutPass(UiTree tree)
 - **計算された境界の修復は持たない:** 上の「前フレームから境界資格が変化した場合は親へ `MarkDirty(Layout)`」は入れなかった。`CachedComputedBoundary` は親が子を layout するたびに書き直され、親は子を layout し直さずに制約を変えられないので、古い値で伝播が止まることがない。S6b のアルゴリズムが両軸 tight の制約を渡すのは根だけで、根以外が計算された境界になるのは L1b の stretch から
 - **`InvalidationBoundary` の構造体は持たない:** `AffectsParentSize` は `IsLayoutBoundaryForInvalidation`、`IsolatesSubtree` はキャッシュの命中で表せた。Paint / Semantics / HitTest の境界はそれぞれの行で足す
 - **根と取り付け:** `UiTree.Root` は、ウィンドウの大きさを渡したノード（`NotifyWindowResized`）。木の根は 1 つで、2 つ目は不変条件違反。根から辿れるノードだけが `IsAttached` を持ち、`MarkDirty` は取り付けられていないノードで止まっても layout root を足さない（dirty フラグは残る。取り付けると `AppendChild` が親を dirty にし、親の layout が子に届く）。子を作ってスタイルを当ててから親に付ける流れ（§2.13 のメソッドチェーン）の間に pass が挟まっても落ちない。S6b のレビューで、親の無いノードをすべて根と見なしていたために、取り付ける前の `SetStyle` の後の pass が不変条件違反になることが見つかり、こうした
-- **layout 中の例外:** 計測関数が投げた例外は、Effect と同じく `ReactiveRuntime.UnhandledExceptionHandler` に渡し、同じ pass の他の要求を続ける。投げた要求は捨てずに、pass の後で `LayoutRoots` に戻す（次の pass で試す）。同じノードの要求が pass 中に積まれていれば、強い理由（ウィンドウのリサイズ）が制約ごと勝つ。不変条件違反は捕まえない。同じ例外は 1 回だけ報告する（V1a の Grill でオーナーが決定、Issue #296）。葉の計測（利用者の `MeasureFunc`・`IntrinsicWidthsFunc` と文字の葉）が投げた例外は、葉の呼び出しで捕まえ、投げたノードと元の例外を持つ内部の例外に包んで投げ直す。pass の捕まえる所は、そのノードが前に同じ型の例外を報告していれば報告せずに数だけを数え（`UiTree` の内部の数。テストが読む）、そうでなければ元の例外を報告してノードに型を記録する。記録は、ノードの内容・スタイル・計測関数の変更と `MarkDirty` で消え、次の例外はまた報告する。投げたノードは dirty のまま残って次の pass でまた試されるので、すでに dirty のノードでも、これらの変更で記録を消す。減らすのは報告だけで、再試行は pass ごとに行う。そのため、投げ続けるノードは、例外を投げて捕まえる費用を pass ごとに払う。リサイズだけではノードは dirty にならないので、リサイズのたびに同じ例外を報告しない。比べた 3 つのうち、Flutter は 2 回目からの報告を 1 行の要約にする（Flutter 3.47.8 の `assertions.dart` 982〜1042 行目。数はアプリ全体で 1 つで、`resetErrorCount` で戻す）。GPUI（zed v1.25.3）は整形の失敗を毎回ログに出す（`elements/text.rs` 747〜754 行目の `log_err`）。Avalonia 12.1.4 の `LayoutManager` は計測の例外を捕まえない（`LayoutManager.cs` 145〜162・189〜198 行目は `try` と `finally` だけ）。XylemUI は要約も出さない。同じノードの同じ例外の 2 回目からは、利用者に新しい情報が無いため
+- **layout 中の例外:** 計測関数が投げた例外は、Effect と同じく `ErrorReporting` に出どころ `Layout` で渡し（§2.2.2「未処理の例外の行き先」）、同じ pass の他の要求を続ける。投げた要求は捨てずに、pass の後で `LayoutRoots` に戻す（次の pass で試す）。同じノードの要求が pass 中に積まれていれば、強い理由（ウィンドウのリサイズ）が制約ごと勝つ。不変条件違反は捕まえない。同じ例外は 1 回だけ報告する（V1a の Grill でオーナーが決定、Issue #296）。葉の計測（利用者の `MeasureFunc`・`IntrinsicWidthsFunc` と文字の葉）が投げた例外は、葉の呼び出しで捕まえ、投げたノードと元の例外を持つ内部の例外に包んで投げ直す。pass の捕まえる所は、そのノードが前に同じ型の例外を報告していれば報告せずに数だけを数え（`UiTree` の内部の数。テストが読む）、そうでなければ元の例外を報告してノードに型を記録する。記録は、ノードの内容・スタイル・計測関数の変更と `MarkDirty` で消え、次の例外はまた報告する。投げたノードは dirty のまま残って次の pass でまた試されるので、すでに dirty のノードでも、これらの変更で記録を消す。減らすのは報告だけで、再試行は pass ごとに行う。そのため、投げ続けるノードは、例外を投げて捕まえる費用を pass ごとに払う。リサイズだけではノードは dirty にならないので、リサイズのたびに同じ例外を報告しない。比べた 3 つのうち、Flutter は 2 回目からの報告を 1 行の要約にする（Flutter 3.47.8 の `assertions.dart` 982〜1042 行目。数はアプリ全体で 1 つで、`resetErrorCount` で戻す）。GPUI（zed v1.25.3）は整形の失敗を毎回ログに出す（`elements/text.rs` 747〜754 行目の `log_err`）。Avalonia 12.1.4 の `LayoutManager` は計測の例外を捕まえない（`LayoutManager.cs` 145〜162・189〜198 行目は `try` と `finally` だけ）。同じノードの同じ例外の 2 回目からは、利用者に新しい情報が無いため報告しない。行 ER1 で、この決まりをほかの出どころにも広げ、既定のハンドラは、違う例外の 2 件目からを Flutter と同じ 1 行にした（§2.2.2「未処理の例外の行き先」の問い 2 と 8）
 - **要求の重複の確認は線形探索:** `MarkDirty` は、同じノードの要求があるかを `LayoutRoots` を先頭から探して確かめる。根の数に比例するので、1 フレームに多数の境界がそれぞれ変わる場合（固定サイズの境界 1 万個なら 5×10⁷ 回程度の比較）は、ノードの `Dirty` に「根の一覧にいる」印を持たせて O(1) にする。S6b の計測（1 か所の変更）には出ない
-- **安定しなかったとき:** `MaxLayoutIterations`（100）を超えると、`LayoutStabilizationException` を `ReactiveRuntime.UnhandledExceptionHandler` に渡して打ち切る。残った要求は次の pass で処理する（Reactive と同じ）
+- **安定しなかったとき:** `MaxLayoutIterations`（100）を超えると、`LayoutStabilizationException` を `ErrorReporting` に出どころ `Stabilization` で渡して打ち切る。残った要求は次の pass で処理する（Reactive と同じ）
 - **ガード:** layout の pass の間は、Signal の `Get` / `Set` と Computed の `Get` が不変条件違反（debug は `InvariantViolationException`、release は `FailFast`）。layout を書くのはフレームワーク自身なので（オーナー決定）。pass は `ForbidAllocation` の区間でもあり、ノードを作ると不変条件違反
 - **ノードの破棄はまだ無い:** 要求のノードが生きているかの確認は、ノードを外す処理（Materialization、P02e）と一緒に入れる
 
@@ -1138,7 +1169,7 @@ Column(
   - 今の `Unlink` は前の兄弟を先頭から探すので（O(子の数)）、1 万行から 1 行ずつ外すと O(n²) だった（PR #340 のレビュー）。`UiNode` に `PrevSibling` を持たせる形は採らない。`NodeHandle` は 16 バイトで、空きは 2 バイトしか無く、すべてのノードが 576 → 592 バイトになる。V2 では、`LayoutStyle` が 8 バイト大きくなったことが、木全体の layout が 3〜8 % 長くなった分の約半分だった（`docs/benchmarks/v2-scroll.md`）
 - **Scope:** `Show` と `For` は、呼ばれたときの今の Scope の下に、自分の Scope を 1 つ作る。行ごとの Scope と、`Show` の中身・`fallback` の Scope は、自分の Scope の下に `Scope.Run` で作る。項目と条件を読む Effect の中では作らない。Effect は作り直す前に、自分の中で作った Scope を破棄するからである（§2.3）。行を消すときは行の Scope を、`Show` と `For` の Scope を破棄するときはすべての行と中身を破棄する。描く間は、`UiTree.Current` をその木にする（§2.13「部品の関数が木を見つける方法」）
   - SolidJS も、行ごとに `createRoot` で所有者を作り（`reactive/array.ts` 102・158・168 行目）、`For` の所有者が片付けられると全行を破棄する（60 行目）
-  - 行の `render` が投げたとき、または入れられないノード（無いノード、別の木のノード、親のあるノード）を返したときは、例外を未処理の例外のハンドラへ渡し、その行は `Hidden` の空のノードで位置を保つ。差分の途中で投げると、`For` の配列と木の並びが食い違うからである。`Show` の中身は 1 つなので、そのまま投げる（V3a の実装、PR #369）
+  - 行の `render` が投げたとき、または入れられないノード（無いノード、別の木のノード、親のあるノード）を返したときは、例外を `ErrorReporting` に出どころ `Build` で渡し、その行は誤りのノードで位置を保つ（§2.2.2「未処理の例外の行き先」の問い 5）。差分の途中で投げると、`For` の配列と木の並びが食い違うからである。`Show` の中身と `fallback` が投げた時も、同じく報告して誤りのノードを置く。V3a の実装（PR #369）は、行を `Hidden` の空のノードにし、`Show` ではそのまま投げていたが、行 ER1 で改めた
 - **費用:** 並べ替えと、項目の値の変更（行を作らない変更）は、割り当て 0 にする。差分に使う配列（キー、新しい順、最長増加部分列）は `For` が持ち、足りないときだけ伸ばす。行を作る・消すときは、ノード・Scope・ハンドラ・Effect の分を割り当てる
 - **確かめ方（§12.1 の層）:**
   - 第 2 層（Core）: `Show` の切り替えと作り直し、`fallback`、同じ位置への入れ替え。`For` の作る・消す・動かす・値の変更・順番の Signal、最長増加部分列で動かす行の数、行の Scope の破棄とハンドラ・Effect が残らないこと、子を持つ箱への `For` が投げること、1 万行から 1 行ずつ外す時間が行の数に比例すること
@@ -1424,7 +1455,7 @@ public interface IFrameScheduler
 }
 ```
 
-保留できるコールバックは1つだけで、フレームの前に `RequestFrame` を再度呼ぶと置き換わる。コールバックは1回だけ走り、次のフレームが要るならその中で `RequestFrame` を呼ぶ。要求ごとに確保しないよう、デリゲートは一度だけ作って渡す。コールバックの例外は Platform の例外ハンドラに渡し、ループは続ける（§2.11.1）。フレームクロックは、要求がある間だけ動かす（アイドルの UI スレッドを起こす原因を作らない）。
+保留できるコールバックは1つだけで、フレームの前に `RequestFrame` を再度呼ぶと置き換わる。コールバックは1回だけ走り、次のフレームが要るならその中で `RequestFrame` を呼ぶ。要求ごとに確保しないよう、デリゲートは一度だけ作って渡す。コールバックの例外は `ErrorReporting` に出どころ `Window` で渡し、ループは続ける（§2.11.1、§2.2.2「未処理の例外の行き先」）。フレームクロックは、要求がある間だけ動かす（アイドルの UI スレッドを起こす原因を作らない）。
 
 **スケジューラの単位（行 PL1、Grill の 5 巡目でオーナーが決定、Issue #872）:** 契約はウィンドウごと（`IPlatformWindow.FrameScheduler`、§6.0）で、Windows の実装はループごとに 1 つ（`Win32FrameScheduler`）である。macOS と Wayland の時計は窓（ビュー）にあるので、窓ごとの契約にそのまま載る。Windows の時計（下の S7 のスワップチェーンの待機オブジェクト）は、ホストがレンダラを作った所で渡し、窓の核と `XylemUI.Desktop` は見ない。2 つ目の窓の予約（1 つのループが窓ごとの時計を待つ形）は §6.0.1「フレームの段」に書く（行 MW1。時計は窓ごとで、PR #921 でオーナーが決定）。
 
@@ -1561,7 +1592,7 @@ public interface IFrameScheduler
 
 C# では `try` / `finally` で正常終了・例外経路の両方でガードを確実に戻す。ガードは bool ではなく深さのカウンタにする（入れ子の `WndProc` が return したときに bool だとフラグが落ち、同期パス中にクリック等のユーザーコールバックが漏れるため。MoonBit 版 S4 の知見）。
 
-**例外とネイティブ境界:** `WndProc` は `[UnmanagedCallersOnly]` の静的メソッドとして公開する。マネージド例外がこの境界を越えてネイティブ側へ伝播するとプロセスが終了するため、`WndProc` の入口で全ての例外を捕捉する。通常の例外は診断ログに記録して `DefWindowProc` へ処理を戻し、次の通常フレームで回復を試みる。不変条件違反（`Invariant.Fail`）は捕捉せずにクラッシュ・ファストとする。
+**例外とネイティブ境界:** `WndProc` は `[UnmanagedCallersOnly]` の静的メソッドとして公開する。マネージド例外がこの境界を越えてネイティブ側へ伝播するとプロセスが終了するため、`WndProc` の入口で全ての例外を捕捉する。通常の例外は `ErrorReporting` に出どころ `Window` で渡して（§2.2.2「未処理の例外の行き先」、行 ER1）`DefWindowProc` へ処理を戻し、次の通常フレームで回復を試みる。不変条件違反（`Invariant.Fail`）は捕捉せずにクラッシュ・ファストとする。
 
 **S4（C# 版で検証済み、Issue #15）:** キーボードでのリサイズ（`WM_SYSCOMMAND` の `SC_SIZE`）で OS のモーダルループ（`WM_ENTERSIZEMOVE`〜`WM_EXITSIZEMOVE`）に入り、メインループが止まっている間に、`WM_SIZE` から同期描画が新しいクライアントサイズで走った（Debug・Release で各 3 回、ループ中に 1〜2 回）。入れ子の `WM_SIZE` はその場では描かず、最新のサイズを区間の後に1回描き（別のウィンドウのリサイズも同じ）、同期描画中に上がったアプリのコールバックは描画の後に順に走り、描画が投げた例外は入口で捕捉されてガードが戻った。`ResizeBuffers` の順序は S7 で確かめる。
 
@@ -1645,7 +1676,7 @@ public interface IUiDispatcher
 
 - **型の一致:** 配り先は `T` で決まる。基底の型の変数を通して積むと基底の型の受け手に届いてしまうので、メッセージ自身の型が `T` でない `Post` は `ArgumentException` を投げる。積んだスレッドで、その場で分かる
 - **寿命:** 受け手は、登録した時の Scope のものである。その Scope を捨てると表から外れる。Scope が無い所と Computed の計算の中では登録できない（`InvalidOperationException`）。Effect の中で登録した受け手は、Effect が走り直すたびに入れ替わる
-- **配り方:** 1 つのメッセージは、その型の受け手すべてに、登録した順に渡る。受け手は自分の Scope を今の Scope として走る（入力のハンドラと同じ、§2.13）。メッセージ 1 つと、それを受ける受け手すべてで 1 つの `Batch` になる。配っている間に登録された受け手は、次のメッセージから受ける。受け手が投げた例外は Platform の例外ハンドラに渡し、残りの受け手は受け取る
+- **配り方:** 1 つのメッセージは、その型の受け手すべてに、登録した順に渡る。受け手は自分の Scope を今の Scope として走る（入力のハンドラと同じ、§2.13）。メッセージ 1 つと、それを受ける受け手すべてで 1 つの `Batch` になる。配っている間に登録された受け手は、次のメッセージから受ける。受け手が投げた例外は `ErrorReporting` に出どころ `Message` で渡し、残りの受け手は受け取る（§2.2.2「未処理の例外の行き先」）
 - **フレームワークの中の知らせ:** 画像のデコードやタイマーの知らせは `UiMessage` にせず、`SynchronizationContext.Post` で同じキューに積む。アプリの受け手と型を取り合わない
 
 キューは `ConcurrentQueue`（複数ライター・単一リーダー）とする（S5）。読み手は UI スレッドのループだけで、`await` で待つ読み手がいないため、`Channel` の非同期の読み出しは要らない。メッセージと `await` の継続は同じキューに積み、積んだ順に実行する。投入後に §2.11 の起床機構（Windows なら `PostMessage(WM_NULL)`）を呼ぶ。`PostMessage` の `LPARAM` にマネージド参照を詰めない。起床機構はループの開始前（Windows では起床用のメッセージ専用ウィンドウを作る前）には何もしないので、ループは開始時に必ず1回キューを空にしてから最初の待機に入る。開始前に投入されたメッセージを取りこぼさないためである（S3 のレビュー）。
@@ -1676,7 +1707,7 @@ internal sealed class CurrentDispatcher
 - **型:** `IUiDispatcher` を返す（PR #883 のレビューの後、Issue #877 の Grill でオーナーが決定）。具体の型 `UiDispatcher` を公開の静的なメンバーで返すと、どのワーカーからも `Drain` を呼べてしまうためである。Issue #877 の Grill で一度 `UiDispatcher` を返すと決めたが、それを改めた。取り出しと `SynchronizationContext` には、ホストが自分の作った `UiDispatcher` への参照を持って使う（`IPlatformApp.Dispatcher`）。`IUiDispatcher` は行 U1（PR #875）の形（`Post<T>`）のままで、この設計はメンバーを足さない。`DroppedMessageCount`（行 U1）は具体の型にあり、ホストとテストが読む
 - **比べたもの:** Avalonia も、プラットフォームが UI スレッドのディスパッチャを差し込み（`Dispatcher.InitializeUIThreadDispatcher`、`src/Avalonia.Base/Threading/Dispatcher.ThreadStorage.cs` 82〜88 行目。Windows では `src/Windows/Avalonia.Win32/Win32Platform.cs` 86 行目）、静的な `Dispatcher.UIThread`（同 55〜69 行目）で引く。Avalonia は 2 度目の差し込みで `InvalidOperationException` を投げる（同 85〜86 行目）。ここは上の理由で、前の値に戻す
 
-**取り出し（`UiDispatcher.Drain`、Core）:** UI スレッドだけが呼べる。呼んだ時点でキューにあった件数だけを実行し、実行中に積まれたもの（すぐ完了する `await` の継続など）は次の反復に回す。取り出しが終わらなくなるのを防ぐためである。ハンドラや継続が投げた例外は Platform の例外ハンドラに渡し、残りを続ける。同期描画（§2.11.1）の中では何もしない（`SynchronousRenderGuard.IsActive` なら 0 件）。Platform のループは、OS メッセージを処理した後、待機に入る前に毎回取り出す。
+**取り出し（`UiDispatcher.Drain`、Core）:** UI スレッドだけが呼べる。呼んだ時点でキューにあった件数だけを実行し、実行中に積まれたもの（すぐ完了する `await` の継続など）は次の反復に回す。取り出しが終わらなくなるのを防ぐためである。ハンドラや継続が投げた例外は `ErrorReporting` に出どころ `Dispatch` で渡し、残りを続ける（§2.2.2「未処理の例外の行き先」）。同期描画（§2.11.1）の中では何もしない（`SynchronousRenderGuard.IsActive` なら 0 件）。Platform のループは、OS メッセージを処理した後、待機に入る前に毎回取り出す。
 
 取り出すのはメインループだけなので、OS のモーダルループ（タイトルバーのドラッグ、リサイズ、システムメニュー、`MessageBox`）の間は、キューのメッセージも `await` の継続も止まり、モーダルループが終わってから実行される。起床のメッセージはメッセージ専用ウィンドウに送るので、モーダルループの間に捨てられることはない。
 
@@ -4911,7 +4942,7 @@ internal sealed class WindowFrames
 - **座標:** 描画の段は、根から木を上にたどる順に下りながら、親の原点に `LayoutState.Rect` の位置を足していき、絶対座標の箱を作る。描く関数にはその箱を渡す。GPUI も絶対座標の箱を渡す（`window.rs` 5285〜5286 行目）。Flutter は親から積み上げた原点を渡し（`box.dart` 3390 行目）、Avalonia は自分の座標で描いて、合成の段で原点を足す（`Visual.Composition.cs` 137 行目）。表示リストの命令とヒット領域は、もう絶対座標の論理座標で受け取る（R4e）ので、同じ座標をそのまま渡す
 - **描く順:** 1 つのノードの中では、影（`DrawShadow`）、背景と枠線（`FillRect` の 1 つの命令、R4a）、描く関数、子の順。ノードどうしは木の順（親が先、子は並びのとおり）。枠線を子より先に描くのは、Flutter（`box_decoration.dart` 571〜582 行目）・Avalonia（`ServerCompositionVisual.Render.cs` 165 行目で自分の命令を子より先に描く）と CSS で、GPUI は子の後に描く（`style.rs` 742〜753 行目）。z-index は持たない。Flutter は子の並びのとおり（`stack.dart` 712〜713 行目）、Avalonia は `ZIndex`（`Visual.Composition.cs` 51〜61 行目）、GPUI は `defer_draw` の優先度（`window.rs` 4504 行目）。前面に出す仕組みは、ポップアップの行 P02d で、描画ルートごとの表示リストを重ねる形にした（§7.3「表示リスト」）。`overflow` が `Visible` でない箱は、文字の後、子の前に、子を padding の箱で切る。スクロールする箱は、その中で子を −offset 平行移動する（§3.4.1「スクロールする箱」、V2 の Grill）
 - **文字の葉:** layout で確定した幅の項目（§3.2 の `LineBreakCache.Committed`）の行を、表示リストに描く。`LaidGlyph`（論理ピクセルの幅とずれ、run の番号）の行を描く命令を、`DisplayList` に internal で足す。行のベースラインは、計測と同じ行の高さの関数（§3.2「行の高さ」）で求める。色は、解決した後の文字の色（下の「不透明度・変換・擬似状態」の「文字の色」）。比べた 3 つも、layout の結果をそのまま描く（Flutter の `TextPainter.paint`、`text_painter.dart` 1322〜1358 行目。Avalonia の `TextLayout.Draw`、`TextLayout.cs` 295〜307 行目。GPUI の `WrappedLine::paint`、`text_system/line.rs` 460 行目）
-- **描く関数の例外（V1d の Grill、PR #313 で送った点）:** 描く段は、利用者の描く関数の呼び出しを囲む。投げた例外は `ReactiveRuntime.UnhandledExceptionHandler` に渡し、関数が開いたスコープ（`PushOpacity`・`PushClip`・`PushTransform`）を呼ぶ前の深さまで閉じてから、そのノードの文字の葉と子、兄弟を描き続け、フレームを Present する。表示リストに、スコープの深さを読む口と、その深さまで閉じる口（internal）を足す。V1d の前は、印を消した後に表示リストが途中で終わり、Present しなかった。Flutter は描画の例外を `FlutterError.reportError` で報告して、親が兄弟を描き続け、フレームを出す（`rendering/object.dart` 3579〜3585 行目、`PaintingContext.paintChild` 249〜267 行目。`CustomPainter` の `canvas.save()` は戻さない、`rendering/custom_paint.dart` 583〜593 行目）。Avalonia は、`Dispatcher.UnhandledException` を受ける人がいなければアプリを落とす（`Avalonia.Base/Threading/DispatcherOperation.cs` 290〜317 行目、`Dispatcher.Exceptions.cs` 49〜133 行目）。GPUI は描く関数の panic を捕まえない（`gpui/src/elements/canvas.rs` 74〜88 行目）
+- **描く関数の例外（V1d の Grill、PR #313 で送った点）:** 描く段は、利用者の描く関数の呼び出しを囲む。投げた例外は `ErrorReporting` に出どころ `Paint` で渡し（§2.2.2「未処理の例外の行き先」）、関数が開いたスコープ（`PushOpacity`・`PushClip`・`PushTransform`）を呼ぶ前の深さまで閉じてから、そのノードの文字の葉と子、兄弟を描き続け、フレームを Present する。表示リストに、スコープの深さを読む口と、その深さまで閉じる口（internal）を足す。V1d の前は、印を消した後に表示リストが途中で終わり、Present しなかった。Flutter は描画の例外を `FlutterError.reportError` で報告して、親が兄弟を描き続け、フレームを出す（`rendering/object.dart` 3579〜3585 行目、`PaintingContext.paintChild` 249〜267 行目。`CustomPainter` の `canvas.save()` は戻さない、`rendering/custom_paint.dart` 583〜593 行目）。Avalonia は、`Dispatcher.UnhandledException` を受ける人がいなければアプリを落とす（`Avalonia.Base/Threading/DispatcherOperation.cs` 290〜317 行目、`Dispatcher.Exceptions.cs` 49〜133 行目）。GPUI は描く関数の panic を捕まえない（`gpui/src/elements/canvas.rs` 74〜88 行目）
 - **`Hidden`:** 描画の段は、`LayoutStyle.Hidden` のノードを部分木ごと飛ばす。ヒット領域は描画と一緒に書く（R4e）ので、当たりも同時に消える。Avalonia の `IsVisible`（`ServerCompositionVisual.Render.cs` 61 行目）、GPUI の `display: none`（`div.rs` 2084 行目）、Flutter の `Offstage`（`proxy_box.dart` 3939〜3943 行目）と同じ
 - **不透明度・変換・擬似状態（V1c の Grill でオーナーが決定、Issue #318）:** 描画の段は、1 つのノードで次の順に進む
   1. `Hidden` なら部分木ごと飛ばす（上の「`Hidden`」）
@@ -5698,7 +5729,7 @@ internal sealed class Win32PlatformWindow : IPlatformWindow { }  // Win32Window�
 **機能ごとの置き場所:** 各項目は、契約と段、Windows での実装、窓の核が持つものの順に書く。
 
 - **窓とその知らせ（ウィンドウの段）:** `IPlatformWindow`。Windows では `Win32PlatformWindow`（sealed）が `Win32Window` を持つ。OS の知らせ（ポインタ、キー、文字、活性化、可視性、タッチパッドの `GestureFrameNeeded`、OS からのドロップ、閉じた）は、`Attach` でホストが窓の核の `Input`・`Frames`・`WindowClosed` にデリゲートを 1 回だけ結んで渡す。行 PL1 の前の `DesktopWindow` の結び方を、4a でそのままホストに移した形で、知らせ 1 つの呼び出しは、その前と同じ 1 回である。知らせの型（`PointerInput`・`KeyInput`・`TextInput`）は Core の internal の型のままである。窓の核は sealed のクラスとして直に呼び、知らせのインターフェースは作らない
-- **ループ、ディスパッチャ、アプリの寿命（アプリの段）:** `IPlatformApp` の `Run`・`Quit`・`Wake`・`Dispatcher`。Windows では `Win32PlatformApp`（sealed）が今の `Win32MessageLoop`（静的。UI スレッドはプロセスに 1 つなので、ループごとの実装になる）を呼ぶ。OLE の初期化（§7「タッチとペン」の「COM の初期化」）は `XylemApp.Run` から `Win32PlatformApp` に移し、作る時に呼び、捨てる時に戻す。コールバックの例外の受け口（`Win32MessageLoop.CallbackExceptionHandler`）は Windows のホストの中に残し、契約に入れない（`XylemUI.Desktop` は使っていない）。最後の窓を閉じたらループを終える数え方は OS によらないので `XylemApp` に残し、`Quit` だけを契約で呼ぶ。行 MW1 で、数え方は Core の `AppCore` に移り、終わり方のモードに従う（§6.0.1「アプリが終わる時」）
+- **ループ、ディスパッチャ、アプリの寿命（アプリの段）:** `IPlatformApp` の `Run`・`Quit`・`Wake`・`Dispatcher`。Windows では `Win32PlatformApp`（sealed）が今の `Win32MessageLoop`（静的。UI スレッドはプロセスに 1 つなので、ループごとの実装になる）を呼ぶ。OLE の初期化（§7「タッチとペン」の「COM の初期化」）は `XylemApp.Run` から `Win32PlatformApp` に移し、作る時に呼び、捨てる時に戻す。コールバックの例外は、Windows のホストが Core の `ErrorReporting` に渡す（行 ER1 で `Win32MessageLoop.CallbackExceptionHandler` を消した。§2.2.2「未処理の例外の行き先」）。最後の窓を閉じたらループを終える数え方は OS によらないので `XylemApp` に残し、`Quit` だけを契約で呼ぶ。行 MW1 で、数え方は Core の `AppCore` に移り、終わり方のモードに従う（§6.0.1「アプリが終わる時」）
 - **フレームの時計とスケジューラ（契約はウィンドウの段、Windows の実装はループごと）:** `IPlatformWindow.FrameScheduler`。Windows の窓は、ループの 1 つの `Win32FrameScheduler` を返す。スワップチェーンの待機オブジェクトを時計にする `Win32MessageLoop.SetFrameClock`（§2.11 の S7 と「遅く描き始めるフレーム」）は、ホストがレンダラを作った所で呼び、窓を捨てる時に、レンダラが待機オブジェクトを閉じる前に 0 に戻す。窓の核と `XylemUI.Desktop` は時計を見ない。今のスケジューラは時計を 1 つしか持たず、2 つ目の窓が開くと前の窓の時計を置き換えるので、窓が開いている間の 2 つ目の `OpenWindow` は投げる（上の「形の決まったこと」）。窓ごとの予約は行 MW1 で入れる（§6.0.1「フレームの段」）
 - **レンダラ、Present、同期のリサイズ（ウィンドウの段。ホストの中で組にする）:** 窓の核が見るのは `IRenderTarget`（`Draw`・`Present`）だけである。ホストが `D3D11Renderer` を作り（隠した窓の大きさで。窓を見せるのは最初のフレームの後、下の「作る順」）、窓のモニタの文字の描き方を渡す。`WM_SIZE` の同期の描画では、ホストがレンダラの大きさを変えてから、物理画素の大きさを倍率で割り、窓の核の `Resize(size, scale)` を呼ぶ（§2.11.1）。割る所はホスト（`Win32PlatformWindow` の `Render`。行 PL1 の前の `DesktopWindow.Render` と同じ）にあり、窓の核は `Win32Window.ScaleFactor` を読まない。`HeadlessApp` は今と同じく論理画素の大きさをそのまま渡す。ガード（`SynchronousRenderGuard`）に入るのは今どおり `Win32Window` である
 - **グリフのラスタライザとアトラス（アプリの段）:** `IPlatformApp.CreateRasterizer`。呼ぶたびに新しいラスタライザを返す。`XylemApp.OpenWindow` はこれを窓のアトラスに渡し、アトラスは UI スレッドで自分とワーカーの分を作り、自分の `Dispose` で捨てる。`HeadlessApp` はレンダラが作った 1 つをアトラスに渡し、アトラスはそれを捨てないので、アプリがアトラスの後、レンダラの前に捨てる（6 つ目の実装の PR、Issue #959）。アトラスは OS によらない CPU のページで、レンダラが `DirtyRegions` を読んで送る（§5.0.3）ので、契約は要らない。アトラスは今と同じく窓ごとに 1 つで、窓の核が持つ。複数のレンダラでの共有は、行 MW1 が行 P10 から引き取り、Todo の sample を 2 つと 4 つ開いて測ってから決める（§6.0.1「デバイス、アトラス、資源」）
@@ -6635,7 +6666,7 @@ internal sealed class WindowInput
 - **座標:** ヒットテストは物理画素の座標のまま試す（§5.0「ヒット領域と `DrawingContext`」の「座標」）。`Position` は物理画素を `WindowFrames` の倍率で割った論理座標で、Avalonia（`WindowImpl.AppWndProc.cs` 1398〜1401 行目の `DipFromLParam`）・GPUI（`gpui_windows/src/util.rs` 151〜156 行目の `logical_point`）・Flutter（`gestures/converter.dart` 62〜80 行目）と同じく、画素の中心に寄せない。`LocalPosition` は、ハンドラのノードのヒット領域の項目の状態の変換の逆で `Position` を戻し、ノードの境界の箱の左上を引いた値である。ハンドラを持つノードは必ずヒット領域を書く（§5.0）ので、項目はある。ただし、直近のフレームでヒット領域を書かなかったノード（直近のフレームの後に初めてハンドラを足した祖先が、次のフレームの前に経路に入るときなど）では、`LocalPosition` は NaN になる。木から外したノードは解放されるので、Leave も届かない（PR #340 のレビュー）。公開の API の XML ドキュメントにそう書く（V1d の Grill）。Flutter は `localPosition`（`gestures/events.dart` 326 行目）、Avalonia は `GetPosition(relativeTo)`（`Avalonia.Base/Input/PointerEventArgs.cs` 86〜114 行目）を持つ。GPUI はウィンドウの座標だけを渡す
 - **届ける時機:** `Handle` は、ウィンドウ手続きがメッセージを受けたその場で、直近に完成した表示リストのヒット領域で試し、ハンドラを呼ぶ。3 つとも同じである（Avalonia の `PresentationSource.Input.cs` 19〜41 行目、GPUI の `gpui/src/window.rs` 2041〜2049 行目、Flutter の `gestures/binding.dart` 302〜311 行目。Flutter のリサンプリングは既定で切ってある、610 行目）。`WM_MOUSEMOVE` の間引きは OS に任せる。1 回の `Handle` の全体（Enter・Leave と、経路の配送）を 1 つの `Batch` で包み、Effect はその後に流れる（§2.2）。ハンドラが変えた木は次のフレームで描かれ、その前に来たイベントは古いヒット領域で試す（§2.10 の「直近完成」）
 - **経路:** 元のノードから木の親をたどって経路を作り、capture のフェーズは根から元へ、bubble のフェーズは元から根へ呼ぶ（§7 の DOM 方式）。経路は使い回す配列に、配送の前に作る。ハンドラがノードを外しても、外されたノードは `TryGet` で飛ばす（§2.5 の「ソフトな文脈」）。`StopPropagation` の後は、同じフェーズの残りも、bubble も呼ばない（GPUI の `gpui/src/window.rs` 5930〜5980 行目で、Capture の中で止めると Bubble も飛ぶ。Avalonia は `Handled` で、`handledEventsToo` のハンドラだけは呼ぶ、`Avalonia.Base/Interactivity/EventRoute.cs` 158〜160 行目）。Flutter は葉から根へ呼ぶだけで、止める仕組みを持たない（`gestures/binding.dart` 497〜534 行目）
-- **ハンドラの例外:** ハンドラが投げた例外は `ReactiveRuntime.UnhandledExceptionHandler` に渡し、経路の次のハンドラへ続ける（§2.2 の Effect と同じ）。ウィンドウ手続きの外へは出さない（§2.11.1）。Flutter は例外を `FlutterError.reportError` で報告して次の項目へ続ける（`gestures/binding.dart` 506〜533 行目の `dispatchEvent`）
+- **ハンドラの例外:** ハンドラが投げた例外は `ErrorReporting` に出どころ `Input` で渡し（§2.2.2「未処理の例外の行き先」）、経路の次のハンドラへ続ける（§2.2 の Effect と同じ）。ウィンドウ手続きの外へは出さない（§2.11.1）。Flutter は例外を `FlutterError.reportError` で報告して次の項目へ続ける（`gestures/binding.dart` 506〜533 行目の `dispatchEvent`）
 - **キャプチャ:** どのボタンでも、キャプチャが無いときに押したら、当たったノードへ暗黙にキャプチャし、`IPointerPlatform.Capture` を呼ぶ。キャプチャ中の Move・Down・Up は、当たりによらず、キャプチャしたノードを元に経路を作る。Wheel は、キャプチャ中も当たったノードから配る（§3.4.1「スクロールする箱」、V2 の Grill）。すべてのボタンを離した Up を配った後に放す。CaptureLost では、キャプチャしたノードに Cancel を経路で配って放し、Pressed を下ろし、Click を取り消す。キャプチャしたノードが外されていたら、黙って放す。§7 の「キャプチャはモーダル境界より優先する」は、この経路で満たす
   - Avalonia はどのボタンでも押したときに暗黙に取り、Move・Up をキャプチャした要素に送る（`Avalonia.Base/Input/MouseDevice.cs` 144〜148・183・207 行目）。Win32 の `SetCapture` も取る（`Windows/Avalonia.Win32/Input/WindowsMouseDevice.cs` 36〜45 行目）
   - Flutter は Down のヒットテストの結果を Up まで使い回し（`gestures/binding.dart` 363〜376・437〜444 行目）、`SetCapture` は左ボタンだけで取る（`flutter_window.cc` 738〜745 行目）
@@ -7884,6 +7915,7 @@ app.AssertNoLeakedScopes();                            // ScopeTracker（§2.3�
 - `HeadlessApp` は起動時に `ScopeTracker.IsEnabled` を有効にし、`AssertNoLeakedScopes()` はウィンドウを閉じて `PumpAndSettle()` した後に、残っている Scope を生成スタックつきで報告する。行 MW1 からは、開いている窓（`app.Windows`、§6.0.1「ヘッドレス」）をすべて閉じた後に確かめ、アプリの根の Scope と、その下で窓の根の下に無いもの（アプリの始まりの関数が作った Effect など）は数えない。それらは `DisposeAsync` でアプリの根と一緒に破棄される（§6.0.1「Scope の持ち主とアプリの根」）
 - 検索は前順（`FirstChild` / `NextSibling` の順）で、a11y の順序（§4.4）と同じ順に結果を返す
 - **鍵（P02a の Grill、Issue #456）:** `Find(string)` は、テスト ID が一致するノードを探し、無ければ文字が一致する文字の葉（§3.2）を探す。テスト ID は Core のノードの属性 `.TestId(string)` で付け、付けたノードだけを持つ表（`UiTree` の `NodeHandle` から文字列への表、ノードを消すと消える）に入れる。付けないノードの費用は増えない。Flutter の `Key`（`find.byKey`、`flutter_test` 3.47.8 の `lib/src/finders.dart`）、Avalonia 12.1.4 の `Name`（`src/Avalonia.Base/Controls/NameScopeExtensions.cs` 20〜107 行目）、GPUI（zed v1.25.3）の `debug_selector`（`crates/gpui/src/elements/div.rs` 885 行目）に当たる。`FindAll(string)` は `Find` と同じ鍵で探し、0 件以上を前順に返す（例外にしない）。アクセシブル名と役（`SemanticsRole`）での検索は、行 P02g で `app.FindByRole(SemanticsRole role, string? name = null)` として足す。a11y の木を作り（`HeadlessApp` は最初の呼び出しで木を作り始める）、その前順に、役と、指定があれば名前の一致する節のノードを返す。節の役・名前・状態は `app.AccessibilityOf(Element)` で読む（P02g の Grill、Issue #620）。行 AX1 で、返す `AccessibilityNodeInfo` に、ライブの設定（`Inherit` を解いた後の値）・向き・深さ・位置・数（どれも 1 から数える）と、関係の相手（`LabelledBy`・`DescribedBy`・`Controls` は `IReadOnlyList<Element>`、`ErrorMessage` と `ActiveDescendant` は `Element` で、無ければ `default`。木に載らず落ちた相手は入れない）を足す。`IsExpanded` は、アンカーの疑似状態か `Expandable` の値で、開閉を持たないノードでは null である（§4.4.1「AX1 で足す形」）。`AccessibilityInfo.Excluded` のノードとその子孫（`label` 無しの `Icon` など、§4.4.1「外すノード」）は a11y の木に出ないので、`FindByRole` では見つからない。テスト ID で探す。アイコンを描くテストのプロジェクトは、アプリと同じく Theme.Fluent の `.targets` を取り込み、道具がテストのアセンブリに残したフォントを書き足す（IC1、§5.0.4「埋め込み方」）。型を指定して中身を読む `Find<T>` は作らない。文字は文字で探して確かめる（Flutter の `find.text` と `findsOneWidget`、`flutter_test` 3.47.8 の `lib/src/finders.dart` 124〜623 行目と `lib/src/matchers.dart` 45〜165 行目）
+- **未処理の例外（行 ER1、Issue #1069 の Grill の問い 7）:** テストの本体を走らせる間（`HeadlessSession.Run` と `HeadlessApp`）、`ErrorReporting.Handler` を集める口に替え、取られていない報告が残っていればテストを失敗にする。予期した報告は `TakeExceptions()` で取る（§2.2.2「未処理の例外の行き先」）。テストが既定のハンドラの出力を読まずに済み、手でハンドラを差し替えなくても例外を見逃さない
 - **スレッド:** Core の UI スレッドはプロセスで 1 つなので（§2.12）、`XylemUI.Testing` は UI スレッドを 1 つ持ち、テストの本体をそこで動かす口 `HeadlessSession.Run(Func<Task>)` を出す。xUnit v3 の `[UiFact]` / `[UiTheory]` は、その上の薄い別のアセンブリ `XylemUI.Testing.XUnit` に置く（Avalonia 12.1.4 の `src/Headless/Avalonia.Headless.XUnit/Avalonia.Headless.XUnit.csproj` 8・12 行目と同じ分け方）。テストの本体が UI スレッドで動くので、§12 の例は同期の呼び出しのまま書ける。このスレッドの `SynchronizationContext` は、UI キューの仕事を 1 つずつバッチ（§2.2.1）で包まない。テストの本体はキューの 1 つの仕事なので、包むと本体が終わるまで Effect が流れないためである。テストが `Set` したシグナルの Effect はすぐ流れる。アプリの中では `await` の継続が 1 つのバッチになるが、テストの中ではならない（Issue #460）。ほかのスレッドから渡されたテストの本体は 1 つずつ動く。`await` で待つ本体があっても、次の本体はそれが終わるまで待つ。追跡（`ScopeTracker`）と UI キューはプロセスに 1 つなので、2 つのテストの本体が UI スレッドの上で入り混じると、`AssertNoLeakedScopes` が他のテストの Scope を数えてしまう（PR #461 のレビュー）
 
 ---
