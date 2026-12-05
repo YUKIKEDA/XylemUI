@@ -79,13 +79,13 @@ public sealed class PartActionsTests
         _ = app.PumpAndSettle();
 
         Assert.Equal(
-            ["Ctrl+X", "Ctrl+C", "Ctrl+V", "Ctrl+Y", "Ctrl+Z"],
+            ["ctrl-x", "ctrl-c", "ctrl-v", "ctrl-y", "ctrl-z"],
             [
-                field.KeyBindingFor<TextActions.Cut>()?.ToDisplayString(),
-                field.KeyBindingFor<TextActions.Copy>()?.ToDisplayString(),
-                field.KeyBindingFor<TextActions.Paste>()?.ToDisplayString(),
-                field.KeyBindingFor<TextActions.Redo>()?.ToDisplayString(),
-                field.KeyBindingFor<TextActions.Undo>()?.ToDisplayString(),
+                field.KeyBindingFor<TextActions.Cut>()?.ToString(),
+                field.KeyBindingFor<TextActions.Copy>()?.ToString(),
+                field.KeyBindingFor<TextActions.Paste>()?.ToString(),
+                field.KeyBindingFor<TextActions.Redo>()?.ToString(),
+                field.KeyBindingFor<TextActions.Undo>()?.ToString(),
             ]
         );
     }
@@ -397,7 +397,7 @@ public sealed class PartActionsTests
                 first.Dispatch(new TextActions.Submit()),
             ]
         );
-        Assert.Equal("Enter", first.KeyBindingFor<TextActions.Submit>()?.ToDisplayString());
+        Assert.Equal("enter", first.KeyBindingFor<TextActions.Submit>()?.ToString());
         Assert.Null(first.KeyBindingFor<TextActions.InsertNewline>());
 
         Assert.True(app.Focus(second));
@@ -413,7 +413,7 @@ public sealed class PartActionsTests
             ]
         );
         Assert.Null(second.KeyBindingFor<TextActions.Submit>());
-        Assert.Equal("Enter", second.KeyBindingFor<TextActions.InsertNewline>()?.ToDisplayString());
+        Assert.Equal("enter", second.KeyBindingFor<TextActions.InsertNewline>()?.ToString());
         _ = app.PumpAndSettle();
 
         Assert.Equal(("abc", "abc"), (one.Get(), many.Get()));

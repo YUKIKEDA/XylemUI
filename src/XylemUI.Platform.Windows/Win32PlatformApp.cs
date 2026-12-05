@@ -93,6 +93,9 @@ internal sealed class Win32PlatformApp : IPlatformApp
     /// <inheritdoc />
     public IClipboardBackend Clipboard { get; } = new Win32Clipboard();
 
+    /// <inheritdoc />
+    public System.Text.Rune KeyCharacter(Key key) => Win32Keys.Character(key);
+
     /// <summary>
     /// Gets a value indicating whether the windows the host opens draw with the WARP software rasterizer, for the tests.
     /// </summary>

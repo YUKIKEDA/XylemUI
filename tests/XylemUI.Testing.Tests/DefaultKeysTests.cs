@@ -259,7 +259,7 @@ public sealed class DefaultKeysTests
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
         {
             box = Box().Width(10).Height(10).Focusable();
-            Effect.Create(() => shown.Add(box.KeyBindingFor<FocusActions.Next>()?.ToDisplayString()));
+            Effect.Create(() => shown.Add(box.KeyBindingFor<FocusActions.Next>()?.ToString()));
             return Column(box);
         });
         Assert.True(app.Focus(box));
@@ -268,7 +268,7 @@ public sealed class DefaultKeysTests
         _ = app.Keymap.Bind("tab", null);
         _ = app.PumpAndSettle();
 
-        Assert.Equal("Tab", shown[0]);
+        Assert.Equal("tab", shown[0]);
         Assert.Null(shown[^1]);
     }
 
