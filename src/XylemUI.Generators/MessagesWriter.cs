@@ -69,10 +69,13 @@ internal static class MessagesWriter
         // The private names start with a lower-case letter: a key's member name starts with an upper-case one, so none can be the same.
         // A dictionary with a skeleton of j keeps an object for each of the tables and the 24-hour setting (design §4.11, "24 時間表示の
         // 届け方"): its signals are found by the signal of the tables, then by the signal of the setting.
+        // A value of a ConditionalWeakTable is a class of the dictionary whose constructor is not public: the table's TValue keeps
+        // the public parameterless constructor of its type for reflection, and a ConditionalWeakTable's own would make NativeAOT
+        // keep the generic interfaces of every array of the app (docs/benchmarks/lc4-override-size.md).
         string signal = "global::XylemUI.IReadOnlySignal<" + name + ">";
         string weak = "global::System.Runtime.CompilerServices.ConditionalWeakTable";
         string bySetting = weak + "<global::XylemUI.IReadOnlySignal<bool>, " + signal + ">";
-        string signals = weak + "<global::XylemUI.IReadOnlySignal<" + LocaleData + ">, " + (hours ? bySetting : signal) + ">";
+        string signals = weak + "<global::XylemUI.IReadOnlySignal<" + LocaleData + ">, " + (hours ? "bySettingOf" : signal) + ">";
         Line(text, 2, "private static readonly " + signals + " signals = new();");
         Line(text, 2, "private static readonly " + weak + "<" + LocaleData + ", " + (hours ? name + "?[]" : name) + "> objects = new();");
 
@@ -80,8 +83,7 @@ internal static class MessagesWriter
         // returned null for its tables, so that the function is called once for them.
         string function = "global::System.Func<" + LocaleData + (hours ? ", bool, " : ", ") + name + "?>";
         string made = weak + "<" + LocaleData + ", " + (hours ? "madeObject[]" : "madeObject") + ">";
-        Line(text, 2, "private static readonly " + weak + "<" + function + ", " + signals + "> overrideSignals = new();");
-        Line(text, 2, "private static readonly " + weak + "<" + function + ", " + made + "> overrideObjects = new();");
+        Line(text, 2, "private static readonly " + weak + "<" + function + ", overrideOf> overrides = new();");
         Line(text, 2, "private static readonly " + Locale + " templateLocale = " + Locale + ".Parse(" + Quote(dictionary.Template.Locale.Tag) + ");");
         formats.Fields(text);
         Line(text, 0, string.Empty);
@@ -214,12 +216,12 @@ internal static class MessagesWriter
         }
 
         Line(text, 3, "_ = Override.TryUse(out " + function + "? function);");
-        Line(text, 3, signals + " ofFunction = function is null ? signals : overrideSignals.GetValue(function, static _ => new());");
+        Line(text, 3, signals + " ofFunction = function is null ? signals : overrides.GetValue(function, static _ => new()).Signals;");
         string read = hours ? "tables.Get(), setting.Get()" : "tables.Get()";
         string make = "function is null ? objectOf(" + read + ") : overriddenOf(function, " + read + ")";
         if (hours)
         {
-            Line(text, 3, bySetting + " ofTables = ofFunction.GetValue(tables, static _ => new());");
+            Line(text, 3, bySetting + " ofTables = ofFunction.GetValue(tables, static _ => new()).Signals;");
             Line(text, 3, "if (!ofTables.TryGetValue(setting, out " + signal + "? signal))");
             Line(text, 3, "{");
             Line(text, 4, "signal = global::XylemUI.Computed.Create(() => " + make + ");");
@@ -295,7 +297,7 @@ internal static class MessagesWriter
         Line(text, 3, find + "?.Create(tables, " + (hours ? "use24HourFormat" : "false") + ")");
         Line(text, 3, "?? new " + ClassOf(dictionary, dictionary.Template) + arguments + ";");
         Line(text, 0, string.Empty);
-        Overridden(text, name, function, hours);
+        Overridden(text, name, function, hours, (signals, made, bySetting));
         SupportedList(text, dictionary);
         Line(text, 1, "}");
         OutsideClass(text, outside);
@@ -304,20 +306,20 @@ internal static class MessagesWriter
 
     // The object an override's function makes for the tables, or the dictionary's own where it returns null (design §4.11, "断る"):
     // the function is called once for the tables (and the setting); as objectOf, a race may call it twice, and both callers get the
-    // object kept.
-    private static void Overridden(StringBuilder text, string name, string function, bool hours)
+    // object kept. Also the classes the ConditionalWeakTables hold, with constructors that are not public (see Base).
+    private static void Overridden(StringBuilder text, string name, string function, bool hours, (string Signals, string Made, string BySetting) tables)
     {
         string parameters = "(" + function + " function, " + LocaleData + " tables" + (hours ? ", bool use24HourFormat)" : ")");
         Line(text, 2, "private static " + name + " overriddenOf" + parameters);
         Line(text, 2, "{");
         if (hours)
         {
-            Line(text, 3, "madeObject[] pair = overrideObjects.GetValue(function, static _ => new()).GetValue(tables, static _ => [new(), new()]);");
+            Line(text, 3, "madeObject[] pair = overrides.GetValue(function, static _ => new()).Objects.GetValue(tables, static _ => [new(), new()]);");
             Line(text, 3, "madeObject made = pair[use24HourFormat ? 1 : 0];");
         }
         else
         {
-            Line(text, 3, "madeObject made = overrideObjects.GetValue(function, static _ => new()).GetValue(tables, static _ => new());");
+            Line(text, 3, "madeObject made = overrides.GetValue(function, static _ => new()).Objects.GetValue(tables, static _ => new());");
         }
 
         Line(text, 3, "if (!global::System.Threading.Volatile.Read(ref made.Made))");
@@ -334,8 +336,34 @@ internal static class MessagesWriter
         Line(text, 2, "{");
         Line(text, 3, "public " + name + "? Value;");
         Line(text, 3, "public bool Made;");
+        Line(text, 0, string.Empty);
+        Line(text, 3, "internal madeObject()");
+        Line(text, 3, "{");
+        Line(text, 3, "}");
         Line(text, 2, "}");
         Line(text, 0, string.Empty);
+        Line(text, 2, "private sealed class overrideOf");
+        Line(text, 2, "{");
+        Line(text, 3, "public readonly " + tables.Signals + " Signals = new();");
+        Line(text, 3, "public readonly " + tables.Made + " Objects = new();");
+        Line(text, 0, string.Empty);
+        Line(text, 3, "internal overrideOf()");
+        Line(text, 3, "{");
+        Line(text, 3, "}");
+        Line(text, 2, "}");
+        Line(text, 0, string.Empty);
+        if (hours)
+        {
+            Line(text, 2, "private sealed class bySettingOf");
+            Line(text, 2, "{");
+            Line(text, 3, "public readonly " + tables.BySetting + " Signals = new();");
+            Line(text, 0, string.Empty);
+            Line(text, 3, "internal bySettingOf()");
+            Line(text, 3, "{");
+            Line(text, 3, "}");
+            Line(text, 2, "}");
+            Line(text, 0, string.Empty);
+        }
     }
 
     // The list of SupportedLocales, in a class of its own so that the tables stay in a NativeAOT binary only when it is read. A locale
