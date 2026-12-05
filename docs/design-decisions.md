@@ -1693,15 +1693,16 @@ Rejected:
   - 上書きの鍵を、`PrimitiveStrings` にだけ手で置く（ほかのライブラリの辞書の文言を、アプリが替えられない。Flutter の上書きは型ごとの汎用の仕組みである。`packages/flutter/lib/src/widgets/localizations.dart` 57〜66 行目。同じ Grill の問い 7）
   - Flutter と同じく、アプリが翻訳のパッケージの参照を足す（足し忘れると、日本語を宣言したアプリの部品が黙って英語になる。宣言しないロケールは実行ファイルに残らないので、参照を足させる理由が無い。同じ Grill の問い 8）
   - 翻訳のパッケージの名前を `XylemUI.Localizations` にする（Flutter の `flutter_localizations` は 3 つの組を 1 つに持つが、`MessageTranslations` は 1 つの基底を参照するので、訳すライブラリごとに 1 つになる。同じ Grill の問い 9）
-  - キーの表示の口を、`PrimitiveStrings` に手で足すメンバーにする、または静的なクラスにする（前者は辞書の基底に ARB から来ないメンバーを混ぜる。Avalonia の `KeyGesture.ToString(format, IFormatProvider)` のように、ジェスチャーのメソッドが名前の表を受ける形にする。同じ Grill の問い 10）
+  - キーの表示の口を、`PrimitiveStrings` に手で足すメンバーにする、またはジェスチャーを引数に取る別の型の静的なメソッド（`KeyDisplay.Format(binding, strings)` の形）にする（前者は辞書の基底に ARB から来ないメンバーを混ぜる。後者は、呼び手がジェスチャーのほかに別の型の名前を知る必要がある。採った拡張も静的なクラスに置くが、呼び手からはジェスチャーのメソッドに見える。Avalonia の `KeyGesture.ToString(format, IFormatProvider)` のように、ジェスチャーのメソッドが名前の表を受ける形にする。同じ Grill の問い 10）
   - 修飾キーの順を Ctrl、Alt、Shift、Win のままにする（WinUI の `VirtualKeyModifiers` の値の順という理由で決めたが、WinUI のコードは Ctrl、Alt、Win、Shift の順に足す。microsoft-ui-xaml の 42ebcfc8、`dxaml/xcp/dxaml/lib/KeyboardAccelerator_Partial.cpp` 106〜123 行目。同じ Grill の問い 11）
-  - Flutter と同じく、Enter と矢印を記号（↵ ← → ↑ ↓）で出す（`menu_anchor.dart` 2489〜2496 行目。WinUI は名前のあるキーをすべて訳す資源にしていて、Windows の標準のメニューと同じ見え方にならない。同じ Grill の問い 12）
+  - Flutter と同じく、Enter と矢印を記号（↵ ← → ↑ ↓）で出す（`menu_anchor.dart` 2489〜2496 行目。WinUI は名前のあるキーをすべて訳す語の資源にしていて（`KeyboardAccelerator_Partial.cpp` 196〜378 行目）、記号では Windows の標準のメニューと同じ見え方にならない。同じ Grill の問い 12）
   - ロケールのクラスを `internal` のままにする（上書きは基底を継ぐしかなく、`ja` の窓で 1 つの文を替えると、ほかの文がすべて英語になる。Flutter はロケールのクラスを公開している。`generated_material_localizations.dart` 22617 行目。同じ Grill の問い 13）
   - 上書きの関数に、すべての表でオブジェクトを返させる（日本語だけを替えたいアプリも、ほかのロケールのオブジェクトを自分で作ることになる。Flutter の delegate は、`isSupported` が `false` のロケールを次の delegate に譲る。同じ Grill の問い 14）
   - 行 LC4 を 1 つの PR にする（取り込みの道具と 82 言語の訳を、キーの表示と上書きと一緒にレビューすることになる。単独でマージでき、出した機能が半分にならない 3 つに分ける。同じ Grill の問い 15）
   - 継がれないロケールのクラスを `sealed` にする（`PrimitiveStringsJa` のように継がれないロケールをアプリが継げず、日本語を残して 1 つの文だけを替えられない。Flutter の `MaterialLocalizationJa` も継げるクラスである。`generated_material_localizations.dart` 22617 行目。決定（[PR #1059 の問い 1](https://github.com/YUKIKEDA/XylemUI/pull/1059#issuecomment-7434755894)））
+  - 翻訳のパッケージに `XylemUI.Theme.Fluent` を依存させる（Fluent のテーマを使わずに Primitives の部品を使うアプリ（サンプルの Todo と Counter）は、テーマを参照しないので、部品が黙って英語になる。Grill の問い 8 で退けた形である。どのアプリも参照する `XylemUI.Desktop` を依存させる。[PR #1059 のレビュー](https://github.com/YUKIKEDA/XylemUI/pull/1059#issuecomment-7434934471) の B1）
   - Flutter の鍵との対応を、別の対応表のファイルに書く（Flutter に当てたメッセージの鍵は Flutter の鍵と同じなので、表は取り込み元の組しか持たない。雛形の ARB の `@鍵` の独自の属性に書けば、メッセージと対応が 1 か所にある。Flutter も `@鍵` に `x-flutter-type` を置く。決定（[PR #1059 の問い 2](https://github.com/YUKIKEDA/XylemUI/pull/1059#issuecomment-7434755894)））
-  - 日本語の矢印のキーの名前を記号（「←」「→」「↑」「↓」）にする（キーを記号でなくメッセージにした理由は、スクリーンリーダーが語として読むことである。「左」「右」「上」「下」の語にする。決定（[PR #1059 の問い 5](https://github.com/YUKIKEDA/XylemUI/pull/1059#issuecomment-7434755894)））
+  - 日本語の矢印のキーの名前を記号（「←」「→」「↑」「↓」）にする（Grill の問い 12 で、WinUI にそろえて Enter と矢印を記号でなく語のメッセージにした。日本語だけ記号にすると、その理由に反する。「左」「右」「上」「下」の語にする。決定（[PR #1059 の問い 5](https://github.com/YUKIKEDA/XylemUI/pull/1059#issuecomment-7434755894)））
 
 ---
 
