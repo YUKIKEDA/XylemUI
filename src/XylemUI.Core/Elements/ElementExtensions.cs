@@ -909,8 +909,9 @@ public static partial class ElementExtensions
     /// Lets the node take the focus while it is disabled by its own mark (design §13.1, "Focusable while disabled"; WinUI's
     /// <c>AllowFocusWhenDisabled</c>): with <see cref="Focusable"/>, a press on it and Tab give it the focus, and it keeps the
     /// focus when it becomes disabled. It still has the disabled look and state, and its handlers of the pointer, the keys, and the
-    /// focus are not called; a key while it has the focus goes to the handlers of its ancestors that are not disabled. A node whose
-    /// ancestor is disabled takes no focus, as without the mark.
+    /// focus are not called; a key while it has the focus goes to the handlers of its ancestors that are not disabled, and a text
+    /// field takes no typed text and has no input method then. A node whose ancestor is disabled takes no focus, as without the
+    /// mark.
     /// </summary>
     /// <param name="element">The node.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
@@ -1347,7 +1348,7 @@ public static partial class ElementExtensions
     /// <summary>
     /// Adds one handler of the actions of a type and of every type derived from it, as <see cref="OnAction"/> adds a handler of
     /// one type. A part whose actions have one base type, as a text field's, takes them all with it: a handler for each type
-    /// would be an entry, a delegate, and a cleanup for each, on every node of the part (row KM2b: 14.5 KB more for a text field).
+    /// would be an entry, a delegate, and a cleanup for each, on every node of the part.
     /// </summary>
     /// <typeparam name="TAction">The base type of the actions.</typeparam>
     /// <param name="element">The node.</param>

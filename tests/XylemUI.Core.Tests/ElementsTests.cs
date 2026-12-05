@@ -468,6 +468,41 @@ public sealed class ElementsTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// <c>.Checked(PaintStyle)</c> refuses a look whose opacity is out of its range and keeps the look it had (row B1, design §13.1,
+    /// "The pseudo-state Checked").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A box mounted with a checked look of opacity 0.5.
+    ///
+    /// Steps:
+    /// - Give it a checked look of opacity 2, then one of opacity NaN, and read its checked look.
+    ///
+    /// Expected:
+    /// - Each call throws <see cref="ArgumentOutOfRangeException"/> naming <c>style</c>; the look of opacity 0.5 is kept.
+    /// </remarks>
+    [Fact]
+    public void Checked_OpacityOutOfRange_ThrowsAndKeepsTheLook() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            Element box = default;
+            scene.Mount(() => box = Box().Width(10).Height(10).Checked(new PaintStyle { Opacity = 0.5f }));
+            scene.Scheduler.Run();
+
+            string?[] names =
+            [
+                Assert.Throws<ArgumentOutOfRangeException>(() => box.Checked(new PaintStyle { Opacity = 2 })).ParamName,
+                Assert.Throws<ArgumentOutOfRangeException>(() => box.Checked(new PaintStyle { Opacity = float.NaN })).ParamName,
+            ];
+            float? kept = scene.Tree.Nodes.GetRef(box.Node).Visual?.States?.Rare?.Checked?.Opacity;
+
+            Assert.Equal(["style", "style"], names);
+            Assert.Equal(0.5f, kept);
+            scene.Dispose();
+        });
+
+    /// <summary>
     /// The border's paint alone changes the paint of a node's border and leaves its width: the node is marked to be drawn again
     /// with no layout, and the same paint again changes nothing (design §13.2).
     /// </summary>

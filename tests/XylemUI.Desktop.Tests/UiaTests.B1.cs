@@ -1,5 +1,6 @@
 using System.Windows.Automation;
 using TerraFX.Interop.Windows;
+using XylemUI.Platform.Windows;
 using static XylemUI.Elements;
 
 namespace XylemUI.Desktop.Tests;
@@ -9,6 +10,55 @@ public sealed unsafe partial class UiaTests
 {
     // The buttons CheckableButton_HasToggleOffAndNoInvoke_AndAPlainButtonKeepsInvoke reads, in order.
     private static readonly string[] CheckableNames = ["Bold", "Italic", "Plain"];
+
+    /// <summary>
+    /// The provider writes AccessKit's toggled state from Checkable, Checked, and Mixed for a role that does not toggle by itself
+    /// (design §13.1, "The state that can be checked", and §4.4.1): Mixed before Checked before Checkable.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window "AccessKit checkable" and its provider; five nodes of the role Button: Checkable; Checkable and Checked;
+    ///   Checkable and Mixed; Checked alone; none of them.
+    ///
+    /// Steps:
+    /// - Make each node's AccessKit node; read its toggled state back; free it.
+    ///
+    /// Expected:
+    /// - False; true; mixed; true; not set.
+    /// </remarks>
+    [Fact]
+    public void MakeNode_WritesToggledFromCheckableCheckedAndMixed() =>
+        ui.Invoke(() =>
+        {
+            using var window = new Win32Window("AccessKit checkable", 200, 200);
+            using var provider = new Win32Accessibility(window, new UiTree());
+            AccessibilityStates[] states =
+            [
+                AccessibilityStates.Checkable,
+                AccessibilityStates.Checkable | AccessibilityStates.Checked,
+                AccessibilityStates.Checkable | AccessibilityStates.Mixed,
+                AccessibilityStates.Checked,
+                AccessibilityStates.None,
+            ];
+            var toggled = new List<byte?>();
+            foreach (AccessibilityStates state in states)
+            {
+                nint made = provider.MakeNode(
+                    new AccessibilityNode(new AccessibilityNodeId(2), default) { Role = SemanticsRole.Button, States = state }
+                );
+                try
+                {
+                    AccessKit.OptionalByte value = AccessKit.NodeToggled(made);
+                    toggled.Add(value.HasValue ? value.Value : null);
+                }
+                finally
+                {
+                    AccessKit.NodeFree(made);
+                }
+            }
+
+            Assert.Equal([AccessKit.ToggledFalse, AccessKit.ToggledTrue, AccessKit.ToggledMixed, AccessKit.ToggledTrue, null], toggled);
+        });
 
     /// <summary>
     /// A button that is Checkable has UIA's Toggle and not Invoke while it is off, and is On while Checked; a button with neither

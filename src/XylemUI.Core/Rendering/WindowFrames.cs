@@ -852,7 +852,8 @@ internal sealed partial class WindowFrames
                 }
             }
 
-            // Last: a disabled node is neither pressed nor focused, so its look wins (design §2.13).
+            // Last, so that its look wins (design §2.13): a disabled node is never pressed, and it is focused only when it takes the
+            // focus while disabled (design §13.1), when its look lies over the focus looks too.
             if ((state & PseudoState.Disabled) != 0 && styles.Disabled is { } disabled)
             {
                 Over(disabled, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);

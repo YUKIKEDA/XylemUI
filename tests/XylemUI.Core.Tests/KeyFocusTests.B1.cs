@@ -255,7 +255,7 @@ public sealed partial class KeyFocusTests
             Assert.True(scene.Has(cell, PseudoState.Disabled | PseudoState.Focused));
             Assert.Equal(["grid down from grid", "grid key from cell", "grid down from grid"], log);
             Assert.Equal(4, focusIns);
-            Assert.NotEqual(mark, cell);
+            Assert.Equal(cell, scene.Tree.Nodes.GetRef(mark).Parent);
         });
 
     /// <summary>
@@ -315,13 +315,13 @@ public sealed partial class KeyFocusTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A tree with two boxes.
+    /// - A tree with two boxes, and a group holding a box that holds another.
     ///
     /// Steps:
-    /// - Mark the first twice and the second once; remove the first.
+    /// - Mark the first twice and the second once; remove the first. Mark both boxes in the group; remove the group.
     ///
     /// Expected:
-    /// - 1, 1, 2, then 1.
+    /// - 1, 1, 2, then 1; 3 with the group's boxes, and 1 once the group and its subtree are freed.
     /// </remarks>
     [Fact]
     public void FocusableWhenDisabled_IsCountedOnceAndForgottenWhenTheNodeIsFreed() =>
@@ -330,6 +330,9 @@ public sealed partial class KeyFocusTests
             var scene = new Scene();
             NodeHandle first = scene.Place(scene.Root, 0, 0, 20, 20);
             NodeHandle second = scene.Place(scene.Root, 30, 0, 20, 20);
+            NodeHandle group = scene.Place(scene.Root, 60, 0, 40, 40);
+            NodeHandle outer = scene.Place(group, 0, 0, 30, 30);
+            NodeHandle inner = scene.Place(outer, 0, 0, 10, 10);
             var counts = new List<int>();
 
             scene.Tree.SetFocusableWhenDisabled(first);
@@ -340,8 +343,161 @@ public sealed partial class KeyFocusTests
             counts.Add(scene.Tree.FocusableWhenDisabledNodes);
             scene.Tree.Remove(first);
             counts.Add(scene.Tree.FocusableWhenDisabledNodes);
+            scene.Tree.SetFocusableWhenDisabled(outer);
+            scene.Tree.SetFocusableWhenDisabled(inner);
+            counts.Add(scene.Tree.FocusableWhenDisabledNodes);
+            scene.Tree.Remove(group);
+            counts.Add(scene.Tree.FocusableWhenDisabledNodes);
 
-            Assert.Equal([1, 1, 2, 1], counts);
+            Assert.Equal([1, 1, 2, 1, 3, 1], counts);
+        });
+
+    /// <summary>
+    /// The checked look lies under the drag-over look and the focus looks too (design §13.1, "The pseudo-state Checked", and
+    /// §2.13): a checked target shows that a drag is over it, and a checked button shows its focus ring.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A box with a gray background and the looks: checked red, drag-over green, focus-within yellow, focused blue, and
+    ///   focus-visible purple. Drawn once with the checked state.
+    ///
+    /// Steps:
+    /// - Set the drag-over state and draw; clear it. Set each focus state alone and draw, clearing it after.
+    ///
+    /// Expected:
+    /// - Red, green, yellow, blue, purple: each lies over the checked look.
+    /// </remarks>
+    [Fact]
+    public void DisplayList_CheckedLook_LiesUnderTheDragOverAndFocusOnes() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            NodeHandle box = scene.Place(scene.Root, 10, 10, 50, 50);
+            scene.Tree.SetBackground(box, Gray);
+            scene.Tree.SetCheckedStyle(box, new PaintStyle { Background = Red });
+            scene.Tree.SetDragOverStyle(box, new PaintStyle { Background = Green });
+            scene.Tree.SetFocusWithinStyle(box, new PaintStyle { Background = Yellow });
+            scene.Tree.SetFocusedStyle(box, new PaintStyle { Background = Blue });
+            scene.Tree.SetFocusVisibleStyle(box, new PaintStyle { Background = Purple });
+            scene.Tree.SetPseudoState(box, PseudoState.Checked, on: true);
+            scene.Start();
+            var colors = new List<Color> { scene.BoxColor() };
+            foreach (PseudoState state in new[] { PseudoState.DragOver, PseudoState.FocusWithin, PseudoState.Focused, PseudoState.FocusVisible })
+            {
+                scene.Tree.SetPseudoState(box, state, on: true);
+                scene.Draw();
+                colors.Add(scene.BoxColor());
+                scene.Tree.SetPseudoState(box, state, on: false);
+            }
+
+            Assert.Equal([Red, Green, Yellow, Blue, Purple], colors);
+        });
+
+    /// <summary>
+    /// A node that is no stop of Tab keeps its place among the nodes of its <c>TabIndex</c>: Tab from it goes to the next stop of
+    /// the same index in the tree's order, or to the next index (design §7.1, "K1's rules").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Focusable a (index 1), b (index 0, no stop), c (index 0), d (index 1, no stop), and e (index 1), in this tree order. The
+    ///   window is active, with no focus.
+    ///
+    /// Steps:
+    /// - Tab four times. Focus b; Tab. Focus b; Shift+Tab. Focus d; Tab. Focus d; Shift+Tab.
+    ///
+    /// Expected:
+    /// - Tab: c, a, e, c. From b: c forward, e backward (past the start to the end). From d: e forward, a backward.
+    /// </remarks>
+    [Fact]
+    public void Tab_FromANodeThatIsNoStop_KeepsItsPlaceAmongTheIndexes() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            NodeHandle a = scene.Focusable(scene.Root, 0, 0, 10, 10, tabIndex: 1);
+            NodeHandle b = scene.Focusable(scene.Root, 20, 0, 10, 10, tabIndex: 0);
+            NodeHandle c = scene.Focusable(scene.Root, 40, 0, 10, 10, tabIndex: 0);
+            NodeHandle d = scene.Focusable(scene.Root, 60, 0, 10, 10, tabIndex: 1);
+            NodeHandle e = scene.Focusable(scene.Root, 80, 0, 10, 10, tabIndex: 1);
+            scene.Tree.SetTabStop(b, false);
+            scene.Tree.SetTabStop(d, false);
+            scene.Start();
+            var order = new List<NodeHandle>();
+            void Tab(NodeHandle from, bool shift = false)
+            {
+                if (!from.IsNone)
+                {
+                    Assert.True(scene.Tree.Focus.Focus(from));
+                }
+
+                Assert.True(scene.Tab(shift));
+                order.Add(scene.Tree.Focus.Focused);
+            }
+
+            for (int i = 0; i < 4; i++)
+            {
+                Tab(default);
+            }
+
+            Tab(b);
+            Tab(b, shift: true);
+            Tab(d);
+            Tab(d, shift: true);
+
+            Assert.Equal([c, a, e, c, c, e, e, a], order);
+        });
+
+    /// <summary>
+    /// The two marks that share a byte of the node (design §2.5) do not change each other: a node whose route a reader watches stays
+    /// watched when its subtree is taken out and put back, and stays attached when it is no longer watched.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A group with a box, not under the root. The box is watched.
+    ///
+    /// Steps:
+    /// - Read both marks. Append the group to the root and read; take it out, append it again and read. Clear the watch and read.
+    ///
+    /// Expected:
+    /// - Watched and not attached; watched and attached; the same after it was put back; not watched and attached.
+    /// </remarks>
+    [Fact]
+    public void RouteWatched_StaysWhenTheNodeIsAttachedAgain() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            NodeHandle group = scene.Tree.CreateNode(new LayoutStyle());
+            NodeHandle box = scene.Tree.CreateNode(new LayoutStyle());
+            scene.Tree.AppendChild(group, box);
+            scene.Start();
+            scene.Tree.Nodes.GetRef(box).RouteWatched = true;
+            var marks = new List<(bool Watched, bool Attached)>();
+            void Read() => marks.Add((scene.Tree.Nodes.GetRef(box).RouteWatched, scene.Tree.Nodes.GetRef(box).IsAttached));
+
+            Read();
+            scene.Tree.AppendChild(scene.Root, group);
+            Read();
+            scene.Tree.DetachAfter(scene.Root, PreviousOf(group), group);
+            scene.Tree.AppendChild(scene.Root, group);
+            Read();
+            scene.Tree.Nodes.GetRef(box).RouteWatched = false;
+            Read();
+
+            Assert.Equal([(true, false), (true, true), (true, true), (false, true)], marks);
+
+            NodeHandle PreviousOf(NodeHandle node)
+            {
+                NodeHandle previous = default;
+                for (
+                    NodeHandle child = scene.Tree.Nodes.GetRef(scene.Root).FirstChild;
+                    child != node;
+                    child = scene.Tree.Nodes.GetRef(child).NextSibling
+                )
+                {
+                    previous = child;
+                }
+
+                return previous;
+            }
         });
 
     /// <summary>
@@ -379,7 +535,7 @@ public sealed partial class KeyFocusTests
             int tabbedToC = 0;
             int onCell = 0;
 
-            void Iteration(int index)
+            void Iteration()
             {
                 scene.Tree.SetPseudoState(box, PseudoState.Checked, on: true);
                 scene.Scheduler.Run();
@@ -396,11 +552,11 @@ public sealed partial class KeyFocusTests
 
             for (int i = 0; i < 20; i++)
             {
-                Iteration(i);
+                Iteration();
             }
 
             (tabbedToC, onCell) = (0, 0);
-            int runs = PerformanceAssert.DoesNotAllocate(1_000, Iteration);
+            int runs = PerformanceAssert.DoesNotAllocate(1_000, _ => Iteration());
 
             // The helper runs 100 unmeasured iterations before the 1,000, and a window again when a background GC overlapped it.
             Assert.Equal((runs, runs), (tabbedToC, onCell));

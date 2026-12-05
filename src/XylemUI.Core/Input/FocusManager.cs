@@ -352,7 +352,10 @@ internal sealed class FocusManager
     /// <summary>
     /// Moves the focus in the order of Tab (design §7.1): to the first node after the focused one, or before it, in the order of
     /// (<see cref="NodeInput.TabIndex"/>, the tree's order), past the end to the other end. With no focus, from the first or the
-    /// last node. One walk of the tree that skips hidden subtrees; it allocates nothing.
+    /// last node. A node that is no stop of Tab (<see cref="NodeInput.TabStop"/>) is passed: the move goes on from it when it has
+    /// the focus, but does not stop at it. A disabled node is passed with its subtree, but for a node disabled by its own mark that
+    /// takes the focus while disabled (<see cref="NodeInput.FocusableWhenDisabled"/>), which is a stop; its subtree is passed (design
+    /// §13.1). One walk of the tree that skips hidden subtrees; it allocates nothing.
     /// </summary>
     /// <param name="backward">Whether to move to the node before (Shift+Tab).</param>
     /// <returns>Whether a node can take the focus; with none, nothing changes.</returns>
@@ -376,7 +379,8 @@ internal sealed class FocusManager
 
     /// <summary>
     /// Moves the focus to the first or the last node in the order of Tab in the top scope: a menu's Home and End, and the item a
-    /// menu focuses when it opens (design §13.1).
+    /// menu focuses when it opens (design §13.1). It passes the nodes <see cref="MoveInTabOrder"/> passes: a node that is no stop of
+    /// Tab, and a disabled node but for one that takes the focus while disabled.
     /// </summary>
     /// <param name="last">Whether to move to the last node.</param>
     /// <returns>Whether a node can take the focus; with none, nothing changes.</returns>
@@ -446,7 +450,9 @@ internal sealed class FocusManager
         return default;
     }
 
-    // The node a move in the order of Tab goes to from a node, or none: one walk of the scope's subtree.
+    // The node a move in the order of Tab goes to from a node, or none: one walk of the scope's subtree. A node that is no stop of
+    // Tab is passed but has its place, so a move from it goes on in the order; a disabled subtree is passed, but for its top node
+    // when it takes the focus while disabled (design §13.1).
     private NodeHandle Next(NodeHandle root, bool backward, NodeHandle current)
     {
         int currentIndex = current.IsNone ? 0 : Tree.Nodes.GetRef(current).Input!.TabIndex;
@@ -599,17 +605,6 @@ internal sealed class FocusManager
     }
 
     /// <summary>
-    /// Empties the focus when the focused node is <paramref name="node"/> or one of its descendants, with a focus-out from the
-    /// focused node while the window is active: the node is being removed or hidden, or stopped being focusable (design §7, "Removed,
-    /// hidden, or disabled"). The keys then go to the root, and the next Tab starts from the first node.
-    /// </summary>
-    /// <param name="node">The node removed, hidden, or no longer focusable.</param>
-    public void Lose(NodeHandle node)
-    {
-        LoseFrom(node);
-    }
-
-    /// <summary>
     /// Empties the focus as <see cref="Lose"/> does after a node became disabled, unless the focused node can still take the focus
     /// (<see cref="NodeInput.FocusableWhenDisabled"/>, design §13.1).
     /// </summary>
@@ -621,10 +616,16 @@ internal sealed class FocusManager
             return;
         }
 
-        LoseFrom(node);
+        Lose(node);
     }
 
-    private void LoseFrom(NodeHandle node)
+    /// <summary>
+    /// Empties the focus when the focused node is <paramref name="node"/> or one of its descendants, with a focus-out from the
+    /// focused node while the window is active: the node is being removed or hidden, or stopped being focusable (design §7, "Removed,
+    /// hidden, or disabled"). The keys then go to the root, and the next Tab starts from the first node.
+    /// </summary>
+    /// <param name="node">The node removed, hidden, or no longer focusable.</param>
+    public void Lose(NodeHandle node)
     {
         NodeHandle focused = Focused;
         if (!Tree.Nodes.IsAlive(focused) || !IsSelfOrDescendant(focused, node))

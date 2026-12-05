@@ -258,9 +258,11 @@ public enum SemanticsStates : ushort
     Expanded = 1024,
 
     /// <summary>
-    /// The node is checked or not (a toggle button), and <see cref="Checked"/> says which: without <see cref="Checked"/> or
-    /// <see cref="Mixed"/>, it is unchecked, not a node with no checked state (design §13.1, "The state that can be checked"). A
-    /// check box, a radio button, and a switch have it by their role.
+    /// The node is checked or not whatever its role (a toggle button), and <see cref="Checked"/> says which: without
+    /// <see cref="Checked"/> or <see cref="Mixed"/>, it is unchecked, not a node with no checked state (design §13.1, "The state
+    /// that can be checked"). A node of the roles that are checked or not by themselves (a check box, a radio button, a switch,
+    /// and their menu items) needs no Checkable: Windows writes such a node unchecked by its role, and its states do not gain
+    /// Checkable.
     /// </summary>
     Checkable = 2048,
 }
