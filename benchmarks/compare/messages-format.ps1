@@ -2,7 +2,8 @@
 # NativeAOT build of XylemUI.E2E, pinned to logical processor 2 at high priority, as messages-offset.ps1 runs messages-offset. Each
 # run appends one JSON line to <Out>: the run's number, the processor load before it, the CPU seconds that the five busiest other
 # processes used while it ran, and the scene's report. The scene times the generated messages and the same formats written without
-# them in one process, so one build is enough.
+# them in one process, so one build is enough. The runs go in the order message first, direct first, direct first, message first,
+# repeated (--direct-first), so that each side runs first as often as second (.cursor/rules/bench.mdc).
 #   ./benchmarks/compare/messages-format.ps1 -Exe <XylemUI.E2E.exe> -Out <file.jsonl> [-Runs 12]
 param([Parameter(Mandatory = $true)][string]$Exe, [Parameter(Mandatory = $true)][string]$Out, [int]$Runs = 12)
 
@@ -23,7 +24,8 @@ function Get-CpuSeconds {
 for ($run = 1; $run -le $Runs; $run++) {
     $load = (Get-CimInstance Win32_Processor | Measure-Object LoadPercentage -Average).Average
     $before = Get-CpuSeconds
-    $lines = cmd /c "start `"`" /b /wait /high /affinity 4 `"$Exe`" messages-format" 2>&1
+    $order = if ((($run - 1) % 4) -in 1, 2) { ' --direct-first' } else { '' }
+    $lines = cmd /c "start `"`" /b /wait /high /affinity 4 `"$Exe`" messages-format$order" 2>&1
     $after = Get-CpuSeconds
     $json = $lines | Where-Object { "$_".StartsWith('{') } | Select-Object -Last 1
     if (-not $json) { throw "Run $run wrote no report: $lines" }
