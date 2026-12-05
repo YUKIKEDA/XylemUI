@@ -14,13 +14,16 @@ public sealed unsafe class Win32MessageLoopTests(UiThreadFixture ui)
     private const uint ProbeMessage = WM.WM_USER + 2;
 
     // The messages the UI thread took from its queue (kind 1, WH_GETMESSAGE) or was sent from another thread (kind 2,
-    // WH_CALLWNDPROC) while the idle test waited, for its failure message (Issue #126). Hooks of the test's thread only; the loop
-    // itself records nothing.
+    // WH_CALLWNDPROC) while the idle test waited, for its failure message (Issue #126). Hooks of the test's thread only.
     private static readonly (int Kind, uint Message, nint Window)[] Handled = new (int, uint, nint)[64];
     private static int _handled;
 
     // The messages the hooks saw, all of them: the array above keeps only the first ones.
     private static int _seen;
+
+    // The loop's wake window, and the wake messages (WM_NULL to it) the UI thread took while the idle test waited.
+    private static nint _wakeWindow;
+    private static int _wakeMessages;
 
     /// <summary>
     /// While frames are requested, frame callbacks and posted messages both make progress.
@@ -85,15 +88,15 @@ public sealed unsafe class Win32MessageLoopTests(UiThreadFixture ui)
     /// - When the loop wakes, record the CPU time again and the delay since Wake.
     ///
     /// Expected:
-    /// - No iteration without a message happened between the first wait and the Wake call (no polling, no stray wake). An iteration
-    ///   after which the hooks saw a message is a wake the operating system's message caused, which the loop must take, and is not
-    ///   counted (Issue #126: such wakes failed the test now and then on a busy machine).
-    /// - The loop iterated twice, one wait and one wake, and once more for each wake a message caused.
+    /// - Between the first wait and the Wake call, no wait ended on the frame clock or a timeout (no polling), and the UI thread
+    ///   took no Wake message (no wake leaked from another test). A wait that ended on the queue's input is the operating
+    ///   system's, whether the thread's hooks saw a message for it or not, and the loop must take it (Issue #126; the next test).
+    /// - The loop iterated twice, one wait and one wake, and once more for each wake of the operating system.
     /// - The UI thread used less than 50 ms of CPU while it waited. GetThreadTimes counts in scheduler ticks (about 15.6 ms), so
     ///   the bound is three ticks: one tick can land on the microseconds before the wait, and 300 ms of polling would still fail.
     /// - The loop woke less than 50 ms after Wake.
-    /// - When it woke before Wake, the failure names the messages the UI thread handled while it waited (Issue #126): thread hooks
-    ///   of this test record the messages taken from the queue and those sent from another thread.
+    /// - When it woke before Wake for a reason the loop owns, the failure names the messages the UI thread handled while it
+    ///   waited: thread hooks of this test record the messages taken from the queue and those sent from another thread.
     /// </remarks>
     [Fact]
     public void Run_Idle_BlocksWithoutCpuAndWakesFromAnotherThread()
@@ -102,89 +105,85 @@ public sealed unsafe class Win32MessageLoopTests(UiThreadFixture ui)
         ITestOutputHelper? output = TestContext.Current.TestOutputHelper;
         ui.Invoke(() =>
         {
-            int iterations = 0;
-            int unexpectedWakes = 0;
-            int messageWakes = 0;
-            int seenBefore = 0;
-            long cpuAtWait = 0;
-            long cpuAtWake = 0;
-            long wakeCalledAt = 0;
-            long wokeAt = 0;
-            Thread? waker = null;
+            IdleRun run = RunIdle(whileWaiting: null);
+            output?.WriteLine(run.ToString());
 
+            AssertIdle(run);
+        });
+    }
+
+    /// <summary>
+    /// A wake of the operating system that brings the UI thread no message is the system's, not polling (Issue #126).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - No frame is requested; a hidden window on the UI thread.
+    ///
+    /// Steps:
+    /// - Run the idle loop of the test above. 100 ms after the first wait, another thread calls ShowWindowAsync on the hidden
+    ///   window with SW_HIDE: the system queues that work to the UI thread and wakes its queue, and PeekMessageW does it inside
+    ///   itself. The window is hidden already, so no message reaches the window procedure or the thread's hooks.
+    /// - Windows queues such work to the thread on its own too: in a full run of this project, a wake with no message came after
+    ///   SynchronousResizeTests' keyboard resize had shown and destroyed its window, and failed the test above now and then.
+    ///
+    /// Expected:
+    /// - Before Wake, the loop woke at least once on the queue's input with no message the hooks saw.
+    /// - What the test above asserts holds.
+    /// </remarks>
+    [Fact]
+    public void Run_Idle_AWakeWithNoMessage_IsTheSystemsAndNotPolling()
+    {
+        ITestOutputHelper? output = TestContext.Current.TestOutputHelper;
+        ui.Invoke(() =>
+        {
+            using var window = new Win32Window("silent wake", 200, 100);
+            HWND hwnd = window.Hwnd;
+            IdleRun run = RunIdle(whileWaiting: () => _ = ShowWindowAsync(hwnd, SW.SW_HIDE));
+            output?.WriteLine(run.ToString());
+
+            Assert.InRange(run.SilentWakes, 1, int.MaxValue);
+            AssertIdle(run);
+        });
+    }
+
+    /// <summary>
+    /// A wait that ends on the frame clock is not taken for the queue's input; the idle tests above count on it to tell polling.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The loop's clock is its timer (no swap chain); a frame callback that records that it ran.
+    ///
+    /// Steps:
+    /// - Request the frame and run the loop until the iteration after the frame ran; read whether the last wait ended on input.
+    ///
+    /// Expected:
+    /// - The frame ran, and the wait that ran it did not end on the queue's input.
+    /// </remarks>
+    [Fact]
+    public void Run_AWaitThatEndsOnTheFrameClock_DidNotEndOnInput() =>
+        ui.Invoke(() =>
+        {
+            bool ran = false;
+            bool? onInput = null;
             using var watchdog = new LoopWatchdog();
-            uint thread = GetCurrentThreadId();
-            HHOOK taken = SetWindowsHookExW(WH.WH_GETMESSAGE, &OnMessageTaken, HINSTANCE.NULL, thread);
-            HHOOK sent = SetWindowsHookExW(WH.WH_CALLWNDPROC, &OnMessageSent, HINSTANCE.NULL, thread);
-            Win32MessageLoop.IterationHook = () =>
-            {
-                iterations++;
-                if (iterations == 1)
+            LoopTestHelpers.RunLoop(
+                watchdog,
+                () =>
                 {
-                    _handled = 0;
-                    _seen = 0;
-                    cpuAtWait = CurrentThreadCpuTime100ns();
-                    waker = new Thread(() =>
+                    if (!ran)
                     {
-                        Thread.Sleep(300);
-                        Volatile.Write(ref wakeCalledAt, Stopwatch.GetTimestamp());
-                        Win32MessageLoop.Wake();
-                    });
-                    waker.Start();
-                }
-                else if (Volatile.Read(ref wakeCalledAt) == 0)
-                {
-                    // Woken before our Wake. With a message the hooks saw since the last iteration, the operating system sent the
-                    // thread something (Issue #126): a wake the loop must take. With none, the loop polled, or a wake leaked.
-                    if (_seen > seenBefore)
-                    {
-                        messageWakes++;
+                        return false;
                     }
-                    else
-                    {
-                        unexpectedWakes++;
-                    }
-                }
-                else
-                {
-                    wokeAt = Stopwatch.GetTimestamp();
-                    cpuAtWake = CurrentThreadCpuTime100ns();
-                    Win32MessageLoop.Quit();
-                }
 
-                if (watchdog.Expired)
-                {
-                    Win32MessageLoop.Quit();
-                }
-
-                seenBefore = _seen;
-            };
-
-            try
-            {
-                _ = Win32MessageLoop.Run();
-            }
-            finally
-            {
-                Win32MessageLoop.IterationHook = null;
-                _ = UnhookWindowsHookEx(taken);
-                _ = UnhookWindowsHookEx(sent);
-                waker?.Join();
-            }
-
-            TimeSpan cpuWhileWaiting = TimeSpan.FromTicks(cpuAtWake - cpuAtWait);
-            TimeSpan wakeDelay = Stopwatch.GetElapsedTime(Volatile.Read(ref wakeCalledAt), wokeAt);
-            output?.WriteLine(
-                $"iterations={iterations} unexpectedWakes={unexpectedWakes} messageWakes={messageWakes} cpuWhileWaiting={cpuWhileWaiting.TotalMilliseconds:F3}ms wakeDelay={wakeDelay.TotalMilliseconds:F3}ms"
+                    onInput = Win32MessageLoop.LastWaitEndedOnInput;
+                    return true;
+                },
+                () => Win32MessageLoop.FrameScheduler.RequestFrame(() => ran = true)
             );
 
             Assert.False(watchdog.Expired);
-            Assert.True(unexpectedWakes == 0, $"The loop woke {unexpectedWakes} time(s) before Wake; handled meanwhile: {HandledMessages()}");
-            Assert.Equal(2 + messageWakes, iterations);
-            Assert.InRange(cpuWhileWaiting, TimeSpan.Zero, TimeSpan.FromMilliseconds(50));
-            Assert.InRange(wakeDelay, TimeSpan.Zero, TimeSpan.FromMilliseconds(50));
+            Assert.False(onInput);
         });
-    }
 
     /// <summary>
     /// A frame callback runs once on the UI thread, and a cancelled request never runs.
@@ -465,6 +464,125 @@ public sealed unsafe class Win32MessageLoopTests(UiThreadFixture ui)
             Assert.Equal(atFrame10, atFrame70);
         });
 
+    // Runs the loop idle until another thread calls Wake 300 ms after the first wait; whileWaiting, if given, runs on that thread
+    // 100 ms after the first wait. Each iteration before Wake is classed by why the wait ended: on the frame clock or a timeout
+    // (the loop's own: polling), or on the queue's input with a message the hooks saw, or with none (the system did work inside
+    // PeekMessageW, Issue #126).
+    private static IdleRun RunIdle(Action? whileWaiting)
+    {
+        int iterations = 0;
+        int loopWakes = 0;
+        int strayWakes = 0;
+        int messageWakes = 0;
+        int silentWakes = 0;
+        int seenBefore = 0;
+        long cpuAtWait = 0;
+        long cpuAtWake = 0;
+        long wakeCalledAt = 0;
+        long wokeAt = 0;
+        Thread? waker = null;
+
+        using var watchdog = new LoopWatchdog();
+        uint thread = GetCurrentThreadId();
+        HHOOK taken = SetWindowsHookExW(WH.WH_GETMESSAGE, &OnMessageTaken, HINSTANCE.NULL, thread);
+        HHOOK sent = SetWindowsHookExW(WH.WH_CALLWNDPROC, &OnMessageSent, HINSTANCE.NULL, thread);
+        Win32MessageLoop.IterationHook = () =>
+        {
+            iterations++;
+            if (iterations == 1)
+            {
+                _handled = 0;
+                _seen = 0;
+                _wakeMessages = 0;
+                _wakeWindow = Win32MessageLoop.WakeWindow;
+                cpuAtWait = CurrentThreadCpuTime100ns();
+                waker = new Thread(() =>
+                {
+                    if (whileWaiting is null)
+                    {
+                        Thread.Sleep(300);
+                    }
+                    else
+                    {
+                        Thread.Sleep(100);
+                        whileWaiting();
+                        Thread.Sleep(200);
+                    }
+
+                    Volatile.Write(ref wakeCalledAt, Stopwatch.GetTimestamp());
+                    Win32MessageLoop.Wake();
+                });
+                waker.Start();
+            }
+            else if (Volatile.Read(ref wakeCalledAt) == 0)
+            {
+                // Woken before our Wake. A wake message taken by now leaked from elsewhere; it is counted whatever woke the loop.
+                strayWakes = _wakeMessages;
+                if (!Win32MessageLoop.LastWaitEndedOnInput)
+                {
+                    loopWakes++;
+                }
+                else if (_seen > seenBefore)
+                {
+                    messageWakes++;
+                }
+                else
+                {
+                    silentWakes++;
+                }
+            }
+            else
+            {
+                wokeAt = Stopwatch.GetTimestamp();
+                cpuAtWake = CurrentThreadCpuTime100ns();
+                Win32MessageLoop.Quit();
+            }
+
+            if (watchdog.Expired)
+            {
+                Win32MessageLoop.Quit();
+            }
+
+            seenBefore = _seen;
+        };
+
+        try
+        {
+            _ = Win32MessageLoop.Run();
+        }
+        finally
+        {
+            Win32MessageLoop.IterationHook = null;
+            _ = UnhookWindowsHookEx(taken);
+            _ = UnhookWindowsHookEx(sent);
+            waker?.Join();
+        }
+
+        return new IdleRun(
+            watchdog.Expired,
+            iterations,
+            loopWakes,
+            strayWakes,
+            messageWakes,
+            silentWakes,
+            TimeSpan.FromTicks(cpuAtWake - cpuAtWait),
+            Stopwatch.GetElapsedTime(Volatile.Read(ref wakeCalledAt), wokeAt),
+            HandledMessages()
+        );
+    }
+
+    private static void AssertIdle(IdleRun run)
+    {
+        Assert.False(run.Expired);
+        Assert.True(
+            run.LoopWakes == 0 && run.StrayWakes == 0,
+            $"Before Wake the loop woke {run.LoopWakes} time(s) on the frame clock or a timeout and took {run.StrayWakes} wake message(s); handled meanwhile: {run.Handled}"
+        );
+        Assert.Equal(2 + run.MessageWakes + run.SilentWakes, run.Iterations);
+        Assert.InRange(run.CpuWhileWaiting, TimeSpan.Zero, TimeSpan.FromMilliseconds(50));
+        Assert.InRange(run.WakeDelay, TimeSpan.Zero, TimeSpan.FromMilliseconds(50));
+    }
+
     private static string HandledMessages()
     {
         var text = new System.Text.StringBuilder();
@@ -484,9 +602,14 @@ public sealed unsafe class Win32MessageLoopTests(UiThreadFixture ui)
         if (code >= 0)
         {
             _seen++;
+            MSG* message = (MSG*)lParam;
+            if (message->message == WM.WM_NULL && (nint)message->hwnd == _wakeWindow && _wakeWindow != 0)
+            {
+                _wakeMessages++;
+            }
+
             if (_handled < Handled.Length)
             {
-                MSG* message = (MSG*)lParam;
                 Handled[_handled++] = (1, message->message, message->hwnd);
             }
         }
@@ -525,4 +648,17 @@ public sealed unsafe class Win32MessageLoopTests(UiThreadFixture ui)
 
         static long ToTicks(FILETIME time) => ((long)time.dwHighDateTime << 32) | time.dwLowDateTime;
     }
+
+    // What an idle run of the loop saw; its text goes to the test output.
+    private readonly record struct IdleRun(
+        bool Expired,
+        int Iterations,
+        int LoopWakes,
+        int StrayWakes,
+        int MessageWakes,
+        int SilentWakes,
+        TimeSpan CpuWhileWaiting,
+        TimeSpan WakeDelay,
+        string Handled
+    );
 }
