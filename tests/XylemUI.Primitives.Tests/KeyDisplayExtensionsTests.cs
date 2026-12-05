@@ -105,11 +105,11 @@ public sealed class KeyDisplayExtensionsTests
     /// - A headless app alive, which gives the US layout's characters.
     ///
     /// Steps:
-    /// - Write steps of <see cref="Key.OemComma"/> with Ctrl, <see cref="Key.OemQuotes"/>, <see cref="Key.NumPad1"/>, and
+    /// - Write steps of <see cref="Key.OemComma"/> with Ctrl, <see cref="Key.OemQuotes"/>, <see cref="Key.OemOpenBrackets"/>, and
     ///   <see cref="Key.VolumeMute"/>.
     ///
     /// Expected:
-    /// - "Ctrl+,", "'", "1", and "VolumeMute".
+    /// - "Ctrl+,", "'", "[", and "VolumeMute".
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -123,15 +123,63 @@ public sealed class KeyDisplayExtensionsTests
         });
 
         Assert.Equal(
-            ["Ctrl+,", "'", "1", "VolumeMute"],
+            ["Ctrl+,", "'", "[", "VolumeMute"],
             new[]
             {
                 new Keystroke(Key.OemComma, KeyModifiers.Control).ToDisplayString(strings),
                 new Keystroke(Key.OemQuotes).ToDisplayString(strings),
-                new Keystroke(Key.NumPad1).ToDisplayString(strings),
+                new Keystroke(Key.OemOpenBrackets).ToDisplayString(strings),
                 new Keystroke(Key.VolumeMute).ToDisplayString(strings),
             }
         );
+    }
+
+    /// <summary>
+    /// The number pad's digits and operators are named keys (design §7, "名前"): each is written with its name from the English
+    /// strings, Flutter's "Num" names, and not as the character it types, which is the same as the top row's.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A headless app alive, which gives the US layout's characters ('1' for <see cref="Key.NumPad1"/>, '*' for
+    ///   <see cref="Key.Multiply"/>).
+    ///
+    /// Steps:
+    /// - Write a step of each of the ten digits and five operators of the number pad, and of <see cref="Key.NumPad1"/> with Ctrl.
+    ///
+    /// Expected:
+    /// - "Num 0" to "Num 9", "Num +", "Num -", "Num *", "Num /", "Num .", and "Ctrl+Num 1".
+    /// </remarks>
+    /// <param name="key">The key.</param>
+    /// <param name="modifiers">The modifiers held with it.</param>
+    /// <param name="display">What a menu shows.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(Key.NumPad0, KeyModifiers.None, "Num 0")]
+    [InlineData(Key.NumPad1, KeyModifiers.None, "Num 1")]
+    [InlineData(Key.NumPad2, KeyModifiers.None, "Num 2")]
+    [InlineData(Key.NumPad3, KeyModifiers.None, "Num 3")]
+    [InlineData(Key.NumPad4, KeyModifiers.None, "Num 4")]
+    [InlineData(Key.NumPad5, KeyModifiers.None, "Num 5")]
+    [InlineData(Key.NumPad6, KeyModifiers.None, "Num 6")]
+    [InlineData(Key.NumPad7, KeyModifiers.None, "Num 7")]
+    [InlineData(Key.NumPad8, KeyModifiers.None, "Num 8")]
+    [InlineData(Key.NumPad9, KeyModifiers.None, "Num 9")]
+    [InlineData(Key.Add, KeyModifiers.None, "Num +")]
+    [InlineData(Key.Subtract, KeyModifiers.None, "Num -")]
+    [InlineData(Key.Multiply, KeyModifiers.None, "Num *")]
+    [InlineData(Key.Divide, KeyModifiers.None, "Num /")]
+    [InlineData(Key.Decimal, KeyModifiers.None, "Num .")]
+    [InlineData(Key.NumPad1, KeyModifiers.Control, "Ctrl+Num 1")]
+    public async Task ToDisplayString_OfANumberPadKey_IsItsName(Key key, KeyModifiers modifiers, string display)
+    {
+        PrimitiveStrings strings = null!;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            strings = PrimitiveStrings.Use().Get();
+            return Box();
+        });
+
+        Assert.Equal(display, new Keystroke(key, modifiers).ToDisplayString(strings));
     }
 
     /// <summary>

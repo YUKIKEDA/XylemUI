@@ -10,10 +10,10 @@ namespace XylemUI.Primitives;
 /// between them.
 /// </summary>
 /// <remarks>
-/// A key with a name (Enter, the arrows, Page Up, …) takes it from the strings, so an override of the strings (design §4.11,
-/// "差し替え") changes it too. Letters, digits, and the function keys are written as they are printed (<c>A</c>, <c>1</c>,
-/// <c>F5</c>), and a step written as a character (<c>ctrl-?</c>) as that character. Any other key is written as the character it
-/// types in the keyboard layout now, which the host reads from the OS when the text is composed; a key that types none keeps its
+/// A key with a name (Enter, the arrows, Page Up, the number pad's digits and operators, …) takes it from the strings, so an
+/// override of the strings (design §4.11, "差し替え") changes it too. Letters, the digits of the top row, and the function keys
+/// are written as they are printed (<c>A</c>, <c>1</c>, <c>F5</c>), and a step written as a character (<c>ctrl-?</c>) as that
+/// character. Any other key is written as the character it types in the keyboard layout now, which the host reads from the OS when the text is composed; a key that types none keeps its
 /// English name (<see cref="Key"/>'s name), as Flutter falls back to a key's English label (design §7, "名前の無いキー").
 /// </remarks>
 public static class KeyDisplayExtensions
@@ -112,8 +112,8 @@ public static class KeyDisplayExtensions
         }
     }
 
-    // The keys whose names are messages (design §7, "名前"): those Flutter's material strings name, and Enter, Tab, the arrows, and
-    // the Application key with WinUI's English.
+    // The keys whose names are messages (design §7, "名前"): those Flutter's material strings name, the number pad's digits and
+    // operators among them, and Enter, Tab, the arrows, and the Application key with WinUI's English.
     private static string? Name(Key key, PrimitiveStrings strings) =>
         key switch
         {
@@ -133,6 +133,21 @@ public static class KeyDisplayExtensions
             Key.Up => strings.KeyboardKeyArrowUp,
             Key.Down => strings.KeyboardKeyArrowDown,
             Key.Apps => strings.KeyboardKeyContextMenu,
+            Key.NumPad0 => strings.KeyboardKeyNumpad0,
+            Key.NumPad1 => strings.KeyboardKeyNumpad1,
+            Key.NumPad2 => strings.KeyboardKeyNumpad2,
+            Key.NumPad3 => strings.KeyboardKeyNumpad3,
+            Key.NumPad4 => strings.KeyboardKeyNumpad4,
+            Key.NumPad5 => strings.KeyboardKeyNumpad5,
+            Key.NumPad6 => strings.KeyboardKeyNumpad6,
+            Key.NumPad7 => strings.KeyboardKeyNumpad7,
+            Key.NumPad8 => strings.KeyboardKeyNumpad8,
+            Key.NumPad9 => strings.KeyboardKeyNumpad9,
+            Key.Add => strings.KeyboardKeyNumpadAdd,
+            Key.Subtract => strings.KeyboardKeyNumpadSubtract,
+            Key.Multiply => strings.KeyboardKeyNumpadMultiply,
+            Key.Divide => strings.KeyboardKeyNumpadDivide,
+            Key.Decimal => strings.KeyboardKeyNumpadDecimal,
             _ => null,
         };
 }
