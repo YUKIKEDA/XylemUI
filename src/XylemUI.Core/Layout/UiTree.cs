@@ -1596,10 +1596,12 @@ internal sealed partial class UiTree
     /// <param name="kind">The kind of event.</param>
     /// <param name="phase">The phase of a routed event.</param>
     /// <param name="handler">The handler.</param>
-    public void AddPointerHandler(NodeHandle node, PointerEventKind kind, EventPhase phase, PointerHandler handler)
+    /// <param name="passive">Whether the handler leaves the node out of the nodes a press belongs to, for the walk of the window's
+    /// control areas (<see cref="NodeInput.TakesPress"/>, design §6.0.2).</param>
+    public void AddPointerHandler(NodeHandle node, PointerEventKind kind, EventPhase phase, PointerHandler handler, bool passive = false)
     {
         ArgumentNullException.ThrowIfNull(handler);
-        InputOf(node).Add(new HandlerEntry(kind, phase, handler, Scope.CurrentRef));
+        InputOf(node).Add(new HandlerEntry(kind, phase, handler, Scope.CurrentRef, passive));
         Invalidation.Invalidate(this, node, ChangeKind.Color);
 
         // A click handler makes the node clickable to assistive technology (design §4.4.1).
@@ -1649,6 +1651,29 @@ internal sealed partial class UiTree
         if (input.Cursor != cursor)
         {
             input.Cursor = cursor;
+            Invalidation.Invalidate(this, node, ChangeKind.Color);
+        }
+    }
+
+    /// <summary>
+    /// Sets what a node stands for to the OS in a window drawn without the OS's title bar (design §6.0.2, "領域の印"); equal to the
+    /// mark there, nothing changes. Another marks the node to be drawn again, since a marked node writes a hit region.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="area">The mark.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="area"/> is not one of the values of
+    /// <see cref="WindowControlArea"/>.</exception>
+    public void SetWindowControlArea(NodeHandle node, WindowControlArea area)
+    {
+        if (area is < WindowControlArea.Drag or > WindowControlArea.Close)
+        {
+            ThrowHelper.ThrowNotAWindowControlArea(area);
+        }
+
+        NodeInput input = InputOf(node);
+        if (input.WindowControl != area)
+        {
+            input.WindowControl = area;
             Invalidation.Invalidate(this, node, ChangeKind.Color);
         }
     }

@@ -145,6 +145,12 @@ internal sealed partial class WindowFrames
     internal int Builds { get; private set; }
 
     /// <summary>
+    /// Gets a value indicating whether a display list is being built: a message the OS sends while the draw stage calls out (a
+    /// sent <c>WM_NCHITTEST</c>) finds the list half written (design §6.0.2, "どの表示リストか").
+    /// </summary>
+    internal bool IsBuilding { get; private set; }
+
+    /// <summary>
     /// Gets the number of times the window's own display list was built: a frame where only a popup changed does not build it
     /// (design §7.3, "Display lists").
     /// </summary>
@@ -450,6 +456,7 @@ internal sealed partial class WindowFrames
         list.Reset(_scale);
         list.Build = ++Builds;
         _building = list;
+        IsBuilding = true;
         try
         {
             DrawNode(root, 0, 0, RootText, hitsOnly: false);
@@ -459,6 +466,7 @@ internal sealed partial class WindowFrames
             _building = _list;
             _noHitDepth = 0;
             _ringCount = 0;
+            IsBuilding = false;
         }
 
         list.ResolveGlyphs(_atlas);

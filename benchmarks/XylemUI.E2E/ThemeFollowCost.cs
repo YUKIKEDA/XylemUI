@@ -775,6 +775,12 @@ internal static class ThemeFollowCost
 
         public bool IsActive => true;
 
+        public string Title => "theme-follow";
+
+        public TitleBarKind TitleBar => TitleBarKind.System;
+
+        public bool IsMaximized => false;
+
         public TextRenderingParameters TextRendering => TextRenderingParameters.Default;
 
         public IRenderTarget Target { get; } = new NoTarget();
@@ -794,6 +800,10 @@ internal static class ThemeFollowCost
         public void Show() { }
 
         public void RequestClose() { }
+
+        public void Minimize() { }
+
+        public void ToggleMaximize() { }
 
         public void SetDarkTitleBar(bool dark) => DarkTitleBar = dark;
 
