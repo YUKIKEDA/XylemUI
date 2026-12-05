@@ -43,7 +43,7 @@
 //                              fields, and wm_resizes, wm_sizes, dropped_nested_resizes, and the series wm_size_to_present_ms,
 //                              set_window_pos_ms, to_wm_size_ms, wm_size_to_draw_ms, resize_draw_ms, resize_present_ms
 //   frames-heavy N [frames]    the same with N full-window translucent rectangles (Present under GPU load, row R2)
-//   event-latency [samples]    a posted message to the present call and to the display (the stand-in for input latency)
+//   event-latency [samples] [--presentmon <exe>]   a posted message to the present call and to the display (the stand-in for input latency)
 //   resize-text [passes]       relayout of 10,101 text leaves after a window resize, cache hits and misses
 //   text-style [passes]        no window: a size, then a weight, set on the root column of resize-text's 10,000 text leaves,
 //                              against the same value set on each leaf: the setters' time, the layout pass after them, the
@@ -136,7 +136,7 @@
 //                              --aliased bilevel and --scale S at scale S instead of the window's, row T8)
 //   text-capture out.png app [args]  launch an app, and save its client area from the screen as a PNG (row T4)
 //   external --presentmon <exe> --app <exe> [--name n] [--runs N]   the comparison of frameworks, from outside the process
-//   app-startup <exe> [--at x,y] [--runs N]   an app's launch to its marker color on the display, and its close (row V1d)
+//   app-startup <exe> [--at x,y | --at-logical x,y] [--runs N] [--idle]   an app's launch to its marker color on the display, and its close (row V1d)
 //   input-latency --presentmon <exe> --app <exe> [--app-args a] [--static] [--covered] [--presses N] [--runs N]
 //                              the space key, injected, to the display of the marker it switches (row R3, InputLatency.cs);
 //                              presents_seen (the app's presents PresentMon traced, all runs) and presents_per_second_min (the
@@ -249,7 +249,7 @@ return scenario switch
     "select" => SelectCost.Run(),
     "animations" => AnimationCost.Run(),
     "frames-heavy" => Frames.Run(Number(2, 120), heavy: Number(1, 20_000), warp: false),
-    "event-latency" => EventLatency.Run(Number(1, 100)),
+    "event-latency" => EventLatency.Run(Number(1, 100), External.Option(args, "--presentmon")),
     "resize-text" => CoreCosts.ResizeText(Number(1, 51)),
     "text-style" => TextStyleCost.Run(Number(1, 21)),
     "text-style-buttons" => TextStyleCost.Buttons(Number(1, 1_000), Number(2, 21)),
