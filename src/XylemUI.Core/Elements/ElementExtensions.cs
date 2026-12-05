@@ -274,8 +274,31 @@ public static partial class ElementExtensions
     }
 
     /// <summary>
+    /// Sets the border with a width for each side, which the layout reads, and its paint (design §13.1, "The button group": the parts
+    /// a split button, a button group, and a segmented button join share a border, so the side where one meets the next has none).
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="widths">The width of each side, finite and at or above 0.</param>
+    /// <param name="paint">The paint.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">A width is negative or not a finite number.</exception>
+    [UiThreadOnly]
+    public static Element Border(this Element element, BorderWidths widths, Paint paint)
+    {
+        var edges = new EdgeInsets<LengthPercentage>(
+            LengthPercentage.Px(Check(widths.Left, nameof(widths))),
+            LengthPercentage.Px(Check(widths.Top, nameof(widths))),
+            LengthPercentage.Px(Check(widths.Right, nameof(widths))),
+            LengthPercentage.Px(Check(widths.Bottom, nameof(widths)))
+        );
+        Layout(element, style => style with { Border = edges });
+        element.Tree!.SetBorderPaint(element.Node, paint);
+        return element;
+    }
+
+    /// <summary>
     /// Sets the paint of the border and leaves its width: the node is drawn again with no layout (design §13.2). A theme's effect
-    /// writes the border's color with it at each change of the theme, and the width with <see cref="Border"/> only when the width
+    /// writes the border's color with it at each change of the theme, and the width with <see cref="Border(Element, float, Paint)"/> only when the width
     /// changes.
     /// </summary>
     /// <param name="element">The node.</param>
@@ -462,6 +485,19 @@ public static partial class ElementExtensions
     public static Element CornerRadius(this Element element, float radius)
     {
         element.TreeOrThrow().SetCornerRadii(element.Node, new CornerRadii(radius));
+        return element;
+    }
+
+    /// <summary>
+    /// Sets the radius of each corner, which the shadow, the background, the border, and the hit region take (design §13.1, "The
+    /// button group": the parts a split button, a button group, and a segmented button join are square where they meet).
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="radii">The radius of each corner.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    public static Element CornerRadius(this Element element, CornerRadii radii)
+    {
+        element.TreeOrThrow().SetCornerRadii(element.Node, radii);
         return element;
     }
 

@@ -503,6 +503,50 @@ public sealed class ElementsTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A border with a width for each side writes the four widths to the layout and the paint to the look, and corners of their own
+    /// write each radius; a negative or infinite width throws and leaves the border (design §13.1, "The button group").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A scene that mounts a box.
+    ///
+    /// Steps:
+    /// - Give the box a border of 1, 2, 0, and 4 in red and the corners 1, 2, 3, and 4; read its layout and look. Give it a border
+    ///   with a width of -1, then one of infinity, and read the layout.
+    ///
+    /// Expected:
+    /// - The chain returns the box; the layout's border is 1, 2, 0, 4; the paint is red; the radii are 1, 2, 3, 4. Both bad widths
+    ///   throw <see cref="ArgumentOutOfRangeException"/> for <c>widths</c>, and the border is still 1, 2, 0, 4.
+    /// </remarks>
+    [Fact]
+    public void BorderAndCorners_OfEachSide_WriteTheNode_AndABadWidthThrows() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            scene.Mount(() =>
+            {
+                Element box = Box();
+                Element same = box.Border(new BorderWidths(1, 2, 0, 4), new Paint(Red)).CornerRadius(new CornerRadii(1, 2, 3, 4));
+                ref UiNode node = ref scene.Tree.Nodes.GetRef(box.Node);
+                EdgeInsets<LengthPercentage> border = node.Layout.Style.Border;
+                Assert.Equal(box, same);
+                Assert.Equal(
+                    (LengthPercentage.Px(1), LengthPercentage.Px(2), LengthPercentage.Px(0), LengthPercentage.Px(4)),
+                    (border.Left, border.Top, border.Right, border.Bottom)
+                );
+                Assert.Equal(new Paint(Red), node.Visual!.BorderPaint);
+                Assert.Equal(new CornerRadii(1, 2, 3, 4), node.Visual.Radii);
+
+                var negative = new BorderWidths(-1, 0, 0, 0);
+                var infinite = new BorderWidths(0, 0, float.PositiveInfinity, 0);
+                Assert.Equal("widths", Assert.Throws<ArgumentOutOfRangeException>(() => box.Border(negative, new Paint(Red))).ParamName);
+                Assert.Equal("widths", Assert.Throws<ArgumentOutOfRangeException>(() => box.Border(infinite, new Paint(Red))).ParamName);
+                Assert.Equal(border, scene.Tree.Nodes.GetRef(box.Node).Layout.Style.Border);
+                return box;
+            });
+        });
+
+    /// <summary>
     /// The border's paint alone changes the paint of a node's border and leaves its width: the node is marked to be drawn again
     /// with no layout, and the same paint again changes nothing (design §13.2).
     /// </summary>
