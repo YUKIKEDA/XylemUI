@@ -96,6 +96,7 @@ internal sealed class Win32PlatformApp : IPlatformApp
     /// <inheritdoc />
     public System.Text.Rune KeyCharacter(Key key) => Win32Keys.Character(key);
 
+    /// <inheritdoc />
     /// <remarks>
     /// The URI is given to <c>ShellExecuteExW</c> on a new thread (<see cref="Win32UriLauncher"/>). A scheme no app handles makes
     /// Windows show its window to choose an app, and gives <see langword="true"/> (design §6.0, "URI を開く口", question 12).
