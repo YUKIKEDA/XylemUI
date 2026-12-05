@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using Microsoft.CodeAnalysis;
@@ -34,9 +35,8 @@ public sealed class MessagesGenerator : IIncrementalGenerator
             .AdditionalTextsProvider.Where(static file => file.Path.EndsWith(".arb", StringComparison.OrdinalIgnoreCase))
             .Select(static (file, cancellation) => ArbReader.Read(file, cancellation))
             .Collect();
-        context.RegisterSourceOutput(
-            declarations.Combine(project).Combine(files),
-            static (output, input) => Write(output, input.Left.Left, input.Left.Right, input.Right)
+        context.RegisterSourceOutput(declarations.Combine(project).Combine(files), static (output, input) =>
+            Write(output, input.Left.Left, input.Left.Right, input.Right)
         );
     }
 
@@ -215,6 +215,17 @@ public sealed class MessagesGenerator : IIncrementalGenerator
             }
 
             CheckLanguages(bundles);
+
+            // The entry of each bundle comes first: a plural's categories are those of the locale's rules (XYLEM023, XYLEM024).
+            foreach (Bundle bundle in bundles)
+            {
+                bundle.Entry = CldrLocaleMap.Map(bundle.Locale);
+                if (bundle.Entry < 0)
+                {
+                    Report(MessageDiagnostics.NotCldr, bundle.LocaleLocation, bundle.Locale.Tag);
+                }
+            }
+
             List<MessageDefinition> messages = ReadTemplate(templateBundle, name!);
             if (_failed)
             {
@@ -230,14 +241,6 @@ public sealed class MessagesGenerator : IIncrementalGenerator
             }
 
             CheckUntranslated(bundles, templateBundle, messages);
-            foreach (Bundle bundle in bundles)
-            {
-                bundle.Entry = CldrLocaleMap.Map(bundle.Locale);
-                if (bundle.Entry < 0)
-                {
-                    Report(MessageDiagnostics.NotCldr, bundle.LocaleLocation, bundle.Locale.Tag);
-                }
-            }
 
             return _failed ? null : new MessageDictionary(space, name!, templateBundle, bundles, messages);
         }
@@ -445,10 +448,13 @@ public sealed class MessagesGenerator : IIncrementalGenerator
                 }
 
                 ArbMetadata? metadata = template.File.Metadata.FirstOrDefault(entry => entry.Key == message.Key);
-                List<MessageParameter>? parameters = Parameters(message, parts, metadata, template);
+                var uses = new List<(string Name, PlaceholderUse Use)>();
+                Uses(parts, uses);
+                List<MessageParameter>? parameters = Parameters(message, uses, metadata, template);
                 if (parameters is not null)
                 {
-                    messages.Add(new MessageDefinition(message.Key, member, metadata?.Description, message.Text, parameters, parts));
+                    CheckCategories(message, parts, template, parameters);
+                    messages.Add(new MessageDefinition(message.Key, member, metadata?.Description, message.Text, parameters, parts, uses));
                 }
             }
 
@@ -457,15 +463,18 @@ public sealed class MessagesGenerator : IIncrementalGenerator
 
         // The parameters of a template's message: the placeholders of its metadata in their order, then the ones its text uses and
         // the metadata does not declare, in the order the text uses them.
-        private List<MessageParameter>? Parameters(ArbMessage message, List<MessagePart> parts, ArbMetadata? metadata, Bundle template)
+        private List<MessageParameter>? Parameters(
+            ArbMessage message,
+            List<(string Name, PlaceholderUse Use)> uses,
+            ArbMetadata? metadata,
+            Bundle template
+        )
         {
             if (!DeclaredNames(message, metadata, template))
             {
                 return null;
             }
 
-            var uses = new List<(string Name, bool Select)>();
-            Uses(parts, uses);
             var order = new List<string>();
             foreach (ArbPlaceholder placeholder in metadata?.Placeholders ?? default)
             {
@@ -487,7 +496,8 @@ public sealed class MessagesGenerator : IIncrementalGenerator
             {
                 ArbPlaceholder? declared = metadata?.Placeholders.FirstOrDefault(placeholder => placeholder.Name == name);
                 Location at = declared?.Location.ToLocation() ?? location;
-                bool select = uses.Any(use => use.Name == name && use.Select);
+                bool select = uses.Any(use => use.Name == name && use.Use == PlaceholderUse.Select);
+                bool number = uses.Any(use => use.Name == name && use.Use is PlaceholderUse.Plural or PlaceholderUse.Ordinal);
                 MessageType? type;
                 if (declared?.Type is not null)
                 {
@@ -505,13 +515,24 @@ public sealed class MessagesGenerator : IIncrementalGenerator
                         continue;
                     }
                 }
+                else if (number)
+                {
+                    // A placeholder with no type is a whole number in a plural or a selectordinal (design §4.11, "型を書かない差し込み").
+                    type = MessageType.Long;
+                }
                 else if (select)
                 {
                     type = MessageType.String;
                 }
                 else
                 {
-                    Report(MessageDiagnostics.BadType, at, name, message.Key, "has no type, which only the value of a select may leave out");
+                    Report(
+                        MessageDiagnostics.BadType,
+                        at,
+                        name,
+                        message.Key,
+                        "has no type, which only the value of a select, a plural, or a selectordinal may leave out"
+                    );
                     valid = false;
                     continue;
                 }
@@ -543,14 +564,17 @@ public sealed class MessagesGenerator : IIncrementalGenerator
                     continue;
                 }
 
-                if (select && type != MessageType.String)
+                string? misfit = uses.Where(use => use.Name == name)
+                    .Select(use => Misfit(use.Use, type))
+                    .FirstOrDefault(reason => reason is not null);
+                if (misfit is not null)
                 {
                     Report(
                         MessageDiagnostics.BadType,
                         at,
                         name,
                         message.Key,
-                        "is the value of a select, which takes a string, and has the type '" + declared!.Type + "'"
+                        "is " + misfit + ", and has the type '" + (declared?.Type ?? type.Name) + "'"
                     );
                     valid = false;
                     continue;
@@ -579,11 +603,11 @@ public sealed class MessagesGenerator : IIncrementalGenerator
                     continue;
                 }
 
-                var uses = new List<(string Name, bool Select)>();
+                var uses = new List<(string Name, PlaceholderUse Use)>();
                 Uses(parts, uses);
                 bool valid = true;
                 Location location = message.Location.ToLocation();
-                foreach ((string name, bool select) in uses)
+                foreach ((string name, PlaceholderUse use) in uses)
                 {
                     MessageParameter? parameter = definition.Parameters.FirstOrDefault(p => p.Name == name);
                     if (parameter is null)
@@ -597,13 +621,17 @@ public sealed class MessagesGenerator : IIncrementalGenerator
                         );
                         valid = false;
                     }
-                    else if (select && parameter.Type != MessageType.String)
+                    else if (Misfit(use, parameter.Type) is { } misfit)
                     {
                         string wrong =
-                            "uses the placeholder '"
-                            + name
-                            + "' as the value of a select, which takes a string, and the template's type of it is "
-                            + parameter.Type.Name;
+                            "uses the placeholder '" + name + "' as " + misfit + ", and the template's type of it is " + parameter.Type.Name;
+                        Report(MessageDiagnostics.Mismatch, location, message.Key, bundle.Locale.Tag, wrong);
+                        valid = false;
+                    }
+                    else if (OtherUse(definition, name, use) is { } other)
+                    {
+                        // The template and the translation choose by the same value in different ways (design §4.11, "許す所とエラーの境目").
+                        string wrong = "uses the placeholder '" + name + "' as " + Describe(use) + ", and the template uses it as " + Describe(other);
                         Report(MessageDiagnostics.Mismatch, location, message.Key, bundle.Locale.Tag, wrong);
                         valid = false;
                     }
@@ -647,6 +675,7 @@ public sealed class MessagesGenerator : IIncrementalGenerator
 
                 if (valid)
                 {
+                    CheckCategories(message, parts, bundle, definition.Parameters);
                     bundle.Translations.Add(message.Key, parts);
                 }
             }
@@ -743,19 +772,27 @@ public sealed class MessagesGenerator : IIncrementalGenerator
             return valid;
         }
 
-        // The placeholders a message's text uses, in its order, and whether each use is the value of a select.
-        private static void Uses(List<MessagePart> parts, List<(string Name, bool Select)> uses)
+        // The placeholders a message's text uses, in its order, and how.
+        private static void Uses(List<MessagePart> parts, List<(string Name, PlaceholderUse Use)> uses)
         {
             foreach (MessagePart part in parts)
             {
                 switch (part)
                 {
                     case ArgumentPart argument:
-                        uses.Add((argument.Name, false));
+                        uses.Add((argument.Name, PlaceholderUse.Plain));
                         break;
                     case SelectPart select:
-                        uses.Add((select.Name, true));
+                        uses.Add((select.Name, PlaceholderUse.Select));
                         foreach (SelectCase item in select.Cases)
+                        {
+                            Uses(item.Message, uses);
+                        }
+
+                        break;
+                    case PluralPart plural:
+                        uses.Add((plural.Name, plural.Ordinal ? PlaceholderUse.Ordinal : PlaceholderUse.Plural));
+                        foreach (PluralCase item in plural.Cases)
                         {
                             Uses(item.Message, uses);
                         }
@@ -763,6 +800,133 @@ public sealed class MessagesGenerator : IIncrementalGenerator
                         break;
                 }
             }
+        }
+
+        // Why a type cannot be used so, or null when it can: a select takes a string, a plural a whole number or a decimal (whose
+        // visible fraction digits choose the category), and a selectordinal a whole number (design §4.11, "plural と selectordinal").
+        private static string? Misfit(PlaceholderUse use, MessageType type) =>
+            use switch
+            {
+                PlaceholderUse.Select when type != MessageType.String => "the value of a select, which takes a string",
+                PlaceholderUse.Plural when type != MessageType.Long && type != MessageType.Decimal =>
+                    "the value of a plural, which takes a whole number or a decimal",
+                PlaceholderUse.Ordinal when type != MessageType.Long => "the value of a selectordinal, which takes a whole number",
+                _ => null,
+            };
+
+        // The way the template chooses by a placeholder that the translation's way differs from: a select, a plural, and a
+        // selectordinal are three ways, and a placeholder written as it is chooses by none.
+        private static PlaceholderUse? OtherUse(MessageDefinition definition, string name, PlaceholderUse use)
+        {
+            if (use == PlaceholderUse.Plain)
+            {
+                return null;
+            }
+
+            List<PlaceholderUse> ways = [.. definition.Uses.Where(u => u.Name == name && u.Use != PlaceholderUse.Plain).Select(u => u.Use)];
+            return ways.Count == 0 || ways.Contains(use) ? null : ways[0];
+        }
+
+        private static string Describe(PlaceholderUse use) =>
+            use switch
+            {
+                PlaceholderUse.Select => "the value of a select",
+                PlaceholderUse.Plural => "the value of a plural",
+                _ => "the value of a selectordinal",
+            };
+
+        // The warnings of a plural's or a selectordinal's categories against the rules of the bundle's locale (design §4.11,
+        // "診断"): a keyword of a category the rules never select (English few, XYLEM023), and a category the rules select that no
+        // keyword has (Polish few, XYLEM024), whose values fall to other, unless the =N take every value that reaches it. other is
+        // always there.
+        private void CheckCategories(ArbMessage message, List<MessagePart> parts, Bundle bundle, IEnumerable<MessageParameter> parameters)
+        {
+            foreach (MessagePart part in parts)
+            {
+                switch (part)
+                {
+                    case SelectPart select:
+                        foreach (SelectCase item in select.Cases)
+                        {
+                            CheckCategories(message, item.Message, bundle, parameters);
+                        }
+
+                        break;
+                    case PluralPart plural:
+                        string list =
+                            bundle.Entry < 0
+                                ? (plural.Ordinal ? CldrLocaleTable.RootOrdinalCategories : CldrLocaleTable.RootCardinalCategories)
+                                : (
+                                    plural.Ordinal
+                                        ? CldrLocaleTable.OrdinalCategories[bundle.Entry]
+                                        : CldrLocaleTable.CardinalCategories[bundle.Entry]
+                                );
+                        string[] categories = list.Split(' ');
+                        string kind = plural.Ordinal ? "selectordinal" : "plural";
+                        var written = new HashSet<string>(StringComparer.Ordinal);
+                        foreach (PluralCase item in plural.Cases)
+                        {
+                            CheckCategories(message, item.Message, bundle, parameters);
+                            if (item.Category is { } category)
+                            {
+                                _ = written.Add(category);
+                                if (Array.IndexOf(categories, category) < 0)
+                                {
+                                    Report(
+                                        MessageDiagnostics.ExtraCategory,
+                                        message.Location.ToLocation(),
+                                        message.Key,
+                                        bundle.Locale.Tag,
+                                        kind,
+                                        plural.Name,
+                                        category,
+                                        list
+                                    );
+                                }
+                            }
+                        }
+
+                        foreach (string category in categories)
+                        {
+                            if (!written.Contains(category) && !IsTaken(plural, category, categories, bundle.Entry, parameters))
+                            {
+                                Report(
+                                    MessageDiagnostics.MissingCategory,
+                                    message.Location.ToLocation(),
+                                    message.Key,
+                                    bundle.Locale.Tag,
+                                    kind,
+                                    plural.Name,
+                                    category
+                                );
+                            }
+                        }
+
+                        break;
+                }
+            }
+        }
+
+        // Whether no value of the placeholder's type, of 0 or more, is left for a category that has no keyword: each value whose
+        // difference from the offset is of the category is an =N (design §4.11, "区分に届く値"). The sign of the difference is not read.
+        // A decimal is rounded to the digits shown, so a number shown stands for a range of values, which no =N take whole: a decimal
+        // does not reach a category only when the differences, the negated offset and up, are all over the category's greatest number.
+        private static bool IsTaken(PluralPart plural, string category, string[] categories, int entry, IEnumerable<MessageParameter> parameters)
+        {
+            string reach = (plural.Ordinal ? CldrLocaleTable.OrdinalReach : CldrLocaleTable.CardinalReach)[entry];
+            string[] sides = reach.Split(' ')[Array.IndexOf(categories, category)].Split('/');
+            if (parameters.First(p => p.Name == plural.Name).Type == MessageType.Decimal)
+            {
+                return sides[1] != "*" && -(decimal)plural.Offset > decimal.Parse(sides[1], NumberStyles.Number, CultureInfo.InvariantCulture);
+            }
+
+            return sides[0] != "*"
+                && sides[0]
+                    .Split([','], StringSplitOptions.RemoveEmptyEntries)
+                    .Select(static number => decimal.Parse(number, NumberStyles.None, CultureInfo.InvariantCulture))
+                    .All(difference => !IsLeft(plural.Offset + difference) && !IsLeft(plural.Offset - difference));
+
+            bool IsLeft(decimal value) => value >= 0 && value <= long.MaxValue && !plural.Cases.Any(c => c.Exact == value);
         }
 
         private void Report(DiagnosticDescriptor descriptor, Location location, params object[] arguments)

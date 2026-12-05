@@ -251,11 +251,8 @@ internal static class InputCost
                     tree.AddPointerHandler(leaf, PointerEventKind.Click, EventPhase.Bubble, (in PointerEvent _) => _clicks++);
                     if (_readPoints)
                     {
-                        tree.AddPointerHandler(
-                            leaf,
-                            PointerEventKind.Move,
-                            EventPhase.Bubble,
-                            (in PointerEvent e) => _points += e.GetIntermediatePoints().Length
+                        tree.AddPointerHandler(leaf, PointerEventKind.Move, EventPhase.Bubble, (in PointerEvent e) =>
+                            _points += e.GetIntermediatePoints().Length
                         );
                     }
                 }
@@ -675,19 +672,14 @@ internal static class InputCost
             _tree.AppendChild(_root, content);
             _tree.AppendChild(content, leaf);
             _tree.SetFocusable(leaf, true);
-            _tree.AddKeyHandler(
-                leaf,
-                KeyEventKind.Down,
-                EventPhase.Bubble,
-                static (in KeyEvent e) =>
+            _tree.AddKeyHandler(leaf, KeyEventKind.Down, EventPhase.Bubble, static (in KeyEvent e) =>
+            {
+                if (e.Key == Key.Enter)
                 {
-                    if (e.Key == Key.Enter)
-                    {
-                        e.StopPropagation();
-                        e.Input.ClickFromKey(e.CurrentNode, e.Timestamp);
-                    }
+                    e.StopPropagation();
+                    e.Input.ClickFromKey(e.CurrentNode, e.Timestamp);
                 }
-            );
+            });
             _tree.AddPointerHandler(leaf, PointerEventKind.Click, EventPhase.Bubble, (in PointerEvent _) => _clicks++);
             var frames = new WindowFrames(_tree, _root, new NoTarget(), _atlas, new NoScheduler(), default);
             frames.Resize(new Size(400, 300), 1);

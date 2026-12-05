@@ -100,9 +100,8 @@ public sealed unsafe class Win32WindowTouchpadTests(UiThreadFixture ui)
                 ],
                 inputs.Select(static i => (i.Kind, i.Delta))
             );
-            Assert.All(
-                inputs,
-                i => Assert.Equal((PointerType.Touchpad, inputs[0].PointerId, TimeSpan.FromSeconds(1)), (i.PointerType, i.PointerId, i.Timestamp))
+            Assert.All(inputs, i =>
+                Assert.Equal((PointerType.Touchpad, inputs[0].PointerId, TimeSpan.FromSeconds(1)), (i.PointerType, i.PointerId, i.Timestamp))
             );
             Assert.NotEqual(0, inputs[0].PointerId);
         });

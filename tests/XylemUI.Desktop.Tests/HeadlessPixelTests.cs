@@ -453,9 +453,8 @@ public sealed class HeadlessPixelTests
         await using HeadlessApp app = await HeadlessApp.StartAsync(
             () =>
                 Box(
-                        Primitives.Primitive.Tooltip(
-                            Box().Width(100).Height(30).Background(Color.FromRgb(0xC0C0C0)),
-                            () => Elements.Text("Saves the file").Padding(6, 3).Background(dark).Foreground(White)
+                        Primitives.Primitive.Tooltip(Box().Width(100).Height(30).Background(Color.FromRgb(0xC0C0C0)), () =>
+                            Elements.Text("Saves the file").Padding(6, 3).Background(dark).Foreground(White)
                         )
                     )
                     .Padding(10)
@@ -497,19 +496,16 @@ public sealed class HeadlessPixelTests
         await using HeadlessApp app = await HeadlessApp.StartAsync(
             () =>
                 Box(
-                        Primitives.Primitive.Menu(
-                            Box().Width(120).Height(24).Background(Color.FromRgb(0xC0C0C0)),
-                            open,
-                            () =>
-                                Column(
-                                        Primitives.Primitive.MenuItem(Primitives.Primitive.AccessText("_Open").Padding(8, 3), () => { }),
-                                        Primitives.Primitive.MenuItem(Primitives.Primitive.AccessText("_Save as").Padding(8, 3), () => { }),
-                                        Primitives.Primitive.MenuItem(Primitives.Primitive.AccessText("E_xit").Padding(8, 3), () => { })
-                                    )
-                                    .Width(120)
-                                    .Padding(4)
-                                    .Background(dark)
-                                    .Foreground(White)
+                        Primitives.Primitive.Menu(Box().Width(120).Height(24).Background(Color.FromRgb(0xC0C0C0)), open, () =>
+                            Column(
+                                    Primitives.Primitive.MenuItem(Primitives.Primitive.AccessText("_Open").Padding(8, 3), () => { }),
+                                    Primitives.Primitive.MenuItem(Primitives.Primitive.AccessText("_Save as").Padding(8, 3), () => { }),
+                                    Primitives.Primitive.MenuItem(Primitives.Primitive.AccessText("E_xit").Padding(8, 3), () => { })
+                                )
+                                .Width(120)
+                                .Padding(4)
+                                .Background(dark)
+                                .Foreground(White)
                         )
                     )
                     .Padding(10)

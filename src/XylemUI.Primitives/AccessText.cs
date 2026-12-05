@@ -65,15 +65,11 @@ public static partial class Primitive
     }
 
     // The access keys of a tree, made the first time: the tree's window then sends it the window's access keys.
-    private static AccessKeyRegistry RegistryOf(UiTree tree) =>
-        AccessKeys.GetValue(
-            tree,
-            static tree =>
-            {
-                tree.AccessKeys = WindowKey;
-                return new AccessKeyRegistry();
-            }
-        );
+    private static AccessKeyRegistry RegistryOf(UiTree tree) => AccessKeys.GetValue(tree, static tree =>
+        {
+            tree.AccessKeys = WindowKey;
+            return new AccessKeyRegistry();
+        });
 
     // Registers what a node does with the access key of an access text under it: a button clicks, a label focuses its target.
     private static void RegisterHost(UiTree tree, NodeHandle node, AccessKeyHost host)

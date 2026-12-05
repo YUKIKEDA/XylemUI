@@ -977,10 +977,8 @@ public sealed class LayoutIncrementalTests(UiThreadFixture ui)
             NodeHandle row = Box(tree, root, Row());
             tree.AppendChild(
                 row,
-                tree.CreateNode(
-                    new LayoutStyle { FlexShrink = 0 },
-                    static (known, available) =>
-                        MeasureResult.Of(Maybe.Or(known.Width, available.Width.Kind == AvailableSpaceKind.MinContent ? 10 : 50), 10)
+                tree.CreateNode(new LayoutStyle { FlexShrink = 0 }, static (known, available) =>
+                    MeasureResult.Of(Maybe.Or(known.Width, available.Width.Kind == AvailableSpaceKind.MinContent ? 10 : 50), 10)
                 )
             );
 
@@ -1013,10 +1011,8 @@ public sealed class LayoutIncrementalTests(UiThreadFixture ui)
             NodeHandle row = Box(tree, root, Row());
             tree.AppendChild(
                 row,
-                tree.CreateNode(
-                    new LayoutStyle(),
-                    static (known, available) =>
-                        MeasureResult.Of(Maybe.Or(known.Width, available.Height.Kind == AvailableSpaceKind.MinContent ? 30 : 60), 10)
+                tree.CreateNode(new LayoutStyle(), static (known, available) =>
+                    MeasureResult.Of(Maybe.Or(known.Width, available.Height.Kind == AvailableSpaceKind.MinContent ? 30 : 60), 10)
                 )
             );
 

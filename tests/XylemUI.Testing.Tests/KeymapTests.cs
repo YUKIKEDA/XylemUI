@@ -30,9 +30,8 @@ public sealed class KeymapTests
     {
         var log = new List<string>();
         var save = new Save();
-        await using HeadlessApp app = await Start(
-            log,
-            (leaf, parent) => parent.OnAction((in ActionEvent<Save> e) => log.Add(ReferenceEquals(e.Action, save) ? "save" : "another"))
+        await using HeadlessApp app = await Start(log, (leaf, parent) =>
+            parent.OnAction((in ActionEvent<Save> e) => log.Add(ReferenceEquals(e.Action, save) ? "save" : "another"))
         );
         _ = app.Keymap.Bind("ctrl-s", save);
         _ = app.Keymap.Bind("ctrl-w", new Close());
@@ -69,14 +68,11 @@ public sealed class KeymapTests
     public async Task Key_WithSeveralRows_TheDeepestThenTheLatestWins()
     {
         var picked = new List<int>();
-        await using HeadlessApp app = await Start(
-            [],
-            (leaf, parent) =>
-            {
-                _ = leaf.KeyContext("Editor");
-                _ = parent.KeyContext("Pane").OnAction((in ActionEvent<Pick> e) => picked.Add(e.Action.Number));
-            }
-        );
+        await using HeadlessApp app = await Start([], (leaf, parent) =>
+        {
+            _ = leaf.KeyContext("Editor");
+            _ = parent.KeyContext("Pane").OnAction((in ActionEvent<Pick> e) => picked.Add(e.Action.Number));
+        });
         _ = app.Keymap.Bind("ctrl-p", new Pick(1), "Editor");
         _ = app.Keymap.Bind("ctrl-p", new Pick(2), "Pane");
         _ = app.Keymap.Bind("ctrl-p", new Pick(3), "Pane");
@@ -117,14 +113,11 @@ public sealed class KeymapTests
     public async Task Key_WhoseRowIsNotHandledOrHasNoAction_GoesOnOrStops()
     {
         var log = new List<string>();
-        await using HeadlessApp app = await Start(
-            log,
-            (leaf, parent) =>
-            {
-                _ = leaf.KeyContext("Editor");
-                _ = parent.OnAction((in ActionEvent<Save> e) => log.Add("save"));
-            }
-        );
+        await using HeadlessApp app = await Start(log, (leaf, parent) =>
+        {
+            _ = leaf.KeyContext("Editor");
+            _ = parent.OnAction((in ActionEvent<Save> e) => log.Add("save"));
+        });
         KeyBinding save = app.Keymap.Bind("ctrl-s", new Save());
         _ = app.Keymap.Bind("ctrl-s", new Close(), "Editor");
 
@@ -194,9 +187,8 @@ public sealed class KeymapTests
     public async Task Keys_ThatStopBeingABinding_AreDeliveredAsPlainKeysAndText()
     {
         var log = new List<string>();
-        await using HeadlessApp app = await Start(
-            log,
-            (leaf, parent) => parent.OnAction((in ActionEvent<Save> e) => log.Add("save")).OnAction((in ActionEvent<Pick> e) => log.Add("pick"))
+        await using HeadlessApp app = await Start(log, (leaf, parent) =>
+            parent.OnAction((in ActionEvent<Save> e) => log.Add("save")).OnAction((in ActionEvent<Pick> e) => log.Add("pick"))
         );
         _ = app.Keymap.Bind("g g", new Save());
         _ = app.Keymap.Bind("ctrl-p", new Pick(1));
@@ -231,9 +223,8 @@ public sealed class KeymapTests
     public async Task Keys_KeptForOneSecond_AreDeliveredAsTheLongestBindingOrPlainKeys()
     {
         var log = new List<string>();
-        await using HeadlessApp app = await Start(
-            log,
-            (leaf, parent) => parent.OnAction((in ActionEvent<Save> e) => log.Add("save")).OnAction((in ActionEvent<Pick> e) => log.Add("pick"))
+        await using HeadlessApp app = await Start(log, (leaf, parent) =>
+            parent.OnAction((in ActionEvent<Save> e) => log.Add("save")).OnAction((in ActionEvent<Pick> e) => log.Add("pick"))
         );
         _ = app.Keymap.Bind("ctrl-k", new Pick(1));
         _ = app.Keymap.Bind("ctrl-k ctrl-s", new Save());
@@ -530,15 +521,12 @@ public sealed class KeymapTests
         var ctrlS = new KeyInput(KeyEventKind.Down, Key.S, PhysicalKey.None, default, KeyModifiers.Control, false, TimeSpan.Zero);
         var ctrlK = new KeyInput(KeyEventKind.Down, Key.K, PhysicalKey.None, default, KeyModifiers.Control, false, TimeSpan.Zero);
 
-        int runs = PerformanceAssert.DoesNotAllocate(
-            1_000,
-            index =>
-            {
-                _ = app.Input.Handle(ctrlS);
-                _ = app.Input.Handle(ctrlK);
-                _ = app.Input.Handle(ctrlS);
-            }
-        );
+        int runs = PerformanceAssert.DoesNotAllocate(1_000, index =>
+        {
+            _ = app.Input.Handle(ctrlS);
+            _ = app.Input.Handle(ctrlK);
+            _ = app.Input.Handle(ctrlS);
+        });
 
         Assert.Equal(runs * 2, saves);
     }

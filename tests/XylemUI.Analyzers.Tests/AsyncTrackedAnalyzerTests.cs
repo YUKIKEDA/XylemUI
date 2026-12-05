@@ -61,24 +61,23 @@ public sealed class AsyncTrackedAnalyzerTests
         Assert.Empty(await Harness.DiagnoseAsync(new AsyncTrackedAnalyzer(), Code(body)));
     }
 
-    private static string Code(string body) =>
-        $$"""
-            using System;
-            using System.Threading.Tasks;
-            using XylemUI;
+    private static string Code(string body) => $$"""
+        using System;
+        using System.Threading.Tasks;
+        using XylemUI;
 
-            namespace Demo;
+        namespace Demo;
 
-            public static class Code
+        public static class Code
+        {
+            public static void Run(Signal<int> count)
             {
-                public static void Run(Signal<int> count)
-                {
-                    {{body}}
-                }
-
-                private static async void RunAsync() => await Task.Yield();
-
-                private static Task LoadAsync() => Task.CompletedTask;
+                {{body}}
             }
-            """;
+
+            private static async void RunAsync() => await Task.Yield();
+
+            private static Task LoadAsync() => Task.CompletedTask;
+        }
+        """;
 }

@@ -99,13 +99,11 @@ public sealed class MenuTests
                 .Width(100)
                 .Height(30)
                 .Focusable()
-                .Menu(
-                    open,
-                    () =>
-                        Column(
-                            first = MenuItem(Box().Width(200).Height(30), () => seen.Add((running!.Tree.Focus.Focused, running.Popups.Count))),
-                            MenuItem(Box().Width(200).Height(30), () => { })
-                        )
+                .Menu(open, () =>
+                    Column(
+                        first = MenuItem(Box().Width(200).Height(30), () => seen.Add((running!.Tree.Focus.Focused, running.Popups.Count))),
+                        MenuItem(Box().Width(200).Height(30), () => { })
+                    )
                 )
         );
         running = app;
@@ -159,13 +157,11 @@ public sealed class MenuTests
                 .Width(100)
                 .Height(30)
                 .Focusable()
-                .Menu(
-                    open,
-                    () =>
-                        Column(
-                            first = MenuItem(Box().Width(200).Height(30), () => chosen++, enabled: false),
-                            MenuItem(Box().Width(200).Height(30), () => chosen++)
-                        )
+                .Menu(open, () =>
+                    Column(
+                        first = MenuItem(Box().Width(200).Height(30), () => chosen++, enabled: false),
+                        MenuItem(Box().Width(200).Height(30), () => chosen++)
+                    )
                 )
         );
         _ = app.Focus(anchor);
@@ -211,13 +207,11 @@ public sealed class MenuTests
             Box()
                 .Width(100)
                 .Height(30)
-                .Menu(
-                    open,
-                    () =>
-                        Column(
-                            submenu = SubmenuItem(Box().Width(200).Height(30), () => Panel(inner, disabled: -1)),
-                            MenuItem(Box().Width(200).Height(30), () => { })
-                        )
+                .Menu(open, () =>
+                    Column(
+                        submenu = SubmenuItem(Box().Width(200).Height(30), () => Panel(inner, disabled: -1)),
+                        MenuItem(Box().Width(200).Height(30), () => { })
+                    )
                 )
         );
         _ = app.PumpAndSettle();
@@ -281,20 +275,16 @@ public sealed class MenuTests
                 .Width(100)
                 .Height(30)
                 .Focusable()
-                .Menu(
-                    open,
-                    () =>
-                        Column(
-                            submenu = SubmenuItem(
-                                Box().Width(200).Height(30),
-                                () =>
-                                    Column(
-                                        innerFirst = MenuItem(Box().Width(200).Height(30), () => chosen++),
-                                        MenuItem(Box().Width(200).Height(30), () => { })
-                                    )
-                            ),
-                            below = MenuItem(Box().Width(200).Height(30), () => { })
-                        )
+                .Menu(open, () =>
+                    Column(
+                        submenu = SubmenuItem(Box().Width(200).Height(30), () =>
+                            Column(
+                                innerFirst = MenuItem(Box().Width(200).Height(30), () => chosen++),
+                                MenuItem(Box().Width(200).Height(30), () => { })
+                            )
+                        ),
+                        below = MenuItem(Box().Width(200).Height(30), () => { })
+                    )
                 )
         );
         _ = app.Focus(anchor);
@@ -428,17 +418,13 @@ public sealed class MenuTests
             Box()
                 .Width(100)
                 .Height(30)
-                .Menu(
-                    open,
-                    () =>
-                        first = SubmenuItem(
-                            Box().Width(200).Height(30),
-                            () =>
-                                Column(
-                                    second = SubmenuItem(Box().Width(200).Height(30), () => MenuItem(Box().Width(200).Height(30), () => { })),
-                                    MenuItem(Box().Width(200).Height(30), () => { })
-                                )
+                .Menu(open, () =>
+                    first = SubmenuItem(Box().Width(200).Height(30), () =>
+                        Column(
+                            second = SubmenuItem(Box().Width(200).Height(30), () => MenuItem(Box().Width(200).Height(30), () => { })),
+                            MenuItem(Box().Width(200).Height(30), () => { })
                         )
+                    )
                 )
         );
         _ = app.PumpAndSettle();

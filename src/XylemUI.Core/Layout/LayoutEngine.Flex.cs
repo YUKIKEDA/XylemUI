@@ -480,8 +480,7 @@ internal static partial class LayoutEngine
                 readContent = true;
 
                 // 9.2.3 E: the content's size, treating `content` as max-content (min-content under a min-content constraint).
-                AvailableSpace mainSpace =
-                    keywordSpace
+                AvailableSpace mainSpace = keywordSpace
                     ?? (available.Main(row).Kind == AvailableSpaceKind.MinContent ? AvailableSpace.MinContent : AvailableSpace.MaxContent);
                 item.FlexBasis = MeasureChild(
                     tree,

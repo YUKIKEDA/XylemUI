@@ -412,14 +412,11 @@ public sealed class GlyphAtlasManyTests
         Assert.NotNull(atlas.RunningWorkers);
         int rasterized = atlas.RasterizeCount;
 
-        PerformanceAssert.DoesNotAllocate(
-            100,
-            _ =>
-            {
-                atlas.BeginFrame();
-                atlas.GetMany(requests, glyphs, found);
-            }
-        );
+        PerformanceAssert.DoesNotAllocate(100, _ =>
+        {
+            atlas.BeginFrame();
+            atlas.GetMany(requests, glyphs, found);
+        });
         Assert.Equal(rasterized, atlas.RasterizeCount);
     }
 

@@ -109,15 +109,12 @@ public static partial class ElementExtensions
     public static Element Gap(this Element element, float gap)
     {
         float g = Check(gap, nameof(gap));
-        return Layout(
-            element,
-            style =>
-                style with
-                {
-                    Algorithm =
-                        style.Algorithm.WithGap(LengthPercentage.Px(g))
-                        ?? throw new InvalidOperationException("Only a column, a row, a grid, or a virtualized list has a gap between its children."),
-                }
+        return Layout(element, style =>
+            style with
+            {
+                Algorithm = style.Algorithm.WithGap(LengthPercentage.Px(g))
+                    ?? throw new InvalidOperationException("Only a column, a row, a grid, or a virtualized list has a gap between its children."),
+            }
         );
     }
 
@@ -1537,15 +1534,13 @@ public static partial class ElementExtensions
     }
 
     private static Element GridProperties(Element element, Func<GridProps, GridProps> change) =>
-        Layout(
-            element,
-            style =>
-                style.Algorithm is LayoutAlgorithm.Grid grid
-                    ? style with
-                    {
-                        Algorithm = new LayoutAlgorithm.Grid(change(grid.Props)),
-                    }
-                    : throw new InvalidOperationException("Only a grid has the properties of a grid.")
+        Layout(element, style =>
+            style.Algorithm is LayoutAlgorithm.Grid grid
+                ? style with
+                {
+                    Algorithm = new LayoutAlgorithm.Grid(change(grid.Props)),
+                }
+                : throw new InvalidOperationException("Only a grid has the properties of a grid.")
         );
 
     // Writes a flex or a grid container's justify-content or align-items, unsafe (design §2.13, "The alignment of a container"); a
@@ -1554,8 +1549,7 @@ public static partial class ElementExtensions
     {
         UiTree tree = element.TreeOrThrow();
         LayoutStyle style = tree.Nodes.GetRef(element.Node).Layout.Style;
-        LayoutAlgorithm algorithm =
-            style.Algorithm.WithContainerAlignment(justify, align)
+        LayoutAlgorithm algorithm = style.Algorithm.WithContainerAlignment(justify, align)
             ?? throw new InvalidOperationException("JustifyContent and AlignItems work on a column, a row, or a grid only.");
         if (ReferenceEquals(algorithm, style.Algorithm))
         {

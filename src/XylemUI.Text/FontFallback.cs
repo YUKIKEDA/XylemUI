@@ -119,8 +119,7 @@ public static class FontFallback
 
     private static Font OpenBundled()
     {
-        using Stream stream =
-            typeof(FontFallback).Assembly.GetManifestResourceStream("XylemUIFallback.ttf")
+        using Stream stream = typeof(FontFallback).Assembly.GetManifestResourceStream("XylemUIFallback.ttf")
             ?? throw new InvalidOperationException("The bundled fallback font is not in the assembly.");
         byte[] data = new byte[stream.Length];
         stream.ReadExactly(data);
