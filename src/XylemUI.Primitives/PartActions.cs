@@ -508,3 +508,111 @@ public static class SegmentedButtonActions
         internal override bool Forward => true;
     }
 }
+
+/// <summary>
+/// An action of a slider's thumb (design §7, "The default keys and actions"): the base type of the part's actions, so that the part
+/// has one handler for them all.
+/// </summary>
+public abstract class SliderAction : IAction
+{
+    /// <summary>
+    /// Initializes a new instance of the <see cref="SliderAction"/> class.
+    /// </summary>
+    private protected SliderAction() { }
+
+    /// <summary>
+    /// Gets what the part does.
+    /// </summary>
+    internal abstract SliderStep Step { get; }
+}
+
+/// <summary>
+/// What a <see cref="SliderAction"/> does.
+/// </summary>
+internal enum SliderStep
+{
+    /// <summary>Moves the value up by a step, down when the slider's direction is reversed.</summary>
+    Increase,
+
+    /// <summary>Moves the value down by a step, up when the slider's direction is reversed.</summary>
+    Decrease,
+
+    /// <summary>Moves the value up by a large step.</summary>
+    IncreaseLarge,
+
+    /// <summary>Moves the value down by a large step.</summary>
+    DecreaseLarge,
+
+    /// <summary>Sets the smallest value the thumb can take.</summary>
+    ToMinimum,
+
+    /// <summary>Sets the largest value the thumb can take.</summary>
+    ToMaximum,
+}
+
+/// <summary>
+/// The actions of a slider's thumb (design §13.1, "The selection group", "Keys"; §7, "The default keys and actions"). The slider
+/// whose thumb has the focus handles them; each change that moves the value ends a change.
+/// </summary>
+public static class SliderActions
+{
+    /// <summary>
+    /// Moves the value up by a step, or down when the slider's direction is reversed; the default of the right and the up arrow.
+    /// </summary>
+    [Action("slider::Increase")]
+    public sealed class Increase : SliderAction
+    {
+        /// <inheritdoc/>
+        internal override SliderStep Step => SliderStep.Increase;
+    }
+
+    /// <summary>
+    /// Moves the value down by a step, or up when the slider's direction is reversed; the default of the left and the down arrow.
+    /// </summary>
+    [Action("slider::Decrease")]
+    public sealed class Decrease : SliderAction
+    {
+        /// <inheritdoc/>
+        internal override SliderStep Step => SliderStep.Decrease;
+    }
+
+    /// <summary>
+    /// Moves the value up by a large step; the default of Page Up.
+    /// </summary>
+    [Action("slider::IncreaseLarge")]
+    public sealed class IncreaseLarge : SliderAction
+    {
+        /// <inheritdoc/>
+        internal override SliderStep Step => SliderStep.IncreaseLarge;
+    }
+
+    /// <summary>
+    /// Moves the value down by a large step; the default of Page Down.
+    /// </summary>
+    [Action("slider::DecreaseLarge")]
+    public sealed class DecreaseLarge : SliderAction
+    {
+        /// <inheritdoc/>
+        internal override SliderStep Step => SliderStep.DecreaseLarge;
+    }
+
+    /// <summary>
+    /// Sets the smallest value the thumb can take (a range slider's end thumb: the start's value); the default of Home.
+    /// </summary>
+    [Action("slider::ToMinimum")]
+    public sealed class ToMinimum : SliderAction
+    {
+        /// <inheritdoc/>
+        internal override SliderStep Step => SliderStep.ToMinimum;
+    }
+
+    /// <summary>
+    /// Sets the largest value the thumb can take (a range slider's start thumb: the end's value); the default of End.
+    /// </summary>
+    [Action("slider::ToMaximum")]
+    public sealed class ToMaximum : SliderAction
+    {
+        /// <inheritdoc/>
+        internal override SliderStep Step => SliderStep.ToMaximum;
+    }
+}
