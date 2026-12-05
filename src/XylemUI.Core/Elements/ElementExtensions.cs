@@ -1045,13 +1045,47 @@ public static partial class ElementExtensions
     /// <param name="handler">The handler.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="InvalidOperationException">There is no current scope.</exception>
-    public static Element On(this Element element, PointerEventKind kind, EventPhase phase, PointerHandler handler)
+    public static Element On(this Element element, PointerEventKind kind, EventPhase phase, PointerHandler handler) =>
+        AddPointerHandler(element, kind, phase, handler, passive: false);
+
+    /// <summary>
+    /// Adds a pointer handler, as <see cref="On(Element, PointerEventKind, EventPhase, PointerHandler)"/> does, that leaves the node
+    /// out of the nodes a press belongs to: a press handler added with it does not make the node's point the client area in a
+    /// window drawn without the OS's title bar (design §6.0.2, "Tooltip"). A tooltip adds its anchor's handlers with it.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="kind">The kind of event.</param>
+    /// <param name="phase">The phase of a routed event.</param>
+    /// <param name="handler">The handler.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="InvalidOperationException">There is no current scope.</exception>
+    internal static Element OnPassive(this Element element, PointerEventKind kind, EventPhase phase, PointerHandler handler) =>
+        AddPointerHandler(element, kind, phase, handler, passive: true);
+
+    /// <summary>
+    /// Marks the node as what it stands for to the OS in a window drawn without the OS's title bar (design §6.0.2, "領域の印"): the
+    /// area the window moves by, or its minimize, maximize, or close button. The OS's hit test walks from the node it hits to the
+    /// root and answers with the first mark, unless a node that takes a press comes first. A second call replaces the mark. A window
+    /// with the OS's title bar reads no mark.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="area">The mark.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="area"/> is none of the values of
+    /// <see cref="XylemUI.WindowControlArea"/>.</exception>
+    public static Element WindowControlArea(this Element element, XylemUI.WindowControlArea area)
+    {
+        element.TreeOrThrow().SetWindowControlArea(element.Node, area);
+        return element;
+    }
+
+    private static Element AddPointerHandler(Element element, PointerEventKind kind, EventPhase phase, PointerHandler handler, bool passive)
     {
         ArgumentNullException.ThrowIfNull(handler);
         UiTree tree = element.TreeOrThrow();
         NodeHandle node = element.Node;
         RequireScope();
-        tree.AddPointerHandler(node, kind, phase, handler);
+        tree.AddPointerHandler(node, kind, phase, handler, passive);
         Scope.OnCleanup(() =>
         {
             if (tree.Nodes.IsAlive(node))

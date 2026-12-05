@@ -1,0 +1,108 @@
+namespace XylemUI;
+
+// The OS's hit test of a window drawn without the OS's title bar (design §6.0.2, "当たり判定"): which window control area, if any,
+// a point of the client area is. It tests the last display lists as the pointer's hit test does, and walks from the node hit to the
+// root for a mark.
+internal sealed partial class WindowInput
+{
+    /// <summary>
+    /// Gets the number of times <see cref="HitTestWindowControl"/> was asked while a display list was being built, and answered with
+    /// the client area (design §6.0.2, "どの表示リストか").
+    /// </summary>
+    internal int WindowControlHitsWhileBuilding { get; private set; }
+
+    /// <summary>
+    /// Returns the window control area at a point of the client area, from the last display lists (design §6.0.2, "当たり判定"): the
+    /// node hit, the popups' first and then the window's, or its nearest enabled ancestor when it is disabled, is walked to the root;
+    /// the first mark is the answer, and a node that takes a press (<see cref="NodeInput.TakesPress"/>) before it makes the point
+    /// the client area. Where a modal popup's root itself is hit (its backdrop), the window's list is tested again, so that the
+    /// window's title bar still moves, minimizes, maximizes, and closes the window. It changes nothing and allocates nothing.
+    /// </summary>
+    /// <param name="x">The point's column, in physical pixels of the client area.</param>
+    /// <param name="y">The point's row, in physical pixels of the client area.</param>
+    /// <returns>The area, or <see langword="null"/> for the client area: no mark, a node that takes a press, a point in a popup
+    /// with no mark, and any point while a display list is being built.</returns>
+    internal WindowControlArea? HitTestWindowControl(int x, int y)
+    {
+        if (_frames.IsBuilding)
+        {
+            WindowControlHitsWhileBuilding++;
+            return null;
+        }
+
+        NodeHandle hit = default;
+        if (_tree.Popups.Count > 0)
+        {
+            hit = HitPopupsForWindowControl(x, y, out bool modalBackdrop);
+            if (modalBackdrop)
+            {
+                hit = default;
+            }
+            else if (!hit.IsNone)
+            {
+                return WindowControlFrom(hit);
+            }
+        }
+
+        hit = _frames.List.HitTest(x, y);
+        return WindowControlFrom(hit);
+    }
+
+    // The front node of the popups' lists at the point, as HitPopups finds it; whether it is the root of a modal popup, whose
+    // region over the whole window is its backdrop (design §7.3, "Closing"; §6.0.2, decided in PR #1012's question 25).
+    private NodeHandle HitPopupsForWindowControl(int x, int y, out bool modalBackdrop)
+    {
+        modalBackdrop = false;
+        IReadOnlyList<PopupHandle> open = _tree.Popups.Opened;
+        for (int i = open.Count - 1; i >= 0; i--)
+        {
+            PopupHandle popup = open[i];
+            if (popup.Closing || popup.List.Build == 0)
+            {
+                continue;
+            }
+
+            NodeHandle hit = popup.List.HitTest(x, y);
+            if (!hit.IsNone)
+            {
+                modalBackdrop = popup.Options.IsModal && hit == popup.Root;
+                return hit;
+            }
+        }
+
+        return default;
+    }
+
+    // Walks from the node hit, or its nearest enabled ancestor, to the root: a mark answers, a node that takes a press first makes
+    // the point the client area, and past the root (the window's or a popup's) it is the client area too.
+    private WindowControlArea? WindowControlFrom(NodeHandle hit)
+    {
+        if (!_tree.Nodes.IsAlive(hit))
+        {
+            return null;
+        }
+
+        if ((_tree.Nodes.GetRef(hit).Pseudo & PseudoState.Disabled) != 0)
+        {
+            hit = EnabledAncestor(hit);
+        }
+
+        for (NodeHandle node = hit; !node.IsNone; node = _tree.Nodes.GetRef(node).Parent)
+        {
+            if (_tree.Nodes.GetRef(node).Input is { } input)
+            {
+                if (input.WindowControl != 0)
+                {
+                    return input.WindowControl;
+                }
+
+                if (input.TakesPress)
+                {
+                    return null;
+                }
+            }
+        }
+
+        return null;
+    }
+}

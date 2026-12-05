@@ -48,6 +48,7 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
     /// Makes the target the core draws on from the renderer, for the end-to-end benchmark, which times the draw and the present
     /// through it (Issue #933); <see langword="null"/> for the renderer itself.
     /// </param>
+    /// <param name="titleBar">Who draws the title bar, which the window reports (<see cref="TitleBar"/>).</param>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or the renderer could not be
     /// made.</exception>
     [UiThreadOnly]
@@ -59,7 +60,8 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
         float height,
         bool useWarp,
         Action? onDisposed = null,
-        Func<IRenderTarget, IRenderTarget>? wrapTarget = null
+        Func<IRenderTarget, IRenderTarget>? wrapTarget = null,
+        TitleBarKind titleBar = TitleBarKind.System
     )
     {
         ArgumentNullException.ThrowIfNull(core);
@@ -67,6 +69,8 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
         ArgumentNullException.ThrowIfNull(title);
         _core = core;
         _onDisposed = onDisposed;
+        Title = title;
+        TitleBar = titleBar;
         try
         {
             Window = new Win32Window(title, (int)MathF.Ceiling(width), (int)MathF.Ceiling(height));
@@ -117,6 +121,15 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
     public bool IsActive => Window.IsActive;
 
     /// <inheritdoc/>
+    public string Title { get; }
+
+    /// <inheritdoc/>
+    public TitleBarKind TitleBar { get; }
+
+    /// <inheritdoc/>
+    public bool IsMaximized => Window.IsMaximized;
+
+    /// <inheritdoc/>
     public TextRenderingParameters TextRendering => Window.TextRendering;
 
     /// <inheritdoc/>
@@ -143,7 +156,8 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
         Window.PointerInputReceived = input.Handle;
         Window.KeyInputReceived = input.Handle;
         Window.TextInputReceived = input.Handle;
-        Window.ActivationChanged = input.SetActive;
+        Window.ActivationChanged = _core.SetActive;
+        Window.MaximizedChanged = _core.SetMaximized;
 
         // No frames while the window is hidden or minimized (design §2.11); the core gave the frames the value now.
         Window.VisibilityChanged = frames.SetVisible;
@@ -171,6 +185,12 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
 
     /// <inheritdoc/>
     public void RequestClose() => Window.RequestClose();
+
+    /// <inheritdoc/>
+    public void Minimize() => Window.Minimize();
+
+    /// <inheritdoc/>
+    public void ToggleMaximize() => Window.ToggleMaximize();
 
     /// <inheritdoc/>
     /// <remarks>
@@ -227,6 +247,7 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
             Window.ExternalDrops = null;
             Window.TextInputReceived = null;
             Window.ActivationChanged = null;
+            Window.MaximizedChanged = null;
             Window.VisibilityChanged = null;
             Window.GestureFrameNeeded = null;
 
