@@ -4,8 +4,9 @@ namespace XylemUI.Testing;
 
 /// <summary>
 /// The characters a headless app gives for the keys (design §7, "名前の無いキー"; §12): those of the US keyboard layout, without
-/// Shift, as Windows' <c>MapVirtualKeyW(MAPVK_VK_TO_CHAR)</c> gives them for the layout <c>00000409</c>. Keys that type no character
-/// there give the default rune.
+/// Shift, as Windows' <c>MapVirtualKeyW(MAPVK_VK_TO_CHAR)</c> gives them for the layout <c>00000409</c>. Only the keys a menu reads
+/// a character for are listed: the keys without a name that are neither letters, digits of the top row, nor function keys, which
+/// the menus write without reading the layout. Every other key gives the default rune.
 /// </summary>
 internal static class HeadlessKeyCharacters
 {
@@ -17,15 +18,6 @@ internal static class HeadlessKeyCharacters
     public static Rune Of(Key key) =>
         key switch
         {
-            >= Key.A and <= Key.Z => new Rune('A' + (key - Key.A)),
-            >= Key.D0 and <= Key.D9 => new Rune('0' + (key - Key.D0)),
-            >= Key.NumPad0 and <= Key.NumPad9 => new Rune('0' + (key - Key.NumPad0)),
-            Key.Space => new Rune(' '),
-            Key.Multiply => new Rune('*'),
-            Key.Add => new Rune('+'),
-            Key.Subtract => new Rune('-'),
-            Key.Decimal => new Rune('.'),
-            Key.Divide => new Rune('/'),
             Key.OemSemicolon => new Rune(';'),
             Key.OemPlus => new Rune('='),
             Key.OemComma => new Rune(','),
