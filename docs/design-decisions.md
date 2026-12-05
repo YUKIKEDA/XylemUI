@@ -984,6 +984,8 @@ Rejected:
   - TimePicker の欄で、貼り付けと a11y の SetValue を受けない（欄全体の文字を受ける道が `DateTimeField` と TimePicker で違うことになる。`DateFormatter` に `TryParse(ReadOnlySpan<char>, out TimeOnly)` を足す。同じ PR の問い 28）
   - `DateTimeField` の範囲を `DateTime?` にする（Qt 6.10.3 の `QDateTimeEdit::minimumDateTime` と Windows Forms の `DateTimePicker.MinDate` は日時の範囲を持つ）（範囲の外の誤りは、`y` が 1 つの読み方で年を読み違えたことを伝えるためのもので、日付で足りる。日時にすると `DateInputProblem` に読めた日時の欄が要る。時刻の範囲（営業時間など）は、アプリの検証として行 B9 のフォームの枠の誤りで出す。同じ PR の問い 31）
   - `DateTimeField` がカレンダーのポップアップを開く（Windows Forms の `DateTimePicker` は下向きの矢印でカレンダーを開き、Qt の `QDateTimeEdit` も `calendarPopup` で開ける）（カレンダーと時刻の列で選ばせたいアプリは、CalendarDatePicker と TimePicker を並べる。同じ PR の問い 19）
+  - `DisplayMonth` に `Min`・`Max` の外の月を書いたら `ArgumentOutOfRangeException` にする（アプリの誤りはすぐ分かるが、シグナルの書き手に範囲を知らせる必要があり、範囲を変えた時に前の値が外へ出る。近い方の端の月を見せる形にした。2026-12-05、Issue #1002 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1002#issuecomment-7430503235 ）
+  - 格子の箱に Tab を止め、入ったら中のセルにフォーカスを渡す（印を移さずに済むが、Core にフォーカスを子へ渡す口が要る。行 B1 の `.TabStop(bool)` で、セルの 1 つに印を持たせる形にした。同じコメント）
 
 ---
 
