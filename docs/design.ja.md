@@ -8698,7 +8698,7 @@ public sealed record FlyoutOptions
     public ShowMotion? Motion { get; init; }
 }
 
-public enum DrawerSide : byte { Start, End, Top, Bottom }   // Start・End は行 P03b で右から左の時に入れ替える
+public enum DrawerSide : byte { Start, End, Bottom }   // Start・End は行 P03b で右から左の時に入れ替える。上の辺は持たない（下の「Drawer」）
 
 public sealed record DrawerOptions
 {
@@ -8786,6 +8786,7 @@ public readonly record struct DialogSurface(Element? Title, Element? Message, El
 - **持ち主が消えた時と、コードから閉じる時（1 巡目の 3 で決定）:** `Use()` を呼んだ Scope が破棄されたら、開いているダイアログを閉じ、`Task` を閉じられた時の値で終える。`CancellationToken` が取り消されても、同じ値で閉じる。`TaskCanceledException` にはしない。Avalonia も、閉じた時に `SetResult(_dialogResult ?? default)` で終える（`Window.cs` 1111 行目）
 - **費用:** `ShowAsync` は 1 回ごとに `Task` と待ち合わせの物を割り当てる。開く操作はフレームの経路ではないが、割り当ての数を「測ること」の 5 で書く
 - **重ねる（1 巡目の 6 で決定）:** ダイアログは重ねて開ける。下のダイアログの `await` は待ち続け、Esc は一番上のダイアログだけに働く（§7.3「入れ子」と、§7.2 のスコープの積み重ね）。WinUI は同時に 1 つしか開けず、2 つ目で例外を投げる（`ContentDialog_Partial.cpp` 650〜652・738〜740 行目）。zed の `ModalLayer` は 1 つだけを持ち、新しいものが前のものを置き換える（`crates/workspace/src/modal_layer.rs` 146・152 行目）。Flutter のダイアログは Navigator のルートとして重なる
+  - **重ねた時の背景（2026-12-05、スパイクの後の問い B2 でオーナーが推奨のとおりに決定）:** 背景を塗るのは、一番下のモーダルのダイアログ（Drawer を含む）だけである。その上に重ねたダイアログの背景は透明にし、重ねても 2 重に暗くならない。透明でも、根が窓全体のヒット領域を書くので、後ろへの押下は遮る（§7.3「閉じ方」）。Primitives の `Dialog` が、同じ `UiTree` に開いているモーダルのダイアログがあるかを見て、`DialogOptions.Backdrop` を塗るかを決めるので、テーマに依らない。Fluent v9 も、入れ子のダイアログの背景を透明にする（`react-dialog/library/src/components/DialogSurface/useDialogSurfaceStyles.styles.ts` 71・88 行目）。Flutter は重ねるたびに背景の色を重ねて塗る形で、採らない（`docs/design-decisions.md`）
 - **窓の中のモーダル（1 巡目の 5 で決定）:** ダイアログ、Drawer、`await` の API のダイアログは、どれも窓の中のモーダル（§7.3 の `IsModal`、`PopupPlacement.Fill`）である。行 P10 で別ウィンドウのポップアップを既定にしても、この組のモーダルはその既定に含めない（§7.3「別ウィンドウは P10」）。持ち主を使えなくする持ち主のある窓は、行 MW1 の実装の 3 つ目が `OwnedWindowOptions.IsModal` として足す（§6.0.1「モーダルの持ち主のある窓」）。Flyout とホバーカードは、ほかのポップアップと同じく行 P10 で別ウィンドウに出せる
 - **題と本文（決定（A2））:** `DialogTitle(content)` と `DialogDescription(content)` は、中身をそのまま返す箱で、近いダイアログの根（Dialog・Flyout・Drawer・Popconfirm の内容の箱）に、自分を labelled-by・described-by の相手として付ける（§4.4.1「関係」の `LabelledBy`・`DescribedBy`）。ダイアログの根は自分のノードを Context で渡し、2 つはそれを引く。Radix の `Dialog.Title`・`Dialog.Description`、WinUI の `ContentDialog.Title`、Flutter の `AlertDialog` の `title`・`content` に当たる
   - 題が無いダイアログの名前は、行 LC4 の「Dialog」（`dialogLabel`）か「Alert」（`alertDialogLabel`）である。Flutter も Windows で題の無い時にこの 2 つを名前にする（`dialog.dart` 779・1294 行目）
@@ -8830,6 +8831,7 @@ public readonly record struct DialogSurface(Element? Title, Element? Message, El
   - Tab はスコープの中を回る（§7.2）。モーダルではないので、外の押下は上の表のとおり閉じる
 - **Popconfirm:** `Flyout`（`Standard`）の中に `content` と `DialogButtons<bool>` を並べる。ボタンの並び・キー・最初のフォーカスは上と同じで、選んだら閉じてから `onChoose` を呼ぶ
 - **Drawer（1 巡目の 14 で決定）:** モーダルの重ねるパネルで、`Side` の辺に置き、その辺の向きの全体の長さを取る。もう一方の向きの大きさは `content` が決める（テーマは下の値）。Flutter の `Drawer` の幅 304（`material/drawer.dart` 61 行目）、Fluent v9 の small・medium・large（下の「テーマ」）。端をなぞって開く形は入れない（D14）
+  - **辺（2026-12-05、スパイクの後の問い B1 でオーナーが推奨のとおりに決定）:** 置ける辺は `Start`・`End`・`Bottom` の 3 つで、上の辺は持たない。Fluent v9 の Drawer の位置も start・end・bottom だけで（`react-drawer/library/src/shared/DrawerBase.types.ts` 44 行目）、Flutter は `Drawer`・`endDrawer` と下から出る bottom sheet、WinUI の `SplitView` は左右だけである。上から出すパネルが要るアプリが出てきた時に足す（今は行を立てない）。採らない案は `docs/design-decisions.md`「ダイアログとフライアウト（行 B7）」にある
 - **ホバーカード（1 巡目の 13 で決定。形は Grill の 11 巡目）:** ポインタがアンカーに入ってから `OpenDelay`（400 ms。§13.1 の Tooltip の「出るまで」と同じ）で開き、アンカーとカードの両方から出て `CloseDelay`（500 ms）で閉じる。間にどちらかへ戻れば閉じない。Fluent v9 の Popover の `mouseLeaveDelay` の既定は 500 ms である（`react-popover/library/src/components/Popover/usePopover.ts` 95 行目）。Avalonia の `TransientWithDismissOnPointerMoveAway` は、カードを 100 px 広げた範囲から出たら閉じる（`Flyouts/PopupFlyoutBase.cs` 346〜349 行目）が、アンカーとカードの間を斜めに動く時に閉じやすいので採らない
   - 引き金にキーボードのフォーカスが来た時も、`OpenDelay` の後に開く。Esc で閉じる。中にフォーカスが入ったら、フォーカスのスコープを積み、`Standard` の Flyout と同じく閉じたら戻す（Grill の 11 巡目、WCAG 2.2 の 1.4.13）
   - タイマーは Tooltip と同じく、窓の時計（`TimeProvider`）の 1 つのタイマーで数え、待つ間はフレームを回さない

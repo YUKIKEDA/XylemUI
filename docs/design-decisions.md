@@ -1097,6 +1097,9 @@ Decision（行 B7 の Grill の 1 巡目、2026-12-05 にオーナーが 20 の�
 Decision（設計を書く時の問い A1・A2、2026-12-05 にオーナーが推奨のとおりに決定）:
   A1: `dialog::Confirm` は、フォーカスしたノードが Enter で押されるボタン（Primitives が `UiTree` ごとの表に登録する）の時に `CanRun` が false を返す。フォーカスしたボタンが既定のボタンに勝つ。A2: `Primitive.DialogTitle(Element)` と `Primitive.DialogDescription(Element)` が、Context を通して根の labelled-by と described-by を付ける。題が無い時は行 LC4 の「Dialog」「Alert」を名前にする。Flyout・Drawer・Popconfirm も同じ口を使う。
 
+Decision（スパイクの後の問い B1・B2、2026-12-05 にオーナーが推奨のとおりに決定）:
+  B1: Drawer の辺は `Start`・`End`・`Bottom` の 3 つにし、上の辺は持たない。上から出すパネルは、要るアプリが出てきた時に足す。B2: 重ねたダイアログでは、一番下のモーダルのダイアログだけが背景を塗り、上のダイアログの背景は透明にする。押下は透明な背景でも遮る（設計書 §13.1「ダイアログとフライアウトの組」）。
+
 Reason:
   ボタンの値を型で受ければ、3 つより多いボタンも、アプリの列挙の値もそのまま返せる。閉じたことは利用者の正しい操作で、例外にすると `ConfirmAsync` を呼ぶたびに try が要る。窓の中のモーダルは、Flutter と GPUI が安定版で出荷している形で、P10 の別ウィンドウの未決事項を待たない。キーマップはキーのハンドラより先に試すので（設計書 §7「キーと文字の入力の順」）、A1 の除外が無いと、ダイアログの Enter の行が、フォーカスしたボタンより先に既定のボタンを押す。WinUI（`ContentDialog_Partial.cpp` 1772〜1789 行目）と Avalonia（`Button.cs` 307・699 行目）は、フォーカスしたボタンが自分の Enter を受ける。
 
@@ -1118,6 +1121,8 @@ Rejected:
   - 背景の名前に `modalBarrierDismissLabel` を使う（背景は a11y の木に節を出さず、Esc と取り消しのボタンで閉じられる。同じ問い 17）
   - `await` の API を Theme.Fluent だけに置く（テーマを使わないアプリが結果を受けられない。振る舞いは Primitives に置き、見た目は Context の `DialogPresenter` で受ける。同じ Grill の 18）
   - 進み具合のダイアログを行 B7 に残す（ProgressBar・ProgressRing と動きを減らす時の決まりは行 B6 にあり、行 B7 は行 B6 より先に実装する。B7 に残すと B6 を待つことになる。同じ Grill の 16 の (b)）
+  - Drawer を 4 辺に置ける形にする（行 B7 の Grill の 1 巡目の 14 の形）（使う例が無いまま上の辺の置き場所・動き・テーマの値を持つことになる。Fluent v9 の Drawer の位置は start・end・bottom だけで（microsoft/fluentui `1f59fc2` の `packages/react-components/react-drawer/library/src/shared/DrawerBase.types.ts` 44 行目）、Flutter 3.47.8 は `Drawer`・`endDrawer` と下の bottom sheet、WinUI の `SplitView` は左右だけである。問い B1、2026-12-05 にオーナーが決定）
+  - 重ねたダイアログが、それぞれ自分の背景を塗る（Flutter 3.47.8 の `showDialog` は、ルートごとに色の付いた `ModalBarrier` を描く）（重ねるたびに後ろが 2 重、3 重に暗くなり、下のダイアログまで見えにくくなる。Fluent v9 は入れ子のダイアログの背景を透明にする（`react-dialog/library/src/components/DialogSurface/useDialogSurfaceStyles.styles.ts` 71・88 行目）。問い B2、同じ日）
   - About の欄を、アセンブリの属性（`AssemblyProductAttribute` など）から読む（NativeAOT ではリフレクションを使わない（`aot.mdc`）。Flutter の `showAboutDialog` も値を引数で受ける、`packages/flutter/lib/src/material/about.dart` 71〜73 行目。同じ問い 16 の (c)）
 
 ---
