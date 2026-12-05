@@ -30,7 +30,8 @@ namespace XylemUI.E2E;
 // With --presentmon <exe>, PresentMon traces this process over the samples, and the display time comes from it (the owner's
 // decision on Issue #947, Q1): each sample takes the present whose call started after its post and before the next post, and
 // its display is the call's start (CPUStartQPC) plus MsUntilDisplayed (presentmon_post_to_display_ms; a sample without a
-// displayed present is presentmon_lost). The worker then waits 150 ms, not 1 s, for the frame statistics, which are still read
+// displayed present is presentmon_lost; the samples with no traced present at all are listed in presentmon_untraced_samples,
+// counted from 1). The worker then waits 150 ms, not 1 s, for the frame statistics, which are still read
 // and counted, and the samples are counted by the present mode PresentMon gives (present_modes) and by whether the statistics
 // reported them (statistics_read_by_mode, statistics_lost_by_mode), to see whether the statistics stop in one mode (Q2).
 //   event-latency [samples] [--presentmon <exe>]
@@ -214,11 +215,17 @@ internal static unsafe class EventLatency
         var modes = new SortedDictionary<string, int>(StringComparer.Ordinal);
         var read = new SortedDictionary<string, int>(StringComparer.Ordinal);
         var lost = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        var untraced = new List<int>();
         for (int i = 0; i < posts.Length; i++)
         {
             if (display[i] is double value)
             {
                 toDisplay.Add(value);
+            }
+
+            if (mode[i] is null)
+            {
+                untraced.Add(i + 1);
             }
 
             string key = mode[i] ?? "none";
@@ -229,6 +236,7 @@ internal static unsafe class EventLatency
 
         report.Series("presentmon_post_to_display_ms", toDisplay);
         report.Number("presentmon_lost", posts.Length - toDisplay.Count);
+        report.Text("presentmon_untraced_samples", string.Join(",", untraced.Select(index => index.ToString(CultureInfo.InvariantCulture))));
         report.Text("present_modes", Counts(modes));
         report.Text("statistics_read_by_mode", Counts(read));
         report.Text("statistics_lost_by_mode", Counts(lost));
