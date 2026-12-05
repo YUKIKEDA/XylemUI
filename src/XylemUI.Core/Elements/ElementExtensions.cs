@@ -1073,7 +1073,6 @@ public static partial class ElementExtensions
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="area"/> is none of the values of
     /// <see cref="XylemUI.WindowControlArea"/>.</exception>
-    [UiThreadOnly]
     public static Element WindowControlArea(this Element element, XylemUI.WindowControlArea area)
     {
         element.TreeOrThrow().SetWindowControlArea(element.Node, area);
