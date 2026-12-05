@@ -646,14 +646,27 @@ public sealed partial class KeyFocusTests
     [Fact]
     public void PaintStyle_PackedValues_ReadAsSetOrUnset()
     {
-        var style = new PaintStyle { Foreground = Red, Opacity = 0.5f, InnerRing = new InnerRing(Blue, 1.5f) };
+        var style = new PaintStyle
+        {
+            Foreground = Red,
+            Opacity = 0.5f,
+            InnerRing = new InnerRing(Blue, 1.5f),
+        };
 
         PaintStyle cleared = style with { Foreground = null, Opacity = null, InnerRing = null };
 
         Assert.Equal((Red, 0.5f, new InnerRing(Blue, 1.5f)), (style.Foreground, style.Opacity, style.InnerRing));
         Assert.Equal((null, null, null), (cleared.Foreground, cleared.Opacity, cleared.InnerRing));
         Assert.Equal(default(PaintStyle), cleared);
-        Assert.Equal(new PaintStyle { Foreground = Red, Opacity = 0.5f, InnerRing = new InnerRing(Blue, 1.5f) }, style);
+        Assert.Equal(
+            new PaintStyle
+            {
+                Foreground = Red,
+                Opacity = 0.5f,
+                InnerRing = new InnerRing(Blue, 1.5f),
+            },
+            style
+        );
     }
 
     // The shapes the last frame drew, in order.

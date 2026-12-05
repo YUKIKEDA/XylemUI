@@ -37,6 +37,16 @@ public readonly record struct PaintStyle
 
     private static Color Unpack(uint packed) => new((byte)packed, (byte)(packed >> 8), (byte)(packed >> 16), (byte)(packed >> 24));
 
+    // The flags with one set or cleared.
+    private static byte Mark(byte set, byte flag, bool on) => on ? (byte)(set | flag) : (byte)(set & ~flag);
+
+    // A ring's color, its width as a Half, and the flags with the ring's set or cleared.
+    private static (uint Color, Half Width, byte Set) Pack(InnerRing? ring, byte set)
+    {
+        InnerRing value = ring.GetValueOrDefault();
+        return (value.Color.Packed, (Half)value.Width, Mark(set, HasRing, ring.HasValue));
+    }
+
     /// <summary>
     /// Gets the background; <see langword="null"/> keeps the one below.
     /// </summary>
@@ -48,16 +58,8 @@ public readonly record struct PaintStyle
     /// </summary>
     public Color? Foreground
     {
-        get
-        {
-            return (_set & HasForeground) != 0 ? Unpack(_foreground) : null;
-        }
-
-        init
-        {
-            _foreground = value.GetValueOrDefault().Packed;
-            _set = value.HasValue ? (byte)(_set | HasForeground) : (byte)(_set & ~HasForeground);
-        }
+        get => (_set & HasForeground) != 0 ? Unpack(_foreground) : null;
+        init => (_foreground, _set) = (value.GetValueOrDefault().Packed, Mark(_set, HasForeground, value.HasValue));
     }
 
     /// <summary>
@@ -70,16 +72,8 @@ public readonly record struct PaintStyle
     /// </summary>
     public float? Opacity
     {
-        get
-        {
-            return (_set & HasOpacity) != 0 ? _opacity : null;
-        }
-
-        init
-        {
-            _opacity = value.GetValueOrDefault();
-            _set = value.HasValue ? (byte)(_set | HasOpacity) : (byte)(_set & ~HasOpacity);
-        }
+        get => (_set & HasOpacity) != 0 ? _opacity : null;
+        init => (_opacity, _set) = (value.GetValueOrDefault(), Mark(_set, HasOpacity, value.HasValue));
     }
 
     /// <summary>
@@ -93,18 +87,8 @@ public readonly record struct PaintStyle
     /// </summary>
     public InnerRing? InnerRing
     {
-        get
-        {
-            return (_set & HasRing) != 0 ? new InnerRing(Unpack(_ringColor), (float)_ringWidth) : null;
-        }
-
-        init
-        {
-            InnerRing ring = value.GetValueOrDefault();
-            _ringColor = ring.Color.Packed;
-            _ringWidth = (Half)ring.Width;
-            _set = value.HasValue ? (byte)(_set | HasRing) : (byte)(_set & ~HasRing);
-        }
+        get => (_set & HasRing) != 0 ? new InnerRing(Unpack(_ringColor), (float)_ringWidth) : null;
+        init => (_ringColor, _ringWidth, _set) = Pack(value, _set);
     }
 }
 
