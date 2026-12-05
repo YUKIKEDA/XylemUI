@@ -45,6 +45,9 @@ namespace XylemUI.E2E;
 //     the instance, tell whether a theme was made.
 // - hover: a frame of the pointer moved between the first two buttons (input and frame), 31 timed after 100 unmeasured, and the
 //   bytes of 1,000 such frames, each counted around its input and frame; frames whose button did not take the hover are counted.
+// - focus: a frame of the focus moved between the first two buttons by Tab and Shift+Tab (the key's down and up, and the frame),
+//   which draws the focus-visible look, its inner ring included (design §13.1, "focus-visible"), timed and counted as the hover's;
+//   a key after which the button it aims at does not show the visible focus throws.
 // - toggle_ / split_: row B1's other buttons (design §13.1, "測ること" 6), built after the rest in place of the buttons: 1,000
 //   Fluent.ToggleButtons (every other one on, each with a signal of its own) and 1,000 Fluent.SplitButtons (each with a signal and
 //   an empty popup never opened), with the same labels and appearances; the build, its bytes, the first frame, and the live
@@ -135,6 +138,11 @@ internal static class ThemeFollowCost
         report.Number("hover_bytes", hoverBytes);
         report.Number("hover_bytes_per_frame", (double)hoverBytes / HoverFrames);
         report.Number("hover_missed", missed);
+
+        (List<double> focusUs, long focusBytes) = scene.TimeFocus();
+        report.Series("focus_frame_us", focusUs);
+        report.Number("focus_bytes", focusBytes);
+        report.Number("focus_bytes_per_frame", (double)focusBytes / HoverFrames);
 
         // The OS's appearance while the window follows it, then the way back to it from the app's theme.
         _ = scene.Switch(scene.ToOs);
@@ -332,6 +340,7 @@ internal static class ThemeFollowCost
         private IReadOnlySignal<FluentTheme>? _theme;
         private Element _holder;
         private int _hover;
+        private int _focus = -1;
 
         public ThemeScene()
         {
@@ -561,6 +570,36 @@ internal static class ThemeFollowCost
             return (new List<double>(times), bytes, missed);
         }
 
+        // The median microseconds of a frame of the focus moved to the other of the first two buttons by Tab or Shift+Tab, and the bytes
+        // of 1,000 such frames after a warm-up, counted around each frame. The first Tab focuses the first button.
+        public (List<double> Us, long Bytes) TimeFocus()
+        {
+            for (int i = 0; i < 100; i++)
+            {
+                FocusFrame();
+            }
+
+            var times = new double[Samples];
+            for (int i = 0; i < Samples; i++)
+            {
+                long start = Stopwatch.GetTimestamp();
+                FocusFrame();
+                times[i] = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
+                CheckFocus();
+            }
+
+            long bytes = 0;
+            for (int i = 0; i < HoverFrames; i++)
+            {
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                FocusFrame();
+                bytes += GC.GetAllocatedBytesForCurrentThread() - before;
+                CheckFocus();
+            }
+
+            return (new List<double>(times), bytes);
+        }
+
         public void Dispose()
         {
             // The core disposes the root scope, which owns the buttons, then the window and the atlas; the text tools go after it.
@@ -691,6 +730,24 @@ internal static class ThemeFollowCost
                 )
             );
             _core.Frames.RunFrame();
+        }
+
+        // Tab from the first button (or from none) to the second, Shift+Tab back to the first, and the frame.
+        private void FocusFrame()
+        {
+            _focus = _focus == 0 ? 1 : 0;
+            KeyModifiers modifiers = _focus == 0 && !_tree.Focus.Focused.IsNone ? KeyModifiers.Shift : KeyModifiers.None;
+            _ = _core.Input.Handle(new KeyInput(KeyEventKind.Down, Key.Tab, PhysicalKey.Tab, default, modifiers, false, TimeSpan.Zero));
+            _ = _core.Input.Handle(new KeyInput(KeyEventKind.Up, Key.Tab, PhysicalKey.Tab, default, modifiers, false, TimeSpan.Zero));
+            _core.Frames.RunFrame();
+        }
+
+        private void CheckFocus()
+        {
+            if ((_tree.Nodes.GetRef(_buttons[_focus]).Pseudo & PseudoState.FocusVisible) == 0)
+            {
+                throw new InvalidOperationException("The key did not move the visible focus to the button it aims at.");
+            }
         }
 
         private bool Hovered() => (_tree.Nodes.GetRef(_buttons[_hover]).Pseudo & PseudoState.Hovered) != 0;
