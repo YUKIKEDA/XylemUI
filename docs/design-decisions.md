@@ -641,6 +641,34 @@ Rejected:
 
 ---
 
+## URI を開く口（行 PL2）
+
+Decision（行 PL2 の Grill の 1 巡目と 2 巡目でオーナーが決定、Issue #1064。設計書 §6.0「URI を開く口」・§4.8・§13.1）:
+  アプリの段の `IPlatformApp` に `Task<bool> LaunchUriAsync(Uri uri)` を足す。相対の URI と `file:` は OS に渡さずに `false` を返し、OS が開けなかった時も投げずに `false` を返す。アプリと部品には、公開の `IUriLauncher` を Reactive Context の鍵 `UriLauncher.Current` で渡す。
+  Windows は TerraFX の `ShellExecuteExW` を直に呼ぶ。呼ぶたびに COM の STA の新しいスレッドで呼び、UI スレッドでは呼ばない。 HyperlinkButton と文の中のリンクは、URI を受ける多重定義を持つ。ファイルとフォルダを開く口は行 PL3 に分ける。扱うアプリの無いスキームの扱いは、設計の PR の問い 12 で決める。
+
+Reason:
+  比べた 4 つ（Avalonia 12.1.4、GPUI（zed v1.25.3）、Flutter 3.47.8 と url_launcher 6.3.3、WinUI）は、どれも URI を開く口をアプリに開いている。Avalonia（`ILauncher.LaunchUriAsync`）と WinUI（`Launcher.LaunchUriAsync`）は `bool` の非同期の結果で、失敗を例外にしない。`file:` を拒むのは WinUI の `HyperlinkButton.NavigateUri` と `Hyperlink.NavigateUri` の形で、ShellExecute はファイルのパスや実行ファイルも開くので、URI だけを受ける口からファイルを開けないようにする。
+  スパイク（Issue #1064、NativeAOT Release）で、UI スレッドの上の `ShellExecuteExW` は、プロセスで 1 回目が中央値 308.8 ms、2 回目からが中央値 9.45 ms 止めた。スレッドを作る形で UI スレッドが止まるのは、1 回目が 0.94〜2.20 ms、2 回目からが中央値 0.223 ms だった。
+
+Rejected:
+  - 値を返さない（GPUI の `open_url`、`crates/gpui/src/app.rs` 1809〜1811 行目）。HyperlinkButton の外で開くアプリが、開けなかったことを知れない
+  - OS の失敗を例外にする（url_launcher_windows 3.1.7 は `SE_ERR_NOASSOC` のほかを `PlatformException` にする、`url_launcher_plugin.cpp` 126〜139 行目）。呼ぶ側の `Link` も捕まえて `false` に揃えている（url_launcher 6.3.3 の `lib/src/link.dart` 123〜130 行目）
+  - 絶対の URI なら何でも開く（Avalonia の `BclLauncher` は `IsAbsoluteUri` だけを見る、`src/Avalonia.Base/Platform/Storage/FileIO/BclLauncher.cs` 14 行目。GPUI も空かどうかだけを見る）。`file:///…/x.exe` を開くと、プログラムが動く
+  - `http`・`https`・`mailto` だけを許す。`ms-settings:` やアプリ独自のスキームを開けず、比べた 4 つのどれにも無い制限である
+  - アプリが許すスキームを狭める許可リストを持つ。比べた 4 つのどれも持たない（Issue #1064 の問い 4 でオーナーが決定）
+  - ファイルとフォルダを開く口を同じ行で入れる（Avalonia の `LaunchFileAsync`）。引数がパスか保存場所の型になる別の機能で、行 PL3 に分けた
+  - 契約を internal のままにし、部品だけが `UiTree` から引く（今のクリップボードの形）。アプリが自分のボタンやメニューから開けない
+  - 静的な差し込み口や公開の静的なメソッドにする（WinUI の `Launcher`、Flutter の `launchUrl`）。テストが偽物を木の一部にだけ置けず、並列のテストとぶつかる
+  - `Process.Start`（`UseShellExecute = true`）で開く（Avalonia の形）。`Process` は NativeAOT の実行ファイルに約 286 KB を足した（F1 の map、`.cursor/rules/aot.mdc`）
+  - HyperlinkButton が開いた結果を受ける `Action<bool>` を持つ（比べた 4 つのどれにも無い）。結果を見たいアプリは `UriLauncher.Current` を自分で呼ぶ
+  - HyperlinkButton に押したことの印（Avalonia の `:visited`）を付ける。WinUI の HyperlinkButton も持たない（宣言するプロパティは `NavigateUri` だけで、見た目の状態は `Normal`・`PointerOver`・`Pressed`・`Disabled` の 4 つ）
+  - UI スレッドで同期に呼ぶ（Avalonia の `BclLauncher` と url_launcher_windows の形）。上のとおり、2 回目からでも中央値 9.45 ms、最大 16.45 ms 止め、1 回目は約 300 ms 止める
+  - スレッドプールで呼ぶ（GPUI の形、`crates/gpui_windows/src/platform.rs` 791〜797 行目）。そのスレッドで COM を STA に初期化できず、Microsoft Learn の `ShellExecuteW` の勧めに外れる
+  - STA のスレッドを 1 つ持ち続けて使い回す。呼ばない間もスレッドとそのスタックを持ち、作るたびに UI スレッドが払うのは中央値 0.223 ms だった
+
+---
+
 ## 開発者向け API
 
 Decision:
