@@ -130,6 +130,11 @@ public static partial class Primitive
         private void Show()
         {
             bool? value = Value;
+            if (!_tree.Nodes.IsAlive(_node))
+            {
+                return;
+            }
+
             _tree.SetPseudoState(_node, PseudoState.Checked, on: value == true);
             _tree.SetPartAccessibility(
                 _node,

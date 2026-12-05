@@ -858,6 +858,11 @@ Rejected（PR #1047 のレビューの後に足した形と問い。問い 13〜
   - つまみの Small を Medium と同じ 64 論理画素にする（`SliderSize` の Small を選んでも、つまみだけ小さくならない。問い 15）
   - 値の吹き出しのつまみからの隔たりを入れ方によらず 1 つにする（タッチでは指が吹き出しを隠す。WinUI はタッチで 44 論理画素離す。問い 16）
 
+Rejected（実装の 1 つ目の PR #1052 の問い。2026-12-05 にオーナーが推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/pull/1052#issuecomment-7433781667 ）:
+  - `RadioGroup<T>` の中身を Issue #1043 の本文の 3 のとおり `Element content` で受け、組が作られた時に部分木のラジオを拾う（`RadioGroup(sel, Row(Radio(…)))` ではラジオが組より先に作られるので、Reactive Context で組を引けず、組の外の例外を出せない。中身の `For` が後から作るラジオも拾えない。中身は `Func<Element>` で受け、組が鍵を置いてから呼ぶ。問い 1）
+  - 見本から選ぶの格子の上下を、ラジオの文脈 `RadioGroup` の行に足す（ラジオの組の上下は前後に動くので、同じ文脈では格子の列の数だけ動く行を置けない。見本から選ぶは実装の 3 つ目の PR で自分の文脈と動作を持つ。問い 2）
+  - Checkbox の + を Shift で打つ配列を、`XylemUI.Desktop.Tests` の本物の窓の配列で確かめる（部品は `KeyEvent.KeyChar` しか読まず、テストの機械の配列で結果が変わる。US 配列の写しをヘッドレスのキーボードに持たせ、`XylemUI.Primitives.Tests` で確かめる。問い 3）
+
 ## スクロール
 
 Decision:
