@@ -994,6 +994,7 @@ public sealed class MessagesGeneratorTests
     [InlineData("""{ "type": "int", "format": "yMd+jm" }""", "has the type 'long' and the date format \"yMd+jm\"")]
     [InlineData("""{ "type": "DateTime", "isCustomDateFormat": "true", "format": "y" }""", "has \"isCustomDateFormat\": true, a date pattern")]
     [InlineData("""{ "type": "DateTime", "isCustomDateFormat": true, "format": "yyyy" }""", "has \"isCustomDateFormat\": true, a date pattern")]
+    [InlineData("""{ "type": "DateTime", "isCustomDateFormat": true }""", "has \"isCustomDateFormat\": true, a date pattern")]
     [InlineData("""{ "type": "DateTime" }""", "has the type 'DateTime' and no \"format\", which a date or a time needs")]
     [InlineData("""{ "type": "DateOnly" }""", "has the type 'DateOnly' and no \"format\", which a date or a time needs")]
     [InlineData("""{ "type": "TimeOnly" }""", "has the type 'TimeOnly' and no \"format\", which a date or a time needs")]
