@@ -273,6 +273,7 @@ return scenario switch
         grouped: args.Contains("--grouped")
     ),
     "hit-region" => HitCost.Run(),
+    "nchittest" => StaThread.Run(() => NcHitTestCost.Run(Option("--calls", 10_000), args.Contains("--warp"))),
     "segment" => SegmentCost.Run(),
     "record-text" => RecordTextScene.Run(),
     "number-format" => NumberFormatCost.Run(Option("--calls", 200_000)),

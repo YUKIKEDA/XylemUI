@@ -5,6 +5,9 @@ namespace XylemUI;
 // root for a mark.
 internal sealed partial class WindowInput
 {
+    // Whether the input being delivered is a window control's (HandleWindowControlInput): it passes a modal popup's backdrop.
+    private bool _nonClient;
+
     /// <summary>
     /// Gets the number of times <see cref="HitTestWindowControl"/> was asked while a display list was being built, and answered with
     /// the client area (design §6.0.2, "どの表示リストか").
@@ -46,6 +49,28 @@ internal sealed partial class WindowInput
 
         hit = _frames.List.HitTest(x, y);
         return WindowControlFrom(hit);
+    }
+
+    /// <summary>
+    /// Delivers one input of a pointer over a window control: a button the OS reports outside the client area of a window drawn
+    /// without the OS's title bar (design §6.0.2, "クライアント領域でない所の入力"), and the inputs of a press that began there until
+    /// its release. It is delivered as <c>Handle</c> delivers it, except that a modal popup's backdrop does not take it: the point
+    /// is tested again in the window's list, so that the title bar's buttons work while a modal popup is open (design §6.0.2,
+    /// decided in PR #1012's question 25, an exception to §7.3's "the backdrop takes every press behind it").
+    /// </summary>
+    /// <param name="input">The input, in the window's physical pixels.</param>
+    internal void HandleWindowControlInput(in PointerInput input)
+    {
+        bool outer = _nonClient;
+        _nonClient = true;
+        try
+        {
+            Handle(input);
+        }
+        finally
+        {
+            _nonClient = outer;
+        }
     }
 
     // The front node of the popups' lists at the point, as HitPopups finds it; whether it is the root of a modal popup, whose

@@ -31,8 +31,9 @@ public static class XylemApp
     /// window, its renderer, or the root function failed, or no default key bindings are registered (the app is built without the
     /// source generator of <c>XylemUI.Core</c> and did not call <see cref="Keymap.RegisterDefaults"/>).
     /// </exception>
-    /// <exception cref="ArgumentException">The options' size is not a positive number, or their
-    /// <see cref="WindowOptions.SupportedLocales"/> hold a <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">The options' size is not a positive number, their
+    /// <see cref="WindowOptions.SupportedLocales"/> hold a <see langword="null"/>, or their <see cref="WindowOptions.TitleBar"/> is
+    /// none of the values of <see cref="TitleBarKind"/>.</exception>
     public static int Run(Func<Element> root, WindowOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(root);
@@ -94,8 +95,8 @@ public static class XylemApp
     /// <param name="options">The window.</param>
     /// <param name="show"><see langword="true"/> to show the window after its first frame; the tests keep it hidden.</param>
     /// <returns>The window core, which owns the window; the caller disposes it.</returns>
-    /// <exception cref="ArgumentException">The options' size is not a positive number, or their supported locales hold a
-    /// <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException">The options' size is not a positive number, their supported locales hold a
+    /// <see langword="null"/>, or their title bar is none of the values of <see cref="TitleBarKind"/>.</exception>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or the window, its renderer, or the root
     /// function failed.</exception>
     internal static WindowCore OpenWindow(IPlatformApp app, TextContext text, Func<Element> root, WindowOptions options, bool show)
@@ -109,13 +110,18 @@ public static class XylemApp
             throw new ArgumentException("The window's width and height are finite numbers above 0.", nameof(options));
         }
 
+        if (options.TitleBar is not (TitleBarKind.System or TitleBarKind.Custom))
+        {
+            throw new ArgumentException("The window's title bar is neither the OS's nor the tree's.", nameof(options));
+        }
+
         WindowLocale.VerifySupported(options.SupportedLocales, nameof(options));
 
         UiThread.VerifyAccess();
         var core = new WindowCore(text, app.Settings, app.Clipboard, options.SupportedLocales, options.ResolveLocale);
         try
         {
-            IPlatformWindow window = app.OpenWindow(core, options.Title, options.Width, options.Height, TitleBarKind.System);
+            IPlatformWindow window = app.OpenWindow(core, options.Title, options.Width, options.Height, options.TitleBar);
             GlyphAtlas atlas;
             try
             {

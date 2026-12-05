@@ -73,7 +73,7 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
         TitleBar = titleBar;
         try
         {
-            Window = new Win32Window(title, (int)MathF.Ceiling(width), (int)MathF.Ceiling(height));
+            Window = new Win32Window(title, (int)MathF.Ceiling(width), (int)MathF.Ceiling(height), titleBar);
             Window.SettingsMessageReceived = settings.ReadAgain;
 
             // The settings were read when the app was made; a message that came before the window existed reached no window.
@@ -158,6 +158,11 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
         Window.TextInputReceived = input.Handle;
         Window.ActivationChanged = _core.SetActive;
         Window.MaximizedChanged = _core.SetMaximized;
+
+        // A window whose tree draws its title bar answers the OS's hit test with the tree's marks, and the input over its buttons
+        // passes a modal popup's backdrop (design §6.0.2, "当たり判定", "クライアント領域でない所の入力").
+        Window.WindowControlHitTest = _core.HitTestWindowControl;
+        Window.WindowControlInputReceived = input.HandleWindowControlInput;
 
         // No frames while the window is hidden or minimized (design §2.11); the core gave the frames the value now.
         Window.VisibilityChanged = frames.SetVisible;
@@ -248,6 +253,8 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
             Window.TextInputReceived = null;
             Window.ActivationChanged = null;
             Window.MaximizedChanged = null;
+            Window.WindowControlHitTest = null;
+            Window.WindowControlInputReceived = null;
             Window.VisibilityChanged = null;
             Window.GestureFrameNeeded = null;
 

@@ -1558,7 +1558,9 @@ internal sealed partial class WindowInput
             NodeHandle hit = popup.List.HitTest(input.X, input.Y);
             if (!hit.IsNone)
             {
-                return hit;
+                // A window control's input passes a modal popup's backdrop to the window's title bar (design §6.0.2, decided in PR
+                // #1012's question 25): the backdrop is the popup's root itself.
+                return _nonClient && popup.Options.IsModal && hit == popup.Root ? default : hit;
             }
         }
 

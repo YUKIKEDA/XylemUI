@@ -108,19 +108,14 @@ internal sealed class Win32PlatformApp : IPlatformApp
     /// <inheritdoc />
     /// <remarks>
     /// The loop's scheduler holds one frame clock, which a second window would take from the first (design §6.0, "The frame clock
-    /// and the scheduler"), so a window counts as open until it is disposed, when it gives the clock back. The host draws the OS's
-    /// title bar only: the title bar the tree draws (<see cref="TitleBarKind.Custom"/>) comes with the second implementation PR of
-    /// row TB1, which answers the OS's hit test with the tree's marks (design §6.0.2, "実装の PR").
+    /// and the scheduler"), so a window counts as open until it is disposed, when it gives the clock back. A window whose tree draws
+    /// its title bar (<see cref="TitleBarKind.Custom"/>) keeps its style, has no top edge, and answers the OS's hit test with the
+    /// tree's window control areas (design §6.0.2).
     /// </remarks>
     [UiThreadOnly]
     public IPlatformWindow OpenWindow(WindowCore core, string title, float width, float height, TitleBarKind titleBar)
     {
         UiThread.VerifyAccess();
-        if (titleBar != TitleBarKind.System)
-        {
-            throw new ArgumentOutOfRangeException(nameof(titleBar), titleBar, "The Windows host draws only the OS's title bar.");
-        }
-
         if (_window is not null)
         {
             throw new InvalidOperationException("A window of the app is open: a second window comes with row MW1 (design §6.0).");
