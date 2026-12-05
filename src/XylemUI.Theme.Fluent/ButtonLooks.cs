@@ -133,12 +133,15 @@ internal sealed class ButtonLooks
                 break;
             case null:
                 // The hyperlink button (question 2 of row B1's fifth PR): WinUI's and Avalonia's shape, the button's padding with a
-                // transparent background that the subtle hover fills, and the link's text colors; no underline.
-                (Background, Border, Foreground) = (c.ColorTransparentBackground, transparentStroke, c.ColorBrandForegroundLink);
+                // transparent background that the subtle hover fills, and the link's text colors; no underline, and no border in any
+                // theme: WinUI's HyperlinkButtonBorderBrush is transparent in each of its themes, high contrast too
+                // (HyperlinkButton_themeresources.xaml), where colorTransparentStroke would draw WindowText around the link.
+                Color clear = c.ColorTransparentBackground;
+                (Background, Border, Foreground) = (clear, clear, c.ColorBrandForegroundLink);
                 Hovered = new PaintStyle { Background = c.ColorSubtleBackgroundHover, Foreground = c.ColorBrandForegroundLinkHover };
                 Pressed = new PaintStyle { Background = c.ColorSubtleBackgroundPressed, Foreground = c.ColorBrandForegroundLinkPressed };
                 Checked = Open = default;
-                Disabled = Disabled with { Background = c.ColorTransparentBackground, BorderPaint = transparentStroke };
+                Disabled = Disabled with { Background = clear, BorderPaint = clear };
                 break;
             default:
                 (Background, Border, Foreground) = (c.ColorNeutralBackground1, c.ColorNeutralStroke1, c.ColorNeutralForeground1);
@@ -158,9 +161,20 @@ internal sealed class ButtonLooks
                 break;
         }
 
-        if (theme.Variant == ThemeVariant.HighContrast && appearance is not null)
+        if (theme.Variant == ThemeVariant.HighContrast)
         {
-            HighContrast(c, appearance.Value);
+            if (appearance is { } one)
+            {
+                HighContrast(c, one);
+            }
+            else
+            {
+                // The hyperlink button's: WinUI's high-contrast HyperlinkButton keeps a transparent background when hovered and
+                // pressed (HyperlinkButton_themeresources.xaml), and Fluent's link keeps LinkText; the subtle hover's Highlight would
+                // lie under the link's color.
+                Hovered = new PaintStyle { Background = c.ColorTransparentBackground, Foreground = c.ColorBrandForegroundLinkHover };
+                Pressed = new PaintStyle { Background = c.ColorTransparentBackground, Foreground = c.ColorBrandForegroundLinkPressed };
+            }
         }
     }
 
@@ -186,7 +200,7 @@ internal sealed class ButtonLooks
     public PaintStyle Checked { get; private set; }
 
     /// <summary>Gets what the open state lays over the look of a drop-down button.</summary>
-    public PaintStyle Open { get; }
+    public PaintStyle Open { get; private set; }
 
     /// <summary>Gets what the disabled state lays over the look.</summary>
     public PaintStyle Disabled { get; private set; }
@@ -235,33 +249,23 @@ internal sealed class ButtonLooks
         Color highlightText = c.ColorNeutralForeground1Hover;
         Color gray = c.ColorNeutralForegroundDisabled;
 
-        // The base's hover and press (lines 83 to 101), which the secondary button keeps whole; the outline, subtle, and transparent
-        // buttons keep their backgrounds, and the subtle and transparent ones their transparent borders (lines 225 to 240, 271 to
-        // 280); the primary button's are its own (lines 168 to 185).
+        // The base's hover and press (lines 83 to 101): HighlightText under a border and text of Highlight, with forcedColorAdjust
+        // none. Every appearance keeps them: the media query's rules come after the appearances' own, so they win over the outline's
+        // and the subtle one's backgrounds and borders, and the transparent one sets only its background (lines 271 to 280), which
+        // is taken here as the base's too, so that a checked transparent button's Highlight does not show under the hover's text of
+        // Highlight. WinUI's high-contrast Button and SubtleButton take the same pair: SystemColorHighlightTextColor under
+        // SystemColorHighlightColor (Button_themeresources.xaml). The primary button's are its own (lines 168 to 185), the same.
         var hovered = new PaintStyle
         {
             Background = highlightText,
             BorderPaint = highlight,
             Foreground = highlight,
         };
-        switch (appearance)
+        (Hovered, Pressed) = (hovered, hovered);
+        if (appearance == ButtonAppearance.Primary)
         {
-            case ButtonAppearance.Primary:
-                (Background, Border, Foreground) = (highlight, highlightText, highlightText);
-                (Hovered, Pressed) = (hovered, hovered);
-                Divider = highlightText;
-                break;
-            case ButtonAppearance.Outline:
-                Hovered = Hovered with { BorderPaint = highlight, Foreground = highlight };
-                Pressed = Pressed with { BorderPaint = highlight, Foreground = highlight };
-                break;
-            case ButtonAppearance.Subtle or ButtonAppearance.Transparent:
-                Hovered = Hovered with { Foreground = highlight };
-                Pressed = Pressed with { Foreground = highlight };
-                break;
-            default:
-                (Hovered, Pressed) = (hovered, hovered);
-                break;
+            (Background, Border, Foreground) = (highlight, highlightText, highlightText);
+            Divider = highlightText;
         }
 
         // A checked toggle button's (useToggleButtonStyles.styles.ts, highContrast): the highlight with its text.
@@ -271,6 +275,11 @@ internal sealed class ButtonLooks
             BorderPaint = highlight,
             Foreground = highlightText,
         };
+
+        // An open drop-down button's: the expanded looks take the selected tokens, which are Highlight and HighlightText here
+        // (colorNeutralBackground1Selected and colorNeutralForeground1Selected), as a pair, so that the outline's, which sets the
+        // text alone, does not draw HighlightText on the transparent background.
+        Open = Checked;
 
         // The disabled button's (lines 371 to 406): gray text and border on the button's face.
         Disabled = new PaintStyle

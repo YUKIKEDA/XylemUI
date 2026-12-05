@@ -254,8 +254,8 @@ public static partial class Fluent
 
     /// <summary>
     /// Makes a button that acts when held (<see cref="Primitive.HoldButton(Element, Action, Signal{double}?, HoldButtonOptions?)"/>)
-    /// with the look of <see cref="Button"/> and the progress drawn inside its border from the left in the brand's background, by a
-    /// draw function that changes no layout.
+    /// with the look of <see cref="Button"/> and the progress drawn as Fluent's progress bar, 2 high along the bottom inside its
+    /// border, from the left in the brand's background, under no part of the content, by a draw function that changes no layout.
     /// </summary>
     /// <param name="content">The content: a node of the current tree with no parent.</param>
     /// <param name="onActivated">What the button runs once held long enough.</param>
@@ -291,11 +291,11 @@ public static partial class Fluent
         Element button = Primitive.HoldButton(row, onActivated, held, options);
         ButtonDress.Dress(theme, button, row, appearance, style, size, shape, ButtonKind.Content);
 
-        // The band reads the progress when the window draws. A node is drawn again when its draw function changes, so the effect
+        // The bar reads the progress when the window draws. A node is drawn again when its draw function changes, so the effect
         // swaps between two functions made once: a frame of the hold allocates nothing.
-        var band = new HoldBand(theme, held, style, shape);
-        DrawFunc one = band.Draw;
-        DrawFunc other = band.DrawAgain;
+        var bar = new HoldBar(theme, held, style, shape);
+        DrawFunc one = bar.Draw;
+        DrawFunc other = bar.DrawAgain;
         bool flip = false;
         _ = Effect.Create(() =>
         {
@@ -623,10 +623,16 @@ public static partial class Fluent
     private static Element Centered(params ReadOnlySpan<Element> content) =>
         Elements.Row(content).JustifyContent(JustifyContent.Center).AlignItems(AlignItems.Center).HeightFraction(1);
 
-    // The band of a hold button's progress: the brand's background from the left inside the border, square on its right end until
-    // it is full. Two methods draw the same, so that the effect can swap the node's draw function to draw it again.
-    private sealed class HoldBand(IReadOnlySignal<FluentTheme> theme, Signal<double> held, ButtonStyle? style, ButtonShape shape)
+    // The bar of a hold button's progress (PR #1072's review, B2): Fluent's progress bar of medium thickness, 2 high, along the
+    // bottom inside the border, from the left, its ends round. Every size's padding below (3, 5, 8) is taller than it, so it lies
+    // under no label or icon: a band over the whole face, as before, drew the label on the brand's color (2.6:1 in light, 1.3:1 in
+    // high contrast). It keeps clear of the button's rounded corners. Two methods draw the same, so that the effect can swap the
+    // node's draw function to draw it again.
+    private sealed class HoldBar(IReadOnlySignal<FluentTheme> theme, Signal<double> held, ButtonStyle? style, ButtonShape shape)
     {
+        // Fluent's progress bar's medium thickness (useProgressBarStyles.styles.ts, barThicknessValues.medium).
+        private const float Thickness = 2;
+
         public void Draw(DrawingContext context, Rect box) => Fill(context, box);
 
         public void DrawAgain(DrawingContext context, Rect box) => Fill(context, box);
@@ -641,17 +647,19 @@ public static partial class Fluent
 
             FluentTheme current = theme.Get();
             float stroke = current.Sizes.StrokeWidths.StrokeWidthThin;
+            float inner = Math.Max(0, box.Height - (2 * stroke));
             float radius = Math.Max(0, (style?.Radius ?? ButtonDress.RadiusOf(current, shape)) - stroke);
-            float width = (float)(Math.Max(0, box.Width - (2 * stroke)) * value);
-            float height = Math.Max(0, box.Height - (2 * stroke));
-            CornerRadii corners = value >= 1 ? new CornerRadii(radius) : new CornerRadii(radius, 0, 0, radius);
+            float inset = Math.Min(radius, inner / 2);
+            float track = Math.Max(0, box.Width - (2 * (stroke + inset)));
+            float width = (float)(track * value);
+            float bottom = box.Y + box.Height - stroke - Thickness;
 
-            // In high contrast the brand's background is the OS's ButtonFace, the button's own face, so the band takes Highlight
+            // In high contrast the brand's background is the OS's ButtonFace, the button's own face, so the bar takes Highlight
             // (colorBrandBackgroundHover there), as the bar of Fluent v9's progress bar does in forced colors
             // (useProgressBarStyles.styles.ts lines 55 and 56).
             FluentColors c = current.Colors;
             Color fill = current.Variant == ThemeVariant.HighContrast ? c.ColorBrandBackgroundHover : c.ColorBrandBackground;
-            context.FillRect(box.X + stroke, box.Y + stroke, width, height, fill, corners);
+            context.FillRect(box.X + stroke + inset, bottom, width, Thickness, fill, new CornerRadii(Thickness / 2));
         }
     }
 }

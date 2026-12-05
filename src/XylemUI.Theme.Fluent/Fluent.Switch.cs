@@ -52,46 +52,71 @@ public static partial class Fluent
         Element place = Elements.Box(track);
         Element row = Elements.Row(place, label).AlignItems(AlignItems.Center);
         Element root = Primitive.Switch(row, isOn, onClick);
-        _ = Effect.Create(() => DressSwitch(theme.Get(), isOn.Get(), root, (place, track, row, label), style));
+        var dress = new SwitchDress(root, place, track, row, label, style);
+        _ = Effect.Create(() => dress.Apply(theme.Get(), isOn.Get()));
         return root;
     }
 
     // Writes the switch's look (useSwitchStyles.styles.ts): the track's margin spacingVerticalS and spacingHorizontalS, the label's
     // padding spacingVerticalS and spacingHorizontalS with spacingHorizontalXS on its left, its text Body1, and the colors of the
-    // track for the value; the focus ring goes around the whole switch, as Fluent's outline on focus-within.
-    private static void DressSwitch(
-        FluentTheme theme,
-        bool on,
-        Element root,
-        (Element Place, Element Track, Element Row, Element Label) parts,
-        ButtonStyle? style
-    )
+    // track for the value; the focus ring goes around the whole switch, as Fluent's outline on focus-within. The colors are written
+    // at each run, which allocates nothing; the layout's values only when they change, as ButtonDress does: the padding and the
+    // border's width go through a setter that takes a closure, and a change of the colors alone then lays nothing out (PR #1072's
+    // review, O1). A turn of the value writes the thumb's place, a layout value that changes with it.
+    private sealed class SwitchDress(Element root, Element place, Element track, Element row, Element label, ButtonStyle? style)
     {
-        (Element place, Element track, Element row, Element label) = parts;
-        FluentColors c = theme.Colors;
-        FluentSpacing spacing = theme.Spacing;
-        float stroke = theme.Sizes.StrokeWidths.StrokeWidthThin;
-        FluentTextStyle text = theme.Typography.Body1;
-        _ = row.FontWeight(text.Weight).FontSize(text.FontSize).LineHeight(text.LineHeight);
-        _ = place.Padding(spacing.SpacingHorizontalS, spacing.SpacingVerticalS);
-        _ = label.Padding(spacing.SpacingHorizontalXS, spacing.SpacingVerticalS, spacing.SpacingHorizontalS, spacing.SpacingVerticalS);
-        _ = root.Foreground(c.ColorNeutralForeground1)
-            .CornerRadius(theme.Radii.BorderRadiusMedium)
-            .FocusVisible(new PaintStyle { InnerRing = new InnerRing(c.ColorStrokeFocus2, stroke * 2) })
-            .Disabled(new PaintStyle { Foreground = c.ColorNeutralForegroundDisabled });
+        private bool _laid;
+        private bool _laidOn;
+        private float _laidX;
+        private float _laidY;
+        private float _laidXs;
+        private float _laidStroke;
 
-        SwitchLooks looks = SwitchLooks.Of(theme, on);
-        Paint background = (on ? style?.Checked?.Background : style?.Background) ?? looks.Background;
-        Paint border = (on ? style?.Checked?.BorderPaint : style?.Border) ?? looks.Border;
-        _ = track
-            .JustifyContent(on ? JustifyContent.FlexEnd : JustifyContent.FlexStart)
-            .Background(background)
-            .Border(stroke, border)
-            .CornerRadius(theme.Radii.BorderRadiusCircular)
-            .Foreground(style?.IconColor ?? looks.Thumb)
-            .Hovered(style?.Hovered ?? looks.Hovered)
-            .Pressed(style?.Pressed ?? looks.Pressed)
-            .Disabled(style?.Disabled ?? looks.Disabled);
+        public void Apply(FluentTheme theme, bool on)
+        {
+            FluentColors c = theme.Colors;
+            FluentSpacing spacing = theme.Spacing;
+            float stroke = theme.Sizes.StrokeWidths.StrokeWidthThin;
+            FluentTextStyle text = theme.Typography.Body1;
+            _ = row.FontWeight(text.Weight).FontSize(text.FontSize).LineHeight(text.LineHeight);
+            _ = root.Foreground(c.ColorNeutralForeground1)
+                .CornerRadius(theme.Radii.BorderRadiusMedium)
+                .FocusVisible(new PaintStyle { InnerRing = new InnerRing(c.ColorStrokeFocus2, stroke * 2) })
+                .Disabled(new PaintStyle { Foreground = c.ColorNeutralForegroundDisabled });
+
+            SwitchLooks looks = SwitchLooks.Of(theme, on);
+            Paint background = (on ? style?.Checked?.Background : style?.Background) ?? looks.Background;
+            Paint border = (on ? style?.Checked?.BorderPaint : style?.Border) ?? looks.Border;
+            _ = track
+                .Background(background)
+                .BorderPaint(border)
+                .CornerRadius(theme.Radii.BorderRadiusCircular)
+                .Foreground(style?.IconColor ?? looks.Thumb)
+                .Hovered(style?.Hovered ?? looks.Hovered)
+                .Pressed(style?.Pressed ?? looks.Pressed)
+                .Disabled(style?.Disabled ?? looks.Disabled);
+
+            float x = spacing.SpacingHorizontalS;
+            float y = spacing.SpacingVerticalS;
+            float xs = spacing.SpacingHorizontalXS;
+            if (!_laid || _laidX != x || _laidY != y || _laidXs != xs)
+            {
+                _ = place.Padding(x, y);
+                _ = label.Padding(xs, y, x, y);
+            }
+
+            if (!_laid || _laidStroke != stroke)
+            {
+                _ = track.Border(stroke, border);
+            }
+
+            if (!_laid || _laidOn != on)
+            {
+                _ = track.JustifyContent(on ? JustifyContent.FlexEnd : JustifyContent.FlexStart);
+            }
+
+            (_laid, _laidOn, _laidX, _laidY, _laidXs, _laidStroke) = (true, on, x, y, xs, stroke);
+        }
     }
 
     // The colors of a switch's track for its value (useSwitchStyles.styles.ts): off, a border and a thumb of

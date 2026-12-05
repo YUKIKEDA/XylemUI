@@ -324,20 +324,20 @@ public sealed class FluentButtonsTests
     ///   transparent toggle button.
     ///
     /// Steps:
-    /// - Pump; read each button's hovered and pressed border and text, its checked look, and its disabled look.
+    /// - Pump; read each button's hovered, pressed, checked, open, and disabled looks.
     ///
     /// Expected:
-    /// - Outline: hovered and pressed with a border and text of Highlight. Subtle and transparent: hovered and pressed text of
-    ///   Highlight, their borders colorTransparentStroke, which is WindowText in high contrast (highContrastColor.ts).
-    /// - Each: checked a background and border of Highlight with text of HighlightText; disabled ButtonFace under a border and
-    ///   text of GrayText.
+    /// - Each: hovered and pressed HighlightText under a border and text of Highlight, the base's forced colors, which the
+    ///   appearances' own backgrounds do not win over (useButtonStyles.styles.ts lines 83 to 101; WinUI's high-contrast
+    ///   SubtleButton the same); before PR #1072's review they kept the background of Highlight under the text of Highlight.
+    /// - Each: checked and open a background and border of Highlight with text of HighlightText; disabled ButtonFace under a
+    ///   border and text of GrayText.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
     public async Task Button_HighContrast_TakesTheForcedColors()
     {
         HighContrastColors hc = DarkContrast;
-        Color clearStroke = hc.WindowText;
         var buttons = new Element[3];
         await using HeadlessApp app = await HeadlessApp.StartAsync(
             () =>
@@ -362,10 +362,19 @@ public sealed class FluentButtonsTests
             Foreground = hc.GrayText,
         };
 
-        Assert.Equal((hc.Highlight, hc.Highlight, hc.Highlight, hc.Highlight), Pressing(app, buttons[0]));
-        Assert.Equal((clearStroke, hc.Highlight, clearStroke, hc.Highlight), Pressing(app, buttons[1]));
-        Assert.Equal((clearStroke, hc.Highlight, clearStroke, hc.Highlight), Pressing(app, buttons[2]));
+        var hoveredLook = new PaintStyle
+        {
+            Background = hc.HighlightText,
+            BorderPaint = hc.Highlight,
+            Foreground = hc.Highlight,
+        };
+
+        Assert.All(buttons, b => Assert.Equal((hoveredLook, hoveredLook), (Visual(app, b).States!.Hovered, Visual(app, b).States!.Pressed)));
         Assert.All(buttons, b => Assert.Equal(checkedLook, Visual(app, b).States!.Rare!.Checked));
+        FluentTheme theme = FluentTheme.Create(ThemeVariant.HighContrast, Density.Standard, null, hc);
+        Assert.All([ButtonAppearance.Outline, ButtonAppearance.Subtle, ButtonAppearance.Transparent], a =>
+            Assert.Equal(checkedLook, ButtonLooks.Of(theme, a).Open)
+        );
         Assert.All(buttons, b => Assert.Equal(disabledLook, Visual(app, b).States!.Disabled));
     }
 
@@ -578,6 +587,66 @@ public sealed class FluentButtonsTests
     }
 
     /// <summary>
+    /// A switch's effect, run again by a change of the colors, writes the colors and allocates nothing, and lays nothing out; a
+    /// theme whose spacing differs lays it out again (PR #1072's review, O1).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app that asks for the light theme from a signal, of a switch on, settled; the light and the dark theme made
+    ///   before.
+    ///
+    /// Steps:
+    /// - Set the dark theme; read whether a layout is queued; pump; set the light theme; pump; then, under
+    ///   <c>PerformanceAssert.DoesNotAllocate</c>, 50 runs: set the dark theme and pump, set the light theme and pump. Set the
+    ///   dark theme with spacingHorizontalS 20; read whether a layout is queued; pump; read the switch's width.
+    ///
+    /// Expected:
+    /// - No layout queued at the change of the colors; 0 bytes in every window; a layout queued at the change of the spacing, and
+    ///   the switch 36 wider (12 more on each side of the track, and 12 more on the label's right).
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Switch_ColorChange_AllocatesNothing_AndLaysNothingOut()
+    {
+        FluentTheme light = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null);
+        FluentTheme dark = FluentTheme.Create(ThemeVariant.Dark, Density.Standard, null);
+        FluentTheme wider = dark with { Spacing = dark.Spacing with { SpacingHorizontalS = 20 } };
+        Signal<FluentTheme> window = Signal.Create(light);
+        Element toggle = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                FluentTheme.RequestForWindow(window);
+                return Row(toggle = Fluent.Switch(Elements.Text("Wi-Fi"), Signal.Create(true)));
+            },
+            Options(Light)
+        );
+        _ = app.PumpAndSettle();
+        float before = app.Tree.GetRect(toggle.Node).Width;
+
+        window.Set(dark);
+        bool colorLayout = app.Tree.LayoutRoots.Count > 0;
+        _ = app.PumpAndSettle();
+        window.Set(light);
+        _ = app.PumpAndSettle();
+        _ = PerformanceAssert.DoesNotAllocate(50, _ =>
+        {
+            window.Set(dark);
+            _ = app.PumpAndSettle();
+            window.Set(light);
+            _ = app.PumpAndSettle();
+        });
+        window.Set(wider);
+        bool spacingLayout = app.Tree.LayoutRoots.Count > 0;
+        _ = app.PumpAndSettle();
+        float after = app.Tree.GetRect(toggle.Node).Width;
+
+        Assert.False(colorLayout);
+        Assert.True(spacingLayout);
+        Assert.Equal(before + 36, after);
+    }
+
+    /// <summary>
     /// A hyperlink button has the button's padding, a transparent background that the subtle hover fills, and the link's colors.
     /// </summary>
     /// <remarks>
@@ -737,7 +806,7 @@ public sealed class FluentButtonsTests
     }
 
     /// <summary>
-    /// The frames of a held Fluent hold button, which draw its band, allocate nothing (design §13.1, "測ること" 3).
+    /// The frames of a held Fluent hold button, which draw its bar, allocate nothing (design §13.1, "測ること" 3).
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -782,6 +851,96 @@ public sealed class FluentButtonsTests
 
         Assert.Equal(runs, presented);
         Assert.InRange(reached, double.Epsilon, 0.99);
+    }
+
+    /// <summary>
+    /// A hold button's progress is Fluent's progress bar, 2 high along the bottom inside the border, in each size under no part of
+    /// the content: its label keeps its own colors on the button's face (PR #1072's review, B2).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light or high contrast, of a column of three hold buttons of the text "Save", small, medium, and large,
+    ///   their progress at 0.5.
+    ///
+    /// Steps:
+    /// - Pump; for each, run its draw function on the button's box at the origin into a display list and read what it drew; read
+    ///   the bottom of the content's row in the button.
+    ///
+    /// Expected:
+    /// - One rectangle each, 2 high, its bottom 1 above the button's (inside the border), its top at or below the content's
+    ///   bottom, its left 1 + the inner radius 3 from the button's, half the width between the two insets, of
+    ///   colorBrandBackground (light) or Highlight (high contrast).
+    /// </remarks>
+    /// <param name="variant">The variant.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(ThemeVariant.Light)]
+    [InlineData(ThemeVariant.HighContrast)]
+    public async Task HoldButton_Progress_IsABarUnderTheContent(ThemeVariant variant)
+    {
+        SystemAppearance appearance = variant == ThemeVariant.Light ? Light : HighContrast;
+        FluentColors c =
+            variant == ThemeVariant.Light
+                ? FluentTheme.Create(ThemeVariant.Light, Density.Standard, null).Colors
+                : FluentTheme.Create(ThemeVariant.HighContrast, Density.Standard, null, DarkContrast).Colors;
+        Color fill = variant == ThemeVariant.Light ? c.ColorBrandBackground : DarkContrast.Highlight;
+        ButtonSize[] sizes = [ButtonSize.Small, ButtonSize.Medium, ButtonSize.Large];
+        var buttons = new Element[sizes.Length];
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                for (int i = 0; i < sizes.Length; i++)
+                {
+                    buttons[i] = Fluent.HoldButton(Elements.Text("Save"), () => { }, Signal.Create(0.5), size: sizes[i]);
+                }
+
+                return Column(buttons);
+            },
+            Options(appearance)
+        );
+        _ = app.PumpAndSettle();
+
+        foreach (Element button in buttons)
+        {
+            Rect box = app.Tree.GetRect(button.Node);
+            Rect row = app.Tree.GetRect(app.Tree.Nodes.GetRef(button.Node).FirstChild);
+            var list = new DisplayList();
+            list.Reset(1);
+            Visual(app, button).Draw!(new DrawingContext(list, button.Node), new Rect(0, 0, box.Width, box.Height));
+            List<(float X, float Y, float Width, float Height, Color Color)> drawn = Drawn(list);
+
+            var bar = Assert.Single(drawn);
+            Assert.Equal((2f, box.Height - 1), (bar.Height, bar.Y + bar.Height));
+            Assert.InRange(bar.Y, row.Y + row.Height, float.MaxValue);
+            Assert.Equal(4f, bar.X);
+            Assert.Equal((box.Width - 8) / 2, bar.Width, 0.01f);
+            Assert.Equal(fill, bar.Color);
+        }
+    }
+
+    // The rectangles a draw function drew, as filled rectangles or shapes.
+    private static List<(float X, float Y, float Width, float Height, Color Color)> Drawn(DisplayList list)
+    {
+        var drawn = new List<(float, float, float, float, Color)>();
+        DisplayListReader reader = list.GetReader();
+        while (reader.TryNext(out CommandTag tag))
+        {
+            switch (tag)
+            {
+                case CommandTag.FillRect:
+                    FillRectCommand rect = reader.ReadFillRect();
+                    drawn.Add((rect.X, rect.Y, rect.Width, rect.Height, rect.Color));
+                    break;
+                case CommandTag.Shape:
+                    ShapeCommand shape = reader.ReadShape();
+                    drawn.Add((shape.X, shape.Y, shape.Width, shape.Height, shape.Fill));
+                    break;
+                default:
+                    throw new InvalidOperationException($"The test reads no {tag}.");
+            }
+        }
+
+        return drawn;
     }
 
     /// <summary>
@@ -903,15 +1062,6 @@ public sealed class FluentButtonsTests
             checkedLook.BorderPaint?.Color,
             checkedLook.Foreground,
         ];
-    }
-
-    // A button's hovered border and text, then its pressed border and text.
-    private static (Color? HoveredBorder, Color? HoveredText, Color? PressedBorder, Color? PressedText) Pressing(HeadlessApp app, Element button)
-    {
-        PseudoStyles states = Visual(app, button).States!;
-        PaintStyle hovered = states.Hovered!.Value;
-        PaintStyle pressed = states.Pressed!.Value;
-        return (hovered.BorderPaint?.Color, hovered.Foreground, pressed.BorderPaint?.Color, pressed.Foreground);
     }
 
     // A switch's track: its size, the thumb's place in the content box and its size, the background, the border, and the thumb's
