@@ -7,6 +7,7 @@ namespace XylemUI.Desktop.Tests;
 
 // What opens a URI in a headless app (row PL2, design §6.0, "URI を開く口"): the hyperlink button and the link in a text that open
 // one, the launcher the window provides at its root, and the headless launcher, which records and opens nothing.
+// A text with a link sits in a row, so that its box is its line and a click at the box's center falls on the link.
 public sealed class UriLaunchTests
 {
     private static readonly Uri Docs = new("https://example.com/docs");
@@ -165,27 +166,27 @@ public sealed class UriLaunchTests
         Element first = default;
         Element second = default;
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
-            Column(
-                first = Text(
-                    (ref w) =>
+        {
+            first = Elements.Text(
+                (ref w) =>
+                {
+                    using (w.Link(Docs, click))
                     {
-                        using (w.Link(Docs, click))
-                        {
-                            w.Write("Read the docs".AsSpan());
-                        }
+                        w.Write("Read the docs".AsSpan());
                     }
-                ),
-                second = Text(
-                    (ref w) =>
+                }
+            );
+            second = Elements.Text(
+                (ref w) =>
+                {
+                    using (w.Link(other))
                     {
-                        using (w.Link(other))
-                        {
-                            w.Write("Other".AsSpan());
-                        }
+                        w.Write("Other".AsSpan());
                     }
-                )
-            )
-        );
+                }
+            );
+            return Column(Row(first), Row(second));
+        });
         running = app;
         _ = app.PumpAndSettle();
 
@@ -200,6 +201,58 @@ public sealed class UriLaunchTests
         Assert.Equal([Docs, other], app.Launcher.Launched);
         Assert.Equal((SemanticsRole.Hyperlink, "Read the docs", "https://example.com/docs"), (firstLink.Role, firstLink.Name, firstLink.Url));
         Assert.Equal("https://example.com/other", secondLink.Url);
+    }
+
+    /// <summary>
+    /// A link in a text whose click throws opens nothing, and the exception goes to the handler of unhandled exceptions (design §4.8,
+    /// "URI を開くリンク").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A text that is one link to <see cref="Docs"/> whose click throws. The handler of unhandled exceptions records, and is put
+    ///   back after.
+    ///
+    /// Steps:
+    /// - Click the text.
+    ///
+    /// Expected:
+    /// - The launcher has nothing; the handler received the click's exception.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task TextLink_ClickThatThrows_OpensNothing()
+    {
+        var boom = new InvalidOperationException("boom");
+        PointerHandler click = (in PointerEvent e) => throw boom;
+        Element text = default;
+        var reported = new List<Exception>();
+        Action<Exception> previous = ReactiveRuntime.UnhandledExceptionHandler;
+        ReactiveRuntime.UnhandledExceptionHandler = reported.Add;
+        try
+        {
+            await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+                Column(Row(text = Elements.Text(
+                    (ref w) =>
+                    {
+                        using (w.Link(Docs, click))
+                        {
+                            w.Write("Docs".AsSpan());
+                        }
+                    }
+                )))
+            );
+            _ = app.PumpAndSettle();
+
+            app.Pointer.Click(text);
+            _ = app.PumpAndSettle();
+
+            Assert.Empty(app.Launcher.Launched);
+            Assert.Same(boom, Assert.Single(reported));
+        }
+        finally
+        {
+            ReactiveRuntime.UnhandledExceptionHandler = previous;
+        }
     }
 
     /// <summary>
@@ -224,7 +277,7 @@ public sealed class UriLaunchTests
         var uri = Signal.Create(Docs);
         Element text = default;
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
-            text = Text(
+            Column(Row(text = Elements.Text(
                 (ref w) =>
                 {
                     using (w.Link(uri.Get()))
@@ -232,7 +285,7 @@ public sealed class UriLaunchTests
                         w.Write("Docs".AsSpan());
                     }
                 }
-            )
+            )))
         );
         _ = app.PumpAndSettle();
         _ = app.AccessibilityTree();
@@ -271,7 +324,7 @@ public sealed class UriLaunchTests
         PointerHandler click = (in PointerEvent e) => clicks++;
         Element text = default;
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
-            text = Text(
+            Column(Row(text = Elements.Text(
                 (ref w) =>
                 {
                     using (w.Link(file, click))
@@ -279,7 +332,7 @@ public sealed class UriLaunchTests
                         w.Write("Calculator".AsSpan());
                     }
                 }
-            )
+            )))
         );
         _ = app.PumpAndSettle();
 
@@ -327,7 +380,10 @@ public sealed class UriLaunchTests
 
         Assert.True(docs.IsCompletedSuccessfully && docs.Result);
         Assert.All(refused, task => Assert.False(!task.IsCompletedSuccessfully || task.Result));
-        _ = Assert.Throws<ArgumentNullException>(() => launcher.LaunchUriAsync(null!));
+        _ = Assert.Throws<ArgumentNullException>(() =>
+        {
+            _ = launcher.LaunchUriAsync(null!);
+        });
         Assert.Equal([Docs, mail], launcher.Launched);
     }
 }

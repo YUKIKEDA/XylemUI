@@ -67,8 +67,10 @@ internal sealed unsafe class Win32UriLauncher
     /// <returns>Whether the OS took it.</returns>
     internal static bool Open(string uri)
     {
-        fixed (char* file = uri)
-        fixed (char* verb = "open")
+        fixed (
+            char* file = uri,
+                verb = "open"
+        )
         {
             var info = new SHELLEXECUTEINFOW
             {

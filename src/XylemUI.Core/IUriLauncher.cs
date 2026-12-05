@@ -38,7 +38,7 @@ public static class UriLauncher
 
     /// <summary>
     /// Returns whether a URI may be given to the OS (design §6.0, "URI を開く口", question 4): an absolute URI whose scheme is not
-    /// <c>file</c>, compared without case. Every launcher, the host's and the headless one, asks it first.
+    /// <c>file</c> in any case (<see cref="Uri"/> keeps a scheme in small letters). Every launcher, the host's and the headless one, asks it first.
     /// </summary>
     /// <param name="uri">The URI.</param>
     /// <returns>Whether the URI may be given to the OS.</returns>
@@ -46,7 +46,7 @@ public static class UriLauncher
     /// ShellExecute opens a file's path and runs a program as well as a URI, so a <c>file</c> URI could run a program; WinUI's
     /// <c>NavigateUri</c> blocks the scheme for the same reason. Files and folders are opened through the launcher of row PL3.
     /// </remarks>
-    internal static bool Accepts(Uri uri) => uri.IsAbsoluteUri && !string.Equals(uri.Scheme, Uri.UriSchemeFile, StringComparison.OrdinalIgnoreCase);
+    internal static bool Accepts(Uri uri) => uri.IsAbsoluteUri && !uri.IsFile;
 
     /// <summary>
     /// Returns the text assistive technology reads as the URI a link opens: the absolute URI a launcher gives the OS, or, for a

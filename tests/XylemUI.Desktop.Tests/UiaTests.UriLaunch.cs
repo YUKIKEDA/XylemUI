@@ -18,7 +18,8 @@ public sealed unsafe partial class UiaTests
     ///   button "Docs" to "https://example.com/docs" and a text that is one link "Read more" to "https://example.com/more".
     ///
     /// Steps:
-    /// - On the client's thread, read the Value of "Docs" and of "Read more"; invoke each; run the loop until the host has two URIs.
+    /// - On the client's thread, find the Hyperlinks "Docs" and "Read more" (the text that holds the link has the same name); read the
+    ///   Value of each; invoke each; run the loop until the host has two URIs.
     ///
     /// Expected:
     /// - The values are "https://example.com/docs" and "https://example.com/more".
@@ -34,7 +35,7 @@ public sealed unsafe partial class UiaTests
                 () =>
                     Column(
                         HyperlinkButton("Docs", docs),
-                        Text(
+                        Elements.Text(
                             (ref w) =>
                             {
                                 using (w.Link(more))
@@ -53,8 +54,8 @@ public sealed unsafe partial class UiaTests
                 window,
                 root =>
                 {
-                    AutomationElement button = Named(root, "Docs");
-                    AutomationElement link = Named(root, "Read more");
+                    AutomationElement button = Hyperlink(root, "Docs");
+                    AutomationElement link = Hyperlink(root, "Read more");
                     values =
                     [
                         ((ValuePattern)button.GetCurrentPattern(ValuePattern.Pattern)).Current.Value,
@@ -69,4 +70,13 @@ public sealed unsafe partial class UiaTests
             Assert.Equal(["https://example.com/docs", "https://example.com/more"], values);
             Assert.Equal([docs, more], window.Host.Launched);
         });
+
+    private static AutomationElement Hyperlink(AutomationElement root, string name) =>
+        root.FindFirst(
+            TreeScope.Descendants,
+            new AndCondition(
+                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Hyperlink),
+                new PropertyCondition(AutomationElement.NameProperty, name)
+            )
+        ) ?? throw new InvalidOperationException($"UIA found no Hyperlink named \"{name}\".");
 }

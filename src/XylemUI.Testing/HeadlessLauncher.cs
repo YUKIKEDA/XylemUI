@@ -14,7 +14,8 @@ public sealed class HeadlessLauncher : IUriLauncher
     public IReadOnlyList<Uri> Launched => _launched;
 
     /// <summary>
-    /// Gets or sets the value <see cref="LaunchUriAsync"/> returns for a URI it does not refuse; <see langword="true"/> at the start.
+    /// Gets or sets a value indicating whether <see cref="LaunchUriAsync"/> reports that the OS took a URI it does not refuse;
+    /// <see langword="true"/> at the start.
     /// </summary>
     public bool Result { get; set; } = true;
 

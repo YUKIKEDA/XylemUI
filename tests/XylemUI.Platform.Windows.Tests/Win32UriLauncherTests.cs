@@ -39,12 +39,20 @@ public sealed class Win32UriLauncherTests(UiThreadFixture ui)
                 app.LaunchUriAsync(new Uri("FILE:///C:/Windows/System32/calc.exe")),
             ];
             Exception? offThread = null;
-            var worker = new Thread(() => offThread = Record.Exception(() => app.LaunchUriAsync(new Uri("https://example.com"))));
+            var worker = new Thread(() =>
+                offThread = Record.Exception(() =>
+                {
+                    _ = app.LaunchUriAsync(new Uri("https://example.com"));
+                })
+            );
             worker.Start();
             worker.Join();
 
             Assert.All(refused, task => Assert.False(!task.IsCompletedSuccessfully || task.Result));
-            _ = Assert.Throws<ArgumentNullException>(() => app.LaunchUriAsync(null!));
+            _ = Assert.Throws<ArgumentNullException>(() =>
+            {
+                _ = app.LaunchUriAsync(null!);
+            });
             _ = Assert.IsType<InvalidOperationException>(offThread);
         });
 
@@ -124,8 +132,10 @@ public sealed class Win32UriLauncherTests(UiThreadFixture ui)
     {
         char* buffer = stackalloc char[1024];
         uint length = 1024;
-        fixed (char* name = scheme)
-        fixed (char* verb = "open")
+        fixed (
+            char* name = scheme,
+                verb = "open"
+        )
         {
             HRESULT result = AssocQueryStringW(ASSOCF.ASSOCF_IS_PROTOCOL, ASSOCSTR.ASSOCSTR_COMMAND, name, verb, buffer, &length);
             return result.SUCCEEDED ? new string(buffer) : null;
@@ -144,7 +154,7 @@ public sealed class Win32UriLauncherTests(UiThreadFixture ui)
             Command = $"\"{Path.Combine(Environment.SystemDirectory, "rundll32.exe")}\" kernel32.dll,GetCurrentProcessId";
             using RegistryKey key = Registry.CurrentUser.CreateSubKey(Classes + Name);
             key.SetValue(null, "URL:XylemUI test");
-            key.SetValue("URL Protocol", "");
+            key.SetValue("URL Protocol", string.Empty);
             using RegistryKey command = key.CreateSubKey(@"shell\open\command");
             command.SetValue(null, Command);
         }
