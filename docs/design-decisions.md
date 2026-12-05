@@ -777,6 +777,9 @@ Decision（PR #1038 の読み物の後、2026-12-05 にオーナーが決定。I
 Decision（PR #1061 の問い 1〜5、オーナーが決定。https://github.com/YUKIKEDA/XylemUI/pull/1061#issuecomment-7435407296 ）:
   DropDownButton と SplitButton のポップアップは外の押下をいつも取る。SplitButton と ToggleSplitButton は開く部分の中身 `arrow` を受ける。開く部分の説明 "Show menu" は行 LC4 の辞書（Issue #1058）が足す。アプリの `isOpen` の書き込みと支援技術の Expand で開いた時はフォーカスを動かさない。SegmentedButton の区画は Enter を受けない（設計書 §13.1「DropDownButton と SplitButton」と「キー」）。
 
+Decision（PR #1061 の 2 回目の問い 1・2、オーナーが決定。https://github.com/YUKIKEDA/XylemUI/pull/1061#issuecomment-7436323946 ）:
+  1 つだけ選ぶ SegmentedButton で、アプリが複数の値の集合を書いた時、選ばれた区画の押下はその区画だけの集合を書く。SplitButton と ToggleSplitButton のルートの名前は、主の部分を `LabelledBy` で指して取る。ToggleSplitButton の疑似状態 Checked は、ルートと 2 つの部分の 3 つに付ける（設計書 §13.1「ボタンの組」と「トグルの状態」）。
+
 Reason:
   動作を今受けられるかを、Flutter（`Action.isEnabled`、3.47.8 の `packages/flutter/lib/src/widgets/actions.dart` 267 行目）と Avalonia（`ICommand.CanExecute`、12.1.4 の `src/Avalonia.Controls/Button.cs` 205・371 行目が読む）は、どのパッケージの部品にも公開する。B1 の部品だけが内部の口を使うと、ほかのパッケージの部品は同じ部品を同じ費用で作れない。
 
@@ -806,6 +809,9 @@ Rejected:
   - 開く部分の説明を行 B1 で先に足す（組み込みの文言の辞書 `PrimitiveStrings` は行 LC4 が作り、開く部分は a11y の木から外しているので、今は読まれる所が無い。PR #1061 の問い 3）
   - アプリの `isOpen` の書き込みと支援技術の Expand で開いた時に、キーで開いた時と同じくポップアップの最初のノードへフォーカスを移す（アプリの書き込みは利用者のキーの操作ではなく、入力先が利用者の知らないうちに変わる。支援技術は Expand の後に自分でフォーカスを動かす。PR #1061 の問い 4）
   - SegmentedButton の区画で Enter を受ける（設計書のキーの表は Space だけを挙げ、行 B2a のラジオとチェックボックスも Enter を既定のボタンへ渡す。APG のラジオグループのキーの表にも Enter は無い。PR #1061 の問い 5）
+  - 1 つだけ選ぶ SegmentedButton で、アプリが書いた複数の値の集合の選ばれた区画の押下を、何もしないままにする（空を許さない設定では、利用者が押下で 1 つに戻せない。PR #1061 の 2 回目の問い 1）
+  - SplitButton のルートの名前を、名前のたたみで主の部分から取る（Core のたたみは役を持たない子孫だけを読み、主の部分は役 Button を持つので、主の部分の文字が入らない。UIA の「SplitButton Control Type」の木では、親の名前は主のボタンの文字と同じである。PR #1061 の 2 回目の問い 2）
+  - ToggleSplitButton の疑似状態 Checked を、主の部分だけに付ける（WinUI の ToggleSplitButton の Checked の見た目の状態と、Avalonia の Fluent の `:checked` は、2 つの部分の色をともに変える。部分ごとに疑似状態が無いと、テーマが開く部分の色を選べない。PR #1061 の 2 回目の問い 2）
   - 長押しで働くボタンの既定を、Qt のコードの既定の 300 ms にする（qtdeclarative v6.12.1 の `src/quicktemplates/qquickdelaybutton.cpp` 58 行目。文書の注釈の 136〜141 行目は 3000 ms と書く）（300 ms はクリックとほとんど区別がつかず、取り消せない操作を確かめるという部品の目的に合わない。2026-12-05、Issue #996）
   - 密度 `Compact` で、Avalonia と同じくボタンの余白を 6,4 に縮める（Avalonia 12.1.4 の `src/Avalonia.Themes.Fluent/DensityStyles/Compact.xaml` 26 行目。標準は `Accents/BaseResources.xaml` 17 行目の 8,5,8,6）（Fluent 2 のトークンのパッケージは密度を持たず、Fluent を Windows のデスクトップで出す WinUI の Compact の辞書はボタンの値を持たない（microsoft-ui-xaml `63a885f` の `controls/dev/dll/DensityStyles/Compact.xaml` 1〜24 行目）。6,4 は Avalonia が独自に決めた値で、Fluent の出どころが無い。2026-12-05、Issue #996）
 
