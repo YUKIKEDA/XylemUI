@@ -60,7 +60,7 @@ Decision:
   依存辺は SolidJS 方式のスロット配列（両端に相手側の位置を持ち、末尾との入れ替えで O(1) 削除、配列は再利用）。
   再評価では前回と同じ順に同じ依存を読む間は辺を残し、食い違った位置から先だけ付け替える。
   `Set` は比較器で等しければ何もしない。強制通知の API は持たない。
-  Effect の例外はハンドラに渡して flush を続け、購読は止めない。Computed の例外は保持して `Get` で投げ直す。
+  Effect の例外はハンドラ（行 ER1 から `ErrorReporting`）に渡して flush を続け、購読は止めない。Computed の例外は保持して `Get` で投げ直す。
   辺は相手のオブジェクトの参照と、読んだときの `Version` を持つ。dirty な Computation は依存を順に最新にし、`Version` が変わったときだけ再実行する。Computed は結果が等しければ `Version` を進めない（S6a）。
   Effect の queue は深さ別のバケット。安定しなかったときに残った Effect は次の flush に回す。
   Computed は Scope に持たせない。最後の読み手が外れたら上流の `Observers` から自分を外し、`Sources` と版は残す。読み手のいない `Get` は全体の版で先に確かめる（S9）。
@@ -98,6 +98,29 @@ Rejected:
   - Computed を Scope に持たせる（Solid。Scope が生きている間、読まれない Computed も dirty にされる）
   - 依存の辺を弱参照で持つ（Angular の一部の解説。辺ごとに確保が要り、GC の負担が増える）
   - 読み手のいない Computed を `Get` のたびに計算し直す（MobX の既定。依存が変わっていなくても計算する）
+
+---
+
+## 未処理の例外（行 ER1）
+
+Decision（行 ER1 の Grill の 1 巡目、2026-12-05 にオーナーが決定。Issue #1069 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1069#issuecomment-7437730425 ）:
+  フレームワークが捕まえて続ける例外は、1 つの口 `ErrorReporting` に、例外と出どころと持ち主の名前を持つ `ErrorReport` で渡す。既定のハンドラは標準エラーと Trace に書き、最初の 1 件は全文、2 件目からは 1 行にする。報告の後も続け、デバッガが付いている時だけ止める。投げた Effect が書いた値は戻さない。組み立てで投げた所には誤りのノードを置く（デバッガが付いていれば例外の文を出す赤い箱、そうでなければ何も描かない箱。`Show` と `For` もそろえる）。Debug と Release の違いは `Debugger.IsAttached` で決め、アプリが上書きできる。テストは報告を集め、`TakeExceptions()` で取らなければ失敗にする。同じ出どころとノードの同じ例外は 1 回だけ報告する。不変条件の違反は捕まえない（設計書 §2.2.2「未処理の例外の行き先」）。
+
+Reason:
+  行 ER1 の前は、口が 2 つあり、どちらも既定は Trace だけで、コンソールにもテストにも出なかった。行 B1 の実装の 5 つ目では、部品の Effect が Gap を書いた後に投げ、Padding と枠を書かないまま、どこにも知らせなかった。Flutter は 1 つの口でコンソールに書き、build の例外を `ErrorWidget` に置き換え、flutter_test は取らなかった例外でテストを失敗にする。
+
+Rejected:
+  - 口を 2 つのままにする（`ReactiveRuntime.UnhandledExceptionHandler` と `Win32MessageLoop.CallbackExceptionHandler`）（アプリが片方だけを替えると、もう片方の例外が見えない。Flutter の `FlutterError.onError` も、Avalonia 12.1.4 の `Dispatcher.UnhandledException`（`src/Avalonia.Base/Threading/Dispatcher.Exceptions.cs` 24 行目）も、口は 1 つ。行 ER1 の Grill の問い 1）
+  - 既定のハンドラを Trace だけにする（Trace の既定のリスナーは OutputDebugString に書くだけで、コンソールにもテストにも出ない。Flutter の `dumpErrorToConsole` は、どのモードでもコンソールに書く（`packages/flutter/lib/src/foundation/assertions.dart` 1012〜1043 行目）。問い 2）
+  - 既定で落とす（Avalonia の既定。ハンドラが無ければ捕まえない、`Dispatcher.Exceptions.cs` 66 行目。GPUI は Effect の panic を捕まえない）（部品の Effect 1 つの例外で、アプリ全体が終わる。Flutter のアプリは build と layout の例外で落ちない。ここまでの §2.2.2・§2.4.1・§5.0・§7 の決まりとも食い違う。問い 2 と 3）
+  - デバッガが無くても `Debugger.Break` か `Debug.Fail` で止める（デバッガが無いとプロセスが終わるか、JIT デバッガの窓が出る。問い 3）
+  - 投げた Effect が書いた欄を前の値へ戻す（比べた先にこの形は無い。Solid v1.9.16 も、境界が無ければ投げ直すだけで戻さない、`packages/solid/src/reactive/signal.ts` 1763〜1776 行目。戻すには、例外の無い実行でも書き込みを記録することになり、フレームの経路の割り当てが増える。問い 4）
+  - `Show` の中身の例外を呼び出し元へ投げ、`For` の投げた行を空の `Hidden` の行にする（V3a の形、PR #369）（`Show` の例外は、木を作っている外側まで届いて窓の中身ごと作れなくなる。空の行は失敗を画面から隠す。Flutter は投げた所を `ErrorWidget` に置き換える（`packages/flutter/lib/src/widgets/framework.dart` 5838・5857 行目）。問い 5）
+  - 誤りを出す所を、アプリが置く境界（Solid の ErrorBoundary）だけにする（境界を置かないアプリでは、失敗が画面のどこにも出ない。境界はアプリが要るなら後から足せる。問い 5）
+  - Debug と Release の違いを、アプリが `#if DEBUG` で設定する（設定しないアプリでは、デバッガを付けても赤い箱が出ない。アプリの構成をリフレクションで読むことは `aot.mdc` が許さない。問い 6）
+  - テストでハンドラを手で差し替える（今の 12 のファイル）（差し替えないテストは例外を見逃す。行 B1 の実装の 5 つ目がそうだった。flutter_test は `takeException` で取らなかった例外でテストを失敗にする（`packages/flutter_test/lib/src/binding.dart` 1633・1774〜1794 行目）。問い 7）
+  - 同じ例外を毎回報告する（フレームごとに投げるノードが、60 Hz で同じ全文を書き続け、ほかの報告が埋もれる。問い 8）
+  - `InvariantViolationException` も捕まえて続ける（壊れた内部の状態のまま走り続ける。設計書 §0.1 のとおり止める。問い 9 で確かめた）
 
 ---
 
