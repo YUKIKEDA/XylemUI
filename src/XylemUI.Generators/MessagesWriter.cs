@@ -307,14 +307,24 @@ internal static class MessagesWriter
     // The object an override's function makes for the tables, or the dictionary's own where it returns null (design §4.11, "断る"):
     // the function is called once for the tables (and the setting); as objectOf, a race may call it twice, and both callers get the
     // object kept. Also the classes the ConditionalWeakTables hold, with constructors that are not public (see Base).
-    private static void Overridden(StringBuilder text, string name, string function, bool hours, (string Signals, string Made, string BySetting) tables)
+    private static void Overridden(
+        StringBuilder text,
+        string name,
+        string function,
+        bool hours,
+        (string Signals, string Made, string BySetting) tables
+    )
     {
         string parameters = "(" + function + " function, " + LocaleData + " tables" + (hours ? ", bool use24HourFormat)" : ")");
         Line(text, 2, "private static " + name + " overriddenOf" + parameters);
         Line(text, 2, "{");
         if (hours)
         {
-            Line(text, 3, "madeObject[] pair = overrides.GetValue(function, static _ => new()).Objects.GetValue(tables, static _ => [new(), new()]);");
+            Line(
+                text,
+                3,
+                "madeObject[] pair = overrides.GetValue(function, static _ => new()).Objects.GetValue(tables, static _ => [new(), new()]);"
+            );
             Line(text, 3, "madeObject made = pair[use24HourFormat ? 1 : 0];");
         }
         else
