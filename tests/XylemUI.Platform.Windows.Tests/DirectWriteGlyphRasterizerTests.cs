@@ -252,16 +252,13 @@ public sealed unsafe class DirectWriteGlyphRasterizerTests
         // Each run is one size and step of the 31 x 4 from 10 px, in order; the 130 measured runs go through all 124, and the
         // unmeasured window's negative indices wrap to the last ones.
         const int Glyphs = 31 * GlyphPosition.SubpixelSteps;
-        PerformanceAssert.DoesNotAllocate(
-            130,
-            i =>
-            {
-                int n = ((i % Glyphs) + Glyphs) % Glyphs;
-                var key = new GlyphKey(font, GlyphH, 10 + (n / GlyphPosition.SubpixelSteps), n % GlyphPosition.SubpixelSteps, coverage);
-                GlyphBox box = rasterizer.Measure(key);
-                rasterizer.Rasterize(key, buffer, box.Width * bytes);
-            }
-        );
+        PerformanceAssert.DoesNotAllocate(130, i =>
+        {
+            int n = ((i % Glyphs) + Glyphs) % Glyphs;
+            var key = new GlyphKey(font, GlyphH, 10 + (n / GlyphPosition.SubpixelSteps), n % GlyphPosition.SubpixelSteps, coverage);
+            GlyphBox box = rasterizer.Measure(key);
+            rasterizer.Rasterize(key, buffer, box.Width * bytes);
+        });
     }
 
     /// <summary>

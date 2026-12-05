@@ -150,9 +150,8 @@ public sealed class BrandRampTests
     {
         double[] targets = FluentBrand.Lightness.ToArray();
 
-        Assert.All(
-            targets,
-            target => Assert.InRange(target.ToString("R", CultureInfo.InvariantCulture).Split('.').ElementAtOrDefault(1)?.Length ?? 0, 0, 10)
+        Assert.All(targets, target =>
+            Assert.InRange(target.ToString("R", CultureInfo.InvariantCulture).Split('.').ElementAtOrDefault(1)?.Length ?? 0, 0, 10)
         );
         Assert.Equal("44.1489690082", targets[7].ToString("F10", CultureInfo.InvariantCulture));
     }

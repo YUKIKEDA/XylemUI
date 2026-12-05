@@ -598,14 +598,11 @@ public sealed class FluentTests
         _ = app.PumpAndSettle();
         Assert.Equal((1920f, 1000f), FarCorner(app, last));
 
-        int runs = PerformanceAssert.DoesNotAllocate(
-            100,
-            index =>
-            {
-                window.Set((index & 1) == 0 ? dark : light);
-                _ = app.PumpAndSettle();
-            }
-        );
+        int runs = PerformanceAssert.DoesNotAllocate(100, index =>
+        {
+            window.Set((index & 1) == 0 ? dark : light);
+            _ = app.PumpAndSettle();
+        });
 
         Assert.Equal(runs + 1, changes);
     }
@@ -647,15 +644,12 @@ public sealed class FluentTests
         (int X, int Y) b = app.CenterOf(firstTwo[1]);
         int presents = app.PresentCount;
 
-        int runs = PerformanceAssert.DoesNotAllocate(
-            1_000,
-            index =>
-            {
-                (int x, int y) = (index & 1) == 0 ? a : b;
-                app.Pointer.Move(x, y);
-                _ = app.PumpAndSettle();
-            }
-        );
+        int runs = PerformanceAssert.DoesNotAllocate(1_000, index =>
+        {
+            (int x, int y) = (index & 1) == 0 ? a : b;
+            app.Pointer.Move(x, y);
+            _ = app.PumpAndSettle();
+        });
         int presented = app.PresentCount - presents;
         app.Pointer.Move(a.X, a.Y);
         _ = app.PumpAndSettle();

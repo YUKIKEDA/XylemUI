@@ -66,16 +66,11 @@ internal static class MessagesOffsetCost
     private static BenchMessages English()
     {
         BenchMessages? strings = null;
-        ScopeHandle scope = Scope.Create(() =>
-            _ = Localization.Provide(
-                Signal.Create(CldrLocales.En),
-                () =>
-                {
-                    strings = BenchMessages.Use().Get();
-                    return default;
-                }
-            )
-        );
+        ScopeHandle scope = Scope.Create(() => _ = Localization.Provide(Signal.Create(CldrLocales.En), () =>
+            {
+                strings = BenchMessages.Use().Get();
+                return default;
+            }));
         Scope.Dispose(scope);
         return strings!;
     }

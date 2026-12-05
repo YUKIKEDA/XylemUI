@@ -33,29 +33,19 @@ public sealed class ContextPopupTests
         string? menu = null;
         string? submenu = null;
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
-            Key.Provide(
-                "inside",
-                () =>
-                    Box()
-                        .Width(100)
-                        .Height(30)
-                        .Menu(
-                            open,
-                            () =>
+            Key.Provide("inside", () =>
+                Box()
+                    .Width(100)
+                    .Height(30)
+                    .Menu(open, () =>
+                    {
+                        menu = Key.Use();
+                        return Column(SubmenuItem(Box().Width(200).Height(30), () =>
                             {
-                                menu = Key.Use();
-                                return Column(
-                                    SubmenuItem(
-                                        Box().Width(200).Height(30),
-                                        () =>
-                                        {
-                                            submenu = Key.Use();
-                                            return Column(MenuItem(Box().Width(200).Height(30), static () => { }));
-                                        }
-                                    )
-                                );
-                            }
-                        )
+                                submenu = Key.Use();
+                                return Column(MenuItem(Box().Width(200).Height(30), static () => { }));
+                            }));
+                    })
             )
         );
         _ = app.PumpAndSettle();
@@ -86,18 +76,16 @@ public sealed class ContextPopupTests
     {
         string? seen = null;
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
-            Key.Provide(
-                "inside",
-                () =>
-                    Box()
-                        .Width(300)
-                        .Height(50)
-                        .Focusable()
-                        .ContextMenu(() =>
-                        {
-                            seen = Key.Use();
-                            return MenuItem(Box().Width(200).Height(30), static () => { });
-                        })
+            Key.Provide("inside", () =>
+                Box()
+                    .Width(300)
+                    .Height(50)
+                    .Focusable()
+                    .ContextMenu(() =>
+                    {
+                        seen = Key.Use();
+                        return MenuItem(Box().Width(200).Height(30), static () => { });
+                    })
             )
         );
         _ = app.PumpAndSettle();
@@ -127,21 +115,12 @@ public sealed class ContextPopupTests
     {
         string? seen = null;
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
-            Key.Provide(
-                "inside",
-                () =>
-                    Column(
-                        MenuBar(
-                            MenuBarItem(
-                                Box().Width(40).Height(20),
-                                () =>
-                                {
-                                    seen = Key.Use();
-                                    return Column(MenuItem(Box().Width(80).Height(20), static () => { }));
-                                }
-                            )
-                        )
-                    )
+            Key.Provide("inside", () =>
+                Column(MenuBar(MenuBarItem(Box().Width(40).Height(20), () =>
+                        {
+                            seen = Key.Use();
+                            return Column(MenuItem(Box().Width(80).Height(20), static () => { }));
+                        })))
             )
         );
         _ = app.PumpAndSettle();
@@ -173,19 +152,13 @@ public sealed class ContextPopupTests
         var seen = new List<string>();
         Element select = default;
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
-            Key.Provide(
-                "inside",
-                () =>
-                    select = Select(
-                            value,
-                            ["a", "b"],
-                            _ =>
-                            {
-                                seen.Add(Key.Use());
-                                return Box().Width(60).Height(20);
-                            }
-                        )
-                        .Width(150)
+            Key.Provide("inside", () =>
+                select = Select(value, ["a", "b"], _ =>
+                    {
+                        seen.Add(Key.Use());
+                        return Box().Width(60).Height(20);
+                    })
+                    .Width(150)
             )
         );
         _ = app.PumpAndSettle();
@@ -220,17 +193,15 @@ public sealed class ContextPopupTests
     {
         string? seen = null;
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
-            Key.Provide(
-                "inside",
-                () =>
-                    Box()
-                        .Width(100)
-                        .Height(30)
-                        .Tooltip(() =>
-                        {
-                            seen = Key.Use();
-                            return Box().Width(80).Height(20);
-                        })
+            Key.Provide("inside", () =>
+                Box()
+                    .Width(100)
+                    .Height(30)
+                    .Tooltip(() =>
+                    {
+                        seen = Key.Use();
+                        return Box().Width(80).Height(20);
+                    })
             )
         );
         _ = app.PumpAndSettle();
@@ -269,17 +240,12 @@ public sealed class ContextPopupTests
         {
             outside = Key.Use();
             return Column(
-                Key.Provide(
-                    "inside",
-                    () =>
-                        Dialog(
-                            open,
-                            () =>
-                            {
-                                seen = Key.Use();
-                                return Box().Width(100).Height(40).Focusable();
-                            }
-                        )
+                Key.Provide("inside", () =>
+                    Dialog(open, () =>
+                    {
+                        seen = Key.Use();
+                        return Box().Width(100).Height(40).Focusable();
+                    })
                 )
             );
         });

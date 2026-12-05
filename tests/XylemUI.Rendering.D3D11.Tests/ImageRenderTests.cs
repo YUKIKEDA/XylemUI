@@ -162,36 +162,32 @@ public sealed class ImageRenderTests(UiThreadFixture ui)
             ImageHandle blue = cache.Add(100, 80, Pixels(100, 80, (_, _) => Blue));
             ImageHandle halves = cache.Add(40, 20, Pixels(40, 20, (x, _) => x < 20 ? Red : Blue));
             var whole = new Vector4(0, 0, 20, 20);
-            Color[] frame = Draw(
-                renderer,
-                cache,
-                list =>
+            Color[] frame = Draw(renderer, cache, list =>
+            {
+                switch (scope)
                 {
-                    switch (scope)
-                    {
-                        case "group":
-                            list.PushOpacity(0.5f);
-                            list.DrawImage(20, 20, 20, 20, red, whole);
-                            list.DrawImage(30, 30, 20, 20, red, whole);
-                            list.Pop();
-                            list.PushOpacity(0.5f);
-                            list.DrawImage(120, 20, 20, 20, red, whole);
-                            list.DrawImage(160, 20, 20, 20, red, whole);
-                            list.Pop();
-                            break;
-                        case "clip":
-                            list.PushClip(20, 20, 60, 40, new CornerRadii(12));
-                            list.DrawImage(10, 10, 100, 80, blue, new Vector4(0, 0, 100, 80));
-                            list.Pop();
-                            break;
-                        default:
-                            list.PushTransform(Matrix3x2.CreateRotation(MathF.PI / 2, new Vector2(60, 60)));
-                            list.DrawImage(40, 50, 40, 20, halves, new Vector4(0, 0, 40, 20));
-                            list.Pop();
-                            break;
-                    }
+                    case "group":
+                        list.PushOpacity(0.5f);
+                        list.DrawImage(20, 20, 20, 20, red, whole);
+                        list.DrawImage(30, 30, 20, 20, red, whole);
+                        list.Pop();
+                        list.PushOpacity(0.5f);
+                        list.DrawImage(120, 20, 20, 20, red, whole);
+                        list.DrawImage(160, 20, 20, 20, red, whole);
+                        list.Pop();
+                        break;
+                    case "clip":
+                        list.PushClip(20, 20, 60, 40, new CornerRadii(12));
+                        list.DrawImage(10, 10, 100, 80, blue, new Vector4(0, 0, 100, 80));
+                        list.Pop();
+                        break;
+                    default:
+                        list.PushTransform(Matrix3x2.CreateRotation(MathF.PI / 2, new Vector2(60, 60)));
+                        list.DrawImage(40, 50, 40, 20, halves, new Vector4(0, 0, 40, 20));
+                        list.Pop();
+                        break;
                 }
-            );
+            });
 
             Color Pixel(int x, int y) => frame[(y * Width) + x];
             switch (scope)

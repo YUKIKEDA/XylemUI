@@ -82,35 +82,34 @@ public sealed class AfterAwaitAnalyzerTests
         Assert.Empty(await Harness.DiagnoseAsync(new AfterAwaitAnalyzer(), Code(member)));
     }
 
-    private static string Code(string member) =>
-        $$"""
-            using System;
-            using System.Collections.Generic;
-            using System.Threading.Tasks;
-            using XylemUI;
-            using static XylemUI.Elements;
+    private static string Code(string member) => $$"""
+        using System;
+        using System.Collections.Generic;
+        using System.Threading.Tasks;
+        using XylemUI;
+        using static XylemUI.Elements;
 
-            namespace Demo;
+        namespace Demo;
 
-            public static class Code
+        public static class Code
+        {
+            public static Element Card() => Box();
+
+            private static {{member}}
+
+            private static Task Wrap(Element element) => Task.CompletedTask;
+
+            private static Task<string> LoadAsync() => Task.FromResult("a");
+
+            private static Task<Element> MakeAsync() => Task.FromResult(Box());
+
+            private static T Same<T>(T value) => value;
+
+            private static async IAsyncEnumerable<int> Items()
             {
-                public static Element Card() => Box();
-
-                private static {{member}}
-
-                private static Task Wrap(Element element) => Task.CompletedTask;
-
-                private static Task<string> LoadAsync() => Task.FromResult("a");
-
-                private static Task<Element> MakeAsync() => Task.FromResult(Box());
-
-                private static T Same<T>(T value) => value;
-
-                private static async IAsyncEnumerable<int> Items()
-                {
-                    await Task.Yield();
-                    yield return 1;
-                }
+                await Task.Yield();
+                yield return 1;
             }
-            """;
+        }
+        """;
 }

@@ -28,17 +28,12 @@ public sealed class LocalizationKeysTests(UiThreadFixture ui)
             Signal<LocaleData> choice = Signal.Create(CldrLocales.Ja);
             IReadOnlySignal<LocaleData>? data = null;
             IReadOnlySignal<Locale>? locale = null;
-            ScopeHandle root = Scope.Create(() =>
-                _ = Localization.Provide(
-                    choice,
-                    () =>
-                    {
-                        data = Localization.Data.Use();
-                        locale = Localization.Locale.Use();
-                        return default;
-                    }
-                )
-            );
+            ScopeHandle root = Scope.Create(() => _ = Localization.Provide(choice, () =>
+                {
+                    data = Localization.Data.Use();
+                    locale = Localization.Locale.Use();
+                    return default;
+                }));
             IReadOnlySignal<Locale> localeKey = locale!;
             string first = localeKey.Get().ToLanguageTag();
 
@@ -76,32 +71,27 @@ public sealed class LocalizationKeysTests(UiThreadFixture ui)
             int tableRuns = 0;
             int localeRuns = 0;
             int otherRuns = 0;
-            ScopeHandle root = Scope.Create(() =>
-                _ = Localization.Provide(
-                    choice,
-                    () =>
+            ScopeHandle root = Scope.Create(() => _ = Localization.Provide(choice, () =>
+                {
+                    IReadOnlySignal<LocaleData> data = Localization.Data.Use();
+                    IReadOnlySignal<Locale> locale = Localization.Locale.Use();
+                    _ = Effect.Create(() =>
                     {
-                        IReadOnlySignal<LocaleData> data = Localization.Data.Use();
-                        IReadOnlySignal<Locale> locale = Localization.Locale.Use();
-                        _ = Effect.Create(() =>
-                        {
-                            _ = data.Get();
-                            tableRuns++;
-                        });
-                        _ = Effect.Create(() =>
-                        {
-                            _ = locale.Get();
-                            localeRuns++;
-                        });
-                        _ = Effect.Create(() =>
-                        {
-                            _ = other.Get();
-                            otherRuns++;
-                        });
-                        return default;
-                    }
-                )
-            );
+                        _ = data.Get();
+                        tableRuns++;
+                    });
+                    _ = Effect.Create(() =>
+                    {
+                        _ = locale.Get();
+                        localeRuns++;
+                    });
+                    _ = Effect.Create(() =>
+                    {
+                        _ = other.Get();
+                        otherRuns++;
+                    });
+                    return default;
+                }));
 
             choice.Set(CldrLocales.Ja.WithLocale(Locale.Parse("ja")));
             choice.Set(CldrLocales.En);
@@ -174,18 +164,13 @@ public sealed class LocalizationKeysTests(UiThreadFixture ui)
             IReadOnlySignal<LocaleData>? data = null;
             string? locale = null;
             ScopeHandle root = Scope.Create(() =>
-                _ = Localization.Provide(
-                    choice,
-                    () =>
-                        Localization.Locale.Provide(
-                            french,
-                            () =>
-                            {
-                                data = Localization.Data.Use();
-                                locale = Localization.Locale.Use().Get().ToLanguageTag();
-                                return default;
-                            }
-                        )
+                _ = Localization.Provide(choice, () =>
+                    Localization.Locale.Provide(french, () =>
+                    {
+                        data = Localization.Data.Use();
+                        locale = Localization.Locale.Use().Get().ToLanguageTag();
+                        return default;
+                    })
                 )
             );
 

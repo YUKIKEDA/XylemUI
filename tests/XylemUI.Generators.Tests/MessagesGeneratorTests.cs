@@ -933,17 +933,14 @@ public sealed class MessagesGeneratorTests
 
         string[] found = [.. result.GeneratorDiagnostics.Select(static d => d.Id + " " + d.Severity + " " + d.GetMessage())];
         Assert.Equal(3, found.Length);
-        Assert.Contains(
-            found,
-            static d => d.StartsWith("XYLEM025 Warning", StringComparison.Ordinal) && d.Contains("'extra'", StringComparison.Ordinal)
+        Assert.Contains(found, static d =>
+            d.StartsWith("XYLEM025 Warning", StringComparison.Ordinal) && d.Contains("'extra'", StringComparison.Ordinal)
         );
-        Assert.Contains(
-            found,
-            static d => d.StartsWith("XYLEM025 Warning", StringComparison.Ordinal) && d.Contains("'gone'", StringComparison.Ordinal)
+        Assert.Contains(found, static d =>
+            d.StartsWith("XYLEM025 Warning", StringComparison.Ordinal) && d.Contains("'gone'", StringComparison.Ordinal)
         );
-        Assert.Contains(
-            found,
-            static d => d.StartsWith("XYLEM026 Warning", StringComparison.Ordinal) && d.Contains("'zh'", StringComparison.Ordinal)
+        Assert.Contains(found, static d =>
+            d.StartsWith("XYLEM026 Warning", StringComparison.Ordinal) && d.Contains("'zh'", StringComparison.Ordinal)
         );
         Assert.Empty(result.CompilerErrors);
         Assert.Contains("Demo.AppStrings.ZhTW.g.cs", result.Sources.Keys);
@@ -1316,35 +1313,25 @@ public sealed class MessagesGeneratorTests
             .. result.GeneratorDiagnostics.Select(static d => d.Id + " " + d.Severity + " " + d.GetMessage()).Order(StringComparer.Ordinal),
         ];
         Assert.Equal(5, found.Length);
-        Assert.Contains(
-            found,
-            static d =>
-                d.StartsWith("XYLEM023 Warning", StringComparison.Ordinal)
-                && d.Contains("locale 'en' gives the plural of 'n' the category 'few'", StringComparison.Ordinal)
+        Assert.Contains(found, static d =>
+            d.StartsWith("XYLEM023 Warning", StringComparison.Ordinal)
+            && d.Contains("locale 'en' gives the plural of 'n' the category 'few'", StringComparison.Ordinal)
         );
-        Assert.Contains(
-            found,
-            static d =>
-                d.StartsWith("XYLEM024 Warning", StringComparison.Ordinal)
-                && d.Contains("locale 'en' gives the selectordinal of 'n' no category 'two'", StringComparison.Ordinal)
+        Assert.Contains(found, static d =>
+            d.StartsWith("XYLEM024 Warning", StringComparison.Ordinal)
+            && d.Contains("locale 'en' gives the selectordinal of 'n' no category 'two'", StringComparison.Ordinal)
         );
-        Assert.Contains(
-            found,
-            static d =>
-                d.StartsWith("XYLEM024 Warning", StringComparison.Ordinal)
-                && d.Contains("locale 'en' gives the selectordinal of 'n' no category 'few'", StringComparison.Ordinal)
+        Assert.Contains(found, static d =>
+            d.StartsWith("XYLEM024 Warning", StringComparison.Ordinal)
+            && d.Contains("locale 'en' gives the selectordinal of 'n' no category 'few'", StringComparison.Ordinal)
         );
-        Assert.Contains(
-            found,
-            static d =>
-                d.StartsWith("XYLEM024 Warning", StringComparison.Ordinal)
-                && d.Contains("locale 'pl' gives the plural of 'n' no category 'few'", StringComparison.Ordinal)
+        Assert.Contains(found, static d =>
+            d.StartsWith("XYLEM024 Warning", StringComparison.Ordinal)
+            && d.Contains("locale 'pl' gives the plural of 'n' no category 'few'", StringComparison.Ordinal)
         );
-        Assert.Contains(
-            found,
-            static d =>
-                d.StartsWith("XYLEM024 Warning", StringComparison.Ordinal)
-                && d.Contains("locale 'pl' gives the plural of 'n' no category 'many'", StringComparison.Ordinal)
+        Assert.Contains(found, static d =>
+            d.StartsWith("XYLEM024 Warning", StringComparison.Ordinal)
+            && d.Contains("locale 'pl' gives the plural of 'n' no category 'many'", StringComparison.Ordinal)
         );
         Assert.Empty(result.CompilerErrors);
         Assert.Contains("Demo.AppStrings.Pl.g.cs", result.Sources.Keys);

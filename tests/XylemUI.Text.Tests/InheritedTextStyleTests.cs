@@ -739,13 +739,11 @@ public sealed class InheritedTextStyleTests(UiThreadFixture ui) : IDisposable
             Assert.Equal((2, 0, 1), rowRemoved);
             Assert.Equal((1, 0, 0), holderRemoved);
             Assert.Equal(freed.Order(), made.Select(node => node.Index).Order());
-            Assert.All(
-                made,
-                node =>
-                    Assert.Equal(
-                        (TextStyleFields.None, TextStyleMarks.None, TextStyleFields.None),
-                        (tree.HeldTextStyleOf(node).Fields, tree.Nodes.GetRef(node).TextStyleMarks, tree.Nodes.GetRef(node).TextOwnFields)
-                    )
+            Assert.All(made, node =>
+                Assert.Equal(
+                    (TextStyleFields.None, TextStyleMarks.None, TextStyleFields.None),
+                    (tree.HeldTextStyleOf(node).Fields, tree.Nodes.GetRef(node).TextStyleMarks, tree.Nodes.GetRef(node).TextOwnFields)
+                )
             );
         });
 

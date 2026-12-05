@@ -42,23 +42,14 @@ public sealed class TouchPenInputTests(UiThreadFixture ui)
             foreach ((NodeHandle node, string name) in new[] { (a, "A"), (b, "B") })
             {
                 scene.Tree.SetPressedStyle(node, new PaintStyle { Background = Red });
-                scene.Tree.AddPointerHandler(
-                    node,
-                    PointerEventKind.Move,
-                    EventPhase.Bubble,
-                    (in PointerEvent e) => log.Add($"move {e.PointerId} {name}")
+                scene.Tree.AddPointerHandler(node, PointerEventKind.Move, EventPhase.Bubble, (in PointerEvent e) =>
+                    log.Add($"move {e.PointerId} {name}")
                 );
-                scene.Tree.AddPointerHandler(
-                    node,
-                    PointerEventKind.Up,
-                    EventPhase.Bubble,
-                    (in PointerEvent e) => log.Add($"up {e.PointerId} {name}")
+                scene.Tree.AddPointerHandler(node, PointerEventKind.Up, EventPhase.Bubble, (in PointerEvent e) =>
+                    log.Add($"up {e.PointerId} {name}")
                 );
-                scene.Tree.AddPointerHandler(
-                    node,
-                    PointerEventKind.Click,
-                    EventPhase.Bubble,
-                    (in PointerEvent e) => log.Add($"click {e.PointerId} {name}")
+                scene.Tree.AddPointerHandler(node, PointerEventKind.Click, EventPhase.Bubble, (in PointerEvent e) =>
+                    log.Add($"click {e.PointerId} {name}")
                 );
             }
 
@@ -106,11 +97,8 @@ public sealed class TouchPenInputTests(UiThreadFixture ui)
             scene.Tree.SetHoveredStyle(box, new PaintStyle { Background = Red });
             var log = new List<string>();
             scene.Tree.AddPointerHandler(box, PointerEventKind.Enter, EventPhase.Bubble, (in PointerEvent e) => log.Add($"enter {e.PointerType}"));
-            scene.Tree.AddPointerHandler(
-                box,
-                PointerEventKind.Leave,
-                EventPhase.Bubble,
-                (in PointerEvent e) => log.Add($"leave {e.PointerType} {e.Position}")
+            scene.Tree.AddPointerHandler(box, PointerEventKind.Leave, EventPhase.Bubble, (in PointerEvent e) =>
+                log.Add($"leave {e.PointerType} {e.Position}")
             );
             scene.Draw();
 
@@ -176,12 +164,8 @@ public sealed class TouchPenInputTests(UiThreadFixture ui)
             var scene = new Scene();
             NodeHandle box = scene.Place(scene.Root, 10, 10, 50, 50);
             object? seen = null;
-            scene.Tree.AddPointerHandler(
-                box,
-                PointerEventKind.Down,
-                EventPhase.Bubble,
-                (in PointerEvent e) =>
-                    seen = (e.PointerId, e.IsPrimary, e.Pressure, e.TiltX, e.TiltY, e.Twist, e.IsEraser, e.IsInverted, e.PointerType)
+            scene.Tree.AddPointerHandler(box, PointerEventKind.Down, EventPhase.Bubble, (in PointerEvent e) =>
+                seen = (e.PointerId, e.IsPrimary, e.Pressure, e.TiltX, e.TiltY, e.Twist, e.IsEraser, e.IsInverted, e.PointerType)
             );
             scene.Draw();
 
@@ -259,23 +243,19 @@ public sealed class TouchPenInputTests(UiThreadFixture ui)
             var scene = new Scene();
             NodeHandle box = scene.Place(scene.Root, 10, 10, 50, 50);
             var seen = new List<object>();
-            scene.Tree.AddPointerHandler(
-                box,
-                PointerEventKind.Click,
-                EventPhase.Bubble,
-                (in PointerEvent e) =>
-                    seen.Add(
-                        (
-                            e.ClickCount,
-                            e.PointerId,
-                            e.IsPrimary,
-                            e.Pressure,
-                            e.TiltX + e.TiltY + e.Twist,
-                            e.IsEraser || e.IsInverted,
-                            e.GetIntermediatePoints().Length,
-                            e.PointerType
-                        )
+            scene.Tree.AddPointerHandler(box, PointerEventKind.Click, EventPhase.Bubble, (in PointerEvent e) =>
+                seen.Add(
+                    (
+                        e.ClickCount,
+                        e.PointerId,
+                        e.IsPrimary,
+                        e.Pressure,
+                        e.TiltX + e.TiltY + e.Twist,
+                        e.IsEraser || e.IsInverted,
+                        e.GetIntermediatePoints().Length,
+                        e.PointerType
                     )
+                )
             );
             scene.Draw();
 
@@ -349,17 +329,12 @@ public sealed class TouchPenInputTests(UiThreadFixture ui)
             scene.Platform.History = [new(60, 60, 0.75f, 0, 0, 0, Ms(3)), new(40, 40, 0.5f, 0, 0, 0, Ms(2)), new(20, 20, 0.25f, 0, 0, 0, Ms(1))];
             PointerPoint[] points = [];
             var kept = new List<PointerEvent>();
-            scene.Tree.AddPointerHandler(
-                box,
-                PointerEventKind.Move,
-                EventPhase.Bubble,
-                (in PointerEvent e) =>
-                {
-                    points = e.GetIntermediatePoints().ToArray();
-                    Assert.Equal(points.Length, e.GetIntermediatePoints().Length);
-                    kept.Add(e);
-                }
-            );
+            scene.Tree.AddPointerHandler(box, PointerEventKind.Move, EventPhase.Bubble, (in PointerEvent e) =>
+            {
+                points = e.GetIntermediatePoints().ToArray();
+                Assert.Equal(points.Length, e.GetIntermediatePoints().Length);
+                kept.Add(e);
+            });
             scene.Draw();
 
             scene.Send(Scene.Pen(PointerInputKind.Move, 60, 60) with { Pressure = 0.75f, Timestamp = Ms(3), HistoryCount = 3 });
@@ -422,11 +397,8 @@ public sealed class TouchPenInputTests(UiThreadFixture ui)
             int clicks = 0;
             int points = 0;
             scene.Tree.AddPointerHandler(box, PointerEventKind.Click, EventPhase.Bubble, (in PointerEvent _) => clicks++);
-            scene.Tree.AddPointerHandler(
-                box,
-                PointerEventKind.Move,
-                EventPhase.Bubble,
-                (in PointerEvent e) => points += e.GetIntermediatePoints().Length
+            scene.Tree.AddPointerHandler(box, PointerEventKind.Move, EventPhase.Bubble, (in PointerEvent e) =>
+                points += e.GetIntermediatePoints().Length
             );
             scene.Draw();
 

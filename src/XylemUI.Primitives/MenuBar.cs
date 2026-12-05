@@ -33,8 +33,8 @@ public static partial class Primitive
         var state = new MenuBarState(tree, bar.Node);
         foreach (Element item in items)
         {
-            MenuBarItemState barItem =
-                BarItemOf(tree, item.Node) ?? throw new ArgumentException("A menu bar takes the items MenuBarItem makes.", nameof(items));
+            MenuBarItemState barItem = BarItemOf(tree, item.Node)
+                ?? throw new ArgumentException("A menu bar takes the items MenuBarItem makes.", nameof(items));
             barItem.Bar = state;
             state.Items.Add(barItem);
         }

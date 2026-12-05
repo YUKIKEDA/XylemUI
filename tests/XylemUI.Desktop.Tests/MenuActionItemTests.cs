@@ -36,14 +36,12 @@ public sealed class MenuActionItemTests
         await using HeadlessApp app = await HeadlessApp.StartAsync(
             () =>
             {
-                Element edit = MenuBarItem(
-                    AccessText("_Edit"),
-                    () =>
-                        Column(
-                            Named(items, "copy", new TextActions.Copy()),
-                            Named(items, "undo", new TextActions.Undo()),
-                            Named(items, "ping", new Ping())
-                        )
+                Element edit = MenuBarItem(AccessText("_Edit"), () =>
+                    Column(
+                        Named(items, "copy", new TextActions.Copy()),
+                        Named(items, "undo", new TextActions.Undo()),
+                        Named(items, "ping", new Ping())
+                    )
                 );
                 field = TextField(Signal.Create("abc")).Width(200);
                 return Column(MenuBar(edit), field);
@@ -155,13 +153,11 @@ public sealed class MenuActionItemTests
             () =>
             {
                 Element anchor = Box().Width(60).Height(20);
-                _ = anchor.Menu(
-                    open,
-                    () =>
-                        Column(
-                            Named(items, "other", new Other()),
-                            more = SubmenuItem(Box().Width(80).Height(20), () => Column(Named(items, "ping", new Ping())))
-                        )
+                _ = anchor.Menu(open, () =>
+                    Column(
+                        Named(items, "other", new Other()),
+                        more = SubmenuItem(Box().Width(80).Height(20), () => Column(Named(items, "ping", new Ping())))
+                    )
                 );
                 focused = Box().Width(60).Height(20).Focusable().OnAction((in ActionEvent<Ping> _) => log.Add("ping"));
                 return Column(anchor, focused);
@@ -405,14 +401,12 @@ public sealed class MenuActionItemTests
             () =>
             {
                 Element anchor = Box().Width(60).Height(20);
-                _ = anchor.Menu(
-                    open,
-                    () =>
-                        Column(
-                            Named(items, "first", new Ping()),
-                            Show(more, () => Named(items, "late", new Ping())),
-                            SubmenuItem(Box().Width(80).Height(20), () => Column(Show(more, () => Named(items, "deep", new Ping()))))
-                        )
+                _ = anchor.Menu(open, () =>
+                    Column(
+                        Named(items, "first", new Ping()),
+                        Show(more, () => Named(items, "late", new Ping())),
+                        SubmenuItem(Box().Width(80).Height(20), () => Column(Show(more, () => Named(items, "deep", new Ping()))))
+                    )
                 );
                 focused = Box().Width(60).Height(20).Focusable().OnAction((in ActionEvent<Ping> _) => log.Add("ping"));
                 return Column(anchor, focused);
@@ -472,9 +466,8 @@ public sealed class MenuActionItemTests
             () =>
             {
                 Element anchor = Box().Width(60).Height(20);
-                _ = anchor.Menu(
-                    open,
-                    () => Column(Named(items, "one", new Ping()), Named(items, "two", new Ping()), Named(items, "three", new Ping()))
+                _ = anchor.Menu(open, () =>
+                    Column(Named(items, "one", new Ping()), Named(items, "two", new Ping()), Named(items, "three", new Ping()))
                 );
                 focused = Box()
                     .Width(60)
@@ -703,14 +696,11 @@ public sealed class MenuActionItemTests
     private static Element Named(Dictionary<string, (Element Item, Computed<KeyBinding?> Keys)> items, string name, IAction action)
     {
         Computed<KeyBinding?>? given = null;
-        Element item = MenuItem(
-            action,
-            keys =>
-            {
-                given = keys;
-                return Box().Width(120).Height(20);
-            }
-        );
+        Element item = MenuItem(action, keys =>
+        {
+            given = keys;
+            return Box().Width(120).Height(20);
+        });
         items[name] = (item, given!);
         return item;
     }

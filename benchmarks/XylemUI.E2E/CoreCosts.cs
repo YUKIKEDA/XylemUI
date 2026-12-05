@@ -202,14 +202,12 @@ internal static class CoreCosts
             report.Number($"same_order_chain{length}_us", Time(sets, () => source.Set(++i)));
             report.Number(
                 $"alternating_order_chain{length}_us",
-                Time(
-                    sets,
-                    () =>
-                        ReactiveRuntime.Batch(() =>
-                        {
-                            source.Set(++i);
-                            order.Set(!order.Get());
-                        })
+                Time(sets, () =>
+                    ReactiveRuntime.Batch(() =>
+                    {
+                        source.Set(++i);
+                        order.Set(!order.Get());
+                    })
                 )
             );
         }

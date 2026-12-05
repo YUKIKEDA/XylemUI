@@ -72,8 +72,7 @@ internal static class FluentIconFonts
     {
         UiThread.VerifyAccess();
         string name = ResourceName(style);
-        byte[] data =
-            Read(Assembly.GetEntryAssembly(), name)
+        byte[] data = Read(Assembly.GetEntryAssembly(), name)
             ?? ReadFromLoaded(name)
             ?? throw new InvalidOperationException(
                 $"No loaded assembly holds the Fluent icon font {name}. The project that uses FluentIcons imports "
