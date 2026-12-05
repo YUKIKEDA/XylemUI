@@ -32,18 +32,21 @@ internal static class MessagesWriter
     public static void Write(SourceProductionContext output, MessageDictionary dictionary)
     {
         string hint = dictionary.Namespace is null ? dictionary.Name : dictionary.Namespace + "." + dictionary.Name;
-        output.AddSource(hint + ".g.cs", Base(dictionary));
+        bool hours = UsesHours(dictionary);
+        output.AddSource(hint + ".g.cs", Base(dictionary, hours));
         foreach (Bundle bundle in dictionary.Bundles)
         {
-            output.AddSource(hint + "." + bundle.Locale.Name + ".g.cs", Subclass(dictionary, bundle));
+            output.AddSource(hint + "." + bundle.Locale.Name + ".g.cs", Subclass(dictionary, bundle, hours));
         }
     }
 
-    private static string Base(MessageDictionary dictionary)
+    // hours: whether a class of the dictionary writes a value with a skeleton with j (UsesHours).
+    private static string Base(MessageDictionary dictionary, bool hours)
     {
         string name = dictionary.Name;
         var text = new StringBuilder();
         var outside = new Outside(dictionary);
+        var formats = ClassFormats.OfBase(dictionary);
         Open(text, dictionary);
         Line(text, 1, "/// <summary>");
         string summary =
@@ -56,24 +59,39 @@ internal static class MessagesWriter
         Line(text, 1, "{");
 
         // The private names start with a lower-case letter: a key's member name starts with an upper-case one, so none can be the same.
+        // A dictionary with a skeleton of j keeps an object for each of the tables and the 24-hour setting (design §4.11, "24 時間表示の
+        // 届け方"): its signals are found by the signal of the tables, then by the signal of the setting.
         string signal = "global::XylemUI.IReadOnlySignal<" + name + ">";
-        string signals =
-            "global::System.Runtime.CompilerServices.ConditionalWeakTable<global::XylemUI.IReadOnlySignal<" + LocaleData + ">, " + signal + ">";
+        string weak = "global::System.Runtime.CompilerServices.ConditionalWeakTable";
+        string bySetting = weak + "<global::XylemUI.IReadOnlySignal<bool>, " + signal + ">";
+        string signals = weak + "<global::XylemUI.IReadOnlySignal<" + LocaleData + ">, " + (hours ? bySetting : signal) + ">";
         Line(text, 2, "private static readonly " + signals + " signals = new();");
+        Line(text, 2, "private static readonly " + weak + "<" + LocaleData + ", " + (hours ? name + "?[]" : name) + "> objects = new();");
+        formats.Fields(text);
+        Line(text, 0, string.Empty);
+        Line(text, 2, "/// <summary>");
         Line(
             text,
             2,
-            "private static readonly global::System.Runtime.CompilerServices.ConditionalWeakTable<" + LocaleData + ", " + name + "> objects = new();"
+            "/// Initializes a new instance of the <see cref=\"" + name + "\"/> class with the tables its numbers and dates are written with."
         );
-        Line(text, 0, string.Empty);
-        Line(text, 2, "/// <summary>");
-        Line(text, 2, "/// Initializes a new instance of the <see cref=\"" + name + "\"/> class with the tables its numbers are written with.");
         Line(text, 2, "/// </summary>");
         Line(text, 2, "/// <param name=\"tables\">The tables of the locale the object is for.</param>");
-        Line(text, 2, "protected " + name + "(" + LocaleData + " tables)");
+        if (hours)
+        {
+            Line(text, 2, "/// <param name=\"use24HourFormat\">Whether a time of a skeleton with j is written in the 24-hour form.</param>");
+        }
+
+        Line(text, 2, "protected " + name + "(" + LocaleData + " tables" + (hours ? ", bool use24HourFormat)" : ")"));
         Line(text, 2, "{");
         Line(text, 3, "global::System.ArgumentNullException.ThrowIfNull(tables);");
         Line(text, 3, "Tables = tables;");
+        if (hours)
+        {
+            Line(text, 3, "Use24HourFormat = use24HourFormat;");
+        }
+
+        formats.Assignments(text);
         Line(text, 2, "}");
         Line(text, 0, string.Empty);
         Line(text, 2, "/// <summary>");
@@ -95,6 +113,19 @@ internal static class MessagesWriter
         Line(text, 2, "/// </summary>");
         Line(text, 2, "protected " + LocaleData + " Tables { get; }");
         Line(text, 0, string.Empty);
+        if (hours)
+        {
+            Line(text, 2, "/// <summary>");
+            Line(
+                text,
+                2,
+                "/// Gets a value indicating whether the object writes a time of a skeleton with j in the 24-hour form: the setting it was made for."
+            );
+            Line(text, 2, "/// </summary>");
+            Line(text, 2, "protected bool Use24HourFormat { get; }");
+            Line(text, 0, string.Empty);
+        }
+
         Line(text, 2, "/// <summary>");
         Line(
             text,
@@ -102,20 +133,68 @@ internal static class MessagesWriter
             "/// Returns the object of the tables under <see cref=\"global::XylemUI.Localization.Data\"/>, as a signal that changes with them: the"
         );
         Line(text, 2, "/// messages of the locale's region, script, or language, and of the template for a locale the dictionary does not have.");
+        if (hours)
+        {
+            Line(
+                text,
+                2,
+                "/// It also changes with <see cref=\"global::XylemUI.Localization.Use24HourFormat\"/>, which its times of a skeleton with j are written in."
+            );
+        }
+
         Line(text, 2, "/// </summary>");
-        Line(text, 2, "/// <returns>The signal; the same one for the same signal of tables, and the same object for the same tables.</returns>");
-        Line(
-            text,
-            2,
-            "/// <exception cref=\"global::System.InvalidOperationException\">No tables are provided, or the calling thread is not the UI thread.</exception>"
-        );
+        if (hours)
+        {
+            Line(
+                text,
+                2,
+                "/// <returns>The signal; the same one for the same signals of tables and of the 24-hour setting, and the same object for the same"
+            );
+            Line(text, 2, "/// tables and setting.</returns>");
+            Line(
+                text,
+                2,
+                "/// <exception cref=\"global::System.InvalidOperationException\">No tables or no 24-hour setting is provided, or the calling thread is not"
+            );
+            Line(text, 2, "/// the UI thread.</exception>");
+        }
+        else
+        {
+            Line(text, 2, "/// <returns>The signal; the same one for the same signal of tables, and the same object for the same tables.</returns>");
+            Line(
+                text,
+                2,
+                "/// <exception cref=\"global::System.InvalidOperationException\">No tables are provided, or the calling thread is not the UI thread.</exception>"
+            );
+        }
+
         Line(text, 2, "[global::XylemUI.UiThreadOnly]");
-        Line(text, 2, "public static " + signal + " Use() =>");
-        Line(
-            text,
-            3,
-            "signals.GetValue(global::XylemUI.Localization.Data.Use(), static tables => global::XylemUI.Computed.Create(() => objectOf(tables.Get())));"
-        );
+        if (hours)
+        {
+            Line(text, 2, "public static " + signal + " Use()");
+            Line(text, 2, "{");
+            Line(text, 3, "global::XylemUI.IReadOnlySignal<" + LocaleData + "> tables = global::XylemUI.Localization.Data.Use();");
+            Line(text, 3, "global::XylemUI.IReadOnlySignal<bool> setting = global::XylemUI.Localization.Use24HourFormat.Use();");
+            Line(text, 3, bySetting + " ofTables = signals.GetValue(tables, static _ => new());");
+            Line(text, 3, "if (!ofTables.TryGetValue(setting, out " + signal + "? signal))");
+            Line(text, 3, "{");
+            Line(text, 4, "signal = global::XylemUI.Computed.Create(() => objectOf(tables.Get(), setting.Get()));");
+            Line(text, 4, "ofTables.Add(setting, signal);");
+            Line(text, 3, "}");
+            Line(text, 0, string.Empty);
+            Line(text, 3, "return signal;");
+            Line(text, 2, "}");
+        }
+        else
+        {
+            Line(text, 2, "public static " + signal + " Use() =>");
+            Line(
+                text,
+                3,
+                "signals.GetValue(global::XylemUI.Localization.Data.Use(), static tables => global::XylemUI.Computed.Create(() => objectOf(tables.Get())));"
+            );
+        }
+
         Line(text, 0, string.Empty);
         Line(text, 2, "/// <summary>");
         Line(
@@ -143,13 +222,36 @@ internal static class MessagesWriter
         foreach (MessageDefinition message in dictionary.Messages)
         {
             Line(text, 0, string.Empty);
-            Member(text, message, message.Parts, "virtual", outside, Overflows(dictionary, message));
+            Member(text, message, message.Parts, "virtual", outside, Overflows(dictionary, message), formats);
         }
 
         Line(text, 0, string.Empty);
-        Line(text, 2, "private static " + name + " objectOf(" + LocaleData + " tables) => objects.GetValue(tables, static t => create(t));");
-        Line(text, 0, string.Empty);
-        Line(text, 2, "private static " + name + " create(" + LocaleData + " tables) =>");
+        string arguments = hours ? "(tables, use24HourFormat)" : "(tables)";
+        if (hours)
+        {
+            Line(text, 2, "private static " + name + " objectOf(" + LocaleData + " tables, bool use24HourFormat)");
+            Line(text, 2, "{");
+            Line(text, 3, name + "?[] pair = objects.GetValue(tables, static _ => new " + name + "?[2]);");
+            Line(text, 3, "int index = use24HourFormat ? 1 : 0;");
+            Line(text, 3, "if (pair[index] is null)");
+            Line(text, 3, "{");
+
+            // As ConditionalWeakTable.GetValue, a race may make two objects, and both callers get the one kept.
+            Line(text, 4, "_ = global::System.Threading.Interlocked.CompareExchange(ref pair[index], create(tables, use24HourFormat), null);");
+            Line(text, 3, "}");
+            Line(text, 0, string.Empty);
+            Line(text, 3, "return pair[index]!;");
+            Line(text, 2, "}");
+            Line(text, 0, string.Empty);
+            Line(text, 2, "private static " + name + " create(" + LocaleData + " tables, bool use24HourFormat) =>");
+        }
+        else
+        {
+            Line(text, 2, "private static " + name + " objectOf(" + LocaleData + " tables) => objects.GetValue(tables, static t => create(t));");
+            Line(text, 0, string.Empty);
+            Line(text, 2, "private static " + name + " create(" + LocaleData + " tables) =>");
+        }
+
         Line(text, 3, "bundleOf(tables.Locale) switch");
         Line(text, 3, "{");
         int template = dictionary.Bundles.IndexOf(dictionary.Template);
@@ -157,11 +259,11 @@ internal static class MessagesWriter
         {
             if (i != template)
             {
-                Line(text, 4, Number(i) + " => new " + ClassOf(dictionary, dictionary.Bundles[i]) + "(tables),");
+                Line(text, 4, Number(i) + " => new " + ClassOf(dictionary, dictionary.Bundles[i]) + arguments + ",");
             }
         }
 
-        Line(text, 4, "_ => new " + ClassOf(dictionary, dictionary.Template) + "(tables),");
+        Line(text, 4, "_ => new " + ClassOf(dictionary, dictionary.Template) + arguments + ",");
         Line(text, 3, "};");
         Line(text, 0, string.Empty);
         BundleOf(text, dictionary, template);
@@ -306,7 +408,7 @@ internal static class MessagesWriter
         Line(text, 2, "}");
     }
 
-    private static string Subclass(MessageDictionary dictionary, Bundle bundle)
+    private static string Subclass(MessageDictionary dictionary, Bundle bundle, bool hours)
     {
         string name = ClassOf(dictionary, bundle);
         string parent = bundle.Parent is null ? dictionary.Name : ClassOf(dictionary, bundle.Parent);
@@ -322,35 +424,32 @@ internal static class MessagesWriter
         Line(text, 1, "/// </summary>");
         Line(text, 1, Generated);
         string header =
-            "internal " + (bundle.HasChildren ? string.Empty : "sealed ") + "class " + name + "(" + LocaleData + " tables) : " + parent + "(tables)";
+            "internal "
+            + (bundle.HasChildren ? string.Empty : "sealed ")
+            + "class "
+            + name
+            + "("
+            + LocaleData
+            + " tables"
+            + (hours ? ", bool use24HourFormat) : " : ") : ")
+            + parent
+            + (hours ? "(tables, use24HourFormat)" : "(tables)");
 
-        // The template's messages are the base's own; a template of a region or a script derives from its language, and overrides
-        // every message back.
-        bool own = !ReferenceEquals(bundle, dictionary.Template) || bundle.Parent is not null;
-        var overrides = new List<(MessageDefinition Message, List<MessagePart> Parts)>();
-        foreach (MessageDefinition message in dictionary.Messages)
-        {
-            if (ReferenceEquals(bundle, dictionary.Template))
-            {
-                if (own)
-                {
-                    overrides.Add((message, message.Parts));
-                }
-            }
-            else if (bundle.Translations.TryGetValue(message.Key, out List<MessagePart>? parts))
-            {
-                overrides.Add((message, parts));
-            }
-        }
-
+        List<(MessageDefinition Message, List<MessagePart> Parts)> overrides = Overrides(dictionary, bundle);
         if (overrides.Count == 0)
         {
             Line(text, 1, header + ";");
         }
         else
         {
+            var formats = new ClassFormats(dictionary, bundle, overrides, ClassFormats.OfBase(dictionary));
             Line(text, 1, header);
             Line(text, 1, "{");
+            if (formats.Fields(text))
+            {
+                Line(text, 0, string.Empty);
+            }
+
             for (int i = 0; i < overrides.Count; i++)
             {
                 if (i > 0)
@@ -358,7 +457,7 @@ internal static class MessagesWriter
                     Line(text, 0, string.Empty);
                 }
 
-                Member(text, overrides[i].Message, overrides[i].Parts, "override", outside, []);
+                Member(text, overrides[i].Message, overrides[i].Parts, "override", outside, [], formats);
             }
 
             Line(text, 1, "}");
@@ -376,7 +475,8 @@ internal static class MessagesWriter
         List<MessagePart> parts,
         string modifier,
         Outside outside,
-        List<string> overflows
+        List<string> overflows,
+        ClassFormats formats
     )
     {
         bool isBase = modifier == "virtual";
@@ -417,7 +517,7 @@ internal static class MessagesWriter
         (int literal, int formatted) = Counts(parts);
         string handler = "global::System.Runtime.CompilerServices.DefaultInterpolatedStringHandler";
         Line(text, 3, "var " + builder + " = new " + handler + "(" + Number(literal) + ", " + Number(formatted) + ");");
-        Statements(text, 3, parts, message, new Sink(builder, IsString: true, outside));
+        Statements(text, 3, parts, message, new Sink(builder, IsString: true, outside, formats));
         Line(text, 3, "return " + builder + ".ToStringAndClear();");
         Line(text, 2, "}");
         Line(text, 0, string.Empty);
@@ -435,7 +535,7 @@ internal static class MessagesWriter
 
         Line(text, 2, "public " + modifier + " void " + message.Member + "(ref " + Writer + " " + writer + ", " + parameters + ")");
         Line(text, 2, "{");
-        Statements(text, 3, parts, message, new Sink(writer, IsString: false, outside));
+        Statements(text, 3, parts, message, new Sink(writer, IsString: false, outside, formats));
         Line(text, 2, "}");
     }
 
@@ -454,10 +554,11 @@ internal static class MessagesWriter
                 case ArgumentPart argument:
                     MessageParameter parameter = message.Parameters.First(p => p.Name == argument.Name);
                     string value = Identifier(parameter.Name);
-                    if (parameter.Type.IsNumber)
+                    if (sink.Formats.Of(message, parameter) is { } format)
                     {
-                        // A number with no format is written with the locale's decimal format (design §4.11, "書式を書かない数の差し込み").
-                        value = "this.Tables.DecimalFormat.Of(" + value + ")";
+                        // A number or a date in its format, a number with none in the locale's decimal format (design §4.11, "数値の書式",
+                        // "日付の書式", "書式を書かない数の差し込み").
+                        value = format + ".Of(" + value + ")";
                     }
 
                     Line(
@@ -757,11 +858,16 @@ internal static class MessagesWriter
         return names;
     }
 
+    // Whether a text subtracts an offset from the placeholder: to select a category (a plural that writes one besides other), or to
+    // write a # (PR #1025's review, R2). A plural with other alone and no # subtracts nothing, so it cannot overflow.
     private static bool HasOffset(List<MessagePart> parts, string name) =>
         parts.Any(part =>
             part switch
             {
-                PluralPart plural => (plural.Name == name && plural.Offset != 0) || plural.Cases.Any(c => HasOffset(c.Message, name)),
+                PluralPart plural => (
+                    plural.Name == name && plural.Offset != 0 && plural.Cases.Any(static c => c.Category is not null && c.Category != "other")
+                ) || plural.Cases.Any(c => HasOffset(c.Message, name)),
+                PoundPart pound => pound.Name == name && pound.Offset != 0,
                 SelectPart select => select.Cases.Any(c => HasOffset(c.Message, name)),
                 _ => false,
             }
@@ -826,7 +932,168 @@ internal static class MessagesWriter
     }
 
     // Where a member's statements write: a string handler, or a text node's writer.
-    private readonly record struct Sink(string Name, bool IsString, Outside Outside);
+    private readonly record struct Sink(string Name, bool IsString, Outside Outside, ClassFormats Formats);
+
+    // Whether a class of the dictionary, the base or a locale's, makes a format that reads the 24-hour setting: a format of a
+    // placeholder that no text writes is not made (ClassFormats), and does not count.
+    private static bool UsesHours(MessageDictionary dictionary)
+    {
+        ClassFormats baseFormats = ClassFormats.OfBase(dictionary);
+        return baseFormats.UsesHours || dictionary.Bundles.Any(b => new ClassFormats(dictionary, b, Overrides(dictionary, b), baseFormats).UsesHours);
+    }
+
+    // The members a locale's class overrides, with the text it writes each with. The template's messages are the base's own; a
+    // template of a region or a script derives from its language, and overrides every message back.
+    private static List<(MessageDefinition Message, List<MessagePart> Parts)> Overrides(MessageDictionary dictionary, Bundle bundle)
+    {
+        bool own = !ReferenceEquals(bundle, dictionary.Template) || bundle.Parent is not null;
+        var overrides = new List<(MessageDefinition Message, List<MessagePart> Parts)>();
+        foreach (MessageDefinition message in dictionary.Messages)
+        {
+            if (ReferenceEquals(bundle, dictionary.Template))
+            {
+                if (own)
+                {
+                    overrides.Add((message, message.Parts));
+                }
+            }
+            else if (bundle.Translations.TryGetValue(message.Key, out List<MessagePart>? parts))
+            {
+                overrides.Add((message, parts));
+            }
+        }
+
+        return overrides;
+    }
+
+    // The formats a class writes its members' values with, and the fields it makes them in once, when the object is made (design
+    // §4.11, "確保する所"): one field for each format that its members write a value with, however many write with it. A locale's
+    // class takes the format its own metadata gives a placeholder, else its language's, else the template's; it reads a format that
+    // the base keeps from the base's field, and keeps the others in fields of its own.
+    private sealed class ClassFormats
+    {
+        private readonly MessageDictionary _dictionary;
+        private readonly Bundle? _bundle;
+        private readonly ClassFormats? _base;
+        private readonly List<MessageFormat> _fields = [];
+
+        public ClassFormats(
+            MessageDictionary dictionary,
+            Bundle? bundle,
+            IEnumerable<(MessageDefinition Message, List<MessagePart> Parts)> members,
+            ClassFormats? baseFormats = null
+        )
+        {
+            _dictionary = dictionary;
+            _bundle = bundle;
+            _base = baseFormats;
+            foreach ((MessageDefinition message, List<MessagePart> parts) in members)
+            {
+                var names = new HashSet<string>(StringComparer.Ordinal);
+                Plain(parts, names);
+                foreach (MessageParameter parameter in message.Parameters.Where(p => names.Contains(p.Name)))
+                {
+                    if (
+                        FormatOf(message, parameter) is { IsField: true } format
+                        && !_fields.Contains(format)
+                        && _base?._fields.Contains(format) != true
+                    )
+                    {
+                        _fields.Add(format);
+                    }
+                }
+            }
+        }
+
+        // Whether a format the class makes reads the 24-hour setting.
+        public bool UsesHours => _fields.Exists(static f => f.UsesHours);
+
+        // The formats of the base: those of the template's messages.
+        public static ClassFormats OfBase(MessageDictionary dictionary) =>
+            new(dictionary, null, dictionary.Messages.Select(static m => (m, m.Parts)));
+
+        // The expression of the format a member writes a placeholder's value with; null for a string.
+        public string? Of(MessageDefinition message, MessageParameter parameter)
+        {
+            MessageFormat? format = FormatOf(message, parameter);
+            if (format is null || !format.IsField)
+            {
+                return format?.Create;
+            }
+
+            int own = _fields.IndexOf(format);
+            return own >= 0 ? "this." + FieldName(own) : "this.format" + Number(_base!._fields.IndexOf(format));
+        }
+
+        // Declares the fields, with their values for a locale's class, whose primary constructor takes the tables; returns whether
+        // there is one.
+        public bool Fields(StringBuilder text)
+        {
+            for (int i = 0; i < _fields.Count; i++)
+            {
+                // The base's fields are read by the classes of the locales, which are in the same assembly.
+                string access = _bundle is null ? "private protected readonly " : "private readonly ";
+                string value = _bundle is null ? string.Empty : " = " + _fields[i].Create;
+                Line(text, 2, access + _fields[i].FieldType + " " + FieldName(i) + value + ";");
+            }
+
+            return _fields.Count > 0;
+        }
+
+        // Sets the fields of the base, in its constructor.
+        public void Assignments(StringBuilder text)
+        {
+            for (int i = 0; i < _fields.Count; i++)
+            {
+                Line(text, 3, "this." + FieldName(i) + " = " + _fields[i].Create + ";");
+            }
+        }
+
+        // The base's fields are format0, format1, ...; a locale's class's own, own0, own1, ..., so that none hides the base's.
+        private string FieldName(int index) => (_bundle is null ? "format" : "own") + Number(index);
+
+        private MessageFormat? FormatOf(MessageDefinition message, MessageParameter parameter)
+        {
+            string key = Bundle.FormatKey(message.Key, parameter.Name);
+            for (Bundle? bundle = _bundle; bundle is not null && !ReferenceEquals(bundle, _dictionary.Template); bundle = bundle.Parent)
+            {
+                if (bundle.Formats.TryGetValue(key, out MessageFormat? own))
+                {
+                    return own;
+                }
+            }
+
+            return parameter.Format;
+        }
+
+        // The placeholders a text writes as they are ({name}), in a select's and a plural's messages too.
+        private static void Plain(List<MessagePart> parts, HashSet<string> names)
+        {
+            foreach (MessagePart part in parts)
+            {
+                switch (part)
+                {
+                    case ArgumentPart argument:
+                        _ = names.Add(argument.Name);
+                        break;
+                    case SelectPart select:
+                        foreach (SelectCase item in select.Cases)
+                        {
+                            Plain(item.Message, names);
+                        }
+
+                        break;
+                    case PluralPart plural:
+                        foreach (PluralCase item in plural.Cases)
+                        {
+                            Plain(item.Message, names);
+                        }
+
+                        break;
+                }
+            }
+        }
+    }
 
     // The file-local class of the differences outside of a long, with a name that no placeholder of the dictionary has (a member's
     // parameter would hide it), and the methods the file's members call.

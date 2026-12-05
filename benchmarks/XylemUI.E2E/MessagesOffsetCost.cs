@@ -58,7 +58,7 @@ internal static class MessagesOffsetCost
         Time(report, "select_ordinal_decimal", calls, n => SelectOrdinalDecimal(data.Plurals, n));
         Time(report, "number_long", calls, n => NumberLong(data.DecimalFormat, n));
         Time(report, "number_decimal", calls, n => NumberDecimal(data.DecimalFormat, n));
-        report.Number("sink", _sink);
+        ReportSink(report);
         return 0;
     }
 
@@ -79,7 +79,12 @@ internal static class MessagesOffsetCost
     private static void Message(Report report, string name, int calls, WriteMessage message, long first, int mask) =>
         Time(report, name, calls, n => Write(message, n, first, mask));
 
-    private static void Time(Report report, string name, int calls, Func<int, long> batch)
+    // Writes the sink of every batch timed so far, so that the calls stay observable (messages-format reports it too).
+    internal static void ReportSink(Report report) => report.Number("sink", _sink);
+
+    // Times a case: its calls once unmeasured, then the batches, and reports their figures (the header above). messages-format
+    // times its cases with it too (MessagesFormatCost.cs).
+    internal static void Time(Report report, string name, int calls, Func<int, long> batch)
     {
         _sink += batch(calls);
         var nanoseconds = new double[Batches];

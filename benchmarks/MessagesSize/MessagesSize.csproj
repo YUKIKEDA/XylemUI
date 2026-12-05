@@ -1,0 +1,29 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Row LC3's measurement 3 (design §4.11, "決める前に測ること"): the NativeAOT executable's size with every locale of a dictionary
+    registered against the declared ones only. The dictionary is Flutter's Material ARB files, converted by convert_material.py
+    into l10n/ (not tracked); measure.ps1 converts them and publishes each variant. The project is not in XylemUI.slnx: the gate
+    does not build it, since it needs Flutter's files.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <PublishAot>true</PublishAot>
+    <!-- Which locales the program registers: none, en, en-ja, ten, or all (Program.cs). -->
+    <Variant Condition="'$(Variant)' == ''">all</Variant>
+    <DefineConstants>$(DefineConstants);VARIANT_$(Variant.Replace('-', '_').ToUpperInvariant())</DefineConstants>
+    <!--
+      The diagnostics Flutter's data gives under XylemUI's rules, kept as warnings so that the measured code is the generator's
+      output for the files as they are: a plural category the locale does not select (XYLEM023), and one it selects and the file
+      leaves out (XYLEM024). measure.ps1 counts them in the build's log.
+    -->
+    <WarningsNotAsErrors>$(WarningsNotAsErrors);XYLEM023;XYLEM024</WarningsNotAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\XylemUI.Core\XylemUI.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <AdditionalFiles Include="l10n\*.arb" />
+  </ItemGroup>
+  <Import Project="..\..\src\XylemUI.Core\XylemUI.Core.targets" />
+  <Import Project="..\..\src\XylemUI.Text\XylemUI.Text.targets" />
+</Project>
