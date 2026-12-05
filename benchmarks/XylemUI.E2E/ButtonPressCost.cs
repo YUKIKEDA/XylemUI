@@ -12,13 +12,17 @@ namespace XylemUI.E2E;
 // The frames of a held button (row B1, design §13.1, "The button group", "What to measure" 3): a repeat button and a hold button of
 // 100 x 30 over the todo sample with 200 items, in a window of 420 x 360 with text and no GPU, on a clock whose timers tick when
 // told to. The repeat button, held by the left button, shows how many times it ran; a sample is one tick of its timer (one repeat)
-// and the frame after it. The hold button, held with a delay of an hour, shows its progress in percent; a sample is the clock moved
-// by 16 ms and the frame that writes the progress. For each, the median microseconds of a sample, and the bytes 1,000 samples
+// and the frame after it. The hold button, held with a delay of a minute, shows its progress in hundred-thousandths, which change on
+// each frame; a sample is the clock moved by 16 ms and the frame that writes the progress and lays the text out again. For each, the median microseconds of a sample, and the bytes 1,000 samples
 // allocate on the thread, the timer's tick and the input included, which is the window's whole.
 internal static class ButtonPressCost
 {
     private const int Samples = 31;
     private const int Frames = 1_000;
+
+    // The count starts at 5 digits, and the progress is shown in hundred-thousandths past 100,000: the texts keep their length, so
+    // that no text grows its buffer in the window.
+    private const int Start = 10_000;
 
     public static int Run()
     {
@@ -67,7 +71,7 @@ internal static class ButtonPressCost
         private readonly UiTree _tree;
         private readonly WindowInput _input;
         private readonly ScopeHandle _scope;
-        private readonly Signal<int> _count = Signal.Create(0);
+        private readonly Signal<int> _count = Signal.Create(Start);
         private readonly Signal<double> _progress = Signal.Create(0.0);
         private int _ran;
 
@@ -92,10 +96,10 @@ internal static class ButtonPressCost
                         .Width(100)
                         .Height(30);
                     Element hold = HoldButton(
-                            Elements.Text((ref NodeTextWriter t) => t.Write((int)(_progress.Get() * 100))),
+                            Elements.Text((ref NodeTextWriter t) => t.Write(100_000 + (int)(_progress.Get() * 100_000))),
                             () => { },
                             _progress,
-                            new HoldButtonOptions { Delay = TimeSpan.FromHours(1) }
+                            new HoldButtonOptions { Delay = TimeSpan.FromMinutes(1) }
                         )
                         .Width(100)
                         .Height(30);
@@ -156,9 +160,9 @@ internal static class ButtonPressCost
 
         public void CheckRepeats()
         {
-            if (_count.Peek() != _ran)
+            if (_count.Peek() - Start != _ran)
             {
-                throw new InvalidOperationException($"The repeat button ran {_count.Peek()} times for {_ran} ticks.");
+                throw new InvalidOperationException($"The repeat button ran {_count.Peek() - Start} times for {_ran} ticks.");
             }
         }
 
