@@ -17,6 +17,9 @@ namespace XylemUI.Testing;
 /// </remarks>
 public sealed class HeadlessApp : IAsyncDisposable
 {
+    // What the apps give for the keys' characters, made once so that each app sets the same function.
+    private static readonly Func<Key, Rune> UsKeys = HeadlessKeyCharacters.Of;
+
     private readonly HeadlessOptions _options;
     private readonly TestFontProvider _fonts = new();
     private readonly TextContext _text;
@@ -33,6 +36,9 @@ public sealed class HeadlessApp : IAsyncDisposable
     private readonly WindowCore _core;
     private readonly HeadlessWindow _window;
     private readonly bool _trackerWasEnabled;
+
+    // The source of the keys' characters the app replaced (design §7, "名前の無いキー"); Free puts it back.
+    private readonly Func<Key, Rune>? _keysBefore;
     private readonly HashSet<int> _scopesBefore = [];
 
     private bool _disposed;
@@ -65,6 +71,7 @@ public sealed class HeadlessApp : IAsyncDisposable
             // The core owns the window and the atlas from Connect on, also when Connect throws (design §6.0).
             connected = true;
             _core.Connect(_window, _atlas, Color.FromRgb(0xFFFFFF), Time);
+            _window.MaximizedChanged = _core.SetMaximized;
             _window.Attach();
             Pointer = new HeadlessPointer(this);
             Keyboard = new HeadlessKeyboard(this);
@@ -97,6 +104,10 @@ public sealed class HeadlessApp : IAsyncDisposable
         }
 
         ScopeTracker.IsEnabled = true;
+
+        // The menus read the characters of the keys that have no name from the US layout while the app lives, as a host gives them
+        // from the OS's layout while its loop runs (XylemApp.Run).
+        _keysBefore = KeyCharacters.Use(UsKeys);
 
         // A root wrapper or a first frame that throws leaves the process as it found it: the tracker as it was, and nothing of the
         // app held. A root function that throws, or returns a node it may not, is reported and shows the error node instead.
@@ -189,6 +200,30 @@ public sealed class HeadlessApp : IAsyncDisposable
     /// as it gives a desktop window's title bar.
     /// </summary>
     public bool? DarkTitleBar => _window.DarkTitleBar;
+
+    /// <summary>
+    /// Gets a value indicating whether the window is maximized: <see cref="SetMaximized"/> and
+    /// <see cref="WindowControls.ToggleMaximize"/> change it. It is not maximized at the start.
+    /// </summary>
+    public bool IsMaximized => _window.IsMaximized;
+
+    /// <summary>
+    /// Gets the number of times the window was asked to minimize (<see cref="WindowControls.Minimize"/>, design §6.0.2,
+    /// "ヘッドレス"). A headless window does not minimize.
+    /// </summary>
+    public int MinimizeRequests => _window.MinimizeRequests;
+
+    /// <summary>
+    /// Gets the number of times the window was asked to maximize or restore (<see cref="WindowControls.ToggleMaximize"/>); each
+    /// request changes <see cref="IsMaximized"/>.
+    /// </summary>
+    public int ToggleMaximizeRequests => _window.ToggleMaximizeRequests;
+
+    /// <summary>
+    /// Gets the number of times the window was asked to close (<see cref="WindowControls.Close"/>). A headless window closes when the
+    /// app is disposed.
+    /// </summary>
+    public int CloseRequests => _window.CloseRequests;
 
     /// <summary>
     /// Gets the tree.
@@ -580,14 +615,28 @@ public sealed class HeadlessApp : IAsyncDisposable
 
     /// <summary>
     /// Makes the window active or inactive, as the OS does when another window takes the keyboard (design §7, "Keys and the
-    /// focus"); it is active from the start.
+    /// focus"): the input takes it, and <see cref="WindowControls.IsActive"/> changes when it differs; it is active from the start.
     /// </summary>
     /// <param name="active">Whether the window is active.</param>
     [UiThreadOnly]
     public void SetActive(bool active)
     {
         VerifyRunning();
-        Input.SetActive(active);
+        _core.SetActive(active);
+        _ = DrainQueue();
+    }
+
+    /// <summary>
+    /// Maximizes the window or restores it, as the OS does (design §6.0.2, "ヘッドレス"): <see cref="WindowControls.IsMaximized"/>
+    /// changes when the value differs; then the work that queued runs. It is not maximized at the start.
+    /// </summary>
+    /// <param name="maximized">Whether the window is maximized.</param>
+    /// <exception cref="InvalidOperationException">The app is not running.</exception>
+    [UiThreadOnly]
+    public void SetMaximized(bool maximized)
+    {
+        VerifyRunning();
+        _window.SetMaximized(maximized);
         _ = DrainQueue();
     }
 
@@ -869,11 +918,20 @@ public sealed class HeadlessApp : IAsyncDisposable
 
         // The core cancels the frame, disposes the root, then the window and the atlas; the atlas's rasterizer, and the renderer
         // behind the target and that made the rasterizer, go after.
-        _core.Dispose();
-        ScopeTracker.IsEnabled = _trackerWasEnabled;
-        (_rasterizer as IDisposable)?.Dispose();
-        _renderer?.Dispose();
-        _text.Dispose();
-        _fonts.Dispose();
+        // What the app set on the thread goes back, and what it made is disposed, even when a cleanup of the root throws, so that
+        // the next app on the thread reads neither this one's source of the keys' characters nor its scope tracker.
+        try
+        {
+            _core.Dispose();
+        }
+        finally
+        {
+            _ = KeyCharacters.Use(_keysBefore);
+            ScopeTracker.IsEnabled = _trackerWasEnabled;
+            (_rasterizer as IDisposable)?.Dispose();
+            _renderer?.Dispose();
+            _text.Dispose();
+            _fonts.Dispose();
+        }
     }
 }

@@ -656,7 +656,7 @@ Rejected:
 
 ## タイトルバー（行 TB1）
 
-Decision（行 TB1。Grill の 1 巡目と 2 巡目、設計の PR #1012 の問い 1〜27 でオーナーが決定、Issue #995。設計書 §6.0.2・§13.1・§13.2）:
+Decision（行 TB1。Grill の 1 巡目と 2 巡目、設計の PR #1012 の問い 1〜27、実装の PR #1066 の問い 1〜7 とレビューの B2・O3・O4 でオーナーが決定、Issue #995。設計書 §6.0.2・§13.1・§13.2）:
   窓ごとに `WindowOptions` で選び、既定は OS のタイトルバー。アプリの木が描き、Core の 4 つの領域の印（Drag・Minimize・Maximize・Close）で `WM_NCHITTEST` に答える。`WS_OVERLAPPEDWINDOW` のまま `WM_NCCALCSIZE` で上の辺を消す。
   `WM_NCHITTEST` のたびに、メッセージの点で最後の表示リストを試す。棒の右クリックのシステムメニューはホストが出す。Mica の窓だけを DirectComposition の premultiplied のスワップチェーンで描く。
 
@@ -671,7 +671,13 @@ Rejected:
   - すべての窓を今 DirectComposition のスワップチェーンに移す（2 巡目の 4。GPUI は DirectComposition が使える時は常に使う、`crates/gpui_windows/src/directx_renderer.rs` 135・174 行目。Mica を使わない窓では、Present から表示までの遅れ、起動の時間、メモリ、待てるスワップチェーンの時計（設計書 §2.11 の S7）への影響を測っていない。行 TB1 の Mica の PR で測ってから決める）
   - Mica の窓を今の不透明のスワップチェーン（`CreateSwapChainForHwnd`、`DXGI_ALPHA_MODE_UNSPECIFIED`）のまま描く（2 巡目の 4。どの比べた実装も使っていない。スパイクで、透明度を持たない描き方（GDI）では Mica の上の文字とボタンが読めなかった。アルファを持たない不透明のスワップチェーンも同じで、描いた画素の透明度を DWM に渡せない、とスパイクの記録の「設計への意味」は読む。D3D11 の flip のスワップチェーンでは試していない）
   - 行 MW1 の実装を行 TB1 より先に入れる（設計の PR #1012 の問い 24、2026-11-29 にオーナーが決定）。§13.3 の「別の行にした機能のページはそれぞれの行で足す」を読めば、G1 は行 TB1 を待たず、順は決まらない。採らないのは、G1 が §13.1 の表の 12 の組をすべて見せ、ナビゲーションの組はタイトルバーを含むので、行 TB1 の部品を欠いた Gallery は Primitives と Theme.Fluent の完成点にならないためである。順は行 TB1 → 行 G1 → 行 MW1
+  - 実装の PR 1 の間から、Windows のホストが `TitleBarKind.Custom` を受ける（実装の PR #1066 の問い 1、2026-12-05 にオーナーが決定）。受けると `TitleBar` は `Custom` と答えるのに OS のタイトルバーが残り、PR 3 の棒の部品がボタンを二重に出す。WinUI の `AppWindowTitleBar.IsCustomizationSupported()`、GPUI の `WindowDecorations`、Avalonia の `ExtendClientAreaToDecorationsHint` も、頼んだ形と実際の形を分けて答える。受けるのは、`WM_NCCALCSIZE` と `WM_NCHITTEST` で答えられる PR 2 からである
+  - Tooltip のハンドラのうち、押下と離しの 2 つだけに「操作に数えない」の印を付ける（実装の PR #1066 の問い 2）。今効くのはこの 2 つだが、操作に数える種類が後で増えると、Tooltip を付けた棒の文字がクライアント領域に変わる。Tooltip はどのハンドラでもアンカーの操作を自分のものにしない（WinUI の `ToolTipService` と Avalonia の `ToolTip` も見るだけ）ので、6 つすべてに付ける
+  - ヘッドレスの `ToggleMaximize` を Windows と同じく積み、後で状態を変える（実装の PR #1066 の問い 3）。ヘッドレスには OS のメッセージの列が無く、積む先を足すとテストが読む前に列を回す手順が要る。Avalonia.Headless の `WindowState` の書き込みもその場で値が変わる
   - モーダルのポップアップが開いている間、棒の `Drag` だけを通す形と、今の歩きのまま棒とボタンを遮る形（設計の PR #1012 の問い 25）。OS のタイトルバーの窓では、窓の中のモーダルが開いていても OS の棒で窓を動かし、最小化し、閉じられるので、モーダルの背景に当たった時は窓の表示リストを試し直して、4 つの印を返す
+  - 同期の描画の最中に来た `WM_ACTIVATE` の知らせを、その場で核に渡す（実装の PR #1066 の問い 5 を、レビューの B2 の訂正の後に決め直した。2026-12-05 にオーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1066#issuecomment-7437506880）。この PR から活性の知らせは `WindowControls.IsActive` の Signal を書き、ポップアップを閉じるので、核がフレームの中にいる間に木が変わる。`WM_SIZE` の最大化と同じく `SynchronousRenderGuard.RunOrDefer` で待たせる。問い 5 は、活性の知らせが既に待っているという誤った前提で決めていた
+  - モーダルの根に当たったら、点が内容の箱の中でも背景とみなして窓の棒に通す（実装の PR #1066 のレビューの O3、2026-12-05 にオーナーが決定）。窓を埋めるモーダル（`PopupPlacement.Fill`）では内容を入れる箱が押下を受けないので、当たりを持たないダイアログの面の押下が、棒の下でドラッグや閉じるになる。内容の箱の外だけを背景とする
+  - `ToggleMaximize` を呼んだ時に `IsZoomed` を読み、`SC_MAXIMIZE` か `SC_RESTORE` を積む（実装の PR #1066 のレビューの O4、2026-12-05 にオーナーが決定）。ループが走る前に 2 回呼ぶと 2 回とも最大化になり、最小化している窓では `IsZoomed` で前の状態を読めない。窓が自分に要求を積み、処理する時に状態（最小化している時は配置の `WPF_RESTORETOMAXIMIZED`）を読んで決める
 
 ---
 
@@ -1854,6 +1860,8 @@ Rejected:
   - OEM キーの文字を読む口を `IPlatformSettings` に置き、配列の切り替えを `PlatformSettingsChanges` の印で知らせる（配列を替えた直後に表示も変わるが、WinUI に無い動きのために設定の印と OS の通知の読み取りが増える。`IPlatformSettings` は OS が変えた時に知らせる値の置き場で、これは表示を組み立てる時に引く問い合わせである。WinUI も表示の文字列を求める時に `MapVirtualKeyW` を呼ぶ。`KeyboardAccelerator_Partial.cpp` 138〜160 行目。`IPlatformApp` に `Rune KeyCharacter(Key key)` を足す。決定（[PR #1059 の問い 8](https://github.com/YUKIKEDA/XylemUI/pull/1059#issuecomment-7436324240)））
   - Flutter の鍵との対応を、別の対応表のファイルに書く（Flutter に当てたメッセージの鍵は Flutter の鍵と同じなので、表は取り込み元の組しか持たない。雛形の ARB の `@鍵` の独自の属性に書けば、メッセージと対応が 1 か所にある。Flutter も `@鍵` に `x-flutter-type` を置く。決定（[PR #1059 の問い 2](https://github.com/YUKIKEDA/XylemUI/pull/1059#issuecomment-7434755894)））
   - 日本語の矢印のキーの名前を記号（「←」「→」「↑」「↓」）にする（Grill の問い 12 で、WinUI にそろえて Enter と矢印を記号でなく語のメッセージにした。日本語だけ記号にすると、その理由に反する。「左」「右」「上」「下」の語にする。決定（[PR #1059 の問い 5](https://github.com/YUKIKEDA/XylemUI/pull/1059#issuecomment-7434755894)））
+  - 文字を読む口に何も置かれていない時に、名前の無いキーを表示から省く（WinUI の形。`KeyboardAccelerator_Partial.cpp` 161〜167 行目。修飾キーだけが残り、どのキーで動くのかが読めない）、または US 配列の文字を固定の表で出す（口が空なのはホストもヘッドレスのアプリも無い時で、その時の配列は分からない。刻印と違う文字を出すより、英語の名前のほうが誤らない。Flutter も英語の `keyLabel` に落とす。`menu_anchor.dart` 2578 行目。決定（[PR #1063 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1063#issuecomment-7438875171) の問い 2））
+  - テンキーの数字と演算子を、名前の無いキーとして今の配列の文字（`1`、`*`）で出す（上の段の数字や記号と同じに見え、どのキーで動くのかが読めない。WinUI はテンキーの数字に "Num 0"〜"Num 9" の資源を持ち（`KeyboardAccelerator_Partial.cpp` 327〜336 行目、`Microsoft.UI.Xaml.Common.rc` 382〜391 行目）、`MapVirtualKeyW` に回すのは資源の無いキーだけである。Flutter の material も `keyboardKeyNumpad1`（英語 "Num 1"、日本語「テンキー 1」）などで引く。`menu_anchor.dart` 2629〜2648 行目。決定（[PR #1063 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1063#issuecomment-7438875171) の問い 1））
 
 ---
 

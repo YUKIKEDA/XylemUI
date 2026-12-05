@@ -85,6 +85,12 @@ internal sealed class NodeInput
     public bool BlocksPointer { get; internal set; }
 
     /// <summary>
+    /// Gets or sets what the node stands for to the OS in a window drawn without the OS's title bar (design §6.0.2, "領域の印"); 0
+    /// for no mark. A marked node writes a hit region with no handler.
+    /// </summary>
+    public WindowControlArea WindowControl { get; internal set; }
+
+    /// <summary>
     /// Gets or sets a value indicating whether the node takes the focus: from a press on it or a descendant, from Tab, and from
     /// <see cref="ElementExtensions.Focus"/>, while neither it nor an ancestor is hidden (design §7, "Keys and the focus").
     /// </summary>
@@ -194,10 +200,36 @@ internal sealed class NodeInput
     internal bool TakesNoPointer { get; private set; }
 
     /// <summary>
-    /// Gets a value indicating whether the node writes a hit region for its input: a pointer handler, a cursor, the block, or the
-    /// focus, which a press on the node takes.
+    /// Gets a value indicating whether the node writes a hit region for its input: a pointer handler, a cursor, the block, the
+    /// focus, which a press on the node takes, or a window control's mark, which the OS's hit test finds (design §6.0.2).
     /// </summary>
-    public bool WritesHitRegion => Handlers.Length > 0 || Cursor is not null || BlocksPointer || Focusable;
+    public bool WritesHitRegion => Handlers.Length > 0 || Cursor is not null || BlocksPointer || Focusable || WindowControl != 0;
+
+    /// <summary>
+    /// Gets a value indicating whether a press on the node is the node's own (design §6.0.2, "操作できるノード"): it takes the focus, or
+    /// it has a handler of a press, a release, or a click that counts. A node with one ends the walk of the window's control areas
+    /// at the client area. Handlers of hover, the wheel, and the touchpad's pan, a cursor, and the block do not count.
+    /// </summary>
+    public bool TakesPress
+    {
+        get
+        {
+            if (Focusable)
+            {
+                return true;
+            }
+
+            foreach (HandlerEntry entry in Handlers)
+            {
+                if (!entry.Passive && entry.Kind is PointerEventKind.Down or PointerEventKind.Up or PointerEventKind.Click)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
 
     /// <summary>
     /// Adds a pointer handler.
@@ -359,7 +391,9 @@ internal sealed class NodeInput
 /// <param name="Handler">The handler.</param>
 /// <param name="Scope">The scope that was current when the handler was added, which the handler runs in (design §2.13); none for a
 /// handler added outside every scope, which runs in none.</param>
-internal readonly record struct HandlerEntry(PointerEventKind Kind, EventPhase Phase, PointerHandler Handler, ScopeRef Scope)
+/// <param name="Passive">Whether the handler leaves the node out of the nodes a press belongs to, for the walk of the window's
+/// control areas (<see cref="NodeInput.TakesPress"/>): a tooltip's handlers on its anchor (design §6.0.2, "Tooltip").</param>
+internal readonly record struct HandlerEntry(PointerEventKind Kind, EventPhase Phase, PointerHandler Handler, ScopeRef Scope, bool Passive = false)
 {
     /// <inheritdoc/>
     public override string ToString()

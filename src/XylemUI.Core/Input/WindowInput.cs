@@ -1545,10 +1545,18 @@ internal sealed partial class WindowInput
         return _tree.Nodes.IsAlive(hit) && IsSelfOrDescendant(hit, target) ? hit : target;
     }
 
-    // The front node of the popups' lists at the position, the front popup first (design §7.3, "Hit testing"); none when no popup's
-    // region holds it. A popup that leaves takes no pointer.
+    // The front node of the popups' lists at the position (design §7.3, "Hit testing"); none when no popup's region holds it.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private NodeHandle HitPopups(in PointerInput input)
+    {
+        _ = FrontPopupAt(input.X, input.Y, out NodeHandle hit);
+        return hit;
+    }
+
+    // The popup whose list holds the point, the front popup first, and the front node of its list there; null and none when no
+    // popup's region holds it. A popup that leaves takes no pointer, and one not yet drawn has no list. The pointer's hit test and
+    // the OS's (HitTestWindowControl) share it, so that both find the same popup.
+    private PopupHandle? FrontPopupAt(int x, int y, out NodeHandle hit)
     {
         IReadOnlyList<PopupHandle> open = _tree.Popups.Opened;
         for (int i = open.Count - 1; i >= 0; i--)
@@ -1559,14 +1567,15 @@ internal sealed partial class WindowInput
                 continue;
             }
 
-            NodeHandle hit = popup.List.HitTest(input.X, input.Y);
+            hit = popup.List.HitTest(x, y);
             if (!hit.IsNone)
             {
-                return hit;
+                return popup;
             }
         }
 
-        return default;
+        hit = default;
+        return null;
     }
 
     // The nearest ancestor of a disabled node that is not disabled, apart from HitAt, which every move calls.

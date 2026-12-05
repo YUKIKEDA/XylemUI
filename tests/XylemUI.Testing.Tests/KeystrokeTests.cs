@@ -173,40 +173,38 @@ public sealed class KeystrokeTests
     }
 
     /// <summary>
-    /// A step's text form reads back as the same step, and what a menu shows on Windows has the modifiers in the order Ctrl, Alt,
-    /// Shift, Win, joined with <c>+</c>.
+    /// A step's text form reads back as the same step, with the modifiers in the order ctrl, alt, shift, win.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - None.
     ///
     /// Steps:
-    /// - Parse each text; write it back; write what a menu shows.
+    /// - Parse each text; write it back; parse what was written.
     ///
     /// Expected:
-    /// - The text form of the row, which parses to an equal step, and the display text of the row.
+    /// - The text form of the row, which parses to an equal step. What a menu shows is the primitives' (design §7, "キーの表示";
+    ///   <c>KeyDisplayExtensionsTests</c>).
     /// </remarks>
     /// <param name="text">The text parsed.</param>
     /// <param name="roundTrip">The text form written back.</param>
-    /// <param name="display">What a menu shows.</param>
     [Theory]
-    [InlineData("win-shift-alt-ctrl-p", "ctrl-alt-shift-win-p", "Ctrl+Alt+Shift+Win+P")]
-    [InlineData("ctrl-s", "ctrl-s", "Ctrl+S")]
-    [InlineData("shift-f5", "shift-f5", "Shift+F5")]
-    [InlineData("escape", "escape", "Esc")]
-    [InlineData("ctrl-pageup", "ctrl-pageup", "Ctrl+Page up")]
-    [InlineData("pagedown", "pagedown", "Page down")]
-    [InlineData("space", "space", "Spacebar")]
-    [InlineData("alt-enter", "alt-enter", "Alt+Enter")]
-    [InlineData("ctrl-0", "ctrl-0", "Ctrl+0")]
-    [InlineData("ctrl-?", "ctrl-?", "Ctrl+?")]
-    [InlineData("ctrl--", "ctrl--", "Ctrl+-")]
-    public void ToString_AndToDisplayString_WriteTheStep(string text, string roundTrip, string display)
+    [InlineData("win-shift-alt-ctrl-p", "ctrl-alt-shift-win-p")]
+    [InlineData("ctrl-s", "ctrl-s")]
+    [InlineData("shift-f5", "shift-f5")]
+    [InlineData("escape", "escape")]
+    [InlineData("ctrl-pageup", "ctrl-pageup")]
+    [InlineData("pagedown", "pagedown")]
+    [InlineData("space", "space")]
+    [InlineData("alt-enter", "alt-enter")]
+    [InlineData("ctrl-0", "ctrl-0")]
+    [InlineData("ctrl-?", "ctrl-?")]
+    [InlineData("ctrl--", "ctrl--")]
+    public void ToString_WritesTheStepParseReads(string text, string roundTrip)
     {
         Keystroke keystroke = Keystroke.Parse(text);
 
         Assert.Equal(roundTrip, keystroke.ToString());
         Assert.Equal(keystroke, Keystroke.Parse(keystroke.ToString()));
-        Assert.Equal(display, keystroke.ToDisplayString());
     }
 }

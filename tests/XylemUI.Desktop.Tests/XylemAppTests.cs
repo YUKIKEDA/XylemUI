@@ -386,6 +386,12 @@ public sealed class XylemAppTests(UiThreadFixture ui)
 
         public bool IsActive => inner.IsActive;
 
+        public string Title => inner.Title;
+
+        public TitleBarKind TitleBar => inner.TitleBar;
+
+        public bool IsMaximized => inner.IsMaximized;
+
         public TextRenderingParameters TextRendering => inner.TextRendering;
 
         public IRenderTarget Target => inner.Target;
@@ -411,6 +417,10 @@ public sealed class XylemAppTests(UiThreadFixture ui)
         }
 
         public void RequestClose() => inner.RequestClose();
+
+        public void Minimize() => inner.Minimize();
+
+        public void ToggleMaximize() => inner.ToggleMaximize();
 
         public void SetDarkTitleBar(bool dark) => inner.SetDarkTitleBar(dark);
 
