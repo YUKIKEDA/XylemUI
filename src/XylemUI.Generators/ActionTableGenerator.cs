@@ -272,8 +272,7 @@ public sealed class ActionTableGenerator : IIncrementalGenerator
 
     private static AssemblyInfo ReadAssembly(Compilation compilation)
     {
-        bool isApp =
-            compilation.Options.OutputKind is OutputKind.ConsoleApplication or OutputKind.WindowsApplication or OutputKind.WindowsRuntimeApplication;
+        bool isApp = IsApp(compilation);
         var tables = ImmutableArray.CreateBuilder<TableInfo>();
         foreach (IAssemblySymbol reference in compilation.SourceModule.ReferencedAssemblySymbols)
         {
@@ -842,8 +841,22 @@ public sealed class ActionTableGenerator : IIncrementalGenerator
         _ = text.Append("            return false;\n        }\n");
     }
 
-    // The assembly's name as a C# identifier: the table of each assembly has its own type name.
-    private static string Identifier(string assemblyName)
+    /// <summary>
+    /// Whether the compilation is an app: an executable, which adds what the assemblies it references declare (KM1a, and the
+    /// message dictionaries of design §4.11), where a library only declares.
+    /// </summary>
+    /// <param name="compilation">The compilation.</param>
+    /// <returns>Whether its output is an executable.</returns>
+    internal static bool IsApp(Compilation compilation) =>
+        compilation.Options.OutputKind is OutputKind.ConsoleApplication or OutputKind.WindowsApplication or OutputKind.WindowsRuntimeApplication;
+
+    /// <summary>
+    /// Returns the assembly's name as a C# identifier: the generated class of each assembly (its actions, its locales of messages)
+    /// has its own type name.
+    /// </summary>
+    /// <param name="assemblyName">The assembly's name.</param>
+    /// <returns>The name with each character that is no letter or digit made an underscore, and one before a first digit.</returns>
+    internal static string Identifier(string assemblyName)
     {
         var text = new StringBuilder(assemblyName.Length);
         foreach (char c in assemblyName)

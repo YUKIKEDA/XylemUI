@@ -567,6 +567,21 @@ public sealed class HeadlessApp : IAsyncDisposable
     }
 
     /// <summary>
+    /// Changes the key repeat the app sees as the OS's, as a change of Windows' keyboard settings does while a desktop window is
+    /// open (design §6.0, "OS settings"): the window's tree takes the value when it differs, and a repeat button pressed after it
+    /// uses it (design §13.1, "RepeatButton"); then the work that queued runs.
+    /// </summary>
+    /// <param name="value">The delay before the first repeat and the interval between the repeats after it.</param>
+    /// <exception cref="ObjectDisposedException">The app is disposed.</exception>
+    [UiThreadOnly]
+    internal void SetKeyboardRepeat(KeyboardRepeat value)
+    {
+        VerifyRunning();
+        _settings.SetKeyboardRepeat(value);
+        _ = DrainQueue();
+    }
+
+    /// <summary>
     /// Makes the window active or inactive, as the OS does when another window takes the keyboard (design §7, "Keys and the
     /// focus"); it is active from the start.
     /// </summary>

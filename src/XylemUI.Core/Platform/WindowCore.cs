@@ -130,6 +130,7 @@ internal sealed class WindowCore : IDisposable
         // reach the locale, which Mount makes from the values at that time.
         Tree.Animations.ReduceMotion = _settings.ReducesMotion;
         Tree.SetTextEditing(_settings.TextEditing);
+        Tree.KeyboardRepeat = _settings.KeyboardRepeat;
         _settings.Changed += _onSettingsChanged;
 
         // The root wrapper tells the surface its values from Mount on (design §13.2, "根の箱" and "題名の棒").
@@ -398,6 +399,18 @@ internal sealed class WindowCore : IDisposable
             catch (Exception appearanceError)
             {
                 (errors ??= []).Add(appearanceError);
+            }
+        }
+
+        if ((changes & PlatformSettingsChanges.KeyboardRepeat) != 0)
+        {
+            try
+            {
+                Tree.KeyboardRepeat = _settings.KeyboardRepeat;
+            }
+            catch (Exception repeatError)
+            {
+                (errors ??= []).Add(repeatError);
             }
         }
 

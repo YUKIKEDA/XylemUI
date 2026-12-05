@@ -33,10 +33,18 @@ internal static class MessagesWriter
     {
         string hint = dictionary.Namespace is null ? dictionary.Name : dictionary.Namespace + "." + dictionary.Name;
         bool hours = UsesHours(dictionary);
-        output.AddSource(hint + ".g.cs", Base(dictionary, hours));
+        if (!dictionary.IsTranslations)
+        {
+            output.AddSource(hint + ".g.cs", Base(dictionary, hours));
+        }
+
         foreach (Bundle bundle in dictionary.Bundles)
         {
-            output.AddSource(hint + "." + bundle.Locale.Name + ".g.cs", Subclass(dictionary, bundle, hours));
+            // The template of translations is the other assembly's, whose class is written there.
+            if (!dictionary.IsTranslations || !ReferenceEquals(bundle, dictionary.Template))
+            {
+                output.AddSource(hint + "." + bundle.Locale.Name + ".g.cs", Subclass(dictionary, bundle, hours));
+            }
         }
     }
 
@@ -67,6 +75,7 @@ internal static class MessagesWriter
         string signals = weak + "<global::XylemUI.IReadOnlySignal<" + LocaleData + ">, " + (hours ? bySetting : signal) + ">";
         Line(text, 2, "private static readonly " + signals + " signals = new();");
         Line(text, 2, "private static readonly " + weak + "<" + LocaleData + ", " + (hours ? name + "?[]" : name) + "> objects = new();");
+        Line(text, 2, "private static readonly " + Locale + " templateLocale = " + Locale + ".Parse(" + Quote(dictionary.Template.Locale.Tag) + ");");
         formats.Fields(text);
         Line(text, 0, string.Empty);
         Line(text, 2, "/// <summary>");
@@ -202,23 +211,17 @@ internal static class MessagesWriter
             2,
             "/// Returns the keys that the ARB file of a locale lists in <c>@@x-xylem-untranslated</c>, in the file's order: the messages it falls"
         );
-        Line(text, 2, "/// back to the template's text for on purpose. The file is the one <see cref=\"Use\"/> takes the locale's messages from.");
+        Line(
+            text,
+            2,
+            "/// back to the template's text for on purpose. The file is the one <see cref=\"Use\"/> takes the locale's messages from, among the"
+        );
+        Line(text, 2, "/// locales the app adds (<see cref=\"global::XylemUI.MessageBundles\"/>).");
         Line(text, 2, "/// </summary>");
         Line(text, 2, "/// <param name=\"locale\">The locale.</param>");
         Line(text, 2, "/// <returns>The keys; empty when the file lists none.</returns>");
         Line(text, 2, "public static global::System.Collections.Generic.IReadOnlyList<string> UntranslatedFor(" + Locale + " locale) =>");
-        Line(text, 3, "bundleOf(locale) switch");
-        Line(text, 3, "{");
-        for (int i = 0; i < dictionary.Bundles.Count; i++)
-        {
-            if (dictionary.Bundles[i].File.Untranslated is { Values.Count: > 0 } && !ReferenceEquals(dictionary.Bundles[i], dictionary.Template))
-            {
-                Line(text, 4, Number(i) + " => untranslatedKeys.Bundle" + Number(i) + ",");
-            }
-        }
-
-        Line(text, 4, "_ => global::System.Array.Empty<string>(),");
-        Line(text, 3, "};");
+        Line(text, 3, "global::XylemUI.MessageBundles.UntranslatedFor<" + name + ">(locale, templateLocale);");
         foreach (MessageDefinition message in dictionary.Messages)
         {
             Line(text, 0, string.Empty);
@@ -252,88 +255,15 @@ internal static class MessagesWriter
             Line(text, 2, "private static " + name + " create(" + LocaleData + " tables) =>");
         }
 
-        Line(text, 3, "bundleOf(tables.Locale) switch");
-        Line(text, 3, "{");
-        int template = dictionary.Bundles.IndexOf(dictionary.Template);
-        for (int i = 0; i < dictionary.Bundles.Count; i++)
-        {
-            if (i != template)
-            {
-                Line(text, 4, Number(i) + " => new " + ClassOf(dictionary, dictionary.Bundles[i]) + arguments + ",");
-            }
-        }
-
-        Line(text, 4, "_ => new " + ClassOf(dictionary, dictionary.Template) + arguments + ",");
-        Line(text, 3, "};");
-        Line(text, 0, string.Empty);
-        BundleOf(text, dictionary, template);
+        // The locale the app added that the tables' locale takes, else the template (design §4.11, "アセンブリをまたぐ辞書").
+        string find = "global::XylemUI.MessageBundles.Find<" + name + ">(tables.Locale, templateLocale)";
+        Line(text, 3, find + "?.Create(tables, " + (hours ? "use24HourFormat" : "false") + ")");
+        Line(text, 3, "?? new " + ClassOf(dictionary, dictionary.Template) + arguments + ";");
         Line(text, 0, string.Empty);
         SupportedList(text, dictionary);
-        UntranslatedLists(text, dictionary);
         Line(text, 1, "}");
         OutsideClass(text, outside);
         return text.ToString();
-    }
-
-    // The search of a locale's bundle (design §4.11, "束を探す順"): the locale with its likely script, then its region, its script, its
-    // language, and the template. A bundle's locale is compared with its own likely script, as the generator found it.
-    private static void BundleOf(StringBuilder text, MessageDictionary dictionary, int template)
-    {
-        Line(text, 2, "private static int bundleOf(" + Locale + " locale)");
-        Line(text, 2, "{");
-        Line(text, 3, Locale + " likely = locale.WithLikelyScript();");
-        Line(text, 3, "string language = likely.Language;");
-        Line(text, 3, "string? script = likely.Script;");
-        Line(text, 3, "string? region = likely.Region;");
-        var steps = new List<(int Index, string Condition)>();
-        for (int i = 0; i < dictionary.Bundles.Count; i++)
-        {
-            Bundle bundle = dictionary.Bundles[i];
-            if (bundle.IsRegion)
-            {
-                steps.Add(
-                    (
-                        i,
-                        "language == "
-                            + Quote(bundle.Key.Language)
-                            + " && script == "
-                            + QuoteOrNull(bundle.Key.Script)
-                            + " && region == "
-                            + Quote(bundle.Key.Region!)
-                    )
-                );
-            }
-        }
-
-        for (int i = 0; i < dictionary.Bundles.Count; i++)
-        {
-            Bundle bundle = dictionary.Bundles[i];
-            if (!bundle.IsRegion && !bundle.IsLanguage)
-            {
-                steps.Add((i, "language == " + Quote(bundle.Key.Language) + " && script == " + Quote(bundle.Key.Script!)));
-            }
-        }
-
-        for (int i = 0; i < dictionary.Bundles.Count; i++)
-        {
-            Bundle bundle = dictionary.Bundles[i];
-            if (bundle.IsLanguage)
-            {
-                steps.Add((i, "language == " + Quote(bundle.Locale.Language)));
-            }
-        }
-
-        foreach ((int index, string condition) in steps)
-        {
-            Line(text, 3, "if (" + condition + ")");
-            Line(text, 3, "{");
-            Line(text, 4, "return " + Number(index) + ";");
-            Line(text, 3, "}");
-            Line(text, 0, string.Empty);
-        }
-
-        Line(text, 3, "return " + Number(template) + ";");
-        Line(text, 2, "}");
     }
 
     // The list of SupportedLocales, in a class of its own so that the tables stay in a NativeAOT binary only when it is read. A locale
@@ -373,45 +303,14 @@ internal static class MessagesWriter
         Line(text, 2, "}");
     }
 
-    // The lists of UntranslatedFor, in a class of their own so that they stay in a NativeAOT binary only when it is called.
-    private static void UntranslatedLists(StringBuilder text, MessageDictionary dictionary)
-    {
-        var lines = new List<string>();
-        for (int i = 0; i < dictionary.Bundles.Count; i++)
-        {
-            Bundle bundle = dictionary.Bundles[i];
-            if (bundle.File.Untranslated is { Values.Count: > 0 } list && !ReferenceEquals(bundle, dictionary.Template))
-            {
-                lines.Add(
-                    "public static readonly global::System.Collections.ObjectModel.ReadOnlyCollection<string> Bundle"
-                        + Number(i)
-                        + " = new(new string[] { "
-                        + string.Join(", ", list.Values.Select(Quote))
-                        + " });"
-                );
-            }
-        }
-
-        if (lines.Count == 0)
-        {
-            return;
-        }
-
-        Line(text, 0, string.Empty);
-        Line(text, 2, "private static class untranslatedKeys");
-        Line(text, 2, "{");
-        foreach (string line in lines)
-        {
-            Line(text, 3, line);
-        }
-
-        Line(text, 2, "}");
-    }
-
     private static string Subclass(MessageDictionary dictionary, Bundle bundle, bool hours)
     {
         string name = ClassOf(dictionary, bundle);
-        string parent = bundle.Parent is null ? dictionary.Name : ClassOf(dictionary, bundle.Parent);
+
+        // A locale of translations whose language is the template's derives from the base, which the other assembly's template class
+        // is the same as: it overrides nothing.
+        bool fromBase = bundle.Parent is null || (dictionary.IsTranslations && ReferenceEquals(bundle.Parent, dictionary.Template));
+        string parent = fromBase ? dictionary.Name : ClassOf(dictionary, bundle.Parent!);
         var text = new StringBuilder();
         var outside = new Outside(dictionary);
         Open(text, dictionary);
@@ -436,13 +335,19 @@ internal static class MessagesWriter
             + (hours ? "(tables, use24HourFormat)" : "(tables)");
 
         List<(MessageDefinition Message, List<MessagePart> Parts)> overrides = Overrides(dictionary, bundle);
-        if (overrides.Count == 0)
+
+        // Every locale but the template is found among the locales an app adds, through its bundle (design §4.11, "アセンブリをまた
+        // ぐ辞書"); the template's class is the one the base falls back to.
+        bool added = !ReferenceEquals(bundle, dictionary.Template);
+        if (overrides.Count == 0 && !added)
         {
             Line(text, 1, header + ";");
         }
         else
         {
-            var formats = new ClassFormats(dictionary, bundle, overrides, ClassFormats.OfBase(dictionary));
+            // The fields of the base are private protected: translations in another assembly keep every format in fields of their own.
+            ClassFormats? baseFormats = dictionary.IsTranslations ? null : ClassFormats.OfBase(dictionary);
+            var formats = new ClassFormats(dictionary, bundle, overrides, baseFormats);
             Line(text, 1, header);
             Line(text, 1, "{");
             if (formats.Fields(text))
@@ -460,12 +365,68 @@ internal static class MessagesWriter
                 Member(text, overrides[i].Message, overrides[i].Parts, "override", outside, [], formats);
             }
 
+            if (added)
+            {
+                if (overrides.Count > 0)
+                {
+                    Line(text, 0, string.Empty);
+                }
+
+                BundleClass(text, dictionary, bundle, hours, !fromBase && !ReferenceEquals(bundle.Parent, dictionary.Template));
+            }
+
             Line(text, 1, "}");
         }
 
         OutsideClass(text, outside);
         return text.ToString();
     }
+
+    // The bundle of a locale (MessageBundle): what an app adds to find the locale's class, and the keys the locale's file lists in
+    // @@x-xylem-untranslated, in a class of their own read through a virtual member, so that they stay in a NativeAOT binary only
+    // when UntranslatedFor is called. It is nested in the locale's class with a name no member has (a key's member starts with an
+    // upper-case letter), and hides the bundle of the class of the locale's language, which it derives from. Its types are written
+    // in full: a key may make a member named as a class.
+    private static void BundleClass(StringBuilder text, MessageDictionary dictionary, Bundle bundle, bool hours, bool hides)
+    {
+        string baseClass = Qualified(dictionary, dictionary.Name);
+        Line(text, 2, "/// <summary>");
+        Line(
+            text,
+            2,
+            "/// The locale <c>" + bundle.Locale.Tag + "</c> of the dictionary, which an app adds to <see cref=\"global::XylemUI.MessageBundles\"/>."
+        );
+        Line(text, 2, "/// </summary>");
+        string modifiers = "internal " + (hides ? "new " : string.Empty) + "sealed class localeBundle()";
+        string parse = Locale + ".Parse(" + Quote(bundle.Locale.Tag) + ")";
+        Line(text, 2, modifiers + " : global::XylemUI.MessageBundle<" + baseClass + ">(" + parse + ")");
+        Line(text, 2, "{");
+        Line(text, 3, "/// <inheritdoc/>");
+        string made = "new " + Qualified(dictionary, ClassOf(dictionary, bundle)) + (hours ? "(tables, use24HourFormat);" : "(tables);");
+        Line(text, 3, "public override " + baseClass + " Create(" + LocaleData + " tables, bool use24HourFormat) => " + made);
+        if (bundle.File.Untranslated is { Values.Count: > 0 } list)
+        {
+            Line(text, 0, string.Empty);
+            Line(text, 3, "/// <inheritdoc/>");
+            Line(text, 3, "public override global::System.Collections.Generic.IReadOnlyList<string> Untranslated => untranslatedKeys.Value;");
+            Line(text, 0, string.Empty);
+            Line(text, 3, "private static class untranslatedKeys");
+            Line(text, 3, "{");
+            string keys = string.Join(", ", list.Values.Select(Quote));
+            Line(
+                text,
+                4,
+                "public static readonly global::System.Collections.ObjectModel.ReadOnlyCollection<string> Value = new(new string[] { " + keys + " });"
+            );
+            Line(text, 3, "}");
+        }
+
+        Line(text, 2, "}");
+    }
+
+    // A class of the dictionary's namespace, written in full.
+    private static string Qualified(MessageDictionary dictionary, string name) =>
+        "global::" + (dictionary.Namespace is null ? name : dictionary.Namespace + "." + name);
 
     // The members of a message: a property for one with no parameter; else a method that makes a string, and one of the same name
     // that writes into a text node's writer, with the writer first (design §4.11, "書き手の版の名前").
@@ -935,9 +896,15 @@ internal static class MessagesWriter
     private readonly record struct Sink(string Name, bool IsString, Outside Outside, ClassFormats Formats);
 
     // Whether a class of the dictionary, the base or a locale's, makes a format that reads the 24-hour setting: a format of a
-    // placeholder that no text writes is not made (ClassFormats), and does not count.
+    // placeholder that no text writes is not made (ClassFormats), and does not count. Translations of another assembly's dictionary
+    // take what its base's constructor takes.
     private static bool UsesHours(MessageDictionary dictionary)
     {
+        if (dictionary.BaseHours is { } baseHours)
+        {
+            return baseHours;
+        }
+
         ClassFormats baseFormats = ClassFormats.OfBase(dictionary);
         return baseFormats.UsesHours || dictionary.Bundles.Any(b => new ClassFormats(dictionary, b, Overrides(dictionary, b), baseFormats).UsesHours);
     }

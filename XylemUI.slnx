@@ -2,6 +2,7 @@
   <Folder Name="/benchmarks/">
     <Project Path="benchmarks/XylemUI.Benchmarks/XylemUI.Benchmarks.csproj" />
     <Project Path="benchmarks/XylemUI.E2E/XylemUI.E2E.csproj" />
+    <Project Path="benchmarks/MessagesRegistration/MessagesRegistration.csproj" />
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/Counter/Counter.csproj" />
@@ -34,6 +35,8 @@
     <Project Path="tools/UnicodeTableGen/UnicodeTableGen.csproj" />
   </Folder>
   <Folder Name="/tests/">
+    <Project Path="tests/Fixtures/XylemUI.Fixtures.MessageTranslations/XylemUI.Fixtures.MessageTranslations.csproj" />
+    <Project Path="tests/Fixtures/XylemUI.Fixtures.Messages/XylemUI.Fixtures.Messages.csproj" />
     <Project Path="tests/XylemUI.Analyzers.Tests/XylemUI.Analyzers.Tests.csproj" />
     <Project Path="tests/XylemUI.Core.Tests/XylemUI.Core.Tests.csproj" />
     <Project Path="tests/XylemUI.Desktop.Tests/XylemUI.Desktop.Tests.csproj" />

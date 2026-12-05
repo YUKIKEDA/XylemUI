@@ -44,6 +44,12 @@ internal sealed class HeadlessSettings(HeadlessOptions options) : IPlatformSetti
     /// </remarks>
     public SystemAppearance Appearance { get; private set; } = options.SystemAppearance;
 
+    /// <inheritdoc/>
+    /// <remarks>
+    /// <see cref="HeadlessOptions.KeyboardRepeat"/> at the start.
+    /// </remarks>
+    public KeyboardRepeat KeyboardRepeat { get; private set; } = options.KeyboardRepeat;
+
     /// <summary>
     /// Sets the OS's languages; tells the change when the list differs from the one before, in its tags or their order.
     /// </summary>
@@ -84,6 +90,19 @@ internal sealed class HeadlessSettings(HeadlessOptions options) : IPlatformSetti
         {
             Appearance = value;
             Changed?.Invoke(PlatformSettingsChanges.Appearance);
+        }
+    }
+
+    /// <summary>
+    /// Sets the OS's key repeat; tells the change when the value differs from the one before.
+    /// </summary>
+    /// <param name="value">The delay before the first repeat and the interval between the repeats after it.</param>
+    public void SetKeyboardRepeat(KeyboardRepeat value)
+    {
+        if (value != KeyboardRepeat)
+        {
+            KeyboardRepeat = value;
+            Changed?.Invoke(PlatformSettingsChanges.KeyboardRepeat);
         }
     }
 }

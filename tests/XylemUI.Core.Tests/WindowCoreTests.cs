@@ -471,28 +471,37 @@ public sealed class WindowCoreTests(UiThreadFixture ui)
 
     /// <summary>
     /// One notice of the settings changes, once, each value it marks, and no value it does not mark (design §6.0, "OS settings"):
-    /// less motion and the text fields' settings in the tree, the languages through the locale, and the 24-hour form.
+    /// less motion, the text fields' settings, and the key repeat in the tree, the languages through the locale, and the 24-hour
+    /// form.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - Settings with no less motion, the default text fields' settings, the languages "ja-JP", and the 12-hour form. A connected
-    ///   core with them that supports en and ja, mounted with a root function whose effects record the locale and the 24-hour form.
+    /// - Settings with no less motion, the default text fields' settings, the languages "ja-JP", the 12-hour form, and a key repeat
+    ///   of 500 ms and 50 ms. A connected core with them that supports en and ja, mounted with a root function whose effects record
+    ///   the locale and the 24-hour form.
     ///
     /// Steps:
-    /// - Change all four values of the settings: less motion, a caret 3 wide, "en-US", and the 24-hour form. Tell a notice that
-    ///   marks less motion only; read the tree. Tell one that marks the other three.
+    /// - Read the tree's key repeat. Change all five values of the settings: less motion, a caret 3 wide, "en-US", the 24-hour
+    ///   form, and a key repeat of 1000 ms and 400 ms. Tell a notice that marks less motion only; read the tree. Tell one that
+    ///   marks the other four.
     ///
     /// Expected:
-    /// - After the first notice: the tree reduces motion; its caret is 1 wide; the effects recorded only ja and off.
-    /// - After the second: the caret is 3 wide; the effects recorded ja then en, and off then on, each once more.
+    /// - After connecting: the tree's key repeat is 500 ms and 50 ms.
+    /// - After the first notice: the tree reduces motion; its caret is 1 wide; its key repeat is still 500 ms and 50 ms; the
+    ///   effects recorded only ja and off.
+    /// - After the second: the caret is 3 wide; the key repeat is 1000 ms and 400 ms; the effects recorded ja then en, and off then
+    ///   on, each once more.
     /// </remarks>
     [Fact]
     public void SettingsChanged_OneNotice_ChangesEachMarkedValueOnce() =>
         ui.Invoke(() =>
         {
             using var atlas = new GlyphAtlas(new NoGlyphs());
-            var settings = new FakeSettings { UiLanguages = ["ja-JP"] };
+            var quick = new KeyboardRepeat(TimeSpan.FromMilliseconds(500), TimeSpan.FromMilliseconds(50));
+            var slow = new KeyboardRepeat(TimeSpan.FromMilliseconds(1000), TimeSpan.FromMilliseconds(400));
+            var settings = new FakeSettings { UiLanguages = ["ja-JP"], KeyboardRepeat = quick };
             (WindowCore core, _) = Connected(atlas, settings, [CldrLocales.En, CldrLocales.Ja]);
+            KeyboardRepeat repeatAfterConnect = core.Tree.KeyboardRepeat;
             var locales = new List<string>();
             var forms = new List<bool>();
             core.Mount(
@@ -514,17 +523,27 @@ public sealed class WindowCoreTests(UiThreadFixture ui)
             settings.TextEditing = TextEditingSettings.Default with { CaretWidth = 3 };
             settings.UiLanguages = ["en-US"];
             settings.Use24HourFormat = true;
+            settings.KeyboardRepeat = slow;
 
             settings.Tell(PlatformSettingsChanges.ReducesMotion);
             bool reducedAfterFirst = core.Tree.Animations.ReduceMotion;
             float caretAfterFirst = core.Tree.TextEditing.CaretWidth;
+            KeyboardRepeat repeatAfterFirst = core.Tree.KeyboardRepeat;
             string[] localesAfterFirst = [.. locales];
             bool[] formsAfterFirst = [.. forms];
-            settings.Tell(PlatformSettingsChanges.TextEditing | PlatformSettingsChanges.UiLanguages | PlatformSettingsChanges.Use24HourFormat);
+            settings.Tell(
+                PlatformSettingsChanges.TextEditing
+                    | PlatformSettingsChanges.UiLanguages
+                    | PlatformSettingsChanges.Use24HourFormat
+                    | PlatformSettingsChanges.KeyboardRepeat
+            );
             core.DisposeRoot();
 
+            Assert.Equal(quick, repeatAfterConnect);
             Assert.True(reducedAfterFirst);
             Assert.Equal(1f, caretAfterFirst);
+            Assert.Equal(quick, repeatAfterFirst);
+            Assert.Equal(slow, core.Tree.KeyboardRepeat);
             Assert.Equal(["ja"], localesAfterFirst);
             Assert.Equal([false], formsAfterFirst);
             Assert.Equal(3f, core.Tree.TextEditing.CaretWidth);
@@ -1484,6 +1503,8 @@ public sealed class WindowCoreTests(UiThreadFixture ui)
         public bool Use24HourFormat { get; set; }
 
         public SystemAppearance Appearance { get; set; }
+
+        public KeyboardRepeat KeyboardRepeat { get; set; } = KeyboardRepeat.Default;
 
         public Exception? TextEditingError { get; set; }
 
