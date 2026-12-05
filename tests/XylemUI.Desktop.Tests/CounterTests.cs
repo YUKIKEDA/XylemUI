@@ -661,60 +661,53 @@ public sealed class CounterTests(UiThreadFixture ui)
         });
 
     /// <summary>
-    /// A root function that throws is reported, and the run leaves the source of the keys' characters as it was before
-    /// <c>XylemApp.Run</c> (design §7, "文字を読む口": the host's source is set only while the run lasts; design §2.2.2: the throw shows
-    /// the error node and does not end the run).
+    /// A run that throws after its host is made leaves the source of the keys' characters as it was before <c>XylemApp.Run</c>
+    /// (design §7, "文字を読む口": the host's source is set only while the run lasts).
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A source set before the run that gives '#' for every key. The message loop's iteration hook quits with 5 at its first
-    ///   iteration; after 5 s it quits with 1.
+    /// - A source set before the run that gives '#' for every key. The window's options have a width of 0, which the run refuses
+    ///   after the host is made and its source set. (A root function that throws no longer fails the run: it is reported and shows
+    ///   the error node, design §2.2.2.)
     ///
     /// Steps:
-    /// - Run the app with a root function that reads the character of <see cref="Key.OemComma"/> and then throws a
-    ///   <see cref="FormatException"/>; read the character again; take the reports.
+    /// - Run the app with those options; read the character of <see cref="Key.OemComma"/>.
     ///
     /// Expected:
-    /// - The run returns 5 before the watchdog. In the root function the character is the Windows host's
-    ///   (<see cref="Win32Keys.Character"/>); after the run it is '#' again. The one report is the exception, with the source
-    ///   Build.
+    /// - The run throws <see cref="ArgumentException"/> naming the options; the character is '#' again, and the root function
+    ///   never ran.
     /// </remarks>
     [Fact]
-    public void Run_RootFunctionThrows_IsReported_AndPutsBackTheKeyCharactersSourceBefore() =>
+    public void Run_ThrowsAfterTheHostIsMade_PutsBackTheKeyCharactersSourceBefore() =>
         ui.Invoke(() =>
         {
             var hash = new System.Text.Rune('#');
-            System.Text.Rune? inRoot = null;
+            bool rootRan = false;
             System.Text.Rune after;
-            var thrown = new FormatException("Thrown from the root function on purpose.");
-            using var watchdog = new LoopWatchdog();
-            Win32MessageLoop.IterationHook = () => Win32MessageLoop.Quit(watchdog.Expired ? 1 : 5);
             Func<Key, System.Text.Rune>? outer = KeyCharacters.Use(_ => hash);
-            int code;
+            ArgumentException caught;
             try
             {
-                code = XylemApp.Run(
-                    () =>
-                    {
-                        inRoot = KeyCharacters.Of(Key.OemComma);
-                        throw thrown;
-                    },
-                    new WindowOptions("Run throw key characters test", 100, 80)
+                caught = Assert.Throws<ArgumentException>(() =>
+                    XylemApp.Run(
+                        () =>
+                        {
+                            rootRan = true;
+                            return Elements.Box();
+                        },
+                        new WindowOptions("Run throw key characters test", 0, 80)
+                    )
                 );
                 after = KeyCharacters.Of(Key.OemComma);
             }
             finally
             {
-                Win32MessageLoop.IterationHook = null;
                 _ = KeyCharacters.Use(outer);
             }
 
-            Assert.Equal(5, code);
-            Assert.Equal(Win32Keys.Character(Key.OemComma), inRoot);
+            Assert.Equal("options", caught.ParamName);
             Assert.Equal(hash, after);
-            ErrorReport report = Assert.Single(HeadlessSession.TakeExceptions());
-            Assert.Same(thrown, report.Exception);
-            Assert.Equal(ExceptionSource.Build, report.Source);
+            Assert.False(rootRan);
         });
 
     /// <summary>
