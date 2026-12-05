@@ -85,6 +85,15 @@ public static partial class Primitive
             .On(PointerEventKind.Wheel, EventPhase.Bubble, tooltip.Wheel);
     }
 
+    // Hides the tooltip shown for a node, if one is (a hold button pressed by Space, design §13.1, "The tooltip's mechanism").
+    private static void HideTooltipOf(UiTree tree, NodeHandle anchor)
+    {
+        if (Tooltips.TryGetValue(tree, out TooltipWindow? window) && window.Shown is { } shown && shown.Anchor == anchor)
+        {
+            shown.Hide();
+        }
+    }
+
     private sealed class TooltipWindow
     {
         public TooltipState? Shown { get; set; }
@@ -102,6 +111,7 @@ public static partial class Primitive
         private static readonly SendOrPostCallback Fire = static state => ((TooltipState)state!).Elapsed();
 
         private readonly UiTree _tree;
+        private readonly NodeHandle _anchor;
         private readonly Func<Element> _content;
         private readonly TooltipOptions _options;
         private readonly Signal<bool> _open = Signal.Create(false);
@@ -120,6 +130,7 @@ public static partial class Primitive
         public TooltipState(UiTree tree, NodeHandle anchor, Func<Element> content, TooltipOptions options)
         {
             _tree = tree;
+            _anchor = anchor;
             _content = content;
             _options = options;
             _window = Tooltips.GetValue(tree, static _ => new TooltipWindow());
@@ -146,6 +157,8 @@ public static partial class Primitive
                 }
             });
         }
+
+        public NodeHandle Anchor => _anchor;
 
         private enum Waiting : byte
         {
@@ -174,7 +187,7 @@ public static partial class Primitive
 
             if (_window.Shown is not null || (_window.LastClose is { } closed && _tree.Time.GetElapsedTime(closed) <= _options.BetweenShowDelay))
             {
-                Show(_pointer);
+                _ = Show(_pointer);
                 return;
             }
 
@@ -213,11 +226,12 @@ public static partial class Primitive
             }
         }
 
-        // Any press hides the tooltip; a touch's or a pen's starts a long press.
+        // Any press hides the tooltip; a touch's or a pen's starts a long press, unless it holds a hold button, whose own press it is
+        // (design §13.1, "The tooltip's mechanism").
         public void Down(in PointerEvent e)
         {
             Hide();
-            if (e.PointerType is PointerType.Touch or PointerType.Pen)
+            if (e.PointerType is PointerType.Touch or PointerType.Pen && !UnderHoldButton(_tree, e.TargetNode, _anchor))
             {
                 _pressing = true;
                 _pressedAt = e.Position;
@@ -278,10 +292,16 @@ public static partial class Primitive
             }
         }
 
-        // Shows the tooltip at a point of the window, or against the anchor with a placement given; the one shown elsewhere hides.
-        private void Show(Vector2 at)
+        // Shows the tooltip at a point of the window, or against the anchor with a placement given; the one shown elsewhere hides. A
+        // hold button held now shows none (design §13.1, "The tooltip's mechanism"). Returns whether it showed.
+        private bool Show(Vector2 at)
         {
             Stop(_waiting);
+            if (IsHeldHoldButton(_tree, _anchor))
+            {
+                return false;
+            }
+
             if (_window.Shown is { } other && other != this)
             {
                 other.Hide();
@@ -291,9 +311,10 @@ public static partial class Primitive
             _block.Options = _block.Options with { Placement = placement };
             _window.Shown = this;
             _open.Set(true);
+            return true;
         }
 
-        private void Hide()
+        public void Hide()
         {
             Stop(_waiting);
             _shownByPress = false;
@@ -369,14 +390,13 @@ public static partial class Primitive
             switch (waiting)
             {
                 case Waiting.Show when _overAnchor:
-                    Show(_pointer);
+                    _ = Show(_pointer);
                     break;
                 case Waiting.Hide when !_overAnchor && !_overTip:
                     Hide();
                     break;
                 case Waiting.LongPress when _pressing:
-                    Show(_pressedAt);
-                    _shownByPress = true;
+                    _shownByPress = Show(_pressedAt);
                     break;
             }
         }

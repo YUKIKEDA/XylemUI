@@ -210,6 +210,12 @@ public sealed class HeadlessApp : IAsyncDisposable
     internal WindowFrames Frames => _core.Frames;
 
     /// <summary>
+    /// Gets a value indicating whether a frame is asked for and not run yet (a part that says it runs no frame while it waits is
+    /// tested with it).
+    /// </summary>
+    internal bool FramePending => _scheduler.Pending;
+
+    /// <summary>
     /// Gets the input.
     /// </summary>
     internal WindowInput Input => _core.Input;

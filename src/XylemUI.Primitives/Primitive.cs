@@ -208,6 +208,33 @@ internal static class Roles
     public static AccessibilityInfo Dialog { get; } = new() { Role = SemanticsRole.Dialog };
 
     /// <summary>
+    /// Gets the information of a toggle button that is not checked: a button that can be checked, which Windows writes unchecked
+    /// (design §13.1, "The button group", "The checkable state").
+    /// </summary>
+    public static AccessibilityInfo ToggleButton { get; } = new() { Role = SemanticsRole.Button, States = SemanticsStates.Checkable };
+
+    /// <summary>
+    /// Gets the information of a checked toggle button.
+    /// </summary>
+    public static AccessibilityInfo CheckedToggleButton { get; } =
+        new() { Role = SemanticsRole.Button, States = SemanticsStates.Checkable | SemanticsStates.Checked };
+
+    /// <summary>
+    /// Gets the information of a switch that is off, which its role writes unchecked.
+    /// </summary>
+    public static AccessibilityInfo Switch { get; } = new() { Role = SemanticsRole.Switch };
+
+    /// <summary>
+    /// Gets the information of a switch that is on.
+    /// </summary>
+    public static AccessibilityInfo CheckedSwitch { get; } = new() { Role = SemanticsRole.Switch, States = SemanticsStates.Checked };
+
+    /// <summary>
+    /// Gets the information of a hyperlink button.
+    /// </summary>
+    public static AccessibilityInfo Hyperlink { get; } = new() { Role = SemanticsRole.Hyperlink };
+
+    /// <summary>
     /// Gets the information of a check box that is not checked, which its role writes unchecked.
     /// </summary>
     public static AccessibilityInfo CheckBox { get; } = new() { Role = SemanticsRole.CheckBox };

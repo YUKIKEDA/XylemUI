@@ -31,6 +31,8 @@ A record keeps what the owner saw apart from what a log shows. TB1's first recor
 
 A size a record gives for a type is read from the type's definition (its fields' types, or `Unsafe.SizeOf`), not from what the field stands for. V1d's record said the handler entry grew by a reference, 8 bytes; the field is a `Handle<ScopeData>(int, ulong)`, 16 bytes, and the review found it (PR #340).
 
+A difference in the size of a NativeAOT executable between two builds is broken down until every byte has a name: by section, where each section rounds up to 512 bytes, then by the symbols of the linker's map in the sections that grew. A remainder of a few bytes is compared with the module's MVID, which a deterministic build changes when the assemblies a module references change. LC3's fourth PR first left 3,584 and 4,608 bytes as rounding and a 16-byte remainder unexplained; the review sent it back, and the section table, the map's symbols, and the MVID read from the `obj` DLL named all of it (PR #1044).
+
 A comment in the code is held to the same line: it says what was measured, and marks a cause that was not confirmed as not confirmed, with the Issue number.
 
 ```text

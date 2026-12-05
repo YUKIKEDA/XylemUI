@@ -42,7 +42,7 @@ jobs:
         os: [windows-latest, ubuntu-latest, macos-latest]
     runs-on: ${{ matrix.os }}
     # The sum of the limits of the two long steps below, with 5 minutes for the rest.
-    timeout-minutes: 60
+    timeout-minutes: 75
     defaults:
       run:
         shell: pwsh
@@ -86,9 +86,11 @@ jobs:
             vendor/out
           key: ${{ steps.vendor.outputs.cache-primary-key }}
 
-      # A gate that hangs is stopped after 30 minutes, with or without the cache.
+      # A gate that hangs is stopped after 45 minutes, with or without the cache. On 2026-12-05 the
+      # Windows gate took 16 to 30 minutes when it passed (29.7 in two runs), and a 30-minute limit
+      # stopped PR #1056's run while its last test project was passing.
       - name: Gate
-        timeout-minutes: 30
+        timeout-minutes: 45
         run: ./build.ps1
 
       # The dump that build.ps1 writes when the Desktop tests hang (row Q5).
