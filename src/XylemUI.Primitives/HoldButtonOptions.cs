@@ -28,6 +28,7 @@ public sealed record HoldButtonOptions
     {
         get;
         init =>
-            field = value > TimeSpan.Zero ? value : throw new ArgumentOutOfRangeException(nameof(Delay), value, "The Delay of a hold button is above 0.");
+            field =
+                value > TimeSpan.Zero ? value : throw new ArgumentOutOfRangeException(nameof(Delay), value, "The Delay of a hold button is above 0.");
     } = TimeSpan.FromMilliseconds(3000);
 }

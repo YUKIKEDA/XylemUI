@@ -47,11 +47,7 @@ public sealed class ToggleButtonTests
         Read();
 
         Assert.Equal(
-            [
-                (false, SemanticsStates.Checkable),
-                (true, SemanticsStates.Checkable | SemanticsStates.Checked),
-                (false, SemanticsStates.Checkable),
-            ],
+            [(false, SemanticsStates.Checkable), (true, SemanticsStates.Checkable | SemanticsStates.Checked), (false, SemanticsStates.Checkable)],
             states
         );
         Assert.Equal([true, false], seen);
@@ -78,7 +74,9 @@ public sealed class ToggleButtonTests
         var isChecked = Signal.Create(false);
         int clicks = 0;
         Element button = default;
-        await using HeadlessApp app = await HeadlessApp.StartAsync(() => button = ToggleButton(Box().Width(100).Height(30), isChecked, () => clicks++));
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            button = ToggleButton(Box().Width(100).Height(30), isChecked, () => clicks++)
+        );
         _ = app.PumpAndSettle();
 
         isChecked.Set(true);
