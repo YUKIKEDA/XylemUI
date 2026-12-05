@@ -399,7 +399,8 @@ public sealed class HeadlessApp : IAsyncDisposable
         | ((states & AccessibilityStates.Invalid) != 0 ? SemanticsStates.Invalid : SemanticsStates.None)
         | ((states & AccessibilityStates.Multiselectable) != 0 ? SemanticsStates.Multiselectable : SemanticsStates.None)
         | ((states & AccessibilityStates.Busy) != 0 ? SemanticsStates.Busy : SemanticsStates.None)
-        | ((states & AccessibilityStates.Modal) != 0 ? SemanticsStates.Modal : SemanticsStates.None);
+        | ((states & AccessibilityStates.Modal) != 0 ? SemanticsStates.Modal : SemanticsStates.None)
+        | ((states & AccessibilityStates.Checkable) != 0 ? SemanticsStates.Checkable : SemanticsStates.None);
 
     // The setting that reads out a change of the node's name, with Inherit taken from the nodes above: Off when none gives one.
     private static SemanticsLive LiveOf(AccessibilityNode node)

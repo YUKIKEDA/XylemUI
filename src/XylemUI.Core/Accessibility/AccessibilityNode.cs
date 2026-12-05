@@ -135,6 +135,9 @@ internal enum AccessibilityStates : uint
 
     /// <summary>The node has a handler of assistive technology's Expand or Collapse (<see cref="ElementExtensions.OnExpand"/>).</summary>
     ExpandsByHandler = 2097152,
+
+    /// <summary>The node is checked or not, whatever its role (<see cref="SemanticsStates.Checkable"/>).</summary>
+    Checkable = 4194304,
 }
 
 /// <summary>

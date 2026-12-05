@@ -256,6 +256,13 @@ public enum SemanticsStates : ushort
 
     /// <summary>The node is open; read only with <see cref="Expandable"/>.</summary>
     Expanded = 1024,
+
+    /// <summary>
+    /// The node is checked or not (a toggle button), and <see cref="Checked"/> says which: without <see cref="Checked"/> or
+    /// <see cref="Mixed"/>, it is unchecked, not a node with no checked state (design §13.1, "The state that can be checked"). A
+    /// check box, a radio button, and a switch have it by their role.
+    /// </summary>
+    Checkable = 2048,
 }
 
 /// <summary>
