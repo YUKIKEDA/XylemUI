@@ -5,7 +5,7 @@ namespace XylemUI;
 /// stage lays over the node's look.
 /// </summary>
 [Flags]
-internal enum PseudoState : byte
+internal enum PseudoState : ushort
 {
     /// <summary>
     /// No pseudo-state.
