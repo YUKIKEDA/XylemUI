@@ -10,7 +10,7 @@ namespace XylemUI.Platform.Windows.Tests;
 // hidden, on WARP, and no loop runs: the messages are sent, so they run before SendMessageW returns, and the test dispatches the one
 // RequestClose posts.
 [Collection(UiThreadGroup.Name)]
-public sealed class Win32PlatformWindowTests(UiThreadFixture ui)
+public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
 {
     private const uint ResizeFlags = (uint)(SWP.SWP_NOMOVE | SWP.SWP_NOZORDER | SWP.SWP_NOACTIVATE);
 
@@ -85,7 +85,7 @@ public sealed class Win32PlatformWindowTests(UiThreadFixture ui)
                 },
             };
             using var core = new WindowCore(null, app.Settings, app.Clipboard, null, null);
-            var window = (Win32PlatformWindow)app.OpenWindow(core, "wrapped", 200, 100);
+            var window = (Win32PlatformWindow)app.OpenWindow(core, "wrapped", 200, 100, TitleBarKind.System);
             core.Connect(window, new GlyphAtlas(app.CreateRasterizer, threads: 1), Color.FromRgb(0xFFFFFF));
             window.Attach();
             (int width, int height) = window.ClientSize;
@@ -127,12 +127,12 @@ public sealed class Win32PlatformWindowTests(UiThreadFixture ui)
             using var app = new Win32PlatformApp { UseWarp = true };
             using var first = new WindowCore(null, app.Settings, app.Clipboard, null, null);
             using var second = new WindowCore(null, app.Settings, app.Clipboard, null, null);
-            IPlatformWindow opened = app.OpenWindow(first, "first", 200, 100);
+            IPlatformWindow opened = app.OpenWindow(first, "first", 200, 100, TitleBarKind.System);
             object? firstReads = ((Win32PlatformWindow)opened).Window.SettingsMessageReceived?.Target;
-            Exception? thrown = Record.Exception(() => app.OpenWindow(second, "second", 200, 100));
+            Exception? thrown = Record.Exception(() => app.OpenWindow(second, "second", 200, 100, TitleBarKind.System));
             opened.Dispose();
 
-            IPlatformWindow again = app.OpenWindow(second, "second", 200, 100);
+            IPlatformWindow again = app.OpenWindow(second, "second", 200, 100, TitleBarKind.System);
             object? againReads = ((Win32PlatformWindow)again).Window.SettingsMessageReceived?.Target;
             again.Dispose();
 
@@ -352,7 +352,7 @@ public sealed class Win32PlatformWindowTests(UiThreadFixture ui)
                 use24HourForm = true;
                 int beforeOpen = notices.Count;
 
-                IPlatformWindow window = app.OpenWindow(core, "late setting", 200, 100);
+                IPlatformWindow window = app.OpenWindow(core, "late setting", 200, 100, TitleBarKind.System);
                 window.Dispose();
 
                 Assert.Equal(0, beforeOpen);

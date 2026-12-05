@@ -245,4 +245,13 @@ internal static class ThrowHelper
     [DoesNotReturn]
     [StackTraceHidden]
     internal static void ThrowRangeStartAfterEnd() => throw new ArgumentException("The range's start is after its end.", "start");
+
+    /// <summary>
+    /// Throws <see cref="ArgumentOutOfRangeException"/> for a window control's mark that is none of its values.
+    /// </summary>
+    /// <param name="area">The mark.</param>
+    [DoesNotReturn]
+    [StackTraceHidden]
+    internal static void ThrowNotAWindowControlArea(WindowControlArea area) =>
+        throw new ArgumentOutOfRangeException(nameof(area), area, "The window control area is none of Drag, Minimize, Maximize, and Close.");
 }

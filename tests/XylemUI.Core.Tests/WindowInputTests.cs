@@ -701,7 +701,7 @@ public sealed class WindowInputTests(UiThreadFixture ui)
     /// - The types as built.
     ///
     /// Steps:
-    /// - Read <c>Unsafe.SizeOf</c> of <see cref="UiNode"/> and <see cref="PaintStyle"/>; allocate one <see cref="NodeVisual"/>, one
+    /// - Read <c>Unsafe.SizeOf</c> of <see cref="UiNode"/>, <see cref="PaintStyle"/>, and <see cref="HandlerEntry"/>; allocate one <see cref="NodeVisual"/>, one
     ///   <see cref="PseudoStyles"/>, one <see cref="FocusStyles"/>, one <see cref="RareStyles"/>, and one <see cref="NodeInput"/>
     ///   and read what each allocated.
     /// - The bytes are counted with GC.GetAllocatedBytesForCurrentThread, not PerformanceAssert: each count is the size of one
@@ -711,7 +711,8 @@ public sealed class WindowInputTests(UiThreadFixture ui)
     /// - The node is at most 592 bytes, a style at most 104, a box look at most 192, the state looks at most 344 (with the disabled
     ///   look, row K1b, and the reference to the open look, row P02d4), and the focus looks at most 328. The rare looks are at
     ///   most 328 (with the checked look, row B1: 224 before), and a node's input at most 120 (with the marks of Tab stops and of
-    ///   the focus while disabled, row B1: 112 before).
+    ///   the focus while disabled, row B1: 112 before; the window control's mark, row TB1, fits the padding). A pointer handler's
+    ///   entry is at most 32 bytes: the passive mark of row TB1 fits beside its kind and phase.
     /// </remarks>
     [Fact]
     public void Sizes_NodeAndLooks_StayWithinTheirBounds()
@@ -719,6 +720,7 @@ public sealed class WindowInputTests(UiThreadFixture ui)
         Assert.InRange(System.Runtime.CompilerServices.Unsafe.SizeOf<UiNode>(), 0, 592);
         Assert.InRange(System.Runtime.CompilerServices.Unsafe.SizeOf<PaintStyle>(), 0, 104);
         Assert.InRange(System.Runtime.CompilerServices.Unsafe.SizeOf<PointerInput>(), 0, 64);
+        Assert.InRange(System.Runtime.CompilerServices.Unsafe.SizeOf<HandlerEntry>(), 0, 32);
         Assert.InRange(Allocated(static () => new NodeVisual()), 0, 192);
         Assert.InRange(Allocated(static () => new PseudoStyles()), 0, 344);
         Assert.InRange(Allocated(static () => new FocusStyles()), 0, 328);

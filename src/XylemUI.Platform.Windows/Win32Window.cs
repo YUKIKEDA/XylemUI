@@ -30,6 +30,8 @@ public sealed unsafe partial class Win32Window : IDisposable
     private const uint Style = WS.WS_OVERLAPPEDWINDOW;
     private const float BaseDpi = 96;
     private const nuint SizeMinimized = SIZE_MINIMIZED;
+    private const nuint SizeMaximized = SIZE_MAXIMIZED;
+    private const nuint SizeRestored = SIZE_RESTORED;
 
     private static bool _classRegistered;
 
@@ -45,6 +47,8 @@ public sealed unsafe partial class Win32Window : IDisposable
     private int _pendingHeight;
     private Action? _raiseTextRenderingChanged;
     private Action? _raiseScaleChanged;
+    private Action? _raiseMaximizedChanged;
+    private bool _maximized;
     private HMONITOR _monitor;
 
     /// <summary>
@@ -136,6 +140,19 @@ public sealed unsafe partial class Win32Window : IDisposable
     /// <see cref="VisibilityChanged"/> after the window was shown.
     /// </summary>
     internal bool IsShowing => !_stopped;
+
+    /// <summary>
+    /// Gets or sets what receives whether the window is maximized, when a size change maximizes or restores it (<c>WM_SIZE</c>'s
+    /// <c>SIZE_MAXIMIZED</c> and <c>SIZE_RESTORED</c>, design §6.0.2, "状態の値"); <see langword="null"/> for nothing. It is called
+    /// before the synchronous resize path of the same <c>WM_SIZE</c>; during a synchronous render, after it, before the size kept
+    /// for later is rendered. Minimizing calls nothing: the value stays.
+    /// </summary>
+    internal Action<bool>? MaximizedChanged { get; set; }
+
+    /// <summary>
+    /// Gets a value indicating whether the window is maximized (<c>IsZoomed</c>); <see langword="false"/> after it is destroyed.
+    /// </summary>
+    internal bool IsMaximized => _hwnd != HWND.NULL && IsZoomed(_hwnd) != BOOL.FALSE;
 
     /// <summary>
     /// Occurs on the UI thread after the window has been destroyed.
@@ -257,6 +274,22 @@ public sealed unsafe partial class Win32Window : IDisposable
     }
 
     /// <summary>
+    /// Asks the window to minimize: posts <c>WM_SYSCOMMAND</c> with <c>SC_MINIMIZE</c>, the system menu's command, and returns at once
+    /// (design §6.0.2, decided in PR #1012's question 10). After the window is destroyed it does nothing.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    internal void Minimize() => PostSysCommand(SC.SC_MINIMIZE);
+
+    /// <summary>
+    /// Asks the window to restore when it is maximized (<c>SC_RESTORE</c>) and to maximize otherwise (<c>SC_MAXIMIZE</c>), as
+    /// <see cref="Minimize"/> does.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    internal void ToggleMaximize() => PostSysCommand(IsMaximized ? SC.SC_RESTORE : SC.SC_MAXIMIZE);
+
+    /// <summary>
     /// Destroys the window at once if it still exists.
     /// </summary>
     [UiThreadOnly]
@@ -267,6 +300,31 @@ public sealed unsafe partial class Win32Window : IDisposable
         {
             _ = DestroyWindow(_hwnd);
         }
+    }
+
+    // A command of the system menu, posted: a click's handler runs inside the input's dispatch, where ShowWindow would run the
+    // synchronous resize path (design §6.0.2, "操作"). GPUI posts too (ShowWindowAsync, events.rs lines 1129 to 1137).
+    private void PostSysCommand(int command)
+    {
+        UiThread.VerifyAccess();
+        if (IsAlive)
+        {
+            _ = PostMessageW(_hwnd, WmSysCommand, (nuint)command, default);
+        }
+    }
+
+    // WM_SIZE's maximized and restored kinds (design §6.0.2, "状態の値"): the value goes to the core before the frame of the size
+    // runs. During a synchronous render the core is in a frame, so the value waits for its end, with the size the render keeps.
+    private void ReadMaximized(WPARAM wParam)
+    {
+        nuint kind = (nuint)wParam;
+        if (kind != SizeMaximized && kind != SizeRestored)
+        {
+            return;
+        }
+
+        _maximized = kind == SizeMaximized;
+        SynchronousRenderGuard.RunOrDefer(_raiseMaximizedChanged ??= () => MaximizedChanged?.Invoke(_maximized));
     }
 
     private void RenderSynchronously(WPARAM wParam, LPARAM lParam)
@@ -528,6 +586,7 @@ public sealed unsafe partial class Win32Window : IDisposable
                 return true;
             case WmSize:
                 ResizeTouchpad(wParam, lParam);
+                ReadMaximized(wParam);
                 RenderSynchronously(wParam, lParam);
                 return false;
             case WmSettingChange:
