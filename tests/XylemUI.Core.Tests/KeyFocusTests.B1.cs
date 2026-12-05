@@ -561,4 +561,123 @@ public sealed partial class KeyFocusTests
             // The helper runs 100 unmeasured iterations before the 1,000, and a window again when a background GC overlapped it.
             Assert.Equal((runs, runs), (tabbedToC, onCell));
         });
+
+    /// <summary>
+    /// A focus-visible look's inner ring is drawn just inside the border, rounded by the inner radii, while the state holds, and
+    /// changes no layout; a press that clears focus-visible takes it away (design §13.1, "The two remaining parts of focus-visible").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A focusable box (10, 10, 50 x 50) with a border of 2 in gray, corners of 6, and a focus-visible look of a blue border with a
+    ///   blue ring of 1. The window is active.
+    ///
+    /// Steps:
+    /// - Draw and read the shapes; Tab to the box, draw, and read them and the box's layout; press the box, draw, and read them.
+    ///
+    /// Expected:
+    /// - Before: one shape, the box, with a gray border. Focus visible: the box with a blue border, then a ring at (12, 12, 46 x 46)
+    ///   with corners of 4, a border of 1 in blue, and no fill; the box's layout is still (10, 10, 50 x 50). After the press: the
+    ///   box alone again.
+    /// </remarks>
+    [Fact]
+    public void DisplayList_FocusVisibleRing_IsDrawnInsideTheBorderWithoutLayout() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            NodeHandle box = scene.Focusable(scene.Root, 10, 10, 50, 50);
+            scene.Tree.SetStyle(
+                box,
+                scene.Tree.Nodes.GetRef(box).Layout.Style with
+                {
+                    Border = new EdgeInsets<LengthPercentage>(
+                        LengthPercentage.Px(2),
+                        LengthPercentage.Px(2),
+                        LengthPercentage.Px(2),
+                        LengthPercentage.Px(2)
+                    ),
+                }
+            );
+            scene.Tree.SetBorderPaint(box, new Paint(Gray));
+            scene.Tree.SetCornerRadii(box, new CornerRadii(6));
+            scene.Tree.SetFocusVisibleStyle(box, new PaintStyle { BorderPaint = new Paint(Blue), InnerRing = new InnerRing(Blue, 1) });
+            scene.Start();
+            List<ShapeCommand> before = Shapes(scene);
+
+            Assert.True(scene.Tab());
+            scene.Draw();
+            List<ShapeCommand> visible = Shapes(scene);
+            Rect layout = scene.Tree.Nodes.GetRef(box).Layout.Rect;
+            scene.Press(20, 20);
+            scene.Release(20, 20);
+            scene.Draw();
+            List<ShapeCommand> after = Shapes(scene);
+
+            Assert.Equal(Gray, Assert.Single(before).BorderColor);
+            Assert.Equal(2, visible.Count);
+            Assert.Equal(Blue, visible[0].BorderColor);
+            ShapeCommand ring = visible[1];
+            Assert.Equal((12f, 12f, 46f, 46f), (ring.X, ring.Y, ring.Width, ring.Height));
+            Assert.Equal(new CornerRadii(4), ring.Radii);
+            Assert.Equal(new BorderWidths(1, 1, 1, 1), ring.BorderWidths);
+            Assert.Equal((Blue, 0), (ring.BorderColor, (int)ring.Fill.A));
+            Assert.Equal((10f, 10f, 50f, 50f), (layout.X, layout.Y, layout.Width, layout.Height));
+            Assert.Equal(Gray, Assert.Single(after).BorderColor);
+        });
+
+    /// <summary>
+    /// A style keeps its foreground, opacity, and ring as packed values, and each still reads as set or unset: a value set reads back,
+    /// one set to <see langword="null"/> reads unset, and two styles with the same values are equal (design §13.1, "The two
+    /// remaining parts of focus-visible").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A style with a red foreground, an opacity of 0.5, and a blue ring of 1.5.
+    ///
+    /// Steps:
+    /// - Read its values; make a copy with each set to <see langword="null"/>; make the same style again.
+    ///
+    /// Expected:
+    /// - Red, 0.5, and the ring of 1.5; the copy reads three unsets and equals an empty style; the two same styles are equal.
+    /// </remarks>
+    [Fact]
+    public void PaintStyle_PackedValues_ReadAsSetOrUnset()
+    {
+        var style = new PaintStyle { Foreground = Red, Opacity = 0.5f, InnerRing = new InnerRing(Blue, 1.5f) };
+
+        PaintStyle cleared = style with { Foreground = null, Opacity = null, InnerRing = null };
+
+        Assert.Equal((Red, 0.5f, new InnerRing(Blue, 1.5f)), (style.Foreground, style.Opacity, style.InnerRing));
+        Assert.Equal((null, null, null), (cleared.Foreground, cleared.Opacity, cleared.InnerRing));
+        Assert.Equal(default(PaintStyle), cleared);
+        Assert.Equal(new PaintStyle { Foreground = Red, Opacity = 0.5f, InnerRing = new InnerRing(Blue, 1.5f) }, style);
+    }
+
+    // The shapes the last frame drew, in order.
+    private static List<ShapeCommand> Shapes(Scene scene)
+    {
+        var shapes = new List<ShapeCommand>();
+        DisplayListReader reader = scene.Frames.List.GetReader();
+        while (reader.TryNext(out CommandTag tag))
+        {
+            switch (tag)
+            {
+                case CommandTag.Shape:
+                    shapes.Add(reader.ReadShape());
+                    break;
+                case CommandTag.FillRect:
+                    _ = reader.ReadFillRect();
+                    break;
+                case CommandTag.PushState:
+                    _ = reader.ReadState(out _);
+                    break;
+                case CommandTag.Pop:
+                    reader.ReadPop();
+                    break;
+                default:
+                    throw new InvalidOperationException($"The test reads no {tag}.");
+            }
+        }
+
+        return shapes;
+    }
 }

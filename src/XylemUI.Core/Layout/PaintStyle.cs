@@ -9,6 +9,20 @@ namespace XylemUI;
 /// </summary>
 public readonly record struct PaintStyle
 {
+    // The foreground, the opacity, and the ring are kept as plain values with one byte that says which are set, the colors packed and
+    // the ring's width as a half: the runtime aligns a field of a struct type to 8 bytes, and three nullables made the style 112
+    // bytes, past its 104, and the state looks, which hold three styles, past their 344. This way the style stays 96 (design §13.1,
+    // "The two remaining parts of focus-visible").
+    private const byte HasForeground = 1;
+    private const byte HasOpacity = 2;
+    private const byte HasRing = 4;
+
+    private readonly uint _foreground;
+    private readonly float _opacity;
+    private readonly uint _ringColor;
+    private readonly Half _ringWidth;
+    private readonly byte _set;
+
     /// <inheritdoc/>
     public override string ToString()
     {
@@ -21,6 +35,8 @@ public readonly record struct PaintStyle
         return RecordText.End(text, PrintMembers(text));
     }
 
+    private static Color Unpack(uint packed) => new((byte)packed, (byte)(packed >> 8), (byte)(packed >> 16), (byte)(packed >> 24));
+
     /// <summary>
     /// Gets the background; <see langword="null"/> keeps the one below.
     /// </summary>
@@ -30,7 +46,19 @@ public readonly record struct PaintStyle
     /// Gets the color of the text, which the text leaves below take when they have none of their own; <see langword="null"/> keeps the
     /// one below.
     /// </summary>
-    public Color? Foreground { get; init; }
+    public Color? Foreground
+    {
+        get
+        {
+            return (_set & HasForeground) != 0 ? Unpack(_foreground) : null;
+        }
+
+        init
+        {
+            _foreground = value.GetValueOrDefault().Packed;
+            _set = value.HasValue ? (byte)(_set | HasForeground) : (byte)(_set & ~HasForeground);
+        }
+    }
 
     /// <summary>
     /// Gets the paint of the border; <see langword="null"/> keeps the one below.
@@ -40,12 +68,44 @@ public readonly record struct PaintStyle
     /// <summary>
     /// Gets the opacity of the node and its subtree, from 0 to 1; <see langword="null"/> keeps the one below.
     /// </summary>
-    public float? Opacity { get; init; }
+    public float? Opacity
+    {
+        get
+        {
+            return (_set & HasOpacity) != 0 ? _opacity : null;
+        }
+
+        init
+        {
+            _opacity = value.GetValueOrDefault();
+            _set = value.HasValue ? (byte)(_set | HasOpacity) : (byte)(_set & ~HasOpacity);
+        }
+    }
 
     /// <summary>
     /// Gets the transform of the node and its subtree, about the node's center; <see langword="null"/> keeps the one below.
     /// </summary>
     public Matrix3x2? Transform { get; init; }
+
+    /// <summary>
+    /// Gets the ring drawn just inside the border, which changes no layout; <see langword="null"/> keeps the one below, which is none
+    /// unless a state below set one.
+    /// </summary>
+    public InnerRing? InnerRing
+    {
+        get
+        {
+            return (_set & HasRing) != 0 ? new InnerRing(Unpack(_ringColor), (float)_ringWidth) : null;
+        }
+
+        init
+        {
+            InnerRing ring = value.GetValueOrDefault();
+            _ringColor = ring.Color.Packed;
+            _ringWidth = (Half)ring.Width;
+            _set = value.HasValue ? (byte)(_set | HasRing) : (byte)(_set & ~HasRing);
+        }
+    }
 }
 
 /// <summary>
