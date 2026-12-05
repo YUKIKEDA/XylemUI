@@ -950,6 +950,9 @@ Decision（Grill の 13 巡目、Issue #931）:
 Decision（行 B12 の Grill の 1 巡目、Issue #1002）:
   Calendar は選択のモードごとの関数の組（`Calendar(Signal<DateOnly?>)`・`Calendar(Signal<DateRange?>)`・`Calendar(Signal<IReadOnlySet<DateOnly>>)`・`Calendar()`）にする。CalendarDatePicker を開くと格子にフォーカスを移し、Esc で欄に戻す。最小と最大の既定は今日の ±100 年で、使えない日は述語で受ける。誤りは 4 つの種類の列挙で出し、範囲の外の文は読んだ日を 4 桁の年で入れる。暦はグレゴリオ暦だけにする（設計書 §13.1「日付と時刻の組」）。
 
+Decision（行 B12 の設計の PR #1003 の問い 0〜32、2026-12-05 にオーナーがすべて推奨のとおりに決定。Issue #1002 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1002#issuecomment-7430349762 ）:
+  回る列は年と午前午後を回さず、月・日・時・分・秒を回す。実装の PR は、Calendar、CalendarDatePicker、区切られた欄（`DateTimeField`・`DateTimeRangeField`）、回る列と DatePicker・TimePicker の順にし、Calendar の PR は行 B1 の実装の 1 つ目（`.TabStop(bool)` と `.FocusableWhenDisabled()`）の後に入れる。`Min`・`Max` は `DateOnly?` で、`null` を今日の ±100 年とする。`DateRange` は Primitives のふつうの `readonly struct` にする。年と 10 年の表示は 4 列 3 段にする。CalendarDatePicker の欄は打てる形を既定にする。誤りは `EndBeforeStart` を足した 5 つの種類で、範囲の外の文は `DateFormatter.WithMinimumYearDigits(4)` の書式で書いた 3 つの文字を差し込む。`DateFormatter` に `TryParse(ReadOnlySpan<char>, out TimeOnly)` を足す。回る列は役 ListBox、ポップアップは `Modal` の無い Dialog にする。`DateTimeField` の範囲は日付だけで、ポップアップを開かない（設計書 §13.1「日付と時刻の組」）。
+
 Reason:
   時間帯を持たない型なら、日付の部品に夏時間の曖昧さが入らない。行と列の位置は、格子の役でしか支援技術に伝わらない。XylemUI のアプリは `InvariantGlobalization` で動かせる（設計書 §0.1）。
 
@@ -965,6 +968,22 @@ Rejected:
   - 最小と最大の日に既定を持たない（Avalonia 12.1.4 の `DisplayDateStart`・`DisplayDateEnd`（`src/Avalonia.Controls/Calendar/Calendar.cs` 837・944 行目の `DateTime?`）と Fluent UI React v9 の `minDate`・`maxDate` は、置かなければ範囲が無い）（`y` が 1 つのロケールで打った `11/14/26` が 26 年として通り、Grill の 13 巡目の「範囲の外として伝える」が効かない。WinUI の CalendarView の `MinDate`・`MaxDate` の既定は今日の ±100 年である。同じ Grill）
   - 範囲の外の誤りの文を、読んだ日を入れない固定の文にする（Flutter 3.47.8 の `dateOutOfRangeLabel`「Out of range.」、Fluent UI React v9 の `out-of-bounds` の既定の文「Date is out of bounds」）（`y` が 1 つの読み方では、打った `26` が 26 年に読まれたことを、年を見せないと利用者が知れない（設計書 §4.11「年の読み方」、PR #884 のレビュー）。同じ Grill）
   - 暦を差し替える口（Flutter 3.47.8 の `CalendarDelegate`）を持つ（本体は `GregorianCalendarDelegate` だけで、ほかの暦は説明に挙げるだけである。行 LC2 の書式の表も解析もグレゴリオ暦だけなので、口だけを置くと出す機能が半分になる（`scope.mdc`）。和暦や仏暦が要件になれば、ロードマップの行として立てる。同じ Grill）
+  - 回る列の午前午後の列を回す（1 巡目の「年のほかはループ」のまま）（2 つの行しか無い列を回すと、上と下に同じ 2 つの名前が繰り返して並び、列を見ても端が分からない。Avalonia 12.1.4 のテーマ（`src/Avalonia.Themes.Fluent/Controls/TimePicker.xaml` 257 行目の `ShouldLoop="False"`）も WinUI 3（microsoft/microsoft-ui-xaml `63a885f` の `dxaml/phone/lib/TimePickerFlyoutPresenter_Partial.cpp` 310 行目）も回さない。設計の PR #1003 の問い 0、2026-12-05 にオーナーが決定、Issue #1002）
+  - 実装の PR を 1 巡目の順（3 つ目に回る列と DatePicker・TimePicker、4 つ目に区切られた欄）で出す（TimePicker は区切られた欄で打てる部品なので、3 つ目の TimePicker が打てないまま出る（`scope.mdc` の「出す機能が半分」）。同じ PR の問い 1）
+  - 時刻だけの区切られた欄を、公開の `TimeField`（Qt の `QTimeEdit` に当たる）として 3 つ目の PR で出す（ポップアップの要らないアプリが使える利点はあるが、1 巡目の「TimePicker は打てる区切られた欄で、回る列も開く」と同じ欄を、もう 1 つの公開の部品として持つことになる。同じ問い 1）
+  - `Min`・`Max` を `DateOnly` にし、`default(DateOnly)` を未設定と読む（1 年 1 月 1 日を本当の最小にしたいアプリが書けない。同じ PR の問い 2）
+  - `Min`・`Max` を必須の引数にする（Flutter 3.47.8 の `showDatePicker` の `required` の `firstDate`・`lastDate`、`packages/flutter/lib/src/material/date_picker.dart` 199〜200 行目）（既定を持たないことになり、1 巡目の「既定は今日の ±100 年」と合わない。同じ問い 2）
+  - `DateRange` を行 TH2 の形 A の `readonly record struct`（`Start`・`End` は get だけ）にする（等しさをコンパイラが作る利点はあるが、使わない `PrintMembers` を作り、NativeAOT がそれを落とすのは §0.1「record の文字」の形の `ToString` を書いた時だけである。ふつうの struct は初めから持たない。設計書 §13.1「日付と時刻の組」の「値の型」。同じ PR の問い 3）
+  - 年と 10 年の表示を 4×4 にする（WinUI 3 の CalendarView の既定。手引き「Calendar view」は "By default, the year and decade views show in a 4x4 grid." と書く）（12 か月と、10 年に前後の 1 年を足した 12 年が、ちょうど 4 列 3 段に入る。Avalonia 12.1.4 も 4 列 3 段（`src/Avalonia.Controls/Calendar/Calendar.cs` 233〜234 行目）。同じ PR の問い 5）
+  - CalendarDatePicker を、打てない欄を既定にする（WinUI 3 の CalendarDatePicker は打てず、Fluent UI React v9 の `allowTextInput` の既定は false（microsoft/fluentui `1f59fc2` の `packages/react-components/react-datepicker-compat/library/src/components/DatePicker/useDatePicker.tsx` 108 行目））（Grill の 13 巡目が欄の文字を解析すると決めたので、既定は打てる形にし、`AllowTextInput = false` も持つ。同じ PR の問い 11）
+  - 4 桁の年の文のために、スケルトン `"yyyyMd"` を受ける（Flutter の 41 個の外になり、行 LC3 の差し込みが受ける名前と、表の生成器の規則が変わる。同じ PR の問い 23）
+  - 4 桁の年の文のために、部品が年だけを別の文字で書く（日付の中の年の位置と区切りが、ロケールのパターンと合わない。同じ問い 23）
+  - CalendarDatePicker のポップアップの中で Tab を回す（WAI-ARIA APG の「Date Picker Dialog」）（APG はダイアログをモーダルにするが、XylemUI のポップアップは §7.3 のモーダルでないポップアップで、後ろも使えるので、最後の後の Tab でポップアップを出て閉じる。同じ PR の問い 25）
+  - ポップアップの根の Dialog に `Modal` を付ける（APG）（外の押下が後ろに届き、後ろの部品も使えるので、Modal と書くと支援技術に後ろが使えないと伝えることになる。同じ PR の問い 26）
+  - 回る列を役 SpinButton にする（SpinButton は UIA の RangeValue（数の値）を持つ役で、月の名前の列の値が数として出る。ListBox なら行の名前（「11 月」）がそのまま読まれ、Select の一覧と同じ役になる。同じ問い 26）
+  - TimePicker の欄で、貼り付けと a11y の SetValue を受けない（欄全体の文字を受ける道が `DateTimeField` と TimePicker で違うことになる。`DateFormatter` に `TryParse(ReadOnlySpan<char>, out TimeOnly)` を足す。同じ PR の問い 28）
+  - `DateTimeField` の範囲を `DateTime?` にする（Qt 6.10.3 の `QDateTimeEdit::minimumDateTime` と Windows Forms の `DateTimePicker.MinDate` は日時の範囲を持つ）（範囲の外の誤りは、`y` が 1 つの読み方で年を読み違えたことを伝えるためのもので、日付で足りる。日時にすると `DateInputProblem` に読めた日時の欄が要る。時刻の範囲（営業時間など）は、アプリの検証として行 B9 のフォームの枠の誤りで出す。同じ PR の問い 31）
+  - `DateTimeField` がカレンダーのポップアップを開く（Windows Forms の `DateTimePicker` は下向きの矢印でカレンダーを開き、Qt の `QDateTimeEdit` も `calendarPopup` で開ける）（カレンダーと時刻の列で選ばせたいアプリは、CalendarDatePicker と TimePicker を並べる。同じ PR の問い 19）
 
 ---
 
