@@ -203,7 +203,7 @@ WPF/Avalonia 方式は .NET で最も実績のある方式だが、`DependencyPr
   - Rendering.D3D11: `D3D11Renderer.Create`・`TextRendering` の `set`・`Render`・`Draw`（2 つ）・`Resize`・`Present`
   - Testing: `HeadlessApp.Popups`・`Find`・`FindAll`・`FindByRole`・`AccessibilityOf`・`Focus`・`SetActive`・`SetVisible`・`PumpAndSettle`・`Pump`・`AssertNoLeakedScopes`
 - **置き場:** 新しいアセンブリ `XylemUI.Analyzers`（規則）と `XylemUI.Analyzers.CodeFixes`（修正の提案）を作る。どちらも netstandard2.0 で、Microsoft.CodeAnalysis.CSharp 4.14.0（`XylemUI.Generators` と同じ版）に対して書き、修正の提案は Microsoft.CodeAnalysis.CSharp.Workspaces 4.14.0 も使う。2 つは `XylemUI.Core` のパッケージの `analyzers/dotnet/cs` に、`XylemUI.Generators.dll` と並べて入れる。`XylemUI.Core.csproj` の、生成器が無ければパックを止める検査も、2 つに広げる。アナライザーは `XylemUI.Core` を参照せず、型と属性を名前（`XylemUI.UiThreadOnlyAttribute` など）で探す。修正の提案を別のアセンブリにするのは、コマンドラインのコンパイラ（`dotnet build`）が Workspaces を持たないためである。Roslyn の規則 RS1038（Microsoft.CodeAnalysis.Analyzers の文書）は、どのコンパイルの場でも渡されるとは限らないアセンブリを参照するアセンブリに、コンパイラの拡張を置かないよう求める。Avalonia も、規則（`Avalonia.Analyzers.CSharp.csproj` 13 行目は CSharp だけを参照）と修正（`Avalonia.Analyzers.CodeFixes.CSharp.csproj` 12〜13 行目は Workspaces.Common も参照）を分ける。
-- **診断の番号:** 接頭辞は `XYLEM` のままにする。生成器は 001〜099（今は XYLEM001〜007、行 PL1 のホストの登録の XYLEM008・009、行 TH1 の XYLEM010・011。行 LC3 のメッセージの辞書は XYLEM012 から振り、実装の 1 つ目の PR が XYLEM012〜022 と XYLEM025〜027 を入れた。XYLEM023・024 は実装の 2 つ目で入れる。一覧は §4.11 の「メッセージの辞書」の「診断」）、アナライザーは 100 からで、スレッドが 10x、リアクティブが 11x、スコープが 12x、要素が 13x である（行 LC3 のメッセージの辞書の上書きを調べる XYLEM140 を 14x の最初にするのは推奨。入れるのは行 LC4 の PR。§4.11 の「メッセージの辞書」の「診断」）。生成器と同じく、`XylemUI.Analyzers` に `AnalyzerReleases.Shipped.md` と `AnalyzerReleases.Unshipped.md` を置いて記録する（RS2008）。
+- **診断の番号:** 接頭辞は `XYLEM` のままにする。生成器は 001〜099（今は XYLEM001〜007、行 PL1 のホストの登録の XYLEM008・009、行 TH1 の XYLEM010・011。行 LC3 のメッセージの辞書は XYLEM012 から振り、実装の 1 つ目の PR が XYLEM012〜022 と XYLEM025〜027 を、2 つ目が XYLEM023・024 を、4 つ目が XYLEM028〜030 を入れた。一覧は §4.11 の「メッセージの辞書」の「診断」）、アナライザーは 100 からで、スレッドが 10x、リアクティブが 11x、スコープが 12x、要素が 13x である（行 LC3 のメッセージの辞書の上書きを調べる XYLEM140 を 14x の最初にするのは推奨。入れるのは行 LC4 の PR。§4.11 の「メッセージの辞書」の「診断」）。生成器と同じく、`XylemUI.Analyzers` に `AnalyzerReleases.Shipped.md` と `AnalyzerReleases.Unshipped.md` を置いて記録する（RS2008）。
 - **修正の提案（code fix）:** 2 つ入れる。
   - XYLEM110 のうち `Text(string)` の分を、`Text(() => 引数の式)` に直す。
   - `XylemUI.*` の名前空間の中の CS0118 を、`Elements.Text(...)` に直す。その中では、`using static XylemUI.Elements;` の `Text(...)` より名前空間 `XylemUI.Text` が先に見つかる（§2.13「名前空間 `XylemUI.*` の中から `Text` を呼ぶ」）。提案を出すのは、CS0118 の名前が呼び出しの `Text` で、ファイルの名前空間が `XylemUI` かその下で、`XylemUI.Elements` に `Text` があるときだけである。
@@ -3936,7 +3936,7 @@ ICU MessageFormat 1 の範囲で、意味も ICU に合わせる。名前付き�
 **実装の 1 つ目が置いた形（推奨、オーナーの確認待ち。Issue #982）:** 設計が決めていない所を、実装の 1 つ目の PR が次のように置いた。
 
 - **`SupportedLocales` の中身:** 雛形のロケールを先頭に置き、ほかはタグの序数順に並べる。`Localization.Resolve` は、OS の言語がどれにも合わなければ一覧の最初を返すので、先頭を雛形にすると、窓の解決も「辞書に無いロケールは雛形に落とす」と揃う。ARB のタグと、当てた `CldrLocales` の表のタグが違う時（`zh_TW` は `ZhHant`）は、その表に ARB のタグを付ける（`CldrLocales.ZhHant.WithLocale(Locale.Parse("zh-TW"))`）。`ZhHant` のままだと、窓が `zh-Hant` に解決した時に、下の「束の比べ方」の地域の段に当たらず、`zh_TW` の束が選ばれない。どの表にも当たらないロケール（XYLEM027）は、`LocaleData.Root.WithLocale(ARB のタグ)` にする（上の「表の無い時」と同じく `root` の書式）。
-- **束の比べ方:** `Use()` は、表の `Locale` に `Locale.WithLikelyScript()` で文字体系を補い、束の側も、ARB のロケールに生成器が同じ表で文字体系を補ったロケールで比べる。地域の段は言語・文字体系・地域の 3 つ、文字体系の段は地域の無い束の言語と文字体系、言語の段は言語だけの束の言語で比べる。`zh_TW` の束は `zh-Hant-TW` で比べる。補った後に同じになる地域の束が 2 つある時（`zh_TW` と `zh_Hant_TW`）は、片方が選ばれないので XYLEM014 にする。 この比べ方では、`zh-Hant` の表（`CldrLocales.ZhHant`）に、`zh_Hant` と、文字体系を補うと `zh-Hant` の地域になる束（`zh_TW` は地域の段なので、表に地域が無い時は当たらない）のどちらも無ければ、言語の段で `zh`（簡体字）の束に落ちる。繁体字の文を出すには、`zh_Hant` の ARB を置くか、上の `SupportedLocales` のとおり `zh_TW` の表で解決させる。
+- **束の比べ方:** `Use()` は、表の `Locale` に `Locale.WithLikelyScript()` で文字体系を補い、束の側も、ARB のロケールに同じ表で文字体系を補ったロケールで比べる（実装の 4 つ目から、補うのは `MessageBundle` の作る時で、生成器ではない）。地域の段は言語・文字体系・地域の 3 つ、文字体系の段は地域の無い束の言語と文字体系、言語の段は言語だけの束の言語で比べる。`zh_TW` の束は `zh-Hant-TW` で比べる。補った後に同じになる地域の束が 2 つある時（`zh_TW` と `zh_Hant_TW`）は、片方が選ばれないので XYLEM014 にする。 この比べ方では、`zh-Hant` の表（`CldrLocales.ZhHant`）に、`zh_Hant` と、文字体系を補うと `zh-Hant` の地域になる束（`zh_TW` は地域の段なので、表に地域が無い時は当たらない）のどちらも無ければ、言語の段で `zh`（簡体字）の束に落ちる。繁体字の文を出すには、`zh_Hant` の ARB を置くか、上の `SupportedLocales` のとおり `zh_TW` の表で解決させる。
 - **ファイル名のロケール:** 名前の最初の `_` から順に、後ろの部分（`_` を `-` にしたもの）が、CLDR の likelySubtags が言語として持つ言語のタグになる所を取る（`app_zh_TW` は `zh-TW`、`my_strings_ja` は `ja`）。Flutter の gen-l10n も同じ探し方で、言語の一覧は ISO 639-1 である。
 - **翻訳漏れの警告（XYLEM026）を出す束:** 雛形と違う言語の、言語だけの束にだけ出す。地域や文字体系の束に無いメッセージは、まず言語の束の訳に落ち、その言語の束の警告で分かる。雛形の言語の地域の束（`en_GB`）に無いメッセージは、雛形の文そのものに落ちる。
 - **名前にできない鍵（XYLEM017）に足したもの:** 生成する `Tables`（実装の 3 つ目で `Use24HourFormat` も足した。下の「実装の 3 つ目が置いた形」）と、`object` のメンバー（`Equals`・`GetHashCode`・`ToString`・`GetType`・`MemberwiseClone`・`ReferenceEquals`・`Finalize`）。どれも、同じ名前のメンバーが基底の生成するメンバーか `object` のメンバーを隠す。
@@ -4002,7 +4002,20 @@ Primitives の英語の辞書と、行 LC4 の翻訳のパッケージは、モ�
 
 登録の形は、下の「決める前に測ること」の 3 を測った後に、実装の 4 つ目（アセンブリをまたぐ辞書）の設計で決める（Issue #982 の Grill の 6 巡目でオーナーが決定）。その時に決めることが 1 つある。
 
-- **「アプリが宣言したロケール」とは何か（推奨、オーナーの確認待ち。実装の 4 つ目の設計で決める）:** アプリの生成器から見えるのは、アプリの辞書の ARB のロケールだけである。実行時に `WindowOptions.SupportedLocales` に渡す並びは、ふつうは生成した `AppStrings.SupportedLocales` だが、生成器はそれを確かめられない。そこで、アプリの辞書の ARB のロケールを「宣言したロケール」とする案を推す。アプリが辞書を持たない時（Primitives の文言だけを使う時）に何を登録するか（英語の辞書だけか、属性で並べたロケールか）も、その設計で決める。
+- **「アプリが宣言したロケール」とは何か（推奨、オーナーの確認待ち。実装の 4 つ目が置いた）:** アプリの辞書（アプリが書いた翻訳も含む）の ARB のロケールと、アプリの `[assembly: MessageLocales("fr", "zh-TW")]` に並べたロケールを合わせたものとする。生成器から見えるのはこの 2 つだけで、実行時に `WindowOptions.SupportedLocales` に渡す並び（ふつうは生成した `AppStrings.SupportedLocales`）は確かめられない。辞書を持たないアプリ（Primitives の文言だけを使うアプリ）は、属性に並べたロケールだけを宣言する。どちらも無ければ、参照した辞書のロケールを 1 つも登録せず、どの辞書も雛形の文になる。属性のタグが整った形でなければ XYLEM029 にする。属性を読むのはアプリ（実行ファイル）の生成器だけで、ライブラリの属性は何もしない。
+
+**実装の 4 つ目が置いた形（登録の形は 2026-12-05 にオーナーが決定。Issue #982 のコメント 7428113155。ほかは推奨、オーナーの確認待ち）:**
+
+- **登録の形（オーナーが決定）:** アプリの生成器が、アプリの宣言したロケールの分だけを登録する。全部を登録する形と、機能の切り替えで落とす形は採らない。
+- **ロケールの表（推奨）:** Core に `MessageBundle<TDictionary>`（辞書の 1 つのロケール。ロケールと、表からオブジェクトを作る `Create(LocaleData, bool)` と、`virtual` の `Untranslated` を持つ）と、`MessageBundles`（辞書の型ごとに、登録したロケールを持つ）を置く。どちらも `EditorBrowsable(Never)` で、アプリのコードは書かない。`MessageBundles.Add` は、同じタグか、文字体系を補うと同じになる地域のロケールが既にあれば、`ArgumentException` にする（下の「束の比べ方」の XYLEM014 と同じ条件）。`MessageBundles.Find` は上の「束を探す順」のとおり、地域・文字体系・言語の段で探し、各段で雛形のロケールを先に見る。雛形に当たるか、どれにも当たらなければ `null` を返し、`Use()` は雛形のクラスを作る。配列は書き換えるたびに作り直し（copy-on-write）、読む側は鍵を取らない。
+- **生成するコード（推奨）:** 雛形でないロケールのクラスは、入れ子の `localeBundle`（`MessageBundle<基底>` の子）を持つ。基底の `Use()` と `UntranslatedFor` は `MessageBundles` から引く。ロケールのクラスを参照するのは `localeBundle` だけなので、登録しないロケールは参照されず、NativeAOT が落とす。鍵の一覧は `localeBundle` の `virtual` の `Untranslated` だけが読むので、`UntranslatedFor` を呼ばないアプリには残らない（下の「`UntranslatedFor` を持つ辞書」）。
+- **ライブラリ（推奨）:** ライブラリ（実行ファイルでないアセンブリ）の生成器は、雛形でないロケールごとに、`[assembly: MessageBundle(typeof(辞書), "ja", typeof(登録のクラス), "メソッドの名前")]` と、そのロケールを `MessageBundles.Add` する公開のメソッドを書く。クラスは `XylemUI.Generated.<アセンブリの名前>MessageBundles`、メソッドは `<名前空間>_<辞書>_<ロケール>`（`Lib_LibStrings_ZhTW`）である。モジュールの初期化子は書かない。書けば、そのアセンブリを読み込んだだけで全ロケールが参照される。
+- **アプリ（推奨）:** アプリ（`OutputKind` が実行ファイル。KM1a の生成器と同じ見分け方）の生成器は、`[ModuleInitializer]` の `XylemUI.Generated.<アセンブリの名前>MessageBundles.AddDeclared()` を書く。アプリ自身の辞書と翻訳の、雛形でないロケールはすべて足す。参照したアセンブリの辞書は、宣言したロケールごとに、雛形と参照したすべてのロケールの中から `Find` と同じ探し方で 1 つを選び、雛形でなければそのメソッドを呼ぶ。実行時の `Find` は、全部を登録した時と同じロケールを選ぶ。選ばれなかったロケールは、宣言したロケールのどれにも、それより先に当たらないからである。
+- **別のアセンブリの辞書の翻訳（推奨）:** `[assembly: MessageTranslations(typeof(LibStrings), Directory = "l10n", TemplateDirectory = "../Lib/l10n")]` で宣言する。行 LC4 の翻訳のパッケージの形である。雛形のロケールは、基底のアセンブリの `[assembly: Messages]` から読む。雛形の ARB は `TemplateDirectory` から読むので、プロジェクトの AdditionalFiles に入れる。翻訳は基底を書かず、各ロケールのクラスは基底か、翻訳の中の言語のクラスを継ぐ。基底の書式の欄は `private protected` なので、翻訳のクラスは使う書式をすべて自分の欄（`own0`…）に持つ。24 時間表示は、基底のコンストラクターが受ける時だけ渡す。受けない基底に対して、翻訳が `j` の書式を書けば XYLEM022 にする。属性が誤っていれば XYLEM028 にする。翻訳も、ライブラリなら上のとおりロケールを名前で示し、アプリなら自分で足す。
+- **2 つのアセンブリが同じロケールを持つ時（推奨）:** 同じ辞書に、2 つのアセンブリが同じロケール（文字体系を補うと同じ地域も）を与えれば、アプリの XYLEM030 にし、先に読んだアセンブリ（名前の序数順）の分を使う。アプリ自身の翻訳と重なる時も XYLEM030 にし、アプリの分を使う。宣言しないロケールでも出す。どちらが選ばれるかが、宣言を変えただけで変わらないようにするためである。
+- **`SupportedLocales`:** 辞書の `SupportedLocales` は、その辞書のアセンブリの ARB のロケールだけを並べる。別のアセンブリの翻訳は入らない。アプリが `WindowOptions.SupportedLocales` に渡すのは、アプリ自身の辞書の一覧である。
+- **行 LC4 が使う形:** `PrimitiveStrings` は Primitives（ライブラリ）の英語の辞書で、翻訳のパッケージは上の `MessageTranslations` で書く。アプリが宣言したロケールの訳だけが実行ファイルに残る。G1 が一覧を読むロケールは、`UntranslatedFor` が登録したロケールの一覧だけを返すので、Gallery が宣言する（`MessageLocales` に並べる）。
+- **確かめたこと:** `benchmarks/MessagesRegistration` を NativeAOT で発行し、宣言しないロケールのクラスと文が実行ファイルに残らないことを、ILC のマップと実行ファイルの UTF-16 の文字で確かめた（記録 `docs/benchmarks/lc3-registration-size.md`）。
 
 **実装の 2 つ目の問いへの答え（2026-11-30 にオーナーが決定。Issue #982 のコメント、https://github.com/YUKIKEDA/XylemUI/issues/982#issuecomment-7266847767 ）:**
 
@@ -4068,16 +4081,19 @@ Primitives の英語の辞書と、行 LC4 の翻訳のパッケージは、モ�
   | XYLEM025 | Warning | 雛形に無いメッセージが訳にある。`@@x-xylem-untranslated` が雛形に無い鍵を挙げた時も含める | 鍵、ロケール | 前半は下の「警告」。後半は推奨 |
   | XYLEM026 | Warning | 翻訳漏れ（訳に無く、`@@x-xylem-untranslated` にも無い） | 鍵、ロケール | 下の「翻訳漏れ」 |
   | XYLEM027 | Warning | ARB のロケールが CLDR の表の組に当たらない | ロケール | 上の「ARB のロケールと `CldrLocales`」 |
+  | XYLEM028 | Error | `[assembly: MessageTranslations]` の誤り（型が別のアセンブリの辞書の基底でない、同じ辞書を 2 度挙げた、基底のアセンブリに整った `Template` が無い、`Directory` か `TemplateDirectory` が無い、プロジェクトのフォルダが分からない、`TemplateDirectory` に雛形の ARB が無い、`Directory` に ARB が無い） | 型、条件 | 推奨（上の「実装の 4 つ目が置いた形」） |
+  | XYLEM029 | Error | `[assembly: MessageLocales]` のタグが整った形でない | タグ | 推奨（同じ所） |
+  | XYLEM030 | Error | 2 つのアセンブリが、1 つの辞書に同じロケール（文字体系を補うと同じ地域も）を与える | 2 つのアセンブリ、辞書、ロケール | 推奨（同じ所） |
   | XYLEM140 | Error | LC4 の上書きのクラスが、差し込みのあるメッセージの文字列の版と書き手の版の片方だけを上書きした | クラス、メンバー | エラーにすることは上の「書き手の版を上書きする時」。アナライザーが調べることと番号は推奨（上の「調べる所」） |
 
-  XYLEM140 は、ARB でなく C# のクラスを調べるので、16 項目の外である。アプリの C# のコードを調べるので、アナライザーの番号（100 から。§2.2）の、メッセージの辞書の組の 14x の最初にする（推奨、オーナーの確認待ち）。`@@x-xylem-untranslated` が、そのロケールで訳した鍵を挙げた時は、害が無いので警告しない（推奨、オーナーの確認待ち）。
+  XYLEM028〜030 は、実装の 4 つ目（アセンブリをまたぐ辞書）が足した、16 項目の外の番号である（推奨、オーナーの確認待ち）。XYLEM140 は、ARB でなく C# のクラスを調べるので、16 項目の外である。アプリの C# のコードを調べるので、アナライザーの番号（100 から。§2.2）の、メッセージの辞書の組の 14x の最初にする（推奨、オーナーの確認待ち）。`@@x-xylem-untranslated` が、そのロケールで訳した鍵を挙げた時は、害が無いので警告しない（推奨、オーナーの確認待ち）。
 - **区分の一覧（Issue #982 の Grill でオーナーが決定）:** 上の区分の警告のために、ロケールごとの複数形と序数の区分の一覧を、`tools/CldrTableGen` が `XylemUI.Generators` にも書く。書いたファイルはコミットする。テストで、Core の `PluralRules` が返しうる区分と一致することを確かめる（下の「複数形」の「LC3 との関係」）。
 
 **翻訳漏れ:**
 
 あるロケールにメッセージが無い時は、そのロケールの子クラスがメンバーを上書きしないので、継いだ言語の子クラスの訳、それも無ければ基底の雛形の文になる（上の「基底のメンバーの本体」と「子クラスの継ぎ方」）。生成器はこれをビルドの警告にする。Flutter も雛形の文でメソッドを生成し、漏れを数えて報告する（`packages/flutter_tools/lib/src/localizations/gen_l10n.dart` 1033〜1038 行目）。このリポジトリは警告をエラーにするので（`engineering` の規則）、フレームワーク自身の翻訳では漏れがビルドを止める。わざと英語に落とすメッセージは、上の `@@x-xylem-untranslated` に書けば警告にしない（Issue #910 の Grill でオーナーが決定）。G1 の一覧は、生成したコード（`PrimitiveStrings.UntranslatedFor(Locale)`）から読む（下の「部品の文言」）。
 
-- **`UntranslatedFor` を持つ辞書（推奨、オーナーの確認待ち）:** `UntranslatedFor` は、`PrimitiveStrings` だけでなく、どの辞書にも生成する（上の「公開の形の例」の `AppStrings.UntranslatedFor`）。生成器は 1 つで、`PrimitiveStrings` もアプリの辞書と同じ属性で宣言するので、辞書の名前で分ける理由が無い。アプリも、自分の翻訳の進み具合を同じ口から読める。返すのは、そのロケールの ARB が `@@x-xylem-untranslated` に挙げた鍵で、ARB の順のままである。呼ばないアプリでは一覧が参照されないので、NativeAOT が落とす。生成器は一覧を `UntranslatedFor` だけが読む入れ子のクラスに置き、実装の 1 つ目が `benchmarks/XylemUI.E2E` の ILC のマップファイルで、一覧が残らないことを確かめた（`docs/benchmarks/lc3-messages.md` の「生成した辞書で測り直した回」）。
+- **`UntranslatedFor` を持つ辞書（推奨、オーナーの確認待ち）:** `UntranslatedFor` は、`PrimitiveStrings` だけでなく、どの辞書にも生成する（上の「公開の形の例」の `AppStrings.UntranslatedFor`）。生成器は 1 つで、`PrimitiveStrings` もアプリの辞書と同じ属性で宣言するので、辞書の名前で分ける理由が無い。アプリも、自分の翻訳の進み具合を同じ口から読める。返すのは、そのロケールの ARB が `@@x-xylem-untranslated` に挙げた鍵で、ARB の順のままである。アプリが登録したロケール（上の「アセンブリをまたぐ辞書」）の一覧だけを返し、登録しないロケールは空である（実装の 4 つ目）。呼ばないアプリでは一覧が参照されないので、NativeAOT が落とす。生成器は一覧を `UntranslatedFor` だけが読む入れ子のクラスに置き、実装の 1 つ目が `benchmarks/XylemUI.E2E` の ILC のマップファイルで、一覧が残らないことを確かめた（`docs/benchmarks/lc3-messages.md` の「生成した辞書で測り直した回」）。実装の 4 つ目からは、一覧をロケールの `localeBundle` の入れ子のクラスに置き、`virtual` の `Untranslated` だけが読む。`benchmarks/MessagesRegistration` で、`UntranslatedFor` を呼ばない形では一覧が残らず、呼ぶ形では登録したロケールの一覧だけが残ることを確かめた（`docs/benchmarks/lc3-registration-size.md`）。
 
 **決める前に測ること（Issue #910 の Grill でオーナーが決定。3 の時期は Issue #982 の Grill の 6 巡目でオーナーが改めた）:**
 
