@@ -32,9 +32,10 @@ internal static class MessagesWriter
     public static void Write(SourceProductionContext output, MessageDictionary dictionary)
     {
         string hint = dictionary.Namespace is null ? dictionary.Name : dictionary.Namespace + "." + dictionary.Name;
+        bool hours = UsesHours(dictionary);
         if (!dictionary.IsTranslations)
         {
-            output.AddSource(hint + ".g.cs", Base(dictionary));
+            output.AddSource(hint + ".g.cs", Base(dictionary, hours));
         }
 
         foreach (Bundle bundle in dictionary.Bundles)
@@ -42,18 +43,18 @@ internal static class MessagesWriter
             // The template of translations is the other assembly's, whose class is written there.
             if (!dictionary.IsTranslations || !ReferenceEquals(bundle, dictionary.Template))
             {
-                output.AddSource(hint + "." + bundle.Locale.Name + ".g.cs", Subclass(dictionary, bundle));
+                output.AddSource(hint + "." + bundle.Locale.Name + ".g.cs", Subclass(dictionary, bundle, hours));
             }
         }
     }
 
-    private static string Base(MessageDictionary dictionary)
+    // hours: whether a class of the dictionary writes a value with a skeleton with j (UsesHours).
+    private static string Base(MessageDictionary dictionary, bool hours)
     {
         string name = dictionary.Name;
         var text = new StringBuilder();
         var outside = new Outside(dictionary);
-        bool hours = UsesHours(dictionary);
-        var formats = new ClassFormats(dictionary, null, dictionary.Messages.Select(static m => (m, m.Parts)));
+        var formats = ClassFormats.OfBase(dictionary);
         Open(text, dictionary);
         Line(text, 1, "/// <summary>");
         string summary =
@@ -141,13 +142,41 @@ internal static class MessagesWriter
             "/// Returns the object of the tables under <see cref=\"global::XylemUI.Localization.Data\"/>, as a signal that changes with them: the"
         );
         Line(text, 2, "/// messages of the locale's region, script, or language, and of the template for a locale the dictionary does not have.");
+        if (hours)
+        {
+            Line(
+                text,
+                2,
+                "/// It also changes with <see cref=\"global::XylemUI.Localization.Use24HourFormat\"/>, which its times of a skeleton with j are written in."
+            );
+        }
+
         Line(text, 2, "/// </summary>");
-        Line(text, 2, "/// <returns>The signal; the same one for the same signal of tables, and the same object for the same tables.</returns>");
-        Line(
-            text,
-            2,
-            "/// <exception cref=\"global::System.InvalidOperationException\">No tables are provided, or the calling thread is not the UI thread.</exception>"
-        );
+        if (hours)
+        {
+            Line(
+                text,
+                2,
+                "/// <returns>The signal; the same one for the same signals of tables and of the 24-hour setting, and the same object for the same"
+            );
+            Line(text, 2, "/// tables and setting.</returns>");
+            Line(
+                text,
+                2,
+                "/// <exception cref=\"global::System.InvalidOperationException\">No tables or no 24-hour setting is provided, or the calling thread is not"
+            );
+            Line(text, 2, "/// the UI thread.</exception>");
+        }
+        else
+        {
+            Line(text, 2, "/// <returns>The signal; the same one for the same signal of tables, and the same object for the same tables.</returns>");
+            Line(
+                text,
+                2,
+                "/// <exception cref=\"global::System.InvalidOperationException\">No tables are provided, or the calling thread is not the UI thread.</exception>"
+            );
+        }
+
         Line(text, 2, "[global::XylemUI.UiThreadOnly]");
         if (hours)
         {
@@ -207,7 +236,14 @@ internal static class MessagesWriter
             Line(text, 2, "{");
             Line(text, 3, name + "?[] pair = objects.GetValue(tables, static _ => new " + name + "?[2]);");
             Line(text, 3, "int index = use24HourFormat ? 1 : 0;");
-            Line(text, 3, "return pair[index] ??= create(tables, use24HourFormat);");
+            Line(text, 3, "if (pair[index] is null)");
+            Line(text, 3, "{");
+
+            // As ConditionalWeakTable.GetValue, a race may make two objects, and both callers get the one kept.
+            Line(text, 4, "_ = global::System.Threading.Interlocked.CompareExchange(ref pair[index], create(tables, use24HourFormat), null);");
+            Line(text, 3, "}");
+            Line(text, 0, string.Empty);
+            Line(text, 3, "return pair[index]!;");
             Line(text, 2, "}");
             Line(text, 0, string.Empty);
             Line(text, 2, "private static " + name + " create(" + LocaleData + " tables, bool use24HourFormat) =>");
@@ -267,7 +303,7 @@ internal static class MessagesWriter
         Line(text, 2, "}");
     }
 
-    private static string Subclass(MessageDictionary dictionary, Bundle bundle)
+    private static string Subclass(MessageDictionary dictionary, Bundle bundle, bool hours)
     {
         string name = ClassOf(dictionary, bundle);
 
@@ -286,7 +322,6 @@ internal static class MessagesWriter
         );
         Line(text, 1, "/// </summary>");
         Line(text, 1, Generated);
-        bool hours = UsesHours(dictionary);
         string header =
             "internal "
             + (bundle.HasChildren ? string.Empty : "sealed ")
@@ -299,24 +334,7 @@ internal static class MessagesWriter
             + parent
             + (hours ? "(tables, use24HourFormat)" : "(tables)");
 
-        // The template's messages are the base's own; a template of a region or a script derives from its language, and overrides
-        // every message back.
-        bool own = !ReferenceEquals(bundle, dictionary.Template) || bundle.Parent is not null;
-        var overrides = new List<(MessageDefinition Message, List<MessagePart> Parts)>();
-        foreach (MessageDefinition message in dictionary.Messages)
-        {
-            if (ReferenceEquals(bundle, dictionary.Template))
-            {
-                if (own)
-                {
-                    overrides.Add((message, message.Parts));
-                }
-            }
-            else if (bundle.Translations.TryGetValue(message.Key, out List<MessagePart>? parts))
-            {
-                overrides.Add((message, parts));
-            }
-        }
+        List<(MessageDefinition Message, List<MessagePart> Parts)> overrides = Overrides(dictionary, bundle);
 
         // Every locale but the template is found among the locales an app adds, through its bundle (design §4.11, "アセンブリをまた
         // ぐ辞書"); the template's class is the one the base falls back to.
@@ -328,9 +346,7 @@ internal static class MessagesWriter
         else
         {
             // The fields of the base are private protected: translations in another assembly keep every format in fields of their own.
-            ClassFormats? baseFormats = dictionary.IsTranslations
-                ? null
-                : new ClassFormats(dictionary, null, dictionary.Messages.Select(static m => (m, m.Parts)));
+            ClassFormats? baseFormats = dictionary.IsTranslations ? null : ClassFormats.OfBase(dictionary);
             var formats = new ClassFormats(dictionary, bundle, overrides, baseFormats);
             Line(text, 1, header);
             Line(text, 1, "{");
@@ -874,13 +890,43 @@ internal static class MessagesWriter
     // Where a member's statements write: a string handler, or a text node's writer.
     private readonly record struct Sink(string Name, bool IsString, Outside Outside, ClassFormats Formats);
 
-    // Whether a format of the dictionary, the template's or a locale's own, reads the 24-hour setting.
-    private static bool UsesHours(MessageDictionary dictionary) =>
-        dictionary.BaseHours
-        ?? (
-            dictionary.Messages.Any(static m => m.Parameters.Any(static p => p.Format is { UsesHours: true }))
-            || dictionary.Bundles.Any(static b => b.Formats.Values.Any(static f => f.UsesHours))
-        );
+    // Whether a class of the dictionary, the base or a locale's, makes a format that reads the 24-hour setting: a format of a
+    // placeholder that no text writes is not made (ClassFormats), and does not count. Translations of another assembly's dictionary
+    // take what its base's constructor takes.
+    private static bool UsesHours(MessageDictionary dictionary)
+    {
+        if (dictionary.BaseHours is { } baseHours)
+        {
+            return baseHours;
+        }
+
+        ClassFormats baseFormats = ClassFormats.OfBase(dictionary);
+        return baseFormats.UsesHours || dictionary.Bundles.Any(b => new ClassFormats(dictionary, b, Overrides(dictionary, b), baseFormats).UsesHours);
+    }
+
+    // The members a locale's class overrides, with the text it writes each with. The template's messages are the base's own; a
+    // template of a region or a script derives from its language, and overrides every message back.
+    private static List<(MessageDefinition Message, List<MessagePart> Parts)> Overrides(MessageDictionary dictionary, Bundle bundle)
+    {
+        bool own = !ReferenceEquals(bundle, dictionary.Template) || bundle.Parent is not null;
+        var overrides = new List<(MessageDefinition Message, List<MessagePart> Parts)>();
+        foreach (MessageDefinition message in dictionary.Messages)
+        {
+            if (ReferenceEquals(bundle, dictionary.Template))
+            {
+                if (own)
+                {
+                    overrides.Add((message, message.Parts));
+                }
+            }
+            else if (bundle.Translations.TryGetValue(message.Key, out List<MessagePart>? parts))
+            {
+                overrides.Add((message, parts));
+            }
+        }
+
+        return overrides;
+    }
 
     // The formats a class writes its members' values with, and the fields it makes them in once, when the object is made (design
     // §4.11, "確保する所"): one field for each format that its members write a value with, however many write with it. A locale's
@@ -920,6 +966,13 @@ internal static class MessagesWriter
                 }
             }
         }
+
+        // Whether a format the class makes reads the 24-hour setting.
+        public bool UsesHours => _fields.Exists(static f => f.UsesHours);
+
+        // The formats of the base: those of the template's messages.
+        public static ClassFormats OfBase(MessageDictionary dictionary) =>
+            new(dictionary, null, dictionary.Messages.Select(static m => (m, m.Parts)));
 
         // The expression of the format a member writes a placeholder's value with; null for a string.
         public string? Of(MessageDefinition message, MessageParameter parameter)

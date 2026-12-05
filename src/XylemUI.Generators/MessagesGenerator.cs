@@ -1012,7 +1012,8 @@ public sealed class MessagesGenerator : IIncrementalGenerator
 
         // The format a translation's metadata gives a placeholder, which the locale's class writes the value with in place of its
         // language's or the template's, as Flutter's gen_l10n takes a locale's own placeholders (design §4.11, "実装の 3 つ目が置いた
-        // 形"). Metadata with none of the format's fields keeps the format it falls back to.
+        // 形"). Metadata that writes no format keeps the format it falls back to: none of the format's fields, an empty
+        // optionalParameters, or isCustomDateFormat false (ArbReader reads those as none).
         private bool ReadOwnFormat(Bundle bundle, string key, ArbPlaceholder placeholder, MessageParameter parameter)
         {
             if (placeholder.Format is null)
