@@ -801,7 +801,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
     // The lengths by index from the lengths kept by key, and the trees over them.
     private void RebuildLengths()
     {
-        if (_extents.Length < _count)
+        if (_lengthTree.Length <= _count)
         {
             _extents = new float[_count];
             _lengthTree = new double[_count + 1];
