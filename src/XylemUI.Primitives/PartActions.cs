@@ -341,3 +341,88 @@ public static class MenuBarActions
         public bool Last { get; set; }
     }
 }
+
+/// <summary>
+/// An action of a radio group (design §7, "The default keys and actions"): the base type of the part's actions, so that the part
+/// has one handler for them all.
+/// </summary>
+public abstract class RadioGroupAction : IAction
+{
+    /// <summary>
+    /// Initializes a new instance of the <see cref="RadioGroupAction"/> class.
+    /// </summary>
+    private protected RadioGroupAction() { }
+
+    /// <summary>
+    /// Gets what the part does.
+    /// </summary>
+    internal abstract RadioGroupStep Step { get; }
+}
+
+/// <summary>
+/// What a <see cref="RadioGroupAction"/> does.
+/// </summary>
+internal enum RadioGroupStep
+{
+    /// <summary>Focuses and chooses the radio before.</summary>
+    SelectPrevious,
+
+    /// <summary>Focuses and chooses the radio after.</summary>
+    SelectNext,
+
+    /// <summary>Focuses the radio before.</summary>
+    FocusPrevious,
+
+    /// <summary>Focuses the radio after.</summary>
+    FocusNext,
+}
+
+/// <summary>
+/// The actions of a radio group (design §13.1, "The selection group", "Keys"; §7, "The default keys and actions"). The group whose
+/// radio has the focus handles them. The radios go in the order of Tab inside the group, past those that cannot take the focus,
+/// and round the ends.
+/// </summary>
+public static class RadioGroupActions
+{
+    /// <summary>
+    /// Moves the focus to the radio before and chooses it; the default of the left and the up arrow in a radio group.
+    /// </summary>
+    [Action("radio::SelectPrevious")]
+    public sealed class SelectPrevious : RadioGroupAction
+    {
+        /// <inheritdoc/>
+        internal override RadioGroupStep Step => RadioGroupStep.SelectPrevious;
+    }
+
+    /// <summary>
+    /// Moves the focus to the radio after and chooses it; the default of the right and the down arrow in a radio group.
+    /// </summary>
+    [Action("radio::SelectNext")]
+    public sealed class SelectNext : RadioGroupAction
+    {
+        /// <inheritdoc/>
+        internal override RadioGroupStep Step => RadioGroupStep.SelectNext;
+    }
+
+    /// <summary>
+    /// Moves the focus to the radio before without choosing it; the default of Control and the left or the up arrow in a radio
+    /// group.
+    /// </summary>
+    [Action("radio::FocusPrevious")]
+    public sealed class FocusPrevious : RadioGroupAction
+    {
+        /// <inheritdoc/>
+        internal override RadioGroupStep Step => RadioGroupStep.FocusPrevious;
+    }
+
+    /// <summary>
+    /// Moves the focus to the radio after without choosing it; the default of Control and the right or the down arrow in a radio
+    /// group.
+    /// </summary>
+    [Action("radio::FocusNext")]
+    public sealed class FocusNext : RadioGroupAction
+    {
+        /// <inheritdoc/>
+        internal override RadioGroupStep Step => RadioGroupStep.FocusNext;
+    }
+}

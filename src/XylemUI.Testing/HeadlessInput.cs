@@ -139,8 +139,9 @@ public sealed class HeadlessKeyboard
     internal HeadlessKeyboard(HeadlessApp app) => _app = app;
 
     /// <summary>
-    /// Presses a key and releases it. A letter, a digit, or the space bar carries the character it types on a US layout (upper case with Shift, none
-    /// with Control), as Windows' key messages do; no text input is sent, which <see cref="Type"/> sends.
+    /// Presses a key and releases it. A letter, a digit, the space bar, the plus and the minus key, and the keypad's add and subtract
+    /// carry the character they type on a US layout (upper case and the plus and the underscore with Shift, none with Control), as
+    /// Windows' key messages do; no text input is sent, which <see cref="Type"/> sends.
     /// </summary>
     /// <param name="key">The key.</param>
     /// <param name="modifiers">The modifier keys held.</param>
@@ -198,8 +199,8 @@ public sealed class HeadlessKeyboard
         return handled;
     }
 
-    // The character a letter, a digit key, or the space bar types on a US layout, upper case with Shift; none for the other keys and
-    // with Control.
+    // The character a letter, a digit key, the space bar, the plus and the minus key, or the keypad's add and subtract types on a US
+    // layout, with Shift too; none for the other keys and with Control.
     private static Rune CharOf(Key key, KeyModifiers modifiers)
     {
         if ((modifiers & KeyModifiers.Control) != 0)
@@ -217,6 +218,20 @@ public sealed class HeadlessKeyboard
         if (key == Key.Space)
         {
             return new Rune(' ');
+        }
+
+        // The keys a check box reads by their characters (design §13.1, "The selection group", "Keys").
+        bool shift = (modifiers & KeyModifiers.Shift) != 0;
+        switch (key)
+        {
+            case Key.OemPlus:
+                return new Rune(shift ? '+' : '=');
+            case Key.OemMinus:
+                return new Rune(shift ? '_' : '-');
+            case Key.Add:
+                return new Rune('+');
+            case Key.Subtract:
+                return new Rune('-');
         }
 
         return key is >= Key.D0 and <= Key.D9 && (modifiers & KeyModifiers.Shift) == 0 ? new Rune((char)('0' + (key - Key.D0))) : default;
