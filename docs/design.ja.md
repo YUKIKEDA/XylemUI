@@ -7082,6 +7082,7 @@ internal sealed class FocusManager
 | `SelectList` | `up` / `down` / `home` / `end` / `pageup` / `pagedown` / `enter`・`space` / `tab`・`shift-tab` | `menu::SelectPrevious` / `SelectNext` / `SelectFirst` / `SelectLast` / `select::PageUp` / `select::PageDown` / `menu::Confirm` / `select::CloseAndFocusNext`・`CloseAndFocusPrevious` |
 | `MenuBar` | `left` / `right` / `down`・`enter`・`space` / `up` | `menubar::Previous` / `menubar::Next` / `menubar::Open` / `menubar::Open`（`Last = true`） |
 | `RadioGroup` | `left`・`up` / `right`・`down` / `ctrl-left`・`ctrl-up` / `ctrl-right`・`ctrl-down` | `radio::SelectPrevious` / `radio::SelectNext` / `radio::FocusPrevious` / `radio::FocusNext`（§13.1「選ぶ組」の「キー」。行 B2a の実装の 1 つ目） |
+| `Slider` | `right`・`up` / `left`・`down` / `pageup` / `pagedown` / `home` / `end` | `slider::Increase` / `slider::Decrease`（`IsDirectionReversed` で逆。つまみの位置と押した位置から値への写しも逆になる。§13.1「Slider」） / `slider::IncreaseLarge` / `slider::DecreaseLarge` / `slider::ToMinimum` / `slider::ToMaximum`（§13.1「選ぶ組」の「キー」。行 B2a の実装の 2 つ目。名前は決定（PR #1056 の問い 6）） |
 | `SelectionArea` | `ctrl-a` / `ctrl-c`・`ctrl-insert` | `text::SelectAll` / `text::Copy` |
 
 - 表のキーと動きは、今のコードのもの（§4.9 の欄のキーの表、§13.1 の Menu・Select・MenuBar のキー、上のスクロールのキー）と同じで、変えない。zed と同じ意味のメニューの動作は、同じ綴りにした（`menu::SelectNext`・`SelectPrevious`・`SelectFirst`・`SelectLast`・`Confirm`、`assets/keymaps/default-windows.json` 5〜21 行目）。
@@ -8313,7 +8314,15 @@ public static class Fluent
 比べた版と読み方は次のとおりである。Flutter 3.47.8、Avalonia 12.1.4、zed v1.25.3 は手元の `.repos/` の tag で、AccessKit は `.repos/accesskit` の tag `accesskit_windows-v0.35.1`（`adapters/windows/src/node.rs`）で、Fluent v9 は `.repos/fluentui` のコミット `1f59fc2`（`git show`、`packages/react-components/` の下）で読んだ。WinUI は microsoft-ui-xaml のコミット `63a885f3d6`、gpui-component は longbridge/gpui-component のコミット `e7b13434`（`crates/base/src` と `crates/component/src`）、Qt は qtdeclarative v6.10.1、WPF は dotnet/wpf のコミット `bddc4298` を、raw.githubusercontent.com から固定した版で取って、この節を書いた PR で行を読み直した。Microsoft Learn の頁は原文を引く。APG の頁（slider-multithumb、radio-rating の例）は 2 巡目の下調べが 2026-12-05 に読んだもので、設計の PR では読み直していない（下の「残っていること」の R1）。
 
 - **前に要る行:** 行 B1 の実装の 1 つ目（Core の `.TabStop(bool)`、疑似状態 Checked と `.Checked(PaintStyle)`、`SemanticsStates.Checkable`。§13.1「ボタンの組」）、行 LC4（部品の文言）、行 TH1（テーマの土台）。範囲の値の a11y（`SemanticsRange.Step`・`LargeStep`、`OnIncrement`・`OnDecrement`・`OnSetRangeValue`、Windows の SetValue による代替）は行 AX1 で入っている（Issue #1043 の本文の「事実の確認」。§4.4.1「操作」）
-- **Core に足すもの:** a11y の表の内部の欄の役の説明 1 つと、その Windows の写しだけである（決定（PR #1047 の問い 7）。下の「評価」）。置くのは実装の 3 つ目の PR で、層は Core の内部と `XylemUI.Platform.Windows` の `AccessKit.cs` である（下の「実装の PR の分け方」）
+- **Core に足すもの:** a11y の表の内部の欄の役の説明 1 つと、その Windows の写しである（決定（PR #1047 の問い 7）。下の「評価」）。置くのは実装の 3 つ目の PR で、層は Core の内部と `XylemUI.Platform.Windows` の `AccessKit.cs` である（下の「実装の PR の分け方」）
+  - 実装の 2 つ目の PR（スライダー）で、Core の internal の口を 2 つ足した（決定（PR #1056 の問い 1・2、https://github.com/YUKIKEDA/XylemUI/pull/1056#issuecomment-7434347270 ）。公開の API は増やさない）。1 つ目は、a11y の木が節を書く時に範囲と値の文字と名前を読む口（`IAccessibilityRange`、`UiTree.SetAccessibilityRange`）である。値が変わるたびに部品が `AccessibilityInfo` を作り直すと、ドラッグの 1 回の移動ごとに record を 1 つ割り当て、「測ること」の 1 の割り当て 0 を満たせない。口を使えば、部品は値の変化で節に印を付けるだけで（支援技術が読んでいない窓では何もしない）、`ValueText` もその時にだけ呼ぶ。テキストの欄の値のシグナル（`SetAccessibilityValue`）と同じ形である。2 つ目は、部品が自分のノードのレイアウトと使えない状態の変化を知る口（`INodeWatcher`、`UiTree.SetNodeWatcher`）である。つまみの変換は根の大きさから決まるので、窓の大きさが変わったら、レイアウトの後、同じフレームの描く段の前に変換を書き直す。また、ドラッグの途中で使えなくなった時（PR #1047 の問い 11）、使えないノードにはポインタの知らせが届かない（§7「Disabled」）ので、`UiTree.SetDisabled` の後に知らせを受けてドラッグを終える
+  - 口の形（実装の 2 つ目の PR のレビューで直した）:
+    - レイアウトの後の知らせ（`UiTree.TellWatchersAfterLayout`）は、`WindowFrames` が、レイアウトの段の後、フレームの要求を消す前に呼ぶ。そこで書いた変換は、そのフレームの塗りの更新になり、次のフレームを要求しない。スクロールの範囲を書く所（要求を消した後）で呼ぶと、変換の印が空のフレームを 1 つ要求した。そこで印を付けたレイアウトは、ほかの何かが要求する次のフレームまで待つので、知らせでは塗りだけを書く
+    - 1 つのノードの見張りは 1 つまでで、別のものを置くと `InvalidOperationException` にする。ノードを放すと見張りも外れる
+    - 見張りの表と一覧は、a11y の表と同じく `UiTree` の中の 1 つの物（`NodeWatchers`）に置く（`perf` の規則。`docs/benchmarks/b2a-slider.md`）
+    - 範囲と見張りは、節を解放すると外れる。スライダーのスコープを閉じると、そのノードは子ごと解放される（別のスコープで作ったつまみも含む）。そのため、部品は自分で外さず、2 つの口は外す引数（`null`）を持たない（実装の 2 つ目の PR の再レビューの N2）
+    - 使えない状態の知らせは、表を呼ぶたびに別の一覧に写してから回す。知らせを受けたスライダーがドラッグを終え、アプリの `ChangeEnd` がほかのノードを使えなくすると、知らせが中で入れ子に回る。一覧を共有すると、外の回り（`foreach`）が変わった一覧で例外を投げる。一覧は使い回すので、定常状態では割り当てない
+  - a11y の位置（実装の 2 つ目の PR のレビューの B5 で足した）: a11y の木の節の矩形（`AccessibilityTree.BoundsOf`）は、ノードと、役の無い間のノードの変換を、フレームが描くのと同じく（境界の矩形の中心のまわり。`WindowFrames.WindowBox`）折り込む。回転や傾きは 4 つの角を囲む矩形にする。`UiTree.SetTransform` は、レイアウトがノードを動かした時と同じくノードに a11y の印を付ける。これが無いと、つまみの矩形は値によらず溝の始まりに残り、タッチの探索、拡大鏡の追従、UIA のヒットテストがつまみを見失う。役を持つ親の変換は、子の矩形に掛けない。子の矩形は親の矩形からの相対で、親の平行移動は親の矩形が運ぶ。回転や拡大をした役を持つ親の子は、変換の前の親の座標の矩形になる（XylemUI は AccessKit に節の変換を渡さない。実装の 2 つ目の PR の再レビューの N3）
 - **右から左:** 左右の入れ替えは行 P03b まで扱わない（Issue #860）
 
 ```csharp
@@ -8355,7 +8364,7 @@ public sealed record SliderOptions
     public string? EndName { get; init; }
     public Func<Element>? Track { get; init; }               // 溝の見た目。PR #1047 の問い 3
     public Func<SliderThumb, Element>? Thumb { get; init; }  // つまみの見た目。PR #1047 の問い 3
-    public Func<Element>? ValueTip { get; init; }            // 値の吹き出しの中身。PR #1047 の問い 4
+    public Func<SliderThumb, Element>? ValueTip { get; init; }   // 値の吹き出しの中身。PR #1047 の問い 4。つまみを受けるのは PR #1056 のレビューの O4 で決定（https://github.com/YUKIKEDA/XylemUI/pull/1056#issuecomment-7434488481 ）
 }
 
 public enum SliderThumb : byte { Single, Start, End }    // PR #1047 の問い 3
@@ -8434,6 +8443,8 @@ public sealed record DialOptions
 - **Slider（1 巡目の 5・6・7・8、2 巡目の 1・7・9・10 で決定）:**
   - 範囲の既定は 0〜100 で、Avalonia（`src/Avalonia.Controls/Primitives/RangeBase.cs` 24 行目の `Maximum` の既定 100）、gpui-component、Fluent v9（`react-slider/library/src/components/Slider/useSliderState.tsx` 12 行目）と同じである。Flutter は 0〜1
   - `Step` は値の合わせと矢印の量を兼ねる。WinUI は合わせ（`StepFrequency`）と矢印（`SmallChange`）を分け、Avalonia は矢印（`SmallChange`）と目盛りへの合わせを持つ。1 つにすると、矢印で刻みの途中の値に止まる状態が無い（1 巡目の 5）
+  - 向き（`IsDirectionReversed`）: 溝に沿って値が増える向きを逆にする。横は左へ、縦は下へ増える。つまみの位置、溝を押した位置から値への写し、矢印のキーがこれに従い、Page Up・Page Down・Home・End は従わない（実装の 2 つ目の PR のレビューで、実装に合わせて書いた）。WinUI の `IsDirectionReversed` も、つまみの位置と矢印を逆にする（`SliderKeyProcess.h` 22〜57 行目）
+  - 刻みへの合わせ: 最も近い刻みにする。2 つの刻みのちょうど中間は、最小から遠い方にする（`MidpointRounding.AwayFromZero`。実装の 2 つ目の PR のレビューの O3）。偶数への丸めでは、刻み 10 の中間の 5・15・25 が 0・20・20 になり、押す位置で向きが変わる
   - 範囲の外の値（2 巡目の 7）: アプリが範囲の外の値を書いた時は、見た目と a11y を範囲に切った値で出し、シグナルは書き換えない。利用者と支援技術の変更は、範囲に切って `Step` に合わせた値を書く。WinUI は `Value` を範囲に切って置き、切る前の値を覚えて、範囲が広がると戻す（`dxaml/xcp/core/core/elements/RangeBase.cpp` 50〜61 行目の `CoerceAndSetValue`、87〜95 行目）。`Minimum` を `Maximum` より大きくすると `Maximum` を引き上げる（123〜131 行目）。Avalonia も `Value` を範囲に切る（`RangeBase.cs` 18〜31 行目の `coerce`）。どちらとも違う
   - 溝の押下: その位置へ値を跳ばし（`Step` に合わせる）、押したままならドラッグを続ける（1 巡目の 7）
   - つまみの押下（2 巡目の 1 で 1 巡目の 7 を確かめ直した）: 値を跳ばさず、押した点とつまみの中心のずれを保ってドラッグする。WinUI はつまみ（Thumb）が押下を処理済みにし（`dxaml/xcp/dxaml/lib/Thumb_Partial.cpp` 388 行目）、ドラッグの差分を値に足す（`Slider_Partial.cpp` 1147〜1211 行目の `OnThumbDragDelta`）。Fluent v9 の RangeSlider も、つまみを押しても値を変えない（`react-range-slider-preview/library/src/components/RangeSlider/useRangeSliderState.tsx` 196 行目のコメント）。Avalonia は押しても跳ばないが、動かすとつまみの中心をポインタへ合わせる（`Slider.cs` 210 行目の `IgnoreThumbDrag`、344〜356 行目の `TrackMoved`、416〜419 行目）。gpui-component も同じで、つまみの押下は伝播を止め（`crates/base/src/slider.rs` 1102 行目）、ドラッグはポインタの位置から値を決める（1107〜1119・421〜440 行目）。Flutter の既定の `tapAndSlide` は、つまみの上でも押した点へ跳ぶ（`packages/flutter/lib/src/material/slider.dart` 1599〜1602 行目）
@@ -8443,14 +8454,14 @@ public sealed record DialOptions
   - Disabled のスライダーは押下もキーも受けない（1 巡目の 7）
   - ドラッグの途中で Disabled になった時と、ポインタの捕まえを失った時（窓の非活性化を含む）: 決定（PR #1047 の問い 11）。ドラッグを終え、捕まえを放し、値が押下の時から変わっていれば変更の終わりを出す。離した時と同じ扱いである。§7「Disabled（K1b）」の Space の Pressed を `UiTree` が下ろす規則と同じく、止めた後に押したままの状態を残さない
   - 対数などの写像は持たない。アプリが位置（0〜1）のシグナルを Slider に渡し、`Computed` で値に写す（2 巡目の 10）。gpui-component だけが `ValueMapping` を持つ（`crates/base/src/slider.rs` 241〜262 行目）
-- **変更の終わり（1 巡目の 6、2 巡目の 1 で決定。型は PR #1047 の問い 2 で決定）:** 終わりの知らせだけを持ち、始まりの知らせは持たない。出すのは、ドラッグを離した時、キーの 1 回の変更、支援技術の SetValue・Increment・Decrement の後で、どれも値が変わった時だけである。WinUI の Slider には公開のドラッグの終わりの知らせが無い（`dxaml/xcp/dxaml/idl/winrt/controls/microsoft.ui.xaml.controls.controls.idl` 2341〜2376 行目の `runtimeclass Slider` は event を持たない）
+- **変更の終わり（1 巡目の 6、2 巡目の 1 で決定。型は PR #1047 の問い 2 で決定）:** 終わりの知らせだけを持ち、始まりの知らせは持たない。出すのは、ドラッグを離した時、キーの 1 回の変更、支援技術の SetValue・Increment・Decrement の後で、どれも値が変わった時だけである。「値が変わった」は、どの道でも、シグナルの値が始まりの時（押下、キー、支援技術の要求の前）と違うことである（実装の 2 つ目の PR のレビューの O2）。範囲の外のアプリの値 150 を、利用者が範囲の端の 100 へドラッグして戻した時も、シグナルが変わったので出す。見た目の値で比べると、この時に出ない。WinUI の Slider には公開のドラッグの終わりの知らせが無い（`dxaml/xcp/dxaml/idl/winrt/controls/microsoft.ui.xaml.controls.controls.idl` 2341〜2376 行目の `runtimeclass Slider` は event を持たない）
   - 型は `Action`（引数なし）にする。アプリは自分のシグナルから値を読む。`SliderOptions` は Slider と範囲のスライダーで共有するので、`Action<double>` では範囲の値を渡せない。採らない案は、`Action<double>` と範囲のための `Action<SliderRange>` の 2 つの欄を持つ形である
   - Slider・範囲のスライダー・つまみでは、キーで値を変えた時、1 回のキーごとに変更の終わりを出す（1 巡目の 6）。Down の繰り返しも 1 回ずつ数える
 - **値の吹き出し（2 巡目の 8 と、それを改めた PR #1047 の問い 4 で決定）:** テーマの `Fluent.Slider` が、`showValueTip`（既定 true）の時に、つまみの近くに `ValueText`（無ければ値の数）を出す。行 P02d2 の Tooltip（400 ms 待ってから出し、どの押下でも隠れる）は使わない（2 巡目の 8）
-  - 吹き出しの中身は Primitives の `SliderOptions.ValueTip`（`Func<Element>?`、null なら出さない）で受け、出し入れは Primitives が受け持つ。出す所は §7.3 の一時のポップアップ（`PopupOptions.IsTransient`。フォーカスのスコープを積まず、兄弟を閉じない）である。テーマは `showValueTip` の時に自分の見た目の要素を渡す。これは 2 巡目の 8 の「テーマの `Fluent.Slider` だけが持つ」を改めたものである（問い 4）。理由は 2 つある。`IsTransient` は Core の internal で、`InternalsVisibleTo` を持つのは Primitives だけ（`src/XylemUI.Core/XylemUI.Core.csproj` 92 行目）で、テーマは一時のポップアップを開けない。また、テーマがスライダーの部分木の中に描くと、スクロールする箱の切り取りで吹き出しが欠ける。WinUI もつまみの ToolTip をポップアップで出す（`Slider_Partial.cpp` 2054・2094〜2100 行目で `Placement` を決める）
+  - 吹き出しの中身は Primitives の `SliderOptions.ValueTip`（`Func<SliderThumb, Element>?`、null なら出さない。範囲のスライダーの 2 つのつまみが、どちらの吹き出しかを中身に渡せるように、`Thumb` と同じくつまみを受ける。PR #1056 のレビューの O4 でオーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1056#issuecomment-7434488481 ）で受け、出し入れは Primitives が受け持つ。出す所は §7.3 の一時のポップアップ（`PopupOptions.IsTransient`。フォーカスのスコープを積まず、兄弟を閉じない）である。テーマは `showValueTip` の時に自分の見た目の要素を渡す。これは 2 巡目の 8 の「テーマの `Fluent.Slider` だけが持つ」を改めたものである（問い 4）。理由は 2 つある。`IsTransient` は Core の internal で、`InternalsVisibleTo` を持つのは Primitives だけ（`src/XylemUI.Core/XylemUI.Core.csproj` 92 行目）で、テーマは一時のポップアップを開けない。また、テーマがスライダーの部分木の中に描くと、スクロールする箱の切り取りで吹き出しが欠ける。WinUI もつまみの ToolTip をポップアップで出す（`Slider_Partial.cpp` 2054・2094〜2100 行目で `Placement` を決める）
   - 時間（問い 4）: ポインタで押している間は出し、離した後 500 ms で隠す（Flutter の `_minimumInteractionTime`、`slider.dart` 1226 行目と 1621〜1627 行目）。キーで動かした時は出し、フォーカスが離れるまで出しておく。WinUI はキーボードでフォーカスを得た時に出してフォーカスを失った時に隠し（`Slider_Partial.cpp` 224〜266 行目の `OnGotFocus` と `OnLostFocus`）、Flutter もフォーカスの間は出す（`slider.dart` 1470〜1481 行目の `_updateForFocus`）。どの押下でも、ほかの部品の上なら隠す
   - 位置（問い 4）: 横のスライダーはつまみの上、縦はつまみの左で、タッチでも同じ側にする。WinUI は横で `PlacementMode_Top`、縦で利き手の反対の側（右利きなら左）に置く（2094〜2100 行目の `IsLefthandedUser`）。XylemUI は利き手の設定を読まない
-  - つまみからの隔たり（決定（PR #1047 の問い 16））: 入れ方ごとに WinUI と同じ値にする。キーで出した時 12、マウスで 20、タッチで 44 論理画素である。WinUI の ToolTip は、つまみの吹き出しを側を変えずにつまみの要素へ付け（`dxaml/xcp/dxaml/lib/ToolTip_Partial.cpp` 1169〜1170 行目は、ポインタの位置へ付ける枝からつまみの吹き出しを外す）、隔たりだけを入れ方で選ぶ（同 1226〜1258 行目。値は `ToolTip_Partial.h` 10〜13 行目の `DEFAULT_KEYBOARD_OFFSET` 12、`DEFAULT_MOUSE_OFFSET` 20、`DEFAULT_TOUCH_OFFSET` 44）。Slider は入れ方を吹き出しに渡す（`Slider_Partial.cpp` 423・514・1838 行目）。指で押している間も、指に隠れない所に出すためである
+  - つまみからの隔たり（決定（PR #1047 の問い 16））: 入れ方ごとに WinUI と同じ値にする。キーで出した時 12、マウスで 20、タッチで 44 論理画素である。ペンはマウスと同じ 20 にする（決定（PR #1056 の問い 4）。WinUI の `Slider_Partial.cpp` 512〜518 行目は、タッチでない押下をすべて Mouse の入れ方にする）。窓の上の端などで収まらない時は、ほかのポップアップと同じく反対の側へ返す（§7.3「配置」。決定（PR #1056 の問い 5））。WinUI の ToolTip は、つまみの吹き出しを側を変えずにつまみの要素へ付け（`dxaml/xcp/dxaml/lib/ToolTip_Partial.cpp` 1169〜1170 行目は、ポインタの位置へ付ける枝からつまみの吹き出しを外す）、隔たりだけを入れ方で選ぶ（同 1226〜1258 行目。値は `ToolTip_Partial.h` 10〜13 行目の `DEFAULT_KEYBOARD_OFFSET` 12、`DEFAULT_MOUSE_OFFSET` 20、`DEFAULT_TOUCH_OFFSET` 44）。Slider は入れ方を吹き出しに渡す（`Slider_Partial.cpp` 423・514・1838 行目）。指で押している間も、指に隠れない所に出すためである
   - つまみ（Dial）は値の吹き出しを持たない。2 巡目の 8 は Slider だけを決めたので、`DialOptions.ValueTip` を足すのは決定を越える。テーマの `Fluent.Dial` も `showValueTip` を取らない。値を見せたいアプリは `Face` の中に値を描く
   - 採らない案: テーマがスライダーの部分木の中に描く形（切り取りで欠ける）と、`IsTransient` を公開にしてテーマが開く形（Core の公開の API が増え、時間の規則がテーマごとに分かれる）
 - **目盛り（2 巡目の 9 と、その「詰まる時は描かない」を改めた PR #1047 の問い 5 で決定）:** テーマの `Fluent.Slider` と `Fluent.Dial` に `tickFrequency`（既定 0 で描かない）を、スライダーに `TickPlacement` を置く。目盛りへの値の合わせ（WinUI の `SnapsTo=Ticks`）は持たない。目盛りはノードの描く関数（`.Draw`）で描く
@@ -8466,7 +8477,7 @@ public sealed record DialOptions
   - つまみはすれ違わない。始まりは終わりを、終わりは始まりを越えない。2 つは同じ値まで寄れ、最小の隔たりは持たない（2 巡目の 11）。gpui-component（`crates/base/src/slider.rs` 111〜123 行目）、Fluent v9（`useRangeSliderState.tsx` 143〜144 行目）、Qt（qtdeclarative v6.10.1 の `src/quicktemplates/qquickrangeslider.cpp` 104〜105 行目）は同じ値を許す。Flutter は連続のスライダーだけテーマの画素の隔たりを取る（`packages/flutter/lib/src/material/range_slider.dart` 1019〜1020 行目）
   - 溝の押下は近い方のつまみを動かす（2 つの値の中点で分ける）。2 つが重なった所を押した時は、最初に動いた向きでつまみを決める（Flutter の `range_slider.dart` 622〜643 行目）。押しただけで動かなければ、どちらのつまみも動かさない（Fluent v9 の `useRangeSliderState.tsx` 196〜198 行目は、重なったつまみの押下で最初の動きを待つ）
   - つまみごとに Tab で止まり、a11y の Slider の節を 1 つずつ持つ。各つまみの `Range` の最小と最大は、もう一方のつまみの値で狭める（1 巡目の 9）
-  - つまみの名前: `StartName`・`EndName`。null なら全体の名前を両方に使う（Fluent v9 の `react-range-slider-preview/library/src/components/RangeSlider/useRangeSlider.ts` 76〜79・103〜106 行目）。組み込みの「最小」「最大」の文言は持たない（2 巡目の 11）
+  - つまみの名前: `StartName`・`EndName`。null なら全体の名前（アプリが `Slider` の返す要素に付けた `AccessibilityInfo.Name`。根の LabelledBy は追わない。決定（PR #1056 の問い 3））を両方に使う（Fluent v9 の `react-range-slider-preview/library/src/components/RangeSlider/useRangeSlider.ts` 76〜79・103〜106 行目）。組み込みの「最小」「最大」の文言は持たない（2 巡目の 11）
   - 片方のつまみだけを使えなくする口は持たない（2 巡目の 11。Fluent v9 だけが `startDisabled`・`endDisabled` を持つ）
 - **評価（1 巡目の 10、2 巡目の 12・13・14・15 で決定）:**
   - 値は `double?` で、`null` が未評価である。描く時は半端な値も星の一部を塗って見せる（`RatingItem.Fill`）。WinUI の `Value` は既定 −1 が未評価で、`MaxRating` の既定は 5、`IsClearEnabled` の既定は true、`InitialSetValue` の既定は 1 である（`controls/dev/RatingControl/RatingControl.idl` 61〜73 行目）
@@ -8504,7 +8515,7 @@ public sealed record DialOptions
   | ラジオ（組の中） | 上下左右の矢印 | 1 巡目の 4。右と下で次、左と上で前の使えるラジオへ動き、選ぶ。端で回る | キーマップの行 |
   | ラジオ（組の中） | Ctrl + 矢印 | Issue #860。フォーカスだけを動かす | キーマップの行 |
   | ラジオ（組の中） | Space | 1 巡目の 4。Up でフォーカスのあるラジオを選ぶ。Enter は受けない（WinUI の `RadioButton_Partial.cpp` 30 行目） | 部品のハンドラ |
-  | Slider・範囲のつまみ・つまみ（Dial） | 右と上、左と下 | 1 巡目の 5。右と上で `Step` だけ増やし、左と下で減らす。向きによらず 4 つとも効き、`IsDirectionReversed` で逆になる（WinUI の `SliderKeyProcess.h` 22〜57 行目。PR #1047 で決定） | キーマップの行 |
+  | Slider・範囲のつまみ・つまみ（Dial） | 右と上、左と下 | 1 巡目の 5。右と上で `Step` だけ増やし、左と下で減らす。向きによらず 4 つとも効き、`IsDirectionReversed` で逆になる（WinUI の `SliderKeyProcess.h` 22〜57 行目。PR #1047 で決定）。`IsDirectionReversed` は、つまみの位置と押した位置から値への写しも逆にする（上の「Slider」の「向き」） | キーマップの行 |
   | Slider・範囲のつまみ・つまみ | PageUp・PageDown | 1 巡目の 5。`LargeStep` だけ増やし、減らす（Avalonia の `Slider.cs` 263〜268 行目。WinUI は持たない） | キーマップの行 |
   | Slider・範囲のつまみ・つまみ | Home・End | 1 巡目の 5。最小と最大（範囲のつまみは、もう一方のつまみで狭めた範囲の端） | キーマップの行 |
   | 評価 | 右と上、左と下、Home・End | 2 巡目の 12。上の「評価」 | キーマップの行 |
@@ -8604,6 +8615,7 @@ public sealed record SliderStyle                // スライダー、範囲の�
   6. 密度の切り替えは、行 B2a では測らない。7 つの部品は `Compact` でも寸法を変えない（PR #1047 の問い 8）ので、切り替えでこの行の値は入れ替わらない。密度の切り替えの費用は、§13.2 の `theme-follow` の場面が測る（行 B1 の測ること 8 と同じ）
 - **残っていること（実装の前に読んで確かめる）:**
   - R1: APG の「Slider (Multi-Thumb)」と「Rating Radio Group」の例の頁を読み直し、キーの表と範囲のスライダーの a11y と合うかを確かめる。範囲のスライダーは実装の 2 つ目、評価は 3 つ目の PR の最初に読む
+    - 範囲のスライダーの分は、実装の 2 つ目の PR で読んだ（2026-12-05）。上の決定と合い、変えることは無かった。パターンの頁は、つまみごとに Tab の順にあり "The tab order remains constant regardless of thumb value and visual position within the slider." と書き、他方のつまみに依る範囲は "the values of aria-valuemin or aria-valuemax of the dependent sliders are updated when the value changes" と書く（XylemUI のつまみはすれ違わず、Tab は始まり・終わりの順で変わらない。範囲は他方の値で狭める）。例の頁のキーの表は、矢印 4 つが 1 刻み、PageUp・PageDown が "jumps ten steps"、Home・End が "Sets slider to its minimum value." / "maximum value." で、上の「キー」の表（`LargeStep` の既定は `Step` の 10 倍）と合う。1 つのつまみのスライダーの頁は、Home を "the first allowed value in its range" と書き、狭めた範囲の端へ動く形と合う。評価の分は 3 つ目の PR で読む
   - R2（読んだ）: WinUI の ToolTip はタッチで側を変えず、隔たりだけを変える。値と行は上の「値の吹き出し」で、隔たりは問い 16
   - R3（読んだ）: fluentui `1f59fc2` の tabster は 8.8.1 に解く。行は上の「見本から選ぶ」
   - R4（読んだ）: Qt の Basic のスタイルの Dial は 184 論理画素四方。行は上の「テーマ」

@@ -236,6 +236,13 @@ internal sealed partial class WindowFrames
             LayoutEngine.RunLayoutPass(_tree);
         }
 
+        // The parts that place what they draw from the new boxes (a slider's thumbs, design §13.1) write it before the request is
+        // cleared, so that their paint updates of this frame ask for no frame after it.
+        if (layout)
+        {
+            _tree.TellWatchersAfterLayout();
+        }
+
         // Cleared after the pass: the requests a pass puts back after an exception, or leaves at its cycle limit, ask for no frame
         // of their own, and are tried by the next frame something else asks for (design §2.4.1); a leaf that keeps throwing would
         // otherwise draw and present every frame (PR #313's review). A mark made from here on asks for the next frame.

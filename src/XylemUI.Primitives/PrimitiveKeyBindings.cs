@@ -54,6 +54,11 @@ public static class PrimitiveKeyBindings
     public const string RadioGroupContext = "RadioGroup";
 
     /// <summary>
+    /// The context of a slider's node.
+    /// </summary>
+    public const string SliderContext = "Slider";
+
+    /// <summary>
     /// Adds the default rows of the parts.
     /// </summary>
     /// <param name="keymap">The keymap.</param>
@@ -97,6 +102,22 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("space", new MenuBarActions.Open(), MenuBarContext);
         _ = keymap.Bind("up", new MenuBarActions.Open { Last = true }, MenuBarContext);
         AddRadioGroup(keymap);
+        AddSlider(keymap);
+    }
+
+    // The rows of a slider (design §13.1, "The selection group", "Keys"): the four arrows whatever its orientation, the pages, and
+    // the ends.
+    private static void AddSlider(Keymap keymap)
+    {
+        const string Slider = SliderContext;
+        _ = keymap.Bind("right", new SliderActions.Increase(), Slider);
+        _ = keymap.Bind("up", new SliderActions.Increase(), Slider);
+        _ = keymap.Bind("left", new SliderActions.Decrease(), Slider);
+        _ = keymap.Bind("down", new SliderActions.Decrease(), Slider);
+        _ = keymap.Bind("pageup", new SliderActions.IncreaseLarge(), Slider);
+        _ = keymap.Bind("pagedown", new SliderActions.DecreaseLarge(), Slider);
+        _ = keymap.Bind("home", new SliderActions.ToMinimum(), Slider);
+        _ = keymap.Bind("end", new SliderActions.ToMaximum(), Slider);
     }
 
     // The rows of a radio group (design §13.1, "The selection group", "Keys"): the arrows choose, and with Control only move the focus.
