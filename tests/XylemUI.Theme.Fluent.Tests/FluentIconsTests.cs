@@ -273,8 +273,12 @@ public sealed class FluentIconsTests
         }
 
         using Process process = Process.Start(start)!;
-        string output = process.StandardOutput.ReadToEnd() + process.StandardError.ReadToEnd();
+
+        // Reading one stream to its end before the other would block once the tool fills the other pipe.
+        Task<string> error = process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
+        string output = process.StandardOutput.ReadToEnd();
         process.WaitForExit();
+        output += error.GetAwaiter().GetResult();
         Assert.True(process.ExitCode == 0, output);
         return output;
     }
