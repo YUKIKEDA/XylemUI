@@ -1306,7 +1306,9 @@ public sealed partial class MessagesGeneratorTests
     ///   Use24HourFormat, Use() reads Localization.Use24HourFormat, its Override (design §4.11, "差し替え") holds a function of the
     ///   tables and the setting, and the classes of en, ja, zh, and zh-TW take both and pass both to their base, zh-TW's to zh's. For
     ///   yMd and Hm: none of these, Override holds a function of the tables, and the classes take the tables alone and pass them on.
-    ///   Use() reads Override in both. The template's class has a protected internal constructor, the others protected ones.
+    ///   Use() reads Override in both. No ConditionalWeakTable holds another as its value: the values are the dictionary's classes,
+    ///   whose constructors are internal (bySettingOf for jm and yMd+jm alone). The template's class has a protected internal
+    ///   constructor, the others protected ones.
     /// </remarks>
     /// <param name="format">The DateTime's format.</param>
     /// <param name="hours">Whether the format has a j.</param>
@@ -1344,6 +1346,10 @@ public sealed partial class MessagesGeneratorTests
         string function = "global::System.Func<global::XylemUI.LocaleData, " + (hours ? "bool, " : string.Empty) + "AppStrings?>";
         Assert.Contains("public static global::XylemUI.Context<" + function + "> Override { get; } = new();", source, StringComparison.Ordinal);
         Assert.Contains("_ = Override.TryUse(out " + function + "? function);", source, StringComparison.Ordinal);
+        Assert.DoesNotContain(", global::System.Runtime.CompilerServices.ConditionalWeakTable<", source, StringComparison.Ordinal);
+        Assert.Contains("internal overrideOf()", source, StringComparison.Ordinal);
+        Assert.Contains("internal madeObject()", source, StringComparison.Ordinal);
+        Assert.Equal(hours, source.Contains("internal bySettingOf()", StringComparison.Ordinal));
         string constructor = hours
             ? "(global::XylemUI.LocaleData tables, bool use24HourFormat) : base(tables, use24HourFormat)"
             : "(global::XylemUI.LocaleData tables) : base(tables)";
