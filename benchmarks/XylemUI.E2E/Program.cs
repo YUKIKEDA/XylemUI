@@ -289,6 +289,7 @@ return scenario switch
     "rich-text" => RichTextCost.Run(args.Length > 1 ? args[1] : null),
     "inline-objects" => InlineCost.Run(args.Length > 1 ? args[1] : null),
     "shapes" => ShapeGallery.Run(),
+    "titlebar" => StaThread.Run(TitleBarManual.Run),
     "curves" => CurveGallery.Run(),
     "draw-text" => GlyphResolve.DrawTextCost(cold: args.Contains("--cold")),
     "glyph-resolve-child" => GlyphResolve.Child(

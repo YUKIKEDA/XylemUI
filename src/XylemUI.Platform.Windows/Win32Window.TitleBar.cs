@@ -85,8 +85,7 @@ public sealed unsafe partial class Win32Window
 
     // The thickness of the frame at a DPI: the resize frame and its padding, as GPUI's get_frame_thicknessx (events.rs lines 1771 to
     // 1781). The top band and the maximized window's top use the horizontal one, as GPUI's do (design §6.0.2, "当たり判定" step 2).
-    private static int FrameThickness(uint dpi) =>
-        GetSystemMetricsForDpi(SM.SM_CXSIZEFRAME, dpi) + GetSystemMetricsForDpi(SM.SM_CXPADDEDBORDER, dpi);
+    private static int FrameThickness(uint dpi) => GetSystemMetricsForDpi(SM.SM_CXSIZEFRAME, dpi) + GetSystemMetricsForDpi(SM.SM_CXPADDEDBORDER, dpi);
 
     private static bool IsButton(nuint hit) => hit is HTMINBUTTON or HTMAXBUTTON or HTCLOSE;
 
@@ -175,23 +174,25 @@ public sealed unsafe partial class Win32Window
     {
         POINT point = ScreenPoint(lParam);
         _ = ScreenToClient(hwnd, &point);
+        RECT client;
+        _ = GetClientRect(hwnd, &client);
         if (IsZoomed(hwnd) == BOOL.FALSE)
         {
             int frame = FrameThickness(DpiReader(hwnd));
             if (point.y >= 0 && point.y <= frame)
             {
-                // The band's left end holds the frame's column left of the client area (x from -frame to 0); its right end, the one
-                // right of it: the window's width less one, less both frames (GPUI's lines 1000 to 1016).
-                RECT window;
-                _ = GetWindowRect(hwnd, &window);
-                int right = window.right - window.left - 1;
-                result = point.x <= 0 ? HTTOPLEFT : right - (2 * frame) <= point.x ? HTTOPRIGHT : HTTOP;
+                // The band's ends are the corners: its left end, the client area's first column and the frame left of it; its right
+                // end, the last column and the frame right of it. GPUI's lines 1000 to 1016 take the right end as the window's width
+                // less both frames, which is the client area's width only while the frame read at the window's DPI is the one the OS
+                // drew; the client area's own edge is that column at any DPI.
+                result =
+                    point.x <= 0 ? HTTOPLEFT
+                    : point.x >= client.right - 1 ? HTTOPRIGHT
+                    : HTTOP;
                 return true;
             }
         }
 
-        RECT client;
-        _ = GetClientRect(hwnd, &client);
         if (point.x < 0 || point.y < 0 || point.x >= client.right || point.y >= client.bottom)
         {
             return false;
@@ -231,7 +232,7 @@ public sealed unsafe partial class Win32Window
         else if (_overButton)
         {
             _overButton = false;
-            Deliver(new PointerInput(PointerInputKind.Leave, 0, 0, PointerButton.None, 0, 0, 0, Now(), PointerType.Mouse));
+            LeaveButton();
         }
     }
 
@@ -245,8 +246,23 @@ public sealed unsafe partial class Win32Window
             _overButton = false;
             if (!_trackingLeave)
             {
-                Deliver(new PointerInput(PointerInputKind.Leave, 0, 0, PointerButton.None, 0, 0, 0, Now(), PointerType.Mouse));
+                LeaveButton();
             }
+        }
+    }
+
+    // The tree's leave of a title bar's button, the window control's way: after the release of a press the mouse is no longer the
+    // window control's, and Deliver alone would give the leave to the client area's input.
+    private void LeaveButton()
+    {
+        _windowControlDelivery = true;
+        try
+        {
+            Deliver(new PointerInput(PointerInputKind.Leave, 0, 0, PointerButton.None, 0, 0, 0, Now(), PointerType.Mouse));
+        }
+        finally
+        {
+            _windowControlDelivery = false;
         }
     }
 
@@ -290,7 +306,10 @@ public sealed unsafe partial class Win32Window
             PointerButton.Middle => MK.MK_MBUTTON,
             _ => 0,
         };
-        keys = kind == PointerInputKind.Down ? keys | flag : kind == PointerInputKind.Up ? keys & ~(nuint)flag : keys;
+        keys =
+            kind == PointerInputKind.Down ? keys | flag
+            : kind == PointerInputKind.Up ? keys & ~(nuint)flag
+            : keys;
         nint clientLParam = (nint)(((uint)(ushort)(short)point.y << 16) | (ushort)(short)point.x);
         KeyModifiers keyState = (IsDown(VK.VK_MENU) ? KeyModifiers.Alt : 0) | (IsMetaDown() ? KeyModifiers.Meta : 0);
         if (Decode(client, keys, clientLParam, keyState, GetMessageExtraInfo(), 0, Now(), _wheelLines, _wheelChars) is not { } input)
@@ -351,8 +370,9 @@ public sealed unsafe partial class Win32Window
 
     // The system menu on a right click of the bar (design §6.0.2, "右クリック", decided in PR #1012's question 8): its items enabled
     // as the window's state allows, Close the default item, shown at the point with the window in front, and the command chosen
-    // posted as the menu's own would be. WM_NULL after the menu is the pattern of TrackPopupMenu's remarks.
-    private static void ShowSystemMenu(HWND hwnd, POINT screen)
+    // posted as the menu's own would be (a post that fails throws, as PostSysCommand's). WM_NULL after the menu is the pattern of
+    // TrackPopupMenu's remarks; it only wakes the loop, and its failure loses nothing.
+    private void ShowSystemMenu(HWND hwnd, POINT screen)
     {
         HMENU menu = GetSystemMenu(hwnd, BOOL.FALSE);
         if (menu == HMENU.NULL)
@@ -372,7 +392,7 @@ public sealed unsafe partial class Win32Window
         _ = PostMessageW(hwnd, WM.WM_NULL, default, default);
         if (command != 0)
         {
-            _ = PostMessageW(hwnd, WmSysCommand, command, default);
+            Post(WmSysCommand, command);
         }
     }
 }

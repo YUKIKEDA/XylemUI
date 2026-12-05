@@ -638,9 +638,9 @@ public sealed class HeadlessApp : IAsyncDisposable
     /// </summary>
     /// <param name="x">The point's column, in logical pixels of the window.</param>
     /// <param name="y">The point's row, in logical pixels of the window.</param>
-    /// <returns>The area; <see langword="null"/> for the client area: no mark, a node that takes a press before one, a popup, a point
-    /// outside the window, and every point of a window with the OS's title bar (<see cref="HeadlessOptions.TitleBar"/>), whose host
-    /// reads no mark (design §6.0.2, "OS のタイトルバーの窓").</returns>
+    /// <returns>The area; <see langword="null"/> for the client area: no mark, a node that takes a press before one, a point in a
+    /// popup with no mark, a point outside the window, and every point of a window with the OS's title bar
+    /// (<see cref="HeadlessOptions.TitleBar"/>), whose host reads no mark (design §6.0.2, "OS のタイトルバーの窓").</returns>
     /// <exception cref="InvalidOperationException">The app is not running.</exception>
     [UiThreadOnly]
     public WindowControlArea? WindowControlAt(float x, float y)

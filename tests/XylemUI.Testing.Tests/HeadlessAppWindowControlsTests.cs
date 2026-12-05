@@ -94,4 +94,67 @@ public sealed class HeadlessAppWindowControlsTests
         Assert.True(afterFirst);
         Assert.False(afterSecond);
     }
+
+    /// <summary>
+    /// <see cref="HeadlessApp.WindowControlAt"/> answers what the OS's hit test of a desktop window whose tree draws its title bar
+    /// would, at a logical point tested in its physical pixel (design §6.0.2, decided in PR #1012's question 16); a window with the
+    /// OS's title bar answers the client area everywhere. The tree reads the title bar it was opened with.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two apps at a scale of 1.5 with a bar of 200 x 30 marked Drag, holding at its right end a box of 40 x 30 marked Close and
+    ///   below it a box that takes clicks: the first with <see cref="TitleBarKind.Custom"/>, the second with the default.
+    ///
+    /// Steps:
+    /// - Ask the first at (10, 10), (170, 10), (10, 50), and (500, 10); ask the second at (10, 10).
+    ///
+    /// Expected:
+    /// - Drag, Close, the client area, the client area; the controls report Custom. The second: the client area, and its controls
+    ///   report System.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task WindowControlAt_AnswersTheMarks_OnlyWithTheTitleBarTheTreeDraws()
+    {
+        TitleBarKind? customKind = null;
+        TitleBarKind? systemKind = null;
+        await using HeadlessApp custom = await HeadlessApp.StartAsync(
+            () =>
+            {
+                customKind = WindowControls.Current.Use().TitleBar;
+                return Bar();
+            },
+            new HeadlessOptions { TitleBar = TitleBarKind.Custom, Scale = 1.5f }
+        );
+        await using HeadlessApp system = await HeadlessApp.StartAsync(
+            () =>
+            {
+                systemKind = WindowControls.Current.Use().TitleBar;
+                return Bar();
+            },
+            new HeadlessOptions { Scale = 1.5f }
+        );
+
+        WindowControlArea?[] answers =
+        [
+            custom.WindowControlAt(10, 10),
+            custom.WindowControlAt(170, 10),
+            custom.WindowControlAt(10, 50),
+            custom.WindowControlAt(500, 10),
+        ];
+
+        Assert.Equal([WindowControlArea.Drag, WindowControlArea.Close, null, null], answers);
+        Assert.Equal(TitleBarKind.Custom, customKind);
+        Assert.Null(system.WindowControlAt(10, 10));
+        Assert.Equal(TitleBarKind.System, systemKind);
+
+        static Element Bar() =>
+            Column(
+                Row(Box().Width(160), Box().Width(40).WindowControlArea(WindowControlArea.Close))
+                    .Width(200)
+                    .Height(30)
+                    .WindowControlArea(WindowControlArea.Drag),
+                Box().Width(200).Height(50).OnClick(static () => { })
+            );
+    }
 }
