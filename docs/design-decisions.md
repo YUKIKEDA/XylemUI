@@ -803,6 +803,61 @@ Rejected:
 
 ---
 
+## 選ぶ部品（行 B2a）
+
+Decision（行 B2a の Grill の 1 巡目と 2 巡目、Issue #1043。2026-12-05 にオーナーがすべて推奨のとおりに決定）:
+  Checkbox は `Signal<bool>` と `Signal<bool?>`（`null` が mixed）の 2 つの多重定義で、3 状態の時は 未選択 → 選択 → mixed → 未選択 と回り、3 状態でない時にアプリが書いた mixed から押すと選択になる。キーは Space と、Win32 と同じ文字の + = -（3 状態でない時だけ）で、Enter は受けない。ラジオは最も近い祖先の `RadioGroup<T>` を Reactive Context で引き、選んだラジオを押しても外れない。Slider は `Step` 1 つで値の合わせと矢印の量を兼ね、範囲の外の値は切って見せてシグナルを書き換えず、つまみの押下では跳ばずにずれを保ち、ホイールは受けず、変更の終わりの知らせだけを持つ。値の吹き出しはテーマの `Fluent.Slider` が `showValueTip` で出すかを決め、中身を Primitives の `SliderOptions.ValueTip` に渡し、Primitives が一時のポップアップで出す（2 巡目の 8 を、設計の PR #1047 の問い 4 で改めた）。評価は `double?`（`null` が未評価）で、役 Slider にする。見本から選ぶは 1 行でも格子でも RadioGroup と RadioButton にする。つまみは Qt Quick の `Dial` の既定にそろえる（設計書 §13.1「選ぶ組」）
+
+Reason:
+  両方向のシグナルの部品がアプリの書いた値を書き戻すと、同じシグナルを読む別の部品の値まで変わる。値に合う選択肢が無い時に書き換えない規則は、Select と同じである。つまみをつかんだだけで値が跳ぶと、刻みの細かいスライダーで値が変わる。スクロールの途中でスライダーの上を通ったホイールが値を変えないようにする。同梱の AccessKit では、Grid の選ばれた項目が空になる
+
+Rejected:
+  - Checkbox の値を列挙（zed の `ToggleState`、gpui-component の `CheckboxState`）にする（比べた 6 つのうち WinUI・Avalonia・Flutter・Fluent v9 の 4 つが bool に mixed を足した形で、2 状態の多重定義なら mixed を書けないことが型で決まる。1 巡目の 1）
+  - Checkbox が Enter でも切り替わる（Avalonia、Flutter、gpui-component）（フォームの中のチェックボックスが Enter を取ると、行 B7 の既定のボタンに Enter が届かない。WinUI の CheckBox も受けない（microsoft-ui-xaml `63a885f3d6` の `dxaml/xcp/dxaml/lib/CheckBox_Partial.cpp` 27 行目）。1 巡目の 2）
+  - Checkbox の + と - を、WinUI と同じくテンキーのキー（`VirtualKey_Add`・`VirtualKey_Subtract`、`CheckBox_Partial.cpp` 48〜66 行目）だけで受ける（テンキーの無いキーボードと、+ が Shift の要る配列で効かない。Win32 の標準のチェックボックスは文字で受ける。2 巡目の 3）
+  - mixed を疑似状態のビットにする（mixed を使うのは Checkbox だけで、印はどのみち中身の字形を替える。疑似状態の 16 ビットを部品 1 つのために使わない。2 巡目の 4）
+  - ラジオの組を名前の文字列で窓全体から作る（WinUI と Avalonia の `GroupName`）（ダイアログを 2 つ開いた時に、名前が重なると組が混ざる。1 巡目の 3）
+  - 選んだラジオを押すと外れる（Flutter の `RawRadio.toggleable`）（選んだものを押しても外れない部品の役が RadioButton である。外したいアプリは SegmentedButton の `AllowEmpty` を使う。1 巡目の 3）
+  - 値に合うラジオが無い時に、シグナルを最初のラジオや `null` に書き換える（アプリが選択肢を後から足す時に、アプリの値が消える。2 巡目の 5）
+  - RadioGroup が見出しの引数を持つ（WinUI の `RadioButtons.Header`）（ラベルの要るすべての部品に同じ引数が要る。ラベルは行 B9 のフォームの枠が受け持つ。2 巡目の 6）
+  - Slider の値の合わせと矢印の量を 2 つの欄に分ける（WinUI の `StepFrequency` と `SmallChange`）（矢印で刻みの途中の値に止まる状態ができる。1 巡目の 5）
+  - 範囲の外の値をシグナルに切って書き戻す（WinUI の `dxaml/xcp/core/core/elements/RangeBase.cpp` 50〜61 行目、Avalonia 12.1.4 の `src/Avalonia.Controls/Primitives/RangeBase.cs` 18〜31 行目、gpui-component）（同じシグナルを読む別の部品の値が変わり、範囲を後から広げるアプリで値が切られて消える。2 巡目の 7）
+  - つまみの押下で押した点へ跳ぶ（Flutter 3.47.8 の既定の `tapAndSlide`、`packages/flutter/lib/src/material/slider.dart` 1599〜1602 行目）と、動かした時に中心をポインタへ合わせる（Avalonia 12.1.4 の `src/Avalonia.Controls/Slider.cs` 344〜356 行目、gpui-component `e7b13434` の `crates/base/src/slider.rs` 421〜440 行目）（つまみの端をつかむと、最大でつまみの半分の幅だけ値が跳ぶ。2 巡目の 1）
+  - Slider がホイールを受ける（Qt の `QAbstractSlider`）（設定の画面を縦にスクロールしている途中で、スライダーの上を通ると値が変わる。1 巡目の 7）
+  - 変更の始まりの知らせ（Flutter の `onChangeStart`）を持つ（アプリが値のシグナルを持つので、終わりの知らせで前の値と比べられる。1 巡目の 6）
+  - 変更の終わりをドラッグの終わりだけに出す（キーと支援技術で変えた値の確定が漏れる。1 巡目の 6）
+  - 値の吹き出しを Primitives の Tooltip（行 P02d2）で出す（400 ms 待ってから出し、どの押下でも隠れるので、押している間に出し続けられない。2 巡目の 8）
+  - 目盛りに値を合わせる（WinUI の `SnapsTo=Ticks`）（値の合わせは `Step` が受け持つ。2 巡目の 9）
+  - 対数などの写像を持つ（gpui-component の `ValueMapping`、`crates/base/src/slider.rs` 241〜262 行目）（UIA の SmallChange と LargeChange は値の上で一定の量なので、写像があると正しい刻みを支援技術に出せない。2 巡目の 10）
+  - 範囲のスライダーで、キーが終わりのつまみだけを動かす（gpui-component）（キーボードと支援技術で始まりの値を動かせない。1 巡目の 9）
+  - 範囲のつまみの間に最小の隔たりを持つ（Flutter の `minThumbSeparation`）と、片方だけを使えなくする（Fluent v9 の `startDisabled`・`endDisabled`）（比べた中で 1 つずつしか持たない。2 巡目の 11）
+  - 評価を RadioGroup と RadioButton にする（Fluent v9 と APG）（0.5 の刻みでは 10 個の節になり、未評価を支援技術から作れない。役 Slider なら RangeValue の SetValue で 0 から最大までを書ける。1 巡目の 10）
+  - 評価のキーを端で回す（Fluent v9 と APG）（最大の次が最小になり、評価の意味に合わない。1 巡目の 10）
+  - WinUI の `InitialSetValue` を持つ（`null` からの最初の矢印を一番小さい値にすれば、WinUI の既定（1）と同じになる。2 巡目の 12）
+  - みんなの評価を持たず、アプリが読むだけの評価を重ねる（2 つの部品と 2 つの a11y の節になり、今の数が自分の評価か平均かが文で伝わらない。2 巡目の 13）
+  - 見本の格子を役 Grid と GridCell にする（Fluent v9）（同梱の AccessKit では Selection の選ばれた項目がいつも空になる。1 巡目の 11）
+  - 空の見本を Primitives に持つ（Fluent v9 の `EmptySwatch`）（選べない飾りで、選ぶ部品の振る舞いが要らない。2 巡目の 16）
+  - つまみの値の合わせを Qt Quick の `snapMode` で選ぶ（Slider と同じ `Step` で同じ値になるようにそろえる。2 巡目の 17）
+
+Rejected（設計の PR #1047 の問い。2026-12-05 にオーナーがすべて推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/issues/1043#issuecomment-7432050934 ）:
+  - `RadioGroup<T>` と `SwatchPicker<T>` を Select と同じ `Signal<T>` にし、アプリが `T` に `Size?` を選ぶ（`Radio(Size.Small, …)` の型の引数は `Size` に推論され、`Size?` の組と合わないので、組の外のラジオの例外になる。問い 1）
+  - 変更の終わりを `Action<double>` と、範囲のための `Action<SliderRange>` の 2 つの欄にする（欄が 2 つになり、どちらを使うかが値の型で分かれる。アプリは自分のシグナルから値を読める。問い 2）
+  - Slider と Dial に `Element content` の引数を足す（溝とつまみを分けて受けないと、つまみだけを変換で動かせず、値の変化でレイアウトが走る。問い 3）
+  - 値の吹き出しを、テーマがスライダーの部分木の中に描く（スクロールする箱の切り取りで欠ける。WinUI はポップアップで出す）と、`PopupOptions.IsTransient` を公開にしてテーマが開く（Core の公開の API が増え、時間の規則がテーマごとに分かれる）（問い 4）
+  - 目盛りが 20 論理画素より詰まる時に 1 つも描かない（2 巡目の 9 の決定。スライダーを縮めると目盛りがすべて消える。WinUI の文書は一部を描かないと書く。問い 5 で改めた）
+  - `RatingItemStates` に Disabled と押下のビットを足す（星の要素の疑似状態 `.Disabled`・`.Pressed(PaintStyle)` で同じ見た目を付けられ、ビットが二重になる。問い 6）
+  - 評価の UIA の種類の名前のために、公開の `AccessibilityInfo.RoleDescription` を足す（部品 1 つのために Core の公開の型が増える）と、種類の名前を替えない（Narrator が WinUI の評価と違う種類で読む）（問い 7）
+  - 見本の格子の上下を端で止める（Fluent v9 の tabster 8.8.1 の `grid-linear`）（端で回る決定（Issue #860）と、格子の縦だけが合わなくなる。問い 10）
+  - ドラッグの途中で Disabled になるか捕まえを失った時に、変更の終わりを出さずにドラッグを捨てる（値は変わっているのに確定の知らせが漏れる。問い 11）
+  - 読むだけの評価もフォーカスを受ける（押下もキーも受けない部品に Tab が止まる。問い 12）
+
+Rejected（PR #1047 のレビューの後に足した形と問い。問い 13〜16 は 2026-12-05 にオーナーが推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/pull/1047#issuecomment-7432234351 ）:
+  - つまみに値の吹き出しの欄 `DialOptions.ValueTip` を足す（2 巡目の 8 は Slider だけを決めたので、決定を越える。値を見せたいアプリは `Face` の中に描く）
+  - Slider のほかの部品の欄の誤った値（NaN の角度、0 個の星、負の列の数、重なる見本）を受けて、部品の中で切る（誤りが描いた後まで見つからない。行 B1 と Slider は init で投げる。問い 13）
+  - テーマがアプリの書いた `Track`・`Thumb`・`ValueTip`・`Face` を自分の要素で置き換える（アプリが溝だけを替えたい時に、テーマの部品を使えなくなる。問い 14）
+  - つまみの Small を Medium と同じ 64 論理画素にする（`SliderSize` の Small を選んでも、つまみだけ小さくならない。問い 15）
+  - 値の吹き出しのつまみからの隔たりを入れ方によらず 1 つにする（タッチでは指が吹き出しを隠す。WinUI はタッチで 44 論理画素離す。問い 16）
+
 ## スクロール
 
 Decision:

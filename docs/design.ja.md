@@ -8159,7 +8159,7 @@ public static class Fluent
   - フォーカスがこのノードにある時のキーは、Disabled でない祖先のハンドラへ届く。行 B12 の Calendar の格子が、矢印などの格子のキーを、使えない日のセルでなく格子のノードのハンドラで受けるためである（§13.1「日付と時刻の組」の「使えない日とフォーカス」）
   - §7「Disabled（K1b）」の「Disabled のノードはフォーカスできない」の隣に、この例外を書いた
   - 実装で決めたこと（オーナーが決定、Issue #996 のコメント 7432082885）: フォーカスを取るのは、自分の印で Disabled のときだけで、祖先の印で Disabled のときは取らない。Tab はこのノードの下の Disabled の部分木へ降りず、その部分木の子の上の押下は、このノードにフォーカスを渡す（§7「Disabled（K1b）」と §7.1）
-- **キー（行の分け方と、表の「決定」の印の付いた行は決定、Issue #912。「問い」の印の付いた所は PR #997 の問い 13・15 で決定）:** 一点のキーはキーマップの行と動作に、押して離すキーは部品のハンドラにする（KM2 の規則）。キーは、ボタンの今のキーと同じく修飾キーの無いものだけを受ける（§7「ボタンのキー（K1b）」）。Shift などの付いたキーは部品が受けず、先へ流す（この「修飾キーの無いものだけ」を新しいキーにも当てることは問い 13 で決定）
+- **キー（行の分け方と、表の「決定」の印の付いた行は決定、Issue #912。「問い」の印の付いた所は PR #997 の問い 13・15 で決定）:** 一点のキーはキーマップの行と動作に、押して離すキーは部品のハンドラにする（KM2 の規則）。キーは、ボタンの今のキーと同じく修飾キーの無いものだけを受ける（§7「ボタンのキー（K1b）」）。Shift などの付いたキーは部品が受けず、先へ流す（この「修飾キーの無いものだけ」を新しいキーにも当てることは問い 13 で決定）。例外は行 B2a の 2 つで、Checkbox の文字の + は Shift の付いたものも受け、ラジオの組と見本から選ぶは Ctrl + 矢印でフォーカスだけを動かす（下の「選ぶ組」の「キー」）
 
   | 部品 | キー | すること | 置き場所 |
   | --- | --- | --- | --- |
@@ -8251,6 +8251,320 @@ public static class Fluent
   - `XylemUI.Theme.Fluent.Tests`: 見た目の種類・大きさ・形の値、`Compact` でボタンの余白と大きさが変わらないこと、ハイコントラストの上書き、`ButtonStyle` の欄が勝つこと
   - golden: 見た目の種類 5 つと大きさ 3 つと、ToggleButton の Checked、SplitButton、SegmentedButton を、明・暗・ハイコントラストで（WARP）
   - 費用（`XylemUI.E2E`）: 上の「測ること」
+
+**選ぶ組（行 B2a。Grill は B1・B2 の 1 巡目（Issue #860）と、行 B2a の Grill の 1 巡目と 2 巡目（Issue #1043））:** §13.1「出す部品の範囲」の組 B2 のうち、Checkbox、RadioGroup、Slider、範囲のスライダー、評価（Rating）、見本から選ぶ（SwatchPicker）、つまみ（Dial）の 7 つである。Select は実装済みで、ほかの 6 つ（ツリーから選ぶ Select、Cascader、Transfer、フォントの選択、ColorPicker）は行 B2b にある。決まった項には、決めた巡と問いの番号を書く。1 巡目の 13 の問いと 2 巡目の 19 の問いは、2026-12-05 にオーナーがすべて推奨のとおりに決めた（Issue #1043 の本文と、2 巡目のコメント https://github.com/YUKIKEDA/XylemUI/issues/1043#issuecomment-7431523384 ）。「1 巡目の N」「2 巡目の N」はその問いを指す。この節を書いた設計の PR #1047 の問い 1〜12 と、その本文の「この PR で私が決めたこと」の 8 つも、2026-12-05 にオーナーがすべて推奨のとおりに決めた（https://github.com/YUKIKEDA/XylemUI/issues/1043#issuecomment-7432050934 ）。下では、その項に「決定（PR #1047 の問い N）」か「PR #1047 で決定」と書く。オーナーの決定として書くのは、Issue #1043 の本文と 2 つのコメントに書かれたことだけである。PR #1047 の問い 4・5 は 2 巡目の 8・9 の一部を改め、2 巡目の 15 は評価の 3 つの文言だけを決めた（UIA の種類の名前は問い 7 で決まった）。PR #1047 のレビューの後に足した問い 13〜16 も、2026-12-05 にオーナーが推奨のとおりに決めた（https://github.com/YUKIKEDA/XylemUI/pull/1047#issuecomment-7432234351 ）。
+
+比べた版と読み方は次のとおりである。Flutter 3.47.8、Avalonia 12.1.4、zed v1.25.3 は手元の `.repos/` の tag で、AccessKit は `.repos/accesskit` の tag `accesskit_windows-v0.35.1`（`adapters/windows/src/node.rs`）で、Fluent v9 は `.repos/fluentui` のコミット `1f59fc2`（`git show`、`packages/react-components/` の下）で読んだ。WinUI は microsoft-ui-xaml のコミット `63a885f3d6`、gpui-component は longbridge/gpui-component のコミット `e7b13434`（`crates/base/src` と `crates/component/src`）、Qt は qtdeclarative v6.10.1、WPF は dotnet/wpf のコミット `bddc4298` を、raw.githubusercontent.com から固定した版で取って、この節を書いた PR で行を読み直した。Microsoft Learn の頁は原文を引く。APG の頁（slider-multithumb、radio-rating の例）は 2 巡目の下調べが 2026-12-05 に読んだもので、設計の PR では読み直していない（下の「残っていること」の R1）。
+
+- **前に要る行:** 行 B1 の実装の 1 つ目（Core の `.TabStop(bool)`、疑似状態 Checked と `.Checked(PaintStyle)`、`SemanticsStates.Checkable`。§13.1「ボタンの組」）、行 LC4（部品の文言）、行 TH1（テーマの土台）。範囲の値の a11y（`SemanticsRange.Step`・`LargeStep`、`OnIncrement`・`OnDecrement`・`OnSetRangeValue`、Windows の SetValue による代替）は行 AX1 で入っている（Issue #1043 の本文の「事実の確認」。§4.4.1「操作」）
+- **Core に足すもの:** a11y の表の内部の欄の役の説明 1 つと、その Windows の写しだけである（決定（PR #1047 の問い 7）。下の「評価」）。置くのは実装の 3 つ目の PR で、層は Core の内部と `XylemUI.Platform.Windows` の `AccessKit.cs` である（下の「実装の PR の分け方」）
+- **右から左:** 左右の入れ替えは行 P03b まで扱わない（Issue #860）
+
+```csharp
+// XylemUI.Primitives の Primitive に足す。形は 1 巡目の 1・3・5・9・10・11・12 と 2 巡目の 14 で決定。
+// RadioGroup と SwatchPicker の 2 つずつの多重定義（where T : class と where T : struct）は PR #1047 の問い 1 で決定
+public static Element Checkbox(Element content, Signal<bool> isChecked);
+public static Element Checkbox(Element content, Signal<bool?> isChecked, CheckboxOptions? options = null);   // null が mixed
+public static Element RadioGroup<T>(Signal<T?> selected, Element content, RadioGroupOptions? options = null) where T : class;
+public static Element RadioGroup<T>(Signal<T?> selected, Element content, RadioGroupOptions? options = null) where T : struct;
+public static Element Radio<T>(T value, Element content, bool enabled = true) where T : notnull;   // 最も近い祖先の RadioGroup<T> に入る
+public static Element Slider(Signal<double> value, SliderOptions? options = null);
+public static Element Slider(Signal<SliderRange> value, SliderOptions? options = null);   // 範囲のスライダー
+public static Element Rating(Signal<double?> value, Func<RatingItem, Element> item, RatingOptions? options = null);   // null が未評価
+public static Element SwatchPicker<T>(Signal<T?> selected, IReadOnlyList<T> items, Func<T, Element> swatch, SwatchPickerOptions<T>? options = null) where T : class;
+public static Element SwatchPicker<T>(Signal<T?> selected, IReadOnlyList<T> items, Func<T, Element> swatch, SwatchPickerOptions<T>? options = null) where T : struct;
+public static Element Dial(Signal<double> value, DialOptions? options = null);
+
+public sealed record CheckboxOptions
+{
+    public bool ThreeState { get; init; }   // 利用者が mixed に回せるか（1 巡目の 1）
+}
+
+public sealed record RadioGroupOptions
+{
+    public SemanticsOrientation Orientation { get; init; }   // a11y に書く並びの向き。None は書かない（1 巡目の 4）
+}
+
+public sealed record SliderOptions
+{
+    public double Minimum { get; init; }                     // 既定 0
+    public double Maximum { get; init; } = 100;              // 既定 100
+    public double Step { get; init; }                        // 値の合わせと矢印の量。0 は連続で、矢印は範囲の 1/100
+    public double LargeStep { get; init; }                   // PageUp・PageDown の量。0 は Step の 10 倍、連続なら範囲の 1/10
+    public SemanticsOrientation Orientation { get; init; } = SemanticsOrientation.Horizontal;   // None は ArgumentOutOfRangeException
+    public bool IsDirectionReversed { get; init; }
+    public Action? ChangeEnd { get; init; }                  // 変更の終わり。型は PR #1047 の問い 2
+    public Func<double, string>? ValueText { get; init; }    // a11y の値の文字
+    public string? StartName { get; init; }                  // 範囲のスライダーの始まりのつまみの名前。null は全体の名前（2 巡目の 11）
+    public string? EndName { get; init; }
+    public Func<Element>? Track { get; init; }               // 溝の見た目。PR #1047 の問い 3
+    public Func<SliderThumb, Element>? Thumb { get; init; }  // つまみの見た目。PR #1047 の問い 3
+    public Func<Element>? ValueTip { get; init; }            // 値の吹き出しの中身。PR #1047 の問い 4
+}
+
+public enum SliderThumb : byte { Single, Start, End }    // PR #1047 の問い 3
+
+public readonly record struct SliderRange(double Start, double End);   // 1 巡目の 9
+
+public sealed record RatingOptions
+{
+    public int Max { get; init; } = 5;            // 星の数
+    public double Step { get; init; } = 1;        // 利用者が入れる刻み。1 か 0.5
+    public bool AllowClear { get; init; } = true; // 消せるか（下の「評価」）
+    public bool IsReadOnly { get; init; }
+    public double? Placeholder { get; init; }     // みんなの評価。値が null の間だけ描く（2 巡目の 13）
+}
+
+public readonly record struct RatingItem(int Index, double Fill, RatingItemStates States);   // Fill は 0〜1（2 巡目の 14）
+[Flags] public enum RatingItemStates : byte { None = 0, Preview = 1, Placeholder = 2 }        // Preview はホバーの見せ値
+
+public sealed record SwatchPickerOptions<T>
+{
+    public int Columns { get; init; }              // 0 は 1 行に並べる。正なら、その数の列の格子
+    public Func<T, bool>? Enabled { get; init; }   // null はすべて使える
+    public Func<T, string>? NameOf { get; init; }  // 見本の a11y の名前。null は中身の文字のたたみ（2 巡目の 16）
+}
+
+public enum DialInputMode : byte { Circular, Horizontal, Vertical }
+
+public sealed record DialOptions
+{
+    // Slider と同じ Minimum・Maximum・Step・LargeStep・ChangeEnd・ValueText（1 巡目の 12）
+    public double Minimum { get; init; }
+    public double Maximum { get; init; } = 100;
+    public double Step { get; init; }
+    public double LargeStep { get; init; }
+    public Action? ChangeEnd { get; init; }
+    public Func<double, string>? ValueText { get; init; }
+    public DialInputMode InputMode { get; init; } = DialInputMode.Circular;
+    public double StartAngle { get; init; } = -140;   // 度。真上が 0、時計回りが正
+    public double EndAngle { get; init; } = 140;
+    public bool Wrap { get; init; }                   // 端の継ぎ目を越えて回すか
+    public Func<Element>? Face { get; init; }         // つまみの見た目。PR #1047 の問い 3。値の吹き出しの欄は持たない（下の「値の吹き出し」）
+}
+```
+
+- **API の形（1 巡目の 1・3・5・9・10・11・12 で決定）:** 値は両方向のシグナルでつなぐ（Issue #860）。細かい設定は options の record で受ける（行 B1 と同じ）。数値は `double`（Issue #860）
+  - options の record の `ToString` は、行 B1 の record と同じく行 TH3（Issue #1004）の §0.1「record の文字」の形にする
+  - 引数の確かめ（Slider の分は 2 巡目の 7 で決定。行 B1 の形）: null の中身・シグナル・関数・一覧は `ArgumentNullException`。`SliderOptions` の `Minimum`・`Maximum`・`Step` の NaN と無限大と負の `Step` は、init アクセサーで `ArgumentOutOfRangeException`。`Minimum > Maximum` は、2 つの欄にまたがるので init では確かめられず、`Slider` を呼んだ時に `ArgumentException` にする。`Minimum == Maximum` は受け、動かせない部品にする
+  - ほかの部品の引数の確かめ（決定（PR #1047 の問い 13）。2 巡目の 7 は Slider だけを決めた）: 上と同じ形を次に広げる。`LargeStep`（Slider と Dial）の NaN と無限大と負。`DialOptions` の `Minimum`・`Maximum`・`Step`・`StartAngle`・`EndAngle` の NaN と無限大と負の `Step`、`Dial` を呼んだ時の `Minimum > Maximum`。`RatingOptions.Max` が 1 より小さいか、`Step` が 1 と 0.5 のほかなら init で `ArgumentOutOfRangeException`。`SwatchPickerOptions.Columns` の負も同じ。`items` が同じ値を 2 つ持てば `ArgumentException`（行 B1 の `segments` と同じ）
+  - `SliderOptions.Orientation` の `SemanticsOrientation.None` は、init で `ArgumentOutOfRangeException` にする。スライダーは向きが無いと押した位置から値を決められないからである（PR #1047 で決定）。`RadioGroupOptions.Orientation` の `None` は、a11y に向きを書かないだけで、矢印は 4 つとも効く
+  - 部品の関数と options の関数の欄（`ValueText`、`NameOf`、`item`、`swatch` など）は、ほかの部品と同じく UI スレッドで呼ぶ（§2.12）
+- **値の型の引数が値の型の時（決定（PR #1047 の問い 1））:** 1 巡目の 3 と 11 は `RadioGroup<T>(Signal<T?> …)` と `SwatchPicker<T>(Signal<T?> …)` と決めた。制約の無い `T` の `T?` は、`T` が値の型（列挙、`Color`）の時に `Nullable<T>` にならず `T` のままで、何も選ばれていない状態を書けない。そこで、同じ名前に `where T : class` と `where T : struct` の 2 つの多重定義を置く。2 つは引数の型（`Signal<T>` と `Signal<Nullable<T>>`）が違うので、C# の多重定義として並べられる（下の「確かめ方」の作業用のプロジェクトで、`Radio(Size.Small, …)` と `RadioGroup(Signal<Size?>)`、`SwatchPicker(Signal<Color?>, IReadOnlyList<Color>, …)` を書いてコンパイルした）。`Radio<T>` の `T` は値の型そのもの（`Size`）で、struct の組も `T` の鍵で組を引くので、型の引数が合う
+  - 採らない案（`docs/design-decisions.md`「選ぶ部品（行 B2a）」）: Select と同じ `Signal<T>` にして、アプリが `T` に `Size?` を選ぶ形。`Radio(Size.Small, …)` の型の引数は `Size` に推論され、`Size?` の組と合わないので、アプリが毎回 `Radio<Size?>(…)` と書くことになり、書き忘れると組の外のラジオの例外になる
+- **Primitives の見た目の口（決定（PR #1047 の問い 3））:** Primitives は見た目を持たない（§13.1）。部品が見せる画面の部分ごとに、アプリが見た目を渡す所は次のとおりである（`design-docs` の規則の「見た目のない部品」）
+  - Checkbox とラジオ: `content` の全体。枠と印も、アプリかテーマが `content` の中に置き、疑似状態 Checked（`.Checked(PaintStyle)`）か値のシグナルを読んで描く。mixed の印は値を読んで描く（2 巡目の 4）
+  - RadioGroup: `content` の全体（並べ方はアプリの Flex。1 巡目の 3）
+  - Slider と範囲のスライダー: `SliderOptions.Track` が溝の要素を、`Thumb` がつまみの要素を返す。部品は溝の要素を根の子に置いて大きさを決めさせ、つまみの要素を、値の位置へ変換（`Transform`）で動かす。値が変わってもレイアウトは走らない（下の「測ること」の 5 で測る）。値までの塗りは、溝の要素が値のシグナルを読んで描く関数（`.Draw`）で描く。部品は返った要素を包まず、つまみの要素にフォーカスと押下と a11y を付ける（行 B12 の問い 4 と同じ受け方）。null なら大きさ 0 の要素を置く
+  - 評価: `item` が星ごとの要素を返す（2 巡目の 14）
+  - 見本から選ぶ: `swatch` が見本ごとの要素を返す（1 巡目の 11）
+  - つまみ: `DialOptions.Face` が全体の要素を返す。部品はその要素に押下・キー・a11y を付け、描く関数が値のシグナルを読んで弧と印を描く
+  - 採らない案: Slider と Dial に `Element content` の引数を足す形。溝とつまみの 2 つの要素を分けて受けないと、部品がつまみだけを変換で動かせず、値の変化でレイアウトが走る
+- **Checkbox（1 巡目の 1・2、2 巡目の 2・3・4 で決定）:**
+  - 回り方: `ThreeState` の時は 未選択 → 選択 → mixed → 未選択（WinUI の `ToggleButton_Partial.cpp` 249〜297 行目、Avalonia の `src/Avalonia.Controls/Primitives/ToggleButton.cs` 87〜112 行目、Flutter の `packages/flutter/lib/src/widgets/toggleable.dart` 241〜247 行目）。`ThreeState` でない時に、アプリが書いた mixed（`null`）から押すと選択にする。zed（`crates/ui/src/traits/toggleable.rs` 26〜31 行目の `inverse`）、gpui-component（`crates/base/src/checkbox.rs` 35〜40 行目の `activated`）と同じで、Fluent v9 はブラウザが indeterminate を外した値を読む（`react-checkbox/library/src/components/Checkbox/useCheckbox.tsx` 153・163〜167 行目）。WinUI と Avalonia は未選択にするので、そこは違う（上の 2 つの行の `null` の枝）
+  - 押せる範囲: 箱の全体（枠と中身）。WinUI と Avalonia の CheckBox は中身を持つ部品で全体を押せる（2 巡目の 2）
+  - 1 つ目の多重定義の `Signal<bool>` は mixed を型で持たない。押すたびに値を反転する
+  - 「すべて選ぶ」の近道は持たない。親の値はアプリが子の値から `Computed` で作り、親の押下で子に書く。zed も、子の値から親の状態を作る関数（`toggleable.rs` 34 行目の `from_any_and_all`）だけを持つ（2 巡目の 2）
+  - mixed の見た目は疑似状態にビットを足さず、テーマが値を読んで印を替える。疑似状態 Checked は値が `true` の時だけ立てる（2 巡目の 4）
+- **RadioGroup（1 巡目の 3・4、2 巡目の 5・6 で決定）:**
+  - 組の見つけ方: `Radio<T>` は、最も近い祖先の `RadioGroup<T>` を Reactive Context（§2.13）で引く。Flutter の `RawRadio` が祖先の登録口に自分を登録する形である（`packages/flutter/lib/src/widgets/raw_radio.dart` 58 行目は「an enabled raw radio must have a registry」と assert する）。名前の文字列で窓全体の組を作る形（WinUI と Avalonia の `GroupName`）と、一覧から作る近道は持たない
+  - 選んだラジオを押しても外れない（WinUI の `RadioButton_Partial.cpp` 194〜202 行目の `OnToggle`、Avalonia の `src/Avalonia.Controls/RadioButton.cs` 44〜50 行目）
+  - 値に合うラジオが無い時（アプリが組に無い値を書いた時、選ばれていたラジオが消えた時）は、どのラジオも選ばれていない状態にし、シグナルは書き換えない（2 巡目の 5。Select の箱と同じ規則）
+  - 組の外の `Radio<T>`（祖先に同じ `T` の組が無い）は、組の鍵の `Use` が `InvalidOperationException` を投げる（§2.13「値が無い時」。2 巡目の 5）
+  - 名前: 部品は見出しを持たない。アプリは `.LabelledBy(label)` か `AccessibilityInfo.Name` で付け、テーマの見出しは行 B9 のフォームの枠が受け持つ（2 巡目の 6）
+  - 使えない組: 組のノードに `.Disabled(true)` を付ける。Disabled は祖先から受け継ぐ（§7「Disabled（K1b）」。2 巡目の 6）。1 つのラジオは `Radio` の `enabled` で使えなくする
+  - Tab で入る所: 選ばれたラジオ、無ければ最初の使えるラジオで、ほかのラジオは `.TabStop(false)`（行 B1）にする。Flutter（`packages/flutter/lib/src/widgets/radio_group.dart` 30〜36 行目の文書）と WinUI の `RadioButtons`（`controls/dev/RadioButtons/RadioButtons.cpp` 78〜108 行目）は、外から入る時に選ばれたものにフォーカスする（1 巡目の 4）
+  - 矢印と順: 下の「キー」の表。順は組のスコープの中の Tab の順（`TabIndex`、同じ値なら木の前順）で、使えないラジオは飛ばす（1 巡目の 4）。WinUI の `RadioButtons` は端で止まる（`RadioButtons.cpp` 216〜241 行目の `HandleEdgeCaseFocus`）が、端で回ることは Issue #860 で決まっている
+- **Slider（1 巡目の 5・6・7・8、2 巡目の 1・7・9・10 で決定）:**
+  - 範囲の既定は 0〜100 で、Avalonia（`src/Avalonia.Controls/Primitives/RangeBase.cs` 24 行目の `Maximum` の既定 100）、gpui-component、Fluent v9（`react-slider/library/src/components/Slider/useSliderState.tsx` 12 行目）と同じである。Flutter は 0〜1
+  - `Step` は値の合わせと矢印の量を兼ねる。WinUI は合わせ（`StepFrequency`）と矢印（`SmallChange`）を分け、Avalonia は矢印（`SmallChange`）と目盛りへの合わせを持つ。1 つにすると、矢印で刻みの途中の値に止まる状態が無い（1 巡目の 5）
+  - 範囲の外の値（2 巡目の 7）: アプリが範囲の外の値を書いた時は、見た目と a11y を範囲に切った値で出し、シグナルは書き換えない。利用者と支援技術の変更は、範囲に切って `Step` に合わせた値を書く。WinUI は `Value` を範囲に切って置き、切る前の値を覚えて、範囲が広がると戻す（`dxaml/xcp/core/core/elements/RangeBase.cpp` 50〜61 行目の `CoerceAndSetValue`、87〜95 行目）。`Minimum` を `Maximum` より大きくすると `Maximum` を引き上げる（123〜131 行目）。Avalonia も `Value` を範囲に切る（`RangeBase.cs` 18〜31 行目の `coerce`）。どちらとも違う
+  - 溝の押下: その位置へ値を跳ばし（`Step` に合わせる）、押したままならドラッグを続ける（1 巡目の 7）
+  - つまみの押下（2 巡目の 1 で 1 巡目の 7 を確かめ直した）: 値を跳ばさず、押した点とつまみの中心のずれを保ってドラッグする。WinUI はつまみ（Thumb）が押下を処理済みにし（`dxaml/xcp/dxaml/lib/Thumb_Partial.cpp` 388 行目）、ドラッグの差分を値に足す（`Slider_Partial.cpp` 1147〜1211 行目の `OnThumbDragDelta`）。Fluent v9 の RangeSlider も、つまみを押しても値を変えない（`react-range-slider-preview/library/src/components/RangeSlider/useRangeSliderState.tsx` 196 行目のコメント）。Avalonia は押しても跳ばないが、動かすとつまみの中心をポインタへ合わせる（`Slider.cs` 210 行目の `IgnoreThumbDrag`、344〜356 行目の `TrackMoved`、416〜419 行目）。gpui-component も同じで、つまみの押下は伝播を止め（`crates/base/src/slider.rs` 1102 行目）、ドラッグはポインタの位置から値を決める（1107〜1119・421〜440 行目）。Flutter の既定の `tapAndSlide` は、つまみの上でも押した点へ跳ぶ（`packages/flutter/lib/src/material/slider.dart` 1599〜1602 行目）
+  - 押して離しただけで値が変わらなければ、変更の終わりは出さない（2 巡目の 1）。Flutter は値が同じでも `onChangeEnd` を呼ぶ（`slider.dart` 735〜741 行目）
+  - 押下でフォーカスを取り、ポインタを捕まえる（1 巡目の 7）。同じ押下を取りうる部品との関係は、§7 の規則のままである。スクロールする箱の中では、タッチとペンのドラッグが閾値（18 論理画素）を超えても中の部品（スライダー）が勝つ（§7「タッチとペンのドラッグ」）。ドラッグの元（行 DD1）と文字の選択の範囲（`SelectionArea`）の中でも、中の部品が勝つ（行 B1 の長押しで働くボタンと同じ扱い）
+  - ホイールは受けず、外側のスクロールする箱へ流す（1 巡目の 7）。WinUI・Avalonia・Flutter・gpui-component は受けない（1 巡目の下調べ）。Qt Quick の `wheelEnabled` の既定は false である（qtdeclarative v6.10.1 の `src/quicktemplates/qquickcontrol.cpp` 1515〜1520 行目の文書「The default value is false」と、`qquickcontrol_p_p.h` 198 行目）
+  - Disabled のスライダーは押下もキーも受けない（1 巡目の 7）
+  - ドラッグの途中で Disabled になった時と、ポインタの捕まえを失った時（窓の非活性化を含む）: 決定（PR #1047 の問い 11）。ドラッグを終え、捕まえを放し、値が押下の時から変わっていれば変更の終わりを出す。離した時と同じ扱いである。§7「Disabled（K1b）」の Space の Pressed を `UiTree` が下ろす規則と同じく、止めた後に押したままの状態を残さない
+  - 対数などの写像は持たない。アプリが位置（0〜1）のシグナルを Slider に渡し、`Computed` で値に写す（2 巡目の 10）。gpui-component だけが `ValueMapping` を持つ（`crates/base/src/slider.rs` 241〜262 行目）
+- **変更の終わり（1 巡目の 6、2 巡目の 1 で決定。型は PR #1047 の問い 2 で決定）:** 終わりの知らせだけを持ち、始まりの知らせは持たない。出すのは、ドラッグを離した時、キーの 1 回の変更、支援技術の SetValue・Increment・Decrement の後で、どれも値が変わった時だけである。WinUI の Slider には公開のドラッグの終わりの知らせが無い（`dxaml/xcp/dxaml/idl/winrt/controls/microsoft.ui.xaml.controls.controls.idl` 2341〜2376 行目の `runtimeclass Slider` は event を持たない）
+  - 型は `Action`（引数なし）にする。アプリは自分のシグナルから値を読む。`SliderOptions` は Slider と範囲のスライダーで共有するので、`Action<double>` では範囲の値を渡せない。採らない案は、`Action<double>` と範囲のための `Action<SliderRange>` の 2 つの欄を持つ形である
+  - Slider・範囲のスライダー・つまみでは、キーで値を変えた時、1 回のキーごとに変更の終わりを出す（1 巡目の 6）。Down の繰り返しも 1 回ずつ数える
+- **値の吹き出し（2 巡目の 8 と、それを改めた PR #1047 の問い 4 で決定）:** テーマの `Fluent.Slider` が、`showValueTip`（既定 true）の時に、つまみの近くに `ValueText`（無ければ値の数）を出す。行 P02d2 の Tooltip（400 ms 待ってから出し、どの押下でも隠れる）は使わない（2 巡目の 8）
+  - 吹き出しの中身は Primitives の `SliderOptions.ValueTip`（`Func<Element>?`、null なら出さない）で受け、出し入れは Primitives が受け持つ。出す所は §7.3 の一時のポップアップ（`PopupOptions.IsTransient`。フォーカスのスコープを積まず、兄弟を閉じない）である。テーマは `showValueTip` の時に自分の見た目の要素を渡す。これは 2 巡目の 8 の「テーマの `Fluent.Slider` だけが持つ」を改めたものである（問い 4）。理由は 2 つある。`IsTransient` は Core の internal で、`InternalsVisibleTo` を持つのは Primitives だけ（`src/XylemUI.Core/XylemUI.Core.csproj` 92 行目）で、テーマは一時のポップアップを開けない。また、テーマがスライダーの部分木の中に描くと、スクロールする箱の切り取りで吹き出しが欠ける。WinUI もつまみの ToolTip をポップアップで出す（`Slider_Partial.cpp` 2054・2094〜2100 行目で `Placement` を決める）
+  - 時間（問い 4）: ポインタで押している間は出し、離した後 500 ms で隠す（Flutter の `_minimumInteractionTime`、`slider.dart` 1226 行目と 1621〜1627 行目）。キーで動かした時は出し、フォーカスが離れるまで出しておく。WinUI はキーボードでフォーカスを得た時に出してフォーカスを失った時に隠し（`Slider_Partial.cpp` 224〜266 行目の `OnGotFocus` と `OnLostFocus`）、Flutter もフォーカスの間は出す（`slider.dart` 1470〜1481 行目の `_updateForFocus`）。どの押下でも、ほかの部品の上なら隠す
+  - 位置（問い 4）: 横のスライダーはつまみの上、縦はつまみの左で、タッチでも同じ側にする。WinUI は横で `PlacementMode_Top`、縦で利き手の反対の側（右利きなら左）に置く（2094〜2100 行目の `IsLefthandedUser`）。XylemUI は利き手の設定を読まない
+  - つまみからの隔たり（決定（PR #1047 の問い 16））: 入れ方ごとに WinUI と同じ値にする。キーで出した時 12、マウスで 20、タッチで 44 論理画素である。WinUI の ToolTip は、つまみの吹き出しを側を変えずにつまみの要素へ付け（`dxaml/xcp/dxaml/lib/ToolTip_Partial.cpp` 1169〜1170 行目は、ポインタの位置へ付ける枝からつまみの吹き出しを外す）、隔たりだけを入れ方で選ぶ（同 1226〜1258 行目。値は `ToolTip_Partial.h` 10〜13 行目の `DEFAULT_KEYBOARD_OFFSET` 12、`DEFAULT_MOUSE_OFFSET` 20、`DEFAULT_TOUCH_OFFSET` 44）。Slider は入れ方を吹き出しに渡す（`Slider_Partial.cpp` 423・514・1838 行目）。指で押している間も、指に隠れない所に出すためである
+  - つまみ（Dial）は値の吹き出しを持たない。2 巡目の 8 は Slider だけを決めたので、`DialOptions.ValueTip` を足すのは決定を越える。テーマの `Fluent.Dial` も `showValueTip` を取らない。値を見せたいアプリは `Face` の中に値を描く
+  - 採らない案: テーマがスライダーの部分木の中に描く形（切り取りで欠ける）と、`IsTransient` を公開にしてテーマが開く形（Core の公開の API が増え、時間の規則がテーマごとに分かれる）
+- **目盛り（2 巡目の 9 と、その「詰まる時は描かない」を改めた PR #1047 の問い 5 で決定）:** テーマの `Fluent.Slider` と `Fluent.Dial` に `tickFrequency`（既定 0 で描かない）を、スライダーに `TickPlacement` を置く。目盛りへの値の合わせ（WinUI の `SnapsTo=Ticks`）は持たない。目盛りはノードの描く関数（`.Draw`）で描く
+  - `TickPlacement` は WinUI と同じ値（`TopLeft`・`BottomRight`・`Outside`・`Inline`。WinUI の IDL 323〜330 行目の `enum TickPlacement`。描かない `None` は `tickFrequency` の 0 が受け持つので持たない）で、既定は `Inline` にする。`Inline` は Fluent v9 の刻みの印と同じ見た目で、溝を `colorNeutralBackground1` の 1 px の線で切る（`react-slider/library/src/components/Slider/useSliderStyles.styles.ts` 143〜160 行目、ハイコントラストでは `HighlightText`）。Fluent v9 は `step` があればいつもこの印を描く（`useSliderState.tsx` 36〜42 行目）が、XylemUI は 2 巡目の 9 のとおり `tickFrequency` が 0 なら描かない
+  - 目盛りの間が 20 論理画素より詰まる時は、間が 20 以上になる最も小さい整数 k をとり、k 個ごとに描く。WinUI の文書は一部を描かないとだけ書き、どれを残すかは書かない（Microsoft Learn の「Slider.TickFrequency」: "To prevent tick marks from being packed too densely, the Slider will only show tick marks that are a minimum of 20 pixels apart. If a combination of Slider size, value range, and tick frequency results in tick marks that are too close together, some tick marks are not shown."）。2 巡目の 9 は詰まる時に描かないと決めていて、問い 5 がこの形に改めた。採らない案は、詰まる時に 1 つも描かない形（スライダーを縮めると目盛りがすべて消える）
+- **スライダーの a11y（1 巡目の 8 で決定）:** 役 Slider と `Range`（最小・最大・値・`Step`・`LargeStep`）。値は範囲に切った値を書く（2 巡目の 7）。`Step`・`LargeStep` には矢印と PageUp・PageDown の実際の量（`Step` が 0 なら範囲の 1/100、`LargeStep` が 0 なら `Step` の 10 倍か範囲の 1/10）を書く。0 を書くと UIA の SmallChange が 0 になるからである（PR #1047 で決定）
+  - `OnSetRangeValue`: Core が NaN を捨てて範囲に切った値（§4.4.1「数値を書く」）を、部品が `Step` に合わせてシグナルに書き、変更の終わりを出す。WinUI は範囲の外の SetValue を `E_INVALIDARG` で拒む（`dxaml/xcp/dxaml/lib/RangeBaseAutomationPeer_Partial.cpp` 83 行目の `SetValueImpl` の 102〜105 行目）が、XylemUI は行 AX1 で切ると決めてある
+  - `OnIncrement`・`OnDecrement` も付ける。Windows の adapter には届かないが（Windows は `OnSetRangeValue` がある節に代替を使わない）、macOS と Linux の adapter の行（P06・P04）で届く
+  - `ValueText` があれば、その文字を `AccessibilityInfo.Value` に書く。AccessKit は値の文字を持つ節に Value のパターンも付ける
+  - `Orientation` を書く
+  - AccessKit は数値の値を持つ節に RangeValue を付け（`node.rs` 599〜601 行目）、6 つの値を写し（1356〜1362 行目）、SetValue を `Action::SetValue` で送る（1364〜1368 行目）
+- **範囲のスライダー（1 巡目の 9、2 巡目の 11 で決定）:**
+  - つまみはすれ違わない。始まりは終わりを、終わりは始まりを越えない。2 つは同じ値まで寄れ、最小の隔たりは持たない（2 巡目の 11）。gpui-component（`crates/base/src/slider.rs` 111〜123 行目）、Fluent v9（`useRangeSliderState.tsx` 143〜144 行目）、Qt（qtdeclarative v6.10.1 の `src/quicktemplates/qquickrangeslider.cpp` 104〜105 行目）は同じ値を許す。Flutter は連続のスライダーだけテーマの画素の隔たりを取る（`packages/flutter/lib/src/material/range_slider.dart` 1019〜1020 行目）
+  - 溝の押下は近い方のつまみを動かす（2 つの値の中点で分ける）。2 つが重なった所を押した時は、最初に動いた向きでつまみを決める（Flutter の `range_slider.dart` 622〜643 行目）。押しただけで動かなければ、どちらのつまみも動かさない（Fluent v9 の `useRangeSliderState.tsx` 196〜198 行目は、重なったつまみの押下で最初の動きを待つ）
+  - つまみごとに Tab で止まり、a11y の Slider の節を 1 つずつ持つ。各つまみの `Range` の最小と最大は、もう一方のつまみの値で狭める（1 巡目の 9）
+  - つまみの名前: `StartName`・`EndName`。null なら全体の名前を両方に使う（Fluent v9 の `react-range-slider-preview/library/src/components/RangeSlider/useRangeSlider.ts` 76〜79・103〜106 行目）。組み込みの「最小」「最大」の文言は持たない（2 巡目の 11）
+  - 片方のつまみだけを使えなくする口は持たない（2 巡目の 11。Fluent v9 だけが `startDisabled`・`endDisabled` を持つ）
+- **評価（1 巡目の 10、2 巡目の 12・13・14・15 で決定）:**
+  - 値は `double?` で、`null` が未評価である。描く時は半端な値も星の一部を塗って見せる（`RatingItem.Fill`）。WinUI の `Value` は既定 −1 が未評価で、`MaxRating` の既定は 5、`IsClearEnabled` の既定は true、`InitialSetValue` の既定は 1 である（`controls/dev/RatingControl/RatingControl.idl` 61〜73 行目）
+  - 刻みは `Step`（1 か 0.5）。0.5 の時は星の左半分と右半分で別の値を入れる（Fluent v9 の `step?: 0.5 | 1`、`react-rating/library/src/components/Rating/Rating.types.ts` 53 行目）
+  - 押下: 押した星の値にする。`AllowClear` の時に今の値の星を押すと `null` にする（WinUI の `RatingControl.cpp` 583〜615 行目の `SetRatingTo`）。gpui-component は今の値以下の星を押すと 1 つ下げる（`crates/component/src/rating.rs` 184〜188 行目）
+  - ホバー: 押す前に、ホバーした値を `RatingItemStates.Preview` で見せる
+  - キー: 下の表。`AllowClear` の時は Home と、一番小さい値（`Step`）からの左・下で `null` にする。End・右・上は最大で止まる。`null` からの右・上は一番小さい値にし、左・下は何もしない（2 巡目の 12）。WinUI も Home で `SetRatingTo(0)` を呼び、`IsClearEnabled` なら未評価にする（`RatingControl.cpp` 1013〜1028 行目と 583〜615 行目）。最大での右は値を変えない（同じ関数のコメント「If you increase the Rating via the keyboard/gamepad when it's maxed, the value should stay stable」）
+  - みんなの評価: `Placeholder` を、値が `null` の間だけ `RatingItemStates.Placeholder` で描き、a11y の値の文字を「みんなの評価」の形にする（2 巡目の 13。WinUI の `PlaceholderValue`、`RatingControl.idl` 69〜70 行目）
+  - 星の中身: `item` がアプリかテーマの要素を返す。テーマの `Fluent.Rating` は Fluent のアイコンの字形（塗りと線）を重ね、`Fill` の割合で切って描く（2 巡目の 14）。Disabled と押した見た目は、星の要素の疑似状態（`.Disabled`・`.Pressed(PaintStyle)`）から付ける。`RatingItemStates` に Disabled と押下のビットは足さない（決定（PR #1047 の問い 6））
+  - `IsReadOnly`（決定（PR #1047 の問い 12））:押下・ホバー・キーを受けず、Tab では止まらない。a11y は役 Slider と `Range` と値の文字を持ち、`OnSetRangeValue` などのハンドラを付けないので、Core が読み取り専用を書く（§4.4.1「読み取り専用」）
+  - a11y: 役 Slider と `Range`（最小 0、最大 `Max`、値、刻み `Step`）と値の文字。値が `null` の時は `Range` の値に 0 を書く（WinUI の `RatingControlAutomationPeer.cpp` 86〜92 行目も −1 の時に 0 を返す）。`OnSetRangeValue` は、受けた値を最も近い `Step` の倍数に合わせ、0 になれば `AllowClear` なら `null`、そうでなければ `Step` にする（2 巡目の 12。最も近い倍数に合わせることは PR #1047 で決定）
+  - 値の文字（行 LC4。2 巡目の 15 で決定）: 「評価、{0} / {1}」（英語 "Rating, {0} of {1}"）、「コミュニティの評価、{0} / {1}」（"Community Rating, {0} of {1}"）、「評価が設定されていません」（"Rating Unset"）。WinUI の `BasicRatingString`・`CommunityRatingString`・`RatingUnset` である（`controls/dev/RatingControl/Strings/en-us/Resources.resw` 120〜141 行目、`Strings/ja-JP/Resources.resw` 121・125・129 行目。選び方は `RatingControlAutomationPeer.cpp` 28〜52 行目）。Flutter の ARB に同じ意味の文は無いので、英語と日本語だけを持つ（Issue #910 の規則）
+  - UIA の種類の名前（決定（PR #1047 の問い 7））: 2 巡目の 15 は評価の 3 つの文言だけを決め、種類の名前は決めていない。AccessKit は節の `role_description` を UIA の LocalizedControlType にし（`node.rs` 267〜271 行目の `localized_control_type`）、同梱の accesskit-c 0.23.2 は `accesskit_node_set_role_description` と `…_with_length` を持つ（`include/accesskit.h` 1732・1738 行目）。WinUI の評価は種類の名前を替える（`RatingControlAutomationPeer.cpp` 17〜19 行目の `GetLocalizedControlTypeCore`。"Rating Slider" は `RatingLocalizedControlType`、`Resources.resw` 140〜141 行目、日本語は「評価スライダー」）。Primitives だけが書ける internal の欄（`AccessibilityInfo` の外の、a11y の表の内部の値）で役の説明を書き、評価は行 LC4 の「評価スライダー」（"Rating Slider"）を入れる。公開の欄にはしない
+  - その置き場: Core の a11y の表に internal の欄を 1 つ足し、Primitives が書く（`InternalsVisibleTo`、`XylemUI.Core.csproj` 92 行目）。`XylemUI.Platform.Windows` の `AccessKit.cs` は、ほかの文字の欄（`accesskit_node_set_description_with_length` など）と同じく `accesskit_node_set_role_description_with_length` で写す（`InternalsVisibleTo`、同 86 行目）。実装の 3 つ目の PR に置く。採らない案: 公開の `AccessibilityInfo.RoleDescription` を足す形（行の部品 1 つのために Core の公開の型が増える。要る行が出たら、その行で公開にする）と、種類の名前を替えない形（Narrator が WinUI の評価と違い「スライダー」と読む）
+- **見本から選ぶ（1 巡目の 11、2 巡目の 16 で決定）:**
+  - 値の型は色に限らない `T` である（Fluent v9 の画像の見本も入る）。本体に見本の選択を持つのは、Fluent v9 の `SwatchPicker` と gpui-component の色の選択の中の見本だけである
+  - a11y は、1 行でも格子でも、役 RadioGroup と RadioButton にする。Fluent v9 の格子は役 grid（`react-swatch-picker/library/src/components/SwatchPicker/useSwatchPicker.ts` 35 行目）だが、同梱の AccessKit では Grid の選ばれた項目が空になる（§4.4.1「行 AX2 まで待つもの」）。gpui-component も見本を RadioButton にし、toggled と selected を書く（`crates/base/src/color_picker.rs` 741〜752 行目）
+  - キーとフォーカスは RadioGroup と同じ（Tab で 1 回、矢印で選択も動き端で回る、Ctrl + 矢印はフォーカスだけ）。格子では左右で前後へ、上下で列の数だけ移る（1 巡目の 11）。Fluent v9 は矢印でフォーカスだけを動かし（`useSwatchPicker.ts` 84 行目の `focusMode` の既定 `'arrow'` と 88〜92 行目の `useArrowNavigationGroup`）、そこは違う
+  - 格子の最後の行の矢印（決定（PR #1047 の問い 10））: 見本の数が列の数で割り切れない時、下の行に見本の無い列から下へ動くと、最後の見本へ移る。最後の行から下へ動くと、同じ列の最初の行へ回る。最初の行から上へ動くと、同じ列で見本のある最後の行へ回る。Fluent v9 の矢印は tabster の `grid-linear` で動き、tabster v8.8.1 の `src/Mover.ts` 1119〜1185 行目は、上下で横に最も重なる見本か、無ければ最も近い見本を選び、上下では回らない（fluentui `1f59fc2` は `tabster` を `^8.8.1` で受け、`yarn.lock` 30904〜30906 行目で 8.8.1 に解く）。上下で回るのは、端で回る決定（Issue #860）を格子の縦にも当てたものである
+  - 名前: `NameOf` が null なら、見本の要素の文字をたたんで名前にする（RadioButton の役のたたみ、§4.4.1）。テーマの `Fluent.ColorSwatchPicker`（`Color` の見本）は、`NameOf` の既定を 16 進の色（`#RRGGBB`、不透明でなければ `#RRGGBBAA`。書き方は PR #1047 で決定）にする。gpui-component も見本の名前の既定を 16 進の色とする（`color_picker.rs` 664 行目の文書）
+  - 空の見本は持たない。「色なし」を選ばせたいアプリは `items` にその値を入れる（2 巡目の 16）
+- **つまみ（1 巡目の 12、2 巡目の 17 で決定）:** 比べた中でつまみを持つのは Qt だけである
+  - 入れ方の既定は `Circular` で、押した点の角度で値を決める（押した時に跳ぶ。Qt Quick の `inputMode` の既定、qtdeclarative v6.10.1 の `src/quicktemplates/qquickdial.cpp` 125 行目）。`Horizontal` と `Vertical` は押した点からのずれで値を変え、押しただけでは跳ばず、幅か高さの 2 倍で範囲の全部を動く（同 198〜221 行目の `linearPositionAt`。2 巡目の 17）
+  - `StartAngle` −140 と `EndAngle` 140（同 84〜85 行目）、`Wrap` false（同 127 行目）は Qt Quick の既定である。値はいつも `Step` に合わせる（Qt Quick の `snapMode` の既定 NoSnap（124 行目）とは違う。2 巡目の 17）
+  - キー、Disabled、変更の終わり、a11y（役 Slider と `Range`）は Slider と同じである。AccessKit に Dial の役は無い。ホイールは受けない（Qt Quick も `wheelEnabled` の時だけ受け（`qquickdial.cpp` 966〜977 行目）、その既定は false）
+  - `Wrap` の時に一周したことの知らせは持たない（2 巡目の 17）。キーは `Wrap` でも端で止まる（PR #1047 で決定）
+  - 見た目（決定（PR #1047 の問い 9））: 下の「テーマ」
+- **キー（決定。置き場所は KM2 の規則で、PR #1047 で決定）:** 一点のキーはキーマップの行と動作に、押して離すキーは部品のハンドラにする（KM2 の規則、行 B1 と同じ）。新しいキーは修飾キーの無いものだけを受ける（行 B1 の問い 13）。例外は RadioGroup と見本の Ctrl + 矢印（Issue #860）と、Checkbox の + の Shift（下）である
+
+  | 部品 | キー | すること | 置き場所 |
+  | --- | --- | --- | --- |
+  | Checkbox | Space | 1 巡目の 2。Down で Pressed を立て、Up で値を回す（ボタンの Space と同じ） | 部品のハンドラ |
+  | Checkbox | Enter | 1 巡目の 2。受けず、先へ流す（行 B7 の既定のボタンへ届く）。WinUI の CheckBox も受けない（`CheckBox_Partial.cpp` 27 行目の `SetAcceptsReturn(false)`） | — |
+  | Checkbox | 文字の + と =、文字の - | 2 巡目の 3。`ThreeState` でない時だけ、+ と = で選び、- で外す。打った文字（`KeyEvent.KeyChar`）で比べ、修飾キーは Shift だけを許す | 部品のハンドラ |
+  | ラジオ（組の中） | 上下左右の矢印 | 1 巡目の 4。右と下で次、左と上で前の使えるラジオへ動き、選ぶ。端で回る | キーマップの行 |
+  | ラジオ（組の中） | Ctrl + 矢印 | Issue #860。フォーカスだけを動かす | キーマップの行 |
+  | ラジオ（組の中） | Space | 1 巡目の 4。Up でフォーカスのあるラジオを選ぶ。Enter は受けない（WinUI の `RadioButton_Partial.cpp` 30 行目） | 部品のハンドラ |
+  | Slider・範囲のつまみ・つまみ（Dial） | 右と上、左と下 | 1 巡目の 5。右と上で `Step` だけ増やし、左と下で減らす。向きによらず 4 つとも効き、`IsDirectionReversed` で逆になる（WinUI の `SliderKeyProcess.h` 22〜57 行目。PR #1047 で決定） | キーマップの行 |
+  | Slider・範囲のつまみ・つまみ | PageUp・PageDown | 1 巡目の 5。`LargeStep` だけ増やし、減らす（Avalonia の `Slider.cs` 263〜268 行目。WinUI は持たない） | キーマップの行 |
+  | Slider・範囲のつまみ・つまみ | Home・End | 1 巡目の 5。最小と最大（範囲のつまみは、もう一方のつまみで狭めた範囲の端） | キーマップの行 |
+  | 評価 | 右と上、左と下、Home・End | 2 巡目の 12。上の「評価」 | キーマップの行 |
+  | 見本から選ぶ | 矢印、Ctrl + 矢印、Space | ラジオと同じ。格子の上下は列の数だけ動く | ラジオと同じ |
+
+  - Checkbox の + と - は、行 B1 の「修飾キーの無いものだけ」の例外である（2 巡目の 3）。+ が Shift の要る配列でも効くように Shift を許す。Win32 の標準のチェックボックスと同じく文字で受ける（Microsoft Learn の「Button Messages」の `WM_CHAR` の行: "Checks a check box or automatic check box when the user presses the plus (+) or equal (=) keys. Clears a check box or automatic check box when the user presses the minus (–) key."）。WinUI はテンキーの `VirtualKey_Add`・`VirtualKey_Subtract` で受け、3 状態でない時だけ働く（`CheckBox_Partial.cpp` 48〜66 行目）。キーマップの行はキーで引くので（§7「ショートカットと動作」）、配列で変わる打った文字を比べるこのキーは部品のハンドラにした（PR #1047 で決定）
+- **アクセスキー（2 巡目の 2・6 で決定）:** Checkbox は中身の `AccessText` で値を回す（押した時と同じ）。ラジオは中身の `AccessText` で、そのラジオを選んでフォーカスする。登録の形は行 B1 の「アクセスキー」と同じである。Slider・評価・見本・つまみは中身の文字を持たないので、アクセスキーは `Label`（行 P02d3）がフォーカスを移す形で付ける
+- **a11y の役と状態:**
+
+  | 部品 | 役 | 状態とパターン |
+  | --- | --- | --- |
+  | Checkbox | CheckBox | 未選択は toggled の false、選択は Checked、mixed は Mixed（2 巡目の 4。AccessKit は Mixed を UIA の Indeterminate にする、`node.rs` 580〜586 行目） |
+  | RadioGroup | RadioGroup | Selection。`Orientation` を書く（1 巡目の 4） |
+  | ラジオ | RadioButton | 選ばれていないラジオにも toggled の false を書き、UIA には SelectionItem で出る（`node.rs` 648〜656 行目） |
+  | Slider・範囲のつまみ・つまみ | Slider | `Range`、値の文字、`Orientation`（範囲のスライダーは 2 つの節。つまみは向きを書かない） |
+  | 評価 | Slider | `Range`、値の文字。種類の名前は「評価スライダー」（PR #1047 の問い 7） |
+  | 見本から選ぶ | RadioGroup と RadioButton | ラジオと同じ |
+
+- **テーマ（2 巡目の 16・18 で決定。API と寸法の表は PR #1047 の問い 8 で決定）:** 寸法と色は Fluent v9（`1f59fc2`）の styles を写し、ハイコントラストは各 styles の forced-colors の上書きを写す（行 B1 の問い 20 と同じ）。密度 `Compact` は、WinUI の Compact の辞書（`controls/dev/dll/DensityStyles/Compact.xaml` 8〜23 行目）が CheckBox・RadioButton・Slider・RatingControl の値を 1 つも持たないので、どの部品も変えない（行 B1 の決定と同じ規則）。つまみは Fluent v9 に無いので、スライダーのトークンから作る（2 巡目の 18）
+
+```csharp
+// XylemUI.Theme.Fluent の Fluent に足す。PR #1047 の問い 8 で決定。ほかの部品も、Primitives の引数に下の欄を足した形
+public enum CheckboxSize { Medium, Large }                  // Fluent v9 の Checkbox の size。既定 Medium
+public enum CheckboxShape { Square, Circular }              // 既定 Square
+public enum SliderSize { Small, Medium }                    // 既定 Medium。範囲のスライダーとつまみも使う
+public enum TickPlacement { Inline, TopLeft, BottomRight, Outside }   // 問い 5。既定 Inline
+public enum RatingSize { Small, Medium, Large, ExtraLarge } // 既定 ExtraLarge
+public enum RatingColor { Neutral, Brand, Marigold }        // 既定 Neutral
+public enum SwatchSize { ExtraSmall, Small, Medium, Large } // 2 巡目の 16。既定 Medium
+public enum SwatchShape { Rounded, Square, Circular }       // 既定 Square
+public enum SwatchSpacing { Small, Medium }                 // 既定 Medium
+
+public static class Fluent
+{
+    public static Element Checkbox(Element content, Signal<bool> isChecked, CheckboxSize size = CheckboxSize.Medium,
+        CheckboxShape shape = CheckboxShape.Square, CheckStyle? style = null);
+    public static Element Checkbox(Element content, Signal<bool?> isChecked, CheckboxOptions? options = null,
+        CheckboxSize size = CheckboxSize.Medium, CheckboxShape shape = CheckboxShape.Square, CheckStyle? style = null);
+    public static Element Radio<T>(T value, Element content, bool enabled = true, CheckStyle? style = null) where T : notnull;
+    public static Element Slider(Signal<double> value, SliderOptions? options = null, SliderSize size = SliderSize.Medium,
+        double tickFrequency = 0, TickPlacement tickPlacement = TickPlacement.Inline, bool showValueTip = true, SliderStyle? style = null);
+    public static Element Rating(Signal<double?> value, RatingOptions? options = null, RatingSize size = RatingSize.ExtraLarge,
+        RatingColor color = RatingColor.Neutral);
+    public static Element ColorSwatchPicker(Signal<Color?> selected, IReadOnlyList<Color> colors, SwatchPickerOptions<Color>? options = null,
+        SwatchSize size = SwatchSize.Medium, SwatchShape shape = SwatchShape.Square, SwatchSpacing spacing = SwatchSpacing.Medium);
+    public static Element Dial(Signal<double> value, DialOptions? options = null, SliderSize size = SliderSize.Medium,
+        double tickFrequency = 0, SliderStyle? style = null);   // 値の吹き出しは持たない（上の「値の吹き出し」）
+    // RadioGroup は Primitives と同じ（見た目を持たない入れ物）。範囲の Slider と SwatchPicker<T> も同じ形
+}
+
+public sealed record CheckStyle                 // Checkbox とラジオ
+{
+    public Paint? Background { get; init; }     // 枠の中
+    public Paint? Border { get; init; }
+    public Color? Mark { get; init; }           // 印（チェック、ダッシュ、点）
+    public PaintStyle? Hovered { get; init; }
+    public PaintStyle? Pressed { get; init; }
+    public PaintStyle? Checked { get; init; }
+    public PaintStyle? Disabled { get; init; }
+    public override string ToString();          // JIT では値、NativeAOT の発行では型の名前。§0.1「record の文字」
+}
+
+public sealed record SliderStyle                // スライダー、範囲のスライダー、つまみ
+{
+    public Paint? Rail { get; init; }
+    public Paint? Progress { get; init; }
+    public Paint? Thumb { get; init; }
+    public PaintStyle? Hovered { get; init; }
+    public PaintStyle? Pressed { get; init; }
+    public PaintStyle? Disabled { get; init; }
+    public override string ToString();          // §0.1「record の文字」
+}
+```
+
+  - アプリが options の見た目の欄を書いた時（決定（PR #1047 の問い 14））: `Fluent.Slider` と `Fluent.Dial` は、受けた `SliderOptions` と `DialOptions` のうち null の `Track`・`Thumb`・`ValueTip`・`Face` だけに自分の要素を入れ（`with` で写す）、アプリが書いた欄はそのまま Primitives に渡す。`showValueTip` が false なら、アプリの `ValueTip` も渡さない
+  - 寸法（PR #1047 の問い 8 で決定。`.repos/fluentui` の `1f59fc2` で数えた）:
+
+    | 部品 | 値 | 出どころ |
+    | --- | --- | --- |
+    | Checkbox | 印の箱 16 px（Medium）・20 px（Large）、字形 12・16 px、枠 `strokeWidthThin`、角 `borderRadiusSmall`（Circular は `borderRadiusCircular`）、箱の外の余白 `spacingVerticalS`・`spacingHorizontalS` | `react-checkbox/.../useCheckboxStyles.styles.ts` 24〜25・123〜146・148〜156 行目 |
+    | ラジオ | 輪 16 px、枠 `strokeWidthThin`、選んだ点は輪の 0.625 倍（10 px）、余白は Checkbox と同じ | `react-radio/.../useRadioStyles.styles.ts` 17・158〜171・172〜185 行目 |
+    | Slider | つまみ 16・20 px（Small・Medium）、内側の輪はつまみの 0.2 倍の `colorNeutralBackground1`、つまみの縁は 0.05 倍の `colorNeutralStroke1`、溝の太さ 2・4 px、角 `borderRadiusXLarge`、最小の高さ 24・32 px、最小の幅 120 px | `react-slider/.../useSliderStyles.styles.ts` 44〜59・120〜122・188〜221 行目。範囲のスライダーも同じ値（`useRangeSliderStyles.styles.ts` 44〜56 行目） |
+    | 評価 | 星 12・16・20・28 px（Small〜ExtraLarge）。星の間の余白は持たない（行を `display: flex` で並べるだけ） | `react-rating/.../useRatingItemStyles.styles.ts` 25〜46 行目、`useRatingStyles.styles.ts` |
+    | 見本 | 20・24・28・32 px（ExtraSmall〜Large）、角は Rounded が `borderRadiusMedium`、Circular が `borderRadiusCircular`、Square が `borderRadiusNone`、間は Small 2 px・Medium 4 px | `react-swatch-picker/.../useColorSwatchStyles.styles.ts` 105〜145 行目、`useSwatchPickerStyles.styles.ts` 25〜26 行目 |
+
+  - 色: Checkbox は選んだ時に `colorCompoundBrandBackground`（ホバー・押下は `…Hover`・`…Pressed`）の箱に `colorNeutralForegroundInverted` の印、選ばない時は枠 `colorNeutralStrokeAccessible`（`useCheckboxStyles.styles.ts` 37〜89 行目）。ラジオは選んだ時に枠と点が `colorCompoundBrandStroke`・`colorCompoundBrandForeground1`（`useRadioStyles.styles.ts` 80〜110 行目）。スライダーは溝 `colorNeutralStrokeAccessible`、塗りとつまみ `colorCompoundBrandBackground`（`useSliderStyles.styles.ts` 72〜103 行目）。評価の星は `RatingColor` ごとに `colorNeutralForeground1`・`colorBrandForeground1`・`colorPaletteMarigoldBorderActive`、塗らない星は `colorNeutralBackground6` など（`useRatingItemStyles.styles.ts` 75・97〜115 行目）
+  - ハイコントラスト: Checkbox の Disabled は `GrayText`（`useCheckboxStyles.styles.ts` 90〜93 行目）、ラジオの選んだ時は `Highlight`（`useRadioStyles.styles.ts` 88〜93 行目）、スライダーは溝 `CanvasText`、つまみと塗り `Highlight`、Disabled は `GrayText`（`useSliderStyles.styles.ts` 84〜102 行目）、評価の塗らない星は `Canvas` の上に `CanvasText` の線（`useRatingItemStyles.styles.ts` 105〜108 行目）
+  - つまみ（Dial）の見た目（決定（PR #1047 の問い 9））: `StartAngle` から `EndAngle` の弧を溝として、スライダーの溝の色と太さで描き、`StartAngle` から値の角度までの弧を塗りの色で描く。値の角度の弧の上に、スライダーのつまみと同じ円（大きさ・内側の輪・縁）を描いて印にする。`Wrap` の時も同じ弧を描く。目盛りは弧の外側に、`tickFrequency` ごとの短い線で描く。全体の大きさは、Medium で 64 論理画素四方を最小にする（問い 9）。Small は 48 論理画素四方にする（決定（PR #1047 の問い 15）。スライダーの Small と Medium の最小の高さの比 24 : 32 と同じ 3 : 4）。Qt の Basic のスタイルの Dial は 184 論理画素四方の背景に 14 × 10 の印を置く（qtdeclarative v6.10.1 の `src/quickcontrols/basic/Dial.qml` 19〜20・31〜32 行目）。Fluent の部品と並べると大きすぎるので写さない
+  - `Fluent.ColorSwatchPicker` の見本は、`Color` で塗った箱を描き、選ばれた見本に Fluent v9 の内側の 2 重の輪（`colorBrandStroke1` と `colorNeutralBackground1`）を描く（`useColorSwatchStyles.styles.ts` 79〜90 行目）
+  - `Fluent.Rating` の既定の中身は、Fluent のアイコンの字形の星（塗りと線）である（2 巡目の 14）
+- **測ること（2 巡目の 19 で決定。`bench` の規則のとおり、NativeAOT の Release で交互に 3 回以上、各側の最良）:**
+  1. スライダー・範囲のスライダー・つまみをドラッグしている間のフレームの割り当て 0（窓の総数）
+  2. スライダーと評価をキーで動かすフレームの割り当て 0
+  3. RadioGroup と見本から選ぶを矢印で動くフレームの割り当て 0
+  4. 1,000 個の `Fluent.Checkbox`・`Fluent.Slider` を作る時間と割り当てと、生きている Scope（行 B1 の 6 と同じく `theme-follow` の場面を広げる）
+  5. ドラッグ中のフレームの `layout` と `paint` の時間。値の変化がつまみの変換と塗りだけを書き直し、`layout` が走らないこと
+  6. 密度の切り替えは、行 B2a では測らない。7 つの部品は `Compact` でも寸法を変えない（PR #1047 の問い 8）ので、切り替えでこの行の値は入れ替わらない。密度の切り替えの費用は、§13.2 の `theme-follow` の場面が測る（行 B1 の測ること 8 と同じ）
+- **残っていること（実装の前に読んで確かめる）:**
+  - R1: APG の「Slider (Multi-Thumb)」と「Rating Radio Group」の例の頁を読み直し、キーの表と範囲のスライダーの a11y と合うかを確かめる。範囲のスライダーは実装の 2 つ目、評価は 3 つ目の PR の最初に読む
+  - R2（読んだ）: WinUI の ToolTip はタッチで側を変えず、隔たりだけを変える。値と行は上の「値の吹き出し」で、隔たりは問い 16
+  - R3（読んだ）: fluentui `1f59fc2` の tabster は 8.8.1 に解く。行は上の「見本から選ぶ」
+  - R4（読んだ）: Qt の Basic のスタイルの Dial は 184 論理画素四方。行は上の「テーマ」
+  - R5（読んだ）: WinUI の `RangeBaseAutomationPeer_Partial.cpp` の `E_INVALIDARG` は 102〜105 行目。行は上の「スライダーの a11y」
+- **確かめ方:** 入力は §12.4 のキーとポインタの注入で入れる
+  - `XylemUI.Primitives.Tests`: キーの表の各行（Checkbox の + = - は `ThreeState` の時に働かないこと、Shift の付いた + が働き Ctrl の付いた + が働かないことを含む）。Checkbox の回り方の 2 つ（`ThreeState` の有無と、アプリが書いた mixed からの押下）。RadioGroup の Tab で入る所、端で回ること、Ctrl + 矢印、使えないラジオを飛ばすこと、値に合うラジオが無い時、組の外のラジオの例外、struct と class の多重定義。Slider の溝とつまみの押下（つまみではずれを保つこと）、範囲の外の値を書き換えないこと、引数の確かめの各項、変更の終わりを出す時と出さない時（値が変わらない押下）、ドラッグ中の Disabled。範囲のスライダーのすれ違わないこと、近い方のつまみ、重なったつまみの最初の動き。評価の押下・消し方・キーの各行・`Placeholder`・`OnSetRangeValue` の 0。見本の格子の上下と最後の行。つまみの 3 つの入れ方と `Wrap`。値の吹き出しの出し入れの時間（`TestTime`）。a11y の木（上の表の各行、範囲のつまみの狭めた `Range`、`ValueText`）
+  - 同じく `XylemUI.Primitives.Tests`（PR #1047 のレビューで足した項）: 疑似状態 Checked が値 `true` の時だけ立つこと。RadioGroup の `.Disabled(true)` がラジオに受け継がれること。値の吹き出しが押している間に出て離して 500 ms で隠れること、キーで出した時はフォーカスが離れるまで出ること、横で上・縦で左に出ること、入れ方ごとの隔たり（問い 16）。Slider がホイールを受けず外のスクロールする箱へ流すこと。スクロールする箱の中で、タッチのドラッグが閾値を超えてもスライダーが勝つこと。範囲のつまみの `StartName`・`EndName` が null の時に全体の名前を使うこと。評価の `IsReadOnly`（押下・ホバー・キーを受けず Tab で止まらず、a11y が読み取り専用）、ホバーの `Preview`、`AllowClear = false` の時に `null` にならないこと、`Step` 0.5 の左半分と右半分、行 LC4 の 3 つの値の文字、`OnSetRangeValue` の最も近い倍数。見本の `NameOf` と null の時の名前のたたみ。Rating・SwatchPicker・Dial の引数の確かめの各項（問い 13）。つまみの `StartAngle`・`EndAngle` と押した角度からの値、キーが `Wrap` でも端で止まること
+  - `XylemUI.Platform.Windows.Tests`: 評価の節に役の説明が書かれ、UIA の LocalizedControlType が「評価スライダー」になること（問い 7）
+  - `XylemUI.Desktop.Tests`（文字を使うので Windows）: アクセスキーの相手。Checkbox の + を Shift で打つ配列
+  - `XylemUI.Theme.Fluent.Tests`: 大きさと形の値、`Compact` で変わらないこと、ハイコントラストの上書き。目盛りの間引き（20 論理画素より詰まる時に k 本ごと）と、`tickFrequency` が 0 の時に描かないこと。つまみの最小の大きさ（Small 48、Medium 64）。アプリが書いた `Track`・`Thumb`・`ValueTip`・`Face` をテーマが置き換えないこと（問い 14）
+  - golden: 7 つの部品の状態（未選択・選択・mixed、ホバー、押下、Disabled、目盛り、吹き出し）を、明・暗・ハイコントラストで（WARP）
+  - 設計の PR で、この節の公開の型とメソッドを作業用のプロジェクトにスタブで写してコンパイルした（`design-docs` の規則）
+- **実装の PR の分け方（1 巡目の 13 で決定）:** 7 つとも Primitives とテーマの両方に置く。実装の PR は 4 つで、どの PR も入れる部品のキーと a11y を持ち、半分だけの機能を出さない（`scope` の規則）。行 B1 の実装の 1 つ目（Core）の後に入れる
+  1. Checkbox と RadioGroup（キーマップの行を含む）
+  2. Slider と範囲のスライダー（値の吹き出しの出し入れを含む）
+  3. 評価、見本から選ぶ、つまみ（評価の文言を行 LC4 の辞書に足す）。評価の種類の名前のために、Core の a11y の表の internal の欄と、`XylemUI.Platform.Windows` の `AccessKit.cs` の `accesskit_node_set_role_description_with_length` の呼び出しを、この PR に置く（問い 7）
+  4. Theme.Fluent の見た目と golden
 
 **日付と時刻の組（行 B12。Grill の 13 巡目、Issue #931 と、行 B12 の Grill の 1 巡目、Issue #1002 でオーナーが決定）:** Calendar、CalendarDatePicker、DatePicker、TimePicker、日付の範囲の選択、日付と時刻を 1 つで選ぶ欄とその範囲を出す。行番号を書いた比べ先は、Avalonia 12.1.4（`.repos/avalonia12`）と、AccessKit の `accesskit_windows` 0.35.1（`.repos/accesskit` の tag `accesskit_windows-v0.35.1`）だけである。同梱の accesskit-c 0.23.2 は `accesskit_windows` 0.35.2 を使うが、ここで引く `node.rs` の行は 0.35.2 でも同じである（§4.4.1「AX1 で足す形」）。スパイク S7（下の「スパイク」）で、次の比べ先も固定した版で読み、ファイルと行を書いた。Avalonia 12.1.4 のテーマの XAML（`src/Avalonia.Themes.Fluent/Controls`。作業木には無いが、`.repos/avalonia12` の tag `12.1.4` のオブジェクトにある）、Flutter 3.47.8（`.repos/flutter` の tag `3.47.8`）、Fluent UI React v9（`.repos/fluentui` のコミット `1f59fc2`。§13.2「トークンの元」と同じ。`packages/react-components/react-datepicker-compat`・`react-calendar-compat`）、WinUI 3 の文書（Microsoft Learn の「Calendar view」「Calendar date picker」「Date picker」「Time picker」「Date and time controls」の原稿。MicrosoftDocs/windows-dev-docs のコミット `a381231` の `hub/apps/develop/ui/controls/`）と WinUI 3 のソース（microsoft/microsoft-ui-xaml のコミット `63a885f`）、Windows Forms の `DateTimePicker` の文書（dotnet/dotnet-api-docs のコミット `ce24e14` の `xml/System.Windows.Forms/DateTimePicker.xml`）、Qt 6.10.3 の `QDateTimeEdit`（qt/qtbase の tag `v6.10.3` の `src/widgets/widgets/qdatetimeedit.cpp`）である。WAI-ARIA APG の「Date Picker Dialog」の例は Web で読んだので、ページの名前だけを書く。GPUI と zed v1.25.3 の `ui` には、日付と時刻の部品が無い（`crates/` に date や calendar の名前のファイルが無い）。設計の PR #1003 の本文の問い 0〜32 は、2026-12-05 にオーナーがすべて推奨のとおりに決めた（https://github.com/YUKIKEDA/XylemUI/issues/1002#issuecomment-7430349762 ）。下では、その項に「決定（PR #1003 の問い N）」と書く。
 
