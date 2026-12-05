@@ -898,6 +898,9 @@ Rejected:
   - 長押しで働くボタンの進み具合を、面を左から塗る帯で描き、帯の上のラベルの色をそのままにする（Qt の Universal の DelayButton の形。帯の上のラベルが、明るい色で約 2.6:1、ハイコントラストで約 1.3:1 になった。PR #1072 のレビューの必須 2）
   - 同じく、ラベルを 2 回描き、帯の上を切り抜いて別の色で描く（Qt の Basic と Fusion の DelayButton の `ClippedText` の形。Qt でも文字にしか効かず、任意の Element の部分木を切り抜いて色を替えて 2 回描く仕組みが Core に要る。オーナーへの問いの案 (A)、2026-12-05、https://github.com/YUKIKEDA/XylemUI/pull/1072#issuecomment-7439111984）
   - 同じく、帯を薄い色（`colorBrandBackground2`）にしてラベルの色を保つ（ハイコントラストには、`ButtonText` とのコントラストを保ち、`ButtonFace` と見分けられる OS の色が無い。オーナーへの問いの案 (C)、2026-12-05、https://github.com/YUKIKEDA/XylemUI/pull/1072#issuecomment-7439111984）
+  - Primary の長押しで働くボタンの進み具合の棒を、見た目によらず `colorNeutralForeground1` で塗る（ブランドの色の進み具合という Fluent の見た目から離れる。採ったのは、面がブランドの色の Primary でだけ `colorNeutralForegroundOnBrand` で塗る形。行 B1 の 5 本目の問い 7、2026-12-05、https://github.com/YUKIKEDA/XylemUI/pull/1072#issuecomment-7439858559）
+  - ハイコントラストのフォーカスの表示を、見た目ごとに 1 色を変えて描く（Checked と Open は状態で面が変わるので、どの 1 色もどれかの面の上で消える。採ったのは、`InnerRing` の 2 色の輪。行 B1 の 5 本目の問い 8 の案 (a)、2026-12-05、https://github.com/YUKIKEDA/XylemUI/pull/1072#issuecomment-7439858559）
+  - 同じく、外側に輪郭（`outline`）を描く（外の輪郭を描かないことは PR #997 の問い 19 で決まっている。行 B1 の 5 本目の問い 8 の案 (b)、2026-12-05、https://github.com/YUKIKEDA/XylemUI/pull/1072#issuecomment-7439858559）
 
 ---
 
