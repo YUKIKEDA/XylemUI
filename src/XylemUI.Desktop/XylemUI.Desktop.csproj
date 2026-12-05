@@ -7,6 +7,10 @@
     <!-- No host: the app references the one for its runtime identifier, which its module initializer registers (design §6.0,
          "ホストの選び方"). -->
     <ProjectReference Include="..\XylemUI.Core\XylemUI.Core.csproj" />
+    <!-- Every app started by XylemApp.Run gets the primitives' translations without a reference of its own (design §4.11, "アプリへ
+         の届け方"): an app that declares ja shows the primitives in Japanese, and the locales it does not declare stay out of its
+         NativeAOT binary. -->
+    <ProjectReference Include="..\XylemUI.Primitives.Translations\XylemUI.Primitives.Translations.csproj" />
   </ItemGroup>
   <ItemGroup>
     <!-- The real window's tests: the click on the sample's button, the frames, and the scope of the window (row V1d). -->

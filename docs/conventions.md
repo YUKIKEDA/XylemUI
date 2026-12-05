@@ -16,7 +16,7 @@ BannedSymbols.txt            エンジン側で禁止する API（実時間・�
 .csharpierrc.json            フォーマッタ（CSharpier）の設定
 .config/dotnet-tools.json    ローカルツール（CSharpier）
 build.ps1                    ローカルのゲート（CI も同じスクリプトを実行する）
-tools/                       リポジトリの生成器（`tools/UnicodeTableGen`・`tools/LanguageSubtagGen`・`tools/CldrTableGen`）と道具（`tools/FluentIconsTool`）
+tools/                       リポジトリの生成器（`tools/UnicodeTableGen`・`tools/LanguageSubtagGen`・`tools/CldrTableGen`）と道具（`tools/FluentIconsTool`・`tools/FlutterArbImport`）
 docs/                        設計・判断・ロードマップ・規約（本書）
 .cursor/rules/               エージェント向けの規約
 .agents/skills/              スキル（.claude/skills/ からジャンクションで参照）
@@ -41,9 +41,11 @@ docs/                        設計・判断・ロードマップ・規約（本
 | `tools/UnicodeTableGen` | Unicode の表の生成器（設計書 §4.1、§8.13）。`vendor/versions.lock` の `unicode-ucd` のバージョンと SHA-256 で UCD を取り、`src/XylemUI.Text/Unicode/UnicodeData.g.cs` を出力し、適合のテストのファイルを `tests/XylemUI.Text.Tests/Unicode/` に写す。出力はリポジトリに入れ、ゲートは生成器を動かさない |
 | `tools/LanguageSubtagGen` | `Locale` の読み替えの表の生成器（設計書 §4.11「ロケール」、行 LC1）。落とした IANA の Language Subtag Registry のパスを受け、廃止された言語と地域、古い形のタグ、冗長なタグの置き換え先と、拡張言語の前置きから `src/XylemUI.Core/Localization/LocaleSubtags.g.cs` を出力する。登録簿の File-Date を出力に書く。出力はリポジトリに入れ、ゲートは生成器を動かさない |
 | `tools/CldrTableGen` | CLDR の表の生成器（設計書 §4.11「書式」、行 LC2）。`vendor/versions.lock` の cldr-json のバージョンと SHA-256 で json-full の zip を取り、ロケールごとの複数形・数値・日付の表と入口（`CldrLocales`）、likelySubtags の表を `src/XylemUI.Core/Localization/Cldr/` に出力する。出力はリポジトリに入れ、ゲートは生成器を動かさない |
+| `tools/FlutterArbImport` | 部品の文言の訳の取り込み（設計書 §4.11「部品の文言」の「取り込みの道具」、行 LC4）。`tools/FlutterArbImport/flutter-l10n.lock` が固定した Flutter 3.47.8 の ARB を SHA-256 で確かめて読み、雛形が `x-xylem-flutter` で示した鍵の訳と `@@x-xylem-untranslated` を `src/XylemUI.Primitives.Translations/l10n/` に、Flutter の `LICENSE` を `LICENSE-Flutter.txt` に書く。手で書いた鍵は残す。出力はリポジトリに入れ、ゲートは道具を動かさない |
 | `samples/HelloText` | テキストをシェーピングしてラスタライズするコンソールのサンプル。`--auto` で S8a の検査と計測をして終了する。`--atlas-sizing` はアトラスの大きさを決める測定（S8b）（`PublishAot`。フォントは埋め込みリソース） |
 | `benchmarks/XylemUI.E2E` | End-to-end の計測（M1a、`docs/benchmarks/m1-baseline.md`）。起動・アイドル・フレーム・入力の代理指標・テキスト込みのリサイズ・Scope の cleanup（ADR 0001）など。`external` は他のフレームワークのアプリを、`app-startup` は部品の API のアプリ（`samples/Counter`）の起動を、プロセスの外から測る（`PublishAot`、記録するがゲートにしない） |
 | `benchmarks/MessagesRegistration` | アセンブリをまたぐ辞書の大きさの確認（行 LC3、`docs/benchmarks/lc3-registration-size.md`）。`tests/Fixtures` の辞書と翻訳を参照するアプリで、`measure.ps1` が 4 つの形を NativeAOT で発行し、宣言しないロケールのクラスと文が残らないことを ILC のマップと実行ファイルで確かめる（`PublishAot`、記録するがゲートにしない） |
+| `benchmarks/PrimitiveTranslationsSize` | 部品の文言の訳の大きさの確認（行 LC4、`docs/benchmarks/lc4-translations-size.md`）。`measure.ps1` が、訳を参照しない形、宣言しない形、`ja` を宣言した形、すべてのロケールを宣言した形を NativeAOT で発行し、実行ファイルの増分と、残ったロケールのクラスと文を確かめる（`PublishAot`、記録するがゲートにしない） |
 | `benchmarks/compare` | 比較のための同じ場面のアプリ（Avalonia・Flutter・GPUI）と、`build.ps1`・`measure.ps1`・`summarize.py`。リポジトリのビルドの設定は引き継がない |
 | `samples/HelloWindow` | D3D11 で矩形と 1 行のテキストを描くウィンドウのサンプル。`--auto` で S1・S7・S8b の検査（120 フレーム、フレームの CPU 時間）をして終了する。画素とテキストのインクは `OffscreenRenderTests` が確かめる（P02a2）（`PublishAot`。フォントは埋め込みリソース） |
 | `src/XylemUI.Testing` | テスト基盤（設計書 §12、行 P02a）。UI スレッドを 1 つ持つ `HeadlessSession`、OS のウィンドウを作らない `HeadlessApp`（ポインタ・キーボード・フォーカスの注入、`PumpAndSettle`、`Find` / `FindAll`、`AssertNoLeakedScopes`、`SaveScreenshotAsync`、`MatchesGoldenAsync`）、描画を差し込む `HeadlessRenderer`、PNG の読み書き、仮想の時計 `TestTime`、テスト用のフォント（`TestFontProvider`、`Fonts/` の OFL のサブセットを埋め込む）、`PerformanceAssert.DoesNotAllocate`。Core の internal を `InternalsVisibleTo` で使う（`net10.0`。時計とスレッドを持つので `BannedSymbols.txt` の外） |

@@ -1708,6 +1708,9 @@ Rejected:
   - 日本語の矢印のキーの名前を記号（「←」「→」「↑」「↓」）にする（Grill の問い 12 で、WinUI にそろえて Enter と矢印を記号でなく語のメッセージにした。日本語だけ記号にすると、その理由に反する。「左」「右」「上」「下」の語にする。決定（[PR #1059 の問い 5](https://github.com/YUKIKEDA/XylemUI/pull/1059#issuecomment-7434755894)））
   - 文字を読む口に何も置かれていない時に、名前の無いキーを表示から省く（WinUI の形。`KeyboardAccelerator_Partial.cpp` 161〜167 行目。修飾キーだけが残り、どのキーで動くのかが読めない）、または US 配列の文字を固定の表で出す（口が空なのはホストもヘッドレスのアプリも無い時で、その時の配列は分からない。刻印と違う文字を出すより、英語の名前のほうが誤らない。Flutter も英語の `keyLabel` に落とす。`menu_anchor.dart` 2578 行目。決定（[PR #1063](https://github.com/YUKIKEDA/XylemUI/pull/1063) の問い 2））
   - テンキーの数字と演算子を、名前の無いキーとして今の配列の文字（`1`、`*`）で出す（上の段の数字や記号と同じに見え、どのキーで動くのかが読めない。WinUI はテンキーの数字に "Num 0"〜"Num 9" の資源を持ち（`KeyboardAccelerator_Partial.cpp` 327〜336 行目、`Microsoft.UI.Xaml.Common.rc` 382〜391 行目）、`MapVirtualKeyW` に回すのは資源の無いキーだけである。Flutter の material も `keyboardKeyNumpad1`（英語 "Num 1"、日本語「テンキー 1」）などで引く。`menu_anchor.dart` 2629〜2648 行目。決定（[PR #1063](https://github.com/YUKIKEDA/XylemUI/pull/1063) の問い 1））
+  - 取り込みの道具が、Flutter の地域・文字体系のファイルを全文のまま写す（XylemUI の生成器はファイルにある鍵をすべて上書きするので、地域ごとに言語と同じ文の上書きが実行ファイルに残り、ARB を読んでも違いが分からない。Flutter の生成器は言語のクラスと違う値だけを上書きする。`MaterialLocalizationEnAu` は 26 個。決定（[Issue #1058 の実装の 2 つ目の問い 1〜3](https://github.com/YUKIKEDA/XylemUI/issues/1058#issuecomment-7438628511)）の問い 1）
+  - 地域・文字体系のファイルの `@@x-xylem-untranslated` に、そのファイルに無い鍵をすべて挙げる（言語のファイルが訳した鍵まで英語に落ちると挙がり、`UntranslatedFor` が事実と食い違う。同じ決定の問い 2）
+  - `zh_HK`・`zh_TW` だけを Flutter のファイル名どおりに写す（`zh-Hant` と `zh-MO` が、束を探す順で `zh` の簡体字に落ちる。Flutter は `localizations_utils.dart` 138〜185 行目で、最初の Hant の地域から `zh_Hant` を補う。同じ決定の問い 3）
 
 ---
 
