@@ -56,13 +56,6 @@ public sealed class KeyBinding
     internal int Order { get; }
 
     /// <summary>
-    /// Returns the text a menu or a tooltip shows for the keys: each step as <see cref="Keystroke.ToDisplayString"/> writes it,
-    /// with a space between the steps.
-    /// </summary>
-    /// <returns>The text, as <c>Ctrl+K Ctrl+S</c>.</returns>
-    public string ToDisplayString() => string.Join(' ', _keystrokes.Select(static step => step.ToDisplayString()));
-
-    /// <summary>
     /// Returns the keys in the text form <see cref="Keymap.Bind"/> reads.
     /// </summary>
     /// <returns>The text, as <c>ctrl-k ctrl-s</c>.</returns>

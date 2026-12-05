@@ -22,6 +22,9 @@ public sealed class HeadlessApp : IAsyncDisposable
     // Exceptions of work on the UI thread that no test awaited (HeadlessSession's loop); the next app that pumps rethrows them.
     private static readonly ConcurrentQueue<Exception> Unobserved = new();
 
+    // What the apps give for the keys' characters, made once so that each app sets the same function.
+    private static readonly Func<Key, Rune> UsKeys = HeadlessKeyCharacters.Of;
+
     private readonly HeadlessOptions _options;
     private readonly TestFontProvider _fonts = new();
     private readonly TextContext _text;
@@ -38,6 +41,9 @@ public sealed class HeadlessApp : IAsyncDisposable
     private readonly WindowCore _core;
     private readonly HeadlessWindow _window;
     private readonly bool _trackerWasEnabled;
+
+    // The source of the keys' characters the app replaced (design §7, "名前の無いキー"); Free puts it back.
+    private readonly Func<Key, Rune>? _keysBefore;
     private readonly HashSet<int> _scopesBefore = [];
 
     // Keeps what the work on the UI queue throws in _errors; made once, so that a pump in a Zero-Alloc test allocates nothing.
@@ -106,6 +112,10 @@ public sealed class HeadlessApp : IAsyncDisposable
         }
 
         ScopeTracker.IsEnabled = true;
+
+        // The menus read the characters of the keys that have no name from the US layout while the app lives, as a host gives them
+        // from the OS's layout while its loop runs (XylemApp.Run).
+        _keysBefore = KeyCharacters.Use(UsKeys);
 
         // A root function that throws, or returns a node it may not, leaves the process as it found it: the tracker as it was, and
         // nothing of the app held.
@@ -899,6 +909,7 @@ public sealed class HeadlessApp : IAsyncDisposable
         // behind the target and that made the rasterizer, go after.
         _core.Dispose();
         ScopeTracker.IsEnabled = _trackerWasEnabled;
+        _ = KeyCharacters.Use(_keysBefore);
         (_rasterizer as IDisposable)?.Dispose();
         _renderer?.Dispose();
         _text.Dispose();

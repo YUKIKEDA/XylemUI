@@ -59,7 +59,7 @@ public sealed class MenuActionItemTests
         _ = app.Keyboard.Press(Key.Enter);
         _ = app.PumpAndSettle();
 
-        Assert.Equal([(true, "Ctrl+C"), (false, "Ctrl+Z"), (false, null)], seen);
+        Assert.Equal([(true, "ctrl-c"), (false, "ctrl-z"), (false, null)], seen);
         Assert.Empty(app.Popups);
         Assert.Equal("abc", app.Clipboard.Text);
         Assert.Equal(field.Node, app.Tree.Focus.Focused);
@@ -229,20 +229,20 @@ public sealed class MenuActionItemTests
 
         open.Set(true);
         _ = app.PumpAndSettle();
-        (string?, string?) first = (items["ping"].Keys.Get()?.ToDisplayString(), items["open"].Keys.Get()?.ToDisplayString());
+        (string?, string?) first = (items["ping"].Keys.Get()?.ToString(), items["open"].Keys.Get()?.ToString());
         _ = focused.KeyContext(null);
-        string? withoutContext = items["ping"].Keys.Get()?.ToDisplayString();
+        string? withoutContext = items["ping"].Keys.Get()?.ToString();
         _ = focused.KeyContext("Side");
-        string? withContext = items["ping"].Keys.Get()?.ToDisplayString();
+        string? withContext = items["ping"].Keys.Get()?.ToString();
         Assert.True(app.Keymap.Remove(row));
-        string? removed = items["ping"].Keys.Get()?.ToDisplayString();
+        string? removed = items["ping"].Keys.Get()?.ToString();
         _ = app.Keymap.Bind("ctrl-q", new Ping(), "Menu");
-        string? inMenu = items["ping"].Keys.Get()?.ToDisplayString();
+        string? inMenu = items["ping"].Keys.Get()?.ToString();
         _ = app.Keyboard.Press(Key.Escape);
         _ = app.PumpAndSettle();
 
-        Assert.Equal(("Ctrl+P", "Ctrl+L"), first);
-        Assert.Equal((null, "Ctrl+P"), (withoutContext, withContext));
+        Assert.Equal(("ctrl-p", "ctrl-l"), first);
+        Assert.Equal((null, "ctrl-p"), (withoutContext, withContext));
         Assert.Null(removed);
         Assert.Null(inMenu);
     }
@@ -707,7 +707,7 @@ public sealed class MenuActionItemTests
 
     // Whether an item is enabled, and the keys its content was given.
     private static (bool Enabled, string? Keys) State(HeadlessApp app, (Element Item, Computed<KeyBinding?> Keys) item) =>
-        ((app.Tree.Nodes.GetRef(item.Item.Node).Pseudo & PseudoState.Disabled) == 0, item.Keys.Get()?.ToDisplayString());
+        ((app.Tree.Nodes.GetRef(item.Item.Node).Pseudo & PseudoState.Disabled) == 0, item.Keys.Get()?.ToString());
 
     private sealed class Ping : IAction;
 
