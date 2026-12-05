@@ -8792,8 +8792,8 @@ public readonly record struct DialogSurface(Element? Title, Element? Message, El
   - 近いダイアログの根が無い所で呼ぶと、ただの箱になる（関係を付けない）
 - **ボタンの並び（Grill の 11 巡目、Issue #918。種類と順は 1 巡目の 8 で決定）:** `DialogButtons` は、ボタンの種類で OS ごとの順に並べ、`IsDefault` のボタンを Enter で、`Cancel` のボタンを Esc で働かせる（下の「キー」）。並びのノードは部品の文脈 `DialogButtons` を名乗る。押されたら `onChoose(value)` を呼ぶ。閉じるのはアプリ（宣言の形）か `DialogHost`（`await` の形）である
   - 見た目は `DialogButtonsOptions.Button` で受ける。関数は、ボタンの見え方と押した時の動作を受けて、ボタンの要素を返す（テーマは `Fluent.Button` を返す）。部品は、返った要素の中で最初にフォーカスできるノードを、そのボタンのノードとして覚える（最初のフォーカスと、下の A1 の表に使う）
-  - 順は、Qt の表（qtbase v6.12.1 の `src/gui/kernel/qplatformdialoghelper.cpp` 54〜85 行目の横の並び）の 3 つの種類の部分を写す。Windows は肯定、否定、取り消しの順に左から並べ、まとめて右に寄せる（`WinLayout` の `YesRole`・`AcceptRole`、`NoRole`、`RejectRole`）。macOS と GNOME は逆の順に並べ、肯定を右端に置く（`MacLayout` と `GnomeLayout` の `Reverse`）。KDE は Windows と同じ並びである（`KdeLayout`）。壊す印は順を変えない
-  - `Platform` は実行している OS の順である。Windows と macOS は `OperatingSystem.IsMacOS()` で選ぶ。Linux は、デスクトップが GNOME なら GNOME、ほかは KDE の順にする（Qt も Linux の既定を KDE にする、同じファイルの 993〜1006 行目）。どちらのデスクトップかを読む処理は行 P04 で入れ、それまで Linux は KDE の順である。Apple・GNOME・KDE・Windows の指針の順は、スパイク S2 で読んで確かめる
+   - 順は、Qt の表（qtbase v6.12.1 の `src/gui/kernel/qplatformdialoghelper.cpp` 54〜85 行目の横の並び）の 3 つの種類の部分を写す。肯定・否定・取り消しは、Qt の `YesRole`・`NoRole`・`RejectRole` に当てる。肯定を `AcceptRole` に当てると、3 つの種類の並びが表と合わない。Windows は肯定、否定、取り消しの順に左から並べ、まとめて右に寄せる（`WinLayout`）。KDE も 3 つの種類では同じ並びである（`KdeLayout`、67〜70 行目の `Yes`、`No`、…、`Reject`）。macOS と GNOME は取り消し、否定、肯定の順に並べ、肯定を右端に置く（`MacLayout` 58〜65 行目、`GnomeLayout` 72〜77 行目の …`Reject`、`Accept`、`No`、`Yes`）。Qt の `Reverse` は、1 つの役の中のボタンの順を逆にするだけで（`src/widgets/widgets/qdialogbuttonbox.cpp` 194〜206・247〜248 行目）、役の並びは表が決める。壊す印は順を変えない
+   - `Platform` は実行している OS の順である。Windows と macOS は `OperatingSystem.IsMacOS()` で選ぶ。Linux は、デスクトップが GNOME の系統なら GNOME、ほかは KDE の順（3 つの種類では Windows と同じ）にする。Qt の `QDialogButtonBox` は、スタイルの `SH_DialogButtonLayout`（`qdialogbuttonbox.cpp` 162 行目）からテーマの値を読む（`src/widgets/styles/qcommonstyle.cpp` 5243〜5247 行目）。`src/gui/platform/unix/qgenericunixtheme.cpp` の `themeNames`（149〜184 行目）は、GNOME・X-CINNAMON・PANTHEON・UNITY・MATE・XFCE・LXDE の 7 つで gtk3 か gnome のテーマを選び、その順は `GnomeLayout` である（`qgnometheme.cpp` 108〜109 行目、`qgtk3theme.cpp` 154〜155 行目）。KDE は `KdeLayout`（`qkdetheme.cpp` 614〜615 行目）、ほかは `WinLayout`（`src/gui/kernel/qplatformtheme.cpp` 633〜634 行目）である（どれも qtbase v6.12.1）。行 P04 は、`XDG_CURRENT_DESKTOP` を `:` で分け、この 7 つのどれかがあれば GNOME の系統とする。それまで Linux は KDE の順である。Apple・GNOME・KDE・Windows の指針の順は、スパイク S2 で読んで確かめる
   - ボタンの数は種類によらず受けるが、同じ種類のボタンが 2 つ以上あれば、渡した順のまま隣に並べる
   - 右から左に書く向きでの左右の入れ替えは、行 P03b で決める
 - **キー（決定。置き場所は KM2 の規則。Enter の譲り方は A1 で決定）:** 一点のキーは、キーマップの行と動作にする。
@@ -8807,7 +8807,7 @@ public readonly record struct DialogSurface(Element? Title, Element? Message, El
   - **フォーカスしたノードが先（決定（A1））:** §7「ショートカットと動作」の「順」では、キーマップがキーのハンドラより先に試される。行 B1 のボタンは Enter と Space を部品のハンドラで受ける（押して離すキーのため）ので、文脈 `Dialog` の `enter` の行がそのままでは、フォーカスしたボタンより先に既定のボタンを押す。そこで `dialog::Confirm` の `CanRun` は、フォーカスしたノードが Enter で押されるボタン（行 B1 のボタンの組の部品）なら false を返し、ボタン自身のハンドラに任せる。ボタンは、作る時に Primitives の内部の窓ごとの表（`UiTree` ごとの `Dictionary<NodeHandle, …>`。長押しで働くボタンの表と同じ形、§13.1「ボタンの組」の「Tooltip の仕組み」）に自分のノードを登録し、Scope の後始末で外す。WinUI の `ContentDialog` は、LayoutRoot まで bubble してきた KeyDown で既定のボタンを押し（`ContentDialog_Partial.cpp` 1772〜1789 行目）、Avalonia の `IsDefault` のボタンは、窓の根の KeyDown で未処理の Enter だけを受ける（`Button.cs` 699 行目。フォーカスしたボタンは 307 行目で自分の Enter を受ける）。どちらもフォーカスしたボタンが勝つ
   - ほかのノードの Enter: 複数行の欄は `text::InsertNewline`（文脈 `TextField && multiline`）が深いので勝つ。1 行の欄の `text::Submit` は、`OnSubmit` が無ければ受けず、次の行の `dialog::Confirm` が試される（§4.9 の表）。Checkbox は Enter を受けない（行 B2a）ので、既定のボタンが押される。Select の箱の Enter は `select::Open` が深いので勝つ
   - Esc の `dialog::Cancel` は文脈 `Dialog` の行で、Core の `popup::Dismiss` より深いので勝つ。ダイアログの中で開いたメニューや Select の一覧は、その一覧のスコープが一番上なので、`popup::Dismiss` が先にそれを閉じる（その一覧の内容の箱は文脈 `Dialog` を持たない）
-  - Win32 の `MessageBox` の Esc の規則（OK だけの時に Esc が何を返すか）は、スパイク S3 で読む。上の「ボタンが 1 つなら押す」と食い違えば、オーナーに問う
+   - Win32 の `MessageBox` は、取り消しのボタンが無い時、`MB_OK` なら Esc で `IDOK` を返し、ほかの組では Esc を受けない（MicrosoftDocs/sdk-api のコミット `656e9656` の `nf-winuser-messagebox.md` 494 行目）。上のキーの表の `escape` の行（取り消しが無ければ、ボタンが 1 つの時だけそのボタンを呼び、2 つ以上なら何もしない）と同じである。GNOME の HIG も、ボタンが 1 つのダイアログは Esc でそのボタンと同じに閉じると書く（`dialogs.rst` 65 行目）（スパイク S3）
 - **最初のフォーカス（1 巡目の 7 で決定）:** 開いた時は、本文の中で最初にフォーカスできるノード、`IsDefault` のボタン、並びの最初のボタンの順に試す（WinUI、`ContentDialog_Partial.cpp` 2008〜2069 行目）。ただし壊す確認（`IsDestructive` のボタンを持つ並び）は、一番害の少ないボタン（`Cancel`、無ければ `Negative`、無ければ壊す印の無いボタン）に置く（APG、Grill の 11 巡目、Issue #918）。閉じた時に戻す先は §7.2 の `RestoreTo` である
   - 「本文」はボタンの並びの外の内容である。`ConfirmAsync`・`MessageAsync` の本文は文字だけで、フォーカスできるノードを持たないので、既定のボタンか取り消しのボタンに置かれる
 - **閉じ方（1 巡目の 11 で決定）:**
@@ -8890,13 +8890,15 @@ public readonly record struct DialogSurface(Element? Title, Element? Message, El
   | 面の余白 | 24 px | `contexts/constants.ts` 3 行目（`SURFACE_PADDING`） |
   | 題・本文・ボタンの間と、ボタンどうしの間 | 8 px | 同じ 4 行目（`DIALOG_GAP`） |
   | 面の角丸と影 | `borderRadiusXLarge`、`shadow64` | `useDialogSurfaceStyles.styles.ts` 32・46 行目 |
-  | 面の動き | `Scale`、`outScale` 0.85、入りは 250 ms（`durationGentle`）と `curveDecelerateMid`（`cubic-bezier(0,0,0,1)`）、出は 250 ms と `curveAccelerateMin`（`cubic-bezier(0.8,0,0.78,1)`） | `DialogSurfaceMotion.ts` 4〜10 行目、`react-motion/library/src/motions/motionTokens.ts` 9・20・22 行目 |
-  | 背景の動き | `FadeRelaxed`（250 ms） | `DialogBackdropMotion.ts`、`react-motion-components-preview/library/src/components/Fade/Fade.ts` 46 行目 |
-  | Drawer の大きさ | small 320 px、medium 592 px、large 940 px、full は窓全体 | `react-drawer/library/src/shared/useDrawerBaseStyles.styles.ts` 57〜66 行目 |
+  | 面の動き | `Scale`（大きさと一緒に不透明度も 0 から 1 へ、同じ時間と曲線で動かす）、`outScale` 0.85、入りは 250 ms（`durationGentle`）と `curveDecelerateMid`（`cubic-bezier(0,0,0,1)`）、出は 250 ms と `curveAccelerateMin`（`cubic-bezier(0.8,0,0.78,1)`） | `DialogSurfaceMotion.ts` 4〜10 行目、`react-motion-components-preview/library/src/components/Scale/Scale.ts` 29・44〜47 行目、`react-motion/library/src/motions/motionTokens.ts` 9・20・22 行目 |
+  | 背景の動き | `FadeRelaxed`。入りも出も 250 ms（`durationGentle`）と `curveEasyEase`（`cubic-bezier(0.33,0,0.67,1)`） | `DialogBackdropMotion.ts`、`react-motion-components-preview/library/src/components/Fade/Fade.ts` 19〜24・46 行目、`motionTokens.ts` 25 行目 |
+  | 背景の色 | `colorBackgroundOverlay` | `useDialogSurfaceStyles.styles.ts` 65 行目 |
+  | Drawer の大きさ | small 320 px、medium 592 px、large 940 px、full は窓全体。どの大きさも窓を上限にする（`maxWidth` 100vw、`maxHeight` 100vh） | `react-drawer/library/src/shared/useDrawerBaseStyles.styles.ts` 22・24・57〜66 行目 |
+  | Drawer の動き | 時間は大きさごとに small 250 ms、medium 300 ms、large 400 ms、full 500 ms。面は位置の移動・不透明度・影を、入りは `curveDecelerateMid`、出は `curveAccelerateMin` で動かす。背景は `curveLinear` | `react-drawer/library/src/shared/drawerMotions.ts` 14〜19・85〜129 行目 |
 
   - 最小の大きさは持たない（Fluent v9 も持たない）。WinUI の `ContentDialog` の最小 320×184・最大 548×756（`ContentDialog_themeresources.xaml` 12〜15 行目）は採らない（`docs/design-decisions.md`）
   - 窓との余白の既定は、面の余白と同じ 24 px にする
-  - 背景の色、Flyout とホバーカードの面の値、ボタンの並びでの `Fluent.Button` の見た目の種類（既定のボタンは `Primary`、壊す印のボタンの色）は、Fluent v9 の `react-dialog` と `react-popover` の styles を設計の後の実装の 6 つ目の前に読んで、ここに表で足す（スパイク S4）
+  - Flyout とホバーカードの面の値と、ボタンの並びでの `Fluent.Button` の見た目の種類（既定のボタンは `Primary`、壊す印のボタンの色）は、Fluent v9 の `react-popover` と `react-dialog` の styles を、実装の 6 つ目の前に読んで、ここに表で足す。表の値は、どれも Fluent v9 のコミット `1f59fc2` で読んだ（スパイク S4）
   - `await` の API の Fluent の面は、題を `DialogTitle`、本文を `DialogDescription` で包む
 - **見た目の口:** Primitives の部品は見た目を持たない（§13.1）。アプリが見た目を渡す所は、`Dialog`・`Flyout`・`Drawer`・`HoverCard`・`Popconfirm` の `content`（返した要素がそのまま面になる）、`DialogButtonsOptions.Button`、`DialogPresenter` の 2 つのメソッドである。テーマの無いアプリの `await` の API は、`DialogPresenter.Current` の既定値（見た目の無い presenter。題・本文・中身・並びを縦に並べるだけの箱）で出る
 - **options の record の `ToString`:** 上の options の record と `DialogButton<T>`・`DialogButtonLook`・`DialogSurface`・`AboutInfo`・`LicenseEntry`・`DialogRequest<T>` は、§0.1「record の文字」の形の `ToString` を書く（行 TH3）
@@ -8911,9 +8913,9 @@ public readonly record struct DialogSurface(Element? Title, Element? Message, El
   6. NativeAOT の実行ファイルの増分（この組を使う sample の前後。ILC の map で）
 - **残っていること（実装の前に読んで確かめる。結果は Issue #1065 の「Result」に書く）:**
   - S1: 窓の中の Dialog と AlertDialog（`Modal`、labelled-by・described-by）を開いた時に、Narrator と NVDA が名前と説明を読むか（AccessKit 0.35.1 の UIA の Window のパターンと IsModal）。読まなければ、開いた時にライブリージョンで知らせる形をオーナーに問う
-  - S2: Windows・Apple・GNOME・KDE の指針のボタンの順を読み、上の Qt の表と食い違わないかを確かめる。Qt が GNOME のデスクトップで GNOME の順を選ぶ所も読む
-  - S3: Win32 の `MessageBox` の Esc の規則を Microsoft Learn で読み、上の「キー」の Esc の行と比べる
-  - S4: Fluent v9 の `react-dialog` と `react-popover` の styles（背景の色、Flyout の面、ボタンの並びの見た目）を読み、上の「テーマ」の表に足す
+  - S2: Windows・Apple・GNOME・KDE の指針のボタンの順を読み、上の Qt の表と食い違わないかを確かめる。Qt の表の読み方と、Qt が Linux でどの順を選ぶかは読んだ（上の「順」と `Platform` の項）
+  - S3（済み）: Win32 の `MessageBox` の Esc の規則は、上の「キー」の Esc の行と同じだった（上の「閉じ方」の `MessageBox` の項）
+  - S4（済み）: Fluent v9 の `react-dialog` と `react-drawer` の styles と動きを読み、上の「テーマ」の表に背景の色と動き、面の不透明度、Drawer の上限と動きを足した
   - S5: 行 B1 の実装の 5 つ目（`Fluent.Button`）が入った後に、ボタンの並びの golden を明・暗・ハイコントラストで撮れるかを確かめる
 - **確かめ方:**
   - `XylemUI.Primitives.Tests`: キーの表の各行（フォーカスしたボタンの Enter が既定のボタンでなく自分を押すこと、`OnSubmit` の無い 1 行の欄の Enter が既定を押すこと、複数行の欄の Enter が改行を入れること、Esc の 3 つの場合）、OS ごとの順の 5 つ（`DialogButtonOrder` の上書きで）、最初のフォーカスの 4 つの場合、`await` の値（押したボタン、Esc、背景、持ち主の Scope の破棄、`CancellationToken`）、重ねたダイアログの Esc、Flyout の 2 つの形のフォーカスと閉じ方の表の各行、ホバーカードの時間（`TestTime`）、`PromptAsync` の検証、a11y の木（役、`Modal`、labelled-by・described-by、題の無い時の名前）
