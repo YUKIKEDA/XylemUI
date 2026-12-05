@@ -27,14 +27,10 @@ public static partial class Primitive
         ArgumentNullException.ThrowIfNull(onClick);
         Element button = Box(content).Focusable().OnClick(onClick);
         button.Tree!.SetPartAccessibility(button.Node, Roles.Button);
-        var keys = new ButtonKeys(button.Tree!, button.Node);
 
         // An access text in the content clicks the button (design §13.1, "The window's access keys").
         RegisterHost(button.Tree!, button.Node, ButtonHost.Instance);
-        return button
-            .On(KeyEventKind.Down, EventPhase.Bubble, keys.Down)
-            .On(KeyEventKind.Up, EventPhase.Bubble, keys.Up)
-            .On(FocusEventKind.FocusOut, EventPhase.Bubble, keys.FocusOut);
+        return WithButtonKeys(button, acceptsEnter: true);
     }
 
     /// <summary>
@@ -65,9 +61,21 @@ public static partial class Primitive
         return point;
     }
 
+    // Adds a button's keys to a node: Space, and Enter when the part takes it (a check box and a radio do not, design §13.1, "The
+    // selection group").
+    private static Element WithButtonKeys(Element element, bool acceptsEnter)
+    {
+        var keys = new ButtonKeys(element.Tree!, element.Node, acceptsEnter);
+        return element
+            .On(KeyEventKind.Down, EventPhase.Bubble, keys.Down)
+            .On(KeyEventKind.Up, EventPhase.Bubble, keys.Up)
+            .On(FocusEventKind.FocusOut, EventPhase.Bubble, keys.FocusOut);
+    }
+
     // The keys of one button, as Avalonia's Button takes them (Button.cs lines 307 to 344 and 465 to 469): its own bubble handlers,
-    // for the keys with no modifier that the button itself is the target of (a focused descendant keeps its own keys).
-    private sealed class ButtonKeys(UiTree tree, NodeHandle node)
+    // for the keys with no modifier that the button itself is the target of (a focused descendant keeps its own keys). A part that
+    // does not take Enter leaves it to its ancestors (a form's default button).
+    private sealed class ButtonKeys(UiTree tree, NodeHandle node, bool acceptsEnter)
     {
         private bool _spaceDown;
 
@@ -78,7 +86,7 @@ public static partial class Primitive
                 return;
             }
 
-            if (e.Key == Key.Enter)
+            if (e.Key == Key.Enter && acceptsEnter)
             {
                 e.StopPropagation();
                 e.Input.ClickFromKey(node, e.Timestamp);
@@ -198,4 +206,50 @@ internal static class Roles
     /// Gets the information of a dialog's content.
     /// </summary>
     public static AccessibilityInfo Dialog { get; } = new() { Role = SemanticsRole.Dialog };
+
+    /// <summary>
+    /// Gets the information of a check box that is not checked, which its role writes unchecked.
+    /// </summary>
+    public static AccessibilityInfo CheckBox { get; } = new() { Role = SemanticsRole.CheckBox };
+
+    /// <summary>
+    /// Gets the information of a checked check box.
+    /// </summary>
+    public static AccessibilityInfo CheckedCheckBox { get; } = new() { Role = SemanticsRole.CheckBox, States = SemanticsStates.Checked };
+
+    /// <summary>
+    /// Gets the information of a check box whose value is mixed.
+    /// </summary>
+    public static AccessibilityInfo MixedCheckBox { get; } = new() { Role = SemanticsRole.CheckBox, States = SemanticsStates.Mixed };
+
+    /// <summary>
+    /// Gets the information of a radio button that is not chosen, which its role writes unchecked.
+    /// </summary>
+    public static AccessibilityInfo RadioButton { get; } = new() { Role = SemanticsRole.RadioButton };
+
+    /// <summary>
+    /// Gets the information of the chosen radio button.
+    /// </summary>
+    public static AccessibilityInfo CheckedRadioButton { get; } = new() { Role = SemanticsRole.RadioButton, States = SemanticsStates.Checked };
+
+    /// <summary>
+    /// Returns the information of a radio group whose items lie in an orientation.
+    /// </summary>
+    /// <param name="orientation">The orientation; <see cref="SemanticsOrientation.None"/> writes none.</param>
+    /// <returns>The information, made once for each orientation.</returns>
+    public static AccessibilityInfo RadioGroup(SemanticsOrientation orientation) =>
+        orientation switch
+        {
+            SemanticsOrientation.Horizontal => HorizontalRadioGroup,
+            SemanticsOrientation.Vertical => VerticalRadioGroup,
+            _ => PlainRadioGroup,
+        };
+
+    private static AccessibilityInfo PlainRadioGroup { get; } = new() { Role = SemanticsRole.RadioGroup };
+
+    private static AccessibilityInfo HorizontalRadioGroup { get; } =
+        new() { Role = SemanticsRole.RadioGroup, Orientation = SemanticsOrientation.Horizontal };
+
+    private static AccessibilityInfo VerticalRadioGroup { get; } =
+        new() { Role = SemanticsRole.RadioGroup, Orientation = SemanticsOrientation.Vertical };
 }

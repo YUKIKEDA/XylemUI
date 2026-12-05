@@ -169,7 +169,7 @@ public static partial class Primitive
     {
         if (Scope.CurrentRef.IsNone)
         {
-            throw new InvalidOperationException($"{name} is made inside a scope, which owns its popup; there is no current scope.");
+            throw new InvalidOperationException($"{name} is made inside a scope, which owns its handlers and effects; there is no current scope.");
         }
     }
 

@@ -49,6 +49,11 @@ public static class PrimitiveKeyBindings
     public const string MenuBarContext = "MenuBar";
 
     /// <summary>
+    /// The context of a radio group's node.
+    /// </summary>
+    public const string RadioGroupContext = "RadioGroup";
+
+    /// <summary>
     /// Adds the default rows of the parts.
     /// </summary>
     /// <param name="keymap">The keymap.</param>
@@ -91,6 +96,21 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("enter", new MenuBarActions.Open(), MenuBarContext);
         _ = keymap.Bind("space", new MenuBarActions.Open(), MenuBarContext);
         _ = keymap.Bind("up", new MenuBarActions.Open { Last = true }, MenuBarContext);
+        AddRadioGroup(keymap);
+    }
+
+    // The rows of a radio group (design §13.1, "The selection group", "Keys"): the arrows choose, and with Control only move the focus.
+    private static void AddRadioGroup(Keymap keymap)
+    {
+        const string Group = RadioGroupContext;
+        _ = keymap.Bind("left", new RadioGroupActions.SelectPrevious(), Group);
+        _ = keymap.Bind("up", new RadioGroupActions.SelectPrevious(), Group);
+        _ = keymap.Bind("right", new RadioGroupActions.SelectNext(), Group);
+        _ = keymap.Bind("down", new RadioGroupActions.SelectNext(), Group);
+        _ = keymap.Bind("ctrl-left", new RadioGroupActions.FocusPrevious(), Group);
+        _ = keymap.Bind("ctrl-up", new RadioGroupActions.FocusPrevious(), Group);
+        _ = keymap.Bind("ctrl-right", new RadioGroupActions.FocusNext(), Group);
+        _ = keymap.Bind("ctrl-down", new RadioGroupActions.FocusNext(), Group);
     }
 
     // The rows of design §7's table for the text field (design §4.9, the table of the field's keys).
