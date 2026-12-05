@@ -102,6 +102,19 @@ public static unsafe class Win32MessageLoop
     internal static Action? IterationHook { get; set; }
 
     /// <summary>
+    /// Gets a value indicating whether the loop's last wait ended because the message queue had input, and not on the frame
+    /// clock or a timeout. Read by tests from <see cref="IterationHook"/>: the system wakes the queue for work that
+    /// <c>PeekMessageW</c> does inside itself and returns no message for (<c>ShowWindowAsync</c> from another thread), so a
+    /// wake with no message is the system's when this is set, and the loop's own when it is not (Issue #126).
+    /// </summary>
+    internal static bool LastWaitEndedOnInput { get; private set; }
+
+    /// <summary>
+    /// Gets the window that <see cref="Wake"/> posts to; zero before the first <see cref="Run"/>. Tests tell a wake by it.
+    /// </summary>
+    internal static nint WakeWindow => Volatile.Read(ref _wakeWindow);
+
+    /// <summary>
     /// Dispatches messages and frame callbacks until <see cref="Quit"/> is called.
     /// </summary>
     /// <returns>The exit code passed to <see cref="Quit"/>.</returns>
@@ -177,6 +190,7 @@ public static unsafe class Win32MessageLoop
             }
 
             // WAIT_OBJECT_0 + handleCount means input is available; the next iteration handles it.
+            LastWaitEndedOnInput = result == WAIT.WAIT_OBJECT_0 + handleCount;
         }
     }
 
