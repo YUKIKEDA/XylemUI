@@ -207,6 +207,43 @@ public sealed partial class MessagesGeneratorTests
     }
 
     /// <summary>
+    /// The template takes its step in the app's search too: a declared locale that the template of a script fits takes the template,
+    /// which adds nothing, not the locale of its language at the next step.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The library Demo.Lib with LibStrings of sr_Latn (the template), sr, and ja.
+    ///
+    /// Steps:
+    /// - Run the generator on an app with <c>[assembly: MessageLocales("sr-Latn-RS", "ja")]</c>.
+    ///
+    /// Expected:
+    /// - No diagnostic. The initializer adds only ja: sr-Latn-RS takes the template sr-Latn at the step of its script, so sr is not
+    ///   added.
+    /// </remarks>
+    [Fact]
+    public void App_TakesTheTemplateAtItsStep()
+    {
+        Result library = Run(
+            "Demo.Lib",
+            OutputKind.DynamicallyLinkedLibrary,
+            "[assembly: XylemUI.Messages(\"LibStrings\", Template = \"sr_Latn\", Directory = \"l10n\")]",
+            LibraryProject,
+            "Lib",
+            [("lib_sr_Latn.arb", Text("sr_Latn", "Biblioteka")), ("lib_sr.arb", Text("sr", "Библиотека")), ("lib_ja.arb", Text("ja", "ライブラリ"))],
+            []
+        );
+        Assert.Empty(library.GeneratorDiagnostics);
+        Assert.Empty(library.CompilerErrors);
+
+        Result app = App("[assembly: XylemUI.MessageLocales(\"sr-Latn-RS\", \"ja\")]", [], library);
+
+        Assert.Empty(app.GeneratorDiagnostics);
+        Assert.Empty(app.CompilerErrors);
+        Assert.Equal(["global::XylemUI.Generated.Demo_LibMessageBundles.Lib_LibStrings_Ja();"], Added(app));
+    }
+
+    /// <summary>
     /// An app with no dictionary of its own adds the locales its <c>[assembly: MessageLocales]</c> declares; with neither, it gets no
     /// file.
     /// </summary>
@@ -611,6 +648,32 @@ public sealed partial class MessagesGeneratorTests
         Assert.Empty(fit.GeneratorDiagnostics);
         Assert.Empty(fit.CompilerErrors);
         Assert.Contains("use24HourFormat", fit.Sources["Lib.LibStrings.Ja.g.cs"], StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Translations take the 24-hour setting when the base in the other assembly takes it, though neither the template nor any
+    /// translation reads it: the base's constructor, not the files read here, decides.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A library whose template writes a time with Hm and whose ko writes it with jm, so that its base takes the setting.
+    ///
+    /// Steps:
+    /// - Run the generator on translations to de that write the time with Hm; compile the result.
+    ///
+    /// Expected:
+    /// - No diagnostic and no compiler error; de's class takes the setting and passes it to its base.
+    /// </remarks>
+    [Fact]
+    public void Translations_OfABaseThatTakesTheHourSetting_TakeIt()
+    {
+        Result library = Library(("lib_en.arb", Timed("en", "Hm")), ("lib_ko.arb", Timed("ko", "jm")));
+
+        Result translations = Translations(library, ("../../Lib/l10n/lib_en.arb", Timed("en", "Hm")), ("tr_de.arb", Timed("de", "Hm")));
+
+        Assert.Empty(translations.GeneratorDiagnostics);
+        Assert.Empty(translations.CompilerErrors);
+        Assert.Contains("use24HourFormat", translations.Sources["Lib.LibStrings.De.g.cs"], StringComparison.Ordinal);
     }
 
     // An ARB file of the locale with only a title.
