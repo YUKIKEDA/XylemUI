@@ -23,7 +23,6 @@ internal static class KeyCharacters
     /// </summary>
     /// <param name="source">The new source; <see langword="null"/> for none.</param>
     /// <returns>The source it replaced; <see langword="null"/> for none.</returns>
-    [UiThreadOnly]
     public static Func<Key, Rune>? Use(Func<Key, Rune>? source)
     {
         Func<Key, Rune>? previous = _source;
