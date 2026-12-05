@@ -139,6 +139,12 @@ internal sealed partial class WindowFrames
     internal int Builds { get; private set; }
 
     /// <summary>
+    /// Gets a value indicating whether a display list is being built: a message the OS sends while the draw stage calls out (a
+    /// sent <c>WM_NCHITTEST</c>) finds the list half written (design §6.0.2, "どの表示リストか").
+    /// </summary>
+    internal bool IsBuilding { get; private set; }
+
+    /// <summary>
     /// Gets the number of times the window's own display list was built: a frame where only a popup changed does not build it
     /// (design §7.3, "Display lists").
     /// </summary>
@@ -234,6 +240,13 @@ internal sealed partial class WindowFrames
         for (int round = 1; round <= MaxMaterializationRounds && _tree.Materialize(round); round++)
         {
             LayoutEngine.RunLayoutPass(_tree);
+        }
+
+        // The parts that place what they draw from the new boxes (a slider's thumbs, design §13.1) write it before the request is
+        // cleared, so that their paint updates of this frame ask for no frame after it.
+        if (layout)
+        {
+            _tree.TellWatchersAfterLayout();
         }
 
         // Cleared after the pass: the requests a pass puts back after an exception, or leaves at its cycle limit, ask for no frame
@@ -437,6 +450,7 @@ internal sealed partial class WindowFrames
         list.Reset(_scale);
         list.Build = ++Builds;
         _building = list;
+        IsBuilding = true;
         try
         {
             DrawNode(root, 0, 0, RootText, hitsOnly: false);
@@ -445,6 +459,7 @@ internal sealed partial class WindowFrames
         {
             _building = _list;
             _noHitDepth = 0;
+            IsBuilding = false;
         }
 
         list.ResolveGlyphs(_atlas);

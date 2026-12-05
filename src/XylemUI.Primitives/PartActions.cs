@@ -426,3 +426,193 @@ public static class RadioGroupActions
         internal override RadioGroupStep Step => RadioGroupStep.FocusNext;
     }
 }
+
+/// <summary>
+/// The actions of a drop-down button (design §13.1, "The button group", "Keys"; §7, "The default keys and actions").
+/// </summary>
+public static class DropDownButtonActions
+{
+    /// <summary>
+    /// Opens the button's popup and focuses its first node that takes the focus, or its last with <see cref="Last"/>; on a button
+    /// whose popup is open already, moves the focus there. The default of the down arrow, and of the up arrow with
+    /// <see cref="Last"/>, on a drop-down button.
+    /// </summary>
+    [Action("dropdown::Open")]
+    public sealed class Open : IAction
+    {
+        /// <summary>
+        /// Gets or sets a value indicating whether the popup's last node takes the focus, as the up arrow opens it; otherwise its
+        /// first.
+        /// </summary>
+        public bool Last { get; set; }
+    }
+}
+
+/// <summary>
+/// The actions of a split button and a toggle split button (design §13.1, "The button group", "Keys"; §7, "The default keys and
+/// actions").
+/// </summary>
+public static class SplitButtonActions
+{
+    /// <summary>
+    /// Opens the button's popup and focuses its first node that takes the focus; on a button whose popup is open already, moves the
+    /// focus there. The default of F4, Alt and the down arrow, and the down arrow on a split button.
+    /// </summary>
+    [Action("splitbutton::Open")]
+    public sealed class Open : IAction;
+}
+
+/// <summary>
+/// An action of a segmented button (design §7, "The default keys and actions"): the base type of the part's actions, so that the
+/// part has one handler for them all.
+/// </summary>
+public abstract class SegmentedButtonAction : IAction
+{
+    /// <summary>
+    /// Initializes a new instance of the <see cref="SegmentedButtonAction"/> class.
+    /// </summary>
+    private protected SegmentedButtonAction() { }
+
+    /// <summary>
+    /// Gets a value indicating whether the action moves to the segment after; otherwise to the one before.
+    /// </summary>
+    internal abstract bool Forward { get; }
+}
+
+/// <summary>
+/// The actions of a segmented button (design §13.1, "The button group", "Keys"; §7, "The default keys and actions"). The segmented
+/// button whose segment has the focus handles them. The segments go in the order of the list, past those that cannot take the focus,
+/// and round the ends; where one segment is chosen at a time, the segment moved to is chosen.
+/// </summary>
+public static class SegmentedButtonActions
+{
+    /// <summary>
+    /// Moves the focus to the segment before, and chooses it where one segment is chosen at a time; the default of the left and the
+    /// up arrow in a segmented button.
+    /// </summary>
+    [Action("segmented::Previous")]
+    public sealed class Previous : SegmentedButtonAction
+    {
+        /// <inheritdoc/>
+        internal override bool Forward => false;
+    }
+
+    /// <summary>
+    /// Moves the focus to the segment after, and chooses it where one segment is chosen at a time; the default of the right and the
+    /// down arrow in a segmented button.
+    /// </summary>
+    [Action("segmented::Next")]
+    public sealed class Next : SegmentedButtonAction
+    {
+        /// <inheritdoc/>
+        internal override bool Forward => true;
+    }
+}
+
+/// <summary>
+/// An action of a slider's thumb (design §7, "The default keys and actions"): the base type of the part's actions, so that the part
+/// has one handler for them all.
+/// </summary>
+public abstract class SliderAction : IAction
+{
+    /// <summary>
+    /// Initializes a new instance of the <see cref="SliderAction"/> class.
+    /// </summary>
+    private protected SliderAction() { }
+
+    /// <summary>
+    /// Gets what the part does.
+    /// </summary>
+    internal abstract SliderStep Step { get; }
+}
+
+/// <summary>
+/// What a <see cref="SliderAction"/> does.
+/// </summary>
+internal enum SliderStep
+{
+    /// <summary>Moves the value up by a step, down when the slider's direction is reversed.</summary>
+    Increase,
+
+    /// <summary>Moves the value down by a step, up when the slider's direction is reversed.</summary>
+    Decrease,
+
+    /// <summary>Moves the value up by a large step.</summary>
+    IncreaseLarge,
+
+    /// <summary>Moves the value down by a large step.</summary>
+    DecreaseLarge,
+
+    /// <summary>Sets the smallest value the thumb can take.</summary>
+    ToMinimum,
+
+    /// <summary>Sets the largest value the thumb can take.</summary>
+    ToMaximum,
+}
+
+/// <summary>
+/// The actions of a slider's thumb (design §13.1, "The selection group", "Keys"; §7, "The default keys and actions"). The slider
+/// whose thumb has the focus handles them; each change that moves the value ends a change.
+/// </summary>
+public static class SliderActions
+{
+    /// <summary>
+    /// Moves the value up by a step, or down when the slider's direction is reversed; the default of the right and the up arrow.
+    /// </summary>
+    [Action("slider::Increase")]
+    public sealed class Increase : SliderAction
+    {
+        /// <inheritdoc/>
+        internal override SliderStep Step => SliderStep.Increase;
+    }
+
+    /// <summary>
+    /// Moves the value down by a step, or up when the slider's direction is reversed; the default of the left and the down arrow.
+    /// </summary>
+    [Action("slider::Decrease")]
+    public sealed class Decrease : SliderAction
+    {
+        /// <inheritdoc/>
+        internal override SliderStep Step => SliderStep.Decrease;
+    }
+
+    /// <summary>
+    /// Moves the value up by a large step; the default of Page Up.
+    /// </summary>
+    [Action("slider::IncreaseLarge")]
+    public sealed class IncreaseLarge : SliderAction
+    {
+        /// <inheritdoc/>
+        internal override SliderStep Step => SliderStep.IncreaseLarge;
+    }
+
+    /// <summary>
+    /// Moves the value down by a large step; the default of Page Down.
+    /// </summary>
+    [Action("slider::DecreaseLarge")]
+    public sealed class DecreaseLarge : SliderAction
+    {
+        /// <inheritdoc/>
+        internal override SliderStep Step => SliderStep.DecreaseLarge;
+    }
+
+    /// <summary>
+    /// Sets the smallest value the thumb can take (a range slider's end thumb: the start's value); the default of Home.
+    /// </summary>
+    [Action("slider::ToMinimum")]
+    public sealed class ToMinimum : SliderAction
+    {
+        /// <inheritdoc/>
+        internal override SliderStep Step => SliderStep.ToMinimum;
+    }
+
+    /// <summary>
+    /// Sets the largest value the thumb can take (a range slider's start thumb: the end's value); the default of End.
+    /// </summary>
+    [Action("slider::ToMaximum")]
+    public sealed class ToMaximum : SliderAction
+    {
+        /// <inheritdoc/>
+        internal override SliderStep Step => SliderStep.ToMaximum;
+    }
+}

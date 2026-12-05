@@ -107,9 +107,9 @@ internal sealed class TestHost(bool useWarp, Func<IRenderTarget, IRenderTarget>?
 
     public IGlyphRasterizer CreateRasterizer() => new DirectWriteGlyphRasterizer();
 
-    public IPlatformWindow OpenWindow(WindowCore core, string title, float width, float height)
+    public IPlatformWindow OpenWindow(WindowCore core, string title, float width, float height, TitleBarKind titleBar)
     {
-        Window = new Win32PlatformWindow(core, _settings, title, width, height, useWarp, wrapTarget: wrapTarget);
+        Window = new Win32PlatformWindow(core, _settings, title, width, height, useWarp, wrapTarget: wrapTarget, titleBar: titleBar);
         Window.Window.MessageHook = messageHook;
         return WrapWindow is null ? Window : WrapWindow(Window);
     }

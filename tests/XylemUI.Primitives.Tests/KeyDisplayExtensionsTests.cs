@@ -140,18 +140,19 @@ public sealed class KeyDisplayExtensionsTests
 
     /// <summary>
     /// The number pad's digits and operators are named keys (design §7, "名前"): each is written with its name from the English
-    /// strings, Flutter's "Num" names, and not as the character it types, which is the same as the top row's.
+    /// strings, Flutter's "Num" names, and not as the character it types, which is the same as the top row's. The number pad's
+    /// separator has no name (design §7, "名前の無いキー") and types no character in the US layout, so it keeps its English name.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A headless app alive, which gives the US layout's characters ('1' for <see cref="Key.NumPad1"/>, '*' for
-    ///   <see cref="Key.Multiply"/>).
+    /// - A headless app alive, which gives the US layout's characters.
     ///
     /// Steps:
-    /// - Write a step of each of the ten digits and five operators of the number pad, and of <see cref="Key.NumPad1"/> with Ctrl.
+    /// - Write a step of each of the ten digits and five operators of the number pad, of <see cref="Key.NumPad1"/> with Ctrl, and
+    ///   of <see cref="Key.Separator"/>.
     ///
     /// Expected:
-    /// - "Num 0" to "Num 9", "Num +", "Num -", "Num *", "Num /", "Num .", and "Ctrl+Num 1".
+    /// - "Num 0" to "Num 9", "Num +", "Num -", "Num *", "Num /", "Num .", "Ctrl+Num 1", and "Separator".
     /// </remarks>
     /// <param name="key">The key.</param>
     /// <param name="modifiers">The modifiers held with it.</param>
@@ -174,6 +175,7 @@ public sealed class KeyDisplayExtensionsTests
     [InlineData(Key.Divide, KeyModifiers.None, "Num /")]
     [InlineData(Key.Decimal, KeyModifiers.None, "Num .")]
     [InlineData(Key.NumPad1, KeyModifiers.Control, "Ctrl+Num 1")]
+    [InlineData(Key.Separator, KeyModifiers.None, "Separator")]
     public async Task ToDisplayString_OfANumberPadKey_IsItsName(Key key, KeyModifiers modifiers, string display)
     {
         PrimitiveStrings strings = null!;

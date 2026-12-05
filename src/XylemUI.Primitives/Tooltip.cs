@@ -76,13 +76,16 @@ public static partial class Primitive
         UiTree tree = anchor.TreeOrThrow();
         RequireScope(nameof(Tooltip));
         var tooltip = new TooltipState(tree, anchor.Node, content, options ?? new TooltipOptions());
+
+        // The handlers only watch the anchor: a title's text with a tooltip in a title bar the tree draws still moves the window
+        // (design §6.0.2, "Tooltip", decided in PR #1012's question 4).
         return anchor
-            .On(PointerEventKind.Enter, EventPhase.Bubble, tooltip.AnchorEnter)
-            .On(PointerEventKind.Leave, EventPhase.Bubble, tooltip.AnchorLeave)
-            .On(PointerEventKind.Move, EventPhase.Bubble, tooltip.AnchorMove)
-            .On(PointerEventKind.Down, EventPhase.Bubble, tooltip.Down)
-            .On(PointerEventKind.Up, EventPhase.Bubble, tooltip.Up)
-            .On(PointerEventKind.Wheel, EventPhase.Bubble, tooltip.Wheel);
+            .OnPassive(PointerEventKind.Enter, EventPhase.Bubble, tooltip.AnchorEnter)
+            .OnPassive(PointerEventKind.Leave, EventPhase.Bubble, tooltip.AnchorLeave)
+            .OnPassive(PointerEventKind.Move, EventPhase.Bubble, tooltip.AnchorMove)
+            .OnPassive(PointerEventKind.Down, EventPhase.Bubble, tooltip.Down)
+            .OnPassive(PointerEventKind.Up, EventPhase.Bubble, tooltip.Up)
+            .OnPassive(PointerEventKind.Wheel, EventPhase.Bubble, tooltip.Wheel);
     }
 
     // Hides the tooltip shown for a node, if one is (a hold button pressed by Space, design §13.1, "The tooltip's mechanism").

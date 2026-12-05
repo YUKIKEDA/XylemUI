@@ -172,6 +172,10 @@ internal sealed partial class UiTree
     // read theirs, so they are kept apart from UiNode, as the scroll states.
     private readonly Dictionary<NodeHandle, Signal<bool>> _focusSignals = [];
     private readonly Dictionary<NodeHandle, IVirtualHost> _virtualHosts = [];
+
+    // The parts that watch their node's layout and disabled state (a slider, design §13.1): few nodes have one. In an object of
+    // their own, as the accessibility tables below (docs/benchmarks/b2a-slider.md).
+    private readonly NodeWatchers _watchers = new();
     private readonly Dictionary<NodeHandle, bool> _keepAlive = [];
     private readonly List<NodeHandle> _hostsToRun = [];
 
@@ -344,6 +348,26 @@ internal sealed partial class UiTree
         _a11y.Values[node] = value;
         MarkAccessibilitySelf(node);
     }
+
+    /// <summary>
+    /// Sets what gives a node's value in a range to assistive technology when no information gives one (a slider's thumb); the tree
+    /// reads it when it makes the node again. Freeing the node takes it away.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="range">What gives the range.</param>
+    internal void SetAccessibilityRange(NodeHandle node, IAccessibilityRange range)
+    {
+        _a11y.Ranges[node] = range;
+        MarkAccessibilitySelf(node);
+    }
+
+    /// <summary>
+    /// Returns what gives a node's value in a range (<see cref="SetAccessibilityRange"/>), or <see langword="null"/> for none.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <returns>What gives the range.</returns>
+    internal IAccessibilityRange? AccessibilityRangeOf(NodeHandle node) =>
+        _a11y.Ranges.Count > 0 && _a11y.Ranges.TryGetValue(node, out IAccessibilityRange? range) ? range : null;
 
     /// <summary>
     /// Returns a node's value from its signal (<see cref="SetAccessibilityValue"/>), or <see langword="null"/> for none.
@@ -726,6 +750,18 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
+    /// Tells the watchers of nodes that the layout pass ran (<see cref="INodeWatcher.AfterLayout"/>), before the frame's request is
+    /// cleared: a transform one writes from its node's new box is a paint update of this frame, which asks for no other frame.
+    /// </summary>
+    internal void TellWatchersAfterLayout()
+    {
+        if (_watchers.Map.Count > 0)
+        {
+            _watchers.Run(static watcher => watcher.AfterLayout());
+        }
+    }
+
+    /// <summary>
     /// Writes the range the last layout gave each node with a scroll state, in one batch, after the layout pass and before the
     /// draw stage (design §3.4.1): its largest position and its viewport, and its position kept in the range.
     /// </summary>
@@ -942,6 +978,23 @@ internal sealed partial class UiTree
         {
             _virtualHosts[node] = host;
         }
+    }
+
+    /// <summary>
+    /// Makes a part the watcher of its node (<see cref="INodeWatcher"/>). A node has one watcher at most; freeing the node ends it.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="watcher">The watcher.</param>
+    /// <exception cref="InvalidOperationException">The node has another watcher.</exception>
+    internal void SetNodeWatcher(NodeHandle node, INodeWatcher watcher)
+    {
+        _ = Nodes.GetRef(node);
+        if (_watchers.Map.TryGetValue(node, out INodeWatcher? other) && other != watcher)
+        {
+            throw new InvalidOperationException("A node has one watcher at most.");
+        }
+
+        _watchers.Map[node] = watcher;
     }
 
     /// <summary>
@@ -1433,6 +1486,9 @@ internal sealed partial class UiTree
         {
             visual.Transform = transform;
             Invalidation.Invalidate(this, node, ChangeKind.Color);
+
+            // The node's box and its subtree's move for assistive technology too, as a layout that moves the node marks it.
+            MarkAccessibility(node);
         }
     }
 
@@ -1540,10 +1596,12 @@ internal sealed partial class UiTree
     /// <param name="kind">The kind of event.</param>
     /// <param name="phase">The phase of a routed event.</param>
     /// <param name="handler">The handler.</param>
-    public void AddPointerHandler(NodeHandle node, PointerEventKind kind, EventPhase phase, PointerHandler handler)
+    /// <param name="passive">Whether the handler leaves the node out of the nodes a press belongs to, for the walk of the window's
+    /// control areas (<see cref="NodeInput.TakesPress"/>, design §6.0.2).</param>
+    public void AddPointerHandler(NodeHandle node, PointerEventKind kind, EventPhase phase, PointerHandler handler, bool passive = false)
     {
         ArgumentNullException.ThrowIfNull(handler);
-        InputOf(node).Add(new HandlerEntry(kind, phase, handler, Scope.CurrentRef));
+        InputOf(node).Add(new HandlerEntry(kind, phase, handler, Scope.CurrentRef, passive));
         Invalidation.Invalidate(this, node, ChangeKind.Color);
 
         // A click handler makes the node clickable to assistive technology (design §4.4.1).
@@ -1593,6 +1651,29 @@ internal sealed partial class UiTree
         if (input.Cursor != cursor)
         {
             input.Cursor = cursor;
+            Invalidation.Invalidate(this, node, ChangeKind.Color);
+        }
+    }
+
+    /// <summary>
+    /// Sets what a node stands for to the OS in a window drawn without the OS's title bar (design §6.0.2, "領域の印"); equal to the
+    /// mark there, nothing changes. Another marks the node to be drawn again, since a marked node writes a hit region.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="area">The mark.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="area"/> is not one of the values of
+    /// <see cref="WindowControlArea"/>.</exception>
+    public void SetWindowControlArea(NodeHandle node, WindowControlArea area)
+    {
+        if (area is < WindowControlArea.Drag or > WindowControlArea.Close)
+        {
+            ThrowHelper.ThrowNotAWindowControlArea(area);
+        }
+
+        NodeInput input = InputOf(node);
+        if (input.WindowControl != area)
+        {
+            input.WindowControl = area;
             Invalidation.Invalidate(this, node, ChangeKind.Color);
         }
     }
@@ -2055,6 +2136,12 @@ internal sealed partial class UiTree
         if (disabled)
         {
             Focus.LoseIfDisabled(node);
+        }
+
+        // After the subtree's states are written: a watcher reads its own node's (a slider ends its drag, design §13.1).
+        if (_watchers.Map.Count > 0)
+        {
+            _watchers.Run(static watcher => watcher.DisabledChanged());
         }
 
         // A node that keeps the focus while disabled takes no text then, and takes it again when enabled (TextInputClientOf).
@@ -2968,6 +3055,16 @@ internal sealed partial class UiTree
             _ = _a11y.Values.Remove(node);
         }
 
+        if (_a11y.Ranges.Count > 0)
+        {
+            _ = _a11y.Ranges.Remove(node);
+        }
+
+        if (_watchers.Map.Count > 0)
+        {
+            _ = _watchers.Map.Remove(node);
+        }
+
         if (_a11y.Setters.Count > 0)
         {
             _ = _a11y.Setters.Remove(node);
@@ -3115,6 +3212,38 @@ internal sealed partial class UiTree
         }
     }
 
+    // The watchers of the nodes, and the lists they are read into before they run.
+    private sealed class NodeWatchers
+    {
+        private readonly Stack<List<INodeWatcher>> _lists = new();
+
+        public Dictionary<NodeHandle, INodeWatcher> Map { get; } = [];
+
+        // Runs each watcher from a list of its own: a watcher may change the tree and the watchers (a slider ends its drag and the
+        // app's ChangeEnd disables another node, which runs the watchers again inside), and the lists come back for the next run.
+        public void Run(Action<INodeWatcher> action)
+        {
+            List<INodeWatcher> list = _lists.Count > 0 ? _lists.Pop() : [];
+            try
+            {
+                foreach (KeyValuePair<NodeHandle, INodeWatcher> pair in Map)
+                {
+                    list.Add(pair.Value);
+                }
+
+                foreach (INodeWatcher watcher in list)
+                {
+                    action(watcher);
+                }
+            }
+            finally
+            {
+                list.Clear();
+                _lists.Push(list);
+            }
+        }
+    }
+
     private sealed class AccessibilityTables
     {
         // The app's information of the nodes that have one.
@@ -3130,6 +3259,9 @@ internal sealed partial class UiTree
 
         // The signals of the nodes' values (a text field's text).
         public Dictionary<NodeHandle, Signal<string>> Values { get; } = [];
+
+        // What gives the nodes' values in a range (a slider's thumbs).
+        public Dictionary<NodeHandle, IAccessibilityRange> Ranges { get; } = [];
 
         // The anchors of the popups, with the popup each opens.
         public Dictionary<NodeHandle, PopupBlock> Anchors { get; } = [];

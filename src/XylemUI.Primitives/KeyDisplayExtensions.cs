@@ -13,8 +13,9 @@ namespace XylemUI.Primitives;
 /// A key with a name (Enter, the arrows, Page Up, the number pad's digits and operators, …) takes it from the strings, so an
 /// override of the strings (design §4.11, "差し替え") changes it too. Letters, the digits of the top row, and the function keys
 /// are written as they are printed (<c>A</c>, <c>1</c>, <c>F5</c>), and a step written as a character (<c>ctrl-?</c>) as that
-/// character. Any other key is written as the character it types in the keyboard layout now, which the host reads from the OS when the text is composed; a key that types none keeps its
-/// English name (<see cref="Key"/>'s name), as Flutter falls back to a key's English label (design §7, "名前の無いキー").
+/// character. Any other key is written as the character it types in the keyboard layout now, which the host reads from the OS
+/// when the text is composed; a key that types none keeps its English name (<see cref="Key"/>'s name), as Flutter falls back to
+/// a key's English label (design §7, "名前の無いキー").
 /// </remarks>
 public static class KeyDisplayExtensions
 {

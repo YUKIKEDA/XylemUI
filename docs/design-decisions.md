@@ -55,12 +55,12 @@ Decision:
   スケジューラはトポロジカル Depth の昇順。再評価のたびに Depth を 0 から再構築する。Computed は lazy（Effect 実行前に pull）。
   依存元（`Sources`）は `ReactiveNodeId`（Signal と Computation）。
   Depth は実行順序のヒント。正しさは Version と pull。
-  `MaxFlushIterations` は stabilization 回数の上限であり、循環検出ではない。超えたら debug・release とも診断用の例外をハンドラに渡して flush を打ち切る。
+  `MaxFlushIterations` は stabilization 回数の上限であり、循環検出ではない。超えたら debug・release とも診断用の例外を `ErrorReporting` に出どころ `Stabilization` で渡して flush を打ち切る（行 ER1 の前はハンドラ `ReactiveRuntime.UnhandledExceptionHandler`）。
   依存追跡はランタイム追跡。Signal の API は `Get()` / `Set()` のメソッド。
   依存辺は SolidJS 方式のスロット配列（両端に相手側の位置を持ち、末尾との入れ替えで O(1) 削除、配列は再利用）。
   再評価では前回と同じ順に同じ依存を読む間は辺を残し、食い違った位置から先だけ付け替える。
   `Set` は比較器で等しければ何もしない。強制通知の API は持たない。
-  Effect の例外はハンドラに渡して flush を続け、購読は止めない。Computed の例外は保持して `Get` で投げ直す。
+  Effect の例外はハンドラ（行 ER1 から `ErrorReporting`）に渡して flush を続け、購読は止めない。Computed の例外は保持して `Get` で投げ直す。
   辺は相手のオブジェクトの参照と、読んだときの `Version` を持つ。dirty な Computation は依存を順に最新にし、`Version` が変わったときだけ再実行する。Computed は結果が等しければ `Version` を進めない（S6a）。
   Effect の queue は深さ別のバケット。安定しなかったときに残った Effect は次の flush に回す。
   Computed は Scope に持たせない。最後の読み手が外れたら上流の `Observers` から自分を外し、`Sources` と版は残す。読み手のいない `Get` は全体の版で先に確かめる（S9）。
@@ -101,13 +101,47 @@ Rejected:
 
 ---
 
+## 未処理の例外（行 ER1）
+
+Decision（行 ER1 の Grill の 1 巡目、2026-12-05 にオーナーが決定。Issue #1069 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1069#issuecomment-7437730425 ）:
+  フレームワークが捕まえて続ける例外は、1 つの口 `ErrorReporting` に、例外と出どころと持ち主の名前を持つ `ErrorReport` で渡す。既定のハンドラは標準エラーと Trace に書き、最初の 1 件は全文、2 件目からは 1 行にする。報告の後も続け、デバッガが付いている時だけ止める。投げた Effect が書いた値は戻さない。組み立てで投げた所には誤りのノードを置く（デバッガが付いていれば例外の文を出す赤い箱、そうでなければ場所を取らない `Hidden` のノード。`Show` と `For` もそろえる）。Debug と Release の違いは `Debugger.IsAttached` で決め、アプリが上書きできる。テストは報告を集め、`TakeExceptions()` で取らなければ失敗にする。同じ出どころの同じ場所（ノード、ノードの無い出どころでは Effect・受け手・登録）が投げた同じ型の例外は 1 回だけ報告する（鍵は出どころ + 場所 + 型）。不変条件の違反は捕まえない（設計書 §2.2.2「未処理の例外の行き先」）。名前と形（`ErrorReporting`・`ErrorReport`・`ExceptionSource`、`DebugMode` 1 つ、`UiDispatcher.Drain()`）は、実装の問い E1〜E10 でオーナーが決定（Issue #1069 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1069#issuecomment-7438622558 ）。`ExceptionSource` の問い 1 の外の値（`Cleanup`・`Stabilization`・`Message`・`Dispatch`）、出どころごとの鍵と記録を消す時機、既定のハンドラの文、テストの失敗の形などの細部は、設計の提案で、オーナーの決定ではない（設計書 §2.2.2）。`Handler` に null を書くと `ArgumentNullException` を投げること、UI スレッドの外の例外を .NET の既定のままにすることは、実装の問い E11・E12 でオーナーが決定（Issue #1069 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1069#issuecomment-7439111707 ）。
+
+Reason:
+  行 ER1 の前は、口が 2 つあり、どちらも既定は Trace だけで、コンソールにもテストにも出なかった。行 B1 の実装の 5 つ目では、部品の Effect が Gap を書いた後に投げ、Padding と枠を書かないまま、どこにも知らせなかった。Flutter は 1 つの口でコンソールに書き、build の例外を `ErrorWidget` に置き換え、flutter_test は取らなかった例外でテストを失敗にする。
+
+Rejected:
+  - 口を 2 つのままにする（`ReactiveRuntime.UnhandledExceptionHandler` と `Win32MessageLoop.CallbackExceptionHandler`）（アプリが片方だけを替えると、もう片方の例外が見えない。Flutter の `FlutterError.onError` も、Avalonia 12.1.4 の `Dispatcher.UnhandledException`（`src/Avalonia.Base/Threading/Dispatcher.Exceptions.cs` 24 行目）も、口は 1 つ。行 ER1 の Grill の問い 1）
+  - 既定のハンドラを Trace だけにする（Trace の既定のリスナーは OutputDebugString に書くだけで、コンソールにもテストにも出ない。Flutter の `dumpErrorToConsole` は、どのモードでもコンソールに書く（`packages/flutter/lib/src/foundation/assertions.dart` 1012〜1043 行目）。問い 2）
+  - 既定で落とす（Avalonia の既定。ハンドラが無ければ捕まえない、`Dispatcher.Exceptions.cs` 66 行目。GPUI は確かめていない）（部品の Effect 1 つの例外で、アプリ全体が終わる。Flutter のアプリは build と layout の例外で落ちない。ここまでの §2.2.2・§2.4.1・§5.0・§7 の決まりとも食い違う。問い 2 と 3）
+  - デバッガが無くても `Debugger.Break` か `Debug.Fail` で止める（止める相手がいない。デバッガの無い `Debugger.Break` が .NET 10 と NativeAOT でどう動くか（プロセスが終わるか、JIT デバッガの窓が出るか）は確かめていない。問い 3 は「デバッガが付いている時だけ止める」で、`DebugMode` に true を書いても、デバッガの無いプロセスは止めない）
+  - 投げた Effect が書いた欄を前の値へ戻す（比べた先にこの形は無い。Solid v1.9.16 も、境界が無ければ投げ直すだけで戻さない、`packages/solid/src/reactive/signal.ts` 1763〜1776 行目。戻すには、例外の無い実行でも書き込みを記録することになり、フレームの経路の割り当てが増える。問い 4）
+  - `Show` の中身の例外を呼び出し元へ投げ、`For` の投げた行を空の `Hidden` の行にする（V3a の形、PR #369）（`Show` の例外は、木を作っている外側まで届いて窓の中身ごと作れなくなる。空の行は失敗を画面から隠す。Flutter は投げた所を `ErrorWidget` に置き換える（`packages/flutter/lib/src/widgets/framework.dart` 5838・5857 行目）。問い 5）
+  - 誤りを出す所を、アプリが置く境界（Solid の ErrorBoundary）だけにする（境界を置かないアプリでは、失敗が画面のどこにも出ない。境界はアプリが要るなら後から足せる。問い 5）
+  - Debug と Release の違いを、アプリが `#if DEBUG` で設定する（設定しないアプリでは、デバッガを付けても赤い箱が出ない。アプリの構成をリフレクションで読むことは `aot.mdc` が許さない。問い 6）
+  - テストでハンドラを手で差し替える（行 ER1 の前のテスト 16 個。Core.Tests 8、Desktop.Tests 1、Text.Tests 3、Platform.Windows.Tests 4）（差し替えないテストは例外を見逃す。行 B1 の実装の 5 つ目がそうだった。flutter_test は `takeException` で取らなかった例外でテストを失敗にする（`packages/flutter_test/lib/src/binding.dart` 1633・1774〜1794 行目）。問い 7）
+  - 同じ例外を毎回報告する（フレームごとに投げるノードが、60 Hz で同じ全文を書き続け、ほかの報告が埋もれる。問い 8）
+  - `InvariantViolationException` も捕まえて続ける（壊れた内部の状態のまま走り続ける。設計書 §0.1 のとおり止める。問い 9 で確かめた）
+  - 口を `ReactiveRuntime.UnhandledExceptionHandler` のまま残し、型だけを `Action<ErrorReport>` にする（layout、描画、窓の手続きも渡すので、反応系の型の下では名前が中身と合わない。実装の問い E1）
+  - 赤い箱と `Debugger.Break` を別々の切り替えにする（分ける要件が無い。Flutter も debug の 1 つの区別で ErrorWidget の中身を変える。問い E2）
+  - 同じ例外の鍵に例外の型を入れない（違う型の例外は新しい情報なのに報告されなくなる。§2.4.1 の layout の決まりとも食い違う。問い E5）
+  - Debug でない時の誤りのノードを 0×0 の箱にする（flex の中で gap を 1 つ取り、並びがずれる。問い E6 と E8）
+  - 既定のハンドラを `Console.Error` で書き、`BannedSymbols.txt` に例外を足す（`System.Diagnostics` の `ConsoleTraceListener` で同じ所に書けるので、禁止の一覧を緩めずに済む。問い E7）
+  - `UiDispatcher.Drain` の `Action<Exception>` の引数を残す（口が 1 つになり、引数は使われない。問い E10）
+  - 誤りのノードを `For` と `Show` だけに置く（ポップアップの中身や窓の根の中身で投げると、扱いが所によって変わる。窓の根では窓の中身ごと作れなくなる。問い E3）
+  - `Owner` をいつも null にし、例外のスタックだけに任せる（Effect や部品の名前は、スタックより早く投げた所を指す。`ScopeTracker` が見せる名前と同じなので、どこで投げたかを例外の外から辿れる。問い E4）
+  - `ImageBlock` の部品（読み込み中や失敗の時の要素）も組み立てとして囲む（部品は Effect の中で作るので、投げれば出どころ `Effect` で報告される。囲むと、同じ例外の行き先が 2 つになる。問い E9）
+  - `Handler` に書いた null を「報告を捨てる」の意味にする（Flutter の `FlutterError.onError` は null で誤りを捨てる。`FlutterError.reportError` は `onError?.call(details)` と呼ぶだけである（Flutter 3.38.0 の `packages/flutter/lib/src/foundation/assertions.dart` 1202〜1204 行目）。null を書いて報告が黙って消えるのは、行 ER1 が直した「例外が誰にも知らされずに消える」の再来になる。捨てたいアプリは `_ => { }` を書けば、捨てることがコードの上に見える。問い E11）
+  - UI スレッドの外の例外（ほかのスレッド、`TaskScheduler.UnobservedTaskException`、`AppDomain.UnhandledException`）も、新しい行で `ErrorReporting` に渡す（Flutter は `PlatformDispatcher.onError` で非同期の誤りを集める（ファイルと行は確かめていない）。`AppDomain.UnhandledException` は受け取っても続けられず、`UnobservedTaskException` は GC の終了処理で上がるので時機が決まらず持ち主も分からない。続けられない例外を、続ける口に混ぜることになる。Avalonia 12.1.4 の口も、UI スレッドの `Dispatcher` の `Dispatcher.UnhandledException` である（`Dispatcher.Exceptions.cs` 24 行目）。問い E12）
+
+---
+
 ## Invalidation / Layout
 
 Decision:
   dirty な境界を `LayoutRequest` の worklist に載せ、局所 layout する。
   `SelfDirty.Layout || SubtreeDirty.Layout` ならそのノードの algorithm を実行する。
   LayoutPass は Signal を読まない。ネストした境界は Boundary barrier で内部へ潜らない。
-  `MaxLayoutIterations` を超えたら、Reactive と同じく診断用の例外をハンドラに渡して打ち切る。
+  `MaxLayoutIterations` を超えたら、Reactive と同じく診断用の例外を `ErrorReporting` に出どころ `Stabilization` で渡して打ち切る。
   親は clean で `LayoutCacheKey` が等しい子の中へ入らない（Boundary barrier を兼ねる）。layout 中の Signal の `Get` / `Set` は不変条件違反。Computed の中の `Set` は例外（S6b）。
   `Auto` の幅は使える幅いっぱい、高さは内容。Block はマージンを相殺しない。Flex の shrink は係数 × 仮の大きさの比。
   Block / Flex の意味と既定値は CSS（Chrome の結果、Taffy と同じ）。入力は Taffy の `LayoutInput`。Taffy の XML テストを基準にし、計測のキャッシュの数は測って決める（L1 の Grill）。
@@ -584,7 +618,7 @@ Rejected:
 
 Decision（行 MW1。Grill の 8 巡目でオーナーが決定、Issue #914。設計書 §6.0.1）:
   一番上の窓の根の Scope は 1 つのアプリの根の Scope の子、持ち主のある窓の根は開いた側の Scope の子。アプリの `Provide` はアプリの根、ロケールと OS の見た目は窓の根。
-  Q25 が持ち主のある窓に並べた 3 つは、Scope の親の規則に従うが、作り方が違う。浮いたパネルは `Window` の要素（自分の窓の核と木を持つ）、窓のポップアップは行 P10 で持ち主の木の中の根、ダイアログを窓に出すかは行 B7 の問い（設計書 §6.0.1）。
+  Q25 が持ち主のある窓に並べた 3 つは、Scope の親の規則に従うが、作り方が違う。浮いたパネルは `Window` の要素（自分の窓の核と木を持つ）、窓のポップアップは行 P10 で持ち主の木の中の根、ダイアログを窓に出すかは行 B7 の問い（設計書 §6.0.1。行 B7 の Grill の 1 巡目の 5 で、窓に出さないと決まった、Issue #1065）。
   D3D11 のシェーダと状態はデバイスの共有の物に置き、2 つ目の窓でコンパイルしない。窓ごとの時計は、窓ごとのタイマーと 50 ms の期限を持ち、ループは最も早い期限で待つ（PR #921 のレビュー）。
   D3D11 のデバイスはプロセスに 1 つ、スワップチェーンは窓ごと。グリフアトラスの共有は測ってから決める。
   一番上の窓は `XylemApp.OpenWindow` が返す `WindowHandle`（`Close`・取り消せる `Closing`・`Closed`）、持ち主のある窓は宣言する要素 `Window(Signal<bool> isOpen, …)`。持ち主を閉じると持ち主のある窓を先に閉じる。UI スレッドだけから呼ぶ。
@@ -622,7 +656,7 @@ Rejected:
 
 ## タイトルバー（行 TB1）
 
-Decision（行 TB1。Grill の 1 巡目と 2 巡目、設計の PR #1012 の問い 1〜27 でオーナーが決定、Issue #995。設計書 §6.0.2・§13.1・§13.2）:
+Decision（行 TB1。Grill の 1 巡目と 2 巡目、設計の PR #1012 の問い 1〜27、実装の PR #1066 の問い 1〜7 とレビューの B2・O3・O4 でオーナーが決定、Issue #995。設計書 §6.0.2・§13.1・§13.2）:
   窓ごとに `WindowOptions` で選び、既定は OS のタイトルバー。アプリの木が描き、Core の 4 つの領域の印（Drag・Minimize・Maximize・Close）で `WM_NCHITTEST` に答える。`WS_OVERLAPPEDWINDOW` のまま `WM_NCCALCSIZE` で上の辺を消す。
   `WM_NCHITTEST` のたびに、メッセージの点で最後の表示リストを試す。棒の右クリックのシステムメニューはホストが出す。Mica の窓だけを DirectComposition の premultiplied のスワップチェーンで描く。
 
@@ -637,7 +671,47 @@ Rejected:
   - すべての窓を今 DirectComposition のスワップチェーンに移す（2 巡目の 4。GPUI は DirectComposition が使える時は常に使う、`crates/gpui_windows/src/directx_renderer.rs` 135・174 行目。Mica を使わない窓では、Present から表示までの遅れ、起動の時間、メモリ、待てるスワップチェーンの時計（設計書 §2.11 の S7）への影響を測っていない。行 TB1 の Mica の PR で測ってから決める）
   - Mica の窓を今の不透明のスワップチェーン（`CreateSwapChainForHwnd`、`DXGI_ALPHA_MODE_UNSPECIFIED`）のまま描く（2 巡目の 4。どの比べた実装も使っていない。スパイクで、透明度を持たない描き方（GDI）では Mica の上の文字とボタンが読めなかった。アルファを持たない不透明のスワップチェーンも同じで、描いた画素の透明度を DWM に渡せない、とスパイクの記録の「設計への意味」は読む。D3D11 の flip のスワップチェーンでは試していない）
   - 行 MW1 の実装を行 TB1 より先に入れる（設計の PR #1012 の問い 24、2026-11-29 にオーナーが決定）。§13.3 の「別の行にした機能のページはそれぞれの行で足す」を読めば、G1 は行 TB1 を待たず、順は決まらない。採らないのは、G1 が §13.1 の表の 12 の組をすべて見せ、ナビゲーションの組はタイトルバーを含むので、行 TB1 の部品を欠いた Gallery は Primitives と Theme.Fluent の完成点にならないためである。順は行 TB1 → 行 G1 → 行 MW1
+  - 実装の PR 1 の間から、Windows のホストが `TitleBarKind.Custom` を受ける（実装の PR #1066 の問い 1、2026-12-05 にオーナーが決定）。受けると `TitleBar` は `Custom` と答えるのに OS のタイトルバーが残り、PR 3 の棒の部品がボタンを二重に出す。WinUI の `AppWindowTitleBar.IsCustomizationSupported()`、GPUI の `WindowDecorations`、Avalonia の `ExtendClientAreaToDecorationsHint` も、頼んだ形と実際の形を分けて答える。受けるのは、`WM_NCCALCSIZE` と `WM_NCHITTEST` で答えられる PR 2 からである
+  - Tooltip のハンドラのうち、押下と離しの 2 つだけに「操作に数えない」の印を付ける（実装の PR #1066 の問い 2）。今効くのはこの 2 つだが、操作に数える種類が後で増えると、Tooltip を付けた棒の文字がクライアント領域に変わる。Tooltip はどのハンドラでもアンカーの操作を自分のものにしない（WinUI の `ToolTipService` と Avalonia の `ToolTip` も見るだけ）ので、6 つすべてに付ける
+  - ヘッドレスの `ToggleMaximize` を Windows と同じく積み、後で状態を変える（実装の PR #1066 の問い 3）。ヘッドレスには OS のメッセージの列が無く、積む先を足すとテストが読む前に列を回す手順が要る。Avalonia.Headless の `WindowState` の書き込みもその場で値が変わる
   - モーダルのポップアップが開いている間、棒の `Drag` だけを通す形と、今の歩きのまま棒とボタンを遮る形（設計の PR #1012 の問い 25）。OS のタイトルバーの窓では、窓の中のモーダルが開いていても OS の棒で窓を動かし、最小化し、閉じられるので、モーダルの背景に当たった時は窓の表示リストを試し直して、4 つの印を返す
+  - 同期の描画の最中に来た `WM_ACTIVATE` の知らせを、その場で核に渡す（実装の PR #1066 の問い 5 を、レビューの B2 の訂正の後に決め直した。2026-12-05 にオーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1066#issuecomment-7437506880）。この PR から活性の知らせは `WindowControls.IsActive` の Signal を書き、ポップアップを閉じるので、核がフレームの中にいる間に木が変わる。`WM_SIZE` の最大化と同じく `SynchronousRenderGuard.RunOrDefer` で待たせる。問い 5 は、活性の知らせが既に待っているという誤った前提で決めていた
+  - モーダルの根に当たったら、点が内容の箱の中でも背景とみなして窓の棒に通す（実装の PR #1066 のレビューの O3、2026-12-05 にオーナーが決定）。窓を埋めるモーダル（`PopupPlacement.Fill`）では内容を入れる箱が押下を受けないので、当たりを持たないダイアログの面の押下が、棒の下でドラッグや閉じるになる。内容の箱の外だけを背景とする
+  - `ToggleMaximize` を呼んだ時に `IsZoomed` を読み、`SC_MAXIMIZE` か `SC_RESTORE` を積む（実装の PR #1066 のレビューの O4、2026-12-05 にオーナーが決定）。ループが走る前に 2 回呼ぶと 2 回とも最大化になり、最小化している窓では `IsZoomed` で前の状態を読めない。窓が自分に要求を積み、処理する時に状態（最小化している時は配置の `WPF_RESTORETOMAXIMIZED`）を読んで決める
+
+---
+
+## URI を開く口（行 PL2）
+
+Decision（行 PL2 の Grill の 1 巡目と 2 巡目でオーナーが決定、Issue #1064 の Grill の記録 https://github.com/YUKIKEDA/XylemUI/issues/1064#issuecomment-7437794232 。問い 12 と 13 は、その後のコメントで決定。設計書 §6.0「URI を開く口」・§4.8・§13.1）:
+  アプリの段の `IPlatformApp` に `Task<bool> LaunchUriAsync(Uri uri)` を足す。相対の URI と `file:` は OS に渡さずに `false` を返し、OS が開けなかった時も投げずに `false` を返す。アプリと部品には、公開の `IUriLauncher` を Reactive Context の鍵 `UriLauncher.Current` で渡す。
+  Windows は TerraFX の `ShellExecuteExW` を直に呼ぶ。呼ぶたびに `SetApartmentState(ApartmentState.STA)` で COM の STA にした新しいスレッドで呼び、UI スレッドでは呼ばない（問い 13）。 HyperlinkButton と文の中のリンクは、URI を受ける多重定義を持つ。ファイルとフォルダを開く口は行 PL3 に分ける。扱うアプリの無いスキームは OS に任せ、「アプリの選択」の窓が出て `true` を返す（設計の PR #1071 の問い 12、https://github.com/YUKIKEDA/XylemUI/issues/1064#issuecomment-7438618960）。
+
+  `System.Diagnostics.Process` と `ProcessStartInfo` を、`src/` のすべてのライブラリで禁じる（`XylemUI.Platform.*` と `XylemUI.Testing` も含む）。新しい `BannedSymbols.Library.txt` に載せ、`Directory.Build.props` で `src/` のすべてのプロジェクトに付ける。`tests/` と `benchmarks/` は禁じない。道具や別のプロセスを起こすのに使っているからである（設計の PR #1071 の問い 14、https://github.com/YUKIKEDA/XylemUI/issues/1064#issuecomment-7439111389）。
+
+Reason:
+  比べた 4 つ（Avalonia 12.1.4、GPUI（zed v1.25.3）、Flutter 3.47.8 と url_launcher 6.3.3、WinUI）は、どれも URI を開く口をアプリに開いている。Avalonia（`ILauncher.LaunchUriAsync`）と WinUI（`Launcher.LaunchUriAsync`）は `bool` の非同期の結果で、失敗を例外にしない。`file:` を拒むのは WinUI の `HyperlinkButton.NavigateUri` と `Hyperlink.NavigateUri` の形で、ShellExecute はファイルのパスや実行ファイルも開くので、URI だけを受ける口からファイルを開けないようにする。
+  スパイク（Issue #1064、NativeAOT Release）で、UI スレッドの上の `ShellExecuteExW` は、プロセスで 1 回目が中央値 308.8 ms、2 回目からが中央値 9.45 ms 止めた。スレッドを作る形で UI スレッドが止まるのは、1 回目が 0.94〜2.20 ms、2 回目からが中央値 0.223 ms だった。
+
+Rejected:
+  - 値を返さない（GPUI の `open_url`、`crates/gpui/src/app.rs` 1809〜1811 行目）。HyperlinkButton の外で開くアプリが、開けなかったことを知れない
+  - OS の失敗を例外にする（url_launcher_windows 3.1.7 は `SE_ERR_NOASSOC` のほかを `PlatformException` にする、`url_launcher_plugin.cpp` 126〜139 行目）。呼ぶ側の `Link` も捕まえて `false` に揃えている（url_launcher 6.3.3 の `lib/src/link.dart` 123〜130 行目）
+  - 絶対の URI なら何でも開く（Avalonia の `BclLauncher` は `IsAbsoluteUri` だけを見る、`src/Avalonia.Base/Platform/Storage/FileIO/BclLauncher.cs` 14 行目。GPUI も空かどうかだけを見る）。`file:///…/x.exe` を開くと、プログラムが動く
+  - `http`・`https`・`mailto` だけを許す。`ms-settings:` やアプリ独自のスキームを開けず、比べた 4 つのどれにも無い制限である
+  - アプリが許すスキームを狭める許可リストを持つ。比べた 4 つのどれも持たない（Issue #1064 の問い 4 でオーナーが決定）
+  - ファイルとフォルダを開く口を同じ行で入れる（Avalonia の `LaunchFileAsync`）。引数がパスか保存場所の型になる別の機能で、行 PL3 に分けた
+  - 契約を internal のままにし、部品だけが `UiTree` から引く（今のクリップボードの形）。アプリが自分のボタンやメニューから開けない
+  - 静的な差し込み口や公開の静的なメソッドにする（WinUI の `Launcher`、Flutter の `launchUrl`）。テストが偽物を木の一部にだけ置けず、並列のテストとぶつかる
+  - `Process.Start`（`UseShellExecute = true`）で開く（Avalonia の形）。`Process` は NativeAOT の実行ファイルに約 286 KB を足した（F1 の map、`.cursor/rules/aot.mdc`）
+  - `Process` を禁じず、設計とレビューで止める（問い 14 の (b)）。分析器が止めないので、`ShellExecuteExW` の代わりに `Process.Start` を書く道が残る
+  - `Process` を今の `BannedSymbols.txt`（エンジンだけ）に足す（問い 14 の (c)）。この表は `XylemUI.Platform.*` と `XylemUI.Testing` を外すので、起動のコードを書く所のホストが外れたままになる
+  - HyperlinkButton が開いた結果を受ける `Action<bool>` を持つ（比べた 4 つのどれにも無い）。結果を見たいアプリは `UriLauncher.Current` を自分で呼ぶ
+  - HyperlinkButton に押したことの印（Avalonia の `:visited`）を付ける。WinUI の HyperlinkButton も持たない（宣言するプロパティは `NavigateUri` だけで、見た目の状態は `Normal`・`PointerOver`・`Pressed`・`Disabled` の 4 つ）
+  - 扱うアプリの無いスキームを、先に `HKEY_CLASSES_ROOT\<scheme>` の `URL Protocol` の値で調べ、無ければ窓を出さずに `false` を返す（url_launcher_windows 3.1.7 の `canLaunchUrl` の形、`url_launcher_plugin.cpp` 84〜101 行目）。Windows が「アプリの選択」の窓で扱うアプリを選ぶ道を消し、パッケージのアプリが登録したプロトコルがそこに出るかを確かめていない。比べた 3 つの `ShellExecute` の呼び出しは、窓を出して成功を返す形である（設計の PR #1071 の問い 12、https://github.com/YUKIKEDA/XylemUI/issues/1064#issuecomment-7438618960）
+  - UI スレッドで同期に呼ぶ（Avalonia の `BclLauncher` と url_launcher_windows の形）。上のとおり、2 回目からでも中央値 9.45 ms、最大 16.45 ms 止め、1 回目は約 300 ms 止める
+  - スレッドプールで呼ぶ（GPUI の形、`crates/gpui_windows/src/platform.rs` 791〜797 行目）。そのスレッドで COM を STA に初期化できず、Microsoft Learn の `ShellExecuteW` の勧めに外れる
+  - ランタイムが初期化しないネイティブのスレッドを `CreateThread` と `UnmanagedCallersOnly` で作り、その上で `CoInitializeEx(COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE)` を呼ぶ。.NET のスレッドは走り出す時に MTA に初期化されて、この呼び出しが `RPC_E_CHANGED_MODE` で失敗するので、印を付けるにはこの形しかない。`COINIT_DISABLE_OLE1DDE` は OLE1 の DDE サーバーとの互換だけに効き、URI を開く流れには関わらない。逆 P/Invoke でランタイムにつなぐ経路とその検証が増える。`SetApartmentState(ApartmentState.STA)` の .NET のスレッドにした（.NET の `Process` と同じ形。設計の PR #1071 の問い 13、https://github.com/YUKIKEDA/XylemUI/issues/1064#issuecomment-7438784395）
+  - STA のスレッドを 1 つ持ち続けて使い回す。呼ばない間もスレッドとそのスタックを持ち、作るたびに UI スレッドが払うのは中央値 0.223 ms だった
 
 ---
 
@@ -774,6 +848,12 @@ Decision（設計の PR #997 の問い 1〜30、2026-12-05 にオーナーが決
 Decision（PR #1038 の読み物の後、2026-12-05 にオーナーが決定。Issue #996 のコメント、https://github.com/YUKIKEDA/XylemUI/issues/996#issuecomment-7430478673）:
   長押しで働くボタンの既定は 3000 ms のままにし、出どころを Qt の文書の既定とする（Qt のコードの既定は 300 ms だが、クリックとほとんど区別がつかず、取り消せない操作を確かめる部品の目的に合わない）。ボタンは密度 `Compact` でも余白と大きさを変えない（WinUI と同じ）。
 
+Decision（PR #1061 の問い 1〜5、オーナーが決定。https://github.com/YUKIKEDA/XylemUI/pull/1061#issuecomment-7435407296 ）:
+  DropDownButton と SplitButton のポップアップは外の押下をいつも取る。SplitButton と ToggleSplitButton は開く部分の中身 `arrow` を受ける。開く部分の説明 "Show menu" は行 LC4 の辞書（Issue #1058）が足す。アプリの `isOpen` の書き込みと支援技術の Expand で開いた時はフォーカスを動かさない。SegmentedButton の区画は Enter を受けない（設計書 §13.1「DropDownButton と SplitButton」と「キー」）。
+
+Decision（PR #1061 の 2 回目の問い 1・2、オーナーが決定。https://github.com/YUKIKEDA/XylemUI/pull/1061#issuecomment-7436323946 ）:
+  1 つだけ選ぶ SegmentedButton で、アプリが複数の値の集合を書いた時、選ばれた区画の押下はその区画だけの集合を書く。SplitButton と ToggleSplitButton のルートの名前は、主の部分を `LabelledBy` で指して取る。ToggleSplitButton の疑似状態 Checked は、ルートと 2 つの部分の 3 つに付ける（設計書 §13.1「ボタンの組」と「トグルの状態」）。
+
 Reason:
   動作を今受けられるかを、Flutter（`Action.isEnabled`、3.47.8 の `packages/flutter/lib/src/widgets/actions.dart` 267 行目）と Avalonia（`ICommand.CanExecute`、12.1.4 の `src/Avalonia.Controls/Button.cs` 205・371 行目が読む）は、どのパッケージの部品にも公開する。B1 の部品だけが内部の口を使うと、ほかのパッケージの部品は同じ部品を同じ費用で作れない。
 
@@ -798,6 +878,14 @@ Rejected:
   - 長押しで働くボタンと Tooltip が、1 つの長押しの判定を分け合う（Tooltip の判定はタッチとペンの 500 ms、ボタンの判定はどのポインタと Space でも 3000 ms で、数える長さも働く入力も違う。ボタンは押されている間、自分の Tooltip を出さない。Issue #996）
   - DropDownButton に AccessKit の `has_popup` を付ける（調べ物の形）（Core の `SemanticsStates` には has_popup に当たる状態が無い。AccessKit の Windows の adapter は、`has_popup` を AriaProperties の `haspopup` の文字に書き（`accesskit_windows` 0.35.1 の `adapters/windows/src/node.rs` 485〜498 行目）、ExpandCollapse を付ける理由の 1 つにするだけである（`accesskit_consumer` 0.39.1 の `accesskit_consumer/src/node.rs` 661〜668 行目の `supports_expand_collapse`）。DropDownButton はアンカーの開閉ですでに ExpandCollapse を持つので、足して Windows で増えるのは `haspopup` の文字だけである。設計の PR #997 の問い 17）
   - Fluent の Web の focus-visible の外側 2 px の透明な `outline`（microsoft/fluentui `1f59fc2` の `packages/react-components/react-button/library/src/components/Button/useButtonStyles.styles.ts` 109 行目）を、Core の `outline` として足す（Fluent の Web がこれを置くのは、forced-colors のブラウザが透明の線を見える色で描くためである。XylemUI のハイコントラストは、`colorStrokeFocus2` を OS の `Highlight` に当てたトークンで描き、透明の線を色に変える仕組みを持たないので、どのテーマでも何も描かない線になる。設計の PR #997 の問い 19）
+  - 開くボタンのポップアップに、外の押下を下へ渡させる（`PopupOptions.ConsumeOutsidePress` をアプリに任せる）（渡すと、外の押下で閉じた後に同じ押下がボタンに届いて開き直し、開いている時にボタンを押しても閉じられない。Avalonia の Flyout の既定（`OverlayDismissEventPassThrough = false`）、WinUI の Flyout の light dismiss、XylemUI の Select とメニューバーも渡さない。PR #1061 の問い 1）
+  - SplitButton の開く部分を中身の無い箱に固定する（テーマが矢印を置けない。WinUI と Avalonia のテンプレートは開く部分（`SecondaryButton`）に中身を置く。PR #1061 の問い 2）
+  - 開く部分の説明を行 B1 で先に足す（組み込みの文言の辞書 `PrimitiveStrings` は行 LC4 が作り、開く部分は a11y の木から外しているので、今は読まれる所が無い。PR #1061 の問い 3）
+  - アプリの `isOpen` の書き込みと支援技術の Expand で開いた時に、キーで開いた時と同じくポップアップの最初のノードへフォーカスを移す（アプリの書き込みは利用者のキーの操作ではなく、入力先が利用者の知らないうちに変わる。支援技術は Expand の後に自分でフォーカスを動かす。PR #1061 の問い 4）
+  - SegmentedButton の区画で Enter を受ける（設計書のキーの表は Space だけを挙げ、行 B2a のラジオとチェックボックスも Enter を既定のボタンへ渡す。APG のラジオグループのキーの表にも Enter は無い。PR #1061 の問い 5）
+  - 1 つだけ選ぶ SegmentedButton で、アプリが書いた複数の値の集合の選ばれた区画の押下を、何もしないままにする（空を許さない設定では、利用者が押下で 1 つに戻せない。PR #1061 の 2 回目の問い 1）
+  - SplitButton のルートの名前を、名前のたたみで主の部分から取る（Core のたたみは役を持たない子孫だけを読み、主の部分は役 Button を持つので、主の部分の文字が入らない。UIA の「SplitButton Control Type」の木では、親の名前は主のボタンの文字と同じである。PR #1061 の 2 回目の問い 2）
+  - ToggleSplitButton の疑似状態 Checked を、主の部分だけに付ける（WinUI の ToggleSplitButton の Checked の見た目の状態と、Avalonia の Fluent の `:checked` は、2 つの部分の色をともに変える。部分ごとに疑似状態が無いと、テーマが開く部分の色を選べない。PR #1061 の 2 回目の問い 2）
   - 長押しで働くボタンの既定を、Qt のコードの既定の 300 ms にする（qtdeclarative v6.12.1 の `src/quicktemplates/qquickdelaybutton.cpp` 58 行目。文書の注釈の 136〜141 行目は 3000 ms と書く）（300 ms はクリックとほとんど区別がつかず、取り消せない操作を確かめるという部品の目的に合わない。2026-12-05、Issue #996）
   - 密度 `Compact` で、Avalonia と同じくボタンの余白を 6,4 に縮める（Avalonia 12.1.4 の `src/Avalonia.Themes.Fluent/DensityStyles/Compact.xaml` 26 行目。標準は `Accents/BaseResources.xaml` 17 行目の 8,5,8,6）（Fluent 2 のトークンのパッケージは密度を持たず、Fluent を Windows のデスクトップで出す WinUI の Compact の辞書はボタンの値を持たない（microsoft-ui-xaml `63a885f` の `controls/dev/dll/DensityStyles/Compact.xaml` 1〜24 行目）。6,4 は Avalonia が独自に決めた値で、Fluent の出どころが無い。2026-12-05、Issue #996）
 
@@ -862,6 +950,22 @@ Rejected（実装の 1 つ目の PR #1052 の問い。2026-12-05 にオーナー
   - `RadioGroup<T>` の中身を Issue #1043 の本文の 3 のとおり `Element content` で受け、組が作られた時に部分木のラジオを拾う（`RadioGroup(sel, Row(Radio(…)))` ではラジオが組より先に作られるので、Reactive Context で組を引けず、組の外の例外を出せない。中身の `For` が後から作るラジオも拾えない。中身は `Func<Element>` で受け、組が鍵を置いてから呼ぶ。問い 1）
   - 見本から選ぶの格子の上下を、ラジオの文脈 `RadioGroup` の行に足す（ラジオの組の上下は前後に動くので、同じ文脈では格子の列の数だけ動く行を置けない。見本から選ぶは実装の 3 つ目の PR で自分の文脈と動作を持つ。問い 2）
   - Checkbox の + を Shift で打つ配列を、`XylemUI.Desktop.Tests` の本物の窓の配列で確かめる（部品は `KeyEvent.KeyChar` しか読まず、テストの機械の配列で結果が変わる。US 配列の写しをヘッドレスのキーボードに持たせ、`XylemUI.Primitives.Tests` で確かめる。問い 3）
+
+Rejected（実装の 2 つ目の PR #1056 の問い 1〜6。2026-12-05 にオーナーが推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/pull/1056#issuecomment-7434347270 ）:
+  - つまみの値が変わるたびに、部品が `AccessibilityInfo` を作り直して `SetPartAccessibility` に渡す（ドラッグの 1 回の移動ごとに record を 1 つ割り当て、「測ること」の 1 の割り当て 0 を満たせない。a11y の木が節を書く時にだけ範囲を読む internal の口 `IAccessibilityRange` にする。問い 1）
+  - つまみの置き直しを、根の大きさを読む効果やレイアウトの知らせの公開の API で行う（効果は大きさの変化で走らず、公開の API はこの行の決定を越える。ドラッグの途中で使えなくなったことも、使えないノードにポインタの知らせが届かないので部品には分からない。internal の口 `INodeWatcher` にする。問い 2）
+  - つまみの全体の名前に、根の LabelledBy の相手の文字を追う（a11y の木の名前の規則を部品の中でもう一度作ることになる。アプリが `Slider` の返す要素に付けた `AccessibilityInfo.Name` だけを使う。問い 3）
+  - ペンの吹き出しを、タッチと同じ 44 論理画素離す（WinUI はタッチでない押下をすべて Mouse の入れ方にし、`Slider_Partial.cpp` 512〜518 行目、ペン先は指ほど吹き出しを隠さない。マウスと同じ 20 にする。問い 4）
+  - 窓に収まらない吹き出しを、反対の側へ返さずに窓の中へずらすか、切る（ずらすとつまみに重なり、切ると値が読めない。§7.3 のほかのポップアップと同じく返す。問い 5）
+  - アクションの名前を、部品ごとの名前（`range-slider::` など）や、向きの名前（`slider::Right`）にする（範囲のスライダーも同じ文脈と動作を使い、`IsDirectionReversed` で向きと増減が分かれる。`slider::Increase` などの 6 つにする。問い 6）
+
+Rejected（実装の 2 つ目の PR #1056 のレビュー。O4 は 2026-12-05 にオーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1056#issuecomment-7434488481 ）:
+  - 値の吹き出しの中身を `Func<Element>?` で受ける（範囲のスライダーの 2 つのつまみに同じ関数が呼ばれ、中身がどちらのつまみのものか分からない。`Thumb` と同じく `Func<SliderThumb, Element>?` にする。O4）
+  - 変更の終わりを、ドラッグでは見た目の値で、キーと支援技術ではシグナルが変わったかで決める（範囲の外のアプリの値を利用者が端へドラッグして戻すと、シグナルは変わったのに終わりが出ない。どの道でも、シグナルの値が始まりの時と違うかで決める。O2）
+  - 刻みに合わせる丸めを `Math.Round` の既定（偶数への丸め）にする（刻みのちょうど中間の押下が、位置によって上と下に交互に分かれる。最小から遠い方にする。O3）
+  - 見張りの表と一覧を `UiTree` の欄に直に置く（多くのものが持つクラスに欄を足すと、使わない時も最初のレイアウトなどが遅くなることがある。a11y の表と同じく 1 つの物にまとめる。B1）
+  - 使えない状態の知らせを、1 つの共有の一覧に写して回す（知らせの中でアプリがほかのノードを使えなくすると、入れ子の回りが一覧を書き換え、外の回りが例外を投げる。B4）
+  - つまみの a11y の矩形を変換の外に置いたまま、行を分けて後に回す（AT から見えるつまみが値によらず溝の始まりに残る。Core の `BoundsOf` に変換を折り込む。B5）
 
 ## スクロール
 
@@ -1056,6 +1160,56 @@ Rejected:
   - `DateTimeField` がカレンダーのポップアップを開く（Windows Forms の `DateTimePicker` は下向きの矢印でカレンダーを開き、Qt の `QDateTimeEdit` も `calendarPopup` で開ける）（カレンダーと時刻の列で選ばせたいアプリは、CalendarDatePicker と TimePicker を並べる。同じ PR の問い 19）
   - `DisplayMonth` に `Min`・`Max` の外の月を書いたら `ArgumentOutOfRangeException` にする（アプリの誤りはすぐ分かるが、シグナルの書き手に範囲を知らせる必要があり、範囲を変えた時に前の値が外へ出る。近い方の端の月を見せる形にした。2026-12-05、Issue #1002 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1002#issuecomment-7430503235 ）
   - 格子の箱に Tab を止め、入ったら中のセルにフォーカスを渡す（印を移さずに済むが、Core にフォーカスを子へ渡す口が要る。行 B1 の `.TabStop(bool)` で、セルの 1 つに印を持たせる形にした。同じコメント）
+
+---
+
+## ダイアログとフライアウト（行 B7）
+
+Decision（行 B7 の Grill の 1 巡目、2026-12-05 にオーナーが 20 の問いすべてを推奨のとおりに決定、Issue #1065）:
+  結果は `await` で受ける。汎用の `ShowAsync<T>` はボタン `DialogButton<T>`（ラベル・値・種類）を並べ、便利な関数 `MessageAsync`・`ConfirmAsync`（`Task<bool>`）・`PromptAsync`（`Task<string?>`）を持つ。閉じられた時と持ち主が消えた時は、例外にせず取り消しのボタンの値で `Task` を終える。開く口は組み立てる時に `Dialogs.Use()` で取る `DialogHost` である。ダイアログは窓の中のモーダルで、重ねられ、Esc は一番上だけを閉じる。持ち主を使えなくする持ち主のある窓は、行 MW1 の実装の 3 つ目の `OwnedWindowOptions.IsModal` にする。ボタンの順は実行している OS の順（Qt の表）で、種類は肯定・否定・取り消しの 3 つと壊す操作の印である。進み具合のダイアログは行 B6 へ移す。About はアプリが渡す record で作る。文言は Flutter の 8 つの鍵で、「はい」「いいえ」は持たない（設計書 §13.1「ダイアログとフライアウトの組」）。
+
+Decision（設計を書く時の問い A1・A2、2026-12-05 にオーナーが推奨のとおりに決定。問い・選択肢・推奨・答えは Issue #1065 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437500290 ）:
+  A1: `dialog::Confirm` は、フォーカスしたノードが Enter で押されるボタン（Primitives が `UiTree` ごとの表に登録する）の時に `CanRun` が false を返す。フォーカスしたボタンが既定のボタンに勝つ。A2: `Primitive.DialogTitle(Element)` と `Primitive.DialogDescription(Element)` が、Context を通して根の labelled-by と described-by を付ける。題が無い時は行 LC4 の「Dialog」「Alert」を名前にする。Flyout・Drawer・Popconfirm も同じ口を使う。
+
+Decision（スパイクの後の問い 1・2、2026-12-05 にオーナーが推奨のとおりに決定。同じコメント）:
+  問い 1: Drawer の辺は `Start`・`End`・`Bottom` の 3 つにし、上の辺は持たない。上から出すパネルは、要るアプリが出てきた時に足す。問い 2: 重ねたダイアログでは、一番下のモーダルのダイアログだけが背景を塗り、上のダイアログの背景は透明にする。押下は透明な背景でも遮る（設計書 §13.1「ダイアログとフライアウトの組」）。
+
+Decision（設計の PR #1067 の問い 1〜11、2026-12-05 にオーナーがすべて推奨のとおりに決定。Issue #1065 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437587461 ）:
+  取り消しのボタンが無い時の閉じた値は `DialogRequest<T>.DismissValue`。取り消しか既定のボタンが 2 つ以上か、ボタンが 0 個なら `ArgumentException`。Fluent の Drawer は `Full` を持つ。窓の端との余白の既定は 4 辺とも 24 px。ホバーカードは役 Group、ボタンの並びは役なし。ホバーカードは窓に 1 つ。About のライセンスは重ねたダイアログで開く。`PromptAsync` は肯定を押した時に検証し、肯定のボタンを使えなくしない。フォーカスできるものの無い Flyout は内容の箱にフォーカスを置く（設計書 §13.1「ダイアログとフライアウトの組」）。
+
+Reason:
+  ボタンの値を型で受ければ、3 つより多いボタンも、アプリの列挙の値もそのまま返せる。閉じたことは利用者の正しい操作で、例外にすると `ConfirmAsync` を呼ぶたびに try が要る。窓の中のモーダルは、Flutter と GPUI が安定版で出荷している形で、WinUI の `ContentDialog` の既定でもある。モーダルが遮るのは持ち主の窓の中身なので、フォーカスの閉じ込め（設計書 §7.2）と a11y の木が 1 つの木に収まる。キーマップはキーのハンドラより先に試すので（設計書 §7「キーと文字の入力の順」）、A1 の除外が無いと、ダイアログの Enter の行が、フォーカスしたボタンより先に既定のボタンを押す。WinUI（`ContentDialog_Partial.cpp` 1772〜1789 行目）と Avalonia（`Button.cs` 307・699 行目）は、フォーカスしたボタンが自分の Enter を受ける。
+
+Rejected:
+  - 結果を WinUI の `ContentDialogResult`（`None`・`Primary`・`Secondary` の 3 つ）に固定する（ボタンが 4 つ以上のダイアログと、アプリの値を返すダイアログが書けない。Avalonia 12.1.4 の `ShowDialog<TResult>`（`src/Avalonia.Controls/Window.cs` 1168 行目）と Flutter 3.47.8 の `showDialog<T>`（`packages/flutter/lib/src/material/dialog.dart` 1622 行目）は型を持つ。行 B7 の Grill の 1 巡目の 1、Issue #1065）
+  - 結果をボタンの番号で返す（zed v1.25.3 の `Window::prompt` は `oneshot::Receiver<usize>` を返す、`crates/gpui/src/window.rs` 6667 行目）（ボタンの並びを変えると、呼ぶ側の番号の比較が黙って壊れる。OS ごとに順を変える（1 巡目の 8）と、番号は表示の位置とも合わない。同じ問い 1）
+  - 閉じられた時に `TaskCanceledException` で終える（`ConfirmAsync` を呼ぶたびに try が要り、Esc という正しい操作が例外の道になる。Avalonia の `ShowDialog` も、閉じられたら `default` で終える（`Window.cs` 1111 行目）。同じ Grill の 3）
+  - 開く時に `Element` か窓のハンドルを渡す（Avalonia の `ShowDialog(Window owner)`）（ハンドラの中では木の位置が分からず、Context の値（テーマ、ロケール）を引けない。組み立てる時に `Dialogs.Use()` で今の Scope に結び付ける。同じ Grill の 2）
+  - 一度に 1 つのダイアログだけを開く（WinUI は 2 つ目で `ERROR_CONTENTDIALOG_MULTIPLE_OPEN` を返す、`ContentDialog_Partial.cpp` 650〜652・738〜740 行目。zed の `ModalLayer` は新しいモーダルで古いものを置き換える、`crates/workspace/src/modal_layer.rs` 146・152 行目）（ダイアログの中の「詳しく」から確認を開く、という重ねる使い方が書けない。Flutter の `showDialog` はルートとして積む。同じ Grill の 6）
+  - ダイアログを既定で OS の窓に出す（Avalonia の `Window.ShowDialog`）か、P10 の別ウィンドウの既定に含める（モーダルが遮るのは持ち主の窓の中身で、別の OS の窓にすると、フォーカスの閉じ込めと a11y の木が 2 つの窓にまたがる。Flutter と GPUI の安定版は窓の中で出荷している。WinUI の `ContentDialog` も、窓に出すのは `UnconstrainedPopup` の時だけである（`ContentDialog_Partial.cpp` 670 行目）。持ち主を使えなくする窓は、行 MW1 の `OwnedWindowOptions.IsModal` として別に持つ。同じ Grill の 5）
+  - Esc を、背景の押下で閉じる時だけ効かせる（Flutter 3.47.8 の `_DismissModalAction` は `barrierDismissible` の時だけ働く、`packages/flutter/lib/src/widgets/routes.dart` 975〜990 行目）（取り消しのボタンがあるのに、Esc で押せないダイアログができる。WinUI と Avalonia は Esc で取り消しのボタンを押す。同じ Grill の 4）
+  - Esc で、取り消しのボタンが無くてもいつも閉じる（WinUI は閉じるボタンが無くても `None` で閉じる、`ContentDialog_Partial.cpp` 1758〜1770・2074〜2104 行目）（肯定と否定だけの問い（保存するか）を Esc で抜けると、アプリはどちらでもない値を受ける。取り消しが無い時は、ボタンが 1 つのメッセージだけそのボタンを押す。同じ問い 4）
+  - Enter を、ボタンの `button::Press` のキーマップの行に移し、ダイアログの行より深くする（A1 の (b)）（B1 で決めたボタンの Enter と Space のハンドラの形を変え、ボタンのほかの文脈の行と順を作り直すことになる。A1、2026-12-05 にオーナーが決定）
+  - ダイアログの名前を `DialogOptions.Label` の文字列で受ける（A2 の別案）（画面の題と名前を 2 か所に書くことになり、翻訳で食い違う。WinUI の `ContentDialog.Title` と Flutter の `AlertDialog` の `title`・`content` は、画面の題をそのまま名前にする。A2、同じ日）
+  - WinUI の最小と最大の大きさ（320×184 と 548×756、`ContentDialog_themeresources.xaml` 12〜15 行目）を Primitives の既定にする（Primitives は見た目を持たない。テーマは Fluent v9 の値（最大の幅 600 px）を持つ。同じ Grill の 9）
+  - ホバーカードを、ポインタがカードから 100 px 離れたら閉じる（Avalonia 12.1.4 の `PopupFlyoutBase`、`src/Avalonia.Controls/Flyouts/PopupFlyoutBase.cs` 346〜349 行目）（離れる距離が見た目の大きさに依らず、カードとアンカーの間の隙間を通る時に閉じうる。Fluent v9 の `mouseLeaveDelay` 500 ms（`usePopover.ts` 95 行目）と同じく、両方から離れて時間で閉じる。同じ Grill の 13）
+  - Flyout を、アンカーの押下で部品が開く（Avalonia の `Button.Flyout`）（押下・右クリック・キーのどれで開くかを部品が決めることになる。アプリが `isOpen` を書く形なら、Select・Menu と同じく開く時機をアプリが選ぶ。同じ Grill の 15）
+  - 「はい」「いいえ」の文言を持つ（Flutter の `MaterialLocalizations` に無いので、設計書 §4.11 の規則で英語と日本語だけになり、ほかの言語のアプリに英語の「Yes」「No」が混ざる。ボタンには動作の名前（「保存」「削除」）をアプリが書く。同じ Grill の 17）
+  - 背景の名前に `modalBarrierDismissLabel` を使う（背景は a11y の木に節を出さず、Esc と取り消しのボタンで閉じられる。同じ問い 17）
+  - `await` の API を Theme.Fluent だけに置く（テーマを使わないアプリが結果を受けられない。振る舞いは Primitives に置き、見た目は Context の `DialogPresenter` で受ける。同じ Grill の 18）
+  - 進み具合のダイアログを行 B7 に残す（進み具合のダイアログの振る舞い（値と不定、動きを減らす時の決まり、役 ProgressBar）は行 B6 の ProgressBar のもので、行 B7 の Dialog に足す振る舞いが無い。部品は、振る舞いを持つ部品の行に置く。同じ Grill の 16 の (b)）
+  - Drawer を 4 辺に置ける形にする（行 B7 の Grill の 1 巡目の 14 の形）（使う例が無いまま上の辺の置き場所・動き・テーマの値を持つことになる。Fluent v9 の Drawer の位置は start・end・bottom だけで（microsoft/fluentui `1f59fc2` の `packages/react-components/react-drawer/library/src/shared/DrawerBase.types.ts` 44 行目）、Flutter 3.47.8 は `Drawer`・`endDrawer` と下の bottom sheet、WinUI の `SplitView` は左右だけである。スパイクの後の問い 1、2026-12-05 にオーナーが決定）
+  - 重ねたダイアログが、それぞれ自分の背景を塗る（Flutter 3.47.8 の `showDialog` は、ルートごとに色の付いた `ModalBarrier` を描く）（重ねるたびに後ろが 2 重、3 重に暗くなり、下のダイアログまで見えにくくなる。Fluent v9 は入れ子のダイアログの背景を透明にする（`react-dialog/library/src/components/DialogSurface/useDialogSurfaceStyles.styles.ts` 71・88 行目）。スパイクの後の問い 2、同じ日）
+  - Popconfirm がフォーカスを取らない形（`FlyoutShowMode.Transient`）を受ける（フォーカスが動かないので、キーボードでボタンへ届かない。Grill の 11 巡目は、フォーカスを取る形にボタンの並びを載せると決めた。`PopconfirmOptions` は `ShowMode` を持たない。設計の PR #1067 の問い 9、2026-12-05 にオーナーが決定）
+  - 取り消しのボタンを `ShowAsync` で必須にする（ボタンが 1 つのメッセージが書けなくなる。Avalonia の `ShowDialog` は `default` で終える、`Window.cs` 1111 行目。PR #1067 の問い 1）
+  - 同じ種類の取り消しか既定のボタンが 2 つある時に、黙って最初のものを使う（Esc と Enter の行き先が、渡した順という見えない規則で決まる。WinUI は種類ごとに枠が 1 つで、2 つ持てない。問い 2）
+  - 窓の端との余白を Flutter の横 40・縦 24 にする（`packages/flutter/lib/src/material/dialog.dart` 32 行目）（`Margin` を辺ごとの型にすることになる。Fluent v9 の面の余白 24 px と同じ値を 4 辺に使う。問い 4）
+  - ホバーカードに役を付けない（Fluent v9 の `PopoverSurface` は、フォーカスを閉じ込めない時に group を付ける、`react-popover/library/src/components/PopoverSurface/usePopoverSurface.ts` 57 行目。問い 5）
+  - ボタンの並びを役 Group にする（Fluent v9 の `DialogActions` は役を持たず、Flutter の `OverflowBar` も意味の節を足さない。読み上げに名前の無い入れ物が 1 つ増える。問い 6）
+  - About のライセンスを、ページの積み重ね（行 NS1）を待ってページで開く（Flutter の `showLicensePage`、`packages/flutter/lib/src/material/about.dart` 295〜310 行目）（About のために行 NS1 を待つことになり、重ねたダイアログで同じ一覧を見せられる。問い 8）
+  - `PromptAsync` で、誤りのある間は肯定のボタンを使えなくする（Avalonia の DataValidation、WinUI の `ContentDialog.IsPrimaryButtonEnabled`）（使えないボタンは理由を伝えられず、キーボードの利用者には押せない理由が分からない。Flutter の `TextFormField` の既定 `AutovalidateMode.disabled` も、送るまで誤りを出さない（`packages/flutter/lib/src/material/text_form_field.dart` 215 行目）。問い 10）
+  - フォーカスできるものの無い Flyout で、フォーカスを動かさない（フォーカスが Flyout の外に残り、Tab が Flyout の中を回らない。問い 11）
+  - About の欄を、アセンブリの属性（`AssemblyProductAttribute` など）から読む（NativeAOT ではリフレクションを使わない（`aot.mdc`）。Flutter の `showAboutDialog` も値を引数で受ける、`packages/flutter/lib/src/material/about.dart` 71〜73 行目。同じ問い 16 の (c)）
 
 ---
 
@@ -1706,8 +1860,8 @@ Rejected:
   - OEM キーの文字を読む口を `IPlatformSettings` に置き、配列の切り替えを `PlatformSettingsChanges` の印で知らせる（配列を替えた直後に表示も変わるが、WinUI に無い動きのために設定の印と OS の通知の読み取りが増える。`IPlatformSettings` は OS が変えた時に知らせる値の置き場で、これは表示を組み立てる時に引く問い合わせである。WinUI も表示の文字列を求める時に `MapVirtualKeyW` を呼ぶ。`KeyboardAccelerator_Partial.cpp` 138〜160 行目。`IPlatformApp` に `Rune KeyCharacter(Key key)` を足す。決定（[PR #1059 の問い 8](https://github.com/YUKIKEDA/XylemUI/pull/1059#issuecomment-7436324240)））
   - Flutter の鍵との対応を、別の対応表のファイルに書く（Flutter に当てたメッセージの鍵は Flutter の鍵と同じなので、表は取り込み元の組しか持たない。雛形の ARB の `@鍵` の独自の属性に書けば、メッセージと対応が 1 か所にある。Flutter も `@鍵` に `x-flutter-type` を置く。決定（[PR #1059 の問い 2](https://github.com/YUKIKEDA/XylemUI/pull/1059#issuecomment-7434755894)））
   - 日本語の矢印のキーの名前を記号（「←」「→」「↑」「↓」）にする（Grill の問い 12 で、WinUI にそろえて Enter と矢印を記号でなく語のメッセージにした。日本語だけ記号にすると、その理由に反する。「左」「右」「上」「下」の語にする。決定（[PR #1059 の問い 5](https://github.com/YUKIKEDA/XylemUI/pull/1059#issuecomment-7434755894)））
-  - 文字を読む口に何も置かれていない時に、名前の無いキーを表示から省く（WinUI の形。`KeyboardAccelerator_Partial.cpp` 161〜167 行目。修飾キーだけが残り、どのキーで動くのかが読めない）、または US 配列の文字を固定の表で出す（口が空なのはホストもヘッドレスのアプリも無い時で、その時の配列は分からない。刻印と違う文字を出すより、英語の名前のほうが誤らない。Flutter も英語の `keyLabel` に落とす。`menu_anchor.dart` 2578 行目。決定（[PR #1063](https://github.com/YUKIKEDA/XylemUI/pull/1063) の問い 2））
-  - テンキーの数字と演算子を、名前の無いキーとして今の配列の文字（`1`、`*`）で出す（上の段の数字や記号と同じに見え、どのキーで動くのかが読めない。WinUI はテンキーの数字に "Num 0"〜"Num 9" の資源を持ち（`KeyboardAccelerator_Partial.cpp` 327〜336 行目、`Microsoft.UI.Xaml.Common.rc` 382〜391 行目）、`MapVirtualKeyW` に回すのは資源の無いキーだけである。Flutter の material も `keyboardKeyNumpad1`（英語 "Num 1"、日本語「テンキー 1」）などで引く。`menu_anchor.dart` 2629〜2648 行目。決定（[PR #1063](https://github.com/YUKIKEDA/XylemUI/pull/1063) の問い 1））
+  - 文字を読む口に何も置かれていない時に、名前の無いキーを表示から省く（WinUI の形。`KeyboardAccelerator_Partial.cpp` 161〜167 行目。修飾キーだけが残り、どのキーで動くのかが読めない）、または US 配列の文字を固定の表で出す（口が空なのはホストもヘッドレスのアプリも無い時で、その時の配列は分からない。刻印と違う文字を出すより、英語の名前のほうが誤らない。Flutter も英語の `keyLabel` に落とす。`menu_anchor.dart` 2578 行目。決定（[PR #1063 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1063#issuecomment-7438875171) の問い 2））
+  - テンキーの数字と演算子を、名前の無いキーとして今の配列の文字（`1`、`*`）で出す（上の段の数字や記号と同じに見え、どのキーで動くのかが読めない。WinUI はテンキーの数字に "Num 0"〜"Num 9" の資源を持ち（`KeyboardAccelerator_Partial.cpp` 327〜336 行目、`Microsoft.UI.Xaml.Common.rc` 382〜391 行目）、`MapVirtualKeyW` に回すのは資源の無いキーだけである。Flutter の material も `keyboardKeyNumpad1`（英語 "Num 1"、日本語「テンキー 1」）などで引く。`menu_anchor.dart` 2629〜2648 行目。決定（[PR #1063 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1063#issuecomment-7438875171) の問い 1））
   - 取り込みの道具が、Flutter の地域・文字体系のファイルを全文のまま写す（XylemUI の生成器はファイルにある鍵をすべて上書きするので、地域ごとに言語と同じ文の上書きが実行ファイルに残り、ARB を読んでも違いが分からない。Flutter の生成器は言語のクラスと違う値だけを上書きする。`MaterialLocalizationEnAu` は 26 個。決定（[Issue #1058 の実装の 2 つ目の問い 1〜3](https://github.com/YUKIKEDA/XylemUI/issues/1058#issuecomment-7438628511)）の問い 1）
   - 地域・文字体系のファイルの `@@x-xylem-untranslated` に、そのファイルに無い鍵をすべて挙げる（言語のファイルが訳した鍵まで英語に落ちると挙がり、`UntranslatedFor` が事実と食い違う。同じ決定の問い 2）
   - `zh_HK`・`zh_TW` だけを Flutter のファイル名どおりに写す（`zh-Hant` と `zh-MO` が、束を探す順で `zh` の簡体字に落ちる。Flutter は `localizations_utils.dart` 138〜185 行目で、最初の Hant の地域から `zh_Hant` を補う。同じ決定の問い 3）

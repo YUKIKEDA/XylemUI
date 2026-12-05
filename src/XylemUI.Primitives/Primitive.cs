@@ -63,9 +63,13 @@ public static partial class Primitive
 
     // Adds a button's keys to a node: Space, and Enter when the part takes it (a check box and a radio do not, design §13.1, "The
     // selection group").
-    private static Element WithButtonKeys(Element element, bool acceptsEnter)
+    private static Element WithButtonKeys(Element element, bool acceptsEnter) => WithButtonKeys(element, acceptsEnter, element.Node);
+
+    // Adds a button's keys to a node that presses and clicks another node with them: a split button's focus is on the whole, and its
+    // keys press its primary part (design §13.1, "DropDownButton and SplitButton").
+    private static Element WithButtonKeys(Element element, bool acceptsEnter, NodeHandle pressed)
     {
-        var keys = new ButtonKeys(element.Tree!, element.Node, acceptsEnter);
+        var keys = new ButtonKeys(element.Tree!, element.Node, pressed, acceptsEnter);
         return element
             .On(KeyEventKind.Down, EventPhase.Bubble, keys.Down)
             .On(KeyEventKind.Up, EventPhase.Bubble, keys.Up)
@@ -74,8 +78,9 @@ public static partial class Primitive
 
     // The keys of one button, as Avalonia's Button takes them (Button.cs lines 307 to 344 and 465 to 469): its own bubble handlers,
     // for the keys with no modifier that the button itself is the target of (a focused descendant keeps its own keys). A part that
-    // does not take Enter leaves it to its ancestors (a form's default button).
-    private sealed class ButtonKeys(UiTree tree, NodeHandle node, bool acceptsEnter)
+    // does not take Enter leaves it to its ancestors (a form's default button). The keys are those the node itself is the target of;
+    // the pressed state and the click are the pressed node's, the same node but for a split button's.
+    private sealed class ButtonKeys(UiTree tree, NodeHandle node, NodeHandle pressed, bool acceptsEnter)
     {
         private bool _spaceDown;
 
@@ -89,7 +94,7 @@ public static partial class Primitive
             if (e.Key == Key.Enter && acceptsEnter)
             {
                 e.StopPropagation();
-                e.Input.ClickFromKey(node, e.Timestamp);
+                e.Input.ClickFromKey(pressed, e.Timestamp);
             }
             else if (e.Key == Key.Space)
             {
@@ -97,7 +102,7 @@ public static partial class Primitive
                 if (!e.IsRepeat)
                 {
                     _spaceDown = true;
-                    tree.SetPseudoState(node, PseudoState.Pressed, on: true);
+                    tree.SetPseudoState(pressed, PseudoState.Pressed, on: true);
                 }
             }
         }
@@ -105,7 +110,7 @@ public static partial class Primitive
         public void Up(in KeyEvent e)
         {
             // Pressed is gone when the button was disabled meanwhile, whose handlers missed the focus-out (PR #360's review).
-            if (e.TargetNode != node || e.Key != Key.Space || !_spaceDown || (tree.Nodes.GetRef(node).Pseudo & PseudoState.Pressed) == 0)
+            if (e.TargetNode != node || e.Key != Key.Space || !_spaceDown || (tree.Nodes.GetRef(pressed).Pseudo & PseudoState.Pressed) == 0)
             {
                 _spaceDown &= e.Key != Key.Space;
                 return;
@@ -113,7 +118,7 @@ public static partial class Primitive
 
             e.StopPropagation();
             Release();
-            e.Input.ClickFromKey(node, e.Timestamp);
+            e.Input.ClickFromKey(pressed, e.Timestamp);
         }
 
         // The focus lost while Space is down, the window's deactivation included, releases the button without a click.
@@ -128,9 +133,9 @@ public static partial class Primitive
         private void Release()
         {
             _spaceDown = false;
-            if (tree.Nodes.IsAlive(node))
+            if (tree.Nodes.IsAlive(pressed))
             {
-                tree.SetPseudoState(node, PseudoState.Pressed, on: false);
+                tree.SetPseudoState(pressed, PseudoState.Pressed, on: false);
             }
         }
     }
@@ -258,6 +263,19 @@ internal static class Roles
     /// Gets the information of the chosen radio button.
     /// </summary>
     public static AccessibilityInfo CheckedRadioButton { get; } = new() { Role = SemanticsRole.RadioButton, States = SemanticsStates.Checked };
+
+    /// <summary>
+    /// Gets the information of a node left out of the accessibility tree and of the name of its ancestor: the part of a split button
+    /// that opens its popup (design §13.1, "The a11y of SplitButton and ToggleSplitButton").
+    /// </summary>
+    public static AccessibilityInfo Excluded { get; } = new() { Excluded = true };
+
+    /// <summary>
+    /// Gets the information of a toolbar whose items lie in a row: a segmented button whose segments are checked and not chosen
+    /// one at a time (design §13.1, "The a11y roles and states").
+    /// </summary>
+    public static AccessibilityInfo HorizontalToolbar { get; } =
+        new() { Role = SemanticsRole.Toolbar, Orientation = SemanticsOrientation.Horizontal };
 
     /// <summary>
     /// Returns the information of a radio group whose items lie in an orientation.

@@ -9,37 +9,25 @@ namespace XylemUI.Testing.Tests;
 public sealed class HeadlessKeyCharactersTests
 {
     /// <summary>
-    /// Each key gives the character it types in the US layout without Shift, as <c>MapVirtualKeyW(MAPVK_VK_TO_CHAR)</c> gives it
-    /// for the layout <c>00000409</c>; a key that types none there gives the default rune.
+    /// Each key a menu reads a character for gives the character it types in the US layout without Shift, as
+    /// <c>MapVirtualKeyW(MAPVK_VK_TO_CHAR)</c> gives it for the layout <c>00000409</c>; a key that types none there gives the default
+    /// rune.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - None.
     ///
     /// Steps:
-    /// - Read the character of each key: the first and last letter, digit, and number pad digit; the space bar; the number pad's
-    ///   five operators; the eleven OEM keys of the US layout and the 102nd key; and Enter, Tab, <see cref="Key.Oem8"/>,
+    /// - Read the character of each key: the eleven OEM keys of the US layout and the 102nd key; and <see cref="Key.Oem8"/>,
     ///   <see cref="Key.Separator"/>, and a media key, which type none there.
     ///
     /// Expected:
     /// - The characters Windows gave for the US layout (read with <c>MapVirtualKeyW</c> on Windows 11 26300), and the default rune
-    ///   (0) for the last five.
+    ///   (0) for the last three.
     /// </remarks>
     /// <param name="key">The key.</param>
     /// <param name="character">The character, 0 for none.</param>
     [Theory]
-    [InlineData(Key.A, 'A')]
-    [InlineData(Key.Z, 'Z')]
-    [InlineData(Key.D0, '0')]
-    [InlineData(Key.D9, '9')]
-    [InlineData(Key.NumPad0, '0')]
-    [InlineData(Key.NumPad9, '9')]
-    [InlineData(Key.Space, ' ')]
-    [InlineData(Key.Multiply, '*')]
-    [InlineData(Key.Add, '+')]
-    [InlineData(Key.Subtract, '-')]
-    [InlineData(Key.Decimal, '.')]
-    [InlineData(Key.Divide, '/')]
     [InlineData(Key.OemSemicolon, ';')]
     [InlineData(Key.OemPlus, '=')]
     [InlineData(Key.OemComma, ',')]
@@ -52,8 +40,6 @@ public sealed class HeadlessKeyCharactersTests
     [InlineData(Key.OemCloseBrackets, ']')]
     [InlineData(Key.OemQuotes, '\'')]
     [InlineData(Key.OemBackslash, '\\')]
-    [InlineData(Key.Enter, '\0')]
-    [InlineData(Key.Tab, '\0')]
     [InlineData(Key.Oem8, '\0')]
     [InlineData(Key.Separator, '\0')]
     [InlineData(Key.VolumeMute, '\0')]
@@ -110,25 +96,28 @@ public sealed class HeadlessKeyCharactersTests
     }
 
     /// <summary>
-    /// A headless app puts back the source it replaced also when a cleanup of its root throws while it is disposed.
+    /// A headless app puts back what it set on the thread also when a cleanup of its root throws while it is disposed: the source
+    /// of the keys' characters it replaced, and the scope tracker's switch.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A source set before that gives '#' for every key.
+    /// - A source set before that gives '#' for every key; the scope tracker off.
     ///
     /// Steps:
     /// - Start an app whose root function registers a cleanup that throws; dispose the app; read the character of
-    ///   <see cref="Key.OemComma"/>.
+    ///   <see cref="Key.OemComma"/> and the tracker's switch.
     ///
     /// Expected:
-    /// - The disposal throws; the character is '#'.
+    /// - The disposal throws; the character is '#', and the tracker is off again (the app turns it on while it lives).
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
-    public async Task HeadlessApp_ACleanupThrowsWhenItIsDisposed_PutsBackTheSourceBefore()
+    public async Task HeadlessApp_ACleanupThrowsWhenItIsDisposed_PutsBackWhatItSet()
     {
         Rune hash = new('#');
         Func<Key, Rune>? outer = KeyCharacters.Use(_ => hash);
+        bool tracking = ScopeTracker.IsEnabled;
+        ScopeTracker.IsEnabled = false;
         try
         {
             HeadlessApp app = await HeadlessApp.StartAsync(() =>
@@ -140,10 +129,12 @@ public sealed class HeadlessKeyCharactersTests
             _ = await Assert.ThrowsAnyAsync<Exception>(async () => await app.DisposeAsync());
 
             Assert.Equal(hash, KeyCharacters.Of(Key.OemComma));
+            Assert.False(ScopeTracker.IsEnabled);
         }
         finally
         {
             _ = KeyCharacters.Use(outer);
+            ScopeTracker.IsEnabled = tracking;
         }
     }
 }

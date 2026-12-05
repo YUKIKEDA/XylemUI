@@ -127,7 +127,7 @@ public static class XylemApp
         var core = new WindowCore(text, app.Settings, app.Clipboard, options.SupportedLocales, options.ResolveLocale);
         try
         {
-            IPlatformWindow window = app.OpenWindow(core, options.Title, options.Width, options.Height);
+            IPlatformWindow window = app.OpenWindow(core, options.Title, options.Width, options.Height, TitleBarKind.System);
             GlyphAtlas atlas;
             try
             {

@@ -41,6 +41,22 @@ internal interface IPlatformWindow : IDisposable
     TextRenderingParameters TextRendering { get; }
 
     /// <summary>
+    /// Gets the window's title: the text <see cref="IPlatformApp.OpenWindow"/> was given.
+    /// </summary>
+    string Title { get; }
+
+    /// <summary>
+    /// Gets who draws the window's title bar: the value <see cref="IPlatformApp.OpenWindow"/> was given (design §6.0.2).
+    /// </summary>
+    TitleBarKind TitleBar { get; }
+
+    /// <summary>
+    /// Gets a value indicating whether the window is maximized. When it changes, the host calls
+    /// <see cref="WindowCore.SetMaximized"/>.
+    /// </summary>
+    bool IsMaximized { get; }
+
+    /// <summary>
     /// Gets what the window's frames draw on: the renderer the host paired with the window.
     /// </summary>
     IRenderTarget Target { get; }
@@ -85,6 +101,19 @@ internal interface IPlatformWindow : IDisposable
     /// Asks the window to close, as its close button does.
     /// </summary>
     void RequestClose();
+
+    /// <summary>
+    /// Asks the window to minimize and returns at once: the window changes after the caller returns, as from the system menu
+    /// (design §6.0.2, decided in PR #1012's question 10). After the window closed it does nothing.
+    /// </summary>
+    void Minimize();
+
+    /// <summary>
+    /// Asks the window to restore when it is maximized, and to maximize otherwise, and returns at once, as <see cref="Minimize"/>
+    /// does. The window reads its state when it carries out the request, not when the request is made: two requests before the
+    /// window changes maximize and then restore (design §6.0.2, "操作").
+    /// </summary>
+    void ToggleMaximize();
 
     /// <summary>
     /// Makes the window's title bar dark or light (design §13.2, "題名の棒"). The window core calls it each time the root wrapper
