@@ -6501,7 +6501,7 @@ public sealed class WindowControls
 
 1. **本物の表示リストの当たり:** `XylemUI.E2E` に `nchittest` の場面を足す。1 万個の箱の木（`frames --tree` の場面）の窓の上に Fluent の棒を置き、`SendMessage(WM_NCHITTEST)` を棒の `Drag`・閉じる・中身の最初の行・最後の行の 4 つの点に送って、1 回の時間（p50・p99・最大）と割り当て（0 B であること）を測る。スパイクの偽の一覧（p50 10.6 µs）との違いを書く。印のある先祖を探す歩きの時間も分けて出す
 2. **Mica の経路:** 同じ場面を、不透明の窓と Mica の窓で、`frames 600 --tree`（フレームの間隔、Present から表示まで、取りこぼし）、`app-startup`（起動から中身が画面に出るまで）、何もしていない時の CPU と working set で比べる。`input-latency` も比べる。DirectComposition の窓の Present が DWM の合成を通る時の遅れを、PresentMon の表示の形（`PresentMode`）と一緒に書く
-3. **大きさ:** Counter と Todo の NativeAOT の実行ファイルの大きさを main と比べる（`.cursor/rules/aot.mdc`）。自前のタイトルバーを使わないアプリで増えないこと
+3. **大きさ:** Counter と Todo の NativeAOT の実行ファイルの大きさを main と比べ、増えた分を内訳とともに書く（`.cursor/rules/aot.mdc`）。窓が自前のタイトルバーかどうかは実行時に決まる値なので、ILC はホストの非クライアント領域の処理を削れず、自前のタイトルバーを使わないアプリにも入る。GPUI と Avalonia も、この処理を窓の型にいつも持つ。削れる形（feature switch とアプリの MSBuild のプロパティ）は採らない（決定（実装の PR 2 の問い 3）、2026-12-06、[Issue #995 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/995#issuecomment-7440342605)）
 4. Zero-Alloc のテスト（§11.3）の数が変わらないこと。棒のボタンのホバーのフレームが 0 B であること
 
 #### 確かめ方
