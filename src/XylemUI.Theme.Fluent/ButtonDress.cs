@@ -1,3 +1,6 @@
+using System.Runtime.CompilerServices;
+using XylemUI.Primitives;
+
 namespace XylemUI.Theme.Fluent;
 
 /// <summary>
@@ -48,8 +51,10 @@ internal enum ButtonJoin : byte
 /// </summary>
 internal sealed class ButtonDress
 {
-    // The buttons a button group can join, while they live: the UI thread alone reads and writes it.
-    private static readonly Dictionary<Element, ButtonDress> _joinable = [];
+    // The buttons a button group can join, while they live, in a table of each tree: the tree is a weak key, so that a window
+    // whose scopes never cleaned up does not live on in it, and only the tree's UI thread reads and writes its table (PR #1072's
+    // review, O2), as the hold buttons' table of Primitives.
+    private static readonly ConditionalWeakTable<object, Dictionary<Element, ButtonDress>> _joinable = [];
 
     private readonly Element _node;
     private readonly Element _text;
@@ -116,8 +121,9 @@ internal sealed class ButtonDress
         _ = Effect.Create(() => dress.Apply(theme.Get()));
         if (joinable)
         {
-            _joinable[node] = dress;
-            Scope.OnCleanup(() => _joinable.Remove(node));
+            Dictionary<Element, ButtonDress> table = _joinable.GetValue(Primitive.TreeKey(node), static _ => []);
+            table[node] = dress;
+            Scope.OnCleanup(() => table.Remove(node));
         }
     }
 
@@ -129,7 +135,11 @@ internal sealed class ButtonDress
     /// <returns>Whether the node is a Fluent button a group can join.</returns>
     public static bool TryJoin(Element button, ButtonJoin join)
     {
-        if (!_joinable.TryGetValue(button, out ButtonDress? dress))
+        if (
+            button.IsNone
+            || !_joinable.TryGetValue(Primitive.TreeKey(button), out Dictionary<Element, ButtonDress>? joinable)
+            || !joinable.TryGetValue(button, out ButtonDress? dress)
+        )
         {
             return false;
         }
