@@ -78,8 +78,9 @@ public sealed unsafe class Win32WindowTitleBarTests(UiThreadFixture ui)
     public void NcHitTest_AnswersTheBandTheFrameAndTheTreesAreas(uint dpi) =>
         ui.Invoke(() =>
         {
-            Func<HWND, uint> reader = Win32Window.DpiReader;
-            Win32Window.DpiReader = _ => dpi;
+            delegate* managed<HWND, uint> reader = Win32Window.DpiReader;
+            _fakeDpi = dpi;
+            Win32Window.DpiReader = &FakeDpi;
             try
             {
                 using var window = new Win32Window("hit test", Width, Height, TitleBarKind.Custom);
@@ -227,13 +228,10 @@ public sealed unsafe class Win32WindowTitleBarTests(UiThreadFixture ui)
     public void RightClickOfTheBar_ShowsTheSystemMenu_AndPostsTheCommand() =>
         ui.Invoke(() =>
         {
-            Func<HMENU, int, int, HWND, uint> tracker = Win32Window.MenuTracker;
-            var shown = new List<(int X, int Y, bool RestoreGrayed, bool MaximizeGrayed)>();
-            Win32Window.MenuTracker = (menu, x, y, _) =>
-            {
-                shown.Add((x, y, Grayed(menu, SC.SC_RESTORE), Grayed(menu, SC.SC_MAXIMIZE)));
-                return SC.SC_MINIMIZE;
-            };
+            delegate* managed<HMENU, int, int, HWND, uint> tracker = Win32Window.MenuTracker;
+            List<(int X, int Y, bool RestoreGrayed, bool MaximizeGrayed)> shown = [];
+            _menusShown = shown;
+            Win32Window.MenuTracker = &RecordMenu;
             try
             {
                 using var window = new Win32Window("menu", Width, Height, TitleBarKind.Custom);
@@ -266,6 +264,19 @@ public sealed unsafe class Win32WindowTitleBarTests(UiThreadFixture ui)
         : x >= 200 ? WindowControlArea.Maximize
         : x >= 150 ? WindowControlArea.Minimize
         : WindowControlArea.Drag;
+
+    // The seams are function pointers, which take no closure: the tests' values go through these fields, on the UI thread only.
+    private static uint _fakeDpi;
+    private static List<(int X, int Y, bool RestoreGrayed, bool MaximizeGrayed)> _menusShown = [];
+
+    private static uint FakeDpi(HWND hwnd) => _fakeDpi;
+
+    // Records the menu's state and point, and chooses Minimize.
+    private static uint RecordMenu(HMENU menu, int x, int y, HWND hwnd)
+    {
+        _menusShown.Add((x, y, Grayed(menu, SC.SC_RESTORE), Grayed(menu, SC.SC_MAXIMIZE)));
+        return SC.SC_MINIMIZE;
+    }
 
     private static int Thickness(uint dpi) => GetSystemMetricsForDpi(SM.SM_CXSIZEFRAME, dpi) + GetSystemMetricsForDpi(SM.SM_CXPADDEDBORDER, dpi);
 

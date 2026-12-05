@@ -73,21 +73,24 @@ public sealed unsafe partial class Win32Window
 
     /// <summary>
     /// Gets or sets what reads a window's DPI for the thickness of its frame (<c>GetDpiForWindow</c>), for the tests of a scale the
-    /// test machine's display does not have.
+    /// test machine's display does not have. A function pointer, not a delegate: a delegate type brings its invoke thunks into every
+    /// app's executable (about 1 KB for the two seams, PR 2 of row TB1).
     /// </summary>
-    internal static Func<HWND, uint> DpiReader { get; set; } = static hwnd => GetDpiForWindow(hwnd);
+    internal static delegate* managed<HWND, uint> DpiReader { get; set; } = &ReadDpi;
 
     /// <summary>
     /// Gets or sets what shows the system menu and returns the command chosen (<c>TrackPopupMenu</c> with <c>TPM_RETURNCMD</c>), for
     /// the tests, which cannot leave the menu's modal loop: the menu, the point in screen coordinates, and the window.
     /// </summary>
-    internal static Func<HMENU, int, int, HWND, uint> MenuTracker { get; set; } = TrackMenu;
+    internal static delegate* managed<HMENU, int, int, HWND, uint> MenuTracker { get; set; } = &TrackMenu;
 
     // The thickness of the frame at a DPI: the resize frame and its padding, as GPUI's get_frame_thicknessx (events.rs lines 1771 to
     // 1781). The top band and the maximized window's top use the horizontal one, as GPUI's do (design §6.0.2, "当たり判定" step 2).
     private static int FrameThickness(uint dpi) => GetSystemMetricsForDpi(SM.SM_CXSIZEFRAME, dpi) + GetSystemMetricsForDpi(SM.SM_CXPADDEDBORDER, dpi);
 
     private static bool IsButton(nuint hit) => hit is HTMINBUTTON or HTMAXBUTTON or HTCLOSE;
+
+    private static uint ReadDpi(HWND hwnd) => GetDpiForWindow(hwnd);
 
     private static uint TrackMenu(HMENU menu, int x, int y, HWND hwnd) =>
         (uint)TrackPopupMenu(menu, TPM.TPM_RETURNCMD | TPM.TPM_RIGHTBUTTON, x, y, 0, hwnd, null).Value;
