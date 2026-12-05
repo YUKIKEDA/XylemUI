@@ -56,6 +56,7 @@ internal static unsafe class EventLatency
         var lostKinds = new LostKinds();
         var posts = new long[samples];
         var statisticsRead = new bool[samples];
+        long tailStart = long.MaxValue;
         int sample = 0;
         TimeSpan statisticsWait = presentMon is null ? TimeSpan.FromSeconds(1) : TimeSpan.FromMilliseconds(150);
         Action step = () =>
@@ -111,6 +112,14 @@ internal static unsafe class EventLatency
                     _ = shown.Release();
                 }
             });
+            UiMessage.On<Tail>(_ =>
+                Win32MessageLoop.FrameScheduler.RequestFrame(() =>
+                {
+                    scene.Build(frame++);
+                    scene.Renderer.Render(scene.List, scene.Clear, scene.Atlas);
+                    Win32MessageLoop.FrameScheduler.FramePresented();
+                })
+            );
             UiMessage.On<Done>(_ => Win32MessageLoop.Quit());
         });
 
@@ -136,6 +145,20 @@ internal static unsafe class EventLatency
                 }
             }
 
+            // PresentMon wrote no row for the last two presents of a trace, also with the trace stopped 2 s later (samples 99
+            // and 100 of 100, while the frame statistics reported both; row M1c): two presents that are not samples follow them.
+            if (presentMon is not null)
+            {
+                tailStart = Stopwatch.GetTimestamp();
+                for (int i = 0; i < 2; i++)
+                {
+                    Thread.Sleep(50);
+                    dispatcher.Post(new Tail());
+                }
+
+                Thread.Sleep(200);
+            }
+
             dispatcher.Post(new Done());
         })
         {
@@ -159,9 +182,6 @@ internal static unsafe class EventLatency
         Win32MessageLoop.SetFrameClock(0);
         if (monitor is not null)
         {
-            // The trace is stopped 2 s after the last sample: stopped at once, it held no row for the last two samples' presents
-            // (row M1c).
-            Thread.Sleep(2_000);
             External.StopPresentMon(presentMon!, session, monitor);
             monitor.Dispose();
         }
@@ -173,16 +193,16 @@ internal static unsafe class EventLatency
         lostKinds.Write(report);
         if (presentMon is not null)
         {
-            WritePresentMon(report, csv, posts, statisticsRead);
+            WritePresentMon(report, csv, posts, tailStart, statisticsRead);
             File.Delete(csv);
         }
 
         return 0;
     }
 
-    // Gives each sample the present PresentMon traced between its post and the next one, and writes the display times and the
-    // counts by present mode.
-    private static void WritePresentMon(Report report, string csv, long[] posts, bool[] statisticsRead)
+    // Gives each sample the present PresentMon traced between its post and the next one (the last, up to the presents that follow
+    // the samples), and writes the display times and the counts by present mode.
+    private static void WritePresentMon(Report report, string csv, long[] posts, long tailStart, bool[] statisticsRead)
     {
         var display = new double?[posts.Length];
         var mode = new string?[posts.Length];
@@ -197,7 +217,7 @@ internal static unsafe class EventLatency
 
             long start = long.Parse(startCell, CultureInfo.InvariantCulture);
             int index = Array.FindLastIndex(posts, post => post != 0 && post <= start);
-            if (index < 0 || mode[index] is not null)
+            if (index < 0 || start >= tailStart || mode[index] is not null)
             {
                 continue;
             }
@@ -303,6 +323,8 @@ internal static unsafe class EventLatency
     private sealed record Poll : UiMessage;
 
     private sealed record Lost : UiMessage;
+
+    private sealed record Tail : UiMessage;
 
     private sealed record Done : UiMessage;
 }
