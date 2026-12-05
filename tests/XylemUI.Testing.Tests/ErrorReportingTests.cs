@@ -441,6 +441,48 @@ public sealed class ErrorReportingTests
         }
     }
 
+    /// <summary>
+    /// With no platform host, as in a headless test, the default handler writes a report to <see cref="Trace"/> only: there is no
+    /// writer of the standard error (design §2.2.2, question E13).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A headless app, which makes no platform host; a trace listener that keeps what it receives; the count of written reports
+    ///   at 1.
+    ///
+    /// Steps:
+    /// - Read the writer of the standard error, and pass a report to <see cref="ErrorReporting.DefaultHandler"/>.
+    ///
+    /// Expected:
+    /// - The writer is <see langword="null"/>, and the listener received the report's line.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task DefaultHandler_Headless_WritesToTraceOnly()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Box());
+        var listener = new KeepingListener();
+        Trace.Listeners.Add(listener);
+        int written = ErrorReporting.WrittenCount;
+        ErrorReporting.WrittenCount = 1;
+        try
+        {
+            Assert.Null(ErrorReporting.StandardError);
+            ErrorReporting.DefaultHandler(new ErrorReport(new FormatException("headless"), ExceptionSource.Effect, null));
+
+            Assert.EndsWith(
+                "Another exception was reported: Effect, no owner, System.FormatException: headless",
+                Assert.Single(listener.Lines),
+                StringComparison.Ordinal
+            );
+        }
+        finally
+        {
+            ErrorReporting.WrittenCount = written;
+            Trace.Listeners.Remove(listener);
+        }
+    }
+
     private static Exception Thrown(Exception exception)
     {
         try

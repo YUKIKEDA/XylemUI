@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 
 namespace XylemUI;
 
@@ -24,7 +25,7 @@ public static class ErrorReporting
     private static readonly ExceptionSource[] Sources = Enum.GetValues<ExceptionSource>();
     private static Action<ErrorReport> _handler = DefaultHandler;
     private static int _written;
-    private static ConsoleTraceListener? _standardError;
+    private static Action<string>? _standardError;
 
     // What each source that reports once last reported, made at the first such report: a frame with no exception allocates nothing.
     private static Dictionary<ReportKey, Type>? _reported;
@@ -62,15 +63,28 @@ public static class ErrorReporting
     }
 
     /// <summary>
+    /// Gets or sets what writes a text to the process's standard error, or <see langword="null"/>, where
+    /// <see cref="DefaultHandler"/> writes to <see cref="Trace"/> only. The platform host sets it when it is made and puts back the
+    /// one before when it is disposed (design §2.2.2, question E13): the engine writes to no console (<c>BannedSymbols.txt</c>),
+    /// and <c>System.Console</c> would bring its encodings into every app. Any thread may call the writer.
+    /// </summary>
+    internal static Action<string>? StandardError
+    {
+        get => Volatile.Read(ref _standardError);
+        set => Volatile.Write(ref _standardError, value);
+    }
+
+    /// <summary>
     /// Gets a value indicating whether the framework helps a developer now: <see cref="DebugMode"/>, or, when it is
     /// <see langword="null"/>, whether a debugger is attached.
     /// </summary>
     internal static bool IsDebug => DebugMode ?? Debugger.IsAttached;
 
     /// <summary>
-    /// Writes a report to the standard error and to <see cref="Trace"/>: the process's first report with the exception's full text
-    /// (<see cref="Exception.ToString"/>), and each later one on one line that starts with "Another exception was reported", as
-    /// Flutter's <c>dumpErrorToConsole</c> does. Any thread may call it.
+    /// Writes a report to the standard error, through the platform host, and to <see cref="Trace"/>: the process's first report
+    /// with the exception's full text (<see cref="Exception.ToString"/>), and each later one on one line that starts with "Another
+    /// exception was reported", as Flutter's <c>dumpErrorToConsole</c> does. With no platform host, as in a headless test, it
+    /// writes to <see cref="Trace"/> only. Any thread may call it.
     /// </summary>
     /// <param name="report">The report.</param>
     /// <exception cref="ArgumentNullException">The report holds no exception.</exception>
@@ -83,14 +97,7 @@ public static class ErrorReporting
                 ? $"An exception was reported: {report.Source}, {owner}{Environment.NewLine}{report.Exception}"
                 : $"Another exception was reported: {report.Source}, {owner}, {report.Exception.GetType().FullName}: {report.Exception.Message}";
 
-        // The engine writes to no console (BannedSymbols.txt); the standard error here is the decision of row ER1, through the
-        // listener that writes there.
-        ConsoleTraceListener standardError = Volatile.Read(ref _standardError) ?? InitializeStandardError();
-        lock (standardError)
-        {
-            standardError.WriteLine(text);
-        }
-
+        StandardError?.Invoke(text + Environment.NewLine);
         Trace.TraceError(text);
     }
 
@@ -174,25 +181,18 @@ public static class ErrorReporting
         }
     }
 
-    private static ConsoleTraceListener InitializeStandardError()
-    {
-        _ = Interlocked.CompareExchange(ref _standardError, new ConsoleTraceListener(useErrorStream: true), null);
-        return _standardError;
-    }
-
     // A place that reports once: the source, and the tree and node, or the effect or receiver.
-    private readonly record struct ReportKey(ExceptionSource Source, object Target, NodeHandle Node)
+    // A plain struct, not a record: a record brings its printing and equality members into every binary.
+    private readonly struct ReportKey(ExceptionSource source, object target, NodeHandle node) : IEquatable<ReportKey>
     {
-        /// <inheritdoc/>
-        public override string ToString()
-        {
-            if (!RecordTextSwitches.Core.RecordText.IsEnabled)
-            {
-                return "ReportKey";
-            }
+        private readonly ExceptionSource _source = source;
+        private readonly object _target = target;
+        private readonly NodeHandle _node = node;
 
-            var text = RecordTextSwitches.Core.RecordText.Begin("ReportKey");
-            return RecordTextSwitches.Core.RecordText.End(text, PrintMembers(text));
-        }
+        public bool Equals(ReportKey other) => _source == other._source && ReferenceEquals(_target, other._target) && _node == other._node;
+
+        public override bool Equals(object? obj) => obj is ReportKey other && Equals(other);
+
+        public override int GetHashCode() => HashCode.Combine(_source, RuntimeHelpers.GetHashCode(_target), _node);
     }
 }
