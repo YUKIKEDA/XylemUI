@@ -645,7 +645,7 @@ Rejected:
 
 Decision（行 PL2 の Grill の 1 巡目と 2 巡目でオーナーが決定、Issue #1064。設計書 §6.0「URI を開く口」・§4.8・§13.1）:
   アプリの段の `IPlatformApp` に `Task<bool> LaunchUriAsync(Uri uri)` を足す。相対の URI と `file:` は OS に渡さずに `false` を返し、OS が開けなかった時も投げずに `false` を返す。アプリと部品には、公開の `IUriLauncher` を Reactive Context の鍵 `UriLauncher.Current` で渡す。
-  Windows は TerraFX の `ShellExecuteExW` を直に呼ぶ。呼ぶたびに COM の STA の新しいスレッドで呼び、UI スレッドでは呼ばない。 HyperlinkButton と文の中のリンクは、URI を受ける多重定義を持つ。ファイルとフォルダを開く口は行 PL3 に分ける。扱うアプリの無いスキームの扱いは、設計の PR の問い 12 で決める。
+  Windows は TerraFX の `ShellExecuteExW` を直に呼ぶ。呼ぶたびに COM の STA の新しいスレッドで呼び、UI スレッドでは呼ばない。 HyperlinkButton と文の中のリンクは、URI を受ける多重定義を持つ。ファイルとフォルダを開く口は行 PL3 に分ける。扱うアプリの無いスキームは OS に任せ、「アプリの選択」の窓が出て `true` を返す（設計の PR #1071 の問い 12、https://github.com/YUKIKEDA/XylemUI/issues/1064#issuecomment-7438618960）。
 
 Reason:
   比べた 4 つ（Avalonia 12.1.4、GPUI（zed v1.25.3）、Flutter 3.47.8 と url_launcher 6.3.3、WinUI）は、どれも URI を開く口をアプリに開いている。Avalonia（`ILauncher.LaunchUriAsync`）と WinUI（`Launcher.LaunchUriAsync`）は `bool` の非同期の結果で、失敗を例外にしない。`file:` を拒むのは WinUI の `HyperlinkButton.NavigateUri` と `Hyperlink.NavigateUri` の形で、ShellExecute はファイルのパスや実行ファイルも開くので、URI だけを受ける口からファイルを開けないようにする。
@@ -663,6 +663,7 @@ Rejected:
   - `Process.Start`（`UseShellExecute = true`）で開く（Avalonia の形）。`Process` は NativeAOT の実行ファイルに約 286 KB を足した（F1 の map、`.cursor/rules/aot.mdc`）
   - HyperlinkButton が開いた結果を受ける `Action<bool>` を持つ（比べた 4 つのどれにも無い）。結果を見たいアプリは `UriLauncher.Current` を自分で呼ぶ
   - HyperlinkButton に押したことの印（Avalonia の `:visited`）を付ける。WinUI の HyperlinkButton も持たない（宣言するプロパティは `NavigateUri` だけで、見た目の状態は `Normal`・`PointerOver`・`Pressed`・`Disabled` の 4 つ）
+  - 扱うアプリの無いスキームを、先に `HKEY_CLASSES_ROOT\<scheme>` の `URL Protocol` の値で調べ、無ければ窓を出さずに `false` を返す（url_launcher_windows 3.1.7 の `canLaunchUrl` の形、`url_launcher_plugin.cpp` 84〜101 行目）。Windows が「アプリの選択」の窓で扱うアプリを選ぶ道を消し、パッケージのアプリが登録したプロトコルがそこに出るかを確かめていない。比べた 3 つの `ShellExecute` の呼び出しは、窓を出して成功を返す形である（設計の PR #1071 の問い 12、https://github.com/YUKIKEDA/XylemUI/issues/1064#issuecomment-7438618960）
   - UI スレッドで同期に呼ぶ（Avalonia の `BclLauncher` と url_launcher_windows の形）。上のとおり、2 回目からでも中央値 9.45 ms、最大 16.45 ms 止め、1 回目は約 300 ms 止める
   - スレッドプールで呼ぶ（GPUI の形、`crates/gpui_windows/src/platform.rs` 791〜797 行目）。そのスレッドで COM を STA に初期化できず、Microsoft Learn の `ShellExecuteW` の勧めに外れる
   - STA のスレッドを 1 つ持ち続けて使い回す。呼ばない間もスレッドとそのスタックを持ち、作るたびに UI スレッドが払うのは中央値 0.223 ms だった
