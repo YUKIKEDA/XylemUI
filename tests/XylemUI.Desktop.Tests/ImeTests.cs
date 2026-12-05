@@ -229,6 +229,51 @@ public sealed class ImeTests
     }
 
     /// <summary>
+    /// A field that keeps the focus while disabled (row B1, design §13.1, "Focusable while disabled") takes no input method and no
+    /// typed text then, and takes them again when enabled.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An empty field of one line with the focus, and a focusable box beside it.
+    ///
+    /// Steps:
+    /// - Mark the field <c>FocusableWhenDisabled</c> and disable it; type "a". Focus the box, then the field. Enable the field and
+    ///   type "b".
+    ///
+    /// Expected:
+    /// - The field keeps the focus, the input method is detached, and "a" does not reach the text; focusing it again while
+    ///   disabled does not attach it; once enabled it is attached and "b" reaches the text.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task FocusableWhenDisabled_Field_TakesNoInputMethodWhileDisabled()
+    {
+        var text = Signal.Create(string.Empty);
+        await using Field field = await Field.StartAsync(text, other: true);
+
+        _ = field.Element.FocusableWhenDisabled().Disabled();
+        _ = field.App.PumpAndSettle();
+        bool focused = field.App.Tree.Focus.Focused == field.Element.Node;
+        bool attached = field.App.Ime.IsAttached;
+        _ = field.App.Keyboard.Type("a");
+        string typed = text.Get();
+        Assert.True(field.App.Focus(field.Other));
+        Assert.True(field.App.Focus(field.Element));
+        bool attachedAgain = field.App.Ime.IsAttached;
+        _ = field.Element.Disabled(false);
+        _ = field.App.PumpAndSettle();
+        bool attachedEnabled = field.App.Ime.IsAttached;
+        _ = field.App.Keyboard.Type("b");
+
+        Assert.True(focused);
+        Assert.False(attached);
+        Assert.Equal(string.Empty, typed);
+        Assert.False(attachedAgain);
+        Assert.True(attachedEnabled);
+        Assert.Equal("b", text.Get());
+    }
+
+    /// <summary>
     /// The client stays attached while the window is not active, as the OS keeps a window's input context, and is detached when
     /// the focused field is hidden, which commits the composition.
     /// </summary>

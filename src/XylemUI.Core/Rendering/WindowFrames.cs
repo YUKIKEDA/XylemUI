@@ -802,6 +802,12 @@ internal sealed partial class WindowFrames
         Matrix3x2? transform = visual.Transform;
         if (visual.States is { } styles)
         {
+            // Checked first, under the hovered and the pressed looks, so that a checked button still shows them (design §13.1).
+            if ((state & PseudoState.Checked) != 0 && styles.Rare?.Checked is { } isChecked)
+            {
+                Over(isChecked, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
+            }
+
             if ((state & PseudoState.Hovered) != 0 && styles.Hovered is { } hovered)
             {
                 Over(hovered, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
@@ -846,7 +852,8 @@ internal sealed partial class WindowFrames
                 }
             }
 
-            // Last: a disabled node is neither pressed nor focused, so its look wins (design §2.13).
+            // Last, so that its look wins (design §2.13): a disabled node is never pressed, and it is focused only when it takes the
+            // focus while disabled (design §13.1), when its look lies over the focus looks too.
             if ((state & PseudoState.Disabled) != 0 && styles.Disabled is { } disabled)
             {
                 Over(disabled, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);

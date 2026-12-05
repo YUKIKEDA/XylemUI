@@ -324,6 +324,57 @@ public sealed class ActionAvailabilityTests
     }
 
     /// <summary>
+    /// The computation that asked whether the focus can move runs again when Tab stops or stops stopping at a node, and when a
+    /// disabled node is marked to take the focus while disabled, and when its ancestor is disabled or enabled (row B1, design
+    /// §13.1).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - One focusable box in a group, in a column. No node has the focus. A computation made in the root function reads
+    ///   <c>CanDispatch</c> of <c>focus::Next</c>.
+    ///
+    /// Steps:
+    /// - Read it. Make the box no stop of Tab (<c>TabStop(false)</c>), read; a stop again, read. Disable the box, read; mark it
+    ///   <c>FocusableWhenDisabled()</c>, read. Disable the group, read; enable it, read.
+    ///
+    /// Expected:
+    /// - Yes; no while the box is no stop; yes; no while it is disabled; yes once it takes the focus while disabled; no while
+    ///   the group is disabled, as a node disabled by an ancestor does not take the focus; yes again.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task CanDispatch_AMoveOfTheFocus_IsReadAgainWhenTheTabStopOrTheFocusWhileDisabledChanges()
+    {
+        Element box = default;
+        Element group = default;
+        Computed<bool>? next = null;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            box = Box().Width(20).Height(20).Focusable();
+            group = Column(box);
+            next = Computed.Create(() => box.CanDispatch(new FocusActions.Next()));
+            return Column(group);
+        });
+        _ = app.PumpAndSettle();
+        var seen = new List<bool> { next!.Get() };
+        void Step(Action change)
+        {
+            change();
+            _ = app.PumpAndSettle();
+            seen.Add(next.Get());
+        }
+
+        Step(() => box.TabStop(false));
+        Step(() => box.TabStop(true));
+        Step(() => box.Disabled());
+        Step(() => box.FocusableWhenDisabled());
+        Step(() => group.Disabled());
+        Step(() => group.Disabled(false));
+
+        Assert.Equal([true, false, true, false, true, false, true], seen);
+    }
+
+    /// <summary>
     /// A read at a node that is given is not made again when the focus moves, and a read at the focused node is.
     /// </summary>
     /// <remarks>

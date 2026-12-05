@@ -712,14 +712,16 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
         }
 
         // The roles that toggle are toggled either way, or the adapter gives them no Toggle (SelectionItem for the radio roles);
-        // another role only when it says it is checked.
+        // another role when it says it is checked, or that it can be (a toggle button that is off, design §13.1, "The state that
+        // can be checked"), so that it has Toggle and not Invoke while it is off.
         bool toggles =
-            node.Role
-            is SemanticsRole.CheckBox
-                or SemanticsRole.RadioButton
-                or SemanticsRole.Switch
-                or SemanticsRole.MenuItemCheckBox
-                or SemanticsRole.MenuItemRadio;
+            (states & AccessibilityStates.Checkable) != 0
+            || node.Role
+                is SemanticsRole.CheckBox
+                    or SemanticsRole.RadioButton
+                    or SemanticsRole.Switch
+                    or SemanticsRole.MenuItemCheckBox
+                    or SemanticsRole.MenuItemRadio;
         if ((states & AccessibilityStates.Mixed) != 0)
         {
             AccessKit.NodeSetToggled(made, AccessKit.ToggledMixed);

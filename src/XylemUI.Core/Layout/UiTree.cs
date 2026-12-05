@@ -1467,6 +1467,24 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
+    /// Sets what the checked state lays over a node's own look, under its hovered look, or <see langword="null"/> for nothing; equal
+    /// to the one there, nothing changes. Another marks the node to be drawn again, with no layout.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="style">The checked look, or <see langword="null"/>.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    public void SetCheckedStyle(NodeHandle node, PaintStyle? style)
+    {
+        CheckStyle(style, nameof(style));
+        RareStyles states = RareStatesOf(node);
+        if (states.Checked != style)
+        {
+            states.Checked = style;
+            Invalidation.Invalidate(this, node, ChangeKind.Color);
+        }
+    }
+
+    /// <summary>
     /// Sets what the open state lays over a node's pressed look, or <see langword="null"/> for nothing; equal to the one there,
     /// nothing changes. Another marks the node to be drawn again, with no layout.
     /// </summary>
@@ -1886,11 +1904,13 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
-    /// Returns the client of the text input a node has (design §4.7).
+    /// Returns the client of the text input a node has (design §4.7); a disabled node has none, also one that has the focus while
+    /// disabled (design §13.1, "Focusable while disabled"), so that the input method is off and its keys go to the keymap.
     /// </summary>
     /// <param name="node">The node.</param>
     /// <returns>The client; <see langword="null"/> for none.</returns>
-    internal ITextInputClient? TextInputClientOf(NodeHandle node) => Nodes.IsAlive(node) ? Nodes.GetRef(node).Input?.TextInputClient : null;
+    internal ITextInputClient? TextInputClientOf(NodeHandle node) =>
+        Nodes.IsAlive(node) && (Nodes.GetRef(node).Pseudo & PseudoState.Disabled) == 0 ? Nodes.GetRef(node).Input?.TextInputClient : null;
 
     /// <summary>
     /// Marks a node as a selection area (design §4.10), whose text leaves show the I-beam.
@@ -2007,7 +2027,8 @@ internal sealed partial class UiTree
     /// <summary>
     /// Sets whether a node itself is disabled (design §7, "Disabled"); equal to the value there, nothing changes. Another sets the
     /// disabled state of the node and its descendants again, which costs the subtree's nodes; a descendant with its own mark stays
-    /// disabled. A focused node in a subtree that becomes disabled loses the focus, and the node is drawn again, so that the pointer's
+    /// disabled. A focused node in a subtree that becomes disabled loses the focus, unless it can still take it (the node itself, marked
+    /// <see cref="SetFocusableWhenDisabled"/>), and the node is drawn again, so that the pointer's
     /// hover is tested again with the new state.
     /// </summary>
     /// <param name="node">The node.</param>
@@ -2023,11 +2044,17 @@ internal sealed partial class UiTree
         input.Disabled = disabled;
         ref UiNode n = ref Nodes.GetRef(node);
         bool inherited = !n.Parent.IsNone && (Nodes.GetRef(n.Parent).Pseudo & PseudoState.Disabled) != 0;
-        SetDisabledStates(node, inherited);
+        SetDisabledStates(node, inherited, parentChanged: false);
         Invalidation.Invalidate(this, node, ChangeKind.Color);
         if (disabled)
         {
-            Focus.Lose(node);
+            Focus.LoseIfDisabled(node);
+        }
+
+        // A node that keeps the focus while disabled takes no text then, and takes it again when enabled (TextInputClientOf).
+        if (FocusableWhenDisabledNodes > 0)
+        {
+            Focus.SyncTextInput();
         }
     }
 
@@ -2038,6 +2065,56 @@ internal sealed partial class UiTree
     /// <param name="node">The node.</param>
     /// <param name="index">The node's tab index.</param>
     public void SetTabIndex(NodeHandle node, int index) => InputOf(node).TabIndex = index;
+
+    /// <summary>
+    /// Sets whether Tab stops at a node that takes the focus (design §13.1, "The mark that takes the focus but is no stop of Tab");
+    /// equal to the value there, nothing changes.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="tabStop">Whether Tab stops at the node.</param>
+    public void SetTabStop(NodeHandle node, bool tabStop)
+    {
+        NodeInput input = InputOf(node);
+        if (input.TabStop != tabStop)
+        {
+            input.TabStop = tabStop;
+
+            // A move of the focus has one node more or fewer to go to (FocusActions).
+            if (input.Focusable)
+            {
+                Actions.OrderChanged();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Gets the number of nodes marked to take the focus while disabled (design §13.1, "Focusable while disabled"). While it is 0, a
+    /// press does not look for one under a disabled node: a tree without the mark takes the press path it took before row B1.
+    /// </summary>
+    internal int FocusableWhenDisabledNodes { get; private set; }
+
+    /// <summary>
+    /// Marks a node to take the focus while it is disabled by its own mark (design §13.1, "Focusable while disabled"); a node marked
+    /// already changes nothing.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    public void SetFocusableWhenDisabled(NodeHandle node)
+    {
+        NodeInput input = InputOf(node);
+        if (input.FocusableWhenDisabled)
+        {
+            return;
+        }
+
+        input.FocusableWhenDisabled = true;
+        FocusableWhenDisabledNodes++;
+
+        // A disabled node that takes the focus is one node more for a move of the focus to go to (FocusActions).
+        if (input.Focusable && (Nodes.GetRef(node).Pseudo & PseudoState.Disabled) != 0)
+        {
+            Actions.OrderChanged();
+        }
+    }
 
     /// <summary>
     /// Returns the signal of whether a node is focused, made the first time (design §7, "Element.Focus() and IsFocused()"): it has
@@ -2185,7 +2262,7 @@ internal sealed partial class UiTree
         // A subtree appended to a disabled parent becomes disabled (design §7, "Disabled"); a new subtree is enabled unless marked.
         if ((Nodes.GetRef(parent).Pseudo & PseudoState.Disabled) != 0)
         {
-            SetDisabledStates(child, inherited: true);
+            SetDisabledStates(child, inherited: true, parentChanged: true);
         }
 
         TextStyleAttached(parent, child);
@@ -2255,7 +2332,7 @@ internal sealed partial class UiTree
 
         if ((Nodes.GetRef(parent).Pseudo & PseudoState.Disabled) != 0 && (Nodes.GetRef(child).Pseudo & PseudoState.Disabled) == 0)
         {
-            SetDisabledStates(child, inherited: true);
+            SetDisabledStates(child, inherited: true, parentChanged: true);
         }
 
         TextStyleAttached(parent, child);
@@ -2951,25 +3028,38 @@ internal sealed partial class UiTree
             SelectionAreas--;
         }
 
+        if (FocusableWhenDisabledNodes > 0 && Nodes.GetRef(node).Input?.FocusableWhenDisabled == true)
+        {
+            FocusableWhenDisabledNodes--;
+        }
+
         _textStyles?.Forget(node, (Nodes.GetRef(node).TextStyleMarks & TextStyleMarks.Holds) != 0);
         Nodes.Free(node);
     }
 
-    // The disabled state of a node and its subtree: its own mark or its parent's state. Values are copied before each step down.
-    private void SetDisabledStates(NodeHandle node, bool inherited)
+    // The disabled state of a node and its subtree: its own mark or its parent's state; parentChanged says whether the parent's
+    // state, or the parent, is new. Values are copied before each step down.
+    private void SetDisabledStates(NodeHandle node, bool inherited, bool parentChanged)
     {
         ref UiNode n = ref Nodes.GetRef(node);
         bool disabled = inherited || n.Input?.Disabled == true;
 
         // What an action does may be another answer now: the node's handlers and its scrolling are passed over while it is
         // disabled, and a move of the focus has one node more or fewer to go to (FocusActions).
-        if (((n.Pseudo & PseudoState.Disabled) != 0) != disabled)
+        bool changed = ((n.Pseudo & PseudoState.Disabled) != 0) != disabled;
+        if (changed)
         {
             Actions.RouteChanged(node);
             if (n.Input is { Focusable: true })
             {
                 Actions.OrderChanged();
             }
+        }
+        else if (parentChanged && FocusableWhenDisabledNodes > 0 && n.Input is { Focusable: true, FocusableWhenDisabled: true, Disabled: true })
+        {
+            // Its own mark keeps it disabled, but whether it takes the focus follows its parent's state (design §13.1, "Focusable
+            // while disabled"), so a move of the focus has one node more or fewer to go to.
+            Actions.OrderChanged();
         }
 
         SetPseudoState(node, PseudoState.Disabled, disabled);
@@ -2985,7 +3075,7 @@ internal sealed partial class UiTree
         while (!child.IsNone)
         {
             NodeHandle next = Nodes.GetRef(child).NextSibling;
-            SetDisabledStates(child, disabled);
+            SetDisabledStates(child, disabled, changed);
             child = next;
         }
     }
