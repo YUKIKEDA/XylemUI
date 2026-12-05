@@ -108,4 +108,42 @@ public sealed class HeadlessKeyCharactersTests
             _ = KeyCharacters.Use(outer);
         }
     }
+
+    /// <summary>
+    /// A headless app puts back the source it replaced also when a cleanup of its root throws while it is disposed.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A source set before that gives '#' for every key.
+    ///
+    /// Steps:
+    /// - Start an app whose root function registers a cleanup that throws; dispose the app; read the character of
+    ///   <see cref="Key.OemComma"/>.
+    ///
+    /// Expected:
+    /// - The disposal throws; the character is '#'.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task HeadlessApp_ACleanupThrowsWhenItIsDisposed_PutsBackTheSourceBefore()
+    {
+        Rune hash = new('#');
+        Func<Key, Rune>? outer = KeyCharacters.Use(_ => hash);
+        try
+        {
+            HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            {
+                Scope.OnCleanup(() => throw new InvalidOperationException("cleanup"));
+                return Box();
+            });
+
+            _ = await Assert.ThrowsAnyAsync<Exception>(async () => await app.DisposeAsync());
+
+            Assert.Equal(hash, KeyCharacters.Of(Key.OemComma));
+        }
+        finally
+        {
+            _ = KeyCharacters.Use(outer);
+        }
+    }
 }

@@ -907,9 +907,18 @@ public sealed class HeadlessApp : IAsyncDisposable
 
         // The core cancels the frame, disposes the root, then the window and the atlas; the atlas's rasterizer, and the renderer
         // behind the target and that made the rasterizer, go after.
-        _core.Dispose();
+        // The source of the keys' characters goes back even when a cleanup of the root throws, so that the next app on the thread
+        // does not read this one's.
+        try
+        {
+            _core.Dispose();
+        }
+        finally
+        {
+            _ = KeyCharacters.Use(_keysBefore);
+        }
+
         ScopeTracker.IsEnabled = _trackerWasEnabled;
-        _ = KeyCharacters.Use(_keysBefore);
         (_rasterizer as IDisposable)?.Dispose();
         _renderer?.Dispose();
         _text.Dispose();

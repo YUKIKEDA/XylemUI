@@ -7,6 +7,10 @@ namespace XylemUI;
 /// of a key that has no name (design §7, "名前の無いキー"). <c>XylemApp.Run</c> sets the host's <see cref="IPlatformApp.KeyCharacter"/>
 /// while its loop runs, and a headless app sets the US layout's characters while it lives; each puts back what it replaced.
 /// </summary>
+/// <remarks>
+/// UI thread only, like <see cref="UiDispatcher.Current"/>: the hosts set and read it on their UI thread, and the source is one for
+/// the process. Two apps that overlap must end in the reverse order they started, or the first to end leaves the other's source.
+/// </remarks>
 internal static class KeyCharacters
 {
     private static Func<Key, Rune>? _source;

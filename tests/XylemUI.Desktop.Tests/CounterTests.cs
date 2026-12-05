@@ -651,6 +651,56 @@ public sealed class CounterTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A root function that throws leaves the source of the keys' characters as it was before <c>XylemApp.Run</c> (design §7,
+    /// "文字を読む口": the host's source is set only while the run lasts).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A source set before the run that gives '#' for every key.
+    ///
+    /// Steps:
+    /// - Run the app with a root function that reads the character of <see cref="Key.OemComma"/> and then throws a
+    ///   <see cref="FormatException"/>; read the character again.
+    ///
+    /// Expected:
+    /// - The run throws that exception. In the root function the character is the Windows host's
+    ///   (<see cref="Win32Keys.Character"/>); after the run it is '#' again.
+    /// </remarks>
+    [Fact]
+    public void Run_RootFunctionThrows_PutsBackTheKeyCharactersSourceBefore() =>
+        ui.Invoke(() =>
+        {
+            var hash = new System.Text.Rune('#');
+            System.Text.Rune? inRoot = null;
+            System.Text.Rune after;
+            var thrown = new FormatException("Thrown from the root function on purpose.");
+            Func<Key, System.Text.Rune>? outer = KeyCharacters.Use(_ => hash);
+            FormatException caught;
+            try
+            {
+                caught = Assert.Throws<FormatException>(() =>
+                    XylemApp.Run(
+                        () =>
+                        {
+                            inRoot = KeyCharacters.Of(Key.OemComma);
+                            throw thrown;
+                        },
+                        new WindowOptions("Run throw key characters test", 100, 80)
+                    )
+                );
+                after = KeyCharacters.Of(Key.OemComma);
+            }
+            finally
+            {
+                _ = KeyCharacters.Use(outer);
+            }
+
+            Assert.Same(thrown, caught);
+            Assert.Equal(Win32Keys.Character(Key.OemComma), inRoot);
+            Assert.Equal(hash, after);
+        });
+
+    /// <summary>
     /// When the loop ends, <c>XylemApp.Run</c> disposes the window before the host (design §6.0, "The order of creation", step 8):
     /// the cleanups of the window's root scope still run with the host's dispatcher and synchronization context, which the host puts
     /// back after them.

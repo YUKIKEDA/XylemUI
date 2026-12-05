@@ -70,7 +70,9 @@ public static class KeyDisplayExtensions
         Modifier(text, step, KeyModifiers.Alt, strings.KeyboardKeyAlt);
         Modifier(text, step, KeyModifiers.Meta, strings.KeyboardKeyMetaWindows);
         Modifier(text, step, KeyModifiers.Shift, strings.KeyboardKeyShift);
-        if (step.IsCharacter)
+
+        // The default step is a character step with no character; it is written as Key.None's name below, not as U+0000.
+        if (step.IsCharacter && step.Character.Value != 0)
         {
             _ = text.Append(step.Character.ToString());
             return;

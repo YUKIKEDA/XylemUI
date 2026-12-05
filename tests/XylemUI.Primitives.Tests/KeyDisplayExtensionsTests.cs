@@ -20,8 +20,8 @@ public sealed class KeyDisplayExtensionsTests
     ///
     /// Steps:
     /// - Write each step: all four modifiers, and Win with Shift, both parsed from another order, so that a writer that puts
-    ///   Shift before Win fails; each modifier alone; each of the 16 keys with a name; letters, digits, and the first and last
-    ///   function key; two steps written as characters.
+    ///   Shift before Win fails; each modifier alone; each of the 16 keys with a name; letters, digits, and function keys of one and
+    ///   two digits, the first and the last; two steps written as characters.
     ///
     /// Expected:
     /// - The texts below: Flutter's English for the names it has (Esc, Space, Backspace, Del, Insert, Home, End, PgUp, PgDown, Ctrl,
@@ -56,6 +56,10 @@ public sealed class KeyDisplayExtensionsTests
     [InlineData("ctrl-0", "Ctrl+0")]
     [InlineData("9", "9")]
     [InlineData("f1", "F1")]
+    [InlineData("f9", "F9")]
+    [InlineData("f10", "F10")]
+    [InlineData("ctrl-f12", "Ctrl+F12")]
+    [InlineData("f13", "F13")]
     [InlineData("f24", "F24")]
     [InlineData("ctrl-?", "Ctrl+?")]
     [InlineData("ctrl--", "Ctrl+-")]
@@ -180,6 +184,45 @@ public sealed class KeyDisplayExtensionsTests
         });
 
         Assert.Equal(display, new Keystroke(key, modifiers).ToDisplayString(strings));
+    }
+
+    /// <summary>
+    /// A key with no name that types no character keeps its English name (design §7, "名前の無いキー"): a modifier key itself taken
+    /// as the key of a step, the default step's <see cref="Key.None"/>, and a value that is no key, which is written as its number.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A headless app alive, which gives the US layout's characters (none for these keys).
+    ///
+    /// Steps:
+    /// - Write steps of <see cref="Key.LeftShift"/>, <see cref="Key.LeftCtrl"/> with Shift, <see cref="Key.LWin"/>, the default
+    ///   <see cref="Keystroke"/>, and the key 999.
+    ///
+    /// Expected:
+    /// - "LeftShift", "Shift+LeftCtrl", "LWin", "None", and "999".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ToDisplayString_OfAModifierKeyOrNoKey_KeepsItsEnglishName()
+    {
+        PrimitiveStrings strings = null!;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            strings = PrimitiveStrings.Use().Get();
+            return Box();
+        });
+
+        Assert.Equal(
+            ["LeftShift", "Shift+LeftCtrl", "LWin", "None", "999"],
+            new[]
+            {
+                new Keystroke(Key.LeftShift).ToDisplayString(strings),
+                new Keystroke(Key.LeftCtrl, KeyModifiers.Shift).ToDisplayString(strings),
+                new Keystroke(Key.LWin).ToDisplayString(strings),
+                default(Keystroke).ToDisplayString(strings),
+                new Keystroke((Key)999).ToDisplayString(strings),
+            }
+        );
     }
 
     /// <summary>
