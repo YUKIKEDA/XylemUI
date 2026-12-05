@@ -1,0 +1,7 @@
+{
+  "@@x-xylem-untranslated": ["menuHint"],
+  "title": "库",
+  "greeting": "你好，{name}！",
+  "files": "{count, plural, other {# 个文件}}",
+  "size": "大小：{bytes}"
+}

@@ -1,0 +1,22 @@
+{
+  "title": "Library",
+  "greeting": "Hello, {name}!",
+  "@greeting": {
+    "placeholders": {
+      "name": { "type": "String" }
+    }
+  },
+  "files": "{count, plural, one {# file} other {# files}}",
+  "@files": {
+    "placeholders": {
+      "count": { "type": "int" }
+    }
+  },
+  "size": "Size: {bytes}",
+  "@size": {
+    "placeholders": {
+      "bytes": { "type": "int", "format": "compact" }
+    }
+  },
+  "menuHint": "Press F10 for the menu"
+}

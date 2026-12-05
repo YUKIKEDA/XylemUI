@@ -1,0 +1,7 @@
+{
+  "title": "Bibliothek",
+  "greeting": "Hallo, {name}!",
+  "files": "{count, plural, one {# Datei} other {# Dateien}}",
+  "size": "Größe: {bytes}",
+  "menuHint": "Drücken Sie F10 für das Menü"
+}

@@ -11,7 +11,7 @@ namespace XylemUI.Generators.Tests;
 // The message generator (row LC3's first pull request, design §4.11, "メッセージの辞書"), run through the compiler's API on an
 // attribute and ARB files written here. What the generated dictionary does in a running app is checked in XylemUI.Core.Tests
 // (MessagesTests), whose project generates one from its own ARB files.
-public sealed class MessagesGeneratorTests
+public sealed partial class MessagesGeneratorTests
 {
     private const string Declaration = "[assembly: XylemUI.Messages(\"AppStrings\", Template = \"en\", Directory = \"l10n\")]";
 
@@ -53,7 +53,8 @@ public sealed class MessagesGeneratorTests
     ///
     /// Expected:
     /// - No diagnostic from the generator or the compiler. The files Demo.AppStrings.g.cs, Demo.AppStrings.En.g.cs, and
-    ///   Demo.AppStrings.Ja.g.cs. The base is <c>public abstract partial class AppStrings</c> with the GeneratedCode attribute, a
+    ///   Demo.AppStrings.Ja.g.cs, and XylemUI.MessageBundles.g.cs, which names the locale ja for the apps (the project is a library;
+    ///   its content is checked by <see cref="Library_NamesItsLocalesForTheApps"/>). The base is <c>public abstract partial class AppStrings</c> with the GeneratedCode attribute, a
     ///   protected constructor of the tables, the virtual property <c>Title</c> of the template's text, and the two virtual forms of
     ///   <c>Greeting</c>, the writer's first; the class of en is sealed with no body; the class of ja is sealed and overrides both
     ///   messages.
@@ -66,7 +67,7 @@ public sealed class MessagesGeneratorTests
         Assert.Empty(result.GeneratorDiagnostics);
         Assert.Empty(result.CompilerErrors);
         Assert.Equal(
-            ["Demo.AppStrings.En.g.cs", "Demo.AppStrings.Ja.g.cs", "Demo.AppStrings.g.cs"],
+            ["Demo.AppStrings.En.g.cs", "Demo.AppStrings.Ja.g.cs", "Demo.AppStrings.g.cs", "XylemUI.MessageBundles.g.cs"],
             result.Sources.Keys.Order(StringComparer.Ordinal)
         );
         string source = result.Sources["Demo.AppStrings.g.cs"];
@@ -2350,7 +2351,20 @@ public sealed class MessagesGeneratorTests
 
     private static Result Run(string source, params (string Name, string Text)[] files) => Run(source, Project, "Demo", files);
 
-    private static Result Run(string source, string? project, string? rootNamespace, params (string Name, string Text)[] files)
+    private static Result Run(string source, string? project, string? rootNamespace, params (string Name, string Text)[] files) =>
+        Run("Demo.App", OutputKind.DynamicallyLinkedLibrary, source, project, rootNamespace, files, []);
+
+    // The generator run on an assembly of the name and the kind, which references the assemblies given, and its files in the
+    // project's l10n folder (in the folder of the tests' project when the project's folder is not given).
+    private static Result Run(
+        string assembly,
+        OutputKind kind,
+        string source,
+        string? project,
+        string? rootNamespace,
+        (string Name, string Text)[] files,
+        MetadataReference[] references
+    )
     {
         // The reference assemblies of the running test: the framework's, and XylemUI.Core with the attribute and what the generated
         // code calls.
@@ -2363,10 +2377,10 @@ public sealed class MessagesGeneratorTests
             .Select(static path => (MetadataReference)MetadataReference.CreateFromFile(path));
         MetadataReference core = MetadataReference.CreateFromFile(typeof(Locale).Assembly.Location);
         CSharpCompilation compilation = CSharpCompilation.Create(
-            "Demo.App",
+            assembly,
             [CSharpSyntaxTree.ParseText(source, Options)],
-            [.. platform, core],
-            new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary, nullableContextOptions: NullableContextOptions.Enable)
+            [.. platform, core, .. references],
+            new CSharpCompilationOptions(kind, nullableContextOptions: NullableContextOptions.Enable)
         );
         var options = new Dictionary<string, string>(StringComparer.Ordinal);
         if (project is not null)
@@ -2381,7 +2395,7 @@ public sealed class MessagesGeneratorTests
 
         AdditionalText[] texts =
         [
-            .. files.Select(static f => (AdditionalText)new TestText(Path.GetFullPath(Path.Combine(Project, "l10n", f.Name)), f.Text)),
+            .. files.Select(f => (AdditionalText)new TestText(Path.GetFullPath(Path.Combine(project ?? Project, "l10n", f.Name)), f.Text)),
         ];
         GeneratorDriver driver = CSharpGeneratorDriver.Create(
             [new MessagesGenerator().AsSourceGenerator()],
@@ -2400,14 +2414,16 @@ public sealed class MessagesGeneratorTests
             diagnostics,
             run.Results.SelectMany(static r => r.GeneratedSources)
                 .ToDictionary(static s => s.HintName, static s => s.SourceText.ToString(), StringComparer.Ordinal),
-            [.. updated.GetDiagnostics(TestContext.Current.CancellationToken).Where(static d => d.Severity == DiagnosticSeverity.Error)]
+            [.. updated.GetDiagnostics(TestContext.Current.CancellationToken).Where(static d => d.Severity == DiagnosticSeverity.Error)],
+            updated
         );
     }
 
     private sealed record Result(
         ImmutableArray<Diagnostic> GeneratorDiagnostics,
         Dictionary<string, string> Sources,
-        ImmutableArray<Diagnostic> CompilerErrors
+        ImmutableArray<Diagnostic> CompilerErrors,
+        Compilation Compilation
     );
 
     private sealed class TestText(string path, string text) : AdditionalText

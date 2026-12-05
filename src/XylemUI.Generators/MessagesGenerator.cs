@@ -15,18 +15,24 @@ namespace XylemUI.Generators;
 /// Writes the message dictionaries an assembly declares with <c>[assembly: XylemUI.Messages]</c> (design §4.11, "メッセージの辞書"):
 /// from the ARB files of each one's folder, an abstract class whose members return the template's texts, a class for each locale that
 /// overrides what the locale translates, and <c>Use()</c>, which returns the object of the resolved locale's tables through a signal.
-/// A message with placeholders gets a method that makes a string and one that writes into a <c>NodeTextWriter</c>.
+/// A message with placeholders gets a method that makes a string and one that writes into a <c>NodeTextWriter</c>. It also writes
+/// the classes of the translations an assembly gives a dictionary of another one (<c>[assembly: XylemUI.MessageTranslations]</c>),
+/// and adds the locales (design §4.11, "アセンブリをまたぐ辞書"): an app adds its own and those of the assemblies it references that
+/// its locales take in a module initializer, and a library names its own for the apps.
 /// </summary>
 [Generator(LanguageNames.CSharp)]
 public sealed class MessagesGenerator : IIncrementalGenerator
 {
     private const string AttributeName = "XylemUI.MessagesAttribute";
+    private const string TranslationsAttributeName = "XylemUI.MessageTranslationsAttribute";
+    private const string LocalesAttributeName = "XylemUI.MessageLocalesAttribute";
+    private const string BundleAttributeName = "XylemUI.MessageBundleAttribute";
 
     /// <inheritdoc/>
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        IncrementalValueProvider<EquatableArray<DeclarationInfo>> declarations = context.CompilationProvider.Select(
-            static (compilation, _) => ReadDeclarations(compilation)
+        IncrementalValueProvider<CompilationInfo> declarations = context.CompilationProvider.Select(
+            static (compilation, _) => ReadCompilation(compilation)
         );
         IncrementalValueProvider<ProjectInfo> project = context.AnalyzerConfigOptionsProvider.Select(
             static (options, _) => ReadProject(options.GlobalOptions)
@@ -38,6 +44,181 @@ public sealed class MessagesGenerator : IIncrementalGenerator
         context.RegisterSourceOutput(declarations.Combine(project).Combine(files), static (output, input) =>
             Write(output, input.Left.Left, input.Left.Right, input.Right)
         );
+    }
+
+    private static CompilationInfo ReadCompilation(Compilation compilation)
+    {
+        bool isApp =
+            compilation.Options.OutputKind is OutputKind.ConsoleApplication or OutputKind.WindowsApplication or OutputKind.WindowsRuntimeApplication;
+        var translations = ImmutableArray.CreateBuilder<TranslationsInfo>();
+        var locales = ImmutableArray.CreateBuilder<LocalesInfo>();
+        foreach (AttributeData attribute in compilation.Assembly.GetAttributes())
+        {
+            string? kind = attribute.AttributeClass?.ToDisplayString();
+            if (kind == TranslationsAttributeName)
+            {
+                translations.Add(ReadTranslations(attribute, compilation));
+            }
+            else if (kind == LocalesAttributeName && isApp)
+            {
+                ImmutableArray<TypedConstant> values =
+                    attribute.ConstructorArguments.Length == 1 && attribute.ConstructorArguments[0].Kind == TypedConstantKind.Array
+                        ? attribute.ConstructorArguments[0].Values
+                        : ImmutableArray<TypedConstant>.Empty;
+                SyntaxReference? syntax = attribute.ApplicationSyntaxReference;
+                locales.Add(
+                    new LocalesInfo(
+                        new EquatableArray<string>([.. values.Select(static v => v.Value as string ?? string.Empty)]),
+                        syntax is null ? null : LocationInfo.From(Location.Create(syntax.SyntaxTree, syntax.Span))
+                    )
+                );
+            }
+        }
+
+        return new CompilationInfo(
+            isApp,
+            compilation.AssemblyName ?? "Assembly",
+            ActionTableGenerator.Identifier(compilation.AssemblyName ?? "Assembly"),
+            ReadDeclarations(compilation),
+            new EquatableArray<TranslationsInfo>(translations.ToImmutable()),
+            new EquatableArray<LocalesInfo>(locales.ToImmutable()),
+            new EquatableArray<ReferencedBundle>(isApp ? ReadReferenced(compilation) : ImmutableArray<ReferencedBundle>.Empty)
+        );
+    }
+
+    // An attribute of translations: the dictionary's base as the attribute names it, with what the classes of the translations take
+    // from it. The base is one the generator wrote in another assembly: an abstract class with the generator's GeneratedCode attribute
+    // and a protected constructor of the tables, whose assembly declares it with [assembly: Messages] (which gives its template).
+    private static TranslationsInfo ReadTranslations(AttributeData attribute, Compilation compilation)
+    {
+        ITypeSymbol? argument = attribute.ConstructorArguments.Length == 1 ? attribute.ConstructorArguments[0].Value as ITypeSymbol : null;
+        string? directory = null;
+        string? templateDirectory = null;
+        foreach (KeyValuePair<string, TypedConstant> named in attribute.NamedArguments)
+        {
+            if (named.Key == "Directory")
+            {
+                directory = named.Value.Value as string;
+            }
+            else if (named.Key == "TemplateDirectory")
+            {
+                templateDirectory = named.Value.Value as string;
+            }
+        }
+
+        SyntaxReference? syntax = attribute.ApplicationSyntaxReference;
+        LocationInfo? location = syntax is null ? null : LocationInfo.From(Location.Create(syntax.SyntaxTree, syntax.Span));
+        string shown = argument?.ToDisplayString() ?? "null";
+        IMethodSymbol? constructor = argument is INamedTypeSymbol type ? DictionaryConstructor(type) : null;
+        bool foreign = argument is not null && !SymbolEqualityComparer.Default.Equals(argument.ContainingAssembly, compilation.Assembly);
+        if (constructor is null || !foreign)
+        {
+            return new TranslationsInfo(shown, null, null, false, null, directory, templateDirectory, location);
+        }
+
+        INamedTypeSymbol dictionary = (INamedTypeSymbol)argument!;
+        string? space = dictionary.ContainingNamespace.IsGlobalNamespace ? null : dictionary.ContainingNamespace.ToDisplayString();
+        return new TranslationsInfo(
+            shown,
+            space,
+            dictionary.Name,
+            constructor.Parameters.Length == 2,
+            TemplateOf(dictionary),
+            directory,
+            templateDirectory,
+            location
+        );
+    }
+
+    // The protected constructor of a dictionary's base that the generator wrote: of the tables, or of the tables and the 24-hour
+    // setting. Null for a type that is no such base.
+    private static IMethodSymbol? DictionaryConstructor(INamedTypeSymbol type)
+    {
+        bool generated = type.GetAttributes()
+            .Any(static a =>
+                a.AttributeClass?.ToDisplayString() == "System.CodeDom.Compiler.GeneratedCodeAttribute"
+                && a.ConstructorArguments.Length == 2
+                && a.ConstructorArguments[0].Value as string == "XylemUI.Generators"
+            );
+        if (!generated || type.TypeKind != TypeKind.Class || !type.IsAbstract || type.IsGenericType || type.ContainingType is not null)
+        {
+            return null;
+        }
+
+        return type.InstanceConstructors.FirstOrDefault(static c =>
+            c.DeclaredAccessibility == Accessibility.Protected
+            && c.Parameters.Length is 1 or 2
+            && c.Parameters[0].Type.ToDisplayString() == "XylemUI.LocaleData"
+            && (c.Parameters.Length == 1 || c.Parameters[1].Type.SpecialType == SpecialType.System_Boolean)
+        );
+    }
+
+    // The template's locale of a dictionary of another assembly: the Template of the [assembly: Messages] of its assembly that names
+    // it, by its full name, or by its name alone when the attribute writes no namespace (the class is then in the project's root
+    // namespace, which the metadata does not keep).
+    private static string? TemplateOf(INamedTypeSymbol dictionary)
+    {
+        string full = dictionary.ToDisplayString();
+        string? alone = null;
+        foreach (AttributeData attribute in dictionary.ContainingAssembly.GetAttributes())
+        {
+            if (attribute.AttributeClass?.ToDisplayString() != AttributeName || attribute.ConstructorArguments.Length != 1)
+            {
+                continue;
+            }
+
+            string? name = attribute.ConstructorArguments[0].Value as string;
+            string? template = attribute.NamedArguments.FirstOrDefault(static n => n.Key == "Template").Value.Value as string;
+            if (name == full)
+            {
+                return template;
+            }
+
+            if (name == dictionary.Name)
+            {
+                alone ??= template;
+            }
+        }
+
+        return alone;
+    }
+
+    // The locales that the assemblies an app references give the dictionaries ([assembly: MessageBundle]), with each dictionary's
+    // template, in the order of the assemblies' names.
+    private static ImmutableArray<ReferencedBundle> ReadReferenced(Compilation compilation)
+    {
+        var bundles = ImmutableArray.CreateBuilder<ReferencedBundle>();
+        foreach (IAssemblySymbol reference in compilation.SourceModule.ReferencedAssemblySymbols.OrderBy(static r => r.Name, StringComparer.Ordinal))
+        {
+            foreach (AttributeData attribute in reference.GetAttributes())
+            {
+                if (
+                    attribute.AttributeClass?.ToDisplayString() != BundleAttributeName
+                    || attribute.ConstructorArguments.Length != 4
+                    || attribute.ConstructorArguments[0].Value is not INamedTypeSymbol dictionary
+                    || attribute.ConstructorArguments[1].Value is not string locale
+                    || attribute.ConstructorArguments[2].Value is not INamedTypeSymbol registration
+                    || attribute.ConstructorArguments[3].Value is not string method
+                )
+                {
+                    continue;
+                }
+
+                bundles.Add(
+                    new ReferencedBundle(
+                        dictionary.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
+                        dictionary.ToDisplayString(),
+                        TemplateOf(dictionary),
+                        locale,
+                        registration.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
+                        method,
+                        reference.Name
+                    )
+                );
+            }
+        }
+
+        return bundles.ToImmutable();
     }
 
     private static EquatableArray<DeclarationInfo> ReadDeclarations(Compilation compilation)
@@ -88,33 +269,47 @@ public sealed class MessagesGenerator : IIncrementalGenerator
         return new ProjectInfo(string.IsNullOrEmpty(folder) ? null : folder, string.IsNullOrEmpty(rootNamespace) ? null : rootNamespace);
     }
 
-    private static void Write(
-        SourceProductionContext output,
-        EquatableArray<DeclarationInfo> declarations,
-        ProjectInfo project,
-        ImmutableArray<ArbFile> files
-    )
+    private static void Write(SourceProductionContext output, CompilationInfo compilation, ProjectInfo project, ImmutableArray<ArbFile> files)
     {
         var names = new HashSet<string>(StringComparer.Ordinal);
-        foreach (DeclarationInfo declaration in declarations)
+        var written = new List<MessageDictionary>();
+        foreach (DeclarationInfo declaration in compilation.Declarations)
         {
-            var builder = new DictionaryBuilder(output, declaration, project, files, names);
-            MessageDictionary? dictionary = builder.Build();
+            var builder = new DictionaryBuilder(output, project, files, names, declaration.Name ?? string.Empty);
+            MessageDictionary? dictionary = builder.Build(declaration);
             if (dictionary is not null)
             {
                 MessagesWriter.Write(output, dictionary);
+                written.Add(dictionary);
             }
         }
+
+        foreach (TranslationsInfo translations in compilation.Translations)
+        {
+            string shown = translations.Name is null ? translations.DisplayName : Full(translations.Namespace, translations.Name);
+            var builder = new DictionaryBuilder(output, project, files, names, shown);
+            MessageDictionary? dictionary = builder.BuildTranslations(translations);
+            if (dictionary is not null)
+            {
+                MessagesWriter.Write(output, dictionary);
+                written.Add(dictionary);
+            }
+        }
+
+        MessageRegistration.Write(output, compilation, written);
     }
 
+    private static string Full(string? space, string name) => space is null ? name : space + "." + name;
+
     // Reads one dictionary from its attribute and its ARB files, and reports what is wrong; null when an error was reported, so that
-    // no code is written that would not compile.
+    // no code is written that would not compile. The dictionary is one the assembly declares (Build), or the translations it gives a
+    // dictionary of another assembly (BuildTranslations), whose base is not written.
     private sealed class DictionaryBuilder(
         SourceProductionContext output,
-        DeclarationInfo declaration,
         ProjectInfo project,
         ImmutableArray<ArbFile> files,
-        HashSet<string> names
+        HashSet<string> names,
+        string shownName
     )
     {
         private static readonly HashSet<string> Reserved = new(StringComparer.Ordinal)
@@ -135,11 +330,14 @@ public sealed class MessagesGenerator : IIncrementalGenerator
 
         private bool _failed;
 
-        public MessageDictionary? Build()
+        // For translations, whether the base in the other assembly takes the 24-hour setting: a format that reads it needs it.
+        private bool? _baseHours;
+
+        public MessageDictionary? Build(DeclarationInfo declaration)
         {
             Location attribute = declaration.Location?.ToLocation() ?? Location.None;
             string shown = declaration.Name ?? string.Empty;
-            if (!TryName(out string? space, out string? name))
+            if (!TryName(declaration, out string? space, out string? name))
             {
                 Report(
                     MessageDiagnostics.BadDeclaration,
@@ -183,9 +381,7 @@ public sealed class MessagesGenerator : IIncrementalGenerator
                 return null;
             }
 
-            // A Directory is written with / or \ whatever the OS, as MSBuild takes both in a path of a project.
-            string folder = Normalize(Path.Combine(project.Folder, declaration.Directory.Replace('\\', '/')));
-            List<ArbFile> own = [.. files.Where(file => SamePath(Normalize(Path.GetDirectoryName(file.Path) ?? string.Empty), folder))];
+            List<ArbFile> own = FilesOf(declaration.Directory);
             if (own.Count == 0)
             {
                 Report(
@@ -243,10 +439,151 @@ public sealed class MessagesGenerator : IIncrementalGenerator
 
             CheckUntranslated(bundles, templateBundle, messages);
 
-            return _failed ? null : new MessageDictionary(space, name!, templateBundle, bundles, messages);
+            return _failed ? null : new MessageDictionary(space, name!, templateBundle, bundles, messages, null);
         }
 
-        private bool TryName(out string? space, out string? name)
+        // The translations of a dictionary of another assembly (design §4.11, "アセンブリをまたぐ辞書"): the files of Directory, read
+        // against the dictionary's template, the file of the template's locale in TemplateDirectory. The template comes first, so
+        // that a translation of its locale is two files of one locale (XYLEM014), and a locale of a region of the template's language
+        // derives from the base when the template is that language alone.
+        public MessageDictionary? BuildTranslations(TranslationsInfo translations)
+        {
+            Location attribute = translations.Location?.ToLocation() ?? Location.None;
+            string shown = translations.DisplayName;
+            if (translations.Name is null)
+            {
+                Report(
+                    MessageDiagnostics.BadTranslations,
+                    attribute,
+                    shown,
+                    "names no base class of a message dictionary that another assembly declares with [assembly: Messages]"
+                );
+                return null;
+            }
+
+            if (!names.Add("translations of " + shownName))
+            {
+                Report(
+                    MessageDiagnostics.BadTranslations,
+                    attribute,
+                    shown,
+                    "names the dictionary of another [assembly: MessageTranslations] of the assembly"
+                );
+                return null;
+            }
+
+            if (translations.Template is null || LocaleTag.TryParse(translations.Template.Replace('_', '-')) is not { } template)
+            {
+                Report(MessageDiagnostics.BadTranslations, attribute, shown, "names a dictionary whose assembly gives it no well-formed Template");
+                return null;
+            }
+
+            if (translations.Directory is null || translations.TemplateDirectory is null)
+            {
+                string missing = translations.Directory is null
+                    ? "Directory, the folder of its ARB files"
+                    : "TemplateDirectory, the folder of the template's ARB file";
+                Report(MessageDiagnostics.BadTranslations, attribute, shown, "has no " + missing);
+                return null;
+            }
+
+            if (project.Folder is null)
+            {
+                Report(
+                    MessageDiagnostics.BadTranslations,
+                    attribute,
+                    shown,
+                    "names folders, and the project's folder (build_property.ProjectDir) is not known"
+                );
+                return null;
+            }
+
+            List<ArbFile> own = FilesOf(translations.Directory);
+            ArbFile? templateFile = FilesOf(translations.TemplateDirectory).FirstOrDefault(file => FileLocale(file) == template);
+            if (templateFile is null)
+            {
+                string wrong =
+                    "names the TemplateDirectory '"
+                    + translations.TemplateDirectory
+                    + "', which has no ARB file of the template's locale '"
+                    + template.Tag
+                    + "' among the project's AdditionalFiles";
+                Report(MessageDiagnostics.BadTranslations, attribute, shown, wrong);
+                return null;
+            }
+
+            own.RemoveAll(file => SamePath(file.Path, templateFile.Path));
+            if (own.Count == 0)
+            {
+                Report(
+                    MessageDiagnostics.BadTranslations,
+                    attribute,
+                    shown,
+                    "names the Directory '" + translations.Directory + "', which has no ARB file among the project's AdditionalFiles"
+                );
+                return null;
+            }
+
+            _baseHours = translations.Hours;
+            List<Bundle> bundles = ReadBundles(own.OrderBy(static file => file.Path, StringComparer.Ordinal).Prepend(templateFile));
+            Bundle? templateBundle = bundles.FirstOrDefault(bundle => bundle.Locale == template);
+            if (_failed || templateBundle is null)
+            {
+                return null;
+            }
+
+            CheckLanguages(bundles);
+            foreach (Bundle bundle in bundles)
+            {
+                bundle.Entry = CldrLocaleMap.Map(bundle.Locale);
+                if (bundle.Entry < 0 && !ReferenceEquals(bundle, templateBundle))
+                {
+                    Report(MessageDiagnostics.NotCldr, bundle.LocaleLocation, bundle.Locale.Tag);
+                }
+            }
+
+            List<MessageDefinition> messages = ReadTemplate(templateBundle, translations.Name);
+            if (_failed)
+            {
+                return null;
+            }
+
+            foreach (Bundle bundle in bundles)
+            {
+                if (!ReferenceEquals(bundle, templateBundle))
+                {
+                    ReadTranslation(bundle, messages);
+                }
+            }
+
+            CheckUntranslated(bundles, templateBundle, messages);
+            return _failed
+                ? null
+                : new MessageDictionary(translations.Namespace, translations.Name, templateBundle, bundles, messages, translations.Hours);
+        }
+
+        // The ARB files among the AdditionalFiles that sit in a folder relative to the project's.
+        private List<ArbFile> FilesOf(string directory)
+        {
+            // A folder is written with / or \ whatever the OS, as MSBuild takes both in a path of a project.
+            string folder = Normalize(Path.Combine(project.Folder!, directory.Replace('\\', '/')));
+            return [.. files.Where(file => SamePath(Normalize(Path.GetDirectoryName(file.Path) ?? string.Empty), folder))];
+        }
+
+        // A file's locale as ReadBundles reads it, with nothing reported: the files of another assembly's folder were reported where
+        // that assembly was built.
+        private static LocaleTag? FileLocale(ArbFile file)
+        {
+            if (file.Error is not null)
+            {
+                return null;
+            }
+
+            LocaleTag? fromName = NameLocale(Path.GetFileNameWithoutExtension(file.Path));
+            return file.Locale is { } attribute ? LocaleTag.TryParse(attribute.Value.Replace('_', '-')) : fromName;
+        }
+
+        private bool TryName(DeclarationInfo declaration, out string? space, out string? name)
         {
             space = null;
             name = null;
@@ -327,7 +664,7 @@ public sealed class MessagesGenerator : IIncrementalGenerator
                     Report(
                         MessageDiagnostics.TwoFiles,
                         where,
-                        declaration.Name ?? string.Empty,
+                        shownName,
                         locale.Tag,
                         Path.GetFileName(same.File.Path),
                         Path.GetFileName(file.Path),
@@ -346,7 +683,7 @@ public sealed class MessagesGenerator : IIncrementalGenerator
                     Report(
                         MessageDiagnostics.TwoFiles,
                         where,
-                        declaration.Name ?? string.Empty,
+                        shownName,
                         bundle.Key.Tag,
                         Path.GetFileName(found.File.Path),
                         Path.GetFileName(file.Path),
@@ -696,6 +1033,16 @@ public sealed class MessagesGenerator : IIncrementalGenerator
                 return false;
             }
 
+            if (format is { UsesHours: true } && _baseHours == false)
+            {
+                string misfit =
+                    "reads the 24-hour setting (a skeleton with j) in the locale '"
+                    + bundle.Locale.Tag
+                    + "', and the dictionary's base in another assembly does not take it: its template and its own files have no such format";
+                Report(MessageDiagnostics.BadFormat, placeholder.Location.ToLocation(), placeholder.Name, key, misfit);
+                return false;
+            }
+
             if (format is not null)
             {
                 bundle.Formats[Bundle.FormatKey(key, placeholder.Name)] = format;
@@ -982,6 +1329,76 @@ public sealed class MessagesGenerator : IIncrementalGenerator
 /// <param name="Directory">The folder of the ARB files as written.</param>
 /// <param name="Location">Where the attribute is.</param>
 internal sealed record DeclarationInfo(string? Name, string? Template, string? Directory, LocationInfo? Location);
+
+/// <summary>
+/// What the generator reads of the compilation.
+/// </summary>
+/// <param name="IsApp">Whether the assembly is an app (an executable), which adds the locales it declares in a module initializer.</param>
+/// <param name="Assembly">The assembly's name.</param>
+/// <param name="Identifier">The assembly's name as a C# identifier, which names its generated class of the locales.</param>
+/// <param name="Declarations">The <c>[assembly: Messages]</c> attributes.</param>
+/// <param name="Translations">The <c>[assembly: MessageTranslations]</c> attributes.</param>
+/// <param name="Locales">An app's <c>[assembly: MessageLocales]</c> attributes.</param>
+/// <param name="Referenced">For an app, the locales that the assemblies it references give dictionaries.</param>
+internal sealed record CompilationInfo(
+    bool IsApp,
+    string Assembly,
+    string Identifier,
+    EquatableArray<DeclarationInfo> Declarations,
+    EquatableArray<TranslationsInfo> Translations,
+    EquatableArray<LocalesInfo> Locales,
+    EquatableArray<ReferencedBundle> Referenced
+);
+
+/// <summary>
+/// One <c>[assembly: MessageTranslations]</c> attribute.
+/// </summary>
+/// <param name="DisplayName">The type as the attribute names it.</param>
+/// <param name="Namespace">The namespace of the dictionary's base, or <see langword="null"/> for the global one.</param>
+/// <param name="Name">The name of the dictionary's base; <see langword="null"/> when the type is no base of a dictionary of another
+/// assembly.</param>
+/// <param name="Hours">Whether the base takes the 24-hour setting.</param>
+/// <param name="Template">The template's locale, as the base's assembly gives it.</param>
+/// <param name="Directory">The folder of the translations as written.</param>
+/// <param name="TemplateDirectory">The folder of the template's file as written.</param>
+/// <param name="Location">Where the attribute is.</param>
+internal sealed record TranslationsInfo(
+    string DisplayName,
+    string? Namespace,
+    string? Name,
+    bool Hours,
+    string? Template,
+    string? Directory,
+    string? TemplateDirectory,
+    LocationInfo? Location
+);
+
+/// <summary>
+/// One <c>[assembly: MessageLocales]</c> attribute of an app.
+/// </summary>
+/// <param name="Tags">The tags as written.</param>
+/// <param name="Location">Where the attribute is.</param>
+internal sealed record LocalesInfo(EquatableArray<string> Tags, LocationInfo? Location);
+
+/// <summary>
+/// One <c>[assembly: MessageBundle]</c> attribute of an assembly an app references.
+/// </summary>
+/// <param name="Dictionary">The dictionary's base, fully qualified.</param>
+/// <param name="DisplayName">The dictionary's base as the messages name it.</param>
+/// <param name="Template">The dictionary's template locale, as its assembly gives it.</param>
+/// <param name="Locale">The locale's tag.</param>
+/// <param name="Registration">The class of the method that adds the locale, fully qualified.</param>
+/// <param name="Method">The method's name.</param>
+/// <param name="Assembly">The assembly's name.</param>
+internal sealed record ReferencedBundle(
+    string Dictionary,
+    string DisplayName,
+    string? Template,
+    string Locale,
+    string Registration,
+    string Method,
+    string Assembly
+);
 
 /// <summary>
 /// What the generator reads of the project.

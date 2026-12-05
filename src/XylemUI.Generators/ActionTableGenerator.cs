@@ -842,8 +842,13 @@ public sealed class ActionTableGenerator : IIncrementalGenerator
         _ = text.Append("            return false;\n        }\n");
     }
 
-    // The assembly's name as a C# identifier: the table of each assembly has its own type name.
-    private static string Identifier(string assemblyName)
+    /// <summary>
+    /// Returns the assembly's name as a C# identifier: the generated class of each assembly (its actions, its locales of messages)
+    /// has its own type name.
+    /// </summary>
+    /// <param name="assemblyName">The assembly's name.</param>
+    /// <returns>The name with each character that is no letter or digit made an underscore, and one before a first digit.</returns>
+    internal static string Identifier(string assemblyName)
     {
         var text = new StringBuilder(assemblyName.Length);
         foreach (char c in assemblyName)

@@ -1,0 +1,12 @@
+<Project>
+  <!--
+    The libraries the message tests build on (row LC3, design §4.11, "アセンブリをまたぐ辞書"): a dictionary in one assembly and
+    translations of it in another, which XylemUI.Core.Tests and the measurement benchmarks/MessagesRegistration reference as an app
+    references packages. They are no test projects: they take the repository's settings and not those of tests/Directory.Build.props
+    (XylemUI.Testing, xUnit, the shared fixtures).
+  -->
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../../'))" />
+  <ItemGroup>
+    <Using Remove="Xunit" />
+  </ItemGroup>
+</Project>

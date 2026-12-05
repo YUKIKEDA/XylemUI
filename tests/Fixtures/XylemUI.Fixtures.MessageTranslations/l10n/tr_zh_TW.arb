@@ -1,0 +1,9 @@
+{
+  "title": "庫",
+  "size": "大小：{bytes}",
+  "@size": {
+    "placeholders": {
+      "bytes": { "format": "decimalPattern" }
+    }
+  }
+}
