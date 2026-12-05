@@ -8642,7 +8642,7 @@ public sealed record SliderStyle                // スライダー、範囲の�
   3. 評価、見本から選ぶ、つまみ（評価の文言を行 LC4 の辞書に足す）。評価の種類の名前のために、Core の a11y の表の internal の欄と、`XylemUI.Platform.Windows` の `AccessKit.cs` の `accesskit_node_set_role_description_with_length` の呼び出しを、この PR に置く（問い 7）
   4. Theme.Fluent の見た目と golden。「測ること」の 1〜5 の NativeAOT の Release での測定（1〜3 の割り当て 0 は、部品を入れる PR がヘッドレスのテストでも確かめる）と、Narrator での実機の確認もこの PR で行う（PR #1052 の問い 4。2026-12-05 にオーナーが推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/pull/1052#issuecomment-7433781667 ）
 
-**ダイアログとフライアウトの組（行 B7。Grill は 3・6・7・11・13 巡目（Issue #863・#910・#912・#918・#931）と、行 B7 の Grill の 1 巡目（Issue #1065））:** §13.1「出す部品の範囲」の組 B7 の部品である。行 B7 の Grill の 1 巡目の 20 の問いは、2026-12-05 にオーナーがすべて推奨のとおりに決めた（Issue #1065 の本文）。下では、その項に「1 巡目の N で決定」と書く。設計を書く時に見つかった 2 つの問い（A1・A2）と、スパイクの後の 2 つの問い（Drawer の辺、重ねた時の背景）も、同じ日にオーナーが推奨のとおりに決めた。問い、選択肢、推奨、オーナーの答えは [Issue #1065 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437500290) にある。20 の問いにも 4 つの問いにも無い細部は、その項に「この PR の案」と書く。オーナーに問っている間の案で、決まったら「決定」に書き換える。進み具合のダイアログは、1 巡目の 16 で行 B6 へ移した。
+**ダイアログとフライアウトの組（行 B7。Grill は 3・6・7・11・13 巡目（Issue #863・#910・#912・#918・#931）と、行 B7 の Grill の 1 巡目（Issue #1065））:** §13.1「出す部品の範囲」の組 B7 の部品である。行 B7 の Grill の 1 巡目の 20 の問いは、2026-12-05 にオーナーがすべて推奨のとおりに決めた（Issue #1065 の本文）。下では、その項に「1 巡目の N で決定」と書く。設計を書く時に見つかった 2 つの問い（A1・A2）と、スパイクの後の 2 つの問い（Drawer の辺、重ねた時の背景）も、同じ日にオーナーが推奨のとおりに決めた。問い、選択肢、推奨、オーナーの答えは [Issue #1065 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437500290) にある。20 の問いにも 4 つの問いにも無かった細部は、設計の PR #1067 の問い 1〜11 として、同じ日にオーナーがすべて推奨のとおりに決めた（[Issue #1065 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437587461)）。その項に「決定（PR #1067 の問い N）」と書く。進み具合のダイアログは、1 巡目の 16 で行 B6 へ移した。
 
 比べた版と読み方は次のとおりである。Flutter 3.47.8、Avalonia 12.1.4、zed v1.25.3 は手元の `.repos/` の tag で（Avalonia は `git show 12.1.4:` で）、Fluent v9 は `.repos/fluentui` のコミット `1f59fc2` で読んだ。WinUI は microsoft-ui-xaml のコミット `63a885f3d6`、Qt は qtbase v6.12.1 を、raw.githubusercontent.com から固定した版で取って読んだ。Flutter のパスは `packages/flutter/lib/src/` から、Avalonia は `src/Avalonia.Controls/` から、Fluent v9 は `packages/react-components/` から書く。
 
@@ -8655,7 +8655,7 @@ public static Element DialogTitle(Element content);         // 決定（A2、Iss
 public static Element DialogDescription(Element content);   // 決定（A2、Issue #1065 のコメント）
 public static Element DialogButtons<T>(IReadOnlyList<DialogButton<T>> buttons, Action<T> onChoose, DialogButtonsOptions? options = null);
 public static Element Flyout(this Element anchor, Signal<bool> isOpen, Func<Element> content, FlyoutOptions? options = null);
-// 下の 4 つの API の形（引数の並びと options の record）は、この PR の案
+// 下の 4 つの API の形（引数の並びと options の record）は、決定（PR #1067 の問い 9）
 public static Element Popconfirm(this Element anchor, Signal<bool> isOpen, Func<Element> content,
     IReadOnlyList<DialogButton<bool>> buttons, Action<bool> onChoose, PopconfirmOptions? options = null);
 public static Element Drawer(Signal<bool> isOpen, Func<Element> content, DrawerOptions? options = null);
@@ -8669,7 +8669,7 @@ public sealed record DialogOptions
     public ShowMotion? Motion { get; init; }            // 面（内容の箱）の動き。1 巡目の 12 で意味を改めた
     public ShowMotion? BackdropMotion { get; init; }    // 背景の動き。1 巡目の 12 で決定
     public DialogKind Kind { get; init; }               // 既定は Dialog。Alert は役 AlertDialog
-    public float? Margin { get; init; }                 // 窓の端との余白（論理画素、4 辺に同じ）。null はテーマの値（下の「大きさ」）。この PR の案
+    public float? Margin { get; init; }                 // 窓の端との余白（論理画素、4 辺に同じ）。null はテーマの値（下の「大きさ」）。決定（PR #1067 の問い 4・9）
 }
 
 public enum DialogKind : byte { Dialog, Alert }
@@ -8700,7 +8700,7 @@ public sealed record FlyoutOptions
     public ShowMotion? Motion { get; init; }
 }
 
-public sealed record PopconfirmOptions   // この PR の案。ShowMode を持たない（下の「Popconfirm」）
+public sealed record PopconfirmOptions   // 決定（PR #1067 の問い 9）。ShowMode を持たない（下の「Popconfirm」）
 {
     public PopupPlacement Placement { get; init; } = PopupPlacement.Below;
     public ShowMotion? Motion { get; init; }
@@ -8755,7 +8755,7 @@ public sealed record DialogRequest<T>(string Title, IReadOnlyList<DialogButton<T
     public string? Message { get; init; }
     public Func<Element>? Content { get; init; }
     public DialogKind Kind { get; init; } = DialogKind.Dialog;   // 1 巡目の 10。メッセージと確認だけが Alert
-    public T DismissValue { get; init; } = default!;   // 取り消しのボタンが無い時に、閉じられた時の値。この PR の案
+    public T DismissValue { get; init; } = default!;   // 取り消しのボタンが無い時に、閉じられた時の値。決定（PR #1067 の問い 1）
 }
 
 public sealed record MessageOptions { public string? CloseLabel { get; init; } }                       // null は「OK」
@@ -8785,8 +8785,8 @@ public readonly record struct DialogSurface(Element? Title, Element? Message, El
 ```
 
 - **API の形（1 巡目の 1 で決定）:** 宣言の `Dialog(isOpen, content)` は今のまま残し、`await` の API はその上に作る。`ShowAsync<T>` は、`DialogButton<T>` を並べたダイアログを開き、押されたボタンの値で終わる。`MessageAsync` はボタン 1 つ、`ConfirmAsync` は肯定と取り消しの 2 つ（`true`・`false`）、`PromptAsync` は 1 行の欄と肯定と取り消し（欄の文字・`null`）である。Avalonia の `ShowDialog<TResult>(Window owner)` も `Task<TResult>` を返し（`Window.cs` 1168 行目）、`Close(object? dialogResult)` の値で終わる（585・1111 行目）。Flutter の `showDialog<T>` は `Future<T?>` を返す（`material/dialog.dart` 1622 行目）。
-  - 閉じられた時（Esc、持ち主が消えた時、`CancellationToken` での取り消し）の値は、種類が `Cancel` のボタンの値である。GPUI の `PromptButton::Cancel`（zed v1.25.3 の `crates/gpui/src/platform.rs` 2828 行目）、Qt の `RejectRole` と同じ考えである。`Cancel` のボタンが無い時は `DialogRequest<T>.DismissValue` である（この PR の案）。`await` の API のダイアログは、背景の押下では閉じない（下の「閉じ方」の表）
-  - **この PR の案:** `Cancel` のボタンは 1 つまでで、2 つあれば `ArgumentException`。`IsDefault` のボタンも 1 つまでで、2 つあれば同じ例外である。ボタンが 0 個なら `ArgumentException`
+  - 閉じられた時（Esc、持ち主が消えた時、`CancellationToken` での取り消し）の値は、種類が `Cancel` のボタンの値である。GPUI の `PromptButton::Cancel`（zed v1.25.3 の `crates/gpui/src/platform.rs` 2828 行目）、Qt の `RejectRole` と同じ考えである。`Cancel` のボタンが無い時は `DialogRequest<T>.DismissValue` である（決定（[PR #1067 の問い 1](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437587461)））。`await` の API のダイアログは、背景の押下では閉じない（下の「閉じ方」の表）
+  - **決定（[PR #1067 の問い 2](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437587461)）:** `Cancel` のボタンは 1 つまでで、2 つあれば `ArgumentException`。`IsDefault` のボタンも 1 つまでで、2 つあれば同じ例外である。ボタンが 0 個なら `ArgumentException`
   - 採らない案は `docs/design-decisions.md`「ダイアログとフライアウト（行 B7）」にある（WinUI の 3 つに固定したボタンと、GPUI のボタンの番号）
 - **開く場所（1 巡目の 2 で決定）:** `await` の続きは Scope の外で動く（§2「`await` の後」）ので、開く場所は組み立てる時に取る。`Dialogs.Use()` は、今の Scope とその窓に結び付いた `DialogHost` を返す。ハンドラの中で `host.ConfirmAsync(...)` を呼ぶと、ダイアログは `Use()` を呼んだ場所の Scope の子の Scope で作られ、その場所の Context の値（ロケール、テーマ、`Provide`）を引く（§2.13「ポップアップの中身は、宣言した場所の値を引く」と同じ）。Flutter の `showDialog` も、呼んだ `BuildContext` からテーマを写す（`dialog.dart` 1640〜1643 行目の `InheritedTheme.capture`）。Avalonia は持ち主の窓を、WinUI は `XamlRoot` を、GPUI は `Window` を取る（`crates/gpui/src/window.rs` 6667 行目の `prompt`）
   - `DialogHost` のメソッドは UI スレッドだけから呼べる（§2.12）。ほかのスレッドから呼ぶと `InvalidOperationException` を投げる
@@ -8800,10 +8800,10 @@ public readonly record struct DialogSurface(Element? Title, Element? Message, El
   - 題が無いダイアログの名前は、行 LC4 の「Dialog」（`dialogLabel`）か「Alert」（`alertDialogLabel`）である。Flutter も Windows で題の無い時にこの 2 つを名前にする（`dialog.dart` 779・1294 行目）
   - 近いダイアログの根が無い所で呼ぶと、ただの箱になる（関係を付けない）
 - **ボタンの並び（Grill の 11 巡目、Issue #918。種類と順は 1 巡目の 8 で決定）:** `DialogButtons` は、ボタンの種類で OS ごとの順に並べ、`IsDefault` のボタンを Enter で、`Cancel` のボタンを Esc で働かせる（下の「キー」）。並びのノードは部品の文脈 `DialogButtons` を名乗る。押されたら `onChoose(value)` を呼ぶ。閉じるのはアプリ（宣言の形）か `DialogHost`（`await` の形）である
-  - 見た目は `DialogButtonsOptions.Button` で受ける。関数は、ボタンの見え方と押した時の動作を受けて、ボタンの要素を返す（テーマは `Fluent.Button` を返す）。部品は、返った要素の中で最初にフォーカスできるノードを、そのボタンのノードとして覚える（最初のフォーカスと、下の A1 の表に使う。この PR の案）。このため `Button` の関数は、ボタンのノードが最初にフォーカスできるノードになる要素（`Primitive.Button` か、それを包むだけの要素）を返す。ボタンの前に別のフォーカスできるノードを置くと、最初のフォーカスと A1 の表がそのノードを指す
+  - 見た目は `DialogButtonsOptions.Button` で受ける。関数は、ボタンの見え方と押した時の動作を受けて、ボタンの要素を返す（テーマは `Fluent.Button` を返す）。部品は、返った要素の中で最初にフォーカスできるノードを、そのボタンのノードとして覚える（最初のフォーカスと、下の A1 の表に使う）。A1 の表はボタンごとに 1 つのノードを要るので、 `Button` の関数は、ボタンのノードが最初にフォーカスできるノードになる要素（`Primitive.Button` か、それを包むだけの要素）を返す。ボタンの前に別のフォーカスできるノードを置くと、最初のフォーカスと A1 の表がそのノードを指す
   - 順は、Qt の表（qtbase v6.12.1 の `src/gui/kernel/qplatformdialoghelper.cpp` 54〜85 行目の横の並び）の 3 つの種類の部分を写す。肯定・否定・取り消しは、Qt の `YesRole`・`NoRole`・`RejectRole` に当てる。肯定を `AcceptRole` に当てると、3 つの種類の並びが表と合わない。Windows は肯定、否定、取り消しの順に左から並べ、まとめて右に寄せる（`WinLayout`）。KDE も 3 つの種類では同じ並びである（`KdeLayout`、67〜70 行目の `Yes`、`No`、…、`Reject`）。macOS と GNOME は取り消し、否定、肯定の順に並べ、肯定を右端に置く（`MacLayout` 58〜65 行目、`GnomeLayout` 72〜77 行目の …`Reject`、`Accept`、`No`、`Yes`）。Qt の `Reverse` は、1 つの役の中のボタンの順を逆にするだけで（`src/widgets/widgets/qdialogbuttonbox.cpp` 194〜206・247〜248 行目）、役の並びは表が決める。壊す印は順を変えない
   - `Platform` は実行している OS の順である。Windows と macOS は `OperatingSystem.IsMacOS()` で選ぶ。Linux は、デスクトップが GNOME の系統なら GNOME、ほかは KDE の順（3 つの種類では Windows と同じ）にする。Qt の `QDialogButtonBox` は、スタイルの `SH_DialogButtonLayout`（`qdialogbuttonbox.cpp` 162 行目）からテーマの値を読む（`src/widgets/styles/qcommonstyle.cpp` 5243〜5247 行目）。`src/gui/platform/unix/qgenericunixtheme.cpp` の `themeNames`（149〜184 行目）は、GNOME・X-CINNAMON・PANTHEON・UNITY・MATE・XFCE・LXDE の 7 つで gtk3 か gnome のテーマを選び、その順は `GnomeLayout` である（`qgnometheme.cpp` 108〜109 行目、`qgtk3theme.cpp` 154〜155 行目）。KDE は `KdeLayout`（`qkdetheme.cpp` 614〜615 行目）、ほかは `WinLayout`（`src/gui/kernel/qplatformtheme.cpp` 633〜634 行目）である（どれも qtbase v6.12.1）。行 P04 は、`XDG_CURRENT_DESKTOP` を `:` で分け、この 7 つのどれかがあれば GNOME の系統とする。それまで Linux は KDE の順である。Apple・GNOME・KDE・Windows の指針の順は、スパイク S2 で読んで確かめる
-  - ボタンの数は種類によらず受けるが、同じ種類のボタンが 2 つ以上あれば、渡した順のまま隣に並べる（この PR の案）
+  - ボタンの数は種類によらず受けるが、同じ種類のボタンが 2 つ以上あれば、渡した順のまま隣に並べる（決定（[PR #1067 の問い 2](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437587461)））
   - 右から左に書く向きでの左右の入れ替えは、行 P03b で決める
 - **キー（決定。置き場所は KM2 の規則。Enter の譲り方は A1 で決定、[Issue #1065 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437500290)）:** 一点のキーは、キーマップの行と動作にする。
 
@@ -8836,20 +8836,20 @@ public readonly record struct DialogSurface(Element? Title, Element? Message, El
   - Flutter の Drawer は幕の押下で閉じる（`material/drawer.dart` 713 行目）
   - フォーカスを取らない Flyout とホバーカードの細部（ほかのポップアップが開いた時、フォーカスが中へ入った時）は、行 PP1 の種類 1 の規則に従う
 - **Flyout（1 巡目の 15 で決定）:** `Menu` と同じく、アンカーに付けて `isOpen` で開閉する。アプリが `isOpen` を書いて開く（ボタンの `onClick` から）。Avalonia の `Button.Flyout` のように押下で自分から開く形は持たない
-  - `Standard` は開くと中の最初のフォーカスできるノードへフォーカスを移し、閉じたら戻す。中が何もフォーカスできなければ、内容の箱にフォーカスを置く（この PR の案）。Avalonia の `ShowMode == Standard` も中の最初の止まり先へ動かす（`Flyouts/PopupFlyoutBase.cs` 315〜326 行目）
+  - `Standard` は開くと中の最初のフォーカスできるノードへフォーカスを移し、閉じたら戻す。中が何もフォーカスできなければ、内容の箱にフォーカスを置く（決定（[PR #1067 の問い 11](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437587461)））。Avalonia の `ShowMode == Standard` も中の最初の止まり先へ動かす（`Flyouts/PopupFlyoutBase.cs` 315〜326 行目）
   - `Transient` はフォーカスを動かさない（Avalonia の `FlyoutShowMode.Transient`、`Flyouts/FlyoutShowMode.cs` 17 行目）。行 PP1 の種類 1 のポップアップで開く
   - Tab はスコープの中を回る（§7.2）。モーダルではないので、外の押下は上の表のとおり閉じる
-- **Popconfirm（形は Grill の 11 巡目。API の形はこの PR の案）:** `Flyout`（`Standard`）の中に `content` と `DialogButtons<bool>` を並べる。ボタンの並び・Enter・最初のフォーカスは上と同じで、選んだら閉じてから `onChoose` を呼ぶ。Esc と外の押下は上の「キー」と「閉じ方」のとおり `popup::Dismiss` で閉じ、`onChoose(false)` を呼ぶ
+- **Popconfirm（形は Grill の 11 巡目。API の形は決定（[PR #1067 の問い 9](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437587461)））:** `Flyout`（`Standard`）の中に `content` と `DialogButtons<bool>` を並べる。ボタンの並び・Enter・最初のフォーカスは上と同じで、選んだら閉じてから `onChoose` を呼ぶ。Esc と外の押下は上の「キー」と「閉じ方」のとおり `popup::Dismiss` で閉じ、`onChoose(false)` を呼ぶ
   - options は `PopconfirmOptions` で、`ShowMode` を持たない。フォーカスを取らない形では、キーボードでボタンへ届かないためである。Grill の 11 巡目も「フォーカスを取る形にボタンの並びを載せる」と決めている
 - **Drawer（1 巡目の 14 で決定）:** モーダルの重ねるパネルで、`Side` の辺に置き、その辺の向きの全体の長さを取る。もう一方の向きの大きさは `content` が決める（テーマは下の値）。Flutter の `Drawer` の幅 304（`material/drawer.dart` 61 行目）、Fluent v9 の small・medium・large（下の「テーマ」）。端をなぞって開く形は入れない（Grill の 11 巡目、Issue #918。タッチの操作で、D14 がタッチとモバイルが前提の形を外した理由（モバイルは v1 の対象外、§0）と同じ）
   - **辺（2026-12-05、スパイクの後の問い 1 でオーナーが推奨のとおりに決定、[Issue #1065 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437500290)）:** 置ける辺は `Start`・`End`・`Bottom` の 3 つで、上の辺は持たない。Fluent v9 の Drawer の位置も start・end・bottom だけで（`react-drawer/library/src/shared/DrawerBase.types.ts` 44 行目）、Flutter は `Drawer`・`endDrawer` と下から出る bottom sheet、WinUI の `SplitView` は左右だけである。上から出すパネルが要るアプリが出てきた時に足す（今は行を立てない）。採らない案は `docs/design-decisions.md`「ダイアログとフライアウト（行 B7）」にある
 - **ホバーカード（1 巡目の 13 で決定。形は Grill の 11 巡目）:** ポインタがアンカーに入ってから `OpenDelay`（400 ms。§13.1 の Tooltip の「出るまで」と同じ）で開き、アンカーとカードの両方から出て `CloseDelay`（500 ms）で閉じる。間にどちらかへ戻れば閉じない。Fluent v9 の Popover の `mouseLeaveDelay` の既定は 500 ms である（`react-popover/library/src/components/Popover/usePopover.ts` 95 行目）。Avalonia の `TransientWithDismissOnPointerMoveAway` は、カードを 100 px 広げた範囲から出たら閉じる（`Flyouts/PopupFlyoutBase.cs` 346〜349 行目）が、アンカーとカードの間を斜めに動く時に閉じやすいので採らない
   - 引き金にキーボードのフォーカスが来た時も、`OpenDelay` の後に開く。Esc で閉じる。中にフォーカスが入ったら、フォーカスのスコープを積み、`Standard` の Flyout と同じく閉じたら戻す（Grill の 11 巡目、WCAG 2.2 の 1.4.13）
   - タイマーは Tooltip と同じく、窓の時計（`TimeProvider`）の 1 つのタイマーで数え、待つ間はフレームを回さない
-  - 1 つの窓で同時に開くホバーカードは 1 つで、別のアンカーのカードが開くと前のものを閉じる（§7.3「入れ子」の兄弟の規則。この PR の案）
-- **About（1 巡目の 16 の (c) で決定）:** アプリが渡す `AboutInfo` を見せる `Dialog` である。アセンブリの属性は読まない（§0.1、`aot.mdc`）。Flutter の `AboutDialog` も値を引数で受ける（`material/about.dart` 71〜73 行目）。題は行 LC4 の `aboutListTileTitle`（「{applicationName} について」）で、ボタンは「閉じる」（`closeButtonLabel`、`Cancel` の種類）と、`Licenses` がある時だけの「ライセンスを見る」（`viewLicensesButtonLabel`）である。「ライセンスを見る」は、題を `licensesPageTitle` にした 2 つ目のダイアログを重ねて開き、パッケージごとの文を並べる（この PR の案。Flutter はページを積む `showLicensePage` で開く（`material/about.dart` 295〜310 行目）。XylemUI のページの積み重ねは行 NS1 である）
+  - 1 つの窓で同時に開くホバーカードは 1 つで、別のアンカーのカードが開くと前のものを閉じる（§7.3「入れ子」の兄弟の規則。決定（[PR #1067 の問い 7](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437587461)））
+- **About（1 巡目の 16 の (c) で決定）:** アプリが渡す `AboutInfo` を見せる `Dialog` である。アセンブリの属性は読まない（§0.1、`aot.mdc`）。Flutter の `AboutDialog` も値を引数で受ける（`material/about.dart` 71〜73 行目）。題は行 LC4 の `aboutListTileTitle`（「{applicationName} について」）で、ボタンは「閉じる」（`closeButtonLabel`、`Cancel` の種類）と、`Licenses` がある時だけの「ライセンスを見る」（`viewLicensesButtonLabel`）である。「ライセンスを見る」は、題を `licensesPageTitle` にした 2 つ目のダイアログを重ねて開き、パッケージごとの文を並べる（決定（[PR #1067 の問い 8](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437587461)）。Flutter はページを積む `showLicensePage` で開く（`material/about.dart` 295〜310 行目）。XylemUI のページの積み重ねは行 NS1 である）
 - **値を 1 つ聞くダイアログ（1 巡目の 16 の (a) で決定）:** `PromptAsync` は 1 行の `TextField` を本文に置く
-  - **検証（この PR の案。オーナーに問っている）:** 肯定のボタンはいつも使える。肯定を押すか Enter を押した時に `Validate` を呼び、文字が返れば閉じずに、その文を行 B9 のフォームの枠の誤りとして欄に付け、欄にフォーカスを戻す。誤りを出した後は、欄の文字が変わるたびに `Validate` を呼び直し、誤りの文を書き換える。開いたばかりの欄は誤りの見た目にしない。Flutter の `TextFormField` の既定（`AutovalidateMode.disabled`。`widgets/form.dart` 885〜894 行目、`material/text_form_field.dart` 215 行目）も、送るまで誤りを出さない。使えないボタンは理由を伝えられず、キーボードの利用者には押せない理由が分からない
+  - **検証（決定（[PR #1067 の問い 10](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437587461)））:** 肯定のボタンはいつも使える。肯定を押すか Enter を押した時に `Validate` を呼び、文字が返れば閉じずに、その文を行 B9 のフォームの枠の誤りとして欄に付け、欄にフォーカスを戻す。誤りを出した後は、欄の文字が変わるたびに `Validate` を呼び直し、誤りの文を書き換える。開いたばかりの欄は誤りの見た目にしない。Flutter の `TextFormField` の既定（`AutovalidateMode.disabled`。`widgets/form.dart` 885〜894 行目、`material/text_form_field.dart` 215 行目）も、送るまで誤りを出さない。使えないボタンは理由を伝えられず、キーボードの利用者には押せない理由が分からない
 - **大きさ（1 巡目の 9 で決定）:** Primitive のダイアログは、内容の箱の最大の大きさを、窓のクライアント領域から `Margin` を引いた大きさにする。最小の大きさ（テーマの値）より窓が小さい時は、窓の上限が勝つ。Fluent v9 は最小の大きさを持たない（下の「テーマ」）ので、Fluent のテーマではこの規則は働かず、アプリが内容に最小の大きさを書いた時だけ働く。`DialogPresenter` の面は、題とボタンの並びを動かさず、本文と中身をスクロールの箱に入れる（WinUI の本文の ScrollViewer、`ContentDialog_Partial.cpp` 2013 行目）
 - **動き（1 巡目の 12 で決定）:** `DialogOptions.Motion` は面の動き、`BackdropMotion` は背景の動きである。Primitive の既定はどちらも動きなし。今の `Motion` はポップアップの根全体を動かしているが、面の箱だけを動かす形に改める。Fluent v9 は面を `Scale`、背景を `FadeRelaxed` で別に動かす（`react-dialog/library/src/components/DialogSurfaceMotion.ts` 4〜10 行目、`DialogBackdropMotion.ts` 3 行目）。WinUI は面を 1.05 倍から 1 倍へ縮めながら現す（`ContentDialog_themeresources.xaml` 96〜113 行目）。Flutter は全体を 150 ms でフェードする（`dialog.dart` 1853・1865・1879 行目）。動きを減らす設定の時は §2.14 の規則に従う
 - **a11y の役と状態（1 巡目の 10 で決定）:**
@@ -8859,8 +8859,8 @@ public readonly record struct DialogSurface(Element? Title, Element? Message, El
   | `Dialog`（`Kind` が `Dialog`）、Drawer、About、`PromptAsync`、`ShowAsync` の既定（`DialogRequest.Kind` の既定 `Dialog`） | Dialog | `Modal`。名前は `DialogTitle` から、説明は `DialogDescription` から |
   | `Dialog`（`Kind` が `Alert`）、`MessageAsync`・`ConfirmAsync` | AlertDialog | 同じ |
   | Flyout、Popconfirm | Dialog | `Modal` は付けない（行 B12 の決定と同じ。外の押下が後ろに届き、後ろも使えるため） |
-  | ホバーカード | Group（この PR の案） | 中にフォーカスが入っても役は変えない |
-  | ボタンの並び | 付けない（この PR の案） | 子は Button |
+  | ホバーカード | Group（決定（[PR #1067 の問い 5](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437587461)）） | 中にフォーカスが入っても役は変えない |
+  | ボタンの並び | 付けない（決定（[PR #1067 の問い 6](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437587461)）） | 子は Button |
 
   - 今の `Primitive.Dialog` は役 Dialog だけを付け、`Modal` と名前を付けていない（`src/XylemUI.Primitives/Dialog.cs` の `Backdrop`）。実装の 1 つ目で直す
   - Flutter の `AlertDialog` は役 `alertDialog`（`dialog.dart` 953 行目）、`Dialog` の既定は `dialog` である（84 行目）。Fluent v9 は `modalType` に `alert` を持ち、示された選択肢で答えないと閉じないと書く（`react-dialog/library/src/components/Dialog/Dialog.types.ts` 72〜75 行目）
@@ -8886,7 +8886,7 @@ public readonly record struct DialogSurface(Element? Title, Element? Message, El
 
   ```csharp
   // XylemUI.Theme.Fluent に足す
-  public enum DrawerSize : byte { Small, Medium, Large, Full }   // Full はこの PR の案（Fluent v9 の `full`、`react-drawer/library/src/shared/DrawerBase.types.ts` 52・56 行目）
+  public enum DrawerSize : byte { Small, Medium, Large, Full }   // Full は決定（PR #1067 の問い 3。Fluent v9 の `full`、`react-drawer/library/src/shared/DrawerBase.types.ts` 52・56 行目）
   public static class Fluent
   {
       public static Element Dialog(Signal<bool> isOpen, Func<Element> content, DialogOptions? options = null);   // 面・背景・動きを付けた Primitive.Dialog
@@ -8913,7 +8913,7 @@ public readonly record struct DialogSurface(Element? Title, Element? Message, El
   | Drawer の動き | 時間は大きさごとに small 250 ms、medium 300 ms、large 400 ms、full 500 ms。面は位置の移動・不透明度・影を、入りは `curveDecelerateMid`、出は `curveAccelerateMin` で動かす。背景は `curveLinear` | `react-drawer/library/src/shared/drawerMotions.ts` 14〜19・85〜129 行目 |
 
   - 最小の大きさは持たない（Fluent v9 も持たない）。WinUI の `ContentDialog` の最小 320×184・最大 548×756（`ContentDialog_themeresources.xaml` 12〜15 行目）は採らない（`docs/design-decisions.md`）
-  - 窓との余白の既定は、面の余白と同じ 24 px にする（この PR の案。Flutter の既定は横 40・縦 24（`material/dialog.dart` 32 行目）、Fluent v9 は窓の幅が 480 px 以下で面を窓の幅に広げる）
+  - 窓との余白の既定は、面の余白と同じ 24 px にする（決定（[PR #1067 の問い 4](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437587461)）。Flutter の既定は横 40・縦 24（`material/dialog.dart` 32 行目）、Fluent v9 は窓の幅が 480 px 以下で面を窓の幅に広げる）
   - Flyout とホバーカードの面の値と、ボタンの並びでの `Fluent.Button` の見た目の種類（既定のボタンは `Primary`、壊す印のボタンの色）は、Fluent v9 の `react-popover` と `react-dialog` の styles を、実装の 6 つ目の前に読んで、ここに表で足す。表の値は、どれも Fluent v9 のコミット `1f59fc2` で読んだ（スパイク S4）
   - `await` の API の Fluent の面は、題を `DialogTitle`、本文を `DialogDescription` で包む
 - **見た目の口:** Primitives の部品は見た目を持たない（§13.1）。アプリが見た目を渡す所は、`Dialog`・`Flyout`・`Drawer`・`HoverCard`・`Popconfirm` の `content`（返した要素がそのまま面になる）、`DialogButtonsOptions.Button`、`DialogPresenter` の 2 つのメソッドである。テーマの無いアプリの `await` の API は、`DialogPresenter.Current` の既定値（見た目の無い presenter。題・本文・中身・並びを縦に並べるだけの箱）で出る

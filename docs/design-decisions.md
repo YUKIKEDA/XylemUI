@@ -1100,6 +1100,9 @@ Decision（設計を書く時の問い A1・A2、2026-12-05 にオーナーが�
 Decision（スパイクの後の問い 1・2、2026-12-05 にオーナーが推奨のとおりに決定。同じコメント）:
   問い 1: Drawer の辺は `Start`・`End`・`Bottom` の 3 つにし、上の辺は持たない。上から出すパネルは、要るアプリが出てきた時に足す。問い 2: 重ねたダイアログでは、一番下のモーダルのダイアログだけが背景を塗り、上のダイアログの背景は透明にする。押下は透明な背景でも遮る（設計書 §13.1「ダイアログとフライアウトの組」）。
 
+Decision（設計の PR #1067 の問い 1〜11、2026-12-05 にオーナーがすべて推奨のとおりに決定。Issue #1065 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437587461 ）:
+  取り消しのボタンが無い時の閉じた値は `DialogRequest<T>.DismissValue`。取り消しか既定のボタンが 2 つ以上か、ボタンが 0 個なら `ArgumentException`。Fluent の Drawer は `Full` を持つ。窓の端との余白の既定は 4 辺とも 24 px。ホバーカードは役 Group、ボタンの並びは役なし。ホバーカードは窓に 1 つ。About のライセンスは重ねたダイアログで開く。`PromptAsync` は肯定を押した時に検証し、肯定のボタンを使えなくしない。フォーカスできるものの無い Flyout は内容の箱にフォーカスを置く（設計書 §13.1「ダイアログとフライアウトの組」）。
+
 Reason:
   ボタンの値を型で受ければ、3 つより多いボタンも、アプリの列挙の値もそのまま返せる。閉じたことは利用者の正しい操作で、例外にすると `ConfirmAsync` を呼ぶたびに try が要る。窓の中のモーダルは、Flutter と GPUI が安定版で出荷している形で、WinUI の `ContentDialog` の既定でもある。モーダルが遮るのは持ち主の窓の中身なので、フォーカスの閉じ込め（設計書 §7.2）と a11y の木が 1 つの木に収まる。キーマップはキーのハンドラより先に試すので（設計書 §7「キーと文字の入力の順」）、A1 の除外が無いと、ダイアログの Enter の行が、フォーカスしたボタンより先に既定のボタンを押す。WinUI（`ContentDialog_Partial.cpp` 1772〜1789 行目）と Avalonia（`Button.cs` 307・699 行目）は、フォーカスしたボタンが自分の Enter を受ける。
 
@@ -1123,7 +1126,15 @@ Rejected:
   - 進み具合のダイアログを行 B7 に残す（進み具合のダイアログの振る舞い（値と不定、動きを減らす時の決まり、役 ProgressBar）は行 B6 の ProgressBar のもので、行 B7 の Dialog に足す振る舞いが無い。部品は、振る舞いを持つ部品の行に置く。同じ Grill の 16 の (b)）
   - Drawer を 4 辺に置ける形にする（行 B7 の Grill の 1 巡目の 14 の形）（使う例が無いまま上の辺の置き場所・動き・テーマの値を持つことになる。Fluent v9 の Drawer の位置は start・end・bottom だけで（microsoft/fluentui `1f59fc2` の `packages/react-components/react-drawer/library/src/shared/DrawerBase.types.ts` 44 行目）、Flutter 3.47.8 は `Drawer`・`endDrawer` と下の bottom sheet、WinUI の `SplitView` は左右だけである。スパイクの後の問い 1、2026-12-05 にオーナーが決定）
   - 重ねたダイアログが、それぞれ自分の背景を塗る（Flutter 3.47.8 の `showDialog` は、ルートごとに色の付いた `ModalBarrier` を描く）（重ねるたびに後ろが 2 重、3 重に暗くなり、下のダイアログまで見えにくくなる。Fluent v9 は入れ子のダイアログの背景を透明にする（`react-dialog/library/src/components/DialogSurface/useDialogSurfaceStyles.styles.ts` 71・88 行目）。スパイクの後の問い 2、同じ日）
-  - Popconfirm がフォーカスを取らない形（`FlyoutShowMode.Transient`）を受ける（フォーカスが動かないので、キーボードでボタンへ届かない。Grill の 11 巡目は、フォーカスを取る形にボタンの並びを載せると決めた。`PopconfirmOptions` は `ShowMode` を持たない。設計の PR #1067 の案）
+  - Popconfirm がフォーカスを取らない形（`FlyoutShowMode.Transient`）を受ける（フォーカスが動かないので、キーボードでボタンへ届かない。Grill の 11 巡目は、フォーカスを取る形にボタンの並びを載せると決めた。`PopconfirmOptions` は `ShowMode` を持たない。設計の PR #1067 の問い 9、2026-12-05 にオーナーが決定）
+  - 取り消しのボタンを `ShowAsync` で必須にする（ボタンが 1 つのメッセージが書けなくなる。Avalonia の `ShowDialog` は `default` で終える、`Window.cs` 1111 行目。PR #1067 の問い 1）
+  - 同じ種類の取り消しか既定のボタンが 2 つある時に、黙って最初のものを使う（Esc と Enter の行き先が、渡した順という見えない規則で決まる。WinUI は種類ごとに枠が 1 つで、2 つ持てない。問い 2）
+  - 窓の端との余白を Flutter の横 40・縦 24 にする（`packages/flutter/lib/src/material/dialog.dart` 32 行目）（`Margin` を辺ごとの型にすることになる。Fluent v9 の面の余白 24 px と同じ値を 4 辺に使う。問い 4）
+  - ホバーカードに役を付けない（Fluent v9 の `PopoverSurface` は、フォーカスを閉じ込めない時に group を付ける、`react-popover/library/src/components/PopoverSurface/usePopoverSurface.ts` 57 行目。問い 5）
+  - ボタンの並びを役 Group にする（Fluent v9 の `DialogActions` は役を持たず、Flutter の `OverflowBar` も意味の節を足さない。読み上げに名前の無い入れ物が 1 つ増える。問い 6）
+  - About のライセンスを、ページの積み重ね（行 NS1）を待ってページで開く（Flutter の `showLicensePage`、`packages/flutter/lib/src/material/about.dart` 295〜310 行目）（About のために行 NS1 を待つことになり、重ねたダイアログで同じ一覧を見せられる。問い 8）
+  - `PromptAsync` で、誤りのある間は肯定のボタンを使えなくする（Avalonia の DataValidation、WinUI の `ContentDialog.IsPrimaryButtonEnabled`）（使えないボタンは理由を伝えられず、キーボードの利用者には押せない理由が分からない。Flutter の `TextFormField` の既定 `AutovalidateMode.disabled` も、送るまで誤りを出さない（`packages/flutter/lib/src/material/text_form_field.dart` 215 行目）。問い 10）
+  - フォーカスできるものの無い Flyout で、フォーカスを動かさない（フォーカスが Flyout の外に残り、Tab が Flyout の中を回らない。問い 11）
   - About の欄を、アセンブリの属性（`AssemblyProductAttribute` など）から読む（NativeAOT ではリフレクションを使わない（`aot.mdc`）。Flutter の `showAboutDialog` も値を引数で受ける、`packages/flutter/lib/src/material/about.dart` 71〜73 行目。同じ問い 16 の (c)）
 
 ---
