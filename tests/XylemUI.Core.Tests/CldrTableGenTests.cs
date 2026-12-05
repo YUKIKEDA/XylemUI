@@ -1769,7 +1769,14 @@ public sealed class CldrTableGenTests
         const string Configuration = "Release";
 #endif
         string tool = Path.Combine(RepositoryRoot(), "tools", "CldrTableGen", "bin", Configuration, "net10.0", "CldrTableGen.dll");
-        var start = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true };
+        // The tool writes UTF-8 to a pipe; without the encodings, the output is read in the console's code page.
+        var start = new ProcessStartInfo("dotnet")
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardOutputEncoding = new UTF8Encoding(false),
+            StandardErrorEncoding = new UTF8Encoding(false),
+        };
         start.ArgumentList.Add("exec");
         start.ArgumentList.Add(tool);
         foreach (string argument in arguments)

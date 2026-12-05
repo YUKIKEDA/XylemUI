@@ -19,7 +19,20 @@
 // --zip reads that file in place of the download (its SHA-256 is checked all the same), --lock reads the cldr-json line from that
 // file, and --out writes under that directory, at the same paths relative to it as under the repository.
 using System.Security.Cryptography;
+using System.Text;
 using XylemUI.Tools.CldrTableGen;
+
+// A test reads this output through a pipe as UTF-8, and a message can quote CLDR text that is not ASCII ("{1} – {1}"). Without these
+// writers the pipe gets the console's code page, and the test once read "{1} ? {1}". A console keeps its own code page.
+if (Console.IsOutputRedirected)
+{
+    Console.SetOut(new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true });
+}
+
+if (Console.IsErrorRedirected)
+{
+    Console.SetError(new StreamWriter(Console.OpenStandardError(), new UTF8Encoding(false)) { AutoFlush = true });
+}
 
 try
 {
