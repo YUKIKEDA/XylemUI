@@ -55,7 +55,7 @@ Decision:
   スケジューラはトポロジカル Depth の昇順。再評価のたびに Depth を 0 から再構築する。Computed は lazy（Effect 実行前に pull）。
   依存元（`Sources`）は `ReactiveNodeId`（Signal と Computation）。
   Depth は実行順序のヒント。正しさは Version と pull。
-  `MaxFlushIterations` は stabilization 回数の上限であり、循環検出ではない。超えたら debug・release とも診断用の例外をハンドラに渡して flush を打ち切る。
+  `MaxFlushIterations` は stabilization 回数の上限であり、循環検出ではない。超えたら debug・release とも診断用の例外を `ErrorReporting` に出どころ `Stabilization` で渡して flush を打ち切る（行 ER1 の前はハンドラ `ReactiveRuntime.UnhandledExceptionHandler`）。
   依存追跡はランタイム追跡。Signal の API は `Get()` / `Set()` のメソッド。
   依存辺は SolidJS 方式のスロット配列（両端に相手側の位置を持ち、末尾との入れ替えで O(1) 削除、配列は再利用）。
   再評価では前回と同じ順に同じ依存を読む間は辺を残し、食い違った位置から先だけ付け替える。
@@ -104,7 +104,7 @@ Rejected:
 ## 未処理の例外（行 ER1）
 
 Decision（行 ER1 の Grill の 1 巡目、2026-12-05 にオーナーが決定。Issue #1069 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1069#issuecomment-7437730425 ）:
-  フレームワークが捕まえて続ける例外は、1 つの口 `ErrorReporting` に、例外と出どころと持ち主の名前を持つ `ErrorReport` で渡す。既定のハンドラは標準エラーと Trace に書き、最初の 1 件は全文、2 件目からは 1 行にする。報告の後も続け、デバッガが付いている時だけ止める。投げた Effect が書いた値は戻さない。組み立てで投げた所には誤りのノードを置く（デバッガが付いていれば例外の文を出す赤い箱、そうでなければ何も描かない箱。`Show` と `For` もそろえる）。Debug と Release の違いは `Debugger.IsAttached` で決め、アプリが上書きできる。テストは報告を集め、`TakeExceptions()` で取らなければ失敗にする。同じ出どころとノードの同じ例外は 1 回だけ報告する。不変条件の違反は捕まえない（設計書 §2.2.2「未処理の例外の行き先」）。
+  フレームワークが捕まえて続ける例外は、1 つの口 `ErrorReporting` に、例外と出どころと持ち主の名前を持つ `ErrorReport` で渡す。既定のハンドラは標準エラーと Trace に書き、最初の 1 件は全文、2 件目からは 1 行にする。報告の後も続け、デバッガが付いている時だけ止める。投げた Effect が書いた値は戻さない。組み立てで投げた所には誤りのノードを置く（デバッガが付いていれば例外の文を出す赤い箱、そうでなければ場所を取らない `Hidden` のノード。`Show` と `For` もそろえる）。Debug と Release の違いは `Debugger.IsAttached` で決め、アプリが上書きできる。テストは報告を集め、`TakeExceptions()` で取らなければ失敗にする。同じ出どころの同じ場所（ノード、ノードの無い出どころでは Effect・受け手・登録）が投げた同じ型の例外は 1 回だけ報告する（鍵は出どころ + 場所 + 型）。不変条件の違反は捕まえない（設計書 §2.2.2「未処理の例外の行き先」）。名前と形（`ErrorReporting`・`ErrorReport`・`ExceptionSource`、`DebugMode` 1 つ、`UiDispatcher.Drain()`）は、実装の問い E1〜E10 でオーナーが決定（Issue #1069 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1069#issuecomment-7438622558 ）。`ExceptionSource` の問い 1 の外の値（`Cleanup`・`Stabilization`・`Message`・`Dispatch`）、出どころごとの鍵と記録を消す時機、既定のハンドラの文、テストの失敗の形などの細部は、設計の提案で、オーナーの決定ではない（設計書 §2.2.2）。`Handler` に null を書くと `ArgumentNullException` を投げること、UI スレッドの外の例外を .NET の既定のままにすることは、実装の問い E11・E12 でオーナーが決定（Issue #1069 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1069#issuecomment-7439111707 ）。
 
 Reason:
   行 ER1 の前は、口が 2 つあり、どちらも既定は Trace だけで、コンソールにもテストにも出なかった。行 B1 の実装の 5 つ目では、部品の Effect が Gap を書いた後に投げ、Padding と枠を書かないまま、どこにも知らせなかった。Flutter は 1 つの口でコンソールに書き、build の例外を `ErrorWidget` に置き換え、flutter_test は取らなかった例外でテストを失敗にする。
@@ -112,15 +112,26 @@ Reason:
 Rejected:
   - 口を 2 つのままにする（`ReactiveRuntime.UnhandledExceptionHandler` と `Win32MessageLoop.CallbackExceptionHandler`）（アプリが片方だけを替えると、もう片方の例外が見えない。Flutter の `FlutterError.onError` も、Avalonia 12.1.4 の `Dispatcher.UnhandledException`（`src/Avalonia.Base/Threading/Dispatcher.Exceptions.cs` 24 行目）も、口は 1 つ。行 ER1 の Grill の問い 1）
   - 既定のハンドラを Trace だけにする（Trace の既定のリスナーは OutputDebugString に書くだけで、コンソールにもテストにも出ない。Flutter の `dumpErrorToConsole` は、どのモードでもコンソールに書く（`packages/flutter/lib/src/foundation/assertions.dart` 1012〜1043 行目）。問い 2）
-  - 既定で落とす（Avalonia の既定。ハンドラが無ければ捕まえない、`Dispatcher.Exceptions.cs` 66 行目。GPUI は Effect の panic を捕まえない）（部品の Effect 1 つの例外で、アプリ全体が終わる。Flutter のアプリは build と layout の例外で落ちない。ここまでの §2.2.2・§2.4.1・§5.0・§7 の決まりとも食い違う。問い 2 と 3）
-  - デバッガが無くても `Debugger.Break` か `Debug.Fail` で止める（デバッガが無いとプロセスが終わるか、JIT デバッガの窓が出る。問い 3）
+  - 既定で落とす（Avalonia の既定。ハンドラが無ければ捕まえない、`Dispatcher.Exceptions.cs` 66 行目。GPUI は確かめていない）（部品の Effect 1 つの例外で、アプリ全体が終わる。Flutter のアプリは build と layout の例外で落ちない。ここまでの §2.2.2・§2.4.1・§5.0・§7 の決まりとも食い違う。問い 2 と 3）
+  - デバッガが無くても `Debugger.Break` か `Debug.Fail` で止める（止める相手がいない。デバッガの無い `Debugger.Break` が .NET 10 と NativeAOT でどう動くか（プロセスが終わるか、JIT デバッガの窓が出るか）は確かめていない。問い 3 は「デバッガが付いている時だけ止める」で、`DebugMode` に true を書いても、デバッガの無いプロセスは止めない）
   - 投げた Effect が書いた欄を前の値へ戻す（比べた先にこの形は無い。Solid v1.9.16 も、境界が無ければ投げ直すだけで戻さない、`packages/solid/src/reactive/signal.ts` 1763〜1776 行目。戻すには、例外の無い実行でも書き込みを記録することになり、フレームの経路の割り当てが増える。問い 4）
   - `Show` の中身の例外を呼び出し元へ投げ、`For` の投げた行を空の `Hidden` の行にする（V3a の形、PR #369）（`Show` の例外は、木を作っている外側まで届いて窓の中身ごと作れなくなる。空の行は失敗を画面から隠す。Flutter は投げた所を `ErrorWidget` に置き換える（`packages/flutter/lib/src/widgets/framework.dart` 5838・5857 行目）。問い 5）
   - 誤りを出す所を、アプリが置く境界（Solid の ErrorBoundary）だけにする（境界を置かないアプリでは、失敗が画面のどこにも出ない。境界はアプリが要るなら後から足せる。問い 5）
   - Debug と Release の違いを、アプリが `#if DEBUG` で設定する（設定しないアプリでは、デバッガを付けても赤い箱が出ない。アプリの構成をリフレクションで読むことは `aot.mdc` が許さない。問い 6）
-  - テストでハンドラを手で差し替える（今の 12 のファイル）（差し替えないテストは例外を見逃す。行 B1 の実装の 5 つ目がそうだった。flutter_test は `takeException` で取らなかった例外でテストを失敗にする（`packages/flutter_test/lib/src/binding.dart` 1633・1774〜1794 行目）。問い 7）
+  - テストでハンドラを手で差し替える（行 ER1 の前のテスト 16 個。Core.Tests 8、Desktop.Tests 1、Text.Tests 3、Platform.Windows.Tests 4）（差し替えないテストは例外を見逃す。行 B1 の実装の 5 つ目がそうだった。flutter_test は `takeException` で取らなかった例外でテストを失敗にする（`packages/flutter_test/lib/src/binding.dart` 1633・1774〜1794 行目）。問い 7）
   - 同じ例外を毎回報告する（フレームごとに投げるノードが、60 Hz で同じ全文を書き続け、ほかの報告が埋もれる。問い 8）
   - `InvariantViolationException` も捕まえて続ける（壊れた内部の状態のまま走り続ける。設計書 §0.1 のとおり止める。問い 9 で確かめた）
+  - 口を `ReactiveRuntime.UnhandledExceptionHandler` のまま残し、型だけを `Action<ErrorReport>` にする（layout、描画、窓の手続きも渡すので、反応系の型の下では名前が中身と合わない。実装の問い E1）
+  - 赤い箱と `Debugger.Break` を別々の切り替えにする（分ける要件が無い。Flutter も debug の 1 つの区別で ErrorWidget の中身を変える。問い E2）
+  - 同じ例外の鍵に例外の型を入れない（違う型の例外は新しい情報なのに報告されなくなる。§2.4.1 の layout の決まりとも食い違う。問い E5）
+  - Debug でない時の誤りのノードを 0×0 の箱にする（flex の中で gap を 1 つ取り、並びがずれる。問い E6 と E8）
+  - 既定のハンドラを `Console.Error` で書き、`BannedSymbols.txt` に例外を足す（`System.Diagnostics` の `ConsoleTraceListener` で同じ所に書けるので、禁止の一覧を緩めずに済む。問い E7）
+  - `UiDispatcher.Drain` の `Action<Exception>` の引数を残す（口が 1 つになり、引数は使われない。問い E10）
+  - 誤りのノードを `For` と `Show` だけに置く（ポップアップの中身や窓の根の中身で投げると、扱いが所によって変わる。窓の根では窓の中身ごと作れなくなる。問い E3）
+  - `Owner` をいつも null にし、例外のスタックだけに任せる（Effect や部品の名前は、スタックより早く投げた所を指す。`ScopeTracker` が見せる名前と同じなので、どこで投げたかを例外の外から辿れる。問い E4）
+  - `ImageBlock` の部品（読み込み中や失敗の時の要素）も組み立てとして囲む（部品は Effect の中で作るので、投げれば出どころ `Effect` で報告される。囲むと、同じ例外の行き先が 2 つになる。問い E9）
+  - `Handler` に書いた null を「報告を捨てる」の意味にする（Flutter の `FlutterError.onError` は null で誤りを捨てる。`FlutterError.reportError` は `onError?.call(details)` と呼ぶだけである（Flutter 3.38.0 の `packages/flutter/lib/src/foundation/assertions.dart` 1202〜1204 行目）。null を書いて報告が黙って消えるのは、行 ER1 が直した「例外が誰にも知らされずに消える」の再来になる。捨てたいアプリは `_ => { }` を書けば、捨てることがコードの上に見える。問い E11）
+  - UI スレッドの外の例外（ほかのスレッド、`TaskScheduler.UnobservedTaskException`、`AppDomain.UnhandledException`）も、新しい行で `ErrorReporting` に渡す（Flutter は `PlatformDispatcher.onError` で非同期の誤りを集める（ファイルと行は確かめていない）。`AppDomain.UnhandledException` は受け取っても続けられず、`UnobservedTaskException` は GC の終了処理で上がるので時機が決まらず持ち主も分からない。続けられない例外を、続ける口に混ぜることになる。Avalonia 12.1.4 の口も、UI スレッドの `Dispatcher` の `Dispatcher.UnhandledException` である（`Dispatcher.Exceptions.cs` 24 行目）。問い E12）
 
 ---
 
@@ -130,7 +141,7 @@ Decision:
   dirty な境界を `LayoutRequest` の worklist に載せ、局所 layout する。
   `SelfDirty.Layout || SubtreeDirty.Layout` ならそのノードの algorithm を実行する。
   LayoutPass は Signal を読まない。ネストした境界は Boundary barrier で内部へ潜らない。
-  `MaxLayoutIterations` を超えたら、Reactive と同じく診断用の例外をハンドラに渡して打ち切る。
+  `MaxLayoutIterations` を超えたら、Reactive と同じく診断用の例外を `ErrorReporting` に出どころ `Stabilization` で渡して打ち切る。
   親は clean で `LayoutCacheKey` が等しい子の中へ入らない（Boundary barrier を兼ねる）。layout 中の Signal の `Get` / `Set` は不変条件違反。Computed の中の `Set` は例外（S6b）。
   `Auto` の幅は使える幅いっぱい、高さは内容。Block はマージンを相殺しない。Flex の shrink は係数 × 仮の大きさの比。
   Block / Flex の意味と既定値は CSS（Chrome の結果、Taffy と同じ）。入力は Taffy の `LayoutInput`。Taffy の XML テストを基準にし、計測のキャッシュの数は測って決める（L1 の Grill）。
@@ -661,6 +672,40 @@ Rejected:
   - Mica の窓を今の不透明のスワップチェーン（`CreateSwapChainForHwnd`、`DXGI_ALPHA_MODE_UNSPECIFIED`）のまま描く（2 巡目の 4。どの比べた実装も使っていない。スパイクで、透明度を持たない描き方（GDI）では Mica の上の文字とボタンが読めなかった。アルファを持たない不透明のスワップチェーンも同じで、描いた画素の透明度を DWM に渡せない、とスパイクの記録の「設計への意味」は読む。D3D11 の flip のスワップチェーンでは試していない）
   - 行 MW1 の実装を行 TB1 より先に入れる（設計の PR #1012 の問い 24、2026-11-29 にオーナーが決定）。§13.3 の「別の行にした機能のページはそれぞれの行で足す」を読めば、G1 は行 TB1 を待たず、順は決まらない。採らないのは、G1 が §13.1 の表の 12 の組をすべて見せ、ナビゲーションの組はタイトルバーを含むので、行 TB1 の部品を欠いた Gallery は Primitives と Theme.Fluent の完成点にならないためである。順は行 TB1 → 行 G1 → 行 MW1
   - モーダルのポップアップが開いている間、棒の `Drag` だけを通す形と、今の歩きのまま棒とボタンを遮る形（設計の PR #1012 の問い 25）。OS のタイトルバーの窓では、窓の中のモーダルが開いていても OS の棒で窓を動かし、最小化し、閉じられるので、モーダルの背景に当たった時は窓の表示リストを試し直して、4 つの印を返す
+
+---
+
+## URI を開く口（行 PL2）
+
+Decision（行 PL2 の Grill の 1 巡目と 2 巡目でオーナーが決定、Issue #1064 の Grill の記録 https://github.com/YUKIKEDA/XylemUI/issues/1064#issuecomment-7437794232 。問い 12 と 13 は、その後のコメントで決定。設計書 §6.0「URI を開く口」・§4.8・§13.1）:
+  アプリの段の `IPlatformApp` に `Task<bool> LaunchUriAsync(Uri uri)` を足す。相対の URI と `file:` は OS に渡さずに `false` を返し、OS が開けなかった時も投げずに `false` を返す。アプリと部品には、公開の `IUriLauncher` を Reactive Context の鍵 `UriLauncher.Current` で渡す。
+  Windows は TerraFX の `ShellExecuteExW` を直に呼ぶ。呼ぶたびに `SetApartmentState(ApartmentState.STA)` で COM の STA にした新しいスレッドで呼び、UI スレッドでは呼ばない（問い 13）。 HyperlinkButton と文の中のリンクは、URI を受ける多重定義を持つ。ファイルとフォルダを開く口は行 PL3 に分ける。扱うアプリの無いスキームは OS に任せ、「アプリの選択」の窓が出て `true` を返す（設計の PR #1071 の問い 12、https://github.com/YUKIKEDA/XylemUI/issues/1064#issuecomment-7438618960）。
+
+  `System.Diagnostics.Process` と `ProcessStartInfo` を、`src/` のすべてのライブラリで禁じる（`XylemUI.Platform.*` と `XylemUI.Testing` も含む）。新しい `BannedSymbols.Library.txt` に載せ、`Directory.Build.props` で `src/` のすべてのプロジェクトに付ける。`tests/` と `benchmarks/` は禁じない。道具や別のプロセスを起こすのに使っているからである（設計の PR #1071 の問い 14、https://github.com/YUKIKEDA/XylemUI/issues/1064#issuecomment-7439111389）。
+
+Reason:
+  比べた 4 つ（Avalonia 12.1.4、GPUI（zed v1.25.3）、Flutter 3.47.8 と url_launcher 6.3.3、WinUI）は、どれも URI を開く口をアプリに開いている。Avalonia（`ILauncher.LaunchUriAsync`）と WinUI（`Launcher.LaunchUriAsync`）は `bool` の非同期の結果で、失敗を例外にしない。`file:` を拒むのは WinUI の `HyperlinkButton.NavigateUri` と `Hyperlink.NavigateUri` の形で、ShellExecute はファイルのパスや実行ファイルも開くので、URI だけを受ける口からファイルを開けないようにする。
+  スパイク（Issue #1064、NativeAOT Release）で、UI スレッドの上の `ShellExecuteExW` は、プロセスで 1 回目が中央値 308.8 ms、2 回目からが中央値 9.45 ms 止めた。スレッドを作る形で UI スレッドが止まるのは、1 回目が 0.94〜2.20 ms、2 回目からが中央値 0.223 ms だった。
+
+Rejected:
+  - 値を返さない（GPUI の `open_url`、`crates/gpui/src/app.rs` 1809〜1811 行目）。HyperlinkButton の外で開くアプリが、開けなかったことを知れない
+  - OS の失敗を例外にする（url_launcher_windows 3.1.7 は `SE_ERR_NOASSOC` のほかを `PlatformException` にする、`url_launcher_plugin.cpp` 126〜139 行目）。呼ぶ側の `Link` も捕まえて `false` に揃えている（url_launcher 6.3.3 の `lib/src/link.dart` 123〜130 行目）
+  - 絶対の URI なら何でも開く（Avalonia の `BclLauncher` は `IsAbsoluteUri` だけを見る、`src/Avalonia.Base/Platform/Storage/FileIO/BclLauncher.cs` 14 行目。GPUI も空かどうかだけを見る）。`file:///…/x.exe` を開くと、プログラムが動く
+  - `http`・`https`・`mailto` だけを許す。`ms-settings:` やアプリ独自のスキームを開けず、比べた 4 つのどれにも無い制限である
+  - アプリが許すスキームを狭める許可リストを持つ。比べた 4 つのどれも持たない（Issue #1064 の問い 4 でオーナーが決定）
+  - ファイルとフォルダを開く口を同じ行で入れる（Avalonia の `LaunchFileAsync`）。引数がパスか保存場所の型になる別の機能で、行 PL3 に分けた
+  - 契約を internal のままにし、部品だけが `UiTree` から引く（今のクリップボードの形）。アプリが自分のボタンやメニューから開けない
+  - 静的な差し込み口や公開の静的なメソッドにする（WinUI の `Launcher`、Flutter の `launchUrl`）。テストが偽物を木の一部にだけ置けず、並列のテストとぶつかる
+  - `Process.Start`（`UseShellExecute = true`）で開く（Avalonia の形）。`Process` は NativeAOT の実行ファイルに約 286 KB を足した（F1 の map、`.cursor/rules/aot.mdc`）
+  - `Process` を禁じず、設計とレビューで止める（問い 14 の (b)）。分析器が止めないので、`ShellExecuteExW` の代わりに `Process.Start` を書く道が残る
+  - `Process` を今の `BannedSymbols.txt`（エンジンだけ）に足す（問い 14 の (c)）。この表は `XylemUI.Platform.*` と `XylemUI.Testing` を外すので、起動のコードを書く所のホストが外れたままになる
+  - HyperlinkButton が開いた結果を受ける `Action<bool>` を持つ（比べた 4 つのどれにも無い）。結果を見たいアプリは `UriLauncher.Current` を自分で呼ぶ
+  - HyperlinkButton に押したことの印（Avalonia の `:visited`）を付ける。WinUI の HyperlinkButton も持たない（宣言するプロパティは `NavigateUri` だけで、見た目の状態は `Normal`・`PointerOver`・`Pressed`・`Disabled` の 4 つ）
+  - 扱うアプリの無いスキームを、先に `HKEY_CLASSES_ROOT\<scheme>` の `URL Protocol` の値で調べ、無ければ窓を出さずに `false` を返す（url_launcher_windows 3.1.7 の `canLaunchUrl` の形、`url_launcher_plugin.cpp` 84〜101 行目）。Windows が「アプリの選択」の窓で扱うアプリを選ぶ道を消し、パッケージのアプリが登録したプロトコルがそこに出るかを確かめていない。比べた 3 つの `ShellExecute` の呼び出しは、窓を出して成功を返す形である（設計の PR #1071 の問い 12、https://github.com/YUKIKEDA/XylemUI/issues/1064#issuecomment-7438618960）
+  - UI スレッドで同期に呼ぶ（Avalonia の `BclLauncher` と url_launcher_windows の形）。上のとおり、2 回目からでも中央値 9.45 ms、最大 16.45 ms 止め、1 回目は約 300 ms 止める
+  - スレッドプールで呼ぶ（GPUI の形、`crates/gpui_windows/src/platform.rs` 791〜797 行目）。そのスレッドで COM を STA に初期化できず、Microsoft Learn の `ShellExecuteW` の勧めに外れる
+  - ランタイムが初期化しないネイティブのスレッドを `CreateThread` と `UnmanagedCallersOnly` で作り、その上で `CoInitializeEx(COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE)` を呼ぶ。.NET のスレッドは走り出す時に MTA に初期化されて、この呼び出しが `RPC_E_CHANGED_MODE` で失敗するので、印を付けるにはこの形しかない。`COINIT_DISABLE_OLE1DDE` は OLE1 の DDE サーバーとの互換だけに効き、URI を開く流れには関わらない。逆 P/Invoke でランタイムにつなぐ経路とその検証が増える。`SetApartmentState(ApartmentState.STA)` の .NET のスレッドにした（.NET の `Process` と同じ形。設計の PR #1071 の問い 13、https://github.com/YUKIKEDA/XylemUI/issues/1064#issuecomment-7438784395）
+  - STA のスレッドを 1 つ持ち続けて使い回す。呼ばない間もスレッドとそのスタックを持ち、作るたびに UI スレッドが払うのは中央値 0.223 ms だった
 
 ---
 
