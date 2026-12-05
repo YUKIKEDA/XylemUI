@@ -205,15 +205,6 @@ internal static class Frames
             );
         }
 
-        // Each move of --hover changes the hover from one target to the other (bench.mdc, a scene checks each input): main aimed at
-        // boxes 0 and 1, and at 798 x 599 half of the moves hovered box 674, which covers box 1's middle (Issue #947).
-        if (hover && treeScene is not null && (treeScene.HoverMisses > 0 || treeScene.HoverOnOtherBox > 0))
-        {
-            throw new InvalidOperationException(
-                $"--hover: {treeScene.HoverMisses} moves left the box under the point unhovered and {treeScene.HoverOnOtherBox} hovered a box other than the target (box {treeScene.HoverOtherBoxIndex})."
-            );
-        }
-
         // Read before the clock goes back to the timer, which forgets the period.
         double derivedPeriod = Win32MessageLoop.Frames.DerivedPeriodMilliseconds;
         (long lateWakes, double latestWake) = Win32MessageLoop.Frames.LateWakes;
@@ -324,6 +315,17 @@ internal static class Frames
         }
 
         hostResize?.Write(report);
+
+        // Each move of --hover changes the hover from one target to the other (bench.mdc, a scene checks each input): main aimed at
+        // boxes 0 and 1, and at 798 x 599 half of the moves hovered box 674, which covers box 1's middle (Issue #947). It throws
+        // after the report's fields, so that the JSON of a failed run still shows them (PR #1030's review).
+        if (hover && treeScene is not null && (treeScene.HoverMisses > 0 || treeScene.HoverOnOtherBox > 0))
+        {
+            throw new InvalidOperationException(
+                $"--hover: {treeScene.HoverMisses} moves left the box under the point unhovered and {treeScene.HoverOnOtherBox} hovered a box other than the target (box {treeScene.HoverOtherBoxIndex})."
+            );
+        }
+
         return 0;
     }
 

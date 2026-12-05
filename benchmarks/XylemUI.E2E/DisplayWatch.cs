@@ -240,8 +240,12 @@ internal static unsafe class DisplayWatch
         return duplication;
     }
 
-    // The physical pixel that holds the logical point (x, y) at `dpi` (96 is 100 %).
-    internal static POINT PhysicalPoint(int x, int y, uint dpi) => new() { x = (int)(x * dpi / 96), y = (int)(y * dpi / 96) };
+    // The physical pixel that holds the logical point (x, y) at `dpi` (96 is 100 %). The product is a long (int times uint), and
+    // the division rounds down, so that a point left of or above the client area also gets the pixel that holds it (PR #1030's
+    // review).
+    internal static POINT PhysicalPoint(int x, int y, uint dpi) => new() { x = Floor(x, dpi), y = Floor(y, dpi) };
+
+    private static int Floor(int value, uint dpi) => (int)Math.Floor(value * (long)dpi / 96.0);
 
     private static void ThrowIfFailed(HRESULT result)
     {

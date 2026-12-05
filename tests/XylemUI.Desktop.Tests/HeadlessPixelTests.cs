@@ -337,7 +337,8 @@ public sealed class HeadlessPixelTests
     ///
     /// Steps:
     /// - At each scale, read the Add button's rectangle, and the pixel at the physical pixel that holds the logical point (282, 52)
-    ///   (each coordinate times the scale, rounded down, as the measurement's <c>DisplayWatch.PhysicalPoint</c> does).
+    ///   (each coordinate times the scale, rounded down, as the measurement's <c>DisplayWatch.PhysicalPoint</c> does; this project
+    ///   does not reference the E2E executable, so the test writes the same rounding).
     ///
     /// Expected:
     /// - The point is at least 4 logical pixels inside the button's left, top, and bottom edges (its corner radius is 4), left of
@@ -352,6 +353,7 @@ public sealed class HeadlessPixelTests
         foreach (float scale in new[] { 1, 1.25f, 1.5f, 1.75f, 2 })
         {
             await using HeadlessApp app = await HeadlessApp.StartAsync(TodoApp.Todo, Options(420, 360) with { Scale = scale });
+            _ = app.PumpAndSettle();
             Element text = app.Find("Add");
             NodeHandle button = app.Tree.Nodes.GetRef(text.Node).Parent;
             Rect box = AbsoluteRect(app.Tree, button);
@@ -762,7 +764,7 @@ public sealed class HeadlessPixelTests
             Renderer = () => new WarpRenderer(),
         };
 
-    // The pixel of the frame drawn last at a point in physical pixels (the scale is 1).
+    // The number of siblings from `first` on, `first` included.
     private static int CountSiblings(HeadlessApp app, NodeHandle first)
     {
         int count = 0;
@@ -774,6 +776,7 @@ public sealed class HeadlessPixelTests
         return count;
     }
 
+    // The pixel of the frame drawn last at a point in physical pixels (the logical point times the app's scale).
     private static Color Pixel(HeadlessApp app, (int X, int Y) point)
     {
         Color[] frame = app.Capture(out int width, out _);
