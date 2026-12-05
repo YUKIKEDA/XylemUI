@@ -440,20 +440,17 @@ public sealed class TextElementTests(UiThreadFixture ui) : IDisposable
             var bare = new UiTree();
             NodeHandle root = bare.CreateNode(new LayoutStyle { Width = Length.Px(10), Height = Length.Px(10) });
             Exception? thrown = null;
-            bare.SetDraw(
-                root,
-                (DrawingContext context, Rect box) =>
+            bare.SetDraw(root, (DrawingContext context, Rect box) =>
+            {
+                try
                 {
-                    try
-                    {
-                        _ = context.LayoutText(layout, 10);
-                    }
-                    catch (InvalidOperationException exception)
-                    {
-                        thrown = exception;
-                    }
+                    _ = context.LayoutText(layout, 10);
                 }
-            );
+                catch (InvalidOperationException exception)
+                {
+                    thrown = exception;
+                }
+            });
             using var atlas = new GlyphAtlas(new TestRasterizer());
             var frames = new WindowFrames(bare, root, new NoTarget(), atlas, new TextScene.Frames(), Color.FromRgb(0xFFFFFF));
             frames.Resize(new Size(10, 10), 1);

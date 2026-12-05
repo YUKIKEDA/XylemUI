@@ -71,14 +71,11 @@ public sealed unsafe class DrawStageRenderTests(UiThreadFixture ui)
             tree.SetBorderPaint(a, new Paint(Ink));
             tree.SetShadow(a, shadow);
             Rect received = default;
-            tree.SetDraw(
-                a,
-                (context, bounds) =>
-                {
-                    received = bounds;
-                    context.FillRect(bounds.X + 5, bounds.Y + 5, 10, 10, Ink);
-                }
-            );
+            tree.SetDraw(a, (context, bounds) =>
+            {
+                received = bounds;
+                context.FillRect(bounds.X + 5, bounds.Y + 5, 10, 10, Ink);
+            });
             NodeHandle b = Child(tree, a, new LayoutStyle { Width = Length.Px(40), Height = Length.Px(20) });
             tree.SetBackground(b, new Paint(Green));
             NodeHandle c = Child(
@@ -110,14 +107,11 @@ public sealed unsafe class DrawStageRenderTests(UiThreadFixture ui)
             );
             tree.SetBackground(d, new Paint(Red));
             bool hiddenDrawn = false;
-            tree.SetDraw(
-                d,
-                (context, _) =>
-                {
-                    hiddenDrawn = true;
-                    context.FillRect(150, 100, 30, 30, Red);
-                }
-            );
+            tree.SetDraw(d, (context, _) =>
+            {
+                hiddenDrawn = true;
+                context.FillRect(150, 100, 30, 30, Red);
+            });
             NodeHandle e = Child(tree, d, new LayoutStyle { Width = Length.Px(20), Height = Length.Px(20) });
             tree.SetBackground(e, new Paint(Green));
 

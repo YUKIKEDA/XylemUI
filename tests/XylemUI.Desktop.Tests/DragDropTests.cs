@@ -512,18 +512,14 @@ public sealed class DragDropTests
             b = Box()
                 .Width(50)
                 .Height(30)
-                .On(
-                    PointerEventKind.Move,
-                    EventPhase.Bubble,
-                    (in PointerEvent e) =>
+                .On(PointerEventKind.Move, EventPhase.Bubble, (in PointerEvent e) =>
+                {
+                    log.Add("b move");
+                    if (++bMoves == 2)
                     {
-                        log.Add("b move");
-                        if (++bMoves == 2)
-                        {
-                            e.Capture(null);
-                        }
+                        e.Capture(null);
                     }
-                );
+                });
             Element captureTo = b;
             a = Box()
                 .Width(50)
@@ -632,9 +628,8 @@ public sealed class DragDropTests
                 .DropTarget(new DropTargetOptions<string> { Drop = (in DragEvent<string> e) => log.Add($"drop {e.Value}") });
             return Column(
                 target,
-                Show(
-                    shown,
-                    () => source = Box().Width(100).Height(30).DragSource(() => "a", new DragSourceOptions { Ended = e => log.Add($"ended {e}") })
+                Show(shown, () =>
+                    source = Box().Width(100).Height(30).DragSource(() => "a", new DragSourceOptions { Ended = e => log.Add($"ended {e}") })
                 )
             );
         });

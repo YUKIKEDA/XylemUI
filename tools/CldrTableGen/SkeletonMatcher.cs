@@ -168,8 +168,8 @@ internal sealed class SkeletonMatcher
     /// <exception cref="InvalidDataException">The closest format lacks a requested field or has another one.</exception>
     public string Match(string skeleton)
     {
-        Dictionary<DateField, Field> requested =
-            Parse(skeleton) ?? throw new InvalidDataException("The skeleton " + skeleton + " has a field the tool does not know.");
+        Dictionary<DateField, Field> requested = Parse(skeleton)
+            ?? throw new InvalidDataException("The skeleton " + skeleton + " has a field the tool does not know.");
 
         // The first entry at the best distance in the order of the map wins (design §4.11, "The same distance"; Issue #906). ICU also
         // prefers, at the same distance, the larger mask of missing fields; below MissingField no field is missing.
@@ -342,8 +342,8 @@ internal sealed class SkeletonMatcher
                 continue;
             }
 
-            Form form =
-                FormOf(character, length) ?? throw new InvalidDataException("The pattern " + pattern + " has a field the tool does not know.");
+            Form form = FormOf(character, length)
+                ?? throw new InvalidDataException("The pattern " + pattern + " has a field the tool does not know.");
             char symbol = character;
             int adjusted = length;
 

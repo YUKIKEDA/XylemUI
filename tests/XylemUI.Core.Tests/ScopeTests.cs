@@ -261,20 +261,15 @@ public sealed class ScopeTests(UiThreadFixture ui)
 
             Assert.Equal(scope, kept);
             Assert.True(Scope.Current.IsNone);
-            Assert.True(
-                Scope.Run(
-                    kept,
-                    () =>
+            Assert.True(Scope.Run(kept, () =>
+                {
+                    _ = Effect.Create(() =>
                     {
-                        _ = Effect.Create(() =>
-                        {
-                            runs++;
-                            _ = value.Get();
-                        });
-                        Scope.OnCleanup(() => cleaned = true);
-                    }
-                )
-            );
+                        runs++;
+                        _ = value.Get();
+                    });
+                    Scope.OnCleanup(() => cleaned = true);
+                }));
             Scope.Dispose(scope);
             value.Set(1);
 

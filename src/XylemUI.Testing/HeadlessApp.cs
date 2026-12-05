@@ -342,8 +342,7 @@ public sealed class HeadlessApp : IAsyncDisposable
     public AccessibilityNodeInfo AccessibilityOf(Element element)
     {
         VerifyRunning();
-        AccessibilityNode node =
-            AccessibilityTree().Find(element.Node)
+        AccessibilityNode node = AccessibilityTree().Find(element.Node)
             ?? throw new InvalidOperationException("The node is not in the accessibility tree: it has no role, or is in a hidden subtree.");
         System.Numerics.Vector2 origin = new(node.Bounds.X, node.Bounds.Y);
         for (AccessibilityNode? parent = node.Parent; parent is not null; parent = parent.Parent)

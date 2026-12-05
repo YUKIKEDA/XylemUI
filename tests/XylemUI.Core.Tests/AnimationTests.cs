@@ -269,18 +269,11 @@ public sealed class AnimationTests(UiThreadFixture ui)
             var shown = Signal.Create(true);
             Animation animation = null!;
             Element part = default;
-            scene.Mount(() =>
-                Column(
-                    Show(
-                        shown,
-                        () =>
-                        {
-                            animation = Animation.Create(TimeSpan.FromMilliseconds(100));
-                            return part = Box().Width(10).Height(10).Bind(NodeProperties.Opacity, animation.Value);
-                        }
-                    )
-                )
-            );
+            scene.Mount(() => Column(Show(shown, () =>
+                    {
+                        animation = Animation.Create(TimeSpan.FromMilliseconds(100));
+                        return part = Box().Width(10).Height(10).Bind(NodeProperties.Opacity, animation.Value);
+                    })));
 
             animation.AnimateTo(1);
             scene.Frame(0);

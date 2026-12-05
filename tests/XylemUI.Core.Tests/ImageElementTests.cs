@@ -274,14 +274,11 @@ public sealed class ImageElementTests(UiThreadFixture ui)
                     return Row(made);
                 });
 
-                _ = PerformanceAssert.DoesNotAllocate(
-                    200,
-                    _ =>
-                    {
-                        Invalidation.Invalidate(scene.Tree, made[0].Node, ChangeKind.Color);
-                        scene.Frames.RunFrame();
-                    }
-                );
+                _ = PerformanceAssert.DoesNotAllocate(200, _ =>
+                {
+                    Invalidation.Invalidate(scene.Tree, made[0].Node, ChangeKind.Color);
+                    scene.Frames.RunFrame();
+                });
                 Assert.Equal(10, Images(scene.Frames.List).Count);
             })
         );

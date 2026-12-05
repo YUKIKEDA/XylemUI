@@ -24,17 +24,12 @@ public sealed class ContextTests(UiThreadFixture ui)
             var key = new Context<string>();
             string? direct = null;
             string? nested = null;
-            ScopeHandle root = Scope.Create(() =>
-                _ = key.Provide(
-                    "a",
-                    () =>
-                    {
-                        direct = key.Use();
-                        _ = Scope.Create(() => _ = Scope.Create(() => nested = key.Use()));
-                        return default;
-                    }
-                )
-            );
+            ScopeHandle root = Scope.Create(() => _ = key.Provide("a", () =>
+                {
+                    direct = key.Use();
+                    _ = Scope.Create(() => _ = Scope.Create(() => nested = key.Use()));
+                    return default;
+                }));
 
             Assert.Equal("a", direct);
             Assert.Equal("a", nested);
@@ -62,24 +57,16 @@ public sealed class ContextTests(UiThreadFixture ui)
             var key = new Context<string>();
             string? inner = null;
             string? after = null;
-            ScopeHandle root = Scope.Create(() =>
-                _ = key.Provide(
-                    "outer",
-                    () =>
+            ScopeHandle root = Scope.Create(() => _ = key.Provide("outer", () =>
+                {
+                    _ = key.Provide("inner", () =>
                     {
-                        _ = key.Provide(
-                            "inner",
-                            () =>
-                            {
-                                inner = key.Use();
-                                return default;
-                            }
-                        );
-                        after = key.Use();
+                        inner = key.Use();
                         return default;
-                    }
-                )
-            );
+                    });
+                    after = key.Use();
+                    return default;
+                }));
 
             Assert.Equal("inner", inner);
             Assert.Equal("outer", after);
@@ -107,17 +94,12 @@ public sealed class ContextTests(UiThreadFixture ui)
             var second = new Context<int>();
             (int First, int Second) seen = default;
             ScopeHandle root = Scope.Create(() =>
-                _ = first.Provide(
-                    1,
-                    () =>
-                        second.Provide(
-                            2,
-                            () =>
-                            {
-                                seen = (first.Use(), second.Use());
-                                return default;
-                            }
-                        )
+                _ = first.Provide(1, () =>
+                    second.Provide(2, () =>
+                    {
+                        seen = (first.Use(), second.Use());
+                        return default;
+                    })
                 )
             );
 
@@ -214,16 +196,11 @@ public sealed class ContextTests(UiThreadFixture ui)
                 int live = Scope.LiveCount;
                 Element made = default;
                 Element returned = default;
-                ScopeHandle root = Scope.Create(() =>
-                    returned = key.Provide(
-                        1,
-                        () =>
-                        {
-                            made = Elements.Column();
-                            return made;
-                        }
-                    )
-                );
+                ScopeHandle root = Scope.Create(() => returned = key.Provide(1, () =>
+                    {
+                        made = Elements.Column();
+                        return made;
+                    }));
 
                 Assert.Equal(made, returned);
                 Assert.Equal(live + 2, Scope.LiveCount);
@@ -288,16 +265,11 @@ public sealed class ContextTests(UiThreadFixture ui)
             int after = -1;
             ScopeHandle root = Scope.Create(() =>
             {
-                InvalidOperationException error = Assert.Throws<InvalidOperationException>(() =>
-                    key.Provide(
-                        1,
-                        () =>
-                        {
-                            Scope.OnCleanup(() => cleaned = true);
-                            throw new InvalidOperationException("body");
-                        }
-                    )
-                );
+                InvalidOperationException error = Assert.Throws<InvalidOperationException>(() => key.Provide(1, () =>
+                    {
+                        Scope.OnCleanup(() => cleaned = true);
+                        throw new InvalidOperationException("body");
+                    }));
                 Assert.Equal("body", error.Message);
                 after = key.Use();
             });
@@ -329,20 +301,15 @@ public sealed class ContextTests(UiThreadFixture ui)
             var key = new Context<string>("default");
             Signal<int> signal = Signal.Create(0);
             var seen = new List<string>();
-            ScopeHandle root = Scope.Create(() =>
-                _ = key.Provide(
-                    "a",
-                    () =>
+            ScopeHandle root = Scope.Create(() => _ = key.Provide("a", () =>
+                {
+                    _ = Effect.Create(() =>
                     {
-                        _ = Effect.Create(() =>
-                        {
-                            _ = signal.Get();
-                            seen.Add(key.Use());
-                        });
-                        return default;
-                    }
-                )
-            );
+                        _ = signal.Get();
+                        seen.Add(key.Use());
+                    });
+                    return default;
+                }));
 
             signal.Set(1);
 
@@ -369,16 +336,11 @@ public sealed class ContextTests(UiThreadFixture ui)
         {
             var key = new Context<string>();
             ScopeHandle kept = default;
-            ScopeHandle root = Scope.Create(() =>
-                _ = key.Provide(
-                    "a",
-                    () =>
-                    {
-                        kept = Scope.Current;
-                        return default;
-                    }
-                )
-            );
+            ScopeHandle root = Scope.Create(() => _ = key.Provide("a", () =>
+                {
+                    kept = Scope.Current;
+                    return default;
+                }));
             string? seen = null;
 
             bool ran = Scope.Run(kept, () => seen = key.Use());
@@ -470,17 +432,12 @@ public sealed class ContextTests(UiThreadFixture ui)
             string? found = null;
             Exception? missing = null;
 
-            Effect effect = Effect.Create(() =>
-                _ = provided.Provide(
-                    "a",
-                    () =>
-                    {
-                        found = provided.Use();
-                        missing = Record.Exception(() => other.Use());
-                        return default;
-                    }
-                )
-            );
+            Effect effect = Effect.Create(() => _ = provided.Provide("a", () =>
+                {
+                    found = provided.Use();
+                    missing = Record.Exception(() => other.Use());
+                    return default;
+                }));
 
             Assert.Equal("a", found);
             _ = Assert.IsType<InvalidOperationException>(missing);
@@ -512,14 +469,11 @@ public sealed class ContextTests(UiThreadFixture ui)
             Effect effect = Effect.Create(() =>
             {
                 outside = key.TryUseInside(out _);
-                _ = key.Provide(
-                    1,
-                    () =>
-                    {
-                        _ = key.TryUseInside(out inside);
-                        return default;
-                    }
-                );
+                _ = key.Provide(1, () =>
+                {
+                    _ = key.TryUseInside(out inside);
+                    return default;
+                });
             });
 
             Assert.False(outside);
@@ -548,30 +502,25 @@ public sealed class ContextTests(UiThreadFixture ui)
             var key = new Context<int>(7);
             Exception? error = null;
             ScopeHandle kept = default;
-            ScopeHandle root = Scope.Create(() =>
-                _ = key.Provide(
-                    1,
-                    () =>
+            ScopeHandle root = Scope.Create(() => _ = key.Provide(1, () =>
+                {
+                    kept = Scope.Current;
+                    Scope.OnCleanup(() =>
                     {
-                        kept = Scope.Current;
-                        Scope.OnCleanup(() =>
+                        var previous = Scope.CurrentRef;
+                        Scope.CurrentRef = kept.Value;
+                        try
                         {
-                            var previous = Scope.CurrentRef;
-                            Scope.CurrentRef = kept.Value;
-                            try
-                            {
-                                ScopeHandle made = Scope.Create(() => error = Record.Exception(() => key.Use()));
-                                Scope.Dispose(made);
-                            }
-                            finally
-                            {
-                                Scope.CurrentRef = previous;
-                            }
-                        });
-                        return default;
-                    }
-                )
-            );
+                            ScopeHandle made = Scope.Create(() => error = Record.Exception(() => key.Use()));
+                            Scope.Dispose(made);
+                        }
+                        finally
+                        {
+                            Scope.CurrentRef = previous;
+                        }
+                    });
+                    return default;
+                }));
 
             Scope.Dispose(root);
 
@@ -631,19 +580,14 @@ public sealed class ContextTests(UiThreadFixture ui)
             var key = new Context<string>();
             Exception? use = null;
             Exception? tryUse = null;
-            ScopeHandle root = Scope.Create(() =>
-                _ = key.Provide(
-                    "a",
-                    () =>
-                    {
-                        Computed<string> first = Computed.Create(() => key.Use());
-                        Computed<bool> second = Computed.Create(() => key.TryUse(out _));
-                        use = Record.Exception(() => first.Get());
-                        tryUse = Record.Exception(() => second.Get());
-                        return default;
-                    }
-                )
-            );
+            ScopeHandle root = Scope.Create(() => _ = key.Provide("a", () =>
+                {
+                    Computed<string> first = Computed.Create(() => key.Use());
+                    Computed<bool> second = Computed.Create(() => key.TryUse(out _));
+                    use = Record.Exception(() => first.Get());
+                    tryUse = Record.Exception(() => second.Get());
+                    return default;
+                }));
 
             _ = Assert.IsType<InvalidOperationException>(use);
             _ = Assert.IsType<InvalidOperationException>(tryUse);

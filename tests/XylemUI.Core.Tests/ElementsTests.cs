@@ -447,9 +447,8 @@ public sealed class ElementsTests(UiThreadFixture ui)
                 return Row(boxes);
             });
             scene.Scheduler.Run();
-            (float X, float Width)[] placed = Array.ConvertAll(
-                boxes,
-                box => (scene.Tree.Nodes.GetRef(box.Node).Layout.Rect.X, scene.Tree.Nodes.GetRef(box.Node).Layout.Rect.Width)
+            (float X, float Width)[] placed = Array.ConvertAll(boxes, box =>
+                (scene.Tree.Nodes.GetRef(box.Node).Layout.Rect.X, scene.Tree.Nodes.GetRef(box.Node).Layout.Rect.Width)
             );
             Length set = scene.Tree.Nodes.GetRef(boxes[0].Node).Layout.Style.MinWidth;
 
@@ -799,14 +798,11 @@ public sealed class ElementsTests(UiThreadFixture ui)
             var scene = new Scene();
             var color = Signal.Create(Gray);
             var written = new List<Color>();
-            var property = new NodeProperty<Color>(
-                "Counted",
-                (tree, node, value) =>
-                {
-                    written.Add(value);
-                    tree.SetBackground(node, new Paint(value));
-                }
-            );
+            var property = new NodeProperty<Color>("Counted", (tree, node, value) =>
+            {
+                written.Add(value);
+                tree.SetBackground(node, new Paint(value));
+            });
             Element box = default;
             scene.Mount(() => box = Box().Bind(property, color));
             Assert.Equal([Gray], written);

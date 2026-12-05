@@ -172,13 +172,10 @@ public sealed class ButtonTests(UiThreadFixture ui)
             {
                 button = Button(Box().Width(40).Height(20), () => clicks++);
                 return Column(button)
-                    .On(
-                        PointerEventKind.Click,
-                        EventPhase.Bubble,
-                        (in PointerEvent e) =>
-                            seen.Add(
-                                $"{e.ClickCount} {float.IsNaN(e.Position.X)} {float.IsNaN(e.LocalPosition.X)} {e.Button} {e.Buttons} {e.Modifiers} {e.PointerType} {e.Timestamp.TotalSeconds}"
-                            )
+                    .On(PointerEventKind.Click, EventPhase.Bubble, (in PointerEvent e) =>
+                        seen.Add(
+                            $"{e.ClickCount} {float.IsNaN(e.Position.X)} {float.IsNaN(e.LocalPosition.X)} {e.Button} {e.Buttons} {e.Modifiers} {e.PointerType} {e.Timestamp.TotalSeconds}"
+                        )
                     );
             });
             scene.Input.SetActive(true);

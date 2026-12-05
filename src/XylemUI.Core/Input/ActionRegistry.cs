@@ -68,16 +68,13 @@ public static class ActionRegistry
             ByType.Add(typeof(TAction), name);
             if (set is not null)
             {
-                Setters.Add(
-                    name,
-                    (ref IAction action, ReadOnlySpan<char> argument, ReadOnlySpan<char> value) =>
-                    {
-                        var typed = (TAction)action;
-                        bool done = set(ref typed, argument, value);
-                        action = typed;
-                        return done;
-                    }
-                );
+                Setters.Add(name, (ref IAction action, ReadOnlySpan<char> argument, ReadOnlySpan<char> value) =>
+                {
+                    var typed = (TAction)action;
+                    bool done = set(ref typed, argument, value);
+                    action = typed;
+                    return done;
+                });
             }
         }
     }

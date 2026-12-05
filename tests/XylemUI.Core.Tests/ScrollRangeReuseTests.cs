@@ -193,9 +193,8 @@ public sealed class ScrollRangeReuseTests(UiThreadFixture ui)
                 float height = 20;
                 bool throws = false;
                 NodeHandle a = tree.CreateNode(new LayoutStyle(), (_, _) => MeasureResult.Of(50, height));
-                NodeHandle b = tree.CreateNode(
-                    new LayoutStyle(),
-                    (_, _) => throws ? throw new InvalidOperationException("Thrown on purpose.") : MeasureResult.Of(50, 10)
+                NodeHandle b = tree.CreateNode(new LayoutStyle(), (_, _) =>
+                    throws ? throw new InvalidOperationException("Thrown on purpose.") : MeasureResult.Of(50, 10)
                 );
                 tree.AppendChild(block, a);
                 tree.AppendChild(block, b);

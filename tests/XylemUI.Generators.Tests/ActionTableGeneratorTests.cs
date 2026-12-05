@@ -211,17 +211,16 @@ public sealed class ActionTableGeneratorTests
     [Fact]
     public void DefaultKeyBindings_OfReferencedAssemblies_AreRegisteredInDependencyOrder()
     {
-        static string Library(string name, string uses) =>
-            $$"""
-                using XylemUI;
+        static string Library(string name, string uses) => $$"""
+            using XylemUI;
 
-                [assembly: DefaultKeyBindings(typeof({{name}}Keys))]
+            [assembly: DefaultKeyBindings(typeof({{name}}Keys))]
 
-                public static class {{name}}Keys
-                {
-                    public static void AddDefaults(Keymap keymap) { {{uses}} }
-                }
-                """;
+            public static class {{name}}Keys
+            {
+                public static void AddDefaults(Keymap keymap) { {{uses}} }
+            }
+            """;
         MetadataReference zeta = Run("Demo.Zeta", OutputKind.DynamicallyLinkedLibrary, Library("Zeta", string.Empty)).Emit();
         Result alphaResult = Run("Demo.Alpha", OutputKind.DynamicallyLinkedLibrary, Library("Alpha", "ZetaKeys.AddDefaults(keymap);"), zeta);
         Assert.Empty(alphaResult.Sources);
@@ -625,9 +624,8 @@ public sealed class ActionTableGeneratorTests
             .. run.TrackedOutputSteps.SelectMany(static step => step.Value).SelectMany(static step => step.Outputs).Select(static o => o.Reason),
         ];
         Assert.NotEmpty(reasons);
-        Assert.All(
-            reasons,
-            static reason => Assert.True(reason is IncrementalStepRunReason.Cached or IncrementalStepRunReason.Unchanged, reason.ToString())
+        Assert.All(reasons, static reason =>
+            Assert.True(reason is IncrementalStepRunReason.Cached or IncrementalStepRunReason.Unchanged, reason.ToString())
         );
     }
 
@@ -1192,9 +1190,8 @@ public sealed class ActionTableGeneratorTests
             .. run.TrackedOutputSteps.SelectMany(static step => step.Value).SelectMany(static step => step.Outputs).Select(static o => o.Reason),
         ];
         Assert.NotEmpty(reasons);
-        Assert.All(
-            reasons,
-            static reason => Assert.True(reason is IncrementalStepRunReason.Cached or IncrementalStepRunReason.Unchanged, reason.ToString())
+        Assert.All(reasons, static reason =>
+            Assert.True(reason is IncrementalStepRunReason.Cached or IncrementalStepRunReason.Unchanged, reason.ToString())
         );
     }
 

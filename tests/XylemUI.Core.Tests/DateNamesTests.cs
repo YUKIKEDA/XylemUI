@@ -130,24 +130,21 @@ public sealed class DateNamesTests
 
         Assert.Same(names, en.Names);
         Assert.Same(names.Month(5, DateNameWidth.Wide, false), names.Month(5, DateNameWidth.Wide, false));
-        int runs = PerformanceAssert.DoesNotAllocate(
-            1_000,
-            index =>
+        int runs = PerformanceAssert.DoesNotAllocate(1_000, index =>
+        {
+            // The warm-up runs count up from a negative index.
+            int i = index & int.MaxValue;
+            bool standAlone = i % 2 == 0;
+            int length = names.Month((i % 12) + 1, DateNameWidth.Wide, standAlone).Length;
+            length += names.Weekday((DayOfWeek)(i % 7), DateNameWidth.Short, standAlone).Length;
+            length += names.Quarter((i % 4) + 1, DateNameWidth.Abbreviated, standAlone).Length;
+            length += names.Era(true, DateNameWidth.Narrow).Length;
+            length += names.DayPeriod(!standAlone, DateNameWidth.Wide, standAlone).Length;
+            if (length > 0)
             {
-                // The warm-up runs count up from a negative index.
-                int i = index & int.MaxValue;
-                bool standAlone = i % 2 == 0;
-                int length = names.Month((i % 12) + 1, DateNameWidth.Wide, standAlone).Length;
-                length += names.Weekday((DayOfWeek)(i % 7), DateNameWidth.Short, standAlone).Length;
-                length += names.Quarter((i % 4) + 1, DateNameWidth.Abbreviated, standAlone).Length;
-                length += names.Era(true, DateNameWidth.Narrow).Length;
-                length += names.DayPeriod(!standAlone, DateNameWidth.Wide, standAlone).Length;
-                if (length > 0)
-                {
-                    found++;
-                }
+                found++;
             }
-        );
+        });
 
         Assert.Equal(runs, found);
     }

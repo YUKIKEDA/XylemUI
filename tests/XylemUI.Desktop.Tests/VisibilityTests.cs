@@ -212,18 +212,13 @@ public sealed class VisibilityTests
         int outs = 0;
         await using HeadlessApp app = await HeadlessApp.StartAsync(() => Column(a = FocusableBox(), Box(c = FocusableBox()).Visibility(visibility)));
         _ = app.PumpAndSettle();
-        app.Tree.AddFocusHandler(
-            c.Node,
-            FocusEventKind.FocusOut,
-            EventPhase.Bubble,
-            (in FocusEvent e) =>
+        app.Tree.AddFocusHandler(c.Node, FocusEventKind.FocusOut, EventPhase.Bubble, (in FocusEvent e) =>
+        {
+            if (e.TargetNode == c.Node)
             {
-                if (e.TargetNode == c.Node)
-                {
-                    outs++;
-                }
+                outs++;
             }
-        );
+        });
 
         _ = app.Focus(a);
         visibility.Set(Visibility.Hidden);

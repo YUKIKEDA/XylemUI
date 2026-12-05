@@ -379,20 +379,16 @@ public sealed class WindowLocaleTests
         IReadOnlySignal<LocaleData>? data = null;
         Element outside = default;
         Element inside = default;
+        Element Inside()
+        {
+            data = Localization.Data.Use();
+            return inside = Elements.Text("b");
+        }
+
+        var options = new HeadlessOptions { SupportedLocales = [CldrLocales.En, CldrLocales.Ja], SystemLocales = ["ja-JP"] };
         await using HeadlessApp app = await HeadlessApp.StartAsync(
-            () =>
-                Column(
-                    outside = Elements.Text("a"),
-                    Localization.Provide(
-                        choice,
-                        () =>
-                        {
-                            data = Localization.Data.Use();
-                            return inside = Elements.Text("b");
-                        }
-                    )
-                ),
-            new HeadlessOptions { SupportedLocales = [CldrLocales.En, CldrLocales.Ja], SystemLocales = ["ja-JP"] }
+            () => Column(outside = Elements.Text("a"), Localization.Provide(choice, Inside)),
+            options
         );
         _ = app.PumpAndSettle();
         IReadOnlySignal<LocaleData> part = data!;

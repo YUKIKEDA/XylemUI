@@ -53,8 +53,8 @@ public readonly ref struct DrawingContext
             throw new ArgumentOutOfRangeException(nameof(maxWidth), maxWidth, "The width is a number at or above 0.");
         }
 
-        TextContext context =
-            _frames?.Tree.Text ?? throw new InvalidOperationException("The window's tree has no text tools to lay the text out with.");
+        TextContext context = _frames?.Tree.Text
+            ?? throw new InvalidOperationException("The window's tree has no text tools to lay the text out with.");
         Size size = LayoutEngine.LayOutText(context, layout.Leaf, maxWidth);
         layout.Laid = true;
         return size;

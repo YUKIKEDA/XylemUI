@@ -118,8 +118,7 @@ internal static class Goldens
         }
 
         byte[] file = await File.ReadAllBytesAsync(path).ConfigureAwait(true);
-        Color[] golden =
-            Png.Decode(file, out int goldenWidth, out int goldenHeight)
+        Color[] golden = Png.Decode(file, out int goldenWidth, out int goldenHeight)
             ?? throw new GoldenMismatchException($"The golden {path} is not a PNG this harness reads.");
         if (goldenWidth != width || goldenHeight != height)
         {

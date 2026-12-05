@@ -265,11 +265,9 @@ public sealed class TooltipTests
                     .Height(30)
                     .Focusable()
                     .Tooltip(() => Box().Width(80).Height(20))
-                    .Menu(
-                        open,
-                        () =>
-                            SubmenuItem(Box().Width(200).Height(30), () => MenuItem(Box().Width(200).Height(30), () => { }))
-                                .Tooltip(() => Box().Width(80).Height(20))
+                    .Menu(open, () =>
+                        SubmenuItem(Box().Width(200).Height(30), () => MenuItem(Box().Width(200).Height(30), () => { }))
+                            .Tooltip(() => Box().Width(80).Height(20))
                     ),
                 second = Box().Width(100).Height(30).Focusable()
             )

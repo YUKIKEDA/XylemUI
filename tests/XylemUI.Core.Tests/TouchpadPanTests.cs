@@ -38,11 +38,8 @@ public sealed class TouchpadPanTests(UiThreadFixture ui)
             var log = new List<string>();
             var deltas = new List<(Vector2 Pan, Vector2 Wheel, PointerType Type)>();
             scene.Log(scene.Item, log);
-            scene.Tree.AddPointerHandler(
-                scene.Item,
-                PointerEventKind.PanUpdate,
-                EventPhase.Bubble,
-                (in PointerEvent e) => deltas.Add((e.PanDelta, e.WheelDelta, e.PointerType))
+            scene.Tree.AddPointerHandler(scene.Item, PointerEventKind.PanUpdate, EventPhase.Bubble, (in PointerEvent e) =>
+                deltas.Add((e.PanDelta, e.WheelDelta, e.PointerType))
             );
             scene.Draw();
 

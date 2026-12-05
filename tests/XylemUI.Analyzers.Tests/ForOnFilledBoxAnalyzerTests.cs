@@ -70,24 +70,23 @@ public sealed class ForOnFilledBoxAnalyzerTests
         Assert.Empty(await Harness.DiagnoseAsync(new ForOnFilledBoxAnalyzer(), Code(body)));
     }
 
-    private static string Code(string body) =>
-        $$"""
-            using System.Collections.Generic;
-            using XylemUI;
-            using static XylemUI.Elements;
+    private static string Code(string body) => $$"""
+        using System.Collections.Generic;
+        using XylemUI;
+        using static XylemUI.Elements;
 
-            namespace Demo;
+        namespace Demo;
 
-            public static class Code
+        public static class Code
+        {
+            public static void Run(Element header, IReadOnlySignal<IReadOnlyList<int>> items)
             {
-                public static void Run(Element header, IReadOnlySignal<IReadOnlyList<int>> items)
-                {
-                    {{body}}
-                }
-
-                private static Element Header() => Column(Box());
-
-                private static Element Row(IReadOnlySignal<int> item) => Box();
+                {{body}}
             }
-            """;
+
+            private static Element Header() => Column(Box());
+
+            private static Element Row(IReadOnlySignal<int> item) => Box();
+        }
+        """;
 }

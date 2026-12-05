@@ -76,21 +76,18 @@ public sealed class LayoutWorklistTests(UiThreadFixture ui)
             bool armed = false;
             int xMeasures = 0;
             NodeHandle x = default;
-            x = tree.CreateNode(
-                new LayoutStyle(),
-                (_, _) =>
+            x = tree.CreateNode(new LayoutStyle(), (_, _) =>
+            {
+                xMeasures++;
+                if (armed)
                 {
-                    xMeasures++;
-                    if (armed)
-                    {
-                        armed = false;
-                        Invalidation.Invalidate(tree, x, ChangeKind.Size);
-                        Invalidation.Invalidate(tree, y, ChangeKind.Size);
-                    }
-
-                    return MeasureResult.Of(10, 10);
+                    armed = false;
+                    Invalidation.Invalidate(tree, x, ChangeKind.Size);
+                    Invalidation.Invalidate(tree, y, ChangeKind.Size);
                 }
-            );
+
+                return MeasureResult.Of(10, 10);
+            });
             tree.AppendChild(a, x);
             LayOut(tree, root, 400, 300);
             var runs = new Dictionary<NodeHandle, int>();
@@ -133,9 +130,8 @@ public sealed class LayoutWorklistTests(UiThreadFixture ui)
             NodeHandle a = Box(tree, root, Fixed(100, 50));
             NodeHandle b = Box(tree, root, Fixed(100, 50));
             bool fail = false;
-            NodeHandle x = tree.CreateNode(
-                new LayoutStyle(),
-                (_, _) => fail ? throw new InvalidOperationException("Thrown from a measure function on purpose.") : MeasureResult.Of(10, 10)
+            NodeHandle x = tree.CreateNode(new LayoutStyle(), (_, _) =>
+                fail ? throw new InvalidOperationException("Thrown from a measure function on purpose.") : MeasureResult.Of(10, 10)
             );
             tree.AppendChild(a, x);
             NodeHandle y = Leaf(tree, b, 10, 10);
@@ -300,15 +296,12 @@ public sealed class LayoutWorklistTests(UiThreadFixture ui)
             NodeHandle root = tree.CreateNode(new LayoutStyle());
             int measures = 0;
             NodeHandle leaf = default;
-            leaf = tree.CreateNode(
-                new LayoutStyle(),
-                (_, _) =>
-                {
-                    measures++;
-                    Invalidation.Invalidate(tree, leaf, ChangeKind.Size);
-                    return MeasureResult.Of(10, 10);
-                }
-            );
+            leaf = tree.CreateNode(new LayoutStyle(), (_, _) =>
+            {
+                measures++;
+                Invalidation.Invalidate(tree, leaf, ChangeKind.Size);
+                return MeasureResult.Of(10, 10);
+            });
             tree.AppendChild(root, leaf);
             var reported = new List<Exception>();
             Action<Exception> previous = ReactiveRuntime.UnhandledExceptionHandler;
@@ -350,14 +343,11 @@ public sealed class LayoutWorklistTests(UiThreadFixture ui)
         {
             var tree = new UiTree();
             NodeHandle root = tree.CreateNode(new LayoutStyle());
-            NodeHandle leaf = tree.CreateNode(
-                new LayoutStyle(),
-                (_, _) =>
-                {
-                    _ = tree.CreateNode(new LayoutStyle());
-                    return MeasureResult.Of(10, 10);
-                }
-            );
+            NodeHandle leaf = tree.CreateNode(new LayoutStyle(), (_, _) =>
+            {
+                _ = tree.CreateNode(new LayoutStyle());
+                return MeasureResult.Of(10, 10);
+            });
             tree.AppendChild(root, leaf);
 
             Assert.Throws<InvariantViolationException>(() => LayOut(tree, root, 400, 300));

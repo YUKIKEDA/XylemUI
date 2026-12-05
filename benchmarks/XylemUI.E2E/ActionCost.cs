@@ -41,15 +41,11 @@ internal static class ActionCost
                 }
 
                 tree.AddActionHandler(node, EventPhase.Capture, (in ActionEvent<Probe> _) => handlers++);
-                tree.AddActionHandler(
-                    node,
-                    EventPhase.Bubble,
-                    (in ActionEvent<Probe> e) =>
-                    {
-                        handlers++;
-                        e.Propagate();
-                    }
-                );
+                tree.AddActionHandler(node, EventPhase.Bubble, (in ActionEvent<Probe> e) =>
+                {
+                    handlers++;
+                    e.Propagate();
+                });
                 leaf = node;
             }
 

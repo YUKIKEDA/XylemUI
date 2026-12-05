@@ -246,19 +246,16 @@ public sealed class PluralRulesTests
         PluralRules fr = CldrLocales.Fr.Plurals;
         int many = 0;
 
-        int runs = PerformanceAssert.DoesNotAllocate(
-            1_000,
-            i =>
+        int runs = PerformanceAssert.DoesNotAllocate(1_000, i =>
+        {
+            _ = fr.Select(i);
+            _ = fr.Select(i + 0.5m);
+            _ = fr.SelectOrdinal(i);
+            if (fr.Cardinal(PluralOperands.Of(1_100_000m, 6)) == PluralCategory.Many)
             {
-                _ = fr.Select(i);
-                _ = fr.Select(i + 0.5m);
-                _ = fr.SelectOrdinal(i);
-                if (fr.Cardinal(PluralOperands.Of(1_100_000m, 6)) == PluralCategory.Many)
-                {
-                    many++;
-                }
+                many++;
             }
-        );
+        });
 
         Assert.Equal(runs, many);
     }

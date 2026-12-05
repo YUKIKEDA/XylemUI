@@ -27,23 +27,15 @@ internal static class ContextCost
         {
             double found = 0;
             double missed = 0;
-            ScopeHandle root = Scope.Create(() =>
-                _ = Key.Provide(
-                    Value,
-                    () =>
+            ScopeHandle root = Scope.Create(() => _ = Key.Provide(Value, () =>
+                {
+                    Nest(depth - 1, () =>
                     {
-                        Nest(
-                            depth - 1,
-                            () =>
-                            {
-                                found = Time(Lookups, static () => _ = Key.Use());
-                                missed = Time(Lookups, static () => _ = Missing.Use());
-                            }
-                        );
-                        return default;
-                    }
-                )
-            );
+                        found = Time(Lookups, static () => _ = Key.Use());
+                        missed = Time(Lookups, static () => _ = Missing.Use());
+                    });
+                    return default;
+                }));
             Scope.Dispose(root);
             report.Number($"found_depth_{depth}_ns", found);
             report.Number($"default_depth_{depth}_ns", missed);
@@ -51,16 +43,11 @@ internal static class ContextCost
 
         double nearest = 0;
         double farthest = 0;
-        ScopeHandle many = Scope.Create(() =>
-            ProvideAll(
-                0,
-                () =>
-                {
-                    nearest = Time(Lookups, static () => _ = Keys[^1].Use());
-                    farthest = Time(Lookups, static () => _ = Keys[0].Use());
-                }
-            )
-        );
+        ScopeHandle many = Scope.Create(() => ProvideAll(0, () =>
+            {
+                nearest = Time(Lookups, static () => _ = Keys[^1].Use());
+                farthest = Time(Lookups, static () => _ = Keys[0].Use());
+            }));
         Scope.Dispose(many);
         report.Number("keys_10_nearest_ns", nearest);
         report.Number("keys_10_farthest_ns", farthest);
@@ -107,14 +94,11 @@ internal static class ContextCost
         }
 
         _ = Keys[index]
-            .Provide(
-                Value,
-                () =>
-                {
-                    ProvideAll(index + 1, innermost);
-                    return default;
-                }
-            );
+            .Provide(Value, () =>
+            {
+                ProvideAll(index + 1, innermost);
+                return default;
+            });
     }
 
     // The median over the samples of one call's time in nanoseconds.
