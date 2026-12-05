@@ -1,3 +1,4 @@
+using XylemUI.Testing;
 using XylemUI.Testing.XUnit;
 using static XylemUI.Elements;
 using static XylemUI.Primitives.Primitive;
@@ -134,7 +135,8 @@ public sealed class CheckboxTests
 
     /// <summary>
     /// Without three states, the plus and the equals character check the box and the minus character unchecks it, with Shift or no
-    /// modifier, from the keys of a US layout and the keypad; Control and the other modifiers take none of them.
+    /// modifier, from the keys of a US layout and the keypad; with Alt they do nothing. A key with Control carries no character, on
+    /// Windows and in the headless keyboard, so no test makes that path.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -142,10 +144,11 @@ public sealed class CheckboxTests
     ///
     /// Steps:
     /// - The minus key; the plus key (its "="); the minus key; Shift and the plus key (its "+"); the keypad's subtract; the keypad's
-    ///   add. Set the value to false; Control and the plus key; Alt and Shift and the plus key. Read the value after each.
+    ///   add. Set the value to false; Alt and Shift and the plus key. Set it to true; Alt and the minus key. Read the value after
+    ///   each.
     ///
     /// Expected:
-    /// - false, true, false, true, false, true; false, false.
+    /// - false, true, false, true, false, true; false; true.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -171,11 +174,12 @@ public sealed class CheckboxTests
         Press(Key.Subtract);
         Press(Key.Add);
         value.Set(false);
-        Press(Key.OemPlus, KeyModifiers.Control);
         Press(Key.OemPlus, KeyModifiers.Alt | KeyModifiers.Shift);
+        value.Set(true);
+        Press(Key.OemMinus, KeyModifiers.Alt);
         _ = app.PumpAndSettle();
 
-        Assert.Equal([false, true, false, true, false, true, false, false], seen);
+        Assert.Equal([false, true, false, true, false, true, false, true], seen);
     }
 
     /// <summary>
@@ -260,6 +264,195 @@ public sealed class CheckboxTests
             ],
             seen
         );
+    }
+
+    /// <summary>
+    /// Space turns a check box of three states through mixed, as a press does.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A check box with ThreeState at false, focused.
+    ///
+    /// Steps:
+    /// - Press Space three times, reading the value after each.
+    ///
+    /// Expected:
+    /// - true, null, false.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Space_TurnsThroughMixed_WithThreeStates()
+    {
+        var value = Signal.Create<bool?>(false);
+        Element box = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(box = Checkbox(Content(), value, new CheckboxOptions { ThreeState = true }))
+        );
+        _ = app.PumpAndSettle();
+        _ = app.Focus(box);
+        var seen = new List<bool?>();
+
+        for (int i = 0; i < 3; i++)
+        {
+            _ = app.Keyboard.Press(Key.Space);
+            seen.Add(value.Get());
+        }
+
+        _ = app.PumpAndSettle();
+
+        Assert.Equal([true, null, false], seen);
+    }
+
+    /// <summary>
+    /// The plus and the minus keys check and uncheck a check box of a Signal&lt;bool&gt; too.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A check box of a Signal&lt;bool&gt; at false, focused.
+    ///
+    /// Steps:
+    /// - Shift and the plus key twice; the minus key twice. Read the value after each.
+    ///
+    /// Expected:
+    /// - true, true, false, false.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task PlusAndMinus_OnATwoStateSignal_CheckAndUncheck()
+    {
+        var value = Signal.Create(false);
+        Element box = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Column(box = Checkbox(Content(), value)));
+        _ = app.PumpAndSettle();
+        _ = app.Focus(box);
+        var seen = new List<bool>();
+
+        void Press(Key key, KeyModifiers modifiers)
+        {
+            _ = app.Keyboard.Press(key, modifiers);
+            seen.Add(value.Get());
+        }
+
+        Press(Key.OemPlus, KeyModifiers.Shift);
+        Press(Key.OemPlus, KeyModifiers.Shift);
+        Press(Key.OemMinus, KeyModifiers.None);
+        Press(Key.OemMinus, KeyModifiers.None);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal([true, true, false, false], seen);
+    }
+
+    /// <summary>
+    /// Space and the plus and minus keys of a focused descendant are not the check box's: its value is kept.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A check box at false whose content holds a focusable box, which is focused.
+    ///
+    /// Steps:
+    /// - Press Space; Shift and the plus key.
+    ///
+    /// Expected:
+    /// - The value is false; the box keeps the focus.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Keys_OfAFocusedDescendant_DoNotTurnIt()
+    {
+        var value = Signal.Create<bool?>(false);
+        Element inner = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(Checkbox(Box(inner = Box().Width(10).Height(10).Focusable()), value))
+        );
+        _ = app.PumpAndSettle();
+        _ = app.Focus(inner);
+
+        _ = app.Keyboard.Press(Key.Space);
+        _ = app.Keyboard.Press(Key.OemPlus, KeyModifiers.Shift);
+        _ = app.PumpAndSettle();
+
+        Assert.False(value.Get());
+        Assert.Equal(inner.Node, app.Tree.Focus.Focused);
+    }
+
+    /// <summary>
+    /// A disabled check box takes no press, no Space, no plus key, and no focus.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A disabled check box at false after a focusable box, which is focused.
+    ///
+    /// Steps:
+    /// - Click the check box; press Space; Shift and the plus key; Tab.
+    ///
+    /// Expected:
+    /// - The value is false; the check box has no focus.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Disabled_TakesNoPressNoSpaceAndNoPlus()
+    {
+        var value = Signal.Create(false);
+        Element box = default;
+        Element start = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(start = Content().Focusable(), box = Checkbox(Content(), value).Disabled(true))
+        );
+        _ = app.PumpAndSettle();
+        _ = app.Focus(start);
+
+        app.Pointer.Click(box);
+        _ = app.Keyboard.Press(Key.Space);
+        _ = app.Keyboard.Press(Key.OemPlus, KeyModifiers.Shift);
+        _ = app.Keyboard.Press(Key.Tab);
+        _ = app.PumpAndSettle();
+
+        Assert.False(value.Get());
+        Assert.NotEqual(box.Node, app.Tree.Focus.Focused);
+    }
+
+    /// <summary>
+    /// Turning a check box with Space and the plus and minus keys allocates nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A check box of a Signal&lt;bool?&gt; without ThreeState at false, focused; warmed up with the iterations.
+    ///
+    /// Steps:
+    /// - 1,000 iterations in the windows of <c>PerformanceAssert.DoesNotAllocate</c>: press Space, Shift and the plus key, or the
+    ///   minus key by the iteration's number, and settle.
+    ///
+    /// Expected:
+    /// - No allocation.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SteadyState_SpaceAndKeys_AllocateNothing()
+    {
+        var value = Signal.Create<bool?>(false);
+        Element box = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Column(box = Checkbox(Content(), value)));
+        _ = app.PumpAndSettle();
+        _ = app.Focus(box);
+
+        void Step(int i)
+        {
+            Key key = (i % 3) switch
+            {
+                0 => Key.Space,
+                1 => Key.OemPlus,
+                _ => Key.OemMinus,
+            };
+            _ = app.Keyboard.Press(key, key == Key.OemPlus ? KeyModifiers.Shift : KeyModifiers.None);
+            _ = app.PumpAndSettle();
+        }
+
+        for (int i = 0; i < 100; i++)
+        {
+            Step(i);
+        }
+
+        _ = PerformanceAssert.DoesNotAllocate(1_000, Step);
     }
 
     private static Element Content() => Box().Width(20).Height(20);

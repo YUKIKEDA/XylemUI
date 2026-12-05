@@ -103,11 +103,12 @@ public sealed class RadioGroupTests
     /// - Radios "a", "b", "c", "a" chosen and focused.
     ///
     /// Steps:
-    /// - Control and Right; read the value and the focus. Control and Left twice; read them. Enter; read the value. Space down; read
-    ///   the value; Space up; read it. Click "c" twice; read the value.
+    /// - Control and Right; read the value and the focus. Control and Left twice; read them. Control and Down; read them. Control and
+    ///   Up twice; read them. Focus "c". Enter; read the value. Space down; read the value; Space up; read it. Click "c" twice; read
+    ///   the value.
     ///
     /// Expected:
-    /// - "a" with "b" focused; "a" with "c" focused; "a" after Enter; "a" while Space is down, "c" after its up; "c".
+    /// - "a" with "b" focused; "a" with "c" focused; "a" with "a" focused; "a" with "b" focused; "a" after Enter; "a" while Space is down, "c" after its up; "c".
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -122,6 +123,12 @@ public sealed class RadioGroupTests
         _ = scene.App.Keyboard.Press(Key.Left, KeyModifiers.Control);
         _ = scene.App.Keyboard.Press(Key.Left, KeyModifiers.Control);
         (string?, NodeHandle) afterLeft = (value.Get(), scene.App.Tree.Focus.Focused);
+        _ = scene.App.Keyboard.Press(Key.Down, KeyModifiers.Control);
+        (string?, NodeHandle) afterDown = (value.Get(), scene.App.Tree.Focus.Focused);
+        _ = scene.App.Keyboard.Press(Key.Up, KeyModifiers.Control);
+        _ = scene.App.Keyboard.Press(Key.Up, KeyModifiers.Control);
+        (string?, NodeHandle) afterUp = (value.Get(), scene.App.Tree.Focus.Focused);
+        _ = scene.App.Focus(scene.RadioOf("c"));
         _ = scene.App.Keyboard.Press(Key.Enter);
         string? afterEnter = value.Get();
         _ = scene.App.Keyboard.Down(Key.Space);
@@ -134,8 +141,64 @@ public sealed class RadioGroupTests
 
         Assert.Equal(("a", scene.RadioOf("b").Node), afterRight);
         Assert.Equal(("a", scene.RadioOf("c").Node), afterLeft);
+        Assert.Equal(("a", scene.RadioOf("a").Node), afterDown);
+        Assert.Equal(("a", scene.RadioOf("b").Node), afterUp);
         Assert.Equal(("a", "a", "c"), (afterEnter, spaceDown, spaceUp));
         Assert.Equal("c", value.Get());
+    }
+
+    /// <summary>
+    /// A radio that cannot take the focus is no stop of Tab and is passed by the arrows, whether an ancestor inside the group disables
+    /// it or the app disables it after the group is made; enabled again, it is the stop again.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two scenes of radios "a", "b", "c", none chosen: "a" in a disabled box inside the group; "a" with nothing disabled.
+    ///
+    /// Steps:
+    /// - First scene: focus the box before, Tab, read the focus; Left, read the value.
+    /// - Second scene: disable "a" with <c>.Disabled(true)</c> and settle; focus the box before, Tab, read the focus. Enable "a" and
+    ///   settle; focus the box before, Tab, read the focus.
+    ///
+    /// Expected:
+    /// - First: "b" focused; "c" (round the end, past "a").
+    /// - Second: "b" focused while "a" is disabled; "a" focused after it is enabled.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RadioThatCannotTakeTheFocus_IsNoStop_ByAnAncestorOrLater()
+    {
+        var first = Signal.Create<string?>(null);
+        await using (Scene scene = await Scene.StartAsync(first, disabledParent: "a"))
+        {
+            _ = scene.App.Focus(scene.Before);
+            _ = scene.App.Keyboard.Press(Key.Tab);
+            NodeHandle entered = scene.App.Tree.Focus.Focused;
+            _ = scene.App.Keyboard.Press(Key.Left);
+            _ = scene.App.PumpAndSettle();
+
+            Assert.Equal(scene.RadioOf("b").Node, entered);
+            Assert.Equal("c", first.Get());
+        }
+
+        await using Scene later = await Scene.StartAsync(Signal.Create<string?>(null));
+        NodeHandle Enter()
+        {
+            _ = later.App.Focus(later.Before);
+            _ = later.App.Keyboard.Press(Key.Tab);
+            return later.App.Tree.Focus.Focused;
+        }
+
+        _ = later.RadioOf("a").Disabled(true);
+        _ = later.App.PumpAndSettle();
+        NodeHandle whileDisabled = Enter();
+        _ = later.RadioOf("a").Disabled(false);
+        _ = later.App.PumpAndSettle();
+        NodeHandle enabledAgain = Enter();
+        _ = later.App.PumpAndSettle();
+
+        Assert.Equal(later.RadioOf("b").Node, whileDisabled);
+        Assert.Equal(later.RadioOf("a").Node, enabledAgain);
     }
 
     /// <summary>
@@ -437,7 +500,8 @@ public sealed class RadioGroupTests
             string? disabled = null,
             bool groupDisabled = false,
             int[]? tabIndexes = null,
-            SemanticsOrientation orientation = SemanticsOrientation.None
+            SemanticsOrientation orientation = SemanticsOrientation.None,
+            string? disabledParent = null
         )
         {
             names ??= ["a", "b", "c"];
@@ -457,7 +521,7 @@ public sealed class RadioGroupTests
                                 {
                                     Element radio = Radio(n, Content(), enabled: n != disabled);
                                     radios[n] = tabIndexes is null ? radio : radio.TabIndex(tabIndexes[i]);
-                                    return radio;
+                                    return n == disabledParent ? Box(radio).Disabled(true) : radio;
                                 }
                             ),
                         ]),
