@@ -59,5 +59,25 @@
   "lead": "{km, plural, offset:-1 one {# km} other {# kms}}",
   "@lead": { "placeholders": { "km": { "type": "num" } } },
   "after": "{n, selectordinal, offset:14 one {#st} two {#nd} few {#rd} other {#th}}",
-  "far": "{n, selectordinal, offset:-9223372036854775808 one {#st} two {#nd} few {#rd} other {#th}}"
+  "far": "{n, selectordinal, offset:-9223372036854775808 one {#st} two {#nd} few {#rd} other {#th}}",
+  "price": "Price: {amount}",
+  "@price": {
+    "placeholders": {
+      "amount": { "type": "num", "format": "currency", "optionalParameters": { "name": "EUR", "decimalDigits": 1 } }
+    }
+  },
+  "share": "{ratio} done",
+  "@share": {
+    "placeholders": {
+      "ratio": { "type": "double", "format": "decimalPercentPattern", "optionalParameters": { "decimalDigits": 1 } }
+    }
+  },
+  "visitors": "{count} visitors",
+  "@visitors": { "placeholders": { "count": { "type": "int", "format": "compactLong" } } },
+  "files": "{count, plural, one {{count} file (#)} other {{count} files (#)}}",
+  "@files": { "placeholders": { "count": { "type": "int", "format": "compact" } } },
+  "due": "Due {date}",
+  "@due": { "placeholders": { "date": { "type": "DateOnly", "format": "yMMMd" } } },
+  "since": "Since {when}",
+  "@since": { "placeholders": { "when": { "type": "DateTime", "format": "yMMMEd+Hm" } } }
 }

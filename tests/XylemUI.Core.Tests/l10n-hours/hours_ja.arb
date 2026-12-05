@@ -1,0 +1,8 @@
+{
+  "@@locale": "ja",
+  "time": "現在 {t}",
+  "meeting": "{when} に会う",
+  "zone": "{when} に",
+  "clock": "{t} ちょうど",
+  "day": "{d} に"
+}
