@@ -6,7 +6,7 @@ namespace XylemUI.Platform.Windows;
 /// <summary>
 /// The OS's settings of the Windows host (design §6.0, "OS settings"): one object of the app tier. It reads whether Windows asks for
 /// less motion, the settings a text field draws with, the user's preferred UI languages, whether the short time format is in 24-hour
-/// form, and the OS's appearance when it is made, and again on each <c>WM_SETTINGCHANGE</c>, <c>WM_SYSCOLORCHANGE</c>, or
+/// form, the OS's appearance, and the key repeat when it is made, and again on each <c>WM_SETTINGCHANGE</c>, <c>WM_SYSCOLORCHANGE</c>, or
 /// <c>WM_DWMCOLORIZATIONCOLORCHANGED</c> a window of the host receives (<see cref="ReadAgain"/>).
 /// </summary>
 /// <remarks>
@@ -34,6 +34,7 @@ internal sealed unsafe class Win32PlatformSettings : IPlatformSettings
         _uiLanguages = UiLanguagesReader();
         Use24HourFormat = Use24HourFormatReader(false);
         Appearance = AppearanceReader(default);
+        KeyboardRepeat = KeyboardRepeatReader(KeyboardRepeat.Default);
     }
 
     /// <inheritdoc/>
@@ -68,6 +69,13 @@ internal sealed unsafe class Win32PlatformSettings : IPlatformSettings
     /// </remarks>
     public SystemAppearance Appearance { get; private set; }
 
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Read by <see cref="Win32KeyboardRepeat.Read"/>; a read that fails keeps the value before, <see cref="KeyboardRepeat.Default"/>
+    /// at the start.
+    /// </remarks>
+    public KeyboardRepeat KeyboardRepeat { get; private set; }
+
     /// <summary>
     /// Gets or sets what reads <see cref="ReducesMotion"/> from the value before it, for the tests of the change without changing a
     /// setting of Windows.
@@ -98,6 +106,12 @@ internal sealed unsafe class Win32PlatformSettings : IPlatformSettings
     internal static Func<SystemAppearance, SystemAppearance> AppearanceReader { get; set; } = Win32Appearance.Read;
 
     /// <summary>
+    /// Gets or sets what reads <see cref="KeyboardRepeat"/> from the value before it, for the tests of the change without changing a
+    /// setting of Windows.
+    /// </summary>
+    internal static Func<KeyboardRepeat, KeyboardRepeat> KeyboardRepeatReader { get; set; } = Win32KeyboardRepeat.Read;
+
+    /// <summary>
     /// Reads every setting again, and raises <see cref="IPlatformSettings.Changed"/> once, marked with the values that changed,
     /// when one did; through <see cref="SynchronousRenderGuard.RunOrDefer"/>, so that during a synchronous render it runs after the
     /// render (design §2.11.1). A window of the host calls it on <c>WM_SETTINGCHANGE</c>, <c>WM_SYSCOLORCHANGE</c>, and
@@ -118,6 +132,7 @@ internal sealed unsafe class Win32PlatformSettings : IPlatformSettings
         string[] uiLanguages = UiLanguagesReader();
         bool use24HourFormat = Use24HourFormatReader(Use24HourFormat);
         SystemAppearance appearance = AppearanceReader(Appearance);
+        KeyboardRepeat keyboardRepeat = KeyboardRepeatReader(KeyboardRepeat);
 
         PlatformSettingsChanges changes = PlatformSettingsChanges.None;
         if (reducesMotion != ReducesMotion)
@@ -148,6 +163,12 @@ internal sealed unsafe class Win32PlatformSettings : IPlatformSettings
         {
             Appearance = appearance;
             changes |= PlatformSettingsChanges.Appearance;
+        }
+
+        if (keyboardRepeat != KeyboardRepeat)
+        {
+            KeyboardRepeat = keyboardRepeat;
+            changes |= PlatformSettingsChanges.KeyboardRepeat;
         }
 
         if (changes != PlatformSettingsChanges.None)
