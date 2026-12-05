@@ -27,14 +27,10 @@ public static partial class Primitive
         ArgumentNullException.ThrowIfNull(onClick);
         Element button = Box(content).Focusable().OnClick(onClick);
         button.Tree!.SetPartAccessibility(button.Node, Roles.Button);
-        var keys = new ButtonKeys(button.Tree!, button.Node);
 
         // An access text in the content clicks the button (design §13.1, "The window's access keys").
         RegisterHost(button.Tree!, button.Node, ButtonHost.Instance);
-        return button
-            .On(KeyEventKind.Down, EventPhase.Bubble, keys.Down)
-            .On(KeyEventKind.Up, EventPhase.Bubble, keys.Up)
-            .On(FocusEventKind.FocusOut, EventPhase.Bubble, keys.FocusOut);
+        return WithButtonKeys(button, acceptsEnter: true);
     }
 
     /// <summary>
@@ -65,9 +61,21 @@ public static partial class Primitive
         return point;
     }
 
+    // Adds a button's keys to a node: Space, and Enter when the part takes it (a check box and a radio do not, design §13.1, "The
+    // selection group").
+    private static Element WithButtonKeys(Element element, bool acceptsEnter)
+    {
+        var keys = new ButtonKeys(element.Tree!, element.Node, acceptsEnter);
+        return element
+            .On(KeyEventKind.Down, EventPhase.Bubble, keys.Down)
+            .On(KeyEventKind.Up, EventPhase.Bubble, keys.Up)
+            .On(FocusEventKind.FocusOut, EventPhase.Bubble, keys.FocusOut);
+    }
+
     // The keys of one button, as Avalonia's Button takes them (Button.cs lines 307 to 344 and 465 to 469): its own bubble handlers,
-    // for the keys with no modifier that the button itself is the target of (a focused descendant keeps its own keys).
-    private sealed class ButtonKeys(UiTree tree, NodeHandle node)
+    // for the keys with no modifier that the button itself is the target of (a focused descendant keeps its own keys). A part that
+    // does not take Enter leaves it to its ancestors (a form's default button).
+    private sealed class ButtonKeys(UiTree tree, NodeHandle node, bool acceptsEnter)
     {
         private bool _spaceDown;
 
@@ -78,7 +86,7 @@ public static partial class Primitive
                 return;
             }
 
-            if (e.Key == Key.Enter)
+            if (e.Key == Key.Enter && acceptsEnter)
             {
                 e.StopPropagation();
                 e.Input.ClickFromKey(node, e.Timestamp);
@@ -198,4 +206,31 @@ internal static class Roles
     /// Gets the information of a dialog's content.
     /// </summary>
     public static AccessibilityInfo Dialog { get; } = new() { Role = SemanticsRole.Dialog };
+
+    /// <summary>
+    /// Gets the information of a toggle button that is not checked: a button that can be checked, which Windows writes unchecked
+    /// (design §13.1, "The button group", "The checkable state").
+    /// </summary>
+    public static AccessibilityInfo ToggleButton { get; } = new() { Role = SemanticsRole.Button, States = SemanticsStates.Checkable };
+
+    /// <summary>
+    /// Gets the information of a checked toggle button.
+    /// </summary>
+    public static AccessibilityInfo CheckedToggleButton { get; } =
+        new() { Role = SemanticsRole.Button, States = SemanticsStates.Checkable | SemanticsStates.Checked };
+
+    /// <summary>
+    /// Gets the information of a switch that is off, which its role writes unchecked.
+    /// </summary>
+    public static AccessibilityInfo Switch { get; } = new() { Role = SemanticsRole.Switch };
+
+    /// <summary>
+    /// Gets the information of a switch that is on.
+    /// </summary>
+    public static AccessibilityInfo CheckedSwitch { get; } = new() { Role = SemanticsRole.Switch, States = SemanticsStates.Checked };
+
+    /// <summary>
+    /// Gets the information of a hyperlink button.
+    /// </summary>
+    public static AccessibilityInfo Hyperlink { get; } = new() { Role = SemanticsRole.Hyperlink };
 }
