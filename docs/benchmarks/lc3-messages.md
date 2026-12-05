@@ -401,6 +401,32 @@ pwsh -NoProfile -File benchmarks/XylemUI.E2E/scene-runs.ps1 -Exe <dir>\XylemUI.E
   - 実行ファイルの 20,992 バイトは、節ごとの生の大きさの差の和である: `.text` +5,632、`.rdata` +12,800、`.data` +1,024、`.pdata` +512、`.reloc` +1,024。仮想の大きさでは、ILC の出したものを持つ `.text` +5,440、`.rdata` +12,464、`.data` +1,440 の計 19,344 バイトで、マップの 18,769 バイトより 575 バイト大きい。この 575 バイトは節の並びの揃えの詰め物で、マップの長さに入らない。マップに無いものは、ほかに、関数ごとの巻き戻しの表 `.pdata` の +360 と、再配置の表 `.reloc` の +1,060 である。残りの 228 バイトは、節をファイルの 512 バイトの境に揃えて書く分である（19,344 + 360 + 1,060 = 20,764、20,992 − 20,764 = 228）。
   - 同じ `ac2e5088` を `.dev/lc3f` の worktree で発行すると 8,796,160 バイトだった。マップは新しい worktree のものと同じ（生成したファイルの名前の hash だけが違う）で、`.text` が 70,848 バイト大きく、`.rdata` が 82,096 バイト小さかった。その worktree の `vendor/out`（追跡しない）の静的ライブラリ（`accesskit.lib`・`harfbuzz.lib` など）は 2026-11-29 に作ったもので、main の checkout のもの（2026-11-09）と中身が違う。リンクするネイティブのコードが違うので、比べるのは新しい worktree の 2 つにした。
 
+### 登録の表から束を引く形で流し直した回（行 LC3 の実装の 4 つ目）
+
+2026-12-05、同じ機械と同じ流し方（`scene-runs.ps1`、各場面 3 回、ゲートのロックの下）。実行ファイルはコミット `927ac6ab` で作った（8,846,336 バイト）。この回から、`Use()` の表のオブジェクトは、生成した分岐でなく `MessageBundles.Find` が引いた束の `Create()` が作る（設計書 §4.11「アセンブリをまたぐ辞書」）。PR #1044 のレビューの任意の指摘で流し直した。各回の出力は `lc3-messages/messages-switch-registration.jsonl` と `messages-plural-registration.jsonl` にある。
+
+負荷は前 3〜18%、後 2〜96%。`messages-plural` の 2 回目は、走っている間にビルドの道具（`dotnet` 2.56 CPU 秒、`VBCSCompiler` 1.09 CPU 秒）が動き、後の負荷が 96% だった。ほかの回で、間に 0.8 CPU 秒より多く使ったプロセスは無い。
+
+| 値 | 1 回目 | 2 回目 | 3 回目 | 生成した辞書（実装の 1 つ目） |
+| --- | --- | --- | --- | --- |
+| 切り替えの p50（µs） | 7,348 | 7,301 | 7,288 | 7,315〜7,475 |
+| 同じく p95 | 8,567 | 8,505 | 8,789 | 8,179〜8,593 |
+| 同じく最大 | 9,788 | 10,835 | 8,975 | 8,431〜11,689 |
+| `en` へ・`ja` への p50 | 7,974・5,612 | 7,745・5,482 | 8,247・5,860 | 7,576〜8,376・5,366〜6,042 |
+| 最初の切り替え | 7,789 | 6,714 | 6,818 | 7,084〜7,288 |
+| 切り替えのフレームの確保 | 0 バイト | 0 バイト | 0 バイト | 0 バイト |
+| 変化の無いフレーム（p50、確保） | 0.1 µs、0 バイト | 0.1 µs、0 バイト | 0.1 µs、0 バイト | 0.1 µs、0 バイト |
+
+| `messages-plural` の版 | 葉 | 1 フレームの平均の確保（3 回とも、1,000 からと 3,000 から） | 1 フレームの最大 | 確保したフレーム |
+| --- | --- | --- | --- | --- |
+| 文字列 | 1 | 48 バイト | 48 バイト | 1,000 |
+| 書き手 | 1 | 0 バイト | 0 バイト | 0 |
+| 文字列 | 100 | 4,800 バイト | 4,800 バイト | 1,000 |
+| 書き手 | 100 | 0 バイト | 0 バイト | 0 |
+
+- 切り替えの p50 は 3 回とも前の幅の中か下にあり、確保は 0 バイトのままだった。p95 は 1 回目と 2 回目が前の幅の中、3 回目（8,789 µs）が前の最大より 196 µs 上で、その回の `en` への p95 は 8,871 µs、`ja` への p95 は 6,446 µs である。束を引くのは表を替える時の 1 回で、切り替えのフレームの 1,000 個の葉の読みと組版に比べて小さい。p95 は 3 回とも 60 Hz の予算に収まり、120 Hz の予算（8.33 ms）には 3 回とも収まらなかった（前の回は 3 回のうち 2 回が収まった）。この差が束を引く形によるものかどうかは、この 3 回からは言えない。
+- `messages-plural` の確保は、前の回（実装の 2 つ目）と同じ値だった。書き手の版はどのフレームも 0 バイトで、文字列の版は葉ごとに 48 バイトの文字列だけである。時間は、2 回目がビルドの道具の負荷の中だったので比べない。負荷の低い 1 回目と 3 回目の葉 1 個の p50 は 5.3〜6.2 µs で、前の回の 5.4〜6.3 µs と同じ程度である。
+
 ## 読み取り
 
 設計書の条件（推奨、オーナーの確認待ち）に照らした読みである。
@@ -417,4 +443,4 @@ pwsh -NoProfile -File benchmarks/XylemUI.E2E/scene-runs.ps1 -Exe <dir>\XylemUI.E
 
 ## 各回の出力
 
-`benchmarks/XylemUI.E2E/scene-runs.ps1` が書いた各回の JSON（回、前の負荷、前と間に CPU を多く使ったプロセス、走った時間、後の負荷、場面の出力）は、`lc3-messages/messages-switch.jsonl`、`messages-switch-same-text.jsonl`、`messages-plural.jsonl` にある（PR #999 のレビューの任意の指摘）。字形を暖機した回は `lc3-messages/messages-plural-warm.jsonl` にある。生成した辞書で測り直した回は `lc3-messages/messages-switch-generated.jsonl` と `messages-switch-same-text-generated.jsonl` に、読み方を替えた回は `same-text-reader-switch.jsonl`・`same-text-reader-delegate.jsonl`・`same-text-reader-array.jsonl`・`switch-reader-array.jsonl`（場面のコードはコミット `27423ea`）に、1 つのプロセスで交互に流した回は `same-text-alternate.jsonl`（コミット `ccae056`）にある。プロセスの名前は、XylemUI・OS・ビルドの道具でないものを `other` にした。
+`benchmarks/XylemUI.E2E/scene-runs.ps1` が書いた各回の JSON（回、前の負荷、前と間に CPU を多く使ったプロセス、走った時間、後の負荷、場面の出力）は、`lc3-messages/messages-switch.jsonl`、`messages-switch-same-text.jsonl`、`messages-plural.jsonl` にある（PR #999 のレビューの任意の指摘）。字形を暖機した回は `lc3-messages/messages-plural-warm.jsonl` にある。生成した辞書で測り直した回は `lc3-messages/messages-switch-generated.jsonl` と `messages-switch-same-text-generated.jsonl` に、読み方を替えた回は `same-text-reader-switch.jsonl`・`same-text-reader-delegate.jsonl`・`same-text-reader-array.jsonl`・`switch-reader-array.jsonl`（場面のコードはコミット `27423ea`）に、1 つのプロセスで交互に流した回は `same-text-alternate.jsonl`（コミット `ccae056`）に、登録の表から束を引く形で流し直した回は `messages-switch-registration.jsonl` と `messages-plural-registration.jsonl` にある。プロセスの名前は、XylemUI・OS・ビルドの道具でないものを `other` にした。
