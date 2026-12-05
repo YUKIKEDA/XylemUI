@@ -4,9 +4,11 @@ namespace XylemUI.Testing;
 
 /// <summary>
 /// The window tier of a headless app (design §6.0, "Headless"): the headless parts gathered into the window the window core
-/// connects to, as Avalonia and GPUI give their tests half a window. It shows and is active from the start, and draws text with the
-/// defaults; the app changes the first two through the core's frames and input (<see cref="HeadlessApp.SetVisible"/>,
-/// <see cref="HeadlessApp.SetActive"/>), as an OS's notices would. The loop stays headless: no <see cref="IPlatformApp"/>.
+/// connects to, as Avalonia and GPUI give their tests half a window. It shows and is active from the start, is not maximized, has
+/// the OS's title bar, and draws text with the defaults; the app changes the first three through the core
+/// (<see cref="HeadlessApp.SetVisible"/>, <see cref="HeadlessApp.SetActive"/>, <see cref="HeadlessApp.SetMaximized"/>), as an
+/// OS's notices would. It counts the operations it is asked for (design §6.0.2, "ヘッドレス"). The loop stays headless: no
+/// <see cref="IPlatformApp"/>.
 /// </summary>
 /// <param name="target">What the frames draw on.</param>
 /// <param name="scheduler">The frame scheduler that <see cref="HeadlessApp.PumpAndSettle"/> runs.</param>
@@ -33,6 +35,42 @@ internal sealed class HeadlessWindow(
 
     /// <inheritdoc/>
     public bool IsActive => true;
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The title is the one a desktop window has by default (<c>WindowOptions.Title</c>).
+    /// </remarks>
+    public string Title => "XylemUI";
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// The OS's: choosing the title bar the tree draws comes with <c>HeadlessOptions.TitleBar</c> (design §6.0.2, "ヘッドレス").
+    /// </remarks>
+    public TitleBarKind TitleBar => TitleBarKind.System;
+
+    /// <inheritdoc/>
+    public bool IsMaximized { get; private set; }
+
+    /// <summary>
+    /// Gets or sets what receives whether the window is maximized, when <see cref="ToggleMaximize"/> or
+    /// <see cref="SetMaximized"/> changes it: the window core's <see cref="WindowCore.SetMaximized"/>, set by the app.
+    /// </summary>
+    public Action<bool>? MaximizedChanged { get; set; }
+
+    /// <summary>
+    /// Gets the number of times <see cref="Minimize"/> was called.
+    /// </summary>
+    public int MinimizeRequests { get; private set; }
+
+    /// <summary>
+    /// Gets the number of times <see cref="ToggleMaximize"/> was called.
+    /// </summary>
+    public int ToggleMaximizeRequests { get; private set; }
+
+    /// <summary>
+    /// Gets the number of times <see cref="RequestClose"/> was called.
+    /// </summary>
+    public int CloseRequests { get; private set; }
 
     /// <inheritdoc/>
     public TextRenderingParameters TextRendering => TextRenderingParameters.Default;
@@ -75,9 +113,39 @@ internal sealed class HeadlessWindow(
 
     /// <inheritdoc/>
     /// <remarks>
-    /// Nothing: a headless window closes when the app is disposed.
+    /// It counts the request (<see cref="CloseRequests"/>): a headless window closes when the app is disposed.
     /// </remarks>
-    public void RequestClose() { }
+    public void RequestClose() => CloseRequests++;
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// It counts the request (<see cref="MinimizeRequests"/>): a headless window does not minimize.
+    /// </remarks>
+    public void Minimize() => MinimizeRequests++;
+
+    /// <inheritdoc/>
+    /// <remarks>
+    /// It counts the request (<see cref="ToggleMaximizeRequests"/>) and changes the state at once, as the OS does when it handles
+    /// the request.
+    /// </remarks>
+    public void ToggleMaximize()
+    {
+        ToggleMaximizeRequests++;
+        SetMaximized(!IsMaximized);
+    }
+
+    /// <summary>
+    /// Maximizes or restores the window, as the OS does, and tells <see cref="MaximizedChanged"/> when the state changed.
+    /// </summary>
+    /// <param name="maximized">Whether the window is maximized.</param>
+    public void SetMaximized(bool maximized)
+    {
+        if (IsMaximized != maximized)
+        {
+            IsMaximized = maximized;
+            MaximizedChanged?.Invoke(maximized);
+        }
+    }
 
     /// <inheritdoc/>
     /// <remarks>

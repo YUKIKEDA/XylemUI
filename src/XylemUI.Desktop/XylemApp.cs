@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using System.Text;
 using XylemUI.Text;
 
 namespace XylemUI;
@@ -64,10 +65,21 @@ public static class XylemApp
             // changed nothing. The text tools are the UI thread's one set, made from the host's fonts, which the host disposes
             // after them.
             using IPlatformApp app = host();
-            using var text = new TextContext(app.Fonts);
-            using WindowCore core = OpenWindow(app, text, root, options ?? new WindowOptions(), show: true);
-            Open(core, app);
-            return app.Run();
+
+            // The menus read the characters of the keys that have no name from the host while the loop runs (design §7, "名前の無い
+            // キー"); the source before it comes back when the run ends.
+            Func<Key, Rune>? keys = KeyCharacters.Use(app.KeyCharacter);
+            try
+            {
+                using var text = new TextContext(app.Fonts);
+                using WindowCore core = OpenWindow(app, text, root, options ?? new WindowOptions(), show: true);
+                Open(core, app);
+                return app.Run();
+            }
+            finally
+            {
+                _ = KeyCharacters.Use(keys);
+            }
         }
         finally
         {
@@ -115,7 +127,7 @@ public static class XylemApp
         var core = new WindowCore(text, app.Settings, app.Clipboard, new PlatformUriLauncher(app), options.SupportedLocales, options.ResolveLocale);
         try
         {
-            IPlatformWindow window = app.OpenWindow(core, options.Title, options.Width, options.Height);
+            IPlatformWindow window = app.OpenWindow(core, options.Title, options.Width, options.Height, TitleBarKind.System);
             GlyphAtlas atlas;
             try
             {

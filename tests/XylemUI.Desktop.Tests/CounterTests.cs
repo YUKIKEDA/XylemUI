@@ -361,6 +361,68 @@ public sealed class CounterTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// <c>XylemApp.Run</c> gives the menus the host's characters of the keys (<see cref="IPlatformApp.KeyCharacter"/>, design §7,
+    /// "名前の無いキー") from before the root function runs until it returns, and then puts back the source it replaced.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A source set before the run that gives '#' for every key. The message loop's iteration hook reads the character of
+    ///   <see cref="Key.OemComma"/> at its first iteration, asks the window to close, and quits after 5 s.
+    ///
+    /// Steps:
+    /// - Run the app with a root function that reads the character of <see cref="Key.OemComma"/>; read it after the run.
+    ///
+    /// Expected:
+    /// - In the root function and in the loop it is the Windows host's (<see cref="Win32Keys.Character"/>), not '#'.
+    /// - After the run it is '#' again.
+    /// </remarks>
+    [Fact]
+    public void Run_GivesTheHostsKeyCharacters_AndPutsBackTheSourceBefore() =>
+        ui.Invoke(() =>
+        {
+            System.Text.Rune? inRoot = null;
+            System.Text.Rune? inLoop = null;
+            System.Text.Rune after;
+            Func<Key, System.Text.Rune>? outer = KeyCharacters.Use(static _ => new System.Text.Rune('#'));
+            using var watchdog = new LoopWatchdog();
+            Win32MessageLoop.IterationHook = () =>
+            {
+                inLoop ??= KeyCharacters.Of(Key.OemComma);
+                if (watchdog.Expired)
+                {
+                    Win32MessageLoop.Quit(1);
+                    return;
+                }
+
+                AskToClose("Run key characters test");
+            };
+
+            try
+            {
+                _ = XylemApp.Run(
+                    () =>
+                    {
+                        inRoot = KeyCharacters.Of(Key.OemComma);
+                        return Elements.Box();
+                    },
+                    new WindowOptions("Run key characters test", 100, 80)
+                );
+                after = KeyCharacters.Of(Key.OemComma);
+            }
+            finally
+            {
+                Win32MessageLoop.IterationHook = null;
+                _ = KeyCharacters.Use(outer);
+            }
+
+            Assert.False(watchdog.Expired);
+            Assert.Equal(Win32Keys.Character(Key.OemComma), inRoot);
+            Assert.Equal(Win32Keys.Character(Key.OemComma), inLoop);
+            Assert.NotEqual(new System.Text.Rune('#'), inRoot);
+            Assert.Equal(new System.Text.Rune('#'), after);
+        });
+
+    /// <summary>
     /// <c>XylemApp.Run</c> sets <see cref="UiDispatcher.Current"/> to the loop's dispatcher before the root function runs, and gives
     /// back the one it replaced when it returns (design §2.12): the headless session's, whose UI thread runs this test.
     /// </summary>
@@ -586,6 +648,56 @@ public sealed class CounterTests(UiThreadFixture ui)
 
             Assert.Same(thrown, caught);
             Assert.Same(before, UiDispatcher.Current);
+        });
+
+    /// <summary>
+    /// A root function that throws leaves the source of the keys' characters as it was before <c>XylemApp.Run</c> (design §7,
+    /// "文字を読む口": the host's source is set only while the run lasts).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A source set before the run that gives '#' for every key.
+    ///
+    /// Steps:
+    /// - Run the app with a root function that reads the character of <see cref="Key.OemComma"/> and then throws a
+    ///   <see cref="FormatException"/>; read the character again.
+    ///
+    /// Expected:
+    /// - The run throws that exception. In the root function the character is the Windows host's
+    ///   (<see cref="Win32Keys.Character"/>); after the run it is '#' again.
+    /// </remarks>
+    [Fact]
+    public void Run_RootFunctionThrows_PutsBackTheKeyCharactersSourceBefore() =>
+        ui.Invoke(() =>
+        {
+            var hash = new System.Text.Rune('#');
+            System.Text.Rune? inRoot = null;
+            System.Text.Rune after;
+            var thrown = new FormatException("Thrown from the root function on purpose.");
+            Func<Key, System.Text.Rune>? outer = KeyCharacters.Use(_ => hash);
+            FormatException caught;
+            try
+            {
+                caught = Assert.Throws<FormatException>(() =>
+                    XylemApp.Run(
+                        () =>
+                        {
+                            inRoot = KeyCharacters.Of(Key.OemComma);
+                            throw thrown;
+                        },
+                        new WindowOptions("Run throw key characters test", 100, 80)
+                    )
+                );
+                after = KeyCharacters.Of(Key.OemComma);
+            }
+            finally
+            {
+                _ = KeyCharacters.Use(outer);
+            }
+
+            Assert.Same(thrown, caught);
+            Assert.Equal(Win32Keys.Character(Key.OemComma), inRoot);
+            Assert.Equal(hash, after);
         });
 
     /// <summary>

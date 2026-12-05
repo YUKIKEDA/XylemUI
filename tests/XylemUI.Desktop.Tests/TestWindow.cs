@@ -103,6 +103,8 @@ internal sealed class TestHost(bool useWarp, Func<IRenderTarget, IRenderTarget>?
 
     public IClipboardBackend Clipboard { get; } = new Win32Clipboard();
 
+    public System.Text.Rune KeyCharacter(Key key) => Win32Keys.Character(key);
+
     // The URIs given to LaunchUriAsync, which opens none (design §6.0, "URI を開く口", question 7): a test window never opens an
     // app on the screen. It refuses what the Windows host refuses, with the same check.
     public List<Uri> Launched { get; } = [];
@@ -122,9 +124,9 @@ internal sealed class TestHost(bool useWarp, Func<IRenderTarget, IRenderTarget>?
 
     public IGlyphRasterizer CreateRasterizer() => new DirectWriteGlyphRasterizer();
 
-    public IPlatformWindow OpenWindow(WindowCore core, string title, float width, float height)
+    public IPlatformWindow OpenWindow(WindowCore core, string title, float width, float height, TitleBarKind titleBar)
     {
-        Window = new Win32PlatformWindow(core, _settings, title, width, height, useWarp, wrapTarget: wrapTarget);
+        Window = new Win32PlatformWindow(core, _settings, title, width, height, useWarp, wrapTarget: wrapTarget, titleBar: titleBar);
         Window.Window.MessageHook = messageHook;
         return WrapWindow is null ? Window : WrapWindow(Window);
     }

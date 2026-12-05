@@ -11,7 +11,7 @@ namespace XylemUI.Tests;
 // is told is painted, and closing and disposing cancel the frame, dispose the root, stop following the settings, and, for disposing,
 // dispose the window and the atlas it owns.
 [Collection(UiThreadGroup.Name)]
-public sealed class WindowCoreTests(UiThreadFixture ui)
+public sealed partial class WindowCoreTests(UiThreadFixture ui)
 {
     private const PlatformSettingsChanges AllChanges =
         PlatformSettingsChanges.ReducesMotion
@@ -1592,7 +1592,8 @@ public sealed class WindowCoreTests(UiThreadFixture ui)
         }
     }
 
-    // A window tier whose target and scheduler count, whose values the test sets, and that records its disposal.
+    // A window tier whose target and scheduler count, whose values the test sets, and that records the operations it is asked for
+    // and its disposal.
     private sealed class FakeWindow(List<string>? disposals = null) : IPlatformWindow
     {
         public List<string> Disposals { get; } = disposals ?? [];
@@ -1608,6 +1609,12 @@ public sealed class WindowCoreTests(UiThreadFixture ui)
         public bool IsShowing { get; init; } = true;
 
         public bool IsActive { get; init; }
+
+        public string Title { get; init; } = "fake";
+
+        public TitleBarKind TitleBar { get; init; }
+
+        public bool IsMaximized { get; init; }
 
         public TextRenderingParameters TextRendering { get; init; } = TextRenderingParameters.Default;
 
@@ -1627,7 +1634,14 @@ public sealed class WindowCoreTests(UiThreadFixture ui)
 
         public void Show() { }
 
-        public void RequestClose() { }
+        // The operations the window was asked for, in order: "close", "minimize", and "toggle maximize".
+        public List<string> Requests { get; } = [];
+
+        public void RequestClose() => Requests.Add("close");
+
+        public void Minimize() => Requests.Add("minimize");
+
+        public void ToggleMaximize() => Requests.Add("toggle maximize");
 
         public void SetDarkTitleBar(bool dark) => TitleBars.Add(dark);
 

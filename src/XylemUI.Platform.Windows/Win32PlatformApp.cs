@@ -94,6 +94,8 @@ internal sealed class Win32PlatformApp : IPlatformApp
     public IClipboardBackend Clipboard { get; } = new Win32Clipboard();
 
     /// <inheritdoc />
+    public System.Text.Rune KeyCharacter(Key key) => Win32Keys.Character(key);
+
     /// <remarks>
     /// The URI is given to <c>ShellExecuteExW</c> on a new thread (<see cref="Win32UriLauncher"/>). A scheme no app handles makes
     /// Windows show its window to choose an app, and gives <see langword="true"/> (design §6.0, "URI を開く口", question 12).
@@ -121,10 +123,12 @@ internal sealed class Win32PlatformApp : IPlatformApp
     /// <inheritdoc />
     /// <remarks>
     /// The loop's scheduler holds one frame clock, which a second window would take from the first (design §6.0, "The frame clock
-    /// and the scheduler"), so a window counts as open until it is disposed, when it gives the clock back.
+    /// and the scheduler"), so a window counts as open until it is disposed, when it gives the clock back. The host draws the OS's
+    /// title bar only: the title bar the tree draws (<see cref="TitleBarKind.Custom"/>) comes with the second implementation PR of
+    /// row TB1, which answers the OS's hit test with the tree's marks (design §6.0.2, "実装の PR"). The window's constructor rejects it.
     /// </remarks>
     [UiThreadOnly]
-    public IPlatformWindow OpenWindow(WindowCore core, string title, float width, float height)
+    public IPlatformWindow OpenWindow(WindowCore core, string title, float width, float height, TitleBarKind titleBar)
     {
         UiThread.VerifyAccess();
         if (_window is not null)
@@ -132,7 +136,7 @@ internal sealed class Win32PlatformApp : IPlatformApp
             throw new InvalidOperationException("A window of the app is open: a second window comes with row MW1 (design §6.0).");
         }
 
-        _window = new Win32PlatformWindow(core, _settings, title, width, height, UseWarp, () => _window = null, WrapTarget);
+        _window = new Win32PlatformWindow(core, _settings, title, width, height, UseWarp, () => _window = null, WrapTarget, titleBar);
         return _window;
     }
 

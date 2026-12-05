@@ -103,8 +103,16 @@ internal sealed class WindowCore : IDisposable
     public WindowSurface Surface { get; } = new();
 
     /// <summary>
+    /// Gets the window's controls, which the core provides at the root under <see cref="WindowControls.Current"/> (design §6.0.2,
+    /// "窓の操作と状態"): the window's title, who draws its title bar, whether it is active and maximized, and the operations that
+    /// reach the window until the root is disposed. Made by <see cref="Connect"/> from the window's values then.
+    /// </summary>
+    public WindowControls Controls { get; private set; } = null!;
+
+    /// <summary>
     /// Makes the window's frames and input from the window's target, scheduler, and pointer platform, and gives them the window's
-    /// values now: whether it shows, whether it is active, and how its text is drawn; then gives the tree the window's input method
+    /// values now: whether it shows, whether it is active, and how its text is drawn; makes the window's controls with its title,
+    /// its title bar, and whether it is active and maximized now; then gives the tree the window's input method
     /// and the OS's settings now, less motion and the text fields' settings, follows the settings' changes from here on, and paints
     /// what the window's surface is told from here on. The frames ask the window's scheduler for a frame whenever the tree queues
     /// work. The core owns the window and the atlas from this call on, also when it throws.
@@ -129,6 +137,7 @@ internal sealed class WindowCore : IDisposable
         // notices tell only a change (design §2.11, "Frames of hidden and minimized windows").
         Frames.SetVisible(window.IsShowing);
         Input.SetActive(window.IsActive);
+        Controls = new WindowControls(window);
         Tree.SetTextInput(window.TextInput);
 
         // The settings now and their changes (design §6.0, "The order of creation", step 6). The languages and the 24-hour form
@@ -144,8 +153,8 @@ internal sealed class WindowCore : IDisposable
 
     /// <summary>
     /// Runs the root function once, in a new scope that becomes the root scope, with the tree as the current tree and, around it,
-    /// the resolved locale, its tables, the OS's 24-hour form (design §4.11, "Distribution"), the OS's appearance, and the
-    /// window's <see cref="Surface"/> provided, and inside them the root wrapper when there is one (design §13.2, "根で置くもの");
+    /// the resolved locale, its tables, the OS's 24-hour form (design §4.11, "Distribution"), the OS's appearance, the window's
+    /// <see cref="Surface"/>, and the window's <see cref="Controls"/> provided, and inside them the root wrapper when there is one (design §13.2, "根で置くもの");
     /// appends the node it returned to the root node; then runs the first frame at the window's size. It is called after
     /// <see cref="Connect"/>. The locale is resolved against the OS's languages of the settings at this time, and the 24-hour
     /// form is the settings' at this time.
@@ -192,7 +201,9 @@ internal sealed class WindowCore : IDisposable
             _rootScope = Scope.Create(
                 () =>
                 {
-                    Element content = locale.Provide(Tree, () => windowAppearance.Provide(() => WindowSurface.Current.Provide(Surface, body)));
+                    Element content = locale.Provide(Tree, () =>
+                        windowAppearance.Provide(() => WindowSurface.Current.Provide(Surface, () => WindowControls.Current.Provide(Controls, body)))
+                    );
                     if (!ReferenceEquals(content.Tree, Tree))
                     {
                         throw new InvalidOperationException("The root function, or the wrapper, returns a node of the window's tree.");
@@ -240,6 +251,42 @@ internal sealed class WindowCore : IDisposable
     public void TextRenderingChanged(TextRenderingParameters value) => Frames.TextRendering = value;
 
     /// <summary>
+    /// Returns the window control area at a point of the client area (design §6.0.2, "当たり判定"): the answer to the OS's hit test
+    /// of a window drawn without the OS's title bar. It tests the last display lists as the pointer does, and changes nothing.
+    /// </summary>
+    /// <param name="x">The point's column, in physical pixels of the client area, as the window's input takes it.</param>
+    /// <param name="y">The point's row, in physical pixels of the client area.</param>
+    /// <returns>The area, or <see langword="null"/> for the client area.</returns>
+    public WindowControlArea? HitTestWindowControl(int x, int y) => Input.HitTestWindowControl(x, y);
+
+    /// <summary>
+    /// Tells the core that the window became active or inactive: the input takes it (design §7, "Keys and the focus"), and
+    /// <see cref="WindowControls.IsActive"/> changes when it differs.
+    /// </summary>
+    /// <param name="active">Whether the window is active.</param>
+    public void SetActive(bool active)
+    {
+        // The window's value is written even when the input's part throws (a FocusOut handler can): IsActive follows the OS, as
+        // the other state of the window does.
+        try
+        {
+            Input.SetActive(active);
+        }
+        finally
+        {
+            Controls.SetActive(active);
+        }
+    }
+
+    /// <summary>
+    /// Tells the core that the window was maximized or restored: <see cref="WindowControls.IsMaximized"/> changes when it differs.
+    /// The host calls it before the synchronous resize path of the same size change, so that the frame draws with the new value
+    /// (design §6.0.2, "状態の値").
+    /// </summary>
+    /// <param name="maximized">Whether the window is maximized.</param>
+    public void SetMaximized(bool maximized) => Controls.SetMaximized(maximized);
+
+    /// <summary>
     /// Takes another appearance of the OS (design §13.2, "置き方"): the readers of <see cref="SystemAppearance.Current"/> run again
     /// when the value changed, and only then. Before <see cref="Mount"/> it does nothing: <see cref="Mount"/> takes the appearance of
     /// that time.
@@ -265,8 +312,8 @@ internal sealed class WindowCore : IDisposable
     }
 
     /// <summary>
-    /// Stops the tree from asking for frames, from following the OS's settings, and from painting what the window's surface is
-    /// told, disposes the root scope, and lets go of the images the tree's cache kept. It may be called more than once, and before
+    /// Stops the tree from asking for frames, from following the OS's settings, from painting what the window's surface is told,
+    /// and the window's controls from reaching the window, disposes the root scope, and lets go of the images the tree's cache kept. It may be called more than once, and before
     /// <see cref="Connect"/>. It does not cancel a frame already asked for, so that the headless app can run the frames left after
     /// it (<c>AssertNoLeakedScopes</c>); <see cref="WindowClosed"/> and <see cref="Dispose"/> cancel it.
     /// </summary>
@@ -277,8 +324,9 @@ internal sealed class WindowCore : IDisposable
         // The settings are the app's and outlive the window: a change after it closed reaches no tree of it.
         _settings.Changed -= _onSettingsChanged;
 
-        // An app may keep the surface past its window: what it is told then reaches no window that closed.
+        // An app may keep the surface and the controls past its window: what they are told then reaches no window that closed.
         Surface.Bind(null, null);
+        Controls?.Unbind();
         if (!_rootScope.IsNone && Scope.IsAlive(_rootScope))
         {
             Scope.Dispose(_rootScope);
