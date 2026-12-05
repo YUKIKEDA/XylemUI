@@ -40,39 +40,34 @@ public sealed class NodeWatcherTests(UiThreadFixture ui)
         });
 
     /// <summary>
-    /// A watcher stops being told when it is taken away, and when its node is freed.
+    /// A watcher stops being told when its node is freed.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A root with two boxes, each with a watcher.
+    /// - A root with a watched box.
     ///
     /// Steps:
-    /// - Take the first's watcher away with null; remove the second box from the tree; lay out, tell the watchers, and disable the
-    ///   root.
+    /// - Remove the box from the tree; lay out, tell the watchers, and disable the root.
     ///
     /// Expected:
-    /// - Neither watcher was told.
+    /// - The watcher was not told.
     /// </remarks>
     [Fact]
-    public void Watcher_TakenAwayOrFreed_IsNotTold() =>
+    public void Watcher_OfAFreedNode_IsNotTold() =>
         ui.Invoke(() =>
         {
             var tree = new UiTree();
             NodeHandle root = tree.CreateNode(Column());
-            NodeHandle first = Box(tree, root, Fixed(10, 10));
-            NodeHandle second = Box(tree, root, Fixed(10, 10));
-            var one = new Watcher(tree, first);
-            var two = new Watcher(tree, second);
-            tree.SetNodeWatcher(first, one);
-            tree.SetNodeWatcher(second, two);
+            NodeHandle box = Box(tree, root, Fixed(10, 10));
+            var watcher = new Watcher(tree, box);
+            tree.SetNodeWatcher(box, watcher);
 
-            tree.SetNodeWatcher(first, null);
-            tree.Remove(second);
+            tree.Remove(box);
             LayOut(tree, root, 100, 100);
             tree.TellWatchersAfterLayout();
             tree.SetDisabled(root, true);
 
-            Assert.Equal((0, 0, 0, 0), (one.Widths.Count, one.Disabled.Count, two.Widths.Count, two.Disabled.Count));
+            Assert.Equal((0, 0), (watcher.Widths.Count, watcher.Disabled.Count));
         });
 
     /// <summary>

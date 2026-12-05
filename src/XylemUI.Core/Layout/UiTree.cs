@@ -350,22 +350,14 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
-    /// Sets what gives a node's value in a range to assistive technology when no information gives one (a slider's thumb), or, with
-    /// <see langword="null"/>, takes it away; the tree reads it when it makes the node again.
+    /// Sets what gives a node's value in a range to assistive technology when no information gives one (a slider's thumb); the tree
+    /// reads it when it makes the node again. Freeing the node takes it away.
     /// </summary>
     /// <param name="node">The node.</param>
-    /// <param name="range">What gives the range, or <see langword="null"/>.</param>
-    internal void SetAccessibilityRange(NodeHandle node, IAccessibilityRange? range)
+    /// <param name="range">What gives the range.</param>
+    internal void SetAccessibilityRange(NodeHandle node, IAccessibilityRange range)
     {
-        if (range is null)
-        {
-            _ = _a11y.Ranges.Remove(node);
-        }
-        else
-        {
-            _a11y.Ranges[node] = range;
-        }
-
+        _a11y.Ranges[node] = range;
         MarkAccessibilitySelf(node);
     }
 
@@ -989,27 +981,20 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
-    /// Makes a part the watcher of its node (<see cref="INodeWatcher"/>), or, with <see langword="null"/>, ends it. A node has one
-    /// watcher at most; freeing the node ends it.
+    /// Makes a part the watcher of its node (<see cref="INodeWatcher"/>). A node has one watcher at most; freeing the node ends it.
     /// </summary>
     /// <param name="node">The node.</param>
-    /// <param name="watcher">The watcher, or <see langword="null"/>.</param>
+    /// <param name="watcher">The watcher.</param>
     /// <exception cref="InvalidOperationException">The node has another watcher.</exception>
-    internal void SetNodeWatcher(NodeHandle node, INodeWatcher? watcher)
+    internal void SetNodeWatcher(NodeHandle node, INodeWatcher watcher)
     {
         _ = Nodes.GetRef(node);
-        if (watcher is null)
-        {
-            _ = _watchers.Map.Remove(node);
-        }
-        else if (_watchers.Map.TryGetValue(node, out INodeWatcher? other) && other != watcher)
+        if (_watchers.Map.TryGetValue(node, out INodeWatcher? other) && other != watcher)
         {
             throw new InvalidOperationException("A node has one watcher at most.");
         }
-        else
-        {
-            _watchers.Map[node] = watcher;
-        }
+
+        _watchers.Map[node] = watcher;
     }
 
     /// <summary>

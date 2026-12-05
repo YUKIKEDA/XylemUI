@@ -146,21 +146,24 @@ public sealed class SliderDetailTests
     }
 
     /// <summary>
-    /// A slider disabled during a press that changed nothing ends no change; a disabled slider's keys change nothing.
+    /// A slider disabled during a press that changed nothing ends no change; a slider disabled while its thumb has the focus takes
+    /// the focus from the thumb (the thumb is not focusable while disabled), so the keys no longer reach it.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A slider at 50 with the step 1.
     ///
     /// Steps:
-    /// - Press the thumb at x 100, disable the slider, release; focus the thumb before disabling it again, and press Right.
+    /// - Press the thumb at x 100, disable the slider, release; enable it, focus the thumb, press Right; disable it, read the focused
+    ///   node, and press Right.
     ///
     /// Expected:
-    /// - The value 50 and no end of a change.
+    /// - No end of a change from the press; 51 from the first Right; the thumb no longer focused, and still 51 with one end of a
+    ///   change.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
-    public async Task Disabled_WithNoChange_EndsNone_AndTakesNoKey()
+    public async Task Disabled_WithNoChange_EndsNone_AndLosesTheKeys()
     {
         var value = Signal.Create(50.0);
         await using Scene scene = await Scene.StartAsync(value);
@@ -169,13 +172,19 @@ public sealed class SliderDetailTests
         scene.App.Pointer.Down();
         scene.App.Tree.SetDisabled(scene.Slider.Node, true);
         scene.App.Pointer.Up();
+        int pressEnds = scene.Ends;
         scene.App.Tree.SetDisabled(scene.Slider.Node, false);
         _ = scene.App.Focus(scene.Thumb);
+        _ = scene.App.Keyboard.Press(Key.Right);
+        double enabled = value.Peek();
         scene.App.Tree.SetDisabled(scene.Slider.Node, true);
+        NodeHandle focused = scene.App.Tree.Focus.Focused;
         _ = scene.App.Keyboard.Press(Key.Right);
         _ = scene.App.PumpAndSettle();
 
-        Assert.Equal((50.0, 0), (value.Peek(), scene.Ends));
+        Assert.Equal((0, 51.0), (pressEnds, enabled));
+        Assert.NotEqual(scene.Thumb.Node, focused);
+        Assert.Equal((51.0, 1), (value.Peek(), scene.Ends));
     }
 
     /// <summary>
@@ -452,6 +461,50 @@ public sealed class SliderDetailTests
         _ = app.PumpAndSettle();
 
         Assert.Equal([SliderThumb.Start, SliderThumb.End], made);
+    }
+
+    /// <summary>
+    /// The end of the slider's scope frees its nodes, and their freeing takes the watcher and the thumbs' ranges away (UiTree frees
+    /// them with the node), even of a thumb an option made in a scope that outlives the slider's.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A 20 × 20 thumb made in the app's scope; a slider at 50 over it, made in a scope of its own, in a 300 px row; the
+    ///   accessibility tree made.
+    ///
+    /// Steps:
+    /// - Read the thumb's range; end the slider's scope; widen the row, which lays it out again, and settle; read the range.
+    ///
+    /// Expected:
+    /// - A range at 50; then the thumb is freed and its handle has no range, and the layout tells no watcher of the freed slider.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ScopeEnd_FreesTheNodes_WithTheWatcherAndTheRanges()
+    {
+        ScopeHandle inner = default;
+        Element row = default;
+        Element thumb = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            thumb = Box().Width(20).Height(20);
+            Element slider = default;
+            inner = Scope.Create(() =>
+                slider = Slider(Signal.Create(50.0), new SliderOptions { Track = () => Box().Width(200).Height(20), Thumb = _ => thumb })
+            );
+            return row = Row(slider).Width(300);
+        });
+        _ = app.AccessibilityTree();
+        _ = app.PumpAndSettle();
+
+        double? before = app.Tree.AccessibilityRangeOf(thumb.Node)?.Range.Value;
+        Scope.Dispose(inner);
+        app.Tree.SetStyle(row.Node, app.Tree.Nodes.GetRef(row.Node).Layout.Style with { Width = Length.Px(400) });
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(50.0, before);
+        Assert.False(app.Tree.Nodes.IsAlive(thumb.Node));
+        Assert.Null(app.Tree.AccessibilityRangeOf(thumb.Node));
     }
 
     // The options of a 200 × 20 track and two 20 × 20 thumbs over the given ones, which puts the thumbs into the array.

@@ -11,11 +11,13 @@ namespace XylemUI.E2E;
 
 // The costs of a slider's drag and keys (row B2a, design §13.1, "The selection group", "Measures" 1, 2, and 5): a slider of 0 to 100
 // with the step 1, a 300 × 20 track and a 20 × 20 thumb, and a range slider below it, over the todo sample with 200 items, in a
-// window of 420 x 360 with text and no GPU. Each drag move goes 3 px, more than the 2.8 px of one step, so that each changes the
-// value. It is timed in three stages: the input (the move, the effect that writes the thumb's transform), the layout pass (which the
+// window of 420 x 360 with text and no GPU. A drag presses every 50 moves and moves 3 px a time, more than the 2.8 px of one step,
+// over a sawtooth: from the start of its span to its end, then back at the start (DragAt). It is timed in three stages: the input (the move, the effect that writes the thumb's transform), the layout pass (which the
 // frame runs only when something asks for one: none does, so it shows the cost of the check), and the rest of the frame (the draw
 // stage); with the median and the largest of each, the layouts that run, the moves that changed the value, and the bytes 1,000 such
 // frames allocate. The same for a key (Right, Left at the end) on the focused thumb, and for a drag of the range slider's end thumb.
+// Last, frames that the window's resize lays out (420 and 440 wide in turn): the frame runs the layout itself and tells the two
+// sliders' watchers after it (UiTree.TellWatchersAfterLayout), which the stages time apart, between the layout and the draw stage.
 internal static class SliderCost
 {
     private const int Samples = 31;
@@ -30,6 +32,7 @@ internal static class SliderCost
         scene.Write(report, "drag_", scene.Drag);
         scene.Write(report, "key_", scene.Key);
         scene.Write(report, "range_drag_", scene.RangeDrag);
+        scene.Write(report, "resize_", scene.Resize, watchers: true);
         return 0;
     }
 
@@ -50,6 +53,7 @@ internal static class SliderCost
         private readonly WindowFrames _frames;
         private readonly WindowInput _input;
         private readonly ScopeHandle _scope;
+        private readonly NodeHandle _root;
         private NodeHandle _thumb;
         private int _step;
         private int _layouts;
@@ -58,7 +62,7 @@ internal static class SliderCost
         public SliderScene()
         {
             _tree = new UiTree(new TextContext(_fonts));
-            NodeHandle root = _tree.CreateNode(new LayoutStyle());
+            NodeHandle root = _root = _tree.CreateNode(new LayoutStyle());
             _frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, new NoScheduler(), default);
             _input = new WindowInput(_tree, _frames, new NoPlatform());
             var model = new TodoModel();
@@ -121,6 +125,14 @@ internal static class SliderCost
         // One move of a drag of the range slider's end thumb, over x 190 to 286 (the values 60 to 95).
         public void RangeDrag() => DragAt(30, 96, from: 190);
 
+        // A new size of the window's root, 420 or 440 wide in turn, which asks for a layout: the next frame lays the tree out (the
+        // window's Resize would run that frame itself).
+        public void Resize()
+        {
+            _step++;
+            Invalidation.NotifyWindowResized(_tree, _root, new Size(420 + ((_step & 1) * 20), 360));
+        }
+
         // Right on the focused thumb, Left at the end of 100 steps.
         public void Key()
         {
@@ -130,8 +142,9 @@ internal static class SliderCost
             _ = _input.Handle(new KeyInput(KeyEventKind.Up, key, PhysicalKey.None, default, KeyModifiers.None, false, TimeSpan.Zero));
         }
 
-        // Times the input, the layout pass, and the frame after it over the samples; then the bytes and the layouts of 1,000 frames.
-        public void Write(Report report, string prefix, Action input)
+        // Times the input, the layout pass, the watchers when asked (as the frame tells them after its own pass), and the frame after
+        // it over the samples; then the bytes and the layouts of 1,000 frames, which run their own passes and tell the watchers.
+        public void Write(Report report, string prefix, Action input, bool watchers = false)
         {
             _step = 0;
             for (int i = 0; i < 200; i++)
@@ -141,6 +154,7 @@ internal static class SliderCost
 
             var change = new double[Samples];
             var layout = new double[Samples];
+            var told = new double[Samples];
             var draw = new double[Samples];
             for (int i = 0; i < Samples; i++)
             {
@@ -149,17 +163,30 @@ internal static class SliderCost
                 long changed = Stopwatch.GetTimestamp();
                 LayoutEngine.RunLayoutPass(_tree);
                 long laidOut = Stopwatch.GetTimestamp();
+                if (watchers)
+                {
+                    _tree.TellWatchersAfterLayout();
+                }
+
+                long watched = Stopwatch.GetTimestamp();
                 _frames.RunFrame();
                 long drawn = Stopwatch.GetTimestamp();
                 change[i] = Stopwatch.GetElapsedTime(start, changed).TotalMicroseconds;
                 layout[i] = Stopwatch.GetElapsedTime(changed, laidOut).TotalMicroseconds;
-                draw[i] = Stopwatch.GetElapsedTime(laidOut, drawn).TotalMicroseconds;
+                told[i] = Stopwatch.GetElapsedTime(laidOut, watched).TotalMicroseconds;
+                draw[i] = Stopwatch.GetElapsedTime(watched, drawn).TotalMicroseconds;
             }
 
             report.Number(prefix + "input_us_p50", Median(change));
             report.Number(prefix + "input_us_max", change.Max());
             report.Number(prefix + "layout_us_p50", Median(layout));
             report.Number(prefix + "layout_us_max", layout.Max());
+            if (watchers)
+            {
+                report.Number(prefix + "watchers_us_p50", Median(told));
+                report.Number(prefix + "watchers_us_max", told.Max());
+            }
+
             report.Number(prefix + "frame_us_p50", Median(draw));
             report.Number(prefix + "frame_us_max", draw.Max());
             int layouts = _layouts;

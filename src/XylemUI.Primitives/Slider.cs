@@ -128,21 +128,6 @@ public static partial class Primitive
                 .On(PointerEventKind.Up, EventPhase.Bubble, Up)
                 .On(PointerEventKind.Cancel, EventPhase.Bubble, Cancel);
             _ = Effect.Create(Show);
-            Scope.OnCleanup(() =>
-            {
-                if (_tree.Nodes.IsAlive(_root))
-                {
-                    _tree.SetNodeWatcher(_root, null);
-                }
-
-                foreach (SliderThumbState thumb in _thumbs)
-                {
-                    if (_tree.Nodes.IsAlive(thumb.Node))
-                    {
-                        _tree.SetAccessibilityRange(thumb.Node, null);
-                    }
-                }
-            });
         }
 
         public Element Element { get; }
@@ -284,7 +269,9 @@ public static partial class Primitive
         // The value as a number to show: NaN at the minimum.
         private double Value(double value) => double.IsNaN(value) ? _options.Minimum : value;
 
-        // Moves the thumbs to the value and tells assistive technology that their ranges changed.
+        // Moves the thumbs to the value and tells assistive technology that their ranges changed. The transform marks a thumb whose
+        // place changed (UiTree.SetTransform); the mark here is for the one whose place did not: the other thumb of a range slider,
+        // whose range the change narrows, and a value the range clamps.
         private void Show()
         {
             _ = Shown(track: true);

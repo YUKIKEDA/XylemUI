@@ -79,4 +79,76 @@ public sealed partial class AccessibilityTests
         Assert.Equal(new Rect(-50, -50, 40, 40), app.AccessibilityOf(button).Bounds);
         Assert.Equal(app.Frames.WindowBox(button.Node), app.AccessibilityOf(button).Bounds);
     }
+
+    /// <summary>
+    /// A transform that turns a node takes its box around the four turned corners, as the frames draw it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column of a 40 × 20 box with the role Slider, the accessibility tree made.
+    ///
+    /// Steps:
+    /// - Turn the box a quarter turn about its center; settle; read its box and the box the frames draw.
+    ///
+    /// Expected:
+    /// - The two boxes equal, 20 wide and 40 tall about the same center (10, -10, 20, 40).
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Transform_ThatTurns_TakesTheCorners()
+    {
+        Element thumb = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(thumb = Box().Width(40).Height(20).Accessible(new AccessibilityInfo { Role = SemanticsRole.Slider, Name = "t" }))
+        );
+        _ = app.PumpAndSettle();
+        _ = app.AccessibilityTree();
+
+        app.Tree.SetTransform(thumb.Node, Matrix3x2.CreateRotation(MathF.PI / 2));
+        _ = app.PumpAndSettle();
+        Rect bounds = app.AccessibilityOf(thumb).Bounds;
+
+        Assert.Equal(app.Frames.WindowBox(thumb.Node), bounds);
+        Assert.Equal(
+            (10f, -10f, 20f, 40f),
+            (MathF.Round(bounds.X, 3), MathF.Round(bounds.Y, 3), MathF.Round(bounds.Width, 3), MathF.Round(bounds.Height, 3))
+        );
+    }
+
+    /// <summary>
+    /// The transforms of a node and of a node with no role above it add up, the node's first, as the frames draw them.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column of a 100 × 100 box with no role, holding a 20 × 20 box with the role Button at its top left.
+    ///
+    /// Steps:
+    /// - Move the outer box 10 right; scale the button by 2 about its center; settle; read the button's box.
+    ///
+    /// Expected:
+    /// - (0, -10, 40, 40), the box the frames draw.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Transforms_OfTheNodeAndAnAncestor_AddUp()
+    {
+        Element outer = default;
+        Element button = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(
+                outer = Box(button = Box().Width(20).Height(20).Accessible(new AccessibilityInfo { Role = SemanticsRole.Button, Name = "b" }))
+                    .Width(100)
+                    .Height(100)
+            )
+        );
+        _ = app.PumpAndSettle();
+        _ = app.AccessibilityTree();
+
+        app.Tree.SetTransform(outer.Node, Matrix3x2.CreateTranslation(10, 0));
+        app.Tree.SetTransform(button.Node, Matrix3x2.CreateScale(2));
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(new Rect(0, -10, 40, 40), app.AccessibilityOf(button).Bounds);
+        Assert.Equal(app.Frames.WindowBox(button.Node), app.AccessibilityOf(button).Bounds);
+    }
 }

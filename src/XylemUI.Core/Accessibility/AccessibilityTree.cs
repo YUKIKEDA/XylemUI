@@ -1463,8 +1463,11 @@ internal sealed class AccessibilityTree(UiTree tree)
 
     // The node's border box from its parent's: the boxes of the nodes of the UI tree between them, which have no role, add up, and
     // the transforms of the node and of those nodes move it (a slider's thumb, design §13.1), as the frame draws them (each about the
-    // center of its border box, WindowFrames.WindowBox); a transform that turns or skews takes the box around the four corners. A
-    // popup's root has no parent, and its box is in the window's coordinates.
+    // center of its border box, WindowFrames.WindowBox); a transform that turns or skews takes the box around the four corners. The
+    // parent's own transform is not applied: the box is in the parent's coordinates, and the parent's box, in its own parent's,
+    // carries the parent's transform (its translation; a parent that turns or scales gives its children boxes in its untransformed
+    // space, as XylemUI gives AccessKit no transform of a node). A popup's root has no parent, and its box is in the window's
+    // coordinates.
     private Rect BoundsOf(AccessibilityNode node)
     {
         ref UiNode n = ref tree.Nodes.GetRef(node.Node);
