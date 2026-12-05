@@ -795,7 +795,7 @@ internal sealed partial class WindowFrames
     }
 
     // A node whose ring is drawn after its children, with its box. A plain struct, not a value tuple, whose comparers NativeAOT
-    // would compile (2,250 bytes of the executable, docs/benchmarks/b1-fluent.md).
+    // would compile: the tuple made the executable 2,560 bytes larger (docs/benchmarks/b1-fluent.md).
     private readonly struct RingEntry(NodeHandle node, Rect box)
     {
         public NodeHandle Node { get; } = node;
