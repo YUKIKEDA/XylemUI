@@ -1682,6 +1682,30 @@ Rejected:
   - `currency` と `simpleCurrency` で `name` を書かない時に、決まった通貨（`USD` など）に落とす（XylemUI の表はロケールの既定の通貨を持たず、利用者に違う通貨が出る。エラーにする。同じ Grill）
   - 表に無い `optionalParameters` の名前を黙って捨てる（書き間違い（`decimalDigit`）の桁が効かないまま通る。エラーにする。同じ Grill）
   - 型が日付で `format` を書かない差し込みに、既定のスケルトン（`yMd`）を選ぶ（時刻を持つ `DateTime` の時刻が黙って消える。Flutter も日付の書式を要るものとする。エラーにする。同じ Grill）
+  - 行 LC4 が、使う部品の無い Flutter のメッセージを先に全部（material・widgets・cupertino の 203 個）入れる（XylemUI での使われ方が無いメッセージは、「同じ意味」を決められない。部品の文言は、その部品の行が足す。Issue #1058 の Grill の問い 1）
+  - 行 LC4 を、文言を持たない仕組みだけで出す（上書きも登録も使う人がいない。行 LC4 の前に main で利用者に見えた英語は、Core の `Keystroke.ToDisplayString` のキーの名前だった。同じ問い）
+  - キーの名前を、Core に置く 2 つ目の辞書から読む（フレームワークの辞書と上書きの鍵が 2 つになる。Flutter は、表示を material の `_LocalizedShortcutLabeler` が `MaterialLocalizations` から組み立てる。`packages/flutter/lib/src/material/menu_anchor.dart` 2484・2535 行目。同じ Grill の問い 2）
+  - Core が英語の既定の名前を持ち、名前の表を引数で受ける（Avalonia 12.1.4 の `KeyGestureFormatInfo` の形。`src/Avalonia.Base/Input/Platform/KeyGestureFormatInfo.cs` 20〜24・61〜64 行目。英語にしかならない公開の表示が Core に残る。同じ問い）
+  - Flutter の鍵に当てたメッセージに、XylemUI が選んだ英語を使う（訳は Flutter の英語から作られている。`keyboardKeyPageUp` は英語が "PgUp"、フランス語が "PgPréc" で、"Page up" を選ぶと英語だけ略さない。同じ Grill の問い 3）
+  - Flutter の鍵に当てたメッセージに、独自の鍵の名前を付ける（Flutter の `MaterialLocalizations` と同じ名前で引けず、名前から対応が読めない。同じ Grill の問い 4）
+  - Flutter の ARB を material だけから取る（widgets の "Not selected"（`radioButtonUnselectedLabel`）のように、Flutter に訳のある意味が英語と日本語だけになる。同じ Grill の問い 5）
+  - `ps` の ARB の英語の写しを、訳として取り込む（Flutter の README 191〜201 行目のとおり、新しい文は英語のまま入っている。G1 の英語に落ちる一覧に出ない。同じ Grill の問い 6）
+  - 上書きの鍵を、`PrimitiveStrings` にだけ手で置く（ほかのライブラリの辞書の文言を、アプリが替えられない。Flutter の上書きは型ごとの汎用の仕組みである。`packages/flutter/lib/src/widgets/localizations.dart` 57〜66 行目。同じ Grill の問い 7）
+  - Flutter と同じく、アプリが翻訳のパッケージの参照を足す（足し忘れると、日本語を宣言したアプリの部品が黙って英語になる。宣言しないロケールは実行ファイルに残らないので、参照を足させる理由が無い。同じ Grill の問い 8）
+  - 翻訳のパッケージの名前を `XylemUI.Localizations` にする（Flutter の `flutter_localizations` は 3 つの組を 1 つに持つが、`MessageTranslations` は 1 つの基底を参照するので、訳すライブラリごとに 1 つになる。同じ Grill の問い 9）
+  - キーの表示の口を、`PrimitiveStrings` に手で足すメンバーにする、またはジェスチャーを引数に取る別の型の静的なメソッド（`KeyDisplay.Format(binding, strings)` の形）にする（前者は辞書の基底に ARB から来ないメンバーを混ぜる。後者は、呼び手がジェスチャーのほかに別の型の名前を知る必要がある。採った拡張も静的なクラスに置くが、呼び手からはジェスチャーのメソッドに見える。Avalonia の `KeyGesture.ToString(format, IFormatProvider)` のように、ジェスチャーのメソッドが名前の表を受ける形にする。同じ Grill の問い 10）
+  - 修飾キーの順を Ctrl、Alt、Shift、Win のままにする（WinUI の `VirtualKeyModifiers` の値の順という理由で決めたが、WinUI のコードは Ctrl、Alt、Win、Shift の順に足す。microsoft-ui-xaml の 42ebcfc8、`dxaml/xcp/dxaml/lib/KeyboardAccelerator_Partial.cpp` 106〜123 行目。同じ Grill の問い 11）
+  - Flutter と同じく、Enter と矢印を記号（↵ ← → ↑ ↓）で出す（`menu_anchor.dart` 2489〜2496 行目。WinUI は名前のあるキーをすべて訳す語の資源にしていて（`KeyboardAccelerator_Partial.cpp` 196〜378 行目）、記号では Windows の標準のメニューと同じ見え方にならない。同じ Grill の問い 12）
+  - ロケールのクラスを `internal` のままにする（上書きは基底を継ぐしかなく、`ja` の窓で 1 つの文を替えると、ほかの文がすべて英語になる。Flutter はロケールのクラスを公開している。`generated_material_localizations.dart` 22617 行目。同じ Grill の問い 13）
+  - 上書きの関数に、すべての表でオブジェクトを返させる（日本語だけを替えたいアプリも、ほかのロケールのオブジェクトを自分で作ることになる。Flutter の delegate は、`isSupported` が `false` のロケールを次の delegate に譲る。同じ Grill の問い 14）
+  - 行 LC4 を 1 つの PR にする（取り込みの道具と 82 言語の訳を、キーの表示と上書きと一緒にレビューすることになる。単独でマージでき、出した機能が半分にならない 3 つに分ける。同じ Grill の問い 15）
+  - 継がれないロケールのクラスを `sealed` にする（`PrimitiveStringsJa` のように継がれないロケールをアプリが継げず、日本語を残して 1 つの文だけを替えられない。Flutter の `MaterialLocalizationJa` も継げるクラスである。`generated_material_localizations.dart` 22617 行目。決定（[PR #1059 の問い 1](https://github.com/YUKIKEDA/XylemUI/pull/1059#issuecomment-7434755894)））
+  - 翻訳のパッケージに `XylemUI.Theme.Fluent` を依存させる（Fluent のテーマを使わずに Primitives の部品を使うアプリ（サンプルの Todo と Counter）は、テーマを参照しないので、部品が黙って英語になる。Grill の問い 8 で退けた形である。どのアプリも参照する `XylemUI.Desktop` を依存させる。[PR #1059 のレビュー](https://github.com/YUKIKEDA/XylemUI/pull/1059#issuecomment-7434934471) の B1、決定（[PR #1059 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1059#issuecomment-7435407551))）
+  - Flutter に対応する文が無いメッセージの手書きの訳を、道具のフォルダの別のファイルに置き、道具が翻訳のパッケージの ARB に合わせる（1 つのロケールの訳が 2 か所に分かれ、アプリの ARB と同じ形で読めない。翻訳のパッケージの ARB に手で書き、道具は `x-xylem-flutter` の鍵と `@@x-xylem-untranslated` だけを書き直す。決定（[PR #1059 の問い 6](https://github.com/YUKIKEDA/XylemUI/pull/1059#issuecomment-7435407551)））
+  - 名前の一覧に無いキー（`OemComma` などの OEM キー）を、`Key.ToString()` の列挙の名前（"OemComma"）のまま出す、または US 配列の文字を固定の表で出す（前者は利用者に意味が通じない。後者は日本語の配列などで刻印と違う文字になる。WinUI は `MapVirtualKeyW(MAPVK_VK_TO_CHAR)` で今の配列の文字にする。`KeyboardAccelerator_Partial.cpp` 138〜160 行目。決定（[PR #1059 の問い 7](https://github.com/YUKIKEDA/XylemUI/pull/1059#issuecomment-7435407551)））
+  - OEM キーの文字を読む口を `IPlatformSettings` に置き、配列の切り替えを `PlatformSettingsChanges` の印で知らせる（配列を替えた直後に表示も変わるが、WinUI に無い動きのために設定の印と OS の通知の読み取りが増える。`IPlatformSettings` は OS が変えた時に知らせる値の置き場で、これは表示を組み立てる時に引く問い合わせである。WinUI も表示の文字列を求める時に `MapVirtualKeyW` を呼ぶ。`KeyboardAccelerator_Partial.cpp` 138〜160 行目。`IPlatformApp` に `Rune KeyCharacter(Key key)` を足す。決定（[PR #1059 の問い 8](https://github.com/YUKIKEDA/XylemUI/pull/1059#issuecomment-7436324240)））
+  - Flutter の鍵との対応を、別の対応表のファイルに書く（Flutter に当てたメッセージの鍵は Flutter の鍵と同じなので、表は取り込み元の組しか持たない。雛形の ARB の `@鍵` の独自の属性に書けば、メッセージと対応が 1 か所にある。Flutter も `@鍵` に `x-flutter-type` を置く。決定（[PR #1059 の問い 2](https://github.com/YUKIKEDA/XylemUI/pull/1059#issuecomment-7434755894)））
+  - 日本語の矢印のキーの名前を記号（「←」「→」「↑」「↓」）にする（Grill の問い 12 で、WinUI にそろえて Enter と矢印を記号でなく語のメッセージにした。日本語だけ記号にすると、その理由に反する。「左」「右」「上」「下」の語にする。決定（[PR #1059 の問い 5](https://github.com/YUKIKEDA/XylemUI/pull/1059#issuecomment-7434755894)））
 
 ---
 
