@@ -10,7 +10,8 @@ namespace XylemUI.E2E;
 // Startup to the screen (design §11.3, the startup target; M1a review): the desktop image the compositor presents to the display
 // (Desktop Duplication, IDXGIOutputDuplication), read at the scene's marker in the app's window, with the time the compositor
 // presented that image (DXGI_OUTDUPL_FRAME_INFO.LastPresentTime, the performance counter). The window must be on the duplicated
-// output and not covered: measure.ps1 minimizes every other window first. The process is made per-monitor DPI aware so that
+// output and not covered: measure.ps1 minimizes every other window first, and a window over the marker's point stops the watch
+// (row M1c). The process is made per-monitor DPI aware so that
 // the window's client position and the desktop image use the same pixels.
 internal static unsafe class DisplayWatch
 {
@@ -107,6 +108,18 @@ internal static unsafe class DisplayWatch
                         {
                             throw new InvalidOperationException(
                                 $"The app's window ({point.x}, {point.y}) is not on the duplicated output ({duplicated.left}, {duplicated.top}, {duplicated.right}, {duplicated.bottom})."
+                            );
+                        }
+
+                        // A window over the point would hide the marker for the whole run (bench.mdc: a condition the scene depends
+                        // on is read back in every run). Launched by a harness that was not in the foreground, Todo's window
+                        // opened on the measuring machine under another app's window and was not the foreground window; in a run
+                        // with a diagnostic, the hit test at the point gave that window and the pixel there did not change for
+                        // 10 s. All three runs of the first check were counted as missed (row M1c, Issue #947).
+                        if (GetAncestor(WindowFromPoint(point), GA.GA_ROOT) != window)
+                        {
+                            throw new InvalidOperationException(
+                                $"Another window covers the app's window at the marker's point ({point.x}, {point.y}) on the screen; minimize the other windows first, as benchmarks/compare/measure.ps1 does."
                             );
                         }
 

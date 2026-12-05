@@ -18,6 +18,13 @@ namespace XylemUI.E2E;
 // last displayed present is before the sample's (lost_statistics_behind: not displayed yet, or replaced), after it
 // (lost_statistics_past: displayed but never read as the last), or the sample's own (lost_statistics_same: the renderer's record
 // of the present did not match). The sample's present is the swap chain's GetLastPresentCount after it.
+//
+// On the measuring machine every lost sample was behind (97 of 100 in the first windowed run of row M1c): the statistics stay on
+// an earlier present for 1 s and more (in one run on present 1 through samples 2 to 14), and when they move, they can move
+// late. In one sample they reported a refresh 33 ms after the post only 540 ms after it. A DwmFlush before each read, which
+// GetFrameStatistics's documentation names for systems with a hardware flip queue, on the worker or on the UI thread, did not
+// change the losses (runs of 21 to 95 lost either way). post_to_statistics_read_ms is the time from the post to the poll that
+// read the sample's refresh, so that a late report shows beside post_to_display_ms.
 internal static unsafe class EventLatency
 {
     public static int Run(int samples)
@@ -28,6 +35,7 @@ internal static unsafe class EventLatency
         Win32MessageLoop.SetFrameClock(scene.Renderer.FrameLatencyWaitableObject, scene.Renderer.TryReadLastRefresh, scene.Renderer.RefreshRate);
         var toPresent = new List<double>(samples);
         var toDisplay = new List<double>(samples);
+        var toRead = new List<double>(samples);
         using var shown = new SemaphoreSlim(0);
         Signal<int> value = Signal.Create(0);
         long posted = 0;
@@ -82,6 +90,7 @@ internal static unsafe class EventLatency
                 if (waitingForDisplay && scene.Renderer.TryReadPresentLatency(out _, out long refresh))
                 {
                     toDisplay.Add(Stopwatch.GetElapsedTime(posted, refresh).TotalMilliseconds);
+                    toRead.Add(Stopwatch.GetElapsedTime(posted).TotalMilliseconds);
                     waitingForDisplay = false;
                     _ = shown.Release();
                 }
@@ -98,7 +107,7 @@ internal static unsafe class EventLatency
                 dispatcher.Post(new Ping(i, start));
                 while (!shown.Wait(1))
                 {
-                    // A present the frame statistics never report (a refresh it shared with another) is a lost sample.
+                    // A present the frame statistics do not report within 1 s is a lost sample (see the class's comment).
                     if (Stopwatch.GetElapsedTime(start).TotalSeconds > 1)
                     {
                         dispatcher.Post(new Lost());
@@ -123,6 +132,7 @@ internal static unsafe class EventLatency
         using var report = new Report("event-latency");
         report.Series("post_to_present_call_ms", toPresent);
         report.Series("post_to_display_ms", toDisplay);
+        report.Series("post_to_statistics_read_ms", toRead);
         lostKinds.Write(report);
         return 0;
     }

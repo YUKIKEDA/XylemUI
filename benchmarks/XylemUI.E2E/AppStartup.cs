@@ -13,7 +13,9 @@ namespace XylemUI.E2E;
 // samples/Todo's Add button starts 278 logical pixels from the left, past the 260-wide field, so that no physical point lies in
 // it at every scale from 100 % to 150 %; the --at 24,60 of the V3c record lay in the field once P02b put the field before the
 // button, and no run found the marker (row M1c, Issue #947). A pointer over the button shows its hovered color, and the run is
-// counted as missed. With --idle, each run then waits 3 s and measures the idle app as the comparison of frameworks does
+// counted as missed. The app's window must open uncovered: launched by a harness that was not in the foreground, Todo's window
+// opened under another window and was not the foreground window, and the watch now throws (DisplayWatch); minimize the other
+// windows first, as benchmarks/compare/measure.ps1 does. With --idle, each run then waits 3 s and measures the idle app as the comparison of frameworks does
 // (External.Idle, row M1a): the CPU time of 10 s, then its working set and private bytes (row V3c).
 //   app-startup <exe> [--at x,y | --at-logical x,y] [--runs N] [--idle]
 internal static class AppStartup
