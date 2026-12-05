@@ -1071,8 +1071,24 @@ internal sealed partial class WindowFrames
             Math.Max(0, outer.BottomRight - Math.Max(border.Right, border.Bottom)),
             Math.Max(0, outer.BottomLeft - Math.Max(border.Left, border.Bottom))
         );
-        var edge = new Border(new BorderWidths(inside.Width, inside.Width, inside.Width, inside.Width), new Paint(inside.Color));
+        float w = inside.Width;
+        var edge = new Border(new BorderWidths(w, w, w, w), new Paint(inside.Color));
         _building.FillRect(box.X + border.Left, box.Y + border.Top, width, height, new Paint(default(Color)), inner, edge);
+
+        // The second color, a ring of the same width just inside the first, rounded by the radii less its width.
+        if (inside.Inside is { } second)
+        {
+            var within = new CornerRadii(
+                Math.Max(0, inner.TopLeft - w),
+                Math.Max(0, inner.TopRight - w),
+                Math.Max(0, inner.BottomRight - w),
+                Math.Max(0, inner.BottomLeft - w)
+            );
+            var secondEdge = new Border(new BorderWidths(w, w, w, w), new Paint(second));
+            float x = box.X + border.Left + w;
+            float y = box.Y + border.Top + w;
+            _building.FillRect(x, y, Math.Max(0, width - (2 * w)), Math.Max(0, height - (2 * w)), new Paint(default(Color)), within, secondEdge);
+        }
 
         static void Ring(PseudoState state, PseudoState one, PaintStyle? style, ref InnerRing? ring)
         {

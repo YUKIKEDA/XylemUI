@@ -1,3 +1,4 @@
+using System.Numerics;
 using static XylemUI.Tests.LayoutTestTree;
 
 namespace XylemUI.Tests;
@@ -718,19 +719,63 @@ public sealed partial class KeyFocusTests
         });
 
     /// <summary>
-    /// A style keeps its foreground, opacity, and ring as packed values, and each still reads as set or unset: a value set reads back,
-    /// one set to <see langword="null"/> reads unset, and two styles with the same values are equal (design §13.1, "The two
-    /// remaining parts of focus-visible").
+    /// A ring with a second color draws a second ring of the same width just inside the first, rounded by the first's radii less its
+    /// width (design §13.1, "High contrast"; WinUI's focus visual of two brushes).
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A style with a red foreground, an opacity of 0.5, and a blue ring of 1.5.
+    /// - A focusable gray box (10, 10, 50 x 50) with corners of 6 and no border, and a focus-visible look of a blue ring of 2 with red
+    ///   inside. The window is active.
     ///
     /// Steps:
-    /// - Read its values; make a copy with each set to <see langword="null"/>; make the same style again.
+    /// - Tab to the box, draw, and read the shapes.
     ///
     /// Expected:
-    /// - Red, 0.5, and the ring of 1.5; the copy reads three unsets and equals an empty style; the two same styles are equal.
+    /// - The box, then a blue ring at (10, 10, 50 x 50) with corners of 6 and a border of 2, then a red ring at (12, 12, 46 x 46) with
+    ///   corners of 4 and a border of 2; neither ring is filled.
+    /// </remarks>
+    [Fact]
+    public void DisplayList_TwoColorRing_DrawsTheSecondInsideTheFirst() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            NodeHandle box = scene.Focusable(scene.Root, 10, 10, 50, 50);
+            scene.Tree.SetBackground(box, new Paint(Gray));
+            scene.Tree.SetCornerRadii(box, new CornerRadii(6));
+            scene.Tree.SetFocusVisibleStyle(box, new PaintStyle { InnerRing = new InnerRing(Blue, 2, Red) });
+            scene.Start();
+
+            Assert.True(scene.Tab());
+            scene.Draw();
+            List<ShapeCommand> shapes = Shapes(scene);
+
+            Assert.Equal(3, shapes.Count);
+            Assert.Equal(Gray, shapes[0].Fill);
+            (ShapeCommand outer, ShapeCommand inner) = (shapes[1], shapes[2]);
+            Assert.Equal((10f, 10f, 50f, 50f), (outer.X, outer.Y, outer.Width, outer.Height));
+            Assert.Equal((new CornerRadii(6), new BorderWidths(2, 2, 2, 2)), (outer.Radii, outer.BorderWidths));
+            Assert.Equal((12f, 12f, 46f, 46f), (inner.X, inner.Y, inner.Width, inner.Height));
+            Assert.Equal((new CornerRadii(4), new BorderWidths(2, 2, 2, 2)), (inner.Radii, inner.BorderWidths));
+            Assert.Equal((Blue, Red, 0, 0), (outer.BorderColor, inner.BorderColor, (int)outer.Fill.A, (int)inner.Fill.A));
+        });
+
+    /// <summary>
+    /// A style keeps its foreground, opacity, transform, and ring as packed values, and each still reads as set or unset: a value set
+    /// reads back, one set to <see langword="null"/> reads unset, a ring's second color reads back set or unset, two styles with the
+    /// same values are equal, and the style stays 96 bytes, within the 104 of the state looks' bounds (design §13.1, "The two remaining
+    /// parts of focus-visible").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A style with a red foreground, an opacity of 0.5, a scale of 2, and a blue ring of 1.5 with a red second color.
+    ///
+    /// Steps:
+    /// - Read its values; make a copy with each set to <see langword="null"/>; make a copy whose ring has no second color; make the
+    ///   same style again; read the size of a style.
+    ///
+    /// Expected:
+    /// - Red, 0.5, the scale, and the ring of 1.5 with red inside; the copy reads four unsets and equals an empty style; the ring of
+    ///   the other copy reads no second color; the two same styles are equal; the size is at most 96 bytes.
     /// </remarks>
     [Fact]
     public void PaintStyle_PackedValues_ReadAsSetOrUnset()
@@ -739,23 +784,32 @@ public sealed partial class KeyFocusTests
         {
             Foreground = Red,
             Opacity = 0.5f,
-            InnerRing = new InnerRing(Blue, 1.5f),
+            Transform = Matrix3x2.CreateScale(2),
+            InnerRing = new InnerRing(Blue, 1.5f, Red),
         };
 
-        PaintStyle cleared = style with { Foreground = null, Opacity = null, InnerRing = null };
+        PaintStyle cleared = style with { Foreground = null, Opacity = null, Transform = null, InnerRing = null };
+        PaintStyle single = style with { InnerRing = new InnerRing(Blue, 1.5f) };
 
-        Assert.Equal((Red, 0.5f, new InnerRing(Blue, 1.5f)), (style.Foreground, style.Opacity, style.InnerRing));
-        Assert.Equal((null, null, null), (cleared.Foreground, cleared.Opacity, cleared.InnerRing));
+        Assert.Equal(
+            (Red, 0.5f, Matrix3x2.CreateScale(2), new InnerRing(Blue, 1.5f, Red)),
+            (style.Foreground, style.Opacity, style.Transform, style.InnerRing)
+        );
+        Assert.Equal((null, null, null, null), (cleared.Foreground, cleared.Opacity, cleared.Transform, cleared.InnerRing));
         Assert.Equal(default(PaintStyle), cleared);
+        Assert.Equal(new InnerRing(Blue, 1.5f), single.InnerRing);
+        Assert.Null(single.InnerRing?.Inside);
         Assert.Equal(
             new PaintStyle
             {
                 Foreground = Red,
                 Opacity = 0.5f,
-                InnerRing = new InnerRing(Blue, 1.5f),
+                Transform = Matrix3x2.CreateScale(2),
+                InnerRing = new InnerRing(Blue, 1.5f, Red),
             },
             style
         );
+        Assert.InRange(System.Runtime.CompilerServices.Unsafe.SizeOf<PaintStyle>(), 0, 96);
     }
 
     // The shapes the last frame drew, in order.

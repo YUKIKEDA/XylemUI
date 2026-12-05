@@ -11,7 +11,10 @@ namespace XylemUI;
 /// <param name="Color">The color of the ring.</param>
 /// <param name="Width">The width of the ring, in logical pixels; a width of 0 or less draws nothing. A <see cref="PaintStyle"/> keeps it
 /// as a <see cref="Half"/>, which holds a whole or half pixel exactly.</param>
-public readonly record struct InnerRing(Color Color, float Width)
+/// <param name="Inside">The color of a second ring of the same width just inside the first; <see langword="null"/> for none. Two
+/// colors keep the ring seen on a face of either (design §13.1, "ハイコントラストのフォーカス": high contrast's focus indicator on a
+/// face of Highlight and on one of HighlightText).</param>
+public readonly record struct InnerRing(Color Color, float Width, Color? Inside = null)
 {
     /// <inheritdoc/>
     public override string ToString()
