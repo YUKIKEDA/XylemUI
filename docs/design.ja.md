@@ -6461,8 +6461,8 @@ public sealed class WindowControls
 - **色:** 木の後ろの色（`WindowFrames` の背景の色）の代わりに、透明（0, 0, 0, 0）で消す。§13.2 のとおり、Mica の窓のテーマは根の箱の背景を塗らない。今のブレンドの状態は premultiplied のアルファで書く（`D3D11Renderer.cs` 1395〜1399 行目の `ONE` と `INV_SRC_ALPHA`）ので、バックバッファの中身は、そのまま premultiplied のスワップチェーンに出せる。ClearType のブレンド（1416〜1420 行目、アルファは `ONE` と `ZERO`）は、Mica の窓の文字がグレースケールなので（§5.0.3「ClearType」）使わない
 - **テーマに知らせる:** 窓の核は `IPlatformWindow.UsesMica` を `WindowSurface` に渡し、公開の `WindowSurface.UsesMica`（`bool`）で読ませる（決定（PR #1012 の問い 11））。`FluentRoot.Wrap` は、これが true の窓で根の箱の背景を塗らず、`SetBackdrop` に透明を渡す
 - **寿命:** DirectComposition の装置・的・visual は、レンダラが窓ごとに作って持ち、スワップチェーンの後に放す。作れなければ、その窓は不透明のスワップチェーンで作り直し、単色で塗る（§11.2）。行 MW1 のプロセスに 1 つのデバイスとの組み合わせ（装置を窓ごとにするか、デバイスに 1 つにするか）は、行 MW1 の 1 つ目の PR が決める
-- **スレッドと COM:** DirectComposition の装置・的・visual は、レンダラが D3D11 を呼ぶのと同じ UI スレッドで作り、`Commit` もそのスレッドで呼ぶ（決定（PR #1012 の問い 12））。DirectComposition の物が COM のアパートメント（`CoInitializeEx`）を要るか、作ったスレッドの外から触れてよいかは、この PR では Microsoft Learn で確かめていない。実装の PR 4 の前に `DCompositionCreateDevice` と `IDCompositionDevice` の頁を読み、ここに書く（`.cursor/rules/interop.mdc`）
-- **デバイスの喪失:** DirectComposition の装置は D3D11 のデバイスの上に作るので、デバイスが失われた時（§5.2「失敗の後の後始末」）は、スワップチェーンと一緒に装置・的・visual も作り直す。装置そのものの状態は `IDCompositionDevice::CheckDeviceState` で読める（頁はこの PR で読んでいない）。作り直しの順は、デバイスの作り直しを入れる行 R1 の設計に、不透明の窓の作り直しと並べて書く。実装の PR 4 は、前の的を放してから新しい的を作ることをテストに入れる（同じ窓に 2 つ目の的を作れるかは確かめていない）
+- **スレッドと COM:** DirectComposition の装置・的・visual は、レンダラが D3D11 を呼ぶのと同じ UI スレッドで作り、`Commit` もそのスレッドで呼ぶ（決定（PR #1012 の問い 12））。Microsoft Learn の頁を実装の PR 4 の前に読んだ（2026-12-06、`.cursor/rules/interop.mdc`）。「Basic concepts (DirectComposition)」は、「DirectComposition objects are not thread bound」、「Your application can call DirectComposition from multiple threads at the same time」と書き、同時の呼び出しの順だけを保証しない。`DCompositionCreateDevice`、`IDCompositionDevice`、「Basic concepts」のどの頁も、`CoInitializeEx` やアパートメントを求めていない。この設計は、物を作ったスレッドに縛られないことに頼らず、すべてを UI スレッドで作って呼ぶので、同時の呼び出しは起きない。`DCompositionCreateDevice` の頁は、D3D11 のデバイスを `D3D11_CREATE_DEVICE_BGRA_SUPPORT` で作ることを、Direct2D と組む時の条件として書く
+- **デバイスの喪失:** DirectComposition の装置は D3D11 のデバイスの上に作るので、デバイスが失われた時（§5.2「失敗の後の後始末」）は、スワップチェーンと一緒に装置・的・visual も作り直す。装置そのものの状態は `IDCompositionDevice::CheckDeviceState` で読める。その頁（2026-12-06 に読んだ）は、DXGI のデバイスが失われると DirectComposition の装置も失われ、その時は装置で合成しているすべての窓に `WM_PAINT` を送る、と書く。アプリは `WM_PAINT` のたびに `CheckDeviceState` を呼び、無効なら DXGI と DirectComposition の装置を両方作り直して中身をすべて作り直す。新しい DXGI のデバイスだけを今の装置に結ぶことはできない。装置は `WM_PAINT` と次の `WM_PAINT` の間は有効なままである。作り直しの順は、デバイスの作り直しを入れる行 R1 の設計に、不透明の窓の作り直しと並べて書く。実装の PR 4 は、前の的を放してから新しい的を作ることをテストに入れる（同じ窓に 2 つ目の的を作れるかは確かめていない）
 - **リサイズの間:** `DXGI_SCALING_STRETCH` のスワップチェーンは、visual の大きさと違う大きさの絵を伸ばして合成する。§2.11.1 の同期の描画は、`WM_SIZE` の中で新しい大きさの絵を描いて Present するので、多くの場合は伸びた絵の時間は短い。ただし、DirectComposition の合成と窓の大きさの変化が同じ合成の回に揃うかは確かめていない。実装の PR 4 で、枠をドラッグしてリサイズする間に伸びた絵や、絵と窓の枠のずれが見えるかを実機で見て、不透明の窓と並べて書く。見えれば、対策（`Commit` の時期、GPUI の扱い）をオーナーに問う
 - **すべての窓を DirectComposition にするか（2 巡目の 4。決める場所は決定（PR #1012 の問い 13））:** 下の「測ること」の Mica の経路の数を、行 TB1 の Mica の PR（実装の 4 つ目）に書き、その PR でオーナーに聞く。GPUI は使える時は常に使う（`directx_renderer.rs` 135・174 行目の分かれ道）。オーナーが「すべての窓を移す」と答え、その PR の中で移さない時は、移す作業の行をその PR で `docs/roadmap.md` に足す（`.cursor/rules/defer.mdc`）
 
@@ -6536,7 +6536,6 @@ Core の印、`WindowControls`、部品と見た目は OS によらない。macO
 
 - **実装の PR で確かめること:** コンポジションのスワップチェーンに待てる印を付けて作れ、待てること（上の「スワップチェーン」。頁に書かれていない）
 - **実装の PR 2 の前に読むこと:** Microsoft Learn の `WM_NCPOINTERUPDATE` の頁で、`wParam` の上の語が当たりの値であること。`TrackPopupMenu` の頁の Remarks（上の「出す前後」）
-- **実装の PR 4 の前に読むこと:** `DCompositionCreateDevice` と `IDCompositionDevice`（`CheckDeviceState` を含む）の頁で、スレッドと COM の要件と、デバイスの喪失の扱い（上の「スレッドと COM」と「デバイスの喪失」）
 - **実機:** 上の「確かめ方」の「実機」
 
 ### 6.1 Linuxプラットフォーム層の構造化
