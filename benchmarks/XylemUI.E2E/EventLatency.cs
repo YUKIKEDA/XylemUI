@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using TerraFX.Interop.DirectX;
 using XylemUI.Platform.Windows;
 using XylemUI.Rendering.D3D11;
@@ -25,9 +26,17 @@ namespace XylemUI.E2E;
 // GetFrameStatistics's documentation names for systems with a hardware flip queue, on the worker or on the UI thread, did not
 // change the losses (runs of 21 to 95 lost either way). post_to_statistics_read_ms is the time from the post to the poll that
 // read the sample's refresh, so that a late report shows beside post_to_display_ms.
+//
+// With --presentmon <exe>, PresentMon traces this process over the samples, and the display time comes from it (the owner's
+// decision on Issue #947, Q1): each sample takes the present whose call started after its post and before the next post, and
+// its display is the call's start (CPUStartQPC) plus MsUntilDisplayed (presentmon_post_to_display_ms; a sample without a
+// displayed present is presentmon_lost). The worker then waits 150 ms, not 1 s, for the frame statistics, which are still read
+// and counted, and the samples are counted by the present mode PresentMon gives (present_modes) and by whether the statistics
+// reported them (statistics_read_by_mode, statistics_lost_by_mode), to see whether the statistics stop in one mode (Q2).
+//   event-latency [samples] [--presentmon <exe>]
 internal static unsafe class EventLatency
 {
-    public static int Run(int samples)
+    public static int Run(int samples, string? presentMon = null)
     {
         UiThread.Initialize();
         using var scene = new Scene("XylemUI E2E event latency");
@@ -44,6 +53,10 @@ internal static unsafe class EventLatency
         bool presentedSincePing = false;
         uint samplePresent = 0;
         var lostKinds = new LostKinds();
+        var posts = new long[samples];
+        var statisticsRead = new bool[samples];
+        int sample = 0;
+        TimeSpan statisticsWait = presentMon is null ? TimeSpan.FromSeconds(1) : TimeSpan.FromMilliseconds(150);
         Action step = () =>
         {
             scene.Build(frame++);
@@ -76,6 +89,7 @@ internal static unsafe class EventLatency
             UiMessage.On<Ping>(ping =>
             {
                 posted = ping.Qpc;
+                sample = ping.Sequence - 1;
                 presentedSincePing = false;
                 value.Set(ping.Sequence);
             });
@@ -91,6 +105,7 @@ internal static unsafe class EventLatency
                 {
                     toDisplay.Add(Stopwatch.GetElapsedTime(posted, refresh).TotalMilliseconds);
                     toRead.Add(Stopwatch.GetElapsedTime(posted).TotalMilliseconds);
+                    statisticsRead[sample] = true;
                     waitingForDisplay = false;
                     _ = shown.Release();
                 }
@@ -104,11 +119,12 @@ internal static unsafe class EventLatency
             {
                 Thread.Sleep(50);
                 long start = Stopwatch.GetTimestamp();
+                posts[i - 1] = start;
                 dispatcher.Post(new Ping(i, start));
                 while (!shown.Wait(1))
                 {
-                    // A present the frame statistics do not report within 1 s is a lost sample (see the class's comment).
-                    if (Stopwatch.GetElapsedTime(start).TotalSeconds > 1)
+                    // A present the frame statistics do not report in time is a lost sample (see the class's comment).
+                    if (Stopwatch.GetElapsedTime(start) > statisticsWait)
                     {
                         dispatcher.Post(new Lost());
                         _ = shown.Wait(TimeSpan.FromSeconds(1));
@@ -124,18 +140,101 @@ internal static unsafe class EventLatency
         {
             IsBackground = true,
         };
+
+        // The trace starts before the first sample and covers them all: 50 ms, the wait for the statistics, and the frame each.
+        string csv = Path.Combine(Path.GetTempPath(), $"xylemui-event-latency-{Environment.ProcessId}.csv");
+        string session = $"XylemUIEventLatency{Environment.ProcessId}";
+        Process? monitor = null;
+        if (presentMon is not null)
+        {
+            int seconds = 5 + (int)Math.Ceiling(samples * (0.05 + statisticsWait.TotalSeconds + 0.05));
+            monitor = External.StartPresentMon(presentMon, csv, seconds, Environment.ProcessId, session);
+            Thread.Sleep(2_000);
+        }
+
         worker.Start();
         _ = Win32MessageLoop.Run();
         Scope.Dispose(receivers);
         Win32MessageLoop.SetFrameClock(0);
+        if (monitor is not null)
+        {
+            External.StopPresentMon(presentMon!, session, monitor);
+            monitor.Dispose();
+        }
 
         using var report = new Report("event-latency");
         report.Series("post_to_present_call_ms", toPresent);
         report.Series("post_to_display_ms", toDisplay);
         report.Series("post_to_statistics_read_ms", toRead);
         lostKinds.Write(report);
+        if (presentMon is not null)
+        {
+            WritePresentMon(report, csv, posts, statisticsRead);
+            File.Delete(csv);
+        }
+
         return 0;
     }
+
+    // Gives each sample the present PresentMon traced between its post and the next one, and writes the display times and the
+    // counts by present mode.
+    private static void WritePresentMon(Report report, string csv, long[] posts, bool[] statisticsRead)
+    {
+        var display = new double?[posts.Length];
+        var mode = new string?[posts.Length];
+        int rows = 0;
+        foreach (Dictionary<string, string> row in External.Rows(csv, Environment.ProcessId))
+        {
+            rows++;
+            if (!row.TryGetValue("CPUStartQPC", out string? startCell))
+            {
+                throw new InvalidOperationException($"PresentMon's trace has no CPUStartQPC column: {string.Join(", ", row.Keys)}.");
+            }
+
+            long start = long.Parse(startCell, CultureInfo.InvariantCulture);
+            int index = Array.FindLastIndex(posts, post => post != 0 && post <= start);
+            if (index < 0 || mode[index] is not null)
+            {
+                continue;
+            }
+
+            mode[index] = row["PresentMode"];
+            if (double.TryParse(row["MsUntilDisplayed"], NumberStyles.Float, CultureInfo.InvariantCulture, out double untilDisplayed))
+            {
+                display[index] = Stopwatch.GetElapsedTime(posts[index], start).TotalMilliseconds + untilDisplayed;
+            }
+        }
+
+        if (rows == 0)
+        {
+            throw new InvalidOperationException("PresentMon traced no present of this process.");
+        }
+
+        var toDisplay = new List<double>(posts.Length);
+        var modes = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        var read = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        var lost = new SortedDictionary<string, int>(StringComparer.Ordinal);
+        for (int i = 0; i < posts.Length; i++)
+        {
+            if (display[i] is double value)
+            {
+                toDisplay.Add(value);
+            }
+
+            string key = mode[i] ?? "none";
+            modes[key] = modes.GetValueOrDefault(key) + 1;
+            SortedDictionary<string, int> kind = statisticsRead[i] ? read : lost;
+            kind[key] = kind.GetValueOrDefault(key) + 1;
+        }
+
+        report.Series("presentmon_post_to_display_ms", toDisplay);
+        report.Number("presentmon_lost", posts.Length - toDisplay.Count);
+        report.Text("present_modes", Counts(modes));
+        report.Text("statistics_read_by_mode", Counts(read));
+        report.Text("statistics_lost_by_mode", Counts(lost));
+    }
+
+    private static string Counts(SortedDictionary<string, int> counts) => string.Join("; ", counts.Select(pair => $"{pair.Key}: {pair.Value}"));
 
     // The kinds of the lost samples (see the class's comment).
     private sealed class LostKinds
