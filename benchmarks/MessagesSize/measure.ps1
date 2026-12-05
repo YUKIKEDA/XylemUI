@@ -9,6 +9,12 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $project = $PSScriptRoot
+
+# Since row LC3's fourth PR (#1044), the generator adds every locale of an executable's own dictionary in a module initializer, so
+# the variants that register fewer locales register all of them; the record's figures come from the code as it was measured.
+if (Test-Path (Join-Path $project '..\..\src\XylemUI.Core\Localization\MessageBundles.cs')) {
+    throw 'This code registers every locale of the program''s dictionary (PR #1044), so the variants are not what they measure. Run the script on the measured commit: git worktree add <folder> ea1118a9, then run it there (docs/benchmarks/lc3-locale-size.md, "再現").'
+}
 $env:PATH += ';C:\Program Files (x86)\Microsoft Visual Studio\Installer'
 New-Item -ItemType Directory -Force $Out | Out-Null
 

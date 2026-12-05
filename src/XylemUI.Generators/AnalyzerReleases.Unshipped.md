@@ -32,3 +32,6 @@ XYLEM024 | XylemUI | Warning | A plural category the locale's rules select is mi
 XYLEM025 | XylemUI | Warning | A translation has a message the template does not have
 XYLEM026 | XylemUI | Warning | A locale does not translate a message
 XYLEM027 | XylemUI | Warning | An ARB file's locale is not one of CLDR's
+XYLEM028 | XylemUI | Error | The attribute of the translations of a message dictionary is wrong
+XYLEM029 | XylemUI | Error | A locale an app declares is not a well-formed tag
+XYLEM030 | XylemUI | Error | Two assemblies give a message dictionary one locale

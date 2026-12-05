@@ -1,0 +1,28 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The app of the size check of row LC3 (design §4.11, "アセンブリをまたぐ辞書", docs/benchmarks/lc3-registration-size.md): its own
+    dictionary of en and ja, and the dictionary of XylemUI.Fixtures.Messages with the translations of
+    XylemUI.Fixtures.MessageTranslations. MessagesRegistrationVariant picks what the app references and calls: declared (the default),
+    no-translations (no reference to the translations), untranslated (also reads UntranslatedFor), and all (declares every locale
+    of the fixtures with [assembly: MessageLocales]). measure.ps1 publishes each with NativeAOT.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <PublishAot>true</PublishAot>
+    <RootNamespace>MessagesRegistration</RootNamespace>
+    <MessagesRegistrationVariant Condition="'$(MessagesRegistrationVariant)' == ''">declared</MessagesRegistrationVariant>
+    <DefineConstants Condition="'$(MessagesRegistrationVariant)' == 'untranslated'">$(DefineConstants);UNTRANSLATED</DefineConstants>
+    <DefineConstants Condition="'$(MessagesRegistrationVariant)' == 'all'">$(DefineConstants);ALL</DefineConstants>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\tests\Fixtures\XylemUI.Fixtures.Messages\XylemUI.Fixtures.Messages.csproj" />
+    <ProjectReference
+      Include="..\..\tests\Fixtures\XylemUI.Fixtures.MessageTranslations\XylemUI.Fixtures.MessageTranslations.csproj"
+      Condition="'$(MessagesRegistrationVariant)' != 'no-translations'"
+    />
+  </ItemGroup>
+  <ItemGroup>
+    <AdditionalFiles Include="l10n\*.arb" />
+  </ItemGroup>
+  <Import Project="..\..\src\XylemUI.Core\XylemUI.Core.targets" />
+</Project>

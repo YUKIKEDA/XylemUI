@@ -202,4 +202,40 @@ internal static class MessageDiagnostics
         DiagnosticSeverity.Warning,
         isEnabledByDefault: true
     );
+
+    /// <summary>
+    /// The error of a wrong <c>[assembly: MessageTranslations]</c>.
+    /// </summary>
+    public static readonly DiagnosticDescriptor BadTranslations = new(
+        "XYLEM028",
+        "The attribute of the translations is wrong",
+        "[assembly: MessageTranslations(typeof({0}))] {1}",
+        Category,
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>
+    /// The error of a locale of an app's <c>[assembly: MessageLocales]</c> that is not a well-formed tag.
+    /// </summary>
+    public static readonly DiagnosticDescriptor BadDeclaredLocale = new(
+        "XYLEM029",
+        "The declared locale is not a well-formed tag",
+        "[assembly: MessageLocales] has the locale '{0}', which is not a well-formed language tag",
+        Category,
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
+
+    /// <summary>
+    /// The error of two assemblies an app references that give a dictionary the same locale.
+    /// </summary>
+    public static readonly DiagnosticDescriptor TwoBundles = new(
+        "XYLEM030",
+        "Two assemblies give a dictionary one locale",
+        "The assemblies '{0}' and '{1}' give the dictionary '{2}' the locale '{3}'{4}; the app could not tell which to take",
+        Category,
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true
+    );
 }

@@ -233,4 +233,50 @@ internal static class Roles
     /// Gets the information of a hyperlink button.
     /// </summary>
     public static AccessibilityInfo Hyperlink { get; } = new() { Role = SemanticsRole.Hyperlink };
+
+    /// <summary>
+    /// Gets the information of a check box that is not checked, which its role writes unchecked.
+    /// </summary>
+    public static AccessibilityInfo CheckBox { get; } = new() { Role = SemanticsRole.CheckBox };
+
+    /// <summary>
+    /// Gets the information of a checked check box.
+    /// </summary>
+    public static AccessibilityInfo CheckedCheckBox { get; } = new() { Role = SemanticsRole.CheckBox, States = SemanticsStates.Checked };
+
+    /// <summary>
+    /// Gets the information of a check box whose value is mixed.
+    /// </summary>
+    public static AccessibilityInfo MixedCheckBox { get; } = new() { Role = SemanticsRole.CheckBox, States = SemanticsStates.Mixed };
+
+    /// <summary>
+    /// Gets the information of a radio button that is not chosen, which its role writes unchecked.
+    /// </summary>
+    public static AccessibilityInfo RadioButton { get; } = new() { Role = SemanticsRole.RadioButton };
+
+    /// <summary>
+    /// Gets the information of the chosen radio button.
+    /// </summary>
+    public static AccessibilityInfo CheckedRadioButton { get; } = new() { Role = SemanticsRole.RadioButton, States = SemanticsStates.Checked };
+
+    /// <summary>
+    /// Returns the information of a radio group whose items lie in an orientation.
+    /// </summary>
+    /// <param name="orientation">The orientation; <see cref="SemanticsOrientation.None"/> writes none.</param>
+    /// <returns>The information, made once for each orientation.</returns>
+    public static AccessibilityInfo RadioGroup(SemanticsOrientation orientation) =>
+        orientation switch
+        {
+            SemanticsOrientation.Horizontal => HorizontalRadioGroup,
+            SemanticsOrientation.Vertical => VerticalRadioGroup,
+            _ => PlainRadioGroup,
+        };
+
+    private static AccessibilityInfo PlainRadioGroup { get; } = new() { Role = SemanticsRole.RadioGroup };
+
+    private static AccessibilityInfo HorizontalRadioGroup { get; } =
+        new() { Role = SemanticsRole.RadioGroup, Orientation = SemanticsOrientation.Horizontal };
+
+    private static AccessibilityInfo VerticalRadioGroup { get; } =
+        new() { Role = SemanticsRole.RadioGroup, Orientation = SemanticsOrientation.Vertical };
 }

@@ -1,0 +1,7 @@
+{
+  "@@x-xylem-untranslated": ["menuHint"],
+  "title": "ライブラリ",
+  "greeting": "こんにちは、{name} さん",
+  "files": "{count, plural, other {# 個のファイル}}",
+  "size": "サイズ: {bytes}"
+}
