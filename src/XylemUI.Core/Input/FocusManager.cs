@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace XylemUI;
 
@@ -88,7 +89,8 @@ internal sealed class FocusManager
     public NodeHandle NoFocusTarget => Tree.Nodes.IsAlive(Tree.KeyRoot) ? Tree.KeyRoot : Tree.Root;
 
     /// <summary>
-    /// Returns whether a node can take the focus: it is focusable, in the window's tree, and neither it nor an ancestor is hidden.
+    /// Returns whether a node can take the focus: it is focusable, in the window's tree, neither it nor an ancestor is hidden, and it
+    /// is not disabled, or disabled by its own mark alone with <see cref="NodeInput.FocusableWhenDisabled"/>.
     /// </summary>
     /// <param name="node">The node.</param>
     /// <returns>Whether it can take the focus.</returns>
@@ -100,7 +102,7 @@ internal sealed class FocusManager
         }
 
         ref UiNode n = ref Tree.Nodes.GetRef(node);
-        if (!n.IsAttached || n.Input is not { Focusable: true } || (n.Pseudo & PseudoState.Disabled) != 0)
+        if (!n.IsAttached || n.Input is not { Focusable: true } || ((n.Pseudo & PseudoState.Disabled) != 0 && !FocusableWhileDisabled(ref n)))
         {
             return false;
         }
@@ -321,6 +323,19 @@ internal sealed class FocusManager
     {
         for (NodeHandle node = pressed; !node.IsNone; node = Tree.Nodes.GetRef(node).Parent)
         {
+            // A disabled node on the way, from a press that started under one (WindowInput.PressStart), takes the focus only with
+            // its mark; its other marks are not read (design §13.1, "Focusable while disabled").
+            if ((Tree.Nodes.GetRef(node).Pseudo & PseudoState.Disabled) != 0)
+            {
+                if (CanFocus(node))
+                {
+                    Request(node);
+                    return;
+                }
+
+                continue;
+            }
+
             if (Tree.Nodes.GetRef(node).Input is { KeepsFocusOnPress: true })
             {
                 return;
@@ -337,7 +352,10 @@ internal sealed class FocusManager
     /// <summary>
     /// Moves the focus in the order of Tab (design §7.1): to the first node after the focused one, or before it, in the order of
     /// (<see cref="NodeInput.TabIndex"/>, the tree's order), past the end to the other end. With no focus, from the first or the
-    /// last node. One walk of the tree that skips hidden subtrees; it allocates nothing.
+    /// last node. A node that is no stop of Tab (<see cref="NodeInput.TabStop"/>) is passed: the move goes on from it when it has
+    /// the focus, but does not stop at it. A disabled node is passed with its subtree, but for a node disabled by its own mark that
+    /// takes the focus while disabled (<see cref="NodeInput.FocusableWhenDisabled"/>), which is a stop; its subtree is passed (design
+    /// §13.1). One walk of the tree that skips hidden subtrees; it allocates nothing.
     /// </summary>
     /// <param name="backward">Whether to move to the node before (Shift+Tab).</param>
     /// <returns>Whether a node can take the focus; with none, nothing changes.</returns>
@@ -361,7 +379,8 @@ internal sealed class FocusManager
 
     /// <summary>
     /// Moves the focus to the first or the last node in the order of Tab in the top scope: a menu's Home and End, and the item a
-    /// menu focuses when it opens (design §13.1).
+    /// menu focuses when it opens (design §13.1). It passes the nodes <see cref="MoveInTabOrder"/> passes: a node that is no stop of
+    /// Tab, and a disabled node but for one that takes the focus while disabled.
     /// </summary>
     /// <param name="last">Whether to move to the last node.</param>
     /// <returns>Whether a node can take the focus; with none, nothing changes.</returns>
@@ -431,7 +450,9 @@ internal sealed class FocusManager
         return default;
     }
 
-    // The node a move in the order of Tab goes to from a node, or none: one walk of the scope's subtree.
+    // The node a move in the order of Tab goes to from a node, or none: one walk of the scope's subtree. A node that is no stop of
+    // Tab is passed but has its place, so a move from it goes on in the order; a disabled subtree is passed, but for its top node
+    // when it takes the focus while disabled (design §13.1).
     private NodeHandle Next(NodeHandle root, bool backward, NodeHandle current)
     {
         int currentIndex = current.IsNone ? 0 : Tree.Nodes.GetRef(current).Input!.TabIndex;
@@ -444,44 +465,52 @@ internal sealed class FocusManager
         while (!node.IsNone)
         {
             ref UiNode n = ref Tree.Nodes.GetRef(node);
-            if (!n.HidesSubtree && (n.Pseudo & PseudoState.Disabled) == 0)
+            bool enabled = (n.Pseudo & PseudoState.Disabled) == 0;
+
+            // A disabled subtree is passed over, but for its top node when it takes the focus while disabled (design §13.1).
+            if (!n.HidesSubtree && (enabled || FocusableWhileDisabled(ref n)))
             {
                 if (n.Input is { Focusable: true } input)
                 {
-                    int index = input.TabIndex;
                     bool isCurrent = node == current;
                     passed |= isCurrent;
-                    if (!backward)
-                    {
-                        // The smallest pair after the current one; the first of the smallest index past the end.
-                        bool after = index > currentIndex || (index == currentIndex && passed && !isCurrent);
-                        if (after && (best.IsNone || index < bestIndex))
-                        {
-                            (best, bestIndex) = (node, index);
-                        }
 
-                        if (end.IsNone || index < endIndex)
-                        {
-                            (end, endIndex) = (node, index);
-                        }
-                    }
-                    else
+                    // A node that is no stop of Tab is passed, as the current one is, but Tab does not stop at it (design §13.1).
+                    if (input.TabStop)
                     {
-                        // The largest pair before the current one; the last of the largest index past the start.
-                        bool before = index < currentIndex || (index == currentIndex && !passed);
-                        if (before && (best.IsNone || index >= bestIndex))
+                        int index = input.TabIndex;
+                        if (!backward)
                         {
-                            (best, bestIndex) = (node, index);
-                        }
+                            // The smallest pair after the current one; the first of the smallest index past the end.
+                            bool after = index > currentIndex || (index == currentIndex && passed && !isCurrent);
+                            if (after && (best.IsNone || index < bestIndex))
+                            {
+                                (best, bestIndex) = (node, index);
+                            }
 
-                        if (end.IsNone || index >= endIndex)
+                            if (end.IsNone || index < endIndex)
+                            {
+                                (end, endIndex) = (node, index);
+                            }
+                        }
+                        else
                         {
-                            (end, endIndex) = (node, index);
+                            // The largest pair before the current one; the last of the largest index past the start.
+                            bool before = index < currentIndex || (index == currentIndex && !passed);
+                            if (before && (best.IsNone || index >= bestIndex))
+                            {
+                                (best, bestIndex) = (node, index);
+                            }
+
+                            if (end.IsNone || index >= endIndex)
+                            {
+                                (end, endIndex) = (node, index);
+                            }
                         }
                     }
                 }
 
-                if (!n.FirstChild.IsNone)
+                if (enabled && !n.FirstChild.IsNone)
                 {
                     node = n.FirstChild;
                     continue;
@@ -493,6 +522,14 @@ internal sealed class FocusManager
 
         return current.IsNone || best.IsNone ? end : best;
     }
+
+    // Whether a disabled node takes the focus all the same: it is marked, and disabled by its own mark, not by an ancestor's (design
+    // §13.1, "Focusable while disabled"); a disabled node whose parent is enabled is disabled by its own mark. Apart from the
+    // walks, which call it only for a disabled node.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private bool FocusableWhileDisabled(ref UiNode n) =>
+        n.Input is { Focusable: true, FocusableWhenDisabled: true }
+        && (n.Parent.IsNone || (Tree.Nodes.GetRef(n.Parent).Pseudo & PseudoState.Disabled) == 0);
 
     /// <summary>
     /// Sets whether the window is active (design §7, "The window's activation"): when it stops being active, the focused node gets a
@@ -565,6 +602,21 @@ internal sealed class FocusManager
         {
             Tree.SetPseudoState(Focused, PseudoState.FocusVisible, keyboard);
         }
+    }
+
+    /// <summary>
+    /// Empties the focus as <see cref="Lose"/> does after a node became disabled, unless the focused node can still take the focus
+    /// (<see cref="NodeInput.FocusableWhenDisabled"/>, design §13.1).
+    /// </summary>
+    /// <param name="node">The node that became disabled.</param>
+    public void LoseIfDisabled(NodeHandle node)
+    {
+        if (Tree.FocusableWhenDisabledNodes > 0 && Tree.Nodes.IsAlive(Focused) && CanFocus(Focused))
+        {
+            return;
+        }
+
+        Lose(node);
     }
 
     /// <summary>

@@ -65,8 +65,8 @@ internal sealed class PseudoStyles
     public PaintStyle? Pressed { get; internal set; }
 
     /// <summary>
-    /// Gets or sets the looks of the open and the drag-over states, made the first time one is set: they live apart, so that a node
-    /// with a hovered look alone holds a reference, not two styles.
+    /// Gets or sets the looks of the checked, the open, and the drag-over states, made the first time one is set: they live apart, so
+    /// that a node with a hovered look alone holds a reference, not three styles.
     /// </summary>
     public RareStyles? Rare { get; internal set; }
 
@@ -92,6 +92,7 @@ internal sealed class PseudoStyles
         {
             PseudoState.Hovered => Hovered is not null,
             PseudoState.Pressed => Pressed is not null,
+            PseudoState.Checked => Rare?.Checked is not null,
             PseudoState.Open => Rare?.Open is not null,
             PseudoState.DragOver => Rare?.DragOver is not null,
             PseudoState.Focused => Focus?.Focused is not null,
@@ -103,11 +104,17 @@ internal sealed class PseudoStyles
 }
 
 /// <summary>
-/// The looks of the states few nodes have (design §2.13), apart from <see cref="PseudoStyles"/>, laid over the pressed one in this
-/// order: open, drag over.
+/// The looks of the states few nodes have (design §2.13), apart from <see cref="PseudoStyles"/>: the checked one over the node's
+/// own look and under the hovered one, and the open and the drag-over ones over the pressed one, in this order.
 /// </summary>
 internal sealed class RareStyles
 {
+    /// <summary>
+    /// Gets or sets what the checked state lays over the node's own look, under the hovered and the pressed ones (design §13.1, "The
+    /// pseudo-state Checked"); <see langword="null"/> for nothing.
+    /// </summary>
+    public PaintStyle? Checked { get; internal set; }
+
     /// <summary>
     /// Gets or sets what the open state lays over the pressed one (design §7.3, "The anchor's Open"); <see langword="null"/> for
     /// nothing.

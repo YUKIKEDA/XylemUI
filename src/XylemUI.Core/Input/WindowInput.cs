@@ -555,7 +555,8 @@ internal sealed partial class WindowInput
         }
 
         NodeHandle target = Target(pointer);
-        if (CapturedNode(pointer).IsNone && !target.IsNone)
+        bool captured = !CapturedNode(pointer).IsNone;
+        if (!captured && !target.IsNone)
         {
             pointer.Capture = target;
 
@@ -576,8 +577,9 @@ internal sealed partial class WindowInput
             pointer.PressedLink = pointer.Link;
             SetPressed(pointer, target);
 
-            // Before the route, from the node the press starts at (design §7, "Focus on a press", Avalonia's FocusManager).
-            _tree.Focus.FocusFromPress(target);
+            // Before the route, from the node the press starts at (design §7, "Focus on a press", Avalonia's FocusManager). A tree
+            // with a node that takes the focus while disabled starts from the node hit, which may be disabled (design §13.1).
+            _tree.Focus.FocusFromPress(_tree.FocusableWhenDisabledNodes > 0 && !captured ? PressStart(input, target) : target);
         }
 
         Route(PointerEventKind.Down, target, input, bubbleOnly: false);
@@ -1523,6 +1525,20 @@ internal sealed partial class WindowInput
         }
 
         return (_tree.Nodes.GetRef(hit).Pseudo & PseudoState.Disabled) == 0 ? hit : EnabledAncestor(hit);
+    }
+
+    // The node a press's focus starts from in a tree with a node that takes the focus while disabled: the node hit, disabled or
+    // not, when it is in the target's subtree; the target otherwise (design §13.1, "Focusable while disabled").
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private NodeHandle PressStart(in PointerInput input, NodeHandle target)
+    {
+        NodeHandle hit = _tree.Popups.Count > 0 ? HitPopups(input) : default;
+        if (hit.IsNone)
+        {
+            hit = _frames.List.HitTest(input.X, input.Y);
+        }
+
+        return _tree.Nodes.IsAlive(hit) && IsSelfOrDescendant(hit, target) ? hit : target;
     }
 
     // The front node of the popups' lists at the position, the front popup first (design §7.3, "Hit testing"); none when no popup's

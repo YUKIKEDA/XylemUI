@@ -36,7 +36,9 @@ public abstract class CoreAction : IAction
 public static class FocusActions
 {
     /// <summary>
-    /// Moves the focus to the next node of the Tab order; the default of Tab.
+    /// Moves the focus to the next node of the Tab order; the default of Tab. It passes a node that is no stop of Tab
+    /// (<see cref="ElementExtensions.TabStop"/>) and a disabled node, but for one disabled by its own mark that takes the focus
+    /// while disabled (<see cref="ElementExtensions.FocusableWhenDisabled"/>).
     /// </summary>
     [Action("focus::Next")]
     public sealed class Next : CoreAction
@@ -49,7 +51,8 @@ public static class FocusActions
     }
 
     /// <summary>
-    /// Moves the focus to the previous node of the Tab order; the default of Shift+Tab.
+    /// Moves the focus to the previous node of the Tab order; the default of Shift+Tab. It passes the nodes
+    /// <see cref="Next"/> passes.
     /// </summary>
     [Action("focus::Previous")]
     public sealed class Previous : CoreAction

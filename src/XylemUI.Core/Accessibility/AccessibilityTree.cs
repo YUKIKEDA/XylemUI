@@ -1848,6 +1848,11 @@ internal sealed class AccessibilityTree(UiTree tree)
             states |= AccessibilityStates.Modal;
         }
 
+        if ((own & SemanticsStates.Checkable) != 0)
+        {
+            states |= AccessibilityStates.Checkable;
+        }
+
         return states;
     }
 

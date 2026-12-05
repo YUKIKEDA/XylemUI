@@ -31,26 +31,39 @@ internal struct UiNode
     /// </summary>
     public int Depth;
 
-    /// <summary>
-    /// The node hangs from the tree's root. A node that is not attached yet (created, styled, and not appended) keeps its dirty
-    /// flags but makes no layout root; appending it marks its new parent.
-    /// </summary>
-    public bool IsAttached;
-
-    /// <summary>
-    /// Whether a reader of what an action can do has read a route through the node (<see cref="ActionDispatch.TrackAvailability"/>):
-    /// a change of the node's links, handlers, context, or disabled state then makes the readers read again. Never cleared.
-    /// </summary>
-    public bool RouteWatched;
-
-    /// <summary>
-    /// The pseudo-states the pointer's input set (design §2.13). It sits in the padding after <see cref="IsAttached"/> and <see cref="RouteWatched"/>.
-    /// </summary>
-    public PseudoState Pseudo;
+    // IsAttached and RouteWatched in one byte (bits 0 and 1), so that Pseudo takes two bytes and the four fields after Depth still
+    // fill its eight (row B1, design §13.1, "The pseudo-state Checked"): two bools and a ushort made the node 600 bytes, past 592.
+    private byte _flags;
 
     // The node's text style bits in one byte beside the other bytes above (Issue #960): the two TextStyleMarks in bits 0 and 1, and a
     // text leaf's own TextStyleFields in bits 2 to 7. Two bytes made the node 8 bytes larger, past its bound of 592.
     private byte _textStyleBits;
+
+    /// <summary>
+    /// The pseudo-states the input and the parts set (design §2.13). It sits after <see cref="Depth"/> with the two bytes of flags.
+    /// </summary>
+    public PseudoState Pseudo;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the node hangs from the tree's root. A node that is not attached yet (created, styled,
+    /// and not appended) keeps its dirty flags but makes no layout root; appending it marks its new parent.
+    /// </summary>
+    public bool IsAttached
+    {
+        readonly get => (_flags & 1) != 0;
+        set => _flags = (byte)(value ? _flags | 1 : _flags & ~1);
+    }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether a reader of what an action can do has read a route through the node
+    /// (<see cref="ActionDispatch.TrackAvailability"/>): a change of the node's links, handlers, context, or disabled state then makes
+    /// the readers read again. Never cleared.
+    /// </summary>
+    public bool RouteWatched
+    {
+        readonly get => (_flags & 2) != 0;
+        set => _flags = (byte)(value ? _flags | 2 : _flags & ~2);
+    }
 
     /// <summary>
     /// Gets or sets whether the node holds a text style for the text leaves below it, and whether it or an ancestor does (design
