@@ -121,6 +121,21 @@ internal sealed class NodeInput
     public int TabIndex { get; internal set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether Tab and Shift+Tab stop at the node when it takes the focus (design §13.1, "The mark
+    /// that takes the focus but is no stop of Tab"): <see langword="false"/> leaves the node out of the order of Tab, while a press,
+    /// the arrow keys a part handles, and <see cref="ElementExtensions.Focus"/> still give it the focus. <see langword="true"/> by
+    /// default.
+    /// </summary>
+    public bool TabStop { get; internal set; } = true;
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the node takes the focus while it is disabled by its own mark (design §13.1, "Focusable
+    /// while disabled"): a press and Tab give it the focus, and its handlers are still not called. A node disabled by an ancestor
+    /// takes no focus.
+    /// </summary>
+    public bool FocusableWhenDisabled { get; internal set; }
+
+    /// <summary>
     /// Gets or sets a value indicating whether the node itself is disabled: the mark <see cref="ElementExtensions.Disabled(Element, bool)"/>
     /// writes. The node and its descendants have <see cref="PseudoState.Disabled"/> while it is set (design §7, "Disabled").
     /// </summary>

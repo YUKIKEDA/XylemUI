@@ -54,4 +54,10 @@ internal enum PseudoState : ushort
     /// cleared when the drag leaves it, drops, or ends.
     /// </summary>
     DragOver = 1 << 7,
+
+    /// <summary>
+    /// The node is checked (design §13.1, "The pseudo-state Checked"): a toggle button that is on sets it from its value, and its look
+    /// (<see cref="RareStyles.Checked"/>) lies under the hovered and the pressed ones.
+    /// </summary>
+    Checked = 1 << 8,
 }

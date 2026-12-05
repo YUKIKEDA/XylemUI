@@ -802,6 +802,12 @@ internal sealed partial class WindowFrames
         Matrix3x2? transform = visual.Transform;
         if (visual.States is { } styles)
         {
+            // Checked first, under the hovered and the pressed looks, so that a checked button still shows them (design §13.1).
+            if ((state & PseudoState.Checked) != 0 && styles.Rare?.Checked is { } isChecked)
+            {
+                Over(isChecked, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
+            }
+
             if ((state & PseudoState.Hovered) != 0 && styles.Hovered is { } hovered)
             {
                 Over(hovered, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);

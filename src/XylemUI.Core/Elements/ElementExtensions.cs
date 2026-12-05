@@ -552,6 +552,21 @@ public static partial class ElementExtensions
     }
 
     /// <summary>
+    /// Sets what the checked state lays over the node's own look, under the hovered and the pressed looks (design §13.1, "The
+    /// pseudo-state Checked"): while the node is checked, as a toggle button is while its value is on. The looks lie in this order:
+    /// the node's own, checked, hovered, pressed, open, drag over, the three focus states, and disabled.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="style">The values that replace the node's while it is checked.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    public static Element Checked(this Element element, PaintStyle style)
+    {
+        element.TreeOrThrow().SetCheckedStyle(element.Node, style);
+        return element;
+    }
+
+    /// <summary>
     /// Sets what the open state lays over the node's pressed look, under the focus states (design §2.13): while a popup opened against
     /// the node is open, a tooltip aside, from its opening to the start of its close (design §7.3, "The anchor's Open"). A menu's
     /// anchor, a menu bar's item, and a select's box show with it that their popup is open, while the focus is in the popup.
@@ -826,7 +841,8 @@ public static partial class ElementExtensions
     /// Sets whether the node itself is disabled (design §7, "Disabled"). A disabled node and its descendants have the disabled state:
     /// their handlers of the pointer, the keys, and the focus are not called, they take no focus, and Tab skips them. They still take
     /// the pointer from the nodes behind them; the nearest ancestor that is not disabled gets its route, its hover, its press, and its
-    /// cursor. A focused node in the subtree loses the focus. Disabling an ancestor again does not enable a descendant marked itself.
+    /// cursor. A focused node in the subtree loses the focus, but a node marked <see cref="FocusableWhenDisabled"/> that is disabled
+    /// by its own mark. Disabling an ancestor again does not enable a descendant marked itself.
     /// </summary>
     /// <param name="element">The node.</param>
     /// <param name="disabled">Whether the node is disabled.</param>
@@ -870,6 +886,37 @@ public static partial class ElementExtensions
     public static Element TabIndex(this Element element, int index)
     {
         element.TreeOrThrow().SetTabIndex(element.Node, index);
+        return element;
+    }
+
+    /// <summary>
+    /// Sets whether Tab and Shift+Tab stop at the node when it takes the focus (design §13.1, "The mark that takes the focus but is no
+    /// stop of Tab"). A node with <see langword="false"/> still takes the focus from a press, from <see cref="Focus"/>, and so from
+    /// the arrow keys a part moves it with, and Tab moves on from it in the order of Tab; Tab alone does not stop at it. A group
+    /// that Tab stops at once (a radio group, a toolbar) gives it to every item but the one Tab should reach. Every node is a stop by
+    /// default.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="tabStop">Whether Tab stops at the node.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    public static Element TabStop(this Element element, bool tabStop)
+    {
+        element.TreeOrThrow().SetTabStop(element.Node, tabStop);
+        return element;
+    }
+
+    /// <summary>
+    /// Lets the node take the focus while it is disabled by its own mark (design §13.1, "Focusable while disabled"; WinUI's
+    /// <c>AllowFocusWhenDisabled</c>): with <see cref="Focusable"/>, a press on it and Tab give it the focus, and it keeps the
+    /// focus when it becomes disabled. It still has the disabled look and state, and its handlers of the pointer, the keys, and the
+    /// focus are not called; a key while it has the focus goes to the handlers of its ancestors that are not disabled. A node whose
+    /// ancestor is disabled takes no focus, as without the mark.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    public static Element FocusableWhenDisabled(this Element element)
+    {
+        element.TreeOrThrow().SetFocusableWhenDisabled(element.Node);
         return element;
     }
 
@@ -1313,7 +1360,7 @@ public static partial class ElementExtensions
     /// <param name="phase">The phase of the route.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="InvalidOperationException">There is no current scope.</exception>
-    internal static Element OnActionsOf<TAction>(
+    public static Element OnActionsOf<TAction>(
         this Element element,
         ActionHandler<TAction> handler,
         Func<TAction, bool>? can = null,
