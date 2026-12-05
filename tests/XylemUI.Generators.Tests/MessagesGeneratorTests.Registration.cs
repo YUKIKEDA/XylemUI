@@ -345,23 +345,24 @@ public sealed partial class MessagesGeneratorTests
         );
         string zh = translations.Sources["Lib.LibStrings.Zh.g.cs"];
         string zhTW = translations.Sources["Lib.LibStrings.ZhTW.g.cs"];
-        Assert.Contains("internal class LibStringsZh(global::XylemUI.LocaleData tables) : LibStrings(tables)", zh, StringComparison.Ordinal);
+        Assert.Equal(
+            "public class LibStringsZh : LibStrings; protected LibStringsZh(global::XylemUI.LocaleData tables) : base(tables)",
+            Shape(zh, "LibStringsZh")
+        );
         Assert.Contains(
-            "private readonly global::XylemUI.NumberFormatter own0 = global::XylemUI.NumberFormatter.Compact(tables, global::XylemUI.CompactStyle.Short);",
+            "this.own0 = global::XylemUI.NumberFormatter.Compact(tables, global::XylemUI.CompactStyle.Short);",
             zh,
             StringComparison.Ordinal
         );
-        Assert.Contains(
-            "internal sealed class LibStringsZhTW(global::XylemUI.LocaleData tables) : LibStringsZh(tables)",
-            zhTW,
-            StringComparison.Ordinal
+        Assert.Equal(
+            "public class LibStringsZhTW : LibStringsZh; protected LibStringsZhTW(global::XylemUI.LocaleData tables) : base(tables)",
+            Shape(zhTW, "LibStringsZhTW")
         );
         Assert.Contains("this.Tables.DecimalFormat.Of(bytes)", zhTW, StringComparison.Ordinal);
         Assert.DoesNotContain("own0", zhTW, StringComparison.Ordinal);
-        Assert.Contains(
-            "internal sealed class LibStringsEnGB(global::XylemUI.LocaleData tables) : LibStrings(tables)",
-            translations.Sources["Lib.LibStrings.EnGB.g.cs"],
-            StringComparison.Ordinal
+        Assert.Equal(
+            "public class LibStringsEnGB : LibStrings; protected LibStringsEnGB(global::XylemUI.LocaleData tables) : base(tables)",
+            Shape(translations.Sources["Lib.LibStrings.EnGB.g.cs"], "LibStringsEnGB")
         );
         string named = translations.Sources["XylemUI.MessageBundles.g.cs"];
         foreach (string locale in (string[])["en-GB", "zh", "zh-TW"])

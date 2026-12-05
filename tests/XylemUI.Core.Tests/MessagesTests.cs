@@ -104,20 +104,22 @@ public sealed class MessagesTests(UiThreadFixture ui)
     }
 
     /// <summary>
-    /// The class of a region derives from the class of its language, and the class of a language that another derives from is not
-    /// sealed; the template's class overrides nothing (design §4.11, "子クラスの継ぎ方", "雛形のロケールの子クラス").
+    /// The class of a region derives from the class of its language; every locale's class is public and not sealed, with a
+    /// protected constructor, protected internal for the template's, so that an app's override derives from it; the template's
+    /// class overrides nothing (design §4.11, "子クラスの継ぎ方", "雛形のロケールの子クラス", "公開").
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - The generated classes.
     ///
     /// Steps:
-    /// - Read their base classes and whether they are sealed; read the members the template's class declares.
+    /// - Read their base classes, whether they are public or sealed, and their constructors' access; read the members the
+    ///   template's class declares.
     ///
     /// Expected:
     /// - TestStringsZhTW derives from TestStringsZh, TestStringsEnGB from TestStringsEn, and TestStringsJa, TestStringsZh, and
-    ///   TestStringsEn from TestStrings. TestStringsZhTW, TestStringsEnGB, and TestStringsJa are sealed; TestStringsZh and
-    ///   TestStringsEn are not. TestStringsEn declares no member of its own but its constructor. TestStrings is abstract.
+    ///   TestStringsEn from TestStrings. All five are public and not sealed; the constructor of TestStringsEn is protected internal,
+    ///   the others' protected. TestStringsEn declares no member of its own but its constructor. TestStrings is abstract.
     /// </remarks>
     [Fact]
     public void Classes_RegionsDeriveFromTheirLanguage()
@@ -127,8 +129,18 @@ public sealed class MessagesTests(UiThreadFixture ui)
         Assert.Equal(typeof(TestStrings), typeof(TestStringsJa).BaseType);
         Assert.Equal(typeof(TestStrings), typeof(TestStringsZh).BaseType);
         Assert.Equal(typeof(TestStrings), typeof(TestStringsEn).BaseType);
-        Assert.True(typeof(TestStringsZhTW).IsSealed && typeof(TestStringsEnGB).IsSealed && typeof(TestStringsJa).IsSealed);
-        Assert.False(typeof(TestStringsZh).IsSealed || typeof(TestStringsEn).IsSealed);
+        Type[] locales = [typeof(TestStringsZhTW), typeof(TestStringsEnGB), typeof(TestStringsJa), typeof(TestStringsZh), typeof(TestStringsEn)];
+        Assert.All(locales, static t => Assert.True(t.IsPublic && !t.IsSealed));
+        foreach (Type locale in locales)
+        {
+            Assert.Empty(locale.GetConstructors());
+            System.Reflection.ConstructorInfo constructor = Assert.Single(
+                locale.GetConstructors(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+            );
+            bool template = locale == typeof(TestStringsEn);
+            Assert.Equal((template, !template), (constructor.IsFamilyOrAssembly, constructor.IsFamily));
+        }
+
         Assert.True(typeof(TestStrings).IsAbstract);
         const System.Reflection.BindingFlags Own =
             System.Reflection.BindingFlags.Public

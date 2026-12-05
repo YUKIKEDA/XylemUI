@@ -96,6 +96,69 @@ public sealed class PrimitiveTranslationsTests
         Assert.Equal("keyboardKeyContextMenu", keys[^1]);
     }
 
+    /// <summary>
+    /// An app overrides one message of the primitives in a subtree (design §4.11, "差し替え"): its class derives from the declared
+    /// locale's class, so the other messages stay in that locale; where its function returns null, the registered translation is
+    /// shown.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - This test app, which declares ja; a headless app in ja whose root reads the strings, and has two subtrees that provide a
+    ///   function to PrimitiveStrings.Override: one that makes an object of a class that derives from PrimitiveStringsJa and
+    ///   overrides the left arrow key's name with ←, and one that returns null.
+    ///
+    /// Steps:
+    /// - Write ctrl-left and up with the strings of the root and of each subtree.
+    ///
+    /// Expected:
+    /// - The first subtree: Ctrl+←, and 上 for up. The root: Ctrl+左. The second subtree: the root's object itself.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Override_ChangesOneMessageInASubtree_AndNullKeepsTheTranslation()
+    {
+        PrimitiveStrings root = null!;
+        PrimitiveStrings overridden = null!;
+        PrimitiveStrings declined = null!;
+        await using (
+            HeadlessApp app = await HeadlessApp.StartAsync(
+                () =>
+                {
+                    root = PrimitiveStrings.Use().Get();
+                    return Column(
+                        PrimitiveStrings.Override.Provide(
+                            static tables => new LeftArrow(tables),
+                            () =>
+                            {
+                                overridden = PrimitiveStrings.Use().Get();
+                                return Box();
+                            }
+                        ),
+                        PrimitiveStrings.Override.Provide(
+                            static _ => null,
+                            () =>
+                            {
+                                declined = PrimitiveStrings.Use().Get();
+                                return Box();
+                            }
+                        )
+                    );
+                },
+                new HeadlessOptions { SupportedLocales = [CldrLocales.Ja] }
+            )
+        ) { }
+
+        Assert.Equal("Ctrl+←", Keystroke.Parse("ctrl-left").ToDisplayString(overridden));
+        Assert.Equal("上", new Keystroke(Key.Up, KeyModifiers.None).ToDisplayString(overridden));
+        Assert.Equal("Ctrl+左", Keystroke.Parse("ctrl-left").ToDisplayString(root));
+        Assert.Same(root, declined);
+    }
+
+    private sealed class LeftArrow(LocaleData tables) : PrimitiveStringsJa(tables)
+    {
+        public override string KeyboardKeyArrowLeft => "←";
+    }
+
     private static async Task<PrimitiveStrings> StringsOf(LocaleData locale)
     {
         PrimitiveStrings strings = null!;

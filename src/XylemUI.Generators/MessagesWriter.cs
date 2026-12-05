@@ -75,6 +75,13 @@ internal static class MessagesWriter
         string signals = weak + "<global::XylemUI.IReadOnlySignal<" + LocaleData + ">, " + (hours ? bySetting : signal) + ">";
         Line(text, 2, "private static readonly " + signals + " signals = new();");
         Line(text, 2, "private static readonly " + weak + "<" + LocaleData + ", " + (hours ? name + "?[]" : name) + "> objects = new();");
+
+        // An override's signals and objects are found by its function (design §4.11, "読む所"); an object remembers that the function
+        // returned null for its tables, so that the function is called once for them.
+        string function = "global::System.Func<" + LocaleData + (hours ? ", bool, " : ", ") + name + "?>";
+        string made = weak + "<" + LocaleData + ", " + (hours ? "madeObject[]" : "madeObject") + ">";
+        Line(text, 2, "private static readonly " + weak + "<" + function + ", " + signals + "> overrideSignals = new();");
+        Line(text, 2, "private static readonly " + weak + "<" + function + ", " + made + "> overrideObjects = new();");
         Line(text, 2, "private static readonly " + Locale + " templateLocale = " + Locale + ".Parse(" + Quote(dictionary.Template.Locale.Tag) + ");");
         formats.Fields(text);
         Line(text, 0, string.Empty);
@@ -116,6 +123,26 @@ internal static class MessagesWriter
             2,
             "public static global::System.Collections.Generic.IReadOnlyList<" + LocaleData + "> SupportedLocales => supportedLocales.Value;"
         );
+        Line(text, 0, string.Empty);
+        Line(text, 2, "/// <summary>");
+        Line(
+            text,
+            2,
+            "/// Gets the key of an app's override of the dictionary (design §4.11, \"差し替え\"): a function that makes the object for the tables"
+        );
+        Line(
+            text,
+            2,
+            "/// " + (hours ? "and the 24-hour setting " : string.Empty) + "from a class that derives from the base or a locale's class, or returns"
+        );
+        Line(
+            text,
+            2,
+            "/// <see langword=\"null\"/> to keep the dictionary's object for them. <see cref=\"Use\"/> in a subtree that provides a function"
+        );
+        Line(text, 2, "/// returns its objects, and calls it once for each of the tables" + (hours ? " and settings." : "."));
+        Line(text, 2, "/// </summary>");
+        Line(text, 2, "public static global::XylemUI.Context<" + function + "> Override { get; } = new();");
         Line(text, 0, string.Empty);
         Line(text, 2, "/// <summary>");
         Line(text, 2, "/// Gets the tables the object writes its numbers with: those of the locale it was made for.");
@@ -178,31 +205,39 @@ internal static class MessagesWriter
         }
 
         Line(text, 2, "[global::XylemUI.UiThreadOnly]");
+        Line(text, 2, "public static " + signal + " Use()");
+        Line(text, 2, "{");
+        Line(text, 3, "global::XylemUI.IReadOnlySignal<" + LocaleData + "> tables = global::XylemUI.Localization.Data.Use();");
         if (hours)
         {
-            Line(text, 2, "public static " + signal + " Use()");
-            Line(text, 2, "{");
-            Line(text, 3, "global::XylemUI.IReadOnlySignal<" + LocaleData + "> tables = global::XylemUI.Localization.Data.Use();");
             Line(text, 3, "global::XylemUI.IReadOnlySignal<bool> setting = global::XylemUI.Localization.Use24HourFormat.Use();");
-            Line(text, 3, bySetting + " ofTables = signals.GetValue(tables, static _ => new());");
+        }
+
+        Line(text, 3, "_ = Override.TryUse(out " + function + "? function);");
+        Line(text, 3, signals + " ofFunction = function is null ? signals : overrideSignals.GetValue(function, static _ => new());");
+        string read = hours ? "tables.Get(), setting.Get()" : "tables.Get()";
+        string make = "function is null ? objectOf(" + read + ") : overriddenOf(function, " + read + ")";
+        if (hours)
+        {
+            Line(text, 3, bySetting + " ofTables = ofFunction.GetValue(tables, static _ => new());");
             Line(text, 3, "if (!ofTables.TryGetValue(setting, out " + signal + "? signal))");
             Line(text, 3, "{");
-            Line(text, 4, "signal = global::XylemUI.Computed.Create(() => objectOf(tables.Get(), setting.Get()));");
+            Line(text, 4, "signal = global::XylemUI.Computed.Create(() => " + make + ");");
             Line(text, 4, "ofTables.Add(setting, signal);");
             Line(text, 3, "}");
-            Line(text, 0, string.Empty);
-            Line(text, 3, "return signal;");
-            Line(text, 2, "}");
         }
         else
         {
-            Line(text, 2, "public static " + signal + " Use() =>");
-            Line(
-                text,
-                3,
-                "signals.GetValue(global::XylemUI.Localization.Data.Use(), static tables => global::XylemUI.Computed.Create(() => objectOf(tables.Get())));"
-            );
+            Line(text, 3, "if (!ofFunction.TryGetValue(tables, out " + signal + "? signal))");
+            Line(text, 3, "{");
+            Line(text, 4, "signal = global::XylemUI.Computed.Create(() => " + make + ");");
+            Line(text, 4, "ofFunction.Add(tables, signal);");
+            Line(text, 3, "}");
         }
+
+        Line(text, 0, string.Empty);
+        Line(text, 3, "return signal;");
+        Line(text, 2, "}");
 
         Line(text, 0, string.Empty);
         Line(text, 2, "/// <summary>");
@@ -260,10 +295,47 @@ internal static class MessagesWriter
         Line(text, 3, find + "?.Create(tables, " + (hours ? "use24HourFormat" : "false") + ")");
         Line(text, 3, "?? new " + ClassOf(dictionary, dictionary.Template) + arguments + ";");
         Line(text, 0, string.Empty);
+        Overridden(text, name, function, hours);
         SupportedList(text, dictionary);
         Line(text, 1, "}");
         OutsideClass(text, outside);
         return text.ToString();
+    }
+
+    // The object an override's function makes for the tables, or the dictionary's own where it returns null (design §4.11, "断る"):
+    // the function is called once for the tables (and the setting); as objectOf, a race may call it twice, and both callers get the
+    // object kept.
+    private static void Overridden(StringBuilder text, string name, string function, bool hours)
+    {
+        string parameters = "(" + function + " function, " + LocaleData + " tables" + (hours ? ", bool use24HourFormat)" : ")");
+        Line(text, 2, "private static " + name + " overriddenOf" + parameters);
+        Line(text, 2, "{");
+        if (hours)
+        {
+            Line(text, 3, "madeObject[] pair = overrideObjects.GetValue(function, static _ => new()).GetValue(tables, static _ => [new(), new()]);");
+            Line(text, 3, "madeObject made = pair[use24HourFormat ? 1 : 0];");
+        }
+        else
+        {
+            Line(text, 3, "madeObject made = overrideObjects.GetValue(function, static _ => new()).GetValue(tables, static _ => new());");
+        }
+
+        Line(text, 3, "if (!global::System.Threading.Volatile.Read(ref made.Made))");
+        Line(text, 3, "{");
+        string call = hours ? "function(tables, use24HourFormat)" : "function(tables)";
+        Line(text, 4, "_ = global::System.Threading.Interlocked.CompareExchange(ref made.Value, " + call + ", null);");
+        Line(text, 4, "global::System.Threading.Volatile.Write(ref made.Made, true);");
+        Line(text, 3, "}");
+        Line(text, 0, string.Empty);
+        Line(text, 3, "return made.Value ?? objectOf(tables" + (hours ? ", use24HourFormat);" : ");"));
+        Line(text, 2, "}");
+        Line(text, 0, string.Empty);
+        Line(text, 2, "private sealed class madeObject");
+        Line(text, 2, "{");
+        Line(text, 3, "public " + name + "? Value;");
+        Line(text, 3, "public bool Made;");
+        Line(text, 2, "}");
+        Line(text, 0, string.Empty);
     }
 
     // The list of SupportedLocales, in a class of its own so that the tables stay in a NativeAOT binary only when it is read. A locale
@@ -322,64 +394,81 @@ internal static class MessagesWriter
         );
         Line(text, 1, "/// </summary>");
         Line(text, 1, Generated);
-        string header =
-            "internal "
-            + (bundle.HasChildren ? string.Empty : "sealed ")
-            + "class "
-            + name
-            + "("
-            + LocaleData
-            + " tables"
-            + (hours ? ", bool use24HourFormat) : " : ") : ")
-            + parent
-            + (hours ? "(tables, use24HourFormat)" : "(tables)");
+
+        // Public and not sealed, so that an app's override derives from a locale's class and keeps its other messages (design
+        // §4.11, "ロケールの文を残す"); the template's constructor is also internal, as the base makes its object.
+        string header = "public class " + name + " : " + parent;
 
         List<(MessageDefinition Message, List<MessagePart> Parts)> overrides = Overrides(dictionary, bundle);
 
         // Every locale but the template is found among the locales an app adds, through its bundle (design §4.11, "アセンブリをまた
         // ぐ辞書"); the template's class is the one the base falls back to.
         bool added = !ReferenceEquals(bundle, dictionary.Template);
-        if (overrides.Count == 0 && !added)
+
+        // The fields of the base are private protected: translations in another assembly keep every format in fields of their own.
+        ClassFormats? baseFormats = dictionary.IsTranslations ? null : ClassFormats.OfBase(dictionary);
+        var formats = new ClassFormats(dictionary, bundle, overrides, baseFormats);
+        Line(text, 1, header);
+        Line(text, 1, "{");
+        if (formats.Fields(text))
         {
-            Line(text, 1, header + ";");
+            Line(text, 0, string.Empty);
         }
-        else
+
+        Constructor(text, name, hours, added, formats);
+        if (overrides.Count > 0 || added)
         {
-            // The fields of the base are private protected: translations in another assembly keep every format in fields of their own.
-            ClassFormats? baseFormats = dictionary.IsTranslations ? null : ClassFormats.OfBase(dictionary);
-            var formats = new ClassFormats(dictionary, bundle, overrides, baseFormats);
-            Line(text, 1, header);
-            Line(text, 1, "{");
-            if (formats.Fields(text))
+            Line(text, 0, string.Empty);
+        }
+
+        for (int i = 0; i < overrides.Count; i++)
+        {
+            if (i > 0)
             {
                 Line(text, 0, string.Empty);
             }
 
-            for (int i = 0; i < overrides.Count; i++)
-            {
-                if (i > 0)
-                {
-                    Line(text, 0, string.Empty);
-                }
-
-                Member(text, overrides[i].Message, overrides[i].Parts, "override", outside, [], formats);
-            }
-
-            if (added)
-            {
-                if (overrides.Count > 0)
-                {
-                    Line(text, 0, string.Empty);
-                }
-
-                BundleClass(text, dictionary, bundle, hours, !fromBase && !ReferenceEquals(bundle.Parent, dictionary.Template));
-            }
-
-            Line(text, 1, "}");
+            Member(text, overrides[i].Message, overrides[i].Parts, "override", outside, [], formats);
         }
 
+        if (added)
+        {
+            if (overrides.Count > 0)
+            {
+                Line(text, 0, string.Empty);
+            }
+
+            BundleClass(text, dictionary, bundle, hours, !fromBase && !ReferenceEquals(bundle.Parent, dictionary.Template));
+        }
+
+        Line(text, 1, "}");
         OutsideClass(text, outside);
         return text.ToString();
+    }
+
+    // The constructor of a locale's class: protected, and also internal for the template's, which the base makes.
+    private static void Constructor(StringBuilder text, string name, bool hours, bool added, ClassFormats formats)
+    {
+        Line(text, 2, "/// <summary>");
+        Line(
+            text,
+            2,
+            "/// Initializes a new instance of the <see cref=\"" + name + "\"/> class with the tables its numbers and dates are written with."
+        );
+        Line(text, 2, "/// </summary>");
+        Line(text, 2, "/// <param name=\"tables\">The tables of the locale the object is for.</param>");
+        if (hours)
+        {
+            Line(text, 2, "/// <param name=\"use24HourFormat\">Whether a time of a skeleton with j is written in the 24-hour form.</param>");
+        }
+
+        string parameters = "(" + LocaleData + " tables" + (hours ? ", bool use24HourFormat)" : ")");
+        string arguments = hours ? "(tables, use24HourFormat)" : "(tables)";
+        Line(text, 2, (added ? "protected " : "protected internal ") + name + parameters);
+        Line(text, 3, ": base" + arguments);
+        Line(text, 2, "{");
+        formats.Assignments(text);
+        Line(text, 2, "}");
     }
 
     // The bundle of a locale (MessageBundle): what an app adds to find the locale's class, and the keys the locale's file lists in
@@ -992,22 +1081,20 @@ internal static class MessagesWriter
             return own >= 0 ? "this." + FieldName(own) : "this.format" + Number(_base!._fields.IndexOf(format));
         }
 
-        // Declares the fields, with their values for a locale's class, whose primary constructor takes the tables; returns whether
-        // there is one.
+        // Declares the fields; returns whether there is one.
         public bool Fields(StringBuilder text)
         {
             for (int i = 0; i < _fields.Count; i++)
             {
                 // The base's fields are read by the classes of the locales, which are in the same assembly.
                 string access = _bundle is null ? "private protected readonly " : "private readonly ";
-                string value = _bundle is null ? string.Empty : " = " + _fields[i].Create;
-                Line(text, 2, access + _fields[i].FieldType + " " + FieldName(i) + value + ";");
+                Line(text, 2, access + _fields[i].FieldType + " " + FieldName(i) + ";");
             }
 
             return _fields.Count > 0;
         }
 
-        // Sets the fields of the base, in its constructor.
+        // Sets the fields, in the constructor, which takes the tables.
         public void Assignments(StringBuilder text)
         {
             for (int i = 0; i < _fields.Count; i++)
