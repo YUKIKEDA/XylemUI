@@ -6915,7 +6915,7 @@ internal sealed class FocusManager
   - Disabled のノードとその子孫のハンドラ（ポインタ・キー・フォーカス）は呼ばない。ヒット領域は今のまま書くので、ポインタは Disabled のノードで止まり、後ろへ通らない。経路の元は、当たったノードから祖先へたどった最初の Disabled でないノードにする（Avalonia のヒットテストは Disabled の要素を飛ばす、`Input/InputExtensions.cs` 45〜49 行目）。Hovered・Pressed・カーソルもその元から決める
   - Disabled のノードはフォーカスできない。フォーカスしたノードが Disabled になったら、上の「外す・隠す」と同じにする
   - 例外（行 B1、PR #997 の問い 12 で決定）: `.FocusableWhenDisabled()` を付けたノードは、Disabled の見た目と a11y の Disabled を持ったまま、押下と Tab でフォーカスを取る。そのノード自身のクリックとキーのハンドラは呼ばず、フォーカスがそのノードにある時のキーは、Disabled でない祖先のハンドラへ届く（§13.1「ボタンの組」の「使えないがフォーカスできる」。行 B12 の Calendar の使えない日のセルが使う）
-  - 細部（行 B1 の実装でオーナーが決定、Issue #996 のコメント 7432082885）: フォーカスを取るのは、自分の印で Disabled のときだけで、祖先の印で Disabled のときは取らない。Disabled にした日付ピッカーの中で、使えない日のセルだけがフォーカスを取ってしまわないためである。押下は、当たったノードから祖先へたどり、Disabled のノードには、この印で取れるときだけフォーカスを渡す。印の付いたノードが木に無いときは、前の道のまま通る（`UiTree` が印の数を持つ）
+  - 細部（行 B1 の実装でオーナーが決定、Issue #996 のコメント 7432082885）: フォーカスを取るのは、自分の印で Disabled のときだけで、祖先の印で Disabled のときは取らない。Disabled にした日付ピッカーの中で、使えない日のセルだけがフォーカスを取ってしまわないためである。押下は、当たったノードから祖先へたどり、Disabled のノードには、この印で取れるときだけフォーカスを渡す。印の付いたノードが木に無いときは、前の道のまま通る（`UiTree` が印の数を持つ）。このノードが文字の欄なら、Disabled の間は打った文字を受けず、IME もつながない。Enabled に戻すと、またつなぐ（PR #1042 のレビュー）
 - **ボタンのキー（K1b）:** `Primitive.Button` は、修飾キー（Control・Alt・Meta・Shift）の無い Enter と Space を、自分の bubble のハンドラで受けて止める。受けるのは、ボタン自身がキーの元（`Target`）のときだけで、フォーカスした子孫のキーは子孫のものにする。Space の Up は、修飾キーによらず Click にする（Down は修飾キーの無いときだけ受ける）。Space を押している間にボタンが Disabled になると、`UiTree` が Disabled にするノードの Pressed を下ろすので、ボタンは Click せずに離れる。Disabled のノードのハンドラは呼ばないので、FocusOut からは下ろせない（PR #360 のレビュー）
   - Enter は Down（繰り返しを含む）で Click にする
   - Space は Down（繰り返しでないもの）で自分に Pressed を立て、Up で Pressed が立っていれば下ろして Click にする。Pressed の間にフォーカスを失ったら（非アクティブを含む）、Click せずに下ろす
@@ -7106,7 +7106,7 @@ public static bool Dispatch(this Element element, IAction action, Element? from)
 
 **フォーカスナビゲーションのデフォルトはUIツリー順（§2.5のアリーナにおける`FirstChild`/`NextSibling`の並び）とし、BiDiはこの順序決定に関与しない。** BiDi論理順はテキストノード内部でのみ意味を持つ。明示的なタブインデックス（`TabIndex`スタイルプロパティ）による上書きを許可するハイブリッド方式とする。視覚的な配置とツリー順が乖離するレイアウト（CSSの`order`相当の視覚並び替えを使った場合等）でのみ、明示的な上書きが必要になる。
 
-**K1 の決め方（K1 の Grill、Issue #351）:** Tab で止まるのは、§7「キーの入力とフォーカス」のフォーカスできるノードである。その並びは、`TabIndex`（`.TabIndex(int)`、既定 0）の小さい順、同じ値どうしは木の前順（`FirstChild` / `NextSibling`）である。Tab は今のノードより後ろで最初のノード、Shift+Tab は前で最後のノードへ動かし、どちらも端で反対の端へ戻る。フォーカスが無ければ、Tab は先頭、Shift+Tab は末尾から始める。`Hidden` の部分木と Disabled の部分木は、中へ入らずに飛ばす。`.TabStop(false)` のノード（行 B1、PR #997 の問い 11 で決定。§13.1「ボタンの組」の「フォーカスは取れるが Tab では止まらない」印）は、フォーカスできても Tab と Shift+Tab では飛ばす。押下、矢印のキー、`Element.Focus()` ではフォーカスを取る。
+**K1 の決め方（K1 の Grill、Issue #351）:** Tab で止まるのは、§7「キーの入力とフォーカス」のフォーカスできるノードである。その並びは、`TabIndex`（`.TabIndex(int)`、既定 0）の小さい順、同じ値どうしは木の前順（`FirstChild` / `NextSibling`）である。Tab は今のノードより後ろで最初のノード、Shift+Tab は前で最後のノードへ動かし、どちらも端で反対の端へ戻る。フォーカスが無ければ、Tab は先頭、Shift+Tab は末尾から始める。`Hidden` の部分木と Disabled の部分木は、中へ入らずに飛ばす。`.TabStop(false)` のノード（行 B1、PR #997 の問い 11 で決定。§13.1「ボタンの組」の「フォーカスは取れるが Tab では止まらない」印）は、フォーカスできても Tab と Shift+Tab では飛ばす。押下と `Element.Focus()` ではフォーカスを取る。部品が自分の矢印のキーのハンドラで `Element.Focus()` を呼ぶ時も取る。メニューの上下キーのように Tab の順で動かすキーでは飛ばす（行 B1 の実装でオーナーが決定、Issue #996 のコメント 7432082885）。
 
 - GPUI と同じく、`TabIndex` の値の組と木の順で並べる（`tab_stop.rs` 39〜59・78〜101 行目、既定 0 は `gpui/src/window.rs` 538〜560 行目、端で戻るのは `tab_stop.rs` 112〜132 行目）。Avalonia も、同じ `TabIndex` の中は木の順で、無ければ次に大きい `TabIndex` へ進み、TopLevel の `Cycle` で端に戻る（`Navigation/TabNavigation.cs` 422〜475 行目、`TopLevel.cs` 159 行目）。Avalonia の既定は `int.MaxValue` で、値を付けたノードが付けないノードより先になる（`KeyboardNavigation.cs` 11〜15 行目）。XylemUI は GPUI の 0 にし、先にしたいノードには負の値を付ける
 - Flutter の既定は位置から読む順（`ReadingOrderTraversalPolicy`、`focus_traversal.dart` 2049 行目）で、採らない（上の「UIツリー順」）
@@ -8150,10 +8150,10 @@ public static class Fluent
   - 親の節は、役 Button に開閉を付けたものにし、名前は子からたたむ。UIA の「SplitButton Control Type」のページの木では、親の名前は主のボタンの文字と同じである。親の説明（Description）には、下の「組み込みの文言」の 1 つを入れる
   - 2 つの節の並べ方と、ToggleSplitButton の Toggle と ExpandCollapse は、Narrator で確かめる（決定、下の S4）
 - **「フォーカスは取れるが Tab では止まらない」印（印を足すことは決定、Issue #860。名前と細部は問い 11 で決定）:**
-  - 名前は `.TabStop(bool)` にする。Avalonia の `IsTabStop`、GPUI の `tab_stop` に当たり、Flutter は `FocusNode.skipTraversal` である。`.TabStop(false)` のノードは、押下、矢印のキー、`Element.Focus()` でフォーカスを取り、Tab と Shift+Tab の順（§7.1）では飛ばされる。§7.1「K1 の決め方」の Tab の順の文に、この例外を書いた
+  - 名前は `.TabStop(bool)` にする。Avalonia の `IsTabStop`、GPUI の `tab_stop` に当たり、Flutter は `FocusNode.skipTraversal` である。`.TabStop(false)` のノードは、押下と `Element.Focus()`（部品が自分の矢印のキーのハンドラで呼ぶものを含む）でフォーカスを取り、Tab と Shift+Tab の順（§7.1）と、その順で動かすメニューの上下キーでは飛ばされる。§7.1「K1 の決め方」の Tab の順の文に、この例外を書いた
   - SegmentedButton の中で Tab が止まる項目は、1 つを選ぶ設定では選ばれた項目（APG の radio group。選ばれた項目が無ければ最初の使える項目）、複数を選ぶ設定では最後にフォーカスした項目、無ければ最初の使える項目（APG の toolbar）である
   - 1 万個のノードの木で、Tab の時間を前後で測る（決定、Issue #860）
-  - 実装で決めたこと（オーナーが決定、Issue #996 のコメント 7432082885）: 上の「矢印のキー」は、部品が自分のハンドラで `Element.Focus()` を呼ぶ矢印である。メニューの上下キーは Tab の順で動かす（§13.1「Menu と Dialog」の項目）ので、`.TabStop(false)` のノードを飛ばす。`.TabStop(false)` のノードから押した Tab は、そのノードの順の位置から続きへ進む（§7.1）
+  - 実装で決めたこと（オーナーが決定、Issue #996 のコメント 7432082885）: メニューの上下キーは Tab の順で動かす（§13.1「Menu と Dialog」の項目）ので、`.TabStop(false)` のノードを飛ばす。矢印で `.TabStop(false)` のノードへ動かす部品（SegmentedButton や Toolbar の矢印）は、自分のハンドラで `Element.Focus()` を呼ぶ。`.TabStop(false)` のノードから押した Tab は、そのノードの順の位置から続きへ進む（§7.1）
 - **使えないがフォーカスできる（問い 12 で決定）:** Core に `.FocusableWhenDisabled()` を足す。WinUI は `Control.AllowFocusWhenDisabled`、Fluent v9 は `disabledFocusable`（`Button.types.ts` 34〜41 行目）を持ち、Avalonia・Flutter・zed は持たない。テーマが写す Fluent が持つ。APG の menu は使えない項目にフォーカスできるとし、toolbar は使えないものにフォーカスできると役に立つことがある、と書くだけである（web で読んだ。PR #997 のレビューの読み）
   - 付けたノードは、Disabled の見た目と a11y の Disabled を持ち、フォーカスと Tab を受け、クリックとキーの操作のハンドラは呼ばない
   - フォーカスがこのノードにある時のキーは、Disabled でない祖先のハンドラへ届く。行 B12 の Calendar の格子が、矢印などの格子のキーを、使えない日のセルでなく格子のノードのハンドラで受けるためである（§13.1「日付と時刻の組」の「使えない日とフォーカス」）
