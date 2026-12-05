@@ -234,3 +234,5 @@ The design records a decision made at that time. It is not proof that the decisi
 - If the written decision is no longer the best one, say so and change the design through the process above.
 
 A design of a headless part (design §13.1) says, for each piece of screen the part shows (its box, its list or panel, its rows and their states), where the app gives it its look. The first design of P02d2's Select took only the options' look, so the app could give the open list no background and its rows no highlight; making the golden found it, and the Select gained `SelectOptions.Panel`, with its rows the options' own looks (PR #569). The menu's `panel` (P02d) is the same answer.
+
+A call the design names (an API, its flags, the thread it runs on) is the call the spike ran. PL2's design (PR #1071) said the new thread calls `CoInitializeEx(COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE)`; the spike had made its thread with `Thread.SetApartmentState(STA)`, and .NET initializes COM on every thread it starts, so the call the design named fails with `RPC_E_CHANGED_MODE` on both JIT and NativeAOT. The implementation found it, and the owner decided again (question 13).
