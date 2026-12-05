@@ -10,8 +10,10 @@ namespace XylemUI.E2E;
 // moves are layout changes; then WindowFrames builds the display list from the tree. The target records when Draw and Present start
 // and end, so that the draw stage's time is apart from the layout's. With hover (row V1c), the boxes stay where the first frame put
 // them, each with a hovered background, and a frame moves the pointer from one box to another through the window's input instead:
-// the frame is drawn for the hover's change of color alone, with no layout. Half of the moves land on a box that covers the one
-// aimed at, as on main (hover_on_other_box; row M1c). With scroll (row V2), the boxes are in a scroll container
+// the frame is drawn for the hover's change of color alone, with no layout. The two boxes are the first two in the tree's order
+// that the window's hit test gives at their own middles: where the boxes wrap depends on the window's logical size, and boxes 0
+// and 1, which main aims at, can lie under a later box (at 798 x 599 box 674 covers box 1's middle, and half of the moves hovered
+// box 674; row M1c, Issue #947). With scroll (row V2), the boxes are in a scroll container
 // as large as the window, with a box far below that gives it room to scroll, and stay where the first frame put them; a frame
 // changes the scroll position, which draws the boxes moved inside a clip with no layout (design §3.4.1). With a list (row P02e),
 // the tree holds, in place of the boxes, a box as large as the window that scrolls vertically over 10,000 rows 20 high, made with
@@ -37,6 +39,7 @@ internal sealed class TreeScene : IDisposable
     private readonly ScrollState? _scroll;
     private readonly ScopeHandle _listScope;
     private readonly bool _list;
+    private readonly int[] _targets = [-1, -1];
 
     public TreeScene(Scene scene, bool noText, bool hover = false, bool scroll = false, string list = "")
     {
@@ -110,9 +113,16 @@ internal sealed class TreeScene : IDisposable
         }
 
         FirstFrame();
+        if (hover)
+        {
+            ChooseTargets();
+        }
     }
 
     public TimingTarget Target => _target;
+
+    // With hover, the indexes in _boxes of the two boxes the moves aim at, in turn.
+    public ReadOnlySpan<int> HoverTargets => _targets;
 
     // Draws the marker in Scene.PressedMarker after an odd number of key presses (the input measurement, row R3): a paint update
     // of the node, drawn by the next RunFrame.
@@ -126,9 +136,10 @@ internal sealed class TreeScene : IDisposable
     // (.cursor/rules/bench.mdc, a scene checks each input).
     public int HoverMisses { get; private set; }
 
-    // With hover, the moves whose point the hit test gives to a box other than the target (_boxes[frame & 1]): a later box in the
-    // tree's order lies over the target's middle and is the front-most region there (DisplayList.HitTestAt walks the regions from
-    // the last). The move still changes the hovered box. The index in _boxes of the first such box, or -1.
+    // With hover, the moves whose point the hit test gives to a box other than the target (_boxes[_targets[frame & 1]]): a later
+    // box in the tree's order lies over the target's middle and is the front-most region there (DisplayList.HitTestAt walks the
+    // regions from the last). ChooseTargets picks targets that no box covers, so a run counts none; Frames throws when it does.
+    // The index in _boxes of the first such box, or -1.
     public int HoverOnOtherBox { get; private set; }
 
     public int HoverOtherBoxIndex { get; private set; } = -1;
@@ -169,13 +180,12 @@ internal sealed class TreeScene : IDisposable
 
         if (_input is not null && frame > 0)
         {
-            float pixels = _scene.Window.ScaleFactor;
-            NodeHandle target = _boxes[frame & 1];
-            Rect box = _tree.GetRect(target);
+            NodeHandle target = _boxes[_targets[frame & 1]];
+            (int x, int y) = Middle(target);
             var move = new PointerInput(
                 PointerInputKind.Move,
-                (int)((box.X + 8) * pixels),
-                (int)((box.Y + 8) * pixels),
+                x,
+                y,
                 PointerButton.None,
                 PointerButtons.None,
                 KeyModifiers.None,
@@ -256,6 +266,35 @@ internal sealed class TreeScene : IDisposable
                 return;
             }
         }
+    }
+
+    // Picks the two boxes the moves aim at: the first two in the tree's order whose middle the hit test of the first frame's list,
+    // the one the input tests, gives to the box itself. Worked out from the boxes' places in logical pixels, they are boxes 0 and 1,
+    // main's targets, at 800 x 600, and boxes 0 and 21 at 798 x 599.
+    private void ChooseTargets()
+    {
+        int found = 0;
+        for (int i = 0; i < _boxes.Length && found < _targets.Length; i++)
+        {
+            (int x, int y) = Middle(_boxes[i]);
+            if (_core.Frames.List.HitTest(x, y) == _boxes[i])
+            {
+                _targets[found++] = i;
+            }
+        }
+
+        if (found < _targets.Length)
+        {
+            throw new InvalidOperationException($"The hover scene found {found} boxes that no other box covers at their middles; it needs 2.");
+        }
+    }
+
+    // The point a move to a box goes to, in physical pixels: the middle of the 16 x 16 box.
+    private (int X, int Y) Middle(NodeHandle box)
+    {
+        float pixels = _scene.Window.ScaleFactor;
+        Rect rect = _tree.GetRect(box);
+        return ((int)((rect.X + 8) * pixels), (int)((rect.Y + 8) * pixels));
     }
 
     private bool Hovered(NodeHandle node) => (_tree.Nodes.GetRef(node).Pseudo & PseudoState.Hovered) != 0;

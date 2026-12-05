@@ -16,13 +16,13 @@
 dotnet publish samples/Todo -c Release -r win-x64 -o <todo>
 dotnet publish samples/Counter -c Release -r win-x64 -o <counter>
 dotnet publish benchmarks/XylemUI.E2E -c Release -r win-x64 -o <dir>
-<dir>/XylemUI.E2E.exe app-startup <todo>/Todo.exe --at 24,60 --runs 1 --idle       # 起動と、何もしていないときのメモリ
+<dir>/XylemUI.E2E.exe app-startup <todo>/Todo.exe --at-logical 282,52 --runs 1 --idle   # 起動と、何もしていないときのメモリ（ほかの窓を最小化してから）
 <dir>/XylemUI.E2E.exe app-startup <counter>/Counter.exe --at 20,40 --runs 1 --idle
 <dir>/XylemUI.E2E.exe idle 3                                                       # M1a の場面の何もしていないとき
 cmd /c start "" /affinity 4 /high /wait /b <dir>\XylemUI.E2E.exe todo                # 1,000 項目の各操作（ウィンドウを開かない）
 ```
 
-- **`--at 24,60`（物理画素）:** Todo の Add ボタンの中に当たる点。倍率が 100〜150 % のどれでも当たる。ボタンの背景は Counter と同じ `#3366CC` である
+- **`--at-logical 282,52`（論理画素）:** Todo の Add ボタンの左の余白の中の点で、窓の DPI でその点を含む物理画素を読む（行 M1c、Issue #947）。ボタンの背景は Counter と同じ `#3366CC` である。V3c の時は `--at 24,60`（物理画素）で測った（下の表の起動の値）。P02b（PR #492）が幅 260 の入力欄を Add ボタンの前に置いてから、その点は欄の中になり、印は見つからなくなった。ほかの窓を最小化してから流す。印の点をほかの窓が覆っていると、場面が投げる（`docs/benchmarks/m1c-scenes.md`）
 - **`--idle`:** この PR で `app-startup` に足した。ボタンの色が画面に出たら 3 秒待ち、そこから 10 秒の CPU 時間と、終わりの working set・private bytes を読む。M1a の比べ方（`External.Idle`）と同じ定義である
 - **測った exe:** `Todo.exe` と `Counter.exe` は、ほかのファイルの無いディレクトリに 1 つずつ置いて走らせた
 
