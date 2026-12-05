@@ -159,6 +159,9 @@ internal static unsafe class EventLatency
         Win32MessageLoop.SetFrameClock(0);
         if (monitor is not null)
         {
+            // The trace is stopped 2 s after the last sample: stopped at once, it held no row for the last two samples' presents
+            // (row M1c).
+            Thread.Sleep(2_000);
             External.StopPresentMon(presentMon!, session, monitor);
             monitor.Dispose();
         }
