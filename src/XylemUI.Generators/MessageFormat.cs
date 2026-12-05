@@ -152,7 +152,7 @@ internal sealed class MessageFormat : IEquatable<MessageFormat>
 
         if (!type.IsNumber)
         {
-            if (format?.Name is not null || format?.Options.Count > 0)
+            if (format is not null)
             {
                 error = "has the type '" + type.Name + "' and a format, which only a number or a date takes";
             }
@@ -160,7 +160,7 @@ internal sealed class MessageFormat : IEquatable<MessageFormat>
             return null;
         }
 
-        if (format is null || (format.Name is null && format.Options.Count == 0))
+        if (format is null)
         {
             return Decimal;
         }

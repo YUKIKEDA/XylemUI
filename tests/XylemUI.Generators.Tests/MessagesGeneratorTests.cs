@@ -638,7 +638,8 @@ public sealed class MessagesGeneratorTests
 
     /// <summary>
     /// XYLEM017: a key whose member name is not an identifier, is a member the class has (Use, SupportedLocales, UntranslatedFor,
-    /// Tables, those of object) or the class's own name, or is the name of another key's member.
+    /// Tables, those of object) or may have (Use24HourFormat, which a dictionary with a skeleton of j has), or the class's own name, or
+    /// is the name of another key's member.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -659,6 +660,7 @@ public sealed class MessagesGeneratorTests
     [InlineData("\"supportedLocales\": \"x\"", "makes the member name 'SupportedLocales', which the dictionary's class has already")]
     [InlineData("\"untranslatedFor\": \"x\"", "makes the member name 'UntranslatedFor', which the dictionary's class has already")]
     [InlineData("\"tables\": \"x\"", "makes the member name 'Tables', which the dictionary's class has already")]
+    [InlineData("\"use24HourFormat\": \"x\"", "makes the member name 'Use24HourFormat', which the dictionary's class has already")]
     [InlineData("\"toString\": \"x\"", "makes the member name 'ToString', which the dictionary's class has already")]
     [InlineData("\"appStrings\": \"x\"", "makes the member name 'AppStrings', which the dictionary's class has already")]
     [InlineData("\"itemCount\": \"x\", \"ItemCount\": \"y\"", "makes the member name 'ItemCount', as the message 'itemCount' does")]
@@ -887,7 +889,8 @@ public sealed class MessagesGeneratorTests
     /// - Run the generator.
     ///
     /// Expected:
-    /// - One error XYLEM022 whose message names the condition, and no file written.
+    /// - One error XYLEM022 whose message names the condition, at the placeholder's member in the metadata (where XYLEM020 points
+    ///   too), and no file written.
     /// </remarks>
     /// <param name="placeholder">The placeholder's metadata, as JSON.</param>
     /// <param name="part">The part of the error's message that names the condition.</param>
@@ -961,6 +964,26 @@ public sealed class MessagesGeneratorTests
         """{ "type": "num", "format": "currency", "optionalParameters": { "name": "USDX" } }""",
         "the currency name USDX, which is not an ISO 4217 code of three upper-case letters"
     )]
+    [InlineData(
+        """{ "type": "num", "format": "currency", "optionalParameters": { "name": "US" } }""",
+        "the currency name US, which is not an ISO 4217 code of three upper-case letters"
+    )]
+    [InlineData(
+        """{ "type": "num", "format": "currency", "optionalParameters": { "name": "Usd" } }""",
+        "the currency name Usd, which is not an ISO 4217 code of three upper-case letters"
+    )]
+    [InlineData(
+        """{ "type": "num", "format": "currency", "optionalParameters": { "name": "ＵＳＤ" } }""",
+        "the currency name ＵＳＤ, which is not an ISO 4217 code of three upper-case letters"
+    )]
+    [InlineData(
+        """{ "type": "num", "format": "currency", "optionalParameters": { "name": false } }""",
+        "the currency name false, which is not an ISO 4217 code of three upper-case letters"
+    )]
+    [InlineData(
+        """{ "type": "double", "format": "decimalPatternDigits", "optionalParameters": { "decimalDigits": true } }""",
+        "the decimalDigits true, which is not a whole number from 0 to 999"
+    )]
     [InlineData("""{ "type": "num", "format": "currency" }""", "the format \"currency\" and no \"name\" in its optionalParameters")]
     [InlineData(
         """{ "type": "num", "format": "simpleCurrency", "optionalParameters": { "decimalDigits": 2 } }""",
@@ -1000,12 +1023,15 @@ public sealed class MessagesGeneratorTests
         """{ "type": "String", "optionalParameters": { "name": "USD" } }""",
         "has the type 'string' and a format, which only a number or a date takes"
     )]
-    public void Xylem022_AFormatTheGeneratorCannotWrite(string placeholder, string part) =>
-        AssertError(
-            "XYLEM022",
-            part,
-            Run(Declaration, ("app_en.arb", "{ \"m\": \"{n}\", \"@m\": { \"placeholders\": { \"n\": " + placeholder + " } } }"))
-        );
+    public void Xylem022_AFormatTheGeneratorCannotWrite(string placeholder, string part)
+    {
+        string template = "{ \"m\": \"{n}\", \"@m\": { \"placeholders\": { \"n\": " + placeholder + " } } }";
+
+        Result result = Run(Declaration, ("app_en.arb", template));
+
+        AssertError("XYLEM022", part, result);
+        AssertAt(result, "app_en.arb", template.IndexOf("\"n\": ", StringComparison.Ordinal));
+    }
 
     /// <summary>
     /// XYLEM022 in a translation: the format a translation's metadata gives a placeholder is checked as the template's is, by the
@@ -1020,7 +1046,8 @@ public sealed class MessagesGeneratorTests
     /// - Run the generator.
     ///
     /// Expected:
-    /// - One error XYLEM022 whose message names the condition and the locale ja, and no file written.
+    /// - One error XYLEM022 whose message names the condition and the locale ja, at the placeholder's member in ja's metadata, and no
+    ///   file written.
     /// </remarks>
     /// <param name="placeholder">The translation's metadata of the placeholder, as JSON.</param>
     /// <param name="part">The part of the error's message that names the condition.</param>
@@ -1040,6 +1067,42 @@ public sealed class MessagesGeneratorTests
 
         AssertError("XYLEM022", part, result);
         Assert.Contains("(locale 'ja')", Assert.Single(result.GeneratorDiagnostics).GetMessage(), StringComparison.Ordinal);
+        AssertAt(result, "app_ja.arb", translation.IndexOf("\"n\": ", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// Fields of a translation's metadata that write no format, an empty optionalParameters and isCustomDateFormat false, are as
+    /// none: the locale's class keeps the format it falls back to (design §4.11, "実装の 3 つ目が置いた形", "訳の書式").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A template whose message <c>{n}</c> has a num with the format currency of USD, and the row's translation ja.
+    ///
+    /// Steps:
+    /// - Run the generator; compile the result.
+    ///
+    /// Expected:
+    /// - No diagnostic. ja's class has no field of its own, and writes the value with the base's field of USD.
+    /// </remarks>
+    /// <param name="placeholder">The translation's metadata of the placeholder, as JSON.</param>
+    [Theory]
+    [InlineData("""{ "optionalParameters": {} }""")]
+    [InlineData("""{ "isCustomDateFormat": false }""")]
+    [InlineData("""{ "type": "num", "isCustomDateFormat": "false", "optionalParameters": {} }""")]
+    public void EmptyFormat_InATranslation_KeepsTheTemplates(string placeholder)
+    {
+        const string Template = """
+            { "m": "{n}", "@m": { "placeholders": { "n": { "type": "num", "format": "currency", "optionalParameters": { "name": "USD" } } } } }
+            """;
+        string translation = "{ \"m\": \"{n} です\", \"@m\": { \"placeholders\": { \"n\": " + placeholder + " } } }";
+
+        Result result = Run(Declaration, ("app_en.arb", Template), ("app_ja.arb", translation));
+
+        Assert.Empty(result.GeneratorDiagnostics);
+        Assert.Empty(result.CompilerErrors);
+        string ja = result.Sources["Demo.AppStrings.Ja.g.cs"];
+        Assert.DoesNotContain("own0", ja, StringComparison.Ordinal);
+        Assert.Contains("this.format0.Of(n)", ja, StringComparison.Ordinal);
     }
 
     /// <summary>
@@ -1070,6 +1133,11 @@ public sealed class MessagesGeneratorTests
     )]
     [InlineData("""{ "type": "int", "format": "percentPattern" }""", "this.Tables.PercentFormat.Of(n)", "")]
     [InlineData("""{ "type": "double", "format": "decimalPercentPattern" }""", "this.Tables.PercentFormat.Of(n)", "")]
+    [InlineData(
+        """{ "type": "double", "format": "decimalPatternDigits", "optionalParameters": { "decimalDigits": 999 } }""",
+        "this.format0.Of(n)",
+        "global::XylemUI.NumberFormatter.Decimal(tables, new global::XylemUI.NumberOptions { MinimumFractionDigits = 999, MaximumFractionDigits = 999 })"
+    )]
     [InlineData(
         """{ "type": "double", "format": "decimalPercentPattern", "optionalParameters": { "decimalDigits": 0 } }""",
         "this.format0.Of(n)",
@@ -1125,16 +1193,16 @@ public sealed class MessagesGeneratorTests
     }
 
     /// <summary>
-    /// Each of Flutter's 41 date skeletons is accepted with a type whose fields it writes, and a date skeleton joined with + to a
+    /// Each of Flutter's 41 date skeletons is accepted with each type whose fields it writes, and a date skeleton joined with + to a
     /// time skeleton with a DateTime and a DateTimeOffset (design §4.11, "日付の書式", "+ の連結"); the format reads the 24-hour setting
     /// only for a skeleton with j. The code compiles.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - For each of the 41 skeletons, a template whose message has a placeholder of the skeleton and the type: DateOnly for the 28
-    ///   date skeletons, TimeOnly for the 9 time skeletons with no zone, and DateTimeOffset for the 4 of a zone; then DateTime for the
-    ///   date skeletons and for the time skeletons with no zone; then yMd+jm, yMMMMEEEEd+Hms, and E+jm with a DateTime, and yMd+jmz with a
-    ///   DateTimeOffset.
+    ///   date skeletons, TimeOnly for the 9 time skeletons with no zone, and DateTimeOffset for the 4 of a zone; then DateTime and
+    ///   DateTimeOffset for the date skeletons and for the time skeletons with no zone; then yMd+jm, yMMMMEEEEd+Hms, and E+jm with a
+    ///   DateTime, and yMd+jmz with a DateTimeOffset.
     ///
     /// Steps:
     /// - Run the generator on each; compile the result.
@@ -1192,6 +1260,7 @@ public sealed class MessagesGeneratorTests
             if (type != "DateTimeOffset")
             {
                 cases.Add((skeleton, "DateTime", made));
+                cases.Add((skeleton, "DateTimeOffset", made));
             }
         }
 
@@ -1199,7 +1268,7 @@ public sealed class MessagesGeneratorTests
         cases.Add(("yMMMMEEEEd+Hms", "DateTime", "global::XylemUI.DateFormatter.FromSkeletons(tables, \"yMMMMEEEEd\", \"Hms\", false)"));
         cases.Add(("E+jm", "DateTime", "global::XylemUI.DateFormatter.FromSkeletons(tables, \"E\", \"jm\", use24HourFormat)"));
         cases.Add(("yMd+jmz", "DateTimeOffset", "global::XylemUI.DateFormatter.FromSkeletons(tables, \"yMd\", \"jmz\", use24HourFormat)"));
-        Assert.Equal(41 + 37 + 4, cases.Count);
+        Assert.Equal(41 + 37 + 37 + 4, cases.Count);
 
         foreach ((string format, string type, string made) in cases)
         {
@@ -1221,15 +1290,16 @@ public sealed class MessagesGeneratorTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A template whose message has a DateTime of the row's format, and a translation ja.
+    /// - A template whose message has a DateTime of the row's format, and the translations ja, zh, and zh-TW: zh-TW's class derives
+    ///   from zh's, which derives from the base.
     ///
     /// Steps:
     /// - Run the generator; compile the result.
     ///
     /// Expected:
     /// - No diagnostic. For jm and yMd+jm: the base's constructor takes the tables and use24HourFormat, it has the protected property
-    ///   Use24HourFormat, Use() reads Localization.Use24HourFormat, and the classes of en and ja pass both to their base. For yMd and
-    ///   Hm: none of these, and the classes take the tables alone.
+    ///   Use24HourFormat, Use() reads Localization.Use24HourFormat, and the classes of en, ja, zh, and zh-TW take both and pass both to
+    ///   their base, zh-TW's to zh's. For yMd and Hm: none of these, and the classes take the tables alone and pass them on.
     /// </remarks>
     /// <param name="format">The DateTime's format.</param>
     /// <param name="hours">Whether the format has a j.</param>
@@ -1242,13 +1312,21 @@ public sealed class MessagesGeneratorTests
     {
         string template = "{ \"m\": \"{d}\", \"@m\": { \"placeholders\": { \"d\": { \"type\": \"DateTime\", \"format\": \"" + format + "\" } } } }";
 
-        Result result = Run(Declaration, ("app_en.arb", template), ("app_ja.arb", """{ "m": "{d} に" }"""));
+        Result result = Run(
+            Declaration,
+            ("app_en.arb", template),
+            ("app_ja.arb", """{ "m": "{d} に" }"""),
+            ("app_zh.arb", """{ "m": "{d} 时" }"""),
+            ("app_zh_TW.arb", """{ "m": "{d} 時" }""")
+        );
 
         Assert.Empty(result.GeneratorDiagnostics);
         Assert.Empty(result.CompilerErrors);
         string source = result.Sources["Demo.AppStrings.g.cs"];
         string ja = result.Sources["Demo.AppStrings.Ja.g.cs"];
         string en = result.Sources["Demo.AppStrings.En.g.cs"];
+        string zh = result.Sources["Demo.AppStrings.Zh.g.cs"];
+        string zhTW = result.Sources["Demo.AppStrings.ZhTW.g.cs"];
         Assert.Equal(
             hours,
             source.Contains("protected AppStrings(global::XylemUI.LocaleData tables, bool use24HourFormat)", StringComparison.Ordinal)
@@ -1265,6 +1343,61 @@ public sealed class MessagesGeneratorTests
             en.Contains("(global::XylemUI.LocaleData tables, bool use24HourFormat) : AppStrings(tables, use24HourFormat)", StringComparison.Ordinal)
         );
         Assert.Equal(!hours, ja.Contains("(global::XylemUI.LocaleData tables) : AppStrings(tables)", StringComparison.Ordinal));
+        Assert.Equal(
+            hours
+                ? "(global::XylemUI.LocaleData tables, bool use24HourFormat) : AppStrings(tables, use24HourFormat)"
+                : "(global::XylemUI.LocaleData tables) : AppStrings(tables)",
+            Header(zh, "AppStringsZh")
+        );
+        Assert.Equal(
+            hours
+                ? "(global::XylemUI.LocaleData tables, bool use24HourFormat) : AppStringsZh(tables, use24HourFormat)"
+                : "(global::XylemUI.LocaleData tables) : AppStringsZh(tables)",
+            Header(zhTW, "AppStringsZhTW")
+        );
+
+        // The primary constructor and the base of a locale's class.
+        static string Header(string source, string name)
+        {
+            string line = source.Split('\n').Single(l => l.Contains("class " + name + "(", StringComparison.Ordinal));
+            return line[line.IndexOf('(', StringComparison.Ordinal)..].TrimEnd();
+        }
+    }
+
+    /// <summary>
+    /// A skeleton of j of a placeholder that no text writes makes no format (design §4.11, "実装の 3 つ目が置いた形", "書式のオブジェクトの
+    /// 持ち方"), and so does not make the dictionary read the 24-hour setting.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A template whose message <c>x</c> declares a DateTime of jm that its text does not write, and ja, which gives it jm too.
+    ///
+    /// Steps:
+    /// - Run the generator; compile the result.
+    ///
+    /// Expected:
+    /// - No diagnostic. The base's constructor takes the tables alone, the base has no Use24HourFormat and no field, and ja's class
+    ///   takes the tables alone.
+    /// </remarks>
+    [Fact]
+    public void Hours_OfAPlaceholderNoTextWrites_IsNotRead()
+    {
+        const string Template = """{ "m": "x", "@m": { "placeholders": { "d": { "type": "DateTime", "format": "jm" } } } }""";
+        const string Japanese = """{ "m": "y", "@m": { "placeholders": { "d": { "format": "jm" } } } }""";
+
+        Result result = Run(Declaration, ("app_en.arb", Template), ("app_ja.arb", Japanese));
+
+        Assert.Empty(result.GeneratorDiagnostics);
+        Assert.Empty(result.CompilerErrors);
+        string source = result.Sources["Demo.AppStrings.g.cs"];
+        Assert.Contains("protected AppStrings(global::XylemUI.LocaleData tables)", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("Use24HourFormat", source, StringComparison.Ordinal);
+        Assert.DoesNotContain("format0", source, StringComparison.Ordinal);
+        Assert.Contains(
+            "(global::XylemUI.LocaleData tables) : AppStrings(tables)",
+            result.Sources["Demo.AppStrings.Ja.g.cs"],
+            StringComparison.Ordinal
+        );
     }
 
     /// <summary>
@@ -2340,6 +2473,14 @@ public sealed class MessagesGeneratorTests
     }
 
     // One error of the id, whose message holds the part that names its condition, and no file written.
+    // The one diagnostic starts in the file at the offset, on its first line.
+    private static void AssertAt(Result result, string file, int offset)
+    {
+        FileLinePositionSpan span = Assert.Single(result.GeneratorDiagnostics).Location.GetLineSpan();
+        Assert.Equal(file, Path.GetFileName(span.Path));
+        Assert.Equal(new LinePosition(0, offset), span.StartLinePosition);
+    }
+
     private static void AssertError(string id, string part, Result result)
     {
         Diagnostic error = Assert.Single(result.GeneratorDiagnostics);
