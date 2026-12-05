@@ -98,8 +98,8 @@ public sealed class HeadlessApp : IAsyncDisposable
 
         ScopeTracker.IsEnabled = true;
 
-        // A root function that throws, or returns a node it may not, leaves the process as it found it: the tracker as it was, and
-        // nothing of the app held.
+        // A root wrapper or a first frame that throws leaves the process as it found it: the tracker as it was, and nothing of the
+        // app held. A root function that throws, or returns a node it may not, is reported and shows the error node instead.
         try
         {
             // The size is the options' logical size, given as it is: no rounding. The wrapper is the options' alone: the one an app's

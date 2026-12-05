@@ -839,8 +839,8 @@ public sealed class WindowCoreTests(UiThreadFixture ui)
         });
 
     /// <summary>
-    /// A wrapper that returns a node of another tree, or one with a parent, makes Mount throw as a root function that returns one
-    /// does.
+    /// A wrapper that returns a node of another tree, or one with a parent, makes Mount throw; a root function that returns one is
+    /// reported and shows the error node instead (design §2.2.2).
     /// </summary>
     /// <remarks>
     /// Preconditions:

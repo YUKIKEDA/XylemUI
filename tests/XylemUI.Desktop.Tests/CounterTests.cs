@@ -560,32 +560,42 @@ public sealed class CounterTests(UiThreadFixture ui)
         });
 
     /// <summary>
-    /// A root function that throws leaves <see cref="UiDispatcher.Current"/> as it was before <c>XylemApp.Run</c>.
+    /// A run that throws after its host is made leaves <see cref="UiDispatcher.Current"/> as it was before <c>XylemApp.Run</c>.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - The UI thread of the headless session, which set <see cref="UiDispatcher.Current"/> to its dispatcher.
+    /// - The UI thread of the headless session, which set <see cref="UiDispatcher.Current"/> to its dispatcher. The window's
+    ///   options have a width of 0, which the run refuses after the host has set its own dispatcher. (A root function that throws
+    ///   no longer fails the run: it is reported and shows the error node, design §2.2.2.)
     ///
     /// Steps:
-    /// - Read <see cref="UiDispatcher.Current"/>; run the app with a root function that throws a <see cref="FormatException"/>;
-    ///   read it again.
+    /// - Read <see cref="UiDispatcher.Current"/>; run the app with those options; read it again.
     ///
     /// Expected:
-    /// - The run throws that exception, and <see cref="UiDispatcher.Current"/> is the one read before.
+    /// - The run throws <see cref="ArgumentException"/> naming the options, and <see cref="UiDispatcher.Current"/> is the one read
+    ///   before. The root function never ran.
     /// </remarks>
     [Fact]
-    public void Run_RootFunctionThrows_GivesThePreviousDispatcherBack() =>
+    public void Run_ThrowsAfterTheHostIsMade_GivesThePreviousDispatcherBack() =>
         ui.Invoke(() =>
         {
             IUiDispatcher before = UiDispatcher.Current;
-            var thrown = new FormatException("Thrown from the root function on purpose.");
+            bool rootRan = false;
 
-            FormatException caught = Assert.Throws<FormatException>(() =>
-                XylemApp.Run(() => throw thrown, new WindowOptions("Run throw test", 100, 80))
+            ArgumentException caught = Assert.Throws<ArgumentException>(() =>
+                XylemApp.Run(
+                    () =>
+                    {
+                        rootRan = true;
+                        return Elements.Box();
+                    },
+                    new WindowOptions("Run throw test", 0, 80)
+                )
             );
 
-            Assert.Same(thrown, caught);
+            Assert.Equal("options", caught.ParamName);
             Assert.Same(before, UiDispatcher.Current);
+            Assert.False(rootRan);
         });
 
     /// <summary>
