@@ -131,7 +131,7 @@ Rejected:
   - `Owner` をいつも null にし、例外のスタックだけに任せる（Effect や部品の名前は、スタックより早く投げた所を指す。`ScopeTracker` が見せる名前と同じなので、どこで投げたかを例外の外から辿れる。問い E4）
   - `ImageBlock` の部品（読み込み中や失敗の時の要素）も組み立てとして囲む（部品は Effect の中で作るので、投げれば出どころ `Effect` で報告される。囲むと、同じ例外の行き先が 2 つになる。問い E9）
   - `Handler` に書いた null を「報告を捨てる」の意味にする（Flutter の `FlutterError.onError` は null で誤りを捨てる。null を書いて報告が黙って消えるのは、行 ER1 が直した「例外が誰にも知らされずに消える」の再来になる。捨てたいアプリは `_ => { }` を書けば、捨てることがコードの上に見える。問い E11）
-  - UI スレッドの外の例外（ほかのスレッド、`TaskScheduler.UnobservedTaskException`、`AppDomain.UnhandledException`）も、新しい行で `ErrorReporting` に渡す（Flutter は `PlatformDispatcher.onError` で非同期の誤りを集める。`AppDomain.UnhandledException` は受け取っても続けられず、`UnobservedTaskException` は GC の終了処理で上がるので時機が決まらず持ち主も分からない。続けられない例外を、続ける口に混ぜることになる。Avalonia の `Dispatcher.UnhandledException` も UI スレッドの外の例外は扱わない。問い E12）
+  - UI スレッドの外の例外（ほかのスレッド、`TaskScheduler.UnobservedTaskException`、`AppDomain.UnhandledException`）も、新しい行で `ErrorReporting` に渡す（Flutter は `PlatformDispatcher.onError` で非同期の誤りを集める。`AppDomain.UnhandledException` は受け取っても続けられず、`UnobservedTaskException` は GC の終了処理で上がるので時機が決まらず持ち主も分からない。続けられない例外を、続ける口に混ぜることになる。Avalonia 12.1.4 の口も、UI スレッドの `Dispatcher` の `Dispatcher.UnhandledException` である（`Dispatcher.Exceptions.cs` 24 行目）。問い E12）
 
 ---
 
