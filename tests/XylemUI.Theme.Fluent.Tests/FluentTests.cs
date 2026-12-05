@@ -48,13 +48,13 @@ public sealed class FluentTests
     /// - Standard, light: #ffffff #d1d1d1 #242424; hovered #f5f5f5 #c7c7c7 #242424; pressed #e0e0e0 #b3b3b3 #242424; disabled
     ///   #f0f0f0 #e0e0e0 #bdbdbd.
     /// - Standard, dark: #292929 #666666 #ffffff; #3d3d3d #757575 #ffffff; #1f1f1f #6b6b6b #ffffff; #141414 #424242 #5c5c5c.
-    /// - Standard, high contrast: window, window text, window text; highlight, highlight, highlight text (twice); window, gray text,
-    ///   gray text.
+    /// - Standard, high contrast: window, window text, window text; then Fluent's forced colors (useButtonStyles.styles.ts lines 83
+    ///   to 101 and 371 to 406): highlight text, highlight, highlight (hovered and pressed); button face, gray text, gray text.
     /// - Primary, light: the blue's steps 80, 70, and 40 (#006cc0, #005ea8, #00396b) under white text with a transparent border;
     ///   disabled #f0f0f0, transparent, #bdbdbd. Dark: steps 70, 80, and 40 (#005ea8, #006cc0, #00396b); disabled #141414,
     ///   transparent, #5c5c5c.
-    /// - Primary, high contrast: button face, window text, button text; highlight (hovered and pressed), window text, button text;
-    ///   window, window text, gray text.
+    /// - Primary, high contrast (lines 168 to 185): highlight, highlight text, highlight text; highlight text, highlight, highlight
+    ///   (hovered and pressed); button face, gray text, gray text.
     /// </remarks>
     /// <param name="variant">The variant of the OS's appearance.</param>
     /// <param name="appearance">The button's appearance.</param>
@@ -114,13 +114,13 @@ public sealed class FluentTests
                 hc.Window,
                 hc.WindowText,
                 hc.WindowText,
-                hc.Highlight,
-                hc.Highlight,
                 hc.HighlightText,
                 hc.Highlight,
                 hc.Highlight,
                 hc.HighlightText,
-                hc.Window,
+                hc.Highlight,
+                hc.Highlight,
+                hc.ButtonFace,
                 hc.GrayText,
                 hc.GrayText,
             ],
@@ -128,17 +128,17 @@ public sealed class FluentTests
             (ThemeVariant.Dark, ButtonAppearance.Primary) => Primary(0x005EA8, 0x006CC0, 0x00396B, 0x141414, 0x5C5C5C),
             _ =>
             [
+                hc.Highlight,
+                hc.HighlightText,
+                hc.HighlightText,
+                hc.HighlightText,
+                hc.Highlight,
+                hc.Highlight,
+                hc.HighlightText,
+                hc.Highlight,
+                hc.Highlight,
                 hc.ButtonFace,
-                hc.WindowText,
-                hc.ButtonText,
-                hc.Highlight,
-                hc.WindowText,
-                hc.ButtonText,
-                hc.Highlight,
-                hc.WindowText,
-                hc.ButtonText,
-                hc.Window,
-                hc.WindowText,
+                hc.GrayText,
                 hc.GrayText,
             ],
         };
@@ -236,7 +236,8 @@ public sealed class FluentTests
     }
 
     /// <summary>
-    /// The focus-visible state of each appearance takes Fluent's focus border, colorStrokeFocus2, in each variant.
+    /// The focus-visible state of each appearance takes Fluent's focus border and its inner ring of 1, both colorStrokeFocus2, in each
+    /// variant (useButtonStyles.styles.ts, createCustomFocusIndicatorStyle).
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -244,11 +245,12 @@ public sealed class FluentTests
     ///   primary button.
     ///
     /// Steps:
-    /// - Pump; read the border's paint of each button's focus-visible look, and whether the look sets anything else.
+    /// - Pump; read each button's focus-visible look.
     ///
     /// Expected:
     /// - Black (#000000) in light, white (#ffffff) in dark, and the OS's highlight color in high contrast, for both buttons; the
-    ///   look sets no background, color of text, opacity, or transform.
+    ///   look draws a ring of 1 (strokeWidthThin) in the same color inside the border and sets no background, color of text, opacity,
+    ///   or transform.
     /// </remarks>
     /// <param name="variant">The variant of the OS's appearance.</param>
     /// <returns>A task that completes when the test ends.</returns>
@@ -278,7 +280,7 @@ public sealed class FluentTests
             ThemeVariant.Dark => Color.FromRgb(0xFFFFFF),
             _ => DarkContrast.Highlight,
         };
-        PaintStyle? focusLook = new PaintStyle { BorderPaint = expected };
+        PaintStyle? focusLook = new PaintStyle { BorderPaint = expected, InnerRing = new InnerRing(expected, 1) };
         Assert.Equal(focusLook, Visual(app, standard).States!.Focus!.FocusVisible);
         Assert.Equal(focusLook, Visual(app, primary).States!.Focus!.FocusVisible);
     }
@@ -515,7 +517,7 @@ public sealed class FluentTests
     /// - A wrapped app, light.
     ///
     /// Steps:
-    /// - In the root function, make a box, then a button of it with <c>(ButtonAppearance)2</c>, then one with no handler; return a
+    /// - In the root function, make a box, then a button of it with <c>(ButtonAppearance)5</c>, then one with no handler; return a
     ///   column of the box.
     ///
     /// Expected:
@@ -534,7 +536,7 @@ public sealed class FluentTests
             {
                 Element content = Box();
                 ArgumentException outOfEnum = Assert.Throws<ArgumentOutOfRangeException>(() =>
-                    Fluent.Button(content, () => { }, (ButtonAppearance)2)
+                    Fluent.Button(content, () => { }, (ButtonAppearance)5)
                 );
                 ArgumentException noHandler = Assert.Throws<ArgumentNullException>(() => Fluent.Button(content, null!));
                 appearance = outOfEnum.ParamName;

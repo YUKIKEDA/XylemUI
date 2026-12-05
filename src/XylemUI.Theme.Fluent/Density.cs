@@ -11,7 +11,8 @@ public enum Density
     Standard,
 
     /// <summary>
-    /// Smaller spacing and parts. Row B1 sets its values; until then they are <see cref="Standard"/>'s.
+    /// Smaller spacing and parts. Its values are <see cref="Standard"/>'s: buttons keep their padding and size in it, as WinUI's
+    /// do (design §13.1, "Compact の値").
     /// </summary>
     Compact,
 }
