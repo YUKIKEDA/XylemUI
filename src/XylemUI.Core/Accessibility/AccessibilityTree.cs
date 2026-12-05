@@ -846,8 +846,15 @@ internal sealed class AccessibilityTree(UiTree tree)
             name ??= tree.Title;
         }
 
-        string? value = info?.Value ?? tree.AccessibilityValueOf(handle);
-        SemanticsRange? range = info?.Range;
+        // A slider's thumb gives its range here, read when the node is written (design §13.1, "The selection group", "Slider").
+        IAccessibilityRange? source = tree.AccessibilityRangeOf(handle);
+        if (source is not null)
+        {
+            name ??= source.Name;
+        }
+
+        string? value = info?.Value ?? source?.ValueText ?? tree.AccessibilityValueOf(handle);
+        SemanticsRange? range = info?.Range ?? source?.Range;
         AccessibilityStates states = StatesOf(handle, info);
         string? description = relations is null ? info?.Description : DescriptionOf(info, relations, states, node.Description);
         ref UiNode n = ref tree.Nodes.GetRef(handle);

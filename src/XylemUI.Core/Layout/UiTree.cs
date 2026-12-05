@@ -166,6 +166,10 @@ internal sealed partial class UiTree
     // read theirs, so they are kept apart from UiNode, as the scroll states.
     private readonly Dictionary<NodeHandle, Signal<bool>> _focusSignals = [];
     private readonly Dictionary<NodeHandle, IVirtualHost> _virtualHosts = [];
+
+    // The parts that watch their node's layout and disabled state (a slider, design §13.1): few nodes have one.
+    private readonly Dictionary<NodeHandle, INodeWatcher> _watchers = [];
+    private readonly List<INodeWatcher> _watchersToRun = [];
     private readonly Dictionary<NodeHandle, bool> _keepAlive = [];
     private readonly List<NodeHandle> _hostsToRun = [];
 
@@ -338,6 +342,34 @@ internal sealed partial class UiTree
         _a11y.Values[node] = value;
         MarkAccessibilitySelf(node);
     }
+
+    /// <summary>
+    /// Sets what gives a node's value in a range to assistive technology when no information gives one (a slider's thumb), or, with
+    /// <see langword="null"/>, takes it away; the tree reads it when it makes the node again.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="range">What gives the range, or <see langword="null"/>.</param>
+    internal void SetAccessibilityRange(NodeHandle node, IAccessibilityRange? range)
+    {
+        if (range is null)
+        {
+            _ = _a11y.Ranges.Remove(node);
+        }
+        else
+        {
+            _a11y.Ranges[node] = range;
+        }
+
+        MarkAccessibilitySelf(node);
+    }
+
+    /// <summary>
+    /// Returns what gives a node's value in a range (<see cref="SetAccessibilityRange"/>), or <see langword="null"/> for none.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <returns>What gives the range.</returns>
+    internal IAccessibilityRange? AccessibilityRangeOf(NodeHandle node) =>
+        _a11y.Ranges.Count > 0 && _a11y.Ranges.TryGetValue(node, out IAccessibilityRange? range) ? range : null;
 
     /// <summary>
     /// Returns a node's value from its signal (<see cref="SetAccessibilityValue"/>), or <see langword="null"/> for none.
@@ -725,7 +757,7 @@ internal sealed partial class UiTree
     /// </summary>
     internal void PublishScrollRanges()
     {
-        if (_scrollStates.Count == 0)
+        if (_scrollStates.Count == 0 && _watchers.Count == 0)
         {
             return;
         }
@@ -750,6 +782,12 @@ internal sealed partial class UiTree
             foreach (KeyValuePair<NodeHandle, IVirtualHost> pair in _virtualHosts)
             {
                 pair.Value.NotePosition();
+            }
+
+            // The watchers last: a transform one writes from its node's new box is a paint update of this frame (a slider's thumb).
+            foreach (KeyValuePair<NodeHandle, INodeWatcher> pair in _watchers)
+            {
+                pair.Value.AfterLayout();
             }
         }
         finally
@@ -935,6 +973,23 @@ internal sealed partial class UiTree
         else
         {
             _virtualHosts[node] = host;
+        }
+    }
+
+    /// <summary>
+    /// Makes a part the watcher of its node (<see cref="INodeWatcher"/>), or, with <see langword="null"/>, ends it.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="watcher">The watcher, or <see langword="null"/>.</param>
+    internal void SetNodeWatcher(NodeHandle node, INodeWatcher? watcher)
+    {
+        if (watcher is null)
+        {
+            _ = _watchers.Remove(node);
+        }
+        else
+        {
+            _watchers[node] = watcher;
         }
     }
 
@@ -2051,6 +2106,12 @@ internal sealed partial class UiTree
             Focus.LoseIfDisabled(node);
         }
 
+        // After the subtree's states are written: a watcher reads its own node's (a slider ends its drag, design §13.1).
+        if (_watchers.Count > 0)
+        {
+            NotifyDisabledChanged();
+        }
+
         // A node that keeps the focus while disabled takes no text then, and takes it again when enabled (TextInputClientOf).
         if (FocusableWhenDisabledNodes > 0)
         {
@@ -2962,6 +3023,16 @@ internal sealed partial class UiTree
             _ = _a11y.Values.Remove(node);
         }
 
+        if (_a11y.Ranges.Count > 0)
+        {
+            _ = _a11y.Ranges.Remove(node);
+        }
+
+        if (_watchers.Count > 0)
+        {
+            _ = _watchers.Remove(node);
+        }
+
         if (_a11y.Setters.Count > 0)
         {
             _ = _a11y.Setters.Remove(node);
@@ -3035,6 +3106,24 @@ internal sealed partial class UiTree
 
         _textStyles?.Forget(node, (Nodes.GetRef(node).TextStyleMarks & TextStyleMarks.Holds) != 0);
         Nodes.Free(node);
+    }
+
+    // Tells each watcher that a disabled state changed; the watchers are read into a list first, as one may end a drag that changes
+    // the tree.
+    private void NotifyDisabledChanged()
+    {
+        _watchersToRun.Clear();
+        foreach (KeyValuePair<NodeHandle, INodeWatcher> pair in _watchers)
+        {
+            _watchersToRun.Add(pair.Value);
+        }
+
+        foreach (INodeWatcher watcher in _watchersToRun)
+        {
+            watcher.DisabledChanged();
+        }
+
+        _watchersToRun.Clear();
     }
 
     // The disabled state of a node and its subtree: its own mark or its parent's state; parentChanged says whether the parent's
@@ -3124,6 +3213,9 @@ internal sealed partial class UiTree
 
         // The signals of the nodes' values (a text field's text).
         public Dictionary<NodeHandle, Signal<string>> Values { get; } = [];
+
+        // What gives the nodes' values in a range (a slider's thumbs).
+        public Dictionary<NodeHandle, IAccessibilityRange> Ranges { get; } = [];
 
         // The anchors of the popups, with the popup each opens.
         public Dictionary<NodeHandle, PopupBlock> Anchors { get; } = [];

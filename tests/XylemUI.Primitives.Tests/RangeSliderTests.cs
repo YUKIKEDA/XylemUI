@@ -1,0 +1,286 @@
+using System.Runtime.CompilerServices;
+using XylemUI.Testing;
+using XylemUI.Testing.XUnit;
+using static XylemUI.Elements;
+using static XylemUI.Primitives.Primitive;
+
+namespace XylemUI.Primitives.Tests;
+
+// The range slider (row B2a, design §13.1, "The selection group", "The range slider") in a headless window: the nearer thumb, the
+// thumbs that do not pass each other, the two that meet, Tab, what assistive technology reads, and the allocations of a drag. A
+// focusable box comes first; the track is 200 × 20 at (0, 20), each thumb 20 × 20, so that value v of 0 to 100 puts a thumb's center
+// at x 10 + 1.8 v.
+public sealed class RangeSliderTests
+{
+    /// <summary>
+    /// A press on the track moves the thumb nearer the point, by the middle of the two values.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A range slider at 20 to 80 with the step 1.
+    ///
+    /// Steps:
+    /// - Click at the value 30 (x 64), then at the value 70 (x 136).
+    ///
+    /// Expected:
+    /// - 30 to 80, then 30 to 70; two ends of a change.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task TrackPress_MovesTheNearerThumb()
+    {
+        var value = Signal.Create(new SliderRange(20, 80));
+        await using Scene scene = await Scene.StartAsync(value);
+
+        scene.App.Pointer.Click(64, 30);
+        SliderRange first = value.Peek();
+        _ = scene.App.PumpAndSettle();
+        scene.App.Pointer.Click(136, 30);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal((new SliderRange(30, 80), new SliderRange(30, 70)), (first, value.Peek()));
+        Assert.Equal(2, scene.Ends);
+    }
+
+    /// <summary>
+    /// The thumbs do not pass each other, by a drag or by a key, and can meet.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A range slider at 20 to 60 with the step 1.
+    ///
+    /// Steps:
+    /// - Drag the start thumb from its center (x 46) to x 190; then, on the focused end thumb, press Home; then focus the start thumb
+    ///   and press End after writing 20 to 60 again.
+    ///
+    /// Expected:
+    /// - 60 to 60; 20 to 20 (Home goes to the start's value); 60 to 60 (End goes to the end's value).
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Thumbs_DoNotPassEachOther()
+    {
+        var value = Signal.Create(new SliderRange(20, 60));
+        await using Scene scene = await Scene.StartAsync(value);
+
+        scene.App.Pointer.Move(46, 30);
+        scene.App.Pointer.Down();
+        scene.App.Pointer.Move(190, 30);
+        scene.App.Pointer.Up();
+        SliderRange dragged = value.Peek();
+        value.Set(new SliderRange(20, 60));
+        _ = scene.App.PumpAndSettle();
+        _ = scene.App.Focus(scene.End);
+        _ = scene.App.Keyboard.Press(Key.Home);
+        SliderRange home = value.Peek();
+        value.Set(new SliderRange(20, 60));
+        _ = scene.App.Focus(scene.Start);
+        _ = scene.App.Keyboard.Press(Key.End);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(new SliderRange(60, 60), dragged);
+        Assert.Equal(new SliderRange(20, 20), home);
+        Assert.Equal(new SliderRange(60, 60), value.Peek());
+    }
+
+    /// <summary>
+    /// A press where two thumbs meet moves the one the first move goes toward: the end toward the larger values, the start toward
+    /// the smaller; a press that does not move moves neither.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A range slider at 50 to 50 with the step 1 (both centers at x 100).
+    ///
+    /// Steps:
+    /// - Click at x 100; press there and move to x 136, release; write 50 to 50, press at x 100 and move to x 64, release.
+    ///
+    /// Expected:
+    /// - 50 to 50 and no end of a change; 50 to 70; 30 to 50; two ends of a change.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task MeetingThumbs_TheFirstMoveChooses()
+    {
+        var value = Signal.Create(new SliderRange(50, 50));
+        await using Scene scene = await Scene.StartAsync(value);
+
+        scene.App.Pointer.Click(100, 30);
+        _ = scene.App.PumpAndSettle();
+        int still = scene.Ends;
+        scene.App.Pointer.Move(100, 30);
+        scene.App.Pointer.Down();
+        scene.App.Pointer.Move(136, 30);
+        scene.App.Pointer.Up();
+        SliderRange up = value.Peek();
+        value.Set(new SliderRange(50, 50));
+        _ = scene.App.PumpAndSettle();
+        scene.App.Pointer.Move(100, 30);
+        scene.App.Pointer.Down();
+        scene.App.Pointer.Move(64, 30);
+        scene.App.Pointer.Up();
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(0, still);
+        Assert.Equal((new SliderRange(50, 70), new SliderRange(30, 50)), (up, value.Peek()));
+        Assert.Equal(2, scene.Ends);
+    }
+
+    /// <summary>
+    /// Tab stops at the start thumb, then at the end thumb.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A range slider after a focusable box.
+    ///
+    /// Steps:
+    /// - Focus the box; Tab; Tab.
+    ///
+    /// Expected:
+    /// - The start thumb, then the end thumb.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Tab_StopsAtEachThumb()
+    {
+        await using Scene scene = await Scene.StartAsync(Signal.Create(new SliderRange(20, 80)));
+        _ = scene.App.Focus(scene.Before);
+
+        _ = scene.App.Keyboard.Press(Key.Tab);
+        NodeHandle first = scene.App.Tree.Focus.Focused;
+        _ = scene.App.Keyboard.Press(Key.Tab);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal((scene.Start.Node, scene.End.Node), (first, scene.App.Tree.Focus.Focused));
+    }
+
+    /// <summary>
+    /// Each thumb is a slider to assistive technology, whose range the other thumb narrows; a thumb with no name of its own takes the
+    /// slider's.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A range slider at 20 to 80 with the step 1, the start named "Low", the end unnamed, the slider named "Price" by the app.
+    ///
+    /// Steps:
+    /// - Read both thumbs' nodes.
+    ///
+    /// Expected:
+    /// - Slider "Low" of 0 to 80 at 20; slider "Price" of 20 to 100 at 80.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Accessibility_NarrowsEachThumbsRange()
+    {
+        await using Scene scene = await Scene.StartAsync(Signal.Create(new SliderRange(20, 80)), startName: "Low", name: "Price");
+
+        AccessibilityNodeInfo start = scene.App.AccessibilityOf(scene.Start);
+        AccessibilityNodeInfo end = scene.App.AccessibilityOf(scene.End);
+
+        Assert.Equal((SemanticsRole.Slider, "Low", new SemanticsRange(0, 80, 20, 1, 10)), (start.Role, start.Name, start.Range));
+        Assert.Equal((SemanticsRole.Slider, "Price", new SemanticsRange(20, 100, 80, 1, 10)), (end.Role, end.Name, end.Range));
+    }
+
+    /// <summary>
+    /// A drag of either thumb allocates nothing in steady state.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A range slider at 20 to 80 with the step 1, warmed up.
+    ///
+    /// Steps:
+    /// - 1,000 times: press the track near one thumb or the other, move, release, settle.
+    ///
+    /// Expected:
+    /// - No allocation.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SteadyState_Drag_AllocatesNothing()
+    {
+        var value = Signal.Create(new SliderRange(20, 80));
+        await using Scene scene = await Scene.StartAsync(value);
+
+        void Step(int i)
+        {
+            int x = (i & 1) == 0 ? 30 + (Math.Abs(i) % 40) : 130 + (Math.Abs(i) % 40);
+            scene.App.Pointer.Move(x, 30);
+            scene.App.Pointer.Down();
+            scene.App.Pointer.Move(x + 5, 30);
+            _ = scene.App.PumpAndSettle();
+            scene.App.Pointer.Up();
+            _ = scene.App.PumpAndSettle();
+        }
+
+        for (int i = 0; i < 200; i++)
+        {
+            Step(i);
+        }
+
+        _ = PerformanceAssert.DoesNotAllocate(1_000, Step);
+    }
+
+    // A focusable 20 × 20 box and, below it, a range slider at (0, 20), settled, with a count of its ends of a change.
+    private sealed class Scene : IAsyncDisposable
+    {
+        private readonly StrongBox<int> _ends;
+
+        private Scene(HeadlessApp app, Element before, Element start, Element end, StrongBox<int> ends) =>
+            (App, Before, Start, End, _ends) = (app, before, start, end, ends);
+
+        public HeadlessApp App { get; }
+
+        public Element Before { get; }
+
+        public Element Start { get; }
+
+        public Element End { get; }
+
+        public int Ends => _ends.Value;
+
+        public static async Task<Scene> StartAsync(Signal<SliderRange> value, string? startName = null, string? name = null)
+        {
+            Element before = default;
+            Element start = default;
+            Element end = default;
+            var counter = new StrongBox<int>();
+            HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            {
+                before = Box().Width(20).Height(20).Focusable();
+                Element slider = Slider(
+                    value,
+                    new SliderOptions
+                    {
+                        Step = 1,
+                        StartName = startName,
+                        ChangeEnd = () => counter.Value++,
+                        Track = () => Box().Width(200).Height(20),
+                        Thumb = thumb =>
+                        {
+                            Element made = Box().Width(20).Height(20);
+                            if (thumb == SliderThumb.Start)
+                            {
+                                start = made;
+                            }
+                            else
+                            {
+                                end = made;
+                            }
+
+                            return made;
+                        },
+                    }
+                );
+                if (name is not null)
+                {
+                    _ = slider.Accessible(new AccessibilityInfo { Name = name });
+                }
+
+                return Column(before, Row(slider));
+            });
+            _ = app.PumpAndSettle();
+            return new Scene(app, before, start, end, counter);
+        }
+
+        public ValueTask DisposeAsync() => App.DisposeAsync();
+    }
+}
