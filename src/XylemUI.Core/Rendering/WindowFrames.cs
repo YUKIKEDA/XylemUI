@@ -41,6 +41,12 @@ internal sealed partial class WindowFrames
     private DisplayList _building;
     private int _noHitDepth;
 
+    // The nodes whose inner ring is drawn after their children, innermost last, with their boxes: kept here, not in locals of
+    // DrawNode, so that its children's draws hold no more locals than before the ring (design §13.1, "focus-visible"; a held local
+    // made each node's draw slower, docs/benchmarks/b1-fluent.md).
+    private (NodeHandle Node, Rect Box)[] _rings = new (NodeHandle, Rect)[8];
+    private int _ringCount;
+
     // The lists drawn in a frame, the window's first and the popups' back to front (design §7.3, "Display lists").
     private DisplayList[] _drawn = new DisplayList[4];
     private float _scale = 1;
@@ -452,6 +458,7 @@ internal sealed partial class WindowFrames
         {
             _building = _list;
             _noHitDepth = 0;
+            _ringCount = 0;
         }
 
         list.ResolveGlyphs(_atlas);
@@ -730,6 +737,17 @@ internal sealed partial class WindowFrames
             clips = PushChildScopes(handle, box);
         }
 
+        // What follows the children in one value: the clips to pop, whether a state's ring is drawn over them, and the mark of a
+        // subtree that takes no pointer. A state's ring goes over the children, outside their clip and inside the node's own
+        // scopes, so that a part that fills the node, as a split button's parts fill it, does not hide the ring of its focus
+        // (design §13.1, "The two remaining parts of focus-visible"); a node in no state has none.
+        int rest = (clips << 2) | (marked ? 1 : 0);
+        if (!hitsOnly && visual?.States is not null && container.Pseudo != PseudoState.None)
+        {
+            PushRing(handle, box);
+            rest |= 2;
+        }
+
         // A virtualized list draws the rows in its viewport alone: the rows of the cache extent and the rows it keeps are laid out or
         // held, and neither drawn nor hit (design §3.4).
         IVirtualHost? list = !child.IsNone && container.Layout.Style.Algorithm is LayoutAlgorithm.Virtual ? _tree.VirtualHostOf(handle) : null;
@@ -743,17 +761,15 @@ internal sealed partial class WindowFrames
             child = _tree.Nodes.GetRef(child).NextSibling;
         }
 
-        for (; clips > 0; clips--)
+        for (int pop = rest >> 2; pop > 0; pop--)
         {
             _building.Pop();
         }
 
-        // A state's ring goes over the children, outside their clip and inside the node's own scopes, so that a part that fills the
-        // node, as a split button's parts fill it, does not hide the ring of its focus (design §13.1, "The two remaining parts of
-        // focus-visible").
-        if (!hitsOnly && visual?.States is not null)
+        if ((rest & 2) != 0)
         {
-            DrawInnerRing(handle, box);
+            (NodeHandle ringed, Rect ringBox) = _rings[--_ringCount];
+            DrawInnerRing(ringed, ringBox);
         }
 
         for (; pushed > 0; pushed--)
@@ -761,10 +777,21 @@ internal sealed partial class WindowFrames
             _building.Pop();
         }
 
-        if (marked)
+        if ((rest & 1) != 0)
         {
             _noHitDepth--;
         }
+    }
+
+    // Keeps a node whose ring is drawn after its children (DrawNode).
+    private void PushRing(NodeHandle handle, Rect box)
+    {
+        if (_ringCount == _rings.Length)
+        {
+            Array.Resize(ref _rings, _rings.Length * 2);
+        }
+
+        _rings[_ringCount++] = (handle, box);
     }
 
     // The scopes of a node's children when its overflow is not visible (design §3.4.1, "The scroll container"): a clip to the
@@ -1002,11 +1029,6 @@ internal sealed partial class WindowFrames
         ref UiNode node = ref _tree.Nodes.GetRef(handle);
         PseudoState state = node.Pseudo;
         PseudoStyles styles = node.Visual!.States!;
-        if (state == PseudoState.None)
-        {
-            return;
-        }
-
         InnerRing? ring = null;
         Ring(state, PseudoState.Checked, styles.Rare?.Checked, ref ring);
         Ring(state, PseudoState.Hovered, styles.Hovered, ref ring);
