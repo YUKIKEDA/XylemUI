@@ -72,6 +72,20 @@ internal sealed class Bundle(LocaleTag locale, ArbFile file, Location localeLoca
     /// Gets the messages the file translates: each key and the parts of its text.
     /// </summary>
     public Dictionary<string, List<MessagePart>> Translations { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Gets the formats the file's metadata gives placeholders, by <see cref="FormatKey"/>: the locale's class writes those values
+    /// with them.
+    /// </summary>
+    public Dictionary<string, MessageFormat> Formats { get; } = new(StringComparer.Ordinal);
+
+    /// <summary>
+    /// Returns the key of a placeholder of a message in <see cref="Formats"/>.
+    /// </summary>
+    /// <param name="message">The message's key.</param>
+    /// <param name="placeholder">The placeholder's name.</param>
+    /// <returns>The key.</returns>
+    public static string FormatKey(string message, string placeholder) => message + "\n" + placeholder;
 }
 
 /// <summary>
@@ -125,7 +139,8 @@ internal enum PlaceholderUse
 /// </summary>
 /// <param name="Name">The placeholder's name.</param>
 /// <param name="Type">Its type.</param>
-internal sealed record MessageParameter(string Name, MessageType Type);
+/// <param name="Format">The template's format of its value; <see langword="null"/> for a string.</param>
+internal sealed record MessageParameter(string Name, MessageType Type, MessageFormat? Format);
 
 /// <summary>
 /// A type of a placeholder (design §4.11, "差し込みの型"): what an ARB's <c>type</c> names, and the C# type of the parameter.
