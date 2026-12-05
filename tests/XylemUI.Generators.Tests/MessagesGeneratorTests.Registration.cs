@@ -166,6 +166,47 @@ public sealed partial class MessagesGeneratorTests
     }
 
     /// <summary>
+    /// The app's search keeps the steps of the running app's: a region that names its script is no locale of its script, and a locale
+    /// of a script is no locale of its language, whatever order the library gives them in.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The library Demo.Lib with LibStrings of en (the template), sr_Latn (in aa_sr_Latn.arb, so that it comes first), sr, zh, and
+    ///   zh_Hant_MO.
+    ///
+    /// Steps:
+    /// - Run the generator on an app with <c>[assembly: MessageLocales("zh-HK", "sr-RS", "zh-MO")]</c>.
+    ///
+    /// Expected:
+    /// - No diagnostic. zh-HK (likely zh-Hant-HK) takes zh, not zh-Hant-MO; sr-RS (likely sr-Cyrl-RS) takes sr, not sr-Latn; zh-MO
+    ///   takes zh-Hant-MO.
+    /// </remarks>
+    [Fact]
+    public void App_SearchesByTheSteps()
+    {
+        Result library = Library(
+            ("lib_en.arb", Text("en", "Library")),
+            ("aa_sr_Latn.arb", Text("sr_Latn", "Biblioteka")),
+            ("lib_sr.arb", Text("sr", "Библиотека")),
+            ("lib_zh.arb", Text("zh", "库")),
+            ("lib_zh_Hant_MO.arb", Text("zh_Hant_MO", "庫"))
+        );
+
+        Result app = App("[assembly: XylemUI.MessageLocales(\"zh-HK\", \"sr-RS\", \"zh-MO\")]", [], library);
+
+        Assert.Empty(app.GeneratorDiagnostics);
+        Assert.Empty(app.CompilerErrors);
+        Assert.Equal(
+            [
+                "global::XylemUI.Generated.Demo_LibMessageBundles.Lib_LibStrings_Zh();",
+                "global::XylemUI.Generated.Demo_LibMessageBundles.Lib_LibStrings_Sr();",
+                "global::XylemUI.Generated.Demo_LibMessageBundles.Lib_LibStrings_ZhHantMO();",
+            ],
+            Added(app)
+        );
+    }
+
+    /// <summary>
     /// An app with no dictionary of its own adds the locales its <c>[assembly: MessageLocales]</c> declares; with neither, it gets no
     /// file.
     /// </summary>
@@ -349,12 +390,13 @@ public sealed partial class MessagesGeneratorTests
     /// - The library Demo.Lib with LibStrings of en (the template), ja, and en_GB; translations Demo.Tr with ja and en_Latn_GB.
     ///
     /// Steps:
-    /// - Run the generator on an app that references both and declares ja and en-GB; then on an app that references the library and
+    /// - Run the generator on an app that references both, the translations first, and declares ja and en-GB; then on an app that references the library and
     ///   translates LibStrings to ja itself.
     ///
     /// Expected:
     /// - Two errors XYLEM030, which name Demo.Lib and Demo.Tr and LibStrings: en-Latn-GB with "en-GB and en-Latn-GB, with their
-    ///   likely script", and ja. The library's ja and en-GB are added. Then one XYLEM030 that names Demo.App and Demo.Lib; the app adds
+    ///   likely script", and ja. The library's ja and en-GB are added: the assemblies are read in the order of their names, not of
+    ///   the references. Then one XYLEM030 that names Demo.App and Demo.Lib; the app adds
     ///   its own ja and not the library's.
     /// </remarks>
     [Fact]
@@ -374,7 +416,7 @@ public sealed partial class MessagesGeneratorTests
         const string Own =
             "[assembly: XylemUI.MessageTranslations(typeof(Lib.LibStrings), Directory = \"l10n\", TemplateDirectory = \"../Lib/l10n\")]";
 
-        Result both = App("[assembly: XylemUI.MessageLocales(\"ja\", \"en-GB\")]", [], library, translations);
+        Result both = App("[assembly: XylemUI.MessageLocales(\"ja\", \"en-GB\")]", [], translations, library);
         Result own = App(Own, [("../../Lib/l10n/lib_en.arb", Text("en", "Library")), ("tr_ja.arb", Text("ja", "書庫"))], library);
 
         string[] found = [.. both.GeneratorDiagnostics.Select(static d => d.Id + " " + d.GetMessage()).Order(StringComparer.Ordinal)];

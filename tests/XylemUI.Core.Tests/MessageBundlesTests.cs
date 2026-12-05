@@ -15,25 +15,29 @@ public sealed class MessageBundlesTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A dictionary of the template en, with zh-TW, zh-Hant, and zh added after zh, and ja.
+    /// - A dictionary of the template en with zh-Hant-MO (a region that names its script), zh-Hant, zh, zh-TW, and ja added in that
+    ///   order: a locale of a later step comes before one of an earlier step.
     ///
     /// Steps:
-    /// - Find the locales of zh-TW, zh-Hant-TW, zh-HK, zh-Hant, zh-CN, zh, ja-JP, and de.
+    /// - Find the locales of zh-TW, zh-Hant-TW, zh-MO, zh-HK, zh-Hant, zh-CN, zh, ja-JP, and de.
     ///
     /// Expected:
-    /// - zh-TW and zh-Hant-TW: zh-TW (the same with the likely script Hant). zh-HK (likely zh-Hant-HK) and zh-Hant: zh-Hant. zh-CN
-    ///   (likely zh-Hans-CN) and zh: zh. ja-JP: ja. de: none.
+    /// - zh-TW and zh-Hant-TW: zh-TW (the same with the likely script Hant). zh-MO: zh-Hant-MO. zh-HK (likely zh-Hant-HK) and
+    ///   zh-Hant: zh-Hant, not zh-Hant-MO, which is of a region. zh-CN (likely zh-Hans-CN) and zh: zh, not zh-Hant, whose script
+    ///   differs. ja-JP: ja. de: none.
     /// </remarks>
     [Fact]
     public void Find_TakesTheRegionThenTheScriptThenTheLanguage()
     {
+        MessageBundles.Add(new Probe<Steps>("zh-Hant-MO"));
+        MessageBundles.Add(new Probe<Steps>("zh-Hant"));
         MessageBundles.Add(new Probe<Steps>("zh"));
         MessageBundles.Add(new Probe<Steps>("zh-TW"));
-        MessageBundles.Add(new Probe<Steps>("zh-Hant"));
         MessageBundles.Add(new Probe<Steps>("ja"));
 
         Assert.Equal("zh-TW", Found<Steps>("zh-TW"));
         Assert.Equal("zh-TW", Found<Steps>("zh-Hant-TW"));
+        Assert.Equal("zh-Hant-MO", Found<Steps>("zh-MO"));
         Assert.Equal("zh-Hant", Found<Steps>("zh-HK"));
         Assert.Equal("zh-Hant", Found<Steps>("zh-Hant"));
         Assert.Equal("zh", Found<Steps>("zh-CN"));
