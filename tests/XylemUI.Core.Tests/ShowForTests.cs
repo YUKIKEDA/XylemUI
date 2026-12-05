@@ -491,12 +491,14 @@ public sealed class ShowForTests(UiThreadFixture ui)
             var when = new CountingSignal<bool>(Signal.Create(true));
             var shared = Signal.Create(0);
             int renders = 0;
-            scene.Mount(() => Column(Show(when, () =>
-                    {
-                        renders++;
-                        _ = shared.Get();
-                        return Box();
-                    })));
+            Element Shown()
+            {
+                renders++;
+                _ = shared.Get();
+                return Box();
+            }
+
+            scene.Mount(() => Column(Show(when, Shown)));
             int reads = when.Reads;
 
             shared.Set(1);
