@@ -190,8 +190,8 @@ public static class Elements
                 {
                     Invalidation.Invalidate(tree, node, ChangeKind.Color);
 
-                    // A change of the look alone may add, take away, or change a link (its URI, the ranges it covers), which the
-                    // text's link nodes show: the accessibility tree makes the text's node again (design §4.8, "a11y").
+                    // A change of the look alone may change a link's URI, which the text's link node gives as its URL: the
+                    // accessibility tree makes the text's node again (design §4.8, "a11y").
                     if (hadLinks || leaf.Ranges?.HasLinks == true)
                     {
                         tree.MarkAccessibilitySelf(node);
