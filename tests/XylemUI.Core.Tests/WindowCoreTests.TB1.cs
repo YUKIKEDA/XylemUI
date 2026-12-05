@@ -213,7 +213,7 @@ public sealed partial class WindowCoreTests
                     .Popup(open, static () => Box().Width(60).Height(20))
                     .Popup(
                         modal,
-                        static () => Box(Box().Width(40).Height(20).BlocksPointer()),
+                        static () => Box(Box().Width(40).Height(20).BlocksPointer()).Width(40).Height(20),
                         new PopupOptions { IsModal = true, Placement = PopupPlacement.Fill }
                     );
                 core.Tree.SetStyle(anchor.Node, Placed(0, 0, 0, 0));
@@ -436,6 +436,54 @@ public sealed partial class WindowCoreTests
         });
 
     /// <summary>
+    /// The window's value is written even when the input's part of the change throws (design §6.0.2, "状態の値"; PR #1066's review,
+    /// finding O8): the inactive window closes its popups that are not modal (design §7.3, "Closing"), and a cleanup of a popup's
+    /// part can throw; <see cref="WindowControls.IsActive"/> still follows the window.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A core on an active window, mounted with an anchor whose popup is open: its part registers a cleanup that throws.
+    ///
+    /// Steps:
+    /// - <c>SetActive(false)</c>.
+    ///
+    /// Expected:
+    /// - The cleanup's exception comes out of the call, the popup closed, and the controls' value is inactive.
+    /// </remarks>
+    [Fact]
+    public void SetActive_WhenTheInputThrows_StillWritesTheControls() =>
+        ui.Invoke(() =>
+        {
+            using var atlas = new GlyphAtlas(new NoGlyphs());
+            (WindowCore core, FakeWindow window) = ConnectedWindow(atlas);
+            Signal<bool>? open = null;
+            MountBar(core, 1, () =>
+            {
+                open = Signal.Create(false);
+                Element anchor = Box()
+                    .Popup(open, static () =>
+                    {
+                        Scope.OnCleanup(static () => throw new InvalidOperationException("cleanup"));
+                        return Box().Width(60).Height(20);
+                    });
+                core.Tree.SetStyle(anchor.Node, Placed(0, 0, 0, 0));
+                return anchor;
+            });
+            core.SetActive(true);
+            open!.Set(true);
+            RunFrames(window);
+            Assert.Single(core.Tree.Popups.Opened);
+
+            Exception? thrown = Record.Exception(() => core.SetActive(false));
+
+            Assert.NotNull(thrown);
+            Assert.Contains("cleanup", thrown.ToString(), StringComparison.Ordinal);
+            Assert.Empty(core.Tree.Popups.Opened);
+            Assert.False(core.Controls.IsActive.Get());
+            core.DisposeRoot();
+        });
+
+    /// <summary>
     /// The controls' operations go to the window while the root lives, and do nothing after the window closed (design §6.0.2,
     /// "操作"): Close is the window's close request.
     /// </summary>
@@ -504,6 +552,186 @@ public sealed partial class WindowCoreTests
 
             Assert.All(thrown, exception => Assert.IsType<InvalidOperationException>(exception));
             Assert.Empty(window.Requests);
+            core.DisposeRoot();
+        });
+
+    /// <summary>
+    /// A modal dialog's surface stops the point even where it has no region of its own: only the backdrop outside the content's box
+    /// passes to the window's title bar (design §6.0.2, "モーダルのポップアップ", decided in PR #1066's review, finding O3). A modal
+    /// popup that fills the window has a frame that takes no pointer, so a press on such a surface hits the popup's root, as one
+    /// on the backdrop does.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The bar, with an anchor that opens a modal popup that fills the window; its content is a surface of 80 x 40 at the top
+    ///   left, with no handler and no <c>BlocksPointer</c>, over the bar's left four boxes.
+    ///
+    /// Steps:
+    /// - Open the popup and run the frames; hit test the popup's list at (5, 10), and ask the core at (5, 10), (65, 15), (125, 15),
+    ///   and (145, 15).
+    ///
+    /// Expected:
+    /// - The list hits the popup's root at (5, 10). The core answers the client area at (5, 10) and (65, 15), on the surface over
+    ///   boxes of the bar that answer Drag with no popup; on the backdrop, Drag at (125, 15) and Close at (145, 15).
+    /// </remarks>
+    [Fact]
+    public void HitTestWindowControl_ModalSurfaceWithNoRegion_StopsThePoint_AndOnlyTheBackdropPasses() =>
+        ui.Invoke(() =>
+        {
+            using var atlas = new GlyphAtlas(new NoGlyphs());
+            (WindowCore core, FakeWindow window) = ConnectedWindow(atlas);
+            Signal<bool>? modal = null;
+            MountBar(core, 1, () =>
+            {
+                modal = Signal.Create(false);
+                Element anchor = Box()
+                    .Popup(modal, static () => Box().Width(80).Height(40), new PopupOptions { IsModal = true, Placement = PopupPlacement.Fill });
+                core.Tree.SetStyle(anchor.Node, Placed(0, 0, 0, 0));
+                return anchor;
+            });
+
+            modal!.Set(true);
+            RunFrames(window);
+            PopupHandle popup = Assert.Single(core.Tree.Popups.Opened);
+
+            Assert.Equal(popup.Root, popup.List.HitTest(5, 10));
+            Assert.Null(core.HitTestWindowControl(5, 10));
+            Assert.Null(core.HitTestWindowControl(65, 15));
+            Assert.Equal(WindowControlArea.Drag, core.HitTestWindowControl(125, 15));
+            Assert.Equal(WindowControlArea.Close, core.HitTestWindowControl(145, 15));
+            core.DisposeRoot();
+        });
+
+    /// <summary>
+    /// A mark in a popup answers (design §6.0.2, "モーダルのポップアップ": the popups' lists first, then the walk), and a hit test
+    /// that comes while a popup's list is built answers the client area and is counted, as one during the window's list does
+    /// (design §6.0.2, "どの表示リストか").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The bar, with an anchor at (0, 0) that opens a popup that is not modal: a box of 60 x 20 marked Close, whose draw
+    ///   function asks the core at (5, 10) and records the answer.
+    ///
+    /// Steps:
+    /// - Open the popup and run the frames; read the answers recorded; ask at (5, 10) after the frames.
+    ///
+    /// Expected:
+    /// - Inside the draw: only the client area, and the count grew by the number of answers. After: the popup's list holds the
+    ///   point, and the core answers Close, the popup's mark, where the bar under it answers Drag.
+    /// </remarks>
+    [Fact]
+    public void HitTestWindowControl_MarkInAPopup_Answers_AndWhileThePopupsListIsBuilt_IsTheClientArea() =>
+        ui.Invoke(() =>
+        {
+            using var atlas = new GlyphAtlas(new NoGlyphs());
+            (WindowCore core, FakeWindow window) = ConnectedWindow(atlas);
+            Signal<bool>? open = null;
+            var inside = new List<WindowControlArea?>();
+            MountBar(core, 1, () =>
+            {
+                open = Signal.Create(false);
+                Element anchor = Box()
+                    .Popup(open, () =>
+                        Box()
+                            .Width(60)
+                            .Height(20)
+                            .WindowControlArea(WindowControlArea.Close)
+                            .Draw((_, _) => inside.Add(core.HitTestWindowControl(5, 10)))
+                    );
+                core.Tree.SetStyle(anchor.Node, Placed(0, 0, 0, 0));
+                return anchor;
+            });
+            int before = core.Input.WindowControlHitsWhileBuilding;
+
+            open!.Set(true);
+            RunFrames(window);
+            PopupHandle popup = Assert.Single(core.Tree.Popups.Opened);
+
+            Assert.NotEmpty(inside);
+            Assert.All(inside, answer => Assert.Null(answer));
+            Assert.Equal(before + inside.Count, core.Input.WindowControlHitsWhileBuilding);
+            Assert.False(popup.List.HitTest(5, 10).IsNone);
+            Assert.Equal(WindowControlArea.Close, core.HitTestWindowControl(5, 10));
+            core.DisposeRoot();
+        });
+
+    /// <summary>
+    /// A node that the last display list hit but that was removed after it answers the client area, and so does a point before the
+    /// first frame, when there is no list (design §6.0.2, "どの表示リストか").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A connected core with nothing mounted; then the bar, with a box of 20 x 20 at (170, 50) marked Close.
+    ///
+    /// Steps:
+    /// - Ask at (5, 15) before mounting. Mount, ask at (175, 55); take the box out of the tree with no frame after it, and ask at
+    ///   (175, 55) again.
+    ///
+    /// Expected:
+    /// - The client area before the first frame; Close; then the client area, though the list still hits the removed box's handle.
+    /// </remarks>
+    [Fact]
+    public void HitTestWindowControl_BeforeTheFirstFrame_AndOnANodeRemovedAfterTheList_IsTheClientArea() =>
+        ui.Invoke(() =>
+        {
+            using var atlas = new GlyphAtlas(new NoGlyphs());
+            (WindowCore core, _) = ConnectedWindow(atlas);
+            WindowControlArea? beforeFirst = core.HitTestWindowControl(5, 15);
+            Element close = default;
+            MountBar(core, 1, () =>
+            {
+                close = Box().WindowControlArea(WindowControlArea.Close);
+                core.Tree.SetStyle(close.Node, Placed(170, 50, 20, 20));
+                return close;
+            });
+            WindowControlArea? mounted = core.HitTestWindowControl(175, 55);
+
+            core.Tree.Remove(close.Node);
+
+            Assert.Null(beforeFirst);
+            Assert.Equal(WindowControlArea.Close, mounted);
+            Assert.Equal(close.Node, core.Frames.List.HitTest(175, 55));
+            Assert.False(core.Tree.Nodes.IsAlive(close.Node));
+            Assert.Null(core.HitTestWindowControl(175, 55));
+            core.DisposeRoot();
+        });
+
+    /// <summary>
+    /// A press handler in the capture phase takes a press, as one in the bubble phase does (design §6.0.2, "操作できるノード"): the
+    /// point is the client area.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A mounted core: a row of 200 x 30 marked Drag, with a box of 20 x 30 that has a press handler in the capture phase, and a
+    ///   box of 20 x 30 with none.
+    ///
+    /// Steps:
+    /// - Ask at (5, 15) and (25, 15).
+    ///
+    /// Expected:
+    /// - The client area, then Drag.
+    /// </remarks>
+    [Fact]
+    public void HitTestWindowControl_CapturePhasePressHandler_TakesThePress() =>
+        ui.Invoke(() =>
+        {
+            using var atlas = new GlyphAtlas(new NoGlyphs());
+            (WindowCore core, _) = ConnectedWindow(atlas);
+            core.Mount(
+                static () =>
+                    Row(Box().Width(20).On(PointerEventKind.Down, EventPhase.Capture, static (in PointerEvent _) => { }), Box().Width(20))
+                        .Width(200)
+                        .Height(BarHeight)
+                        .WindowControlArea(WindowControlArea.Drag),
+                null,
+                default,
+                "TB1",
+                new Size(200, 100),
+                1
+            );
+
+            Assert.Null(core.HitTestWindowControl(5, 15));
+            Assert.Equal(WindowControlArea.Drag, core.HitTestWindowControl(25, 15));
             core.DisposeRoot();
         });
 

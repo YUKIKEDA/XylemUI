@@ -1541,10 +1541,21 @@ internal sealed partial class WindowInput
         return _tree.Nodes.IsAlive(hit) && IsSelfOrDescendant(hit, target) ? hit : target;
     }
 
-    // The front node of the popups' lists at the position, the front popup first (design §7.3, "Hit testing"); none when no popup's
-    // region holds it. A popup that leaves takes no pointer.
+    // The front node of the popups' lists at the position (design §7.3, "Hit testing"); none when no popup's region holds it.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private NodeHandle HitPopups(in PointerInput input)
+    {
+        // A window control's input passes a modal popup's backdrop to the window's title bar (design §6.0.2, decided in PR #1012's
+        // question 25 and PR #1066's review, finding O3).
+        return FrontPopupAt(input.X, input.Y, out NodeHandle hit) is { } popup && _nonClient && PassesModalBackdrop(popup, hit, input.X, input.Y)
+            ? default
+            : hit;
+    }
+
+    // The popup whose list holds the point, the front popup first, and the front node of its list there; null and none when no
+    // popup's region holds it. A popup that leaves takes no pointer, and one not yet drawn has no list. The pointer's hit test and
+    // the OS's (HitTestWindowControl) share it, so that both find the same popup.
+    private PopupHandle? FrontPopupAt(int x, int y, out NodeHandle hit)
     {
         IReadOnlyList<PopupHandle> open = _tree.Popups.Opened;
         for (int i = open.Count - 1; i >= 0; i--)
@@ -1555,16 +1566,15 @@ internal sealed partial class WindowInput
                 continue;
             }
 
-            NodeHandle hit = popup.List.HitTest(input.X, input.Y);
+            hit = popup.List.HitTest(x, y);
             if (!hit.IsNone)
             {
-                // A window control's input passes a modal popup's backdrop to the window's title bar (design §6.0.2, decided in PR
-                // #1012's question 25): the backdrop is the popup's root itself.
-                return _nonClient && popup.Options.IsModal && hit == popup.Root ? default : hit;
+                return popup;
             }
         }
 
-        return default;
+        hit = default;
+        return null;
     }
 
     // The nearest ancestor of a disabled node that is not disabled, apart from HitAt, which every move calls.

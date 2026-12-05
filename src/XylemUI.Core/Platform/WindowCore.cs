@@ -259,8 +259,16 @@ internal sealed class WindowCore : IDisposable
     /// <param name="active">Whether the window is active.</param>
     public void SetActive(bool active)
     {
-        Input.SetActive(active);
-        Controls.SetActive(active);
+        // The window's value is written even when the input's part throws (a FocusOut handler can): IsActive follows the OS, as
+        // the other state of the window does.
+        try
+        {
+            Input.SetActive(active);
+        }
+        finally
+        {
+            Controls.SetActive(active);
+        }
     }
 
     /// <summary>

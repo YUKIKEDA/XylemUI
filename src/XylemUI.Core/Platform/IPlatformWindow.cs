@@ -110,7 +110,8 @@ internal interface IPlatformWindow : IDisposable
 
     /// <summary>
     /// Asks the window to restore when it is maximized, and to maximize otherwise, and returns at once, as <see cref="Minimize"/>
-    /// does.
+    /// does. The window reads its state when it carries out the request, not when the request is made: two requests before the
+    /// window changes maximize and then restore (design §6.0.2, "操作").
     /// </summary>
     void ToggleMaximize();
 

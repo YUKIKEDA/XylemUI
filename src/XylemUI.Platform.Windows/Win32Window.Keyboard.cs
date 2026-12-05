@@ -61,6 +61,9 @@ public sealed unsafe partial class Win32Window
     /// </summary>
     internal Action<bool>? ActivationChanged { get; set; }
 
+    private Action? _raiseActivated;
+    private Action? _raiseDeactivated;
+
     /// <summary>
     /// Gets a value indicating whether the window is the active window of its thread (<c>GetActiveWindow</c>): for a host that
     /// starts to listen to <see cref="ActivationChanged"/> after the window was shown, whose first <c>WM_ACTIVATE</c> it missed.
@@ -375,8 +378,15 @@ public sealed unsafe partial class Win32Window
                 return true;
             case WmActivate:
                 // The low word is WA_INACTIVE, WA_ACTIVE, or WA_CLICKACTIVE. DefWindowProc still runs: it gives the window the
-                // keyboard's focus when it is not minimized.
-                ActivationChanged?.Invoke(((uint)(nuint)wParam & 0xFFFF) != WA_INACTIVE);
+                // keyboard's focus when it is not minimized. During a synchronous render the core is in a frame, and the notice
+                // writes signals (WindowControls.IsActive) and closes popups, so it waits for the render's end (design §6.0.2,
+                // "状態の値"). Each value has its own cached callback: an inactive and an active notice that both wait arrive in
+                // order, each with its value, and nothing is allocated.
+                SynchronousRenderGuard.RunOrDefer(
+                    ((uint)(nuint)wParam & 0xFFFF) != WA_INACTIVE
+                        ? _raiseActivated ??= () => ActivationChanged?.Invoke(true)
+                        : _raiseDeactivated ??= () => ActivationChanged?.Invoke(false)
+                );
                 return false;
             default:
                 return false;

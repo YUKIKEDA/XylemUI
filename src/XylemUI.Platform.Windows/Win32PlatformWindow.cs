@@ -51,6 +51,8 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
     /// <param name="titleBar">Who draws the title bar, which the window reports (<see cref="TitleBar"/>).</param>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or the renderer could not be
     /// made.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="titleBar"/> is neither <see cref="TitleBarKind.System"/> nor
+    /// <see cref="TitleBarKind.Custom"/>.</exception>
     [UiThreadOnly]
     public Win32PlatformWindow(
         WindowCore core,
@@ -67,6 +69,14 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
         ArgumentNullException.ThrowIfNull(core);
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(title);
+
+        // Checked here, before the native window exists, so nothing is made: the benchmark's scene and the tests make the window
+        // directly, not through Win32PlatformApp.OpenWindow, and a window must not report a title bar it does not draw.
+        if (titleBar is not (TitleBarKind.System or TitleBarKind.Custom))
+        {
+            throw new ArgumentOutOfRangeException(nameof(titleBar), titleBar, "The title bar is not one of the TitleBarKind values.");
+        }
+
         _core = core;
         _onDisposed = onDisposed;
         Title = title;

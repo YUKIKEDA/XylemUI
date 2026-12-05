@@ -16,6 +16,12 @@ namespace XylemUI.Platform.Windows;
 /// </remarks>
 public sealed unsafe partial class Win32Window : IDisposable
 {
+    /// <summary>
+    /// The message that carries <see cref="ToggleMaximize"/>'s request to the window itself, to be decided when the loop handles it
+    /// (<c>WM_APP + 1</c> is <see cref="WmAccessKitAction"/>).
+    /// </summary>
+    internal const uint WmToggleMaximize = WM.WM_APP + 2;
+
     private const string ClassName = "XylemUI.Window";
     private const uint WmClose = WM.WM_CLOSE;
     private const uint WmDestroy = WM.WM_DESTROY;
@@ -49,6 +55,7 @@ public sealed unsafe partial class Win32Window : IDisposable
     private Action? _raiseScaleChanged;
     private Action? _raiseMaximizedChanged;
     private bool _maximized;
+    private bool _maximizedPending;
     private HMONITOR _monitor;
 
     /// <summary>
@@ -290,14 +297,12 @@ public sealed unsafe partial class Win32Window : IDisposable
     /// Asks the window to close, as the close button does. The window is destroyed when the message loop handles the request.
     /// </summary>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    /// <exception cref="Win32Exception">The request could not be posted, as when the thread's message queue is full.</exception>
     [UiThreadOnly]
     public void RequestClose()
     {
         UiThread.VerifyAccess();
-        if (IsAlive)
-        {
-            _ = PostMessageW(_hwnd, WmClose, default, default);
-        }
+        Post(WmClose, 0);
     }
 
     /// <summary>
@@ -305,16 +310,20 @@ public sealed unsafe partial class Win32Window : IDisposable
     /// (design §6.0.2, decided in PR #1012's question 10). After the window is destroyed it does nothing.
     /// </summary>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    /// <exception cref="Win32Exception">The request could not be posted, as when the thread's message queue is full.</exception>
     [UiThreadOnly]
     internal void Minimize() => PostSysCommand(SC.SC_MINIMIZE);
 
     /// <summary>
-    /// Asks the window to restore when it is maximized (<c>SC_RESTORE</c>) and to maximize otherwise (<c>SC_MAXIMIZE</c>), as
-    /// <see cref="Minimize"/> does.
+    /// Asks the window to restore when it is maximized and to maximize otherwise, and returns at once, as <see cref="Minimize"/>
+    /// does. Which of the two is decided when the message loop handles the request, not when it is made (design §6.0.2, "操作"):
+    /// two requests before the loop runs maximize and then restore, as two clicks of the button do. A minimized window turns to the
+    /// other of the two states it was in before it was minimized. After the window is destroyed it does nothing.
     /// </summary>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    /// <exception cref="Win32Exception">The request could not be posted, as when the thread's message queue is full.</exception>
     [UiThreadOnly]
-    internal void ToggleMaximize() => PostSysCommand(IsMaximized ? SC.SC_RESTORE : SC.SC_MAXIMIZE);
+    internal void ToggleMaximize() => Post(WmToggleMaximize, 0);
 
     /// <summary>
     /// Destroys the window at once if it still exists.
@@ -331,17 +340,50 @@ public sealed unsafe partial class Win32Window : IDisposable
 
     // A command of the system menu, posted: a click's handler runs inside the input's dispatch, where ShowWindow would run the
     // synchronous resize path (design §6.0.2, "操作"). GPUI posts too (ShowWindowAsync, events.rs lines 1129 to 1137).
-    private void PostSysCommand(int command)
+    private void PostSysCommand(int command) => Post(WmSysCommand, (nuint)command);
+
+    // A failed post throws: the request of a click would else be lost with no sign (Win32Accessibility.OnAction checks it too).
+    private void Post(uint message, nuint wParam)
     {
         UiThread.VerifyAccess();
-        if (IsAlive)
+        if (IsAlive && PostMessageW(_hwnd, message, wParam, default) == BOOL.FALSE)
         {
-            _ = PostMessageW(_hwnd, WmSysCommand, (nuint)command, default);
+            throw new Win32Exception(Marshal.GetLastSystemError());
+        }
+    }
+
+    // WmToggleMaximize, handled: the state is read now, so that the requests posted before it have already run. The command goes
+    // through WM_SYSCOMMAND, as the system menu's does, in the window procedure and not inside the input's dispatch. A minimized
+    // window has no IsZoomed state; its placement keeps whether it returns maximized, and the toggle sets the other one.
+    private void ToggleMaximizeNow()
+    {
+        if (IsIconic(_hwnd) == BOOL.FALSE)
+        {
+            _ = SendMessageW(_hwnd, WmSysCommand, (nuint)(IsZoomed(_hwnd) != BOOL.FALSE ? SC.SC_RESTORE : SC.SC_MAXIMIZE), default);
+            return;
+        }
+
+        WINDOWPLACEMENT placement = default;
+        placement.length = (uint)sizeof(WINDOWPLACEMENT);
+        if (GetWindowPlacement(_hwnd, &placement) == BOOL.FALSE)
+        {
+            throw new Win32Exception(Marshal.GetLastSystemError());
+        }
+
+        bool wasMaximized = (placement.flags & WPF_RESTORETOMAXIMIZED) != 0;
+        placement.flags &= ~(uint)WPF_RESTORETOMAXIMIZED;
+        placement.showCmd = (uint)(wasMaximized ? SW.SW_SHOWNORMAL : SW.SW_SHOWMAXIMIZED);
+        if (SetWindowPlacement(_hwnd, &placement) == BOOL.FALSE)
+        {
+            throw new Win32Exception(Marshal.GetLastSystemError());
         }
     }
 
     // WM_SIZE's maximized and restored kinds (design §6.0.2, "状態の値"): the value goes to the core before the frame of the size
     // runs. During a synchronous render the core is in a frame, so the value waits for its end, with the size the render keeps.
+    // One notice waits, with the latest value: it is queued before the pending resize's render (RenderSynchronously queues that
+    // after this), so the render draws with the value of the last size, also when a later WM_SIZE changed it. The state is a
+    // value, not an event: an earlier value that a later one replaced is not told (WM_ACTIVATE's notices are events, each told).
     private void ReadMaximized(WPARAM wParam)
     {
         nuint kind = (nuint)wParam;
@@ -351,7 +393,17 @@ public sealed unsafe partial class Win32Window : IDisposable
         }
 
         _maximized = kind == SizeMaximized;
-        SynchronousRenderGuard.RunOrDefer(_raiseMaximizedChanged ??= () => MaximizedChanged?.Invoke(_maximized));
+        if (!_maximizedPending)
+        {
+            _maximizedPending = true;
+            SynchronousRenderGuard.RunOrDefer(_raiseMaximizedChanged ??= RaiseMaximizedChanged);
+        }
+    }
+
+    private void RaiseMaximizedChanged()
+    {
+        _maximizedPending = false;
+        MaximizedChanged?.Invoke(_maximized);
     }
 
     private void RenderSynchronously(WPARAM wParam, LPARAM lParam)
@@ -617,6 +669,9 @@ public sealed unsafe partial class Win32Window : IDisposable
         {
             case WmClose:
                 _ = DestroyWindow(hwnd);
+                return true;
+            case WmToggleMaximize:
+                ToggleMaximizeNow();
                 return true;
             case WmSize:
                 ResizeTouchpad(wParam, lParam);
