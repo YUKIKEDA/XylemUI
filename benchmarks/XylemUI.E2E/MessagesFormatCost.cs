@@ -47,17 +47,12 @@ internal static class MessagesFormatCost
     {
         BenchFormats? strings = null;
         ScopeHandle scope = Scope.Create(() =>
-            _ = Localization.Use24HourFormat.Provide(
-                Signal.Create(false),
-                () =>
-                    Localization.Provide(
-                        Signal.Create(CldrLocales.En),
-                        () =>
-                        {
-                            strings = BenchFormats.Use().Get();
-                            return default;
-                        }
-                    )
+            _ = Localization.Use24HourFormat.Provide(Signal.Create(false), () =>
+                Localization.Provide(Signal.Create(CldrLocales.En), () =>
+                {
+                    strings = BenchFormats.Use().Get();
+                    return default;
+                })
             )
         );
         Scope.Dispose(scope);
