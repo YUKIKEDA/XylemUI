@@ -248,6 +248,13 @@ public static class Scope
     internal static bool IsAlive(ScopeRef scope) => Scopes.IsAlive(scope);
 
     /// <summary>
+    /// Returns the name a live scope was given when it was made, for an <see cref="ErrorReport"/>.
+    /// </summary>
+    /// <param name="scope">The scope's handle in the arena.</param>
+    /// <returns>The name, or <see langword="null"/> when the handle is none or the scope was disposed.</returns>
+    internal static string? NameOf(ScopeRef scope) => Scopes.IsAlive(scope) ? Scopes.GetRef(scope).Owner : null;
+
+    /// <summary>
     /// Pauses a scope (design §2.7, a <c>Show</c>'s exit): the effects under it that their sources mark are held, not run, so the
     /// subtree computes nothing while it leaves. Its nodes and their look stay as they are.
     /// </summary>
@@ -493,6 +500,7 @@ public static class Scope
             {
                 Parent = parent,
                 Effect = effect,
+                Owner = owner,
                 Unowned = unowned,
             }
         );

@@ -337,7 +337,7 @@ public sealed class UiDispatcherTests(UiThreadFixture ui)
             window.SynchronousRender = (_, _, _) =>
             {
                 dispatcher.Post(new Numbered(0, 0));
-                drainedInsideRender = dispatcher.Drain(Win32MessageLoop.CallbackExceptionHandler);
+                drainedInsideRender = dispatcher.Drain();
                 handledInsideRender = handled;
             };
             bool resized = false;
@@ -379,7 +379,7 @@ public sealed class UiDispatcherTests(UiThreadFixture ui)
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A callback exception handler that records what it receives.
+    /// - The reports the test takes (HeadlessSession.TakeExceptions).
     /// - A message receiver that throws for sequence 1.
     ///
     /// Steps:
@@ -393,9 +393,7 @@ public sealed class UiDispatcherTests(UiThreadFixture ui)
         ui.Invoke(() =>
         {
             UiDispatcher dispatcher = Win32MessageLoop.Dispatcher;
-            Action<Exception> previous = Win32MessageLoop.CallbackExceptionHandler;
             var reported = new List<Exception>();
-            Win32MessageLoop.CallbackExceptionHandler = reported.Add;
             var seen = new List<int>();
             ScopeHandle receiver = Scope.Create(() =>
                 UiMessage.On<Numbered>(message =>
@@ -425,7 +423,7 @@ public sealed class UiDispatcherTests(UiThreadFixture ui)
             }
             finally
             {
-                Win32MessageLoop.CallbackExceptionHandler = previous;
+                reported.AddRange(HeadlessSession.TakeExceptions().Select(report => report.Exception));
                 Scope.Dispose(receiver);
             }
 
@@ -546,7 +544,7 @@ public sealed class UiDispatcherTests(UiThreadFixture ui)
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A callback exception handler that records what it receives.
+    /// - The reports the test takes (HeadlessSession.TakeExceptions).
     ///
     /// Steps:
     /// - Before Run, post a continuation that throws and one that records that it ran, through the synchronization context.
@@ -561,9 +559,7 @@ public sealed class UiDispatcherTests(UiThreadFixture ui)
         {
             UiDispatcher dispatcher = Win32MessageLoop.Dispatcher;
             SynchronizationContext context = dispatcher.SynchronizationContext;
-            Action<Exception> previous = Win32MessageLoop.CallbackExceptionHandler;
             var reported = new List<Exception>();
-            Win32MessageLoop.CallbackExceptionHandler = reported.Add;
             bool laterRan = false;
             try
             {
@@ -582,7 +578,7 @@ public sealed class UiDispatcherTests(UiThreadFixture ui)
             }
             finally
             {
-                Win32MessageLoop.CallbackExceptionHandler = previous;
+                reported.AddRange(HeadlessSession.TakeExceptions().Select(report => report.Exception));
             }
 
             Assert.True(laterRan);
@@ -612,7 +608,7 @@ public sealed class UiDispatcherTests(UiThreadFixture ui)
             dispatcher.SynchronizationContext.Send(_ => ran = true, null);
 
             Assert.True(ran);
-            Assert.Equal(0, dispatcher.Drain(Win32MessageLoop.CallbackExceptionHandler));
+            Assert.Equal(0, dispatcher.Drain());
         });
 
     /// <summary>
@@ -664,7 +660,7 @@ public sealed class UiDispatcherTests(UiThreadFixture ui)
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A callback exception handler that records what it receives.
+    /// - The reports the test takes (HeadlessSession.TakeExceptions).
     /// - The loop runs; a worker thread starts at the first iteration.
     ///
     /// Steps:
@@ -678,9 +674,7 @@ public sealed class UiDispatcherTests(UiThreadFixture ui)
         ui.Invoke(() =>
         {
             SynchronizationContext context = Win32MessageLoop.Dispatcher.SynchronizationContext;
-            Action<Exception> previous = Win32MessageLoop.CallbackExceptionHandler;
             var reported = new List<Exception>();
-            Win32MessageLoop.CallbackExceptionHandler = reported.Add;
             var thrown = new InvalidOperationException("Thrown from a Send callback on purpose.");
             Exception? caught = null;
             bool returned = false;
@@ -705,7 +699,7 @@ public sealed class UiDispatcherTests(UiThreadFixture ui)
             }
             finally
             {
-                Win32MessageLoop.CallbackExceptionHandler = previous;
+                reported.AddRange(HeadlessSession.TakeExceptions().Select(report => report.Exception));
             }
 
             Assert.Same(thrown, caught);
@@ -736,7 +730,7 @@ public sealed class UiDispatcherTests(UiThreadFixture ui)
             UiDispatcher dispatcher = Win32MessageLoop.Dispatcher;
             dispatcher.Post(new Unheard());
 
-            Assert.Throws<InvariantViolationException>(() => dispatcher.Drain(Win32MessageLoop.CallbackExceptionHandler));
+            Assert.Throws<InvariantViolationException>(() => dispatcher.Drain());
         });
     }
 
@@ -759,7 +753,7 @@ public sealed class UiDispatcherTests(UiThreadFixture ui)
         UiDispatcher dispatcher = null!;
         ui.Invoke(() => dispatcher = Win32MessageLoop.Dispatcher);
 
-        Assert.Throws<InvalidOperationException>(() => dispatcher.Drain(_ => { }));
+        Assert.Throws<InvalidOperationException>(() => dispatcher.Drain());
     }
 
     // Runs the loop, starts work on a worker thread at the first iteration, and stops when isDone returns true.

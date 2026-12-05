@@ -623,7 +623,7 @@ public static partial class ElementExtensions
 
     /// <summary>
     /// Sets the node's draw function, called after its box and before its children each time the window draws (design §5.0). An
-    /// exception it throws goes to <see cref="ReactiveRuntime.UnhandledExceptionHandler"/>, and the rest of the frame is drawn.
+    /// exception it throws goes to <see cref="ErrorReporting"/>, and the rest of the frame is drawn.
     /// </summary>
     /// <param name="element">The node.</param>
     /// <param name="draw">The draw function.</param>
@@ -776,11 +776,11 @@ public static partial class ElementExtensions
     /// </summary>
     /// <param name="anchor">The node the popup is placed against.</param>
     /// <param name="isOpen">Whether the popup is open.</param>
-    /// <param name="render">What the popup shows: a node of the same tree with no parent.</param>
+    /// <param name="render">What the popup shows: a node of the same tree with no parent. A render that throws, or that returns another
+    /// node, is reported to <see cref="ErrorReporting"/>, and the popup shows the error node (design §2.2.2).</param>
     /// <param name="options">How it is placed and closed; the defaults when <see langword="null"/>.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
-    /// <exception cref="InvalidOperationException">There is no current scope, or <paramref name="render"/> returns no node of the tree
-    /// with no parent.</exception>
+    /// <exception cref="InvalidOperationException">There is no current scope.</exception>
     public static Element Popup(this Element anchor, Signal<bool> isOpen, Func<Element> render, PopupOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(isOpen);
@@ -1125,8 +1125,9 @@ public static partial class ElementExtensions
     /// <param name="container">The box, with no child.</param>
     /// <param name="items">The items.</param>
     /// <param name="key">The key of an item.</param>
-    /// <param name="render">Makes a row from its item's signal: a node of the box's tree with no parent. A render that throws is
-    /// reported to <see cref="ReactiveRuntime.UnhandledExceptionHandler"/>, and its row is an empty hidden node.</param>
+    /// <param name="render">Makes a row from its item's signal: a node of the box's tree with no parent. A render that throws, or
+    /// that returns a node the box cannot take, is reported to <see cref="ErrorReporting"/>, and its row is the error node (design
+    /// §2.2.2, "未処理の例外の行き先").</param>
     /// <returns>The box, for the next call of the chain.</returns>
     /// <exception cref="ArgumentException">The box has children, or a <c>For</c> fills it already.</exception>
     /// <exception cref="InvalidOperationException">There is no current scope.</exception>
@@ -1186,8 +1187,9 @@ public static partial class ElementExtensions
     /// <see cref="Overflow.Scroll"/>).</param>
     /// <param name="items">The items.</param>
     /// <param name="key">The key of an item.</param>
-    /// <param name="render">Makes a row from its item's signal: a node of the box's tree with no parent. A render that throws is
-    /// reported to <see cref="ReactiveRuntime.UnhandledExceptionHandler"/>, and its row is an empty hidden node.</param>
+    /// <param name="render">Makes a row from its item's signal: a node of the box's tree with no parent. A render that throws, or
+    /// that returns a node the box cannot take, is reported to <see cref="ErrorReporting"/>, and its row is the error node (design
+    /// §2.2.2, "未処理の例外の行き先").</param>
     /// <param name="state">The list's state, which the app reads and moves; with <see langword="null"/>, one with the box's scroll
     /// state, or a new one.</param>
     /// <param name="options">How the rows are made; with <see langword="null"/>, the defaults.</param>
@@ -1195,7 +1197,7 @@ public static partial class ElementExtensions
     /// <exception cref="ArgumentException">The box has children, a <c>For</c> fills it already, or it does not scroll along exactly
     /// one axis.</exception>
     /// <exception cref="InvalidOperationException">There is no current scope. A change of the items that gives a key twice is reported
-    /// to <see cref="ReactiveRuntime.UnhandledExceptionHandler"/> with this type, and the list keeps the items before it.</exception>
+    /// to <see cref="ErrorReporting"/> with this type, and the list keeps the items before it.</exception>
     [UiThreadOnly]
     public static Element VirtualFor<T, TKey>(
         this Element container,

@@ -661,8 +661,8 @@ public sealed class HeadlessAppTests
     }
 
     /// <summary>
-    /// A root function that throws fails the start, and the app it leaves disposes the rasterizer its renderer made, before the
-    /// renderer, as a disposal does.
+    /// A root wrapper that throws fails the start (a root function that throws shows the error node instead, design §2.2.2), and
+    /// the app it leaves disposes the rasterizer its renderer made, before the renderer, as a disposal does.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -670,20 +670,20 @@ public sealed class HeadlessAppTests
     ///   into one list.
     ///
     /// Steps:
-    /// - Start an app with the renderer and a root function that throws <see cref="InvalidOperationException"/>.
+    /// - Start an app with the renderer and a root wrapper that throws <see cref="InvalidOperationException"/>.
     ///
     /// Expected:
     /// - The start throws that exception; the renderer made one rasterizer; the list is the rasterizer, then the renderer.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
-    public async Task StartAsync_ARootFunctionThatThrows_DisposesTheRasterizerTheRendererMade()
+    public async Task StartAsync_ARootWrapperThatThrows_DisposesTheRasterizerTheRendererMade()
     {
         var renderer = new RecordingRenderer();
-        var thrown = new InvalidOperationException("The root function of the test throws.");
+        var thrown = new InvalidOperationException("The root wrapper of the test throws.");
 
         Exception caught = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            HeadlessApp.StartAsync(() => throw thrown, new HeadlessOptions { Renderer = () => renderer })
+            HeadlessApp.StartAsync(() => Box(), new HeadlessOptions { Renderer = () => renderer, RootWrapper = _ => throw thrown })
         );
 
         Assert.Same(thrown, caught);

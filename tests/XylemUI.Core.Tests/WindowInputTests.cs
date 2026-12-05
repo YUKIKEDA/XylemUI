@@ -342,7 +342,7 @@ public sealed class WindowInputTests(UiThreadFixture ui)
         });
 
     /// <summary>
-    /// A handler that throws hands its exception to the handler of unhandled exceptions, and the next handler of the route is
+    /// A handler that throws hands its exception to ErrorReporting, and the next handler of the route is
     /// called.
     /// </summary>
     /// <remarks>
@@ -369,15 +369,13 @@ public sealed class WindowInputTests(UiThreadFixture ui)
             scene.Tree.AddPointerHandler(parent, PointerEventKind.Down, EventPhase.Bubble, (in PointerEvent _) => log.Add("parent"));
             scene.Draw();
             var reported = new List<Exception>();
-            Action<Exception> previous = ReactiveRuntime.UnhandledExceptionHandler;
-            ReactiveRuntime.UnhandledExceptionHandler = reported.Add;
             try
             {
                 scene.Press(20, 20);
             }
             finally
             {
-                ReactiveRuntime.UnhandledExceptionHandler = previous;
+                reported.AddRange(HeadlessSession.TakeExceptions().Select(report => report.Exception));
             }
 
             Assert.Equal("thrown", Assert.Single(reported).Message);

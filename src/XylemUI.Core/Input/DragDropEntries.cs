@@ -66,11 +66,13 @@ internal abstract class DragSourceEntry(DragSourceOptions options, ScopeRef scop
 
         try
         {
-            return Read();
+            object value = Read();
+            ErrorReporting.Succeeded(ExceptionSource.Input, this);
+            return value;
         }
         catch (Exception exception) when (exception is not InvariantViolationException)
         {
-            ReactiveRuntime.ReportException(exception);
+            ErrorReporting.Report(exception, ExceptionSource.Input, Scope.NameOf(scope), this);
             return null;
         }
         finally
@@ -98,11 +100,13 @@ internal abstract class DragSourceEntry(DragSourceOptions options, ScopeRef scop
         bool entered = !scope.IsNone && Scope.TryEnter(scope, out previous);
         try
         {
-            return external();
+            ExternalDragData? data = external();
+            ErrorReporting.Succeeded(ExceptionSource.Input, this);
+            return data;
         }
         catch (Exception exception) when (exception is not InvariantViolationException)
         {
-            ReactiveRuntime.ReportException(exception);
+            ErrorReporting.Report(exception, ExceptionSource.Input, Scope.NameOf(scope), this);
             return null;
         }
         finally
@@ -130,10 +134,11 @@ internal abstract class DragSourceEntry(DragSourceOptions options, ScopeRef scop
         try
         {
             ended(effect);
+            ErrorReporting.Succeeded(ExceptionSource.Input, this);
         }
         catch (Exception exception) when (exception is not InvariantViolationException)
         {
-            ReactiveRuntime.ReportException(exception);
+            ErrorReporting.Report(exception, ExceptionSource.Input, Scope.NameOf(scope), this);
         }
         finally
         {
@@ -191,11 +196,13 @@ internal abstract class DropTargetEntry(ScopeRef scope)
 
         try
         {
-            return Test(value);
+            bool takes = Test(value);
+            ErrorReporting.Succeeded(ExceptionSource.Input, this);
+            return takes;
         }
         catch (Exception exception) when (exception is not InvariantViolationException)
         {
-            ReactiveRuntime.ReportException(exception);
+            ErrorReporting.Report(exception, ExceptionSource.Input, Scope.NameOf(scope), this);
             return false;
         }
         finally
@@ -208,7 +215,7 @@ internal abstract class DropTargetEntry(ScopeRef scope)
     }
 
     /// <summary>
-    /// Calls one of the target's handlers in its scope; an exception goes to the handler of unhandled exceptions.
+    /// Calls one of the target's handlers in its scope; an exception goes to <see cref="ErrorReporting"/>.
     /// </summary>
     /// <param name="call">Which handler.</param>
     /// <param name="value">The value dragged.</param>
@@ -226,10 +233,11 @@ internal abstract class DropTargetEntry(ScopeRef scope)
         try
         {
             Call(call, value, position, effect, modifiers);
+            ErrorReporting.Succeeded(ExceptionSource.Input, this);
         }
         catch (Exception exception) when (exception is not InvariantViolationException)
         {
-            ReactiveRuntime.ReportException(exception);
+            ErrorReporting.Report(exception, ExceptionSource.Input, Scope.NameOf(scope), this);
         }
         finally
         {

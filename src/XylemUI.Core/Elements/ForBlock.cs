@@ -18,6 +18,9 @@ internal sealed class ForBlock<T, TKey>
     private readonly Dictionary<TKey, int> _firstNew = [];
     private ScopeRef _rowsOwner;
 
+    // The name of the scope that made the block, which the report of a row that failed carries.
+    private string? _maker;
+
     // The rows now, and the arrays the next order is written into; they change places after each update.
     private Rows _now = new();
     private Rows _next = new();
@@ -72,6 +75,7 @@ internal sealed class ForBlock<T, TKey>
     )
     {
         var block = new ForBlock<T, TKey>(tree, container, key, render, renderIndexed);
+        block._maker = Scope.NameOf(Scope.CurrentRef);
         _ = Scope.Create(
             () =>
             {
@@ -403,7 +407,7 @@ internal sealed class ForBlock<T, TKey>
     }
 
     // A new row in a scope of its own under the rows' owner, with the tree as the current one. A render that throws, or that returns
-    // a node the container cannot take, is reported, and the row keeps its place with an empty hidden node.
+    // a node the container cannot take, is reported, and the row keeps its place with the error node.
     private void Make(int place, T item)
     {
         Signal<T> value = Signal.Create(item);
@@ -425,15 +429,11 @@ internal sealed class ForBlock<T, TKey>
                     try
                     {
                         element = _renderIndexed is { } indexed ? indexed(value, index!) : _render!(value);
-                        if (element.IsNone || !ReferenceEquals(element.Tree, _tree) || !_tree.Nodes.GetRef(element.Node).Parent.IsNone)
-                        {
-                            throw new InvalidOperationException("A row of For returns a node of the same tree with no parent.");
-                        }
+                        ErrorNode.Verify(_tree, element, "A row of For must return a node of the same tree with no parent.");
                     }
                     catch (Exception exception) when (exception is not InvariantViolationException)
                     {
-                        ReactiveRuntime.ReportException(exception);
-                        element = Empty();
+                        element = ErrorNode.Create(_tree, exception, _maker);
                     }
                 },
                 "For row"
@@ -453,21 +453,6 @@ internal sealed class ForBlock<T, TKey>
         {
             places[place] = index!;
         }
-    }
-
-    // An empty hidden node owned by the current scope.
-    private Element Empty()
-    {
-        NodeHandle node = _tree.CreateNode(new LayoutStyle { Hidden = true });
-        UiTree tree = _tree;
-        Scope.OnCleanup(() =>
-        {
-            if (tree.Nodes.IsAlive(node))
-            {
-                tree.Remove(node);
-            }
-        });
-        return new Element(_tree, node);
     }
 
     // The block goes away: the focus inside its rows is lost, and the rows leave the container in one pass.

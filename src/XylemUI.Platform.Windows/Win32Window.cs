@@ -496,7 +496,7 @@ public sealed unsafe partial class Win32Window : IDisposable
         }
         catch (Exception exception)
         {
-            Win32MessageLoop.ReportCallbackException(exception);
+            ErrorReporting.Report(exception, ExceptionSource.Window);
         }
 
         return DefWindowProcW(hwnd, message, wParam, lParam);

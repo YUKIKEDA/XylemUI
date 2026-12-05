@@ -476,13 +476,12 @@ public sealed class TextElementTests(UiThreadFixture ui) : IDisposable
         ui.Invoke(() =>
         {
             var reported = new List<Exception>();
-            Action<Exception> previous = ReactiveRuntime.UnhandledExceptionHandler;
-            ReactiveRuntime.UnhandledExceptionHandler = reported.Add;
             try
             {
                 using var scene = new TextScene(_font);
                 var thrown = new InvalidOperationException("thrown by the draw function");
                 scene.Mount(() => Elements.Text("nn").Draw((DrawingContext context, Rect box) => throw thrown));
+                reported.AddRange(HeadlessSession.TakeExceptions().Select(report => report.Exception));
                 Assert.Equal([thrown], reported);
                 List<GlyphInstance[]> runs = scene.GlyphRuns();
                 Assert.Single(runs);
@@ -490,7 +489,7 @@ public sealed class TextElementTests(UiThreadFixture ui) : IDisposable
             }
             finally
             {
-                ReactiveRuntime.UnhandledExceptionHandler = previous;
+                reported.AddRange(HeadlessSession.TakeExceptions().Select(report => report.Exception));
             }
         });
 

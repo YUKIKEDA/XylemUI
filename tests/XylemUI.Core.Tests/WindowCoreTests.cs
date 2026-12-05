@@ -83,34 +83,37 @@ public sealed class WindowCoreTests(UiThreadFixture ui)
         });
 
     /// <summary>
-    /// A root function that returns no node, a node of another tree, or a node with a parent makes Mount throw, and the current
-    /// tree is put back.
+    /// A root function that returns no node, a node of another tree, or a node with a parent is reported with the source Build,
+    /// and the error node is the window's content; the current tree is put back (design §2.2.2, question 5).
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A connected core, one for each case.
+    /// - A connected core, one for each case; <see cref="ErrorReporting.DebugMode"/> false.
     ///
     /// Steps:
-    /// - Mount a root function that returns: no node; a node of another tree; a box that a column holds.
+    /// - Mount a root function that returns: no node; a node of another tree; a box that a column holds. Take the reports.
     ///
     /// Expected:
-    /// - Each Mount throws <see cref="InvalidOperationException"/>; the current tree after it is the one before it; the root scope
-    ///   is none.
+    /// - Mount returns; one report of the source Build with <see cref="InvalidOperationException"/> and the scope's name as its
+    ///   owner; the current tree after it is the one before it; the root scope is made, and the node a route starts from is a
+    ///   hidden node.
     /// </remarks>
     /// <param name="kind">0: no node; 1: a node of another tree; 2: a node with a parent.</param>
     [Theory]
     [InlineData(0)]
     [InlineData(1)]
     [InlineData(2)]
-    public void Mount_RootReturnsANodeItMayNot_Throws(int kind) =>
+    public void Mount_RootReturnsANodeItMayNot_ReportsAndShowsTheErrorNode(int kind) =>
         ui.Invoke(() =>
         {
             using var atlas = new GlyphAtlas(new NoGlyphs());
             (WindowCore core, _) = Connected(atlas);
             UiTree? before = UiTree.Current;
             var other = new UiTree();
-
-            _ = Assert.Throws<InvalidOperationException>(() =>
+            bool? debug = ErrorReporting.DebugMode;
+            ErrorReporting.DebugMode = false;
+            try
+            {
                 core.Mount(
                     () =>
                         kind switch
@@ -124,11 +127,21 @@ public sealed class WindowCoreTests(UiThreadFixture ui)
                     "WindowCoreTests",
                     new Size(200, 100),
                     1
-                )
-            );
+                );
+            }
+            finally
+            {
+                ErrorReporting.DebugMode = debug;
+            }
 
+            ErrorReport report = Assert.Single(HeadlessSession.TakeExceptions());
+            Assert.Equal(ExceptionSource.Build, report.Source);
+            Assert.IsType<InvalidOperationException>(report.Exception);
+            Assert.Equal("WindowCoreTests", report.Owner);
             Assert.Same(before, UiTree.Current);
-            Assert.True(core.RootScope.IsNone);
+            Assert.False(core.RootScope.IsNone);
+            Assert.True(core.Tree.Nodes.GetRef(core.Tree.KeyRoot).Layout.Style.Hidden);
+            core.DisposeRoot();
         });
 
     /// <summary>

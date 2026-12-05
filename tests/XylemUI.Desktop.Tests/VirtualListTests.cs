@@ -326,7 +326,7 @@ public sealed class VirtualListTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A list of 3 rows 20 high; a handler of unhandled exceptions that records them.
+    /// - A list of 3 rows 20 high; the reports the test takes (HeadlessSession.TakeExceptions).
     ///
     /// Steps:
     /// - Set the items to 1, 1, 2; settle.
@@ -340,8 +340,6 @@ public sealed class VirtualListTests
     {
         Signal<IReadOnlyList<int>> items = Items(0, 3);
         var reported = new List<Exception>();
-        Action<Exception> previous = ReactiveRuntime.UnhandledExceptionHandler;
-        ReactiveRuntime.UnhandledExceptionHandler = reported.Add;
         try
         {
             await using HeadlessApp app = await HeadlessApp.StartAsync(() => List(items, new VirtualListState()));
@@ -349,12 +347,13 @@ public sealed class VirtualListTests
             items.Set([1, 1, 2]);
             _ = app.PumpAndSettle();
 
+            reported.AddRange(HeadlessSession.TakeExceptions().Select(report => report.Exception));
             Assert.IsType<InvalidOperationException>(Assert.Single(reported));
             Assert.Equal((0, 2, 3), Rows(app));
         }
         finally
         {
-            ReactiveRuntime.UnhandledExceptionHandler = previous;
+            reported.AddRange(HeadlessSession.TakeExceptions().Select(report => report.Exception));
         }
     }
 
@@ -691,6 +690,36 @@ public sealed class VirtualListTests
         Assert.InRange(shown, 0, 280);
     }
 
+    /// <summary>
+    /// A list that starts with no items makes no rows and reports nothing; items set later make their rows.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A box 200 x 300 that scrolls vertically, with a list of rows 20 high and no items.
+    ///
+    /// Steps:
+    /// - Start it; settle; read the rows. Set 3 items; settle; read the rows.
+    ///
+    /// Expected:
+    /// - No rows and no reports at the start (the test fails on a report it does not take); then rows 0 to 2.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task NoItems_AtTheStart_MakesNoRows_AndItemsSetLaterMakeTheirs()
+    {
+        Signal<IReadOnlyList<int>> items = Items(0, 0);
+        var state = new VirtualListState();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => List(items, state));
+        _ = app.PumpAndSettle();
+        (int First, int Last, int Count) empty = Rows(app);
+        items.Set([0, 1, 2]);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((-1, -1, 0), empty);
+        Assert.Equal((0, 2, 3), Rows(app));
+        Assert.Empty(app.TakeExceptions());
+    }
+
     // A box 200 x 300 that scrolls vertically, with a row for each item, each fifth 60 high and the others 20, with an estimated
     // extent of 20.
     private static Element MixedList(Signal<IReadOnlyList<int>> items, VirtualListState state, bool focusable) =>
@@ -729,7 +758,7 @@ public sealed class VirtualListTests
                 state
             );
 
-    // The first and last index of the rows the list's box holds, and their number.
+    // The first and last index of the rows the list's box holds, and their number; (-1, -1, 0) when it holds none.
     private static (int First, int Last, int Count) Rows(HeadlessApp app)
     {
         NodeHandle box = app.Tree.Nodes.GetRef(app.RootNode).FirstChild;
@@ -748,7 +777,7 @@ public sealed class VirtualListTests
             }
         }
 
-        return (indices.Min(), indices.Max(), indices.Count);
+        return indices.Count == 0 ? (-1, -1, 0) : (indices.Min(), indices.Max(), indices.Count);
     }
 
     // Where a row shows along the list's axis, from the viewport's start.

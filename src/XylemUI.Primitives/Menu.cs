@@ -59,8 +59,8 @@ public static partial class Primitive
     /// <param name="panel">The menu's panel: its look, with its items (<see cref="MenuItem(Element, Action, bool)"/>, <see cref="SubmenuItem"/>).</param>
     /// <param name="options">Where the menu goes and how it moves; below the node, at once, when <see langword="null"/>.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
-    /// <exception cref="InvalidOperationException">There is no current scope, or <paramref name="panel"/> returns no node of the tree
-    /// with no parent.</exception>
+    /// <exception cref="InvalidOperationException">There is no current scope. A panel that throws, or that returns no node of the tree
+    /// with no parent, is reported to <see cref="ErrorReporting"/>, and the menu shows the error node.</exception>
     public static Element Menu(this Element anchor, Signal<bool> isOpen, Func<Element> panel, MenuOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(isOpen);

@@ -31,6 +31,9 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
     private readonly List<Row> _dropped = [];
     private ScopeRef _rowsOwner;
 
+    // The name of the scope that made the block, which the report of a row that failed carries.
+    private string? _maker;
+
     // The items, their keys by index, and the index of each key.
     private IReadOnlyList<T> _items = [];
     private TKey[] _keys = [];
@@ -126,6 +129,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
         var block = new VirtualBlock<T, TKey>(tree, box, key, render, state, options, horizontal);
         tree.SetVirtualHost(box, block);
         state.Host = block;
+        block._maker = Scope.NameOf(Scope.CurrentRef);
         _ = Scope.Create(
             () =>
             {
@@ -683,7 +687,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
     }
 
     // A new row for an index, in a scope of its own under the rows' owner, with the tree as the current one. A render that throws, or
-    // that returns a node the box cannot take, is reported, and the row is an empty hidden node.
+    // that returns a node the box cannot take, is reported, and the row is the error node.
     private void Make(int index)
     {
         T item = _items[index];
@@ -707,15 +711,11 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
                     try
                     {
                         element = _render(value);
-                        if (element.IsNone || !ReferenceEquals(element.Tree, _tree) || !_tree.Nodes.GetRef(element.Node).Parent.IsNone)
-                        {
-                            throw new InvalidOperationException("A row of VirtualFor returns a node of the same tree with no parent.");
-                        }
+                        ErrorNode.Verify(_tree, element, "A row of VirtualFor must return a node of the same tree with no parent.");
                     }
                     catch (Exception exception) when (exception is not InvariantViolationException)
                     {
-                        ReactiveRuntime.ReportException(exception);
-                        element = Empty();
+                        element = ErrorNode.Create(_tree, exception, _maker);
                     }
                 },
                 "VirtualFor row"
@@ -732,21 +732,6 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
         _rows[row.Key] = row;
         _rowOf[row.Node] = row;
         _order.Add(row);
-    }
-
-    // An empty hidden node owned by the current scope.
-    private Element Empty()
-    {
-        NodeHandle node = _tree.CreateNode(new LayoutStyle { Hidden = true });
-        UiTree tree = _tree;
-        Scope.OnCleanup(() =>
-        {
-            if (tree.Nodes.IsAlive(node))
-            {
-                tree.Remove(node);
-            }
-        });
-        return new Element(_tree, node);
     }
 
     // Takes a row out of the block; Relink takes it out of the box, and its scope is disposed then.
@@ -801,7 +786,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
     // The lengths by index from the lengths kept by key, and the trees over them.
     private void RebuildLengths()
     {
-        if (_extents.Length < _count)
+        if (_lengthTree.Length <= _count)
         {
             _extents = new float[_count];
             _lengthTree = new double[_count + 1];

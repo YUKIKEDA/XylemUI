@@ -278,7 +278,7 @@ public sealed unsafe class SynchronousResizeTests(UiThreadFixture ui)
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A callback exception handler that records what it receives.
+    /// - The reports the test takes (HeadlessSession.TakeExceptions).
     /// - A hidden window whose synchronous render throws on its first call only.
     ///
     /// Steps:
@@ -292,9 +292,7 @@ public sealed unsafe class SynchronousResizeTests(UiThreadFixture ui)
     public void Render_Throws_IsReportedAndTheNextResizeRenders() =>
         ui.Invoke(() =>
         {
-            Action<Exception> previous = Win32MessageLoop.CallbackExceptionHandler;
             var reported = new List<Exception>();
-            Win32MessageLoop.CallbackExceptionHandler = reported.Add;
             try
             {
                 using var window = new Win32Window("throws", 200, 100);
@@ -312,12 +310,13 @@ public sealed unsafe class SynchronousResizeTests(UiThreadFixture ui)
                 Assert.False(SynchronousRenderGuard.IsActive);
                 Resize(window, 320, 220);
 
+                reported.AddRange(HeadlessSession.TakeExceptions().Select(report => report.Exception));
                 Assert.IsType<InvalidOperationException>(Assert.Single(reported));
                 Assert.Equal(2, renders);
             }
             finally
             {
-                Win32MessageLoop.CallbackExceptionHandler = previous;
+                reported.AddRange(HeadlessSession.TakeExceptions().Select(report => report.Exception));
             }
         });
 
@@ -502,7 +501,7 @@ public sealed unsafe class SynchronousResizeTests(UiThreadFixture ui)
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A callback exception handler that records what it receives.
+    /// - The reports the test takes (HeadlessSession.TakeExceptions).
     /// - A hidden window whose synchronous render defers a throwing callback and then throws.
     ///
     /// Steps:
@@ -515,9 +514,7 @@ public sealed unsafe class SynchronousResizeTests(UiThreadFixture ui)
     public void RenderAndDeferredCallback_BothThrow_BothAreReported() =>
         ui.Invoke(() =>
         {
-            Action<Exception> previous = Win32MessageLoop.CallbackExceptionHandler;
             var reported = new List<Exception>();
-            Win32MessageLoop.CallbackExceptionHandler = reported.Add;
             try
             {
                 using var window = new Win32Window("both throw", 200, 100);
@@ -531,12 +528,13 @@ public sealed unsafe class SynchronousResizeTests(UiThreadFixture ui)
 
                 Resize(window, 300, 200);
 
+                reported.AddRange(HeadlessSession.TakeExceptions().Select(report => report.Exception));
                 var aggregate = Assert.IsType<AggregateException>(Assert.Single(reported));
                 Assert.Equal([fromRender, fromCallback], aggregate.InnerExceptions);
             }
             finally
             {
-                Win32MessageLoop.CallbackExceptionHandler = previous;
+                reported.AddRange(HeadlessSession.TakeExceptions().Select(report => report.Exception));
             }
         });
 

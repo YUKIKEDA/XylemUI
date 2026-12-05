@@ -53,7 +53,7 @@ public sealed class ReactiveExceptionTests(UiThreadFixture ui)
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A handler that records what it receives. An effect that reads a counter and sets it to the next value, and counts its
+    /// - The reports the test takes (HeadlessSession.TakeExceptions). An effect that reads a counter and sets it to the next value, and counts its
     ///   runs.
     ///
     /// Steps:
@@ -70,8 +70,7 @@ public sealed class ReactiveExceptionTests(UiThreadFixture ui)
         {
             Signal<int> counter = Signal.Create(0);
             var reported = new List<Exception>();
-            Action<Exception> previous = ReactiveRuntime.UnhandledExceptionHandler;
-            ReactiveRuntime.UnhandledExceptionHandler = reported.Add;
+            Action<ErrorReport> previous = ErrorReporting.Handler;
             int runs = 0;
             bool running = false;
             var effect = Effect.Create(() =>
@@ -91,6 +90,7 @@ public sealed class ReactiveExceptionTests(UiThreadFixture ui)
                 counter.Set(1);
 
                 Assert.Equal(ReactiveRuntime.MaxFlushIterations, runs);
+                reported.AddRange(HeadlessSession.TakeExceptions().Select(report => report.Exception));
                 Assert.IsType<ReactiveStabilizationException>(Assert.Single(reported));
                 Assert.Equal(1, ReactiveRuntime.QueuedCount);
             }
@@ -98,7 +98,7 @@ public sealed class ReactiveExceptionTests(UiThreadFixture ui)
             {
                 effect.Dispose();
                 ReactiveRuntime.Batch(() => { });
-                ReactiveRuntime.UnhandledExceptionHandler = previous;
+                reported.AddRange(HeadlessSession.TakeExceptions().Select(report => report.Exception));
             }
 
             Assert.Equal(0, ReactiveRuntime.QueuedCount);
@@ -109,7 +109,7 @@ public sealed class ReactiveExceptionTests(UiThreadFixture ui)
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A handler that records what it receives. Effect Failing reads a signal and throws when it is 1; effect Other reads the
+    /// - The reports the test takes (HeadlessSession.TakeExceptions). Effect Failing reads a signal and throws when it is 1; effect Other reads the
     ///   same signal.
     ///
     /// Steps:
@@ -125,8 +125,7 @@ public sealed class ReactiveExceptionTests(UiThreadFixture ui)
         {
             Signal<int> source = Signal.Create(0);
             var reported = new List<Exception>();
-            Action<Exception> previous = ReactiveRuntime.UnhandledExceptionHandler;
-            ReactiveRuntime.UnhandledExceptionHandler = reported.Add;
+            Action<ErrorReport> previous = ErrorReporting.Handler;
             var failingSaw = new List<int>();
             int otherRuns = 0;
             try
@@ -151,7 +150,7 @@ public sealed class ReactiveExceptionTests(UiThreadFixture ui)
             }
             finally
             {
-                ReactiveRuntime.UnhandledExceptionHandler = previous;
+                reported.AddRange(HeadlessSession.TakeExceptions().Select(report => report.Exception));
             }
 
             Assert.IsType<InvalidOperationException>(Assert.Single(reported));
@@ -177,8 +176,8 @@ public sealed class ReactiveExceptionTests(UiThreadFixture ui)
         ui.Invoke(() =>
         {
             Signal<int> source = Signal.Create(0);
-            Action<Exception> previous = ReactiveRuntime.UnhandledExceptionHandler;
-            ReactiveRuntime.UnhandledExceptionHandler = _ => throw new InvalidOperationException("Thrown from the handler on purpose.");
+            Action<ErrorReport> previous = ErrorReporting.Handler;
+            ErrorReporting.Handler = _ => throw new InvalidOperationException("Thrown from the handler on purpose.");
             int secondRuns = 0;
             try
             {
@@ -199,7 +198,7 @@ public sealed class ReactiveExceptionTests(UiThreadFixture ui)
             }
             finally
             {
-                ReactiveRuntime.UnhandledExceptionHandler = previous;
+                ErrorReporting.Handler = previous;
             }
 
             Assert.Equal(2, secondRuns);

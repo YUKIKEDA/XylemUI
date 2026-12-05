@@ -144,8 +144,8 @@ internal sealed partial class WindowInput
         }
     }
 
-    // Calls a link's handler with the leaf as the target and the current target. Its exception goes to the handler of unhandled
-    // exceptions, as a node's does.
+    // Calls a link's handler with the leaf as the target and the current target. Its exception goes to ErrorReporting, as
+    // a node's does.
     private void CallLink(PointerHandler? handler, PointerEventKind kind, NodeHandle leaf, in PointerInput input)
     {
         if (handler is null)
@@ -163,10 +163,11 @@ internal sealed partial class WindowInput
         try
         {
             handler(in e);
+            ErrorReporting.Succeeded(ExceptionSource.Input, _tree, leaf);
         }
         catch (Exception exception) when (exception is not InvariantViolationException)
         {
-            ReactiveRuntime.ReportException(exception);
+            ErrorReporting.Report(exception, ExceptionSource.Input, null, _tree, leaf);
         }
     }
 }

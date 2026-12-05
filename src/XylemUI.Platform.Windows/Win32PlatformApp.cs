@@ -10,8 +10,8 @@ namespace XylemUI.Platform.Windows;
 /// disposes the fonts.
 /// </summary>
 /// <remarks>
-/// The loop is <see cref="Win32MessageLoop"/>, which is static: the process has one UI thread. The handler of the exceptions that
-/// callbacks throw (<see cref="Win32MessageLoop.CallbackExceptionHandler"/>) stays there, outside the contract.
+/// The loop is <see cref="Win32MessageLoop"/>, which is static: the process has one UI thread. The exceptions that callbacks throw
+/// go to Core's <see cref="ErrorReporting"/> (design §2.2.2, "未処理の例外の行き先").
 /// </remarks>
 internal sealed class Win32PlatformApp : IPlatformApp
 {

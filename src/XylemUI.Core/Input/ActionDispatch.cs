@@ -357,10 +357,11 @@ internal sealed class ActionDispatch
             try
             {
                 entry.Invoke(this, action, target, node);
+                ErrorReporting.Succeeded(ExceptionSource.Input, Tree, node);
             }
             catch (Exception exception) when (exception is not InvariantViolationException)
             {
-                ReactiveRuntime.ReportException(exception);
+                ErrorReporting.Report(exception, ExceptionSource.Input, Scope.NameOf(entry.Scope), Tree, node);
             }
             finally
             {

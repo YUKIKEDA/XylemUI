@@ -235,30 +235,31 @@ public sealed class RadioGroupTests
     }
 
     /// <summary>
-    /// A radio with no group of its type of value around it throws when it is made, a group of another type included.
+    /// A radio with no group of its type of value around it throws when it is made, a group of another type included: the root
+    /// function throws, which is reported, and the window shows the error node (design §2.2.2).
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A root that makes a radio of a string with no group, and one that makes it in a group of an enum.
     ///
     /// Steps:
-    /// - Start each.
+    /// - Start each; take the reports.
     ///
     /// Expected:
-    /// - Each start throws InvalidOperationException.
+    /// - Each start reports one InvalidOperationException with the source Build.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
-    public async Task Radio_OutsideAGroupOfItsType_Throws()
+    public async Task Radio_OutsideAGroupOfItsType_IsReported()
     {
-        _ = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
+        Func<Element>[] roots = [() => Radio("a", Box()), () => RadioGroup(Signal.Create<Size?>(null), () => Column(Radio("a", Box())))];
+        foreach (Func<Element> root in roots)
         {
-            await using HeadlessApp app = await HeadlessApp.StartAsync(() => Radio("a", Box()));
-        });
-        _ = await Assert.ThrowsAsync<InvalidOperationException>(async () =>
-        {
-            await using HeadlessApp app = await HeadlessApp.StartAsync(() => RadioGroup(Signal.Create<Size?>(null), () => Column(Radio("a", Box()))));
-        });
+            await using HeadlessApp app = await HeadlessApp.StartAsync(root);
+            ErrorReport report = Assert.Single(app.TakeExceptions());
+            Assert.Equal(ExceptionSource.Build, report.Source);
+            Assert.IsType<InvalidOperationException>(report.Exception);
+        }
     }
 
     /// <summary>

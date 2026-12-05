@@ -51,39 +51,29 @@ public sealed class Win32WindowTests(UiThreadFixture ui)
     /// <remarks>
     /// Preconditions:
     /// - A hidden window whose message hook throws for a probe message.
-    /// - A callback exception handler that records what it receives.
+    /// - The reports the test takes (HeadlessSession.TakeExceptions).
     ///
     /// Steps:
     /// - Send the probe message.
     ///
     /// Expected:
     /// - SendMessageW returns, and the process is still running.
-    /// - The handler received the thrown exception.
+    /// - One report of the source Window with the thrown exception and no owner.
     /// - The window still exists.
     /// </remarks>
     [Fact]
     public void WindowProcedure_HandlerThrows_ReportsAndKeepsTheWindow() =>
         ui.Invoke(() =>
         {
-            Action<Exception> previous = Win32MessageLoop.CallbackExceptionHandler;
-            var reported = new List<Exception>();
-            Win32MessageLoop.CallbackExceptionHandler = reported.Add;
-            try
-            {
-                using var window = new Win32Window("throws", 200, 100);
-                var thrown = new InvalidOperationException("thrown inside the window procedure");
-                window.MessageHook = (_, message) => message == ProbeMessage ? throw thrown : false;
+            using var window = new Win32Window("throws", 200, 100);
+            var thrown = new InvalidOperationException("thrown inside the window procedure");
+            window.MessageHook = (_, message) => message == ProbeMessage ? throw thrown : false;
 
-                _ = SendMessageW(window.Hwnd, ProbeMessage, default, default);
+            _ = SendMessageW(window.Hwnd, ProbeMessage, default, default);
 
-                Assert.Same(thrown, Assert.Single(reported));
-                Assert.True(window.IsAlive);
-                Assert.True(IsWindow(window.Hwnd));
-            }
-            finally
-            {
-                Win32MessageLoop.CallbackExceptionHandler = previous;
-            }
+            Assert.Equal(new ErrorReport(thrown, ExceptionSource.Window, null), Assert.Single(HeadlessSession.TakeExceptions()));
+            Assert.True(window.IsAlive);
+            Assert.True(IsWindow(window.Hwnd));
         });
 
     /// <summary>

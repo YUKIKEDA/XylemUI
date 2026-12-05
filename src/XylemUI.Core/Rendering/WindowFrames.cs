@@ -917,7 +917,7 @@ internal sealed partial class WindowFrames
         DrawBox(visual.Shadow, visual.Radii, visual.Background, visual.BorderPaint, border, box);
 
     // The user's draw function, apart from DrawNode so that only a node with one pays for the exception's frame. An exception goes to
-    // the handler of unhandled exceptions, and the scopes the function left open are closed, so that the rest of the frame is drawn
+    // ErrorReporting, and the scopes the function left open are closed, so that the rest of the frame is drawn
     // and presented (design §5.0, "The draw function's exceptions"). Flutter reports a paint's exception and paints the siblings.
     // The node's resolved text color goes in the context, for a text layout whose style has no color (row T15).
     [MethodImpl(MethodImplOptions.NoInlining)]
@@ -929,10 +929,11 @@ internal sealed partial class WindowFrames
         try
         {
             draw(new DrawingContext(list, handle, this, text), box);
+            ErrorReporting.Succeeded(ExceptionSource.Paint, _tree, handle);
         }
         catch (Exception exception) when (exception is not InvariantViolationException)
         {
-            ReactiveRuntime.ReportException(exception);
+            ErrorReporting.Report(exception, ExceptionSource.Paint, null, _tree, handle);
         }
         finally
         {

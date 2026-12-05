@@ -1202,10 +1202,11 @@ internal sealed partial class WindowInput
             try
             {
                 entry.Handler(in e);
+                ErrorReporting.Succeeded(ExceptionSource.Input, _tree, node);
             }
             catch (Exception exception) when (exception is not InvariantViolationException)
             {
-                ReactiveRuntime.ReportException(exception);
+                ErrorReporting.Report(exception, ExceptionSource.Input, Scope.NameOf(entry.Scope), _tree, node);
             }
             finally
             {
@@ -1247,10 +1248,11 @@ internal sealed partial class WindowInput
             try
             {
                 entry.Handler(in e);
+                ErrorReporting.Succeeded(ExceptionSource.Input, _tree, node);
             }
             catch (Exception exception) when (exception is not InvariantViolationException)
             {
-                ReactiveRuntime.ReportException(exception);
+                ErrorReporting.Report(exception, ExceptionSource.Input, Scope.NameOf(entry.Scope), _tree, node);
             }
             finally
             {
@@ -1282,7 +1284,7 @@ internal sealed partial class WindowInput
         }
     }
 
-    // Calls the handlers of one node for the kind and phase. A handler's exception goes to the handler of unhandled exceptions,
+    // Calls the handlers of one node for the kind and phase. A handler's exception goes to ErrorReporting,
     // and the next handler is called (design §7, as the effects of §2.2).
     private void Invoke(PointerEventKind kind, EventPhase? phase, NodeHandle target, NodeHandle node, in PointerInput input, bool fromKey = false)
     {
@@ -1326,10 +1328,12 @@ internal sealed partial class WindowInput
             try
             {
                 entry.Handler(in e);
+
+                ErrorReporting.Succeeded(ExceptionSource.Input, _tree, node);
             }
             catch (Exception exception) when (exception is not InvariantViolationException)
             {
-                ReactiveRuntime.ReportException(exception);
+                ErrorReporting.Report(exception, ExceptionSource.Input, Scope.NameOf(entry.Scope), _tree, node);
             }
             finally
             {

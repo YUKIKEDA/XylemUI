@@ -728,8 +728,6 @@ public sealed class TextInlineTests(UiThreadFixture ui) : IDisposable
         ui.Invoke(() =>
         {
             var reported = new List<Exception>();
-            Action<Exception> previous = ReactiveRuntime.UnhandledExceptionHandler;
-            ReactiveRuntime.UnhandledExceptionHandler = reported.Add;
             try
             {
                 using var scene = new TextScene(_font);
@@ -756,12 +754,13 @@ public sealed class TextInlineTests(UiThreadFixture ui) : IDisposable
                 Scope.Dispose(owner);
                 Assert.False(scene.Tree.Nodes.IsAlive(box.Node));
                 placed.Set(true);
+                reported.AddRange(HeadlessSession.TakeExceptions().Select(report => report.Exception));
                 Assert.IsType<InvalidOperationException>(Assert.Single(reported));
                 Assert.True(scene.Tree.Nodes.GetRef(text.Node).FirstChild.IsNone);
             }
             finally
             {
-                ReactiveRuntime.UnhandledExceptionHandler = previous;
+                reported.AddRange(HeadlessSession.TakeExceptions().Select(report => report.Exception));
             }
         });
 
@@ -828,8 +827,6 @@ public sealed class TextInlineTests(UiThreadFixture ui) : IDisposable
         ui.Invoke(() =>
         {
             var reported = new List<Exception>();
-            Action<Exception> previous = ReactiveRuntime.UnhandledExceptionHandler;
-            ReactiveRuntime.UnhandledExceptionHandler = reported.Add;
             try
             {
                 using var scene = new TextScene(_font);
@@ -866,15 +863,17 @@ public sealed class TextInlineTests(UiThreadFixture ui) : IDisposable
                 });
 
                 twice.Set(true);
+                reported.AddRange(HeadlessSession.TakeExceptions().Select(report => report.Exception));
                 Assert.IsType<InvalidOperationException>(Assert.Single(reported));
                 taken.Set(true);
+                reported.AddRange(HeadlessSession.TakeExceptions().Select(report => report.Exception));
                 Assert.Equal(2, reported.Count);
                 Assert.IsType<InvalidOperationException>(reported[1]);
                 Assert.Equal(column.Node, scene.Tree.Nodes.GetRef(owned.Node).Parent);
             }
             finally
             {
-                ReactiveRuntime.UnhandledExceptionHandler = previous;
+                reported.AddRange(HeadlessSession.TakeExceptions().Select(report => report.Exception));
             }
         });
 

@@ -111,7 +111,7 @@ public sealed class LayoutWorklistTests(UiThreadFixture ui)
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A handler that records what it receives. root → boundary A (fixed) → leaf X whose measure function throws while a flag
+    /// - The reports the test takes (HeadlessSession.TakeExceptions). root → boundary A (fixed) → leaf X whose measure function throws while a flag
     ///   is set; root → boundary B (fixed) → leaf Y. Laid out once with the flag clear.
     ///
     /// Steps:
@@ -137,8 +137,6 @@ public sealed class LayoutWorklistTests(UiThreadFixture ui)
             NodeHandle y = Leaf(tree, b, 10, 10);
             LayOut(tree, root, 400, 300);
             var reported = new List<Exception>();
-            Action<Exception> previous = ReactiveRuntime.UnhandledExceptionHandler;
-            ReactiveRuntime.UnhandledExceptionHandler = reported.Add;
             try
             {
                 fail = true;
@@ -146,6 +144,7 @@ public sealed class LayoutWorklistTests(UiThreadFixture ui)
                 tree.SetStyle(y, new LayoutStyle { Height = Length.Px(25) });
                 LayoutEngine.RunLayoutPass(tree);
 
+                reported.AddRange(HeadlessSession.TakeExceptions().Select(report => report.Exception));
                 Assert.IsType<InvalidOperationException>(Assert.Single(reported));
                 Assert.Equal(25, tree.GetRect(y).Height);
                 Assert.Equal(a, Assert.Single(tree.LayoutRoots).Node);
@@ -156,7 +155,7 @@ public sealed class LayoutWorklistTests(UiThreadFixture ui)
             }
             finally
             {
-                ReactiveRuntime.UnhandledExceptionHandler = previous;
+                reported.AddRange(HeadlessSession.TakeExceptions().Select(report => report.Exception));
             }
 
             Assert.True(IsLayoutClean(tree, x));
@@ -169,7 +168,7 @@ public sealed class LayoutWorklistTests(UiThreadFixture ui)
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A handler that records what it receives. root → leaf X whose measure function throws the exception it is given while one
+    /// - The reports the test takes (HeadlessSession.TakeExceptions). root → leaf X whose measure function throws the exception it is given while one
     ///   is set. Laid out once with none.
     ///
     /// Steps:
@@ -197,8 +196,6 @@ public sealed class LayoutWorklistTests(UiThreadFixture ui)
             tree.AppendChild(root, x);
             LayOut(tree, root, 400, 300);
             var reported = new List<Exception>();
-            Action<Exception> previous = ReactiveRuntime.UnhandledExceptionHandler;
-            ReactiveRuntime.UnhandledExceptionHandler = reported.Add;
             try
             {
                 failure = new InvalidOperationException("Thrown from a measure function on purpose.");
@@ -206,11 +203,13 @@ public sealed class LayoutWorklistTests(UiThreadFixture ui)
                 LayoutEngine.RunLayoutPass(tree);
                 LayoutEngine.RunLayoutPass(tree);
                 LayOut(tree, root, 300, 300);
+                reported.AddRange(HeadlessSession.TakeExceptions().Select(report => report.Exception));
                 Assert.Same(failure, Assert.Single(reported));
                 Assert.Equal(2, tree.SuppressedLayoutExceptions);
 
                 Invalidation.Invalidate(tree, x, ChangeKind.Color);
                 LayoutEngine.RunLayoutPass(tree);
+                reported.AddRange(HeadlessSession.TakeExceptions().Select(report => report.Exception));
                 Assert.Single(reported);
                 Assert.Equal(3, tree.SuppressedLayoutExceptions);
 
@@ -218,11 +217,13 @@ public sealed class LayoutWorklistTests(UiThreadFixture ui)
                 LayoutEngine.RunLayoutPass(tree);
                 Invalidation.MarkDirty(tree, x, DirtyFlags.Layout);
                 LayoutEngine.RunLayoutPass(tree);
+                reported.AddRange(HeadlessSession.TakeExceptions().Select(report => report.Exception));
                 Assert.Equal(3, reported.Count);
                 Assert.Equal(3, tree.SuppressedLayoutExceptions);
 
                 failure = new ArgumentException("Another type, on purpose.");
                 LayoutEngine.RunLayoutPass(tree);
+                reported.AddRange(HeadlessSession.TakeExceptions().Select(report => report.Exception));
                 Assert.Equal(4, reported.Count);
                 Assert.Same(failure, reported[^1]);
 
@@ -231,7 +232,7 @@ public sealed class LayoutWorklistTests(UiThreadFixture ui)
             }
             finally
             {
-                ReactiveRuntime.UnhandledExceptionHandler = previous;
+                reported.AddRange(HeadlessSession.TakeExceptions().Select(report => report.Exception));
             }
 
             Assert.True(IsLayoutClean(tree, x));
@@ -280,7 +281,7 @@ public sealed class LayoutWorklistTests(UiThreadFixture ui)
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A handler that records what it receives. root → leaf whose measure function marks itself dirty every time.
+    /// - The reports the test takes (HeadlessSession.TakeExceptions). root → leaf whose measure function marks itself dirty every time.
     ///
     /// Steps:
     /// - Lay out.
@@ -304,15 +305,13 @@ public sealed class LayoutWorklistTests(UiThreadFixture ui)
             });
             tree.AppendChild(root, leaf);
             var reported = new List<Exception>();
-            Action<Exception> previous = ReactiveRuntime.UnhandledExceptionHandler;
-            ReactiveRuntime.UnhandledExceptionHandler = reported.Add;
             try
             {
                 LayOut(tree, root, 400, 300);
             }
             finally
             {
-                ReactiveRuntime.UnhandledExceptionHandler = previous;
+                reported.AddRange(HeadlessSession.TakeExceptions().Select(report => report.Exception));
             }
 
             Assert.Equal(LayoutEngine.MaxLayoutIterations, measures);
