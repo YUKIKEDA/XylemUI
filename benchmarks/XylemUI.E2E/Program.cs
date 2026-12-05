@@ -74,7 +74,8 @@
 //   dragdrop                   a drag over the todo sample's rows: the frame of each move that changes the drop target (row DD1)
 //   tooltip                    a tooltip over the todo sample: the frame that shows it, and a move with it shown (row P02d2)
 //   button-press               a held repeat button and a held hold button over the todo sample: a repeat's frame and a progress
-//                              frame, their time and bytes (row B1, ButtonPressCost.cs)
+//                              frame; and a segmented button's right arrow, one chosen at a time and several; their time and bytes
+//                              (row B1, ButtonPressCost.cs)
 //   select                     a 10-option select over the todo sample: the frame that opens it, and its key and hover frames (row P02d2)
 //   touchpad                   a frame's poll of a hidden window's DirectManipulation viewport with no contact (row I1c)
 //   segment                    grapheme clusters and line break opportunities of a screen of text, per character (row T1)

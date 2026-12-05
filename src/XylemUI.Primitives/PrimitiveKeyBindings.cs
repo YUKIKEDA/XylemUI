@@ -54,6 +54,21 @@ public static class PrimitiveKeyBindings
     public const string RadioGroupContext = "RadioGroup";
 
     /// <summary>
+    /// The context of a drop-down button's node.
+    /// </summary>
+    public const string DropDownButtonContext = "DropDownButton";
+
+    /// <summary>
+    /// The context of the node of a split button and of a toggle split button.
+    /// </summary>
+    public const string SplitButtonContext = "SplitButton";
+
+    /// <summary>
+    /// The context of a segmented button's node, which holds its segments.
+    /// </summary>
+    public const string SegmentedButtonContext = "SegmentedButton";
+
+    /// <summary>
     /// Adds the default rows of the parts.
     /// </summary>
     /// <param name="keymap">The keymap.</param>
@@ -97,6 +112,7 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("space", new MenuBarActions.Open(), MenuBarContext);
         _ = keymap.Bind("up", new MenuBarActions.Open { Last = true }, MenuBarContext);
         AddRadioGroup(keymap);
+        AddButtons(keymap);
     }
 
     // The rows of a radio group (design §13.1, "The selection group", "Keys"): the arrows choose, and with Control only move the focus.
@@ -111,6 +127,21 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("ctrl-up", new RadioGroupActions.FocusPrevious(), Group);
         _ = keymap.Bind("ctrl-right", new RadioGroupActions.FocusNext(), Group);
         _ = keymap.Bind("ctrl-down", new RadioGroupActions.FocusNext(), Group);
+    }
+
+    // The rows of the buttons that open and choose (design §13.1, "The button group", "Keys"): the keys of one moment. Enter and
+    // Space, which press and release, are the parts' handlers.
+    private static void AddButtons(Keymap keymap)
+    {
+        _ = keymap.Bind("down", new DropDownButtonActions.Open(), DropDownButtonContext);
+        _ = keymap.Bind("up", new DropDownButtonActions.Open { Last = true }, DropDownButtonContext);
+        _ = keymap.Bind("f4", new SplitButtonActions.Open(), SplitButtonContext);
+        _ = keymap.Bind("alt-down", new SplitButtonActions.Open(), SplitButtonContext);
+        _ = keymap.Bind("down", new SplitButtonActions.Open(), SplitButtonContext);
+        _ = keymap.Bind("left", new SegmentedButtonActions.Previous(), SegmentedButtonContext);
+        _ = keymap.Bind("up", new SegmentedButtonActions.Previous(), SegmentedButtonContext);
+        _ = keymap.Bind("right", new SegmentedButtonActions.Next(), SegmentedButtonContext);
+        _ = keymap.Bind("down", new SegmentedButtonActions.Next(), SegmentedButtonContext);
     }
 
     // The rows of design §7's table for the text field (design §4.9, the table of the field's keys).

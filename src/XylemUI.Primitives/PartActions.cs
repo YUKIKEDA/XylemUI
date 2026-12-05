@@ -426,3 +426,85 @@ public static class RadioGroupActions
         internal override RadioGroupStep Step => RadioGroupStep.FocusNext;
     }
 }
+
+/// <summary>
+/// The actions of a drop-down button (design §13.1, "The button group", "Keys"; §7, "The default keys and actions").
+/// </summary>
+public static class DropDownButtonActions
+{
+    /// <summary>
+    /// Opens the button's popup and focuses its first node that takes the focus, or its last with <see cref="Last"/>; on a button
+    /// whose popup is open already, moves the focus there. The default of the down arrow, and of the up arrow with
+    /// <see cref="Last"/>, on a drop-down button.
+    /// </summary>
+    [Action("dropdown::Open")]
+    public sealed class Open : IAction
+    {
+        /// <summary>
+        /// Gets or sets a value indicating whether the popup's last node takes the focus, as the up arrow opens it; otherwise its
+        /// first.
+        /// </summary>
+        public bool Last { get; set; }
+    }
+}
+
+/// <summary>
+/// The actions of a split button and a toggle split button (design §13.1, "The button group", "Keys"; §7, "The default keys and
+/// actions").
+/// </summary>
+public static class SplitButtonActions
+{
+    /// <summary>
+    /// Opens the button's popup and focuses its first node that takes the focus; on a button whose popup is open already, moves the
+    /// focus there. The default of F4, Alt and the down arrow, and the down arrow on a split button.
+    /// </summary>
+    [Action("splitbutton::Open")]
+    public sealed class Open : IAction;
+}
+
+/// <summary>
+/// An action of a segmented button (design §7, "The default keys and actions"): the base type of the part's actions, so that the
+/// part has one handler for them all.
+/// </summary>
+public abstract class SegmentedButtonAction : IAction
+{
+    /// <summary>
+    /// Initializes a new instance of the <see cref="SegmentedButtonAction"/> class.
+    /// </summary>
+    private protected SegmentedButtonAction() { }
+
+    /// <summary>
+    /// Gets a value indicating whether the action moves to the segment after; otherwise to the one before.
+    /// </summary>
+    internal abstract bool Forward { get; }
+}
+
+/// <summary>
+/// The actions of a segmented button (design §13.1, "The button group", "Keys"; §7, "The default keys and actions"). The segmented
+/// button whose segment has the focus handles them. The segments go in the order of the list, past those that cannot take the focus,
+/// and round the ends; where one segment is chosen at a time, the segment moved to is chosen.
+/// </summary>
+public static class SegmentedButtonActions
+{
+    /// <summary>
+    /// Moves the focus to the segment before, and chooses it where one segment is chosen at a time; the default of the left and the
+    /// up arrow in a segmented button.
+    /// </summary>
+    [Action("segmented::Previous")]
+    public sealed class Previous : SegmentedButtonAction
+    {
+        /// <inheritdoc/>
+        internal override bool Forward => false;
+    }
+
+    /// <summary>
+    /// Moves the focus to the segment after, and chooses it where one segment is chosen at a time; the default of the right and the
+    /// down arrow in a segmented button.
+    /// </summary>
+    [Action("segmented::Next")]
+    public sealed class Next : SegmentedButtonAction
+    {
+        /// <inheritdoc/>
+        internal override bool Forward => true;
+    }
+}
