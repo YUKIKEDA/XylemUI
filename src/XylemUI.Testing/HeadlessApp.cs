@@ -266,7 +266,7 @@ public sealed class HeadlessApp : IAsyncDisposable
     /// is built without the source generator of <c>XylemUI.Core</c> and did not call <see cref="Keymap.RegisterDefaults"/>).
     /// </exception>
     /// <exception cref="ArgumentException">
-    /// The options' size, scale, frame interval, iterations, or title bar are out of range, or their
+    /// The options' size, scale, frame interval, iterations, title bar, or backdrop are out of range, or their
     /// <see cref="HeadlessOptions.SupportedLocales"/> hold a <see langword="null"/>.
     /// </exception>
     public static Task<HeadlessApp> StartAsync(Func<Element> root, HeadlessOptions? options = null)
@@ -287,6 +287,11 @@ public sealed class HeadlessApp : IAsyncDisposable
         if (options.TitleBar is not (TitleBarKind.System or TitleBarKind.Custom))
         {
             throw new ArgumentException("The window's title bar is neither the OS's nor the tree's.", nameof(options));
+        }
+
+        if (options.Backdrop is not (WindowBackdrop.Solid or WindowBackdrop.Mica))
+        {
+            throw new ArgumentException("The window's backdrop is neither the theme's color nor Mica.", nameof(options));
         }
 
         WindowLocale.VerifySupported(options.SupportedLocales, nameof(options));

@@ -56,6 +56,8 @@ internal interface IPlatformApp : IDisposable
     /// <param name="width">The width of the client area, in logical pixels.</param>
     /// <param name="height">The height of the client area, in logical pixels.</param>
     /// <param name="titleBar">Who draws the window's title bar, kept while the window is open (design §6.0.2).</param>
+    /// <param name="backdrop">What the window shows behind its tree, kept while the window is open (design §6.0.2, "Mica の描き
+    /// 方"): a host that cannot draw Mica draws the theme's color and reports so in <see cref="IPlatformWindow.UsesMica"/>.</param>
     /// <returns>The window; the core disposes it.</returns>
     /// <remarks>
     /// A window counts as open until it is disposed, not until it closes: the loop's one frame clock comes back to the host when the
@@ -63,9 +65,10 @@ internal interface IPlatformApp : IDisposable
     /// </remarks>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or a window of the host is open: a second
     /// window comes with row MW1.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="titleBar"/> is a value the host does not draw.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="titleBar"/> or <paramref name="backdrop"/> is not one of the
+    /// values of its type.</exception>
     [UiThreadOnly]
-    IPlatformWindow OpenWindow(WindowCore core, string title, float width, float height, TitleBarKind titleBar);
+    IPlatformWindow OpenWindow(WindowCore core, string title, float width, float height, TitleBarKind titleBar, WindowBackdrop backdrop);
 
     /// <summary>
     /// Handles the OS's messages, drains <see cref="Dispatcher"/>, and runs the frames, until <see cref="Quit"/> is called.

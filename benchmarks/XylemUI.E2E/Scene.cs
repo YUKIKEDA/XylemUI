@@ -30,7 +30,14 @@ internal sealed class Scene : IDisposable
     private readonly TextContext? _text;
     private readonly Win32PlatformApp? _app;
 
-    public Scene(string title, bool useWarp = false, bool gray = false, bool hosted = false, TitleBarKind titleBar = TitleBarKind.System)
+    public Scene(
+        string title,
+        bool useWarp = false,
+        bool gray = false,
+        bool hosted = false,
+        TitleBarKind titleBar = TitleBarKind.System,
+        WindowBackdrop backdrop = WindowBackdrop.Solid
+    )
     {
         if (hosted)
         {
@@ -38,7 +45,7 @@ internal sealed class Scene : IDisposable
             _text = new TextContext(new OneFont(_font));
             _app = new Win32PlatformApp { UseWarp = useWarp, WrapTarget = target => Timing = new TreeScene.TimingTarget(target) };
             Core = new WindowCore(_text, _app.Settings, _app.Clipboard, null, null);
-            HostWindow = (Win32PlatformWindow)_app.OpenWindow(Core, title, 800, 600, titleBar);
+            HostWindow = (Win32PlatformWindow)_app.OpenWindow(Core, title, 800, 600, titleBar, backdrop);
             Window = HostWindow.Window;
             Renderer = HostWindow.Renderer;
 

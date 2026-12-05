@@ -669,6 +669,8 @@ internal static class ThemeFollowCost
 
         public TitleBarKind TitleBar => TitleBarKind.System;
 
+        public bool UsesMica => false;
+
         public bool IsMaximized => false;
 
         public TextRenderingParameters TextRendering => TextRenderingParameters.Default;

@@ -51,6 +51,13 @@ internal interface IPlatformWindow : IDisposable
     TitleBarKind TitleBar { get; }
 
     /// <summary>
+    /// Gets a value indicating whether the window shows the OS's Mica material behind its tree: <see cref="IPlatformApp.OpenWindow"/> was given
+    /// <see cref="WindowBackdrop.Mica"/> and the OS draws it (Windows 11 build 22621 and later, design §6.0.2, "Mica の描き方").
+    /// <see langword="false"/> when the OS cannot, and the window draws the theme's color.
+    /// </summary>
+    bool UsesMica { get; }
+
+    /// <summary>
     /// Gets a value indicating whether the window is maximized. When it changes, the host calls
     /// <see cref="WindowCore.SetMaximized"/>.
     /// </summary>

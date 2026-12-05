@@ -1549,6 +1549,8 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
 
         public TitleBarKind TitleBar { get; init; }
 
+        public bool UsesMica { get; init; }
+
         public bool IsMaximized { get; init; }
 
         public TextRenderingParameters TextRendering { get; init; } = TextRenderingParameters.Default;

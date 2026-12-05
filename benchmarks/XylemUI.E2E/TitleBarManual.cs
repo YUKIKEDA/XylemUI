@@ -7,7 +7,8 @@ namespace XylemUI.E2E;
 // (the Fluent bar is PR 3's). The bar is 32 high and marked Drag; at its right end, Minimize, Maximize, and Close boxes 46 wide,
 // whose hover and press change their color and whose click calls WindowControls. Below it, the window's state (active, maximized)
 // and a box that opens a modal popup, closed by a click on its surface, to check the bar and the buttons while a modal is open.
-// The window stays open until it is closed.
+// The window stays open until it is closed. With --mica (row TB1's PR 4), the window shows Mica and the page and the bar paint
+// nothing, so the material shows through them; Windows draws it as a single color while the window is inactive.
 internal static class TitleBarManual
 {
     private const float BarHeight = 32;
@@ -21,11 +22,23 @@ internal static class TitleBarManual
     private static readonly Color CloseHover = Color.FromRgb(0xC42B1C);
     private static readonly Color ClosePress = Color.FromRgb(0x9F2318);
 
-    public static int Run() => XylemApp.Run(Root, new WindowOptions("XylemUI title bar", 640, 400) { TitleBar = TitleBarKind.Custom });
+    public static int Run(bool mica) =>
+        XylemApp.Run(
+            () => Root(mica),
+            new WindowOptions("XylemUI title bar", 640, 400)
+            {
+                TitleBar = TitleBarKind.Custom,
+                Backdrop = mica ? WindowBackdrop.Mica : WindowBackdrop.Solid,
+            }
+        );
 
-    private static Element Root()
+    private static Element Root(bool mica)
     {
         WindowControls controls = WindowControls.Current.Use();
+        bool clear = mica && WindowSurface.Current.Use().UsesMica;
+        Color page = clear ? default : Page;
+        Color activeBar = clear ? default : Bar;
+        Color inactiveBar = clear ? default : InactiveBar;
         Signal<bool> modal = Signal.Create(false);
         Element Button(string label, WindowControlArea area, Color hover, Color press, Action click) =>
             Box(Elements.Text(label).Foreground(Ink))
@@ -49,12 +62,14 @@ internal static class TitleBarManual
             .WidthFraction(1)
             .Height(BarHeight)
             .JustifyContent(JustifyContent.SpaceBetween)
-            .Background(Computed.Create<Paint>(() => controls.IsActive.Get() ? Bar : InactiveBar))
+            .Background(Computed.Create<Paint>(() => controls.IsActive.Get() ? activeBar : inactiveBar))
             .WindowControlArea(WindowControlArea.Drag);
         Element state = Elements
             .Text(
                 (ref text) =>
-                    text.Write($"active: {(controls.IsActive.Get() ? "yes" : "no")}, maximized: {(controls.IsMaximized.Get() ? "yes" : "no")}")
+                    text.Write(
+                        $"active: {(controls.IsActive.Get() ? "yes" : "no")}, maximized: {(controls.IsMaximized.Get() ? "yes" : "no")}, mica: {(clear ? "yes" : "no")}"
+                    )
             )
             .Foreground(Ink);
         Element opener = Box(Elements.Text("Open a modal popup").Foreground(Ink))
@@ -71,6 +86,6 @@ internal static class TitleBarManual
                         .OnClick(() => modal.Set(false)),
                 new PopupOptions { IsModal = true, Placement = PopupPlacement.Fill }
             );
-        return Column(bar, Column(state, opener).Padding(16).Gap(12)).WidthFraction(1).HeightFraction(1).Background(Page);
+        return Column(bar, Column(state, opener).Padding(16).Gap(12)).WidthFraction(1).HeightFraction(1).Background(page);
     }
 }

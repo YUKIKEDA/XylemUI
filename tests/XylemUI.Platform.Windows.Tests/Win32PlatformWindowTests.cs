@@ -85,7 +85,7 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
                 },
             };
             using var core = new WindowCore(null, app.Settings, app.Clipboard, null, null);
-            var window = (Win32PlatformWindow)app.OpenWindow(core, "wrapped", 200, 100, TitleBarKind.System);
+            var window = (Win32PlatformWindow)app.OpenWindow(core, "wrapped", 200, 100, TitleBarKind.System, WindowBackdrop.Solid);
             core.Connect(window, new GlyphAtlas(app.CreateRasterizer, threads: 1), Color.FromRgb(0xFFFFFF));
             window.Attach();
             (int width, int height) = window.ClientSize;
@@ -127,12 +127,12 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
             using var app = new Win32PlatformApp { UseWarp = true };
             using var first = new WindowCore(null, app.Settings, app.Clipboard, null, null);
             using var second = new WindowCore(null, app.Settings, app.Clipboard, null, null);
-            IPlatformWindow opened = app.OpenWindow(first, "first", 200, 100, TitleBarKind.System);
+            IPlatformWindow opened = app.OpenWindow(first, "first", 200, 100, TitleBarKind.System, WindowBackdrop.Solid);
             object? firstReads = ((Win32PlatformWindow)opened).Window.SettingsMessageReceived?.Target;
-            Exception? thrown = Record.Exception(() => app.OpenWindow(second, "second", 200, 100, TitleBarKind.System));
+            Exception? thrown = Record.Exception(() => app.OpenWindow(second, "second", 200, 100, TitleBarKind.System, WindowBackdrop.Solid));
             opened.Dispose();
 
-            IPlatformWindow again = app.OpenWindow(second, "second", 200, 100, TitleBarKind.System);
+            IPlatformWindow again = app.OpenWindow(second, "second", 200, 100, TitleBarKind.System, WindowBackdrop.Solid);
             object? againReads = ((Win32PlatformWindow)again).Window.SettingsMessageReceived?.Target;
             again.Dispose();
 
@@ -352,7 +352,7 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
                 use24HourForm = true;
                 int beforeOpen = notices.Count;
 
-                IPlatformWindow window = app.OpenWindow(core, "late setting", 200, 100, TitleBarKind.System);
+                IPlatformWindow window = app.OpenWindow(core, "late setting", 200, 100, TitleBarKind.System, WindowBackdrop.Solid);
                 window.Dispose();
 
                 Assert.Equal(0, beforeOpen);

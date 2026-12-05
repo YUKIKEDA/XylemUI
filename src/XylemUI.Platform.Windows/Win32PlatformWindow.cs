@@ -20,6 +20,9 @@ namespace XylemUI.Platform.Windows;
 /// </remarks>
 internal sealed class Win32PlatformWindow : IPlatformWindow
 {
+    // The first build of Windows 11 that draws the system backdrop (DWMWA_SYSTEMBACKDROP_TYPE), version 22H2.
+    private const int MicaBuild = 22621;
+
     private readonly WindowCore _core;
     private readonly Action? _onDisposed;
     private TsfTextInput? _textInput;
@@ -49,10 +52,13 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
     /// through it (Issue #933); <see langword="null"/> for the renderer itself.
     /// </param>
     /// <param name="titleBar">Who draws the title bar, which the window reports (<see cref="TitleBar"/>).</param>
+    /// <param name="backdrop">What the window shows behind its tree: with <see cref="WindowBackdrop.Mica"/> from build 22621 on,
+    /// the OS's material behind a composition swap chain, which the window reports (<see cref="UsesMica"/>).</param>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or the renderer could not be
     /// made.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="titleBar"/> is neither <see cref="TitleBarKind.System"/> nor
-    /// <see cref="TitleBarKind.Custom"/>.</exception>
+    /// <see cref="TitleBarKind.Custom"/>, or <paramref name="backdrop"/> is neither <see cref="WindowBackdrop.Solid"/> nor
+    /// <see cref="WindowBackdrop.Mica"/>.</exception>
     [UiThreadOnly]
     public Win32PlatformWindow(
         WindowCore core,
@@ -63,7 +69,8 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
         bool useWarp,
         Action? onDisposed = null,
         Func<IRenderTarget, IRenderTarget>? wrapTarget = null,
-        TitleBarKind titleBar = TitleBarKind.System
+        TitleBarKind titleBar = TitleBarKind.System,
+        WindowBackdrop backdrop = WindowBackdrop.Solid
     )
     {
         ArgumentNullException.ThrowIfNull(core);
@@ -77,13 +84,22 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
             throw new ArgumentOutOfRangeException(nameof(titleBar), titleBar, "The title bar is not one of the TitleBarKind values.");
         }
 
+        if (backdrop is not (WindowBackdrop.Solid or WindowBackdrop.Mica))
+        {
+            throw new ArgumentOutOfRangeException(nameof(backdrop), backdrop, "The backdrop is not one of the WindowBackdrop values.");
+        }
+
+        // Windows draws the system backdrop from build 22621; before it, a Mica window is drawn with the theme's color (design
+        // §6.0.2, "使う時").
+        bool mica = backdrop == WindowBackdrop.Mica && OperatingSystem.IsWindowsVersionAtLeast(10, 0, MicaBuild);
+
         _core = core;
         _onDisposed = onDisposed;
         Title = title;
         TitleBar = titleBar;
         try
         {
-            Window = new Win32Window(title, (int)MathF.Ceiling(width), (int)MathF.Ceiling(height), titleBar);
+            Window = new Win32Window(title, (int)MathF.Ceiling(width), (int)MathF.Ceiling(height), titleBar, mica);
             Window.SettingsMessageReceived = settings.ReadAgain;
 
             // The settings were read when the app was made; a message that came before the window existed reached no window.
@@ -91,7 +107,16 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
             _accessibility = new Win32Accessibility(Window, core.Tree);
             Window.Accessibility = _accessibility;
             (int pixelWidth, int pixelHeight) = Window.ClientSize;
-            Renderer = D3D11Renderer.Create(Window.Handle, pixelWidth, pixelHeight, useWarp);
+            Renderer = D3D11Renderer.Create(Window.Handle, pixelWidth, pixelHeight, useWarp, composed: mica);
+
+            // A composition swap chain that could not be made leaves the window opaque: no Mica, and the theme's color (design
+            // §6.0.2, "寿命").
+            UsesMica = Renderer.IsComposed;
+            if (mica && !UsesMica)
+            {
+                Window.StopMica();
+            }
+
             Renderer.TextRendering = Window.TextRendering;
             Target = wrapTarget is null ? Renderer : wrapTarget(Renderer);
 
@@ -135,6 +160,9 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
 
     /// <inheritdoc/>
     public TitleBarKind TitleBar { get; }
+
+    /// <inheritdoc/>
+    public bool UsesMica { get; }
 
     /// <inheritdoc/>
     public bool IsMaximized => Window.IsMaximized;

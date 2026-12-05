@@ -365,6 +365,45 @@ public sealed class HeadlessAppAppearanceTests
     }
 
     /// <summary>
+    /// A headless window draws no Mica: with either backdrop, the surface the root function reads reports none, and the backdrop the
+    /// host shows is the one the tree told it (design §6.0.2, "ヘッドレス").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The cases: <see cref="WindowBackdrop.Solid"/> and <see cref="WindowBackdrop.Mica"/>.
+    ///
+    /// Steps:
+    /// - Start an app with the case's backdrop whose root function reads <see cref="WindowSurface.UsesMica"/> and tells the surface
+    ///   #FAFAFA; pump; read the host's backdrop.
+    ///
+    /// Expected:
+    /// - The root function read false, and the host shows #FAFAFA.
+    /// </remarks>
+    /// <param name="backdrop">The backdrop of the options.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(WindowBackdrop.Solid)]
+    [InlineData(WindowBackdrop.Mica)]
+    public async Task Backdrop_EitherValue_TheHeadlessWindowDrawsNoMica(WindowBackdrop backdrop)
+    {
+        bool? usesMica = null;
+        Color light = Color.FromRgb(0xFAFAFA);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                WindowSurface surface = WindowSurface.Current.Use();
+                usesMica = surface.UsesMica;
+                surface.SetBackdrop(light);
+                return Box();
+            },
+            new HeadlessOptions { Backdrop = backdrop }
+        );
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(((bool?)false, (Color?)light), (usesMica, app.Backdrop));
+    }
+
+    /// <summary>
     /// The headless host shows the backdrop and the title bar the wrapper told the window's surface last, none before any, and
     /// follows the wrapper's effect when the OS's appearance changes.
     /// </summary>
