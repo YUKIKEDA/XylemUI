@@ -706,6 +706,8 @@ internal static class ThemeFollowCost
 
         public SystemAppearance Appearance { get; private set; } = appearance;
 
+        public KeyboardRepeat KeyboardRepeat => KeyboardRepeat.Default;
+
         public void SetAppearance(SystemAppearance value)
         {
             if (value != Appearance)

@@ -35,4 +35,9 @@ internal enum PlatformSettingsChanges : byte
     /// <see cref="IPlatformSettings.Appearance"/> changed.
     /// </summary>
     Appearance = 16,
+
+    /// <summary>
+    /// <see cref="IPlatformSettings.KeyboardRepeat"/> changed.
+    /// </summary>
+    KeyboardRepeat = 32,
 }

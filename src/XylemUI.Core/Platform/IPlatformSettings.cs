@@ -45,4 +45,12 @@ internal interface IPlatformSettings
     /// host that does not read it gives the default value: light, with high contrast off and no accent color.
     /// </summary>
     SystemAppearance Appearance { get; }
+
+    /// <summary>
+    /// Gets the OS's key repeat: the delay before a held key's first repeat and the interval between the repeats after it, the
+    /// default of a repeat button (design §13.1, "RepeatButton"). A host that cannot read it gives
+    /// <see cref="KeyboardRepeat.Default"/>. A part reads it when it is pressed, so a change while it is held applies from the next
+    /// press.
+    /// </summary>
+    KeyboardRepeat KeyboardRepeat { get; }
 }
