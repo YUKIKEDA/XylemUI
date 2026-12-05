@@ -1,0 +1,9 @@
+{
+  "@@locale": "en",
+  "number": "{n}",
+  "@number": { "placeholders": { "n": { "type": "int" } } },
+  "price": "{amount}",
+  "@price": { "placeholders": { "amount": { "type": "num", "format": "currency", "optionalParameters": { "name": "EUR" } } } },
+  "meeting": "{when}",
+  "@meeting": { "placeholders": { "when": { "type": "DateTime", "format": "yMd+jm" } } }
+}

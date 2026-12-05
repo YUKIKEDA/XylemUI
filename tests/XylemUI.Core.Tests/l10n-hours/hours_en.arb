@@ -1,0 +1,13 @@
+{
+  "@@locale": "en",
+  "time": "Now {t}",
+  "@time": { "placeholders": { "t": { "type": "TimeOnly", "format": "jm" } } },
+  "meeting": "Meet {when}",
+  "@meeting": { "placeholders": { "when": { "type": "DateTime", "format": "yMd+jm" } } },
+  "zone": "At {when}",
+  "@zone": { "placeholders": { "when": { "type": "DateTimeOffset", "format": "jmz" } } },
+  "clock": "{t} sharp",
+  "@clock": { "placeholders": { "t": { "type": "TimeOnly", "format": "Hm" } } },
+  "day": "On {d}",
+  "@day": { "placeholders": { "d": { "type": "DateOnly", "format": "yMd" } } }
+}

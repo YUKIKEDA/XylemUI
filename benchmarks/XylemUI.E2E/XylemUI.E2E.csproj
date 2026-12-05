@@ -15,9 +15,11 @@
     <!-- The icons scene draws 100 Fluent icons, the only ones the executable reads (row IC1). -->
     <ProjectReference Include="..\..\src\XylemUI.Theme.Fluent\XylemUI.Theme.Fluent.csproj" />
   </ItemGroup>
-  <!-- The ARB files of the dictionary the messages-switch scene reads (row LC3, MessagesCost.cs). -->
+  <!-- The ARB files of the dictionaries the messages scenes read (row LC3): l10n of messages-switch (MessagesCost.cs), and
+       l10n-formats of messages-format (MessagesFormatCost.cs). -->
   <ItemGroup>
     <AdditionalFiles Include="l10n\*.arb" />
+    <AdditionalFiles Include="l10n-formats\*.arb" />
   </ItemGroup>
   <!-- The test font, inside the executable, so the measured app needs no file next to it. -->
   <ItemGroup>
