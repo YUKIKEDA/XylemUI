@@ -22,5 +22,6 @@ public sealed class RecordTextTests
     ///   the switch off is the type's name, and RecordText.IsEnabled has its FeatureSwitchDefinition.
     /// </remarks>
     [Fact]
-    public void EveryRecord_WritesItsValuesOrItsName() => RecordTextChecks.Check(typeof(MenuOptions).Assembly, [typeof(SelectOptions<int>)]);
+    public void EveryRecord_WritesItsValuesOrItsName() =>
+        RecordTextChecks.Check(typeof(MenuOptions).Assembly, [typeof(SelectOptions<int>), typeof(SegmentedButtonOptions<int>)]);
 }

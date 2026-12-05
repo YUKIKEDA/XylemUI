@@ -94,6 +94,22 @@ public static partial class Primitive
         return WithButtonKeys(radio, acceptsEnter: false);
     }
 
+    // Whether a node is enabled now: neither it nor an ancestor is marked disabled. The marks are read, not the disabled state, since
+    // the tree tells of the change (a part's effect that tracks the order runs) before it sets the state on the subtree. A radio group
+    // and a segmented button choose the item Tab stops at with it.
+    private static bool IsEnabledByMarks(UiTree tree, NodeHandle node)
+    {
+        for (NodeHandle at = node; !at.IsNone; at = tree.Nodes.GetRef(at).Parent)
+        {
+            if (tree.Nodes.GetRef(at).Input is { Disabled: true })
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
     [DoesNotReturn]
     private static void ThrowNullValue() => throw new ArgumentNullException("value");
 
@@ -212,7 +228,7 @@ public static partial class Primitive
                 }
             }
 
-            NodeHandle stop = !chosen.IsNone && IsEnabled(tree, chosen) ? chosen : First(tree, byState: true);
+            NodeHandle stop = !chosen.IsNone && IsEnabledByMarks(tree, chosen) ? chosen : First(tree, byState: true);
             if (stop.IsNone)
             {
                 stop = !chosen.IsNone && _radios[chosen].Enabled ? chosen : First(tree, byState: false);
@@ -225,21 +241,6 @@ public static partial class Primitive
                     tree.SetTabStop(node, node == stop);
                 }
             }
-        }
-
-        // Whether a radio is enabled now: neither it nor an ancestor is marked disabled. The marks are read, not the disabled state,
-        // since the tree tells of the change (Show runs) before it sets the state on the subtree.
-        private static bool IsEnabled(UiTree tree, NodeHandle node)
-        {
-            for (NodeHandle at = node; !at.IsNone; at = tree.Nodes.GetRef(at).Parent)
-            {
-                if (tree.Nodes.GetRef(at).Input is { Disabled: true })
-                {
-                    return false;
-                }
-            }
-
-            return true;
         }
 
         // The first radio in the order of Tab inside the group (the smallest Tab index, the first in the tree of those) that is enabled
@@ -255,7 +256,7 @@ public static partial class Primitive
 
             for (NodeHandle node = _group; !node.IsNone; node = NextInSubtree(tree, node, _group))
             {
-                if (_radios.TryGetValue(node, out (T Value, bool Enabled) radio) && (byState ? IsEnabled(tree, node) : radio.Enabled))
+                if (_radios.TryGetValue(node, out (T Value, bool Enabled) radio) && (byState ? IsEnabledByMarks(tree, node) : radio.Enabled))
                 {
                     int index = tree.Nodes.GetRef(node).Input!.TabIndex;
                     if (first.IsNone || index < firstIndex)
