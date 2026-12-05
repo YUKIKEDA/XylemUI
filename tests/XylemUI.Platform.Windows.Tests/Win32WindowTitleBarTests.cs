@@ -63,8 +63,8 @@ public sealed unsafe class Win32WindowTitleBarTests(UiThreadFixture ui)
     ///   end; the window's DPI read as the value given.
     ///
     /// Steps:
-    /// - Send <c>WM_NCHITTEST</c> at client points: (100, 1), (0, 1), (299, 1), (100, 10), (160, 20), (210, 20), (260, 20),
-    ///   (100, 100), (-3, 100), and (100, 203). Maximize the window and send it at (100, 1).
+    /// - Send <c>WM_NCHITTEST</c> at client points: (100, 1), (0, 1), the last column at y 1, (100, 10), (160, 20), (210, 20),
+    ///   (260, 20), (100, 100), (-3, 100), and 3 below the client area at x 100. Maximize the window and send it at (100, 1).
     ///
     /// Expected:
     /// - <c>HTTOP</c>, <c>HTTOPLEFT</c>, <c>HTTOPRIGHT</c>; at (100, 10), <c>HTTOP</c> when the band is thicker than 10 (150 %) and
@@ -87,18 +87,20 @@ public sealed unsafe class Win32WindowTitleBarTests(UiThreadFixture ui)
                 window.Show();
                 HWND hwnd = window.Hwnd;
                 int band = Thickness(dpi);
+                RECT client;
+                _ = GetClientRect(hwnd, &client);
                 nint[] answers =
                 [
                     HitTest(hwnd, 100, 1),
                     HitTest(hwnd, 0, 1),
-                    HitTest(hwnd, Width - 1, 1),
+                    HitTest(hwnd, client.right - 1, 1),
                     HitTest(hwnd, 100, 10),
                     HitTest(hwnd, 160, 20),
                     HitTest(hwnd, 210, 20),
                     HitTest(hwnd, 260, 20),
                     HitTest(hwnd, 100, 100),
                     HitTest(hwnd, -3, 100),
-                    HitTest(hwnd, 100, Height + 3),
+                    HitTest(hwnd, 100, client.bottom + 3),
                 ];
                 _ = ShowWindow(hwnd, SW.SW_MAXIMIZE);
                 nint maximized = HitTest(hwnd, 100, 1);
