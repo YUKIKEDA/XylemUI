@@ -5707,7 +5707,7 @@ internal interface IPlatformWindow : IDisposable
     bool UsesMica { get; }                // backdrop が Mica で、OS が Mica を描ける（22621 から）。描けなければ false
     bool IsMaximized { get; }             // 今、最大化しているか。変わった時はホストが WindowCore.SetMaximized を呼ぶ
     void Minimize();                      // 決定（PR #1012 の問い 10）: WM_SYSCOMMAND の SC_MINIMIZE を積む（§6.0.2「窓の操作」）
-    void ToggleMaximize();                // 同じ決定: 最大化していれば SC_RESTORE、していなければ SC_MAXIMIZE を積む
+    void ToggleMaximize();                // 同じ決定: 要求を積み、処理する時に最大化していれば SC_RESTORE、していなければ SC_MAXIMIZE（PR #1066 のレビューの O4）
 }
 
 // 窓の核: OS によらない窓の半分。本物の窓と HeadlessApp が使う（Core、internal sealed）
@@ -6359,10 +6359,11 @@ public enum WindowControlArea : byte
 public static class ElementExtensions
 {
     // ノードに印を付ける。範囲の外の値は ArgumentOutOfRangeException。もう 1 度呼ぶと置き換える
-    [UiThreadOnly] public static Element WindowControlArea(this Element element, WindowControlArea area);
+    public static Element WindowControlArea(this Element element, WindowControlArea area);
 }
 ```
 
+- **スレッドの属性:** `.WindowControlArea` には `[UiThreadOnly]` を付けない。`KeepsFocusOnPress` などのノードの印と同じく、スレッドを確かめる道に届かないためで、属性の analyzer のテストが付けたものを拒む（PR #1066 の `d00d02ee`）
 - **値:** 0 は印なしの意味で使うので、印の値は 1 から始める。`default(WindowControlArea)` は範囲の外で、メソッドは投げる。名前は GPUI の `WindowControlArea`（`crates/gpui/src/window.rs` 751〜760 行目。`Drag`・`Close`・`Max`・`Min`）に合わせ、値の名前は 1 巡目の 3 のとおり略さない
 - **置き場所:** 印はノードの入力の部分（`NodeInput`）の 1 バイトに置く。印のあるノードは当たりを書く。今の `NodeInput.WritesHitRegion` はハンドラ・カーソル・遮り・フォーカスの 4 つで当たりを書くので（`src/XylemUI.Core/Input/NodeInput.cs` 183 行目）、ハンドラの無い `Drag` の箱は、印を足さないと当たりを書かず、後ろのノードが当たる。印を 5 つ目の条件にする
 - **メソッドの名前と型の名前:** メソッドと列挙は同じ名前である。`ElementExtensions` の中の式で列挙を名前だけで書くと、メソッドの群れに当たる（CS0119）ので、本体では `XylemUI.WindowControlArea` と書く。`Cursor(this Element, CursorKind)` と違い、型の名前を変えない理由は、GPUI の名前と同じにして、印の語彙を 1 つに保つためである
@@ -6381,10 +6382,11 @@ public static class ElementExtensions
 
 - **当たるノード:** 今のポインタの当たり（`WindowInput.HitAt`、`src/XylemUI.Core/Input/WindowInput.cs` 1512〜1526 行目）と同じものを使う。開いたポップアップの一覧を前から試し（`HitPopups`）、無ければ窓の表示リストを後ろから試し（`DisplayList.HitTestAt`、`src/XylemUI.Core/Rendering/DisplayList.Hits.cs` 100〜112 行目）、使えない（disabled）ノードは使えるいちばん近い祖先にする。使えない最大化のボタンの点は、祖先の棒の `Drag` に当たる
 - **歩き方（1 巡目の 3）:** 当たったノードから親へ歩く。ノードに印があれば、その印を返す。印が無く、操作できるノードなら null（クライアント領域）を返す。根を過ぎたら null を返す。ポップアップの中の点は、ポップアップの根で歩きが終わるので、印が無ければクライアント領域になる
-- **モーダルのポップアップ（決定（PR #1012 の問い 25））:** モーダルのポップアップの根は窓全体のヒット領域を書き（`BlocksPointer`、§7.3「閉じ方」）、手前から試されるので、上の歩きのままでは、モーダルが開いている間は棒の点がすべてポップアップの根に当たり、クライアント領域になる。窓を動かすこと、最小化、最大化、閉じるが、モーダルを閉じるまで効かない。そこで、当たったのがモーダルの根そのもの（内容の外の背景）の時だけ、窓の表示リストを後ろから試し直し、当たったノードからの歩きで印（`Drag`・`Minimize`・`Maximize`・`Close`）が見つかればそれを返し、見つからなければ null を返すことである。理由は、OS のタイトルバーの窓では、窓の中のモーダル（§7.3 の、同じ窓の中に重ねるダイアログ）が開いていても、OS の棒で窓を動かし、最小化し、閉じられるためで、自前のタイトルバーの窓もそれに合わせる。閉じるは `WM_CLOSE` を通るので、行 MW1 からはアプリが `Closing` で取り消せる。この形では、ボタンの上の入力（下の「クライアント領域でない所の入力」）を木に渡す時も、モーダルの背景を越えてボタンに当てる必要があり、§7.3 の「後ろへの押下をすべて遮る」の例外になる。`Drag` だけを通す形（`HTCAPTION` は木に入力を渡さないので、§7.3 の規則を変えない）と、今の歩きのまま遮る形は採らない（`docs/design-decisions.md`「タイトルバー（行 TB1）」）。Avalonia の `ShowDialog` は持ち主の窓を OS の側で使えなくする（§7.3）が、それは別の窓のダイアログの場合で、窓の中のモーダルの時の Avalonia・GPUI・WinUI の棒の振る舞いは確かめていない
+- **モーダルのポップアップ（決定（PR #1012 の問い 25））:** モーダルのポップアップの根は窓全体のヒット領域を書き（`BlocksPointer`、§7.3「閉じ方」）、手前から試されるので、上の歩きのままでは、モーダルが開いている間は棒の点がすべてポップアップの根に当たり、クライアント領域になる。窓を動かすこと、最小化、最大化、閉じるが、モーダルを閉じるまで効かない。そこで、当たったのがモーダルの根そのもので、しかも点が内容の箱の外（背景）にある時だけ、窓の表示リストを後ろから試し直し、当たったノードからの歩きで印（`Drag`・`Minimize`・`Maximize`・`Close`）が見つかればそれを返し、見つからなければ null を返すことである。理由は、OS のタイトルバーの窓では、窓の中のモーダル（§7.3 の、同じ窓の中に重ねるダイアログ）が開いていても、OS の棒で窓を動かし、最小化し、閉じられるためで、自前のタイトルバーの窓もそれに合わせる。閉じるは `WM_CLOSE` を通るので、行 MW1 からはアプリが `Closing` で取り消せる。この形では、ボタンの上の入力（下の「クライアント領域でない所の入力」）を木に渡す時も、モーダルの背景を越えてボタンに当てる必要があり、§7.3 の「後ろへの押下をすべて遮る」の例外になる。`Drag` だけを通す形（`HTCAPTION` は木に入力を渡さないので、§7.3 の規則を変えない）と、今の歩きのまま遮る形は採らない（`docs/design-decisions.md`「タイトルバー（行 TB1）」）。Avalonia の `ShowDialog` は持ち主の窓を OS の側で使えなくする（§7.3）が、それは別の窓のダイアログの場合で、窓の中のモーダルの時の Avalonia・GPUI・WinUI の棒の振る舞いは確かめていない
+  - ダイアログの面（決定（PR #1066 のレビューの O3）、2026-12-05、[コメント](https://github.com/YUKIKEDA/XylemUI/pull/1066#issuecomment-7437506880)）: 内容の箱の中の点は、面が自分の当たりを持たなくても押下を止め、null を返す。窓を埋めるモーダル（`PopupPlacement.Fill`）では、内容を入れる箱が押下を受けない（§7.3「ヒットテスト」）ので、ハンドラも `BlocksPointer` も無い面の上の点は根に当たり、背景と区別できない。根に当たったことだけで背景とみなすと、見えている面の押下が棒の下でドラッグ・最小化・閉じるになる。内容の箱は、レイアウトの矩形（内容を入れる箱の根の中の位置と、内容のその中の位置）を物理画素に直して比べる。OS のタイトルバーの窓では、ダイアログの面は OS の棒に重ならないので、面の上の押下が窓を動かすことは起きない。面の矩形を使わず、根に当たれば通す形は採らない（`docs/design-decisions.md`「タイトルバー（行 TB1）」）
 - **操作できるノード（決定（PR #1012 の問い 3））:** ポインタのハンドラのうち押下の種類（`PointerEventKind.Down`・`Up`・`Click`）を持つノードと、フォーカスを取るノード（`NodeInput.Focusable`）にする。ホバーだけのハンドラ（`Enter`・`Leave`・`Move`）、ホイールとタッチパッドのパン、カーソル、遮り（`BlocksPointer`）は、操作に数えない。題の文字にカーソルやホバーの見た目を付けても、窓を動かせるようにするためである。ハンドラの配列を前から見るだけで、割り当ては無い。Avalonia は入力を通す役をアプリが付け、GPUI は押下を木が使ったかで決めるので、どちらにもこの判定は無い
-  - Tooltip（決定（PR #1012 の問い 4））: 今の `Tooltip` は、アンカーに押下（`Down`）のハンドラを付ける（§13.1 の行 B1 の「Tooltip の仕組み」）。上の判定のままでは、Tooltip を付けた題の文字の上が、クライアント領域になる。Tooltip が付けるハンドラに、Core の内部の印（「操作に数えない」）を付ける。Primitives は Core の internal を見られる（`src/XylemUI.Core/XylemUI.Core.csproj` の `InternalsVisibleTo`）。なお、`Drag` の上の点は `HTCAPTION` なので、マウスはそこで木に届かず、Tooltip は出ない（下の「クライアント領域でない所の入力」）。Avalonia と同じである
-- **どの表示リストか（決定（PR #1012 の問い 5））:** 窓の表示リストは 1 つを作り直して使う（`WindowFrames` の `_building` は `_list` を指す、`src/XylemUI.Core/Rendering/WindowFrames.cs` 93 行目）。フレームの表示リストを作る途中に `WM_NCHITTEST` が来た時（UI スレッドが送られたメッセージを処理する呼び出しに入った時）は、一覧が半分なので試さず、null（クライアント領域）を返す。スパイクでは、ほかのスレッドから送られた `WM_NCHITTEST` は 0 回だった。実装の PR で、作る途中に来た回を数える。同期の描画（§2.11.1）とモーダルループの間は、フレームの外であれば、最後に作った一覧を試す
+  - Tooltip（決定（PR #1012 の問い 4））: 今の `Tooltip` は、アンカーに押下（`Down`）のハンドラを付ける（§13.1 の行 B1 の「Tooltip の仕組み」）。上の判定のままでは、Tooltip を付けた題の文字の上が、クライアント領域になる。Tooltip が付けるハンドラに、Core の内部の印（「操作に数えない」）を付ける。印は、Tooltip がアンカーに付ける 6 つのハンドラ（入る・出る・動く・押下・離し・ホイール）のすべてに付ける（決定（PR #1066 の問い 2）、2026-12-05）。操作に数えるのは押下・離し・クリックだけなので、今効くのは押下と離しの 2 つだが、Tooltip はどのハンドラでもアンカーの操作を自分のものにしないので、印を揃える。数える種類が後で増えても、Tooltip の答えは変わらない。WinUI の `ToolTipService` と Avalonia の `ToolTip` も、アンカーのイベントを見るだけである。Primitives は Core の internal を見られる（`src/XylemUI.Core/XylemUI.Core.csproj` の `InternalsVisibleTo`）。なお、`Drag` の上の点は `HTCAPTION` なので、マウスはそこで木に届かず、Tooltip は出ない（下の「クライアント領域でない所の入力」）。Avalonia と同じである
+- **どの表示リストか（決定（PR #1012 の問い 5））:** 窓の表示リストは 1 つを作り直して使う（`WindowFrames` の `_building` は `_list` を指す、`src/XylemUI.Core/Rendering/WindowFrames.cs` 93 行目）。フレームの表示リストを作る途中に `WM_NCHITTEST` が来た時（UI スレッドが送られたメッセージを処理する呼び出しに入った時）は、一覧が半分なので試さず、null（クライアント領域）を返す。スパイクでは、ほかのスレッドから送られた `WM_NCHITTEST` は 0 回だった。実装の PR で、作る途中に来た回を数える。数は internal の `WindowInput.WindowControlHitsWhileBuilding` に置き、PR 2 の測定で読む（決定（PR #1066 の問い 6）、2026-12-05）。同期の描画（§2.11.1）とモーダルループの間は、フレームの外であれば、最後に作った一覧を試す
 - **費用:** フレームの道の外で、マウスが動くたびに 1 回である。割り当ては 0 でなければならない（`.cursor/rules/perf.mdc`）。木を変えず、Effect を走らせない。測り方は下の「測ること」
 
 #### 枠（WM_NCCALCSIZE）と窓の様式
@@ -6442,9 +6444,10 @@ public sealed class WindowControls
 ```
 
 - **置き方:** 窓の核が `Mount` で、`WindowSurface.Current` と同じ所に置く。持ち主のある窓（行 MW1）の根でも置き直す（窓ごとの物なので、§6.0.1「窓そのものの鍵は受け継がない」と同じ）
-- **操作（決定（PR #1012 の問い 10））:** 3 つとも、窓にメッセージを積んで、すぐ戻る。`Minimize` は `WM_SYSCOMMAND` の `SC_MINIMIZE`、`ToggleMaximize` は `SC_MAXIMIZE` か `SC_RESTORE`、`Close` は今の `RequestClose`（`WM_CLOSE` を `PostMessageW` で積む、`Win32Window.cs` 250〜257 行目）である。クリックのハンドラは木の入力の配りの中で走るので、`ShowWindow` をその場で呼ぶと、`WM_SIZE` の同期の描画（§2.11.1）が配りの中で走る。GPUI も `ShowWindowAsync` で積む（`events.rs` 1129〜1137 行目）。`WM_SYSCOMMAND` にするのは、システムメニューの項目と同じ道を通り、OS のアニメーションと Aero Snap の扱いを OS に任せるためである。行 MW1 の `WindowHandle.SetState` は `ShowWindow` を使うが（§6.0.1「開いた後に状態を変える」）、それは呼んだ時の状態を返す口で、ここはボタンの代わりである。どちらも UI スレッドだけから呼べ、閉じた後は何もしない
+- **操作（決定（PR #1012 の問い 10））:** 3 つとも、窓にメッセージを積んで、すぐ戻る。`Minimize` は `WM_SYSCOMMAND` の `SC_MINIMIZE`、`ToggleMaximize` は窓が自分に積む要求（`WM_APP + 2`、下の「最大化か元に戻すか」）、`Close` は今の `RequestClose`（`WM_CLOSE` を `PostMessageW` で積む、`Win32Window.cs` 250〜257 行目）である。クリックのハンドラは木の入力の配りの中で走るので、`ShowWindow` をその場で呼ぶと、`WM_SIZE` の同期の描画（§2.11.1）が配りの中で走る。GPUI も `ShowWindowAsync` で積む（`events.rs` 1129〜1137 行目）。`WM_SYSCOMMAND` にするのは、システムメニューの項目と同じ道を通り、OS のアニメーションと Aero Snap の扱いを OS に任せるためである。行 MW1 の `WindowHandle.SetState` は `ShowWindow` を使うが（§6.0.1「開いた後に状態を変える」）、それは呼んだ時の状態を返す口で、ここはボタンの代わりである。どちらも UI スレッドだけから呼べ、閉じた後は何もしない。積めなかった時（スレッドのメッセージの列が満ちた時）は `Win32Exception` を投げ、要求を黙って捨てない（PR #1066 のレビューの O8）
+  - 最大化か元に戻すか（決定（PR #1066 のレビューの O4）、2026-12-05、[コメント](https://github.com/YUKIKEDA/XylemUI/pull/1066#issuecomment-7437506880)）: 呼んだ時でなく、ループが要求を処理する時に窓の状態を読んで決める。処理する時は窓のプロシージャの中で、入力の配りの外なので、`WM_SYSCOMMAND` の `SC_MAXIMIZE` か `SC_RESTORE` を `SendMessageW` で送る。呼んだ時に決めると、ループが走る前に 2 回呼んだ時に 2 回とも `SC_MAXIMIZE` を積み、2 回目は何もしない。ボタンを 2 回押した時と同じく、最大化してから元に戻す。最小化している窓は `IsZoomed` で読めないので、配置（`GetWindowPlacement` の `WPF_RESTORETOMAXIMIZED`）から最小化の前の状態を読み、その逆の状態にする（最大化から最小化した窓は普通の大きさに、普通から最小化した窓は最大化に戻す）。`WindowControls.IsMaximized` は最小化で変わらないので、その値を反転させることと同じである。呼んだ時に決めて `SC_*` を積む形は採らない（`docs/design-decisions.md`「タイトルバー（行 TB1）」）
 - **閉じる（2 巡目の 3）:** `WM_CLOSE` を通るので、行 MW1 の前は今どおり窓を壊し、行 MW1 からは `Closing`（理由 `User`）を通る（§6.0.1「OS の閉じる要求」）
-- **状態の値:** `IsActive` は、ホストが活性化の知らせで呼ぶ `WindowCore.SetActive`（今の `Window.ActivationChanged = input.SetActive`、`src/XylemUI.Platform.Windows/Win32PlatformWindow.cs` 146 行目、を置き換える）が書く。`IsMaximized` は、ホストが `WM_SIZE` の `SIZE_MAXIMIZED` と `SIZE_RESTORED` で、同期の描画の前に呼ぶ `WindowCore.SetMaximized` が書く。最大化した `WM_SIZE` のフレームが、新しい名前と字形で描かれるためである。初めの値は `Connect` で `IPlatformWindow.IsActive`・`IsMaximized` から読む。値が変わった時だけ Signal を書く
+- **状態の値:** `IsActive` は、ホストが活性化の知らせで呼ぶ `WindowCore.SetActive`（今の `Window.ActivationChanged = input.SetActive`、`src/XylemUI.Platform.Windows/Win32PlatformWindow.cs` 146 行目、を置き換える）が書く。`IsMaximized` は、ホストが `WM_SIZE` の `SIZE_MAXIMIZED` と `SIZE_RESTORED` で、同期の描画の前に呼ぶ `WindowCore.SetMaximized` が書く。最大化した `WM_SIZE` のフレームが、新しい名前と字形で描かれるためである。初めの値は `Connect` で `IPlatformWindow.IsActive`・`IsMaximized` から読む。値が変わった時だけ Signal を書く。同期の描画の最中に来た `WM_SIZE` の最大化と `WM_ACTIVATE` の知らせは、核がフレームの中にいるので、どちらも `SynchronousRenderGuard.RunOrDefer` で描画の終わりまで待たせてから渡す（PR #1066 の問い 5 の決定を、レビューの B2 の訂正の後に決め直した。決定、2026-12-05、[コメント](https://github.com/YUKIKEDA/XylemUI/pull/1066#issuecomment-7437506880)）。問い 5 は「活性の知らせは既に待たせている」という前提で決めたが、その前提は誤りで、`WM_ACTIVATE` は知らせをその場で呼んでいた。この PR で活性の知らせが `WindowControls.IsActive` の Signal を書き、ポップアップも閉じるようになったので、`WM_SIZE` と同じ危険（フレームの中で木が変わる）がある。活性の知らせは出来事なので、値ごとに 1 つずつ持つ delegate で積み、順と値を保つ（割り当てない）。値を後で読む 1 つの delegate にすると、非活性と活性が続けて待った時に 2 つとも活性で届き、非活性で閉じるはずのポップアップが閉じない。最大化は状態なので、待つ知らせは 1 つで、渡す時に最後の値を読む。その知らせは、待たせた大きさの描画（§2.11.1）より先に積まれるので、描画は最後の大きさの値で描く
 - **全画面と最小化:** 全画面の間（行 MW1）は `IsMaximized` を変えない。最小化は棒が見えないので値にしない。行 TB1 が先に入る（下の「実装の PR」、PR #1012 の問い 24 で決定）ので、行 MW1 の `WindowState` はその時まだ無い
 
 #### Mica の描き方
@@ -6475,7 +6478,7 @@ public sealed class WindowControls
 
 どれも internal である。§6.0 のコードに書いた。
 
-- `IPlatformApp.OpenWindow` に `TitleBarKind titleBar`（実装の PR 1）と `WindowBackdrop backdrop`（PR 4）を足す。行 MW1 の `WindowSpec`（§6.0.1「変わる契約」）がこの 2 つを持つ
+- `IPlatformApp.OpenWindow` に `TitleBarKind titleBar`（実装の PR 1）と `WindowBackdrop backdrop`（PR 4）を足す。行 MW1 の `WindowSpec`（§6.0.1「変わる契約」）がこの 2 つを持つ。PR 1 の間、Windows のホストの `OpenWindow` は `TitleBarKind.Custom` を受けず、窓を開かずに `ArgumentOutOfRangeException` を投げる（決定（PR #1066 の問い 1）、2026-12-05）。受けると `TitleBar` は `Custom` と答えるのに OS のタイトルバーが残り、PR 3 の棒の部品がボタンを二重に出すためである。WinUI の `AppWindowTitleBar.IsCustomizationSupported()`、GPUI の `WindowDecorations`、Avalonia の `ExtendClientAreaToDecorationsHint` も、頼んだ形と実際の形を分けて答える。PR 2 で受ける
 - `IPlatformWindow` に `Title`・`TitleBar`・`IsMaximized`・`Minimize()`・`ToggleMaximize()`（PR 1）と `UsesMica`（PR 4）を足す。閉じるは今の `RequestClose()` を使う。型と欄は PR #1012 の問い 1・2・9・10・11 の決定に従う
 - `WindowCore` に `Controls`・`HitTestWindowControl(int, int)`・`SetActive(bool)`・`SetMaximized(bool)` を足す。`HitTestWindowControl` の座標は、`WindowInput` の入力と同じクライアント領域の物理画素（§6.1.1）である
 - Windows のホストの中: `Win32Window` の `HandleMessage`（`Win32Window.cs` 506〜573 行目）に、`WM_CREATE`・`WM_NCCALCSIZE`・`WM_NCHITTEST`・クライアント領域でない所のマウスとポインタのメッセージ・`WM_NCRBUTTONUP` を足す。`ResizeClient` の枠を変える。Mica の窓のレンダラの作り方を足す（上の「Mica の描き方」）
@@ -6489,6 +6492,8 @@ public sealed class WindowControls
 - `HeadlessOptions.TitleBar`（実装の PR 2）と `Backdrop`（PR 4）（上の「選び方と型」）。ヘッドレスの窓は Mica を描かず、`UsesMica` は false である
 - `HeadlessApp.WindowControlAt(float x, float y)`（決定（PR #1012 の問い 16）。PR 2）: 窓の論理画素の点の答え（`WindowControlArea?`）を返す。ヘッドレスの入力の座標と同じ論理画素で受け（§12.4）、倍率を掛けて窓の核の `HitTestWindowControl` を呼ぶ
 - `HeadlessApp.IsMaximized` と `HeadlessApp.SetMaximized(bool)`: 最大化の状態を読み、OS の最大化の代わりに変える。`WindowControls.Minimize`・`ToggleMaximize`・`Close` は、ヘッドレスの窓が受けた回数（`HeadlessApp.MinimizeRequests` など）として見せ、`ToggleMaximize` は状態を変える。行 MW1 の後は、`HeadlessWindow` に同じ物を置く
+- ヘッドレスの `ToggleMaximize` は、その場で状態を変える（決定（PR #1066 の問い 3）、2026-12-05）。ヘッドレスには OS のメッセージの列が無く、Avalonia.Headless の `WindowState` の書き込みもその場で値が変わる。Windows のホストは要求を積み、ループが処理する時に変える
+- ヘッドレスの窓の題は "XylemUI" に固定し、`HeadlessOptions.Title` は足さない（決定（PR #1066 の問い 4）、2026-12-05）。別の題が要るテストが出た時に、その PR で改めて聞く
 
 #### 測ること
 
@@ -6510,7 +6515,7 @@ public sealed class WindowControls
 
 #### 実装の PR（決定（PR #1012 の問い 20 と 24））
 
-行 TB1 の実装は、次の 4 つの PR に分け、この順に入れる。行 LC4 の後に入れる（ボタンの名前を辞書から読むため）。行 LC4 は行 LC3 の後なので、PR 1 は行 LC3 と行 LC4 の後に始める。どの PR も公開の機能を半分だけ出さない。自前のタイトルバーを選ぶ口（`WindowOptions.TitleBar` と `HeadlessOptions.TitleBar`）は、本物の窓とヘッドレスの窓が両方とも答えられる PR 2 で入れ、Mica を選ぶ口（`WindowBackdrop` と 2 つの `Backdrop`）は、Mica を描く PR 4 で入れる。選べて何も変わらない間や、ヘッドレスの窓だけが自前のタイトルバーを持つ間を作らないためである（`.cursor/rules/scope.mdc`）。
+行 TB1 の実装は、次の 4 つの PR に分け、この順に入れる。PR 3 は行 LC4 の後に入れる（ボタンの名前を辞書から読むため。行 LC4 は行 LC3 の後である）。辞書を読むのは PR 3 だけなので、PR 1 と PR 2 は行 LC4 を待たない（決定（PR #1066 の問い 7）、2026-12-05）。どの PR も公開の機能を半分だけ出さない。自前のタイトルバーを選ぶ口（`WindowOptions.TitleBar` と `HeadlessOptions.TitleBar`）は、本物の窓とヘッドレスの窓が両方とも答えられる PR 2 で入れ、Mica を選ぶ口（`WindowBackdrop` と 2 つの `Backdrop`）は、Mica を描く PR 4 で入れる。選べて何も変わらない間や、ヘッドレスの窓だけが自前のタイトルバーを持つ間を作らないためである（`.cursor/rules/scope.mdc`）。
 
 1. **Core の印と口:** `WindowControlArea` と `.WindowControlArea(...)`、印が当たりを書くこと、`HitTestWindowControl` の歩き、`WindowControls`、`TitleBarKind`、契約の足し（`titleBar` の引数、`IPlatformWindow` の `Title`・`TitleBar`・`IsMaximized`・`Minimize`・`ToggleMaximize`。ホストは自前のタイトルバーを持たないまま、OS のタイトルバーの窓として答える）、ヘッドレスの `IsMaximized`・`SetMaximized` と受けた操作の回数。層 2 のテスト（自前のタイトルバーの窓は internal の口で作る）。この PR の後、`WindowControls.TitleBar` はいつも `System` である
 2. **Windows のホスト:** `WindowOptions.TitleBar` と `HeadlessOptions.TitleBar`、`HeadlessApp.WindowControlAt`、`WM_CREATE`・`WM_NCCALCSIZE`・`WM_NCHITTEST`・上の帯・`ResizeClient`、クライアント領域でない所の入力、システムメニュー、Alt+Space（問い 23）、`WM_SYSCOMMAND` の操作。本物の窓のテスト、上の「測ること」の 1（棒は印を付けた素の箱で測る）、スパイクの項目 4・5・9・10 の実機。この PR から、アプリは自分の箱に印を付けて自前のタイトルバーを作れる。§7「Alt とメニューのキー」の文と `WmSysCommand` のテストも、この PR で直す（問い 23）

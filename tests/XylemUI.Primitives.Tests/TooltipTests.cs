@@ -48,6 +48,53 @@ public sealed class TooltipTests
     }
 
     /// <summary>
+    /// A tooltip's handlers on its anchor take no press for the walk of the window's control areas (design §6.0.2, "Tooltip",
+    /// decided in PR #1012's question 4): a title with a tooltip in a bar marked Drag still moves the window, and a press on the
+    /// anchor still hides the tooltip.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A 200 × 30 box marked <see cref="WindowControlArea.Drag"/> that holds a 100 × 30 anchor with a tooltip whose show delay is
+    ///   0, and a 100 × 30 box with a press handler.
+    ///
+    /// Steps:
+    /// - Ask the window's control area at (50, 15) and at (150, 15). Move the pointer to (50, 15) and pump 0 ms; press and release
+    ///   there, and pump 0 ms.
+    ///
+    /// Expected:
+    /// - Drag at (50, 15), the client area at (150, 15). One popup after the move, none after the press.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Tooltip_InADragArea_TakesNoPress_AndAPressStillHidesIt()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Row(
+                    Box().Width(100).Height(30).Tooltip(() => Box().Width(80).Height(20), new TooltipOptions { ShowDelay = TimeSpan.Zero }),
+                    Box().Width(100).Height(30).On(PointerEventKind.Down, EventPhase.Bubble, static (in PointerEvent _) => { })
+                )
+                .Width(200)
+                .Height(30)
+                .WindowControlArea(WindowControlArea.Drag)
+        );
+        _ = app.PumpAndSettle();
+
+        WindowControlArea? title = app.Input.HitTestWindowControl(50, 15);
+        WindowControlArea? button = app.Input.HitTestWindowControl(150, 15);
+        app.Pointer.Move(50, 15);
+        app.Pump(TimeSpan.Zero);
+        int shown = app.Popups.Count;
+        app.Pointer.Click(50, 15);
+        app.Pump(TimeSpan.Zero);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(WindowControlArea.Drag, title);
+        Assert.Null(button);
+        Assert.Equal(1, shown);
+        Assert.Empty(app.Popups);
+    }
+
+    /// <summary>
     /// A show delay of 0 shows the tooltip as the pointer comes over the anchor, with no time passing.
     /// </summary>
     /// <remarks>
