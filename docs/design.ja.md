@@ -397,7 +397,7 @@ public readonly record struct ErrorReport(Exception Exception, ExceptionSource S
 
 public static class ErrorReporting
 {
-    public static Action<ErrorReport> Handler { get; set; }   // 既定は DefaultHandler。null は ArgumentNullException（提案、問い E11）
+    public static Action<ErrorReport> Handler { get; set; }   // 既定は DefaultHandler。null は ArgumentNullException（問い E11 でオーナーが決定、コメント 7439111707）
     public static void DefaultHandler(ErrorReport report);     // 標準エラーと Trace に書く（下）
     public static bool? DebugMode { get; set; }               // null は Debugger.IsAttached を報告のたびに読む
 }
@@ -425,7 +425,7 @@ public static class ErrorReporting
   - 失敗の形は `AggregateException` で、残った報告の例外を全部持ち、文に出どころと持ち主を並べる。確かめた時に、残った報告は消す
   - 行 ER1 の前の `HeadlessApp` は、UI のキューの処理の例外を自分で集め（`ReportUnobserved`）、`AggregateException("Work on the UI queue threw.")` を投げていた。これは、集める口に置き換える。キューの処理の例外は `UiDispatcher.Drain` が出どころ `Dispatch` で報告し、同じ一覧に入る
   - Core などのテストの `UiThreadFixture` は `HeadlessSession.Run` を通るので、同じ規則になる。`XylemUI.Platform.Windows.Tests` の 4 つ（`SynchronousResizeTests`・`UiDispatcherTests`・`Win32MessageLoopTests`・`Win32WindowTests`）も `UiThreadFixture` で、本物の窓とループを UI スレッドで回す。窓の手続きとループが報告する例外は、同じスレッドの集める口に入る。ハンドラを手で差し替えていたテスト 16 個（Core.Tests 8、Desktop.Tests 1、Text.Tests 3、Platform.Windows.Tests 4）は、`TakeExceptions()` で取る形に置き換える。サンプル `samples/HelloWindow/Program.cs` は `ErrorReporting.Handler` を書く形に置き換える
-- **UI スレッドの外の例外（提案、問い E12）:** 行 ER1 は扱わず、.NET の既定のままにする。ほかのスレッドの例外と `AppDomain.UnhandledException` ではプロセスが終わり、観測されない `Task` の例外（`TaskScheduler.UnobservedTaskException`）は捨てられる。UI スレッドの `async` の継続と `async void` の例外は、UI スレッドの `SynchronizationContext` から `UiDispatcher.Drain` に届き、出どころ `Dispatch` で報告する
+- **UI スレッドの外の例外（[実装の問い E12](https://github.com/YUKIKEDA/XylemUI/issues/1069#issuecomment-7439111707) でオーナーが決定）:** 行 ER1 は扱わず、.NET の既定のままにする。行も足さない。ほかのスレッドの例外と `AppDomain.UnhandledException` ではプロセスが終わり、観測されない `Task` の例外（`TaskScheduler.UnobservedTaskException`）は捨てられる。UI スレッドの `async` の継続と `async void` の例外は、UI スレッドの `SynchronizationContext` から `UiDispatcher.Drain` に届き、出どころ `Dispatch` で報告する
 - **記録の置き場所（提案）:** 同じ例外の記録は、最初の例外が起きた時に作る表に置く。例外の無いフレームは表を作らず、引きもしない
 - **費用:** 報告は例外の経路だけで動く。例外の無いフレームの割り当てと時間は変えない（Zero-Alloc のテストをそのまま通す）。誤りのノードは、例外が起きた時だけ作る
 
