@@ -159,6 +159,12 @@ internal sealed partial class UiTree
     /// </summary>
     internal TextEditingSettings TextEditing { get; private set; } = TextEditingSettings.Default;
 
+    /// <summary>
+    /// Gets or sets the OS's key repeat, which a repeat button reads when it is pressed (design §13.1, "RepeatButton"): the window
+    /// core sets it when it connects and when the OS's settings change it; <see cref="XylemUI.KeyboardRepeat.Default"/> before.
+    /// </summary>
+    internal KeyboardRepeat KeyboardRepeat { get; set; } = KeyboardRepeat.Default;
+
     // Whether the access keys are underlined (design §13.1); _altCues and _menuCues below say why.
     private readonly Signal<bool> _accessKeyCues = Signal.Create(false);
 

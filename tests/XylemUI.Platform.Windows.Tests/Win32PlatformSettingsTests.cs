@@ -6,8 +6,8 @@ namespace XylemUI.Platform.Windows.Tests;
 // The OS's settings of the Windows host (row PL1, design §6.0, "OS settings"): one object of the app tier, read again on the setting
 // messages of the host's windows, which tells each reading that changed values once, marked with them, and after a synchronous render
 // when the reading came during one; a reading that throws keeps every value, and one off the UI thread throws. The OS's appearance
-// (row TH1) is read again on the three messages of a change of Windows' appearance, and told once. No test changes a setting of
-// Windows: the readers stand for them.
+// (row TH1) is read again on the three messages of a change of Windows' appearance, and told once; the key repeat (row B1) is told
+// only when it changes. No test changes a setting of Windows: the readers stand for them.
 [Collection(UiThreadGroup.Name)]
 public sealed class Win32PlatformSettingsTests(UiThreadFixture ui)
 {
@@ -231,6 +231,61 @@ public sealed class Win32PlatformSettingsTests(UiThreadFixture ui)
             finally
             {
                 Win32PlatformSettings.AppearanceReader = previous;
+            }
+        });
+
+    /// <summary>
+    /// The key repeat is read when the settings are made and told only when a reading finds another value, marked as the key
+    /// repeat only (design §13.1, "RepeatButton").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A key repeat reader set by the test, put back after it, that records the value before it is given and returns 500 ms and
+    ///   50 ms. Settings made with it, and a handler that records the settings' notices.
+    ///
+    /// Steps:
+    /// - Read the settings' key repeat. Read again. Make the reader return 1000 ms and 400 ms, and read again twice.
+    ///
+    /// Expected:
+    /// - The first read was given 300 ms and 100 ms (the value of a host that cannot read it); the settings held 500 ms and 50 ms.
+    ///   One notice, marked with the key repeat only, after the reading that found the new value; the settings hold it.
+    /// </remarks>
+    [Fact]
+    public void ReadAgain_TheSameKeyboardRepeat_TellsNothing_AnotherTellsOnce() =>
+        ui.Invoke(() =>
+        {
+            Func<KeyboardRepeat, KeyboardRepeat> previous = Win32PlatformSettings.KeyboardRepeatReader;
+            try
+            {
+                var quick = new KeyboardRepeat(TimeSpan.FromMilliseconds(500), TimeSpan.FromMilliseconds(50));
+                var slow = new KeyboardRepeat(TimeSpan.FromMilliseconds(1000), TimeSpan.FromMilliseconds(400));
+                var befores = new List<KeyboardRepeat>();
+                KeyboardRepeat current = quick;
+                Win32PlatformSettings.KeyboardRepeatReader = before =>
+                {
+                    befores.Add(before);
+                    return current;
+                };
+                var settings = new Win32PlatformSettings();
+                var notices = new List<PlatformSettingsChanges>();
+                settings.Changed += notices.Add;
+
+                KeyboardRepeat atStart = settings.KeyboardRepeat;
+                settings.ReadAgain();
+                int afterSame = notices.Count;
+                current = slow;
+                settings.ReadAgain();
+                settings.ReadAgain();
+
+                Assert.Equal(new KeyboardRepeat(TimeSpan.FromMilliseconds(300), TimeSpan.FromMilliseconds(100)), befores[0]);
+                Assert.Equal(quick, atStart);
+                Assert.Equal(0, afterSame);
+                Assert.Equal([PlatformSettingsChanges.KeyboardRepeat], notices);
+                Assert.Equal(slow, settings.KeyboardRepeat);
+            }
+            finally
+            {
+                Win32PlatformSettings.KeyboardRepeatReader = previous;
             }
         });
 

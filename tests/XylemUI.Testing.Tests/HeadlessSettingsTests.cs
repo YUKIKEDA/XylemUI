@@ -66,4 +66,67 @@ public sealed class HeadlessSettingsTests
         Assert.Equal([PlatformSettingsChanges.Use24HourFormat], notices);
         Assert.True(settings.Use24HourFormat);
     }
+
+    /// <summary>
+    /// The key repeat is 300 ms and 100 ms by default; setting the value it has tells nothing, and another value is told once, marked
+    /// as the key repeat only (design §13.1, "RepeatButton").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Settings made from the default options, and a handler that records their notices.
+    ///
+    /// Steps:
+    /// - Read the key repeat. Set 300 ms and 100 ms; read the notices. Set 500 ms and 33 ms twice.
+    ///
+    /// Expected:
+    /// - 300 ms and 100 ms at the start; no notice after the same value. After the rest, one notice, marked as the key repeat only;
+    ///   the settings hold 500 ms and 33 ms.
+    /// </remarks>
+    [Fact]
+    public void SetKeyboardRepeat_TheSameValueThenAnother_TellsOnlyTheChange()
+    {
+        var settings = new HeadlessSettings(new HeadlessOptions());
+        var notices = new List<PlatformSettingsChanges>();
+        settings.Changed += notices.Add;
+        var slow = new KeyboardRepeat(TimeSpan.FromMilliseconds(500), TimeSpan.FromMilliseconds(33));
+
+        KeyboardRepeat start = settings.KeyboardRepeat;
+        settings.SetKeyboardRepeat(new KeyboardRepeat(TimeSpan.FromMilliseconds(300), TimeSpan.FromMilliseconds(100)));
+        int afterSame = notices.Count;
+        settings.SetKeyboardRepeat(slow);
+        settings.SetKeyboardRepeat(slow);
+
+        Assert.Equal(new KeyboardRepeat(TimeSpan.FromMilliseconds(300), TimeSpan.FromMilliseconds(100)), start);
+        Assert.Equal(0, afterSame);
+        Assert.Equal([PlatformSettingsChanges.KeyboardRepeat], notices);
+        Assert.Equal(slow, settings.KeyboardRepeat);
+    }
+
+    /// <summary>
+    /// The marks of the settings do not overlap (design §13.1, "確かめ方"): changing the key repeat and the appearance one at a time
+    /// tells each with its own mark, so a reader of one is not told the other.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Settings made from the default options, and a handler that records their notices.
+    ///
+    /// Steps:
+    /// - Set the key repeat to 500 ms and 33 ms; then set the appearance to dark.
+    ///
+    /// Expected:
+    /// - Two notices, the key repeat's then the appearance's, which share no bit.
+    /// </remarks>
+    [Fact]
+    public void KeyboardRepeatAndAppearance_ChangedOneAtATime_AreToldWithSeparateMarks()
+    {
+        var settings = new HeadlessSettings(new HeadlessOptions());
+        var notices = new List<PlatformSettingsChanges>();
+        settings.Changed += notices.Add;
+
+        settings.SetKeyboardRepeat(new KeyboardRepeat(TimeSpan.FromMilliseconds(500), TimeSpan.FromMilliseconds(33)));
+        settings.SetAppearance(new SystemAppearance(ColorScheme.Dark, false, null, null));
+
+        Assert.Equal([PlatformSettingsChanges.KeyboardRepeat, PlatformSettingsChanges.Appearance], notices);
+        Assert.Equal(PlatformSettingsChanges.None, notices[0] & notices[1]);
+    }
 }
