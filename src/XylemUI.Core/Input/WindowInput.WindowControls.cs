@@ -15,8 +15,10 @@ internal sealed partial class WindowInput
     /// Returns the window control area at a point of the client area, from the last display lists (design §6.0.2, "当たり判定"): the
     /// node hit, the popups' first and then the window's, or its nearest enabled ancestor when it is disabled, is walked to the root;
     /// the first mark is the answer, and a node that takes a press (<see cref="NodeInput.TakesPress"/>) before it makes the point
-    /// the client area. Where a modal popup's root itself is hit (its backdrop), the window's list is tested again, so that the
-    /// window's title bar still moves, minimizes, maximizes, and closes the window. It changes nothing and allocates nothing.
+    /// the client area. Where a modal popup's root itself is hit outside its content's box (its backdrop), the window's list is
+    /// tested again, so that the window's title bar still moves, minimizes, maximizes, and closes the window; inside the box, a
+    /// dialog's surface with no region of its own stops the point, as a surface with one does. It changes nothing and allocates
+    /// nothing.
     /// </summary>
     /// <param name="x">The point's column, in physical pixels of the client area.</param>
     /// <param name="y">The point's row, in physical pixels of the client area.</param>
@@ -30,47 +32,37 @@ internal sealed partial class WindowInput
             return null;
         }
 
-        NodeHandle hit = default;
-        if (_tree.Popups.Count > 0)
+        if (_tree.Popups.Count > 0 && FrontPopupAt(x, y, out NodeHandle inPopup) is { } popup)
         {
-            hit = HitPopupsForWindowControl(x, y, out bool modalBackdrop);
-            if (modalBackdrop)
+            if (!popup.Options.IsModal || inPopup != popup.Root || !IsModalBackdrop(popup, x, y))
             {
-                hit = default;
-            }
-            else if (!hit.IsNone)
-            {
-                return WindowControlFrom(hit);
+                return WindowControlFrom(inPopup);
             }
         }
 
-        hit = _frames.List.HitTest(x, y);
-        return WindowControlFrom(hit);
+        return WindowControlFrom(_frames.List.HitTest(x, y));
     }
 
-    // The front node of the popups' lists at the point, as HitPopups finds it; whether it is the root of a modal popup, whose
-    // region over the whole window is its backdrop (design §7.3, "Closing"; §6.0.2, decided in PR #1012's question 25).
-    private NodeHandle HitPopupsForWindowControl(int x, int y, out bool modalBackdrop)
+    // Whether a point where a modal popup's root is hit is its backdrop (design §6.0.2, "モーダルのポップアップ"): outside the
+    // content's box. The root's region covers the whole window (design §7.3, "Closing"), and the frame's own region covers the
+    // content unless the popup fills the window (PopupPlacement.Fill), when the frame takes no pointer; a dialog's surface with no
+    // region of its own is then hit as the root, and must stop the press, not move or close the window. The box is the layout's,
+    // the frame's offset in the root plus the content's in the frame, in logical pixels.
+    private bool IsModalBackdrop(PopupHandle popup, int x, int y)
     {
-        modalBackdrop = false;
-        IReadOnlyList<PopupHandle> open = _tree.Popups.Opened;
-        for (int i = open.Count - 1; i >= 0; i--)
+        ref UiNode frame = ref _tree.Nodes.GetRef(popup.Frame);
+        NodeHandle content = frame.FirstChild;
+        if (!_tree.Nodes.IsAlive(content))
         {
-            PopupHandle popup = open[i];
-            if (popup.Closing || popup.List.Build == 0)
-            {
-                continue;
-            }
-
-            NodeHandle hit = popup.List.HitTest(x, y);
-            if (!hit.IsNone)
-            {
-                modalBackdrop = popup.Options.IsModal && hit == popup.Root;
-                return hit;
-            }
+            return true;
         }
 
-        return default;
+        Rect outer = frame.Layout.Rect;
+        Rect box = _tree.Nodes.GetRef(content).Layout.Rect;
+        float scale = _frames.Scale;
+        float px = ((x + 0.5f) / scale) - outer.X - box.X;
+        float py = ((y + 0.5f) / scale) - outer.Y - box.Y;
+        return px < 0 || py < 0 || px >= box.Width || py >= box.Height;
     }
 
     // Walks from the node hit, or its nearest enabled ancestor, to the root: a mark answers, a node that takes a press first makes
