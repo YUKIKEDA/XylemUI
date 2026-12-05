@@ -503,8 +503,9 @@ public sealed class ElementsTests(UiThreadFixture ui)
         });
 
     /// <summary>
-    /// A border with a width for each side writes the four widths to the layout and the paint to the look, and corners of their own
-    /// write each radius; a negative or infinite width throws and leaves the border (design §13.1, "The button group").
+    /// A border with a width for each side writes the four widths to the layout and the paint to the look, a padding for each side
+    /// writes the four paddings, and corners of their own write each radius; a negative or infinite width or padding throws and
+    /// leaves the value (design §13.1, "The button group").
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -512,14 +513,16 @@ public sealed class ElementsTests(UiThreadFixture ui)
     ///
     /// Steps:
     /// - Give the box a border of 1, 2, 0, and 4 in red and the corners 1, 2, 3, and 4; read its layout and look. Give it a border
-    ///   with a width of -1, then one of infinity, and read the layout.
+    ///   with a width of -1, then one of infinity, and read the layout. Give it the padding 1, 2, 3, 4, then one with a bottom of -1,
+    ///   and read the layout.
     ///
     /// Expected:
     /// - The chain returns the box; the layout's border is 1, 2, 0, 4; the paint is red; the radii are 1, 2, 3, 4. Both bad widths
-    ///   throw <see cref="ArgumentOutOfRangeException"/> for <c>widths</c>, and the border is still 1, 2, 0, 4.
+    ///   throw <see cref="ArgumentOutOfRangeException"/> for <c>widths</c>, and the border is still 1, 2, 0, 4. The padding is 1, 2, 3,
+    ///   4; the bad one throws for <c>bottom</c> and leaves it.
     /// </remarks>
     [Fact]
-    public void BorderAndCorners_OfEachSide_WriteTheNode_AndABadWidthThrows() =>
+    public void BorderPaddingAndCorners_OfEachSide_WriteTheNode_AndABadWidthThrows() =>
         ui.Invoke(() =>
         {
             var scene = new Scene();
@@ -542,6 +545,12 @@ public sealed class ElementsTests(UiThreadFixture ui)
                 Assert.Equal("widths", Assert.Throws<ArgumentOutOfRangeException>(() => box.Border(negative, new Paint(Red))).ParamName);
                 Assert.Equal("widths", Assert.Throws<ArgumentOutOfRangeException>(() => box.Border(infinite, new Paint(Red))).ParamName);
                 Assert.Equal(border, scene.Tree.Nodes.GetRef(box.Node).Layout.Style.Border);
+
+                _ = box.Padding(1, 2, 3, 4);
+                EdgeInsets<LengthPercentage> padding = scene.Tree.Nodes.GetRef(box.Node).Layout.Style.Padding;
+                Assert.Equal(EdgeInsets.Px(1, 2, 3, 4), padding);
+                Assert.Equal("bottom", Assert.Throws<ArgumentOutOfRangeException>(() => box.Padding(0, 0, 0, -1)).ParamName);
+                Assert.Equal(padding, scene.Tree.Nodes.GetRef(box.Node).Layout.Style.Padding);
                 return box;
             });
         });

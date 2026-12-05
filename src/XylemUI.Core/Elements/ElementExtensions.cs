@@ -98,6 +98,26 @@ public static partial class ElementExtensions
     }
 
     /// <summary>
+    /// Sets the padding on each side (design §13.1, "The button group": Fluent's compound button has more padding below than above).
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="left">The left padding, finite and at or above 0.</param>
+    /// <param name="top">The top padding, finite and at or above 0.</param>
+    /// <param name="right">The right padding, finite and at or above 0.</param>
+    /// <param name="bottom">The bottom padding, finite and at or above 0.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">A padding is negative or not a finite number.</exception>
+    [UiThreadOnly]
+    public static Element Padding(this Element element, float left, float top, float right, float bottom)
+    {
+        float l = Check(left, nameof(left));
+        float t = Check(top, nameof(top));
+        float r = Check(right, nameof(right));
+        float b = Check(bottom, nameof(bottom));
+        return Layout(element, style => style with { Padding = EdgeInsets.Px(l, t, r, b) });
+    }
+
+    /// <summary>
     /// Sets the gap between the children of a column, a row, or a virtualized list, or between the columns and the rows of a grid.
     /// </summary>
     /// <param name="element">The column, the row, the virtualized list, or the grid.</param>
