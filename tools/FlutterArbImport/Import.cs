@@ -145,7 +145,10 @@ internal sealed class Import
             if (tag.Script is null && tag.Region is null)
             {
                 written = found;
-                untranslated = [.. _template.Select(entry => entry.Key).Where(key => !found.ContainsKey(key) && existing?.HandWritten.ContainsKey(key) != true)];
+                untranslated =
+                [
+                    .. _template.Select(entry => entry.Key).Where(key => !found.ContainsKey(key) && existing?.HandWritten.ContainsKey(key) != true),
+                ];
             }
             else
             {
@@ -257,7 +260,9 @@ internal sealed class Import
                 group = value.GetString();
                 if (group is not ("material" or "widgets" or "cupertino"))
                 {
-                    throw new InvalidDataException("The template takes " + property.Name + " from " + group + ", not material, widgets, or cupertino.");
+                    throw new InvalidDataException(
+                        "The template takes " + property.Name + " from " + group + ", not material, widgets, or cupertino."
+                    );
                 }
             }
 

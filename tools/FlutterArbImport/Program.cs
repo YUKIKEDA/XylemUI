@@ -82,7 +82,9 @@ static async Task<int> Run(string[] args)
     foreach ((string path, string sha256) in pins.Files)
     {
         string name = Path.GetFileName(path);
-        byte[] bytes = sourcePath is null ? await Download(client, cache, pins.Commit, path, sha256) : await File.ReadAllBytesAsync(Path.Combine(cache, name));
+        byte[] bytes = sourcePath is null
+            ? await Download(client, cache, pins.Commit, path, sha256)
+            : await File.ReadAllBytesAsync(Path.Combine(cache, name));
         PinList.Check(path, sha256, bytes);
         if (name == "LICENSE")
         {
@@ -126,7 +128,14 @@ static async Task<int> Run(string[] args)
 
     await File.WriteAllBytesAsync(Path.Combine(package, "LICENSE-Flutter.txt"), license);
     Console.WriteLine(
-        "Flutter " + pins.Commit[..8] + ": " + arbs.Count + " ARB files; wrote " + write.Count + " files" + (delete.Count > 0 ? ", deleted " + string.Join(", ", delete) : string.Empty)
+        "Flutter "
+            + pins.Commit[..8]
+            + ": "
+            + arbs.Count
+            + " ARB files; wrote "
+            + write.Count
+            + " files"
+            + (delete.Count > 0 ? ", deleted " + string.Join(", ", delete) : string.Empty)
     );
     Console.WriteLine("wrote " + package);
     return 0;

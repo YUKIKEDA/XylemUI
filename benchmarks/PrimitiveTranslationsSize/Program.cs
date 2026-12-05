@@ -121,7 +121,9 @@ string text = string.Empty;
 ScopeHandle root = Scope.Create(() => _ = Localization.Provide(Signal.Create(CldrLocales.Ja), () =>
     {
         PrimitiveStrings strings = PrimitiveStrings.Use().Get();
-        text = new Keystroke(Key.Left, KeyModifiers.Control | KeyModifiers.Shift).ToDisplayString(strings) + " "
+        text =
+            new Keystroke(Key.Left, KeyModifiers.Control | KeyModifiers.Shift).ToDisplayString(strings)
+            + " "
             + new Keystroke(Key.NumPad1).ToDisplayString(strings);
         return default;
     }));
