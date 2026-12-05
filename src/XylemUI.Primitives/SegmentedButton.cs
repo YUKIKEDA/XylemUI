@@ -10,16 +10,16 @@ namespace XylemUI.Primitives;
 public static partial class Primitive
 {
     /// <summary>
-    /// Makes a segmented button (design §13.1, "The button group", Flutter's <c>SegmentedButton</c>): a row of segments, one for each
-    /// value of <paramref name="segments"/>, whose chosen values are <paramref name="selected"/>. A chosen segment has the checked
-    /// pseudo-state. A press on a segment, the up of Space on it, and its access text's key choose it; where one segment is chosen at
-    /// a time, that segment replaces the one chosen, and where several can be, it turns the segment's choice. A press that would
-    /// leave no segment chosen does nothing unless <see cref="SegmentedButtonOptions{T}.AllowEmpty"/> is set. Tab stops once in the
-    /// row: where one is chosen at a time, at the chosen segment; where several can be, at the one focused last; else at the first
-    /// enabled segment. The arrows move the focus to the segment before (left, up) or after (right, down), past the disabled ones and
-    /// round the ends; where one is chosen at a time, they also choose it. Enter goes on to the ancestors. Assistive technology reads
-    /// a radio group of radio buttons where one is chosen at a time and none is never chosen; else a toolbar of buttons that can be
-    /// checked. It has no look.
+    /// Makes a segmented button (design §13.1, "The button group", Flutter's <c>SegmentedButton</c>): a row of segments, one for
+    /// each value of <paramref name="segments"/>, whose chosen values are <paramref name="selected"/>. A chosen segment has the
+    /// checked pseudo-state. A press on a segment, the up of Space on it, and its access text's key choose it; where one segment
+    /// is chosen at a time, that segment replaces the ones chosen (one, or several the app wrote), and where several can be, it
+    /// turns the segment's choice. A press that would leave no segment chosen does nothing unless <see
+    /// cref="SegmentedButtonOptions{T}.AllowEmpty"/> is set. Tab stops once in the row: where one is chosen at a time, at the
+    /// chosen segment; where several can be, at the one focused last; else at the first enabled segment. The arrows move the focus
+    /// to the segment before (left, up) or after (right, down), past the disabled ones and round the ends; where one is chosen at
+    /// a time, they also choose it. Enter goes on to the ancestors. Assistive technology reads a radio group of radio buttons
+    /// where one is chosen at a time and none is never chosen; else a toolbar of buttons that can be checked. It has no look.
     /// </summary>
     /// <typeparam name="T">The type of a segment's value.</typeparam>
     /// <param name="selected">The values chosen, written both ways; the part writes a new set each time it changes them.</param>
@@ -144,7 +144,8 @@ public static partial class Primitive
             bool on = chosen.Contains(_values[index]);
             if (!_options.MultiSelect)
             {
-                if (!on)
+                // A set of several values that the app wrote becomes the one pressed, as a press on another segment would make it.
+                if (!on || chosen.Count > 1)
                 {
                     _selected.Set(_singles[index]);
                 }

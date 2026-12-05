@@ -294,6 +294,132 @@ public sealed class SegmentedButtonTests
     }
 
     /// <summary>
+    /// Shift+Tab stops at the same segment as Tab; where several can be chosen, the stop follows the segment the arrows focused last,
+    /// in both directions.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Segments "a" to "d" between two focusable boxes: one at a time with "c" chosen; several with none focused yet and "b" chosen.
+    ///
+    /// Steps:
+    /// - One at a time: focus the box after, press Shift+Tab, read; Shift+Tab, read.
+    /// - Several: focus the box before; Tab, read; Right, read; Tab; Shift+Tab, read; Right; Shift+Tab; Tab, read.
+    ///
+    /// Expected:
+    /// - "c", then the box before. "a"; "b"; "b" again from the box after; "c" again from the box before.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ShiftTab_StopsAtTheSameSegment_AndTheStopFollowsTheArrows()
+    {
+        await using (Scene scene = await Scene.StartAsync(new SegmentedButtonOptions<string>(), "c"))
+        {
+            _ = scene.App.Focus(scene.After);
+            _ = scene.App.Keyboard.Press(Key.Tab, KeyModifiers.Shift);
+            _ = scene.App.PumpAndSettle();
+            string entered = scene.Focused();
+            _ = scene.App.Keyboard.Press(Key.Tab, KeyModifiers.Shift);
+            _ = scene.App.PumpAndSettle();
+
+            Assert.Equal("c", entered);
+            Assert.Equal(scene.Before.Node, scene.App.Tree.Focus.Focused);
+        }
+
+        await using (Scene scene = await Scene.StartAsync(new SegmentedButtonOptions<string> { MultiSelect = true }, "b"))
+        {
+            HeadlessApp app = scene.App;
+            var seen = new List<string>();
+            void Press(Key key, KeyModifiers modifiers = KeyModifiers.None)
+            {
+                _ = app.Keyboard.Press(key, modifiers);
+                _ = app.PumpAndSettle();
+            }
+
+            _ = app.Focus(scene.Before);
+            Press(Key.Tab);
+            seen.Add(scene.Focused());
+            Press(Key.Right);
+            seen.Add(scene.Focused());
+            Press(Key.Tab);
+            Press(Key.Tab, KeyModifiers.Shift);
+            seen.Add(scene.Focused());
+            Press(Key.Right);
+            Press(Key.Tab, KeyModifiers.Shift);
+            Press(Key.Tab);
+            seen.Add(scene.Focused());
+
+            Assert.Equal(["a", "b", "b", "c"], seen);
+        }
+    }
+
+    /// <summary>
+    /// An arrow on a focusable node inside a segment's content is not the segmented button's: it goes on to the ancestors and moves
+    /// nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Segments "a" and "b", one at a time, "a" chosen; the content of "a" holds a focusable box.
+    ///
+    /// Steps:
+    /// - Focus the box inside "a"; press Right; read whether it was handled, the focus, and the value.
+    ///
+    /// Expected:
+    /// - Not handled; the focus stays on the box inside; {a}.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Arrow_OnANodeInsideASegment_GoesOnToTheAncestors()
+    {
+        var selected = Signal.Create<IReadOnlySet<string>>(new HashSet<string> { "a" });
+        Element inner = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => SegmentedButton(selected, ["a", "b"], v =>
+            {
+                if (v != "a")
+                {
+                    return Box().Width(40).Height(20);
+                }
+
+                inner = Box().Width(20).Height(20).Focusable();
+                return Box(inner).Width(40).Height(20);
+            }));
+        _ = app.PumpAndSettle();
+
+        Assert.True(app.Focus(inner));
+        bool handled = app.Keyboard.Press(Key.Right);
+        _ = app.PumpAndSettle();
+
+        Assert.False(handled);
+        Assert.Equal(inner.Node, app.Tree.Focus.Focused);
+        Assert.Equal(["a"], selected.Peek());
+    }
+
+    /// <summary>
+    /// Where one segment is chosen at a time, a press on a chosen segment of a set of several values that the app wrote leaves that
+    /// segment alone chosen.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Segments "a" to "d", one at a time, the app's set {a, c}.
+    ///
+    /// Steps:
+    /// - Click "c"; read.
+    ///
+    /// Expected:
+    /// - {c}, "c" checked and focused.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Single_PressOnASetOfSeveral_LeavesThePressedSegment()
+    {
+        await using Scene scene = await Scene.StartAsync(new SegmentedButtonOptions<string>(), "ac");
+
+        scene.App.Pointer.Click(scene.Segment("c"));
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal("c checked c focused c", scene.State());
+    }
+
+    /// <summary>
     /// A set the app writes moves the checked state and the stop of Tab; a segment that its function of enabling disables, by a
     /// signal it reads, takes no focus and is passed by the arrows; enabled again, it takes them.
     /// </summary>

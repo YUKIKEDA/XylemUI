@@ -94,9 +94,12 @@ public static partial class Primitive
         ArgumentNullException.ThrowIfNull(isOpen);
         ArgumentNullException.ThrowIfNull(popup);
         RequireScope(nameof(SplitButton));
+
+        // The part that opens is made first, so that an arrow that is no node, or has a parent, throws before the primary part is.
+        Element opener = Opener(arrow);
         Element primary = Box(content).OnClick(onClick);
         primary.Tree!.SetPartAccessibility(primary.Node, Roles.Button);
-        return MakeSplit(primary, isOpen, popup, options, arrow).Split;
+        return MakeSplit(primary, opener, isOpen, popup, options);
     }
 
     /// <summary>
@@ -156,10 +159,12 @@ public static partial class Primitive
         ArgumentNullException.ThrowIfNull(isOpen);
         ArgumentNullException.ThrowIfNull(popup);
         RequireScope(nameof(ToggleSplitButton));
+        Element openerPart = Opener(arrow);
         Element primary = Box(content).OnClick(() => isChecked.Set(!isChecked.Peek()));
         UiTree tree = primary.Tree!;
         NodeHandle primaryNode = primary.Node;
-        (Element split, NodeHandle opener) = MakeSplit(primary, isOpen, popup, options, arrow);
+        NodeHandle opener = openerPart.Node;
+        Element split = MakeSplit(primary, openerPart, isOpen, popup, options);
         NodeHandle splitNode = split.Node;
         _ = Effect.Create(() =>
         {
@@ -202,15 +207,8 @@ public static partial class Primitive
     // A split button around its primary part (design §13.1, "The a11y of SplitButton and ToggleSplitButton"): the row takes the focus,
     // the keys, and the popup, and is the node that opens and closes to assistive technology; the primary part is a button inside
     // it that names it; the part that opens is left out, as WinUI's template shows it in UIA's raw view only.
-    private static (Element Split, NodeHandle Opener) MakeSplit(
-        Element primary,
-        Signal<bool> isOpen,
-        Func<Element> popup,
-        PopupOptions? options,
-        Element? arrow
-    )
+    private static Element MakeSplit(Element primary, Element opener, Signal<bool> isOpen, Func<Element> popup, PopupOptions? options)
     {
-        Element opener = arrow is { } content ? Box(content) : Box();
         Element split = Row(primary, opener).Focusable();
         UiTree tree = split.Tree!;
         var state = new PopupButtonState(tree, split.Node, isOpen, popup, options);
@@ -222,8 +220,11 @@ public static partial class Primitive
         // An access text in the primary part's content runs it, as Enter does (design §13.1, "Access keys").
         RegisterHost(tree, primary.Node, new PrimaryPartHost(split.Node));
         split = split.PartKeyContext(PrimitiveKeyBindings.SplitButtonContext).OnAction<SplitButtonActions.Open>(state.OpenFromKey);
-        return (WithButtonKeys(split, acceptsEnter: true, primary.Node), opener.Node);
+        return WithButtonKeys(split, acceptsEnter: true, primary.Node);
     }
+
+    // The part of a split button that opens the popup, around its arrow.
+    private static Element Opener(Element? arrow) => arrow is { } content ? Box(content) : Box();
 
     // The access key of a split button's primary part clicks the part, while the button can take the focus.
     private sealed class PrimaryPartHost(NodeHandle split) : AccessKeyHost

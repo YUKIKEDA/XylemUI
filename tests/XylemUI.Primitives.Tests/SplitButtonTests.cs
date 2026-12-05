@@ -108,6 +108,148 @@ public sealed class SplitButtonTests
     }
 
     /// <summary>
+    /// On a split button whose popup a press on the part that opens has opened, F4, Alt+Down, and Down move the focus into the popup.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A focused split button, closed.
+    ///
+    /// Steps:
+    /// - For F4, Alt+Down, and Down: click the part that opens; read; press the key; read; Esc.
+    ///
+    /// Expected:
+    /// - Each time, open with the button focused, then open with "first" focused.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task OpenKeys_OnAnOpenPopup_MoveTheFocusIntoIt()
+    {
+        await using Scene scene = await Scene.StartAsync(toggle: false);
+        HeadlessApp app = scene.App;
+        Assert.True(app.Focus(scene.Button));
+        var seen = new List<string>();
+
+        foreach (
+            (Key key, KeyModifiers modifiers) in new[] { (Key.F4, KeyModifiers.None), (Key.Down, KeyModifiers.Alt), (Key.Down, KeyModifiers.None) }
+        )
+        {
+            app.Pointer.Click(115, 15);
+            _ = app.PumpAndSettle();
+            seen.Add(scene.State());
+            _ = app.Keyboard.Press(key, modifiers);
+            _ = app.PumpAndSettle();
+            seen.Add(scene.State());
+            _ = app.Keyboard.Press(Key.Escape);
+            _ = app.PumpAndSettle();
+        }
+
+        Assert.Equal(["open button", "open first", "open button", "open first", "open button", "open first"], seen);
+    }
+
+    /// <summary>
+    /// The toggle split button's primary part turns the value from assistive technology (a click with no count, as its Toggle and
+    /// Invoke make), and the down of Space puts the pressed state on the primary part, not on the button.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A focused toggle split button, not checked.
+    ///
+    /// Steps:
+    /// - Click the primary part from assistive technology; read the value; again; read. Down of Space; read the pressed states of the
+    ///   button and the primary part; up of Space; read the value.
+    ///
+    /// Expected:
+    /// - True, then false; the primary part pressed and the button not; true after the up.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ToggleSplitButton_AssistiveTechnologyAndSpace_TurnTheValueOnThePrimaryPart()
+    {
+        await using Scene scene = await Scene.StartAsync(toggle: true);
+        HeadlessApp app = scene.App;
+        Assert.True(app.Focus(scene.Button));
+        var values = new List<bool>();
+
+        app.Input.ClickFromKey(scene.Primary, app.Time.Elapsed);
+        _ = app.PumpAndSettle();
+        values.Add(scene.IsChecked.Peek());
+        app.Input.ClickFromKey(scene.Primary, app.Time.Elapsed);
+        _ = app.PumpAndSettle();
+        values.Add(scene.IsChecked.Peek());
+        _ = app.Keyboard.Down(Key.Space);
+        bool primaryPressed = (app.Tree.Nodes.GetRef(scene.Primary).Pseudo & PseudoState.Pressed) != 0;
+        bool buttonPressed = (app.Tree.Nodes.GetRef(scene.Button.Node).Pseudo & PseudoState.Pressed) != 0;
+        _ = app.Keyboard.Up(Key.Space);
+        _ = app.PumpAndSettle();
+        values.Add(scene.IsChecked.Peek());
+
+        Assert.Equal([true, false, true], values);
+        Assert.True(primaryPressed);
+        Assert.False(buttonPressed);
+    }
+
+    /// <summary>
+    /// A press on the button while the popup closes with its motion opens it again.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A split button whose popup fades in and out over 100 ms.
+    ///
+    /// Steps:
+    /// - Click the part that opens; settle. Click it again (the popup starts to close); pump 30 ms; read. Click it again; settle; read.
+    /// - Then focus the button, press F4 (open with "first" focused), Esc; write true to the signal; read; Esc.
+    /// - Press F4 and, before a frame, write false to the signal; settle; write true; settle; read.
+    ///
+    /// Expected:
+    /// - Closing (the signal false, the popup still shown); then open, the signal true. After the key's open and its close, the
+    ///   app's open leaves the focus on the button; after a key's open that the app closed before it came to a frame, too.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task PressWhileClosing_OpensAgain_AndAnAppOpenAfterAKeyOpenMovesNoFocus()
+    {
+        await using Scene scene = await Scene.StartAsync(
+            toggle: false,
+            new PopupOptions { Motion = ShowMotion.Fade(TimeSpan.FromMilliseconds(100)) }
+        );
+        HeadlessApp app = scene.App;
+
+        app.Pointer.Click(115, 15);
+        _ = app.PumpAndSettle();
+        app.Pointer.Click(115, 15);
+        app.Pump(TimeSpan.FromMilliseconds(30));
+        (bool Open, int Popups) closing = (scene.IsOpen.Peek(), app.Popups.Count);
+        app.Pointer.Click(115, 15);
+        _ = app.PumpAndSettle();
+        (bool Open, int Popups) again = (scene.IsOpen.Peek(), app.Popups.Count);
+        _ = app.Keyboard.Press(Key.Escape);
+        _ = app.PumpAndSettle();
+        Assert.True(app.Focus(scene.Button));
+        _ = app.Keyboard.Press(Key.F4);
+        _ = app.PumpAndSettle();
+        string byKey = scene.State();
+        _ = app.Keyboard.Press(Key.Escape);
+        _ = app.PumpAndSettle();
+        scene.IsOpen.Set(true);
+        _ = app.PumpAndSettle();
+        string byApp = scene.State();
+        _ = app.Keyboard.Press(Key.Escape);
+        _ = app.PumpAndSettle();
+        Assert.True(app.Focus(scene.Button));
+        _ = app.Keyboard.Press(Key.F4);
+        scene.IsOpen.Set(false);
+        _ = app.PumpAndSettle();
+        scene.IsOpen.Set(true);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((false, 1), closing);
+        Assert.Equal((true, 1), again);
+        Assert.Equal("open first", byKey);
+        Assert.Equal("open button", byApp);
+        Assert.Equal("open button", scene.State());
+    }
+
+    /// <summary>
     /// Tab stops at the split button once: the primary part and the part that opens take no stop of their own.
     /// </summary>
     /// <remarks>
@@ -291,6 +433,57 @@ public sealed class SplitButtonTests
         Assert.Equal(parts.Length, thrown);
     }
 
+    /// <summary>
+    /// An arrow that has a parent throws before the primary part is made: the content passed stays free for the app to use.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - In an app's root function, an arrow put in a box, and a free content.
+    ///
+    /// Steps:
+    /// - Make a split button and a toggle split button with them; catch the exception; read whether the content has a parent.
+    ///
+    /// Expected:
+    /// - <see cref="ArgumentException"/> both times, and the content has no parent after each.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SplitButtons_AnArrowWithAParent_ThrowsBeforeThePrimaryPart()
+    {
+        var value = Signal.Create(false);
+        var seen = new List<(bool Threw, bool ContentFree)>();
+
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            Func<Element, Element, Element>[] parts =
+            [
+                (content, arrow) => SplitButton(content, () => { }, value, Box, arrow: arrow),
+                (content, arrow) => ToggleSplitButton(content, value, value, Box, arrow: arrow),
+            ];
+            foreach (Func<Element, Element, Element> part in parts)
+            {
+                Element content = Box();
+                Element arrow = Box();
+                _ = Box(arrow);
+                bool threw = false;
+                try
+                {
+                    _ = part(content, arrow);
+                }
+                catch (ArgumentException)
+                {
+                    threw = true;
+                }
+
+                seen.Add((threw, content.Tree!.Nodes.GetRef(content.Node).Parent == default));
+            }
+
+            return Box();
+        });
+
+        Assert.Equal([(true, true), (true, true)], seen);
+    }
+
     private static bool Checked(HeadlessApp app, NodeHandle node) => (app.Tree.Nodes.GetRef(node).Pseudo & PseudoState.Checked) != 0;
 
     private sealed class Scene : IAsyncDisposable
@@ -314,7 +507,7 @@ public sealed class SplitButtonTests
 
         public int Runs { get; private set; }
 
-        public static async Task<Scene> StartAsync(bool toggle)
+        public static async Task<Scene> StartAsync(bool toggle, PopupOptions? options = null)
         {
             var scene = new Scene();
             scene.App = await HeadlessApp.StartAsync(() =>
@@ -322,8 +515,8 @@ public sealed class SplitButtonTests
                 Element content = Box().Width(100).Height(30);
                 Element arrow = Box().Width(30).Height(30);
                 Element button = toggle
-                    ? ToggleSplitButton(content, scene.IsChecked, scene.IsOpen, scene.Popup, arrow: arrow)
-                    : SplitButton(content, () => scene.Runs++, scene.IsOpen, scene.Popup, arrow: arrow);
+                    ? ToggleSplitButton(content, scene.IsChecked, scene.IsOpen, scene.Popup, options, arrow)
+                    : SplitButton(content, () => scene.Runs++, scene.IsOpen, scene.Popup, options, arrow);
                 scene.Button = button;
                 scene.After = Box().Width(50).Height(20).Focusable();
                 return Column(Row(button), scene.After);
