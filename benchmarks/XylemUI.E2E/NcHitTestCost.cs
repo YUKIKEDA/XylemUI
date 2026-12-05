@@ -91,7 +91,9 @@ internal static class NcHitTestCost
                 }
             }
 
-            report.Number($"bytes_{name}", GC.GetAllocatedBytesForCurrentThread() - allocated);
+            // Read before the report's name is made: the interpolated name is a string, allocated before an argument after it.
+            long bytes = GC.GetAllocatedBytesForCurrentThread() - allocated;
+            report.Number($"bytes_{name}", bytes);
             Array.Sort(times);
             report.Number($"us_{name}_p50", times[calls / 2]);
             report.Number($"us_{name}_p99", times[(int)(calls * 0.99)]);
