@@ -44,7 +44,7 @@ internal sealed partial class WindowFrames
     // The nodes whose inner ring is drawn after their children, innermost last, with their boxes: kept here, not in locals of
     // DrawNode, so that its children's draws hold no more locals than before the ring (design §13.1, "focus-visible"; a held local
     // made each node's draw slower, docs/benchmarks/b1-fluent.md).
-    private (NodeHandle Node, Rect Box)[] _rings = new (NodeHandle, Rect)[8];
+    private RingEntry[] _rings = new RingEntry[8];
     private int _ringCount;
 
     // The lists drawn in a frame, the window's first and the popups' back to front (design §7.3, "Display lists").
@@ -768,8 +768,8 @@ internal sealed partial class WindowFrames
 
         if ((rest & 2) != 0)
         {
-            (NodeHandle ringed, Rect ringBox) = _rings[--_ringCount];
-            DrawInnerRing(ringed, ringBox);
+            RingEntry ringed = _rings[--_ringCount];
+            DrawInnerRing(ringed.Node, ringed.Box);
         }
 
         for (; pushed > 0; pushed--)
@@ -791,7 +791,16 @@ internal sealed partial class WindowFrames
             Array.Resize(ref _rings, _rings.Length * 2);
         }
 
-        _rings[_ringCount++] = (handle, box);
+        _rings[_ringCount++] = new RingEntry(handle, box);
+    }
+
+    // A node whose ring is drawn after its children, with its box. A plain struct, not a value tuple, whose comparers NativeAOT
+    // would compile (2,250 bytes of the executable, docs/benchmarks/b1-fluent.md).
+    private readonly struct RingEntry(NodeHandle node, Rect box)
+    {
+        public NodeHandle Node { get; } = node;
+
+        public Rect Box { get; } = box;
     }
 
     // The scopes of a node's children when its overflow is not visible (design §3.4.1, "The scroll container"): a clip to the
