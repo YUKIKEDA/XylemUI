@@ -231,7 +231,8 @@ public sealed class UriLaunchTests
         try
         {
             await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
-                Column(Row(text = Elements.Text(
+            {
+                text = Elements.Text(
                     (ref w) =>
                     {
                         using (w.Link(Docs, click))
@@ -239,8 +240,9 @@ public sealed class UriLaunchTests
                             w.Write("Docs".AsSpan());
                         }
                     }
-                )))
-            );
+                );
+                return Column(Row(text));
+            });
             _ = app.PumpAndSettle();
 
             app.Pointer.Click(text);
@@ -277,7 +279,8 @@ public sealed class UriLaunchTests
         var uri = Signal.Create(Docs);
         Element text = default;
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
-            Column(Row(text = Elements.Text(
+        {
+            text = Elements.Text(
                 (ref w) =>
                 {
                     using (w.Link(uri.Get()))
@@ -285,8 +288,9 @@ public sealed class UriLaunchTests
                         w.Write("Docs".AsSpan());
                     }
                 }
-            )))
-        );
+            );
+            return Column(Row(text));
+        });
         _ = app.PumpAndSettle();
         _ = app.AccessibilityTree();
 
@@ -324,7 +328,8 @@ public sealed class UriLaunchTests
         PointerHandler click = (in PointerEvent e) => clicks++;
         Element text = default;
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
-            Column(Row(text = Elements.Text(
+        {
+            text = Elements.Text(
                 (ref w) =>
                 {
                     using (w.Link(file, click))
@@ -332,8 +337,9 @@ public sealed class UriLaunchTests
                         w.Write("Calculator".AsSpan());
                     }
                 }
-            )))
-        );
+            );
+            return Column(Row(text));
+        });
         _ = app.PumpAndSettle();
 
         app.Pointer.Click(text);
