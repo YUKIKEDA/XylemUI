@@ -584,7 +584,7 @@ Rejected:
 
 Decision（行 MW1。Grill の 8 巡目でオーナーが決定、Issue #914。設計書 §6.0.1）:
   一番上の窓の根の Scope は 1 つのアプリの根の Scope の子、持ち主のある窓の根は開いた側の Scope の子。アプリの `Provide` はアプリの根、ロケールと OS の見た目は窓の根。
-  Q25 が持ち主のある窓に並べた 3 つは、Scope の親の規則に従うが、作り方が違う。浮いたパネルは `Window` の要素（自分の窓の核と木を持つ）、窓のポップアップは行 P10 で持ち主の木の中の根、ダイアログを窓に出すかは行 B7 の問い（設計書 §6.0.1）。
+  Q25 が持ち主のある窓に並べた 3 つは、Scope の親の規則に従うが、作り方が違う。浮いたパネルは `Window` の要素（自分の窓の核と木を持つ）、窓のポップアップは行 P10 で持ち主の木の中の根、ダイアログを窓に出すかは行 B7 の問い（設計書 §6.0.1。行 B7 の Grill の 1 巡目の 5 で、窓に出さないと決まった、Issue #1065）。
   D3D11 のシェーダと状態はデバイスの共有の物に置き、2 つ目の窓でコンパイルしない。窓ごとの時計は、窓ごとのタイマーと 50 ms の期限を持ち、ループは最も早い期限で待つ（PR #921 のレビュー）。
   D3D11 のデバイスはプロセスに 1 つ、スワップチェーンは窓ごと。グリフアトラスの共有は測ってから決める。
   一番上の窓は `XylemApp.OpenWindow` が返す `WindowHandle`（`Close`・取り消せる `Closing`・`Closed`）、持ち主のある窓は宣言する要素 `Window(Signal<bool> isOpen, …)`。持ち主を閉じると持ち主のある窓を先に閉じる。UI スレッドだけから呼ぶ。
@@ -1086,6 +1086,39 @@ Rejected:
   - `DateTimeField` がカレンダーのポップアップを開く（Windows Forms の `DateTimePicker` は下向きの矢印でカレンダーを開き、Qt の `QDateTimeEdit` も `calendarPopup` で開ける）（カレンダーと時刻の列で選ばせたいアプリは、CalendarDatePicker と TimePicker を並べる。同じ PR の問い 19）
   - `DisplayMonth` に `Min`・`Max` の外の月を書いたら `ArgumentOutOfRangeException` にする（アプリの誤りはすぐ分かるが、シグナルの書き手に範囲を知らせる必要があり、範囲を変えた時に前の値が外へ出る。近い方の端の月を見せる形にした。2026-12-05、Issue #1002 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1002#issuecomment-7430503235 ）
   - 格子の箱に Tab を止め、入ったら中のセルにフォーカスを渡す（印を移さずに済むが、Core にフォーカスを子へ渡す口が要る。行 B1 の `.TabStop(bool)` で、セルの 1 つに印を持たせる形にした。同じコメント）
+
+---
+
+## ダイアログとフライアウト（行 B7）
+
+Decision（行 B7 の Grill の 1 巡目、2026-12-05 にオーナーが 20 の問いすべてを推奨のとおりに決定、Issue #1065）:
+  結果は `await` で受ける。汎用の `ShowAsync<T>` はボタン `DialogButton<T>`（ラベル・値・種類）を並べ、便利な関数 `MessageAsync`・`ConfirmAsync`（`Task<bool>`）・`PromptAsync`（`Task<string?>`）を持つ。閉じられた時と持ち主が消えた時は、例外にせず取り消しのボタンの値で `Task` を終える。開く口は組み立てる時に `Dialogs.Use()` で取る `DialogHost` である。ダイアログは窓の中のモーダルで、重ねられ、Esc は一番上だけを閉じる。持ち主を使えなくする持ち主のある窓は、行 MW1 の実装の 3 つ目の `OwnedWindowOptions.IsModal` にする。ボタンの順は実行している OS の順（Qt の表）で、種類は肯定・否定・取り消しの 3 つと壊す操作の印である。進み具合のダイアログは行 B6 へ移す。About はアプリが渡す record で作る。文言は Flutter の 8 つの鍵で、「はい」「いいえ」は持たない（設計書 §13.1「ダイアログとフライアウトの組」）。
+
+Decision（設計を書く時の問い A1・A2、2026-12-05 にオーナーが推奨のとおりに決定）:
+  A1: `dialog::Confirm` は、フォーカスしたノードが Enter で押されるボタン（Primitives が `UiTree` ごとの表に登録する）の時に `CanRun` が false を返す。フォーカスしたボタンが既定のボタンに勝つ。A2: `Primitive.DialogTitle(Element)` と `Primitive.DialogDescription(Element)` が、Context を通して根の labelled-by と described-by を付ける。題が無い時は行 LC4 の「Dialog」「Alert」を名前にする。Flyout・Drawer・Popconfirm も同じ口を使う。
+
+Reason:
+  ボタンの値を型で受ければ、3 つより多いボタンも、アプリの列挙の値もそのまま返せる。閉じたことは利用者の正しい操作で、例外にすると `ConfirmAsync` を呼ぶたびに try が要る。窓の中のモーダルは、Flutter と GPUI が安定版で出荷している形で、P10 の別ウィンドウの未決事項を待たない。キーマップはキーのハンドラより先に試すので（設計書 §7「キーと文字の入力の順」）、A1 の除外が無いと、ダイアログの Enter の行が、フォーカスしたボタンより先に既定のボタンを押す。WinUI（`ContentDialog_Partial.cpp` 1772〜1789 行目）と Avalonia（`Button.cs` 307・699 行目）は、フォーカスしたボタンが自分の Enter を受ける。
+
+Rejected:
+  - 結果を WinUI の `ContentDialogResult`（`None`・`Primary`・`Secondary` の 3 つ）に固定する（ボタンが 4 つ以上のダイアログと、アプリの値を返すダイアログが書けない。Avalonia 12.1.4 の `ShowDialog<TResult>`（`src/Avalonia.Controls/Window.cs` 1168 行目）と Flutter 3.47.8 の `showDialog<T>`（`packages/flutter/lib/src/material/dialog.dart` 1622 行目）は型を持つ。行 B7 の Grill の 1 巡目の 1、Issue #1065）
+  - 結果をボタンの番号で返す（zed v1.25.3 の `Window::prompt` は `oneshot::Receiver<usize>` を返す、`crates/gpui/src/window.rs` 6667 行目）（ボタンの並びを変えると、呼ぶ側の番号の比較が黙って壊れる。OS ごとに順を変える（1 巡目の 8）と、番号は表示の位置とも合わない。同じ問い 1）
+  - 閉じられた時に `TaskCanceledException` で終える（`ConfirmAsync` を呼ぶたびに try が要り、Esc という正しい操作が例外の道になる。Avalonia の `ShowDialog` も、閉じられたら `default` で終える（`Window.cs` 1111 行目）。同じ Grill の 3）
+  - 開く時に `Element` か窓のハンドルを渡す（Avalonia の `ShowDialog(Window owner)`）（ハンドラの中では木の位置が分からず、Context の値（テーマ、ロケール）を引けない。組み立てる時に `Dialogs.Use()` で今の Scope に結び付ける。同じ Grill の 2）
+  - 一度に 1 つのダイアログだけを開く（WinUI は 2 つ目で `ERROR_CONTENTDIALOG_MULTIPLE_OPEN` を返す、`ContentDialog_Partial.cpp` 650〜652・738〜740 行目。zed の `ModalLayer` は新しいモーダルで古いものを置き換える、`crates/workspace/src/modal_layer.rs` 146・152 行目）（ダイアログの中の「詳しく」から確認を開く、という重ねる使い方が書けない。Flutter の `showDialog` はルートとして積む。同じ Grill の 6）
+  - ダイアログを既定で OS の窓に出す（Avalonia の `Window.ShowDialog`）か、P10 の別ウィンドウの既定に含める（別ウィンドウには P10 と MW1 のアトラスの未決事項が要り、Flutter と GPUI の安定版は窓の中で出荷している。WinUI の `ContentDialog` も、窓に出すのは `UnconstrainedPopup` の時だけである（`ContentDialog_Partial.cpp` 670 行目）。持ち主を使えなくする窓は、行 MW1 の `OwnedWindowOptions.IsModal` として別に持つ。同じ Grill の 5）
+  - Esc を、背景の押下で閉じる時だけ効かせる（Flutter 3.47.8 の `_DismissModalAction` は `barrierDismissible` の時だけ働く、`packages/flutter/lib/src/widgets/routes.dart` 975〜990 行目）（取り消しのボタンがあるのに、Esc で押せないダイアログができる。WinUI と Avalonia は Esc で取り消しのボタンを押す。同じ Grill の 4）
+  - Esc で、取り消しのボタンが無くてもいつも閉じる（WinUI は閉じるボタンが無くても `None` で閉じる、`ContentDialog_Partial.cpp` 1758〜1770・2074〜2104 行目）（肯定と否定だけの問い（保存するか）を Esc で抜けると、アプリはどちらでもない値を受ける。取り消しが無い時は、ボタンが 1 つのメッセージだけそのボタンを押す。同じ問い 4）
+  - Enter を、ボタンの `button::Press` のキーマップの行に移し、ダイアログの行より深くする（A1 の (b)）（B1 で決めたボタンの Enter と Space のハンドラの形を変え、ボタンのほかの文脈の行と順を作り直すことになる。A1、2026-12-05 にオーナーが決定）
+  - ダイアログの名前を `DialogOptions.Label` の文字列で受ける（A2 の別案）（画面の題と名前を 2 か所に書くことになり、翻訳で食い違う。WinUI の `ContentDialog.Title` と Flutter の `AlertDialog` の `title`・`content` は、画面の題をそのまま名前にする。A2、同じ日）
+  - WinUI の最小と最大の大きさ（320×184 と 548×756、`ContentDialog_themeresources.xaml` 12〜15 行目）を Primitives の既定にする（Primitives は見た目を持たない。テーマは Fluent v9 の値（最大の幅 600 px）を持つ。同じ Grill の 9）
+  - ホバーカードを、ポインタがカードから 100 px 離れたら閉じる（Avalonia 12.1.4 の `PopupFlyoutBase`、`src/Avalonia.Controls/Flyouts/PopupFlyoutBase.cs` 346〜349 行目）（離れる距離が見た目の大きさに依らず、カードとアンカーの間の隙間を通る時に閉じうる。Fluent v9 の `mouseLeaveDelay` 500 ms（`usePopover.ts` 95 行目）と同じく、両方から離れて時間で閉じる。同じ Grill の 13）
+  - Flyout を、アンカーの押下で部品が開く（Avalonia の `Button.Flyout`）（押下・右クリック・キーのどれで開くかを部品が決めることになる。アプリが `isOpen` を書く形なら、Select・Menu と同じく開く時機をアプリが選ぶ。同じ Grill の 15）
+  - 「はい」「いいえ」の文言を持つ（Flutter の `MaterialLocalizations` に無く、82 言語の訳を確かめられない。ボタンには動作の名前（「保存」「削除」）をアプリが書く。同じ Grill の 17）
+  - 背景の名前に `modalBarrierDismissLabel` を使う（背景は a11y の木に節を出さず、Esc と取り消しのボタンで閉じられる。同じ問い 17）
+  - `await` の API を Theme.Fluent だけに置く（テーマを使わないアプリが結果を受けられない。振る舞いは Primitives に置き、見た目は Context の `DialogPresenter` で受ける。同じ Grill の 18）
+  - 進み具合のダイアログを行 B7 に残す（ProgressBar・ProgressRing と動きを減らす時の決まりは行 B6 にあり、行 B7 は行 B6 より先に実装する。B7 に残すと B6 を待つことになる。同じ Grill の 16 の (b)）
+  - About の欄を、アセンブリの属性（`AssemblyProductAttribute` など）から読む（NativeAOT ではリフレクションを使わない（`aot.mdc`）。Flutter の `showAboutDialog` も値を引数で受ける、`packages/flutter/lib/src/material/about.dart` 71〜73 行目。同じ問い 16 の (c)）
 
 ---
 
