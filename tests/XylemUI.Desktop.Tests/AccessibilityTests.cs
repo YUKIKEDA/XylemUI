@@ -1146,6 +1146,59 @@ public sealed partial class AccessibilityTests
     }
 
     /// <summary>
+    /// A link put around text that is already there, which changes only the text's look, makes a node, and one taken away again
+    /// takes the node away.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A text "See the docs" whose "the docs" is a link while a signal is true, false at first; the tree made.
+    ///
+    /// Steps:
+    /// - Set the signal to true; settle; read the text's link nodes. Set it to false; settle; read them again.
+    ///
+    /// Expected:
+    /// - One link node "the docs", then none.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task LinkNodes_FollowALinkThatChangesOnlyTheLook()
+    {
+        PointerHandler click = (in PointerEvent e) => { };
+        Signal<bool> linked = Signal.Create(false);
+        Element text = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            text = Elements.Text(
+                (ref w) =>
+                {
+                    w.Write("See ".AsSpan());
+                    if (linked.Get())
+                    {
+                        using (w.Link(click))
+                        {
+                            w.Write("the docs".AsSpan());
+                        }
+                    }
+                    else
+                    {
+                        w.Write("the docs".AsSpan());
+                    }
+                }
+            )
+        );
+        _ = app.PumpAndSettle();
+        _ = app.AccessibilityTree();
+
+        linked.Set(true);
+        _ = app.PumpAndSettle();
+        string?[] shown = [.. app.Tree.Accessibility.Find(text.Node)!.Links.Select(l => l.Name)];
+        linked.Set(false);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(["the docs"], shown);
+        Assert.Empty(app.Tree.Accessibility.Find(text.Node)!.Links);
+    }
+
+    /// <summary>
     /// A node the app excludes is left out of the tree with its subtree, and gives no text to the name of the button it is in
     /// (design §4.4.1, "Excluded nodes").
     /// </summary>

@@ -263,7 +263,7 @@ public sealed class UriLaunchTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A text that is one link to the URI of a signal, at <see cref="Docs"/>.
+    /// - A text that is one link to the URI of a signal that compares by reference, at <see cref="Docs"/>.
     ///
     /// Steps:
     /// - Set the signal to "https://example.com/docs#next"; settle; click the text; read the link node.
@@ -276,7 +276,9 @@ public sealed class UriLaunchTests
     public async Task TextLink_UriThatChanges_OpensTheNewUri()
     {
         var next = new Uri("https://example.com/docs#next");
-        var uri = Signal.Create(Docs);
+
+        // Uri.Equals leaves the fragment out, so the signal compares by reference to see the change.
+        var uri = Signal.Create<Uri>(Docs, ReferenceEqualityComparer.Instance);
         Element text = default;
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
         {
