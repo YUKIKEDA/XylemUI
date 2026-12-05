@@ -44,6 +44,54 @@ public sealed class SegmentedButtonTests
     }
 
     /// <summary>
+    /// The set the part writes where one segment is chosen at a time answers as a set of that value, and the empty set it writes
+    /// as a set of none.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Segments "a" to "d", one at a time with AllowEmpty, "a" chosen.
+    ///
+    /// Steps:
+    /// - Click "b"; read the set the part wrote against other sets. Click "b" again; read the empty set it wrote.
+    ///
+    /// Expected:
+    /// - {b}: one value, "b", in it and "a" not; a subset of {a, b} and {b}, a proper one only of {a, b}; a superset of {b} and {},
+    ///   a proper one only of {}; it overlaps {a, b} and not {a}; it equals {b, b} and not {a, b}.
+    /// - Empty: no value; a subset of {} and {a}, a proper one only of {a}; a superset only of {}, a proper one of none; it overlaps
+    ///   nothing; it equals {} and not {a}.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Single_TheSetItWrites_AnswersAsASet()
+    {
+        await using Scene scene = await Scene.StartAsync(new SegmentedButtonOptions<string> { AllowEmpty = true }, "a");
+        string[] none = [];
+        string[] a = ["a"];
+        string[] b = ["b"];
+        string[] ab = ["a", "b"];
+        string[] bb = ["b", "b"];
+        static string Read(IReadOnlySet<string> set, string[] other) =>
+            $"{(set.IsSubsetOf(other) ? "sub" : "-")}{(set.IsProperSubsetOf(other) ? "<" : "-")}"
+            + $"{(set.IsSupersetOf(other) ? "sup" : "-")}{(set.IsProperSupersetOf(other) ? ">" : "-")}"
+            + $"{(set.Overlaps(other) ? "o" : "-")}{(set.SetEquals(other) ? "=" : "-")}";
+
+        scene.App.Pointer.Click(scene.Segment("b"));
+        _ = scene.App.PumpAndSettle();
+        IReadOnlySet<string> one = scene.Selected.Peek();
+        scene.App.Pointer.Click(scene.Segment("b"));
+        _ = scene.App.PumpAndSettle();
+        IReadOnlySet<string> empty = scene.Selected.Peek();
+
+        Assert.Equal((1, "b", true, false), (one.Count, string.Join(",", one), one.Contains("b"), one.Contains("a")));
+        Assert.Equal(
+            ["sub<--o-", "sub-sup-o=", "--sup>--", "------", "sub-sup-o="],
+            [Read(one, ab), Read(one, b), Read(one, none), Read(one, a), Read(one, bb)]
+        );
+        Assert.Equal((0, string.Empty, false), (empty.Count, string.Join(",", empty), empty.Contains("a")));
+        Assert.Equal(["sub-sup--=", "sub<----"], [Read(empty, none), Read(empty, a)]);
+    }
+
+    /// <summary>
     /// Where one segment is chosen at a time and none may be chosen, a press on the chosen segment leaves none chosen; where several
     /// can be, a press turns the segment's choice, and the last one chosen stays unless none may be chosen.
     /// </summary>

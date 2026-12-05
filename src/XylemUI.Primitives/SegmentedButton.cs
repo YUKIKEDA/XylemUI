@@ -1,4 +1,4 @@
-using System.Collections.ObjectModel;
+using System.Collections;
 using static XylemUI.Elements;
 using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
@@ -68,7 +68,7 @@ public static partial class Primitive
         private readonly NodeHandle[] _items;
 
         // Where one segment is chosen at a time, the set of each segment, made once, so that an arrow that chooses allocates nothing.
-        private readonly IReadOnlySet<T>[] _singles;
+        private readonly OneValueSet<T>[] _singles;
 
         // The segment focused last, where several can be chosen: Tab stops there (APG's toolbar).
         private readonly Signal<int> _lastFocused = Signal.Create(-1);
@@ -81,10 +81,10 @@ public static partial class Primitive
             _singles = [];
             if (!options.MultiSelect)
             {
-                _singles = new IReadOnlySet<T>[values.Count];
+                _singles = new OneValueSet<T>[values.Count];
                 for (int i = 0; i < _singles.Length; i++)
                 {
-                    _singles[i] = new ReadOnlySet<T>(new HashSet<T> { values[i] });
+                    _singles[i] = new OneValueSet<T>(values[i]);
                 }
             }
         }
@@ -150,7 +150,7 @@ public static partial class Primitive
                 }
                 else if (_options.AllowEmpty)
                 {
-                    _selected.Set(ReadOnlySet<T>.Empty);
+                    _selected.Set(OneValueSet<T>.Empty);
                 }
 
                 return;
@@ -247,6 +247,95 @@ public static partial class Primitive
 
                 return;
             }
+        }
+    }
+
+    // A set of one value or none, which the part writes where one segment is chosen at a time. It compares with the default
+    // equality comparer, as a HashSet<T> made with no comparer does. It is not System.Collections.ObjectModel.ReadOnlySet<T>:
+    // that wrapper's Contains calls ICollection<T>.Contains through the interface, and with it the NativeAOT build of the E2E scenes
+    // kept the Contains and IndexOf of every collection and array of a reference type: 98,816 bytes of the executable
+    // (docs/benchmarks/b1-open-buttons.md).
+    private sealed class OneValueSet<T> : IReadOnlySet<T>
+    {
+        private readonly T _value;
+
+        public OneValueSet(T value) => (_value, Count) = (value, 1);
+
+        private OneValueSet() => _value = default!;
+
+        public static OneValueSet<T> Empty { get; } = new();
+
+        public int Count { get; }
+
+        public bool Contains(T item) => Count > 0 && EqualityComparer<T>.Default.Equals(_value, item);
+
+        public IEnumerator<T> GetEnumerator()
+        {
+            if (Count > 0)
+            {
+                yield return _value;
+            }
+        }
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+
+        public bool IsSubsetOf(IEnumerable<T> other)
+        {
+            (bool has, _, _) = Read(other);
+            return Count == 0 || has;
+        }
+
+        public bool IsProperSubsetOf(IEnumerable<T> other)
+        {
+            (bool has, bool others, bool any) = Read(other);
+            return Count == 0 ? any : has && others;
+        }
+
+        public bool IsSupersetOf(IEnumerable<T> other)
+        {
+            (_, bool others, bool any) = Read(other);
+            return Count == 0 ? !any : !others;
+        }
+
+        public bool IsProperSupersetOf(IEnumerable<T> other)
+        {
+            (_, _, bool any) = Read(other);
+            return Count > 0 && !any;
+        }
+
+        public bool Overlaps(IEnumerable<T> other)
+        {
+            (bool has, _, _) = Read(other);
+            return has;
+        }
+
+        public bool SetEquals(IEnumerable<T> other)
+        {
+            (bool has, bool others, bool any) = Read(other);
+            return Count == 0 ? !any : has && !others;
+        }
+
+        // Whether the other values hold this set's value, a value other than it, and any value at all.
+        private (bool Has, bool Others, bool Any) Read(IEnumerable<T> other)
+        {
+            ArgumentNullException.ThrowIfNull(other);
+            bool has = false;
+            bool others = false;
+            bool any = false;
+            foreach (T item in other)
+            {
+                any = true;
+                if (Contains(item))
+                {
+                    has = true;
+                }
+                else
+                {
+                    others = true;
+                }
+            }
+
+            return (has, others, any);
         }
     }
 }
