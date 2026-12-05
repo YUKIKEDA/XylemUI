@@ -5,8 +5,8 @@ using static TerraFX.Interop.Windows.Windows;
 namespace XylemUI.Platform.Windows.Tests;
 
 // The Windows host's writer of the standard error (design §2.2.2, question E13): the default handler writes its reports through
-// it, without System.Console.
-[Collection(UiThreadGroup.Name)]
+// it, without System.Console. The tests run apart from the others (StandardErrorGroup).
+[Collection(StandardErrorGroup.Name)]
 public sealed class Win32StandardErrorTests(UiThreadFixture ui)
 {
     /// <summary>
