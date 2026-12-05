@@ -54,7 +54,7 @@ E2E の場面の窓は自分を最前面にする（`MonitorChoice.KeepOnTop`）
 | 何もしていないときの private bytes | 中央値 66.8 MB、最大 67.6 MB |
 | `Todo.exe` | 5,965,824 バイト |
 
-private bytes は、V3c の記録（59.6〜61.2 MB）より約 6 MB 多く、M1a の目安（64 MB 以下）を超えた。`Todo.exe` も V3c の 3,700,736 バイトから増えている。この PR は Todo と製品のコードを変えていないので、V3c の後に main に入った変更の分である。どの変更の分かは調べていない。
+private bytes は、V3c の記録（59.6〜61.2 MB）より約 6 MB 多く、M1a の目安（64 MB 以下）を超えた。`Todo.exe` も V3c の 3,700,736 バイトから増えている。この PR は Todo と製品のコードを変えていないので、V3c の後に main に入った変更の分である。どの変更の分かは調べていない。オーナーは、V3c の後の main の版を測って増やした変更を探す行にすると決めた（Issue #947 の Q5、行 Q19）。
 
 ## (3) `event-latency` の取りこぼし
 
@@ -102,7 +102,7 @@ private bytes は、V3c の記録（59.6〜61.2 MB）より約 6 MB 多く、M1a
 - 統計が止まった試しも、PresentMon では表示されていた（どの回も `presentmon_lost` は 0〜2 で、2 は上の最後の 2 回）。止まるのは統計の側で、表示ではない
 - 試しは 1 つずつ間を空けて Present するので、窓は DWM の合成で出る（`Composed: Flip`）。R3 の覆われた窓は、続けて Present する `frames` で同じ `Composed: Flip` だったが、統計から Present から表示まで（28.9 ms など）を読めていた（`docs/benchmarks/r3-latency.md`）。統計が止まるのは、合成で、間を空けて Present する時である
 
-**製品のフレームの時計（Q2）:** 遅い描き始め（§2.11）は `D3D11Renderer.TryReadLastRefresh` で同じ統計を読む。待っていた後に頼むフレームは遅い描き始めを使わない（`Win32FrameScheduler` の `_requestedFromIdle`）。続けて描く時は、合成でもオーバーレイでも統計は動いている（R3、この行の `frames`）。間を空けたフレームの後に遅い描き始めが古いリフレッシュを読む場合があるかは、PresentMon の記録からは決まらない。行にするかは、オーナーが決める（Issue #947 の Q2）。
+**製品のフレームの時計（Q2）:** 遅い描き始め（§2.11）は `D3D11Renderer.TryReadLastRefresh` で同じ統計を読む。待っていた後に頼むフレームは遅い描き始めを使わない（`Win32FrameScheduler` の `_requestedFromIdle`）。続けて描く時は、合成でもオーバーレイでも統計は動いている（R3、この行の `frames`）。間を空けたフレームの後に遅い描き始めが古いリフレッシュを読む場合があるかは、PresentMon の記録からは決まらない。オーナーは、これを測る行にすると決めた（Issue #947 の Q2、行 Q18）。
 
 ## (4) `wm-size` の `wm_size_to_draw_ms` の内訳
 
