@@ -173,9 +173,9 @@ internal sealed partial class UiTree
     private readonly Dictionary<NodeHandle, Signal<bool>> _focusSignals = [];
     private readonly Dictionary<NodeHandle, IVirtualHost> _virtualHosts = [];
 
-    // The parts that watch their node's layout and disabled state (a slider, design §13.1): few nodes have one.
-    private readonly Dictionary<NodeHandle, INodeWatcher> _watchers = [];
-    private readonly List<INodeWatcher> _watchersToRun = [];
+    // The parts that watch their node's layout and disabled state (a slider, design §13.1): few nodes have one. In an object of
+    // their own, as the accessibility tables below (docs/benchmarks/b2a-slider.md).
+    private readonly NodeWatchers _watchers = new();
     private readonly Dictionary<NodeHandle, bool> _keepAlive = [];
     private readonly List<NodeHandle> _hostsToRun = [];
 
@@ -758,12 +758,24 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
+    /// Tells the watchers of nodes that the layout pass ran (<see cref="INodeWatcher.AfterLayout"/>), before the frame's request is
+    /// cleared: a transform one writes from its node's new box is a paint update of this frame, which asks for no other frame.
+    /// </summary>
+    internal void TellWatchersAfterLayout()
+    {
+        if (_watchers.Map.Count > 0)
+        {
+            _watchers.Run(static watcher => watcher.AfterLayout());
+        }
+    }
+
+    /// <summary>
     /// Writes the range the last layout gave each node with a scroll state, in one batch, after the layout pass and before the
     /// draw stage (design §3.4.1): its largest position and its viewport, and its position kept in the range.
     /// </summary>
     internal void PublishScrollRanges()
     {
-        if (_scrollStates.Count == 0 && _watchers.Count == 0)
+        if (_scrollStates.Count == 0)
         {
             return;
         }
@@ -788,12 +800,6 @@ internal sealed partial class UiTree
             foreach (KeyValuePair<NodeHandle, IVirtualHost> pair in _virtualHosts)
             {
                 pair.Value.NotePosition();
-            }
-
-            // The watchers last: a transform one writes from its node's new box is a paint update of this frame (a slider's thumb).
-            foreach (KeyValuePair<NodeHandle, INodeWatcher> pair in _watchers)
-            {
-                pair.Value.AfterLayout();
             }
         }
         finally
@@ -983,19 +989,26 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
-    /// Makes a part the watcher of its node (<see cref="INodeWatcher"/>), or, with <see langword="null"/>, ends it.
+    /// Makes a part the watcher of its node (<see cref="INodeWatcher"/>), or, with <see langword="null"/>, ends it. A node has one
+    /// watcher at most; freeing the node ends it.
     /// </summary>
     /// <param name="node">The node.</param>
     /// <param name="watcher">The watcher, or <see langword="null"/>.</param>
+    /// <exception cref="InvalidOperationException">The node has another watcher.</exception>
     internal void SetNodeWatcher(NodeHandle node, INodeWatcher? watcher)
     {
+        _ = Nodes.GetRef(node);
         if (watcher is null)
         {
-            _ = _watchers.Remove(node);
+            _ = _watchers.Map.Remove(node);
+        }
+        else if (_watchers.Map.TryGetValue(node, out INodeWatcher? other) && other != watcher)
+        {
+            throw new InvalidOperationException("A node has one watcher at most.");
         }
         else
         {
-            _watchers[node] = watcher;
+            _watchers.Map[node] = watcher;
         }
     }
 
@@ -1488,6 +1501,9 @@ internal sealed partial class UiTree
         {
             visual.Transform = transform;
             Invalidation.Invalidate(this, node, ChangeKind.Color);
+
+            // The node's box and its subtree's move for assistive technology too, as a layout that moves the node marks it.
+            MarkAccessibility(node);
         }
     }
 
@@ -2113,9 +2129,9 @@ internal sealed partial class UiTree
         }
 
         // After the subtree's states are written: a watcher reads its own node's (a slider ends its drag, design §13.1).
-        if (_watchers.Count > 0)
+        if (_watchers.Map.Count > 0)
         {
-            NotifyDisabledChanged();
+            _watchers.Run(static watcher => watcher.DisabledChanged());
         }
 
         // A node that keeps the focus while disabled takes no text then, and takes it again when enabled (TextInputClientOf).
@@ -3034,9 +3050,9 @@ internal sealed partial class UiTree
             _ = _a11y.Ranges.Remove(node);
         }
 
-        if (_watchers.Count > 0)
+        if (_watchers.Map.Count > 0)
         {
-            _ = _watchers.Remove(node);
+            _ = _watchers.Map.Remove(node);
         }
 
         if (_a11y.Setters.Count > 0)
@@ -3114,24 +3130,6 @@ internal sealed partial class UiTree
         Nodes.Free(node);
     }
 
-    // Tells each watcher that a disabled state changed; the watchers are read into a list first, as one may end a drag that changes
-    // the tree.
-    private void NotifyDisabledChanged()
-    {
-        _watchersToRun.Clear();
-        foreach (KeyValuePair<NodeHandle, INodeWatcher> pair in _watchers)
-        {
-            _watchersToRun.Add(pair.Value);
-        }
-
-        foreach (INodeWatcher watcher in _watchersToRun)
-        {
-            watcher.DisabledChanged();
-        }
-
-        _watchersToRun.Clear();
-    }
-
     // The disabled state of a node and its subtree: its own mark or its parent's state; parentChanged says whether the parent's
     // state, or the parent, is new. Values are copied before each step down.
     private void SetDisabledStates(NodeHandle node, bool inherited, bool parentChanged)
@@ -3201,6 +3199,38 @@ internal sealed partial class UiTree
         else if (excluded.Count > 0)
         {
             _ = excluded.Remove(node);
+        }
+    }
+
+    // The watchers of the nodes, and the lists they are read into before they run.
+    private sealed class NodeWatchers
+    {
+        private readonly Stack<List<INodeWatcher>> _lists = new();
+
+        public Dictionary<NodeHandle, INodeWatcher> Map { get; } = [];
+
+        // Runs each watcher from a list of its own: a watcher may change the tree and the watchers (a slider ends its drag and the
+        // app's ChangeEnd disables another node, which runs the watchers again inside), and the lists come back for the next run.
+        public void Run(Action<INodeWatcher> action)
+        {
+            List<INodeWatcher> list = _lists.Count > 0 ? _lists.Pop() : [];
+            try
+            {
+                foreach (KeyValuePair<NodeHandle, INodeWatcher> pair in Map)
+                {
+                    list.Add(pair.Value);
+                }
+
+                foreach (INodeWatcher watcher in list)
+                {
+                    action(watcher);
+                }
+            }
+            finally
+            {
+                list.Clear();
+                _lists.Push(list);
+            }
         }
     }
 

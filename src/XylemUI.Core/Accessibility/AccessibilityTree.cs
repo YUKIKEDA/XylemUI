@@ -1461,23 +1461,61 @@ internal sealed class AccessibilityTree(UiTree tree)
             _ => SemanticsLive.Inherit,
         };
 
-    // The node's border box from its parent's: the boxes of the nodes of the UI tree between them, which have no role, add up. A
+    // The node's border box from its parent's: the boxes of the nodes of the UI tree between them, which have no role, add up, and
+    // the transforms of the node and of those nodes move it (a slider's thumb, design §13.1), as the frame draws them (each about the
+    // center of its border box, WindowFrames.WindowBox); a transform that turns or skews takes the box around the four corners. A
     // popup's root has no parent, and its box is in the window's coordinates.
     private Rect BoundsOf(AccessibilityNode node)
     {
         ref UiNode n = ref tree.Nodes.GetRef(node.Node);
         Rect rect = n.Layout.Rect;
-        float x = rect.X;
-        float y = rect.Y;
         NodeHandle stop = node.Parent?.Node ?? default;
-        for (NodeHandle current = n.Parent; !current.IsNone && current != stop; current = tree.Nodes.GetRef(current).Parent)
+        if (!HasTransformBelow(node.Node, stop))
         {
-            Rect r = tree.Nodes.GetRef(current).Layout.Rect;
-            x += r.X;
-            y += r.Y;
+            float x = rect.X;
+            float y = rect.Y;
+            for (NodeHandle current = n.Parent; !current.IsNone && current != stop; current = tree.Nodes.GetRef(current).Parent)
+            {
+                Rect r = tree.Nodes.GetRef(current).Layout.Rect;
+                x += r.X;
+                y += r.Y;
+            }
+
+            return new Rect(x, y, rect.Width, rect.Height);
         }
 
-        return new Rect(x, y, rect.Width, rect.Height);
+        Span<Vector2> corners = [new(0, 0), new(rect.Width, 0), new(0, rect.Height), new(rect.Width, rect.Height)];
+        for (NodeHandle at = node.Node; !at.IsNone && at != stop; at = tree.Nodes.GetRef(at).Parent)
+        {
+            ref UiNode u = ref tree.Nodes.GetRef(at);
+            Rect box = u.Layout.Rect;
+            var origin = new Vector2(box.X, box.Y);
+            Matrix3x2? transform = u.Visual?.Transform;
+            var center = new Vector2(box.X + (box.Width * 0.5f), box.Y + (box.Height * 0.5f));
+            for (int c = 0; c < corners.Length; c++)
+            {
+                Vector2 p = corners[c] + origin;
+                corners[c] = transform is { } matrix ? Vector2.Transform(p - center, matrix) + center : p;
+            }
+        }
+
+        Vector2 min = Vector2.Min(Vector2.Min(corners[0], corners[1]), Vector2.Min(corners[2], corners[3]));
+        Vector2 max = Vector2.Max(Vector2.Max(corners[0], corners[1]), Vector2.Max(corners[2], corners[3]));
+        return new Rect(min.X, min.Y, max.X - min.X, max.Y - min.Y);
+    }
+
+    // Whether the node or a node of the UI tree between it and its parent's node has a transform.
+    private bool HasTransformBelow(NodeHandle node, NodeHandle stop)
+    {
+        for (NodeHandle at = node; !at.IsNone && at != stop; at = tree.Nodes.GetRef(at).Parent)
+        {
+            if (tree.Nodes.GetRef(at).Visual?.Transform is not null)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // The children of a node of the tree: the nodes with a role below its node of the UI tree, down to the first with a role on

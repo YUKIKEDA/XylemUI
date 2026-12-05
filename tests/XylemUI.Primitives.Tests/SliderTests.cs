@@ -90,10 +90,10 @@ public sealed class SliderTests
     /// - A slider at 50.
     ///
     /// Steps:
-    /// - Click the thumb; press it, move away and back, release.
+    /// - Click the thumb; press it, move to x 150 and read the value, move back to x 100, release.
     ///
     /// Expected:
-    /// - The value 50 and no end of a change.
+    /// - The value 78 away, then 50; no end of a change.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -106,11 +106,12 @@ public sealed class SliderTests
         scene.App.Pointer.Move(100, 10);
         scene.App.Pointer.Down();
         scene.App.Pointer.Move(150, 10);
+        double away = value.Peek();
         scene.App.Pointer.Move(100, 10);
         scene.App.Pointer.Up();
         _ = scene.App.PumpAndSettle();
 
-        Assert.Equal(50.0, value.Peek());
+        Assert.Equal((78.0, 50.0), (Math.Round(away), value.Peek()));
         Assert.Equal(0, scene.Ends);
     }
 
@@ -145,17 +146,17 @@ public sealed class SliderTests
     }
 
     /// <summary>
-    /// A slider that the layout makes wider places its thumb again from the new box in the same frame.
+    /// A slider that the layout makes wider places its thumb again from the new box in the same frame, before it is drawn.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A slider at 50 whose track's width follows a signal, 200.
+    /// - A slider at 50 with a 200 px track, settled.
     ///
     /// Steps:
-    /// - Write the width 400 and settle; read the thumb's box.
+    /// - Make the track 400 wide; run one frame; read the thumb's box; settle.
     ///
     /// Expected:
-    /// - The thumb at x 190 (half of 380).
+    /// - The thumb at x 190 (half of 380) after the one frame, and no frame left to run: the frame drew the thumb there.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -175,9 +176,11 @@ public sealed class SliderTests
         _ = app.PumpAndSettle();
 
         app.Tree.SetStyle(track.Node, app.Tree.Nodes.GetRef(track.Node).Layout.Style with { Width = Length.Px(400) });
-        _ = app.PumpAndSettle();
+        app.Pump(TimeSpan.Zero);
+        float x = app.Frames.WindowBox(thumb.Node).X;
+        int left = app.PumpAndSettle();
 
-        Assert.Equal(190, app.Frames.WindowBox(thumb.Node).X);
+        Assert.Equal((190f, 0), (x, left));
     }
 
     /// <summary>
@@ -642,7 +645,7 @@ public sealed class SliderTests
     {
         var value = Signal.Create(50.0);
         Element shown = default;
-        await using Scene scene = await Scene.StartAsync(value, new SliderOptions { ValueTip = () => shown = Box().Width(30).Height(16) }, top: 100);
+        await using Scene scene = await Scene.StartAsync(value, new SliderOptions { ValueTip = _ => shown = Box().Width(30).Height(16) }, top: 100);
 
         scene.App.Pointer.Move(100, 130);
         scene.App.Pointer.Move(100, 110);
@@ -689,7 +692,7 @@ public sealed class SliderTests
             HeadlessApp app = await HeadlessApp.StartAsync(() =>
                 Column(
                     Box().Height(100),
-                    Row(Slider(value, Options(new SliderOptions { Step = 1, ValueTip = () => shown = Box().Width(30).Height(16) }, t => thumb = t))),
+                    Row(Slider(value, Options(new SliderOptions { Step = 1, ValueTip = _ => shown = Box().Width(30).Height(16) }, t => thumb = t))),
                     other = Box().Width(20).Height(20).Focusable()
                 )
             )
@@ -723,7 +726,7 @@ public sealed class SliderTests
                             {
                                 Step = 1,
                                 Orientation = SemanticsOrientation.Vertical,
-                                ValueTip = () => sideways = Box().Width(30).Height(16),
+                                ValueTip = _ => sideways = Box().Width(30).Height(16),
                                 Track = () => Box().Width(20).Height(200),
                                 Thumb = _ => upright = Box().Width(20).Height(20),
                             }
@@ -745,43 +748,100 @@ public sealed class SliderTests
     }
 
     /// <summary>
-    /// A drag and the keys allocate nothing in steady state.
+    /// The moves of a drag and the keys allocate nothing in steady state, with the value tip shown. Opening the tip makes its
+    /// content, as a tooltip's does, so each press that opens it goes before the measured run.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A slider at 0 with the step 1, warmed up.
+    /// - A slider at 0 with the step 1 and a value tip, 100 px down the window, warmed up.
     ///
     /// Steps:
-    /// - 1,000 times: press the track, move, release, settle; press Right, settle.
+    /// - 1,000 times, the press before each run not measured: release the last drag and wait out its tip, press the track at x 40
+    ///   or x 130 in turn; the run moves 10 px on and settles. Then focus the thumb, press Right; 1,000 times press Right or Left in
+    ///   turn and settle. Count the moves and the keys that changed the value, and the ends of a change.
     ///
     /// Expected:
-    /// - No allocation.
+    /// - No allocation; each move and each key changed the value; each drag and each key ended one change.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
     public async Task SteadyState_DragAndKeys_AllocateNothing()
     {
         var value = Signal.Create(0.0);
-        await using Scene scene = await Scene.StartAsync(value, new SliderOptions { Step = 1 });
+        Element thumb = default;
+        var ends = new StrongBox<int>();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(
+                Box().Height(100),
+                Row(
+                    Slider(
+                        value,
+                        Options(
+                            new SliderOptions
+                            {
+                                Step = 1,
+                                ValueTip = _ => Box().Width(30).Height(16),
+                                ChangeEnd = () => ends.Value++,
+                            },
+                            t => thumb = t
+                        )
+                    )
+                )
+            )
+        );
+        _ = app.PumpAndSettle();
+        int changed = 0;
 
-        void Step(int i)
+        // The press goes to 40 or 130 in turn, which moves the value each time; the measured move goes on 10 px.
+        void Press(int i)
         {
-            int x = 20 + (Math.Abs(i) % 160);
-            scene.App.Pointer.Move(x, 10);
-            scene.App.Pointer.Down();
-            scene.App.Pointer.Move(x + 10, 10);
-            _ = scene.App.PumpAndSettle();
-            scene.App.Pointer.Up();
-            _ = scene.App.Keyboard.Press(Key.Right);
-            _ = scene.App.PumpAndSettle();
+            app.Pointer.Up();
+            _ = app.PumpAndSettle();
+            app.Pointer.Move((i & 1) == 0 ? 40 : 130, 110);
+            app.Pointer.Down();
+            _ = app.PumpAndSettle();
+        }
+
+        void Move(int i)
+        {
+            double before = value.Peek();
+            app.Pointer.Move(((i & 1) == 0 ? 40 : 130) + 10, 110);
+            _ = app.PumpAndSettle();
+            changed += value.Peek() != before ? 1 : 0;
+        }
+
+        void Key(int i)
+        {
+            double before = value.Peek();
+            _ = app.Keyboard.Press((i & 1) == 0 ? XylemUI.Key.Right : XylemUI.Key.Left);
+            _ = app.PumpAndSettle();
+            changed += value.Peek() != before ? 1 : 0;
         }
 
         for (int i = 0; i < 200; i++)
         {
-            Step(i);
+            Press(i);
+            Move(i);
         }
 
-        _ = PerformanceAssert.DoesNotAllocate(1_000, Step);
+        app.Pointer.Up();
+        _ = app.PumpAndSettle();
+        (changed, ends.Value) = (0, 0);
+        int moves = PerformanceAssert.DoesNotAllocate(1_000, Press, Move);
+        app.Pointer.Up();
+        _ = app.PumpAndSettle();
+        Assert.Equal((moves, moves), (changed, ends.Value));
+
+        _ = app.Focus(thumb);
+        _ = app.Keyboard.Press(XylemUI.Key.Right);
+        for (int i = 0; i < 200; i++)
+        {
+            Key(i);
+        }
+
+        (changed, ends.Value) = (0, 0);
+        int keys = PerformanceAssert.DoesNotAllocate(1_000, Key);
+        Assert.Equal((keys, keys), (changed, ends.Value));
     }
 
     // The options of a 200 × 20 track and a 20 × 20 thumb over the given ones.
@@ -800,8 +860,8 @@ public sealed class SliderTests
     // An input of a kind and a pointer type the headless pointer does not send (a touch, a wheel), at a point.
     internal static void Send(HeadlessApp app, PointerInputKind kind, int x, int y, PointerType type)
     {
-        // A touch holds the left button from its down to its up.
-        bool held = type == PointerType.Touch && kind is PointerInputKind.Down or PointerInputKind.Move;
+        // A touch and a pen hold the left button from their down to their up.
+        bool held = type is PointerType.Touch or PointerType.Pen && kind is PointerInputKind.Down or PointerInputKind.Move;
         app.Input.Handle(
             new PointerInput(
                 kind,

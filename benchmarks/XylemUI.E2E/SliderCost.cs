@@ -11,10 +11,11 @@ namespace XylemUI.E2E;
 
 // The costs of a slider's drag and keys (row B2a, design §13.1, "The selection group", "Measures" 1, 2, and 5): a slider of 0 to 100
 // with the step 1, a 300 × 20 track and a 20 × 20 thumb, and a range slider below it, over the todo sample with 200 items, in a
-// window of 420 x 360 with text and no GPU. Each drag move is timed in three stages: the input (the move, the effect that writes the
-// thumb's transform), the layout pass, and the rest of the frame (the draw stage); with the layouts that run in the move's frame,
-// and the bytes 1,000 such frames allocate. The same for a key (Right, Left at the end) on the focused thumb, and for a drag of the
-// range slider's end thumb.
+// window of 420 x 360 with text and no GPU. Each drag move goes 3 px, more than the 2.8 px of one step, so that each changes the
+// value. It is timed in three stages: the input (the move, the effect that writes the thumb's transform), the layout pass (which the
+// frame runs only when something asks for one: none does, so it shows the cost of the check), and the rest of the frame (the draw
+// stage); with the median and the largest of each, the layouts that run, the moves that changed the value, and the bytes 1,000 such
+// frames allocate. The same for a key (Right, Left at the end) on the focused thumb, and for a drag of the range slider's end thumb.
 internal static class SliderCost
 {
     private const int Samples = 31;
@@ -52,6 +53,7 @@ internal static class SliderCost
         private NodeHandle _thumb;
         private int _step;
         private int _layouts;
+        private int _changes;
 
         public SliderScene()
         {
@@ -90,6 +92,14 @@ internal static class SliderCost
                         }
                     );
                     _tree.AppendChild(root, Column(Row(slider), Row(range), TodoApp.Todo(model)).Node);
+
+                    // Counts the changes of the values, so that the report says how many moves changed one.
+                    _ = Effect.Create(() =>
+                    {
+                        _ = _value.Get();
+                        _ = _range.Get();
+                        _changes++;
+                    });
                 });
             }
             finally
@@ -105,11 +115,11 @@ internal static class SliderCost
             _tree.LayoutRunHook = _ => _layouts++;
         }
 
-        // One move of a drag on the slider: down at x 20 + (step % 260) the first time, then moves; the release every 50 moves.
-        public void Drag() => DragAt(10, 260);
+        // One move of a drag on the slider: a press every 50 moves, then moves of 3 px over x 20 to 278, back to 20 at the end.
+        public void Drag() => DragAt(10, 258);
 
-        // One move of a drag of the range slider's end thumb, between the values 60 and 100 (x 190 to 290).
-        public void RangeDrag() => DragAt(30, 100, from: 190);
+        // One move of a drag of the range slider's end thumb, over x 190 to 286 (the values 60 to 95).
+        public void RangeDrag() => DragAt(30, 96, from: 190);
 
         // Right on the focused thumb, Left at the end of 100 steps.
         public void Key()
@@ -147,9 +157,13 @@ internal static class SliderCost
             }
 
             report.Number(prefix + "input_us_p50", Median(change));
+            report.Number(prefix + "input_us_max", change.Max());
             report.Number(prefix + "layout_us_p50", Median(layout));
+            report.Number(prefix + "layout_us_max", layout.Max());
             report.Number(prefix + "frame_us_p50", Median(draw));
+            report.Number(prefix + "frame_us_max", draw.Max());
             int layouts = _layouts;
+            int changes = _changes;
             int builds = _frames.MainBuilds;
             long before = GC.GetAllocatedBytesForCurrentThread();
             for (int i = 0; i < Frames; i++)
@@ -160,6 +174,7 @@ internal static class SliderCost
             long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
             report.Number(prefix + "bytes_per_frame", (double)bytes / Frames);
             report.Number(prefix + "layouts", _layouts - layouts);
+            report.Number(prefix + "value_changes", _changes - changes);
             report.Number(prefix + "window_builds", _frames.MainBuilds - builds);
             Release();
         }
@@ -174,7 +189,7 @@ internal static class SliderCost
         // A press at the first step and every 50th, then moves that sweep the span from the start.
         private void DragAt(int y, int span, int from = 20)
         {
-            int x = from + (_step % span);
+            int x = from + ((_step * 3) % span);
             if (_step % 50 == 0)
             {
                 Release();

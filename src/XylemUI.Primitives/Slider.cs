@@ -90,7 +90,7 @@ public static partial class Primitive
         private int _pointerId;
         private float _grab;
         private float _pressedAt;
-        private SliderRange _startValue;
+        private SliderRange _startSignal;
 
         public SliderState(Signal<double>? single, Signal<SliderRange>? range, SliderOptions options)
         {
@@ -133,6 +133,14 @@ public static partial class Primitive
                 if (_tree.Nodes.IsAlive(_root))
                 {
                     _tree.SetNodeWatcher(_root, null);
+                }
+
+                foreach (SliderThumbState thumb in _thumbs)
+                {
+                    if (_tree.Nodes.IsAlive(thumb.Node))
+                    {
+                        _tree.SetAccessibilityRange(thumb.Node, null);
+                    }
                 }
             });
         }
@@ -190,15 +198,15 @@ public static partial class Primitive
             return thumb == SliderThumb.End ? shown.End : shown.Start;
         }
 
-        // Writes a thumb's value from the user or assistive technology: to the step, into the thumb's bounds. Returns whether the
-        // signal changed.
+        // Writes a thumb's value from the user or assistive technology: to the nearest step (a value halfway between two goes away
+        // from the minimum), into the thumb's bounds. Returns whether the signal changed.
         public bool Set(SliderThumb thumb, double value)
         {
             (double low, double high) = BoundsOf(thumb);
             double step = _options.Step;
             if (step > 0)
             {
-                value = _options.Minimum + (Math.Round((value - _options.Minimum) / step) * step);
+                value = _options.Minimum + (Math.Round((value - _options.Minimum) / step, MidpointRounding.AwayFromZero) * step);
             }
 
             value = Math.Clamp(value, low, high);
@@ -224,10 +232,31 @@ public static partial class Primitive
             return true;
         }
 
-        // Sets a value and ends the change when it moved: a key, and assistive technology.
+        // Sets a value and ends the change when the signal changed: a key, and assistive technology.
         public void SetAndEnd(SliderThumb thumb, double value)
         {
-            if (Set(thumb, value))
+            SliderRange start = Written();
+            _ = Set(thumb, value);
+            EndIfChanged(start);
+        }
+
+        // The signal's value as a range: a slider of one value has it at both ends.
+        private SliderRange Written()
+        {
+            if (_single is not null)
+            {
+                double v = _single.Peek();
+                return new SliderRange(v, v);
+            }
+
+            return _range!.Peek();
+        }
+
+        // A change ends when the signal's value differs from the one at its start (design §13.1, "The end of a change"): the same
+        // test for a drag, a key, and assistive technology.
+        private void EndIfChanged(SliderRange start)
+        {
+            if (!Written().Equals(start))
             {
                 _options.ChangeEnd?.Invoke();
             }
@@ -367,12 +396,13 @@ public static partial class Primitive
                 }
             }
 
-            _startValue = Shown(track: false);
+            SliderRange shown = Shown(track: false);
+            _startSignal = Written();
             _dragging = true;
             _input = e.Input;
             _pointerId = e.PointerId;
             _pressedAt = along;
-            bool meet = _thumbs.Length == 2 && _startValue.Start == _startValue.End;
+            bool meet = _thumbs.Length == 2 && shown.Start == shown.End;
             if (hit is not null && meet)
             {
                 // Two thumbs that meet: the first move chooses (Flutter's range_slider.dart lines 622 to 643).
@@ -461,16 +491,13 @@ public static partial class Primitive
             }
         }
 
-        // Ends a drag; the change ends when the value moved since the press. The value tip hides after a while.
+        // Ends a drag; the change ends when the signal changed since the press. The value tip hides after a while.
         private void EndDrag()
         {
             SliderThumbState? dragged = _dragged;
             (_dragging, _dragged, _input) = (false, null, null);
             dragged?.HideTipAfter(TipAfterRelease);
-            if (Shown(track: false) != _startValue)
-            {
-                _options.ChangeEnd?.Invoke();
-            }
+            EndIfChanged(_startSignal);
         }
 
         private void Focus(SliderThumbState thumb)
@@ -533,6 +560,7 @@ public static partial class Primitive
         private readonly Signal<bool> _tipOpen = Signal.Create(false);
         private readonly SynchronizationContext? _ui = SynchronizationContext.Current;
         private PopupBlock? _tip;
+        private PopupOptions[]? _tipOptions;
         private ITimer? _timer;
         private bool _hiding;
 
@@ -607,7 +635,9 @@ public static partial class Primitive
                 .On(FocusEventKind.FocusOut, EventPhase.Bubble, FocusOut);
             if (options.ValueTip is { } content)
             {
-                _tip = PopupBlock.Create(tree, Node, _tipOpen, () => Box(content()), new PopupOptions { IsTransient = true });
+                // One set of options for each input, made once.
+                _tipOptions = [TipOptions(12), TipOptions(20), TipOptions(44)];
+                _tip = PopupBlock.Create(tree, Node, _tipOpen, () => Box(content(Kind)), _tipOptions[0]);
             }
 
             // A tick the timer posted before it was disposed finds nothing to hide.
@@ -620,7 +650,8 @@ public static partial class Primitive
         }
 
         // Shows the value tip, at the distance of the input that opened it: 12, 20, or 44 logical pixels from the thumb, as WinUI's
-        // tooltip (ToolTip_Partial.h lines 10 to 13), over a horizontal slider's thumb and left of a vertical one's.
+        // tooltip (ToolTip_Partial.h lines 10 to 13; a pen's press is the mouse's, Slider_Partial.cpp lines 512 to 518), over a
+        // horizontal slider's thumb and left of a vertical one's.
         public void OpenTip(TipInput input)
         {
             if (_tip is null)
@@ -629,16 +660,11 @@ public static partial class Primitive
             }
 
             StopTimer();
-            float distance = input switch
-            {
-                TipInput.Keyboard => 12,
-                TipInput.Mouse => 20,
-                _ => 44,
-            };
-            PopupPlacement placement = _slider.Vertical
-                ? new PopupPlacement(PopupAnchor.Left, PopupAnchor.Left, new Vector2(-distance, 0))
-                : new PopupPlacement(PopupAnchor.Top, PopupAnchor.Top, new Vector2(0, -distance));
-            if (_tipOpen.Peek() && _tip.Options.Placement == placement)
+
+            // The block keeps a copy of the options it is given: the placement tells whether they are the ones of this input.
+            PopupOptions options = _tipOptions![(int)input];
+            bool same = _tip.Options.Placement == options.Placement;
+            if (_tipOpen.Peek() && same)
             {
                 return;
             }
@@ -649,9 +675,23 @@ public static partial class Primitive
                 _tipOpen.Set(false);
             }
 
-            _tip.Options = _tip.Options with { Placement = placement };
+            if (!same)
+            {
+                _tip.Options = options;
+            }
+
             _tipOpen.Set(true);
         }
+
+        // The tip's options at a distance from the thumb; one that does not fit goes to the other side, as every popup's (design §7.3).
+        private PopupOptions TipOptions(float distance) =>
+            new()
+            {
+                IsTransient = true,
+                Placement = _slider.Vertical
+                    ? new PopupPlacement(PopupAnchor.Left, PopupAnchor.Left, new Vector2(-distance, 0))
+                    : new PopupPlacement(PopupAnchor.Top, PopupAnchor.Top, new Vector2(0, -distance)),
+            };
 
         // Hides the value tip after a delay on the window's clock, as the tooltip waits (design §13.1, "Tooltip").
         public void HideTipAfter(TimeSpan delay)

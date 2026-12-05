@@ -78,7 +78,8 @@ public sealed record SliderOptions
     } = SemanticsOrientation.Horizontal;
 
     /// <summary>
-    /// Gets a value indicating whether the value grows the other way: to the left, or down. The arrow keys follow it.
+    /// Gets a value indicating whether the value grows the other way along the track: to the left, or down. The thumbs' places, the
+    /// value a press on the track gives, and the arrow keys follow it; Page Up, Page Down, Home, and End do not.
     /// </summary>
     public bool IsDirectionReversed { get; init; }
 
@@ -117,11 +118,11 @@ public sealed record SliderOptions
     public Func<SliderThumb, Element>? Thumb { get; init; }
 
     /// <summary>
-    /// Gets what makes the content of the value tip, shown over a horizontal slider's thumb and left of a vertical one's while a
-    /// press holds it, 500 ms after the release, and from a key until the thumb loses the focus. <see langword="null"/> shows
-    /// none.
+    /// Gets what makes the content of a thumb's value tip, for the thumb it is given, shown over a horizontal slider's thumb and
+    /// left of a vertical one's while a press holds it, 500 ms after the release, and from a key until the thumb loses the focus.
+    /// <see langword="null"/> shows none.
     /// </summary>
-    public Func<Element>? ValueTip { get; init; }
+    public Func<SliderThumb, Element>? ValueTip { get; init; }
 
     private static double CheckFinite(double value, string name) =>
         double.IsFinite(value) ? value : throw new ArgumentOutOfRangeException(name, value, $"The {name} of a slider is a finite number.");

@@ -1,0 +1,82 @@
+using System.Numerics;
+using XylemUI.Testing.XUnit;
+using static XylemUI.Elements;
+
+namespace XylemUI.Desktop.Tests;
+
+// What row B2a's Core changes give the accessibility tree (design §13.1, "The selection group", "What Core adds"), read in a headless
+// app: the boxes of nodes that a transform moves, as a slider's thumb is moved.
+public sealed partial class AccessibilityTests
+{
+    /// <summary>
+    /// A node a transform moves has its box where it is drawn, and a new transform moves the box at the next frame with no layout.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column of a 20 × 20 box with the role Slider, the accessibility tree made.
+    ///
+    /// Steps:
+    /// - Move the box 30 right by a transform, settle, read its box; move it 70 right and 5 down, settle, read it again.
+    ///
+    /// Expected:
+    /// - (30, 0, 20, 20); then (70, 5, 20, 20), as the frames place it.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Transform_MovesTheBox()
+    {
+        Element thumb = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(thumb = Box().Width(20).Height(20).Accessible(new AccessibilityInfo { Role = SemanticsRole.Slider, Name = "t" }))
+        );
+        _ = app.PumpAndSettle();
+        _ = app.AccessibilityTree();
+
+        app.Tree.SetTransform(thumb.Node, Matrix3x2.CreateTranslation(30, 0));
+        _ = app.PumpAndSettle();
+        Rect first = app.AccessibilityOf(thumb).Bounds;
+        app.Tree.SetTransform(thumb.Node, Matrix3x2.CreateTranslation(70, 5));
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(new Rect(30, 0, 20, 20), first);
+        Assert.Equal(new Rect(70, 5, 20, 20), app.AccessibilityOf(thumb).Bounds);
+        Assert.Equal(app.Frames.WindowBox(thumb.Node), app.AccessibilityOf(thumb).Bounds);
+    }
+
+    /// <summary>
+    /// A transform of a node with no role, between a node and the node above it in the tree, moves the node's box as it is drawn: a
+    /// scale about the center of the transformed node's box.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column of a 100 × 100 box with no role, holding a 20 × 20 box with the role Button at its top left.
+    ///
+    /// Steps:
+    /// - Scale the outer box by 2 about its center; settle; read the button's box and the box the frames draw.
+    ///
+    /// Expected:
+    /// - (-50, -50, 40, 40), the box the frames draw.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Transform_OfANodeWithNoRole_MovesTheBoxesBelow()
+    {
+        Element outer = default;
+        Element button = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(
+                outer = Box(button = Box().Width(20).Height(20).Accessible(new AccessibilityInfo { Role = SemanticsRole.Button, Name = "b" }))
+                    .Width(100)
+                    .Height(100)
+            )
+        );
+        _ = app.PumpAndSettle();
+        _ = app.AccessibilityTree();
+
+        app.Tree.SetTransform(outer.Node, Matrix3x2.CreateScale(2));
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(new Rect(-50, -50, 40, 40), app.AccessibilityOf(button).Bounds);
+        Assert.Equal(app.Frames.WindowBox(button.Node), app.AccessibilityOf(button).Bounds);
+    }
+}

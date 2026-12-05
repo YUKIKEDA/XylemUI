@@ -181,42 +181,71 @@ public sealed class RangeSliderTests
     }
 
     /// <summary>
-    /// A drag of either thumb allocates nothing in steady state.
+    /// The moves of a drag of either thumb allocate nothing in steady state, with the value tip shown. Opening the tip makes its
+    /// content, so each press that opens it goes before the measured run.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A range slider at 20 to 80 with the step 1, warmed up.
+    /// - A range slider at 20 to 80 with the step 1 and a value tip, warmed up.
     ///
     /// Steps:
-    /// - 1,000 times: press the track near one thumb or the other, move, release, settle.
+    /// - 1,000 times, the press before each run not measured: release the last drag and wait out its tip, press the track beside
+    ///   one thumb or the other, in turn at the values 30, 70, 20, and 80; the run moves 5 px on and settles. Count the moves that
+    ///   changed the value and the ends of a change.
     ///
     /// Expected:
-    /// - No allocation.
+    /// - No allocation; each move changed the value; each drag ended one change.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
     public async Task SteadyState_Drag_AllocatesNothing()
     {
         var value = Signal.Create(new SliderRange(20, 80));
-        await using Scene scene = await Scene.StartAsync(value);
+        await using Scene scene = await Scene.StartAsync(value, tip: true);
+        int changed = 0;
 
-        void Step(int i)
+        // Beside the start thumb at 30 or 20 and the end thumb at 70 or 80: each press is on the track and moves the value.
+        static int At(int i) =>
+            (i & 3) switch
+            {
+                0 => 64,
+                1 => 136,
+                2 => 46,
+                _ => 154,
+            };
+
+        void Press(int i)
         {
-            int x = (i & 1) == 0 ? 30 + (Math.Abs(i) % 40) : 130 + (Math.Abs(i) % 40);
-            scene.App.Pointer.Move(x, 30);
-            scene.App.Pointer.Down();
-            scene.App.Pointer.Move(x + 5, 30);
-            _ = scene.App.PumpAndSettle();
             scene.App.Pointer.Up();
             _ = scene.App.PumpAndSettle();
+            scene.App.Pointer.Move(At(i), 30);
+            scene.App.Pointer.Down();
+            _ = scene.App.PumpAndSettle();
+        }
+
+        void Move(int i)
+        {
+            SliderRange before = value.Peek();
+            scene.App.Pointer.Move(At(i) + 5, 30);
+            _ = scene.App.PumpAndSettle();
+            changed += value.Peek() != before ? 1 : 0;
         }
 
         for (int i = 0; i < 200; i++)
         {
-            Step(i);
+            Press(i);
+            Move(i);
         }
 
-        _ = PerformanceAssert.DoesNotAllocate(1_000, Step);
+        scene.App.Pointer.Up();
+        _ = scene.App.PumpAndSettle();
+        int ends = scene.Ends;
+        changed = 0;
+        int runs = PerformanceAssert.DoesNotAllocate(1_000, Press, Move);
+        scene.App.Pointer.Up();
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal((runs, runs), (changed, scene.Ends - ends));
     }
 
     // A focusable 20 × 20 box and, below it, a range slider at (0, 20), settled, with a count of its ends of a change.
@@ -237,7 +266,7 @@ public sealed class RangeSliderTests
 
         public int Ends => _ends.Value;
 
-        public static async Task<Scene> StartAsync(Signal<SliderRange> value, string? startName = null, string? name = null)
+        public static async Task<Scene> StartAsync(Signal<SliderRange> value, string? startName = null, string? name = null, bool tip = false)
         {
             Element before = default;
             Element start = default;
@@ -253,6 +282,7 @@ public sealed class RangeSliderTests
                         Step = 1,
                         StartName = startName,
                         ChangeEnd = () => counter.Value++,
+                        ValueTip = tip ? _ => Box().Width(30).Height(16) : null,
                         Track = () => Box().Width(200).Height(20),
                         Thumb = thumb =>
                         {
