@@ -2,6 +2,8 @@
 # Usage: ./build.ps1            every test project (what CI runs)
 #        ./build.ps1 -Affected  only the test projects the branch's changes reach (before a push, .cursor/rules/engineering.mdc)
 #        ./build.ps1 -Parallel  the test projects of a configuration at the same time (with or without -Affected)
+#        ./build.ps1 -WindowTests Exclude|Only  leave out, or keep only, the test projects that open windows or send keys
+#                   (the shared part and the locked part of a local gate, .cursor/rules/workflow.mdc)
 # Exits non-zero on the first failure.
 
 param(
@@ -10,8 +12,16 @@ param(
 
     # Run the test projects of a configuration at the same time, each with its output in artifacts/gate. CI runs them one
     # after the other, which is the reference: a test that fails here is run again alone before it is called a failure.
-    [switch] $Parallel
+    [switch] $Parallel,
+
+    # Exclude: leave out the test projects that open windows or send keys; Only: run those alone. A local gate runs the
+    # rest beside other worktrees and these under .dev/gate.lock (.cursor/rules/workflow.mdc). CI runs All.
+    [ValidateSet("All", "Exclude", "Only")]
+    [string] $WindowTests = "All"
 )
+
+# The test projects whose tests open windows or send keys: they take the focus from one another's windows.
+$windowTestProjects = @("XylemUI.Desktop.Tests", "XylemUI.Platform.Windows.Tests", "XylemUI.Rendering.D3D11.Tests")
 
 $ErrorActionPreference = "Stop"
 Set-Location $PSScriptRoot
@@ -135,6 +145,12 @@ if ($Affected) {
 
     $testProjects = @(Select-AffectedTests $testProjects $changed)
     Write-Host ("    " + ($testProjects.Count -gt 0 ? (($testProjects | ForEach-Object BaseName) -join ', ') : 'none'))
+}
+
+if ($WindowTests -ne "All") {
+    $keep = $WindowTests -eq "Only"
+    $testProjects = @($testProjects | Where-Object { ($windowTestProjects -contains $_.BaseName) -eq $keep })
+    Write-Host ("==> Test projects with -WindowTests ${WindowTests}: " + ($testProjects.Count -gt 0 ? (($testProjects | ForEach-Object BaseName) -join ', ') : 'none'))
 }
 
 # Release is what ships. Debug runs the checks that only exist there (Invariant.Fail throws instead of ending the process).
