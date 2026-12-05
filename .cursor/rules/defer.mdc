@@ -13,6 +13,8 @@ Before saying that work stays in its row, find that row's ID in `docs/roadmap.md
 
 A recommendation to drop or defer work is not argued from what its result would be. "The measurement will not change the decision" is a result nobody has; the work exists to find it out. What may be put to the owner is what the work costs and what it is for.
 
+A decision that takes away the value a measurement item waits for rewrites that item in the same PR: it names the row that measures it, or says why there is nothing left to measure. On PR #1038 the owner decided that buttons keep their sizes in `Compact`; the item "measure a density switch once the heights and paddings are in" was left waiting for values that would never come, and the review found it.
+
 A row that is `done` did everything its design section gives it. Before a row is closed, search `docs/design.ja.md` for its ID and title.
 
 Not allowed:
