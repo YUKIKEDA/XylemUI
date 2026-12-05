@@ -293,7 +293,7 @@ public static partial class Fluent
 
         // The bar reads the progress when the window draws. A node is drawn again when its draw function changes, so the effect
         // swaps between two functions made once: a frame of the hold allocates nothing.
-        var bar = new HoldBar(theme, held, style, shape);
+        var bar = new HoldBar(theme, held, appearance, style, shape);
         DrawFunc one = bar.Draw;
         DrawFunc other = bar.DrawAgain;
         bool flip = false;
@@ -573,7 +573,7 @@ public static partial class Fluent
             float ring = current.Sizes.StrokeWidths.StrokeWidthThin * 2;
             _ = split
                 .CornerRadius(style?.Radius ?? ButtonDress.RadiusOf(current, shape))
-                .FocusVisible(new PaintStyle { InnerRing = new InnerRing(current.Colors.ColorStrokeFocus2, ring) });
+                .FocusVisible(new PaintStyle { InnerRing = ButtonLooks.FocusRing(current, ring) });
         });
         return split;
     }
@@ -628,7 +628,13 @@ public static partial class Fluent
     // under no label or icon: a band over the whole face, as before, drew the label on the brand's color (2.6:1 in light, 1.3:1 in
     // high contrast). It keeps clear of the button's rounded corners. Two methods draw the same, so that the effect can swap the
     // node's draw function to draw it again.
-    private sealed class HoldBar(IReadOnlySignal<FluentTheme> theme, Signal<double> held, ButtonStyle? style, ButtonShape shape)
+    private sealed class HoldBar(
+        IReadOnlySignal<FluentTheme> theme,
+        Signal<double> held,
+        ButtonAppearance appearance,
+        ButtonStyle? style,
+        ButtonShape shape
+    )
     {
         // Fluent's progress bar's medium thickness (useProgressBarStyles.styles.ts, barThicknessValues.medium).
         private const float Thickness = 2;
@@ -656,9 +662,19 @@ public static partial class Fluent
 
             // In high contrast the brand's background is the OS's ButtonFace, the button's own face, so the bar takes Highlight
             // (colorBrandBackgroundHover there), as the bar of Fluent v9's progress bar does in forced colors
-            // (useProgressBarStyles.styles.ts lines 55 and 56).
+            // (useProgressBarStyles.styles.ts lines 55 and 56). On the primary button's face, which is the brand's background
+            // (Highlight in high contrast), the bar takes the color of the text on it, colorNeutralForegroundOnBrand (HighlightText
+            // in high contrast), as Fluent draws on the brand's color (question 7 of row B1's fifth PR).
             FluentColors c = current.Colors;
-            Color fill = current.Variant == ThemeVariant.HighContrast ? c.ColorBrandBackgroundHover : c.ColorBrandBackground;
+            bool highContrast = current.Variant == ThemeVariant.HighContrast;
+            Color fill =
+                appearance == ButtonAppearance.Primary
+                    ? highContrast
+                        ? c.ColorNeutralForeground1Hover
+                        : c.ColorNeutralForegroundOnBrand
+                    : highContrast
+                        ? c.ColorBrandBackgroundHover
+                        : c.ColorBrandBackground;
             context.FillRect(box.X + stroke + inset, bottom, width, Thickness, fill, new CornerRadii(Thickness / 2));
         }
     }

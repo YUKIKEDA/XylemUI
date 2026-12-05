@@ -81,7 +81,7 @@ public static partial class Fluent
             _ = row.FontWeight(text.Weight).FontSize(text.FontSize).LineHeight(text.LineHeight);
             _ = root.Foreground(c.ColorNeutralForeground1)
                 .CornerRadius(theme.Radii.BorderRadiusMedium)
-                .FocusVisible(new PaintStyle { InnerRing = new InnerRing(c.ColorStrokeFocus2, stroke * 2) })
+                .FocusVisible(new PaintStyle { InnerRing = ButtonLooks.FocusRing(theme, stroke * 2) })
                 .Disabled(new PaintStyle { Foreground = c.ColorNeutralForegroundDisabled });
 
             SwitchLooks looks = SwitchLooks.Of(theme, on);

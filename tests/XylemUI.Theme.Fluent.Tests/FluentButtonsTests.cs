@@ -854,22 +854,25 @@ public sealed class FluentButtonsTests
     }
 
     /// <summary>
-    /// A hold button's progress is Fluent's progress bar, 2 high along the bottom inside the border, in each size under no part of
-    /// the content: its label keeps its own colors on the button's face (PR #1072's review, B2).
+    /// A hold button's progress is Fluent's progress bar, 2 high along the bottom inside the border, under no part of the content in
+    /// each size, an icon's too, in a color seen on the button's face: the brand's (Highlight in high contrast), and on the primary
+    /// button's face of that color, the color of its text (PR #1072's review, B2; question 7 of row B1's fifth PR).
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A wrapped app, light or high contrast, of a column of three hold buttons of the text "Save", small, medium, and large,
-    ///   their progress at 0.5.
+    /// - A wrapped app, light or Windows' black high-contrast theme, of a column of hold buttons, their progress at 0.5: of the text
+    ///   "Save", small,
+    ///   medium, and large; a small one of an icon of 20 (Add20Regular); a primary one of the text "Save".
     ///
     /// Steps:
     /// - Pump; for each, run its draw function on the button's box at the origin into a display list and read what it drew; read
-    ///   the bottom of the content's row in the button.
+    ///   the bottom of the content's row in the button, and the button's background over the window's.
     ///
     /// Expected:
     /// - One rectangle each, 2 high, its bottom 1 above the button's (inside the border), its top at or below the content's
-    ///   bottom, its left 1 + the inner radius 3 from the button's, half the width between the two insets, of
-    ///   colorBrandBackground (light) or Highlight (high contrast).
+    ///   bottom, its left 1 + the inner radius 3 from the button's, half the width between the two insets.
+    /// - Its color: colorBrandBackground (light) or Highlight (high contrast), and on the primary button
+    ///   colorNeutralForegroundOnBrand or HighlightText; at least 3:1 against the face (WCAG 2.2, 1.4.11).
     /// </remarks>
     /// <param name="variant">The variant.</param>
     /// <returns>A task that completes when the test ends.</returns>
@@ -878,44 +881,61 @@ public sealed class FluentButtonsTests
     [InlineData(ThemeVariant.HighContrast)]
     public async Task HoldButton_Progress_IsABarUnderTheContent(ThemeVariant variant)
     {
-        SystemAppearance appearance = variant == ThemeVariant.Light ? Light : HighContrast;
-        FluentColors c =
-            variant == ThemeVariant.Light
-                ? FluentTheme.Create(ThemeVariant.Light, Density.Standard, null).Colors
-                : FluentTheme.Create(ThemeVariant.HighContrast, Density.Standard, null, DarkContrast).Colors;
-        Color fill = variant == ThemeVariant.Light ? c.ColorBrandBackground : DarkContrast.Highlight;
-        ButtonSize[] sizes = [ButtonSize.Small, ButtonSize.Medium, ButtonSize.Large];
-        var buttons = new Element[sizes.Length];
+        bool light = variant == ThemeVariant.Light;
+        FluentColors c = light
+            ? FluentTheme.Create(ThemeVariant.Light, Density.Standard, null).Colors
+            : FluentTheme.Create(ThemeVariant.HighContrast, Density.Standard, null, Black).Colors;
+        Color brand = light ? c.ColorBrandBackground : Black.Highlight;
+        Color onBrand = light ? c.ColorNeutralForegroundOnBrand : Black.HighlightText;
+        var buttons = new Element[5];
         await using HeadlessApp app = await HeadlessApp.StartAsync(
             () =>
             {
-                for (int i = 0; i < sizes.Length; i++)
-                {
-                    buttons[i] = Fluent.HoldButton(Elements.Text("Save"), () => { }, Signal.Create(0.5), size: sizes[i]);
-                }
-
+                buttons[0] = Fluent.HoldButton(Elements.Text("Save"), () => { }, Signal.Create(0.5), size: ButtonSize.Small);
+                buttons[1] = Fluent.HoldButton(Elements.Text("Save"), () => { }, Signal.Create(0.5));
+                buttons[2] = Fluent.HoldButton(Elements.Text("Save"), () => { }, Signal.Create(0.5), size: ButtonSize.Large);
+                buttons[3] = Fluent.HoldButton(
+                    XylemUI.Primitives.Primitive.Icon(FluentIcons.Add20Regular, 20),
+                    () => { },
+                    Signal.Create(0.5),
+                    size: ButtonSize.Small
+                );
+                buttons[4] = Fluent.HoldButton(Elements.Text("Save"), () => { }, Signal.Create(0.5), appearance: ButtonAppearance.Primary);
                 return Column(buttons);
             },
-            Options(appearance)
+            Options(light ? Light : new SystemAppearance(ColorScheme.Dark, true, null, Black))
         );
         _ = app.PumpAndSettle();
+        Color window = c.ColorNeutralBackground1;
 
-        foreach (Element button in buttons)
+        for (int i = 0; i < buttons.Length; i++)
         {
+            Element button = buttons[i];
             Rect box = app.Tree.GetRect(button.Node);
             Rect row = app.Tree.GetRect(app.Tree.Nodes.GetRef(button.Node).FirstChild);
             var list = new DisplayList();
             list.Reset(1);
             Visual(app, button).Draw!(new DrawingContext(list, button.Node), new Rect(0, 0, box.Width, box.Height));
             List<(float X, float Y, float Width, float Height, Color Color)> drawn = Drawn(list);
+            Color face = Over(Visual(app, button).Background?.Color ?? default, window);
 
             var bar = Assert.Single(drawn);
             Assert.Equal((2f, box.Height - 1), (bar.Height, bar.Y + bar.Height));
             Assert.InRange(bar.Y, row.Y + row.Height, float.MaxValue);
             Assert.Equal(4f, bar.X);
             Assert.Equal((box.Width - 8) / 2, bar.Width, 0.01f);
-            Assert.Equal(fill, bar.Color);
+            Assert.Equal(i == 4 ? onBrand : brand, bar.Color);
+            Assert.InRange(FluentButtonContrastTests.Contrast(bar.Color, face), 3, double.MaxValue);
         }
+    }
+
+    // A color laid over another by its alpha.
+    private static Color Over(Color top, Color under)
+    {
+        double a = top.A / 255.0;
+        return new Color(Mix(top.R, under.R), Mix(top.G, under.G), Mix(top.B, under.B));
+
+        byte Mix(byte t, byte u) => (byte)Math.Round((t * a) + (u * (1 - a)));
     }
 
     // The rectangles a draw function drew, as filled rectangles or shapes.

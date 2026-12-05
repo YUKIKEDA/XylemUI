@@ -31,11 +31,7 @@ internal sealed class ButtonLooks
 
         // Fluent's focus indicator (lines 105 to 114): the border's color and a ring of the thin stroke inside it in the same color.
         // The transparent outline of 2 outside it is not drawn (design §13.1, question 19).
-        FocusVisible = new PaintStyle
-        {
-            BorderPaint = c.ColorStrokeFocus2,
-            InnerRing = new InnerRing(c.ColorStrokeFocus2, theme.Sizes.StrokeWidths.StrokeWidthThin),
-        };
+        FocusVisible = new PaintStyle { BorderPaint = c.ColorStrokeFocus2, InnerRing = FocusRing(theme, theme.Sizes.StrokeWidths.StrokeWidthThin) };
 
         // The base's hover and press, which the outline button keeps for its border and its text.
         var baseHovered = new PaintStyle
@@ -238,6 +234,24 @@ internal sealed class ButtonLooks
         }
 
         return made[appearance is { } one ? (int)one : made.Length - 1];
+    }
+
+    /// <summary>
+    /// Returns the ring of the focus indicator inside a node's border (design §13.1, "focus-visible"): colorStrokeFocus2 of the
+    /// width given; in high contrast, a ring of HighlightText with one of Highlight inside it, each of the thin stroke, so that one
+    /// of the two shows on a face of Highlight (a primary, checked, or open button) and on one of HighlightText (a hovered one), where
+    /// a ring of Highlight alone vanished on the first (design §13.1, "ハイコントラストのフォーカス"; question 8 of row B1's fifth
+    /// PR, after WinUI's focus visual of two brushes).
+    /// </summary>
+    /// <param name="theme">The theme.</param>
+    /// <param name="width">The ring's width outside high contrast.</param>
+    /// <returns>The ring.</returns>
+    public static InnerRing FocusRing(FluentTheme theme, float width)
+    {
+        FluentColors c = theme.Colors;
+        return theme.Variant == ThemeVariant.HighContrast
+            ? new InnerRing(c.ColorNeutralForeground1Hover, theme.Sizes.StrokeWidths.StrokeWidthThin, c.ColorBrandBackgroundHover)
+            : new InnerRing(c.ColorStrokeFocus2, width);
     }
 
     // Fluent's forced-colors overrides (question 20), with the OS's colors read from the high-contrast tokens that hold them:

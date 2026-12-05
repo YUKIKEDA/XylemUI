@@ -249,8 +249,8 @@ public sealed class FluentTests
     ///
     /// Expected:
     /// - Black (#000000) in light, white (#ffffff) in dark, and the OS's highlight color in high contrast, for both buttons; the
-    ///   look draws a ring of 1 (strokeWidthThin) in the same color inside the border and sets no background, color of text, opacity,
-    ///   or transform.
+    ///   look draws a ring of 1 (strokeWidthThin) in the same color inside the border, in high contrast a ring of the OS's highlight
+    ///   text color with the highlight color inside it, and sets no background, color of text, opacity, or transform.
     /// </remarks>
     /// <param name="variant">The variant of the OS's appearance.</param>
     /// <returns>A task that completes when the test ends.</returns>
@@ -280,7 +280,10 @@ public sealed class FluentTests
             ThemeVariant.Dark => Color.FromRgb(0xFFFFFF),
             _ => DarkContrast.Highlight,
         };
-        PaintStyle? focusLook = new PaintStyle { BorderPaint = expected, InnerRing = new InnerRing(expected, 1) };
+
+        // High contrast draws the ring in two colors, HighlightText outside Highlight, to be seen on each face (PR #1072's question 8).
+        InnerRing ring = variant == ThemeVariant.HighContrast ? new InnerRing(DarkContrast.HighlightText, 1, expected) : new InnerRing(expected, 1);
+        PaintStyle? focusLook = new PaintStyle { BorderPaint = expected, InnerRing = ring };
         Assert.Equal(focusLook, Visual(app, standard).States!.Focus!.FocusVisible);
         Assert.Equal(focusLook, Visual(app, primary).States!.Focus!.FocusVisible);
     }
