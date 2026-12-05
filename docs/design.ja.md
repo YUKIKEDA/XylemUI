@@ -436,7 +436,7 @@ public static class ErrorReporting
 | `Effect` | Effect | Effect の破棄 | Effect の名前 |
 | `Cleanup` | Effect | Effect の破棄 | Effect の名前 |
 | `Layout` | 木とノード。葉の計測は §2.4.1 のとおりノードに記録する | ノードの layout の無効化（`MarkDirty`、内容・スタイル・計測関数の変更）、ノードの解放 | null |
-| `Paint` | 木とノード（描く関数）。a11y の値を読む Effect はその Effect | ノードの layout の無効化、ノードの解放。a11y はその破棄 | null |
+| `Paint` | 木とノード（描く関数）。a11y の値を読む Effect（`AccessibilityWatch`）の例外も、`Effect` でなく `Paint` で報告し、場所はその Effect | ノードの layout の無効化、ノードの解放。a11y の Effect はその破棄 | null。a11y の Effect でも、Effect の名前は入れない（利用者の Effect ではなく、フレームワークが描画の段のために持つ Effect なので） |
 | `Input` | 木とノード（ハンドラを持つノード）。ドラッグとドロップの登録は、その登録 | ノードの layout の無効化、ノードの解放。登録は、その外れ | ハンドラを足した Scope の名前。リンクの開き方は null |
 | `Message` | 受け手 | 受け手の削除 | 受け手を足した Scope の名前 |
 | `Build` | 持たない（毎回） | なし | 部品を作った Scope の名前。窓の根は根の Scope の名前 |
@@ -444,7 +444,7 @@ public static class ErrorReporting
 | `Dispatch` | 持たない（毎回） | なし | null |
 | `Window` | 持たない（毎回） | なし | null |
 
-場所を持たない出どころを毎回報告する理由は次のとおりである。組み立ては、作り直す時だけ走る。積んだ処理は 1 度だけ走る。安定しない flush と pass は、1 回の flush か pass で 1 度しか報告しない。窓のコールバックには、ノードも Effect も無い。窓の手続きやフレームのコールバックが毎フレーム投げると、毎フレーム報告する。既定のハンドラは、2 件目からを 1 行にするので、全文は 1 度だけ書かれる。鍵を例外の型だけにすると、ある型の最初の 1 件が、その型の後の例外をプロセスの終わりまで黙らせる。これは、問い 8 の範囲（出どころと場所が同じもの）を越える。
+場所を持たない出どころを毎回報告する理由は次のとおりである。組み立ては、作り直す時だけ走る。積んだ処理は 1 度だけ走る。安定しない flush と pass は、1 回の flush か pass で 1 度しか報告しない。窓のコールバックには、ノードも Effect も無い。窓の手続きやフレームのコールバックが毎フレーム投げると、毎フレーム報告する。立場は、窓が動き続けることを優先し、報告は間引かない、である（標準エラーと Trace には毎フレーム 1 行が出るが、どの報告も失わない）。既定のハンドラは、2 件目からを 1 行にするので、全文は 1 度だけ書かれる。鍵を例外の型だけにすると、ある型の最初の 1 件が、その型の後の例外をプロセスの終わりまで黙らせる。これは、問い 8 の範囲（出どころと場所が同じもの）を越える。
 
 **状態遷移（正式契約）:** Effect と Computed で分ける。`Queued` は Effect 専用。
 
@@ -7953,7 +7953,7 @@ app.AssertNoLeakedScopes();                            // ScopeTracker（§2.3�
 - `HeadlessApp` は起動時に `ScopeTracker.IsEnabled` を有効にし、`AssertNoLeakedScopes()` はウィンドウを閉じて `PumpAndSettle()` した後に、残っている Scope を生成スタックつきで報告する。行 MW1 からは、開いている窓（`app.Windows`、§6.0.1「ヘッドレス」）をすべて閉じた後に確かめ、アプリの根の Scope と、その下で窓の根の下に無いもの（アプリの始まりの関数が作った Effect など）は数えない。それらは `DisposeAsync` でアプリの根と一緒に破棄される（§6.0.1「Scope の持ち主とアプリの根」）
 - 検索は前順（`FirstChild` / `NextSibling` の順）で、a11y の順序（§4.4）と同じ順に結果を返す
 - **鍵（P02a の Grill、Issue #456）:** `Find(string)` は、テスト ID が一致するノードを探し、無ければ文字が一致する文字の葉（§3.2）を探す。テスト ID は Core のノードの属性 `.TestId(string)` で付け、付けたノードだけを持つ表（`UiTree` の `NodeHandle` から文字列への表、ノードを消すと消える）に入れる。付けないノードの費用は増えない。Flutter の `Key`（`find.byKey`、`flutter_test` 3.47.8 の `lib/src/finders.dart`）、Avalonia 12.1.4 の `Name`（`src/Avalonia.Base/Controls/NameScopeExtensions.cs` 20〜107 行目）、GPUI（zed v1.25.3）の `debug_selector`（`crates/gpui/src/elements/div.rs` 885 行目）に当たる。`FindAll(string)` は `Find` と同じ鍵で探し、0 件以上を前順に返す（例外にしない）。アクセシブル名と役（`SemanticsRole`）での検索は、行 P02g で `app.FindByRole(SemanticsRole role, string? name = null)` として足す。a11y の木を作り（`HeadlessApp` は最初の呼び出しで木を作り始める）、その前順に、役と、指定があれば名前の一致する節のノードを返す。節の役・名前・状態は `app.AccessibilityOf(Element)` で読む（P02g の Grill、Issue #620）。行 AX1 で、返す `AccessibilityNodeInfo` に、ライブの設定（`Inherit` を解いた後の値）・向き・深さ・位置・数（どれも 1 から数える）と、関係の相手（`LabelledBy`・`DescribedBy`・`Controls` は `IReadOnlyList<Element>`、`ErrorMessage` と `ActiveDescendant` は `Element` で、無ければ `default`。木に載らず落ちた相手は入れない）を足す。`IsExpanded` は、アンカーの疑似状態か `Expandable` の値で、開閉を持たないノードでは null である（§4.4.1「AX1 で足す形」）。`AccessibilityInfo.Excluded` のノードとその子孫（`label` 無しの `Icon` など、§4.4.1「外すノード」）は a11y の木に出ないので、`FindByRole` では見つからない。テスト ID で探す。アイコンを描くテストのプロジェクトは、アプリと同じく Theme.Fluent の `.targets` を取り込み、道具がテストのアセンブリに残したフォントを書き足す（IC1、§5.0.4「埋め込み方」）。型を指定して中身を読む `Find<T>` は作らない。文字は文字で探して確かめる（Flutter の `find.text` と `findsOneWidget`、`flutter_test` 3.47.8 の `lib/src/finders.dart` 124〜623 行目と `lib/src/matchers.dart` 45〜165 行目）
-- **未処理の例外（行 ER1、Issue #1069 の Grill の問い 7）:** テストの本体を走らせる間（`HeadlessSession.Run` と `HeadlessApp`）、`ErrorReporting.Handler` を集める口に替え、取られていない報告が残っていればテストを失敗にする。予期した報告は `TakeExceptions()` で取る（§2.2.2「未処理の例外の行き先」）。テストが既定のハンドラの出力を読まずに済み、手でハンドラを差し替えなくても例外を見逃さない
+- **未処理の例外（行 ER1、Issue #1069 の Grill の問い 7）:** `HeadlessSession` の UI スレッドが、スレッドを作る時に 1 度だけ `ErrorReporting.Handler` を集める口に替える。`HeadlessApp` はその UI スレッドで走り、口を替えない。テストの終わり（`[UiFact]`・`[UiTheory]` の終わり、`HeadlessSession.Run` の本体の終わり、`HeadlessApp.DisposeAsync`）に、取られていない報告が残っていればテストを失敗にする。予期した報告は `TakeExceptions()` で取る（§2.2.2「未処理の例外の行き先」）。テストが既定のハンドラの出力を読まずに済み、手でハンドラを差し替えなくても例外を見逃さない
 - **スレッド:** Core の UI スレッドはプロセスで 1 つなので（§2.12）、`XylemUI.Testing` は UI スレッドを 1 つ持ち、テストの本体をそこで動かす口 `HeadlessSession.Run(Func<Task>)` を出す。xUnit v3 の `[UiFact]` / `[UiTheory]` は、その上の薄い別のアセンブリ `XylemUI.Testing.XUnit` に置く（Avalonia 12.1.4 の `src/Headless/Avalonia.Headless.XUnit/Avalonia.Headless.XUnit.csproj` 8・12 行目と同じ分け方）。テストの本体が UI スレッドで動くので、§12 の例は同期の呼び出しのまま書ける。このスレッドの `SynchronizationContext` は、UI キューの仕事を 1 つずつバッチ（§2.2.1）で包まない。テストの本体はキューの 1 つの仕事なので、包むと本体が終わるまで Effect が流れないためである。テストが `Set` したシグナルの Effect はすぐ流れる。アプリの中では `await` の継続が 1 つのバッチになるが、テストの中ではならない（Issue #460）。ほかのスレッドから渡されたテストの本体は 1 つずつ動く。`await` で待つ本体があっても、次の本体はそれが終わるまで待つ。追跡（`ScopeTracker`）と UI キューはプロセスに 1 つなので、2 つのテストの本体が UI スレッドの上で入り混じると、`AssertNoLeakedScopes` が他のテストの Scope を数えてしまう（PR #461 のレビュー）
 
 ---
