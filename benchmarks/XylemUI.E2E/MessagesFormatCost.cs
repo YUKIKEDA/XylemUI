@@ -4,8 +4,10 @@ namespace XylemUI.E2E;
 
 // The time of a placeholder written with its format in a generated message (row LC3's third pull request, design §4.11, "数値の書式",
 // "日付の書式"), next to the same format written without the message, with no window.
-// messages-format [--calls N]: each case runs its calls once unmeasured, then 7 batches of N calls, as messages-offset does
-// (MessagesOffsetCost.Time: the same figures, and the bytes that must be 0 on NativeAOT).
+// messages-format [--calls N] [--direct-first]: each case runs its calls once unmeasured, then 7 batches of N calls, as
+// messages-offset does (MessagesOffsetCost.Time: the same figures, and the bytes that must be 0 on NativeAOT). Each message case
+// runs right before its direct case, or right after it with --direct-first; benchmarks/compare/messages-format.ps1 gives the flag
+// to half of the runs, in a balanced order, so that each side runs first as often as second (.cursor/rules/bench.mdc).
 //   number, currency, date   a generated member in its writer form, of BenchFormats (l10n-formats): number writes an int with no
 //                            format (the tables' decimal format), price a num in the currency EUR, and meeting a DateTime of yMd+jm,
 //                            with 1,000 to 2,023, the same plus 0.25, and 2026-03-04 13:05 plus 0 to 1,023 minutes in turn.
@@ -17,7 +19,7 @@ internal static class MessagesFormatCost
     private static readonly TextRangeWriter Ranges = new();
     private static readonly DateTime Start = new(2026, 3, 4, 13, 5, 0);
 
-    public static int Run(int calls)
+    public static int Run(int calls, bool directFirst)
     {
         if (calls <= 0)
         {
@@ -32,14 +34,27 @@ internal static class MessagesFormatCost
         DateFormatter date = DateFormatter.FromSkeletons(data, "yMd", "jm", false);
         using var report = new Report("messages-format");
         report.Number("calls", calls);
-        MessagesOffsetCost.Time(report, "number", calls, n => Number(strings, n));
-        MessagesOffsetCost.Time(report, "number_direct", calls, n => NumberDirect(number, n));
-        MessagesOffsetCost.Time(report, "currency", calls, n => Currency(strings, n));
-        MessagesOffsetCost.Time(report, "currency_direct", calls, n => CurrencyDirect(currency, n));
-        MessagesOffsetCost.Time(report, "date", calls, n => Date(strings, n));
-        MessagesOffsetCost.Time(report, "date_direct", calls, n => DateDirect(date, n));
+        report.Number("direct_first", directFirst ? 1 : 0);
+        Pair(report, directFirst, "number", calls, n => Number(strings, n), n => NumberDirect(number, n));
+        Pair(report, directFirst, "currency", calls, n => Currency(strings, n), n => CurrencyDirect(currency, n));
+        Pair(report, directFirst, "date", calls, n => Date(strings, n), n => DateDirect(date, n));
         MessagesOffsetCost.ReportSink(report);
         return 0;
+    }
+
+    // A message case and its direct case, one right after the other, in the run's order.
+    private static void Pair(Report report, bool directFirst, string name, int calls, Func<int, long> message, Func<int, long> direct)
+    {
+        if (directFirst)
+        {
+            MessagesOffsetCost.Time(report, name + "_direct", calls, direct);
+            MessagesOffsetCost.Time(report, name, calls, message);
+        }
+        else
+        {
+            MessagesOffsetCost.Time(report, name, calls, message);
+            MessagesOffsetCost.Time(report, name + "_direct", calls, direct);
+        }
     }
 
     // The object of the en tables with the 12-hour setting, read as an app reads it.

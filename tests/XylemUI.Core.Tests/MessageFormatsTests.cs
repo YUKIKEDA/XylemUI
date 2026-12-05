@@ -45,7 +45,7 @@ public sealed class MessageFormatsTests(UiThreadFixture ui)
         TestStrings de = ObjectOf(CldrLocales.De);
         TestStrings ja = ObjectOf(CldrLocales.Ja);
         TestStrings zh = ObjectOf(CldrLocales.Zh);
-        TestStrings zhTW = ObjectOf(TestStrings.SupportedLocales[^1]);
+        TestStrings zhTW = ObjectOf(Assert.Single(TestStrings.SupportedLocales, static t => t.Locale == Locale.Parse("zh-TW")));
 
         Assert.Equal("Price: €1,234.6", Both(en, s => s.Price(1234.56m), (s, ref w) => s.Price(ref w, 1234.56m)));
         Assert.Equal("12.3% done", Both(en, s => s.Share(0.1234), (s, ref w) => s.Share(ref w, 0.1234)));
@@ -182,6 +182,65 @@ public sealed class MessageFormatsTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A dictionary without a skeleton of j does not read the 24-hour setting, so a change of the setting does not run its signal
+    /// again; one with a skeleton of j reads it, and runs again (design §4.11, "24 時間表示の届け方").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - TestStrings (no j) and HoursStrings (j), each under a signal of the en tables and a signal of false for the setting, both
+    ///   provided through wrappers that count the reads of their values. The value of each Use() read once.
+    ///
+    /// Steps:
+    /// - Set the setting to true, and read the value of each Use() again.
+    ///
+    /// Expected:
+    /// - TestStrings: its signal read the tables once and the setting never, and read neither again after the change; its object is
+    ///   the first one. HoursStrings: its signal read both once, and both once more after the change.
+    /// </remarks>
+    [Fact]
+    public void Use_TheSettingChanges_RunsOnlyADictionaryWithJAgain() =>
+        ui.Invoke(() =>
+        {
+            Counted<LocaleData> tables = new(Signal.Create(CldrLocales.En));
+            Signal<bool> source = Signal.Create(false);
+            Counted<bool> setting = new(source);
+            IReadOnlySignal<TestStrings>? plain = null;
+            IReadOnlySignal<HoursStrings>? hours = null;
+            ScopeHandle root = Scope.Create(() =>
+                _ = Localization.Use24HourFormat.Provide(setting, () =>
+                    Localization.Provide(tables, () =>
+                    {
+                        plain = TestStrings.Use();
+                        hours = HoursStrings.Use();
+                        return default;
+                    })
+                )
+            );
+            TestStrings? first = null;
+            TestStrings? again = null;
+            (int, int) plainFirst = ReadsOf(() => first = plain!.Get());
+            (int, int) hoursFirst = ReadsOf(() => _ = hours!.Get());
+            source.Set(true);
+            (int, int) plainAgain = ReadsOf(() => again = plain!.Get());
+            (int, int) hoursAgain = ReadsOf(() => _ = hours!.Get());
+            Scope.Dispose(root);
+
+            Assert.Equal((1, 0), plainFirst);
+            Assert.Equal((0, 0), plainAgain);
+            Assert.Same(first, again);
+            Assert.Equal((1, 1), hoursFirst);
+            Assert.Equal((1, 1), hoursAgain);
+
+            // The reads of the tables and of the setting that an action made.
+            (int Tables, int Setting) ReadsOf(Action action)
+            {
+                (int t, int h) = (tables.Reads, setting.Reads);
+                action();
+                return (tables.Reads - t, setting.Reads - h);
+            }
+        });
+
+    /// <summary>
     /// The writer forms of formatted placeholders allocate nothing (design §4.11, "確保とスレッド", §11.3).
     /// </summary>
     /// <remarks>
@@ -289,4 +348,17 @@ public sealed class MessageFormatsTests(UiThreadFixture ui)
     }
 
     private delegate void WriteMessage(TestStrings strings, ref NodeTextWriter writer);
+
+    // A signal that counts the reads of its value, and reads the signal it wraps, so that a computed value that reads it depends on
+    // that signal.
+    private sealed class Counted<T>(IReadOnlySignal<T> signal) : IReadOnlySignal<T>
+    {
+        public int Reads { get; private set; }
+
+        public T Get()
+        {
+            Reads++;
+            return signal.Get();
+        }
+    }
 }

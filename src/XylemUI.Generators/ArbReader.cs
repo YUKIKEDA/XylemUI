@@ -214,7 +214,9 @@ internal static class ArbReader
 
     // The format of a placeholder (design §4.11, "書式の指定"): Flutter's format, optionalParameters, and isCustomDateFormat. Their
     // shapes are Flutter's: a string, an object of strings and numbers, and a boolean or the string "true" or "false". Which names
-    // and values the generator can write is checked where the placeholder's type is known.
+    // and values the generator can write is checked where the placeholder's type is known. Fields that write no format (an empty
+    // optionalParameters, isCustomDateFormat false) are none, so that a translation's falls back as one that writes nothing does
+    // (design §4.11, "実装の 3 つ目が置いた形", "訳の書式").
     private static bool ReadFormat(
         string path,
         SourceText text,
@@ -229,7 +231,6 @@ internal static class ArbReader
         string? name = null;
         var options = ImmutableArray.CreateBuilder<ArbOption>();
         bool custom = false;
-        bool any = false;
         foreach (JsonMember property in fields.Members)
         {
             switch (property.Key)
@@ -242,7 +243,6 @@ internal static class ArbReader
                     }
 
                     name = value.Value;
-                    any = true;
                     break;
                 case "optionalParameters":
                     if (property.Value is not JsonObjectNode list)
@@ -271,17 +271,9 @@ internal static class ArbReader
                             return false;
                         }
 
-                        options.Add(
-                            new ArbOption(
-                                option.Key,
-                                isString,
-                                optionValue,
-                                Location(path, text, option.KeyStart, option.Value.Start + option.Value.Length - option.KeyStart)
-                            )
-                        );
+                        options.Add(new ArbOption(option.Key, isString, optionValue));
                     }
 
-                    any = true;
                     break;
                 case "isCustomDateFormat":
                     string written = property.Value is JsonStringNode said ? said.Value : Raw(text, property.Value);
@@ -297,19 +289,13 @@ internal static class ArbReader
                     }
 
                     custom = written == "true";
-                    any = true;
                     break;
             }
         }
 
-        if (any)
+        if (name is not null || options.Count > 0 || custom)
         {
-            format = new ArbFormat(
-                name,
-                new EquatableArray<ArbOption>(options.ToImmutable()),
-                custom,
-                Location(path, text, placeholder.KeyStart, placeholder.Value.Start + placeholder.Value.Length - placeholder.KeyStart)
-            );
+            format = new ArbFormat(name, new EquatableArray<ArbOption>(options.ToImmutable()), custom);
         }
 
         return true;
@@ -773,8 +759,8 @@ internal sealed record ArbMetadata(string Key, string? Description, EquatableArr
 /// </summary>
 /// <param name="Name">The name.</param>
 /// <param name="Type">The type as the file writes it, when it has one.</param>
-/// <param name="Format">Its <c>format</c>, <c>optionalParameters</c>, and <c>isCustomDateFormat</c>; <see langword="null"/> when it
-/// has none of them.</param>
+/// <param name="Format">Its <c>format</c>, <c>optionalParameters</c>, and <c>isCustomDateFormat</c>; <see langword="null"/> when
+/// they write no format: none of them, an empty <c>optionalParameters</c>, or <c>isCustomDateFormat</c> <c>false</c>.</param>
 /// <param name="Location">Where the placeholder is.</param>
 internal sealed record ArbPlaceholder(string Name, string? Type, ArbFormat? Format, LocationInfo Location);
 
@@ -785,8 +771,7 @@ internal sealed record ArbPlaceholder(string Name, string? Type, ArbFormat? Form
 /// <param name="Name">The value of <c>format</c>, when the placeholder has one.</param>
 /// <param name="Options">The members of <c>optionalParameters</c>, in the file's order.</param>
 /// <param name="IsCustomDateFormat">Whether <c>isCustomDateFormat</c> is <c>true</c>.</param>
-/// <param name="Location">Where the placeholder is.</param>
-internal sealed record ArbFormat(string? Name, EquatableArray<ArbOption> Options, bool IsCustomDateFormat, LocationInfo Location);
+internal sealed record ArbFormat(string? Name, EquatableArray<ArbOption> Options, bool IsCustomDateFormat);
 
 /// <summary>
 /// A member of a placeholder's <c>optionalParameters</c>.
@@ -794,5 +779,4 @@ internal sealed record ArbFormat(string? Name, EquatableArray<ArbOption> Options
 /// <param name="Name">The member's key.</param>
 /// <param name="IsString">Whether the value is a JSON string.</param>
 /// <param name="Value">The string's value, or the JSON text of a number, <c>true</c>, <c>false</c>, or <c>null</c>.</param>
-/// <param name="Location">Where the member is.</param>
-internal sealed record ArbOption(string Name, bool IsString, string Value, LocationInfo Location);
+internal sealed record ArbOption(string Name, bool IsString, string Value);
