@@ -771,6 +771,9 @@ Decision（Issue #996）:
 Decision（設計の PR #997 の問い 1〜30、2026-12-05 にオーナーが決定。Issue #996 のコメント、https://github.com/YUKIKEDA/XylemUI/issues/996#issuecomment-7430321447）:
   PR #997 が勧めとして問うた 30 の問いを、すべて勧めのとおりに決めた（設計書 §13.1「ボタンの組（行 B1）」）。採らない案のうち理由を残すのは、DropDownButton の `has_popup`（問い 17）と、focus-visible の外側の透明な `outline`（問い 19）である。
 
+Decision（PR #1038 の読み物の後、2026-12-05 にオーナーが決定。Issue #996 のコメント、https://github.com/YUKIKEDA/XylemUI/issues/996#issuecomment-7430478673）:
+  長押しで働くボタンの既定は 3000 ms のままにし、出どころを Qt の文書の既定とする（Qt のコードの既定は 300 ms だが、クリックとほとんど区別がつかず、取り消せない操作を確かめる部品の目的に合わない）。ボタンは密度 `Compact` でも余白と大きさを変えない（WinUI と同じ）。
+
 Reason:
   動作を今受けられるかを、Flutter（`Action.isEnabled`、3.47.8 の `packages/flutter/lib/src/widgets/actions.dart` 267 行目）と Avalonia（`ICommand.CanExecute`、12.1.4 の `src/Avalonia.Controls/Button.cs` 205・371 行目が読む）は、どのパッケージの部品にも公開する。B1 の部品だけが内部の口を使うと、ほかのパッケージの部品は同じ部品を同じ費用で作れない。
 
@@ -795,6 +798,8 @@ Rejected:
   - 長押しで働くボタンと Tooltip が、1 つの長押しの判定を分け合う（Tooltip の判定はタッチとペンの 500 ms、ボタンの判定はどのポインタと Space でも 3000 ms で、数える長さも働く入力も違う。ボタンは押されている間、自分の Tooltip を出さない。Issue #996）
   - DropDownButton に AccessKit の `has_popup` を付ける（調べ物の形）（Core の `SemanticsStates` には has_popup に当たる状態が無い。AccessKit の Windows の adapter は、`has_popup` を AriaProperties の `haspopup` の文字に書き（`accesskit_windows` 0.35.1 の `adapters/windows/src/node.rs` 485〜498 行目）、ExpandCollapse を付ける理由の 1 つにするだけである（`accesskit_consumer` 0.39.1 の `accesskit_consumer/src/node.rs` 661〜668 行目の `supports_expand_collapse`）。DropDownButton はアンカーの開閉ですでに ExpandCollapse を持つので、足して Windows で増えるのは `haspopup` の文字だけである。設計の PR #997 の問い 17）
   - Fluent の Web の focus-visible の外側 2 px の透明な `outline`（microsoft/fluentui `1f59fc2` の `packages/react-components/react-button/library/src/components/Button/useButtonStyles.styles.ts` 109 行目）を、Core の `outline` として足す（Fluent の Web がこれを置くのは、forced-colors のブラウザが透明の線を見える色で描くためである。XylemUI のハイコントラストは、`colorStrokeFocus2` を OS の `Highlight` に当てたトークンで描き、透明の線を色に変える仕組みを持たないので、どのテーマでも何も描かない線になる。設計の PR #997 の問い 19）
+  - 長押しで働くボタンの既定を、Qt のコードの既定の 300 ms にする（qtdeclarative v6.12.1 の `src/quicktemplates/qquickdelaybutton.cpp` 58 行目。文書の注釈の 136〜141 行目は 3000 ms と書く）（300 ms はクリックとほとんど区別がつかず、取り消せない操作を確かめるという部品の目的に合わない。2026-12-05、Issue #996）
+  - 密度 `Compact` で、Avalonia と同じくボタンの余白を 6,4 に縮める（Avalonia 12.1.4 の `src/Avalonia.Themes.Fluent/DensityStyles/Compact.xaml` 26 行目。標準は `Accents/BaseResources.xaml` 17 行目の 8,5,8,6）（Fluent 2 のトークンのパッケージは密度を持たず、Fluent を Windows のデスクトップで出す WinUI の Compact の辞書はボタンの値を持たない（microsoft-ui-xaml `63a885f` の `controls/dev/dll/DensityStyles/Compact.xaml` 1〜24 行目）。6,4 は Avalonia が独自に決めた値で、Fluent の出どころが無い。2026-12-05、Issue #996）
 
 ---
 
