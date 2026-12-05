@@ -724,9 +724,10 @@ internal sealed partial class WindowFrames
 
         ref UiNode container = ref _tree.Nodes.GetRef(handle);
         NodeHandle child = container.FirstChild;
+        int clips = 0;
         if (!child.IsNone && container.Layout.Style.ClipsChildren)
         {
-            pushed += PushChildScopes(handle, box);
+            clips = PushChildScopes(handle, box);
         }
 
         // A virtualized list draws the rows in its viewport alone: the rows of the cache extent and the rows it keeps are laid out or
@@ -740,6 +741,19 @@ internal sealed partial class WindowFrames
             }
 
             child = _tree.Nodes.GetRef(child).NextSibling;
+        }
+
+        for (; clips > 0; clips--)
+        {
+            _building.Pop();
+        }
+
+        // A state's ring goes over the children, outside their clip and inside the node's own scopes, so that a part that fills the
+        // node, as a split button's parts fill it, does not hide the ring of its focus (design §13.1, "The two remaining parts of
+        // focus-visible").
+        if (!hitsOnly && visual?.States is not null)
+        {
+            DrawInnerRing(handle, box);
         }
 
         for (; pushed > 0; pushed--)
@@ -807,23 +821,22 @@ internal sealed partial class WindowFrames
         Color? foreground = visual.Foreground;
         float opacity = visual.Opacity;
         Matrix3x2? transform = visual.Transform;
-        InnerRing? ring = null;
         if (visual.States is { } styles)
         {
             // Checked first, under the hovered and the pressed looks, so that a checked button still shows them (design §13.1).
             if ((state & PseudoState.Checked) != 0 && styles.Rare?.Checked is { } isChecked)
             {
-                Over(isChecked, ref background, ref borderPaint, ref foreground, ref opacity, ref transform, ref ring);
+                Over(isChecked, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
             }
 
             if ((state & PseudoState.Hovered) != 0 && styles.Hovered is { } hovered)
             {
-                Over(hovered, ref background, ref borderPaint, ref foreground, ref opacity, ref transform, ref ring);
+                Over(hovered, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
             }
 
             if ((state & PseudoState.Pressed) != 0 && styles.Pressed is { } pressed)
             {
-                Over(pressed, ref background, ref borderPaint, ref foreground, ref opacity, ref transform, ref ring);
+                Over(pressed, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
             }
 
             // Open and drag over, in this order, over the pressed state and under the focus states, so that a focus ring still shows
@@ -832,12 +845,12 @@ internal sealed partial class WindowFrames
             {
                 if ((state & PseudoState.Open) != 0 && rare.Open is { } open)
                 {
-                    Over(open, ref background, ref borderPaint, ref foreground, ref opacity, ref transform, ref ring);
+                    Over(open, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
                 }
 
                 if ((state & PseudoState.DragOver) != 0 && rare.DragOver is { } over)
                 {
-                    Over(over, ref background, ref borderPaint, ref foreground, ref opacity, ref transform, ref ring);
+                    Over(over, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
                 }
             }
 
@@ -846,17 +859,17 @@ internal sealed partial class WindowFrames
             {
                 if ((state & PseudoState.FocusWithin) != 0 && focus.FocusWithin is { } within)
                 {
-                    Over(within, ref background, ref borderPaint, ref foreground, ref opacity, ref transform, ref ring);
+                    Over(within, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
                 }
 
                 if ((state & PseudoState.Focused) != 0 && focus.Focused is { } focused)
                 {
-                    Over(focused, ref background, ref borderPaint, ref foreground, ref opacity, ref transform, ref ring);
+                    Over(focused, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
                 }
 
                 if ((state & PseudoState.FocusVisible) != 0 && focus.FocusVisible is { } visible)
                 {
-                    Over(visible, ref background, ref borderPaint, ref foreground, ref opacity, ref transform, ref ring);
+                    Over(visible, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
                 }
             }
 
@@ -864,7 +877,7 @@ internal sealed partial class WindowFrames
             // focus while disabled (design §13.1), when its look lies over the focus looks too.
             if ((state & PseudoState.Disabled) != 0 && styles.Disabled is { } disabled)
             {
-                Over(disabled, ref background, ref borderPaint, ref foreground, ref opacity, ref transform, ref ring);
+                Over(disabled, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
             }
         }
 
@@ -907,10 +920,6 @@ internal sealed partial class WindowFrames
         if (!hitsOnly)
         {
             DrawBox(shadow, radii, background, borderPaint, border, box);
-            if (ring is { Width: > 0 } inside)
-            {
-                DrawInnerRing(inside, radii, border, box);
-            }
         }
 
         return pushed;
@@ -954,12 +963,10 @@ internal sealed partial class WindowFrames
         ref Paint? borderPaint,
         ref Color? foreground,
         ref float opacity,
-        ref Matrix3x2? transform,
-        ref InnerRing? ring
+        ref Matrix3x2? transform
     )
     {
         background = style.Background ?? background;
-        ring = style.InnerRing ?? ring;
         borderPaint = style.BorderPaint ?? borderPaint;
         foreground = style.Foreground ?? foreground;
         opacity = style.Opacity ?? opacity;
@@ -985,11 +992,38 @@ internal sealed partial class WindowFrames
         _building.HitRegion(handle, box.X, box.Y, box.Width, box.Height, radii);
     }
 
-    // A pseudo-state's ring just inside the border (design §13.1, "The two remaining parts of focus-visible"): a border of the ring's
-    // width around the padding box, rounded by the inner radii (the outer ones less the border, as the clip of the children), over
-    // the node's box and under its children. It is drawn inside the box the layout gave, so it changes no layout (§11.6, Invariant 14).
-    private void DrawInnerRing(InnerRing ring, in CornerRadii outer, Edges border, Rect box)
+    // A pseudo-state's ring just inside the border (design §13.1, "The two remaining parts of focus-visible"): the ring of the
+    // strongest state that sets one, in the order the looks lie over each other, as a border of the ring's width around the padding
+    // box, rounded by the inner radii (the outer ones less the border, as the clip of the children). It is drawn inside the box the
+    // layout gave, so it changes no layout (§11.6, Invariant 14).
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void DrawInnerRing(NodeHandle handle, Rect box)
     {
+        ref UiNode node = ref _tree.Nodes.GetRef(handle);
+        PseudoState state = node.Pseudo;
+        PseudoStyles styles = node.Visual!.States!;
+        if (state == PseudoState.None)
+        {
+            return;
+        }
+
+        InnerRing? ring = null;
+        Ring(state, PseudoState.Checked, styles.Rare?.Checked, ref ring);
+        Ring(state, PseudoState.Hovered, styles.Hovered, ref ring);
+        Ring(state, PseudoState.Pressed, styles.Pressed, ref ring);
+        Ring(state, PseudoState.Open, styles.Rare?.Open, ref ring);
+        Ring(state, PseudoState.DragOver, styles.Rare?.DragOver, ref ring);
+        Ring(state, PseudoState.FocusWithin, styles.Focus?.FocusWithin, ref ring);
+        Ring(state, PseudoState.Focused, styles.Focus?.Focused, ref ring);
+        Ring(state, PseudoState.FocusVisible, styles.Focus?.FocusVisible, ref ring);
+        Ring(state, PseudoState.Disabled, styles.Disabled, ref ring);
+        if (ring is not { Width: > 0 } inside)
+        {
+            return;
+        }
+
+        Edges border = node.Layout.Border;
+        CornerRadii outer = node.Visual.Radii;
         float width = Math.Max(0, box.Width - border.Left - border.Right);
         float height = Math.Max(0, box.Height - border.Top - border.Bottom);
         var inner = new CornerRadii(
@@ -998,8 +1032,16 @@ internal sealed partial class WindowFrames
             Math.Max(0, outer.BottomRight - Math.Max(border.Right, border.Bottom)),
             Math.Max(0, outer.BottomLeft - Math.Max(border.Left, border.Bottom))
         );
-        var edge = new Border(new BorderWidths(ring.Width, ring.Width, ring.Width, ring.Width), new Paint(ring.Color));
+        var edge = new Border(new BorderWidths(inside.Width, inside.Width, inside.Width, inside.Width), new Paint(inside.Color));
         _building.FillRect(box.X + border.Left, box.Y + border.Top, width, height, new Paint(default(Color)), inner, edge);
+
+        static void Ring(PseudoState state, PseudoState one, PaintStyle? style, ref InnerRing? ring)
+        {
+            if ((state & one) != 0 && style?.InnerRing is { } set)
+            {
+                ring = set;
+            }
+        }
     }
 
     private void DrawBox(BoxShadow? shadow, in CornerRadii radii, Paint? background, Paint? borderPaint, Edges border, Rect box)

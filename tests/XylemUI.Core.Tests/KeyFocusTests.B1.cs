@@ -563,21 +563,22 @@ public sealed partial class KeyFocusTests
         });
 
     /// <summary>
-    /// A focus-visible look's inner ring is drawn just inside the border, rounded by the inner radii, while the state holds, and
-    /// changes no layout; a press that clears focus-visible takes it away (design §13.1, "The two remaining parts of focus-visible").
+    /// A focus-visible look's inner ring is drawn just inside the border, rounded by the inner radii, over the node's children, while
+    /// the state holds, and changes no layout; a press that clears focus-visible takes it away (design §13.1, "The two remaining
+    /// parts of focus-visible").
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A focusable box (10, 10, 50 x 50) with a border of 2 in gray, corners of 6, and a focus-visible look of a blue border with a
-    ///   blue ring of 1. The window is active.
+    ///   blue ring of 1; in it, a child box that fills it, with corners of 1 and a green background. The window is active.
     ///
     /// Steps:
     /// - Draw and read the shapes; Tab to the box, draw, and read them and the box's layout; press the box, draw, and read them.
     ///
     /// Expected:
-    /// - Before: one shape, the box, with a gray border. Focus visible: the box with a blue border, then a ring at (12, 12, 46 x 46)
-    ///   with corners of 4, a border of 1 in blue, and no fill; the box's layout is still (10, 10, 50 x 50). After the press: the
-    ///   box alone again.
+    /// - Before: the box with a gray border, then the child. Focus visible: the box with a blue border, the child, then a ring at
+    ///   (12, 12, 46 x 46) with corners of 4, a border of 1 in blue, and no fill; the box's layout is still (10, 10, 50 x 50). After
+    ///   the press: the box and the child again.
     /// </remarks>
     [Fact]
     public void DisplayList_FocusVisibleRing_IsDrawnInsideTheBorderWithoutLayout() =>
@@ -600,6 +601,9 @@ public sealed partial class KeyFocusTests
             scene.Tree.SetBorderPaint(box, new Paint(Gray));
             scene.Tree.SetCornerRadii(box, new CornerRadii(6));
             scene.Tree.SetFocusVisibleStyle(box, new PaintStyle { BorderPaint = new Paint(Blue), InnerRing = new InnerRing(Blue, 1) });
+            NodeHandle child = scene.Place(box, 0, 0, 46, 46);
+            scene.Tree.SetBackground(child, new Paint(Green));
+            scene.Tree.SetCornerRadii(child, new CornerRadii(1));
             scene.Start();
             List<ShapeCommand> before = Shapes(scene);
 
@@ -612,16 +616,16 @@ public sealed partial class KeyFocusTests
             scene.Draw();
             List<ShapeCommand> after = Shapes(scene);
 
-            Assert.Equal(Gray, Assert.Single(before).BorderColor);
-            Assert.Equal(2, visible.Count);
-            Assert.Equal(Blue, visible[0].BorderColor);
-            ShapeCommand ring = visible[1];
+            Assert.Equal([Gray, default], before.Select(s => s.BorderColor));
+            Assert.Equal(3, visible.Count);
+            Assert.Equal((Blue, Green), (visible[0].BorderColor, visible[1].Fill));
+            ShapeCommand ring = visible[2];
             Assert.Equal((12f, 12f, 46f, 46f), (ring.X, ring.Y, ring.Width, ring.Height));
             Assert.Equal(new CornerRadii(4), ring.Radii);
             Assert.Equal(new BorderWidths(1, 1, 1, 1), ring.BorderWidths);
             Assert.Equal((Blue, 0), (ring.BorderColor, (int)ring.Fill.A));
             Assert.Equal((10f, 10f, 50f, 50f), (layout.X, layout.Y, layout.Width, layout.Height));
-            Assert.Equal(Gray, Assert.Single(after).BorderColor);
+            Assert.Equal([Gray, default], after.Select(s => s.BorderColor));
         });
 
     /// <summary>
