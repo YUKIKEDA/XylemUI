@@ -629,6 +629,95 @@ public sealed partial class KeyFocusTests
         });
 
     /// <summary>
+    /// The rings of nested nodes are each drawn after their own node's children, the innermost first, past the 8 the draw holds
+    /// before it grows its stack (WindowFrames._rings; PR #1072's review, O3).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - 10 boxes, each inside the one before at (2, 2), the first (10, 10, 80 x 80) and each 4 smaller, each with a checked look of
+    ///   a ring of 1 in its own color (1 to 10) and in the checked state. Nothing else draws.
+    ///
+    /// Steps:
+    /// - Draw and read the shapes. Clear the checked state of all; draw and read them.
+    ///
+    /// Expected:
+    /// - 10 rings: the colors 10 to 1 in this order, each at its own box's rectangle; then none.
+    /// </remarks>
+    [Fact]
+    public void DisplayList_NestedRings_AreDrawnInnermostFirst_PastTheStacksFirstSize() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            var boxes = new NodeHandle[10];
+            NodeHandle parent = scene.Root;
+            for (int i = 0; i < boxes.Length; i++)
+            {
+                float side = 80 - (4 * i);
+                boxes[i] = parent = scene.Place(parent, i == 0 ? 10 : 2, i == 0 ? 10 : 2, side, side);
+                scene.Tree.SetCheckedStyle(parent, new PaintStyle { InnerRing = new InnerRing(Color.FromRgb((uint)(i + 1)), 1) });
+                scene.Tree.SetPseudoState(parent, PseudoState.Checked, on: true);
+            }
+
+            scene.Start();
+            List<ShapeCommand> rings = Shapes(scene);
+            foreach (NodeHandle box in boxes)
+            {
+                scene.Tree.SetPseudoState(box, PseudoState.Checked, on: false);
+            }
+
+            scene.Draw();
+            List<ShapeCommand> none = Shapes(scene);
+
+            Assert.Equal(Enumerable.Range(1, 10).Reverse().Select(n => Color.FromRgb((uint)n)), rings.Select(r => r.BorderColor));
+            Assert.Equal(
+                Enumerable.Range(0, 10).Reverse().Select(i => (10f + (2 * i), 10f + (2 * i), 80f - (4 * i))),
+                rings.Select(r => (r.X, r.Y, r.Width))
+            );
+            Assert.Empty(none);
+        });
+
+    /// <summary>
+    /// Of two states that each set a ring, the stronger one's ring is drawn, in the order the looks lie over each other: the
+    /// focus-visible ring over the hovered one, and the hovered one alone when focus-visible ends.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A focusable box (10, 10, 50 x 50) with a hovered look of a green ring of 1 and a focus-visible look of a blue ring of 2.
+    ///   The window is active.
+    ///
+    /// Steps:
+    /// - Move over the box and Tab to it; read whether it is hovered and focus-visible; draw and read the shapes. Press and release it, which ends focus-visible; draw and read
+    ///   them.
+    ///
+    /// Expected:
+    /// - Both states; one ring, blue, of 2; then one ring, green, of 1.
+    /// </remarks>
+    [Fact]
+    public void DisplayList_TwoStatesRings_DrawTheStrongerOne() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            NodeHandle box = scene.Focusable(scene.Root, 10, 10, 50, 50);
+            scene.Tree.SetHoveredStyle(box, new PaintStyle { InnerRing = new InnerRing(Green, 1) });
+            scene.Tree.SetFocusVisibleStyle(box, new PaintStyle { InnerRing = new InnerRing(Blue, 2) });
+            scene.Start();
+
+            scene.Move(20, 20);
+            Assert.True(scene.Tab());
+            scene.Draw();
+            List<ShapeCommand> both = Shapes(scene);
+            bool states = scene.Has(box, PseudoState.Hovered | PseudoState.FocusVisible);
+            scene.Press(20, 20);
+            scene.Release(20, 20);
+            scene.Draw();
+            List<ShapeCommand> hovered = Shapes(scene);
+
+            Assert.True(states);
+            Assert.Equal([(Blue, new BorderWidths(2, 2, 2, 2))], both.Select(r => (r.BorderColor, r.BorderWidths)));
+            Assert.Equal([(Green, new BorderWidths(1, 1, 1, 1))], hovered.Select(r => (r.BorderColor, r.BorderWidths)));
+        });
+
+    /// <summary>
     /// A style keeps its foreground, opacity, and ring as packed values, and each still reads as set or unset: a value set reads back,
     /// one set to <see langword="null"/> reads unset, and two styles with the same values are equal (design §13.1, "The two
     /// remaining parts of focus-visible").
