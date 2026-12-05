@@ -13,12 +13,17 @@ namespace XylemUI.E2E;
 // 100 x 30 over the todo sample with 200 items, in a window of 420 x 360 with text and no GPU, on a clock whose timers tick when
 // told to. The repeat button, held by the left button, shows how many times it ran; a sample is one tick of its timer (one repeat)
 // and the frame after it. The hold button, held with a delay of a minute, shows its progress in hundred-thousandths, which change on
-// each frame; a sample is the clock moved by 16 ms and the frame that writes the progress and lays the text out again. For each, the median microseconds of a sample, and the bytes 1,000 samples
-// allocate on the thread, the timer's tick and the input included, which is the window's whole.
+// each frame; a sample is the clock moved by 16 ms and the frame that writes the progress and lays the text out again. For each,
+// the median microseconds of a sample, and the bytes 1,000 samples allocate on the thread, the timer's tick and the input included,
+// which is the window's whole. The clock runs a timer's tick on the UI thread, so the path of a real timer, whose tick comes on
+// another thread and posts to the UI thread, is not in the figures.
 internal static class ButtonPressCost
 {
     private const int Samples = 31;
     private const int Frames = 1_000;
+
+    // The samples Measure runs: the warm-up, the timed ones, and the counted ones.
+    private const int Runs = 100 + Samples + Frames;
 
     // The count starts at 5 digits, and the progress is shown in hundred-thousandths past 100,000: the texts keep their length, so
     // that no text grows its buffer in the window.
@@ -166,11 +171,13 @@ internal static class ButtonPressCost
             }
         }
 
+        // The progress after every sample moved the clock by 16 ms, against a delay of a minute.
         public void CheckProgress()
         {
-            if (!(_progress.Peek() > 0))
+            double expected = Runs * 16 / 60_000.0;
+            if (Math.Abs(_progress.Peek() - expected) > 1e-9)
             {
-                throw new InvalidOperationException("The hold button wrote no progress while it was held.");
+                throw new InvalidOperationException($"The hold button wrote {_progress.Peek()} after {Runs} frames of 16 ms, not {expected}.");
             }
         }
 

@@ -85,6 +85,15 @@ public static partial class Primitive
             .On(PointerEventKind.Wheel, EventPhase.Bubble, tooltip.Wheel);
     }
 
+    // Hides the tooltip shown for a node, if one is (a hold button pressed by Space, design §13.1, "The tooltip's mechanism").
+    private static void HideTooltipOf(UiTree tree, NodeHandle anchor)
+    {
+        if (Tooltips.TryGetValue(tree, out TooltipWindow? window) && window.Shown is { } shown && shown.Anchor == anchor)
+        {
+            shown.Hide();
+        }
+    }
+
     private sealed class TooltipWindow
     {
         public TooltipState? Shown { get; set; }
@@ -148,6 +157,8 @@ public static partial class Primitive
                 }
             });
         }
+
+        public NodeHandle Anchor => _anchor;
 
         private enum Waiting : byte
         {
@@ -303,7 +314,7 @@ public static partial class Primitive
             return true;
         }
 
-        private void Hide()
+        public void Hide()
         {
             Stop(_waiting);
             _shownByPress = false;

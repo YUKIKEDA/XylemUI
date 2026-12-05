@@ -1,3 +1,4 @@
+using System.Numerics;
 using XylemUI.Testing;
 using XylemUI.Testing.XUnit;
 using static XylemUI.Elements;
@@ -285,6 +286,226 @@ public sealed class RepeatButtonTests
     }
 
     /// <summary>
+    /// A press moved outside the button and released there before the first repeat runs nothing: the press is taken back, as a
+    /// button's is (design §13.1, "RepeatButton", PR #1055's question 1).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A repeat button whose run counts, with a delay of 300 ms and an interval of 100 ms.
+    ///
+    /// Steps:
+    /// - Press at (50, 15); move to (400, 300); pump 200 ms; release there; pump 1 s.
+    ///
+    /// Expected:
+    /// - No run.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RepeatButton_ReleasedOutsideBeforeTheFirstRepeat_RunsNothing()
+    {
+        int runs = 0;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            RepeatButton(Box().Width(100).Height(30), () => runs++, new RepeatButtonOptions { Delay = 300 * Ms, Interval = 100 * Ms })
+        );
+        _ = app.PumpAndSettle();
+
+        app.Pointer.Move(50, 15);
+        app.Pointer.Down();
+        app.Pointer.Move(400, 300);
+        app.Pump(200 * Ms);
+        app.Pointer.Up();
+        app.Pump(TimeSpan.FromSeconds(1));
+
+        Assert.Equal(0, runs);
+    }
+
+    /// <summary>
+    /// While it waits for the delay and between the repeats, the button runs no frame: nothing is in the window's animations and no
+    /// frame is asked for (design §13.1, "RepeatButton").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A repeat button whose run counts, with a delay of 300 ms and an interval of 100 ms.
+    ///
+    /// Steps:
+    /// - Press at (50, 15); settle the frame of the press; read the animations and whether a frame is asked for; pump 350 ms; read
+    ///   them again; release.
+    ///
+    /// Expected:
+    /// - No animation and no frame asked for, before and after the first repeat.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RepeatButton_Waiting_RunsNoFrame()
+    {
+        int runs = 0;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            RepeatButton(Box().Width(100).Height(30), () => runs++, new RepeatButtonOptions { Delay = 300 * Ms, Interval = 100 * Ms })
+        );
+        _ = app.PumpAndSettle();
+        var seen = new List<(int, bool)>();
+
+        app.Pointer.Move(50, 15);
+        app.Pointer.Down();
+        app.Pump(TimeSpan.Zero);
+        seen.Add((app.Tree.Animations.Count, app.FramePending));
+        app.Pump(350 * Ms);
+        seen.Add((app.Tree.Animations.Count, app.FramePending));
+        app.Pointer.Up();
+        _ = app.PumpAndSettle();
+
+        Assert.Equal([(0, false), (0, false)], seen);
+        Assert.Equal(1, runs);
+    }
+
+    /// <summary>
+    /// A touch and a pen hold the button as the left button does, and a cancel of the press (another window took the capture) stops
+    /// it with no run of the release.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A repeat button whose run counts, with a delay of 300 ms and an interval of 100 ms.
+    ///
+    /// Steps:
+    /// - For a touch and then a pen: down at (50, 15); pump 400 ms; up; pump 1 s. Then a mouse press; pump 300 ms; the capture lost;
+    ///   pump 1 s.
+    ///
+    /// Expected:
+    /// - 2 runs for each of the touch and the pen; 1 run for the mouse's press, none after the cancel: 5 in all.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RepeatButton_TouchPenAndCancel()
+    {
+        int runs = 0;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            RepeatButton(Box().Width(100).Height(30), () => runs++, new RepeatButtonOptions { Delay = 300 * Ms, Interval = 100 * Ms })
+        );
+        _ = app.PumpAndSettle();
+        var seen = new List<int>();
+
+        foreach (PointerType type in new[] { PointerType.Touch, PointerType.Pen })
+        {
+            Send(app, PointerInputKind.Down, 50, 15, type);
+            app.Pump(400 * Ms);
+            Send(app, PointerInputKind.Up, 50, 15, type);
+            app.Pump(TimeSpan.FromSeconds(1));
+            seen.Add(runs);
+        }
+
+        app.Pointer.Move(50, 15);
+        app.Pointer.Down();
+        app.Pump(300 * Ms);
+        Send(app, PointerInputKind.CaptureLost, 50, 15, PointerType.Mouse);
+        app.Pump(TimeSpan.FromSeconds(1));
+        _ = app.PumpAndSettle();
+
+        Assert.Equal([2, 4], seen);
+        Assert.Equal(5, runs);
+    }
+
+    /// <summary>
+    /// The keys are the button's only while the button itself has the focus: with the focus on another node or on a focusable node
+    /// in its content, Space and Enter neither hold nor run it. The focus lost while Space holds it stops it with no run, and Enter
+    /// with a modifier is not the button's.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A row: a repeat button (delay 300 ms, interval 100 ms) whose content is a focusable box, and a focusable box after it.
+    ///
+    /// Steps:
+    /// - Focus the box after; down of Space; pump 400 ms; up of Space; down of Enter. Focus the box in the content; the same. Focus
+    ///   the button; down of Space; pump 200 ms; Tab to the next node; pump 1 s; up of Space. Focus the button; down of Control+Enter
+    ///   and of Shift+Enter.
+    ///
+    /// Expected:
+    /// - No run throughout; the two modified Enters are not handled.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RepeatButton_Keys_OnlyWithItsOwnFocus()
+    {
+        int runs = 0;
+        Element button = default;
+        Element inner = default;
+        Element after = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Row(
+                button = RepeatButton(
+                    inner = Box().Width(100).Height(30).Focusable(),
+                    () => runs++,
+                    new RepeatButtonOptions { Delay = 300 * Ms, Interval = 100 * Ms }
+                ),
+                after = Box().Width(50).Height(30).Focusable()
+            )
+        );
+        _ = app.PumpAndSettle();
+
+        foreach (Element other in new[] { after, inner })
+        {
+            Assert.True(app.Focus(other));
+            _ = app.Keyboard.Down(Key.Space);
+            app.Pump(400 * Ms);
+            _ = app.Keyboard.Up(Key.Space);
+            _ = app.Keyboard.Down(Key.Enter);
+        }
+
+        Assert.True(app.Focus(button));
+        _ = app.Keyboard.Down(Key.Space);
+        app.Pump(200 * Ms);
+        Assert.True(app.Focus(after));
+        app.Pump(TimeSpan.FromSeconds(1));
+        _ = app.Keyboard.Up(Key.Space);
+        Assert.True(app.Focus(button));
+        bool control = app.Keyboard.Down(Key.Enter, KeyModifiers.Control);
+        bool shift = app.Keyboard.Down(Key.Enter, KeyModifiers.Shift);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(0, runs);
+        Assert.False(control);
+        Assert.False(shift);
+    }
+
+    /// <summary>
+    /// A button whose scope is disposed while it is held runs no more: its timer is gone.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A repeat button (delay 300 ms, interval 100 ms) whose run counts, shown while a signal is true.
+    ///
+    /// Steps:
+    /// - Press at (50, 15); pump 300 ms; write false to the signal; settle; pump 1 s; release.
+    ///
+    /// Expected:
+    /// - 1 run, and 1 at the end; no timer due.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RepeatButton_ScopeDisposedWhileHeld_RunsNoMore()
+    {
+        int runs = 0;
+        var shown = Signal.Create(true);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Show(shown, () =>
+                RepeatButton(Box().Width(100).Height(30), () => runs++, new RepeatButtonOptions { Delay = 300 * Ms, Interval = 100 * Ms })
+            )
+        );
+        _ = app.PumpAndSettle();
+
+        app.Pointer.Move(50, 15);
+        app.Pointer.Down();
+        app.Pump(300 * Ms);
+        shown.Set(false);
+        _ = app.PumpAndSettle();
+        app.Pump(TimeSpan.FromSeconds(1));
+        app.Pointer.Up();
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(1, runs);
+        Assert.Null(app.Time.UntilNextTimer());
+    }
+
+    /// <summary>
     /// The options refuse a delay or an interval of 0 or less, and take <see langword="null"/>; the button refuses a null action
     /// (design §13.1, question 24).
     /// </summary>
@@ -328,5 +549,26 @@ public sealed class RepeatButtonTests
 
         Assert.Null(none.Delay);
         Assert.Equal(2, thrown);
+    }
+
+    // An input of a pointer type the headless pointer does not send (a touch, a pen), or a lost capture, at a point.
+    private static void Send(HeadlessApp app, PointerInputKind kind, int x, int y, PointerType type)
+    {
+        // A touch and a pen in contact hold the left button from the down to the up.
+        bool held = kind is PointerInputKind.Down or PointerInputKind.Move;
+        app.Input.Handle(
+            new PointerInput(
+                kind,
+                x,
+                y,
+                kind is PointerInputKind.Down or PointerInputKind.Up ? PointerButton.Left : PointerButton.None,
+                held ? PointerButtons.Left : PointerButtons.None,
+                KeyModifiers.None,
+                kind is PointerInputKind.Down or PointerInputKind.Up ? 1 : 0,
+                app.Time.Elapsed,
+                type,
+                Delta: default(Vector2)
+            )
+        );
     }
 }

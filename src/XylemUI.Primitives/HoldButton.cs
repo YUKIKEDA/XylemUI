@@ -80,11 +80,13 @@ public static partial class Primitive
         && buttons.TryGetValue(node, out HoldButtonState? button)
         && button.Holding;
 
-    // One hold button: the one timer that waits for the delay on the window's clock and posts to the UI thread, and the frames that
-    // write the progress while it is held (design §2.14, as an animation runs them).
+    // One hold button: the timer that waits for the delay on the window's clock and posts to the UI thread, and the frames that write
+    // the progress while it is held (design §2.14, as an animation runs them). Each press makes its own timer, whose state carries the
+    // press's number, so that a tick one press posted and the UI thread runs after the next press began does not act for that one.
     private sealed class HoldButtonState : Ticking
     {
-        private static readonly SendOrPostCallback Fire = static state => ((HoldButtonState)state!).Activate();
+        private static readonly TimerCallback Due = static state => ((Press)state!).Due();
+        private static readonly SendOrPostCallback Fire = static state => ((Press)state!).Activate();
 
         private readonly Action _onActivated;
         private readonly Signal<double>? _progress;
@@ -93,6 +95,7 @@ public static partial class Primitive
         private readonly NodeHandle _node;
         private readonly SynchronizationContext? _ui = SynchronizationContext.Current;
         private ITimer? _timer;
+        private int _press;
         private long _start;
         private bool _byPointer;
         private bool _spaceDown;
@@ -142,6 +145,13 @@ public static partial class Primitive
                 return false;
             }
 
+            // A button disabled while it is held loses its pressed state, and is released.
+            if (!Pressed())
+            {
+                Stop();
+                return false;
+            }
+
             double done = _tree.Time.GetElapsedTime(_start).Ticks / (double)_delay.Ticks;
             _progress?.Set(Math.Min(done, 1));
             return true;
@@ -164,10 +174,11 @@ public static partial class Primitive
             }
         }
 
-        // The pointer that left the button before it acted releases it, as Qt Quick's button does (design §13.1, question 22).
+        // The pointer that left the button before it acted releases it, as Qt Quick's button does (design §13.1, question 22); after
+        // it acted, the progress stays at 1 until the release.
         private void PointerLeave(in PointerEvent e)
         {
-            if (_byPointer && e.TargetNode == _node)
+            if (_byPointer && !_activated && e.TargetNode == _node)
             {
                 Stop();
             }
@@ -219,29 +230,26 @@ public static partial class Primitive
             }
         }
 
-        // Starts the hold: the timer for the delay, and the frames for the progress.
+        // Starts the hold: the timer for the delay, and the frames for the progress. Its own tooltip, if one shows, hides, as on a
+        // pointer's press: the button shows none while it is held (design §13.1, "Tooltip").
         private void Hold()
         {
             Holding = true;
             _activated = false;
             _start = _tree.Time.GetTimestamp();
             _progress?.Set(0);
+            HideTooltipOf(_tree, _node);
             if (_ui is null)
             {
                 return;
             }
 
-            if (_timer is null)
-            {
-                _timer = _tree.Time.CreateTimer(static state => ((HoldButtonState)state!).Due(), this, _delay, Timeout.InfiniteTimeSpan);
-            }
-            else
-            {
-                _ = _timer.Change(_delay, Timeout.InfiniteTimeSpan);
-            }
-
+            _timer?.Dispose();
+            _timer = _tree.Time.CreateTimer(Due, new Press(this, ++_press), _delay, Timeout.InfiniteTimeSpan);
             _tree.Animations.Add(this);
         }
+
+        private bool Pressed() => _tree.Nodes.IsAlive(_node) && (_tree.Nodes.GetRef(_node).Pseudo & PseudoState.Pressed) != 0;
 
         // Ends the hold, by a release or anything that stands for one: the progress goes back to 0.
         private void Stop()
@@ -267,28 +275,16 @@ public static partial class Primitive
             }
         }
 
-        // The timer may fire on another thread: its work runs on the UI thread.
-        private void Due()
+        // The delay of a press passed while it is held in it: the progress is 1, the frames stop, and it acts once. A button no longer
+        // pressed (disabled meanwhile) stops instead.
+        private void Activate(int press)
         {
-            if (SynchronizationContext.Current != _ui)
-            {
-                _ui!.Post(Fire, this);
-                return;
-            }
-
-            Activate();
-        }
-
-        // The delay passed while it is held: the progress is 1, the frames stop, and it acts once. A button no longer pressed
-        // (disabled meanwhile) stops instead.
-        private void Activate()
-        {
-            if (!Holding || _activated)
+            if (!Holding || _activated || press != _press)
             {
                 return;
             }
 
-            if (!_tree.Nodes.IsAlive(_node) || (_tree.Nodes.GetRef(_node).Pseudo & PseudoState.Pressed) == 0)
+            if (!Pressed())
             {
                 Stop();
                 return;
@@ -298,6 +294,23 @@ public static partial class Primitive
             _tree.Animations.Remove(this);
             _progress?.Set(1);
             _onActivated();
+        }
+
+        // One press's timer state. The timer may fire on another thread: its work runs on the UI thread.
+        private sealed class Press(HoldButtonState button, int number)
+        {
+            public void Due()
+            {
+                if (SynchronizationContext.Current != button._ui)
+                {
+                    button._ui!.Post(Fire, this);
+                    return;
+                }
+
+                Activate();
+            }
+
+            public void Activate() => button.Activate(number);
         }
     }
 }

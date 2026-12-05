@@ -365,6 +365,379 @@ public sealed class HoldButtonTests
     }
 
     /// <summary>
+    /// After the button acted, the pointer that leaves it keeps the progress at 1 until the release (design §13.1, question 22).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A hold button with a delay of 1000 ms, whose run counts, with a progress signal.
+    ///
+    /// Steps:
+    /// - Press at (50, 15); pump 1000 ms; move to (400, 300); read; release; read.
+    ///
+    /// Expected:
+    /// - 1 after the leave, 0 after the release; one run.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task HoldButton_LeftAfterItActed_StaysAtOneUntilTheRelease()
+    {
+        int runs = 0;
+        var progress = Signal.Create(0.0);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            HoldButton(Box().Width(100).Height(30), () => runs++, progress, new HoldButtonOptions { Delay = 1000 * Ms })
+        );
+        _ = app.PumpAndSettle();
+
+        app.Pointer.Move(50, 15);
+        app.Pointer.Down();
+        app.Pump(1000 * Ms);
+        app.Pointer.Move(400, 300);
+        double left = progress.Get();
+        app.Pointer.Up();
+        double released = progress.Get();
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((1.0, 0.0), (left, released));
+        Assert.Equal(1, runs);
+    }
+
+    /// <summary>
+    /// A button pressed again after a release starts from 0: its progress counts from the new press.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A hold button with a delay of 1000 ms, with a progress signal.
+    ///
+    /// Steps:
+    /// - Press at (50, 15); pump 600 ms; release; pump 1 s; press; pump 250 ms; read; release.
+    ///
+    /// Expected:
+    /// - 0.25.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task HoldButton_PressedAgain_StartsFromZero()
+    {
+        var progress = Signal.Create(0.0);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            HoldButton(Box().Width(100).Height(30), () => { }, progress, new HoldButtonOptions { Delay = 1000 * Ms })
+        );
+        _ = app.PumpAndSettle();
+
+        app.Pointer.Move(50, 15);
+        app.Pointer.Down();
+        app.Pump(600 * Ms);
+        app.Pointer.Up();
+        app.Pump(TimeSpan.FromSeconds(1));
+        app.Pointer.Down();
+        app.Pump(250 * Ms);
+        double again = progress.Get();
+        app.Pointer.Up();
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(0.25, again);
+    }
+
+    /// <summary>
+    /// The button runs frames only while it is held: it is in the window's animations while held, and not after a release or after
+    /// it acted (design §13.1, question 22).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A hold button with a delay of 1000 ms.
+    ///
+    /// Steps:
+    /// - Read the animations; press at (50, 15); pump 100 ms; read; release; read. Press; pump 1000 ms; read; release.
+    ///
+    /// Expected:
+    /// - 0, 1, 0; 0 after it acted while still held.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task HoldButton_RunsFramesOnlyWhileHeld()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            HoldButton(Box().Width(100).Height(30), () => { }, options: new HoldButtonOptions { Delay = 1000 * Ms })
+        );
+        _ = app.PumpAndSettle();
+        var seen = new List<int> { app.Tree.Animations.Count };
+
+        app.Pointer.Move(50, 15);
+        app.Pointer.Down();
+        app.Pump(100 * Ms);
+        seen.Add(app.Tree.Animations.Count);
+        app.Pointer.Up();
+        seen.Add(app.Tree.Animations.Count);
+        app.Pointer.Down();
+        app.Pump(1000 * Ms);
+        seen.Add(app.Tree.Animations.Count);
+        app.Pointer.Up();
+        _ = app.PumpAndSettle();
+
+        Assert.Equal([0, 1, 0, 0], seen);
+    }
+
+    /// <summary>
+    /// A touch and a pen hold the button as the left button does, and a cancel of the press takes it back to 0.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A hold button with a delay of 1000 ms, whose run counts, with a progress signal.
+    ///
+    /// Steps:
+    /// - For a touch and then a pen: down at (50, 15); pump 500 ms; read; pump 500 ms; read; up. Then a mouse press; pump 500 ms;
+    ///   the capture lost; read; pump 1 s.
+    ///
+    /// Expected:
+    /// - (0.5, 1) for each of the touch and the pen, with a run at the delay; 0 after the cancel; 2 runs in all.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task HoldButton_TouchPenAndCancel()
+    {
+        int runs = 0;
+        var progress = Signal.Create(0.0);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            HoldButton(Box().Width(100).Height(30), () => runs++, progress, new HoldButtonOptions { Delay = 1000 * Ms })
+        );
+        _ = app.PumpAndSettle();
+        var seen = new List<double>();
+
+        foreach (PointerType type in new[] { PointerType.Touch, PointerType.Pen })
+        {
+            Send(app, PointerInputKind.Down, 50, 15, type);
+            app.Pump(500 * Ms);
+            seen.Add(progress.Get());
+            app.Pump(500 * Ms);
+            seen.Add(progress.Get());
+            Send(app, PointerInputKind.Up, 50, 15, type);
+        }
+
+        app.Pointer.Move(50, 15);
+        app.Pointer.Down();
+        app.Pump(500 * Ms);
+        Send(app, PointerInputKind.CaptureLost, 50, 15, PointerType.Mouse);
+        seen.Add(progress.Get());
+        app.Pump(TimeSpan.FromSeconds(1));
+        _ = app.PumpAndSettle();
+
+        Assert.Equal([0.5, 1, 0.5, 1, 0], seen);
+        Assert.Equal(2, runs);
+    }
+
+    /// <summary>
+    /// The keys are the button's only while the button itself has the focus: with the focus on another node or on a focusable node
+    /// in its content, Space does not hold it. The focus lost while Space holds it takes it back to 0 with no run.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A row: a hold button (delay 1000 ms, with a progress signal) whose content is a focusable box, and a focusable box after it.
+    ///
+    /// Steps:
+    /// - Focus the box after; down of Space; pump 1500 ms; up. Focus the box in the content; the same. Focus the button; down of Space;
+    ///   pump 500 ms; read; focus the box after; read; pump 1 s; up of Space.
+    ///
+    /// Expected:
+    /// - No run throughout; 0.5 while Space holds it, 0 after the focus left.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task HoldButton_Space_OnlyWithItsOwnFocus()
+    {
+        int runs = 0;
+        var progress = Signal.Create(0.0);
+        Element button = default;
+        Element inner = default;
+        Element after = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Row(
+                button = HoldButton(
+                    inner = Box().Width(100).Height(30).Focusable(),
+                    () => runs++,
+                    progress,
+                    new HoldButtonOptions { Delay = 1000 * Ms }
+                ),
+                after = Box().Width(50).Height(30).Focusable()
+            )
+        );
+        _ = app.PumpAndSettle();
+
+        foreach (Element other in new[] { after, inner })
+        {
+            Assert.True(app.Focus(other));
+            _ = app.Keyboard.Down(Key.Space);
+            app.Pump(1500 * Ms);
+            _ = app.Keyboard.Up(Key.Space);
+        }
+
+        Assert.True(app.Focus(button));
+        _ = app.Keyboard.Down(Key.Space);
+        app.Pump(500 * Ms);
+        double held = progress.Get();
+        Assert.True(app.Focus(after));
+        double left = progress.Get();
+        app.Pump(TimeSpan.FromSeconds(1));
+        _ = app.Keyboard.Up(Key.Space);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((0.5, 0.0), (held, left));
+        Assert.Equal(0, runs);
+    }
+
+    /// <summary>
+    /// A button disabled while it is held stops its frames and its progress at once, goes back to 0, and does not act.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A hold button with a delay of 1000 ms, whose run counts, with a progress signal.
+    ///
+    /// Steps:
+    /// - Press at (50, 15); pump 500 ms; disable it; pump 16 ms; read the progress and the animations; pump 1 s.
+    ///
+    /// Expected:
+    /// - 0 and no animation; no run.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task HoldButton_DisabledWhileHeld_Stops()
+    {
+        int runs = 0;
+        var progress = Signal.Create(0.0);
+        Element button = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            button = HoldButton(Box().Width(100).Height(30), () => runs++, progress, new HoldButtonOptions { Delay = 1000 * Ms })
+        );
+        _ = app.PumpAndSettle();
+
+        app.Pointer.Move(50, 15);
+        app.Pointer.Down();
+        app.Pump(500 * Ms);
+        app.Tree.SetDisabled(button.Node, true);
+        app.Pump(16 * Ms);
+        (double, int) after = (progress.Get(), app.Tree.Animations.Count);
+        app.Pump(TimeSpan.FromSeconds(1));
+        app.Pointer.Up();
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((0.0, 0), after);
+        Assert.Equal(0, runs);
+    }
+
+    /// <summary>
+    /// A button whose scope is disposed while it is held does not act: its timer and its frames are gone, and its tooltips' table
+    /// no longer holds it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A hold button (delay 1000 ms) whose run counts, shown while a signal is true.
+    ///
+    /// Steps:
+    /// - Press at (50, 15); pump 500 ms; write false to the signal; settle; pump 1 s; release.
+    ///
+    /// Expected:
+    /// - No run; no animation and no timer due.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task HoldButton_ScopeDisposedWhileHeld_DoesNotAct()
+    {
+        int runs = 0;
+        var shown = Signal.Create(true);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Show(shown, () => HoldButton(Box().Width(100).Height(30), () => runs++, options: new HoldButtonOptions { Delay = 1000 * Ms }))
+        );
+        _ = app.PumpAndSettle();
+
+        app.Pointer.Move(50, 15);
+        app.Pointer.Down();
+        app.Pump(500 * Ms);
+        shown.Set(false);
+        _ = app.PumpAndSettle();
+        app.Pump(TimeSpan.FromSeconds(1));
+        app.Pointer.Up();
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(0, runs);
+        Assert.Equal(0, app.Tree.Animations.Count);
+        Assert.Null(app.Time.UntilNextTimer());
+    }
+
+    /// <summary>
+    /// A tooltip on an ancestor shows when the pointer comes over the ancestor while Space holds the hold button inside it: only the
+    /// anchor itself is looked up (design §13.1, "The tooltip's mechanism", PR #1055's question 2).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column of 100 × 80 with a tooltip, holding a focused hold button (delay 3000 ms) of 100 × 30 at the top.
+    ///
+    /// Steps:
+    /// - Down of Space; move the pointer to (50, 15), over the button; pump 400 ms; pump 0 ms; read the popups; up of Space.
+    ///
+    /// Expected:
+    /// - One popup.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task HoldButton_SpaceHeld_AncestorsTooltipShows()
+    {
+        Element button = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(button = HoldButton(Box().Width(100).Height(30), () => { })).Width(100).Height(80).Tooltip(() => Box().Width(80).Height(20))
+        );
+        _ = app.PumpAndSettle();
+        Assert.True(app.Focus(button));
+
+        _ = app.Keyboard.Down(Key.Space);
+        app.Pointer.Move(50, 15);
+        app.Pump(400 * Ms);
+        app.Pump(TimeSpan.Zero);
+        int popups = app.Popups.Count;
+        _ = app.Keyboard.Up(Key.Space);
+        app.Pointer.Move(400, 300);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(1, popups);
+    }
+
+    /// <summary>
+    /// A tooltip shown for the button hides when Space presses it, as on a pointer's press: the button shows none while it is held.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A focused hold button with a tooltip.
+    ///
+    /// Steps:
+    /// - Move to (50, 15); pump 400 ms; read the popups; down of Space; pump 0 ms; read them; up of Space.
+    ///
+    /// Expected:
+    /// - One, then none.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task HoldButton_SpacePress_HidesItsTooltip()
+    {
+        Element button = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            button = HoldButton(Box().Width(100).Height(30), () => { }).Tooltip(() => Box().Width(80).Height(20))
+        );
+        _ = app.PumpAndSettle();
+        Assert.True(app.Focus(button));
+
+        app.Pointer.Move(50, 15);
+        app.Pump(400 * Ms);
+        app.Pump(TimeSpan.Zero);
+        int shown = app.Popups.Count;
+        _ = app.Keyboard.Down(Key.Space);
+        app.Pump(TimeSpan.Zero);
+        int held = app.Popups.Count;
+        _ = app.Keyboard.Up(Key.Space);
+        app.Pointer.Move(400, 300);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((1, 0), (shown, held));
+    }
+
+    /// <summary>
     /// The options refuse a delay of 0 or less; the button refuses a null action (design §13.1, question 24).
     /// </summary>
     /// <remarks>
@@ -407,7 +780,7 @@ public sealed class HoldButtonTests
         Assert.Equal(2, thrown);
     }
 
-    // An input of a pointer type the headless pointer does not send (a touch, a pen), at a point.
+    // An input of a pointer type the headless pointer does not send (a touch, a pen), or a lost capture, at a point.
     private static void Send(HeadlessApp app, PointerInputKind kind, int x, int y, PointerType type)
     {
         // A touch and a pen in contact hold the left button from the down to the up.
