@@ -3889,8 +3889,8 @@ ICU MessageFormat 1 の範囲で、意味も ICU に合わせる。名前付き�
 | `decimalPercentPattern` | `NumberFormatter.Percent(locale, options)` | `decimalDigits` を同じく 2 つの桁にする |
 | `currency` | `NumberFormatter.Currency(locale, isoCode, options)` | `name` を `isoCode`、`decimalDigits` を 2 つの桁にする。`symbol` と `customPattern` はエラー |
 | `simpleCurrency` | `NumberFormatter.Currency(locale, isoCode, options)` に `NarrowCurrencySymbol = true` を渡す | `name`、`decimalDigits` |
-| `compact` | `NumberFormatter.Compact(locale, CompactStyle.Short)` | なし。`explicitSign` はエラー（推奨） |
-| `compactLong` | `NumberFormatter.Compact(locale, CompactStyle.Long)` | なし。`explicitSign` はエラー（推奨） |
+| `compact` | `NumberFormatter.Compact(locale, CompactStyle.Short)` | なし。`explicitSign` はエラー（オーナーが決定、PR #1032 の問い 5） |
+| `compactLong` | `NumberFormatter.Compact(locale, CompactStyle.Long)` | なし。`explicitSign` はエラー（オーナーが決定、PR #1032 の問い 5） |
 | `compactCurrency` | エラー（XylemUI に対応する書式が無い） | |
 | `compactSimpleCurrency` | エラー（同じ） | |
 | `scientificPattern` | エラー（同じ） | |
@@ -4031,7 +4031,7 @@ Primitives の英語の辞書と、行 LC4 の翻訳のパッケージは、モ�
 - **型を書かない差し込み:** `plural` か `selectordinal` に使えば `long` にする（上の「型を書かない差し込み」）。`select` と `plural` の両方に使うと `long` になり、`select` が XYLEM020 になる。
 - **使い方の食い違い:** 雛形が `plural` に使う差し込みを、訳が `selectordinal` か `select` に使えば XYLEM021 にする（上の「許す所とエラーの境目」の「違う使い方」）。そのまま書く使い方（`{count}`）は、どの使い方とも食い違わない。
 
-**実装の 3 つ目が置いた形（推奨、オーナーの確認待ち。Issue #982）:** 数値と日付の書式を読む実装の 3 つ目の PR が、設計が決めていないほかの所を次のように置いた。Flutter は 3.47.8 の `packages/flutter_tools/lib/src/localizations/gen_l10n_types.dart`（以下、行は同じファイル）と `gen_l10n.dart` で確かめた。
+**実装の 3 つ目が置いた形（2026-12-05 にオーナーが決定。PR #1032 の問い 1〜9 を推奨のまま採った。Issue #982 のコメント、https://github.com/YUKIKEDA/XylemUI/issues/982#issuecomment-7429628111 ）:** 数値と日付の書式を読む実装の 3 つ目の PR が、設計が決めていないほかの所を次のように置いた。上の数値の表の `explicitSign`（問い 5）も同じ時に決めた。Flutter は 3.47.8 の `packages/flutter_tools/lib/src/localizations/gen_l10n_types.dart`（以下、行は同じファイル）と `gen_l10n.dart` で確かめた。
 
 - **訳の書式:** 訳の ARB の `@キー` が、差し込みに `format`・`optionalParameters`・`isCustomDateFormat` のどれかを書けば、そのロケールのクラスは、その差し込みをその書式で書く。どれも書かなければ、言語の束の書式、それも無ければ雛形の書式で書く。訳の書式も、雛形の型で同じように確かめる（エラーは XYLEM022 で、メッセージがロケールを挙げる）。Flutter も、訳の ARB の差し込みの欄を、そのロケールの書式に使う（373〜375 行目の `localePlaceholders`、417〜425 行目の `getPlaceholders`）。ただし Flutter は、訳が書いた差し込みの欄で雛形の欄を丸ごと置き換え、無ければ雛形に落ちる（言語の束は見ない）。XylemUI は、書式の 3 つの欄のどれかがある時だけ置き換え（型だけを書いた訳は雛形の書式のまま）、地域の束は言語の束に落ちる。訳し漏れの文が言語、雛形の順に落ちる（上の「子クラスの継ぎ方」）のと揃えた。
 - **`plural` の値の書式:** `plural` か `selectordinal` に使う差し込みに `format` を書くと、文の中の `{count}` をその書式で書く。`#` と区分は、書式を書かない時と同じく `LocaleData.DecimalFormat` で書き、選ぶ（上の「`#`」と「`decimal` の値の区分」）。Flutter も `{count}` を書式で書き、区分は値そのもので選ぶ（Flutter は `#` を持たない）。`compact` の値なら、`en` の 1234 は `{count}` が `1.2K`、`#` が `1,234` である。
