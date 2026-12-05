@@ -8,10 +8,16 @@ namespace XylemUI.E2E;
 // Startup of an app of the component API (row V1d): launch to the first desktop image that shows the app's marker color #3366CC at
 // a point of its client area (DisplayWatch, the definition of design §11.3's startup target), then a WM_CLOSE to its window, as its
 // close button sends, and the exit code it returns. samples/Counter has the color in its button: --at 20,40 is inside the button at
-// the scales of 100 % to 150 % (its text row is about 19 logical pixels high). A pointer over the button shows its hovered color, and
-// the run is counted as missed. With --idle, each run then waits 3 s and measures the idle app as the comparison of frameworks does
+// the scales of 100 % to 150 % (its text row is about 19 logical pixels high). --at-logical x,y gives the point in logical pixels,
+// read at the physical pixel that holds it at the window's DPI (DisplayWatch), for a control away from the client area's corner:
+// samples/Todo's Add button starts 278 logical pixels from the left, past the 260-wide field, so that no physical point lies in
+// it at every scale from 100 % to 150 %; the --at 24,60 of the V3c record lay in the field once P02b put the field before the
+// button, and no run found the marker (row M1c, Issue #947). A pointer over the button shows its hovered color, and the run is
+// counted as missed. The app's window must open uncovered: launched by a harness that was not in the foreground, Todo's window
+// opened under another window and was not the foreground window, and the watch now throws (DisplayWatch); minimize the other
+// windows first, as benchmarks/compare/measure.ps1 does. With --idle, each run then waits 3 s and measures the idle app as the comparison of frameworks does
 // (External.Idle, row M1a): the CPU time of 10 s, then its working set and private bytes (row V3c).
-//   app-startup <exe> [--at x,y] [--runs N] [--idle]
+//   app-startup <exe> [--at x,y | --at-logical x,y] [--runs N] [--idle]
 internal static class AppStartup
 {
     public static int Run(string[] args)
@@ -23,9 +29,17 @@ internal static class AppStartup
         var idleWorkingSet = new List<double>();
         var idlePrivate = new List<double>();
         (int x, int y) = (20, 40);
-        if (Array.IndexOf(args, "--at") is int at and >= 0)
+        int at = Array.IndexOf(args, "--at");
+        int atLogical = Array.IndexOf(args, "--at-logical");
+        if (at >= 0 && atLogical >= 0)
         {
-            string[] parts = args[at + 1].Split(',');
+            throw new ArgumentException("app-startup takes --at or --at-logical, not both.");
+        }
+
+        bool logical = atLogical >= 0;
+        if (at >= 0 || logical)
+        {
+            string[] parts = args[(logical ? atLogical : at) + 1].Split(',');
             (x, y) = (int.Parse(parts[0], CultureInfo.InvariantCulture), int.Parse(parts[1], CultureInfo.InvariantCulture));
         }
 
@@ -34,7 +48,7 @@ internal static class AppStartup
         int closedWithZero = 0;
         for (int i = 0; i < runs; i++)
         {
-            double? ms = DisplayWatch.LaunchToMarkerOnScreen(app, string.Empty, out Process process, out _, x, y);
+            double? ms = DisplayWatch.LaunchToMarkerOnScreen(app, string.Empty, out Process process, out _, x, y, logical: logical);
             using (process)
             {
                 if (ms is double value)
@@ -70,6 +84,7 @@ internal static class AppStartup
         toScreen.Sort();
         using var report = new Report("app-startup");
         report.Text("app", Path.GetFileName(app));
+        report.Text("marker_point", string.Create(CultureInfo.InvariantCulture, $"{x},{y} {(logical ? "logical" : "physical")}"));
         report.Series("startup_screen_ms", toScreen);
         report.Number("startup_screen_missed", missed);
         report.Number("closed_with_exit_code_0", closedWithZero);

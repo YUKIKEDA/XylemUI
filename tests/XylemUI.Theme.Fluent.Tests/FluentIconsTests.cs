@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Reflection.Metadata;
 using System.Reflection.PortableExecutable;
+using System.Text;
 using XylemUI.Primitives;
 using XylemUI.Testing.D3D11;
 using XylemUI.Testing.XUnit;
@@ -255,7 +256,15 @@ public sealed class FluentIconsTests
         const string Configuration = "Release";
 #endif
         string tool = Path.Combine(root, "tools", "FluentIconsTool", "bin", Configuration, "net10.0", "FluentIconsTool.dll");
-        var start = new ProcessStartInfo("dotnet") { RedirectStandardOutput = true, RedirectStandardError = true };
+
+        // The tool writes UTF-8 to a pipe; without the encodings, the output is read in the console's code page.
+        var start = new ProcessStartInfo("dotnet")
+        {
+            RedirectStandardOutput = true,
+            RedirectStandardError = true,
+            StandardOutputEncoding = new UTF8Encoding(false),
+            StandardErrorEncoding = new UTF8Encoding(false),
+        };
         start.ArgumentList.Add("exec");
         start.ArgumentList.Add(tool);
         foreach (string argument in arguments)
@@ -264,8 +273,12 @@ public sealed class FluentIconsTests
         }
 
         using Process process = Process.Start(start)!;
-        string output = process.StandardOutput.ReadToEnd() + process.StandardError.ReadToEnd();
+
+        // Reading one stream to its end before the other would block once the tool fills the other pipe.
+        Task<string> error = process.StandardError.ReadToEndAsync(TestContext.Current.CancellationToken);
+        string output = process.StandardOutput.ReadToEnd();
         process.WaitForExit();
+        output += error.GetAwaiter().GetResult();
         Assert.True(process.ExitCode == 0, output);
         return output;
     }

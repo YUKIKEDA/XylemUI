@@ -10,7 +10,8 @@ namespace XylemUI.E2E;
 // Startup to the screen (design §11.3, the startup target; M1a review): the desktop image the compositor presents to the display
 // (Desktop Duplication, IDXGIOutputDuplication), read at the scene's marker in the app's window, with the time the compositor
 // presented that image (DXGI_OUTDUPL_FRAME_INFO.LastPresentTime, the performance counter). The window must be on the duplicated
-// output and not covered: measure.ps1 minimizes every other window first. The process is made per-monitor DPI aware so that
+// output and not covered: measure.ps1 minimizes every other window first, and a window over the marker's point stops the watch
+// (row M1c). The process is made per-monitor DPI aware so that
 // the window's client position and the desktop image use the same pixels.
 internal static unsafe class DisplayWatch
 {
@@ -22,8 +23,11 @@ internal static unsafe class DisplayWatch
         LaunchToMarkerOnScreen(app, arguments, out process, out _, output: MonitorChoice.Device);
 
     // The same, also giving the performance counter of that present. The marker is read at (x, y) of the client area, in physical
-    // pixels: (20, 20), inside the scene's marker, unless another app's marker is elsewhere (app-startup). `output` names the
-    // output to duplicate (\\.\DISPLAYn); null takes the adapter's first output, where Windows opens an app it does not place.
+    // pixels: (20, 20), inside the scene's marker, unless another app's marker is elsewhere (app-startup). With `logical`, (x, y)
+    // is in logical pixels and is read at the physical pixel that holds it at the window's DPI (GetDpiForWindow, read with each
+    // desktop image, since the window can move to a monitor of another scale): a point inside a control that is not at the
+    // client area's corner moves with the scale (row M1c). `output` names the output to duplicate (\\.\DISPLAYn); null takes the
+    // adapter's first output, where Windows opens an app it does not place.
     public static double? LaunchToMarkerOnScreen(
         string app,
         string arguments,
@@ -31,7 +35,8 @@ internal static unsafe class DisplayWatch
         out long presentQpc,
         int x = 20,
         int y = 20,
-        string? output = null
+        string? output = null,
+        bool logical = false
     )
     {
         presentQpc = 0;
@@ -95,7 +100,7 @@ internal static unsafe class DisplayWatch
                             continue;
                         }
 
-                        var point = new POINT { x = x, y = y };
+                        var point = logical ? PhysicalPoint(x, y, GetDpiForWindow(window)) : new POINT { x = x, y = y };
                         _ = ClientToScreen(window, &point);
 
                         // The desktop image is the duplicated output's; a window outside it would never show the marker.
@@ -103,6 +108,18 @@ internal static unsafe class DisplayWatch
                         {
                             throw new InvalidOperationException(
                                 $"The app's window ({point.x}, {point.y}) is not on the duplicated output ({duplicated.left}, {duplicated.top}, {duplicated.right}, {duplicated.bottom})."
+                            );
+                        }
+
+                        // A window over the point would hide the marker for the whole run (bench.mdc: a condition the scene depends
+                        // on is read back in every run). Launched by a harness that was not in the foreground, Todo's window
+                        // opened on the measuring machine under another app's window and was not the foreground window; in a run
+                        // with a diagnostic, the hit test at the point gave that window and the pixel there did not change for
+                        // 10 s. All three runs of the first check were counted as missed (row M1c, Issue #947).
+                        if (GetAncestor(WindowFromPoint(point), GA.GA_ROOT) != window)
+                        {
+                            throw new InvalidOperationException(
+                                $"Another window covers the app's window at the marker's point ({point.x}, {point.y}) on the screen; minimize the other windows first, as benchmarks/compare/measure.ps1 does."
                             );
                         }
 
@@ -222,6 +239,13 @@ internal static unsafe class DisplayWatch
         _ = dxgiDevice->Release();
         return duplication;
     }
+
+    // The physical pixel that holds the logical point (x, y) at `dpi` (96 is 100 %). The product is a long (int times uint), and
+    // the division rounds down, so that a point left of or above the client area also gets the pixel that holds it (PR #1030's
+    // review).
+    internal static POINT PhysicalPoint(int x, int y, uint dpi) => new() { x = Floor(x, dpi), y = Floor(y, dpi) };
+
+    private static int Floor(int value, uint dpi) => (int)Math.Floor(value * (long)dpi / 96.0);
 
     private static void ThrowIfFailed(HRESULT result)
     {
