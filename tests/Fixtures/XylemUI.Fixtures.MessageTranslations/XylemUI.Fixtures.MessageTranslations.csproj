@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>XylemUI.Fixtures.Translations</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\XylemUI.Fixtures.Messages\XylemUI.Fixtures.Messages.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <AdditionalFiles Include="l10n\*.arb" />
+    <!-- The dictionary's template, which the translations are read against. -->
+    <AdditionalFiles Include="..\XylemUI.Fixtures.Messages\l10n\*.arb" />
+  </ItemGroup>
+</Project>

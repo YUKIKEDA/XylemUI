@@ -11,6 +11,10 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\XylemUI.Core\XylemUI.Core.csproj" />
+    <!-- A dictionary of another assembly and its translations in a third, which this app adds the locales of that it declares
+         (MessagesAcrossAssembliesTests.cs, design §4.11, "アセンブリをまたぐ辞書"). -->
+    <ProjectReference Include="..\Fixtures\XylemUI.Fixtures.Messages\XylemUI.Fixtures.Messages.csproj" />
+    <ProjectReference Include="..\Fixtures\XylemUI.Fixtures.MessageTranslations\XylemUI.Fixtures.MessageTranslations.csproj" />
     <!-- Built, not referenced: the tests run the CLDR table generator on a zip they make (design §4.11, "Tests"). -->
     <ProjectReference
       Include="..\..\tools\CldrTableGen\CldrTableGen.csproj"

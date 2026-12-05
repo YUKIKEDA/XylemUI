@@ -12,7 +12,22 @@ namespace XylemUI.Generators;
 /// <param name="Template">The bundle of the template's locale.</param>
 /// <param name="Bundles">Every bundle, the template's included, in the order of their files' paths.</param>
 /// <param name="Messages">The template's messages, in its file's order.</param>
-internal sealed record MessageDictionary(string? Namespace, string Name, Bundle Template, List<Bundle> Bundles, List<MessageDefinition> Messages);
+/// <param name="BaseHours">For translations of a dictionary of another assembly, whose base is not written here, whether that base
+/// takes the 24-hour setting; <see langword="null"/> for a dictionary the assembly declares.</param>
+internal sealed record MessageDictionary(
+    string? Namespace,
+    string Name,
+    Bundle Template,
+    List<Bundle> Bundles,
+    List<MessageDefinition> Messages,
+    bool? BaseHours
+)
+{
+    /// <summary>
+    /// Gets a value indicating whether the dictionary is translations of a dictionary of another assembly.
+    /// </summary>
+    public bool IsTranslations => BaseHours is not null;
+}
 
 /// <summary>
 /// The messages of one locale: one ARB file, and the class written for it.
