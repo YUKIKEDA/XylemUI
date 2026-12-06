@@ -685,7 +685,7 @@ Rejected:
 ## URI を開く口（行 PL2）
 
 Decision（行 PL2 の Grill の 1 巡目と 2 巡目でオーナーが決定、Issue #1064 の Grill の記録 https://github.com/YUKIKEDA/XylemUI/issues/1064#issuecomment-7437794232 。問い 12 と 13 は、その後のコメントで決定。設計書 §6.0「URI を開く口」・§4.8・§13.1）:
-  アプリの段の `IPlatformApp` に `Task<bool> LaunchUriAsync(Uri uri)` を足す。相対の URI と `file:` は OS に渡さずに `false` を返し、OS が開けなかった時も投げずに `false` を返す。アプリと部品には、公開の `IUriLauncher` を Reactive Context の鍵 `UriLauncher.Current` で渡す。
+  アプリの段の `IPlatformApp` に `Task<bool> LaunchUriAsync(Uri uri)` を足す。相対の URI と `file:` は OS に渡さずに `false` を返し、OS が開けなかった時も投げずに `false` を返す。アプリと部品には、公開の `IUriLauncher` を Reactive Context の鍵 `UriLauncher.Current` で渡す（行 PL3 で、ファイルを開く口と選んで示す口を足し、名前を `ILauncher` と `Launcher.Current` に改めた。下の「ファイルを開く口と選んで示す口（行 PL3）」）。
   Windows は TerraFX の `ShellExecuteExW` を直に呼ぶ。呼ぶたびに `SetApartmentState(ApartmentState.STA)` で COM の STA にした新しいスレッドで呼び、UI スレッドでは呼ばない（問い 13）。 HyperlinkButton と文の中のリンクは、URI を受ける多重定義を持つ。ファイルとフォルダを開く口は行 PL3 に分ける。扱うアプリの無いスキームは OS に任せ、「アプリの選択」の窓が出て `true` を返す（設計の PR #1071 の問い 12、https://github.com/YUKIKEDA/XylemUI/issues/1064#issuecomment-7438618960）。
 
   `System.Diagnostics.Process` と `ProcessStartInfo` を、`src/` のすべてのライブラリで禁じる（`XylemUI.Platform.*` と `XylemUI.Testing` も含む）。新しい `BannedSymbols.Library.txt` に載せ、`Directory.Build.props` で `src/` のすべてのプロジェクトに付ける。`tests/` と `benchmarks/` は禁じない。道具や別のプロセスを起こすのに使っているからである（設計の PR #1071 の問い 14、https://github.com/YUKIKEDA/XylemUI/issues/1064#issuecomment-7439111389）。
@@ -706,13 +706,66 @@ Rejected:
   - `Process.Start`（`UseShellExecute = true`）で開く（Avalonia の形）。`Process` は NativeAOT の実行ファイルに約 286 KB を足した（F1 の map、`.cursor/rules/aot.mdc`）
   - `Process` を禁じず、設計とレビューで止める（問い 14 の (b)）。分析器が止めないので、`ShellExecuteExW` の代わりに `Process.Start` を書く道が残る
   - `Process` を今の `BannedSymbols.txt`（エンジンだけ）に足す（問い 14 の (c)）。この表は `XylemUI.Platform.*` と `XylemUI.Testing` を外すので、起動のコードを書く所のホストが外れたままになる
-  - HyperlinkButton が開いた結果を受ける `Action<bool>` を持つ（比べた 4 つのどれにも無い）。結果を見たいアプリは `UriLauncher.Current` を自分で呼ぶ
+  - HyperlinkButton が開いた結果を受ける `Action<bool>` を持つ（比べた 4 つのどれにも無い）。結果を見たいアプリは `Launcher.Current`（行 PL2 の名前は `UriLauncher.Current`）を自分で呼ぶ
   - HyperlinkButton に押したことの印（Avalonia の `:visited`）を付ける。WinUI の HyperlinkButton も持たない（宣言するプロパティは `NavigateUri` だけで、見た目の状態は `Normal`・`PointerOver`・`Pressed`・`Disabled` の 4 つ）
   - 扱うアプリの無いスキームを、先に `HKEY_CLASSES_ROOT\<scheme>` の `URL Protocol` の値で調べ、無ければ窓を出さずに `false` を返す（url_launcher_windows 3.1.7 の `canLaunchUrl` の形、`url_launcher_plugin.cpp` 84〜101 行目）。Windows が「アプリの選択」の窓で扱うアプリを選ぶ道を消し、パッケージのアプリが登録したプロトコルがそこに出るかを確かめていない。比べた 3 つの `ShellExecute` の呼び出しは、窓を出して成功を返す形である（設計の PR #1071 の問い 12、https://github.com/YUKIKEDA/XylemUI/issues/1064#issuecomment-7438618960）
   - UI スレッドで同期に呼ぶ（Avalonia の `BclLauncher` と url_launcher_windows の形）。上のとおり、2 回目からでも中央値 9.45 ms、最大 16.45 ms 止め、1 回目は約 300 ms 止める
   - スレッドプールで呼ぶ（GPUI の形、`crates/gpui_windows/src/platform.rs` 791〜797 行目）。そのスレッドで COM を STA に初期化できず、Microsoft Learn の `ShellExecuteW` の勧めに外れる
   - ランタイムが初期化しないネイティブのスレッドを `CreateThread` と `UnmanagedCallersOnly` で作り、その上で `CoInitializeEx(COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE)` を呼ぶ。.NET のスレッドは走り出す時に MTA に初期化されて、この呼び出しが `RPC_E_CHANGED_MODE` で失敗するので、印を付けるにはこの形しかない。`COINIT_DISABLE_OLE1DDE` は OLE1 の DDE サーバーとの互換だけに効き、URI を開く流れには関わらない。逆 P/Invoke でランタイムにつなぐ経路とその検証が増える。`SetApartmentState(ApartmentState.STA)` の .NET のスレッドにした（.NET の `Process` と同じ形。設計の PR #1071 の問い 13、https://github.com/YUKIKEDA/XylemUI/issues/1064#issuecomment-7438784395）
   - STA のスレッドを 1 つ持ち続けて使い回す。呼ばない間もスレッドとそのスタックを持ち、作るたびに UI スレッドが払うのは中央値 0.223 ms だった
+
+## ファイルを開く口と選んで示す口（行 PL3）
+
+Decision（問い 1〜10 は行 PL3 の Grill の 1 巡目でオーナーが決定、Issue #1093 の Grill の記録 https://github.com/YUKIKEDA/XylemUI/issues/1093#issuecomment-7454487130 。問い 11〜25 は設計の PR #1098 の 2 巡目で、2026-12-06 にオーナーがすべて推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/issues/1093#issuecomment-7455055120 。設計書 §6.0「ファイルを開く口と選んで示す口」・§2.13）:
+  行 PL2 の `IUriLauncher` に `Task<bool> LaunchFileAsync(string path)`（ファイルとフォルダを OS の既定のアプリで開く）と `Task<bool> RevealPathAsync(string path)`（親のフォルダを開いてその項目を選ぶ）を足し、名前を `ILauncher` と鍵 `Launcher.Current` に改める（問い 1・3）。パスは `string` の完全修飾のパスで、`Path.IsPathFullyQualified` が `false` なら OS に渡さずに `false` を返す（問い 2）。選ぶのは 1 つのパス（問い 4）。実行ファイルも拒まない（問い 5）。開く動詞は `NULL`（既定の動詞、問い 6）。
+  Windows は、呼ぶたびに `SetApartmentState(ApartmentState.STA)` の新しいスレッドで、`ShellExecuteExW` か `SHParseDisplayName`・`SHOpenFolderAndSelectItems`・`ILFree` を呼ぶ（問い 7）。選ぶ呼び出しが失敗し、パスがある時は、親のフォルダを開くだけにする（問い 8）。macOS は `NSWorkspace` の `openURL:configuration:completionHandler:` と `selectFile:inFileViewerRootedAtPath:`、Linux は `xdg-open` と、v0.5 からポータルの `OpenFile` と `OpenDirectory`（問い 9）。テストはオーナーの画面に窓を出さず、本物の `SHOpenFolderAndSelectItems` は実装の PR で 1 回だけ手で確かめる（問い 10）。
+  設計の PR #1098 の 2 巡目: 関連付けの無いファイルは OS に任せ、戻り値は実装の PR の手での確かめで読む（問い 11）。どちらも `Task<bool>` で、失敗は投げずに `false`、投げるのは `null` と UI スレッドの外から呼んだ時だけ（問い 12）。Linux で選べない時はフォルダでも親を開く（問い 13）。`HeadlessLauncher` はメソッドごとの一覧 `LaunchedFiles`・`RevealedPaths` に記録し、3 つのメソッドで 1 つの `Result` を返す（問い 14・15・25）。拒む判定は Core の 1 つの関数（問い 16）で、パスがあるかは先に調べない（問い 17）。開く口は `SEE_MASK_FLAG_NO_UI` と `SW_SHOWNORMAL`（問い 18・19）、示す口は完全な PIDL を 1 つ作って `cidl` を 0 にし（問い 20）、ドライブの根で選べなければ `false`（問い 21）。macOS の示す口は .NET のスレッドプールで呼ぶ（問い 22）。テストの扱い手は `rundll32.exe kernel32.dll,GetCurrentProcessId`、継ぎ目は関数を受ける internal の多重定義（問い 23・24）。
+  設計の PR #1098 の 3 巡目（行 PL2 の節に残っていた「提案」。2026-12-06 にオーナーがすべて推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/issues/1093#issuecomment-7455148962 ）: `LaunchUriAsync` の動詞は `open` のまま（問い 27）。起動のスレッドは背景のスレッド（問い 28）。Linux の `xdg-open` には、Wayland で活性化のトークン（`XDG_ACTIVATION_TOKEN`）を渡す（問い 29）。根に置く `ILauncher` はホストと別の `PlatformLauncher`（問い 30）。`HeadlessApp.Launcher` が `HeadlessLauncher` を持って根に置く（問い 31）。
+
+Reason:
+  比べた 4 つ（Avalonia 12.1.4、GPUI（zed v1.25.3）、Flutter 3.47.8 と url_launcher 6.3.3、WinUI）は、どれも URI とファイルを 1 つの口に並べる。GPUI は `reveal_path(&Path)` と `open_with_system(&Path)` で文字列のパスを受け、示すのは 1 つのパスで、選べなければ親のフォルダを開く（`crates/gpui_windows/src/platform.rs` 1490〜1529 行目）。ShellExecute は、パスの無い名前を今のディレクトリから探し、URI の文字列も開くので、完全修飾のパスに絞る。
+  設計の前のスパイク（Issue #1093、`docs/benchmarks/pl3-design.md`）で、UI スレッドの上の呼び出しは 開く口（`ShellExecuteExW`）が 2 回目からでも中央値 48.1 ms、示す口（`SHOpenFolderAndSelectItems`）が新しい窓を開く 2 回目からで中央値 378.0 ms、UI スレッドを止めた。スレッドを作る形で UI スレッドが止まるのは、2 回目からの中央値で 0.341 ms（開く口）と 0.663 ms（示す口）だった。
+
+Rejected:
+  - `IUriLauncher` の名前のまま、メソッドを足す（問い 1 の (b)）。URI でない物を開くのに、型の名前が「URI」になる
+  - 別の公開のインターフェース（`IFileLauncher`）と別の鍵を足す（問い 1 の (c)）。比べた 4 つのどれも、OS の同じ仕組み（Windows では ShellExecute）を 2 つの口に分けず、窓が根で置く鍵が 2 つになる
+  - `FileSystemInfo`（`FileInfo` と `DirectoryInfo`）で受ける（問い 2 の (b)、Avalonia の拡張メソッドの形、`src/Avalonia.Base/Platform/Storage/ILauncher.cs` 43〜68 行目）。呼ぶたびにオブジェクトを割り当て、Avalonia の拡張は `false` にする前に `Exists` で OS に問い合わせる
+  - `file:` の `Uri` で受ける（問い 2 の (c)、url_launcher の形）。行 PL2 の問い 4 で `LaunchUriAsync` は `file:` を拒むと決めたので、同じ型で別のメソッドにすると、どちらで開くかを型が区別しない
+  - 保存場所の型を新しく作る（問い 2 の (d)、Avalonia の `IStorageItem`、WinUI の `IStorageFile`）。行 D6 のファイルダイアログが返す型と一緒に決める物で、この行で先に決めると、行 D6 の選択肢を狭める
+  - ファイルとフォルダを `LaunchFileAsync` と `LaunchFolderAsync` に分ける（問い 3 の (b)、WinUI の形）。呼ぶ前にどちらかを OS に問い合わせる処理が要り、GPUI と Avalonia は分けない
+  - 名前を `LaunchPathAsync` にする（問い 3 の (c)）。比べた 4 つのどれにも無い名前になる
+  - 選んで示すパスの一覧を受ける（問い 4 の (b)、WinUI の `FolderLauncherOptions.ItemsToSelect`、`SHOpenFolderAndSelectItems` の `apidl`、macOS の `activateFileViewerSelecting(_:)`）。`SHOpenFolderAndSelectItems` と WinUI は 1 つのフォルダの中の項目だけを選び、macOS は複数の窓を開くことがあり（Apple の文書、「opens one or more windows」）、ポータルの `OpenDirectory` は 1 つずつしか示せない。別のフォルダの項目が混ざった時の決まりが OS ごとに違う
+  - `AssocIsDangerous` が TRUE を返す種類を、OS に渡さずに `false` にする（問い 5 の (b)、WinUI の `LaunchFileAsync` の形）。Avalonia、GPUI、url_launcher は拒まず、エクスプローラのダブルクリックで開ける物を開けなくなる。ファイルの一覧を持つアプリ（zed の「既定のアプリで開く」、`crates/project_panel/src/project_panel.rs` 4162〜4166 行目）が、利用者の意図した操作をできない。危険な種類には、ShellExecuteEx のゾーンの確認が残る
+  - 既定は拒まず、拒むかをアプリが選ぶ引数を足す（問い 5 の (c)）。比べた 4 つのどれにも無い引数になる
+  - 動詞を `open` にする（問い 6 の (b)、GPUI と url_launcher_windows の形）。`open` と既定の動詞が違う種類では、ダブルクリックと違う操作になる
+  - UI スレッドで同期に呼ぶ（問い 7 の (b)、Avalonia の形）。設計の前のスパイクで、開く口は 2 回目からでも中央値 48.1 ms、示す口は新しい窓を開く呼び出しで中央値 378.0 ms 止めた（`docs/benchmarks/pl3-design.md`）
+  - 示す口だけ UI スレッドで呼ぶ（問い 7 の (c)、WinUI の `LaunchFolderPathAsync` は ASTA の UI スレッドから呼ぶ決まり）。`SHOpenFolderAndSelectItems` は、UI スレッドで新しい窓を開く呼び出しが 313.2〜758.8 ms 止めた
+  - 関連付けの無いファイルを、先に `AssocQueryStringW` で調べて `OpenWith.exe` なら `false` にし、OS に渡さない（設計の PR #1098 の問い 11）。行 PL2 の問い 12 で退けた、URI のスキームを先に調べる形と同じで、Windows が「このファイルを開く方法を選んでください」の窓で扱うアプリを選ぶ道を消す。Avalonia 12.1.4 の `BclLauncher.LaunchFileAsync` も調べずに渡す（`src/Avalonia.Base/Platform/Storage/FileIO/BclLauncher.cs` 22〜36 行目）
+  - 何も返さない（設計の PR #1098 の問い 12 の (b)、GPUI の `reveal_path`・`open_with_system`、zed v1.25.3 の `crates/gpui/src/platform.rs` 454・455 行目）。アプリが失敗を利用者に知らせられず、macOS の `BOOL` と Windows の `HRESULT` を捨て、同じ `ILauncher` の `LaunchUriAsync` と決まりが違う
+  - OS の失敗を例外にする（設計の PR #1098 の問い 12 の (c)、url_launcher_windows 3.1.7 の `windows/url_launcher_plugin.cpp` 126〜139 行目）。呼ぶたびに `try` が要り、行 PL2 の問い 2 で URI について同じ形を退けたので、1 つのインターフェースに 2 つの決まりが混ざる
+  - Linux で選べない時、フォルダならそのフォルダ自身を開く（設計の PR #1098 の問い 13 の (b)、GPUI の `crates/gpui_linux/src/linux/platform.rs` 1204〜1208 行目）。ポータルの代わりの形と違い、選べない時だけ示したフォルダの中が見えて、ほかの OS と見え方がそろわない
+  - ヘッドレスで、3 つのメソッドの呼び出しを 1 つの一覧に呼んだ順に記録する（設計の PR #1098 の問い 14 の (b)）。行 PL2 の `Launched` の形を変えるか同じ URI を 2 か所に記録することになり、今のテストでメソッドをまたいだ順を要る物は無い
+  - ヘッドレスで、ファイルの 2 つのメソッドを記録しない（設計の PR #1098 の問い 14 の (c)、Avalonia の `NoopLauncher`、GPUI の `unimplemented!()`）。層 5 のテストが、アプリが正しいパスで呼んだことを確かめられない
+  - ヘッドレスの返す値をメソッドごとに分ける（設計の PR #1098 の問い 15 の (b)）。欄が 3 つになり、今の部品とテストで、メソッドごとに違う値を要る物は無い
+  - パスを拒む判定を起動の口の実装ごとに書く（設計の PR #1098 の問い 16 の (b)、Avalonia の `BclLauncher.CanOpenFileOrDirectory`、`BclLauncher.cs` 38 行目）か、ヘッドレスでは拒まない（同 (c)）。本物のホストとヘッドレスで拒むパスがずれても、テストが見つけられない
+  - パスがあるかを先に `File.Exists`・`Directory.Exists` で調べる（設計の PR #1098 の問い 17 の (b)、Avalonia の `ILauncher.cs` 43〜68 行目）。OS は無いパスを窓を出さずに断り（スパイクで `0x80070002`、11.9 ms）、調べた後に消えるファイルでは OS の答えの道が残る
+  - 開く口に `SEE_MASK_FLAG_NO_UI` を付けず、Windows に誤りの窓を出させる（設計の PR #1098 の問い 18 の (b)）。問い 12 の `false` と、アプリの知らせが二重になりうる。.NET の `Process` の既定（Avalonia）は付ける
+  - `nShow` を `SW_SHOWDEFAULT` にする（設計の PR #1098 の問い 19 の (b)、GPUI の `crates/gpui_windows/src/platform.rs` 1477 行目）。アプリを起こしたプログラムの `STARTUPINFO` に、開いた先の見え方が引きずられる
+  - 親のフォルダと項目を別々に PIDL にして渡す（設計の PR #1098 の問い 20 の (b)、GPUI の `platform.rs` 1490〜1529 行目）。解析と放す PIDL が 2 つになり、親の無いパスで呼べない。複数の項目は問い 4 で退けた
+  - ドライブの根で選べない時に、根そのものを開く（設計の PR #1098 の問い 21 の (b)）。根だけ「中」を見せ、比べた中にこの形は無い。GPUI は何も開かない
+  - macOS の示す口を、呼ぶたびに新しいスレッドで呼ぶ（設計の PR #1098 の問い 22 の (a)）か、UI スレッドで呼ぶ（同 (c)）。新しいスレッドを作る理由（COM の STA）は macOS に無く、UI スレッドは Finder の窓を開く間止まる
+  - テストの扱い手を、受け取ったパスを書くテストの実行ファイルにする（設計の PR #1098 の問い 23 の (b)）か、本物の `ShellExecuteExW` を呼ばない（同 (c)）。前者は作って置く物が増え、後者は TerraFX の呼び出しの書き方の誤りを見つけられない
+  - テストの継ぎ目を、OS の呼び出しをまとめた internal のインターフェースにする（設計の PR #1098 の問い 24 の (b)、url_launcher_windows の `windows/system_apis.h` 9〜35 行目）。行 PL2 の `Start` の関数の形と 2 つの形が並ぶ
+  - ヘッドレスの一覧の名前を `LaunchedFiles` と `Revealed` にする（設計の PR #1098 の問い 25 の (a)）。`Revealed` にメソッドの名詞（Path）が無く、テストを書く人がメソッドから欄を探しにくい
+  - `LaunchUriAsync` の動詞を `NULL` にする（設計の PR #1098 の 3 巡目の問い 27 の (b)。決定は (a)（3 巡目の問い 27。コメント https://github.com/YUKIKEDA/XylemUI/issues/1093#issuecomment-7455148962 ）、Avalonia の `BclLauncher.cs` 62〜72 行目）。URI を ShellExecute に直に渡す GPUI（`crates/gpui_windows/src/platform.rs` 1468〜1488 行目）と url_launcher_windows は `open` で、ファイルで `NULL` にした理由（種類ごとの既定の動詞）は URI に当たらない
+  - 起動のスレッドを前のスレッドにする（設計の PR #1098 の 3 巡目の問い 28 の (b)。決定は (a)（3 巡目の問い 28。コメント https://github.com/YUKIKEDA/XylemUI/issues/1093#issuecomment-7455148962 ））。OS の呼び出しが長く止まると、アプリの終わりがそれだけ遅れ、終わる前に積んだ結果は走らない（§2.12）
+  - Linux の `xdg-open` に活性化のトークンを渡さない（設計の PR #1098 の 3 巡目の問い 29 の (b)。決定は (a)（3 巡目の問い 29。コメント https://github.com/YUKIKEDA/XylemUI/issues/1093#issuecomment-7455148962 ）、Avalonia の `BclLauncher.cs` 44〜58 行目）。コンポジタによっては開いた窓が前に出ない。GPUI は渡す（`crates/gpui_linux/src/linux/platform.rs` 1128〜1137 行目）
+  - ホストが `ILauncher` も実装し、ホストそのものを根に置く（設計の PR #1098 の 3 巡目の問い 30 の (b)。決定は (a)（3 巡目の問い 30。コメント https://github.com/YUKIKEDA/XylemUI/issues/1093#issuecomment-7455148962 ））。アプリが `IDisposable` に変えてホストを捨てられ、GPUI と Avalonia も起動の口をホストと分ける
+  - `HeadlessApp` に起動の口を持たせず、テストが `Provide` で置く（設計の PR #1098 の 3 巡目の問い 31 の (b)。決定は (a)（3 巡目の問い 31。コメント https://github.com/YUKIKEDA/XylemUI/issues/1093#issuecomment-7455148962 ））。置き忘れたテストでは `Launcher.Current` の `Use` が投げ、GPUI と Avalonia のテストの場は何も置かずに起動の口が働く
+  - 選べなければ `false` を返し、何も開かない（問い 8 の (b)）。比べた中で、この形をとるものは無い。GPUI もポータルも、親のフォルダを開く
+  - macOS の開く口を `open` のプロセスにする（問い 9 の (b)、GPUI の `crates/gpui_macos/src/platform.rs` 1043〜1061 行目、Avalonia の `BclLauncher.cs` 60〜74 行目）。`Process` は禁じてあり、結果も「プロセスが起きた」ことしか分からない
+  - Linux の示す口を v0.4 では出さず（`false` を返し）、v0.5 から入れる（問い 9 の (c)）。GPUI もポータルも、選べない時は親のフォルダを開く形で、何もしない形はとらない
+  - テストで本物の `SHOpenFolderAndSelectItems` を呼び、`IShellWindows` で開いたエクスプローラの窓を探し、`IFolderView` で選んだ項目を確かめてから閉じる（問い 10 の (a)）。`./build.ps1` のテストのたびに、オーナーの画面にエクスプローラの窓が出る。オーナーは、テストでオーナーの画面に窓を出さないと決めている
 
 ---
 
