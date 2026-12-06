@@ -165,8 +165,9 @@ public sealed partial class Win32LauncherTests
 
     /// <summary>
     /// The forms of a fully qualified path that <c>ShellExecuteExW</c> takes for a file that exists (design §6.0,
-    /// "ファイルを開く口と選んで示す口", "パスの端の場合"): the plain path, <c>/</c> as the separator, a UNC path, a symbolic link,
-    /// and a path past MAX_PATH; the host passes each as it is, and the OS reads it.
+    /// "ファイルを開く口と選んで示す口", "パスの端の場合"): every form tried, the plain path, <c>/</c> as the separator, a UNC path, a
+    /// symbolic link, a path past MAX_PATH with and without <c>\\?\</c>, and the file's path after <c>\\?\</c> or
+    /// <c>\\.\</c>; the host passes each as it is, and the OS reads it.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -191,7 +192,7 @@ public sealed partial class Win32LauncherTests
     [InlineData(PathForm.Long, true)]
     [InlineData(PathForm.LongWithPrefix, true)]
     [InlineData(PathForm.Prefix, true)]
-    [InlineData(PathForm.Device, false)]
+    [InlineData(PathForm.Device, true)]
     public void OpenFile_PathForms(PathForm form, bool expected) =>
         ui.Invoke(() =>
         {
@@ -206,8 +207,10 @@ public sealed partial class Win32LauncherTests
     /// <summary>
     /// The forms of a fully qualified path that <c>SHParseDisplayName</c>, the first call of the reveal, parses (design §6.0,
     /// "ファイルを開く口と選んで示す口", "パスの端の場合" and question 8): a path it cannot parse gives false with nothing opened,
-    /// and one it parses goes on to <c>SHOpenFolderAndSelectItems</c>. The test parses alone and frees the ID list, so that no
-    /// window shows.
+    /// and one it parses goes on to <c>SHOpenFolderAndSelectItems</c>. The shell parses a path past MAX_PATH, a UNC path, a link, a
+    /// folder with or without a separator at the end, and a drive's root, and does not parse <c>/</c> as the separator nor a path
+    /// after <c>\\?\</c> or <c>\\.\</c>, which the reveal then refuses with false although the open takes them. The test parses
+    /// alone and frees the ID list, so that no window shows.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -223,12 +226,12 @@ public sealed partial class Win32LauncherTests
     /// <param name="expected">Whether the shell parses it.</param>
     [Theory]
     [InlineData(PathForm.Plain, true)]
-    [InlineData(PathForm.Slashes, true)]
+    [InlineData(PathForm.Slashes, false)]
     [InlineData(PathForm.Unc, true)]
     [InlineData(PathForm.SymbolicLink, true)]
     [InlineData(PathForm.Long, true)]
-    [InlineData(PathForm.LongWithPrefix, true)]
-    [InlineData(PathForm.Prefix, true)]
+    [InlineData(PathForm.LongWithPrefix, false)]
+    [InlineData(PathForm.Prefix, false)]
     [InlineData(PathForm.Device, false)]
     [InlineData(PathForm.Folder, true)]
     [InlineData(PathForm.FolderWithSeparator, true)]
