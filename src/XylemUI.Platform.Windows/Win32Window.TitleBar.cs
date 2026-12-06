@@ -135,18 +135,15 @@ public sealed unsafe partial class Win32Window
                 // Not DefWindowProc's: it would run the OS's old loop of a pressed button (GPUI's events.rs lines 1079 to 1090). A
                 // double click is a press, as GPUI's lines 118 to 120 take it.
                 PressOrReleaseButton(hwnd, message, lParam, PointerInputKind.Down);
-                result = 0;
                 return true;
             case WmNcLButtonUp or WmNcMButtonUp or WmNcRButtonUp when IsButton(wParam):
                 // A release over a button with no capture: the tree captures the mouse on a press, after which the release comes as
                 // the client area's.
                 PressOrReleaseButton(hwnd, message, lParam, PointerInputKind.Up);
-                result = 0;
                 return true;
             case WmNcRButtonUp when (nuint)wParam == HTCAPTION:
                 // DefWindowProc opens no menu over HTCAPTION in a window without a caption's top edge (spike #1010, "右クリック").
                 ShowSystemMenu(hwnd, ScreenPoint(lParam));
-                result = 0;
                 return true;
             case WmNcPointerDown or WmNcPointerUpdate or WmNcPointerUp:
                 return TouchOrPenOverButton(message, wParam, lParam, ref result);
@@ -380,7 +377,6 @@ public sealed unsafe partial class Win32Window
             _windowControlDelivery = false;
         }
 
-        result = 0;
         return true;
     }
 

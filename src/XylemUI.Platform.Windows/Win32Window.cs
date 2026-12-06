@@ -645,7 +645,9 @@ public sealed unsafe partial class Win32Window : IDisposable
         return DefWindowProcW(hwnd, message, wParam, lParam);
     }
 
-    // Returns whether the message was handled; a handled message returns result, 0 unless the handler sets another.
+    // Returns whether the message was handled; a handled message returns result, 0 unless the handler sets another. A handler that
+    // answers 0 does not set it: result comes in as 0, and only WM_GETOBJECT's handler sets it before, to 0 when it does not handle
+    // the message.
     private bool HandleMessage(HWND hwnd, uint message, WPARAM wParam, LPARAM lParam, ref LRESULT result)
     {
         if (MessageHook is { } hook && hook(this, message))
