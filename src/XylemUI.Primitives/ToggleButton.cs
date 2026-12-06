@@ -56,7 +56,9 @@ public static partial class Primitive
     {
         ArgumentNullException.ThrowIfNull(isOn);
         RequireScope(nameof(Switch));
-        return MakeToggle(content, isOn, onClick, Roles.Switch, Roles.CheckedSwitch);
+        Element toggle = MakeToggle(content, isOn, onClick, Roles.Switch, Roles.CheckedSwitch);
+        DescribeRole(toggle, static strings => strings.SwitchRoleDescription);
+        return toggle;
     }
 
     /// <summary>
@@ -155,6 +157,24 @@ public static partial class Primitive
 
     // A button whose click turns a value and then runs the app's click (Avalonia's order), with the checked pseudo-state and the
     // accessibility of the value.
+    // Writes the kind of part assistive technology reads for a node, in the window's language (design §13.1, "種類の名前"): a
+    // switch's "Toggle Switch", as WinUI's ToggleSwitchAutomationPeer names it, and a split button's "Split Button", UIA's control
+    // type of WinUI's split buttons.
+    private static void DescribeRole(Element part, Func<PrimitiveStrings, string> text)
+    {
+        IReadOnlySignal<PrimitiveStrings> strings = PrimitiveStrings.Use();
+        UiTree tree = part.Tree!;
+        NodeHandle node = part.Node;
+        _ = Effect.Create(() =>
+        {
+            string description = text(strings.Get());
+            if (tree.Nodes.IsAlive(node))
+            {
+                tree.SetAccessibilityRoleDescription(node, description);
+            }
+        });
+    }
+
     private static Element MakeToggle(Element content, Signal<bool> value, Action? onClick, AccessibilityInfo off, AccessibilityInfo on)
     {
         Element button = Box(content)

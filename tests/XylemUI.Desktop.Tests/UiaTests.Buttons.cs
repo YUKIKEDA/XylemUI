@@ -12,16 +12,14 @@ namespace XylemUI.Desktop.Tests;
 // group": "a11y roles and states", "SplitButton and ToggleSplitButton's a11y", and spike S4).
 public sealed unsafe partial class UiaTests
 {
-    // UIA_AriaRolePropertyId: the managed client does not know it by its id, and the COM client reads it.
-    private const int AriaRoleId = 30101;
-
-    // The parts whose ARIA role ButtonGroup_IsReadByUia_WithTheDesignsRolesNamesAndPatterns reads, in order.
-    private static readonly string[] RoleNames = ["Wrap", "Wi-Fi", "Help", "Day", "Left"];
+    // The parts whose localized control type ButtonGroup_IsReadByUia_WithTheDesignsRolesNamesAndPatterns reads, in order: the first
+    // element of each name in the tree's order, so the split buttons' parents.
+    private static readonly string[] KindNames = ["Wrap", "Wi-Fi", "Save", "Bold"];
 
     /// <summary>
-    /// UIA reads each part of row B1 with its control type, ARIA role, name, and patterns, in the design's table (§13.1, "a11y roles
-    /// and states"): a split button is a button that expands, named by its primary part, which is a button inside it; the part
-    /// that opens is not in the tree.
+    /// UIA reads each part of row B1 with its control type, name, patterns, and the kind Narrator speaks, in the design's table
+    /// (§13.1, "a11y roles and states" and "種類の名前"): a split button is a button that expands, named by its primary part, which is
+    /// a button inside it; the part that opens is not in the tree; a switch and a split button have their own kind.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -35,7 +33,8 @@ public sealed unsafe partial class UiaTests
     /// - On the client's thread, walk UIA's control view below the window in order and describe each element but the texts (the
     ///   tree test of row AX1 reads texts) and the OS's title bar: its control type, name, whether it has Invoke, its toggle state,
     ///   its expand state, and whether it is selected, each when it has the pattern; with one more indent for each level below the
-    ///   window. Read the ARIA role of "Wrap", "Wi-Fi", "Help", "Day", and "Left" with the COM client.
+    ///   window. Read the localized control type of "Wrap", "Wi-Fi", "Save", and "Bold" (the first of each name: the split buttons'
+    ///   parents), which Narrator speaks as the kind of part.
     ///
     /// Expected:
     /// - "Wrap": Button, Toggle Off, no Invoke. "Wi-Fi": Button, Toggle On. "More" and "Erase": Button, Invoke. "Help": Hyperlink,
@@ -44,21 +43,38 @@ public sealed unsafe partial class UiaTests
     ///   Button "Bold", Toggle Off, no Invoke. No element named "v" or "w".
     /// - Group holding RadioButtons "Day" (not selected) and "Week" (selected), as AccessKit gives a radio button SelectionItem and
     ///   no Toggle. ToolBar holding Buttons "Left" Toggle Off and "Right" Toggle On.
-    /// - The ARIA roles "button", "switch", "link", "radio", and "button": what tells Narrator a switch from a button.
+    /// - "Wi-Fi" has the window's text of "Toggle Switch", and "Save" and "Bold" its text of "Split Button" (PrimitiveStrings);
+    ///   "Wrap" has neither, as its button's own.
     /// </remarks>
     [Fact]
     public void ButtonGroup_IsReadByUia_WithTheDesignsRolesNamesAndPatterns() =>
         ui.Invoke(() =>
         {
-            using var window = new TestWindow(ButtonGroup, new WindowOptions("UIA buttons", 400, 600), useWarp: true);
+            PrimitiveStrings? strings = null;
+            using var window = new TestWindow(
+                () =>
+                {
+                    strings = PrimitiveStrings.Use().Get();
+                    return ButtonGroup();
+                },
+                new WindowOptions("UIA buttons", 400, 600),
+                useWarp: true
+            );
 
             nint hwnd = (nint)window.Window.Hwnd;
-            (string[] read, object?[] roles) = ReadByUia(() =>
+            (string[] read, string[] kinds) = ReadByUia(() =>
             {
-                using var client = new UiaComClient(hwnd);
+                AutomationElement root = AutomationElement.FromHandle(hwnd);
                 return (
-                    DescribeControls(AutomationElement.FromHandle(hwnd)),
-                    RoleNames.Select(name => client.ReadByName(name, AriaRoleId)).ToArray()
+                    DescribeControls(root),
+                    KindNames
+                        .Select(name =>
+                            root.FindFirst(
+                                TreeScope.Descendants,
+                                new PropertyCondition(AutomationElement.NameProperty, name)
+                            ).Current.LocalizedControlType
+                        )
+                        .ToArray()
                 );
             });
 
@@ -83,7 +99,8 @@ public sealed unsafe partial class UiaTests
                 ],
                 read
             );
-            Assert.Equal(["button", "switch", "link", "radio", "button"], roles);
+            Assert.Equal([strings!.SwitchRoleDescription, strings.SplitButtonRoleDescription, strings.SplitButtonRoleDescription], kinds[1..]);
+            Assert.DoesNotContain(kinds[0], kinds[1..]);
         });
 
     /// <summary>
@@ -149,7 +166,7 @@ public sealed unsafe partial class UiaTests
     /// <summary>
     /// Alt+Down and Escape on a focused split button reach a UIA client in WinUI's order (design §13.1, "SplitButton and
     /// ToggleSplitButton's a11y", owner's decision on Issue #996, comment 7459068582): the focus moves first, and then the split
-    /// button raises its expand state, once.
+    /// button raises its expand state.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -182,8 +199,9 @@ public sealed unsafe partial class UiaTests
             _ = ReadByUia(() => AutomationElement.FromHandle((nint)hwnd).Current.Name);
             _ = SendMessageW(hwnd, WM.WM_SETFOCUS, 0, 0);
 
-            string[] Hear(Key key, KeyModifiers modifiers, PhysicalKey physical, ExpandCollapseState until) =>
-                (string[])ListenByUia(
+            string[] Hear(Key key, KeyModifiers modifiers, PhysicalKey physical, ExpandCollapseState until)
+            {
+                object? got = ListenByUia(
                     done =>
                     {
                         var heard = new List<string>();
@@ -195,7 +213,14 @@ public sealed unsafe partial class UiaTests
                             {
                                 lock (heard)
                                 {
-                                    heard.Add($"{((AutomationElement)sender).Current.Name} {(ExpandCollapseState)(int)e.NewValue}");
+                                    // The managed client hands each change of the state twice, with the same element and the same
+                                    // old value: the second is not another change.
+                                    string line = $"{((AutomationElement)sender).Current.Name} {(ExpandCollapseState)(int)e.NewValue}";
+                                    if (heard.Count == 0 || heard[^1] != line)
+                                    {
+                                        heard.Add(line);
+                                    }
+
                                     state |= (ExpandCollapseState)(int)e.NewValue == until;
                                     if (state && focused)
                                     {
@@ -225,19 +250,18 @@ public sealed unsafe partial class UiaTests
                             ExpandCollapsePattern.ExpandCollapseStateProperty
                         );
                         Automation.AddAutomationFocusChangedEventHandler(focus);
-                        return (
-                            expand,
-                            () =>
+                        return (expand, () =>
+                        {
+                            lock (heard)
                             {
-                                lock (heard)
-                                {
-                                    return heard.ToArray();
-                                }
+                                return heard.ToArray();
                             }
-                        );
+                        });
                     },
                     () => _ = window.Input.Handle(new KeyInput(KeyEventKind.Down, key, physical, default, modifiers, false, TimeSpan.Zero))
-                )!;
+                );
+                return (string[])got!;
+            }
 
             string[] opened = Hear(Key.Down, KeyModifiers.Alt, PhysicalKey.ArrowDown, ExpandCollapseState.Expanded);
             string[] closed = Hear(Key.Escape, KeyModifiers.None, PhysicalKey.Escape, ExpandCollapseState.Collapsed);

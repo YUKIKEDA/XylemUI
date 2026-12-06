@@ -76,5 +76,9 @@
   "ratingUnsetLabel": "Rating Unset",
   "@ratingUnsetLabel": {"description": "What assistive technology reads for a rating with no value and no community's rating (design §13.1, \"評価\"; WinUI's RatingUnset)."},
   "ratingRoleDescription": "Rating Slider",
-  "@ratingRoleDescription": {"description": "The kind of part assistive technology reads for a rating, over the slider's own (design §13.1, \"評価\"; WinUI's RatingLocalizedControlType)."}
+  "@ratingRoleDescription": {"description": "The kind of part assistive technology reads for a rating, over the slider's own (design §13.1, \"評価\"; WinUI's RatingLocalizedControlType)."},
+  "switchRoleDescription": "Toggle Switch",
+  "@switchRoleDescription": {"description": "The kind of part assistive technology reads for a switch, over the button's own (design §13.1, \"種類の名前\"; WinUI's UIA_AP_TOGGLESWITCH)."},
+  "splitButtonRoleDescription": "Split Button",
+  "@splitButtonRoleDescription": {"description": "The kind of part assistive technology reads for a split button, over the button's own (design §13.1, \"種類の名前\"; UIA's SplitButton control type, which WinUI's split buttons return)."}
 }

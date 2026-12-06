@@ -263,6 +263,7 @@ public static partial class Primitive
         _ = opener.On(PointerEventKind.Click, EventPhase.Bubble, state.Click);
         tree.SetPartAccessibility(opener.Node, Roles.Excluded);
         tree.SetPartAccessibility(split.Node, Roles.Button);
+        DescribeRole(split, static strings => strings.SplitButtonRoleDescription);
         _ = split.LabelledBy(primary);
 
         // An access text in the primary part's content runs it, as Enter does (design §13.1, "Access keys").

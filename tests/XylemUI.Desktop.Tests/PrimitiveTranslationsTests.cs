@@ -79,6 +79,29 @@ public sealed class PrimitiveTranslationsTests
     }
 
     /// <summary>
+    /// An app that declares ja reads the kinds of part of a switch and a split button in the Japanese written by hand (design §13.1,
+    /// "種類の名前"; row LC4), as Narrator reads WinUI's.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - This test app, which declares ja; a headless app in ja.
+    ///
+    /// Steps:
+    /// - Read the switch's and the split button's role descriptions from the app's strings.
+    ///
+    /// Expected:
+    /// - トグル スイッチ; 分割ボタン.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ADeclaredLocale_ReadsTheButtonsKindsInItsTranslation()
+    {
+        PrimitiveStrings strings = await StringsOf(CldrLocales.Ja);
+
+        Assert.Equal(("トグル スイッチ", "分割ボタン"), (strings.SwitchRoleDescription, strings.SplitButtonRoleDescription));
+    }
+
+    /// <summary>
     /// A declared locale with a region finds its bundle by its likely script (design §4.11, "アセンブリをまたぐ辞書"): zh-HK and zh-MO
     /// the zh_Hant bundle, zh-TW its own, fr-CA its own over fr's.
     /// </summary>
@@ -173,7 +196,7 @@ public sealed class PrimitiveTranslationsTests
 
         IReadOnlyList<string> keys = PrimitiveStrings.UntranslatedFor(Locale.Parse("ps"));
 
-        Assert.Equal(39, expected.Length);
+        Assert.Equal(41, expected.Length);
         Assert.Equal(expected, keys);
     }
 
