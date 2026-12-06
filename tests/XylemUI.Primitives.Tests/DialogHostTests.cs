@@ -177,14 +177,11 @@ public sealed class DialogHostTests
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
         {
             root = Dialogs.Use();
-            return Show(
-                shown,
-                () =>
-                {
-                    part = Dialogs.Use();
-                    return Box();
-                }
-            );
+            return Show(shown, () =>
+            {
+                part = Dialogs.Use();
+                return Box();
+            });
         });
         var withCancel = new DialogRequest<int>("A", [new("Go", 1), new("Stop", 7, DialogButtonKind.Cancel)]);
         var withoutCancel = new DialogRequest<int>("B", [new("Yes", 1), new("No", 2, DialogButtonKind.Negative)]) { DismissValue = 9 };
@@ -280,16 +277,11 @@ public sealed class DialogHostTests
         var presenter = new MarkingPresenter();
         DialogHost? host = null;
         Element content = default;
-        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
-            DialogPresenter.Current.Provide(
-                presenter,
-                () =>
-                {
-                    host = Dialogs.Use();
-                    return Box();
-                }
-            )
-        );
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => DialogPresenter.Current.Provide(presenter, () =>
+            {
+                host = Dialogs.Use();
+                return Box();
+            }));
         _ = host!.ShowAsync(new DialogRequest<int>("T", [new("OK", 1)]) { Content = () => content = Box().Width(30).Height(30) });
         _ = app.PumpAndSettle();
 
@@ -324,7 +316,12 @@ public sealed class DialogHostTests
         });
 
         _ = Assert.Throws<InvalidOperationException>(() => Dialogs.Use());
-        Exception? other = await Task.Run(() => Record.Exception(() => { _ = host!.ConfirmAsync("t", "m"); }));
+        Exception? other = await Task.Run(() =>
+            Record.Exception(() =>
+            {
+                _ = host!.ConfirmAsync("t", "m");
+            })
+        );
 
         Assert.IsType<InvalidOperationException>(other);
     }

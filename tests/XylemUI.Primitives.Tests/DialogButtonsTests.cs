@@ -113,7 +113,14 @@ public sealed class DialogButtonsTests
         });
         foreach (DialogButton<int>[] buttons in broken)
         {
-            thrown.Add(Assert.ThrowsAny<ArgumentException>(() => { _ = host!.ShowAsync(new DialogRequest<int>("t", buttons)); }).GetType());
+            thrown.Add(
+                Assert
+                    .ThrowsAny<ArgumentException>(() =>
+                    {
+                        _ = host!.ShowAsync(new DialogRequest<int>("t", buttons));
+                    })
+                    .GetType()
+            );
         }
 
         _ = app.PumpAndSettle();
@@ -123,22 +130,23 @@ public sealed class DialogButtonsTests
     }
 
     /// <summary>
-    /// Enter presses the default button from the dialog's body; a focused button that takes Enter presses itself instead (A1);
+    /// Enter presses the default button from the dialog's body; a focused button that takes Enter, a push button or a repeat
+    /// button, presses itself instead (A1);
     /// a single-line field with no submit leaves Enter to the default button; a field of many lines takes it for a new line; and a
     /// default button that is not enabled takes no Enter.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A dialog of a focusable box, a single-line field, a field of many lines, and a row of OK (affirmative, default, enabled by
-    ///   a signal) and Cancel, in Windows' order; the presses are logged.
+    /// - A dialog of a focusable box, a single-line field, a field of many lines, a repeat button "More", and a row of OK
+    ///   (affirmative, default, enabled by a signal) and Cancel, in Windows' order; the presses and the repeats are logged.
     ///
     /// Steps:
-    /// - Focus each of the box, the single-line field, the field of many lines, the Cancel button, and the OK button, and press
-    ///   Enter each time; then disable OK, focus the box, and press Enter.
+    /// - Focus each of the box, the single-line field, the field of many lines, the Cancel button, the OK button, and the repeat
+    ///   button, and press Enter each time; then disable OK, focus the box, and press Enter.
     ///
     /// Expected:
     /// - The log: ok (box), ok (single line), nothing (many lines, whose text gained a line), cancel (Cancel focused), ok (OK
-    ///   focused), and nothing once OK is disabled.
+    ///   focused), more (the repeat button focused), and nothing once OK is disabled.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -151,30 +159,30 @@ public sealed class DialogButtonsTests
         Element box = default;
         Element one = default;
         Element lines = default;
+        Element more = default;
         var buttons = new Dictionary<string, Element>();
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
-            Dialog(
-                open,
-                () =>
-                    Column(
-                        box = Box().Width(40).Height(20).Focusable(),
-                        one = TextField(Signal.Create(string.Empty)).Width(100),
-                        lines = TextField(many, new TextFieldOptions { Multiline = true }).Width(100),
-                        DialogButtons<string>(
-                            [new("OK", "ok") { IsDefault = true, Enabled = enabled }, new("Cancel", "cancel", DialogButtonKind.Cancel)],
-                            log.Add,
-                            new DialogButtonsOptions
-                            {
-                                Order = DialogButtonOrder.Windows,
-                                Button = (look, press) => buttons[look.Label] = Button(look.Label, press),
-                            }
-                        )
+            Dialog(open, () =>
+                Column(
+                    box = Box().Width(40).Height(20).Focusable(),
+                    one = TextField(Signal.Create(string.Empty)).Width(100),
+                    lines = TextField(many, new TextFieldOptions { Multiline = true }).Width(100),
+                    more = RepeatButton("More", () => log.Add("more")),
+                    DialogButtons<string>(
+                        [new("OK", "ok") { IsDefault = true, Enabled = enabled }, new("Cancel", "cancel", DialogButtonKind.Cancel)],
+                        log.Add,
+                        new DialogButtonsOptions
+                        {
+                            Order = DialogButtonOrder.Windows,
+                            Button = (look, press) => buttons[look.Label] = Button(look.Label, press),
+                        }
                     )
+                )
             )
         );
         _ = app.PumpAndSettle();
         var steps = new List<string>();
-        foreach (Element target in new[] { box, one, lines, buttons["Cancel"], buttons["OK"] })
+        foreach (Element target in new[] { box, one, lines, buttons["Cancel"], buttons["OK"], more })
         {
             _ = app.Focus(target);
             _ = app.PumpAndSettle();
@@ -191,7 +199,7 @@ public sealed class DialogButtonsTests
         _ = app.PumpAndSettle();
         steps.Add(string.Join(',', log));
 
-        Assert.Equal(["ok", "ok", string.Empty, "cancel", "ok", string.Empty], steps);
+        Assert.Equal(["ok", "ok", string.Empty, "cancel", "ok", "more", string.Empty], steps);
         Assert.Equal("\n", many.Get().Replace("\r", string.Empty, StringComparison.Ordinal));
     }
 
@@ -282,16 +290,16 @@ public sealed class DialogButtonsTests
         Element Row(params DialogButton<int>[] buttons) => DialogButtons(buttons, _ => { }, options);
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
             Column(
-                Dialog(open[0], () => Column(body1 = Box().Width(10).Height(10).Focusable(), Row(new("OK", 0), new("Cancel", 1, DialogButtonKind.Cancel)))),
+                Dialog(open[0], () =>
+                    Column(body1 = Box().Width(10).Height(10).Focusable(), Row(new("OK", 0), new("Cancel", 1, DialogButtonKind.Cancel)))
+                ),
                 Dialog(open[1], () => Row(new("OK", 0) { IsDefault = true }, new("Cancel", 1, DialogButtonKind.Cancel))),
                 Dialog(open[2], () => Row(new("Cancel", 1, DialogButtonKind.Cancel), new("No", 0, DialogButtonKind.Negative))),
-                Dialog(
-                    open[3],
-                    () =>
-                        Column(
-                            body4 = Box().Width(10).Height(10).Focusable(),
-                            Row(new("Remove", 0) { IsDestructive = true }, new("Cancel", 1, DialogButtonKind.Cancel))
-                        )
+                Dialog(open[3], () =>
+                    Column(
+                        body4 = Box().Width(10).Height(10).Focusable(),
+                        Row(new("Remove", 0) { IsDestructive = true }, new("Cancel", 1, DialogButtonKind.Cancel))
+                    )
                 ),
                 Dialog(open[4], () => Row(new("Remove", 0) { IsDestructive = true }, new("Keep", 1, DialogButtonKind.Negative))),
                 Dialog(open[5], () => Row(new("Remove", 0) { IsDestructive = true, IsDefault = true }, new("Keep", 1)))
@@ -317,7 +325,7 @@ public sealed class DialogButtonsTests
     /// <summary>
     /// A dialog is a modal dialog to assistive technology, or an alert dialog by its kind, named by its title and described by its
     /// description; with no title its name is the primitives' "Dialog" or "Alert"; the row has no role and its buttons are buttons.
-    /// A title outside a dialog is a plain box.
+    /// A title outside a dialog marks nothing.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -330,7 +338,7 @@ public sealed class DialogButtonsTests
     /// Expected:
     /// - (1) Dialog, Modal, named "Save changes?", described "Your edits will be lost.", labelled by the title and described by the
     ///   description; (2) Dialog named "Dialog"; (3) AlertDialog named "Alert". The row's box has no role; its button is a Button.
-    ///   The title outside is a plain box, not in the accessibility tree.
+    ///   The title outside is its text, returned as it was, with no relation.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -341,18 +349,17 @@ public sealed class DialogButtonsTests
         Element description = default;
         Element row = default;
         Element outside = default;
+        Element outsideText = default;
         Element Ok() => DialogButtons<int>([new("OK", 0)], _ => { });
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
             Column(
-                outside = DialogTitle(Elements.Text("Outside")),
-                Dialog(
-                    open[0],
-                    () =>
-                        Column(
-                            title = DialogTitle(Elements.Text("Save changes?")),
-                            description = DialogDescription(Elements.Text("Your edits will be lost.")),
-                            row = Ok()
-                        )
+                outside = DialogTitle(outsideText = Elements.Text("Outside")),
+                Dialog(open[0], () =>
+                    Column(
+                        title = DialogTitle(Elements.Text("Save changes?")),
+                        description = DialogDescription(Elements.Text("Your edits will be lost.")),
+                        row = Ok()
+                    )
                 ),
                 Dialog(open[1], Ok),
                 Dialog(open[2], Ok, new DialogOptions { Kind = DialogKind.Alert })
@@ -386,7 +393,8 @@ public sealed class DialogButtonsTests
         Assert.Equal(("Dialog", SemanticsStates.Modal), (read[1].Name, read[1].States & SemanticsStates.Modal));
         Assert.Equal((SemanticsRole.AlertDialog, "Alert"), (read[2].Role, read[2].Name));
         Assert.Equal((false, 1), (rowRead, buttons));
-        Assert.IsType<InvalidOperationException>(Record.Exception(() => app.AccessibilityOf(outside)));
+        Assert.Equal(outsideText, outside);
+        Assert.Empty(app.AccessibilityOf(outside).LabelledBy);
     }
 
     /// <summary>
@@ -395,12 +403,13 @@ public sealed class DialogButtonsTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A custom title bar: an 800 × 32 box marked <see cref="WindowControlArea.Drag"/> that holds a 40 × 32 box marked
+    /// - A window whose title bar is the app's (<see cref="TitleBarKind.Custom"/>): an 800 × 32 box marked <see cref="WindowControlArea.Drag"/> that holds a 40 × 32 box marked
     ///   <see cref="WindowControlArea.Close"/> at the right; an open dialog with a margin of 24 whose content is a 200 × 100 box with
     ///   no handler, and a row.
     ///
     /// Steps:
-    /// - Ask the window's control at (100, 10), (780, 10), the surface's center, and (100, 300) on the backdrop.
+    /// - Ask the window's control at (100, 10), (780, 10), the surface's center, and (100, 300) on the backdrop, as the OS's hit test
+    ///   would.
     ///
     /// Expected:
     /// - Drag, Close, the client area (null), and the client area (null: the window's tree under it has no mark).
@@ -411,28 +420,30 @@ public sealed class DialogButtonsTests
     {
         var open = Signal.Create(true);
         Element surface = default;
-        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
-            Column(
-                Row(Box().Width(760).Height(32), Box().Width(40).Height(32).WindowControlArea(WindowControlArea.Close))
-                    .Width(800)
-                    .Height(32)
-                    .WindowControlArea(WindowControlArea.Drag),
-                Dialog(
-                    open,
-                    () => Column(surface = Box().Width(200).Height(100), DialogButtons<int>([new("OK", 0)], _ => { })),
-                    new DialogOptions { Margin = 24 }
-                )
-            )
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Column(
+                    Row(Box().Width(760).Height(32), Box().Width(40).Height(32).WindowControlArea(WindowControlArea.Close))
+                        .Width(800)
+                        .Height(32)
+                        .WindowControlArea(WindowControlArea.Drag),
+                    Dialog(
+                        open,
+                        () => Column(surface = Box().Width(200).Height(100), DialogButtons<int>([new("OK", 0)], _ => { })),
+                        new DialogOptions { Margin = 24 }
+                    )
+                ),
+            new HeadlessOptions { TitleBar = TitleBarKind.Custom }
         );
         _ = app.PumpAndSettle();
         (int X, int Y) center = app.CenterOf(surface);
 
         WindowControlArea?[] areas =
         [
-            app.Input.HitTestWindowControl(100, 10),
-            app.Input.HitTestWindowControl(780, 10),
-            app.Input.HitTestWindowControl(center.X, center.Y),
-            app.Input.HitTestWindowControl(100, 300),
+            app.WindowControlAt(100, 10),
+            app.WindowControlAt(780, 10),
+            app.WindowControlAt(center.X, center.Y),
+            app.WindowControlAt(100, 300),
         ];
 
         Assert.Equal([WindowControlArea.Drag, WindowControlArea.Close, null, null], areas);

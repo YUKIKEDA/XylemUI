@@ -110,7 +110,14 @@ public static partial class Primitive
     /// <param name="dialog">The dialog's options.</param>
     /// <param name="ofWindow">Whether the anchor is the window's root (<see cref="PopupOptions.OfWindow"/>).</param>
     /// <returns>The popup's block.</returns>
-    internal static PopupBlock OpenDialog(UiTree tree, NodeHandle anchor, Signal<bool> isOpen, Func<Element> content, DialogOptions dialog, bool ofWindow)
+    internal static PopupBlock OpenDialog(
+        UiTree tree,
+        NodeHandle anchor,
+        Signal<bool> isOpen,
+        Func<Element> content,
+        DialogOptions dialog,
+        bool ofWindow
+    )
     {
         // The strings of the window's locale, read where the dialog is declared (design §2.13).
         IReadOnlySignal<PrimitiveStrings> strings = PrimitiveStrings.Use();
@@ -128,7 +135,13 @@ public static partial class Primitive
     // The backdrop fills the popup, inside the margin, and centers the surface, which holds the content and is at most the room left.
     // The surface takes the pointer, so that a press on it is not a press on the backdrop, which the root's hit region is (design §7.3,
     // "Closing"). The surface is the dialog's root: its role, its relations, and its keys.
-    private static Element Backdrop(UiTree tree, Func<Element> content, DialogOptions dialog, IReadOnlySignal<PrimitiveStrings> strings, out DialogRoot made)
+    private static Element Backdrop(
+        UiTree tree,
+        Func<Element> content,
+        DialogOptions dialog,
+        IReadOnlySignal<PrimitiveStrings> strings,
+        out DialogRoot made
+    )
     {
         DialogTables tables = DialogTables.Of(tree);
         bool lowest = tables.OpenDialogs == 0;

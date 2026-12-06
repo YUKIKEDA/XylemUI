@@ -122,26 +122,24 @@ public sealed class DialogHost
             UiTree.Current = tree;
             try
             {
-                _ = Scope.Run(
-                    host._owner,
-                    () =>
-                        _scope = Scope.Create(
-                            () =>
-                            {
-                                // The owner's scope disposed, or this one when the dialog has gone: a task not ended yet ends as closed.
-                                Scope.OnCleanup(() => End(dismissed));
-                                PopupBlock block = Primitive.OpenDialog(
-                                    tree,
-                                    tree.Root,
-                                    _open,
-                                    Content,
-                                    new DialogOptions { Kind = request.Kind },
-                                    ofWindow: true
-                                );
-                                block.Closed = Gone;
-                            },
-                            "Dialog"
-                        )
+                _ = Scope.Run(host._owner, () =>
+                    _scope = Scope.Create(
+                        () =>
+                        {
+                            // The owner's scope disposed, or this one when the dialog has gone: a task not ended yet ends as closed.
+                            Scope.OnCleanup(() => End(dismissed));
+                            PopupBlock block = Primitive.OpenDialog(
+                                tree,
+                                tree.Root,
+                                _open,
+                                Content,
+                                new DialogOptions { Kind = request.Kind },
+                                ofWindow: true
+                            );
+                            block.Closed = Gone;
+                        },
+                        "Dialog"
+                    )
                 );
             }
             finally

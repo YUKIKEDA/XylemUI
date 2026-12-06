@@ -36,8 +36,6 @@ public sealed class PrimitiveStringsArbTests
         "keyboardKeyNumpadMultiply",
         "keyboardKeyNumpadDivide",
         "keyboardKeyNumpadDecimal",
-
-        // Row B7's dialogs (design §13.1, "The dialog and flyout group", "Wording").
         "okButtonLabel",
         "cancelButtonLabel",
         "dialogLabel",
@@ -56,9 +54,9 @@ public sealed class PrimitiveStringsArbTests
     ];
 
     /// <summary>
-    /// The template has the 39 keys of the design: the 32 that take Flutter's material messages, marked with
-    /// <c>"x-xylem-flutter": "material"</c>, and the 7 with WinUI's English, unmarked; each key has an <c>@key</c> with a
-    /// description, and no <c>@key</c> is without its key.
+    /// The template has the 39 keys of the design: the 32 that take Flutter's material messages (row B7's four dialog words
+    /// among them), marked with <c>"x-xylem-flutter": "material"</c>, and the 7 with WinUI's English, unmarked; each key has an
+    /// <c>@key</c> with a description, and no <c>@key</c> is without its key.
     /// </summary>
     /// <remarks>
     /// Preconditions:

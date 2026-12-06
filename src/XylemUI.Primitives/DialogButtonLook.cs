@@ -11,7 +11,13 @@ namespace XylemUI.Primitives;
 /// <param name="IsDestructive">Whether it destroys something.</param>
 /// <param name="Enabled">Whether it can be pressed; <see langword="null"/> for always. The row disables the element made for it
 /// while the signal is false.</param>
-public readonly record struct DialogButtonLook(string Label, DialogButtonKind Kind, bool IsDefault, bool IsDestructive, IReadOnlySignal<bool>? Enabled)
+public readonly record struct DialogButtonLook(
+    string Label,
+    DialogButtonKind Kind,
+    bool IsDefault,
+    bool IsDestructive,
+    IReadOnlySignal<bool>? Enabled
+)
 {
     /// <inheritdoc/>
     public override string ToString()

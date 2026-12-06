@@ -132,19 +132,13 @@ internal static class DialogCost
                     }
 
                     // The window's locale, as a window gives it at its root: the dialogs' strings come from it.
-                    _tree.AppendChild(
-                        root,
-                        Localization
-                            .Provide(
-                                Signal.Create(CldrLocales.En),
-                                () =>
-                                {
-                                    _host = Dialogs.Use();
-                                    return Column(Dialog(_open, Panel, options), Column(buttons));
-                                }
-                            )
-                            .Node
-                    );
+                    Element Window()
+                    {
+                        _host = Dialogs.Use();
+                        return Column(Dialog(_open, Panel, options), Column(buttons));
+                    }
+
+                    _tree.AppendChild(root, Localization.Provide(Signal.Create(CldrLocales.En), Window).Node);
                 });
             }
             finally
@@ -321,10 +315,7 @@ internal static class DialogCost
                     DialogTitle(Elements.Text("Remove the item?")),
                     DialogDescription(Elements.Text("It cannot be brought back.")),
                     DialogButtons<bool>(
-                        [
-                            new("Remove", true) { IsDefault = true, IsDestructive = true },
-                            new("Cancel", false, DialogButtonKind.Cancel),
-                        ],
+                        [new("Remove", true) { IsDefault = true, IsDestructive = true }, new("Cancel", false, DialogButtonKind.Cancel)],
                         _ => _open.Set(false)
                     )
                 )

@@ -14,41 +14,44 @@ public static partial class Primitive
     private static readonly ConditionalWeakTable<UiTree, DialogTables> DialogTablesOf = [];
 
     /// <summary>
-    /// Wraps the title of a dialog (design §13.1, "The dialog and flyout group", "Title and description"): the nearest dialog it is
-    /// made in is named by its text. Outside a dialog, it is only a box.
+    /// Marks the title of a dialog (design §13.1, "The dialog and flyout group", "Title and description"): the nearest dialog it is
+    /// made in is labelled by it, and named by its text. Outside a dialog, it marks nothing.
     /// </summary>
-    /// <param name="content">The title: a node of the current tree with no parent.</param>
-    /// <returns>A box that holds it.</returns>
-    /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
-    /// <exception cref="ArgumentException">The content is no node, is of another tree, or has a parent.</exception>
+    /// <param name="content">The title.</param>
+    /// <returns>The content.</returns>
+    /// <exception cref="InvalidOperationException">There is no current scope.</exception>
+    /// <exception cref="ArgumentException">The content is no node.</exception>
     public static Element DialogTitle(Element content)
     {
-        Element box = Box(content);
-        if (DialogRoot.Key.TryUse(out DialogRoot? root) && root is not null)
-        {
-            root.AddTitle(box.Node);
-        }
-
-        return box;
+        DialogRoot? root = NearestDialog(content);
+        root?.AddTitle(content.Node);
+        return content;
     }
 
     /// <summary>
-    /// Wraps the description of a dialog, its message, as <see cref="DialogTitle"/> wraps its title: the nearest dialog it is made in
-    /// is described by its text.
+    /// Marks the description of a dialog, its message, as <see cref="DialogTitle"/> marks its title: the nearest dialog it is made
+    /// in is described by it.
     /// </summary>
-    /// <param name="content">The description: a node of the current tree with no parent.</param>
-    /// <returns>A box that holds it.</returns>
-    /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
-    /// <exception cref="ArgumentException">The content is no node, is of another tree, or has a parent.</exception>
+    /// <param name="content">The description.</param>
+    /// <returns>The content.</returns>
+    /// <exception cref="InvalidOperationException">There is no current scope.</exception>
+    /// <exception cref="ArgumentException">The content is no node.</exception>
     public static Element DialogDescription(Element content)
     {
-        Element box = Box(content);
-        if (DialogRoot.Key.TryUse(out DialogRoot? root) && root is not null)
+        DialogRoot? root = NearestDialog(content);
+        root?.AddDescription(content.Node);
+        return content;
+    }
+
+    // The root of the dialog the title or the description is made in, if any.
+    private static DialogRoot? NearestDialog(Element content)
+    {
+        if (content.IsNone)
         {
-            root.AddDescription(box.Node);
+            throw new ArgumentException("The content is no node.", nameof(content));
         }
 
-        return box;
+        return DialogRoot.Key.TryUse(out DialogRoot? root) ? root : null;
     }
 
     /// <summary>
@@ -131,9 +134,11 @@ public static partial class Primitive
         : DialogButtonOrder.Windows;
 
     // Qt's WinLayout and KdeLayout, and its MacLayout and GnomeLayout, of the three kinds.
-    private static ReadOnlySpan<DialogButtonKind> LeadingAffirmative => [DialogButtonKind.Affirmative, DialogButtonKind.Negative, DialogButtonKind.Cancel];
+    private static ReadOnlySpan<DialogButtonKind> LeadingAffirmative =>
+        [DialogButtonKind.Affirmative, DialogButtonKind.Negative, DialogButtonKind.Cancel];
 
-    private static ReadOnlySpan<DialogButtonKind> TrailingAffirmative => [DialogButtonKind.Cancel, DialogButtonKind.Negative, DialogButtonKind.Affirmative];
+    private static ReadOnlySpan<DialogButtonKind> TrailingAffirmative =>
+        [DialogButtonKind.Cancel, DialogButtonKind.Negative, DialogButtonKind.Affirmative];
 
     /// <summary>
     /// Checks the rules of a dialog's buttons (design §13.1, "API", question 2 of PR #1067): one at least, one cancel and one default
