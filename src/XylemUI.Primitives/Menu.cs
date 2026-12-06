@@ -316,7 +316,8 @@ public static partial class Primitive
 
     private static bool IsMenu(PopupHandle popup) => ReferenceEquals(popup.Block.Owner, MenuMark);
 
-    // Closes the submenus open from a popup, but the one of the item given.
+    // Closes the submenus open from a popup, but the one of the item given; a popup of Transient stays (design §7.3, "Siblings and
+    // parent").
     private static void CloseSubmenus(UiTree tree, PopupHandle? popup, NodeHandle except)
     {
         if (popup is null)
@@ -327,7 +328,13 @@ public static partial class Primitive
         IReadOnlyList<PopupHandle> open = tree.Popups.Opened;
         for (int i = open.Count - 1; i >= 0; i--)
         {
-            if (i < open.Count && open[i] is { Closing: false } child && child.Parent == popup && child.Anchor != except)
+            if (
+                i < open.Count
+                && open[i] is { Closing: false } child
+                && child.Parent == popup
+                && child.Anchor != except
+                && !child.Options.IsTransientShow
+            )
             {
                 child.Block.Dismiss();
             }

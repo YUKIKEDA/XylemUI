@@ -75,9 +75,16 @@ internal static class InputCost
             report.Number($"key_handlers_per_key_depth_{depth}", keys.HandlersPerKey);
         }
 
-        using var tabs = new TabTree();
-        report.Number("us_per_tab_10101_nodes_p50", Median(21, tabs.Time));
-        report.Number("us_per_disabled_change_10101_nodes_p50", Median(21, tabs.TimeDisabled));
+        using (var tabs = new TabTree(transient: false))
+        {
+            report.Number("us_per_tab_10101_nodes_p50", Median(21, tabs.Time));
+            report.Number("us_per_disabled_change_10101_nodes_p50", Median(21, tabs.TimeDisabled));
+        }
+
+        using (var tabs = new TabTree(transient: true))
+        {
+            report.Number("us_per_tab_10101_nodes_transient_p50", Median(21, tabs.Time));
+        }
 
         using var keyScroll = new KeyScroll();
         report.Number("us_per_scroll_key_p50", Median(21, keyScroll.TimeScroll));
@@ -567,15 +574,18 @@ internal static class InputCost
     }
 
     // A window of 400 x 300 whose root holds 100 rows of 100 focusable leaves, 10,101 nodes: each Tab walks the tree once (design
-    // §7.1) and moves the focus to the next leaf, with its focus-out, focus-in, and states.
+    // §7.1) and moves the focus to the next leaf, with its focus-out, focus-in, and states. With transient, the root anchors an open
+    // popup of PopupShowMode.Transient of a box, whose content each walk goes through after the root's subtree (row PP1, design §7.3,
+    // "Entering from the keyboard"); the box takes no focus, so that the Tabs, which wrap round the leaves, do not stay in the popup.
     private sealed class TabTree : IDisposable
     {
         private const int Tabs = 1_000;
         private readonly GlyphAtlas _atlas = new(new NoGlyphs());
         private readonly WindowInput _input;
         private readonly UiTree _tree;
+        private readonly ScopeHandle _scope;
 
-        public TabTree()
+        public TabTree(bool transient)
         {
             _tree = new UiTree();
             NodeHandle root = _tree.CreateNode(new LayoutStyle());
@@ -595,6 +605,32 @@ internal static class InputCost
             frames.Resize(new Size(400, 300), 1);
             _input = new WindowInput(_tree, frames, new NoPlatform());
             _input.SetActive(true);
+            if (transient)
+            {
+                UiTree.Current = _tree;
+                try
+                {
+                    _scope = Scope.Create(() =>
+                        _ = PopupBlock.Create(
+                            _tree,
+                            root,
+                            Signal.Create(true),
+                            static () => Elements.Box().Width(10).Height(10),
+                            new PopupOptions { ShowMode = PopupShowMode.Transient }
+                        )
+                    );
+                }
+                finally
+                {
+                    UiTree.Current = null;
+                }
+
+                frames.RunFrame();
+                if (_tree.Popups.TransientCount != 1)
+                {
+                    throw new InvalidOperationException("The popup of Transient did not open.");
+                }
+            }
         }
 
         // The microseconds of one Tab. Tabs as many before, unmeasured.
@@ -632,7 +668,15 @@ internal static class InputCost
             return microseconds;
         }
 
-        public void Dispose() => _atlas.Dispose();
+        public void Dispose()
+        {
+            if (!_scope.IsNone)
+            {
+                Scope.Dispose(_scope);
+            }
+
+            _atlas.Dispose();
+        }
 
         private void Tab()
         {

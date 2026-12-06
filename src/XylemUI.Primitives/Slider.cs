@@ -674,7 +674,7 @@ public static partial class Primitive
         private PopupOptions TipOptions(float distance) =>
             new()
             {
-                IsTransient = true,
+                IsTooltip = true,
                 Placement = _slider.Vertical
                     ? new PopupPlacement(PopupAnchor.Left, PopupAnchor.Left, new Vector2(-distance, 0))
                     : new PopupPlacement(PopupAnchor.Top, PopupAnchor.Top, new Vector2(0, -distance)),
