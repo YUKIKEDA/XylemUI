@@ -8901,7 +8901,7 @@ public sealed record SliderStyle                // スライダー、範囲の�
 - **費用（1 巡目の 12 で決定）:** 候補の配列は開いた時に 1 回だけ作り、1 打では割り当てない（行 B8 のコマンドパレットと同じ規則、`docs/design-decisions.md`）。測ることは §7.3「ポップアップの 3 つの種類」の「測ること」の 4〜7 にある
 
 ```csharp
-// XylemUI.Primitives の Primitive に足す。名前と形はどれも提案（オーナーの確認待ち、行 PP1 の設計の PR の 2 巡目の問い 9〜11・13・14）
+// XylemUI.Primitives の Primitive に足す。名前と形はどれも提案（オーナーの確認待ち、行 PP1 の設計の PR の 2 巡目の問い 9〜11・13〜15）
 public static Element CandidateList<T>(this Element field, IReadOnlySignal<IReadOnlyList<T>> items, Func<T, Element> item,
     Action<T> onChoose, CandidateListOptions<T> options);
 
