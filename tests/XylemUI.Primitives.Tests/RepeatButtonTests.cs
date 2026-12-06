@@ -8,7 +8,7 @@ namespace XylemUI.Primitives.Tests;
 
 // The repeat button (row B1, design §13.1, "RepeatButton") in a headless window of 800 × 600, on the virtual clock: the delay and
 // the interval, from the options or the window's key repeat, the one run of a release before the first repeat, the pointer that
-// leaves, and the keys. Each button holds a box of 100 × 30 at the top left, so that (50, 15) is on it. Time moves with Pump, which
+// leaves and comes back, and the keys. Each button holds a box of 100 × 30 at the top left, so that (50, 15) is on it. Time moves with Pump, which
 // fires the timers that fall due.
 public sealed class RepeatButtonTests
 {
@@ -140,40 +140,267 @@ public sealed class RepeatButtonTests
     }
 
     /// <summary>
-    /// The button goes on repeating while the pointer is outside it and the button is held, and a release outside stops it with no
-    /// more run (Avalonia's RepeatButton).
+    /// The button stops repeating while the pointer that holds it is outside it, starts again the delay after the pointer comes back
+    /// with the button still down, and a release outside runs nothing more (design §13.1, "RepeatButton", WinUI's form, Issue #996).
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A repeat button whose run counts, with a delay of 300 ms and an interval of 100 ms.
     ///
     /// Steps:
-    /// - Press at (50, 15); move to (400, 300); pump 300 ms and 100 ms; release there; pump 1 s.
+    /// - Press at (50, 15); pump 300 ms; move to (400, 300); read the time until the next timer; pump 1 s; move back to (50, 15);
+    ///   pump 299 ms, 1 ms, and 100 ms; move to (400, 300); pump 1 s; release there; pump 1 s. Press again at (50, 15); pump
+    ///   300 ms; release.
     ///
     /// Expected:
-    /// - 2 runs, and 2 after the release.
+    /// - No timer waits while the pointer is outside, so the window does not wake for it.
+    /// - 1 run after the delay; still 1 after a second outside; 1 a moment before the delay after the return, 2 at it, 3 an interval
+    ///   later; still 3 after a second outside and after the release there; 4 at the next press's delay.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
-    public async Task RepeatButton_PointerOutside_GoesOnWhileHeld()
+    public async Task RepeatButton_PointerOutside_StopsAndComesBackAfterTheDelay()
     {
         int runs = 0;
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
             RepeatButton(Box().Width(100).Height(30), () => runs++, new RepeatButtonOptions { Delay = 300 * Ms, Interval = 100 * Ms })
         );
         _ = app.PumpAndSettle();
+        var seen = new List<int>();
 
         app.Pointer.Move(50, 15);
         app.Pointer.Down();
-        app.Pointer.Move(400, 300);
         app.Pump(300 * Ms);
-        app.Pump(100 * Ms);
-        int held = runs;
+        seen.Add(runs);
+        app.Pointer.Move(400, 300);
+        TimeSpan? next = app.Time.UntilNextTimer();
+        app.Pump(TimeSpan.FromSeconds(1));
+        seen.Add(runs);
+        app.Pointer.Move(50, 15);
+        foreach (int ms in new[] { 299, 1, 100 })
+        {
+            app.Pump(ms * Ms);
+            seen.Add(runs);
+        }
+
+        app.Pointer.Move(400, 300);
+        app.Pump(TimeSpan.FromSeconds(1));
+        seen.Add(runs);
         app.Pointer.Up();
         app.Pump(TimeSpan.FromSeconds(1));
+        seen.Add(runs);
+        app.Pointer.Move(50, 15);
+        app.Pointer.Down();
+        app.Pump(300 * Ms);
+        seen.Add(runs);
+        app.Pointer.Up();
 
-        Assert.Equal(2, held);
-        Assert.Equal(2, runs);
+        Assert.Null(next);
+        Assert.Equal([1, 1, 1, 2, 3, 3, 3, 4], seen);
+    }
+
+    /// <summary>
+    /// The pointer is outside past any of the button's four sides: past each one the repeats stop, and back over the button they
+    /// start again after the delay.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A repeat button whose run counts, with a delay of 300 ms and an interval of 100 ms, in a box with a padding of 100: the
+    ///   button spans (100, 100) to (200, 130).
+    ///
+    /// Steps:
+    /// - Press at (150, 115); pump 300 ms. For (50, 115) on the left, (250, 115) on the right, (150, 50) above, and (150, 180)
+    ///   below: move there; pump 1 s; move back to (150, 115); pump 300 ms. Release.
+    ///
+    /// Expected:
+    /// - 1 run after the delay; for each side, no run while outside and one more 300 ms after the return.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RepeatButton_PointerPastEachSide_Stops()
+    {
+        int runs = 0;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Box(
+                    RepeatButton(Box().Width(100).Height(30), () => runs++, new RepeatButtonOptions { Delay = 300 * Ms, Interval = 100 * Ms })
+                        .Width(100)
+                        .Height(30)
+                )
+                .Padding(100)
+        );
+        _ = app.PumpAndSettle();
+        var seen = new List<int>();
+
+        app.Pointer.Move(150, 115);
+        app.Pointer.Down();
+        app.Pump(300 * Ms);
+        seen.Add(runs);
+        foreach ((int x, int y) in new[] { (50, 115), (250, 115), (150, 50), (150, 180) })
+        {
+            app.Pointer.Move(x, y);
+            app.Pump(TimeSpan.FromSeconds(1));
+            seen.Add(runs);
+            app.Pointer.Move(150, 115);
+            app.Pump(300 * Ms);
+            seen.Add(runs);
+        }
+
+        app.Pointer.Up();
+
+        Assert.Equal([1, 1, 2, 2, 3, 3, 4, 4, 5], seen);
+    }
+
+    /// <summary>
+    /// The pointer's moves over the held button, and outside it, allocate nothing: the button tests the box with no allocation, and
+    /// only a return over it makes a timer, as a press does.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A repeat button with a delay of 300 ms and an interval of 100 ms, held by the left button at (50, 15) for 300 ms; warmed
+    ///   up with the iterations.
+    ///
+    /// Steps:
+    /// - 1,000 iterations in the windows of <c>PerformanceAssert.DoesNotAllocate</c>: move to (40 + i % 20, 15) and pump 16 ms.
+    /// - Move to (400, 300); 1,000 iterations: move to (400 + i % 20, 300) and pump 16 ms.
+    ///
+    /// Expected:
+    /// - No allocation in either.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RepeatButton_MovesWhileHeld_AllocateNothing()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            RepeatButton(Box().Width(100).Height(30), static () => { }, new RepeatButtonOptions { Delay = 300 * Ms, Interval = 100 * Ms })
+        );
+        _ = app.PumpAndSettle();
+        app.Pointer.Move(50, 15);
+        app.Pointer.Down();
+        app.Pump(300 * Ms);
+
+        void Over(int i)
+        {
+            app.Pointer.Move(40 + (i % 20), 15);
+            app.Pump(16 * Ms);
+        }
+
+        void Outside(int i)
+        {
+            app.Pointer.Move(400 + (i % 20), 300);
+            app.Pump(16 * Ms);
+        }
+
+        for (int i = 0; i < 1_000; i++)
+        {
+            Over(i);
+        }
+
+        _ = PerformanceAssert.DoesNotAllocate(1_000, Over);
+        app.Pointer.Move(400, 300);
+        for (int i = 0; i < 1_000; i++)
+        {
+            Outside(i);
+        }
+
+        _ = PerformanceAssert.DoesNotAllocate(1_000, Outside);
+        app.Pointer.Up();
+    }
+
+    /// <summary>
+    /// A pointer that leaves before the first repeat and comes back waits a whole delay from its return, not the rest of the first
+    /// one; a release over the button after that wait and its repeat runs nothing more, and a release over it before any repeat runs
+    /// it once.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A repeat button whose run counts, with a delay of 300 ms and an interval of 100 ms.
+    ///
+    /// Steps:
+    /// - Press at (50, 15); pump 200 ms; move to (400, 300); pump 200 ms; move back; pump 299 ms and 1 ms; release; pump 1 s.
+    /// - Press again; move to (400, 300); pump 500 ms; move back; pump 100 ms; release; pump 1 s.
+    ///
+    /// Expected:
+    /// - 0 runs outside, 0 a moment before the delay after the return, 1 at it; 1 after the release.
+    /// - 2 after the second press's release: the one run of a press with no repeat.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RepeatButton_PointerBackBeforeTheFirstRepeat_WaitsAWholeDelay()
+    {
+        int runs = 0;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            RepeatButton(Box().Width(100).Height(30), () => runs++, new RepeatButtonOptions { Delay = 300 * Ms, Interval = 100 * Ms })
+        );
+        _ = app.PumpAndSettle();
+        var seen = new List<int>();
+
+        app.Pointer.Move(50, 15);
+        app.Pointer.Down();
+        app.Pump(200 * Ms);
+        app.Pointer.Move(400, 300);
+        app.Pump(200 * Ms);
+        seen.Add(runs);
+        app.Pointer.Move(50, 15);
+        foreach (int ms in new[] { 299, 1 })
+        {
+            app.Pump(ms * Ms);
+            seen.Add(runs);
+        }
+
+        app.Pointer.Up();
+        app.Pump(TimeSpan.FromSeconds(1));
+        seen.Add(runs);
+        app.Pointer.Down();
+        app.Pointer.Move(400, 300);
+        app.Pump(500 * Ms);
+        app.Pointer.Move(50, 15);
+        app.Pump(100 * Ms);
+        app.Pointer.Up();
+        app.Pump(TimeSpan.FromSeconds(1));
+        seen.Add(runs);
+
+        Assert.Equal([0, 0, 1, 1, 2], seen);
+    }
+
+    /// <summary>
+    /// A button that Space holds goes on repeating while another pointer button's press on it moves outside: only the pointer that
+    /// holds the button stops it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A focused repeat button whose run counts, with a delay of 300 ms and an interval of 100 ms.
+    ///
+    /// Steps:
+    /// - Click at (50, 15) with the left button. Down of Space; press the right button at (50, 15); move to (400, 300); pump 400 ms;
+    ///   release the right button; up of Space.
+    ///
+    /// Expected:
+    /// - 1 run of the click; 3 after Space held it, whatever the pointer held before.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RepeatButton_HeldBySpace_GoesOnWhenAPointerLeaves()
+    {
+        int runs = 0;
+        Element button = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            button = RepeatButton(Box().Width(100).Height(30), () => runs++, new RepeatButtonOptions { Delay = 300 * Ms, Interval = 100 * Ms })
+        );
+        _ = app.PumpAndSettle();
+        Assert.True(app.Focus(button));
+
+        app.Pointer.Move(50, 15);
+        app.Pointer.Down();
+        app.Pointer.Up();
+        _ = app.Keyboard.Down(Key.Space);
+        app.Pointer.Down(PointerButton.Right);
+        app.Pointer.Move(400, 300);
+        app.Pump(400 * Ms);
+        int held = runs;
+        app.Pointer.Up(PointerButton.Right);
+        _ = app.Keyboard.Up(Key.Space);
+
+        Assert.Equal(3, held);
     }
 
     /// <summary>
