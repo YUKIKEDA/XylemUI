@@ -139,7 +139,8 @@ internal sealed unsafe class Win32Launcher
     /// <param name="openFolder">What opens a folder, given the folder that holds the item.</param>
     /// <returns>
     /// <see langword="true"/> when the item was selected; <see langword="false"/> when the path was not parsed, or when it was not
-    /// selected and has no folder above it (a drive's root, a share's root); otherwise what <paramref name="openFolder"/> returned.
+    /// selected and has no folder above it; otherwise what <paramref name="openFolder"/> returned. A drive's root is not such a
+    /// path on the owner's machine: the shell opened "This PC" with the drive selected (PR #1102).
     /// </returns>
     internal static bool Reveal(string path, Func<string, Selection> select, Func<string, bool> openFolder)
     {

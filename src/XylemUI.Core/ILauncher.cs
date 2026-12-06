@@ -55,7 +55,8 @@ public interface ILauncher
     /// A task that completes on the UI thread with whether the OS took the path, refused paths and paths the OS refused giving
     /// <see langword="false"/> as for <see cref="LaunchFileAsync"/>. When the OS finds the item but cannot select it, the folder
     /// that holds it is opened alone, and <see langword="true"/> then does not say that the item was selected; a path with no
-    /// folder above it, such as a drive's root, gives <see langword="false"/> then.
+    /// folder above it gives <see langword="false"/> then. A drive's root is selected like any item: on Windows, "This PC" opens
+    /// with the drive selected (design §6.0, "ファイルを開く口と選んで示す口", question 21).
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>

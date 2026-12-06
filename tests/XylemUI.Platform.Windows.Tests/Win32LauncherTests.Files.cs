@@ -411,7 +411,8 @@ public sealed partial class Win32LauncherTests
     /// <summary>
     /// When the selection fails, the folder opened is the one above the item, a separator at the end of the path naming the item
     /// itself; a path with no folder above it, a drive's root or a share's root, opens nothing and gives false (design §6.0,
-    /// "ファイルを開く口と選んで示す口", question 8, and question 21 of the design PR #1098).
+    /// "ファイルを開く口と選んで示す口", question 8, and question 21 asked again on PR #1102). The shell selected a drive's root on
+    /// the owner's machine, so for a drive's root this is the case of a selection that fails all the same.
     /// </summary>
     /// <remarks>
     /// Preconditions:
