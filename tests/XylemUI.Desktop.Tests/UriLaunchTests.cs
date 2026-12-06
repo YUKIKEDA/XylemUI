@@ -59,19 +59,18 @@ public sealed class UriLaunchTests
     }
 
     /// <summary>
-    /// A hyperlink button with a URI and no click opens the URI; one whose click throws opens nothing, and the exception goes to the
-    /// handler of unhandled exceptions (design §13.1, "HyperlinkButton の URI"; Avalonia's order, where Click is raised first).
+    /// A hyperlink button with a URI and no click opens the URI; one whose click throws opens nothing, and the exception goes to
+    /// ErrorReporting as an input's (design §13.1, "HyperlinkButton の URI"; Avalonia's order, where Click is raised first).
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A hyperlink button with <see cref="Docs"/> and no click, and one with another URI whose click throws. The handler of
-    ///   unhandled exceptions records, and is put back after.
+    /// - A hyperlink button with <see cref="Docs"/> and no click, and one with another URI whose click throws.
     ///
     /// Steps:
     /// - Click the first, then the second.
     ///
     /// Expected:
-    /// - The launcher has <see cref="Docs"/> alone; the handler received the click's exception.
+    /// - The launcher has <see cref="Docs"/> alone; the one report the test takes is the click's exception, from an input.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -80,30 +79,22 @@ public sealed class UriLaunchTests
         var boom = new InvalidOperationException("boom");
         Element plain = default;
         Element throwing = default;
-        var reported = new List<Exception>();
-        Action<Exception> previous = ReactiveRuntime.UnhandledExceptionHandler;
-        ReactiveRuntime.UnhandledExceptionHandler = reported.Add;
-        try
-        {
-            await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
-                Column(
-                    plain = HyperlinkButton(Box().Width(100).Height(30), Docs),
-                    throwing = HyperlinkButton(Box().Width(100).Height(30), new Uri("https://example.com/other"), () => throw boom)
-                )
-            );
-            _ = app.PumpAndSettle();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(
+                plain = HyperlinkButton(Box().Width(100).Height(30), Docs),
+                throwing = HyperlinkButton(Box().Width(100).Height(30), new Uri("https://example.com/other"), () => throw boom)
+            )
+        );
+        _ = app.PumpAndSettle();
 
-            app.Pointer.Click(plain);
-            app.Pointer.Click(throwing);
-            _ = app.PumpAndSettle();
+        app.Pointer.Click(plain);
+        app.Pointer.Click(throwing);
+        _ = app.PumpAndSettle();
 
-            Assert.Equal([Docs], app.Launcher.Launched);
-            Assert.Same(boom, Assert.Single(reported));
-        }
-        finally
-        {
-            ReactiveRuntime.UnhandledExceptionHandler = previous;
-        }
+        Assert.Equal([Docs], app.Launcher.Launched);
+        ErrorReport report = Assert.Single(app.TakeExceptions());
+        Assert.Same(boom, report.Exception);
+        Assert.Equal(ExceptionSource.Input, report.Source);
     }
 
     /// <summary>
@@ -204,19 +195,18 @@ public sealed class UriLaunchTests
     }
 
     /// <summary>
-    /// A link in a text whose click throws opens nothing, and the exception goes to the handler of unhandled exceptions (design §4.8,
+    /// A link in a text whose click throws opens nothing, and the exception goes to ErrorReporting as an input's (design §4.8,
     /// "URI を開くリンク").
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A text that is one link to <see cref="Docs"/> whose click throws. The handler of unhandled exceptions records, and is put
-    ///   back after.
+    /// - A text that is one link to <see cref="Docs"/> whose click throws.
     ///
     /// Steps:
     /// - Click the text.
     ///
     /// Expected:
-    /// - The launcher has nothing; the handler received the click's exception.
+    /// - The launcher has nothing; the one report the test takes is the click's exception, from an input.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -225,36 +215,28 @@ public sealed class UriLaunchTests
         var boom = new InvalidOperationException("boom");
         PointerHandler click = (in PointerEvent e) => throw boom;
         Element text = default;
-        var reported = new List<Exception>();
-        Action<Exception> previous = ReactiveRuntime.UnhandledExceptionHandler;
-        ReactiveRuntime.UnhandledExceptionHandler = reported.Add;
-        try
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
         {
-            await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
-            {
-                text = Elements.Text(
-                    (ref w) =>
+            text = Elements.Text(
+                (ref w) =>
+                {
+                    using (w.Link(Docs, click))
                     {
-                        using (w.Link(Docs, click))
-                        {
-                            w.Write("Docs".AsSpan());
-                        }
+                        w.Write("Docs".AsSpan());
                     }
-                );
-                return Column(Row(text));
-            });
-            _ = app.PumpAndSettle();
+                }
+            );
+            return Column(Row(text));
+        });
+        _ = app.PumpAndSettle();
 
-            app.Pointer.Click(text);
-            _ = app.PumpAndSettle();
+        app.Pointer.Click(text);
+        _ = app.PumpAndSettle();
 
-            Assert.Empty(app.Launcher.Launched);
-            Assert.Same(boom, Assert.Single(reported));
-        }
-        finally
-        {
-            ReactiveRuntime.UnhandledExceptionHandler = previous;
-        }
+        Assert.Empty(app.Launcher.Launched);
+        ErrorReport report = Assert.Single(app.TakeExceptions());
+        Assert.Same(boom, report.Exception);
+        Assert.Equal(ExceptionSource.Input, report.Source);
     }
 
     /// <summary>
