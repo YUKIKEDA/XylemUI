@@ -739,6 +739,12 @@ Rejected:
   - UI スレッドで同期に呼ぶ（問い 7 の (b)、Avalonia の形）。設計の前のスパイクで、開く口は 2 回目からでも中央値 48.1 ms、示す口は新しい窓を開く呼び出しで中央値 378.0 ms 止めた（`docs/benchmarks/pl3-design.md`）
   - 示す口だけ UI スレッドで呼ぶ（問い 7 の (c)、WinUI の `LaunchFolderPathAsync` は ASTA の UI スレッドから呼ぶ決まり）。`SHOpenFolderAndSelectItems` は、UI スレッドで新しい窓を開く呼び出しが 313.2〜758.8 ms 止めた
   - 関連付けの無いファイルを、先に `AssocQueryStringW` で調べて `OpenWith.exe` なら `false` にし、OS に渡さない（推奨（オーナーの確認待ち）、設計の PR の問い 11）。行 PL2 の問い 12 で退けた、URI のスキームを先に調べる形と同じで、Windows が「このファイルを開く方法を選んでください」の窓で扱うアプリを選ぶ道を消す。Avalonia 12.1.4 の `BclLauncher.LaunchFileAsync` も調べずに渡す（`src/Avalonia.Base/Platform/Storage/FileIO/BclLauncher.cs` 22〜36 行目）
+  - 何も返さない（推奨（オーナーの確認待ち）、設計の PR の問い 12 の (b)、GPUI の `reveal_path`・`open_with_system`、zed v1.25.3 の `crates/gpui/src/platform.rs` 454・455 行目）。アプリが失敗を利用者に知らせられず、macOS の `BOOL` と Windows の `HRESULT` を捨て、同じ `ILauncher` の `LaunchUriAsync` と決まりが違う
+  - OS の失敗を例外にする（推奨（オーナーの確認待ち）、設計の PR の問い 12 の (c)、url_launcher_windows 3.1.7 の `windows/url_launcher_plugin.cpp` 126〜139 行目）。呼ぶたびに `try` が要り、行 PL2 の問い 2 で URI について同じ形を退けたので、1 つのインターフェースに 2 つの決まりが混ざる
+  - Linux で選べない時、フォルダならそのフォルダ自身を開く（推奨（オーナーの確認待ち）、設計の PR の問い 13 の (b)、GPUI の `crates/gpui_linux/src/linux/platform.rs` 1204〜1208 行目）。ポータルの代わりの形と違い、選べない時だけ示したフォルダの中が見えて、ほかの OS と見え方がそろわない
+  - ヘッドレスで、3 つのメソッドの呼び出しを 1 つの一覧に呼んだ順に記録する（推奨（オーナーの確認待ち）、設計の PR の問い 14 の (b)）。行 PL2 の `Launched` の形を変えるか同じ URI を 2 か所に記録することになり、今のテストでメソッドをまたいだ順を要る物は無い
+  - ヘッドレスで、ファイルの 2 つのメソッドを記録しない（推奨（オーナーの確認待ち）、設計の PR の問い 14 の (c)、Avalonia の `NoopLauncher`、GPUI の `unimplemented!()`）。層 5 のテストが、アプリが正しいパスで呼んだことを確かめられない
+  - ヘッドレスの返す値をメソッドごとに分ける（推奨（オーナーの確認待ち）、設計の PR の問い 15 の (b)）。欄が 3 つになり、今の部品とテストで、メソッドごとに違う値を要る物は無い
   - 選べなければ `false` を返し、何も開かない（問い 8 の (b)）。比べた中で、この形をとるものは無い。GPUI もポータルも、親のフォルダを開く
   - macOS の開く口を `open` のプロセスにする（問い 9 の (b)、GPUI の `crates/gpui_macos/src/platform.rs` 1043〜1061 行目、Avalonia の `BclLauncher.cs` 60〜74 行目）。`Process` は禁じてあり、結果も「プロセスが起きた」ことしか分からない
   - Linux の示す口を v0.4 では出さず（`false` を返し）、v0.5 から入れる（問い 9 の (c)）。GPUI もポータルも、選べない時は親のフォルダを開く形で、何もしない形はとらない
