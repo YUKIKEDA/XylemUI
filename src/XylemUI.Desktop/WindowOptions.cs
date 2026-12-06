@@ -47,4 +47,12 @@ public sealed record WindowOptions(string Title = "XylemUI", float Width = 800, 
     /// opens and kept while it is open.
     /// </summary>
     public TitleBarKind TitleBar { get; init; } = TitleBarKind.System;
+
+    /// <summary>
+    /// Gets what the window shows behind its tree (design §6.0.2, "Mica の描き方"): <see cref="WindowBackdrop.Solid"/>, the
+    /// default, for the theme's color; <see cref="WindowBackdrop.Mica"/> for the OS's Mica material where Windows draws it (build
+    /// 22621 and later), else the theme's color. The tree reads which in <see cref="WindowSurface.UsesMica"/>. It is read when the
+    /// window opens and kept while it is open.
+    /// </summary>
+    public WindowBackdrop Backdrop { get; init; } = WindowBackdrop.Solid;
 }

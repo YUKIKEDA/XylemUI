@@ -16,8 +16,9 @@ namespace XylemUI.E2E;
 // counted as missed. The app's window must open uncovered: launched by a harness that was not in the foreground, Todo's window
 // opened under another window and was not the foreground window, and the watch now throws (DisplayWatch); minimize the other
 // windows first, as benchmarks/compare/measure.ps1 does. With --idle, each run then waits 3 s and measures the idle app as the comparison of frameworks does
-// (External.Idle, row M1a): the CPU time of 10 s, then its working set and private bytes (row V3c).
-//   app-startup <exe> [--at x,y | --at-logical x,y] [--runs N] [--idle]
+// (External.Idle, row M1a): the CPU time of 10 s, then its working set and private bytes (row V3c). --app-args gives the app its
+// arguments, as one string: "app --tree --mica" makes XylemUI.E2E's own app a Mica window (row TB1, design §6.0.2, "測ること" 2).
+//   app-startup <exe> [--app-args <args>] [--at x,y | --at-logical x,y] [--runs N] [--idle]
 internal static class AppStartup
 {
     public static int Run(string[] args)
@@ -25,6 +26,7 @@ internal static class AppStartup
         string app = args.Length > 1 ? args[1] : throw new ArgumentException("app-startup needs the app's executable.");
         int runs = Array.IndexOf(args, "--runs") is int runsAt and >= 0 ? int.Parse(args[runsAt + 1], CultureInfo.InvariantCulture) : 10;
         bool idle = args.Contains("--idle");
+        string appArgs = Array.IndexOf(args, "--app-args") is int appArgsAt and >= 0 ? args[appArgsAt + 1] : string.Empty;
         var idleCpu = new List<double>();
         var idleWorkingSet = new List<double>();
         var idlePrivate = new List<double>();
@@ -48,7 +50,7 @@ internal static class AppStartup
         int closedWithZero = 0;
         for (int i = 0; i < runs; i++)
         {
-            double? ms = DisplayWatch.LaunchToMarkerOnScreen(app, string.Empty, out Process process, out _, x, y, logical: logical);
+            double? ms = DisplayWatch.LaunchToMarkerOnScreen(app, appArgs, out Process process, out _, x, y, logical: logical);
             using (process)
             {
                 if (ms is double value)
