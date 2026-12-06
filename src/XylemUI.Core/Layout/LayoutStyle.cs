@@ -59,6 +59,12 @@ internal readonly record struct LayoutStyle
     public bool Hidden { get; init; }
 
     /// <summary>
+    /// Gets the factor of the height (scratch prototype of row B3's height factor, Flutter's heightFactor): a value above 0 and
+    /// below 1 scales the height the algorithm gave.
+    /// </summary>
+    public float HeightFactor { get; init; }
+
+    /// <summary>
     /// Gets the width.
     /// </summary>
     public Length Width { get; init; }

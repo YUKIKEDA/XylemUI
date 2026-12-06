@@ -458,6 +458,11 @@ internal static partial class LayoutEngine
             baselineChild = firstChild;
         }
 
+        if (style.HeightFactor > 0 && style.HeightFactor < 1)
+        {
+            size = new Size(size.Width, size.Height * style.HeightFactor);
+        }
+
         ref UiNode n = ref tree.Nodes.GetRef(handle);
         if (!commit)
         {
