@@ -757,11 +757,11 @@ Rejected:
   - テストの扱い手を、受け取ったパスを書くテストの実行ファイルにする（設計の PR #1098 の問い 23 の (b)）か、本物の `ShellExecuteExW` を呼ばない（同 (c)）。前者は作って置く物が増え、後者は TerraFX の呼び出しの書き方の誤りを見つけられない
   - テストの継ぎ目を、OS の呼び出しをまとめた internal のインターフェースにする（設計の PR #1098 の問い 24 の (b)、url_launcher_windows の `windows/system_apis.h` 9〜35 行目）。行 PL2 の `Start` の関数の形と 2 つの形が並ぶ
   - ヘッドレスの一覧の名前を `LaunchedFiles` と `Revealed` にする（設計の PR #1098 の問い 25 の (a)）。`Revealed` にメソッドの名詞（Path）が無く、テストを書く人がメソッドから欄を探しにくい
-  - `LaunchUriAsync` の動詞を `NULL` にする（設計の PR #1098 の 3 巡目の問い 27 の (b)、Avalonia の `BclLauncher.cs` 62〜72 行目）。URI を ShellExecute に直に渡す GPUI（`crates/gpui_windows/src/platform.rs` 1468〜1488 行目）と url_launcher_windows は `open` で、ファイルで `NULL` にした理由（種類ごとの既定の動詞）は URI に当たらない
-  - 起動のスレッドを前のスレッドにする（設計の PR #1098 の 3 巡目の問い 28 の (b)）。OS の呼び出しが長く止まると、アプリの終わりがそれだけ遅れ、終わる前に積んだ結果は走らない（§2.12）
-  - Linux の `xdg-open` に活性化のトークンを渡さない（設計の PR #1098 の 3 巡目の問い 29 の (b)、Avalonia の `BclLauncher.cs` 44〜58 行目）。コンポジタによっては開いた窓が前に出ない。GPUI は渡す（`crates/gpui_linux/src/linux/platform.rs` 1128〜1137 行目）
-  - ホストが `ILauncher` も実装し、ホストそのものを根に置く（設計の PR #1098 の 3 巡目の問い 30 の (b)）。アプリが `IDisposable` に変えてホストを捨てられ、GPUI と Avalonia も起動の口をホストと分ける
-  - `HeadlessApp` に起動の口を持たせず、テストが `Provide` で置く（設計の PR #1098 の 3 巡目の問い 31 の (b)）。置き忘れたテストでは `Launcher.Current` の `Use` が投げ、GPUI と Avalonia のテストの場は何も置かずに起動の口が働く
+  - `LaunchUriAsync` の動詞を `NULL` にする（設計の PR #1098 の 3 巡目の問い 27 の (b)。決定は (a)（3 巡目の問い 27。コメント https://github.com/YUKIKEDA/XylemUI/issues/1093#issuecomment-7455148962 ）、Avalonia の `BclLauncher.cs` 62〜72 行目）。URI を ShellExecute に直に渡す GPUI（`crates/gpui_windows/src/platform.rs` 1468〜1488 行目）と url_launcher_windows は `open` で、ファイルで `NULL` にした理由（種類ごとの既定の動詞）は URI に当たらない
+  - 起動のスレッドを前のスレッドにする（設計の PR #1098 の 3 巡目の問い 28 の (b)。決定は (a)（3 巡目の問い 28。コメント https://github.com/YUKIKEDA/XylemUI/issues/1093#issuecomment-7455148962 ））。OS の呼び出しが長く止まると、アプリの終わりがそれだけ遅れ、終わる前に積んだ結果は走らない（§2.12）
+  - Linux の `xdg-open` に活性化のトークンを渡さない（設計の PR #1098 の 3 巡目の問い 29 の (b)。決定は (a)（3 巡目の問い 29。コメント https://github.com/YUKIKEDA/XylemUI/issues/1093#issuecomment-7455148962 ）、Avalonia の `BclLauncher.cs` 44〜58 行目）。コンポジタによっては開いた窓が前に出ない。GPUI は渡す（`crates/gpui_linux/src/linux/platform.rs` 1128〜1137 行目）
+  - ホストが `ILauncher` も実装し、ホストそのものを根に置く（設計の PR #1098 の 3 巡目の問い 30 の (b)。決定は (a)（3 巡目の問い 30。コメント https://github.com/YUKIKEDA/XylemUI/issues/1093#issuecomment-7455148962 ））。アプリが `IDisposable` に変えてホストを捨てられ、GPUI と Avalonia も起動の口をホストと分ける
+  - `HeadlessApp` に起動の口を持たせず、テストが `Provide` で置く（設計の PR #1098 の 3 巡目の問い 31 の (b)。決定は (a)（3 巡目の問い 31。コメント https://github.com/YUKIKEDA/XylemUI/issues/1093#issuecomment-7455148962 ））。置き忘れたテストでは `Launcher.Current` の `Use` が投げ、GPUI と Avalonia のテストの場は何も置かずに起動の口が働く
   - 選べなければ `false` を返し、何も開かない（問い 8 の (b)）。比べた中で、この形をとるものは無い。GPUI もポータルも、親のフォルダを開く
   - macOS の開く口を `open` のプロセスにする（問い 9 の (b)、GPUI の `crates/gpui_macos/src/platform.rs` 1043〜1061 行目、Avalonia の `BclLauncher.cs` 60〜74 行目）。`Process` は禁じてあり、結果も「プロセスが起きた」ことしか分からない
   - Linux の示す口を v0.4 では出さず（`false` を返し）、v0.5 から入れる（問い 9 の (c)）。GPUI もポータルも、選べない時は親のフォルダを開く形で、何もしない形はとらない

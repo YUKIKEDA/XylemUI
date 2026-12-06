@@ -81,6 +81,8 @@
 - 関連付けの無いファイルを開いて、`OpenWith.exe` の窓を残した時の `ShellExecuteExW` の戻り値。
 - 示す口の、最初のプロセスの 1 回目から 3 回目の振る舞い（上の「示す口」）。
 - 開く先のアプリが起動済みかどうかの差は測っていない。扱い手は、どの呼び出しでも新しく起きた `rundll32` のプロセスである。
+- 関連付けの無いファイルを動詞 `NULL` で開いた時、`ShellExecuteExW` が戻るまで 30,212 ms かかった理由（動詞 `open` では 133.5 ms。上の「関連付けの無いファイル」）。
+- スレッドを作る形の、2 回目からの外れ値（最大 66.451 ms と 216.436 ms）の理由。CPU の負荷を記録していなかった（上の「スレッドを作る時間の外れ値」）。
 
 ## 再現
 
@@ -103,4 +105,380 @@ out\pl3spike.exe desk noassoc <file>.xylempl3noassoc7f3a null
 
 # 4. 外れ値の対照。固定しない走りは、環境変数 PL3_NOPIN=1 を置いて起こす
 out\pl3spike.exe open sta <file>.xylempl3spike 40
+```
+
+## スパイクのソース
+
+上の数を測った使い捨てのプログラムである（設計の PR #1098 のレビューで、再現の手順が作り直せないと指摘を受けて、ここに残した）。`Program.cs` は測った時の物そのままで、`pl3spike.csproj` は消えていたので、手順 1 の決まり（TerraFX.Interop.Windows 10.0.28000、`PublishAot`、`AllowUnsafeBlocks`）で書き直し、ビルドが通ることを確かめた。示す口（`reveal`）と関連付けの無いファイル（`noassoc`）は、オーナーの画面にエクスプローラの窓か「このファイルを開く方法を選んでください」の窓を出しうる。走らせる前に、画面を使う人に断る。
+
+`pl3spike.csproj`:
+
+```xml
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <PublishAot>true</PublishAot>
+    <AssemblyName>pl3spike</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="TerraFX.Interop.Windows" Version="10.0.28000" />
+  </ItemGroup>
+</Project>
+```
+
+`Program.cs`:
+
+```csharp
+using System.Diagnostics;
+using TerraFX.Interop.Windows;
+using static TerraFX.Interop.Windows.Windows;
+
+// Scratch spike for row PL3 (Issue #1093, Q7). Not product code.
+internal static unsafe class Program
+{
+    [STAThread]
+    private static int Main(string[] args)
+    {
+        if (args[0] != "desk" && Environment.GetEnvironmentVariable("PL3_OUT") is { } outFile)
+        {
+            var w = new StreamWriter(outFile, append: true) { AutoFlush = true };
+            Console.SetOut(w);
+        }
+        var p = Process.GetCurrentProcess();
+        if (Environment.GetEnvironmentVariable("PL3_NOPIN") is null)
+        {
+            p.ProcessorAffinity = 4;
+            p.PriorityClass = ProcessPriorityClass.High;
+        }
+        int hr = OleInitialize(null);
+        Console.WriteLine($"ole_init=0x{hr:X8} apartment={Thread.CurrentThread.GetApartmentState()} jit={System.Runtime.JitInfo.GetCompiledMethodCount() > 0}");
+        _ = Stopwatch.Frequency;
+        switch (args[0])
+        {
+            case "open":
+                Loop(args[1], int.Parse(args[3]), () => Open(args[2], null, waitHandler: true));
+                break;
+            case "reveal":
+                Loop(args[1], int.Parse(args[3]), () => Reveal(args[2]), closeExplorer: true);
+                break;
+            case "noassoc":
+                NoAssoc(args[1], args[2] == "null" ? null : args[2]);
+                break;
+            case "missing":
+                Missing(args[1]);
+                break;
+            case "assoc":
+                Console.WriteLine($"assoc {args[1]} -> {Assoc(args[1])}");
+                break;
+            case "desk":
+                return Desk(args[1..]);
+        }
+        return 0;
+    }
+
+    private static string Assoc(string ext)
+    {
+        char* buf = stackalloc char[1024];
+        uint len = 1024;
+        fixed (char* e = ext)
+        {
+            int hr = AssocQueryStringW(0, ASSOCSTR.ASSOCSTR_COMMAND, e, null, buf, &len);
+            return hr < 0 ? $"hr=0x{hr:X8}" : new string(buf);
+        }
+    }
+
+    // Runs one first call and n more, on the UI thread or on a new STA thread for each.
+    private static void Loop(string form, int n, Func<string> call, bool closeExplorer = false)
+    {
+        for (int i = 0; i <= n; i++)
+        {
+            var before = closeExplorer ? Explorers() : [];
+            double blocked, callMs;
+            string result;
+            string startInfo = "";
+            if (form == "ui")
+            {
+                long t0 = Stopwatch.GetTimestamp();
+                result = call();
+                blocked = Ms(t0);
+                callMs = blocked;
+            }
+            else
+            {
+                string r = "";
+                double c = 0;
+                long began = 0;
+                using var done = new ManualResetEventSlim();
+                long t0 = Stopwatch.GetTimestamp();
+                var thread = new Thread(() =>
+                {
+                    long s = Stopwatch.GetTimestamp();
+                    Volatile.Write(ref began, s);
+                    r = call();
+                    c = Ms(s);
+                    done.Set();
+                }) { IsBackground = true };
+                thread.SetApartmentState(ApartmentState.STA);
+                thread.Start();
+                long ret = Stopwatch.GetTimestamp();
+                blocked = Ms(t0);
+                long b = Volatile.Read(ref began);
+                startInfo = b != 0 && b < ret ? ";began_before_return=1" : ";began_before_return=0";
+                done.Wait();
+                thread.Join();
+                result = r;
+                callMs = c;
+            }
+            string extra = closeExplorer ? CloseNewExplorer(before) : "";
+            Console.WriteLine($"{form},{i},{blocked:F3},{callMs:F3},{result}{startInfo}{extra}");
+            Thread.Sleep(300);
+        }
+    }
+
+    private static double Ms(long t0) => Stopwatch.GetElapsedTime(t0).TotalMilliseconds;
+
+    private static string Open(string file, string? verb, bool waitHandler)
+    {
+        fixed (char* f = file)
+        fixed (char* v = verb)
+        {
+            var info = new SHELLEXECUTEINFOW
+            {
+                cbSize = (uint)sizeof(SHELLEXECUTEINFOW),
+                fMask = SEE.SEE_MASK_NOASYNC | SEE.SEE_MASK_FLAG_NO_UI | SEE.SEE_MASK_NOCLOSEPROCESS,
+                lpVerb = verb is null ? null : v,
+                lpFile = f,
+                nShow = SW.SW_SHOWNORMAL,
+            };
+            BOOL ok = ShellExecuteExW(&info);
+            uint gle = GetLastError();
+            string proc = "none";
+            if (info.hProcess != HANDLE.NULL)
+            {
+                uint pid = GetProcessId(info.hProcess);
+                proc = $"pid{pid}:{NameOf(pid)}";
+                if (waitHandler)
+                {
+                    WaitForSingleObject(info.hProcess, 10_000);
+                }
+                CloseHandle(info.hProcess);
+            }
+            return $"ok={(ok != BOOL.FALSE ? 1 : 0)};hInstApp={(nint)info.hInstApp};gle={gle};proc={proc}";
+        }
+    }
+
+    private static string Reveal(string path)
+    {
+        ITEMIDLIST* pidl = null;
+        int hr;
+        fixed (char* p = path)
+        {
+            hr = SHParseDisplayName(p, null, &pidl, 0, null);
+        }
+        if (hr < 0)
+        {
+            return $"parse=0x{hr:X8}";
+        }
+        int hr2 = SHOpenFolderAndSelectItems(pidl, 0, null, 0);
+        ILFree(pidl);
+        return $"parse=0x{hr:X8};open=0x{hr2:X8}";
+    }
+
+    private static void Missing(string path)
+    {
+        long t0 = Stopwatch.GetTimestamp();
+        string r = Reveal(path);
+        Console.WriteLine($"missing {path}: {r} in {Ms(t0):F3} ms");
+    }
+
+    private static HashSet<nint> Explorers()
+    {
+        var set = new HashSet<nint>();
+        HWND w = HWND.NULL;
+        fixed (char* cls = "CabinetWClass")
+        {
+            while ((w = FindWindowExW(HWND.NULL, w, cls, null)) != HWND.NULL)
+            {
+                set.Add((nint)w);
+            }
+        }
+        return set;
+    }
+
+    // Finds the Explorer window the call opened and closes it at once.
+    private static string CloseNewExplorer(HashSet<nint> before)
+    {
+        long t0 = Stopwatch.GetTimestamp();
+        while (Ms(t0) < 10_000)
+        {
+            foreach (var w in Explorers())
+            {
+                if (!before.Contains(w))
+                {
+                    double found = Ms(t0);
+                    PostMessageW((HWND)w, WM.WM_CLOSE, 0, 0);
+                    while (IsWindow((HWND)w) != BOOL.FALSE && Ms(t0) < 15_000)
+                    {
+                        Thread.Sleep(5);
+                    }
+                    return $",found_after={found:F1},closed={(IsWindow((HWND)w) == BOOL.FALSE ? 1 : 0)},closed_after={Ms(t0):F1}";
+                }
+            }
+            Thread.Sleep(2);
+        }
+        return ",found_after=none";
+    }
+
+    private static string NameOf(uint pid)
+    {
+        try
+        {
+            return Process.GetProcessById((int)pid).ProcessName;
+        }
+        catch (ArgumentException)
+        {
+            return "exited";
+        }
+    }
+
+    private static uint ParentOf(uint pid)
+    {
+        HANDLE snap = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        var e = new PROCESSENTRY32W { dwSize = (uint)sizeof(PROCESSENTRY32W) };
+        uint parent = 0;
+        if (Process32FirstW(snap, &e) != BOOL.FALSE)
+        {
+            do
+            {
+                if (e.th32ProcessID == pid)
+                {
+                    parent = e.th32ParentProcessID;
+                    break;
+                }
+            } while (Process32NextW(snap, &e) != BOOL.FALSE);
+        }
+        CloseHandle(snap);
+        return parent;
+    }
+
+    private static bool HasVisibleWindow(uint pid)
+    {
+        HWND w = HWND.NULL;
+        while ((w = FindWindowExW(HWND.NULL, w, null, null)) != HWND.NULL)
+        {
+            uint owner;
+            GetWindowThreadProcessId(w, &owner);
+            if (owner == pid && IsWindowVisible(w) != BOOL.FALSE)
+            {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    // Opens a file whose extension has no association; a watcher kills every OpenWith.exe that starts meanwhile, at once.
+    private static void NoAssoc(string file, string? verb)
+    {
+        Console.WriteLine($"assoc {Path.GetExtension(file)} -> {Assoc(Path.GetExtension(file))}");
+        var old = Process.GetProcessesByName("OpenWith").Select(x => x.Id).ToHashSet();
+        var seen = new List<string>();
+        bool stop = false;
+        bool returned = false;
+        var pending = new List<Process>();
+        long t0 = Stopwatch.GetTimestamp();
+        var watcher = new Thread(() =>
+        {
+            while (!Volatile.Read(ref stop))
+            {
+                foreach (var pr in Process.GetProcessesByName("OpenWith"))
+                {
+                    if (old.Add(pr.Id))
+                    {
+                        seen.Add($"OpenWith pid={pr.Id} parent={ParentOf((uint)pr.Id)} seen_at={Ms(t0):F1}ms");
+                        pending.Add(pr);
+                    }
+                }
+                if (Volatile.Read(ref returned) || Ms(t0) > 3000)
+                {
+                    foreach (var pr in pending)
+                    {
+                        double at = Ms(t0);
+                        uint parent = ParentOf((uint)pr.Id);
+                        bool visible = HasVisibleWindow((uint)pr.Id);
+                        try
+                        {
+                            pr.Kill();
+                        }
+                        catch (Exception ex)
+                        {
+                            seen.Add("kill failed " + ex.GetType().Name);
+                        }
+                        seen.Add($"OpenWith pid={pr.Id} parent={parent}:{NameOf(parent)} visible_window_before_kill={visible} killed_at={Ms(t0):F1}ms");
+                    }
+                    pending.Clear();
+                }
+                Thread.Sleep(1);
+            }
+        }) { IsBackground = true };
+        watcher.Priority = ThreadPriority.Highest;
+        watcher.Start();
+        string r = Open(file, verb, waitHandler: false);
+        double callMs = Ms(t0);
+        Volatile.Write(ref returned, true);
+        Thread.Sleep(5000);
+        Volatile.Write(ref stop, true);
+        watcher.Join();
+        Console.WriteLine($"noassoc verb={verb ?? "NULL"} self={Environment.ProcessId} call={callMs:F1}ms {r}");
+        foreach (var s in seen)
+        {
+            Console.WriteLine("  " + s);
+        }
+        if (seen.Count == 0)
+        {
+            Console.WriteLine("  no OpenWith.exe started within 5 s");
+        }
+    }
+
+    // Runs this exe with the rest of the arguments on a desktop of its own, which is never shown.
+    private static int Desk(string[] rest)
+    {
+        HDESK desk;
+        fixed (char* name = "XylemPl3Spike")
+        {
+            desk = CreateDesktopW(name, null, null, 0, (uint)GENERIC_ALL, null);
+        }
+        if (desk == HDESK.NULL)
+        {
+            Console.WriteLine($"CreateDesktop failed {GetLastError()}");
+            return 1;
+        }
+        string cmd = "\"" + Environment.ProcessPath + "\" " + string.Join(' ', rest.Select(a => "\"" + a + "\""));
+        var si = new STARTUPINFOW { cb = (uint)sizeof(STARTUPINFOW) };
+        PROCESS_INFORMATION pi;
+        int code;
+        fixed (char* d = "WinSta0\\XylemPl3Spike")
+        fixed (char* c = cmd)
+        {
+            si.lpDesktop = d;
+            if (CreateProcessW(null, c, null, null, BOOL.TRUE, 0, null, null, &si, &pi) == BOOL.FALSE)
+            {
+                Console.WriteLine($"CreateProcess failed {GetLastError()}");
+                return 1;
+            }
+        }
+        Console.WriteLine($"child pid={pi.dwProcessId} on desktop WinSta0\\XylemPl3Spike");
+        WaitForSingleObject(pi.hProcess, 60_000);
+        uint ec;
+        GetExitCodeProcess(pi.hProcess, &ec);
+        code = (int)ec;
+        CloseHandle(pi.hProcess);
+        CloseHandle(pi.hThread);
+        CloseDesktop(desk);
+        return code;
+    }
+}
 ```
