@@ -1,7 +1,6 @@
 using System.Diagnostics;
 using System.Diagnostics.Tracing;
 using System.Globalization;
-using System.Runtime.CompilerServices;
 using XylemUI.Platform.Windows;
 using XylemUI.Primitives;
 using XylemUI.Text;
@@ -98,11 +97,6 @@ internal static class DialogCost
     // The objects and their bytes of one ConfirmAsync round and of one declared round, from the runtime's events.
     private static int Count()
     {
-        if (!RuntimeFeature.IsDynamicCodeSupported)
-        {
-            throw new InvalidOperationException("The count reads the runtime's events, which NativeAOT does not raise: run it under JIT.");
-        }
-
         using var report = new Report("dialog-count");
         using var scene = new DialogScene(moves: false);
         _ = scene.TimeConfirm();
@@ -121,6 +115,13 @@ internal static class DialogCost
         scene.EndConfirm();
         (long awaitedObjects, long awaitedBytes) = Round(scene.ConfirmRound);
         (long declaredObjects, long declaredBytes) = Round(scene.DeclaredRound);
+
+        // NativeAOT raises no runtime events: a count of none counted nothing.
+        if (awaitedObjects == 0)
+        {
+            throw new InvalidOperationException("The runtime raised no allocation events: run the count under JIT, not NativeAOT.");
+        }
+
         report.Number("confirm_call_objects", callObjects);
         report.Number("confirm_call_event_bytes", callBytes);
         report.Number("confirm_round_objects", awaitedObjects);
