@@ -36,6 +36,26 @@ public static partial class Primitive
         IReadOnlyList<T> segments,
         Func<T, Element> segment,
         SegmentedButtonOptions<T>? options = null
+    ) => SegmentedButton(selected, segments, segment, options, part: null);
+
+    /// <summary>
+    /// Makes a segmented button and gives each segment's node to <paramref name="part"/> once it is made, with its index: the theme
+    /// lays its look on the nodes that take the segments' states (design §13.1, "The button group"; question 4 of row B1's fifth
+    /// PR).
+    /// </summary>
+    /// <typeparam name="T">The type of a segment's value.</typeparam>
+    /// <param name="selected">The values chosen.</param>
+    /// <param name="segments">The segments' values, in order.</param>
+    /// <param name="segment">Makes a segment's content from its value.</param>
+    /// <param name="options">The settings; <see langword="null"/> for the defaults.</param>
+    /// <param name="part">Takes each segment's node and its index; <see langword="null"/> for none.</param>
+    /// <returns>The segmented button.</returns>
+    internal static Element SegmentedButton<T>(
+        Signal<IReadOnlySet<T>> selected,
+        IReadOnlyList<T> segments,
+        Func<T, Element> segment,
+        SegmentedButtonOptions<T>? options,
+        Action<Element, int>? part
     )
     {
         ArgumentNullException.ThrowIfNull(selected);
@@ -56,7 +76,7 @@ public static partial class Primitive
             }
         }
 
-        return new SegmentedButtonState<T>(selected, segments, options ?? new SegmentedButtonOptions<T>()).Build(segment);
+        return new SegmentedButtonState<T>(selected, segments, options ?? new SegmentedButtonOptions<T>()).Build(segment, part);
     }
 
     // One segmented button: its segments, which of them Tab stops at, and its arrows.
@@ -92,7 +112,7 @@ public static partial class Primitive
         // A radio group where one is chosen at a time and none is never chosen (design §13.1, question 26); else a toolbar.
         private bool IsRadioGroup => !_options.MultiSelect && !_options.AllowEmpty;
 
-        public Element Build(Func<T, Element> segment)
+        public Element Build(Func<T, Element> segment, Action<Element, int>? part)
         {
             var items = new Element[_values.Count];
             for (int i = 0; i < items.Length; i++)
@@ -123,6 +143,7 @@ public static partial class Primitive
                 // An access text in the content chooses the segment and focuses it, as a press does (design §13.1, "Access keys").
                 RegisterHost(_tree, node, ButtonHost.Instance);
                 items[i] = WithButtonKeys(item, acceptsEnter: false);
+                part?.Invoke(items[i], index);
             }
 
             Element row = Row(items);

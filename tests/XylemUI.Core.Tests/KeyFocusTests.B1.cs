@@ -1,3 +1,4 @@
+using System.Numerics;
 using static XylemUI.Tests.LayoutTestTree;
 
 namespace XylemUI.Tests;
@@ -561,4 +562,282 @@ public sealed partial class KeyFocusTests
             // The helper runs 100 unmeasured iterations before the 1,000, and a window again when a background GC overlapped it.
             Assert.Equal((runs, runs), (tabbedToC, onCell));
         });
+
+    /// <summary>
+    /// A focus-visible look's inner ring is drawn just inside the border, rounded by the inner radii, over the node's children, while
+    /// the state holds, and changes no layout; a press that clears focus-visible takes it away (design §13.1, "The two remaining
+    /// parts of focus-visible").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A focusable box (10, 10, 50 x 50) with a border of 2 in gray, corners of 6, and a focus-visible look of a blue border with a
+    ///   blue ring of 1; in it, a child box that fills it, with corners of 1 and a green background. The window is active.
+    ///
+    /// Steps:
+    /// - Draw and read the shapes; Tab to the box, draw, and read them and the box's layout; press the box, draw, and read them.
+    ///
+    /// Expected:
+    /// - Before: the box with a gray border, then the child. Focus visible: the box with a blue border, the child, then a ring at
+    ///   (12, 12, 46 x 46) with corners of 4, a border of 1 in blue, and no fill; the box's layout is still (10, 10, 50 x 50). After
+    ///   the press: the box and the child again.
+    /// </remarks>
+    [Fact]
+    public void DisplayList_FocusVisibleRing_IsDrawnInsideTheBorderWithoutLayout() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            NodeHandle box = scene.Focusable(scene.Root, 10, 10, 50, 50);
+            scene.Tree.SetStyle(
+                box,
+                scene.Tree.Nodes.GetRef(box).Layout.Style with
+                {
+                    Border = new EdgeInsets<LengthPercentage>(
+                        LengthPercentage.Px(2),
+                        LengthPercentage.Px(2),
+                        LengthPercentage.Px(2),
+                        LengthPercentage.Px(2)
+                    ),
+                }
+            );
+            scene.Tree.SetBorderPaint(box, new Paint(Gray));
+            scene.Tree.SetCornerRadii(box, new CornerRadii(6));
+            scene.Tree.SetFocusVisibleStyle(box, new PaintStyle { BorderPaint = new Paint(Blue), InnerRing = new InnerRing(Blue, 1) });
+            NodeHandle child = scene.Place(box, 0, 0, 46, 46);
+            scene.Tree.SetBackground(child, new Paint(Green));
+            scene.Tree.SetCornerRadii(child, new CornerRadii(1));
+            scene.Start();
+            List<ShapeCommand> before = Shapes(scene);
+
+            Assert.True(scene.Tab());
+            scene.Draw();
+            List<ShapeCommand> visible = Shapes(scene);
+            Rect layout = scene.Tree.Nodes.GetRef(box).Layout.Rect;
+            scene.Press(20, 20);
+            scene.Release(20, 20);
+            scene.Draw();
+            List<ShapeCommand> after = Shapes(scene);
+
+            Assert.Equal([Gray, default], before.Select(s => s.BorderColor));
+            Assert.Equal(3, visible.Count);
+            Assert.Equal((Blue, Green), (visible[0].BorderColor, visible[1].Fill));
+            ShapeCommand ring = visible[2];
+            Assert.Equal((12f, 12f, 46f, 46f), (ring.X, ring.Y, ring.Width, ring.Height));
+            Assert.Equal(new CornerRadii(4), ring.Radii);
+            Assert.Equal(new BorderWidths(1, 1, 1, 1), ring.BorderWidths);
+            Assert.Equal((Blue, 0), (ring.BorderColor, (int)ring.Fill.A));
+            Assert.Equal((10f, 10f, 50f, 50f), (layout.X, layout.Y, layout.Width, layout.Height));
+            Assert.Equal([Gray, default], after.Select(s => s.BorderColor));
+        });
+
+    /// <summary>
+    /// The rings of nested nodes are each drawn after their own node's children, the innermost first, past the 8 the draw holds
+    /// before it grows its stack (WindowFrames._rings; PR #1072's review, O3).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - 10 boxes, each inside the one before at (2, 2), the first (10, 10, 80 x 80) and each 4 smaller, each with a checked look of
+    ///   a ring of 1 in its own color (1 to 10) and in the checked state. Nothing else draws.
+    ///
+    /// Steps:
+    /// - Draw and read the shapes. Clear the checked state of all; draw and read them.
+    ///
+    /// Expected:
+    /// - 10 rings: the colors 10 to 1 in this order, each at its own box's rectangle; then none.
+    /// </remarks>
+    [Fact]
+    public void DisplayList_NestedRings_AreDrawnInnermostFirst_PastTheStacksFirstSize() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            var boxes = new NodeHandle[10];
+            NodeHandle parent = scene.Root;
+            for (int i = 0; i < boxes.Length; i++)
+            {
+                float side = 80 - (4 * i);
+                boxes[i] = parent = scene.Place(parent, i == 0 ? 10 : 2, i == 0 ? 10 : 2, side, side);
+                scene.Tree.SetCheckedStyle(parent, new PaintStyle { InnerRing = new InnerRing(Color.FromRgb((uint)(i + 1)), 1) });
+                scene.Tree.SetPseudoState(parent, PseudoState.Checked, on: true);
+            }
+
+            scene.Start();
+            List<ShapeCommand> rings = Shapes(scene);
+            foreach (NodeHandle box in boxes)
+            {
+                scene.Tree.SetPseudoState(box, PseudoState.Checked, on: false);
+            }
+
+            scene.Draw();
+            List<ShapeCommand> none = Shapes(scene);
+
+            Assert.Equal(Enumerable.Range(1, 10).Reverse().Select(n => Color.FromRgb((uint)n)), rings.Select(r => r.BorderColor));
+            Assert.Equal(
+                Enumerable.Range(0, 10).Reverse().Select(i => (10f + (2 * i), 10f + (2 * i), 80f - (4 * i))),
+                rings.Select(r => (r.X, r.Y, r.Width))
+            );
+            Assert.Empty(none);
+        });
+
+    /// <summary>
+    /// Of two states that each set a ring, the stronger one's ring is drawn, in the order the looks lie over each other: the
+    /// focus-visible ring over the hovered one, and the hovered one alone when focus-visible ends.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A focusable box (10, 10, 50 x 50) with a hovered look of a green ring of 1 and a focus-visible look of a blue ring of 2.
+    ///   The window is active.
+    ///
+    /// Steps:
+    /// - Move over the box and Tab to it; read whether it is hovered and focus-visible; draw and read the shapes. Press and release it, which ends focus-visible; draw and read
+    ///   them.
+    ///
+    /// Expected:
+    /// - Both states; one ring, blue, of 2; then one ring, green, of 1.
+    /// </remarks>
+    [Fact]
+    public void DisplayList_TwoStatesRings_DrawTheStrongerOne() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            NodeHandle box = scene.Focusable(scene.Root, 10, 10, 50, 50);
+            scene.Tree.SetHoveredStyle(box, new PaintStyle { InnerRing = new InnerRing(Green, 1) });
+            scene.Tree.SetFocusVisibleStyle(box, new PaintStyle { InnerRing = new InnerRing(Blue, 2) });
+            scene.Start();
+
+            scene.Move(20, 20);
+            Assert.True(scene.Tab());
+            scene.Draw();
+            List<ShapeCommand> both = Shapes(scene);
+            bool states = scene.Has(box, PseudoState.Hovered | PseudoState.FocusVisible);
+            scene.Press(20, 20);
+            scene.Release(20, 20);
+            scene.Draw();
+            List<ShapeCommand> hovered = Shapes(scene);
+
+            Assert.True(states);
+            Assert.Equal([(Blue, new BorderWidths(2, 2, 2, 2))], both.Select(r => (r.BorderColor, r.BorderWidths)));
+            Assert.Equal([(Green, new BorderWidths(1, 1, 1, 1))], hovered.Select(r => (r.BorderColor, r.BorderWidths)));
+        });
+
+    /// <summary>
+    /// A ring with a second color draws a second ring of the same width just inside the first, rounded by the first's radii less its
+    /// width (design §13.1, "High contrast"; WinUI's focus visual of two brushes).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A focusable gray box (10, 10, 50 x 50) with corners of 6 and no border, and a focus-visible look of a blue ring of 2 with red
+    ///   inside. The window is active.
+    ///
+    /// Steps:
+    /// - Tab to the box, draw, and read the shapes.
+    ///
+    /// Expected:
+    /// - The box, then a blue ring at (10, 10, 50 x 50) with corners of 6 and a border of 2, then a red ring at (12, 12, 46 x 46) with
+    ///   corners of 4 and a border of 2; neither ring is filled.
+    /// </remarks>
+    [Fact]
+    public void DisplayList_TwoColorRing_DrawsTheSecondInsideTheFirst() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            NodeHandle box = scene.Focusable(scene.Root, 10, 10, 50, 50);
+            scene.Tree.SetBackground(box, new Paint(Gray));
+            scene.Tree.SetCornerRadii(box, new CornerRadii(6));
+            scene.Tree.SetFocusVisibleStyle(box, new PaintStyle { InnerRing = new InnerRing(Blue, 2, Red) });
+            scene.Start();
+
+            Assert.True(scene.Tab());
+            scene.Draw();
+            List<ShapeCommand> shapes = Shapes(scene);
+
+            Assert.Equal(3, shapes.Count);
+            Assert.Equal(Gray, shapes[0].Fill);
+            (ShapeCommand outer, ShapeCommand inner) = (shapes[1], shapes[2]);
+            Assert.Equal((10f, 10f, 50f, 50f), (outer.X, outer.Y, outer.Width, outer.Height));
+            Assert.Equal((new CornerRadii(6), new BorderWidths(2, 2, 2, 2)), (outer.Radii, outer.BorderWidths));
+            Assert.Equal((12f, 12f, 46f, 46f), (inner.X, inner.Y, inner.Width, inner.Height));
+            Assert.Equal((new CornerRadii(4), new BorderWidths(2, 2, 2, 2)), (inner.Radii, inner.BorderWidths));
+            Assert.Equal((Blue, Red, 0, 0), (outer.BorderColor, inner.BorderColor, (int)outer.Fill.A, (int)inner.Fill.A));
+        });
+
+    /// <summary>
+    /// A style keeps its foreground, opacity, transform, and ring as packed values, and each still reads as set or unset: a value set
+    /// reads back, one set to <see langword="null"/> reads unset, a ring's second color reads back set or unset, two styles with the
+    /// same values are equal, and the style stays 96 bytes, within the 104 of the state looks' bounds (design §13.1, "The two remaining
+    /// parts of focus-visible").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A style with a red foreground, an opacity of 0.5, a scale of 2, and a blue ring of 1.5 with a red second color.
+    ///
+    /// Steps:
+    /// - Read its values; make a copy with each set to <see langword="null"/>; make a copy whose ring has no second color; make the
+    ///   same style again; read the size of a style.
+    ///
+    /// Expected:
+    /// - Red, 0.5, the scale, and the ring of 1.5 with red inside; the copy reads four unsets and equals an empty style; the ring of
+    ///   the other copy reads no second color; the two same styles are equal; the size is at most 96 bytes.
+    /// </remarks>
+    [Fact]
+    public void PaintStyle_PackedValues_ReadAsSetOrUnset()
+    {
+        var style = new PaintStyle
+        {
+            Foreground = Red,
+            Opacity = 0.5f,
+            Transform = Matrix3x2.CreateScale(2),
+            InnerRing = new InnerRing(Blue, 1.5f, Red),
+        };
+
+        PaintStyle cleared = style with { Foreground = null, Opacity = null, Transform = null, InnerRing = null };
+        PaintStyle single = style with { InnerRing = new InnerRing(Blue, 1.5f) };
+
+        Assert.Equal(
+            (Red, 0.5f, Matrix3x2.CreateScale(2), new InnerRing(Blue, 1.5f, Red)),
+            (style.Foreground, style.Opacity, style.Transform, style.InnerRing)
+        );
+        Assert.Equal((null, null, null, null), (cleared.Foreground, cleared.Opacity, cleared.Transform, cleared.InnerRing));
+        Assert.Equal(default(PaintStyle), cleared);
+        Assert.Equal(new InnerRing(Blue, 1.5f), single.InnerRing);
+        Assert.Null(single.InnerRing?.Inside);
+        Assert.Equal(
+            new PaintStyle
+            {
+                Foreground = Red,
+                Opacity = 0.5f,
+                Transform = Matrix3x2.CreateScale(2),
+                InnerRing = new InnerRing(Blue, 1.5f, Red),
+            },
+            style
+        );
+        Assert.InRange(System.Runtime.CompilerServices.Unsafe.SizeOf<PaintStyle>(), 0, 96);
+    }
+
+    // The shapes the last frame drew, in order.
+    private static List<ShapeCommand> Shapes(Scene scene)
+    {
+        var shapes = new List<ShapeCommand>();
+        DisplayListReader reader = scene.Frames.List.GetReader();
+        while (reader.TryNext(out CommandTag tag))
+        {
+            switch (tag)
+            {
+                case CommandTag.Shape:
+                    shapes.Add(reader.ReadShape());
+                    break;
+                case CommandTag.FillRect:
+                    _ = reader.ReadFillRect();
+                    break;
+                case CommandTag.PushState:
+                    _ = reader.ReadState(out _);
+                    break;
+                case CommandTag.Pop:
+                    reader.ReadPop();
+                    break;
+                default:
+                    throw new InvalidOperationException($"The test reads no {tag}.");
+            }
+        }
+
+        return shapes;
+    }
 }
