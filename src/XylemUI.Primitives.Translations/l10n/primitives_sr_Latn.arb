@@ -1,5 +1,7 @@
 {
-  "@@x-xylem-untranslated": ["keyboardKeyEnter", "keyboardKeyTab", "keyboardKeyArrowLeft", "keyboardKeyArrowRight", "keyboardKeyArrowUp", "keyboardKeyArrowDown", "keyboardKeyContextMenu", "ratingValueLabel", "ratingCommunityValueLabel", "ratingUnsetLabel", "ratingRoleDescription"],
+  "@@x-xylem-untranslated": ["keyboardKeyEnter", "keyboardKeyTab", "keyboardKeyArrowLeft", "keyboardKeyArrowRight", "keyboardKeyArrowUp", "keyboardKeyArrowDown", "keyboardKeyContextMenu", "ratingValueLabel", "ratingCommunityValueLabel", "ratingUnsetLabel", "ratingRoleDescription", "minimizeButtonLabel", "maximizeButtonLabel", "restoreButtonLabel"],
   "keyboardKeySpace": "Taster za razmak",
-  "@keyboardKeySpace": {"x-xylem-flutter": "material"}
+  "@keyboardKeySpace": {"x-xylem-flutter": "material"},
+  "closeButtonLabel": "Zatvori",
+  "@closeButtonLabel": {"x-xylem-flutter": "material"}
 }
