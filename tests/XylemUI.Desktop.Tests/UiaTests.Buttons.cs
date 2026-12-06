@@ -232,9 +232,13 @@ public sealed unsafe partial class UiaTests
                         bool focused = false;
                         AutomationElement root = AutomationElement.FromHandle((nint)hwnd);
                         AutomationElement parent = Split(root, "Save").Parent;
-                        AutomationElement text = root.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, named));
+                        AutomationElement marker = root.FindFirst(
+                            TreeScope.Descendants,
+                            new PropertyCondition(AutomationElement.NameProperty, named)
+                        );
+
                         // Issue #1118: the client has at times read a tree that is not this window's.
-                        if (text is null)
+                        if (marker is null)
                         {
                             IEnumerable<string> names = root.FindAll(TreeScope.Descendants, Condition.TrueCondition)
                                 .Cast<AutomationElement>()
@@ -302,7 +306,7 @@ public sealed unsafe partial class UiaTests
                             ExpandCollapsePattern.ExpandCollapseStateProperty
                         );
                         Automation.AddAutomationFocusChangedEventHandler(focus);
-                        Automation.AddAutomationPropertyChangedEventHandler(text, TreeScope.Element, marked, AutomationElement.NameProperty);
+                        Automation.AddAutomationPropertyChangedEventHandler(marker, TreeScope.Element, marked, AutomationElement.NameProperty);
                         return (expand, () =>
                         {
                             lock (heard)
