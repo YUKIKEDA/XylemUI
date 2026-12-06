@@ -1,7 +1,10 @@
 using System.Windows.Automation;
+using TerraFX.Interop.Windows;
 using XylemUI.Primitives;
+using static TerraFX.Interop.Windows.Windows;
 using static XylemUI.Elements;
 using static XylemUI.Primitives.Primitive;
+using TreeWalker = System.Windows.Automation.TreeWalker;
 
 namespace XylemUI.Desktop.Tests;
 
@@ -141,6 +144,99 @@ public sealed unsafe partial class UiaTests
 
             Assert.Equal((1, true), (saved, bold.Get()));
             Assert.Equal(["On", "Save Expanded", "Save Collapsed", "Bold Expanded", "Bold Collapsed"], read);
+        });
+
+    /// <summary>
+    /// Alt+Down and Escape on a focused split button reach a UIA client as a screen reader hears them (design §13.1, "SplitButton and
+    /// ToggleSplitButton's a11y", and spike S4): the expand state's change on the button, and where the focus goes.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A hidden window "UIA split keys" on WARP, active: a split button "Save", focused and closed, whose popup holds a button
+    ///   "Save as"; a UIA client listening for the focus and for the expand state of the split button.
+    ///
+    /// Steps:
+    /// - Press Alt+Down; run the loop until the client heard the state Expanded or the watchdog ends it.
+    /// - Press Escape; run the loop until the client heard the state Collapsed or the watchdog ends it.
+    ///
+    /// Expected:
+    /// - After Alt+Down: the state Expanded on "Save", and the focus on "Save as".
+    /// - After Escape: the state Collapsed on "Save", and the focus on "Save", the split button that has the expand state.
+    /// </remarks>
+    [Fact]
+    public void SplitButton_AltDownAndEscape_RaiseTheExpandStateAndMoveTheFocus() =>
+        ui.Invoke(() =>
+        {
+            var open = Signal.Create(false);
+            Element split = default;
+            using var window = new TestWindow(
+                () => split = SplitButton("Save", static () => { }, open, static () => Button("Save as", static () => { })),
+                new WindowOptions("UIA split keys", 300, 300),
+                useWarp: true
+            );
+            HWND hwnd = window.Window.Hwnd;
+            window.Input.SetActive(true);
+            Assert.True(window.Tree.Focus.Focus(split.Node));
+            RunAccessibilityStage(window);
+            _ = ReadByUia(() => AutomationElement.FromHandle((nint)hwnd).Current.Name);
+            _ = SendMessageW(hwnd, WM.WM_SETFOCUS, 0, 0);
+
+            string[] Hear(Key key, KeyModifiers modifiers, PhysicalKey physical, ExpandCollapseState until) =>
+                (string[])ListenByUia(
+                    done =>
+                    {
+                        var heard = new List<string>();
+                        AutomationElement parent = Split(AutomationElement.FromHandle((nint)hwnd), "Save").Parent;
+                        var state = new AutomationPropertyChangedEventHandler(
+                            (sender, e) =>
+                            {
+                                lock (heard)
+                                {
+                                    heard.Add($"{((AutomationElement)sender).Current.Name} {(ExpandCollapseState)(int)e.NewValue}");
+                                }
+
+                                if (e.NewValue is int value && (ExpandCollapseState)value == until)
+                                {
+                                    done.Set();
+                                }
+                            }
+                        );
+                        var focus = new AutomationFocusChangedEventHandler(
+                            (sender, _) =>
+                            {
+                                lock (heard)
+                                {
+                                    heard.Add($"focus {((AutomationElement)sender).Current.Name}");
+                                }
+                            }
+                        );
+                        Automation.AddAutomationPropertyChangedEventHandler(
+                            parent,
+                            TreeScope.Element,
+                            state,
+                            ExpandCollapsePattern.ExpandCollapseStateProperty
+                        );
+                        Automation.AddAutomationFocusChangedEventHandler(focus);
+                        return (
+                            state,
+                            () =>
+                            {
+                                lock (heard)
+                                {
+                                    return heard.ToArray();
+                                }
+                            }
+                        );
+                    },
+                    () => _ = window.Input.Handle(new KeyInput(KeyEventKind.Down, key, physical, default, modifiers, false, TimeSpan.Zero))
+                )!;
+
+            string[] opened = Hear(Key.Down, KeyModifiers.Alt, PhysicalKey.ArrowDown, ExpandCollapseState.Expanded);
+            string[] closed = Hear(Key.Escape, KeyModifiers.None, PhysicalKey.Escape, ExpandCollapseState.Collapsed);
+            _ = SendMessageW(hwnd, WM.WM_KILLFOCUS, 0, 0);
+
+            Assert.Equal(["Save Expanded", "focus Save as"], opened);
+            Assert.Equal(["Save Collapsed", "focus Save"], closed);
         });
 
     // Every part of row B1 that has no look, with a text for each content (ButtonGroup_IsReadByUia_WithTheDesignsRolesNamesAndPatterns).

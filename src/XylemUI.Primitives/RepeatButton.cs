@@ -11,11 +11,12 @@ public static partial class Primitive
 {
     /// <summary>
     /// Makes a repeat button (design §13.1, "RepeatButton"): a button that runs <paramref name="onRepeat"/> again and again while the
-    /// left button, a touch, a pen, or Space holds it, first after the delay and then at each interval, and once when it is released
-    /// before the first repeat over it. While the pointer that holds it is outside it, it does not repeat; when the pointer comes
-    /// back with the button still down, it repeats again after the delay (WinUI's form). The delay and the interval are the OS's key
-    /// repeat, read at each press, unless <paramref name="options"/> gives them. Enter runs it once on each down, the OS's repeats included; its
-    /// access text's key and assistive technology run it once. It has the pressed pseudo-state while it is held, and no look.
+    /// left button, a touch, a pen, or Space holds it, first after the delay and then at each interval, on the window's frames, and
+    /// once when it is released before the first repeat over it. While the pointer that holds it is outside it, it does not repeat;
+    /// when the pointer comes back with the button still down, it repeats again after the delay (WinUI's form). The delay and the
+    /// interval are the OS's key repeat, read at each press, unless <paramref name="options"/> gives them. Enter runs it once on each
+    /// down, the OS's repeats included; its access text's key and assistive technology run it once. It has the pressed pseudo-state
+    /// while it is held, and no look.
     /// </summary>
     /// <param name="content">The content: a node of the current tree with no parent.</param>
     /// <param name="onRepeat">What each repeat runs, in the scope current now.</param>
@@ -45,30 +46,26 @@ public static partial class Primitive
         return RepeatButton(Elements.Text(label), onRepeat, options);
     }
 
-    // One repeat button: the timer that waits for the delay and then repeats at the interval. The timer runs on the window's clock and
-    // posts to the UI thread, as the tooltip's does; no frame runs while it waits. Each press makes its own timer, whose state carries
-    // the press's number, so that a tick one press posted and the UI thread runs after the next press began is not a repeat of that
-    // one. A pointer that holds it and leaves its box stops the timer; one that comes back starts it again from the delay (design
-    // §13.1, "RepeatButton", WinUI's RepeatButton_Partial.cpp).
-    private sealed class RepeatButtonState
+    // One repeat button. While it is held, it runs on the window's frames (design §13.1, "RepeatButton", the frame clock): each
+    // frame's time decides whether a repeat is due, so the repeats keep the refresh's cadence. A timer of the thread pool rounds an
+    // interval to the OS's timer tick (15.6 ms by default), and the 33 ms of the fastest key repeat came 31 and 47 ms apart. A repeat
+    // runs at the first frame whose time is at most half a frame (and a quarter of the interval) before it is due, and the next is
+    // due an interval after that frame. A pointer that holds it and leaves its box stops the frames; one that comes back starts them
+    // again from the delay (WinUI's RepeatButton_Partial.cpp).
+    private sealed class RepeatButtonState : Ticking
     {
-        private static readonly TimerCallback Tick = static state => ((Press)state!).Tick();
-        private static readonly SendOrPostCallback Fire = static state => ((Press)state!).Repeat();
-
         private readonly Action _onRepeat;
         private readonly RepeatButtonOptions? _options;
         private readonly UiTree _tree;
         private readonly NodeHandle _node;
-        private readonly SynchronizationContext? _ui = SynchronizationContext.Current;
-        private ITimer? _timer;
-        private int _press;
         private bool _held;
         private bool _repeated;
         private bool _spaceDown;
         private bool _byPointer;
         private bool _outside;
-        private TimeSpan _delay;
         private TimeSpan _interval;
+        private TimeSpan _due;
+        private TimeSpan _last;
 
         public RepeatButtonState(Element content, Action onRepeat, RepeatButtonOptions? options)
         {
@@ -79,13 +76,10 @@ public static partial class Primitive
 
             // An access text in the content clicks the button, which runs it once (design §13.1, "Access keys").
             RegisterHost(_tree, _node, ButtonHost.Instance);
-
-            // A tick the timer posted before it was disposed finds the button released.
             Scope.OnCleanup(() =>
             {
                 _held = false;
-                _timer?.Dispose();
-                _timer = null;
+                _tree.Animations.Remove(this);
             });
             Element = box.On(PointerEventKind.Down, EventPhase.Bubble, PointerDown)
                 .On(PointerEventKind.Move, EventPhase.Bubble, PointerMove)
@@ -128,11 +122,11 @@ public static partial class Primitive
             _outside = outside;
             if (outside)
             {
-                _ = _timer?.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+                _tree.Animations.Remove(this);
             }
             else
             {
-                StartTimer();
+                Start(_options?.Delay ?? _tree.KeyboardRepeat.Delay);
             }
         }
 
@@ -218,7 +212,7 @@ public static partial class Primitive
             }
         }
 
-        // Starts the timer: the delay and the interval of the options, else the OS's key repeat as the window reads it now.
+        // Starts the repeats: the delay and the interval of the options, else the OS's key repeat as the window reads it now.
         private void Hold()
         {
             _repeated = false;
@@ -226,62 +220,45 @@ public static partial class Primitive
             _byPointer = false;
             _outside = false;
             KeyboardRepeat os = _tree.KeyboardRepeat;
-            _delay = _options?.Delay ?? os.Delay;
             _interval = _options?.Interval ?? os.Interval;
-            StartTimer();
+            Start(_options?.Delay ?? os.Delay);
         }
 
-        // A new timer from the delay, under a new number, so that a tick the old one posted is no repeat.
-        private void StartTimer()
+        // The frames from now: the first repeat is due after the delay.
+        private void Start(TimeSpan delay)
         {
-            if (_ui is null)
-            {
-                return;
-            }
-
-            _timer?.Dispose();
-            _timer = _tree.Time.CreateTimer(Tick, new Press(this, ++_press), _delay, _interval);
+            _last = _tree.Time.GetElapsedTime(0);
+            _due = _last + delay;
+            _tree.Animations.Add(this);
         }
 
         private void Release()
         {
             _held = false;
-            _ = _timer?.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+            _tree.Animations.Remove(this);
         }
 
-        // A repeat of a press while the button is held in it; a button no longer pressed (disabled, or removed meanwhile) stops.
-        private void Repeat(int press)
+        // A frame while the button is held (a release and a pointer outside take it out of the animations): a repeat when one is
+        // due. A button no longer pressed (disabled, or removed meanwhile) stops.
+        internal override bool Tick(TimeSpan now)
         {
-            if (!_held || _outside || press != _press)
-            {
-                return;
-            }
-
             if (!_tree.Nodes.IsAlive(_node) || (_tree.Nodes.GetRef(_node).Pseudo & PseudoState.Pressed) == 0)
             {
-                Release();
-                return;
+                _held = false;
+                return false;
             }
 
+            TimeSpan early = TimeSpan.FromTicks(Math.Min((now - _last).Ticks / 2, _interval.Ticks / 4));
+            _last = now;
+            if (now < _due - early)
+            {
+                return true;
+            }
+
+            _due = now + _interval;
             _repeated = true;
             _onRepeat();
-        }
-
-        // One press's timer state. The timer may fire on another thread: its work runs on the UI thread.
-        private sealed class Press(RepeatButtonState button, int number)
-        {
-            public void Tick()
-            {
-                if (SynchronizationContext.Current != button._ui)
-                {
-                    button._ui!.Post(Fire, this);
-                    return;
-                }
-
-                Repeat();
-            }
-
-            public void Repeat() => button.Repeat(number);
+            return true;
         }
     }
 }

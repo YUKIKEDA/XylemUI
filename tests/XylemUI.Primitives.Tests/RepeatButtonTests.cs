@@ -8,11 +8,15 @@ namespace XylemUI.Primitives.Tests;
 
 // The repeat button (row B1, design §13.1, "RepeatButton") in a headless window of 800 × 600, on the virtual clock: the delay and
 // the interval, from the options or the window's key repeat, the one run of a release before the first repeat, the pointer that
-// leaves and comes back, and the keys. Each button holds a box of 100 × 30 at the top left, so that (50, 15) is on it. Time moves with Pump, which
-// fires the timers that fall due.
+// leaves and comes back, and the keys. Each button holds a box of 100 × 30 at the top left, so that (50, 15) is on it. The button
+// repeats on the window's frames, and Pump runs one frame: a step of the remarks that pumps a time runs it as frames 10 ms apart
+// (Frames), unless it names another frame.
 public sealed class RepeatButtonTests
 {
     private static readonly TimeSpan Ms = TimeSpan.FromMilliseconds(1);
+
+    // The time between two frames of Frames: the button repeats on the frames, so time moves as a window's refresh moves it.
+    private static readonly TimeSpan Frame = 10 * Ms;
 
     /// <summary>
     /// Held by the left button, the button runs first after the delay and then at each interval, and a release after repeats runs
@@ -23,7 +27,7 @@ public sealed class RepeatButtonTests
     /// - A repeat button whose run counts, with a delay of 300 ms and an interval of 100 ms in its options.
     ///
     /// Steps:
-    /// - Press at (50, 15); pump 299 ms; pump 1 ms; pump 99 ms; pump 1 ms; read the pressed state; release; pump 1 s.
+    /// - Press at (50, 15); pump 290 ms, 10 ms, 90 ms, and 10 ms; read the pressed state; release; pump 1 s.
     ///
     /// Expected:
     /// - 0, 1, 1, 2 runs; pressed while held; 2 runs after the release and a second.
@@ -42,15 +46,15 @@ public sealed class RepeatButtonTests
 
         app.Pointer.Move(50, 15);
         app.Pointer.Down();
-        foreach (int ms in new[] { 299, 1, 99, 1 })
+        foreach (int ms in new[] { 290, 10, 90, 10 })
         {
-            app.Pump(ms * Ms);
+            Frames(app, ms * Ms);
             seen.Add(runs);
         }
 
         bool pressed = (app.Tree.Nodes.GetRef(button.Node).Pseudo & PseudoState.Pressed) != 0;
         app.Pointer.Up();
-        app.Pump(TimeSpan.FromSeconds(1));
+        Frames(app, TimeSpan.FromSeconds(1));
 
         Assert.Equal([0, 1, 1, 2], seen);
         Assert.True(pressed);
@@ -80,9 +84,9 @@ public sealed class RepeatButtonTests
 
         app.Pointer.Move(50, 15);
         app.Pointer.Down();
-        app.Pump(100 * Ms);
+        Frames(app, 100 * Ms);
         app.Pointer.Up();
-        app.Pump(TimeSpan.FromSeconds(1));
+        Frames(app, TimeSpan.FromSeconds(1));
 
         Assert.Equal(1, runs);
     }
@@ -96,8 +100,8 @@ public sealed class RepeatButtonTests
     /// - A repeat button whose run counts, with the default options, in an app with the default key repeat.
     ///
     /// Steps:
-    /// - Press; pump 299 ms, 1 ms, 100 ms, reading the runs; set the key repeat to 500 ms and 50 ms; pump 100 ms; release. Press
-    ///   again; pump 499 ms, 1 ms, 50 ms, reading the runs from the second press; release.
+    /// - Press; pump 290 ms, 10 ms, 100 ms, reading the runs; set the key repeat to 500 ms and 50 ms; run frames for
+    ///   100 ms; release. Press again; pump 490 ms, 10 ms, 50 ms, reading the runs from the second press; release; settle.
     ///
     /// Expected:
     /// - 0, 1, 2 and then 3 at the old interval; 0, 1, 2 for the second press.
@@ -114,26 +118,27 @@ public sealed class RepeatButtonTests
 
         app.Pointer.Move(50, 15);
         app.Pointer.Down();
-        foreach (int ms in new[] { 299, 1, 100 })
+        foreach (int ms in new[] { 290, 10, 100 })
         {
-            app.Pump(ms * Ms);
+            Frames(app, ms * Ms);
             first.Add(runs);
         }
 
         app.SetKeyboardRepeat(new KeyboardRepeat(500 * Ms, 50 * Ms));
-        app.Pump(100 * Ms);
+        Frames(app, 100 * Ms);
         first.Add(runs);
         app.Pointer.Up();
 
         int before = runs;
         app.Pointer.Down();
-        foreach (int ms in new[] { 499, 1, 50 })
+        foreach (int ms in new[] { 490, 10, 50 })
         {
-            app.Pump(ms * Ms);
+            Frames(app, ms * Ms);
             second.Add(runs - before);
         }
 
         app.Pointer.Up();
+        _ = app.PumpAndSettle();
 
         Assert.Equal([0, 1, 2, 3], first);
         Assert.Equal([0, 1, 2], second);
@@ -148,12 +153,12 @@ public sealed class RepeatButtonTests
     /// - A repeat button whose run counts, with a delay of 300 ms and an interval of 100 ms.
     ///
     /// Steps:
-    /// - Press at (50, 15); pump 300 ms; move to (400, 300); read the time until the next timer; pump 1 s; move back to (50, 15);
-    ///   pump 299 ms, 1 ms, and 100 ms; move to (400, 300); pump 1 s; release there; pump 1 s. Press again at (50, 15); pump
-    ///   300 ms; release.
+    /// - Press at (50, 15); pump 300 ms; move to (400, 300); run the frame of the move; read the animations and whether a frame
+    ///   is asked for; pump 1 s; move back to (50, 15); pump 290 ms, 10 ms, and 100 ms; move to (400, 300); pump 1 s; release
+    ///   there; pump 1 s. Press again at (50, 15); pump 300 ms; release; settle.
     ///
     /// Expected:
-    /// - No timer waits while the pointer is outside, so the window does not wake for it.
+    /// - No animation runs and no frame is asked for while the pointer is outside, so the window does not wake for it.
     /// - 1 run after the delay; still 1 after a second outside; 1 a moment before the delay after the return, 2 at it, 3 an interval
     ///   later; still 3 after a second outside and after the release there; 4 at the next press's delay.
     /// </remarks>
@@ -170,32 +175,34 @@ public sealed class RepeatButtonTests
 
         app.Pointer.Move(50, 15);
         app.Pointer.Down();
-        app.Pump(300 * Ms);
+        Frames(app, 300 * Ms);
         seen.Add(runs);
         app.Pointer.Move(400, 300);
-        TimeSpan? next = app.Time.UntilNextTimer();
-        app.Pump(TimeSpan.FromSeconds(1));
+        app.Pump(TimeSpan.Zero);
+        (int, bool) outside = (app.Tree.Animations.Count, app.FramePending);
+        Frames(app, TimeSpan.FromSeconds(1));
         seen.Add(runs);
         app.Pointer.Move(50, 15);
-        foreach (int ms in new[] { 299, 1, 100 })
+        foreach (int ms in new[] { 290, 10, 100 })
         {
-            app.Pump(ms * Ms);
+            Frames(app, ms * Ms);
             seen.Add(runs);
         }
 
         app.Pointer.Move(400, 300);
-        app.Pump(TimeSpan.FromSeconds(1));
+        Frames(app, TimeSpan.FromSeconds(1));
         seen.Add(runs);
         app.Pointer.Up();
-        app.Pump(TimeSpan.FromSeconds(1));
+        Frames(app, TimeSpan.FromSeconds(1));
         seen.Add(runs);
         app.Pointer.Move(50, 15);
         app.Pointer.Down();
-        app.Pump(300 * Ms);
+        Frames(app, 300 * Ms);
         seen.Add(runs);
         app.Pointer.Up();
+        _ = app.PumpAndSettle();
 
-        Assert.Null(next);
+        Assert.Equal((0, false), outside);
         Assert.Equal([1, 1, 1, 2, 3, 3, 3, 4], seen);
     }
 
@@ -210,7 +217,7 @@ public sealed class RepeatButtonTests
     ///
     /// Steps:
     /// - Press at (150, 115); pump 300 ms. For (50, 115) on the left, (250, 115) on the right, (150, 50) above, and (150, 180)
-    ///   below: move there; pump 1 s; move back to (150, 115); pump 300 ms. Release.
+    ///   below: move there; pump 1 s; move back to (150, 115); pump 300 ms. Release; settle.
     ///
     /// Expected:
     /// - 1 run after the delay; for each side, no run while outside and one more 300 ms after the return.
@@ -233,26 +240,27 @@ public sealed class RepeatButtonTests
 
         app.Pointer.Move(150, 115);
         app.Pointer.Down();
-        app.Pump(300 * Ms);
+        Frames(app, 300 * Ms);
         seen.Add(runs);
         foreach ((int x, int y) in new[] { (50, 115), (250, 115), (150, 50), (150, 180) })
         {
             app.Pointer.Move(x, y);
-            app.Pump(TimeSpan.FromSeconds(1));
+            Frames(app, TimeSpan.FromSeconds(1));
             seen.Add(runs);
             app.Pointer.Move(150, 115);
-            app.Pump(300 * Ms);
+            Frames(app, 300 * Ms);
             seen.Add(runs);
         }
 
         app.Pointer.Up();
+        _ = app.PumpAndSettle();
 
         Assert.Equal([1, 1, 2, 2, 3, 3, 4, 4, 5], seen);
     }
 
     /// <summary>
     /// The pointer's moves over the held button, and outside it, allocate nothing: the button tests the box with no allocation, and
-    /// only a return over it makes a timer, as a press does.
+    /// a return over it puts the button back in the animations, as a press does.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -276,7 +284,7 @@ public sealed class RepeatButtonTests
         _ = app.PumpAndSettle();
         app.Pointer.Move(50, 15);
         app.Pointer.Down();
-        app.Pump(300 * Ms);
+        Frames(app, 300 * Ms);
 
         void Over(int i)
         {
@@ -316,7 +324,8 @@ public sealed class RepeatButtonTests
     /// - A repeat button whose run counts, with a delay of 300 ms and an interval of 100 ms.
     ///
     /// Steps:
-    /// - Press at (50, 15); pump 200 ms; move to (400, 300); pump 200 ms; move back; pump 299 ms and 1 ms; release; pump 1 s.
+    /// - Press at (50, 15); pump 200 ms; move to (400, 300); pump 200 ms; move back; pump 290 ms
+    ///   and 10 ms; release; pump 1 s.
     /// - Press again; move to (400, 300); pump 500 ms; move back; pump 100 ms; release; pump 1 s.
     ///
     /// Expected:
@@ -336,27 +345,27 @@ public sealed class RepeatButtonTests
 
         app.Pointer.Move(50, 15);
         app.Pointer.Down();
-        app.Pump(200 * Ms);
+        Frames(app, 200 * Ms);
         app.Pointer.Move(400, 300);
-        app.Pump(200 * Ms);
+        Frames(app, 200 * Ms);
         seen.Add(runs);
         app.Pointer.Move(50, 15);
-        foreach (int ms in new[] { 299, 1 })
+        foreach (int ms in new[] { 290, 10 })
         {
-            app.Pump(ms * Ms);
+            Frames(app, ms * Ms);
             seen.Add(runs);
         }
 
         app.Pointer.Up();
-        app.Pump(TimeSpan.FromSeconds(1));
+        Frames(app, TimeSpan.FromSeconds(1));
         seen.Add(runs);
         app.Pointer.Down();
         app.Pointer.Move(400, 300);
-        app.Pump(500 * Ms);
+        Frames(app, 500 * Ms);
         app.Pointer.Move(50, 15);
-        app.Pump(100 * Ms);
+        Frames(app, 100 * Ms);
         app.Pointer.Up();
-        app.Pump(TimeSpan.FromSeconds(1));
+        Frames(app, TimeSpan.FromSeconds(1));
         seen.Add(runs);
 
         Assert.Equal([0, 0, 1, 1, 2], seen);
@@ -372,7 +381,7 @@ public sealed class RepeatButtonTests
     ///
     /// Steps:
     /// - Click at (50, 15) with the left button. Down of Space; press the right button at (50, 15); move to (400, 300); pump 400 ms;
-    ///   release the right button; up of Space.
+    ///   release the right button; up of Space; settle.
     ///
     /// Expected:
     /// - 1 run of the click; 3 after Space held it, whatever the pointer held before.
@@ -395,10 +404,11 @@ public sealed class RepeatButtonTests
         _ = app.Keyboard.Down(Key.Space);
         app.Pointer.Down(PointerButton.Right);
         app.Pointer.Move(400, 300);
-        app.Pump(400 * Ms);
+        Frames(app, 400 * Ms);
         int held = runs;
         app.Pointer.Up(PointerButton.Right);
         _ = app.Keyboard.Up(Key.Space);
+        _ = app.PumpAndSettle();
 
         Assert.Equal(3, held);
     }
@@ -413,7 +423,7 @@ public sealed class RepeatButtonTests
     ///
     /// Steps:
     /// - Down of Space; repeated down of Space; pump 400 ms; up of Space. Down of Space; pump 100 ms; up of Space. Down of Enter;
-    ///   repeated down of Enter. Down of Shift+Space.
+    ///   repeated down of Enter. Down of Shift+Space; settle.
     ///
     /// Expected:
     /// - 2 runs after the first hold; 3 after the short one; 5 after Enter; Shift+Space is not handled.
@@ -433,17 +443,18 @@ public sealed class RepeatButtonTests
 
         _ = app.Keyboard.Down(Key.Space);
         _ = app.Keyboard.Down(Key.Space, isRepeat: true);
-        app.Pump(400 * Ms);
+        Frames(app, 400 * Ms);
         _ = app.Keyboard.Up(Key.Space);
         seen.Add(runs);
         _ = app.Keyboard.Down(Key.Space);
-        app.Pump(100 * Ms);
+        Frames(app, 100 * Ms);
         _ = app.Keyboard.Up(Key.Space);
         seen.Add(runs);
         _ = app.Keyboard.Down(Key.Enter);
         _ = app.Keyboard.Down(Key.Enter, isRepeat: true);
         seen.Add(runs);
         bool shiftSpace = app.Keyboard.Down(Key.Space, KeyModifiers.Shift);
+        _ = app.PumpAndSettle();
 
         Assert.Equal([2, 3, 5], seen);
         Assert.False(shiftSpace);
@@ -473,7 +484,7 @@ public sealed class RepeatButtonTests
         _ = app.PumpAndSettle();
 
         app.Input.ClickFromKey(button.Node, app.Time.Elapsed);
-        app.Pump(TimeSpan.FromSeconds(1));
+        Frames(app, TimeSpan.FromSeconds(1));
 
         Assert.Equal(1, runs);
         Assert.Equal(SemanticsRole.Button, app.AccessibilityOf(button).Role);
@@ -505,9 +516,9 @@ public sealed class RepeatButtonTests
 
         app.Pointer.Move(50, 15);
         app.Pointer.Down();
-        app.Pump(300 * Ms);
+        Frames(app, 300 * Ms);
         app.Tree.SetDisabled(button.Node, true);
-        app.Pump(TimeSpan.FromSeconds(1));
+        Frames(app, TimeSpan.FromSeconds(1));
 
         Assert.Equal(1, runs);
     }
@@ -539,31 +550,32 @@ public sealed class RepeatButtonTests
         app.Pointer.Move(50, 15);
         app.Pointer.Down();
         app.Pointer.Move(400, 300);
-        app.Pump(200 * Ms);
+        Frames(app, 200 * Ms);
         app.Pointer.Up();
-        app.Pump(TimeSpan.FromSeconds(1));
+        Frames(app, TimeSpan.FromSeconds(1));
 
         Assert.Equal(0, runs);
     }
 
     /// <summary>
-    /// While it waits for the delay and between the repeats, the button runs no frame: nothing is in the window's animations and no
-    /// frame is asked for (design §13.1, "RepeatButton").
+    /// While it is held, the button is in the window's animations and asks for each frame, as the repeats run on the frames; a
+    /// release takes it out, and no frame is asked for (design §13.1, "RepeatButton", the frame clock).
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A repeat button whose run counts, with a delay of 300 ms and an interval of 100 ms.
     ///
     /// Steps:
-    /// - Press at (50, 15); settle the frame of the press; read the animations and whether a frame is asked for; pump 350 ms; read
-    ///   them again; release.
+    /// - Press at (50, 15); pump no time; read the animations and whether a frame is asked for; pump 350 ms; read them
+    ///   again; release; read the animations at once; settle; read them and whether a frame is asked for again.
     ///
     /// Expected:
-    /// - No animation and no frame asked for, before and after the first repeat.
+    /// - One animation and a frame asked for while held, before and after the first repeat; no animation at the release itself,
+    ///   with no frame needed to take it out; none of either after the release.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
-    public async Task RepeatButton_Waiting_RunsNoFrame()
+    public async Task RepeatButton_Held_RunsOnTheFrames()
     {
         int runs = 0;
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
@@ -576,13 +588,101 @@ public sealed class RepeatButtonTests
         app.Pointer.Down();
         app.Pump(TimeSpan.Zero);
         seen.Add((app.Tree.Animations.Count, app.FramePending));
-        app.Pump(350 * Ms);
+        Frames(app, 350 * Ms);
         seen.Add((app.Tree.Animations.Count, app.FramePending));
+        app.Pointer.Up();
+        int released = app.Tree.Animations.Count;
+        _ = app.PumpAndSettle();
+        seen.Add((app.Tree.Animations.Count, app.FramePending));
+
+        Assert.Equal([(1, true), (1, true), (0, false)], seen);
+        Assert.Equal(0, released);
+        Assert.Equal(1, runs);
+    }
+
+    /// <summary>
+    /// At a refresh of 60 Hz, the repeats keep the refresh's cadence: at the OS's fastest key repeat (33 ms) and at 34 ms, a little
+    /// longer than two frames, each repeat comes two frames after the one before, as a timer that falls due between frames would not
+    /// (design §13.1, "RepeatButton", the frame clock; the owner saw the fastest repeat stutter, Issue #996).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A repeat button whose run counts, with a delay of 500 ms and an interval of 33 ms; then one with an interval of 34 ms.
+    ///
+    /// Steps:
+    /// - For each: press at (50, 15); pump 300 frames of 1/60 s, noting the frames after which the count grew; release; settle.
+    ///
+    /// Expected:
+    /// - For each, more than 100 repeats, and every two repeats in a row are two frames apart.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RepeatButton_FastRepeats_KeepTheRefreshsCadence()
+    {
+        foreach (int interval in new[] { 33, 34 })
+        {
+            int runs = 0;
+            await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+                RepeatButton(Box().Width(100).Height(30), () => runs++, new RepeatButtonOptions { Delay = 500 * Ms, Interval = interval * Ms })
+            );
+            _ = app.PumpAndSettle();
+            var at = new List<int>();
+
+            app.Pointer.Move(50, 15);
+            app.Pointer.Down();
+            for (int frame = 1; frame <= 300; frame++)
+            {
+                int before = runs;
+                app.Pump(TimeSpan.FromTicks(TimeSpan.TicksPerSecond / 60));
+                if (runs != before)
+                {
+                    at.Add(frame);
+                }
+            }
+
+            app.Pointer.Up();
+            _ = app.PumpAndSettle();
+
+            Assert.True(at.Count > 100, $"{at.Count} repeats at {interval} ms");
+            Assert.All(at.Zip(at.Skip(1), static (a, b) => b - a), static gap => Assert.Equal(2, gap));
+        }
+    }
+
+    /// <summary>
+    /// A frame that comes long after the one before runs no repeat more than a quarter of the interval before it is due: the half
+    /// frame that the button allows a repeat to come early by is no more than that.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A repeat button whose run counts, with a delay of 300 ms and an interval of 100 ms.
+    ///
+    /// Steps:
+    /// - Press at (50, 15); pump 270 ms as one frame; read the runs; pump 30 ms as one frame; read the runs; release; settle.
+    ///
+    /// Expected:
+    /// - 0 runs 30 ms before the delay, more than a quarter of the interval; 1 at it.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RepeatButton_LateFrame_RunsNoRepeatFarBeforeItIsDue()
+    {
+        int runs = 0;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            RepeatButton(Box().Width(100).Height(30), () => runs++, new RepeatButtonOptions { Delay = 300 * Ms, Interval = 100 * Ms })
+        );
+        _ = app.PumpAndSettle();
+        var seen = new List<int>();
+
+        app.Pointer.Move(50, 15);
+        app.Pointer.Down();
+        app.Pump(270 * Ms);
+        seen.Add(runs);
+        app.Pump(30 * Ms);
+        seen.Add(runs);
         app.Pointer.Up();
         _ = app.PumpAndSettle();
 
-        Assert.Equal([(0, false), (0, false)], seen);
-        Assert.Equal(1, runs);
+        Assert.Equal([0, 1], seen);
     }
 
     /// <summary>
@@ -614,17 +714,17 @@ public sealed class RepeatButtonTests
         foreach (PointerType type in new[] { PointerType.Touch, PointerType.Pen })
         {
             Send(app, PointerInputKind.Down, 50, 15, type);
-            app.Pump(400 * Ms);
+            Frames(app, 400 * Ms);
             Send(app, PointerInputKind.Up, 50, 15, type);
-            app.Pump(TimeSpan.FromSeconds(1));
+            Frames(app, TimeSpan.FromSeconds(1));
             seen.Add(runs);
         }
 
         app.Pointer.Move(50, 15);
         app.Pointer.Down();
-        app.Pump(300 * Ms);
+        Frames(app, 300 * Ms);
         Send(app, PointerInputKind.CaptureLost, 50, 15, PointerType.Mouse);
-        app.Pump(TimeSpan.FromSeconds(1));
+        Frames(app, TimeSpan.FromSeconds(1));
         _ = app.PumpAndSettle();
 
         Assert.Equal([2, 4], seen);
@@ -672,16 +772,16 @@ public sealed class RepeatButtonTests
         {
             Assert.True(app.Focus(other));
             _ = app.Keyboard.Down(Key.Space);
-            app.Pump(400 * Ms);
+            Frames(app, 400 * Ms);
             _ = app.Keyboard.Up(Key.Space);
             _ = app.Keyboard.Down(Key.Enter);
         }
 
         Assert.True(app.Focus(button));
         _ = app.Keyboard.Down(Key.Space);
-        app.Pump(200 * Ms);
+        Frames(app, 200 * Ms);
         Assert.True(app.Focus(after));
-        app.Pump(TimeSpan.FromSeconds(1));
+        Frames(app, TimeSpan.FromSeconds(1));
         _ = app.Keyboard.Up(Key.Space);
         Assert.True(app.Focus(button));
         bool control = app.Keyboard.Down(Key.Enter, KeyModifiers.Control);
@@ -694,17 +794,18 @@ public sealed class RepeatButtonTests
     }
 
     /// <summary>
-    /// A button whose scope is disposed while it is held runs no more: its timer is gone.
+    /// A button whose scope is disposed while it is held runs no more: it is out of the animations.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A repeat button (delay 300 ms, interval 100 ms) whose run counts, shown while a signal is true.
     ///
     /// Steps:
-    /// - Press at (50, 15); pump 300 ms; write false to the signal; settle; pump 1 s; release.
+    /// - Press at (50, 15); pump 300 ms; write false to the signal; run the frame that removes the button; read the animations;
+    ///   settle; pump 1 s; release.
     ///
     /// Expected:
-    /// - 1 run, and 1 at the end; no timer due.
+    /// - 1 run, and 1 at the end; no animation runs from the frame that removed the button, nor at the end.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -721,15 +822,17 @@ public sealed class RepeatButtonTests
 
         app.Pointer.Move(50, 15);
         app.Pointer.Down();
-        app.Pump(300 * Ms);
+        Frames(app, 300 * Ms);
         shown.Set(false);
+        app.Pump(TimeSpan.Zero);
+        int disposed = app.Tree.Animations.Count;
         _ = app.PumpAndSettle();
-        app.Pump(TimeSpan.FromSeconds(1));
+        Frames(app, TimeSpan.FromSeconds(1));
         app.Pointer.Up();
         _ = app.PumpAndSettle();
 
         Assert.Equal(1, runs);
-        Assert.Null(app.Time.UntilNextTimer());
+        Assert.Equal((0, 0), (disposed, app.Tree.Animations.Count));
     }
 
     /// <summary>
@@ -797,5 +900,15 @@ public sealed class RepeatButtonTests
                 Delta: default(Vector2)
             )
         );
+    }
+
+    // Moves time by the duration in frames of Frame, each pumped: the last one is shorter when the duration is no whole number of
+    // frames.
+    private static void Frames(HeadlessApp app, TimeSpan duration)
+    {
+        for (TimeSpan left = duration; left > TimeSpan.Zero; left -= Frame)
+        {
+            app.Pump(left < Frame ? left : Frame);
+        }
     }
 }

@@ -55,14 +55,29 @@ public static class ButtonsApp
                 )
             )
             .Padding(16)
-            .Gap(8);
+            .Gap(8)
+            .AlignItems(AlignItems.Start);
     }
 
-    // A popup of two buttons, each of which writes its name as the last action.
-    private static Element Choices(Signal<string> last, string first, string second) =>
-        Column(Fluent.Button(Text(first), () => last.Set($"{first} chosen")), Fluent.Button(Text(second), () => last.Set($"{second} chosen")))
+    // A popup in the shape of Fluent's menu (react-menu's MenuPopover): one surface of the neutral background, a transparent
+    // stroke, the medium radius, the key shadow of shadow 16 (a node has one shadow), and a padding of 4, which holds two subtle
+    // buttons, each of which writes its name as the last action. The theme's menu itself is row B8's.
+    private static Element Choices(Signal<string> last, string first, string second)
+    {
+        IReadOnlySignal<FluentTheme> theme = FluentTheme.Current.Use();
+        FluentTheme now = theme.Get();
+        BoxShadow shadow = now.Shadows.Shadow16.Key;
+        return Column(
+                Fluent.Button(Text(first), () => last.Set($"{first} chosen"), ButtonAppearance.Subtle),
+                Fluent.Button(Text(second), () => last.Set($"{second} chosen"), ButtonAppearance.Subtle)
+            )
             .Padding(4)
-            .Gap(4);
+            .Gap(2)
+            .Background(Computed.Create<Paint>(() => theme.Get().Colors.ColorNeutralBackground1))
+            .Border(1, now.Colors.ColorTransparentStroke)
+            .CornerRadius(now.Radii.BorderRadiusMedium)
+            .Shadow(shadow);
+    }
 
     private static string On(bool value) => value ? "on" : "off";
 }
