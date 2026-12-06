@@ -129,7 +129,7 @@ public sealed class PrimitiveTranslationsTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - This test app, which declares ps; Flutter 3.47.8's material_ps.arb has the English for all 28 keys the template takes from
+    /// - This test app, which declares ps; Flutter 3.47.8's material_ps.arb has the English for all 32 keys the template takes from
     ///   it.
     ///
     /// Steps:
@@ -147,7 +147,7 @@ public sealed class PrimitiveTranslationsTests
 
         IReadOnlyList<string> keys = PrimitiveStrings.UntranslatedFor(Locale.Parse("ps"));
 
-        Assert.Equal(35, expected.Length);
+        Assert.Equal(39, expected.Length);
         Assert.Equal(expected, keys);
     }
 
