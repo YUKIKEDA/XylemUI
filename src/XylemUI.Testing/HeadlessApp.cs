@@ -96,12 +96,10 @@ public sealed class HeadlessApp : IAsyncDisposable
             throw;
         }
 
-        // Scopes made before the app are not its leaks (AssertNoLeakedScopes).
+        // Scopes made before the app are not its leaks (AssertNoLeakedScopes). The tracker keeps the scopes it recorded after it is
+        // turned off, such as those of an app that was never disposed, so they are read with the tracker on or off (PR #1078).
         _trackerWasEnabled = ScopeTracker.IsEnabled;
-        if (_trackerWasEnabled)
-        {
-            ScopeTracker.ForEachActiveScope(scope => _scopesBefore.Add(scope.Id));
-        }
+        ScopeTracker.ForEachActiveScope(scope => _scopesBefore.Add(scope.Id));
 
         ScopeTracker.IsEnabled = true;
 

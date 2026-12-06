@@ -576,6 +576,45 @@ public sealed class HeadlessAppTests
     }
 
     /// <summary>
+    /// The scopes of an app that is still alive are not the leaks of an app started after it, also when the scope tracker was
+    /// turned off in between: the tracker keeps what it recorded (PR #1078's review, O3).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The scope tracker off.
+    ///
+    /// Steps:
+    /// - Start an app of a column of two boxes and leave it alive; turn the tracker off. Start a second app of a box, check it for
+    ///   leaks, and dispose it; dispose the first.
+    ///
+    /// Expected:
+    /// - The tracker records the first app's scopes; the second app's check passes.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task AssertNoLeakedScopes_AnEarlierAppStillAlive_IsNotALeak()
+    {
+        bool was = ScopeTracker.IsEnabled;
+        ScopeTracker.IsEnabled = false;
+        try
+        {
+            await using HeadlessApp earlier = await HeadlessApp.StartAsync(() => Column(Box(), Box()));
+            int tracked = 0;
+            ScopeTracker.ForEachActiveScope(_ => tracked++);
+            ScopeTracker.IsEnabled = false;
+
+            await using HeadlessApp app = await HeadlessApp.StartAsync(() => Box());
+            app.AssertNoLeakedScopes();
+
+            Assert.True(tracked > 0);
+        }
+        finally
+        {
+            ScopeTracker.IsEnabled = was;
+        }
+    }
+
+    /// <summary>
     /// An app starts only on the UI thread.
     /// </summary>
     /// <remarks>
