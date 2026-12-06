@@ -4,13 +4,13 @@ using static TerraFX.Interop.Windows.Windows;
 
 namespace XylemUI.Platform.Windows.Tests;
 
-// The Windows host's URI launcher (row PL2, design §6.0, "URI を開く口"): the URIs it refuses without the OS, the thread it calls
-// ShellExecuteExW on, and the task that completes on the UI thread. No test opens a scheme that has no handler, which shows
-// Windows' window to choose an app (question 12), nor a web page: the URIs given to the OS have a scheme registered for the test
-// alone, whose handler shows no window and ends at once, and the one path given to it does not exist, which the OS refuses with no
-// window (SEE_MASK_FLAG_NO_UI).
+// The Windows host's launcher of URIs (row PL2, design §6.0, "URI を開く口"; its files and selections, row PL3, are in
+// Win32LauncherTests.Files.cs): the URIs it refuses without the OS, the thread it calls ShellExecuteExW on, and the task that
+// completes on the UI thread. No test opens a scheme that has no handler, which shows Windows' window to choose an app (question
+// 12), nor a web page: the URIs given to the OS have a scheme registered for the test alone, whose handler shows no window and
+// ends at once, and the one path given to it does not exist, which the OS refuses with no window (SEE_MASK_FLAG_NO_UI).
 [Collection(UiThreadGroup.Name)]
-public sealed class Win32UriLauncherTests(UiThreadFixture ui)
+public sealed partial class Win32LauncherTests(UiThreadFixture ui)
 {
     /// <summary>
     /// The host refuses a relative URI and a <c>file</c> URI in any case with <see langword="false"/>, before any thread or the OS,
@@ -172,7 +172,7 @@ public sealed class Win32UriLauncherTests(UiThreadFixture ui)
                 for (int i = 0; i < 2; i++)
                 {
                     int at = i;
-                    Task<bool> task = Win32UriLauncher.Start(uri, app.Dispatcher, _ =>
+                    Task<bool> task = Win32Launcher.Start(uri.AbsoluteUri, app.Dispatcher, _ =>
                     {
                         apartments[at] = Thread.CurrentThread.GetApartmentState();
                         threads[at] = Environment.CurrentManagedThreadId;
@@ -225,8 +225,8 @@ public sealed class Win32UriLauncherTests(UiThreadFixture ui)
     /// - False.
     /// </remarks>
     [Fact]
-    public void Open_PathThatDoesNotExist_ReturnsFalse() =>
-        ui.Invoke(() => Assert.False(Win32UriLauncher.Open(@"C:\xylemui-no-such-folder\none.xylemui-none")));
+    public void OpenUri_PathThatDoesNotExist_ReturnsFalse() =>
+        ui.Invoke(() => Assert.False(Win32Launcher.OpenUri(@"C:\xylemui-no-such-folder\none.xylemui-none")));
 
     /// <summary>
     /// The OS takes a long URI of a registered scheme: one of 4,000 characters, about twice the 2,048 the review named, opens; one
@@ -244,14 +244,14 @@ public sealed class Win32UriLauncherTests(UiThreadFixture ui)
     /// </remarks>
     [Fact]
     [Trait("Category", "OsTiming")]
-    public void Open_LongUris_TakesOneOf4000Characters_AndRefusesOneOf40000() =>
+    public void OpenUri_LongUris_TakesOneOf4000Characters_AndRefusesOneOf40000() =>
         ui.Invoke(() =>
         {
             using var scheme = new TestScheme();
             Assert.Equal(scheme.Command, AssociatedCommand(scheme.Name));
 
-            bool shorter = Win32UriLauncher.Open(new Uri(scheme.Name + ":" + new string('a', 4000)).AbsoluteUri);
-            bool longer = Win32UriLauncher.Open(new Uri(scheme.Name + ":" + new string('a', 40000)).AbsoluteUri);
+            bool shorter = Win32Launcher.OpenUri(new Uri(scheme.Name + ":" + new string('a', 4000)).AbsoluteUri);
+            bool longer = Win32Launcher.OpenUri(new Uri(scheme.Name + ":" + new string('a', 40000)).AbsoluteUri);
 
             Assert.True(shorter);
             Assert.False(longer);

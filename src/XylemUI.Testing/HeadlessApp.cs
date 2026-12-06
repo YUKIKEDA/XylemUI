@@ -151,8 +151,8 @@ public sealed class HeadlessApp : IAsyncDisposable
     public HeadlessClipboard Clipboard { get; } = new();
 
     /// <summary>
-    /// Gets the URI launcher the window provides at its root under <see cref="UriLauncher.Current"/>: it records the URIs it is
-    /// given and opens nothing (design §6.0, "URI を開く口").
+    /// Gets the launcher the window provides at its root under <see cref="XylemUI.Launcher.Current"/>: it records the URIs and the
+    /// paths it is given and opens nothing (design §6.0, "URI を開く口" and "ファイルを開く口と選んで示す口").
     /// </summary>
     public HeadlessLauncher Launcher { get; } = new();
 

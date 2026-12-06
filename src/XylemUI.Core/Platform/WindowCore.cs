@@ -22,7 +22,7 @@ internal sealed class WindowCore : IDisposable
     private readonly Action<PlatformSettingsChanges> _onSettingsChanged;
     private readonly IReadOnlyList<LocaleData>? _supportedLocales;
     private readonly Func<IReadOnlyList<Locale>, IReadOnlyList<Locale>, Locale>? _resolveLocale;
-    private readonly IUriLauncher? _launcher;
+    private readonly ILauncher? _launcher;
     private IPlatformWindow? _window;
     private GlyphAtlas? _atlas;
     private IFrameScheduler? _scheduler;
@@ -37,7 +37,7 @@ internal sealed class WindowCore : IDisposable
     /// <param name="text">The text tools of the UI thread; <see langword="null"/> for a tree that holds no text.</param>
     /// <param name="settings">The OS's settings of the app tier.</param>
     /// <param name="clipboard">The clipboard the text fields copy to and paste from; <see langword="null"/> for none.</param>
-    /// <param name="launcher">The URI launcher the root provides under <see cref="UriLauncher.Current"/> (design §6.0, "URI を開く口");
+    /// <param name="launcher">The launcher the root provides under <see cref="Launcher.Current"/> (design §6.0, "URI を開く口");
     /// <see langword="null"/> for a tree that provides none, as the benchmarks' trees.</param>
     /// <param name="supportedLocales">The tables of the locales the app supports; <see langword="null"/> for none.</param>
     /// <param name="resolveLocale">What resolves the app's locale; <see langword="null"/> for <see cref="Localization.Resolve"/>.</param>
@@ -46,7 +46,7 @@ internal sealed class WindowCore : IDisposable
         TextContext? text,
         IPlatformSettings settings,
         IClipboardBackend? clipboard,
-        IUriLauncher? launcher,
+        ILauncher? launcher,
         IReadOnlyList<LocaleData>? supportedLocales,
         Func<IReadOnlyList<Locale>, IReadOnlyList<Locale>, Locale>? resolveLocale
     )
@@ -195,8 +195,8 @@ internal sealed class WindowCore : IDisposable
         _appearance = windowAppearance;
         Func<Element> guarded = () => BuildRoot(root, scopeName);
         Func<Element> wrapped = wrapper is null ? guarded : () => Wrap(wrapper, guarded);
-        IUriLauncher? launcher = _launcher;
-        Func<Element> body = launcher is null ? wrapped : () => UriLauncher.Current.Provide(launcher, wrapped);
+        ILauncher? launcher = _launcher;
+        Func<Element> body = launcher is null ? wrapped : () => Launcher.Current.Provide(launcher, wrapped);
         UiTree? previous = UiTree.Current;
         UiTree.Current = Tree;
         try
