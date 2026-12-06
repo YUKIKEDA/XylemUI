@@ -147,7 +147,7 @@ public sealed class PrimitiveTranslationsTests
 
         IReadOnlyList<string> keys = PrimitiveStrings.UntranslatedFor(Locale.Parse("ps"));
 
-        Assert.Equal(35, expected.Length);
+        Assert.Equal(39, expected.Length);
         Assert.Equal(expected, keys);
     }
 
