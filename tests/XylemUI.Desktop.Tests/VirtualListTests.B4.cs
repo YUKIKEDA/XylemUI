@@ -526,8 +526,8 @@ public sealed partial class VirtualListTests
     /// - The trees of ten of the tests above; row 500 counts its draws.
     ///
     /// Steps:
-    /// - Scroll to 10,050 (rows 500 and 501 stay; row 500 is still made). Scroll by 5 to 10,055; read the draws of row 500 and the
-    ///   frames presented in that scroll.
+    /// - Scroll to 10,002 (row 500, scrolled into, stays; its own place still shows 18 of it). Scroll by 5 to 10,007; read the draws
+    ///   of row 500 and the frames presented in that scroll.
     ///
     /// Expected:
     /// - One draw for each frame presented, and at least one frame.
@@ -558,12 +558,12 @@ public sealed partial class VirtualListTests
                 )
         );
         _ = app.PumpAndSettle();
-        state.Scroll.ScrollTo(new Vector2(0, 10_050));
+        state.Scroll.ScrollTo(new Vector2(0, 10_002));
         _ = app.PumpAndSettle();
 
         draws = 0;
         int presents = app.PresentCount;
-        state.Scroll.ScrollTo(new Vector2(0, 10_055));
+        state.Scroll.ScrollTo(new Vector2(0, 10_007));
         _ = app.PumpAndSettle();
 
         Assert.True(app.PresentCount > presents);
