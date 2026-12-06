@@ -661,12 +661,6 @@ internal static unsafe partial class AccessKit
     [LibraryImport(Library, EntryPoint = "accesskit_node_description")]
     public static partial byte* NodeDescription(nint node);
 
-    /// <summary>Reads the URI a node's link opens (<c>accesskit_node_url</c>), which <see cref="StringFree"/> frees.</summary>
-    /// <param name="node">The node.</param>
-    /// <returns>The UTF-8 text, terminated, or null.</returns>
-    [LibraryImport(Library, EntryPoint = "accesskit_node_url")]
-    public static partial byte* NodeUrl(nint node);
-
     /// <summary>Frees a text AccessKit returned (<c>accesskit_string_free</c>).</summary>
     /// <param name="text">The text.</param>
     [LibraryImport(Library, EntryPoint = "accesskit_string_free")]
