@@ -103,7 +103,7 @@ internal sealed class Win32PlatformApp : IPlatformApp
 
     /// <inheritdoc />
     /// <remarks>
-    /// The URI is given to <c>ShellExecuteExW</c> on a new thread (<see cref="Win32UriLauncher"/>). A scheme no app handles makes
+    /// The URI is given to <c>ShellExecuteExW</c> on a new thread (<see cref="Win32Launcher"/>). A scheme no app handles makes
     /// Windows show its window to choose an app, and gives <see langword="true"/> (design §6.0, "URI を開く口", question 12).
     /// </remarks>
     [UiThreadOnly]
@@ -111,7 +111,34 @@ internal sealed class Win32PlatformApp : IPlatformApp
     {
         ArgumentNullException.ThrowIfNull(uri);
         UiThread.VerifyAccess();
-        return UriLauncher.Accepts(uri) ? Win32UriLauncher.Start(uri, Dispatcher) : Task.FromResult(false);
+        return Launcher.Accepts(uri) ? Win32Launcher.LaunchUri(uri, Dispatcher) : Task.FromResult(false);
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// The path is given to <c>ShellExecuteExW</c> with the type's default verb on a new thread (<see cref="Win32Launcher"/>). A
+    /// type no app handles makes Windows show its window to choose an app (design §6.0, "ファイルを開く口と選んで示す口").
+    /// </remarks>
+    [UiThreadOnly]
+    public Task<bool> LaunchFileAsync(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        UiThread.VerifyAccess();
+        return Launcher.AcceptsPath(path) ? Win32Launcher.LaunchFile(path, Dispatcher) : Task.FromResult(false);
+    }
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// The path is parsed with <c>SHParseDisplayName</c> and given to <c>SHOpenFolderAndSelectItems</c> on a new thread
+    /// (<see cref="Win32Launcher"/>); when the selection fails, the folder that holds the item is opened as
+    /// <see cref="LaunchFileAsync"/> opens it.
+    /// </remarks>
+    [UiThreadOnly]
+    public Task<bool> RevealPathAsync(string path)
+    {
+        ArgumentNullException.ThrowIfNull(path);
+        UiThread.VerifyAccess();
+        return Launcher.AcceptsPath(path) ? Win32Launcher.RevealPath(path, Dispatcher) : Task.FromResult(false);
     }
 
     /// <summary>

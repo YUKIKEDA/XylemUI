@@ -198,7 +198,7 @@ public static class NodeTextWriterExtensions
 
     /// <summary>
     /// Opens the range of a link that opens a URI (design §4.8, "URI を開くリンク"), closed by <c>using</c>. A click on the range calls
-    /// <paramref name="onClick"/>, then gives <paramref name="uri"/> to the window's URI launcher (<see cref="UriLauncher.Current"/>),
+    /// <paramref name="onClick"/>, then gives <paramref name="uri"/> to the window's launcher (<see cref="Launcher.Current"/>),
     /// read here from the scope that made the text, and does not wait for the result. A handler that throws opens nothing.
     /// Assistive technology reads the URI as the link's value.
     /// </summary>
@@ -222,7 +222,7 @@ public static class NodeTextWriterExtensions
     )
     {
         ArgumentNullException.ThrowIfNull(uri);
-        writer.OpenLink(new TextLink(onClick, onEnter, onLeave, hovered, uri, UriLauncher.Current.Use()));
+        writer.OpenLink(new TextLink(onClick, onEnter, onLeave, hovered, uri, Launcher.Current.Use()));
         return new TextSpanScope(ref writer);
     }
 
