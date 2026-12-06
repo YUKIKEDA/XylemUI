@@ -30,7 +30,7 @@ internal static class B3DesignCost
                 s.Write(report, "tick_", s.Tick, s.CheckTick);
                 break;
             case "b3-split":
-                s.BuildSplit(report);
+                s.BuildSplit(report, variant == "notext");
                 s.Write(report, "drag_", s.Drag, s.CheckDrag);
                 break;
             default:
@@ -138,7 +138,7 @@ internal static class B3DesignCost
         }
 
         // Two panes of 500 rows of a text and 8 boxes (about 5,000 nodes each), with flex weights 1 and 1.
-        public void BuildSplit(Report report)
+        public void BuildSplit(Report report, bool noText)
         {
             Build(() =>
             {
@@ -148,7 +148,7 @@ internal static class B3DesignCost
                     for (int r = 0; r < 500; r++)
                     {
                         var cells = new Element[9];
-                        cells[0] = Elements.Text($"{name} row {r} with some words to wrap");
+                        cells[0] = noText ? Box().Width(200).Height(16) : Elements.Text($"{name} row {r} with some words to wrap");
                         for (int c = 1; c < 9; c++)
                         {
                             cells[c] = Box().Width(8).Height(8).Background(Color.FromRgb(0x3F4A66));
@@ -171,6 +171,7 @@ internal static class B3DesignCost
             _frames.Resize(new Size(1200, 800), 1);
             _frames.RunFrame();
             report.Number("nodes", Count(_root));
+            _tree.LayoutRunHook = _ => _layouts++;
         }
 
         // 30 sections of a header and a body of 10 rows of a text and 8 boxes (about 3,000 nodes); section 15's body opens.
