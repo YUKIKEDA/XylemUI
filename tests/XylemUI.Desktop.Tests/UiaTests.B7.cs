@@ -16,9 +16,9 @@ public sealed unsafe partial class UiaTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - Two hidden windows, "UIA dialog" and "UIA alert", each with an open dialog with a row of one button "OK": the first a
-    ///   dialog with the title "Remove the item?" and the description "It cannot be brought back."; the second an alert dialog with
-    ///   no title.
+    /// - Two hidden windows, "UIA dialog" and "UIA alert", whose locale is English whatever the user's languages are, each with an
+    ///   open dialog with a row of one button "OK": the first a dialog with the title "Remove the item?" and the description "It
+    ///   cannot be brought back."; the second an alert dialog with no title.
     ///
     /// Steps:
     /// - On the client's thread, find the first descendant of each window whose control type is Window, and read its name, its
@@ -60,7 +60,7 @@ public sealed unsafe partial class UiaTests
         var open = Signal.Create(true);
         using var window = new TestWindow(
             () => Column(Dialog(open, content, new DialogOptions { Kind = kind })),
-            new WindowOptions(title, 300, 200),
+            new WindowOptions(title, 300, 200) { SupportedLocales = [CldrLocales.En], ResolveLocale = static (_, supported) => supported[0] },
             useWarp: true
         );
         HWND hwnd = window.Window.Hwnd;
