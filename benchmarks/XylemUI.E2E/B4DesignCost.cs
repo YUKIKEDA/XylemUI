@@ -52,6 +52,7 @@ internal static class B4DesignCost
                 }
 
                 s.Measure(report, "vsmall_", s.ScrollYSmall, null, s.CheckScrollY);
+                s.Measure(report, "vdeep_", s.ScrollYSmallDeep, null, s.CheckScrollY);
                 s.Measure(report, "vscroll_", s.ScrollY, null, s.CheckScrollY);
                 break;
         }
@@ -401,6 +402,15 @@ internal static class B4DesignCost
         }
 
         // 2 logical pixels a frame inside the made range: no row is made.
+        // The same small steps 1,000,008 logical pixels down, where the rows' texts have five digits as most of ScrollY's do.
+        public void ScrollYSmallDeep()
+        {
+            ResetCounts();
+            _step++;
+            float y = 1_000_008 + (2 * Math.Abs((_step % 20) - 10));
+            _body.ScrollTo(new Vector2(_body.OffsetValue.X, y));
+        }
+
         public void ScrollYSmall()
         {
             ResetCounts();
@@ -460,11 +470,17 @@ internal static class B4DesignCost
             int gen0 = GC.CollectionCount(0);
             int gen1 = GC.CollectionCount(1);
             int gen2 = GC.CollectionCount(2);
+            var sampleFaults = new long[Samples];
+            var sampleGen2 = new int[Samples];
             for (int i = 0; i < Samples; i++)
             {
+                long faultsBefore = PageFaults();
+                int gen2Before = GC.CollectionCount(2);
                 long start = Stopwatch.GetTimestamp();
                 input();
                 long changed = Stopwatch.GetTimestamp();
+                sampleFaults[i] = PageFaults() - faultsBefore;
+                sampleGen2[i] = GC.CollectionCount(2) - gen2Before;
                 LayoutEngine.RunLayoutPass(_tree);
                 long laidOut = Stopwatch.GetTimestamp();
                 _frames.RunFrame();
@@ -490,6 +506,17 @@ internal static class B4DesignCost
             report.Number(prefix + "gen1_in_samples", GC.CollectionCount(1) - gen1);
             report.Number(prefix + "gen2_in_samples", GC.CollectionCount(2) - gen2);
             double[] sorted = [.. change.Order()];
+            // The input's samples split by what ran inside them: a gen 2 collection, page faults without one, or neither.
+            double[] withGc = [.. change.Where((_, i) => sampleGen2[i] > 0)];
+            double[] faultsOnly = [.. change.Where((_, i) => sampleGen2[i] == 0 && sampleFaults[i] > 0)];
+            double[] neither = [.. change.Where((_, i) => sampleGen2[i] == 0 && sampleFaults[i] == 0)];
+            report.Number(prefix + "samples_with_gen2", withGc.Length);
+            report.Number(prefix + "samples_faults_only", faultsOnly.Length);
+            report.Number(prefix + "samples_neither", neither.Length);
+            report.Number(prefix + "input_us_p50_with_gen2", withGc.Length > 0 ? Median(withGc) : -1);
+            report.Number(prefix + "input_us_p50_faults_only", faultsOnly.Length > 0 ? Median(faultsOnly) : -1);
+            report.Number(prefix + "input_us_p50_neither", neither.Length > 0 ? Median(neither) : -1);
+            report.Number(prefix + "faults_p50_faults_only", faultsOnly.Length > 0 ? Median([.. sampleFaults.Where((f, i) => sampleGen2[i] == 0 && f > 0).Select(f => (double)f)]) : -1);
             report.Number(prefix + "input_us_min", sorted[0]);
             report.Number(prefix + "input_us_p90", sorted[Samples * 9 / 10]);
             report.Number(prefix + "input_us_p50", Median(change));
