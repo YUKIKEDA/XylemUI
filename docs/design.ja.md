@@ -8807,7 +8807,7 @@ public sealed record SliderStyle                // スライダー、範囲の�
   3. 評価、見本から選ぶ、つまみ（評価の文言を行 LC4 の辞書に足す）。評価の種類の名前のために、Core の a11y の表の internal の欄と、`XylemUI.Platform.Windows` の `AccessKit.cs` の `accesskit_node_set_role_description_with_length` の呼び出しを、この PR に置く（問い 7）
   4. Theme.Fluent の見た目と golden。「測ること」の 1〜5 の NativeAOT の Release での測定（1〜3 の割り当て 0 は、部品を入れる PR がヘッドレスのテストでも確かめる）と、Narrator での実機の確認もこの PR で行う（PR #1052 の問い 4。2026-12-05 にオーナーが推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/pull/1052#issuecomment-7433781667 ）
 
-**入れ物の組（行 B3。Grill は 3・6・8・9 巡目（Issue #863・#910・#914・#916）と、行 B3 の Grill の 1 巡目と 2 巡目（Issue #1089））:** §13.1「出す部品の範囲」の組 B3 の部品である。1 巡目の 15 の問いと 2 巡目の 11 の問いは、2026-12-06 にオーナーがすべて推奨のとおりに決めた（オーナーの答えは「推奨案で進めてください」。1 巡目は [Issue #1089 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7453152839)、2 巡目は [Issue #1089 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7453367514)）。下では、その項に「1 巡目の N で決定」「2 巡目の N で決定」と書く。Grill の 3・6・8・9 巡目で決まったことは、ロードマップの行 B3 と `docs/design-decisions.md`「タブの中身とキー（行 B3）」「入れ物の組の前半、行 B3」にあり、ここでは「9 巡目」のように書く。3 巡目の 3 つの問い（Expander の高さの動き、区切りの読み取り専用、区切りのドラッグの layout の予算）と、設計の PR（#1091）の本文の問い 2・3 も、2026-12-06 にオーナーがすべて推奨のとおりに決めた（オーナーの答えは「推奨案で進めてください」。[Issue #1089 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7454382981)）。下では「3 巡目の N で決定」「決定（PR #1091 の問い N）」と書く。同じコメントの問い 1（API の形）は、代わりの案を示していなかったので、オーナーの決定として扱わない（PR #1091 のレビューの必須 B1）。問い 1 がまとめていた形は、Issue #1089 の 4 巡目で選択肢を付けて聞き直す。答えが出るまで、その項は「提案（オーナーの確認待ち、Issue #1089 の 4 巡目）」と書き、4 巡目の推奨の形を載せる。
+**入れ物の組（行 B3。Grill は 3・6・8・9 巡目（Issue #863・#910・#914・#916）と、行 B3 の Grill の 1 巡目と 2 巡目（Issue #1089））:** §13.1「出す部品の範囲」の組 B3 の部品である。1 巡目の 15 の問いと 2 巡目の 11 の問いは、2026-12-06 にオーナーがすべて推奨のとおりに決めた（オーナーの答えは「推奨案で進めてください」。1 巡目は [Issue #1089 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7453152839)、2 巡目は [Issue #1089 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7453367514)）。下では、その項に「1 巡目の N で決定」「2 巡目の N で決定」と書く。Grill の 3・6・8・9 巡目で決まったことは、ロードマップの行 B3 と `docs/design-decisions.md`「タブの中身とキー（行 B3）」「入れ物の組の前半、行 B3」にあり、ここでは「9 巡目」のように書く。3 巡目の 3 つの問い（Expander の高さの動き、区切りの読み取り専用、区切りのドラッグの layout の予算）と、設計の PR（#1091）の本文の問い 2・3 も、2026-12-06 にオーナーがすべて推奨のとおりに決めた（オーナーの答えは「推奨案で進めてください」。[Issue #1089 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7454382981)）。下では「3 巡目の N で決定」「決定（PR #1091 の問い N）」と書く。同じコメントの問い 1（API の形）は、代わりの案を示していなかったので、オーナーの決定として扱わない（PR #1091 のレビューの必須 B1）。問い 1 がまとめていた形は、Issue #1089 の 4 巡目で 6 つの問いに分け、PR #1091 のレビューの O1・O5 から出た 2 つと合わせて、選択肢を付けて聞き直した。2026-12-06 に、オーナーが 8 つ（8 は 8-1〜8-4）をすべて推奨のとおりに決めた（オーナーの答えは「推奨案で進めてください」。[Issue #1089 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7454617437)）。その項に「4 巡目の N で決定」と書く。
 
 比べた版と読み方は、Grill と同じである。Flutter 3.47.8、Avalonia 12.1.4、zed v1.25.3 は手元の `.repos/` の tag で（Avalonia は `git show 12.1.4:` で）、AccessKit は `.repos/accesskit` の tag `accesskit_consumer-v0.39.1` と `accesskit_windows-v0.35.1` で、Fluent v9 は `.repos/fluentui` のコミット `1f59fc2` で読んだ。WinUI は microsoft-ui-xaml のコミット `63a885f3d6`、MUI は v9.6.0 を、raw.githubusercontent.com から固定した版で取って読んだ。Flutter のパスは `packages/flutter/lib/src/` から、Avalonia は `src/Avalonia.Controls/` から書く。WAI-ARIA APG の Accordion・Tabs・Window Splitter の頁は、Grill の下調べが 2026-12-06 に読んだもので、設計の PR では読み直していない。
 
@@ -8816,7 +8816,7 @@ public sealed record SliderStyle                // スライダー、範囲の�
 - **Core に足すもの:** Viewbox と、倍率の layout の性質（行 L14 の `LayoutStyle.HeightFactor`。3 巡目の 1 で決定）である。ほかは今の Core で足りる（2 巡目の前提の事実。`Scope.Pause` は internal で Primitives から見え（`src/XylemUI.Core/Reactive/Scope.cs` 262 行目、`XylemUI.Core.csproj` 92 行目の `InternalsVisibleTo`）、`AccessibilityInfo` は `Level`・`PositionInSet`・`SizeOfSet` を持ち（`src/XylemUI.Core/Elements/Accessibility.cs` 425・435・446 行目）、区切りの `Controls` の関係もある（`src/XylemUI.Core/Accessibility/AccessibilityRelations.cs` 23 行目））
 
 ```csharp
-// XylemUI.Primitives の Primitive に足す。関数と options の形は提案（オーナーの確認待ち、Issue #1089 の 4 巡目）。
+// XylemUI.Primitives の Primitive に足す。関数と options の形は 4 巡目の 1〜6 で決定。
 // 帯と中身を分けることは 1 巡目の 1、選択を Signal<TKey> で持つことは 8 巡目で決定
 public static Element TabStrip<T, TKey>(IReadOnlySignal<IReadOnlyList<T>> items, Func<T, TKey> key, Signal<TKey> selected,
     Func<TabLook<T>, Element> tab, TabStripOptions<T>? options = null) where TKey : notnull;
@@ -8922,7 +8922,7 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
 - **帯の口（1 巡目の 5 で決定）:** 帯の前と後ろに `Leading`・`Trailing` の口を置く。「追加」のボタンは部品に持たせず、アプリが後ろの口に置く普通のボタンにし、帯の矢印の輪には入れない（APG は tablist の中に役 tab の要素だけを置く）。WinUI は `TabStripHeader`・`TabStripFooter` を持ち（`TabView.idl` 113〜117 行目）、zed の `TabBar` は `start_children`・`end_children` を持つ（`crates/ui/src/components/tab_bar.rs` 10〜12 行目）
 - **閉じること（9 巡目。中ボタンは 1 巡目の 6 で決定）:** 閉じる操作は `CloseRequested` の要求として出し、一覧から消すのはアプリである（WinUI の `TabCloseRequested`）。閉じられるタブ（`IsClosable`）は、閉じるボタン、Delete、Ctrl+F4、中ボタンの押して離す操作で要求を出す。中ボタンは、WinUI がポインタを捕まえて離した時に `RequestClose` を呼び（`TabViewItem.cpp` 418〜425・449〜459 行目）、zed もクリックで閉じる（`crates/workspace/src/pane.rs` 2942〜2944 行目）
   - 閉じるボタンは Tab で止まらない（WinUI の `TabView.xaml` 576 行目の `IsTabStop="False"`）。タブの子の Button として a11y の木に残す（2 巡目の 7 で決定）
-  - 閉じるボタンは部品が作る（押した時の閉じる要求、名前、Tooltip、Tab で止まらないこと、a11y の子）。中身（アイコン）は `TabStripOptions.CloseButton` で受け、できたボタンを `TabLook.CloseButton` で `tab` の関数に渡し、テーマがタブの中に置く。提案（オーナーの確認待ち、Issue #1089 の 4 巡目の 3）。zed もペインが閉じるボタンを作り（`crates/workspace/src/pane.rs` 3021 行目）、`Tab` の `end_slot` に渡す（`crates/ui/src/components/tab.rs` 74 行目）
+  - 閉じるボタンは部品が作る（押した時の閉じる要求、名前、Tooltip、Tab で止まらないこと、a11y の子）。中身（アイコン）は `TabStripOptions.CloseButton` で受け、できたボタンを `TabLook.CloseButton` で `tab` の関数に渡し、テーマがタブの中に置く。4 巡目の 3 で決定。zed もペインが閉じるボタンを作り（`crates/workspace/src/pane.rs` 3021 行目）、`Tab` の `end_slot` に渡す（`crates/ui/src/components/tab.rs` 74 行目）
 - **並べ替え（9 巡目）:** キー（Ctrl+Shift+PageUp・PageDown）と行 DD1 のドラッグで並べ替える。一覧はアプリのシグナルなので、部品は `MoveRequested(item, newIndex)` を出し、アプリが一覧を書き換える。決定（PR #1091 の問い 2）。閉じることと同じく、一覧を持つ側が書く形である
 - **あふれた時（9 巡目。ボタンは 2 巡目の 8 で決定）:** 帯がはみ出したら帯の中をスクロールし、選ばれたタブを見える所へ動かす。前と後ろのスクロールのボタンは行 B1 の RepeatButton で、Tab で止まらず、a11y の木から外す（WinUI の `TabView.xaml` 158・164 行目の `AccessibilityView="Raw"`、ボタンの種類は `TabView.cpp` 643・661 行目）。UIA の Scroll のパターンは行 AX4 と行 AX2 にある（9 巡目）
 - **a11y の役と状態:**
@@ -8932,7 +8932,7 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
   | `TabStrip`（Tabs の帯、Stepper の帯を含む） | Tab（UIA の Tab、AccessKit の TabList） | `Required`（UIA の IsSelectionRequired。1 巡目の前提の事実）、向き |
   | タブ | TabItem | 選択、Disabled、`PositionInSet`・`SizeOfSet`（2 巡目の 10）。`Controls` は Stack の中身 |
   | Stepper の段 | TabItem | 上に加えて、「済み」「誤り」を説明（`Description`、UIA の FullDescription）に書く（2 巡目の 9） |
-  | Stack の中身 | 帯（Tabs と Stepper）と組む時は TabPanel（UIA の Pane）。単独の Stack は役を付けない（提案（オーナーの確認待ち、Issue #1089 の 4 巡目の 4。Flutter の `TabBarView` も各ページを `SemanticsRole.tabPanel` で包む、`material/tabs.dart` 2376 行目） | 名前は選ばれたタブから labelled-by |
+  | Stack の中身 | 帯（Tabs と Stepper）と組む時は TabPanel（UIA の Pane）。単独の Stack は役を付けない（4 巡目の 4 で決定。Flutter の `TabBarView` も各ページを `SemanticsRole.tabPanel` で包む、`material/tabs.dart` 2376 行目） | 名前は選ばれたタブから labelled-by |
   | Expander・Accordion の見出し | Disclosure（AccessKit の `DisclosureTriangle`、UIA の Button と ExpandCollapse） | 開閉の状態。`HeadingLevel` がある時は、Heading（`Level`）の節の中に置く（1 巡目の 11） |
   | GroupBox | Group | 名前は見出しから labelled-by（9 巡目、行 AX1） |
   | 区切り | Separator（AccessKit の Splitter） | `Range`（下の「区切りの値」）、`Controls` は主の区画、名前は主の区画の `Name` から（2 巡目の 5・10） |
@@ -8973,7 +8973,7 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
   - **区切りの値（2 巡目の 5 で決定）:** a11y の `Range` の値は主の区画の大きさ（論理画素）で、最小と最大は主の区画の最小と最大、`Step` は `KeyboardStep` である。Home は主の区画を最小に、End は最大にする。後ろの区画が主の時、Home は区切りを右（下）の端へ動かし、右の矢印は値を減らす（APG の Window Splitter の形）。読み取り専用は、下の「3 巡目で決めたこと」の 2 のとおりである
   - Grid の列と行の間の区切り（GridSplitter）は作らない。SplitView と同じ機能として数え、入れ子の SplitView で行も列も分ける。表の列の幅は行 B4 と行 DG1 の列の見出しが持つ（1 巡目の 10 で決定。§3.3「入れないもの」）
 - **Expander（9 巡目。形は 1 巡目の 11 で決定）:** `Signal<bool>` で開け閉めし、閉じた中身は保ったまま隠す（Flutter の `Expansible.maintainState` の既定 true）。向きは `Down` と `Up` で（WinUI の `Expander.idl` 46〜50 行目）、横の向きは持たない（横に開いて場所を取る区画は SplitView のたたむ動きと行 B5 の NavigationView が持つ）。開く前に取り消す口は持たない（WinUI の `ExpanderExpandingEventArgs` も何も持たない、`Expander.idl` 55〜58 行目）。開け閉めの高さは、中身を切り抜く箱に倍率（行 L14 の `LayoutStyle.HeightFactor`、0〜1）を付け、その値を動かす。倍率は、その layout で求めた中身の高さに掛ける（3 巡目の 1 で決定、Flutter の `Expansible` の `Align(heightFactor:)` と同じ形。下の「3 巡目で決めたこと」の 1）
-  - **閉じた中身（提案（オーナーの確認待ち、Issue #1089 の 4 巡目の 7）。PR #1091 のレビューの O1）:** 中身（`content`）は初めて開いた時に作り、以後は保つ。閉じ終えたら中身の箱を `Hidden` で隠し、中身の Scope を止める（`Scope.Pause`。Stack と同じ）。開け閉めの間は隠さず、倍率を 0 と 1 の間で動かす。閉じ終えた時は `Hidden` にするので、倍率 0 のまま止めることはない。倍率だけで閉じると、Tab とナレーターが高さ 0 の中身に届くためである。Flutter の `Expansible` も、閉じ終えた中身を `Offstage` で隠し、`TickerMode` で止める（`widgets/expansible.dart` 454〜459 行目）。閉じている中身を作らないのは、Flutter の `ExpansionTile` の既定（`maintainState` が false、`material/expansion_tile.dart` 131 行目）と同じである。Accordion の区画も同じにする
+  - **閉じた中身（4 巡目の 7 で決定。PR #1091 のレビューの O1）:** 中身（`content`）は初めて開いた時に作り、以後は保つ。閉じ終えたら中身の箱を `Hidden` で隠し、中身の Scope を止める（`Scope.Pause`。Stack と同じ）。開け閉めの間は隠さず、倍率を 0 と 1 の間で動かす。閉じ終えた時は `Hidden` にするので、倍率 0 のまま止めることはない。倍率だけで閉じると、Tab とナレーターが高さ 0 の中身に届くためである。Flutter の `Expansible` も、閉じ終えた中身を `Offstage` で隠し、`TickerMode` で止める（`widgets/expansible.dart` 454〜459 行目）。閉じている中身を作らないのは、Flutter の `ExpansionTile` の既定（`maintainState` が false、`material/expansion_tile.dart` 131 行目）と同じである。Accordion の区画も同じにする
 - **Accordion（9 巡目。閉じ方は 1 巡目の 12 で決定）:** 1 つだけ開く形（`Signal<TKey?>`）と、いくつも開く形（キーの集合）を持つ。1 つだけ開く形で開いている見出しを押すと閉じ、全部が閉じた状態（null）を許す（Flutter の `ExpansionPanelList.radio`、`material/expansion_panel.dart` 358 行目）。`Collapsible = false` では閉じず、上の a11y の表のとおり示す（Fluent v9 の既定、`useAccordion.ts` 55〜56 行目）。区画は Expander と同じく閉じた中身を保つ
 - **GroupBox（9 巡目）:** 見出しで名前の付く Group で、見出しにアクセスキーを持つ。アクセスキーは見出しの文字の書き方（§13.1「窓全体のアクセスキー・Label・メニューバー」）で付け、押すと中の最初のフォーカスできるノードへ動く
 - **Stepper（1 巡目の 13 で決定）:** `TabStrip` に段ごとの状態（済み、誤り）と使えるか、「順に進む」の設定を足した部品で、選び方は手動（`TabSelection.Manual`）である。順に進む時は、済んだ段と今の段の次までしか選べない。中身は Stack で、選んだ段のキーで出す。「次へ」「戻る」のボタンは持たず、アプリが置いてキーのシグナルを書く（Flutter の `controlsBuilder`、`material/stepper.dart` 344 行目も、ボタンをアプリに作らせる口である）。キーと a11y は MUI と同じ形である（段は役 tab、`aria-posinset`・`aria-setsize`、`StepButton.js` 118〜121 行目。順に進むのが既定、`Stepper.js` 121 行目）
@@ -9002,27 +9002,27 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
   | 区切り、GroupBox、Stepper | Fluent 2 のトークン（線、余白、角丸）から組み、どのトークンから作ったかを書く。区切りの当たりの幅もここで決める |
 
   - `Compact` でも B3 の部品の寸法は変えない。WinUI の Compact の辞書（`controls/dev/dll/DensityStyles/Compact.xaml` 8〜23 行目）に、TabView・Expander・区切りの値が無いためである（2 巡目の 11 で決定）
-- **見た目の口:** Primitives の部品は見た目を持たない（§13.1）。アプリが見た目を渡す所は、`TabStrip` と Tabs の `tab`、`TabStripOptions.Leading`・`Trailing`・`ScrollButton`、Stepper の `step`、Expander と Accordion の `header`、GroupBox の `header`、各部品の `content` である。区切りの線は `SplitViewOptions.Splitter`、当たりの幅は `SplitViewOptions.HitThickness` で受ける（提案（オーナーの確認待ち、Issue #1089 の 4 巡目の 5）。4 巡目の答えを、実装の 6 つ目の前にこの節に書く
+- **見た目の口:** Primitives の部品は見た目を持たない（§13.1）。アプリが見た目を渡す所は、`TabStrip` と Tabs の `tab`、`TabStripOptions.Leading`・`Trailing`・`ScrollButton`、Stepper の `step`、Expander と Accordion の `header`、GroupBox の `header`、各部品の `content` である。区切りの線は `SplitViewOptions.Splitter`、当たりの幅は `SplitViewOptions.HitThickness` で受ける（4 巡目の 5 で決定）
 - **options の record の `ToString`:** 上の options の record と見え方の record struct は、§0.1「record の文字」の形の `ToString` を書く（行 TH3）
 - **スレッド:** 部品の関数は、ほかの `Element` を作る関数と同じく UI スレッドで呼ぶ（§2.12）
 - **3 巡目で決めたこと（2026-12-06、オーナーがすべて推奨のとおりに決定。[Issue #1089 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7454382981)）:**
   1. **Expander の高さの動き（3 巡目の 1）:** Core に倍率の layout の性質（Flutter の `heightFactor`）を足す形（C）にする。性質は新しい行 L14 の `LayoutStyle.HeightFactor` で、行 B3 の実装の 5 つ目の前に入れる。費用は中身の高さを動かす形（B）と同じだった（下の「設計の PR で測ったこと」の 2）。C は layout の結果を読み戻さないので、開いている間に中身の高さが変わっても、同じフレームで正しい高さになる。B は前のフレームの高さを目標にし、開き終えた時に書いた `Height` を外す必要がある。WinUI の形（高さは一度に変え、中身の変形だけを動かす）は、下の区画が跳ぶので採らない
   2. **区切りの読み取り専用（3 巡目の 2）:** 役 Separator と `Range` とハンドラを保ち、accesskit_consumer の `is_read_only_supported` に `Role::Splitter` を足す 1 行の直し（上流の issue #866 が示す直し）を、行 AX2 で上流に出す。入った版を同梱するまで、Windows では区切りの RangeValue の IsReadOnly が true で、値は読めるが支援技術からは書けない（下の「設計の PR で測ったこと」の 4、§4.4.1「読み取り専用」）。キーで動かすことは a11y と関係なく働く。値を読めてキーで動かせる区切りは APG の Window Splitter の形で、Windows Community Toolkit の `Sizer` と Avalonia の `GridSplitter` は値を出さない
   3. **区切りのドラッグの layout（3 巡目の 3）:** ドラッグ中は各区画を毎回並べ直す形（9 巡目、zed の形）を保つ。2 つの区画に 5,000 ノードずつ置いた場面で、ドラッグの 1 フレームの `layout` は 3.2〜3.6 ms で、§11.3 の Layout の予算（120 Hz で 2.0 ms）を超えた（下の「設計の PR で測ったこと」の 3）。費用は幅が変わった行の layout にあり、窓の幅の変更と同じ種類なので、区切りでは直さない。多くの行を持つ木の幅の変更（窓の縁と区切りのドラッグ）を、行 M1b で Flutter・Avalonia・GPUI の同じ場面と比べてから、直す所を決める。実装の 6 つ目は、この場面の段ごとの時間と割り当て 0 を測り、2.0 ms は判定に使わない
-- **4 巡目で問うこと（オーナーの確認待ち。問いは Issue #1089 の 4 巡目）:** 3 巡目の記録の「問い 1（API の形）」を分けた 6 つと、レビューの O1・O5 から出た 2 つである。答えが出るまで、上の各項は「提案」である
-  1. Tabs が受ける options の形（帯と中身の options を別々の引数で受ける案）
-  2. タブと段の見た目の関数に、状態を値の record struct（`TabLook<T>`・`StepLook<T>`）で渡すか
-  3. 閉じるボタンを部品が作り、中身を `TabStripOptions.CloseButton` で受けるか
-  4. Stack の中身の役（帯と組む時は TabPanel、単独では役を付けない案）
-  5. 区切りの線と当たりの見た目の口（`SplitViewOptions.Splitter` と `HitThickness`）。実装の 6 つ目の前に、この答えをこの節に書く
-  6. Accordion の 3 つの多重定義（シグナルの型で形を選ぶ）
-  7. 閉じた Expander と Accordion の中身（上の「Expander」の「閉じた中身」）
-  8. 端の場合（提案（オーナーの確認待ち、Issue #1089 の 4 巡目の 8）:
-     - SplitView の区画が 0 個なら何も描かず、1 個ならその区画が全体を占めて区切りを作らない（zed の `PaneGroup` は区画が 1 つの時に軸を持たない、`crates/workspace/src/pane_group.rs` 52・69〜77 行目）
-     - Accordion と Stepper の項目が 0 個なら何も描かず、シグナルは書き換えない（タブの 1 巡目の 3 と同じ）
-     - Stack の一覧が空なら何も見せず、大きさは 0 である。作り済みの子は、一覧から消えた時に捨てる
-     - 区画の大きさ、`KeyboardStep`、`HitThickness` は論理画素で持ち、DPI が変わっても値を変えない
-     - 隠した子は木に残るので、子の中のスクロールの位置は保たれる。Expander を開いた時に、外のスクロールする箱を自動でスクロールしない
+- **4 巡目で決めたこと（2026-12-06、オーナーがすべて推奨のとおりに決定。[Issue #1089 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7454617437)）:** 3 巡目の記録の「問い 1（API の形）」を分けた 6 つと、PR #1091 のレビューの O1・O5 から出た 2 つである
+  1. Tabs は、帯の `TabStripOptions<T>? strip` と中身の `StackOptions? stack` を別々の引数で受ける（Flutter の `TabBar` と `TabBarView` の形）。1 つの record に並べる形は、帯の欄が 2 か所に重なるので採らない
+  2. タブと段の見た目の関数に、状態を値の record struct（`TabLook<T>`・`StepLook<T>`）で渡す（zed の `Tab` の形、`crates/ui/src/components/tab.rs` 35〜36 行目）。段の番号と状態と閉じるボタンは、疑似状態で表せない
+  3. 閉じるボタンは部品が作り、中身（アイコン）を `TabStripOptions.CloseButton` で受ける（上の「閉じること」）
+  4. 帯（Tabs と Stepper）と組んだ Stack の中身は TabPanel にし、単独の Stack には役を付けない（上の a11y の表）
+  5. 区切りの線は `SplitViewOptions.Splitter`、当たりの幅は `SplitViewOptions.HitThickness` で受ける。当たりの帯、キー、a11y は部品が持つ
+  6. Accordion は 3 つの多重定義のまま、渡すシグナルの型で形を選ぶ
+  7. 閉じた Expander と Accordion の中身は、上の「Expander」の「閉じた中身」のとおりである
+  8. 端の場合:
+     - **区画が 1 つの SplitView（8-1）:** 区切りを作らず、その区画が全体を占める（zed の `PaneGroup` は区画が 1 つの時に軸を持たない、`crates/workspace/src/pane_group.rs` 52・69〜77 行目）。たたんだ区画は一覧に残るので、その区切りは残る
+     - **Expander を開いた時のスクロール（8-2）:** 外のスクロールする箱を動かさない。WinUI の `Expander.cpp`、Avalonia の `Expander.cs`、Flutter の `Expansible`・`ExpansionTile`・`ExpansionPanelList`、Fluent v9 の Accordion、zed の `Disclosure` も動かさない
+     - **一覧から消えた項目の子（8-3）:** Stack が作った子（Stack が Scope を持つ子）は、一覧から消えた時に捨てる。外の Scope が持つ中身（行 DK1 のドックが持つ中身）は捨てず、木から外すだけにする（9 巡目と行 RP1）。zed の `Pane` も閉じたタブの項目を捨てる（`crates/workspace/src/pane.rs` 2135 行目の `_remove_item`）
+     - **単位と DPI（8-4）:** `KeyboardStep` と `HitThickness` は論理画素で持ち、DPI が変わっても値を変えない。Avalonia の `GridSplitter.KeyboardIncrement`（`GridSplitter.cs` 46〜47 行目）と Windows Community Toolkit の `SizerBase.KeyboardIncrement`（`components/Sizers/src/SizerBase.Properties.cs` 74〜75 行目）も論理単位である
+     - **決まった規則から出ること:** SplitView の区画が 0 個なら何も描かない。Stack の一覧が空なら何も見せず、大きさは 0 である（1 巡目の 3 と 2）。Stepper と Accordion の項目が 0 個なら何も描かず、シグナルは書き換えない（1 巡目の 3）。隠した子は `Hidden` で木に残るので、子の中のスクロールの位置は保たれる（9 巡目と上の 7）
 - **名前のある行が決めること:** 倍率を min-content と max-content の計測にも掛けるか、倍率 0 と 1 の意味、幅の倍率を足すかは、行 L14 の Grill で決める。Viewbox の中身に倍率を持つノードがある時の計測も、同じ Grill で扱う。区切りの SetValue を UIA のどこが断ったかは、行 AX2 で上流の直しを入れた後に、UIA のクライアントのテストで値が届くことを確かめて閉じる
 - **設計の PR で測ったこと（1 巡目の前提の 3 つと、区切りの読み取り専用。記録は `docs/benchmarks/b3-design.md`）:** NativeAOT の Release で、論理プロセッサ 2 に固定し、2 つの形を交互に 8 回ずつ（区切りは 6 回）流した。範囲は各回の中央値の最小〜最大である。場面は作業用で、`main` には入れていない
 

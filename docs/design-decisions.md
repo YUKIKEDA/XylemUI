@@ -1080,7 +1080,7 @@ Rejected:
   - 測ることを、タブの切り替え、帯と Stepper の矢印、区切りのキーだけにする（Viewbox の窓の大きさの変更、あふれた帯、2 つの動きが重なる時の段の時間を測らずに残す。2 巡目の 11）
 
 Decision（行 B3 の Grill の 3 巡目と、設計の PR #1091 の本文の問い 1〜3、2026-12-06 にオーナーがすべて推奨のとおりに決定。Issue #1089 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7454382981 ）:
-  Expander の高さは、Core に足す倍率の layout の性質（行 L14 の `LayoutStyle.HeightFactor`）で動かす。区切りは役 Separator と `Range` とハンドラを保ち、AccessKit に `Role::Splitter` を読み取り専用を許す役に足す直しを行 AX2 で出す。区切りのドラッグ中は毎回並べ直す形を保ち、予算を超えた layout の費用は行 M1b で比べる相手と比べてから直す所を決める。PR #1091 の問い 2・3 の、並べ替えの要求 `MoveRequested(item, newIndex)` と `Elements.Viewbox(content, fit = ImageFit.Contain)` は設計書のとおり。同じコメントの問い 1（API の形）は代わりの案を示していなかったので決定として扱わず、Issue #1089 の 4 巡目で分けて聞き直す（PR #1091 のレビューの必須 B1）
+  Expander の高さは、Core に足す倍率の layout の性質（行 L14 の `LayoutStyle.HeightFactor`）で動かす。区切りは役 Separator と `Range` とハンドラを保ち、AccessKit に `Role::Splitter` を読み取り専用を許す役に足す直しを行 AX2 で出す。区切りのドラッグ中は毎回並べ直す形を保ち、予算を超えた layout の費用は行 M1b で比べる相手と比べてから直す所を決める。PR #1091 の問い 2・3 の、並べ替えの要求 `MoveRequested(item, newIndex)` と `Elements.Viewbox(content, fit = ImageFit.Contain)` は設計書のとおり。同じコメントの問い 1（API の形）は代わりの案を示していなかったので決定として扱わず、Issue #1089 の 4 巡目で分けて聞き直した（PR #1091 のレビューの必須 B1。下の 4 巡目の Decision）
 
 Reason:
   2 つの高さの動かし方は、設計の PR の測定で費用が同じだった（`docs/benchmarks/b3-design.md`）。倍率の形は layout の結果を読み戻さず、開いている間に中身が変わっても遅れない。高さが動く相手のうち、layout の木を持つ Flutter（3.47.8 の `widgets/expansible.dart` 364〜467 行目）が倍率の形である。区切りの値は APG の Window Splitter の形で、上流の 1 行の直し（AccessKit の issue #866）で Windows でも書ける。ドラッグの layout の費用は、幅が変わった 1,000 の行の layout で、窓の幅の変更と同じ種類だった
@@ -1097,6 +1097,31 @@ Rejected:
   - 並べ替えの要求を、動かした項目と前後の項目の組で出す（新しい位置の数だけで足り、ドラッグとキーの両方で同じ形になる。PR #1091 の問い 2）
   - Viewbox に、縮めるだけか大きくもするかの引数を持たせる（Avalonia 12.1.4 の `Viewbox.StretchDirection`）（縮めるだけの形は `ImageFit.ScaleDown` で表せ、`Image` と同じ言葉で足りる。PR #1091 の問い 3）
   - Viewbox を `ImageFit` でなく、新しい列挙で受ける（同じ意味の言葉が 2 つになる。8 巡目で `ImageFit` を使うと決めた。PR #1091 の問い 3）
+
+Decision（行 B3 の Grill の 4 巡目、2026-12-06 にオーナーが 8 つの問い（8 は 8-1〜8-4）すべてを推奨のとおりに決定。Issue #1089 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7454617437 ）:
+  Tabs は帯の `TabStripOptions<T>? strip` と中身の `StackOptions? stack` を別々の引数で受ける。見た目の関数には状態を `TabLook<T>`・`StepLook<T>` の値で渡す。閉じるボタンは部品が作り、中身のアイコンを `TabStripOptions.CloseButton` で受ける。帯と組んだ Stack の中身は TabPanel にし、単独の Stack には役を付けない。区切りの線と当たりの幅は `SplitViewOptions.Splitter` と `HitThickness` で受ける。Accordion は 3 つの多重定義のまま。閉じた Expander と Accordion の中身は初めて開いた時に作り、閉じ終えたら `Hidden` と `Scope.Pause` にする。区画が 1 つの SplitView は区切りを作らない。Expander を開いても外のスクロールを動かさない。Stack が作った子は一覧から消えた時に捨て、外の Scope が持つ中身は捨てない。`KeyboardStep` と `HitThickness` は論理画素で持つ
+
+Reason:
+  各部品の options をそのまま受ければ欄が重ならない（Flutter 3.47.8 の `TabBar` と `TabBarView`）。段の番号と状態と閉じるボタンは疑似状態で表せない（zed v1.25.3 の `crates/ui/src/components/tab.rs` 35〜36 行目も状態を値で受ける）。閉じるボタンの a11y の名前と Tooltip を部品の 1 か所が保証する（zed の `crates/workspace/src/pane.rs` 3021 行目）。`SemanticsRole.TabPanel` は行 AX1 からあり、Flutter の `TabBarView` も各ページを tabPanel の役で包む（`material/tabs.dart` 2376 行目）。閉じた中身の隠し方は Flutter の `Expansible`（`widgets/expansible.dart` 454〜459 行目）と同じで、Tab とナレーターが見えない中身に届かない。端の場合は、比べた相手の形（zed の `pane_group.rs` 52・69〜77 行目と `pane.rs` 2135 行目、Avalonia 12.1.4 の `GridSplitter.cs` 46〜47 行目、Windows Community Toolkit `73f0834` の `SizerBase.Properties.cs` 74〜75 行目）に合わせた
+
+Rejected:
+  - Tabs を `TabStripOptions<T>` だけで受ける（中身の切り替えの動きを Tabs から渡せない。4 巡目の 1）
+  - Tabs 用の `TabsOptions<T>` に帯の欄と中身の欄を並べる（Avalonia の `TabControl`、WinUI の `TabView` の形）（帯の欄が 2 つの record に重なり、片方に足し忘れる。4 巡目の 1）
+  - 見た目の関数に項目だけを渡し、状態は疑似状態で付ける（XylemUI の `SegmentedButton`・`Select`、Avalonia 12.1.4 の `TabItem.cs` 16 行目の `:selected`）（段の番号と状態と閉じるボタンを渡す口が別に要る。4 巡目の 2）
+  - 閉じるボタンをテーマが作り、部品は閉じる処理と名前を渡す（WinUI の `TabView.xaml` 576 行目のテンプレートの `CloseButton`）（テーマごとに a11y の名前と Tooltip を付け直し、付け忘れを部品が防げない。4 巡目の 3）
+  - 閉じるボタンを部品が `tab` の要素の後ろに自分で並べる（テーマが置き場所を選べない。4 巡目の 3）
+  - Stack の中身をいつも Group にする（`SemanticsRole` に tabpanel が無いという誤った事実の上の案だった。4 巡目の 4）
+  - 単独の Stack の中身も TabPanel にする（指すタブの無い tabpanel ができる。Flutter の `IndexedStack` も役を付けない。4 巡目の 4）
+  - 区切りの見た目の口を持たず、線と当たりを定数にする（zed の `pane_group.rs` 22・1161 行目）（Fluent の線の色と太さ、ハイコントラストの上書きを入れられない。4 巡目の 5）
+  - 区切り全体を差し替える口にする（Avalonia 12.1.4 の `GridSplitter` のテンプレート）（当たりとキーと a11y を部品が保証できない。4 巡目の 5）
+  - Accordion のいくつも開く形を別の名前にする（Flutter の `ExpansionPanelList.radio`、`material/expansion_panel.dart` 213 行目）（名前が 2 つになり、シグナルの型で形が分かるので要らない。4 巡目の 6）
+  - Accordion をいつも集合のシグナルで受け、`Multiple` で切り替える（Fluent v9 の `multiple`、`Accordion.types.ts` 42 行目）（1 つだけ開く形でもアプリが集合を持ち、1 巡目の 12 の `Signal<TKey?>` と合わない。4 巡目の 6）
+  - 閉じた中身を部品を作った時に作る（Flutter の `Expansible` の既定、`widgets/expansible.dart` 263 行目）（開かれない中身まで作る。4 巡目の 7）
+  - 閉じた中身を隠さず、倍率 0 で切り抜くだけにする（Tab とナレーターが高さ 0 の中身に届く。4 巡目の 7）
+  - 区画が 1 つの SplitView の端に区切りを置く（動かしても何も分けず、a11y の値の指す相手がいない。4 巡目の 8-1）
+  - Expander を開き終えた時に、中身が見えるように外のスクロールを動かす（比べた 5 つのどれもしない。長い中身を開くたびに見出しが流れる。4 巡目の 8-2）
+  - Stack が作った子を、Stack の Scope が終わるまで保つ（閉じたタブの数だけメモリが増える。状態を残したいアプリは中身の Scope を自分で持てる。4 巡目の 8-3）
+  - `KeyboardStep` と `HitThickness` を物理画素で持つ（DPI が高いほど一歩と当たりが小さくなる。4 巡目の 8-4）
 
 ---
 
