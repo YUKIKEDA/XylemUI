@@ -2619,7 +2619,7 @@ Materialization はノードを生成するのでアリーナ配列の再確保�
 
 - **API と同一性:** `.VirtualFor(items, key, render, state, options)` は、`For`（§2.7）と同じく、項目の Signal とキーと `render` を受ける。行の同一性はキーで持つので、上に項目が足されても、行の状態とフォーカスが残る。比べた 3 つは、どれも番号で持つ。Flutter は `findChildIndexCallback` を渡さないと番号で行を合わせ、挿入で状態がずれる（`widgets/scroll_delegate.dart` 208〜211 行目）。Avalonia は移動を外して入れることとして扱い、入れ物を使い回す（`VirtualizingStackPanel.cs` 365〜380 行目、`Utils/RealizedStackElements.cs` 14〜17 行目）。GPUI の `ListState::splice` は番号の範囲を入れ替える（`gpui/src/elements/list.rs` 503〜549 行目）。キーは項目ごとに違う。`For` は同じキーを順に対応させるが、仮想化した並びはキーから番号を引く表を持つので、同じキーが 2 度来る項目の変化は `InvalidOperationException` として報告し、前の項目のままにする（#610 の実装）
 - **付ける箱:** スクロールする軸（`Overflow.Hidden` か `Scroll`）がちょうど 1 つで、子の無い箱に付ける。縦でも横でもよい。Flutter と Avalonia は同じコードで両方の軸を扱う（`rendering/sliver_multi_box_adaptor.dart` 701〜725 行目、`VirtualizingStackPanel.cs` 213〜215 行目）。GPUI の `list` は縦だけで、ホイールの量の縦だけを使う（`list.rs` 916〜918 行目）。格子の仮想化は入れない。要件（§13 の ListBox）が求めるのは一覧だけである
-  - **行 B4 で広げること（行 B4 の Grill、Issue #1095。§13.1「一覧とデータの組」）:** 箱は、仮想化する軸のほかに交差軸もスクロールできる（1 巡目の 15）。交差軸は仮想化せず、行の交差軸の大きさは、箱の内容の幅か、行が求める幅の大きい方にする。表の行では、行の中のセルを見えている列と前後の `CacheExtent` の列だけ作る列の仮想化を足す（2 巡目の 7）。ほかに、作る範囲の外でも作って上に重ねる行（グループの見出しとツリーの祖先、2 巡目の 9・10）、ページの境目に止まるスナップ（1 巡目の 18、§3.4.1）、`VirtualListState` の 2 つの口（10 巡目、§3.4.2）を足す。両方の軸がスクロールする箱で仮想化する軸の決め方と、口の型と名前は、行 B4 の 3 巡目の問い 10〜13・19 の提案である（オーナーの確認待ち）
+  - **行 B4 で広げること（行 B4 の Grill、Issue #1095。§13.1「一覧とデータの組」）:** 箱は、仮想化する軸のほかに交差軸もスクロールできる（1 巡目の 15）。交差軸は仮想化せず、行の交差軸の大きさは、箱の内容の幅か、行が求める幅の大きい方にする。表の行では、行の中のセルを見えている列と前後の `CacheExtent` の列だけ作る列の仮想化を足す（2 巡目の 7）。ほかに、作る範囲の外でも作って上に重ねる行（グループの見出しとツリーの祖先、2 巡目の 9・10）、ページの境目に止まるスナップ（1 巡目の 18、§3.4.1）、`VirtualListState` の 2 つの口（10 巡目、§3.4.2）を足す。両方の軸がスクロールする箱で仮想化する軸の決め方（`VirtualOptions.Axis`）、上に残す行の口（`VirtualOptions.StickyParent`）、スナップの口、`VirtualListState` の口の名前と形は、行 B4 の 3 巡目の 10・12・13・19 で決定（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457329843)）。列の仮想化の形は 3 巡目の 11 で決定（表が持つ列の範囲を各行のセルの入れ物が読む）
 - **行の並べ方（`LayoutAlgorithm.Virtual`）:** 箱は Block と Flex のほかの、新しい並べ方を持つ。行の交差軸の大きさは、箱の内容の箱の幅（横の並びなら高さ）に固定する。スクロールの軸の大きさは、行の内容で決まる。行の margin は、その行の大きさに含める。行と行の間は、箱の `.Gap()` のその軸の値、箱の padding は並びの前後の余白である。スクロールできる範囲は、padding と、行の大きさの和と、間の和である。grow・shrink・wrap・justify は使わない。Flutter の `SliverList` は、交差軸を固定した制約で子を layout する（`rendering/sliver_list.dart` 56 行目、`rendering/sliver.dart` 492〜500 行目）。Avalonia は交差軸に伸ばし（`VirtualizingStackPanel.cs` 268〜270 行目）、GPUI は一覧の幅で layout する（`list.rs` 1268〜1270 行目）
 - **大きさのキャッシュ:** 行を layout したら、その大きさをキーごとに覚え、番号の順の累積の和（Fenwick 木）を作り直す。累積の和は、位置から番号を引くのと、番号から位置を引くのに使う。まだ測っていない行は、`EstimatedExtent` か、null なら測った行の大きさの平均で見積もる。Flutter は、作った行の平均に残りの数を掛ける（`widgets/sliver.dart` 1129〜1143 行目）。Avalonia も実測の平均を使い、最初の値は 25 画素である（`VirtualizingStackPanel.cs` 73 行目、806〜833 行目）。`FixedExtent` を渡した箱は、行を測らずに、位置を割り算で求める。Flutter の `itemExtent`（`rendering/sliver_fixed_extent_list.dart` 114〜123 行目）と GPUI の `uniform_list`（`gpui/src/elements/uniform_list.rs` 473〜483 行目）と同じである。項目が変わったときは、残ったキーの大きさを使い、消えたキーの大きさを捨てて、累積の和を作り直す
 - **スクロールの基準:** 位置は（最初に見える行のキー, その行の始めからのずれ）で持つ。上の行の大きさが見積もりから実測に変わっても、基準の行は画面の同じ位置に残る。`ScrollState.Offset`（画素）は、基準の行の累積の位置にずれを足した値で、layout の後の batch で書く（§3.4.1「layout が出す値を Signal に書く時」）。基準の行より上に見積もりの行が残っているうちは、この値も見積もりを含む。ホイールと `ScrollTo` が位置を画素で変えたときは、累積の和から基準を引き直す。GPUI は位置を（項目の番号, 項目の中のずれ）で持つ（`list.rs` 1430〜1438 行目）。Avalonia は、配置の後に基準の項目が動いた分だけ `Offset` を足す（`Presenters/ScrollContentPresenter.cs` 467〜525 行目）。Flutter には基準が無く、上の項目の見積もりの誤差は、`scrollOffsetCorrection` で位置を直して吸収する（`rendering/sliver_list.dart` 145〜162 行目）
@@ -2690,8 +2690,8 @@ public sealed class ScrollState
 - **名前:** `Overflow` は、Taffy・GPUI と同じく、型（列挙）と `ElementExtensions` の拡張メソッドの両方の名前になる。`ElementExtensions` の中では、メソッドの名前が型の名前より先に見つかり、`Overflow.Scroll` が CS0119 になる（V2 の設計で、リポジトリの設定の scratch のプロジェクトでコンパイルして確かめた）。`ElementExtensions` の中だけ `XylemUI.Overflow.Scroll` と書く。アプリと、ほかのクラスでは起きない
 - **ホイールの単位:** 論理画素で渡す。1 ノッチ（`WHEEL_DELTA` 120）は、縦が `SPI_GETWHEELSCROLLLINES` の行数 × 100/3 画素、横が `SPI_GETWHEELSCROLLCHARS` の文字数 × 100/3 画素で、既定の 3 なら 100 画素である。Flutter と同じ（Chromium の値、`flutter_window.cc` 469〜479 行目）。設定は `WM_SETTINGCHANGE` で読み直す（GPUI の `gpui_windows/src/system_settings.rs` 15〜95 行目）。Avalonia は設定を読まず、1 ノッチを 50 画素にする（`ScrollContentPresenter.cs` 777・785 行目）。GPUI は行で渡し、ウィンドウの行の高さを掛ける（`gpui/src/interactive.rs` 614〜619 行目）。画素で渡すと、利用者のハンドラは行の高さを知らなくて済む。`WHEEL_PAGESCROLL` は 3 つとも別に扱わないので、扱わない。120 より小さい量（タッチパッド）は、溜めずに分数で渡す（3 つとも同じ）。I1c からは、タッチパッドのパンを DirectManipulation で受ける。ホイールのメッセージで受けるのは、DirectManipulation を作れなかったウィンドウのタッチパッドと、ホイールしかないタッチパッドだけである（§7「タッチとペン」の I1c）。正の値は位置が増える向き（下と右）にする。Windows の縦のホイールは上に回すと正なので符号を反転し、横は右が正なのでそのまま使う
 - **ホイールを配る相手:** 当たったノードから、Down などと同じ経路（capture と bubble）で配る。スクロールする箱は bubble で受け、範囲に収めた位置が実際に変わるときだけ受け取って `StopPropagation` する。端にいて位置が変わらなければ、外側の箱へ渡る（スクロールの連鎖）。Flutter は、位置が変わる Scrollable だけが `PointerSignalResolver` に名乗り出て、最初の（最も深い）ものが受ける（`widgets/scrollable.dart` 954〜966 行目、`gestures/pointer_signal_resolver.dart` 86〜93 行目）。Avalonia は `e.Handled = !IsScrollChainingEnabled || offsetChanged`（`ScrollContentPresenter.cs` 796 行目、連鎖は既定で有効）。GPUI は止めずに、ホバー中のスクロールする箱すべてに量を配る（`div.rs` 3339〜3384 行目）。ボタンを押してキャプチャしている間も、当たったノードから配る（Flutter と GPUI。Avalonia はキャプチャしたノードに配る、`Avalonia.Base/Input/MouseDevice.cs` 232〜246 行目）
-  - **軸ごとに渡す（行 B4 の Grill の 2 巡目の 8 で決定、Issue #1095）:** 箱は、位置を動かした軸の量を「使った」とし、残った軸の量を持ったまま経路を外へ続ける。両方の軸を使った時だけ止める。端にいて動かなかった軸は、今と同じく外へ渡る。縦だけの内側の箱が縦に動いても、同じホイールの横の量は外側の横の箱へ届く（列で階層を見せる一覧の外の横の箱と各列の縦の箱、ページの縦の箱の中の表）。WinUI の ScrollPresenter は横と縦の連鎖を別々に持ち（`controls/dev/ScrollPresenter/ScrollPresenterPrimitives.idl` 261〜264・277〜278 行目）、GPUI は箱ごとに自分の軸の量を使う（`gpui/src/elements/div.rs` 3339〜3383 行目）。実装は行 B4 の実装の 2 つ目である。外側の bubble のハンドラが使い残しの量をどう見るかは、行 B4 の 3 巡目の問い 20 の提案（使い残しの量を `WheelDelta` として渡す）である
-  - **スナップ（行 B4 の Grill の 1 巡目の 18 で決定）:** スクロールが止まる時に、ページの境目へ揃える口を箱に足す。FlipView が使う。ホイールの 1 ノッチと、タッチパッドとタッチの動き（§7「タッチとペン」の慣性）の終わりに、止まる位置を境目に揃える。口の形（間隔の倍数に揃える箱の設定）は、行 B4 の 3 巡目の問い 13 の提案である。実装は行 B4 の実装の 3 つ目である
+  - **軸ごとに渡す（行 B4 の Grill の 2 巡目の 8 で決定、Issue #1095）:** 箱は、位置を動かした軸の量を「使った」とし、残った軸の量を持ったまま経路を外へ続ける。両方の軸を使った時だけ止める。端にいて動かなかった軸は、今と同じく外へ渡る。縦だけの内側の箱が縦に動いても、同じホイールの横の量は外側の横の箱へ届く（列で階層を見せる一覧の外の横の箱と各列の縦の箱、ページの縦の箱の中の表）。WinUI の ScrollPresenter は横と縦の連鎖を別々に持ち（`controls/dev/ScrollPresenter/ScrollPresenterPrimitives.idl` 261〜264・277〜278 行目）、GPUI は箱ごとに自分の軸の量を使う（`gpui/src/elements/div.rs` 3339〜3383 行目）。実装は行 B4 の実装の 2 つ目である。外側の bubble のハンドラには、使い残しの量を `WheelDelta` として渡す（行 B4 の 3 巡目の 20 で決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457329843)）。capture のハンドラは元の量を見る
+  - **スナップ（行 B4 の Grill の 1 巡目の 18 で決定）:** スクロールが止まる時に、ページの境目へ揃える口を箱に足す。FlipView が使う。ホイールの 1 ノッチと、タッチパッドとタッチの動き（§7「タッチとペン」の慣性）の終わりに、止まる位置を境目に揃える。口は、止まる位置を間隔（既定は見える大きさ）の倍数に揃える箱の設定 `ScrollSnap` である（行 B4 の 3 巡目の 13 で決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457329843)）。実装は行 B4 の実装の 3 つ目である
 - **Shift で横:** マウスの、Shift を押した縦のホイールは、スクロールする箱の側で横のスクロールにする（Flutter の `scrollable.dart` 933〜951 行目はマウスだけ、Avalonia の `ScrollContentPresenter.cs` 764〜769 行目）。入力の層は来たままの量を渡す。GPUI はバックエンドで変える（`gpui_windows/src/events.rs` 555〜585 行目）
 - **滑らかなスクロール:** しない。ホイールで位置をすぐ変える。3 つともアニメーションさせない（Avalonia の `ScrollContentPresenter.cs` 794 行目、Flutter の `widgets/scroll_position_with_single_context.dart` 210〜236 行目、GPUI の `div.rs` 3378〜3382 行目）
 - **後の行に送るもの:** DirectManipulation で受けるタッチパッドのパンと慣性（Flutter の `flutter_window.cc` 805〜815 行目、GPUI の `gpui_windows/src/direct_manipulation.rs` 97〜106 行目）は行 I1 で入れた（形は §7「タッチとペン」の I1c、Issue #400・#404）。タッチのドラッグでのスクロールと慣性も同じ節の I1b で入れた。キーボードでのスクロールと、フォーカスしたノードを見える所まで動かすことは行 K1 で、§7「キーの入力とフォーカス」に書く。見えるスクロールバーは行 B10（§13.1 の表）
@@ -2734,7 +2734,7 @@ internal interface IVirtualizedFocusHost
 }
 ```
 
-これによりキーボードだけで仮想化リスト全件を走査できる。このフックは内部のもので、矢印キーで動く部品は、公開の `VirtualListState.ScrollToIndex` と `VisibleRange` を使う（§3.4「P02e で入れる形」）。行 B4 は、作った範囲の外の行へ矢印で動くために「インデックスの行をその場で作ってフォーカスする」公開の口を、PageUp・PageDown のために行の位置を引く口（今は内部の `IVirtualHost.PositionOf`）の公開を `VirtualListState` に足す（Grill の 10 巡目でオーナーが決定、Issue #917。形は §13.1「一覧とデータの組」の `FocusIndex`・`PositionOf`・`IndexAt` で、名前と形は行 B4 の 3 巡目の問い 19 の提案である）。`Tab` がリストを抜けてよいかは `TabIndex` と FocusScope の通常規則に従う。ただし、走査が作った範囲の端に着き、その先にまだ項目がある間は、先に `MaterializeBeyond` で次の行を作って走査を続ける。走査がリストの中で、まだ作っていない項目を飛び越して次の行（範囲の外に持った行）へ進むときも同じである。作るのは `CacheExtent` 1 つ分の長さまでで、その中にフォーカスできるノードが無ければ、Tab はリストを抜ける（#614 の実装）。
+これによりキーボードだけで仮想化リスト全件を走査できる。このフックは内部のもので、矢印キーで動く部品は、公開の `VirtualListState.ScrollToIndex` と `VisibleRange` を使う（§3.4「P02e で入れる形」）。行 B4 は、作った範囲の外の行へ矢印で動くために「インデックスの行をその場で作ってフォーカスする」公開の口を、PageUp・PageDown のために行の位置を引く口（今は内部の `IVirtualHost.PositionOf`）の公開を `VirtualListState` に足す（Grill の 10 巡目でオーナーが決定、Issue #917。形は §13.1「一覧とデータの組」の `FocusIndex`・`PositionOf`・`IndexAt` で、名前と形は行 B4 の 3 巡目の 19 で決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457329843)）。`Tab` がリストを抜けてよいかは `TabIndex` と FocusScope の通常規則に従う。ただし、走査が作った範囲の端に着き、その先にまだ項目がある間は、先に `MaterializeBeyond` で次の行を作って走査を続ける。走査がリストの中で、まだ作っていない項目を飛び越して次の行（範囲の外に持った行）へ進むときも同じである。作るのは `CacheExtent` 1 つ分の長さまでで、その中にフォーカスできるノードが無ければ、Tab はリストを抜ける（#614 の実装）。
 
 ---
 
@@ -9263,7 +9263,7 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
 
 **一覧とデータの組（行 B4。Grill は 3・6・9・10 巡目（Issue #863・#910・#916・#917）と、行 B4 の Grill の 1 巡目と 2 巡目（Issue #1095））:** §13.1「出す部品の範囲」の組 B4 の部品である。1 巡目の 20 の問いと 2 巡目の 16 の問いは、2026-12-06 にオーナーがすべて推奨のとおりに決めた（オーナーの答えは、1 巡目が「すべて推奨案で進めてください」、2 巡目が「推奨案で進めてください」。1 巡目は [Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7454538736)、2 巡目は [Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7454781311)）。下では、その項に「1 巡目の N で決定」「2 巡目の N で決定」と書く。Grill の 3・6・9・10 巡目で決まったことは、ロードマップの行 B4 と `docs/design-decisions.md`「一覧と表（行 B4）」にあり、ここでは「10 巡目」のように書く。
 
-2 つの巡が形を決めずに残した公開の型・名前・既定は、この節では「提案（オーナーの確認待ち、3 巡目の問い N）」と書く。オーナーの決定ではない。3 巡目の問いは、この節を書いた設計の PR の本文に番号を付けて並べ、マージの前に答えを得る（`design-docs` の規則）。
+2 つの巡が形を決めずに残した公開の型と既定は、3 巡目の 22 の問いにした（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457302272)）。22 の問いは、2026-12-06 にオーナーがすべて推奨のとおりに決めた（オーナーの答えは「推奨案で進めてください」。[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457329843)）。下では、その項に「3 巡目の N で決定」と書く。3 巡目でも問わなかった名前・引数の並び・既定は、「提案（オーナーの確認待ち）」と書く。オーナーの決定ではなく、マージの前に問う（`design-docs` の規則）。
 
 比べた版と読み方は、Grill と同じである。Flutter 3.47.8、Avalonia 12.1.4、zed v1.25.3 は手元の `.repos/` の tag で、WinUI は microsoft-ui-xaml のコミット `63a885f3d6`、Avalonia TreeDataGrid は `914572f`、Windows Community Toolkit の DataGrid は `winui-7.1.2`、SettingsCard は CommunityToolkit/Windows の `73f08346` で読んだ。Flutter のパスは `packages/flutter/lib/src/` から、Avalonia は `src/Avalonia.Controls/` から、zed は `crates/` から書く。WAI-ARIA APG の Listbox・Treeview・Treegrid の頁は、Grill の下調べが 2026-12-06 に読んだもので、設計の PR では読み直していない。
 
@@ -9273,49 +9273,51 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
   1. 一覧の口: `VirtualListState` の 2 つの口（インデックスの行をその場で作ってフォーカスする、行の位置を引く。10 巡目）、行を上に残す口（2 巡目の 9・10）、平らにしたツリーの a11y の入れ子（2 巡目の 11、§3.4.2「平らに並べたツリー」）
   2. 2 次元: `VirtualFor` の箱が交差軸もスクロールすること（1 巡目の 15。交差軸は仮想化しない）、列の仮想化（2 巡目の 7）、ホイールを軸ごとに渡すこと（2 巡目の 8、§3.4.1「ホイールを配る相手」）
   3. スナップ: スクロールが止まる時にページの境目へ揃えること（1 巡目の 18）
-  - 口の形（型と名前）は、3 巡目の問い 10〜13・19・20 の提案である（下のコードの塊）
+  - 口の形（型と名前）は、3 巡目の 10〜13・19・20 で決定（下のコードの塊。[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457329843)）
 
 ```csharp
-// XylemUI.Core に足す。どれも提案（オーナーの確認待ち）。足すこと自体は 1 巡目の 15・18、2 巡目の 7〜11、10 巡目で決定
+// XylemUI.Core に足す。足すことは 1 巡目の 15・18、2 巡目の 7〜11、10 巡目で決定。下の口の形は 3 巡目で決定。
+// ScrollAxis の名前と値、FocusIndex の戻り値は提案（オーナーの確認待ち）
 public sealed record VirtualOptions
 {
     // 今の 3 つ（CacheExtent、FixedExtent、EstimatedExtent）に足す
-    public ScrollAxis? Axis { get; init; }            // 両方の軸がスクロールする箱で仮想化する軸。null は今のまま（3 巡目の問い 10）
-    public Func<int, int>? StickyParent { get; init; } // 番号の行を上に残す親の番号。無ければ -1（3 巡目の問い 12）
+    public ScrollAxis? Axis { get; init; }            // 両方の軸がスクロールする箱で仮想化する軸。null は今のまま（3 巡目の 10 で決定）
+    public Func<int, int>? StickyParent { get; init; } // 番号の行を上に残す親の番号。無ければ -1（3 巡目の 12 で決定）
 }
 
 public enum ScrollAxis : byte { Vertical, Horizontal }
 
 public sealed class VirtualListState
 {
-    // 今の Scroll、VisibleRange、ScrollToIndex に足す（10 巡目で決定。名前と形は 3 巡目の問い 19）
+    // 今の Scroll、VisibleRange、ScrollToIndex に足す（10 巡目で決定。名前と形は 3 巡目の 19 で決定）
     public bool FocusIndex(int index, ScrollAlign align = ScrollAlign.Nearest);   // その場で作って並べ、行の最初のフォーカスできるノードへ
     public float PositionOf(int index);                                          // 作っていない行は見積もり
     public int IndexAt(float position);
 }
 
-public static Element ScrollSnap(this Element box, float? interval = null);   // null は見える大きさ（3 巡目の問い 13）
+public static Element ScrollSnap(this Element box, float? interval = null);   // null は見える大きさ（3 巡目の 13 で決定）
 ```
 
-- 列の仮想化の Core の形（表が持つ列の範囲を各行のセルの入れ物が読む、TreeDataGrid の形）は 3 巡目の問い 11 の提案で、型はその答えの後に実装の 2 つ目の Issue で書く。行 V2D（2 軸の仮想化）との分担も、同じ問いで聞く
+- 列の仮想化の Core の形は、表が持つ列の範囲を各行のセルの入れ物が読む TreeDataGrid の形である（3 巡目の 11 で決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457329843)）。型は実装の 2 つ目の Issue で書く。行 V2D は、この行の実装の 2 つ目が入れる交差軸のスクロールと列の仮想化の上に、編集できる表（行 DG1）と予定表（行 SC1）に要る残り（作る範囲の外のセルへのフォーカス、列の固定の区画）を足す行にする。2 つの形の比べは、この行の実装の 7 つ目（10 万行 × 100 列）が測る（3 巡目の 22 で決定）
 
 ```csharp
 // XylemUI.Primitives に足す。モードの 4 つ（10 巡目）、補集合を持つ自分の型と読む口（1 巡目の 2）、
-// OnInvoke（1 巡目の 7）、OnMove の要求（1 巡目の 11）、SelectionRequired（1 巡目の 5）は決定。それ以外の形・名前は提案
+// OnInvoke（1 巡目の 7）、OnMove の要求（1 巡目の 11）、SelectionRequired（1 巡目の 5）、注に「3 巡目の N」と書いた形は決定。
+// それ以外の名前・引数の並び・既定は提案（オーナーの確認待ち）
 public enum SelectionMode : byte { Single, Multiple, Extended, None }
 
 public sealed class SelectionModel<TKey> where TKey : notnull
 {
-    public SelectionModel(SelectionMode mode = SelectionMode.Single);   // モードをモデルに持つ（3 巡目の問い 2）
+    public SelectionModel(SelectionMode mode = SelectionMode.Single);   // モードをモデルに持つ（3 巡目の 2 で決定）
     public SelectionMode Mode { get; }
-    public bool IsSelected(TKey key);    // 版のシグナルを読む（3 巡目の問い 1）
+    public bool IsSelected(TKey key);    // 版のシグナルを読む（3 巡目の 1 で決定）
     public int Count { get; }            // 補集合の形では、付いた部品の項目の数から除いたキーの数を引く
     public IEnumerable<TKey> SelectedKeys<T>(IReadOnlyList<T> items, Func<T, TKey> key);   // 今の項目の並びを渡して列挙（1 巡目の 2）
-    public bool TryGetAnchor(out TKey anchor);   // 範囲の起点（10 巡目）。「起点が無い」の表し方は 3 巡目の問い 21
+    public bool TryGetAnchor(out TKey anchor);   // 範囲の起点（10 巡目）。起点が無ければ false（3 巡目の 21 で決定）
     public void Select(TKey key);
     public void Deselect(TKey key);
     public void Toggle(TKey key);
-    public void SelectRange<T>(IReadOnlyList<T> items, Func<T, TKey> key, int start, int end);   // 番号で渡し、キーで持つ（3 巡目の問い 3）
+    public void SelectRange<T>(IReadOnlyList<T> items, Func<T, TKey> key, int start, int end);   // 番号で渡し、キーで持つ（3 巡目の 3 で決定。名前は Avalonia に合わせ、Toggle と起点を足す）
     public void DeselectRange<T>(IReadOnlyList<T> items, Func<T, TKey> key, int start, int end);
     public void SelectAll();   // 補集合の形。除くキーが空なら O(1)（1 巡目の 2）
     public void Clear();
@@ -9325,9 +9327,9 @@ public static Element ListBox<T, TKey>(IReadOnlySignal<IReadOnlyList<T>> items, 
     Func<ListRowLook<T>, Element> row, ListBoxOptions<T, TKey>? options = null) where TKey : notnull;
 public static Element ListBox<T, TKey, TGroupKey>(IReadOnlySignal<IReadOnlyList<T>> items, Func<T, TKey> key, SelectionModel<TKey> selection,
     Func<ListRowLook<T>, Element> row, Func<T, TGroupKey> group, Func<TGroupKey, Element> groupHeader,
-    ListBoxOptions<T, TKey>? options = null) where TKey : notnull where TGroupKey : notnull;   // グループの見出し（2 巡目の 9。型の引数は 3 巡目の問い 17）
+    ListBoxOptions<T, TKey>? options = null) where TKey : notnull where TGroupKey : notnull;   // グループの見出し（2 巡目の 9。型の引数は 3 巡目の 17 で決定）
 
-// 行の見え方: 選ばれた塗りは疑似状態 Selected（§2.13。行 PP1 で入る）、中身を変える値はシグナルの欄（3 巡目の問い 4）
+// 行の見え方: 選ばれた塗りは疑似状態 Selected（§2.13。行 PP1 で入る）、中身を変える値はシグナルの欄（3 巡目の 4 で決定）
 public readonly record struct ListRowLook<T>(IReadOnlySignal<T> Item, IReadOnlySignal<bool> IsSelected);
 
 public sealed record ListBoxOptions<T, TKey> where TKey : notnull
@@ -9335,27 +9337,27 @@ public sealed record ListBoxOptions<T, TKey> where TKey : notnull
     public SemanticsOrientation Orientation { get; init; } = SemanticsOrientation.Vertical;
     public bool SelectionRequired { get; init; }                 // Single で外せない（1 巡目の 5）
     public Func<T, bool>? IsEnabled { get; init; }               // 使えない項目はキーで飛ばす（Select の規則）
-    public Func<T, string>? TextOf { get; init; }                // 打って探す。null なら探さない（3 巡目の問い 15）
+    public Func<T, string>? TextOf { get; init; }                // 打って探す。null なら探さない（3 巡目の 15 で決定）
     public Action<TKey>? OnInvoke { get; init; }                 // 1 巡目の 7
-    public Action<IReadOnlyList<TKey>, MoveTarget<TKey>>? OnMove { get; init; }   // null でなければ並べ替えられる（3 巡目の問い 16）。行き先の形は問い 21
+    public Action<IReadOnlyList<TKey>, MoveTarget<TKey>>? OnMove { get; init; }   // null でなければ並べ替えられる（3 巡目の 16 で決定）。行き先は MoveTarget（3 巡目の 21 で決定）
     public bool RubberBand { get; init; } = true;                // 囲んで選ぶ（1 巡目の 10。Multiple と Extended で働く）
     public bool StickyGroupHeaders { get; init; } = true;        // 2 巡目の 9
     public VirtualOptions? Virtual { get; init; }
 }
 
-public readonly record struct MoveTarget<TKey>(TKey Before, bool AtEnd);   // 3 巡目の問い 21 の提案
+public readonly record struct MoveTarget<TKey>(TKey Before, bool AtEnd);   // 3 巡目の 21 で決定。AtEnd が真の時の Before は default
 
 public static Element Tree<T, TKey>(IReadOnlySignal<IReadOnlyList<T>> roots, Func<T, TKey> key,
     Func<T, IReadOnlySignal<IReadOnlyList<T>>> children, Func<T, bool> hasChildren, Signal<IReadOnlySet<TKey>> expanded,
     SelectionModel<TKey> selection, Func<T, string> textOf, Func<TreeRowLook<T>, Element> row,
-    TreeOptions<T, TKey>? options = null) where TKey : notnull;   // 開いた節の型は 3 巡目の問い 5、textOf を必須にするのは問い 15
+    TreeOptions<T, TKey>? options = null) where TKey : notnull;   // 開いた節の型は 3 巡目の 5、textOf を必須にするのは 3 巡目の 15 で決定
 
 public readonly record struct TreeRowLook<T>(IReadOnlySignal<T> Item, int Level, IReadOnlySignal<bool> IsSelected,
     IReadOnlySignal<bool> IsExpanded, IReadOnlySignal<CheckState>? Check);
 
 public sealed record TreeOptions<T, TKey> where TKey : notnull
 {
-    public Signal<IReadOnlySet<TKey>>? Checked { get; init; }   // 三つの状態のチェック（1 巡目の 13）。型は 3 巡目の問い 6
+    public Signal<IReadOnlySet<TKey>>? Checked { get; init; }   // 三つの状態のチェック（1 巡目の 13）。型は 3 巡目の 6 で決定（読み込んでいない子は親の状態を受け継ぐ）
     public bool LinkChecks { get; init; } = true;               // 親と子をつなぐ（1 巡目の 13）
     public bool StickyAncestors { get; init; }                  // 既定は切る（2 巡目の 10）
     public Func<T, bool>? IsEnabled { get; init; }
@@ -9366,14 +9368,14 @@ public sealed record TreeOptions<T, TKey> where TKey : notnull
 public enum CheckState : byte { Unchecked, Checked, Mixed }
 
 public sealed record TableColumn<T, TColumnKey>(TColumnKey Key, Func<Element> Header, Func<IReadOnlySignal<T>, Element> Cell,
-    Signal<ColumnWidth> Width)   // 列のキーの型は 3 巡目の問い 7、幅の状態の置き場所は問い 9
+    Signal<ColumnWidth> Width)   // 列のキーの型は 3 巡目の 7、幅の状態の置き場所は 3 巡目の 9 で決定
 {
     public float MinWidth { get; init; }
     public float MaxWidth { get; init; } = float.PositiveInfinity;
     public bool IsResizable { get; init; } = true;
 }
 
-public readonly record struct ColumnWidth   // 固定・比率・中身に合わせるの 3 つ（9 巡目）。値の形は 3 巡目の問い 8
+public readonly record struct ColumnWidth   // 固定・比率・中身に合わせるの 3 つ（9 巡目）。値の形と、最小と最大を列の欄にするのは 3 巡目の 8 で決定
 {
     public static ColumnWidth Fixed(float pixels);
     public static ColumnWidth Ratio(float weight);
@@ -9401,7 +9403,7 @@ public sealed record TableOptions<T, TKey, TColumnKey> where TKey : notnull wher
 }
 
 public static Element FlipView<T, TKey>(IReadOnlySignal<IReadOnlyList<T>> items, Func<T, TKey> key, Signal<TKey> current,
-    Func<IReadOnlySignal<T>, Element> page, FlipViewOptions? options = null) where TKey : notnull;   // 今のページの型は 3 巡目の問い 14
+    Func<IReadOnlySignal<T>, Element> page, FlipViewOptions? options = null) where TKey : notnull;   // 今のページの型は 3 巡目の 14 で決定
 
 public sealed record FlipViewOptions
 {
@@ -9424,7 +9426,7 @@ public sealed record PropertyItem(string Name, string Category, Func<Element> Ed
 {
     public string? Description { get; init; }
     public Action? Reset { get; init; }                     // 「既定に戻す」（2 巡目の 13）
-    public IReadOnlySignal<bool>? IsDefault { get; init; }  // 真の間はボタンを出さない（3 巡目の問い 18）
+    public IReadOnlySignal<bool>? IsDefault { get; init; }  // 真の間はボタンを出さない（3 巡目の 18 で決定）
 }
 
 public static Element PropertyGrid<TKey>(IReadOnlySignal<IReadOnlyList<PropertyItem>> items, Func<PropertyItem, TKey> key,
@@ -9451,12 +9453,12 @@ public sealed record CheckRowOptions
   - **ポインタで選ぶ時機（1 巡目の 8）:** マウスでは押した時に選ぶ。ただし、選ばれた行を修飾キーなしで押した時は、離した時に（ドラッグにならなければ）その行だけに置き換える。タッチとペンは離した時に選ぶ。押した時に選ぶのは Avalonia（`Primitives/ItemSelectionEventTriggers.cs` 34〜35・42・45 行目）、選ばれた複数の行をまとめてドラッグできるのは WinUI の ListView（`dxaml/xcp/dxaml/lib/ListViewBase_Partial_Reorder.cpp` 624 行目）である
   - **右押し（1 巡目の 9）:** 選ばれていない行の右押しは、その行だけを選んでフォーカスする。選ばれた行の右押しは、選択を変えずにフォーカスだけを移す。Avalonia（`Primitives/SelectingItemsControl.cs` 822〜828 行目）と zed（`project_panel.rs` 6775〜6795 行目）と同じで、メニューが働く先と見えている選択が一致する
   - **囲んで選ぶ（1 巡目の 10）:** 何も無い所から押してドラッグすると、四角で囲んだ行を選ぶ。ListBox・GridView・表の Multiple と Extended で働き、`RubberBand` で切れる。囲みが端に来たら §7「ドラッグ＆ドロップ」の端のスクロールと同じく自動でスクロールする。作っていない行も、§3.4 の大きさのキャッシュ（位置の累積の和）で範囲に入れる。GTK 4 の `enable-rubberband` と Qt の `QListView.selectionRectVisible` が持つ（比べた 4 つには無い。§13.1 は比べた中に無いことで部品を絞らない、Issue #169）
-  - モデルの型の細部（変化の知らせ方、モードの置き場所、範囲の渡し方、「起点が無い」の表し方）は、3 巡目の問い 1〜3・21 の提案である
+  - モデルの型の細部は 3 巡目で決まった（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457329843)）。変化は 1 つの版のシグナルで知らせ、行は `IsSelected(key)` を読み直す（3 巡目の 1）。モードはモデルが持ち、部品はそれを読む（3 巡目の 2）。範囲は呼ぶ時の番号で渡し、モデルはキーにして持つ（3 巡目の 3）。「起点が無い」は `TryGetAnchor` が false を返して表す（3 巡目の 21）
 - **フォーカスと Tab（10 巡目、1 巡目の 4 で決定）:** 行には本当のフォーカスを置き、Tab では 1 回だけ止まる（行 B1 の印）。行がフォーカスを取らない一覧だけ active-descendant（行 AX1）を使う。Tab で一覧に入った時は、最後にフォーカスがあった行（キーで覚える）へ行き、それが無いか消えていれば最初の選ばれた行、それも無ければ最初の行へ行く。覚えるキーは `SelectionModel` でなく部品の状態に持ち、アプリが選択だけを書いた時に動かない。WinUI の ItemsView は「今の項目」を持ち、外から Tab で入るフォーカスをその項目へ向け直す（`controls/dev/ItemsView/ItemsViewInteractions.cpp` 645〜716 行目）。zed もフォーカスのある項目 `selection` を選択 `marked_entries` と別に持つ（`project_panel.rs` 150〜151 行目）
   - 矢印で作った範囲の外の行へ動く時は、`VirtualListState.FocusIndex` でその場で作ってフォーカスする（10 巡目。次のフレームでフォーカスする形は退けた）。PageUp・PageDown は、`PositionOf` と `IndexAt` で画面の高さだけ離れた行を引く
 - **開く動作（1 巡目の 7 で決定）:** 部品の設定に `OnInvoke(TKey)` を持つ。モードが None 以外なら Enter とダブルクリックで、None なら押下・Enter・Space で働き、支援技術の Invoke でも働く。WinUI の ItemsView の `ItemInvoked` と同じ規則である（`controls/dev/ItemsView/ItemsView.cpp` 424〜427 行目、`ItemsView.idl` 42・60 行目）
 - **並べ替え（1 巡目の 11 で決定）:** 部品は並べ替えず、動かすキーと行き先を知らせる要求 `OnMove` を出し、並べ替えるのはアプリである（Flutter の `ReorderableListView` の `onReorderItem`、`material/reorderable_list.dart` 25〜27・87 行目と同じく要求にする）。行き先は番号でなくキーにする（§3.4 の行をキーで見分ける決まり）。ドラッグした行が選ばれていれば、選んだ行をすべて元の順で動かす（WinUI の `ListViewBase_Partial_Reorder.cpp` 624 行目）。Alt+Up・Alt+Down も同じ要求を出す（10 巡目）。支援技術の独自の操作（Flutter の move to start・up・down・end）は、行 P06 と行 P04 の後にこの部品に足す（10 巡目）
-  - 1 巡目の 11 の文の `TKey? before` は、`TKey` が値の型（`int` のキー）の時に「末尾へ」を表せない（`where TKey : notnull` の型の引数に付けた `?` は、値の型では null を持てない）。設計を書く時に見つけた。表し方は 3 巡目の問い 21 で聞く（上のコードの塊の `MoveTarget<TKey>` は提案）
+  - 1 巡目の 11 の文の `TKey? before` は、`TKey` が値の型（`int` のキー）の時に「末尾へ」を表せない（`where TKey : notnull` の型の引数に付けた `?` は、値の型では null を持てない）。設計を書く時に見つけた。行き先は値 `MoveTarget<TKey>(Before, AtEnd)` で渡す（3 巡目の 21 で決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457329843)）
 - **チェックや切り替えの付いた行（10 巡目）:** 行そのものが部品で、Tab で 1 回止まり、Space で切り替え、a11y は CheckBox か Switch である。行の選択（UI の状態）とチェック（データ）は分ける（Flutter の `CheckboxListTile`、libadwaita の `AdwSwitchRow` の形）
 - **ツリー（10 巡目、1 巡目の 12・13 で決定）:** 子を返す関数と「子を持つか」の述語で受け、見えている節を 1 つの `VirtualFor` に平らにする。開いている節はアプリが持つキーの集合である
   - **閉じた時（1 巡目の 12）:** フォーカスが閉じた節の子孫にあれば、閉じた節へ移す。子孫の選択は残す（項目から消えたわけではないため。上の「消えたキー」）。フォーカスは zed（`project_panel.rs` 1557〜1563 行目）と Avalonia（`TreeViewItem.cs` 295〜312 行目）と同じく閉じた節へ移り、選択は WinUI の TreeView と同じく残る（`controls/dev/TreeView/ViewModel.cpp` 1066〜1105 行目）
@@ -9548,7 +9550,7 @@ public sealed record CheckRowOptions
   - 日本語の訳は、Flutter に鍵があるものは `material_ja.arb`・`widgets_ja.arb` の文をそのまま使う。上の表の日本語は、実装の PR がその文と突き合わせる
   - ツリーの開閉の印、選んだ数、空の一覧、並べ替えの独自の操作には文言を足さない（2 巡目の 15）。開閉と選んだ数は UIA の ExpandCollapse と Selection が伝え、空の一覧はアプリが中身を渡す。並べ替えの 6 つ（Flutter の `reorderItemUp` など、`widgets_en.arb` 2〜12 行目）は、独自の操作を足す時（行 P06 と行 P04 の後）に Flutter の訳と一緒に足す
 - **テーマ:** 行 B3 と同じく、写す元のファイルと行をこの節の表に書いてから実装の 13 番目に入れ、ハイコントラストは §13.2 の 8 色で上書きする。写す元は、ListBox・ツリー・表の行が WinUI の `ItemContainer` と `TreeViewItem` の themeresources、FlipView が WinUI の `FlipView_themeresources.xaml`、設定の行が Toolkit の SettingsCard と SettingsExpander である。表を書くのは実装の 13 番目で、その PR の最初に読む
-- **見た目の口:** Primitives の部品は見た目を持たない（§13.1）。アプリが見た目を渡す所は、ListBox・ツリー・列で階層を見せる一覧の `row`、グループの `groupHeader`、表の列の `Header` と `Cell`、FlipView の `page` と `FlipViewOptions.Button`、PropertyGrid の項目の `Editor` である。選ばれた行の塗りと、行の構造を変える値の渡し方は、3 巡目の問い 4 の提案（疑似状態 `Selected` と見え方の record の両方）である
+- **見た目の口:** Primitives の部品は見た目を持たない（§13.1）。アプリが見た目を渡す所は、ListBox・ツリー・列で階層を見せる一覧の `row`、グループの `groupHeader`、表の列の `Header` と `Cell`、FlipView の `page` と `FlipViewOptions.Button`、PropertyGrid の項目の `Editor` である。選ばれた行の塗りは疑似状態 `Selected` で、行の構造を変える値は見え方の record のシグナルの欄で渡す（3 巡目の 4 で決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457329843)）
 - **options の record の `ToString`:** 上の options の record と見え方の record struct は、§0.1「record の文字」の形の `ToString` を書く（行 TH3）
 - **スレッド:** 部品の関数と `SelectionModel<TKey>` の書く口は、UI スレッドで呼ぶ（§2.12）。ほかのスレッドで読み込んだ子は、メッセージで UI スレッドへ渡してからシグナルに書く
 - **設計の PR で測ったこと（1 巡目の前提の 2 つ、1 巡目の 15、2 巡目の 1。記録は `docs/benchmarks/b4-design.md`）:** NativeAOT の Release で、論理プロセッサ 2 に固定し、比べる形を交互に流した。範囲は各回の中央値の最小〜最大である。場面は作業用で、`main` には入れていない（ブランチ `spike/1095-b4-measure`）
