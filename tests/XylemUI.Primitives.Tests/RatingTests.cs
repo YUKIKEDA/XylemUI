@@ -13,22 +13,26 @@ public sealed class RatingTests
 {
     /// <summary>
     /// A click on a star gives its value; a click on the star of the value takes the value away; without AllowClear, it keeps it.
+    /// While the pointer stays on the star after the value is taken away, the hover's preview shows the star's value, the value a
+    /// click would give again (design §13.1, "Rating").
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A rating of no value; one with AllowClear off.
     ///
     /// Steps:
-    /// - Click the third star (x 70) twice, reading the value after each, in each rating.
+    /// - Click the third star (x 70) twice, reading the value after each, in each rating; after the second click of the first, read
+    ///   the fills and the first star's states with the pointer still there.
     ///
     /// Expected:
-    /// - 3, then none; 3, then 3.
+    /// - 3, then none, with the fills 1, 1, 1, 0, 0 and Preview; 3, then 3.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
     public async Task Click_GivesTheStarsValue_AndOnTheValueTakesItAway()
     {
         List<double?> seen = [];
+        (double[] Fills, RatingItemStates States) cleared = ([], RatingItemStates.None);
         foreach (bool clear in new[] { true, false })
         {
             Signal<double?> value = Signal.Create<double?>(null);
@@ -38,9 +42,16 @@ public sealed class RatingTests
             seen.Add(value.Peek());
             scene.App.Pointer.Click(70, 10);
             seen.Add(value.Peek());
+            if (clear)
+            {
+                _ = scene.App.PumpAndSettle();
+                cleared = (scene.Fills(), scene.Items[0].Get().States);
+            }
         }
 
         Assert.Equal([3, null, 3, 3], seen);
+        Assert.Equal([1, 1, 1, 0, 0], cleared.Fills);
+        Assert.Equal(RatingItemStates.Preview, cleared.States);
     }
 
     /// <summary>
