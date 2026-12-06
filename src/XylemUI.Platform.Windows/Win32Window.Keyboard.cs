@@ -333,7 +333,6 @@ public sealed unsafe partial class Win32Window
             case WmChar:
                 if (_characters.Next((char)(nuint)wParam) is { } text && TextInputReceived?.Invoke(new TextInput(text, Now())) == true)
                 {
-                    result = 0;
                     return true;
                 }
 
@@ -355,7 +354,6 @@ public sealed unsafe partial class Win32Window
                 // others go to DefWindowProc, which closes the window on Alt+F4 (Avalonia's AppWndProc.cs lines 987 to 993).
                 if (KeyInputReceived?.Invoke(in input) == true)
                 {
-                    result = 0;
                     return true;
                 }
 
@@ -367,7 +365,6 @@ public sealed unsafe partial class Win32Window
                 // opens.
                 if (((uint)(nuint)wParam & 0xFFF0) == SC.SC_KEYMENU && (nint)lParam != ' ')
                 {
-                    result = 0;
                     return true;
                 }
 
