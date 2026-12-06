@@ -35,7 +35,7 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
         ui.Invoke(() =>
         {
             var settings = new Win32PlatformSettings();
-            using var core = new WindowCore(null, settings, null, null, null);
+            using var core = new WindowCore(null, settings, null, null, null, null);
             var window = new Win32PlatformWindow(core, settings, "clock", 200, 100, useWarp: true);
             HANDLE clock = (HANDLE)window.Renderer.FrameLatencyWaitableObject;
             HANDLE during = Win32MessageLoop.Frames.WaitHandle;
@@ -84,7 +84,7 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
                     return counting = new CountingTarget(target);
                 },
             };
-            using var core = new WindowCore(null, app.Settings, app.Clipboard, null, null);
+            using var core = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
             var window = (Win32PlatformWindow)app.OpenWindow(core, "wrapped", 200, 100, TitleBarKind.System, WindowBackdrop.Solid);
             core.Connect(window, new GlyphAtlas(app.CreateRasterizer, threads: 1), Color.FromRgb(0xFFFFFF));
             window.Attach();
@@ -125,8 +125,8 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
         ui.Invoke(() =>
         {
             using var app = new Win32PlatformApp { UseWarp = true };
-            using var first = new WindowCore(null, app.Settings, app.Clipboard, null, null);
-            using var second = new WindowCore(null, app.Settings, app.Clipboard, null, null);
+            using var first = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
+            using var second = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
             IPlatformWindow opened = app.OpenWindow(first, "first", 200, 100, TitleBarKind.System, WindowBackdrop.Solid);
             object? firstReads = ((Win32PlatformWindow)opened).Window.SettingsMessageReceived?.Target;
             Exception? thrown = Record.Exception(() => app.OpenWindow(second, "second", 200, 100, TitleBarKind.System, WindowBackdrop.Solid));
@@ -347,7 +347,7 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
                 using var app = new Win32PlatformApp { UseWarp = true };
                 var notices = new List<PlatformSettingsChanges>();
                 app.Settings.Changed += notices.Add;
-                using var core = new WindowCore(null, app.Settings, app.Clipboard, null, null);
+                using var core = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
                 languages = ["en-US"];
                 use24HourForm = true;
                 int beforeOpen = notices.Count;
@@ -580,7 +580,7 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
     )
     {
         var settings = new Win32PlatformSettings();
-        var core = new WindowCore(null, settings, null, supported, null);
+        var core = new WindowCore(null, settings, null, null, supported, null);
         try
         {
             var window = new Win32PlatformWindow(core, settings, "host window", 200, 100, useWarp: true, titleBar: titleBar);

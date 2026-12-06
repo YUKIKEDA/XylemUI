@@ -31,8 +31,8 @@ public sealed partial class Win32PlatformWindowTests
         ui.Invoke(() =>
         {
             using var app = new Win32PlatformApp { UseWarp = true };
-            var first = new WindowCore(null, app.Settings, app.Clipboard, null, null);
-            using var second = new WindowCore(null, app.Settings, app.Clipboard, null, null);
+            var first = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
+            using var second = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
             (string, TitleBarKind) custom;
             (string, TitleBarKind) customNative;
             (string, TitleBarKind) customControls;
@@ -259,7 +259,7 @@ public sealed partial class Win32PlatformWindowTests
         ui.Invoke(() =>
         {
             var settings = new Win32PlatformSettings();
-            using var core = new WindowCore(null, settings, null, null, null);
+            using var core = new WindowCore(null, settings, null, null, null, null);
 
             Exception? undefined = Record.Exception(() =>
                 new Win32PlatformWindow(core, settings, "x", 200, 100, useWarp: true, titleBar: (TitleBarKind)7)

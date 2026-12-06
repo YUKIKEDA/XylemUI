@@ -189,6 +189,13 @@ public static class Elements
                 else if (look)
                 {
                     Invalidation.Invalidate(tree, node, ChangeKind.Color);
+
+                    // A change of the look alone may change a link's URI, which the text's link node gives as its URL: the
+                    // accessibility tree makes the text's node again (design §4.8, "a11y").
+                    if (hadLinks || leaf.Ranges?.HasLinks == true)
+                    {
+                        tree.MarkAccessibilitySelf(node);
+                    }
                 }
             }
             finally

@@ -344,7 +344,7 @@ public sealed partial class WindowCoreTests
                 IsActive = true,
                 IsMaximized = true,
             };
-            var core = new WindowCore(null, new FakeSettings(), null, null, null);
+            var core = new WindowCore(null, new FakeSettings(), null, null, null, null);
             core.Connect(window, atlas, Gray);
             WindowControls? seen = null;
 
@@ -827,7 +827,7 @@ public sealed partial class WindowCoreTests
 
     private static (WindowCore Core, FakeWindow Window) ConnectedWindow(GlyphAtlas atlas)
     {
-        var core = new WindowCore(null, new FakeSettings(), null, null, null);
+        var core = new WindowCore(null, new FakeSettings(), null, null, null, null);
         var window = new FakeWindow();
         core.Connect(window, atlas, Gray);
         return (core, window);

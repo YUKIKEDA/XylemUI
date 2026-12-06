@@ -433,8 +433,8 @@ public sealed class Win32PlatformAppTests(UiThreadFixture ui)
             FontMatch match;
             try
             {
-                using var firstCore = new WindowCore(null, app.Settings, app.Clipboard, null, null);
-                using var secondCore = new WindowCore(null, app.Settings, app.Clipboard, null, null);
+                using var firstCore = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
+                using var secondCore = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
                 first = app.Fonts;
                 IPlatformWindow window = app.OpenWindow(firstCore, "first", 200, 100, TitleBarKind.System, WindowBackdrop.Solid);
                 whileFirst = app.Fonts;

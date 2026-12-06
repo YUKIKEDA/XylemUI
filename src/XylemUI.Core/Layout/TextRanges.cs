@@ -101,14 +101,23 @@ internal readonly record struct PaintRun(
 }
 
 /// <summary>
-/// A link of a text leaf (design §4.8): what its click, its hover's start, and its hover's end call, and the look it takes while
-/// a pointer hovers it.
+/// A link of a text leaf (design §4.8): what its click, its hover's start, and its hover's end call, the look it takes while a
+/// pointer hovers it, and the URI a click opens after its handler, with the launcher read when the link was written ("URI を開くリンク").
 /// </summary>
-/// <param name="OnClick">The handler a click calls.</param>
+/// <param name="OnClick">The handler a click calls, or <see langword="null"/> for a link that only opens its URI.</param>
 /// <param name="OnEnter">The handler the start of a hover calls, or <see langword="null"/>.</param>
 /// <param name="OnLeave">The handler the end of a hover calls, or <see langword="null"/>.</param>
 /// <param name="Hovered">The look the link's range takes while a pointer hovers it.</param>
-internal readonly record struct TextLink(PointerHandler OnClick, PointerHandler? OnEnter, PointerHandler? OnLeave, SpanStyle Hovered)
+/// <param name="Uri">The URI a click opens, or <see langword="null"/> for none.</param>
+/// <param name="Launcher">What opens <paramref name="Uri"/>; set when it is.</param>
+internal readonly record struct TextLink(
+    PointerHandler? OnClick,
+    PointerHandler? OnEnter,
+    PointerHandler? OnLeave,
+    SpanStyle Hovered,
+    Uri? Uri = null,
+    IUriLauncher? Launcher = null
+)
 {
     /// <inheritdoc/>
     public override string ToString()
@@ -123,8 +132,9 @@ internal readonly record struct TextLink(PointerHandler OnClick, PointerHandler?
     }
 
     /// <summary>
-    /// Returns a value indicating whether another link is the same: the same handlers, compared by reference, and the same
-    /// hovered style.
+    /// Returns a value indicating whether another link is the same: the same handlers and launcher, compared by reference, the
+    /// same hovered style, and a URI of the same text (<see cref="Uri.Equals(object)"/> leaves the fragment out, which a link to
+    /// another part of a page differs by).
     /// </summary>
     /// <param name="other">The link to compare.</param>
     /// <returns><see langword="true"/> when the links are the same; otherwise <see langword="false"/>.</returns>
@@ -132,7 +142,9 @@ internal readonly record struct TextLink(PointerHandler OnClick, PointerHandler?
         ReferenceEquals(OnClick, other.OnClick)
         && ReferenceEquals(OnEnter, other.OnEnter)
         && ReferenceEquals(OnLeave, other.OnLeave)
-        && Hovered == other.Hovered;
+        && Hovered == other.Hovered
+        && ReferenceEquals(Launcher, other.Launcher)
+        && (ReferenceEquals(Uri, other.Uri) || (Uri is not null && other.Uri is not null && Uri.OriginalString == other.Uri.OriginalString));
 }
 
 /// <summary>

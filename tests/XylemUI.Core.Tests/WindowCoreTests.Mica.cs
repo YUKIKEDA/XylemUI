@@ -35,7 +35,7 @@ public sealed partial class WindowCoreTests
         ui.Invoke(() =>
         {
             using var atlas = new GlyphAtlas(new NoGlyphs());
-            var core = new WindowCore(null, new FakeSettings(), null, null, null);
+            var core = new WindowCore(null, new FakeSettings(), null, null, null, null);
             var window = new FakeWindow { UsesMica = mica };
             core.Connect(window, atlas, Gray);
             bool? seenByRoot = null;

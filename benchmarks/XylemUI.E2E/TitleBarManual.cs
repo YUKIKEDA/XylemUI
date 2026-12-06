@@ -6,7 +6,9 @@ namespace XylemUI.E2E;
 // spike's items 4, 5, 9, and 10): XylemApp.Run with TitleBarKind.Custom and a bar of bare marked boxes, as "測ること" 1 has it
 // (the Fluent bar is PR 3's). The bar is 32 high and marked Drag; at its right end, Minimize, Maximize, and Close boxes 46 wide,
 // whose hover and press change their color and whose click calls WindowControls. Below it, the window's state (active, maximized)
-// and a box that opens a modal popup, closed by a click on its surface, to check the bar and the buttons while a modal is open.
+// and a box that opens a modal popup below it, closed by a click on its surface, to check the bar and the buttons while a modal is
+// open. The popup is placed below the box at its content's size, not over the window (PopupPlacement.Fill): content that fills the
+// window covers the bar, and its points stop the press (design §6.0.2, "モーダルのポップアップ").
 // The window stays open until it is closed. With --mica (row TB1's PR 4), the window shows Mica and the page and the bar paint
 // nothing, so the material shows through them; Windows draws it as a single color while the window is inactive.
 internal static class TitleBarManual
@@ -84,7 +86,7 @@ internal static class TitleBarManual
                         .Padding(24)
                         .Background(Page)
                         .OnClick(() => modal.Set(false)),
-                new PopupOptions { IsModal = true, Placement = PopupPlacement.Fill }
+                new PopupOptions { IsModal = true }
             );
         return Column(bar, Column(state, opener).Padding(16).Gap(12)).WidthFraction(1).HeightFraction(1).Background(page);
     }

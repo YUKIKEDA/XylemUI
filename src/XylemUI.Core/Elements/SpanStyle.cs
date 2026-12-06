@@ -223,8 +223,8 @@ public readonly record struct TextShadow(Color Color, Vector2 Offset, float Blur
 }
 
 /// <summary>
-/// A range a text writer opened (<see cref="NodeTextWriterExtensions.Style"/>, <see cref="NodeTextWriterExtensions.Link"/>), closed
-/// by <c>using</c>. It refers to its writer, so it lives on the stack while the writer writes.
+/// A range a text writer opened (<see cref="NodeTextWriterExtensions.Style"/>, and the <c>Link</c> overloads of
+/// <see cref="NodeTextWriterExtensions"/>), closed by <c>using</c>. It refers to its writer, so it lives on the stack while the writer writes.
 /// </summary>
 public ref struct TextSpanScope
 {

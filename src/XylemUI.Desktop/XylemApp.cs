@@ -137,7 +137,7 @@ public static class XylemApp
         WindowLocale.VerifySupported(options.SupportedLocales, nameof(options));
 
         UiThread.VerifyAccess();
-        var core = new WindowCore(text, app.Settings, app.Clipboard, options.SupportedLocales, options.ResolveLocale);
+        var core = new WindowCore(text, app.Settings, app.Clipboard, new PlatformUriLauncher(app), options.SupportedLocales, options.ResolveLocale);
         try
         {
             IPlatformWindow window = app.OpenWindow(core, options.Title, options.Width, options.Height, options.TitleBar, options.Backdrop);

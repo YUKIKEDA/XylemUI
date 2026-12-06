@@ -46,7 +46,7 @@ public sealed unsafe class MicaWindowTests(UiThreadFixture ui)
         ui.Invoke(() =>
         {
             using var app = new Win32PlatformApp { UseWarp = true };
-            using var core = new WindowCore(null, app.Settings, app.Clipboard, null, null);
+            using var core = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
             var window = (Win32PlatformWindow)app.OpenWindow(core, "Mica", 200, 100, TitleBarKind.System, WindowBackdrop.Mica);
             core.Connect(window, new GlyphAtlas(static () => new DirectWriteGlyphRasterizer(), threads: 1), Background);
             HWND hwnd = window.Window.Hwnd;
@@ -99,7 +99,7 @@ public sealed unsafe class MicaWindowTests(UiThreadFixture ui)
         ui.Invoke(() =>
         {
             using var app = new Win32PlatformApp { UseWarp = true };
-            using var core = new WindowCore(null, app.Settings, app.Clipboard, null, null);
+            using var core = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
             var window = (Win32PlatformWindow)app.OpenWindow(core, "Solid", 200, 100, TitleBarKind.System, WindowBackdrop.Solid);
             core.Connect(window, new GlyphAtlas(static () => new DirectWriteGlyphRasterizer(), threads: 1), Background);
             nint exStyle = GetWindowLongPtrW(window.Window.Hwnd, GWL.GWL_EXSTYLE);
@@ -135,7 +135,7 @@ public sealed unsafe class MicaWindowTests(UiThreadFixture ui)
             try
             {
                 using var app = new Win32PlatformApp { UseWarp = true };
-                using var core = new WindowCore(null, app.Settings, app.Clipboard, null, null);
+                using var core = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
                 var window = (Win32PlatformWindow)app.OpenWindow(core, "Refused", 200, 100, TitleBarKind.System, WindowBackdrop.Mica);
                 core.Connect(window, new GlyphAtlas(static () => new DirectWriteGlyphRasterizer(), threads: 1), Background);
 
@@ -176,7 +176,7 @@ public sealed unsafe class MicaWindowTests(UiThreadFixture ui)
             try
             {
                 using var app = new Win32PlatformApp { UseWarp = true };
-                using var core = new WindowCore(null, app.Settings, app.Clipboard, null, null);
+                using var core = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
                 var window = (Win32PlatformWindow)app.OpenWindow(core, "Shown", 200, 100, TitleBarKind.System, WindowBackdrop.Mica);
                 HWND hwnd = window.Window.Hwnd;
                 BOOL off = BOOL.TRUE;
@@ -259,7 +259,7 @@ public sealed unsafe class MicaWindowTests(UiThreadFixture ui)
         ui.Invoke(() =>
         {
             using var app = new Win32PlatformApp { UseWarp = true };
-            using var core = new WindowCore(null, app.Settings, app.Clipboard, null, null);
+            using var core = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
 
             ArgumentOutOfRangeException thrown = Assert.Throws<ArgumentOutOfRangeException>(() =>
                 new Win32PlatformWindow(core, new Win32PlatformSettings(), "Bad", 200, 100, useWarp: true, backdrop: (WindowBackdrop)7)
@@ -418,7 +418,7 @@ public sealed unsafe class MicaWindowTests(UiThreadFixture ui)
         ui.Invoke(() =>
         {
             using var app = new Win32PlatformApp { UseWarp = true };
-            using var core = new WindowCore(null, app.Settings, app.Clipboard, null, null);
+            using var core = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
             var window = (Win32PlatformWindow)app.OpenWindow(core, "Bars", 200, 100, titleBar, WindowBackdrop.Mica);
             core.Connect(window, new GlyphAtlas(static () => new DirectWriteGlyphRasterizer(), threads: 1), Background);
             HWND hwnd = window.Window.Hwnd;
@@ -455,7 +455,7 @@ public sealed unsafe class MicaWindowTests(UiThreadFixture ui)
             try
             {
                 using var app = new Win32PlatformApp { UseWarp = true };
-                using var core = new WindowCore(null, app.Settings, app.Clipboard, null, null);
+                using var core = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
                 var window = (Win32PlatformWindow)app.OpenWindow(core, "Early", 200, 100, TitleBarKind.System, WindowBackdrop.Mica);
                 core.Connect(window, new GlyphAtlas(static () => new DirectWriteGlyphRasterizer(), threads: 1), Background);
 
@@ -494,7 +494,7 @@ public sealed unsafe class MicaWindowTests(UiThreadFixture ui)
             try
             {
                 using var app = new Win32PlatformApp { UseWarp = true };
-                using var core = new WindowCore(null, app.Settings, app.Clipboard, null, null);
+                using var core = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
                 var window = (Win32PlatformWindow)app.OpenWindow(core, "Refused", 200, 100, TitleBarKind.System, WindowBackdrop.Mica);
                 core.Connect(window, new GlyphAtlas(static () => new DirectWriteGlyphRasterizer(), threads: 1), Background);
 
