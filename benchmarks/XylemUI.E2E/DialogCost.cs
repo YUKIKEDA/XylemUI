@@ -1,6 +1,4 @@
 using System.Diagnostics;
-using System.Diagnostics.Tracing;
-using System.Globalization;
 using XylemUI.Platform.Windows;
 using XylemUI.Primitives;
 using XylemUI.Text;
@@ -22,23 +20,16 @@ namespace XylemUI.E2E;
 // 4. The frames of the open and close motions, the surface and the backdrop moved apart (a fade of 200 ms and of 150 ms), stepped
 //    16 ms a frame by the scene's clock: the bytes of the frames after the one that opens, and of those after the one that closes.
 // 5. ConfirmAsync, opened, cancelled by Esc, and closed: the bytes of the call, and of the whole round, beside the same dialog
-//    opened and closed by its signal, so that the difference is what the awaited form adds. With --count, under JIT only (NativeAOT
-//    raises no runtime events), the scene also counts the objects of each round: the runtime's event of every object allocated
-//    (GCSampledObjectAllocationHigh), on the scene's thread, summed. The keyword slows every allocation, so the run that counts
-//    reports no times.
+//    opened and closed by its signal, so that the difference is what the awaited form adds.
 internal static class DialogCost
 {
     private const int Samples = 31;
     private const int Frames = 1_000;
     private const int Rounds = 100;
 
-    public static int Run(bool count)
+    public static int Run()
     {
         UiThread.Initialize();
-        if (count)
-        {
-            return Count();
-        }
 
         using var report = new Report("dialog");
         report.Number("buttons", 1_000);
@@ -91,43 +82,6 @@ internal static class DialogCost
             report.Number("motion_out_bytes", outBytes);
         }
 
-        return 0;
-    }
-
-    // The objects and their bytes of one ConfirmAsync round and of one declared round, from the runtime's events.
-    private static int Count()
-    {
-        using var report = new Report("dialog-count");
-        using var scene = new DialogScene(moves: false);
-        _ = scene.TimeConfirm();
-        using var listener = new Allocations(TerraFX.Interop.Windows.Windows.GetCurrentThreadId());
-        (long Objects, long Bytes) Round(Action round)
-        {
-            Thread.Sleep(1_000);
-            (long objects, long bytes) = listener.Read();
-            round();
-            Thread.Sleep(2_000);
-            (long afterObjects, long afterBytes) = listener.Read();
-            return (afterObjects - objects, afterBytes - bytes);
-        }
-
-        (long callObjects, long callBytes) = Round(scene.ConfirmCall);
-        scene.EndConfirm();
-        (long awaitedObjects, long awaitedBytes) = Round(scene.ConfirmRound);
-        (long declaredObjects, long declaredBytes) = Round(scene.DeclaredRound);
-
-        // NativeAOT raises no runtime events: a count of none counted nothing.
-        if (awaitedObjects == 0)
-        {
-            throw new InvalidOperationException("The runtime raised no allocation events: run the count under JIT, not NativeAOT.");
-        }
-
-        report.Number("confirm_call_objects", callObjects);
-        report.Number("confirm_call_event_bytes", callBytes);
-        report.Number("confirm_round_objects", awaitedObjects);
-        report.Number("confirm_round_event_bytes", awaitedBytes);
-        report.Number("declared_round_objects", declaredObjects);
-        report.Number("declared_round_event_bytes", declaredBytes);
         return 0;
     }
 
@@ -283,12 +237,6 @@ internal static class DialogCost
             }
         }
 
-        public void ConfirmRound()
-        {
-            ConfirmCall();
-            EndConfirm();
-        }
-
         // The dialog opened by its signal, Esc, and the frame that closes it.
         public void DeclaredRound()
         {
@@ -402,36 +350,6 @@ internal static class DialogCost
         {
             input();
             _frames.RunFrame();
-        }
-    }
-
-    // The objects the runtime reports allocated on one thread, and their bytes: every object while the listener is on.
-    private sealed class Allocations(uint thread) : EventListener
-    {
-        private long _objects;
-        private long _bytes;
-
-        public (long Objects, long Bytes) Read() => (Interlocked.Read(ref _objects), Interlocked.Read(ref _bytes));
-
-        protected override void OnEventSourceCreated(EventSource eventSource)
-        {
-            // GCSampledObjectAllocationHigh: an event for every object allocated.
-            if (eventSource.Name == "Microsoft-Windows-DotNETRuntime")
-            {
-                EnableEvents(eventSource, EventLevel.Verbose, (EventKeywords)0x200000);
-            }
-        }
-
-        protected override void OnEventWritten(EventWrittenEventArgs eventData)
-        {
-            if (eventData.OSThreadId != thread || eventData.EventName?.StartsWith("GCSampledObjectAllocation", StringComparison.Ordinal) != true)
-            {
-                return;
-            }
-
-            // The payload: Address, TypeID, ObjectCountForTypeSample, TotalSizeForTypeSample, ClrInstanceID.
-            _ = Interlocked.Add(ref _objects, Convert.ToInt64(eventData.Payload![2], CultureInfo.InvariantCulture));
-            _ = Interlocked.Add(ref _bytes, Convert.ToInt64(eventData.Payload[3], CultureInfo.InvariantCulture));
         }
     }
 

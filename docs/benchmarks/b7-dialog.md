@@ -10,8 +10,6 @@ dotnet publish benchmarks/XylemUI.E2E -c Release -r win-x64 -p:IlcGenerateMapFil
 dotnet publish samples/Todo -c Release -r win-x64 -p:IlcGenerateMapFile=true -o <todo>
 cmd /c "start `"`" /b /wait /high /affinity 4 <dir>\XylemUI.E2E.exe dialog"
 cmd /c "start `"`" /b /wait /high /affinity 4 <dir>\XylemUI.E2E.exe menu"
-dotnet build benchmarks/XylemUI.E2E -c Release
-benchmarks\XylemUI.E2E\bin\Release\net10.0-windows10.0.22000.0\XylemUI.E2E.exe dialog --count
 ```
 
 どの場面もウィンドウを開かない。NativeAOT の場面は `benchmarks/XylemUI.E2E/scene-runs.ps1` で論理プロセッサ 2 に固定し、優先度を高にした。
@@ -40,7 +38,7 @@ benchmarks\XylemUI.E2E\bin\Release\net10.0-windows10.0.22000.0\XylemUI.E2E.exe d
 
 ### 5. `ConfirmAsync` の割り当ての数
 
-COUNT
+割り当ての大きさは上の表のとおりで、`await` の形が宣言の形に足すのは 1 巡で 1,080 B である。割り当ての数は、この PR では数えられていない。場面の中で `EventListener` を使い、実行時の「割り当てた物ごとのイベント」（`GCSampledObjectAllocationHigh`、キーワード `0x200000`）を場面のスレッドについて足す形を JIT で試したが、`EventSourceSupport` を有効にしたビルドでもイベントは 1 つも届かなかった。数え方を決めるまで、この項は残っている（PR の本文の問い）。
 
 ## 場面 `menu`（前後）
 
