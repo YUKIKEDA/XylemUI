@@ -19,13 +19,15 @@ internal sealed unsafe class Win32UriLauncher
 {
     private readonly string _uri;
     private readonly UiDispatcher _dispatcher;
+    private readonly Func<string, bool> _open;
     private readonly TaskCompletionSource<bool> _done = new();
     private bool _result;
 
-    private Win32UriLauncher(string uri, UiDispatcher dispatcher)
+    private Win32UriLauncher(string uri, UiDispatcher dispatcher, Func<string, bool> open)
     {
         _uri = uri;
         _dispatcher = dispatcher;
+        _open = open;
     }
 
     /// <summary>
@@ -41,9 +43,19 @@ internal sealed unsafe class Win32UriLauncher
     /// The thread is a background thread, so that it does not keep the process from ending. A result that arrives after the loop
     /// ended is never run (design §2.12), and its task does not complete.
     /// </remarks>
-    public static Task<bool> Start(Uri uri, UiDispatcher dispatcher)
+    public static Task<bool> Start(Uri uri, UiDispatcher dispatcher) => Start(uri, dispatcher, Open);
+
+    /// <summary>
+    /// Starts the thread that gives a URI to <paramref name="open"/> in place of the OS: the tests' seam, which reads the thread the
+    /// call runs on and returns what the test chooses.
+    /// </summary>
+    /// <param name="uri">The URI, absolute.</param>
+    /// <param name="dispatcher">The UI thread's queue, where the result is posted.</param>
+    /// <param name="open">What gives the URI to the OS, called on the new thread.</param>
+    /// <returns>A task that completes on the UI thread with what <paramref name="open"/> returned.</returns>
+    internal static Task<bool> Start(Uri uri, UiDispatcher dispatcher, Func<string, bool> open)
     {
-        var launch = new Win32UriLauncher(uri.AbsoluteUri, dispatcher);
+        var launch = new Win32UriLauncher(uri.AbsoluteUri, dispatcher, open);
         try
         {
             var thread = new Thread(launch.Run) { IsBackground = true, Name = "XylemUI URI launch" };
@@ -87,7 +99,7 @@ internal sealed unsafe class Win32UriLauncher
     // The thread's body: the result goes to the UI thread's queue, and the task completes there (design §2.12).
     private void Run()
     {
-        _result = Open(_uri);
+        _result = _open(_uri);
         _dispatcher.PostCallback(static state => ((Win32UriLauncher)state!).Complete(), this);
     }
 

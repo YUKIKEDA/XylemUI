@@ -6,8 +6,9 @@ namespace XylemUI.Platform.Windows.Tests;
 
 // The Windows host's URI launcher (row PL2, design §6.0, "URI を開く口"): the URIs it refuses without the OS, the thread it calls
 // ShellExecuteExW on, and the task that completes on the UI thread. No test opens a scheme that has no handler, which shows
-// Windows' window to choose an app (question 12), nor a web page: the one URI given to the OS has a scheme registered for the test
-// alone, whose handler shows no window and ends at once.
+// Windows' window to choose an app (question 12), nor a web page: the URIs given to the OS have a scheme registered for the test
+// alone, whose handler shows no window and ends at once, and the one path given to it does not exist, which the OS refuses with no
+// window (SEE_MASK_FLAG_NO_UI).
 [Collection(UiThreadGroup.Name)]
 public sealed class Win32UriLauncherTests(UiThreadFixture ui)
 {
@@ -125,6 +126,135 @@ public sealed class Win32UriLauncherTests(UiThreadFixture ui)
             Assert.Equal(0, code);
             Assert.Equal(uiThread, completedOn);
             Assert.True(result);
+        });
+
+    /// <summary>
+    /// The launcher calls what gives the URI to the OS on a new thread in COM's single-threaded apartment, not on the UI thread, and
+    /// the task completes on the UI thread with what that call returned, false included (design §6.0, "URI を開く口", questions 3
+    /// and 13).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A Windows host on the UI thread. The loop's iteration hook quits with 1 after 5 s.
+    /// - Two launches of "https://example.com/docs" through the launcher's seam, in place of <c>ShellExecuteExW</c>: the first
+    ///   records its thread's apartment and ID and returns true, the second records the same and returns false.
+    ///
+    /// Steps:
+    /// - Start both; run the loop until both tasks completed, recording the thread each completed on.
+    ///
+    /// Expected:
+    /// - Both calls ran in the single-threaded apartment, each on a thread that is not the UI thread, and the two threads differ.
+    /// - The tasks completed on the UI thread, with true and false; the loop returns 0 before the watchdog.
+    /// </remarks>
+    [Fact]
+    public void Start_OpensOnANewStaThread_AndCompletesWithItsResultOnTheUiThread() =>
+        ui.Invoke(() =>
+        {
+            using var app = new Win32PlatformApp();
+            using var watchdog = new LoopWatchdog();
+            int uiThread = Environment.CurrentManagedThreadId;
+            var uri = new Uri("https://example.com/docs");
+            var apartments = new ApartmentState[2];
+            var threads = new int[2];
+            var completedOn = new int[2];
+            var results = new bool?[2];
+            Win32MessageLoop.IterationHook = () =>
+            {
+                if (watchdog.Expired)
+                {
+                    app.Quit(1);
+                }
+            };
+
+            int code;
+            try
+            {
+                for (int i = 0; i < 2; i++)
+                {
+                    int at = i;
+                    Task<bool> task = Win32UriLauncher.Start(uri, app.Dispatcher, _ =>
+                    {
+                        apartments[at] = Thread.CurrentThread.GetApartmentState();
+                        threads[at] = Environment.CurrentManagedThreadId;
+                        return at == 0;
+                    });
+                    _ = task.ContinueWith(
+                        done =>
+                        {
+                            completedOn[at] = Environment.CurrentManagedThreadId;
+                            results[at] = done.Result;
+                            if (results[0] is not null && results[1] is not null)
+                            {
+                                app.Quit(0);
+                            }
+                        },
+                        CancellationToken.None,
+                        TaskContinuationOptions.ExecuteSynchronously,
+                        TaskScheduler.Default
+                    );
+                }
+
+                code = app.Run();
+            }
+            finally
+            {
+                Win32MessageLoop.IterationHook = null;
+            }
+
+            Assert.False(watchdog.Expired);
+            Assert.Equal(0, code);
+            Assert.Equal([ApartmentState.STA, ApartmentState.STA], apartments);
+            Assert.DoesNotContain(uiThread, threads);
+            Assert.NotEqual(threads[0], threads[1]);
+            Assert.Equal([uiThread, uiThread], completedOn);
+            Assert.Equal([true, false], results);
+        });
+
+    /// <summary>
+    /// <c>ShellExecuteExW</c> returns false, with no window, for a path that does not exist, and the call gives that false back
+    /// (design §6.0, "URI を開く口", question 2).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A path under a folder that does not exist, with an extension no app handles.
+    ///
+    /// Steps:
+    /// - Open it.
+    ///
+    /// Expected:
+    /// - False.
+    /// </remarks>
+    [Fact]
+    public void Open_PathThatDoesNotExist_ReturnsFalse() =>
+        ui.Invoke(() => Assert.False(Win32UriLauncher.Open(@"C:\xylemui-no-such-folder\none.xylemui-none")));
+
+    /// <summary>
+    /// The OS takes a long URI of a registered scheme: one of 4,000 characters, about twice the 2,048 the review named, opens; one
+    /// of 40,000 characters is refused with false and no window (design §6.0, "URI を開く口", question 2).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A scheme registered under HKCU for the test alone, as in the test above, which the shell reports.
+    ///
+    /// Steps:
+    /// - Open "&lt;scheme&gt;:" followed by 4,000 "a"; then by 40,000 "a".
+    ///
+    /// Expected:
+    /// - True, then false.
+    /// </remarks>
+    [Fact]
+    [Trait("Category", "OsTiming")]
+    public void Open_LongUris_TakesOneOf4000Characters_AndRefusesOneOf40000() =>
+        ui.Invoke(() =>
+        {
+            using var scheme = new TestScheme();
+            Assert.Equal(scheme.Command, AssociatedCommand(scheme.Name));
+
+            bool shorter = Win32UriLauncher.Open(new Uri(scheme.Name + ":" + new string('a', 4000)).AbsoluteUri);
+            bool longer = Win32UriLauncher.Open(new Uri(scheme.Name + ":" + new string('a', 40000)).AbsoluteUri);
+
+            Assert.True(shorter);
+            Assert.False(longer);
         });
 
     // The "open" command the shell finds for a URI scheme, or null when it finds none.
