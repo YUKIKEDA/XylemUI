@@ -315,6 +315,16 @@ internal static unsafe partial class AccessKit
     [LibraryImport(Library, EntryPoint = "accesskit_node_set_placeholder_with_length")]
     public static partial void NodeSetPlaceholder(nint node, byte* value, nuint length);
 
+    /// <summary>
+    /// Sets the URI a link opens (<c>accesskit_node_set_url_with_length</c>, accesskit.h line 1793); the Windows adapter gives it as
+    /// the UIA Value of a node whose role is Link (accesskit_windows 0.35.2's <c>adapters/windows/src/node.rs</c>, lines 592 to 607).
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="value">The UTF-8 text, not terminated.</param>
+    /// <param name="length">Its length in bytes.</param>
+    [LibraryImport(Library, EntryPoint = "accesskit_node_set_url_with_length")]
+    public static partial void NodeSetUrl(nint node, byte* value, nuint length);
+
     /// <summary>Sets the id an app's author gives a node, UIA's AutomationId (<c>accesskit_node_set_author_id_with_length</c>).</summary>
     /// <param name="node">The node.</param>
     /// <param name="value">The UTF-8 text, not terminated.</param>

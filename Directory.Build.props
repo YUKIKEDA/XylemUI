@@ -104,15 +104,19 @@
   </ItemGroup>
 
   <!--
-    Banned APIs for the engine (design §11.6 Invariant 15, .cursor/rules/perf.mdc).
-    Platform backends and XylemUI.Testing own real clocks and threads, so they are exempt.
+    Banned APIs for every library project, the platform backends and XylemUI.Testing included (BannedSymbols.Library.txt), and for
+    the engine (BannedSymbols.txt; design §11.6 Invariant 15, .cursor/rules/perf.mdc). Platform backends and XylemUI.Testing own
+    real clocks and threads, so they are exempt from the engine's list.
   -->
-  <ItemGroup Condition="'$(XylemIsSrcProject)' == 'true' And !$(MSBuildProjectName.StartsWith('XylemUI.Platform.')) And '$(MSBuildProjectName)' != 'XylemUI.Testing'">
+  <ItemGroup Condition="'$(XylemIsSrcProject)' == 'true'">
     <PackageReference
       Include="Microsoft.CodeAnalysis.BannedApiAnalyzers"
       PrivateAssets="all"
       IncludeAssets="runtime; build; native; contentfiles; analyzers; buildtransitive"
     />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.Library.txt" Link="BannedSymbols.Library.txt" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(XylemIsSrcProject)' == 'true' And !$(MSBuildProjectName.StartsWith('XylemUI.Platform.')) And '$(MSBuildProjectName)' != 'XylemUI.Testing'">
     <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.txt" Link="BannedSymbols.txt" />
   </ItemGroup>
 </Project>

@@ -59,7 +59,7 @@ public sealed class HeadlessApp : IAsyncDisposable
             _target = new HeadlessTarget(_renderer?.Target);
             _rasterizer = _renderer?.CreateRasterizer() ?? new HeadlessGlyphs();
             _atlas = new GlyphAtlas(_rasterizer);
-            _core = new WindowCore(_text, _settings, Clipboard, options.SupportedLocales, options.ResolveLocale);
+            _core = new WindowCore(_text, _settings, Clipboard, Launcher, options.SupportedLocales, options.ResolveLocale);
             Tree.AnimatesImages = options.ImageAnimation;
             Tree.Keymap = options.Keymap ?? new Keymap();
             Ime = new HeadlessIme(this);
@@ -149,6 +149,12 @@ public sealed class HeadlessApp : IAsyncDisposable
     /// clipboard").
     /// </summary>
     public HeadlessClipboard Clipboard { get; } = new();
+
+    /// <summary>
+    /// Gets the URI launcher the window provides at its root under <see cref="UriLauncher.Current"/>: it records the URIs it is
+    /// given and opens nothing (design §6.0, "URI を開く口").
+    /// </summary>
+    public HeadlessLauncher Launcher { get; } = new();
 
     /// <summary>
     /// Gets the OS's input method of the window, which sends the focused field the calls an input method sends (design §12.4, "IME").

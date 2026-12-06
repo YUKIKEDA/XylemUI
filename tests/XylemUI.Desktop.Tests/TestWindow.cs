@@ -77,9 +77,9 @@ internal sealed class TestWindow : IDisposable
 // and sets no dispatcher, synchronization context, or OLE, as the tests opened windows before row PL1 (design §6.0, "4a の形";
 // Issue #928). Its settings are the Windows host's, read when it is made: a test that sets their readers sets them before. Its fonts
 // are DirectWrite's, made with it and disposed with it, and its rasterizers DirectWrite's, as the Windows host's. It records the
-// codes it is asked to quit with, quitting the message loop with each as the Windows host does. The function that wraps the renderer
-// and the message hook, when given, go to each window it opens (as Win32PlatformApp.WrapTarget does, and Win32Window.MessageHook),
-// before the window core connects.
+// codes it is asked to quit with, quitting the message loop with each as the Windows host does, and the URIs it is asked to open,
+// opening none. The function that wraps the renderer and the message hook, when given, go to each window it opens (as
+// Win32PlatformApp.WrapTarget does, and Win32Window.MessageHook), before the window core connects.
 internal sealed class TestHost(bool useWarp, Func<IRenderTarget, IRenderTarget>? wrapTarget = null, Func<Win32Window, uint, bool>? messageHook = null)
     : IPlatformApp
 {
@@ -104,6 +104,23 @@ internal sealed class TestHost(bool useWarp, Func<IRenderTarget, IRenderTarget>?
     public IClipboardBackend Clipboard { get; } = new Win32Clipboard();
 
     public System.Text.Rune KeyCharacter(Key key) => Win32Keys.Character(key);
+
+    // The URIs given to LaunchUriAsync, which opens none (design §6.0, "URI を開く口", question 7): a test window never opens an
+    // app on the screen. It refuses what the Windows host refuses, with the same check.
+    public List<Uri> Launched { get; } = [];
+
+    public Task<bool> LaunchUriAsync(Uri uri)
+    {
+        ArgumentNullException.ThrowIfNull(uri);
+        UiThread.VerifyAccess();
+        if (!UriLauncher.Accepts(uri))
+        {
+            return Task.FromResult(false);
+        }
+
+        Launched.Add(uri);
+        return Task.FromResult(true);
+    }
 
     public IGlyphRasterizer CreateRasterizer() => new DirectWriteGlyphRasterizer();
 

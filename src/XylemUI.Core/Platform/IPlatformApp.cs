@@ -57,6 +57,20 @@ internal interface IPlatformApp : IDisposable
     System.Text.Rune KeyCharacter(Key key);
 
     /// <summary>
+    /// Gives a URI to the OS's default app for it (design §6.0, "URI を開く口"; row PL2), without stopping the UI thread. The app
+    /// gives the windows a wrapper that calls this, not the host itself (<see cref="IUriLauncher"/>).
+    /// </summary>
+    /// <param name="uri">The URI.</param>
+    /// <returns>
+    /// A task that completes on the UI thread with whether the OS took the URI: <see langword="false"/>, with nothing given to the
+    /// OS, for a URI <see cref="UriLauncher.Accepts"/> refuses, and <see langword="false"/> for one the OS refused.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="uri"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    Task<bool> LaunchUriAsync(Uri uri);
+
+    /// <summary>
     /// Makes a hidden window with the renderer, the frame clock, the input method, and the accessibility adapter paired with it, for
     /// <paramref name="core"/>, whose tree the adapter reads. The window shows when <see cref="IPlatformWindow.Show"/> is called.
     /// </summary>

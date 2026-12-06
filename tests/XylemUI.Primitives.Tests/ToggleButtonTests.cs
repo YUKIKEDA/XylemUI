@@ -205,7 +205,7 @@ public sealed class ToggleButtonTests
     /// - None.
     ///
     /// Steps:
-    /// - In an app's root function, make a toggle button, a switch, and a hyperlink button with a null signal, label, or action.
+    /// - In an app's root function, make a toggle button, a switch, and a hyperlink button with a null signal, label, action, or URI.
     ///
     /// Expected:
     /// - <see cref="ArgumentNullException"/> each time.
@@ -221,8 +221,11 @@ public sealed class ToggleButtonTests
             () => ToggleButton((string)null!, value),
             () => Switch(Box(), null!),
             () => Switch((string)null!, value),
-            () => HyperlinkButton(Box(), null!),
+            () => HyperlinkButton(Box(), (Action)null!),
+            () => HyperlinkButton(Box(), (Uri)null!),
+            () => HyperlinkButton("Docs", (Uri)null!),
             () => HyperlinkButton((string)null!, () => { }),
+            () => HyperlinkButton((string)null!, new Uri("https://example.com")),
         ];
         int thrown = 0;
 

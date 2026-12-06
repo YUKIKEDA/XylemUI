@@ -854,6 +854,7 @@ internal sealed class AccessibilityTree(UiTree tree)
         }
 
         string? value = info?.Value ?? source?.ValueText ?? tree.AccessibilityValueOf(handle);
+        string? url = info?.Url;
         SemanticsRange? range = info?.Range ?? source?.Range;
         AccessibilityStates states = StatesOf(handle, info);
         string? description = relations is null ? info?.Description : DescriptionOf(info, relations, states, node.Description);
@@ -875,6 +876,7 @@ internal sealed class AccessibilityTree(UiTree tree)
             || renamed
             || node.Description != description
             || node.Value != value
+            || node.Url != url
             || node.States != states
             || node.Range != range
             || node.ChildOffset != childOffset
@@ -892,6 +894,7 @@ internal sealed class AccessibilityTree(UiTree tree)
         node.Name = name;
         node.Description = description;
         node.Value = value;
+        node.Url = url;
 
         // The values row AX1 added (design §4.4.1, "The shape AX1 adds"): a node that has none, and whose information, role, and
         // relations give none, writes none and makes no side object.
@@ -1688,9 +1691,11 @@ internal sealed class AccessibilityTree(UiTree tree)
             }
         }
 
-        bool changed = link.Name != name || link.Bounds != bounds;
+        string? url = ranges.Links[link.LinkIndex].Uri is { } uri ? UriLauncher.TextOf(uri) : null;
+        bool changed = link.Name != name || link.Bounds != bounds || link.Url != url;
         link.Name = name;
         link.Bounds = bounds;
+        link.Url = url;
         return changed;
     }
 
