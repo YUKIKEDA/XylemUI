@@ -8816,7 +8816,7 @@ public sealed record SliderStyle                // スライダー、範囲の�
 - **Core に足すもの:** Viewbox だけである（2 巡目の前提の事実。`Scope.Pause` は internal で Primitives から見え（`src/XylemUI.Core/Reactive/Scope.cs` 262 行目、`XylemUI.Core.csproj` 92 行目の `InternalsVisibleTo`）、`AccessibilityInfo` は `Level`・`PositionInSet`・`SizeOfSet` を持ち（`src/XylemUI.Core/Elements/Accessibility.cs` 425・435・446 行目）、区切りの `Controls` の関係もある（`src/XylemUI.Core/Accessibility/AccessibilityRelations.cs` 23 行目））。Expander の高さの動きに C を採れば、Core に倍率の layout の性質が加わる（下の「決まっていないこと」の 1）
 
 ```csharp
-// XylemUI.Primitives の Primitive に足す。形は推奨（オーナーの確認待ち、設計の PR の問い 1）。
+// XylemUI.Primitives の Primitive に足す。形は推奨（オーナーの確認待ち、PR #1091 の問い 1）。
 // 帯と中身を分けることは 1 巡目の 1、選択を Signal<TKey> で持つことは 8 巡目で決定
 public static Element TabStrip<T, TKey>(IReadOnlySignal<IReadOnlyList<T>> items, Func<T, TKey> key, Signal<TKey> selected,
     Func<TabLook<T>, Element> tab, TabStripOptions<T>? options = null) where TKey : notnull;
@@ -8846,7 +8846,7 @@ public sealed record TabStripOptions<T>
     public Func<T, bool>? IsEnabled { get; init; }               // null はいつも使える（1 巡目の 3）
     public Func<T, bool>? IsClosable { get; init; }              // null は閉じられない（1 巡目の 3。WinUI の IsClosable）
     public Action<T>? CloseRequested { get; init; }              // 閉じる要求（9 巡目）。一覧から消すのはアプリ
-    public Action<T, int>? MoveRequested { get; init; }          // 並べ替えの要求（新しい位置）。推奨（オーナーの確認待ち、設計の PR の問い 2）
+    public Action<T, int>? MoveRequested { get; init; }          // 並べ替えの要求（新しい位置）。推奨（オーナーの確認待ち、PR #1091 の問い 2）
     public Func<Element>? Leading { get; init; }                 // 帯の前の口（1 巡目の 5）
     public Func<Element>? Trailing { get; init; }                // 帯の後ろの口（1 巡目の 5）
     public Func<ScrollButtonLook, Element>? ScrollButton { get; init; }   // あふれた時のスクロールのボタンの見た目（2 巡目の 8）
@@ -8904,7 +8904,7 @@ public sealed record SplitViewOptions
 ```
 
 ```csharp
-// XylemUI.Core の Elements に足す（8 巡目で Core の要素と決定。形は推奨（オーナーの確認待ち、設計の PR の問い 3））
+// XylemUI.Core の Elements に足す（8 巡目で Core の要素と決定。形は推奨（オーナーの確認待ち、PR #1091 の問い 3））
 public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
 ```
 
@@ -8916,8 +8916,8 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
 - **帯の口（1 巡目の 5 で決定）:** 帯の前と後ろに `Leading`・`Trailing` の口を置く。「追加」のボタンは部品に持たせず、アプリが後ろの口に置く普通のボタンにし、帯の矢印の輪には入れない（APG は tablist の中に役 tab の要素だけを置く）。WinUI は `TabStripHeader`・`TabStripFooter` を持ち（`TabView.idl` 113〜117 行目）、zed の `TabBar` は `start_children`・`end_children` を持つ（`crates/ui/src/components/tab_bar.rs` 10〜12 行目）
 - **閉じること（9 巡目。中ボタンは 1 巡目の 6 で決定）:** 閉じる操作は `CloseRequested` の要求として出し、一覧から消すのはアプリである（WinUI の `TabCloseRequested`）。閉じられるタブ（`IsClosable`）は、閉じるボタン、Delete、Ctrl+F4、中ボタンの押して離す操作で要求を出す。中ボタンは、WinUI がポインタを捕まえて離した時に `RequestClose` を呼び（`TabViewItem.cpp` 418〜425・449〜459 行目）、zed もクリックで閉じる（`crates/workspace/src/pane.rs` 2942〜2944 行目）
   - 閉じるボタンは Tab で止まらない（WinUI の `TabView.xaml` 576 行目の `IsTabStop="False"`）。タブの子の Button として a11y の木に残す（2 巡目の 7 で決定）
-  - 閉じるボタンの見た目は、部品が作って `TabLook.CloseButton` で渡し、テーマはそれをタブの中に置く。推奨（オーナーの確認待ち、設計の PR の問い 1）
-- **並べ替え（9 巡目）:** キー（Ctrl+Shift+PageUp・PageDown）と行 DD1 のドラッグで並べ替える。一覧はアプリのシグナルなので、部品は `MoveRequested(item, newIndex)` を出し、アプリが一覧を書き換える。推奨（オーナーの確認待ち、設計の PR の問い 2）。閉じることと同じく、一覧を持つ側が書く形である
+  - 閉じるボタンの見た目は、部品が作って `TabLook.CloseButton` で渡し、テーマはそれをタブの中に置く。推奨（オーナーの確認待ち、PR #1091 の問い 1）
+- **並べ替え（9 巡目）:** キー（Ctrl+Shift+PageUp・PageDown）と行 DD1 のドラッグで並べ替える。一覧はアプリのシグナルなので、部品は `MoveRequested(item, newIndex)` を出し、アプリが一覧を書き換える。推奨（オーナーの確認待ち、PR #1091 の問い 2）。閉じることと同じく、一覧を持つ側が書く形である
 - **あふれた時（9 巡目。ボタンは 2 巡目の 8 で決定）:** 帯がはみ出したら帯の中をスクロールし、選ばれたタブを見える所へ動かす。前と後ろのスクロールのボタンは行 B1 の RepeatButton で、Tab で止まらず、a11y の木から外す（WinUI の `TabView.xaml` 158・164 行目の `AccessibilityView="Raw"`、ボタンの種類は `TabView.cpp` 643・661 行目）。UIA の Scroll のパターンは行 AX4 と行 AX2 にある（9 巡目）
 - **a11y の役と状態:**
 
@@ -8926,7 +8926,7 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
   | `TabStrip`（Tabs の帯、Stepper の帯を含む） | Tab（UIA の Tab、AccessKit の TabList） | `Required`（UIA の IsSelectionRequired。1 巡目の前提の事実）、向き |
   | タブ | TabItem | 選択、Disabled、`PositionInSet`・`SizeOfSet`（2 巡目の 10）。`Controls` は Stack の中身 |
   | Stepper の段 | TabItem | 上に加えて、「済み」「誤り」を説明（`Description`、UIA の FullDescription）に書く（2 巡目の 9） |
-  | Stack の中身 | Group（推奨（オーナーの確認待ち、設計の PR の問い 1）。APG の tabpanel に当たる役は `SemanticsRole` に無い） | 名前は選ばれたタブから labelled-by |
+  | Stack の中身 | Group（推奨（オーナーの確認待ち、PR #1091 の問い 1）。APG の tabpanel に当たる役は `SemanticsRole` に無い） | 名前は選ばれたタブから labelled-by |
   | Expander・Accordion の見出し | Disclosure（AccessKit の `DisclosureTriangle`、UIA の Button と ExpandCollapse） | 開閉の状態。`HeadingLevel` がある時は、Heading（`Level`）の節の中に置く（1 巡目の 11） |
   | GroupBox | Group | 名前は見出しから labelled-by（9 巡目、行 AX1） |
   | 区切り | Separator（AccessKit の Splitter） | `Range`（下の「区切りの値」）、`Controls` は主の区画、名前は主の区画の `Name` から（2 巡目の 5・10） |
@@ -8995,7 +8995,7 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
   | 区切り、GroupBox、Stepper | Fluent 2 のトークン（線、余白、角丸）から組み、どのトークンから作ったかを書く。区切りの当たりの幅もここで決める |
 
   - `Compact` でも B3 の部品の寸法は変えない。WinUI の Compact の辞書（`controls/dev/dll/DensityStyles/Compact.xaml` 8〜23 行目）に、TabView・Expander・区切りの値が無いためである（2 巡目の 11 で決定）
-- **見た目の口:** Primitives の部品は見た目を持たない（§13.1）。アプリが見た目を渡す所は、`TabStrip` と Tabs の `tab`、`TabStripOptions.Leading`・`Trailing`・`ScrollButton`、Stepper の `step`、Expander と Accordion の `header`、GroupBox の `header`、各部品の `content` である。区切りの線と当たりの見た目の口は、推奨（オーナーの確認待ち、設計の PR の問い 1）として `SplitViewOptions` に足す形を実装の 6 つ目の前に書く
+- **見た目の口:** Primitives の部品は見た目を持たない（§13.1）。アプリが見た目を渡す所は、`TabStrip` と Tabs の `tab`、`TabStripOptions.Leading`・`Trailing`・`ScrollButton`、Stepper の `step`、Expander と Accordion の `header`、GroupBox の `header`、各部品の `content` である。区切りの線と当たりの見た目の口は、推奨（オーナーの確認待ち、PR #1091 の問い 1）として `SplitViewOptions` に足す形を実装の 6 つ目の前に書く
 - **options の record の `ToString`:** 上の options の record と見え方の record struct は、§0.1「record の文字」の形の `ToString` を書く（行 TH3）
 - **スレッド:** 部品の関数は、ほかの `Element` を作る関数と同じく UI スレッドで呼ぶ（§2.12）
 - **決まっていないこと（3 巡目で問う。1・2 は 2 巡目が次の巡に回したもの、3 はこの設計の PR の測定で予算を超えたもの）:**
