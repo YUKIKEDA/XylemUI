@@ -696,6 +696,59 @@ public sealed class FluentButtonsTests
     }
 
     /// <summary>
+    /// A hyperlink button that opens a URI has the look of one that runs a handler, and a click runs its handler and then opens the
+    /// URI through the window's launcher (design §13.1, "HyperlinkButton の URI").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of a hyperlink button of the text "Docs" to "https://example.com/docs" whose handler records the
+    ///   launched URIs it sees, and a hyperlink button of the text "Help" that runs a handler.
+    ///
+    /// Steps:
+    /// - Pump; read both buttons' padding, background, text, and hovered and pressed looks, and the first one's role; click the
+    ///   first one.
+    ///
+    /// Expected:
+    /// - The two looks are the same; the first one is a hyperlink.
+    /// - The handler ran once, before the launcher had a URI; the launcher has "https://example.com/docs".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task HyperlinkButton_ToAUri_HasTheLinksLook_AndOpensAfterItsHandler()
+    {
+        var docs = new Uri("https://example.com/docs");
+        Element link = default;
+        Element help = default;
+        var seen = new List<int>();
+        HeadlessApp? started = null;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Row(
+                    link = Fluent.HyperlinkButton(Elements.Text("Docs"), docs, () => seen.Add(started!.Launcher.Launched.Count)),
+                    help = Fluent.HyperlinkButton(Elements.Text("Help"), () => { })
+                ),
+            Options(Light)
+        );
+        started = app;
+        _ = app.PumpAndSettle();
+        NodeVisual linkVisual = Visual(app, link);
+        NodeVisual helpVisual = Visual(app, help);
+        AccessibilityNodeInfo node = app.AccessibilityOf(link);
+
+        app.Pointer.Click(link);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(Pad(app, help.Node), Pad(app, link.Node));
+        Assert.Equal(
+            (helpVisual.Background, helpVisual.Foreground, helpVisual.States!.Hovered, helpVisual.States.Pressed),
+            (linkVisual.Background, linkVisual.Foreground, linkVisual.States!.Hovered, linkVisual.States.Pressed)
+        );
+        Assert.Equal(SemanticsRole.Hyperlink, node.Role);
+        Assert.Equal([0], seen);
+        Assert.Equal([docs], app.Launcher.Launched);
+    }
+
+    /// <summary>
     /// A split button's parts are joined, a primary one's divided by a line of colorNeutralStrokeOnBrand, and its focus ring goes
     /// around both; a drop-down button takes the open look and a chevron after its content.
     /// </summary>
