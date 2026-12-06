@@ -1,0 +1,127 @@
+using System.Runtime.CompilerServices;
+using XylemUI.Primitives;
+
+namespace XylemUI.Theme.Fluent;
+
+// The Fluent title bar.
+public static partial class Fluent
+{
+    // The bar's height and the buttons' width in logical pixels (design §13.2, "タイトルバーの見た目", decided in PR #1012's
+    // question 19): the spike's values, which the density does not change.
+    private const float TitleBarHeight = 32;
+    private const float TitleBarButtonWidth = 46;
+
+    // The size the buttons' glyphs are drawn at: the 16 px glyphs of the four, so that their strokes match.
+    private const float TitleBarGlyphSize = 10;
+
+    /// <summary>
+    /// Makes the title bar of a window whose tree draws its own (<see cref="Primitive.TitleBar"/>), drawn as Fluent's: a row 32 high
+    /// across its parent that holds the content on the left, in the theme's <see cref="FluentTypography.Caption1"/> where the content
+    /// sets no text style of its own, and the minimize, maximize, and close buttons (<see cref="Primitive.TitleBarButton"/>), 46 wide
+    /// and as high as the bar, on the right. The maximize button shows the restore glyph while the window is maximized. The title and
+    /// the glyphs take the theme's foreground, and its disabled foreground while the window is inactive; the bar paints no background,
+    /// so the root box or Mica shows behind it. In a window with the OS's title bar the buttons take no room and the OS's show.
+    /// </summary>
+    /// <param name="content">The title and the app's parts: a node of the current tree with no parent.</param>
+    /// <param name="style">The values of the look the app sets; <see langword="null"/> for the theme's alone.</param>
+    /// <returns>The title bar.</returns>
+    /// <exception cref="ArgumentException">The content is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="InvalidOperationException">No theme is provided here; the window provides no <see cref="WindowControls"/>
+    /// here; or no window's root function is running, or there is no current scope.</exception>
+    [UiThreadOnly]
+    public static Element TitleBar(Element content, TitleBarStyle? style = null)
+    {
+        IReadOnlySignal<FluentTheme> theme = FluentTheme.UseForControl();
+        WindowControls controls = WindowControls.Current.Use();
+
+        // The content box takes the width the buttons leave: it asks for the whole row and shrinks, while each button keeps its width.
+        Element title = Elements.Row(content).AlignItems(AlignItems.Center).WidthFraction(1).HeightFraction(1);
+        Element minimize = TitleBarButton(WindowControlArea.Minimize, Primitive.Icon(FluentIcons.Subtract16Regular, TitleBarGlyphSize));
+        Element maximize = TitleBarButton(
+            WindowControlArea.Maximize,
+            Elements.Show(
+                controls.IsMaximized,
+                static () => Primitive.Icon(FluentIcons.SquareMultiple16Regular, TitleBarGlyphSize),
+                static () => Primitive.Icon(FluentIcons.Maximize16Regular, TitleBarGlyphSize)
+            )
+        );
+        Element close = TitleBarButton(WindowControlArea.Close, Primitive.Icon(FluentIcons.Dismiss16Regular, TitleBarGlyphSize));
+        Element row = Elements.Row(title, minimize, maximize, close).WidthFraction(1).Height(TitleBarHeight);
+        Element bar = Primitive.TitleBar(row);
+        if (style?.Background is { } background)
+        {
+            _ = bar.Background(background);
+        }
+
+        _ = Effect.Create(() =>
+        {
+            FluentTheme current = theme.Get();
+            TitleBarLooks looks = TitleBarLooks.Of(current);
+            FluentTextStyle text = current.Typography.Caption1;
+            _ = title.FontWeight(text.Weight).FontSize(text.FontSize).LineHeight(text.LineHeight);
+            bool active = controls.IsActive.Get();
+            _ = bar.Foreground(
+                active
+                    ? style?.Foreground ?? current.Colors.ColorNeutralForeground1
+                    : style?.InactiveForeground ?? current.Colors.ColorNeutralForegroundDisabled
+            );
+            _ = minimize.Hovered(style?.ButtonHovered ?? looks.Hovered).Pressed(style?.ButtonPressed ?? looks.Pressed);
+            _ = maximize.Hovered(style?.ButtonHovered ?? looks.Hovered).Pressed(style?.ButtonPressed ?? looks.Pressed);
+            _ = close.Hovered(style?.CloseHovered ?? looks.CloseHovered).Pressed(style?.ClosePressed ?? looks.ClosePressed);
+        });
+        return bar;
+    }
+
+    // One button of the bar: the glyph in the middle of a box 46 wide that does not shrink below it, as high as the bar.
+    private static Element TitleBarButton(WindowControlArea area, Element glyph)
+    {
+        Element centered = Elements.Row(glyph).JustifyContent(JustifyContent.Center).AlignItems(AlignItems.Center).WidthFraction(1).HeightFraction(1);
+        return Primitive.TitleBarButton(area, centered).Width(TitleBarButtonWidth).MinWidth(TitleBarButtonWidth).HeightFraction(1);
+    }
+
+    // The buttons' hovered and pressed looks (design §13.2, "タイトルバーの見た目", decided in PR #1012's question 19): the minimize and
+    // maximize buttons lay colorSubtleBackgroundHover and Pressed with the glyph in colorNeutralForeground1Hover and Pressed; the close
+    // button lays colorStatusDangerBackground3Hover and Pressed with the glyph in colorNeutralForegroundOnBrand. In high contrast every
+    // background is Highlight, and the close glyph, whose token is ButtonText there, takes HighlightText, the color of
+    // colorNeutralForeground1Hover and Pressed in that theme. The looks are made once for each theme, so that a bar's effect
+    // allocates nothing when the theme or the window's activation changes.
+    private sealed class TitleBarLooks(PaintStyle hovered, PaintStyle pressed, PaintStyle closeHovered, PaintStyle closePressed)
+    {
+        private static readonly ConditionalWeakTable<FluentTheme, TitleBarLooks> _made = new();
+
+        public PaintStyle Hovered => hovered;
+
+        public PaintStyle Pressed => pressed;
+
+        public PaintStyle CloseHovered => closeHovered;
+
+        public PaintStyle ClosePressed => closePressed;
+
+        public static TitleBarLooks Of(FluentTheme theme)
+        {
+            if (!_made.TryGetValue(theme, out TitleBarLooks? looks))
+            {
+                looks = Make(theme.Colors, theme.Variant == ThemeVariant.HighContrast);
+                _made.AddOrUpdate(theme, looks);
+            }
+
+            return looks;
+        }
+
+        private static TitleBarLooks Make(FluentColors c, bool highContrast) =>
+            new(
+                new PaintStyle { Background = c.ColorSubtleBackgroundHover, Foreground = c.ColorNeutralForeground1Hover },
+                new PaintStyle { Background = c.ColorSubtleBackgroundPressed, Foreground = c.ColorNeutralForeground1Pressed },
+                new PaintStyle
+                {
+                    Background = c.ColorStatusDangerBackground3Hover,
+                    Foreground = highContrast ? c.ColorNeutralForeground1Hover : c.ColorNeutralForegroundOnBrand,
+                },
+                new PaintStyle
+                {
+                    Background = c.ColorStatusDangerBackground3Pressed,
+                    Foreground = highContrast ? c.ColorNeutralForeground1Pressed : c.ColorNeutralForegroundOnBrand,
+                }
+            );
+    }
+}
