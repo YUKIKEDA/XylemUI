@@ -319,11 +319,12 @@ public sealed partial class PopupTests
     ///   on.
     ///
     /// Steps:
-    /// - Focus X; open the popup and settle; read whether its scope is pushed; focus K; read it again and whether Esc can be
-    ///   dispatched; press Esc and settle.
+    /// - Focus X; open the popup and settle; read whether its scope is pushed and, through a computation, whether Esc can be
+    ///   dispatched from X; focus K; read both again; press Esc and settle.
     ///
     /// Expected:
-    /// - No scope before K has the focus, a scope after; Esc can be dispatched; after it, X has the focus, no scope is left, and the
+    /// - No scope before K has the focus, a scope after; Esc can be dispatched before exactly when light dismiss is on, and after
+    ///   K has the focus either way; after it, X has the focus, no scope is left, and the
     ///   popup is open exactly when light dismiss is off.
     /// </remarks>
     /// <param name="lightDismiss">Whether light dismiss is on.</param>
@@ -336,26 +337,29 @@ public sealed partial class PopupTests
         var open = Signal.Create(false);
         Element x = default;
         Element k = default;
+        Computed<bool>? dismiss = null;
         var options = new PopupOptions { ShowMode = PopupShowMode.Transient, IsLightDismissEnabled = lightDismiss };
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
-            Column(
-                x = Box().Width(100).Height(30).Focusable(),
-                Box().Width(100).Height(30).Popup(open, () => k = Box().Width(50).Height(30).Focusable(), options)
-            )
-        );
+        {
+            x = Box().Width(100).Height(30).Focusable();
+            dismiss = Computed.Create(() => x.CanDispatch(new PopupActions.Dismiss(), x));
+            return Column(x, Box().Width(100).Height(30).Popup(open, () => k = Box().Width(50).Height(30).Focusable(), options));
+        });
         Assert.True(app.Focus(x));
         open.Set(true);
         _ = app.PumpAndSettle();
         NodeHandle root = app.Popups[0].Node;
         bool scopeBefore = app.Tree.Focus.HasScope(root);
+        bool canDismissBefore = dismiss!.Get();
         Assert.True(app.Focus(k));
         bool scopeIn = app.Tree.Focus.HasScope(root);
-        bool canDismiss = x.CanDispatch(new PopupActions.Dismiss());
+        bool canDismiss = dismiss.Get();
 
         _ = app.Keyboard.Press(Key.Escape);
         _ = app.PumpAndSettle();
 
         Assert.False(scopeBefore);
+        Assert.Equal(lightDismiss, canDismissBefore);
         Assert.True(scopeIn);
         Assert.True(canDismiss);
         Assert.Equal(x.Node, app.Tree.Focus.Focused);
@@ -835,6 +839,276 @@ public sealed partial class PopupTests
 
         Assert.Equal(x.Node, app.Tree.Focus.Focused);
         PerformanceAssert.DoesNotAllocate(1_000, Step);
+    }
+
+    /// <summary>
+    /// When the focused node in a popup of Transient stops taking the focus, the popup's scope goes with the focus: the next Tab
+    /// starts in the window again, not in the popup.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column of focusable 100 × 30 nodes X and Y and a 100 × 30 anchor with a popup of Transient, placed to the right, of a
+    ///   focusable 50 × 30 node K that a signal disables.
+    ///
+    /// Steps:
+    /// - Focus X; open the popup and settle; F6; read the focus and the scope. Disable K and settle; read the focus and the scope;
+    ///   press Tab and settle.
+    ///
+    /// Expected:
+    /// - F6 gives K the focus and pushes the scope; disabling K empties the focus and pops the scope, the popup still open; Tab then
+    ///   gives the focus to X, the first node of the window.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Transient_FocusedNodeLost_PopsItsScope_AndTabStartsInTheWindow()
+    {
+        var open = Signal.Create(false);
+        var disabled = Signal.Create(false);
+        Element x = default;
+        Element k = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(
+                x = Box().Width(100).Height(30).Focusable(),
+                Box().Width(100).Height(30).Focusable(),
+                Box().Width(100).Height(30).Popup(open, () => k = Box().Width(50).Height(30).Focusable().Disabled(disabled), TransientRight)
+            )
+        );
+        Assert.True(app.Focus(x));
+        open.Set(true);
+        _ = app.PumpAndSettle();
+        NodeHandle root = app.Popups[0].Node;
+        _ = app.Keyboard.Press(Key.F6);
+        (bool, bool) afterF6 = (app.Tree.Focus.Focused == k.Node, app.Tree.Focus.HasScope(root));
+        disabled.Set(true);
+        _ = app.PumpAndSettle();
+        (bool, bool, int) afterLoss = (app.Tree.Focus.Focused.IsNone, app.Tree.Focus.HasScope(root), app.Popups.Count);
+        _ = app.Keyboard.Press(Key.Tab);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((true, true), afterF6);
+        Assert.Equal((true, false, 1), afterLoss);
+        Assert.Equal(x.Node, app.Tree.Focus.Focused);
+    }
+
+    /// <summary>
+    /// Whether Tab can be dispatched, read by a computation, follows the focus into a popup of Transient: the scope the focus enters
+    /// is the one Tab moves in.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column of a focusable 100 × 30 node X and a 100 × 30 anchor with an open popup of Transient, placed to the right, of a
+    ///   50 × 30 node K that takes the focus and is no stop of Tab.
+    ///
+    /// Steps:
+    /// - Focus X and settle; read, through a computation, whether Tab can be dispatched from X; click K; read it again; press Esc and
+    ///   settle; read it again.
+    ///
+    /// Expected:
+    /// - Yes while X has the focus; no while K has it, as its popup has no stop of Tab; yes again after Esc gives the focus back to X.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Tab_CanRun_FollowsTheFocusIntoAndOutOfATransient()
+    {
+        var open = Signal.Create(true);
+        Element x = default;
+        Element k = default;
+        Computed<bool>? tab = null;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            x = Box().Width(100).Height(30).Focusable();
+            tab = Computed.Create(() => x.CanDispatch(new FocusActions.Next(), x));
+            return Column(
+                x,
+                Box().Width(100).Height(30).Popup(open, () => k = Box().Width(50).Height(30).Focusable().TabStop(false), TransientRight)
+            );
+        });
+        Assert.True(app.Focus(x));
+        _ = app.PumpAndSettle();
+        var steps = new List<bool> { tab!.Get() };
+        app.Pointer.Click(k);
+        steps.Add(tab.Get());
+        _ = app.Keyboard.Press(Key.Escape);
+        _ = app.PumpAndSettle();
+        steps.Add(tab.Get());
+
+        Assert.Equal([true, false, true], steps);
+        Assert.Equal(x.Node, app.Tree.Focus.Focused);
+    }
+
+    /// <summary>
+    /// With light dismiss on, a press in a popup of Transient leaves it open, and a press on its anchor closes it: only the
+    /// candidate list (kind 2) takes its anchor for inside (design §7.3, "Closing").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column of a 100 × 30 anchor with a popup of Transient with light dismiss on, placed to the right, of a 50 × 30 box.
+    ///
+    /// Steps:
+    /// - Open it and settle; click the box and settle; read whether it is open; click the anchor and settle.
+    ///
+    /// Expected:
+    /// - Open after the press in it; closed after the press on the anchor.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Transient_LightDismiss_PressInsideKeepsIt_PressOnTheAnchorClosesIt()
+    {
+        var open = Signal.Create(true);
+        Element anchor = default;
+        Element content = default;
+        var options = new PopupOptions
+        {
+            ShowMode = PopupShowMode.Transient,
+            IsLightDismissEnabled = true,
+            Placement = PopupPlacement.Right,
+        };
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(anchor = Box().Width(100).Height(30).Popup(open, () => content = Box().Width(50).Height(30), options))
+        );
+        _ = app.PumpAndSettle();
+        app.Pointer.Click(content);
+        _ = app.PumpAndSettle();
+        bool afterInside = open.Get() && app.Popups.Count == 1;
+        app.Pointer.Click(anchor);
+        _ = app.PumpAndSettle();
+
+        Assert.True(afterInside);
+        Assert.False(open.Get());
+        Assert.Empty(app.Popups);
+    }
+
+    /// <summary>
+    /// The order of Tab in a standard popup's scope takes in a popup of Transient anchored in it, after its anchor; Tab then goes
+    /// round inside the popup of Transient, Esc gives the focus back to the anchor, and Shift+Tab goes round inside the standard
+    /// popup.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A 100 × 30 box with an open standard popup, placed to the right, of a column of focusable 100 × 30 nodes S1, A, and S2; A
+    ///   anchors an open popup of Transient, placed below it, of a focusable 50 × 30 node K.
+    ///
+    /// Steps:
+    /// - Focus S1; press Tab three times, Esc, and Shift+Tab twice, reading the focus after each.
+    ///
+    /// Expected:
+    /// - A, K, K, A, S1, S2.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Tab_InAStandardPopupsScope_TakesInATransientAnchoredInIt()
+    {
+        var open = Signal.Create(true);
+        var transient = Signal.Create(true);
+        Element s1 = default;
+        Element a = default;
+        Element s2 = default;
+        Element k = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(
+                Box()
+                    .Width(100)
+                    .Height(30)
+                    .Popup(
+                        open,
+                        () =>
+                        {
+                            s1 = Box().Width(100).Height(30).Focusable();
+                            a = Box()
+                                .Width(100)
+                                .Height(30)
+                                .Focusable()
+                                .Popup(transient, () => k = Box().Width(50).Height(30).Focusable(), TransientBelow);
+                            s2 = Box().Width(100).Height(30).Focusable();
+                            return Column(s1, a, s2);
+                        },
+                        new PopupOptions { Placement = PopupPlacement.Right }
+                    )
+            )
+        );
+        _ = app.PumpAndSettle();
+        Assert.True(app.Focus(s1));
+        var steps = new List<NodeHandle>();
+        (Key Key, KeyModifiers Modifiers)[] keys =
+        [
+            (Key.Tab, KeyModifiers.None),
+            (Key.Tab, KeyModifiers.None),
+            (Key.Tab, KeyModifiers.None),
+            (Key.Escape, KeyModifiers.None),
+            (Key.Tab, KeyModifiers.Shift),
+            (Key.Tab, KeyModifiers.Shift),
+        ];
+        foreach ((Key key, KeyModifiers modifiers) in keys)
+        {
+            _ = app.Keyboard.Press(key, modifiers);
+            _ = app.PumpAndSettle();
+            steps.Add(app.Tree.Focus.Focused);
+        }
+
+        Assert.Equal([a.Node, k.Node, k.Node, a.Node, s1.Node, s2.Node], steps);
+    }
+
+    /// <summary>
+    /// A popup of Transient anchored in another one: the focus that enters the inner one keeps the outer one's scope and pushes its
+    /// own, and Esc gives the focus back a step at a time, to the outer popup's node and then to the window's.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column of a focusable 100 × 30 node X and a 100 × 30 anchor with an open popup of Transient, placed to the right, of a
+    ///   focusable 100 × 30 node A1; A1 anchors an open popup of Transient, placed below it, of a focusable 50 × 30 node B1. Light
+    ///   dismiss is off.
+    ///
+    /// Steps:
+    /// - Focus X; click A1; click B1; read the focus and both scopes; press Esc and settle; read them; press Esc and settle; read
+    ///   them.
+    ///
+    /// Expected:
+    /// - B1 with both scopes; A1 with the outer scope alone; X with neither; both popups open throughout.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Transient_InAnotherTransient_KeepsTheOuterScope_AndEscGivesTheFocusBackAStepAtATime()
+    {
+        var open = Signal.Create(true);
+        Element x = default;
+        Element a1 = default;
+        Element b1 = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(
+                x = Box().Width(100).Height(30).Focusable(),
+                Box()
+                    .Width(100)
+                    .Height(30)
+                    .Popup(
+                        open,
+                        () =>
+                            a1 = Box()
+                                .Width(100)
+                                .Height(30)
+                                .Focusable()
+                                .Popup(open, () => b1 = Box().Width(50).Height(30).Focusable(), TransientBelow),
+                        TransientRight
+                    )
+            )
+        );
+        _ = app.PumpAndSettle();
+        Assert.True(app.Focus(x));
+        app.Pointer.Click(a1);
+        app.Pointer.Click(b1);
+        NodeHandle outer = RootOf(app, a1);
+        NodeHandle inner = RootOf(app, b1);
+        var steps = new List<(NodeHandle Focused, bool Outer, bool Inner, int Popups)>();
+        void Read() => steps.Add((app.Tree.Focus.Focused, app.Tree.Focus.HasScope(outer), app.Tree.Focus.HasScope(inner), app.Popups.Count));
+
+        Read();
+        _ = app.Keyboard.Press(Key.Escape);
+        _ = app.PumpAndSettle();
+        Read();
+        _ = app.Keyboard.Press(Key.Escape);
+        _ = app.PumpAndSettle();
+        Read();
+
+        Assert.Equal([(b1.Node, true, true, 2), (a1.Node, true, false, 2), (x.Node, false, false, 2)], steps);
     }
 
     // The root of the popup a node of its content is in.

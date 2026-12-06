@@ -163,7 +163,7 @@ internal sealed class FocusManager
 
         FocusScope popped = _scopes[index];
         _scopes.RemoveAt(index);
-        if (popped.IsTransient)
+        if (popped.IsTransientShow)
         {
             _transientScopes--;
         }
@@ -219,7 +219,7 @@ internal sealed class FocusManager
     {
         for (int i = _scopes.Count - 1; i >= 0; i--)
         {
-            if (_scopes[i].IsTransient)
+            if (_scopes[i].IsTransientShow)
             {
                 PopScope(_scopes[i].Owner);
                 return true;
@@ -287,7 +287,7 @@ internal sealed class FocusManager
         {
             for (int i = _scopes.Count - 1; i >= 0; i--)
             {
-                if (_scopes[i].IsTransient && !IsInside(node, _scopes[i].Owner))
+                if (_scopes[i].IsTransientShow && !IsInside(node, _scopes[i].Owner))
                 {
                     _scopes.RemoveAt(i);
                     _transientScopes--;
@@ -306,7 +306,7 @@ internal sealed class FocusManager
                 {
                     Owner = popup.Root,
                     RestoreTo = previous,
-                    IsTransient = true,
+                    IsTransientShow = true,
                 }
             );
             _transientScopes++;
@@ -783,6 +783,20 @@ internal sealed class FocusManager
         if (_hasPending && IsSelfOrDescendant(_pending, node))
         {
             _hasPending = false;
+        }
+
+        // The scopes of the popups of Transient the lost node is in go with the focus, as when the focus leaves them (design §7.3,
+        // "Entering from the keyboard"); the focus moves nowhere.
+        if (_transientScopes > 0)
+        {
+            for (int i = _scopes.Count - 1; i >= 0; i--)
+            {
+                if (_scopes[i].IsTransientShow && IsInside(focused, _scopes[i].Owner))
+                {
+                    _scopes.RemoveAt(i);
+                    _transientScopes--;
+                }
+            }
         }
 
         ReactiveRuntime.EnterBatch();

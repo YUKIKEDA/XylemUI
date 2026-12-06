@@ -28,7 +28,8 @@ internal struct FocusScope
 
     /// <summary>
     /// Whether the scope is a <see cref="PopupShowMode.Transient"/> popup's, pushed when the focus entered the popup and popped when
-    /// the focus leaves it (design §7.3, "Entering from the keyboard").
+    /// the focus leaves it (design §7.3, "Entering from the keyboard"). The name follows <see cref="PopupOptions.IsTransientShow"/>; a
+    /// tooltip, whose option was named <c>IsTransient</c> before row PP1, pushes no scope.
     /// </summary>
-    public bool IsTransient;
+    public bool IsTransientShow;
 }
