@@ -506,6 +506,7 @@ internal static class B4DesignCost
             report.Number(prefix + "gen1_in_samples", GC.CollectionCount(1) - gen1);
             report.Number(prefix + "gen2_in_samples", GC.CollectionCount(2) - gen2);
             double[] sorted = [.. change.Order()];
+
             // The input's samples split by what ran inside them: a gen 2 collection, page faults without one, or neither.
             double[] withGc = [.. change.Where((_, i) => sampleGen2[i] > 0)];
             double[] faultsOnly = [.. change.Where((_, i) => sampleGen2[i] == 0 && sampleFaults[i] > 0)];
