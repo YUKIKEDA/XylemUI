@@ -9,7 +9,7 @@ namespace XylemUI.Primitives.Tests;
 // files that the tests make: it writes the keys the template marks from the marked group, turns $name into {name} and suffixed
 // plurals into ICU plurals, keeps the keys written by hand, writes @@x-xylem-untranslated with Pashto's copies of the English in it,
 // writes a region or a script only where it differs, and stops on a file whose SHA-256 is not the list's and on a key written by hand
-// that the template marks. The files it wrote from Flutter 3.47.8 are read by the generator in the build of
+// that the template marks, unless the key says it replaces Flutter's text. The files it wrote from Flutter 3.47.8 are read by the generator in the build of
 // XylemUI.Primitives.Translations, and shown in PrimitiveTranslationsTests.
 public sealed class FlutterArbImportTests : IDisposable
 {
@@ -275,7 +275,8 @@ public sealed class FlutterArbImportTests : IDisposable
     }
 
     /// <summary>
-    /// A key written by hand that the template now takes from Flutter stops the tool: a person keeps one of the two.
+    /// A key written by hand that the template now takes from Flutter, without x-xylem-replaces-flutter, stops the tool: a person
+    /// keeps one of the two, or says why the hand's text replaces Flutter's.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -299,6 +300,48 @@ public sealed class FlutterArbImportTests : IDisposable
         Assert.Contains("primitives_ja.arb: copyButtonLabel is written by hand", output, StringComparison.Ordinal);
         Assert.Equal(Hand, File.ReadAllText(Path.Combine(Translations, "l10n", "primitives_ja.arb")));
         Assert.Single(Directory.EnumerateFiles(Translations, "*", SearchOption.AllDirectories));
+    }
+
+    /// <summary>
+    /// A key written by hand in place of Flutter's text, with x-xylem-replaces-flutter, is kept where the template puts it, and the
+    /// tool's other keys are written as before: a second run writes the same bytes (fr_CA's Page Up and Page Down, Issue #1058).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - primitives_ja.arb with copyButtonLabel 写す written by hand, with x-xylem-replaces-flutter and its reason, which the template
+    ///   marks.
+    ///
+    /// Steps:
+    /// - Run the tool twice.
+    ///
+    /// Expected:
+    /// - Both end with 0. primitives_ja.arb is, byte for byte: @@x-xylem-untranslated with keyboardKeyEnter, copyButtonLabel 写す
+    ///   with its attribute as it was, then rowCount and pageInfo from Flutter; the second run writes the same bytes.
+    /// </remarks>
+    [Fact]
+    public void Tool_AHandWrittenKeyThatReplacesFlutter_IsKept()
+    {
+        string expected =
+            "{\n"
+            + "  \"@@x-xylem-untranslated\": [\"keyboardKeyEnter\"],\n"
+            + "  \"copyButtonLabel\": \"写す\",\n"
+            + "  \"@copyButtonLabel\": {\"x-xylem-replaces-flutter\": \"Why.\"},\n"
+            + "  \"rowCount\": \"{count, plural, other {{count} 行}}\",\n"
+            + "  \"@rowCount\": {\"x-xylem-flutter\": \"material\"},\n"
+            + "  \"pageInfo\": \"{first}/{total}件 ''x'' '{'y'}' # $ 5\",\n"
+            + "  \"@pageInfo\": {\"x-xylem-flutter\": \"widgets\"}\n"
+            + "}\n";
+        string path = Path.Combine(Translations, "l10n", "primitives_ja.arb");
+        File.WriteAllText(path, "{\n  \"copyButtonLabel\": \"写す\",\n  \"@copyButtonLabel\": {\"x-xylem-replaces-flutter\": \"Why.\"}\n}\n");
+
+        (int first, string output) = Run();
+        string once = File.ReadAllText(path);
+        (int second, string again) = Run();
+
+        Assert.True(first == 0, output);
+        Assert.True(second == 0, again);
+        Assert.Equal(expected, once);
+        Assert.Equal(expected, File.ReadAllText(path));
     }
 
     private static List<string> Untranslated(Dictionary<string, JsonElement> file) =>
