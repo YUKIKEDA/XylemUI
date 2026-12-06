@@ -1304,9 +1304,15 @@ public static partial class ElementExtensions
         LayoutStyle style = tree.Nodes.GetRef(container.Node).Layout.Style;
         bool scrollsX = style.OverflowX >= XylemUI.Overflow.Hidden;
         bool scrollsY = style.OverflowY >= XylemUI.Overflow.Hidden;
-        if (scrollsX == scrollsY)
+        if (!scrollsX && !scrollsY)
         {
             throw new ArgumentException("A virtualized list's box scrolls along exactly one axis.", nameof(container));
+        }
+
+        // Spike (Issue #1095, round 1 Q15 (a)): a box that scrolls both axes virtualizes the vertical one.
+        if (scrollsX && scrollsY)
+        {
+            scrollsX = false;
         }
 
         StartFor(container, items, key);

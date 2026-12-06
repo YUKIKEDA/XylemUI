@@ -256,6 +256,7 @@ return scenario switch
     "icons" => IconCost.Run(),
     "select" => SelectCost.Run(),
     "slider" => SliderCost.Run(),
+    "b4-select" or "b4-tree" or "b4-table" => B4DesignCost.Run(args),
     "animations" => AnimationCost.Run(),
     "frames-heavy" => Frames.Run(Number(2, 120), heavy: Number(1, 20_000), warp: false),
     "event-latency" => EventLatency.Run(Number(1, 100), External.Option(args, "--presentmon")),

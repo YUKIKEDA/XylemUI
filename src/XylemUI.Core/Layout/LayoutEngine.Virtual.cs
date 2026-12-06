@@ -69,6 +69,8 @@ internal static partial class LayoutEngine
 
         // The rows first, so that the lengths the positions add up are this layout's; then each at its position.
         float? fixedExtent = host.FixedExtent;
+        bool crossScrolls = horizontal ? style.OverflowY >= Overflow.Hidden : style.OverflowX >= Overflow.Hidden;
+        float widestRow = 0;
         for (NodeHandle child = firstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
         {
             if (!host.LaysOut(child, out int index))
@@ -82,6 +84,27 @@ internal static partial class LayoutEngine
             float rowCross = Math.Max(0, innerCross - marginCross);
             float rowMain = fixedExtent is { } length ? Math.Max(0, length - marginMain) : float.NaN;
             LayoutInput rowInput = RowInput(horizontal, rowCross, rowMain, innerCross);
+            if (crossScrolls)
+            {
+                // Spike: a row as wide as its content, or the content box when it is narrower.
+                var measure = new LayoutInput(
+                    OptionalSize.None,
+                    KnownWidthIsDefinite: false,
+                    KnownHeightIsDefinite: false,
+                    OptionalSize.None,
+                    AvailableSize.MaxContent,
+                    SizingMode.InherentSize,
+                    horizontal ? RequestedAxis.Vertical : RequestedAxis.Horizontal
+                );
+
+                // A row whose style gives its length across (a table's row: the sum of its columns) is not measured.
+                Length given = horizontal ? tree.Nodes.GetRef(child).Layout.Style.Height : tree.Nodes.GetRef(child).Layout.Style.Width;
+                float wantedCross = given.IsPx ? given.Value : (horizontal ? LayoutChild(tree, child, in measure, commit: false).Height : LayoutChild(tree, child, in measure, commit: false).Width);
+                rowCross = Math.Max(rowCross, wantedCross);
+                widestRow = Math.Max(widestRow, rowCross + marginCross);
+                rowInput = RowInput(horizontal, rowCross, rowMain, rowCross);
+            }
+
             Size laid = LayoutChild(tree, child, in rowInput, commit: true);
             host.Measured(index, (horizontal ? laid.Width : laid.Height) + marginMain);
         }
@@ -111,6 +134,12 @@ internal static partial class LayoutEngine
         // row, which the walk takes for a leaf, the leaf's content edges.
         float end = host.ScrollableEnd();
         (float right, float bottom) = horizontal ? (end, 0f) : (0f, end);
+        if (crossScrolls)
+        {
+            float crossEnd = startCross + widestRow + (horizontal ? padding.Bottom : padding.Right);
+            (right, bottom) = horizontal ? (end, crossEnd) : (crossEnd, end);
+        }
+
         ref OverflowMemo memo = ref tree.OverflowOf(handle);
         memo.Right = right;
         memo.Bottom = bottom;
