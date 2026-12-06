@@ -517,6 +517,62 @@ public sealed partial class VirtualListTests
         Assert.Equal(0, box.Y);
     }
 
+    /// <summary>
+    /// A row that stays moves in the accessibility tree when a row below it grows with no scroll: its own box in the list is the
+    /// same, and only the row that pushes it moves.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The trees of ten of the tests above, each row 20 high with a node of the accessibility tree, row 503 a column of a part 20 high and a part 10 high shown on a signal, not shown at first. The
+    ///   accessibility tree is made.
+    ///
+    /// Steps:
+    /// - Scroll to 10,070 (child 5 starts 30 down and pushes row 501 up to 10). Show row 503's second part (row 503 is 30 high; child 5 now starts 40 down);
+    ///   read row 501's box in the accessibility tree and in the frames.
+    ///
+    /// Expected:
+    /// - Both at 20 down: row 501 is no longer pushed, and the accessibility tree follows the frames.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Sticky_RowBelowGrows_MovesTheStuckRowInTheAccessibilityTree()
+    {
+        Signal<IReadOnlyList<int>> items = Items(0, 10_000);
+        Signal<bool> more = Signal.Create(false);
+        var state = new VirtualListState();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Box()
+                .Width(200)
+                .Height(300)
+                .Overflow(Overflow.Visible, Overflow.Scroll)
+                .VirtualFor(
+                    items,
+                    static i => i,
+                    item =>
+                    {
+                        int index = item.Get();
+                        Element row = index == 503 ? Column(Box().Height(20), Show(more, static () => Box().Height(10))) : Box().Height(20);
+                        return row.TestId($"row{index}").Accessible(new AccessibilityInfo { Role = SemanticsRole.ListItem, Name = $"n{index}" });
+                    },
+                    state,
+                    new VirtualOptions { StickyParent = TenParent }
+                )
+        );
+        _ = app.PumpAndSettle();
+        _ = app.AccessibilityTree();
+        state.Scroll.ScrollTo(new Vector2(0, 10_070));
+        _ = app.PumpAndSettle();
+        _ = app.AccessibilityTree();
+
+        more.Set(true);
+        _ = app.PumpAndSettle();
+        _ = app.AccessibilityTree();
+        Rect box = app.AccessibilityOf(app.Find("row501")).Bounds;
+
+        Assert.Equal(20, box.Y);
+        Assert.Equal(app.Frames.WindowBox(app.Find("row501").Node), box);
+    }
+
     // The parent of an item in trees of ten: each ten is a root (0), two children (1 and 5), and their children (2 to 4, 6 to 9).
     private static int TenParent(int index)
     {
