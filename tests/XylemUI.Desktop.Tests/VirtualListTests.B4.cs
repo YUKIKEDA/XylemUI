@@ -518,6 +518,59 @@ public sealed partial class VirtualListTests
     }
 
     /// <summary>
+    /// A row that stays is drawn once in a frame, over the rows: not also at its own place among them, where a row with see-through
+    /// paint would show twice.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The trees of ten of the tests above; row 500 counts its draws.
+    ///
+    /// Steps:
+    /// - Scroll to 10,050 (rows 500 and 501 stay; row 500 is still made). Scroll by 5 to 10,055; read the draws of row 500 and the
+    ///   frames presented in that scroll.
+    ///
+    /// Expected:
+    /// - One draw for each frame presented, and at least one frame.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Sticky_RowThatStays_IsDrawnOncePerFrame()
+    {
+        Signal<IReadOnlyList<int>> items = Items(0, 10_000);
+        var state = new VirtualListState();
+        int draws = 0;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Box()
+                .Width(200)
+                .Height(300)
+                .Overflow(Overflow.Visible, Overflow.Scroll)
+                .VirtualFor(
+                    items,
+                    static i => i,
+                    item =>
+                    {
+                        int index = item.Get();
+                        Element row = Box().Height(20).TestId($"row{index}");
+                        return index == 500 ? row.Draw((_, _) => draws++) : row;
+                    },
+                    state,
+                    new VirtualOptions { StickyParent = TenParent }
+                )
+        );
+        _ = app.PumpAndSettle();
+        state.Scroll.ScrollTo(new Vector2(0, 10_050));
+        _ = app.PumpAndSettle();
+
+        draws = 0;
+        int presents = app.PresentCount;
+        state.Scroll.ScrollTo(new Vector2(0, 10_055));
+        _ = app.PumpAndSettle();
+
+        Assert.True(app.PresentCount > presents);
+        Assert.Equal(app.PresentCount - presents, draws);
+    }
+
+    /// <summary>
     /// A row that stays moves in the accessibility tree when a row below it grows with no scroll: its own box in the list is the
     /// same, and only the row that pushes it moves.
     /// </summary>
