@@ -108,8 +108,8 @@ public sealed class DialogHostTests
         _ = app.Keyboard.Press(Key.Enter);
         _ = app.PumpAndSettle();
 
-        Assert.Equal(("Keep", false), (firstFocus, destructive.Result));
-        Assert.Equal(("OK", true), (secondFocus, plain.Result));
+        Assert.Equal(("Keep", false), (firstFocus, Ended(destructive)));
+        Assert.Equal(("OK", true), (secondFocus, Ended(plain)));
     }
 
     /// <summary>
@@ -205,11 +205,11 @@ public sealed class DialogHostTests
         _ = app.PumpAndSettle();
 
         Assert.Equal((2, 0), (openBoth, afterOwner));
-        Assert.Equal((7, 9), (a.Result, b.Result));
+        Assert.Equal((7, 9), (Ended(a), Ended(b)));
         Assert.Equal((1, 0), (openC, afterToken));
         Assert.True(c.IsCompletedSuccessfully);
-        Assert.Equal(7, c.Result);
-        Assert.Equal(7, d.Result);
+        Assert.Equal(7, Ended(c));
+        Assert.Equal(7, Ended(d));
         Assert.Empty(app.Popups);
     }
 
@@ -222,13 +222,13 @@ public sealed class DialogHostTests
     /// - A window whose root takes a host; two token sources.
     ///
     /// Steps:
-    /// - Confirm with the first token and settle; cancel it on a new thread and wait for that thread; read whether the task has
-    ///   ended and the popups; settle. Then, with the UI thread's synchronization context taken away, confirm with the second
-    ///   token.
+    /// - Confirm with the first token and settle; cancel it on a new thread, keeping what the cancel throws there, and wait for
+    ///   that thread; read whether the task has ended and the popups; settle. Then, with the UI thread's synchronization context
+    ///   taken away, confirm with the second token.
     ///
     /// Expected:
-    /// - After the cancel, the task not ended and one popup; after settling, false and no popup. The second confirm throws
-    ///   <see cref="InvalidOperationException"/> and opens nothing.
+    /// - The cancel throws nothing on its thread; after it, the task not ended and one popup; after settling, false and no popup.
+    ///   The second confirm throws <see cref="InvalidOperationException"/> and opens nothing.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -244,7 +244,8 @@ public sealed class DialogHostTests
         using var second = new CancellationTokenSource();
         Task<bool> task = host!.ConfirmAsync("Delete?", "It cannot be undone.", cancellationToken: first.Token);
         _ = app.PumpAndSettle();
-        var canceller = new Thread(first.Cancel);
+        Exception? onTheCanceller = null;
+        var canceller = new Thread(() => onTheCanceller = Record.Exception(first.Cancel));
         canceller.Start();
         canceller.Join();
         (bool Ended, int Popups) afterCancel = (task.IsCompleted, app.Popups.Count);
@@ -265,8 +266,9 @@ public sealed class DialogHostTests
             SynchronizationContext.SetSynchronizationContext(context);
         }
 
+        Assert.Null(onTheCanceller);
         Assert.Equal((false, 1), afterCancel);
-        Assert.False(await task);
+        Assert.False(Ended(task));
         Assert.IsType<InvalidOperationException>(refused);
         Assert.Empty(app.Popups);
     }
@@ -311,7 +313,7 @@ public sealed class DialogHostTests
 
         Assert.Equal((true, false, 1), middle);
         Assert.True(focusInFirst);
-        Assert.False(first.Result);
+        Assert.False(Ended(first));
         Assert.Empty(app.Popups);
     }
 
@@ -438,9 +440,17 @@ public sealed class DialogHostTests
 
         Assert.Equal((true, false), stacked);
         Assert.True(secondAlone);
-        Assert.False(await first);
-        Assert.False(await second);
+        Assert.False(Ended(first));
+        Assert.False(Ended(second));
         Assert.Empty(app.Popups);
+    }
+
+    // A dialog's task ends on the UI thread, which the test holds: waiting for one that did not end would never return, so a test
+    // reads only an ended one.
+    private static T Ended<T>(Task<T> task)
+    {
+        Assert.True(task.IsCompleted, "The dialog has not ended.");
+        return task.Result;
     }
 
     private static string? FocusedName(HeadlessApp app) => app.AccessibilityOf(new Element(app.Tree, app.Tree.Focus.Focused)).Name;
