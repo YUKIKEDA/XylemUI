@@ -1549,8 +1549,11 @@ internal sealed partial class WindowInput
     [MethodImpl(MethodImplOptions.NoInlining)]
     private NodeHandle HitPopups(in PointerInput input)
     {
-        _ = FrontPopupAt(input.X, input.Y, out NodeHandle hit);
-        return hit;
+        // A window control's input passes a modal popup's backdrop to the window's title bar (design §6.0.2, decided in PR #1012's
+        // question 25 and PR #1066's review, finding O3).
+        return FrontPopupAt(input.X, input.Y, out NodeHandle hit) is { } popup && _nonClient && PassesModalBackdrop(popup, hit, input.X, input.Y)
+            ? default
+            : hit;
     }
 
     // The popup whose list holds the point, the front popup first, and the front node of its list there; null and none when no

@@ -384,11 +384,13 @@ public sealed class FluentButtonsTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A wrapped app, light, of a toggle button with an icon before its text, whose style sets every field: red background,
-    ///   green border, red text, a radius of 9, the hovered, pressed, disabled, and checked looks, and a green icon.
+    /// - A style that sets every field: red background, green border, red text, a radius of 9, the hovered, pressed, disabled, and
+    ///   checked looks, and a green icon.
+    /// - A wrapped app, light, of a checked toggle button of the text "A" with that style.
     ///
     /// Steps:
-    /// - Pump; read the button's background, border, text, radius, and its four looks, and the icon's color.
+    /// - Pump; read the button's background, border, text, radius, and its four looks. Close the app; in a second app, make an icon
+    ///   button with the same style, pump, and read the icon's color.
     ///
     /// Expected:
     /// - The style's values, each in its place.
@@ -413,20 +415,27 @@ public sealed class FluentButtonsTests
             Checked = checkedLook,
             IconColor = Green,
         };
-        Element button = default;
-        await using HeadlessApp app = await HeadlessApp.StartAsync(
-            () => Row(button = Fluent.ToggleButton(Elements.Text("A"), Signal.Create(true), style: style)),
-            Options(Light)
-        );
-        _ = app.PumpAndSettle();
-        NodeVisual visual = Visual(app, button);
 
-        Assert.Equal(
-            ((Paint?)Red, (Paint?)Green, (Color?)Red, new CornerRadii(9)),
-            (visual.Background, visual.BorderPaint, visual.Foreground, visual.Radii)
-        );
-        Assert.Equal((hovered, pressed, disabled), (visual.States!.Hovered!.Value, visual.States.Pressed!.Value, visual.States.Disabled!.Value));
-        Assert.Equal(checkedLook, visual.States.Rare!.Checked);
+        // The first app closes before the second opens: the second's icon may be the process's first, whose font registration asks
+        // every open window for a frame (design §4.5, "App fonts"), so a first app still open would end with that frame due.
+        Element button = default;
+        await using (
+            HeadlessApp app = await HeadlessApp.StartAsync(
+                () => Row(button = Fluent.ToggleButton(Elements.Text("A"), Signal.Create(true), style: style)),
+                Options(Light)
+            )
+        )
+        {
+            _ = app.PumpAndSettle();
+            NodeVisual visual = Visual(app, button);
+
+            Assert.Equal(
+                ((Paint?)Red, (Paint?)Green, (Color?)Red, new CornerRadii(9)),
+                (visual.Background, visual.BorderPaint, visual.Foreground, visual.Radii)
+            );
+            Assert.Equal((hovered, pressed, disabled), (visual.States!.Hovered!.Value, visual.States.Pressed!.Value, visual.States.Disabled!.Value));
+            Assert.Equal(checkedLook, visual.States.Rare!.Checked);
+        }
 
         Element iconButton = default;
         await using HeadlessApp second = await HeadlessApp.StartAsync(
