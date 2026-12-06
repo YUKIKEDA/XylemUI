@@ -77,7 +77,10 @@ public sealed class UiFactCheckTests
             StandardErrorEncoding = Encoding.UTF8,
             UseShellExecute = false,
         };
-        if (!string.Equals(Path.GetFileNameWithoutExtension(host), Path.GetFileNameWithoutExtension(assembly), StringComparison.OrdinalIgnoreCase))
+
+        // Only the dotnet host takes "exec". The test's own executable has no extension on Linux and macOS, so a name taken
+        // without the extension would lose ".Tests" and not match the assembly.
+        if (string.Equals(Path.GetFileNameWithoutExtension(host), "dotnet", StringComparison.OrdinalIgnoreCase))
         {
             start.ArgumentList.Add("exec");
             start.ArgumentList.Add(assembly);
