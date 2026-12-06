@@ -45,9 +45,10 @@ public sealed unsafe partial class Win32Window
     private bool _trackingNonClientLeave;
 
     // Whether a mouse press began over a button and is not released: its inputs, which come as the client area's messages while
-    // the tree captures the mouse, go the window control's way. The same for the touch or pen whose Win32 id is held (0 for none).
+    // the tree captures the mouse, go the window control's way. The same for the touch or pen whose Win32 id is held, from its
+    // WM_NCPOINTERDOWN over a button to its release; null for none. Win32's pages do not say that an id is never 0, so 0 is an id.
     private bool _windowControlPress;
-    private uint _windowControlPointer;
+    private uint? _windowControlPointer;
 
     // Whether the message being handled is a button's, which goes the window control's way (Deliver).
     private bool _windowControlDelivery;
@@ -73,8 +74,8 @@ public sealed unsafe partial class Win32Window
 
     /// <summary>
     /// Gets or sets what reads a window's DPI for the thickness of its frame (<c>GetDpiForWindow</c>), for the tests of a scale the
-    /// test machine's display does not have. A function pointer, not a delegate: a delegate type brings its invoke thunks into every
-    /// app's executable (about 1 KB for the two seams, PR 2 of row TB1).
+    /// test machine's display does not have. A function pointer, not a delegate: with a delegate type for the two seams, Counter's
+    /// executable was 2,560 B larger and Todo's 2,048 B (PR #1077).
     /// </summary>
     internal static delegate* managed<HWND, uint> DpiReader { get; set; } = &ReadDpi;
 
@@ -230,7 +231,7 @@ public sealed unsafe partial class Win32Window
             }
 
             _overButton = true;
-            DeliverMouse(hwnd, WmMouseMove, lParam, PointerButton.None, PointerInputKind.Move);
+            _ = DeliverMouse(hwnd, WmMouseMove, lParam, PointerButton.None, PointerInputKind.Move);
         }
         else if (_overButton)
         {
@@ -280,17 +281,19 @@ public sealed unsafe partial class Win32Window
             WmNcMButtonDown => (WmMButtonDown, PointerButton.Middle),
             _ => (WmMButtonUp, PointerButton.Middle),
         };
-        if (DeliverMouse(hwnd, client, lParam, button, kind))
+
+        // A release ends the press only when no button is left held, as Deliver ends it for the client area's messages.
+        if (DeliverMouse(hwnd, client, lParam, button, kind) is { } delivered)
         {
-            _windowControlPress = kind == PointerInputKind.Down;
+            _windowControlPress = kind == PointerInputKind.Down || (_windowControlPress && delivered.Buttons != 0);
         }
     }
 
     // Delivers a mouse message of the frame as the client area's message it stands for, the window control's way: the point in the
     // client area's coordinates, and the buttons and keys held, which a frame's message does not carry, read from the keyboard's state
     // with the button of a press or a release set or cleared. A message the OS made from touch or a pen gives nothing, as in the
-    // client area (design §6.0.2, decided in PR #1012's question 26). Returns whether an input was delivered.
-    private bool DeliverMouse(HWND hwnd, uint client, LPARAM lParam, PointerButton button, PointerInputKind kind)
+    // client area (design §6.0.2, decided in PR #1012's question 26). Returns the input delivered, or null for none.
+    private PointerInput? DeliverMouse(HWND hwnd, uint client, LPARAM lParam, PointerButton button, PointerInputKind kind)
     {
         POINT point = ScreenPoint(lParam);
         _ = ScreenToClient(hwnd, &point);
@@ -317,7 +320,7 @@ public sealed unsafe partial class Win32Window
         KeyModifiers keyState = (IsDown(VK.VK_MENU) ? KeyModifiers.Alt : 0) | (IsMetaDown() ? KeyModifiers.Meta : 0);
         if (Decode(client, keys, clientLParam, keyState, GetMessageExtraInfo(), 0, Now(), _wheelLines, _wheelChars) is not { } input)
         {
-            return false;
+            return null;
         }
 
         if (input.Kind is PointerInputKind.Down or PointerInputKind.Up)
@@ -335,12 +338,14 @@ public sealed unsafe partial class Win32Window
             _windowControlDelivery = false;
         }
 
-        return true;
+        return input;
     }
 
     // WM_NCPOINTER* (design §6.0.2, "タッチとペン"): over a button, and for the touch or pen that pressed one until it is released,
     // the tree's input as in the client area, and not DefWindowProc's, which would make mouse messages of the same contact (decided in
-    // PR #1012's question 26). Over HTCAPTION DefWindowProc moves the window. The high word of wParam is the hit test's answer.
+    // PR #1012's question 26). Over HTCAPTION DefWindowProc moves the window. The high word of wParam is the hit test's answer. Only
+    // a press over a button holds the pointer: a pen hovering over a button and then touching the content is the content's input,
+    // which a modal popup's backdrop stops.
     private bool TouchOrPenOverButton(uint message, WPARAM wParam, LPARAM lParam, ref LRESULT result)
     {
         uint win32 = (uint)((nuint)wParam & 0xFFFF);
@@ -356,7 +361,15 @@ public sealed unsafe partial class Win32Window
             WmNcPointerUp => WM.WM_POINTERUP,
             _ => WM.WM_POINTERUPDATE,
         };
-        _windowControlPointer = message == WmNcPointerUp ? 0 : win32;
+        if (message == WmNcPointerDown)
+        {
+            _windowControlPointer = win32;
+        }
+        else if (message == WmNcPointerUp && win32 == _windowControlPointer)
+        {
+            _windowControlPointer = null;
+        }
+
         _windowControlDelivery = true;
         try
         {

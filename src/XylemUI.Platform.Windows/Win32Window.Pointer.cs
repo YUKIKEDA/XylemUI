@@ -660,10 +660,10 @@ public sealed unsafe partial class Win32Window : IPointerPlatform
     // it is released (Win32Window.TitleBar.cs).
     private void HandleClientTouchOrPen(uint message, uint win32, LPARAM lParam)
     {
-        bool windowControl = win32 != 0 && win32 == _windowControlPointer;
+        bool windowControl = win32 == _windowControlPointer;
         if (windowControl && message is not WM.WM_POINTERUPDATE)
         {
-            _windowControlPointer = 0;
+            _windowControlPointer = null;
         }
 
         _windowControlDelivery = windowControl;
