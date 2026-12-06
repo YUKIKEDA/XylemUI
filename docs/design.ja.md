@@ -2036,11 +2036,11 @@ public sealed record WindowOptions(string Title = "XylemUI", float Width = 800, 
   - 根の Scope を破棄すると、ノード・ハンドラ・Effect が残らない（アリーナの生きたノードの数、`ScopeTracker`）
   - Core: `Elements` の関数を今の木の外で呼ぶと投げる。`Bind` の Effect が Signal の変化を 1 回の batch で 1 回書く。`TextBuilder` の比べ（同じ内容なら無効化しない）と、補間文字列の長さ。描く関数の例外（§5.0）。割り当て 0: Signal で背景の色を変えるフレームと、`TextBuilder` で数を書き直すフレーム
 
-**疑似状態（Hover / Pressed / Focused / Disabled / Open / DragOver）:** 疑似状態はノードの `PseudoState`（`UiNode.Pseudo`、§2.5）に持つビットフラグで表し、状態ごとに Signal を作らない。疑似状態ごとに変えられるのは **Paint 系のプロパティ（背景色・前景色・ボーダー色・不透明度・transform）だけ**で、サイズ・パディング・マージンなどレイアウトに影響する値は変えられない。これは型で強制する。`.Hovered()` 等が受け取る `PaintStyle` は Paint 系のプロパティしか持たない struct である。したがって疑似状態の変化は常に Paint dirty（`ChangeKind.Color` 相当）で済み、ホバーで Layout が走ることは構造的に起こらない。
+**疑似状態（Hover / Pressed / Focused / Disabled / Open / DragOver / Checked / Selected）:** 疑似状態はノードの `PseudoState`（`UiNode.Pseudo`、§2.5）に持つビットフラグで表し、状態ごとに Signal を作らない。疑似状態ごとに変えられるのは **Paint 系のプロパティ（背景色・前景色・ボーダー色・不透明度・transform）だけ**で、サイズ・パディング・マージンなどレイアウトに影響する値は変えられない。これは型で強制する。`.Hovered()` 等が受け取る `PaintStyle` は Paint 系のプロパティしか持たない struct である。したがって疑似状態の変化は常に Paint dirty（`ChangeKind.Color` 相当）で済み、ホバーで Layout が走ることは構造的に起こらない。
 
 ```csharp
 [Flags]
-internal enum PseudoState : byte
+internal enum PseudoState : ushort   // 行 B1 で byte から広げた（§13.1「疑似状態 Checked」）
 {
     None = 0, Hovered = 1 << 0, Pressed = 1 << 1,
     // K1（§7「キーの入力とフォーカス」）
@@ -2050,8 +2050,10 @@ internal enum PseudoState : byte
     Disabled = 1 << 5,       // 自分か祖先が Disabled（受け継いだ値。自分の印は NodeInput.Disabled）
     Open = 1 << 6,           // P02d4。開いているポップアップのアンカー（§7.3「アンカーの Open」）
     DragOver = 1 << 7,       // DD1。受けるドラッグが上にあるドロップ先（§7「ドラッグ＆ドロップ」）
+    Checked = 1 << 8,        // B1。選ばれた切り替えボタン（§13.1「疑似状態 Checked」）
+    Selected = 1 << 9,       // PP1 の実装の 2 つ目。候補の一覧の選んでいる行（§13.1「候補の一覧」）
 }
-// DragOver で byte の 8 ビットが埋まる。次に疑似状態を足す行は、PseudoState を ushort にする（UiNode の大きさを確かめる、§2.5）
+// ushort の 16 ビットのうち 10 ビットを使う。Selected を足してもノードの大きさは変わらない。見た目の置き場所は §13.1「候補の一覧」の「見た目の口」
 
 public readonly record struct PaintStyle  // レイアウトに影響するプロパティは持たない
 {
@@ -3007,7 +3009,7 @@ v1: UiTree（§2.5） → ノードの上の AccessibilityInfo → 支援技術�
 - **名前のたたみ:** 中身の文字から名前を作る役（Button・CheckBox・RadioButton・ComboBox・Hyperlink・ListItem・MenuItem・TabItem・ToolTip・Text）を持ち、名前の無いノードは、役の無い子孫の文字の葉の文字を、前順に空白 1 つでつないで名前にする。ボタンの中の「OK」がボタンの名前になる。その役の下の文字の葉は、自分の節にならない。入れ物の役（Window・Dialog・Group・List・Menu・MenuBar・ScrollViewer・Tab）は名前を作らず、下の文字の葉はそれぞれ Text の節になる（ダイアログの名前がダイアログの文字の全部にならない）。中身を値として持つ役（Edit・Image・Slider・ProgressBar・Separator）は子の節を持たない（#627 の実装）。Flutter はボタンの子をまとめ（`isMergingSemanticsOfDescendants`）、Avalonia は Content の文字列を名前にする。GPUI は `aria_label` を明示する。行 AX1 で足す役の、名前をたたむか・子の節を持つかは、下の「AX1 で足す形」の役の表に書く。labelled-by の相手がある時は、部品の名前とたたみより先に相手の文字を名前にする（同じ所の「Windows での折り込み」）
 - **外すノード（IC1 の Grill の Q9、Issue #720）:** `AccessibilityInfo.Excluded` が true のノードは、自分も子孫も節にならず、祖先の名前のたたみにも文字を出さない。フォーカスを取れる子孫も節にならない。飾りの中にフォーカスを取れるノードを置くのは誤りで、Debug のビルドでは、そこへフォーカスが移ると不変条件の失敗にする。Release のビルドでは、外していない最も近い祖先の節に焦点を伝える（AccessKit に伝える焦点の節が無くならないように）。飾りの画像・アイコン・区切りに付ける。`label` 無しの `Icon`（§5.0.4）が付ける。付けないと、ボタンの中のアイコンの私用領域の文字が、ボタンの名前に入る。Flutter は `Icon` の字形を `ExcludeSemantics` で包み（3.47.8 の `packages/flutter/lib/src/widgets/icon.dart` 347〜350 行目）、Avalonia は `AutomationProperties.AccessibilityView` を `Raw` にして Control と Content の木から外す（12.1.4 の `src/Avalonia.Controls/Automation/AutomationProperties.cs` 10〜31・57 行目）
 - **直し方:** ノードの `AccessibilityInfo`・名前になる文字・a11y の状態になる疑似状態（Disabled・Focused・Open）・子の並び・`Hidden`・矩形が変わったら、そのノードに a11y の印（`DirtyFlags.Semantics`、§2.4 の `ChangeKind.A11yLabel`）を付ける（木が無い間は付けない）。印は 3 種類ある。節があるかどうかが変わりうる変化には、ノードの印を付ける。`Invalidation.Invalidate` と `MarkDirty` の入口で、変化が layout・文字・a11y の段に及ぶ時（木の構造・`Hidden`・大きさ・文字はどれかを通る。文字の葉の中身の変化は、道を印さない速い道を通るので `Invalidate` の側で付ける）、layout の矩形の変化（`OnRectChanged`）、`.Accessible` と部品の情報、`SetFocusable`（役の無いノードの節があるかが変わる）と、まだ節の無いノードへの `AccessibleChildren`（役の無いノードは描く関数で Group の節になる。行 AX3 の PR #919 のレビュー）で付け、開いているポップアップの根の並びの変化は a11y の段が窓の根を印す。見た目だけの変化（ホバーの色）は印を付けない。印を付けると親の側の節を直し、その子の全部を歩いて矩形を求め直すからである。自分の節の中だけが変わる変化には、自分だけの印を付ける。疑似状態の Disabled・Focused・Open の変化、Click のハンドラを足すか外すこと、文字の欄の値の signal の登録、ポップアップのアンカーの登録、スクロールの位置の変化がこれに当たる。木が無い間は、どれも bool を 1 つ見るだけで、`AccessibilityTree` の物も作らない。子の並びだけが変わる変化には、子の並びの印を付ける。子を足す・外す・消す（`AppendChild`・`InsertAfter`・`DetachAfter`・`DetachChildren`・`Remove`）と、仮想化した並びの行の出入り（`MarkMaterialized`）がこれに当たる。子のスタイルの変化（`SetStyle`）は、子自身のノードの印が親の側の節まで直すので、親には layout の印だけを付け、a11y の印は付けない。ノードに節があるかどうかは、役・情報・`Hidden`・フォーカスを取れるか・仮想化の主かで決まり、子の並びでは変わらないので、子の節を持つ節（そのノード自身の節、無ければ祖先の節）だけを直せば足りる。ノードの印のように親の側の節まで直すと、役の無い箱の下の仮想化した並びで行が 1 つ入れ替わるたびに窓の節を直し、窓の子を全部集め直して矩形を求め直すので、a11y の段が木の全体の節の数に比例した（行 AX3、Issue #902）。仮想化の主を外す（`SetVirtualHost`）と箱の役は List でなくなるが、仮想化した並びの箱は必ずスクロールするので ScrollViewer の節として残り、節があるかは変わらない。役の変化は、行を外す時の子の並びの印が直す箱自身の節に書かれる。a11y の段は、ノードの印ごとに、役を持つ最も近いノードの節（そのノード自身の節、無ければ祖先の節）と、親の側の最も近い節を直す。子の並びの印は、役を持つ最も近いノードの節だけを直す。自分だけの印は、そのノードの節があればそれだけを直す。行 AX1 で、操作のハンドラを足すか外すこと、active-descendant の Signal の変化、関係の相手の節の出入りと名前の変化（関係を持つ側に付ける）を、自分だけの印に足す（下の「AX1 で足す形」）。直す節は上から順に直し、直した節の子の節の矩形を書き直す（#627 の実装）。フレームの layout の段の後、描画の段の前に、a11y の段が印のある節だけを AccessKit の節に作り直して 1 つの `TreeUpdate` で渡し、AccessKit が積んだイベントを出す（`accesskit_windows_queued_events_raise`、§2.10）。AccessKit の `transform`（`accesskit_node_set_transform`）は、その節の子孫だけでなく自分の `bounds` にも掛かる（accesskit 0.25.1 の `accesskit/src/lib.rs` 2509〜2533 行目）。そこで各節は、親の節の座標での自分の原点への平行移動を `transform` に、自分の座標での矩形を `bounds` に書く。スクロールする箱は、平行移動にスクロールのずれ（`ChildOffset`）を足し、`bounds` からずれを引く。窓の節は DPI の倍率を `transform` に書き、AccessKit が求める物理ピクセルにする。親が動いても子の節は直さず、スクロールで直すのはその箱の節 1 つである（#633 の実装）。Flutter も印の付いた節だけを送る（`packages/flutter/lib/src/semantics/semantics.dart` 4975〜5068 行目）。GPUI は毎フレーム全部を送る
-- **開閉できるアンカー:** ポップアップ（`PopupBlock`）を開くアンカーは、ツールチップと D&D の像のポップアップを除き、開閉できる節として木に書く。閉じている間も Expanded が false と読める（#627 の実装）
+- **開閉できるアンカー:** ポップアップ（`PopupBlock`）を開くアンカーは、ツールチップと D&D の像のポップアップと、行 PP1 のフォーカスを取らない種類（§7.3「ポップアップの 3 つの種類」の「a11y」）を除き、開閉できる節として木に書く。閉じている間も Expanded が false と読める（#627 の実装）。行 PP1 の候補の一覧の種類のアンカー（欄）は、開閉できる節に書く
 - **プレースホルダー:** 文字の欄の `TextFieldOptions.Placeholder` を `accesskit_node_set_placeholder` で渡す。AccessKit は、欄が空の間だけ UIA の HelpText に出す（accesskit_windows 0.35.1 の `adapters/windows/src/node.rs` 1313 行目、accesskit_consumer の `placeholder_should_be_exposed_on_empty_text_input`）。Flutter は `hintText` を semantics の hint に入れる。プレースホルダーは欄を作る時の設定から決まり、アプリは変えられないので、節を直すかどうかの比べには入れない（P02g の実装の 3 つ目の PR でオーナーが決定、Issue #641）
 - **Text の名前:** AccessKit は Label（Text の節）の名前を label ではなく value から読む（accesskit_consumer 0.39.1 の `accesskit_consumer/src/node.rs` 744〜746 行目、accesskit_windows 0.35.1 の `adapters/windows/src/node.rs` 404〜413 行目）。そこで Text の節は名前を value にも書く。label だけでは、Narrator が文字を読まなかった（Issue #641）
 - **状態と操作:** Disabled は `accesskit_node_set_disabled`、Focused は `TreeUpdate` のフォーカス、Open は `accesskit_node_set_expanded`、`.Focusable()` は Focus の操作、`SemanticsStates.Checked`・`Mixed` は `accesskit_node_set_toggled` にする。AccessKit の adapter は、節の役と操作からパターンを決める
@@ -3382,6 +3384,24 @@ public readonly record struct ImeAttributeRun(
 ```
 
 - 変換の状態（変換中の文字、その中のキャレット、文節）は欄が持つ。木のノードには持たせない。この節の前の版の `ImeCompositionState` と `SurroundingText` は使わない。周辺の文字は、OS が `CopyText` で直接読む。文字のシグナルには、確定した文字だけを書く。アプリが確定の前の文字を受け取らないためで、Avalonia も変換中の文字を `PreeditText` に分け、`Text` に入れない（`TextBoxTextInputMethodClient.cs` 147〜157 行目の `SetPreeditText`、12.1.4。P02c の 1 つ目の PR）
+- **変換中の文字を含むシグナル（行 PP1 の Grill の 1 巡目の 9 で決定、[Issue #1094 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7454538191)）:** 上の決定（文字のシグナルには確定した文字だけを書く）は変えない。欄は、それとは別に、確定した文字と変換中の文字を合わせた「欄に見えている文字」の読み取り専用のシグナルを持つ。候補の一覧（§7.3「ポップアップの 3 つの種類」、§13.1「候補の一覧」）は、こちらを読んで、打っている途中から候補を絞る。書くのは、確定した文字が変わった時と、変換中の文字が変わった時（`Compose`・`EndComposition`）である。割り当ては新しい文字列 1 つの分で、下の「費用」の、変換中の文字の更新の規則と同じである
+  - Flutter の `TextEditingValue` は、変換中の範囲を `composing` として同じ `text` の中に持ち（`services/text_input.dart` 1045 行目）、`RawAutocomplete` はその値で候補を作り直す。zed も変換中の文字をバッファへ入れ、補完を始める（1 巡目の 9 の記録）。WinUI の TextBox は、変換中も変更の通知を受け（`dxaml/xcp/core/native/text/Controls/TextBoxBase.cpp` 3770〜3771 行目の `IMF_IMEALWAYSSENDNOTIFY`）、変換中の `EN_CHANGE` でも `Text` を書き直して `TextChanged` を出す（同 669〜689 行目、`TextBox.cpp` 342〜426 行目。`BeforeTextChanging` だけは変換中に出さない、375〜378 行目）。AutoSuggestBox は、その `TextChanged` を 150 ms の後に自分の `TextChanged` として出す（`dxaml/xcp/dxaml/lib/AutoSuggestBox_Partial.cpp` 47・451〜476・2274〜2286 行目）。どちらも microsoft-ui-xaml のコミット `63a885f3d6` で読んだ。Avalonia だけは、変換中の文字を `PreeditText` に分けるので、`AutoCompleteBox` は確定まで絞らない
+  - 形は決定（[行 PP1 の 2 巡目の問い 6](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7454795344)）: アプリが作る `TextEditing` を `TextFieldOptions.Editing` に渡し、欄が書く。アプリは `TextEditing.Value`（`IReadOnlySignal<TextEditingValue>`）を読む。`TextEditingValue` は `readonly record struct TextEditingValue(string Text, TextSelection? Composition)` で、`Composition` は変換中の範囲（無ければ null）である。Flutter の `TextEditingController` と同じく、アプリが作った物を欄へ渡す形である。1 つの `TextEditing` を 2 つの欄に渡すと、2 つ目の欄の作成で `InvalidOperationException` を投げる
+
+    ```csharp
+    // XylemUI.Primitives に足す。形は決定（行 PP1 の 2 巡目の問い 6、Issue #1094 のコメント）
+    public sealed class TextEditing
+    {
+        public TextEditing();                                    // UI スレッドで作る（§2.12）
+        public IReadOnlySignal<TextEditingValue> Value { get; }  // 欄が書く。欄に渡す前は ("", null)
+    }
+
+    public readonly record struct TextEditingValue(string Text, TextSelection? Composition);
+
+    // TextFieldOptions に足す
+    public TextEditing? Editing { get; init; }
+    ```
+  - `MaxLength` を超えた変換中の文字は、欄に描いているとおり、切らずに見せる（決定（[行 PP1 の 2 巡目の問い 7](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7454795344)）。下の「最大の長さと元に戻す」のとおり、欄は確定の時に切るので、確定すると文字が短くなることがある
 - 木は、フォーカスのあるノードの相手を持つ。フォーカスが相手を持つノードへ移ると、プラットフォームは IME を有効にし、相手を持たないノードへ移ると無効にする。Avalonia と GPUI も、文字を受け付けない部品にフォーカスがあるときは IME を外す（GPUI の `crates/gpui_windows/src/events.rs` 683〜711 行目の `ImmAssociateContextEx`）。Windows では、文書の管理を外す（`AssociateFocus` に null）だけでは IME は止まらない。半角/全角で IME を入れ直すと IMM32 の道が働き、既定の変換の窓が出た。入力の文脈も外す（`ImmAssociateContextEx` に null。外した後の `ImmGetContext` は 0、スパイク #510）。無効の間、キーは命令として配る。窓が非活性の間も、相手は結んだままにする。OS は窓ごとに入力の文脈を保ち、窓に戻ると変換を続けられるためである（P02c の 1 つ目の PR）
 - macOS と Linux は、後の行で同じ口につなぐ
 
@@ -7209,7 +7229,8 @@ internal sealed class FocusManager
 | 文脈 | キー | 動作 |
 | --- | --- | --- |
 | `Window` | `tab` / `shift-tab` | `focus::Next` / `focus::Previous` |
-| `Window` | `escape` | `popup::Dismiss`（前面のポップアップを閉じる。開いていなければ受けない） |
+| `Window` | `escape` | `popup::Dismiss`（前面のポップアップを閉じる。開いていなければ受けない。どの種類を数えるかは §7「Core の動作」） |
+| `Window` | `f6`・`shift-f6` | `popup::ToggleFocus`（開いている一番手前のフォーカスを取らないポップアップと、元のノードの間を行き来する。無ければ受けない。行 PP1。行と名前は決定（[行 PP1 の 2 巡目の問い 3](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7454795344)）） |
 | `Window` | `up` / `down` / `left` / `right` | `scroll::LineUp` / `LineDown` / `LineLeft` / `LineRight` |
 | `Window` | `pageup` / `pagedown` | `scroll::PageUp` / `scroll::PageDown` |
 | `Window` | `home` / `end` | `scroll::ToStart` / `scroll::ToEnd` |
@@ -7221,6 +7242,7 @@ internal sealed class FocusManager
 | `TextField` | `ctrl-a` / `ctrl-z` / `ctrl-y`・`ctrl-shift-z` | `text::SelectAll` / `text::Undo` / `text::Redo` |
 | `TextField && multiline` | `enter` / `shift-enter` | `text::InsertNewline` |
 | `TextField && !multiline` | `enter` | `text::Submit`（`OnSubmit` が無ければ受けない） |
+| `TextField && candidates` | `up` / `down` / `ctrl-home` / `ctrl-end` / `pageup` / `pagedown` / `enter` / `escape` | `menu::SelectPrevious` / `SelectNext` / `SelectFirst` / `SelectLast` / `select::PageUp` / `select::PageDown` / `menu::Confirm` / `candidates::Close`（候補の一覧が見えている間だけ。§7.3「ポップアップの 3 つの種類」の「種類 2 のキー」、行 PP1。旗と動作の名前は決定（[行 PP1 の 2 巡目の問い 5](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7454795344)）） |
 | `Menu` | `up` / `down` / `home` / `end` | `menu::SelectPrevious` / `SelectNext` / `SelectFirst` / `SelectLast` |
 | `Menu` | `enter`・`space` / `right` / `left` | `menu::Confirm` / `menu::OpenSubmenu` / `menu::CloseSubmenu` |
 | `Window` | `shift-f10` | `menu::OpenContextMenu`（アプリケーションキーは、Up でキーのハンドラが開く） |
@@ -7273,12 +7295,14 @@ public static bool Dispatch(this Element element, IAction action, Element? from)
   - 最初は「動作が `IEquatable<IAction>` を実装していれば、値も比べる」と決めた（KM2c の Grill の Q3）。record が自動で実装するのは `IEquatable<自分の型>` なので、引数のある動作を record で書いた人は、値で比べられると思っても、型だけで比べられる（PR #819 のレビュー）。`Equals(object)` を使う形は採らない。クラスが上書きしていなければ参照の比較になり、引数の無い動作どうしが等しくならない。上書きしているかを実行時に調べるにはリフレクションが要る（§0.1）。オーナーが、生成する形に決め直した。
 - **Core の動作:** `CanDispatch` は、木が受ける動作（`CoreAction`）に、いつも真を返していた（行 KM2a）。`CoreAction` が「今、実行すると何かが起きるか」を答え、`CanDispatch(IAction)` がそれを聞く（PR #815 のレビュー）。
   - `focus::Next`・`focus::Previous`: 一番上のフォーカスの範囲（§7.2）に、移れるノードがある。フォーカスの位置では変わらない（フォーカスを取れるノードが 1 つなら、そこへ戻る）。
-  - `popup::Dismiss`: 閉じるポップアップがある。
+  - `popup::Dismiss`: Esc で閉じるか、フォーカスを戻すポップアップがある（行 PP1、§7.3「ポップアップの 3 つの種類」の「閉じ方」）。数えるのは、標準のポップアップと、light dismiss がオンの種類 1 と、中にフォーカスがある種類 1（オフでもフォーカスを戻す）である。中にフォーカスの無い、light dismiss がオフの種類 1 と、種類 2（`candidates::Close` で閉じる）は数えない。
+  - `popup::ToggleFocus`（行 PP1）: フォーカスが種類 1 の中にある（戻す先がある）か、F6 で数える種類 1（一番上のモーダルが開いていれば、その中にアンカーがあるもの）に、フォーカスできるノードがある。
   - `scroll::…`: 経路に、その向きへ動かせるスクロールがある。
   - 型で読む `CanDispatch<T>()` は、値が無いので、`CoreAction` には今のまま真を返す。
 - **部品の動作:** 部品は、動作の基底の型にハンドラを 1 つ付ける（行 KM2b の `OnActionsOf<T>`）。そのままでは、選択が空のコピーも、履歴が空の取り消しも、読み取り専用の欄の貼り付けも「実行できる」になる（PR #817 のレビュー）。`OnActionsOf<T>` に、動作を今受けられるかを答える関数を渡せるようにし、`CanDispatch(IAction)` がそれを聞く。
   - 欄: 切り取り・コピー・貼り付け・すべて選ぶは、§4.9「右クリックのメニュー」の「使える条件」。取り消しとやり直しは、履歴がある。ほかの動作は、ハンドラが受ける条件（読み取り専用の欄の編集は受けない、など）と同じ。
   - 選択の領域: コピーは選択が空でない。すべて選ぶは、加わる葉に文字がある。
+  - 候補の一覧（行 PP1、§13.1「候補の一覧」）: `candidates::Close` と、旗 `candidates` の行の `menu::…`・`select::PageUp`・`PageDown` は、一覧が見えている（旗が立っている）。`menu::Confirm` は、さらに選んでいる候補がある。
   - Avalonia は `CanCut`・`CanCopy`・`CanPaste`・`CanUndo`・`CanRedo` を持つ（`Avalonia.Controls/TextBox.cs` 261〜305 行目）。Flutter は `cutEnabled`・`copyEnabled`・`pasteEnabled` を持つ（`widgets/editable_text.dart` 2649〜2670 行目）。GPUI は、型のハンドラがあるかだけを見て（`crates/gpui/src/key_dispatch.rs` 382〜394 行目）、zed のアプリのメニューは無効を項目ごとに渡す（`application_menu.rs` 140〜146 行目）。
   - 答える関数は、読む側の計算の中で走る。選択が変わると、ツールバーのボタンのような、開いたままの読み手も変わる。
   - 型で読む `CanDispatch<T>()` は、値が無いので、ハンドラがあれば真を返す。状態を見るのは、値で読む口だけである。型で読む口を「引数なしで作って値で読む」形には寄せない。名前を付けていない動作と、引数なしでは作れない動作があるからである。違いは XML コメントに書く（PR #819 のレビュー）。
@@ -7343,13 +7367,13 @@ internal sealed class FocusManager
 
 Dialog/Menu/Popupが開くと新しい`FocusScope`を積み、閉じるとその下のスコープへ戻す。`IsModal`なスコープが積まれている間は、そのスコープ外へのフォーカス移動を断り、外のノードへのポインタを遮る（フォーカストラップの実装。キーの経路は遮らない。下の「P02d で入れる形」）。`Tab`/`Shift+Tab`によるフォーカス移動は現在の`FocusScope`内でのみ§7.1のツリー順（明示的上書き込み）に従い、スコープの境界を越えない。仮想化リスト内では §3.4.2 の `IVirtualizedFocusHost` を先に適用する。矢印キーによるナビゲーション（メニュー・リスト内移動等）はコンポーネント側が独自に処理する。IME（§4.7 の文字の入力の相手、`ITextInputClient`）は、フォーカスしたノードがテキスト入力可能な場合にのみ有効化される。
 
-**P02d で入れる形（P02d の Grill の Q6、Issue #547）:** スコープは、ポップアップ（§7.3）を開くたびに 1 つ積む。ただし、一時のポップアップ（Tooltip、§7.3 の `PopupOptions.IsTransient`）は積まない。積むと、Tooltip が出ている間、Tab が空のスコープで回る（行 P02d2）。ドラッグの像（§7.3 の `PopupOptions.IsDragImage`）も積まない。像はフォーカスを取らない（行 DD1）。持ち主はポップアップの根のノードで、親は開いた側のノードが入っているスコープである。比べた 3 つは次のとおり。
+**P02d で入れる形（P02d の Grill の Q6、Issue #547）:** スコープは、ポップアップ（§7.3）を開くたびに 1 つ積む。ただし、一時のポップアップ（Tooltip、§7.3 の `PopupOptions.IsTransient`）は積まない。積むと、Tooltip が出ている間、Tab が空のスコープで回る（行 P02d2）。ドラッグの像（§7.3 の `PopupOptions.IsDragImage`）も積まない。像はフォーカスを取らない（行 DD1）。行 PP1 の 2 つの種類も、開いた時には積まない。フォーカスを取らない種類は、中にフォーカスが入った時に積み、候補の一覧の種類は積まない（§7.3「ポップアップの 3 つの種類」）。持ち主はポップアップの根のノードで、親は開いた側のノードが入っているスコープである。比べた 3 つは次のとおり。
 - Flutter は、ルートごとに `FocusScopeNode` を持ち（`widgets/routes.dart` 1095・1201 行目）、閉じたら、スコープが覚えたフォーカスの履歴をさかのぼって戻す（`widgets/focus_manager.dart` 1503〜1523 行目）
 - GPUI は、開く前にフォーカスしていた要素を覚えて戻す（`ui/src/components/popover_menu.rs` 281〜293 行目、`workspace/src/modal_layer.rs` 160・254〜258 行目）
 - Avalonia は、ウィンドウ内のポップアップの Tab を `Cycle` にする（`Avalonia.Controls/Primitives/OverlayPopupHost.cs` 32〜33 行目）
 
 XylemUI の規則:
-- **Tab:** 一番上のスコープの中だけで、§7.1 の順に回る。端では、そのスコープの反対の端へ戻る。モーダルでもメニューでも同じである
+- **Tab:** 一番上のスコープの中だけで、§7.1 の順に回る。端では、そのスコープの反対の端へ戻る。モーダルでもメニューでも同じである。スコープの Tab の順には、そのスコープにアンカーがある、開いているフォーカスを取らない種類（行 PP1）の中身を、アンカーの後に挟む（§7.3「ポップアップの 3 つの種類」の「キーボードで入る」）
 - **戻す先:** 積んだときにフォーカスしていたノードを `RestoreTo` に覚える。閉じたら、そのノードがまだフォーカスできれば戻す（GPUI の形）。できなければ、1 つ下のスコープ（その前に開いたポップアップか、ウィンドウ）が最後にフォーカスしたノードに戻す（Flutter の履歴の形を予備にする）。どちらもできなければ、フォーカスを外す。外を押して閉じたときは、先に戻してから、その押下を配る（§7.3「閉じ方」）。押下が当たったノードは、§7「押したときのフォーカス」のとおりフォーカスを取る
 - **`IsModal`:** モーダルのスコープが積まれている間は、その外のノードへのフォーカスの移動（`Focus()`、押下、Tab）を断る。外のノードの `Focus()` は false を返す。ポインタは、モーダルの根が窓全体のヒット領域を書いて遮る（§7.3「閉じ方」）
 - **ダイアログ（行 B7）:** ダイアログを開いた時の最初のフォーカスは、本文の最初のフォーカスできるノード、既定のボタン、並びの最初のボタンの順で、壊す確認は一番害の少ないボタンである（§13.1「ダイアログとフライアウトの組」の「最初のフォーカス」、行 B7 の Grill の 1 巡目の 7）。ダイアログの上にダイアログを重ねると、モーダルのスコープが 2 つ積まれ、Tab と `IsModal` の断りは一番上のスコープで決まる。閉じると、上の「戻す先」のとおり 1 つ下のダイアログの `RestoreTo` へ戻る（1 巡目の 6）
@@ -7383,7 +7407,7 @@ XylemUI の規則:
 - **別ウィンドウは P10（Q2）:** v0.2 はウィンドウ内に重ねる方式（`OverlayPopupHost`）だけにし、ダイアログもウィンドウ内のモーダルにする。別ウィンドウ（`WindowedPopupHost`）は行 P10 で入れる。P10 で別ウィンドウをデスクトップの既定にしても、行 B7 のダイアログ・Drawer・メッセージと確認のダイアログ（モーダル）は窓の中に出す（行 B7 の Grill の 1 巡目の 5、Issue #1065）。Flyout・Popconfirm・ホバーカードは、メニューと同じく P10 の既定に従う。理由は次の 2 つである
   - 安定版の Flutter と GPUI は、メニューもダイアログもウィンドウ内で出荷している。Flutter の別ウィンドウは `windowing` のフラグの裏の実験で（`foundation/_features.dart` 23 行目）、`menu_anchor.dart`・`tooltip.dart`・`dialog.dart` のどれも使わない。GPUI の `AnchoredPopup`（`gpui/src/platform.rs` 2714〜2720 行目）は、gpui の外のどこからも作られていない
   - 別ウィンドウには、グリフアトラスを 2 つのレンダラで共有するかという行 P10 の未決事項が要る。この事項は、窓が 2 つあればどれにも起きるので、行 MW1 が引き取り、測ってから決める（§6.0.1「デバイス、アトラス、資源」）。別ウィンドウのポップアップの節は持ち主の窓の a11y の木に入れる（§6.0.1「ポップアップの窓の a11y」）
-- **表示リスト（Q15）:** 根ごとに `DisplayList` を持ち、作り直すのは、自分の部分木のノードに描画の印かレイアウトがあった根のリストだけである。主のリストを作り直すフレームでは、置き場所を求め直したポップアップのリストもすべて作り直す。ポップアップのリストだけを作り直すフレームでは、グリフアトラスのフレームを進めない（`GlyphAtlas.BeginFrame` を呼ばない、§5.0「フレームの中身」の手順 4）。進めると、作り直さなかった主のリストのグリフの場所が、使われていないものとして追い出されうるためである。進めないので、アトラスが上限にあると、場所はどれも今のフレームで使われたままで、ポップアップの新しいグリフは断られる。そのフレームで断られたグリフがあれば、次のフレームで主のリストも作り直す。そのフレームはアトラスのフレームを進めるので、ポップアップが前に描いていたグリフの場所を追い出せ、断られたグリフは 1 フレーム遅れて描かれる（PR #552 のレビュー）。描画先は、主のリストの上に、ポップアップのリストを開いた順（後に開いたものほど手前）に重ね、1 回 Present する。`IRenderTarget.Draw` はリストの並びを受け取り、消す色で消すのは最初のリストの前だけである（§5.0）
+- **表示リスト（Q15）:** 根ごとに `DisplayList` を持ち、作り直すのは、自分の部分木のノードに描画の印かレイアウトがあった根のリストだけである。主のリストを作り直すフレームでは、置き場所を求め直したポップアップのリストもすべて作り直す。ポップアップのリストだけを作り直すフレームでは、グリフアトラスのフレームを進めない（`GlyphAtlas.BeginFrame` を呼ばない、§5.0「フレームの中身」の手順 4）。進めると、作り直さなかった主のリストのグリフの場所が、使われていないものとして追い出されうるためである。進めないので、アトラスが上限にあると、場所はどれも今のフレームで使われたままで、ポップアップの新しいグリフは断られる。そのフレームで断られたグリフがあれば、次のフレームで主のリストも作り直す。そのフレームはアトラスのフレームを進めるので、ポップアップが前に描いていたグリフの場所を追い出せ、断られたグリフは 1 フレーム遅れて描かれる（PR #552 のレビュー）。描画先は、主のリストの上に、ポップアップのリストを開いた順（後に開いたものほど手前）に重ね、1 回 Present する。ただし、一番上のモーダルの外にアンカーがあるフォーカスを取らない種類（行 PP1）は、そのモーダルの後ろに入れる（下の「ポップアップの 3 つの種類」の「重なり」）。`IRenderTarget.Draw` はリストの並びを受け取り、消す色で消すのは最初のリストの前だけである（§5.0）
   - 比べた 3 つは、ウィンドウ内のポップアップを窓と同じ 1 つの場面に描く。XylemUI はフレームごとに表示リストを全部作り直す（§5.0.1）ので、1 つのリストにすると、メニューの中でホバーが動いただけでも主の木のリストを作り直す。Avalonia は変わったビジュアルだけを描き直すので、主の木を描き直さない
 - **ヒットテスト:** 手前のポップアップのリストから順に試し、どこにも当たらなければ主のリストを試す。GPUI もヒットボックスを後ろから試し、`deferred` のものは後に入る（`gpui/src/window.rs` 1168 行目）。Flutter も最後の entry から試す（`widgets/overlay.dart` 1444〜1461 行目）。ポップアップの根はハンドラを持たないのでヒット領域を書かず、内容の外を押すと後ろに当たる（モーダルを除く、下の「閉じ方」）。内容を入れる箱（根と内容の間のノード）は、`Fill` のときを除いて自分の矩形で押下を受ける（`BlocksPointer`）。メニューの余白のようにハンドラの無い所を押しても、ポップアップの外にならず閉じない。GPUI のメニューも、内容を `occlude` で包む（`ui/src/components/popover_menu.rs` 384 行目）
 - **イベントの経路（Q14）:** キー（`KeyEvent`・`TextInputEvent`）の bubble は、ポップアップの根から開いた側のノード（アンカー）へ、さらにその祖先へ続く。capture はその逆順である。ポインタの経路は、ポップアップの根で止まる。フォーカスのイベントと `FocusWithin` の擬似状態も、ポップアップの根で止まる（メニューを開いている間、開いた側の欄が `FocusWithin` の見た目にならない）
@@ -7401,20 +7425,22 @@ XylemUI の規則:
   - **ほかの閉じる時機:** メニューは、Esc、窓が非アクティブになったとき（Avalonia の `Popup.cs` 994〜1033 行目）、アンカーの祖先のスクロールの箱がスクロールしたとき（Flutter の `widgets/raw_menu_anchor.dart` 512〜570 行目）に閉じる。モーダルは Esc だけで閉じ、窓が非アクティブになっても閉じない。Avalonia のダイアログも別の窓で、持ち主が非アクティブになっても閉じない（Q4 の推奨は「どちらも」と書いたが、設計を書くときに、ダイアログを Alt+Tab で閉じる誤りと分かって直した）。モーダルの後ろはスクロールできないので、スクロールでも閉じない
   - ポップアップが自分で閉じたら、開閉の signal に false を書く。開いた側のノードが木から外れたら、ポップアップも閉じる（開いた側の Scope が持つため）
   - ドラッグの像（`PopupOptions.IsDragImage`）は、外の押下・Esc・窓の非アクティブ化・アンカーの祖先のスクロールのどれでも閉じない。閉じるのは、そのドラッグが終わったときだけである（§7「ドラッグ＆ドロップ」、行 DD1）
+  - 行 PP1 の 2 つの種類は、ここの規則と違う閉じ方を持つ。フォーカスを取らない種類は light dismiss のスイッチがオンの時だけ、上の 4 つの時機で閉じる。候補の一覧の種類は、欄の押下では閉じず、欄がフォーカスを失った時に閉じる（下の「ポップアップの 3 つの種類」の「閉じ方」）
   - モーダルを開いたとき、後ろのノードがポインタをキャプチャしていれば外す（CaptureLost）。モーダルの中のノードのキャプチャは、§7「ポインタキャプチャとモーダル境界の優先順位」のとおり、外へ出ても続く
 - **後ろへ通す印（Q5）:** `.HitTestVisible(false)` を付けたノードの部分木は、どのノードもヒット領域を書かない（描く関数が書く `DrawingContext.HitRegion` も捨てる）。ポインタは後ろのノードに当たる。Avalonia の `IsHitTestVisible`（`Avalonia.Base/Input/InputExtensions.cs` 82 行目。部分木ごと外す、`Rendering/Composition/CompositionTarget.cs` 118〜126 行目）、Flutter の `IgnorePointer`（`rendering/proxy_box.dart` 3797 行目）と同じである
   - 使う場面は、ハンドラを持つノードの部分木を、一時的に当たらなくするときである（閉じる動きの間のポップアップ、操作させない間のカード）。飾りのノードは、もともとヒット領域を書かない（§5.0「ヒット領域と `DrawingContext`」）
   - Flutter の `translucent`（自分も受け、後ろも試す、`rendering/proxy_box.dart` 183〜195 行目）は採らない。`HitTest` は最前面の 1 項目だけを返し、押したときの暗黙のキャプチャ（§7）も 1 つのノードに付く。1 回の押下に当たり先が 2 つあると、どちらがキャプチャするかが決まらない
 - **入れ子（Q10）:** サブメニューは、親のポップアップの中のノードを開いた側とする、子のポップアップである。ポップアップは開いた側のポップアップを覚えておき、親を閉じると子も閉じる。兄弟を開くと、前の兄弟は閉じる（Flutter の `widgets/raw_menu_anchor.dart` 746〜747 行目）。ただし、一時のポップアップ（`PopupOptions.IsTransient`、下の `PopupOptions`。Tooltip のもの）は、開くときに兄弟を閉じない。逆に、ほかのポップアップが開くと、親によらず、出ている一時のポップアップはすべて閉じる（行 P02d2、PR #560 のレビュー）。「外を押した」かは、親子の組のどれかの中なら内側として判定する（Flutter の `TapRegion` の groupId、`widgets/tap_region.dart` 319〜400 行目）。GPUI も、フォーカスがサブメニューにある間は親を閉じない（`ui/src/components/context_menu.rs` 307〜328 行目）
   - ドラッグの像（`PopupOptions.IsDragImage`、行 DD1）は、開くときに兄弟を閉じず、ほかのポップアップが開いても閉じない。ほかのポップアップがドラッグの間に開いたら、像の後ろに入れ、像をいつも一番手前に保つ
+  - 行 PP1 のフォーカスを取らない種類も、開くときに何も閉じず、ほかのポップアップが開いても閉じない。親が閉じた時には閉じる（下の「ポップアップの 3 つの種類」の「兄弟と親」）
 - **動き（Q11）:** `PopupOptions.Motion` は `Show` と同じ `ShowMotion`（§2.14）で、既定は動きなしである。閉じる動きの間は、根に `HitTestVisible(false)` を付け、部分木をフォーカスできなくする（Flutter の `material/menu_anchor.dart` 693〜704 行目の `IgnorePointer` と `ExcludeFocus`）。動きが終わったら根を外す。`Dialog` は、`DialogOptions.Motion` で面（内容の箱）だけを、`DialogOptions.BackdropMotion` で背景を別に動かす（行 B7 の Grill の 1 巡目の 12、§13.1「ダイアログとフライアウトの組」の「動き」）
 - **ドラッグの像の根（行 DD1）:** ドラッグ中の像（§7「ドラッグ＆ドロップ」）は、`PopupOptions.IsDragImage` を持つポップアップで描く。ポップアップの仕組みの例外は 6 つである。(1) フォーカスのスコープを積まない（§7.2）。(2) 開くときに兄弟を閉じず、ほかのポップアップが開いても閉じない（上の「入れ子」）。(3) 外の押下・Esc・窓の非アクティブ化で閉じない（「閉じ方」）。(4) いつも一番手前に置く。(5) アンカーに対してではなく、ドラッグが置いた所（`OverlayPopupHost.DragImageAt`）に置く。(6) アンカーの祖先のスクロールで閉じない（自動スクロールで、ドラッグ元の箱が動くため）。枠も中身もヒット領域を書かない。枠がポインタを遮ると、像の下のドロップ先が見つからない（PR #599 のレビュー）。リストは、ポップアップのリストと同じく、自分の部分木に印のあるときだけ作り直す
 - **アンカーの Open（行 P02d4、P02d4 の Grill、Issue #588）:** ポップアップが開いている間、Core のポップアップの仕組みが、そのアンカーのノードに疑似状態 `Open`（§2.13）を付ける。見た目は `.Open(PaintStyle)` で付ける。メニューが開くとフォーカスはメニューの中へ移るので、アンカーには `Focused` も `FocusWithin` も付かない。`Open` が無いと、開いているメニューバーの項目や Select の箱を、アプリが見た目で示せない
-  - 付けるのは、一時のポップアップ（`PopupOptions.IsTransient`、Tooltip のもの）を除く、すべてのポップアップのアンカーである。メニュー・サブメニュー・メニューバーの項目・コンテキストメニューの相手・Select の箱に、部品が何もしなくても効く。Tooltip は、ホバーで出るだけで「開いた」ものではない
+  - 付けるのは、一時のポップアップ（`PopupOptions.IsTransient`、Tooltip のもの）と、行 PP1 のフォーカスを取らない種類を除く、すべてのポップアップのアンカーである（行 PP1 の Grill の 1 巡目の 11。下の「ポップアップの 3 つの種類」の「a11y」）。メニュー・サブメニュー・メニューバーの項目・コンテキストメニューの相手・Select の箱に、部品が何もしなくても効く。Tooltip は、ホバーで出るだけで「開いた」ものではない
   - 閉じ始めたとき（`Closing`）に外し、出ていく動き（上の「動き」）の終わりは待たない。動きの終わりまで残すと、閉じたメニューの項目が、しばらく開いたままに見える
   - 開く・閉じるときに描き直すのは、`Open` の見た目を持つアンカーだけである（Paint dirty。Hovered と同じ、§2.13）。見た目を持たないアンカーには何もしない
   - GPUI は、ポップオーバーが開いている間、きっかけの部品に `toggle_state(open)` を付ける（`ui/src/components/popover_menu.rs` 182〜186 行目）。同じく仕組みが付ける形である。Avalonia は部品ごとに疑似クラスを持つ（`MenuItem` の `:open` は `MenuItem.cs` 880・886 行目、`ComboBox` の `:dropdownopen` は `ComboBox.cs` 29・422 行目、`Button` の `:flyout-open` は `Button.cs` 39・727 行目）。Flutter の `SubmenuButton` の状態は disabled・hovered・focused だけで（`material/menu_anchor.dart` 2123〜2127 行目）、アプリは builder に渡る `MenuController` の `isOpen`（`widgets/raw_menu_anchor.dart` 1029 行目）を読んで見た目を作る
-- **IME:** ウィンドウ内のポップアップの中の欄は、主の木の欄と同じく、フォーカスを取ったときに文字の入力の相手を登録する（§4.7）。ComboBox の検索欄のようにポップアップ内でテキスト入力する場合、別ウィンドウ実装（P10）では IME の対象ウィンドウを切り替える
+- **IME:** ウィンドウ内のポップアップの中の欄は、主の木の欄と同じく、フォーカスを取ったときに文字の入力の相手を登録する（§4.7）。ComboBox の検索欄のようにポップアップ内でテキスト入力する場合、別ウィンドウ実装（P10）では IME の対象ウィンドウを切り替える。行 PP1 の候補の一覧の種類は、フォーカスと文字の入力の相手を欄に残したまま出るので、IME の相手は変わらない（下の「ポップアップの 3 つの種類」）
 - **DPI:** 別ウィンドウ実装（P10）では、ポップアップが表示されるモニタの `ScaleFactor`（§6.1.1）で描く
 
 **API（Q9）:** `Show`（§2.7）と同じ宣言の形にする。開閉の signal が true の間、開いた側の Scope の子の Scope で内容を作る関数を走らせ、返した要素を新しい根に付ける。false になったら、その Scope を破棄して根を外す（動きがあれば終わってから）。アンカーは、ポップアップを付けたノードである。Avalonia の `Popup.IsOpen` と Radix の `open` も、値で開閉する。Flutter は `OverlayPortal` のコントローラーで、GPUI は描く関数の中で `deferred` に書いて開く。
@@ -7433,9 +7459,15 @@ public sealed record PopupOptions
     public bool ConsumeOutsidePress { get; init; }   // モーダルでないとき、外の押下を下に届けない
     public bool? DismissOnOutsidePress { get; init; }   // null は !IsModal（メニューは閉じ、モーダルは閉じない）。モーダルでは背景の押下
     public ShowMotion? Motion { get; init; }
-    internal bool IsTransient { get; init; }         // P02d2。一時のポップアップ（Tooltip）。フォーカスのスコープを積まず（§7.2）、兄弟を閉じない
+    // 下の 3 つは行 PP1（下の「ポップアップの 3 つの種類」）。名前と形は決定（行 PP1 の 2 巡目の問い 1・2・8、Issue #1094 のコメント）
+    public PopupShowMode ShowMode { get; init; }                  // 既定 Standard（今のポップアップ）
+    public bool IsLightDismissEnabled { get; init; }              // Transient だけが読む。既定 false
+    public IReadOnlySignal<TextSelection?>? AnchorRange { get; init; }   // null はアンカーの箱。アンカーの欄の文字の範囲（UTF-16）に置く
+    internal bool IsTransient { get; init; }         // P02d2。一時のポップアップ（Tooltip）。フォーカスのスコープを積まず（§7.2）、兄弟を閉じない。行 PP1 で IsTooltip に改める（行 PP1 の 2 巡目の問い 1 で決定）
     internal bool IsDragImage { get; init; }         // DD1。ドラッグの像（§7「ドラッグ＆ドロップ」）。下の「ドラッグの像の根」の 6 つの例外を持つ
 }
+
+public enum PopupShowMode : byte { Standard, Transient, Attached }   // 行 PP1。Transient は種類 1、Attached は種類 2。名前は行 PP1 の 2 巡目の問い 1 で決定
 
 public readonly record struct PopupPlacement(
     PopupAnchor Anchor, PopupAnchor Gravity, Vector2 Offset = default,
@@ -7475,6 +7507,70 @@ internal interface IPopupHost
 - golden: メニューとモーダルの 2 枚（`HeadlessPixelTests`）
 - 費用（`XylemUI.E2E`）: 10 項目のメニューを開くフレーム（作る・レイアウト・描く）、開いたまま上下キーで項目を移るフレーム、開いたままポインタを動かすフレーム。後の 2 つは割り当て 0
 - `HeadlessApp` に、開いているポップアップの根の一覧（`app.Popups`）と、ボタンと座標を指定するクリックを足す（§12.4）
+
+**ポップアップの 3 つの種類（行 PP1。行 PP1 の Grill の 1 巡目、Issue #1094）:** 1 巡目の 12 の問いは、2026-12-06 にオーナーがすべて推奨のとおりに決めた（[Issue #1094 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7454538191)）。下では、その項に「1 巡目の N で決定」と書く。決定が開けておいた名前・形・既定は、設計の PR #1097 の 2 巡目の 15 の問いとして問い、同じ日にオーナーがすべて推奨のとおりに決めた（[Issue #1094 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7454795344)）。その項に「行 PP1 の 2 巡目の問い N」と書く。2 巡目までが決めなかった選び方（PR #1097 のレビューで見つかったもの）は、3 巡目の問い 16〜24 として問い、同じ日にオーナーがすべて推奨のとおりに決めた（[Issue #1094 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7455108134)）。その項に「行 PP1 の 3 巡目の問い N」と書く。比べた版は、Flutter 3.47.8（`packages/flutter/lib/src/` から）、Avalonia 12.1.4（`src/` から）、zed v1.25.3（リポジトリの根から）、WinUI の microsoft-ui-xaml のコミット `63a885f3d6`（リポジトリの根から。行 B7 と同じコミット）である。1 巡目の問いが引いた比べ先の行は、上の Issue のコメントにある。ここに書く行は、この設計で読み直したものである。
+
+- **種類（1 巡目の 1 で決定）:** ポップアップの種類を、公開の `PopupOptions` の 1 つの列挙で選ぶ。組み合わせられない値（フォーカスを取らずに欄にも残さない、など）を作れない。アプリは、通知や候補の一覧を Core の上に自分で作れる
+  - 標準: 今のポップアップである。開くとスコープを積み、兄弟を閉じ、アンカーに `Open` を付ける。メニュー、Select、Dialog、`Standard` の Flyout が使う
+  - 種類 1（フォーカスを取らない）: 開いてもフォーカスを動かさず、ほかのポップアップの開閉で閉じない。通知、TeachingTip（行 B6）、ホバーカード、`Transient` の Flyout（行 B7）が使う
+  - 種類 2（フォーカスを欄に残す）: 欄にフォーカスと IME の相手を残したまま、欄に付いて出る。候補の一覧（§13.1「候補の一覧」）が使う
+  - **名前（決定（[行 PP1 の 2 巡目の問い 1](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7454795344)）:** `PopupOptions.ShowMode` の `PopupShowMode { Standard, Transient, Attached }` にする。`Transient` は行 B7 の `FlyoutShowMode.Transient` と同じ語で、Flyout は値をそのまま渡す。Avalonia の Flyout も、フォーカスを取らない形を `FlyoutShowMode.Transient` と呼ぶ（`Avalonia.Controls/Flyouts/FlyoutShowMode.cs` 17 行目）。Tooltip の internal の `IsTransient` は、ほかのポップアップが開くと閉じるもので種類 1 と逆の働きなので、`IsTooltip` に改める
+  - `IsModal` は `Standard` だけが持てる。`IsModal` が true で `ShowMode` が `Standard` でなければ、`Open` が `ArgumentException` を投げる（決定（[行 PP1 の 3 巡目の問い 22](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7455108134)））。種類 1 はフォーカスを取らないので、外を断るとフォーカスの行き場が無い。種類 2 はフォーカスを外の欄に残すので、外を断ると欄が操作できない。比べた 4 つのポップアップには、モーダルの印が無い（Avalonia と WinUI の `Popup` は light dismiss の印だけを持つ）
+  - 一時のポップアップ（Tooltip）とドラッグの像は、今のまま internal の印で、種類の列挙とは別である。`IsTransient`・`IsDragImage` を持つポップアップは `ShowMode` を読まない
+- **兄弟と親（1 巡目の 2 で決定）:** 種類 1 は、開いても何も閉じず、ほかのポップアップが開いても閉じない（上の「入れ子」の兄弟の規則と、Tooltip を閉じる規則の外）。閉じるのは、開閉の signal に false が書かれた時、親のポップアップが閉じた時（今の `Close` が子を先に閉じる処理のまま）、アンカーが木から外れた時、下の「閉じ方」の時機だけである。種類 2 は、標準と同じく兄弟の規則に従う
+  - zed は、補完の一覧とホバーのポップオーバーを同時に出し、どちらも相手を閉じない（1 巡目の 2 の記録）。WinUI の Esc と外の押下は light dismiss のポップアップだけを閉じ、TeachingTip のような light dismiss でないものを残す（`dxaml/xcp/core/core/elements/Popup.cpp` 5350・5357〜5367 行目）
+  - 行 B7 のホバーカードの「窓に 1 つ」は、兄弟の規則でなく、Tooltip と同じく部品が窓ごとの状態で前のカードを閉じる（§13.1「ダイアログとフライアウトの組」の「ホバーカード」）
+- **閉じ方（1 巡目の 3・7 で決定）:**
+
+  | 種類 | 外の押下 | Esc の既定（`popup::Dismiss`） | 窓の非アクティブ化 | アンカーの祖先のスクロール | ほかに閉じる時 |
+  | --- | --- | --- | --- | --- | --- |
+  | 種類 1、light dismiss がオン | 閉じて、押下を下へ届ける | 閉じる | 閉じる | 閉じる | — |
+  | 種類 1、light dismiss がオフ（既定） | 閉じない | 閉じない（飛ばして奥のポップアップを閉じる） | 閉じない | 閉じない | — |
+  | 種類 2 | 欄の押下は中として閉じない。それ以外は閉じて、押下を下へ届ける | 閉じる（`candidates::Close`。`popup::Dismiss` は種類 2 を飛ばす） | 閉じる（3 巡目の問い 17 で決定） | 閉じずに欄に付いて動く（3 巡目の問い 16 で決定） | 欄がフォーカスを失った時 |
+
+  - light dismiss のスイッチは種類 1 に 1 つで、4 つの時機をまとめて選ぶ。既定はオフである。種類 1 の代表の通知と TeachingTip は、利用者の明示の操作（閉じるボタン）でしか消えないためである。ホバーカードと `Transient` の Flyout はオンで開く（行 B7 の「閉じ方」の表のまま）。WCAG 2.2 の 1.4.13 が求めるホバーカードの Esc は、オンなので満たす。Avalonia の `Popup.IsLightDismissEnabled` は外の押下と窓の非アクティブ化を、WinUI の `IsLightDismissEnabled` は外の押下と Esc を 1 つの値でまとめる（上の `Popup.cpp` の行）
+  - スイッチの形は決定（[行 PP1 の 2 巡目の問い 2](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7454795344)）: `bool PopupOptions.IsLightDismissEnabled`（既定 false）。`Transient` だけが読み、ほかの種類は今の規則のまま読まない。Avalonia と WinUI と同じ名前である
+  - 種類 2 の「欄の押下は中」は、Flutter が欄と一覧の両方を `TextFieldTapRegion` で包む形（`widgets/autocomplete.dart` 648・723 行目）である。押下の外の判定で、種類 2 のアンカーの部分木の押下を、そのポップアップの中として扱う（上の「入れ子」の親子の組の判定に、アンカーの部分木を足す）。フォーカスを失って閉じる点は、比べた 4 つとも同じである（Flutter の 427〜433 行目、WinUI の `dxaml/xcp/dxaml/lib/AutoSuggestBox_Partial.cpp` 915〜923 行目）
+  - 種類 2 の Esc は、旗 `candidates` の行の `candidates::Close` で閉じる（下の「種類 2 のキー」）。`popup::Dismiss` は種類 2 を数えず、飛ばして奥のポップアップを閉じる。一覧が見えている間は、欄の行の `candidates::Close` が `Window` の行より深いので先に受ける。0 件で隠した間（§13.1「候補の一覧」の「0 件の時」）は旗が下りるので、`popup::Dismiss` が隠れた一覧を数えると、ダイアログの中の欄の Esc が、見えない一覧を閉じるだけで飲み込まれる
+  - 種類 2 の窓の非アクティブ化とアンカーの祖先のスクロール（1 巡目の 7 が決めなかった時機）は、[行 PP1 の 3 巡目の問い 16・17](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7455108134) で決めた。非アクティブ化では閉じる。Flutter（`widgets/focus_manager.dart` 1868〜1893 行目、`widgets/autocomplete.dart` 425〜432 行目）、Avalonia（テーマの一覧が light dismiss で、`Popup.cs` 495〜501 行目）、zed（`crates/editor/src/editor.rs` 11038〜11057 行目）と同じである。スクロールでは閉じずに置き場所を求め直し、欄がスクロールの見える範囲から全部出たら、開いたまま隠す。Flutter（`widgets/autocomplete.dart` 595〜664 行目）、WinUI（`dxaml/xcp/core/core/elements/Popup.cpp` 1546〜1551 行目）、zed（`crates/editor/src/element.rs` 9622〜9624 行目）は欄に付いて動き、閉じるものは無い
+- **キーボードで入る（1 巡目の 4 で決定）:** 種類 1 の中のフォーカスできるノードへは、Tab と F6 の 2 つで届く
+  - Tab: アンカーのあるスコープの Tab の順に、種類 1 の中のフォーカスできるノードを、アンカーの後に挟む。挟む位置は、アンカーの部分木を回り終えた後にする（決定（[行 PP1 の 2 巡目の問い 4](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7454795344)）葉のアンカーでは、アンカーの直後と同じになる）。同じアンカーの後に種類 1 が 2 つ以上あれば、ポップアップの層に並ぶ順（下の「重なり」）に挟む（決定（[行 PP1 の 3 巡目の問い 18](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7455108134)））。Tab は木の順で回る（§7.1）ので、ポップアップの木の順に当たる層の順にする。Flutter は画面の位置の順で並べる（`widgets/focus_traversal.dart` 1540〜1610 行目）が、Flutter の Tab の全体が位置の順だからである
+  - 中にフォーカスが入ったら（Tab、F6、押下、`Focus()` のどれでも）、種類 1 のスコープを積み（行 B7 の決定）、Tab はその中を回る。Esc と閉じた時に、積んだ時のノード（`RestoreTo`）へ戻す。light dismiss がオフの種類 1 では、中の Esc は閉じずにフォーカスだけを戻す。オンなら閉じて戻す
+  - Tab は中を回るので、中に入った利用者は Esc か F6 で外へ出る。Esc はどちらの設定でもフォーカスを戻し、標準の出方なので、WCAG 2.1 の 2.1.2（キーボードの罠が無い）を満たす。種類 1 を作る部品（行 B6・B7）は、Esc を自分の動作に割り当てて出方を塞がない
+  - F6: 既定のキーマップの文脈 `Window` の行で、開いている一番手前の種類 1 の中の最初のフォーカスできるノードへ移す。中で押すと、移る前のノードへ戻す。アプリはこの行を外せる。WinUI の TeachingTip は、窓の内容の F6 で中へ入り、中の F6 で戻す（`controls/dev/TeachingTip/TeachingTip.cpp` 966〜984・1170〜1188 行目）。モーダルが開いている間は、そのモーダルの中にアンカーがある種類 1 だけを数える（下の「重なり」）
+  - 行の形は決定（[行 PP1 の 2 巡目の問い 3](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7454795344)）: `f6` と `shift-f6` の両方を `popup::ToggleFocus` に割り当てる。WinUI の TeachingTip は修飾キーを見ない（上の 1170〜1188 行目）
+  - Flutter の `OverlayPortal` の中のフォーカスは、開いた側のスコープの子になり、既定の `ReadingOrderTraversalPolicy` で位置の順に回る（`widgets/focus_traversal.dart` 63・1566 行目）。Avalonia の `Transient` の Flyout はフォーカスを動かさない（`Avalonia.Controls/Flyouts/PopupFlyoutBase.cs` 315〜330 行目）。窓の中に重ねる形では、`OverlayPopupHost` が自分を Tab の持ち主にして `Cycle` にする（`Avalonia.Controls/Primitives/OverlayPopupHost.cs` 32〜33・40 行目）が、窓の Tab が中へ入るかは動かして確かめていない（確かめていない）。zed の F6 は作業領域の大きな部分を回り、トーストは行き先に入らない（`crates/workspace/src/workspace.rs` 8745〜8797 行目、`assets/keymaps/default-windows.json` 642〜644 行目）。トーストの操作は `shift-alt-enter` の `toast::RunAction` で走らせる（同 654 行目、`crates/workspace/src/toast_layer.rs` 20〜40 行目）
+- **重なり（1 巡目の 5 で決定）:** 種類 1 は、アンカーのある層に入れる。アンカーが一番上のモーダルの外（主の木か、そのモーダルより下のポップアップ）にあれば、そのモーダルの直後ろに入れる。モーダルの中にアンカーがあれば、今どおり開いた順で手前に入れる。見えるものと操作できるもの（`IsModal` の断り）が一致する。ヒットテストも同じ順で試す。ドラッグの像は、今どおりいつも一番手前である
+  - zed はモーダルの層を作業領域の後に描き、作業領域の中のトーストを覆う（1 巡目の 5 の記録）。Avalonia は通知を AdornerLayer に置き、ポップアップの層より奥にする（`Avalonia.Controls/Primitives/VisualLayerManager.cs` 11〜15 行目）。WinUI は開いたポップアップを `PopupRoot` の子に足し（`Popup.cpp` 537〜539 行目）、当たり判定を新しい順にたどる（4694〜4697 行目）ので、後に開いたものが手前である。描く順を決める合成の段は読んでいない（確かめていない）
+  - モーダルの後ろに入れた種類 1 は、モーダルが閉じれば手前に見える。モーダルの間に開いた種類 1 の後にモーダルが閉じても、開いた順は保つ
+- **種類 2 のフォーカス（1 巡目の 6 で決定）:** 種類 2 は、開いてもスコープを積まない。中のノードはフォーカスを取れず、中の押下はフォーカスを欄から動かさない。Core は、種類 2 の内容を入れる箱に、§4.9 の「押してもフォーカスを移さない印」（`.KeepsFocusOnPress()`）と同じ扱いを付け、中の部分木のノードを、フォーカスできるノードとして数えない（§7「押したときのフォーカス」と §7.1 の走査の両方）。選んでいる候補はシグナルで持ち、a11y の active-descendant で知らせる。フォーカスと IME の相手が欄から動かないので、押しても変換は確定しない（§4.7「フォーカスとアプリの書き込み」）。Flutter は一覧を `ExcludeFocus` で包み（`widgets/autocomplete.dart` 651〜658 行目）、WinUI の AutoSuggestBox はキーボードではフォーカスを TextBox に置いたままにする（`AutoSuggestBox_Partial.cpp` 915〜923 行目）。zed の補完の一覧もエディタがフォーカスを持ったまま動く（`crates/editor/src/editor.rs` 2822〜2827 行目）
+- **種類 2 のキー（1 巡目の 8 で決定）:** 一覧が見えている間だけ（0 件で隠した間は下ろす。§13.1「候補の一覧」の「0 件の時」）、欄の部品の文脈に名前を足し、Up・Down・PageUp・PageDown・Ctrl+Home・Ctrl+End・Enter・Esc を、既定のキーマップの行から一覧の動作へ配る。欄は文脈 `Dialog` より深いので、ダイアログの中の欄で Esc を押すと、まず一覧が閉じ、2 度目の Esc でダイアログが取り消される。変換中は、これらのキーを TSF が IME に渡し、窓に届かない（§4.7「変換中のキー」）ので、一覧のキーが変換の操作を奪うことは無い。Tab の扱いは部品ごとに違うので行 B9 で決める
+  - 名前は決定（[行 PP1 の 2 巡目の問い 5](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7454795344)）: 旗 `candidates`（行は `TextField && candidates`）。動作は、`up`・`down` が `menu::SelectPrevious`・`SelectNext`、`ctrl-home`・`ctrl-end` が `menu::SelectFirst`・`SelectLast`、`pageup`・`pagedown` が `select::PageUp`・`PageDown`、`enter` が `menu::Confirm`、`escape` が新しい `candidates::Close` である。行は `TextField` の行の後に足すので、同じ深さの `TextField && multiline` の上下キーより勝つ（§7「キーマップ」の、同じ深さでは後から足した行が勝つ規則）
+  - zed は、一覧が見えている間エディタの文脈に `menu` と `showing_completions` を足し（`crates/editor/src/editor.rs` 2822〜2827 行目）、`Editor && showing_completions` と `Editor && (showing_code_actions || showing_completions)` の行で配る（`assets/keymaps/default-windows.json` 839〜846・889〜900 行目）
+- **種類 2 の置き場所（1 巡目の 10 で決定）:** 既定は欄の箱（`PopupPlacement.Below`）に置く。欄の文字の範囲（キャレットや `@` の位置）にも置け、その時は範囲の位置を、欄の文字の入力の相手の `BoundsOf`（§4.7）で、置き場所を求めるのと同じ時機（上の「置き場所」のレイアウトか描画の印があったフレーム）に求め直す。1 打ごとにアプリが位置を書かない
+  - 形は決定（[行 PP1 の 2 巡目の問い 8](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7454795344)）: `PopupOptions.AnchorRange`（`IReadOnlySignal<TextSelection?>?`、null はアンカーの箱）。アンカーのノードが文字の入力の相手を持たないか、`BoundsOf` が false（レイアウトの前）を返す時は、アンカーの箱に置く。zed の補完の一覧はキャレットに置く（`crates/editor/src/code_context_menus.rs` 908〜910 行目の `ContextMenuOrigin::Cursor`）。範囲をキャレットの位置にすれば同じ形になる
+- **a11y（1 巡目の 11 で決定）:** 種類 2 のアンカー（欄）にだけ、今どおり `Open`（開閉の状態 Expanded）を付ける。欄から一覧へ controls、選んでいる候補へ active-descendant を付ける（行 AX1 の形、§4.4.1「関係」）。種類 1 のアンカーには `Open` を付けない（Tooltip と同じ）。通知のアンカーや TeachingTip の相手のボタンが、読み上げで「展開済み」と読まれないためである。欄の役（ComboBox か Edit か SearchBox か）は部品が決め、行 B9 で問う
+- **IME（1 巡目の 9 で決定）:** 候補の一覧は、変換中の文字を含む欄の文字で絞れる。欄は、文字のシグナル（確定した文字だけ。§4.7 のまま）とは別に、変換中の文字を合わせた読み取り専用のシグナルを持つ（§4.7「変換中の文字を含むシグナル」）。変換中も一覧を出したままにする
+- **前に要る行と後の行:** ポップアップ（行 P02d〜P02d4）、IME（行 P02c）、a11y の関係（行 AX1）、キーマップ（行 KM1〜KM3）は済んでいる。行 B7 の実装の 4 つ目（`Transient` の Flyout とホバーカード）は下の実装の 1 つ目を、行 B9 の AutoComplete・検索の欄・`@` の欄は実装の 2 つ目を待つ。行 B6 の通知と TeachingTip は種類 1 の上に作る。通知のアンカーは、窓の主の根のノードにする（決定（[行 PP1 の 2 巡目の問い 12](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7454795344)）決まった形は行 B6 の設計に書く）。アンカーが主の根なので、モーダルが開いている間に出した通知は、上の「重なり」の規則でそのモーダルの後ろに入り、モーダルを閉じるまで操作できない。モーダルの中から出す通知をモーダルの層に置くかは、行 B6 で問う
+- **実装の PR の分け方（1 巡目の 12 で決定）:** 設計の PR 1 つと、実装の PR 2 つに分ける。どちらも、入れる種類のキーと a11y を同じ PR に持つ（`scope` の規則）
+  1. Core の種類 1: `PopupShowMode`、light dismiss のスイッチ、上の「兄弟と親」「閉じ方」「重なり」、Tab の順に挟むことと中に入った時のスコープ、F6 の行と動作、`Open` を付けないこと、Tooltip の印の改名
+  2. Core の種類 2 と、Primitives の候補の一覧: 種類 2 の閉じ方・フォーカス・キーの旗・置き場所（`AnchorRange`）・a11y、欄の変換中の文字を含むシグナル（§4.7）、疑似状態 `Selected` と `.Selected(PaintStyle)`（§2.13。見た目の置き場所は決定（[行 PP1 の 3 巡目の問い 23](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7455108134)））、§13.1「候補の一覧」の部品（キー、選んでいる候補、a11y、変換中の文字での絞り込み）
+  - 候補の一覧の Theme.Fluent の見た目は、行 B9 の AutoComplete と一緒に入れる
+- **測ること（`bench` の規則のとおり、NativeAOT の Release で交互に 3 回以上、各側の最良。比べる main は、それぞれの PR の merge-base）:**
+  1. 種類 1（実装の 1 つ目、`XylemUI.E2E` に場面を足す）: 1,000 ボタンの場面で、10 ノードの中身の種類 1 を開くフレームと閉じるフレームの、段ごとの時間と割り当て。同じ中身の標準のポップアップとの差の割り当ては 0 バイト（種類を見る分岐と重なりの挿入は割り当てない）。中身を作る分の割り当ては、数と大きさを書く（§7.3 の P02d の「確かめ方」と同じく、開くフレームは割り当て 0 を求めるフレームではない）
+  2. 種類 1 を開いたまま、主の木でポインタを動かすフレームとキーでフォーカスを移すフレームの割り当て 0。種類 1 のリストを作り直さないこと（作り直した回数を数える）
+  3. 種類 1 へ Tab で入る・出るフレームと、F6 で行き来するフレームの割り当て 0。`input` の Tab（10,101 ノード）の時間を、種類 1 を 1 つ開いた時と開かない時で比べる
+  4. 種類 2（実装の 2 つ目）: 1,000 候補の一覧で、1 打ごとに絞り直すフレーム（配送・絞り込み・レイアウト・描く）の時間。割り当ては、候補の一覧を付けない欄の 1 打との差が 0 バイト
+  5. 種類 2 を開いたまま上下・PageDown・Ctrl+End で選ぶ候補を移すフレームの割り当て 0。絞った結果が 0 件と 1 件以上の間を行き来する 1 打の割り当て 0（行 PP1 の 2 巡目の問い 11 で決定）
+  6. 一覧を出したままの変換中の文字の更新 1 回のフレーム。割り当ては、§4.7 の更新 1 回の割り当てに、変換中の文字を含むシグナルの文字列 1 つを足した分で、数と大きさを書く
+  7. 種類 2 を初めて開くフレーム（欄に最初の 1 文字を打った時）と閉じるフレームの時間と割り当て（中身を作る分。数と大きさを書く）
+  8. 今ある `input`（キー 1 つの配送、Tab、変換の更新）・`menu`・`select`・`tooltip` の場面が遅くならないこと
+  9. 実装の 2 つ目: `UiNode`・`PseudoStyles`・`RareStyles` の大きさ（`Selected` の前後）。`UiNode` と `PseudoStyles`（上限 344 バイト）は変わらないこと。`RareStyles` の増分（`PaintStyle?` 1 つ分）を書く
+- **確かめ方:**
+  - 第 1 層（Core、`XylemUI.Core.Tests`）: 上の「閉じ方」の表の各欄（light dismiss のオンとオフ、種類 2 の欄の押下と外の押下が下へ届くこと）、兄弟と親の規則（種類 1 が何も閉じず、何にも閉じられず、親と閉じること）、Esc が light dismiss のオフの種類 1 を飛ばすこと、Tab の順に挟む位置と中に入った時のスコープと戻す先、F6 の行き来、モーダルの後ろに入る重なりとヒットテストの順、種類 1 のアンカーに `Open` が付かないこと、種類 2 の中の押下でフォーカスが動かないこと、`AnchorRange` の置き場所と求め直す時機
+  - 第 2 層（Primitives、`XylemUI.Primitives.Tests`）: 候補の一覧のキーの表の各行、ダイアログの中の欄の Esc が一覧を先に閉じること、a11y の木（Expanded、controls、active-descendant）、ヘッドレスの IME の道具（§12.4、行 P02c の 1 つ目の PR）で変換中の文字が絞り込みに届くことと、変換中のキーが一覧へ配られないこと、`MaxLength` を超えた変換中の文字
+  - golden: モーダルのダイアログの後ろに入った種類 1 の 1 枚（`HeadlessPixelTests`）
+  - 費用（`XylemUI.E2E`）: 上の「測ること」
 
 ---
 
@@ -8060,7 +8156,7 @@ Web の Radix UI / shadcn/ui と同じ考え方で、**振る舞いだけを持�
 | 状態と知らせ（B6） | **Tooltip**、ProgressBar、ProgressRing、計器（Meter）、InfoBar、通知（Toast）、TeachingTip、進み具合のダイアログ（行 B7 の Dialog の上に作る。行 B7 の Grill の 1 巡目の 16 で行 B7 から移した、Issue #1065）。テーマだけ: InfoBadge、Skeleton、空の状態、結果の画面、数値の強調、時系列、キーと値の一覧 |
 | ダイアログとフライアウト（B7） | **Dialog**、メッセージと確認のダイアログ、近くに出る小さな確認、値を 1 つ聞くダイアログ、ダイアログのボタンの並び、About のダイアログ、Flyout（Popover）、端から出るパネル（Drawer）、ホバーで出るカード |
 | メニューとツールバー（B8） | **Menu**、**MenuBar**、**ContextMenu**、CommandBar（ツールバー）、CommandBarFlyout、収まらない項目をメニューへ逃がす（Overflow）、コマンドパレット、ショートカットの入力と表示、絵文字の選択。コマンドパレットとショートカットの入力は、行 K2 の仕組みの上に作る |
-| 文字の入力（B9） | **TextField**、パスワードの欄、数値の欄（NumberBox）、型のある欄（MaskedTextBox）、AutoComplete、検索の欄、トークンの欄、1 文字ずつの欄（OTP）、`@` で候補を出す欄、内容で伸びる複数行の欄、欄の前後の付属物（InputGroup）、その場で編集できるラベル、フォームの枠（ラベル・補助の文・検証の知らせ）、情報ボタン付きのラベル、リッチテキストの欄と表示 |
+| 文字の入力（B9） | **TextField**、パスワードの欄、数値の欄（NumberBox）、型のある欄（MaskedTextBox）、AutoComplete、検索の欄、トークンの欄、1 文字ずつの欄（OTP）、`@` で候補を出す欄（AutoComplete・検索の欄・`@` の欄は、行 PP1 の見た目の無い「候補の一覧」の上に作る。行 PP1 の Grill の 1 巡目の 12）、内容で伸びる複数行の欄、欄の前後の付属物（InputGroup）、その場で編集できるラベル、フォームの枠（ラベル・補助の文・検証の知らせ）、情報ボタン付きのラベル、リッチテキストの欄と表示 |
 | スクロール（B10） | ScrollBar、目盛り付きの ScrollBar |
 | そのほか（B11） | テーマだけ: 人のアイコン（Avatar）、重ねたアバター、人の表示（Persona と在席の印）、区切り線、Card、Chip、キーの表記 |
 | 日付と時刻（B12） | Calendar、CalendarDatePicker、DatePicker、TimePicker、日付の範囲の選択、日付と時刻を 1 つで選ぶ欄とその範囲。月と曜日の名前と週の始まりが要るので、ローカライズの書式（§4.11、行 LC2）の後に入れる |
@@ -8807,6 +8903,46 @@ public sealed record SliderStyle                // スライダー、範囲の�
   3. 評価、見本から選ぶ、つまみ（評価の文言を行 LC4 の辞書に足す）。評価の種類の名前のために、Core の a11y の表の internal の欄と、`XylemUI.Platform.Windows` の `AccessKit.cs` の `accesskit_node_set_role_description_with_length` の呼び出しを、この PR に置く（問い 7）
   4. Theme.Fluent の見た目と golden。「測ること」の 1〜5 の NativeAOT の Release での測定（1〜3 の割り当て 0 は、部品を入れる PR がヘッドレスのテストでも確かめる）と、Narrator での実機の確認もこの PR で行う（PR #1052 の問い 4。2026-12-05 にオーナーが推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/pull/1052#issuecomment-7433781667 ）
 
+**候補の一覧（行 PP1。行 PP1 の Grill の 1 巡目の 12 で行 B9 から移した、[Issue #1094 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7454538191)）:** 欄に付けて出す、見た目の無い候補の一覧である。§7.3「ポップアップの 3 つの種類」の種類 2 で開き、フォーカスと IME の相手を欄に残す。行 B9 の AutoComplete・検索の欄・`@` で候補を出す欄は、この上に作る。3 つの欄が同じキー・a11y・IME の振る舞いを持ち、IME と両立することを行 PP1 の中で確かめられる。Flutter も、見た目の無い `RawAutocomplete`（`widgets/autocomplete.dart` 172 行目）を widgets の層に置き、Material の `Autocomplete` をその上の見た目にする。Avalonia の `AutoCompleteBox` と WinUI の `AutoSuggestBox` は 1 つの部品で、zed は補完の一覧を editor の中に持つ。
+
+- **持つもの:** 選んでいる候補（部品の中のシグナル）、§7.3 の種類 2 のキー（旗と行）、a11y（欄の Expanded、欄から一覧への controls、選んでいる候補への active-descendant）、変換中の文字を含む欄の文字（§4.7「変換中の文字を含むシグナル」）での絞り込み、欄の箱か欄の文字の範囲への置き場所。選んで Enter を押すか行を押すと、`onChoose` を呼んで閉じる
+- **行 B9 に残るもの:** 欄の役（ComboBox・Edit・SearchBox。1 巡目の 11）、Tab の扱い（1 巡目の 8）、選んだ候補を欄の文字にどう書くか（AutoComplete は文字を置き換え、`@` の欄はメンションの範囲を入れる）、キャレットが候補の語の外へ出た時に閉じるか（1 巡目の 7）、Theme.Fluent の見た目
+- **費用（1 巡目の 12 で決定）:** 候補の配列は開いた時に 1 回だけ作り、1 打では割り当てない（行 B8 のコマンドパレットと同じ規則、`docs/design-decisions.md`）。測ることは §7.3「ポップアップの 3 つの種類」の「測ること」の 4〜7 にある
+
+```csharp
+// XylemUI.Primitives の Primitive に足す。入口の形・名前・items・Filter・IsOpen・AnchorRange・Panel は決定（行 PP1 の 2 巡目の問い 9〜11・13〜15、
+// Issue #1094 のコメント）。onChoose の受け持ちと TextOf、Placement と MaxDropDownHeight の既定は決定（行 PP1 の 3 巡目の問い 19〜21、Issue #1094 のコメント）
+public static Element CandidateList<T>(this Element field, IReadOnlySignal<IReadOnlyList<T>> items, Func<T, Element> item,
+    Action<T> onChoose, CandidateListOptions<T> options);
+
+public sealed record CandidateListOptions<T>(TextEditing Editing)   // Editing は欄の TextFieldOptions.Editing に渡したもの（§4.7）
+{
+    public Func<string, T, bool>? Filter { get; init; }                  // 欄に見えている文字と候補を受ける。null は絞らない
+    public Signal<bool>? IsOpen { get; init; }                           // null は部品の中に持つ。アプリが開け閉めしたい時に渡す
+    public IReadOnlySignal<TextSelection?>? AnchorRange { get; init; }   // §7.3 の PopupOptions.AnchorRange へ渡す。null は欄の箱
+    public Func<T, string>? TextOf { get; init; }                        // 決定（3 巡目の問い 19）。null でなければ、部品が欄の文字を置き換えてから onChoose を呼ぶ
+    public PopupPlacement Placement { get; init; } = PopupPlacement.Below;   // 決定（3 巡目の問い 21）
+    public float MaxDropDownHeight { get; init; } = 200;                 // 決定（3 巡目の問い 20）。Select と同じ
+    public Func<Element, Element>? Panel { get; init; }                  // 一覧の見た目。Select の SelectOptions.Panel と同じ形
+}
+```
+
+- **選んだ時（決定（[行 PP1 の 3 巡目の問い 19](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7455108134)））:** `onChoose` は必須のままにし、`TextOf` を渡した時だけ、部品が欄の文字を `TextOf(候補)` で置き換え、キャレットを末尾に置いてから `onChoose` を呼ぶ。WinUI の `UpdateTextOnSelect` と `TextMemberPath` の形である（`dxaml/xcp/dxaml/lib/AutoSuggestBox_Partial.cpp` 2359〜2397 行目）。`TextOf` が null なら、アプリが `onChoose` の中で書く（`@` の欄は範囲に書く）。Flutter（`widgets/autocomplete.dart` 522〜538 行目）と Avalonia（`AutoCompleteBox.cs` 1683〜1707 行目）は、いつも部品が書く
+  - 選んだ後の書き込みでは、一覧は開き直さない。開くのは利用者が打った時だけで（下の「開く時」）、部品やアプリが文字のシグナルに書いた時は開かない。Flutter（`_selecting` と `_lastFieldText`、`widgets/autocomplete.dart` 478〜488・498 行目）、Avalonia（`_ignoreTextPropertyChange`、`AutoCompleteBox.cs` 1218〜1245 行目）、WinUI（理由が `UserInput` の時だけ一覧を更新、`AutoSuggestBox_Partial.cpp` 475〜480 行目）も同じである
+- **置き場所と高さの既定（決定（[行 PP1 の 3 巡目の問い 20・21](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7455108134)））:** 既定は `PopupPlacement.Below`（下に入らなければ上へ反転する、§7.3「置き場所」）と `MaxDropDownHeight = 200` である。Avalonia の既定の置き場所（`Avalonia.Controls/Primitives/Popup.cs` 61〜64・77〜78 行目）と、Flutter の `optionsMaxHeight`（`material/autocomplete.dart` 68 行目）と同じで、Select とそろう。Fluent の見た目の高さ（Avalonia と WinUI のテーマの 374）は、行 B9 の Theme.Fluent が値を渡す
+  - RTL: `PopupPlacement.Below` は今、物理の左の辺にそろえる（`src/XylemUI.Core/Popups/PopupPlacement.cs` 138 行目）。欄の始まりの辺にそろえる反転（Flutter の `AlignmentDirectional`、`widgets/autocomplete.dart` 643〜647 行目。Avalonia の `PopupPositioning/IPopupPositioner.cs` 544〜560 行目）は、すべてのポップアップの置き場所の話なので、RTL の行 P03b で入れる
+  - IME の候補窓（決定（[行 PP1 の 3 巡目の問い 24](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7455108134)））: 変換中に OS の候補窓が一覧の上に重なっても、一覧は動かさない。Flutter・Avalonia・zed と同じである。WinUI は候補窓の矩形を受けて一覧をずらす（`AutoSuggestBox_Partial.cpp` 506〜548・2743〜2810 行目）が、3 つの OS で候補窓の矩形を受ける口が要る
+
+- **候補と絞り方（決定（[行 PP1 の 2 巡目の問い 9](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7454795344)）:** アプリは元の候補を `items` で、絞る関数を `Filter` で渡す。部品は、開いた時に元の数だけの番号の配列を作り、欄に見えている文字が変わるたびに `Filter` で絞って番号を書き直す。`items` のシグナルが変わった時（非同期の検索の結果）だけ配列を作り直す。Avalonia の `AutoCompleteBox` も、元の一覧を `ItemFilter`・`TextFilter` で絞る（`Avalonia.Controls/AutoCompleteBox/AutoCompleteBox.cs` 1331〜1400 行目）。Avalonia は絞るたびに新しい `Collection` を作る（1362 行目）が、XylemUI は番号の配列を使い回す
+- **見た目の口（決定（[行 PP1 の 2 巡目の問い 10](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7454795344)））:** 行ごとの `item` と、一覧を包む `Panel` である（Select と同じ口）。選んでいる行は、行の根に疑似状態 `Selected` を付けて示し、アプリは `.Selected(PaintStyle)` で見せる。行の要素は、見えている行の数だけ作って使い回し、1 打では作り直さない
+  - `Selected` のビットは、行 B1 で `ushort` にした `PseudoState` の空き（10 ビット目）を使うので、ノードは大きくならない（`src/XylemUI.Core/Input/PseudoState.cs`、§2.13）
+  - 見た目の置き場所（決定（[行 PP1 の 3 巡目の問い 23](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7455108134)））: Checked・Open・DragOver と同じく `RareStyles` の 4 つ目の欄にする。重ねる順は、基本、Checked、Selected、Hovered、Pressed、Open、DragOver、フォーカスの 3 つ、Disabled である。`PseudoStyles` の大きさ（上限 344 バイト、`WindowInputTests.cs` 744 行目）は変わらず、珍しい見た目を持つノードの `RareStyles` が `PaintStyle?` 1 つ分大きくなる。`PseudoStyles` から別の箱を指す形は、参照 1 つ分で上限を超える。測るのは §7.3「ポップアップの 3 つの種類」の「測ること」の 9
+- **開く時（決定（[行 PP1 の 2 巡目の問い 13](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7454795344)））:** 欄にフォーカスがある間に、利用者の入力（打鍵、貼り付け、変換の更新）で欄に見えている文字が変わった時に開く。アプリと部品が文字のシグナルに書いた時は開かない（上の「選んだ時」）。`IsOpen` を渡したアプリは、それに true を書いても開ける。閉じ方は §7.3 の種類 2 の表のとおりで、閉じた時は `IsOpen` に false を書く
+- **0 件の時（決定（[行 PP1 の 2 巡目の問い 11](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7454795344)））:** 絞った結果が 0 件なら、ポップアップは開いたまま中身を `Hidden` にし、a11y の木とヒット領域から外し、欄の Expanded も外す。次の 1 打で候補が戻っても作り直さないので、割り当てない。隠した間は、§7.3 の旗 `candidates` も下ろす（旗は一覧が見えている間だけ立つ）。下ろすので、Enter は候補の無い `menu::Confirm` でなく欄の `text::Submit` に届き、Esc は欄とダイアログの行に届く。Flutter（`widgets/autocomplete.dart` 425 行目の `_canShowOptionsView`）と Avalonia（`AutoCompleteBox.cs` 1529〜1533 行目）は 0 件なら出さないので、利用者に見える振る舞いは同じである
+- **選んでいる候補（決定（[行 PP1 の 2 巡目の問い 14](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7454795344)）:** 開いた時と絞り直した時は、先頭の候補を選ぶ。上下キーで移り、端で止まる（§13.1 の Select の一覧と同じ）。Flutter の `RawAutocomplete` も先頭の番号 0 から始め（`widgets/autocomplete.dart` 392 行目）、端で止め（542 行目）、Enter でその候補を選ぶ（517 行目）
+- **スレッドと引数:** 部品の関数は UI スレッドで呼ぶ（§2.12）。null の関数・シグナル・options は `ArgumentNullException`。`MaxDropDownHeight` が正でなければ、init アクセサーで `ArgumentOutOfRangeException`
+- **options の record の `ToString`:** `CandidateListOptions<T>` と §4.7 の `TextEditingValue` は、§0.1「record の文字」の形の `ToString` を書く（行 TH3）
+
 **入れ物の組（行 B3。Grill は 3・6・8・9 巡目（Issue #863・#910・#914・#916）と、行 B3 の Grill の 1 巡目と 2 巡目（Issue #1089））:** §13.1「出す部品の範囲」の組 B3 の部品である。1 巡目の 15 の問いと 2 巡目の 11 の問いは、2026-12-06 にオーナーがすべて推奨のとおりに決めた（オーナーの答えは「推奨案で進めてください」。1 巡目は [Issue #1089 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7453152839)、2 巡目は [Issue #1089 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7453367514)）。下では、その項に「1 巡目の N で決定」「2 巡目の N で決定」と書く。Grill の 3・6・8・9 巡目で決まったことは、ロードマップの行 B3 と `docs/design-decisions.md`「タブの中身とキー（行 B3）」「入れ物の組の前半、行 B3」にあり、ここでは「9 巡目」のように書く。3 巡目の 3 つの問い（Expander の高さの動き、区切りの読み取り専用、区切りのドラッグの layout の予算）と、設計の PR（#1091）の本文の問い 2・3 も、2026-12-06 にオーナーがすべて推奨のとおりに決めた（オーナーの答えは「推奨案で進めてください」。[Issue #1089 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7454382981)）。下では「3 巡目の N で決定」「決定（PR #1091 の問い N）」と書く。同じコメントの問い 1（API の形）は、代わりの案を示していなかったので、オーナーの決定として扱わない（PR #1091 のレビューの必須 B1）。問い 1 がまとめていた形は、Issue #1089 の 4 巡目で 6 つの問いに分け、PR #1091 のレビューの O1・O5 から出た 2 つと合わせて、選択肢を付けて聞き直した。2026-12-06 に、オーナーが 8 つ（8 は 8-1〜8-4）をすべて推奨のとおりに決めた（オーナーの答えは「推奨案で進めてください」。[Issue #1089 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7454617437)）。その項に「4 巡目の N で決定」と書く。
 
 比べた版と読み方は、Grill と同じである。Flutter 3.47.8、Avalonia 12.1.4、zed v1.25.3 は手元の `.repos/` の tag で（Avalonia は `git show 12.1.4:` で）、AccessKit は `.repos/accesskit` の tag `accesskit_consumer-v0.39.1` と `accesskit_windows-v0.35.1` で、Fluent v9 は `.repos/fluentui` のコミット `1f59fc2` で読んだ。WinUI は microsoft-ui-xaml のコミット `63a885f3d6`、MUI は v9.6.0 を、raw.githubusercontent.com から固定した版で取って読んだ。Flutter のパスは `packages/flutter/lib/src/` から、Avalonia は `src/Avalonia.Controls/` から書く。WAI-ARIA APG の Accordion・Tabs・Window Splitter の頁は、Grill の下調べが 2026-12-06 に読んだもので、設計の PR では読み直していない。
@@ -9254,7 +9390,7 @@ public readonly record struct DialogSurface(Element? Title, Element? Message, El
 
   - Avalonia の flyout は、外の押下で閉じ（`Flyouts/PopupFlyoutBase.cs` 419 行目の `IsLightDismissEnabled = true`）、その押下を下に渡さない（`Primitives/Popup.cs` 101 行目の `OverlayDismissEventPassThrough` の既定 false）。行 B1 の開くボタンのポップアップも渡さない（PR #1061 の問い 1）。フォーカスを取る Flyout を開いたボタンを押しても、閉じるだけで開き直さない（押下を下へ渡さないという 1 巡目の 11 から決まる。行 B1 の開くボタンと同じ）
   - Flutter の Drawer は幕の押下で閉じる（`material/drawer.dart` 713 行目）
-  - フォーカスを取らない Flyout とホバーカードの細部（ほかのポップアップが開いた時、フォーカスが中へ入った時）は、行 PP1 の種類 1 の規則に従う
+  - フォーカスを取らない Flyout とホバーカードの細部（ほかのポップアップが開いた時、フォーカスが中へ入った時）は、行 PP1 の種類 1 の規則に従う（§7.3「ポップアップの 3 つの種類」の「兄弟と親」「キーボードで入る」）。どちらも light dismiss のスイッチをオンにして開く
 - **Flyout（1 巡目の 15 で決定）:** `Menu` と同じく、アンカーに付けて `isOpen` で開閉する。アプリが `isOpen` を書いて開く（ボタンの `onClick` から）。Avalonia の `Button.Flyout` のように押下で自分から開く形は持たない
   - `Standard` は開くと中の最初のフォーカスできるノードへフォーカスを移し、閉じたら戻す。中が何もフォーカスできなければ、内容の箱にフォーカスを置く（決定（[PR #1067 の問い 11](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437587461)））。Avalonia の `ShowMode == Standard` も中の最初の止まり先へ動かす（`Flyouts/PopupFlyoutBase.cs` 315〜326 行目）
   - `Transient` はフォーカスを動かさない（Avalonia の `FlyoutShowMode.Transient`、`Flyouts/FlyoutShowMode.cs` 17 行目）。行 PP1 の種類 1 のポップアップで開く
@@ -9266,7 +9402,7 @@ public readonly record struct DialogSurface(Element? Title, Element? Message, El
 - **ホバーカード（1 巡目の 13 で決定。形は Grill の 11 巡目）:** ポインタがアンカーに入ってから `OpenDelay`（400 ms。§13.1 の Tooltip の「出るまで」と同じ）で開き、アンカーとカードの両方から出て `CloseDelay`（500 ms）で閉じる。間にどちらかへ戻れば閉じない。Fluent v9 の Popover の `mouseLeaveDelay` の既定は 500 ms である（`react-popover/library/src/components/Popover/usePopover.ts` 95 行目）。Avalonia の `TransientWithDismissOnPointerMoveAway` は、カードを 100 px 広げた範囲から出たら閉じる（`Flyouts/PopupFlyoutBase.cs` 346〜349 行目）が、アンカーとカードの間を斜めに動く時に閉じやすいので採らない
   - 引き金にキーボードのフォーカスが来た時も、`OpenDelay` の後に開く。Esc で閉じる。中にフォーカスが入ったら、フォーカスのスコープを積み、`Standard` の Flyout と同じく閉じたら戻す（Grill の 11 巡目、WCAG 2.2 の 1.4.13）
   - タイマーは Tooltip と同じく、窓の時計（`TimeProvider`）の 1 つのタイマーで数え、待つ間はフレームを回さない
-  - 1 つの窓で同時に開くホバーカードは 1 つで、別のアンカーのカードが開くと前のものを閉じる（§7.3「入れ子」の兄弟の規則。決定（[PR #1067 の問い 7](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437587461)））
+  - 1 つの窓で同時に開くホバーカードは 1 つで、別のアンカーのカードが開くと前のものを閉じる（決定（[PR #1067 の問い 7](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437587461)））。閉じるのは、Tooltip の「窓ごとに同時に 1 つ」（§13.1 の「Tooltip の中身」）と同じく、`HoverCard` が Primitives の内部に窓ごとに持つ状態である。ホバーカードは行 PP1 の種類 1 で開き、種類 1 は §7.3「入れ子」の兄弟の規則で閉じない（行 PP1 の Grill の 1 巡目の 2、[Issue #1094 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7454538191)）。問い 7 の前の文は兄弟の規則で閉じると書いていたが、結果（窓に 1 つ）は変えずに、閉じる仕組みだけを改めた
 - **About（1 巡目の 16 の (c) で決定）:** アプリが渡す `AboutInfo` を見せる `Dialog` である。アセンブリの属性は読まない（§0.1、`aot.mdc`）。Flutter の `AboutDialog` も値を引数で受ける（`material/about.dart` 71〜73 行目）。題は行 LC4 の `aboutListTileTitle`（「{applicationName} について」）で、ボタンは「閉じる」（`closeButtonLabel`、`Cancel` の種類）と、`Licenses` がある時だけの「ライセンスを見る」（`viewLicensesButtonLabel`）である。「ライセンスを見る」は、題を `licensesPageTitle` にした 2 つ目のダイアログを重ねて開き、パッケージごとの文を並べる（決定（[PR #1067 の問い 8](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437587461)）。Flutter はページを積む `showLicensePage` で開く（`material/about.dart` 295〜310 行目）。XylemUI のページの積み重ねは行 NS1 である）
 - **値を 1 つ聞くダイアログ（1 巡目の 16 の (a) で決定）:** `PromptAsync` は 1 行の `TextField` を本文に置く
   - **検証（決定（[PR #1067 の問い 10](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437587461)））:** 肯定のボタンはいつも使える。肯定を押すか Enter を押した時に `Validate` を呼び、文字が返れば閉じずに、その文を行 B9 のフォームの枠の誤りとして欄に付け、欄にフォーカスを戻す。誤りを出した後は、欄の文字が変わるたびに `Validate` を呼び直し、誤りの文を書き換える。開いたばかりの欄は誤りの見た目にしない。Flutter の `TextFormField` の既定（`AutovalidateMode.disabled`。`widgets/form.dart` 885〜894 行目、`material/text_form_field.dart` 215 行目）も、送るまで誤りを出さない。使えないボタンは理由を伝えられず、キーボードの利用者には押せない理由が分からない
@@ -9362,7 +9498,7 @@ public readonly record struct DialogSurface(Element? Title, Element? Message, El
   1. Core と Primitives: Dialog の a11y の直し（`Modal`、`DialogTitle`・`DialogDescription`、`Kind`）、`BackdropMotion`、`Margin`、ボタンの並び（種類、順、Enter で押すボタンの表、文脈 `Dialog` と `dialog::Confirm`・`dialog::Cancel`）、`Dialogs`・`DialogHost`・`ShowAsync`・`MessageAsync`・`ConfirmAsync`、`DialogPresenter` と見た目の無い既定値
   2. Flyout（`Standard`）と Popconfirm
   3. Drawer
-  4. Flyout（`Transient`）とホバーカード（行 PP1 の後）
+  4. Flyout（`Transient`）とホバーカード（行 PP1 の実装の 1 つ目の後）
   5. `PromptAsync`（行 B9 のフォームの枠の後）と About
   6. Theme.Fluent: 上の「テーマ」の部品と値、Fluent の `DialogPresenter`、golden（行 B1 の実装の 5 つ目の後）
   - 文言を持つ 1・5・6 は、行 LC4 の実装の 2 つ目（翻訳のパッケージ）のマージを待つ
