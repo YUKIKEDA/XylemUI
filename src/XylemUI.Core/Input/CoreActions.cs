@@ -4,7 +4,7 @@ namespace XylemUI;
 
 /// <summary>
 /// An action the tree itself takes when no handler on the route took it (design §7, "The default keys and actions"): moving the
-/// focus, closing the front popup, and scrolling. A node that handles one in <c>OnAction</c> takes it first.
+/// focus, closing the front popup or moving the focus into or out of one, and scrolling. A node that handles one in <c>OnAction</c> takes it first.
 /// </summary>
 public abstract class CoreAction : IAction
 {
@@ -71,7 +71,9 @@ public static class FocusActions
 public static class PopupActions
 {
     /// <summary>
-    /// Closes the front popup; the default of Esc. It is not handled while no popup is open.
+    /// Closes the front popup; the default of Esc. A popup of <see cref="PopupShowMode.Transient"/> without light dismiss is not closed:
+    /// with the focus in it, the focus goes back to the node it came from; without, it is passed over (design §7, "The actions of
+    /// Core"). It is not handled while no popup is open but those passed over.
     /// </summary>
     [Action("popup::Dismiss")]
     public sealed class Dismiss : CoreAction
@@ -81,6 +83,22 @@ public static class PopupActions
 
         /// <inheritdoc/>
         internal override bool CanRun(WindowInput input, NodeHandle target) => input.Tree.Popups.HasFront;
+    }
+
+    /// <summary>
+    /// Moves the focus into the front popup of <see cref="PopupShowMode.Transient"/> that has a node to take it, or back to the node
+    /// it came from when the focus is in such a popup; the default of F6 and Shift+F6 (design §7.3, "Entering from the keyboard").
+    /// While a modal popup is open, only such a popup whose anchor is in it counts. It is not handled while no such popup can take the
+    /// focus.
+    /// </summary>
+    [Action("popup::ToggleFocus")]
+    public sealed class ToggleFocus : CoreAction
+    {
+        /// <inheritdoc/>
+        internal override bool Run(WindowInput input, NodeHandle target) => input.Tree.Focus.ToggleTransientFocus();
+
+        /// <inheritdoc/>
+        internal override bool CanRun(WindowInput input, NodeHandle target) => input.Tree.Focus.CanToggleTransientFocus();
     }
 }
 
@@ -208,8 +226,8 @@ public static class CoreKeyBindings
     public const string WindowContext = "Window";
 
     /// <summary>
-    /// Adds the default rows: Tab and Shift+Tab move the focus, Esc closes the front popup, and the arrows, Page Up, Page Down,
-    /// Home, and End scroll.
+    /// Adds the default rows: Tab and Shift+Tab move the focus, Esc closes the front popup, F6 and Shift+F6 move the focus into and
+    /// out of a popup that takes no focus, and the arrows, Page Up, Page Down, Home, and End scroll.
     /// </summary>
     /// <param name="keymap">The keymap.</param>
     public static void AddDefaults(Keymap keymap)
@@ -218,6 +236,8 @@ public static class CoreKeyBindings
         _ = keymap.Bind("tab", new FocusActions.Next(), WindowContext);
         _ = keymap.Bind("shift-tab", new FocusActions.Previous(), WindowContext);
         _ = keymap.Bind("escape", new PopupActions.Dismiss(), WindowContext);
+        _ = keymap.Bind("f6", new PopupActions.ToggleFocus(), WindowContext);
+        _ = keymap.Bind("shift-f6", new PopupActions.ToggleFocus(), WindowContext);
         _ = keymap.Bind("up", new ScrollActions.LineUp(), WindowContext);
         _ = keymap.Bind("down", new ScrollActions.LineDown(), WindowContext);
         _ = keymap.Bind("left", new ScrollActions.LineLeft(), WindowContext);

@@ -20,9 +20,10 @@ public sealed class DefaultKeysTests
     /// - Read the rows. Press Tab and Shift+Tab. Take the row of <c>tab</c> out and press Tab.
     ///
     /// Expected:
-    /// - The rows are <c>tab</c>, <c>shift-tab</c>, <c>escape</c>, <c>up</c>, <c>down</c>, <c>left</c>, <c>right</c>,
-    ///   <c>pageup</c>, <c>pagedown</c>, <c>home</c>, <c>end</c>, with the actions <c>focus::Next</c>, <c>focus::Previous</c>,
-    ///   <c>popup::Dismiss</c>, and the eight of <c>scroll::</c>, all in <c>Window</c>. Tab moves the focus to the second box and
+    /// - The rows are <c>tab</c>, <c>shift-tab</c>, <c>escape</c>, <c>f6</c>, <c>shift-f6</c>, <c>up</c>, <c>down</c>,
+    ///   <c>left</c>, <c>right</c>, <c>pageup</c>, <c>pagedown</c>, <c>home</c>, <c>end</c>, with the actions <c>focus::Next</c>,
+    ///   <c>focus::Previous</c>, <c>popup::Dismiss</c>, <c>popup::ToggleFocus</c> twice, and the eight of <c>scroll::</c>, all in
+    ///   <c>Window</c>. Tab moves the focus to the second box and
     ///   Shift+Tab back, and no key handler sees them. With the row out, Tab is not handled, the focus stays, and the first box's
     ///   handler sees it.
     /// </remarks>
@@ -46,6 +47,8 @@ public sealed class DefaultKeysTests
                 ("tab", "focus::Next"),
                 ("shift-tab", "focus::Previous"),
                 ("escape", "popup::Dismiss"),
+                ("f6", "popup::ToggleFocus"),
+                ("shift-f6", "popup::ToggleFocus"),
                 ("up", "scroll::LineUp"),
                 ("down", "scroll::LineDown"),
                 ("left", "scroll::LineLeft"),
@@ -283,7 +286,7 @@ public sealed class DefaultKeysTests
     /// - Make a keymap; register <c>CoreKeyBindings.AddDefaults</c> again; make another keymap.
     ///
     /// Expected:
-    /// - Both keymaps have the same rows, eleven of them.
+    /// - Both keymaps have the same rows, thirteen of them.
     /// </remarks>
     [UiFact]
     public void RegisterDefaults_WithAMethodAlreadyRegistered_AddsItsRowsOnce()
@@ -293,7 +296,7 @@ public sealed class DefaultKeysTests
         Keymap.RegisterDefaults(CoreKeyBindings.AddDefaults);
         var after = new Keymap();
 
-        Assert.Equal(11, before.Bindings.Count);
+        Assert.Equal(13, before.Bindings.Count);
         Assert.Equal(before.Bindings.Select(static row => row.ToString()), after.Bindings.Select(static row => row.ToString()));
     }
 
@@ -308,8 +311,8 @@ public sealed class DefaultKeysTests
     /// - On a thread of the pool, make a keymap, then add a row to it.
     ///
     /// Expected:
-    /// - The keymap has the eleven default rows. Adding the row there throws <see cref="InvalidOperationException"/>, and the
-    ///   keymap keeps eleven rows.
+    /// - The keymap has the thirteen default rows. Adding the row there throws <see cref="InvalidOperationException"/>, and the
+    ///   keymap keeps thirteen rows.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -322,7 +325,7 @@ public sealed class DefaultKeysTests
         });
 
         _ = Assert.IsType<InvalidOperationException>(thrown);
-        Assert.Equal(11, keymap.Bindings.Count);
+        Assert.Equal(13, keymap.Bindings.Count);
     }
 
     /// <summary>

@@ -254,4 +254,12 @@ internal static class ThrowHelper
     [StackTraceHidden]
     internal static void ThrowNotAWindowControlArea(WindowControlArea area) =>
         throw new ArgumentOutOfRangeException(nameof(area), area, "The window control area is none of Drag, Minimize, Maximize, and Close.");
+
+    /// <summary>
+    /// Throws <see cref="ArgumentException"/> for popup options that are modal and not of the standard kind.
+    /// </summary>
+    [DoesNotReturn]
+    [StackTraceHidden]
+    internal static void ThrowModalNotStandard() =>
+        throw new ArgumentException("Only a popup of the standard kind (PopupShowMode.Standard) can be modal.", "options");
 }

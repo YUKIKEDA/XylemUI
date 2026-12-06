@@ -137,7 +137,7 @@ public static partial class Primitive
             _content = content;
             _options = options;
             _window = Tooltips.GetValue(tree, static _ => new TooltipWindow());
-            _block = PopupBlock.Create(tree, anchor, _open, Render, new PopupOptions { IsTransient = true, Motion = options.Motion });
+            _block = PopupBlock.Create(tree, anchor, _open, Render, new PopupOptions { IsTooltip = true, Motion = options.Motion });
 
             // The popup closes itself too (a press outside, Esc, a scroll, another popup opening): it writes false to the signal.
             _ = Effect.Create(() =>

@@ -48,10 +48,24 @@ public sealed record PopupOptions
     public ShowMotion? Motion { get; init; }
 
     /// <summary>
-    /// Gets a value indicating whether the popup is transient, a tooltip's (design §7.3, "Nesting"): it pushes no focus scope, so that
-    /// Tab does not go round it; it closes no sibling when it opens; and any other popup that opens closes it.
+    /// Gets which kind of popup this is (design §7.3, "The three kinds of popup"); <see cref="PopupShowMode.Standard"/> by default.
+    /// A tooltip's popup and a drag's preview do not read it.
     /// </summary>
-    internal bool IsTransient { get; init; }
+    public PopupShowMode ShowMode { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether a <see cref="PopupShowMode.Transient"/> popup closes on a press outside it, on Esc, when the
+    /// window stops being active, and when a scroll container its anchor is in scrolls (design §7.3, "Closing" of "The three kinds of
+    /// popup"); <see langword="false"/> by default, which closes it on none of them. The other kinds do not read it.
+    /// </summary>
+    public bool IsLightDismissEnabled { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the popup is a tooltip's (design §7.3, "Nesting"): it pushes no focus scope, so that Tab does
+    /// not go round it; it closes no sibling when it opens; and any other popup that opens closes it, except a
+    /// <see cref="PopupShowMode.Transient"/> one.
+    /// </summary>
+    internal bool IsTooltip { get; init; }
 
     /// <summary>
     /// Gets a value indicating whether the popup holds a drag's preview (design §7.3, "The drag's preview root"): it pushes no focus
@@ -61,7 +75,41 @@ public sealed record PopupOptions
     internal bool IsDragImage { get; init; }
 
     /// <summary>
+    /// Gets a value indicating whether the popup takes no focus when it opens and stays open when others open: a
+    /// <see cref="PopupShowMode.Transient"/> popup that is neither a tooltip's nor a drag's preview (design §7.3, "The three kinds of
+    /// popup").
+    /// </summary>
+    internal bool IsTransientShow => ShowMode == PopupShowMode.Transient && !IsTooltip && !IsDragImage;
+
+    /// <summary>
+    /// Gets a value indicating whether the popup pushes a focus scope when it opens and marks its anchor <see cref="PseudoState.Open"/>
+    /// while it is open: a standard popup (design §7.2 and §7.3, "The anchor's Open").
+    /// </summary>
+    internal bool IsStandard => !IsTooltip && !IsDragImage && !IsTransientShow;
+
+    /// <summary>
     /// Gets a value indicating whether a press outside the popup closes it, after the default is applied.
     /// </summary>
-    internal bool DismissesOnOutsidePress => !IsDragImage && (DismissOnOutsidePress ?? !IsModal);
+    internal bool DismissesOnOutsidePress => IsTransientShow ? IsLightDismissEnabled : !IsDragImage && (DismissOnOutsidePress ?? !IsModal);
+
+    /// <summary>
+    /// Gets a value indicating whether the popup closes when the window stops being active and when a scroll container its anchor is
+    /// in scrolls: a popup that is not modal and no drag's preview, and a <see cref="PopupShowMode.Transient"/> one only with light
+    /// dismiss (design §7.3, "Closing").
+    /// </summary>
+    internal bool ClosesOnDeactivationAndScroll => !IsModal && !IsDragImage && (!IsTransientShow || IsLightDismissEnabled);
+
+    /// <summary>
+    /// Throws when the options combine what the kinds of popup cannot: <see cref="IsModal"/> with a <see cref="ShowMode"/> other than
+    /// <see cref="PopupShowMode.Standard"/> (design §7.3, "The three kinds of popup").
+    /// </summary>
+    /// <param name="options">The options.</param>
+    /// <exception cref="ArgumentException">The popup is modal and not <see cref="PopupShowMode.Standard"/>.</exception>
+    internal static void Verify(PopupOptions options)
+    {
+        if (options.IsModal && options.ShowMode != PopupShowMode.Standard && !options.IsTooltip && !options.IsDragImage)
+        {
+            ThrowHelper.ThrowModalNotStandard();
+        }
+    }
 }
