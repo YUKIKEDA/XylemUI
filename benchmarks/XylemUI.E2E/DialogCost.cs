@@ -85,6 +85,34 @@ internal static class DialogCost
         return 0;
     }
 
+    // Rounds of one form for a trace that counts their objects (design §13.1, "What to measure" 5): "awaited", ConfirmAsync called,
+    // opened, cancelled by Esc, and closed; "declared", the same dialog opened by its signal and closed by Esc. The count of a round
+    // is the difference of the objects of two runs over the difference of their rounds, so that the start of the app is taken out.
+    public static int Count(string form, int rounds)
+    {
+        if (form is not ("awaited" or "declared"))
+        {
+            throw new ArgumentException("The form is awaited or declared.", nameof(form));
+        }
+
+        UiThread.Initialize();
+        using var scene = new DialogScene(moves: false);
+        for (int round = 0; round < rounds; round++)
+        {
+            if (form == "awaited")
+            {
+                scene.ConfirmCall();
+                scene.EndConfirm();
+            }
+            else
+            {
+                scene.DeclaredRound();
+            }
+        }
+
+        return 0;
+    }
+
     private static double Median(double[] values)
     {
         Array.Sort(values);
