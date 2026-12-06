@@ -18,9 +18,10 @@ public static partial class Fluent
     /// Makes the title bar of a window whose tree draws its own (<see cref="Primitive.TitleBar"/>), drawn as Fluent's: a row 32 high
     /// across its parent that holds the content on the left, in the theme's <see cref="FluentTypography.Caption1"/> where the content
     /// sets no text style of its own, and the minimize, maximize, and close buttons (<see cref="Primitive.TitleBarButton"/>), 46 wide
-    /// and as high as the bar, on the right. The maximize button shows the restore glyph while the window is maximized. The title and
-    /// the glyphs take the theme's foreground, and its disabled foreground while the window is inactive; the bar paints no background,
-    /// so the root box or Mica shows behind it. In a window with the OS's title bar the buttons take no room and the OS's show.
+    /// and as high as the bar, on the right; in a narrow window the content is clipped and the buttons stay. The maximize button shows
+    /// the restore glyph while the window is maximized. The title and the glyphs take the theme's foreground, and its disabled
+    /// foreground while the window is inactive; the bar paints no background, so the root box or Mica shows behind it. In a window
+    /// with the OS's title bar the buttons take no room and the OS's show.
     /// </summary>
     /// <param name="content">The title and the app's parts: a node of the current tree with no parent.</param>
     /// <param name="style">The values of the look the app sets; <see langword="null"/> for the theme's alone.</param>
@@ -35,7 +36,15 @@ public static partial class Fluent
         WindowControls controls = WindowControls.Current.Use();
 
         // The content box takes the width the buttons leave: it asks for the whole row and shrinks, while each button keeps its width.
-        Element title = Elements.Row(content).AlignItems(AlignItems.Center).WidthFraction(1).HeightFraction(1);
+        // It clips what overflows, which also lets it shrink to 0 below its content's smallest width (a flex item that scrolls has no
+        // automatic minimum, CSS Flexbox §4.5), so the buttons stay in a narrow window (design §13.2, "大きさ"; GPUI's title bar, whose
+        // content is overflow_x_hidden and w_full, keeps its window controls in the same way).
+        Element title = Elements
+            .Row(content)
+            .AlignItems(AlignItems.Center)
+            .WidthFraction(1)
+            .HeightFraction(1)
+            .Overflow(Overflow.Hidden, Overflow.Hidden);
         Element minimize = TitleBarButton(WindowControlArea.Minimize, Primitive.Icon(FluentIcons.Subtract16Regular, TitleBarGlyphSize));
         Element maximize = TitleBarButton(
             WindowControlArea.Maximize,

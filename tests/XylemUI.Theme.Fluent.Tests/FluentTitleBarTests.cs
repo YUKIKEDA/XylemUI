@@ -12,6 +12,9 @@ namespace XylemUI.Theme.Fluent.Tests;
 // bar (TitleBarKind.Custom) unless a test says otherwise.
 public sealed class FluentTitleBarTests
 {
+    // The content of the narrow window's test, whose pixels show where it is drawn.
+    private static readonly Color Red = Color.FromRgb(0xFF0000);
+
     // Windows' black high-contrast theme, for the golden images (as FluentButtonsTests' goldens).
     private static readonly HighContrastColors Black = new(
         Window: Color.FromRgb(0x000000),
@@ -349,6 +352,67 @@ public sealed class FluentTitleBarTests
         Rect[] rects = Rects(app, bar);
         Assert.Equal(new Rect(0, 0, 400, 32), rects[0]);
         Assert.All(rects[1..], rect => Assert.True(rect.Width == 0 && rect.Height == 0));
+    }
+
+    /// <summary>
+    /// In a window narrower than the bar's content, the content box shrinks to the width the buttons leave and clips the content,
+    /// and the three buttons stay at the right end (design §13.2, "大きさ", decided on Issue #995 after PR #1082's hardware check).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app of 200 × 60, light, drawn with WARP, whose root is a column of the bar, with a red box of 300 × 48 as its
+    ///   content.
+    ///
+    /// Steps:
+    /// - Pump; read the bar's and each button's rectangle, and the frame's pixels.
+    ///
+    /// Expected:
+    /// - The bar (0, 0, 200, 32); the buttons (62, 0, 46, 32), (108, 0, 46, 32), and (154, 0, 46, 32). Red pixels left of x 62 in
+    ///   the bar's rows, and none at or right of x 62 or below the bar.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task NarrowWindow_KeepsTheButtonsAtTheRight_AndClipsTheContent()
+    {
+        Element bar = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Column(bar = Fluent.TitleBar(Box().Width(300).Height(48).Background(Red))),
+            Options(Light) with
+            {
+                Width = 200,
+                Height = 60,
+                TitleBar = TitleBarKind.Custom,
+                Renderer = () => new WarpRenderer(),
+            }
+        );
+        _ = app.PumpAndSettle();
+
+        Rect[] rects = Rects(app, bar);
+        Color[] pixels = app.Capture(out int width, out int height);
+        int redInside = 0;
+        int redOutside = 0;
+        for (int y = 0; y < height; y++)
+        {
+            for (int x = 0; x < width; x++)
+            {
+                Color pixel = pixels[(y * width) + x];
+                if (pixel.R > 200 && pixel.G < 60 && pixel.B < 60)
+                {
+                    if (x < 62 && y < 32)
+                    {
+                        redInside++;
+                    }
+                    else
+                    {
+                        redOutside++;
+                    }
+                }
+            }
+        }
+
+        Assert.Equal([new Rect(0, 0, 200, 32), new Rect(62, 0, 46, 32), new Rect(108, 0, 46, 32), new Rect(154, 0, 46, 32)], rects);
+        Assert.True(redInside > 0, "no red inside the content box");
+        Assert.Equal(0, redOutside);
     }
 
     /// <summary>
