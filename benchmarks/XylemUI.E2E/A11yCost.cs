@@ -39,11 +39,11 @@ namespace XylemUI.E2E;
 // column outside the list, so that each rebuild also walks M targets that no swap touches.
 //
 // With --scroll --tree (row B4, design §13.1, "The list and data group", measurement 10), the list is a flattened tree of its 10,000
-// items, 10 deep: each item's depth is drawn from a seeded random walk (0 to one more than the item before's, at most 9), its parent
-// is the item before it one level up, and the list nests the rows' nodes (VirtualOptions.AccessibleParent) with the parents whose rows
-// are not made written from AccessibleItem. Each row is a TreeItem with its level; the information is made once, before the run, as an
-// app that keeps it would. The report adds the series "scroll_stage_bytes", the bytes the accessibility stage allocates in each
-// scroll frame, and "tree_depth", the deepest level.
+// items, 10 deep: each item's depth is drawn from a seeded random walk (from one less to one more than the item before's, from 0 to
+// 9), its parent is the item before it one level up, and the list nests the rows' nodes (VirtualOptions.AccessibleParent) with the
+// parents whose rows are not made written from AccessibleItem. Each row is a TreeItem with its level; the information is made once,
+// before the run, as an app that keeps it would. The report adds "tree_depth", the deepest level. With --scroll, with or without
+// --tree, the report also has the series "scroll_stage_bytes", the bytes the accessibility stage allocates in each scroll frame.
 internal static class A11yCost
 {
     private const int Samples = 101;
@@ -315,10 +315,7 @@ internal static class A11yCost
             }
 
             report.Series("scroll_stage_us", [.. scrolled]);
-            if (outline)
-            {
-                report.Series("scroll_stage_bytes", [.. bytes]);
-            }
+            report.Series("scroll_stage_bytes", [.. bytes]);
 
             report.Number("scroll_link_frames", linkFrames);
             report.Number("scroll_refreshed", tree.Accessibility.LastRefreshed);
@@ -391,7 +388,7 @@ internal static class A11yCost
         var last = new int[10];
         for (int i = 0; i < count; i++)
         {
-            depths[i] = i == 0 ? 0 : random.Next(0, Math.Min(depths[i - 1] + 1, 9) + 1);
+            depths[i] = i == 0 ? 0 : random.Next(Math.Max(depths[i - 1] - 1, 0), Math.Min(depths[i - 1] + 1, 9) + 1);
             parents[i] = depths[i] == 0 ? -1 : last[depths[i] - 1];
             last[depths[i]] = i;
         }

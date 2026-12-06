@@ -67,8 +67,8 @@ internal sealed class AccessibilityTree(UiTree tree)
     // The nodes of a list that nests its rows (design §4.4.1, "A flattened tree"): for each list's box, the nodes written for items
     // with no row, by the item's number; and the scratch of one update of a list's nodes.
     private readonly Dictionary<NodeHandle, Dictionary<int, AccessibilityNode>> _outlineItems = [];
-    private readonly List<(int Index, NodeHandle Row)> _outlineRows = [];
-    private readonly Dictionary<int, (AccessibilityNode Node, Rect Box)> _outlineAt = [];
+    private readonly List<OutlineRow> _outlineRows = [];
+    private readonly Dictionary<int, OutlinePlace> _outlineAt = [];
     private readonly List<int> _outlineChain = [];
     private readonly HashSet<AccessibilityNode> _outlineNew = [];
     private readonly List<AccessibilityNode> _outlineOld = [];
@@ -1595,7 +1595,7 @@ internal sealed class AccessibilityTree(UiTree tree)
 
             if (host.InRange(child, out int index) || (HoldsFocus(child) && host.IndexOf(child, out index)))
             {
-                _outlineRows.Add((index, child));
+                _outlineRows.Add(new OutlineRow(index, child));
             }
         }
 
@@ -1613,8 +1613,11 @@ internal sealed class AccessibilityTree(UiTree tree)
         bool changed = false;
         Rect first = _outlineRows.Count > 0 ? tree.Nodes.GetRef(_outlineRows[0].Row).Layout.Rect : default;
         float start = _outlineRows.Count > 0 ? (host.Horizontal ? first.X : first.Y) - host.PositionOf(_outlineRows[0].Index) : 0;
-        foreach ((int index, NodeHandle row) in _outlineRows)
+        foreach (OutlineRow outlineRow in _outlineRows)
         {
+            int index = outlineRow.Index;
+            NodeHandle row = outlineRow.Row;
+
             // The parents not placed yet, nearest first, then from the top down.
             _outlineChain.Clear();
             for (int at = host.OutlineParent(index); at >= 0 && !_outlineAt.ContainsKey(at); at = host.OutlineParent(at))
@@ -1625,7 +1628,8 @@ internal sealed class AccessibilityTree(UiTree tree)
             for (int c = _outlineChain.Count - 1; c >= 0; c--)
             {
                 int item = _outlineChain[c];
-                (AccessibilityNode parent, Rect parentBox) = ParentOf(host, list, item);
+                OutlinePlace parentPlace = ParentOf(host, list, item);
+                (AccessibilityNode parent, Rect parentBox) = (parentPlace.Node, parentPlace.Box);
                 int id = host.OutlineId(item);
                 if (!items.TryGetValue(id, out AccessibilityNode? node))
                 {
@@ -1649,11 +1653,12 @@ internal sealed class AccessibilityTree(UiTree tree)
                     Changed(node);
                 }
 
-                _outlineAt[item] = (node, box);
+                _outlineAt[item] = new OutlinePlace(node, box);
             }
 
             {
-                (AccessibilityNode parent, Rect parentBox) = ParentOf(host, list, index);
+                OutlinePlace parentPlace = ParentOf(host, list, index);
+                (AccessibilityNode parent, Rect parentBox) = (parentPlace.Node, parentPlace.Box);
                 Rect box = BoundsIn(row, list.Node);
                 AccessibilityNode node;
                 if (_nodes.TryGetValue(row, out AccessibilityNode? existing))
@@ -1674,7 +1679,7 @@ internal sealed class AccessibilityTree(UiTree tree)
                 }
 
                 changed |= Place(list, node, parent, box, parentBox);
-                _outlineAt[index] = (node, box);
+                _outlineAt[index] = new OutlinePlace(node, box);
             }
         }
 
@@ -1737,10 +1742,10 @@ internal sealed class AccessibilityTree(UiTree tree)
     }
 
     // The node an item's node goes under, and its box in the list's coordinates: the list's own node has none.
-    private (AccessibilityNode Node, Rect Box) ParentOf(IVirtualHost host, AccessibilityNode list, int index)
+    private OutlinePlace ParentOf(IVirtualHost host, AccessibilityNode list, int index)
     {
         int parent = host.OutlineParent(index);
-        return parent >= 0 && _outlineAt.TryGetValue(parent, out (AccessibilityNode Node, Rect Box) found) ? found : (list, default);
+        return parent >= 0 && _outlineAt.TryGetValue(parent, out OutlinePlace found) ? found : new OutlinePlace(list, default);
     }
 
     // Puts a node next in its parent's outline: unchanged while the list so far is the same, from where it differs otherwise. Returns
@@ -2263,5 +2268,22 @@ internal sealed class AccessibilityTree(UiTree tree)
             Bridge?.NodesChanged(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_changes));
             _changes.Clear();
         }
+    }
+
+    // A row of a list that nests its rows, with its item's index. A plain struct, not a value tuple, whose comparers NativeAOT would
+    // compile: the tuples of these two made the executable about 6 KB larger (row B4's first implementation PR).
+    private readonly struct OutlineRow(int index, NodeHandle row)
+    {
+        public int Index { get; } = index;
+
+        public NodeHandle Row { get; } = row;
+    }
+
+    // An item's node in a list's outline, with its box in the list's coordinates.
+    private readonly struct OutlinePlace(AccessibilityNode node, Rect box)
+    {
+        public AccessibilityNode Node { get; } = node;
+
+        public Rect Box { get; } = box;
     }
 }
