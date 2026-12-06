@@ -53,6 +53,32 @@ public sealed class PrimitiveTranslationsTests
     }
 
     /// <summary>
+    /// An app that declares ja reads the rating's strings in the Japanese written by hand (design §13.1, "Rating"; row LC4): the
+    /// value, the unset value, and the text of what kind of part it is.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - This test app, which declares ja; a headless app in ja.
+    ///
+    /// Steps:
+    /// - Read the rating's value of 3.5 of 5, its unset text, and its role description from the app's strings.
+    ///
+    /// Expected:
+    /// - 評価、3.5 / 5; 評価が設定されていません; 評価スライダー.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ADeclaredLocale_ReadsTheRatingInItsTranslation()
+    {
+        PrimitiveStrings strings = await StringsOf(CldrLocales.Ja);
+
+        Assert.Equal(
+            ("評価、3.5 / 5", "評価が設定されていません", "評価スライダー"),
+            (strings.RatingValueLabel(3.5, 5), strings.RatingUnsetLabel, strings.RatingRoleDescription)
+        );
+    }
+
+    /// <summary>
     /// A declared locale with a region finds its bundle by its likely script (design §4.11, "アセンブリをまたぐ辞書"): zh-HK and zh-MO
     /// the zh_Hant bundle, zh-TW its own, fr-CA its own over fr's.
     /// </summary>
@@ -147,7 +173,7 @@ public sealed class PrimitiveTranslationsTests
 
         IReadOnlyList<string> keys = PrimitiveStrings.UntranslatedFor(Locale.Parse("ps"));
 
-        Assert.Equal(35, expected.Length);
+        Assert.Equal(39, expected.Length);
         Assert.Equal(expected, keys);
     }
 
