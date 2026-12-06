@@ -1,8 +1,8 @@
 namespace XylemUI.Theme.Fluent;
 
 /// <summary>
-/// The look of a <see cref="Fluent.Button"/> among Fluent's buttons (design §13.2, "TH1 のボタンの見た目の種類"). Row B1 adds
-/// the outline, subtle, and transparent buttons.
+/// The look of a Fluent button among Fluent's buttons (design §13.1, "The button group", "見た目の種類"): the colors of Fluent v9's
+/// <c>appearance</c> (<c>useButtonStyles.styles.ts</c> at microsoft/fluentui 1f59fc2).
 /// </summary>
 public enum ButtonAppearance
 {
@@ -16,4 +16,19 @@ public enum ButtonAppearance
     /// it.
     /// </summary>
     Primary,
+
+    /// <summary>
+    /// Fluent's <c>outline</c>: a transparent background with the neutral border.
+    /// </summary>
+    Outline,
+
+    /// <summary>
+    /// Fluent's <c>subtle</c>: no border, and a background that shows only on hover and press.
+    /// </summary>
+    Subtle,
+
+    /// <summary>
+    /// Fluent's <c>transparent</c>: no border and no background; hover and press color the text with the brand.
+    /// </summary>
+    Transparent,
 }

@@ -1,4 +1,6 @@
+using System.Globalization;
 using System.Runtime.ExceptionServices;
+using System.Text;
 
 namespace XylemUI.Testing;
 
@@ -13,12 +15,21 @@ namespace XylemUI.Testing;
 /// dispatcher's: an <see langword="await"/> in a test's body comes back to the UI thread. When the thread starts, it sets
 /// <see cref="UiDispatcher.Current"/> to its dispatcher, so that a worker of a test posts there. The items it queues run with no batch
 /// around each, so a signal that a test sets runs its effects at once; in an app, a continuation is one batch (design §2.2.1).
+/// <para>
+/// The thread also sets <see cref="ErrorReporting.Handler"/> to a handler that keeps each report (design §12.5, "未処理の例外"). A
+/// body that <see cref="Run(Func{Task})"/> hands over from another thread fails when it ends with a report it did not take with
+/// <see cref="TakeExceptions"/>, as flutter_test fails a test whose exception <c>takeException</c> did not take. A report of work
+/// that ran between two bodies fails the next one.
+/// </para>
 /// </remarks>
 public static class HeadlessSession
 {
     private static readonly Lock Gate = new();
     private static readonly AutoResetEvent Wake = new(false);
     private static readonly SemaphoreSlim OneAtATime = new(1, 1);
+
+    // The reports not taken yet; only the UI thread touches it.
+    private static readonly List<ErrorReport> Reports = [];
     private static UiDispatcher? _dispatcher;
 
     /// <summary>
@@ -34,8 +45,9 @@ public static class HeadlessSession
     }
 
     /// <summary>
-    /// Runs a test's body on the UI thread and returns when it has ended, with its exception if it threw. Called on the UI thread,
-    /// it runs the body there at once.
+    /// Runs a test's body on the UI thread and returns when it has ended, with its exception if it threw, or with an
+    /// <see cref="AggregateException"/> of the reports it did not take (<see cref="TakeExceptions"/>). Called on the UI thread, it
+    /// runs the body there at once, and the body that runs it checks the reports.
     /// </summary>
     /// <remarks>
     /// Bodies handed over from other threads run one at a time: a body that awaits keeps the next one waiting until it ends, so two
@@ -53,7 +65,76 @@ public static class HeadlessSession
             return body();
         }
 
-        return RunOneAtATime(dispatcher, body);
+        return RunOneAtATime(dispatcher, () => RunAndCheck(body));
+    }
+
+    /// <summary>
+    /// Returns the reports that <see cref="ErrorReporting"/> received since the last call, oldest first, and forgets them: what a
+    /// test expected to be reported, which then does not fail it.
+    /// </summary>
+    /// <returns>The reports.</returns>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    public static IReadOnlyList<ErrorReport> TakeExceptions()
+    {
+        UiThread.VerifyAccess();
+        ErrorReport[] taken = [.. Reports];
+        Reports.Clear();
+        return taken;
+    }
+
+    /// <summary>
+    /// Runs a body as <see cref="Run(Func{Task})"/> does, without the check of the reports at its end: for a runner whose tests check
+    /// them each (<c>[UiFact]</c>).
+    /// </summary>
+    /// <param name="body">The body.</param>
+    /// <returns>A task that completes when the body's task has completed.</returns>
+    internal static Task RunUnchecked(Func<Task> body)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+        UiDispatcher dispatcher = Dispatcher;
+        return UiThread.CheckAccess() ? body() : RunOneAtATime(dispatcher, body);
+    }
+
+    /// <summary>
+    /// Throws when reports are left that no test took, and forgets them.
+    /// </summary>
+    /// <exception cref="AggregateException">Reports were left; it holds their exceptions, and its message their sources.</exception>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    internal static void ThrowUntaken()
+    {
+        UiThread.VerifyAccess();
+        if (Reports.Count == 0)
+        {
+            return;
+        }
+
+        ErrorReport[] left = [.. Reports];
+        Reports.Clear();
+        var message = new StringBuilder();
+        _ = message.Append(CultureInfo.InvariantCulture, $"The test left {left.Length} error reports that it did not take with TakeExceptions:");
+        foreach (ErrorReport report in left)
+        {
+            _ = message.Append(CultureInfo.InvariantCulture, $" {report.Source} ({report.Owner ?? "no owner"}): {report.Exception.GetType().Name};");
+        }
+
+        throw new AggregateException(message.ToString(), left.Select(report => report.Exception));
+    }
+
+    // A body, then the check at its end. A body that threw fails with its own exception, and its reports go with it.
+    private static async Task RunAndCheck(Func<Task> body)
+    {
+        try
+        {
+            await body().ConfigureAwait(true);
+        }
+        catch (Exception)
+        {
+            Reports.Clear();
+            throw;
+        }
+
+        ThrowUntaken();
     }
 
     private static async Task RunOneAtATime(UiDispatcher dispatcher, Func<Task> body)
@@ -175,6 +256,9 @@ public static class HeadlessSession
             // Where workers post (design §2.12), set before any test runs. The thread lives as long as the process, so nothing gives
             // the previous value back; a host started inside a test (XylemApp.Run) replaces it and gives it back when it ends.
             _ = UiDispatcher.Exchange(dispatcher);
+
+            // What the framework catches and goes on from is kept for the test to take, or to fail it (design §12.5).
+            ErrorReporting.Handler = Reports.Add;
         }
         catch (Exception exception)
         {
@@ -188,13 +272,9 @@ public static class HeadlessSession
         while (true)
         {
             _ = Wake.WaitOne();
-            while (dispatcher.Drain(ReportException) > 0) { }
+            while (dispatcher.Drain() > 0) { }
         }
     }
-
-    // A test's own exceptions go to its task; one here came from work that no test awaits, which a test cannot observe either. It
-    // is kept for the next HeadlessApp to rethrow, so that it fails a test instead of passing unseen.
-    private static void ReportException(Exception exception) => HeadlessApp.ReportUnobserved(exception);
 
     // What the UI thread tells the thread that started it: that it runs, or why it could not.
     private sealed class Startup

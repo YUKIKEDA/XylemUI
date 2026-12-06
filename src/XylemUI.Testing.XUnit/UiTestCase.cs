@@ -209,7 +209,7 @@ internal static class UiTestCaseRunner
     {
         IReadOnlyCollection<IXunitTest> tests = await aggregator.RunAsync(testCase.CreateTests, []);
         RunSummary summary = default;
-        await HeadlessSession.Run(async () =>
+        await HeadlessSession.RunUnchecked(async () =>
             summary = await XunitTestCaseRunner.Instance.Run(
                 testCase,
                 tests,

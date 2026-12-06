@@ -1,10 +1,8 @@
-using System.Diagnostics;
-
 namespace XylemUI;
 
 /// <summary>
-/// The reactive scheduler of the UI thread: batches, the flush of effects, and the handler of their exceptions (design §2.2.1,
-/// §2.2.2).
+/// The reactive scheduler of the UI thread: batches and the flush of effects (design §2.2.1, §2.2.2). The exceptions of effects
+/// go to <see cref="ErrorReporting"/>.
 /// </summary>
 /// <remarks>
 /// All of it belongs to the UI thread (design §2.12), so the state is in plain static fields.
@@ -18,22 +16,11 @@ public static class ReactiveRuntime
     /// </summary>
     public const int MaxFlushIterations = 100;
 
-    private static Action<Exception> _unhandledExceptionHandler = DefaultUnhandledExceptionHandler;
     private static EffectQueue _queue = new();
     private static EffectQueue _nextQueue = new();
     private static int _batchDepth;
     private static int _layoutDepth;
     private static bool _flushing;
-
-    /// <summary>
-    /// Gets or sets the handler that receives an exception thrown by an effect, and a <see cref="ReactiveStabilizationException"/>
-    /// when a flush does not stabilize. The default writes to <see cref="Trace"/>. An exception thrown by the handler is dropped.
-    /// </summary>
-    public static Action<Exception> UnhandledExceptionHandler
-    {
-        get => _unhandledExceptionHandler;
-        set => _unhandledExceptionHandler = value ?? throw new ArgumentNullException(nameof(value));
-    }
 
     /// <summary>
     /// Gets the version of the whole graph: advanced each time a signal changes, from 1. A computed value that nothing reads
@@ -155,24 +142,8 @@ public static class ReactiveRuntime
     /// </summary>
     internal static void AdvanceGlobalVersion() => GlobalVersion++;
 
-    /// <summary>
-    /// Passes an exception to the handler. An exception from the handler itself is dropped, so the flush goes on.
-    /// </summary>
-    /// <param name="exception">The exception.</param>
-    internal static void ReportException(Exception exception)
-    {
-        try
-        {
-            _unhandledExceptionHandler(exception);
-        }
-        catch (Exception handlerException) when (handlerException is not InvariantViolationException)
-        {
-            // A handler that throws must not stop the flush.
-        }
-    }
-
     // Runs the queued effects in depth order, one stabilization cycle at a time. When the limit is reached, the effects of the
-    // next cycle stay queued for the next flush and the handler receives the diagnostic (design §2.2.2).
+    // next cycle stay queued for the next flush and ErrorReporting receives the diagnostic (design §2.2.2).
     private static void Flush()
     {
         _flushing = true;
@@ -183,7 +154,7 @@ public static class ReactiveRuntime
             {
                 if (++cycles > MaxFlushIterations)
                 {
-                    ReportException(new ReactiveStabilizationException(MaxFlushIterations));
+                    ErrorReporting.Report(new ReactiveStabilizationException(MaxFlushIterations), ExceptionSource.Stabilization);
                     return;
                 }
 
@@ -198,6 +169,4 @@ public static class ReactiveRuntime
             _flushing = false;
         }
     }
-
-    private static void DefaultUnhandledExceptionHandler(Exception exception) => Trace.TraceError("Unhandled exception in an effect: {0}", exception);
 }

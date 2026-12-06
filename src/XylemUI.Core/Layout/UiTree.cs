@@ -3137,6 +3137,7 @@ internal sealed partial class UiTree
         }
 
         _textStyles?.Forget(node, (Nodes.GetRef(node).TextStyleMarks & TextStyleMarks.Holds) != 0);
+        ErrorReporting.Forget(this, node);
         Nodes.Free(node);
     }
 

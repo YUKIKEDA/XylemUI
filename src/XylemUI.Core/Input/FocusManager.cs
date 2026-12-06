@@ -859,8 +859,8 @@ internal sealed class FocusManager
         }
     }
 
-    // Calls the focus handlers of one node for the kind and phase, in the scope each was added in; an exception goes to the handler
-    // of unhandled exceptions, and the next handler is called (as the pointer's).
+    // Calls the focus handlers of one node for the kind and phase, in the scope each was added in; an exception goes to
+    // ErrorReporting, and the next handler is called (as the pointer's).
     private void Invoke(FocusEventKind kind, EventPhase phase, NodeHandle target, NodeHandle node)
     {
         // A disabled node's handlers and its descendants' are not called (design §7, "Disabled").
@@ -892,10 +892,11 @@ internal sealed class FocusManager
             try
             {
                 entry.Handler(in e);
+                ErrorReporting.Succeeded(ExceptionSource.Input, Tree, node, entry.Handler);
             }
             catch (Exception exception) when (exception is not InvariantViolationException)
             {
-                ReactiveRuntime.ReportException(exception);
+                ErrorReporting.Report(exception, ExceptionSource.Input, Scope.NameOf(entry.Scope), Tree, node, entry.Handler);
             }
             finally
             {

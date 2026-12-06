@@ -160,7 +160,9 @@ internal sealed class WindowCore : IDisposable
     /// </summary>
     /// <remarks>
     /// The frame the root function's nodes asked for is the first one, which the size runs at once: without the cancel, an empty
-    /// frame ran after it (found by the headless app's check at its end, row P02a). A frame that one asks for stays.
+    /// frame ran after it (found by the headless app's check at its end, row P02a). A frame that one asks for stays. A root function
+    /// that throws, or that returns no node of the window's tree with no parent, goes to <see cref="ErrorReporting"/>, and the error
+    /// node is the window's content (design §2.2.2, "未処理の例外の行き先").
     /// </remarks>
     /// <param name="root">The root function.</param>
     /// <param name="wrapper">
@@ -174,8 +176,8 @@ internal sealed class WindowCore : IDisposable
     /// <param name="scale">The window's scale, from logical to physical pixels.</param>
     /// <exception cref="ArgumentException">Only one of <see cref="SystemAppearance.HighContrast"/> and
     /// <see cref="SystemAppearance.Contrast"/> of <paramref name="appearance"/> says high contrast is on.</exception>
-    /// <exception cref="InvalidOperationException">The root function, or the wrapper, returned no node of the window's tree, or one
-    /// that has a parent; or the wrapper called the root function a second time (the second call throws, and the root function
+    /// <exception cref="InvalidOperationException">The wrapper returned no node of the window's tree, or one that has a parent; or
+    /// the wrapper called the root function a second time (the second call throws, and the root function
     /// does not run again), or returned without calling it (design §13.2, "根で置くもの").</exception>
     public void Mount(
         Func<Element> root,
@@ -190,7 +192,8 @@ internal sealed class WindowCore : IDisposable
         var locale = new WindowLocale(_supportedLocales, _resolveLocale, _settings.UiLanguages, _settings.Use24HourFormat);
         _locale = locale;
         _appearance = windowAppearance;
-        Func<Element> body = wrapper is null ? root : () => Wrap(wrapper, root);
+        Func<Element> guarded = () => BuildRoot(root, scopeName);
+        Func<Element> body = wrapper is null ? guarded : () => Wrap(wrapper, guarded);
         UiTree? previous = UiTree.Current;
         UiTree.Current = Tree;
         try
@@ -203,12 +206,12 @@ internal sealed class WindowCore : IDisposable
                     );
                     if (!ReferenceEquals(content.Tree, Tree))
                     {
-                        throw new InvalidOperationException("The root function, or the wrapper, returns a node of the window's tree.");
+                        throw new InvalidOperationException("The wrapper must return a node of the window's tree.");
                     }
 
                     if (!Tree.Nodes.GetRef(content.Node).Parent.IsNone)
                     {
-                        throw new InvalidOperationException("The root function, or the wrapper, returns a node with no parent.");
+                        throw new InvalidOperationException("The wrapper must return a node with no parent.");
                     }
 
                     // One change for the readers of what an action can do: the node is in the tree and is where a route starts
@@ -352,6 +355,22 @@ internal sealed class WindowCore : IDisposable
         // The window's renderer draws glyphs from the atlas: the window goes first, as the desktop window always disposed them.
         _window?.Dispose();
         _atlas?.Dispose();
+    }
+
+    // Runs the root function. One that throws, or that returns no node of the window's tree with no parent, is reported, and the error
+    // node is the root content (design §2.2.2, question 5).
+    private Element BuildRoot(Func<Element> root, string scopeName)
+    {
+        try
+        {
+            Element content = root();
+            ErrorNode.Verify(Tree, content, "The root function must return a node of the window's tree with no parent.");
+            return content;
+        }
+        catch (Exception exception) when (exception is not InvariantViolationException)
+        {
+            return ErrorNode.Create(Tree, exception, scopeName);
+        }
     }
 
     // Runs the wrapper with a function that runs the root function at most once (Issue #907): a second call throws before the root

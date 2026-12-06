@@ -7,7 +7,13 @@
     <ProjectReference Include="..\XylemUI.Core\XylemUI.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <!-- The primitives' strings (design §4.11, "部品の文言"), which the generator of XylemUI.Core turns into PrimitiveStrings. -->
+    <AdditionalFiles Include="l10n\*.arb" />
+  </ItemGroup>
+  <ItemGroup>
     <!-- The text field's editing model is tested apart from its nodes (design §4.9, row P02b). -->
     <InternalsVisibleTo Include="XylemUI.Primitives.Tests" />
+    <!-- The theme styles the parts of a split button and a segmented button (row B1's fifth PR, question 4), until row C0 sets the public bounds. -->
+    <InternalsVisibleTo Include="XylemUI.Theme.Fluent" />
   </ItemGroup>
 </Project>

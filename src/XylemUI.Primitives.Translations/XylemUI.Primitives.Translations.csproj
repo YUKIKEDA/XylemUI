@@ -1,0 +1,27 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <RootNamespace>XylemUI.Primitives</RootNamespace>
+    <Description>The translations of the primitives' strings of XylemUI into Flutter's 82 languages (design §4.11, "部品の文言").</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\XylemUI.Primitives\XylemUI.Primitives.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- tools/FlutterArbImport writes these from Flutter's ARB files; the keys without x-xylem-flutter are written by hand. -->
+    <AdditionalFiles Include="l10n\*.arb" />
+    <!-- The template, which the translations are read against. -->
+    <AdditionalFiles Include="..\XylemUI.Primitives\l10n\*.arb" />
+  </ItemGroup>
+  <ItemGroup>
+    <!-- The notice of Flutter's translations (BSD 3-Clause, design §9): the license asks that it appear with every copy, and the
+         package is one. The import tool writes it from Flutter's LICENSE. -->
+    <None Include="LICENSE-Flutter.txt" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <!-- A pack without the notice would ship Flutter's translations without it, so it fails, as XylemUI.Core's does without CLDR's. -->
+  <Target Name="XylemCheckLicenseInPackage" BeforeTargets="GenerateNuspec">
+    <Error
+      Condition="!Exists('LICENSE-Flutter.txt')"
+      Text="LICENSE-Flutter.txt, which tools/FlutterArbImport writes, was not found where XylemUI.Primitives.Translations packs it from."
+    />
+  </Target>
+</Project>

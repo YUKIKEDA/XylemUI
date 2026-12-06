@@ -3,9 +3,10 @@ using XylemUI.RecordTextSwitches.ThemeFluent;
 namespace XylemUI.Theme.Fluent;
 
 /// <summary>
-/// The sizes of a <see cref="FluentTheme"/> (design §13.2, "テーマの値"): the stroke widths of Fluent's tokens and, from row B1, the
-/// heights of parts, which change with the density. Fluent's token package has no heights (design §13.2, "密度"), so this type is
-/// written by hand around the generated <see cref="FluentStrokeWidths"/>, and row B1 adds the heights here.
+/// The sizes of a <see cref="FluentTheme"/> (design §13.2, "テーマの値"): the stroke widths of Fluent's tokens and the squares of the
+/// buttons that hold an icon alone. Fluent's token package has no sizes of parts (design §13.2, "密度"), so this type is written by
+/// hand around the generated <see cref="FluentStrokeWidths"/>. A button's height is no field: it comes from its padding, the height
+/// of its content's line, and its border, as Fluent's does (design §13.1, "高さの置き場所", question 5).
 /// </summary>
 public sealed record FluentSizes
 {
@@ -15,8 +16,24 @@ public sealed record FluentSizes
     public required FluentStrokeWidths StrokeWidths { get; init; }
 
     /// <summary>
-    /// Gets the sizes of <see cref="Density.Standard"/>. Until row B1 sets the sizes of <see cref="Density.Compact"/>, a compact
-    /// theme has these too.
+    /// Gets the width and the height of a small button that holds an icon alone (Fluent's 24, <c>useButtonStyles.styles.ts</c> at
+    /// microsoft/fluentui 1f59fc2, lines 502 to 522).
+    /// </summary>
+    public float IconButtonSmall { get; init; } = 24;
+
+    /// <summary>
+    /// Gets the width and the height of a medium button that holds an icon alone (Fluent's 32).
+    /// </summary>
+    public float IconButtonMedium { get; init; } = 32;
+
+    /// <summary>
+    /// Gets the width and the height of a large button that holds an icon alone (Fluent's 40).
+    /// </summary>
+    public float IconButtonLarge { get; init; } = 40;
+
+    /// <summary>
+    /// Gets the sizes of both densities: a button keeps its padding and its size in <see cref="Density.Compact"/>, as WinUI's
+    /// buttons do (design §13.1, "Compact の値", decided on 2026-12-05).
     /// </summary>
     internal static FluentSizes Standard { get; } = new() { StrokeWidths = FluentStrokeWidths.Standard };
 

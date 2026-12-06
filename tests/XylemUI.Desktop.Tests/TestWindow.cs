@@ -103,6 +103,8 @@ internal sealed class TestHost(bool useWarp, Func<IRenderTarget, IRenderTarget>?
 
     public IClipboardBackend Clipboard { get; } = new Win32Clipboard();
 
+    public System.Text.Rune KeyCharacter(Key key) => Win32Keys.Character(key);
+
     public IGlyphRasterizer CreateRasterizer() => new DirectWriteGlyphRasterizer();
 
     public IPlatformWindow OpenWindow(WindowCore core, string title, float width, float height, TitleBarKind titleBar, WindowBackdrop backdrop)

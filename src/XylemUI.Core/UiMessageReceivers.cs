@@ -24,7 +24,7 @@ internal static class UiMessageReceivers<T>
     /// Gets the delivery that a queued message of type <typeparamref name="T"/> carries to the drain: it hands the message to
     /// each receiver and returns how many it reached, or -1 when no receiver of the type was ever added.
     /// </summary>
-    internal static Func<UiMessage, Action<Exception>, int> Deliver { get; } = DeliverToReceivers;
+    internal static Func<UiMessage, int> Deliver { get; } = DeliverToReceivers;
 
     /// <summary>
     /// Adds a receiver that belongs to the current scope: the scope's disposal removes it.
@@ -57,7 +57,7 @@ internal static class UiMessageReceivers<T>
 
     // Hands the message to each receiver that was there when the delivery started, in its scope, as an input handler runs in
     // its own (design §2.13). A receiver that throws is reported and the others still receive the message.
-    private static int DeliverToReceivers(UiMessage message, Action<Exception> reportException)
+    private static int DeliverToReceivers(UiMessage message)
     {
         // UiDispatcher.Post<T> took only a message whose type is T.
         var typed = (T)message;
@@ -78,10 +78,11 @@ internal static class UiMessageReceivers<T>
             try
             {
                 receiver.Receive(typed);
+                ErrorReporting.Succeeded(ExceptionSource.Message, receiver);
             }
             catch (Exception exception) when (exception is not InvariantViolationException)
             {
-                reportException(exception);
+                ErrorReporting.Report(exception, ExceptionSource.Message, Scope.NameOf(receiver.Owner), receiver);
             }
             finally
             {
@@ -129,6 +130,10 @@ internal static class UiMessageReceivers<T>
         public Receiver? Next { get; set; }
 
         // The scope's cleanup. Next stays as it was, for a delivery that is running this receiver.
-        public void Remove() => Unlink(this);
+        public void Remove()
+        {
+            Unlink(this);
+            ErrorReporting.Forget(this);
+        }
     }
 }

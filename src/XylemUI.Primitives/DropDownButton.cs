@@ -88,6 +88,29 @@ public static partial class Primitive
         Func<Element> popup,
         PopupOptions? options = null,
         Element? arrow = null
+    ) => SplitButton(content, onClick, isOpen, popup, options, arrow, parts: null);
+
+    /// <summary>
+    /// Makes a split button and gives its primary part and the part that opens to <paramref name="parts"/> once they are made: the
+    /// theme lays its look on the nodes that take the parts' states (design §13.1, "The button group"; question 4 of row B1's fifth
+    /// PR).
+    /// </summary>
+    /// <param name="content">The content of the primary part.</param>
+    /// <param name="onClick">What the primary part runs.</param>
+    /// <param name="isOpen">Whether the popup is open.</param>
+    /// <param name="popup">Makes the popup's content.</param>
+    /// <param name="options">The popup's settings.</param>
+    /// <param name="arrow">The content of the part that opens.</param>
+    /// <param name="parts">Takes the primary part and the part that opens; <see langword="null"/> for none.</param>
+    /// <returns>The split button.</returns>
+    internal static Element SplitButton(
+        Element content,
+        Action onClick,
+        Signal<bool> isOpen,
+        Func<Element> popup,
+        PopupOptions? options,
+        Element? arrow,
+        Action<Element, Element>? parts
     )
     {
         ArgumentNullException.ThrowIfNull(onClick);
@@ -99,7 +122,9 @@ public static partial class Primitive
         Element opener = Opener(arrow);
         Element primary = Box(content).OnClick(onClick);
         primary.Tree!.SetPartAccessibility(primary.Node, Roles.Button);
-        return MakeSplit(primary, opener, isOpen, popup, options);
+        Element split = MakeSplit(primary, opener, isOpen, popup, options);
+        parts?.Invoke(primary, opener);
+        return split;
     }
 
     /// <summary>
@@ -153,6 +178,28 @@ public static partial class Primitive
         Func<Element> popup,
         PopupOptions? options = null,
         Element? arrow = null
+    ) => ToggleSplitButton(content, isChecked, isOpen, popup, options, arrow, parts: null);
+
+    /// <summary>
+    /// Makes a toggle split button and gives its primary part and the part that opens to <paramref name="parts"/> once they are made
+    /// (see <see cref="SplitButton(Element, Action, Signal{bool}, Func{Element}, PopupOptions?, Element?, Action{Element, Element}?)"/>).
+    /// </summary>
+    /// <param name="content">The content of the primary part.</param>
+    /// <param name="isChecked">Whether the button is on.</param>
+    /// <param name="isOpen">Whether the popup is open.</param>
+    /// <param name="popup">Makes the popup's content.</param>
+    /// <param name="options">The popup's settings.</param>
+    /// <param name="arrow">The content of the part that opens.</param>
+    /// <param name="parts">Takes the primary part and the part that opens; <see langword="null"/> for none.</param>
+    /// <returns>The toggle split button.</returns>
+    internal static Element ToggleSplitButton(
+        Element content,
+        Signal<bool> isChecked,
+        Signal<bool> isOpen,
+        Func<Element> popup,
+        PopupOptions? options,
+        Element? arrow,
+        Action<Element, Element>? parts
     )
     {
         ArgumentNullException.ThrowIfNull(isChecked);
@@ -174,6 +221,7 @@ public static partial class Primitive
             tree.SetPseudoState(opener, PseudoState.Checked, on);
             tree.SetPartAccessibility(primaryNode, on ? Roles.CheckedToggleButton : Roles.ToggleButton);
         });
+        parts?.Invoke(primary, openerPart);
         return split;
     }
 

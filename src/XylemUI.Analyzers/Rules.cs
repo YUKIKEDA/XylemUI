@@ -83,5 +83,19 @@ internal static class Rules
         helpLinkUri: HelpLink("XYLEM130")
     );
 
+    /// <summary>
+    /// The rule that reports an override of one of the two forms of a message of a generated dictionary of messages.
+    /// </summary>
+    internal static readonly DiagnosticDescriptor HalfOverride = new(
+        "XYLEM140",
+        "An override of a message of a dictionary overrides one of its two forms",
+        "'{0}' overrides the {1} of the message '{2}' and not its {3}; override both",
+        Category,
+        DiagnosticSeverity.Error,
+        isEnabledByDefault: true,
+        description: "A message of a generated dictionary that has placeholders has two forms: one returns a string, and one writes the text into a NodeTextWriter. A part reads one or the other, so a class that overrides one of them shows the dictionary's text where the part reads the other.",
+        helpLinkUri: HelpLink("XYLEM140")
+    );
+
     private static string HelpLink(string id) => "https://github.com/YUKIKEDA/XylemUI/blob/main/docs/analyzers/" + id + ".md";
 }

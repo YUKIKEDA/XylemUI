@@ -43,7 +43,7 @@ public static class NodeProperties
     public static NodeProperty<Paint> Background { get; } = new(nameof(Background), static (tree, node, value) => tree.SetBackground(node, value));
 
     /// <summary>
-    /// Gets the paint of the border (<see cref="ElementExtensions.Border"/>).
+    /// Gets the paint of the border (<see cref="ElementExtensions.Border(Element, float, Paint)"/>).
     /// </summary>
     public static NodeProperty<Paint> BorderPaint { get; } = new(nameof(BorderPaint), static (tree, node, value) => tree.SetBorderPaint(node, value));
 
@@ -78,7 +78,7 @@ public static class NodeProperties
     public static NodeProperty<Matrix3x2> Transform { get; } = new(nameof(Transform), static (tree, node, value) => tree.SetTransform(node, value));
 
     /// <summary>
-    /// Gets the radii of the box's corners (<see cref="ElementExtensions.CornerRadius"/>).
+    /// Gets the radii of the box's corners (<see cref="ElementExtensions.CornerRadius(Element, float)"/>).
     /// </summary>
     public static NodeProperty<CornerRadii> CornerRadius { get; } =
         new(nameof(CornerRadius), static (tree, node, value) => tree.SetCornerRadii(node, value));

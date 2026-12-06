@@ -1,5 +1,4 @@
 using System.Runtime.CompilerServices;
-using System.Runtime.ExceptionServices;
 
 namespace XylemUI.Tests;
 
@@ -9,8 +8,6 @@ namespace XylemUI.Tests;
 [Collection(UiThreadGroup.Name)]
 public sealed class UiMessageTests(UiThreadFixture ui)
 {
-    private static readonly Action<Exception> Rethrow = static exception => ExceptionDispatchInfo.Throw(exception);
-
     /// <summary>
     /// Messages posted on a worker thread reach their receiver on the UI thread, in the order the worker posted them.
     /// </summary>
@@ -52,7 +49,7 @@ public sealed class UiMessageTests(UiThreadFixture ui)
                 worker.Start();
                 worker.Join();
 
-                Assert.Equal(100, dispatcher.Drain(Rethrow));
+                Assert.Equal(100, dispatcher.Drain());
             }
             finally
             {
@@ -95,7 +92,7 @@ public sealed class UiMessageTests(UiThreadFixture ui)
                 dispatcher.Post(new Pong(0));
                 dispatcher.Post(new Ping(1));
 
-                Assert.Equal(4, dispatcher.Drain(Rethrow));
+                Assert.Equal(4, dispatcher.Drain());
             }
             finally
             {
@@ -130,7 +127,7 @@ public sealed class UiMessageTests(UiThreadFixture ui)
             {
                 dispatcher.Post(new Ping(0));
                 dispatcher.Post(new Ping(1));
-                _ = dispatcher.Drain(Rethrow);
+                _ = dispatcher.Drain();
             }
             finally
             {
@@ -165,10 +162,10 @@ public sealed class UiMessageTests(UiThreadFixture ui)
             try
             {
                 dispatcher.Post(new Ping(0));
-                _ = dispatcher.Drain(Rethrow);
+                _ = dispatcher.Drain();
                 Scope.Dispose(first);
                 dispatcher.Post(new Ping(1));
-                _ = dispatcher.Drain(Rethrow);
+                _ = dispatcher.Drain();
             }
             finally
             {
@@ -264,7 +261,7 @@ public sealed class UiMessageTests(UiThreadFixture ui)
             {
                 value.Set(1);
                 dispatcher.Post(new Ping(0));
-                _ = dispatcher.Drain(Rethrow);
+                _ = dispatcher.Drain();
             }
             finally
             {
@@ -298,7 +295,7 @@ public sealed class UiMessageTests(UiThreadFixture ui)
             try
             {
                 dispatcher.Post(new Ping(0));
-                _ = dispatcher.Drain(Rethrow);
+                _ = dispatcher.Drain();
                 after = Scope.Current;
             }
             finally
@@ -336,7 +333,7 @@ public sealed class UiMessageTests(UiThreadFixture ui)
             try
             {
                 dispatcher.Post(new Ping(0));
-                _ = dispatcher.Drain(Rethrow);
+                _ = dispatcher.Drain();
             }
             finally
             {
@@ -413,7 +410,7 @@ public sealed class UiMessageTests(UiThreadFixture ui)
             {
                 dispatcher.Post(new Ping(0));
                 dispatcher.Post(new Ping(1));
-                _ = dispatcher.Drain(Rethrow);
+                _ = dispatcher.Drain();
             }
             finally
             {
@@ -460,9 +457,9 @@ public sealed class UiMessageTests(UiThreadFixture ui)
             try
             {
                 dispatcher.Post(new Ping(0));
-                _ = dispatcher.Drain(Rethrow);
+                _ = dispatcher.Drain();
                 dispatcher.Post(new Ping(1));
-                _ = dispatcher.Drain(Rethrow);
+                _ = dispatcher.Drain();
             }
             finally
             {
@@ -511,7 +508,8 @@ public sealed class UiMessageTests(UiThreadFixture ui)
             {
                 dispatcher.Post(new Ping(0));
                 dispatcher.Post(new Ping(1));
-                _ = dispatcher.Drain(reported.Add);
+                _ = dispatcher.Drain();
+                reported.AddRange(HeadlessSession.TakeExceptions().Select(report => report.Exception));
             }
             finally
             {
@@ -547,14 +545,14 @@ public sealed class UiMessageTests(UiThreadFixture ui)
         {
             var dispatcher = new UiDispatcher(static () => { });
             dispatcher.Post(new Unheard());
-            Assert.Throws<InvariantViolationException>(() => dispatcher.Drain(Rethrow));
+            Assert.Throws<InvariantViolationException>(() => dispatcher.Drain());
 
             int pongs = 0;
             ScopeHandle other = Scope.Create(() => UiMessage.On<Pong>(_ => pongs++));
             try
             {
                 dispatcher.Post(new Unheard());
-                Assert.Throws<InvariantViolationException>(() => dispatcher.Drain(Rethrow));
+                Assert.Throws<InvariantViolationException>(() => dispatcher.Drain());
             }
             finally
             {
@@ -591,7 +589,7 @@ public sealed class UiMessageTests(UiThreadFixture ui)
             Scope.Dispose(gone);
             dispatcher.Post(new Ping(0));
 
-            Assert.Equal(1, dispatcher.Drain(Rethrow));
+            Assert.Equal(1, dispatcher.Drain());
             Assert.Equal(1, dispatcher.DroppedMessageCount);
 
             List<int> received = [];
@@ -599,7 +597,7 @@ public sealed class UiMessageTests(UiThreadFixture ui)
             try
             {
                 dispatcher.Post(new Ping(1));
-                Assert.Equal(1, dispatcher.Drain(Rethrow));
+                Assert.Equal(1, dispatcher.Drain());
             }
             finally
             {
@@ -635,7 +633,7 @@ public sealed class UiMessageTests(UiThreadFixture ui)
             ScopeHandle scope = Scope.Create(() =>
             {
                 UiMessage.On<Ping>(_ => received++);
-                Scope.OnCleanup(() => thrown = Record.Exception(() => dispatcher.Drain(Rethrow)));
+                Scope.OnCleanup(() => thrown = Record.Exception(() => dispatcher.Drain()));
             });
             dispatcher.Post(new Ping(0));
 
@@ -687,7 +685,7 @@ public sealed class UiMessageTests(UiThreadFixture ui)
 #if DEBUG
                 var dispatcher = new UiDispatcher(static () => { });
                 dispatcher.Post(new Refused());
-                Assert.Throws<InvariantViolationException>(() => dispatcher.Drain(Rethrow));
+                Assert.Throws<InvariantViolationException>(() => dispatcher.Drain());
 #endif
             }
             finally
@@ -718,7 +716,7 @@ public sealed class UiMessageTests(UiThreadFixture ui)
 
             Assert.Throws<ArgumentException>(() => dispatcher.Post<UiMessage>(new Ping(0)));
             Assert.Throws<ArgumentException>(() => dispatcher.Post<Base>(new Derived()));
-            Assert.Equal(0, dispatcher.Drain(Rethrow));
+            Assert.Equal(0, dispatcher.Drain());
         });
 
     /// <summary>
@@ -749,7 +747,7 @@ public sealed class UiMessageTests(UiThreadFixture ui)
                 Action<int> iteration = _ =>
                 {
                     dispatcher.Post(ping);
-                    _ = dispatcher.Drain(Rethrow);
+                    _ = dispatcher.Drain();
                 };
 
                 for (int i = 0; i < 100; i++)

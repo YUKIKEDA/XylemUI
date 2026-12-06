@@ -59,6 +59,16 @@ internal static class Names
     internal const string Scope = "XylemUI.Scope";
 
     /// <summary>
+    /// The attribute the generator of the dictionaries of messages puts on a dictionary's base.
+    /// </summary>
+    internal const string GeneratedCodeAttribute = "System.CodeDom.Compiler.GeneratedCodeAttribute";
+
+    /// <summary>
+    /// The tool name the generator of the dictionaries of messages gives <see cref="GeneratedCodeAttribute"/>.
+    /// </summary>
+    internal const string MessagesGenerator = "XylemUI.Generators";
+
+    /// <summary>
     /// Returns whether a type is the type of a metadata name.
     /// </summary>
     /// <param name="type">The type, or <see langword="null"/>.</param>

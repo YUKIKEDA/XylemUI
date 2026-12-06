@@ -7,8 +7,6 @@ namespace XylemUI.Tests;
 [Collection(UiThreadGroup.Name)]
 public sealed class CurrentDispatcherTests(UiThreadFixture ui)
 {
-    private static readonly Action<Exception> Rethrow = static exception => ExceptionDispatchInfo.Throw(exception);
-
     /// <summary>
     /// Reading the value before a host set one throws.
     /// </summary>
@@ -164,7 +162,7 @@ public sealed class CurrentDispatcherTests(UiThreadFixture ui)
                 worker.Start();
                 worker.Join();
 
-                Assert.Equal(1, host.Drain(Rethrow));
+                Assert.Equal(1, host.Drain());
             }
             finally
             {

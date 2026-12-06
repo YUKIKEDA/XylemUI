@@ -118,8 +118,8 @@ public sealed class ShowForTests(UiThreadFixture ui)
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A root function that makes a Show (true), sets its condition false, and then puts the Show's node in a column. A handler of
-    ///   unhandled exceptions that records them.
+    /// - A root function that makes a Show (true), sets its condition false, and then puts the Show's node in a column. The reports the
+    ///   test takes (HeadlessSession.TakeExceptions).
     ///
     /// Steps:
     /// - Mount the root function.
@@ -134,8 +134,6 @@ public sealed class ShowForTests(UiThreadFixture ui)
             using var scene = new Scene();
             var when = Signal.Create(true);
             var reported = new List<Exception>();
-            Action<Exception> previous = ReactiveRuntime.UnhandledExceptionHandler;
-            ReactiveRuntime.UnhandledExceptionHandler = reported.Add;
             Element shown = default;
             Element column = default;
             try
@@ -149,7 +147,7 @@ public sealed class ShowForTests(UiThreadFixture ui)
             }
             finally
             {
-                ReactiveRuntime.UnhandledExceptionHandler = previous;
+                reported.AddRange(HeadlessSession.TakeExceptions().Select(report => report.Exception));
             }
 
             Assert.IsType<InvalidOperationException>(Assert.Single(reported));
@@ -542,11 +540,11 @@ public sealed class ShowForTests(UiThreadFixture ui)
 
     /// <summary>
     /// A render that returns no node, a node with a parent, or a node of another tree is reported, and its row keeps its place
-    /// with an empty hidden node.
+    /// with the error node, which is hidden while <see cref="ErrorReporting.DebugMode"/> is off.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - The handler of unhandled exceptions collects them. A column filled by For over 0, 1, 2: row 0 returns no node, row 1 a box
+    /// - A column filled by For over 0, 1, 2: row 0 returns no node, row 1 a box
     ///   already in a column, row 2 a box of another tree.
     ///
     /// Steps:
@@ -562,8 +560,6 @@ public sealed class ShowForTests(UiThreadFixture ui)
             using var scene = new Scene();
             var other = new UiTree();
             var reported = new List<Exception>();
-            Action<Exception> previous = ReactiveRuntime.UnhandledExceptionHandler;
-            ReactiveRuntime.UnhandledExceptionHandler = reported.Add;
             try
             {
                 var items = Signal.Create<IReadOnlyList<int>>([0, 1, 2]);
@@ -590,6 +586,7 @@ public sealed class ShowForTests(UiThreadFixture ui)
                         )
                 );
 
+                reported.AddRange(HeadlessSession.TakeExceptions().Select(report => report.Exception));
                 Assert.Equal(3, reported.Count);
                 Assert.All(reported, e => Assert.IsType<InvalidOperationException>(e));
                 List<NodeHandle> rows = scene.ChildrenOf(column.Node);
@@ -598,7 +595,7 @@ public sealed class ShowForTests(UiThreadFixture ui)
             }
             finally
             {
-                ReactiveRuntime.UnhandledExceptionHandler = previous;
+                reported.AddRange(HeadlessSession.TakeExceptions().Select(report => report.Exception));
             }
         });
 

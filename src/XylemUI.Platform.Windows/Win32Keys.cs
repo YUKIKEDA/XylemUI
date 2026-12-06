@@ -1,4 +1,6 @@
+using System.Text;
 using TerraFX.Interop.Windows;
+using static TerraFX.Interop.Windows.Windows;
 
 namespace XylemUI.Platform.Windows;
 
@@ -8,6 +10,31 @@ namespace XylemUI.Platform.Windows;
 /// </summary>
 internal static class Win32Keys
 {
+    // The virtual-key code of each key, indexed by the key: the code from 1 to 254 that FromVirtualKey maps to it, which maps no two
+    // codes to one key. Made when a menu first asks for a key's character, not on the frame path.
+    private static readonly Lazy<ushort[]> VirtualKeys = new(MakeVirtualKeys, LazyThreadSafetyMode.ExecutionAndPublication);
+
+    /// <summary>
+    /// Returns the character a key types in the UI thread's keyboard layout now, without Shift, as WinUI's
+    /// <c>KeyboardAccelerator::ConcatVirtualKey</c> reads it for a key that has no name (design §7, "名前の無いキー";
+    /// <c>dxaml/xcp/dxaml/lib/KeyboardAccelerator_Partial.cpp</c> at 42ebcfc8): the low word of
+    /// <c>MapVirtualKeyW(MAPVK_VK_TO_CHAR)</c>, whose high bit marks a dead key, taken when it is a character from the space up.
+    /// </summary>
+    /// <param name="key">The key.</param>
+    /// <returns>The character; the default rune when the key has no virtual-key code or types no character.</returns>
+    public static Rune Character(Key key)
+    {
+        ushort[] codes = VirtualKeys.Value;
+        uint virtualKey = (uint)key < (uint)codes.Length ? codes[(int)key] : 0u;
+        if (virtualKey == 0)
+        {
+            return default;
+        }
+
+        char character = (char)(MapVirtualKeyW(virtualKey, MAPVK_VK_TO_CHAR) & 0xFFFF);
+        return character >= ' ' && Rune.TryCreate(character, out Rune rune) ? rune : default;
+    }
+
     /// <summary>
     /// Returns the key of a virtual-key code that names one side (<c>VK_LSHIFT</c>, not <c>VK_SHIFT</c>), or <see cref="Key.None"/>.
     /// </summary>
@@ -186,6 +213,27 @@ internal static class Win32Keys
             VK.VK_OEM_CLEAR => Key.OemClear,
             _ => Key.None,
         };
+
+    private static ushort[] MakeVirtualKeys()
+    {
+        int length = 0;
+        for (uint code = 1; code < 255; code++)
+        {
+            length = Math.Max(length, (int)FromVirtualKey(code) + 1);
+        }
+
+        var codes = new ushort[length];
+        for (uint code = 1; code < 255; code++)
+        {
+            Key key = FromVirtualKey(code);
+            if (key != Key.None)
+            {
+                codes[(int)key] = (ushort)code;
+            }
+        }
+
+        return codes;
+    }
 
     /// <summary>
     /// Returns the physical key of a scan code, with <c>0xE000</c> added for an extended key, or <see cref="PhysicalKey.None"/>.

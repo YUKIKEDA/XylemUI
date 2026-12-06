@@ -1,0 +1,11 @@
+{
+  "@@x-xylem-untranslated": ["keyboardKeyEnter", "keyboardKeyTab", "keyboardKeyArrowLeft", "keyboardKeyArrowRight", "keyboardKeyArrowUp", "keyboardKeyArrowDown", "keyboardKeyContextMenu"],
+  "keyboardKeyShift": "Mayúsculas",
+  "@keyboardKeyShift": {"x-xylem-flutter": "material"},
+  "keyboardKeySpace": "Barra espaciadora",
+  "@keyboardKeySpace": {"x-xylem-flutter": "material"},
+  "keyboardKeyPageUp": "RePág",
+  "@keyboardKeyPageUp": {"x-xylem-flutter": "material"},
+  "keyboardKeyPageDown": "AvPág",
+  "@keyboardKeyPageDown": {"x-xylem-flutter": "material"}
+}

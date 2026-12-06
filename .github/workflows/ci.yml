@@ -86,6 +86,13 @@ jobs:
             vendor/out
           key: ${{ steps.vendor.outputs.cache-primary-key }}
 
+      # The Flutter ARB files that build.ps1's check of the primitives' translations reads (tools/FlutterArbImport, PR #1076's
+      # review): the lock pins them, so its hash is the key, and a run with the cache downloads nothing.
+      - uses: actions/cache@v6
+        with:
+          path: vendor/.cache/flutter-l10n-*
+          key: flutter-l10n-${{ hashFiles('tools/FlutterArbImport/flutter-l10n.lock') }}
+
       # A gate that hangs is stopped after 45 minutes, with or without the cache. On 2026-12-05 the
       # Windows gate took 16 to 30 minutes when it passed (29.7 in two runs), and a 30-minute limit
       # stopped PR #1056's run while its last test project was passing.

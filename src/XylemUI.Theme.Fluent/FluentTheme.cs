@@ -83,8 +83,8 @@ public sealed record FluentTheme
     /// Creates the theme of a variant, a density, and an accent color, from the tokens of Fluent UI (design §13.2, "トークンの元").
     /// </summary>
     /// <param name="variant">The variant.</param>
-    /// <param name="density">The density. <see cref="Density.Compact"/> takes <see cref="Density.Standard"/>'s spacing and sizes until
-    /// row B1 sets its own.</param>
+    /// <param name="density">The density. <see cref="Density.Compact"/> takes <see cref="Density.Standard"/>'s spacing and sizes:
+    /// buttons keep theirs in it (design §13.1, "Compact の値").</param>
     /// <param name="accent">The color the 16 brand steps are made from (its alpha is not read), or <see langword="null"/> for
     /// Fluent's own steps. A high-contrast theme keeps it in <see cref="Accent"/> and uses no brand step.</param>
     /// <param name="contrast">The OS's high-contrast colors, which a <see cref="ThemeVariant.HighContrast"/> theme's colors come from;

@@ -54,7 +54,7 @@ public sealed class ReactiveThreadTests(UiThreadFixture ui)
                     null
                 );
                 dispatcher.Post(new Ping());
-                drained = dispatcher.Drain(exception => throw exception);
+                drained = dispatcher.Drain();
             }
             finally
             {
@@ -71,29 +71,37 @@ public sealed class ReactiveThreadTests(UiThreadFixture ui)
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A signal and a computed value created on the UI thread.
+    /// - A signal and a computed value that reads it, created on the UI thread, and a computed value that reads no signal and counts
+    ///   its runs, never read.
     ///
     /// Steps:
-    /// - On the test thread: Get and Set the signal, Get the computed value, create a signal, an effect, a computed value, and
+    /// - On the test thread: Get and Set the signal, Get the two computed values, create a signal, an effect, a computed value, and
     ///   run a batch.
     ///
     /// Expected:
-    /// - Each throws <see cref="InvalidOperationException"/>, and the signal kept its value.
+    /// - Each throws <see cref="InvalidOperationException"/>, the signal kept its value, and the computed value that reads no signal
+    ///   never ran: Get checks the thread itself, before it computes (the override's function of a message dictionary relies on it,
+    ///   design §4.11, "オブジェクトの持ち方").
     /// </remarks>
     [Fact]
     public void ReactiveApi_OffTheUiThread_Throws()
     {
         Signal<int> signal = null!;
         Computed<int> computed = null!;
+        Computed<int> constant = null!;
+        int runs = 0;
         ui.Invoke(() =>
         {
             signal = Signal.Create(1);
             computed = Computed.Create(() => signal.Get() + 1);
+            constant = Computed.Create(() => ++runs);
         });
 
         Assert.Throws<InvalidOperationException>(() => signal.Get());
         Assert.Throws<InvalidOperationException>(() => signal.Set(2));
         Assert.Throws<InvalidOperationException>(() => computed.Get());
+        Assert.Throws<InvalidOperationException>(() => constant.Get());
+        Assert.Equal(0, runs);
         Assert.Throws<InvalidOperationException>(() => Signal.Create(0));
         Assert.Throws<InvalidOperationException>(() => Computed.Create(() => 0));
         Assert.Throws<InvalidOperationException>(() => Effect.Create(() => { }));
