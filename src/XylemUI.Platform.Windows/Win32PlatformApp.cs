@@ -131,10 +131,11 @@ internal sealed class Win32PlatformApp : IPlatformApp
     /// The loop's scheduler holds one frame clock, which a second window would take from the first (design §6.0, "The frame clock
     /// and the scheduler"), so a window counts as open until it is disposed, when it gives the clock back. A window whose tree draws
     /// its title bar (<see cref="TitleBarKind.Custom"/>) keeps its style, has no top edge, and answers the OS's hit test with the
-    /// tree's window control areas (design §6.0.2).
+    /// tree's window control areas (design §6.0.2). A window opened with <see cref="WindowBackdrop.Mica"/> shows the OS's material
+    /// from build 22621 on (design §6.0.2, "Mica の描き方").
     /// </remarks>
     [UiThreadOnly]
-    public IPlatformWindow OpenWindow(WindowCore core, string title, float width, float height, TitleBarKind titleBar)
+    public IPlatformWindow OpenWindow(WindowCore core, string title, float width, float height, TitleBarKind titleBar, WindowBackdrop backdrop)
     {
         UiThread.VerifyAccess();
         if (_window is not null)
@@ -142,7 +143,7 @@ internal sealed class Win32PlatformApp : IPlatformApp
             throw new InvalidOperationException("A window of the app is open: a second window comes with row MW1 (design §6.0).");
         }
 
-        _window = new Win32PlatformWindow(core, _settings, title, width, height, UseWarp, () => _window = null, WrapTarget, titleBar);
+        _window = new Win32PlatformWindow(core, _settings, title, width, height, UseWarp, () => _window = null, WrapTarget, titleBar, backdrop);
         return _window;
     }
 

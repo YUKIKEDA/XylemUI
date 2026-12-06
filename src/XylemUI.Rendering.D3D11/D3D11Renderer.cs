@@ -25,6 +25,12 @@ namespace XylemUI.Rendering.D3D11;
 /// and calls <see cref="Render"/> when it is signaled (design §2.11).
 /// </para>
 /// <para>
+/// A window that shows the OS's Mica material has a composition swap chain instead (design §6.0.2, "Mica の描き方"):
+/// premultiplied alpha, <c>FLIP_SEQUENTIAL</c>, stretched, two buffers, the same waitable object, as the content of a
+/// DirectComposition visual bound to the window. The frame is cleared with transparency where the tree paints nothing, and the
+/// blend state already writes premultiplied alpha, so the back buffer goes to the swap chain as it is.
+/// </para>
+/// <para>
 /// COM references are released here, in order, never by the GC (design §2.9). <see cref="Resize"/> releases the render target
 /// view before <c>ResizeBuffers</c> and creates it again after (design §2.11.1). All members belong to the UI thread.
 /// </para>
@@ -86,6 +92,9 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     private readonly ID3D11Device* _device;
     private readonly ID3D11DeviceContext* _context;
     private readonly IDXGISwapChain2* _swapChain;
+    private readonly IDCompositionDevice* _composition;
+    private readonly IDCompositionTarget* _compositionTarget;
+    private readonly IDCompositionVisual* _compositionVisual;
     private readonly ID3D11VertexShader* _vertexShader;
     private readonly ID3D11PixelShader* _pixelShader;
     private readonly ID3D11PixelShader* _clearTypePixelShader;
@@ -152,7 +161,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     private uint _lastReportedPresent;
     private bool _disposed;
 
-    private D3D11Renderer(ID3D11Device* device, ID3D11DeviceContext* context, bool isWarp, HWND window, int width, int height)
+    private D3D11Renderer(ID3D11Device* device, ID3D11DeviceContext* context, bool isWarp, HWND window, int width, int height, bool composed = false)
     {
         _device = device;
         _context = context;
@@ -171,7 +180,29 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             }
             else
             {
-                _swapChain = CreateSwapChain(device, window, width, height);
+                // A Mica window that cannot have a composition swap chain gets the opaque one, and the host draws the theme's
+                // color (design §6.0.2, "寿命").
+                if (
+                    composed
+                    && TryCreateComposition(
+                        device,
+                        window,
+                        width,
+                        height,
+                        out _composition,
+                        out _compositionTarget,
+                        out _compositionVisual,
+                        out _swapChain
+                    )
+                )
+                {
+                    IsComposed = true;
+                }
+                else
+                {
+                    _swapChain = CreateSwapChain(device, window, width, height);
+                }
+
                 _ = _swapChain->SetMaximumFrameLatency(1);
                 _frameLatencyWaitable = _swapChain->GetFrameLatencyWaitableObject();
                 RefreshRate = ReadRefreshRate(window);
@@ -213,6 +244,20 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     /// Gets a value indicating whether the device is the WARP software rasterizer (no hardware device, or asked for).
     /// </summary>
     public bool IsWarp { get; }
+
+    /// <summary>
+    /// Gets a value indicating whether the renderer draws into a composition swap chain with premultiplied alpha, the content of a
+    /// DirectComposition visual on the window (design §6.0.2, "Mica の描き方"): asked for and made. <see langword="false"/> for
+    /// the opaque swap chain, also when the composition one was asked for and could not be made.
+    /// </summary>
+    public bool IsComposed { get; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the renderers made from here on refuse a composition swap chain, as if
+    /// DirectComposition had failed. A test seam, which the product never sets: for the tests of the opaque window a Mica window
+    /// falls back to (design §6.0.2, "寿命").
+    /// </summary>
+    internal static bool RefuseComposition { get; set; }
 
     /// <summary>
     /// Gets or sets how text is drawn: the gamma and contrast of the correction and the order of the subpixels (design §5.0.3).
@@ -366,7 +411,25 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     /// <exception cref="InvalidOperationException">Direct3D could not create the device, the swap chain, or the shaders.</exception>
     [UiThreadOnly]
     public static D3D11Renderer Create(nint window, int width, int height, bool useWarp = false) =>
-        Create(window, width, height, useWarp, featureLevel10: false);
+        Create(window, width, height, useWarp, featureLevel10: false, composed: false);
+
+    /// <summary>
+    /// Creates a renderer for the client area of <paramref name="window"/>, with a composition swap chain when
+    /// <paramref name="composed"/> is set (design §6.0.2, "Mica の描き方"): the window must have been created with
+    /// <c>WS_EX_NOREDIRECTIONBITMAP</c>. When DirectComposition cannot make it, the renderer has the opaque swap chain;
+    /// <see cref="IsComposed"/> tells which.
+    /// </summary>
+    /// <param name="window">The window handle (<c>HWND</c>).</param>
+    /// <param name="width">The client width, in physical pixels.</param>
+    /// <param name="height">The client height, in physical pixels.</param>
+    /// <param name="useWarp"><see langword="true"/> to use the WARP software rasterizer even when a GPU is present.</param>
+    /// <param name="composed"><see langword="true"/> for a composition swap chain with premultiplied alpha.</param>
+    /// <returns>The renderer.</returns>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    /// <exception cref="InvalidOperationException">Direct3D could not create the device, the swap chain, or the shaders.</exception>
+    [UiThreadOnly]
+    public static D3D11Renderer Create(nint window, int width, int height, bool useWarp, bool composed) =>
+        Create(window, width, height, useWarp, featureLevel10: false, composed);
 
     /// <summary>
     /// Creates a renderer on WARP that draws into a texture in place of a window's swap chain (design §12.3, row P02a2): a headless
@@ -399,8 +462,9 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     /// <param name="height">The client height, in physical pixels.</param>
     /// <param name="useWarp"><see langword="true"/> to use the WARP software rasterizer even when a GPU is present.</param>
     /// <param name="featureLevel10"><see langword="true"/> to ask for feature level 10.0 only.</param>
+    /// <param name="composed"><see langword="true"/> for a composition swap chain with premultiplied alpha.</param>
     /// <returns>The renderer.</returns>
-    internal static D3D11Renderer Create(nint window, int width, int height, bool useWarp, bool featureLevel10)
+    internal static D3D11Renderer Create(nint window, int width, int height, bool useWarp, bool featureLevel10, bool composed)
     {
         UiThread.VerifyAccess();
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(width);
@@ -410,12 +474,12 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         bool isWarp = useWarp;
         if (!useWarp && TryCreateDevice(D3D_DRIVER_TYPE_HARDWARE, featureLevel10, out ID3D11Device* device, out ID3D11DeviceContext* context) >= 0)
         {
-            return new D3D11Renderer(device, context, isWarp: false, (HWND)window, width, height);
+            return new D3D11Renderer(device, context, isWarp: false, (HWND)window, width, height, composed);
         }
 
         isWarp = true;
         HResults.ThrowIfFailed(TryCreateDevice(D3D_DRIVER_TYPE_WARP, featureLevel10, out device, out context), "D3D11CreateDevice (WARP)");
-        return new D3D11Renderer(device, context, isWarp, (HWND)window, width, height);
+        return new D3D11Renderer(device, context, isWarp, (HWND)window, width, height, composed);
     }
 
     /// <summary>
@@ -537,7 +601,12 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             _ = CloseHandle(_frameLatencyWaitable);
         }
 
+        // DirectComposition's objects after the swap chain they show (design §6.0.2, "寿命"): the visual, the target, then the
+        // device. A renderer made again for the window binds a new target only after this one is let go.
         Release((IUnknown*)_swapChain);
+        Release((IUnknown*)_compositionVisual);
+        Release((IUnknown*)_compositionTarget);
+        Release((IUnknown*)_composition);
         Release((IUnknown*)_offscreen);
         _offscreen = null;
         Release((IUnknown*)_context);
@@ -1161,6 +1230,100 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             }
 
             _ = dxgiDevice->Release();
+        }
+    }
+
+    // A composition swap chain as the content of a visual bound to the window, committed (design §6.0.2, "スワップチェーン"; GPUI's
+    // directx_renderer.rs lines 1017 and 1300 to 1330). Microsoft Learn's page of CreateSwapChainForComposition requires
+    // FLIP_SEQUENTIAL and STRETCH. Anything that fails releases what was made and returns false.
+    private static bool TryCreateComposition(
+        ID3D11Device* device,
+        HWND window,
+        int width,
+        int height,
+        out IDCompositionDevice* madeComposition,
+        out IDCompositionTarget* madeTarget,
+        out IDCompositionVisual* madeVisual,
+        out IDXGISwapChain2* madeSwapChain
+    )
+    {
+        madeComposition = null;
+        madeTarget = null;
+        madeVisual = null;
+        madeSwapChain = null;
+        if (RefuseComposition)
+        {
+            return false;
+        }
+
+        IDXGIDevice* dxgiDevice = null;
+        IDXGIAdapter* adapter = null;
+        IDXGIFactory2* factory = null;
+        IDXGISwapChain1* swapChain1 = null;
+        IDXGISwapChain2* swapChain = null;
+        IDCompositionDevice* composition = null;
+        IDCompositionTarget* target = null;
+        IDCompositionVisual* visual = null;
+        bool made = false;
+        try
+        {
+            if (
+                device->QueryInterface(__uuidof<IDXGIDevice>(), (void**)&dxgiDevice) < 0
+                || dxgiDevice->GetAdapter(&adapter) < 0
+                || adapter->GetParent(__uuidof<IDXGIFactory2>(), (void**)&factory) < 0
+            )
+            {
+                return false;
+            }
+
+            var description = new DXGI_SWAP_CHAIN_DESC1
+            {
+                Width = (uint)width,
+                Height = (uint)height,
+                Format = BackBufferFormat,
+                SampleDesc = new DXGI_SAMPLE_DESC(1, 0),
+                BufferUsage = DXGI.DXGI_USAGE_RENDER_TARGET_OUTPUT,
+                BufferCount = 2,
+                Scaling = DXGI_SCALING.DXGI_SCALING_STRETCH,
+                SwapEffect = DXGI_SWAP_EFFECT.DXGI_SWAP_EFFECT_FLIP_SEQUENTIAL,
+                AlphaMode = DXGI_ALPHA_MODE.DXGI_ALPHA_MODE_PREMULTIPLIED,
+                Flags = SwapChainFlags,
+            };
+            if (
+                factory->CreateSwapChainForComposition((IUnknown*)device, &description, null, &swapChain1) < 0
+                || swapChain1->QueryInterface(__uuidof<IDXGISwapChain2>(), (void**)&swapChain) < 0
+                || DCompositionCreateDevice(dxgiDevice, __uuidof<IDCompositionDevice>(), (void**)&composition) < 0
+                || composition->CreateTargetForHwnd(window, BOOL.TRUE, &target) < 0
+                || composition->CreateVisual(&visual) < 0
+                || visual->SetContent((IUnknown*)swapChain) < 0
+                || target->SetRoot((IDCompositionVisual*)visual) < 0
+                || composition->Commit() < 0
+            )
+            {
+                return false;
+            }
+
+            madeComposition = composition;
+            madeTarget = target;
+            madeVisual = visual;
+            madeSwapChain = swapChain;
+            made = true;
+            return true;
+        }
+        finally
+        {
+            if (!made)
+            {
+                Release((IUnknown*)visual);
+                Release((IUnknown*)target);
+                Release((IUnknown*)composition);
+                Release((IUnknown*)swapChain);
+            }
+
+            Release((IUnknown*)swapChain1);
+            Release((IUnknown*)factory);
+            Release((IUnknown*)adapter);
+            Release((IUnknown*)dxgiDevice);
         }
     }
 
