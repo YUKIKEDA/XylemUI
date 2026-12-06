@@ -147,8 +147,9 @@ public sealed unsafe partial class UiaTests
         });
 
     /// <summary>
-    /// Alt+Down and Escape on a focused split button reach a UIA client as a screen reader hears them (design §13.1, "SplitButton and
-    /// ToggleSplitButton's a11y", and spike S4): the expand state's change on the button, and where the focus goes.
+    /// Alt+Down and Escape on a focused split button reach a UIA client in WinUI's order (design §13.1, "SplitButton and
+    /// ToggleSplitButton's a11y", owner's decision on Issue #996, comment 7459068582): the focus moves first, and then the split
+    /// button raises its expand state, once.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -156,15 +157,15 @@ public sealed unsafe partial class UiaTests
     ///   "Save as"; a UIA client listening for the focus and for the expand state of the split button.
     ///
     /// Steps:
-    /// - Press Alt+Down; run the loop until the client heard the state Expanded or the watchdog ends it.
-    /// - Press Escape; run the loop until the client heard the state Collapsed or the watchdog ends it.
+    /// - Press Alt+Down; run the loop until the client heard the state Expanded and a focus, or the watchdog ends it.
+    /// - Press Escape; run the loop until the client heard the state Collapsed and a focus, or the watchdog ends it.
     ///
     /// Expected:
-    /// - After Alt+Down: the state Expanded on "Save", and the focus on "Save as".
-    /// - After Escape: the state Collapsed on "Save", and the focus on "Save", the split button that has the expand state.
+    /// - After Alt+Down: the focus on "Save as", then the state Expanded on "Save".
+    /// - After Escape: the focus on "Save", the split button, then the state Collapsed on "Save".
     /// </remarks>
     [Fact]
-    public void SplitButton_AltDownAndEscape_RaiseTheExpandStateAndMoveTheFocus() =>
+    public void SplitButton_AltDownAndEscape_MoveTheFocusThenRaiseTheExpandState() =>
         ui.Invoke(() =>
         {
             var open = Signal.Create(false);
@@ -186,18 +187,20 @@ public sealed unsafe partial class UiaTests
                     done =>
                     {
                         var heard = new List<string>();
+                        bool state = false;
+                        bool focused = false;
                         AutomationElement parent = Split(AutomationElement.FromHandle((nint)hwnd), "Save").Parent;
-                        var state = new AutomationPropertyChangedEventHandler(
+                        var expand = new AutomationPropertyChangedEventHandler(
                             (sender, e) =>
                             {
                                 lock (heard)
                                 {
                                     heard.Add($"{((AutomationElement)sender).Current.Name} {(ExpandCollapseState)(int)e.NewValue}");
-                                }
-
-                                if (e.NewValue is int value && (ExpandCollapseState)value == until)
-                                {
-                                    done.Set();
+                                    state |= (ExpandCollapseState)(int)e.NewValue == until;
+                                    if (state && focused)
+                                    {
+                                        done.Set();
+                                    }
                                 }
                             }
                         );
@@ -207,18 +210,23 @@ public sealed unsafe partial class UiaTests
                                 lock (heard)
                                 {
                                     heard.Add($"focus {((AutomationElement)sender).Current.Name}");
+                                    focused = true;
+                                    if (state && focused)
+                                    {
+                                        done.Set();
+                                    }
                                 }
                             }
                         );
                         Automation.AddAutomationPropertyChangedEventHandler(
                             parent,
                             TreeScope.Element,
-                            state,
+                            expand,
                             ExpandCollapsePattern.ExpandCollapseStateProperty
                         );
                         Automation.AddAutomationFocusChangedEventHandler(focus);
                         return (
-                            state,
+                            expand,
                             () =>
                             {
                                 lock (heard)
@@ -235,8 +243,8 @@ public sealed unsafe partial class UiaTests
             string[] closed = Hear(Key.Escape, KeyModifiers.None, PhysicalKey.Escape, ExpandCollapseState.Collapsed);
             _ = SendMessageW(hwnd, WM.WM_KILLFOCUS, 0, 0);
 
-            Assert.Equal(["Save Expanded", "focus Save as"], opened);
-            Assert.Equal(["Save Collapsed", "focus Save"], closed);
+            Assert.Equal(["focus Save as", "Save Expanded"], opened);
+            Assert.Equal(["focus Save", "Save Collapsed"], closed);
         });
 
     // Every part of row B1 that has no look, with a text for each content (ButtonGroup_IsReadByUia_WithTheDesignsRolesNamesAndPatterns).
