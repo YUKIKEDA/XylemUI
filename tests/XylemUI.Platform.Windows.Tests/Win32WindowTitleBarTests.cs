@@ -257,6 +257,289 @@ public sealed unsafe class Win32WindowTitleBarTests(UiThreadFixture ui)
             }
         });
 
+    /// <summary>
+    /// A touch over a button is the tree's input by the window control's way, and the message returns 0 without
+    /// <c>DefWindowProc</c>; the touch that pressed a button stays the window control's in the client area until it is released.
+    /// Over the bar (<c>HTCAPTION</c>) the message is not the tree's, so <c>DefWindowProc</c> moves the window (design §6.0.2,
+    /// "タッチとペン", decided in PR #1012's question 26). Win32's pages do not say that a pointer id is never 0, so the test's touch
+    /// uses id 0.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A shown window with the title bar the tree draws, a fake pointer reader, and records of the inputs of the window control's
+    ///   way and the others.
+    ///
+    /// Steps:
+    /// - Touch 0: <c>WM_NCPOINTERDOWN</c> and <c>WM_NCPOINTERUPDATE</c> over the close button at (260, 20), then
+    ///   <c>WM_POINTERUPDATE</c> and <c>WM_POINTERUP</c> in the client area at (100, 100), then <c>WM_POINTERDOWN</c> there again.
+    /// - Touch 1: <c>WM_NCPOINTERDOWN</c>, <c>WM_NCPOINTERUPDATE</c>, and <c>WM_NCPOINTERUP</c> over the bar (<c>HTCAPTION</c>).
+    ///
+    /// Expected:
+    /// - The window control's way: a press and a move at (260, 20), a move and a release at (100, 100); the two button messages
+    ///   return 0. The others: the second press of touch 0 only. Touch 1 gives no input.
+    /// </remarks>
+    [Fact]
+    public void TouchOverAButton_IsTheTreesInputUntilReleased_AndOverTheBarIsTheOs() =>
+        ui.Invoke(() =>
+        {
+            using var window = new Win32Window("touch", Width, Height, TitleBarKind.Custom);
+            var reader = new Win32WindowTouchPenTests.FakeReader(window);
+            window.PointerReader = reader;
+            window.WindowControlHitTest = Bar;
+            var controls = new List<string>();
+            var others = new List<string>();
+            window.WindowControlInputReceived = (in PointerInput input) => controls.Add($"{input.Kind} {input.X},{input.Y}");
+            window.PointerInputReceived = (in PointerInput input) => others.Add($"{input.Kind} {input.X},{input.Y}");
+            window.Show();
+            HWND hwnd = window.Hwnd;
+            const uint contact = Win32WindowTouchPenTests.InContact | Win32WindowTouchPenTests.FirstButton;
+
+            reader.Touch(0, POINTER_BUTTON_CHANGE_TYPE.POINTER_CHANGE_FIRSTBUTTON_DOWN, contact, 260, 20);
+            nint down = NcPointer(hwnd, WM.WM_NCPOINTERDOWN, 0, HTCLOSE, 260, 20);
+            reader.Touch(0, POINTER_BUTTON_CHANGE_TYPE.POINTER_CHANGE_NONE, contact, 260, 20);
+            nint update = NcPointer(hwnd, WM.WM_NCPOINTERUPDATE, 0, HTCLOSE, 260, 20);
+            reader.Touch(0, POINTER_BUTTON_CHANGE_TYPE.POINTER_CHANGE_NONE, contact, 100, 100);
+            _ = SendMessageW(hwnd, WM.WM_POINTERUPDATE, 0, 0);
+            reader.Touch(0, POINTER_BUTTON_CHANGE_TYPE.POINTER_CHANGE_FIRSTBUTTON_UP, 0, 100, 100);
+            _ = SendMessageW(hwnd, WM.WM_POINTERUP, 0, 0);
+            reader.Touch(0, POINTER_BUTTON_CHANGE_TYPE.POINTER_CHANGE_FIRSTBUTTON_DOWN, contact, 100, 100);
+            _ = SendMessageW(hwnd, WM.WM_POINTERDOWN, 0, 0);
+            reader.Touch(1, POINTER_BUTTON_CHANGE_TYPE.POINTER_CHANGE_FIRSTBUTTON_DOWN, contact, 100, 20);
+            _ = NcPointer(hwnd, WM.WM_NCPOINTERDOWN, 1, HTCAPTION, 100, 20);
+            reader.Touch(1, POINTER_BUTTON_CHANGE_TYPE.POINTER_CHANGE_NONE, contact, 100, 20);
+            _ = NcPointer(hwnd, WM.WM_NCPOINTERUPDATE, 1, HTCAPTION, 100, 20);
+            reader.Touch(1, POINTER_BUTTON_CHANGE_TYPE.POINTER_CHANGE_FIRSTBUTTON_UP, 0, 100, 20);
+            _ = NcPointer(hwnd, WM.WM_NCPOINTERUP, 1, HTCAPTION, 100, 20);
+
+            Assert.Equal(["Down 260,20", "Move 260,20", "Move 100,100", "Up 100,100"], controls);
+            Assert.Equal((0, 0), ((nint)down, (nint)update));
+            Assert.Equal(["Down 100,100"], others);
+        });
+
+    /// <summary>
+    /// A touch that lifts over a button without leaving it is released there (<c>WM_NCPOINTERUP</c>), and its later press in the
+    /// client area is the client area's.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A shown window with the title bar the tree draws and a fake pointer reader.
+    ///
+    /// Steps:
+    /// - <c>WM_NCPOINTERDOWN</c> and <c>WM_NCPOINTERUP</c> over the minimize button at (160, 20); then <c>WM_POINTERDOWN</c> of the same
+    ///   pointer at (100, 100).
+    ///
+    /// Expected:
+    /// - The window control's way: a press and a release at (160, 20); the release returns 0. The others: the press at (100, 100).
+    /// </remarks>
+    [Fact]
+    public void TouchReleasedOverAButton_EndsTheWindowControlsTouch() =>
+        ui.Invoke(() =>
+        {
+            using var window = new Win32Window("lift", Width, Height, TitleBarKind.Custom);
+            var reader = new Win32WindowTouchPenTests.FakeReader(window);
+            window.PointerReader = reader;
+            window.WindowControlHitTest = Bar;
+            var controls = new List<string>();
+            var others = new List<string>();
+            window.WindowControlInputReceived = (in PointerInput input) => controls.Add($"{input.Kind} {input.X},{input.Y}");
+            window.PointerInputReceived = (in PointerInput input) => others.Add($"{input.Kind} {input.X},{input.Y}");
+            window.Show();
+            HWND hwnd = window.Hwnd;
+            const uint contact = Win32WindowTouchPenTests.InContact | Win32WindowTouchPenTests.FirstButton;
+
+            reader.Touch(5, POINTER_BUTTON_CHANGE_TYPE.POINTER_CHANGE_FIRSTBUTTON_DOWN, contact, 160, 20);
+            _ = NcPointer(hwnd, WM.WM_NCPOINTERDOWN, 5, HTMINBUTTON, 160, 20);
+            reader.Touch(5, POINTER_BUTTON_CHANGE_TYPE.POINTER_CHANGE_FIRSTBUTTON_UP, 0, 160, 20);
+            nint up = NcPointer(hwnd, WM.WM_NCPOINTERUP, 5, HTMINBUTTON, 160, 20);
+            reader.Touch(5, POINTER_BUTTON_CHANGE_TYPE.POINTER_CHANGE_FIRSTBUTTON_DOWN, contact, 100, 100);
+            _ = SendMessageW(hwnd, WM.WM_POINTERDOWN, 5, 0);
+
+            Assert.Equal(["Down 160,20", "Up 160,20"], controls);
+            Assert.Equal(0, up);
+            Assert.Equal(["Down 100,100"], others);
+        });
+
+    /// <summary>
+    /// A pen that only hovers over a button does not make its later touch of the content the window control's: only a press over a
+    /// button holds the pointer, so a modal popup's backdrop still stops the content's press (PR #1077's review, O1).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A shown window with the title bar the tree draws and a fake pointer reader.
+    ///
+    /// Steps:
+    /// - A pen with no contact: <c>WM_NCPOINTERUPDATE</c> over the close button at (260, 20). Then the same pen touches the client
+    ///   area at (100, 100) (<c>WM_POINTERDOWN</c>).
+    ///
+    /// Expected:
+    /// - The window control's way: the hover's move at (260, 20) only. The others: the press at (100, 100).
+    /// </remarks>
+    [Fact]
+    public void PenHoveringOverAButton_LeavesItsLaterTouchToTheContent() =>
+        ui.Invoke(() =>
+        {
+            using var window = new Win32Window("hover", Width, Height, TitleBarKind.Custom);
+            var reader = new Win32WindowTouchPenTests.FakeReader(window);
+            window.PointerReader = reader;
+            window.WindowControlHitTest = Bar;
+            var controls = new List<string>();
+            var others = new List<string>();
+            window.WindowControlInputReceived = (in PointerInput input) => controls.Add($"{input.Kind} {input.X},{input.Y}");
+            window.PointerInputReceived = (in PointerInput input) => others.Add($"{input.Kind} {input.X},{input.Y}");
+            window.Show();
+            HWND hwnd = window.Hwnd;
+
+            reader.Pen(9, POINTER_BUTTON_CHANGE_TYPE.POINTER_CHANGE_NONE, 0, 260, 20, 0, 0);
+            _ = NcPointer(hwnd, WM.WM_NCPOINTERUPDATE, 9, HTCLOSE, 260, 20);
+            reader.Pen(
+                9,
+                POINTER_BUTTON_CHANGE_TYPE.POINTER_CHANGE_FIRSTBUTTON_DOWN,
+                Win32WindowTouchPenTests.InContact | Win32WindowTouchPenTests.FirstButton,
+                100,
+                100,
+                0,
+                0
+            );
+            _ = SendMessageW(hwnd, WM.WM_POINTERDOWN, 9, 0);
+
+            Assert.Equal(["Move 260,20"], controls);
+            Assert.Equal(["Down 100,100"], others);
+        });
+
+    /// <summary>
+    /// <c>WM_NCMOUSELEAVE</c> is the tree's leave of a button only while the client area's leave is not tracked (design §6.0.2,
+    /// decided in PR #1012's question 7): the mouse that went from a button to the client area may send it after the client
+    /// area's move.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A shown window with the title bar the tree draws.
+    ///
+    /// Steps:
+    /// - <c>WM_NCMOUSEMOVE</c> over the close button and <c>WM_NCMOUSELEAVE</c>. Then <c>WM_MOUSEMOVE</c> at (100, 100), which
+    ///   tracks the client area's leave, <c>WM_NCMOUSEMOVE</c> over the close button, and <c>WM_NCMOUSELEAVE</c>.
+    ///
+    /// Expected:
+    /// - The window control's way: a move, a leave, and a move; no leave while the client area's leave is tracked. The others:
+    ///   the move at (100, 100).
+    /// </remarks>
+    [Fact]
+    public void NcMouseLeave_IsTheTreesLeaveOnlyWhileTheClientAreasIsNotTracked() =>
+        ui.Invoke(() =>
+        {
+            using var window = new Win32Window("leave", Width, Height, TitleBarKind.Custom);
+            window.WindowControlHitTest = Bar;
+            var controls = new List<string>();
+            var others = new List<string>();
+            window.WindowControlInputReceived = (in PointerInput input) => controls.Add($"{input.Kind}");
+            window.PointerInputReceived = (in PointerInput input) => others.Add($"{input.Kind} {input.X},{input.Y}");
+            window.Show();
+            HWND hwnd = window.Hwnd;
+            nint close = ScreenLParam(hwnd, 260, 20);
+
+            _ = SendMessageW(hwnd, WM.WM_NCMOUSEMOVE, HTCLOSE, close);
+            _ = SendMessageW(hwnd, WM.WM_NCMOUSELEAVE, 0, 0);
+            _ = SendMessageW(hwnd, WM.WM_MOUSEMOVE, 0, (100 << 16) | 100);
+            _ = SendMessageW(hwnd, WM.WM_NCMOUSEMOVE, HTCLOSE, close);
+            _ = SendMessageW(hwnd, WM.WM_NCMOUSELEAVE, 0, 0);
+
+            Assert.Equal(["Move", "Leave", "Move"], controls);
+            Assert.Equal(["Move 100,100"], others);
+        });
+
+    /// <summary>
+    /// The frame's other mouse messages over a button are the tree's input (design §6.0.2, "クライアント領域でない所の入力"): a right
+    /// and a middle press, a double click as a press, and a release that comes with no capture.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A shown window with the title bar the tree draws.
+    ///
+    /// Steps:
+    /// - Over the maximize button at (210, 20), each followed by its client area's release at the same point: <c>WM_NCRBUTTONDOWN</c>,
+    ///   <c>WM_NCMBUTTONDOWN</c>, <c>WM_NCLBUTTONDBLCLK</c>. Then <c>WM_NCLBUTTONUP</c> there with no press before it.
+    ///
+    /// Expected:
+    /// - The window control's way: a right press and release, a middle press and release, a left press and release, and a left
+    ///   release; each frame's message returns 0. The others: none.
+    /// </remarks>
+    [Fact]
+    public void OtherButtonsDoubleClickAndUncapturedRelease_OverAButton_AreTheTreesInput() =>
+        ui.Invoke(() =>
+        {
+            using var window = new Win32Window("buttons", Width, Height, TitleBarKind.Custom);
+            window.WindowControlHitTest = Bar;
+            var controls = new List<string>();
+            var others = new List<string>();
+            window.WindowControlInputReceived = (in PointerInput input) => controls.Add($"{input.Kind} {input.Button}");
+            window.PointerInputReceived = (in PointerInput input) => others.Add($"{input.Kind}");
+            window.Show();
+            HWND hwnd = window.Hwnd;
+            nint maximize = ScreenLParam(hwnd, 210, 20);
+            const nint client = (20 << 16) | 210;
+
+            nint right = SendMessageW(hwnd, WM.WM_NCRBUTTONDOWN, HTMAXBUTTON, maximize);
+            _ = SendMessageW(hwnd, WM.WM_RBUTTONUP, 0, client);
+            nint middle = SendMessageW(hwnd, WM.WM_NCMBUTTONDOWN, HTMAXBUTTON, maximize);
+            _ = SendMessageW(hwnd, WM.WM_MBUTTONUP, 0, client);
+            nint doubleClick = SendMessageW(hwnd, WM.WM_NCLBUTTONDBLCLK, HTMAXBUTTON, maximize);
+            _ = SendMessageW(hwnd, WM.WM_LBUTTONUP, 0, client);
+            nint release = SendMessageW(hwnd, WM.WM_NCLBUTTONUP, HTMAXBUTTON, maximize);
+
+            Assert.Equal(["Down Right", "Up Right", "Down Middle", "Up Middle", "Down Left", "Up Left", "Up Left"], controls);
+            Assert.Equal((0, 0, 0, 0), (right, middle, doubleClick, release));
+            Assert.Empty(others);
+        });
+
+    /// <summary>
+    /// The release of one button over a title bar's button while another mouse button is held keeps the press the window
+    /// control's, as the client area's release does (PR #1077's review, O3): the press ends when no button is left held.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A shown window with the title bar the tree draws; the thread's keyboard state set with the left button held.
+    ///
+    /// Steps:
+    /// - <c>WM_NCRBUTTONDOWN</c> and <c>WM_NCRBUTTONUP</c> over the close button at (260, 20); then <c>WM_MOUSEMOVE</c> at
+    ///   (100, 100). The keyboard state is put back after.
+    ///
+    /// Expected:
+    /// - The window control's way: the right press, the right release, and the move at (100, 100). The others: none.
+    /// </remarks>
+    [Fact]
+    public void ReleaseOverAButton_WithAnotherButtonHeld_KeepsThePressTheWindowControls() =>
+        ui.Invoke(() =>
+        {
+            using var window = new Win32Window("held", Width, Height, TitleBarKind.Custom);
+            window.WindowControlHitTest = Bar;
+            var controls = new List<string>();
+            var others = new List<string>();
+            window.WindowControlInputReceived = (in PointerInput input) => controls.Add($"{input.Kind} {input.Button} {input.X},{input.Y}");
+            window.PointerInputReceived = (in PointerInput input) => others.Add($"{input.Kind}");
+            window.Show();
+            HWND hwnd = window.Hwnd;
+            nint close = ScreenLParam(hwnd, 260, 20);
+            byte* saved = stackalloc byte[256];
+            byte* held = stackalloc byte[256];
+            _ = GetKeyboardState(saved);
+            new Span<byte>(saved, 256).CopyTo(new Span<byte>(held, 256));
+            held[VK.VK_LBUTTON] = 0x80;
+            _ = SetKeyboardState(held);
+            try
+            {
+                _ = SendMessageW(hwnd, WM.WM_NCRBUTTONDOWN, HTCLOSE, close);
+                _ = SendMessageW(hwnd, WM.WM_NCRBUTTONUP, HTCLOSE, close);
+                _ = SendMessageW(hwnd, WM.WM_MOUSEMOVE, MK.MK_LBUTTON, (100 << 16) | 100);
+            }
+            finally
+            {
+                _ = SetKeyboardState(saved);
+            }
+
+            Assert.Equal(["Down Right 260,20", "Up Right 260,20", "Move None 100,100"], controls);
+            Assert.Empty(others);
+        });
+
     // The bar of the tests: Drag across the top 30 rows, with the three buttons at its right end.
     private static WindowControlArea? Bar(int x, int y) =>
         y >= BarHeight ? null
@@ -281,6 +564,11 @@ public sealed unsafe class Win32WindowTitleBarTests(UiThreadFixture ui)
     private static int Thickness(uint dpi) => GetSystemMetricsForDpi(SM.SM_CXSIZEFRAME, dpi) + GetSystemMetricsForDpi(SM.SM_CXPADDEDBORDER, dpi);
 
     private static nint HitTest(HWND hwnd, int x, int y) => SendMessageW(hwnd, WM.WM_NCHITTEST, 0, ScreenLParam(hwnd, x, y));
+
+    // A WM_NCPOINTER* message: the pointer id in the low word of wParam and the hit test's answer in the high word, the point in
+    // screen coordinates.
+    private static nint NcPointer(HWND hwnd, uint message, uint pointerId, nuint hit, int x, int y) =>
+        SendMessageW(hwnd, message, (hit << 16) | pointerId, ScreenLParam(hwnd, x, y));
 
     // A client point as a message's screen point (the low word x, the high word y).
     private static nint ScreenLParam(HWND hwnd, int x, int y)
