@@ -523,12 +523,12 @@ public sealed partial class VirtualListTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - The trees of ten of the tests above, each row 20 high with a node of the accessibility tree, row 503 a column of a part 20 high and a part 10 high shown on a signal, not shown at first. The
-    ///   accessibility tree is made.
+    /// - The trees of ten of the tests above, each row 20 high with a node of the accessibility tree; row 503 a column of a part 20
+    ///   high and a part 10 high shown on a signal, not shown at first. The accessibility tree is made.
     ///
     /// Steps:
-    /// - Scroll to 10,070 (child 5 starts 30 down and pushes row 501 up to 10). Show row 503's second part (row 503 is 30 high; child 5 now starts 40 down);
-    ///   read row 501's box in the accessibility tree and in the frames.
+    /// - Scroll to 10,070 (child 5 starts 30 down and pushes row 501 up to 10). Show row 503's second part (row 503 is 30 high;
+    ///   child 5 now starts 40 down); read row 501's box in the accessibility tree and in the frames.
     ///
     /// Expected:
     /// - Both at 20 down: row 501 is no longer pushed, and the accessibility tree follows the frames.
