@@ -81,33 +81,38 @@ public sealed class DialTests
     }
 
     /// <summary>
-    /// Without Wrap, a press across the seam from the value, more than half of an arc of 180 degrees or more away, does not move it.
+    /// Without Wrap, a press more than half of an arc of 180 degrees or more away from the value does not move it, also where the
+    /// angle nearest the value's lies in the arc (Qt Quick's isLargeChange); with Wrap, it moves.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A dial at 0 (-140 degrees) with the step 1.
+    /// - A dial at 0 (-140 degrees) with the step 1; one with Wrap.
     ///
     /// Steps:
-    /// - Press at (99, 50) (90 degrees, 0.82 of the arc away), read the value; release.
+    /// - Press at (70, 15) (about 30 degrees, 0.61 of the arc away; -330 degrees is farther from -140), read the value; release.
     ///
     /// Expected:
-    /// - 0, and no end of a change.
+    /// - 0 and no end of a change; with Wrap, 61 and one end.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
     public async Task Circular_PressAcrossTheSeam_DoesNotJump()
     {
-        var value = Signal.Create(0.0);
-        await using Scene scene = await Scene.StartAsync(value, new DialOptions { Step = 1 });
+        List<(double, int)> seen = [];
+        foreach (bool wrap in new[] { false, true })
+        {
+            var value = Signal.Create(0.0);
+            await using Scene scene = await Scene.StartAsync(value, new DialOptions { Step = 1, Wrap = wrap });
 
-        scene.App.Pointer.Move(99, 50);
-        scene.App.Pointer.Down();
-        double pressed = value.Peek();
-        scene.App.Pointer.Up();
-        _ = scene.App.PumpAndSettle();
+            scene.App.Pointer.Move(70, 15);
+            scene.App.Pointer.Down();
+            double pressed = value.Peek();
+            scene.App.Pointer.Up();
+            _ = scene.App.PumpAndSettle();
+            seen.Add((pressed, scene.Ends));
+        }
 
-        Assert.Equal(0.0, pressed);
-        Assert.Equal(0, scene.Ends);
+        Assert.Equal([(0.0, 0), (61.0, 1)], seen);
     }
 
     /// <summary>
