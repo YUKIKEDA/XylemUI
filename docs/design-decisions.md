@@ -1253,7 +1253,7 @@ Rejected:
   - 表の横のスクロールを、縦の `VirtualFor` の箱を横の箱で包んで作る（固定の区画ごとに縦の箱が分かれ、縦の位置を合わせ続けることになる。Avalonia の TableView と WinUI の DataGrid は 1 つの面で縦と横を持つ。費用は `docs/benchmarks/b4-design.md`。1 巡目の 15）
   - 列の幅のドラッグで、いつも表の幅を保って隣の列と分け合う（ファイルの一覧や表計算のような表に合わない。zed は両方を持つ。1 巡目の 16）
   - 読むだけの表でセルにフォーカスを置く（セルの間を矢印で動くのは APG の Grid のパターンで、行 DG1 の編集できる表と一緒に入れる。1 巡目の 17）
-  - FlipView を行 B3 の Stack の上に作り、切り替えの動きを持たせる（Avalonia 12.1.4 の Carousel の形）（指に付いて動く途中の 2 ページを同時に見せられない。1 巡目の 18）
+  - FlipView を行 B3 の Stack の上に作り、切り替えの動きを持たせる（Avalonia 12.1.4 の Carousel の既定に近い形。Carousel は `IsSwipeEnabled` が false の既定では `PageTransition` で移り、`Carousel.cs` 17〜24 行目、スワイプを有効にすると `VirtualizingCarouselPanel` が指に付いて動かす）（指に付いて動く途中の 2 ページを同時に見せられない。1 巡目の 18）
   - Miller columns を、列ごとに独立した ListBox にしてアプリがつなぐ（列の間のつながりが支援技術に読めない。1 巡目の 19）
   - 表を先に入れ、行と列の番号と数は行 AX4 で後から足す（a11y の役を持つが位置を持たない半端な部品になる、`scope.mdc`。1 巡目の 20）
   - 実装の部品の PR をまとめて 9 つにするか、部品の PR にテーマの見た目も入れる（前者は表と行 AX4 を待つ間ツリーも出せず、後者は Fluent の値の写し方と golden が 10 の PR に分かれる。2 巡目の 1）
