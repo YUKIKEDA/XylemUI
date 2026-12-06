@@ -34,7 +34,9 @@ public interface ILauncher
     /// <returns>
     /// A task that completes on the UI thread with whether the OS took the path. A path that is not fully qualified (a relative
     /// path, <c>C:foo</c>, the empty string, a URI's text) is not given to the OS and gives <see langword="false"/>, as does a path
-    /// the OS refused, such as one that does not exist; neither throws. Whether the path exists is not checked first.
+    /// the OS refused, such as one that does not exist; neither throws. Whether the path exists is not checked first. For a type no
+    /// app handles, Windows shows its window to choose an app and the task gives <see langword="true"/>, which does not say that an
+    /// app was chosen (design §6.0, "関連付けの無いファイル").
     /// </returns>
     /// <remarks>
     /// The launcher does not refuse a program: the path of an <c>.exe</c> runs it, and the OS asks first only for a file from the
