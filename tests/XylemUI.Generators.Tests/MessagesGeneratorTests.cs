@@ -56,8 +56,8 @@ public sealed partial class MessagesGeneratorTests
     ///   Demo.AppStrings.Ja.g.cs, and XylemUI.MessageBundles.g.cs, which names the locale ja for the apps (the project is a library;
     ///   its content is checked by <see cref="Library_NamesItsLocalesForTheApps"/>). The base is <c>public abstract partial class AppStrings</c> with the GeneratedCode attribute, a
     ///   protected constructor of the tables, the virtual property <c>Title</c> of the template's text, and the two virtual forms of
-    ///   <c>Greeting</c>, the writer's first; the class of en is sealed with no body; the class of ja is sealed and overrides both
-    ///   messages.
+    ///   <c>Greeting</c>, the writer's first; the classes of en and ja are public and not sealed, with a protected constructor of the
+    ///   tables (also internal for en, the template, which the base makes); the class of ja overrides both messages.
     /// </remarks>
     [Fact]
     public void Dictionary_OfATemplateAndATranslation_WritesABaseAndAClassForEachLocale()
@@ -81,13 +81,15 @@ public sealed partial class MessagesGeneratorTests
         Assert.Contains("public virtual string Title => \"Settings\";", source, StringComparison.Ordinal);
         Assert.Contains("public virtual string Greeting(string name)", source, StringComparison.Ordinal);
         Assert.Contains("public virtual void Greeting(ref global::XylemUI.NodeTextWriter writer, string name)", source, StringComparison.Ordinal);
-        Assert.Contains(
-            "internal sealed class AppStringsEn(global::XylemUI.LocaleData tables) : AppStrings(tables);",
-            result.Sources["Demo.AppStrings.En.g.cs"],
-            StringComparison.Ordinal
+        Assert.Equal(
+            "public class AppStringsEn : AppStrings; protected internal AppStringsEn(global::XylemUI.LocaleData tables) : base(tables)",
+            Shape(result.Sources["Demo.AppStrings.En.g.cs"], "AppStringsEn")
         );
         string ja = result.Sources["Demo.AppStrings.Ja.g.cs"];
-        Assert.Contains("internal sealed class AppStringsJa(global::XylemUI.LocaleData tables) : AppStrings(tables)", ja, StringComparison.Ordinal);
+        Assert.Equal(
+            "public class AppStringsJa : AppStrings; protected AppStringsJa(global::XylemUI.LocaleData tables) : base(tables)",
+            Shape(ja, "AppStringsJa")
+        );
         Assert.Contains("public override string Title => \"設定\";", ja, StringComparison.Ordinal);
         Assert.Contains("public override string Greeting(string name)", ja, StringComparison.Ordinal);
         Assert.Contains("public override void Greeting(ref global::XylemUI.NodeTextWriter writer, string name)", ja, StringComparison.Ordinal);
@@ -639,8 +641,8 @@ public sealed partial class MessagesGeneratorTests
 
     /// <summary>
     /// XYLEM017: a key whose member name is not an identifier, is a member the class has (Use, SupportedLocales, UntranslatedFor,
-    /// Tables, those of object) or may have (Use24HourFormat, which a dictionary with a skeleton of j has), or the class's own name, or
-    /// is the name of another key's member.
+    /// Tables, Override, those of object) or may have (Use24HourFormat, which a dictionary with a skeleton of j has), or the class's
+    /// own name, or is the name of another key's member.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -661,6 +663,7 @@ public sealed partial class MessagesGeneratorTests
     [InlineData("\"supportedLocales\": \"x\"", "makes the member name 'SupportedLocales', which the dictionary's class has already")]
     [InlineData("\"untranslatedFor\": \"x\"", "makes the member name 'UntranslatedFor', which the dictionary's class has already")]
     [InlineData("\"tables\": \"x\"", "makes the member name 'Tables', which the dictionary's class has already")]
+    [InlineData("\"override\": \"x\"", "makes the member name 'Override', which the dictionary's class has already")]
     [InlineData("\"use24HourFormat\": \"x\"", "makes the member name 'Use24HourFormat', which the dictionary's class has already")]
     [InlineData("\"toString\": \"x\"", "makes the member name 'ToString', which the dictionary's class has already")]
     [InlineData("\"appStrings\": \"x\"", "makes the member name 'AppStrings', which the dictionary's class has already")]
@@ -1300,8 +1303,12 @@ public sealed partial class MessagesGeneratorTests
     ///
     /// Expected:
     /// - No diagnostic. For jm and yMd+jm: the base's constructor takes the tables and use24HourFormat, it has the protected property
-    ///   Use24HourFormat, Use() reads Localization.Use24HourFormat, and the classes of en, ja, zh, and zh-TW take both and pass both to
-    ///   their base, zh-TW's to zh's. For yMd and Hm: none of these, and the classes take the tables alone and pass them on.
+    ///   Use24HourFormat, Use() reads Localization.Use24HourFormat, its Override (design §4.11, "差し替え") holds a function of the
+    ///   tables and the setting, and the classes of en, ja, zh, and zh-TW take both and pass both to their base, zh-TW's to zh's. For
+    ///   yMd and Hm: none of these, Override holds a function of the tables, and the classes take the tables alone and pass them on.
+    ///   Use() reads Override in both. No ConditionalWeakTable holds another as its value: the values are the dictionary's classes,
+    ///   whose constructors are internal (bySettingOf for jm and yMd+jm alone). The template's class has a protected internal
+    ///   constructor, the others protected ones.
     /// </remarks>
     /// <param name="format">The DateTime's format.</param>
     /// <param name="hours">Whether the format has a j.</param>
@@ -1336,34 +1343,20 @@ public sealed partial class MessagesGeneratorTests
         Assert.Equal(hours, source.Contains("protected bool Use24HourFormat { get; }", StringComparison.Ordinal));
         Assert.Equal(hours, source.Contains("global::XylemUI.Localization.Use24HourFormat.Use()", StringComparison.Ordinal));
         Assert.Equal(!hours, source.Contains("protected AppStrings(global::XylemUI.LocaleData tables)", StringComparison.Ordinal));
-        Assert.Equal(
-            hours,
-            ja.Contains("(global::XylemUI.LocaleData tables, bool use24HourFormat) : AppStrings(tables, use24HourFormat)", StringComparison.Ordinal)
-        );
-        Assert.Equal(
-            hours,
-            en.Contains("(global::XylemUI.LocaleData tables, bool use24HourFormat) : AppStrings(tables, use24HourFormat)", StringComparison.Ordinal)
-        );
-        Assert.Equal(!hours, ja.Contains("(global::XylemUI.LocaleData tables) : AppStrings(tables)", StringComparison.Ordinal));
-        Assert.Equal(
-            hours
-                ? "(global::XylemUI.LocaleData tables, bool use24HourFormat) : AppStrings(tables, use24HourFormat)"
-                : "(global::XylemUI.LocaleData tables) : AppStrings(tables)",
-            Header(zh, "AppStringsZh")
-        );
-        Assert.Equal(
-            hours
-                ? "(global::XylemUI.LocaleData tables, bool use24HourFormat) : AppStringsZh(tables, use24HourFormat)"
-                : "(global::XylemUI.LocaleData tables) : AppStringsZh(tables)",
-            Header(zhTW, "AppStringsZhTW")
-        );
-
-        // The primary constructor and the base of a locale's class.
-        static string Header(string source, string name)
-        {
-            string line = source.Split('\n').Single(l => l.Contains("class " + name + "(", StringComparison.Ordinal));
-            return line[line.IndexOf('(', StringComparison.Ordinal)..].TrimEnd();
-        }
+        string function = "global::System.Func<global::XylemUI.LocaleData, " + (hours ? "bool, " : string.Empty) + "AppStrings?>";
+        Assert.Contains("public static global::XylemUI.Context<" + function + "> Override { get; } = new();", source, StringComparison.Ordinal);
+        Assert.Contains("_ = Override.TryUse(out " + function + "? function);", source, StringComparison.Ordinal);
+        Assert.DoesNotContain(", global::System.Runtime.CompilerServices.ConditionalWeakTable<", source, StringComparison.Ordinal);
+        Assert.Contains("internal overrideOf()", source, StringComparison.Ordinal);
+        Assert.Contains("internal madeObject()", source, StringComparison.Ordinal);
+        Assert.Equal(hours, source.Contains("internal bySettingOf()", StringComparison.Ordinal));
+        string constructor = hours
+            ? "(global::XylemUI.LocaleData tables, bool use24HourFormat) : base(tables, use24HourFormat)"
+            : "(global::XylemUI.LocaleData tables) : base(tables)";
+        Assert.Equal("public class AppStringsJa : AppStrings; protected AppStringsJa" + constructor, Shape(ja, "AppStringsJa"));
+        Assert.Equal("public class AppStringsEn : AppStrings; protected internal AppStringsEn" + constructor, Shape(en, "AppStringsEn"));
+        Assert.Equal("public class AppStringsZh : AppStrings; protected AppStringsZh" + constructor, Shape(zh, "AppStringsZh"));
+        Assert.Equal("public class AppStringsZhTW : AppStringsZh; protected AppStringsZhTW" + constructor, Shape(zhTW, "AppStringsZhTW"));
     }
 
     /// <summary>
@@ -1395,10 +1388,9 @@ public sealed partial class MessagesGeneratorTests
         Assert.Contains("protected AppStrings(global::XylemUI.LocaleData tables)", source, StringComparison.Ordinal);
         Assert.DoesNotContain("Use24HourFormat", source, StringComparison.Ordinal);
         Assert.DoesNotContain("format0", source, StringComparison.Ordinal);
-        Assert.Contains(
-            "(global::XylemUI.LocaleData tables) : AppStrings(tables)",
-            result.Sources["Demo.AppStrings.Ja.g.cs"],
-            StringComparison.Ordinal
+        Assert.Equal(
+            "public class AppStringsJa : AppStrings; protected AppStringsJa(global::XylemUI.LocaleData tables) : base(tables)",
+            Shape(result.Sources["Demo.AppStrings.Ja.g.cs"], "AppStringsJa")
         );
     }
 
@@ -1431,10 +1423,9 @@ public sealed partial class MessagesGeneratorTests
         Assert.Contains("protected AppStrings(global::XylemUI.LocaleData tables, bool use24HourFormat)", source, StringComparison.Ordinal);
         Assert.Contains("this.format0 = global::XylemUI.DateFormatter.FromSkeleton(tables, \"yMd\", false);", source, StringComparison.Ordinal);
         string ja = result.Sources["Demo.AppStrings.Ja.g.cs"];
-        Assert.Contains(
-            "(global::XylemUI.LocaleData tables, bool use24HourFormat) : AppStrings(tables, use24HourFormat)",
-            ja,
-            StringComparison.Ordinal
+        Assert.Equal(
+            "public class AppStringsJa : AppStrings; protected AppStringsJa(global::XylemUI.LocaleData tables, bool use24HourFormat) : base(tables, use24HourFormat)",
+            Shape(ja, "AppStringsJa")
         );
         Assert.Contains("own0 = global::XylemUI.DateFormatter.FromSkeleton(tables, \"jm\", use24HourFormat);", ja, StringComparison.Ordinal);
     }
@@ -1493,11 +1484,7 @@ public sealed partial class MessagesGeneratorTests
         Assert.DoesNotContain("format1", source, StringComparison.Ordinal);
         Assert.Equal(4, Count(source, "this.format0.Of(n)"));
         string ja = result.Sources["Demo.AppStrings.Ja.g.cs"];
-        Assert.Contains(
-            "private readonly global::XylemUI.NumberFormatter own0 = global::XylemUI.NumberFormatter.Currency(tables, \"JPY\");",
-            ja,
-            StringComparison.Ordinal
-        );
+        Assert.Contains("this.own0 = global::XylemUI.NumberFormatter.Currency(tables, \"JPY\");", ja, StringComparison.Ordinal);
         Assert.Equal(2, Count(ja, "this.format0.Of(n)"));
         Assert.Equal(2, Count(ja, "this.own0.Of(n)"));
         Assert.DoesNotContain("own1", ja, StringComparison.Ordinal);
@@ -2494,6 +2481,15 @@ public sealed partial class MessagesGeneratorTests
     }
 
     private static Result Run(string source, params (string Name, string Text)[] files) => Run(source, Project, "Demo", files);
+
+    // The declaration of a locale's class and its constructor, on one line: "public class X : P; protected X(...) : base(...)".
+    private static string Shape(string source, string name)
+    {
+        string[] lines = source.Split('\n');
+        string declaration = lines.Single(l => l.Contains("class " + name + " ", StringComparison.Ordinal)).Trim();
+        int constructor = Array.FindIndex(lines, l => l.Contains(" " + name + "(", StringComparison.Ordinal));
+        return declaration + "; " + lines[constructor].Trim() + " " + lines[constructor + 1].Trim();
+    }
 
     private static Result Run(string source, string? project, string? rootNamespace, params (string Name, string Text)[] files) =>
         Run("Demo.App", OutputKind.DynamicallyLinkedLibrary, source, project, rootNamespace, files, []);

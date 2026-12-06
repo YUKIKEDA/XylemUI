@@ -130,7 +130,7 @@ internal unsafe struct TsfTextStore
 
     private static int Fail(Exception exception)
     {
-        Win32MessageLoop.ReportCallbackException(exception);
+        ErrorReporting.Report(exception, ExceptionSource.Window);
         return EFail;
     }
 
@@ -569,7 +569,7 @@ internal unsafe struct TsfEditSink
         }
         catch (Exception exception)
         {
-            Win32MessageLoop.ReportCallbackException(exception);
+            ErrorReporting.Report(exception, ExceptionSource.Window);
             return unchecked((int)0x80004005);
         }
     }

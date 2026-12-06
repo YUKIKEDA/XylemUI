@@ -48,7 +48,7 @@ public sealed class RecordTextTests
         // Packed is red in the lowest byte: 0xFF563412.
         Assert.Equal(
             "ButtonStyle { Background = Paint { Color = Color { R = 18, G = 52, B = 86, A = 255, Packed = 4283839506 }, Gradient =  }, "
-                + "Border = , Foreground = , Radius = , Hovered = , Pressed = , Disabled =  }",
+                + "Border = , Foreground = , Radius = , Hovered = , Pressed = , Disabled = , Checked = , IconColor =  }",
             style.ToString()
         );
         Assert.Equal("FluentTextStyle { FontSize = 14, LineHeight = 20, Weight = FontWeight { Value = 400 } }", theme.Typography.Body1.ToString());

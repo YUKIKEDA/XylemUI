@@ -576,6 +576,45 @@ public sealed class HeadlessAppTests
     }
 
     /// <summary>
+    /// The scopes of an app that is still alive are not the leaks of an app started after it, also when the scope tracker was
+    /// turned off in between: the tracker keeps what it recorded (PR #1078's review, O3).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The scope tracker off.
+    ///
+    /// Steps:
+    /// - Start an app of a column of two boxes and leave it alive; turn the tracker off. Start a second app of a box, check it for
+    ///   leaks, and dispose it; dispose the first.
+    ///
+    /// Expected:
+    /// - The tracker records the first app's scopes; the second app's check passes.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task AssertNoLeakedScopes_AnEarlierAppStillAlive_IsNotALeak()
+    {
+        bool was = ScopeTracker.IsEnabled;
+        ScopeTracker.IsEnabled = false;
+        try
+        {
+            await using HeadlessApp earlier = await HeadlessApp.StartAsync(() => Column(Box(), Box()));
+            int tracked = 0;
+            ScopeTracker.ForEachActiveScope(_ => tracked++);
+            ScopeTracker.IsEnabled = false;
+
+            await using HeadlessApp app = await HeadlessApp.StartAsync(() => Box());
+            app.AssertNoLeakedScopes();
+
+            Assert.True(tracked > 0);
+        }
+        finally
+        {
+            ScopeTracker.IsEnabled = was;
+        }
+    }
+
+    /// <summary>
     /// An app starts only on the UI thread.
     /// </summary>
     /// <remarks>
@@ -661,8 +700,8 @@ public sealed class HeadlessAppTests
     }
 
     /// <summary>
-    /// A root function that throws fails the start, and the app it leaves disposes the rasterizer its renderer made, before the
-    /// renderer, as a disposal does.
+    /// A root wrapper that throws fails the start (a root function that throws shows the error node instead, design §2.2.2), and
+    /// the app it leaves disposes the rasterizer its renderer made, before the renderer, as a disposal does.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -670,20 +709,20 @@ public sealed class HeadlessAppTests
     ///   into one list.
     ///
     /// Steps:
-    /// - Start an app with the renderer and a root function that throws <see cref="InvalidOperationException"/>.
+    /// - Start an app with the renderer and a root wrapper that throws <see cref="InvalidOperationException"/>.
     ///
     /// Expected:
     /// - The start throws that exception; the renderer made one rasterizer; the list is the rasterizer, then the renderer.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
-    public async Task StartAsync_ARootFunctionThatThrows_DisposesTheRasterizerTheRendererMade()
+    public async Task StartAsync_ARootWrapperThatThrows_DisposesTheRasterizerTheRendererMade()
     {
         var renderer = new RecordingRenderer();
-        var thrown = new InvalidOperationException("The root function of the test throws.");
+        var thrown = new InvalidOperationException("The root wrapper of the test throws.");
 
         Exception caught = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            HeadlessApp.StartAsync(() => throw thrown, new HeadlessOptions { Renderer = () => renderer })
+            HeadlessApp.StartAsync(() => Box(), new HeadlessOptions { Renderer = () => renderer, RootWrapper = _ => throw thrown })
         );
 
         Assert.Same(thrown, caught);

@@ -164,7 +164,12 @@ internal static class MenuCost
                         _ => NamedPanel,
                     };
                     _anchor = Box().Width(100).Height(30);
-                    _tree.AppendChild(root, Column(_anchor.Menu(_open, panel), TodoApp.Todo(model)).Node);
+
+                    // The window's locale, as a window gives it at its root: the primitives' strings that the menus read come from it.
+                    _tree.AppendChild(
+                        root,
+                        Localization.Provide(Signal.Create(CldrLocales.En), () => Column(_anchor.Menu(_open, panel), TodoApp.Todo(model))).Node
+                    );
                 });
             }
             finally
@@ -342,9 +347,10 @@ internal static class MenuCost
         private static Element WrittenPanel()
         {
             var items = new Element[Actions.Length];
+            PrimitiveStrings strings = PrimitiveStrings.Use().Get();
             for (int i = 0; i < items.Length; i++)
             {
-                string keys = Keymap.Default.Rows.Last(row => row.Action?.GetType() == Actions[i].Action.GetType()).ToDisplayString();
+                string keys = Keymap.Default.Rows.Last(row => row.Action?.GetType() == Actions[i].Action.GetType()).ToDisplayString(strings);
                 items[i] = Look(MenuItem(Content(Actions[i].Label, () => keys), static () => { }));
             }
 
@@ -355,10 +361,13 @@ internal static class MenuCost
         private static Element NamedPanel()
         {
             var items = new Element[Actions.Length];
+            IReadOnlySignal<PrimitiveStrings> strings = PrimitiveStrings.Use();
             for (int i = 0; i < items.Length; i++)
             {
                 string label = Actions[i].Label;
-                items[i] = Look(MenuItem(Actions[i].Action, keys => Content(label, () => keys.Get()?.ToDisplayString() ?? string.Empty)));
+                items[i] = Look(
+                    MenuItem(Actions[i].Action, keys => Content(label, () => keys.Get()?.ToDisplayString(strings.Get()) ?? string.Empty))
+                );
             }
 
             return Shell(items);

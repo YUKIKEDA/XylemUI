@@ -972,14 +972,14 @@ public sealed class ActionAvailabilityTests
         _ = app.Keymap.Bind("ctrl-4", new AvailabilityGrow { By = 1 });
         _ = app.Keymap.Bind("ctrl-5", new AvailabilityGrow { By = 1, Unit = "em" });
 
-        Assert.Equal("Ctrl+1", box.KeyBindingFor(new AvailabilityZoom { Level = 1 })?.ToDisplayString());
-        Assert.Equal("Ctrl+2", box.KeyBindingFor(new AvailabilityZoom { Level = 2 })?.ToDisplayString());
+        Assert.Equal("ctrl-1", box.KeyBindingFor(new AvailabilityZoom { Level = 1 })?.ToString());
+        Assert.Equal("ctrl-2", box.KeyBindingFor(new AvailabilityZoom { Level = 2 })?.ToString());
         Assert.Null(box.KeyBindingFor(new AvailabilityZoom { Level = 3 }));
-        Assert.Equal("Ctrl+5", box.KeyBindingFor(new AvailabilityGrow { By = 1, Unit = "em" })?.ToDisplayString());
-        Assert.Equal("Ctrl+4", box.KeyBindingFor(new AvailabilityGrow { By = 1 })?.ToDisplayString());
+        Assert.Equal("ctrl-5", box.KeyBindingFor(new AvailabilityGrow { By = 1, Unit = "em" })?.ToString());
+        Assert.Equal("ctrl-4", box.KeyBindingFor(new AvailabilityGrow { By = 1 })?.ToString());
         Assert.Null(box.KeyBindingFor(new AvailabilityGrow { By = 2 }));
-        Assert.Equal("Ctrl+3", box.KeyBindingFor(new Pick(9))?.ToDisplayString());
-        Assert.Equal("Ctrl+2", box.KeyBindingFor<AvailabilityZoom>()?.ToDisplayString());
+        Assert.Equal("ctrl-3", box.KeyBindingFor(new Pick(9))?.ToString());
+        Assert.Equal("ctrl-2", box.KeyBindingFor<AvailabilityZoom>()?.ToString());
         _ = app.PumpAndSettle();
     }
 
@@ -1036,7 +1036,7 @@ public sealed class ActionAvailabilityTests
         Assert.True(focused.CanDispatch(new Circle(), gone));
         Assert.True(focused.Dispatch(new Circle(), gone));
         Assert.False(focused.CanDispatch(new Square(), side));
-        Assert.Equal("Ctrl+P", focused.KeyBindingFor(pick, side)?.ToDisplayString());
+        Assert.Equal("ctrl-p", focused.KeyBindingFor(pick, side)?.ToString());
         Assert.True(focused.CanDispatch(pick, side));
         Assert.True(focused.Dispatch(pick, side));
         Assert.Equal([-2, 1], picked);

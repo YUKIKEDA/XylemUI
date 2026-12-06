@@ -380,7 +380,7 @@ internal sealed unsafe class Win32FrameScheduler : IFrameScheduler, IDisposable
             }
             catch (Exception exception)
             {
-                Win32MessageLoop.ReportCallbackException(exception);
+                ErrorReporting.Report(exception, ExceptionSource.Window);
             }
             finally
             {

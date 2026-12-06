@@ -542,7 +542,7 @@ public sealed class ReactiveSchedulerTests(UiThreadFixture ui)
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A handler that records what it receives. A computed value of signal A; an effect reads the computed value and signal B.
+    /// - The reports the test takes (HeadlessSession.TakeExceptions). A computed value of signal A; an effect reads the computed value and signal B.
     ///
     /// Steps:
     /// - Dispose the computed value; set A; then set B.
@@ -559,8 +559,6 @@ public sealed class ReactiveSchedulerTests(UiThreadFixture ui)
             Signal<int> b = Signal.Create(0);
             Computed<int> computed = Computed.Create(() => a.Get() + 1);
             var reported = new List<Exception>();
-            Action<Exception> previous = ReactiveRuntime.UnhandledExceptionHandler;
-            ReactiveRuntime.UnhandledExceptionHandler = reported.Add;
             int runs = 0;
             try
             {
@@ -578,11 +576,12 @@ public sealed class ReactiveSchedulerTests(UiThreadFixture ui)
 
                 Assert.Equal(1, runsAfterA);
                 Assert.Equal(2, runs);
+                reported.AddRange(HeadlessSession.TakeExceptions().Select(report => report.Exception));
                 Assert.IsType<ObjectDisposedException>(Assert.Single(reported));
             }
             finally
             {
-                ReactiveRuntime.UnhandledExceptionHandler = previous;
+                reported.AddRange(HeadlessSession.TakeExceptions().Select(report => report.Exception));
             }
         });
 

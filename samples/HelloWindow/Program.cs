@@ -30,7 +30,7 @@ bool auto = args.Contains("--auto");
 UiThread.Initialize();
 
 int reported = 0;
-Win32MessageLoop.CallbackExceptionHandler = _ => reported++;
+ErrorReporting.Handler = _ => reported++;
 
 // 800 x 600 logical pixels: 1,000 x 750 on the screen at 125 %.
 using var window = new Win32Window("XylemUI HelloWindow", 800, 600);

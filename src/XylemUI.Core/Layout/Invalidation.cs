@@ -48,10 +48,11 @@ internal static class Invalidation
         }
 
         // A change the layout reads may make the node measure differently: its next failure is reported again, even while it is
-        // still dirty from one. A change of color or the like does not (design §2.4.1).
+        // still dirty from one, and so are the node's other sources (design §2.4.1, §2.2.2). A change of color or the like does not.
         if ((flags & DirtyFlags.Layout) != 0)
         {
             tree.Nodes.GetRef(node).Layout.ReportedFailure = null;
+            ErrorReporting.Forget(tree, node);
         }
 
         if (kind is ChangeKind.TextContent or ChangeKind.Font && TryMarkContentChange(tree, node, flags))
@@ -190,6 +191,7 @@ internal static class Invalidation
         }
 
         node.Layout.ReportedFailure = null;
+        ErrorReporting.Forget(tree, origin);
         node.Dirty.SelfDirty |= DirtyFlags.Layout;
         MarkPath(tree, origin, flags);
     }

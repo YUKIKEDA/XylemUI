@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    The import tool of the primitives' translations (design §4.11, "取り込みの道具"). It runs on the build machine, never in an app:
+    it reads the ARB files of Flutter that flutter-l10n.lock pins and writes src/XylemUI.Primitives.Translations/l10n/*.arb and
+    src/XylemUI.Primitives.Translations/LICENSE-Flutter.txt. A plural takes the categories of its locale from the message
+    generator's CLDR tables, compiled from its source.
+  -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <RootNamespace>XylemUI.Tools.FlutterArbImport</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\src\XylemUI.Generators\LocaleTag.cs" Link="Generators\LocaleTag.cs" />
+    <Compile Include="..\..\src\XylemUI.Generators\LocaleSubtags.g.cs" Link="Generators\LocaleSubtags.g.cs" />
+    <Compile Include="..\..\src\XylemUI.Generators\CldrLocaleMap.cs" Link="Generators\CldrLocaleMap.cs" />
+    <Compile Include="..\..\src\XylemUI.Generators\CldrLocaleTable.g.cs" Link="Generators\CldrLocaleTable.g.cs" />
+  </ItemGroup>
+</Project>

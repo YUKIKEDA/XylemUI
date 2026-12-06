@@ -1,7 +1,5 @@
-using System.Collections.Concurrent;
 using System.Globalization;
 using System.Numerics;
-using System.Runtime.ExceptionServices;
 using System.Text;
 using XylemUI.Text;
 
@@ -19,8 +17,8 @@ namespace XylemUI.Testing;
 /// </remarks>
 public sealed class HeadlessApp : IAsyncDisposable
 {
-    // Exceptions of work on the UI thread that no test awaited (HeadlessSession's loop); the next app that pumps rethrows them.
-    private static readonly ConcurrentQueue<Exception> Unobserved = new();
+    // What the apps give for the keys' characters, made once so that each app sets the same function.
+    private static readonly Func<Key, Rune> UsKeys = HeadlessKeyCharacters.Of;
 
     private readonly HeadlessOptions _options;
     private readonly TestFontProvider _fonts = new();
@@ -38,17 +36,16 @@ public sealed class HeadlessApp : IAsyncDisposable
     private readonly WindowCore _core;
     private readonly HeadlessWindow _window;
     private readonly bool _trackerWasEnabled;
+
+    // The source of the keys' characters the app replaced (design §7, "名前の無いキー"); Free puts it back.
+    private readonly Func<Key, Rune>? _keysBefore;
     private readonly HashSet<int> _scopesBefore = [];
 
-    // Keeps what the work on the UI queue throws in _errors; made once, so that a pump in a Zero-Alloc test allocates nothing.
-    private readonly Action<Exception> _report;
     private bool _disposed;
-    private List<Exception>? _errors;
 
     private HeadlessApp(Func<Element> root, HeadlessOptions options)
     {
         _options = options;
-        _report = exception => (_errors ??= []).Add(exception);
         _dispatcher = HeadlessSession.Dispatcher;
         _text = new TextContext(_fonts);
         _settings = new HeadlessSettings(options);
@@ -99,17 +96,19 @@ public sealed class HeadlessApp : IAsyncDisposable
             throw;
         }
 
-        // Scopes made before the app are not its leaks (AssertNoLeakedScopes).
+        // Scopes made before the app are not its leaks (AssertNoLeakedScopes). The tracker keeps the scopes it recorded after it is
+        // turned off, such as those of an app that was never disposed, so they are read with the tracker on or off (PR #1078).
         _trackerWasEnabled = ScopeTracker.IsEnabled;
-        if (_trackerWasEnabled)
-        {
-            ScopeTracker.ForEachActiveScope(scope => _scopesBefore.Add(scope.Id));
-        }
+        ScopeTracker.ForEachActiveScope(scope => _scopesBefore.Add(scope.Id));
 
         ScopeTracker.IsEnabled = true;
 
-        // A root function that throws, or returns a node it may not, leaves the process as it found it: the tracker as it was, and
-        // nothing of the app held.
+        // The menus read the characters of the keys that have no name from the US layout while the app lives, as a host gives them
+        // from the OS's layout while its loop runs (XylemApp.Run).
+        _keysBefore = KeyCharacters.Use(UsKeys);
+
+        // A root wrapper or a first frame that throws leaves the process as it found it: the tracker as it was, and nothing of the
+        // app held. A root function that throws, or returns a node it may not, is reported and shows the error node instead.
         try
         {
             // The size is the options' logical size, given as it is: no rounding. The wrapper is the options' alone: the one an app's
@@ -794,11 +793,28 @@ public sealed class HeadlessApp : IAsyncDisposable
     }
 
     /// <summary>
-    /// Closes the window and frees what the app holds. A frame or a timer that is still due fails the test (design §12.2, "The
-    /// check at the end"): a timer left running moves another test's clock.
+    /// Returns the reports that <see cref="ErrorReporting"/> received and the test did not take yet, and forgets them, as
+    /// <see cref="HeadlessSession.TakeExceptions"/> does (design §12.5, "未処理の例外").
+    /// </summary>
+    /// <returns>The reports, oldest first.</returns>
+    /// <exception cref="ObjectDisposedException">The app is disposed: take them from <see cref="HeadlessSession"/> then.</exception>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    public IReadOnlyList<ErrorReport> TakeExceptions()
+    {
+        VerifyRunning();
+        return HeadlessSession.TakeExceptions();
+    }
+
+    /// <summary>
+    /// Closes the window and frees what the app holds. A report the test did not take (<see cref="TakeExceptions"/>), and a frame
+    /// or a timer that is still due, fail the test (design §12.2, "The check at the end"): a timer left running moves another
+    /// test's clock.
     /// </summary>
     /// <returns>A task that has completed.</returns>
+    /// <exception cref="AggregateException">Reports were left; what the app held is freed first.</exception>
     /// <exception cref="InvalidOperationException">A frame or a timer was left; what the app held is freed first.</exception>
+    [UiThreadOnly]
     public ValueTask DisposeAsync()
     {
         if (_disposed)
@@ -810,22 +826,8 @@ public sealed class HeadlessApp : IAsyncDisposable
         int timers = Time.PendingTimers;
         Free();
 
-        // Work on the UI thread that no test awaited threw since the last pump: the test it ran in sees it here, not the next one.
-        if (!Unobserved.IsEmpty)
-        {
-            var errors = new List<Exception>();
-            while (Unobserved.TryDequeue(out Exception? exception))
-            {
-                errors.Add(exception);
-            }
-
-            if (errors.Count == 1)
-            {
-                ExceptionDispatchInfo.Throw(errors[0]);
-            }
-
-            throw new AggregateException("Work on the UI queue threw.", errors);
-        }
+        // What the framework reported in the test, work on the UI thread that no test awaited included: the test sees it here.
+        HeadlessSession.ThrowUntaken();
 
         if (frame || timers > 0)
         {
@@ -841,37 +843,15 @@ public sealed class HeadlessApp : IAsyncDisposable
     }
 
     /// <summary>
-    /// Keeps an exception of work on the UI thread that no test awaited, for the app that pumps or is disposed next to rethrow.
-    /// </summary>
-    /// <param name="exception">The exception.</param>
-    internal static void ReportUnobserved(Exception exception) => Unobserved.Enqueue(exception);
-
-    /// <summary>
-    /// Runs the UI queue until it is empty, and rethrows what its work threw.
+    /// Runs the UI queue until it is empty. What its work throws goes to <see cref="ErrorReporting"/>, which keeps it for the test.
     /// </summary>
     /// <returns><see langword="true"/> when it ran something.</returns>
     internal bool DrainQueue()
     {
         bool ran = false;
-        while (_dispatcher.Drain(_report) > 0)
+        while (_dispatcher.Drain() > 0)
         {
             ran = true;
-        }
-
-        while (Unobserved.TryDequeue(out Exception? exception))
-        {
-            (_errors ??= []).Add(exception);
-        }
-
-        if (_errors is { } errors)
-        {
-            _errors = null;
-            if (errors.Count == 1)
-            {
-                ExceptionDispatchInfo.Throw(errors[0]);
-            }
-
-            throw new AggregateException("Work on the UI queue threw.", errors);
         }
 
         return ran;
@@ -966,11 +946,20 @@ public sealed class HeadlessApp : IAsyncDisposable
 
         // The core cancels the frame, disposes the root, then the window and the atlas; the atlas's rasterizer, and the renderer
         // behind the target and that made the rasterizer, go after.
-        _core.Dispose();
-        ScopeTracker.IsEnabled = _trackerWasEnabled;
-        (_rasterizer as IDisposable)?.Dispose();
-        _renderer?.Dispose();
-        _text.Dispose();
-        _fonts.Dispose();
+        // What the app set on the thread goes back, and what it made is disposed, even when a cleanup of the root throws, so that
+        // the next app on the thread reads neither this one's source of the keys' characters nor its scope tracker.
+        try
+        {
+            _core.Dispose();
+        }
+        finally
+        {
+            _ = KeyCharacters.Use(_keysBefore);
+            ScopeTracker.IsEnabled = _trackerWasEnabled;
+            (_rasterizer as IDisposable)?.Dispose();
+            _renderer?.Dispose();
+            _text.Dispose();
+            _fonts.Dispose();
+        }
     }
 }

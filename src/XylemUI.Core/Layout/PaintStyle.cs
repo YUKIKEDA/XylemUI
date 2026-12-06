@@ -9,6 +9,26 @@ namespace XylemUI;
 /// </summary>
 public readonly record struct PaintStyle
 {
+    // The foreground, the opacity, the transform, and the ring are kept as plain values with one byte that says which are set, the
+    // colors packed and the ring's width as a half: the runtime aligns a field of a struct type to 8 bytes, and three nullables made
+    // the style 112 bytes, past its 104, and the state looks, which hold three styles, past their 344. The runtime lays the plain
+    // fields first and pads them to 8, so they must stay within 24 bytes: the ring's second color made them 19 and the style 104
+    // with a nullable transform (28 bytes), and a plain transform (24) keeps it 96 (design §13.1, "The two remaining parts of
+    // focus-visible").
+    private const byte HasForeground = 1;
+    private const byte HasOpacity = 2;
+    private const byte HasRing = 4;
+    private const byte HasRingInside = 8;
+    private const byte HasTransform = 16;
+
+    private readonly uint _foreground;
+    private readonly float _opacity;
+    private readonly uint _ringColor;
+    private readonly uint _ringInside;
+    private readonly Half _ringWidth;
+    private readonly byte _set;
+    private readonly Matrix3x2 _transform;
+
     /// <inheritdoc/>
     public override string ToString()
     {
@@ -21,6 +41,19 @@ public readonly record struct PaintStyle
         return RecordText.End(text, PrintMembers(text));
     }
 
+    private static Color Unpack(uint packed) => new((byte)packed, (byte)(packed >> 8), (byte)(packed >> 16), (byte)(packed >> 24));
+
+    // The flags with one set or cleared.
+    private static byte Mark(byte set, byte flag, bool on) => on ? (byte)(set | flag) : (byte)(set & ~flag);
+
+    // A ring's color, its inside color, its width as a Half, and the flags with the ring's and its inside color's set or cleared.
+    private static (uint Color, uint Inside, Half Width, byte Set) Pack(InnerRing? ring, byte set)
+    {
+        InnerRing value = ring.GetValueOrDefault();
+        byte marked = Mark(Mark(set, HasRing, ring.HasValue), HasRingInside, value.Inside.HasValue);
+        return (value.Color.Packed, value.Inside.GetValueOrDefault().Packed, (Half)value.Width, marked);
+    }
+
     /// <summary>
     /// Gets the background; <see langword="null"/> keeps the one below.
     /// </summary>
@@ -30,7 +63,11 @@ public readonly record struct PaintStyle
     /// Gets the color of the text, which the text leaves below take when they have none of their own; <see langword="null"/> keeps the
     /// one below.
     /// </summary>
-    public Color? Foreground { get; init; }
+    public Color? Foreground
+    {
+        get => (_set & HasForeground) != 0 ? Unpack(_foreground) : null;
+        init => (_foreground, _set) = (value.GetValueOrDefault().Packed, Mark(_set, HasForeground, value.HasValue));
+    }
 
     /// <summary>
     /// Gets the paint of the border; <see langword="null"/> keeps the one below.
@@ -40,12 +77,32 @@ public readonly record struct PaintStyle
     /// <summary>
     /// Gets the opacity of the node and its subtree, from 0 to 1; <see langword="null"/> keeps the one below.
     /// </summary>
-    public float? Opacity { get; init; }
+    public float? Opacity
+    {
+        get => (_set & HasOpacity) != 0 ? _opacity : null;
+        init => (_opacity, _set) = (value.GetValueOrDefault(), Mark(_set, HasOpacity, value.HasValue));
+    }
 
     /// <summary>
     /// Gets the transform of the node and its subtree, about the node's center; <see langword="null"/> keeps the one below.
     /// </summary>
-    public Matrix3x2? Transform { get; init; }
+    public Matrix3x2? Transform
+    {
+        get => (_set & HasTransform) != 0 ? _transform : null;
+        init => (_transform, _set) = (value.GetValueOrDefault(), Mark(_set, HasTransform, value.HasValue));
+    }
+
+    /// <summary>
+    /// Gets the ring drawn just inside the border, which changes no layout; <see langword="null"/> keeps the one below, which is none
+    /// unless a state below set one.
+    /// </summary>
+    public InnerRing? InnerRing
+    {
+        get => (_set & HasRing) != 0 ? new InnerRing(Unpack(_ringColor), (float)_ringWidth, RingInside) : null;
+        init => (_ringColor, _ringInside, _ringWidth, _set) = Pack(value, _set);
+    }
+
+    private Color? RingInside => (_set & HasRingInside) != 0 ? Unpack(_ringInside) : null;
 }
 
 /// <summary>

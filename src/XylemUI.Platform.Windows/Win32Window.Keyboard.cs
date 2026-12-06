@@ -102,7 +102,7 @@ public sealed unsafe partial class Win32Window
         }
         catch (Exception exception)
         {
-            Win32MessageLoop.ReportCallbackException(exception);
+            ErrorReporting.Report(exception, ExceptionSource.Window);
         }
 
         return false;

@@ -336,7 +336,7 @@ internal unsafe struct ViewportEventHandler
         }
         catch (Exception exception)
         {
-            Win32MessageLoop.ReportCallbackException(exception);
+            ErrorReporting.Report(exception, ExceptionSource.Window);
         }
 
         return S.S_OK;
@@ -358,7 +358,7 @@ internal unsafe struct ViewportEventHandler
         }
         catch (Exception exception)
         {
-            Win32MessageLoop.ReportCallbackException(exception);
+            ErrorReporting.Report(exception, ExceptionSource.Window);
         }
 
         return S.S_OK;
@@ -384,7 +384,7 @@ internal unsafe struct ViewportEventHandler
         }
         catch (Exception exception)
         {
-            Win32MessageLoop.ReportCallbackException(exception);
+            ErrorReporting.Report(exception, ExceptionSource.Window);
         }
 
         return S.S_OK;

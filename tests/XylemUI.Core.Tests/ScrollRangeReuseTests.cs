@@ -166,7 +166,7 @@ public sealed class ScrollRangeReuseTests(UiThreadFixture ui)
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - The handler of unhandled exceptions collects them. A root holds a scroll container 100 x 100 (a block, no state), which
+    /// - The reports the test takes (HeadlessSession.TakeExceptions). A root holds a scroll container 100 x 100 (a block, no state), which
     ///   holds a block of fixed size 80 x 50 that lets its overflow out, the layout root of a change inside it. The block holds
     ///   leaf A (50 x 20) and leaf B (50 x 10), in that order. Laid out, and the range read (0 down).
     ///
@@ -182,8 +182,6 @@ public sealed class ScrollRangeReuseTests(UiThreadFixture ui)
         ui.Invoke(() =>
         {
             var reported = new List<Exception>();
-            Action<Exception> previous = ReactiveRuntime.UnhandledExceptionHandler;
-            ReactiveRuntime.UnhandledExceptionHandler = reported.Add;
             try
             {
                 var tree = new UiTree();
@@ -212,13 +210,14 @@ public sealed class ScrollRangeReuseTests(UiThreadFixture ui)
                     tree.OverflowOf(node).Known = false;
                 }
 
+                reported.AddRange(HeadlessSession.TakeExceptions().Select(report => report.Exception));
                 Assert.Single(reported);
                 Assert.Equal(tree.MaxScrollOffsetOf(scroller).Height, range);
                 Assert.True(range > 0);
             }
             finally
             {
-                ReactiveRuntime.UnhandledExceptionHandler = previous;
+                reported.AddRange(HeadlessSession.TakeExceptions().Select(report => report.Exception));
             }
         });
 
