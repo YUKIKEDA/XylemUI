@@ -214,7 +214,9 @@ public static class Elements
     /// <paramref name="fallback"/>'s, or nothing, while it is false. No box is added around the part: its node takes the place in
     /// the parent, as a child of it, so the parent lays it out as it would lay out the part itself. Each change of the condition's
     /// truth makes the other part again, in a new scope, and disposes the part shown before, with what it made; a value of the same
-    /// truth changes nothing. Nothing in place shows as an empty hidden node, which the layout does not see.
+    /// truth changes nothing. Nothing in place shows as an empty hidden node, which the layout does not see. A part that throws, or
+    /// that returns no node of the current tree with no parent, is reported to <see cref="ErrorReporting"/>, and the error node
+    /// takes its place (design §2.2.2, "未処理の例外の行き先").
     /// </summary>
     /// <param name="when">The condition.</param>
     /// <param name="render">What the true state shows: a node of the current tree with no parent, made in the part's scope.</param>
@@ -223,9 +225,8 @@ public static class Elements
     /// the new one enters; a condition that comes back while a part leaves turns its exit into an entry. The part shown first does
     /// not enter. At once when <see langword="null"/>.</param>
     /// <returns>The node of the part shown first, to put in a parent. Put it in a parent before the condition changes: a change
-    /// before that is reported to <see cref="ReactiveRuntime.UnhandledExceptionHandler"/> and shows nothing new.</returns>
-    /// <exception cref="InvalidOperationException">No window's root function is running, there is no current scope, or a part returns
-    /// no node of the current tree with no parent.</exception>
+    /// before that is reported to <see cref="ErrorReporting"/> and shows nothing new.</returns>
+    /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
     public static Element Show(IReadOnlySignal<bool> when, Func<Element> render, Func<Element>? fallback = null, ShowMotion? motion = null)
     {
         ArgumentNullException.ThrowIfNull(when);

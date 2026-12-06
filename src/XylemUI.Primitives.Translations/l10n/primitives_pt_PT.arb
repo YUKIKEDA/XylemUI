@@ -1,0 +1,11 @@
+{
+  "@@x-xylem-untranslated": ["keyboardKeyEnter", "keyboardKeyTab", "keyboardKeyArrowLeft", "keyboardKeyArrowRight", "keyboardKeyArrowUp", "keyboardKeyArrowDown", "keyboardKeyContextMenu"],
+  "keyboardKeyBackspace": "Retrocesso",
+  "@keyboardKeyBackspace": {"x-xylem-flutter": "material"},
+  "keyboardKeyInsert": "Inserir",
+  "@keyboardKeyInsert": {"x-xylem-flutter": "material"},
+  "keyboardKeyHome": "Início",
+  "@keyboardKeyHome": {"x-xylem-flutter": "material"},
+  "keyboardKeyEnd": "Fim",
+  "@keyboardKeyEnd": {"x-xylem-flutter": "material"}
+}

@@ -98,6 +98,26 @@ public static partial class ElementExtensions
     }
 
     /// <summary>
+    /// Sets the padding on each side (design §13.1, "The button group": Fluent's compound button has more padding below than above).
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="left">The left padding, finite and at or above 0.</param>
+    /// <param name="top">The top padding, finite and at or above 0.</param>
+    /// <param name="right">The right padding, finite and at or above 0.</param>
+    /// <param name="bottom">The bottom padding, finite and at or above 0.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">A padding is negative or not a finite number.</exception>
+    [UiThreadOnly]
+    public static Element Padding(this Element element, float left, float top, float right, float bottom)
+    {
+        float l = Check(left, nameof(left));
+        float t = Check(top, nameof(top));
+        float r = Check(right, nameof(right));
+        float b = Check(bottom, nameof(bottom));
+        return Layout(element, style => style with { Padding = EdgeInsets.Px(l, t, r, b) });
+    }
+
+    /// <summary>
     /// Sets the gap between the children of a column, a row, or a virtualized list, or between the columns and the rows of a grid.
     /// </summary>
     /// <param name="element">The column, the row, the virtualized list, or the grid.</param>
@@ -274,8 +294,31 @@ public static partial class ElementExtensions
     }
 
     /// <summary>
+    /// Sets the border with a width for each side, which the layout reads, and its paint (design §13.1, "The button group": the parts
+    /// a split button, a button group, and a segmented button join share a border, so the side where one meets the next has none).
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="widths">The width of each side, finite and at or above 0.</param>
+    /// <param name="paint">The paint.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">A width is negative or not a finite number.</exception>
+    [UiThreadOnly]
+    public static Element Border(this Element element, BorderWidths widths, Paint paint)
+    {
+        var edges = new EdgeInsets<LengthPercentage>(
+            LengthPercentage.Px(Check(widths.Left, nameof(widths))),
+            LengthPercentage.Px(Check(widths.Top, nameof(widths))),
+            LengthPercentage.Px(Check(widths.Right, nameof(widths))),
+            LengthPercentage.Px(Check(widths.Bottom, nameof(widths)))
+        );
+        Layout(element, style => style with { Border = edges });
+        element.Tree!.SetBorderPaint(element.Node, paint);
+        return element;
+    }
+
+    /// <summary>
     /// Sets the paint of the border and leaves its width: the node is drawn again with no layout (design §13.2). A theme's effect
-    /// writes the border's color with it at each change of the theme, and the width with <see cref="Border"/> only when the width
+    /// writes the border's color with it at each change of the theme, and the width with <see cref="Border(Element, float, Paint)"/> only when the width
     /// changes.
     /// </summary>
     /// <param name="element">The node.</param>
@@ -466,6 +509,19 @@ public static partial class ElementExtensions
     }
 
     /// <summary>
+    /// Sets the radius of each corner, which the shadow, the background, the border, and the hit region take (design §13.1, "The
+    /// button group": the parts a split button, a button group, and a segmented button join are square where they meet).
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="radii">The radius of each corner.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    public static Element CornerRadius(this Element element, CornerRadii radii)
+    {
+        element.TreeOrThrow().SetCornerRadii(element.Node, radii);
+        return element;
+    }
+
+    /// <summary>
     /// Sets the shadow under the box.
     /// </summary>
     /// <param name="element">The node.</param>
@@ -623,7 +679,7 @@ public static partial class ElementExtensions
 
     /// <summary>
     /// Sets the node's draw function, called after its box and before its children each time the window draws (design §5.0). An
-    /// exception it throws goes to <see cref="ReactiveRuntime.UnhandledExceptionHandler"/>, and the rest of the frame is drawn.
+    /// exception it throws goes to <see cref="ErrorReporting"/>, and the rest of the frame is drawn.
     /// </summary>
     /// <param name="element">The node.</param>
     /// <param name="draw">The draw function.</param>
@@ -776,11 +832,11 @@ public static partial class ElementExtensions
     /// </summary>
     /// <param name="anchor">The node the popup is placed against.</param>
     /// <param name="isOpen">Whether the popup is open.</param>
-    /// <param name="render">What the popup shows: a node of the same tree with no parent.</param>
+    /// <param name="render">What the popup shows: a node of the same tree with no parent. A render that throws, or that returns another
+    /// node, is reported to <see cref="ErrorReporting"/>, and the popup shows the error node (design §2.2.2).</param>
     /// <param name="options">How it is placed and closed; the defaults when <see langword="null"/>.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
-    /// <exception cref="InvalidOperationException">There is no current scope, or <paramref name="render"/> returns no node of the tree
-    /// with no parent.</exception>
+    /// <exception cref="InvalidOperationException">There is no current scope.</exception>
     public static Element Popup(this Element anchor, Signal<bool> isOpen, Func<Element> render, PopupOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(isOpen);
@@ -1159,8 +1215,9 @@ public static partial class ElementExtensions
     /// <param name="container">The box, with no child.</param>
     /// <param name="items">The items.</param>
     /// <param name="key">The key of an item.</param>
-    /// <param name="render">Makes a row from its item's signal: a node of the box's tree with no parent. A render that throws is
-    /// reported to <see cref="ReactiveRuntime.UnhandledExceptionHandler"/>, and its row is an empty hidden node.</param>
+    /// <param name="render">Makes a row from its item's signal: a node of the box's tree with no parent. A render that throws, or
+    /// that returns a node the box cannot take, is reported to <see cref="ErrorReporting"/>, and its row is the error node (design
+    /// §2.2.2, "未処理の例外の行き先").</param>
     /// <returns>The box, for the next call of the chain.</returns>
     /// <exception cref="ArgumentException">The box has children, or a <c>For</c> fills it already.</exception>
     /// <exception cref="InvalidOperationException">There is no current scope.</exception>
@@ -1220,8 +1277,9 @@ public static partial class ElementExtensions
     /// <see cref="Overflow.Scroll"/>).</param>
     /// <param name="items">The items.</param>
     /// <param name="key">The key of an item.</param>
-    /// <param name="render">Makes a row from its item's signal: a node of the box's tree with no parent. A render that throws is
-    /// reported to <see cref="ReactiveRuntime.UnhandledExceptionHandler"/>, and its row is an empty hidden node.</param>
+    /// <param name="render">Makes a row from its item's signal: a node of the box's tree with no parent. A render that throws, or
+    /// that returns a node the box cannot take, is reported to <see cref="ErrorReporting"/>, and its row is the error node (design
+    /// §2.2.2, "未処理の例外の行き先").</param>
     /// <param name="state">The list's state, which the app reads and moves; with <see langword="null"/>, one with the box's scroll
     /// state, or a new one.</param>
     /// <param name="options">How the rows are made; with <see langword="null"/>, the defaults.</param>
@@ -1229,7 +1287,7 @@ public static partial class ElementExtensions
     /// <exception cref="ArgumentException">The box has children, a <c>For</c> fills it already, or it does not scroll along exactly
     /// one axis.</exception>
     /// <exception cref="InvalidOperationException">There is no current scope. A change of the items that gives a key twice is reported
-    /// to <see cref="ReactiveRuntime.UnhandledExceptionHandler"/> with this type, and the list keeps the items before it.</exception>
+    /// to <see cref="ErrorReporting"/> with this type, and the list keeps the items before it.</exception>
     [UiThreadOnly]
     public static Element VirtualFor<T, TKey>(
         this Element container,

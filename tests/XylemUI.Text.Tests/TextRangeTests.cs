@@ -163,8 +163,6 @@ public sealed class TextRangeTests(UiThreadFixture ui) : IDisposable
         ui.Invoke(() =>
         {
             var reported = new List<Exception>();
-            Action<Exception> previous = ReactiveRuntime.UnhandledExceptionHandler;
-            ReactiveRuntime.UnhandledExceptionHandler = reported.Add;
             try
             {
                 using var scene = new TextScene(_font);
@@ -184,15 +182,17 @@ public sealed class TextRangeTests(UiThreadFixture ui) : IDisposable
                 );
 
                 open.Set(true);
+                reported.AddRange(HeadlessSession.TakeExceptions().Select(report => report.Exception));
                 Assert.IsType<InvalidOperationException>(Assert.Single(reported));
                 Assert.Null(scene.Leaf(text).Ranges);
                 open.Set(false);
+                reported.AddRange(HeadlessSession.TakeExceptions().Select(report => report.Exception));
                 Assert.Single(reported);
                 Assert.Null(scene.Leaf(text).Ranges);
             }
             finally
             {
-                ReactiveRuntime.UnhandledExceptionHandler = previous;
+                reported.AddRange(HeadlessSession.TakeExceptions().Select(report => report.Exception));
             }
         });
 

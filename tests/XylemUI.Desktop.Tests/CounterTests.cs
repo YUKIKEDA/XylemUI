@@ -622,70 +622,80 @@ public sealed class CounterTests(UiThreadFixture ui)
         });
 
     /// <summary>
-    /// A root function that throws leaves <see cref="UiDispatcher.Current"/> as it was before <c>XylemApp.Run</c>.
+    /// A run that throws after its host is made leaves <see cref="UiDispatcher.Current"/> as it was before <c>XylemApp.Run</c>.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - The UI thread of the headless session, which set <see cref="UiDispatcher.Current"/> to its dispatcher.
+    /// - The UI thread of the headless session, which set <see cref="UiDispatcher.Current"/> to its dispatcher. The window's
+    ///   options have a width of 0, which the run refuses after the host has set its own dispatcher. (A root function that throws
+    ///   no longer fails the run: it is reported and shows the error node, design §2.2.2.)
     ///
     /// Steps:
-    /// - Read <see cref="UiDispatcher.Current"/>; run the app with a root function that throws a <see cref="FormatException"/>;
-    ///   read it again.
+    /// - Read <see cref="UiDispatcher.Current"/>; run the app with those options; read it again.
     ///
     /// Expected:
-    /// - The run throws that exception, and <see cref="UiDispatcher.Current"/> is the one read before.
+    /// - The run throws <see cref="ArgumentException"/> naming the options, and <see cref="UiDispatcher.Current"/> is the one read
+    ///   before. The root function never ran.
     /// </remarks>
     [Fact]
-    public void Run_RootFunctionThrows_GivesThePreviousDispatcherBack() =>
+    public void Run_ThrowsAfterTheHostIsMade_GivesThePreviousDispatcherBack() =>
         ui.Invoke(() =>
         {
             IUiDispatcher before = UiDispatcher.Current;
-            var thrown = new FormatException("Thrown from the root function on purpose.");
+            bool rootRan = false;
 
-            FormatException caught = Assert.Throws<FormatException>(() =>
-                XylemApp.Run(() => throw thrown, new WindowOptions("Run throw test", 100, 80))
+            ArgumentException caught = Assert.Throws<ArgumentException>(() =>
+                XylemApp.Run(
+                    () =>
+                    {
+                        rootRan = true;
+                        return Elements.Box();
+                    },
+                    new WindowOptions("Run throw test", 0, 80)
+                )
             );
 
-            Assert.Same(thrown, caught);
+            Assert.Equal("options", caught.ParamName);
             Assert.Same(before, UiDispatcher.Current);
+            Assert.False(rootRan);
         });
 
     /// <summary>
-    /// A root function that throws leaves the source of the keys' characters as it was before <c>XylemApp.Run</c> (design §7,
-    /// "文字を読む口": the host's source is set only while the run lasts).
+    /// A run that throws after its host is made leaves the source of the keys' characters as it was before <c>XylemApp.Run</c>
+    /// (design §7, "文字を読む口": the host's source is set only while the run lasts).
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A source set before the run that gives '#' for every key.
+    /// - A source set before the run that gives '#' for every key. The window's options have a width of 0, which the run refuses
+    ///   after the host is made and its source set. (A root function that throws no longer fails the run: it is reported and shows
+    ///   the error node, design §2.2.2.)
     ///
     /// Steps:
-    /// - Run the app with a root function that reads the character of <see cref="Key.OemComma"/> and then throws a
-    ///   <see cref="FormatException"/>; read the character again.
+    /// - Run the app with those options; read the character of <see cref="Key.OemComma"/>.
     ///
     /// Expected:
-    /// - The run throws that exception. In the root function the character is the Windows host's
-    ///   (<see cref="Win32Keys.Character"/>); after the run it is '#' again.
+    /// - The run throws <see cref="ArgumentException"/> naming the options; the character is '#' again, and the root function
+    ///   never ran.
     /// </remarks>
     [Fact]
-    public void Run_RootFunctionThrows_PutsBackTheKeyCharactersSourceBefore() =>
+    public void Run_ThrowsAfterTheHostIsMade_PutsBackTheKeyCharactersSourceBefore() =>
         ui.Invoke(() =>
         {
             var hash = new System.Text.Rune('#');
-            System.Text.Rune? inRoot = null;
+            bool rootRan = false;
             System.Text.Rune after;
-            var thrown = new FormatException("Thrown from the root function on purpose.");
             Func<Key, System.Text.Rune>? outer = KeyCharacters.Use(_ => hash);
-            FormatException caught;
+            ArgumentException caught;
             try
             {
-                caught = Assert.Throws<FormatException>(() =>
+                caught = Assert.Throws<ArgumentException>(() =>
                     XylemApp.Run(
                         () =>
                         {
-                            inRoot = KeyCharacters.Of(Key.OemComma);
-                            throw thrown;
+                            rootRan = true;
+                            return Elements.Box();
                         },
-                        new WindowOptions("Run throw key characters test", 100, 80)
+                        new WindowOptions("Run throw key characters test", 0, 80)
                     )
                 );
                 after = KeyCharacters.Of(Key.OemComma);
@@ -695,9 +705,9 @@ public sealed class CounterTests(UiThreadFixture ui)
                 _ = KeyCharacters.Use(outer);
             }
 
-            Assert.Same(thrown, caught);
-            Assert.Equal(Win32Keys.Character(Key.OemComma), inRoot);
+            Assert.Equal("options", caught.ParamName);
             Assert.Equal(hash, after);
+            Assert.False(rootRan);
         });
 
     /// <summary>

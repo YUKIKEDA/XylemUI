@@ -1,0 +1,9 @@
+{
+  "@@x-xylem-untranslated": ["keyboardKeyEnter", "keyboardKeyTab", "keyboardKeyArrowLeft", "keyboardKeyArrowRight", "keyboardKeyArrowUp", "keyboardKeyArrowDown", "keyboardKeyContextMenu"],
+  "keyboardKeyInsert": "Insér.",
+  "@keyboardKeyInsert": {"x-xylem-flutter": "material"},
+  "keyboardKeyPageUp": "Bas page",
+  "@keyboardKeyPageUp": {"x-xylem-flutter": "material"},
+  "keyboardKeyPageDown": "Haut page",
+  "@keyboardKeyPageDown": {"x-xylem-flutter": "material"}
+}

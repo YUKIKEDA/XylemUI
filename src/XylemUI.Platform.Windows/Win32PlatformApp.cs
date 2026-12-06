@@ -4,19 +4,20 @@ namespace XylemUI.Platform.Windows;
 
 /// <summary>
 /// The app tier of the Windows host (design §6.0): the UI thread's message loop, its dispatcher, OLE, DirectWrite's fonts and glyph
-/// rasterizers, the OS's settings, the clipboard, the URI launcher, and the window it opens (<see cref="Win32PlatformWindow"/>),
-/// one at a time until row MW1. Making it initializes OLE on the UI thread, and sets the loop's dispatcher as <see cref="UiDispatcher.Current"/> and as
-/// the thread's synchronization context; disposing it puts back the dispatcher and the context it replaced, uninitializes OLE, and
-/// disposes the fonts.
+/// rasterizers, the OS's settings, the clipboard, the URI launcher, and the window it opens (<see cref="Win32PlatformWindow"/>), one at
+/// a time until row MW1. Making it initializes OLE on the UI thread, and sets the loop's dispatcher as <see cref="UiDispatcher.Current"/>
+/// and as the thread's synchronization context, and its writer of the standard error as <see cref="ErrorReporting.StandardError"/>;
+/// disposing it puts back the dispatcher, the context, and the writer it replaced, uninitializes OLE, and disposes the fonts.
 /// </summary>
 /// <remarks>
-/// The loop is <see cref="Win32MessageLoop"/>, which is static: the process has one UI thread. The handler of the exceptions that
-/// callbacks throw (<see cref="Win32MessageLoop.CallbackExceptionHandler"/>) stays there, outside the contract.
+/// The loop is <see cref="Win32MessageLoop"/>, which is static: the process has one UI thread. The exceptions that callbacks throw
+/// go to Core's <see cref="ErrorReporting"/> (design §2.2.2, "未処理の例外の行き先").
 /// </remarks>
 internal sealed class Win32PlatformApp : IPlatformApp
 {
     private readonly IUiDispatcher? _previousDispatcher;
     private readonly SynchronizationContext? _previousContext;
+    private readonly Action<string>? _previousStandardError;
     private readonly Win32PlatformSettings _settings;
     private readonly DirectWriteFontProvider _fonts;
     private Win32PlatformWindow? _window;
@@ -72,6 +73,10 @@ internal sealed class Win32PlatformApp : IPlatformApp
         _previousContext = SynchronizationContext.Current;
         _previousDispatcher = UiDispatcher.Exchange(Dispatcher);
         SynchronizationContext.SetSynchronizationContext(Dispatcher.SynchronizationContext);
+
+        // The default handler writes the reports to the standard error through the host (design §2.2.2, question E13).
+        _previousStandardError = ErrorReporting.StandardError;
+        ErrorReporting.StandardError = Win32StandardError.Write;
     }
 
     /// <inheritdoc />
@@ -180,6 +185,7 @@ internal sealed class Win32PlatformApp : IPlatformApp
         // The headless tests run a real window's loop inside work of their own UI thread, whose queue they post to afterwards.
         SynchronizationContext.SetSynchronizationContext(_previousContext);
         _ = UiDispatcher.Exchange(_previousDispatcher);
+        ErrorReporting.StandardError = _previousStandardError;
         Com.UninitializeUiThread();
 
         // In the reverse of the order the constructor made them: the fonts were made before OLE.

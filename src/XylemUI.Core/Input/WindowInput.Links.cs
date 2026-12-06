@@ -144,8 +144,6 @@ internal sealed partial class WindowInput
         }
     }
 
-    // Calls a link's handler with the leaf as the target and the current target. Its exception goes to the handler of unhandled
-    // exceptions, as a node's does.
     // A link's click: its handler, then, when it has a URI and the handler did not throw, the URI given to the launcher read when the
     // link was written, whose result is not waited for (design §4.8, "URI を開くリンク").
     private void RunLinkClick(in TextLink link, NodeHandle leaf, in PointerInput input)
@@ -155,17 +153,20 @@ internal sealed partial class WindowInput
             return;
         }
 
+        IUriLauncher launcher = link.Launcher!;
         try
         {
-            _ = link.Launcher!.LaunchUriAsync(uri);
+            _ = launcher.LaunchUriAsync(uri);
+            ErrorReporting.Succeeded(ExceptionSource.Input, _tree, leaf, launcher);
         }
         catch (Exception exception) when (exception is not InvariantViolationException)
         {
-            ReactiveRuntime.ReportException(exception);
+            ErrorReporting.Report(exception, ExceptionSource.Input, null, _tree, leaf, launcher);
         }
     }
 
-    // Calls a link's handler; returns whether it returned, which it does when there is none.
+    // Calls a link's handler with the leaf as the target and the current target; returns whether it returned, which it does when
+    // there is none. Its exception goes to ErrorReporting, as a node's does.
     private bool CallLink(PointerHandler? handler, PointerEventKind kind, NodeHandle leaf, in PointerInput input)
     {
         if (handler is null)
@@ -183,11 +184,12 @@ internal sealed partial class WindowInput
         try
         {
             handler(in e);
+            ErrorReporting.Succeeded(ExceptionSource.Input, _tree, leaf, handler);
             return true;
         }
         catch (Exception exception) when (exception is not InvariantViolationException)
         {
-            ReactiveRuntime.ReportException(exception);
+            ErrorReporting.Report(exception, ExceptionSource.Input, null, _tree, leaf, handler);
             return false;
         }
     }

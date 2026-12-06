@@ -54,7 +54,7 @@ public sealed class ReactiveThreadTests(UiThreadFixture ui)
                     null
                 );
                 dispatcher.Post(new Ping());
-                drained = dispatcher.Drain(exception => throw exception);
+                drained = dispatcher.Drain();
             }
             finally
             {

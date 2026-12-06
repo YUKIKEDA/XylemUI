@@ -3,6 +3,7 @@
     <Project Path="benchmarks/XylemUI.Benchmarks/XylemUI.Benchmarks.csproj" />
     <Project Path="benchmarks/XylemUI.E2E/XylemUI.E2E.csproj" />
     <Project Path="benchmarks/MessagesRegistration/MessagesRegistration.csproj" />
+    <Project Path="benchmarks/PrimitiveTranslationsSize/PrimitiveTranslationsSize.csproj" />
   </Folder>
   <Folder Name="/samples/">
     <Project Path="samples/Counter/Counter.csproj" />
@@ -20,6 +21,7 @@
     <Project Path="src/XylemUI.Imaging/XylemUI.Imaging.csproj" />
     <Project Path="src/XylemUI.Platform.Windows/XylemUI.Platform.Windows.csproj" />
     <Project Path="src/XylemUI.Primitives/XylemUI.Primitives.csproj" />
+    <Project Path="src/XylemUI.Primitives.Translations/XylemUI.Primitives.Translations.csproj" />
     <Project Path="src/XylemUI.Rendering.D3D11/XylemUI.Rendering.D3D11.csproj" />
     <Project Path="src/XylemUI.Testing.D3D11/XylemUI.Testing.D3D11.csproj" />
     <Project Path="src/XylemUI.Testing.XUnit/XylemUI.Testing.XUnit.csproj" />
@@ -31,6 +33,7 @@
     <Project Path="tools/CldrTableGen/CldrTableGen.csproj" />
     <Project Path="tools/FluentIconsTool/FluentIconsTool.csproj" />
     <Project Path="tools/FluentTokensTool/FluentTokensTool.csproj" />
+    <Project Path="tools/FlutterArbImport/FlutterArbImport.csproj" />
     <Project Path="tools/LanguageSubtagGen/LanguageSubtagGen.csproj" />
     <Project Path="tools/UnicodeTableGen/UnicodeTableGen.csproj" />
   </Folder>

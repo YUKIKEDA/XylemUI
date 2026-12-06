@@ -217,7 +217,7 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
         }
         catch (Exception exception)
         {
-            Win32MessageLoop.ReportCallbackException(exception);
+            ErrorReporting.Report(exception, ExceptionSource.Window);
             self._asked = true;
             return 0;
         }
@@ -240,7 +240,7 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
         }
         catch (Exception exception)
         {
-            Win32MessageLoop.ReportCallbackException(exception);
+            ErrorReporting.Report(exception, ExceptionSource.Window);
             self._whole = true;
             return OneNodeTree(self._rootId != 0 ? self._rootId : FallbackRootId);
         }

@@ -15,6 +15,9 @@ internal sealed class PopupBlock
     private readonly Action<NodeHandle>? _opened;
     private readonly ScopeRef _owner;
     private readonly Presence? _presence;
+
+    // The name of the scope that made the block, which the report of content that failed carries.
+    private readonly string? _maker;
     private ScopeHandle _part;
     private PopupHandle? _popup;
     private PopupOptions _options;
@@ -26,10 +29,12 @@ internal sealed class PopupBlock
         Func<Element> render,
         PopupOptions options,
         Action<NodeHandle>? opened,
-        ScopeRef owner
+        ScopeRef owner,
+        string? maker
     )
     {
         _tree = tree;
+        _maker = maker;
         _anchor = anchor;
         _isOpen = isOpen;
         _render = render;
@@ -88,10 +93,11 @@ internal sealed class PopupBlock
     )
     {
         PopupBlock? block = null;
+        string? maker = Scope.NameOf(Scope.CurrentRef);
         _ = Scope.Create(
             () =>
             {
-                block = new PopupBlock(tree, anchor, isOpen, render, options, opened, Scope.CurrentRef) { Owner = owner };
+                block = new PopupBlock(tree, anchor, isOpen, render, options, opened, Scope.CurrentRef, maker) { Owner = owner };
                 PopupBlock made = block;
                 Scope.OnCleanup(made.CloseNow);
                 _ = Effect.Create(() => made.Change(isOpen.Get()));
@@ -269,7 +275,8 @@ internal sealed class PopupBlock
 
     private OverlayPopupHost OverlayHost() => _tree.Popups;
 
-    // Makes the part in a new scope under the block's own, with the tree as the current one, as Show makes its parts.
+    // Makes the part in a new scope under the block's own, with the tree as the current one, as Show makes its parts: content that
+    // throws, or that is a node that cannot be the popup's root, is reported, and the error node is the root (design §2.2.2).
     private (NodeHandle Node, ScopeHandle Scope) Build()
     {
         Element element = default;
@@ -285,19 +292,27 @@ internal sealed class PopupBlock
         ReactiveRuntime.Current = null;
         try
         {
-            made = Scope.Create(() => element = _render(), "Popup part");
+            made = Scope.Create(
+                () =>
+                {
+                    try
+                    {
+                        element = _render();
+                        ErrorNode.Verify(_tree, element, "The content of Popup must be a node of the same tree with no parent.");
+                    }
+                    catch (Exception exception) when (exception is not InvariantViolationException)
+                    {
+                        element = ErrorNode.Create(_tree, exception, _maker);
+                    }
+                },
+                "Popup part"
+            );
         }
         finally
         {
             ReactiveRuntime.Current = running;
             UiTree.Current = previousTree;
             Scope.Exit(previousScope);
-        }
-
-        if (element.IsNone || !ReferenceEquals(element.Tree, _tree) || !_tree.Nodes.GetRef(element.Node).Parent.IsNone)
-        {
-            Scope.Dispose(made);
-            throw new InvalidOperationException("The content of Popup is a node of the same tree with no parent.");
         }
 
         return (element.Node, made);

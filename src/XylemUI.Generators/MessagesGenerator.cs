@@ -321,6 +321,7 @@ public sealed class MessagesGenerator : IIncrementalGenerator
             "UntranslatedFor",
             "Tables",
             "Use24HourFormat",
+            "Override",
             "Equals",
             "GetHashCode",
             "ToString",

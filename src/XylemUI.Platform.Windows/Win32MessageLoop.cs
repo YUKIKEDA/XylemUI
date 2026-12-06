@@ -1,5 +1,4 @@
 using System.ComponentModel;
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using TerraFX.Interop.Windows;
 using static TerraFX.Interop.Windows.Windows;
@@ -20,20 +19,9 @@ public static unsafe class Win32MessageLoop
     private const uint WmQuit = WM.WM_QUIT;
     private const uint WmNull = WM.WM_NULL;
 
-    private static Action<Exception> _callbackExceptionHandler = DefaultCallbackExceptionHandler;
     private static Win32FrameScheduler? _frameScheduler;
     private static UiDispatcher? _dispatcher;
     private static nint _wakeWindow;
-
-    /// <summary>
-    /// Gets or sets the handler that receives an exception thrown inside a window procedure or a frame callback. The exception is
-    /// caught at the native boundary (design §2.11.1). The default writes to <see cref="Trace"/>.
-    /// </summary>
-    public static Action<Exception> CallbackExceptionHandler
-    {
-        get => _callbackExceptionHandler;
-        set => _callbackExceptionHandler = value ?? throw new ArgumentNullException(nameof(value));
-    }
 
     /// <summary>
     /// Gets the frame scheduler of the UI thread. Its callbacks run inside <see cref="Run"/>.
@@ -163,7 +151,7 @@ public static unsafe class Win32MessageLoop
 
             // Runs on the first iteration too, before the first wait: work posted before the loop started (when Wake still did
             // nothing) is not lost.
-            _ = dispatcher.Drain(ReportCallbackException);
+            _ = dispatcher.Drain();
 
             IterationHook?.Invoke();
 
@@ -218,22 +206,6 @@ public static unsafe class Win32MessageLoop
         }
     }
 
-    /// <summary>
-    /// Passes an exception that a callback threw to <see cref="CallbackExceptionHandler"/>, and swallows one the handler throws.
-    /// </summary>
-    /// <param name="exception">The exception the callback threw.</param>
-    internal static void ReportCallbackException(Exception exception)
-    {
-        try
-        {
-            _callbackExceptionHandler(exception);
-        }
-        catch
-        {
-            // A handler that throws must not take the process down from inside a callback.
-        }
-    }
-
     private static UiDispatcher GetDispatcher()
     {
         UiThread.VerifyAccess();
@@ -263,7 +235,4 @@ public static unsafe class Win32MessageLoop
 
         Volatile.Write(ref _wakeWindow, (nint)window);
     }
-
-    private static void DefaultCallbackExceptionHandler(Exception exception) =>
-        Trace.TraceError("Unhandled exception in a window procedure or frame callback: {0}", exception);
 }
