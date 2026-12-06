@@ -326,8 +326,18 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
         }
     }
 
+    /// <summary>
+    /// Gets or sets what waits for DWM's next composition after the synchronous resize path presented (design §2.11.1, "画面に出る時期",
+    /// row RS1): <c>DwmFlush</c>. The tests count the calls through it.
+    /// </summary>
+    internal Action WaitForComposition { get; set; } = FlushComposition;
+
     // The synchronous resize path (design §2.11.1): the swap chain takes the new size, then the core runs the frame at once at the
-    // size in logical pixels. The division is the host's: the core does not read the window's scale.
+    // size in logical pixels. The division is the host's: the core does not read the window's scale. When the frame presented, the
+    // size message does not return before DWM's next composition, so that the window's next size change comes after the
+    // composition that shows this frame; otherwise DWM shows the window at the new size with the last frame drawn for the size
+    // before. The composition showed the present, so the frame clock takes the signal the present owes at once (design §2.11,
+    // "Presents that did not wait").
     private void Render(Win32Window window, int width, int height)
     {
         if (width <= 0 || height <= 0)
@@ -337,8 +347,18 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
 
         Renderer.Resize(width, height);
         float scale = window.ScaleFactor;
+        int presents = _core.Frames.PresentCount;
         _core.Resize(new Size(width / scale, height / scale), scale);
+        if (_core.Frames.PresentCount != presents)
+        {
+            WaitForComposition();
+            Win32MessageLoop.Frames.TakeOwedSignals();
+        }
     }
+
+    // The result is not read: DwmFlush returns early or fails when DWM composes nothing (the display asleep), and the frame is
+    // presented either way.
+    private static void FlushComposition() => _ = DwmFlush();
 
     private void OnTextRenderingChanged(object? sender, EventArgs e)
     {

@@ -163,6 +163,102 @@ public sealed unsafe class Win32FrameSchedulerTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// After the synchronous resize path's present and the wait for the composition, the signals the object already holds for
+    /// presents that did not wait are taken without waiting; the first unsignaled wait ends it, and the rest stay counted (design
+    /// §2.11, "Presents that did not wait", row RS1).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A scheduler whose frame clock is a semaphore holding two signals in place of a swap chain's object.
+    ///
+    /// Steps:
+    /// - Report three presents from outside any callback, and take the owed signals. Ask for a frame that counts its runs; give the
+    ///   scheduler a signaled wait, then another.
+    ///
+    /// Expected:
+    /// - Two signals were taken, and the semaphore holds none.
+    /// - The first signaled wait runs no frame (the third present is still counted); the second runs it.
+    /// </remarks>
+    [Fact]
+    public unsafe void TakeOwedSignals_TakesWhatTheObjectHolds_AndLeavesTheRestCounted() =>
+        ui.Invoke(() =>
+        {
+            HANDLE clock = CreateSemaphoreW(null, 2, 10, null);
+            Assert.NotEqual(HANDLE.NULL, clock);
+            using var scheduler = new Win32FrameScheduler();
+            try
+            {
+                scheduler.SetFrameClock(clock);
+                int runs = 0;
+                scheduler.FramePresented();
+                scheduler.FramePresented();
+                scheduler.FramePresented();
+
+                scheduler.TakeOwedSignals();
+
+                Assert.Equal(2L, scheduler.SignalsOwed);
+                Assert.Equal((uint)WAIT.WAIT_TIMEOUT, WaitForSingleObject(clock, 0));
+
+                scheduler.RequestFrame(() => runs++);
+                scheduler.RunFrame(WAIT.WAIT_OBJECT_0);
+                Assert.Equal((0, 3L), (runs, scheduler.SignalsOwed));
+                scheduler.RunFrame(WAIT.WAIT_OBJECT_0);
+                Assert.Equal(1, runs);
+            }
+            finally
+            {
+                scheduler.CancelFrame();
+                _ = CloseHandle(clock);
+            }
+        });
+
+    /// <summary>
+    /// Taking the owed signals takes no more than are counted: the object's other signals are left for the frames (design §2.11,
+    /// "Presents that did not wait", row RS1).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A scheduler whose frame clock is a semaphore holding three signals in place of a swap chain's object.
+    ///
+    /// Steps:
+    /// - Report one present from outside any callback, and take the owed signals. Ask for a frame that counts its runs; give the
+    ///   scheduler a signaled wait.
+    ///
+    /// Expected:
+    /// - One signal was taken, and the semaphore still holds two.
+    /// - The signaled wait runs the frame.
+    /// </remarks>
+    [Fact]
+    public unsafe void TakeOwedSignals_TakesNoMoreThanAreCounted() =>
+        ui.Invoke(() =>
+        {
+            HANDLE clock = CreateSemaphoreW(null, 3, 10, null);
+            Assert.NotEqual(HANDLE.NULL, clock);
+            using var scheduler = new Win32FrameScheduler();
+            try
+            {
+                scheduler.SetFrameClock(clock);
+                int runs = 0;
+                scheduler.FramePresented();
+
+                scheduler.TakeOwedSignals();
+
+                int held;
+                Assert.True(ReleaseSemaphore(clock, 1, &held));
+                Assert.Equal((1L, 2), (scheduler.SignalsOwed, held));
+
+                scheduler.RequestFrame(() => runs++);
+                scheduler.RunFrame(WAIT.WAIT_OBJECT_0);
+                Assert.Equal(1, runs);
+            }
+            finally
+            {
+                scheduler.CancelFrame();
+                _ = CloseHandle(clock);
+            }
+        });
+
+    /// <summary>
     /// More presents counted than the object holds signals for (a long resize drag): the wait that times out right after a
     /// signal was taken without a frame sets the count back, and the present of the frame run on that timeout is not counted, so
     /// the next signal runs a frame (PR #680's review).
