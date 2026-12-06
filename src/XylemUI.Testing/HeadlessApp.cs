@@ -271,7 +271,7 @@ public sealed class HeadlessApp : IAsyncDisposable
     /// is built without the source generator of <c>XylemUI.Core</c> and did not call <see cref="Keymap.RegisterDefaults"/>).
     /// </exception>
     /// <exception cref="ArgumentException">
-    /// The options' size, scale, frame interval, or iterations are out of range, or their
+    /// The options' size, scale, frame interval, iterations, or title bar are out of range, or their
     /// <see cref="HeadlessOptions.SupportedLocales"/> hold a <see langword="null"/>.
     /// </exception>
     public static Task<HeadlessApp> StartAsync(Func<Element> root, HeadlessOptions? options = null)
@@ -287,6 +287,11 @@ public sealed class HeadlessApp : IAsyncDisposable
         if (!(options.Scale > 0 && float.IsFinite(options.Scale)) || options.FrameInterval <= TimeSpan.Zero || options.MaxIterations < 1)
         {
             throw new ArgumentException("The scale and the frame interval are above 0, and the iterations at least 1.", nameof(options));
+        }
+
+        if (options.TitleBar is not (TitleBarKind.System or TitleBarKind.Custom))
+        {
+            throw new ArgumentException("The window's title bar is neither the OS's nor the tree's.", nameof(options));
         }
 
         WindowLocale.VerifySupported(options.SupportedLocales, nameof(options));
@@ -628,6 +633,31 @@ public sealed class HeadlessApp : IAsyncDisposable
         VerifyRunning();
         _core.SetActive(active);
         _ = DrainQueue();
+    }
+
+    /// <summary>
+    /// Returns what the OS's hit test of a desktop window whose tree draws its title bar answers at a point of the window (design
+    /// §6.0.2, decided in PR #1012's question 16): the window control area of the tree's mark there, from the last display lists, as
+    /// <c>WM_NCHITTEST</c> finds it in the client area. The point is in logical pixels and is tested in the physical pixel the
+    /// window's scale puts it in (the scale times the point, rounded down).
+    /// </summary>
+    /// <param name="x">The point's column, in logical pixels of the window.</param>
+    /// <param name="y">The point's row, in logical pixels of the window.</param>
+    /// <returns>The area; <see langword="null"/> for the client area: no mark, a node that takes a press before one, a point in a
+    /// popup with no mark, a point outside the window, and every point of a window with the OS's title bar
+    /// (<see cref="HeadlessOptions.TitleBar"/>), whose host reads no mark (design §6.0.2, "OS のタイトルバーの窓").</returns>
+    /// <exception cref="InvalidOperationException">The app is not running.</exception>
+    [UiThreadOnly]
+    public WindowControlArea? WindowControlAt(float x, float y)
+    {
+        VerifyRunning();
+        if (_options.TitleBar != TitleBarKind.Custom)
+        {
+            return null;
+        }
+
+        float scale = _options.Scale;
+        return _core.HitTestWindowControl((int)MathF.Floor(x * scale), (int)MathF.Floor(y * scale));
     }
 
     /// <summary>

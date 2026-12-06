@@ -7,43 +7,52 @@ namespace XylemUI.Platform.Windows.Tests;
 // Row TB1's first implementation PR on the Windows host (design §6.0.2, "変わる契約"): the window reports its title, its title bar,
 // and whether it is maximized; minimize posts the system menu's command, and maximize a request decided when the loop handles it;
 // WM_SIZE's maximized and restored kinds reach the core before the synchronous resize path, and after a synchronous render that
-// is running, as the activation does; and the host refuses the title bar the tree draws until the second PR answers the OS's hit
-// test.
+// is running, as the activation does; and the host opens a window with either title bar.
 public sealed partial class Win32PlatformWindowTests
 {
     /// <summary>
-    /// The window reports the title and the title bar it was opened with, and the core's controls take them; the host refuses the
-    /// title bar the tree draws and opens no window for it (design §6.0.2, "実装の PR": the second PR draws it).
+    /// The window reports the title and the title bar it was opened with, and the core's controls take them; the host opens a window
+    /// whose tree draws its title bar (design §6.0.2, "実装の PR" 2).
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A Windows host whose windows draw on WARP, and two window cores.
     ///
     /// Steps:
-    /// - Open a window titled "Custom" with <see cref="TitleBarKind.Custom"/> for the first core. Open a hidden window titled
-    ///   "Notes" with <see cref="TitleBarKind.System"/> for the second, connect the core to it, and read the window and the core's
-    ///   controls.
+    /// - Open a hidden window titled "Notes" with <see cref="TitleBarKind.Custom"/> for the first core, connect the core to it, read
+    ///   the window and the core's controls, and dispose the core. Open one titled "Plain" with <see cref="TitleBarKind.System"/>
+    ///   for the second, and read the same.
     ///
     /// Expected:
-    /// - The first open throws <see cref="ArgumentOutOfRangeException"/> for <c>titleBar</c>; the second opens (no window was
-    ///   counted open). The window and the controls report "Notes" and <see cref="TitleBarKind.System"/>.
+    /// - ("Notes", Custom) for the first window, its native window, and the controls; ("Plain", System) for the second.
     /// </remarks>
     [Fact]
-    public void OpenWindow_ReportsItsTitleAndTitleBar_AndRefusesTheCustomOneForNow() =>
+    public void OpenWindow_ReportsItsTitleAndTitleBar() =>
         ui.Invoke(() =>
         {
             using var app = new Win32PlatformApp { UseWarp = true };
-            using var first = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
+            var first = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
             using var second = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
-            Exception? thrown = Record.Exception(() => app.OpenWindow(first, "Custom", 200, 100, TitleBarKind.Custom));
+            (string, TitleBarKind) custom;
+            (string, TitleBarKind) customNative;
+            (string, TitleBarKind) customControls;
+            using (first)
+            {
+                IPlatformWindow window = app.OpenWindow(first, "Notes", 200, 100, TitleBarKind.Custom);
+                first.Connect(window, new GlyphAtlas(static () => new DirectWriteGlyphRasterizer(), threads: 1), Color.FromRgb(0xFFFFFF));
+                custom = (window.Title, window.TitleBar);
+                customNative = (window.Title, ((Win32PlatformWindow)window).Window.TitleBar);
+                customControls = (first.Controls.Title, first.Controls.TitleBar);
+            }
 
-            IPlatformWindow window = app.OpenWindow(second, "Notes", 200, 100, TitleBarKind.System);
-            second.Connect(window, new GlyphAtlas(static () => new DirectWriteGlyphRasterizer(), threads: 1), Color.FromRgb(0xFFFFFF));
+            IPlatformWindow plain = app.OpenWindow(second, "Plain", 200, 100, TitleBarKind.System);
+            second.Connect(plain, new GlyphAtlas(static () => new DirectWriteGlyphRasterizer(), threads: 1), Color.FromRgb(0xFFFFFF));
 
-            ArgumentOutOfRangeException refused = Assert.IsType<ArgumentOutOfRangeException>(thrown);
-            Assert.Equal("titleBar", refused.ParamName);
-            Assert.Equal(("Notes", TitleBarKind.System), (window.Title, window.TitleBar));
-            Assert.Equal(("Notes", TitleBarKind.System), (second.Controls.Title, second.Controls.TitleBar));
+            Assert.Equal(("Notes", TitleBarKind.Custom), custom);
+            Assert.Equal(("Notes", TitleBarKind.Custom), customNative);
+            Assert.Equal(("Notes", TitleBarKind.Custom), customControls);
+            Assert.Equal(("Plain", TitleBarKind.System), (plain.Title, plain.TitleBar));
+            Assert.Equal(("Plain", TitleBarKind.System), (second.Controls.Title, second.Controls.TitleBar));
         });
 
     /// <summary>
@@ -232,7 +241,7 @@ public sealed partial class Win32PlatformWindowTests
         });
 
     /// <summary>
-    /// The window refuses, in its constructor, a title bar it does not draw (PR #1066's review, finding O8): the benchmark's scene
+    /// The window refuses, in its constructor, a value that is no title bar (PR #1066's review, finding O8): the benchmark's scene
     /// and the tests make the window directly, not through the host's OpenWindow.
     /// </summary>
     /// <remarks>
@@ -240,26 +249,22 @@ public sealed partial class Win32PlatformWindowTests
     /// - A Windows host's settings and a window core.
     ///
     /// Steps:
-    /// - Make a window with <see cref="TitleBarKind.Custom"/>, and one with the value 7.
+    /// - Make a window with the value 7.
     ///
     /// Expected:
-    /// - Both throw <see cref="ArgumentOutOfRangeException"/> for <c>titleBar</c>.
+    /// - It throws <see cref="ArgumentOutOfRangeException"/> for <c>titleBar</c>.
     /// </remarks>
     [Fact]
-    public void Constructor_RefusesATitleBarItDoesNotDraw() =>
+    public void Constructor_RefusesAValueThatIsNoTitleBar() =>
         ui.Invoke(() =>
         {
             var settings = new Win32PlatformSettings();
             using var core = new WindowCore(null, settings, null, null, null, null);
 
-            Exception? custom = Record.Exception(() =>
-                new Win32PlatformWindow(core, settings, "x", 200, 100, useWarp: true, titleBar: TitleBarKind.Custom)
-            );
             Exception? undefined = Record.Exception(() =>
                 new Win32PlatformWindow(core, settings, "x", 200, 100, useWarp: true, titleBar: (TitleBarKind)7)
             );
 
-            Assert.Equal("titleBar", Assert.IsType<ArgumentOutOfRangeException>(custom).ParamName);
             Assert.Equal("titleBar", Assert.IsType<ArgumentOutOfRangeException>(undefined).ParamName);
         });
 
@@ -455,6 +460,71 @@ public sealed partial class Win32PlatformWindowTests
                 Assert.False(core.Controls.IsActive.Get());
             }
         });
+
+    /// <summary>
+    /// A window whose tree draws its title bar answers the OS's hit test with the tree's marks, and a press over a button reaches the
+    /// tree through the window control's input, past a modal popup's backdrop (design §6.0.2, "当たり判定" and "クライアント領域でない所の
+    /// 入力"): the host binds both to the core when it attaches the window, and lets go of them when it is disposed.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A core mounted in a hidden window on WARP with the title bar the tree draws: a bar 30 high marked Drag, holding a box of
+    ///   40 x 30 at its right end marked Close, which counts its presses.
+    ///
+    /// Steps:
+    /// - Show the window; send <c>WM_NCHITTEST</c> at the client points (20, 20) and (180, 20); send <c>WM_NCLBUTTONDOWN</c> over the
+    ///   close box. Dispose the core and read the native window's bindings.
+    ///
+    /// Expected:
+    /// - <c>HTCAPTION</c> and <c>HTCLOSE</c>; the close box counted 1 press; after the dispose, both bindings are null.
+    /// </remarks>
+    [Fact]
+    public void Attach_BindsTheHitTestAndTheWindowControlInputToTheCore() =>
+        ui.Invoke(() =>
+        {
+            int presses = 0;
+            (WindowCore core, Win32PlatformWindow window) = Open(
+                () =>
+                    Elements
+                        .Row(
+                            Elements.Box().Width(160),
+                            Elements
+                                .Box()
+                                .Width(40)
+                                .On(PointerEventKind.Down, EventPhase.Bubble, (in PointerEvent _) => presses++)
+                                .WindowControlArea(WindowControlArea.Close)
+                        )
+                        .Width(200)
+                        .Height(30)
+                        .WindowControlArea(WindowControlArea.Drag),
+                titleBar: TitleBarKind.Custom
+            );
+            Win32Window native = window.Window;
+            nint drag;
+            nint close;
+            using (core)
+            {
+                native.Show();
+                float scale = window.ScaleFactor;
+                drag = SendMessageW(native.Hwnd, WM.WM_NCHITTEST, 0, Screen(native.Hwnd, (int)(20 * scale), (int)(20 * scale)));
+                nint closePoint = Screen(native.Hwnd, (int)(180 * scale), (int)(20 * scale));
+                close = SendMessageW(native.Hwnd, WM.WM_NCHITTEST, 0, closePoint);
+                _ = SendMessageW(native.Hwnd, WM.WM_NCLBUTTONDOWN, HTCLOSE, closePoint);
+            }
+
+            Assert.Equal((HTCAPTION, HTCLOSE), (drag, close));
+            Assert.Equal(1, presses);
+            Assert.Null(native.WindowControlHitTest);
+            Assert.Null(native.WindowControlInputReceived);
+        });
+
+    // A client point as a message's screen point.
+    private static unsafe nint Screen(HWND hwnd, int x, int y)
+    {
+        var point = new POINT { x = x, y = y };
+        _ = ClientToScreen(hwnd, &point);
+        return (nint)(((uint)(ushort)(short)point.y << 16) | (ushort)(short)point.x);
+    }
 
     // Takes the window's ToggleMaximize requests off its queue, up to the limit, and dispatches each when asked; returns how many.
     private static unsafe int TakeToggleRequests(HWND hwnd, bool dispatch, int limit = int.MaxValue)

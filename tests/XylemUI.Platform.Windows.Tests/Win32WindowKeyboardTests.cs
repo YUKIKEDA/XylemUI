@@ -160,38 +160,58 @@ public sealed unsafe class Win32WindowKeyboardTests(UiThreadFixture ui)
         });
 
     /// <summary>
-    /// The window menu does not open from the keyboard: <c>SC_KEYMENU</c> returns 0 and enters no menu loop, and <c>WM_MENUCHAR</c>
-    /// closes with no beep.
+    /// The window menu does not open from the keys that select a menu bar: <c>SC_KEYMENU</c> with a character returns 0 and enters
+    /// no menu loop, and <c>WM_MENUCHAR</c> closes with no beep. <c>SC_KEYMENU</c> with Space (Alt+Space) goes to
+    /// <c>DefWindowProc</c>, which opens the system menu (design §7, "Alt とメニューのキー", decided in PR #1012's question 23).
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A hidden window whose message hook records the messages it receives.
+    /// - A shown window whose message hook records the messages it receives, and ends the menu when one opens (a posted
+    ///   WM_CANCELMODE, and EndMenu when the menu waits for input).
     ///
     /// Steps:
-    /// - Send WM_SYSCOMMAND of SC_KEYMENU with a system bit in the low four bits and the character of Space; send WM_MENUCHAR.
+    /// - Send WM_SYSCOMMAND of SC_KEYMENU with a system bit in the low four bits and the character "f"; send WM_MENUCHAR; then send
+    ///   SC_KEYMENU with the character of Space.
     ///
     /// Expected:
-    /// - 0 for the first and no WM_ENTERMENULOOP or WM_INITMENU recorded; MNC_CLOSE in the high word for the second.
+    /// - 0 for the first and no WM_ENTERMENULOOP or WM_INITMENU recorded before Space; MNC_CLOSE in the high word for the second.
+    ///   After Space, WM_INITMENU was recorded: the system menu opened.
     /// </remarks>
     [Fact]
-    public void KeyMenu_DoesNotOpen_AndMenuCharCloses() =>
+    public void KeyMenu_OpensOnlyForSpace_AndMenuCharCloses() =>
         ui.Invoke(() =>
         {
             using var window = new Win32Window("menu", 200, 100);
+            window.Show();
             var messages = new List<uint>();
-            window.MessageHook = (_, message) =>
+            window.MessageHook = (hooked, message) =>
             {
                 messages.Add(message);
+
+                // The system menu's loop runs inside SendMessageW: a WM_CANCELMODE posted when it starts is dispatched by that loop
+                // and ends it (DefWindowProc cancels the menu), and EndMenu ends it once it waits for input (WM_ENTERIDLE).
+                if (message == WM.WM_INITMENU)
+                {
+                    _ = PostMessageW(hooked.Hwnd, WM.WM_CANCELMODE, default, default);
+                }
+                else if (message == WM.WM_ENTERIDLE)
+                {
+                    _ = EndMenu();
+                }
+
                 return false;
             };
 
-            LRESULT keyMenu = SendMessageW(window.Hwnd, WM.WM_SYSCOMMAND, SC.SC_KEYMENU | 0x2, ' ');
+            LRESULT keyMenu = SendMessageW(window.Hwnd, WM.WM_SYSCOMMAND, SC.SC_KEYMENU | 0x2, 'f');
             LRESULT menuChar = SendMessageW(window.Hwnd, WM.WM_MENUCHAR, 'q', 0);
+            List<uint> beforeSpace = [.. messages];
+            _ = SendMessageW(window.Hwnd, WM.WM_SYSCOMMAND, SC.SC_KEYMENU, ' ');
 
             Assert.Equal(0, (nint)keyMenu);
-            Assert.DoesNotContain((uint)WM.WM_ENTERMENULOOP, messages);
-            Assert.DoesNotContain((uint)WM.WM_INITMENU, messages);
+            Assert.DoesNotContain((uint)WM.WM_ENTERMENULOOP, beforeSpace);
+            Assert.DoesNotContain((uint)WM.WM_INITMENU, beforeSpace);
             Assert.Equal(MNC_CLOSE << 16, (nint)menuChar);
+            Assert.Contains((uint)WM.WM_INITMENU, messages);
         });
 
     /// <summary>

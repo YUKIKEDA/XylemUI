@@ -5,7 +5,7 @@ namespace XylemUI.Testing;
 /// <summary>
 /// The window tier of a headless app (design §6.0, "Headless"): the headless parts gathered into the window the window core
 /// connects to, as Avalonia and GPUI give their tests half a window. It shows and is active from the start, is not maximized, has
-/// the OS's title bar, and draws text with the defaults; the app changes the first three through the core
+/// the title bar of its options, and draws text with the defaults; the app changes the first three through the core
 /// (<see cref="HeadlessApp.SetVisible"/>, <see cref="HeadlessApp.SetActive"/>, <see cref="HeadlessApp.SetMaximized"/>), as an
 /// OS's notices would. It counts the operations it is asked for (design §6.0.2, "ヘッドレス"). The loop stays headless: no
 /// <see cref="IPlatformApp"/>.
@@ -44,9 +44,9 @@ internal sealed class HeadlessWindow(
 
     /// <inheritdoc/>
     /// <remarks>
-    /// The OS's: choosing the title bar the tree draws comes with <c>HeadlessOptions.TitleBar</c> (design §6.0.2, "ヘッドレス").
+    /// The one of the options (<see cref="HeadlessOptions.TitleBar"/>).
     /// </remarks>
-    public TitleBarKind TitleBar => TitleBarKind.System;
+    public TitleBarKind TitleBar => options.TitleBar;
 
     /// <inheritdoc/>
     public bool IsMaximized { get; private set; }

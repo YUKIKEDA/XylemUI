@@ -391,7 +391,7 @@ public sealed unsafe partial class Win32Window : IPointerPlatform
                 return true;
             case WM.WM_POINTERDOWN or WM.WM_POINTERUPDATE or WM.WM_POINTERUP or WM.WM_POINTERLEAVE or WM.WM_POINTERCAPTURECHANGED:
                 // DefWindowProc still runs: the mouse messages it makes from them are dropped (Flutter's flutter_window.cc 878).
-                HandleTouchOrPen(message, (uint)((nuint)wParam & 0xFFFF), lParam);
+                HandleClientTouchOrPen(message, (uint)((nuint)wParam & 0xFFFF), lParam);
                 return false;
             case WmSetCursor:
                 // In the client area the input's cursor; on the frame, DefWindowProc's.
@@ -427,6 +427,12 @@ public sealed unsafe partial class Win32Window : IPointerPlatform
         if (Decode(message, wParam, lParam, keyState, GetMessageExtraInfo(), 0, now, _wheelLines, _wheelChars) is not { } input)
         {
             return false;
+        }
+
+        if (input.Kind == PointerInputKind.Move)
+        {
+            // In the client area: no longer over a title bar's button (Win32Window.TitleBar.cs).
+            _overButton = false;
         }
 
         if (input.Kind == PointerInputKind.Move && !_trackingLeave)
@@ -650,5 +656,44 @@ public sealed unsafe partial class Win32Window : IPointerPlatform
     /// <returns>The time.</returns>
     internal TimeSpan Now() => Time.GetElapsedTime(0);
 
-    private void Deliver(in PointerInput input) => PointerInputReceived?.Invoke(in input);
+    // A touch's or a pen's message in the client area: the one that pressed a title bar's button goes the window control's way until
+    // it is released (Win32Window.TitleBar.cs).
+    private void HandleClientTouchOrPen(uint message, uint win32, LPARAM lParam)
+    {
+        bool windowControl = win32 == _windowControlPointer;
+        if (windowControl && message is not WM.WM_POINTERUPDATE)
+        {
+            _windowControlPointer = null;
+        }
+
+        _windowControlDelivery = windowControl;
+        try
+        {
+            HandleTouchOrPen(message, win32, lParam);
+        }
+        finally
+        {
+            _windowControlDelivery = false;
+        }
+    }
+
+    // The tree's input; the window control's way for a title bar's button (Win32Window.TitleBar.cs): a message of a button, and the
+    // mouse's inputs from a press on a button to the release of its last button or the loss of the capture.
+    private void Deliver(in PointerInput input)
+    {
+        bool windowControl = _windowControlDelivery || (_windowControlPress && input.PointerType == PointerType.Mouse);
+        if (_windowControlPress && input.PointerType == PointerType.Mouse && !_windowControlDelivery)
+        {
+            _windowControlPress = !(input.Kind == PointerInputKind.CaptureLost || (input.Kind == PointerInputKind.Up && input.Buttons == 0));
+        }
+
+        if (windowControl && WindowControlInputReceived is { } handler)
+        {
+            handler(in input);
+        }
+        else
+        {
+            PointerInputReceived?.Invoke(in input);
+        }
+    }
 }

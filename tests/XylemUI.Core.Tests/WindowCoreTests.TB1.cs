@@ -735,6 +735,96 @@ public sealed partial class WindowCoreTests
             core.DisposeRoot();
         });
 
+    /// <summary>
+    /// A window control's input passes a modal popup's backdrop to the window's title bar (design §6.0.2, "クライアント領域でない所の
+    /// 入力", decided in PR #1012's question 25): a press of the close button that the host delivers the window control's way reaches
+    /// the button, while the same press as the client area's is the backdrop's. A press over the dialog's surface, which has no
+    /// region of its own, stops there either way (PR #1066's review, finding O3).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The bar, whose close button (x 140 to 160) counts its clicks, with an anchor that opens a modal popup that fills the window:
+    ///   a surface of 80 x 40 at the top left with no handler.
+    ///
+    /// Steps:
+    /// - Open the popup and run the frames. Press and release at (145, 15) as the client area's input; then as the window control's
+    ///   input. Press and release at (5, 10), over the surface, as the window control's input.
+    ///
+    /// Expected:
+    /// - The close button counted 0 clicks after the client area's press, 1 after the window control's, and still 1 after the press
+    ///   over the surface.
+    /// </remarks>
+    [Fact]
+    public void WindowControlInput_PassesTheModalBackdrop_ButNotTheSurface() =>
+        ui.Invoke(() =>
+        {
+            using var atlas = new GlyphAtlas(new NoGlyphs());
+            (WindowCore core, FakeWindow window) = ConnectedWindow(atlas);
+            Signal<bool>? modal = null;
+            int clicks = 0;
+            core.Mount(
+                () =>
+                {
+                    modal = Signal.Create(false);
+                    Element anchor = Box()
+                        .Popup(modal, static () => Box().Width(80).Height(40), new PopupOptions { IsModal = true, Placement = PopupPlacement.Fill });
+                    core.Tree.SetStyle(anchor.Node, Placed(0, 0, 0, 0));
+                    Element close = Box().Width(20).OnClick(() => clicks++).WindowControlArea(WindowControlArea.Close);
+                    core.Tree.SetStyle(close.Node, Placed(140, 0, 20, BarHeight));
+                    return Row(anchor, close).Width(200).Height(100).WindowControlArea(WindowControlArea.Drag);
+                },
+                null,
+                default,
+                "TB1",
+                new Size(200, 100),
+                1
+            );
+            modal!.Set(true);
+            RunFrames(window);
+
+            Press(core.Input.Handle, 145, 15);
+            int afterClient = clicks;
+            Press(core.Input.HandleWindowControlInput, 145, 15);
+            int afterControl = clicks;
+            Press(core.Input.HandleWindowControlInput, 5, 10);
+
+            Assert.Equal((0, 1, 1), (afterClient, afterControl, clicks));
+            core.DisposeRoot();
+        });
+
+    // A left press and its release at the point, through the delivery given.
+    private static void Press(PointerHandle deliver, int x, int y)
+    {
+        deliver(
+            new PointerInput(
+                PointerInputKind.Down,
+                x,
+                y,
+                PointerButton.Left,
+                PointerButtons.Left,
+                KeyModifiers.None,
+                1,
+                TimeSpan.Zero,
+                PointerType.Mouse
+            )
+        );
+        deliver(
+            new PointerInput(
+                PointerInputKind.Up,
+                x,
+                y,
+                PointerButton.Left,
+                PointerButtons.None,
+                KeyModifiers.None,
+                1,
+                TimeSpan.Zero,
+                PointerType.Mouse
+            )
+        );
+    }
+
+    private delegate void PointerHandle(in PointerInput input);
+
     private static (WindowCore Core, FakeWindow Window) ConnectedWindow(GlyphAtlas atlas)
     {
         var core = new WindowCore(null, new FakeSettings(), null, null, null, null);

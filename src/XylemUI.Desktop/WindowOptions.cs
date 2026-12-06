@@ -39,4 +39,12 @@ public sealed record WindowOptions(string Title = "XylemUI", float Width = 800, 
     /// window's own.
     /// </summary>
     public Func<IReadOnlyList<Locale>, IReadOnlyList<Locale>, Locale>? ResolveLocale { get; init; }
+
+    /// <summary>
+    /// Gets who draws the window's title bar (design §6.0.2): <see cref="TitleBarKind.System"/>, the default, for the OS's; with
+    /// <see cref="TitleBarKind.Custom"/>, the window has no OS title bar, its tree draws one, and the nodes marked with
+    /// <see cref="ElementExtensions.WindowControlArea"/> move, minimize, maximize, and close the window. It is read when the window
+    /// opens and kept while it is open.
+    /// </summary>
+    public TitleBarKind TitleBar { get; init; } = TitleBarKind.System;
 }
