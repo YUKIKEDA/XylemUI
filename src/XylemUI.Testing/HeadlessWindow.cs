@@ -49,6 +49,13 @@ internal sealed class HeadlessWindow(
     public TitleBarKind TitleBar => options.TitleBar;
 
     /// <inheritdoc/>
+    /// <remarks>
+    /// Always <see langword="false"/>: a headless window draws no Mica, whatever <see cref="HeadlessOptions.Backdrop"/> is (design
+    /// §6.0.2, "ヘッドレス").
+    /// </remarks>
+    public bool UsesMica => false;
+
+    /// <inheritdoc/>
     public bool IsMaximized { get; private set; }
 
     /// <summary>

@@ -38,6 +38,14 @@ public sealed class WindowSurface
     internal bool? DarkTitleBar { get; private set; }
 
     /// <summary>
+    /// Gets a value indicating whether the window shows the OS's Mica material behind its tree (design §6.0.2, "テーマに知らせる"): the window was
+    /// opened with <see cref="WindowBackdrop.Mica"/> and the OS draws it. The host then clears behind the tree with transparency,
+    /// and a theme's root box paints no background, so the material shows through; <see cref="SetBackdrop"/> is given a
+    /// transparent color. Set when the window connects, before the root function runs, and kept while the window is open.
+    /// </summary>
+    public bool UsesMica { get; private set; }
+
+    /// <summary>
     /// Tells the host the color to paint behind the tree: the background of the theme's root box.
     /// </summary>
     /// <param name="color">The color.</param>
@@ -75,9 +83,11 @@ public sealed class WindowSurface
     /// </summary>
     /// <param name="paintBackdrop">What paints the color behind the tree; <see langword="null"/> for nothing.</param>
     /// <param name="paintTitleBar">What makes the title bar dark or light; <see langword="null"/> for nothing.</param>
-    internal void Bind(Action<Color>? paintBackdrop, Action<bool>? paintTitleBar)
+    /// <param name="usesMica">Whether the window shows the OS's Mica material behind its tree.</param>
+    internal void Bind(Action<Color>? paintBackdrop, Action<bool>? paintTitleBar, bool usesMica)
     {
         _paintBackdrop = paintBackdrop;
         _paintTitleBar = paintTitleBar;
+        UsesMica = usesMica;
     }
 }

@@ -28,6 +28,13 @@ public sealed record HeadlessOptions
     public TitleBarKind TitleBar { get; init; } = TitleBarKind.System;
 
     /// <summary>
+    /// Gets what the window shows behind its tree, as <c>WindowOptions.Backdrop</c> of a desktop window (design §6.0.2,
+    /// "ヘッドレス"): <see cref="WindowBackdrop.Solid"/> by default. A headless window draws no Mica, so
+    /// <see cref="WindowSurface.UsesMica"/> is <see langword="false"/> with either value.
+    /// </summary>
+    public WindowBackdrop Backdrop { get; init; } = WindowBackdrop.Solid;
+
+    /// <summary>
     /// Gets how far one frame of <see cref="HeadlessApp.PumpAndSettle"/> advances the clock; 1/60 of a second by default.
     /// </summary>
     public TimeSpan FrameInterval { get; init; } = TimeSpan.FromTicks(TimeSpan.TicksPerSecond / 60);

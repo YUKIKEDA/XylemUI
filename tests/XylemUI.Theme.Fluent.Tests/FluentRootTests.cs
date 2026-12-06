@@ -267,6 +267,41 @@ public sealed class FluentRootTests
         Assert.Equal(((Color?)black, (bool?)false), second);
     }
 
+    /// <summary>
+    /// In a window that shows Mica, the root box paints no background and the surface is told a transparent color, so the OS's
+    /// material shows through; the color of text and the title bar still follow the theme (design §6.0.2, "テーマに知らせる").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A dark wrapped app whose wrapper provides a surface that reports Mica around <see cref="FluentRoot.Wrap"/>, as a desktop
+    ///   window that shows Mica provides its own (a headless window draws no Mica).
+    ///
+    /// Steps:
+    /// - Pump; read the root box's background and color of text, and the color and the title bar the surface was told.
+    ///
+    /// Expected:
+    /// - The box's background and the surface's color are (0, 0, 0, 0); the color of text is the dark theme's colorNeutralForeground1
+    ///   (#ffffff); the title bar is dark.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Wrap_InAMicaWindow_PaintsNoBackground()
+    {
+        var mica = new WindowSurface();
+        mica.Bind(null, null, usesMica: true);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            Box,
+            new HeadlessOptions { RootWrapper = root => WindowSurface.Current.Provide(mica, () => FluentRoot.Wrap(root)), SystemAppearance = Dark }
+        );
+        _ = app.PumpAndSettle();
+        NodeVisual box = RootBoxVisual(app);
+        Paint? transparent = default(Color);
+
+        Assert.Equal(transparent, box.Background);
+        Assert.Equal(Color.FromRgb(0xFFFFFF), box.Foreground);
+        Assert.Equal(((Color?)default(Color), (bool?)true), (mica.Backdrop, mica.DarkTitleBar));
+    }
+
     private static (Paint? BoxBackground, Color? BoxForeground, Color? Backdrop, bool? DarkTitleBar) Read(HeadlessApp app)
     {
         NodeVisual box = RootBoxVisual(app);

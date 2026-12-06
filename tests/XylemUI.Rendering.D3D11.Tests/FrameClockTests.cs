@@ -11,11 +11,13 @@ public sealed class FrameClockTests(UiThreadFixture ui)
 {
     /// <summary>
     /// A frame that returns without presenting leaves the swap chain's object unsignaled; the next requested frame waits on the
-    /// timer instead, and a frame that presents goes back to the object (design §2.11, "Frames that do not present").
+    /// timer instead, and a frame that presents goes back to the object (design §2.11, "Frames that do not present"). The same holds
+    /// for a Mica window's composition swap chain, whose waitable object is made the same way (design §6.0.2, "確かめ方").
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A WARP renderer whose waitable object is the loop's frame clock. A frame callback that asks for the next frame until 6
+    /// - A WARP renderer whose waitable object is the loop's frame clock: an opaque swap chain, or a composition swap chain for a
+    ///   Mica window (Windows 11 build 22621 or later). A frame callback that asks for the next frame until 6
     ///   ran; frames 2 and 3 return without presenting, the others render and report the present.
     ///
     /// Steps:
@@ -26,15 +28,23 @@ public sealed class FrameClockTests(UiThreadFixture ui)
     /// - Frames 3 and 4, which follow a frame that did not present, came on the timer; frames 2, 5, and 6 did not.
     /// - The gap after each frame that did not present is shorter than the swap chain's wait timeout.
     /// </remarks>
-    [Fact]
-    public void FrameWithoutPresent_NextFrameComesOnTheTimer()
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void FrameWithoutPresent_NextFrameComesOnTheTimer(bool composed)
     {
+        if (composed && !OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621))
+        {
+            Assert.Skip("Windows draws the system backdrop from build 22621 on.");
+        }
+
         ITestOutputHelper? output = TestContext.Current.TestOutputHelper;
         ui.Invoke(() =>
         {
-            using var window = new Win32Window("skip", 200, 100);
+            using var window = new Win32Window("skip", 200, 100, TitleBarKind.System, mica: composed);
             (int width, int height) = window.ClientSize;
-            using var renderer = D3D11Renderer.Create(window.Handle, width, height, useWarp: true);
+            using var renderer = D3D11Renderer.Create(window.Handle, width, height, useWarp: true, composed);
+            Assert.Equal(composed, renderer.IsComposed);
             var scheduler = (Win32FrameScheduler)Win32MessageLoop.FrameScheduler;
             var list = new DisplayList();
             var starts = new List<long>();
