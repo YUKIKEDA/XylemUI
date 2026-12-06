@@ -616,6 +616,7 @@ public sealed unsafe partial class Win32Window : IDisposable
     [UiThreadOnly]
     internal void StopMica()
     {
+        UiThread.VerifyAccess();
         if (!_mica)
         {
             return;
