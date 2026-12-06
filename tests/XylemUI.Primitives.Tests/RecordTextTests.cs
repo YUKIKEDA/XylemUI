@@ -24,5 +24,8 @@ public sealed class RecordTextTests
     /// </remarks>
     [Fact]
     public void EveryRecord_WritesItsValuesOrItsName() =>
-        RecordTextChecks.Check(typeof(MenuOptions).Assembly, [typeof(SelectOptions<int>), typeof(SegmentedButtonOptions<int>), typeof(SwatchPickerOptions<int>)]);
+        RecordTextChecks.Check(
+            typeof(MenuOptions).Assembly,
+            [typeof(SelectOptions<int>), typeof(SegmentedButtonOptions<int>), typeof(SwatchPickerOptions<int>)]
+        );
 }
