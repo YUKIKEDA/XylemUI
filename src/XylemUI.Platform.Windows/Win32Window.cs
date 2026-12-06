@@ -71,9 +71,36 @@ public sealed unsafe partial class Win32Window : IDisposable
     /// </exception>
     [UiThreadOnly]
     public Win32Window(string title, int width, int height)
+        : this(title, width, height, TitleBarKind.System) { }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="Win32Window"/> class, with who draws its title bar. The window is hidden until
+    /// <see cref="Show"/> is called.
+    /// </summary>
+    /// <param name="title">The title bar text.</param>
+    /// <param name="width">The width of the client area, in logical pixels: times <see cref="ScaleFactor"/> on the screen.</param>
+    /// <param name="height">The height of the client area, in logical pixels.</param>
+    /// <param name="titleBar">Who draws the title bar: with <see cref="TitleBarKind.Custom"/>, the client area takes the place of
+    /// the OS's title bar, and the tree's window control areas answer the OS's hit test (design §6.0.2).</param>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="titleBar"/> is neither of the values of
+    /// <see cref="TitleBarKind"/>.</exception>
+    /// <exception cref="Win32Exception">The window could not be created.</exception>
+    /// <exception cref="InvalidOperationException">
+    /// DirectWrite could not read how the window's text is drawn (<see cref="TextRendering"/>); the window was destroyed.
+    /// </exception>
+    [UiThreadOnly]
+    internal Win32Window(string title, int width, int height, TitleBarKind titleBar)
     {
         ArgumentNullException.ThrowIfNull(title);
         UiThread.VerifyAccess();
+        if (titleBar is not (TitleBarKind.System or TitleBarKind.Custom))
+        {
+            throw new ArgumentOutOfRangeException(nameof(titleBar), titleBar, "The title bar is neither the OS's nor the tree's.");
+        }
+
+        // Before the window exists: its WM_NCCALCSIZE and WM_CREATE come from inside CreateWindowExW.
+        _titleBar = titleBar;
         EnsureClassRegistered();
 
         _id = NativeHandleTable.Register(this);
@@ -518,13 +545,19 @@ public sealed unsafe partial class Win32Window : IDisposable
         }
     }
 
-    // Sizes the window so that its client area is the logical size at the window's scale, with the frame of that DPI.
+    // Sizes the window so that its client area is the logical size at the window's scale, with the frame of that DPI; a window whose
+    // tree draws its title bar has no top edge, as WM_NCCALCSIZE gives it (design §6.0.2, "クライアント領域の大きさ").
     private void ResizeClient(HWND hwnd, int width, int height)
     {
         var frame = new RECT { right = (int)MathF.Round(width * ScaleFactor), bottom = (int)MathF.Round(height * ScaleFactor) };
         if (AdjustWindowRectExForDpi(&frame, Style, BOOL.FALSE, 0, GetDpiForWindow(hwnd)) == BOOL.FALSE)
         {
             throw new Win32Exception(Marshal.GetLastSystemError());
+        }
+
+        if (_titleBar == TitleBarKind.Custom)
+        {
+            frame.top = 0;
         }
 
         const uint Flags = SWP.SWP_NOMOVE | SWP.SWP_NOZORDER | SWP.SWP_NOACTIVATE;
@@ -612,7 +645,9 @@ public sealed unsafe partial class Win32Window : IDisposable
         return DefWindowProcW(hwnd, message, wParam, lParam);
     }
 
-    // Returns whether the message was handled; a handled message returns result, 0 unless the handler sets another.
+    // Returns whether the message was handled; a handled message returns result, 0 unless the handler sets another. A handler that
+    // answers 0 does not set it: result comes in as 0, and only WM_GETOBJECT's handler sets it before, to 0 when it does not handle
+    // the message.
     private bool HandleMessage(HWND hwnd, uint message, WPARAM wParam, LPARAM lParam, ref LRESULT result)
     {
         if (MessageHook is { } hook && hook(this, message))
@@ -624,6 +659,7 @@ public sealed unsafe partial class Win32Window : IDisposable
             HandleAccessibilityMessage(message, wParam, lParam, ref result)
             || HandleTouchpadMessage(message, wParam)
             || HandleDragFrameTimer(message, wParam)
+            || HandleTitleBarMessage(hwnd, message, wParam, lParam, ref result)
             || HandlePointerMessage(hwnd, message, wParam, lParam, ref result)
             || HandleKeyMessage(message, wParam, lParam, ref result)
         )

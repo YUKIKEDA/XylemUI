@@ -5,6 +5,9 @@ namespace XylemUI;
 // root for a mark.
 internal sealed partial class WindowInput
 {
+    // Whether the input being delivered is a window control's (HandleWindowControlInput): it passes a modal popup's backdrop.
+    private bool _nonClient;
+
     /// <summary>
     /// Gets the number of times <see cref="HitTestWindowControl"/> was asked while a display list was being built, and answered with
     /// the client area (design §6.0.2, "どの表示リストか").
@@ -34,7 +37,7 @@ internal sealed partial class WindowInput
 
         if (_tree.Popups.Count > 0 && FrontPopupAt(x, y, out NodeHandle inPopup) is { } popup)
         {
-            if (!popup.Options.IsModal || inPopup != popup.Root || !IsModalBackdrop(popup, x, y))
+            if (!PassesModalBackdrop(popup, inPopup, x, y))
             {
                 return WindowControlFrom(inPopup);
             }
@@ -42,6 +45,33 @@ internal sealed partial class WindowInput
 
         return WindowControlFrom(_frames.List.HitTest(x, y));
     }
+
+    /// <summary>
+    /// Delivers one input of a pointer over a window control: a button the OS reports outside the client area of a window drawn
+    /// without the OS's title bar (design §6.0.2, "クライアント領域でない所の入力"), and the inputs of a press that began there until
+    /// its release. It is delivered as <c>Handle</c> delivers it, except that a modal popup's backdrop (its root, outside the content's
+    /// box) does not take it: the point is tested again in the window's list, so that the title bar's buttons work while a modal popup is open (design §6.0.2,
+    /// decided in PR #1012's question 25, an exception to §7.3's "the backdrop takes every press behind it").
+    /// </summary>
+    /// <param name="input">The input, in the window's physical pixels.</param>
+    internal void HandleWindowControlInput(in PointerInput input)
+    {
+        bool outer = _nonClient;
+        _nonClient = true;
+        try
+        {
+            Handle(input);
+        }
+        finally
+        {
+            _nonClient = outer;
+        }
+    }
+
+    // Whether a hit in a popup's list passes to the window's list: a modal popup's root hit on its backdrop (design §6.0.2,
+    // "モーダルのポップアップ"). The OS's hit test and a window control's input both use it.
+    private bool PassesModalBackdrop(PopupHandle popup, NodeHandle hit, int x, int y) =>
+        popup.Options.IsModal && hit == popup.Root && IsModalBackdrop(popup, x, y);
 
     // Whether a point where a modal popup's root is hit is its backdrop (design §6.0.2, "モーダルのポップアップ"): outside the
     // content's box, or outside the surface a dialog names in its content (PopupBlock.Surface). The root's region covers the whole
