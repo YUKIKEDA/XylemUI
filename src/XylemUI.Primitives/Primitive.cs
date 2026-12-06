@@ -270,6 +270,12 @@ internal static class Roles
     public static AccessibilityInfo CheckedRadioButton { get; } = new() { Role = SemanticsRole.RadioButton, States = SemanticsStates.Checked };
 
     /// <summary>
+    /// Gets the information of a slider with no orientation: a dial and a rating, whose range their part gives
+    /// (design §13.1, "The a11y roles and states").
+    /// </summary>
+    public static AccessibilityInfo Slider { get; } = new() { Role = SemanticsRole.Slider };
+
+    /// <summary>
     /// Gets the information of a node left out of the accessibility tree and of the name of its ancestor: the part of a split button
     /// that opens its popup (design §13.1, "The a11y of SplitButton and ToggleSplitButton").
     /// </summary>

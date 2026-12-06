@@ -1,0 +1,243 @@
+using System.Windows.Automation;
+using XylemUI.Primitives;
+using static XylemUI.Elements;
+using static XylemUI.Primitives.Primitive;
+
+namespace XylemUI.Desktop.Tests;
+
+// Row B1's button group as a real UIA client reads it, and as a screen reader such as Narrator gets it (design §13.1, "The button
+// group": "a11y roles and states", "SplitButton and ToggleSplitButton's a11y", and spike S4).
+public sealed unsafe partial class UiaTests
+{
+    // UIA_AriaRolePropertyId: the managed client does not know it by its id, and the COM client reads it.
+    private const int AriaRoleId = 30101;
+
+    // The parts whose ARIA role ButtonGroup_IsReadByUia_WithTheDesignsRolesNamesAndPatterns reads, in order.
+    private static readonly string[] RoleNames = ["Wrap", "Wi-Fi", "Help", "Day", "Left"];
+
+    /// <summary>
+    /// UIA reads each part of row B1 with its control type, ARIA role, name, and patterns, in the design's table (§13.1, "a11y roles
+    /// and states"): a split button is a button that expands, named by its primary part, which is a button inside it; the part
+    /// that opens is not in the tree.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A hidden window "UIA buttons" on WARP: a toggle button "Wrap" off; a switch "Wi-Fi" on; a repeat button "More"; a hold
+    ///   button "Erase"; a hyperlink button "Help"; a drop-down button "Sort", closed; a split button "Save" whose part that opens
+    ///   holds a text "v", closed; a toggle split button "Bold" off, closed, its part that opens holding a text "w"; a segmented
+    ///   button of "Day" and "Week" with "Week" chosen, one at a time; a segmented button of "Left" and "Right" with "Right" chosen,
+    ///   several at a time.
+    ///
+    /// Steps:
+    /// - On the client's thread, walk UIA's control view below the window in order and describe each element but the texts (the
+    ///   tree test of row AX1 reads texts) and the OS's title bar: its control type, name, whether it has Invoke, its toggle state,
+    ///   its expand state, and whether it is selected, each when it has the pattern; with one more indent for each level below the
+    ///   window. Read the ARIA role of "Wrap", "Wi-Fi", "Help", "Day", and "Left" with the COM client.
+    ///
+    /// Expected:
+    /// - "Wrap": Button, Toggle Off, no Invoke. "Wi-Fi": Button, Toggle On. "More" and "Erase": Button, Invoke. "Help": Hyperlink,
+    ///   Invoke. "Sort": Button, Collapsed, no Invoke.
+    /// - "Save": Button, Collapsed, no Invoke, with one child: Button "Save", Invoke. "Bold": Button, Collapsed, with one child:
+    ///   Button "Bold", Toggle Off, no Invoke. No element named "v" or "w".
+    /// - Group holding RadioButtons "Day" (not selected) and "Week" (selected), as AccessKit gives a radio button SelectionItem and
+    ///   no Toggle. ToolBar holding Buttons "Left" Toggle Off and "Right" Toggle On.
+    /// - The ARIA roles "button", "switch", "link", "radio", and "button": what tells Narrator a switch from a button.
+    /// </remarks>
+    [Fact]
+    public void ButtonGroup_IsReadByUia_WithTheDesignsRolesNamesAndPatterns() =>
+        ui.Invoke(() =>
+        {
+            using var window = new TestWindow(ButtonGroup, new WindowOptions("UIA buttons", 400, 600), useWarp: true);
+
+            nint hwnd = (nint)window.Window.Hwnd;
+            (string[] read, object?[] roles) = ReadByUia(() =>
+            {
+                using var client = new UiaComClient(hwnd);
+                return (
+                    DescribeControls(AutomationElement.FromHandle(hwnd)),
+                    RoleNames.Select(name => client.ReadByName(name, AriaRoleId)).ToArray()
+                );
+            });
+
+            Assert.Equal(
+                [
+                    "Button Wrap Toggle:Off",
+                    "Button Wi-Fi Toggle:On",
+                    "Button More Invoke",
+                    "Button Erase Invoke",
+                    "Hyperlink Help Invoke",
+                    "Button Sort Expand:Collapsed",
+                    "Button Save Expand:Collapsed",
+                    "  Button Save Invoke",
+                    "Button Bold Expand:Collapsed",
+                    "  Button Bold Toggle:Off",
+                    "Group ",
+                    "  RadioButton Day Selected:False",
+                    "  RadioButton Week Selected:True",
+                    "ToolBar ",
+                    "  Button Left Toggle:Off",
+                    "  Button Right Toggle:On",
+                ],
+                read
+            );
+            Assert.Equal(["button", "switch", "link", "radio", "button"], roles);
+        });
+
+    /// <summary>
+    /// What assistive technology sends to the split buttons through UIA reaches the parts (design §13.1, "SplitButton and
+    /// ToggleSplitButton's a11y"): Invoke on the primary part runs it, Toggle on a toggle split button's primary part turns its value,
+    /// and Expand and Collapse on the parent open and close the popup; UIA then reads the new states.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A hidden window "UIA split buttons" on WARP: a split button "Save" that counts its clicks, closed, and a toggle split button
+    ///   "Bold", off and closed; each popup holds a box 20 x 20.
+    ///
+    /// Steps (on the client's thread, running the loop until each step's change):
+    /// - Invoke the inner "Save". Toggle the inner "Bold", then read its toggle state.
+    /// - For "Save" and then "Bold": expand the outer one; read its expand state; collapse it; read its expand state.
+    ///
+    /// Expected:
+    /// - "Save" ran once; "Bold" is on, and UIA read it On.
+    /// - Each popup opened on Expand and closed on Collapse, and UIA read Expanded and then Collapsed for each.
+    /// </remarks>
+    [Fact]
+    public void SplitButtons_TakeInvokeToggleAndExpandFromUia() =>
+        ui.Invoke(() =>
+        {
+            int saved = 0;
+            var saveOpen = Signal.Create(false);
+            var bold = Signal.Create(false);
+            var boldOpen = Signal.Create(false);
+            using var window = new TestWindow(
+                () =>
+                    Column(
+                        SplitButton("Save", () => saved++, saveOpen, () => Box().Width(20).Height(20)),
+                        ToggleSplitButton("Bold", bold, boldOpen, () => Box().Width(20).Height(20))
+                    ),
+                new WindowOptions("UIA split buttons", 300, 300),
+                useWarp: true
+            );
+            var read = new List<string>();
+
+            // Each step waits for its change, then runs the frame's accessibility stage, so that the provider has the new states
+            // before the next step reads them or asks for the opposite (AccessKit refuses to expand what it reads as expanded).
+            void Act(Action<AutomationElement> act, Func<bool> done)
+            {
+                ActByUia(window, act, done);
+                RunAccessibilityStage(window);
+            }
+
+            Act(root => Pattern<InvokePattern>(Split(root, "Save").Primary, InvokePattern.Pattern).Invoke(), () => saved == 1);
+            Act(root => Pattern<TogglePattern>(Split(root, "Bold").Primary, TogglePattern.Pattern).Toggle(), () => bold.Get());
+            Act(root => read.Add($"{Pattern<TogglePattern>(Split(root, "Bold").Primary, TogglePattern.Pattern).Current.ToggleState}"), () => true);
+            foreach ((string name, Signal<bool> open) in new[] { ("Save", saveOpen), ("Bold", boldOpen) })
+            {
+                Act(root => ExpandOf(root, name).Expand(), () => open.Get());
+                Act(root => read.Add($"{name} {ExpandOf(root, name).Current.ExpandCollapseState}"), () => true);
+                Act(root => ExpandOf(root, name).Collapse(), () => !open.Get());
+                Act(root => read.Add($"{name} {ExpandOf(root, name).Current.ExpandCollapseState}"), () => true);
+            }
+
+            Assert.Equal((1, true), (saved, bold.Get()));
+            Assert.Equal(["On", "Save Expanded", "Save Collapsed", "Bold Expanded", "Bold Collapsed"], read);
+        });
+
+    // Every part of row B1 that has no look, with a text for each content (ButtonGroup_IsReadByUia_WithTheDesignsRolesNamesAndPatterns).
+    private static Element ButtonGroup() =>
+        Column(
+            ToggleButton("Wrap", Signal.Create(false)),
+            Switch("Wi-Fi", Signal.Create(true)),
+            RepeatButton("More", static () => { }),
+            HoldButton("Erase", static () => { }),
+            HyperlinkButton("Help", static () => { }),
+            DropDownButton("Sort", Signal.Create(false), static () => Box()),
+            SplitButton("Save", static () => { }, Signal.Create(false), static () => Box(), arrow: Elements.Text("v")),
+            ToggleSplitButton("Bold", Signal.Create(false), Signal.Create(false), static () => Box(), arrow: Elements.Text("w")),
+            SegmentedButton(Signal.Create<IReadOnlySet<string>>(new HashSet<string> { "Week" }), ["Day", "Week"], static name => Elements.Text(name)),
+            SegmentedButton(
+                Signal.Create<IReadOnlySet<string>>(new HashSet<string> { "Right" }),
+                ["Left", "Right"],
+                static name => Elements.Text(name),
+                new SegmentedButtonOptions<string> { MultiSelect = true }
+            )
+        );
+
+    // Each element of UIA's control view below the root, in order, but the texts: two spaces for each level below the root, then the
+    // control type, the name, and the patterns that the button group uses, each with its state.
+    private static string[] DescribeControls(AutomationElement root)
+    {
+        var lines = new List<string>();
+        Walk(root, 0);
+        return [.. lines];
+
+        void Walk(AutomationElement parent, int depth)
+        {
+            for (
+                AutomationElement? child = TreeWalker.ControlViewWalker.GetFirstChild(parent);
+                child is not null;
+                child = TreeWalker.ControlViewWalker.GetNextSibling(child)
+            )
+            {
+                // The OS's title bar of the window's frame is not the window's tree.
+                if (child.Current.ControlType == ControlType.Text || child.Current.ControlType == ControlType.TitleBar)
+                {
+                    continue;
+                }
+
+                lines.Add(new string(' ', depth * 2) + Describe(child));
+                Walk(child, depth + 1);
+            }
+        }
+    }
+
+    // "<control type> <name>", then " Invoke", " Toggle:<state>", " Expand:<state>", and " Selected:<bool>" for the patterns
+    // the element has.
+    private static string Describe(AutomationElement element)
+    {
+        string type = element.Current.ControlType.ProgrammaticName["ControlType.".Length..];
+        string text = $"{type} {element.Current.Name}";
+        if (element.TryGetCurrentPattern(InvokePattern.Pattern, out _))
+        {
+            text += " Invoke";
+        }
+
+        if (element.TryGetCurrentPattern(TogglePattern.Pattern, out object? toggle))
+        {
+            text += $" Toggle:{((TogglePattern)toggle).Current.ToggleState}";
+        }
+
+        if (element.TryGetCurrentPattern(ExpandCollapsePattern.Pattern, out object? expand))
+        {
+            text += $" Expand:{((ExpandCollapsePattern)expand).Current.ExpandCollapseState}";
+        }
+
+        if (element.TryGetCurrentPattern(SelectionItemPattern.Pattern, out object? item))
+        {
+            text += $" Selected:{((SelectionItemPattern)item).Current.IsSelected}";
+        }
+
+        return text;
+    }
+
+    // The split button named so, which has ExpandCollapse, and its primary part: the one element of that name below it.
+    private static (AutomationElement Parent, AutomationElement Primary) Split(AutomationElement root, string name)
+    {
+        AutomationElement parent = root.FindFirst(
+            TreeScope.Descendants,
+            new AndCondition(
+                new PropertyCondition(AutomationElement.NameProperty, name),
+                new PropertyCondition(AutomationElement.IsExpandCollapsePatternAvailableProperty, true)
+            )
+        ) ?? throw new InvalidOperationException($"UIA found no split button named \"{name}\".");
+        AutomationElement primary = parent.FindFirst(TreeScope.Children, new PropertyCondition(AutomationElement.NameProperty, name))
+            ?? throw new InvalidOperationException($"UIA found no primary part named \"{name}\".");
+        return (parent, primary);
+    }
+
+    private static ExpandCollapsePattern ExpandOf(AutomationElement root, string name) =>
+        Pattern<ExpandCollapsePattern>(Split(root, name).Parent, ExpandCollapsePattern.Pattern);
+
+    private static T Pattern<T>(AutomationElement element, AutomationPattern pattern)
+        where T : BasePattern => (T)element.GetCurrentPattern(pattern);
+}

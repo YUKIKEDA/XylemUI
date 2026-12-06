@@ -13,7 +13,7 @@ public sealed class RecordTextTests
     /// <remarks>
     /// Preconditions:
     /// - The assembly XylemUI.Primitives, and closed types of its open generic records over int: SelectOptions, SegmentedButtonOptions,
-    ///   DialogButton, and DialogRequest.
+    ///   SwatchPickerOptions, DialogButton, and DialogRequest.
     ///
     /// Steps:
     /// - Run <see cref="RecordTextChecks.Check"/> on it.
@@ -26,6 +26,12 @@ public sealed class RecordTextTests
     public void EveryRecord_WritesItsValuesOrItsName() =>
         RecordTextChecks.Check(
             typeof(MenuOptions).Assembly,
-            [typeof(SelectOptions<int>), typeof(SegmentedButtonOptions<int>), typeof(DialogButton<int>), typeof(DialogRequest<int>)]
+            [
+                typeof(SelectOptions<int>),
+                typeof(SegmentedButtonOptions<int>),
+                typeof(SwatchPickerOptions<int>),
+                typeof(DialogButton<int>),
+                typeof(DialogRequest<int>),
+            ]
         );
 }

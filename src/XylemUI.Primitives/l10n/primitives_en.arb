@@ -76,5 +76,13 @@
   "dialogLabel": "Dialog",
   "@dialogLabel": {"description": "The name of a dialog with no title, which assistive technology reads (design §13.1, \"ダイアログとフライアウトの組\", \"題と本文\").", "x-xylem-flutter": "material"},
   "alertDialogLabel": "Alert",
-  "@alertDialogLabel": {"description": "The name of an alert dialog with no title, which assistive technology reads (design §13.1, \"ダイアログとフライアウトの組\", \"題と本文\").", "x-xylem-flutter": "material"}
+  "@alertDialogLabel": {"description": "The name of an alert dialog with no title, which assistive technology reads (design §13.1, \"ダイアログとフライアウトの組\", \"題と本文\").", "x-xylem-flutter": "material"},
+  "ratingValueLabel": "Rating, {value} of {max}",
+  "@ratingValueLabel": {"description": "What assistive technology reads for a rating's value: the value and the number of stars (design §13.1, \"評価\"; WinUI's BasicRatingString).", "placeholders": {"value": {"type": "double", "format": "decimalPattern"}, "max": {"type": "int"}}},
+  "ratingCommunityValueLabel": "Community Rating, {value} of {max}",
+  "@ratingCommunityValueLabel": {"description": "What assistive technology reads for a rating with no value that shows the community's rating: that rating and the number of stars (design §13.1, \"評価\"; WinUI's CommunityRatingString).", "placeholders": {"value": {"type": "double", "format": "decimalPattern"}, "max": {"type": "int"}}},
+  "ratingUnsetLabel": "Rating Unset",
+  "@ratingUnsetLabel": {"description": "What assistive technology reads for a rating with no value and no community's rating (design §13.1, \"評価\"; WinUI's RatingUnset)."},
+  "ratingRoleDescription": "Rating Slider",
+  "@ratingRoleDescription": {"description": "The kind of part assistive technology reads for a rating, over the slider's own (design §13.1, \"評価\"; WinUI's RatingLocalizedControlType)."}
 }

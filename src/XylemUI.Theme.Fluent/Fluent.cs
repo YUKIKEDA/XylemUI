@@ -155,8 +155,8 @@ public static partial class Fluent
     /// square, and the border between them is one. Arrows do not move between them; a toolbar with arrows is row B8's command bar.
     /// </summary>
     /// <param name="buttons">The buttons, each made by <see cref="Button"/>, <see cref="IconButton"/>, <see cref="CompoundButton"/>,
-    /// <see cref="ToggleButton"/>, <see cref="RepeatButton"/>, <see cref="HoldButton"/>, <see cref="HyperlinkButton"/>, or
-    /// <see cref="DropDownButton"/>, with no parent.</param>
+    /// <see cref="ToggleButton"/>, <see cref="RepeatButton"/>, <see cref="HoldButton"/>, a hyperlink button
+    /// (<see cref="HyperlinkButton(Element, Action, ButtonStyle?, ButtonSize)"/>), or <see cref="DropDownButton"/>, with no parent.</param>
     /// <returns>The group: a row of the buttons.</returns>
     /// <exception cref="ArgumentException">There is no button, or one is not a Fluent button a group can join, or has a parent.</exception>
     [UiThreadOnly]
@@ -325,10 +325,45 @@ public static partial class Fluent
     public static Element HyperlinkButton(Element content, Action onClick, ButtonStyle? style = null, ButtonSize size = ButtonSize.Medium)
     {
         ArgumentNullException.ThrowIfNull(onClick);
+        return DressHyperlink(content, row => Primitive.HyperlinkButton(row, onClick), style, size);
+    }
+
+    /// <summary>
+    /// Makes a hyperlink button that opens <paramref name="navigateUri"/> in the OS's default app
+    /// (<see cref="Primitive.HyperlinkButton(Element, Uri, Action?)"/>, design §13.1, "HyperlinkButton の URI"), with the look of
+    /// <see cref="HyperlinkButton(Element, Action, ButtonStyle?, ButtonSize)"/>.
+    /// </summary>
+    /// <param name="content">The content: a node of the current tree with no parent.</param>
+    /// <param name="navigateUri">The URI a click opens, after <paramref name="onClick"/>.</param>
+    /// <param name="onClick">What a click runs before the URI opens, in the scope current now; <see langword="null"/> for nothing.</param>
+    /// <param name="style">The values of the look the app sets; <see langword="null"/> for the theme's alone.</param>
+    /// <param name="size">The size.</param>
+    /// <returns>The hyperlink button.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="navigateUri"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="size"/> is not a value of its enum.</exception>
+    /// <exception cref="ArgumentException">The content is no node, is of another tree, or has a parent.</exception>
+    /// <exception cref="InvalidOperationException">No theme is provided here; or no window's root function is running, or there is
+    /// no current scope.</exception>
+    [UiThreadOnly]
+    public static Element HyperlinkButton(
+        Element content,
+        Uri navigateUri,
+        Action? onClick = null,
+        ButtonStyle? style = null,
+        ButtonSize size = ButtonSize.Medium
+    )
+    {
+        ArgumentNullException.ThrowIfNull(navigateUri);
+        return DressHyperlink(content, row => Primitive.HyperlinkButton(row, navigateUri, onClick), style, size);
+    }
+
+    // The look of a hyperlink button, on the button that make builds around the centered content.
+    private static Element DressHyperlink(Element content, Func<Element, Element> make, ButtonStyle? style, ButtonSize size)
+    {
         Check(ButtonAppearance.Standard, size, ButtonShape.Rounded);
         IReadOnlySignal<FluentTheme> theme = FluentTheme.UseForControl();
         Element row = Centered(content);
-        Element button = Primitive.HyperlinkButton(row, onClick);
+        Element button = make(row);
         ButtonDress.Dress(theme, button, row, null, style, size, ButtonShape.Rounded, ButtonKind.Content);
         return button;
     }

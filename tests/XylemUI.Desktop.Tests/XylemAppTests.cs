@@ -352,6 +352,44 @@ public sealed class XylemAppTests(UiThreadFixture ui)
             Assert.Equal("options", Assert.IsType<ArgumentException>(thrown).ParamName);
         });
 
+    /// <summary>
+    /// The window takes the backdrop of its options (design §6.0.2, "実装の PR" 4): with Mica, from build 22621 on, the host's window
+    /// and the core's surface report it. A value that is no backdrop is refused before a window is made.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Windows 11 build 22621 or later; window options with <see cref="WindowBackdrop.Mica"/>, and options with the value 7.
+    ///
+    /// Steps:
+    /// - Open a hidden window on WARP with the first options and read the host's window and the core's surface; open one with the
+    ///   second.
+    ///
+    /// Expected:
+    /// - True twice. The second throws <see cref="ArgumentException"/> for <c>options</c>.
+    /// </remarks>
+    [Fact]
+    public void OpenWindow_TakesTheOptionsBackdrop_AndRefusesAValueThatIsNone()
+    {
+        if (!OperatingSystem.IsWindowsVersionAtLeast(10, 0, 22621))
+        {
+            Assert.Skip("Windows draws the system backdrop from build 22621 on.");
+        }
+
+        ui.Invoke(() =>
+        {
+            (bool, bool) reported;
+            using (var window = new TestWindow(Box, Options with { Backdrop = WindowBackdrop.Mica }, useWarp: true))
+            {
+                reported = (window.Host.Window!.UsesMica, window.Core.Surface.UsesMica);
+            }
+
+            Exception? thrown = Record.Exception(() => new TestWindow(Box, Options with { Backdrop = (WindowBackdrop)7 }, useWarp: true));
+
+            Assert.Equal((true, true), reported);
+            Assert.Equal("options", Assert.IsType<ArgumentException>(thrown).ParamName);
+        });
+    }
+
     // Whether the window's DWMWA_USE_IMMERSIVE_DARK_MODE is set, as "dark" or "light"; "unread" when DWM gives it back with an error.
     private static unsafe string TitleBar(HWND hwnd)
     {
@@ -419,6 +457,8 @@ public sealed class XylemAppTests(UiThreadFixture ui)
         public string Title => inner.Title;
 
         public TitleBarKind TitleBar => inner.TitleBar;
+
+        public bool UsesMica => inner.UsesMica;
 
         public bool IsMaximized => inner.IsMaximized;
 

@@ -295,6 +295,15 @@ internal sealed class AccessibilityNode(AccessibilityNodeId id, NodeHandle node)
     }
 
     /// <summary>
+    /// Gets or sets the text of what kind of part the node is, over its role's own; <see langword="null"/> for none.
+    /// </summary>
+    public string? RoleDescription
+    {
+        get => More?.RoleDescription;
+        set => SetRoleDescription(value);
+    }
+
+    /// <summary>
     /// Gets the nodes that name this one (<see cref="ElementExtensions.LabelledBy"/>), those in the tree, in the order given;
     /// <see langword="null"/> for a node that never had one.
     /// </summary>
@@ -450,6 +459,14 @@ internal sealed class AccessibilityNode(AccessibilityNodeId id, NodeHandle node)
         }
     }
 
+    private void SetRoleDescription(string? value)
+    {
+        if (More is not null || value is not null)
+        {
+            MoreOf().RoleDescription = value;
+        }
+    }
+
     private void SetErrorMessage(AccessibilityNodeId value)
     {
         if (More is not null || value.Value != 0)
@@ -535,6 +552,11 @@ internal sealed class AccessibilityNodeMore
     /// Gets or sets the orientation; <see cref="SemanticsOrientation.None"/> for none.
     /// </summary>
     public SemanticsOrientation Orientation { get; set; }
+
+    /// <summary>
+    /// Gets or sets the text of what kind of part the node is; <see langword="null"/> for none.
+    /// </summary>
+    public string? RoleDescription { get; set; }
 
     /// <summary>
     /// Gets or sets the small step of the range; 0 for none.
