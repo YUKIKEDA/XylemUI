@@ -15,8 +15,8 @@ public sealed class HeadlessAppErrorTests
     /// - None.
     ///
     /// Steps:
-    /// - Start an app with a width of 0, a height of infinity, a scale of 0, a frame interval of 0, and at most 0 iterations, one at a
-    ///   time.
+    /// - Start an app with a width of 0, a height of infinity, a scale of 0, a frame interval of 0, at most 0 iterations, the title
+    ///   bar 7, and the backdrop 7, one at a time.
     ///
     /// Expected:
     /// - Each throws <see cref="ArgumentException"/>.
@@ -32,6 +32,8 @@ public sealed class HeadlessAppErrorTests
             new() { Scale = 0 },
             new() { FrameInterval = TimeSpan.Zero },
             new() { MaxIterations = 0 },
+            new() { TitleBar = (TitleBarKind)7 },
+            new() { Backdrop = (WindowBackdrop)7 },
         ];
         foreach (HeadlessOptions options in bad)
         {
