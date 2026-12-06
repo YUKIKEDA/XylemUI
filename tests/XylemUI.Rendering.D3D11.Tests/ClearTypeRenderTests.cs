@@ -60,7 +60,7 @@ public sealed unsafe class ClearTypeRenderTests(UiThreadFixture ui)
             using var window = new Win32Window("cleartype", 400, 300);
             (int width, int height) = window.ClientSize;
             Assert.True(width >= 200 && height >= 100);
-            using var renderer = D3D11Renderer.Create(window.Handle, width, height, useWarp, featureLevel10);
+            using var renderer = D3D11Renderer.Create(window.Handle, width, height, useWarp, featureLevel10, composed: false);
             var text = new TextRenderingParameters(GlyphCoverage.Rgb, isBgr, Gamma: 1.8f, GrayscaleContrast: 1.0f, ClearTypeContrast: 0.5f);
             renderer.TextRendering = text;
             using var font = new Font(FontBytes);

@@ -57,6 +57,7 @@ public sealed unsafe partial class Win32Window : IDisposable
     private bool _maximized;
     private bool _maximizedPending;
     private HMONITOR _monitor;
+    private bool _mica;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="Win32Window"/> class. The window is hidden until <see cref="Show"/> is called.
@@ -82,6 +83,9 @@ public sealed unsafe partial class Win32Window : IDisposable
     /// <param name="height">The height of the client area, in logical pixels.</param>
     /// <param name="titleBar">Who draws the title bar: with <see cref="TitleBarKind.Custom"/>, the client area takes the place of
     /// the OS's title bar, and the tree's window control areas answer the OS's hit test (design §6.0.2).</param>
+    /// <param name="mica">Whether the window shows the OS's Mica material behind a DirectComposition swap chain (design §6.0.2,
+    /// "Mica の描き方"): the window has no redirection bitmap, DWM draws its system backdrop, and its text is grayscale. The caller
+    /// passes <see langword="true"/> only from build 22621 on.</param>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="titleBar"/> is neither of the values of
     /// <see cref="TitleBarKind"/>.</exception>
@@ -90,7 +94,7 @@ public sealed unsafe partial class Win32Window : IDisposable
     /// DirectWrite could not read how the window's text is drawn (<see cref="TextRendering"/>); the window was destroyed.
     /// </exception>
     [UiThreadOnly]
-    internal Win32Window(string title, int width, int height, TitleBarKind titleBar)
+    internal Win32Window(string title, int width, int height, TitleBarKind titleBar, bool mica = false)
     {
         ArgumentNullException.ThrowIfNull(title);
         UiThread.VerifyAccess();
@@ -101,6 +105,7 @@ public sealed unsafe partial class Win32Window : IDisposable
 
         // Before the window exists: its WM_NCCALCSIZE and WM_CREATE come from inside CreateWindowExW.
         _titleBar = titleBar;
+        _mica = mica;
         EnsureClassRegistered();
 
         _id = NativeHandleTable.Register(this);
@@ -109,8 +114,10 @@ public sealed unsafe partial class Win32Window : IDisposable
         {
             fixed (char* windowName = title)
             {
+                // A Mica window's content is a DirectComposition visual, so it needs no redirection bitmap (GPUI's events.rs
+                // lines 513 to 515), and DWM's material shows where the visual is transparent.
                 hwnd = CreateWindowExW(
-                    0,
+                    mica ? (uint)WS.WS_EX_NOREDIRECTIONBITMAP : 0,
                     className,
                     windowName,
                     Style,
@@ -143,7 +150,15 @@ public sealed unsafe partial class Win32Window : IDisposable
             ScaleFactor = GetDpiForWindow(hwnd) / BaseDpi;
             ResizeClient(hwnd, width, height);
             _monitor = MonitorFromWindow(hwnd, MONITOR.MONITOR_DEFAULTTONEAREST);
-            TextRendering = TextRenderingReader(_monitor);
+
+            // A backdrop DWM refuses leaves the window opaque, drawn with the theme's color, as one made before build 22621 (design
+            // §6.0.2, "使う時"): opening the window does not fail for it.
+            if (mica && BackdropSetter(hwnd, DWM_SYSTEMBACKDROP_TYPE.DWMSBT_MAINWINDOW) < 0)
+            {
+                _mica = false;
+            }
+
+            TextRendering = ReadTextRenderingFor(_monitor);
             CreateTouchpad(hwnd);
             CreateDropTarget(hwnd);
         }
@@ -215,6 +230,18 @@ public sealed unsafe partial class Win32Window : IDisposable
     /// bilevel (<see cref="TextRenderingParameters.IsAliased"/>, design §5.0.3, "When fonts are not smoothed").
     /// </summary>
     public TextRenderingParameters TextRendering { get; private set; }
+
+    /// <summary>
+    /// Gets a value indicating whether the window shows Mica: it was made with Mica, DWM took the system backdrop, and
+    /// <see cref="StopMica"/> was not called. The host draws such a window with a composition swap chain (design §6.0.2, "Mica の描き方").
+    /// </summary>
+    internal bool UsesMica => _mica;
+
+    /// <summary>
+    /// Gets or sets what sets the window's system backdrop (<c>DwmSetWindowAttribute</c> with <c>DWMWA_SYSTEMBACKDROP_TYPE</c>) and
+    /// returns its result. A test seam: the tests set one that fails, which no test machine's DWM does.
+    /// </summary>
+    internal static delegate* managed<HWND, DWM_SYSTEMBACKDROP_TYPE, HRESULT> BackdropSetter { get; set; } = &SetSystemBackdrop;
 
     /// <summary>
     /// Gets or sets what reads <see cref="TextRendering"/>, for the tests of the conditions without changing a setting of Windows.
@@ -571,12 +598,46 @@ public sealed unsafe partial class Win32Window : IDisposable
     // smoothing, and the gamma and contrast the ClearType tuner writes), and the message is rare.
     private void ReadTextRendering(HMONITOR monitor)
     {
-        TextRenderingParameters read = TextRenderingReader(monitor);
+        TextRenderingParameters read = ReadTextRenderingFor(monitor);
         if (read != TextRendering)
         {
             TextRendering = read;
             SynchronousRenderGuard.RunOrDefer(_raiseTextRenderingChanged ??= () => TextRenderingChanged?.Invoke(this, EventArgs.Empty));
         }
+    }
+
+    // A Mica window is not opaque, so its text is grayscale (design §5.0.3, "ClearType", condition 2).
+    private TextRenderingParameters ReadTextRenderingFor(HMONITOR monitor)
+    {
+        TextRenderingParameters read = TextRenderingReader(monitor);
+        return _mica ? read with { Coverage = GlyphCoverage.Gray } : read;
+    }
+
+    private static HRESULT SetSystemBackdrop(HWND hwnd, DWM_SYSTEMBACKDROP_TYPE type)
+    {
+        int value = (int)type;
+        return DwmSetWindowAttribute(hwnd, (uint)DWMWINDOWATTRIBUTE.DWMWA_SYSTEMBACKDROP_TYPE, &value, sizeof(int));
+    }
+
+    /// <summary>
+    /// Stops the window's Mica: DWM draws no system backdrop, and the text may be ClearType again. The host calls it when the
+    /// DirectComposition swap chain could not be made and the window is drawn opaque with the theme's color instead (design
+    /// §6.0.2, "寿命"). The window keeps <c>WS_EX_NOREDIRECTIONBITMAP</c>, which does not come off after the window is made; the
+    /// opaque flip-model swap chain is shown without a redirection bitmap. A backdrop DWM refuses to take off is left: the opaque
+    /// swap chain covers it.
+    /// </summary>
+    [UiThreadOnly]
+    internal void StopMica()
+    {
+        UiThread.VerifyAccess();
+        if (!_mica)
+        {
+            return;
+        }
+
+        _mica = false;
+        _ = BackdropSetter(_hwnd, DWM_SYSTEMBACKDROP_TYPE.DWMSBT_NONE);
+        ReadTextRendering(_monitor);
     }
 
     private static void EnsureClassRegistered()

@@ -38,14 +38,14 @@ public sealed partial class Win32PlatformWindowTests
             (string, TitleBarKind) customControls;
             using (first)
             {
-                IPlatformWindow window = app.OpenWindow(first, "Notes", 200, 100, TitleBarKind.Custom);
+                IPlatformWindow window = app.OpenWindow(first, "Notes", 200, 100, TitleBarKind.Custom, WindowBackdrop.Solid);
                 first.Connect(window, new GlyphAtlas(static () => new DirectWriteGlyphRasterizer(), threads: 1), Color.FromRgb(0xFFFFFF));
                 custom = (window.Title, window.TitleBar);
                 customNative = (window.Title, ((Win32PlatformWindow)window).Window.TitleBar);
                 customControls = (first.Controls.Title, first.Controls.TitleBar);
             }
 
-            IPlatformWindow plain = app.OpenWindow(second, "Plain", 200, 100, TitleBarKind.System);
+            IPlatformWindow plain = app.OpenWindow(second, "Plain", 200, 100, TitleBarKind.System, WindowBackdrop.Solid);
             second.Connect(plain, new GlyphAtlas(static () => new DirectWriteGlyphRasterizer(), threads: 1), Color.FromRgb(0xFFFFFF));
 
             Assert.Equal(("Notes", TitleBarKind.Custom), custom);
