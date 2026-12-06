@@ -1080,7 +1080,7 @@ Rejected:
   - 測ることを、タブの切り替え、帯と Stepper の矢印、区切りのキーだけにする（Viewbox の窓の大きさの変更、あふれた帯、2 つの動きが重なる時の段の時間を測らずに残す。2 巡目の 11）
 
 Decision（行 B3 の Grill の 3 巡目と、設計の PR #1091 の本文の問い 1〜3、2026-12-06 にオーナーがすべて推奨のとおりに決定。Issue #1089 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7454382981 ）:
-  Expander の高さは、Core に足す倍率の layout の性質（行 L14 の `LayoutStyle.HeightFactor`）で動かす。区切りは役 Separator と `Range` とハンドラを保ち、AccessKit に `Role::Splitter` を読み取り専用を許す役に足す直しを行 AX2 で出す。区切りのドラッグ中は毎回並べ直す形を保ち、予算を超えた layout の費用は行 M1b で比べる相手と比べてから直す所を決める。PR #1091 の問い 1〜3 の API の形、並べ替えの要求 `MoveRequested`、`Elements.Viewbox(content, fit = ImageFit.Contain)` は設計書のとおり
+  Expander の高さは、Core に足す倍率の layout の性質（行 L14 の `LayoutStyle.HeightFactor`）で動かす。区切りは役 Separator と `Range` とハンドラを保ち、AccessKit に `Role::Splitter` を読み取り専用を許す役に足す直しを行 AX2 で出す。区切りのドラッグ中は毎回並べ直す形を保ち、予算を超えた layout の費用は行 M1b で比べる相手と比べてから直す所を決める。PR #1091 の問い 2・3 の、並べ替えの要求 `MoveRequested(item, newIndex)` と `Elements.Viewbox(content, fit = ImageFit.Contain)` は設計書のとおり。同じコメントの問い 1（API の形）は代わりの案を示していなかったので決定として扱わず、Issue #1089 の 4 巡目で分けて聞き直す（PR #1091 のレビューの必須 B1）
 
 Reason:
   2 つの高さの動かし方は、設計の PR の測定で費用が同じだった（`docs/benchmarks/b3-design.md`）。倍率の形は layout の結果を読み戻さず、開いている間に中身が変わっても遅れない。高さが動く相手のうち、layout の木を持つ Flutter（3.47.8 の `widgets/expansible.dart` 364〜467 行目）が倍率の形である。区切りの値は APG の Window Splitter の形で、上流の 1 行の直し（AccessKit の issue #866）で Windows でも書ける。ドラッグの layout の費用は、幅が変わった 1,000 の行の layout で、窓の幅の変更と同じ種類だった
@@ -1093,6 +1093,10 @@ Rejected:
   - 区切りの `Range` を読み取り専用の値として出し、上流には何もしない（同じ理由。3 巡目の 2）
   - 区切りに、離すまで線だけを描く設定を足す（Avalonia 12.1.4 の `GridSplitter.ShowsPreview`、`GridSplitter.cs` 40〜41 行目）（費用の元の行の layout を直さず、窓の縁を引く時は同じ費用が残る。比べる相手と比べた後に要れば足せる。3 巡目の 3）
   - 区切りのドラッグ中だけ並べ直しを間引く（区画の端がポインタから遅れ、どの相手もしない。3 巡目の 3）
+  - 並べ替えで、部品が一覧のシグナルを自分で書き換える（WinUI の `TabView` は、ドラッグで並べ替えた時に `TabItemsSource` の集まりを自分で書き換える。microsoft-ui-xaml `63a885f3d6` の `controls/dev/TabView/TabView.cpp` 1871〜1872 行目）（一覧はアプリのシグナルで、部品が書くと、アプリの持つ順と部品の書いた順が 2 か所になる。閉じることを要求で出す 9 巡目の決定とも合わない。PR #1091 の問い 2）
+  - 並べ替えの要求を、動かした項目と前後の項目の組で出す（新しい位置の数だけで足り、ドラッグとキーの両方で同じ形になる。PR #1091 の問い 2）
+  - Viewbox に、縮めるだけか大きくもするかの引数を持たせる（Avalonia 12.1.4 の `Viewbox.StretchDirection`）（縮めるだけの形は `ImageFit.ScaleDown` で表せ、`Image` と同じ言葉で足りる。PR #1091 の問い 3）
+  - Viewbox を `ImageFit` でなく、新しい列挙で受ける（同じ意味の言葉が 2 つになる。8 巡目で `ImageFit` を使うと決めた。PR #1091 の問い 3）
 
 ---
 
