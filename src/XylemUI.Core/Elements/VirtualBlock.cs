@@ -83,12 +83,6 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
     private int _stickyCount;
     private int[] _chain = new int[8];
 
-    // The rows that stayed and their shifts when the accessibility tree was last told: it is marked only when they change, so that
-    // a frame with no scroll asks for no frame after it.
-    private int[] _toldIndex = new int[4];
-    private float[] _toldShift = new float[4];
-    private int _toldCount;
-
     // The next number OutlineId gives a key.
     private int _nextOutlineId = 1;
 
@@ -1191,34 +1185,9 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
 
         _stickyCount = kept;
 
-        // The rows' boxes in the accessibility tree move with them (UiTree.StuckShiftOf).
-        if (Told())
-        {
-            _tree.MarkAccessibility(_box);
-        }
-    }
-
-    // Writes the rows that stay and their shifts as told; returns whether they differ from those told before.
-    private bool Told()
-    {
-        bool changed = _toldCount != _stickyCount;
-        if (_toldIndex.Length < _stickyCount)
-        {
-            Array.Resize(ref _toldIndex, _stickyIndex.Length);
-            Array.Resize(ref _toldShift, _stickyIndex.Length);
-        }
-
-        for (int slot = 0; slot < _stickyCount; slot++)
-        {
-            int index = _stickyIndex[slot];
-            float shift = _stickyAt[slot] - PositionOf(index);
-            changed |= _toldIndex[slot] != index || _toldShift[slot] != shift;
-            _toldIndex[slot] = index;
-            _toldShift[slot] = shift;
-        }
-
-        _toldCount = _stickyCount;
-        return changed;
+        // The accessibility tree needs no mark here for the rows' boxes (UiTree.StuckShiftOf). A shift changes with a scroll, which
+        // marks the box's node, or with a change in the rows, whose mark makes the box's node again (Invalidation.MarkDirty): both
+        // write all the rows' boxes again.
     }
 
     // The block goes away: the focus inside its rows is lost, the rows leave the box in one pass, and the box is no list any more.
