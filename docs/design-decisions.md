@@ -889,6 +889,19 @@ Rejected:
   - ToggleSplitButton の疑似状態 Checked を、主の部分だけに付ける（WinUI の ToggleSplitButton の Checked の見た目の状態と、Avalonia の Fluent の `:checked` は、2 つの部分の色をともに変える。部分ごとに疑似状態が無いと、テーマが開く部分の色を選べない。PR #1061 の 2 回目の問い 2）
   - 長押しで働くボタンの既定を、Qt のコードの既定の 300 ms にする（qtdeclarative v6.12.1 の `src/quicktemplates/qquickdelaybutton.cpp` 58 行目。文書の注釈の 136〜141 行目は 3000 ms と書く）（300 ms はクリックとほとんど区別がつかず、取り消せない操作を確かめるという部品の目的に合わない。2026-12-05、Issue #996）
   - 密度 `Compact` で、Avalonia と同じくボタンの余白を 6,4 に縮める（Avalonia 12.1.4 の `src/Avalonia.Themes.Fluent/DensityStyles/Compact.xaml` 26 行目。標準は `Accents/BaseResources.xaml` 17 行目の 8,5,8,6）（Fluent 2 のトークンのパッケージは密度を持たず、Fluent を Windows のデスクトップで出す WinUI の Compact の辞書はボタンの値を持たない（microsoft-ui-xaml `63a885f` の `controls/dev/dll/DensityStyles/Compact.xaml` 1〜24 行目）。6,4 は Avalonia が独自に決めた値で、Fluent の出どころが無い。2026-12-05、Issue #996）
+  - Fluent.Switch を、ToggleButton と同じボタンの形（中身と枠の箱の Checked の見た目）で描く（Fluent v9 の Switch、WinUI の ToggleSwitch、Avalonia の ToggleSwitch はどれも溝とつまみで描き、ボタンの形の Switch は Fluent に出どころが無い。見た目の種類と形の引数も、溝とつまみには当たらない。行 B1 の 5 本目の問い 1、2026-12-05、https://github.com/YUKIKEDA/XylemUI/pull/1072#issuecomment-7438907091）
+  - Fluent.HyperlinkButton に、Fluent v9 の Link と同じくホバーで下線を引く（WinUI 3 の HyperlinkButton は下線を引かず、Button の余白と大きさで、ホバーで背景を塗る。デスクトップの部品の形に合わせた。行 B1 の 5 本目の問い 2、2026-12-05、https://github.com/YUKIKEDA/XylemUI/pull/1072#issuecomment-7438907091）
+  - Fluent.HyperlinkButton に、Avalonia の HyperlinkButton と同じくいつも下線を引く（上と同じく WinUI 3 の形に合わせた。行 B1 の 5 本目の問い 2、2026-12-05、https://github.com/YUKIKEDA/XylemUI/pull/1072#issuecomment-7438907091）
+  - Fluent.SegmentedButton の選んだ区画に、Flutter の `SegmentedButton` と同じくチェックの字形を置く（Fluent 2 にチェックを置く区画の部品は無く、ButtonGroup と ToggleButton の checked の見た目で足りる。字形を置くと区画の幅が選びで変わる。行 B1 の 5 本目の問い 3、2026-12-05、https://github.com/YUKIKEDA/XylemUI/pull/1072#issuecomment-7438907091）
+  - SplitButton と SegmentedButton の部分のノードをテーマに渡す口を、今、公開の API にする（公開の境界は行 C0 で決める。Core→Primitives の `InternalsVisibleTo` と同じく、それまでは Primitives の internal を Theme.Fluent に見せる。行 B1 の 5 本目の問い 4、2026-12-05、https://github.com/YUKIKEDA/XylemUI/pull/1072#issuecomment-7438907091）
+  - 辺ごとの枠と角ごとの角丸を、Core の internal を `InternalsVisibleTo` で Theme.Fluent に見せて書く（行 TH1 の `WidthFraction` と同じく、Core の内部を Theme.Fluent に見せず、公開の API にする。アプリのボタンの組も同じ口で書ける。行 B1 の 5 本目の問い 5、2026-12-05、https://github.com/YUKIKEDA/XylemUI/pull/1072#issuecomment-7438907091）
+  - CompoundButton の上下で違う余白を、公開の `Padding(left, top, right, bottom)` を足さず、Theme.Fluent の中だけで書く（Core の internal を見せることになり、上と同じ理由で採らない。辺ごとの余白は Avalonia の `Thickness`、Flutter の `EdgeInsets.fromLTRB`、GPUI の `pt`・`pb` などのとおりアプリにも要る。2026-12-05、オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1072#issuecomment-7438907091）
+  - 長押しで働くボタンの進み具合を、面を左から塗る帯で描き、帯の上のラベルの色をそのままにする（Qt の Universal の DelayButton の形。帯の上のラベルが、明るい色で約 2.6:1、ハイコントラストで約 1.3:1 になった。PR #1072 のレビューの必須 2）
+  - 同じく、ラベルを 2 回描き、帯の上を切り抜いて別の色で描く（Qt の Basic と Fusion の DelayButton の `ClippedText` の形。Qt でも文字にしか効かず、任意の Element の部分木を切り抜いて色を替えて 2 回描く仕組みが Core に要る。オーナーへの問いの案 (A)、2026-12-05、https://github.com/YUKIKEDA/XylemUI/pull/1072#issuecomment-7439111984）
+  - 同じく、帯を薄い色（`colorBrandBackground2`）にしてラベルの色を保つ（ハイコントラストには、`ButtonText` とのコントラストを保ち、`ButtonFace` と見分けられる OS の色が無い。オーナーへの問いの案 (C)、2026-12-05、https://github.com/YUKIKEDA/XylemUI/pull/1072#issuecomment-7439111984）
+  - Primary の長押しで働くボタンの進み具合の棒を、見た目によらず `colorNeutralForeground1` で塗る（ブランドの色の進み具合という Fluent の見た目から離れる。採ったのは、面がブランドの色の Primary でだけ `colorNeutralForegroundOnBrand` で塗る形。行 B1 の 5 本目の問い 7、2026-12-05、https://github.com/YUKIKEDA/XylemUI/pull/1072#issuecomment-7439858559）
+  - ハイコントラストのフォーカスの表示を、見た目ごとに 1 色を変えて描く（Checked と Open は状態で面が変わるので、どの 1 色もどれかの面の上で消える。採ったのは、`InnerRing` の 2 色の輪。行 B1 の 5 本目の問い 8 の案 (a)、2026-12-05、https://github.com/YUKIKEDA/XylemUI/pull/1072#issuecomment-7439858559）
+  - 同じく、外側に輪郭（`outline`）を描く（外の輪郭を描かないことは PR #997 の問い 19 で決まっている。行 B1 の 5 本目の問い 8 の案 (b)、2026-12-05、https://github.com/YUKIKEDA/XylemUI/pull/1072#issuecomment-7439858559）
 
 ---
 
@@ -1863,6 +1876,9 @@ Rejected:
   - 日本語の矢印のキーの名前を記号（「←」「→」「↑」「↓」）にする（Grill の問い 12 で、WinUI にそろえて Enter と矢印を記号でなく語のメッセージにした。日本語だけ記号にすると、その理由に反する。「左」「右」「上」「下」の語にする。決定（[PR #1059 の問い 5](https://github.com/YUKIKEDA/XylemUI/pull/1059#issuecomment-7434755894)））
   - 文字を読む口に何も置かれていない時に、名前の無いキーを表示から省く（WinUI の形。`KeyboardAccelerator_Partial.cpp` 161〜167 行目。修飾キーだけが残り、どのキーで動くのかが読めない）、または US 配列の文字を固定の表で出す（口が空なのはホストもヘッドレスのアプリも無い時で、その時の配列は分からない。刻印と違う文字を出すより、英語の名前のほうが誤らない。Flutter も英語の `keyLabel` に落とす。`menu_anchor.dart` 2578 行目。決定（[PR #1063 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1063#issuecomment-7438875171) の問い 2））
   - テンキーの数字と演算子を、名前の無いキーとして今の配列の文字（`1`、`*`）で出す（上の段の数字や記号と同じに見え、どのキーで動くのかが読めない。WinUI はテンキーの数字に "Num 0"〜"Num 9" の資源を持ち（`KeyboardAccelerator_Partial.cpp` 327〜336 行目、`Microsoft.UI.Xaml.Common.rc` 382〜391 行目）、`MapVirtualKeyW` に回すのは資源の無いキーだけである。Flutter の material も `keyboardKeyNumpad1`（英語 "Num 1"、日本語「テンキー 1」）などで引く。`menu_anchor.dart` 2629〜2648 行目。決定（[PR #1063 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1063#issuecomment-7438875171) の問い 1））
+  - 取り込みの道具が、Flutter の地域・文字体系のファイルを全文のまま写す（XylemUI の生成器はファイルにある鍵をすべて上書きするので、地域ごとに言語と同じ文の上書きが実行ファイルに残り、ARB を読んでも違いが分からない。Flutter の生成器は言語のクラスと違う値だけを上書きする。`MaterialLocalizationEnAu` は 26 個。決定（[Issue #1058 の実装の 2 つ目の問い 1〜3](https://github.com/YUKIKEDA/XylemUI/issues/1058#issuecomment-7438628511)）の問い 1）
+  - 地域・文字体系のファイルの `@@x-xylem-untranslated` に、そのファイルに無い鍵をすべて挙げる（言語のファイルが訳した鍵まで英語に落ちると挙がり、`UntranslatedFor` が事実と食い違う。同じ決定の問い 2）
+  - `zh_HK`・`zh_TW` だけを Flutter のファイル名どおりに写す（`zh-Hant` と `zh-MO` が、束を探す順で `zh` の簡体字に落ちる。Flutter は `localizations_utils.dart` 138〜185 行目で、最初の Hant の地域から `zh_Hant` を補う。同じ決定の問い 3）
 
 ---
 

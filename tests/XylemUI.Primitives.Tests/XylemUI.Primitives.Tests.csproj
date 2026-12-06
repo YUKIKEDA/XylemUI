@@ -7,6 +7,14 @@
     <ProjectReference Include="..\..\src\XylemUI.Primitives\XylemUI.Primitives.csproj" />
     <!-- The menus and the dialog are tested in a headless app, as [UiFact] tests (design §13.1, row P02d). -->
     <ProjectReference Include="..\..\src\XylemUI.Testing.XUnit\XylemUI.Testing.XUnit.csproj" />
+    <!-- Built, not referenced: the tests run the import tool of the primitives' translations on files they make (design §4.11,
+         "取り込みの道具"). -->
+    <ProjectReference
+      Include="..\..\tools\FlutterArbImport\FlutterArbImport.csproj"
+      ReferenceOutputAssembly="false"
+      Private="false"
+      SkipGetTargetFrameworkProperties="true"
+    />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" />

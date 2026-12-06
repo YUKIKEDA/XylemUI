@@ -41,6 +41,12 @@ internal sealed partial class WindowFrames
     private DisplayList _building;
     private int _noHitDepth;
 
+    // The nodes whose inner ring is drawn after their children, innermost last, with their boxes: kept here, not in locals of
+    // DrawNode, so that its children's draws hold no more locals than before the ring (design §13.1, "focus-visible"; a held local
+    // made each node's draw slower, docs/benchmarks/b1-fluent.md).
+    private RingEntry[] _rings = new RingEntry[8];
+    private int _ringCount;
+
     // The lists drawn in a frame, the window's first and the popups' back to front (design §7.3, "Display lists").
     private DisplayList[] _drawn = new DisplayList[4];
     private float _scale = 1;
@@ -459,6 +465,7 @@ internal sealed partial class WindowFrames
         {
             _building = _list;
             _noHitDepth = 0;
+            _ringCount = 0;
             IsBuilding = false;
         }
 
@@ -732,9 +739,21 @@ internal sealed partial class WindowFrames
 
         ref UiNode container = ref _tree.Nodes.GetRef(handle);
         NodeHandle child = container.FirstChild;
+        int clips = 0;
         if (!child.IsNone && container.Layout.Style.ClipsChildren)
         {
-            pushed += PushChildScopes(handle, box);
+            clips = PushChildScopes(handle, box);
+        }
+
+        // What follows the children in one value: the clips to pop, whether a state's ring is drawn over them, and the mark of a
+        // subtree that takes no pointer. A state's ring goes over the children, outside their clip and inside the node's own
+        // scopes, so that a part that fills the node, as a split button's parts fill it, does not hide the ring of its focus
+        // (design §13.1, "The two remaining parts of focus-visible"); a node in no state has none.
+        int rest = (clips << 2) | (marked ? 1 : 0);
+        if (!hitsOnly && visual?.States is not null && container.Pseudo != PseudoState.None)
+        {
+            PushRing(handle, box);
+            rest |= 2;
         }
 
         // A virtualized list draws the rows in its viewport alone: the rows of the cache extent and the rows it keeps are laid out or
@@ -750,15 +769,46 @@ internal sealed partial class WindowFrames
             child = _tree.Nodes.GetRef(child).NextSibling;
         }
 
+        for (int pop = rest >> 2; pop > 0; pop--)
+        {
+            _building.Pop();
+        }
+
+        if ((rest & 2) != 0)
+        {
+            RingEntry ringed = _rings[--_ringCount];
+            DrawInnerRing(ringed.Node, ringed.Box);
+        }
+
         for (; pushed > 0; pushed--)
         {
             _building.Pop();
         }
 
-        if (marked)
+        if ((rest & 1) != 0)
         {
             _noHitDepth--;
         }
+    }
+
+    // Keeps a node whose ring is drawn after its children (DrawNode).
+    private void PushRing(NodeHandle handle, Rect box)
+    {
+        if (_ringCount == _rings.Length)
+        {
+            Array.Resize(ref _rings, _rings.Length * 2);
+        }
+
+        _rings[_ringCount++] = new RingEntry(handle, box);
+    }
+
+    // A node whose ring is drawn after its children, with its box. A plain struct, not a value tuple, whose comparers NativeAOT
+    // would compile: the tuple made the executable 2,560 bytes larger (docs/benchmarks/b1-fluent.md).
+    private readonly struct RingEntry(NodeHandle node, Rect box)
+    {
+        public NodeHandle Node { get; } = node;
+
+        public Rect Box { get; } = box;
     }
 
     // The scopes of a node's children when its overflow is not visible (design §3.4.1, "The scroll container"): a clip to the
@@ -985,6 +1035,69 @@ internal sealed partial class WindowFrames
         }
 
         _building.HitRegion(handle, box.X, box.Y, box.Width, box.Height, radii);
+    }
+
+    // A pseudo-state's ring just inside the border (design §13.1, "The two remaining parts of focus-visible"): the ring of the
+    // strongest state that sets one, in the order the looks lie over each other, as a border of the ring's width around the padding
+    // box, rounded by the inner radii (the outer ones less the border, as the clip of the children). It is drawn inside the box the
+    // layout gave, so it changes no layout (§11.6, Invariant 14).
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void DrawInnerRing(NodeHandle handle, Rect box)
+    {
+        ref UiNode node = ref _tree.Nodes.GetRef(handle);
+        PseudoState state = node.Pseudo;
+        PseudoStyles styles = node.Visual!.States!;
+        InnerRing? ring = null;
+        Ring(state, PseudoState.Checked, styles.Rare?.Checked, ref ring);
+        Ring(state, PseudoState.Hovered, styles.Hovered, ref ring);
+        Ring(state, PseudoState.Pressed, styles.Pressed, ref ring);
+        Ring(state, PseudoState.Open, styles.Rare?.Open, ref ring);
+        Ring(state, PseudoState.DragOver, styles.Rare?.DragOver, ref ring);
+        Ring(state, PseudoState.FocusWithin, styles.Focus?.FocusWithin, ref ring);
+        Ring(state, PseudoState.Focused, styles.Focus?.Focused, ref ring);
+        Ring(state, PseudoState.FocusVisible, styles.Focus?.FocusVisible, ref ring);
+        Ring(state, PseudoState.Disabled, styles.Disabled, ref ring);
+        if (ring is not { Width: > 0 } inside)
+        {
+            return;
+        }
+
+        Edges border = node.Layout.Border;
+        CornerRadii outer = node.Visual.Radii;
+        float width = Math.Max(0, box.Width - border.Left - border.Right);
+        float height = Math.Max(0, box.Height - border.Top - border.Bottom);
+        var inner = new CornerRadii(
+            Math.Max(0, outer.TopLeft - Math.Max(border.Left, border.Top)),
+            Math.Max(0, outer.TopRight - Math.Max(border.Right, border.Top)),
+            Math.Max(0, outer.BottomRight - Math.Max(border.Right, border.Bottom)),
+            Math.Max(0, outer.BottomLeft - Math.Max(border.Left, border.Bottom))
+        );
+        float w = inside.Width;
+        var edge = new Border(new BorderWidths(w, w, w, w), new Paint(inside.Color));
+        _building.FillRect(box.X + border.Left, box.Y + border.Top, width, height, new Paint(default(Color)), inner, edge);
+
+        // The second color, a ring of the same width just inside the first, rounded by the radii less its width.
+        if (inside.Inside is { } second)
+        {
+            var within = new CornerRadii(
+                Math.Max(0, inner.TopLeft - w),
+                Math.Max(0, inner.TopRight - w),
+                Math.Max(0, inner.BottomRight - w),
+                Math.Max(0, inner.BottomLeft - w)
+            );
+            var secondEdge = new Border(new BorderWidths(w, w, w, w), new Paint(second));
+            float x = box.X + border.Left + w;
+            float y = box.Y + border.Top + w;
+            _building.FillRect(x, y, Math.Max(0, width - (2 * w)), Math.Max(0, height - (2 * w)), new Paint(default(Color)), within, secondEdge);
+        }
+
+        static void Ring(PseudoState state, PseudoState one, PaintStyle? style, ref InnerRing? ring)
+        {
+            if ((state & one) != 0 && style?.InnerRing is { } set)
+            {
+                ring = set;
+            }
+        }
     }
 
     private void DrawBox(BoxShadow? shadow, in CornerRadii radii, Paint? background, Paint? borderPaint, Edges border, Rect box)
