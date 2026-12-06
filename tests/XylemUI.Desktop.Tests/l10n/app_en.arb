@@ -1,0 +1,5 @@
+{
+  "@@locale": "en",
+  "greeting": "Hello, {name}!",
+  "@greeting": {"description": "Greets a person by name.", "placeholders": {"name": {"type": "String"}}}
+}

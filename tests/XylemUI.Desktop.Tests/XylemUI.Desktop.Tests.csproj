@@ -36,6 +36,11 @@
     <None Include="..\XylemUI.Imaging.Tests\Png\PngSuite\basn2c08.png" Link="Images\basn2c08.png" CopyToOutputDirectory="PreserveNewest" />
     <EmbeddedResource Include="..\XylemUI.Imaging.Tests\Images\baseline.jpg" LogicalName="image.jpg" />
   </ItemGroup>
+  <!-- The ARB files of the app's own dictionary, AppStrings, whose message has a placeholder, so that it has the writer form too
+       (PrimitiveTranslationsTests.cs, design §4.11, "差し替え"). -->
+  <ItemGroup>
+    <AdditionalFiles Include="l10n\*.arb" />
+  </ItemGroup>
   <!-- The UIA tests read the window's tree with Windows' UIA client, UIAutomationClient (row P02g), as spike S10 did. -->
   <ItemGroup>
     <FrameworkReference Include="Microsoft.WindowsDesktop.App" />
