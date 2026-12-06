@@ -6,7 +6,7 @@ namespace XylemUI.Desktop.Tests;
 
 // Virtualized lists (row P02e, design §3.4, "The shape of P02e") in a headless app: the rows made, their lengths, the anchor of the
 // scroll, the rows kept outside the range, and the cost of a scroll.
-public sealed class VirtualListTests
+public sealed partial class VirtualListTests
 {
     /// <summary>
     /// A list makes the rows of its viewport and of the cache extent before and after it, and no other; the number of rows and of

@@ -3172,7 +3172,10 @@ AccessKit の Windows の adapter がどう決めるか（下の表のもと）:
 - **数は入れ物に:** AccessKit の size-of-set は項目でなく入れ物に書く（`lib.rs` 2299〜2300 行目）。adapter は、項目から上へ最も近い、数を持つ祖先の値を読む（`node.rs` 689〜693 行目、consumer 629〜641 行目）。そこで `SizeOfSet` は入れ物に付ける。項目に付けた `SizeOfSet` は、その項目の子の数として読まれる
 - **仮想化した並び:** 並びの節の数と行の位置は今までどおり `IVirtualHost` から書く（上の「仮想化した並び」）。アプリが値を付けた時は、ほかの欄と同じくアプリの値を使う（Issue #878 の Grill でオーナーが決定）
 - **見出し:** Heading の深さは `Level` で書く。ほかの節と同じく 1 を引いた値が渡るので、UIA の Level は正しい（`node.rs` 695〜700 行目が 1 を足す）。AriaProperties の `level` は、adapter が AccessKit の値をそのまま書く（`node.rs` 500〜502 行目）ので、1 小さくなる。これは上流の食い違いで、直すのは行 AX2 である（PR #881 のレビューの後、Issue #878 の Grill でオーナーが決定）。UIA の HeadingLevel も行 AX2 で出す
-- **平らに並べたツリー:** 兄弟の組ごとに数を持たせるには、a11y の木の中で TreeItem を深さごとに入れ子にする必要がある。行 B4 の Grill の 2 巡目の 11 で、入れ子にすると決まった（Issue #1095 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7454781311 ）。TreeItem は親の TreeItem の下に入れ子にし、Active の行の祖先の行が作られていない時（スクロールで上に出た時）は、その祖先の節を、行のノードなしで、キーと名前（ツリーが受ける行の名前を返す関数）から書く。位置と数は兄弟の組で数え、数は親の節に書き、`Level` も書く。WinUI の TreeView の peer が節の木から位置と数と深さを出す値（`controls/dev/TreeView/TreeViewItemAutomationPeer.cpp` 110〜161 行目）と同じになる。グループの見出しのある一覧（2 巡目の 9）も、同じ仕組みで項目を Group の下に入れ子にする。この節を書く口は行 B4 の実装の 1 つ目で Core に足し、a11y の段の費用は行 B4 の「測ること」の 10 で測る
+- **平らに並べたツリー:** 兄弟の組ごとに数を持たせるには、a11y の木の中で TreeItem を深さごとに入れ子にする必要がある。行 B4 の Grill の 2 巡目の 11 で、入れ子にすると決まった（Issue #1095 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7454781311 ）。TreeItem は親の TreeItem の下に入れ子にし、Active の行の祖先の行が作られていない時（スクロールで上に出た時）は、その祖先の節を、行のノードなしで、キーと名前（ツリーが受ける行の名前を返す関数）から書く。位置と数は兄弟の組で数え、数は親の節に書き、`Level` も書く。WinUI の TreeView の peer が節の木から位置と数と深さを出す値（`controls/dev/TreeView/TreeViewItemAutomationPeer.cpp` 110〜161 行目）と同じになる。グループの見出しのある一覧（2 巡目の 9）も、同じ仕組みで項目を Group の下に入れ子にする。この節を書く口は行 B4 の実装の 1 つ目で Core に足した。a11y の段の費用は行 B4 の「測ること」の 10 で測る。
+  - **Core の口（行 B4 の実装の 1 つ目の問い 15 で決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457613081)）:** `VirtualOptions.AccessibleParent` が項目の番号から a11y の親の項目の番号（無ければ -1、リストの節の子）を返し、`VirtualOptions.AccessibleItem` が行を作っていない祖先の節の値（役・名前・`Level`・位置・数・開閉）を返す。位置・数・深さは部品が数えて行の `Accessible` と `AccessibleItem` に書き、Core は書かない。`AccessibleParent` を渡したリストは、平らな一覧の既定の位置と数（上の「数は入れ物に」）も書かない
+  - **節の作り方:** a11y の段は、作る範囲の中の行とフォーカスを持つ行から親をたどり、行の節を親の行の節の下に置く。親の行を作っていなければ、その項目の節を、行のノードなしで `AccessibleItem` から書く（無ければ名前の無い Group）。行を作っていない節は、項目のキーで同じ節の番号を保つので、スクロールしても AccessKit の節は作り直されない。その節の矩形は、最初の行の交差軸の矩形と、項目の位置（`PositionOf` の見積もり）と長さから書く。作る範囲の外へ出た行と、子の行を持たなくなった祖先の節は、次の a11y の段で外す。上に残る行（§3.4.2）は、作る範囲の中なら元の行の節が、上に残る場所の矩形で使われる。範囲の外なら、行を作っていない項目と同じ節で書く。どちらでも、節は 1 つである
+  - **入れ子にするリストは子を切り抜かない（行 B4 の実装の 1 つ目の問い 17 で決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7459068871)）:** スクロールする箱の節は、ふだん `ClipsChildren` を持つ。AccessKit は、子を切り抜く節の子のうち、自分の矩形も前後の兄弟の矩形も親の矩形の外にある子を、その子孫ごと UIA に出さない（accesskit_consumer 0.39.1（タグ accesskit-v0.25.1）の `accesskit_consumer/src/filters.rs` 54〜92 行目）。入れ子にすると、ビューポートより上にある親の項目の節（矩形は親の行の 1 行分）が、見えている行をまとめて抱える。親に兄弟が無いか、兄弟も外にあれば、見えている行まで UIA から消える。そこで、`AccessibleParent` を渡したリストの節には `ClipsChildren` を付けない。作る範囲の中の行（見える範囲と前後の `CacheExtent`）と祖先の節は、ビューポートの外にあっても UIA に出る。WinUI と Avalonia も、作った行を、画面の外のものも含めて UIA に出す（AccessKit には `IsOffscreen` が無いので、外にあることは伝わらない）
 
 **向き:** `Orientation` は `None`・`Horizontal`・`Vertical` の列挙で、`None` は書かない。ほかは `accesskit_node_set_orientation`（ヘッダー 2177 行目、値は 256・260 行目）で書き、UIA の Orientation に出る（`node.rs` 568〜574・1322 行目）。書かない時、AccessKit は ListBox を縦、TabList を横とする（consumer 587〜597 行目）。
 
@@ -9274,15 +9277,22 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
   2. 2 次元: `VirtualFor` の箱が交差軸もスクロールすること（1 巡目の 15。交差軸は仮想化しない）、列の仮想化（2 巡目の 7）、ホイールを軸ごとに渡すこと（2 巡目の 8、§3.4.1「ホイールを配る相手」）
   3. スナップ: スクロールが止まる時にページの境目へ揃えること（1 巡目の 18）
   - 口の形（型と名前）は、3 巡目の 10〜13・19・20 で決定（下のコードの塊。[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457329843)）
+  - 実装の 1 つ目が問うた 3 つ（問い 14〜16）は、2026-12-06 にオーナーがすべて推奨のとおりに決めた（オーナーの答えは「推奨案で進めてください」。[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457613081)）
+    - **`FocusIndex` の戻り値（問い 14）:** `bool` である。行を作り、行の中の Tab の順で最初のフォーカスできるノードにフォーカスできたら true を返す。フォーカスできるノードの無い行は、スクロールだけして false を返す。範囲の外の番号は、`ScrollToIndex` と同じく `ArgumentOutOfRangeException` である。XylemUI の `Element.Focus()` も Avalonia の `InputElement.Focus()` も `bool` を返し、ListBox は false を見て使えない行を飛ばせる
+    - **a11y の入れ子の口（問い 15）:** `VirtualOptions.AccessibleParent`（項目の a11y の親の番号。無ければ -1）と `VirtualOptions.AccessibleItem`（行を作っていない祖先の節に書く役・名前・`Level`・位置・数・開閉）である。位置と数と深さは部品が数え、Core は節を入れ子にするだけである。子の数を知るのは部品で、WinUI の TreeView の peer も部品の木から数える（`controls/dev/TreeView/TreeViewItemAutomationPeer.cpp` 110〜161 行目）。§4.4.1「平らに並べたツリー」に節の作り方を書いた
+    - **上に残す行のノード（問い 16）:** 元の行のノードそのものである。作る範囲の外なら作って layout し、描画とヒットの段で上へ平行移動して、ほかの行の後に描く。押すとフォーカスがその行に入り、行は元の位置へスクロールする。a11y の節も 1 つで、二重にならない。WinUI は見出しの要素そのものを留め（`dxaml/xcp/dxaml/lib/ModernCollectionBasePanel_StickyHeaders.cpp` 28〜37 行目）、Flutter の `PinnedHeaderSliver` も見出しのウィジェットそのものを留める。写しを作る形（zed の `sticky_items`）は、同じキーの行が 2 つでき、フォーカスとホバーの状態が分かれる
+    - **上に残す行の並べ方（実装の 1 つ目で書いた形）:** 上に残す行は、ビューポートの始めの行から `StickyParent` で親をたどった鎖で、根から順に前の行の後ろに重ねる。始めの行の次の行がその行の子孫なら、始めの行も鎖に入る（開いた親へスクロールした時）。鎖の行の子孫でない次の行が、その行の終わりより前に始まると、その行を上へ押し出し、鎖はそこで終わる。描く順は深い行からで、押し出された行は上の行の下へ潜る。描画とヒットの段は行を平行移動して描き、窓の中の矩形（`WindowFrames.WindowBox`）と a11y の節の矩形も同じだけ動かす。`ScrollToIndex` と `FocusIndex` は、行の上に残る祖先の長さの分だけ、ビューポートの始めを空けて置く。上に残る行の下に隠れた行にフォーカスが移ると、その行を残る行の下へ出す
 
 ```csharp
 // XylemUI.Core に足す。足すことは 1 巡目の 15・18、2 巡目の 7〜11、10 巡目で決定。下の口の形は 3 巡目で決定。
-// ScrollAxis の名前と値、FocusIndex の戻り値は提案（オーナーの確認待ち）
+// ScrollAxis の名前と値は提案（オーナーの確認待ち）。FocusIndex の戻り値と a11y の入れ子の 2 つの口は、実装の 1 つ目の問い 14・15 で決定
 public sealed record VirtualOptions
 {
     // 今の 3 つ（CacheExtent、FixedExtent、EstimatedExtent）に足す
     public ScrollAxis? Axis { get; init; }            // 両方の軸がスクロールする箱で仮想化する軸。null は今のまま（3 巡目の 10 で決定）
     public Func<int, int>? StickyParent { get; init; } // 番号の行を上に残す親の番号。無ければ -1（3 巡目の 12 で決定）
+    public Func<int, int>? AccessibleParent { get; init; }            // a11y の木で番号の節が入る親の番号。無ければ -1（問い 15 で決定）
+    public Func<int, AccessibilityInfo>? AccessibleItem { get; init; } // 行を作っていない祖先の節の値（問い 15 で決定）
 }
 
 public enum ScrollAxis : byte { Vertical, Horizontal }
@@ -9290,7 +9300,7 @@ public enum ScrollAxis : byte { Vertical, Horizontal }
 public sealed class VirtualListState
 {
     // 今の Scroll、VisibleRange、ScrollToIndex に足す（10 巡目で決定。名前と形は 3 巡目の 19 で決定）
-    public bool FocusIndex(int index, ScrollAlign align = ScrollAlign.Nearest);   // その場で作って並べ、行の最初のフォーカスできるノードへ
+    public bool FocusIndex(int index, ScrollAlign align = ScrollAlign.Nearest);   // その場で作って並べ、行の最初のフォーカスできるノードへ。取れたか（問い 14 で決定）
     public float PositionOf(int index);                                          // 作っていない行は見積もり
     public int IndexAt(float position);
 }
@@ -9574,7 +9584,8 @@ public sealed record CheckRowOptions
   - 部品の PR（下の 1〜12）は、自分の場面の段ごとの時間と割り当て 0 を NativeAOT の Release で測り、割り当て 0 はヘッドレスのテストでも確かめる。テーマの PR（13）は 11 と 12 を測る（2 巡目の 1）
   - GridView は行 P02e2 の後の実装の 12 番目で、P02e2 の場面の上に測る。PropertyGrid と設定の行のスクロールは ListBox と同じ仮想化した並びで、1 と 4 が同じ経路を測る。検索の 1 打の時間は実装の 11 番目で測る（2 巡目の 16）
 - **確かめ方:** 入力は §12.4 のキーとポインタの注入で入れる
-  - `XylemUI.Core.Tests`: `FocusIndex` が作った範囲の外の行をそのフレームで作ってフォーカスすること、`PositionOf`・`IndexAt` が作っていない行の見積もりを返すこと、上に残す行が作る範囲の外でも作られること、交差軸のスクロールで行が箱の内容の幅か求める幅の大きい方になること、横のスクロールのフレームで `layout` が走らないこと、列の仮想化で残る列のセルが作り直されないこと、スナップがページの境目に止まること、ホイールの斜めの量が内側と外側の箱へ軸ごとに届くこと、入れ子にした a11y の木の位置と数と深さ
+  - Core の口のテストは、P02e の仮想化のテストと同じく `XylemUI.Desktop.Tests` のヘッドレスのテストに置く（`HeadlessApp` は `XylemUI.Testing` にあり、`XylemUI.Core.Tests` は参照しない。実装の 1 つ目で分かった）
+  - `XylemUI.Core.Tests`（上のとおり、ヘッドレスのテストに置く）: `FocusIndex` が作った範囲の外の行をそのフレームで作ってフォーカスすること、`PositionOf`・`IndexAt` が作っていない行の見積もりを返すこと、上に残す行が作る範囲の外でも作られること、交差軸のスクロールで行が箱の内容の幅か求める幅の大きい方になること、横のスクロールのフレームで `layout` が走らないこと、列の仮想化で残る列のセルが作り直されないこと、スナップがページの境目に止まること、ホイールの斜めの量が内側と外側の箱へ軸ごとに届くこと、入れ子にした a11y の木の位置と数と深さ
   - `XylemUI.Primitives.Tests`: キーの表の各行（モードごと、修飾キーごと、端で回らないこと、使えない項目を飛ばすこと）、消えたキーが選択から外れること、閉じた節の中の選択が残ること、Tab で入る行の 3 つの場合、`SelectionRequired`、押した時と離した時の選び方、右押し、囲んで選ぶこと、並べ替えの要求（選んだ行をまとめる、Alt+Up・Alt+Down）、三つの状態のチェックの親と子、ツリーの閉じた時のフォーカス、列のメニューの幅の変更と Esc、FlipView のボタンの見せ方、a11y の表の役と状態と関係
   - `XylemUI.Desktop.Tests`: Selection・SelectionItem のパターン（None の一覧に出ないこと）、TreeItem の兄弟の位置と数と深さ、表の行と列の番号を、UIA のクライアントで読む
   - `XylemUI.Theme.Fluent.Tests`: 表の値、ハイコントラストの上書き

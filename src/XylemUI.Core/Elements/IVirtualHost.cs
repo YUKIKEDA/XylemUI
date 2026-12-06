@@ -26,6 +26,16 @@ internal interface IVirtualHost : IVirtualizedFocusHost
     bool LaysOut(NodeHandle row, out int index);
 
     /// <summary>
+    /// Returns whether a row is in the list's range (in view or in the cache extent), with its index: the rows the accessibility tree
+    /// holds. A row made only to stay at the viewport's start (<see cref="VirtualOptions.StickyParent"/>), or kept outside the range,
+    /// is not.
+    /// </summary>
+    /// <param name="row">A child of the list's box.</param>
+    /// <param name="index">The row's index among the items.</param>
+    /// <returns>Whether the row is in the range.</returns>
+    bool InRange(NodeHandle row, out int index);
+
+    /// <summary>
     /// Gets the number of items.
     /// </summary>
     int Count { get; }
@@ -60,6 +70,21 @@ internal interface IVirtualHost : IVirtualizedFocusHost
     /// <param name="index">The index, from 0 to the number of items.</param>
     /// <returns>The position.</returns>
     float PositionOf(int index);
+
+    /// <summary>
+    /// Returns the index of the row at a position along the axis that scrolls, in the coordinates of <see cref="PositionOf"/>: the
+    /// last whose start is at or before it, clamped to the items; 0 with no items.
+    /// </summary>
+    /// <param name="position">The position.</param>
+    /// <returns>The index.</returns>
+    int IndexAt(float position);
+
+    /// <summary>
+    /// Returns the length of a row along the axis that scrolls: its own when it was measured, the fixed or estimated one otherwise.
+    /// </summary>
+    /// <param name="index">The row's index.</param>
+    /// <returns>The length.</returns>
+    float LengthOf(int index);
 
     /// <summary>
     /// Returns the length of all the rows along the axis that scrolls, with the gaps between them.
@@ -109,13 +134,81 @@ internal interface IVirtualHost : IVirtualizedFocusHost
     void ScrollToIndex(int index, ScrollAlign align);
 
     /// <summary>
-    /// Scrolls to a row kept outside the range when a node inside it is to be brought into view (design §3.4, "The rows that leave
-    /// the range"): the row has no position of its own then. Returns whether it did; a row laid out is brought into view as any
-    /// node is.
+    /// Makes an item's row at once, scrolls to it, and focuses its first node in the order of Tab
+    /// (<see cref="VirtualListState.FocusIndex"/>).
+    /// </summary>
+    /// <param name="index">The item's index.</param>
+    /// <param name="align">Where the row goes.</param>
+    /// <returns>Whether a node took the focus.</returns>
+    bool FocusIndex(int index, ScrollAlign align);
+
+    /// <summary>
+    /// Gets the number of rows that stay at the viewport's start now (<see cref="VirtualOptions.StickyParent"/>), written when the
+    /// position or the rows change; 0 for a list without the option.
+    /// </summary>
+    int StickyCount { get; }
+
+    /// <summary>
+    /// Returns a row that stays at the viewport's start, in the order of the chain, and how far along the axis that scrolls the draw
+    /// stage moves it from its own place to the place it stays at.
+    /// </summary>
+    /// <param name="slot">The place in the chain, from 0 to <see cref="StickyCount"/>.</param>
+    /// <param name="shift">The distance, in logical pixels.</param>
+    /// <returns>The row: a child of the list's box.</returns>
+    NodeHandle StickyRow(int slot, out float shift);
+
+    /// <summary>
+    /// Returns how far along the axis that scrolls a row is moved from its own place while it stays at the viewport's start: the
+    /// shift of <see cref="StickyRow"/>, read where a node's box in the window is found.
     /// </summary>
     /// <param name="row">A child of the list's box.</param>
-    /// <returns>Whether the list scrolled to the row.</returns>
-    bool RevealKeptRow(NodeHandle row);
+    /// <returns>The distance, in logical pixels; 0 for a row that does not stay.</returns>
+    float StuckShift(NodeHandle row);
+
+    /// <summary>
+    /// Gets a value indicating whether the list nests its rows' accessibility nodes (<see cref="VirtualOptions.AccessibleParent"/>).
+    /// </summary>
+    bool HasOutline { get; }
+
+    /// <summary>
+    /// Returns the index of the item under whose node an item's node goes in the accessibility tree, or -1 for the list's node.
+    /// </summary>
+    /// <param name="index">The item's index.</param>
+    /// <returns>The parent's index, or -1.</returns>
+    int OutlineParent(int index);
+
+    /// <summary>
+    /// Returns the information of the node of an item whose row is not in the range (<see cref="VirtualOptions.AccessibleItem"/>).
+    /// </summary>
+    /// <param name="index">The item's index.</param>
+    /// <returns>The information, or <see langword="null"/> when the list has no function for it.</returns>
+    AccessibilityInfo? OutlineItem(int index);
+
+    /// <summary>
+    /// Returns a number for an item that stays the same while its key is among the items: the key of the node the accessibility tree
+    /// writes for an item with no row.
+    /// </summary>
+    /// <param name="index">The item's index.</param>
+    /// <returns>The number, from 1.</returns>
+    int OutlineId(int index);
+
+    /// <summary>
+    /// Returns the row of an item when the list made it, or none.
+    /// </summary>
+    /// <param name="index">The item's index.</param>
+    /// <returns>The row: a child of the list's box, or none.</returns>
+    NodeHandle RowOf(int index);
+
+    /// <summary>
+    /// Scrolls to a row when a node inside it is to be brought into view. A row kept outside the range has no position of its own
+    /// (design §3.4, "The rows that leave the range"): the list scrolls to it and returns <see langword="true"/>, and the node is
+    /// brought into view in the frame that lays the row out. A row in the range is brought into view as any node is, and the method
+    /// returns <see langword="false"/>; in a list whose rows stay at the viewport's start, the list first scrolls the row out from
+    /// under them (design §13.1, "The list and data group").
+    /// </summary>
+    /// <param name="row">A child of the list's box.</param>
+    /// <returns>Whether the list scrolled to a row kept outside its range.</returns>
+    bool RevealRow(NodeHandle row);
 }
 
 /// <summary>

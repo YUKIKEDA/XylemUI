@@ -253,7 +253,8 @@ return scenario switch
         relations: Option("--relations", 0),
         scroll: args.Contains("--scroll"),
         targetsInRows: args.Contains("--targets-in-rows"),
-        outsideTargets: Option("--outside-targets", 0)
+        outsideTargets: Option("--outside-targets", 0),
+        outline: args.Contains("--tree")
     ),
     "menu" => MenuCost.Run(),
     "actions" => ActionCost.Run(),

@@ -37,6 +37,13 @@ namespace XylemUI.E2E;
 // a swap. The live targets are the rows the list keeps, about 30 ("scroll_targets_in_range"); "scroll_target_frames" counts the
 // measured frames whose new last row holds a target. With --outside-targets M too, buttons N to N + M - 1 are labelled by texts in a
 // column outside the list, so that each rebuild also walks M targets that no swap touches.
+//
+// With --scroll --tree (row B4, design §13.1, "The list and data group", measurement 10), the list is a flattened tree of its 10,000
+// items, 10 deep: each item's depth is drawn from a seeded random walk (0 to one more than the item before's, at most 9), its parent
+// is the item before it one level up, and the list nests the rows' nodes (VirtualOptions.AccessibleParent) with the parents whose rows
+// are not made written from AccessibleItem. Each row is a TreeItem with its level; the information is made once, before the run, as an
+// app that keeps it would. The report adds the series "scroll_stage_bytes", the bytes the accessibility stage allocates in each
+// scroll frame, and "tree_depth", the deepest level.
 internal static class A11yCost
 {
     private const int Samples = 101;
@@ -44,11 +51,25 @@ internal static class A11yCost
     // UIA's object id of the provider of a window's root (UiaRootObjectId, UIAutomationCoreApi.h).
     private const int UiaRootObjectId = -25;
 
-    public static int Run(int buttonCount, bool accessKit, int relations = 0, bool scroll = false, bool targetsInRows = false, int outsideTargets = 0)
+    public static int Run(
+        int buttonCount,
+        bool accessKit,
+        int relations = 0,
+        bool scroll = false,
+        bool targetsInRows = false,
+        int outsideTargets = 0,
+        bool outline = false
+    )
     {
         if (targetsInRows && (!scroll || relations == 0 || relations + outsideTargets > buttonCount))
         {
             Console.Error.WriteLine("a11y --targets-in-rows: needs --scroll and --relations N, with N plus --outside-targets at most the buttons.");
+            return 1;
+        }
+
+        if (outline && (!scroll || targetsInRows))
+        {
+            Console.Error.WriteLine("a11y --tree: needs --scroll, and not --targets-in-rows.");
             return 1;
         }
 
@@ -65,6 +86,13 @@ internal static class A11yCost
         {
             report.Text("targets", "rows");
             report.Number("outside_targets", outsideTargets);
+        }
+
+        (int[] parents, AccessibilityInfo[] infos) = outline ? Outline(10_000) : ([], []);
+        if (outline)
+        {
+            report.Text("tree", "yes");
+            report.Number("tree_depth", infos.Max(static info => info.Level));
         }
 
         using var fonts = new DirectWriteFontProvider();
@@ -104,7 +132,16 @@ internal static class A11yCost
                 }
 
                 Func<IReadOnlySignal<int>, Element> row = static _ => Elements.Box().Height(20);
-                if (targetsInRows)
+                if (outline)
+                {
+                    // A row's item is its index and never changes.
+                    row = item =>
+                    {
+                        int index = item.Get();
+                        return Elements.Box().Height(20).Accessible(infos[index]);
+                    };
+                }
+                else if (targetsInRows)
                 {
                     row = item =>
                     {
@@ -130,7 +167,17 @@ internal static class A11yCost
                         .Width(200)
                         .Height(200)
                         .Overflow(Overflow.Visible, Overflow.Scroll)
-                        .VirtualFor(rowItems, static i => i, row, listState);
+                        .VirtualFor(
+                            rowItems,
+                            static i => i,
+                            row,
+                            listState,
+                            outline ? new VirtualOptions { AccessibleParent = i => parents[i], AccessibleItem = i => infos[i] } : null
+                        );
+                    if (outline)
+                    {
+                        _ = list.Accessible(new AccessibilityInfo { Role = SemanticsRole.Tree });
+                    }
 
                     // The buttons overflow the root, and a box that scrolls has no least height of its content: without this, the
                     // column would shrink the list to nothing.
@@ -237,6 +284,7 @@ internal static class A11yCost
         {
             // Each frame scrolls the list by one row: one row leaves the range, one comes in, and the list links its rows again.
             var scrolled = new double[Samples];
+            var bytes = new double[Samples];
             int linkFrames = 0;
             int targetFrames = 0;
             int mapsBefore = 0;
@@ -252,12 +300,14 @@ internal static class A11yCost
                 y += 20;
                 listState.Scroll.ScrollTo(new Vector2(0, y));
                 LayOutWithRows(tree);
+                long allocated = GC.GetAllocatedBytesForCurrentThread();
                 long t0 = Stopwatch.GetTimestamp();
                 tree.Accessibility.Update();
                 long t1 = Stopwatch.GetTimestamp();
                 if (i >= 0)
                 {
                     scrolled[i] = Stopwatch.GetElapsedTime(t0, t1).TotalMicroseconds;
+                    bytes[i] = GC.GetAllocatedBytesForCurrentThread() - allocated;
                     NodeHandle newLast = tree.Nodes.GetRef(listBox).LastChild;
                     linkFrames += newLast != lastRow ? 1 : 0;
                     targetFrames += newLast != lastRow && rowTargets.Contains(tree.Nodes.GetRef(newLast).FirstChild) ? 1 : 0;
@@ -265,6 +315,11 @@ internal static class A11yCost
             }
 
             report.Series("scroll_stage_us", [.. scrolled]);
+            if (outline)
+            {
+                report.Series("scroll_stage_bytes", [.. bytes]);
+            }
+
             report.Number("scroll_link_frames", linkFrames);
             report.Number("scroll_refreshed", tree.Accessibility.LastRefreshed);
             report.Number("scroll_map_builds", tree.Accessibility.TargetMapsMade - mapsBefore);
@@ -318,6 +373,50 @@ internal static class A11yCost
             count += CountNodes(child);
         }
 
+        for (int i = 0; i < node.OutlineCount; i++)
+        {
+            count += CountNodes(node.Outline[i]);
+        }
+
         return count;
+    }
+
+    // A flattened tree of a number of items, 10 deep: the parent of each item and its information, a TreeItem named by its index with
+    // its level, and its place and count among its siblings.
+    private static (int[] Parents, AccessibilityInfo[] Infos) Outline(int count)
+    {
+        var random = new Random(1095);
+        var parents = new int[count];
+        var depths = new int[count];
+        var last = new int[10];
+        for (int i = 0; i < count; i++)
+        {
+            depths[i] = i == 0 ? 0 : random.Next(0, Math.Min(depths[i - 1] + 1, 9) + 1);
+            parents[i] = depths[i] == 0 ? -1 : last[depths[i] - 1];
+            last[depths[i]] = i;
+        }
+
+        var places = new int[count];
+        var sizes = new Dictionary<int, int>();
+        for (int i = 0; i < count; i++)
+        {
+            sizes[parents[i]] = sizes.GetValueOrDefault(parents[i]) + 1;
+            places[i] = sizes[parents[i]];
+        }
+
+        var infos = new AccessibilityInfo[count];
+        for (int i = 0; i < count; i++)
+        {
+            infos[i] = new AccessibilityInfo
+            {
+                Role = SemanticsRole.TreeItem,
+                Name = $"node {i}",
+                Level = depths[i] + 1,
+                PositionInSet = places[i],
+                SizeOfSet = sizes[parents[i]],
+            };
+        }
+
+        return (parents, infos);
     }
 }

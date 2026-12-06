@@ -17,7 +17,8 @@ namespace XylemUI.E2E;
 // --scroll (with --tree, row V2) keeps the boxes still in a scroll container and changes its scroll position each frame: the frame
 // draws them moved with no layout (layout_ms is the pass that finds nothing to do).
 // --list virtual and --list for (with --tree, row P02e) put a box over 10,000 rows 20 high in place of the boxes, made with
-// VirtualFor or with For, and scroll it 7 px each frame: layout_ms is the materialization stage with its layout passes.
+// VirtualFor or with For, and scroll it 7 px each frame: layout_ms is the materialization stage with its layout passes. --list sticky
+// (row B4) is the virtualized list in groups of 100 whose headers stay at the viewport's start.
 // With --tree the scene draws in a window of the Windows host, through its window core (row PL1, Scene's `hosted`), on a thread in
 // COM's single-threaded apartment (StaThread); the frames stay run by this callback. Its report adds host, presents (the target's
 // presents, the first frame's and the resizes' included), frames_not_presented (frames, the warm ones included, whose RunFrame

@@ -18,7 +18,9 @@ namespace XylemUI.E2E;
 // changes the scroll position, which draws the boxes moved inside a clip with no layout (design §3.4.1). With a list (row P02e),
 // the tree holds, in place of the boxes, a box as large as the window that scrolls vertically over 10,000 rows 20 high, made with
 // VirtualFor ("virtual") or with For in a column ("for"); a frame scrolls it 7 more pixels, so that the virtualized list makes a row
-// and takes one out about every third frame. Its layout time is the materialization stage's rounds with their layout passes.
+// and takes one out about every third frame. Its layout time is the materialization stage's rounds with their layout passes. The list
+// "sticky" (row B4, design §13.1, "The list and data group") is the virtualized one in groups of 100 whose first row stays at the
+// viewport's start (VirtualOptions.StickyParent): every frame draws the header over the rows, and every 100th row pushes it out.
 //
 // The tree is the window core's of a hosted Scene (row PL1, design §6.0): its frames, its input, and the loop's scheduler are the
 // ones an app's window has, and its WindowFrames tells the loop's scheduler of each present itself. The nodes hang under the core's
@@ -356,15 +358,16 @@ internal sealed class TreeScene : IDisposable
                 Element Row(IReadOnlySignal<int> item) =>
                     Elements.Box().Height(20).Background(new Paint((item.Get() & 1) == 0 ? Color.FromRgb(0xCC3333) : Color.FromRgb(0x33AA66)));
 #pragma warning restore XYLEM110
-                box =
-                    list == "virtual"
-                        ? Elements
-                            .Box()
-                            .Width(width)
-                            .Height(height)
-                            .Overflow(Overflow.Visible, Overflow.Scroll)
-                            .VirtualFor(items, static i => i, Row, state)
-                        : Elements.ScrollView(Elements.Column().For(items, static i => i, Row), state.Scroll).Width(width).Height(height);
+                VirtualOptions? options =
+                    list == "sticky" ? new VirtualOptions { StickyParent = static i => i % 100 == 0 ? -1 : i - (i % 100) } : null;
+                box = list is "virtual" or "sticky"
+                    ? Elements
+                        .Box()
+                        .Width(width)
+                        .Height(height)
+                        .Overflow(Overflow.Visible, Overflow.Scroll)
+                        .VirtualFor(items, static i => i, Row, state, options)
+                    : Elements.ScrollView(Elements.Column().For(items, static i => i, Row), state.Scroll).Width(width).Height(height);
                 _tree.AppendChild(_root, box.Node);
             });
         }

@@ -52,6 +52,32 @@ public sealed record VirtualOptions
         init => field = value is not { } v || (float.IsFinite(v) && v > 0) ? value : throw OutOfRange(nameof(EstimatedExtent), value, "above 0");
     }
 
+    /// <summary>
+    /// Gets the function that names, for an item's index, the index of the item whose row stays at the viewport's start while the
+    /// item's row is scrolled under it, or -1 for none (design §13.1, "The list and data group"): a group's header for the items of
+    /// the group, a tree's parent for its children. The list makes such a row even outside its range and draws it over the others at
+    /// the start, the rows of a chain in their order; the next row of the same depth pushes it out. With <see langword="null"/>, the
+    /// default, no row stays. The function returns an index before the item's, and is called on the frame path.
+    /// </summary>
+    public Func<int, int>? StickyParent { get; init; }
+
+    /// <summary>
+    /// Gets the function that names, for an item's index, the index of the item under whose node the item's node goes in the
+    /// accessibility tree, or -1 for the list's node (design §4.4.1, "A flattened tree"). With <see langword="null"/>, the default,
+    /// the rows' nodes are the list's children, as before. With it, each row's node goes under its parent's: the parent row's node
+    /// when the list lays that row out, and otherwise a node written from <see cref="AccessibleItem"/>. A row's own level, place, and
+    /// count come from its <c>Accessible</c> information then; the list writes none for it. The function returns an index before the
+    /// item's.
+    /// </summary>
+    public Func<int, int>? AccessibleParent { get; init; }
+
+    /// <summary>
+    /// Gets the function that gives the accessibility information of an item whose row the list does not lay out, when a row it lays
+    /// out is below the item in <see cref="AccessibleParent"/>'s outline: its role, name, states, level, place, and count. It is read
+    /// only with <see cref="AccessibleParent"/>; with <see langword="null"/> there, such an item's node is a group with no name.
+    /// </summary>
+    public Func<int, AccessibilityInfo>? AccessibleItem { get; init; }
+
     private static ArgumentOutOfRangeException OutOfRange(string name, float? value, string bound) =>
         new(name, value, $"The {name} option is a finite length {bound}.");
 }
@@ -122,10 +148,58 @@ public sealed class VirtualListState
     /// when the row shows whole.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is not an index of the items.</exception>
     /// <exception cref="InvalidOperationException">The state is not the state of a list.</exception>
-    public void ScrollToIndex(int index, ScrollAlign align = ScrollAlign.Nearest)
+    public void ScrollToIndex(int index, ScrollAlign align = ScrollAlign.Nearest) => HostOrThrow().ScrollToIndex(index, align);
+
+    /// <summary>
+    /// Makes the row of an item at once, if the list has not made it, scrolls to it as <see cref="ScrollToIndex"/> does, and gives
+    /// the focus to the first node of the row in the order of Tab (design §13.1, "Focus and Tab"): a key that moves to a row outside
+    /// the range focuses it in the same frame. A row with no node that takes the focus is scrolled to all the same.
+    /// </summary>
+    /// <param name="index">The item's index.</param>
+    /// <param name="align">Where the row goes in the viewport.</param>
+    /// <returns>Whether a node of the row took the focus.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is not an index of the items.</exception>
+    /// <exception cref="InvalidOperationException">The state is not the state of a list.</exception>
+    public bool FocusIndex(int index, ScrollAlign align = ScrollAlign.Nearest) => HostOrThrow().FocusIndex(index, align);
+
+    /// <summary>
+    /// Returns the position of an item's row along the axis that scrolls, in the coordinates of <see cref="Scroll"/>'s offset: the
+    /// lengths of the rows before it, measured or estimated as the list estimates them, and the gaps between them. A key that moves
+    /// by a page (PageUp, PageDown) reads it for rows not made yet.
+    /// </summary>
+    /// <param name="index">The item's index, from 0 to the number of items; the number gives the end of the last row.</param>
+    /// <returns>The position.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is out of that range.</exception>
+    /// <exception cref="InvalidOperationException">The state is not the state of a list.</exception>
+    public float PositionOf(int index)
     {
-        IVirtualHost host = Host ?? throw new InvalidOperationException("The state is not the state of a virtualized list.");
-        host.ScrollToIndex(index, align);
+        IVirtualHost host = HostOrThrow();
+        if ((uint)index > (uint)host.Count)
+        {
+            throw new ArgumentOutOfRangeException(nameof(index), index, "The index is from 0 to the number of the list's items.");
+        }
+
+        return host.PositionOf(index);
+    }
+
+    /// <summary>
+    /// Returns the index of the item whose row is at a position along the axis that scrolls, in the coordinates of
+    /// <see cref="PositionOf"/>: the last row that starts at or before it. A position before the first row gives 0, one past the
+    /// last row the last index, and a list with no items -1.
+    /// </summary>
+    /// <param name="position">The position.</param>
+    /// <returns>The index.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="position"/> is not a finite number.</exception>
+    /// <exception cref="InvalidOperationException">The state is not the state of a list.</exception>
+    public int IndexAt(float position)
+    {
+        IVirtualHost host = HostOrThrow();
+        if (!float.IsFinite(position))
+        {
+            throw new ArgumentOutOfRangeException(nameof(position), position, "The position is a finite number.");
+        }
+
+        return host.Count == 0 ? -1 : host.IndexAt(position);
     }
 
     /// <summary>
@@ -144,6 +218,8 @@ public sealed class VirtualListState
             _visibleRange.Set(range);
         }
     }
+
+    private IVirtualHost HostOrThrow() => Host ?? throw new InvalidOperationException("The state is not the state of a virtualized list.");
 }
 
 /// <summary>

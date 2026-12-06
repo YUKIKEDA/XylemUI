@@ -1,0 +1,587 @@
+using System.Numerics;
+using System.Text;
+using XylemUI.Testing.XUnit;
+using static XylemUI.Elements;
+
+namespace XylemUI.Desktop.Tests;
+
+// The list's openings of row B4 (design §13.1, "The list and data group", the first implementation PR): a row focused by index, the
+// positions of rows not made, the rows that stay at the viewport's start, and the accessibility tree of a flattened tree.
+public sealed partial class VirtualListTests
+{
+    /// <summary>
+    /// A row outside the range is made and focused in the call that asks for it, and is scrolled to as ScrollToIndex scrolls.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A list of 10,000 focusable rows 20 high in a box 300 high, at the top.
+    ///
+    /// Steps:
+    /// - Call FocusIndex(5,000) and read its result and the node with the focus before any frame; settle; read where row 5,000
+    ///   shows. Call FocusIndex(10, Top); settle; read the focus and where row 10 shows.
+    ///
+    /// Expected:
+    /// - True, with the focus on row 5,000 already; the row at 280 (its end at the viewport's end); then row 10 focused, at 0.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task FocusIndex_MakesARowOutsideTheRange_AndFocusesItAtOnce()
+    {
+        Signal<IReadOnlyList<int>> items = Items(0, 10_000);
+        var state = new VirtualListState();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => List(items, state, focusable: true));
+        _ = app.PumpAndSettle();
+
+        bool focused = state.FocusIndex(5_000);
+        string? before = app.Tree.TestIdOf(app.Tree.Focus.Focused);
+        _ = app.PumpAndSettle();
+        float shown = ShownAt(app, state, "row5000");
+        bool again = state.FocusIndex(10, ScrollAlign.Top);
+        _ = app.PumpAndSettle();
+
+        Assert.True(focused);
+        Assert.Equal("row5000", before);
+        Assert.Equal(280, shown);
+        Assert.True(again);
+        Assert.Equal("row10", app.Tree.TestIdOf(app.Tree.Focus.Focused));
+        Assert.Equal(0, ShownAt(app, state, "row10"));
+    }
+
+    /// <summary>
+    /// A row with no node that takes the focus is scrolled to all the same, and the call says that no node took the focus.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A list of 10,000 rows 20 high that do not take the focus, in a box 300 high, at the top.
+    ///
+    /// Steps:
+    /// - Call FocusIndex(5,000); settle; read the result, the node with the focus, and where row 5,000 shows.
+    ///
+    /// Expected:
+    /// - False; no node has the focus; the row at 280.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task FocusIndex_RowWithNothingToFocus_ScrollsAndReturnsFalse()
+    {
+        Signal<IReadOnlyList<int>> items = Items(0, 10_000);
+        var state = new VirtualListState();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => List(items, state));
+        _ = app.PumpAndSettle();
+
+        bool focused = state.FocusIndex(5_000);
+        _ = app.PumpAndSettle();
+
+        Assert.False(focused);
+        Assert.True(app.Tree.Focus.Focused.IsNone);
+        Assert.Equal(280, ShownAt(app, state, "row5000"));
+    }
+
+    /// <summary>
+    /// The state's openings check their arguments, and a state that no list uses refuses them.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A list of 100 rows 20 high; an empty list; a state no list uses.
+    ///
+    /// Steps:
+    /// - Call FocusIndex with -1 and 100, PositionOf with -1 and 101, and IndexAt with NaN and infinity on the list's state; IndexAt(0)
+    ///   on the empty list's; each of the three on the unused state.
+    ///
+    /// Expected:
+    /// - ArgumentOutOfRangeException for each of the six; -1 for the empty list; InvalidOperationException for each of the three.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Openings_CheckTheirArguments()
+    {
+        Signal<IReadOnlyList<int>> items = Items(0, 100);
+        Signal<IReadOnlyList<int>> none = Items(0, 0);
+        var state = new VirtualListState();
+        var empty = new VirtualListState();
+        var unused = new VirtualListState();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Column(List(items, state), List(none, empty)));
+        _ = app.PumpAndSettle();
+
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => state.FocusIndex(-1));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => state.FocusIndex(100));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => state.PositionOf(-1));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => state.PositionOf(101));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => state.IndexAt(float.NaN));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => state.IndexAt(float.PositiveInfinity));
+        Assert.Equal(-1, empty.IndexAt(0));
+        _ = Assert.Throws<InvalidOperationException>(() => unused.FocusIndex(0));
+        _ = Assert.Throws<InvalidOperationException>(() => unused.PositionOf(0));
+        _ = Assert.Throws<InvalidOperationException>(() => unused.IndexAt(0));
+    }
+
+    /// <summary>
+    /// The position of a row not made is the lengths before it, measured where the rows were measured and estimated after them, and
+    /// the row at a position is found from the same lengths.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A list of 10,000 rows in a box 300 high, each fifth 60 high and the others 20, with an estimated extent of 20, at the top:
+    ///   the rows made at the top are measured (rows 0 to 19 take 560), the rows far after them are not.
+    ///
+    /// Steps:
+    /// - Read PositionOf for 0, 20, 4,000, 5,000, and 10,000; IndexAt for -5, 59, 60, 559, 560, the position of 5,000, the same less
+    ///   1, and one past the end.
+    ///
+    /// Expected:
+    /// - Positions 0 and 560; 20,000 from 4,000 to 5,000 and 100,000 from 5,000 to 10,000 (rows of the estimate, 20); indices 0, 0,
+    ///   1, 19, 20, 5,000, 4,999, and 9,999.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task PositionOfAndIndexAt_EstimateRowsNotMade()
+    {
+        Signal<IReadOnlyList<int>> items = Items(0, 10_000);
+        var state = new VirtualListState();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => MixedList(items, state, focusable: false));
+        _ = app.PumpAndSettle();
+
+        float far = state.PositionOf(5_000);
+
+        Assert.Equal(
+            [0f, 560f, 20_000f, 100_000f],
+            [state.PositionOf(0), state.PositionOf(20), far - state.PositionOf(4_000), state.PositionOf(10_000) - far]
+        );
+        Assert.Equal(
+            [0, 0, 1, 19, 20, 5_000, 4_999, 9_999],
+            [
+                state.IndexAt(-5),
+                state.IndexAt(59),
+                state.IndexAt(60),
+                state.IndexAt(559),
+                state.IndexAt(560),
+                state.IndexAt(far),
+                state.IndexAt(far - 1),
+                state.IndexAt(300_000),
+            ]
+        );
+    }
+
+    /// <summary>
+    /// The rows of a chain stay at the viewport's start, each under the one before, over the rows that scroll: they are drawn and hit
+    /// there, and their boxes in the window are there.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A list of 10,000 rows 20 high in a box 300 high, whose items form trees of ten (a root, its children 1 and 5, and their
+    ///   children 2 to 4 and 6 to 9), each item's parent staying.
+    ///
+    /// Steps:
+    /// - Scroll to 10,050 (row 502 at the top); read the rows hit at 5, 25, and 45 down, and the window boxes' tops of rows 500 and
+    ///   501. Scroll to 10,105 (row 505 at the top); read the rows hit at 5 and 25.
+    ///
+    /// Expected:
+    /// - At 10,050: rows 500, 501, and 504; tops 0 and 20. At 10,105: rows 500 and 505 (child 5 took child 1's place).
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Sticky_ChainOfRows_StaysAtTheStart_OverTheOthers()
+    {
+        Signal<IReadOnlyList<int>> items = Items(0, 10_000);
+        var state = new VirtualListState();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => TreeList(items, state, TenParent));
+        _ = app.PumpAndSettle();
+
+        state.Scroll.ScrollTo(new Vector2(0, 10_050));
+        _ = app.PumpAndSettle();
+        string[] first = [HitAt(app, 5), HitAt(app, 25), HitAt(app, 45)];
+        float[] tops = [app.Frames.WindowBox(app.Find("row500").Node).Y, app.Frames.WindowBox(app.Find("row501").Node).Y];
+        state.Scroll.ScrollTo(new Vector2(0, 10_105));
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(["row500", "row501", "row504"], first);
+        Assert.Equal([0f, 20f], tops);
+        Assert.Equal(["row500", "row505"], [HitAt(app, 5), HitAt(app, 25)]);
+    }
+
+    /// <summary>
+    /// The next row that is not below a row that stays pushes it out: a row of the chain slides up under the row before it, and the
+    /// root goes up with the next root.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The trees of ten of the test above.
+    ///
+    /// Steps:
+    /// - Scroll to 10,070 (child 5 starts 30 down); read the rows hit at 15 and 25 and the top of row 501's window box. Scroll to
+    ///   10,190 (root 510 starts 10 down); read the rows hit at 5 and 15 and the top of row 500's window box.
+    ///
+    /// Expected:
+    /// - At 10,070: rows 500 and 501, top 10 (501 pushed up by 505, under 500). At 10,190: rows 500 and 510, top -10.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Sticky_NextRowOfTheSameDepth_PushesTheRowOut()
+    {
+        Signal<IReadOnlyList<int>> items = Items(0, 10_000);
+        var state = new VirtualListState();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => TreeList(items, state, TenParent));
+        _ = app.PumpAndSettle();
+
+        state.Scroll.ScrollTo(new Vector2(0, 10_070));
+        _ = app.PumpAndSettle();
+        string[] child = [HitAt(app, 15), HitAt(app, 25)];
+        float childTop = app.Frames.WindowBox(app.Find("row501").Node).Y;
+        state.Scroll.ScrollTo(new Vector2(0, 10_190));
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(["row500", "row501"], child);
+        Assert.Equal(10, childTop);
+        Assert.Equal(["row500", "row510"], [HitAt(app, 5), HitAt(app, 15)]);
+        Assert.Equal(-10, app.Frames.WindowBox(app.Find("row500").Node).Y);
+    }
+
+    /// <summary>
+    /// A row that stays is made and laid out even when it is far outside the range, and is released when it no longer stays and is
+    /// outside the range.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A list of 10,000 rows 20 high in a box 300 high, in groups of 100 whose first row is the header the others' parent.
+    ///
+    /// Steps:
+    /// - Scroll to 20,600 (row 1,030 at the top; header 1,000 is 600 above, outside the cache extent); read whether row 1,000 is laid
+    ///   out, the row hit at 5, and the header's shift. Scroll to 21,990; read the rows hit at 5 and 15. Scroll to 0; count the nodes
+    ///   of row 1,000.
+    ///
+    /// Expected:
+    /// - Laid out, hit, shift 600; at 21,990 rows 1,000 (pushed to -10) and 1,100; at 0 none.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Sticky_RowOutsideTheRange_IsMadeAndLaidOut_AndReleasedAfter()
+    {
+        Signal<IReadOnlyList<int>> items = Items(0, 10_000);
+        var state = new VirtualListState();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => TreeList(items, state, GroupParent));
+        _ = app.PumpAndSettle();
+
+        state.Scroll.ScrollTo(new Vector2(0, 20_600));
+        _ = app.PumpAndSettle();
+        NodeHandle header = app.Find("row1000").Node;
+        IVirtualHost host = app.Tree.VirtualHostOf(app.Tree.Nodes.GetRef(header).Parent)!;
+        bool laidOut = host.LaysOut(header, out _);
+        string hit = HitAt(app, 5);
+        NodeHandle stuck = host.StickyRow(0, out float shift);
+        state.Scroll.ScrollTo(new Vector2(0, 21_990));
+        _ = app.PumpAndSettle();
+        string[] pushed = [HitAt(app, 5), HitAt(app, 15)];
+        state.Scroll.ScrollTo(Vector2.Zero);
+        _ = app.PumpAndSettle();
+
+        Assert.True(laidOut);
+        Assert.Equal("row1000", hit);
+        Assert.Equal((header, 600f), (stuck, shift));
+        Assert.Equal(["row1000", "row1100"], pushed);
+        Assert.Empty(app.FindAll("row1000"));
+    }
+
+    /// <summary>
+    /// A move by index leaves room for the rows that stay over the row, a row focused under them comes out from under them, and a
+    /// press on a row that stays focuses it and scrolls it to its own place.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The groups of 100 of the test above.
+    ///
+    /// Steps:
+    /// - Move to row 1,050 with Top; settle; read where it shows. Scroll to 25,000; move to row 1,050 with Nearest; settle; read
+    ///   where it shows and the row hit at 5. Scroll to 20,600 (row 1,030 at the top, under header 1,000); focus row 1,030; settle;
+    ///   read where it shows. Scroll to 20,600; press at 5 down; settle; read the focus and where row 1,000 shows.
+    ///
+    /// Expected:
+    /// - At 20 (under header 1,000) both times, with row 1,000 hit at 5; row 1,030 at 20; then row 1,000 focused, at 0.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Sticky_MoveByIndex_LeavesRoomForTheRowsThatStay()
+    {
+        Signal<IReadOnlyList<int>> items = Items(0, 10_000);
+        var state = new VirtualListState();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => TreeList(items, state, GroupParent));
+        _ = app.PumpAndSettle();
+
+        state.ScrollToIndex(1_050, ScrollAlign.Top);
+        _ = app.PumpAndSettle();
+        float top = ShownAt(app, state, "row1050");
+        state.Scroll.ScrollTo(new Vector2(0, 25_000));
+        _ = app.PumpAndSettle();
+        state.ScrollToIndex(1_050);
+        _ = app.PumpAndSettle();
+        float nearest = ShownAt(app, state, "row1050");
+        string hit = HitAt(app, 5);
+        state.Scroll.ScrollTo(new Vector2(0, 20_600));
+        _ = app.PumpAndSettle();
+        Assert.True(app.Focus(app.Find("row1030")));
+        _ = app.PumpAndSettle();
+        float under = ShownAt(app, state, "row1030");
+        state.Scroll.ScrollTo(new Vector2(0, 20_600));
+        _ = app.PumpAndSettle();
+        app.Pointer.Click(100, 5);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((20f, 20f, "row1000", 20f), (top, nearest, hit, under));
+        Assert.Equal("row1000", app.Tree.TestIdOf(app.Tree.Focus.Focused));
+        Assert.Equal(0, ShownAt(app, state, "row1000"));
+    }
+
+    /// <summary>
+    /// A wheel's scroll whose rows stay the same, with a row that stays at the start, delivered and drawn, allocates nothing (design
+    /// §13.1, "The list and data group", measurement 4).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The groups of 100 of the test above, scrolled to 20,600 (header 1,000 stays); warmed up with the iterations.
+    ///
+    /// Steps:
+    /// - 1,000 iterations in the windows of <c>PerformanceAssert.DoesNotAllocate</c>: wheel 4 px down or up by the iteration's number
+    ///   over the list, and settle.
+    ///
+    /// Expected:
+    /// - Row 1,000 is hit at 5 after the warm-up; 0 bytes in every window.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Sticky_WheelKeepingTheRows_AllocatesNothing()
+    {
+        Signal<IReadOnlyList<int>> items = Items(0, 10_000);
+        var state = new VirtualListState();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => TreeList(items, state, GroupParent));
+        _ = app.PumpAndSettle();
+        state.Scroll.ScrollTo(new Vector2(0, 20_600));
+        _ = app.PumpAndSettle();
+        void Step(int index)
+        {
+            Wheel(app, index % 2 == 0 ? 4 : -4);
+            _ = app.PumpAndSettle();
+        }
+
+        for (int i = 0; i < 20; i++)
+        {
+            Step(i);
+        }
+
+        Assert.Equal("row1000", HitAt(app, 5));
+        PerformanceAssert.DoesNotAllocate(1_000, Step);
+    }
+
+    /// <summary>
+    /// The rows' accessibility nodes nest as the app's parents say, and an item whose row is not made has a node written from the
+    /// app's information, kept across frames; the list writes no place or count of its own.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A list of the role Tree, of 10,000 rows 20 high in a box 300 high, in the trees of ten above; each row a TreeItem named
+    ///   "n" and its item with its level, the same information for an item whose row is not made, the same parents in the
+    ///   accessibility tree. The accessibility tree is made.
+    ///
+    /// Steps:
+    /// - At the top, read the outline of the list's node. Scroll to 10,375 (rows 506 to 546 made); read it again, the node of item
+    ///   500, its box, and row 506's box in the window. Scroll to 10,380; read the node of item 500 again. Scroll to 0; read the
+    ///   outline.
+    ///
+    /// Expected:
+    /// - At the top, rows 0 to 27 nested in their trees. At 10,375, items 500 and 505 written without rows (marked *) above rows 506
+    ///   to 509, then the rows from 510 nested; item 500 a TreeItem "n500" of level 1 whose box is the row's estimated place (0,
+    ///   10,000, 200, 20); row 506's box the one the frames draw it in; the list with no count. The same node for item 500 at 10,380.
+    ///   At 0, the outline of the top again, with no node written without a row.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Outline_NestsTheRows_AndWritesTheParentsNotMade()
+    {
+        Signal<IReadOnlyList<int>> items = Items(0, 10_000);
+        var state = new VirtualListState();
+        Element list = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => list = OutlineList(items, state, withItems: true));
+        _ = app.PumpAndSettle();
+        AccessibilityTree tree = app.AccessibilityTree();
+        string top = Outline(tree.Find(list.Node)!);
+
+        state.Scroll.ScrollTo(new Vector2(0, 10_375));
+        _ = app.PumpAndSettle();
+        _ = app.AccessibilityTree();
+        AccessibilityNode node = tree.Find(list.Node)!;
+        string scrolled = Outline(node);
+        AccessibilityNode item = node.Outline[0];
+        Rect rowBox = app.AccessibilityOf(app.Find("row506")).Bounds;
+        Rect drawn = app.Frames.WindowBox(app.Find("row506").Node);
+        state.Scroll.ScrollTo(new Vector2(0, 10_380));
+        _ = app.PumpAndSettle();
+        _ = app.AccessibilityTree();
+        AccessibilityNode same = tree.Find(list.Node)!.Outline[0];
+        state.Scroll.ScrollTo(Vector2.Zero);
+        _ = app.PumpAndSettle();
+        _ = app.AccessibilityTree();
+
+        Assert.Equal("n0(n1(n2 n3 n4) n5(n6 n7 n8 n9)) n10(n11(n12 n13 n14) n15(n16 n17 n18 n19)) n20(n21(n22 n23 n24) n25(n26 n27))", top);
+        Assert.StartsWith("n500*(n505*(n506 n507 n508 n509)) n510(n511(n512 n513 n514) n515(n516 n517 n518 n519)) n520(", scrolled);
+        Assert.EndsWith("n540(n541(n542 n543 n544) n545(n546))", scrolled);
+        Assert.Equal((SemanticsRole.TreeItem, "n500", 0), (item.Role, item.Name, item.Level));
+        Assert.Equal(new Rect(0, 10_000, 200, 20), item.Bounds);
+        Assert.Equal(drawn, rowBox);
+        Assert.Equal(-1, node.SizeOfSet);
+        Assert.Same(item, same);
+        Assert.Equal(top, Outline(tree.Find(list.Node)!));
+    }
+
+    /// <summary>
+    /// Without the app's information for an item whose row is not made, its node is a group with no name; a row that stays at the
+    /// start keeps its one node, and its box moves with it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The list of the test above without the information for items whose rows are not made, the same parents staying at the
+    ///   start. The accessibility tree is made.
+    ///
+    /// Steps:
+    /// - Scroll to 10,375; read the outline, and the box of row 506 in the window. Scroll to 10,050; read the number of nodes of row
+    ///   500, and its box in the window and in the frames.
+    ///
+    /// Expected:
+    /// - The outline starts with two unnamed groups ("Group*") over rows 506 to 509; row 506's box as drawn. At 10,050, one node for
+    ///   row 500, at the top of the viewport as drawn.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Outline_WithoutItemInformation_WritesGroups_AndStuckRowsHaveOneNode()
+    {
+        Signal<IReadOnlyList<int>> items = Items(0, 10_000);
+        var state = new VirtualListState();
+        Element list = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => list = OutlineList(items, state, withItems: false));
+        _ = app.PumpAndSettle();
+        AccessibilityTree tree = app.AccessibilityTree();
+
+        state.Scroll.ScrollTo(new Vector2(0, 10_375));
+        _ = app.PumpAndSettle();
+        _ = app.AccessibilityTree();
+        string scrolled = Outline(tree.Find(list.Node)!);
+        state.Scroll.ScrollTo(new Vector2(0, 10_050));
+        _ = app.PumpAndSettle();
+        _ = app.AccessibilityTree();
+        IReadOnlyList<Element> named = app.FindByRole(SemanticsRole.TreeItem, "n500");
+        Rect box = app.AccessibilityOf(app.Find("row500")).Bounds;
+
+        Assert.StartsWith("Group*(Group*(n506 n507 n508 n509)) n510(", scrolled);
+        Assert.Single(named);
+        Assert.Equal(app.Frames.WindowBox(app.Find("row500").Node), box);
+        Assert.Equal(0, box.Y);
+    }
+
+    // The parent of an item in trees of ten: each ten is a root (0), two children (1 and 5), and their children (2 to 4, 6 to 9).
+    private static int TenParent(int index)
+    {
+        int root = index - (index % 10);
+        return (index % 10) switch
+        {
+            0 => -1,
+            1 or 5 => root,
+            < 5 => root + 1,
+            _ => root + 5,
+        };
+    }
+
+    // The level of an item in the trees of ten, from 1.
+    private static int TenLevel(int index) =>
+        (index % 10) switch
+        {
+            0 => 1,
+            1 or 5 => 2,
+            _ => 3,
+        };
+
+    // The parent of an item in groups of 100: the group's first item, the header, or -1 for the header.
+    private static int GroupParent(int index) => index % 100 == 0 ? -1 : index - (index % 100);
+
+    // A box 200 x 300 that scrolls vertically, with a focusable row 20 high for each item whose test ID is "row" and the item (a row
+    // with no input is not hit), each item's parent staying at the start.
+    private static Element TreeList(Signal<IReadOnlyList<int>> items, VirtualListState state, Func<int, int> parent) =>
+        Box()
+            .Width(200)
+            .Height(300)
+            .Overflow(Overflow.Visible, Overflow.Scroll)
+            .VirtualFor(
+                items,
+                static i => i,
+                static item => Box().Height(20).TestId($"row{item.Get()}").Focusable(),
+                state,
+                new VirtualOptions { StickyParent = parent }
+            );
+
+    // The list of TreeList in the trees of ten, of the role Tree, whose rows are TreeItems named "n" and the item with their level,
+    // nested in the accessibility tree; with the same information for items whose rows are not made, or none.
+    private static Element OutlineList(Signal<IReadOnlyList<int>> items, VirtualListState state, bool withItems) =>
+        Box()
+            .Width(200)
+            .Height(300)
+            .Overflow(Overflow.Visible, Overflow.Scroll)
+            .Accessible(new AccessibilityInfo { Role = SemanticsRole.Tree })
+            .VirtualFor(
+                items,
+                static i => i,
+                static item =>
+                {
+                    int index = item.Get();
+                    return Box().Height(20).TestId($"row{index}").Accessible(ItemInfo(index));
+                },
+                state,
+                new VirtualOptions
+                {
+                    StickyParent = TenParent,
+                    AccessibleParent = TenParent,
+                    AccessibleItem = withItems ? new Func<int, AccessibilityInfo>(ItemInfo) : null,
+                }
+            );
+
+    private static AccessibilityInfo ItemInfo(int index) =>
+        new()
+        {
+            Role = SemanticsRole.TreeItem,
+            Name = $"n{index}",
+            Level = TenLevel(index),
+        };
+
+    // A node's outline: each node's name (or role), with a * when it has no row, and its own outline in parentheses.
+    private static string Outline(AccessibilityNode node)
+    {
+        var text = new StringBuilder();
+        for (int i = 0; i < node.OutlineCount; i++)
+        {
+            AccessibilityNode child = node.Outline[i];
+            _ = text.Append(i == 0 ? string.Empty : " ").Append(child.Name ?? child.Role.ToString());
+            _ = text.Append(child.ChildKey is null ? string.Empty : "*");
+            if (child.OutlineCount > 0)
+            {
+                _ = text.Append('(').Append(Outline(child)).Append(')');
+            }
+        }
+
+        return text.ToString();
+    }
+
+    // The test ID of the node the frames hit at a point of the list, 100 across and a distance down.
+    private static string HitAt(HeadlessApp app, int y) => app.Tree.TestIdOf(app.Frames.List.HitTest(100, y)) ?? "none";
+
+    // A wheel's scroll over the list, by a distance down.
+    private static void Wheel(HeadlessApp app, float delta) =>
+        app.Input.Handle(
+            new PointerInput(
+                PointerInputKind.Wheel,
+                100,
+                150,
+                PointerButton.None,
+                PointerButtons.None,
+                KeyModifiers.None,
+                0,
+                TimeSpan.Zero,
+                PointerType.Mouse,
+                new Vector2(0, delta)
+            )
+        );
+}

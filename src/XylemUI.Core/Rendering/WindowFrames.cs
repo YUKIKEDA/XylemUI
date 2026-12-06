@@ -599,7 +599,7 @@ internal sealed partial class WindowFrames
         {
             ref UiNode n = ref _tree.Nodes.GetRef(at);
             Rect box = n.Layout.Rect;
-            var origin = new Vector2(box.X, box.Y);
+            var origin = new Vector2(box.X, box.Y) + _tree.StuckShiftOf(at);
             Matrix3x2? transform = n.Visual?.Transform;
             var center = new Vector2(box.X + (box.Width * 0.5f), box.Y + (box.Height * 0.5f));
             NodeHandle parent = n.Parent;
@@ -769,6 +769,11 @@ internal sealed partial class WindowFrames
             child = _tree.Nodes.GetRef(child).NextSibling;
         }
 
+        if (list is { StickyCount: > 0 })
+        {
+            DrawSticky(list, box, text, hitsOnly);
+        }
+
         for (int pop = rest >> 2; pop > 0; pop--)
         {
             _building.Pop();
@@ -788,6 +793,23 @@ internal sealed partial class WindowFrames
         if ((rest & 1) != 0)
         {
             _noHitDepth--;
+        }
+    }
+
+    // The rows of a virtualized list that stay at the viewport's start, after its other rows and over them, each moved from its own
+    // place to its place there (design §13.1, "The list and data group"); out of DrawNode, which every node calls.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private void DrawSticky(IVirtualHost list, Rect box, Color text, bool hitsOnly)
+    {
+        // The deepest row first, so that a row pushed out slides under the rows above it in its chain.
+        bool horizontal = list.Horizontal;
+        for (int slot = list.StickyCount - 1; slot >= 0; slot--)
+        {
+            NodeHandle row = list.StickyRow(slot, out float shift);
+            if (!row.IsNone)
+            {
+                DrawNode(row, horizontal ? box.X + shift : box.X, horizontal ? box.Y : box.Y + shift, text, hitsOnly);
+            }
         }
     }
 
