@@ -473,6 +473,7 @@ public sealed record AccessibilityInfo
                 SizeOfSet = SizeOfSet != 0 ? SizeOfSet : under.SizeOfSet,
                 PartStates = PartStates | under.PartStates,
                 Placeholder = Placeholder ?? under.Placeholder,
+                Url = Url ?? under.Url,
             };
 
     /// <summary>
@@ -485,6 +486,12 @@ public sealed record AccessibilityInfo
     /// Gets the text a text field shows while it is empty, which only a part gives (design §4.4.1, "States and actions").
     /// </summary>
     internal string? Placeholder { get; init; }
+
+    /// <summary>
+    /// Gets the URI a hyperlink opens, as text, which only a part gives: a <c>HyperlinkButton</c> that opens one (design §13.1,
+    /// "HyperlinkButton の URI"). Windows gives it as the UIA Value of the link.
+    /// </summary>
+    internal string? Url { get; init; }
 
     /// <summary>
     /// Gets a value indicating whether the information gives a value the accessibility tree keeps apart from its nodes

@@ -362,7 +362,7 @@ internal static class ThemeFollowCost
             };
 
             // The core owns the window and the atlas from Connect on, and disposes them with itself.
-            _core = new WindowCore(_text, _settings, null, null, null);
+            _core = new WindowCore(_text, _settings, null, null, null, null);
             _tree = _core.Tree;
             _body = () => _tree.AppendChild(_holder.Node, MakeGrid().Node);
             _build = () => _scope = Scope.Create(_body);

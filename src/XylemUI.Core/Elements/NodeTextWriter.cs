@@ -197,6 +197,36 @@ public static class NodeTextWriterExtensions
     }
 
     /// <summary>
+    /// Opens the range of a link that opens a URI (design §4.8, "URI を開くリンク"), closed by <c>using</c>. A click on the range calls
+    /// <paramref name="onClick"/>, then gives <paramref name="uri"/> to the window's URI launcher (<see cref="UriLauncher.Current"/>),
+    /// read here from the scope that made the text, and does not wait for the result. A handler that throws opens nothing.
+    /// Assistive technology reads the URI as the link's value.
+    /// </summary>
+    /// <param name="writer">The writer.</param>
+    /// <param name="uri">The URI. Make it once and use it again in each write: a write with another URI object of the same text
+    /// keeps the link, and one with another text changes it.</param>
+    /// <param name="onClick">What a click on the link calls before the URI is opened; none when <see langword="null"/>.</param>
+    /// <param name="onEnter">What a pointer that comes over the link calls.</param>
+    /// <param name="onLeave">What a pointer that leaves the link calls.</param>
+    /// <param name="hovered">The look of the link while a pointer is over it, over its own: only its color, background, decoration,
+    /// and shadow are read.</param>
+    /// <returns>The scope that closes the range.</returns>
+    /// <exception cref="InvalidOperationException">No window provides a launcher to the scope that made the text.</exception>
+    public static TextSpanScope Link(
+        this ref NodeTextWriter writer,
+        Uri uri,
+        PointerHandler? onClick = null,
+        PointerHandler? onEnter = null,
+        PointerHandler? onLeave = null,
+        in SpanStyle hovered = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(uri);
+        writer.OpenLink(new TextLink(onClick, onEnter, onLeave, hovered, uri, UriLauncher.Current.Use()));
+        return new TextSpanScope(ref writer);
+    }
+
+    /// <summary>
     /// Places an element on the text's line, as an inline object (design §4.8): the text node takes it as a child, measures it
     /// under the line's width, and leaves it the room of one character, which the lines may break before and after. It takes the
     /// pointer, the focus, and the screen reader as any child does, and over a link it takes the pointer before the link.

@@ -5,8 +5,8 @@ namespace XylemUI;
 
 /// <summary>
 /// The half of a window that does not depend on the OS (design §6.0, "The window core"): the tree with a root node that takes the
-/// window's size, the frames and the input, the locale keys, the OS's appearance, and the window's surface provided around the root
-/// function and its wrapper, the root scope, the first frame, the OS's settings given to the tree, and what closing the window
+/// window's size, the frames and the input, the locale keys, the OS's appearance, the window's surface, and the URI launcher provided
+/// around the root function and its wrapper, the root scope, the first frame, the OS's settings given to the tree, and what closing the window
 /// does. A desktop window and the headless app each hold one, and give it their window tier (<see cref="IPlatformWindow"/>)
 /// and the app tier's settings (<see cref="IPlatformSettings"/>).
 /// </summary>
@@ -22,6 +22,7 @@ internal sealed class WindowCore : IDisposable
     private readonly Action<PlatformSettingsChanges> _onSettingsChanged;
     private readonly IReadOnlyList<LocaleData>? _supportedLocales;
     private readonly Func<IReadOnlyList<Locale>, IReadOnlyList<Locale>, Locale>? _resolveLocale;
+    private readonly IUriLauncher? _launcher;
     private IPlatformWindow? _window;
     private GlyphAtlas? _atlas;
     private IFrameScheduler? _scheduler;
@@ -36,6 +37,8 @@ internal sealed class WindowCore : IDisposable
     /// <param name="text">The text tools of the UI thread; <see langword="null"/> for a tree that holds no text.</param>
     /// <param name="settings">The OS's settings of the app tier.</param>
     /// <param name="clipboard">The clipboard the text fields copy to and paste from; <see langword="null"/> for none.</param>
+    /// <param name="launcher">The URI launcher the root provides under <see cref="UriLauncher.Current"/> (design §6.0, "URI を開く口");
+    /// <see langword="null"/> for a tree that provides none, as the benchmarks' trees.</param>
     /// <param name="supportedLocales">The tables of the locales the app supports; <see langword="null"/> for none.</param>
     /// <param name="resolveLocale">What resolves the app's locale; <see langword="null"/> for <see cref="Localization.Resolve"/>.</param>
     /// <exception cref="ArgumentNullException"><paramref name="settings"/> is <see langword="null"/>.</exception>
@@ -43,6 +46,7 @@ internal sealed class WindowCore : IDisposable
         TextContext? text,
         IPlatformSettings settings,
         IClipboardBackend? clipboard,
+        IUriLauncher? launcher,
         IReadOnlyList<LocaleData>? supportedLocales,
         Func<IReadOnlyList<Locale>, IReadOnlyList<Locale>, Locale>? resolveLocale
     )
@@ -54,6 +58,7 @@ internal sealed class WindowCore : IDisposable
         _onSettingsChanged = OnSettingsChanged;
         _supportedLocales = supportedLocales;
         _resolveLocale = resolveLocale;
+        _launcher = launcher;
         Tree = new UiTree(text) { Clipboard = clipboard };
         RootNode = Tree.CreateNode(new LayoutStyle());
     }
@@ -189,7 +194,9 @@ internal sealed class WindowCore : IDisposable
         _locale = locale;
         _appearance = windowAppearance;
         Func<Element> guarded = () => BuildRoot(root, scopeName);
-        Func<Element> body = wrapper is null ? guarded : () => Wrap(wrapper, guarded);
+        Func<Element> wrapped = wrapper is null ? guarded : () => Wrap(wrapper, guarded);
+        IUriLauncher? launcher = _launcher;
+        Func<Element> body = launcher is null ? wrapped : () => UriLauncher.Current.Provide(launcher, wrapped);
         UiTree? previous = UiTree.Current;
         UiTree.Current = Tree;
         try

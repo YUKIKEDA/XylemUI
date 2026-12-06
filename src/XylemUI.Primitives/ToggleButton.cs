@@ -83,11 +83,35 @@ public static partial class Primitive
     /// <returns>The hyperlink button.</returns>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
     /// <exception cref="ArgumentException">The content is no node, is of another tree, or has a parent.</exception>
-    public static Element HyperlinkButton(Element content, Action onClick)
+    public static Element HyperlinkButton(Element content, Action onClick) => MakeHyperlink(content, onClick, Roles.Hyperlink);
+
+    /// <summary>
+    /// Makes a hyperlink button that opens a URI (design §13.1, "HyperlinkButton の URI"): a click runs <paramref name="onClick"/>,
+    /// then gives <paramref name="navigateUri"/> to the window's URI launcher (<see cref="UriLauncher.Current"/>), read now, and does
+    /// not wait for the result, which it ignores: an app that needs it calls the launcher itself. An <paramref name="onClick"/> that
+    /// throws opens nothing. Assistive technology reads the URI as the link's value.
+    /// </summary>
+    /// <param name="content">The content: a node of the current tree with no parent.</param>
+    /// <param name="navigateUri">The URI.</param>
+    /// <param name="onClick">What a click runs before the URI is opened, in the scope current now; none when
+    /// <see langword="null"/>.</param>
+    /// <returns>The hyperlink button.</returns>
+    /// <exception cref="InvalidOperationException">No window's root function is running, there is no current scope, or no window
+    /// provides a launcher to it.</exception>
+    /// <exception cref="ArgumentException">The content is no node, is of another tree, or has a parent.</exception>
+    public static Element HyperlinkButton(Element content, Uri navigateUri, Action? onClick = null)
     {
-        Element button = Button(content, onClick);
-        button.Tree!.SetPartAccessibility(button.Node, Roles.Hyperlink);
-        return button;
+        ArgumentNullException.ThrowIfNull(navigateUri);
+        IUriLauncher launcher = UriLauncher.Current.Use();
+        return MakeHyperlink(
+            content,
+            () =>
+            {
+                onClick?.Invoke();
+                _ = launcher.LaunchUriAsync(navigateUri);
+            },
+            new AccessibilityInfo { Role = SemanticsRole.Hyperlink, Url = UriLauncher.TextOf(navigateUri) }
+        );
     }
 
     /// <summary>
@@ -102,6 +126,31 @@ public static partial class Primitive
         ArgumentNullException.ThrowIfNull(label);
         ArgumentNullException.ThrowIfNull(onClick);
         return HyperlinkButton(Elements.Text(label), onClick);
+    }
+
+    /// <summary>
+    /// Makes a hyperlink button that opens a URI, whose content is a text (<see cref="Elements.Text(string)"/>).
+    /// </summary>
+    /// <param name="label">The text.</param>
+    /// <param name="navigateUri">The URI.</param>
+    /// <param name="onClick">What a click runs before the URI is opened, in the scope current now; none when
+    /// <see langword="null"/>.</param>
+    /// <returns>The hyperlink button.</returns>
+    /// <exception cref="InvalidOperationException">No window's root function is running, there is no current scope, or no window
+    /// provides a launcher to it.</exception>
+    public static Element HyperlinkButton(string label, Uri navigateUri, Action? onClick = null)
+    {
+        ArgumentNullException.ThrowIfNull(label);
+        ArgumentNullException.ThrowIfNull(navigateUri);
+        return HyperlinkButton(Elements.Text(label), navigateUri, onClick);
+    }
+
+    // A button whose role to assistive technology is a hyperlink, with the information given.
+    private static Element MakeHyperlink(Element content, Action onClick, AccessibilityInfo info)
+    {
+        Element button = Button(content, onClick);
+        button.Tree!.SetPartAccessibility(button.Node, info);
+        return button;
     }
 
     // A button whose click turns a value and then runs the app's click (Avalonia's order), with the checked pseudo-state and the

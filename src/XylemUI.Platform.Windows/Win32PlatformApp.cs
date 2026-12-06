@@ -4,9 +4,9 @@ namespace XylemUI.Platform.Windows;
 
 /// <summary>
 /// The app tier of the Windows host (design §6.0): the UI thread's message loop, its dispatcher, OLE, DirectWrite's fonts and glyph
-/// rasterizers, the OS's settings, the clipboard, and the window it opens (<see cref="Win32PlatformWindow"/>), one at a time until
-/// row MW1. Making it initializes OLE on the UI thread, and sets the loop's dispatcher as <see cref="UiDispatcher.Current"/> and as
-/// the thread's synchronization context, and its writer of the standard error as <see cref="ErrorReporting.StandardError"/>;
+/// rasterizers, the OS's settings, the clipboard, the URI launcher, and the window it opens (<see cref="Win32PlatformWindow"/>), one at
+/// a time until row MW1. Making it initializes OLE on the UI thread, and sets the loop's dispatcher as <see cref="UiDispatcher.Current"/>
+/// and as the thread's synchronization context, and its writer of the standard error as <see cref="ErrorReporting.StandardError"/>;
 /// disposing it puts back the dispatcher, the context, and the writer it replaced, uninitializes OLE, and disposes the fonts.
 /// </summary>
 /// <remarks>
@@ -100,6 +100,19 @@ internal sealed class Win32PlatformApp : IPlatformApp
 
     /// <inheritdoc />
     public System.Text.Rune KeyCharacter(Key key) => Win32Keys.Character(key);
+
+    /// <inheritdoc />
+    /// <remarks>
+    /// The URI is given to <c>ShellExecuteExW</c> on a new thread (<see cref="Win32UriLauncher"/>). A scheme no app handles makes
+    /// Windows show its window to choose an app, and gives <see langword="true"/> (design §6.0, "URI を開く口", question 12).
+    /// </remarks>
+    [UiThreadOnly]
+    public Task<bool> LaunchUriAsync(Uri uri)
+    {
+        ArgumentNullException.ThrowIfNull(uri);
+        UiThread.VerifyAccess();
+        return UriLauncher.Accepts(uri) ? Win32UriLauncher.Start(uri, Dispatcher) : Task.FromResult(false);
+    }
 
     /// <summary>
     /// Gets a value indicating whether the windows the host opens draw with the WARP software rasterizer, for the tests.
