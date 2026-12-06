@@ -161,6 +161,10 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     private uint _lastReportedPresent;
     private bool _disposed;
 
+    // The color last given to the opaque window's swap chain as its background (design §2.11.1, "画面に出る時期", row RS1); null
+    // before the first frame and without such a swap chain.
+    private Color? _background;
+
     private D3D11Renderer(ID3D11Device* device, ID3D11DeviceContext* context, bool isWarp, HWND window, int width, int height, bool composed = false)
     {
         _device = device;
@@ -337,6 +341,41 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     /// or there is no window. The frame clock uses it until it derives the period from the swap chain's statistics.
     /// </summary>
     public double RefreshRate { get; } = 60;
+
+    /// <summary>
+    /// Gets the swap chain's background color as the swap chain reports it, or <see langword="null"/> without a swap chain (an
+    /// offscreen renderer), for the tests.
+    /// </summary>
+    internal Color? SwapChainBackground
+    {
+        get
+        {
+            if (_swapChain is null)
+            {
+                return null;
+            }
+
+            DXGI_RGBA color;
+            HResults.ThrowIfFailed(_swapChain->GetBackgroundColor(&color), "IDXGISwapChain1::GetBackgroundColor");
+            return new Color(ToByte(color.r), ToByte(color.g), ToByte(color.b), ToByte(color.a));
+        }
+    }
+
+    /// <summary>Gets the scaling the swap chain was made with, for the tests; <see langword="null"/> without a swap chain.</summary>
+    internal DXGI_SCALING? SwapChainScaling
+    {
+        get
+        {
+            if (_swapChain is null)
+            {
+                return null;
+            }
+
+            DXGI_SWAP_CHAIN_DESC1 description;
+            HResults.ThrowIfFailed(_swapChain->GetDesc1(&description), "IDXGISwapChain1::GetDesc1");
+            return description.Scaling;
+        }
+    }
 
     /// <summary>
     /// Gets the swap chain, for the tests of the resize order.
@@ -716,6 +755,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         _context->RSSetViewports(1, &viewport);
         float* clear = stackalloc float[4] { clearColor.R / 255f, clearColor.G / 255f, clearColor.B / 255f, clearColor.A / 255f };
         _context->ClearRenderTargetView(target, clear);
+        SetBackground(clearColor);
         int drawCalls = 0;
         foreach (DisplayList list in lists)
         {
@@ -1179,6 +1219,25 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         return result;
     }
 
+    // The opaque window's swap chain shows the area its frame does not cover, while a resize waits for its frame, in its background
+    // color: the color behind the tree. It is given only when it changes, and takes effect with the frame's present (design
+    // §2.11.1, "画面に出る時期", row RS1). The Mica window's swap chain is cleared transparent and has none.
+    private void SetBackground(Color color)
+    {
+        if (_swapChain is null || _composition is not null || _background == color)
+        {
+            return;
+        }
+
+        var rgba = new DXGI_RGBA(color.R / 255f, color.G / 255f, color.B / 255f, color.A / 255f);
+        HResults.ThrowIfFailed(_swapChain->SetBackgroundColor(&rgba), "IDXGISwapChain1::SetBackgroundColor");
+        _background = color;
+    }
+
+    private static byte ToByte(float channel) => (byte)MathF.Round(Math.Clamp(channel, 0, 1) * 255);
+
+    // The opaque window's swap chain is not stretched: a frame drawn for another size shows at its own size from the top left, and
+    // the background color fills the rest (design §2.11.1, "画面に出る時期", row RS1).
     private static IDXGISwapChain2* CreateSwapChain(ID3D11Device* device, HWND window, int width, int height)
     {
         IDXGIDevice* dxgiDevice;
@@ -1198,7 +1257,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
                 SampleDesc = new DXGI_SAMPLE_DESC(1, 0),
                 BufferUsage = DXGI.DXGI_USAGE_RENDER_TARGET_OUTPUT,
                 BufferCount = 2,
-                Scaling = DXGI_SCALING.DXGI_SCALING_STRETCH,
+                Scaling = DXGI_SCALING.DXGI_SCALING_NONE,
                 SwapEffect = DXGI_SWAP_EFFECT.DXGI_SWAP_EFFECT_FLIP_DISCARD,
                 AlphaMode = DXGI_ALPHA_MODE.DXGI_ALPHA_MODE_UNSPECIFIED,
                 Flags = SwapChainFlags,

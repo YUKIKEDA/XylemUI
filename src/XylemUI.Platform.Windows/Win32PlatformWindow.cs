@@ -335,7 +335,9 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
     // The synchronous resize path (design §2.11.1): the swap chain takes the new size, then the core runs the frame at once at the
     // size in logical pixels. The division is the host's: the core does not read the window's scale. When the frame presented, the
     // size message does not return before DWM's next composition, so that the window's next size change comes after the
-    // composition that shows this frame; otherwise DWM shows the window at the new size with the last frame stretched over it.
+    // composition that shows this frame; otherwise DWM shows the window at the new size with the last frame drawn for the size
+    // before. The composition showed the present, so the frame clock takes the signal the present owes at once (design §2.11,
+    // "Presents that did not wait").
     private void Render(Win32Window window, int width, int height)
     {
         if (width <= 0 || height <= 0)
@@ -350,6 +352,7 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
         if (_core.Frames.PresentCount != presents)
         {
             WaitForComposition();
+            Win32MessageLoop.Frames.TakeOwedSignals();
         }
     }
 

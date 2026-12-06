@@ -46,6 +46,7 @@ internal static unsafe class ResizeCapture
     private const int Row = 50;
     private const float BarHeight = 32;
     private const float ButtonsWidth = 138;
+    private static readonly Color Behind = Color.FromRgb(0x3366CC);
 
     public static int Run(string[] args)
     {
@@ -120,6 +121,11 @@ internal static unsafe class ResizeCapture
 
     private static Element Root(bool bar)
     {
+        // The color behind the tree, which the opaque window's swap chain shows where a frame drawn for a smaller size does not
+        // cover the window (design §2.11.1, "画面に出る時期"): neither the stripes' black and white nor the backdrop's magenta, so
+        // the notes of the gaps show it. A Mica window keeps it transparent, as a theme does.
+        WindowSurface surface = WindowSurface.Current.Use();
+        _ = Effect.Create(() => surface.SetBackdrop(surface.UsesMica ? default : Behind));
         var stripes = new Element[Stripes];
         for (int i = 0; i < Stripes; i++)
         {

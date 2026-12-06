@@ -289,6 +289,26 @@ internal sealed unsafe class Win32FrameScheduler : IFrameScheduler, IDisposable
     }
 
     /// <summary>
+    /// Takes the signals the swap chain's object already holds for presents that did not wait, without waiting: called after the
+    /// synchronous resize path's present and the wait for DWM's composition that showed it (design §2.11, "Presents that did not
+    /// wait", row RS1). Each signal taken lowers the count; no more are taken than are counted, and the first wait that finds the
+    /// object unsignaled ends it, so the rest stay counted for the loop's waits.
+    /// </summary>
+    /// <remarks>
+    /// The composition shows the present, so its signal has come. Without this, a resize drag of more than 40 presents counted more
+    /// than the object holds, and the frame after the drag ran on the wait's timeout, 50 ms late (row RS1's first measurement).
+    /// </remarks>
+    internal void TakeOwedSignals()
+    {
+        UiThread.VerifyAccess();
+        while (_owed > 0 && _swapChainClock != HANDLE.NULL && WaitForSingleObject(_swapChainClock, 0) == WAIT.WAIT_OBJECT_0)
+        {
+            _owed--;
+            SignalsOwed++;
+        }
+    }
+
+    /// <summary>
     /// Stops the clock and closes the timer.
     /// </summary>
     public void Dispose()

@@ -275,6 +275,52 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// After the wait for the composition, the frame clock takes the signal the synchronous render's present owes at once, without
+    /// waiting (design §2.11, "Presents that did not wait", row RS1).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A core mounted in a hidden window on WARP, with a box; no loop runs. The wait for the composition replaced by one that
+    ///   does nothing. The frame clock is a semaphore holding three signals in place of the swap chain's object.
+    ///
+    /// Steps:
+    /// - Resize the window to 360 x 240 with <c>SetWindowPos</c>, which sends <c>WM_SIZE</c> before it returns.
+    ///
+    /// Expected:
+    /// - The render presented once, and one signal was taken: the semaphore holds two, and the count of signals taken for presents
+    ///   that did not wait went up by one.
+    /// </remarks>
+    [Fact]
+    public unsafe void SizeChange_TakesTheSignalThePresentOwes_AfterTheComposition() =>
+        ui.Invoke(() =>
+        {
+            (WindowCore core, Win32PlatformWindow window) = Open(Elements.Box);
+            HANDLE clock = CreateSemaphoreW(null, 3, 10, null);
+            Assert.NotEqual(HANDLE.NULL, clock);
+            using (core)
+            {
+                try
+                {
+                    window.WaitForComposition = () => { };
+                    Win32MessageLoop.SetFrameClock(clock);
+                    int presents = core.Frames.PresentCount;
+                    long taken = Win32MessageLoop.Frames.SignalsOwed;
+
+                    Assert.True(SetWindowPos(window.Window.Hwnd, HWND.NULL, 0, 0, 360, 240, ResizeFlags));
+
+                    int held;
+                    Assert.True(ReleaseSemaphore(clock, 1, &held));
+                    Assert.Equal((presents + 1, 2, taken + 1), (core.Frames.PresentCount, held, Win32MessageLoop.Frames.SignalsOwed));
+                }
+                finally
+                {
+                    Win32MessageLoop.SetFrameClock(window.Renderer.FrameLatencyWaitableObject);
+                    _ = CloseHandle(clock);
+                }
+            }
+        });
+
+    /// <summary>
     /// A <c>WM_SETTINGCHANGE</c> to the window reaches the renderer and the core: the window's text rendering, and, through the app
     /// tier's settings it reads again, less motion, the text fields' settings, the OS's languages, and the 24-hour form (design §6.0,
     /// "OS settings"; §4.11, "The key of the 24-hour form"). The first values are the ones the settings read when they were made.
