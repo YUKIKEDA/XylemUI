@@ -8,8 +8,8 @@ namespace XylemUI;
 /// </summary>
 /// <remarks>
 /// <para>
-/// An exception thrown by the code goes to <see cref="ReactiveRuntime.UnhandledExceptionHandler"/>. The effect keeps the values
-/// it read before the exception and runs again when one of them changes.
+/// An exception thrown by the code goes to <see cref="ErrorReporting"/>, once until a run of the effect does not throw. The effect
+/// keeps the values it read and the values it wrote before the exception, and runs again when one it read changes.
 /// </para>
 /// <para>
 /// An effect is a scope (design §2.3): the effects, scopes, and cleanups made while it runs belong to it, and are disposed
@@ -75,12 +75,17 @@ public sealed class Effect : Computation, IDisposable
         UiThread.VerifyAccess();
         Scope.DisposeForEffect(_scope);
         DisposeSources();
+        ErrorReporting.Forget(this);
     }
 
     /// <summary>
     /// Stops the effect when its scope is disposed, after what the scope owns.
     /// </summary>
-    internal void StopForDispose() => DisposeSources();
+    internal void StopForDispose()
+    {
+        DisposeSources();
+        ErrorReporting.Forget(this);
+    }
 
     /// <summary>
     /// Queues an effect that a paused scope held, when the scope resumes; it runs if a source changed meanwhile.
@@ -142,6 +147,7 @@ public sealed class Effect : Computation, IDisposable
         try
         {
             _run();
+            ErrorReporting.Succeeded(ExceptionSource.Effect, this);
         }
         finally
         {
@@ -150,14 +156,22 @@ public sealed class Effect : Computation, IDisposable
     }
 
     /// <inheritdoc />
-    private protected override void OnException(Exception exception) => ReactiveRuntime.ReportException(exception);
+    private protected override void OnException(Exception exception) =>
+        ErrorReporting.Report(exception, ExceptionSource.Effect, Scope.NameOf(_scope), this);
 
     private void RunAndRequeue()
     {
-        // What the last run made goes first, in the scope's order; its cleanups' exceptions go to the handler.
-        if (HasRun && Scope.IsAlive(_scope) && Scope.ClearForRerun(_scope) is { } errors)
+        // What the last run made goes first, in the scope's order; its cleanups' exceptions are reported.
+        if (HasRun && Scope.IsAlive(_scope))
         {
-            ReactiveRuntime.ReportException(errors);
+            if (Scope.ClearForRerun(_scope) is { } errors)
+            {
+                ErrorReporting.Report(errors, ExceptionSource.Cleanup, Scope.NameOf(_scope), this);
+            }
+            else
+            {
+                ErrorReporting.Succeeded(ExceptionSource.Cleanup, this);
+            }
         }
 
         // An effect that disposed itself while it ran is Clean here (DisposeSources), so it is not queued again.

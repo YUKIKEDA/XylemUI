@@ -92,13 +92,15 @@ public sealed class UiDispatcher : IUiDispatcher
     /// <summary>
     /// Runs the work that was queued before this call, in order. Work queued while it runs waits for the next call.
     /// </summary>
-    /// <param name="reportException">Receives an exception from a message's receiver or a continuation; the drain goes on.</param>
+    /// <remarks>
+    /// An exception that a message's receiver or a callback throws goes to <see cref="ErrorReporting"/>, and the drain goes on
+    /// (design §2.12).
+    /// </remarks>
     /// <returns>The number of items that ran.</returns>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
     [UiThreadOnly]
-    public int Drain(Action<Exception> reportException)
+    public int Drain()
     {
-        ArgumentNullException.ThrowIfNull(reportException);
         UiThread.VerifyAccess();
         if (SynchronousRenderGuard.IsActive)
         {
@@ -124,7 +126,7 @@ public sealed class UiDispatcher : IUiDispatcher
             {
                 if (item.Deliver is { } deliver)
                 {
-                    int reached = deliver(item.Message!, reportException);
+                    int reached = deliver(item.Message!);
                     lost = reached < 0;
                     if (reached == 0)
                     {
@@ -136,9 +138,9 @@ public sealed class UiDispatcher : IUiDispatcher
                     item.Callback!(item.State);
                 }
             }
-            catch (Exception exception)
+            catch (Exception exception) when (exception is not InvariantViolationException)
             {
-                reportException(exception);
+                ErrorReporting.Report(exception, ExceptionSource.Dispatch);
             }
             finally
             {
@@ -183,7 +185,7 @@ public sealed class UiDispatcher : IUiDispatcher
 
     // A message carries the delivery of its type's receivers (UiMessageReceivers<T>.Deliver); a continuation, its callback.
     private readonly record struct WorkItem(
-        Func<UiMessage, Action<Exception>, int>? Deliver,
+        Func<UiMessage, int>? Deliver,
         UiMessage? Message,
         SendOrPostCallback? Callback,
         object? State,

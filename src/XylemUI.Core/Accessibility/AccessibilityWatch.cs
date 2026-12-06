@@ -21,7 +21,11 @@ internal sealed class AccessibilityWatch(UiTree tree, NodeHandle node, Action bo
     /// <summary>
     /// Stops it: it no longer reads its signals, and a change of them marks nothing.
     /// </summary>
-    internal void Stop() => DisposeSources();
+    internal void Stop()
+    {
+        DisposeSources();
+        ErrorReporting.Forget(this);
+    }
 
     /// <inheritdoc />
     internal override void MarkDirty()
@@ -33,8 +37,13 @@ internal sealed class AccessibilityWatch(UiTree tree, NodeHandle node, Action bo
     }
 
     /// <inheritdoc />
-    private protected override void Execute() => body();
+    private protected override void Execute()
+    {
+        body();
+        ErrorReporting.Succeeded(ExceptionSource.Paint, this);
+    }
 
     /// <inheritdoc />
-    private protected override void OnException(Exception exception) => ReactiveRuntime.ReportException(exception);
+    /// <remarks>The body is a draw function's reads (design §4.4.1), so its exception is a paint's.</remarks>
+    private protected override void OnException(Exception exception) => ErrorReporting.Report(exception, ExceptionSource.Paint, null, this);
 }

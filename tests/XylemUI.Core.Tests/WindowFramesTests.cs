@@ -201,7 +201,7 @@ public sealed class WindowFramesTests(UiThreadFixture ui)
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A root with a box child and a leaf whose measure function throws while a flag is set; a handler that records reports; a
+    /// - A root with a box child and a leaf whose measure function throws while a flag is set; the reports the test takes; a
     ///   counting target and scheduler. Laid out once (Resize) with the flag clear.
     ///
     /// Steps:
@@ -228,8 +228,6 @@ public sealed class WindowFramesTests(UiThreadFixture ui)
             using var atlas = new GlyphAtlas(new NoGlyphs());
             var frames = new WindowFrames(tree, root, target, atlas, scheduler, Gray);
             var reported = new List<Exception>();
-            Action<Exception> previous = ReactiveRuntime.UnhandledExceptionHandler;
-            ReactiveRuntime.UnhandledExceptionHandler = reported.Add;
             try
             {
                 frames.Resize(new Size(200, 100), 1);
@@ -242,6 +240,7 @@ public sealed class WindowFramesTests(UiThreadFixture ui)
                 Invalidation.Invalidate(tree, leaf, ChangeKind.Size);
                 Assert.Equal(1, scheduler.Requests);
                 scheduler.Run();
+                reported.AddRange(HeadlessSession.TakeExceptions().Select(report => report.Exception));
                 Assert.Single(reported);
                 Assert.Equal(1, scheduler.Requests);
                 int presents = target.Presents;
@@ -252,13 +251,14 @@ public sealed class WindowFramesTests(UiThreadFixture ui)
                 Assert.Equal(2, scheduler.Requests);
                 scheduler.Run();
                 Assert.Equal(presents + 1, target.Presents);
+                reported.AddRange(HeadlessSession.TakeExceptions().Select(report => report.Exception));
                 Assert.Single(reported);
                 Assert.Equal(1, tree.SuppressedLayoutExceptions);
                 Assert.Equal(2, scheduler.Requests);
             }
             finally
             {
-                ReactiveRuntime.UnhandledExceptionHandler = previous;
+                reported.AddRange(HeadlessSession.TakeExceptions().Select(report => report.Exception));
             }
         });
 

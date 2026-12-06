@@ -1104,8 +1104,6 @@ public sealed class ElementsTests(UiThreadFixture ui)
         ui.Invoke(() =>
         {
             var reported = new List<Exception>();
-            Action<Exception> previous = ReactiveRuntime.UnhandledExceptionHandler;
-            ReactiveRuntime.UnhandledExceptionHandler = reported.Add;
             try
             {
                 var thrown = new InvalidOperationException("thrown by the draw function");
@@ -1125,6 +1123,7 @@ public sealed class ElementsTests(UiThreadFixture ui)
                     )
                 );
 
+                reported.AddRange(HeadlessSession.TakeExceptions().Select(report => report.Exception));
                 Assert.Equal([thrown], reported);
                 Assert.Equal(1, scene.Target.Presents);
                 Assert.Equal(0, scene.Frames.List.ScopeDepth);
@@ -1137,7 +1136,7 @@ public sealed class ElementsTests(UiThreadFixture ui)
             }
             finally
             {
-                ReactiveRuntime.UnhandledExceptionHandler = previous;
+                reported.AddRange(HeadlessSession.TakeExceptions().Select(report => report.Exception));
             }
         });
 

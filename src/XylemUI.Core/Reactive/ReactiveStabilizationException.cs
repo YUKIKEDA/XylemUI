@@ -1,7 +1,7 @@
 namespace XylemUI;
 
 /// <summary>
-/// Passed to <see cref="ReactiveRuntime.UnhandledExceptionHandler"/> when a flush did not stabilize within
+/// Passed to <see cref="ErrorReporting"/>, with the source <see cref="ExceptionSource.Stabilization"/>, when a flush did not stabilize within
 /// <see cref="ReactiveRuntime.MaxFlushIterations"/> cycles, typically because an effect keeps setting a value it reads. The flush
 /// stops; the effects still queued run in the next flush (design §2.2.2).
 /// </summary>

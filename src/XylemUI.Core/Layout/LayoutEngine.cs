@@ -46,7 +46,7 @@ internal static partial class LayoutEngine
                 if (++iterations > MaxLayoutIterations)
                 {
                     // The requests left stay for the next pass, like the effects of a flush that did not stabilize.
-                    ReactiveRuntime.ReportException(new LayoutStabilizationException(MaxLayoutIterations));
+                    ErrorReporting.Report(new LayoutStabilizationException(MaxLayoutIterations), ExceptionSource.Stabilization);
                     return;
                 }
 
@@ -119,6 +119,7 @@ internal static partial class LayoutEngine
                         }
 
                         CompareContentChange(tree, request.Node);
+                        ErrorReporting.Succeeded(ExceptionSource.Layout, tree, request.Node);
                     }
                     catch (LeafMeasureException failure)
                     {
@@ -127,7 +128,7 @@ internal static partial class LayoutEngine
                     }
                     catch (Exception exception) when (exception is not InvariantViolationException)
                     {
-                        ReactiveRuntime.ReportException(exception);
+                        ErrorReporting.Report(exception, ExceptionSource.Layout, null, tree, request.Node);
                         tree.DeferRequest(request);
                     }
                 }
@@ -186,7 +187,7 @@ internal static partial class LayoutEngine
         }
 
         leaf.Layout.ReportedFailure = inner.GetType();
-        ReactiveRuntime.ReportException(inner);
+        ErrorReporting.Report(inner, ExceptionSource.Layout);
     }
 
     /// <summary>

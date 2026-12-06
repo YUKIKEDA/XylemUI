@@ -28,6 +28,11 @@ internal struct ScopeData
     /// <summary>The effect this scope belongs to, disposed with it; <see langword="null"/> for a scope made by <see cref="Scope.Create"/>.</summary>
     internal Effect? Effect;
 
+    /// <summary>
+    /// The name given when the scope was made, which <see cref="ScopeTracker"/> shows and an <see cref="ErrorReport"/> carries.
+    /// </summary>
+    internal string Owner;
+
     /// <summary>The id in <see cref="ScopeTracker"/>; 0 when the tracker was off when the scope was made.</summary>
     internal int TrackerId;
 

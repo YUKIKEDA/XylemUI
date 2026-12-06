@@ -56,10 +56,11 @@ public sealed class HeadlessKeyCharactersTests
     ///
     /// Steps:
     /// - Start an app whose root function reads the character of <see cref="Key.OemComma"/>; read it after the app is disposed.
-    ///   Start an app whose root function throws; read it after.
+    ///   Start an app whose root wrapper throws; read it after. (A root function that throws no longer fails the start: it is
+    ///   reported and shows the error node, design §2.2.2.)
     ///
     /// Expected:
-    /// - ',' in the root function; '#' after the app is disposed, and '#' after the app whose root function threw.
+    /// - ',' in the root function; '#' after the app is disposed, and '#' after the app whose root wrapper threw.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -82,7 +83,9 @@ public sealed class HeadlessKeyCharactersTests
             }
 
             Rune afterDisposal = KeyCharacters.Of(Key.OemComma);
-            _ = await Assert.ThrowsAsync<InvalidOperationException>(() => HeadlessApp.StartAsync(() => throw new InvalidOperationException("root")));
+            _ = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+                HeadlessApp.StartAsync(() => Box(), new HeadlessOptions { RootWrapper = _ => throw new InvalidOperationException("root wrapper") })
+            );
             Rune afterThrow = KeyCharacters.Of(Key.OemComma);
 
             Assert.Equal(new Rune(','), inRoot);

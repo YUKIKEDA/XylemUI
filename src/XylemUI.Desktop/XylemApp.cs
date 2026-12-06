@@ -29,8 +29,9 @@ public static class XylemApp
     /// Another thread is the UI thread, a message loop already runs, no platform host is registered for the runtime identifier
     /// (the app references no host for it, or is built without the source generator of <c>XylemUI.Core</c>; design §6.0), the
     /// calling thread is in COM's multithreaded apartment (the Windows host; the app's <c>Main</c> lacks <c>[STAThread]</c>), the
-    /// window, its renderer, or the root function failed, or no default key bindings are registered (the app is built without the
-    /// source generator of <c>XylemUI.Core</c> and did not call <see cref="Keymap.RegisterDefaults"/>).
+    /// window, its renderer, or the root wrapper failed, or no default key bindings are registered (the app is built without the
+    /// source generator of <c>XylemUI.Core</c> and did not call <see cref="Keymap.RegisterDefaults"/>). A root function that throws
+    /// does not fail the run: it is reported, and the window shows the error node (design §2.2.2).
     /// </exception>
     /// <exception cref="ArgumentException">The options' size is not a positive number, or their
     /// <see cref="WindowOptions.SupportedLocales"/> hold a <see langword="null"/>.</exception>
@@ -97,7 +98,7 @@ public static class XylemApp
     /// The first frame runs inside <see cref="WindowCore.Mount"/>, which presents it before it returns, and the root wrapper has
     /// told the window its title bar and the backdrop by then; the window then shows with them, as Flutter's Windows runner shows
     /// its window from the callback of its first frame (Issue #907). No loop turn comes between the frame and the show, so a root
-    /// function or a first frame that throws leaves no hidden window behind: the core is disposed, which destroys the window, and
+    /// wrapper or a first frame that throws leaves no hidden window behind: the core is disposed, which destroys the window, and
     /// the exception goes to the caller, as it did when the window showed before the root function ran.
     /// </remarks>
     /// <param name="app">The host that opens the window.</param>
@@ -109,7 +110,7 @@ public static class XylemApp
     /// <exception cref="ArgumentException">The options' size is not a positive number, or their supported locales hold a
     /// <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or the window, its renderer, or the root
-    /// function failed.</exception>
+    /// wrapper failed.</exception>
     internal static WindowCore OpenWindow(IPlatformApp app, TextContext text, Func<Element> root, WindowOptions options, bool show)
     {
         ArgumentNullException.ThrowIfNull(app);

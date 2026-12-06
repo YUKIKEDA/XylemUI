@@ -14,6 +14,9 @@ internal sealed class ShowBlock
     private readonly ScopeRef _owner;
     private readonly ShowMotion? _motion;
     private readonly Presence? _presence;
+
+    // The name of the scope that made the block, which the report of a part that failed carries.
+    private readonly string? _maker;
     private ScopeHandle _part;
     private NodeHandle _placeholder;
     private bool _hasPart;
@@ -23,9 +26,10 @@ internal sealed class ShowBlock
     private bool _target;
     private bool _leaving;
 
-    private ShowBlock(UiTree tree, Func<Element> render, Func<Element>? fallback, ShowMotion? motion, ScopeRef owner)
+    private ShowBlock(UiTree tree, Func<Element> render, Func<Element>? fallback, ShowMotion? motion, ScopeRef owner, string? maker)
     {
         _tree = tree;
+        _maker = maker;
         _render = render;
         _fallback = fallback;
         _motion = motion;
@@ -50,10 +54,11 @@ internal sealed class ShowBlock
     internal static ShowBlock Create(UiTree tree, IReadOnlySignal<bool> when, Func<Element> render, Func<Element>? fallback, ShowMotion? motion)
     {
         ShowBlock? block = null;
+        string? maker = Scope.NameOf(Scope.CurrentRef);
         _ = Scope.Create(
             () =>
             {
-                block = new ShowBlock(tree, render, fallback, motion, Scope.CurrentRef);
+                block = new ShowBlock(tree, render, fallback, motion, Scope.CurrentRef, maker);
                 ShowBlock made = block;
                 Scope.OnCleanup(made.FreePlaceholder);
                 Scope.OnCleanup(made.StopMotion);
@@ -185,7 +190,8 @@ internal sealed class ShowBlock
     }
 
     // Makes a part in a new scope under the block's own, with the tree as the current one, and with no effect reading what the part
-    // reads: the part's own effects follow its signals.
+    // reads: the part's own effects follow its signals. A part that throws, or that returns a node that cannot be put in the
+    // block's place, is reported, and the error node takes its place (design §2.2.2, question 5).
     private (NodeHandle Node, ScopeHandle Scope) Build(Func<Element> part)
     {
         Element element = default;
@@ -201,19 +207,27 @@ internal sealed class ShowBlock
         ReactiveRuntime.Current = null;
         try
         {
-            made = Scope.Create(() => element = part(), "Show part");
+            made = Scope.Create(
+                () =>
+                {
+                    try
+                    {
+                        element = part();
+                        ErrorNode.Verify(_tree, element, "A part of Show must return a node of the same tree with no parent.");
+                    }
+                    catch (Exception exception) when (exception is not InvariantViolationException)
+                    {
+                        element = ErrorNode.Create(_tree, exception, _maker);
+                    }
+                },
+                "Show part"
+            );
         }
         finally
         {
             ReactiveRuntime.Current = running;
             UiTree.Current = previousTree;
             Scope.Exit(previousScope);
-        }
-
-        if (element.IsNone || !ReferenceEquals(element.Tree, _tree) || !_tree.Nodes.GetRef(element.Node).Parent.IsNone)
-        {
-            Scope.Dispose(made);
-            throw new InvalidOperationException("A part of Show returns a node of the same tree with no parent.");
         }
 
         return (element.Node, made);

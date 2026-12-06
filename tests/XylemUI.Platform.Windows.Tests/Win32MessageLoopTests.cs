@@ -348,7 +348,7 @@ public sealed unsafe class Win32MessageLoopTests(UiThreadFixture ui)
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A callback exception handler that records what it receives.
+    /// - The reports the test takes (HeadlessSession.TakeExceptions).
     /// - A callback that requests the next frame and then throws, three times.
     ///
     /// Steps:
@@ -362,9 +362,7 @@ public sealed unsafe class Win32MessageLoopTests(UiThreadFixture ui)
     public void RequestFrame_CallbackThrows_ReportsAndKeepsRunningFrames() =>
         ui.Invoke(() =>
         {
-            Action<Exception> previous = Win32MessageLoop.CallbackExceptionHandler;
             var reported = new List<Exception>();
-            Win32MessageLoop.CallbackExceptionHandler = reported.Add;
             try
             {
                 int runs = 0;
@@ -385,12 +383,13 @@ public sealed unsafe class Win32MessageLoopTests(UiThreadFixture ui)
 
                 Assert.False(watchdog.Expired);
                 Assert.Equal(3, runs);
+                reported.AddRange(HeadlessSession.TakeExceptions().Select(report => report.Exception));
                 Assert.Equal(3, reported.Count);
                 Assert.All(reported, exception => Assert.IsType<InvalidOperationException>(exception));
             }
             finally
             {
-                Win32MessageLoop.CallbackExceptionHandler = previous;
+                reported.AddRange(HeadlessSession.TakeExceptions().Select(report => report.Exception));
             }
         });
 

@@ -202,7 +202,7 @@ WPF/Avalonia 方式は .NET で最も実績のある方式だが、`DependencyPr
   - Core: `Signal.Create`、`Signal<T>.Get`・`Set`、`Computed.Create`、`Computed<T>.Get`・`Dispose`、`IReadOnlySignal<T>.Get`（実装の 2 つが確かめるので、インターフェースを通した読みにも付ける）、`Effect.Create`・`Dispose`、`ReactiveRuntime.Batch`（2 つ）、`Scope.Create`・`Run`・`OnCleanup`・`Dispose`、`ScopeTracker.ForEachActiveScope`、`SynchronousRenderGuard.Enter`・`RunOrDefer`、`UiDispatcher.Drain`、`AppFonts.Add`、`ImageCache.MaximumCount`・`MaximumBytes`・`Evict`・`Clear`、`Keymap.Bind`・`Remove`、`Animation.Forward`・`Reverse`・`AnimateTo`・`Set`・`Fling`・`SpringTo`・`Stop`、`ElementExtensions.KeyBindingFor`・`Dispatch`・`CanDispatch`（それぞれ 2 つ）
   - Platform.Windows: `Win32MessageLoop.Run`・`Quit`・`FrameScheduler`・`SetFrameClock`（2 つ）、`Win32Window` のコンストラクター・`ClientSize`・`Show`・`RequestClose`・`Dispose`・`StartExternalDrag`。`Win32MessageLoop.Dispatcher` は、行 PL1 で `UiDispatcher.Current` に替えて公開から外し、internal にした（§2.12）
   - Rendering.D3D11: `D3D11Renderer.Create`・`TextRendering` の `set`・`Render`・`Draw`（2 つ）・`Resize`・`Present`
-  - Testing: `HeadlessApp.Popups`・`Find`・`FindAll`・`FindByRole`・`AccessibilityOf`・`Focus`・`SetActive`・`SetVisible`・`PumpAndSettle`・`Pump`・`AssertNoLeakedScopes`
+  - Testing: `HeadlessApp.Popups`・`Find`・`FindAll`・`FindByRole`・`AccessibilityOf`・`Focus`・`SetActive`・`SetVisible`・`PumpAndSettle`・`Pump`・`AssertNoLeakedScopes`・`TakeExceptions`・`DisposeAsync`、`HeadlessSession.TakeExceptions`（`DisposeAsync` は、行 ER1 で取られていない報告を確かめるようになり、UI スレッドを確かめる）
 - **置き場:** 新しいアセンブリ `XylemUI.Analyzers`（規則）と `XylemUI.Analyzers.CodeFixes`（修正の提案）を作る。どちらも netstandard2.0 で、Microsoft.CodeAnalysis.CSharp 4.14.0（`XylemUI.Generators` と同じ版）に対して書き、修正の提案は Microsoft.CodeAnalysis.CSharp.Workspaces 4.14.0 も使う。2 つは `XylemUI.Core` のパッケージの `analyzers/dotnet/cs` に、`XylemUI.Generators.dll` と並べて入れる。`XylemUI.Core.csproj` の、生成器が無ければパックを止める検査も、2 つに広げる。アナライザーは `XylemUI.Core` を参照せず、型と属性を名前（`XylemUI.UiThreadOnlyAttribute` など）で探す。修正の提案を別のアセンブリにするのは、コマンドラインのコンパイラ（`dotnet build`）が Workspaces を持たないためである。Roslyn の規則 RS1038（Microsoft.CodeAnalysis.Analyzers の文書）は、どのコンパイルの場でも渡されるとは限らないアセンブリを参照するアセンブリに、コンパイラの拡張を置かないよう求める。Avalonia も、規則（`Avalonia.Analyzers.CSharp.csproj` 13 行目は CSharp だけを参照）と修正（`Avalonia.Analyzers.CodeFixes.CSharp.csproj` 12〜13 行目は Workspaces.Common も参照）を分ける。
 - **診断の番号:** 接頭辞は `XYLEM` のままにする。生成器は 001〜099（今は XYLEM001〜007、行 PL1 のホストの登録の XYLEM008・009、行 TH1 の XYLEM010・011。行 LC3 のメッセージの辞書は XYLEM012 から振り、実装の 1 つ目の PR が XYLEM012〜022 と XYLEM025〜027 を、2 つ目が XYLEM023・024 を、4 つ目が XYLEM028〜030 を入れた。一覧は §4.11 の「メッセージの辞書」の「診断」）、アナライザーは 100 からで、スレッドが 10x、リアクティブが 11x、スコープが 12x、要素が 13x である（行 LC3 のメッセージの辞書の上書きを調べる XYLEM140 を 14x の最初にするのは、2026-12-05 にオーナーが決定、[Issue #982](https://github.com/YUKIKEDA/XylemUI/issues/982#issuecomment-7431174001)。入れるのは行 LC4 の PR。§4.11 の「メッセージの辞書」の「診断」）。生成器と同じく、`XylemUI.Analyzers` に `AnalyzerReleases.Shipped.md` と `AnalyzerReleases.Unshipped.md` を置いて記録する（RS2008）。
 - **修正の提案（code fix）:** 2 つ入れる。
@@ -405,10 +405,12 @@ public static class ErrorReporting
 ```
 
 - **口は 1 つ（問い 1）:** `ErrorReport` は、例外と出どころと持ち主の名前を持つ。Flutter の口も `FlutterError.onError` の 1 つで、`FlutterErrorDetails` が library と context を持つ。Avalonia も `Dispatcher.UnhandledException` の 1 つである（Avalonia 12.1.4 の `src/Avalonia.Base/Threading/Dispatcher.Exceptions.cs` 24 行目）。`ReactiveRuntime.UnhandledExceptionHandler` と `Win32MessageLoop.CallbackExceptionHandler` は消す。Platform の層は、捕まえた例外を Core の `ErrorReporting` に渡す（出どころ `Window`）。macOS と Linux の窓のコールバックは、その窓を作る行（P04・P05・P06）で同じく `ErrorReporting` に渡す。行 ER1 が変えるのは Windows の層だけである
-- **既定のハンドラ（問い 2）:** 標準エラーと Trace の両方に書く。プロセスで最初の報告は、出どころ、持ち主、`Exception.ToString()` の全文を書く。2 件目からは、出どころと持ち主と例外の型と文を足した 1 行にする。Flutter の `dumpErrorToConsole` と同じ形である（Flutter 3.47.8 の `packages/flutter/lib/src/foundation/assertions.dart` 982・1012〜1043 行目）。WinExe のアプリでは標準エラーは見えないが、Trace は VS の出力窓に出る。標準エラーへは `System.Diagnostics` の `ConsoleTraceListener`（`useErrorStream: true`）で書く。エンジンの層は `BannedSymbols.txt` で `System.Console` を使わないので、その一覧は変えない（[実装の問い E7](https://github.com/YUKIKEDA/XylemUI/issues/1069#issuecomment-7438622558)）。次の細部は提案である
+- **既定のハンドラ（問い 2）:** 標準エラーと Trace の両方に書く。プロセスで最初の報告は、出どころ、持ち主、`Exception.ToString()` の全文を書く。2 件目からは、出どころと持ち主と例外の型と文を足した 1 行にする。Flutter の `dumpErrorToConsole` と同じ形である（Flutter 3.47.8 の `packages/flutter/lib/src/foundation/assertions.dart` 982・1012〜1043 行目）。WinExe のアプリでは標準エラーは見えないが、Trace は VS の出力窓に出る。標準エラーへは、プラットフォームのホストが渡す書き手で書く（[実装の問い E13](https://github.com/YUKIKEDA/XylemUI/issues/1069#issuecomment-7440744586)）。Core は 1 件の文をその書き手に渡すだけで、`System.Console` を使わない。エンジンの層は `BannedSymbols.txt` で `System.Console` を使わないので、その一覧は変えない（[実装の問い E7](https://github.com/YUKIKEDA/XylemUI/issues/1069#issuecomment-7438622558)）。E7 で一度選んだ `ConsoleTraceListener` は、Console と文字コードの表をすべてのアプリに持ち込み、Counter の NativeAOT の実行ファイルが約 57 KB 増えたので、E13 でやめた。次の細部は提案である
   - 「最初」の数は、プロセス全体で 1 つにする。戻す公開の口は持たない（Flutter の `resetErrorCount` に当たるものは無い）
   - 2 件目からの文は「Another exception was reported: 出どころ, 持ち主, 型の名前: 文」とし、持ち主が無ければ「no owner」と書く
-  - `ConsoleTraceListener` は `Trace.Listeners` に足さず、既定のハンドラが自分で 1 つ持って書く。足すと、アプリの Trace の出力がすべて標準エラーに行くからである
+  - 書き手は内部の口（`ErrorReporting.StandardError`）で、公開の口は増やさない。ホストは作られた時に書き手を置き、破棄する時に前の書き手へ戻す。Windows のホストは、書くたびに `GetStdHandle(STD_ERROR_HANDLE)` を読み、コンソールなら `WriteConsoleW` で、リダイレクトされたファイルやパイプなら UTF-8 にして `WriteFile` で書く。ハンドルの無いプロセス（Explorer から起動した WinExe のアプリなど）と、書き込みに失敗した時は、何も書かない。Trace には書く
+  - ホストの無いプロセス（窓を開かないテストとヘッドレス）と、ホストが作られる前の報告は、Trace にだけ書く。macOS と Linux のホストは、その窓を作る行（P04・P05・P06）で fd 2 に書く書き手を置く
+  - 標準エラーへの書き手は `Trace.Listeners` に足さない。足すと、アプリの Trace の出力がすべて標準エラーに行くからである
   - NativeAOT の `Exception.ToString()` のスタックトレースは、メソッドの名前だけで、ファイルと行を持たない（.NET の Native AOT の制限。この行では確かめていない）。そのため、最初の 1 件の全文は、Flutter の全文より手がかりが少ない。出どころと持ち主の名前が、その分を補う
 - **続ける（問い 3）:** 報告の後も、flush・pass・フレーム・経路を続ける（ここまでの決まりのまま）。デバッガが付いている時だけ、ハンドラを呼んだ後に `Debugger.Break()` で止める。`DebugMode` に false を書くと、デバッガが付いていても止めない。true を書いても、デバッガの無いプロセスは止めない（true が変えるのは、下の誤りのノードの形だけである）
 - **ハンドラが投げた時（提案）:** `ErrorReporting` は、ハンドラが投げた例外を捕まえて捨て、報告した側の処理を続ける。行 ER1 の前の `ReactiveRuntime` と同じ動きで、上の「例外」の「ハンドラ自体が投げた例外は捕捉して捨てる」のとおりである。ただし `InvariantViolationException` は捕まえない。テストの集める口は、一覧に足すだけで投げない
@@ -418,7 +420,7 @@ public static class ErrorReporting
   - a11y は、赤い箱の時だけ、その文を名前に持つ文の節を出す。`Hidden` のノードは a11y の木に入らない
   - `Scope.Create` を直に呼んだ時の例外は、今のまま呼んだ側へ投げ直す（§2.3）。呼んだ側が上のどれかの中なら、そこで誤りのノードになる
 - **Debug と Release（問い 6）:** ライブラリは Release で配られ、アプリの構成をリフレクションで読めない（`aot.mdc`）ので、`DebugMode` の既定は `Debugger.IsAttached` で決める。アプリは `DebugMode` に true か false を書いて上書きする
-- **同じ例外は 1 回（問い 8）:** 同じ出どころで、同じ場所が、前に報告したのと同じ型の例外を投げたら、報告しない（鍵は出どころ、場所、型。実装の問い E5）。§2.4.1 の「layout 中の例外」の決まりを、ほかの出どころにも広げたものである。問い 8 が決めたのは、出どころと場所が同じものだけを 1 回にすることである。場所を持たない出どころは、毎回報告する。出どころごとの場所と、記録を消す時機は、下の表のとおりで、これは提案である
+- **同じ例外は 1 回（問い 8）:** 同じ出どころで、同じ場所が、前に報告したのと同じ型の例外を投げたら、報告しない（鍵は出どころ、場所、型。実装の問い E5）。§2.4.1 の「layout 中の例外」の決まりを、ほかの出どころにも広げたものである。問い 8 が決めたのは、出どころと場所が同じものだけを 1 回にすることである。場所を持たない出どころは、毎回報告する。出どころごとの場所は下の表のとおりで、問い 8 の決定を満たすように分ける。1 つのノードや登録が、別々に投げうるものを複数持つ時（ノードの 2 つの入力のハンドラ、ドラッグの登録の別々のコールバック）は、そのそれぞれを場所にする。そうしないと、1 つが成功するたびに、もう 1 つの記録が消え、同じ失敗がイベントのたびに報告される（PR #1078 のレビュー B1）。記録を消す時機の細部は提案である
 - **不変条件の違反（問い 9）:** `InvariantViolationException`（Release では `FailFast`）は、今のまま捕まえない（§0.1）
 - **テスト（問い 7）:** `XylemUI.Testing` は、テストの本体を走らせる間、`ErrorReporting.Handler` を集める口に替える。テストの終わりに、取られていない報告が残っていれば、テストを失敗にする。予期した報告は `HeadlessSession.TakeExceptions()`（`HeadlessApp.TakeExceptions()` も同じ）で取る。flutter_test も `FlutterError.onError` を差し替え、`takeException` で取らなかった例外でテストを失敗にする（`packages/flutter_test/lib/src/binding.dart` 1633・1774〜1794 行目）。次の細部は提案である
   - 集める口を置くのは `HeadlessSession` の UI スレッドで、スレッドを作る時に 1 度だけ置く。`HeadlessApp` は `HeadlessSession` の UI スレッドで走り、口を差し替えない。そのため、口は入れ子にならず、戻す者も要らない
@@ -430,7 +432,7 @@ public static class ErrorReporting
 - **記録の置き場所（提案）:** 同じ例外の記録は、最初の例外が起きた時に作る表に置く。例外の無いフレームは表を作らず、引きもしない
 - **費用:** 報告は例外の経路だけで動く。例外の無いフレームの割り当てと時間は変えない（Zero-Alloc のテストをそのまま通す）。誤りのノードは、例外が起きた時だけ作る
 
-出どころごとの場所と、記録を消す時機（提案）。どの記録も、場所が投げずに走り終えた時に消える。下の「ほかに消す時」は、それに加えて消す時機である。
+出どころごとの場所と、記録を消す時機。場所は問い 8 の決定を満たす形で、消す時機は提案である。どの記録も、場所が投げずに走り終えた時に消える。下の「ほかに消す時」は、それに加えて消す時機である。
 
 | 出どころ | 場所（鍵） | ほかに消す時 | 持ち主 |
 | --- | --- | --- | --- |
@@ -438,7 +440,7 @@ public static class ErrorReporting
 | `Cleanup` | Effect | Effect の破棄 | Effect の名前 |
 | `Layout` | 木とノード。葉の計測は §2.4.1 のとおりノードに記録する | ノードの layout の無効化（`MarkDirty`、内容・スタイル・計測関数の変更）、ノードの解放 | null |
 | `Paint` | 木とノード（描く関数）。a11y の値を読む Effect（`AccessibilityWatch`）の例外も、`Effect` でなく `Paint` で報告し、場所はその Effect | ノードの layout の無効化、ノードの解放。a11y の Effect はその破棄 | null。a11y の Effect でも、Effect の名前は入れない（利用者の Effect ではなく、フレームワークが描画の段のために持つ Effect なので） |
-| `Input` | 木とノード（ハンドラを持つノード）。ドラッグとドロップの登録は、その登録 | ノードの layout の無効化、ノードの解放。登録は、その外れ | ハンドラを足した Scope の名前。リンクの開き方は null |
+| `Input` | 木とノードとハンドラ（ノードのハンドラごと。ポインター・キー・文字・フォーカス・動作のハンドラと、リンクの開き方）。ドラッグとドロップの登録は、その登録とコールバック（値を読む、外への形を読む、終わり、受けるかの判定、入る・上・出る・落とす） | ノードの layout の無効化、ノードの解放（そのノードのハンドラの記録をすべて消す）。登録は、その外れ | ハンドラを足した Scope の名前。リンクの開き方は null |
 | `Message` | 受け手 | 受け手の削除 | 受け手を足した Scope の名前 |
 | `Build` | 持たない（毎回） | なし | 部品を作った Scope の名前。窓の根は根の Scope の名前 |
 | `Stabilization` | 持たない（毎回） | なし | null |

@@ -1,7 +1,7 @@
 namespace XylemUI;
 
 /// <summary>
-/// Passed to <see cref="ReactiveRuntime.UnhandledExceptionHandler"/> when a layout pass did not run out of dirty layout roots
+/// Passed to <see cref="ErrorReporting"/>, with the source <see cref="ExceptionSource.Stabilization"/>, when a layout pass did not run out of dirty layout roots
 /// within its cycle limit. The pass stops; the requests left are laid out by the next pass (design §2.4.1).
 /// </summary>
 public sealed class LayoutStabilizationException : Exception
