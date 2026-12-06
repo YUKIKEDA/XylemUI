@@ -6468,7 +6468,7 @@ public sealed class WindowControls
 
 | 窓 | 入力から画面 p50 | p95 | `frames 600` の Present から表示 p50 |
 | --- | --- | --- | --- |
-| 不透明（hwnd のスワップチェーン） | 13.4〜14.4 ms | 20.5〜21.0 ms | 2.7〜2.9 ms |
+| 不透明（hwnd のスワップチェーン） | 13.4〜14.4 ms | 20.3〜21.0 ms | 2.7〜2.9 ms |
 | 不透明を DirectComposition で描く（試しただけ。`WS_EX_NOREDIRECTIONBITMAP`、窓全面の visual 1 つ、`DXGI_ALPHA_MODE_IGNORE`） | 25.8〜25.9 ms | 33.1〜33.6 ms | 19.4〜36.2 ms |
 | Mica | 20.7〜27.0 ms | 33.1〜34.1 ms | 19.3〜36.3 ms |
 
