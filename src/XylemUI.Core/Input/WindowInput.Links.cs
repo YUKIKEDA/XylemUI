@@ -163,11 +163,11 @@ internal sealed partial class WindowInput
         try
         {
             handler(in e);
-            ErrorReporting.Succeeded(ExceptionSource.Input, _tree, leaf);
+            ErrorReporting.Succeeded(ExceptionSource.Input, _tree, leaf, handler);
         }
         catch (Exception exception) when (exception is not InvariantViolationException)
         {
-            ErrorReporting.Report(exception, ExceptionSource.Input, null, _tree, leaf);
+            ErrorReporting.Report(exception, ExceptionSource.Input, null, _tree, leaf, handler);
         }
     }
 }

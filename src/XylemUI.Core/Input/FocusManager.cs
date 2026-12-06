@@ -892,11 +892,11 @@ internal sealed class FocusManager
             try
             {
                 entry.Handler(in e);
-                ErrorReporting.Succeeded(ExceptionSource.Input, Tree, node);
+                ErrorReporting.Succeeded(ExceptionSource.Input, Tree, node, entry.Handler);
             }
             catch (Exception exception) when (exception is not InvariantViolationException)
             {
-                ErrorReporting.Report(exception, ExceptionSource.Input, Scope.NameOf(entry.Scope), Tree, node);
+                ErrorReporting.Report(exception, ExceptionSource.Input, Scope.NameOf(entry.Scope), Tree, node, entry.Handler);
             }
             finally
             {

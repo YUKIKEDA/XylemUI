@@ -1202,11 +1202,11 @@ internal sealed partial class WindowInput
             try
             {
                 entry.Handler(in e);
-                ErrorReporting.Succeeded(ExceptionSource.Input, _tree, node);
+                ErrorReporting.Succeeded(ExceptionSource.Input, _tree, node, entry.Handler);
             }
             catch (Exception exception) when (exception is not InvariantViolationException)
             {
-                ErrorReporting.Report(exception, ExceptionSource.Input, Scope.NameOf(entry.Scope), _tree, node);
+                ErrorReporting.Report(exception, ExceptionSource.Input, Scope.NameOf(entry.Scope), _tree, node, entry.Handler);
             }
             finally
             {
@@ -1248,11 +1248,11 @@ internal sealed partial class WindowInput
             try
             {
                 entry.Handler(in e);
-                ErrorReporting.Succeeded(ExceptionSource.Input, _tree, node);
+                ErrorReporting.Succeeded(ExceptionSource.Input, _tree, node, entry.Handler);
             }
             catch (Exception exception) when (exception is not InvariantViolationException)
             {
-                ErrorReporting.Report(exception, ExceptionSource.Input, Scope.NameOf(entry.Scope), _tree, node);
+                ErrorReporting.Report(exception, ExceptionSource.Input, Scope.NameOf(entry.Scope), _tree, node, entry.Handler);
             }
             finally
             {
@@ -1329,11 +1329,11 @@ internal sealed partial class WindowInput
             {
                 entry.Handler(in e);
 
-                ErrorReporting.Succeeded(ExceptionSource.Input, _tree, node);
+                ErrorReporting.Succeeded(ExceptionSource.Input, _tree, node, entry.Handler);
             }
             catch (Exception exception) when (exception is not InvariantViolationException)
             {
-                ErrorReporting.Report(exception, ExceptionSource.Input, Scope.NameOf(entry.Scope), _tree, node);
+                ErrorReporting.Report(exception, ExceptionSource.Input, Scope.NameOf(entry.Scope), _tree, node, entry.Handler);
             }
             finally
             {

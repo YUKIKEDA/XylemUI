@@ -22,7 +22,6 @@ namespace XylemUI;
 /// </remarks>
 public static class ErrorReporting
 {
-    private static readonly ExceptionSource[] Sources = Enum.GetValues<ExceptionSource>();
     private static Action<ErrorReport> _handler = DefaultHandler;
     private static int _written;
     private static Action<string>? _standardError;
@@ -133,9 +132,19 @@ public static class ErrorReporting
     /// <param name="owner">The name of its effect or scope, or <see langword="null"/>.</param>
     /// <param name="target">The tree of the node, or the effect or receiver.</param>
     /// <param name="node">The node in the tree; none for an effect or a receiver.</param>
-    internal static void Report(Exception exception, ExceptionSource source, string? owner, object target, NodeHandle node = default)
+    /// <param name="handler">
+    /// The handler of the node that threw, for an input handler: a node has many, and each reports once by itself.
+    /// </param>
+    internal static void Report(
+        Exception exception,
+        ExceptionSource source,
+        string? owner,
+        object target,
+        NodeHandle node = default,
+        object? handler = null
+    )
     {
-        var key = new ReportKey(source, target, node);
+        var key = new ReportKey(source, target, node, handler);
         Type type = exception.GetType();
         Dictionary<ReportKey, Type> reported = _reported ??= [];
         if (reported.TryGetValue(key, out Type? last) && last == type)
@@ -154,17 +163,18 @@ public static class ErrorReporting
     /// <param name="source">The source.</param>
     /// <param name="target">The tree of the node, or the effect or receiver.</param>
     /// <param name="node">The node in the tree; none for an effect or a receiver.</param>
-    internal static void Succeeded(ExceptionSource source, object target, NodeHandle node = default)
+    /// <param name="handler">The input handler of the node that ran, as <see cref="Report(Exception, ExceptionSource, string?, object, NodeHandle, object?)"/> takes it.</param>
+    internal static void Succeeded(ExceptionSource source, object target, NodeHandle node = default, object? handler = null)
     {
         if (_reported is { Count: > 0 } reported)
         {
-            _ = reported.Remove(new ReportKey(source, target, node));
+            _ = reported.Remove(new ReportKey(source, target, node, handler));
         }
     }
 
     /// <summary>
-    /// Clears the records of every source at a place: a node that changed or went away, or an effect or a receiver that went
-    /// away.
+    /// Clears the records of every source and every input handler at a place: a node that changed or went away, or an effect or a
+    /// receiver that went away. It looks through the records, which exist only while something keeps throwing.
     /// </summary>
     /// <param name="target">The tree of the node, or the effect or receiver.</param>
     /// <param name="node">The node in the tree; none for an effect or a receiver.</param>
@@ -175,24 +185,33 @@ public static class ErrorReporting
             return;
         }
 
-        foreach (ExceptionSource source in Sources)
+        // Removing while enumerating is allowed for Dictionary and keeps the enumeration valid.
+        foreach (ReportKey key in reported.Keys)
         {
-            _ = reported.Remove(new ReportKey(source, target, node));
+            if (key.IsAt(target, node))
+            {
+                _ = reported.Remove(key);
+            }
         }
     }
 
-    // A place that reports once: the source, and the tree and node, or the effect or receiver.
-    // A plain struct, not a record: a record brings its printing and equality members into every binary.
-    private readonly struct ReportKey(ExceptionSource source, object target, NodeHandle node) : IEquatable<ReportKey>
+    // A place that reports once: the source, and the tree and node, or the effect or receiver; for an input handler, the handler
+    // too. A plain struct, not a record: a record brings its printing and equality members into every binary.
+    private readonly struct ReportKey(ExceptionSource source, object target, NodeHandle node, object? handler) : IEquatable<ReportKey>
     {
         private readonly ExceptionSource _source = source;
         private readonly object _target = target;
         private readonly NodeHandle _node = node;
+        private readonly object? _handler = handler;
 
-        public bool Equals(ReportKey other) => _source == other._source && ReferenceEquals(_target, other._target) && _node == other._node;
+        public bool IsAt(object target, NodeHandle node) => ReferenceEquals(_target, target) && _node == node;
+
+        public bool Equals(ReportKey other) =>
+            _source == other._source && ReferenceEquals(_target, other._target) && _node == other._node && ReferenceEquals(_handler, other._handler);
 
         public override bool Equals(object? obj) => obj is ReportKey other && Equals(other);
 
-        public override int GetHashCode() => HashCode.Combine(_source, RuntimeHelpers.GetHashCode(_target), _node);
+        public override int GetHashCode() =>
+            HashCode.Combine(_source, RuntimeHelpers.GetHashCode(_target), _node, _handler is null ? 0 : RuntimeHelpers.GetHashCode(_handler));
     }
 }

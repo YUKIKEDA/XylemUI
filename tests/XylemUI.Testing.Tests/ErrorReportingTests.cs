@@ -256,6 +256,52 @@ public sealed class ErrorReportingTests
     }
 
     /// <summary>
+    /// A node's handler that keeps throwing is reported once, while the node's other handlers, of the same kind and of another,
+    /// run without throwing between its throws: each handler is a place of its own (design §2.2.2, question 8; PR #1078's review).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An app of a box 40 x 20 with three handlers: a press handler that throws, a second press handler that counts, and a move
+    ///   handler that counts.
+    ///
+    /// Steps:
+    /// - Click the box three times (each click moves the pointer, presses, and releases); read the suppressed count before and
+    ///   after.
+    ///
+    /// Expected:
+    /// - One report, of the source Input with the throwing handler's exception; the other two left out; the second press handler
+    ///   ran three times, and the move handler ran at least once.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Input_TwoHandlersOfANode_TheThrowingOneIsReportedOnce()
+    {
+        int presses = 0;
+        int moves = 0;
+        Element box = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            box = Box()
+                .Width(40)
+                .Height(20)
+                .On(PointerEventKind.Down, EventPhase.Bubble, (in PointerEvent _) => throw new FormatException("press"))
+                .On(PointerEventKind.Down, EventPhase.Bubble, (in PointerEvent _) => presses++)
+                .On(PointerEventKind.Move, EventPhase.Bubble, (in PointerEvent _) => moves++)
+        );
+        int suppressed = ErrorReporting.SuppressedCount;
+
+        app.Pointer.Click(box);
+        app.Pointer.Click(box);
+        app.Pointer.Click(box);
+
+        ErrorReport report = Assert.Single(app.TakeExceptions());
+        Assert.Equal(ExceptionSource.Input, report.Source);
+        Assert.IsType<FormatException>(report.Exception);
+        Assert.Equal(suppressed + 2, ErrorReporting.SuppressedCount);
+        Assert.Equal(3, presses);
+        Assert.True(moves > 0);
+    }
+
+    /// <summary>
     /// Show's content and fallback, a row of For, and a popup's content that throw are reported with the source Build and the name
     /// of the scope that made them, and each is the error node in its place (design §2.2.2, question 5).
     /// </summary>
