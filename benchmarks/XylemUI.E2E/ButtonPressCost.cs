@@ -10,16 +10,17 @@ using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 namespace XylemUI.E2E;
 
 // The frames of a held button (row B1, design §13.1, "The button group", "What to measure" 3): a repeat button and a hold button of
-// 100 x 30 over the todo sample with 200 items, in a window of 420 x 360 with text and no GPU, on a clock whose timers tick when
-// told to. The repeat button, held by the left button, shows how many times it ran; a sample is one tick of its timer (one repeat)
-// and the frame after it. The hold button, held with a delay of a minute, shows its progress in hundred-thousandths, which change on
+// 100 x 30 over the todo sample with 200 items, in a window of 420 x 360 with text and no GPU, on a clock that moves and whose
+// timers tick only when told to. The repeat button, held by the left button with a delay and an interval of 16 ms, shows how many
+// times it ran; a sample is the clock moved by 16 ms and the frame, which repeats once and writes the count. The hold button, held with a delay of a minute, shows its progress in hundred-thousandths, which change on
 // each frame; a sample is the clock moved by 16 ms and the frame that writes the progress and lays the text out again. For each,
-// the median microseconds of a sample, and the bytes 1,000 samples allocate on the thread, the timer's tick and the input included,
-// which is the window's whole. The clock runs a timer's tick on the UI thread, so the path of a real timer, whose tick comes on
-// another thread and posts to the UI thread, is not in the figures.
+// the median microseconds of a sample, and the bytes 1,000 samples allocate on the thread, the input included, which is the
+// window's whole. The repeat button repeats on the window's frames and has no timer; the hold button's timer, which waits for its
+// minute, never ticks.
 internal static class ButtonPressCost
 {
     private const int Samples = 31;
+    private static readonly TimeSpan Frame = TimeSpan.FromMilliseconds(16);
     private const int Frames = 1_000;
 
     // The samples Measure runs: the warm-up, the timed ones, and the counted ones.
@@ -34,7 +35,7 @@ internal static class ButtonPressCost
         UiThread.Initialize();
         SynchronizationContext? previous = SynchronizationContext.Current;
 
-        // The buttons' timers post to the UI thread's context and do not run with none.
+        // The hold button holds only with a UI thread's context, to which its timer posts.
         SynchronizationContext.SetSynchronizationContext(new SynchronizationContext());
         try
         {
@@ -97,7 +98,11 @@ internal static class ButtonPressCost
                         _ = model.Add($"Item {i + 1}");
                     }
 
-                    Element repeat = RepeatButton(Elements.Text((ref NodeTextWriter t) => t.Write(_count.Get())), () => _count.Set(_count.Peek() + 1))
+                    Element repeat = RepeatButton(
+                            Elements.Text((ref NodeTextWriter t) => t.Write(_count.Get())),
+                            () => _count.Set(_count.Peek() + 1),
+                            new RepeatButtonOptions { Delay = Frame, Interval = Frame }
+                        )
                         .Width(100)
                         .Height(30);
                     Element hold = HoldButton(
@@ -148,10 +153,10 @@ internal static class ButtonPressCost
             return (median, GC.GetAllocatedBytesForCurrentThread() - before);
         }
 
-        // One repeat of the held repeat button and the frame that shows its count.
+        // The clock moved by 16 ms and the frame, which repeats the held repeat button once and shows its count.
         public void Repeat()
         {
-            _time.Fire();
+            _time.Advance(Frame);
             _ran++;
             _scheduler.Run();
         }
@@ -159,7 +164,7 @@ internal static class ButtonPressCost
         // The clock moved by 16 ms and the frame that writes the hold button's progress.
         public void Hold()
         {
-            _time.Advance(TimeSpan.FromMilliseconds(16));
+            _time.Advance(Frame);
             _scheduler.Run();
         }
 
@@ -167,7 +172,7 @@ internal static class ButtonPressCost
         {
             if (_count.Peek() - Start != _ran)
             {
-                throw new InvalidOperationException($"The repeat button ran {_count.Peek() - Start} times for {_ran} ticks.");
+                throw new InvalidOperationException($"The repeat button ran {_count.Peek() - Start} times in {_ran} frames.");
             }
         }
 
@@ -200,7 +205,7 @@ internal static class ButtonPressCost
             new(kind, x, 15, button, buttons, KeyModifiers.None, 1, _time.GetElapsedTime(0), PointerType.Mouse);
     }
 
-    // A clock whose time moves and whose timers tick only when told to.
+    // A clock whose time moves when told to and whose timers never tick.
     private sealed class ManualTime : TimeProvider
     {
         private readonly List<Timer> _timers = [];
@@ -212,36 +217,16 @@ internal static class ButtonPressCost
 
         public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
         {
-            var timer = new Timer(this, callback, state);
+            var timer = new Timer(this);
             _timers.Add(timer);
             return timer;
         }
 
         public void Advance(TimeSpan by) => _now += by.Ticks;
 
-        // Ticks every timer that is set once.
-        public void Fire()
+        private sealed class Timer(ManualTime time) : ITimer
         {
-            for (int i = 0; i < _timers.Count; i++)
-            {
-                if (_timers[i].Set)
-                {
-                    _timers[i].Tick();
-                }
-            }
-        }
-
-        private sealed class Timer(ManualTime time, TimerCallback callback, object? state) : ITimer
-        {
-            public bool Set { get; private set; } = true;
-
-            public void Tick() => callback(state);
-
-            public bool Change(TimeSpan dueTime, TimeSpan period)
-            {
-                Set = dueTime != Timeout.InfiniteTimeSpan;
-                return true;
-            }
+            public bool Change(TimeSpan dueTime, TimeSpan period) => true;
 
             public void Dispose() => _ = time._timers.Remove(this);
 
