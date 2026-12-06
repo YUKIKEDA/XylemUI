@@ -7,8 +7,8 @@
 //   dotnet run --project tools/FlutterArbImport -c Release
 //
 // Downloads each file into vendor/.cache once, and stops when a file's SHA-256 is not the list's, or when the template marks a key
-// that a translation writes by hand. Two runs from the same files write the same bytes. The output is committed; the gate does not
-// run this tool.
+// that a translation writes by hand. Two runs from the same files write the same bytes. The output is committed; the gate runs the
+// tool on a copy of it and stops when the two differ (build.ps1).
 //
 // The tests run it on files they make:
 //

@@ -2,8 +2,8 @@
   "@@x-xylem-untranslated": ["keyboardKeyEnter", "keyboardKeyTab", "keyboardKeyArrowLeft", "keyboardKeyArrowRight", "keyboardKeyArrowUp", "keyboardKeyArrowDown", "keyboardKeyContextMenu"],
   "keyboardKeyInsert": "Insér.",
   "@keyboardKeyInsert": {"x-xylem-flutter": "material"},
-  "keyboardKeyPageUp": "Bas page",
-  "@keyboardKeyPageUp": {"x-xylem-flutter": "material"},
-  "keyboardKeyPageDown": "Haut page",
-  "@keyboardKeyPageDown": {"x-xylem-flutter": "material"}
+  "keyboardKeyPageUp": "Page préc.",
+  "@keyboardKeyPageUp": {"x-xylem-replaces-flutter": "Flutter 3.47.8 material_fr_CA.arb (lines 64-65) has Page Up and Page Down the other way round; the OQLF's abbreviation (Je clique en français, page 8; GDT, touche Page précédente), the owner's decision (https://github.com/YUKIKEDA/XylemUI/issues/1058#issuecomment-7449901602)"},
+  "keyboardKeyPageDown": "Page suiv.",
+  "@keyboardKeyPageDown": {"x-xylem-replaces-flutter": "Flutter 3.47.8 material_fr_CA.arb (lines 64-65) has Page Up and Page Down the other way round; the OQLF's abbreviation (Je clique en français, page 8; GDT, touche Page précédente), the owner's decision (https://github.com/YUKIKEDA/XylemUI/issues/1058#issuecomment-7449901602)"}
 }
