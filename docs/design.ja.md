@@ -8824,7 +8824,7 @@ public static Element Stack<T, TKey>(IReadOnlySignal<IReadOnlyList<T>> items, Fu
     Func<IReadOnlySignal<T>, Element> content, StackOptions? options = null) where TKey : notnull;
 public static Element Tabs<T, TKey>(IReadOnlySignal<IReadOnlyList<T>> items, Func<T, TKey> key, Signal<TKey> selected,
     Func<TabLook<T>, Element> tab, Func<IReadOnlySignal<T>, Element> content,
-    TabStripOptions<T>? strip = null, StackOptions? stack = null) where TKey : notnull;   // 帯と中身の options を別々に受ける（4 巡目の 1）
+    TabStripOptions<T>? strip = null, StackOptions? stack = null) where TKey : notnull;   // 帯と中身の options を別々に受ける（4 巡目の 1）。引数名 stack は 5 巡目で決定
 public static Element Stepper<T, TKey>(IReadOnlySignal<IReadOnlyList<T>> items, Func<T, TKey> key, Signal<TKey> selected,
     Func<StepLook<T>, Element> step, StepperOptions<T>? options = null) where TKey : notnull;
 public static Element Expander(Signal<bool> isExpanded, Element header, Func<Element> content, ExpanderOptions? options = null);
@@ -9010,7 +9010,7 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
   2. **区切りの読み取り専用（3 巡目の 2）:** 役 Separator と `Range` とハンドラを保ち、accesskit_consumer の `is_read_only_supported` に `Role::Splitter` を足す 1 行の直し（上流の issue #866 が示す直し）を、行 AX2 で上流に出す。入った版を同梱するまで、Windows では区切りの RangeValue の IsReadOnly が true で、値は読めるが支援技術からは書けない（下の「設計の PR で測ったこと」の 4、§4.4.1「読み取り専用」）。キーで動かすことは a11y と関係なく働く。値を読めてキーで動かせる区切りは APG の Window Splitter の形で、Windows Community Toolkit の `Sizer` と Avalonia の `GridSplitter` は値を出さない
   3. **区切りのドラッグの layout（3 巡目の 3）:** ドラッグ中は各区画を毎回並べ直す形（9 巡目、zed の形）を保つ。2 つの区画に 5,000 ノードずつ置いた場面で、ドラッグの 1 フレームの `layout` は 3.2〜3.6 ms で、§11.3 の Layout の予算（120 Hz で 2.0 ms）を超えた（下の「設計の PR で測ったこと」の 3）。費用は幅が変わった行の layout にあり、窓の幅の変更と同じ種類なので、区切りでは直さない。多くの行を持つ木の幅の変更（窓の縁と区切りのドラッグ）を、行 M1b で Flutter・Avalonia・GPUI の同じ場面と比べてから、直す所を決める。実装の 6 つ目は、この場面の段ごとの時間と割り当て 0 を測り、2.0 ms は判定に使わない
 - **4 巡目で決めたこと（2026-12-06、オーナーがすべて推奨のとおりに決定。[Issue #1089 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7454617437)）:** 3 巡目の記録の「問い 1（API の形）」を分けた 6 つと、PR #1091 のレビューの O1・O5 から出た 2 つである
-  1. Tabs は、帯の `TabStripOptions<T>? strip` と中身の `StackOptions? stack` を別々の引数で受ける（Flutter の `TabBar` と `TabBarView` の形）。1 つの record に並べる形は、帯の欄が 2 か所に重なるので採らない
+  1. Tabs は、帯の `TabStripOptions<T>? strip` と中身の `StackOptions? stack` を別々の引数で受ける（Flutter の `TabBar` と `TabBarView` の形）。中身の options の引数名 `stack` は、5 巡目でオーナーが決めた（中身を作る関数の引数 `content` と重ならず、型の名前から取る `strip` とそろう。[Issue #1089 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7454654616)）。1 つの record に並べる形は、帯の欄が 2 か所に重なるので採らない
   2. タブと段の見た目の関数に、状態を値の record struct（`TabLook<T>`・`StepLook<T>`）で渡す（zed の `Tab` の形、`crates/ui/src/components/tab.rs` 35〜36 行目）。段の番号と状態と閉じるボタンは、疑似状態で表せない
   3. 閉じるボタンは部品が作り、中身（アイコン）を `TabStripOptions.CloseButton` で受ける（上の「閉じること」）
   4. 帯（Tabs と Stepper）と組んだ Stack の中身は TabPanel にし、単独の Stack には役を付けない（上の a11y の表）
