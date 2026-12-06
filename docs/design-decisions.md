@@ -1482,6 +1482,35 @@ Rejected:
   - 種類 2 のアンカーにも `Open` を付けない（一覧が開いているかを欄が伝えない。Avalonia の `AutoCompleteBoxAutomationPeer` と WAI-ARIA の combobox の型は、欄に開閉を付ける。1 巡目の 11）
   - Core の 2 つの種類だけを作り、候補の一覧は行 B9 で作る（IME と両立するかを行 B9 まで確かめられず、片方だけの機能になる（`scope.mdc`）。1 巡目の 12）
 
+Decision（行 PP1 の設計の PR #1097 の 2 巡目、2026-12-06 にオーナーが問い 1〜15 をすべて推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7454795344 ）:
+  種類は `PopupOptions.ShowMode` の `PopupShowMode { Standard, Transient, Attached }` で選び、Tooltip の internal の印は `IsTooltip` に改める。light dismiss は `bool IsLightDismissEnabled` で、`Transient` だけが読む。F6 は `f6` と `shift-f6` の両方を `popup::ToggleFocus` にする。種類 1 の中身は、アンカーの部分木の後に Tab の順に挟む。種類 2 は旗 `candidates` と今の `menu::` の動作で、Esc だけを `candidates::Close` にする。変換中の文字を含むシグナルは、アプリが作る `TextEditing` で受ける。`MaxLength` を超えた変換中の文字は切らずに見せる。範囲に置く形は `PopupOptions.AnchorRange` にする。候補の一覧は欄に付ける `CandidateList<T>` で、元の一覧と絞る関数を受け、行と `Panel` の見た目の口を持つ。0 件の時は開いたまま隠し、打った時に開き、先頭の候補を選ぶ。行 B6 の通知は窓の主の根をアンカーにする。
+
+Rejected（2 巡目）:
+  - 種類の列挙を `PopupOptions.Focus` の `PopupFocus { Scope, None, KeepAnchor }` にする（種類が決めるのはフォーカスだけでなく閉じ方・重なり・`Open` もなので、名前が中身より狭い。行 B7 の `FlyoutShowMode` と語がそろわない。問い 1）
+  - 種類の列挙を使う場面の名前 `PopupKind { Menu, Overlay, Suggestions }` にする（Dialog も Select も `Menu` になる。問い 1）
+  - light dismiss を今の `DismissOnOutsidePress` に兼ねさせる（同じ名前が、種類によって 1 つの時機か 4 つの時機かに変わる。問い 2）
+  - light dismiss を列挙の値に分ける（`Transient` と `TransientLightDismiss`）（列挙の値がフォーカスと閉じ方の 2 つの軸の積になる。問い 2）
+  - F6 を `f6` だけにする（Shift+F6 では届かない。WinUI の TeachingTip は修飾キーを見ない、`controls/dev/TeachingTip/TeachingTip.cpp` 1170〜1188 行目。問い 3）
+  - F6 で開いている種類 1 を順に回る（1 巡目の 4 の決定より広く、比べた相手にポップアップの間を回る形が無い。問い 3）
+  - 種類 1 の中身をアンカーのノードの直後（子孫より前）に挟む（窓の根をアンカーにする通知が、Tab の順の初めに入る。問い 4）
+  - 一覧の動作を新しい `candidates::SelectNext` などに分ける（zed の `editor::ContextMenuNext` の形。同じ働きの動作が 2 組になる。問い 5）
+  - 欄に別の部品の文脈 `Candidates` を名乗らせる（1 つのノードの部品の文脈が 2 つになる。問い 5）
+  - 変換中の文字を含む値を、アプリが作る `Signal<TextEditingValue>` で受ける（書ける型なのに書いても効かない。問い 6）
+  - 変換中の文字を `Action<string>` の知らせで渡す（Avalonia と WinUI の `TextChanged` の形。アプリが自分でシグナルに写し、変換中の範囲も渡らない。問い 6）
+  - `MaxLength` を超えた変換中の文字を、シグナルでは切って見せる（Flutter の Windows の既定の形。欄に見えている文字と候補を絞る文字が食い違う。問い 7）
+  - 種類 2 をキャレットだけに置ける列挙にする（zed の `ContextMenuOrigin::Cursor`。`@` の欄で、打つたびに一覧が右へ動く。問い 8）
+  - 範囲に置く形を、候補の一覧の中だけの internal の形にする（アプリが Core の上に作る一覧が範囲に置けない。問い 8）
+  - 候補を、打つたびにアプリの関数が返す列にする（Flutter の `optionsBuilder`、`widgets/autocomplete.dart` 281 行目。1 打ごとに列を作って割り当てる。問い 9）
+  - アプリが候補の一覧のシグナルを打つたびに書き直す（WinUI の `TextChanged` の中で `ItemsSource` を差し替える形。1 打で割り当てる。問い 9）
+  - 一覧全体を作る関数 1 つを見た目の口にする（Flutter の `optionsViewBuilder`、`widgets/autocomplete.dart` 253 行目。絞り直すたびに一覧を作り直す。問い 10）
+  - 0 件で一覧を閉じる（Flutter の 425 行目、Avalonia の `AutoCompleteBox.cs` 1529〜1533 行目。次の 1 打で中身を作り直して割り当てる。問い 11）
+  - 通知の置き場の要素をアプリが置く（置き忘れると通知が出ない。Avalonia の `WindowNotificationManager` と zed は、通知を窓の層に自分で置く。問い 12）
+  - フォーカスが入った時にも候補の一覧を開く（Flutter の形。検索の欄と `@` の欄で、フォーカスを入れるたびに一覧が出る。問い 13）
+  - 候補の一覧をアプリが `IsOpen` を書いた時だけ開く（打つたびにアプリが開ける処理を書く。問い 13）
+  - 開いた時にどの候補も選ばない（WinUI の AutoSuggestBox、`dxaml/xcp/dxaml/lib/AutoSuggestBox_Partial.cpp` 485〜494 行目。候補を選ぶのに必ず下を 1 回押す。問い 14）
+  - 欄も作る 1 つの部品 `Autocomplete<T>` にする（Avalonia の `AutoCompleteBox` と WinUI の `AutoSuggestBox` の形。行 B9 の 3 つの欄の作り方が違い、欄の options を部品ごとに通し直す。問い 15）
+  - 候補の一覧の名前を `Suggestions` や `RawAutocomplete` にする（行 B9 の AutoComplete と重なるか、3 つの欄のどれかにしか当てはまらない。問い 15）
+
 ---
 
 ## テスト基盤
