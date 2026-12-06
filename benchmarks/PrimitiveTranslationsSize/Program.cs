@@ -2,7 +2,11 @@ using XylemUI;
 using XylemUI.Primitives;
 
 // The app writes keys with the primitives' strings under the ja tables, so that the strings and the locales the initializer adds stay
-// in the binary. It declares ja in the variant ja, and every locale of the translations in the variant all.
+// in the binary. It declares ja in the variant ja, and every locale of the translations in the variant all. The variant hours also
+// writes a time with a dictionary of its own whose message has a skeleton of j (l10n-hours).
+#if HOURS
+[assembly: Messages("PrimitiveTranslationsSize.HoursStrings", Template = "en", Directory = "l10n-hours")]
+#endif
 #if JA
 [assembly: MessageLocales("ja")]
 #elif ALL
@@ -125,7 +129,15 @@ ScopeHandle root = Scope.Create(() => _ = Localization.Provide(Signal.Create(Cld
             new Keystroke(Key.Left, KeyModifiers.Control | KeyModifiers.Shift).ToDisplayString(strings)
             + " "
             + new Keystroke(Key.NumPad1).ToDisplayString(strings);
+#if HOURS
+        return Localization.Use24HourFormat.Provide(Signal.Create(false), () =>
+        {
+            text += " " + PrimitiveTranslationsSize.HoursStrings.Use().Get().Time(new(13, 5));
+            return default;
+        });
+#else
         return default;
+#endif
     }));
 Scope.Dispose(root);
 Console.WriteLine(text);

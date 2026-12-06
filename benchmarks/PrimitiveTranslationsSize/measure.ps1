@@ -10,10 +10,14 @@ the executable holds in UTF-16, and what the executable writes. The map is copie
 
 .PARAMETER OutRoot
 The folder the variants are published under, one folder each.
+
+.PARAMETER Variants
+The variants to publish; all five by default.
 #>
 param(
     [Parameter(Mandatory = $true)]
-    [string]$OutRoot
+    [string]$OutRoot,
+    [string[]]$Variants = @('none', 'en', 'ja', 'all', 'hours')
 )
 
 $ErrorActionPreference = 'Stop'
@@ -21,7 +25,7 @@ $project = Join-Path $PSScriptRoot 'PrimitiveTranslationsSize.csproj'
 # ja's from Flutter and by hand, de's and zh-TW's from Flutter.
 $texts = 'テンキー 1', 'アプリケーション', 'Umschalttaste', '數字鍵盤 1'
 
-foreach ($variant in 'none', 'en', 'ja', 'all') {
+foreach ($variant in $Variants) {
     foreach ($folder in 'bin', 'obj') {
         $path = Join-Path $PSScriptRoot $folder
         if (Test-Path $path) {

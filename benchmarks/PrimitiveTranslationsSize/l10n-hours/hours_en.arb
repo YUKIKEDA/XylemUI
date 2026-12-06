@@ -1,0 +1,5 @@
+{
+  "@@locale": "en",
+  "time": "Now {t}",
+  "@time": {"description": "A time of day.", "placeholders": {"t": {"type": "TimeOnly", "format": "jm"}}}
+}
