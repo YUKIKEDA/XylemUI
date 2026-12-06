@@ -6406,8 +6406,9 @@ public static class ElementExtensions
 
 - **当たるノード:** 今のポインタの当たり（`WindowInput.HitAt`、`src/XylemUI.Core/Input/WindowInput.cs` 1512〜1526 行目）と同じものを使う。開いたポップアップの一覧を前から試し（`HitPopups`）、無ければ窓の表示リストを後ろから試し（`DisplayList.HitTestAt`、`src/XylemUI.Core/Rendering/DisplayList.Hits.cs` 100〜112 行目）、使えない（disabled）ノードは使えるいちばん近い祖先にする。使えない最大化のボタンの点は、祖先の棒の `Drag` に当たる
 - **歩き方（1 巡目の 3）:** 当たったノードから親へ歩く。ノードに印があれば、その印を返す。印が無く、操作できるノードなら null（クライアント領域）を返す。根を過ぎたら null を返す。ポップアップの中の点は、ポップアップの根で歩きが終わるので、印が無ければクライアント領域になる
-- **モーダルのポップアップ（決定（PR #1012 の問い 25））:** モーダルのポップアップの根は窓全体のヒット領域を書き（`BlocksPointer`、§7.3「閉じ方」）、手前から試されるので、上の歩きのままでは、モーダルが開いている間は棒の点がすべてポップアップの根に当たり、クライアント領域になる。窓を動かすこと、最小化、最大化、閉じるが、モーダルを閉じるまで効かない。そこで、当たったのがモーダルの根そのもので、しかも点が内容の箱の外（背景）にある時だけ、窓の表示リストを後ろから試し直し、当たったノードからの歩きで印（`Drag`・`Minimize`・`Maximize`・`Close`）が見つかればそれを返し、見つからなければ null を返すことである。理由は、OS のタイトルバーの窓では、窓の中のモーダル（§7.3 の、同じ窓の中に重ねるダイアログ）が開いていても、OS の棒で窓を動かし、最小化し、閉じられるためで、自前のタイトルバーの窓もそれに合わせる。閉じるは `WM_CLOSE` を通るので、行 MW1 からはアプリが `Closing` で取り消せる。この形では、ボタンの上の入力（下の「クライアント領域でない所の入力」）を木に渡す時も、モーダルの背景を越えてボタンに当てる必要があり、§7.3 の「後ろへの押下をすべて遮る」の例外になる。`Drag` だけを通す形（`HTCAPTION` は木に入力を渡さないので、§7.3 の規則を変えない）と、今の歩きのまま遮る形は採らない（`docs/design-decisions.md`「タイトルバー（行 TB1）」）。Avalonia の `ShowDialog` は持ち主の窓を OS の側で使えなくする（§7.3）が、それは別の窓のダイアログの場合で、窓の中のモーダルの時の Avalonia・GPUI・WinUI の棒の振る舞いは確かめていない。行 B7 の `Dialog` は、背景がポップアップの最初の子で窓全体を覆うので、内容の箱として面（`PopupBlock.Surface`、§13.1「ダイアログとフライアウトの組」の「実装の 1 つ目で決めた細部」）を使う
+- **モーダルのポップアップ（決定（PR #1012 の問い 25））:** モーダルのポップアップの根は窓全体のヒット領域を書き（`BlocksPointer`、§7.3「閉じ方」）、手前から試されるので、上の歩きのままでは、モーダルが開いている間は棒の点がすべてポップアップの根に当たり、クライアント領域になる。窓を動かすこと、最小化、最大化、閉じるが、モーダルを閉じるまで効かない。そこで、当たったのがモーダルの根そのもので、しかも点が内容の箱の外（背景）にある時だけ、窓の表示リストを後ろから試し直し、当たったノードからの歩きで印（`Drag`・`Minimize`・`Maximize`・`Close`）が見つかればそれを返し、見つからなければ null を返すことである。理由は、OS のタイトルバーの窓では、窓の中のモーダル（§7.3 の、同じ窓の中に重ねるダイアログ）が開いていても、OS の棒で窓を動かし、最小化し、閉じられるためで、自前のタイトルバーの窓もそれに合わせる。閉じるは `WM_CLOSE` を通るので、行 MW1 からはアプリが `Closing` で取り消せる。この形では、ボタンの上の入力（下の「クライアント領域でない所の入力」）を木に渡す時も、モーダルの背景を越えてボタンに当てる必要があり、§7.3 の「後ろへの押下をすべて遮る」の例外になる。`Drag` だけを通す形（`HTCAPTION` は木に入力を渡さないので、§7.3 の規則を変えない）と、今の歩きのまま遮る形は採らない（`docs/design-decisions.md`「タイトルバー（行 TB1）」）。Avalonia の `ShowDialog` は持ち主の窓を OS の側で使えなくする（§7.3）が、それは別の窓のダイアログの場合で、窓の中のモーダルの時の Avalonia・GPUI の棒の振る舞いは確かめていない。WinUI の `ContentDialog` は、背景（smoke layer）を出している間、自前のタイトルバーのドラッグを止め、キャプションのボタンは残す（microsoft-ui-xaml `061fb6b0` の `dxaml/xcp/dxaml/lib/ContentDialog_Partial.cpp` 1052・1127・1438 行目）。これを確かめた上で、OS のタイトルバーの窓と同じく背景の上でもドラッグを効かせる形を保つ（決定（PR #1107 の問い 11、PR #1012 の問い 25 の問い直し、2026-12-06、[コメント](https://github.com/YUKIKEDA/XylemUI/pull/1107#issuecomment-7459174910)））
   - ダイアログの面（決定（PR #1066 のレビューの O3）、2026-12-05、[コメント](https://github.com/YUKIKEDA/XylemUI/pull/1066#issuecomment-7437506880)）: 内容の箱の中の点は、面が自分の当たりを持たなくても押下を止め、null を返す。窓を埋めるモーダル（`PopupPlacement.Fill`）では、内容を入れる箱が押下を受けない（§7.3「ヒットテスト」）ので、ハンドラも `BlocksPointer` も無い面の上の点は根に当たり、背景と区別できない。根に当たったことだけで背景とみなすと、見えている面の押下が棒の下でドラッグ・最小化・閉じるになる。内容の箱は、レイアウトの矩形（内容を入れる箱の根の中の位置と、内容のその中の位置）を物理画素に直して比べる。OS のタイトルバーの窓では、ダイアログの面は OS の棒に重ならないので、面の上の押下が窓を動かすことは起きない。面の矩形を使わず、根に当たれば通す形は採らない（`docs/design-decisions.md`「タイトルバー（行 TB1）」）
+  - 行 B7 の `Dialog`（決定（PR #1107 の問い 5、[PR #1107 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1107#issuecomment-7459069406)））: 背景がポップアップの最初の子で窓全体を覆うので、内容の箱として面（`PopupBlock.Surface`、§13.1「ダイアログとフライアウトの組」の「実装の 1 つ目で決めた細部」）を使う
 - **操作できるノード（決定（PR #1012 の問い 3））:** ポインタのハンドラのうち押下の種類（`PointerEventKind.Down`・`Up`・`Click`）を持つノードと、フォーカスを取るノード（`NodeInput.Focusable`）にする。ホバーだけのハンドラ（`Enter`・`Leave`・`Move`）、ホイールとタッチパッドのパン、カーソル、遮り（`BlocksPointer`）は、操作に数えない。題の文字にカーソルやホバーの見た目を付けても、窓を動かせるようにするためである。ハンドラの配列を前から見るだけで、割り当ては無い。Avalonia は入力を通す役をアプリが付け、GPUI は押下を木が使ったかで決めるので、どちらにもこの判定は無い
   - Tooltip（決定（PR #1012 の問い 4））: 今の `Tooltip` は、アンカーに押下（`Down`）のハンドラを付ける（§13.1 の行 B1 の「Tooltip の仕組み」）。上の判定のままでは、Tooltip を付けた題の文字の上が、クライアント領域になる。Tooltip が付けるハンドラに、Core の内部の印（「操作に数えない」）を付ける。印は、Tooltip がアンカーに付ける 6 つのハンドラ（入る・出る・動く・押下・離し・ホイール）のすべてに付ける（決定（PR #1066 の問い 2）、2026-12-05）。操作に数えるのは押下・離し・クリックだけなので、今効くのは押下と離しの 2 つだが、Tooltip はどのハンドラでもアンカーの操作を自分のものにしないので、印を揃える。数える種類が後で増えても、Tooltip の答えは変わらない。WinUI の `ToolTipService` と Avalonia の `ToolTip` も、アンカーのイベントを見るだけである。Primitives は Core の internal を見られる（`src/XylemUI.Core/XylemUI.Core.csproj` の `InternalsVisibleTo`）。なお、`Drag` の上の点は `HTCAPTION` なので、マウスはそこで木に届かず、Tooltip は出ない（下の「クライアント領域でない所の入力」）。Avalonia と同じである
 - **どの表示リストか（決定（PR #1012 の問い 5））:** 窓の表示リストは 1 つを作り直して使う（`WindowFrames` の `_building` は `_list` を指す、`src/XylemUI.Core/Rendering/WindowFrames.cs` 93 行目）。フレームの表示リストを作る途中に `WM_NCHITTEST` が来た時（UI スレッドが送られたメッセージを処理する呼び出しに入った時）は、一覧が半分なので試さず、null（クライアント領域）を返す。スパイクでは、ほかのスレッドから送られた `WM_NCHITTEST` は 0 回だった。実装の PR で、作る途中に来た回を数える。数は internal の `WindowInput.WindowControlHitsWhileBuilding` に置き、PR 2 の測定で読む（決定（PR #1066 の問い 6）、2026-12-05）。同期の描画（§2.11.1）とモーダルループの間は、フレームの外であれば、最後に作った一覧を試す
@@ -8920,14 +8921,20 @@ public sealed record DialogRequest<T>(string Title, IReadOnlyList<DialogButton<T
     public Func<Element>? Content { get; init; }
     public DialogKind Kind { get; init; } = DialogKind.Dialog;   // 1 巡目の 10。メッセージと確認だけが Alert
     public T DismissValue { get; init; } = default!;   // 取り消しのボタンが無い時に、閉じられた時の値。決定（PR #1067 の問い 1）
+    public DialogOptions? Dialog { get; init; }        // 背景・動き・余白・背景の押下。null は DialogPresenter.Dialog。Kind は読まない。決定（PR #1107 の問い 8）
 }
 
-public sealed record MessageOptions { public string? CloseLabel { get; init; } }                       // null は「OK」
+public sealed record MessageOptions
+{
+    public string? CloseLabel { get; init; }      // null は「OK」
+    public DialogOptions? Dialog { get; init; }   // DialogRequest.Dialog と同じ（PR #1107 の問い 8）
+}
 public sealed record ConfirmOptions
 {
     public string? ConfirmLabel { get; init; }    // null は「OK」
     public string? CancelLabel { get; init; }     // null は「キャンセル」
     public bool IsDestructive { get; init; }
+    public DialogOptions? Dialog { get; init; }   // DialogRequest.Dialog と同じ（PR #1107 の問い 8）
 }
 public sealed record PromptOptions
 {
@@ -8935,6 +8942,7 @@ public sealed record PromptOptions
     public Func<string, string?>? Validate { get; init; }   // null を返せば受ける。文字を返せば誤りの文（行 B9 のフォームの枠）
     public string? ConfirmLabel { get; init; }
     public string? CancelLabel { get; init; }
+    public DialogOptions? Dialog { get; init; }   // DialogRequest.Dialog と同じ（PR #1107 の問い 8）
 }
 
 // テーマが見た目を渡す口（1 巡目の 18 で決定）
@@ -8943,6 +8951,7 @@ public abstract class DialogPresenter
     public static Context<DialogPresenter> Current { get; }   // 既定値は見た目の無い presenter
     public abstract Element Surface(DialogSurface surface);
     public abstract Element Button(DialogButtonLook button, Action onClick);
+    public virtual DialogOptions? Dialog => null;   // 呼ぶ所が渡さない時の背景・動き・余白。null は無し。決定（PR #1107 の問い 8）
 }
 
 public readonly record struct DialogSurface(Element? Title, Element? Message, Element? Content, Element Buttons, DialogKind Kind);
@@ -8958,7 +8967,7 @@ public readonly record struct DialogSurface(Element? Title, Element? Message, El
 - **持ち主が消えた時と、コードから閉じる時（1 巡目の 3 で決定）:** `Use()` を呼んだ Scope が破棄されたら、開いているダイアログを閉じ、`Task` を閉じられた時の値で終える。`CancellationToken` が取り消されても、同じ値で閉じる。`TaskCanceledException` にはしない。Avalonia も、閉じた時に `SetResult(_dialogResult ?? default)` で終える（`Window.cs` 1111 行目）
 - **費用:** `ShowAsync` は 1 回ごとに `Task` と待ち合わせの物を割り当てる。開く操作はフレームの経路ではないが、割り当ての数を「測ること」の 5 で書く
 - **重ねる（1 巡目の 6 で決定）:** ダイアログは重ねて開ける。下のダイアログの `await` は待ち続け、Esc は一番上のダイアログだけに働く（§7.3「入れ子」と、§7.2 のスコープの積み重ね）。WinUI は同時に 1 つしか開けず、2 つ目で例外を投げる（`ContentDialog_Partial.cpp` 650〜652・738〜740 行目）。zed の `ModalLayer` は 1 つだけを持ち、新しいものが前のものを置き換える（`crates/workspace/src/modal_layer.rs` 146・152 行目）。Flutter のダイアログは Navigator のルートとして重なる
-  - **重ねた時の背景（2026-12-05、スパイクの後の問い 2 でオーナーが推奨のとおりに決定、[Issue #1065 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437500290)）:** 背景を塗るのは、一番下のモーダルのダイアログ（Drawer を含む）だけである。その上に重ねたダイアログの背景は透明にし、重ねても 2 重に暗くならない。透明でも、根が窓全体のヒット領域を書くので、後ろへの押下は遮る（§7.3「閉じ方」）。Primitives の `Dialog` が、同じ `UiTree` に開いているモーダルのダイアログがあるかを見て、`DialogOptions.Backdrop` を塗るかを決めるので、テーマに依らない。Fluent v9 も、入れ子のダイアログの背景を透明にする（`react-dialog/library/src/components/DialogSurface/useDialogSurfaceStyles.styles.ts` 71・88 行目）。Flutter は重ねるたびに背景の色を重ねて塗る形で、採らない（`docs/design-decisions.md`）
+  - **重ねた時の背景（2026-12-05、スパイクの後の問い 2 でオーナーが推奨のとおりに決定、[Issue #1065 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437500290)）:** 背景を塗るのは、一番下のモーダルのダイアログ（Drawer を含む）だけである。その上に重ねたダイアログの背景は透明にし、重ねても 2 重に暗くならない。透明でも、根が窓全体のヒット領域を書くので、後ろへの押下は遮る（§7.3「閉じ方」）。Primitives の `Dialog` が、同じ `UiTree` に開いているモーダルのダイアログがあるかを見て、`DialogOptions.Backdrop` を塗るかを決めるので、テーマに依らない。「一番下」は、今開いているダイアログを開いた順に並べた中の一番下である。閉じ始めたダイアログは、閉じる動きの間もその並びから外れるので、一番下のダイアログが先に閉じ始めた時や持ち主の Scope と一緒に消えた時は、その上のダイアログがすぐに塗る。ここまでは [PR #1107 のレビューの R2](https://github.com/YUKIKEDA/XylemUI/pull/1107#issuecomment-7457147519) の指示である（内容を作った時に数で決めると、閉じる順と、閉じる動きの間に開いたダイアログで誤った）。決定（PR #1107 の問い 9、[PR #1107 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1107#issuecomment-7459069406)）: 閉じ始めた一番下のダイアログは、上に残るダイアログが塗りを引き継ぐ時は自分の塗りをすぐ外し（窓が 2 重に暗くならない）、残るダイアログが無い時は塗りを持ったまま背景の動きで消えるFluent v9 も、入れ子のダイアログの背景を透明にする（`react-dialog/library/src/components/DialogSurface/useDialogSurfaceStyles.styles.ts` 71・88 行目）。Flutter は重ねるたびに背景の色を重ねて塗る形で、採らない（`docs/design-decisions.md`）
 - **窓の中のモーダル（1 巡目の 5 で決定）:** ダイアログ、Drawer、`await` の API のダイアログは、どれも窓の中のモーダル（§7.3 の `IsModal`、`PopupPlacement.Fill`）である。行 P10 で別ウィンドウのポップアップを既定にしても、この組のモーダルはその既定に含めない（§7.3「別ウィンドウは P10」）。持ち主を使えなくする持ち主のある窓は、行 MW1 の実装の 3 つ目が `OwnedWindowOptions.IsModal` として足す（§6.0.1「モーダルの持ち主のある窓」）。Flyout とホバーカードは、ほかのポップアップと同じく行 P10 で別ウィンドウに出せる
 - **題と本文（決定（A2、[Issue #1065 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437500290)））:** `DialogTitle(content)` と `DialogDescription(content)` は、中身をそのまま返し、近いダイアログの根（Dialog・Flyout・Drawer・Popconfirm の内容の箱）に、中身を labelled-by・described-by の相手として付ける（§4.4.1「関係」の `LabelledBy`・`DescribedBy`）。ダイアログの根は自分のノードを Context で渡し、2 つはそれを引く。Radix の `Dialog.Title`・`Dialog.Description`、WinUI の `ContentDialog.Title`、Flutter の `AlertDialog` の `title`・`content` に当たる
   - 題が無いダイアログの名前は、行 LC4 の「Dialog」（`dialogLabel`）か「Alert」（`alertDialogLabel`）である。Flutter も Windows で題の無い時にこの 2 つを名前にする（`dialog.dart` 779・1294 行目）
@@ -9084,13 +9093,15 @@ public readonly record struct DialogSurface(Element? Title, Element? Message, El
 - **options の record の `ToString`:** 上の options の record と `DialogButton<T>`・`DialogButtonLook`・`DialogSurface`・`AboutInfo`・`LicenseEntry`・`DialogRequest<T>` は、§0.1「record の文字」の形の `ToString` を書く（行 TH3）
 - **引数の確かめ:** null の関数・シグナル・一覧・文字は `ArgumentNullException`。`HoverCardOptions` の 2 つの時間が負なら、init アクセサーで `ArgumentOutOfRangeException`。上の「API の形」のボタンの数と種類の規則に反すれば `ArgumentException`
 - **スレッド:** 部品の関数は、ほかの `Element` を作る関数と同じく UI スレッドで呼ぶ（§2.12）。`DialogHost` も同じ
-- **実装の 1 つ目で決めた細部（PR で問う）:** 上の項が書いていなかった所を、実装の 1 つ目で次のとおりにした
-  - 使えない取り消しのボタンと Esc: `Cancel` のボタン（無ければ 1 つだけのボタン）が使えない時、`dialog::Cancel` はボタンを押さずに受け、ダイアログは開いたままになる。Enter の行は使えない時に受けないが、Esc の行が受けないと Core の `popup::Dismiss` がボタンを飛ばしてダイアログを閉じ、アプリが取り消しを止めた意味が無くなる
+- **実装の 1 つ目で決めた細部（決定（PR #1107 の問い 2〜10、2026-12-06、オーナーが推奨のとおりに決定、[PR #1107 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1107#issuecomment-7459069406)））:** 上の項が書いていなかった所を、実装の 1 つ目で次のとおりにした
+  - 使えない取り消しのボタンと Esc: `Cancel` のボタン（無ければ 1 つだけのボタン）が使えない時、`dialog::Cancel` はボタンを押さずに受け、ダイアログは開いたままになる。Enter の行は使えない時に受けないが、Esc の行が受けないと Core の `popup::Dismiss` がボタンを飛ばしてダイアログを閉じ、アプリが取り消しを止めた意味が無くなる。同じ間は、`DismissOnBackdropPress` の背景の押下も閉じない（Core の `PopupBlock.KeepsOpen`）。WinUI は使えない閉じるボタンでも Esc で閉じる（`ContentDialog_Partial.cpp` 2074〜2104 行目）が、`Enabled` はアプリが取り消しを止める唯一の口なので、それに従う（問い 2）
   - `Margin` の `null`: 見た目の無い Primitives の `Dialog` では 0 である。テーマのダイアログと `DialogPresenter` が自分の値を渡す
   - `await` の形のアンカー: `DialogHost` のダイアログは、置く場所を持たないので、窓の根をアンカーにして開く。Core の `PopupOptions` の内部の印 `OfWindow` を立て、根に `Open` の擬似状態を付けず、開いたポップアップのアンカーの表にも入れない
   - 自前のタイトルバーとダイアログの背景（§6.0.2「モーダルのポップアップ」）: 背景は窓全体を覆うので、Core の窓の操作の当たり判定は、ポップアップの最初の子ではなく、ダイアログが Core の `PopupBlock.Surface` に書く面（内容の箱）の外を背景として扱う。背景の上では窓の題の行とボタン（`WindowControlArea`）が働き、面の上では働かない
   - 題と本文の関係の相手: `DialogTitle` と `DialogDescription` は中身を箱で包まず、中身のノードそのものを関係の相手にする。Core は a11y の木に無いノード（役の無い箱）を関係の id から落とす（`AccessibilityTree.IdsOf`）ので、包む箱を相手にすると、名前と説明の文字は付いても、UIA の LabeledBy と AccessKit の `labelled_by` が空になる。文字の葉は節になるので、題が文字なら関係が残る
   - 動き: 面と背景の動きは、ポップアップの枠の動き（`PopupOptions.Motion`）とは別に、`PopupBlock` が開くたびに作る `Presence` で動かす。両方が去った時にポップアップを閉じる
+  - `await` の形の見た目の値（問い 8）: 背景・動き・余白・背景の押下は、呼ぶ所の `Dialog`（`DialogRequest`・`MessageOptions`・`ConfirmOptions`）があればそれ、無ければ `DialogPresenter.Dialog`、それも無ければ無し（背景も動きも無く余白 0）。値は丸ごと取り、項目ごとには混ぜない。`Kind` はダイアログ自身のものを使う。Flutter の `showDialog` の `barrierColor` が引数、`DialogTheme`、テーマの順に取るのと同じ（`material/dialog.dart` 1626・1655〜1658 行目）
+  - 1 つのダイアログの 2 つのボタンの並び（問い 10）: 並びを作った順に持ち、生きている一番新しい並びがキーを受ける。一番新しいものが消えたら、前のものに戻る。`Show` は新しい部分を作ってから古い部分の Scope を破棄する（`src/XylemUI.Core/Elements/ShowBlock.cs` 155〜191 行目）ので、2 つ目で例外を投げる形では、並びを入れ替えるだけのアプリが壊れる
 - **測ること（1 巡目の 19 で決定。`bench` の規則のとおり、NativeAOT の Release で交互に 3 回以上、各側の最良）:**
   1. 1,000 ボタンの場面でダイアログを開くフレーム（作る・レイアウト・描く）の時間と割り当て
   2. ダイアログを開いたままの定常のフレームの割り当て 0
@@ -9107,7 +9118,7 @@ public readonly record struct DialogSurface(Element? Title, Element? Message, El
   - S4（styles と動きは済み。残りは実装の 6 つ目の前）: Fluent v9 の `react-dialog` と `react-drawer` の styles と動きを読み、上の「テーマ」の表に背景の色と動き、面の不透明度、Drawer の上限と動きを足した。残りは、Flyout とホバーカードの面の値と、ボタンの並びでの `Fluent.Button` の見た目の種類である。合格の条件: 上の「テーマ」の表に、出典の行の付いた値として入っている
   - S5（実装の 6 つ目の前）: 行 B1 の実装の 5 つ目（`Fluent.Button`）が入った後に、ボタンの並びの golden を明・暗・ハイコントラストで撮れるかを確かめる。合格の条件: WARP で 3 回撮って、3 つの見た目とも画素が同じ
 - **確かめ方:**
-  - `XylemUI.Primitives.Tests`: キーの表の各行（フォーカスしたボタンの Enter が既定のボタンでなく自分を押すこと、`OnSubmit` の無い 1 行の欄の Enter が既定を押すこと、複数行の欄の Enter が改行を入れること、Esc の 3 つの場合）、OS ごとの順の 5 つ（`DialogButtonOrder` の上書きで）、最初のフォーカスの 4 つの場合、`await` の値（押したボタン、Esc、背景、持ち主の Scope の破棄、`CancellationToken`）、重ねたダイアログの Esc、Flyout の 2 つの形のフォーカスと閉じ方の表の各行、ホバーカードの時間（`TestTime`）、`PromptAsync` の検証、a11y の木（役、`Modal`、labelled-by・described-by、題の無い時の名前）
+  - `XylemUI.Primitives.Tests`（ボタンの名札とダイアログの題は文字で、文字には HarfBuzz が要るので、行 P04・P06 までは Windows だけで走る `XylemUI.Desktop.Tests` に置く。実装の 1 つ目の CI で、Linux の実行が `DllNotFoundException` で落ちた）: キーの表の各行（フォーカスしたボタンの Enter が既定のボタンでなく自分を押すこと、`OnSubmit` の無い 1 行の欄の Enter が既定を押すこと、複数行の欄の Enter が改行を入れること、Esc の 3 つの場合）、OS ごとの順の 5 つ（`DialogButtonOrder` の上書きで）、最初のフォーカスの 4 つの場合、`await` の値（押したボタン、Esc、背景、持ち主の Scope の破棄、`CancellationToken`）、重ねたダイアログの Esc、Flyout の 2 つの形のフォーカスと閉じ方の表の各行、ホバーカードの時間（`TestTime`）、`PromptAsync` の検証、a11y の木（役、`Modal`、labelled-by・described-by、題の無い時の名前）
   - `XylemUI.Theme.Fluent.Tests`: 表の値、ハイコントラストの上書き、`DialogPresenter` が根に置かれること
   - golden: ダイアログ（確認と壊す確認）、Flyout、Drawer、ホバーカードを、明・暗・ハイコントラストで（WARP）
   - 費用（`XylemUI.E2E`）: 上の「測ること」

@@ -1224,6 +1224,16 @@ Rejected:
   - `PromptAsync` で、誤りのある間は肯定のボタンを使えなくする（Avalonia の DataValidation、WinUI の `ContentDialog.IsPrimaryButtonEnabled`）（使えないボタンは理由を伝えられず、キーボードの利用者には押せない理由が分からない。Flutter の `TextFormField` の既定 `AutovalidateMode.disabled` も、送るまで誤りを出さない（`packages/flutter/lib/src/material/text_form_field.dart` 215 行目）。問い 10）
   - フォーカスできるものの無い Flyout で、フォーカスを動かさない（フォーカスが Flyout の外に残り、Tab が Flyout の中を回らない。問い 11）
   - About の欄を、アセンブリの属性（`AssemblyProductAttribute` など）から読む（NativeAOT ではリフレクションを使わない（`aot.mdc`）。Flutter の `showAboutDialog` も値を引数で受ける、`packages/flutter/lib/src/material/about.dart` 71〜73 行目。同じ問い 16 の (c)）
+  - 使えない取り消しのボタンの時、Esc と背景の押下でダイアログを閉じる（WinUI の `ExecuteCloseAction` は閉じるボタンが使えなければ `None` で閉じる、microsoft-ui-xaml `061fb6b0` の `dxaml/xcp/dxaml/lib/ContentDialog_Partial.cpp` 2074〜2104 行目）（`Enabled` はアプリが取り消しを止める唯一の口で、閉じれば `await` が取り消しの値で終わった後も処理が続く。PR #1107 の問い 2）
+  - 見た目の無い Primitives の `Margin` の `null` に、Flutter の Material の 40・24 を持たせる（見た目の値が Primitives に入る。Flutter も widgets 層の `RawDialogRoute` は余白を持たない。PR #1107 の問い 3）
+  - `await` の形のダイアログを、アプリが木に置いたホストか、フォーカスのあるノードに開く（ホストは置く API が要り、フォーカスのノードは木から外れるとダイアログが閉じる。Flutter・WinUI・zed の既定は窓全体。PR #1107 の問い 4）
+  - 面を Core の内部の印で探す、または背景を根が塗って面を最初の子にする（印は点ごとに子を歩き、根が塗る形は面と別の背景の動きと両立しない。PR #1107 の問い 5）
+  - `DialogTitle`・`DialogDescription` が中身を役のある箱で包む、または Core が木に無いノードとの関係を子孫に置き換える（包めば節が 1 つ増え、置き換えはすべての関係の作り方を変える。APG は見出しの要素そのものを指す。PR #1107 の問い 6）
+  - 面と背景を、ポップアップの枠の動き 1 つの時計で別の曲線で動かす（Flutter の `buildModalBarrier`）（長さの違う動きを区間の曲線に直す必要がある。PR #1107 の問い 7）
+  - `await` の形の見た目の値を、テーマだけ（WinUI）か、呼ぶ所だけで受ける（テーマだけでは呼ぶ所で変えられず、呼ぶ所だけではテーマが既定を持てない。PR #1107 の問い 8）
+  - 閉じ始めた一番下のダイアログが、いつも塗りを持ったまま消える、またはいつもすぐ外す（前は引き継ぐ時に窓が 2 重に暗くなり、後は最後の 1 つが閉じる時に急に明るくなる。PR #1107 の問い 9）
+  - 1 つのダイアログの 2 つ目のボタンの並びで例外を投げる、または後の並びが勝つだけにする（`Show` は新しい部分を作ってから古いものを破棄するので例外では入れ替えが壊れ、後が勝つだけでは後の並びが消えた時にキーが効かなくなる。PR #1107 の問い 10）
+  - 自前のタイトルバーの窓で、ダイアログの背景の上ではドラッグを止め、キャプションのボタンだけを効かせる（WinUI の `ContentDialog`、microsoft-ui-xaml `061fb6b0` の `dxaml/xcp/dxaml/lib/ContentDialog_Partial.cpp` 1052・1127・1438 行目）（自前の棒の窓だけが、OS のタイトルバーの窓と違ってダイアログの間に動かせなくなる。PR #1107 の問い 11、https://github.com/YUKIKEDA/XylemUI/pull/1107#issuecomment-7459174910）
 
 ---
 
