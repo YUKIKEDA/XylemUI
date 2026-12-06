@@ -18,8 +18,9 @@ public sealed partial class Win32LauncherTests
     /// - XYLEMUI_HAND_CHECK is 1. A file "xylemui-reveal.txt" made in the hand checks' folder.
     ///
     /// Steps:
-    /// - On a thread in the single-threaded apartment, reveal the file with the host's reveal; then reveal the root of its drive.
-    ///   Write both results and times to the result file.
+    /// - On a thread in the single-threaded apartment, reveal the file with the host's reveal; then reveal the root of its drive,
+    ///   which the shell parses (<see cref="ParseDisplayName_PathForms"/>), so that true says the selection worked and false that
+    ///   it failed with no folder above to open. Write both results and times to the result file.
     ///
     /// Expected:
     /// - The owner sees an Explorer window of the hand checks' folder with "xylemui-reveal.txt" selected, and reports what the
@@ -36,13 +37,8 @@ public sealed partial class Win32LauncherTests
 
         string fileResult = OnStaThread(() => Win32Launcher.Reveal(file));
         string rootResult = OnStaThread(() => Win32Launcher.Reveal(root));
-        string rootSelection = OnStaThread(() => Win32Launcher.Select(root) == Win32Launcher.Selection.Selected);
 
-        WriteHandCheck(
-            $"reveal {file}: {fileResult}",
-            $"reveal {root}: {rootResult}",
-            $"select {root} (SHOpenFolderAndSelectItems succeeded): {rootSelection}"
-        );
+        WriteHandCheck($"reveal {file}: {fileResult}", $"reveal {root}: {rootResult}");
     }
 
     /// <summary>
