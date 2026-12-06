@@ -616,3 +616,49 @@ public static class SliderActions
         internal override SliderStep Step => SliderStep.ToMaximum;
     }
 }
+
+/// <summary>
+/// An action of a dialog's keys (design §13.1, "The dialog and flyout group", "Keys"): the base type of the two, so that the dialog
+/// has one handler for both.
+/// </summary>
+public abstract class DialogAction : IAction
+{
+    /// <summary>
+    /// Initializes a new instance of the <see cref="DialogAction"/> class.
+    /// </summary>
+    private protected DialogAction() { }
+
+    /// <summary>
+    /// Gets a value indicating whether the action presses the default button; otherwise the cancel button.
+    /// </summary>
+    internal abstract bool IsConfirm { get; }
+}
+
+/// <summary>
+/// The actions of a dialog with a row of buttons (<see cref="Primitive.DialogButtons{T}"/>; design §13.1, "The dialog and flyout
+/// group", "Keys"; §7, "The default keys and actions"). The dialog's surface handles them.
+/// </summary>
+public static class DialogActions
+{
+    /// <summary>
+    /// Presses the default button while it is enabled; the default of Enter in a dialog. It is not taken when the focused node is a
+    /// button that takes Enter itself, which then presses itself.
+    /// </summary>
+    [Action("dialog::Confirm")]
+    public sealed class Confirm : DialogAction
+    {
+        /// <inheritdoc/>
+        internal override bool IsConfirm => true;
+    }
+
+    /// <summary>
+    /// Presses the cancel button, or the only button of the row; with several and no cancel button, does nothing more. The default
+    /// of Esc in a dialog.
+    /// </summary>
+    [Action("dialog::Cancel")]
+    public sealed class Cancel : DialogAction
+    {
+        /// <inheritdoc/>
+        internal override bool IsConfirm => false;
+    }
+}

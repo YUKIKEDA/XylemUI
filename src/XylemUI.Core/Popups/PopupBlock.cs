@@ -14,7 +14,11 @@ internal sealed class PopupBlock
     private readonly Func<Element> _render;
     private readonly Action<NodeHandle>? _opened;
     private readonly ScopeRef _owner;
-    private readonly Presence? _presence;
+
+    // The frame's motion (PopupOptions.Motion), kept from one opening to the next; and every motion of the open popup, the frame's
+    // and those its content asked for while it was made (Animate), which it waits for before it is gone.
+    private readonly Presence? _framePresence;
+    private readonly List<Presence> _presences = [];
 
     // The name of the scope that made the block, which the report of content that failed carries.
     private readonly string? _maker;
@@ -41,10 +45,11 @@ internal sealed class PopupBlock
         _options = options;
         _opened = opened;
         _owner = owner;
-        _presence = options.Motion is null ? null : new Presence(this);
+        _framePresence = options.Motion is { } motion ? new Presence(this, motion) : null;
 
-        // A popup the anchor opens makes it expandable to assistive technology; a tooltip and a drag's preview do not (§4.4.1).
-        if (!options.IsTransient && !options.IsDragImage)
+        // A popup the anchor opens makes it expandable to assistive technology; a tooltip, a drag's preview, and a popup of the window
+        // do not (§4.4.1).
+        if (!options.IsTransient && !options.IsDragImage && !options.OfWindow)
         {
             tree.AddPopupAnchor(anchor, this);
         }
@@ -64,6 +69,27 @@ internal sealed class PopupBlock
         get => _options;
         set => _options = value with { Motion = _options.Motion };
     }
+
+    /// <summary>
+    /// Gets or sets what runs when the popup has left: its root out of the tree and its part's scope disposed, after the motions of
+    /// its leaving (design §13.1, "The dialog and flyout group": the awaited dialog's scope goes then). It does not run when the
+    /// block's own scope is disposed.
+    /// </summary>
+    internal Action? Closed { get; set; }
+
+    /// <summary>
+    /// Gets or sets the node of a modal popup's content that is its surface, whose box a point outside of is the backdrop (design
+    /// §6.0.2, "モーダルのポップアップ"); none for the content's own box. A dialog's content fills the window and centers its surface
+    /// (design §13.1, "Dialog"), so that its own box would leave no backdrop for the window's title bar. Set while the content is made,
+    /// for that opening.
+    /// </summary>
+    internal NodeHandle Surface { get; set; }
+
+    /// <summary>
+    /// Gets the block whose popup's content is being made now, on the UI thread; <see langword="null"/> outside it. The content asks
+    /// it for the motions of its own nodes (<see cref="Animate"/>).
+    /// </summary>
+    internal static PopupBlock? Building { get; private set; }
 
     /// <summary>
     /// Gets or sets what made the block, for a primitive to know its own popups: the menus that a chosen item closes together
@@ -126,6 +152,16 @@ internal sealed class PopupBlock
         _isOpen.Set(false);
     }
 
+    /// <summary>
+    /// Moves a node of the popup's content when the popup opens and leaves, apart from the frame (design §7.3, "Motion"): a dialog
+    /// moves its surface and its backdrop each with its own motion (design §13.1, "The dialog and flyout group", "Motion"). It is
+    /// called while the content is made (<see cref="Building"/>), and holds for that opening; the popup is gone once every motion of
+    /// it has left.
+    /// </summary>
+    /// <param name="node">The node of the content.</param>
+    /// <param name="motion">How it enters and leaves.</param>
+    internal void Animate(NodeHandle node, ShowMotion motion) => _presences.Add(new Presence(this, motion) { Node = node });
+
     private void Change(bool open)
     {
         if (open)
@@ -181,6 +217,8 @@ internal sealed class PopupBlock
             return;
         }
 
+        _presences.Clear();
+        Surface = default;
         (NodeHandle content, ScopeHandle part) = Build();
         NodeHandle root = _tree.CreateNode(new LayoutStyle());
         bool fills = _options.Placement.Fills;
@@ -213,10 +251,21 @@ internal sealed class PopupBlock
 
         _part = part;
         _popup = OverlayHost().Open(_anchor, root, frame, _options, this);
-        if (_presence is not null)
+        if (_framePresence is not null)
         {
-            _presence.Start(0);
-            _presence.Run(1);
+            _framePresence.Node = frame;
+            _presences.Add(_framePresence);
+        }
+
+        foreach (Presence presence in _presences)
+        {
+            presence.Start(0);
+        }
+
+        // A list of its own, as a presence that arrives at once may finish the popup, which clears the list.
+        for (int i = 0, count = _presences.Count; i < count && i < _presences.Count; i++)
+        {
+            _presences[i].Run(1);
         }
 
         _opened?.Invoke(root);
@@ -227,17 +276,40 @@ internal sealed class PopupBlock
     {
         PopupHandle popup = _popup!;
         OverlayHost().BeginClose(popup);
-        if (_presence is null)
+        if (_presences.Count == 0)
         {
             Finish();
             return;
         }
 
-        _presence.Run(0);
+        // A presence that arrives at once finishes the popup when it is the last one out, which clears the list.
+        for (int i = 0, count = _presences.Count; i < count && i < _presences.Count; i++)
+        {
+            _presences[i].Run(0);
+        }
     }
 
-    // The popup is gone: its root out of the tree and its part's scope disposed.
-    private void Finish()
+    // A motion arrived at 0: the popup is gone once every one of them has.
+    private void Left()
+    {
+        if (_popup is not { Closing: true })
+        {
+            return;
+        }
+
+        foreach (Presence presence in _presences)
+        {
+            if (!presence.Out)
+            {
+                return;
+            }
+        }
+
+        Finish();
+    }
+
+    // The popup is gone: its root out of the tree and its part's scope disposed; Closed runs after a leave, not after a disposal.
+    private void Finish(bool left = true)
     {
         PopupHandle? popup = _popup;
         if (popup is null)
@@ -246,7 +318,12 @@ internal sealed class PopupBlock
         }
 
         _popup = null;
-        _presence?.Stop();
+        foreach (Presence presence in _presences)
+        {
+            presence.Stop();
+        }
+
+        _presences.Clear();
         OverlayHost().Close(popup);
         if (_tree.Nodes.IsAlive(popup.Root))
         {
@@ -259,6 +336,11 @@ internal sealed class PopupBlock
         {
             Scope.Dispose(part);
         }
+
+        if (left)
+        {
+            Closed?.Invoke();
+        }
     }
 
     // The block's scope was disposed (its anchor's part went away): the popup goes at once, its signal left as it is.
@@ -270,7 +352,7 @@ internal sealed class PopupBlock
             OverlayHost().BeginClose(popup);
         }
 
-        Finish();
+        Finish(left: false);
     }
 
     private OverlayPopupHost OverlayHost() => _tree.Popups;
@@ -288,8 +370,10 @@ internal sealed class PopupBlock
             throw new InvalidOperationException("The scope of Popup was disposed.");
         }
 
+        PopupBlock? building = Building;
         UiTree.Current = _tree;
         ReactiveRuntime.Current = null;
+        Building = this;
         try
         {
             made = Scope.Create(
@@ -310,6 +394,7 @@ internal sealed class PopupBlock
         }
         finally
         {
+            Building = building;
             ReactiveRuntime.Current = running;
             UiTree.Current = previousTree;
             Scope.Exit(previousScope);
@@ -318,14 +403,21 @@ internal sealed class PopupBlock
         return (element.Node, made);
     }
 
-    // How far the popup is in, moved on the window's frames along the motion's curve (design §2.14): its frame's presence, as Show's.
-    private sealed class Presence(PopupBlock block) : Ticking
+    // How far a node of the popup is in, moved on the window's frames along a motion's curve (design §2.14): the frame's presence, as
+    // Show's, or that of a node the content asked to move (Animate).
+    private sealed class Presence(PopupBlock block, ShowMotion motion) : Ticking
     {
         private float _value = 1;
         private float _from;
         private float _to = 1;
         private bool _started;
         private TimeSpan _start;
+
+        // The node it moves.
+        public NodeHandle Node { get; set; }
+
+        // Whether it is at 0 and not moving: it has left.
+        public bool Out => _value == 0 && Slot < 0;
 
         public void Start(float value)
         {
@@ -360,7 +452,6 @@ internal sealed class PopupBlock
                 _start = now;
             }
 
-            ShowMotion motion = block._options.Motion!;
             TimeSpan length = motion.Duration * Math.Abs(_to - _from);
             double progress = length <= TimeSpan.Zero ? 1 : (now - _start) / length;
             if (progress < 1)
@@ -373,23 +464,26 @@ internal sealed class PopupBlock
 
             _value = _to;
             Write();
+
+            // Out of the clock's list before Arrived, so that Out reads that it has left; the clock's own removal then finds it gone.
+            Stop();
             Arrived();
             return false;
         }
 
         private void Arrived()
         {
-            if (_to == 0 && block._popup is { Closing: true })
+            if (_to == 0)
             {
-                block.Finish();
+                block.Left();
             }
         }
 
         private void Write()
         {
-            if (block._popup is { } popup && block._tree.Nodes.IsAlive(popup.Frame))
+            if (block._tree.Nodes.IsAlive(Node))
             {
-                block._tree.SetPresence(popup.Frame, _value, block._options.Motion!.Offset);
+                block._tree.SetPresence(Node, _value, motion.Offset);
             }
         }
     }

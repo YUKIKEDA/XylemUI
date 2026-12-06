@@ -68,5 +68,13 @@
   "keyboardKeyArrowDown": "Down",
   "@keyboardKeyArrowDown": {"description": "The name of the down arrow key in the keys a menu or a tooltip shows (design §7, \"キーの表示\")."},
   "keyboardKeyContextMenu": "Application",
-  "@keyboardKeyContextMenu": {"description": "The name of the Application key, which opens the context menu in the keys a menu or a tooltip shows (design §7, \"キーの表示\")."}
+  "@keyboardKeyContextMenu": {"description": "The name of the Application key, which opens the context menu in the keys a menu or a tooltip shows (design §7, \"キーの表示\")."},
+  "okButtonLabel": "OK",
+  "@okButtonLabel": {"description": "The affirmative button of a message, a confirmation, and a prompt when the app gives no label (design §13.1, \"ダイアログとフライアウトの組\", \"文言\").", "x-xylem-flutter": "material"},
+  "cancelButtonLabel": "Cancel",
+  "@cancelButtonLabel": {"description": "The cancel button of a confirmation and a prompt when the app gives no label (design §13.1, \"ダイアログとフライアウトの組\", \"文言\").", "x-xylem-flutter": "material"},
+  "dialogLabel": "Dialog",
+  "@dialogLabel": {"description": "The name of a dialog with no title, which assistive technology reads (design §13.1, \"ダイアログとフライアウトの組\", \"題と本文\").", "x-xylem-flutter": "material"},
+  "alertDialogLabel": "Alert",
+  "@alertDialogLabel": {"description": "The name of an alert dialog with no title, which assistive technology reads (design §13.1, \"ダイアログとフライアウトの組\", \"題と本文\").", "x-xylem-flutter": "material"}
 }

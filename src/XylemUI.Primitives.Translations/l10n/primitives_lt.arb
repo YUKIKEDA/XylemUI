@@ -55,5 +55,13 @@
   "keyboardKeyNumpadDivide": "Skaitm /",
   "@keyboardKeyNumpadDivide": {"x-xylem-flutter": "material"},
   "keyboardKeyNumpadDecimal": "Skaitm .",
-  "@keyboardKeyNumpadDecimal": {"x-xylem-flutter": "material"}
+  "@keyboardKeyNumpadDecimal": {"x-xylem-flutter": "material"},
+  "okButtonLabel": "GERAI",
+  "@okButtonLabel": {"x-xylem-flutter": "material"},
+  "cancelButtonLabel": "Atšaukti",
+  "@cancelButtonLabel": {"x-xylem-flutter": "material"},
+  "dialogLabel": "Dialogo langas",
+  "@dialogLabel": {"x-xylem-flutter": "material"},
+  "alertDialogLabel": "Įspėjimas",
+  "@alertDialogLabel": {"x-xylem-flutter": "material"}
 }

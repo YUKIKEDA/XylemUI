@@ -71,6 +71,7 @@
 //                              CPU time, the bytes allocated, and the cache's counts (row IM1, 3a)
 //   menu                       a 10-item menu over the todo sample: the frame that opens it, and its key and hover frames (row P02d)
 //   menubar                    a 5-item menu bar over the todo sample: the frames that select it, move in it, open a menu, and switch menus (row P02d3)
+//   dialog                     a confirm dialog over 1,000 buttons: the frame that opens it, its steady, Tab, and motion frames, and ConfirmAsync (row B7)
 //   dragdrop                   a drag over the todo sample's rows: the frame of each move that changes the drop target (row DD1)
 //   tooltip                    a tooltip over the todo sample: the frame that shows it, and a move with it shown (row P02d2)
 //   button-press               a held repeat button and a held hold button over the todo sample: a repeat's frame and a progress
@@ -245,6 +246,7 @@ return scenario switch
         outsideTargets: Option("--outside-targets", 0)
     ),
     "menu" => MenuCost.Run(),
+    "dialog" => DialogCost.Run(),
     "actions" => ActionCost.Run(),
     "keymap" => args.Contains("--first-pieces") ? KeymapCost.FirstPieces() : KeymapCost.Run(countFaults: !args.Contains("--no-faults")),
     "readers" => ReaderCost.Run(),

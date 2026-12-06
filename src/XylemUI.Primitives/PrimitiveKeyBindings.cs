@@ -74,6 +74,11 @@ public static class PrimitiveKeyBindings
     public const string SliderContext = "Slider";
 
     /// <summary>
+    /// The context of a dialog's surface while its content has a row of buttons (<see cref="Primitive.DialogButtons{T}"/>).
+    /// </summary>
+    public const string DialogContext = "Dialog";
+
+    /// <summary>
     /// Adds the default rows of the parts.
     /// </summary>
     /// <param name="keymap">The keymap.</param>
@@ -119,6 +124,8 @@ public static class PrimitiveKeyBindings
         AddRadioGroup(keymap);
         AddButtons(keymap);
         AddSlider(keymap);
+        _ = keymap.Bind("enter", new DialogActions.Confirm(), DialogContext);
+        _ = keymap.Bind("escape", new DialogActions.Cancel(), DialogContext);
     }
 
     // The rows of a slider (design §13.1, "The selection group", "Keys"): the four arrows whatever its orientation, the pages, and

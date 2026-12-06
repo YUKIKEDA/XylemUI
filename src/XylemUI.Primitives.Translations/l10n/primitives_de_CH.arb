@@ -1,0 +1,5 @@
+{
+  "@@x-xylem-untranslated": ["keyboardKeyEnter", "keyboardKeyTab", "keyboardKeyArrowLeft", "keyboardKeyArrowRight", "keyboardKeyArrowUp", "keyboardKeyArrowDown", "keyboardKeyContextMenu"],
+  "cancelButtonLabel": "ABBRECHEN",
+  "@cancelButtonLabel": {"x-xylem-flutter": "material"}
+}

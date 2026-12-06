@@ -36,6 +36,12 @@ public sealed class PrimitiveStringsArbTests
         "keyboardKeyNumpadMultiply",
         "keyboardKeyNumpadDivide",
         "keyboardKeyNumpadDecimal",
+
+        // Row B7's dialogs (design §13.1, "The dialog and flyout group", "Wording").
+        "okButtonLabel",
+        "cancelButtonLabel",
+        "dialogLabel",
+        "alertDialogLabel",
     ];
 
     private static readonly string[] OwnKeys =
@@ -50,7 +56,7 @@ public sealed class PrimitiveStringsArbTests
     ];
 
     /// <summary>
-    /// The template has the 35 keys of the design: the 28 that take Flutter's material messages, marked with
+    /// The template has the 39 keys of the design: the 32 that take Flutter's material messages, marked with
     /// <c>"x-xylem-flutter": "material"</c>, and the 7 with WinUI's English, unmarked; each key has an <c>@key</c> with a
     /// description, and no <c>@key</c> is without its key.
     /// </summary>
@@ -62,7 +68,7 @@ public sealed class PrimitiveStringsArbTests
     /// - Read the file as JSON; collect the keys, the keys whose <c>@key</c> has <c>x-xylem-flutter</c>, and the descriptions.
     ///
     /// Expected:
-    /// - The keys are the 35 above; the marked keys are the 28, each with the value "material"; every <c>@key</c> belongs to a
+    /// - The keys are the 39 above; the marked keys are the 32, each with the value "material"; every <c>@key</c> belongs to a
     ///   key and has a description that is not empty.
     /// </remarks>
     [Fact]

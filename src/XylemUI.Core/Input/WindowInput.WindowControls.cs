@@ -44,24 +44,38 @@ internal sealed partial class WindowInput
     }
 
     // Whether a point where a modal popup's root is hit is its backdrop (design §6.0.2, "モーダルのポップアップ"): outside the
-    // content's box. The root's region covers the whole window (design §7.3, "Closing"), and the frame's own region covers the
-    // content unless the popup fills the window (PopupPlacement.Fill), when the frame takes no pointer; a dialog's surface with no
-    // region of its own is then hit as the root, and must stop the press, not move or close the window. The box is the layout's,
-    // the frame's offset in the root plus the content's in the frame, in logical pixels.
+    // content's box, or outside the surface a dialog names in its content (PopupBlock.Surface). The root's region covers the whole
+    // window (design §7.3, "Closing"), and the frame's own region covers the content unless the popup fills the window
+    // (PopupPlacement.Fill), when the frame takes no pointer; a dialog's surface with no region of its own is then hit as the root,
+    // and must stop the press, not move or close the window. The box is the layout's, its offsets in its parents up to the frame and
+    // the frame's in the root, in logical pixels.
     private bool IsModalBackdrop(PopupHandle popup, int x, int y)
     {
         ref UiNode frame = ref _tree.Nodes.GetRef(popup.Frame);
-        NodeHandle content = frame.FirstChild;
+        NodeHandle content = popup.Block.Surface;
+        if (content.IsNone)
+        {
+            content = frame.FirstChild;
+        }
+
         if (!_tree.Nodes.IsAlive(content))
         {
             return true;
         }
 
-        Rect outer = frame.Layout.Rect;
         Rect box = _tree.Nodes.GetRef(content).Layout.Rect;
+        float left = box.X;
+        float top = box.Y;
+        for (NodeHandle at = _tree.Nodes.GetRef(content).Parent; !at.IsNone && at != popup.Root; at = _tree.Nodes.GetRef(at).Parent)
+        {
+            Rect parent = _tree.Nodes.GetRef(at).Layout.Rect;
+            left += parent.X;
+            top += parent.Y;
+        }
+
         float scale = _frames.Scale;
-        float px = ((x + 0.5f) / scale) - outer.X - box.X;
-        float py = ((y + 0.5f) / scale) - outer.Y - box.Y;
+        float px = ((x + 0.5f) / scale) - left;
+        float py = ((y + 0.5f) / scale) - top;
         return px < 0 || py < 0 || px >= box.Width || py >= box.Height;
     }
 
