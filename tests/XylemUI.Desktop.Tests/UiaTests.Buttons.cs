@@ -1,5 +1,6 @@
 using System.Windows.Automation;
 using TerraFX.Interop.Windows;
+using XylemUI.Platform.Windows;
 using XylemUI.Primitives;
 using static TerraFX.Interop.Windows.Windows;
 using static XylemUI.Elements;
@@ -171,11 +172,13 @@ public sealed unsafe partial class UiaTests
     /// <remarks>
     /// Preconditions:
     /// - A hidden window "UIA split keys" on WARP, active: a split button "Save", focused and closed, whose popup holds a button
-    ///   "Save as"; a UIA client listening for the focus and for the expand state of the split button.
+    ///   "Save as", and a button "Mark 0"; a UIA client listening for the focus, for the expand state of the split button, and for
+    ///   the name of the mark.
     ///
     /// Steps:
-    /// - Press Alt+Down; run the loop until the client heard the state Expanded and a focus, or the watchdog ends it.
-    /// - Press Escape; run the loop until the client heard the state Collapsed and a focus, or the watchdog ends it.
+    /// - Write the next mark; once the client heard the mark's new name, so that its events arrive, press Alt+Down; run the loop
+    ///   until the client heard the state Expanded and a focus, or the watchdog ends it.
+    /// - The same with Escape, until the state Collapsed and a focus.
     ///
     /// Expected:
     /// - After Alt+Down: the focus on "Save as", then the state Expanded on "Save".
@@ -186,9 +189,23 @@ public sealed unsafe partial class UiaTests
         ui.Invoke(() =>
         {
             var open = Signal.Create(false);
+            var mark = Signal.Create(0);
             Element split = default;
             using var window = new TestWindow(
-                () => split = SplitButton("Save", static () => { }, open, static () => Button("Save as", static () => { })),
+                () =>
+                    Column(
+                        split = SplitButton("Save", static () => { }, open, static () => Button("Save as", static () => { })),
+                        Button(
+                            Elements.Text(
+                                (ref NodeTextWriter text) =>
+                                {
+                                    text.Write("Mark ");
+                                    text.Write(mark.Get());
+                                }
+                            ),
+                            static () => { }
+                        )
+                    ),
                 new WindowOptions("UIA split keys", 300, 300),
                 useWarp: true
             );
@@ -199,15 +216,45 @@ public sealed unsafe partial class UiaTests
             _ = ReadByUia(() => AutomationElement.FromHandle((nint)hwnd).Current.Name);
             _ = SendMessageW(hwnd, WM.WM_SETFOCUS, 0, 0);
 
+            // The UIA client may start to get a window's events a while after it asked for them, so the key is pressed only once the
+            // client heard a change it asked for before.
+            SynchronizationContext loop = Win32MessageLoop.Dispatcher.SynchronizationContext;
             string[] Hear(Key key, KeyModifiers modifiers, PhysicalKey physical, ExpandCollapseState until)
             {
+                var press = new KeyInput(KeyEventKind.Down, key, physical, default, modifiers, false, TimeSpan.Zero);
+                string named = $"Mark {mark.Peek()}";
                 object? got = ListenByUia(
                     done =>
                     {
                         var heard = new List<string>();
+                        bool primed = false;
                         bool state = false;
                         bool focused = false;
-                        AutomationElement parent = Split(AutomationElement.FromHandle((nint)hwnd), "Save").Parent;
+                        AutomationElement root = AutomationElement.FromHandle((nint)hwnd);
+                        AutomationElement parent = Split(root, "Save").Parent;
+                        AutomationElement text = root.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, named));
+                        // Issue #1118: the client has at times read a tree that is not this window's.
+                        if (text is null)
+                        {
+                            IEnumerable<string> names = root.FindAll(TreeScope.Descendants, Condition.TrueCondition)
+                                .Cast<AutomationElement>()
+                                .Select(static element => element.Current.Name);
+                            throw new InvalidOperationException($"UIA reads no \"{named}\" below the window, but: {string.Join(", ", names)}");
+                        }
+
+                        var marked = new AutomationPropertyChangedEventHandler(
+                            (_, _) =>
+                            {
+                                lock (heard)
+                                {
+                                    if (!primed)
+                                    {
+                                        primed = true;
+                                        loop.Post(_ => window.Input.Handle(press), null);
+                                    }
+                                }
+                            }
+                        );
                         var expand = new AutomationPropertyChangedEventHandler(
                             (sender, e) =>
                             {
@@ -234,6 +281,11 @@ public sealed unsafe partial class UiaTests
                             {
                                 lock (heard)
                                 {
+                                    if (!primed)
+                                    {
+                                        return;
+                                    }
+
                                     heard.Add($"focus {((AutomationElement)sender).Current.Name}");
                                     focused = true;
                                     if (state && focused)
@@ -250,6 +302,7 @@ public sealed unsafe partial class UiaTests
                             ExpandCollapsePattern.ExpandCollapseStateProperty
                         );
                         Automation.AddAutomationFocusChangedEventHandler(focus);
+                        Automation.AddAutomationPropertyChangedEventHandler(text, TreeScope.Element, marked, AutomationElement.NameProperty);
                         return (expand, () =>
                         {
                             lock (heard)
@@ -258,7 +311,7 @@ public sealed unsafe partial class UiaTests
                             }
                         });
                     },
-                    () => _ = window.Input.Handle(new KeyInput(KeyEventKind.Down, key, physical, default, modifiers, false, TimeSpan.Zero))
+                    () => mark.Set(mark.Peek() + 1)
                 );
                 return (string[])got!;
             }
