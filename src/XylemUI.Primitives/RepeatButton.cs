@@ -1,3 +1,4 @@
+using System.Numerics;
 using static XylemUI.Elements;
 using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
@@ -11,8 +12,9 @@ public static partial class Primitive
     /// <summary>
     /// Makes a repeat button (design §13.1, "RepeatButton"): a button that runs <paramref name="onRepeat"/> again and again while the
     /// left button, a touch, a pen, or Space holds it, first after the delay and then at each interval, and once when it is released
-    /// before the first repeat. The pointer may leave it while it is held. The delay and the interval are the OS's key repeat, read
-    /// at each press, unless <paramref name="options"/> gives them. Enter runs it once on each down, the OS's repeats included; its
+    /// before the first repeat over it. While the pointer that holds it is outside it, it does not repeat; when the pointer comes
+    /// back with the button still down, it repeats again after the delay (WinUI's form). The delay and the interval are the OS's key
+    /// repeat, read at each press, unless <paramref name="options"/> gives them. Enter runs it once on each down, the OS's repeats included; its
     /// access text's key and assistive technology run it once. It has the pressed pseudo-state while it is held, and no look.
     /// </summary>
     /// <param name="content">The content: a node of the current tree with no parent.</param>
@@ -46,7 +48,8 @@ public static partial class Primitive
     // One repeat button: the timer that waits for the delay and then repeats at the interval. The timer runs on the window's clock and
     // posts to the UI thread, as the tooltip's does; no frame runs while it waits. Each press makes its own timer, whose state carries
     // the press's number, so that a tick one press posted and the UI thread runs after the next press began is not a repeat of that
-    // one.
+    // one. A pointer that holds it and leaves its box stops the timer; one that comes back starts it again from the delay (design
+    // §13.1, "RepeatButton", WinUI's RepeatButton_Partial.cpp).
     private sealed class RepeatButtonState
     {
         private static readonly TimerCallback Tick = static state => ((Press)state!).Tick();
@@ -62,6 +65,10 @@ public static partial class Primitive
         private bool _held;
         private bool _repeated;
         private bool _spaceDown;
+        private bool _byPointer;
+        private bool _outside;
+        private TimeSpan _delay;
+        private TimeSpan _interval;
 
         public RepeatButtonState(Element content, Action onRepeat, RepeatButtonOptions? options)
         {
@@ -81,6 +88,7 @@ public static partial class Primitive
                 _timer = null;
             });
             Element = box.On(PointerEventKind.Down, EventPhase.Bubble, PointerDown)
+                .On(PointerEventKind.Move, EventPhase.Bubble, PointerMove)
                 .On(PointerEventKind.Up, EventPhase.Bubble, PointerUp)
                 .On(PointerEventKind.Cancel, EventPhase.Bubble, PointerUp)
                 .On(PointerEventKind.Click, EventPhase.Bubble, Click)
@@ -96,6 +104,35 @@ public static partial class Primitive
             if (e.Button == PointerButton.Left)
             {
                 Hold();
+                _byPointer = true;
+            }
+        }
+
+        // The pointer that holds the button leaves its border box: no repeat while it is outside. It comes back: the repeats start
+        // again after the delay, as at a press.
+        private void PointerMove(in PointerEvent e)
+        {
+            if (!_held || !_byPointer)
+            {
+                return;
+            }
+
+            Rect box = _tree.Nodes.GetRef(_node).Layout.Rect;
+            Vector2 at = e.LocalPosition;
+            bool outside = at.X < 0 || at.Y < 0 || at.X > box.Width || at.Y > box.Height;
+            if (outside == _outside)
+            {
+                return;
+            }
+
+            _outside = outside;
+            if (outside)
+            {
+                _ = _timer?.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+            }
+            else
+            {
+                StartTimer();
             }
         }
 
@@ -186,16 +223,24 @@ public static partial class Primitive
         {
             _repeated = false;
             _held = true;
+            _byPointer = false;
+            _outside = false;
+            KeyboardRepeat os = _tree.KeyboardRepeat;
+            _delay = _options?.Delay ?? os.Delay;
+            _interval = _options?.Interval ?? os.Interval;
+            StartTimer();
+        }
+
+        // A new timer from the delay, under a new number, so that a tick the old one posted is no repeat.
+        private void StartTimer()
+        {
             if (_ui is null)
             {
                 return;
             }
 
-            KeyboardRepeat os = _tree.KeyboardRepeat;
-            TimeSpan delay = _options?.Delay ?? os.Delay;
-            TimeSpan interval = _options?.Interval ?? os.Interval;
             _timer?.Dispose();
-            _timer = _tree.Time.CreateTimer(Tick, new Press(this, ++_press), delay, interval);
+            _timer = _tree.Time.CreateTimer(Tick, new Press(this, ++_press), _delay, _interval);
         }
 
         private void Release()
@@ -207,7 +252,7 @@ public static partial class Primitive
         // A repeat of a press while the button is held in it; a button no longer pressed (disabled, or removed meanwhile) stops.
         private void Repeat(int press)
         {
-            if (!_held || press != _press)
+            if (!_held || _outside || press != _press)
             {
                 return;
             }

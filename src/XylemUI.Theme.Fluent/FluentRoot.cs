@@ -73,9 +73,12 @@ public static class FluentRoot
         {
             FluentTheme value = theme.Get();
             Color background = value.Colors.ColorNeutralBackground1;
-            _ = box.Background(background).Foreground(value.Colors.ColorNeutralForeground1);
+
+            // A Mica window's box paints no background, so the OS's material shows through (design §6.0.2, "テーマに知らせる").
+            Color behind = surface.UsesMica ? default : background;
+            _ = box.Background(behind).Foreground(value.Colors.ColorNeutralForeground1);
             bool dark = value.Variant == ThemeVariant.Dark || (value.Variant == ThemeVariant.HighContrast && IsDark(background));
-            surface.SetBackdrop(background);
+            surface.SetBackdrop(behind);
             surface.SetDarkTitleBar(dark);
         });
         return box;

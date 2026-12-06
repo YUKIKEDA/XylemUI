@@ -119,7 +119,8 @@ internal sealed class WindowCore : IDisposable
     /// </summary>
     /// <param name="window">The window tier.</param>
     /// <param name="atlas">The glyph atlas the target draws glyphs from.</param>
-    /// <param name="background">The color behind the tree.</param>
+    /// <param name="background">The color behind the tree; a window that shows Mica (<see cref="IPlatformWindow.UsesMica"/>)
+    /// clears with transparency instead.</param>
     /// <param name="time">The clock a frame reads its time from; the system's when not given.</param>
     /// <exception cref="ArgumentException">The window's text rendering is bilevel with ClearType coverage.</exception>
     public void Connect(IPlatformWindow window, GlyphAtlas atlas, Color background, TimeProvider? time = null)
@@ -129,7 +130,10 @@ internal sealed class WindowCore : IDisposable
         _window = window;
         _atlas = atlas;
         IFrameScheduler scheduler = window.FrameScheduler;
-        Frames = new WindowFrames(Tree, RootNode, window.Target, atlas, scheduler, background, window.TextRendering, time);
+
+        // A Mica window clears with transparency, so the OS's material shows behind the tree (design §6.0.2, "色").
+        Color clear = window.UsesMica ? default : background;
+        Frames = new WindowFrames(Tree, RootNode, window.Target, atlas, scheduler, clear, window.TextRendering, time);
         Input = new WindowInput(Tree, Frames, window.Pointer);
         _scheduler = scheduler;
 
@@ -148,7 +152,7 @@ internal sealed class WindowCore : IDisposable
         _settings.Changed += _onSettingsChanged;
 
         // The root wrapper tells the surface its values from Mount on (design §13.2, "根の箱" and "題名の棒").
-        Surface.Bind(Frames.SetClearColor, window.SetDarkTitleBar);
+        Surface.Bind(Frames.SetClearColor, window.SetDarkTitleBar, window.UsesMica);
     }
 
     /// <summary>
@@ -328,7 +332,7 @@ internal sealed class WindowCore : IDisposable
         _settings.Changed -= _onSettingsChanged;
 
         // An app may keep the surface and the controls past its window: what they are told then reaches no window that closed.
-        Surface.Bind(null, null);
+        Surface.Bind(null, null, Surface.UsesMica);
         Controls?.Unbind();
         if (!_rootScope.IsNone && Scope.IsAlive(_rootScope))
         {

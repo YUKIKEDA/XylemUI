@@ -1,0 +1,68 @@
+using XylemUI;
+using XylemUI.Primitives;
+using XylemUI.Theme.Fluent;
+using static XylemUI.Elements;
+
+namespace Buttons;
+
+/// <summary>
+/// The app of the real-machine check of row B1 (design §13.1, "The button group", spike S4): one of each Fluent button of the row,
+/// and a line of text that says what the last one did, so that what a screen reader reads and what each action does can be
+/// compared.
+/// </summary>
+public static class ButtonsApp
+{
+    /// <summary>
+    /// Makes the root: the line of the last action, then the buttons in the order of the design's table of roles.
+    /// </summary>
+    /// <returns>The column.</returns>
+    public static Element Root()
+    {
+        var last = Signal.Create("none");
+        var wrap = Signal.Create(false);
+        var wifi = Signal.Create(true);
+        var progress = Signal.Create(0.0);
+        var sortOpen = Signal.Create(false);
+        var saveOpen = Signal.Create(false);
+        var bold = Signal.Create(false);
+        var boldOpen = Signal.Create(false);
+        var view = Signal.Create<IReadOnlySet<string>>(new HashSet<string> { "Week" });
+        var align = Signal.Create<IReadOnlySet<string>>(new HashSet<string> { "Right" });
+        int repeats = 0;
+
+        return Column(
+                Text(
+                    (ref text) =>
+                    {
+                        text.Write($"last: {last.Get()}; wrap {On(wrap.Get())}, wi-fi {On(wifi.Get())}, bold {On(bold.Get())}; ");
+                        text.Write($"view {string.Join(",", view.Get())}, align {string.Join(",", align.Get())}");
+                    }
+                ),
+                Fluent.ToggleButton(Text("Wrap"), wrap, () => last.Set("Wrap clicked")),
+                Fluent.Switch(Text("Wi-Fi"), wifi),
+                Fluent.RepeatButton(Text("More"), () => last.Set($"More repeated {++repeats}")),
+                Fluent.HoldButton(Text("Erase"), () => last.Set("Erase activated"), progress),
+                Fluent.HyperlinkButton(Text("Help"), new Uri("https://example.com/"), () => last.Set("Help clicked")),
+                Fluent.DropDownButton(Text("Sort"), sortOpen, () => Choices(last, "Name", "Date")),
+                Fluent.SplitButton(Text("Save"), () => last.Set("Save clicked"), saveOpen, () => Choices(last, "Save as", "Save all")),
+                Fluent.ToggleSplitButton(Text("Bold"), bold, boldOpen, () => Choices(last, "Strong", "Heavy")),
+                Fluent.SegmentedButton(view, ["Day", "Week", "Month"], static name => Text(name)),
+                Fluent.SegmentedButton(
+                    align,
+                    ["Left", "Center", "Right"],
+                    static name => Text(name),
+                    new SegmentedButtonOptions<string> { MultiSelect = true }
+                )
+            )
+            .Padding(16)
+            .Gap(8);
+    }
+
+    // A popup of two buttons, each of which writes its name as the last action.
+    private static Element Choices(Signal<string> last, string first, string second) =>
+        Column(Fluent.Button(Text(first), () => last.Set($"{first} chosen")), Fluent.Button(Text(second), () => last.Set($"{second} chosen")))
+            .Padding(4)
+            .Gap(4);
+
+    private static string On(bool value) => value ? "on" : "off";
+}

@@ -52,11 +52,14 @@ internal static class Frames
         int resizes = 0,
         int resizesLate = 0,
         bool images = false,
-        bool wmSize = false
+        bool wmSize = false,
+        bool mica = false
     )
     {
         UiThread.Initialize();
-        using var scene = new Scene("XylemUI E2E frames", warp, gray, hosted: tree);
+
+        // With `mica` (and the tree), the host's window shows Mica behind a composition swap chain (design §6.0.2, "測ること" 2).
+        using var scene = new Scene("XylemUI E2E frames", warp, gray, hosted: tree, backdrop: mica ? WindowBackdrop.Mica : WindowBackdrop.Solid);
 
         // The clock is set before the tree scene, whose WindowFrames presents its first frame on the synchronous resize path and
         // tells the loop's scheduler, so that the scheduler counts the present that did not wait (design §2.11, "Presents that did
@@ -225,6 +228,7 @@ internal static class Frames
             : "frames-heavy"
         );
         report.Text("gpu", scene.Renderer.IsWarp ? "warp" : "hardware");
+        report.Text("swap_chain", scene.Renderer.IsComposed ? "composition" : "hwnd");
         report.Number("heavy", heavy);
         report.Text("coverage", scene.Coverage.ToString());
         report.Text("shapes", shapes ? "yes" : "no");
