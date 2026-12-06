@@ -26,7 +26,7 @@ public sealed class UiFactAttribute([CallerFilePath] string? sourceFilePath = nu
     public void Before(MethodInfo methodUnderTest, IXunitTest test) { }
 
     /// <inheritdoc/>
-    public void After(MethodInfo methodUnderTest, IXunitTest test) => HeadlessSession.ThrowUntaken();
+    public void After(MethodInfo methodUnderTest, IXunitTest test) => UiTestCheck.After();
 }
 
 /// <summary>
@@ -45,7 +45,7 @@ public sealed class UiTheoryAttribute([CallerFilePath] string? sourceFilePath = 
     public void Before(MethodInfo methodUnderTest, IXunitTest test) { }
 
     /// <inheritdoc/>
-    public void After(MethodInfo methodUnderTest, IXunitTest test) => HeadlessSession.ThrowUntaken();
+    public void After(MethodInfo methodUnderTest, IXunitTest test) => UiTestCheck.After();
 }
 
 /// <summary>
@@ -166,5 +166,27 @@ public sealed class UiTheoryDiscoverer : TheoryDiscoverer
                     timeout: details.Timeout
                 );
         return ValueTask.FromResult<IReadOnlyCollection<IXunitTestCase>>([testCase]);
+    }
+}
+
+/// <summary>
+/// The check at the end of a <see cref="UiFactAttribute"/> test or a <see cref="UiTheoryAttribute"/> row (design §2.2.2, question 7).
+/// </summary>
+internal static class UiTestCheck
+{
+    /// <summary>
+    /// Fails the test with the reports it did not take; a test whose body failed keeps its own failure, and its reports are
+    /// dropped (design §2.2.2: the body's failure wins).
+    /// </summary>
+    public static void After()
+    {
+        // xUnit sets the test's state before it calls After: Failed when the body threw.
+        if (TestContext.Current.TestState is { Result: TestResult.Failed })
+        {
+            _ = HeadlessSession.TakeExceptions();
+            return;
+        }
+
+        HeadlessSession.ThrowUntaken();
     }
 }

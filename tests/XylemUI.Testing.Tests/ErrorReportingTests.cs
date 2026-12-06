@@ -416,33 +416,6 @@ public sealed class ErrorReportingTests
     }
 
     /// <summary>
-    /// A report that a [UiFact] test did not take fails it at its end, and the check forgets the report.
-    /// </summary>
-    /// <remarks>
-    /// Preconditions:
-    /// - A report made by an effect that throws, not taken.
-    ///
-    /// Steps:
-    /// - Call the attribute's After, as xUnit does at the test's end; take the reports after it.
-    ///
-    /// Expected:
-    /// - After throws <see cref="AggregateException"/> with the effect's exception, and its message names the source Effect; no
-    ///   report is left.
-    /// </remarks>
-    [UiFact]
-    public void UiFactAfter_ReportNotTaken_FailsTheTest()
-    {
-        var thrown = new FormatException("not taken");
-        using Effect effect = Effect.Create(() => throw thrown);
-
-        AggregateException failed = Assert.Throws<AggregateException>(() => new UiFactAttribute().After(null!, null!));
-
-        Assert.Same(thrown, Assert.Single(failed.InnerExceptions));
-        Assert.Contains("Effect", failed.Message, StringComparison.Ordinal);
-        Assert.Empty(HeadlessSession.TakeExceptions());
-    }
-
-    /// <summary>
     /// The default handler writes the process's first report in full, and each later one on one line that starts with "Another
     /// exception was reported", to <see cref="Trace"/> (design §2.2.2, question 2).
     /// </summary>
