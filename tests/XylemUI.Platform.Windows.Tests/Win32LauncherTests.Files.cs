@@ -76,6 +76,7 @@ public sealed partial class Win32LauncherTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
+    /// - A CI runner (<see cref="SkipUnlessCi"/>): skipped on any other machine.
     /// - A file type registered under HKCU for the test alone, whose "open" command runs
     ///   <c>rundll32.exe kernel32.dll,GetCurrentProcessId</c>, which shows no window and ends at once; the shell reports that
     ///   command for the type with no verb named (<c>AssocQueryStringW</c>), so that the OS's window to choose an app cannot show.
@@ -95,6 +96,7 @@ public sealed partial class Win32LauncherTests
     public void LaunchFileAsync_RegisteredType_CompletesTrueOnTheUiThread() =>
         ui.Invoke(() =>
         {
+            SkipUnlessCi();
             using var type = new TestFileType();
             Assert.Equal(type.Command, AssociatedFileCommand(type.Extension));
             using var folder = new TestFolder();
@@ -114,6 +116,7 @@ public sealed partial class Win32LauncherTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
+    /// - A CI runner (<see cref="SkipUnlessCi"/>): skipped on any other machine.
     /// - A file type registered under HKCU for the test alone whose one verb, its default, is "xylemui-run" and runs the handler of
     ///   the tests above; the shell reports that command for the type with no verb named, and none for "open". A file of that type in
     ///   a folder made for the test.
@@ -129,6 +132,7 @@ public sealed partial class Win32LauncherTests
     public void OpenFile_UsesTheTypesDefaultVerb() =>
         ui.Invoke(() =>
         {
+            SkipUnlessCi();
             using var type = new TestFileType("xylemui-run");
             Assert.Equal(type.Command, AssociatedFileCommand(type.Extension));
             Assert.Null(AssociatedFileCommand(type.Extension, "open"));
@@ -144,6 +148,7 @@ public sealed partial class Win32LauncherTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
+    /// - A CI runner (<see cref="SkipUnlessCi"/>): skipped on any other machine.
     /// - A file type registered under HKCU for the test alone, as in the test above; a folder made for the test.
     ///
     /// Steps:
@@ -156,6 +161,7 @@ public sealed partial class Win32LauncherTests
     public void OpenFile_PathsThatDoNotExist_ReturnFalse() =>
         ui.Invoke(() =>
         {
+            SkipUnlessCi();
             using var type = new TestFileType();
             using var folder = new TestFolder();
 
@@ -171,6 +177,7 @@ public sealed partial class Win32LauncherTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
+    /// - A CI runner (<see cref="SkipUnlessCi"/>): skipped on any other machine.
     /// - A file type registered under HKCU for the test alone, as in the tests above; a file of that type in a folder made for the
     ///   test, a symbolic link to it, and a file of that type in a folder deep enough that its path has more than 260 characters.
     ///   A UNC path reaches the file through the drive's administrative share on this machine (<c>\\localhost\C$</c>); the case is
@@ -188,6 +195,7 @@ public sealed partial class Win32LauncherTests
     [InlineData(PathForm.Plain, true)]
     [InlineData(PathForm.Slashes, true)]
     [InlineData(PathForm.Unc, true)]
+    [InlineData(PathForm.UncWithPrefix, true)]
     [InlineData(PathForm.SymbolicLink, true)]
     [InlineData(PathForm.Long, true)]
     [InlineData(PathForm.LongWithPrefix, true)]
@@ -196,6 +204,7 @@ public sealed partial class Win32LauncherTests
     public void OpenFile_PathForms(PathForm form, bool expected) =>
         ui.Invoke(() =>
         {
+            SkipUnlessCi();
             using var type = new TestFileType();
             Assert.Equal(type.Command, AssociatedFileCommand(type.Extension));
             using var folder = new TestFolder();
@@ -209,41 +218,47 @@ public sealed partial class Win32LauncherTests
     /// "ファイルを開く口と選んで示す口", "パスの端の場合" and question 8): a path it cannot parse gives false with nothing opened,
     /// and one it parses goes on to <c>SHOpenFolderAndSelectItems</c>. The shell parses a path past MAX_PATH, a UNC path, a link, a
     /// folder with or without a separator at the end, and a drive's root, and does not parse <c>/</c> as the separator nor a path
-    /// after <c>\\?\</c> or <c>\\.\</c>, which the reveal then refuses with false although the open takes them. The test parses
-    /// alone and frees the ID list, so that no window shows.
+    /// after <c>\\?\</c> or <c>\\.\</c>, which the open takes. The reveal writes the first two forms as the shell parses them
+    /// (<see cref="Win32Launcher.ShellPath"/>, the owner's decision on PR #1102), and those parse; a path after <c>\\.\</c> stays,
+    /// and the reveal gives false for it. The test parses alone and frees the ID list, so that no window shows.
     /// </summary>
     /// <remarks>
     /// Preconditions:
+    /// - A CI runner (<see cref="SkipUnlessCi"/>): skipped on any other machine.
     /// - The files of the test above, a folder, and the drive's root; the UNC and the link cases are skipped as above.
     ///
     /// Steps:
-    /// - Parse the path of the case.
+    /// - Parse the path of the case; parse it as the reveal writes it.
     ///
     /// Expected:
-    /// - The answer of the case.
+    /// - The two answers of the case.
     /// </remarks>
     /// <param name="form">The form of the path.</param>
-    /// <param name="expected">Whether the shell parses it.</param>
+    /// <param name="expected">Whether the shell parses it as it is.</param>
+    /// <param name="expectedAsTheRevealWritesIt">Whether the shell parses it as the reveal writes it.</param>
     [Theory]
-    [InlineData(PathForm.Plain, true)]
-    [InlineData(PathForm.Slashes, false)]
-    [InlineData(PathForm.Unc, true)]
-    [InlineData(PathForm.SymbolicLink, true)]
-    [InlineData(PathForm.Long, true)]
-    [InlineData(PathForm.LongWithPrefix, false)]
-    [InlineData(PathForm.Prefix, false)]
-    [InlineData(PathForm.Device, false)]
-    [InlineData(PathForm.Folder, true)]
-    [InlineData(PathForm.FolderWithSeparator, true)]
-    [InlineData(PathForm.DriveRoot, true)]
-    [InlineData(PathForm.Missing, false)]
-    public void ParseDisplayName_PathForms(PathForm form, bool expected) =>
+    [InlineData(PathForm.Plain, true, true)]
+    [InlineData(PathForm.Slashes, false, true)]
+    [InlineData(PathForm.Unc, true, true)]
+    [InlineData(PathForm.UncWithPrefix, false, true)]
+    [InlineData(PathForm.SymbolicLink, true, true)]
+    [InlineData(PathForm.Long, true, true)]
+    [InlineData(PathForm.LongWithPrefix, false, true)]
+    [InlineData(PathForm.Prefix, false, true)]
+    [InlineData(PathForm.Device, false, false)]
+    [InlineData(PathForm.Folder, true, true)]
+    [InlineData(PathForm.FolderWithSeparator, true, true)]
+    [InlineData(PathForm.DriveRoot, true, true)]
+    [InlineData(PathForm.Missing, false, false)]
+    public void ParseDisplayName_PathForms(PathForm form, bool expected, bool expectedAsTheRevealWritesIt) =>
         ui.Invoke(() =>
         {
+            SkipUnlessCi();
             using var folder = new TestFolder();
             string path = PathOf(form, folder, ".xylemui-test");
 
             Assert.Equal(expected, Parses(path));
+            Assert.Equal(expectedAsTheRevealWritesIt, Parses(Win32Launcher.ShellPath(path)));
         });
 
     /// <summary>
@@ -252,6 +267,7 @@ public sealed partial class Win32LauncherTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
+    /// - A CI runner (<see cref="SkipUnlessCi"/>): skipped on any other machine.
     /// - A folder made for the test. A Windows host on the UI thread. The loop's iteration hook quits with 1 after 5 s.
     ///
     /// Steps:
@@ -268,6 +284,7 @@ public sealed partial class Win32LauncherTests
     public void RevealPathAsync_PathThatDoesNotExist_CompletesFalseOnTheUiThread() =>
         ui.Invoke(() =>
         {
+            SkipUnlessCi();
             using var folder = new TestFolder();
             string missing = Path.Combine(folder.Path, "none.xylemui-none");
             using var app = new Win32PlatformApp();
@@ -416,8 +433,11 @@ public sealed partial class Win32LauncherTests
     [InlineData(@"C:\x", @"C:\")]
     [InlineData("C:/x/y.txt", @"C:\x")]
     [InlineData(@"\\server\share\y.txt", @"\\server\share")]
-    [InlineData(@"\\?\C:\x\y.txt", @"\\?\C:\x")]
+    [InlineData(@"\\?\C:\x\y.txt", @"C:\x")]
+    [InlineData(@"\\?\UNC\server\share\y.txt", @"\\server\share")]
+    [InlineData(@"\\.\C:\x\y.txt", @"\\.\C:\x")]
     [InlineData(@"C:\", null)]
+    [InlineData(@"\\?\C:\", null)]
     [InlineData(@"\\server\share", null)]
     [InlineData(@"\\server\share\", null)]
     public void Reveal_SelectionFails_OpensTheFolderAbove(string path, string? expected)
@@ -436,6 +456,53 @@ public sealed partial class Win32LauncherTests
 
         Assert.Equal(expected, opened);
         Assert.Equal(expected is not null, result);
+    }
+
+    /// <summary>
+    /// The reveal gives the shell the path in the form it parses: <c>/</c> as <c>\</c>, a drive path or a UNC path without
+    /// <c>\\?\</c>; a path after <c>\\.\</c>, a <c>\\?\</c> path that is neither, and a plain path stay as they are (design §6.0,
+    /// "ファイルを開く口と選んで示す口", "パスの端の場合"; the owner's decision on PR #1102). The open is given the path unchanged.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A select function that records the path it is given and reports the item selected.
+    ///
+    /// Steps:
+    /// - Reveal the path of the case.
+    ///
+    /// Expected:
+    /// - The select function was given the path of the case.
+    /// </remarks>
+    /// <param name="path">The path revealed.</param>
+    /// <param name="expected">The path the shell is given.</param>
+    [Theory]
+    [InlineData(@"C:\x\y.txt", @"C:\x\y.txt")]
+    [InlineData("C:/x/y.txt", @"C:\x\y.txt")]
+    [InlineData("//server/share/y.txt", @"\\server\share\y.txt")]
+    [InlineData(@"\\?\C:\x\y.txt", @"C:\x\y.txt")]
+    [InlineData(@"\\?\c:\x\y.txt", @"c:\x\y.txt")]
+    [InlineData(@"\\?\C:/x/y.txt", @"C:\x\y.txt")]
+    [InlineData(@"\\?\UNC\server\share\y.txt", @"\\server\share\y.txt")]
+    [InlineData(@"\\?\unc\server\share\y.txt", @"\\server\share\y.txt")]
+    [InlineData(@"\\?\Volume{0b4c2d6e-0000-0000-0000-100000000000}\y.txt", @"\\?\Volume{0b4c2d6e-0000-0000-0000-100000000000}\y.txt")]
+    [InlineData(@"\\?\C:", @"\\?\C:")]
+    [InlineData(@"\\.\C:\x\y.txt", @"\\.\C:\x\y.txt")]
+    public void Reveal_GivesTheShellThePathInTheFormItParses(string path, string expected)
+    {
+        string? given = null;
+
+        bool result = Win32Launcher.Reveal(
+            path,
+            item =>
+            {
+                given = item;
+                return Win32Launcher.Selection.Selected;
+            },
+            _ => throw new InvalidOperationException("The selection worked; no folder is opened.")
+        );
+
+        Assert.True(result);
+        Assert.Equal(expected, given);
     }
 
     // Runs the loop until the task the call starts completes, with a watchdog: whether it had completed when the call returned, the
@@ -510,9 +577,10 @@ public sealed partial class Win32LauncherTests
             case PathForm.Device:
                 return @"\\.\" + file;
             case PathForm.Unc:
+            case PathForm.UncWithPrefix:
                 string unc = $@"\\localhost\{file[0]}${file[2..]}";
                 Assert.SkipUnless(File.Exists(unc), "The drive's administrative share cannot be read on this machine.");
-                return unc;
+                return form == PathForm.Unc ? unc : @"\\?\UNC\" + unc[2..];
             case PathForm.SymbolicLink:
                 string link = Path.Combine(folder.Path, "link" + extension);
                 try
@@ -574,6 +642,9 @@ public sealed partial class Win32LauncherTests
 
         /// <summary>The file through the drive's administrative share on this machine.</summary>
         Unc,
+
+        /// <summary>That UNC path written after <c>\\?\UNC\</c>.</summary>
+        UncWithPrefix,
 
         /// <summary>A symbolic link to the file.</summary>
         SymbolicLink,

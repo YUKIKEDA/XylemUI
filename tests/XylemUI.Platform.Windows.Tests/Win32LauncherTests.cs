@@ -8,10 +8,23 @@ namespace XylemUI.Platform.Windows.Tests;
 // Win32LauncherTests.Files.cs): the URIs it refuses without the OS, the thread it calls ShellExecuteExW on, and the task that
 // completes on the UI thread. No test opens a scheme that has no handler, which shows Windows' window to choose an app (question
 // 12), nor a web page: the URIs given to the OS have a scheme registered for the test alone, whose handler shows no window and
-// ends at once, and the one path given to it does not exist, which the OS refuses with no window (SEE_MASK_FLAG_NO_UI).
+// ends at once, and the one path given to it does not exist, which the OS refuses with no window (SEE_MASK_FLAG_NO_UI). Every
+// test that gives the OS a URI or a path, or registers a scheme or a file type, runs on CI's runners alone (SkipUnlessCi).
 [Collection(UiThreadGroup.Name)]
 public sealed partial class Win32LauncherTests(UiThreadFixture ui)
 {
+    /// <summary>
+    /// Skips a test that registers a URI scheme or a file type under HKCU, or gives a URI or a path to the shell, unless it runs on
+    /// a CI runner: the owner decided that such a test does not touch the file associations of a machine someone works on (Issue
+    /// #1093, https://github.com/YUKIKEDA/XylemUI/issues/1093#issuecomment-7456642255, question 3). GitHub Actions sets
+    /// <c>GITHUB_ACTIONS</c> to <c>true</c> on every runner. The owner's Windows is checked by hand instead (the hand checks).
+    /// </summary>
+    private static void SkipUnlessCi() =>
+        Assert.SkipUnless(
+            Environment.GetEnvironmentVariable("GITHUB_ACTIONS") == "true",
+            "Registers a file type or a URI scheme, or gives a path to the shell: runs on CI's runners only (Issue #1093)."
+        );
+
     /// <summary>
     /// The host refuses a relative URI and a <c>file</c> URI in any case with <see langword="false"/>, before any thread or the OS,
     /// and refuses a null URI and a call off the UI thread with an exception (design §6.0, "URI を開く口", questions 2 and 4).
@@ -63,6 +76,7 @@ public sealed partial class Win32LauncherTests(UiThreadFixture ui)
     /// </summary>
     /// <remarks>
     /// Preconditions:
+    /// - A CI runner (<see cref="SkipUnlessCi"/>): skipped on any other machine.
     /// - A scheme registered under HKCU for the test alone, whose "open" command runs
     ///   <c>rundll32.exe kernel32.dll,GetCurrentProcessId</c>, which shows no window and ends at once; the shell reports that
     ///   command for the scheme (<c>AssocQueryStringW</c>), so that the OS's window to choose an app cannot show. The key is deleted
@@ -82,6 +96,7 @@ public sealed partial class Win32LauncherTests(UiThreadFixture ui)
     public void LaunchUriAsync_RegisteredScheme_CompletesTrueOnTheUiThread() =>
         ui.Invoke(() =>
         {
+            SkipUnlessCi();
             using var scheme = new TestScheme();
             Assert.Equal(scheme.Command, AssociatedCommand(scheme.Name));
             using var app = new Win32PlatformApp();
@@ -216,6 +231,7 @@ public sealed partial class Win32LauncherTests(UiThreadFixture ui)
     /// </summary>
     /// <remarks>
     /// Preconditions:
+    /// - A CI runner (<see cref="SkipUnlessCi"/>): skipped on any other machine.
     /// - A path under a folder that does not exist, with an extension no app handles.
     ///
     /// Steps:
@@ -226,7 +242,11 @@ public sealed partial class Win32LauncherTests(UiThreadFixture ui)
     /// </remarks>
     [Fact]
     public void OpenUri_PathThatDoesNotExist_ReturnsFalse() =>
-        ui.Invoke(() => Assert.False(Win32Launcher.OpenUri(@"C:\xylemui-no-such-folder\none.xylemui-none")));
+        ui.Invoke(() =>
+        {
+            SkipUnlessCi();
+            Assert.False(Win32Launcher.OpenUri(@"C:\xylemui-no-such-folder\none.xylemui-none"));
+        });
 
     /// <summary>
     /// The OS takes a long URI of a registered scheme: one of 4,000 characters, about twice the 2,048 the review named, opens; one
@@ -234,6 +254,7 @@ public sealed partial class Win32LauncherTests(UiThreadFixture ui)
     /// </summary>
     /// <remarks>
     /// Preconditions:
+    /// - A CI runner (<see cref="SkipUnlessCi"/>): skipped on any other machine.
     /// - A scheme registered under HKCU for the test alone, as in the test above, which the shell reports.
     ///
     /// Steps:
@@ -247,6 +268,7 @@ public sealed partial class Win32LauncherTests(UiThreadFixture ui)
     public void OpenUri_LongUris_TakesOneOf4000Characters_AndRefusesOneOf40000() =>
         ui.Invoke(() =>
         {
+            SkipUnlessCi();
             using var scheme = new TestScheme();
             Assert.Equal(scheme.Command, AssociatedCommand(scheme.Name));
 

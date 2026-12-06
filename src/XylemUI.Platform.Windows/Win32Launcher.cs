@@ -129,9 +129,10 @@ internal sealed unsafe class Win32Launcher
     internal static bool Reveal(string path) => Reveal(path, Select, OpenFile);
 
     /// <summary>
-    /// Selects an item with <paramref name="select"/>; when the shell parsed the path but could not select the item, opens the
-    /// folder that holds it with <paramref name="openFolder"/> (design §6.0, "ファイルを開く口と選んで示す口", question 8, and
-    /// question 21 of the design PR #1098). The tests pass their own two functions.
+    /// Writes the path in the form the shell parses (<see cref="ShellPath"/>) and selects the item with <paramref name="select"/>;
+    /// when the shell parsed the path but could not select the item, opens the folder that holds it with
+    /// <paramref name="openFolder"/> (design §6.0, "ファイルを開く口と選んで示す口", question 8, and question 21 of the design PR
+    /// #1098). The tests pass their own two functions.
     /// </summary>
     /// <param name="path">The item's path.</param>
     /// <param name="select">What parses the path and selects the item.</param>
@@ -142,6 +143,7 @@ internal sealed unsafe class Win32Launcher
     /// </returns>
     internal static bool Reveal(string path, Func<string, Selection> select, Func<string, bool> openFolder)
     {
+        path = ShellPath(path);
         switch (select(path))
         {
             case Selection.Selected:
@@ -153,6 +155,31 @@ internal sealed unsafe class Win32Launcher
                 string? parent = Path.GetDirectoryName(Path.TrimEndingDirectorySeparator(path));
                 return parent is not null && openFolder(parent);
         }
+    }
+
+    /// <summary>
+    /// Writes a path in the form the shell parses, for the reveal alone (design §6.0, "ファイルを開く口と選んで示す口", "パスの端の場合";
+    /// the owner's decision on PR #1102): <c>/</c> becomes <c>\</c>, <c>\\?\X:\</c> becomes <c>X:\</c>, and <c>\\?\UNC\</c> becomes
+    /// <c>\\</c>. <c>SHParseDisplayName</c> parsed none of the first three forms on CI's runner, while <c>ShellExecuteExW</c> opened
+    /// them all, so that a path the open takes is one the reveal selects. A path after <c>\\.\</c> stays, as it names no folder of
+    /// the shell's.
+    /// </summary>
+    /// <param name="path">The path, fully qualified.</param>
+    /// <returns>The path the shell is given; <paramref name="path"/> itself when nothing changes.</returns>
+    internal static string ShellPath(string path)
+    {
+        if (path.Contains('/', StringComparison.Ordinal))
+        {
+            path = path.Replace('/', '\\');
+        }
+
+        if (path.StartsWith(@"\\?\UNC\", StringComparison.OrdinalIgnoreCase))
+        {
+            return @"\\" + path[8..];
+        }
+
+        bool drive = path.Length >= 7 && path.StartsWith(@"\\?\", StringComparison.Ordinal) && char.IsAsciiLetter(path[4]);
+        return drive && path[5] == ':' && path[6] == '\\' ? path[4..] : path;
     }
 
     /// <summary>
