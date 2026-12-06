@@ -74,6 +74,16 @@ public static class PrimitiveKeyBindings
     public const string SliderContext = "Slider";
 
     /// <summary>
+    /// The context of a rating's node.
+    /// </summary>
+    public const string RatingContext = "Rating";
+
+    /// <summary>
+    /// The context of a swatch picker's node, which holds its swatches.
+    /// </summary>
+    public const string SwatchPickerContext = "SwatchPicker";
+
+    /// <summary>
     /// Adds the default rows of the parts.
     /// </summary>
     /// <param name="keymap">The keymap.</param>
@@ -119,6 +129,36 @@ public static class PrimitiveKeyBindings
         AddRadioGroup(keymap);
         AddButtons(keymap);
         AddSlider(keymap);
+        AddRating(keymap);
+        AddSwatchPicker(keymap);
+    }
+
+    // The rows of a rating (design §13.1, "The selection group", "Keys"): the arrows and the ends, with the slider's actions, as a
+    // rating is a slider to assistive technology. Page Up and Page Down have no row (WinUI's RatingControl.cpp lines 1013 to 1028).
+    private static void AddRating(Keymap keymap)
+    {
+        const string Rating = RatingContext;
+        _ = keymap.Bind("right", new SliderActions.Increase(), Rating);
+        _ = keymap.Bind("up", new SliderActions.Increase(), Rating);
+        _ = keymap.Bind("left", new SliderActions.Decrease(), Rating);
+        _ = keymap.Bind("down", new SliderActions.Decrease(), Rating);
+        _ = keymap.Bind("home", new SliderActions.ToMinimum(), Rating);
+        _ = keymap.Bind("end", new SliderActions.ToMaximum(), Rating);
+    }
+
+    // The rows of a swatch picker (design §13.1, "Pick from swatches"): left and right as a radio group's, and its own up and down,
+    // which move by a column in a grid.
+    private static void AddSwatchPicker(Keymap keymap)
+    {
+        const string Picker = SwatchPickerContext;
+        _ = keymap.Bind("left", new RadioGroupActions.SelectPrevious(), Picker);
+        _ = keymap.Bind("right", new RadioGroupActions.SelectNext(), Picker);
+        _ = keymap.Bind("up", new SwatchPickerActions.SelectUp(), Picker);
+        _ = keymap.Bind("down", new SwatchPickerActions.SelectDown(), Picker);
+        _ = keymap.Bind("ctrl-left", new RadioGroupActions.FocusPrevious(), Picker);
+        _ = keymap.Bind("ctrl-right", new RadioGroupActions.FocusNext(), Picker);
+        _ = keymap.Bind("ctrl-up", new SwatchPickerActions.FocusUp(), Picker);
+        _ = keymap.Bind("ctrl-down", new SwatchPickerActions.FocusDown(), Picker);
     }
 
     // The rows of a slider (design §13.1, "The selection group", "Keys"): the four arrows whatever its orientation, the pages, and

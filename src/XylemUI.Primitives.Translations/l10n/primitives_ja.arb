@@ -61,5 +61,9 @@
   "keyboardKeyArrowRight": "右",
   "keyboardKeyArrowUp": "上",
   "keyboardKeyArrowDown": "下",
-  "keyboardKeyContextMenu": "アプリケーション"
+  "keyboardKeyContextMenu": "アプリケーション",
+  "ratingValueLabel": "評価、{value} / {max}",
+  "ratingCommunityValueLabel": "コミュニティの評価、{value} / {max}",
+  "ratingUnsetLabel": "評価が設定されていません",
+  "ratingRoleDescription": "評価スライダー"
 }
