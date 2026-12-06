@@ -133,9 +133,13 @@ Issue #1104。設計は設計書 §2.11.1「画面に出る時期」（設計の
 | 色が同じ時だけ渡す（比べ方を逆にする） | 同上 |
 | Mica の窓のスワップチェーンにも渡す | `MicaWindow_DrawsIntoACompositionSwapChain_AndClearsWithTransparency` |
 
-## 残り（この PR がまだ終えていないこと）
+## オーナーの実機の確かめ
 
-- **オーナーの実機の確かめ:** `samples/Buttons` と Mica の窓を手でドラッグする。
+`dc7780f7` で、オーナーが `samples/Buttons` と Mica の窓を手でドラッグした（[コメント 7460346378](https://github.com/YUKIKEDA/XylemUI/pull/1113#issuecomment-7460346378)、[コメント 7460378906](https://github.com/YUKIKEDA/XylemUI/pull/1113#issuecomment-7460378906)）。
+
+- 不透明の窓: 中身は伸びなかった。
+- Mica の窓: ドラッグの間、閉じるボタンは消えなかった。
+- 幅が 150 px ほどでは、枠だけのバーの右のボタンが切れる。これは狭い幅の扱いで、行 TB1 の 3 つ目の PR の仕事であり、この行のものではない。
 
 ## 再現
 
