@@ -1079,6 +1079,21 @@ Rejected:
   - Flutter と同じく `tabLabel`（"Tab $tabIndex of $tabCount"）と開閉の文を足す（Narrator が文と UIA の性質の両方を読む。2 巡目の 10）
   - 測ることを、タブの切り替え、帯と Stepper の矢印、区切りのキーだけにする（Viewbox の窓の大きさの変更、あふれた帯、2 つの動きが重なる時の段の時間を測らずに残す。2 巡目の 11）
 
+Decision（行 B3 の Grill の 3 巡目と、設計の PR #1091 の本文の問い 1〜3、2026-12-06 にオーナーがすべて推奨のとおりに決定。Issue #1089 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7454382981 ）:
+  Expander の高さは、Core に足す倍率の layout の性質（行 L14 の `LayoutStyle.HeightFactor`）で動かす。区切りは役 Separator と `Range` とハンドラを保ち、AccessKit に `Role::Splitter` を読み取り専用を許す役に足す直しを行 AX2 で出す。区切りのドラッグ中は毎回並べ直す形を保ち、予算を超えた layout の費用は行 M1b で比べる相手と比べてから直す所を決める。PR #1091 の問い 1〜3 の API の形、並べ替えの要求 `MoveRequested`、`Elements.Viewbox(content, fit = ImageFit.Contain)` は設計書のとおり
+
+Reason:
+  2 つの高さの動かし方は、設計の PR の測定で費用が同じだった（`docs/benchmarks/b3-design.md`）。倍率の形は layout の結果を読み戻さず、開いている間に中身が変わっても遅れない。高さが動く相手のうち、layout の木を持つ Flutter（3.47.8 の `widgets/expansible.dart` 364〜467 行目）が倍率の形である。区切りの値は APG の Window Splitter の形で、上流の 1 行の直し（AccessKit の issue #866）で Windows でも書ける。ドラッグの layout の費用は、幅が変わった 1,000 の行の layout で、窓の幅の変更と同じ種類だった
+
+Rejected:
+  - Expander の中身を切り抜く箱の `Height` を、前のフレームの layout の結果から毎フレーム書く（Fluent v9 の `Collapse` が `scrollHeight` まで `maxHeight` を動かす形に近い）（中身の高さが途中で変わると 1 フレーム遅れ、開き終えた時に書いた高さを外す必要がある。3 巡目の 1）
+  - Expander の高さを一度に変え、中身の変形だけを動かす（WinUI の `Expander.xaml` の `TranslateY`）（下の区画が跳ぶ。3 巡目の 1）
+  - 区切りの役を Slider にする（今すぐ書けるが、支援技術が区切りをスライダーと読み上げ、どの相手もしない。3 巡目の 2）
+  - 区切りの `Range` とハンドラを外す（Avalonia 12.1.4 の `GridSplitter` と Windows Community Toolkit の `SizerAutomationPeer` の形）（上流の 1 行の直しで届く APG の形を自分から捨てる。3 巡目の 2）
+  - 区切りの `Range` を読み取り専用の値として出し、上流には何もしない（同じ理由。3 巡目の 2）
+  - 区切りに、離すまで線だけを描く設定を足す（Avalonia 12.1.4 の `GridSplitter.ShowsPreview`、`GridSplitter.cs` 40〜41 行目）（費用の元の行の layout を直さず、窓の縁を引く時は同じ費用が残る。比べる相手と比べた後に要れば足せる。3 巡目の 3）
+  - 区切りのドラッグ中だけ並べ直しを間引く（区画の端がポインタから遅れ、どの相手もしない。3 巡目の 3）
+
 ---
 
 ## 部分木のつなぎ替え（行 RP1）

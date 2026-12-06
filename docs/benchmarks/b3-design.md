@@ -50,6 +50,7 @@ Windows 11、Intel Core i5-13400F。場面は NativeAOT の Release で、`bench
 - C の 17.2 µs と 462.7 µs は同じ 1 回の値である。それを除くと、C の `layout` は 5.8〜6.2 µs、layout の後のフレームは 264.6〜346.5 µs で、B と重なる
 - C は、区画の中身の高さを中身から求め直すので、算法が走るノードが 3 つ多い。時間の差は、ばらつきより小さい
 - layout の後のフレームの段の内訳は取っていない。どちらの形でも同じ木の同じ部分が動くので、形を選ぶ材料にはならない
+- Grill の 3 巡目の 1 で、C（倍率の性質を Core に足す新しい行 L14）にすると、オーナーが決めた（Issue #1089 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7454382981 ）
 
 ## 3. 区切りのドラッグ（`b3-split`）
 
@@ -67,7 +68,7 @@ Windows 11、Intel Core i5-13400F。場面は NativeAOT の Release で、`bench
 
 - **なぜ 3 ms か:** 区画の幅が変わると、1,000 の行がすべて新しい幅の制約で layout し直される。1 フレームで layout の算法が走るノードを数えると 3,114 だった（JIT の Release で数えた。数は時間と違って機械の負荷で変わらない）。文字の葉を同じ大きさの箱にすると 2,986 で、ほとんどが行である。行 1 つにつき約 3 回走る（どの段で何回走るかの内訳は取っていない）。3.3 ms を 3,114 で割ると、1 回あたり約 1 µs で、行 V1a の、幅が変わる時の文字の葉 1 つあたりの費用（`docs/benchmarks/v1a-text-leaf.md`）と同じ程度である
 - これは、窓の幅を変えた時に同じ木が払う費用と同じ種類である。区切りに固有の費用ではない
-- §11.3 の Layout の予算（120 Hz で 2.0 ms）を超える。ロードマップの行 B3 の「予算を超えたら持ち帰る」のとおり、Grill の 3 巡目で問う
+- §11.3 の Layout の予算（120 Hz で 2.0 ms）を超える。Grill の 3 巡目の 3 で、毎回並べ直す形を保ち、多くの行の幅が変わる場面を行 M1b で Flutter・Avalonia・GPUI と比べてから直す所を決めると、オーナーが決めた（Issue #1089 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7454382981 ）
 
 ## 4. 区切りの読み取り専用（UIA のクライアントのテスト）
 
@@ -85,3 +86,4 @@ Windows 11、Intel Core i5-13400F。場面は NativeAOT の Release で、`bench
 - adapter の `SetValue` は、使えない節かどうかだけを見て、読み取り専用を見ない。それでもハンドラに届かなかったので、UIA の側が IsReadOnly を見て断ったと考える。どこで断ったかは確かめていない
 - 上流の AccessKit の issue #866（2026-11-18、開いたまま）が、同じ `0x80131509` を報告し、`is_read_only_supported` に `Role::Splitter` を足す 1 行の直しで動くと書いている
 - Narrator では確かめていない
+- Grill の 3 巡目の 2 で、役 Separator と `Range` とハンドラを保ち、`Role::Splitter` の直しを行 AX2 で上流に出すと、オーナーが決めた（Issue #1089 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7454382981 ）
