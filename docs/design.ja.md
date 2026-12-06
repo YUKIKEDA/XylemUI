@@ -1507,12 +1507,12 @@ public interface IFrameScheduler
 
 | プラットフォーム       | マッピング先                                                                                                                                             |
 | ---------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Windows                | DXGI待機可能スワップチェーンのフレームレイテンシオブジェクトを `MsgWaitForMultipleObjectsEx` でメッセージと多重待機。`DwmFlush` は UI スレッドで使わない |
+| Windows                | DXGI待機可能スワップチェーンのフレームレイテンシオブジェクトを `MsgWaitForMultipleObjectsEx` でメッセージと多重待機。`DwmFlush` はフレームの時計に使わない（同期のリサイズの後だけ呼ぶ、§2.11.1「画面に出る時期」） |
 | macOS                  | `CADisplayLink`（メインスレッドRunLoop上で安全、下記参照）                                                                                               |
 | Wayland                | `wl_surface`のframe callback                                                                                                                             |
 | X11/wgpu-native(Linux) | wgpuのSurface present待機に準ずる                                                                                                                        |
 
-**S3（C# 版で検証済み、Issue #10）:** `MsgWaitForMultipleObjectsEx` でメッセージと waitable `HANDLE` を多重待機し、フレームのコールバックと投函されたメッセージの両方が進んだ。フレームの要求がないときはハンドルなしで待ち、300 ms のアイドル中にループの反復は1回（ポーリングなし）、UI スレッドの CPU 時間は計測の分解能（スケジューラのティック、約 15.6 ms）未満だった。他スレッドからの起床は 0.36〜0.39 ms で UI スレッドを起こした。定常状態のフレームでループとスケジューラは確保しない。S3 では DXGI の `GetFrameLatencyWaitableObject` の代わりに高分解能の waitable timer（60 Hz）を待機ハンドルにした。待ち方は同じで、S7 で差し替える。UI スレッドで `DwmFlush` は使わない。
+**S3（C# 版で検証済み、Issue #10）:** `MsgWaitForMultipleObjectsEx` でメッセージと waitable `HANDLE` を多重待機し、フレームのコールバックと投函されたメッセージの両方が進んだ。フレームの要求がないときはハンドルなしで待ち、300 ms のアイドル中にループの反復は1回（ポーリングなし）、UI スレッドの CPU 時間は計測の分解能（スケジューラのティック、約 15.6 ms）未満だった。他スレッドからの起床は 0.36〜0.39 ms で UI スレッドを起こした。定常状態のフレームでループとスケジューラは確保しない。S3 では DXGI の `GetFrameLatencyWaitableObject` の代わりに高分解能の waitable timer（60 Hz）を待機ハンドルにした。待ち方は同じで、S7 で差し替える。UI スレッドで `DwmFlush` をフレームの時計には使わない。同期のリサイズの経路だけは、Present の後に 1 回呼ぶ（§2.11.1「画面に出る時期」、行 RS1）。
 
 **S7（C# 版で検証済み、Issue #34）:** スワップチェーン（flip モデル、`FRAME_LATENCY_WAITABLE_OBJECT`、最大レイテンシ 1）の待機オブジェクトを `Win32MessageLoop.SetFrameClock` でフレームクロックにすると、ループはフレームを要求している間だけそれをメッセージと多重待機し、フレームの間隔はディスプレイの更新（60 Hz で中央値 16.66 ms）に揃った。要求していない間は待たないので、Present もしない。スワップチェーンができる前（と、スワップチェーンを持たないウィンドウ）は、S3 の waitable timer が残る。
 
@@ -1621,9 +1621,10 @@ public interface IFrameScheduler
 3. ビューを作り直し、大きさに依る定数を書き直す
 4. NotifyWindowResized（§2.4.1）で新しい AvailableSpace を渡す
 5. 同期の描画（materialization → layout → DisplayList → Draw → Present）
+6. 5 が Present した時だけ DwmFlush（行 RS1。下の「画面に出る時期」）
 ```
 
-1〜3 はレンダラの `D3D11Renderer.Resize`、4〜5 は窓の核の `Resize`（`WindowFrames.Resize`）が行い、ホストが 1〜3 の後に 4〜5 を呼ぶ（§6.0）。1〜3を飛ばして4以降へ進むことは、Windowsバックエンドでは禁止する。今のビューはレンダーターゲットのビュー 1 つで、深度のビュー（DSV）は無い。初めの一覧は大きさを木に渡すことを 1 に置いていたが、コードは今の順で、レイアウトはビューに触れないので、順はどちらでも描画の前に 1〜3 が終わる（Issue #877 の Grill でオーナーが決定、一覧をコードの順に直した）。
+1〜3 はレンダラの `D3D11Renderer.Resize`、4〜5 は窓の核の `Resize`（`WindowFrames.Resize`）が行い、ホストが 1〜3 の後に 4〜5 を呼ぶ（§6.0）。6 はホストが 5 の後に呼ぶ。1〜3を飛ばして4以降へ進むことは、Windowsバックエンドでは禁止する。今のビューはレンダーターゲットのビュー 1 つで、深度のビュー（DSV）は無い。初めの一覧は大きさを木に渡すことを 1 に置いていたが、コードは今の順で、レイアウトはビューに触れないので、順はどちらでも描画の前に 1〜3 が終わる（Issue #877 の Grill でオーナーが決定、一覧をコードの順に直した）。
 
 **S7（C# 版で検証済み）:** 1 の「解放」には、デバイスコンテキストに結び付いたままのビューを外すこと（`OMSetRenderTargets(0, null, null)`）も含める。`ResizeBuffers` のドキュメントが、ビューがコンテキストに結び付いていないことを求めているためである。WARP と手元のハードウェアでは、描画の後・Present の前に外さずに呼んでも通った（ランタイムが外していると見られる）が、ドライバの実装に頼らずドキュメントの契約に合わせる。ビューそのものを残したまま `ResizeBuffers` を呼ぶと `DXGI_ERROR_INVALID_CALL` になることをテストで確かめた。`WM_SIZE` の同期描画（S4）の中で `Resize` → 描画 → Present が通った
 
@@ -1660,10 +1661,31 @@ void OnSynchronousResize(Win32Window window, int width, int height)   // width �
     float scale = window.ScaleFactor;
     _core.Resize(new Size(width / scale, height / scale), scale);     // 窓の核: NotifyWindowResized → materialization → layout
                                                                        // → DisplayList → IRenderTarget.Draw → Present（§2.10 と同順）
+    if (/* 窓の核の Resize が Present した */) { DwmFlush(); }        // 行 RS1: 合成の回まで WM_SIZE から戻らない（下の「画面に出る時期」）
 }
 ```
 
 `WM_SIZE` で `IsActive` を見て保留にするのと、`SynchronousRenderGuard.Enter` で区間に入るのは、今どおり `Win32Window` である（`src/XylemUI.Platform.Windows/Win32Window.cs` 282〜297 行目と 316 行目）。ホストの関数は、その区間の中で呼ばれる。
+
+**画面に出る時期（行 RS1。決定（[PR #1082 の問い 1・2](https://github.com/YUKIKEDA/XylemUI/pull/1082#issuecomment-7456334409)）、2026-12-06、Issue #1101）:** 上の 5 は新しい大きさの絵を描いて Present するが、その絵が画面に出る時期は、これまで決めていなかった。`WM_SIZE` が来た時、窓の大きさはもう変わっている（`SetWindowPos` の中から送られる）。DWM は次の合成の回で窓を新しい大きさで出すが、`Present(1, 0)`（`D3D11Renderer.cs` 848 行目）の絵は、それより後の回で出ることがある。その間は前の絵が出る。不透明の hwnd のスワップチェーン（`DXGI_SCALING_STRETCH`、同じファイルの 1132 行目）は前の絵を新しい大きさに伸ばして見せ、Mica のコンポジションのスワップチェーン（§6.0.2「Mica の描き方」）は広がった所に何も出さない。ドラッグでは `WM_SIZE` が 1 リフレッシュの間に何回も来るので、中身が窓に遅れてついてきて、文字が伸び縮みして見える（オーナーが `samples/Buttons` と行 TB1 の Mica の窓で見た。Mica の窓では右のキャプションのボタンがときどき消える）。
+
+- **契約:** 同期の描画が Present した時は、ホストがその後に `DwmFlush` を呼ぶ。DWM の合成の回が終わるまで `WM_SIZE` から戻らないので、次の大きさの変更（`DefWindowProc` のモーダルループの次の `SetWindowPos`）は、その合成の後になる。Present しなかった時（大きさ 0、隠した窓と最小化した窓、例外）は呼ばない。上の「ガード」で保留にしたリサイズを区間の後に描いた時も、Present したら呼ぶ
+- **呼ぶ場所（提案。設計の PR の問い 1）:** ホストの同期の描画の関数（`Win32PlatformWindow.Render`）が、窓の核の `Resize` の後に呼ぶ。Present したかは、窓の核が数える Present の回数（`WindowFrames.PresentCount`）の前後で読む
+- **呼ぶ時（提案。設計の PR の問い 2）:** モーダルループの中（`WM_ENTERSIZEMOVE`〜`WM_EXITSIZEMOVE`）に限らず、同期の描画が Present した時はいつも呼ぶ（最大化と元に戻す、アプリの `SetWindowPos`、DPI の変化も、同じく伸びた絵が出るため）。Flutter も、表面の大きさが変わる `WM_SIZE` の後の 1 フレームで呼び、ドラッグに限らない
+- **費用:** `WM_SIZE` は、Present の後に最大 1 リフレッシュ（60 Hz で 16.7 ms）長く止まる。ドラッグの大きさの変更は、1 リフレッシュに 1 回までになる。アプリが `SetWindowPos` で大きさを変えた時も、その呼び出しが同じだけ長くなる。DWM が合成しない時（画面が眠っている、窓が覆われている）は、`DwmFlush` がすぐ戻ることがある（GPUI の `crates/gpui_windows/src/vsync.rs` 45〜51 行目のコメント。この機械では確かめていない）。直す前と後の時間は、行 RS1 の実装の PR が `XylemUI.E2E wm-size` で測る
+- **§2.11 との関係:** §2.11 の表の「`DwmFlush` はフレームの時計に使わない」は変えない。この呼び出しはフレームを待つ時計ではなく、同期の描画の後に 1 回待つだけである。§2.11「待たずに出した Present」で却下した「待たずに出す Present の前にも待機オブジェクトを待つ」とは違う。あれは絵を出すのを最大 1 リフレッシュ遅らせる。こちらは Present の後に待つので、絵は遅れず、次の大きさの変更が遅れる。待機オブジェクトの数え方（余りの数え方）は変えない
+- **`DXGI_SCALING_NONE`（PR #1082 の問い 1 の (B)）:** 不透明のスワップチェーンを `DXGI_SCALING_NONE` にすると、伸ばさずに左上に寄せて出し、余った所は窓の背景になる。コンポジションのスワップチェーンは STRETCH だけなので、Mica の窓には効かない。`DwmFlush` の効き目を測った後に、測った値と案を添えて足すかをオーナーに問う（行 RS1 の受け入れ。決定はまだ無い）
+- **測り方:** 行 RS1 の受け入れ（Issue #1101）。ドラッグの間の伸びたフレームと遅れたフレームの回数を、直す前と後で PresentMon と画面の取り込みで数え、`docs/benchmarks/rs1-resize.md` に書く
+
+比べたもの（どれも行 RS1 の設計の時に読んだ）:
+
+| | 大きさの変更の時の描画 | 合成を待つか | 伸ばし方 |
+| --- | --- | --- | --- |
+| Flutter 3.47.8 | プラットフォームのスレッドが `WM_SIZE` の中で、新しい大きさのフレームが Present されるまで最大 100 ms 待つ（`engine/src/flutter/shell/platform/windows/flutter_windows_view.cc` 208〜260 行目、上限は 29 行目） | 新しい大きさのフレームを Present した後、ラスタのスレッドが `DwmFlush` を呼ぶ（同じファイルの 765〜776 行目。コメントは「前の大きさの面が今の大きさのビューに伸ばされる乱れを和らげる」）。プラットフォームのスレッドを起こす `PostTask`（770 行目）は `DwmFlush` の前なので、Flutter では `WM_SIZE` が合成の回より先に戻ることがある。XylemUI は UI スレッドで描くので、`DwmFlush` の間は `WM_SIZE` も止まる | ANGLE のスワップチェーン（`egl/manager.cc` 293 行目の `EGL_FIXED_SIZE_ANGLE`）。その scaling は読んでいない |
+| Avalonia 12.1.4 | `WM_SIZE` はレイアウトだけを走らせ（`src/Avalonia.Controls/TopLevel.cs` 730〜737 行目）、レンダラの `Resized` は何もしない（`src/Avalonia.Base/Rendering/Composition/CompositingRenderer.cs` 240〜242 行目）。`WM_PAINT`（`src/Windows/Avalonia.Win32/WindowImpl.AppWndProc.cs` 694〜708 行目）で、合成のスレッドが描き終えるまで待つ（`src/Avalonia.Base/Media/MediaContext.Compositor.cs` 98〜113・121〜124 行目） | 待たない。`DwmFlush` は vblank を待てない時の時計の代わりだけ（`src/Windows/Avalonia.Win32/DirectX/DxgiConnection.cs` 120 行目） | 既定は合成の面（WinUI Composition、DirectComposition の仮想の面） |
+| GPUI（zed v1.25.3） | `WM_SIZE` はスワップチェーンの大きさを変えるだけで描かない（`crates/gpui_windows/src/events.rs` 223〜253 行目）。モーダルループの間は `USER_TIMER_MINIMUM` のタイマー（279〜295 行目）で描く（304〜313 行目） | 待たない。`DwmFlush` は vsync のスレッドの時計だけ（`vsync.rs` 37 行目） | コンポジションのスワップチェーンは STRETCH（`directx_renderer.rs` 1315〜1316 行目）、hwnd の経路は NONE（1344 行目） |
+| WinUI（microsoft-ui-xaml `061fb6b`） | `WM_SIZE`（`dxaml/xcp/dxaml/lib/DesktopWindowImpl.cpp` 1738〜1739 行目）は、XAML の島の子窓の大きさを `SetWindowPos` で変え（2002 行目 → `WindowChrome_Partial.cpp` 73〜80 行目 → `dxaml/xcp/components/WindowChrome/CWindowChrome.cpp` 352〜357・402〜408 行目）、`SizeChanged` を上げるだけで、その場では描かない | 窓の側では待たない（リポジトリで `DwmFlush` を使うのはテストだけ）。島の合成（Windows App SDK の Microsoft.UI.Composition）が窓の大きさとどう揃えるかは、ソースが公開されておらず読んでいない | 合成の visual |
+| Windows Terminal（`9e6cf22`） | — | — | hwnd のスワップチェーンを `DXGI_SCALING_NONE` で作る（`src/renderer/atlas/AtlasEngine.r.cpp` 342 行目） |
 
 ### 2.12 .NET GCとネイティブ層の境界
 
@@ -6550,7 +6572,7 @@ public sealed class WindowControls
 - **寿命:** DirectComposition の装置・的・visual は、レンダラが窓ごとに作って持ち、スワップチェーンの後に放す。作れなければ、その窓は不透明のスワップチェーンで作り直し、単色で塗る（§11.2）。行 MW1 のプロセスに 1 つのデバイスとの組み合わせ（装置を窓ごとにするか、デバイスに 1 つにするか）は、行 MW1 の 1 つ目の PR が決める
 - **スレッドと COM:** DirectComposition の装置・的・visual は、レンダラが D3D11 を呼ぶのと同じ UI スレッドで作り、`Commit` もそのスレッドで呼ぶ（決定（PR #1012 の問い 12））。DirectComposition の物が COM のアパートメント（`CoInitializeEx`）を要るか、作ったスレッドの外から触れてよいかは、この PR では Microsoft Learn で確かめていない。実装の PR 4 の前に `DCompositionCreateDevice` と `IDCompositionDevice` の頁を読み、ここに書く（`.cursor/rules/interop.mdc`）
 - **デバイスの喪失:** DirectComposition の装置は D3D11 のデバイスの上に作るので、デバイスが失われた時（§5.2「失敗の後の後始末」）は、スワップチェーンと一緒に装置・的・visual も作り直す。装置そのものの状態は `IDCompositionDevice::CheckDeviceState` で読める（頁はこの PR で読んでいない）。作り直しの順は、デバイスの作り直しを入れる行 R1 の設計に、不透明の窓の作り直しと並べて書く。実装の PR 4 は、前の的を放してから新しい的を作ることをテストに入れる（同じ窓に 2 つ目の的を作れるかは確かめていない）
-- **リサイズの間:** `DXGI_SCALING_STRETCH` のスワップチェーンは、visual の大きさと違う大きさの絵を伸ばして合成する。§2.11.1 の同期の描画は、`WM_SIZE` の中で新しい大きさの絵を描いて Present するので、多くの場合は伸びた絵の時間は短い。ただし、DirectComposition の合成と窓の大きさの変化が同じ合成の回に揃うかは確かめていない。実装の PR 4 で、枠をドラッグしてリサイズする間に伸びた絵や、絵と窓の枠のずれが見えるかを実機で見て、不透明の窓と並べて書く。見えれば、対策（`Commit` の時期、GPUI の扱い）をオーナーに問う
+- **リサイズの間:** `DXGI_SCALING_STRETCH` のスワップチェーンは、visual の大きさと違う大きさの絵を伸ばして合成する。§2.11.1 の同期の描画は、`WM_SIZE` の中で新しい大きさの絵を描いて Present するので、多くの場合は伸びた絵の時間は短い。実装の PR 4（PR #1082）のオーナーの実機の確かめで、不透明の窓でも Mica の窓でも、ドラッグの間に中身が遅れてついてきて伸び縮みし、Mica の窓では広がった所に絵が無く、右のキャプションのボタンがときどき消えた。直し方（同期の Present の後の `DwmFlush`）と測り方は行 RS1 に分けた（[PR #1082 の問い 1・2](https://github.com/YUKIKEDA/XylemUI/pull/1082#issuecomment-7456334409)、2026-12-06。§2.11.1「画面に出る時期」）。行 TB1 の Mica の PR は行 RS1 を待たない
 - **すべての窓を DirectComposition にするか（2 巡目の 4。決める場所は決定（PR #1012 の問い 13））:** 下の「測ること」の Mica の経路の数を、行 TB1 の Mica の PR（実装の 4 つ目）に書き、その PR でオーナーに聞く。GPUI は使える時は常に使う（`directx_renderer.rs` 135・174 行目の分かれ道）。オーナーが「すべての窓を移す」と答え、その PR の中で移さない時は、移す作業の行をその PR で `docs/roadmap.md` に足す（`.cursor/rules/defer.mdc`）
 
 #### a11y（2 巡目の 5）
