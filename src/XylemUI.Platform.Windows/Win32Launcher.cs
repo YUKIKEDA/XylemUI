@@ -11,7 +11,9 @@ namespace XylemUI.Platform.Windows;
 /// <remarks>
 /// On the UI thread <c>ShellExecuteExW</c> stopped it for 308.8 ms the first time in the process and 9.45 ms after for a URI
 /// (medians of the spike of Issue #1064), and for 118.1 ms and 48.1 ms for a file; <c>SHOpenFolderAndSelectItems</c> stopped it
-/// for 378.0 ms when it opened a window (Issue #1093, <c>docs/benchmarks/pl3-design.md</c>). Making the thread stops it for
+/// for 378.0 ms when it opened a window (Issue #1093, <c>docs/benchmarks/pl3-design.md</c>). In the owner's hand checks (PR
+/// #1102) a reveal took 1327.9 ms to 13483.1 ms, and where its stages were timed this call took all but 25 ms to 97 ms of it.
+/// Making the thread stops it for
 /// 0.223 ms to 0.663 ms. The thread is not kept between calls, so that none waits while nothing is opened. Shell extensions need
 /// the single-threaded apartment (Microsoft Learn's <c>ShellExecuteW</c>), <c>SHOpenFolderAndSelectItems</c> needs COM initialized,
 /// and .NET puts a new thread in the multithreaded apartment unless it is told otherwise, so the thread is set to the
