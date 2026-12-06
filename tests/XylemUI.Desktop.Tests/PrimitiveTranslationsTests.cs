@@ -151,29 +151,35 @@ public sealed class PrimitiveTranslationsTests
 
     /// <summary>
     /// Flutter's Pashto copies the English for text it has not translated: those keys are listed as untranslated, with the keys
-    /// Flutter has no text for.
+    /// Flutter has no text for; the title bar's close button, which Flutter's Pashto translates, is not.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - This test app, which declares ps; Flutter 3.47.8's material_ps.arb has the English for all 28 keys the template takes from
-    ///   it.
+    /// - This test app, which declares ps; Flutter 3.47.8's material_ps.arb has the English for the 28 keys' names the template
+    ///   takes from it, and its own text for closeButtonLabel.
     ///
     /// Steps:
     /// - Read the untranslated keys of ps.
     ///
     /// Expected:
-    /// - Every key of the template, primitives_en.arb, in its order.
+    /// - Every key of the template, primitives_en.arb, in its order, but closeButtonLabel: 42 keys.
     /// </remarks>
     [Fact]
     public void Pashto_ListsTheCopiesOfTheEnglishAsUntranslated()
     {
         string template = Path.Combine(RepositoryRoot(), "src", "XylemUI.Primitives", "l10n", "primitives_en.arb");
         using JsonDocument file = JsonDocument.Parse(File.ReadAllText(template));
-        string[] expected = [.. file.RootElement.EnumerateObject().Select(static p => p.Name).Where(static name => !name.StartsWith('@'))];
+        string[] expected =
+        [
+            .. file
+                .RootElement.EnumerateObject()
+                .Select(static p => p.Name)
+                .Where(static name => !name.StartsWith('@') && name != "closeButtonLabel"),
+        ];
 
         IReadOnlyList<string> keys = PrimitiveStrings.UntranslatedFor(Locale.Parse("ps"));
 
-        Assert.Equal(39, expected.Length);
+        Assert.Equal(42, expected.Length);
         Assert.Equal(expected, keys);
     }
 
