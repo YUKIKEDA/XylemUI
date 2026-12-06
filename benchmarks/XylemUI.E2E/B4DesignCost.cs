@@ -456,6 +456,10 @@ internal static class B4DesignCost
             var draw = new double[Samples];
             int failed = 0;
             int made = 0;
+            long faults = PageFaults();
+            int gen0 = GC.CollectionCount(0);
+            int gen1 = GC.CollectionCount(1);
+            int gen2 = GC.CollectionCount(2);
             for (int i = 0; i < Samples; i++)
             {
                 long start = Stopwatch.GetTimestamp();
@@ -481,6 +485,13 @@ internal static class B4DesignCost
                 }
             }
 
+            report.Number(prefix + "page_faults_per_sample", (double)(PageFaults() - faults) / Samples);
+            report.Number(prefix + "gen0_in_samples", GC.CollectionCount(0) - gen0);
+            report.Number(prefix + "gen1_in_samples", GC.CollectionCount(1) - gen1);
+            report.Number(prefix + "gen2_in_samples", GC.CollectionCount(2) - gen2);
+            double[] sorted = [.. change.Order()];
+            report.Number(prefix + "input_us_min", sorted[0]);
+            report.Number(prefix + "input_us_p90", sorted[Samples * 9 / 10]);
             report.Number(prefix + "input_us_p50", Median(change));
             report.Number(prefix + "layout_us_p50", Median(layout));
             report.Number(prefix + "layout_us_max", layout.Max());
@@ -491,6 +502,7 @@ internal static class B4DesignCost
             report.Number(prefix + "rows_made_per_sample", (double)made / Samples);
             long inputBytes = 0;
             long frameBytes = 0;
+            int madeCounted = 0;
             for (int i = 0; i < Frames; i++)
             {
                 long before = GC.GetAllocatedBytesForCurrentThread();
@@ -500,6 +512,7 @@ internal static class B4DesignCost
                 long after = GC.GetAllocatedBytesForCurrentThread();
                 inputBytes += between - before;
                 frameBytes += after - between;
+                madeCounted += _rowsMade;
                 if (reset is not null)
                 {
                     reset();
@@ -509,6 +522,21 @@ internal static class B4DesignCost
 
             report.Number(prefix + "input_bytes_per_1000", inputBytes);
             report.Number(prefix + "frame_bytes_per_1000", frameBytes);
+            report.Number(prefix + "rows_made_in_1000", madeCounted);
+        }
+
+        // The page faults of the process since it started, soft ones included (as KeymapCost reads them).
+        private static unsafe long PageFaults()
+        {
+            TerraFX.Interop.Windows.PROCESS_MEMORY_COUNTERS counters;
+            TerraFX.Interop.Windows.HANDLE process = TerraFX.Interop.Windows.Windows.GetCurrentProcess();
+            uint size = (uint)sizeof(TerraFX.Interop.Windows.PROCESS_MEMORY_COUNTERS);
+            if (TerraFX.Interop.Windows.Windows.K32GetProcessMemoryInfo(process, &counters, size).Value == 0)
+            {
+                throw new InvalidOperationException("GetProcessMemoryInfo did not return the page faults of the process.");
+            }
+
+            return counters.PageFaultCount;
         }
 
         public void Dispose()
