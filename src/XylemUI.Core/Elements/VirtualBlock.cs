@@ -24,8 +24,9 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
     private readonly Dictionary<TKey, float> _lengths = [];
     private readonly List<TKey> _gone = [];
 
-    // A number for each key the accessibility tree has asked for (OutlineId).
+    // A number for each key whose node the accessibility tree holds (OutlineId), and the key of each number (ReleaseOutlineId).
     private readonly Dictionary<TKey, int> _outlineIds = [];
+    private readonly Dictionary<int, TKey> _outlineKeys = [];
 
     // The rows made: by key, by node, and in the order of their indices; the rows dropped, disposed when the box is without them.
     private readonly Dictionary<TKey, Row> _rows = [];
@@ -242,9 +243,19 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
         {
             id = _nextOutlineId++;
             _outlineIds[key] = id;
+            _outlineKeys[id] = key;
         }
 
         return id;
+    }
+
+    /// <inheritdoc/>
+    public void ReleaseOutlineId(int id)
+    {
+        if (_outlineKeys.Remove(id, out TKey? key))
+        {
+            _ = _outlineIds.Remove(key);
+        }
     }
 
     /// <inheritdoc/>
@@ -642,24 +653,6 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
         }
 
         _gone.Clear();
-        if (_outlineIds.Count > 0)
-        {
-            foreach (TKey key in _outlineIds.Keys)
-            {
-                if (!_indexOf.ContainsKey(key))
-                {
-                    _gone.Add(key);
-                }
-            }
-
-            foreach (TKey key in _gone)
-            {
-                _ = _outlineIds.Remove(key);
-            }
-
-            _gone.Clear();
-        }
-
         RebuildLengths();
 
         // A move by index whose item went has no row to place.

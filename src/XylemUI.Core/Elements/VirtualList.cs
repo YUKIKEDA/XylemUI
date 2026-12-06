@@ -74,7 +74,9 @@ public sealed record VirtualOptions
     /// <summary>
     /// Gets the function that gives the accessibility information of an item whose row the list does not lay out, when a row it lays
     /// out is below the item in <see cref="AccessibleParent"/>'s outline: its role, name, states, level, place, and count. It is read
-    /// only with <see cref="AccessibleParent"/>; with <see langword="null"/> there, such an item's node is a group with no name.
+    /// only with <see cref="AccessibleParent"/>; with <see langword="null"/> there, such an item's node is a group with no name. It is
+    /// called in each frame whose accessibility tree writes such a node again (a scroll moves its box), so it returns information the
+    /// app keeps rather than making it: a new <see cref="AccessibilityInfo"/> and name at each call allocate on the frame path.
     /// </summary>
     public Func<int, AccessibilityInfo>? AccessibleItem { get; init; }
 

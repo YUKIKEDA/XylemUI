@@ -359,11 +359,7 @@ internal sealed class AccessibilityNode(AccessibilityNodeId id, NodeHandle node)
     /// Gets or sets a value indicating whether the node is in its parent's <see cref="Outline"/>: a row of a list that nests its rows,
     /// or a node written for an item with no row, whose box is found from the list's.
     /// </summary>
-    internal bool InOutline
-    {
-        get => More?.InOutline ?? false;
-        set => SetInOutline(value);
-    }
+    internal bool InOutline { get; set; }
 
     /// <summary>
     /// Gets or sets the key a draw function gave the node, for a node it added (<see cref="AccessibleChildren"/>);
@@ -448,14 +444,6 @@ internal sealed class AccessibilityNode(AccessibilityNodeId id, NodeHandle node)
 
     // Each setter writes into the side object when there is one, so that a value going back to its default is kept as the default,
     // and makes it only for a value other than the default.
-    private void SetInOutline(bool value)
-    {
-        if (More is not null || value)
-        {
-            MoreOf().InOutline = value;
-        }
-    }
-
     private void SetLevel(int value)
     {
         if (More is not null || value != -1)
@@ -615,11 +603,6 @@ internal sealed class AccessibilityNodeMore
     /// Gets or sets the nodes of a virtualized list's items under the node; <see langword="null"/> until it has one.
     /// </summary>
     public List<AccessibilityNode>? Outline { get; set; }
-
-    /// <summary>
-    /// Gets or sets a value indicating whether the node is in its parent's list of the nodes of a virtualized list's items.
-    /// </summary>
-    public bool InOutline { get; set; }
 
     /// <summary>
     /// Gets or sets the place of a drawn node in its parent's list of them.

@@ -185,12 +185,19 @@ internal interface IVirtualHost : IVirtualizedFocusHost
     AccessibilityInfo? OutlineItem(int index);
 
     /// <summary>
-    /// Returns a number for an item that stays the same while its key is among the items: the key of the node the accessibility tree
-    /// writes for an item with no row.
+    /// Returns a number for an item that stays the same until the accessibility tree releases it (<see cref="ReleaseOutlineId"/>): the
+    /// key of the node the tree writes for an item with no row.
     /// </summary>
     /// <param name="index">The item's index.</param>
     /// <returns>The number, from 1.</returns>
     int OutlineId(int index);
+
+    /// <summary>
+    /// Forgets a number <see cref="OutlineId"/> gave, when the node written with it leaves the accessibility tree: the list keeps the
+    /// numbers of the nodes in the tree only, not one for each item the tree ever wrote.
+    /// </summary>
+    /// <param name="id">The number.</param>
+    void ReleaseOutlineId(int id);
 
     /// <summary>
     /// Returns the row of an item when the list made it, or none.

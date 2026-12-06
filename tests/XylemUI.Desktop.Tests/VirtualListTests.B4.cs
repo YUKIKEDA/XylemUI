@@ -626,6 +626,94 @@ public sealed partial class VirtualListTests
         Assert.Equal(app.Frames.WindowBox(app.Find("row501").Node), box);
     }
 
+    /// <summary>
+    /// A wheel's scroll whose rows stay the same, over a list that nests its rows' accessibility nodes under nodes written for items
+    /// with no row, allocates nothing with the accessibility tree made (design §13.1, "The list and data group", measurement 10).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The list of the nesting tests, with the items' information; the accessibility tree is made; scrolled to 10,375 (items 500
+    ///   and 505 written without rows); warmed up with the iterations.
+    ///
+    /// Steps:
+    /// - 1,000 iterations in the windows of <c>PerformanceAssert.DoesNotAllocate</c>: wheel 4 px down or up by the iteration's number
+    ///   over the list, settle, and bring the accessibility tree up to date.
+    ///
+    /// Expected:
+    /// - Item 500's node is still written without a row after the warm-up; 0 bytes in every window.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Outline_WheelKeepingTheRows_AllocatesNothing()
+    {
+        Signal<IReadOnlyList<int>> items = Items(0, 10_000);
+        var state = new VirtualListState();
+        Element list = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => list = OutlineList(items, state, withItems: true));
+        _ = app.PumpAndSettle();
+        AccessibilityTree tree = app.AccessibilityTree();
+        state.Scroll.ScrollTo(new Vector2(0, 10_375));
+        _ = app.PumpAndSettle();
+        void Step(int index)
+        {
+            Wheel(app, index % 2 == 0 ? 4 : -4);
+            _ = app.PumpAndSettle();
+            _ = app.AccessibilityTree();
+        }
+
+        for (int i = 0; i < 20; i++)
+        {
+            Step(i);
+        }
+
+        Assert.StartsWith("n500*(", Outline(tree.Find(list.Node)!));
+        PerformanceAssert.DoesNotAllocate(1_000, Step);
+    }
+
+    /// <summary>
+    /// A node written for an item with no row keeps its number while it is in the tree, and the list forgets the number when the
+    /// node leaves: the list holds the numbers of the nodes in the tree only, not one for each item scrolled past.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The list of the nesting tests, with the items' information; the accessibility tree is made.
+    ///
+    /// Steps:
+    /// - Scroll to 10,375 and read the number (<c>ChildKey</c>) of item 500's node; scroll to 10,385 and read it again. Scroll to 0
+    ///   (the node leaves), back to 10,375, and read it again.
+    ///
+    /// Expected:
+    /// - The same number at 10,375 and 10,385; another number after the node left and came back.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Outline_NodeThatLeaves_GivesBackItsNumber()
+    {
+        Signal<IReadOnlyList<int>> items = Items(0, 10_000);
+        var state = new VirtualListState();
+        Element list = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => list = OutlineList(items, state, withItems: true));
+        _ = app.PumpAndSettle();
+        AccessibilityTree tree = app.AccessibilityTree();
+        int? NumberAt(float y)
+        {
+            state.Scroll.ScrollTo(new Vector2(0, y));
+            _ = app.PumpAndSettle();
+            _ = app.AccessibilityTree();
+            return y == 0 ? null : tree.Find(list.Node)!.Outline[0].ChildKey;
+        }
+
+        int? first = NumberAt(10_375);
+        int? kept = NumberAt(10_385);
+        _ = NumberAt(0);
+        int? again = NumberAt(10_375);
+
+        Assert.NotNull(first);
+        Assert.Equal(first, kept);
+        Assert.NotNull(again);
+        Assert.NotEqual(first, again);
+    }
+
     // The parent of an item in trees of ten: each ten is a root (0), two children (1 and 5), and their children (2 to 4, 6 to 9).
     private static int TenParent(int index)
     {
@@ -668,7 +756,7 @@ public sealed partial class VirtualListTests
             );
 
     // The list of TreeList in the trees of ten, of the role Tree, whose rows are TreeItems named "n" and the item with their level,
-    // nested in the accessibility tree; with the same information for items whose rows are not made, or none.
+    // nested in the accessibility tree; with the same information for items whose rows are not made (ItemInfos), or none.
     private static Element OutlineList(Signal<IReadOnlyList<int>> items, VirtualListState state, bool withItems) =>
         Box()
             .Width(200)
@@ -688,9 +776,13 @@ public sealed partial class VirtualListTests
                 {
                     StickyParent = TenParent,
                     AccessibleParent = TenParent,
-                    AccessibleItem = withItems ? new Func<int, AccessibilityInfo>(ItemInfo) : null,
+                    AccessibleItem = withItems ? static i => ItemInfos[i] : null,
                 }
             );
+
+    // The information of each of the 10,000 items, made once, as an app that keeps it would: a function that made it at each call would
+    // allocate its name in each frame that writes a node for an item with no row.
+    private static readonly AccessibilityInfo[] ItemInfos = [.. Enumerable.Range(0, 10_000).Select(ItemInfo)];
 
     private static AccessibilityInfo ItemInfo(int index) =>
         new()

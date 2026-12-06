@@ -1724,6 +1724,7 @@ internal sealed class AccessibilityTree(UiTree tree)
             if (old.ChildKey is int id)
             {
                 _ = items.Remove(id);
+                host.ReleaseOutlineId(id);
                 _ = _byId.Remove(old.Id.Value);
                 _changes.Add(new AccessibilityChange(old.Id, AccessibilityChangeKind.Removed));
             }
