@@ -231,26 +231,40 @@ public sealed class SwatchPickerTests
     }
 
     /// <summary>
-    /// A swatch's name is NameOf's, else the text of its element.
+    /// A swatch's name is NameOf's, which the picker calls once for each swatch when it makes them and not again when the arrows
+    /// choose (design §13.1, "Swatch picker"). The name from the text of a swatch's element is tested in XylemUI.Desktop.Tests, whose
+    /// text needs HarfBuzz.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - Swatches "a", "b", "c" named "Swatch " and the value; and the same with no NameOf.
+    /// - Swatches "a", "b", "c" named "Swatch " and the value, NameOf counting its calls.
     ///
     /// Steps:
-    /// - Read the name of "b" in each.
+    /// - Read the calls; focus "a", press Right twice and Left once, read the calls again; read the name of "b".
     ///
     /// Expected:
-    /// - "Swatch b"; "b".
+    /// - 3 calls, then still 3; "Swatch b".
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
-    public async Task Name_IsNameOfs_ElseTheText()
+    public async Task NameOf_IsCalledOnceForEachSwatch_AndNamesIt()
     {
-        await using Scene named = await Scene.StartAsync(Signal.Create<string?>(null), nameOf: n => "Swatch " + n);
-        await using Scene plain = await Scene.StartAsync(Signal.Create<string?>(null));
+        int calls = 0;
+        await using Scene scene = await Scene.StartAsync(Signal.Create<string?>(null), nameOf: n =>
+        {
+            calls++;
+            return "Swatch " + n;
+        });
+        int made = calls;
 
-        Assert.Equal(("Swatch b", "b"), (named.App.AccessibilityOf(named.SwatchOf("b")).Name, plain.App.AccessibilityOf(plain.SwatchOf("b")).Name));
+        _ = scene.App.Focus(scene.SwatchOf("a"));
+        foreach (Key key in new[] { Key.Right, Key.Right, Key.Left })
+        {
+            _ = scene.App.Keyboard.Press(key);
+            _ = scene.App.PumpAndSettle();
+        }
+
+        Assert.Equal((3, 3, "Swatch b"), (made, calls, scene.App.AccessibilityOf(scene.SwatchOf("b")).Name));
     }
 
     /// <summary>
@@ -402,7 +416,7 @@ public sealed class SwatchPickerTests
                 picker = SwatchPicker(
                     value,
                     names,
-                    n => Box(Elements.Text(n)).Width(20).Height(20),
+                    _ => Box().Width(20).Height(20),
                     new SwatchPickerOptions<string>
                     {
                         Columns = columns,

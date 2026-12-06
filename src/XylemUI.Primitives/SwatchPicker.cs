@@ -142,8 +142,9 @@ public static partial class Primitive
                 }
 
                 _swatches[i] = item.Node;
-                (_roles[i * 2], _roles[(i * 2) + 1]) = options.NameOf is { } name
-                    ? (Roles.RadioButton with { Name = name(value) }, Roles.CheckedRadioButton with { Name = name(value) })
+                string? name = options.NameOf?.Invoke(value);
+                (_roles[i * 2], _roles[(i * 2) + 1]) = name is not null
+                    ? (Roles.RadioButton with { Name = name }, Roles.CheckedRadioButton with { Name = name })
                     : (Roles.RadioButton, Roles.CheckedRadioButton);
                 _ = item.OnClick(() => Choose(index));
 
