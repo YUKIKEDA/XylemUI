@@ -21,6 +21,13 @@ public sealed record HeadlessOptions
     public float Scale { get; init; } = 1;
 
     /// <summary>
+    /// Gets who draws the window's title bar, as <c>WindowOptions.TitleBar</c> of a desktop window (design §6.0.2, "ヘッドレス"):
+    /// <see cref="TitleBarKind.System"/> by default. The tree reads it in <see cref="WindowControls.TitleBar"/>, and
+    /// <see cref="HeadlessApp.WindowControlAt"/> answers what the OS's hit test of a desktop window would.
+    /// </summary>
+    public TitleBarKind TitleBar { get; init; } = TitleBarKind.System;
+
+    /// <summary>
     /// Gets how far one frame of <see cref="HeadlessApp.PumpAndSettle"/> advances the clock; 1/60 of a second by default.
     /// </summary>
     public TimeSpan FrameInterval { get; init; } = TimeSpan.FromTicks(TimeSpan.TicksPerSecond / 60);

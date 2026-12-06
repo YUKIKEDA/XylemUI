@@ -333,7 +333,6 @@ public sealed unsafe partial class Win32Window
             case WmChar:
                 if (_characters.Next((char)(nuint)wParam) is { } text && TextInputReceived?.Invoke(new TextInput(text, Now())) == true)
                 {
-                    result = 0;
                     return true;
                 }
 
@@ -355,17 +354,17 @@ public sealed unsafe partial class Win32Window
                 // others go to DefWindowProc, which closes the window on Alt+F4 (Avalonia's AppWndProc.cs lines 987 to 993).
                 if (KeyInputReceived?.Invoke(in input) == true)
                 {
-                    result = 0;
                     return true;
                 }
 
                 return false;
             case WmSysCommand:
-                // The window has no menu: Alt, F10, Alt and a character, and Alt+Space open none (design §7, "Alt and the menu key").
-                // The low four bits are the system's. The menu a mouse opens (SC_MOUSEMENU) still opens.
-                if (((uint)(nuint)wParam & 0xFFF0) == SC.SC_KEYMENU)
+                // The window has no menu bar: Alt, F10, and Alt and a character open none (design §7, "Alt and the menu key"). Alt+Space,
+                // whose lParam is the space, opens the system menu in DefWindowProc, as an OS title bar's window does (design §6.0.2,
+                // decided in PR #1012's question 23). The low four bits are the system's. The menu a mouse opens (SC_MOUSEMENU) still
+                // opens.
+                if (((uint)(nuint)wParam & 0xFFF0) == SC.SC_KEYMENU && (nint)lParam != ' ')
                 {
-                    result = 0;
                     return true;
                 }
 

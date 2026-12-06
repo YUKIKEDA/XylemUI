@@ -570,19 +570,20 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
     }
 
     // Opens a core's window as XylemApp does (design §6.0, "The order of creation", steps 4 to 7): hidden, on WARP, with a tree that
-    // holds no text, settings of its own, read now, and their appearance; the root function in the wrapper given, if any. The core
-    // owns the window and the atlas; the caller disposes it.
+    // holds no text, settings of its own, read now, and their appearance; the root function in the wrapper given, if any, and the
+    // title bar given. The core owns the window and the atlas; the caller disposes it.
     private static (WindowCore Core, Win32PlatformWindow Window) Open(
         Func<Element> root,
         IReadOnlyList<LocaleData>? supported = null,
-        Func<Func<Element>, Element>? wrapper = null
+        Func<Func<Element>, Element>? wrapper = null,
+        TitleBarKind titleBar = TitleBarKind.System
     )
     {
         var settings = new Win32PlatformSettings();
         var core = new WindowCore(null, settings, null, null, supported, null);
         try
         {
-            var window = new Win32PlatformWindow(core, settings, "host window", 200, 100, useWarp: true);
+            var window = new Win32PlatformWindow(core, settings, "host window", 200, 100, useWarp: true, titleBar: titleBar);
             GlyphAtlas atlas;
             try
             {

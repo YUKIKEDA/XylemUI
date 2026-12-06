@@ -322,6 +322,36 @@ public sealed class XylemAppTests(UiThreadFixture ui)
             }
         });
 
+    /// <summary>
+    /// The window takes the title bar of its options (design §6.0.2, "実装の PR" 2): the host's window, its native window, and the
+    /// core's controls report it. A value that is no title bar is refused before a window is made.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Window options with <see cref="TitleBarKind.Custom"/>, and options with the value 7.
+    ///
+    /// Steps:
+    /// - Open a hidden window with the first options and read the three; open one with the second.
+    ///
+    /// Expected:
+    /// - Custom, three times. The second throws <see cref="ArgumentException"/> for <c>options</c>.
+    /// </remarks>
+    [Fact]
+    public void OpenWindow_TakesTheOptionsTitleBar_AndRefusesAValueThatIsNone() =>
+        ui.Invoke(() =>
+        {
+            TitleBarKind[] reported;
+            using (var window = new TestWindow(Box, Options with { TitleBar = TitleBarKind.Custom }, useWarp: true))
+            {
+                reported = [window.Host.Window!.TitleBar, window.Window.TitleBar, window.Core.Controls.TitleBar];
+            }
+
+            Exception? thrown = Record.Exception(() => new TestWindow(Box, Options with { TitleBar = (TitleBarKind)7 }, useWarp: true));
+
+            Assert.Equal([TitleBarKind.Custom, TitleBarKind.Custom, TitleBarKind.Custom], reported);
+            Assert.Equal("options", Assert.IsType<ArgumentException>(thrown).ParamName);
+        });
+
     // Whether the window's DWMWA_USE_IMMERSIVE_DARK_MODE is set, as "dark" or "light"; "unread" when DWM gives it back with an error.
     private static unsafe string TitleBar(HWND hwnd)
     {

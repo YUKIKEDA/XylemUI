@@ -273,6 +273,7 @@ return scenario switch
         grouped: args.Contains("--grouped")
     ),
     "hit-region" => HitCost.Run(),
+    "nchittest" => StaThread.Run(() => NcHitTestCost.Run(Option("--calls", 10_000), args.Contains("--warp"))),
     "segment" => SegmentCost.Run(),
     "record-text" => RecordTextScene.Run(),
     "number-format" => NumberFormatCost.Run(Option("--calls", 200_000)),
@@ -288,6 +289,7 @@ return scenario switch
     "rich-text" => RichTextCost.Run(args.Length > 1 ? args[1] : null),
     "inline-objects" => InlineCost.Run(args.Length > 1 ? args[1] : null),
     "shapes" => ShapeGallery.Run(),
+    "titlebar" => StaThread.Run(TitleBarManual.Run),
     "curves" => CurveGallery.Run(),
     "draw-text" => GlyphResolve.DrawTextCost(cold: args.Contains("--cold")),
     "glyph-resolve-child" => GlyphResolve.Child(

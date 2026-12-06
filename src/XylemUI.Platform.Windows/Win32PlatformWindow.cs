@@ -51,8 +51,8 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
     /// <param name="titleBar">Who draws the title bar, which the window reports (<see cref="TitleBar"/>).</param>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or the renderer could not be
     /// made.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="titleBar"/> is not <see cref="TitleBarKind.System"/>: the host
-    /// draws only the OS's title bar until the second implementation PR of row TB1 (design §6.0.2, "実装の PR").</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="titleBar"/> is neither <see cref="TitleBarKind.System"/> nor
+    /// <see cref="TitleBarKind.Custom"/>.</exception>
     [UiThreadOnly]
     public Win32PlatformWindow(
         WindowCore core,
@@ -70,11 +70,11 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
         ArgumentNullException.ThrowIfNull(settings);
         ArgumentNullException.ThrowIfNull(title);
 
-        // Checked here and not only in Win32PlatformApp.OpenWindow: the benchmark's scene and the tests make the window directly,
-        // and a window must not report a title bar it does not draw. Before the native window exists, so nothing is made.
-        if (titleBar != TitleBarKind.System)
+        // Checked here, before the native window exists, so nothing is made: the benchmark's scene and the tests make the window
+        // directly, not through Win32PlatformApp.OpenWindow, and a window must not report a title bar it does not draw.
+        if (titleBar is not (TitleBarKind.System or TitleBarKind.Custom))
         {
-            throw new ArgumentOutOfRangeException(nameof(titleBar), titleBar, "The Windows host draws only the OS's title bar.");
+            throw new ArgumentOutOfRangeException(nameof(titleBar), titleBar, "The title bar is not one of the TitleBarKind values.");
         }
 
         _core = core;
@@ -83,7 +83,7 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
         TitleBar = titleBar;
         try
         {
-            Window = new Win32Window(title, (int)MathF.Ceiling(width), (int)MathF.Ceiling(height));
+            Window = new Win32Window(title, (int)MathF.Ceiling(width), (int)MathF.Ceiling(height), titleBar);
             Window.SettingsMessageReceived = settings.ReadAgain;
 
             // The settings were read when the app was made; a message that came before the window existed reached no window.
@@ -168,6 +168,11 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
         Window.TextInputReceived = input.Handle;
         Window.ActivationChanged = _core.SetActive;
         Window.MaximizedChanged = _core.SetMaximized;
+
+        // A window whose tree draws its title bar answers the OS's hit test with the tree's marks, and the input over its buttons
+        // passes a modal popup's backdrop (design §6.0.2, "当たり判定", "クライアント領域でない所の入力").
+        Window.WindowControlHitTest = _core.HitTestWindowControl;
+        Window.WindowControlInputReceived = input.HandleWindowControlInput;
 
         // No frames while the window is hidden or minimized (design §2.11); the core gave the frames the value now.
         Window.VisibilityChanged = frames.SetVisible;
@@ -258,6 +263,8 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
             Window.TextInputReceived = null;
             Window.ActivationChanged = null;
             Window.MaximizedChanged = null;
+            Window.WindowControlHitTest = null;
+            Window.WindowControlInputReceived = null;
             Window.VisibilityChanged = null;
             Window.GestureFrameNeeded = null;
 
