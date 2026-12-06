@@ -298,6 +298,16 @@ internal static unsafe partial class AccessKit
     [LibraryImport(Library, EntryPoint = "accesskit_node_set_description_with_length")]
     public static partial void NodeSetDescription(nint node, byte* value, nuint length);
 
+    /// <summary>
+    /// Sets the text of what kind of part a node is (<c>accesskit_node_set_role_description_with_length</c>, accesskit-c 0.23.2's
+    /// <c>include/accesskit.h</c> line 1738), which the Windows adapter gives UIA as the LocalizedControlType.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="value">The UTF-8 text, not terminated.</param>
+    /// <param name="length">Its length in bytes.</param>
+    [LibraryImport(Library, EntryPoint = "accesskit_node_set_role_description_with_length")]
+    public static partial void NodeSetRoleDescription(nint node, byte* value, nuint length);
+
     /// <summary>Sets a node's value as text (<c>accesskit_node_set_value_with_length</c>).</summary>
     /// <param name="node">The node.</param>
     /// <param name="value">The UTF-8 text, not terminated.</param>
