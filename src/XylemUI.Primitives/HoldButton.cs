@@ -80,23 +80,18 @@ public static partial class Primitive
         && buttons.TryGetValue(node, out HoldButtonState? button)
         && button.Holding;
 
-    // One hold button: the timer that waits for the delay on the window's clock and posts to the UI thread, and the frames that write
-    // the progress while it is held (design §2.14, as an animation runs them). Each press makes its own timer, whose state carries the
-    // press's number, so that a tick one press posted and the UI thread runs after the next press began does not act for that one.
+    // One hold button: while it is held, it is in the window's animations (design §2.14, "The frame clock"), and each frame writes the
+    // progress at the frame's time and acts on the first frame at or past the delay. No timer waits for the delay: the OS rounds a
+    // timer's tick to its timer resolution (15.6 ms by default on Windows), so a timer would act up to a tick after the frame that
+    // showed the progress at 1, and its tick would have to be posted to the UI thread (design §13.1, "The frame clock").
     private sealed class HoldButtonState : Ticking
     {
-        private static readonly TimerCallback Due = static state => ((Press)state!).Due();
-        private static readonly SendOrPostCallback Fire = static state => ((Press)state!).Activate();
-
         private readonly Action _onActivated;
         private readonly Signal<double>? _progress;
         private readonly TimeSpan _delay;
         private readonly UiTree _tree;
         private readonly NodeHandle _node;
-        private readonly SynchronizationContext? _ui = SynchronizationContext.Current;
-        private ITimer? _timer;
-        private int _press;
-        private long _start;
+        private TimeSpan _start;
         private bool _byPointer;
         private bool _spaceDown;
         private bool _activated;
@@ -113,15 +108,12 @@ public static partial class Primitive
             Dictionary<NodeHandle, HoldButtonState> buttons = HoldButtons.GetValue(_tree, static _ => []);
             buttons[_node] = this;
 
-            // A tick the timer posted before it was disposed finds the button released; the progress is not written while the scope
-            // goes.
+            // The progress is not written while the scope goes.
             Scope.OnCleanup(() =>
             {
                 _ = buttons.Remove(_node);
                 Holding = false;
                 _tree.Animations.Remove(this);
-                _timer?.Dispose();
-                _timer = null;
             });
             Element = box.On(PointerEventKind.Down, EventPhase.Bubble, PointerDown)
                 .On(PointerEventKind.Up, EventPhase.Bubble, PointerUp)
@@ -152,8 +144,17 @@ public static partial class Primitive
                 return false;
             }
 
-            double done = _tree.Time.GetElapsedTime(_start).Ticks / (double)_delay.Ticks;
-            _progress?.Set(Math.Min(done, 1));
+            // The delay passed: the progress is 1, the frames stop, and it acts once.
+            TimeSpan held = now - _start;
+            if (held >= _delay)
+            {
+                _activated = true;
+                _progress?.Set(1);
+                _onActivated();
+                return false;
+            }
+
+            _progress?.Set(Math.Max(held.Ticks, 0) / (double)_delay.Ticks);
             return true;
         }
 
@@ -230,22 +231,15 @@ public static partial class Primitive
             }
         }
 
-        // Starts the hold: the timer for the delay, and the frames for the progress. Its own tooltip, if one shows, hides, as on a
+        // Starts the hold: the frames that write the progress and act at the delay. Its own tooltip, if one shows, hides, as on a
         // pointer's press: the button shows none while it is held (design §13.1, "Tooltip").
         private void Hold()
         {
             Holding = true;
             _activated = false;
-            _start = _tree.Time.GetTimestamp();
+            _start = _tree.Time.GetElapsedTime(0);
             _progress?.Set(0);
             HideTooltipOf(_tree, _node);
-            if (_ui is null)
-            {
-                return;
-            }
-
-            _timer?.Dispose();
-            _timer = _tree.Time.CreateTimer(Due, new Press(this, ++_press), _delay, Timeout.InfiniteTimeSpan);
             _tree.Animations.Add(this);
         }
 
@@ -258,7 +252,6 @@ public static partial class Primitive
             Holding = false;
             _activated = false;
             _byPointer = false;
-            _ = _timer?.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
             _tree.Animations.Remove(this);
             if (_spaceDown)
             {
@@ -273,44 +266,6 @@ public static partial class Primitive
             {
                 _progress?.Set(0);
             }
-        }
-
-        // The delay of a press passed while it is held in it: the progress is 1, the frames stop, and it acts once. A button no longer
-        // pressed (disabled meanwhile) stops instead.
-        private void Activate(int press)
-        {
-            if (!Holding || _activated || press != _press)
-            {
-                return;
-            }
-
-            if (!Pressed())
-            {
-                Stop();
-                return;
-            }
-
-            _activated = true;
-            _tree.Animations.Remove(this);
-            _progress?.Set(1);
-            _onActivated();
-        }
-
-        // One press's timer state. The timer may fire on another thread: its work runs on the UI thread.
-        private sealed class Press(HoldButtonState button, int number)
-        {
-            public void Due()
-            {
-                if (SynchronizationContext.Current != button._ui)
-                {
-                    button._ui!.Post(Fire, this);
-                    return;
-                }
-
-                Activate();
-            }
-
-            public void Activate() => button.Activate(number);
         }
     }
 }

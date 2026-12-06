@@ -801,11 +801,11 @@ public sealed class RepeatButtonTests
     /// - A repeat button (delay 300 ms, interval 100 ms) whose run counts, shown while a signal is true.
     ///
     /// Steps:
-    /// - Press at (50, 15); pump 300 ms; write false to the signal; run the frame that removes the button; read the animations;
-    ///   settle; pump 1 s; release.
+    /// - Press at (50, 15); pump 300 ms; write false to the signal, which disposes the button's scope; read the animations; settle;
+    ///   pump 1 s; release.
     ///
     /// Expected:
-    /// - 1 run, and 1 at the end; no animation runs from the frame that removed the button, nor at the end.
+    /// - 1 run, and 1 at the end; no animation runs once the scope is disposed, nor at the end.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -824,7 +824,6 @@ public sealed class RepeatButtonTests
         app.Pointer.Down();
         Frames(app, 300 * Ms);
         shown.Set(false);
-        app.Pump(TimeSpan.Zero);
         int disposed = app.Tree.Animations.Count;
         _ = app.PumpAndSettle();
         Frames(app, TimeSpan.FromSeconds(1));

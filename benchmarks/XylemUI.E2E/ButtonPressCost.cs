@@ -15,12 +15,10 @@ namespace XylemUI.E2E;
 // times it ran; a sample is the clock moved by 16 ms and the frame, which repeats once and writes the count. The hold button, held with a delay of a minute, shows its progress in hundred-thousandths, which change on
 // each frame; a sample is the clock moved by 16 ms and the frame that writes the progress and lays the text out again. For each,
 // the median microseconds of a sample, and the bytes 1,000 samples allocate on the thread, the input included, which is the
-// window's whole. The repeat button repeats on the window's frames and has no timer; the hold button's timer, which waits for its
-// minute, never ticks.
+// window's whole. Both buttons run on the window's frames and set no timer.
 internal static class ButtonPressCost
 {
     private const int Samples = 31;
-    private static readonly TimeSpan Frame = TimeSpan.FromMilliseconds(16);
     private const int Frames = 1_000;
 
     // The samples Measure runs: the warm-up, the timed ones, and the counted ones.
@@ -30,36 +28,28 @@ internal static class ButtonPressCost
     // that no text grows its buffer in the window.
     private const int Start = 10_000;
 
+    // How far a sample moves the clock: the delay and the interval of the repeat button, and the step of the hold button's progress.
+    private static readonly TimeSpan Frame = TimeSpan.FromMilliseconds(16);
+
     public static int Run()
     {
         UiThread.Initialize();
-        SynchronizationContext? previous = SynchronizationContext.Current;
+        using var report = new Report("button-press");
+        using var scene = new ButtonScene();
+        scene.Press(50);
+        (double repeatUs, long repeatBytes) = ButtonScene.Measure(scene.Repeat);
+        scene.Release(50);
+        scene.CheckRepeats();
+        report.Number("repeat_frame_us_p50", repeatUs);
+        report.Number("repeat_bytes_per_frame", (double)repeatBytes / Frames);
 
-        // The hold button holds only with a UI thread's context, to which its timer posts.
-        SynchronizationContext.SetSynchronizationContext(new SynchronizationContext());
-        try
-        {
-            using var report = new Report("button-press");
-            using var scene = new ButtonScene();
-            scene.Press(50);
-            (double repeatUs, long repeatBytes) = ButtonScene.Measure(scene.Repeat);
-            scene.Release(50);
-            scene.CheckRepeats();
-            report.Number("repeat_frame_us_p50", repeatUs);
-            report.Number("repeat_bytes_per_frame", (double)repeatBytes / Frames);
-
-            scene.Press(150);
-            (double holdUs, long holdBytes) = ButtonScene.Measure(scene.Hold);
-            scene.CheckProgress();
-            scene.Release(150);
-            report.Number("hold_frame_us_p50", holdUs);
-            report.Number("hold_bytes_per_frame", (double)holdBytes / Frames);
-            return 0;
-        }
-        finally
-        {
-            SynchronizationContext.SetSynchronizationContext(previous);
-        }
+        scene.Press(150);
+        (double holdUs, long holdBytes) = ButtonScene.Measure(scene.Hold);
+        scene.CheckProgress();
+        scene.Release(150);
+        report.Number("hold_frame_us_p50", holdUs);
+        report.Number("hold_bytes_per_frame", (double)holdBytes / Frames);
+        return 0;
     }
 
     private static double Median(double[] values)
@@ -205,7 +195,7 @@ internal static class ButtonPressCost
             new(kind, x, 15, button, buttons, KeyModifiers.None, 1, _time.GetElapsedTime(0), PointerType.Mouse);
     }
 
-    // A clock whose time moves when told to and whose timers never tick.
+    // A clock whose time moves only when told to, and whose timers, if anything in the window sets one, never tick.
     private sealed class ManualTime : TimeProvider
     {
         private readonly List<Timer> _timers = [];
