@@ -150,9 +150,12 @@ public sealed unsafe partial class Win32Window : IDisposable
             ScaleFactor = GetDpiForWindow(hwnd) / BaseDpi;
             ResizeClient(hwnd, width, height);
             _monitor = MonitorFromWindow(hwnd, MONITOR.MONITOR_DEFAULTTONEAREST);
-            if (mica)
+
+            // A backdrop DWM refuses leaves the window opaque, drawn with the theme's color, as one made before build 22621 (design
+            // §6.0.2, "使う時"): opening the window does not fail for it.
+            if (mica && BackdropSetter(hwnd, DWM_SYSTEMBACKDROP_TYPE.DWMSBT_MAINWINDOW) < 0)
             {
-                SetSystemBackdrop(hwnd, DWM_SYSTEMBACKDROP_TYPE.DWMSBT_MAINWINDOW);
+                _mica = false;
             }
 
             TextRendering = ReadTextRenderingFor(_monitor);
@@ -227,6 +230,18 @@ public sealed unsafe partial class Win32Window : IDisposable
     /// bilevel (<see cref="TextRenderingParameters.IsAliased"/>, design §5.0.3, "When fonts are not smoothed").
     /// </summary>
     public TextRenderingParameters TextRendering { get; private set; }
+
+    /// <summary>
+    /// Gets a value indicating whether the window shows Mica: it was made with Mica, DWM took the system backdrop, and
+    /// <see cref="StopMica"/> was not called. The host draws such a window with a composition swap chain (design §6.0.2, "Mica の描き方").
+    /// </summary>
+    internal bool UsesMica => _mica;
+
+    /// <summary>
+    /// Gets or sets what sets the window's system backdrop (<c>DwmSetWindowAttribute</c> with <c>DWMWA_SYSTEMBACKDROP_TYPE</c>) and
+    /// returns its result. A test seam: the tests set one that fails, which no test machine's DWM does.
+    /// </summary>
+    internal static delegate* managed<HWND, DWM_SYSTEMBACKDROP_TYPE, HRESULT> BackdropSetter { get; set; } = &SetSystemBackdrop;
 
     /// <summary>
     /// Gets or sets what reads <see cref="TextRendering"/>, for the tests of the conditions without changing a setting of Windows.
@@ -598,21 +613,19 @@ public sealed unsafe partial class Win32Window : IDisposable
         return _mica ? read with { Coverage = GlyphCoverage.Gray } : read;
     }
 
-    private static void SetSystemBackdrop(HWND hwnd, DWM_SYSTEMBACKDROP_TYPE type)
+    private static HRESULT SetSystemBackdrop(HWND hwnd, DWM_SYSTEMBACKDROP_TYPE type)
     {
         int value = (int)type;
-        Com.ThrowIfFailed(
-            DwmSetWindowAttribute(hwnd, (uint)DWMWINDOWATTRIBUTE.DWMWA_SYSTEMBACKDROP_TYPE, &value, sizeof(int)),
-            "DwmSetWindowAttribute(DWMWA_SYSTEMBACKDROP_TYPE)"
-        );
+        return DwmSetWindowAttribute(hwnd, (uint)DWMWINDOWATTRIBUTE.DWMWA_SYSTEMBACKDROP_TYPE, &value, sizeof(int));
     }
 
     /// <summary>
     /// Stops the window's Mica: DWM draws no system backdrop, and the text may be ClearType again. The host calls it when the
     /// DirectComposition swap chain could not be made and the window is drawn opaque with the theme's color instead (design
-    /// §6.0.2, "寿命").
+    /// §6.0.2, "寿命"). The window keeps <c>WS_EX_NOREDIRECTIONBITMAP</c>, which does not come off after the window is made; the
+    /// opaque flip-model swap chain is shown without a redirection bitmap. A backdrop DWM refuses to take off is left: the opaque
+    /// swap chain covers it.
     /// </summary>
-    /// <exception cref="InvalidOperationException">DWM refused the attribute.</exception>
     [UiThreadOnly]
     internal void StopMica()
     {
@@ -623,7 +636,7 @@ public sealed unsafe partial class Win32Window : IDisposable
         }
 
         _mica = false;
-        SetSystemBackdrop(_hwnd, DWM_SYSTEMBACKDROP_TYPE.DWMSBT_NONE);
+        _ = BackdropSetter(_hwnd, DWM_SYSTEMBACKDROP_TYPE.DWMSBT_NONE);
         ReadTextRendering(_monitor);
     }
 

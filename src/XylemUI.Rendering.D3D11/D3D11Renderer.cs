@@ -254,7 +254,8 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
 
     /// <summary>
     /// Gets or sets a value indicating whether the renderers made from here on refuse a composition swap chain, as if
-    /// DirectComposition had failed: for the tests of the opaque window a Mica window falls back to (design §6.0.2, "寿命").
+    /// DirectComposition had failed. A test seam, which the product never sets: for the tests of the opaque window a Mica window
+    /// falls back to (design §6.0.2, "寿命").
     /// </summary>
     internal static bool RefuseComposition { get; set; }
 

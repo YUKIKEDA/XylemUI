@@ -91,7 +91,7 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
 
         // Windows draws the system backdrop from build 22621; before it, a Mica window is drawn with the theme's color (design
         // §6.0.2, "使う時").
-        bool mica = backdrop == WindowBackdrop.Mica && OperatingSystem.IsWindowsVersionAtLeast(10, 0, MicaBuild);
+        bool mica = backdrop == WindowBackdrop.Mica && ReadsSystemBackdrop();
 
         _core = core;
         _onDisposed = onDisposed;
@@ -107,12 +107,12 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
             _accessibility = new Win32Accessibility(Window, core.Tree);
             Window.Accessibility = _accessibility;
             (int pixelWidth, int pixelHeight) = Window.ClientSize;
-            Renderer = D3D11Renderer.Create(Window.Handle, pixelWidth, pixelHeight, useWarp, composed: mica);
+            Renderer = D3D11Renderer.Create(Window.Handle, pixelWidth, pixelHeight, useWarp, composed: Window.UsesMica);
 
             // A composition swap chain that could not be made leaves the window opaque: no Mica, and the theme's color (design
             // §6.0.2, "寿命").
             UsesMica = Renderer.IsComposed;
-            if (mica && !UsesMica)
+            if (Window.UsesMica && !UsesMica)
             {
                 Window.StopMica();
             }
@@ -163,6 +163,12 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
 
     /// <inheritdoc/>
     public bool UsesMica { get; }
+
+    /// <summary>
+    /// Gets or sets what tells whether Windows draws the system backdrop: build 22621 or later. A test seam: the tests set one that
+    /// answers false, to run the path of a Mica window on an earlier build on the machine they have.
+    /// </summary>
+    internal static unsafe delegate* managed<bool> SystemBackdropSupported { get; set; } = &IsMicaBuild;
 
     /// <inheritdoc/>
     public bool IsMaximized => Window.IsMaximized;
@@ -275,6 +281,10 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
             _onDisposed?.Invoke();
         }
     }
+
+    private static bool IsMicaBuild() => OperatingSystem.IsWindowsVersionAtLeast(10, 0, MicaBuild);
+
+    private static unsafe bool ReadsSystemBackdrop() => SystemBackdropSupported();
 
     // The order of the design (§6.0, "What the host owns"), as the desktop window before row PL1 disposed its parts.
     private void DisposeParts()
