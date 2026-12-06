@@ -129,7 +129,14 @@ public static partial class Primitive
             OfWindow = ofWindow,
         };
         DialogRoot? made = null;
-        return PopupBlock.Create(tree, anchor, isOpen, () => Backdrop(tree, content, dialog, strings, out made), popup, _ => made?.FocusFirst());
+        return PopupBlock.Create(
+            tree,
+            anchor,
+            isOpen,
+            () => Backdrop(tree, isOpen, content, dialog, strings, out made),
+            popup,
+            _ => made?.FocusFirst()
+        );
     }
 
     // The backdrop fills the popup, inside the margin, and centers the surface, which holds the content and is at most the room left.
@@ -137,17 +144,13 @@ public static partial class Primitive
     // "Closing"). The surface is the dialog's root: its role, its relations, and its keys.
     private static Element Backdrop(
         UiTree tree,
+        Signal<bool> isOpen,
         Func<Element> content,
         DialogOptions dialog,
         IReadOnlySignal<PrimitiveStrings> strings,
         out DialogRoot made
     )
     {
-        DialogTables tables = DialogTables.Of(tree);
-        bool lowest = tables.OpenDialogs == 0;
-        tables.OpenDialogs++;
-        Scope.OnCleanup(() => tables.OpenDialogs--);
-
         var root = new DialogRoot(tree);
         Element body = DialogRoot.Key.Provide(root, content);
         Element surface = Box(body).BlocksPointer().OnActionsOf<DialogAction>(root.Handle, root.Can);
@@ -192,6 +195,7 @@ public static partial class Primitive
         // Outside the surface is the backdrop, where the window's title bar still works (design §6.0.2, "モーダルのポップアップ").
         PopupBlock block = PopupBlock.Building!;
         block.Surface = surface.Node;
+        block.KeepsOpen = root.CancelDisabled;
         if (dialog.Motion is { } motion)
         {
             block.Animate(surface.Node, motion);
@@ -202,8 +206,26 @@ public static partial class Primitive
             block.Animate(backdrop.Node, backdropMotion);
         }
 
+        // Only the lowest open dialog paints its backdrop ("Stacking"), decided by the order the dialogs opened in: one that starts
+        // to close leaves the order at once, and its motion fades the paint it had.
+        DialogTables tables = DialogTables.Of(tree);
+        NodeHandle backdropNode = backdrop.Node;
+        Paint? fill = dialog.Backdrop;
+        _ = Effect.Create(() =>
+        {
+            if (isOpen.Get())
+            {
+                tables.Join(tree, backdropNode, fill);
+            }
+            else
+            {
+                tables.Leave(tree, backdropNode);
+            }
+        });
+        Scope.OnCleanup(() => tables.Leave(tree, backdropNode));
+
         made = root;
-        return lowest && dialog.Backdrop is { } fill ? backdrop.Background(fill) : backdrop;
+        return backdrop;
     }
 
     // The first focusable node of the dialog takes the focus; with none, the focus behind it is emptied, so that no key goes to a

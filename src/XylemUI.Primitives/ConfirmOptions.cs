@@ -35,4 +35,11 @@ public sealed record ConfirmOptions
     /// "The first focus"), and a theme paints the button that confirms apart.
     /// </summary>
     public bool IsDestructive { get; init; }
+
+    /// <summary>
+    /// Gets the backdrop, the motions, the margin, and the backdrop's press of this dialog (design §13.1, "The dialog and flyout
+    /// group", PR #1107's question 8); <see langword="null"/> for those of <see cref="DialogPresenter.Dialog"/>. Its
+    /// <see cref="DialogOptions.Kind"/> is not read: the dialog's own kind holds.
+    /// </summary>
+    public DialogOptions? Dialog { get; init; }
 }

@@ -36,6 +36,14 @@ public abstract class DialogPresenter
     /// <returns>The button.</returns>
     public abstract Element Button(DialogButtonLook button, Action onClick);
 
+    /// <summary>
+    /// Gets the backdrop, the motions, the margin, and the backdrop's press of the dialogs of a <see cref="DialogHost"/> that give
+    /// none of their own (<see cref="DialogRequest{T}.Dialog"/>), as Flutter's dialog theme gives its barrier's color (design §13.1,
+    /// "The dialog and flyout group", PR #1107's question 8); <see langword="null"/>, the default, for none: no backdrop, no motion,
+    /// and no margin. Its <see cref="DialogOptions.Kind"/> is not read.
+    /// </summary>
+    public virtual DialogOptions? Dialog => null;
+
     // The presenter with no look.
     private sealed class PlainPresenter : DialogPresenter
     {

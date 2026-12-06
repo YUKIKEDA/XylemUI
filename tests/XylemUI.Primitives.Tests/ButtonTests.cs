@@ -1,3 +1,5 @@
+using XylemUI.Testing;
+using XylemUI.Testing.XUnit;
 using XylemUI.Text;
 using static XylemUI.Elements;
 using static XylemUI.Primitives.Primitive;
@@ -373,5 +375,48 @@ public sealed class ButtonTests(UiThreadFixture ui)
 
         public void Rasterize(in GlyphKey glyph, Span<byte> destination, int stride) =>
             throw new InvalidOperationException("No glyph is drawn in these tests.");
+    }
+
+    /// <summary>
+    /// The window's table of buttons that take Enter themselves (design §13.1, "The dialog and flyout group", A1) holds each live
+    /// button, and takes the freed ones out as it grows, so that it stays within twice the live buttons, with no cleanup per button.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A part of 300 buttons of an empty box, shown while a signal is true.
+    ///
+    /// Steps:
+    /// - Hide and show the part 10 times, settling each time; read the table's count and whether it holds each live button.
+    ///
+    /// Expected:
+    /// - At most 600 nodes (with no pruning, 3,300), and every live button among them.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task EnterButtons_FreedButtonsLeaveTheTable_AsItGrows()
+    {
+        var shown = Signal.Create(true);
+        var buttons = new Element[300];
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Show(shown, () =>
+            {
+                for (int i = 0; i < buttons.Length; i++)
+                {
+                    buttons[i] = Button(Box().Width(10).Height(10), static () => { });
+                }
+
+                return Column(buttons);
+            }));
+        for (int i = 0; i < 10; i++)
+        {
+            shown.Set(false);
+            _ = app.PumpAndSettle();
+            shown.Set(true);
+            _ = app.PumpAndSettle();
+        }
+
+        HashSet<NodeHandle> table = DialogTables.Of(app.Tree).EnterButtons;
+
+        Assert.InRange(table.Count, 300, 600);
+        Assert.All(buttons, button => Assert.Contains(button.Node, table));
     }
 }

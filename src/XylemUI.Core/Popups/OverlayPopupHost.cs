@@ -389,7 +389,7 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
     {
         if (onBackdrop && pressed is not null)
         {
-            if (pressed.Options.DismissesOnOutsidePress)
+            if (pressed.Options.DismissesOnOutsidePress && pressed.Block.KeepsOpen?.Invoke() != true)
             {
                 pressed.Block.Dismiss();
             }

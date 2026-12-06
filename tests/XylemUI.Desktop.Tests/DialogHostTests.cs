@@ -1,12 +1,14 @@
+using XylemUI.Primitives;
 using XylemUI.Testing;
 using XylemUI.Testing.XUnit;
 using static XylemUI.Elements;
 using static XylemUI.Primitives.Primitive;
 
-namespace XylemUI.Primitives.Tests;
+namespace XylemUI.Desktop.Tests;
 
 // The dialogs whose result is awaited (row B7's first PR, design §13.1, "The dialog and flyout group", "API", "Where it opens",
-// "When the owner goes"), over a headless window of 800 × 600.
+// "When the owner goes"), over a headless window of 800 × 600. The dialogs' titles are text, which needs HarfBuzz (Windows only
+// until rows P04 and P06), so these tests are here, not in XylemUI.Primitives.Tests, which CI runs on Linux and macOS.
 public sealed class DialogHostTests
 {
     /// <summary>
@@ -212,8 +214,66 @@ public sealed class DialogHostTests
     }
 
     /// <summary>
-    /// Dialogs stack: Esc closes the top one alone, and the one below goes on waiting with the focus back in it; the top one paints
-    /// no backdrop.
+    /// A token cancelled on another thread closes the dialog on the UI thread, not on the cancelling one; a dialog with a token needs
+    /// the UI thread's synchronization context to do so, and is refused without it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window whose root takes a host; two token sources.
+    ///
+    /// Steps:
+    /// - Confirm with the first token and settle; cancel it on a new thread and wait for that thread; read whether the task has
+    ///   ended and the popups; settle. Then, with the UI thread's synchronization context taken away, confirm with the second
+    ///   token.
+    ///
+    /// Expected:
+    /// - After the cancel, the task not ended and one popup; after settling, false and no popup. The second confirm throws
+    ///   <see cref="InvalidOperationException"/> and opens nothing.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task TokenCancelledOnAnotherThread_ClosesOnTheUiThread()
+    {
+        DialogHost? host = null;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            host = Dialogs.Use();
+            return Box();
+        });
+        using var first = new CancellationTokenSource();
+        using var second = new CancellationTokenSource();
+        Task<bool> task = host!.ConfirmAsync("Delete?", "It cannot be undone.", cancellationToken: first.Token);
+        _ = app.PumpAndSettle();
+        var canceller = new Thread(first.Cancel);
+        canceller.Start();
+        canceller.Join();
+        (bool Ended, int Popups) afterCancel = (task.IsCompleted, app.Popups.Count);
+        _ = app.PumpAndSettle();
+
+        SynchronizationContext? context = SynchronizationContext.Current;
+        SynchronizationContext.SetSynchronizationContext(null);
+        Exception? refused;
+        try
+        {
+            refused = Record.Exception(() =>
+            {
+                _ = host.ConfirmAsync("Delete?", "It cannot be undone.", cancellationToken: second.Token);
+            });
+        }
+        finally
+        {
+            SynchronizationContext.SetSynchronizationContext(context);
+        }
+
+        Assert.Equal((false, 1), afterCancel);
+        Assert.False(await task);
+        Assert.IsType<InvalidOperationException>(refused);
+        Assert.Empty(app.Popups);
+    }
+
+    /// <summary>
+    /// Dialogs stack: Esc closes the top one alone, and the one below goes on waiting with the focus back in it. Which backdrop
+    /// paints is tested in <see cref="Options_OfTheRequestOrThePresenter_AndTheLowestPaints"/>.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -326,6 +386,63 @@ public sealed class DialogHostTests
         Assert.IsType<InvalidOperationException>(other);
     }
 
+    /// <summary>
+    /// An awaited dialog takes its options from its request, else from the presenter (PR #1107's question 8): the presenter's
+    /// backdrop paints under the lowest dialog only, the one above takes the paint over when the lowest closes, and a request's own
+    /// options close it on a backdrop press.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A presenter whose options paint a backdrop, provided around the part that takes the host; a token source.
+    ///
+    /// Steps:
+    /// - Confirm "First" with the token; confirm "Second" with options that paint and close on a backdrop press; settle; read which
+    ///   backdrops paint. Cancel the token, settle; read the second's backdrop. Click the backdrop at (5, 5), settle.
+    ///
+    /// Expected:
+    /// - First painted, Second not; then Second painted; the click ends Second with false; no popup; both tasks false.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Options_OfTheRequestOrThePresenter_AndTheLowestPaints()
+    {
+        DialogHost? host = null;
+        var paint = new Paint(new Color(0, 0, 0, 0x66));
+        var presenter = new PaintingPresenter(new DialogOptions { Backdrop = paint });
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => DialogPresenter.Current.Provide(presenter, () =>
+            {
+                host = Dialogs.Use();
+                return Box();
+            }));
+        using var source = new CancellationTokenSource();
+        Task<bool> first = host!.ConfirmAsync("First", "One.", cancellationToken: source.Token);
+        var own = new ConfirmOptions
+        {
+            Dialog = new DialogOptions { Backdrop = paint, DismissOnBackdropPress = true },
+        };
+        Task<bool> second = host.ConfirmAsync("Second", "Two.", own);
+        _ = app.PumpAndSettle();
+        bool Painted(string title)
+        {
+            Element surface = Assert.Single(app.FindByRole(SemanticsRole.AlertDialog, title));
+            NodeHandle backdrop = app.Tree.Nodes.GetRef(surface.Node).Parent;
+            return app.Tree.Nodes.GetRef(backdrop).Visual?.Background is not null;
+        }
+
+        (bool First, bool Second) stacked = (Painted("First"), Painted("Second"));
+        source.Cancel();
+        _ = app.PumpAndSettle();
+        bool secondAlone = Painted("Second");
+        app.Pointer.Click(5, 5);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((true, false), stacked);
+        Assert.True(secondAlone);
+        Assert.False(await first);
+        Assert.False(await second);
+        Assert.Empty(app.Popups);
+    }
+
     private static string? FocusedName(HeadlessApp app) => app.AccessibilityOf(new Element(app.Tree, app.Tree.Focus.Focused)).Name;
 
     private static bool IsInside(HeadlessApp app, NodeHandle node, NodeHandle top)
@@ -362,5 +479,16 @@ public sealed class DialogHostTests
             Buttons++;
             return Primitive.Button(button.Label, onClick);
         }
+    }
+
+    // The default surface and buttons, with options that paint a backdrop.
+    private sealed class PaintingPresenter(DialogOptions dialog) : DialogPresenter
+    {
+        public override DialogOptions? Dialog => dialog;
+
+        public override Element Surface(DialogSurface surface) =>
+            Column(Primitive.DialogTitle(surface.Title!.Value), Primitive.DialogDescription(surface.Message!.Value), surface.Buttons);
+
+        public override Element Button(DialogButtonLook button, Action onClick) => Primitive.Button(button.Label, onClick);
     }
 }

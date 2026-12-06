@@ -214,13 +214,9 @@ public static partial class Primitive
     }
 
     // Takes a node of a button that takes Enter itself into the window's table (design §13.1, "Keys", A1): a dialog's Enter leaves
-    // it to the button. The node leaves the table with the current scope.
-    private static void RegisterEnterButton(UiTree tree, NodeHandle node)
-    {
-        HashSet<NodeHandle> buttons = DialogTables.Of(tree).EnterButtons;
-        _ = buttons.Add(node);
-        Scope.OnCleanup(() => buttons.Remove(node));
-    }
+    // it to the button. A node's handle is never used again once the node is freed, so the table keeps freed ones until it prunes
+    // them, and a button allocates nothing to leave it (the review of PR #1107: buttons are made in apps with no dialog too).
+    private static void RegisterEnterButton(UiTree tree, NodeHandle node) => DialogTables.Of(tree).AddEnterButton(tree, node);
 
     /// <summary>
     /// The dialogs open in a window and its buttons that take Enter (design §13.1, "The dialog and flyout group").
@@ -232,15 +228,35 @@ public static partial class Primitive
         /// </summary>
         internal DialogTables() { }
 
-        /// <summary>
-        /// Gets or sets the number of modal dialogs whose content is made: the lowest one alone paints its backdrop ("Stacking").
-        /// </summary>
-        public int OpenDialogs { get; set; }
+        // The backdrops of the window's open dialogs, in the order they opened: a dialog's joins when it opens and leaves when it
+        // starts to close, so that one leaving with its motion is no longer the lowest.
+        private readonly List<(NodeHandle Node, Paint? Fill)> _backdrops = [];
+
+        // The count of the table of buttons that takes its freed nodes out before it grows past it.
+        private int _pruneAt = 256;
 
         /// <summary>
-        /// Gets the nodes of the buttons that take Enter themselves, the focused node of each.
+        /// Gets the nodes of the buttons that take Enter themselves, the focused node of each, and some freed ones that no live node's
+        /// handle equals.
         /// </summary>
         public HashSet<NodeHandle> EnterButtons { get; } = [];
+
+        /// <summary>
+        /// Adds the node of a button that takes Enter itself. When the table has grown to twice what it held after the last pruning,
+        /// at least 256, it takes its freed nodes out first, so that it stays within twice the live buttons.
+        /// </summary>
+        /// <param name="tree">The window's tree.</param>
+        /// <param name="node">The button's node.</param>
+        public void AddEnterButton(UiTree tree, NodeHandle node)
+        {
+            if (EnterButtons.Count >= _pruneAt)
+            {
+                _ = EnterButtons.RemoveWhere(button => !tree.Nodes.IsAlive(button));
+                _pruneAt = Math.Max(256, EnterButtons.Count * 2);
+            }
+
+            _ = EnterButtons.Add(node);
+        }
 
         /// <summary>
         /// Returns the tables of a window, made the first time.
@@ -248,6 +264,76 @@ public static partial class Primitive
         /// <param name="tree">The window's tree.</param>
         /// <returns>The tables.</returns>
         public static DialogTables Of(UiTree tree) => DialogTablesOf.GetValue(tree, static _ => new DialogTables());
+
+        /// <summary>
+        /// Adds an opening dialog's backdrop above the others, once ("Stacking"): it paints its fill when it is the lowest.
+        /// </summary>
+        /// <param name="tree">The window's tree.</param>
+        /// <param name="node">The backdrop's node.</param>
+        /// <param name="fill">The dialog's <see cref="DialogOptions.Backdrop"/>.</param>
+        public void Join(UiTree tree, NodeHandle node, Paint? fill)
+        {
+            if (IndexOf(node) >= 0)
+            {
+                return;
+            }
+
+            _backdrops.Add((node, fill));
+            Paint(tree);
+        }
+
+        /// <summary>
+        /// Takes a closing dialog's backdrop out, so that the lowest of those left paints its fill ("Stacking"). When the one taken
+        /// out painted and another takes over, its paint goes at once, so that the window does not darken twice; when none is left, it
+        /// keeps its paint while its motion fades it.
+        /// </summary>
+        /// <param name="tree">The window's tree.</param>
+        /// <param name="node">The backdrop's node.</param>
+        public void Leave(UiTree tree, NodeHandle node)
+        {
+            int index = IndexOf(node);
+            if (index < 0)
+            {
+                return;
+            }
+
+            _backdrops.RemoveAt(index);
+            if (index == 0 && _backdrops.Count > 0)
+            {
+                if (tree.Nodes.IsAlive(node))
+                {
+                    tree.SetBackground(node, null);
+                }
+
+                Paint(tree);
+            }
+        }
+
+        private int IndexOf(NodeHandle node)
+        {
+            for (int i = 0; i < _backdrops.Count; i++)
+            {
+                if (_backdrops[i].Node == node)
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
+
+        // The lowest paints its fill and the others none, as the fills of stacked backdrops would add up.
+        private void Paint(UiTree tree)
+        {
+            for (int i = 0; i < _backdrops.Count; i++)
+            {
+                (NodeHandle node, Paint? fill) = _backdrops[i];
+                if (tree.Nodes.IsAlive(node))
+                {
+                    tree.SetBackground(node, i == 0 ? fill : null);
+                }
+            }
+        }
     }
 
     /// <summary>
@@ -355,10 +441,15 @@ public static partial class Primitive
         /// </summary>
         public static Context<DialogRoot?> Key { get; } = new(null);
 
+        // The rows of buttons in the content, in the order they were made (PR #1107's question 10).
+        private readonly List<DialogRow> _rows = [];
+
         /// <summary>
-        /// Gets the row of buttons in the content, or <see langword="null"/>.
+        /// Gets the row of buttons the keys use: the one made last of those in the content, or <see langword="null"/>. A row that
+        /// replaces another (a <c>Show</c> that swaps them makes the new one before the old one goes) takes over at once, and
+        /// when the last one goes, the one made before it takes the keys again.
         /// </summary>
-        public DialogRow? Row { get; private set; }
+        public DialogRow? Row => _rows.Count > 0 ? _rows[^1] : null;
 
         /// <summary>
         /// Adds a node whose text names the dialog.
@@ -373,30 +464,29 @@ public static partial class Primitive
         public void AddDescription(NodeHandle node) => Relate(ref _descriptions, node, title: false);
 
         /// <summary>
-        /// Sets the row of buttons: the surface takes the context of a dialog's keys.
+        /// Adds a row of buttons above those made before: the surface takes the context of a dialog's keys.
         /// </summary>
         /// <param name="row">The row.</param>
         public void SetRow(DialogRow row)
         {
-            Row = row;
-            if (!_node.IsNone && tree.Nodes.IsAlive(_node))
+            _rows.Add(row);
+            if (_rows.Count == 1 && !_node.IsNone && tree.Nodes.IsAlive(_node))
             {
                 _ = new Element(tree, _node).PartKeyContext(PrimitiveKeyBindings.DialogContext);
             }
         }
 
         /// <summary>
-        /// Takes the row out, when its scope is disposed: the surface no longer takes the keys.
+        /// Takes a row out, when its scope is disposed: with none left, the surface no longer takes the keys.
         /// </summary>
         /// <param name="row">The row.</param>
         public void RemoveRow(DialogRow row)
         {
-            if (Row != row)
+            if (!_rows.Remove(row) || _rows.Count > 0)
             {
                 return;
             }
 
-            Row = null;
             if (!_node.IsNone && tree.Nodes.IsAlive(_node))
             {
                 _ = new Element(tree, _node).PartKeyContext(null);
@@ -535,9 +625,18 @@ public static partial class Primitive
 
             // One button is pressed by Esc too; with more and no cancel, Esc does nothing more (Win32's MessageBox). A disabled
             // button is not pressed, and Esc still stops there, so that the backdrop's Esc does not close the dialog around it.
-            DialogRowButton? pressed = row.Cancel() ?? (row.Buttons.Count == 1 ? row.Buttons[0] : null);
+            DialogRowButton? pressed = CancelOf(row);
             return pressed is { } button && IsEnabled(button) ? button.Press : Nothing;
         }
+
+        /// <summary>
+        /// Returns whether the button Esc presses (the cancel button, or the only button) is disabled, so that a press on the
+        /// backdrop does not close the dialog either (PR #1107's question 2).
+        /// </summary>
+        /// <returns>Whether it is disabled; <see langword="false"/> with no row or no such button.</returns>
+        public bool CancelDisabled() => Row is { } row && CancelOf(row) is { } button && !IsEnabled(button);
+
+        private static DialogRowButton? CancelOf(DialogRow row) => row.Cancel() ?? (row.Buttons.Count == 1 ? row.Buttons[0] : null);
 
         private static bool IsEnabled(DialogRowButton button) => button.Look.Enabled?.Get() ?? true;
 

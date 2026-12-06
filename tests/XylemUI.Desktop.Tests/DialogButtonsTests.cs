@@ -1,12 +1,15 @@
+using XylemUI.Primitives;
 using XylemUI.Testing;
 using XylemUI.Testing.XUnit;
 using static XylemUI.Elements;
 using static XylemUI.Primitives.Primitive;
 
-namespace XylemUI.Primitives.Tests;
+namespace XylemUI.Desktop.Tests;
 
 // The dialog's button row, its keys, its first focus, its title and description, its motions, its size, and the window's title
-// bar behind it (row B7's first PR, design §13.1, "The dialog and flyout group"), over a headless window of 800 × 600.
+// bar behind it (row B7's first PR, design §13.1, "The dialog and flyout group"), over a headless window of 800 × 600. The buttons'
+// labels are text, which needs HarfBuzz (Windows only until rows P04 and P06), so these tests are here, not in
+// XylemUI.Primitives.Tests, which CI runs on Linux and macOS.
 public sealed class DialogButtonsTests
 {
     private static readonly DialogButtonsOptions WindowsOrder = new() { Order = DialogButtonOrder.Windows };
@@ -36,7 +39,6 @@ public sealed class DialogButtonsTests
     [InlineData(DialogButtonOrder.Platform, "A1 A2 N1 N2 C")]
     public async Task DialogButtons_Order_PlacesTheKinds_AndKeepsTheOrderGivenInAKind(DialogButtonOrder order, string expected)
     {
-        Assert.SkipUnless(OperatingSystem.IsWindows() || order != DialogButtonOrder.Platform, "The platform's order is Windows' here.");
         DialogButton<int>[] buttons =
         [
             new("N1", 0, DialogButtonKind.Negative),
@@ -255,6 +257,106 @@ public sealed class DialogButtonsTests
         }
 
         Assert.Equal([("cancel", 1, true), ("ok", 1, true), (string.Empty, 1, true), (string.Empty, 1, true), (string.Empty, 0, false)], seen);
+    }
+
+    /// <summary>
+    /// A press on the backdrop of a dialog that closes on it does not close it while the button Esc presses (its cancel button) is
+    /// disabled, as Esc does not (PR #1107's question 2); once the button is enabled, it closes, and no button is pressed.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An open dialog with <see cref="DialogOptions.DismissOnBackdropPress"/>, of OK and a Cancel enabled by a signal that is false.
+    ///   The presses are logged.
+    ///
+    /// Steps:
+    /// - Click the backdrop at (5, 5) and settle; read the signal and the popups. Enable Cancel, click again, and settle.
+    ///
+    /// Expected:
+    /// - Still open with one popup; then closed with no popup; the log empty.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task BackdropPress_WhileTheCancelIsDisabled_KeepsTheDialogOpen()
+    {
+        var open = Signal.Create(true);
+        var enabled = Signal.Create(false);
+        var log = new List<string>();
+        DialogButton<string>[] buttons = [new("OK", "ok"), new("Cancel", "cancel", DialogButtonKind.Cancel) { Enabled = enabled }];
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Dialog(open, () => DialogButtons(buttons, log.Add), new DialogOptions { DismissOnBackdropPress = true })
+        );
+        _ = app.PumpAndSettle();
+        app.Pointer.Click(5, 5);
+        _ = app.PumpAndSettle();
+        (bool Open, int Popups) kept = (open.Get(), app.Popups.Count);
+        enabled.Set(true);
+        _ = app.PumpAndSettle();
+        app.Pointer.Click(5, 5);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((true, 1), kept);
+        Assert.False(open.Get());
+        Assert.Empty(app.Popups);
+        Assert.Empty(log);
+    }
+
+    /// <summary>
+    /// Of two rows in one dialog, the one made last takes the keys, and when it goes, the one made before takes them again; a row
+    /// that a <c>Show</c> swaps in takes them at once (PR #1107's question 10).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Dialog 1: a row One, Cancel 1, and under a shown part a row Two, Cancel 2. Dialog 2: a <c>Show</c> of a row A, Cancel A, or
+    ///   a row B, Cancel B. The presses are logged; a press does not close the dialog.
+    ///
+    /// Steps:
+    /// - Open dialog 1, press Esc; hide the part with the second row, settle, press Esc; close dialog 1. Open dialog 2, press Esc;
+    ///   swap the row, settle, press Tab (the swap took the focus with the old row) and Esc.
+    ///
+    /// Expected:
+    /// - cancel-2, cancel-1, cancel-a, cancel-b.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Rows_TheLastMadeTakesTheKeys_AndTheOneBeforeTakesThemBack()
+    {
+        var first = Signal.Create(false);
+        var second = Signal.Create(false);
+        var secondRow = Signal.Create(true);
+        var rowA = Signal.Create(true);
+        var log = new List<string>();
+        Element Row(string name) =>
+            DialogButtons<string>([new(name, name), new("Cancel " + name, "cancel-" + name, DialogButtonKind.Cancel)], log.Add);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(
+                Dialog(first, () => Column(Row("1"), Show(secondRow, () => Row("2")))),
+                Dialog(second, () => Show(rowA, () => Row("a"), () => Row("b")))
+            )
+        );
+        void Esc()
+        {
+            _ = app.Keyboard.Press(Key.Escape);
+            _ = app.PumpAndSettle();
+        }
+
+        first.Set(true);
+        _ = app.PumpAndSettle();
+        Esc();
+        secondRow.Set(false);
+        _ = app.PumpAndSettle();
+        Esc();
+        first.Set(false);
+        second.Set(true);
+        _ = app.PumpAndSettle();
+        Esc();
+        rowA.Set(false);
+        _ = app.PumpAndSettle();
+
+        // The swap took the focus away with the old row's button; Tab brings it back into the dialog.
+        _ = app.Keyboard.Press(Key.Tab);
+        Esc();
+
+        Assert.Equal(["cancel-2", "cancel-1", "cancel-a", "cancel-b"], log);
     }
 
     /// <summary>
@@ -553,6 +655,104 @@ public sealed class DialogButtonsTests
         Assert.InRange(closing.Backdrop, 0.05f, 0.95f);
         Assert.Equal(1, closing.Popups);
         Assert.Empty(app.Popups);
+    }
+
+    /// <summary>
+    /// Of stacked dialogs, the lowest one open paints its backdrop, by the order they opened in: when the lowest closes first, or its
+    /// owner goes, the one above it paints at once and the closing one's paint goes; a dialog that opens while the last one fades out
+    /// paints, and the fading one keeps its paint until it has left.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Three dialogs A, B, C with the same backdrop paint, A's backdrop leaving over 300 ms, linear; A is in a part that a signal
+    ///   shows.
+    ///
+    /// Steps:
+    /// - (1) Open A, then B, settle; close A by its signal and pump one frame; settle. (2) Close B, settle; open A, settle; close A,
+    ///   pump 50 ms; open C, pump one frame; settle. (3) Close C, settle; open A, then B, settle; remove A's part, settle. Read which
+    ///   backdrops have a background at each point.
+    ///
+    /// Expected:
+    /// - (1) A painted, B not; after A's closing starts, B painted and A not; after settling, B painted.
+    ///   (2) While A fades, C painted and A still painted; after settling, C painted. (3) A painted, B not; after the removal, B
+    ///   painted.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Stacked_TheLowestOpenOnePaints_InTheOrderTheyOpened()
+    {
+        var a = Signal.Create(false);
+        var b = Signal.Create(false);
+        var c = Signal.Create(false);
+        var aShown = Signal.Create(true);
+        Element aContent = default;
+        Element bContent = default;
+        Element cContent = default;
+        var paint = new Paint(new Color(0, 0, 0, 0x80));
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(
+                Show(aShown, () =>
+                    Dialog(
+                        a,
+                        () => aContent = Box().Width(100).Height(40),
+                        new DialogOptions { Backdrop = paint, BackdropMotion = ShowMotion.Fade(TimeSpan.FromMilliseconds(300), Curve.Linear) }
+                    )
+                ),
+                Dialog(b, () => bContent = Box().Width(100).Height(40), new DialogOptions { Backdrop = paint }),
+                Dialog(c, () => cContent = Box().Width(100).Height(40), new DialogOptions { Backdrop = paint })
+            )
+        );
+        NodeHandle BackdropOf(Element content) => app.Tree.Nodes.GetRef(app.Tree.Nodes.GetRef(content.Node).Parent).Parent;
+        bool Painted(Element content) => HasBackground(app, BackdropOf(content));
+        void Frame() => app.Pump(TimeSpan.FromSeconds(1.0 / 60));
+
+        a.Set(true);
+        _ = app.PumpAndSettle();
+        b.Set(true);
+        _ = app.PumpAndSettle();
+        (bool A, bool B) stacked = (Painted(aContent), Painted(bContent));
+        Element aLeaving = aContent;
+        a.Set(false);
+        Frame();
+        (bool A, bool B) aClosing = (Painted(aLeaving), Painted(bContent));
+        _ = app.PumpAndSettle();
+        bool bAlone = Painted(bContent);
+
+        b.Set(false);
+        _ = app.PumpAndSettle();
+        a.Set(true);
+        _ = app.PumpAndSettle();
+        aLeaving = aContent;
+        a.Set(false);
+        for (int i = 0; i < 3; i++)
+        {
+            Frame();
+        }
+
+        c.Set(true);
+        Frame();
+        (bool A, bool C, int Popups) cOverFading = (Painted(aLeaving), Painted(cContent), app.Popups.Count);
+        _ = app.PumpAndSettle();
+        bool cAlone = Painted(cContent);
+
+        c.Set(false);
+        _ = app.PumpAndSettle();
+        a.Set(true);
+        _ = app.PumpAndSettle();
+        b.Set(true);
+        _ = app.PumpAndSettle();
+        (bool A, bool B) again = (Painted(aContent), Painted(bContent));
+        aShown.Set(false);
+        _ = app.PumpAndSettle();
+        bool bAfterOwner = Painted(bContent);
+
+        Assert.Equal((true, false), stacked);
+        Assert.Equal((false, true), aClosing);
+        Assert.True(bAlone);
+        Assert.Equal((true, true, 2), cOverFading);
+        Assert.True(cAlone);
+        Assert.Equal((true, false), again);
+        Assert.True(bAfterOwner);
     }
 
     private static float PresenceOf(HeadlessApp app, NodeHandle node) => app.Tree.Nodes.GetRef(node).Visual?.Presence ?? 1;

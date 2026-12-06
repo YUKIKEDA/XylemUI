@@ -86,6 +86,13 @@ internal sealed class PopupBlock
     internal NodeHandle Surface { get; set; }
 
     /// <summary>
+    /// Gets or sets what tells that a press on the modal popup's backdrop does not close it now, though its options say it does: a
+    /// dialog whose cancel button is disabled (design §13.1, "The dialog and flyout group", PR #1107's question 2). Set while the
+    /// content is made, for that opening.
+    /// </summary>
+    internal Func<bool>? KeepsOpen { get; set; }
+
+    /// <summary>
     /// Gets the block whose popup's content is being made now, on the UI thread; <see langword="null"/> outside it. The content asks
     /// it for the motions of its own nodes (<see cref="Animate"/>).
     /// </summary>
@@ -219,6 +226,7 @@ internal sealed class PopupBlock
 
         _presences.Clear();
         Surface = default;
+        KeepsOpen = null;
         (NodeHandle content, ScopeHandle part) = Build();
         NodeHandle root = _tree.CreateNode(new LayoutStyle());
         bool fills = _options.Placement.Fills;

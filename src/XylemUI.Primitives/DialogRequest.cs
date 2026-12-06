@@ -43,4 +43,11 @@ public sealed record DialogRequest<T>(string Title, IReadOnlyList<DialogButton<T
     /// token cancelled; <see langword="default"/> by default. A dialog with a cancel button ends with that button's value then.
     /// </summary>
     public T DismissValue { get; init; } = default!;
+
+    /// <summary>
+    /// Gets the backdrop, the motions, the margin, and the backdrop's press of this dialog (design §13.1, "The dialog and flyout
+    /// group", PR #1107's question 8); <see langword="null"/> for those of <see cref="DialogPresenter.Dialog"/>. Its
+    /// <see cref="DialogOptions.Kind"/> is not read: the dialog's own kind holds.
+    /// </summary>
+    public DialogOptions? Dialog { get; init; }
 }

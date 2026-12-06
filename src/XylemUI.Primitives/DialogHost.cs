@@ -7,7 +7,8 @@ namespace XylemUI.Primitives;
 /// <see cref="Dialogs.Use"/>, called on the UI thread. Each dialog is made in a scope under the one <see cref="Dialogs.Use"/> was
 /// called in, and reads the values provided there (the locale, the theme, the <see cref="DialogPresenter"/>). Dialogs stack: the
 /// top one takes the keys. A dialog whose owner's scope is disposed, or whose token is cancelled, closes and ends with the value of
-/// its cancel button, else its <see cref="DialogRequest{T}.DismissValue"/>; a press on the backdrop does not close it.
+/// its cancel button, else its <see cref="DialogRequest{T}.DismissValue"/>; a press on the backdrop closes it the same way only
+/// where its options say so (<see cref="DialogOptions.DismissOnBackdropPress"/>).
 /// </summary>
 public sealed class DialogHost
 {
@@ -34,13 +35,22 @@ public sealed class DialogHost
     /// by other means, not with a cancellation.</param>
     /// <returns>The task of the value chosen.</returns>
     /// <exception cref="ArgumentException">No button, two cancel buttons, or two default buttons.</exception>
-    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or the token can be cancelled and the UI
+    /// thread has no synchronization context to close the dialog on (a host sets one when it starts).</exception>
     public Task<T> ShowAsync<T>(DialogRequest<T> request, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(request);
         ArgumentNullException.ThrowIfNull(request.Title, nameof(request));
         ArgumentNullException.ThrowIfNull(request.Buttons, nameof(request));
         UiThread.VerifyAccess();
+        if (cancellationToken.CanBeCanceled && SynchronizationContext.Current is null)
+        {
+            // A token cancelled on another thread closes the dialog through the UI thread's context, never on that thread.
+            throw new InvalidOperationException(
+                "A dialog with a token needs the UI thread's synchronization context, which a host sets (XylemApp.Run, HeadlessSession)."
+            );
+        }
+
         Primitive.CheckDialogButtons(request.Buttons);
         T dismissed = request.DismissValue;
         foreach (DialogButton<T> button in request.Buttons)
@@ -68,7 +78,8 @@ public sealed class DialogHost
     /// <param name="options">The button's text; "OK" when <see langword="null"/>.</param>
     /// <param name="cancellationToken">Closes the dialog when it is cancelled.</param>
     /// <returns>The task that ends when the dialog closes.</returns>
-    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or the token can be cancelled and the UI
+    /// thread has no synchronization context to close the dialog on (a host sets one when it starts).</exception>
     public Task MessageAsync(string title, string message, MessageOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(title);
@@ -76,7 +87,15 @@ public sealed class DialogHost
         UiThread.VerifyAccess();
         string close = options?.CloseLabel ?? _strings.Get().OkButtonLabel;
         DialogButton<bool>[] buttons = [new(close, true) { IsDefault = true }];
-        return ShowAsync(new DialogRequest<bool>(title, buttons) { Message = message, Kind = DialogKind.Alert }, cancellationToken);
+        return ShowAsync(
+            new DialogRequest<bool>(title, buttons)
+            {
+                Message = message,
+                Kind = DialogKind.Alert,
+                Dialog = options?.Dialog,
+            },
+            cancellationToken
+        );
     }
 
     /// <summary>
@@ -90,7 +109,8 @@ public sealed class DialogHost
     /// destroys something.</param>
     /// <param name="cancellationToken">Closes the dialog when it is cancelled.</param>
     /// <returns>The task of the answer.</returns>
-    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or the token can be cancelled and the UI
+    /// thread has no synchronization context to close the dialog on (a host sets one when it starts).</exception>
     public Task<bool> ConfirmAsync(string title, string message, ConfirmOptions? options = null, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(title);
@@ -103,7 +123,15 @@ public sealed class DialogHost
             new(confirm.ConfirmLabel ?? strings.OkButtonLabel, true) { IsDefault = true, IsDestructive = confirm.IsDestructive },
             new(confirm.CancelLabel ?? strings.CancelButtonLabel, false, DialogButtonKind.Cancel),
         ];
-        return ShowAsync(new DialogRequest<bool>(title, buttons) { Message = message, Kind = DialogKind.Alert }, cancellationToken);
+        return ShowAsync(
+            new DialogRequest<bool>(title, buttons)
+            {
+                Message = message,
+                Kind = DialogKind.Alert,
+                Dialog = confirm.Dialog,
+            },
+            cancellationToken
+        );
     }
 
     // One dialog opened: its signal, its scope, and the task it ends.
@@ -128,12 +156,18 @@ public sealed class DialogHost
                         {
                             // The owner's scope disposed, or this one when the dialog has gone: a task not ended yet ends as closed.
                             Scope.OnCleanup(() => End(dismissed));
+
+                            // The request's options, else the presenter's (Flutter's barrier color: the call's, else the theme's).
+                            DialogOptions options = request.Dialog ?? DialogPresenter.Current.Use().Dialog ?? new DialogOptions();
                             PopupBlock block = Primitive.OpenDialog(
                                 tree,
                                 tree.Root,
                                 _open,
                                 Content,
-                                new DialogOptions { Kind = request.Kind },
+                                options with
+                                {
+                                    Kind = request.Kind,
+                                },
                                 ofWindow: true
                             );
                             block.Closed = Gone;
@@ -175,13 +209,13 @@ public sealed class DialogHost
         // The token was cancelled, on any thread: the dialog closes on the UI thread.
         private void Cancelled()
         {
-            if (UiThread.CheckAccess() || _ui is null)
+            if (UiThread.CheckAccess())
             {
                 Close();
                 return;
             }
 
-            _ui.Post(static state => ((Shown<T>)state!).Close(), this);
+            _ui!.Post(static state => ((Shown<T>)state!).Close(), this);
         }
 
         private void Close()
