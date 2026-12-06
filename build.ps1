@@ -63,6 +63,38 @@ Write-Host "==> Native libraries (vendor/build.ps1)"
 & ./vendor/build.ps1
 Invoke-Step "Restore" { dotnet restore $solution }
 
+# The primitives' translations are the output of tools/FlutterArbImport (design §4.11, "取り込みの道具"): run it on a copy of the
+# template and the checked-in files, and stop when its output differs, so that a hand edit of a key the tool writes is found
+# (PR #1076's review). Like vendor/build.ps1, it downloads the pinned files into vendor/.cache once and checks their SHA-256.
+if ($WindowTests -ne "Only") {
+    Write-Host "==> Check the primitives' translations (tools/FlutterArbImport)"
+    $translations = "src/XylemUI.Primitives.Translations"
+    $copy = Join-Path ([System.IO.Path]::GetTempPath()) ("xylem-arb-" + [guid]::NewGuid().ToString("N"))
+    try {
+        New-Item -ItemType Directory -Force (Join-Path $copy "src/XylemUI.Primitives/l10n"), (Join-Path $copy "$translations/l10n") | Out-Null
+        Copy-Item "src/XylemUI.Primitives/l10n/primitives_en.arb" (Join-Path $copy "src/XylemUI.Primitives/l10n")
+        Copy-Item "$translations/l10n/*.arb" (Join-Path $copy "$translations/l10n")
+        dotnet run --project tools/FlutterArbImport -c Release -- --out $copy
+        if ($LASTEXITCODE -ne 0) { Write-Error "tools/FlutterArbImport failed with exit code $LASTEXITCODE."; exit 1 }
+        $written = @(Get-ChildItem (Join-Path $copy "$translations/l10n") -Filter *.arb | ForEach-Object { "l10n/$($_.Name)" }) + "LICENSE-Flutter.txt"
+        $checkedIn = @(Get-ChildItem "$translations/l10n" -Filter *.arb | ForEach-Object { "l10n/$($_.Name)" }) + "LICENSE-Flutter.txt"
+        $differs = @(Compare-Object ($written | Sort-Object) ($checkedIn | Sort-Object) | ForEach-Object { "$($_.InputObject) is only in $(if ($_.SideIndicator -eq '<=') { 'the output' } else { 'the repository' })." })
+        $differs += foreach ($file in $written | Where-Object { $checkedIn -contains $_ }) {
+            $one = (Get-FileHash -Algorithm SHA256 (Join-Path $copy "$translations/$file")).Hash
+            $other = (Get-FileHash -Algorithm SHA256 "$translations/$file").Hash
+            if ($one -ne $other) { "$translations/$file differs from the tool's output." }
+        }
+        if ($differs) {
+            $differs | ForEach-Object { Write-Host "    $_" }
+            Write-Error "The primitives' translations are not the tool's output: $(@($differs).Count) file(s). Run dotnet run --project tools/FlutterArbImport -c Release."
+            exit 1
+        }
+    }
+    finally {
+        Remove-Item -Recurse -Force $copy -ErrorAction SilentlyContinue
+    }
+}
+
 # Test projects follow the tests/*.Tests naming (docs/conventions.md).
 # A project whose target framework is Windows-only (net10.0-windows: the Win32 platform, the D3D11 renderer) runs on Windows
 # only; the merge gate is Windows.

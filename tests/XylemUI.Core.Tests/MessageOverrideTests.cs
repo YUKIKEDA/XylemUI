@@ -169,6 +169,118 @@ public sealed class MessageOverrideTests(UiThreadFixture ui)
             Assert.Same(twelve, last);
         });
 
+    /// <summary>
+    /// An Override inside another replaces the outer one in its subtree; where the inner function returns null, the dictionary's own
+    /// object is given, not the outer function's.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A signal of the ja tables, provided around a subtree that provides an outer function, which makes an object that overrides the
+    ///   title for ja and for en, around a subtree that provides an inner function, which makes an object that overrides the title for
+    ///   en and returns null for ja. Each subtree calls <c>Use()</c>.
+    ///
+    /// Steps:
+    /// - Read the title in each subtree; set the signal to en and read them again.
+    ///
+    /// Expected:
+    /// - Under ja: the outer subtree 設定 (上書き); the inner one 設定, the dictionary's. Under en: the outer subtree Settings (outer);
+    ///   the inner one Settings (inner).
+    /// </remarks>
+    [Fact]
+    public void Override_Nested_ReplacesTheOuterOne_AndItsNullGivesTheDictionarys() =>
+        ui.Invoke(() =>
+        {
+            Signal<LocaleData> tables = Signal.Create(CldrLocales.Ja);
+            IReadOnlySignal<TestStrings>? outer = null;
+            IReadOnlySignal<TestStrings>? inner = null;
+            ScopeHandle root = Scope.Create(() =>
+                _ = Localization.Provide(tables, () =>
+                    TestStrings.Override.Provide(
+                        static t => t.Locale.Language == "ja" ? new TitleOverride(t) : new EnglishTitle(t, "Settings (outer)"),
+                        () =>
+                        {
+                            outer = TestStrings.Use();
+                            return TestStrings.Override.Provide(
+                                static t => t.Locale.Language == "ja" ? null : new EnglishTitle(t, "Settings (inner)"),
+                                () =>
+                                {
+                                    inner = TestStrings.Use();
+                                    return default;
+                                }
+                            );
+                        }
+                    )
+                )
+            );
+            string[] japanese = [outer!.Get().Title, inner!.Get().Title];
+            tables.Set(CldrLocales.En);
+            string[] english = [outer.Get().Title, inner.Get().Title];
+            Scope.Dispose(root);
+
+            Assert.Equal(["設定 (上書き)", "設定"], japanese);
+            Assert.Equal(["Settings (outer)", "Settings (inner)"], english);
+        });
+
+    /// <summary>
+    /// The function is called on the UI thread alone (design §4.11, "オブジェクトの持ち方"): <c>Use()</c> and the signal it returns
+    /// throw on another thread before they call it, so the object it makes and its mark need no lock.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A signal of the ja tables, provided around a subtree that provides a function that counts its calls; the signal its
+    ///   <c>Use()</c> returned on the UI thread, never read there.
+    ///
+    /// Steps:
+    /// - On the test thread: read the signal, and call <c>Use()</c>.
+    /// - On the UI thread: read the signal.
+    ///
+    /// Expected:
+    /// - Both calls on the test thread throw <see cref="InvalidOperationException"/>, and the function was not called; the read on
+    ///   the UI thread calls it once.
+    /// </remarks>
+    [Fact]
+    public void Override_OffTheUiThread_ThrowsBeforeTheFunctionIsCalled()
+    {
+        int calls = 0;
+        IReadOnlySignal<TestStrings>? strings = null;
+        ScopeHandle root = default;
+        Func<LocaleData, TestStrings?> function = t =>
+        {
+            calls++;
+            return new TitleOverride(t);
+        };
+        ui.Invoke(() =>
+            root = Scope.Create(() =>
+                _ = Localization.Provide(Signal.Create(CldrLocales.Ja), () =>
+                    TestStrings.Override.Provide(function, () =>
+                    {
+                        strings = TestStrings.Use();
+                        return default;
+                    })
+                )
+            )
+        );
+
+        Assert.Throws<InvalidOperationException>(() => strings!.Get());
+        Assert.Throws<InvalidOperationException>(() => TestStrings.Use());
+        int before = calls;
+        string title = string.Empty;
+        ui.Invoke(() =>
+        {
+            title = strings!.Get().Title;
+            Scope.Dispose(root);
+        });
+
+        Assert.Equal(0, before);
+        Assert.Equal(1, calls);
+        Assert.Equal("設定 (上書き)", title);
+    }
+
+    private sealed class EnglishTitle(LocaleData tables, string title) : TestStringsEn(tables)
+    {
+        public override string Title => title;
+    }
+
     private sealed class TitleOverride(LocaleData tables) : TestStringsJa(tables)
     {
         public override string Title => "設定 (上書き)";

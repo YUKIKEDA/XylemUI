@@ -305,8 +305,9 @@ internal static class MessagesWriter
     }
 
     // The object an override's function makes for the tables, or the dictionary's own where it returns null (design §4.11, "断る"):
-    // the function is called once for the tables (and the setting); as objectOf, a race may call it twice, and both callers get the
-    // object kept. Also the classes the ConditionalWeakTables hold, with constructors that are not public (see Base).
+    // the function is called once for the tables (and the setting). Only Use()'s Computed calls it, and Computed.Get checks the UI
+    // thread (UiThread.VerifyAccess) before it computes, so the object and its mark need no lock. Also the classes the
+    // ConditionalWeakTables hold, with constructors that are not public (see Base).
     private static void Overridden(
         StringBuilder text,
         string name,
@@ -332,11 +333,10 @@ internal static class MessagesWriter
             Line(text, 3, "madeObject made = overrides.GetValue(function, static _ => new()).Objects.GetValue(tables, static _ => new());");
         }
 
-        Line(text, 3, "if (!global::System.Threading.Volatile.Read(ref made.Made))");
+        Line(text, 3, "if (!made.Made)");
         Line(text, 3, "{");
-        string call = hours ? "function(tables, use24HourFormat)" : "function(tables)";
-        Line(text, 4, "_ = global::System.Threading.Interlocked.CompareExchange(ref made.Value, " + call + ", null);");
-        Line(text, 4, "global::System.Threading.Volatile.Write(ref made.Made, true);");
+        Line(text, 4, "made.Value = " + (hours ? "function(tables, use24HourFormat)" : "function(tables)") + ";");
+        Line(text, 4, "made.Made = true;");
         Line(text, 3, "}");
         Line(text, 0, string.Empty);
         Line(text, 3, "return made.Value ?? objectOf(tables" + (hours ? ", use24HourFormat);" : ");"));

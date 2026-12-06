@@ -18,6 +18,13 @@ internal sealed class Import
     /// </summary>
     public const string FlutterAttribute = "x-xylem-flutter";
 
+    /// <summary>
+    /// The attribute of a key written by hand in a translation in place of Flutter's text of a key the template marks, with the
+    /// reason: Flutter's fr_CA swaps Page Up and Page Down (PR #1076's review, the owner's decision on Issue #1058). The tool keeps
+    /// the key as it is; a key written by hand without it, of a key the template marks, stops the tool.
+    /// </summary>
+    public const string ReplacesAttribute = "x-xylem-replaces-flutter";
+
     private const string UntranslatedAttribute = "@@x-xylem-untranslated";
     private const string Prefix = "primitives_";
 
@@ -65,7 +72,7 @@ internal sealed class Import
             var file = Existing.Read(name, bytes);
             foreach (string key in file.HandWritten.Keys)
             {
-                if (_template.Exists(entry => entry.Key == key && entry.Group is not null))
+                if (_template.Exists(entry => entry.Key == key && entry.Group is not null) && !file.HandWritten[key].Replaces)
                 {
                     throw new InvalidDataException(
                         name
@@ -73,7 +80,9 @@ internal sealed class Import
                             + key
                             + " is written by hand, and the template now takes it from Flutter ("
                             + FlutterAttribute
-                            + "). Keep one of the two: remove the key from the file, or the attribute from the template."
+                            + "). Keep one of the two: remove the key from the file, or the attribute from the template; or give the key "
+                            + ReplacesAttribute
+                            + " with the reason, to keep it in place of Flutter's text."
                     );
                 }
             }
@@ -136,10 +145,16 @@ internal sealed class Import
 
         // The languages first, then the scripts, then the regions: a script's file is read against its language's, and a region's
         // against both.
-        foreach ((string locale, Dictionary<string, string> found) in values.OrderBy(entry => Rank(Tag(entry.Key))))
+        foreach ((string locale, Dictionary<string, string> flutter) in values.OrderBy(entry => Rank(Tag(entry.Key))))
         {
             LocaleTag tag = Tag(locale);
             Existing? existing = _existing.GetValueOrDefault(locale);
+
+            // A key written by hand in place of Flutter's text takes the file's value, not Flutter's (ReplacesAttribute).
+            Dictionary<string, string> found = existing is null
+                ? flutter
+                : flutter.Where(entry => !existing.HandWritten.ContainsKey(entry.Key)).ToDictionary(StringComparer.Ordinal);
+
             Dictionary<string, string> written;
             List<string> untranslated;
             if (tag.Script is null && tag.Region is null)
@@ -404,6 +419,9 @@ internal sealed class Import
 
         public readonly record struct Entry(JsonElement Value, JsonElement? Attributes)
         {
+            public bool Replaces =>
+                Attributes is { ValueKind: JsonValueKind.Object } attributes && attributes.TryGetProperty(ReplacesAttribute, out _);
+
             public IEnumerable<string> Lines(string key)
             {
                 yield return Quote(key) + ": " + Value.GetRawText();

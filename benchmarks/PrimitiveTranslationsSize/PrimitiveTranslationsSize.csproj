@@ -3,7 +3,8 @@
     The app of the size check of row LC4's translations (design §4.11, "部品の文言", docs/benchmarks/lc4-translations-size.md): it
     writes keys with the primitives' strings under the ja tables. PrimitiveTranslationsSizeVariant picks what it references and
     declares: none (XylemUI.Primitives alone, as before the translations), en (the default: the translations referenced, no locale
-    declared), ja (ja declared), and all (every locale of the translations declared). measure.ps1 publishes each with NativeAOT.
+    declared), ja (ja declared), all (every locale of the translations declared), and hours (en with a dictionary of the app's own
+    whose message has a skeleton of j, l10n-hours, docs/benchmarks/lc4-override-size.md). measure.ps1 publishes each with NativeAOT.
   -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
@@ -12,7 +13,11 @@
     <PrimitiveTranslationsSizeVariant Condition="'$(PrimitiveTranslationsSizeVariant)' == ''">en</PrimitiveTranslationsSizeVariant>
     <DefineConstants Condition="'$(PrimitiveTranslationsSizeVariant)' == 'ja'">$(DefineConstants);JA</DefineConstants>
     <DefineConstants Condition="'$(PrimitiveTranslationsSizeVariant)' == 'all'">$(DefineConstants);ALL</DefineConstants>
+    <DefineConstants Condition="'$(PrimitiveTranslationsSizeVariant)' == 'hours'">$(DefineConstants);HOURS</DefineConstants>
   </PropertyGroup>
+  <ItemGroup Condition="'$(PrimitiveTranslationsSizeVariant)' == 'hours'">
+    <AdditionalFiles Include="l10n-hours\*.arb" />
+  </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\XylemUI.Primitives\XylemUI.Primitives.csproj" />
     <ProjectReference

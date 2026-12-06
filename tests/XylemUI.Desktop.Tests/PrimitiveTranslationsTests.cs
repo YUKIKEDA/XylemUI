@@ -1,17 +1,21 @@
+using System.Text.Json;
 using XylemUI.Primitives;
 using XylemUI.Testing;
 using XylemUI.Testing.XUnit;
 using static XylemUI.Elements;
 
-// This test app declares ja and ps, and references no package of translations itself: XylemUI.Desktop brings
+// This test app declares ja, ps, two regions of Traditional Chinese, Taiwan, and Canadian French, and references no package of translations itself: XylemUI.Desktop brings
 // XylemUI.Primitives.Translations (design §4.11, "アプリへの届け方").
-[assembly: XylemUI.MessageLocales("ja", "ps")]
+// AppStrings is the app's own dictionary (l10n), whose greeting has a placeholder: its string form and its writer form.
+[assembly: XylemUI.Messages("XylemUI.Desktop.Tests.AppStrings", Template = "en", Directory = "l10n")]
+[assembly: XylemUI.MessageLocales("ja", "ps", "zh-HK", "zh-MO", "zh-TW", "fr-CA")]
 
 namespace XylemUI.Desktop.Tests;
 
 // The primitives' translations as an app gets them (row LC4, design §4.11, "部品の文言"): an app that declares a locale reads its
 // translation without a reference of its own, the ARB files that tools/FlutterArbImport wrote from Flutter 3.47.8 with the keys
-// written by hand, and the list of the keys that fall to English; a locale the app does not declare stays English.
+// written by hand, and the list of the keys that fall to English; a locale the app does not declare stays English. Also an app's
+// override of a dictionary in a subtree, of the primitives' and of its own.
 public sealed class PrimitiveTranslationsTests
 {
     /// <summary>
@@ -44,6 +48,54 @@ public sealed class PrimitiveTranslationsTests
     public async Task ADeclaredLocale_ShowsItsTranslation(Key key, KeyModifiers modifiers, string display)
     {
         PrimitiveStrings strings = await StringsOf(CldrLocales.Ja);
+
+        Assert.Equal(display, new Keystroke(key, modifiers).ToDisplayString(strings));
+    }
+
+    /// <summary>
+    /// A declared locale with a region finds its bundle by its likely script (design §4.11, "アセンブリをまたぐ辞書"): zh-HK and zh-MO
+    /// the zh_Hant bundle, zh-TW its own, fr-CA its own over fr's.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - This test app, which declares zh-HK, zh-MO, zh-TW, and fr-CA, and no zh, zh-Hant, or fr. zh_Hant has 數字鍵盤 1 for the number
+    ///   pad's 1 and no Shift, so its class takes zh's Shift; zh_TW has Shift 鍵; zh has 数字键盘 1. fr_CA has Page préc. and Page suiv.
+    ///   for Page Up and Page Down, the OQLF's, written by hand in place of Flutter's (the owner's decision on Issue #1058), and no Shift, so its
+    ///   class takes fr's Maj. A headless app in each locale.
+    ///
+    /// Steps:
+    /// - Write each step with the strings of the app's root function.
+    ///
+    /// Expected:
+    /// - zh-HK and zh-MO: 數字鍵盤 1 and Shift+F5, zh_Hant's and not zh_TW's or zh's. zh-TW: 數字鍵盤 1 and Shift 鍵+F5. fr-CA: Page préc.,
+    ///   Page suiv., and Maj+F5.
+    /// </remarks>
+    /// <param name="locale">The name of the app's locale.</param>
+    /// <param name="key">The step's key.</param>
+    /// <param name="modifiers">The step's modifiers.</param>
+    /// <param name="display">What a menu shows.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData("zh-HK", Key.NumPad1, KeyModifiers.None, "數字鍵盤 1")]
+    [InlineData("zh-HK", Key.F5, KeyModifiers.Shift, "Shift+F5")]
+    [InlineData("zh-MO", Key.NumPad1, KeyModifiers.None, "數字鍵盤 1")]
+    [InlineData("zh-MO", Key.F5, KeyModifiers.Shift, "Shift+F5")]
+    [InlineData("zh-TW", Key.NumPad1, KeyModifiers.None, "數字鍵盤 1")]
+    [InlineData("zh-TW", Key.F5, KeyModifiers.Shift, "Shift 鍵+F5")]
+    [InlineData("fr-CA", Key.PageUp, KeyModifiers.None, "Page préc.")]
+    [InlineData("fr-CA", Key.PageDown, KeyModifiers.None, "Page suiv.")]
+    [InlineData("fr-CA", Key.F5, KeyModifiers.Shift, "Maj+F5")]
+    public async Task ADeclaredRegion_FindsTheBundleOfItsScript(string locale, Key key, KeyModifiers modifiers, string display)
+    {
+        LocaleData data = locale switch
+        {
+            "zh-HK" => CldrLocales.ZhHantHK,
+            "zh-MO" => CldrLocales.ZhHantMO,
+            "zh-TW" => CldrLocales.ZhHant.WithLocale(Locale.Parse("zh-TW")),
+            _ => CldrLocales.FrCA,
+        };
+
+        PrimitiveStrings strings = await StringsOf(data);
 
         Assert.Equal(display, new Keystroke(key, modifiers).ToDisplayString(strings));
     }
@@ -84,16 +136,19 @@ public sealed class PrimitiveTranslationsTests
     /// - Read the untranslated keys of ps.
     ///
     /// Expected:
-    /// - Every key of the template, in its order.
+    /// - Every key of the template, primitives_en.arb, in its order.
     /// </remarks>
     [Fact]
     public void Pashto_ListsTheCopiesOfTheEnglishAsUntranslated()
     {
+        string template = Path.Combine(RepositoryRoot(), "src", "XylemUI.Primitives", "l10n", "primitives_en.arb");
+        using JsonDocument file = JsonDocument.Parse(File.ReadAllText(template));
+        string[] expected = [.. file.RootElement.EnumerateObject().Select(static p => p.Name).Where(static name => !name.StartsWith('@'))];
+
         IReadOnlyList<string> keys = PrimitiveStrings.UntranslatedFor(Locale.Parse("ps"));
 
-        Assert.Equal(35, keys.Count);
-        Assert.Equal("keyboardKeyControl", keys[0]);
-        Assert.Equal("keyboardKeyContextMenu", keys[^1]);
+        Assert.Equal(35, expected.Length);
+        Assert.Equal(expected, keys);
     }
 
     /// <summary>
@@ -154,9 +209,86 @@ public sealed class PrimitiveTranslationsTests
         Assert.Same(root, declined);
     }
 
+    /// <summary>
+    /// An app overrides a message with a placeholder of its own dictionary in a subtree, in both forms (design §4.11, "差し替え"): the
+    /// text a string builds and the text a writer writes show the override; where the function returns null, both show the
+    /// registered translation.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - This test app's AppStrings, whose ja greeting is こんにちは、{name} さん; a headless app in ja whose root has a text of the
+    ///   greeting of Ann in the string form, and two subtrees that provide a function to AppStrings.Override, each with a text in the
+    ///   string form and one in the writer form: one makes an object of a class that derives from AppStringsJa and overrides both forms
+    ///   with やあ、{name}, and one returns null.
+    ///
+    /// Steps:
+    /// - Read the five texts.
+    ///
+    /// Expected:
+    /// - The root: こんにちは、Ann さん. The first subtree: やあ、Ann in both forms. The second: こんにちは、Ann さん in both forms.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Override_OfAMessageWithAPlaceholder_ChangesBothForms()
+    {
+        var texts = new Element[5];
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                texts[0] = Greeting(written: false);
+                return Column(
+                    texts[0],
+                    AppStrings.Override.Provide(
+                        static tables => new Hey(tables),
+                        () => Column(texts[1] = Greeting(written: false), texts[2] = Greeting(written: true))
+                    ),
+                    AppStrings.Override.Provide(
+                        static _ => null,
+                        () => Column(texts[3] = Greeting(written: false), texts[4] = Greeting(written: true))
+                    )
+                );
+            },
+            new HeadlessOptions { SupportedLocales = [CldrLocales.Ja] }
+        );
+        _ = app.PumpAndSettle();
+
+        string[] shown = [.. texts.Select(text => app.Tree.Nodes.GetRef(text.Node).Text!.Text.ToString())];
+
+        Assert.Equal(["こんにちは、Ann さん", "やあ、Ann", "やあ、Ann", "こんにちは、Ann さん", "こんにちは、Ann さん"], shown);
+    }
+
+    // A text of the greeting of Ann, with the strings of the subtree it is made in: the string form, or the writer form.
+    private static Element Greeting(bool written)
+    {
+        IReadOnlySignal<AppStrings> strings = AppStrings.Use();
+        return written
+            ? Elements.Text((ref NodeTextWriter text) => strings.Get().Greeting(ref text, "Ann"))
+            : Elements.Text((ref NodeTextWriter text) => text.Write(strings.Get().Greeting("Ann").AsSpan()));
+    }
+
+    private sealed class Hey(LocaleData tables) : AppStringsJa(tables)
+    {
+        public override string Greeting(string name) => "やあ、" + name;
+
+        public override void Greeting(ref NodeTextWriter writer, string name) => writer.Write($"やあ、{name}");
+    }
+
     private sealed class LeftArrow(LocaleData tables) : PrimitiveStringsJa(tables)
     {
         public override string KeyboardKeyArrowLeft => "←";
+    }
+
+    private static string RepositoryRoot()
+    {
+        for (DirectoryInfo? at = new(AppContext.BaseDirectory); at is not null; at = at.Parent)
+        {
+            if (File.Exists(Path.Combine(at.FullName, "XylemUI.slnx")))
+            {
+                return at.FullName;
+            }
+        }
+
+        throw new InvalidOperationException("The tests run outside the repository.");
     }
 
     private static async Task<PrimitiveStrings> StringsOf(LocaleData locale)
