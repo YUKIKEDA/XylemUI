@@ -7515,9 +7515,10 @@ internal interface IPopupHost
   - 種類 1（フォーカスを取らない）: 開いてもフォーカスを動かさず、ほかのポップアップの開閉で閉じない。通知、TeachingTip（行 B6）、ホバーカード、`Transient` の Flyout（行 B7）が使う
   - 種類 2（フォーカスを欄に残す）: 欄にフォーカスと IME の相手を残したまま、欄に付いて出る。候補の一覧（§13.1「候補の一覧」）が使う
   - **名前（決定（[行 PP1 の 2 巡目の問い 1](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7454795344)）:** `PopupOptions.ShowMode` の `PopupShowMode { Standard, Transient, Attached }` にする。`Transient` は行 B7 の `FlyoutShowMode.Transient` と同じ語で、Flyout は値をそのまま渡す。Avalonia の Flyout も、フォーカスを取らない形を `FlyoutShowMode.Transient` と呼ぶ（`Avalonia.Controls/Flyouts/FlyoutShowMode.cs` 17 行目）。Tooltip の internal の `IsTransient` は、ほかのポップアップが開くと閉じるもので種類 1 と逆の働きなので、`IsTooltip` に改める
-  - `IsModal` は `Standard` だけが持てる。`IsModal` が true で `ShowMode` が `Standard` でなければ、`Open` が `ArgumentException` を投げる（決定（[行 PP1 の 3 巡目の問い 22](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7455108134)））。実装の 1 つ目は、この確かめを `Popup` を呼んだ時（開く前）に行い、`ArgumentException`（引数 `options`）を呼んだ側へ投げる。開くのは開閉のシグナルの effect の中なので、そこで投げると例外は呼んだ側に届かず `ErrorReporting` へ行くためである（実装の 1 つ目の PR で、オーナーに問う）。種類 1 はフォーカスを取らないので、外を断るとフォーカスの行き場が無い。種類 2 はフォーカスを外の欄に残すので、外を断ると欄が操作できない。比べた 4 つのポップアップには、モーダルの印が無い（Avalonia と WinUI の `Popup` は light dismiss の印だけを持つ）
+  - `IsModal` は `Standard` だけが持てる。`IsModal` が true で `ShowMode` が `Standard` でなければ、`Open` が `ArgumentException` を投げる（決定（[行 PP1 の 3 巡目の問い 22](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7455108134)））。実装の 1 つ目は、この確かめを `Popup` を呼んだ時（開く前）に行い、`ArgumentException`（引数 `options`）を呼んだ側へ投げる。開くのは開閉のシグナルの effect の中なので、そこで投げると例外は呼んだ側に届かず `ErrorReporting` へ行くためである（決定（[行 PP1 の実装の 1 つ目の PR の問い 2](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7459069144)））。種類 1 はフォーカスを取らないので、外を断るとフォーカスの行き場が無い。種類 2 はフォーカスを外の欄に残すので、外を断ると欄が操作できない。比べた 4 つのポップアップには、モーダルの印が無い（Avalonia と WinUI の `Popup` は light dismiss の印だけを持つ）
   - 一時のポップアップ（Tooltip）とドラッグの像は、今のまま internal の印で、種類の列挙とは別である。`IsTooltip`・`IsDragImage` を持つポップアップは `ShowMode` を読まない
 - **兄弟と親（1 巡目の 2 で決定）:** 種類 1 は、開いても何も閉じず、ほかのポップアップが開いても閉じない（上の「入れ子」の兄弟の規則と、Tooltip を閉じる規則の外）。閉じるのは、開閉の signal に false が書かれた時、親のポップアップが閉じた時（今の `Close` が子を先に閉じる処理のまま）、アンカーが木から外れた時、下の「閉じ方」の時機だけである。種類 2 は、標準と同じく兄弟の規則に従う
+  - 部品の中の規則も同じにする（決定（[行 PP1 の実装の 1 つ目の PR の問い 3](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7459069144)））。メニューの項目の間を動いて、横に開いたサブメニューを閉じる処理（`Menu` の `CloseSubmenus`）は、項目から開いた種類 1 を閉じない。種類 1 はメニューが閉じた時に、親と一緒に閉じる。メニューバーの Alt と F10 は、ほかのポップアップが開いていると選ばないが、種類 1 は数えない。通知が出ている間もメニューバーを使える
   - zed は、補完の一覧とホバーのポップオーバーを同時に出し、どちらも相手を閉じない（1 巡目の 2 の記録）。WinUI の Esc と外の押下は light dismiss のポップアップだけを閉じ、TeachingTip のような light dismiss でないものを残す（`dxaml/xcp/core/core/elements/Popup.cpp` 5350・5357〜5367 行目）
   - 行 B7 のホバーカードの「窓に 1 つ」は、兄弟の規則でなく、Tooltip と同じく部品が窓ごとの状態で前のカードを閉じる（§13.1「ダイアログとフライアウトの組」の「ホバーカード」）
 - **閉じ方（1 巡目の 3・7 で決定）:**
@@ -7558,7 +7559,7 @@ internal interface IPopupHost
   - 候補の一覧の Theme.Fluent の見た目は、行 B9 の AutoComplete と一緒に入れる
 - **測ること（`bench` の規則のとおり、NativeAOT の Release で交互に 3 回以上、各側の最良。比べる main は、それぞれの PR の merge-base）:**
   1. 種類 1（実装の 1 つ目、`XylemUI.E2E` に場面を足す）: 1,000 ボタンの場面で、10 ノードの中身の種類 1 を開くフレームと閉じるフレームの、段ごとの時間と割り当て。同じ中身の標準のポップアップとの差の割り当ては 0 バイト（種類を見る分岐と重なりの挿入は割り当てない）。中身を作る分の割り当ては、数と大きさを書く（§7.3 の P02d の「確かめ方」と同じく、開くフレームは割り当て 0 を求めるフレームではない）
-  2. 種類 1 を開いたまま、主の木でポインタを動かすフレームとキーでフォーカスを移すフレームの割り当て 0。種類 1 のリストを作り直さないこと（作り直した回数を数える）
+  2. 種類 1 を開いたまま、主の木でポインタを動かすフレームとキーでフォーカスを移すフレームの割り当て 0。種類 1 のリストを作り直す回数は、主のリストと同じで、種類に依らない（作り直した回数を数える）。主のリストを作り直すフレームは、グリフアトラスのために、ポップアップのリストもすべて作り直す（上の「表示リスト（Q15）」）。標準のポップアップも同じである（決定（[行 PP1 の実装の 1 つ目の PR の問い 1](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7459069144)）。前の文言は「種類 1 のリストを作り直さないこと」で、Q15 と合わなかった）
   3. 種類 1 へ Tab で入る・出るフレームと、F6 で行き来するフレームの割り当て 0。`input` の Tab（10,101 ノード）の時間を、種類 1 を 1 つ開いた時と開かない時で比べる
   4. 種類 2（実装の 2 つ目）: 1,000 候補の一覧で、1 打ごとに絞り直すフレーム（配送・絞り込み・レイアウト・描く）の時間。割り当ては、候補の一覧を付けない欄の 1 打との差が 0 バイト
   5. 種類 2 を開いたまま上下・PageDown・Ctrl+End で選ぶ候補を移すフレームの割り当て 0。絞った結果が 0 件と 1 件以上の間を行き来する 1 打の割り当て 0（行 PP1 の 2 巡目の問い 11 で決定）
