@@ -1027,6 +1027,60 @@ Rejected:
 
 ---
 
+## 入れ物の組の細部（行 B3）
+
+Decision（行 B3 の Grill の 1 巡目と 2 巡目、2026-12-06 にオーナーが 26 の問いすべてを推奨のとおりに決定。1 巡目は Issue #1089 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7453152839 、2 巡目は https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7453367514 ）:
+  Tabs は帯（`TabStrip`）と中身（Stack）に分け、1 つの `Signal<TKey>` を分け合う。Switcher は部品を作らない。Stack は今の子の大きさで、切り替えの動きの既定を持たない。一覧に無いキーは部品が選び直してシグナルに書き戻す。キーで選択が変わったら、新しいタブで最後にフォーカスのあったノードへ戻す。帯は前と後ろの口を持ち、「追加」のボタンは持たない。中ボタンで閉じる要求を出す。SplitView の大きさは区画ごとの `Signal<double>` と最小・最大。区切りの主の区画は前の区画がたためればそれ、無ければ後ろ。ドラッグは最小で止める。ダブルクリックは両側の区画を最初の大きさに戻す。当たりは線より広く、区画に重ねる。GridSplitter は作らない。Expander は下と上の向き、見出しのレベルを任意に持ち、取り消しの口を持たない。1 つだけ開く Accordion は閉じられることを既定にする。Stepper は段の状態を持つ帯で、中身は Stack、ボタンは持たない。Viewbox ははみ出す時に切り抜く。テーマは部品ごとに Fluent v9・WinUI・Fluent 2 のトークンから写す（1 巡目）。実装は 7 つの PR。Ctrl+Tab の組は Tabs の根の文脈。帯は Enter・Space を受けない。区切りの矢印は向きに沿った 2 つで 10 論理画素。区切りの値と Home・End は主の区画で決める。Stepper は手動の選択。閉じるボタンの名前は `closeButtonLabel`。スクロールのボタンには WinUI の 2 つの文。Stepper の済みと誤りは説明で読ませる。ほかの 4 つの所には文言を足さない。測ることを 9 つ足す（2 巡目）。
+
+Reason:
+  比べた 4 つ（Flutter、Avalonia、Fluent v9、WinUI）とも帯と中身を分けられ、中身の保ち方と Scope の止め方を Stack の 1 か所に置けば、Tabs・Stack・Stepper・行 B5 が同じ動きになる。隠した子を layout しないことは §11.3 の何もしないフレームの予算を守る。何も選ばない状態を持たないという 8 巡目の決定と UIA の必須の選択を守れるのは、部品が選び直す形だけである。区画ごとのシグナルなら、ドラッグは 2 つの `double` を書くだけで割り当てない。「画素で保つ」区画があるので、等分に戻すと横の道具の区画が大きくなりすぎる。キーと a11y は APG の Tabs・Window Splitter と、Stepper では MUI と同じ形である。
+
+Rejected:
+  - Tabs を 1 つの部品にし、Stack と Switcher を別に作る（中身の保ち方と Scope の止め方を 2 か所に持つ。1 巡目の 1）
+  - Tabs を 1 つの部品にし、中身を出さない設定を持たせる（同じ 1 巡目の 1。帯だけを使う行 B5 が、中身の無い Tabs を使うことになる）
+  - Stack の大きさを、作った子のうち一番大きい子に合わせる（Flutter 3.47.8 の `IndexedStack`、`packages/flutter/lib/src/widgets/indexed_stack.dart` 23 行目。隠した子も毎回 layout することになる。1 巡目の 2）
+  - 一覧に無いキーの時、何も選ばれていない状態で見せる（行 B2a の RadioGroup の形）（UIA の Tab の必須の選択に反し、中身の出ない Tabs が画面に残る。1 巡目の 3）
+  - キーで選択が変わった時、いつも中身の最初のフォーカスできるノードへ動かす（WinUI の `TabView.cpp` 984〜1000 行目）（エディタのタブを行き来するたびにフォーカスが先頭へ戻る。1 巡目の 4）
+  - キーで選択が変わった時、帯の選ばれたタブへ動かす（中身で作業していた利用者が、毎回中身へ戻る操作をする。1 巡目の 4）
+  - 「追加」のボタンと追加の要求を部品が持ち、矢印でボタンへ動ける（WinUI の `IsAddTabButtonVisible` と `TabView.cpp` 1578〜1590 行目）（tablist の中に tab でない要素が入り、APG の形から外れる。1 巡目の 5）
+  - 閉じる手段を閉じるボタンだけにする（Avalonia 12.1.4 は閉じる操作を持たない）（WinUI の `TabViewItem.cpp` 418〜425・449〜459 行目と zed v1.25.3 の `crates/workspace/src/pane.rs` 2942〜2944 行目が中ボタンで閉じる。1 巡目の 6）
+  - SplitView に全部の区画の大きさを 1 つのシグナル（写像か配列）で渡す（ドラッグで動くたびに新しい集まりを割り当て、§11.3 の「フレームの中で割り当てない」に反する。1 巡目の 7）
+  - SplitView 全体で主の区画を 1 つ決める（N 個の区画で、主の区画に接しない区切りの Enter が働かない。1 巡目の 8）
+  - 区切りの Enter でいつも前の区画をたたむ（右の道具の区画をたためない。1 巡目の 8）
+  - ドラッグで最小を超えて縮めるとたたむ（比べた中にこの形は無い。Avalonia 12.1.4 は最小と最大の間に切り（`src/Avalonia.Controls/GridSplitter.cs` 743 行目）、zed v1.25.3 は最小より小さい区画を縮めない（`crates/workspace/src/pane_group.rs` 858〜860 行目）。1 巡目の 8）
+  - 区切りのダブルクリックで全部の区画を等分にする（zed v1.25.3 の `pane_group.rs` 1559〜1561 行目）（「画素で保つ」区画が窓の幅の何分の 1 にもなる。1 巡目の 9）
+  - 区切りのダブルクリックで何もしない（Avalonia 12.1.4 の `GridSplitter.cs` に扱いが無い）（大きく戻す操作がキーの Home・End だけになる。1 巡目の 9）
+  - 区切りのノードの箱をそのまま当たりにする（Avalonia 12.1.4 の `GridSplitter` は `Thumb` の派生、`GridSplitter.cs` 23 行目）（細い線のままでは掴みにくい。zed は線より広い当たりを重ねる。1 巡目の 9）
+  - Grid の track を書き換える区切りを別に作る（Avalonia 12.1.4 の `GridSplitter`）（SplitView と同じ機能で、キーと a11y を 2 か所に持つ。§13.1「同じ機能は 1 つに数える」。1 巡目の 10）
+  - Expander を上下左右の 4 つの向きにする（Avalonia 12.1.4 の `Expander.cs` 17〜37 行目）（横に開いて場所を取る区画は、SplitView のたたむ動きと行 B5 の NavigationView が持つ。1 巡目の 11）
+  - Expander に開く前に取り消す口を持たせる（Avalonia 12.1.4 の `Expanding`・`Collapsing`、`Expander.cs` 81〜98 行目）（開け閉めは両方向のシグナルなので、止めたいアプリは書かれた値を読んで戻せる。WinUI の `ExpanderExpandingEventArgs` も何も持たない。1 巡目の 11）
+  - 1 つだけ開く Accordion で、開いている見出しを押しても閉じない形を既定にする（Fluent v9 の `collapsible` の既定 false、`useAccordion.ts` 55〜56 行目）（`Signal<TKey?>` は全部が閉じた状態を値として持て、Flutter 3.47.8 の `ExpansionPanelList.radio` も閉じる（`material/expansion_panel.dart` 358 行目）。閉じない形は設定で残す。1 巡目の 12）
+  - Stepper が中身と「次へ」「取り消し」のボタンを持つ（Flutter 3.47.8 の `Stepper`、`material/stepper.dart` 285・290 行目）（どの段で何を確かめるかはアプリごとに違う。1 巡目の 13）
+  - Stepper を見せるだけにし、キーも a11y の選択も持たせない（Flutter の `Stepper` は Semantics を付けない）（キーと a11y を持つ MUI v9.6.0 の形より劣る。1 巡目の 13）
+  - Viewbox で、はみ出す中身を切り抜かない（Flutter 3.47.8 の `FittedBox` の `clipBehavior` の既定 `Clip.none`、`widgets/basic.dart` 2114 行目）（同じ `ImageFit` を使う `Image` と動きが違う。1 巡目の 14）
+  - `ImageFit` に `fitWidth`・`fitHeight` を足す（Flutter の `BoxFit`、`painting/box_fit.dart` 50・58 行目）（`Contain` と違う結果になるのは箱の高さが幅に対して足りない時だけで、縦に流す入れ物の中では同じになる。Avalonia の `Stretch` と CSS の `object-fit` も持たない。1 巡目の 14）
+  - Tabs のテーマを Fluent v9 の `TabList` の形だけにする（行 DK1 と文書のタブには、閉じるボタンと幅の形を持つ WinUI の `TabView` の形が要る。1 巡目の 15）
+  - 実装の 2 つ目と 3 つ目（帯と、閉じる・並べ替え）を 1 つにする（1 つの PR に帯・Stack・閉じる・並べ替え・ドラッグが入り、レビューの単位が大きくなる。WinUI と Avalonia も、選ぶだけの帯と閉じる帯を別に持つ。2 巡目の 1）
+  - 部品ごとの PR にテーマの見た目も入れる（Fluent の値の写し方が 5 つの PR に分かれ、golden も PR ごとに作り直す。2 巡目の 1）
+  - Ctrl+Tab の組を帯の文脈に置く（エディタのタブで、先に帯へフォーカスを動かす必要がある。WinUI の TabView と zed の `Pane` は中身からも働く。2 巡目の 2）
+  - 単独の `TabStrip` に「Ctrl+Tab を受けるノード」を指す口を設ける（比べた中にこの口は無く、WinUI の SelectorBar もキーを持たない。2 巡目の 2）
+  - 帯の Enter・Space を受けて何もしない（ダイアログの既定のボタンへ届かない。行 B1 の SegmentedButton も祖先へ渡す。2 巡目の 3）
+  - Tabs の既定に Ctrl+W と Alt+1〜9・Alt+0 を足す（zed v1.25.3 の `assets/keymaps/default-windows.json` 493〜502・508 行目）（ワークスペースのキーで、設定の画面のような Tabs でも画面の一部を閉じる要求になり、Alt+数字がアクセスキーと同じ層に入る。行 DK1 の Grill で決める。2 巡目の 3）
+  - 区切りで Shift+矢印か PageUp・PageDown で大きく動かす（APG にも比べた 4 つにも無く、修飾キーの無いものだけを受ける規則の新しい例外になる。2 巡目の 4）
+  - 区切りで 4 つの矢印をどれも受ける（Avalonia 12.1.4 の `GridSplitter.cs` 553〜564 行目）（横の区切りが左右の矢印も受け、外のスクロールする箱へキーが届かない。2 巡目の 4）
+  - 区切りの Home・End と値を画面の位置で決める（主の区画の名前で読む値が、主の区画の大きさと逆に動く。2 巡目の 5）
+  - SplitView の文脈に F6・Shift+F6 を置く（入れ子の時に内側の SplitView が F6 を取り、zed の「窓全体の領域を巡る」形と合わない。2 巡目の 5）
+  - Stepper を自動の選択にする（矢印で通った段ごとに選択のシグナルが書かれ、アプリの確かめが走る。MUI v9.6.0 は手動。2 巡目の 6）
+  - 閉じるボタンに WinUI の文（"Close Tab"、Tooltip は "Close tab (Ctrl+F4)"）を使う（`TabView/Strings/en-us/Resources.resw` 128〜137 行目）（英語と日本語しか持てず、キーを変えた時に Tooltip が嘘になる。2 巡目の 7）
+  - 閉じるボタンに Tooltip を持たせない（WinUI と zed の両方にある案内を失う。2 巡目の 7）
+  - 帯のスクロールのボタンに Tooltip を持たせない（矢印だけのボタンの意味を、ポインタで探る人に伝えない。2 巡目の 8）
+  - Stepper の誤りを AccessKit の `invalid` で伝え、済みは伝えない（UIA の IsDataValidForForm への写しがまだ無く（行 AX2）、Windows では何も読まれない。2 巡目の 9）
+  - Stepper の状態を読ませない（Flutter と MUI の形）（見た目の印だけが伝える情報が残る（WCAG 1.3.1）。2 巡目の 9）
+  - Flutter と同じく `tabLabel`（"Tab $tabIndex of $tabCount"）と開閉の文を足す（Narrator が文と UIA の性質の両方を読む。2 巡目の 10）
+  - 測ることを、タブの切り替え、帯と Stepper の矢印、区切りのキーだけにする（Viewbox の窓の大きさの変更、あふれた帯、2 つの動きが重なる時の段の時間を測らずに残す。2 巡目の 11）
+
+---
+
 ## 部分木のつなぎ替え（行 RP1）
 
 Decision（Grill の 9 巡目、Issue #916）:
