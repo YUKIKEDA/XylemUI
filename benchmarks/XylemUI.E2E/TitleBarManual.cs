@@ -41,7 +41,7 @@ internal static class TitleBarManual
         Color inactiveBar = clear ? default : InactiveBar;
         Signal<bool> modal = Signal.Create(false);
         Element Button(string label, WindowControlArea area, Color hover, Color press, Action click) =>
-            Box(Elements.Text(label).Foreground(Ink))
+            Row(Elements.Text(label).Foreground(Ink))
                 .Width(ButtonWidth)
                 .HeightFraction(1)
                 .AlignItems(AlignItems.Center)
