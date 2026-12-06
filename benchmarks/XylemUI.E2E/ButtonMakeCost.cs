@@ -9,9 +9,9 @@ namespace XylemUI.E2E;
 
 // The cost of making buttons (the review of row B7's first PR, #1107): 1,000 headless buttons of an empty box in a column, made in a
 // scope of their own and put under a root, then taken out with the scope disposed. Since row B7, a button that takes Enter itself
-// puts its node in its window's table of such buttons when it is made (design §13.1, "The dialog and flyout group", A1), and takes it
-// out when its scope goes, also in an app that opens no dialog. For the making and for the taking out, the median microseconds of
-// 31 passes after 10, and the bytes of one pass.
+// puts its node in its window's table of such buttons when it is made (design §13.1, "The dialog and flyout group", A1), also in an
+// app that opens no dialog; the table drops the nodes that were freed when it grows. For the making and for the taking out, the
+// median microseconds of 31 passes after 10, and the bytes of one pass.
 internal static class ButtonMakeCost
 {
     private const int Buttons = 1_000;
