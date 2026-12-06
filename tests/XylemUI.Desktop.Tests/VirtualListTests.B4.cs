@@ -237,6 +237,43 @@ public sealed partial class VirtualListTests
     }
 
     /// <summary>
+    /// A parent scrolled into stays over its first rows, and a row pushed out ends the stack: no row of the next tree stays under it,
+    /// also when the pushed row is longer than the row that pushes it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A list of 10,000 rows in groups of 100 as in the test below; a list in the trees of ten of the tests above whose roots at
+    ///   indices that are multiples of 20 are 60 high and the other rows 20.
+    ///
+    /// Steps:
+    /// - Scroll the groups to 20,010 (header 1,000 starts 10 above the viewport, row 1,001 at 10); read the row hit at 15. Scroll the
+    ///   trees to 230 (row 9 at the top; root 10 at 10, its child 11 at 30, and 11's child 12 at 50); read the rows hit at 5 and 65.
+    ///
+    /// Expected:
+    /// - Row 1,000, which stays over row 1,001. Row 0, pushed up by root 10 to -50, and row 12 at its own place: child 11 does not
+    ///   stay under row 0.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Sticky_ParentScrolledInto_Stays_AndAPushedRowEndsTheStack()
+    {
+        Signal<IReadOnlyList<int>> items = Items(0, 10_000);
+        var groups = new VirtualListState();
+        var trees = new VirtualListState();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Row(TreeList(items, groups, GroupParent).TestId("groups"), TreeList(items, trees, TenParent, tallRoots: true).TestId("trees"))
+        );
+        _ = app.PumpAndSettle();
+
+        groups.Scroll.ScrollTo(new Vector2(0, 20_010));
+        trees.Scroll.ScrollTo(new Vector2(0, 230));
+        _ = app.PumpAndSettle();
+
+        Assert.Equal("row1000", HitAt(app, 15));
+        Assert.Equal(["row0", "row12"], [HitAt(app, 5, 300), HitAt(app, 65, 300)]);
+    }
+
+    /// <summary>
     /// A row that stays is made and laid out even when it is far outside the range, and is released when it no longer stays and is
     /// outside the range.
     /// </summary>
@@ -382,14 +419,14 @@ public sealed partial class VirtualListTests
     ///
     /// Steps:
     /// - At the top, read the outline of the list's node. Scroll to 10,375 (rows 506 to 546 made); read it again, the node of item
-    ///   500, its box, and row 506's box in the window. Scroll to 10,380; read the node of item 500 again. Scroll to 0; read the
-    ///   outline.
+    ///   500, its box, and row 506's box in the window. Scroll to 10,315 (rows 503 to 543 made: rows 544 to 546 leave); read the node
+    ///   of item 500 and the outline again. Scroll to 0; read the outline.
     ///
     /// Expected:
     /// - At the top, rows 0 to 27 nested in their trees. At 10,375, items 500 and 505 written without rows (marked *) above rows 506
     ///   to 509, then the rows from 510 nested; item 500 a TreeItem "n500" of level 1 whose box is the row's estimated place (0,
-    ///   10,000, 200, 20); row 506's box the one the frames draw it in; the list with no count. The same node for item 500 at 10,380.
-    ///   At 0, the outline of the top again, with no node written without a row.
+    ///   10,000, 200, 20); row 506's box the one the frames draw it in; the list with no count. At 10,315, the same node for item 500,
+    ///   and the outline ending with row 541 over rows 542 and 543 alone. At 0, the outline of the top again, with no node written without a row.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -411,10 +448,11 @@ public sealed partial class VirtualListTests
         AccessibilityNode item = node.Outline[0];
         Rect rowBox = app.AccessibilityOf(app.Find("row506")).Bounds;
         Rect drawn = app.Frames.WindowBox(app.Find("row506").Node);
-        state.Scroll.ScrollTo(new Vector2(0, 10_380));
+        state.Scroll.ScrollTo(new Vector2(0, 10_315));
         _ = app.PumpAndSettle();
         _ = app.AccessibilityTree();
         AccessibilityNode same = tree.Find(list.Node)!.Outline[0];
+        string shorter = Outline(tree.Find(list.Node)!);
         state.Scroll.ScrollTo(Vector2.Zero);
         _ = app.PumpAndSettle();
         _ = app.AccessibilityTree();
@@ -427,6 +465,7 @@ public sealed partial class VirtualListTests
         Assert.Equal(drawn, rowBox);
         Assert.Equal(-1, node.SizeOfSet);
         Assert.Same(item, same);
+        Assert.EndsWith("n540(n541(n542 n543))", shorter);
         Assert.Equal(top, Outline(tree.Find(list.Node)!));
     }
 
@@ -440,12 +479,13 @@ public sealed partial class VirtualListTests
     ///   start. The accessibility tree is made.
     ///
     /// Steps:
-    /// - Scroll to 10,375; read the outline, and the box of row 506 in the window. Scroll to 10,050; read the number of nodes of row
-    ///   500, and its box in the window and in the frames.
+    /// - Scroll to 10,375; read the outline. Scroll to 10,055 (rows 490 to 530 made; rows 500 and 501 stay); read the number of
+    ///   nodes of row 500. Scroll to 10,065, which makes and drops no row; read row 500's box in the accessibility tree and in the
+    ///   frames.
     ///
     /// Expected:
-    /// - The outline starts with two unnamed groups ("Group*") over rows 506 to 509; row 506's box as drawn. At 10,050, one node for
-    ///   row 500, at the top of the viewport as drawn.
+    /// - The outline starts with two unnamed groups ("Group*") over rows 506 to 509. At 10,055, one node for row 500; at 10,065, its
+    ///   box at the top of the viewport, as drawn.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -462,10 +502,13 @@ public sealed partial class VirtualListTests
         _ = app.PumpAndSettle();
         _ = app.AccessibilityTree();
         string scrolled = Outline(tree.Find(list.Node)!);
-        state.Scroll.ScrollTo(new Vector2(0, 10_050));
+        state.Scroll.ScrollTo(new Vector2(0, 10_055));
         _ = app.PumpAndSettle();
         _ = app.AccessibilityTree();
         IReadOnlyList<Element> named = app.FindByRole(SemanticsRole.TreeItem, "n500");
+        state.Scroll.ScrollTo(new Vector2(0, 10_065));
+        _ = app.PumpAndSettle();
+        _ = app.AccessibilityTree();
         Rect box = app.AccessibilityOf(app.Find("row500")).Bounds;
 
         Assert.StartsWith("Group*(Group*(n506 n507 n508 n509)) n510(", scrolled);
@@ -500,8 +543,9 @@ public sealed partial class VirtualListTests
     private static int GroupParent(int index) => index % 100 == 0 ? -1 : index - (index % 100);
 
     // A box 200 x 300 that scrolls vertically, with a focusable row 20 high for each item whose test ID is "row" and the item (a row
-    // with no input is not hit), each item's parent staying at the start.
-    private static Element TreeList(Signal<IReadOnlyList<int>> items, VirtualListState state, Func<int, int> parent) =>
+    // with no input is not hit), each item's parent staying at the start; with tallRoots, each item whose index is a multiple of 20 is
+    // 60 high.
+    private static Element TreeList(Signal<IReadOnlyList<int>> items, VirtualListState state, Func<int, int> parent, bool tallRoots = false) =>
         Box()
             .Width(200)
             .Height(300)
@@ -509,7 +553,7 @@ public sealed partial class VirtualListTests
             .VirtualFor(
                 items,
                 static i => i,
-                static item => Box().Height(20).TestId($"row{item.Get()}").Focusable(),
+                item => Box().Height(tallRoots && item.Get() % 20 == 0 ? 60 : 20).TestId($"row{item.Get()}").Focusable(),
                 state,
                 new VirtualOptions { StickyParent = parent }
             );
@@ -565,8 +609,8 @@ public sealed partial class VirtualListTests
         return text.ToString();
     }
 
-    // The test ID of the node the frames hit at a point of the list, 100 across and a distance down.
-    private static string HitAt(HeadlessApp app, int y) => app.Tree.TestIdOf(app.Frames.List.HitTest(100, y)) ?? "none";
+    // The test ID of the node the frames hit at a point, a distance down and 100 across unless given.
+    private static string HitAt(HeadlessApp app, int y, int x = 100) => app.Tree.TestIdOf(app.Frames.List.HitTest(x, y)) ?? "none";
 
     // A wheel's scroll over the list, by a distance down.
     private static void Wheel(HeadlessApp app, float delta) =>

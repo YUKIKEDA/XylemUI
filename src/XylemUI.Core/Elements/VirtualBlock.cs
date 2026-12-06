@@ -1070,9 +1070,9 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
     }
 
     // Finds the rows that stay at the start at a position, and their places (design §13.1, "The list and data group"): from the row at
-    // the start, the chain of its parents, each placed after the one before it; a row whose own place shows stays there, and the
-    // first row after a stacked row's subtree that starts before that row's end pushes it up, and ends the stack. Writes the indices
-    // and places; reads the lengths the list knows now.
+    // the start, the chain of its parents, each placed after the one before it (a row of the chain starts at or before that place,
+    // as the row there is the row itself or below it). The first row after a stacked row's subtree that starts before that row's
+    // end pushes it up, and ends the stack. Writes the indices and places; reads the lengths the list knows now.
     private void FindSticky(Func<int, int> parentOf, float offset)
     {
         _stickyCount = 0;
@@ -1092,11 +1092,6 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
             }
 
             int stuck = _chain[depth];
-            if (PositionOf(stuck) >= y)
-            {
-                return;
-            }
-
             float extent = LengthOf(stuck);
             float at = y;
             bool pushed = false;
