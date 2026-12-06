@@ -37,8 +37,10 @@
 //                              provider off the window before it shows, so no accessibility tree is made (uia_provider=0,
 //                              accessibility_tree=0); XYLEMUI_E2E_NO_OS_POINTER=1 takes the OS's mouse messages off the core's
 //                              input after it attaches (os_pointer=0))
-//   resize-capture [--steps N] [--interval-ms N]   a window of stripes resized with SetWindowPos while Desktop Duplication counts
-//                              the desktop images that show a stretched frame (row RS1, ResizeCapture.cs)
+//   resize-capture [--steps N] [--interval-ms N] [--settle-ms N] [--mica | --custom]   a window of stripes resized with
+//                              SetWindowPos while Desktop Duplication counts the desktop images whose frame does not fit the
+//                              window: stretched, or ending before the window's edge; with a bar, those whose caption buttons
+//                              are not at the edge (row RS1, ResizeCapture.cs)
 //   wm-size [frames] --resizes N | --resizes-late N  (N even)
 //                              frames --tree whose resizes change the host's window with SetWindowPos, through WM_SIZE, the
 //                              host's synchronous render, and the window core's Resize (row PL1, HostResize.cs), where
