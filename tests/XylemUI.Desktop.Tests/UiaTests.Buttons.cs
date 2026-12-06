@@ -30,9 +30,9 @@ public sealed unsafe partial class UiaTests
     ///
     /// Steps:
     /// - On the client's thread, walk UIA's control view below the window in order and describe each element but the texts (the
-    ///   tree test of row AX1 reads texts): its control type, name, whether it has Invoke, its toggle state, its expand state, and
-    ///   whether it is selected, each when it has the pattern; with one more indent for each level below the window. Read the ARIA
-    ///   role of "Wrap", "Wi-Fi", "Help", "Day", and "Left" with the COM client.
+    ///   tree test of row AX1 reads texts) and the OS's title bar: its control type, name, whether it has Invoke, its toggle state,
+    ///   its expand state, and whether it is selected, each when it has the pattern; with one more indent for each level below the
+    ///   window. Read the ARIA role of "Wrap", "Wi-Fi", "Help", "Day", and "Left" with the COM client.
     ///
     /// Expected:
     /// - "Wrap": Button, Toggle Off, no Invoke. "Wi-Fi": Button, Toggle On. "More" and "Erase": Button, Invoke. "Help": Hyperlink,
@@ -120,19 +120,23 @@ public sealed unsafe partial class UiaTests
             );
             var read = new List<string>();
 
-            ActByUia(window, root => Pattern<InvokePattern>(Split(root, "Save").Primary, InvokePattern.Pattern).Invoke(), () => saved == 1);
-            ActByUia(window, root => Pattern<TogglePattern>(Split(root, "Bold").Primary, TogglePattern.Pattern).Toggle(), () => bold.Get());
-            ActByUia(
-                window,
-                root => read.Add($"{Pattern<TogglePattern>(Split(root, "Bold").Primary, TogglePattern.Pattern).Current.ToggleState}"),
-                () => true
-            );
+            // Each step waits for its change, then runs the frame's accessibility stage, so that the provider has the new states
+            // before the next step reads them or asks for the opposite (AccessKit refuses to expand what it reads as expanded).
+            void Act(Action<AutomationElement> act, Func<bool> done)
+            {
+                ActByUia(window, act, done);
+                RunAccessibilityStage(window);
+            }
+
+            Act(root => Pattern<InvokePattern>(Split(root, "Save").Primary, InvokePattern.Pattern).Invoke(), () => saved == 1);
+            Act(root => Pattern<TogglePattern>(Split(root, "Bold").Primary, TogglePattern.Pattern).Toggle(), () => bold.Get());
+            Act(root => read.Add($"{Pattern<TogglePattern>(Split(root, "Bold").Primary, TogglePattern.Pattern).Current.ToggleState}"), () => true);
             foreach ((string name, Signal<bool> open) in new[] { ("Save", saveOpen), ("Bold", boldOpen) })
             {
-                ActByUia(window, root => ExpandOf(root, name).Expand(), () => open.Get());
-                ActByUia(window, root => read.Add($"{name} {ExpandOf(root, name).Current.ExpandCollapseState}"), () => true);
-                ActByUia(window, root => ExpandOf(root, name).Collapse(), () => !open.Get());
-                ActByUia(window, root => read.Add($"{name} {ExpandOf(root, name).Current.ExpandCollapseState}"), () => true);
+                Act(root => ExpandOf(root, name).Expand(), () => open.Get());
+                Act(root => read.Add($"{name} {ExpandOf(root, name).Current.ExpandCollapseState}"), () => true);
+                Act(root => ExpandOf(root, name).Collapse(), () => !open.Get());
+                Act(root => read.Add($"{name} {ExpandOf(root, name).Current.ExpandCollapseState}"), () => true);
             }
 
             Assert.Equal((1, true), (saved, bold.Get()));
@@ -175,7 +179,8 @@ public sealed unsafe partial class UiaTests
                 child = TreeWalker.ControlViewWalker.GetNextSibling(child)
             )
             {
-                if (child.Current.ControlType == ControlType.Text)
+                // The OS's title bar of the window's frame is not the window's tree.
+                if (child.Current.ControlType == ControlType.Text || child.Current.ControlType == ControlType.TitleBar)
                 {
                     continue;
                 }

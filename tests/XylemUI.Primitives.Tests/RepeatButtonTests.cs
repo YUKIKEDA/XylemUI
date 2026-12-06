@@ -251,6 +251,62 @@ public sealed class RepeatButtonTests
     }
 
     /// <summary>
+    /// The pointer's moves over the held button, and outside it, allocate nothing: the button tests the box with no allocation, and
+    /// only a return over it makes a timer, as a press does.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A repeat button with a delay of 300 ms and an interval of 100 ms, held by the left button at (50, 15) for 300 ms; warmed
+    ///   up with the iterations.
+    ///
+    /// Steps:
+    /// - 1,000 iterations in the windows of <c>PerformanceAssert.DoesNotAllocate</c>: move to (40 + i % 20, 15) and pump 16 ms.
+    /// - Move to (400, 300); 1,000 iterations: move to (400 + i % 20, 300) and pump 16 ms.
+    ///
+    /// Expected:
+    /// - No allocation in either.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RepeatButton_MovesWhileHeld_AllocateNothing()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            RepeatButton(Box().Width(100).Height(30), static () => { }, new RepeatButtonOptions { Delay = 300 * Ms, Interval = 100 * Ms })
+        );
+        _ = app.PumpAndSettle();
+        app.Pointer.Move(50, 15);
+        app.Pointer.Down();
+        app.Pump(300 * Ms);
+
+        void Over(int i)
+        {
+            app.Pointer.Move(40 + (i % 20), 15);
+            app.Pump(16 * Ms);
+        }
+
+        void Outside(int i)
+        {
+            app.Pointer.Move(400 + (i % 20), 300);
+            app.Pump(16 * Ms);
+        }
+
+        for (int i = 0; i < 1_000; i++)
+        {
+            Over(i);
+        }
+
+        _ = PerformanceAssert.DoesNotAllocate(1_000, Over);
+        app.Pointer.Move(400, 300);
+        for (int i = 0; i < 1_000; i++)
+        {
+            Outside(i);
+        }
+
+        _ = PerformanceAssert.DoesNotAllocate(1_000, Outside);
+        app.Pointer.Up();
+    }
+
+    /// <summary>
     /// A pointer that leaves before the first repeat and comes back waits a whole delay from its return, not the rest of the first
     /// one; a release over the button after that wait and its repeat runs nothing more, and a release over it before any repeat runs
     /// it once.
