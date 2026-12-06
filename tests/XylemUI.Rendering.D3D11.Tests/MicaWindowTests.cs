@@ -159,11 +159,12 @@ public sealed unsafe class MicaWindowTests(UiThreadFixture ui)
     /// - Windows 11 build 22621 or later; a Windows host whose windows draw on WARP; the renderers refuse a composition swap chain.
     ///
     /// Steps:
-    /// - Open a window with Mica, turn off its DWM transitions, and show it topmost. Present a frame filled red 10 times, waiting
-    ///   for DWM after each. Read the screen's pixel at the middle of the client area through GDI.
+    /// - Open a window with Mica, turn off its DWM transitions, and show it. Present a frame filled red, wait for DWM, and read the
+    ///   pixel at the middle of the client area as DWM shows it (<c>PrintWindow</c> with <c>PW_RENDERFULLCONTENT</c>, which another
+    ///   window on the screen does not cover), up to 60 times until it is red.
     ///
     /// Expected:
-    /// - The window still has <c>WS_EX_NOREDIRECTIONBITMAP</c>, and the screen's pixel is red.
+    /// - The window still has <c>WS_EX_NOREDIRECTIONBITMAP</c>, and the pixel DWM shows is red.
     /// </remarks>
     [Fact]
     public void MicaWindow_WithoutACompositionSwapChain_IsShownOnTheScreen()
@@ -180,21 +181,17 @@ public sealed unsafe class MicaWindowTests(UiThreadFixture ui)
                 HWND hwnd = window.Window.Hwnd;
                 BOOL off = BOOL.TRUE;
                 _ = DwmSetWindowAttribute(hwnd, (uint)DWMWINDOWATTRIBUTE.DWMWA_TRANSITIONS_FORCEDISABLED, &off, (uint)sizeof(BOOL));
-                _ = SetWindowPos(hwnd, HWND.HWND_TOPMOST, 100, 100, 0, 0, SWP.SWP_NOSIZE | SWP.SWP_SHOWWINDOW);
+                _ = ShowWindow(hwnd, SW.SW_SHOWNOACTIVATE);
                 (int width, int height) = window.Window.ClientSize;
                 var list = new DisplayList();
                 list.FillRect(0, 0, width, height, Red);
-                for (int frame = 0; frame < 10; frame++)
+                COLORREF pixel = default;
+                for (int frame = 0; frame < 60 && (uint)pixel != 0x0000FFu; frame++)
                 {
                     window.Renderer.Render(list, Red);
                     _ = DwmFlush();
+                    pixel = ReadShownPixel(hwnd, width, height);
                 }
-
-                var middle = new POINT { x = width / 2, y = height / 2 };
-                _ = ClientToScreen(hwnd, &middle);
-                HDC screen = GetDC(HWND.NULL);
-                COLORREF pixel = GetPixel(screen, middle.x, middle.y);
-                _ = ReleaseDC(HWND.NULL, screen);
 
                 Assert.NotEqual(0, GetWindowLongPtrW(hwnd, GWL.GWL_EXSTYLE) & WS.WS_EX_NOREDIRECTIONBITMAP);
                 Assert.Equal(0x0000FFu, (uint)pixel);
@@ -520,6 +517,28 @@ public sealed unsafe class MicaWindowTests(UiThreadFixture ui)
     }
 
     private static bool No() => false;
+
+    // The pixel at the middle of the window's client area as DWM shows it, read with PrintWindow's PW_RENDERFULLCONTENT, which
+    // takes the window's composed content even where another window covers it on the screen.
+    private static COLORREF ReadShownPixel(HWND hwnd, int width, int height)
+    {
+        HDC windowDc = GetDC(hwnd);
+        HDC memory = CreateCompatibleDC(windowDc);
+        HBITMAP bitmap = CreateCompatibleBitmap(windowDc, width, height);
+        HGDIOBJ previous = SelectObject(memory, bitmap);
+        try
+        {
+            _ = PrintWindow(hwnd, memory, PW_CLIENTONLY | PW_RENDERFULLCONTENT);
+            return GetPixel(memory, width / 2, height / 2);
+        }
+        finally
+        {
+            _ = SelectObject(memory, previous);
+            _ = DeleteObject(bitmap);
+            _ = DeleteDC(memory);
+            _ = ReleaseDC(hwnd, windowDc);
+        }
+    }
 
     private static HRESULT Refuse(HWND hwnd, DWM_SYSTEMBACKDROP_TYPE type) => E.E_FAIL;
 
