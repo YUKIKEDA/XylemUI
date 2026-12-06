@@ -228,7 +228,8 @@ public static partial class Primitive
             double at = Math.Clamp((alpha - start) / (end - start), 0, 1);
 
             // Without Wrap, a jump of more than half of an arc of 180 degrees or more is the seam, which the value does not cross (Qt
-            // Quick's isLargeChange, lines 247 to 252, and handleMove, line 282).
+            // Quick's isLargeChange, lines 247 to 252, and handleMove, line 282). Qt compares the signed arc, so its check never holds
+            // for an end angle below the start angle; the absolute arc here holds for both directions (design §13.1, "Dial").
             return !_options.Wrap && Math.Abs(end - start) >= 180 && Math.Abs(at - position) > 0.5 ? double.NaN : at;
         }
 

@@ -8809,7 +8809,7 @@ public sealed record DialOptions
 - **評価（1 巡目の 10、2 巡目の 12・13・14・15 で決定）:**
   - 値は `double?` で、`null` が未評価である。描く時は半端な値も星の一部を塗って見せる（`RatingItem.Fill`）。WinUI の `Value` は既定 −1 が未評価で、`MaxRating` の既定は 5、`IsClearEnabled` の既定は true、`InitialSetValue` の既定は 1 である（`controls/dev/RatingControl/RatingControl.idl` 61〜73 行目）
   - 刻みは `Step`（1 か 0.5）。0.5 の時は星の左半分と右半分で別の値を入れる（Fluent v9 の `step?: 0.5 | 1`、`react-rating/library/src/components/Rating/Rating.types.ts` 53 行目）
-  - 押下: 押した星の値にする。`AllowClear` の時に今の値の星を押すと `null` にする（WinUI の `RatingControl.cpp` 583〜615 行目の `SetRatingTo`）。gpui-component は今の値以下の星を押すと 1 つ下げる（`crates/component/src/rating.rs` 184〜188 行目）
+  - 押下: 押した後、離した時にポインタのある星の値にする（星の左の外で離すと一番小さい値、`AllowClear` なら `null`）。`AllowClear` の時に今の値の星で離すと `null` にする（WinUI も押した時でなく離した時に値を決める。`RatingControl.cpp` 904〜925 行目）。消した後もポインタが星の上にある間は、ホバーの `Preview` がその星の値を見せる（もう一度押せば入る値で、ホバーの規則のまま。実装の 3 つ目の PR のレビューの O2）。今の値の星で `null` にするのは、WinUI の `SetRatingTo`（`RatingControl.cpp` 583〜615 行目）と同じである。gpui-component は今の値以下の星を押すと 1 つ下げる（`crates/component/src/rating.rs` 184〜188 行目）
   - ホバー: 押す前に、ホバーした値を `RatingItemStates.Preview` で見せる
   - キー: 下の表。`AllowClear` の時は Home と、一番小さい値（`Step`）からの左・下で `null` にする。End・右・上は最大で止まる。`null` からの右・上は一番小さい値にし、左・下は何もしない（2 巡目の 12）。WinUI も Home で `SetRatingTo(0)` を呼び、`IsClearEnabled` なら未評価にする（`RatingControl.cpp` 1013〜1028 行目と 583〜615 行目）。最大での右は値を変えない（同じ関数のコメント「If you increase the Rating via the keyboard/gamepad when it's maxed, the value should stay stable」）
   - みんなの評価: `Placeholder` を、値が `null` の間だけ `RatingItemStates.Placeholder` で描き、a11y の値の文字を「みんなの評価」の形にする（2 巡目の 13。WinUI の `PlaceholderValue`、`RatingControl.idl` 69〜70 行目）
@@ -8831,6 +8831,8 @@ public sealed record DialOptions
   - `StartAngle` −140 と `EndAngle` 140（同 84〜85 行目）、`Wrap` false（同 127 行目）は Qt Quick の既定である。値はいつも `Step` に合わせる（Qt Quick の `snapMode` の既定 NoSnap（124 行目）とは違う。2 巡目の 17）
   - キー、Disabled、変更の終わり、a11y（役 Slider と `Range`）は Slider と同じである。AccessKit に Dial の役は無い。ホイールは受けない（Qt Quick も `wheelEnabled` の時だけ受け（`qquickdial.cpp` 966〜977 行目）、その既定は false）
   - `Wrap` の時に一周したことの知らせは持たない（2 巡目の 17）。キーは `Wrap` でも端で止まる（PR #1047 で決定）
+  - 継ぎ目の判定: `Wrap` が無い時、弧が 180 度以上で、位置の変化が半分を超える押下と移動は値を変えない（Qt Quick の `isLargeChange`、`qquickdial.cpp` 247〜252 行目）。Qt は弧を符号つきの差（`endAngle - startAngle`）で比べ、`EndAngle` が `StartAngle` より小さい（左回りの）つまみでは判定が働かない。XylemUI は差の絶対値で比べ、左回りでも同じ判定にする（実装の 3 つ目の PR のレビューの O1）
+- **書字の向き（実装の 3 つ目の PR のレビューの O4）:** 評価・見本から選ぶ・つまみは、今は左から右の向きだけを扱う。評価の右・左のキーと星の左半分の値、見本の左右の矢印は、右から左の言語でも向きを変えない。部品のキーと位置を書字の向きで反転させるのは、行 P03b（RTL のレイアウトの向き）で行う
   - 見た目（決定（PR #1047 の問い 9））: 下の「テーマ」
 - **キー（決定。置き場所は KM2 の規則で、PR #1047 で決定）:** 一点のキーはキーマップの行と動作に、押して離すキーは部品のハンドラにする（KM2 の規則、行 B1 と同じ）。新しいキーは修飾キーの無いものだけを受ける（行 B1 の問い 13）。例外は RadioGroup と見本の Ctrl + 矢印（Issue #860）と、Checkbox の + の Shift（下）である
 
