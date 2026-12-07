@@ -1330,6 +1330,31 @@ Rejected（3 巡目）:
   - 「無い」を `TKey?` の 2 つの多重定義で表すか、行き先と起点を番号で持つ（前者は B4 の公開の口が倍になり、後者は §3.4 のキーで見分ける決まりに反する。3 巡目の 21）
   - 行 V2D を B4 の前に入れるか、B4 と V2D に列の仮想化を別々に作る（前者は B4 の表が要らない行 Q15 を待ち、後者は仕組みが Primitives と Core に 2 つできる。3 巡目の 22）
 
+Decision（行 B4 の実装の 1 つ目、Core の一覧（PR #1123）で出た 4 つの問い、2026-12-07 にオーナーが推奨のとおりに決定。問 14〜16 は Issue #1095 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457613081 、問 17 は https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7459068871 ）:
+  `VirtualListState.FocusIndex` は `bool` を返し、行を作って行の中の最初のフォーカスできるノードにフォーカスできたら true、できない行はスクロールだけして false にする。平らにしたツリーの a11y の入れ子は、`VirtualOptions.AccessibleParent`（項目の a11y の親の番号）と `VirtualOptions.AccessibleItem`（行を作っていない祖先の節の値）で受け、位置と数と深さは部品が数える。上に残す行は元の行のノードそのもので、作る範囲の外なら作って並べ、描画とヒットの段で平行移動する。`AccessibleParent` を持つ一覧の節には `ClipsChildren` を付けない。設計書 §13.1「一覧とデータの組」、§4.4.1「平らに並べたツリー」。
+
+Reason:
+  `Element.Focus()` と Avalonia の `InputElement.Focus()` が `bool` を返し、ListBox は false を見て使えない行を飛ばせる。兄弟の中の位置と数を知るのは部品で、WinUI の TreeView の peer も部品の木から数える（`controls/dev/TreeView/TreeViewItemAutomationPeer.cpp` 110〜161 行目）。WinUI は見出しの要素そのものを留め（`dxaml/xcp/dxaml/lib/ModernCollectionBasePanel_StickyHeaders.cpp` 28〜37 行目）、Flutter の `PinnedHeaderSliver` も見出しのウィジェットそのものを留める。AccessKit は、`ClipsChildren` の親の枠の外にある節を部分木ごと外す（accesskit_consumer 0.39.1 の `src/filters.rs` 65〜80 行目）。各問いの理由は Issue のコメントにある。
+
+Rejected（実装の 1 つ目）:
+  - `FocusIndex` を `void` にし、フォーカスできない行では `InvalidOperationException` を投げる（使えない行という普通の場面で例外を使う。問 14 (b)）
+  - `FocusIndex` が作った行を返す（Avalonia 12.1.4 の `VirtualizingStackPanel.ScrollIntoView(int)` は `Control?` を返す）（内部のノードを公開の型で出す形で、3 巡目の 19 (b) で退けた形と同じになる。問 14 (c)）
+  - 親の番号の関数だけを受け、兄弟の中の位置と数と深さは Core が数える（子が 1 万の節では、行ごとに最大 1 万回の呼び出しになる。子の数を知るのは部品である。問 15 (b)）
+  - 平らにしたツリーの a11y を入れ子にせず平らなままにする（Flutter 3.47.8 の `TreeSliver` の形）（2 巡目の 11 の決定に反する。問 15 (c)）
+  - 上に残す行に、写しの行をもう 1 つ作る（zed v1.25.3 の `sticky_items` の形）（同じキーの行が 2 つでき、フォーカスとホバーの状態が分かれ、行を作る費用が 2 倍になる。問 16 (b)）
+  - 入れ子の a11y の木で、子を持つ節の矩形を子孫の矩形の和にして、`ClipsChildren` の絞り込みに残す（Narrator の強調の枠が、見えていない子孫まで広がる。問 17 (b)）
+  - AccessKit の上流で絞り込みを直す（上流の版が入るまで、ビューポートより上の祖先とその見えている行が UIA から消えたままになる。問 17 (c)）
+
+Decision（同じ PR の問 18、2026-12-07 にオーナーが推奨のとおりに決定。PR #1123 のコメント https://github.com/YUKIKEDA/XylemUI/pull/1123#issuecomment-7468163988 ）:
+  `VirtualListState.PositionOf` は番号 0 から項目の数までを受け（項目の数は最後の行の終わり）、外は `ArgumentOutOfRangeException` を投げる。`IndexAt` は空の一覧で -1 を返し、NaN と無限大で `ArgumentOutOfRangeException` を投げ、有限の位置は 0 から最後の行までに丸める。設計書 §13.1「一覧とデータの組」。
+
+Reason:
+  PageDown や「最後まで送る」処理は終わりの位置を使う（Flutter 3.47.8 の `computeMaxScrollOffset` も `childCount * itemExtent`、`packages/flutter/lib/src/rendering/sliver_fixed_extent_list.dart` 216 行目付近）。それより外の番号は呼び出し側の誤りで、WinUI の `ItemsView::StartBringItemIntoView` も投げる（microsoft-ui-xaml 63a885f3d6 の `src/controls/dev/ItemsView/ItemsView.cpp` 2239〜2241 行目）。空の一覧の -1 は、WinUI の `TryGetItemIndex`（同じファイルの 90〜111 行目）と Avalonia 12.1.4 の `VirtualizingStackPanel.FirstRealizedIndex`（171 行目）の慣例に合う。
+
+Rejected（問 18）:
+  - 範囲の外を丸め、例外を投げない（zed v1.25.3 の `ListState::scroll_to` は `item_count` に丸める、`crates/gpui/src/elements/list.rs` 660〜674 行目）（誤った番号や NaN が行 0 や最後の行に化け、呼び出し側の誤りが見えなくなる。問 18 (b)）
+  - 引数を調べない（Flutter 3.47.8 の `indexToLayoutOffset` と `getMinChildIndexForScrollOffset`、`sliver_fixed_extent_list.dart` 68〜128 行目）（Flutter では NaN が `floor()` の例外になるが、C# の `(int)` 変換は黙って決まらない値を返す。範囲の外の番号は見積もりの外挿で、ありもしない位置を返す。問 18 (c)）
+
 ---
 
 ## 編集できる表（行 DG1）

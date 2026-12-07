@@ -1,5 +1,5 @@
 {
-  "@@x-xylem-untranslated": ["keyboardKeyEnter", "keyboardKeyTab", "keyboardKeyArrowLeft", "keyboardKeyArrowRight", "keyboardKeyArrowUp", "keyboardKeyArrowDown", "keyboardKeyContextMenu", "ratingValueLabel", "ratingCommunityValueLabel", "ratingUnsetLabel", "ratingRoleDescription", "switchRoleDescription", "splitButtonRoleDescription"],
+  "@@x-xylem-untranslated": ["keyboardKeyEnter", "keyboardKeyTab", "keyboardKeyArrowLeft", "keyboardKeyArrowRight", "keyboardKeyArrowUp", "keyboardKeyArrowDown", "keyboardKeyContextMenu", "ratingValueLabel", "ratingCommunityValueLabel", "ratingUnsetLabel", "ratingRoleDescription", "switchRoleDescription", "splitButtonRoleDescription", "minimizeButtonLabel", "maximizeButtonLabel", "restoreButtonLabel"],
   "keyboardKeyControl": "སྟངས་འཛིན།",
   "@keyboardKeyControl": {"x-xylem-flutter": "material"},
   "keyboardKeyAlt": "ཨལ་ཊི།",
@@ -63,5 +63,7 @@
   "dialogLabel": "ཟིན་དེབ།",
   "@dialogLabel": {"x-xylem-flutter": "material"},
   "alertDialogLabel": "གསལ་བརྡ།",
-  "@alertDialogLabel": {"x-xylem-flutter": "material"}
+  "@alertDialogLabel": {"x-xylem-flutter": "material"},
+  "closeButtonLabel": "སྒོ་རྒྱག་པ།",
+  "@closeButtonLabel": {"x-xylem-flutter": "material"}
 }

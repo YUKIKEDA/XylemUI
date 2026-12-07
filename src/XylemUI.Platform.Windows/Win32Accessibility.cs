@@ -518,6 +518,14 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
                 PushTree(update, drawn);
             }
         }
+
+        if (node.OutlineCount > 0)
+        {
+            foreach (AccessibilityNode item in node.Outline)
+            {
+                PushTree(update, item);
+            }
+        }
     }
 
     // Makes the node an update hands AccessKit, and notes whether AccessKit has it as expanded; the first of an update handed in two
@@ -887,7 +895,8 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
     private void SetChildren(nint made, AccessibilityNode node)
     {
         int drawn = node.SyntheticCount;
-        int count = node.Children.Count + node.Links.Count + drawn;
+        int nested = node.OutlineCount;
+        int count = node.Children.Count + node.Links.Count + drawn + nested;
         if (count == 0)
         {
             return;
@@ -911,6 +920,12 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
         for (int i = 0; i < drawn; i++)
         {
             _children[node.Children.Count + node.Links.Count + i] = node.Synthetic[i].Id.Value;
+        }
+
+        // A virtualized list's items nested under the node (design §4.4.1, "A flattened tree") come last.
+        for (int i = 0; i < nested; i++)
+        {
+            _children[node.Children.Count + node.Links.Count + drawn + i] = node.Outline[i].Id.Value;
         }
 
         // AccessKit copies the ids before it returns; the array is pinned for the call.

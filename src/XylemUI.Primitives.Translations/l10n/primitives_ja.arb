@@ -75,5 +75,10 @@
   "ratingUnsetLabel": "評価が設定されていません",
   "ratingRoleDescription": "評価スライダー",
   "switchRoleDescription": "トグル スイッチ",
-  "splitButtonRoleDescription": "分割ボタン"
+  "splitButtonRoleDescription": "分割ボタン",
+  "minimizeButtonLabel": "最小化",
+  "maximizeButtonLabel": "最大化",
+  "restoreButtonLabel": "元に戻す",
+  "closeButtonLabel": "閉じる",
+  "@closeButtonLabel": {"x-xylem-flutter": "material"}
 }

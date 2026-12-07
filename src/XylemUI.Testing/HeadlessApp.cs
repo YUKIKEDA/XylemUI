@@ -410,7 +410,7 @@ public sealed class HeadlessApp : IAsyncDisposable
             (states & AccessibilityStates.Expandable) != 0 ? (states & AccessibilityStates.Expanded) != 0 : null,
             node.Range,
             new Rect(origin.X, origin.Y, node.Bounds.Width, node.Bounds.Height),
-            node.Children.Count,
+            node.Children.Count + node.OutlineCount,
             LiveOf(node),
             node.Orientation,
             node.Level + 1,
@@ -485,7 +485,8 @@ public sealed class HeadlessApp : IAsyncDisposable
 
     private void CollectByRole(AccessibilityNode node, SemanticsRole role, string? name, List<Element> found)
     {
-        if (node.Role == role && (name is null || node.Name == name))
+        // A node written for a virtualized list's item with no row has no element of its own (design §4.4.1, "A flattened tree").
+        if (node.Role == role && (name is null || node.Name == name) && node.ChildKey is null)
         {
             found.Add(new Element(Tree, node.Node));
         }
@@ -493,6 +494,14 @@ public sealed class HeadlessApp : IAsyncDisposable
         foreach (AccessibilityNode child in node.Children)
         {
             CollectByRole(child, role, name, found);
+        }
+
+        if (node.OutlineCount > 0)
+        {
+            foreach (AccessibilityNode item in node.Outline)
+            {
+                CollectByRole(item, role, name, found);
+            }
         }
     }
 

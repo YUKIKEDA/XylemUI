@@ -262,7 +262,8 @@ return scenario switch
         relations: Option("--relations", 0),
         scroll: args.Contains("--scroll"),
         targetsInRows: args.Contains("--targets-in-rows"),
-        outsideTargets: Option("--outside-targets", 0)
+        outsideTargets: Option("--outside-targets", 0),
+        outline: args.Contains("--tree")
     ),
     "menu" => MenuCost.Run(),
     "dialog" => args.Length > 2 && args[1] == "--count" ? DialogCost.Count(args[2], Number(3, 1_000)) : DialogCost.Run(),
@@ -296,7 +297,7 @@ return scenario switch
         grouped: args.Contains("--grouped")
     ),
     "hit-region" => HitCost.Run(),
-    "nchittest" => StaThread.Run(() => NcHitTestCost.Run(Option("--calls", 10_000), args.Contains("--warp"))),
+    "nchittest" => StaThread.Run(() => NcHitTestCost.Run(Option("--calls", 10_000), args.Contains("--warp"), args.Contains("--fluent"))),
     "segment" => SegmentCost.Run(),
     "record-text" => RecordTextScene.Run(),
     "number-format" => NumberFormatCost.Run(Option("--calls", 200_000)),

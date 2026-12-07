@@ -88,5 +88,13 @@
   "switchRoleDescription": "Toggle Switch",
   "@switchRoleDescription": {"description": "The kind of part assistive technology reads for a switch, over the button's own (design §13.1, \"種類の名前\"; WinUI's UIA_AP_TOGGLESWITCH)."},
   "splitButtonRoleDescription": "Split Button",
-  "@splitButtonRoleDescription": {"description": "The kind of part assistive technology reads for a split button, over the button's own (design §13.1, \"種類の名前\"; UIA's SplitButton control type, which WinUI's split buttons return)."}
+  "@splitButtonRoleDescription": {"description": "The kind of part assistive technology reads for a split button, over the button's own (design §13.1, \"種類の名前\"; UIA's SplitButton control type, which WinUI's split buttons return)."},
+  "minimizeButtonLabel": "Minimize",
+  "@minimizeButtonLabel": {"description": "The name of a title bar's button that minimizes the window, which assistive technology reads (design §13.1, \"タイトルバー\")."},
+  "maximizeButtonLabel": "Maximize",
+  "@maximizeButtonLabel": {"description": "The name of a title bar's button that maximizes the window, while the window is not maximized, which assistive technology reads (design §13.1, \"タイトルバー\")."},
+  "restoreButtonLabel": "Restore",
+  "@restoreButtonLabel": {"description": "The name of a title bar's maximize button while the window is maximized, when it restores the window to its size before, which assistive technology reads (design §13.1, \"タイトルバー\")."},
+  "closeButtonLabel": "Close",
+  "@closeButtonLabel": {"description": "The name of a title bar's button that closes the window, which assistive technology reads (design §13.1, \"タイトルバー\"); Flutter's label for close buttons and menu items.", "x-xylem-flutter": "material"}
 }
