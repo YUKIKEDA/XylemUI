@@ -127,6 +127,9 @@ public sealed class DateFormatter
     // binary that formats no range keeps no interval table.
     private readonly int _rangeEntry;
     private readonly int _ownRangeEntry;
+
+    // The fewest digits a year field writes, whatever the length of its letters (WithMinimumYearDigits); 0 for its letters' length.
+    private readonly int _minimumYearDigits;
     private DateRangeFormat? _ranges;
 
     private DateFormatter(LocaleData locale, string pattern, int rangeEntry, int ownRangeEntry, ParseKind parse)
@@ -183,6 +186,29 @@ public sealed class DateFormatter
         int separator = hourFormat.IndexOf(';', StringComparison.Ordinal);
         _positive = OffsetPattern.Parse(hourFormat[..separator]);
         _negative = OffsetPattern.Parse(hourFormat[(separator + 1)..]);
+    }
+
+    // A copy of a format that writes each year field with at least a count of digits.
+    private DateFormatter(DateFormatter from, int minimumYearDigits)
+    {
+        _locale = from._locale;
+        _names = from._names;
+        _items = from._items;
+        _zero = from._zero;
+        _hasDate = from._hasDate;
+        _hasTime = from._hasTime;
+        _hasZone = from._hasZone;
+        _gmtPrefix = from._gmtPrefix;
+        _gmtSuffix = from._gmtSuffix;
+        _positive = from._positive;
+        _negative = from._negative;
+        _parse = from._parse;
+        _parseItems = from._parseItems;
+        _am = from._am;
+        _pm = from._pm;
+        _rangeEntry = from._rangeEntry;
+        _ownRangeEntry = from._ownRangeEntry;
+        _minimumYearDigits = minimumYearDigits;
     }
 
     // The types of value a format writes that can lack a field of the format; a DateTimeOffset has every field.
@@ -278,6 +304,28 @@ public sealed class DateFormatter
         bool parses = dateSkeleton == "yMd" && timeSkeleton == "jm";
         return new DateFormatter(locale, pattern, -1, -1, parses ? ParseKind.DateTime : ParseKind.None);
     }
+
+    /// <summary>
+    /// Makes a format of the same pattern and tables that writes each year field with at least a count of digits, filled with the
+    /// locale's zero (design §4.11, §13.1 "誤り", PR #1003's question 23): the year 26 of <c>yMd</c> in <c>en</c> is <c>11/14/0026</c>,
+    /// so that a message can show the year that was read. A range writes its years so too. Parsing does not change: it reads the
+    /// year's digits as they are. Allocates the format.
+    /// </summary>
+    /// <param name="digits">The fewest digits of a year, 1 to 4.</param>
+    /// <returns>The format.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="digits"/> is outside 1 to 4.</exception>
+    public DateFormatter WithMinimumYearDigits(int digits)
+    {
+        ArgumentOutOfRangeException.ThrowIfLessThan(digits, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(digits, 4);
+        return new DateFormatter(this, digits);
+    }
+
+    /// <summary>
+    /// Gets the pieces of the format's pattern in their order (the fields and the text between them), from which a part builds what
+    /// shows the pattern: the hint of an empty date field (design §13.1, "欄の見本").
+    /// </summary>
+    internal ReadOnlySpan<DatePatternItem> Items => _items;
 
     /// <summary>
     /// Writes a date and a time: the clock's fields as they are, whatever its <see cref="DateTime.Kind"/>. Allocates nothing.
@@ -584,7 +632,7 @@ public sealed class DateFormatter
                     writer.Append(_names.Era(true, Width(length)));
                     break;
                 case 'y':
-                    WriteNumber(ref writer, clock.Year, length);
+                    WriteNumber(ref writer, clock.Year, Math.Max(length, _minimumYearDigits));
                     break;
                 case 'Y':
                     _ = _locale.WeekOfYear(DateOnly.FromDateTime(clock), out int weekYear);
