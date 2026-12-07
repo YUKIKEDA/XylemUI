@@ -24,6 +24,10 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
     private readonly Dictionary<TKey, float> _lengths = [];
     private readonly List<TKey> _gone = [];
 
+    // A number for each key whose node the accessibility tree holds (OutlineId), and the key of each number (ReleaseOutlineId).
+    private readonly Dictionary<TKey, int> _outlineIds = [];
+    private readonly Dictionary<int, TKey> _outlineKeys = [];
+
     // The rows made: by key, by node, and in the order of their indices; the rows dropped, disposed when the box is without them.
     private readonly Dictionary<TKey, Row> _rows = [];
     private readonly Dictionary<NodeHandle, Row> _rowOf = [];
@@ -71,6 +75,17 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
     private TKey? _pendingKey;
     private bool _hasPending;
     private ScrollAlign _pendingAlign;
+
+    // The rows that stay at the viewport's start (design §13.1, "The list and data group", VirtualOptions.StickyParent): their
+    // indices and their places along the axis, in the scroll offset's coordinates, from the last placing; a chain of indices, root
+    // first, as scratch. The arrays grow with the deepest chain and are kept.
+    private int[] _stickyIndex = new int[4];
+    private float[] _stickyAt = new float[4];
+    private int _stickyCount;
+    private int[] _chain = new int[8];
+
+    // The next number OutlineId gives a key.
+    private int _nextOutlineId = 1;
 
     private VirtualBlock(
         UiTree tree,
@@ -160,6 +175,19 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
     /// <inheritdoc/>
     public bool LaysOut(NodeHandle row, out int index)
     {
+        if (_rowOf.TryGetValue(row, out Row? r) && (r.Live || r.Sticky))
+        {
+            index = r.Index;
+            return true;
+        }
+
+        index = -1;
+        return false;
+    }
+
+    /// <inheritdoc/>
+    public bool InRange(NodeHandle row, out int index)
+    {
         if (_rowOf.TryGetValue(row, out Row? r) && r.Live)
         {
             index = r.Index;
@@ -169,6 +197,69 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
         index = -1;
         return false;
     }
+
+    /// <inheritdoc/>
+    public int StickyCount => _stickyCount;
+
+    /// <inheritdoc/>
+    public NodeHandle StickyRow(int slot, out float shift)
+    {
+        int index = _stickyIndex[slot];
+        shift = _stickyAt[slot] - PositionOf(index);
+        return _rows.TryGetValue(_keys[index], out Row? row) ? row.Node : default;
+    }
+
+    /// <inheritdoc/>
+    public float StuckShift(NodeHandle row)
+    {
+        if (_rowOf.TryGetValue(row, out Row? r) && r.Stuck)
+        {
+            for (int slot = 0; slot < _stickyCount; slot++)
+            {
+                if (_stickyIndex[slot] == r.Index)
+                {
+                    return _stickyAt[slot] - PositionOf(r.Index);
+                }
+            }
+        }
+
+        return 0;
+    }
+
+    /// <inheritdoc/>
+    public bool HasOutline => _options.AccessibleParent is not null;
+
+    /// <inheritdoc/>
+    public int OutlineParent(int index) => ParentIn(_options.AccessibleParent!, index);
+
+    /// <inheritdoc/>
+    public AccessibilityInfo? OutlineItem(int index) => _options.AccessibleItem?.Invoke(index);
+
+    /// <inheritdoc/>
+    public int OutlineId(int index)
+    {
+        TKey key = _keys[index];
+        if (!_outlineIds.TryGetValue(key, out int id))
+        {
+            id = _nextOutlineId++;
+            _outlineIds[key] = id;
+            _outlineKeys[id] = key;
+        }
+
+        return id;
+    }
+
+    /// <inheritdoc/>
+    public void ReleaseOutlineId(int id)
+    {
+        if (_outlineKeys.Remove(id, out TKey? key))
+        {
+            _ = _outlineIds.Remove(key);
+        }
+    }
+
+    /// <inheritdoc/>
+    public NodeHandle RowOf(int index) => _rows.TryGetValue(_keys[index], out Row? row) ? row.Node : default;
 
     /// <inheritdoc/>
     public void Measured(int index, float extent)
@@ -243,13 +334,20 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
             (first, last) = Wanted(round);
         }
 
+        // The rows that stay at the viewport's start are made, in or out of the range, and laid out (design §13.1, "The list and data
+        // group").
+        if (_options.StickyParent is not null)
+        {
+            changed |= MakeSticky(first, last);
+        }
+
         // The rows outside the range go, unless something holds them (design §3.4, "The rows that leave the range"): they are taken
         // out of the box first, and their scopes disposed after, so that a cleanup sees the box without them.
         for (int i = _order.Count - 1; i >= 0; i--)
         {
             Row row = _order[i];
             bool wanted = row.Index >= first && row.Index <= last;
-            if (wanted || Held(row))
+            if (wanted || row.Sticky || Held(row))
             {
                 changed |= row.Live != wanted;
                 row.Live = wanted;
@@ -311,12 +409,17 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
     {
         SyncAnchor();
         WriteVisibleRange(_lastOffset);
+        if (_options.StickyParent is not null)
+        {
+            PlaceSticky(_lastOffset);
+        }
     }
 
     /// <inheritdoc/>
     public bool Draws(NodeHandle row)
     {
-        if (!_rowOf.TryGetValue(row, out Row? r) || !r.Live)
+        // A row that stays at the start is drawn after the others, at its place there (WindowFrames.DrawSticky).
+        if (!_rowOf.TryGetValue(row, out Row? r) || !r.Live || r.Stuck)
         {
             return false;
         }
@@ -348,15 +451,61 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
     }
 
     /// <inheritdoc/>
-    public bool RevealKeptRow(NodeHandle row)
+    public bool RevealRow(NodeHandle row)
     {
-        if (!_rowOf.TryGetValue(row, out Row? r) || r.Live)
+        if (!_rowOf.TryGetValue(row, out Row? r))
         {
+            return false;
+        }
+
+        // A row laid out in a list whose rows stay at the start comes out from under them first; the node is then brought into
+        // view as any node is.
+        if (r.Live)
+        {
+            if (_options.StickyParent is not null)
+            {
+                ScrollToIndex(r.Index, ScrollAlign.Nearest);
+            }
+
             return false;
         }
 
         ScrollToIndex(r.Index, ScrollAlign.Nearest);
         return true;
+    }
+
+    /// <inheritdoc/>
+    public bool FocusIndex(int index, ScrollAlign align)
+    {
+        ScrollToIndex(index, align);
+        if (!Scope.IsAlive(_rowsOwner))
+        {
+            return false;
+        }
+
+        bool made = !_rows.TryGetValue(_keys[index], out Row? row);
+        if (made)
+        {
+            Make(index);
+            row = _rows[_keys[index]];
+            Relink();
+            Invalidation.MarkMaterialized(_tree, _box);
+        }
+
+        if (_tree.Nodes.IsAlive(row!.Node) && _tree.Focus.FocusFirstIn(row.Node))
+        {
+            return true;
+        }
+
+        // A row made for the focus that takes none goes at once: until the next Materialize it is outside the range, unlaid out, and
+        // the accessibility tree would read it there. The scroll above makes it again in the range.
+        if (made)
+        {
+            Drop(_order.IndexOf(row));
+            Relink();
+        }
+
+        return false;
     }
 
     /// <inheritdoc/>
@@ -403,19 +552,22 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
         float length = LengthOf(index);
         float view = ViewportLength();
         float offset = AnchorOffset();
+
+        // The rows that would stay at the start over the row take that much of the viewport's start.
+        float stack = _options.StickyParent is { } parentOf ? StackOver(parentOf, index) : 0;
         if (align == ScrollAlign.Nearest)
         {
-            if (start >= offset && start + length <= offset + view)
+            if (start >= offset + stack && start + length <= offset + view)
             {
                 return;
             }
 
-            align = start < offset || length > view ? ScrollAlign.Top : ScrollAlign.Bottom;
+            align = start < offset + stack || length > view - stack ? ScrollAlign.Top : ScrollAlign.Bottom;
         }
 
         float target = align switch
         {
-            ScrollAlign.Top => start,
+            ScrollAlign.Top => start - stack,
             ScrollAlign.Center => start - ((view - length) / 2),
             _ => start + length - view,
         };
@@ -472,6 +624,13 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
         Array.Clear(_nextKeys, 0, Math.Min(oldCount, _nextKeys.Length));
         _items = items;
         _count = count;
+
+        // The places of the rows that stay at the start name indices of the items before: none until the next placing.
+        _stickyCount = 0;
+        foreach (Row row in _order)
+        {
+            row.Stuck = false;
+        }
 
         for (int i = _order.Count - 1; i >= 0; i--)
         {
@@ -567,8 +726,8 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
         return (first, last);
     }
 
-    // The index of the row at a position: the last whose start is at or before it.
-    private int IndexAt(float position)
+    /// <inheritdoc/>
+    public int IndexAt(float position)
     {
         if (_count == 0)
         {
@@ -598,8 +757,8 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
         return low;
     }
 
-    // The length of a row: its own when it was measured, the fixed or estimated length otherwise.
-    private float LengthOf(int index)
+    /// <inheritdoc/>
+    public float LengthOf(int index)
     {
         if (_options.FixedExtent is { } fixedExtent)
         {
@@ -850,6 +1009,194 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
         return (length, rows);
     }
 
+    // An index the app's function gives for an item: one before the item's, or -1. Another value counts as -1, so that a function
+    // that gives one cannot make a walk up the chain go round.
+    private static int ParentIn(Func<int, int> parentOf, int index)
+    {
+        int parent = parentOf(index);
+        return parent >= 0 && parent < index ? parent : -1;
+    }
+
+    // Whether an item is below another in the chain of StickyParent.
+    private static bool Descends(Func<int, int> parentOf, int index, int ancestor)
+    {
+        int at = ParentIn(parentOf, index);
+        while (at > ancestor)
+        {
+            at = ParentIn(parentOf, at);
+        }
+
+        return at == ancestor;
+    }
+
+    // The chain of rows that stays at the start when an item's row is at the start: the item's parents, root first, and the item
+    // itself when the next item is below it (a header or a parent that is scrolled into). Written into _chain; returns its length.
+    private int Chain(Func<int, int> parentOf, int index)
+    {
+        int length = 0;
+        if (index + 1 < _count && Descends(parentOf, index + 1, index))
+        {
+            AddToChain(index, ref length);
+        }
+
+        for (int at = ParentIn(parentOf, index); at >= 0; at = ParentIn(parentOf, at))
+        {
+            AddToChain(at, ref length);
+        }
+
+        Array.Reverse(_chain, 0, length);
+        return length;
+    }
+
+    private void AddToChain(int index, ref int length)
+    {
+        if (length == _chain.Length)
+        {
+            Array.Resize(ref _chain, length * 2);
+        }
+
+        _chain[length++] = index;
+    }
+
+    // The length of the rows that stay at the start over an item's row when the row is at the start: its parents' lengths.
+    private float StackOver(Func<int, int> parentOf, int index)
+    {
+        float stack = 0;
+        for (int at = ParentIn(parentOf, index); at >= 0; at = ParentIn(parentOf, at))
+        {
+            stack += LengthOf(at);
+        }
+
+        return stack;
+    }
+
+    // Finds the rows that stay at the start at a position, and their places (design §13.1, "The list and data group"): from the row at
+    // the start, the chain of its parents, each placed after the one before it (a row of the chain starts at or before that place,
+    // as the row there is the row itself or below it). The first row after a stacked row's subtree that starts before that row's
+    // end pushes it up, and ends the stack. Writes the indices and places; reads the lengths the list knows now.
+    private void FindSticky(Func<int, int> parentOf, float offset)
+    {
+        _stickyCount = 0;
+        if (_count == 0)
+        {
+            return;
+        }
+
+        float y = offset;
+        for (int depth = 0; ; depth++)
+        {
+            int index = IndexAt(y);
+            int length = Chain(parentOf, index);
+            if (depth >= length)
+            {
+                return;
+            }
+
+            int stuck = _chain[depth];
+            float extent = LengthOf(stuck);
+            float at = y;
+            bool pushed = false;
+            for (int next = index + 1; next < _count; next++)
+            {
+                float start = PositionOf(next);
+                if (start >= y + extent + _gap)
+                {
+                    break;
+                }
+
+                if (!Descends(parentOf, next, stuck))
+                {
+                    at = Math.Min(y, start - _gap - extent);
+                    pushed = true;
+                    break;
+                }
+            }
+
+            if (_stickyCount == _stickyIndex.Length)
+            {
+                Array.Resize(ref _stickyIndex, _stickyCount * 2);
+                Array.Resize(ref _stickyAt, _stickyCount * 2);
+            }
+
+            _stickyIndex[_stickyCount] = stuck;
+            _stickyAt[_stickyCount] = at;
+            _stickyCount++;
+            if (pushed)
+            {
+                return;
+            }
+
+            y += extent;
+        }
+    }
+
+    // Before the layout pass: makes the rows that stay at the start at the anchor's position, and marks them to be laid out and kept.
+    // Returns whether a row was made or changed its mark.
+    private bool MakeSticky(int first, int last)
+    {
+        bool changed = false;
+        foreach (Row row in _order)
+        {
+            row.Sticky = false;
+        }
+
+        FindSticky(_options.StickyParent!, AnchorOffset());
+        for (int slot = 0; slot < _stickyCount; slot++)
+        {
+            int index = _stickyIndex[slot];
+            if (!_rows.TryGetValue(_keys[index], out Row? row))
+            {
+                Make(index);
+                row = _rows[_keys[index]];
+                row.Live = index >= first && index <= last;
+                changed = true;
+            }
+
+            row.Sticky = true;
+        }
+
+        foreach (Row row in _order)
+        {
+            changed |= row.Sticky != row.WasSticky;
+            row.WasSticky = row.Sticky;
+        }
+
+        return changed;
+    }
+
+    // After the layout pass, and after a scroll with none: the rows that stay at the start at the position, with the lengths
+    // measured. A row that is not laid out, which the next materialization makes, is left out until then.
+    private void PlaceSticky(float offset)
+    {
+        for (int slot = 0; slot < _stickyCount; slot++)
+        {
+            if (_rows.TryGetValue(_keys[_stickyIndex[slot]], out Row? before))
+            {
+                before.Stuck = false;
+            }
+        }
+
+        FindSticky(_options.StickyParent!, offset);
+        int kept = 0;
+        for (int slot = 0; slot < _stickyCount; slot++)
+        {
+            int index = _stickyIndex[slot];
+            if (_rows.TryGetValue(_keys[index], out Row? row) && (row.Live || row.Sticky))
+            {
+                row.Stuck = true;
+                _stickyIndex[kept] = index;
+                _stickyAt[kept] = _stickyAt[slot];
+                kept++;
+            }
+        }
+
+        _stickyCount = kept;
+
+        // The accessibility tree needs no mark here for the rows' boxes (UiTree.StuckShiftOf). A shift changes with a scroll, which
+        // marks the box's node, or with a change in the rows, whose mark makes the box's node again (Invalidation.MarkDirty): both
+        // write all the rows' boxes again.
+    }
+
     // The block goes away: the focus inside its rows is lost, the rows leave the box in one pass, and the box is no list any more.
     private void Teardown()
     {
@@ -884,5 +1231,13 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
         public int Index { get; set; }
 
         public bool Live { get; set; }
+
+        // Whether the row is made and laid out to stay at the viewport's start (MakeSticky), and whether it is placed there now
+        // (PlaceSticky), drawn after the others.
+        public bool Sticky { get; set; }
+
+        public bool Stuck { get; set; }
+
+        public bool WasSticky { get; set; }
     }
 }

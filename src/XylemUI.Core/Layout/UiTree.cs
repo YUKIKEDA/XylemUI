@@ -986,6 +986,24 @@ internal sealed partial class UiTree
         _virtualHosts.Count > 0 && _virtualHosts.TryGetValue(node, out IVirtualHost? host) ? host : null;
 
     /// <summary>
+    /// Returns how far the draw stage moves a node from its place in its parent: a virtualized list's row that stays at the viewport's
+    /// start (<see cref="IVirtualHost.StuckShift"/>) is moved along the list's axis; any other node is not.
+    /// </summary>
+    /// <param name="node">A live node.</param>
+    /// <returns>The distance, in logical pixels.</returns>
+    internal Vector2 StuckShiftOf(NodeHandle node)
+    {
+        NodeHandle parent = Nodes.GetRef(node).Parent;
+        if (parent.IsNone || VirtualHostOf(parent) is not { StickyCount: > 0 } host)
+        {
+            return Vector2.Zero;
+        }
+
+        float shift = host.StuckShift(node);
+        return host.Horizontal ? new Vector2(shift, 0) : new Vector2(0, shift);
+    }
+
+    /// <summary>
     /// Makes a virtualized list the host of its box, or, with <see langword="null"/>, ends it.
     /// </summary>
     /// <param name="node">The box.</param>

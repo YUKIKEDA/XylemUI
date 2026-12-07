@@ -64,6 +64,17 @@ internal sealed class AccessibilityTree(UiTree tree)
     private readonly List<AccessibilityNode?> _made = [];
     private readonly HashSet<int> _keys = [];
 
+    // The nodes of a list that nests its rows (design §4.4.1, "A flattened tree"): for each list's box, the nodes written for items
+    // with no row, by the item's number; and the scratch of one update of a list's nodes.
+    private readonly Dictionary<NodeHandle, Dictionary<int, AccessibilityNode>> _outlineItems = [];
+    private readonly List<OutlineRow> _outlineRows = [];
+    private readonly Dictionary<int, OutlinePlace> _outlineAt = [];
+    private readonly List<int> _outlineChain = [];
+    private readonly HashSet<AccessibilityNode> _outlineNew = [];
+    private readonly List<AccessibilityNode> _outlineOld = [];
+    private readonly Dictionary<AccessibilityNode, int> _outlineCursor = [];
+    private static readonly AccessibilityInfo NoItemInfo = new();
+
     // Whether the map of the targets below each ancestor holds, for each node, at least the targets below it now: false until it is
     // made, and from when the set of targets changes or a node that is or holds a target is put under a parent (Attached).
     private bool _belowValid;
@@ -505,10 +516,11 @@ internal sealed class AccessibilityTree(UiTree tree)
         return depth;
     }
 
-    // Makes a node and its subtree, records each as added.
-    private AccessibilityNode Make(NodeHandle handle, AccessibilityNode? parent)
+    // Makes a node and its subtree, records each as added. A row of a list that nests its rows is made in its parent's outline, and
+    // its box is written by the list's update (SyncOutline).
+    private AccessibilityNode Make(NodeHandle handle, AccessibilityNode? parent, bool outline = false)
     {
-        var node = new AccessibilityNode(new AccessibilityNodeId(_nextId++), handle) { Parent = parent };
+        var node = new AccessibilityNode(new AccessibilityNodeId(_nextId++), handle) { Parent = parent, InOutline = outline };
         _nodes[handle] = node;
         _byId[node.Id.Value] = node;
         _ = Write(node);
@@ -523,6 +535,7 @@ internal sealed class AccessibilityTree(UiTree tree)
 
         _ = SyncLinks(node);
         _ = SyncSynthetic(node);
+        _ = SyncOutline(node);
         _ = SyncActive(node);
         QueueHolders(handle);
         return node;
@@ -591,6 +604,11 @@ internal sealed class AccessibilityTree(UiTree tree)
         }
 
         if (SyncSynthetic(node))
+        {
+            changed = true;
+        }
+
+        if (SyncOutline(node))
         {
             changed = true;
         }
@@ -798,9 +816,20 @@ internal sealed class AccessibilityTree(UiTree tree)
             }
         }
 
+        if (node.OutlineCount > 0)
+        {
+            foreach (AccessibilityNode item in node.Outline)
+            {
+                RemoveTree(item);
+            }
+
+            node.Outline.Clear();
+        }
+
         if (_nodes.TryGetValue(node.Node, out AccessibilityNode? same) && same == node)
         {
             _ = _nodes.Remove(node.Node);
+            _ = _outlineItems.Remove(node.Node);
             StopWatch(_childWatches, node.Node);
             StopWatch(_descendantWatches, node.Node);
             QueueHolders(node.Node);
@@ -861,15 +890,22 @@ internal sealed class AccessibilityTree(UiTree tree)
         ref UiNode n = ref tree.Nodes.GetRef(handle);
         Vector2 childOffset = n.Layout.Style.IsScrollContainer ? -tree.ScrollOffsetOf(handle) : Vector2.Zero;
         Size scrollRange = n.Layout.Style.IsScrollContainer ? tree.MaxScrollOffsetOf(handle) : default;
-        Rect bounds = node.Parent is null ? n.Layout.Rect : BoundsOf(node);
+        Rect bounds =
+            node.Parent is null ? n.Layout.Rect
+            : node.InOutline ? node.Bounds
+            : BoundsOf(node);
         string? automationId = tree.TestIdOf(handle);
 
         // The app's place and count win over a virtualized list's (design §4.4.1, "Level, place, and count").
+        // A list that nests its rows writes none: its rows count in their sets, which the information of each gives.
         int position =
             info is { PositionInSet: > 0 } ? info.PositionInSet - 1
-            : !n.Parent.IsNone && tree.VirtualHostOf(n.Parent) is { } rows && rows.IndexOf(handle, out int index) ? index
+            : !n.Parent.IsNone && tree.VirtualHostOf(n.Parent) is { HasOutline: false } rows && rows.IndexOf(handle, out int index) ? index
             : -1;
-        int size = info is { SizeOfSet: > 0 } ? info.SizeOfSet : tree.VirtualHostOf(handle)?.Count ?? -1;
+        int size =
+            info is { SizeOfSet: > 0 } ? info.SizeOfSet
+            : tree.VirtualHostOf(handle) is { HasOutline: false } list ? list.Count
+            : -1;
         bool renamed = node.Name != name;
         bool changed =
             node.Role != role
@@ -1040,7 +1076,7 @@ internal sealed class AccessibilityTree(UiTree tree)
                 return;
             }
 
-            if (!n.Parent.IsNone && tree.VirtualHostOf(n.Parent) is { } rows && !rows.LaysOut(at, out _) && !HoldsFocus(at))
+            if (!n.Parent.IsNone && tree.VirtualHostOf(n.Parent) is { } rows && !rows.InRange(at, out _) && !HoldsFocus(at))
             {
                 return;
             }
@@ -1490,31 +1526,31 @@ internal sealed class AccessibilityTree(UiTree tree)
     // carries the parent's transform (its translation; a parent that turns or scales gives its children boxes in its untransformed
     // space, as XylemUI gives AccessKit no transform of a node). A popup's root has no parent, and its box is in the window's
     // coordinates.
-    private Rect BoundsOf(AccessibilityNode node)
+    private Rect BoundsOf(AccessibilityNode node) => BoundsIn(node.Node, node.Parent?.Node ?? default);
+
+    // A node's box in the coordinates of an ancestor's node of the UI tree, the transforms between them included.
+    private Rect BoundsIn(NodeHandle handle, NodeHandle stop)
     {
-        ref UiNode n = ref tree.Nodes.GetRef(node.Node);
+        ref UiNode n = ref tree.Nodes.GetRef(handle);
         Rect rect = n.Layout.Rect;
-        NodeHandle stop = node.Parent?.Node ?? default;
-        if (!HasTransformBelow(node.Node, stop))
+        if (!HasTransformBelow(handle, stop))
         {
-            float x = rect.X;
-            float y = rect.Y;
+            Vector2 at = new Vector2(rect.X, rect.Y) + tree.StuckShiftOf(handle);
             for (NodeHandle current = n.Parent; !current.IsNone && current != stop; current = tree.Nodes.GetRef(current).Parent)
             {
                 Rect r = tree.Nodes.GetRef(current).Layout.Rect;
-                x += r.X;
-                y += r.Y;
+                at += new Vector2(r.X, r.Y) + tree.StuckShiftOf(current);
             }
 
-            return new Rect(x, y, rect.Width, rect.Height);
+            return new Rect(at.X, at.Y, rect.Width, rect.Height);
         }
 
         Span<Vector2> corners = [new(0, 0), new(rect.Width, 0), new(0, rect.Height), new(rect.Width, rect.Height)];
-        for (NodeHandle at = node.Node; !at.IsNone && at != stop; at = tree.Nodes.GetRef(at).Parent)
+        for (NodeHandle at = handle; !at.IsNone && at != stop; at = tree.Nodes.GetRef(at).Parent)
         {
             ref UiNode u = ref tree.Nodes.GetRef(at);
             Rect box = u.Layout.Rect;
-            var origin = new Vector2(box.X, box.Y);
+            var origin = new Vector2(box.X, box.Y) + tree.StuckShiftOf(at);
             Matrix3x2? transform = u.Visual?.Transform;
             var center = new Vector2(box.X + (box.Width * 0.5f), box.Y + (box.Height * 0.5f));
             for (int c = 0; c < corners.Length; c++)
@@ -1541,6 +1577,239 @@ internal sealed class AccessibilityTree(UiTree tree)
         }
 
         return false;
+    }
+
+    // The nodes of a list that nests its rows (design §4.4.1, "A flattened tree", VirtualOptions.AccessibleParent): each row the
+    // list holds in the tree (in its range, or kept with the focus) goes under the node of its parent item, which is the parent's row's
+    // node when the row is held too, and otherwise a node written from the item's information with no node of the UI tree. Rows come
+    // in the order of their items, and an item's parent is before it, so a parent's node is made before its children's. Each node's
+    // box is found in the list's coordinates and written in its parent's. Returns whether the list's own outline changed.
+    private bool SyncOutline(AccessibilityNode list)
+    {
+        IVirtualHost? host = list.ChildKey is null ? tree.VirtualHostOf(list.Node) : null;
+        if (host is not { HasOutline: true } || HasNoChildren(list.Role))
+        {
+            if (list.OutlineCount == 0 || list.InOutline)
+            {
+                return false;
+            }
+
+            foreach (AccessibilityNode item in list.Outline)
+            {
+                RemoveTree(item);
+            }
+
+            list.Outline.Clear();
+            return true;
+        }
+
+        // The rows in the tree, as CollectBelow holds a flat list's.
+        _outlineRows.Clear();
+        for (NodeHandle child = tree.Nodes.GetRef(list.Node).FirstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
+        {
+            if (tree.Nodes.GetRef(child).HidesSubtree || IsExcluded(child))
+            {
+                continue;
+            }
+
+            if (host.InRange(child, out int index) || (HoldsFocus(child) && host.IndexOf(child, out index)))
+            {
+                _outlineRows.Add(new OutlineRow(index, child));
+            }
+        }
+
+        CollectOld(list);
+        if (!_outlineItems.TryGetValue(list.Node, out Dictionary<int, AccessibilityNode>? items))
+        {
+            items = [];
+            _outlineItems[list.Node] = items;
+        }
+
+        // The rows' places across, and where the first row would start: a node written for an item takes its box from them.
+        _outlineAt.Clear();
+        _outlineNew.Clear();
+        _outlineCursor.Clear();
+        bool changed = false;
+        Rect first = _outlineRows.Count > 0 ? tree.Nodes.GetRef(_outlineRows[0].Row).Layout.Rect : default;
+        float start = _outlineRows.Count > 0 ? (host.Horizontal ? first.X : first.Y) - host.PositionOf(_outlineRows[0].Index) : 0;
+        foreach (OutlineRow outlineRow in _outlineRows)
+        {
+            int index = outlineRow.Index;
+            NodeHandle row = outlineRow.Row;
+
+            // The parents not placed yet, nearest first, then from the top down.
+            _outlineChain.Clear();
+            for (int at = host.OutlineParent(index); at >= 0 && !_outlineAt.ContainsKey(at); at = host.OutlineParent(at))
+            {
+                _outlineChain.Add(at);
+            }
+
+            for (int c = _outlineChain.Count - 1; c >= 0; c--)
+            {
+                int item = _outlineChain[c];
+                OutlinePlace parentPlace = ParentOf(host, list, item);
+                (AccessibilityNode parent, Rect parentBox) = (parentPlace.Node, parentPlace.Box);
+                int id = host.OutlineId(item);
+                if (!items.TryGetValue(id, out AccessibilityNode? node))
+                {
+                    node = new AccessibilityNode(new AccessibilityNodeId(_nextId++), list.Node)
+                    {
+                        ChildKey = id,
+                        InOutline = true,
+                        Stamp = _stamp,
+                    };
+                    _byId[node.Id.Value] = node;
+                    _changes.Add(new AccessibilityChange(node.Id, AccessibilityChangeKind.Added));
+                    items[id] = node;
+                }
+
+                float along = start + host.PositionOf(item);
+                float length = host.LengthOf(item);
+                Rect box = host.Horizontal ? new Rect(along, first.Y, length, first.Height) : new Rect(first.X, along, first.Width, length);
+                changed |= Place(list, node, parent, box, parentBox);
+                if (WriteSynthetic(node, host.OutlineItem(item) ?? NoItemInfo, Offset(box, parentBox)))
+                {
+                    Changed(node);
+                }
+
+                _outlineAt[item] = new OutlinePlace(node, box);
+            }
+
+            {
+                OutlinePlace parentPlace = ParentOf(host, list, index);
+                (AccessibilityNode parent, Rect parentBox) = (parentPlace.Node, parentPlace.Box);
+                Rect box = BoundsIn(row, list.Node);
+                AccessibilityNode node;
+                if (_nodes.TryGetValue(row, out AccessibilityNode? existing))
+                {
+                    node = existing;
+                    node.InOutline = true;
+                    Rect bounds = Offset(box, parentBox);
+                    if (node.Bounds != bounds)
+                    {
+                        node.Bounds = bounds;
+                        Changed(node);
+                    }
+                }
+                else
+                {
+                    node = Make(row, parent, outline: true);
+                    node.Bounds = Offset(box, parentBox);
+                }
+
+                changed |= Place(list, node, parent, box, parentBox);
+                _outlineAt[index] = new OutlinePlace(node, box);
+            }
+        }
+
+        // The lists that ended shorter, and the nodes that left: a row's node goes with its subtree, after its own outline, whose
+        // nodes are placed again or leave on their own.
+        foreach (KeyValuePair<AccessibilityNode, int> pair in _outlineCursor)
+        {
+            if (pair.Key.Outline.Count > pair.Value)
+            {
+                pair.Key.Outline.RemoveRange(pair.Value, pair.Key.Outline.Count - pair.Value);
+                changed |= ListChanged(pair.Key, list);
+            }
+        }
+
+        foreach (AccessibilityNode node in _outlineNew)
+        {
+            if (!_outlineCursor.ContainsKey(node) && node.OutlineCount > 0)
+            {
+                node.Outline.Clear();
+                changed |= ListChanged(node, list);
+            }
+        }
+
+        if (!_outlineCursor.ContainsKey(list) && list.OutlineCount > 0)
+        {
+            list.Outline.Clear();
+            changed = true;
+        }
+
+        foreach (AccessibilityNode old in _outlineOld)
+        {
+            if (_outlineNew.Contains(old))
+            {
+                continue;
+            }
+
+            if (old.OutlineCount > 0)
+            {
+                old.Outline.Clear();
+            }
+
+            if (old.ChildKey is int id)
+            {
+                _ = items.Remove(id);
+                host.ReleaseOutlineId(id);
+                _ = _byId.Remove(old.Id.Value);
+                _changes.Add(new AccessibilityChange(old.Id, AccessibilityChangeKind.Removed));
+            }
+            else if (_nodes.TryGetValue(old.Node, out AccessibilityNode? same) && same == old)
+            {
+                RemoveTree(old);
+            }
+        }
+
+        _outlineRows.Clear();
+        _outlineAt.Clear();
+        _outlineNew.Clear();
+        _outlineOld.Clear();
+        _outlineCursor.Clear();
+        return changed;
+    }
+
+    // The node an item's node goes under, and its box in the list's coordinates: the list's own node has none.
+    private OutlinePlace ParentOf(IVirtualHost host, AccessibilityNode list, int index)
+    {
+        int parent = host.OutlineParent(index);
+        return parent >= 0 && _outlineAt.TryGetValue(parent, out OutlinePlace found) ? found : new OutlinePlace(list, default);
+    }
+
+    // Puts a node next in its parent's outline: unchanged while the list so far is the same, from where it differs otherwise. Returns
+    // whether the list's own outline changed; another node's change is recorded.
+    private bool Place(AccessibilityNode list, AccessibilityNode node, AccessibilityNode parent, Rect box, Rect parentBox)
+    {
+        _ = _outlineNew.Add(node);
+        _ = _outlineCursor.TryGetValue(parent, out int at);
+        bool changed = false;
+        if (node.Parent != parent)
+        {
+            node.Parent = parent;
+            Changed(node);
+        }
+
+        List<AccessibilityNode> outline = parent.Outline;
+        if (at >= outline.Count || outline[at] != node)
+        {
+            if (at < outline.Count)
+            {
+                outline.RemoveRange(at, outline.Count - at);
+            }
+
+            outline.Add(node);
+            changed = ListChanged(parent, list);
+        }
+
+        _outlineCursor[parent] = at + 1;
+        return changed;
+    }
+
+    // The nodes the list's outline held before this update, under it and under each other.
+    private void CollectOld(AccessibilityNode node)
+    {
+        if (node.OutlineCount == 0)
+        {
+            return;
+        }
+
+        foreach (AccessibilityNode item in node.Outline)
+        {
+            _outlineOld.Add(item);
+            CollectOld(item);
+        }
     }
 
     // The children of a node of the tree: the nodes with a role below its node of the UI tree, down to the first with a role on
@@ -1579,6 +1848,13 @@ internal sealed class AccessibilityTree(UiTree tree)
         // A virtualized list's rows in the tree are those it lays out, and a row it keeps outside its range while the row holds
         // the focus; a row kept for the pointer's capture, a drag, or KeepAlive is not (design §4.4.1, "Virtualized lists").
         IVirtualHost? rows = tree.VirtualHostOf(parent);
+
+        // A list that nests its rows places their nodes itself (SyncOutline).
+        if (rows is { HasOutline: true })
+        {
+            return;
+        }
+
         for (NodeHandle child = tree.Nodes.GetRef(parent).FirstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
         {
             if (tree.Nodes.GetRef(child).HidesSubtree || IsExcluded(child))
@@ -1586,7 +1862,7 @@ internal sealed class AccessibilityTree(UiTree tree)
                 continue;
             }
 
-            if (rows is not null && !rows.LaysOut(child, out _) && !HoldsFocus(child))
+            if (rows is not null && !rows.InRange(child, out _) && !HoldsFocus(child))
             {
                 continue;
             }
@@ -1818,7 +2094,10 @@ internal sealed class AccessibilityTree(UiTree tree)
             states |= AccessibilityStates.Clickable;
         }
 
-        if (n.Layout.Style.IsScrollContainer)
+        // A list that nests its rows does not clip them: AccessKit leaves out a clipped node's child whose box and neighbours' boxes are
+        // outside its box, with the child's subtree, and the node of an item above the viewport holds the rows that show (design
+        // §4.4.1, "A flattened tree").
+        if (n.Layout.Style.IsScrollContainer && tree.VirtualHostOf(handle) is not { HasOutline: true })
         {
             states |= AccessibilityStates.ClipsChildren;
         }
@@ -2010,5 +2289,22 @@ internal sealed class AccessibilityTree(UiTree tree)
             Bridge?.NodesChanged(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(_changes));
             _changes.Clear();
         }
+    }
+
+    // A row of a list that nests its rows, with its item's index. A plain struct, not a value tuple, whose comparers NativeAOT would
+    // compile: the tuples of these two made the executable about 6 KB larger (row B4's first implementation PR).
+    private readonly struct OutlineRow(int index, NodeHandle row)
+    {
+        public int Index { get; } = index;
+
+        public NodeHandle Row { get; } = row;
+    }
+
+    // An item's node in a list's outline, with its box in the list's coordinates.
+    private readonly struct OutlinePlace(AccessibilityNode node, Rect box)
+    {
+        public AccessibilityNode Node { get; } = node;
+
+        public Rect Box { get; } = box;
     }
 }

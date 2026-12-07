@@ -360,6 +360,18 @@ internal sealed class FocusManager
     }
 
     /// <summary>
+    /// Gives the focus to the first node of a subtree in the order of Tab, the subtree's root included, as <see cref="Focus"/> does:
+    /// a virtualized list's <see cref="VirtualListState.FocusIndex"/>.
+    /// </summary>
+    /// <param name="root">The subtree's root.</param>
+    /// <returns>Whether a node took the focus; with none that can, nothing changes.</returns>
+    internal bool FocusFirstIn(NodeHandle root)
+    {
+        NodeHandle first = Next(root, backward: false, current: default);
+        return !first.IsNone && Focus(first);
+    }
+
+    /// <summary>
     /// Asks the next frame to scroll a node into view, whether it has the focus or not, as <see cref="RevealPending"/> scrolls the
     /// focused node: assistive technology's ScrollIntoView (design §4.4.1, "States and actions").
     /// </summary>
@@ -391,7 +403,7 @@ internal sealed class FocusManager
 
         // A node in a row a virtualized list keeps outside its range has no position: the list scrolls to the row, and the node is
         // brought into view in the frame that lays the row out (design §3.4, "The rows that leave the range").
-        if (FindListRow(node, out NodeHandle box, out NodeHandle row) && Tree.VirtualHostOf(box)!.RevealKeptRow(row))
+        if (FindListRow(node, out NodeHandle box, out NodeHandle row) && Tree.VirtualHostOf(box)!.RevealRow(row))
         {
             AskToReveal(node);
             _revealAny = any;
@@ -482,8 +494,19 @@ internal sealed class FocusManager
             if (CanFocus(node))
             {
                 Request(node);
+                RevealStuck(node);
                 return;
             }
+        }
+    }
+
+    // A press on a row that stays at a virtualized list's start scrolls the row to its own place (design §13.1, "The list and data
+    // group"); a press on any other node brings nothing into view.
+    private void RevealStuck(NodeHandle node)
+    {
+        if (node == Focused && FindListRow(node, out NodeHandle box, out NodeHandle row) && Tree.VirtualHostOf(box)!.StuckShift(row) != 0)
+        {
+            AskToReveal(node);
         }
     }
 
