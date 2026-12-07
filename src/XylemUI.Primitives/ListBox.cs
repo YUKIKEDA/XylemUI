@@ -224,7 +224,10 @@ public static partial class Primitive
         {
             var row = new Row(key(item.Get()));
             Computed<bool> isSelected = Computed.Create(() => _mode != SelectionMode.None && selection.IsSelected(row.Key));
-            Element element = look(new ListRowLook<T>(item, isSelected)).Focusable();
+
+            // The row keeps the focus where it is on a press, and the press's handler focuses it after selecting: the range of Shift with
+            // no anchor starts at the row focused before the press (Down).
+            Element element = look(new ListRowLook<T>(item, isSelected)).Focusable().KeepsFocusOnPress();
             if (settings.IsEnabled is { } isEnabled)
             {
                 _ = element.Disabled(Computed.Create(() => !isEnabled(item.Get())));
@@ -387,15 +390,28 @@ public static partial class Primitive
         {
             _pending = null;
             _afterDouble = e.Button == PointerButton.Left && e.ClickCount >= 2;
-            if (RowOf(e.TargetNode) is not { } row || _mode == SelectionMode.None)
+            if (RowOf(e.TargetNode) is not { } row)
             {
                 return;
             }
 
-            if (e.Button == PointerButton.Right)
+            if (_mode != SelectionMode.None)
+            {
+                SelectAtDown(row, e);
+            }
+
+            // The focus Core did not move, since the row keeps it on a press (MakeRow); a node inside the row that takes the focus
+            // took it before the row.
+            if (RowOf(_tree.Focus.Focused) != row)
             {
                 _ = _tree.Focus.Focus(row.Node);
-                SetCurrent(row.Key);
+            }
+        }
+
+        private void SelectAtDown(Row row, in PointerEvent e)
+        {
+            if (e.Button == PointerButton.Right)
+            {
                 if (!selection.PeekSelected(row.Key))
                 {
                     selection.ReplaceWith(row.Key);
@@ -416,12 +432,11 @@ public static partial class Primitive
                 return;
             }
 
-            // A touch and a pen select at the up, so that a drag to scroll selects nothing.
-            // The range of Shift starts at the row focused before the press when there is no anchor: the press moves the focus after.
+            // A touch and a pen select at the up, so that a drag to scroll selects nothing. The range of Shift with no anchor starts at
+            // the row focused before the press, which Down focuses after.
             if (e.PointerType is not (PointerType.Touch or PointerType.Pen) && e.ClickCount < 2)
             {
                 Press(row, e.Modifiers, defer: true);
-                SetCurrent(row.Key);
             }
         }
 

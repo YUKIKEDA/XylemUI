@@ -680,6 +680,31 @@ public sealed class ListBoxTests
     }
 
     /// <summary>
+    /// With no anchor, Shift and a press select the range from the row focused before the press, not the row pressed alone.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An extended list with i2 focused and nothing selected (no anchor).
+    ///
+    /// Steps:
+    /// - Shift and a press on i4; read.
+    ///
+    /// Expected:
+    /// - [i2 i3 i4].
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Range_WithNoAnchor_StartsAtTheRowFocusedBefore()
+    {
+        await using Scene scene = await Scene.StartAsync(SelectionMode.Extended, focus: "i2");
+
+        scene.App.Pointer.Click(scene.Row("i4"), KeyModifiers.Shift);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal("[i2 i3 i4]", scene.SelectionText());
+    }
+
+    /// <summary>
     /// The anchor is a key: after the items move, a range with Shift starts at the anchor's item where it now is.
     /// </summary>
     /// <remarks>
