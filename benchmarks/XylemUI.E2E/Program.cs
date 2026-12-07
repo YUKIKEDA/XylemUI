@@ -87,6 +87,8 @@
 //                              frame, their time and bytes (row B1, ButtonPressCost.cs)
 //   segmented-arrow            two segmented buttons over the todo sample, one chosen at a time and several: the frame of the
 //                              right arrow, its time and bytes (row B1, SegmentedArrowCost.cs)
+//   tabs                       twenty tabs of 2,001 nodes and a hundred that overflow: the frames of Control+Tab to a made tab and
+//                              to a new one, of the strip's arrow, and of End and Home, their stages and bytes (row B3, TabsCost.cs)
 //   select                     a 10-option select over the todo sample: the frame that opens it, and its key and hover frames (row P02d2)
 //   slider                     a slider and a range slider over the todo sample: the input, layout, and frame stages of a drag move
 //                              and of a key, the bytes per frame, and the layouts (row B2a)
@@ -279,6 +281,7 @@ return scenario switch
     "segmented-arrow" => SegmentedArrowCost.Run(),
     "icons" => IconCost.Run(),
     "select" => SelectCost.Run(),
+    "tabs" => TabsCost.Run(),
     "slider" => SliderCost.Run(),
     "animations" => AnimationCost.Run(),
     "frames-heavy" => Frames.Run(Number(2, 120), heavy: Number(1, 20_000), warp: false),

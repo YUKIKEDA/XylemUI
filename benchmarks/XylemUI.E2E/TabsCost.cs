@@ -1,0 +1,344 @@
+using System.Diagnostics;
+using XylemUI.Platform.Windows;
+using XylemUI.Primitives;
+using XylemUI.Text;
+using static XylemUI.Elements;
+using static XylemUI.Primitives.Primitive;
+using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
+
+namespace XylemUI.E2E;
+
+// The costs of a set of tabs (row B3, design §13.1, "The container group", "What to measure" 1 to 4), in a window of 800 x 600 with
+// text and no GPU. Each tab is a text; each content is a column of 200 rows of nine 8 x 8 boxes, 2,001 nodes, whose first box takes
+// the focus.
+//
+// 1. Twenty tabs, every content made: the frame of Control+Tab with the focus in the content, timed in three parts: the input (the
+//    key's down and up, which select the next tab, resume its scope, show its panel, and hide and pause the other's), the layout
+//    pass (the panel shown again), and the rest of the frame (the window's list built and drawn). Its bytes over 1,000 frames.
+// 2. Twenty tabs, the first made: the first selection of each other tab by Control+Tab, which makes its content: the time of the
+//    input, the layout, and the rest, and the bytes of each, as the median of 19 in each of 3 scenes.
+// 3. The same twenty tabs, every content made, the focus on a tab: the frame of the right arrow, which moves the focus and the
+//    selection; its time and its bytes over 1,000 frames.
+// 4. A hundred tabs in the strip, each content one box, the strip overflowing: the frame of End and of Home on the focused tab,
+//    each of which selects the tab at an end and scrolls it into view; their time and their bytes over 1,000 frames.
+internal static class TabsCost
+{
+    private const int Samples = 31;
+    private const int Frames = 1_000;
+
+    public static int Run()
+    {
+        UiThread.Initialize();
+        using var report = new Report("tabs");
+        using (var scene = new TabsScene(tabs: 20, rows: 200))
+        {
+            scene.MakeAll();
+            report.Number("content_nodes", scene.ContentNodes);
+            scene.FocusContent();
+            (double input, double layout, double draw, long bytes) = scene.Time(scene.ControlTab, inContent: true);
+            report.Number("switch_input_us_p50", input);
+            report.Number("switch_layout_us_p50", layout);
+            report.Number("switch_draw_stage_us_p50", draw);
+            report.Number("switch_bytes_per_frame", (double)bytes / Frames);
+
+            scene.FocusTab();
+            (input, layout, draw, bytes) = scene.Time(scene.Right, inContent: false);
+            report.Number("arrow_input_us_p50", input);
+            report.Number("arrow_layout_us_p50", layout);
+            report.Number("arrow_draw_stage_us_p50", draw);
+            report.Number("arrow_bytes_per_frame", (double)bytes / Frames);
+        }
+
+        var firstInput = new List<double>();
+        var firstLayout = new List<double>();
+        var firstDraw = new List<double>();
+        var firstBytes = new List<double>();
+        for (int round = 0; round < 3; round++)
+        {
+            using var scene = new TabsScene(tabs: 20, rows: 200);
+            scene.FocusContent();
+            for (int tab = 1; tab < 20; tab++)
+            {
+                (double input, double layout, double draw, long bytes) = scene.TimeOnce(scene.ControlTab);
+                firstInput.Add(input);
+                firstLayout.Add(layout);
+                firstDraw.Add(draw);
+                firstBytes.Add(bytes);
+            }
+
+            scene.CheckMade(20);
+        }
+
+        report.Number("first_input_us_p50", Median(firstInput));
+        report.Number("first_layout_us_p50", Median(firstLayout));
+        report.Number("first_draw_stage_us_p50", Median(firstDraw));
+        report.Number("first_bytes_p50", Median(firstBytes));
+        report.Number("first_bytes_min", firstBytes.Min());
+        report.Number("first_bytes_max", firstBytes.Max());
+
+        using (var scene = new TabsScene(tabs: 100, rows: 0))
+        {
+            scene.MakeAll();
+            scene.FocusTab();
+            (double input, double layout, double draw, long bytes) = scene.Time(scene.EndOrHome, inContent: false);
+            report.Number("overflow_input_us_p50", input);
+            report.Number("overflow_layout_us_p50", layout);
+            report.Number("overflow_draw_stage_us_p50", draw);
+            report.Number("overflow_bytes_per_frame", (double)bytes / Frames);
+            scene.CheckScrolled();
+        }
+
+        return 0;
+    }
+
+    private static double Median(List<double> values)
+    {
+        values.Sort();
+        return values[values.Count / 2];
+    }
+
+    private static double Median(double[] values)
+    {
+        Array.Sort(values);
+        return values[values.Length / 2];
+    }
+
+    // A set of tabs alone in the window.
+    private sealed class TabsScene : IDisposable
+    {
+        private readonly DirectWriteFontProvider _fonts = new();
+        private readonly GlyphAtlas _atlas = new(static () => new DirectWriteGlyphRasterizer());
+        private readonly HeldFrames _scheduler = new();
+        private readonly UiTree _tree;
+        private readonly WindowFrames _frames;
+        private readonly WindowInput _input;
+        private readonly ScopeHandle _scope;
+        private readonly Signal<int> _selected = Signal.Create(0);
+        private readonly int _count;
+        private readonly int _rows;
+        private readonly Dictionary<int, NodeHandle> _tabs = [];
+        private readonly Dictionary<int, NodeHandle> _firsts = [];
+        private readonly int[] _keys;
+        private int _ends;
+
+        public TabsScene(int tabs, int rows)
+        {
+            (_count, _rows) = (tabs, rows);
+            _keys = [.. Enumerable.Range(0, tabs)];
+            _tree = new UiTree(new TextContext(_fonts));
+            NodeHandle root = _tree.CreateNode(new LayoutStyle());
+            _frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, _scheduler, default);
+            _input = new WindowInput(_tree, _frames, new NoPlatform());
+            UiTree.Current = _tree;
+            try
+            {
+                IReadOnlySignal<IReadOnlyList<int>> items = Signal.Create<IReadOnlyList<int>>(_keys);
+                _scope = Scope.Create(() => _tree.AppendChild(root, Tabs(items, k => k, _selected, Tab, Content).Node));
+            }
+            finally
+            {
+                UiTree.Current = null;
+            }
+
+            _input.SetActive(true);
+            _frames.Resize(new Size(800, 600), 1);
+            _frames.RunFrame();
+        }
+
+        // The nodes of one content.
+        public int ContentNodes => 1 + (_rows * 10);
+
+        // Selects every tab once, so that every content is made, and the first again.
+        public void MakeAll()
+        {
+            for (int k = 1; k <= _count; k++)
+            {
+                _selected.Set(k % _count);
+                _frames.RunFrame();
+            }
+
+            CheckMade(_count);
+        }
+
+        // Focuses the first box of the selected content.
+        public void FocusContent()
+        {
+            _ = _tree.Focus.Focus(_firsts[_selected.Peek()]);
+            _frames.RunFrame();
+        }
+
+        // Focuses the selected tab.
+        public void FocusTab()
+        {
+            _ = _tree.Focus.Focus(_tabs[_selected.Peek()]);
+            _frames.RunFrame();
+        }
+
+        public void ControlTab() => Press(Key.Tab, KeyModifiers.Control);
+
+        public void Right() => Press(Key.Right, KeyModifiers.None);
+
+        public void EndOrHome() => Press(_ends++ % 2 == 0 ? Key.End : Key.Home, KeyModifiers.None);
+
+        // The median microseconds of the three parts of a frame of an input over the samples after a warm-up of 100, and the bytes
+        // of 1,000 more; the focus checked to have followed the selection.
+        public (double Input, double Layout, double Draw, long Bytes) Time(Action input, bool inContent)
+        {
+            for (int i = 0; i < 100; i++)
+            {
+                _ = TimeOnce(input);
+            }
+
+            var inputs = new double[Samples];
+            var layouts = new double[Samples];
+            var draws = new double[Samples];
+            for (int i = 0; i < Samples; i++)
+            {
+                (inputs[i], layouts[i], draws[i], _) = TimeOnce(input);
+            }
+
+            // The medians first: their sorts allocate the first time, and are not a frame's.
+            (double a, double b, double c) = (Median(inputs), Median(layouts), Median(draws));
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < Frames; i++)
+            {
+                input();
+                LayoutEngine.RunLayoutPass(_tree);
+                _frames.RunFrame();
+            }
+
+            long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+            CheckFocus(inContent);
+            return (a, b, c, bytes);
+        }
+
+        // The three parts of one frame of an input, and its bytes.
+        public (double Input, double Layout, double Draw, long Bytes) TimeOnce(Action input)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            long start = Stopwatch.GetTimestamp();
+            input();
+            long changed = Stopwatch.GetTimestamp();
+            LayoutEngine.RunLayoutPass(_tree);
+            long laidOut = Stopwatch.GetTimestamp();
+            _frames.RunFrame();
+            long drawn = Stopwatch.GetTimestamp();
+            long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+            return (
+                Stopwatch.GetElapsedTime(start, changed).TotalMicroseconds,
+                Stopwatch.GetElapsedTime(changed, laidOut).TotalMicroseconds,
+                Stopwatch.GetElapsedTime(laidOut, drawn).TotalMicroseconds,
+                bytes
+            );
+        }
+
+        // Every content of the count made.
+        public void CheckMade(int count)
+        {
+            if (_firsts.Count != Math.Min(count, _count))
+            {
+                throw new InvalidOperationException($"{_firsts.Count} contents are made, not {count}.");
+            }
+        }
+
+        // The last End or Home scrolled its tab into the strip's 800 logical pixels.
+        public void CheckScrolled()
+        {
+            int k = _selected.Peek();
+            if (k != 0 && k != _count - 1)
+            {
+                throw new InvalidOperationException($"End and Home selected the tab {k}.");
+            }
+
+            Rect rect = _frames.WindowBox(_tabs[k]);
+            if (rect.X < -0.5f || rect.X + rect.Width > 800.5f)
+            {
+                throw new InvalidOperationException($"The tab {k} is at {rect}, out of the strip.");
+            }
+        }
+
+        public void Dispose()
+        {
+            Scope.Dispose(_scope);
+            _atlas.Dispose();
+            _fonts.Dispose();
+        }
+
+        private void CheckFocus(bool inContent)
+        {
+            int k = _selected.Peek();
+            NodeHandle expected = inContent ? _firsts[k] : _tabs[k];
+            if (_tree.Focus.Focused != expected)
+            {
+                throw new InvalidOperationException($"The focus is not on the {(inContent ? "content" : "tab")} of the tab {k}.");
+            }
+        }
+
+        private void Press(Key key, KeyModifiers modifiers)
+        {
+            _ = _input.Handle(new KeyInput(KeyEventKind.Down, key, PhysicalKey.None, default, modifiers, false, TimeSpan.Zero));
+            _ = _input.Handle(new KeyInput(KeyEventKind.Up, key, PhysicalKey.None, default, modifiers, false, TimeSpan.Zero));
+        }
+
+        // A tab: its number as a text.
+        private Element Tab(TabLook<int> look)
+        {
+            int k = look.Item.Get();
+            Element tab = Elements.Text($"Tab {k + 1}").Padding(8, 4);
+            _tabs[k] = tab.Node;
+            return tab;
+        }
+
+        // A content: a column of rows of nine boxes, the first focusable; one box when there are no rows.
+        private Element Content(IReadOnlySignal<int> item)
+        {
+            int k = item.Get();
+            Element first = Box().Width(8).Height(8).Focusable();
+            _firsts[k] = first.Node;
+            if (_rows == 0)
+            {
+                return first;
+            }
+
+            var rows = new Element[_rows];
+            for (int r = 0; r < _rows; r++)
+            {
+                var boxes = new Element[9];
+                for (int b = 0; b < 9; b++)
+                {
+                    boxes[b] = r == 0 && b == 0 ? first : Box().Width(8).Height(8);
+                }
+
+                rows[r] = Row(boxes);
+            }
+
+            return Column(rows);
+        }
+    }
+
+    // The scene runs each frame itself.
+    private sealed class HeldFrames : IFrameScheduler
+    {
+        public void RequestFrame(Action callback) { }
+
+        public void CancelFrame() { }
+    }
+
+    private sealed class NoTarget : IRenderTarget
+    {
+        public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
+
+        public void Present() { }
+    }
+
+    private sealed class NoPlatform : IPointerPlatform
+    {
+        public void Capture() { }
+
+        public void ReleaseCapture() { }
+
+        public void SetCursor(CursorKind cursor) { }
+
+        public int ReadHistory(int pointerId, Span<PointerHistoryPoint> destination) => 0;
+    }
+}
