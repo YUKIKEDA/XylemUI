@@ -209,6 +209,42 @@ public sealed class HoverCardTests
     }
 
     /// <summary>
+    /// A scroll of a container the anchor is in closes the card.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A container of height 200 that scrolls, holding an anchor with a card with no open delay, above a box of height 970.
+    ///
+    /// Steps:
+    /// - Move onto the anchor; settle; read. Scroll the container by 40; settle; read.
+    ///
+    /// Expected:
+    /// - A card, then none.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task HoverCard_Scroll_Closes()
+    {
+        var at = new HoverCardOptions { OpenDelay = TimeSpan.Zero };
+        Element scroller = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            Element inner = Column(Box().Width(100).Height(30).HoverCard(() => Box().Width(80).Height(40), at), Box().Width(100).Height(970));
+            return scroller = Box(inner).Height(200).Overflow(Overflow.Scroll, Overflow.Scroll);
+        });
+        _ = app.PumpAndSettle();
+
+        app.Pointer.Move(50, 15);
+        _ = app.PumpAndSettle();
+        int opened = app.Popups.Count;
+        _ = app.Tree.ScrollStateFor(scroller.Node).SetOffset(new System.Numerics.Vector2(0, 40));
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(1, opened);
+        Assert.Empty(app.Popups);
+    }
+
+    /// <summary>
     /// The options refuse a negative delay.
     /// </summary>
     /// <remarks>

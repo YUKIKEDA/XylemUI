@@ -564,6 +564,56 @@ public sealed class FlyoutTests
         Assert.Equal(3, scene.Opens);
     }
 
+    /// <summary>
+    /// A transient flyout closes on the window's deactivation and on a scroll of a container its anchor is in, and writes false to
+    /// the signal each time (design §13.1, "Closing").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A container of height 200 that scrolls, holding a box of 100 × 30 with a closed transient flyout of a box of 50 × 20, above
+    ///   a box of height 970.
+    ///
+    /// Steps:
+    /// - Open it; settle; make the window inactive; settle; read. Make it active; open it; settle; scroll the container by 40;
+    ///   settle; read.
+    ///
+    /// Expected:
+    /// - No popup and the signal false each time.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task TransientFlyout_DeactivationAndScroll_Close()
+    {
+        var open = Signal.Create(false);
+        var transient = new FlyoutOptions { ShowMode = FlyoutShowMode.Transient };
+        Element scroller = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            Element inner = Column(
+                Box().Width(100).Height(30).Flyout(open, () => Box().Width(50).Height(20), transient),
+                Box().Width(100).Height(970)
+            );
+            return scroller = Box(inner).Height(200).Overflow(Overflow.Scroll, Overflow.Scroll);
+        });
+        var seen = new List<(int Popups, bool Open)>();
+
+        open.Set(true);
+        _ = app.PumpAndSettle();
+        app.SetActive(false);
+        _ = app.PumpAndSettle();
+        seen.Add((app.Popups.Count, open.Peek()));
+        app.SetActive(true);
+        open.Set(true);
+        _ = app.PumpAndSettle();
+        int reopened = app.Popups.Count;
+        _ = app.Tree.ScrollStateFor(scroller.Node).SetOffset(new System.Numerics.Vector2(0, 40));
+        _ = app.PumpAndSettle();
+        seen.Add((app.Popups.Count, open.Peek()));
+
+        Assert.Equal(1, reopened);
+        Assert.Equal([(0, false), (0, false)], seen);
+    }
+
     private sealed class Scene : IAsyncDisposable
     {
         private Scene(HeadlessApp app, Element opener, CountingBox behind, Func<int> opens)
