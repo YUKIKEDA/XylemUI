@@ -1710,7 +1710,7 @@ internal sealed class AccessibilityTree(UiTree tree)
             }
         }
 
-        string? url = ranges.Links[link.LinkIndex].Uri is { } uri ? UriLauncher.TextOf(uri) : null;
+        string? url = ranges.Links[link.LinkIndex].Uri is { } uri ? Launcher.TextOf(uri) : null;
         bool changed = link.Name != name || link.Bounds != bounds || link.Url != url;
         link.Name = name;
         link.Bounds = bounds;

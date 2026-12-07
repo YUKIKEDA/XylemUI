@@ -116,7 +116,7 @@ internal readonly record struct TextLink(
     PointerHandler? OnLeave,
     SpanStyle Hovered,
     Uri? Uri = null,
-    IUriLauncher? Launcher = null
+    ILauncher? Launcher = null
 )
 {
     /// <inheritdoc/>

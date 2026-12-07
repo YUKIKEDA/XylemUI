@@ -837,6 +837,8 @@ public static partial class ElementExtensions
     /// <param name="options">How it is placed and closed; the defaults when <see langword="null"/>.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="InvalidOperationException">There is no current scope.</exception>
+    /// <exception cref="ArgumentException"><paramref name="options"/> is modal (<see cref="PopupOptions.IsModal"/>) and its
+    /// <see cref="PopupOptions.ShowMode"/> is not <see cref="PopupShowMode.Standard"/>.</exception>
     public static Element Popup(this Element anchor, Signal<bool> isOpen, Func<Element> render, PopupOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(isOpen);

@@ -221,7 +221,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
         });
 
     /// <summary>
-    /// The core provides the URI launcher it was given at the root, under <see cref="UriLauncher.Current"/>, around the root wrapper
+    /// The core provides the launcher it was given at the root, under <see cref="Launcher.Current"/>, around the root wrapper
     /// too; a core given none provides none (design §6.0, "URI を開く口", question 6).
     /// </summary>
     /// <remarks>
@@ -244,19 +244,19 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
             (WindowCore core, _) = Connected(atlas, launcher: launcher);
             using var bareAtlas = new GlyphAtlas(new NoGlyphs());
             (WindowCore bare, _) = Connected(bareAtlas);
-            IUriLauncher? inWrapper = null;
-            IUriLauncher? inRoot = null;
+            ILauncher? inWrapper = null;
+            ILauncher? inRoot = null;
             bool found = true;
 
             core.Mount(
                 () =>
                 {
-                    inRoot = UriLauncher.Current.Use();
+                    inRoot = Launcher.Current.Use();
                     return Box();
                 },
                 root =>
                 {
-                    inWrapper = UriLauncher.Current.Use();
+                    inWrapper = Launcher.Current.Use();
                     return root();
                 },
                 default,
@@ -267,7 +267,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
             bare.Mount(
                 () =>
                 {
-                    found = UriLauncher.Current.TryUse(out _);
+                    found = Launcher.Current.TryUse(out _);
                     return Box();
                 },
                 null,
@@ -1519,7 +1519,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
         FakeSettings? settings = null,
         IReadOnlyList<LocaleData>? supported = null,
         Func<IReadOnlyList<Locale>, IReadOnlyList<Locale>, Locale>? resolve = null,
-        IUriLauncher? launcher = null
+        ILauncher? launcher = null
     )
     {
         var core = new WindowCore(null, settings ?? new FakeSettings(), null, launcher, supported, resolve);
@@ -1690,9 +1690,13 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
     }
 
     // A launcher that opens nothing; the tests compare it by reference.
-    private sealed class FakeLauncher : IUriLauncher
+    private sealed class FakeLauncher : ILauncher
     {
         public Task<bool> LaunchUriAsync(Uri uri) => Task.FromResult(false);
+
+        public Task<bool> LaunchFileAsync(string path) => Task.FromResult(false);
+
+        public Task<bool> RevealPathAsync(string path) => Task.FromResult(false);
     }
 
     private sealed class NoClipboard : IClipboardBackend

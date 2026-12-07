@@ -37,6 +37,10 @@
 //                              provider off the window before it shows, so no accessibility tree is made (uia_provider=0,
 //                              accessibility_tree=0); XYLEMUI_E2E_NO_OS_POINTER=1 takes the OS's mouse messages off the core's
 //                              input after it attaches (os_pointer=0))
+//   resize-capture [--steps N] [--interval-ms N] [--settle-ms N] [--mica | --custom]   a window of stripes resized with
+//                              SetWindowPos while Desktop Duplication counts the desktop images whose frame does not fit the
+//                              window: stretched, or ending before the window's edge; with a bar, those whose caption buttons
+//                              are not at the edge (row RS1, ResizeCapture.cs)
 //   wm-size [frames] --resizes N | --resizes-late N  (N even)
 //                              frames --tree whose resizes change the host's window with SetWindowPos, through WM_SIZE, the
 //                              host's synchronous render, and the window core's Resize (row PL1, HostResize.cs), where
@@ -72,8 +76,13 @@
 //                              CPU time, the bytes allocated, and the cache's counts (row IM1, 3a)
 //   menu                       a 10-item menu over the todo sample: the frame that opens it, and its key and hover frames (row P02d)
 //   menubar                    a 5-item menu bar over the todo sample: the frames that select it, move in it, open a menu, and switch menus (row P02d3)
+//   dialog                     a confirm dialog over 1,000 buttons: the frame that opens it, its steady, Tab, and motion frames, and ConfirmAsync (row B7)
+//   dialog --count <form> [n]  n rounds of the awaited or the declared dialog, for a trace that counts their objects (row B7)
+//   button-make                1,000 headless buttons made in a scope and taken out with it: the microseconds and bytes of each (row B7)
 //   dragdrop                   a drag over the todo sample's rows: the frame of each move that changes the drop target (row DD1)
 //   tooltip                    a tooltip over the todo sample: the frame that shows it, and a move with it shown (row P02d2)
+//   popup-kinds                1,000 buttons with a standard popup and one that takes no focus of 10 nodes: the frames that open and
+//                              close each, hover and Tab with it open, and Tab, Esc, and F6 into and out of it (row PP1, PopupKindCost.cs)
 //   button-press               a held repeat button and a held hold button over the todo sample: a repeat's frame and a progress
 //                              frame, their time and bytes (row B1, ButtonPressCost.cs)
 //   segmented-arrow            two segmented buttons over the todo sample, one chosen at a time and several: the frame of the
@@ -256,12 +265,15 @@ return scenario switch
         outsideTargets: Option("--outside-targets", 0)
     ),
     "menu" => MenuCost.Run(),
+    "dialog" => args.Length > 2 && args[1] == "--count" ? DialogCost.Count(args[2], Number(3, 1_000)) : DialogCost.Run(),
+    "button-make" => ButtonMakeCost.Run(),
     "actions" => ActionCost.Run(),
     "keymap" => args.Contains("--first-pieces") ? KeymapCost.FirstPieces() : KeymapCost.Run(countFaults: !args.Contains("--no-faults")),
     "readers" => ReaderCost.Run(),
     "menubar" => MenuBarCost.Run(),
     "dragdrop" => DragDropCost.Run(),
     "tooltip" => TooltipCost.Run(),
+    "popup-kinds" => PopupKindCost.Run(),
     "button-press" => ButtonPressCost.Run(),
     "segmented-arrow" => SegmentedArrowCost.Run(),
     "icons" => IconCost.Run(),
@@ -301,6 +313,7 @@ return scenario switch
     "inline-objects" => InlineCost.Run(args.Length > 1 ? args[1] : null),
     "shapes" => ShapeGallery.Run(),
     "titlebar" => StaThread.Run(() => TitleBarManual.Run(args.Contains("--mica"))),
+    "resize-capture" => ResizeCapture.Run(args),
     "curves" => CurveGallery.Run(),
     "draw-text" => GlyphResolve.DrawTextCost(cold: args.Contains("--cold")),
     "glyph-resolve-child" => GlyphResolve.Child(

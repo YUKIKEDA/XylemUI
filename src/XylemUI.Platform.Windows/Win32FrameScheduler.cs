@@ -52,6 +52,13 @@ namespace XylemUI.Platform.Windows;
 /// timeout or the timer, with unreadable statistics, or with a last displayed refresh more than
 /// <see cref="StaleMilliseconds"/> old run at once.
 /// </para>
+/// <para>
+/// The frame after one run at once on a static screen is not run at once on those grounds while the statistics have not counted
+/// that frame's display: while DWM composes the window, the statistics hardly move, the check of their age ran the next frame at
+/// once, and the display then showed it a refresh after the frame before, a gap of 33 ms. Until a displayed refresh comes after
+/// the present of the frame run at once, the next frame waits until one period after that present (design §2.11, "The frame after
+/// a frame drawn at once", row R9).
+/// </para>
 /// </remarks>
 internal sealed unsafe class Win32FrameScheduler : IFrameScheduler, IDisposable
 {
@@ -132,6 +139,11 @@ internal sealed unsafe class Win32FrameScheduler : IFrameScheduler, IDisposable
     private bool _inCallback;
     private bool _requestedFromIdle;
 
+    // Whether the last callback that ran was asked for from idle and presented, and the counter right after it: until the
+    // statistics count a refresh after that, the next frame waits a period from it (design §2.11, row R9).
+    private bool _afterAtOnce;
+    private long _atOnceAt;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="Win32FrameScheduler"/> class with its high-resolution timer as the clock.
     /// </summary>
@@ -184,6 +196,12 @@ internal sealed unsafe class Win32FrameScheduler : IFrameScheduler, IDisposable
     internal long LateStarts { get; private set; }
 
     /// <summary>
+    /// Gets the number of frames that the statistics' count of a frame run at once held to a period after its present (see the
+    /// remarks), for the benchmarks.
+    /// </summary>
+    internal long WaitsAfterAtOnce { get; private set; }
+
+    /// <summary>
     /// Gets the number of late starts whose timer woke the loop more than <see cref="LateWakeAllowanceMilliseconds"/> after the
     /// start it was set for, and the latest such wake in milliseconds, for the benchmarks.
     /// </summary>
@@ -228,6 +246,7 @@ internal sealed unsafe class Win32FrameScheduler : IFrameScheduler, IDisposable
         _period = 0;
         _anchored = false;
         _lastCallbackTicks = 0;
+        _afterAtOnce = false;
 
         // A new swap chain's object starts signaled: no present is owed to it.
         _lastDidNotPresent = false;
@@ -285,6 +304,26 @@ internal sealed unsafe class Win32FrameScheduler : IFrameScheduler, IDisposable
         if (_swapChainClock != HANDLE.NULL && !_presentNotOwed)
         {
             _owed++;
+        }
+    }
+
+    /// <summary>
+    /// Takes the signals the swap chain's object already holds for presents that did not wait, without waiting: called after the
+    /// synchronous resize path's present and the wait for DWM's composition that showed it (design §2.11, "Presents that did not
+    /// wait", row RS1). Each signal taken lowers the count; no more are taken than are counted, and the first wait that finds the
+    /// object unsignaled ends it, so the rest stay counted for the loop's waits.
+    /// </summary>
+    /// <remarks>
+    /// The composition shows the present, so its signal has come. Without this, a resize drag of more than 40 presents counted more
+    /// than the object holds, and the frame after the drag ran on the wait's timeout, 50 ms late (row RS1's first measurement).
+    /// </remarks>
+    internal void TakeOwedSignals()
+    {
+        UiThread.VerifyAccess();
+        while (_owed > 0 && _swapChainClock != HANDLE.NULL && WaitForSingleObject(_swapChainClock, 0) == WAIT.WAIT_OBJECT_0)
+        {
+            _owed--;
+            SignalsOwed++;
         }
     }
 
@@ -370,6 +409,7 @@ internal sealed unsafe class Win32FrameScheduler : IFrameScheduler, IDisposable
         _pending = null;
         if (callback is not null)
         {
+            bool fromIdle = _requestedFromIdle;
             _presented = false;
             _requestedFromIdle = false;
             _inCallback = true;
@@ -387,7 +427,9 @@ internal sealed unsafe class Win32FrameScheduler : IFrameScheduler, IDisposable
                 _inCallback = false;
             }
 
-            _lastCallbackTicks = Now() - start;
+            long end = Now();
+            _lastCallbackTicks = end - start;
+            (_afterAtOnce, _atOnceAt) = (fromIdle && _presented, end);
 
             _lastDidNotPresent = !_presented;
         }
@@ -428,26 +470,47 @@ internal sealed unsafe class Win32FrameScheduler : IFrameScheduler, IDisposable
         }
 
         double frequency = Stopwatch.Frequency;
-        if (_lastCallbackTicks > LongCallbackMilliseconds * frequency / 1000)
+        bool afterAtOnce = _afterAtOnce;
+        _afterAtOnce = false;
+        if (!afterAtOnce && _lastCallbackTicks > LongCallbackMilliseconds * frequency / 1000)
         {
             return false;
         }
 
-        if (!_lastRefresh(out long refreshTime, out uint refreshCount) || refreshTime == 0)
+        bool read = _lastRefresh(out long refreshTime, out uint refreshCount) && refreshTime != 0;
+        if (read)
         {
-            return false;
+            UpdatePeriod(refreshTime, refreshCount);
         }
 
-        UpdatePeriod(refreshTime, refreshCount);
         long now = Now();
+        double period = _period > 0 ? _period : _nominalPeriod;
+
+        // The frame run at once before this one is not counted as displayed yet: a period after its present, whatever the
+        // callback's length and the statistics' age (see the remarks).
+        if (afterAtOnce && (!read || refreshTime < _atOnceAt))
+        {
+            WaitsAfterAtOnce++;
+            return WaitLate(now, _atOnceAt + period - now);
+        }
+
+        if (!read || _lastCallbackTicks > LongCallbackMilliseconds * frequency / 1000)
+        {
+            return false;
+        }
+
         if (now - refreshTime > StaleMilliseconds * frequency / 1000)
         {
             return false;
         }
 
-        double period = _period > 0 ? _period : _nominalPeriod;
-        double wait = WaitUntilLateStart(now, refreshTime, period, LateStartMarginMilliseconds * frequency / 1000);
-        double waitMilliseconds = wait * 1000 / frequency;
+        return WaitLate(now, WaitUntilLateStart(now, refreshTime, period, LateStartMarginMilliseconds * frequency / 1000));
+    }
+
+    // Arms the late start's timer to wake after wait counter ticks from now, unless that is too short to wait.
+    private bool WaitLate(long now, double wait)
+    {
+        double waitMilliseconds = wait * 1000 / Stopwatch.Frequency;
         if (waitMilliseconds <= ShortestWaitMilliseconds)
         {
             return false;

@@ -5,7 +5,8 @@ using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 namespace XylemUI.Primitives;
 
 /// <summary>
-/// How a dialog closes, what is behind it, and how it moves (design §13.1, "Menu and Dialog").
+/// How a dialog closes, what is behind it, what it is to assistive technology, and how it moves (design §13.1, "Menu and Dialog";
+/// "The dialog and flyout group").
 /// </summary>
 public sealed record DialogOptions
 {
@@ -28,30 +29,52 @@ public sealed record DialogOptions
 
     /// <summary>
     /// Gets the paint of the backdrop over the window; <see langword="null"/> paints nothing. The backdrop takes the pointer either
-    /// way.
+    /// way. A dialog that opens over another modal dialog of the window paints none, so that the window does not darken twice
+    /// (design §13.1, "The dialog and flyout group", "Stacking").
     /// </summary>
     public Paint? Backdrop { get; init; }
 
     /// <summary>
-    /// Gets how the dialog comes in and leaves; <see langword="null"/> for at once.
+    /// Gets how the dialog's surface, the box that holds the content, comes in and leaves; <see langword="null"/> for at once.
     /// </summary>
     public ShowMotion? Motion { get; init; }
+
+    /// <summary>
+    /// Gets how the backdrop comes in and leaves, apart from the surface; <see langword="null"/> for at once. The dialog is gone once
+    /// both have left.
+    /// </summary>
+    public ShowMotion? BackdropMotion { get; init; }
+
+    /// <summary>
+    /// Gets what the dialog is to assistive technology: a dialog, the default, or an alert dialog.
+    /// </summary>
+    public DialogKind Kind { get; init; }
+
+    /// <summary>
+    /// Gets the room between the window's edges and the surface, on each side, in logical pixels: the surface is at most the window's
+    /// client area less it, also when its content asks for more. <see langword="null"/> is none; a theme's dialog gives its own
+    /// (design §13.1, "The dialog and flyout group", "Size").
+    /// </summary>
+    public float? Margin { get; init; }
 }
 
 /// <content>
-/// The modal dialog (design §13.1, "Menu and Dialog").
+/// The modal dialog (design §13.1, "Menu and Dialog"; "The dialog and flyout group").
 /// </content>
 public static partial class Primitive
 {
     /// <summary>
     /// Makes a modal dialog, open while the signal is true (design §13.1, "Dialog"): over the whole window, a backdrop with the
     /// content at its center. While it is open, the focus stays in it, Tab goes round it, and the nodes behind it take no pointer.
-    /// It focuses the first focusable node of the content when it opens, and gives the focus back when it closes; Esc closes it and
-    /// writes false to the signal.
+    /// It focuses the first focusable node of the content when it opens (with a <see cref="DialogButtons{T}"/> row, as design §13.1,
+    /// "The first focus", says), and gives the focus back when it closes. Esc closes it and writes false to the signal; with a
+    /// <see cref="DialogButtons{T}"/> row, Esc and Enter press its buttons instead. Assistive technology reads a modal dialog (or an
+    /// alert dialog), named by its <see cref="DialogTitle"/> and described by its <see cref="DialogDescription"/>; with no title, by
+    /// the primitives' "Dialog" or "Alert" in the window's locale.
     /// </summary>
     /// <param name="isOpen">Whether the dialog is open.</param>
     /// <param name="content">The dialog's content: its look, with what it holds.</param>
-    /// <param name="options">How it closes, its backdrop, and how it moves; the defaults when <see langword="null"/>.</param>
+    /// <param name="options">How it closes, its backdrop, its kind, and how it moves; the defaults when <see langword="null"/>.</param>
     /// <returns>A node of no size, out of its parent's flow, which the dialog's popup belongs to.</returns>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
     public static Element Dialog(Signal<bool> isOpen, Func<Element> content, DialogOptions? options = null)
@@ -72,25 +95,86 @@ public static partial class Primitive
                 Height = Length.Px(0),
             }
         );
+        _ = OpenDialog(tree, anchor.Node, isOpen, content, dialog, ofWindow: false);
+        return anchor;
+    }
+
+    /// <summary>
+    /// Makes the block of a modal dialog against an anchor (<see cref="Dialog"/>), or against the window's root for an awaited dialog
+    /// (<see cref="DialogHost"/>).
+    /// </summary>
+    /// <param name="tree">The tree.</param>
+    /// <param name="anchor">The anchor: a node of no size, or the tree's root.</param>
+    /// <param name="isOpen">Whether the dialog is open.</param>
+    /// <param name="content">The dialog's content.</param>
+    /// <param name="dialog">The dialog's options.</param>
+    /// <param name="ofWindow">Whether the anchor is the window's root (<see cref="PopupOptions.OfWindow"/>).</param>
+    /// <returns>The popup's block.</returns>
+    internal static PopupBlock OpenDialog(
+        UiTree tree,
+        NodeHandle anchor,
+        Signal<bool> isOpen,
+        Func<Element> content,
+        DialogOptions dialog,
+        bool ofWindow
+    )
+    {
+        // The strings of the window's locale, read where the dialog is declared (design §2.13).
+        IReadOnlySignal<PrimitiveStrings> strings = PrimitiveStrings.Use();
         var popup = new PopupOptions
         {
             IsModal = true,
             Placement = PopupPlacement.Fill,
             DismissOnOutsidePress = dialog.DismissOnBackdropPress,
-            Motion = dialog.Motion,
+            OfWindow = ofWindow,
         };
-        _ = PopupBlock.Create(tree, anchor.Node, isOpen, () => Backdrop(content(), dialog.Backdrop), popup, _ => FocusContent(tree));
-        return anchor;
+        DialogRoot? made = null;
+        return PopupBlock.Create(
+            tree,
+            anchor,
+            isOpen,
+            () => Backdrop(tree, isOpen, content, dialog, strings, out made),
+            popup,
+            _ => made?.FocusFirst()
+        );
     }
 
-    // The backdrop fills the popup and centers the content. The content's box takes the pointer, so that a press on it is not a
-    // press on the backdrop, which the root's hit region is (design §7.3, "Closing").
-    private static Element Backdrop(Element content, Paint? paint)
+    // The backdrop fills the popup, inside the margin, and centers the surface, which holds the content and is at most the room left.
+    // The surface takes the pointer, so that a press on it is not a press on the backdrop, which the root's hit region is (design §7.3,
+    // "Closing"). The surface is the dialog's root: its role, its relations, and its keys.
+    private static Element Backdrop(
+        UiTree tree,
+        Signal<bool> isOpen,
+        Func<Element> content,
+        DialogOptions dialog,
+        IReadOnlySignal<PrimitiveStrings> strings,
+        out DialogRoot made
+    )
     {
-        Element centered = Box(content).BlocksPointer();
-        centered.Tree!.SetPartAccessibility(centered.Node, Roles.Dialog);
-        Element backdrop = Box(centered);
-        backdrop.Tree!.SetStyle(
+        var root = new DialogRoot(tree);
+        Element body = DialogRoot.Key.Provide(root, content);
+        Element surface = Box(body).BlocksPointer().OnActionsOf<DialogAction>(root.Handle, root.Can);
+        tree.SetStyle(surface.Node, new LayoutStyle { MaxWidth = Length.Percent(1), MaxHeight = Length.Percent(1) });
+        root.Attach(surface.Node);
+        DialogKind kind = dialog.Kind;
+        NodeHandle node = surface.Node;
+        _ = Effect.Create(() =>
+        {
+            PrimitiveStrings text = strings.Get();
+            tree.SetPartAccessibility(
+                node,
+                new AccessibilityInfo
+                {
+                    Role = kind == DialogKind.Alert ? SemanticsRole.AlertDialog : SemanticsRole.Dialog,
+                    States = SemanticsStates.Modal,
+                    Name = kind == DialogKind.Alert ? text.AlertDialogLabel : text.DialogLabel,
+                }
+            );
+        });
+
+        float margin = dialog.Margin ?? 0;
+        Element backdrop = Box(surface);
+        tree.SetStyle(
             backdrop.Node,
             new LayoutStyle
             {
@@ -104,9 +188,44 @@ public static partial class Primitive
                 ),
                 Width = Length.Percent(1),
                 Height = Length.Percent(1),
+                Padding = EdgeInsets.All(margin),
             }
         );
-        return paint is { } fill ? backdrop.Background(fill) : backdrop;
+
+        // Outside the surface is the backdrop, where the window's title bar still works (design §6.0.2, "モーダルのポップアップ").
+        PopupBlock block = PopupBlock.Building!;
+        block.Surface = surface.Node;
+        block.KeepsOpen = root.CancelDisabled;
+        if (dialog.Motion is { } motion)
+        {
+            block.Animate(surface.Node, motion);
+        }
+
+        if (dialog.BackdropMotion is { } backdropMotion)
+        {
+            block.Animate(backdrop.Node, backdropMotion);
+        }
+
+        // Only the lowest open dialog paints its backdrop ("Stacking"), decided by the order the dialogs opened in: one that starts
+        // to close leaves the order at once, and its motion fades the paint it had.
+        DialogTables tables = DialogTables.Of(tree);
+        NodeHandle backdropNode = backdrop.Node;
+        Paint? fill = dialog.Backdrop;
+        _ = Effect.Create(() =>
+        {
+            if (isOpen.Get())
+            {
+                tables.Join(tree, backdropNode, fill);
+            }
+            else
+            {
+                tables.Leave(tree, backdropNode);
+            }
+        });
+        Scope.OnCleanup(() => tables.Leave(tree, backdropNode));
+
+        made = root;
+        return backdrop;
     }
 
     // The first focusable node of the dialog takes the focus; with none, the focus behind it is emptied, so that no key goes to a

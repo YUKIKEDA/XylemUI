@@ -70,6 +70,11 @@ public static partial class Primitive
     private static Element WithButtonKeys(Element element, bool acceptsEnter, NodeHandle pressed)
     {
         var keys = new ButtonKeys(element.Tree!, element.Node, pressed, acceptsEnter);
+        if (acceptsEnter)
+        {
+            RegisterEnterButton(element.Tree!, element.Node);
+        }
+
         return element
             .On(KeyEventKind.Down, EventPhase.Bubble, keys.Down)
             .On(KeyEventKind.Up, EventPhase.Bubble, keys.Up)

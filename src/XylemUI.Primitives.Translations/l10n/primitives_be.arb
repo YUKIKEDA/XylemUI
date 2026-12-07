@@ -55,5 +55,13 @@
   "keyboardKeyNumpadDivide": "Num /",
   "@keyboardKeyNumpadDivide": {"x-xylem-flutter": "material"},
   "keyboardKeyNumpadDecimal": "Num .",
-  "@keyboardKeyNumpadDecimal": {"x-xylem-flutter": "material"}
+  "@keyboardKeyNumpadDecimal": {"x-xylem-flutter": "material"},
+  "okButtonLabel": "ОК",
+  "@okButtonLabel": {"x-xylem-flutter": "material"},
+  "cancelButtonLabel": "Скасаваць",
+  "@cancelButtonLabel": {"x-xylem-flutter": "material"},
+  "dialogLabel": "Дыялогавае акно",
+  "@dialogLabel": {"x-xylem-flutter": "material"},
+  "alertDialogLabel": "Абвестка",
+  "@alertDialogLabel": {"x-xylem-flutter": "material"}
 }

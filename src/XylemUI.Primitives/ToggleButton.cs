@@ -89,7 +89,7 @@ public static partial class Primitive
 
     /// <summary>
     /// Makes a hyperlink button that opens a URI (design §13.1, "HyperlinkButton の URI"): a click runs <paramref name="onClick"/>,
-    /// then gives <paramref name="navigateUri"/> to the window's URI launcher (<see cref="UriLauncher.Current"/>), read now, and does
+    /// then gives <paramref name="navigateUri"/> to the window's launcher (<see cref="Launcher.Current"/>), read now, and does
     /// not wait for the result, which it ignores: an app that needs it calls the launcher itself. An <paramref name="onClick"/> that
     /// throws opens nothing. Assistive technology reads the URI as the link's value.
     /// </summary>
@@ -104,7 +104,7 @@ public static partial class Primitive
     public static Element HyperlinkButton(Element content, Uri navigateUri, Action? onClick = null)
     {
         ArgumentNullException.ThrowIfNull(navigateUri);
-        IUriLauncher launcher = UriLauncher.Current.Use();
+        ILauncher launcher = Launcher.Current.Use();
         return MakeHyperlink(
             content,
             () =>
@@ -112,7 +112,7 @@ public static partial class Primitive
                 onClick?.Invoke();
                 _ = launcher.LaunchUriAsync(navigateUri);
             },
-            new AccessibilityInfo { Role = SemanticsRole.Hyperlink, Url = UriLauncher.TextOf(navigateUri) }
+            new AccessibilityInfo { Role = SemanticsRole.Hyperlink, Url = Launcher.TextOf(navigateUri) }
         );
     }
 

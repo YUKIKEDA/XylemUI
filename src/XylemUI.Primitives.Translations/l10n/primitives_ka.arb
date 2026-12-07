@@ -55,5 +55,13 @@
   "keyboardKeyNumpadDivide": "Num /",
   "@keyboardKeyNumpadDivide": {"x-xylem-flutter": "material"},
   "keyboardKeyNumpadDecimal": "Num .",
-  "@keyboardKeyNumpadDecimal": {"x-xylem-flutter": "material"}
+  "@keyboardKeyNumpadDecimal": {"x-xylem-flutter": "material"},
+  "okButtonLabel": "კარგი",
+  "@okButtonLabel": {"x-xylem-flutter": "material"},
+  "cancelButtonLabel": "გაუქმება",
+  "@cancelButtonLabel": {"x-xylem-flutter": "material"},
+  "dialogLabel": "დიალოგი",
+  "@dialogLabel": {"x-xylem-flutter": "material"},
+  "alertDialogLabel": "გაფრთხილება",
+  "@alertDialogLabel": {"x-xylem-flutter": "material"}
 }

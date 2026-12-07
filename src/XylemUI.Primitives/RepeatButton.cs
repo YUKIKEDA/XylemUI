@@ -76,6 +76,10 @@ public static partial class Primitive
 
             // An access text in the content clicks the button, which runs it once (design §13.1, "Access keys").
             RegisterHost(_tree, _node, ButtonHost.Instance);
+
+            // Enter runs it, not a dialog's default button (design §13.1, "The dialog and flyout group", "Keys", A1).
+            RegisterEnterButton(_tree, _node);
+
             Scope.OnCleanup(() =>
             {
                 _held = false;
