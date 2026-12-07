@@ -159,6 +159,7 @@ public static partial class Primitive
         private readonly List<TKey> _gone = [];
         private readonly char[] _typed = new char[64];
         private readonly SelectionMode _mode = selection.Mode;
+        private Func<TKey, bool>? _exists;
         private UiTree _tree = null!;
         private NodeHandle _box;
         private IReadOnlyList<T> _items = [];
@@ -273,7 +274,7 @@ public static partial class Primitive
             }
 
             selection.ItemCount = list.Count;
-            selection.Prune(Exists, _gone);
+            selection.Prune(_exists ??= Exists, _gone);
             if (_hasCurrent && !_indexOf.ContainsKey(_current))
             {
                 (_current, _hasCurrent) = (default!, false);
@@ -416,10 +417,11 @@ public static partial class Primitive
             }
 
             // A touch and a pen select at the up, so that a drag to scroll selects nothing.
+            // The range of Shift starts at the row focused before the press when there is no anchor: the press moves the focus after.
             if (e.PointerType is not (PointerType.Touch or PointerType.Pen) && e.ClickCount < 2)
             {
-                SetCurrent(row.Key);
                 Press(row, e.Modifiers, defer: true);
+                SetCurrent(row.Key);
             }
         }
 
@@ -432,9 +434,15 @@ public static partial class Primitive
                 return;
             }
 
-            // A key's click and assistive technology's: a list that selects selects the row, and one of None invokes it.
+            // Assistive technology's click on the row itself: a list that selects selects the row, and one of None invokes it. A key's
+            // click on a node inside the row (a button's Enter) is that node's.
             if (e.ClickCount == 0)
             {
+                if (e.TargetNode != row.Node)
+                {
+                    return;
+                }
+
                 if (_mode == SelectionMode.None)
                 {
                     Invoke(row.Key);
@@ -461,8 +469,8 @@ public static partial class Primitive
 
             if (e.PointerType is PointerType.Touch or PointerType.Pen)
             {
-                SetCurrent(row.Key);
                 Press(row, e.Modifiers, defer: false);
+                SetCurrent(row.Key);
             }
             else if (pending == row && e.Modifiers == KeyModifiers.None)
             {

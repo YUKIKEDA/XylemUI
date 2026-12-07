@@ -132,10 +132,10 @@ public sealed class ListBoxTests
     /// - A single list whose items i1, i2, and i99 cannot be chosen, its first row focused.
     ///
     /// Steps:
-    /// - Read whether the row of i1 is disabled. Down, Up, Up, End; read after each.
+    /// - Read whether the row of i1 is disabled. Down, Up, Up, End, PageDown, Home, PageUp; read after each.
     ///
     /// Expected:
-    /// - Disabled. i3 [i3]; i0 [i0]; i0 [i0]; i98 [i98].
+    /// - Disabled. i3 [i3]; i0 [i0]; i0 [i0]; i98 [i98]; i98 [i98] (i99 cannot be chosen); i0 [i0]; i0 [i0].
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -152,11 +152,14 @@ public sealed class ListBoxTests
             (Key.Down, KeyModifiers.None),
             (Key.Up, KeyModifiers.None),
             (Key.Up, KeyModifiers.None),
-            (Key.End, KeyModifiers.None)
+            (Key.End, KeyModifiers.None),
+            (Key.PageDown, KeyModifiers.None),
+            (Key.Home, KeyModifiers.None),
+            (Key.PageUp, KeyModifiers.None)
         );
 
         Assert.True(disabled);
-        Assert.Equal(["i3 [i3]", "i0 [i0]", "i0 [i0]", "i98 [i98]"], seen);
+        Assert.Equal(["i3 [i3]", "i0 [i0]", "i0 [i0]", "i98 [i98]", "i98 [i98]", "i0 [i0]", "i0 [i0]"], seen);
     }
 
     /// <summary>
@@ -236,28 +239,31 @@ public sealed class ListBoxTests
     }
 
     /// <summary>
-    /// A touch selects at its up, not at its down.
+    /// A touch and a pen select at their up, not at their down.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A single list.
     ///
     /// Steps:
-    /// - Touch down on i3; read; touch up; read.
+    /// - Down of the pointer on i3; read; up; read.
     ///
     /// Expected:
     /// - []; [i3].
     /// </remarks>
+    /// <param name="type">The pointer.</param>
     /// <returns>A task that completes when the test ends.</returns>
-    [UiFact]
-    public async Task Touch_SelectsAtTheUp()
+    [UiTheory]
+    [InlineData(PointerType.Touch)]
+    [InlineData(PointerType.Pen)]
+    public async Task TouchAndPen_SelectAtTheUp(PointerType type)
     {
         await using Scene scene = await Scene.StartAsync(SelectionMode.Single);
         (int x, int y) = scene.App.CenterOf(scene.Row("i3"));
 
-        scene.Touch(PointerInputKind.Down, x, y);
+        scene.Touch(PointerInputKind.Down, x, y, type);
         string down = scene.SelectionText();
-        scene.Touch(PointerInputKind.Up, x, y);
+        scene.Touch(PointerInputKind.Up, x, y, type);
 
         Assert.Equal("[]", down);
         Assert.Equal("[i3]", scene.SelectionText());
@@ -551,6 +557,191 @@ public sealed class ListBoxTests
     }
 
     /// <summary>
+    /// Each row of the table of the keys (design §13.1, "Keys") by the mode: what the key does to the focus and to the selection,
+    /// from the row i5 focused with a selection given before, whose last key is the anchor.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A list of the mode with i5 focused, the keys of the preset toggled in their order.
+    ///
+    /// Steps:
+    /// - Press the key with its modifiers; read the focused row and the selection.
+    ///
+    /// Expected:
+    /// - The state of the row of data; "[all]" when every item is selected.
+    /// </remarks>
+    /// <param name="mode">The mode.</param>
+    /// <param name="preset">The keys toggled before, separated by spaces.</param>
+    /// <param name="key">The key.</param>
+    /// <param name="modifiers">The modifiers.</param>
+    /// <param name="expected">The focused row and the selection after it.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(SelectionMode.Single, "", Key.Down, KeyModifiers.None, "i6 [i6]")]
+    [InlineData(SelectionMode.Single, "i5", Key.Down, KeyModifiers.Control, "i6 [i5]")]
+    [InlineData(SelectionMode.Single, "i5", Key.Down, KeyModifiers.Shift, "i5 [i5]")]
+    [InlineData(SelectionMode.Single, "i5", Key.Home, KeyModifiers.Shift, "i5 [i5]")]
+    [InlineData(SelectionMode.Single, "", Key.Space, KeyModifiers.None, "i5 [i5]")]
+    [InlineData(SelectionMode.Single, "i5", Key.Space, KeyModifiers.Control, "i5 []")]
+    [InlineData(SelectionMode.Single, "", Key.Space, KeyModifiers.Shift, "i5 []")]
+    [InlineData(SelectionMode.Single, "i5", Key.A, KeyModifiers.Control, "i5 [i5]")]
+    [InlineData(SelectionMode.Single, "", Key.Home, KeyModifiers.None, "i0 [i0]")]
+    [InlineData(SelectionMode.Single, "", Key.End, KeyModifiers.None, "i99 [i99]")]
+    [InlineData(SelectionMode.Single, "", Key.PageUp, KeyModifiers.None, "i0 [i0]")]
+    [InlineData(SelectionMode.Single, "", Key.PageDown, KeyModifiers.None, "i15 [i15]")]
+    [InlineData(SelectionMode.Multiple, "i5", Key.Down, KeyModifiers.None, "i6 [i5]")]
+    [InlineData(SelectionMode.Multiple, "i5", Key.Down, KeyModifiers.Control, "i6 [i5]")]
+    [InlineData(SelectionMode.Multiple, "i2", Key.Down, KeyModifiers.Shift, "i6 [i2 i3 i4 i5 i6]")]
+    [InlineData(SelectionMode.Multiple, "i9 i7", Key.Down, KeyModifiers.Control | KeyModifiers.Shift, "i6 [i6 i7 i9]")]
+    [InlineData(SelectionMode.Multiple, "i3", Key.Home, KeyModifiers.Shift, "i0 [i0 i1 i2 i3]")]
+    [InlineData(SelectionMode.Multiple, "i9 i3", Key.Home, KeyModifiers.Control | KeyModifiers.Shift, "i0 [i0 i1 i2 i3 i9]")]
+    [InlineData(SelectionMode.Multiple, "i97", Key.End, KeyModifiers.Shift, "i99 [i97 i98 i99]")]
+    [InlineData(SelectionMode.Multiple, "i3", Key.PageUp, KeyModifiers.Shift, "i0 [i0 i1 i2 i3]")]
+    [InlineData(SelectionMode.Multiple, "i5", Key.Space, KeyModifiers.None, "i5 []")]
+    [InlineData(SelectionMode.Multiple, "i5", Key.Space, KeyModifiers.Control, "i5 []")]
+    [InlineData(SelectionMode.Multiple, "i8 i3", Key.Space, KeyModifiers.Shift, "i5 [i3 i4 i5 i8]")]
+    [InlineData(SelectionMode.Multiple, "i5", Key.A, KeyModifiers.Control, "i5 [all]")]
+    [InlineData(SelectionMode.Extended, "i3 i5", Key.Down, KeyModifiers.None, "i6 [i6]")]
+    [InlineData(SelectionMode.Extended, "i5", Key.Down, KeyModifiers.Control, "i6 [i5]")]
+    [InlineData(SelectionMode.Extended, "i9 i3", Key.Down, KeyModifiers.Shift, "i6 [i3 i4 i5 i6]")]
+    [InlineData(SelectionMode.Extended, "i9 i3", Key.Down, KeyModifiers.Control | KeyModifiers.Shift, "i6 [i3 i4 i5 i6 i9]")]
+    [InlineData(SelectionMode.Extended, "i9 i3", Key.Home, KeyModifiers.Shift, "i0 [i0 i1 i2 i3]")]
+    [InlineData(SelectionMode.Extended, "i9 i3", Key.Home, KeyModifiers.Control | KeyModifiers.Shift, "i0 [i0 i1 i2 i3 i9]")]
+    [InlineData(SelectionMode.Extended, "i0 i97", Key.End, KeyModifiers.Control | KeyModifiers.Shift, "i99 [i0 i97 i98 i99]")]
+    [InlineData(SelectionMode.Extended, "i97", Key.End, KeyModifiers.Shift, "i99 [i97 i98 i99]")]
+    [InlineData(SelectionMode.Extended, "i3", Key.PageUp, KeyModifiers.Shift, "i0 [i0 i1 i2 i3]")]
+    [InlineData(SelectionMode.Extended, "i5", Key.PageDown, KeyModifiers.Shift, "i15 [i5 i6 i7 i8 i9 i10 i11 i12 i13 i14 i15]")]
+    [InlineData(SelectionMode.Extended, "", Key.Home, KeyModifiers.None, "i0 [i0]")]
+    [InlineData(SelectionMode.Extended, "", Key.End, KeyModifiers.None, "i99 [i99]")]
+    [InlineData(SelectionMode.Extended, "", Key.PageUp, KeyModifiers.None, "i0 [i0]")]
+    [InlineData(SelectionMode.Extended, "", Key.PageDown, KeyModifiers.None, "i15 [i15]")]
+    [InlineData(SelectionMode.Extended, "i3 i5", Key.Space, KeyModifiers.None, "i5 [i5]")]
+    [InlineData(SelectionMode.Extended, "i1 i5", Key.Space, KeyModifiers.Control, "i5 [i1]")]
+    [InlineData(SelectionMode.Extended, "i9 i3", Key.Space, KeyModifiers.Shift, "i5 [i3 i4 i5]")]
+    [InlineData(SelectionMode.Extended, "i5", Key.A, KeyModifiers.Control, "i5 [all]")]
+    [InlineData(SelectionMode.None, "", Key.Down, KeyModifiers.None, "i6 []")]
+    [InlineData(SelectionMode.None, "", Key.Down, KeyModifiers.Shift, "i5 []")]
+    [InlineData(SelectionMode.None, "", Key.A, KeyModifiers.Control, "i5 []")]
+    [InlineData(SelectionMode.None, "", Key.End, KeyModifiers.None, "i99 []")]
+    public async Task KeyTable_EachRow(SelectionMode mode, string preset, Key key, KeyModifiers modifiers, string expected)
+    {
+        await using Scene scene = await Scene.StartAsync(mode, focus: "i5");
+        scene.Preset(preset);
+
+        string[] seen = scene.Keys((key, modifiers));
+
+        Assert.Equal([expected], seen);
+    }
+
+    /// <summary>
+    /// Each press by the mode, the button, and the modifiers (design §13.1, "The selection model"): a single list selects the row
+    /// pressed and with Control takes it out; a multiple list toggles it and with Shift adds the range from the anchor; an extended
+    /// list with Control and Shift adds the range; a right press on a row that is not selected selects it alone and on a selected one
+    /// keeps the selection; a list of None selects nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A list of the mode, the keys of the preset toggled in their order (the last is the anchor).
+    ///
+    /// Steps:
+    /// - Press the row with the button and the modifiers and release it; read the selection.
+    ///
+    /// Expected:
+    /// - The selection of the row of data.
+    /// </remarks>
+    /// <param name="mode">The mode.</param>
+    /// <param name="preset">The keys toggled before, separated by spaces.</param>
+    /// <param name="row">The row pressed.</param>
+    /// <param name="button">The button.</param>
+    /// <param name="modifiers">The modifiers.</param>
+    /// <param name="expected">The selection after it.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(SelectionMode.Single, "i2", "i3", PointerButton.Left, KeyModifiers.None, "[i3]")]
+    [InlineData(SelectionMode.Single, "i3", "i3", PointerButton.Left, KeyModifiers.Control, "[]")]
+    [InlineData(SelectionMode.Single, "i2", "i3", PointerButton.Right, KeyModifiers.None, "[i3]")]
+    [InlineData(SelectionMode.Multiple, "i2", "i4", PointerButton.Left, KeyModifiers.None, "[i2 i4]")]
+    [InlineData(SelectionMode.Multiple, "i2", "i2", PointerButton.Left, KeyModifiers.None, "[]")]
+    [InlineData(SelectionMode.Multiple, "i8 i2", "i4", PointerButton.Left, KeyModifiers.Shift, "[i2 i3 i4 i8]")]
+    [InlineData(SelectionMode.Multiple, "i2", "i4", PointerButton.Right, KeyModifiers.None, "[i4]")]
+    [InlineData(SelectionMode.Multiple, "i2 i4", "i4", PointerButton.Right, KeyModifiers.None, "[i2 i4]")]
+    [InlineData(SelectionMode.Extended, "i0 i2", "i4", PointerButton.Left, KeyModifiers.Control | KeyModifiers.Shift, "[i0 i2 i3 i4]")]
+    [InlineData(SelectionMode.None, "", "i4", PointerButton.Left, KeyModifiers.None, "[]")]
+    [InlineData(SelectionMode.None, "", "i4", PointerButton.Right, KeyModifiers.None, "[]")]
+    public async Task PressTable_EachRow(SelectionMode mode, string preset, string row, PointerButton button, KeyModifiers modifiers, string expected)
+    {
+        await using Scene scene = await Scene.StartAsync(mode, focusFirst: false);
+        scene.Preset(preset);
+
+        scene.App.Pointer.Click(scene.Row(row), button, modifiers);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(expected, scene.SelectionText());
+    }
+
+    /// <summary>
+    /// The anchor is a key: after the items move, a range with Shift starts at the anchor's item where it now is.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An extended list with i3 toggled (the anchor).
+    ///
+    /// Steps:
+    /// - Write the items with i3 moved after i7 (to the index 7); Shift and a press on i8 (the index 8); read.
+    ///
+    /// Expected:
+    /// - [i3 i8].
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Anchor_FollowsItsItem_AfterTheItemsMove()
+    {
+        await using Scene scene = await Scene.StartAsync(SelectionMode.Extended, focusFirst: false);
+        scene.Preset("i3");
+        List<string> moved = [.. scene.Items.Get().Where(s => s != "i3")];
+        moved.Insert(7, "i3");
+
+        scene.Items.Set(moved);
+        _ = scene.App.PumpAndSettle();
+        scene.App.Pointer.Click(scene.Row("i8"), KeyModifiers.Shift);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal("[i3 i8]", scene.SelectionText());
+    }
+
+    /// <summary>
+    /// After all is selected, a key left out that goes from the items leaves the selection, and the count tells it; an item added
+    /// after it is selected.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A multiple list with all selected but i3; a computed of the selection's count.
+    ///
+    /// Steps:
+    /// - Read the count; write the items without i3 and with a new item i100; read the count and whether i100 is selected.
+    ///
+    /// Expected:
+    /// - 99; 100, selected.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SelectAll_KeyLeftOutThatGoes_LeavesTheSelection()
+    {
+        await using Scene scene = await Scene.StartAsync(SelectionMode.Multiple, focusFirst: false);
+        scene.Selection.SelectAll();
+        scene.Selection.Deselect("i3");
+        using Computed<int> count = Computed.Create(() => scene.Selection.Count);
+        int before = count.Get();
+
+        scene.Items.Set([.. scene.Items.Get().Where(s => s != "i3"), "i100"]);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(99, before);
+        Assert.Equal(100, count.Get());
+        Assert.True(scene.Selection.IsSelected("i100"));
+    }
+
+    /// <summary>
     /// Moving with the arrows among the rows made, and typing, allocate nothing in the steady state (design §13.1, "What the
     /// implementation PRs measure" 1 and 2).
     /// </summary>
@@ -640,7 +831,8 @@ public sealed class ListBoxTests
             ListBoxOptions<string, string>? options = null,
             bool focusFirst = true,
             string? select = null,
-            string[]? items = null
+            string[]? items = null,
+            string? focus = null
         )
         {
             var list = Signal.Create<IReadOnlyList<string>>(items ?? [.. Enumerable.Range(0, 100).Select(i => $"i{i}")]);
@@ -660,7 +852,7 @@ public sealed class ListBoxTests
             _ = scene.App.PumpAndSettle();
             if (focusFirst)
             {
-                _ = scene.App.Focus(scene.Row(list.Get()[0]));
+                _ = scene.App.Focus(scene.Row(focus ?? list.Get()[0]));
                 _ = scene.App.PumpAndSettle();
             }
 
@@ -681,9 +873,24 @@ public sealed class ListBoxTests
             return seen;
         }
 
+        // Toggles the keys in their order: the last is the anchor.
+        public void Preset(string keys)
+        {
+            foreach (string key in keys.Split(' ', StringSplitOptions.RemoveEmptyEntries))
+            {
+                Selection.Toggle(key);
+            }
+
+            _ = App.PumpAndSettle();
+        }
+
         public string State() => $"{FocusedText()} {SelectionText()}";
 
-        public string SelectionText() => "[" + string.Join(' ', Selection.SelectedKeys(Items.Get(), s => s)) + "]";
+        // "[all]" when every item is selected.
+        public string SelectionText() =>
+            Selection.Count > 0 && Selection.Count == Items.Get().Count
+                ? "[all]"
+                : "[" + string.Join(' ', Selection.SelectedKeys(Items.Get(), s => s)) + "]";
 
         public string FocusedText()
         {
@@ -696,7 +903,7 @@ public sealed class ListBoxTests
 
         public Element Row(string item) => _rows[item];
 
-        public void Touch(PointerInputKind kind, int x, int y)
+        public void Touch(PointerInputKind kind, int x, int y, PointerType type = PointerType.Touch)
         {
             App.Input.Handle(
                 new PointerInput(
@@ -708,7 +915,7 @@ public sealed class ListBoxTests
                     KeyModifiers.None,
                     1,
                     TimeSpan.Zero,
-                    PointerType.Touch
+                    type
                 )
             );
             _ = App.PumpAndSettle();

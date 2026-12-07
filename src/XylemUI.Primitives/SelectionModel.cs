@@ -338,7 +338,6 @@ public sealed class SelectionModel<TKey>
             _anchor = default!;
         }
 
-        // Keys left out of all that are gone change nothing anyone reads, as Count counts the items: they go without a change.
         if (gone.Count == 0)
         {
             return;
@@ -349,11 +348,9 @@ public sealed class SelectionModel<TKey>
             _ = _keys.Remove(k);
         }
 
+        // A key left out of all that goes changes Count too, also when the number of the items stays.
         gone.Clear();
-        if (!_all)
-        {
-            Changed();
-        }
+        Changed();
     }
 
     private IEnumerable<TKey> Enumerate<T>(IReadOnlyList<T> items, Func<T, TKey> key)

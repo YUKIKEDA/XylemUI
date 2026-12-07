@@ -82,6 +82,43 @@ public sealed partial class VirtualListTests
     }
 
     /// <summary>
+    /// The row's root takes the focus first even when Tab passes it, as a list box's row does (design §13.1, "Focus and Tab"); a
+    /// row whose root does not take the focus gives it to its first node in the Tab order.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A list of 100 rows 20 high whose root takes the focus but is no Tab stop, each with a child that is a Tab stop; a second
+    ///   list whose root does not take the focus, with the same child.
+    ///
+    /// Steps:
+    /// - Call FocusIndex(5) on each; read its result and the node with the focus.
+    ///
+    /// Expected:
+    /// - True, row5; true, child5.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task FocusIndex_FocusesTheRowsRoot_EvenWhenItIsNoTabStop()
+    {
+        Signal<IReadOnlyList<int>> items = Items(0, 100);
+        var state = new VirtualListState();
+        var other = new VirtualListState();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Column(Nested(items, state, root: true), Nested(items, other, root: false)));
+        _ = app.PumpAndSettle();
+
+        bool focused = state.FocusIndex(5);
+        string? root = app.Tree.TestIdOf(app.Tree.Focus.Focused);
+        bool otherFocused = other.FocusIndex(5);
+        string? child = app.Tree.TestIdOf(app.Tree.Focus.Focused);
+        _ = app.PumpAndSettle();
+
+        Assert.True(focused);
+        Assert.Equal("row5", root);
+        Assert.True(otherFocused);
+        Assert.Equal("child5", child);
+    }
+
+    /// <summary>
     /// The state's openings check their arguments, and a state that no list uses refuses them.
     /// </summary>
     /// <remarks>
@@ -890,4 +927,21 @@ public sealed partial class VirtualListTests
                 new Vector2(0, delta)
             )
         );
+
+    // A list whose rows hold a child that is a Tab stop; the row's root takes the focus without being a Tab stop when root is true.
+    private static Element Nested(Signal<IReadOnlyList<int>> items, VirtualListState state, bool root) =>
+        Box()
+            .Width(200)
+            .Height(100)
+            .Overflow(Overflow.Visible, Overflow.Scroll)
+            .VirtualFor(
+                items,
+                static i => i,
+                item =>
+                {
+                    Element row = Column(Box().Height(10).Focusable().TestId($"child{item.Get()}")).Height(20).TestId($"row{item.Get()}");
+                    return root ? row.Focusable().TabStop(false) : row;
+                },
+                state
+            );
 }
