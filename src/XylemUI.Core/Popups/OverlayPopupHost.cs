@@ -395,7 +395,7 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
     /// <param name="hit">The node under the press: a popup it closes whose anchor holds it is marked
     /// <see cref="PopupBlock.ClosedByAnchorPress"/>.</param>
     /// <returns>Whether the press stops here: it was on a modal backdrop, or a popup it closed consumes outside presses.</returns>
-    public bool PressOutside(PopupHandle? pressed, bool onBackdrop, NodeHandle hit = default)
+    public bool PressOutside(PopupHandle? pressed, bool onBackdrop, NodeHandle hit)
     {
         if (onBackdrop && pressed is not null)
         {

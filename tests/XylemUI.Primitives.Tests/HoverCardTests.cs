@@ -115,8 +115,10 @@ public sealed class HoverCardTests
         _ = app.Keyboard.Press(Key.Escape);
         _ = app.PumpAndSettle();
         seen.Add(app.Popups.Count);
+        app.Pump(1_000 * Ms);
+        seen.Add(app.Popups.Count);
 
-        Assert.Equal([0, 1, 1, 0], seen);
+        Assert.Equal([0, 1, 1, 0, 0], seen);
         Assert.True(inCard);
         Assert.Equal(anchor.Node, app.Tree.Focus.Focused);
     }
@@ -242,6 +244,128 @@ public sealed class HoverCardTests
 
         Assert.Equal(1, opened);
         Assert.Empty(app.Popups);
+    }
+
+    /// <summary>
+    /// The keyboard's focus on the anchor keeps the card when the pointer leaves both, and the pointer over the card keeps it when
+    /// the focus is elsewhere; Esc closes it, and it stays closed with the pointer still over the anchor.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A focusable box first, then a focusable anchor with a card of a box of 80 × 40, with the default delays.
+    ///
+    /// Steps:
+    /// - Focus the first box; Tab to the anchor; pump 400 ms; move the pointer away; pump 1,000 ms; read. Click the first box (the
+    ///   focus leaves the anchor, and the press outside closes the card); move onto the anchor; pump 400 ms; move onto the card;
+    ///   pump 1,000 ms; read. Move onto the anchor; Esc; pump
+    ///   1,000 ms; read; settle; read.
+    ///
+    /// Expected:
+    /// - Open, open, closed, closed.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task HoverCard_FocusOrPointerKeepsIt_AndEscClosesItForTheHover()
+    {
+        Element first = default;
+        Element anchor = default;
+        Element card = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(
+                first = Box().Width(100).Height(30).Focusable(),
+                anchor = Box().Width(100).Height(30).Focusable().HoverCard(() => card = Box().Width(80).Height(40))
+            )
+        );
+        _ = app.PumpAndSettle();
+        var seen = new List<int>();
+
+        _ = app.Focus(first);
+        _ = app.Keyboard.Press(Key.Tab);
+        app.Pump(400 * Ms);
+        app.Pointer.Move(700, 500);
+        app.Pump(1_000 * Ms);
+        seen.Add(app.Popups.Count);
+        app.Pointer.Click(first);
+        (int X, int Y) over = app.CenterOf(anchor);
+        app.Pointer.Move(over.X, over.Y);
+        app.Pump(400 * Ms);
+        (int X, int Y) center = app.CenterOf(card);
+        app.Pointer.Move(center.X, center.Y);
+        app.Pump(1_000 * Ms);
+        seen.Add(app.Popups.Count);
+        app.Pointer.Move(over.X, over.Y);
+        _ = app.Keyboard.Press(Key.Escape);
+        app.Pump(1_000 * Ms);
+        seen.Add(app.Popups.Count);
+        _ = app.PumpAndSettle();
+        seen.Add(app.Popups.Count);
+
+        Assert.Equal([1, 1, 0, 0], seen);
+    }
+
+    /// <summary>
+    /// A press on the anchor while the card waits to open stops the wait.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An anchor with a card with the default delays.
+    ///
+    /// Steps:
+    /// - Move onto the anchor; pump 200 ms; press and release there; pump 1,000 ms; read.
+    ///
+    /// Expected:
+    /// - No card.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task HoverCard_PressWhileWaiting_StopsTheOpen()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Box().Width(100).Height(30).HoverCard(() => Box().Width(80).Height(40)));
+        _ = app.PumpAndSettle();
+
+        app.Pointer.Move(50, 15);
+        app.Pump(200 * Ms);
+        app.Pointer.Down();
+        app.Pointer.Up();
+        app.Pump(1_000 * Ms);
+
+        Assert.Empty(app.Popups);
+    }
+
+    /// <summary>
+    /// F6 moves the focus from the anchor into an open card, which takes no focus when it opens.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A focusable anchor with a card of a focusable box, with no open delay.
+    ///
+    /// Steps:
+    /// - Focus the anchor; move onto it; settle; read the focus. F6; settle; read the focus.
+    ///
+    /// Expected:
+    /// - The anchor, then the card's box.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task HoverCard_F6_EntersIt()
+    {
+        var at = new HoverCardOptions { OpenDelay = TimeSpan.Zero };
+        Element anchor = default;
+        Element inside = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            anchor = Box().Width(100).Height(30).Focusable().HoverCard(() => inside = Box().Width(80).Height(40).Focusable(), at)
+        );
+        _ = app.PumpAndSettle();
+
+        _ = app.Focus(anchor);
+        app.Pointer.Move(50, 15);
+        _ = app.PumpAndSettle();
+        NodeHandle before = app.Tree.Focus.Focused;
+        _ = app.Keyboard.Press(Key.F6);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(anchor.Node, before);
+        Assert.Equal(inside.Node, app.Tree.Focus.Focused);
     }
 
     /// <summary>

@@ -71,11 +71,13 @@ public static partial class Primitive
 
     /// <summary>
     /// Shows a card for the node (design §13.1, "The dialog and flyout group", "Hover card"): <see cref="HoverCardOptions.OpenDelay"/>
-    /// after the pointer came over the node, or after the keyboard moved the focus to it. The card closes
+    /// after the pointer came over the node, or after the keyboard moved the focus to it; a press on the node stops that wait, and the
+    /// focus a press moves to it does not start one. The card closes
     /// <see cref="HoverCardOptions.CloseDelay"/> after the pointer and the focus left both the node and the card; coming back to
     /// either before then keeps it. It takes no focus when it opens (a popup of <see cref="PopupShowMode.Transient"/>, design §7.3):
     /// Tab and F6 reach its content, and the focus that enters it comes back to where it was when it closes. Esc, a press outside it
-    /// (which goes on to the node under it), the window's deactivation, and a scroll close it. One card shows in a window at a time:
+    /// (which goes on to the node under it), the window's deactivation, and a scroll close it; the focus that comes back to the node
+    /// then does not open it again until the focus leaves the node or the pointer comes onto it. One card shows in a window at a time:
     /// another node's card closes it. Assistive technology reads a group. The content is made each time it opens, and is its look.
     /// </summary>
     /// <param name="anchor">The node the card is for.</param>
@@ -92,6 +94,7 @@ public static partial class Primitive
         return anchor
             .OnPassive(PointerEventKind.Enter, EventPhase.Bubble, card.AnchorEnter)
             .OnPassive(PointerEventKind.Leave, EventPhase.Bubble, card.AnchorLeave)
+            .OnPassive(PointerEventKind.Down, EventPhase.Bubble, card.AnchorDown)
             .On(FocusEventKind.FocusIn, EventPhase.Bubble, card.AnchorFocusIn)
             .On(FocusEventKind.FocusOut, EventPhase.Bubble, card.AnchorFocusOut);
     }
@@ -119,6 +122,10 @@ public static partial class Primitive
         private bool _overCard;
         private bool _focusOnAnchor;
         private bool _focusInCard;
+
+        // The card closed while the focus was on the anchor or in it: the focus that comes back to the anchor when it closes does
+        // not open it again. The focus leaving the anchor, or the pointer coming onto it, ends this.
+        private bool _closedNearFocus;
 
         public HoverCardState(UiTree tree, NodeHandle anchor, Func<Element> content, HoverCardOptions options)
         {
@@ -178,8 +185,12 @@ public static partial class Primitive
             }
 
             _overAnchor = true;
+            _closedNearFocus = false;
             Approached();
         }
+
+        // A press on the anchor stops a wait to open, as a tooltip's does; the pointer coming onto it again starts one.
+        public void AnchorDown(in PointerEvent e) => Stop(Waiting.Open);
 
         public void AnchorLeave(in PointerEvent e)
         {
@@ -201,12 +212,16 @@ public static partial class Primitive
             }
 
             _focusOnAnchor = true;
-            Approached();
+            if (!_closedNearFocus)
+            {
+                Approached();
+            }
         }
 
         public void AnchorFocusOut(in FocusEvent e)
         {
             _focusOnAnchor = false;
+            _closedNearFocus = false;
             LeftBoth();
         }
 
@@ -302,6 +317,7 @@ public static partial class Primitive
         private void Closed()
         {
             Stop(_waiting);
+            _closedNearFocus = _focusOnAnchor || _focusInCard;
             _overCard = false;
             _focusInCard = false;
             if (_window.Shown == this)

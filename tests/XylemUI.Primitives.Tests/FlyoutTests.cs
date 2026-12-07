@@ -467,7 +467,6 @@ public sealed class FlyoutTests
         }
     }
 
-    // The opener whose press opens the popup, the box behind that counts presses, and the popup the test puts on the opener.
     /// <summary>
     /// A transient flyout leaves the focus where it is; a press outside it closes it and goes on to the node under it, and Esc
     /// closes it; each writes false to the signal (design §13.1, "Flyout", "Closing").
@@ -614,6 +613,7 @@ public sealed class FlyoutTests
         Assert.Equal([(0, false), (0, false)], seen);
     }
 
+    // The opener whose press opens the popup, the box behind that counts presses, and the popup the test puts on the opener.
     private sealed class Scene : IAsyncDisposable
     {
         private Scene(HeadlessApp app, Element opener, CountingBox behind, Func<int> opens)
