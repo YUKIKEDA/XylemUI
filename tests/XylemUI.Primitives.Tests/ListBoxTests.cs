@@ -984,7 +984,9 @@ public sealed class ListBoxTests
         private Element MakeRow(ListRowLook<string> look)
         {
             string name = look.Item.Get();
-            Element row = Box(Elements.Text(name)).Width(200).Height(20);
+
+            // No text: a text needs HarfBuzz, which the headless tests on Linux and macOS do not load.
+            Element row = Box().Width(200).Height(20);
             _rows[name] = row;
             _names[row.Node] = name;
             return row;
