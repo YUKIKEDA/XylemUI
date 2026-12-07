@@ -1587,6 +1587,24 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
+    /// Sets what the selected state lays over a node's checked look, under its hovered look, or <see langword="null"/> for nothing;
+    /// equal to the one there, nothing changes. Another marks the node to be drawn again, with no layout.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="style">The selected look, or <see langword="null"/>.</param>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    public void SetSelectedStyle(NodeHandle node, PaintStyle? style)
+    {
+        CheckStyle(style, nameof(style));
+        RareStyles states = RareStatesOf(node);
+        if (states.Selected != style)
+        {
+            states.Selected = style;
+            Invalidation.Invalidate(this, node, ChangeKind.Color);
+        }
+    }
+
+    /// <summary>
     /// Sets what the open state lays over a node's pressed look, or <see langword="null"/> for nothing; equal to the one there,
     /// nothing changes. Another marks the node to be drawn again, with no layout.
     /// </summary>

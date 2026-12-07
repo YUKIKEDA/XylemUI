@@ -896,6 +896,12 @@ internal sealed partial class WindowFrames
                 Over(isChecked, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
             }
 
+            // Selected over checked and under hovered, so that a selected row still shows the pointer over it (design §2.13).
+            if ((state & PseudoState.Selected) != 0 && styles.Rare?.Selected is { } isSelected)
+            {
+                Over(isSelected, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
+            }
+
             if ((state & PseudoState.Hovered) != 0 && styles.Hovered is { } hovered)
             {
                 Over(hovered, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
@@ -1072,6 +1078,7 @@ internal sealed partial class WindowFrames
         PseudoStyles styles = node.Visual!.States!;
         InnerRing? ring = null;
         Ring(state, PseudoState.Checked, styles.Rare?.Checked, ref ring);
+        Ring(state, PseudoState.Selected, styles.Rare?.Selected, ref ring);
         Ring(state, PseudoState.Hovered, styles.Hovered, ref ring);
         Ring(state, PseudoState.Pressed, styles.Pressed, ref ring);
         Ring(state, PseudoState.Open, styles.Rare?.Open, ref ring);
