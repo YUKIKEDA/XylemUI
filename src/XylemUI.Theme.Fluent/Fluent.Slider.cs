@@ -286,7 +286,8 @@ public static partial class Fluent
 
         // The value tip, Fluent's tooltip (useTooltipStyles.styles.ts): Caption1 on colorNeutralBackground1 with
         // colorNeutralForeground1, a border of 1 in colorTransparentStroke, the padding 4, 11, 6, and 11, the corners
-        // borderRadiusMedium, and the shadow of shadow8's key.
+        // borderRadiusMedium, and shadow8's two shadows (lines 33 to 36). A node holds one shadow, so the tip is wrapped in a box of
+        // its size that casts the ambient one, under the tip's key one (PR #1143's question 6).
         private Element MakeTip(SliderThumb thumb)
         {
             var text = new TipText(_options, _locale, () =>
@@ -296,21 +297,24 @@ public static partial class Fluent
             );
             Element label = Elements.Text(text.Write);
             Element tip = Elements.Box(label).Padding(11, 4, 11, 6).Border(1, default(Color));
+            Element wrap = Elements.Box(tip);
             _ = Effect.Create(() =>
             {
                 FluentTheme theme = _theme.Get();
                 FluentColors c = theme.Colors;
                 FluentTextStyle caption = theme.Typography.Caption1;
+                float radius = theme.Radii.BorderRadiusMedium;
+                _ = wrap.CornerRadius(radius).Shadow(theme.Shadows.Shadow8.Ambient);
                 _ = tip.Background(c.ColorNeutralBackground1)
                     .Foreground(c.ColorNeutralForeground1)
                     .BorderPaint(c.ColorTransparentStroke)
-                    .CornerRadius(theme.Radii.BorderRadiusMedium)
+                    .CornerRadius(radius)
                     .Shadow(theme.Shadows.Shadow8.Key)
                     .FontWeight(caption.Weight)
                     .FontSize(caption.FontSize)
                     .LineHeight(caption.LineHeight);
             });
-            return tip;
+            return wrap;
         }
 
         private void Draw(DrawingContext context, Rect box) => Paint(context, box);

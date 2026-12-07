@@ -7,9 +7,9 @@ public static partial class Fluent
 {
     /// <summary>
     /// Makes a rating (<see cref="Primitive.Rating(Signal{double?}, Func{IReadOnlySignal{RatingItem}, Element}, RatingOptions?)"/>)
-    /// drawn as Fluent v9's filled rating: each star the glyph of Fluent's icons, of 28 (20, 16, or 12 for the smaller sizes), filled
-    /// in the color up to its share of the value and in a pale tone of it beyond. The value the pointer shows and the placeholder are
-    /// drawn the same way.
+    /// drawn as Fluent v9's rating: each star the glyph of Fluent's icons, of 28 (20, 16, or 12 for the smaller sizes), filled in the
+    /// color up to its share of the value and outlined in it beyond. The value the pointer shows and the placeholder are drawn the
+    /// same way.
     /// </summary>
     /// <param name="value">The value; <see langword="null"/> for none.</param>
     /// <param name="options">The settings; <see langword="null"/> for the defaults.</param>
@@ -66,12 +66,10 @@ public static partial class Fluent
         return root;
     }
 
-    // One star in the filled appearance that design §13.1 ("テーマ", the colors) names (useRatingItemStyles.styles.ts lines 102 to
-    // 115; Fluent gives it to RatingDisplay, and the outline one to a rating that takes input, useRatingItem.tsx line 51; PR #1143's
-    // question 8): the filled glyph in colorNeutralBackground6
-    // (colorBrandBackground2, colorPaletteMarigoldBackground2) under the filled glyph in colorNeutralForeground1
-    // (colorBrandForeground1, colorPaletteMarigoldBorderActive) cut at the star's fill. In forced colors the star not filled is
-    // Canvas with a CanvasText line, the outline glyph over the filled one. Disabled, the fill takes colorNeutralForegroundDisabled.
+    // One star, as Fluent draws a rating that takes input (useRatingItem.tsx line 51 gives it the outline appearance and gives
+    // RatingDisplay the filled one; useRatingItemStyles.styles.ts lines 72 to 101; PR #1143's question 8): the outline glyph in
+    // colorNeutralForeground1 (colorBrandForeground1, colorPaletteMarigoldBorderActive) under the filled glyph in the same color cut
+    // at the star's fill. In high contrast the tokens are the system's colors. Disabled, both take colorNeutralForegroundDisabled.
     // The star is drawn again when its signal or the theme changes, by a swap of its draw function, with no layout.
     private sealed class RatingStar
     {
@@ -114,22 +112,16 @@ public static partial class Fluent
 
         private void Paint(DrawingContext context, Rect box)
         {
-            FluentTheme theme = _theme.Get();
-            FluentColors c = theme.Colors;
-            bool highContrast = theme.Variant == ThemeVariant.HighContrast;
+            FluentColors c = _theme.Get().Colors;
             double fill = Math.Clamp(_item.Get().Fill, 0, 1);
+            Color color =
+                (Primitive.StatesOf(Element) & PartStates.Disabled) != 0 ? c.ColorNeutralForegroundDisabled
+                : _color == RatingColor.Brand ? c.ColorBrandForeground1
+                : _color == RatingColor.Marigold ? c.ColorPaletteMarigoldBorderActive
+                : c.ColorNeutralForeground1;
             if (fill < 1)
             {
-                Color empty =
-                    highContrast ? c.ColorNeutralBackground1
-                    : _color == RatingColor.Brand ? c.ColorBrandBackground2
-                    : _color == RatingColor.Marigold ? c.ColorPaletteMarigoldBackground2
-                    : c.ColorNeutralBackground6;
-                _star.Draw(context, box.X, box.Y, box.Width, box.Height, empty);
-                if (highContrast)
-                {
-                    _line.Draw(context, box.X, box.Y, box.Width, box.Height, c.ColorNeutralForeground1);
-                }
+                _line.Draw(context, box.X, box.Y, box.Width, box.Height, color);
             }
 
             if (fill <= 0)
@@ -137,13 +129,8 @@ public static partial class Fluent
                 return;
             }
 
-            Color full =
-                (Primitive.StatesOf(Element) & PartStates.Disabled) != 0 ? c.ColorNeutralForegroundDisabled
-                : _color == RatingColor.Brand ? c.ColorBrandForeground1
-                : _color == RatingColor.Marigold ? c.ColorPaletteMarigoldBorderActive
-                : c.ColorNeutralForeground1;
             using DrawingScope clip = context.PushClip(box.X, box.Y, (float)(box.Width * fill), box.Height, default);
-            _star.Draw(context, box.X, box.Y, box.Width, box.Height, full);
+            _star.Draw(context, box.X, box.Y, box.Width, box.Height, color);
         }
     }
 }

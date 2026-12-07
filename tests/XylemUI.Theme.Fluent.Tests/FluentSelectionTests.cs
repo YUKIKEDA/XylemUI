@@ -452,6 +452,62 @@ public sealed class FluentSelectionTests
     }
 
     /// <summary>
+    /// The value tip casts Fluent's two shadows of shadow8: a box of the tip's size casts the ambient one, and the tip the key one
+    /// (PR #1143's question 6).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app of 240 x 120, light, with WARP, of a slider 200 long at 50, 60 down the window.
+    ///
+    /// Steps:
+    /// - Press the thumb; pump. Read the tip's box and its child's shadows, corners, and rectangles; compare the frame with the golden.
+    ///
+    /// Expected:
+    /// - The box casts shadow8's ambient shadow and the child its key one, both with the corners borderRadiusMedium and the same
+    ///   rectangle; the frame matches fluent-slider-tip-light.png.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ValueTip_CastsFluentsTwoShadows()
+    {
+        FluentTheme light = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null);
+        Element slider = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Column(Box().Height(60), slider = Fluent.Slider(Signal.Create(50d)).Width(200)).Padding(20, 0),
+            Options(Light) with
+            {
+                Width = 240,
+                Height = 120,
+                Renderer = () => new WarpRenderer(),
+            }
+        );
+        _ = app.PumpAndSettle();
+        Rect track = app.Frames.WindowBox(First(app, slider.Node));
+        app.Pointer.Move((int)(track.X + (track.Width / 2)), (int)(track.Y + (track.Height / 2)));
+        app.Pointer.Down();
+        _ = app.PumpAndSettle();
+        NodeHandle wrap = app.Popups[0].Node;
+        while (app.Tree.Nodes.GetRef(wrap).Visual?.Shadow is null)
+        {
+            wrap = First(app, wrap);
+        }
+
+        NodeHandle tip = First(app, wrap);
+        NodeVisual outer = VisualOf(app, wrap);
+        NodeVisual inner = VisualOf(app, tip);
+        (Rect Outer, Rect Inner) rects = (app.Frames.WindowBox(wrap), app.Frames.WindowBox(tip));
+
+        Assert.Equal((light.Shadows.Shadow8.Ambient, light.Shadows.Shadow8.Key), (outer.Shadow, inner.Shadow));
+        Assert.Equal(new CornerRadii(light.Radii.BorderRadiusMedium), outer.Radii);
+        Assert.Equal(outer.Radii, inner.Radii);
+        Assert.Equal(rects.Outer, rects.Inner);
+        await app.MatchesGoldenAsync("fluent-slider-tip-light.png");
+        app.Pointer.Up();
+        app.Pump(TimeSpan.FromMilliseconds(600));
+        _ = app.PumpAndSettle();
+    }
+
+    /// <summary>
     /// The seven parts match their goldens in light, dark, and high contrast (WARP).
     /// </summary>
     /// <remarks>
