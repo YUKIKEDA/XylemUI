@@ -25,7 +25,8 @@
 //                              --resizes N presents N frames on the synchronous resize path first, as a resize drag does, row R3;
 //                              --resizes-late N presents N of them after frame 300 while a frame waits for its late start)
 //                              (with --tree the window is the Windows host's and the tree its window core's, on a thread in COM's
-//                              single-threaded apartment, row PL1; the report adds host, presents, frames_not_presented,
+//                              single-threaded apartment, row PL1; with --mica the window shows Mica behind a composition swap
+//                              chain, row TB1, and the report's swap_chain says which it got; the report adds host, presents, frames_not_presented,
 //                              main_builds, text_input, accessibility_tree, the series a11y_ms (the accessibility stage, timed
 //                              apart from build_ms and cpu_frame_ms), uia_provider and os_pointer (1 when the window has the
 //                              host's UIA provider, and when the OS's mouse messages reach the core's input), and with --hover
@@ -71,6 +72,9 @@
 //                              CPU time, the bytes allocated, and the cache's counts (row IM1, 3a)
 //   menu                       a 10-item menu over the todo sample: the frame that opens it, and its key and hover frames (row P02d)
 //   menubar                    a 5-item menu bar over the todo sample: the frames that select it, move in it, open a menu, and switch menus (row P02d3)
+//   dialog                     a confirm dialog over 1,000 buttons: the frame that opens it, its steady, Tab, and motion frames, and ConfirmAsync (row B7)
+//   dialog --count <form> [n]  n rounds of the awaited or the declared dialog, for a trace that counts their objects (row B7)
+//   button-make                1,000 headless buttons made in a scope and taken out with it: the microseconds and bytes of each (row B7)
 //   dragdrop                   a drag over the todo sample's rows: the frame of each move that changes the drop target (row DD1)
 //   tooltip                    a tooltip over the todo sample: the frame that shows it, and a move with it shown (row P02d2)
 //   popup-kinds                1,000 buttons with a standard popup and one that takes no focus of 10 nodes: the frames that open and
@@ -128,7 +132,8 @@
 //   startup-child [--idle]     the child of startup and idle
 //   app [--static] [--period ms]  the scene as an app, animated (at most one frame per period) or drawn once, for `external`;
 //                              the space key switches its marker's color (for `input-latency`); --tree draws it from a UI tree with
-//                              WindowFrames, the path of an app (row R3), in a window of the Windows host (row PL1)
+//                              WindowFrames, the path of an app (row R3), in a window of the Windows host (row PL1); --mica
+//                              with --tree shows Mica behind it (row TB1)
 //   actions                    an action made by its name from the generated table, and the cost of dispatching it through
 //                              chains of boxes 1 and 50 deep (row KM1a, ActionCost.cs)
 //   keymap                     a key through the chain of 50 boxes with no row in the keymap, with 200 rows it does not match,
@@ -144,7 +149,9 @@
 //                              --aliased bilevel and --scale S at scale S instead of the window's, row T8)
 //   text-capture out.png app [args]  launch an app, and save its client area from the screen as a PNG (row T4)
 //   external --presentmon <exe> --app <exe> [--name n] [--runs N]   the comparison of frameworks, from outside the process
-//   app-startup <exe> [--at x,y | --at-logical x,y] [--runs N] [--idle]   an app's launch to its marker color on the display, and its close (row V1d)
+//   titlebar [--mica]          a window whose tree draws its title bar, for the owner's checks on real hardware (row TB1);
+//                              --mica shows Mica behind it
+//   app-startup <exe> [--app-args <args>] [--at x,y | --at-logical x,y] [--runs N] [--idle]   an app's launch to its marker color on the display, and its close (row V1d)
 //   input-latency --presentmon <exe> --app <exe> [--app-args a] [--static] [--covered] [--presses N] [--runs N]
 //                              the space key, injected, to the display of the marker it switches (row R3, InputLatency.cs);
 //                              presents_seen (the app's presents PresentMon traced, all runs) and presents_per_second_min (the
@@ -206,7 +213,8 @@ int RunFrames(bool wmSize)
             resizes: resizes,
             resizesLate: resizesLate,
             images: args.Contains("--images"),
-            wmSize: wmSize
+            wmSize: wmSize,
+            mica: args.Contains("--mica")
         );
 
     return tree ? StaThread.Run(Run) : Run();
@@ -214,7 +222,13 @@ int RunFrames(bool wmSize)
 
 int RunApp()
 {
-    int Run() => External.App(isStatic: args.Contains("--static"), period: Option("--period", 0), tree: args.Contains("--tree"));
+    int Run() =>
+        External.App(
+            isStatic: args.Contains("--static"),
+            period: Option("--period", 0),
+            tree: args.Contains("--tree"),
+            mica: args.Contains("--mica")
+        );
 
     return args.Contains("--tree") ? StaThread.Run(Run) : Run();
 }
@@ -247,6 +261,8 @@ return scenario switch
         outsideTargets: Option("--outside-targets", 0)
     ),
     "menu" => MenuCost.Run(),
+    "dialog" => args.Length > 2 && args[1] == "--count" ? DialogCost.Count(args[2], Number(3, 1_000)) : DialogCost.Run(),
+    "button-make" => ButtonMakeCost.Run(),
     "actions" => ActionCost.Run(),
     "keymap" => args.Contains("--first-pieces") ? KeymapCost.FirstPieces() : KeymapCost.Run(countFaults: !args.Contains("--no-faults")),
     "readers" => ReaderCost.Run(),
@@ -292,7 +308,7 @@ return scenario switch
     "rich-text" => RichTextCost.Run(args.Length > 1 ? args[1] : null),
     "inline-objects" => InlineCost.Run(args.Length > 1 ? args[1] : null),
     "shapes" => ShapeGallery.Run(),
-    "titlebar" => StaThread.Run(TitleBarManual.Run),
+    "titlebar" => StaThread.Run(() => TitleBarManual.Run(args.Contains("--mica"))),
     "curves" => CurveGallery.Run(),
     "draw-text" => GlyphResolve.DrawTextCost(cold: args.Contains("--cold")),
     "glyph-resolve-child" => GlyphResolve.Child(

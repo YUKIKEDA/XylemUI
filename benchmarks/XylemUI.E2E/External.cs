@@ -123,7 +123,7 @@ internal static class External
     // The scene as an app, for the external measurements of XylemUI itself: animated, or drawn once with --static. With
     // `period` > 0 it draws one frame every `period` ms at most (waiting on the UI thread before it draws), to compare at another
     // framework's frame rate (M1a: Flutter drew the scene every 46 ms on the measuring machine, whatever the scene).
-    public static int App(bool isStatic, int period, bool tree = false)
+    public static int App(bool isStatic, int period, bool tree = false, bool mica = false)
     {
         UiThread.Initialize();
 
@@ -131,7 +131,7 @@ internal static class External
         // the Windows host through its window core (row PL1, Issue #933), whose WindowFrames tells the loop's scheduler of each
         // present, the first frame's on the synchronous resize path included (design §2.11). The host sets the swap chain as the
         // loop's clock when it makes its renderer; the plain scene sets it here.
-        using var scene = new Scene("XylemUI E2E app", hosted: tree);
+        using var scene = new Scene("XylemUI E2E app", hosted: tree, backdrop: mica ? WindowBackdrop.Mica : WindowBackdrop.Solid);
         if (!tree)
         {
             Win32MessageLoop.SetFrameClock(scene.Renderer.FrameLatencyWaitableObject, scene.Renderer.TryReadLastRefresh, scene.Renderer.RefreshRate);

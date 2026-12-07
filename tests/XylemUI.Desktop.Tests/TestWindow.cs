@@ -113,7 +113,7 @@ internal sealed class TestHost(bool useWarp, Func<IRenderTarget, IRenderTarget>?
     {
         ArgumentNullException.ThrowIfNull(uri);
         UiThread.VerifyAccess();
-        if (!UriLauncher.Accepts(uri))
+        if (!Launcher.Accepts(uri))
         {
             return Task.FromResult(false);
         }
@@ -122,11 +122,44 @@ internal sealed class TestHost(bool useWarp, Func<IRenderTarget, IRenderTarget>?
         return Task.FromResult(true);
     }
 
+    // The paths given to LaunchFileAsync and RevealPathAsync, which open nothing either (design §6.0, "ファイルを開く口と選んで示す口"):
+    // no test opens Explorer or an app. They refuse what the Windows host refuses, with the same check.
+    public List<string> LaunchedFiles { get; } = [];
+
+    public List<string> RevealedPaths { get; } = [];
+
+    public Task<bool> LaunchFileAsync(string path) => Record(path, LaunchedFiles);
+
+    public Task<bool> RevealPathAsync(string path) => Record(path, RevealedPaths);
+
     public IGlyphRasterizer CreateRasterizer() => new DirectWriteGlyphRasterizer();
 
-    public IPlatformWindow OpenWindow(WindowCore core, string title, float width, float height, TitleBarKind titleBar)
+    private static Task<bool> Record(string path, List<string> list)
     {
-        Window = new Win32PlatformWindow(core, _settings, title, width, height, useWarp, wrapTarget: wrapTarget, titleBar: titleBar);
+        ArgumentNullException.ThrowIfNull(path);
+        UiThread.VerifyAccess();
+        if (!Launcher.AcceptsPath(path))
+        {
+            return Task.FromResult(false);
+        }
+
+        list.Add(path);
+        return Task.FromResult(true);
+    }
+
+    public IPlatformWindow OpenWindow(WindowCore core, string title, float width, float height, TitleBarKind titleBar, WindowBackdrop backdrop)
+    {
+        Window = new Win32PlatformWindow(
+            core,
+            _settings,
+            title,
+            width,
+            height,
+            useWarp,
+            wrapTarget: wrapTarget,
+            titleBar: titleBar,
+            backdrop: backdrop
+        );
         Window.Window.MessageHook = messageHook;
         return WrapWindow is null ? Window : WrapWindow(Window);
     }

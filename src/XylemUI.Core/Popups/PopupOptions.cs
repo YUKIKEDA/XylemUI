@@ -83,9 +83,17 @@ public sealed record PopupOptions
 
     /// <summary>
     /// Gets a value indicating whether the popup pushes a focus scope when it opens and marks its anchor <see cref="PseudoState.Open"/>
-    /// while it is open: a standard popup (design §7.2 and §7.3, "The anchor's Open").
+    /// while it is open: a standard popup (design §7.2 and §7.3, "The anchor's Open"). A popup <see cref="OfWindow"/> pushes its scope
+    /// but leaves its anchor, the window's root, unmarked.
     /// </summary>
     internal bool IsStandard => !IsTooltip && !IsDragImage && !IsTransientShow;
+
+    /// <summary>
+    /// Gets a value indicating whether the popup belongs to the window rather than to a node: its anchor is the tree's root, which
+    /// neither shows that it is open nor becomes expandable to assistive technology (an awaited dialog, design §13.1, "The dialog and
+    /// flyout group", "Where it opens").
+    /// </summary>
+    internal bool OfWindow { get; init; }
 
     /// <summary>
     /// Gets a value indicating whether a press outside the popup closes it, after the default is applied.

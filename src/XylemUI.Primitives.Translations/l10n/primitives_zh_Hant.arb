@@ -1,5 +1,5 @@
 {
-  "@@x-xylem-untranslated": ["keyboardKeyEnter", "keyboardKeyTab", "keyboardKeyArrowLeft", "keyboardKeyArrowRight", "keyboardKeyArrowUp", "keyboardKeyArrowDown", "keyboardKeyContextMenu"],
+  "@@x-xylem-untranslated": ["keyboardKeyEnter", "keyboardKeyTab", "keyboardKeyArrowLeft", "keyboardKeyArrowRight", "keyboardKeyArrowUp", "keyboardKeyArrowDown", "keyboardKeyContextMenu", "ratingValueLabel", "ratingCommunityValueLabel", "ratingUnsetLabel", "ratingRoleDescription"],
   "keyboardKeySpace": "空格",
   "@keyboardKeySpace": {"x-xylem-flutter": "material"},
   "keyboardKeyBackspace": "Backspace",
@@ -35,5 +35,11 @@
   "keyboardKeyNumpadDivide": "數字鍵盤 /",
   "@keyboardKeyNumpadDivide": {"x-xylem-flutter": "material"},
   "keyboardKeyNumpadDecimal": "數字鍵盤 .",
-  "@keyboardKeyNumpadDecimal": {"x-xylem-flutter": "material"}
+  "@keyboardKeyNumpadDecimal": {"x-xylem-flutter": "material"},
+  "okButtonLabel": "確定",
+  "@okButtonLabel": {"x-xylem-flutter": "material"},
+  "dialogLabel": "對話方塊",
+  "@dialogLabel": {"x-xylem-flutter": "material"},
+  "alertDialogLabel": "通知",
+  "@alertDialogLabel": {"x-xylem-flutter": "material"}
 }

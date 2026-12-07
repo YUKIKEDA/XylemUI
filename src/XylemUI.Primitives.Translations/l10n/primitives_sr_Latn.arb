@@ -1,5 +1,13 @@
 {
-  "@@x-xylem-untranslated": ["keyboardKeyEnter", "keyboardKeyTab", "keyboardKeyArrowLeft", "keyboardKeyArrowRight", "keyboardKeyArrowUp", "keyboardKeyArrowDown", "keyboardKeyContextMenu"],
+  "@@x-xylem-untranslated": ["keyboardKeyEnter", "keyboardKeyTab", "keyboardKeyArrowLeft", "keyboardKeyArrowRight", "keyboardKeyArrowUp", "keyboardKeyArrowDown", "keyboardKeyContextMenu", "ratingValueLabel", "ratingCommunityValueLabel", "ratingUnsetLabel", "ratingRoleDescription"],
   "keyboardKeySpace": "Taster za razmak",
-  "@keyboardKeySpace": {"x-xylem-flutter": "material"}
+  "@keyboardKeySpace": {"x-xylem-flutter": "material"},
+  "okButtonLabel": "Potvrdi",
+  "@okButtonLabel": {"x-xylem-flutter": "material"},
+  "cancelButtonLabel": "Otkaži",
+  "@cancelButtonLabel": {"x-xylem-flutter": "material"},
+  "dialogLabel": "Dijalog",
+  "@dialogLabel": {"x-xylem-flutter": "material"},
+  "alertDialogLabel": "Obaveštenje",
+  "@alertDialogLabel": {"x-xylem-flutter": "material"}
 }

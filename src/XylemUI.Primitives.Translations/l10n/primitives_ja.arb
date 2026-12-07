@@ -61,5 +61,17 @@
   "keyboardKeyArrowRight": "右",
   "keyboardKeyArrowUp": "上",
   "keyboardKeyArrowDown": "下",
-  "keyboardKeyContextMenu": "アプリケーション"
+  "keyboardKeyContextMenu": "アプリケーション",
+  "okButtonLabel": "OK",
+  "@okButtonLabel": {"x-xylem-flutter": "material"},
+  "cancelButtonLabel": "キャンセル",
+  "@cancelButtonLabel": {"x-xylem-flutter": "material"},
+  "dialogLabel": "ダイアログ",
+  "@dialogLabel": {"x-xylem-flutter": "material"},
+  "alertDialogLabel": "通知",
+  "@alertDialogLabel": {"x-xylem-flutter": "material"},
+  "ratingValueLabel": "評価、{value} / {max}",
+  "ratingCommunityValueLabel": "コミュニティの評価、{value} / {max}",
+  "ratingUnsetLabel": "評価が設定されていません",
+  "ratingRoleDescription": "評価スライダー"
 }

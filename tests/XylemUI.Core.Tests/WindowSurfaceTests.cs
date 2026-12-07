@@ -98,7 +98,7 @@ public sealed class WindowSurfaceTests(UiThreadFixture ui)
             var surface = new WindowSurface();
             var backdrops = new List<Color>();
             var titleBars = new List<bool>();
-            surface.Bind(PaintBackdrop, PaintTitleBar);
+            surface.Bind(PaintBackdrop, PaintTitleBar, usesMica: false);
             Color dark = Color.FromRgb(0x292929);
 
             _ = Assert.Throws<InvalidOperationException>(() => surface.SetDarkTitleBar(true));

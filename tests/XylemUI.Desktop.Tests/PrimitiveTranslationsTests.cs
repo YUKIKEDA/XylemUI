@@ -53,6 +53,32 @@ public sealed class PrimitiveTranslationsTests
     }
 
     /// <summary>
+    /// An app that declares ja reads the rating's strings in the Japanese written by hand (design §13.1, "Rating"; row LC4): the
+    /// value, the unset value, and the text of what kind of part it is.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - This test app, which declares ja; a headless app in ja.
+    ///
+    /// Steps:
+    /// - Read the rating's value of 3.5 of 5, its unset text, and its role description from the app's strings.
+    ///
+    /// Expected:
+    /// - 評価、3.5 / 5; 評価が設定されていません; 評価スライダー.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ADeclaredLocale_ReadsTheRatingInItsTranslation()
+    {
+        PrimitiveStrings strings = await StringsOf(CldrLocales.Ja);
+
+        Assert.Equal(
+            ("評価、3.5 / 5", "評価が設定されていません", "評価スライダー"),
+            (strings.RatingValueLabel(3.5, 5), strings.RatingUnsetLabel, strings.RatingRoleDescription)
+        );
+    }
+
+    /// <summary>
     /// A declared locale with a region finds its bundle by its likely script (design §4.11, "アセンブリをまたぐ辞書"): zh-HK and zh-MO
     /// the zh_Hant bundle, zh-TW its own, fr-CA its own over fr's.
     /// </summary>
@@ -129,25 +155,29 @@ public sealed class PrimitiveTranslationsTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - This test app, which declares ps; Flutter 3.47.8's material_ps.arb has the English for all 28 keys the template takes from
-    ///   it.
+    /// - This test app, which declares ps; Flutter 3.47.8's material_ps.arb has the English for 28 of the keys the template
+    ///   takes from it, and Pashto for the four words of the dialogs (OK, Cancel, Dialog, Alert).
     ///
     /// Steps:
     /// - Read the untranslated keys of ps.
     ///
     /// Expected:
-    /// - Every key of the template, primitives_en.arb, in its order.
+    /// - Every key of the template, primitives_en.arb, in its order, but the four words of the dialogs.
     /// </remarks>
     [Fact]
     public void Pashto_ListsTheCopiesOfTheEnglishAsUntranslated()
     {
         string template = Path.Combine(RepositoryRoot(), "src", "XylemUI.Primitives", "l10n", "primitives_en.arb");
         using JsonDocument file = JsonDocument.Parse(File.ReadAllText(template));
-        string[] expected = [.. file.RootElement.EnumerateObject().Select(static p => p.Name).Where(static name => !name.StartsWith('@'))];
+        string[] translated = ["okButtonLabel", "cancelButtonLabel", "dialogLabel", "alertDialogLabel"];
+        string[] expected =
+        [
+            .. file.RootElement.EnumerateObject().Select(static p => p.Name).Where(name => !name.StartsWith('@') && !translated.Contains(name)),
+        ];
 
         IReadOnlyList<string> keys = PrimitiveStrings.UntranslatedFor(Locale.Parse("ps"));
 
-        Assert.Equal(35, expected.Length);
+        Assert.Equal(39, expected.Length);
         Assert.Equal(expected, keys);
     }
 

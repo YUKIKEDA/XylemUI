@@ -856,7 +856,7 @@ internal sealed class AccessibilityTree(UiTree tree)
         string? value = info?.Value ?? source?.ValueText ?? tree.AccessibilityValueOf(handle);
         string? url = info?.Url;
         SemanticsRange? range = info?.Range ?? source?.Range;
-        AccessibilityStates states = StatesOf(handle, info);
+        AccessibilityStates states = StatesOf(handle, info, range);
         string? description = relations is null ? info?.Description : DescriptionOf(info, relations, states, node.Description);
         ref UiNode n = ref tree.Nodes.GetRef(handle);
         Vector2 childOffset = n.Layout.Style.IsScrollContainer ? -tree.ScrollOffsetOf(handle) : Vector2.Zero;
@@ -898,9 +898,16 @@ internal sealed class AccessibilityTree(UiTree tree)
 
         // The values row AX1 added (design §4.4.1, "The shape AX1 adds"): a node that has none, and whose information, role, and
         // relations give none, writes none and makes no side object.
-        if (node.More is not null || relations is not null || info is { GivesMore: true } || LiveOf(role) != SemanticsLive.Inherit)
+        string? roleDescription = tree.AccessibilityRoleDescriptionOf(handle);
+        if (
+            node.More is not null
+            || relations is not null
+            || info is { GivesMore: true }
+            || LiveOf(role) != SemanticsLive.Inherit
+            || roleDescription is not null
+        )
         {
-            changed |= WriteMore(node, info, role, relations);
+            changed |= WriteMore(node, info, role, relations, roleDescription);
         }
 
         // Not compared: a field's placeholder comes from its options when the field is made, and the app cannot set it.
@@ -916,16 +923,28 @@ internal sealed class AccessibilityTree(UiTree tree)
         return changed;
     }
 
-    // The level, the live setting, the orientation, and the relations' ids of a node that has or takes one of them.
-    private bool WriteMore(AccessibilityNode node, AccessibilityInfo? info, SemanticsRole role, AccessibilityRelations? relations)
+    // The level, the live setting, the orientation, the role's description, and the relations' ids of a node that has or takes one
+    // of them.
+    private bool WriteMore(
+        AccessibilityNode node,
+        AccessibilityInfo? info,
+        SemanticsRole role,
+        AccessibilityRelations? relations,
+        string? roleDescription
+    )
     {
         int level = info is { Level: > 0 } ? info.Level - 1 : -1;
         SemanticsLive live = info is { Live: not SemanticsLive.Inherit } ? info.Live : LiveOf(role);
         SemanticsOrientation orientation = info?.Orientation ?? SemanticsOrientation.None;
-        bool changed = node.Level != level || node.Live != live || node.Orientation != orientation;
+        bool changed =
+            node.Level != level
+            || node.Live != live
+            || node.Orientation != orientation
+            || !string.Equals(node.RoleDescription, roleDescription, StringComparison.Ordinal);
         node.Level = level;
         node.Live = live;
         node.Orientation = orientation;
+        node.RoleDescription = roleDescription;
 
         // A node that never had a relation and has none writes no ids.
         if (relations is not null || node.HadRelations)
@@ -1691,7 +1710,7 @@ internal sealed class AccessibilityTree(UiTree tree)
             }
         }
 
-        string? url = ranges.Links[link.LinkIndex].Uri is { } uri ? UriLauncher.TextOf(uri) : null;
+        string? url = ranges.Links[link.LinkIndex].Uri is { } uri ? Launcher.TextOf(uri) : null;
         bool changed = link.Name != name || link.Bounds != bounds || link.Url != url;
         link.Name = name;
         link.Bounds = bounds;
@@ -1775,7 +1794,7 @@ internal sealed class AccessibilityTree(UiTree tree)
         }
     }
 
-    private AccessibilityStates StatesOf(NodeHandle handle, AccessibilityInfo? info)
+    private AccessibilityStates StatesOf(NodeHandle handle, AccessibilityInfo? info, SemanticsRange? range)
     {
         ref UiNode n = ref tree.Nodes.GetRef(handle);
         var states = AccessibilityStates.None;
@@ -1834,9 +1853,10 @@ internal sealed class AccessibilityTree(UiTree tree)
             }
         }
 
-        // A range no handler can change is read-only, so that UIA does not show a value it can write (design §4.4.1, "Read-only").
+        // A range no handler can change is read-only, so that UIA does not show a value it can write (design §4.4.1, "Read-only"):
+        // the information's, or the one a part gives (a read-only rating's, design §13.1, "Rating").
         if (
-            info?.Range is not null
+            range is not null
             && (handled & (AccessibilityStates.Increments | AccessibilityStates.Decrements | AccessibilityStates.SetsRangeValue)) == 0
         )
         {

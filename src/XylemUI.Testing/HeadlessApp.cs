@@ -151,8 +151,8 @@ public sealed class HeadlessApp : IAsyncDisposable
     public HeadlessClipboard Clipboard { get; } = new();
 
     /// <summary>
-    /// Gets the URI launcher the window provides at its root under <see cref="UriLauncher.Current"/>: it records the URIs it is
-    /// given and opens nothing (design §6.0, "URI を開く口").
+    /// Gets the launcher the window provides at its root under <see cref="XylemUI.Launcher.Current"/>: it records the URIs and the
+    /// paths it is given and opens nothing (design §6.0, "URI を開く口" and "ファイルを開く口と選んで示す口").
     /// </summary>
     public HeadlessLauncher Launcher { get; } = new();
 
@@ -271,7 +271,7 @@ public sealed class HeadlessApp : IAsyncDisposable
     /// is built without the source generator of <c>XylemUI.Core</c> and did not call <see cref="Keymap.RegisterDefaults"/>).
     /// </exception>
     /// <exception cref="ArgumentException">
-    /// The options' size, scale, frame interval, iterations, or title bar are out of range, or their
+    /// The options' size, scale, frame interval, iterations, title bar, or backdrop are out of range, or their
     /// <see cref="HeadlessOptions.SupportedLocales"/> hold a <see langword="null"/>.
     /// </exception>
     public static Task<HeadlessApp> StartAsync(Func<Element> root, HeadlessOptions? options = null)
@@ -292,6 +292,11 @@ public sealed class HeadlessApp : IAsyncDisposable
         if (options.TitleBar is not (TitleBarKind.System or TitleBarKind.Custom))
         {
             throw new ArgumentException("The window's title bar is neither the OS's nor the tree's.", nameof(options));
+        }
+
+        if (options.Backdrop is not (WindowBackdrop.Solid or WindowBackdrop.Mica))
+        {
+            throw new ArgumentException("The window's backdrop is neither the theme's color nor Mica.", nameof(options));
         }
 
         WindowLocale.VerifySupported(options.SupportedLocales, nameof(options));

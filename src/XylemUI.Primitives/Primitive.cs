@@ -70,6 +70,11 @@ public static partial class Primitive
     private static Element WithButtonKeys(Element element, bool acceptsEnter, NodeHandle pressed)
     {
         var keys = new ButtonKeys(element.Tree!, element.Node, pressed, acceptsEnter);
+        if (acceptsEnter)
+        {
+            RegisterEnterButton(element.Tree!, element.Node);
+        }
+
         return element
             .On(KeyEventKind.Down, EventPhase.Bubble, keys.Down)
             .On(KeyEventKind.Up, EventPhase.Bubble, keys.Up)
@@ -263,6 +268,12 @@ internal static class Roles
     /// Gets the information of the chosen radio button.
     /// </summary>
     public static AccessibilityInfo CheckedRadioButton { get; } = new() { Role = SemanticsRole.RadioButton, States = SemanticsStates.Checked };
+
+    /// <summary>
+    /// Gets the information of a slider with no orientation: a dial and a rating, whose range their part gives
+    /// (design §13.1, "The a11y roles and states").
+    /// </summary>
+    public static AccessibilityInfo Slider { get; } = new() { Role = SemanticsRole.Slider };
 
     /// <summary>
     /// Gets the information of a node left out of the accessibility tree and of the name of its ancestor: the part of a split button

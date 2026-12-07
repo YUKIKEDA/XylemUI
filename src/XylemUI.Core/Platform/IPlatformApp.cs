@@ -58,17 +58,45 @@ internal interface IPlatformApp : IDisposable
 
     /// <summary>
     /// Gives a URI to the OS's default app for it (design §6.0, "URI を開く口"; row PL2), without stopping the UI thread. The app
-    /// gives the windows a wrapper that calls this, not the host itself (<see cref="IUriLauncher"/>).
+    /// gives the windows a wrapper that calls this, not the host itself (<see cref="ILauncher"/>).
     /// </summary>
     /// <param name="uri">The URI.</param>
     /// <returns>
     /// A task that completes on the UI thread with whether the OS took the URI: <see langword="false"/>, with nothing given to the
-    /// OS, for a URI <see cref="UriLauncher.Accepts"/> refuses, and <see langword="false"/> for one the OS refused.
+    /// OS, for a URI <see cref="Launcher.Accepts"/> refuses, and <see langword="false"/> for one the OS refused.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="uri"/> is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
     [UiThreadOnly]
     Task<bool> LaunchUriAsync(Uri uri);
+
+    /// <summary>
+    /// Opens a file or a folder with the OS's default app for it (design §6.0, "ファイルを開く口と選んで示す口"; row PL3), without
+    /// stopping the UI thread.
+    /// </summary>
+    /// <param name="path">The path.</param>
+    /// <returns>
+    /// A task that completes on the UI thread with whether the OS took the path: <see langword="false"/>, with nothing given to the
+    /// OS, for a path <see cref="Launcher.AcceptsPath"/> refuses, and <see langword="false"/> for one the OS refused.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    Task<bool> LaunchFileAsync(string path);
+
+    /// <summary>
+    /// Opens the folder that holds a file or a folder in the OS's file manager and selects that item (design §6.0,
+    /// "ファイルを開く口と選んで示す口"; row PL3), without stopping the UI thread. When the OS finds the item but cannot select
+    /// it, the folder that holds it is opened alone.
+    /// </summary>
+    /// <param name="path">The path.</param>
+    /// <returns>
+    /// A task that completes on the UI thread with whether the OS took the path, as for <see cref="LaunchFileAsync"/>.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    Task<bool> RevealPathAsync(string path);
 
     /// <summary>
     /// Makes a hidden window with the renderer, the frame clock, the input method, and the accessibility adapter paired with it, for
@@ -79,6 +107,8 @@ internal interface IPlatformApp : IDisposable
     /// <param name="width">The width of the client area, in logical pixels.</param>
     /// <param name="height">The height of the client area, in logical pixels.</param>
     /// <param name="titleBar">Who draws the window's title bar, kept while the window is open (design §6.0.2).</param>
+    /// <param name="backdrop">What the window shows behind its tree, kept while the window is open (design §6.0.2, "Mica の描き
+    /// 方"): a host that cannot draw Mica draws the theme's color and reports so in <see cref="IPlatformWindow.UsesMica"/>.</param>
     /// <returns>The window; the core disposes it.</returns>
     /// <remarks>
     /// A window counts as open until it is disposed, not until it closes: the loop's one frame clock comes back to the host when the
@@ -86,9 +116,10 @@ internal interface IPlatformApp : IDisposable
     /// </remarks>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or a window of the host is open: a second
     /// window comes with row MW1.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="titleBar"/> is a value the host does not draw.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="titleBar"/> or <paramref name="backdrop"/> is not one of the
+    /// values of its type.</exception>
     [UiThreadOnly]
-    IPlatformWindow OpenWindow(WindowCore core, string title, float width, float height, TitleBarKind titleBar);
+    IPlatformWindow OpenWindow(WindowCore core, string title, float width, float height, TitleBarKind titleBar, WindowBackdrop backdrop);
 
     /// <summary>
     /// Handles the OS's messages, drains <see cref="Dispatcher"/>, and runs the frames, until <see cref="Quit"/> is called.

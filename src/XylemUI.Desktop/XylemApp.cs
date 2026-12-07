@@ -109,7 +109,8 @@ public static class XylemApp
     /// <param name="show"><see langword="true"/> to show the window after its first frame; the tests keep it hidden.</param>
     /// <returns>The window core, which owns the window; the caller disposes it.</returns>
     /// <exception cref="ArgumentException">The options' size is not a positive number, their supported locales hold a
-    /// <see langword="null"/>, or their title bar is none of the values of <see cref="TitleBarKind"/>.</exception>
+    /// <see langword="null"/>, their title bar is none of the values of <see cref="TitleBarKind"/>, or their backdrop is none of
+    /// the values of <see cref="WindowBackdrop"/>.</exception>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or the window, its renderer, or the root
     /// wrapper failed.</exception>
     internal static WindowCore OpenWindow(IPlatformApp app, TextContext text, Func<Element> root, WindowOptions options, bool show)
@@ -128,13 +129,18 @@ public static class XylemApp
             throw new ArgumentException("The window's title bar is neither the OS's nor the tree's.", nameof(options));
         }
 
+        if (options.Backdrop is not (WindowBackdrop.Solid or WindowBackdrop.Mica))
+        {
+            throw new ArgumentException("The window's backdrop is neither the theme's color nor Mica.", nameof(options));
+        }
+
         WindowLocale.VerifySupported(options.SupportedLocales, nameof(options));
 
         UiThread.VerifyAccess();
-        var core = new WindowCore(text, app.Settings, app.Clipboard, new PlatformUriLauncher(app), options.SupportedLocales, options.ResolveLocale);
+        var core = new WindowCore(text, app.Settings, app.Clipboard, new PlatformLauncher(app), options.SupportedLocales, options.ResolveLocale);
         try
         {
-            IPlatformWindow window = app.OpenWindow(core, options.Title, options.Width, options.Height, options.TitleBar);
+            IPlatformWindow window = app.OpenWindow(core, options.Title, options.Width, options.Height, options.TitleBar, options.Backdrop);
             GlyphAtlas atlas;
             try
             {
