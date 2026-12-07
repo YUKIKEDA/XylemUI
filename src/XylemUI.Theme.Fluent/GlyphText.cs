@@ -12,9 +12,12 @@ namespace XylemUI.Theme.Fluent;
 /// <param name="size">The size it is drawn at, in logical pixels.</param>
 internal sealed class GlyphText(IconGlyph glyph, float size)
 {
+    // An icon's glyph shapes alike in every language; the style takes one, as every text's does.
+    private static readonly TextLanguage _language = TextLanguage.FromTag("und");
+
     private readonly TextLayout _layout = new(
         char.ConvertFromUtf32(glyph.CodePoint),
-        new TextStyle(FontRequest.Default with { Family = glyph.Family }, size, default, 1)
+        new TextStyle(FontRequest.Default with { Family = glyph.Family }, size, _language, 1)
     );
 
     /// <summary>

@@ -756,6 +756,14 @@ public sealed record SliderStyle                // スライダー、範囲の�
   - つまみ（Dial）の見た目（決定（PR #1047 の問い 9））: `StartAngle` から `EndAngle` の弧を溝として、スライダーの溝の色と太さで描き、`StartAngle` から値の角度までの弧を塗りの色で描く。値の角度の弧の上に、スライダーのつまみと同じ円（大きさ・内側の輪・縁）を描いて印にする。`Wrap` の時も同じ弧を描く。目盛りは弧の外側に、`tickFrequency` ごとの短い線で描く。全体の大きさは、Medium で 64 論理画素四方を最小にする（問い 9）。Small は 48 論理画素四方にする（決定（PR #1047 の問い 15）。スライダーの Small と Medium の最小の高さの比 24 : 32 と同じ 3 : 4）。Qt の Basic のスタイルの Dial は 184 論理画素四方の背景に 14 × 10 の印を置く（qtdeclarative v6.10.1 の `src/quickcontrols/basic/Dial.qml` 19〜20・31〜32 行目）。Fluent の部品と並べると大きすぎるので写さない
   - `Fluent.ColorSwatchPicker` の見本は、`Color` で塗った箱を描き、選ばれた見本に Fluent v9 の内側の 2 重の輪（`colorBrandStroke1` と `colorNeutralBackground1`）を描く（`useColorSwatchStyles.styles.ts` 79〜90 行目）
   - `Fluent.Rating` の既定の中身は、Fluent のアイコンの字形の星（塗りと線）である（2 巡目の 14）
+  - 実装の 4 つ目の PR（Theme.Fluent の見た目）で決めた細部:
+    - Primitives に internal の口を 3 つ足した。`SwatchPicker` の見本ごとの箱に手を入れる `part`、ラジオが選ばれているかを読む `RadioChosen<T>`（`RadioGroupState<T>.IsChosen`）、描く関数が節の疑似状態を読む `Primitive.StatesOf`。描く関数で塗る部分（Checkbox の印、溝、星、つまみの弧）は、空の見た目を Hovered・Pressed・Disabled に置いて、状態が変わった時に描き直させる（`UiTree.SetPseudoState` は、その状態の見た目を持つ節だけを無効にする）。値が変わった時は、前もって作った 2 つの描く関数を入れ替える
+    - 疑似状態はポインタの下の節とその祖先にしか立たない（行 G1 の group hover の前）。Fluent は根のホバーで子の印や溝の色を変える（`useCheckboxStyles.styles.ts` 39・56・72 行目の根の `:hover` が印の色の変数を書く）が、XylemUI では印・溝・つまみがそれぞれ自分のホバーで色を変える。行 B1 の Switch と同じ形で、根のホバーで子を変えることは行 G1 で入れる
+    - 見本の内側の 2 重の輪: Core の `InnerRing` は同じ太さの輪を 2 つ描くので、Fluent の外の輪の太さの半分ずつで 2 つを描く
+    - 目盛り: 溝の外の目盛り（`TickPlacement.TopLeft`・`BottomRight`・`Outside`）は、長さ 4・溝からの隔たり 4 にする。Fluent v9 の Slider は外の目盛りを持たないので、WinUI の値を写した（microsoft-ui-xaml `63a885f3d6` の `Slider_themeresources.xaml` 5・413・415 行目）。目盛りは画素に合わせて整数の位置に描く（幅 1 の矩形が x.5 で幅 0 に丸められないように）
+    - 値の吹き出しの影は、Fluent のツールチップの 2 つの `drop-shadow`（Ambient の `0 0 2px` と Key の `0 4px 8px`、`useTooltipStyles.styles.ts` 33〜36 行目。`shadow8` の値）のうち、Key の影だけをテーマの `Shadows.Shadow8.Key` で描く。吹き出しの文字は刻みが 1,024 未満の時に刻みごとに文字を貯め、それを超える刻みの新しい値の時だけ文字を作る
+    - スライダーのフォーカスの輪はつまみに描く。Fluent v9 は根の `focus-within` に輪を置く（`useSliderStyles.styles.ts` 106〜112・286 行目）が、XylemUI ではフォーカスはつまみの節にあり、範囲のスライダーではどちらのつまみにあるかを輪で示せるからである。つまみ（Dial）の面は `MinWidth`・`MinHeight` を持ち、横に並べた行が狭い時も縮まない
+    - 評価の星は Fluent の filled の見た目（塗らない星を `colorNeutralBackground6` などで塗る）を既定にする
 - **測ること（2 巡目の 19 で決定。`bench` の規則のとおり、NativeAOT の Release で交互に 3 回以上、各側の最良）:**
   1. スライダー・範囲のスライダー・つまみをドラッグしている間のフレームの割り当て 0（窓の総数）
   2. スライダーと評価をキーで動かすフレームの割り当て 0
@@ -783,7 +791,7 @@ public sealed record SliderStyle                // スライダー、範囲の�
   1. Checkbox と RadioGroup（キーマップの行を含む）
   2. Slider と範囲のスライダー（値の吹き出しの出し入れを含む）
   3. 評価、見本から選ぶ、つまみ（評価の文言を行 LC4 の辞書に足す）。評価の種類の名前のために、Core の a11y の表の internal の欄と、`XylemUI.Platform.Windows` の `AccessKit.cs` の `accesskit_node_set_role_description_with_length` の呼び出しを、この PR に置く（問い 7）
-  4. Theme.Fluent の見た目と golden。「測ること」の 1〜5 の NativeAOT の Release での測定（1〜3 の割り当て 0 は、部品を入れる PR がヘッドレスのテストでも確かめる）と、Narrator での実機の確認もこの PR で行う（PR #1052 の問い 4。2026-12-05 にオーナーが推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/pull/1052#issuecomment-7433781667 ）
+  4. Theme.Fluent の見た目と golden。「測ること」の 1〜5 の NativeAOT の Release での測定（1〜3 の割り当て 0 は、部品を入れる PR がヘッドレスのテストでも確かめる）と、Narrator での実機の確認もこの PR で行う（PR #1052 の問い 4。2026-12-05 にオーナーが推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/pull/1052#issuecomment-7433781667 ）。見た目・テスト・golden の PR を先に出し、測定と Narrator の確認を同じ行の次の PR に分けるかは、見た目の PR の問い 1 でオーナーに尋ねている
 
 **候補の一覧（行 PP1。行 PP1 の Grill の 1 巡目の 12 で行 B9 から移した、[Issue #1094 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7454538191)）:** 欄に付けて出す、見た目の無い候補の一覧である。§7.3「ポップアップの 3 つの種類」の種類 2 で開き、フォーカスと IME の相手を欄に残す。行 B9 の AutoComplete・検索の欄・`@` で候補を出す欄は、この上に作る。3 つの欄が同じキー・a11y・IME の振る舞いを持ち、IME と両立することを行 PP1 の中で確かめられる。Flutter も、見た目の無い `RawAutocomplete`（`widgets/autocomplete.dart` 172 行目）を widgets の層に置き、Material の `Autocomplete` をその上の見た目にする。Avalonia の `AutoCompleteBox` と WinUI の `AutoSuggestBox` は 1 つの部品で、zed は補完の一覧を editor の中に持つ。
 

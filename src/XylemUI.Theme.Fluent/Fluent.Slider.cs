@@ -374,7 +374,7 @@ public static partial class Fluent
 
         // The tick marks: every tickFrequency from the minimum, every k-th when closer than TickRoom. Inline ones are gaps of 1 across
         // the rail in colorNeutralBackground1 (HighlightText in high contrast), Fluent's steps (useSliderStyles.styles.ts lines 143
-        // to 160), at each mark inside the rail's ends; outside ones are lines of 1 by 4 in the rail's color, 4 from the thumb's row.
+        // to 160), at each mark 1 wide ending at each mark inside the rail's ends; outside ones are lines of 1 by 4 in the rail's color, 4 from the thumb's row.
         private void DrawTicks(DrawingContext context, Rect box, SliderLooks looks, bool disabled, float length, float across, float thickness)
         {
             double span = _options.Maximum - _options.Minimum;
@@ -403,11 +403,11 @@ public static partial class Fluent
                     float middle = (across - thickness) / 2;
                     if (_vertical)
                     {
-                        context.FillRect(box.X + middle, box.Y + at - 0.5f, thickness, 1, looks.InlineTick);
+                        context.FillRect(box.X + middle, box.Y + at - 1, thickness, 1, looks.InlineTick);
                     }
                     else
                     {
-                        context.FillRect(box.X + at - 0.5f, box.Y + middle, 1, thickness, looks.InlineTick);
+                        context.FillRect(box.X + at - 1, box.Y + middle, 1, thickness, looks.InlineTick);
                     }
 
                     continue;
@@ -421,24 +421,24 @@ public static partial class Fluent
                 {
                     if (before)
                     {
-                        context.FillRect(box.X + near, box.Y + at - 0.5f, TickLength, 1, outside);
+                        context.FillRect(box.X + near, box.Y + MathF.Floor(at), TickLength, 1, outside);
                     }
 
                     if (after)
                     {
-                        context.FillRect(box.X + far, box.Y + at - 0.5f, TickLength, 1, outside);
+                        context.FillRect(box.X + far, box.Y + MathF.Floor(at), TickLength, 1, outside);
                     }
                 }
                 else
                 {
                     if (before)
                     {
-                        context.FillRect(box.X + at - 0.5f, box.Y + near, 1, TickLength, outside);
+                        context.FillRect(box.X + MathF.Floor(at), box.Y + near, 1, TickLength, outside);
                     }
 
                     if (after)
                     {
-                        context.FillRect(box.X + at - 0.5f, box.Y + far, 1, TickLength, outside);
+                        context.FillRect(box.X + MathF.Floor(at), box.Y + far, 1, TickLength, outside);
                     }
                 }
             }
@@ -504,10 +504,10 @@ public static partial class Fluent
             float side = size == SliderSize.Small ? 48 : 64;
             _one = Draw;
             _other = DrawAgain;
-            _face = Elements
-                .Box()
-                .Width(side)
-                .Height(side)
+
+            // The face keeps its size in a row or a column too short for it: Fluent's dial is at least its size (question 9).
+            _face = Primitive
+                .MinHeight(Elements.Box().Width(side).Height(side).MinWidth(side), side)
                 .Draw(_one)
                 .Hovered(default(PaintStyle))
                 .Pressed(default(PaintStyle))
