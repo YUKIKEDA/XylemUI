@@ -1413,6 +1413,7 @@ public sealed record CheckRowOptions
   2. Core の 2 次元: `VirtualFor` の交差軸のスクロール、列の仮想化、ホイールを軸ごとに渡すこと
   3. Core のスナップ
   4. Primitives: `SelectionModel<TKey>` と ListBox（4 つのモード、キー、a11y、打って探す、開く動作、右押し、囲んで選ぶ、グループの見出し）。1 の後
+     - 実装の 4 つ目で書いた形（提案（オーナーの確認待ち））: 一覧のキーの動作は `ListAction` を基にした `list::SelectPrevious`・`SelectNext`・`SelectFirst`・`SelectLast`・`SelectPageUp`・`SelectPageDown`・`SelectFocused`・`SelectAll`・`Invoke` で、範囲を広げるか（Shift）と選択を保つか（Ctrl）を動作の値 `Extend`・`Keep` に持つ（動作の中で今の修飾キーを読まない。zed の project panel は `select_next` の中で `window.modifiers().shift` を読む、`project_panel/src/project_panel.rs` 3289 行目）。キーの文脈は `ListBox`、横の一覧は `ListBox horizontal` で、左右で動く。Ctrl+PageUp・PageDown はタブの行に残す。疑似状態 `Selected` と `.Selected(PaintStyle)` は、行 PP1 の実装の 2 つ目より先にこの PR で入れた（§2.13 の決まった形のまま）。ダブルクリックの開く動作は、2 回目の押下で働く（離した時のクリックは数が 1 なので）
   5. Primitives: 並べ替えのできる一覧と、チェックや切り替えの付いた行。4 の後
   6. Primitives: ツリー（平らにする形、開いた節の集合、キー、三つの状態のチェック、上に残る祖先の行）
   7. Primitives: 表（列の定義、列の幅の 3 つの種類、見出しの行、ドラッグとキーボードでの幅の変更）。行 AX4 と 2 の後
