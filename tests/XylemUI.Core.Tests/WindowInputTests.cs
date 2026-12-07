@@ -708,10 +708,10 @@ public sealed class WindowInputTests(UiThreadFixture ui)
     /// Expected:
     /// - The node is at most 592 bytes, a style at most 104, a box look at most 192, the state looks at most 344 (with the disabled
     ///   look, row K1b, and the reference to the open look, row P02d4), and the focus looks at most 328. The rare looks are at
-    ///   most 432 (with the checked look, row B1: 224 before; with the selected look, row PP1: 328 before), and a node's input at
-    ///   most 120 (with the marks of Tab stops and of the focus while disabled, row B1: 112 before; the window control's mark, row
-    ///   TB1, fits the padding). A pointer handler's entry is at most 32 bytes: the passive mark of row TB1 fits beside its kind and
-    ///   phase.
+    ///   most 432 (with the checked look, row B1: 224 before; with the selected look's 104 bytes, row B4, design §2.13: 328
+    ///   before), and a node's input at most 120 (with the marks of Tab stops and of the focus while disabled, row B1: 112 before;
+    ///   the window control's mark, row TB1, fits the padding). A pointer handler's entry is at most 32 bytes: the passive mark of
+    ///   row TB1 fits beside its kind and phase.
     /// </remarks>
     [Fact]
     public void Sizes_NodeAndLooks_StayWithinTheirBounds()
@@ -723,6 +723,8 @@ public sealed class WindowInputTests(UiThreadFixture ui)
         Assert.InRange(Allocated(static () => new NodeVisual()), 0, 192);
         Assert.InRange(Allocated(static () => new PseudoStyles()), 0, 344);
         Assert.InRange(Allocated(static () => new FocusStyles()), 0, 328);
+
+        // The selected look (design §2.13, row B4) adds its PaintStyle? of 104 bytes to the 328 of the rare looks.
         Assert.InRange(Allocated(static () => new RareStyles()), 0, 432);
         Assert.InRange(Allocated(static () => new NodeInput()), 0, 120);
     }
