@@ -55,5 +55,13 @@
   "keyboardKeyNumpadDivide": "/ ‏Num",
   "@keyboardKeyNumpadDivide": {"x-xylem-flutter": "material"},
   "keyboardKeyNumpadDecimal": ". ‏Num",
-  "@keyboardKeyNumpadDecimal": {"x-xylem-flutter": "material"}
+  "@keyboardKeyNumpadDecimal": {"x-xylem-flutter": "material"},
+  "okButtonLabel": "אישור",
+  "@okButtonLabel": {"x-xylem-flutter": "material"},
+  "cancelButtonLabel": "ביטול",
+  "@cancelButtonLabel": {"x-xylem-flutter": "material"},
+  "dialogLabel": "תיבת דו-שיח",
+  "@dialogLabel": {"x-xylem-flutter": "material"},
+  "alertDialogLabel": "התראה",
+  "@alertDialogLabel": {"x-xylem-flutter": "material"}
 }

@@ -190,8 +190,8 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
         {
             tree.Focus.PushScope(root, options.IsModal);
 
-            // The anchor shows that its popup is open (design §7.3, "The anchor's Open").
-            if (tree.Nodes.IsAlive(anchor))
+            // The anchor shows that its popup is open (design §7.3, "The anchor's Open"); the window's root does not.
+            if (!options.OfWindow && tree.Nodes.IsAlive(anchor))
             {
                 tree.SetPseudoState(anchor, PseudoState.Open, on: true);
             }
@@ -299,7 +299,13 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
         tree.Actions.PopupsChanged();
         tree.SetInert(popup.Root, inert: true);
         tree.Focus.PopScope(popup.Root);
-        if (!popup.Options.IsTransient && !popup.Options.IsDragImage && tree.Nodes.IsAlive(popup.Anchor) && !OpenAgainst(popup.Anchor))
+        if (
+            !popup.Options.IsTransient
+            && !popup.Options.IsDragImage
+            && !popup.Options.OfWindow
+            && tree.Nodes.IsAlive(popup.Anchor)
+            && !OpenAgainst(popup.Anchor)
+        )
         {
             tree.SetPseudoState(popup.Anchor, PseudoState.Open, on: false);
         }
@@ -383,7 +389,7 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
     {
         if (onBackdrop && pressed is not null)
         {
-            if (pressed.Options.DismissesOnOutsidePress)
+            if (pressed.Options.DismissesOnOutsidePress && pressed.Block.KeepsOpen?.Invoke() != true)
             {
                 pressed.Block.Dismiss();
             }
