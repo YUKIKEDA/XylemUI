@@ -358,6 +358,50 @@ public sealed class FlyoutTests
     }
 
     /// <summary>
+    /// A scroll of a container the popconfirm's anchor is in closes it and chooses false, the fifth way of closing with no button
+    /// (design §13.1, "Closing").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An anchor of 100 × 30 inside a scroll container 200 px tall of 1,000 px of content, with a closed popconfirm of a box of
+    ///   50 × 20 and "OK" (true, default) and "Cancel" (false, Cancel).
+    ///
+    /// Steps:
+    /// - Open it and settle; scroll the container 40 px down and settle.
+    ///
+    /// Expected:
+    /// - No popup, the signal false, and the choice false once.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Popconfirm_AnchorScroll_ClosesAndChoosesFalse()
+    {
+        var open = Signal.Create(false);
+        var chosen = new List<bool>();
+        DialogButton<bool>[] buttons = [new("OK", true) { IsDefault = true }, new("Cancel", false, DialogButtonKind.Cancel)];
+        Element scroller = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => DialogPresenter.Current.Provide(new BoxPresenter(), () =>
+            {
+                Element inner = Column(
+                    Box().Width(100).Height(30).Popconfirm(open, () => Box().Width(50).Height(20), buttons, chosen.Add),
+                    Box().Width(100).Height(970)
+                );
+                return scroller = Box(inner).Height(200).Overflow(Overflow.Scroll, Overflow.Scroll);
+            }));
+
+        open.Set(true);
+        _ = app.PumpAndSettle();
+        bool opened = app.Popups.Count == 1;
+        _ = app.Tree.ScrollStateFor(scroller.Node).SetOffset(new System.Numerics.Vector2(0, 40));
+        _ = app.PumpAndSettle();
+
+        Assert.True(opened);
+        Assert.Empty(app.Popups);
+        Assert.False(open.Get());
+        Assert.Equal([false], chosen);
+    }
+
+    /// <summary>
     /// A popconfirm refuses no button, two cancel buttons, and two default buttons before it makes anything.
     /// </summary>
     /// <remarks>

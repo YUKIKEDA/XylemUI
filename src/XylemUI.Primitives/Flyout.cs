@@ -98,7 +98,8 @@ public static partial class Primitive
     /// <see cref="Flyout"/> that holds the content above a <see cref="DialogButtons{T}"/> row of the buttons. A press on a button
     /// closes it and then calls <paramref name="onChoose"/> with the button's value. Closing it otherwise, by a press outside it, Esc,
     /// the window's deactivation, a scroll of a container its anchor is in, or false written to the signal, calls
-    /// <paramref name="onChoose"/> with <see langword="false"/>. Enter presses the default button as in a dialog; Esc does not press
+    /// <paramref name="onChoose"/> with <see langword="false"/>; a popconfirm whose scope is disposed while it is open calls
+    /// nothing. Enter presses the default button as in a dialog; Esc does not press
     /// the cancel button but closes the popconfirm. The first focus is the dialog's (design §13.1, "The first focus"). The buttons
     /// are made by the <see cref="DialogPresenter"/> provided where the popconfirm is declared.
     /// </summary>
