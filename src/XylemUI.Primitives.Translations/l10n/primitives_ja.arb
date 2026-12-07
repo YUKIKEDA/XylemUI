@@ -80,5 +80,7 @@
   "maximizeButtonLabel": "最大化",
   "restoreButtonLabel": "元に戻す",
   "closeButtonLabel": "閉じる",
-  "@closeButtonLabel": {"x-xylem-flutter": "material"}
+  "@closeButtonLabel": {"x-xylem-flutter": "material"},
+  "tabScrollBackwardTooltip": "タブ一覧を後ろへスクロール",
+  "tabScrollForwardTooltip": "タブ一覧を前へスクロール"
 }

@@ -61,6 +61,8 @@ public sealed class PrimitiveStringsArbTests
         "minimizeButtonLabel",
         "maximizeButtonLabel",
         "restoreButtonLabel",
+        "tabScrollBackwardTooltip",
+        "tabScrollForwardTooltip",
     ];
 
     /// <summary>

@@ -99,6 +99,16 @@ public static class PrimitiveKeyBindings
     public const string HorizontalContext = "horizontal";
 
     /// <summary>
+    /// The context of a tab strip's node, which holds its tabs; a strip whose tabs run across also has <see cref="HorizontalContext"/>.
+    /// </summary>
+    public const string TabStripContext = "TabStrip";
+
+    /// <summary>
+    /// The context of the root of a set of tabs (<see cref="Primitive.Tabs"/>), which holds its strip and its content.
+    /// </summary>
+    public const string TabsContext = "Tabs";
+
+    /// <summary>
     /// Adds the default rows of the parts.
     /// </summary>
     /// <param name="keymap">The keymap.</param>
@@ -149,6 +159,26 @@ public static class PrimitiveKeyBindings
         AddRating(keymap);
         AddSwatchPicker(keymap);
         AddListBox(keymap);
+        AddTabs(keymap);
+    }
+
+    // The rows of a tab strip and of a set of tabs (design §13.1, "The container group", "Keys"): the arrows along the strip, the
+    // ends, and, from anywhere in a set of tabs, Control+Tab and Control with the pages. Enter and Space have no row: they go on to
+    // the ancestors.
+    private static void AddTabs(Keymap keymap)
+    {
+        const string Across = TabStripContext + " && " + HorizontalContext;
+        const string Down = TabStripContext + " && !" + HorizontalContext;
+        _ = keymap.Bind("left", new TabStripActions.SelectPrevious(), Across);
+        _ = keymap.Bind("right", new TabStripActions.SelectNext(), Across);
+        _ = keymap.Bind("up", new TabStripActions.SelectPrevious(), Down);
+        _ = keymap.Bind("down", new TabStripActions.SelectNext(), Down);
+        _ = keymap.Bind("home", new TabStripActions.SelectFirst(), TabStripContext);
+        _ = keymap.Bind("end", new TabStripActions.SelectLast(), TabStripContext);
+        _ = keymap.Bind("ctrl-pagedown", new TabsActions.SelectNext(), TabsContext);
+        _ = keymap.Bind("ctrl-tab", new TabsActions.SelectNext(), TabsContext);
+        _ = keymap.Bind("ctrl-pageup", new TabsActions.SelectPrevious(), TabsContext);
+        _ = keymap.Bind("ctrl-shift-tab", new TabsActions.SelectPrevious(), TabsContext);
     }
 
     // The rows of a list box (design §13.1, "The list and data group", "Keys"): the arrows along the list, the ends, and the pages,

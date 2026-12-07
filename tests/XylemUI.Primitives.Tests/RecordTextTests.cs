@@ -34,6 +34,8 @@ public sealed class RecordTextTests
                 typeof(DialogRequest<int>),
                 typeof(ListRowLook<int>),
                 typeof(ListBoxOptions<int, int>),
+                typeof(TabStripOptions<int>),
+                typeof(TabLook<int>),
             ]
         );
 }
