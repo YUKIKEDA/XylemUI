@@ -1,0 +1,237 @@
+using XylemUI.RecordTextSwitches.Primitives;
+using static XylemUI.Elements;
+using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
+
+namespace XylemUI.Primitives;
+
+/// <summary>
+/// Where a flyout goes against its anchor and how it moves (design §13.1, "The dialog and flyout group", "Flyout").
+/// </summary>
+public sealed record FlyoutOptions
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "FlyoutOptions";
+        }
+
+        var text = RecordText.Begin("FlyoutOptions");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
+    /// <summary>
+    /// Gets where the flyout goes against its anchor; below it from the left edge by default.
+    /// </summary>
+    public PopupPlacement Placement { get; init; } = PopupPlacement.Below;
+
+    /// <summary>
+    /// Gets how the flyout comes in and leaves; <see langword="null"/> for at once.
+    /// </summary>
+    public ShowMotion? Motion { get; init; }
+}
+
+/// <summary>
+/// Where a popconfirm goes against its anchor and how it moves (design §13.1, "The dialog and flyout group", "Popconfirm").
+/// </summary>
+public sealed record PopconfirmOptions
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "PopconfirmOptions";
+        }
+
+        var text = RecordText.Begin("PopconfirmOptions");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
+    /// <summary>
+    /// Gets where the popconfirm goes against its anchor; below it from the left edge by default.
+    /// </summary>
+    public PopupPlacement Placement { get; init; } = PopupPlacement.Below;
+
+    /// <summary>
+    /// Gets how the popconfirm comes in and leaves; <see langword="null"/> for at once.
+    /// </summary>
+    public ShowMotion? Motion { get; init; }
+}
+
+/// <content>
+/// The flyout and the popconfirm (design §13.1, "The dialog and flyout group", "Flyout" and "Popconfirm").
+/// </content>
+public static partial class Primitive
+{
+    /// <summary>
+    /// Opens a flyout against the node while the signal is true (design §13.1, "The dialog and flyout group", "Flyout"): a popup
+    /// that holds the content, focuses its first focusable node when it opens (the content's box itself when nothing in it takes
+    /// the focus), keeps Tab going round it, and gives the focus back when it closes. A press outside it, Esc, the window's
+    /// deactivation, and a scroll of a container its anchor is in close it and write false to the signal; the press outside goes no
+    /// further, so that a press on the button that opened it only closes it. The app opens it by writing true to the signal.
+    /// Assistive technology reads a dialog that is not modal, named by its <see cref="DialogTitle"/> and described by its
+    /// <see cref="DialogDescription"/>; with no title, by the primitives' "Dialog" in the window's locale. With a
+    /// <see cref="DialogButtons{T}"/> row in it, Enter presses its default button as in a <see cref="Dialog"/>, and Esc still closes
+    /// the flyout rather than pressing a button. The flyout has no look: the content's node is its look.
+    /// </summary>
+    /// <param name="anchor">The node the flyout is placed against.</param>
+    /// <param name="isOpen">Whether the flyout is open, written both ways.</param>
+    /// <param name="content">The flyout's content: a node of the same tree with no parent, made each time it opens.</param>
+    /// <param name="options">Where the flyout goes and how it moves; below the node, at once, when <see langword="null"/>.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="InvalidOperationException">There is no current scope.</exception>
+    public static Element Flyout(this Element anchor, Signal<bool> isOpen, Func<Element> content, FlyoutOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(isOpen);
+        ArgumentNullException.ThrowIfNull(content);
+        UiTree tree = anchor.TreeOrThrow();
+        RequireScope(nameof(Flyout));
+        FlyoutOptions flyout = options ?? new FlyoutOptions();
+        _ = OpenFlyout(tree, anchor.Node, isOpen, content, flyout.Placement, flyout.Motion);
+        return anchor;
+    }
+
+    /// <summary>
+    /// Opens a popconfirm against the node while the signal is true (design §13.1, "The dialog and flyout group", "Popconfirm"): a
+    /// <see cref="Flyout"/> that holds the content above a <see cref="DialogButtons{T}"/> row of the buttons. A press on a button
+    /// closes it and then calls <paramref name="onChoose"/> with the button's value. Closing it otherwise, by a press outside it, Esc,
+    /// the window's deactivation, a scroll of a container its anchor is in, or false written to the signal, calls
+    /// <paramref name="onChoose"/> with <see langword="false"/>; a popconfirm whose scope is disposed while it is open calls
+    /// nothing. Enter presses the default button as in a dialog; Esc does not press
+    /// the cancel button but closes the popconfirm. The first focus is the dialog's (design §13.1, "The first focus"). The buttons
+    /// are made by the <see cref="DialogPresenter"/> provided where the popconfirm is declared.
+    /// </summary>
+    /// <param name="anchor">The node the popconfirm is placed against.</param>
+    /// <param name="isOpen">Whether the popconfirm is open, written both ways.</param>
+    /// <param name="content">The content above the buttons: a node of the same tree with no parent, made each time it opens.</param>
+    /// <param name="buttons">The buttons: at least one, one of the kind <see cref="DialogButtonKind.Cancel"/> at most, and one
+    /// default at most.</param>
+    /// <param name="onChoose">What runs once the popconfirm has closed, with the chosen button's value, or <see langword="false"/>
+    /// when no button was chosen; in the scope current now.</param>
+    /// <param name="options">Where the popconfirm goes and how it moves; below the node, at once, when <see langword="null"/>.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentException">No button, two cancel buttons, or two default buttons.</exception>
+    /// <exception cref="InvalidOperationException">There is no current scope.</exception>
+    public static Element Popconfirm(
+        this Element anchor,
+        Signal<bool> isOpen,
+        Func<Element> content,
+        IReadOnlyList<DialogButton<bool>> buttons,
+        Action<bool> onChoose,
+        PopconfirmOptions? options = null
+    )
+    {
+        ArgumentNullException.ThrowIfNull(isOpen);
+        ArgumentNullException.ThrowIfNull(content);
+        ArgumentNullException.ThrowIfNull(buttons);
+        ArgumentNullException.ThrowIfNull(onChoose);
+        CheckDialogButtons(buttons);
+        UiTree tree = anchor.TreeOrThrow();
+        RequireScope(nameof(Popconfirm));
+        PopconfirmOptions popconfirm = options ?? new PopconfirmOptions();
+        var choice = new PopconfirmChoice(isOpen, onChoose);
+        _ = Effect.Create(choice.Watch);
+        _ = OpenFlyout(
+            tree,
+            anchor.Node,
+            isOpen,
+            () =>
+            {
+                DialogPresenter presenter = DialogPresenter.Current.Use();
+                Element above = content();
+                return Column(above, DialogButtons(buttons, choice.Choose, new DialogButtonsOptions { Button = presenter.Button }));
+            },
+            popconfirm.Placement,
+            popconfirm.Motion
+        );
+        return anchor;
+    }
+
+    // A flyout's popup: the content in a box that is the dialog's root (its role, its title and description, its row's Enter), in a
+    // popup that takes the press outside it (design §13.1, "Closing": Avalonia's flyout passes no press on, Popup.cs line 101). Esc
+    // closes it whatever its row holds, as the table of "Closing" says.
+    private static PopupBlock OpenFlyout(
+        UiTree tree,
+        NodeHandle anchor,
+        Signal<bool> isOpen,
+        Func<Element> content,
+        PopupPlacement placement,
+        ShowMotion? motion
+    )
+    {
+        // The strings of the window's locale, read where the flyout is declared (design §2.13).
+        IReadOnlySignal<PrimitiveStrings> strings = PrimitiveStrings.Use();
+        DialogRoot? made = null;
+        return PopupBlock.Create(
+            tree,
+            anchor,
+            isOpen,
+            () =>
+            {
+                var root = new DialogRoot(tree) { EscDismisses = true };
+                Element surface = Box(DialogRoot.Key.Provide(root, content)).OnActionsOf<DialogAction>(root.Handle, root.Can);
+                root.Attach(surface.Node);
+                NodeHandle node = surface.Node;
+                _ = Effect.Create(() =>
+                    tree.SetPartAccessibility(node, new AccessibilityInfo { Role = SemanticsRole.Dialog, Name = strings.Get().DialogLabel })
+                );
+                made = root;
+                return surface;
+            },
+            new PopupOptions
+            {
+                Placement = placement,
+                Motion = motion,
+                ConsumeOutsidePress = true,
+            },
+            _ => made?.FocusFirst(surfaceLast: true)
+        );
+    }
+
+    // What a popconfirm chose: a button's value, or false when it closed with none (design §13.1, "Popconfirm").
+    private sealed class PopconfirmChoice(Signal<bool> isOpen, Action<bool> onChoose)
+    {
+        private bool _open;
+        private bool _chosen;
+
+        // A button: the popconfirm closes first, then the choice runs.
+        public void Choose(bool value)
+        {
+            _chosen = true;
+            isOpen.Set(false);
+            onChoose(value);
+        }
+
+        // The signal: an opening clears the last choice; a closing with no button chosen chooses false. What the choice reads is
+        // not tracked, so that only the signal runs this again.
+        public void Watch()
+        {
+            bool open = isOpen.Get();
+            bool closed = _open && !open;
+            _open = open;
+            if (open)
+            {
+                _chosen = false;
+                return;
+            }
+
+            if (!closed || _chosen)
+            {
+                return;
+            }
+
+            Computation? running = ReactiveRuntime.Current;
+            ReactiveRuntime.Current = null;
+            try
+            {
+                onChoose(false);
+            }
+            finally
+            {
+                ReactiveRuntime.Current = running;
+            }
+        }
+    }
+}
