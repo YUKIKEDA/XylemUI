@@ -155,26 +155,25 @@ public sealed class PrimitiveTranslationsTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - This test app, which declares ps; Flutter 3.47.8's material_ps.arb has the English for the 28 keys' names the template
-    ///   takes from it, and its own text for closeButtonLabel.
+    /// - This test app, which declares ps; Flutter 3.47.8's material_ps.arb has the English for 28 of the keys the template
+    ///   takes from it, and Pashto for closeButtonLabel and the four words of the dialogs (OK, Cancel, Dialog, Alert).
     ///
     /// Steps:
     /// - Read the untranslated keys of ps.
     ///
     /// Expected:
-    /// - Every key of the template, primitives_en.arb, in its order, but closeButtonLabel: 42 keys.
+    /// - Every key of the template, primitives_en.arb, in its order, but closeButtonLabel and the four words of the dialogs: 42
+    ///   keys.
     /// </remarks>
     [Fact]
     public void Pashto_ListsTheCopiesOfTheEnglishAsUntranslated()
     {
         string template = Path.Combine(RepositoryRoot(), "src", "XylemUI.Primitives", "l10n", "primitives_en.arb");
         using JsonDocument file = JsonDocument.Parse(File.ReadAllText(template));
+        string[] translated = ["closeButtonLabel", "okButtonLabel", "cancelButtonLabel", "dialogLabel", "alertDialogLabel"];
         string[] expected =
         [
-            .. file
-                .RootElement.EnumerateObject()
-                .Select(static p => p.Name)
-                .Where(static name => !name.StartsWith('@') && name != "closeButtonLabel"),
+            .. file.RootElement.EnumerateObject().Select(static p => p.Name).Where(name => !name.StartsWith('@') && !translated.Contains(name)),
         ];
 
         IReadOnlyList<string> keys = PrimitiveStrings.UntranslatedFor(Locale.Parse("ps"));

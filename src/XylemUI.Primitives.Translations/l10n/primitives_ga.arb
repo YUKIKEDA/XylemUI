@@ -56,6 +56,14 @@
   "@keyboardKeyNumpadDivide": {"x-xylem-flutter": "material"},
   "keyboardKeyNumpadDecimal": "Num .",
   "@keyboardKeyNumpadDecimal": {"x-xylem-flutter": "material"},
+  "okButtonLabel": "Ceart go leor",
+  "@okButtonLabel": {"x-xylem-flutter": "material"},
+  "cancelButtonLabel": "Cealaigh",
+  "@cancelButtonLabel": {"x-xylem-flutter": "material"},
+  "dialogLabel": "Dialóg",
+  "@dialogLabel": {"x-xylem-flutter": "material"},
+  "alertDialogLabel": "Foláireamh",
+  "@alertDialogLabel": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "Dún",
   "@closeButtonLabel": {"x-xylem-flutter": "material"}
 }

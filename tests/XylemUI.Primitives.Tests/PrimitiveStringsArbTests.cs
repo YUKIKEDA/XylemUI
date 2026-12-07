@@ -37,6 +37,10 @@ public sealed class PrimitiveStringsArbTests
         "keyboardKeyNumpadDivide",
         "keyboardKeyNumpadDecimal",
         "closeButtonLabel",
+        "okButtonLabel",
+        "cancelButtonLabel",
+        "dialogLabel",
+        "alertDialogLabel",
     ];
 
     private static readonly string[] OwnKeys =
@@ -58,10 +62,11 @@ public sealed class PrimitiveStringsArbTests
     ];
 
     /// <summary>
-    /// The template has the 43 keys of the design: the 29 that take Flutter's material messages, marked with
-    /// <c>"x-xylem-flutter": "material"</c> (the 28 keys' names and the title bar's close button), and the 14 of its own,
-    /// unmarked (the 7 keys' names and the rating's 4 in WinUI's English, and the title bar's minimize, maximize, and restore
-    /// buttons, design §13.1, "タイトルバー"); each key has an <c>@key</c> with a description, and no <c>@key</c> is without its key.
+    /// The template has the 47 keys of the design: the 33 that take Flutter's material messages, marked with
+    /// <c>"x-xylem-flutter": "material"</c> (the 28 keys' names, row B7's four dialog words, and the title bar's close button), and
+    /// the 14 of its own, unmarked (the 7 keys' names and the rating's 4 in WinUI's English, and the title bar's minimize,
+    /// maximize, and restore buttons, design §13.1, "タイトルバー"); each key has an <c>@key</c> with a description, and no
+    /// <c>@key</c> is without its key.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -71,7 +76,7 @@ public sealed class PrimitiveStringsArbTests
     /// - Read the file as JSON; collect the keys, the keys whose <c>@key</c> has <c>x-xylem-flutter</c>, and the descriptions.
     ///
     /// Expected:
-    /// - The keys are the 43 above; the marked keys are the 29, each with the value "material"; every <c>@key</c> belongs to a
+    /// - The keys are the 47 above; the marked keys are the 33, each with the value "material"; every <c>@key</c> belongs to a
     ///   key and has a description that is not empty.
     /// </remarks>
     [Fact]

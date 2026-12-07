@@ -56,6 +56,14 @@
   "@keyboardKeyNumpadDivide": {"x-xylem-flutter": "material"},
   "keyboardKeyNumpadDecimal": "Num .",
   "@keyboardKeyNumpadDecimal": {"x-xylem-flutter": "material"},
+  "okButtonLabel": "Uredu",
+  "@okButtonLabel": {"x-xylem-flutter": "material"},
+  "cancelButtonLabel": "Otkaži",
+  "@cancelButtonLabel": {"x-xylem-flutter": "material"},
+  "dialogLabel": "Dijaloški okvir",
+  "@dialogLabel": {"x-xylem-flutter": "material"},
+  "alertDialogLabel": "Upozorenje",
+  "@alertDialogLabel": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "Zatvori",
   "@closeButtonLabel": {"x-xylem-flutter": "material"}
 }

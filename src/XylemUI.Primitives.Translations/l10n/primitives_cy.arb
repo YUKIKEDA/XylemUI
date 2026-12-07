@@ -56,6 +56,14 @@
   "@keyboardKeyNumpadDivide": {"x-xylem-flutter": "material"},
   "keyboardKeyNumpadDecimal": "Num .",
   "@keyboardKeyNumpadDecimal": {"x-xylem-flutter": "material"},
+  "okButtonLabel": "Iawn",
+  "@okButtonLabel": {"x-xylem-flutter": "material"},
+  "cancelButtonLabel": "Canslo",
+  "@cancelButtonLabel": {"x-xylem-flutter": "material"},
+  "dialogLabel": "Deialog",
+  "@dialogLabel": {"x-xylem-flutter": "material"},
+  "alertDialogLabel": "Rhybudd",
+  "@alertDialogLabel": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "Cau",
   "@closeButtonLabel": {"x-xylem-flutter": "material"}
 }

@@ -56,6 +56,14 @@
   "@keyboardKeyNumpadDivide": {"x-xylem-flutter": "material"},
   "keyboardKeyNumpadDecimal": "Num .",
   "@keyboardKeyNumpadDecimal": {"x-xylem-flutter": "material"},
+  "okButtonLabel": "Макул",
+  "@okButtonLabel": {"x-xylem-flutter": "material"},
+  "cancelButtonLabel": "Токтотуу",
+  "@cancelButtonLabel": {"x-xylem-flutter": "material"},
+  "dialogLabel": "Диалог",
+  "@dialogLabel": {"x-xylem-flutter": "material"},
+  "alertDialogLabel": "Эскертүү",
+  "@alertDialogLabel": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "Жабуу",
   "@closeButtonLabel": {"x-xylem-flutter": "material"}
 }

@@ -146,7 +146,8 @@ public sealed class TodoTests
     ///   again and press Esc. Click it again and click Remove.
     ///
     /// Expected:
-    /// - The dialog is the one popup, asks "Remove "Item 2"?", and its Remove button has the focus. After Cancel and after Esc: no
+    /// - The dialog is the one popup, asks "Remove "Item 2"?", and its Cancel button has the focus, as removing destroys the item
+    ///   (design §13.1, "The first focus"). After Cancel and after Esc: no
     ///   popup and the three items. After Remove: no popup, the rows are Item 1 and Item 3, and the heading reads "todos: 2" and
     ///   "left: 2".
     /// </remarks>
@@ -163,8 +164,8 @@ public sealed class TodoTests
         app.Click(remove);
         int asked = headless.Popups.Count;
         NodeHandle question = headless.Find("Remove \"Item 2\"?").Node;
-        NodeHandle confirm = app.Tree.Nodes.GetRef(headless.Find("Remove").Node).Parent;
-        bool confirmFocused = app.Tree.Focus.Focused == confirm;
+        NodeHandle cancel = app.Tree.Nodes.GetRef(headless.Find("Cancel").Node).Parent;
+        bool cancelFocused = app.Tree.Focus.Focused == cancel;
         app.Click(headless.Find("Cancel").Node);
         var kept = new List<(int Popups, int Items)> { (headless.Popups.Count, app.Labels().Count) };
         app.Click(remove);
@@ -176,7 +177,7 @@ public sealed class TodoTests
 
         Assert.Equal(1, asked);
         Assert.False(question.IsNone);
-        Assert.True(confirmFocused);
+        Assert.True(cancelFocused);
         Assert.Equal([(0, 3), (0, 3)], kept);
         Assert.Empty(headless.Popups);
         Assert.Equal(["[ ] Item 1", "[ ] Item 3"], app.Labels());

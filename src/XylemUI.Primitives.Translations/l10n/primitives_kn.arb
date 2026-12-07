@@ -56,6 +56,14 @@
   "@keyboardKeyNumpadDivide": {"x-xylem-flutter": "material"},
   "keyboardKeyNumpadDecimal": "Num .",
   "@keyboardKeyNumpadDecimal": {"x-xylem-flutter": "material"},
+  "okButtonLabel": "ಸರಿ",
+  "@okButtonLabel": {"x-xylem-flutter": "material"},
+  "cancelButtonLabel": "ರದ್ದುಮಾಡಿ",
+  "@cancelButtonLabel": {"x-xylem-flutter": "material"},
+  "dialogLabel": "ಡೈಲಾಗ್",
+  "@dialogLabel": {"x-xylem-flutter": "material"},
+  "alertDialogLabel": "ಎಚ್ಚರಿಕೆ",
+  "@alertDialogLabel": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "ಮುಚ್ಚಿರಿ",
   "@closeButtonLabel": {"x-xylem-flutter": "material"}
 }

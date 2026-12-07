@@ -56,6 +56,14 @@
   "@keyboardKeyNumpadDivide": {"x-xylem-flutter": "material"},
   "keyboardKeyNumpadDecimal": ". Num",
   "@keyboardKeyNumpadDecimal": {"x-xylem-flutter": "material"},
+  "okButtonLabel": "ماقۇل",
+  "@okButtonLabel": {"x-xylem-flutter": "material"},
+  "cancelButtonLabel": "بىكار قىلىش",
+  "@cancelButtonLabel": {"x-xylem-flutter": "material"},
+  "dialogLabel": "دىئالوگ",
+  "@dialogLabel": {"x-xylem-flutter": "material"},
+  "alertDialogLabel": "ئاگاھلاندۇرۇش",
+  "@alertDialogLabel": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "يېپىش",
   "@closeButtonLabel": {"x-xylem-flutter": "material"}
 }

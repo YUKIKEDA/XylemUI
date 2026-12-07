@@ -56,6 +56,14 @@
   "@keyboardKeyNumpadDivide": {"x-xylem-flutter": "material"},
   "keyboardKeyNumpadDecimal": "Num .",
   "@keyboardKeyNumpadDecimal": {"x-xylem-flutter": "material"},
+  "okButtonLabel": "እሺ",
+  "@okButtonLabel": {"x-xylem-flutter": "material"},
+  "cancelButtonLabel": "ይቅር",
+  "@cancelButtonLabel": {"x-xylem-flutter": "material"},
+  "dialogLabel": "መገናኛ",
+  "@dialogLabel": {"x-xylem-flutter": "material"},
+  "alertDialogLabel": "ማንቂያ",
+  "@alertDialogLabel": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "ዝጋ",
   "@closeButtonLabel": {"x-xylem-flutter": "material"}
 }

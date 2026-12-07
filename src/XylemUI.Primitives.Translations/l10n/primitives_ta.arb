@@ -56,6 +56,14 @@
   "@keyboardKeyNumpadDivide": {"x-xylem-flutter": "material"},
   "keyboardKeyNumpadDecimal": "Num .",
   "@keyboardKeyNumpadDecimal": {"x-xylem-flutter": "material"},
+  "okButtonLabel": "சரி",
+  "@okButtonLabel": {"x-xylem-flutter": "material"},
+  "cancelButtonLabel": "ரத்துசெய்",
+  "@cancelButtonLabel": {"x-xylem-flutter": "material"},
+  "dialogLabel": "உரையாடல்",
+  "@dialogLabel": {"x-xylem-flutter": "material"},
+  "alertDialogLabel": "விழிப்பூட்டல்",
+  "@alertDialogLabel": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "மூடுக",
   "@closeButtonLabel": {"x-xylem-flutter": "material"}
 }

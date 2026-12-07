@@ -56,6 +56,14 @@
   "@keyboardKeyNumpadDivide": {"x-xylem-flutter": "material"},
   "keyboardKeyNumpadDecimal": "Num .",
   "@keyboardKeyNumpadDecimal": {"x-xylem-flutter": "material"},
+  "okButtonLabel": "យល់ព្រម",
+  "@okButtonLabel": {"x-xylem-flutter": "material"},
+  "cancelButtonLabel": "បោះបង់",
+  "@cancelButtonLabel": {"x-xylem-flutter": "material"},
+  "dialogLabel": "ប្រអប់",
+  "@dialogLabel": {"x-xylem-flutter": "material"},
+  "alertDialogLabel": "ជូនដំណឹង",
+  "@alertDialogLabel": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "បិទ",
   "@closeButtonLabel": {"x-xylem-flutter": "material"}
 }

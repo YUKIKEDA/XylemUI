@@ -153,7 +153,7 @@ internal sealed partial class WindowInput
             return;
         }
 
-        IUriLauncher launcher = link.Launcher!;
+        ILauncher launcher = link.Launcher!;
         try
         {
             _ = launcher.LaunchUriAsync(uri);
