@@ -1478,7 +1478,7 @@ public enum FlyoutShowMode : byte { Standard, Transient }   // Transient は行 
 
 public sealed record FlyoutOptions
 {
-    public FlyoutShowMode ShowMode { get; init; }
+    public FlyoutShowMode ShowMode { get; init; }   // 実装の 4 つ目で Transient と一緒に足す。決定（PR #1137 の問い 3）
     public PopupPlacement Placement { get; init; } = PopupPlacement.Below;
     public ShowMotion? Motion { get; init; }
 }
@@ -1601,7 +1601,7 @@ public readonly record struct DialogSurface(Element? Title, Element? Message, El
   | キー | 文脈 | 動作 | 働き |
   | --- | --- | --- | --- |
   | `enter` | `DialogButtons` を持つダイアログの内容の箱（文脈 `Dialog`） | `dialog::Confirm` | `IsDefault` のボタンが使える時に、その `onClick` を呼ぶ。使えない時は受けない |
-  | `escape` | 同じ | `dialog::Cancel` | `Cancel` のボタンがあれば、その `onClick` を呼ぶ。無ければ、ボタンが 1 つだけならそのボタンを呼び、2 つ以上なら何もせずに受ける（1 巡目の 4 で決定）。Popconfirm の中では受けない（次の行） |
+  | `escape` | 同じ | `dialog::Cancel` | `Cancel` のボタンがあれば、その `onClick` を呼ぶ。無ければ、ボタンが 1 つだけならそのボタンを呼び、2 つ以上なら何もせずに受ける（1 巡目の 4 で決定）。Flyout と Popconfirm の中では受けない（次の行） |
   | `escape` | Popconfirm の内容の箱 | `popup::Dismiss`（Core の文脈 `Window` の行のまま） | `dialog::Cancel` が受けないので Core の行に進み、ポップアップを閉じて `isOpen` に `false` を書く。Popconfirm は、ボタンで選ばれずに閉じた時に `onChoose(false)` を呼ぶ（1 巡目の 11 の「Esc は取り消し」） |
 
   - 内容の箱は、`DialogButtons` が中にある時だけ文脈 `Dialog` を名乗る。`DialogButtons` を持たない `Dialog` は今のとおり、Core の `escape → popup::Dismiss`（文脈 `Window`）で閉じる（§7.3「閉じ方」）
@@ -1630,8 +1630,13 @@ public readonly record struct DialogSurface(Element? Title, Element? Message, El
   - `Standard` は開くと中の最初のフォーカスできるノードへフォーカスを移し、閉じたら戻す。中が何もフォーカスできなければ、内容の箱にフォーカスを置く（決定（[PR #1067 の問い 11](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437587461)））。Avalonia の `ShowMode == Standard` も中の最初の止まり先へ動かす（`Flyouts/PopupFlyoutBase.cs` 315〜326 行目）
   - `Transient` はフォーカスを動かさない（Avalonia の `FlyoutShowMode.Transient`、`Flyouts/FlyoutShowMode.cs` 17 行目）。行 PP1 の種類 1 のポップアップで開く
   - Tab はスコープの中を回る（§7.2）。モーダルではないので、外の押下は上の表のとおり閉じる
+  - **決定（[PR #1137 の問い 4](https://github.com/YUKIKEDA/XylemUI/pull/1137#issuecomment-7474055367)、2026-12-07、オーナーが推奨のとおりに決定）:** 中に `DialogButtons` を入れた Flyout でも、Esc は並びの中身に関わらず Flyout を閉じ、取り消しのボタンを押さない（`dialog::Cancel` が受けず、`popup::Dismiss` へ進む）。Enter は既定のボタンを押す。上の「キー」の `escape` の行のとおり取り消しを押すと、取り消しの無い並びを持つ Flyout が Esc で閉じなくなり、「閉じ方」の表の Flyout の行と食い違う。Flyout はモーダルでなく、閉じることがそのまま取り消しである。Avalonia のボタンも、Flyout を Esc で閉じる（`Button.cs` 324〜326 行目）
+  - **決定（[PR #1137 の問い 3](https://github.com/YUKIKEDA/XylemUI/pull/1137#issuecomment-7474055367)）:** `FlyoutOptions.ShowMode` と `Transient` は、実装の 4 つ目（下の「実装の PR の分け方」）で一緒に足す。実装の 2 つ目は `Standard` だけを持ち、`FlyoutOptions` に `ShowMode` を置かない。使えない値を持つ `ShowMode` を先に出すと、`scope` の規則の「半分だけの機能」になるためである
+  - **`Transient` の Flyout を開いたアンカーの押下（決定（[PR #1137 の問い 1](https://github.com/YUKIKEDA/XylemUI/pull/1137#issuecomment-7474055367)）。行 PP1 の問い 4 が行 B7 に残したもの）:** `Transient` の押下は下へ届け、アンカーの `onClick` も走らせる。ただし、アンカーへの押下で閉じた Flyout は、同じクリックの間に書かれた `isOpen = true` では開き直さない。ポインタがアンカーから出た時、押下が取り消された時は、この印を消す。WinUI は、light dismiss の層を通した押下が flyout のアンカーのボタンに当たると `Button_SuppressFlyoutOpening` を呼び（microsoft-ui-xaml `3f2cbed` の `dxaml/xcp/components/ContentRoot/PointerInputProcessor.cpp` 1119〜1137 行目）、ボタンは次の `OpenAssociatedFlyout` だけを飛ばし（`dxaml/xcp/dxaml/lib/Button_Partial.cpp` 136〜155 行目）、ポインタが出た時・キャンセル・キャプチャを失った時に印を消す（同 114〜133 行目）。採らない案は `docs/design-decisions.md`「ダイアログとフライアウト（行 B7）」にある
 - **Popconfirm（形は Grill の 11 巡目。API の形は決定（[PR #1067 の問い 9](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437587461)））:** `Flyout`（`Standard`）の中に `content` と `DialogButtons<bool>` を並べる。ボタンの並び・Enter・最初のフォーカスは上と同じで、選んだら閉じてから `onChoose` を呼ぶ。Esc と外の押下は上の「キー」と「閉じ方」のとおり `popup::Dismiss` で閉じ、`onChoose(false)` を呼ぶ
   - options は `PopconfirmOptions` で、`ShowMode` を持たない。フォーカスを取らない形では、キーボードでボタンへ届かないためである。Grill の 11 巡目も「フォーカスを取る形にボタンの並びを載せる」と決めている
+  - **ボタンの見た目（決定（[PR #1137 の問い 2](https://github.com/YUKIKEDA/XylemUI/pull/1137#issuecomment-7474055367)、2026-12-07、オーナーが推奨のとおりに決定））:** ボタンは、宣言した場所の `DialogPresenter.Current` の `Button` で作る。`await` の API のボタンと同じ口で（1 巡目の 18）、テーマが `DialogPresenter` を根に置けば、Primitives の Popconfirm もテーマのボタンになる。`PopconfirmOptions` に見た目の口は足さない（PR #1067 の問い 9 の形のまま）
+  - 「ボタンで選ばれずに閉じた時」は、Esc・外の押下・窓の非アクティブ化・アンカーの祖先のスクロール・アプリが `isOpen` に false を書いた時で、どれも `onChoose(false)` を 1 回だけ呼ぶ。開いたまま持ち主の Scope が破棄された時は、何も呼ばない（実装の 2 つ目、PR #1137）
 - **Drawer（1 巡目の 14 で決定）:** モーダルの重ねるパネルで、`Side` の辺に置き、その辺の向きの全体の長さを取る。もう一方の向きの大きさは `content` が決める（テーマは下の値）。Flutter の `Drawer` の幅 304（`material/drawer.dart` 61 行目）、Fluent v9 の small・medium・large（下の「テーマ」）。端をなぞって開く形は入れない（Grill の 11 巡目、Issue #918。タッチの操作で、D14 がタッチとモバイルが前提の形を外した理由（モバイルは v1 の対象外、§0）と同じ）
   - **辺（2026-12-05、スパイクの後の問い 1 でオーナーが推奨のとおりに決定、[Issue #1065 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437500290)）:** 置ける辺は `Start`・`End`・`Bottom` の 3 つで、上の辺は持たない。Fluent v9 の Drawer の位置も start・end・bottom だけで（`react-drawer/library/src/shared/DrawerBase.types.ts` 44 行目）、Flutter は `Drawer`・`endDrawer` と下から出る bottom sheet、WinUI の `SplitView` は左右だけである。上から出すパネルが要るアプリが出てきた時に足す（今は行を立てない）。採らない案は `docs/design-decisions.md`「ダイアログとフライアウト（行 B7）」にある
 - **ホバーカード（1 巡目の 13 で決定。形は Grill の 11 巡目）:** ポインタがアンカーに入ってから `OpenDelay`（400 ms。§13.1 の Tooltip の「出るまで」と同じ）で開き、アンカーとカードの両方から出て `CloseDelay`（500 ms）で閉じる。間にどちらかへ戻れば閉じない。Fluent v9 の Popover の `mouseLeaveDelay` の既定は 500 ms である（`react-popover/library/src/components/Popover/usePopover.ts` 95 行目）。Avalonia の `TransientWithDismissOnPointerMoveAway` は、カードを 100 px 広げた範囲から出たら閉じる（`Flyouts/PopupFlyoutBase.cs` 346〜349 行目）が、アンカーとカードの間を斜めに動く時に閉じやすいので採らない
