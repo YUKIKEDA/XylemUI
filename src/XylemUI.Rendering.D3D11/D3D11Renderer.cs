@@ -1230,7 +1230,8 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         }
 
         var rgba = new DXGI_RGBA(color.R / 255f, color.G / 255f, color.B / 255f, color.A / 255f);
-        HResults.ThrowIfFailed(_swapChain->SetBackgroundColor(&rgba), "IDXGISwapChain1::SetBackgroundColor");
+        HRESULT result = _swapChain->SetBackgroundColor(&rgba);
+        HResults.ThrowIfFailed(result, "IDXGISwapChain1::SetBackgroundColor", RemovedReason(result));
         _background = color;
     }
 
