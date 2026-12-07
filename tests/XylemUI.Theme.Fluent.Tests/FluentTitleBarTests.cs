@@ -355,8 +355,9 @@ public sealed class FluentTitleBarTests
     }
 
     /// <summary>
-    /// In a window narrower than the bar's content, the content box shrinks to the width the buttons leave and clips the content,
-    /// and the three buttons stay at the right end (design §13.2, "大きさ", decided on Issue #995 after PR #1082's hardware check).
+    /// In a window narrower than the bar's content, the content box shrinks to the width the buttons leave and clips the content
+    /// sideways but not above or below, and the three buttons stay at the right end (design §13.2, "大きさ", decided on Issue #995
+    /// after PR #1082's hardware check).
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -367,12 +368,12 @@ public sealed class FluentTitleBarTests
     /// - Pump; read the bar's and each button's rectangle, and the frame's pixels.
     ///
     /// Expected:
-    /// - The bar (0, 0, 200, 32); the buttons (62, 0, 46, 32), (108, 0, 46, 32), and (154, 0, 46, 32). Red pixels left of x 62 in
-    ///   the bar's rows, and none at or right of x 62 or below the bar.
+    /// - The bar (0, 0, 200, 32); the buttons (62, 0, 46, 32), (108, 0, 46, 32), and (154, 0, 46, 32). Red pixels left of x 62
+    ///   in the bar's rows and below the bar, where the red box, centered on the bar, reaches 8 px down; none at or right of x 62.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
-    public async Task NarrowWindow_KeepsTheButtonsAtTheRight_AndClipsTheContent()
+    public async Task NarrowWindow_KeepsTheButtonsAtTheRight_AndClipsTheContentSideways()
     {
         Element bar = default;
         await using HeadlessApp app = await HeadlessApp.StartAsync(
@@ -389,8 +390,9 @@ public sealed class FluentTitleBarTests
 
         Rect[] rects = Rects(app, bar);
         Color[] pixels = app.Capture(out int width, out int height);
-        int redInside = 0;
-        int redOutside = 0;
+        int redInBar = 0;
+        int redBelowBar = 0;
+        int redRight = 0;
         for (int y = 0; y < height; y++)
         {
             for (int x = 0; x < width; x++)
@@ -398,21 +400,26 @@ public sealed class FluentTitleBarTests
                 Color pixel = pixels[(y * width) + x];
                 if (pixel.R > 200 && pixel.G < 60 && pixel.B < 60)
                 {
-                    if (x < 62 && y < 32)
+                    if (x >= 62)
                     {
-                        redInside++;
+                        redRight++;
+                    }
+                    else if (y < 32)
+                    {
+                        redInBar++;
                     }
                     else
                     {
-                        redOutside++;
+                        redBelowBar++;
                     }
                 }
             }
         }
 
         Assert.Equal([new Rect(0, 0, 200, 32), new Rect(62, 0, 46, 32), new Rect(108, 0, 46, 32), new Rect(154, 0, 46, 32)], rects);
-        Assert.True(redInside > 0, "no red inside the content box");
-        Assert.Equal(0, redOutside);
+        Assert.True(redInBar > 0, "no red in the bar");
+        Assert.True(redBelowBar > 0, "the content is clipped below the bar");
+        Assert.Equal(0, redRight);
     }
 
     /// <summary>

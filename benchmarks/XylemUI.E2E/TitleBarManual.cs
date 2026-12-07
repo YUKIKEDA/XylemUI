@@ -53,9 +53,9 @@ internal static class TitleBarManual
                 .OnClick(click)
                 .WindowControlArea(area);
 
-        // The title is clipped, and so shrinks to 0, in a narrow window, where the three buttons stay (design §13.2, "大きさ").
+        // The title shrinks to 0 and is clipped sideways in a narrow window, where the three buttons stay (design §13.2, "大きさ").
         Element bar = Row(
-                Box(Elements.Text(controls.Title).Foreground(Ink)).Padding(12, 8).Overflow(Overflow.Hidden, Overflow.Hidden),
+                Box(Elements.Text(controls.Title).Foreground(Ink)).Padding(12, 8).MinWidth(0).Overflow(Overflow.Clip, Overflow.Visible),
                 Row(
                     Button("_", WindowControlArea.Minimize, Hover, Press, controls.Minimize),
                     Button("[ ]", WindowControlArea.Maximize, Hover, Press, controls.ToggleMaximize),

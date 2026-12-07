@@ -181,7 +181,9 @@ public sealed unsafe partial class Win32Window
     // WM_GETMINMAXINFO (design §6.0.2, "最小の幅"): the smallest width the window is tracked to is at least the caption buttons'
     // width at the window's DPI with the frame of that DPI on the left and right, and the OS's own when that is wider. GPUI writes
     // its window's smallest size here in the same way (gpui_windows' events.rs lines 218 to 221). The first WM_GETMINMAXINFO comes
-    // before WM_NCCREATE, with no window object to answer it; the window is sized after it is made (ResizeClient).
+    // before WM_NCCREATE, with no window object to answer it; the window is sized after it is made (ResizeClient). The structure
+    // arrives holding the OS's defaults, so the other fields keep them without DefWindowProc, as in GPUI. The DPI is the window's
+    // when asked: a query before WM_DPICHANGED on a monitor of another DPI answers with the old one, as GPUI's does.
     private void KeepCaptionButtonsWidth(HWND hwnd, LPARAM lParam)
     {
         uint dpi = DpiReader(hwnd);
