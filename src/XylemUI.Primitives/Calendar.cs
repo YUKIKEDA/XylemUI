@@ -9,9 +9,9 @@ namespace XylemUI.Primitives;
 public static partial class Primitive
 {
     /// <summary>
-    /// Makes a calendar that chooses one day (design §13.1, "The date and time group", "Calendar"): a head of the period shown, with
-    /// the buttons that show the period before and after and the title button that goes up to the year and the decade view, over a
-    /// grid of six weeks of the month. A press, Enter, and Space choose a day; the arrows, Home, End, Page Up, and Page Down move
+    /// Makes a calendar that chooses one day (design §13.1, "The date and time group", "Calendar"): a head of the title button, which
+    /// goes up to the year and the decade view, then the buttons that show the period before and after, over a grid of six weeks of
+    /// the month. A press, Enter, and Space choose a day; the arrows, Home, End, Page Up, and Page Down move
     /// the focus over the days and the months and choose nothing. Tab stops once in the grid. To assistive technology the grid is a
     /// grid of rows of cells, the day chosen selected.
     /// </summary>
@@ -250,9 +250,11 @@ public static partial class Primitive
             _display = _options.DisplayMonth ?? Signal.Create(MonthOf(first ?? _today.Peek()));
             _active = first ?? _today.Peek();
 
+            // The title first, then the buttons of the period before and after, as WinUI's, Fluent v9's, and Avalonia's Fluent
+            // calendars place them (PR #1150's question 2): the order of Tab and of the accessibility tree.
             Element head = Row(
-                HeadButton(CalendarButton.Previous, Elements.Text("<"), out _previous),
                 HeadButton(CalendarButton.Title, title, out _title),
+                HeadButton(CalendarButton.Previous, Elements.Text("<"), out _previous),
                 HeadButton(CalendarButton.Next, Elements.Text(">"), out _next)
             );
             var months = new Element[_months];
