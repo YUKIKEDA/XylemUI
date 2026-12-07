@@ -6,7 +6,7 @@ A cross-platform native desktop GUI framework in C# / .NET 10, shipped as Native
 
 | What | Where |
 | --- | --- |
-| Design (canonical, Japanese) | `docs/design.ja.md` |
+| Design (canonical, Japanese) | `docs/design/` (one file per chapter, indexed by `docs/design.ja.md`) |
 | Rejected alternatives | `docs/design-decisions.md` |
 | Decisions with a measured reason | `docs/adr/` (one per file) |
 | Order and status of work | `docs/roadmap.md` |
