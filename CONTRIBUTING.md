@@ -1,10 +1,10 @@
 # Contributing to XylemUI
 
-XylemUI is in its design and spike phase. The design is `docs/design.ja.md` (Japanese), the order of work is `docs/roadmap.md`, and the conventions are `docs/conventions.md`.
+XylemUI is in its design and spike phase. The design is `docs/design/` (Japanese, one file per chapter, indexed by `docs/design.ja.md`), the order of work is `docs/roadmap.md`, and the conventions are `docs/conventions.md`.
 
 ## Workflow
 
-1. If the design still branches, it is settled first (a Grill, then a `design` Issue that updates `docs/design.ja.md`).
+1. If the design still branches, it is settled first (a Grill, then a `design` Issue that updates `docs/design/`).
 2. Every change starts from an Issue opened with a template in `.github/ISSUE_TEMPLATE/`. Blank issues are disabled.
 3. Branch from `main` as `type/<issue-number>-<slug>`.
 4. Run `./build.ps1` before opening a pull request. It checks formatting (CSharpier), builds with warnings as errors, and runs every test project.

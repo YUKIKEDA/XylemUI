@@ -5,7 +5,7 @@ alwaysApply: true
 
 # Performance rules
 
-The hot path is the frame path (`docs/design.ja.md` §2.10, §11.5): input dispatch, `Batch` flush, invalidation, materialization, layout, DisplayList and HitTestList build, upload, present. It also covers pointer move and hover handling. Construction of nodes, styles, and resources may allocate; the steady-state frame does not.
+The hot path is the frame path (`docs/design/02-architecture.md` §2.10, `docs/design/11-acceptance.md` §11.5): input dispatch, `Batch` flush, invalidation, materialization, layout, DisplayList and HitTestList build, upload, present. It also covers pointer move and hover handling. Construction of nodes, styles, and resources may allocate; the steady-state frame does not.
 
 These rules come from the shape of Cysharp's R3, ZLinq, ZString, MemoryPack, and MagicOnion (read in `.repos/`), applied to this framework. A claim that a rule was followed is a measurement, not a reading of the code (`.cursor/rules/bench.mdc`).
 

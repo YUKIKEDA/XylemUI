@@ -1,6 +1,6 @@
 # XYLEM120: An effect, a cleanup, or an element is made after an await
 
-Severity: Warning. Design: `docs/design.ja.md` §2.2, "Analyzers"; §2.3.
+Severity: Warning. Design: `docs/design/02-architecture.md` §2.2, "Analyzers"; §2.3.
 
 ## What it reports
 
