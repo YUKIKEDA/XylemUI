@@ -17,7 +17,7 @@ A decision that takes away the value a measurement item waits for rewrites that 
 
 An acceptance item of a PR does not wait for a row that has not started. If the item needs something that row will decide, the PR that has the item does a named interim step, and the later row keeps only what is left. LC4's design first made its second implementation PR show Japanese key names "without adding a reference", while which project references the translations was left to row C0, which had not started; the review found that the item could not be checked, and the design moved the reference to `XylemUI.Desktop` and left C0 the NuGet package shape (PR #1059).
 
-A row that is `done` did everything its design section gives it. Before a row is closed, search `docs/design.ja.md` for its ID and title.
+A row that is `done` did everything its design section gives it. Before a row is closed, search `docs/design/` for its ID and title.
 
 Not allowed:
 

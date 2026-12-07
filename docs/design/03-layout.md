@@ -1,0 +1,583 @@
+## 3. レイアウトエンジン：統一ボックスモデル（Taffy方式）
+
+### 3.1 比較検討の結論
+
+**D4 で要件だけで比べ直した（オーナー決定、Issue #104）。** 比べたのは、Flutter の箱の制約、Avalonia（WPF）の Measure / Arrange、CSS のサブセット（Block / Flex と §3.3 の Grid を 1 つのエンジンで扱う Taffy の方式。Chromium も同じ意味）、制約ベース（Auto Layout の元になった Cassowary）の 4 つ。Yoga も CSS の flexbox のサブセットなので、3 つ目に含めた。速さは L4 の実測（`docs/benchmarks/l4-layout.md`、10,101 ノード、同じ機械で交互）。
+
+| 基準 | Flutter の箱の制約 | Avalonia の Measure / Arrange | CSS のサブセット（採用） | 制約ベース（Cassowary） |
+| --- | --- | --- | --- | --- |
+| 仕組み | 親が最小・最大を渡し、子は 1 回で大きさを返す | 親が使える大きさを渡し、子は望む大きさを返す。並べ方はパネルごと | 決まった寸法と軸ごとの使える空間を渡す。内容の大きさは別に問い合わせ、ノードに持つ | 一次の等式・不等式を、強さ（required / non-required）付きで解く |
+| 最初の layout | 1,047 µs（葉 1 つに 1 回） | 5,398 µs | 3,082〜4,973 µs（葉 1 つに 3〜4 回） | 1 万ノードの実測は無い |
+| 1 か所の変更 | 5.0 µs | 28.8 µs | 20.0〜38.0 µs | 解き直し 1 回 0.14〜0.66 ms（2001 年の論文の小さな例） |
+| 幅の変更 | 466 µs | 379 µs（`StackPanel` は子を無限の幅で測る） | 597〜1,762 µs | — |
+| 増分の再計算 | 境界は静的（`parentUsesSize` が偽、制約が tight、`sizedByParent`）。clean で制約が同じ子は早期に戻る | 大きさが測り直しても変わらなければ、親を無効にしない（`Layoutable.Measure` → `ChildDesiredSizeChanged`） | 計算された境界と読んだ印（§2.4.1）。計測のキャッシュ | 表を増分で更新する |
+| 内容に合わせる大きさ | 1 回で答える方式の外。内容の大きさの問い合わせは高くつき（`table.dart` の `IntrinsicColumnWidth`）、深い木で 2 乗になりうる（`proxy_box.dart` の `IntrinsicWidth`） | パネルによる。`Grid` は内容に合わせる行と `*` の行が循環すると最大 5 回測り、2 回目の幅が広いとセルが切れる（`Grid.cs`） | 自動の最小サイズ、min-content / max-content / fit-content を CSS どおり | 制約で書く |
+| 表現力 | `Row` は自動の最小サイズも shrink も持たない（はみ出す）。`Wrap` は伸縮しない。グリッドは同じ大きさのタイルだけ（`SliverGridDelegate`） | `StackPanel`・`Grid`（`*`、span）・`DockPanel`・`WrapPanel`。`StackPanel` は伸縮しない | flex の全部（wrap、伸縮、baseline、揃え、gap、`%`）と Grid（§3.3） | 任意の一次の関係 |
+| 検証の基準 | Flutter の実装そのもの | WPF / Avalonia の実装そのもの | Chrome の結果（Taffy の XML テスト。L1 の範囲を全件突き合わせた） | 解ける系なら一意。強さと循環の扱いはアプリが決める |
+| 予測しやすさ | Flutter の知識 | WPF / Avalonia の知識 | CSS の仕様と MDN。AI エージェントも広く学習している | 制約が曖昧なときに結果を予測しにくい |
+
+速さの差は、意味の差から来る。Flutter が最初の layout と 1 か所の変更で速いのは、内容に合わせる処理（自動の最小サイズ、shrink）を 1 回で答える方式の外に出し、アプリが `Expanded` を書くか高くつく問い合わせを使うからである。1 回の計算の費用は、Flutter と XylemUI でどちらも約 100 ns だった。Avalonia も、内容に合わせる `Grid` では繰り返し測る。幅の変更で速いのは、`StackPanel` が伸縮しないからである。
+
+**採用: CSS のサブセット（統一ボックスモデル、Taffy の方式）。** 理由:
+
+- フレームの予算（§11.3 の Layout 2.0 ms）を満たし、同じ意味の GPUI（L4 の時点の比較は Taffy 0.9.0）より 2〜8 倍速く、Avalonia にも幅の変更を除いて速い（L4）。行 L9 で比べる相手を Zed が出荷する Taffy 0.13.0 にすると 1.4〜10.4 倍で、絶対配置の子の場面の最初の layout だけ Taffy が 7 % 速い（`docs/benchmarks/l9-taffy-0.13.md`）
+- 正しさを外の正解（Chrome の結果）で確かめられるのは、この方式だけである
+- 内容に合わせる大きさ（テキストが重ならない自動の最小サイズなど）を、既定の意味の中で扱える
+- CSS の知識で、人も AI エージェントも結果を予測できる
+- Flex / Grid / 絶対配置を 1 つのエンジンと 1 つの型階層（`LayoutStyle.Algorithm`）で扱え、§2.4 のノード構造とつながる
+
+**採らないもの:**
+
+- Flutter の箱の制約に切り替える: 最初の layout と 1 か所の変更では最も速いが、外の正解による検証を失い、内容に合わせる大きさを高くつく問い合わせに追い出す
+- CSS のサブセットに加えて、Flutter の `Row` / `Column` に当たる簡単な並べ方を選べるようにする: 同じ見た目に 2 つの意味を持ち込み、予測しやすさを損なう。CSS でも `min-width: 0` を書けば計算は減る（L4 の S6b の意味の場面で、葉 1 つにつき 4 回から 3 回）
+- Avalonia の Measure / Arrange: 並べ方がパネルごとに分かれ、内容に合わせる大きさの意味がパネルで違う。外の正解が無い
+- ブラウザの CSS 全部: マージンの相殺・float・inline の流し込みなど、アプリの UI に要らない歴史的な挙動は、結果の予測しやすさを損なう（§3.2「ボックスモデルの意味論」）
+- 制約ベース: 1 万ノード規模の実測が無く、制約が曖昧なとき（強さで解を決めるとき）に結果を予測しにくい
+
+**取り入れるもの:** Avalonia の「子の大きさが測り直しても変わらなければ、親で止める」を、増分の再計算に足す（行 L5、オーナー決定）。L4 では、測っている場面（幅が変わる）に効かないとして外したが、文字を書き換えても大きさが変わらない、といったよくある変更に効く。
+
+根拠のソース: Flutter 3.38.5 の `rendering/object.dart`・`flex.dart`・`box.dart`・`proxy_box.dart`・`table.dart`・`wrap.dart`・`sliver_grid.dart`。Avalonia の `Avalonia.Base/Layout/Layoutable.cs`・`LayoutManager.cs`、`Avalonia.Controls/StackPanel.cs`・`Grid.cs`。Chromium の `third_party/blink/renderer/core/layout`。Badros, Borning, Stuckey「The Cassowary Linear Arithmetic Constraint Solving Algorithm」（ACM TOCHI、2001）。
+
+### 3.2 設計
+
+`LayoutPass`本体は§2.4.1で定義済み（`SelfDirty || SubtreeDirty`でalgorithmを実行、LayoutRequestによる制約源、worklist、pass中再invalidation対策込み）。ここでは`LayoutStyle`の型と、algorithm に渡す入力を示す（L1 の Grill で決定、Issue #74）。値の名前と既定値は CSS に合わせる。
+
+```csharp
+public abstract record LayoutAlgorithm
+{
+    public sealed record Flex(FlexProps Props) : LayoutAlgorithm;
+    public sealed record Grid(GridProps Props) : LayoutAlgorithm;
+    public sealed record Block(BlockProps Props) : LayoutAlgorithm
+    {
+        public static readonly Block Instance = new(default(BlockProps));
+    }
+
+    internal virtual bool IsSizedByParent => false;
+}
+
+// フレックスの容器の性質。既定値は CSS の初期値
+public readonly record struct FlexProps
+{
+    public FlexDirection Direction { get; init; }        // Row（既定）| Column | RowReverse | ColumnReverse
+    public FlexWrap Wrap { get; init; }                  // NoWrap（既定）| Wrap | WrapReverse。Balance は行 L6
+    public ContentAlignment JustifyContent { get; init; } // FlexStart（既定）| FlexEnd | Start | End | Center | SpaceBetween | SpaceAround | SpaceEvenly
+    public ItemAlignment AlignItems { get; init; }       // Stretch（既定）| FlexStart | FlexEnd | Start | End | Center | Baseline
+    public ContentAlignment AlignContent { get; init; }  // Stretch（既定）| FlexStart | FlexEnd | Start | End | Center | SpaceBetween | SpaceAround | SpaceEvenly
+    public LengthPercentage ColumnGap { get; init; }     // 列と列の間。既定 0
+    public LengthPercentage RowGap { get; init; }        // 行と行の間。既定 0
+}
+
+// ブロックの容器の性質（L1b の Grill で決定、Issue #88）。既定値は CSS の初期値
+public readonly record struct BlockProps
+{
+    public ItemAlignment JustifyItems { get; init; }     // 子の横の揃え。Stretch（既定。normal と同じ）| Start | End | Center
+    public ContentAlignment AlignContent { get; init; }  // 子のまとまり全体の縦の揃え。Normal（既定。上から積む）| Start | End | Center
+}
+
+// グリッドの容器の性質（P02f の Grill で決定、Issue #645）。既定値は CSS の初期値。トラックの並びは、作った配列をそのまま持ち、
+// 同じ配列を渡し直したときだけ「変わらない」とする
+public readonly record struct GridProps
+{
+    public ImmutableArray<GridTrack> Columns { get; init; }    // grid-template-columns と、その間の線の名前。空（既定）は明示の列なし
+    public ImmutableArray<GridTrack> Rows { get; init; }       // grid-template-rows と、その間の線の名前
+    public ImmutableArray<TrackSize> AutoColumns { get; init; } // grid-auto-columns。空（既定）は auto
+    public ImmutableArray<TrackSize> AutoRows { get; init; }    // grid-auto-rows。空（既定）は auto
+    public GridAutoFlow AutoFlow { get; init; }                // Row（既定）| Column | RowDense | ColumnDense
+    public ItemAlignment JustifyItems { get; init; }           // 子のセルの中の横の揃え。Normal（既定。Stretch と同じ）| Start | End | Center | Stretch | Baseline
+    public ItemAlignment AlignItems { get; init; }             // 子のセルの中の縦の揃え。値は JustifyItems と同じ
+    public ContentAlignment JustifyContent { get; init; }      // トラック全体の横の揃え。Normal（既定。Stretch と同じで auto のトラックを伸ばす。Taffy 0.15.1 の `src/style/grid.rs` 270〜271 行目）| Start | End | Center | Stretch | SpaceBetween | SpaceAround | SpaceEvenly
+    public ContentAlignment AlignContent { get; init; }        // トラック全体の縦の揃え。値は JustifyContent と同じ
+    public LengthPercentage ColumnGap { get; init; }           // 列と列の間。既定 0
+    public LengthPercentage RowGap { get; init; }              // 行と行の間。既定 0
+}
+
+// トラックの大きさ: Px | Percent | Fr | Auto | MinContent | MaxContent | FitContent(LengthPercentage) | MinMax(min, max)。
+// GridTrack は、トラック 1 本（TrackSize）、繰り返し（Repeat: 回数か AutoFill | AutoFit と、トラックの並び）、線の名前（Line）のどれか
+
+// 揃えの値には、あふれたときの揃え方を付けられる（CSS Box Alignment の safe / unsafe）。Safe は、はみ出すときに start に寄せる
+// （L1b の Grill で決定）。付けないときは unsafe と同じ。self-start / self-end は子自身の書字の向きによるので P03b
+// 欄の型は内部の 2 つで、キーワードとあふれたときの揃え方の組である（行 P02h1 の実装の PR #954 で、AlignItems と AlignContent から
+// 名前を変えた。Issue #952 でオーナーが決定）
+internal readonly record struct ItemAlignment(AlignItemsKeyword Keyword, bool Safe = false);       // 子をどこに置くか（*-items、*-self）
+internal readonly record struct ContentAlignment(AlignContentKeyword Keyword, bool Safe = false);   // 空きをどう配るか（*-content）
+internal enum AlignItemsKeyword : byte { Normal, Start, End, FlexStart, FlexEnd, Center, Baseline, Stretch }
+internal enum AlignContentKeyword : byte { Normal, Start, End, FlexStart, FlexEnd, Center, Stretch, SpaceBetween, SpaceAround, SpaceEvenly }
+
+// FlexProps と GridProps の JustifyContent と AlignItems は、公開の要素のメソッド .JustifyContent(value) と .AlignItems(value) で
+// 書く（行 P02h1、§2.13「容器の揃え」）。呼ぶ側が渡すのは公開の enum で、メソッドは Safe = false の内部の値にして欄に書く。
+// 公開の JustifyContent は AlignContentKeyword と、公開の AlignItems は AlignItemsKeyword と、同じ値を同じ順に持つ
+public enum JustifyContent : byte { Normal, Start, End, FlexStart, FlexEnd, Center, Stretch, SpaceBetween, SpaceAround, SpaceEvenly }   // → ContentAlignment
+public enum AlignItems : byte { Normal, Start, End, FlexStart, FlexEnd, Center, Baseline, Stretch }                                   // → ItemAlignment
+// ほかの揃えの欄（AlignContent・JustifyItems、BlockProps の 2 つ、LayoutStyle の AlignSelf・JustifySelf）と safe は、
+// 行 P02h まで部品だけが内部で書く
+
+public struct LayoutStyle
+{
+    public LayoutAlgorithm Algorithm;
+    public Position Position;                       // Relative（既定）| Absolute。絶対配置の基準は親（L2）
+    public EdgeInsets<LengthPercentageAuto> Inset;  // top / right / bottom / left。Auto（既定）| Px | Percent（L2）
+    public float AspectRatio;                       // 幅 ÷ 高さ。NaN（既定）なら持たない（L2）
+    public bool Hidden;                             // display: none。部分木ごと場所を取らない（L2）
+    public Length Width, Height;                    // Auto | Px | Percent | MinContent | MaxContent | FitContent | Stretch
+    public Length MinWidth, MinHeight;              // Width と同じ種類（L3）。Auto: フレックスの子は自動の最小サイズ、それ以外は 0
+    public Length MaxWidth, MaxHeight;              // Width と同じ種類（L3）。Auto: 上限なし
+    public EdgeInsets<LengthPercentage> Padding;    // Px | Percent
+    public EdgeInsets<LengthPercentage> Border;     // Px | Percent。レイアウトに効く幅だけ。色と角丸は描画（V1）
+    public EdgeInsets<LengthPercentageAuto> Margin; // Px | Percent | Auto
+    public float FlexGrow;                          // 既定 0
+    public float FlexShrink;                        // 既定 1
+    public Length FlexBasis;                        // Auto: 主軸のサイズ、それも Auto なら内容
+    public ItemAlignment? AlignSelf;                // null（既定。親の AlignItems）| AlignItems の欄と同じ値
+    public ItemAlignment? JustifySelf;              // ブロックの子の横の揃え。null（既定。親の JustifyItems）| Start | End | Center | Stretch
+    public GridSpan GridColumn, GridRow;            // グリッドの子の置き場所（P02f）。始まりと終わりの線: Auto（既定）| 線の番号（1 から、負は末尾から）| Span(n) | 名前の線
+    public Direction Direction;                     // Ltr | Rtl（P03b）
+    public WritingMode WritingMode;                 // §8.3
+}
+
+// algorithm と計測関数に渡す入力（Taffy の LayoutInput と同じ分け方）。§2.4.1 の AvailableSpace を置き換える
+internal readonly record struct LayoutInput(
+    OptionalSize KnownDimensions,   // 親が決めた border box の寸法（幅・高さ、それぞれ任意）。計算された境界の条件は §2.4.1
+    bool KnownWidthIsDefinite,      // 決まった幅が子の % の基準になるか。親が子自身の内容から決めた寸法は不定（Taffy の
+    bool KnownHeightIsDefinite,     // known_dimensions_are_definite。CSS Flexbox §9.8）
+    OptionalSize ParentSize,        // % の基準（親のコンテンツの箱）。不定の軸は値なし
+    AvailableSpace Available,       // 軸ごとに Definite(px) | MinContent | MaxContent
+    SizingMode SizingMode,          // InherentSize（自分のスタイルのサイズを使う）| ContentSize（使わない）
+    RequestedAxis Axis);            // Horizontal | Vertical | Both（大きさを 1 軸だけ求めるとき）
+
+// 計測関数（テキストなどの葉）が返すもの。ベースラインは baseline 揃えに使う。無ければ NaN
+internal readonly record struct MeasureResult(Size Size, float FirstBaseline);
+
+// 葉の内容の幅（L4 の Grill で決定、Issue #97）。Min は最も長い折り返せない並び（min-content）、Max は折り返さない幅
+// （max-content）で、1 回の計算で両方を返す（Chromium の ComputeMinMaxSizes）。DependsOnHeight は、決まった高さで答えが
+// 変わるか（aspect-ratio、縦書き）。knownHeight は決まった高さ、不定なら NaN
+internal readonly record struct IntrinsicWidths(float Min, float Max, bool DependsOnHeight);
+internal delegate IntrinsicWidths IntrinsicWidthsFunc(float knownHeight);
+```
+
+`LayoutAlgorithm.Flex` は S6b の `Flex(FlexDirection Direction)` を `Flex(FlexProps Props)` に置き換える。軸ごとの `Definite` / `MinContent` / `MaxContent` の型は Taffy と同じ `AvailableSpace` と呼び、S6b の同じ名前の型（4 つの float の最小・最大）は廃止する。Taffy のコードと見比べて読めるようにするため。長さの型は、使える場所で分ける。`Length` はサイズと basis と min / max（L3 から）、`LengthPercentageAuto` は margin と inset、`LengthPercentage` は padding と gap に使い、`padding: auto` のような書けない値をコンパイルの時点で止める。L1 では、min / max に内容の大きさ（`min-width: min-content` など）を書けなかった。GPUI が使う Taffy の `min_size` / `max_size` も `LengthPercentageAuto` で、Flutter と Avalonia の min / max も固定の値だけ。Chrome は持つが、Taffy の XML テストに使うものが無く期待値で確かめられないので、行 L3 に残した（Issue #83）。行 L3 で min / max を `Length` にし、期待値を Chrome から作って入れた（下の「L3 の方式」）。layout の実行と測るだけの実行の区別（Taffy の `RunMode`）は今の `commit` のままにする。型は `internal` のままで、公開の API は C0 で決める。
+
+`LayoutAlgorithm` はスタイル設定時にだけ生成し、毎フレームは生成しないため record class でよい。
+
+**ボックスモデルの意味論（CSS から持ち込まないもの）:** レイアウトはアプリ UI のための厳格なサブセットとし、CSS の歴史的な挙動は持ち込まない。人間にも AI エージェントにも結果を予測しやすくするためである。
+
+- **マージンの相殺（margin collapsing）はしない。** 隣接する兄弟・親子のマージンは常に足し合わせる
+- **float は持たない**
+- **inline formatting context は持たない。** 文字の並びはテキストノードの内部（§4）だけで扱い、要素をテキストの行に流し込むことはしない。例外は、テキストのノードが自分の子として持つインラインオブジェクトで、テキストの行の中に、その子の大きさの空きを作って置く（§4.8、行 T13、D9 の Grill）。ブロックの要素がテキストの行に流れ込むこと（CSS の inline formatting context）はしない
+- **`box-sizing` は常に border-box。** 指定したサイズはパディングとボーダーを含む
+- Block は子を主軸方向に順に積むだけのアルゴリズムとし、Taffy の Block 相当からマージン相殺を除いたものにする
+
+**Block / Flex の意味（L1 の Grill で決定、Issue #74）:** CSS（Chrome の結果）に合わせる。GPUI が使う Taffy も同じ意味で実装している。CSS から外すのは上の4つ（マージンの相殺・float・inline・content-box）と RTL（P03b）だけで、既定値も CSS の初期値にする。Flutter の `Row` / `Column`（既定は center 揃え、自動の最小サイズなし）には合わせない。Chrome の期待値をそのままテストの基準に使え、CSS を知っている人にも AI エージェントにも結果を予測しやすいため。
+
+- **`Auto` の大きさ:** Block の子と、交差軸が `Stretch` のフレックスの子は、使える幅（交差軸の大きさ）すべて。それ以外は内容の大きさ。指定したサイズは border box（パディングを含む）
+- **ボーダー:** padding と同じく内容の箱を内側へ狭め、指定したサイズ（border box）に含む。GPUI（Taffy）・Avalonia（`Border` の `BorderThickness`）・Flutter（`Container` が `BoxDecoration` のボーダーを padding として足す）も、ボーダーの幅がレイアウトに効く（Issue #80）
+- **`%`:** サイズ・min / max・basis は、親のコンテンツの箱の同じ軸に対して。親のその軸が不定なら、サイズは `Auto`、min は 0、max は上限なしとして扱う。padding・border・margin は、上下も親の幅に対して（CSS）。gap は容器のコンテンツの箱の同じ軸に対して
+- **`MinContent` / `MaxContent` / `FitContent`:** 内容の最小の大きさ（テキストなら最も長い折り返せない並び）、最大の大きさ（折り返さない幅）、`min(MaxContent, max(MinContent, 使える大きさ))`。`Stretch` は、使える大きさからマージンを引いた大きさ（CSS Sizing 4 の stretch-fit）。L3 から、min / max にも同じ種類を書ける。テキストの改行は T1 なので、それまでのテキストは MinContent も 1 行の幅
+- **min / max:** すべてのノードに持つ。min と max がぶつかれば min が勝つ（CSS）
+- **自動の最小サイズ:** フレックスの子の主軸の min が `Auto` なら、内容に基づく最小サイズ（CSS Flexbox §4.5）より縮まない。テキストが重ならない代わりに、省略記号で切るテキストには `MinWidth = Px(0)` を書く（GPUI の `min_w_0` と同じ）。スクロールする箱では 0（V2）
+- **Block:** 子を上から順に積む。マージンは常に足し合わせる（相殺しない）。左右の `auto` のマージンは、残りの幅を分けて子を寄せる。`justify-self`（既定は親の `justify-items`）が `stretch` 以外なら、`auto` の幅は `fit-content` になり、子をその揃えで置く（`auto` のマージンが勝つ）。`align-content` が `normal` 以外なら、子のまとまり全体を 1 つとして縦に揃える（CSS Box Alignment §5.1）。`text-align` で子を寄せる古い挙動（`-webkit-left` など）は持ち込まない。Avalonia の `HorizontalAlignment`、Flutter の `Align` と `crossAxisAlignment` に当たる（L1b の Grill で決定、Issue #88）
+- **Flex:** CSS Flexbox §9 の手順どおり。主軸の仮の大きさは `FlexBasis` → 主軸のサイズ → 内容。空きは `FlexGrow` の比で分け、はみ出しは `FlexShrink` × 仮の大きさの比で削り、min / max で止まった子を固定して解き直す。wrap・逆向き・`justify-content`・`align-items` / `align-self`・`align-content`・gap・`auto` のマージン・baseline 揃えも CSS どおり。ベースラインは計測関数の `FirstBaseline`、持たない子は CSS と同じく border box から合成する。容器のベースラインは、親が読むときに、それを決める子（Flex は CSS Flexbox §8.5 の項目、Block はベースラインを持つ最初の子）から求める。Flutter の `getDistanceToBaseline` と同じで、読むと読まれた子に印が付く（§2.4.1）。layout のたびに求めると、ベースラインを誰も読まない容器でも最初の子に印が付き、固定サイズの子が境界でなくなる（PR #91 のレビュー）
+- **S6b からの変更:** S6b は交差軸を start 揃えだけにし、min / max を持たなかった。そのため `Auto` の高さの列に高さの上限がある制約を渡すと、shrink が働かず子が上限を越えてはみ出していた。L1a で直す
+
+**テストの基準（L1 の Grill で決定）:** Taffy の XML テスト（`tests/xml`、Chrome が出した期待値、MIT）のうち、border-box・LTR で L1 の範囲に入るものを全件取り込み、xUnit で通す。テキストの葉は、Taffy と同じ Ahem 方式の計測関数（1 文字 10 px の正方形）をテストの側に持つ。外すもの（マージンの相殺を含む Block、L2 と V2 の機能）は理由をつけて1つのファイルに並べる。手で書くテストは、XylemUI 独自の部分（キャッシュ、増分の再計算）だけにする。増分の再計算には、寸法の決まった子の中の変更で兄弟や親が動く場面（自動の最小サイズ・wrap・baseline・内容の大きさの容器）と、親の測るだけの結果がキャッシュに当たった後に子の中身を変える場面を入れる。取り込むときは、Taffy のライセンスと取り込んだコミット（e82f526）を、テストデータのフォルダに置く。
+
+**計測のキャッシュ（L1 の Grill で決定、L1a で測って N = 9、L4 で 4 にした、ノードの外の配列）:** layout の結果を1つと、測るだけの実行の結果を N 個持つ。問い合わせの種類（MinContent・MaxContent・確定した幅）が増えるので、1つでは、S6b で起きたように、種類の違う問い合わせが互いの結果を上書きし合う見込み。N は 1・2・4・9（Taffy は 9。最近使っていないものから上書きする）で、命中率・1か所の変更の時間・メモリ・`UiNode` の大きさと `TryGet`（コピー）の費用を測った表から、時間がそれ以上下がらない最小の数にする。項目を `UiNode` の中に持つ案と、別のアリーナに置く案を比べる。L1a の測定（`docs/benchmarks/l1a-layout.md`）で N = 9 にした（4 以下では、1か所の変更で計算し直しが 80 倍に増えた）。項目はノードの外の、スロットの番号で引く配列に置く（`UiTree.MeasuresOf`）。`UiNode` が 1,160 から 432 バイトになり、最初の layout と幅の変更が速かった。キーは `LayoutInput` とスタイル・子の構造・子孫の layout の版で、`ParentSize` は、そのノード自身のスタイルが `%` を使う軸だけ入れる（スタイルを設定したときにフラグを計算する。padding と margin の `%` は親の幅が基準なので幅の軸）。子の `%` はこのノードの大きさが基準で、このノードの入力が同じなら大きさも同じになるので要らない。Taffy（`cache.rs`、e82f526）は、計測の結果では `ParentSize` の幅を、layout の結果では両軸を、ノードのスタイルに依らずキーに入れる（PR #75 のレビューの後の Grill で決定。Taffy の部分は Issue #83 で事実に直した）。
+
+**性能の受け入れ（L1 の Grill で決定、L1a の測定の後で決め直した）:** 比べる相手は、同じ機械・同じ場面で交互に測った Flutter・Avalonia・GPUI。場面は 10,101 ノード（列 1 → 行 100 → 葉 100）で、S6b の意味（フレックスの子の min を 0）・CSS の既定・`%` ありの 3 つ。測り方と表は `docs/benchmarks/l1a-layout.md`。(1) 意味が同じ GPUI のレイアウト（GPUI が使う版の Taffy）より、最初の layout・1か所の変更・幅の変更が、ばらつきを超えて遅くない。(2) 幅の変更が §11.3 の Layout の予算（2.0 ms）の内側。1 万ノードの最初の layout は、起動か大きな画面の切り替えにしか起きないのでフレームの予算に入れず、(1) で見る（起動の全体は M1b の 1 万の日本語テキストノードで測る）。(3) 定常状態のアロケーションが 0。L1a で 3 つとも満たした。最初の S6b の簡略な flex との比較は、CSS の手順の計算の回数（葉 1 つにつき 4〜9 回。Taffy も同じ）で満たせないので、比べる相手から外した。Flutter（XylemUI より、最初の layout が S6b の意味で約 3 倍・CSS の既定で約 6 倍速く、1か所の変更が約 5〜9 倍速い）と Avalonia（幅の変更が約 3〜6 倍速い）との差は、行 L4 で、CSS の結果を変えずに詰める（オーナー決定）。
+
+**進め方（L1 の Grill で決定）:** L1a（`LayoutInput`・長さのすべての種類・min / max・`%`・ボーダー・自動の最小サイズ・キャッシュ・S6b の shrink の不具合、それに CSS の既定値の動き: `align-items: stretch`・`justify-content: flex-start`・`row` / `column`・`nowrap`）、L1b（既定値以外の値: wrap・`justify-content`・`align-*`・`align-self`・gap・baseline・逆向き・`auto` のマージン）の順。既定値の動きを L1a に入れるのは、既定の動きが CSS と合わないと Taffy の XML テストがほとんど通らないため（Issue #80）。Taffy の XML テストは使えるようになった分から通し、L1b で範囲の全件が通る。絶対配置・aspect-ratio・表示しないノードは L2、`flex-wrap: balance`（CSS Flexbox Level 2 の草案）は L6、`overflow` のレイアウトの意味（スクロールする箱の自動の最小サイズは 0、スクロールバーの幅）は V2。
+
+**L3 の方式（L3 の Grill で決定、Issue #129。実装で直した点は Issue #133）:** 長さの残りを CSS どおりに入れる。crates.io の gpui 0.2.2 が固定する Taffy 0.9.0 の `Dimension` は長さ・`%`・`auto` だけで、どれも持たない。Zed が出荷する Taffy 0.13.0 は、`min-content`・`max-content`・`fit-content`・`fit-content(px / %)` を持ち、min / max にも書けるが、`stretch` は持たない（行 L9 で確かめた、`style/compact_length.rs`・`style/mod.rs`）。Taffy 0.15（clone）は、width / height と flex-basis の大きさのキーワードを解く処理（`resolve_sizing_keyword`）を持つので、期待値を作った版として読んで移植した。Taffy 0.15 の min / max は `LengthPercentageAuto` で、キーワードを持たない（L3 の Grill では持つと書いていたが、実装で読んで誤りとわかった）。min / max のキーワードの意味は、Chrome から作った期待値に合わせる。
+
+- **min / max の内容の大きさと `Stretch`:** 入れる。幅では、内容の大きさ（子の内容を測る）と stretch-fit の大きさが、ブロック・フレックス・絶対配置のどこでも効く。高さの内容の大きさは、列のフレックスの主軸でだけ内容の高さになり、ブロック・行の交差軸・絶対配置では初期値（min は `auto`、max は上限なし）として扱う。折り返す行と列でも同じ。高さの `Stretch` はどこでも効く。解いた制限は、固定の制限と同じく aspect-ratio でもう一方の軸に移る（Chrome 155 の結果）。制限は親が子を測って解く。子の内容を読むので、固定の大きさでも構造の境界にしない。根は、layout の pass がウィンドウに対して解く。Taffy の XML テストに使うものが 0 件なので、期待値は Chrome から作る（36 件。折り返す行と列、aspect-ratio を持つノードの 6 件は PR #134 のレビューで足した）。Taffy の gentest（ChromeDriver で Chrome for Testing を動かし、HTML を開いて結果を XML に書く道具。clone の `scripts/gentest`）を作業用のフォルダに写し、XylemUI のテストの HTML だけを置いて動かす。HTML と作った XML は `tests/XylemUI.Core.Tests/Fixtures/XylemUI/` に置き、作り方の手順と Chrome の版（試しに作ったときは 155.0.8059.84）を同じフォルダに書く。Flutter は内容の幅に合わせる `IntrinsicWidth` を持つが、推測の layout を 1 回足すので高くつき、最悪で木の深さについて O(N²) になる（API ドキュメント）。XylemUI は内容の幅を 1 回の計算で求める（L4）ので、min / max に内容の大きさを書いても、問い合わせは増えない
+- **`FitContent(長さ)` は入れない（実装で決め直した、オーナー決定）:** Chrome 155 は `width`・`max-width`・`flex-basis` の値として受け付けず、宣言ごと捨てる。MDN の互換データでも Chrome と Safari は未対応で、Firefox は設定フラグの後ろにあるだけ。外の正解で確かめられず、Flutter・Avalonia も持たない（`docs/design-decisions.md`）。GPUI は、crates.io の gpui 0.2.2 の Taffy 0.9.0 は持たないが、Zed が出荷する Taffy 0.13.0 は持つ（行 L9 で分かった）。それでも、期待値を確かめる外の正解が無いことは変わらないので、外したままにする（オーナー決定、Issue #139）。Taffy の実装をなぞって期待値を作ると、自分の写しと比べるテストになる
+- **`Stretch`:** CSS どおり。Taffy の XML テスト 24 件を基準にする（実装では 14 件が通る。子のマージンが親の辺と接して Chrome が相殺する 4 件は、マージンを相殺しない設計（§3.2）により外した。float を使う 4 件は設計に float が無いので、`overflow` を使う 2 件は行 V2 を待つので外れる）。Avalonia の既定の `HorizontalAlignment.Stretch` と、Flutter の `double.infinity` の幅に当たる、場所いっぱいに広げる意味を、大きさとして書ける
+- **`flex-basis: content` は行 V2:** Taffy の XML テストの 2 件（`flex_basis_content_row`・`flex_basis_content_column`）で確かめて入れる。L3 の Grill は、この 2 件が `overflow` も使うので V2 まで通せないとしたが、2 件とも `overflow` を使わない（Taffy の HTML の原本も同じ。V2 の Grill の調べ）。Taffy 0.13.0 には無く、main は主軸の大きさのプロパティを無視して max-content で測る（`style/compact_length.rs` 268・404 行目、`compute/flexbox.rs` 1009〜1013・1089〜1112 行目）
+- **受け入れ:** スキップの理由が行 L3 の Taffy の XML テストが 0 件。Chrome から作ったテストが全件通る。L1a・L1b・L2 の場面の指標が、main と順番をそろえて測ってばらつきを超えて遅くならない。定常状態のアロケーション 0
+
+**L2 の方式（L2 の Grill で決定、Issue #120）:** Taffy の XML テスト（Chrome の結果）のうち、L2 の機能だけを使う 204 件を基準にする（実装では 199 件が通る。親が `position: static` で、CSS の基準が親より外の祖先になる 3 件は下の決定により、マージンの相殺を見る 2 件はマージンを相殺しない設計（§3.2）により外した。PR #125、Issue #124）。L2 の機能とほかの行の機能（`overflow` の V2、右から左の P03b、Grid の P02f、`stretch` などの L3、balance の L6）を両方使う 28 件は、L2 の後もその行を待つ（PR #121 のレビューで、テストの属性を全部数えた）。
+
+- **絶対配置の基準は親:** `Position.Absolute` の子は、いつも親の容器（padding box）を基準に置く。CSS の「最も近い positioned の祖先」はとらない。GPUI の Taffy（0.9.0 も、Zed が出荷する 0.13.0 も `container_size`。0.13.0 は行 L9 で確かめた）、Flutter（`Stack` の中の `Positioned`）、Avalonia（`Canvas`）がそろって親を基準にする。Taffy は 0.15 で、CSS どおり最も近い positioned の祖先を基準にする仕組み（`oof.rs`）に変わった。Taffy の XML テストは、ほとんどの箱が `position: relative` で親が基準になるので、親を基準にしても通る（基準が親より外になる 3 件を除く。上）。大きさと位置の決め方（insets で狭めた containing block、stretch-fit の大きさ、静的な位置）は、テストの期待値を作った Taffy 0.15 に合わせる（オーナー決定、L2 の実装）。祖先を基準にすると、祖先をたどる処理と、基準の祖先が変わったときの無効化が増え、それを要る理由が要件に無い。`Inset` は、絶対配置では基準からの距離、相対配置では layout の後の位置のずれ（ほかの子を動かさない）で、どちらも CSS どおり
+- **絶対配置の子の中の変更:** 構造の境界にはせず、今の規則（§2.4.1）のまま伝える。親が両軸を決めた子（`left` と `right`、`top` と `bottom` の両方か、`Width` と `Height` がある子）は計算された境界になり、そうでない子の大きさの変化は親へ伝わって親を解き直す。子の大きさが変わると、`right`・`bottom` や揃えで決まる位置も変わるため。Flutter（`Stack` は子の大きさを使う）・Avalonia（`Canvas` は子の `DesiredSize` の変化で配置し直す）と同じ。L2 の実装で測ると、絶対配置の子の中の変更は Flutter の約 5 倍（10.3 µs と 2.0 µs。Avalonia 4.2 µs、Taffy 0.9.0 19.5 µs。当時の Flutter は 3.38.5 で、整数の µs で測っていた）で、差は子 1 つあたりの置き直しの費用だった（`docs/benchmarks/l2-layout.md`）。行 L7 で、clean で前回と同じ入力（容器の大きさ、border、2 つの静的な位置）を受ける子は、スタイルの解決もキャッシュの問い合わせもせずに、前回の大きさと位置を使うことにした（L7 の Grill、Issue #137）。子のスタイルと部分木は、変われば子に印が付くので、ほかに読むものは無い。前回の実行が子の内容を測っていたなら、測るときと同じく、内容を読んだ印を付け直す。Flutter の `RenderObject.layout`（`object.dart`、clean で制約が同じ子は `if (!_needsLayout && constraints == _constraints)` で戻る）と、Avalonia の `Layoutable.Arrange`（`Layoutable.cs`、`!IsArrangeValid || _previousArrange != rect` のときだけ配置する）と同じ考え方で、どちらも親は子をすべてたどる。絶対配置の子を境界にして、親は配置だけをやり直す案は採らない（`docs/design-decisions.md`）
+- **表示しないノード:** `LayoutStyle.Hidden` は、アルゴリズムとは別のフラグ（Avalonia の `IsVisible` と同じ）。意味は CSS の `display: none` で、ノードと部分木は layout されず、場所を取らず、矩形は 0。表示に戻すと、元のアルゴリズムで layout する。切り替えは `SetStyle` なので、ノードと親に印が付く。表示するかどうかと layout の方式は、別々の Signal につなぐ別々の性質なので、方式の 1 つにしない（D3 の Grill、Issue #441）。保持する木の Avalonia（`IsVisible`、`src/Avalonia.Base/Layout/Layoutable.cs` 546・622〜624 行目）と Flutter（`Offstage`）も、表示を layout の部品と別に持つ。GPUI は `display` に `None` をまとめる（`crates/gpui/src/styled.rs` 59〜62 行目）が、スタイルをフレームごとに作り直すので、前の方式を保つ必要が無い。場所を取ったまま描かない形（CSS の `visibility: hidden`、GPUI の `Visibility::Hidden`、`style.rs` 339〜346 行目）は、別の性質 `Visibility`（`Visible`・`Hidden`）で持つ（行 L13、Issue #867。Grill の 4 巡目でオーナーが決定、Issue #868）。API は `.Visibility(Visibility.Hidden)` と、Signal を取る形である。`Visibility.Hidden` のノードは layout され、大きさも兄弟の位置も変わらない。ノードと部分木は描かれず、ポインタは後ろのノードに届き、フォーカスを受けず、Tab は飛ばし、a11y の木と `SelectionArea` の選択にも入らない。部分木の中でフォーカスを持つノードはフォーカスを失う（§7「外れた・隠れた・無効になった」）。子孫を `Visible` にしても見えない（GPUI と同じ: `crates/gpui/src/elements/div.rs` 2535 行目で、子を描く前に戻る。GPUI は、その前の 2533 行目でホバーのグループの処理だけは登録する。XylemUI は部分木のヒットをすべてやめるので、そこは違う。CSS は子孫が見せ直せる。Issue #867 の Grill でオーナーが決定）。隠れたノードが持つポインターのキャプチャと、隠れたノードを基準にしたポップアップは、場所を取らない `Hidden` と同じ扱いで、何もしない（同じ Grill）。印は `LayoutStyle` に置かず、入力の部分（`NodeInput`）に置くので、切り替えは layout を走らせず、描き直しの印だけを付ける。`UiNode.HidesSubtree` が 2 つの形（場所を取らない `Hidden` と、場所を取る `Visibility.Hidden`）をまとめて答える。Flutter の `Offstage` も場所を取らず、描画もヒットテストもしないが、子の layout は続ける（API ドキュメント: "lays the child out as if it was in the tree" "without painting anything" "without taking any room in the parent"）。`Hidden` は部分木ごと layout しない。L2 が決めるのは layout の意味だけで、描画とヒットテストで `Hidden` の部分木を飛ばすのは、木を描画とヒットテストに通す行 V1 で入れる（今は木を描画もヒットテストもしない）
+- **aspect-ratio:** CSS どおり（自動の大きさの軸を、もう一方の軸と比から決める。min / max と自動の最小サイズにも効く）。Flutter の `AspectRatio` はウィジェットで、制約の中で最大の大きさを取るので、意味が違う
+- **`flex-wrap: balance` は行 L6:** CSS Flexbox Level 2 の草案で、Chrome は実験的な実装。Flutter（`Wrap`）・Avalonia（`WrapPanel`）・GPUI（Taffy の `FlexWrap` は、0.9.0 も Zed が出荷する 0.13.0 も NoWrap・Wrap・WrapReverse だけ）のどれも持たない。Taffy は 0.14.0 から持つ（`flexbox_balance` の機能、CHANGELOG の #1105）が、GPUI はその版を使っていない。草案のうちに入れると、仕様が変わったときに作り直す
+- **受け入れ:** スキップの理由が行 L2 の Taffy の XML テストが 0 件になる（L2 の機能だけを使う 204 件が通り、ほかの行も待つ 28 件は理由がその行になる）。`Hidden` を切り替えたときの再 layout（部分木の矩形が 0 になり、兄弟が詰まる。表示に戻すと元に戻る）のテスト。L1a・L1b の場面の指標（最初の layout・1 か所の変更・内容の変更・幅の変更）が、main と順番をそろえて測ってばらつきを超えて遅くならない。定常状態のアロケーション 0（絶対配置の子と表示しないノードを含む木で）。比較に、絶対配置の子の中の変更の場面を足し、Flutter（`Stack`）・Avalonia（`Canvas`）・GPUI（Taffy 0.9.0）でも測る（GPUI は PR #125 のオーナーの指摘で足した）
+
+**L1b の受け入れ（L1b の Grill で決定、Issue #88）:** L1a の比較に wrap の場面（1 万個の 10 × 10 の箱を、幅の決まった容器で折り返す。Flutter `Wrap`、Avalonia `WrapPanel`、GPUI の Taffy 0.9.0 の `flex-wrap`）を足す。wrap の場面の受け入れは L1a と同じ 3 つで、GPUI のレイアウト（Taffy 0.9.0、同じ CSS の意味で比べられる相手）よりばらつきを超えて遅くない、幅の変更が 2.0 ms の内側、定常状態のアロケーション 0。wrap の場面は L1a に無いので、L1a からの変化は比べない。L1a の 3 つの場面は、L1a のコミットと交互に測って悪くならないこと。L1b では 1 か所の変更の 4 つの項目が 4〜8 % 遅くなり、オーナーの判断で受け入れて行 L4 に回した（PR #91、`docs/benchmarks/l1b-layout.md`）。Flutter と Avalonia との差は行 L4。`safe` / `unsafe` は Flutter・Avalonia・Taffy 0.9.0 に無い（0.9.0 の `AlignItems` は Start・End・FlexStart・FlexEnd・Center・Baseline・Stretch）が、CSS どおりの意味にそろえる L1 の決定に従って入れる。Zed が出荷する Taffy 0.13.0 は持つ（`AlignmentSafety`、行 L9 で確かめた）。
+
+**L4 の方式（L4 の Grill で決定、Issue #97）:** CSS の結果を変えずに、計算の回数と、1 つの子の変更で親の flex を解き直す費用を減らす。L1a の場面の葉 1 つの計算は、S6b の意味で 4 回（幅の max-content を、交差軸の空間だけ違えて 2 回、高さ、本番）、CSS の既定で 9 回（幅を交差軸の 3 つの状況 × min / max の 6 回、高さを 2 回、本番）だった。
+
+- **内容の幅（Chromium の方式）:** ノードの内容の幅の最小と最大を、1 回の計算で求める（Chromium の `ComputeMinMaxSizes`）。葉は `IntrinsicWidthsFunc` が返す。テキストは整形の結果から、最長の語の幅と 1 行の幅を一度に出せる。Block と Flex は、子の内容の幅から自分の内容の幅を 1 回の走査で求める。結果は、交差軸の大きさに依存しない限りノードに 1 つだけ持ち（Chromium の `intrinsic_logical_widths_`）、ノードが dirty になったら捨てる。依存すると計測関数か子が申告したときだけ、決まった高さごとに持つ（Chromium の `min_max_sizes_cache_`）。行の flex の基準の大きさ（max-content）と自動の最小サイズ（min-content）、Block の内容に基づく幅、`MinContent` / `MaxContent` / `FitContent` の幅は、ここから読む。高さ（列の主軸など）は今までどおり計測と layout で求める（Chromium もブロック方向は `Layout`）。計測関数は、今の `MeasureFunc`（大きさとベースライン）と、内容の幅の `IntrinsicWidthsFunc` の 2 つに分ける。1 つの関数が 2 つの意味の結果を返さないため
+- **2 乗にならない理由:** Flutter の内容の大きさの問い合わせは、(種類, 交差軸の大きさ) をキーにしたキャッシュ（`box.dart` の `_cachedIntrinsicDimensions`）で、入れ子の各段が違う大きさで問い合わせると計算し直す。`IntrinsicWidth` の試しの layout と合わせて、深い木で 2 乗になりうる（`proxy_box.dart`）。L1 の Grill はこれを理由に、制約の方式として却下した。依存しない限り 1 つだけ持つ方式は、1 回の変更で各ノードを 1 回だけ計算する
+- **1 か所の変更:** Flutter と Chromium と同じく、親の flex を解き直す。変わっていない子の確認を安くする。Flutter は、clean で制約が同じ子から早期に戻る（`object.dart` の `layout`、double 4 つの比較）。XylemUI は次の 3 つで、問い合わせの費用と回数を減らした（Issue #101）。(1) 保存したキーと今の入力を、キーを作らずに直接比べる。(2) `%` を使わないスタイルは、設定したときに長さを px に解いてノードに持つ（`LayoutState.Box`。どの親の下でも同じ値なので）。(3) 項目の基準の大きさと内容に基づく最小（CSS Flexbox §9.2.3、§4.5）は、前回の容器の実行の結果を、項目の計測のキャッシュに持つ（`FlexBaseMemo`。測るだけの実行と layout の実行で 1 つずつ。容器は 1 回の pass で両方を違う入力で受けるので、1 つでは互いに上書きし合った）。手順が読む容器の値（スタイルの版、交差軸の大きさと空間、内容を測るときの主軸の種類、項目が `%` か内容のキーワードを使うときだけ主軸の大きさ、項目が `%` を使うときは内容の箱の幅。行の幅は、決まっていても確定していないことがあり、そのときは主軸の大きさに入らない。PR #103 のレビュー）が同じなら、項目に問い合わせずに使い、前回内容を読んでいたなら読んだ印を付け直す。項目を dirty にすると計測のキャッシュと一緒に捨てる。Chromium と Flutter は、親の側で項目の途中の結果を持たない（オーナー決定、L4 の Grill の Q6）。子の大きさが変わらなかったときに親を解き直さない仕組みは、測っている場面（幅が変わる）に効かないので L4 では入れず、D4 で Avalonia の方式として取り入れて行 L5 に回した（§3.1）
+- **計測のキャッシュ:** 数を 9 から 4 にする（オーナー決定、L4 で決め直した）。内容の幅で、葉の幅の計測がキャッシュを通らなくなったので、4 で計算の回数が変わらない（L1a の 4 つの場面とも同じ回数）。1 ノードが 760 から 360 バイト、10,101 ノードの木で 12.5 から 5.9 MB（基準の大きさの引き継ぎを足して 456 バイト、7.5 MB）。2 では幅の変更が 3 倍遅くなった。初めて保存するときに確保する案（Chromium の `measure_cache_`）は、この場面で測られるノードが 10,100 あり 7.8 MB にしか減らず、間接参照と layout の中での確保で最初の layout が 15〜48 % 遅くなったので採らない。測られないノードが多い木を測る場面ができたら決め直す
+- **受け入れ:** 指標（最初の layout・1か所の変更・幅の変更、L1a の 3 つの場面と wrap の場面）ごとに、Flutter・Avalonia・GPUI のうち最も速いものと、ばらつきの中で同等を目標にする。届かない指標は、CSS の手順で避けられない計算の回数と 1 回の費用で説明できるときだけ受け入れる（オーナー決定）。Flutter の `Row` は自動の最小サイズも shrink も持たないので、同じ計算をしていない。L1a と L1b の受け入れ（GPUI より遅くない、幅の変更が 2.0 ms の内側、定常状態のアロケーション 0）は保つ
+
+テキストノードは4章の`MeasureText`をBlock/Flexの葉ノードとして利用する。スクロールする箱は、CSS の `overflow` の意味で扱う（§3.4.1「スクロールする箱」、V2 の Grill）。
+
+**Width-for-Height問題とテキスト計測キャッシュ**: Flexboxのmin-content/max-content計算では、幅が確定する前に複数回サイズ計測が走りうる。テキストは「幅が決まるまで高さが確定しない」強い非線形性を持つため、`MeasureText`（§4.3、BiDi解析+HarfBuzzシェーピングを含む）が同一フレーム内で複数回呼ばれるとボトルネックになる。これを避けるため、シェーピング結果と改行位置計算を分離した2段階キャッシュにする。
+
+```csharp
+internal sealed class ShapedTextCache
+{
+    public bool Valid;                             // 内容かスタイルが変わると false。配列は残して使い回す
+    public ShapingResult? Result;                  // §4.1 Pass1。幅に依存しない。空の内容では null
+    public float MinWidth, MaxWidth;               // 内容の幅
+    public LineMetrics EmptyLine;                  // 空の内容の 1 行
+}
+
+internal sealed class LineBreakCache
+{
+    // §4.1。幅ごとに 4 つまで。超えたら、確定した幅の項目を除いて最も古いものを上書きする（下の「文字の葉」）
+    private LineBreakEntry?[] _entries;            // 初めて使うときに作り、使い回す
+    private Widths _widths;                        // 鍵（InlineArray(4)）。MinContent は最小の内容の幅に、
+                                                   // 最大の内容の幅以上と MaxContent は +∞ に置き換えてから引く
+    private Stamps _used;                          // 最後に使った時（最も古いものを探す）
+    private Sizes _sizes;                          // 行が作る大きさと最初のベースライン（MeasureResult）
+    public int Committed = -1;                     // layout の確定で使った項目。-1 は無し
+}
+
+internal sealed class LineBreakEntry
+{
+    public float Width;
+    public readonly LineBreakResult Lines = new(); // Pass1
+    public readonly LineLayoutResult Layout = new(); // Pass2
+}
+```
+
+テキスト内容が変わった場合は`ShapedTextCache`ごと無効化、幅制約だけが変わった場合は`LineBreakCache`のみ再計算する。`MeasureText`（§4.3）は Signal を読まない。入力は UiNode に既に書き込まれたテキスト（`TextLeaf.Buffer` の `ReadOnlySpan<char>`）と `TextStyle`。
+
+**文字の葉（V1a の Grill でオーナーが決定、Issue #296）:** 文字の葉は、上の 2 段のキャッシュを持ち、T1 の整形と折り返し（§4.1）で自分を測る葉である。
+
+```csharp
+public readonly record struct TextStyle(
+    FontRequest Font,       // §4.5
+    float Size,             // 論理ピクセルの em の大きさ。有限で 0 より大きい
+    TextLanguage Language,  // 漢字の字形とフォールバックを選ぶ（§4.5）
+    float LineHeight,       // 行の高さの倍率（大きさに掛ける）。NaN はフォントの値。指定するなら有限で 0 より大きい
+    Color? Color = null);   // 行 T15。null は祖先の解いた文字の色を受け継ぐ（§5.0「文字の色」）
+
+// 行 T15。葉の layout が読む鍵。TextStyle から色を除いた欄
+internal readonly record struct TextStyleKey(FontRequest Font, float Size, TextLanguage Language, float LineHeight)
+{
+    public static TextStyleKey Of(in TextStyle style);
+    public static bool Same(in TextStyleKey a, in TextStyleKey b);   // 欄ごとに比べる。NaN は NaN と等しい
+    public static TextStyleChange Compare(in TextStyleKey key, Color? color, in TextStyle style);  // Same・PaintOnly・Layout
+}
+
+internal sealed class TextContext          // UI スレッドに 1 つ。各 UiTree に渡す
+{
+    public TextContext(IFontProvider fonts);
+    // TextShaper と LineBreaker を持つ。フォントは IFontProvider が持ち、開いたままにする（§4.5）
+}
+
+internal sealed class TextLeaf             // 文字の葉だけが持つ。ほかのノードの UiNode.Text は null
+{
+    public char[]? Buffer;                 // SetContent が写す。使い回し、足りないときだけ広げる。空の葉は null
+    public int Length;                     // UTF-16 コード単位
+    public TextStyleKey Style { get; }     // 行 T15。layout と描画が読む鍵。色は持たない
+    public Color? Color { get; set; }      // 葉の自分の色。null は祖先の解いた文字の色（§5.0「文字の色」）
+    public ShapedTextCache? Shaped;        // 初めて測るときに作る
+    public LineBreakCache? LineBreaks;     // 同上
+    public bool SetContent(ReadOnlySpan<char> text);  // 写して、内容が変わったら 2 段のキャッシュを捨てて true を返す
+    public bool SetStyle(TextStyleKey style);         // 鍵だけを置き、色は残す。鍵が変わったら 2 段のキャッシュを捨てて true を返す
+    public TextStyleChange SetStyle(in TextStyle style);  // 鍵と色を置く。鍵が変われば Layout、色だけなら PaintOnly
+}
+
+// UiTree（internal）
+public UiTree(TextContext? text = null);
+public NodeHandle CreateTextNode(LayoutStyle style, TextStyle textStyle);   // TextContext の無い木では InvalidOperationException
+public void SetText(NodeHandle node, ReadOnlySpan<char> text);             // SetContent が true なら layout の dirty にする。文字の葉でなければ InvalidOperationException
+public void SetTextStyle(NodeHandle node, TextStyle style);
+internal TextStyle TextStyleOf(NodeHandle node);                          // 行 T15。鍵の欄に TextLeaf.Color を添えて返す
+```
+
+- **`TextStyle` の欄（V1a、D3 で改めた）:** フォントの指定・大きさ・言語・行の高さの倍率を持つ。V1a では色を持たせなかった。色は描画の状態で、`TextLeaf.Color` に持ち、持たない文字の葉は祖先の `NodeVisual.Foreground` を受け継ぐ（§5.0「描画の段とフレームの駆動」、V1b・V1c）。比べた 3 つは、色も同じ型に入れる（Flutter 3.47.8 の `TextStyle.color`、`text_style.dart` 544 行目。Avalonia 12.1.4 の `TextRunProperties.ForegroundBrush`、`TextRunProperties.cs` 35 行目。GPUI（zed v1.25.3）の `TextStyle.color`、`style.rs` 438〜440 行目）。**決め直し（D3 の Grill、Issue #441）:** 公開の `TextStyle` に `Color?`（null は受け継ぐ）を足す。比べた 3 つと形を揃え、色を持つ公開の `SpanStyle`（§4.8）とも揃える。中では、layout の鍵（今の欄）と色に分けて持ち、`SetTextStyle` は鍵が変われば layout の印を、色だけが変われば描画の印（`ChangeKind.Color`）を付ける。色だけの変更で layout をし直さないのは、比べた相手より良い。Avalonia の `TextBlock` は前景を変えると整形と測り直しをし（`src/Avalonia.Controls/TextBlock.cs` 948〜950 行目）、Flutter は描画の印だけを付けるが、描くときに段落を同じ幅で組み直す（`painting/text_painter.dart` 1335〜1348 行目）。前に挙げた理由（欄ごとの比べの費用）は測っていなかった。行 T15 で入れ、比べの費用を測る。 1 つの文章の中の範囲ごとのスタイルは、行 D9 で決める。`ShapingResult.Shape` は run の並びを受け取るので、範囲ごとのフォントは後から足せる。`Size` と `LineHeight` が範囲の外なら、`CreateTextNode` と `SetTextStyle` が `ArgumentOutOfRangeException` を投げる。フォント・大きさ・行の高さは、行 TS1 から祖先の容器から受け継ぐ（下の「容器が渡す文字のスタイル」）。行 TS1 は行 T15 の前に入れる（Issue #960 の Grill でオーナーが決定）
+  - **行 T15 の形（Issue #979 の Grill でオーナーが決定）:**
+    - **公開の形:** `Color? Color = null` を最後の省ける引数に足す（`record struct TextStyle(FontRequest Font, float Size, TextLanguage Language, float LineHeight, Color? Color = null)`）。`new TextStyle(f, s, l, lh)` と `with` は今のまま使える
+    - **中の持ち方:** 文字の葉は、書体・大きさ・言語・行の高さだけを持つ internal の layout の鍵の型を持つ。公開の `TextStyle.Color` は、今の `TextLeaf.Color` に入る。葉の色を書く口（`TextStyle` を丸ごと置く `SetTextStyle`、文字の葉の `Foreground` が呼ぶ `SetTextColor`）は、どれも同じ `TextLeaf.Color` に書くので、後に書いた値が効く（`SetTextStyle` の `Color` が null なら、葉の色を受け継ぐ形に戻す）。`TextLayout.SetStyle` に色だけが違うスタイルを渡した時も、鍵が同じなので、整形と折り返しのキャッシュを捨てない。行 TS1 の `InheritedTextStyle.Resolve` は鍵の型を返し、色は今のまま文字のスタイルの受け継ぎに入れない（下の「容器が渡す文字のスタイル」）。公開の型の等しさは変えない。GPUI も、型は色を持ち、行のレイアウトのキャッシュの鍵からは色を外す（`crates/gpui/src/text_system/line_layout.rs`）。葉のスタイルを読む中の口（`UiTree.TextStyleOf`）は、鍵の欄に `TextLeaf.Color` を添えた公開の `TextStyle` を返すので、読んだ値を `with` で一部だけ変えて書き戻しても色は消えない
+    - **描く関数:** 公開の型で `TextStyle` を受け取るのは `TextLayout` だけである（`UiTree` と `TextLeaf` は internal）。色を取らない `DrawingContext.DrawText(TextLayout layout, float x, float y)` を足し、スタイルの色で描く。色が null なら、描く関数のノードの解いた文字の色（祖先の `Foreground` と疑似状態、§5.0「文字の色」）で描く。描く関数のノードが文字の葉で、葉が自分の色（`TextLeaf.Color`、文字の葉の `Foreground` が書く）を持つなら、その色で描く。葉の自分の文字を描く色と同じ順である（§5.0「文字の色」）。色を取る今の `DrawText(layout, x, y, color)` は、上書きとして残す。Avalonia の `TextLayout` は構築子で `foreground` を取り（`src/Avalonia.Base/Media/TextFormatting/TextLayout.cs` 45 行目）、GPUI は文字の run が色を持つ
+    - **比べ方:** 実装の PR が、3 つの形（今の `==`、鍵の `==` と色の `==` の 2 回、一度の比べで変更の種類を返す形）を BenchmarkDotNet で測ってから決める。測るのは、同じ値、色だけの変更、書体の変更で、行 TS1 の 1 万個の葉の場面（`text-style`）も前後で流す。実装の PR が測り、一度の比べ（`TextStyleKey.Compare`）に決めた。NativeAOT では、欄を直に比べる形が今の `==` の 0.62〜0.86 倍の時間で、鍵を作って生成された `==` で比べる形は 2.4〜3.3 倍かかった。速さを決めたのは比べる回数でなく、欄を直に比べることである。割り当ては 0 バイトだった（`docs/benchmarks/t15-text-style-color.md`）
+- **容器が渡す文字のスタイル（行 TS1、Issue #960 の Grill でオーナーが決定）:** 公開の口と優先の順は §2.13「容器が渡す文字のスタイル」に書く
+  - **受け継ぐ欄:** フォント全体（ファミリー・太さ・傾き・幅）、大きさ、行の高さ。色は `NodeVisual.Foreground` のまま（§5.0「文字の色」）、言語は Reactive Context のロケールのまま（§4.11「文字の既定の言語」）で、この受け継ぎには入れない
+  - **容器の持ち方:** 文字のスタイルを付けた容器は、欄の一部だけを持つスタイルと、どの欄を持つかの印（欄ごとに 1 ビット）を持つ。付けた容器にだけ作り、付けない箱は何も払わない（§2.5、上の「文字の葉の状態は参照 1 つ」と同じ考え）。文字の葉は、自分で付けた欄の印と、自分で付けた行の高さの論理画素の値を持つ
+  - **解く時:** 解いて書くのは、フォント・大きさ・行の高さの欄だけで、葉の言語の欄（`TextStyle.Language` と、ロケールの既定の言語との結び付き `DefaultLanguageOf`）は触らない。葉の効く値（`TextLeaf.Style`）は、葉が木に付いた時と、容器の値が変わった時に解いて書く。layout と描画は今のまま `TextLeaf.Style` だけを読み、フレームの経路には何も足さない（`.cursor/rules/perf.mdc`）
+  - **付けた時:** 葉を含む部分木を木に入れた時（`Show`・`For` が作り直した部分、別の親に付け替えた部分も同じ）は、部分木の葉を、新しい祖先の容器から解き直す
+  - **変えた時:** 容器の値が変わると、その容器の部分木を下り、葉ごとに効く値を解き直す。下りる時は、その欄を自分で付けた葉と、同じ欄を自分で持つ容器の下では止まる（近い方が勝つので、そこから下の値は変わらない）。解いた値が前と違う葉だけを `ChangeKind.Font` で印す（今の `SetTextStyle` と同じ印）。値が同じ葉と容器そのものは印さない
+  - **等しい値:** 容器にも葉にも、今と等しい値を書いたときは何もしない。部分木も下りず、印も付けない
+  - **行の高さの倍率:** 公開の `LineHeight` は論理画素で受け、受け継ぐのも論理画素の値である。葉の `TextStyle.LineHeight`（大きさの倍率）は、葉の効く大きさが決まった時に、効く行の高さ（論理画素）÷ 効く大きさで 1 度求める。どこにも行の高さが無い葉は、今のまま NaN（フォントの値）である
+  - **割り当て:** 容器のスタイルを作る時（容器に初めて文字のスタイルを付けた時）だけ割り当てる。値を変える、部分木を下りる、葉を解き直すのは割り当てない
+  - **範囲のスタイル:** 1 つの文章の中の範囲ごとのスタイル（`SpanStyle`、§4.8）の null の欄は、今と同じく葉の効く値を使う。行 TS1 の後は、その値に容器から受け継いだ値も入る。範囲のスタイルは、受け継いだ値の上に重なる。
+  - **外す口は無い:** 容器や葉に付けた値を、後から外す（付けていない状態に戻す）口は無い。`FontFamily(null)` は、OS の UI のフォントを自分の値として付ける。条件で外したい時は、`Show` などで容器を作り直す。
+  - **確かめ方:** 優先の順（葉の自分の値、近い容器、遠い容器、既定）を欄ごとに確かめる。容器の値を変えた時に、その欄を自分で付けた葉と同じ欄を持つ容器の下で下りるのが止まること、印の付く葉の数が値の変わった葉の数と同じであること（太さだけを自分で付けた葉は、容器の大きさが変われば印される）、付け替えと `Show`・`For` で入れた部分木が新しい祖先から解かれること、等しい値を書いても印が付かないこと、行の高さの論理画素が葉の効く大きさで倍率になること（容器の大きさを変えると倍率が変わる）、setter の割り当てが 0 であること（割り当て 0 のテスト）
+  - **測ること:** 1 万個の文字の葉の木で、容器の文字のスタイルを変えた時の印の付く葉の数と、整形とレイアウトの時間を、行 TS1 の前と後で測る（ロードマップの行 TS1） `Fluent.Button` は 3 つの setter を呼ぶので、テーマで値が変わると部分木を 3 回下る。1 度に 3 つの欄を書く内部の口は持たない（実装の PR が測って決めた。ボタン 1,000 個で 3 回下っても 0.53 ms で、変わった後のレイアウトの約 6 ms に比べて小さい。`docs/benchmarks/ts1-text-style.md`）。
+- **計測の呼び方:** layout は、`UiNode.Text` が null でない葉を文字の葉として、`MeasureFunc` と `IntrinsicWidthsFunc` を通さずに文字の計測を直接呼ぶ。葉ごとに closure を作ると、10,101 個の葉が 10,101 個の closure を持ち、呼ぶたびに間接呼び出しと、handle からのノードの引き直しが入る。Taffy の `compute_layout_with_measure` は計測にノードの文脈を渡す （Taffy v0.15.1 の `taffy_tree.rs` 971〜978 行目、`MeasureFunction` は `NodeId` と `Option<&mut NodeContext>` を受け取る）。Flutter の `RenderParagraph` も、自分の `performLayout` の中で `TextPainter` を測る（Flutter 3.47.8 の `paragraph.dart` 900〜904・956〜966 行目）。利用者が書く計測関数は、今のまま `MeasureFunc` と `IntrinsicWidthsFunc` で受ける。文字の葉は内容の幅を返す葉として扱うので、L5 の「親で止める」が効く。Debug のビルドの内容の幅と計測の突き合わせ（L4）も、文字の葉に同じく掛ける
+- **文字の葉の状態は参照 1 つ:** `UiNode` は `TextLeaf?` を 1 つ持つ（8 バイト）。V1a の前の設計の `TextState` の struct（§2.5 にあった）をそのまま埋め込むと、参照 3 つ（24 バイト）、長さと詰め物（8 バイト）、`TextStyle`（約 40 バイト）で、文字の葉でないノードも約 72 バイト大きくなる。Flutter の `RenderParagraph` も、文字を持つ箱だけが文字の状態を持つ
+- **整形の道具は UI スレッドに 1 つ:** `TextContext` を呼び出し側（アプリの起動）が作り、同じ UI スレッドの `UiTree` に渡す。`IFontProvider` と `TextShaper` は 1 つのスレッドで使う（§4.5）。比べた 3 つは、フォントの集まりをアプリで共有する（Flutter 3.47.8 は `Engine` が `FontCollection` を持ち、1 つの Engine が複数の view を持つ（`shell/common/engine.h` 1120 行目）。Avalonia 12.1.4 の `FontManager.Current` は 1 つだけの値（`FontManager.cs` 73〜88 行目）。GPUI（zed v1.25.3）は `App` が `Arc<TextSystem>` を持ち（`app.rs` 819・935 行目）、ウィンドウはそれを包む（`window.rs` 1644 行目））。ウィンドウごとに持つと、同じフォントをウィンドウの数だけ開く。`TextContext` の寿命は UI スレッドと同じで、作った側が `Dispose` する。行 PL1 の前は `DesktopWindow` が窓ごとに作っていたので、`XylemApp.Run` が UI スレッドに 1 つ作る形に直した（Grill の 5 巡目でオーナーが決定、Issue #872。§6.0）。4a（Issue #928）から 5 つ目の実装の PR までは、`XylemApp.Run` が 1 回の走りに `DirectWriteFontProvider` と `TextContext` を 1 つずつ作っていた。行 PL1 の 6 つ目の実装の PR（Issue #959）から、提供者はホストが 1 つ持ち（`IPlatformApp.Fonts`）、`XylemApp.Run` はそれで `TextContext` を作る。テストは、同梱のフォント（`FontFallback.Bundled`）だけを返すテスト用の `IFontProvider` を渡す。Linux と macOS の CI には DirectWrite が無いため
+- **内容を書く:** `SetText` は `TextLeaf.SetContent` で `Buffer` に写す。前と同じ内容（`SequenceEqual`）なら何もしない。違えば `Shaped` と `LineBreaks` を捨て、ノードを layout の dirty にする。§2.4 のプロパティの記述子の `Setter` は `SetContent` を呼び、dirty の印は記述子の `ChangeKind` が付ける。`SetTextStyle` も、前と等しいなら何もしない。`TextBuilder` の比べ方（ロードマップの V1 の未決の 1 点）は、V1d でこの上に作った（§2.13「部品の API」の「`TextBuilder` の 2 点」）
+- **キャッシュ:** `ShapedTextCache` は `ShapingResult` を 1 つ持つ（フォントの run、整形、改行の候補、内容の幅）。内容かスタイルが変わると捨てる。`LineBreakCache` は幅を鍵に 4 つまで持ち、1 つが `LineBreakResult`（Pass1）・`LineLayoutResult`（Pass2）・行の高さの合計を持つ。Pass2 は緊急ブレークで行を増やすことがあるので（§4.1）、高さは Pass2 の後で決まり、Pass2 の結果まで持つ。高さは文字の葉の結果に効かないので、鍵は幅だけ（`MinContent` と `MaxContent` は最小と最大の内容の幅に置き換えてから引く）。min-content と max-content の幅は `ShapingResult.IntrinsicWidths` を整形の結果と一緒に持ち、高さに依存しない（`DependsOnHeight` は false）。項目は使い回し、配列は足りないときだけ広げる。キャッシュが当たったときも、外れて項目を使い回すときも、定常状態の割り当ては 0
+- **メモリ:** 配列は、葉を初めて測るときに、内容が要る大きさで確保する。T1b の `ShapingResult` は、作った時点で 64 文字・64 グリフなどの配列を確保していた（約 2.5 KB。PR #297 のレビュー）。V1a ではこれをやめる。空の葉と、まだ測っていない葉は配列を持たない。広げるときは、要る大きさと今の 2 倍の大きいほうにする（今の `Ensure`）。そのため、葉が持つ配列は、それまでで最も長い内容の 2 倍に収まる。行の境界の整形のやり直しに使う作業用の配列（T1b の `ShapingResult` の `_scratch`）は葉ごとに持たず、`TextShaper` に 1 つ持つ（`TextContext` の shaper を、UI スレッドのすべての葉が使う）。初めて測った葉 1 つの配列の中身は、次のとおりである。記号は、文字数（UTF-16）を n、グリフ数を g、改行の候補の数を b、フォントの run の数を r、行数を L、幅の項目の数を e とする
+  - 整形の結果: 10n + 8 + 25g + 8b + 56r バイト。内訳は、文字 2n、位置 4(n + 1)、文字からグリフへの対応 4(n + 1)、グリフ 24g（`LaidGlyph`）、切ると危ない印 g、改行の候補 8b、run 24r、run の大きさ・言語・字間・機能 24r（`RunStyle`、T12 で §4.8 の範囲のために足した）、倍率 4r、ハイフンの幅 4r
+  - 幅の項目 1 つ: 64L + 24g バイト。内訳は、行の範囲 12L（`LineSpan`）、並べた行 28L（`LaidLine`）、グリフ 24(g + L)。改行した行のハイフンで、グリフは 1 行に 1 つまで増える
+  - 内容のバッファ: 2n バイト
+  - `resize-text` の葉（「日本語のテキスト」、n = g = b = 8、r = L = e = 1）では 408 + 256 + 16 = 680 バイトになる。これに、配列 15 個とオブジェクト 7 個（`TextLeaf`、2 段のキャッシュ、`ShapingResult`、項目、`LineBreakResult`、`LineLayoutResult`）の頭が加わる。`TextLeaf` は、選択（§4.10）への参照と、既定の言語を取ったロケール（§4.11「文字の既定の言語」）への参照を、8 バイトずつ持つ。選択の中身は、選べる領域に加わる葉は領域の最初の押下で（領域の中の番号を持つため、§4.10）、ほかの葉は初めて選ばれたときに作る（P02b2 で測ると、`resize-text` の最初のレイアウトは main の回ごとの幅の中だった）
+- **確定した幅:** layout の確定（commit）で使った幅の項目に印を付け、`LineBreakCache` の上書きの候補から外す（上書きするのは残りの 3 つの最も古いもの）。描画（§5.0「描画の段とフレームの駆動」、V1b）は印の付いた項目を読み、測り直さない。印は次の確定で動く。Flutter の `RenderParagraph` の `paint` は、`performLayout` の後に計測が捨てられた場合に備えて、同じ制約で `_layoutTextWithConstraints` をもう一度呼ぶ（`paragraph.dart` 1030〜1034 行目）。`TextPainter.layout` は、持っている結果が制約に合えばすぐ戻る（`text_painter.dart` 1229〜1231 行目）。XylemUI では、確定した幅の項目が上書きされないので、描画のときに合うかを確かめずに読める
+- **返す大きさ:** 幅は、行末の空白を除いた最も広い行の幅。高さは行の高さの合計。最初のベースラインは最初の行のもの（`MeasureResult.FirstBaseline`）。内容が空の葉は、幅が 0 で、1 行の高さを持つ。その行のフォントは、要求のフォントで空白（U+0020）を引いたもの（`FontFallback.ResolveWithFallback`）。強制改行の後の空の行は、改行の文字の run のフォントで高さを決める。skparagraph も、空の文章に、スタイルのフォントの 1 行の高さを与える（`ParagraphImpl.cpp` 173〜186・1040〜1066 行目）
+- **行の高さ:** 1 行の高さは、その行で使ったフォント（フォールバックを含む）の ascent・descent・lineGap の、それぞれの最大の和。lineGap は上下に半分ずつ配る（half-leading）。`LineHeight` を指定したときは、その行に載る範囲の大きさの最大（範囲を持たない葉では `Size`、§4.8）× `LineHeight` を行の高さとし、ascent + descent との差を上下に半分ずつ配る。最初のベースラインは、行の上端から半分の余白 + ascent。フォントの値は HarfBuzz の `hb_font_get_h_extents`（`hb_font_extents_t` の `ascender`・`descender`・`line_gap`。descender は負、HarfBuzz 14.5.1 の `hb-font.h` 、94〜108・915〜917 行目）から em あたりの値として読み、`Font` に足す。run の大きさ（`Size` と、フォールバックの `FontMatch.Scale`）を掛けて使う。比べた 3 つのうち、Flutter（Skia 8df24be の skparagraph）と Avalonia は lineGap を行の高さに入れる。Avalonia 12.1.4 は、行の高さを descent − ascent + lineGap とし、ベースラインを lineGap の半分だけ下げる（`TextLineImpl.cs` 1417〜1439 行目）。`LineHeight` の扱いも、上の XylemUI の形と同じ（同じ行）。skparagraph も lineGap の半分を ascent の上に置く（`Run.cpp` 64〜84 行目）。倍率を指定したときの配り方は 2 通りある。既定では ascent と descent を同じ比で伸ばし、`TextLeadingDistribution.even`（`fUseHalfLeading`）のときだけ半分ずつ配る。XylemUI は Avalonia と、Flutter の `even` の形をとる。同じ比で伸ばすと、倍率を上げるほど文字が行の下へ寄る。GPUI（zed v1.25.3）は lineGap を読まず、既定の行の高さを大きさ × 1.618 とする（`geometry.rs` 3722〜3724 行目の `phi()`、`style.rs` 494 行目）。そのため、フォントによって行が詰まりすぎたり空きすぎたりする。skparagraph（`Run.h` 483〜485 行目）と GPUI（`style.rs` 554〜556 行目）は、行の高さを整数に丸める。XylemUI は、ほかの葉の大きさと同じく、行の高さを論理ピクセルのまま丸めない
+- **例外:** §2.4.1 の「layout 中の例外」のとおり
+- **当たったときに読むもの（V1a の実装で測って決めた、Issue #300）:** 幅の鍵、使った時、行が作る大きさとベースラインは、項目ではなく `LineBreakCache` の中に並べて持つ（`InlineArray`）。当たったときは項目を読まない。幅を項目に持つと、10,101 個の文字の葉のリサイズで、幅を引く処理だけで標本の 9.8 % になった（1 万の葉の項目がヒープに散らばる）。大きさも中に並べると、折り返す葉のリサイズ（キャッシュが当たったとき）は 1.89〜2.66 ms から 1.66〜1.92 ms になった（NativeAOT、交互に 4 巡、`docs/benchmarks/v1a-text-leaf.md`）
+- **幅の鍵をそろえる:** 最大の内容の幅以上の幅は、MaxContent と同じく +∞ に置き換えてから引く。どちらも強制改行でだけ改行するので、行が同じになる。行（flex）は項目を max-content で測ってから、その幅で layout するので、置き換えないと同じ行の項目が 2 つできた
+- **Debug の突き合わせ:** L4 の内容の幅と計測の突き合わせは、文字の葉では `TextContext` の作業用の項目に折り返し、葉のキャッシュに触れない。キャッシュで測ると、layout が尋ねない min-content の幅の項目が葉に増え、Debug と Release で葉のメモリが変わった
+- **確かめ方:** fontTools で求めた期待値（T1b と同じ同梱のフォント）で、1 行と複数行の高さとベースライン、フォールバックの run が混ざる行、倍率の指定、空の内容と空の行（強制改行の続き）、同じ内容の `SetText` が dirty にしないこと、確定した幅の項目が上書きされないこと、内容の幅と計測の一致を確かめる
+- **受け入れ:** §11.3 の 10,101 個の文字の葉のリサイズを、本物の文字の葉（`benchmarks/XylemUI.E2E` の `resize-text`）で測り、キャッシュが当たったとき 2.0 ms 以下。判定は、5 回の実行の中央値を並べた真ん中の値で行う（PR #301 のレビューでオーナーが決定。機械の負荷で 1 回だけ外れる値を判定から外すため）。外れたとき（幅ごとに初めて折り返す）の値も報告する。外れたときを予算に収める案は、行 M1b で比べる相手と比べて決める（同じレビューでオーナーが決定）。キャッシュが当たったときと、外れて項目を使い回すときの割り当ては 0（割り当て 0 のテスト）。T1b のレビュー（PR #293）で約束した 2 つも測る: 絵文字の整形にかかる時間を run の数ごとに、S8b の日本語の画面の折り返しの時間を、改行の候補の列挙（`segment`）と同じ表に。文字の葉 1 つの確保は、割り当てのテストで、上の「メモリ」の式の値に、配列 1 つあたり 32 バイトとオブジェクト 1 つあたり 64 バイトの頭を足した値以下であること。テストの内容は、n・g・b・r・L・e を数えられるものにする。`resize-text` の 10,101 個の葉が持つ管理ヒープの大きさも報告する。1 万の日本語テキストノードのメモリを Flutter・Avalonia・GPUI と比べるのは、行 M1b である
+
+**描く関数から折り返した文字を使う（V1d の Grill、T1b で送った点）:** 利用者は `TextLayout` を持ち、描く関数（§5.0）の中で `DrawingContext` に整形・折り返しと描画を頼む。中は文字の葉と同じ 2 段のキャッシュ（`ShapedTextCache` と `LineBreakCache`）で、同じ内容・同じスタイル・同じ幅では割り当てない。
+
+```csharp
+public sealed class TextLayout
+{
+    public TextLayout(string text, TextStyle style);   // TextStyle.Validate と同じ検査（範囲の外は ArgumentOutOfRangeException）
+    public void SetText(ReadOnlySpan<char> text);      // 前と同じ内容なら何もしない
+    public void SetStyle(TextStyle style);
+}
+
+// DrawingContext に足す
+public Size LayoutText(TextLayout layout, float maxWidth);           // 整形と、最大の幅での折り返し。行の箱の大きさを返す
+public void DrawText(TextLayout layout, float x, float y, Color color);  // 直前の LayoutText の行を、(x, y) を左上として描く
+public void DrawText(TextLayout layout, float x, float y);               // 行 T15。スタイルの色で描く。null なら描く関数のノードの解いた文字の色（文字の葉は自分の色が先）
+```
+
+- `LayoutText` は、木の `TextContext`（§3.2「文字の葉」）で整形する。木が `TextContext` を持たなければ `InvalidOperationException`。`DrawText` の前に `LayoutText` が呼ばれていなければ `InvalidOperationException`
+- 比べた 3 つと同じ形である。Flutter は `TextPainter` を `layout(maxWidth:)` で折り返して `paint(canvas, offset)` で描く（`painting/text_painter.dart` 1221・1322 行目）。Avalonia は `TextLayout(..., maxWidth)` を作って `Draw(DrawingContext, Point)` で描く（`Avalonia.Base/Media/TextFormatting/TextLayout.cs` 41〜58・295 行目）。GPUI は `shape_text(..., wrap_width, ...)` で `WrappedLine` を得て `paint` で描く（`gpui/src/text_system.rs` 747〜757 行目、`gpui/src/text_system/line.rs` 460〜468 行目）
+
+### 3.3 Grid実装のカバー範囲（決着）
+
+CSS Gridは、テキストシェーピングやGPUドライバ対応と異なり、**仕様自体が既に確定し安定している**（Unicode年次改定やドライバの多様性のような継続更新コストを負わない）。したがって自作原則の例外を設ける理由がなく、Taffyが既に移植・実証済みのアルゴリズムをそのまま採用範囲の基準にする。
+
+**採用範囲（v1で実装）**
+- トラックサイズ指定: `px` / `%` / `fr`（伸縮単位） / `auto` / `min-content` / `max-content` / `minmax()`
+- `repeat()`: 整数回指定に加え、`auto-fill` / `auto-fit`（利用可能幅に応じたトラック数の自動決定）
+- 明示グリッド＋暗黙グリッドの自動配置アルゴリズム（行優先/列優先の`auto-flow`切り替えと `dense`）
+- `gap`（行間・列間の間隔指定）
+- 名前付きの線（トラックの並びの間に置く `[name]`）。子は名前の線に置ける。Taffy 0.15.1 の `grid_template_column_names`（`src/style/mod.rs` 860〜863 行目）で、XML テストが 10 件ある（P02f の Grill、Issue #645）
+- subgrid（行 P02f2。下の「subgrid」）
+
+**採らないもの（P02f の Grill で決め直した、Issue #645）**
+- `grid-template-areas`: 領域の並びを `"header header" "side main"` のような文字列で書く形は、§1 の「スタイル文字列を持たない」に当たる。領域に名前を付けて使い回すことは、配置の値（`GridSpan`）を C# の変数や static なフィールドに持てば同じことができる。Taffy 0.15.1 は持つ（`src/style/mod.rs` 857 行目）が、Chrome の結果の XML テストは 0 件で、GPUI・Avalonia・Flutter はどれも名前付きの領域を持たない。前の版の理由は「パーサーの実装コストに見合わない」で、手間だけだった（#365）
+- 兄弟のグリッドの列をそろえる口を、Avalonia の `SharedSizeGroup`（`DefinitionBase.cs` 24 行目、`Grid.cs` 2796 行目の `IsSharedSizeScope`）の形で持つこと: 同じことは subgrid でできる
+- トラックの並びの文字列の解析（Avalonia の `GridLength.Parse`、`GridLength.cs` 192 行目）: §1 のとおり、型付きの値だけを受ける
+
+この境界線はGPUI/Dioxus/Bevy UIが実際にTaffyを使って到達している実用範囲を含み、WPF / Avalonia の `Grid`（`*` 指定・`Auto`・行列の span。`SharedSizeGroup` の用途は subgrid）が提供する機能も包含する。「.NET の主要デスクトップUIフレームワーク（WPF / Avalonia）と同等以上」という目標水準に照らして過不足のない設定と判断する。
+
+**subgrid（行 P02f2）:** 採る。子のグリッドが親のトラックを使うので、兄弟のグリッドの列がそろう（設定のフォーム、一覧の行）。Avalonia は同じ用途を `SharedSizeGroup` で持つ。Taffy 0.15.1 は subgrid を実装していない（`src/compute/grid/types/named.rs` 212 行目のコメントだけ）ので、移植の元も Chrome の結果の XML テストも無い。P02f の受け入れ（Taffy の XML テスト）と基準を混ぜないよう、P02f の直後の行 P02f2 に置き、期待値は Taffy の `scripts/gentest` で Chrome から作る fixture にする。前の版の理由は「複雑」で、手間だけだった（#365、P02f の Grill で決め直した、Issue #645）
+
+**P02f で入れる形（P02f の Grill で決定、Issue #645）**
+
+- **API:** 型付きの C# で書く。線の番号は CSS と同じく 1 から数え、負の数は末尾から数える。名前付きの線は `Track.Line(name)` をトラックの並びの間に置く。1 つの線に名前を複数付けるときは `Track.Line("a", "b")` と書き、`Track.Repeat` の中にも置ける（CSS の `repeat(auto-fill, [col] 40px [col-end])`）。子は `GridLine.Named(name, index)` で、その名前の `index` 番目の線に置き（負は末尾から数える。CSS の `foo 2`・`-2 mid`）、`GridLine.Span(name, count = 1)` で、その名前の `count` 番目の線まで広げる（CSS の `span foo`・`span 2 foo`）。どちらも実装の 2 つ目の PR で入れた（P02f の実装の 2 つ目の前の Grill、Issue #653）。Taffy 0.15.1 の XML テスト `grid` は、どちらの形も使う。名前だけの `GridLine.Named(name)` は CSS の `grid-column-start: a` で、`a-start`（終わりの側では `a-end`）という名前の線があればその最初の線、無ければ `a` の 1 本目の線に置く。CSS では `-start`・`-end` の名前の線が名前付きの領域を作るためで、`1 a` とは別の線になる（Taffy 0.15.1 の `find_named_line`、XML テスト `grid_placement_named_area_edge_priority`。実装の 2 つ目の PR でオーナーが決めた）。名前と、名前による置き場所は、アプリ全体で縮まない表に入り（下の「線の持ち方」）、置き場所の組が 25,533 を超えると例外になる。名前はアプリのコードに書く識別子で、一覧の項目の id のようなデータから作る名前を渡すと表を使い切る。このことを API の説明（XML docs）にも書く（PR #654 のレビュー）。名前は空にできず、CSS が名前に使わせない `span` と `auto` は例外にする。`index` は 0 を除く -10,000〜10,000、`count` は 1〜10,000 で、範囲の外は例外にする（番号の線と同じ範囲）。間隔は `.Gap`、暗黙のトラックの大きさは `.AutoColumns`・`.AutoRows`、自動配置の向きは `.AutoFlow`（`Row`・`Column`。`dense` は実装の 2 つ目の PR）。揃え（`JustifyItems`・`AlignItems`・`JustifySelf`・`AlignSelf`・`JustifyContent`・`AlignContent`）は内部の型（`GridProps`・`LayoutStyle`）にあり、P02f では公開の口を持たなかった。Flex も揃えの公開の口を持たなかった（設計の PR #646 は「Flex と同じ口」と書いたが、その口は無かった。P02f の実装の 1 つ目の PR で分かった）。容器の `JustifyContent` と `AlignItems` は、行 P02h1 で Flex と Grid に共通の `.JustifyContent()`・`.AlignItems()` で書けるようにする（§2.13「容器の揃え」、Issue #952）。残りの `JustifyItems`・`JustifySelf`・`AlignSelf`・`AlignContent` と Block の揃えの公開の口は、行 P02h で足す
+- **線の持ち方:** 子の線（`GridLine`）は 2 バイトで、ノードの style に 4 つ持つ。0 が auto、線はその番号、span は 10,001 と本数の和である。-20,001 より前と 10,001 より後の線は、グリッドが explicit grid の始まりの両側 10,000 本に収めるとどれも同じ線に落ちる（Taffy 0.15.1 の `into_origin_zero_line`）ので、その値に切る。名前付きの線も 2 バイトのまま持つ（Issue #653）。線と span が使わない値（20,002〜32,767 と -32,768〜-20,002 の 25,533 個）を、アプリ全体で 1 つの表の番号にする。表の 1 行は、名前の番号・何本目か・線か span かの組で、同じ組は同じ番号になる。名前は大文字と小文字を区別して比べ（CSS の名前と同じ）、トラックの並びの `Track.Line` の名前も同じ表の名前の番号にする。表に行を足すのは子に線を設定するときだけで、表を書くのはロックの中、読むのはロックの外である。フレームの経路は表を読むだけで、名前から線の番号を引く作業は layout の作業用の領域で行う。番号を使い切ると、線を設定する呼び出しが例外を投げる。ノードは 576 バイトから 592 バイトになった（線の 8 バイトと、下の相対位置の量。P02f の実装の 1 つ目の PR）
+- **baseline と相対位置:** 容器の baseline を子から読むとき、子の相対位置（`position: relative` の inset）の移動は含めない。Chrome は移動の前の baseline で揃える（Taffy の XML テスト `block_container_baseline_ignores_relative_offset` と `grid_container_baseline_ignores_relative_offset`）。親が子に足した縦の移動を `LayoutState.RelativeY` に持ち、`ReadContentBaseline` が引く。Block と Flex も同じに直した（Block の XML テストは Grid の箱を含むので、P02f まで走っていなかった）
+
+```csharp
+Grid(
+    columns: [Track.Px(120), Track.Fr(1), Track.MinMax(Track.Px(80), Track.Auto)],
+    rows: [Track.Repeat(Repeat.AutoFill, Track.Px(40))],
+    children: [
+        Text("Name").GridColumn(1),
+        TextField(name).GridColumn(2, span: 2),
+    ])
+    .Gap(8)
+    .AutoFlow(GridAutoFlow.RowDense);
+```
+
+- **移植の元:** Taffy 0.15.1 の tag（`0064bd5`、2026-10-25）の `src/compute/grid`（8,219 行）。XML テストを作った版から移す（`.cursor/rules/testing.mdc`）。v0.15.0 の tag（`eb64506`）は `grid` 584 件・`gridflex` 7 件で、XML テストの件数が違う（PR #646 のレビュー）。Taffy の XML テストが確かめない場面を、Chrome から作った XML テスト（`Fixtures/XylemUI` の `grid_` の 6 件、Chrome 157）で確かめた。その結果、Chrome に合わせて Taffy と 4 か所を変えた（P02f の実装の 1 つ目の PR）。縦の `normal` は、aspect ratio を持つ子も stretch にする（Taffy は start）。1 本のトラックの子は、内容で大きさが決まる容器でも minimum contribution を使う（Taffy は CSS Grid §11.5 どおり limited min-content contribution。`min-width: 0` の子で違う）。子の寄与が 0 でも、トラックの growth limit を書く（Taffy は 0 より大きいときだけ書き、無限のまま残す。§11.5 の手順 2 は書く）。minimum contribution を上限を越えて配るときは、fit-content() の引数で止めない（Taffy は止める。上の変更と合わせて、Taffy の XML テストの結果が Chrome と合う）。実装の 2 つ目の PR で、もう 1 か所を Chrome に合わせた。揃えが伸ばさない子（`justify-self: start` など）の幅は、グリッドの領域の中の fit-content の幅に決めてから、行の寄与を測り、子を layout する（Taffy は幅を決めずに子を layout するので、子の中で幅に伸びる子が幅を見ない。Chrome 157 は、start に揃えた縦の flex の子が持つ aspect ratio の子の高さを、その幅から決める。`Fixtures/XylemUI` の `grid_start_aligned_column_child_aspect_ratio`）。aspect ratio を持ち、伸びる高さから幅が決まる子は、その幅のままにする。GPUI が出すのは列と行の数、開始の線、span だけである（zed の `crates/gpui/src/styled.rs` 752・808・836 行目、Taffy 0.13）
+- **受け入れ:** Taffy 0.15.1 の XML テスト（border-box・左から右）の `grid` 585 件・`gridflex` 11 件・`blockgrid` 14 件のうち、外す理由を名前で挙げたもの以外がすべて通る。外すのは、右から左の 24 件（行 P03）と、Flex と同じ既存の理由（`calc()` など）だけで、baseline の 24 件は外さない
+- **フレームの経路:** トラックの並び、置き場所の表、トラックの大きさの作業用の値は、layout の作業用の領域を使い回し、定常状態で割り当てない（`.cursor/rules/perf.mdc`）。名前付きの線から線の番号を引く表も、同じ領域に layout のたびに作る。子の寄与と置き場所の計算は、子ごとに何度もスタイルを読み直す。そこで、大きさ・限り・aspect ratio・余白・padding・枠の指定が無い子（`LayoutStyle.IsBare`）は、スタイルを読まずにグリッドの領域だけから寄与と置き場所を決める。さらに線・自分の揃え・`overflow` の指定も無い子（`LayoutStyle.IsPlainGridItem`）は、子の表を作る時にもスタイルを読まない。どちらも、スタイルを置く時に `LayoutState` に印を持つ（`HasKeywordLimits` と同じ形）。線も span も持つ子が無い時は、置き場所の見積もりと、線のある子を置く手順 1・2 を飛ばす。どの近道も、通常の経路と同じ結果を返す。Grid の場面で、幅の変更は 485 µs から 295 µs、1 か所の変更は 505 µs から 320 µs になり、3 つの値とも Taffy 0.15.1 より短くなった（`layout-loop grid`、NativeAOT、`docs/benchmarks/p02f.md`。P02f の実装の 2 つ目の PR）
+- **計測:** `benchmarks/compare` に Grid の場面を足し、Taffy 0.15.1 の Grid、Avalonia の `Grid`、Flutter の `Table`（CSS の Grid が無いので、いちばん近い物。`rendering/table.dart` の `IntrinsicColumnWidth` 94 行目、`FlexColumnWidth` 197 行目）と比べる。場面は、列 4 本（`120px`・`auto`・`1fr`・`minmax(80px, 2fr)`）と auto の行 250 本の各セルに葉を 1 つ置いた容器で、最初の layout、1 つのセルの葉の幅の変更、容器の幅の変更を測る。受け入れは Taffy より遅くないこと。Avalonia と Flutter との差は記録して説明する（`.cursor/rules/open-ends.mdc`）
+- **PR の分け方:** 設計の PR と、実装の 2 つの PR に分ける。実装の 1 つ目はトラックの大きさの計算・明示と暗黙の配置・`gap`・揃え、実装の 2 つ目は `repeat()` の `auto-fill`/`auto-fit`・名前付きの線・`dense`・グリッドの中の絶対配置・Flex と Block との組み合わせ（`gridflex`・`blockgrid`）である。実装の PR は、どちらも自分が入れる機能の XML テストだけを取り込む。実装の 1 つ目では、グリッドの中の絶対配置の子は、内容の箱を静的位置の範囲にして置いた（Taffy でグリッドが包含ブロックでないときの形）。実装の 2 つ目で、下の「グリッドの中の絶対配置」の形にした
+- **グリッドの中の絶対配置:** 絶対配置の子は、子の線が決めるグリッドの領域を包含ブロックにする（CSS Grid §9.1、Taffy 0.15.1 の `resolve_absolute_grid_area`）。始まりの線は、その後のトラックの始まり、終わりの線は、その前のトラックの終わりになる。線が無い端と、グリッドの外の線の端は、パディングの箱の端になる。`auto-fit` で畳まれたトラックの並びの中の線は、始まりなら並びの後の最初のトラック、終わりなら並びの前の最後のトラックの端になる（畳まれたトラックの間の gap が重なるため）。insets が `auto` の軸は、子の線が決める領域の中で `justify-self`・`align-self` に従って揃える（静的位置、Taffy の `resolve_static_position_grid_area`）。名前付きの線は、流れの中の子と同じに引く。包含ブロックは、CSS と違い常に親である（§3.2、行 L2）
+- **入れないもの:** 列と行の間の区切り（Avalonia の `GridSplitter.cs`）は作らない。隣り合う領域の大きさを変えるのは行 B3 の SplitView で、入れ子にすれば行も列も分けられ、表の列の幅は行 B4 と行 DG1 の列の見出しが持つ（行 B3 の Grill の 1 巡目の 10 でオーナーが決定、§13.1「入れ物の組」）。タイル状の仮想化した格子（Flutter の `SliverGridDelegateWithFixedCrossAxisCount`・`...WithMaxCrossAxisExtent`、`rendering/sliver_grid.dart` 346・445 行目）は行 P02e2 に置く。どちらもグリッドの layout そのものではない
+
+### 3.4 Materialization層
+
+仮想化はレイアウトより前の層に置く。可視範囲だけペイントを限定しても、`LayoutPass`が全件走査するなら仮想化ではない。性質の異なる2種類のreconciliationを分離する。
+
+1. **Key reconciliation**（§2.7の`For`）: 論理的なリスト自体の要素が追加・削除・並び替えされた際の、`key`→`NodeHandle`対応の更新
+2. **Viewport reconciliation**（本節のMaterialization）: リスト要素は変わらないが、スクロールによって可視範囲が変わった際の、どのインデックスをマテリアライズするかの更新
+
+この2つは独立に発生しうる（スクロール中にリスト自体も更新される等）ため、`LogicalCollection → Key Reconciliation → Materialization(Viewport Reconciliation) → Node Arena`という明確な2段階のパイプラインとして分離する。
+
+```mermaid
+flowchart LR
+    Logical["論理的な子要素<br/>(IReadOnlySignal&lt;IReadOnlyList&lt;T&gt;&gt;, 全件)"] --> KeyRecon["Key Reconciliation<br/>(§2.7のFor、リスト要素自体の追加/削除/並び替え)"]
+    KeyRecon --> ViewportRecon["Viewport Reconciliation<br/>(本節、スクロール位置に基づく可視範囲の更新)"]
+    ViewportRecon --> Materialized["Materialize済みUiNode<br/>(可視範囲+バッファのみ)"]
+    Materialized --> Layout["レイアウトパス(§3.2)"]
+    Layout --> Paint["ペイントパス(§5)"]
+```
+
+**可変長アイテムのスクロールアンカリング:** 可変長テキストでは概算値と実測値のズレによりスクロールバーが跳ね、上スクロール時にコンテンツがジャンプしうる。実測サイズのキャッシュと、現在画面上端に見えている特定アイテムを基準にレイアウトを固定する「スクロールアンカー」を要件とする。
+
+```csharp
+public static Element VirtualFor<T, TKey>(
+    this Element container,                       // スクロールする軸がちょうど 1 つの箱。子は持たない（行 B4 で交差軸もスクロールできる箱にする、下の「付ける箱」）
+    IReadOnlySignal<IReadOnlyList<T>> items,      // 論理的な全件（行にしない）
+    Func<T, TKey> key,                            // 行の同一性（For と同じ）
+    Func<IReadOnlySignal<T>, Element> render,     // 行を作る。For と同じく、行ごとの Scope の中で呼ぶ
+    VirtualListState? state = null,               // 渡さなければ箱が自分で持つ
+    VirtualOptions? options = null)
+    where TKey : notnull;
+
+public sealed record VirtualOptions
+{
+    public float CacheExtent { get; init; } = 250;   // 見える範囲の前後に持つ長さ（論理画素）
+    public float? FixedExtent { get; init; }         // 行の大きさが固定なら、その値（測らない）
+    public float? EstimatedExtent { get; init; }     // まだ測っていない行の見積もり。null は測った行の平均
+}
+
+public sealed class VirtualListState
+{
+    public ScrollState Scroll { get; }                       // 箱の ScrollState（§3.4.1）
+    public IReadOnlySignal<IndexRange> VisibleRange { get; } // 見えている行の番号の範囲。layout の後に書く
+    public void ScrollToIndex(int index, ScrollAlign align = ScrollAlign.Nearest);
+}
+
+public enum ScrollAlign : byte { Nearest, Top, Center, Bottom }
+
+public static Element KeepAlive(this Element row, IReadOnlySignal<bool> keep);  // 範囲の外でも行を捨てない
+```
+
+**identityをindexではなくItemKeyで管理する**: リストの先頭に要素が挿入されると全アイテムのindexがずれるため、`index`はviewport範囲計算（「今何番目から何番目が見えているか」）専用の値として扱い、ノードの同一性（どのUiNodeがどの論理アイテムに対応するか）は常にItemKey（`TKey`）で管理する。これにより`For`（§2.7）のkey reconciliationと`Materialized`の管理方式が一貫する。
+
+アイテムが実際にレイアウトされ実測サイズが確定すると`MeasuredExtents`を更新し、以降の`VisibleRange`計算は概算値ではなく実測値を優先する。スクロール位置の計算は「オフセット→インデックス」ではなく`ScrollAnchor`（現在見えているアイテムとその相対位置）を基準に行うことで、リスト内容や実測サイズの変化があってもアンカーとなるアイテムが画面上の同じ位置に留まり続け、ジャンプを防ぐ。
+
+Viewport Reconciliation は §3.4.2 の3段階に従う。`Released` になったアイテムだけ §2.3 の Scope で Dispose する。`Cached` は materialize を維持し、Layout/Paint 対象から外すだけである。新たに可視範囲（および `CacheExtent`）に入ったインデックスだけ `render` して `UiNode` を生成する。レイアウトエンジン（§3.2）は、作った行のうち Active と Cached を layout する。Cached の行は、測るために layout するが、描かず、ヒットさせない（下の「P02e で入れる形」）。
+
+**新規materializeノードのLayoutRoots登録先**: §2.10のフレーム実行サイクルは`Invalidation→Materialization→Layout`の順で流れるが、新規ノードはまだ一度もサイズ計測されておらず`LastAvailableSpace`を持たず、かつ自身がLayout Boundaryでもないため、**単独では`LayoutPass`の起点になれない**。
+
+Viewport Reconciliationでノードの追加・破棄が発生した場合、Materialization層は新規ノード個々にではなく、そのコンテナである仮想化した箱（`.VirtualFor` を付けた箱）に対して`MarkDirty(listNode, Layout)`を発行し、続けて `OverwriteLayoutRequest(tree, listNode, containerSpace, LayoutReason.MaterializationChanged)` する（§2.4.1）。`EnqueueLayoutRoot` の同一ノード dedup は reason をマージする。`MarkDirty` が先に `IntrinsicSizeChanged` で積んでも `MaterializationChanged` で上書きされる。コンテナが正しい`AvailableSpace`を持って`LayoutRoots`に載り、配下の新規 materialize ノードへは通常の Layout パスの子孫走査で制約が伝わる。
+
+Materialization はノードを生成するのでアリーナ配列の再確保が起こりうる。§2.5 の `ref` の寿命規則に従い、Materialization の前後で `ref` を持ち越さない。
+
+**P02e で入れる形（P02e の Grill でオーナーが決定、Issue #606）:** Flutter 3.47.8・Avalonia 12.1.4・GPUI（zed v1.25.3）を読んで決めた。Flutter のパスは `packages/flutter/lib/src/` から、Avalonia は `src/Avalonia.Controls/` から、GPUI は `crates/` から書く。
+
+- **API と同一性:** `.VirtualFor(items, key, render, state, options)` は、`For`（§2.7）と同じく、項目の Signal とキーと `render` を受ける。行の同一性はキーで持つので、上に項目が足されても、行の状態とフォーカスが残る。比べた 3 つは、どれも番号で持つ。Flutter は `findChildIndexCallback` を渡さないと番号で行を合わせ、挿入で状態がずれる（`widgets/scroll_delegate.dart` 208〜211 行目）。Avalonia は移動を外して入れることとして扱い、入れ物を使い回す（`VirtualizingStackPanel.cs` 365〜380 行目、`Utils/RealizedStackElements.cs` 14〜17 行目）。GPUI の `ListState::splice` は番号の範囲を入れ替える（`gpui/src/elements/list.rs` 503〜549 行目）。キーは項目ごとに違う。`For` は同じキーを順に対応させるが、仮想化した並びはキーから番号を引く表を持つので、同じキーが 2 度来る項目の変化は `InvalidOperationException` として報告し、前の項目のままにする（#610 の実装）
+- **付ける箱:** スクロールする軸（`Overflow.Hidden` か `Scroll`）がちょうど 1 つで、子の無い箱に付ける。縦でも横でもよい。Flutter と Avalonia は同じコードで両方の軸を扱う（`rendering/sliver_multi_box_adaptor.dart` 701〜725 行目、`VirtualizingStackPanel.cs` 213〜215 行目）。GPUI の `list` は縦だけで、ホイールの量の縦だけを使う（`list.rs` 916〜918 行目）。格子の仮想化は入れない。要件（§13 の ListBox）が求めるのは一覧だけである
+  - **行 B4 で広げること（行 B4 の Grill、Issue #1095。§13.1「一覧とデータの組」）:** 箱は、仮想化する軸のほかに交差軸もスクロールできる（1 巡目の 15）。交差軸は仮想化せず、行の交差軸の大きさは、箱の内容の幅か、行が求める幅の大きい方にする。表の行では、行の中のセルを見えている列と前後の `CacheExtent` の列だけ作る列の仮想化を足す（2 巡目の 7）。ほかに、作る範囲の外でも作って上に重ねる行（グループの見出しとツリーの祖先、2 巡目の 9・10）、ページの境目に止まるスナップ（1 巡目の 18、§3.4.1）、`VirtualListState` の 2 つの口（10 巡目、§3.4.2）を足す。両方の軸がスクロールする箱で仮想化する軸の決め方（`VirtualOptions.Axis`）、上に残す行の口（`VirtualOptions.StickyParent`）、スナップの口、`VirtualListState` の口の名前と形は、行 B4 の 3 巡目の 10・12・13・19 で決定（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457329843)）。列の仮想化の形は 3 巡目の 11 で決定（表が持つ列の範囲を各行のセルの入れ物が読む）
+- **行の並べ方（`LayoutAlgorithm.Virtual`）:** 箱は Block と Flex のほかの、新しい並べ方を持つ。行の交差軸の大きさは、箱の内容の箱の幅（横の並びなら高さ）に固定する。スクロールの軸の大きさは、行の内容で決まる。行の margin は、その行の大きさに含める。行と行の間は、箱の `.Gap()` のその軸の値、箱の padding は並びの前後の余白である。スクロールできる範囲は、padding と、行の大きさの和と、間の和である。grow・shrink・wrap・justify は使わない。Flutter の `SliverList` は、交差軸を固定した制約で子を layout する（`rendering/sliver_list.dart` 56 行目、`rendering/sliver.dart` 492〜500 行目）。Avalonia は交差軸に伸ばし（`VirtualizingStackPanel.cs` 268〜270 行目）、GPUI は一覧の幅で layout する（`list.rs` 1268〜1270 行目）
+- **大きさのキャッシュ:** 行を layout したら、その大きさをキーごとに覚え、番号の順の累積の和（Fenwick 木）を作り直す。累積の和は、位置から番号を引くのと、番号から位置を引くのに使う。まだ測っていない行は、`EstimatedExtent` か、null なら測った行の大きさの平均で見積もる。Flutter は、作った行の平均に残りの数を掛ける（`widgets/sliver.dart` 1129〜1143 行目）。Avalonia も実測の平均を使い、最初の値は 25 画素である（`VirtualizingStackPanel.cs` 73 行目、806〜833 行目）。`FixedExtent` を渡した箱は、行を測らずに、位置を割り算で求める。Flutter の `itemExtent`（`rendering/sliver_fixed_extent_list.dart` 114〜123 行目）と GPUI の `uniform_list`（`gpui/src/elements/uniform_list.rs` 473〜483 行目）と同じである。項目が変わったときは、残ったキーの大きさを使い、消えたキーの大きさを捨てて、累積の和を作り直す
+- **スクロールの基準:** 位置は（最初に見える行のキー, その行の始めからのずれ）で持つ。上の行の大きさが見積もりから実測に変わっても、基準の行は画面の同じ位置に残る。`ScrollState.Offset`（画素）は、基準の行の累積の位置にずれを足した値で、layout の後の batch で書く（§3.4.1「layout が出す値を Signal に書く時」）。基準の行より上に見積もりの行が残っているうちは、この値も見積もりを含む。ホイールと `ScrollTo` が位置を画素で変えたときは、累積の和から基準を引き直す。GPUI は位置を（項目の番号, 項目の中のずれ）で持つ（`list.rs` 1430〜1438 行目）。Avalonia は、配置の後に基準の項目が動いた分だけ `Offset` を足す（`Presenters/ScrollContentPresenter.cs` 467〜525 行目）。Flutter には基準が無く、上の項目の見積もりの誤差は、`scrollOffsetCorrection` で位置を直して吸収する（`rendering/sliver_list.dart` 145〜162 行目）
+- **基準の行が消えたとき:** 項目の変化で基準の行のキーが消えたら、消える前の番号に今ある行を、ずれ 0 で基準にする。番号が末尾を越えたら、最後の行にする。項目を全部入れ替えて、残るキーが 1 つも無いときも同じである。GPUI は、基準が入れ替えた範囲の中なら、範囲の始めにずれ 0 で移す（`list.rs` 537〜548 行目）
+- **作る範囲:** 見える範囲と、その前後の `CacheExtent`（既定 250 論理画素）の中の行を作る。範囲の中で見えない行（Cached）は、layout して測るが、描かず、ヒットさせない。Flutter の既定は 250 画素で（`rendering/viewport.dart` 289 行目）、範囲の中の行を layout し、描かない（`rendering/sliver_multi_box_adaptor.dart` 738〜743 行目）。Avalonia の `CacheLength` は見える長さの倍数で、既定は 0 である（`VirtualizingStackPanel.cs` 58〜60 行目）。GPUI の overdraw は画素で、測るだけで描かない。zed は 1000 画素をよく使う（`list.rs` 1066〜1114 行目、zed の `picker.rs` 668 行目）
+- **フレームの中の段:** Materialization の段（§2.10）は、layout の前に、今の基準と大きさのキャッシュから作る範囲を決め、足りない行を作り、範囲の外の行を外す。作った行は、見積もりの大きさで並べる。layout の pass が大きさを測った後、行が範囲を埋めていなければ（見積もりより小さかった）、同じフレームの中で Materialization と、仮想化した箱から下の layout を繰り返す。繰り返しは、項目の数を上限とする。2 回目以降は、作る範囲を伸ばす長さを前の回の 2 倍にする。見積もりが実測よりずっと大きくても、繰り返しの回数は足りない長さの対数で収まる（PR #607 のレビュー）。比べた 3 つは、どれも layout の中で行を作る（Flutter の `RenderSliverList.performLayout`、`rendering/sliver_list.dart` 46 行目。Avalonia の `MeasureOverride`、`VirtualizingStackPanel.cs` 188 行目。GPUI の `layout_items`、`list.rs` 1027 行目）。XylemUI は §2.10 の順と §2.5 の `ref` の寿命規則を守るため、layout の外で作り、繰り返す。位置の変化が作った範囲の中にとどまる間は、Materialization の段は何もしない。スクロールは §3.4.1 のとおり `TransformProp` だけで、作る行が変わらないフレームは割り当て 0 である
+- **範囲の外へ出た行:** `CacheExtent` の外へ出た行（Released）は、行の Scope ごと捨てる。入れ物は使い回さない。次の 3 つの行は、範囲の外でも捨てずに持ち、layout も描画もヒットもさせない（Flutter の `keepAlive` の行と同じ。`rendering/sliver_multi_box_adaptor.dart` 373〜387 行目・418〜421 行目）。
+  - フォーカスを持つノードを含む行。Avalonia はフォーカスのある入れ物を残し（`VirtualizingStackPanel.cs` 1151〜1155 行目）、Flutter の TextField はフォーカスがある間だけ自分を残す（`widgets/editable_text.dart` 2638 行目）。GPUI は `splice_focusable` で渡したフォーカスの項目を描き続ける（`list.rs` 507〜510 行目）
+  - ポインタのキャプチャ（§7）か D&D の元（§7「ドラッグ＆ドロップ」）を持つノードを含む行。端の自動スクロールで、ドラッグしている行が範囲の外へ出ることがある
+  - `.KeepAlive(keep)` の Signal が true の行。Flutter の `AutomaticKeepAlive` に当たる。比べた中で、アプリが行を残せるのは Flutter だけである。`KeepAlive` は `render` が返した行の根に付ける。行の中のノードに付けても行は残らない。範囲の外の行ごとに部分木をたどらず、表を 1 回引くだけで済むからである（#610 の実装）
+  - 持った行に `Focus` か Tab の移動が見える所まで動かすことを求めたら（§7「Bring into view」）、その行の番号へ `ScrollToIndex(Nearest)` してから動かす。持った行には今の位置が無いからである
+  - 使い回すのは比べた中で Avalonia だけで（`VirtualizingStackPanel.cs` 1158〜1161 行目）、使い回すと、項目に結び付いていない状態が別の項目に残る。Flutter と GPUI は作り直す
+- **番号で動かす API:** `VirtualListState.ScrollToIndex(index, align)` は、その行の位置を累積の和から求めて基準を置き、次のフレームの Materialization で行を作る。その行を layout した後の batch で、測った長さで揃え直す。見積もりと違う長さの行でも、揃え方のとおりに置かれる（#614 の実装）。`ScrollAlign` は Nearest（見えていれば動かさない）・Top・Center・Bottom である。GPUI の `ScrollStrategy`（`uniform_list.rs` 84〜99 行目）と同じ 4 つにした。Avalonia は `ScrollIntoView(int)` を持つ（`VirtualizingStackPanel.cs` 635〜720 行目）。Flutter には番号で動かす API が無い。`VisibleRange` は、見えている行の番号の範囲で、layout の後の batch で書く。GPUI の `ListScrollEvent` の `visible_range` に当たる（`list.rs` 172〜184 行目）。矢印キーで動く部品（ListBox など）は、この 2 つを使う
+- **キーボードでの移動:** Tab は、作った行（Cached を含む）の中のフォーカスできるノードを、§7.1 の順でたどる。フォーカスしたノードを見える所まで動かすと、範囲がついて動くので、1 つずつなら並びの全部をたどれる。Flutter の Tab も作ったノードだけをたどり（`widgets/focus_traversal.dart` 590〜612 行目）、250 画素のキャッシュで 1 つずつ進む。たどる途中で、作った範囲の端の先にまだ項目があるときは、`IVirtualizedFocusHost`（§3.4.2）で、その場で次の行を作って続ける。作るのは、範囲の端から `CacheExtent` 1 つ分の長さまでで、その中にフォーカスできるノードが無ければ、Tab は並びを出る。上限が無いと、フォーカスできるノードの無い 1 万行に Tab が当たったとき、1 回のキーで全部を作る
+- **a11y:** 行ごとに Active・Cached・持った行のどれかを持つ。a11y の木に Active の行だけを載せることと、項目の数と位置の報告、a11y へのフォーカスの知らせは、a11y の木を作る行 P02g で入れる（§3.4.2「v1 a11y との契約」）
+- **確かめ方:**
+  - Core: 1 万項目の並びで、作る行の数が見える範囲と `CacheExtent` の分だけになる。項目の数を 1 千・1 万・10 万に変えても、layout の pass で layout するノードの数が変わらない。上に項目を足しても、基準の行が画面の同じ位置に残り、行の状態とフォーカスが残る。見積もりと実測が違っても、上へスクロールしたときに基準の行が跳ばない。基準の行が消えたときの規則。範囲の外のフォーカスの行・キャプチャの行・`KeepAlive` の行が残り、それ以外が捨てられる（Scope の Dispose）。`ScrollToIndex` の 4 つの揃え方。`FixedExtent` の箱が行を測らない。Tab が並びの全部をたどり、フォーカスできるノードの無い行が続くと、上限で並びを出る
+  - WARP: スクロールした後の行の画素。Cached の行が描かれない
+  - 割り当て 0: 作る行が変わらないスクロールのフレーム（ホイールの配送を含む）
+  - `VisibleRange` は、layout の後の batch で書く。layout の無いフレーム（範囲の中のスクロール）でも、layout の段の後に書く
+  - 計測: `frames` に 1 万項目の並びを毎フレームスクロールする場面を足し、`For` で 1 万行を全部作る形と、フレームの段と layout の pass で比べる。行を作るフレームは、`render` の分を除いた割り当てを測る
+  - サンプル: Todo の一覧を `.VirtualFor` に変え、D&D の並べ替えと端の自動スクロールがそのまま動く
+  - PR は、作る範囲・大きさのキャッシュ・基準・Cached と持つ行（1 つ目）と、キーボード・`ScrollToIndex`・Todo（2 つ目）に分ける
+
+### 3.4.1 スクロール座標系
+
+スクロールバー・マウスホイールで`ScrollOffset`が変化するたびに、可視アイテムすべての`LayoutState.Rect`を書き換えて`Layout`dirtyを立てると、60/120fpsスクロール時に極めて重くなる。
+
+仮想化した箱の行の`LayoutState.Rect`は、コンテンツ全体の仮想座標系（Virtual Canvas Space、スクロールオフセットを差し引く前の絶対座標）で保持する。スクロール位置の変化は Layout の無効化ではなく、リスト容器へ `Invalidate(..., ChangeKind.TransformProp)` し、`PaintCommand.ClipRect` と `PaintCommand.Transform(Matrix3x2.CreateTranslation(0, -scrollOffset))`（§5.0）のパラメータ変更として扱う。同一フレーム内で DisplayList と HitTestList を再構築してから次のポインタイベントのヒットテストに使う（§2.10）。レイアウトの再計算が必要になるのは、Viewport Reconciliation によって新規アイテムが実際に追加された場合、またはアイテムの実測サイズが判明して`MeasuredExtents`が更新された場合のみとする。
+
+**V2（MoonBit 版で到達。C# 版で再到達させる）:** 仮想化なしの ScrollView でこの契約を確認した。offset 変更後も子の仮想座標は動かず、layout は増えない。クリップ外の Button が translate 後に画素として出る。ヒットは `InverseTransform`（translate の逆）とクリップ済み bounds。
+
+**V3（MoonBit 版で到達。C# 版で再到達させる）:** 同じ契約の上に項目を動的追加した。Add は `Invalidate(Size)`、スクロールは `TransformProp`。item2 の `y=232` は offset=64 後も不変。
+
+**スクロールする箱（V2 の Grill でオーナーが決定、Issue #343）:** Flutter 3.47.8・Avalonia 12.1.4・GPUI（zed v1.25.3。Taffy 0.13.0 を固定し、feature `content_size` を使う）と、Taffy main（0.15.0、e82f526）を読んで決めた。§3.2 の計測の呼び方が引く Taffy v0.15.1 とは別に、main の e82f526 を固定して読んだので、Taffy の版を上げるときは両方の引用を見直す。以下、Flutter のパスは `packages/flutter/lib/src/` から、Flutter の Windows の組み込みは `engine/src/flutter/shell/platform/windows/` から、Avalonia は `src/` から、GPUI は `crates/` から書く。
+
+- **layout は CSS の `overflow` の意味:** 子は、スクロールする箱でも、箱の内容領域の中で普通の箱と同じく layout する。はみ出した分は、スクロールできる範囲として記録するだけである。スクロールする箱は BFC を作り、マージンを相殺しない（Taffy 0.13.0 の `compute/block.rs` 496〜514 行目）。flex の項目としては、最小の内容の寄与を flex-basis で打ち切る（同 `compute/flexbox.rs` 1063〜1065 行目、main 1525 行目）。GPUI は Taffy のままである。Flutter（`widgets/single_child_scroll_view.dart` 455〜460 行目、`_getInnerConstraints`）と Avalonia（`Avalonia.Controls/Presenters/ScrollContentPresenter.cs` 432〜434 行目）は、スクロールの軸で子に無限の空きを渡す。XylemUI の layout は CSS の部分集合なので（§3.1）、Taffy の Chrome の比べを基準に保てる形を採る。Taffy の XML テストのうち、Block と Flex だけで V2 の機能（`overflow`・`scrollbar-width`・`flex-basis: content`）を使う 54 件（block 23、blockflex 2、flex 21、leaf 8）を基準にする。実装（V2、Issue #347）では、そのうち 49 件が通る。残る 5 件（`block_margin_y_collapse_through_blocked_by_overflow_x_hidden`・`_x_scroll`・`_y_hidden`・`_y_scroll` と `block_height_stretch_margins_siblings`）は、スクロールする箱がマージンの相殺を止める一方で、その周りの兄弟と親のマージンを Chrome が相殺するテストである。XylemUI はマージンを相殺しないので（§3.2）、ほかの相殺のテストと同じ理由で除外の一覧に置く。RTL の 2 件（`block_overflow_scroll_direction_rtl`・`block_scrollbar_rtl`）は行 P03b、Grid の 1 件（`flex_container_baseline_column_scroll_container_clamped`）は行 P02f に残す
+- **`overflow` の値:** `Visible`・`Clip`・`Hidden`・`Scroll` を軸ごとに持つ（`LayoutStyle.OverflowX`・`OverflowY`）。`Hidden` と `Scroll` の箱はスクロールする箱で、その軸では自動の最小サイズが 0 になる。`Clip` は切るだけで、スクロールする箱にしない（Taffy 0.13.0 の `style/mod.rs` 354〜391 行目の `is_scroll_container` と `maybe_into_automatic_min_size`、軸ごとの使い方は `compute/flexbox.rs` 830〜831 行目）。`Auto` と、片方が visible ならもう片方を auto と計算する CSS の規則は、Taffy と同じく持たない（Taffy の Chrome のテストは、指定した値を記録している）。ホイールが動かすのは `Scroll` の軸だけで、`Hidden` の軸はアプリの `ScrollTo` でだけ動く。CSS Overflow 3 の `hidden` は、利用者の操作ではスクロールせず、プログラムからはスクロールできる箱である。GPUI も、ホイールの量を `Overflow::Scroll` の軸にだけ渡す（`gpui/src/elements/div.rs` 3354〜3370 行目）
+- **ベースライン:** 縦がスクロールする箱（`OverflowY` が `Hidden` か `Scroll`）のベースラインは、自分の枠の箱の中に収める。中身がスクロールで動いても、行の並びが揺れない（Taffy 0.13.0 の `compute/flexbox.rs` 1519〜1521・2034〜2038 行目）
+- **スクロールバーの幅:** `LayoutStyle.ScrollbarWidth`（既定 0）は、`Scroll` の軸でだけ、内容領域の内側に場所を取る（縦にスクロールするなら右、横なら下。Taffy 0.13.0 の `compute/flexbox.rs` 458〜471 行目、`compute/block.rs` 443〜448 行目）。既定の 0 では場所を取らない。比べた 3 つの見えるスクロールバーは、中身に重ねて描く別の部品で、場所を取らない（Flutter の `widgets/scrollbar.dart` 2268〜2271 行目、Avalonia の Fluent の `ScrollViewer.xaml` 69〜71 行目の `AllowAutoHide`、zed の `ui/src/components/scrollbar.rs` 1257〜1264 行目）。見えるスクロールバーは行 B10 の部品で作る（D14 の Grill で §13.1 の表が B10 に置いた。Grill の 12 巡目、Issue #927）
+- **スクロールできる範囲:** Taffy main の `scrollable_overflow_rect` の求め方にする（`tree/layout.rs` 603 行目、最大の位置は 693〜712 行目）。スクロールする箱は両軸とも自分の枠の箱だけを親に寄与し、`Clip` はその軸だけを止める（`compute/common/scrollable_overflow.rs` 25〜62 行目）。末尾の padding はスクロールする箱だけが足す（`compute/block.rs` 871〜882 行目）。Taffy 0.13.0 の `content_size` は、Visible の軸だけが子の内容を伝える古い形（`compute/common/content_size.rs` 8〜34 行目）。Flutter は `max(0, 子 − 自分)`（`single_child_scroll_view.dart` 444〜453 行目）、Avalonia は子の bounds に margin と padding を足した `Extent`（`ScrollContentPresenter.cs` 532〜533・570〜583 行目）、GPUI は子の bounds の和から自分で求める（`gpui/src/elements/div.rs` 1985〜2013 行目）。Taffy のテストが持つ Chrome の `scroll_width`・`scroll_height` とも比べる。範囲は、スクロールする箱についてだけ、layout が確定させた子孫の箱をたどって求める（`LayoutEngine.ScrollableOverflowOf`）。layout の pass の後に状態を持つ箱へ書くときと、ホイールが状態の無い箱を動かすときに求める。Taffy は、どのノードの layout でも矩形を求める。XylemUI の最初の実装もノードごとに求めたが、`layout` の S6b の場面で、1 か所を変えた後の layout が main より約 17 % 長かった（`docs/benchmarks/v2-scroll.md`）。葉は、内容が自分の内容の箱からはみ出したときだけ、内容の右と下の辺をキャッシュに残す（`LayoutState.ContentOverflows`）。この走査は、変わらない部分木もたどる。10,101 ノードの S6b の木を 1 つのスクロールする箱に入れると、1 か所を変えた後の layout の pass（約 22 µs）に、範囲を書く 106〜117 µs が足される（PR #348 のレビュー）。行 V3b で、変わらない部分木の分を使い回す（V3 の Grill、Issue #363）。ノードごとに、そのノードの部分木がはみ出す量を、その値が古いかどうかの印と一緒に覚え、layout の pass が部分木のどの矩形も変えなかったノードは、覚えた値を使う（下の「覚えた値を古いとする印」）。覚える先は `UiNode`（576 バイトで上限）ではなく、ノードの番号で引く測りのキャッシュ（`MeasureCache`）の側の配列にする。Taffy も、キャッシュから返したノードの layout の結果（`content_size` を含む）を求め直さないので、たどる量が layout し直したノードの数で決まる（Taffy 0.13.0 の `tree/layout.rs` 161〜166 行目の `LayoutOutput`、`compute/mod.rs` 174〜186 行目の `compute_cached_layout`）。どのノードの layout でも求める形は、上に書いたとおり約 17 % 長かったので採らない。`Versions.DescendantLayout` は、部分木の矩形が変わったときに最も近い layout 境界まで上がるだけで、境界の上の祖先には届かない。
+  - **覚えた値を古いとする印（V3b の Grill でオーナーが決定、Issue #372）:** layout の pass が commit したノード（大きさを確定させたノード）に、覚えた値が古いという印を立てる。commit は layout root から下へ進むので、commit したノードは layout root の下でつながった部分木になり、印を立てるのにたどる必要は無い。それに加えて、layout root ごとに、その親から親の鎖を上がって印を立てる。上がるのを止めるのは、もう印のある祖先と、スクロールする箱（どちらかの軸が Hidden か Scroll）である。スクロールする箱には自分の印を立ててから止まる。スクロールする箱は親に自分の枠の箱しか渡さないので、その外の値は変わらない。Clip だけの箱は、もう一方の軸の中身を親に渡すので止めない。layout root そのものがスクロールする箱でも、その親から上がる。layout root は、自分の枠の箱を変えて layout を終えることがある。V3b の無作為なテストでは、最後の入力で layout し直したスクロールする箱の高さが 12 から 0 になり、親に印を立てない形では、親の範囲が古い箱のまま残った（#376 の実装）
+  - 範囲を書くときは、印の無いノードの覚えた値をそのまま使い、印のあるノードだけを直下の子の覚えた値から求め直して、印を下ろす。範囲を書く仕事は、変わったノードの数と、そこからスクロールする箱までの深さで決まる。印を下ろすのは範囲の求め直しだけで、ほかのどこでも下ろさない。新しいノードは、解放したノードの番号を使い回すときも、印を持って始まる（`UiTree.CreateNode` が覚えた値を消す）。layout される前に範囲が読まれることがあるので（子を足した後、layout の pass の前に、ホイールが状態の無い箱の範囲を読むとき）、commit の印だけでは足りない（#373 のレビュー）。求め直しは、スクロールする箱でない子の中へは必ず下りるので、印のあるノードの親は、スクロールする箱でない限り、やはり印を持つ。上がる途中でもう印のある祖先に当たったら、その上も印を持っているので止めてよい。印の無いノードの下に印が残るのは、誰も範囲を読まなかったスクロールする箱とその中だけである。外の箱はその箱の枠の箱しか読まず、中から来る新しい印もその箱で止まるので、食い違わない
+  - layout を通らずに範囲が変わる経路は無い。範囲の入力（矩形、style、子の並び、文字の葉の内容）は、どれも変わると layout の印を付け、layout の pass で commit される。スクロールの位置と変換は描画の段の平行移動で、範囲に入らない（下の「位置は描画とヒットテストでの平行移動」）。キャッシュから返した子が別の位置に置かれるときは、置いた親が commit されて印を持つので、親が求め直す。子の覚えた値は自分の padding の箱の角からの値なので、位置が変わっても使える
+  - Blink（Chromium main eb1c4e67）も、深いはみ出しの再計算に専用の印を持つ。印は `Container()` の鎖を根まで、または印の付いた self-painting layer まで上がり（`third_party/blink/renderer/core/layout/layout_object_inl.h` 14〜50 行目）、変化を親に伝えるのを止めるのは、両軸を切る箱か layout containment の箱で、求め直すときに止める（`layout_box.cc` 3380〜3386 行目）。求め直すのは印のある箱だけで、直下の子の覚えた値から 1 段だけ求める（`layout_box.cc` 3409〜3437 行目、`scrollable_overflow_calculator.cc` 28〜70 行目）。XylemUI は、変化が止まる箱で印も止めるので、上がる量が少ない。結果は同じである。Blink の印は、範囲だけでなく見た目のはみ出しも扱うので、根まで上がる
+  - layout 境界を Blink に合わせる形（大きさが固定で両軸を切る箱だけを境界にする。`layout_object.cc` 1551〜1560 行目）にすれば `DescendantLayout` をそのまま使えるが、採らない。はみ出しが Visible の固定の箱が境界でなくなり、その中の 1 か所の変更で外側の祖先まで layout し直す。スクロールする箱が無い木でも layout が重くなり、範囲のために layout 全体を払うことになる。Taffy の `mark_dirty` は、キャッシュがもう空のノードに当たるまで親の鎖を根まで上がり、境界を持たない（v0.13.0 の `src/tree/taffy_tree.rs` 877〜900 行目）。Flutter 3.47.8・Avalonia 12.1.4・GPUI v1.25.3 は、範囲を直下の子の大きさか bounds から求め（Flutter `widgets/single_child_scroll_view.dart` 444〜453 行目、Avalonia `ScrollContentPresenter.cs` 570〜583 行目、GPUI `crates/gpui/src/elements/div.rs` 1990〜2011 行目）、深いはみ出しを数えないので、この印を持たない
+  - **確かめ方（§12.1 の層）:** 第 2 層（Core）で、無作為な変更（大きさ、overflow の切り替え、`Hidden`、`Position.Absolute`、子の足し引き、文字の葉のはみ出し）の後に、覚えた値を使った範囲が、覚えた値を使わずに全部たどった範囲と一致する（`LayoutRandomTests` の形）。印を立てる所と止める条件にミュータントを当てる
+  - **費用:** 10,101 ノードの S6b の木を 1 つのスクロールする箱に入れ、1 か所を変えたとき、範囲を書く時間（V2 で 106〜117 µs）が、変わった道の長さで決まる量になる。すべてを layout し直すとき（窓の大きさの変更）は、範囲を書く時間が今と同じで（すべてをたどる）、layout の pass が main と同じ範囲に収まる。スクロールする箱の無い `layout` の場面（S6b・L1a）も、main と交互に測って同じ範囲に収まる
+- **位置は描画とヒットテストでの平行移動:** スクロール位置が変わっても layout をやり直さない。子の `LayoutState.Rect` は変わらず（上の「スクロール座標系」）、描画の段が子を −offset 平行移動する。無効化は `ChangeKind.TransformProp`（Paint と HitTest の印、layout の印は付けない）。V1 までの `SetTransform` は `ChangeKind.Color` で無効化しており、`TransformProp` は印の対応表にあるだけだった。Flutter は `markNeedsPaint` だけで layout をやり直さず（`widgets/single_child_scroll_view.dart` 402〜405 行目）、`pushClipRect` の中で `paintChild(child, offset + _paintOffset)` で描き、ヒットも同じ移動で戻す（545〜560・592〜600 行目）。GPUI は prepaint で子を `with_element_offset(scroll_offset, …)` の中に置き（`div.rs` 2033 行目）、Taffy の結果には入れない。Avalonia は位置が変わるたびに `InvalidateArrange` し、子を負の位置に arrange し直す（`ScrollContentPresenter.cs` 491・800〜807 行目）
+- **描く順と切る範囲:** `overflow` が `Visible` でない箱は、自分の影・背景と枠線・ヒット領域・描く関数・文字の後、子の前に、子を padding の箱（枠線の内側）で切る（`PushClip`）。角丸の箱は、枠線の内側の角丸（外の半径から枠線の幅を引いた値）で切る。CSS と同じである。スクロールする箱は、その中で子を −offset 平行移動する（平行移動だけなので状態を作らない、§5.0）。自分の箱とヒット領域は動かない。ヒットテストは、今のクリップと平行移動の中に書いたヒット領域をそのまま使う（§5.0「ヒット領域と `DrawingContext`」）。スクロールする箱は、ハンドラが無くても自分のヒット領域を書く。子の無い所の上でも、ホイールが箱に当たる
+- **状態の置き場所:** `ScrollState` は、`UiTree` がノードから引く表に持つ。`UiNode` には置かない。スクロールする箱は木の中の少数で、ほかのノードに欄を持たせない。ノードを解放すると、表から外して状態を切り離す。`LayoutStyle` は `OverflowX`・`OverflowY`・`ScrollbarWidth` で 216 バイトから 224 バイトになり、`UiNode` は 568 バイトから 576 バイトになった。`ScrollbarWidth` を `Half` にしても、詰め物で 224 バイトのままだった
+- **範囲に収める時:** 位置は `[0, max(0, 内容 − 見える大きさ)]` に収める。ホイールで変えたときと、layout の pass のたび（内容が縮んだとき）の両方で収める。Avalonia は `CoerceOffset` で、`Extent` か `Viewport` が変わるたびに収め直す（`Avalonia.Controls/ScrollViewer.cs` 699〜720・779〜786 行目）。Flutter は `applyContentDimensions` から `correctForNewDimensions` で直す（`widgets/scroll_position.dart` 642〜700 行目）。GPUI は次の prepaint で収める（`div.rs` 2474〜2489 行目）。範囲の無い状態（付けていないか、ノードの最初の layout の前）の `ScrollTo` は、0 以上にだけ収めて持ち越し、最初に書く範囲に収める。アプリは、根の関数の中で一覧の始めの位置を決められる。GPUI の `ScrollHandle` も、位置を次の prepaint まで持つ。Flutter の `ScrollController` は `initialScrollOffset` を持ち、位置を作るときに渡す（`widgets/scroll_controller.dart` 75〜94・310 行目）
+- **layout が出す値を Signal に書く時:** `ScrollState.MaxOffset` と `Viewport` は、layout の pass の後、描画の段の前に、1 つの batch で書く。layout の中で書くと、Effect が layout の中で走って木を変える。等しい値は書かない。layout の済んだノードに状態を付けたときは、その場で書く。位置の変化は layout の pass を流さないので、ホイールが状態の無い箱に付けた状態は、そうしないと範囲が 0 のままで、次のホイールが位置を 0 に戻した（PR #348 のレビュー）。Avalonia の `ScrollChanged` は `LayoutUpdated` から出る（`ScrollViewer.cs` 190・881 行目）。Flutter の `ScrollMetricsNotification` も layout の後に出る
+- **公開の API:** `Elements.ScrollView(Element child, ScrollState? state = null)` は、縦にスクロールする箱（`OverflowY = Scroll`）を作る。一般の形は `.Overflow(Overflow x, Overflow y)` と `.ScrollState(ScrollState)` で、`ScrollView` はその近道である。`state` を渡さなければ、箱が自分で持つ。比べた 3 つは、どれもアプリが位置を読み書きできる（Flutter の `ScrollController` の `offset`・`jumpTo`、`widgets/scroll_controller.dart` 179・239 行目。GPUI の `ScrollHandle` の `offset`・`max_offset`・`set_offset`、`div.rs` 4264・4269・4400 行目。Avalonia の `Offset`・`Extent`・`Viewport`、`ScrollViewer.cs` 35・28・41 行目）。位置の Signal だけを受ける形（`.ScrollOffset(signal)`）は、ホイールが書く先と、最大値を読む口が無いので採らない
+
+```csharp
+public enum Overflow : byte { Visible, Clip, Hidden, Scroll }
+
+public sealed class ScrollState
+{
+    public IReadOnlySignal<Vector2> Offset { get; }     // 今の位置（論理画素）。ホイールと ScrollTo が書く
+    public IReadOnlySignal<Vector2> MaxOffset { get; }  // 内容 − 見える大きさ（0 以上）。layout の後に書く
+    public IReadOnlySignal<Size> Viewport { get; }      // 見える大きさ（padding の箱）
+    public void ScrollTo(Vector2 offset);               // 範囲に収めて書く
+}
+```
+
+- **名前:** `Overflow` は、Taffy・GPUI と同じく、型（列挙）と `ElementExtensions` の拡張メソッドの両方の名前になる。`ElementExtensions` の中では、メソッドの名前が型の名前より先に見つかり、`Overflow.Scroll` が CS0119 になる（V2 の設計で、リポジトリの設定の scratch のプロジェクトでコンパイルして確かめた）。`ElementExtensions` の中だけ `XylemUI.Overflow.Scroll` と書く。アプリと、ほかのクラスでは起きない
+- **ホイールの単位:** 論理画素で渡す。1 ノッチ（`WHEEL_DELTA` 120）は、縦が `SPI_GETWHEELSCROLLLINES` の行数 × 100/3 画素、横が `SPI_GETWHEELSCROLLCHARS` の文字数 × 100/3 画素で、既定の 3 なら 100 画素である。Flutter と同じ（Chromium の値、`flutter_window.cc` 469〜479 行目）。設定は `WM_SETTINGCHANGE` で読み直す（GPUI の `gpui_windows/src/system_settings.rs` 15〜95 行目）。Avalonia は設定を読まず、1 ノッチを 50 画素にする（`ScrollContentPresenter.cs` 777・785 行目）。GPUI は行で渡し、ウィンドウの行の高さを掛ける（`gpui/src/interactive.rs` 614〜619 行目）。画素で渡すと、利用者のハンドラは行の高さを知らなくて済む。`WHEEL_PAGESCROLL` は 3 つとも別に扱わないので、扱わない。120 より小さい量（タッチパッド）は、溜めずに分数で渡す（3 つとも同じ）。I1c からは、タッチパッドのパンを DirectManipulation で受ける。ホイールのメッセージで受けるのは、DirectManipulation を作れなかったウィンドウのタッチパッドと、ホイールしかないタッチパッドだけである（§7「タッチとペン」の I1c）。正の値は位置が増える向き（下と右）にする。Windows の縦のホイールは上に回すと正なので符号を反転し、横は右が正なのでそのまま使う
+- **ホイールを配る相手:** 当たったノードから、Down などと同じ経路（capture と bubble）で配る。スクロールする箱は bubble で受け、範囲に収めた位置が実際に変わるときだけ受け取って `StopPropagation` する。端にいて位置が変わらなければ、外側の箱へ渡る（スクロールの連鎖）。Flutter は、位置が変わる Scrollable だけが `PointerSignalResolver` に名乗り出て、最初の（最も深い）ものが受ける（`widgets/scrollable.dart` 954〜966 行目、`gestures/pointer_signal_resolver.dart` 86〜93 行目）。Avalonia は `e.Handled = !IsScrollChainingEnabled || offsetChanged`（`ScrollContentPresenter.cs` 796 行目、連鎖は既定で有効）。GPUI は止めずに、ホバー中のスクロールする箱すべてに量を配る（`div.rs` 3339〜3384 行目）。ボタンを押してキャプチャしている間も、当たったノードから配る（Flutter と GPUI。Avalonia はキャプチャしたノードに配る、`Avalonia.Base/Input/MouseDevice.cs` 232〜246 行目）
+  - **軸ごとに渡す（行 B4 の Grill の 2 巡目の 8 で決定、Issue #1095）:** 箱は、位置を動かした軸の量を「使った」とし、残った軸の量を持ったまま経路を外へ続ける。両方の軸を使った時だけ止める。端にいて動かなかった軸は、今と同じく外へ渡る。縦だけの内側の箱が縦に動いても、同じホイールの横の量は外側の横の箱へ届く（列で階層を見せる一覧の外の横の箱と各列の縦の箱、ページの縦の箱の中の表）。WinUI の ScrollPresenter は横と縦の連鎖を別々に持ち（`controls/dev/ScrollPresenter/ScrollPresenterPrimitives.idl` 261〜264・277〜278 行目）、GPUI は箱ごとに自分の軸の量を使う（`gpui/src/elements/div.rs` 3339〜3383 行目）。実装は行 B4 の実装の 2 つ目である。外側の bubble のハンドラには、使い残しの量を `WheelDelta` として渡す（行 B4 の 3 巡目の 20 で決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457329843)）。capture のハンドラは元の量を見る
+  - **スナップ（行 B4 の Grill の 1 巡目の 18 で決定）:** スクロールが止まる時に、ページの境目へ揃える口を箱に足す。FlipView が使う。ホイールの 1 ノッチと、タッチパッドとタッチの動き（§7「タッチとペン」の慣性）の終わりに、止まる位置を境目に揃える。口は、止まる位置を間隔（既定は見える大きさ）の倍数に揃える箱の設定 `ScrollSnap` である（行 B4 の 3 巡目の 13 で決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457329843)）。実装は行 B4 の実装の 3 つ目である
+- **Shift で横:** マウスの、Shift を押した縦のホイールは、スクロールする箱の側で横のスクロールにする（Flutter の `scrollable.dart` 933〜951 行目はマウスだけ、Avalonia の `ScrollContentPresenter.cs` 764〜769 行目）。入力の層は来たままの量を渡す。GPUI はバックエンドで変える（`gpui_windows/src/events.rs` 555〜585 行目）
+- **滑らかなスクロール:** しない。ホイールで位置をすぐ変える。3 つともアニメーションさせない（Avalonia の `ScrollContentPresenter.cs` 794 行目、Flutter の `widgets/scroll_position_with_single_context.dart` 210〜236 行目、GPUI の `div.rs` 3378〜3382 行目）
+- **後の行に送るもの:** DirectManipulation で受けるタッチパッドのパンと慣性（Flutter の `flutter_window.cc` 805〜815 行目、GPUI の `gpui_windows/src/direct_manipulation.rs` 97〜106 行目）は行 I1 で入れた（形は §7「タッチとペン」の I1c、Issue #400・#404）。タッチのドラッグでのスクロールと慣性も同じ節の I1b で入れた。キーボードでのスクロールと、フォーカスしたノードを見える所まで動かすことは行 K1 で、§7「キーの入力とフォーカス」に書く。見えるスクロールバーは行 B10（§13.1 の表）
+- **ドラッグ中の自動スクロール（行 DD1）:** D&D の間、像（無ければポインタの点）がスクロールの箱の見える範囲の外へ出たら、箱を動かす。決まりは §7「ドラッグ＆ドロップ」の「端の自動スクロール」に書く。ホイールと違い、端に着いた箱から外側の箱へは渡さない
+- **確かめ方:**
+  - layout: 上の Taffy の 54 件のうち、マージンの相殺の 5 件を除く 49 件が通る。`scroll_width`・`scroll_height` を持つノードは、スクロールできる範囲が Chrome と一致する
+  - WARP: 箱の外にあって切られていたボタンが、位置を変えた後に画素として出る（MoonBit 版の V2 と同じ到達点）。箱の外は切られる
+  - Core: 位置を変えても layout が走らない（回数が増えない）。子の仮想座標は変わらない。スクロールした子をクリックすると当たり、切られた部分では当たらない。内容が縮むと位置が範囲の中に戻る。スクロールの連鎖。マウスの Shift で横になる
+  - 本物のウィンドウ: `WM_MOUSEWHEEL` の 1 ノッチで、設定の行数 × 100/3 画素動く。`WM_MOUSEHWHEEL` で横に動く。動いた後のフレームが Present する
+  - 割り当て 0: ホイールでスクロールするフレーム（配送を含む）
+  - 計測: `frames` に、1,000 個の箱を ScrollView に入れて毎フレーム位置を変える場面を足し、描画の段と layout の pass（0 のはず）を、main の `--tree` と比べる
+  - サンプルは作らない。追加とスクロールする一覧の TODO のサンプルは行 V3
+
+### 3.4.2 Active/Cached/Releasedの3段階モデル
+
+TextField・selection・focus・animation・IME・local state・GPUリソースを持つコンポーネントでは、画面外になった瞬間に破棄すると状態が失われる。マテリアライズされたアイテムを3段階で扱う。
+
+```text
+Active   （可視範囲内）          : 通常通りLayout/Paint/入力対象
+Cached   （viewport ± CacheExtentの範囲、可視範囲外だが近傍） : materialize済みのまま維持（Dispose しない）。
+                                  大きさを測るために layout するが、描かず、ヒットさせない。Scope・local state・IME状態等は保持される
+Released （CacheExtentの外まで離れた場合）: §2.3のScope機構でDisposeする
+```
+
+`CacheExtent`（可視範囲の前後にどれだけ余裕を持たせてCachedを維持するか）は、既定で前後 250 論理画素とし、`VirtualOptions.CacheExtent` で変えられる（§3.4「P02e で入れる形」）。CacheExtent の外でも、フォーカス・ポインタのキャプチャ・D&D の元を含む行と、`.KeepAlive` の行は捨てずに持つ。この3段階化により、Reactライブラリ系の仮想化実装（および WPF の `VirtualizingStackPanel` のコンテナ再利用）より一歩進んだ「state preservation」をGUIフレームワークとして明示的に提供できる。
+
+**v1 a11yとの契約**: a11y の木は、ノードの上の `AccessibilityInfo`（§4.4.1、§11.4）から作る別の木である（D3 の Grill、行 P02g）。仮想化リストでは、**a11yツリーに現れるノードは`Active`なアイテムに対応するmaterialize済みUiNodeだけ**とする。`Cached`と`Released`はノードとして載せず、仮想化した容器は項目の数と位置を報告する（Flutter の `scrollChildCount`、`packages/flutter/lib/src/semantics/semantics.dart` 5838 行目）。
+
+**フォーカスとの契約:** フォーカスを持つ行は、viewport が離れても Released にせず、捨てずに持つ。持った行は layout も描画もヒットもさせず、ホイールで離れた位置を勝手に戻さない（Flutter・Avalonia と同じ。§3.4「P02e で入れる形」の「範囲の外へ出た行」）。フォーカスの移動がその行を見える所まで動かすことを求めたときだけ、その行の番号へスクロールする。持った行のうちフォーカスのある行は、フォーカスを持つので、並びの箱の `clips_children` の外でも a11y の木に残る。AccessKit は IsOffscreen を出さない（§4.4.1「仮想化した並び」、Issue #637）。フォーカスが a11y の木に無いノードに残る状態は作らない（P02e の Grill、Issue #606）。
+
+**仮想化境界のキーボード移動:** `FocusManager` は仮想化コンテナ境界を検知する。可視末尾（または先頭）のフォーカス可能ノードから次（前）へ進もうとしたとき、UI ツリー走査を打ち切り、コンテナへ「次の論理インデックスを materialize し scroll-into-view せよ」と要求する。
+
+```csharp
+internal interface IVirtualizedFocusHost
+{
+    // フォーカスのある行の次（Shift+Tab は前）から、まだ作っていない行を、走査が見つけた次の行の手前か、作った行が
+    // CacheExtent 1 つ分の長さになるまで、その場で作る。next は走査がリストの中に見つけた次の行（無ければ none）。
+    // 行を作ったら true を返し、走査をやり直す。
+    bool MaterializeBeyond(NodeHandle row, NodeHandle next, bool backward);
+}
+```
+
+これによりキーボードだけで仮想化リスト全件を走査できる。このフックは内部のもので、矢印キーで動く部品は、公開の `VirtualListState.ScrollToIndex` と `VisibleRange` を使う（§3.4「P02e で入れる形」）。行 B4 は、作った範囲の外の行へ矢印で動くために「インデックスの行をその場で作ってフォーカスする」公開の口を、PageUp・PageDown のために行の位置を引く口（今は内部の `IVirtualHost.PositionOf`）の公開を `VirtualListState` に足す（Grill の 10 巡目でオーナーが決定、Issue #917。形は §13.1「一覧とデータの組」の `FocusIndex`・`PositionOf`・`IndexAt` で、名前と形は行 B4 の 3 巡目の 19 で決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457329843)）。`Tab` がリストを抜けてよいかは `TabIndex` と FocusScope の通常規則に従う。ただし、走査が作った範囲の端に着き、その先にまだ項目がある間は、先に `MaterializeBeyond` で次の行を作って走査を続ける。走査がリストの中で、まだ作っていない項目を飛び越して次の行（範囲の外に持った行）へ進むときも同じである。作るのは `CacheExtent` 1 つ分の長さまでで、その中にフォーカスできるノードが無ければ、Tab はリストを抜ける（#614 の実装）。
+
+---
+

@@ -1,6 +1,6 @@
 # XYLEM100: A UI-thread-only API is called in a lambda that runs on another thread
 
-Severity: Warning. Design: `docs/design.ja.md` §2.2, "Analyzers"; §2.12.
+Severity: Warning. Design: `docs/design/02-architecture.md` §2.2, "Analyzers"; §2.12.
 
 ## What it reports
 

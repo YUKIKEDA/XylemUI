@@ -6,7 +6,7 @@ labels: ["type:test"]
 
 ## Statement under test
 
-- `docs/design.ja.md` §
+- `docs/design/<chapter>.md` §
 
 ## Cases
 
