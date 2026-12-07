@@ -1471,6 +1471,9 @@ Decision（スパイクの後の問い 1・2、2026-12-05 にオーナーが推�
 Decision（設計の PR #1067 の問い 1〜11、2026-12-05 にオーナーがすべて推奨のとおりに決定。Issue #1065 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437587461 ）:
   取り消しのボタンが無い時の閉じた値は `DialogRequest<T>.DismissValue`。取り消しか既定のボタンが 2 つ以上か、ボタンが 0 個なら `ArgumentException`。Fluent の Drawer は `Full` を持つ。窓の端との余白の既定は 4 辺とも 24 px。ホバーカードは役 Group、ボタンの並びは役なし。ホバーカードは窓に 1 つ。About のライセンスは重ねたダイアログで開く。`PromptAsync` は肯定を押した時に検証し、肯定のボタンを使えなくしない。フォーカスできるものの無い Flyout は内容の箱にフォーカスを置く（設計書 §13.1「ダイアログとフライアウトの組」）。
 
+Decision（実装の 2 つ目の PR #1137 の問い 1〜4、2026-12-07 にオーナーがすべて推奨のとおりに決定。https://github.com/YUKIKEDA/XylemUI/pull/1137#issuecomment-7474055367）:
+  問い 1: `Transient` の Flyout は押下を届け、アンカーへの押下で閉じた時は、同じクリックの間の `isOpen = true` で開き直さない（WinUI の `Button_SuppressFlyoutOpening`）。問い 2: Popconfirm のボタンは `DialogPresenter.Current.Button` で作る。問い 3: `FlyoutOptions.ShowMode` は実装の 4 つ目で `Transient` と一緒に足す。問い 4: 並びを持つ Flyout も、Esc で並びの中身に関わらず閉じる。
+
 Reason:
   ボタンの値を型で受ければ、3 つより多いボタンも、アプリの列挙の値もそのまま返せる。閉じたことは利用者の正しい操作で、例外にすると `ConfirmAsync` を呼ぶたびに try が要る。窓の中のモーダルは、Flutter と GPUI が安定版で出荷している形で、WinUI の `ContentDialog` の既定でもある。モーダルが遮るのは持ち主の窓の中身なので、フォーカスの閉じ込め（設計書 §7.2）と a11y の木が 1 つの木に収まる。キーマップはキーのハンドラより先に試すので（設計書 §7「キーと文字の入力の順」）、A1 の除外が無いと、ダイアログの Enter の行が、フォーカスしたボタンより先に既定のボタンを押す。WinUI（`ContentDialog_Partial.cpp` 1772〜1789 行目）と Avalonia（`Button.cs` 307・699 行目）は、フォーカスしたボタンが自分の Enter を受ける。
 
@@ -1514,6 +1517,11 @@ Rejected:
   - 閉じ始めた一番下のダイアログが、いつも塗りを持ったまま消える、またはいつもすぐ外す（前は引き継ぐ時に窓が 2 重に暗くなり、後は最後の 1 つが閉じる時に急に明るくなる。PR #1107 の問い 9）
   - 1 つのダイアログの 2 つ目のボタンの並びで例外を投げる、または後の並びが勝つだけにする（`Show` は新しい部分を作ってから古いものを破棄するので例外では入れ替えが壊れ、後が勝つだけでは後の並びが消えた時にキーが効かなくなる。PR #1107 の問い 10）
   - 自前のタイトルバーの窓で、ダイアログの背景の上ではドラッグを止め、キャプションのボタンだけを効かせる（WinUI の `ContentDialog`、microsoft-ui-xaml `061fb6b0` の `dxaml/xcp/dxaml/lib/ContentDialog_Partial.cpp` 1052・1127・1438 行目）（自前の棒の窓だけが、OS のタイトルバーの窓と違ってダイアログの間に動かせなくなる。PR #1107 の問い 11、https://github.com/YUKIKEDA/XylemUI/pull/1107#issuecomment-7459174910）
+  - `Transient` の Flyout で、押下が自分のアンカーに当たる時だけ下へ届けない（Avalonia 12.1.4 の flyout は既定で押下を届けない、`src/Avalonia.Controls/Primitives/Popup.cs` 101 行目）（アンカーだけが「届ける」の例外になり、アンカーのボタンの押した見た目と `onClick` が消える。PR #1137 の問い 1）
+  - `Transient` の Flyout のアンカーを Flyout の中として扱い、押下で閉じない（Flutter 3.47.8 の `RawMenuAnchor` はアンカーをメニューと同じ `TapRegion` の組に入れる、`packages/flutter/lib/src/widgets/raw_menu_anchor.dart` 847〜850 行目）（行 PP1 の問い 4 で Core に採らなかった形で、アプリが `onClick` で必ず開閉を切り替える必要がある。同じ問い 1）
+  - Popconfirm のボタンの見た目を `PopconfirmOptions.Button` で受ける、または Primitives ではいつも `Primitive.Button` で作る（前者は PR #1067 の問い 9 の options の形を変え、後者はテーマを使わないアプリの Popconfirm と `await` のダイアログでボタンの出どころが分かれる。PR #1137 の問い 2）
+  - 実装の 2 つ目で `FlyoutOptions.ShowMode` を `Transient` まで入れる（`Transient` の形が問い 1 の答えで決まる前に出すことになる。PR #1137 の問い 3）
+  - 並びを持つ Flyout の Esc で、ダイアログと同じく取り消しのボタンを押す（取り消しの無い並びの Flyout が Esc で閉じなくなり、「閉じ方」の表の Flyout の行と食い違う。PR #1137 の問い 4）
 
 ---
 
