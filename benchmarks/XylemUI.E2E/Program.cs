@@ -280,6 +280,7 @@ return scenario switch
     "icons" => IconCost.Run(),
     "select" => SelectCost.Run(),
     "slider" => SliderCost.Run(),
+    "selection" => SelectionCost.Run(),
     "animations" => AnimationCost.Run(),
     "frames-heavy" => Frames.Run(Number(2, 120), heavy: Number(1, 20_000), warp: false),
     "event-latency" => EventLatency.Run(Number(1, 100), External.Option(args, "--presentmon")),
