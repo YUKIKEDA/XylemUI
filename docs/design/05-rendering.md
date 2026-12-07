@@ -1,0 +1,904 @@
+## 5. レンダリングアーキテクチャ：DisplayList + GPUバックエンド
+
+### 5.0 DisplayList/PaintCommandとDamage
+
+UiNodeとGPUバックエンドの間にDisplayListという中間表現を挟む。これにより2つの問題が同時に解決する。
+
+1. **UiNodeとGPUバックエンドの結合度低下**: Metal/D3D11/wgpuの3バックエンドに加え、将来的なソフトウェアレンダラ・テストレンダラも同一のDisplayListから描画できる。
+2. **Damageの正確な計算**: 「dirtyなノード」と「実際に再描画すべき画面領域」は別物である。矩形の移動・変形・不透明度変化を考慮すると、`old_rect ∪ new_rect`のunionを取る必要がある。
+
+**DisplayListの原則**: `DisplayList`は「描画命令の列」であり、「GPU APIに近い中間表現」ではない。`PaintCommand`はGPU概念（頂点バッファ、シェーダー、テクスチャユニット等）を一切知らず、`FillRect→quad`、`GlyphRun→glyph instances`、`ClipRect→stencil/scissor`、`Transform→matrix`という変換はレンダラ側（`IRenderTarget` を実装する §5.2 のバックエンド）の責務とする。この境界を強く保つことで、将来`SoftwareRenderer`/`TestRenderer`/`PdfRenderer`等を同じDisplayListから構築できる。
+
+```csharp
+public readonly record struct CornerRadii(float TopLeft, float TopRight, float BottomRight, float BottomLeft);
+// Paint・Border・BoxShadow は下の「形・塗り・影の API」（R4 の Grill）で決める。
+
+// 論理表現。テスト・デバッガ表示・レンダラの単体テストで使う。
+// 毎フレームの実体は DisplayListBuffer（§5.0.1）であり、このレコードは生成しない
+public abstract record PaintCommand
+{
+    public sealed record FillRect(Rect Rect, Paint Fill, CornerRadii Radii, Border? Border) : PaintCommand;  // 非一様な角丸・ボーダー合成に対応(下記参照)
+    public sealed record Shadow(Rect Rect, CornerRadii Radii, BoxShadow BoxShadow) : PaintCommand;
+    public sealed record Image(Rect Rect, ImageHandle Handle) : PaintCommand;
+    public sealed record GlyphRun(Rect Rect, GlyphInstance[] Glyphs, Color Color) : PaintCommand;
+    public sealed record ClipRect(Rect Rect) : PaintCommand;
+    public sealed record ClipRoundedRect(Rect Rect, CornerRadii Radii) : PaintCommand;
+    public sealed record Transform(Matrix3x2 Matrix) : PaintCommand;   // System.Numerics。2Dアフィン（6要素）
+    public sealed record Opacity(float Alpha) : PaintCommand;
+}
+
+public readonly record struct DamageRegion(Rect[] Rects);  // 前フレームとの差分領域(old_rect ∪ new_rect)の集合。用途は§5.0.1参照
+
+internal static (DisplayList DisplayList, DamageRegion Damage) BuildDisplayList(UiTree tree, NodeHandle root)
+{
+    // dirty subtree(§2.4)が存在する場合のみ呼び出される。DisplayList全体を毎回
+    // 線形に再構築する（差分パッチはしない、§5.0.1）。DamageRegionはこの再構築が
+    // 必要だったことを示すフラグ的な用途と、オプションのOS通知用に算出するのみ。
+    // DisplayList は FrameResource の DisplayListBuffer（§5.0.1）を指す軽量なビューである。
+    ...
+}
+```
+
+**SDF角丸矩形の実務上の制約**: 単一半径のSDF角丸矩形は、タブUI等で頻出する「4角の半径が異なる」形状（例: 上端のみ角丸）や、塗り色とボーダー色が異なる合成に対して、素朴な実装では表現力不足・シェーダー負荷増大・半透明時のフリンジ（黒ずみ/白抜け）を起こしやすい。`PaintCommand.FillRect`に`CornerRadii`（4角独立）と`Border?`（幅・色）を持たせ、シェーダー側で外側SDFと内側SDFを1パスで評価し、`border_color`と`fill_color`をアンチエイリアス領域で正しく線形補間する仕様をレンダリングパイプライン（§5.2各バックエンド実装）に固定する。
+
+**描く語彙とオフスクリーンの層（D10 の Grill でオーナーが決定、Issue #167）:** Flutter（Impeller）・Avalonia（Skia）・GPUI の Windows の実装を読んで決めた（Issue #167 に行番号）。上の `PaintCommand` の一覧は、この語彙に広げる。実装は行 R4（V1 の前）と R5（V1 の後）で行う。
+
+- **レンダラの形（Q1）:** レンダラは層を持てる形にする。層とは、中間のテクスチャに描いてから親に合成するものである。ただし、影・不透明度・矩形と角丸のクリップは、速い道として層を作らずに描く。
+  - GPUI は、パスを 4× MSAA の中間テクスチャに描く所のほかは、1 パスで描く（`gpui_windows/src/directx_renderer.rs` 28・615〜720 行目）
+  - Flutter は層（saveLayer）と背景のぼかしを持つ（`impeller/display_list/canvas.cc` 1736〜1780・2415〜2470 行目）
+  - Avalonia は、影とぼかしを Skia の画像フィルタで描くので、どれも層になる（`Avalonia.Skia/DrawingContextImpl.cs` 330〜345 行目、`skia/src/core/SkCanvas.cpp` 261〜280 行目）
+  - 層のテクスチャは、プールで使い回す。D3D11 の試作（NativeAOT、1,000 × 750 の描き先、400 × 300 の層に四角形 20 個、600 フレームの中央値、2 回）では、次のとおりだった
+    - 使い回すと、層 1 つで CPU はほぼ変わらず（1.6〜2.4 µs に対して 1.8 µs）、GPU は 1 つ約 2.2 µs 増えた（10 個で 33.8 µs に対して 56.3 µs）
+    - 毎フレーム作ると、CPU が層 1 つで 5〜6 µs 増え、10 個の p95 は 213〜224 µs だった
+    - プールの持つメモリは、1 画素 4 バイト（400 × 300 で 480 KB）
+- **グループの不透明度（Q5）:** Flutter と同じ形にする。表示リストを書くときに、子が重ならず、混ぜ方が通常の合成（SrcOver）で、色のフィルタなどが無いかを見分ける。そうなら、アルファを子に配って層を作らない。そうでないときだけ層に描いて、アルファを掛けて合成する（`display_list/dl_builder.h` 732〜773 行目、`impeller/display_list/canvas.cc` 1728〜1734 行目）。GPUI と Avalonia の既定は命令ごとのアルファだけで、子が重なる所の色が正しくないので採らない。子が重なるかの検査は、子の外接矩形を比べるので、子が多いと O(N²) になりうる（PR #239 のレビュー）。R4c の Grill で、Flutter と同じく、それまでの子の外接矩形の和集合と子ごとに 1 回比べる形に決めた。子 1 つに 1 回なので、打ち切りの上限は要らない（下の「層・クリップ・変換・`DrawingContext` の API」）
+- **影（Q2）:** 角丸の矩形の影は、シェーダで解析的に描く（GPUI と同じ。`gpui_windows/src/shaders.hlsl` 913〜953 行目、x 方向は erf の近似の閉じた式、y 方向は 4 点）。
+  - 持つもの: 角ごとの半径、外側と内側の影、広げ（spread）、ぼかしの半径、ずらし
+  - Flutter の `rrect_blur.frag` が解析的に描くのは、4 隅が同じ半径のときだけである
+  - Fluent のエレベーション（§13.2）は、これで表す。パスの形の影は行 R5 で決める
+- **塗り（Q3）:** 矩形の塗りとボーダー、文字、パスの塗りに、塗り（`Brush`）を当てる。
+  - 種類: 単色・線形・放射・円錐（sweep）
+  - 色の数: 上限は設けない。色の並びはバッファで渡して、フラグメントシェーダで求める（Flutter の SSBO の経路、`impeller/entity/contents/linear_gradient_contents.cc` 209〜225 行目）
+  - 補間: 既定は sRGB で、Oklab を選べる（GPUI と同じ、`shaders.hlsl` 317〜392 行目）
+  - 色の帯を目立たせないため、ディザを掛ける
+  - GPUI は線形の 2 色だけ、Flutter と Avalonia は 4 種類と 3 種類で、色の数に上限が無い
+- **線・楕円・円弧（Q4）:** シェーダの SDF で描くので、1 パスのままである（Flutter の `uber_sdf.frag` と同じ）。
+  - 線: 太さ、端の形（平ら・丸・四角）、破線
+  - 楕円と円弧: 塗りと線
+  - API と細部は、下の「線・楕円・円弧と文字の塗りの API」で決めた（R4b の Grill）。楕円の破線と楕円の円弧は行 R5 で入れる
+  - 任意のパス（曲線、塗りと線、つなぎ目の形、破線）は、行 R5 の Grill で描き方を決める。候補は、CPU で三角形にして MSAA の中間テクスチャに描く GPUI の形と、ステンシルで塗ってから覆う Flutter の形
+- **角丸のクリップ（Q6）:** 角丸の矩形のクリップは、命令ごとにシェーダの SDF で掛け、層を作らない。文字のグリフの命令（グレースケール・ClearType・色のグリフ）にも掛ける。角丸の枠の中のテキスト入力で、文字が角からはみ出さないためである（PR #239 のレビュー）。入れ子の扱いと矩形のクリップの掛け方は、R4c の Grill で決めた（下の「層・クリップ・変換・`DrawingContext` の API」）
+- **層・不透明度・変換の中の文字（§5.0.3「ClearType」の契約、PR #239 のレビュー）:** 次のグリフは、ウィンドウの `GlyphCoverage` を上書きして `Gray` で描く（白黒の設定のときは `Aliased` のまま）。ClearType のカバレッジは下の画素の色が分からないと正しく混ぜられず、透明な ClearType の文字は意味が無いためである（GPUI のブレンドの状態の注記、`directx_renderer.rs` 1513〜1530 行目）。
+  - 不透明度が 1 でないグループの中のグリフ。速い道でアルファを子に配った場合も含む
+  - 層の中のグリフ
+  - 変換（`Transform`）の中のグリフ。整数の画素の平行移動だけは、ClearType のまま描ける
+  - この状態は、表示リストが自分の積んだ状態から知り、`DrawText` がそれを見る（R4c の Grill、下の「層・クリップ・変換・`DrawingContext` の API」）
+- **背景のぼかし（Q7）:** アプリ内の Acrylic は、§13.2 のとおり v1.x のままにする。v1 の部品の範囲に要らないためである。形は、層の上に乗せる Flutter の形とする。今描いた分をテクスチャに取ってぼかし、新しい層の最初に描く（`impeller/display_list/canvas.cc` 2415〜2470 行目）。Avalonia はアプリ内ではぼかさず、OS の合成に任せている
+- **利用者が描く拡張点（Q8）:** 表示リストの語彙を記録する公開の API（`DrawingContext`）を持つ。GPUI の `canvas()`、Flutter の `CustomPainter`、Avalonia の `Render` と同じ形である。生の GPU に触れる口（Avalonia の Skia のリースは `[Unstable]`）は持たず、GPU を直接使う描画は行 D11 のネイティブ描画領域に任せる
+- **ヒット領域（Q9）:** v1 は、矩形と角丸の矩形にする（GPUI は矩形だけ）。任意のパスの当たり判定（Avalonia の `Geometry.FillContains`）は、行 R5 で入れる
+
+**形・塗り・影の API（R4 の Grill でオーナーが決定、Issue #242）:** 行 R4 は 3 つに分けて実装する。
+
+- **R4a:** 角丸の矩形（角ごとの半径）とボーダー（辺ごとの幅、1 つの塗り）、塗りを矩形の塗りとボーダーに当てること、影
+- **R4b:** 線・楕円・円弧と、それらと文字に塗りを当てること
+- **R4c 以降:** 角丸のクリップ（文字にも掛ける）、`Transform`、層とグループの不透明度、その中の文字のグレースケール、`DrawingContext`、角丸のヒット領域。R4c の Grill で、R4c・R4d・R4e の 3 つに分けた（下の「層・クリップ・変換・`DrawingContext` の API」）
+
+型は次のとおりである。上の `PaintCommand.FillRect` の塗りと `Border` の色は、`Paint` である。
+
+```csharp
+// 塗り。Gradient が null なら Color の単色で、今の速い道で描く。
+public readonly record struct Paint(Color Color, GradientBrush? Gradient = null);
+
+// 作ったら変わらない。スタイルの値として 1 回作って使い回すので、フレームごとの確保は無い。
+public sealed class GradientBrush
+{
+    public GradientKind Kind { get; }
+    public float Angle { get; }                    // 線形: CSS と同じく 0 度が上、時計回り
+    public Vector2 Center { get; }                 // 放射・円錐: 塗る形の箱に対する割合（0〜1）
+    public float Radius { get; }                   // 放射: 箱の幅と高さの大きい方に対する割合
+    public float StartAngle { get; }               // 円錐: 0 度が上、時計回り
+    public ReadOnlySpan<GradientStop> Stops { get; } // 2 つ以上、位置の順。上限は無い
+    public GradientColorSpace ColorSpace { get; }  // 補間の色空間
+}
+
+public enum GradientKind { Linear, Radial, Conic }
+public enum GradientColorSpace { Srgb, Oklab }
+public readonly record struct GradientStop(float Offset, Color Color);  // Offset は 0〜1
+
+public readonly record struct BorderWidths(float Left, float Top, float Right, float Bottom);
+public readonly record struct Border(BorderWidths Widths, Paint Paint);
+
+// 角丸の矩形の影。Inset なら形の内側に描く。
+public readonly record struct BoxShadow(Color Color, Vector2 Offset, float BlurRadius, float Spread, bool Inset = false);
+```
+
+- **表示リスト:** `DisplayList.FillRect` は、論理座標の矩形・`Paint`・`CornerRadii`・`Border?` を受け取る。今の `FillRect(x, y, width, height, Color)` は、単色・角丸なし・ボーダーなしの形として残す。`DisplayList.DrawShadow` は、論理座標の矩形・`CornerRadii`・`BoxShadow` を受け取る
+  - 描く順は呼び出し側が決める。外側の影は形の前に、内側の影は塗りの後でボーダーの前に書く（Avalonia の順、`DrawingContextImpl.cs` 416〜540 行目）
+  - 表示リストは、`GradientBrush` の参照を参照の並びに入れる。同じブラシが同じフレームに何度出ても、色の並びは GPU に 1 回だけ送る
+- **グラデーションの位置:** 塗る形の箱に対する割合で持つ（CSS と Avalonia の `RelativePoint` の既定と同じ）。大きさの変わる部品に、そのまま使える
+- **グラデーションの細部（PR #243 のレビュー、オーナー決定）:**
+  - 補間は、アルファを掛けた値（premultiplied）で行う（CSS と同じ）。透明へ向かうフェードが灰色にくすまない。Oklab を選んだときも、アルファを掛けた Oklab で補間する。Skia・Flutter・GPUI の既定は掛けない値で補間する
+  - 線形の長さは、色の両端が箱の角に来る CSS の長さ（|w·sin θ| + |h·cos θ|）にする
+  - 放射は、v1 は円だけにする。半径は箱の幅と高さの大きい方に対する割合で、CSS の既定の楕円（farthest-corner）とは違う。楕円は要るときに足す
+  - 0〜1 の外は端の色にし、繰り返し（CSS の `repeating-*`、Flutter の `TileMode`）は v1 に入れない。位置の等しい 2 つの色は、硬い境目にする
+- **影の細部（PR #243 のレビュー、オーナー決定）:**
+  - `BlurRadius` は CSS と同じく、ガウス分布の標準偏差の 2 倍である（σ = `BlurRadius` / 2）。Fluent 2 のエレベーションのトークン（§13.2）は CSS の `box-shadow` の値なので、そのまま渡せる。換算は 4 つとも違う。CSS の仕様は σ = 半径 / 2、Flutter は σ = 0.57735 × 半径 + 0.5（`lib/ui/painting.dart` 8712〜8714 行目）、Avalonia は σ = 0.288675 × 半径 + 0.5（`DrawingContextImpl.cs` 311〜316 行目）、GPUI は半径をそのまま σ に使う（`shaders.hlsl` 885〜930 行目）
+  - `Offset`・`Spread`・`BlurRadius` は論理座標で、倍率を掛けるが画素には丸めない。影の矩形の辺は、塗りと同じく画素に丸める（W1 の丸め）。塗りの縁と影の縁がずれないためで、広げとぼかしは丸めた辺から描く
+  - 外側の影は、形の内側では描かない（形で切り抜く）。CSS と同じで、半透明の塗りの下に影は透けない。Avalonia も、形の外側だけに描くクリップ（`ClipOperation = Difference`、`DrawingContextImpl.cs` 342・452・465 行目）で同じ結果になる。GPUI と Flutter は切り抜かない。シェーダが形の内側で影のアルファを 0 にする
+- **角丸とボーダーの細部（PR #248 のレビュー）:**
+  - 一辺の 2 つの半径の和が辺を超えるときは、表示リストが、すべての半径を同じ比で縮める。比は、辺の長さをその辺の和で割った値の最小である（CSS Backgrounds 3 の 5.5 節。Flutter と Avalonia が描く Skia の `SkRRect::scaleRadii` も同じ）。GPUI は縮めず、シェーダが各半径を短い辺の半分で切る
+  - 縮めた後の半径は、短い辺の半分を超えることがある（幅 40 の箱の左上が 30、右上が 10 など）。シェーダの距離の場は、辺までの距離と、画素を含む角の正方形の円弧までの距離の最大にする。同じ辺の 2 つの角の正方形は重ならないので、画素を含みうるのは対角の 2 つの角までで、円弧の距離は 2 回求める。どの半径も短い辺の半分以下なら GPUI の式と同じ値になる
+  - 距離の場に分岐は入れない。分岐を入れると、形のすべての画素が同じ側へ進む分岐でも、形の場面の GPU が 6〜10 % 延びた。2 回求める式は、半径を半分で切る式より 5 % 遅い（`docs/benchmarks/r4a-shapes.md`）
+  - 影のぼかしは GPUI の式のままで、各半径を短い辺の半分で切った形をぼかす。影の切り抜き（外側の影を形の内側で消すこと、内側の影を形の内側に限ること）は塗りと同じ距離の場を使うので、影が形からはみ出さない
+  - ボーダーは塗りの上に重ねる。塗りは箱全体に塗る（CSS の `background-clip` の既定、Flutter の `BoxDecoration`、Avalonia の `Border`、GPUI の `over`）。半透明のボーダーの下に塗りが透ける
+  - ボーダーのある箱のグラデーションは、箱の外側の縁を基準にする。CSS はボーダーの内側の縁を基準にする（`background-origin` の既定が `padding-box`）
+- **シェーダ:** 矩形のシェーダは 1 つにまとめ、角丸・ボーダー・塗りの種類・影を、インスタンスの種類で分ける。XylemUI は表示リストの順に描くので、影を別のシェーダにすると（GPUI の形）、影が来るたびに描く回数が増えるためである。インスタンスは、形の行の番号を足して 28 バイトから 32 バイトになった。R4a で測ると、今の場面（矩形 1,000 個と文字 1 行）の CPU の段は main と範囲が重なり、GPU は 110.6〜112.6 µs から 113.7〜114.7 µs になった。影 1,000 個とグラデーションの角丸 1,000 個の場面の GPU は約 1.10 ms で、そのうち影が約 0.72 ms だった（レビューの前の版で測った内訳。`docs/benchmarks/r4a-shapes.md`）
+- **確かめ方:** WARP で描いた画素を読み戻し、CPU で求めた画素と、各チャネル 1 以内で比べる（今の文字のテストと同じ形）。影の CPU の基準は、シェーダの式の写しにしない。ガウス分布を数値で積分した値と比べ、erf の近似と y 方向 4 点の誤差がどれだけかを確かめる（PR #243 のレビュー）。加えて、CSS の `box-shadow` と並べた画像を、オーナーが 100・125 % で目で確かめる
+
+**線・楕円・円弧と文字の塗りの API（R4b の Grill でオーナーが決定、Issue #251）:** Flutter（Impeller）・Avalonia と Skia・GPUI を読んで決めた（Issue #251 に行番号）。Flutter の SDF の道（`uber_sdf.frag`）は既定では切られていて、円弧と破線はいつも三角形に分けて描く。Avalonia に円弧の命令は無い。GPUI には線・楕円・円弧の命令が無く、文字の色は単色だけである。
+
+```csharp
+public enum LineCap { Flat, Round, Square }
+
+// 破線。On を描き、Off を空ける。Offset は、線の始まりが模様のどこから始まるか。どれも論理座標。
+public readonly record struct Dash(float On, float Off, float Offset = 0);
+
+// 線。太さは論理座標で、線は形の線の中心に引く。
+public readonly record struct Stroke(Paint Paint, float Width, LineCap Cap = LineCap.Flat, Dash? Dash = null);
+
+// DisplayList に足す命令。座標・半径・太さは論理座標、角度は度（0 度が上、時計回り）。
+public void DrawLine(float x1, float y1, float x2, float y2, in Stroke stroke);
+public void FillEllipse(float centerX, float centerY, float radiusX, float radiusY, in Paint fill);
+public void DrawEllipse(float centerX, float centerY, float radiusX, float radiusY, in Stroke stroke);
+public void DrawArc(float centerX, float centerY, float radius, float startAngle, float sweepAngle, in Stroke stroke);
+public void FillSector(float centerX, float centerY, float radius, float startAngle, float sweepAngle, in Paint fill);
+
+// 文字をグラデーションで描く。箱は、ブラシの割合を測る箱で、論理座標。単色の DrawText はそのまま残す。
+public float DrawText(ReadOnlySpan<ShapedGlyph> glyphs, Font font, float size, GlyphAtlas atlas, float x, float baseline,
+    GradientBrush brush, float boxX, float boxY, float boxWidth, float boxHeight,
+    GlyphCoverage coverage = GlyphCoverage.Gray, bool aliased = false);
+```
+
+- **線の型（Q1）:** 太さ・端の形・破線と塗りを、1 つの値の `Stroke` にまとめる（Avalonia の `Pen` と同じ形）。スタイルの値として 1 回作って使い回すので、R4a の `Border` と同じく、フレームごとの確保は無い
+- **太さ（Q2）:** 太さ 0 は描かない（Avalonia と同じ）。Skia と Flutter では、太さ 0 は拡大しても 1 画素のまま描くヘアラインだが、部品にそれは要らない。1 画素より細い線は細くせず、覆う面積の分だけ薄く描く（Flutter の `ExpandRectToPixelMinimum` と同じ見え方）。太さが負か数でなければ、`ArgumentOutOfRangeException` を投げる
+- **線の位置（Q3）:** 線は形の線の中心に引き、太さの半分ずつが両側に出る（Flutter・Avalonia・Skia・SVG と同じ）。内側や外側にそろえるときは、部品が形を太さの半分だけ縮めるか広げる（Flutter の `BorderSide.strokeAlign`、Avalonia の `Ellipse` が境界を縮めるのと同じ）。線の座標は画素に丸めない（Skia と Flutter と同じ。Flutter が丸めるのは軸に平行なヘアラインだけで、XylemUI はヘアラインを持たない）。画素にそろった区切り線は、`FillRect` で描く
+- **端の形:** `Flat` は端で切る。`Round` は太さの半分の半円を、`Square` は太さの半分の正方形の半分を、端の先に足す（SVG の `stroke-linecap`）。長さ 0 の線と掃く角度 0 の円弧は、`Flat` なら描かず、`Round` と `Square` なら端の形だけを描く（SVG と同じ。Flutter も、長さ 0 で端の形が `Flat` なら描かない）
+- **破線（Q4・Q5）:** 描く長さと空ける長さの 2 つで、論理座標である（SVG の単位、Flutter の `DrawDashedLine`、Skia の破線の速い道の 2 つの間隔）。端の形は破線の 1 本ごとに付けるので、`On` が 0 で `Round` なら点の並びになる。重なった端も 1 回だけ塗る（SVG と同じく、線全体を 1 つの形として塗る）。`On` と `Off` が負か数でないか、2 つとも 0 なら、`ArgumentException` を投げる
+  - 付けられる形は、線・円（`DrawEllipse` の 2 つの半径が等しいとき）・円の円弧である。長さは、円では中心線の弧の長さ（角度 × 半径）で、円の模様は 0 度（上）から時計回りに始まる
+  - 楕円の破線は行 R5 で入れる。楕円の周りの長さは画素ごとに楕円積分が要り、Skia も楕円の破線はパスに回す。それまでは、半径の違う `DrawEllipse` に破線を渡すと `ArgumentException` を投げる
+  - 一点鎖線のような 3 つ以上の間隔は、行 R5 のパスの線で入れる（Avalonia は太さの倍数の配列を持つ）
+- **円弧（Q6〜Q8）:** 中心と半径で決める円の円弧だけにする。部品の円弧（進み具合の輪、回るしるし）は円である。楕円の円弧は、行 R5 のパスで描く（Flutter は三角形に分けて描き、Skia もパスに回す）
+  - 角度は度で、0 度が上、時計回りが正である。XylemUI の線形と円錐のグラデーション（CSS）と同じにして、円錐のグラデーションと円弧の始まりをそろえる。Flutter・Avalonia・SVG は 0 度が右（3 時）である
+  - 掃く角度が負なら反時計回りで、絶対値が 360 度以上なら円になる（`DrawArc` は端の形の無い円、`FillSector` は円板）
+  - `DrawArc` は開いた円弧の線で、両端に端の形を付ける。`FillSector` は中心を含む扇形の塗りである（Flutter の `useCenter`、Avalonia の `Sector`）。弓形の塗りと、中心まで閉じた扇形の線は入れない
+- **太い線:** 太さの半分が半径を超える円・楕円・円弧の線は、内側の穴が無くなり、円板（円弧では、端の形を含めた扇形に近い形）になる。形の線までの距離から太さの半分を引くので、シェーダも CPU の基準も同じ形を描く（PR #252 のレビュー）
+- **楕円（Q9）:** 半径が 0 なら描かない。負か数でなければ、`ArgumentOutOfRangeException` を投げる。線は楕円までの距離が正しくないと、太い線の幅がむらになる。CPU で求めた正しい距離（数値で求めた最も近い点までの距離）の基準と、各チャネル 1 以内で一致させる。式（Flutter の `uber_sdf.frag` のニュートン法 5 回、または近似式）は、実装で測って選ぶ
+- **形の塗りの箱（Q10）:** グラデーションの割合を測る箱は、塗りでは形の箱（楕円の箱、扇形では円全体の箱）とし、線ではそれを太さの半分だけ広げる（Avalonia と同じ）。線分は、両端を含む箱を太さの半分だけ広げる。Avalonia は線分の箱を広げないので、水平な線で高さが 0 になる。端の形と破線は、箱に入れない
+- **文字の塗り（Q11・Q12）:** グラデーションの文字は、箱を必ず受け取る。部品は自分の箱（何行もあるテキストなら全体の箱）を渡すので、行をまたいで 1 つのグラデーションになる（CSS の `background-clip: text` が要素の箱を使うのと同じ）。Avalonia はグリフのインクの箱、Flutter はキャンバスの座標を使う。既定の箱は持たない。R4b の当時は `Font` が文字の縦の大きさ（アセンダとディセンダ）を持たず、V1 の `Text` の行の高さと一緒に決めるとした。今は `Font.Ascent`・`Descent` を持つが、既定の箱は持たないままである（D9 の設計で文を直した）
+  - グリフアトラスのまま描き、画素ごとにグラデーションの色を求めてカバレッジに掛ける。グレースケールと ClearType のコントラストの補正も、その画素の色で行う。Flutter はグラデーションの文字をパスに直して塗るので、ClearType にならない
+  - 色のグリフ（絵文字）は、今と同じく色の不透明度だけを受け取り、その画素のグラデーションのアルファを掛ける
+  - 文字の色で塗る層を持つ色のグリフ（T6・T9、パレットの 0xFFFF）は、その層をブラシの最初の色（不透明にした色）で描く。層の色はアトラスに焼き込まれるので、画素ごとに変えられない。アトラスに頼むときの文字の色（`GlyphRequest.TextColor`、キーに入る）も、この色にする。Segoe UI Emoji にこうしたグリフは無い（T6 で 3,487 個を調べた）が、ほかのフォントのために契約として決めておく（PR #252 のレビュー）
+  - **表示リストの記録（PR #252 のレビュー）:** グリフの run は、今の色に加えて、形の行の番号を持つ。単色の run は -1、グラデーションの run は、ブラシの添え字と箱を書いた形の行を指す（R4a の形の行と同じ並び）。T5 の `ResolveGlyphs` が run を作り直すとき（`Rebuild`）、色のグリフの所で割った両側の run に、同じ色と形の行の番号を写す。グラデーションの run の待ちのグリフは、上の文字の色でアトラスに頼む。テストは、色のグリフと、アトラスにまだ無いグリフが混ざったグラデーションの文字を `ResolveGlyphs` に通し、割った両側の run がブラシを持つことを確かめる
+  - 箱は、ほかの命令（`FillRect(x, y, width, height)`）と同じく、4 つの `float` で受け取る。公開の矩形の型（`Rect` は layout の中の型で公開していない）を、この命令のためだけに足さないためである（PR #252 のレビュー）
+- **費用（Q13）:** 単色の文字と矩形の費用は変えない。`draw-text` と `frames` の GPU を main と交互に測り、ばらつきの範囲に収める。R4a で、画素シェーダの分岐はすべての画素を遅くした（PR #248）。グリフのシェーダにグラデーションを入れる形（分岐の無い形か、別のシェーダにして描く回数を増やす形か）と、線・楕円・円弧を矩形のシェーダの種類に足す形は、実装で測って選び、ここに書く
+  - **選んだ形（R4b の実装、`docs/benchmarks/r4b-curves.md`）:** 線・楕円・円弧・扇形と、グラデーションの文字（グレースケールと色のグリフ、ClearType）は、それぞれ画素シェーダを分ける。描く回数は、画素シェーダの種類が変わる所で増える。矩形とグリフの画素シェーダは R4a のままである
+  - 線・楕円・円弧を矩形のシェーダの種類として足した版は、矩形だけの場面（`frames`）の GPU が 3〜4 µs、R4a の形の場面（`frames --shapes`）が 3 % 延びた。そのシェーダに入った分だけ、すべての画素が遅くなる（R4a と同じ）。分けた版は、どちらも main とばらつきの範囲で同じで、線・楕円・円弧の場面の GPU も 1,073 µs から 1,050 µs に下がった
+  - 線・楕円・円弧の値は、形と影の記録（`ShapeRecord`）に入れず、別の並び（`CurveRecord`）に入れる。`ShapeRecord` に足した版は、R4a の形の場面の表示リストの段が 3 µs 延びた
+  - 破線は、画素の位置から近い破線だけを測る。線では前後の 2 本（画素の位置を線の長さの中に収めてから選ぶ）、円弧では 3 本である。円弧の平らな端と四角い端は円の外へまっすぐ伸びるので、円の外では 1 つ前の破線の端のほうが近いことがある。円全体では、継ぎ目（始まり）の両側の最初と最後の破線も測り、継ぎ目で接する 2 本は 1 本としてつなぐ。破線の無い円は端の無い輪である
+- **確かめ方:** WARP で描いた画素を読み戻し、CPU の基準と各チャネル 1 以内で比べる（R4a と同じ）。基準は線分・円・円弧までは正しい式、楕円は数値で求めた最も近い点で求める。仕様の端の場合（`.cursor/rules/spec-checks.mdc`）として、半透明の線と破線の重なった端（`Off` が太さより短い `Round` の破線）、1 画素より細い線、長さ 0 の線、360 度を超える円弧、太さの半分が半径を超える円・楕円・円弧の線、半透明のグラデーションの文字を入れる。加えて、同じ形を SVG で描いたページと並べた画像を、オーナーが 100・125 % で目で確かめる
+
+**層・クリップ・変換・`DrawingContext` の API（R4c の Grill でオーナーが決定、Issue #259）:** Flutter（Impeller・DisplayList）・Avalonia と Skia・GPUI を読んで決めた（Issue #259 に行番号）。
+
+- **分け方（Q1）:** 次の順に 3 つの Issue で入れる。Q4 で上限を超えたクリップの受け皿が層なので層を先にし、全部を記録する `DrawingContext` を最後にする
+  - **R4c:** 層、グループの不透明度、その中の文字のグレースケール
+  - **R4d:** 角丸のクリップ（文字にも掛ける）と `Transform`
+  - **R4e:** `DrawingContext` と角丸のヒット領域（§7 の `HitTestList` を作る）
+
+```csharp
+// DisplayList に足す。Pop は最後に積んだものを戻す。座標と半径は論理座標。
+public void PushOpacity(float alpha);                                                       // 0〜1（R4c）
+public void PushClip(float x, float y, float width, float height, in CornerRadii radii);    // R4d
+public void PushTransform(in Matrix3x2 transform);                                          // System.Numerics、R4d
+public void Pop();
+
+// 利用者が描く関数に渡す値型（R4e）。DisplayList と描くノードを持つ。描く命令（FillRect、DrawText など）は
+// DisplayList と同じ名前と引数で、ヒット領域も書く。
+public readonly ref struct DrawingContext
+{
+    public DrawingScope PushOpacity(float alpha);
+    public DrawingScope PushClip(float x, float y, float width, float height, in CornerRadii radii);
+    public DrawingScope PushTransform(in Matrix3x2 transform);
+    public void HitRegion(float x, float y, float width, float height, in CornerRadii radii);   // 描くノードの当たり（論理座標）
+}
+
+// using で終える。Dispose が Pop を呼ぶ。確保は無い（Avalonia の PushedState と同じ形）。
+public readonly ref struct DrawingScope : IDisposable { public void Dispose(); }
+```
+
+- **積む API（Q2）:** 押すと戻すを、平らな命令の並びに並べて書く（Avalonia の命令の並びと同じ形）
+  - 不透明度 1 と単位行列は記録しない。何も描かなかったスコープは捨てる（Avalonia の `RenderDataDrawingContext.cs` 77〜87 行目と同じ）
+  - 積んでいない `Pop` は `InvalidOperationException` を投げる。積んだまま読もうとすると不変条件に反する。`Reset` は積んだものを忘れる
+  - `PushOpacity` の `alpha` が NaN・負・1 より大きいときは、`ArgumentOutOfRangeException` を投げる（`Stroke` の太さと同じ扱い。PR #260 のレビュー）。クリップの幅と高さ、半径も同じで、変換の行列の要素が数でなければ同じく投げる
+  - 変換・クリップ・不透明度は、押した後に書いた命令にだけ効く
+- **グループの不透明度（Q3）:** 子が重ならないときは、アルファを子の色に掛けて層を作らない（D10 の Q5）
+  - 重なりの検査は Flutter と同じ形にする。子の外接矩形（変換とクリップを掛けた後の物理座標）を、それまでの子の外接矩形の和集合と比べ、交われば層にする（`dl_accumulation_rect.cc` 31〜50 行目）。子 1 つに 1 回なので打ち切りの上限は要らない。和集合で比べるので、重ならない子を重なると見ることはあるが、その逆は無い
+  - 入れ子のグループは、外のグループから見て 1 つの子である。文字の命令が入ったグループは層にする。グリフどうしが重なるかを調べられないためである（Flutter の `dl_builder.cc` 1849〜1855 行目）
+  - 文字を含むグループの外側のグループも、すべて層にする（R4c の実装で決めた）。初めて出るグリフの箱は `ResolveGlyphs` まで分からないので、`Pop` の時点では、外側のグループが文字とほかの子の重なりを判定できないためである。層の外接矩形には、`ResolveGlyphs` が置いたグリフの四角形を足す
+  - 和集合で比べるので、2 行以上に並べた子は、2 行目の 2 つ目の子が和集合と交わり、重ならなくても層になる（R4c の `frames --groups` の場面で 2 行のカードがどれも層になった）。見た目は変わらず、層の費用だけがかかる
+  - GPUI と Avalonia の既定は重なりを調べないので、子が重なる所の色が正しくない
+- **層（Q7）:** 層は、外接矩形の大きさの premultiplied の RGBA8 のテクスチャに描き、`Pop` の所で、アルファを掛けて親に重ねる。表示リストの順は保つ
+  - 層の外接矩形は、そのときの累積のクリップと描き先の範囲との共通部分に切ってから、整数の画素に外側へ丸める（Flutter も層の範囲をクリップとの共通部分に切ってから確保する）。共通部分が空なら、子を描かない。子の位置で決まる外接矩形は、スクロールする内容や遠くへ動かした変換で描き先の外へ大きく出ることがあり、そのまま確保すると D3D11 のテクスチャの辺の上限（16,384 画素）を超えるか、1 枚で 1 GB を超えるためである（PR #260 のレビュー）
+  - テクスチャはプールで使い回す（D10 の試作で、使い回すと層 1 つの GPU は約 2.2 µs）。プールには上限と、上限で断った数の数えを持たせる（`.cursor/rules/perf.mdc`）。上限は、プールが持つテクスチャの合計のバイト数である。1 枚の大きさは、上の切り方で描き先の大きさを超えない。上限のために層を作れないとき、またはデバイスにテクスチャのメモリが無いとき（`E_OUTOFMEMORY`。上限の内でも起こりうる）は、子を層なしで描き、アルファを子に配る（子が重なる所の色は正しくない。GPUI と Avalonia の既定と同じ見え方になる）。断った数は数え、層の中の文字はそれでもグレースケールで描く。デバイスを失ったとき（`GpuDeviceLostException`）とほかの失敗は、例外のまま上へ渡す
+  - **プールの決めごと（R4c の実装、`docs/benchmarks/r4c-groups.md`）:**
+    - 層の幅と高さは 64 画素の倍数に切り上げ、層は入る中で最も小さい空いたテクスチャを使う。大きさが数画素変わる層も、同じテクスチャのまま描ける。D10 の試作では、層のテクスチャを毎フレーム作ると CPU が層 1 つで 5〜6 µs 増えた
+    - 上限は 32 MB（2,560 × 1,440 のウィンドウの層 2 枚分）。場所を空けるために捨てるのは、前のフレームでも使わなかったテクスチャだけにする。このフレームでまだ頼まれていないテクスチャを捨てると、次の層がそれを作り直す。R4c の最初の版は、画面の幅いっぱいの層が上限を超えたとき、毎フレーム作り直して GPU の p95 が 1.5 ms になった
+    - 120 フレーム（60 Hz で 2 秒）使わなかったテクスチャは捨てる
+    - 層は `Push` から `Pop` までテクスチャを持ち、`Pop` で重ねる描画を出した後に返す。同じフレームの後の層（兄弟の層）は、返されたテクスチャを、間にほかの層を 1 つ挟んでから使う。テクスチャの数は、同時に開いている層の数（入れ子の深さ）と 1 枚で決まり、フレームの層の総数には依らない。返したらすぐに渡す形は、層が直前の重ねる描画の読んだテクスチャに描くので、層 50 個の GPU が 657〜671 µs から 685〜733 µs に延びた。1 つ挟むと 2 枚が交互に使われ、510〜520 µs になった。2 つ・4 つ挟んでも速くならなかった。層ごとに別のテクスチャを使うと、300 × 200 の項目 100 個が不透明度を変える画面（リストの入場のアニメーション）では、層 1 つが約 330 KB で合計が 32 MB に届き、残りの層が断られる（PR #264 のレビューの見積もり）。D3D11 の即時コンテキストは命令を順に実行するので、重ねる描画がテクスチャを読んだ後に、次の層がそれを消去して描いてよい。重ねる描画は、描いた直後にテクスチャを SRV から外す
+  - **描き方（R4c の実装）:** 層への描画は描き先を層のテクスチャに替えて行い、ビューポートは層の大きさにする。層の中の命令は、レンダラが書くときに座標から層の原点を引き、層の画素に移す。シェーダで原点を足す形は、層の無い場面でもすべての画素の費用になった（`frames --shapes` の GPU が約 6 µs 延びた）ので採らない。書いた後にマップしたバッファから読み戻して移す形は、そのバッファが write-combined なので遅く、層の中の矩形 1,000 個で Draw の段が約 120 µs 延びた
+  - アルファを子に配るとき、単色の矩形・影・線・楕円・円弧は色のアルファに掛ける。形（角丸の矩形）は、塗りとボーダーを別々に薄くするとボーダーの下の塗りが透けるので、形の行にアルファを書き、重ねた結果に掛ける。グラデーションの線・楕円・円弧・文字は、インスタンスの色のアルファに掛ける。掛けるのは、同じシェーダを `FADED` を定義してコンパイルした変種で、グループの中の命令だけが使う。`FADED` の無いシェーダは、グループの無い表示リストのシェーダと同じ機械語になる（`D3DDisassemble` で比べた）。いつものシェーダに掛け算を入れた版は層の無い `frames --shapes` の GPU を約 5 µs 延ばし、`false` に畳まれる `bool` の引数で分けた版も、コンパイラの命令の並べ方が変わって約 2 % 延ばした
+  - **層の費用（R4c の実装、`docs/benchmarks/r4c-groups.md`）:** 1 行 10 個の矩形のカード 100 枚の場面で、層 1 つの GPU は約 8 µs、CPU（Draw の段）は約 0.3 µs だった。D10 の試作の約 2.2 µs より大きい。層ごとに別のテクスチャを使った版（約 10〜11 µs）では、層への描き込み（約 6 µs）と重ねる描画（約 4.5 µs）に分かれ、描く回数（200 回増やして 21 µs）・消去・定数バッファの書き込み・描き先の切り替えのどれを抜いても下がらなかった。下げる仕事は行 Q4 で行う
+- **文字のグレースケール（Q6）:** 表示リストは自分の積んだ状態を知っている。`DrawText` は、層・1 でない不透明度・物理座標で整数の平行移動でない変換の中にいるとき、グリフの種類を `Gray` にする。引数は足さない
+- **角丸のクリップ（Q4）:** どの種類の命令にも掛ける（矩形・形・影・線・楕円・円弧・扇形・どの種類のグリフも）
+  - 画面の軸に沿った矩形のクリップは、表示リストが 1 つの矩形にまとめ、状態の画素のシェーダが距離で掛ける（R4d の実装で決めた）。設計は頂点シェーダの `SV_ClipDistance` の 4 つの面で掛けるとしていた（GPUI の `shaders.hlsl` 111〜115 行目）。しかし、100 枚のカードを矩形で切る場面（`frames --scopes rect`）の GPU は、面で 204〜324 µs、距離で 118〜174 µs だった（RTX 3060 Ti）。画素に合わせた矩形では、画素の中心は辺から半画素離れているので、距離で掛けても覆いは 1 か 0 になり、面と同じ画素になる。変換が回すか斜めにする矩形のクリップは、半径 0 の角丸のクリップとして、画素ごとにその座標の距離で掛ける。面のクリップは縁をなめらかにできず、回った縁が階段状になる
+  - 矩形のクリップの辺も、W1 の丸め（§6.1.1「ピクセルスナップ」）で画素に合わせる。条件は矩形の命令と同じで、変換が物理座標で整数の平行移動のときだけである。丸めないと、画素に丸めた子の矩形の辺とクリップの辺が半画素ずれ、クリップの縁に細い線や隙間が出る（PR #260 のレビュー）
+  - 角丸のクリップは、画素ごとに距離で掛け、縁は覆う面積でなめらかにする。距離は、押したときの変換の逆でクリップの座標に戻してから求める
+  - 入れ子は、矩形どうしを 1 つの矩形にまとめ、一方が他方を含む角丸どうしを内側の 1 つにまとめる（Skia の `ClipStack.cpp` 654〜710 行目）。含むかは、同じ座標の 2 つのクリップで、一方の矩形の四隅がもう一方の中にあるかで調べる。両方とも凸なので、含むと判定したものは本当に含む（含んでいても判定しないことはある）。角丸のクリップが矩形のクリップを含むときは、角丸のほうを落とす
+  - まとめた後に解析的に掛ける角丸の数の上限は 2 である（R4d の実装で測って決めた。Skia は 4、`ClipStack.cpp` 1185 行目）。上限を超えたら、外側のクリップの中を層に描き、層を重ねるときに外側のクリップを掛ける。画素ごとのクリップは、命令が覆う画素の数だけ費用がかかり、層を重ねる描画は外側のクリップを 1 画素に 1 回だけ掛ける。窓を 4.5 回覆う場面では、角丸を 3 つ画素ごとに掛けると GPU が 1,638 µs、3 つ目から層にすると 957 µs だった。0.5 回覆う場面では 323 µs と 410 µs だった。損（87 µs）より得（681 µs）が大きいので 2 にした（`docs/benchmarks/r4d-clips.md`）
+  - クリップの層の子は、上限を超えた角丸のクリップ（とその内側のもの）だけで描く。層がプールの上限やメモリで断られたときは、子をクリップの層の外側の状態で描き、層のクリップは掛けない
+  - グループの層の中では、グループの外側のクリップを子に掛けず、層を重ねるときに一度だけ掛ける。子ごとに掛けると、クリップの縁で重なる子の色が変わる（縁の覆いが c の画素で、赤の上の黒が c・赤 + c・黒・(1 - 0.5c) になる。R4d のテストで見つけた）。そのため、角丸のクリップは押したときのグループの数を持ち、層の中の状態は、層のグループより外で押したクリップを落とす。アルファを子に配るグループは、子が重ならないので、子ごとに掛けても同じである
+  - Flutter は深度バッファで掛け、縁のなめらかさを MSAA に頼る（`clip_contents.cc` 70〜166 行目）。XylemUI は MSAA を使わないので採らない
+  - クリップの無い命令の費用は変えない。R4b で、画素シェーダに入ったコードの分だけすべての画素が遅くなった（`.cursor/rules/perf.mdc`）。クリップか、移動でない変換の中の命令だけを、`STATED` を定義してコンパイルした別の変種で描く（R4d の実装で測って選んだ）。どの命令もその変種で描く版は、`frames` の GPU が 114 µs から 156〜158 µs、`frames --shapes` が 1,102〜1,103 µs から 1,351〜1,352 µs、`frames --curves` が 1,048〜1,051 µs から 1,345〜1,346 µs に延びた。`STATED` の無いシェーダは main と同じ機械語である（`fxc` で比べた）。変種の 10 個は、レンダラを作るときから 1 つずつ別のスレッドでコンパイルし、状態の最初の描画が待つ。スレッドは .NET のスレッドプールでなくレンダラが作る（アプリの仕事でスレッドプールが埋まると後回しになる。T5 のグリフのワーカーと同じ理由、`docs/design-decisions.md`）。スレッドはデバイスの参照を持つので、レンダラを閉じるときはコンパイルを待たず、最後のスレッドがシェーダとデバイスを放す。ほかのシェーダと一緒にコンパイルすると、起動から最初の表示までが約 730 ms から約 1,420 ms に延びた。裏でコンパイルしても、クリップの無い起動は main より 40〜60 ms 長い（`docs/benchmarks/r4d-clips.md`）。アプリの最初のフレームにはたいていクリップがあるので、作るときから始めて最初のフレームと重ねる。コンパイルを実行時にしない仕事は行 C0 で、この差もそこで無くなる
+  - **状態（R4d の実装）:** クリップと変換は、表示リストの命令の並びに `PushState` として書く（`PushOpacity` と同じ形）。状態は、レンダラが掛ける変換（物理画素への変換）、文字の拡大率、まとめた矩形、画素ごとに掛ける角丸のクリップ（上限まで）、描けるものの外接矩形を持つ。命令は並びの位置で状態を受け取り、グリフの run も同じである（run の属性にはしない）。`ResolveGlyphs` の `Rebuild` は並びの順を保つので、割った run は同じ状態の中にある。状態の中の命令は、インスタンスの横の 2 つ目の頂点バッファで状態の番号を持つ
+  - グループの外接矩形は、子の外接矩形を変換を通した物理画素で、状態の外接矩形に切ってから足す。層の大きさは、子が描けるものだけになる
+- **`Transform`（Q5）:** `System.Numerics.Matrix3x2` の 2 次元のアフィン変換で、遠近は持たない（Flutter も遠近の無いときは 2×3 で記録する、`dl_op_records.h` 422〜441 行目）
+  - 論理座標の変換である。物理座標は、変換した論理座標に表示リストの倍率（`Scale`）を掛けたものである。押した変換は、今の変換の内側に掛かる（後に押したものが先に点に掛かる）
+  - 頂点シェーダが四隅に掛ける。形の距離は、変換の逆で戻した座標で求める。四隅は 1 物理画素だけ外へ広げ、回った縁も覆う面積でなめらかにする。距離は、変換が 1 単位で覆う物理画素（面積の拡大率の平方根）を掛けてから覆いにする。拡大率が軸で違う変換では近似である。x に 1 倍・y に 4 倍の変換（1 単位が 2 物理画素）では、左右の縁は 0.5 画素、上下の縁は 2 画素でなめらかになる。平面を潰す変換（拡大率 0）の中は何も描かない。その中のクリップは空の矩形になり、グループの外接矩形も空になるので、層を作らない
+  - 平行移動だけの変換は、表示リストが命令を書くときに座標へ足し、状態を作らない（R4d の実装で決めた）。スクロールのような移動の中の命令は、移動の無い命令と同じ道で描ける
+  - 矩形の辺を画素に合わせる W1 の丸めは、変換が物理座標で整数の平行移動のときだけ行う。丸めてから整数の移動を足すので、移動しても矩形の幅は変わらない
+  - 変換の中のグリフは、変換の拡大率の大きいほうの大きさでアトラスに描き、回転と斜めは双線形でサンプルする（Flutter の `text_contents.cc` 216〜235・325〜333 行目）。グレースケールで描く（上の契約）。双線形は 4 つのテクセルを読み、グリフの箱の外は 0 とする（アトラスのグリフの周りの 1 画素の余白と同じ）
+  - 文字の拡大率は状態が持つ。グリフの箱とアトラスのテクセルは、ほかの命令の座標より拡大率だけ細かい画素にあり、レンダラが拡大率で割って命令の座標に戻す。物理画素で与えるグリフの run（`GlyphRun`）は、拡大率 1 の状態を自分で書く。グリフのインスタンスは今の整数の矩形のままで、回転した四角形は頂点シェーダが状態の変換から作る
+  - 拡大率はアトラスのキー（`GlyphKey.PixelSize`）に入るので、拡大率が毎フレーム変わる変換の中の文字は、フレームごとに新しいグリフをアトラスに描く。同じ 1 行を 10 行（毎フレーム新しいグリフが約 23 個）拡大率を変えながら描く場面（`frames --scopes zoom`）の表示リストの段は 358〜381 µs で、拡大率を変えない場面の 50〜52 µs より約 310 µs 長かった（p95 は 467〜483 µs）。グリフ 1 つ約 13 µs で、T5 のワーカーが初めて出るグリフを描く費用（8 個で 281〜555 µs、1 つ 35〜69 µs、`docs/benchmarks/t5-glyph-workers.md`）に収まる
+- **ヒット判定（Q8）:** §7 の `HitTestList` の項目は、ノードの矩形と角の半径を持ち、クリップ（まとめた矩形と、上限までの角丸）と変換は表示リストの状態から読む（R4e の Grill）。点は、描画と同じ距離の式で、ノードの角丸の内側で、どのクリップの内側でもあるときに当たる。Flutter の `ClipRRect` は、`clipper` を渡さないと大きさの矩形で判定し（渡すと `RRect.contains` で角まで判定する）、Avalonia は表示リストの中の角丸のクリップを矩形で判定するので、見えない角の子に当たる（`proxy_box.dart` 1733〜1742 行目、`src/Avalonia.Base/Rendering/Composition/Drawing/RenderDataStream.HitTest.cs` 85〜91 行目）
+- **`DrawingContext`（Q9）:** 表示リストとヒットテストの一覧の両方に書く値型で、利用者が描く関数に渡す（GPUI の `canvas`、Flutter の `CustomPainter`、Avalonia の `Render` と同じ）。`Push*` は `using` で終える `DrawingScope` を返す
+- **ヒット領域と `DrawingContext`（R4e の Grill でオーナーが決定、Issue #272）:** GPUI・Flutter・Avalonia を読んで決めた（Issue #272 に行番号）
+  - **書き方:** 描く関数は `DrawingContext.HitRegion` で当たりを明示する（GPUI の `insert_hitbox` と同じ形、`crates/gpui/src/window.rs` 5205 行目）。描いた命令から当たりを作らない（Avalonia は命令ごとに判定し、背景を描かない部品は当たらない）。レイアウトの矩形を当たりにもしない（Flutter の `CustomPainter.hitTest` の既定は矩形全体）。フレームワークの部品も、自分の箱（矩形と角の半径）を同じ `HitRegion` で書く
+  - **書くノード:** ポインタのハンドラ・ホバー・カーソルを持つノードだけが書く（GPUI の `should_insert_hitbox`、`elements/div.rs` 2407〜2432 行目）。飾りのノードは後ろへのポインタを遮らない（GPUI と、Flutter の既定 `deferToChild`）。ハンドラが無くても遮る印（GPUI の `BlockMouse`、Flutter の `opaque`）は、V1c で `BlocksPointer` にした（§7「ポインタの入力」の「遮る印」）。逆に、ハンドラを持つノードの部分木を当たらなくする印は、P02d で `.HitTestVisible(false)` にした。印のあるノードの部分木では、どのノードも書かない（§7.3「後ろへ通す印」）。ホバーの見た目（`Hovered`・`Pressed` の `PaintStyle`）を持つノードも書く（GPUI の `should_insert_hitbox` も hover のスタイルで入れる）。capture と bubble の経路は、当たったノードから木の親をたどって作る
+  - **呼ぶ時機:** 利用者の描く関数は、表示リストを作るたびに呼ぶ（§5.0.1 の全体線形再構築。GPUI と同じ）。ヒット領域も表示リストと一緒に作り直す。無効にされたときだけ呼んで命令を取っておく形（Avalonia、Flutter の `markNeedsPaint`）は採らない。変わらない部分木の描き直しを省く仕組み（Flutter の `RepaintBoundary`、GPUI の `reuse_paint`）は、行 R6 で測って決める（§5.0.1、D16 の Grill）。どのノードの関数を呼ぶかの順と段は、§5.0「描画の段とフレームの駆動」で決めた（V1b の Grill、Issue #308）
+  - **クリップと変換:** 項目は、ノードの矩形と角の半径を命令と同じ座標（物理画素、移動を足し、整数の画素の移動なら辺を画素に置いた値）で持ち、表示リストの状態の番号（R4d の `StateRecord`：変換、まとめた矩形、上限までの角丸）を持つ。クリップの層の中の項目は、層を重ねる状態も、グループの記録を通してたどる。描画と同じ値と同じ距離の式で判定するので、見える画素と当たりが一致する
+  - **座標:** `HitRegion` は論理座標で受け取り、表示リストの命令と同じ倍率と丸めで物理画素の項目にする。`HitTest` は、Win32 のクライアント座標（物理画素）をそのまま受け取る。整数の座標は画素の左上の角を指すので、0.5 を足した画素の中心で判定する。描画が画素の覆いを決めるのと同じ点で、角のまま判定すると、右と下の辺の 1 画素外まで当たる（PR #277 のレビュー）。論理座標に割ってから掛け直すと、描画の画素の丸めと当たりが食い違うことがあるためである。§6.1.1 の「ポインター」の倍率で割る変換は、当たったノードのハンドラに渡す座標にだけ掛ける
+  - **置き場:** 一覧は `DisplayList` の中に置き、同じ `Reset` とスコープの積み重ねを使う。理由は、描画と同じ状態の記録（切り抜き・変換・層）で当たり判定をし、角丸や回転した切り抜きでも画素と一致させるためである（D3 の Grill、Issue #441）。GPUI は一覧を分けるが、判定は矩形で、角丸と回転を持たない（`crates/gpui/src/window.rs` 1165〜1187 行目）。Avalonia も角丸の切り抜きを矩形で判定する（`src/Avalonia.Base/Rendering/Composition/Drawing/RenderDataStream.HitTest.cs` 85〜91 行目）。分けると、状態の記録を写すことになる（項目ごとに写す形は R4e の Grill で採らなかった）。描画のスレッドを分ける、描画をキャッシュする、同じフレームのホバーが要ると測って分かる、のどれかが来たら、分ける形を考え直す。ヒット領域だけを書いたスコープも「何も描かなかったスコープ」として捨てない
+  - **確かめ方:** 点を 1 つずつ当て、CPU で計算した描画の覆い（0.5 以上）と一致する。覆いは、ノードの形とそれぞれのクリップについて別々に見る（距離が 0 以下）。画素の色は覆いの積なので、形の縁とクリップの縁が同じ画素を通る所では、色と当たりが半画素ほど違うことがある（R4e の実装で決めた）。端の場合として、角丸の角のすぐ外、回転した角丸のクリップの中、上限を超えた入れ子のクリップ（層）の中、拡大率 0 の変換の中（何も当たらない）、重なったノードの手前と奥を入れる。費用は、下の R4c・R4d の「確かめ方」の場面（ヒット領域も無い）に加えて、項目を書く費用（1 項目の ns）と 1,000 項目の判定の時間を測る。どれも割り当て 0。R4e の実装では、1 項目を書くのが約 21 ns（矩形 1 つは約 9 ns。項目が 56 バイトあり、半径を確かめて縮めるため）、1,000 項目の判定はスコープの外で約 9 µs、回転と角丸のクリップの中で約 39 µs だった（`docs/benchmarks/r4e-hits.md`）
+- **確かめ方:** WARP の画素を CPU の基準と比べる（R4a・R4b と同じ）。仕様の端の場合として、重なる子と重ならない子のグループ、入れ子のグループ、文字の入ったグループ、描き先の外へ大きく出る層と描き先の外だけにある層、プールの上限で作れない層、NaN と範囲外の不透明度、変換の中のクリップの辺と子の矩形の辺、上限を超える入れ子の角丸のクリップ、回転した変換の中の角丸のクリップとグリフ、整数と端数の平行移動の中の ClearType を入れる。費用は、層・クリップ・変換の無い場面（`frames`・`frames --shapes`・`frames --curves`）が main とばらつきの範囲で同じであることを確かめる
+
+**描画の段とフレームの駆動（V1b の Grill でオーナーが決定、Issue #308）:** Flutter 3.47.8・Avalonia 12.1.4・GPUI（zed v1.25.3）を読んで決めた。木をたどって表示リストを作る段と、フレームを頼んで回す型を足す。型は V1b で internal として入れた。V1d で、描く関数（`DrawFunc`）と `Rect` を公開し、ノードの見た目は `Element` のメソッドチェーンで書く形にした（§2.13「部品の API」）。
+
+```csharp
+// 箱の見た目と描く関数。持つノードだけが UiNode.Visual に参照を持つ（見た目の無いノードは null）。
+// 木が、最初の setter のときに作ってノードに持たせる。呼び出し側は作らず、ほかのノードと分け合わない
+internal sealed class NodeVisual
+{
+    public BoxShadow? Shadow { get; internal set; }   // 影（R4a）
+    public Paint? Background { get; internal set; }   // 背景（色かグラデーション）
+    public CornerRadii Radii { get; internal set; }   // 角の半径
+    public Paint? BorderPaint { get; internal set; }  // 枠線の塗り。幅は LayoutStyle.Border（下の「枠線の幅」）
+    public DrawFunc? Draw { get; internal set; }      // 利用者の描く関数
+    // 以下は V1c（下の「不透明度・変換・擬似状態」）
+    public Color? Foreground { get; internal set; }   // 子孫の文字の葉に渡す色。null なら祖先から受け継ぐ
+    public float Opacity { get; internal set; } = 1;  // 部分木の不透明度（0〜1）
+    public Matrix3x2? Transform { get; internal set; } // 部分木の変換。原点はノードの中心
+    public PseudoStyles? States { get; internal set; } // Hovered・Pressed の見た目。持つノードだけ（下の「大きさ」）
+}
+
+// 疑似状態ごとに重ねる値（§2.13）。SetHoveredStyle か SetPressedStyle の最初の呼び出しで木が作る（V1c、PR #319 のレビュー）
+internal sealed class PseudoStyles
+{
+    public PaintStyle? Hovered { get; internal set; }
+    public PaintStyle? Pressed { get; internal set; }
+}
+
+public delegate void DrawFunc(DrawingContext context, Rect bounds);   // bounds は絶対座標の箱（論理座標）
+
+// TextLeaf（§3.2「文字の葉」）に足す
+public Color? Color;                         // 文字の葉の自分の色。null なら祖先から受け継ぐ（V1c で Color? にした）
+
+// UiTree に足す
+// 描画の状態の setter。前と等しい値なら何もしない（デリゲートは参照で比べるので、描く関数は同じ実体を渡し続ける）。
+// 違えば ChangeKind.Color で描画だけをやり直す。
+// 最初の 1 回だけ NodeVisual を作り、その後の変更は割り当てない
+public void SetShadow(NodeHandle node, BoxShadow? shadow);
+public void SetBackground(NodeHandle node, Paint? background);
+public void SetCornerRadii(NodeHandle node, CornerRadii radii);
+public void SetBorderPaint(NodeHandle node, Paint? paint);
+public void SetDraw(NodeHandle node, DrawFunc? draw);
+public void SetTextColor(NodeHandle node, Color? color);     // 文字の葉でなければ InvalidOperationException。V1c で Color? にした
+public void SetForeground(NodeHandle node, Color? color);     // V1c。どのノードでも。子の文字の葉が受け継ぐ
+public void SetOpacity(NodeHandle node, float opacity);       // V1c。0〜1 の数でなければ ArgumentOutOfRangeException
+public void SetTransform(NodeHandle node, Matrix3x2? transform); // V1c。要素が有限の数でなければ ArgumentOutOfRangeException
+public void SetHoveredStyle(NodeHandle node, PaintStyle? style); // V1c。Opacity と Transform は上と同じ検査
+public void SetPressedStyle(NodeHandle node, PaintStyle? style);
+internal Action? FrameNeeded;                // 印の無い状態から最初の印が付いたときに 1 回呼ぶ
+
+// 描く先。D3D11Renderer が実装する（Core から Rendering.D3D11 へ InternalsVisibleTo）
+internal interface IRenderTarget
+{
+    void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas);   // P02d。奥から順に重ねる。消すのは最初の前だけ（§7.3）
+    void Present();
+}
+
+// ウィンドウ 1 つのフレームを動かす
+internal sealed class WindowFrames
+{
+    public WindowFrames(UiTree tree, NodeHandle root, IRenderTarget target, GlyphAtlas atlas, IFrameScheduler scheduler);
+    public void RunFrame();                                       // IFrameScheduler のコールバック
+    public void Resize(Size size, float scale);                   // 同期リサイズ（§2.11.1）
+}
+```
+
+- **ノードが描くもの:** 箱の見た目（影・背景・角の半径・枠線）はフレームワークが描き、利用者の自由な描画は描く関数で受ける。比べた 3 つも、箱の見た目はフレームワークが描く（Flutter の `RenderDecoratedBox`、`proxy_box.dart` 2473〜2512 行目。Avalonia の `Border.Render`、`Border.cs` 179〜189 行目。GPUI の `Style::paint`、`style.rs` 688〜753 行目）。自由な描画は別の口で受ける（Flutter の `CustomPaint`、GPUI の `canvas`）。文字の色は文字の葉が持ち（`TextLeaf.Color`）、§3.2 の `TextStyle` には入れない（layout に効かないため）。V1c で、持たない文字の葉は祖先の `NodeVisual.Foreground` を受け継ぐ形にした（下の「不透明度・変換・擬似状態」の「文字の色」）
+- **描画の状態の変え方:** 箱の見た目は、`UiTree` のフィールドごとの setter で変える。`NodeVisual` は木が最初の setter のときに作ってノードに持たせ、その後の変更は同じ実体のフィールドを書き換えるだけなので、割り当てない（ホバーの遷移のように毎フレーム色が変わる場面、§2.7）。呼び出し側は `NodeVisual` を作らず、書き換えもしない（setter が internal）。書き換えたのに印が付かない誤りと、1 つの実体を複数のノードで分け合う誤りを、型で防ぐ（PR #309 のレビュー）。`PaintStyle`（§2.13 の疑似状態）は、この `NodeVisual` の値の上に重ねる。不透明度と変換（`PaintStyle.Opacity`・`Transform`、§2.7 の退場のアニメーション）の基本の値も `NodeVisual` に持つ（V1c の Grill、下の「不透明度・変換・擬似状態」）
+- **枠線の幅:** 枠線の幅の持ち主は `LayoutStyle.Border` で、layout はこの幅で中身を置く。描画の段も同じ幅で枠線を描き、`NodeVisual` は塗り（`BorderPaint`）だけを持つ。2 か所に幅を持つと、枠線の太さと中身の位置がずれる（PR #309 のレビュー）。描画の段は幅を解き直さず、layout が確定（commit）したときに解いた枠線の幅を、確定した矩形と一緒に `LayoutState` に残して読む（`LayoutState.Border`）。文字の葉の行を置く内容の箱にも、同じ理由で、確定したときの余白と枠線の幅を残す。使うのは文字の葉だけなので、`TextLeaf.PaddingBorder` に持ち、ほかのノードを大きくしない（V1b の実装で足した。PR #313 のレビュー）。layout は、% の幅を解く基準を場合ごとに変える。Block と Flex の子は親の幅の入力（`input.ParentSize.Width`）、親の幅が未定のときは自分の外側の幅（`LayoutEngine.Block.cs` の `Maybe.Or(parent.Width, outerWidth)`）、Flex の項目は容器の内側の幅、絶対配置の子は containing block の幅、根はビューポートである。描画の段がこの規則をもう 1 つ持つと、% の枠線で layout と食い違う（PR #309 の再レビュー）。V1b の実装で `Unsafe.SizeOf<UiNode>` は 536 から 560 バイトになり（描画の状態の参照 8 と、枠線の幅の `Edges` 16。詰め物には入らなかった）、L1a の layout の場面は main と交互に 4 巡測って、どの指標も遅くならなかった（`docs/benchmarks/v1b-draw-stage.md`）
+- **箱の見た目は参照 1 つ:** `NodeVisual` を class にして、`UiNode` は参照を 1 つ持つ（8 バイト）。struct で埋め込むと、見た目の無いノードも約 104 バイト大きくなる（見積もり: 影 `BoxShadow?` 32、背景 `Paint?` 24、半径 16、枠線の塗り `Paint?` 24、関数の参照 8。詰め物の分は実装で `Unsafe.SizeOf` で確かめる）。文字の葉の状態（§3.2）と同じ考え方である。§2.5 の `PaintState` の struct は作らない
+- **座標:** 描画の段は、根から木を上にたどる順に下りながら、親の原点に `LayoutState.Rect` の位置を足していき、絶対座標の箱を作る。描く関数にはその箱を渡す。GPUI も絶対座標の箱を渡す（`window.rs` 5285〜5286 行目）。Flutter は親から積み上げた原点を渡し（`box.dart` 3390 行目）、Avalonia は自分の座標で描いて、合成の段で原点を足す（`Visual.Composition.cs` 137 行目）。表示リストの命令とヒット領域は、もう絶対座標の論理座標で受け取る（R4e）ので、同じ座標をそのまま渡す
+- **描く順:** 1 つのノードの中では、影（`DrawShadow`）、背景と枠線（`FillRect` の 1 つの命令、R4a）、描く関数、子の順。ノードどうしは木の順（親が先、子は並びのとおり）。枠線を子より先に描くのは、Flutter（`box_decoration.dart` 571〜582 行目）・Avalonia（`ServerCompositionVisual.Render.cs` 165 行目で自分の命令を子より先に描く）と CSS で、GPUI は子の後に描く（`style.rs` 742〜753 行目）。z-index は持たない。Flutter は子の並びのとおり（`stack.dart` 712〜713 行目）、Avalonia は `ZIndex`（`Visual.Composition.cs` 51〜61 行目）、GPUI は `defer_draw` の優先度（`window.rs` 4504 行目）。前面に出す仕組みは、ポップアップの行 P02d で、描画ルートごとの表示リストを重ねる形にした（§7.3「表示リスト」）。`overflow` が `Visible` でない箱は、文字の後、子の前に、子を padding の箱で切る。スクロールする箱は、その中で子を −offset 平行移動する（§3.4.1「スクロールする箱」、V2 の Grill）
+- **文字の葉:** layout で確定した幅の項目（§3.2 の `LineBreakCache.Committed`）の行を、表示リストに描く。`LaidGlyph`（論理ピクセルの幅とずれ、run の番号）の行を描く命令を、`DisplayList` に internal で足す。行のベースラインは、計測と同じ行の高さの関数（§3.2「行の高さ」）で求める。色は、解決した後の文字の色（下の「不透明度・変換・擬似状態」の「文字の色」）。比べた 3 つも、layout の結果をそのまま描く（Flutter の `TextPainter.paint`、`text_painter.dart` 1322〜1358 行目。Avalonia の `TextLayout.Draw`、`TextLayout.cs` 295〜307 行目。GPUI の `WrappedLine::paint`、`text_system/line.rs` 460 行目）
+- **描く関数の例外（V1d の Grill、PR #313 で送った点）:** 描く段は、利用者の描く関数の呼び出しを囲む。投げた例外は `ErrorReporting` に出どころ `Paint` で渡し（§2.2.2「未処理の例外の行き先」）、関数が開いたスコープ（`PushOpacity`・`PushClip`・`PushTransform`）を呼ぶ前の深さまで閉じてから、そのノードの文字の葉と子、兄弟を描き続け、フレームを Present する。表示リストに、スコープの深さを読む口と、その深さまで閉じる口（internal）を足す。V1d の前は、印を消した後に表示リストが途中で終わり、Present しなかった。Flutter は描画の例外を `FlutterError.reportError` で報告して、親が兄弟を描き続け、フレームを出す（`rendering/object.dart` 3579〜3585 行目、`PaintingContext.paintChild` 249〜267 行目。`CustomPainter` の `canvas.save()` は戻さない、`rendering/custom_paint.dart` 583〜593 行目）。Avalonia は、`Dispatcher.UnhandledException` を受ける人がいなければアプリを落とす（`Avalonia.Base/Threading/DispatcherOperation.cs` 290〜317 行目、`Dispatcher.Exceptions.cs` 49〜133 行目）。GPUI は描く関数の panic を捕まえない（`gpui/src/elements/canvas.rs` 74〜88 行目）
+- **`Hidden`:** 描画の段は、`LayoutStyle.Hidden` のノードを部分木ごと飛ばす。ヒット領域は描画と一緒に書く（R4e）ので、当たりも同時に消える。Avalonia の `IsVisible`（`ServerCompositionVisual.Render.cs` 61 行目）、GPUI の `display: none`（`div.rs` 2084 行目）、Flutter の `Offstage`（`proxy_box.dart` 3939〜3943 行目）と同じ
+- **不透明度・変換・擬似状態（V1c の Grill でオーナーが決定、Issue #318）:** 描画の段は、1 つのノードで次の順に進む
+  1. `Hidden` なら部分木ごと飛ばす（上の「`Hidden`」）
+  2. 見た目を解決する。`NodeVisual` の基本の値に、Hovered のフラグ（§7「ポインタの入力」）が立っていれば `States.Hovered` の `PaintStyle` を、Pressed が立っていれば `States.Pressed` を、この順に重ねる。`PaintStyle` の値が `null` の欄は下の値のまま、値のある欄は置き換える。`Transform` も掛け合わせずに置き換える。Avalonia のスタイルの setter は値を置き換え（`:pointerover` などの擬似クラスは `Avalonia.Base/Input/InputElement.cs` 980〜982・1069〜1072 行目で立つ）、GPUI の `hover` と `active` もスタイルを上書きする（`gpui/src/elements/div.rs` 844〜860・1565〜1580 行目）
+  3. 変換があれば `PushTransform` で部分木（影・箱・ヒット領域・描く関数・文字・子）を包む。原点はノードの境界の箱の中心で、絶対座標の中心を `c` として、`Matrix3x2.CreateTranslation(-c) * transform * Matrix3x2.CreateTranslation(c)` を積む（System.Numerics の行ベクトルの順）。Avalonia の `RenderTransformOrigin` の既定は中心で（`Avalonia.Base/Visual.cs` 64〜101 行目、`Visual.Composition.cs` 137〜169 行目で `-origin · RenderTransform · origin`）、CSS の `transform-origin` の既定も中心である。Flutter の `RenderTransform` は、`origin` も `alignment` も渡さなければ変換をそのまま使うので、左上が原点になる（`rendering/proxy_box.dart` 2689〜2692 行目）。GPUI は要素の変換を持たない（`Svg::with_transformation` は描画だけを変え、ヒットボックスもレイアウトも変えない、`gpui/src/elements/svg.rs` 64〜69 行目）
+  4. 不透明度が 1 より小さければ、`PushOpacity` で部分木を包む（R4c のグループ。1 なら包まず、層も作らない）。0 なら、部分木の命令を描かず、ヒット領域だけを書いて部分木をたどる。利用者の描く関数は呼ばないので、描く関数が自分で書くヒット領域（`DrawingContext.HitRegion`）も書かれない。描く関数は命令とヒット領域を同じ呼び出しで書き、命令だけを捨てる口は無い（`DrawText` は描いた幅を返す）。描く関数を公開する行 V1d で見直した（V1c の実装で決め、PR #327 のレビューでオーナーが承認した）。V1d の Grill で、今の形のままにすると決めた。命令だけを捨てる口は、表示リストのすべての書く関数に分岐が入るので入れない。Flutter は不透明度 0 で子を描かないが、当たりは残る（`rendering/proxy_box.dart` 872〜941 行目は `hitTest` を上書きしない）。Avalonia もヒットテストで不透明度を見ない（`Rendering/Composition/CompositionTarget.cs` 122 行目は `Visible` だけを見る）
+  5. 影、背景と枠線、ヒット領域、描く関数、文字の葉の行、子の順に描く。ヒット領域は、`NodeInput` がハンドラ・カーソル・`BlocksPointer` のどれかを持つか、`NodeVisual.States` が `Hovered` か `Pressed` の `PaintStyle` を持つノードだけが、境界の箱と角の半径（解決した後の値）で書く（§7「ポインタの入力」）。描く関数が自分で書くヒット領域（`DrawingContext.HitRegion`）は、その後に続く。子の領域は親より後に書くので、親より前面になる
+- **文字の色:** 文字の葉は、自分の色（`TextLeaf.Color`）があればそれで描き、無ければ、自分の解決した後の文字の色で描く。ノードの解決した後の文字の色は、自分の解決した後の `Foreground`（状態の `PaintStyle` を重ねた後）があればそれ、無ければ親の解決した後の文字の色である。文字の葉の自分の色は `TextLeaf` に持ち、`NodeVisual` を作らない。一覧の 1 万行のように、行ごとに色を付けた文字の葉も、`NodeVisual`（V1c の後で約 170 バイト。V1b の欄の見積もり 104 に、上の 48 と、オブジェクトの頭の 16）を持たずに済む（PR #319 のレビュー）。根の親の値は黒（`Color.FromRgb(0x000000)`。V1b の `TextLeaf.Color` の既定と、Avalonia の `Foreground` の既定 `Brushes.Black` と同じ）。描画の段は、木を下りながらこの色を引数で渡す。行 TS1 で、文字のフォント・大きさ・行の高さも祖先の容器から受け継ぐ（§3.2「容器が渡す文字のスタイル」）。こちらは描く時に渡さず、値が変わった時に葉へ書いて layout の前に済ませる。大きさ・太さ・行の高さは整形と測る大きさを変えるので、描く時に決めては遅いからである。比べた 3 つとも、文字の色は親から子へ受け継がれる（Avalonia の `TextElement.ForegroundProperty` は `inherits: true`、`Avalonia.Controls/Documents/TextElement.cs` 73〜77 行目。GPUI の `text_color` は文字のスタイルとして子へ流れる、`gpui/src/elements/div.rs` 2386 行目の `with_text_style`。Flutter の `Text` は `DefaultTextStyle.of(context)` に自分のスタイルを重ねる、`widgets/text.dart` 717〜721 行目）。そのため、ボタンの Hovered の `Foreground` は、自分の色を持たない子の文字に効く。子の背景などを親の状態で変える形（GPUI の `group_hover`、`div.rs` 844〜860 行目）は、テーマの部品が要る行 G1 で決める（V1d の Grill。V1 は文字の色の受け継ぎで足りる。Flutter のボタンも、子の文字の色を `DefaultTextStyle` で変える、`material/button_style_button.dart` 601 行目）。範囲を持つ文字の葉（§4.8、D9 の Grill）は、描画の範囲の境界でグリフの並びを分け、範囲ごとの色（無ければ上の葉の色）で描き、背景を文字の前に、装飾を文字の後に描く（行 T12）
+- **setter の検査:** `SetOpacity` と、`PaintStyle` の `Opacity` は、0〜1 の数でなければ `ArgumentOutOfRangeException`（`PushOpacity` と同じ範囲）。`SetTransform` と `PaintStyle` の `Transform` は、要素が有限の数でなければ同じ例外（`PushTransform` と同じ）。描画の段では投げないように、受け取るときに確かめる。どの setter も、前と等しい値なら何もせず、違えば `ChangeKind.Color` で表示リストとヒット領域を作り直す。どちらもレイアウトを変えない（§2.13）
+- **大きさ:** `UiNode` は `NodeInput?` の参照（8 バイト）と `PseudoState`（1 バイト）が増える。V1b の 560 バイトから、詰め物を含めて 576 バイト以下であることをテストで確かめる（`Unsafe.SizeOf<UiNode>()`）。`NodeVisual` は約 48 バイト大きくなる（見積もり: 不透明度 4、変換の `Matrix3x2?` 28、文字の色の `Color?` 8、`PseudoStyles` への参照 8）。見た目を持つノードだけが払う。Hovered と Pressed の値は `PseudoStyles` に分け、`SetHoveredStyle` か `SetPressedStyle` を呼んだノードだけが持つ。1 つ約 200 バイト（`PaintStyle?` 2 つで 1 つ約 100。`PaintStyle` は `Paint?` 24 が 2 つ、`Color?` 8、`float?` 8、`Matrix3x2?` 28 の 92 バイトに、詰め物と null の印が付く）。`NodeVisual` に直接持つと、背景を持つだけのノード（一覧の 1 万行など）も約 200 バイトずつ払い、1 万ノードで約 2 MB になる（PR #319 のレビュー）。大きさは実装で測り、テストで上限を確かめる。struct の `UiNode` と `PaintStyle` は `Unsafe.SizeOf` で、class の `NodeVisual` と `PseudoStyles` は 1 つ作ったときの割り当ての増え（`GC.GetAllocatedBytesForCurrentThread`）で測る。class に `Unsafe.SizeOf` を使うと、参照の 8 バイトが返るためである。`NodeInput` は、ハンドラ 1 つにつき一覧の 1 項目（種類・フェーズ・デリゲートの参照と、V1d で足す登録した Scope の `ScopeRef` 16 バイト。項目は 32 バイト）と、デリゲートの実体を持つ
+- **フレームの合図を戻す時機:** `UiTree.ClearFrameRequest` は、手順 1 の layout の pass の後に呼ぶ。pass が例外の後に戻した要求と、pass の回数の上限で残った要求は、それだけではフレームを頼まず、ほかの何かが頼んだ次のフレームで試す（§2.4.1 の「次の pass で試す」）。pass の前に戻すと、計測が投げ続ける葉が、毎フレーム描いて Present させ続ける（PR #313 のレビュー）。`WindowFrames.Resize` は、自分が今流すフレームのほかには、フレームを頼まない
+- **文字の描き方:** `WindowFrames.TextRendering`（`TextRenderingParameters`）は、ウィンドウの文字の描き方（ClearType かグレースケールか、平滑化しないなら 2 値）を持ち、ウィンドウの値が変わったら設定し直す（T2 の `TextRenderingChanged`）。変わったら、次のフレームで木の全体を描き直す。文字の葉の行は、`DrawText` と同じく、2 値ならグリフの鍵に `Aliased` を入れ、整数の画素に置く
+- **フレームの中身:** `WindowFrames.RunFrame` は、次の順に進む。effect は、batch を閉じたときに同期して流れ終わっている（§2.2）ので、フレームでは流さない
+  1. layout の要求（`UiTree.LayoutRoots`）があったかを覚えてから、`LayoutEngine.RunLayoutPass`
+  2. 1 で覚えた layout の要求か、描画の印（`PaintUpdates`）があったかを見る。どちらも無ければ、ここで終える（下の「変わらないフレーム」）
+  3. `PaintUpdates` を作業用の一覧と入れ替え、取り出したノードの Layout 以外の印を消す。これより後に付いた印（描く関数やグリフを解く処理の中の変更）は、空になった `PaintUpdates` に入り、`FrameNeeded` で次のフレームを頼む。印を Draw の後で消すと、その間に付いた印が、次のフレームを頼まないまま消える。すでに印のあったノードは一覧に積み直されない（`MarkSelfForPaint`）ので、その変更も消える（PR #309 のレビュー）
+  4. `GlyphAtlas.BeginFrame`。§5.0.3 のとおり、これを呼ばないと、アトラスの場所はどれも追い出せず、入らないグリフを `TryGet` が断って描かれない。作り直さないフレームでは呼ばない（場所の使った記録を進めない）。ポップアップ（P02d、§7.3）があるときは、主のリストを作り直すフレームでだけ呼ぶ。ポップアップのリストだけを作り直したフレームでグリフが断られたら、次のフレームで主のリストを作り直す
+  5. 表示リストを全体で作り直す（`Reset` と木のたどり、§5.0.1）。ポップアップ（P02d、§7.3）があれば、描画ルートごとに、自分の部分木に 1 の layout の要求か `PaintUpdates` の印があったルートのリストだけを作り直す。主のリストを作り直すフレームでは、ポップアップのリストもすべて作り直す（§7.3「表示リスト」）
+  6. グリフをそろえる（`ResolveGlyphs`）。作り直したリストごとに行う
+  7. `IRenderTarget.Draw`（主のリスト、ポップアップのリストを開いた順に）と `Present`
+  8. `WindowInput.Rehit` を呼ぶ（§7「ポインタの入力」の「当て直し」、V1c）。5 でヒット領域を作り直したので、動かないポインタのホバーとカーソルを新しい領域に合わせる
+- **変わらないフレーム:** 2 の条件に当たらないフレームでは、作り直しも Draw も Present もしない。比べた 3 つも、変わらないときは描き直さない。GPUI は dirty でないとき描き直さない。ただし、描いたのにまだ Present していない frame があるときと、入力が高い頻度で続くとき（`is_high_rate`）は、描かずに Present だけをする（`window.rs` 1880〜1906 行目の `needs_present`）。XylemUI は、描いたフレームはその場で Present するので、Present していない frame が残らない。Avalonia は dirty の矩形が空なら描かない（`ServerCompositionTarget.cs` 183〜189 行目）。Flutter は、印が無ければフレームを予約しない（`scheduler/binding.dart` 946〜958 行目）。Present しなかったフレームの後は、§2.11 の「Present しないフレーム」のとおり、待ちの上限で次の予約を回す。GPU のデバイスを作り直した後は、変わらないフレームでも 1 度描き直す必要がある（GPUI も復旧の後に `force_render` で描き直す）。これは、デバイス消失からの復帰の行 R1 で入れる
+- **フレームを頼む合図:** 木は、印の無い状態から最初の印（layout の要求か `PaintUpdates`）が付いたときに、`FrameNeeded` を 1 回呼ぶ。`WindowFrames` はそれを登録して `IFrameScheduler.RequestFrame` を呼ぶ。フレームの中で付いた印は、次のフレームを頼む。Flutter の `requestVisualUpdate` から `scheduleFrame`（予約済みなら何もしない、`scheduler/binding.dart` 946〜958 行目）と同じ形である
+- **同期リサイズ:** `WM_SIZE` の同期描画（§2.11.1、`Win32Window.SynchronousRender`）は、`IRenderTarget` の大きさを変えた後に `WindowFrames.Resize` を呼ぶ。`Resize` は `Invalidation.NotifyWindowResized` で根に新しい大きさを渡し、`RunFrame` と同じ処理をその場で行う。リサイズの間も別の経路を作らない
+- **確かめ方:** WARP の画素を CPU の基準と比べる（R4a と同じ）。場面は、箱（影・背景・角丸・枠線）と文字の葉の木、描く順（重なる兄弟と、子と枠線）、`Hidden` の部分木、描く関数（絶対座標の箱を受け取ること）である。枠線の幅は、layout が `LayoutState.Rect` を書くすべての経路（Block・Flex・葉・絶対配置・L7 で前回の置き場所を使い回す経路・根）で、その経路が使った幅を一緒に書く。% の枠線を、根・普通の子・絶対配置の子・親の幅が未定の子で描き、layout が置いた中身の位置と合うことを確かめる。書き忘れた経路があれば、この場面が落ちる（PR #309 の再レビュー）。変わらないフレームの Present の回数は 0。変わるフレーム（色の変更、文字の変更、リサイズ）と変わらないフレームの割り当ては 0。費用は、`frames` と同じ場面（1,000 個の矩形と文字）を木で作り、表示リストを直接書く今の場面と、描画の段の時間を比べる。差は CPU のプロファイルで説明する
+
+### 5.0.1 レンダリング更新方式：全体線形再構築
+
+**決め直し（D16 の Grill でオーナーが決定、Issue #629）:** この節の契約は保つ。理由は、比べた 3 つのソースと、測った数字に書き直した。前の理由のうち、「CPU 側の差分パッチは過剰設計」「コード量が増える」は手間の理由で、「線形書き出しは 0.1〜0.3 ms で差分追跡を下回る」は測っていない仮説だったので、消した。
+
+**比べた 3 つ（Windows）:**
+
+| | 変わらない部分の CPU の描き直し | GPU の描画 | Present |
+| --- | --- | --- | --- |
+| Flutter 3.47.8 | 省く | 全画面 | 全画面 |
+| Avalonia 12.1.4 | 省く | dirty rect だけ（保持した層へ） | 全画面 |
+| GPUI（zed v1.25.3） | 一部省く | 全画面 | 全画面 |
+| XylemUI | 省かない | 全画面 | 全画面 |
+
+- **Flutter:** 汚れた `RepaintBoundary` の部分木だけを記録し直し、ほかの層はそのまま渡す（`packages/flutter/lib/src/rendering/object.dart` 275・3358 行目、`layer.dart` 707〜708 行目の `addRetained`）。一覧の子は既定で境界になる（`widgets/scroll_delegate.dart` 369・561 行目）。エンジンの部分描画は既定で切れていて（`engine/src/flutter/flow/surface_frame.h` 41 行目）、Windows の embedder には有効にするコードが無い。部分描画には、大きな resolve テクスチャと最後の転送の費用があると書いている（`flow/compositor_context.cc` 199〜211 行目）。部分木をテクスチャに取っておく raster cache は、Impeller では切られている（`shell/gpu/gpu_surface_metal_impeller.mm` 372〜374 行目）。
+- **Avalonia:** dirty rect で切り抜き、交わらない部分木を飛ばす（`src/Avalonia.Base/Rendering/Composition/Server/ServerCompositionVisual/ServerCompositionVisual.Render.cs` 40・86 行目）。全画面の層を保持し、汚れた所だけそこへ描いてから、層の全体を転送する（`ServerCompositionTarget.cs` 198〜201・259〜270 行目）。Present は全画面（`src/Windows/Avalonia.Win32/DirectX/DxgiRenderTarget.cs` 139 行目）。`Present1` は宣言だけで、呼ぶ所が無い。部分木のテクスチャは、アプリが明示する `BitmapCache`。
+- **GPUI:** 汚れたフレームは Scene を空にして作り直す（`crates/gpui/src/window.rs` 3513〜3514 行目）。汚れていないビューは、前のフレームのプリミティブを複製して入れ直す（`view.rs` 530〜538 行目、`scene.rs` 141〜149 行目）。レンダラは毎フレーム全体を消して描く（`crates/gpui_windows/src/directx_renderer.rs` 224・251 行目）。
+
+**測った形（Issue #629 の spike）:** `frames 600` の `--tree`・`--tree --list for`・`--shapes` で、GPU の時間（Draw を囲む timestamp query、ms、3 巡の中央値）を比べた。dirty は、描き直す矩形が画面に占める割合である。
+
+| 形 | dirty | `--tree` | `--tree --list for` | `--shapes` |
+| --- | --- | --- | --- | --- |
+| 今の形（`FLIP_DISCARD`、全画面を描く） | 100 % | 0.074 | 0.210 | 0.736 |
+| `FLIP_SEQUENTIAL` に替えるだけ | 100 % | 0.073 | 0.209 | 0.736 |
+| 全画面を描き、`Present1` に dirty rect を渡す | 1 % | 0.073 | 0.212 | 0.736 |
+| バックバッファに dirty rect だけを描き、`Present1` に dirty rect を渡す | 1 % | 0.011 | 0.100 | 0.035 |
+| 同上 | 25 % | 0.021 | 0.119 | 0.234 |
+| 保持したテクスチャに dirty rect だけを描き、全体を転送する | 1 % | 0.126 | 0.246 | 0.203 |
+| 同上 | 25 % | 0.135 | 0.268 | 0.374 |
+| 同上 | 100 % | 0.137 | 0.282 | 0.809 |
+
+- **保持したテクスチャの形（Avalonia の形）は採らない。** 全体の転送が毎フレーム約 0.05〜0.07 ms 乗り、軽い場面では dirty が 1 % でも今の形より長い。重い場面で短くなる分も、下の形のほうが大きい。
+- **全画面を描いて `Present1` に dirty rect を渡す形は採らない。** GPU の時間は変わらず、Present の呼び出しが約 0.01 ms 長い。DWM の側の費用は測っていない。
+- **バックバッファに dirty rect だけを描く形は、行 R7 で決める。** GPU の時間は 3 つの場面とも短い。ただし、決め手になる 2 つを測れていない。汚れていない所を DXGI が `Present1` の中で前のフレームから写す処理の GPU の時間（上の表に入っていない）と、`FLIP_SEQUENTIAL` に替えたときの、覆われた窓での表示の遅れ（§11.3、R3）である。`FLIP_DISCARD` は部分 Present に使えない（Microsoft Learn の `DXGI_SWAP_EFFECT`）。
+- 前の版の「ダーティ領域だけシザー描画するとフリッカーする」は、前のフレームを持ち越さない形（`FLIP_DISCARD` のバックバッファに直に描く形）にだけ当たる。`FLIP_SEQUENTIAL` と `Present1` の dirty rect なら、汚れていない所はランタイムが写す（Microsoft Learn「Flip model, dirty rectangles, scrolled areas」）。
+
+**変わらない部分木の CPU の描き直し（行 R6）:** 比べた 3 つは省き、XylemUI だけが全部たどる。今の値は予算の内側である（表示リストの段は、1 万行を `For` で全部描いて 0.47〜0.56 ms、`VirtualFor` で 0.012〜0.013 ms、§11.3 の予算は 1.0 ms 未満。`docs/benchmarks/p02e.md`）。前のフレームの表示リストの範囲を写して、変わらない部分木をたどらない形（Flutter の `RepaintBoundary`、GPUI の `reuse_paint`）を、行 R6 で、写す形と全部書く形を測ってから決める。
+
+**部分木をテクスチャに取っておく仕組み（行 R8、v1.x）:** アプリが明示する形（Avalonia の `BitmapCache`）と自動の形（Flutter の raster cache。Impeller では切られている）を、行 R8 で測って決める。層の土台は §5.0「描く語彙とオフスクリーンの層」にあり、層 1 つの GPU の費用（行 Q4）の後に載せる。
+
+**変化の無いウィンドウ（要件 9 のバッテリー消費の受け入れ）:** 変化の無いウィンドウは、フレームを回さず、描かず、Present しない（§11.3）。ワット数の予算は持たない。比べた 3 つのどれも数字を持たず、基準にできる値が無いためである。Flutter の embedder の API は、部分描画の目的にエネルギー消費を挙げている（`shell/platform/embedder/embedder.h` 790〜802 行目）。
+
+**v1の契約:** dirty が存在するフレームでは DisplayList・頂点バッファを全体リニアに生成・アップロードする。DamageRegion はフレームスキップ判定と任意の OS DirtyRect 通知にだけ使う。GPU 描画と Present は画面全体。画面への描画は 1 パスを基本とし、層（§5.0「描く語彙とオフスクリーンの層」）が要るときだけ、中間のテクスチャへの描画を挟む。Fine-grained reactive（§2.1）は UI 状態と Layout の範囲限定であり、Paint は v1 では coarse のままにする。この契約は、行 R6（CPU の描き直し）と行 R7（dirty rect だけの描画）が決まるまで保つ。
+
+DisplayList は再利用バッファに書く。配列は解放せず使用済み長さだけリセットする。定常状態は allocation-free（Gen0 回収を起こさない）。容量不足のときだけその場で grow（`Array.Resize`）し、以降のフレームは拡張後の容量を再利用する。固定容量で打ち切らない。打ち切ると、黙って誤ったフレームを描き、ヒット領域も落とすためである（D3 の Grill、Issue #441）。比べた相手も、どれも広げる（Flutter の `engine/src/flutter/display_list/dl_storage.cc` 33〜58 行目、Skia の `src/core/SkRecord.cpp` 19〜22 行目、GPUI の `crates/gpui/src/scene.rs` 41〜52 行目、Avalonia の `RenderDataWriter.cs` 21〜26 行目）。GPU のバッファは、GPUI と同じく上限を置き、超えたら診断に知らせる（GPUI は 256 MB、`crates/gpui_windows/src/directx_renderer.rs` 30・1130〜1160 行目）。行 R1 で入れる。
+
+**S7（C# 版で検証済み、Issue #34）:** 設計の `DisplayListBuffer` は公開の `DisplayList`（Core）になった。レンダラは別のアセンブリなので、読み出し（`DisplayListReader`）と書き込み（`FillRect`）は public で、ストリームの配列は internal。S7 のコマンドは FillRect だけで、ストリームは `Commands`・`Rects`・`Colors` の 3 つ（他の種類とストリームはそれぞれの行で足す）。どのストリームもコマンドの配列と一緒に 2 倍に伸ばすので、書き込みの検査は 1 回で済む。読み出しは、読まずに次へ進む・種類の違う読み出し・終わりに残ったデータを不変条件違反にする。頂点データは中間の配列を作らず、`Map(WRITE_DISCARD)` した頂点バッファを `Span<QuadInstance>` として直接書く（`QuadInstance` は矩形と色だけ。角丸とボーダーは V1）。定常状態のフレーム（DisplayList の書き込み → アップロード → 描画 → Present）はアロケーション 0（1,000 矩形、100 フレーム）。NativeAOT・ハードウェアで 1,000 矩形のフレームの CPU 時間は、DisplayList の書き込み 6 µs、`Draw`（読み出し・アップロード・発行）15〜17 µs、`Present` 52〜61 µs（中央値、3 回）
+
+**S8b（C# 版で検証済み、Issue #51）:** GlyphRun を足した。ストリームは、コマンドごとの `RunLengths`（グリフの数。色は `Colors` に 1 つ）と、グリフの `Glyphs` の 2 つ。グリフは `GlyphInstance`（画面上の位置と大きさ、アトラスのページとその中の位置。どれも整数の画素）の 1 本の配列にした。上の設計のように属性ごとの配列に分けないのは、レンダラがグリフ 1 つの全部の値を一緒に読むためである。T4 で測ると、40 行の画面の 2,947 グリフで、書き込みとインスタンスへの変換は、1 本の配列で 1 グリフ 3.0 ns、属性ごとの 7 本の配列で 4.6〜4.8 ns（範囲は重ならない）だった。どちらも `DrawText` 全体（145 ns）の 2〜3 % である（`docs/benchmarks/t4-glyphs.md`）。入れ子の配列は置かない点は設計のまま。グリフのストリームはコマンドとは別に伸びる。`DisplayList.DrawText` は、シェーピングの結果をアトラスに入れながら（§5.0.3）ペンの位置に並べる。ペンはフォント単位で進め、グリフごとに 1 回だけ画素に換算して丸めるので、丸めの誤差は行に沿って溜まらない。インクのないグリフはペンを進めるだけで、アトラスのプロットより大きいグリフは描かない（行 T3）。Core は Text を参照する（テキストのノードもシェーピングするため、§4.3）。D3D11 は矩形とグリフを同じ `QuadInstance` の 1 回の描画で描くので、DisplayList の順がそのまま塗る順になる。グリフの画素は、アトラスのテクセルを `Load` で 1 対 1 に読み、カバレッジを色のアルファに掛ける。合成は premultiplied の over（`ONE, INV_SRC_ALPHA`）で、矩形の透過もこれで合成する。WARP の readback で、各グリフの箱とその周り 1 画素が、CPU でアトラスのカバレッジから合成した画像と各チャネル 1 以内で一致した（不透明と、アルファ 128 の色）。定常状態のフレーム（アトラスのフレーム開始 → 矩形 100 個と 10 行のテキスト → アップロード → 描画 → Present）はアロケーション 0（100 フレーム）。NativeAOT・ハードウェアの HelloWindow（1,000 矩形と 22 文字のテキスト 1 行）は単一の exe（3.2 MB）として動き、フレームの CPU 時間は DisplayList の書き込み 22〜28 µs、`Draw` 16〜24 µs、`Present` 52〜80 µs（中央値、3 回）だった。テキストを除くと書き込みは 7 µs（S7 の 6 µs と同じ）なので、1 行目のテキストは約 15 µs かかる。同じフレームに 2 行目を足すと 2〜6 µs 増えるだけで、HelloText で 1,000 回続けた更新は 1.35 µs なので、フレームの最初の呼び出しはキャッシュが冷えているために遅いと推定する（未確認）。T2 で、グリフの並びごとのカバレッジの種類のストリーム（`RunCoverages`）を足した。ClearType の並びは別のブレンドの状態で描くので、レンダラはブレンドの状態が変わる所でだけ描画を分ける（§5.0.3「ClearType」）。
+
+**S7（MoonBit 版の到達点、参考）:** `DisplayListBuffer` の `Reset` は `UsedCommands` だけ戻し、2フレーム目は既存スロットを上書きした。FillRect を単色 quad（三角形2枚）として D3D11 で Present できた。画素はバックバッファ readback で確認した（目視に依存しない）。clean フレームは Present しない。`ResizeBuffers` は RTV 解放 → ResizeBuffers → RTV 再生成の順で、その後も Present できた。Glyph は S8。SDF 角丸は V1 以降。Frame-in-flight プールは 1 スロットで足りた。MoonBit 版では矩形を little-endian の `Bytes` へ手動でパックしていたが、C# 版では下記のとおり unmanaged struct 配列をそのまま転送する。
+
+GPU が前フレームを読んでいる間に次フレームを書くため、概念上の「ダブルバッファ」ではなく **Frame-in-flight resource pool** を使う。バッファ A/B の交互だけでは、GPU が 2 フレーム以上遅延すると未完了バッファを再利用してしまう。
+
+```csharp
+internal sealed class FrameResource
+{
+    public required DisplayListBuffer DisplayList;
+    public required GpuBuffer VertexBuffer;
+    public required GpuBuffer UploadBuffer;
+    public IGpuSync? GpuSync;              // §5.0.2。完了するまでこのスロットは再利用しない
+}
+
+internal sealed class FrameResourcePool
+{
+    private readonly List<FrameResource> _slots;  // 初期 2〜3。不足時は GPU 完了待ち、またはスロット追加
+}
+```
+
+空きスロットは `GpuSync` 完了後にだけ返す。§5.0.2 の `CpuRefCount` / `GpuRefCount` と同じ寿命契約である。
+
+**DisplayListBuffer** は SoA の再利用配列である。
+
+```csharp
+internal sealed class DisplayListBuffer
+{
+    // すべて毎フレーム Used* をリセットして使い回す。不足時のみ grow
+    internal CommandTag[] Commands = new CommandTag[1024];  // タグのみの配列（種別の列）
+    internal float[] Rects = new float[4096];               // x, y, w, h をフラットに詰める
+    internal uint[] Colors = new uint[1024];                 // RGBAパック値
+    internal float[] Radii = new float[4096];                // 角丸情報(CornerRadii、非一様対応込み)
+    internal float[] Borders = new float[1024];              // Border(幅・色)
+    internal float[] Transforms = new float[1024];           // Matrix3x2 の6要素
+    internal ImageHandle[] Images = new ImageHandle[64];
+    // GlyphInstance も SoA。入れ子の配列は置かない
+    internal uint[] GlyphIds = new uint[8192];
+    internal float[] GlyphX = new float[8192];
+    internal float[] GlyphY = new float[8192];
+    internal float[] GlyphU = new float[8192];               // アトラス UV
+    internal float[] GlyphV = new float[8192];
+    internal int[] GlyphRunStarts = new int[256];            // 各 GlyphRun の Glyph* 配列上の開始オフセット
+    internal int[] GlyphRunCounts = new int[256];
+    internal int UsedCommands;
+    internal int UsedGlyphs;
+
+    public void Reset()
+    {
+        UsedCommands = 0;
+        UsedGlyphs = 0;
+    }
+}
+
+internal enum CommandTag : byte { FillRect, Image, GlyphRun, ClipRect, ClipRoundedRect, Transform, Opacity }
+
+internal struct DisplayListWriter
+{
+    private readonly DisplayListBuffer _buf;
+    // 各 SoA ストリームの書き込みカーソル。CommandTag ごとの消費量は固定
+}
+
+internal ref struct DisplayListReader
+{
+    private readonly DisplayListBuffer _buf;
+    private int _cmd, _rect, _color, _radii, _border, _transform, _image, _glyph;
+}
+```
+
+`PaintCommand` の record（§5.0 冒頭）は論理表現。GPU へ送る実体は `DisplayListBuffer`。エンコード/デコードは `DisplayListWriter` / `DisplayListReader` だけが行う。タグごとのストリーム消費量:
+
+```text
+FillRect          → Rects×4, Colors×1, Radii×4, Borders（あれば）
+ClipRect          → Rects×4
+ClipRoundedRect   → Rects×4, Radii×4
+Transform         → Transforms×6
+Opacity           → Colors×1（alpha）
+GlyphRun          → Rects×4, Colors×1, GlyphRunStarts/Counts, Glyph* を count 個
+Image             → Rects×4, Images×1
+```
+
+Reader のカーソルが `Used*` を超える、または終端で余りが出るのはエンコードバグであり、debug assert する。Writer は容量不足時に対象配列を grow してから書く。
+
+**頂点データのアップロード（C# 版）:** Renderer は `DisplayListReader` で読みながら、頂点（インスタンス）データを `[StructLayout(LayoutKind.Sequential)]` の unmanaged struct 配列に書き出す。GPU への転送は `MemoryMarshal.AsBytes(span)` でバイト列として見て、マップしたアップロードバッファへ `CopyTo` する。中間のバイト配列は作らない。
+
+```csharp
+[StructLayout(LayoutKind.Sequential)]
+internal struct QuadInstance
+{
+    public Vector4 Rect;        // x, y, w, h（ピクセルスナップ済み、§6.1.1）
+    public Vector4 Radii;
+    public uint FillColor;
+    public uint BorderColor;
+    public Vector4 BorderWidths;
+}
+
+// 転送: QuadInstance[] → Span<byte> → マップしたバッファ
+// MemoryMarshal.AsBytes(instances.AsSpan(0, count)).CopyTo(mappedSpan);
+```
+
+**v2拡張点の明記**: v1の全体線形再構築は現時点で最も安全な選択だが、将来的に「10万ノード＋カーソル点滅1個」のような局所変化のみのケースで非効率になりうる。将来的な部分再構築（Retained DisplayList、サブツリー単位のキャッシュ）への拡張点として、`NodeVersions`（§11.5.2、すべてのノードが持つ）に `PaintVersion`/`SubtreeVersion`（§11.5.2の`NodeVersions`と連動）を持たせておき、v2でサブツリー単位のDisplayListキャッシュを追加する余地を残す。v1では参照しない（実装しない）が、型としては予約しておく。
+
+### 5.0.2 GPUリソースのライフタイム管理
+
+`ImageHandle`の裏にはCPU画像・GPUテクスチャ・サンプラー・アップロード状態・参照カウントがあり（画像の形式・キャッシュ・テクスチャは §5.0.4）、グリフアトラスも「ラスタライズ→アトラス割当→テクスチャアップロード→エビクション」というライフサイクルを持つ。特にグリフアトラスはGUIの性能の中心的なボトルネックになりやすく、この管理を欠いたまま実装するのは危険である。
+
+```csharp
+internal sealed class ResourceManager
+{
+    public required TextureCache Images;
+    public required GlyphAtlas GlyphAtlas;
+    public required BufferPool Buffers;
+    public required FrameResourcePool Frames;    // §5.0.1。GPU completion 後にだけスロット再利用
+    public required ShaderCache Shaders;
+    public required PipelineCache Pipelines;
+}
+
+internal sealed class GlyphAtlas
+{
+    public readonly Dictionary<GlyphKey, AtlasRegion> Allocations = new();  // グリフ→アトラス内の割当領域
+    public readonly List<Rect> DirtyRegions = new();                        // 今フレームで新規ラスタライズされた領域(§5.0.3で使用)
+    public required IEvictionPolicy EvictionPolicy;                         // ページ + プロット単位の LRU（下記）。                         // アトラス容量超過時の追い出し方針(LRU等)
+}
+```
+
+**GPUリソースのフェンスベース状態遷移**: 「リソースを誰が持つか」だけでなく「いつ安全に解放できるか」という寿命契約が必要である。例えばフレーム$N$で`DisplayList`が参照した`ImageHandle`のテクスチャを、フレーム$N+1$で即座に解放すると、GPUがまだフレーム$N$の描画コマンドを実行中の場合にuse-after-freeになる。GPUの実行はCPUの発行から非同期に遅延するため、CPU側の「もう参照していない」という判断と、GPU側の「まだ使用中」という実態がズレる。
+
+GPU リソースの解放を `IDisposable` の `Dispose` やファイナライザで即座に行ってはならない。`Dispose` は「CPU 側の論理参照を手放す」意味に限り、実際の破棄は下記の状態機械に委ねる。
+
+リソースにGPUタイムライン（フェンス）と連動した明示的な状態機械を持たせる。
+
+```text
+Created → Uploaded → InFlight(frame N) → Retired → Destroyed
+```
+
+```csharp
+internal enum ResourceState : byte { Created, Uploaded, InFlight, Retired, Destroyed }
+
+// GPU の完了通知を抽象化する。各バックエンドが実装する
+internal interface IGpuSync
+{
+    bool IsCompleted { get; }
+}
+// 実装例:
+//   D3D11EventQuerySync  — D3D11.0: ID3D11Query(D3D11_QUERY_EVENT)。v1 の必須経路
+//   D3D11FenceSync       — D3D11.3+: ID3D11Fence。任意の最適化
+//   MetalCompletionSync  — MTLCommandBuffer の completed handler
+//   WgpuSubmissionSync   — wgpu の queue submission 完了通知
+
+internal sealed class TrackedGpuResource
+{
+    public ResourceState State;
+    public FrameId InFlightFrame;   // State == InFlight のときのみ有効
+    public uint CpuRefCount;        // ImageHandle・アトラス使用者などCPU側の論理参照
+    public uint GpuRefCount;        // 未完了フレームからの in-flight 参照。GpuSync 完了で減算
+    public IGpuSync? GpuSync;
+}
+
+internal void Release(TrackedGpuResource resource)
+{
+    // CpuRefCount が 0 になっても即 Destroy しない。
+    // フレーム送出時に InFlight(N) へ遷移させ GpuRefCount を立て、
+    // GpuSync が完了して GpuRefCount==0 かつ CpuRefCount==0 のときだけ Retired→Destroyed。
+}
+```
+
+MoonBit 版の `ManagedResource` は、C# では「マネージドリソース」と紛らわしいため `TrackedGpuResource` と呼ぶ。
+
+**論理参照とGPU in-flight参照は別物**: `ImageHandle`が誰からも参照されなくなったこと（`CpuRefCount == 0`）と、GPUがそのテクスチャを使い終わったこと（`GpuRefCount == 0`）を混同しない。Destroyの必要十分条件は両方ゼロ、かつ`Retired`であること。
+
+**D3D11 では明示的な同期は要らない（S8b の Grill でオーナーが決定）:** D3D11 のランタイムは、GPU が使用中のリソースへの書き込み（`UpdateSubresource`、`Map(WRITE_DISCARD)`）の順序と、`Release` したリソースの寿命（GPU が使い終わるまで実体を残す）を保証する。したがって D3D11 バックエンドは `IGpuSync` も FrameResourcePool も持たない。S8b で、描画に使っているアトラスを同じフレームの後や次のフレームで更新しても画素が正しいことを確かめる。明示的な同期が要るのは、完了をアプリが管理する Metal と wgpu で、`IGpuSync` と FrameResourcePool は最初に要る P04（wgpu）で作る。以前の「D3D11.0 は `D3D11_QUERY_EVENT` を必須経路とする」は取り消す。
+
+**S8b（C# 版で検証済み、Issue #51）:** 確かめた。フレーム 1 で読んだアトラスの領域を、フレーム 2 の追い出しで別のグリフに書き換え、フレーム 1 の後に記録した back buffer の写しを後から読むと、フレーム 1 の画素は書き換える前のカバレッジのままだった（WARP）。こちらでフェンスは使っていない。
+
+Metal / wgpu のバックエンド（§5.2）は`IGpuSync`を実装する責務を負う。バッファプール（`BufferPool`）・テクスチャキャッシュ・グリフアトラスのエビクションは、いずれもこの状態機械を経由してのみリソースを実際に破棄する。
+
+### 5.0.3 グリフアトラス更新とDisplayList構築の同期
+
+DisplayList構築中に未キャッシュのグリフ（アトラスに存在しない文字）に遭遇した場合の同期タイミングを定義する。DisplayList構築とGPUへの描画コマンド発行が分離されている以上、「構築フェーズで発生したテクスチャのdirty領域をいつGPUへ転送するか」の順序を明示する必要がある。
+
+```mermaid
+flowchart TD
+    Layout["レイアウト確定(§2.4.1)"] --> BuildDL["DisplayList線形構築(§5.0.1)"]
+    BuildDL -->|未キャッシュのグリフに遭遇| CacheAtlas["ラスタライズ（§5.0.3 のグリフの描き方）→アトラスCPUメモリ更新<br/>+ DirtyRegions(§5.0.2)へ蓄積"]
+    BuildDL --> DLComplete["DisplayList完成"]
+    DLComplete --> UploadAtlas["GPUテクスチャ同期<br/>(DirtyRegionsの一括転送、その後クリア)"]
+    UploadAtlas --> UploadVB["頂点バッファ一括転送(§5.0.1のリニア書き込み)"]
+    UploadVB --> RenderPass["GPUレンダリング実行(画面全体Present、§5.0.1)"]
+```
+
+グリフアトラスのテクスチャアップロードは、DisplayList構築とグリフをそろえる段（下の「初めて出るグリフ」）が完了した後・頂点バッファ転送の前という一箇所に固定する。これにより、同一フレーム内でアトラスへの書き込みと読み出し（頂点バッファのUV座標参照）が競合しない。§2.10のフレーム実行サイクルにこの工程を含める。
+
+**初めて出るグリフ（T5 の Grill でオーナーが決定、Issue #218）:** 1 フレームで初めて出るグリフを、ワーカーのスレッドで並べて描き、UI スレッドはそろうのを待ってからそのフレームを描く。見え方は今と同じで、描けていないグリフを空けて後のフレームで埋めることはしない。比べた実装はどれもフレームの中で待ち（GPUI は UI スレッドで 1 つずつ、`crates/gpui/src/window.rs` 4735〜4808 行目。Flutter は raster スレッドで描く前にフレーム全体を集めて 1 つずつ、`impeller/typographer/lazy_glyph_atlas.cc` 50〜77 行目。Avalonia はレンダースレッドで Skia の中。Chromium は raster のワーカーでタイルごと）、後から埋めるものは無い。描画スレッドを分けないことは §2.11 の「GPU が重いときの Present」で決めてあるので、Flutter・Avalonia のように別のスレッドで描く形は採らない。
+
+- **測った値（T5 の試作、NativeAOT、毎回新しいプロセス、游ゴシック、論理 16 コア）:** 常駐のワーカーに 1 フレーム分を渡し、UI スレッドも 1 本として一緒に描いて待つと、新しいグリフ 431 個（S8b の画面を 1 画面ずつ送るときの最大）は 1 本 42 ms、2 本 24 ms、4 本 16 ms、8 本 12 ms。1 個だけではワーカーを起こすぶん遅くなり（+0〜40 µs）、5 個で速くなった。Skia は Windows 10 以降（`IDWriteFontFace4` がある）では、ロックなしで複数のスレッドから `CreateGlyphRunAnalysis` を呼ぶ（`src/ports/SkScalerContext_win_dw.cpp` 56〜64 行目）。Microsoft の文書に DirectWrite のスレッドの記述は無い
+- **実装で測った値（T5、NativeAOT、毎回新しいプロセス、游ゴシックと Segoe UI Emoji をバイト列から開く、論理 16 コア）:** 新しいグリフ 431 個は 1 本 39 ms、2 本 21 ms、4 本 12 ms（7〜9 プロセスの中央値）。新しい絵文字 64 個は 1 本 25 ms、2 本 11 ms、4 本 6 ms。グリフがすべてアトラスにある定常状態では、`DrawText` の 1 グリフ（40 行の画面）は main と同じ 46〜47 ns で、フレームの段の時間も main と範囲が重なった。キャッシュを追い出してから 1 行（22 グリフ）を書くと、main の 4.0〜4.3 µs に対して 4.6〜4.9 µs で、原因は行 Q3 で調べる（Issue #227、`docs/benchmarks/t5-glyph-workers.md`）
+- **流れ:** `DisplayList.DrawText` は、アトラスにあるグリフだけをその場で書く（今と同じ）。アトラスに無いグリフは、その `GlyphInstance` の場所を空けて、キー・文字の色・ペンの位置・run を、表示リストが持つ待ちの表に書く。送り幅はシェーピングの結果なので、`DrawText` が返す幅は今と同じ。表示リストを作り終えたら、フレームの流れ（§2.10）が `DisplayList.ResolveGlyphs(GlyphAtlas)` を呼ぶ。待ちの表の同じキーを 1 つにまとめ、(1) ワーカーで並べて `Measure` し（色のグリフなら色のキーも）、(2) UI スレッドでアトラスの場所を取り（追い出し、ページの上限、断られたグリフの扱いは今と同じ）、(3) ワーカーで並べて、取った場所に `Rasterize` で直接書く（場所はグリフごとに別なので、書き込みは重ならない）。最後に、空けた `GlyphInstance` を埋める。レンダラは、そろっていない表示リストを受け取ると不変条件の違反にする（`Invariant.Fail`）
+- **`ResolveGlyphs` が書き換えるもの（PR #219 のレビュー）:** 測った後に要らないと分かったグリフ（インクの無いグリフ、アトラスが断ったグリフ）は、今の `DrawText` と同じく `GlyphInstance` を残さない。`ResolveGlyphs` は空けた `GlyphInstance` の並びを詰め、色のグリフが出た所では run を割る。そのため表示リストの run は、`GlyphInstance` の範囲と種類の表として持ち、`ResolveGlyphs` がその表を作り直す（形は実装で決める）。レンダラとダメージの合成が読む `GlyphInstance` と run の表は、`ResolveGlyphs` の後のものである。大きさ 0 の `GlyphInstance` を残す形は採らない（シェーダが空白ごとにインスタンスを処理し続ける）
+- **色のグリフ（Q7）:** 絵文字もまとめに入れる。どのプロセスもまだ描いていない絵文字は 1 つ 0.49〜0.66 ms（T6）で、単色のグリフの約 5 倍なので、新しい絵文字が一面に並ぶフレームほど並べる効果が大きい。色のグリフかどうかは描いた後で分かるので、`ResolveGlyphs` は、色のグリフが出た所でその run を分ける（色のグリフは整数の画素に置く。上の「色のグリフ」）。これが起きるのは色のフォントで書いた run だけである
+- **スレッドの数とワーカー（Q3・Q4）:** UI スレッドを含めて、論理コア数 ÷ 2 を 1〜4 本に収めた数（Chromium の raster のワーカーと同じ決め方、`content/browser/gpu/compositor_util.cc` 402〜434 行目）。4 本で 2.7 倍、8 本で 3.5 倍と伸びが小さくなるので、4 本までにした。ワーカーは .NET のスレッドプールではなく専用の常駐スレッドで、初めて要るときに作り、仕事の無い間は待つ。UI スレッドは渡した後、自分も 1 本として描く。スレッドプールは、アプリの仕事で埋まるとフレームが待たされる
+- **スレッドごとのラスタライザ（Q5）:** `GlyphAtlas` にラスタライザを作る関数（`Func<IGlyphRasterizer>`）を渡すと、アトラスはスレッドごとに 1 つ作る。`IGlyphRasterizer` は 1 本のスレッドで使う（作業領域を持つ）が、別々の実装のインスタンスは別々のスレッドで同時に使えることを契約にする。今の `GlyphAtlas(IGlyphRasterizer)` は、1 本だけで描く形として残す
+- **ワーカーとラスタライザの寿命（PR #219 のレビュー）:** 作る関数を渡したアトラスは `IDisposable` で、作ったラスタライザとワーカーを持つ。ワーカーのスレッドは `IsBackground` で、アプリの終了を止めない。`Dispose` はワーカーを止めて終わるのを待ち、作ったラスタライザのうち `IDisposable` のものをすべて `Dispose` する（DirectWrite のラスタライザは、共有のファクトリに登録したメモリのフォントのローダーを、`Dispose` で解除する）。`Dispose` しなければ、プロセスの終わりまで残る。スレッドを作れなかったとき（`Thread.Start` の失敗）は、ワーカーなしで UI スレッドだけで描く。1 つのラスタライザを渡したアトラスは、今と同じくラスタライザを持たない（呼び出し側が `Dispose` する）
+- **並べる閾値（Q6）:** 1 フレームの新しいキーが 2 個以上のときワーカーに渡し、1 個なら UI スレッドだけで描く（`GlyphAtlas.ParallelThreshold`）。T5 の実装で 2〜4 個を測ると、どれもワーカーに渡したほうが速かった。游ゴシック 16 px、4 本、21 プロセスの中央値で、2 個は 130 µs（UI スレッドだけなら 146 µs）、3 個は 188 µs（222 µs）、4 個は 247 µs（308 µs）。2 本なら 2 個は 88 µs だった。1 個は分けられないので渡さない（`docs/benchmarks/t5-glyph-workers.md`）
+- **断られたグリフ（M1a の Grill）:** アトラスの上限で断られたグリフは、箱の大きさをそのフレームの間だけ覚え、同じフレームの次の要求はラスタライズせずに断る
+- **アロケーション:** 待ちの表とまとめる表は、表示リストとアトラスが持つ配列を使い回す。すべてのグリフがアトラスにある定常状態のフレームでは、`ResolveGlyphs` は何もせず、アロケーションは 0 のまま
+- **DirectWrite のプロセスをまたぐ共有:** 頼らない。T5 の試作では、多くの大きさを描いた後、ほかのプロセスが描いた大きさでも 1 グリフ約 50 µs（T4 では 1.5〜3 µs）で、数時間前の大きさは初めての費用に戻っていた。0〜300 秒の待ちでは変わらなかったので、時間ではなく、どれだけ描いたかで効き方が変わる
+- **ほかの OS:** macOS の Core Text（行 P06）と Linux の FreeType（行 P04）のラスタライザも、同じ契約（スレッドごとに 1 つ）で作る
+- **正しさの確かめ（PR #219 のレビュー）:** DirectWrite のスレッドは文書に無く、根拠は Skia の呼び方だけなので、速さとは別に正しさを確かめる。同じ入力（S8b の画面の 40 行を 3 つの倍率で、と絵文字の行）を、ワーカー 0 本と 4 本でアトラスに入れ、ページの画素と `GlyphInstance` が 1 バイトも違わないこと。それを数百回繰り返し（毎回新しいアトラスとラスタライザで、各スレッドが最初のグリフで font face を作り、メモリのフォントのローダーを登録するところも含めて）、一度も食い違わず、例外も出ないこと。Skia の根拠は `CreateGlyphRunAnalysis` などの呼び出しだけで、XylemUI のようにスレッドごとに別のローダーを共有のファクトリに登録・解除する形は試していないため、そこも確かめに入れる
+- **比べ方と測るもの:** T5 の受け入れは Issue に書く。S8b の 1 画面ずつ送る場面の最悪のフレーム、閾値の前後（1〜8 個。2〜4 個の境目を測って閾値を決める）、絵文字が一面に並ぶフレーム、定常状態のアロケーション、コア数による違い（1〜4 本）を測る
+
+**S8a（C# 版で検証済み、Issue #44）:** CPU 側の `GlyphAtlas` は 8 ビットのカバレッジを 1 つのピン留めした配列（`GC.AllocateArray(pinned: true)`、既定 1024 × 1024）に持ち、FreeType の出力を直接写す。グリフは棚詰め（行に左から並べ、行の高さは最も高いグリフ。周りに 1 画素の余白）。キーは（フォント、グリフ、画素の大きさ）。T4 で横のサブピクセルの段階が加わり、大きさは `float` になった（`GlyphKey`、下の「グリフの描き方」）。2 回目の要求はラスタライズせずに同じ領域を返し、新しく詰めたインクのある領域だけが `DirtyRegions` に積まれる。満杯のアトラスは新しいグリフを断る（`false`）。インクのないグリフ（空白）は場所を取らないので、満杯でも常に通る。アトラスより幅の広いグリフは、行を進める前に断る（行を無駄にしない）。追い出しは S8b（GPU のテクスチャと一緒に）
+
+**追い出し（S8b の Grill でオーナーが決定）: ページ + プロット単位の LRU（Skia の `GrDrawOpAtlas` と同じ）。** アトラスは決まった大きさのページ（テクスチャ）の集まりで、各ページを決まった大きさのプロットに分け、プロットの中にグリフを詰める。プロットは最後に使ったフレームを持つ。空きが無いとき、そのフレームで使っていない最も古いプロットを空けて使う。全プロットがそのフレームで使用中ならページを足す（上限を超えた分は一時的に許し、使われなくなったページを後で捨てる）。比べた方式と却下の理由: 満杯で全消去、または Impeller の「拡大して最大なら作り直す」は、作り直すフレームでそのフレームのグリフをまとめてラスタライズし直す（日本語の画面で数百グリフ × 約 20 µs）ので §11.3 のフレーム予算を超える。GPUI の「ページを足し続け、自動では追い出さない」はメモリが増え続け §5.3 の目標を守れない。WebRender の項目ごとの LRU は、任意の大きさの空きを再利用するアロケータの断片化の管理が要り、プロット単位で足りる。ページとプロットの大きさ・ページの上限は、S8b で日本語の画面を使って測って決める
+
+**アンチエイリアス（S8b の Grill でオーナーが決定）: グレースケール。** 1 画素 1 値のカバレッジで透過を合成する。透過の背景・変換・アニメーションでも崩れず、3 つの GPU バックエンドで同じになる。Windows では、条件がそろうときだけ ClearType で描く（下の「ClearType」、行 T2）
+
+**ClearType（T2 の Grill でオーナーが決定、Issue #178）:** 比べた版は T4 と同じ（Zed v1.24.3 の GPUI、Avalonia 12.1.4、Flutter 3.47.7）。
+
+- **使うか:** Windows では使う。GPUI（不透明なウィンドウで、`crates/gpui/src/window.rs` 4813〜4830 行目）と Avalonia（既定の `SubpixelAntialias`、`src/Skia/Avalonia.Skia/GlyphRunImpl.cs` 108〜113 行目と 134〜142 行目）が使い、Windows の他のアプリの見た目に合う。Flutter は使わない（Impeller はいつも `kAntiAlias`、`impeller/typographer/backends/skia/typographer_context_skia.cc` 265 行目）。macOS は使わない（GPUI も使わない、`crates/gpui_macos/src/window.rs` 1905 行目）。Linux は行 P04 で、wgpu がデュアルソースのブレンドを持つときだけ使う（GPUI と同じ）
+- **使う条件:** Windows のフォントのスムージングが有効で（`SPI_GETFONTSMOOTHING`。無効なら下の「なめらかにしない設定」の白黒、行 T8）、次の 3 つがそろうときだけ ClearType、どれかが欠ければグレースケール。(1) と (2) は GPUI と同じで、(3) は XylemUI が足した。(1) Windows のフォントのスムージングの設定が ClearType（`SystemParametersInfoW(SPI_GETFONTSMOOTHINGTYPE)` が `FE_FONTSMOOTHINGCLEARTYPE`。GPUI の `crates/gpui_windows/src/direct_write.rs` 1882〜1897 行目も同じ値を読む。いつ読むかは下の「読む単位と時機」）。(2) ウィンドウが不透明。§13.2 の Mica のように背景を DWM が描くウィンドウでは、文字はグレースケールになる。(3) 画素の並びが RGB か BGR（`IDWriteRenderingParams::GetPixelGeometry` が `FLAT` でない）。GPUI は `GetPixelGeometry` を BGR の入れ替えにだけ使い（`directx_renderer.rs` 863 行目）、`FLAT` の画面にも横の RGB の並びの色を出す。Avalonia は Windows の設定を読まず、いつも横の RGB で描く（`SKPixelGeometry.RgbHorizontal`）が、利用者が切った設定に従う GPUI の形にする。ウィンドウの層（`Win32Window.TextRendering`、型は `XylemUI.Text` の `TextRenderingParameters`）が、この条件からウィンドウの `GlyphCoverage` を決め、`DisplayList.DrawText` に渡す。レンダラは同じ値（`D3D11Renderer.TextRendering`）から、ガンマ・2 つのコントラスト・BGR かどうかを受け取る。値が変わると、ウィンドウは `TextRenderingChanged` を出す
+- **読む単位と時機（T2 の Grill の Q9 でオーナーが決定）:** 画素の並び・ガンマ・コントラストは、ウィンドウのいるモニタの値を `IDWriteFactory::CreateMonitorRenderingParams(HMONITOR)` で読む。モニタごとに画素の並びが違うことがあるためである。GPUI は起動のときに 1 回、モニタを指定しない `CreateRenderingParams` で読み（`directx_renderer.rs` 853〜865 行目。ClearType の設定は `direct_write.rs` 184 行目）、そのあと設定を変えても、別のモニタに移っても読み直さない（`WM_SETTINGCHANGE` で読み直すのはホイールの設定だけ、`system_settings.rs` 38〜43 行目）。XylemUI は、ウィンドウを作ったとき、ウィンドウが別のモニタに移ったとき（`WM_DPICHANGED`。DPI が同じモニタの間では `WM_DPICHANGED` が来ないので、`WM_WINDOWPOSCHANGED` で `MonitorFromWindow` が変わったときも）、`WM_SETTINGCHANGE`（フォントのスムージングの設定が変わったとき。スムージングが有効かどうか（行 T8）も同じときに読む）に読み直す。ガンマとコントラスト（下の「ガンマとコントラスト」）も同じ単位と時機で読む。T2 では、ウィンドウを作ったときと `WM_SETTINGCHANGE` を入れる。モニタを移ったときの読み直しは、行 W1 で入れた（§6.1.1「Windows の表示の倍率」）。`GlyphCoverage` が変わると、そのあとのグリフは新しいキー（もう一方の種類のページ）で描かれる。古い種類のグリフはそのページに残り、その種類に場所が要るときにアトラスの LRU で追い出される（消すための処理は足さない）。ページは種類ごとに上限までなので、使わなくなった種類のページは、多くてその上限までメモリに残る（T2 の実装で、種類ごとにページの列を持つ形から分かった。`GlyphAtlasTests.TryGet_KindsAreBoundedOnTheirOwn`）。上限は、既定で定常状態に、グレースケールが 4 MB（1 MB のページを 4 枚）、ClearType が 16 MB（1 MB のページを 16 枚）、1 フレームが求めるときだけその 2 倍まで。CPU のピン留めした配列と GPU のテクスチャ配列の両方に載る。種類が切り替わった後は、2 つの種類の分（定常状態で合わせて 20 MB）が残りうる（T6 のレビューで、それまで「どちらも 4 MB、合わせて 8 MB」と書いていた誤りを直した）
+- **グリフとアトラス:** ClearType のグリフは、DirectWrite の `DWRITE_TEXT_ANTIALIAS_MODE_CLEARTYPE` と `DWRITE_TEXTURE_CLEARTYPE_3x1`（1 画素 3 バイト）で描き、R8 のアトラスとは別の、`R8G8B8A8_UNORM` のページのテクスチャ配列に 1 画素 4 バイトで入れる（GPUI の `directx_atlas.rs` 189〜193 行目と同じ）。`GlyphKey` にカバレッジの種類（`GlyphCoverage`）が加わる。そのグリフのメモリは 4 倍になる。ClearType のページは一辺がグレースケールのページの半分（既定 512 px）で、1 枚のバイト数はグレースケールのページと同じ（既定 1 MB）。種類ごとの上限の枚数は 4 倍（既定 16 枚）なので、プロットの数（64）とメモリの上限（16 MB）は 1024 px のページのときと変わらず、ページは使った分だけ取る（T2 のレビューでオーナーが決定、Q10。1024 px の RGBA のページでは、1 行のテキストのためにアイドルのプライベートメモリが 9.5 MB 増え、§11.3 の目安の 64 MB を超えた。512 px にすると、増えなかった）。GPUI は 1024 px の RGBA のテクスチャから始める（`directx_atlas.rs` 164〜174 行目）が、CPU 側の写しを持たない。1 つの `GlyphAtlas` が種類ごとのページの列（`R8` と `R8G8B8A8`。T6 で色のグリフの BGRA の列が加わる）を持ち、`AtlasGlyph` と `GlyphInstance` のページの番号は、その種類の列の中の番号である（GPUI の `directx_atlas.rs` 21〜23 行目も、1 つのアトラスに種類ごとのテクスチャの列を持つ）。ページの id はプロセスの中で一意のまま。`GlyphRun` のコマンドがカバレッジの種類を持ち、レンダラはその種類のテクスチャ配列（`R8` か `R8G8B8A8`）を結びつけて描く
+- **ブレンドと描く順:** ClearType のグリフの並びは、デュアルソースのブレンド（`SRC1_COLOR` と `INV_SRC1_COLOR`、アルファは書かない。GPUI の `directx_renderer.rs` 1513〜1530 行目）で描く。DisplayList の順は保ち、ブレンドの状態が変わる所でだけ描画を分ける（グレースケールのグリフと矩形は 1 回の描画のまま）。デュアルソースのブレンドは Direct3D 10 の API にある（`D3D10_BLEND_SRC1_COLOR`）。XylemUI のシェーダは機能レベル 10 で、T2 で、WARP とハードウェア（NVIDIA GeForce RTX 3060 Ti）の両方で、機能レベル 10.0 だけを求めたデバイスでも、色ごとの合成が CPU で同じ式を計算した結果と各色 1/255 以内で合うことを確かめた（`ClearTypeRenderTests`）
+- **補正と位置:** 色ごとに補正する（GPUI の `apply_contrast_and_gamma_correction3`。コントラストは `IDWriteRenderingParams1::GetEnhancedContrast`、ガンマの比は T4 と同じ）。BGR の画面ではシェーダで並びを入れ替える。¼ 画素の 4 段階のサブピクセル位置は ClearType でも同じに使う（GPUI と同じ）
+- **透過・変換・レイヤー:** 不透明度・変換・画面外のレイヤーの中のグリフはグレースケールで描く。LCD のカバレッジは下の画素の色が分からないと正しく混ぜられないためである（Avalonia もレイヤーでない画面外の描き先で切る、`DrawingContextImpl.cs` 1509 行目）。DisplayList はまだこの 3 つを持たないので、契約だけを今決め、実装は、この 3 つを入れる行 R4 で行う（§5.0「描く語彙とオフスクリーンの層」、D10 の Grill）。層と不透明度は R4c、変換は R4d で入れる（§5.0「層・クリップ・変換・`DrawingContext` の API」）
+- **比べ方と測るもの:** T2 の受け入れは Issue に書く。T4 の場面（`benchmarks/compare/text.ps1`）で GPUI と Avalonia（どちらも LCD）と並べ、WARP の読み戻しで色ごとの合成を CPU の合成と比べ、アトラスのメモリ・描画の回数・初めてのラスタライズを測る。T2 で測ると、125 % の T4 の場面の 16 行は、白地でも黒地でも GPUI と同じ画素になった（行の縦の位置だけが違う）。アトラスは、游ゴシックの 150 % の画面で 3.0 MB（1024 px を 3 枚）から 12.0 MB（512 px を 12 枚）になり、追い出しは 0 のまま。アイドルのプライベートメモリは、ClearType で 59.0〜59.4 MB、グレースケールで 57.9〜59.2 MB（§11.3 の目安の 64 MB 以下）。1 フレームの描画は 1 回から 2 回になり、`Draw` の CPU の時間に差は見えず、GPU の時間は 384 グリフの場面で 0.009〜0.011 ms 増えた。初めて出るグリフは、同じ大きさのグレースケールの 1.05〜1.21 倍だった（`docs/benchmarks/t2-cleartype.md`）
+
+**色のグリフ（T6 の Grill でオーナーが決定、Issue #187）:** 比べた版は T4 と同じ（Zed v1.24.3 の GPUI、Avalonia 12.1.4 の SkiaSharp 3.119.4 が使う Skia m119、Flutter 3.47.7）。形式と描き方の理由は §4.6。
+
+- **描き方（PR #192 で Q11、オーナー決定）:** Windows のラスタライザは、`IDWriteFactory4::TranslateColorGlyphRun` で色のグリフを COLRv0 の層（と色の無い部分の輪郭）に分け、層ごとに `CreateGlyphRunAnalysis` でグレースケールのカバレッジを作り（GPUI が層に使う形: `NATURAL_SYMMETRIC`、grid fit は既定、`direct_write.rs` 956〜967 行目）、層の色で premultiplied の BGRA に CPU の上で順に重ねる（"over"）。GPUI は層を GPU で重ねて CPU に読み戻す（885〜1080 行目）。Direct2D・WIC・COM は使わない。T6 で測ると、初めて出る絵文字 1 つは、どのプロセスもまだその大きさで描いていないとき中央値 0.49〜0.66 ms、ほかのプロセスが描いた後は 13〜41 µs、同じプロセスで 2 回目は 10〜30 µs で、最初の絵文字でプライベートメモリは 0.2〜0.4 MB 増えた（`docs/benchmarks/t6-color-glyphs.md`）。COLRv1 か SVG だけを持つグリフは色のグリフとして見分けられず、輪郭を文字の色で描く（§4.6 の縮退動作、行 T11）。PNG のビットマップは下の「PNG のビットマップ」
+- **COM の初期化:** PR #188 のレビューの後に Q8 で、WIC のために UI スレッドで `OleInitialize`（STA）を呼ぶと決めた。Q11 で Direct2D と WIC を使わなくなったので、T6 では COM を初期化しない。UI スレッドの STA（GPUI・Avalonia・Flutter はどれも UI スレッドで COM を STA で初期化する。GPUI は `crates/gpui_windows/src/platform.rs` 182 行目、Avalonia は `src/Windows/Avalonia.Win32/OleContext.cs` 29 行目、Flutter のランナーは `windows/runner/main.cpp` 18 行目）は、それを使う最初の行で入れる。最初の行は I1c の DirectManipulation で、`XylemApp.Run` が `OleInitialize` を呼ぶ形で入れた（§7「タッチとペン」の I1c、Issue #400）。行 PL1 で、呼ぶのは Windows のホスト（`Win32PlatformApp`、§6.0）になった。後のクリップボード・ドラッグアンドドロップ・UIA（行 P02b・DD1・P02g）も、それを使う。T6 の実装で分かったこと: .NET はスレッドを COM の MTA で始めるので、UI スレッドで `OleInitialize` を呼ぶと `RPC_E_CHANGED_MODE` が返る（NativeAOT でも同じ）。そのため、その行では、ウィンドウを作るアプリの `Main` に `[STAThread]` を付ける（WPF・WinForms・Avalonia と同じ）
+- **見分け方:** 色のグリフかどうかは、ラスタライザが決める。`Measure` は、色のフォント（`IDWriteFontFace2::IsColorFont`）のグリフのうち、COLRv0 の層を求めた `TranslateColorGlyphRun` が `DWRITE_E_NOCOLOR` を返さないものを色のグリフとして返す（GPUI と同じ判定、`direct_write.rs` 1562 行目と 1925〜1952 行目）。色のフォントでなければ調べないので、単色のフォントのグリフの費用は増えない（T6 で、初めても 2 回目も main と同じ範囲だった）。run の形式はフラグの重なりで返る（COLRv0 の層は `TRUETYPE | COLR`。Windows 11 26300 の Segoe UI Emoji で確かめた）ので、フラグとして読む（GPUI も `TRUETYPE` を外してから比べる、954 行目）。アトラスは、単色のキーで聞かれたグリフが色のグリフだと分かると、そのキーを色のグリフへの参照として覚え、色のキーで描いて入れる。`AtlasGlyph` は、入れた種類（`Coverage`）を持つ。`DisplayList.DrawText` は、種類が変わる所でグリフの並びを分ける
+- **文字の色:** 層の色が文字の色のとき（COLRv0 のパレットの番号 `0xFFFF`、または色の無い輪郭）は、文字の色で描く（Skia も同じ、`SkScalerContext_win_dw.cpp` 2222 行目）。そのため、そうした層を持つ色のグリフだけ、キーに文字の色を入れる（`GlyphKey.TextColor`。`Color` は `XylemUI.Core` にあり、`XylemUI.Text` から参照できないので、詰めた RGB の `uint` で持つ）。キーに入れる色は不透明（アルファ 255）で、文字の色のアルファ（不透明度）は画素のシェーダだけが掛ける。アルファをキーに入れると、文字の色の層に 2 回掛かり、不透明度だけが違う文字が別のグリフになるためである。Windows 11 26300 の Segoe UI Emoji の色のグリフ 3,487 個には、文字の色の層を持つものは無かった。`GlyphAtlas.TryGet` は文字の色も受け取る
+- **PNG のビットマップ（T9 の Grill でオーナーが決定、Issue #207）:** COLRv0 の層を持たず、PNG の絵を持つグリフ（sbix・CBDT）を、色のグリフとして描く。PNG の絵は、IM1 から画像と同じ Wuffs で読む（§5.0.4。T9 の自前のデコーダは、ゴールデン画像の読み手として `XylemUI.Testing` に移した、§12.3）。Flutter と Avalonia は Skia の DirectWrite の経路で描き（`src/ports/SkScalerContext_win_dw.cpp` 1727〜1775 行目と 2346〜2381 行目）、GPUI は描かない（輪郭を黒で描き、輪郭が無ければ何も描かない、`direct_write.rs` 752〜814 行目）。T9 の試作で Noto Color Emoji の CBDT 版を読むと、DirectWrite は色のフォントとして扱い、グリフの形式は PNG だけ（輪郭が無い）、PNG の段は 109 ppem の 1 つだけだった
+  - **見分け方:** 色のフォントのグリフで、COLRv0 の層が無く（`TranslateColorGlyphRun` が `DWRITE_E_NOCOLOR`）、`IDWriteFontFace4::GetGlyphImageFormats` が `DWRITE_GLYPH_IMAGE_FORMATS_PNG` を含むものを、PNG の色のグリフとする。COLRv0 の層があれば層で描く（Skia も COLRv0 を PNG より先に試す、1796・1810 行目）。JPEG・TIFF・premultiplied の BGRA の形式は描かない（Skia も描かない）
+  - **読み方:** `IDWriteFontFace4::GetGlyphImageData` で、描く大きさ（`PixelSize` を切り上げた整数の ppem）の PNG を取り出す。段は DirectWrite が選ぶ。段が複数あるとき（sbix には 20・32・40・64・96・160 ppem などが入る）にどの段を返すかは、文書（`IDWriteFontFace4::GetGlyphImageData`）に書かれていない。T9 の実装で、20 と 64 ppem の段を持つ試験用のフォント（`XylemUITestBitmap.ttf`）で測ると、求めた ppem 以上でいちばん小さい段を返し、どの段より大きければいちばん大きい段を返した（1〜20 ppem で 20、21〜300 ppem で 64。Windows 11 26300）。PNG があるかは、`GetGlyphImageFormats` にすべての大きさ（1〜65,535 ppem）を範囲として渡して聞く。この呼び出しは範囲の中の段の形式だけを返し、10〜10 ppem では PNG が無かった。縮める比は返った段の `pixelsPerEm` から計算するので、どの段が返っても大きさは合う（PR #208 のレビュー）。PNG は、`XylemUI.Text` の自前のデコーダー（`ZLibStream` で展開する）で premultiplied の BGRA にする。WIC は使わない（T9 の試作で、WIC は最初の 1 回が 3.7〜4.0 ms で COM が要り、2 回目からも 53 µs。自前は 1 回目 134〜152 µs、2 回目から 23 µs で、2,000 グリフの画素は WIC と 1 バイトも違わなかった。プライベートメモリは自前 +0.3 MB、WIC +0.1〜0.2 MB、実行ファイルは自前 +120 KB）。Flutter と Avalonia も、OS のデコーダーではなく Skia に組み込んだ libpng で読む。デコーダーは PNG の仕様のすべての形（色の種類 0・2・3・4・6、ビット深度 1〜16、パレットと `tRNS`、Adam7 のインターレース）を読む。16 ビットの値は `(v + 128) / 257` で 8 ビットに丸める。色を補正するチャンク（`gAMA`・`sRGB`・`iCCP`・`cHRM`）は読み飛ばし、色は sRGB として扱う（Skia の libpng も既定では色を変換しない）。PNG はフォントの中にあり、アプリが同梱するフォントや利用者のフォントから来るので、信頼できない入力として上限を決める（`.cursor/rules/dependencies.mdc` が HarfBuzz について言うのと同じ理由。PR #208 のレビュー）。(1) 大きさ: IHDR の幅と高さは、それぞれ 1 以上で、返った段の `pixelsPerEm` の 4 倍と 4,096 の小さい方以下。展開した後のバイト数（Adam7 の 7 つの段を含む）は 64 ビットで計算する。(2) 展開の量: `ZLibStream` の出力は、IHDR から計算した期待のバイト数だけを読み、それ以上は読まない（期待より短ければ壊れている）。期待のバイト数が、圧縮されたデータの 1,032 倍（deflate が広げられる上限）と 1,024 バイトの和を超えるときは、確保も展開もせずに壊れている。4 MB を超えて広げた作業領域は、その画像の後で小さく戻す（PR #212 のレビューで、68 バイトの PNG が展開の前に 128 MB を確保させ、それがラスタライザの間ずっと残ることが見つかった）。(3) チャンク: どのチャンクの長さも、PNG のデータの残りを超えない。IDAT は続けて並び、合計は PNG のデータの長さを超えない。IHDR が先頭に 1 つだけある。必須のチャンクの CRC が合わないとき（補助のチャンクなら、そのチャンクだけを読み飛ばす。libpng と同じ扱い。PngSuite の `xhdn0g08` と `xcsn0g01` はデータの形が正しく、CRC を見なければ読めてしまう）、色の種類とビット深度の組が仕様に無いとき、圧縮と前処理の方法が 0 でないとき、パレットの画像にパレットが無いとき、行の前処理の種類が 0〜4 でないときも、壊れた PNG とする。このどれかを満たさない PNG と、展開に失敗した PNG を「壊れた PNG」とし、そのグリフの絵が無いものとして輪郭で描く（輪郭が無ければ何も描かない）。例外は投げない。PNG の適合テスト画像（PngSuite）で、すべての形を確かめる。テストに入れる画像は、取得元（http://www.schaik.com/pngsuite/ の `PngSuite-2017jul19.tgz`）・版・ライセンス（同梱の `PngSuite.LICENSE`: 「Permission to use, copy, modify and distribute these images for any purpose and without fee is hereby granted.」、(c) Willem van Schaik, 1996, 2011）を `tests/XylemUI.Text.Tests/` の README に書く（同梱フォントの `OFL.txt` と README と同じ形）。上限のそれぞれを超える最小の PNG（数百バイト）もテストに入れる。デコーダーを `XylemUI.Text` に置くのは、Linux の FreeType の CBDT（v1.x）でも使うためである
+  - **縮め方:** 絵を、描く大きさと段の大きさの比（`PixelSize` / `pixelsPerEm`）で、premultiplied のまま面積の平均で縮める（縮めた 1 画素に重なる元の画素を、重なった面積の割合で混ぜる）。Skia は `drawImage` の既定のサンプリング（最近傍）で縮める（2346〜2381 行目）が、T9 の試作で 109 ppem から 16〜24 px に縮めると、最近傍はふちがギザギザになり細部が欠けた。段より大きく描くとき（比が 1 を超えるとき）は、双線形で拡げる（面積の平均で拡げると最近傍と同じになるため。PR #208 で Q4、オーナー決定）
+  - **位置と白黒:** 絵の原点（`horizontalLeftOrigin`、段の画素で絵の左上から）に同じ比を掛けて箱の位置にし、ほかの色のグリフと同じく整数の画素に置き、色のページに入れる。Skia は PNG の絵もサブピクセルの位置にずらす（`isSubpixel()` のとき `translate`）が、XylemUI は T6 で決めたとおり整数の画素に置く。文字の色の層は無いので、キーに文字の色は入らない。白黒の設定（下の「なめらかにしない設定」）でも絵は同じに描く（PNG は絵なので、COLRv0 の層のように白黒にはしない。Skia も PNG の絵は設定によらず同じ最近傍で描く。PR #208 で Q5、オーナー決定）
+  - **測るもの:** T9 の受け入れは Issue に書く。初めて描く PNG のグリフの費用（新しいプロセスで）、プライベートメモリ、実行ファイルの大きさを測り、テストには fontTools で作った小さな sbix のフォント（`tests/XylemUI.Text.Tests/Fonts/XylemUITestBitmap.ttf`）を使う。T9 の実装で測ると（`docs/benchmarks/t9-png-glyphs.md`）、PngSuite の正しい 162 枚は WIC と同じ画素（16 ビットは設計の丸めで比べた）、壊れた 14 枚はどれも壊れた PNG になった。Noto Color Emoji の PNG のグリフは、読むのに 27〜31 µs、16〜48 px に縮めるのに 39〜68 µs（150 px に拡げるのは 280 µs）。10 MB のこのフォントを初めて開くのに、DirectWrite の `CreateFontFace` が 4.2〜5.4 ms かかった。`XylemUI.E2E.exe` は 36,864 バイト大きくなった（`XylemUI.E2E` はもともと `ZLibStream` を使っていた。使っていないアプリでは +120 KB ほど）
+- **位置:** 色のグリフは ¼ 画素の段階を作らず、ペンを最も近い整数の画素に丸めて置く（GPUI と同じ。`crates/gpui/src/window.rs` 4850〜4856 行目で、`round_half_toward_zero` で丸め、段階は 0）。Skia は色のグリフも段階だけずらすが、1 画素 4 バイトで大きいグリフに 4 段階を作るとアトラスが最大 4 倍になるので、GPUI の形にした（T2 でメモリの目安を超えかけた）
+- **アトラスと描画:** `GlyphCoverage` に 3 つ目の種類 `Color` を足す。ページは ClearType と同じ形（一辺がグレースケールの半分の 512 px、1 枚 1 MB、上限 16 枚）。画素のシェーダは、テクセル（premultiplied）に文字の色のアルファ（不透明度）を掛ける。ブレンドはグレースケールと同じ `ONE, INV_SRC_ALPHA` なので、色のグリフはグレースケールのグリフと矩形と同じ描画に入る。色のグリフは ClearType で描かない（GPUI も Skia も、色のグリフは ARGB で持つ）。色のページのメモリの上限は、ClearType と同じく定常状態で 16 MB で、3 つの種類を合わせると、定常状態で多くて 36 MB（CPU と GPU のそれぞれに）
+- **比べ方と測るもの:** T6 の受け入れは Issue に書く。T4 の場面に絵文字の行を足し、Flutter・Avalonia・GPUI にも同じ行を足して並べる。初めて出る絵文字のラスタライズの時間、単色のグリフの初めての費用の増え方、アトラスのメモリ、アイドルのメモリ（§11.3）を測る（`docs/benchmarks/t6-color-glyphs.md`）
+
+**なめらかにしない設定（T8 の Grill でオーナーが決定、Issue #199）:** Windows の「スクリーン フォントの縁を滑らかにする」を切ると（`SystemParametersInfoW(SPI_GETFONTSMOOTHING)` が `FALSE`）、文字を白黒で描く。比べた 3 つ（GPUI・Flutter・Avalonia）はこの値を読まずになめらかに描くが、Windows の主なアプリは従う（Chromium は `ui/gfx/font_render_params_win.cc` 78〜93 行目、Firefox は `gfx/thebes/gfxDWriteFonts.cpp` 36〜57 行目、WPF は `WpfGfx/core/common/display.cpp` 1771〜1799 行目）。T2 で利用者が切った設定に従う形にした（上の「ClearType」）のと同じ理由である。
+
+- **読む値と時機:** スムージングが無効なら、ClearType の種類（`SPI_GETFONTSMOOTHINGTYPE`）によらず白黒にする（Chromium も種類はスムージングが有効なときだけ見る）。値を読めなければ有効とみなす（種類を読めないときに ClearType とみなす GPUI の形と同じ向き）。従う 3 つはこれと逆で、読めなければ白黒になる（Chromium は `SystemParametersInfo(...) && enabled`、WPF は初期値が `BiLevel`、Firefox は `DEFAULT_QUALITY`）。この呼び出しが失敗することはほぼ無く、Windows の既定は有効なので、XylemUI は既定の見た目の側に倒す（PR #200 のレビュー）。読む時機は ClearType の設定と同じ（ウィンドウを作ったときと `WM_SETTINGCHANGE`）。`TextRenderingParameters` は白黒かどうか（`IsAliased`）を持ち、値が変わるとウィンドウは `TextRenderingChanged` を出す。白黒のときの `Coverage` は `Gray`
+- **描き方:** DirectWrite の `DWRITE_RENDERING_MODE1_ALIASED` と `DWRITE_TEXTURE_ALIASED_1x1` で描く（Firefox の WebRender、Skia の白黒の経路と同じ、`src/ports/SkScalerContext_win_dw.cpp` 331〜337 行目）。カバレッジは 0 と 255 だけになる。WPF は既定の文字配置（Ideal）ではグレースケールにするが、それは WPF の文字配置では白黒を描けないためで（`glyphrunslave.cpp` 730〜776 行目）、XylemUI の `IDWriteFactory3::CreateGlyphRunAnalysis` では描けた（T8 の試作、125 %。Skia の注記「`IDWriteFactory2::CreateGlyphRunAnalysis` は白黒が苦手」（1572 行目）の崩れは起きなかった）。描き直しの費用は 0.47〜0.49 µs で、グレースケールと同じだった。測定モードは `NATURAL` のままにする。Skia と Firefox は `ALIASED` を `DWRITE_MEASURING_MODE_GDI_CLASSIC` と組にする（Skia は 331〜337 行目、Firefox は `font.rs` 95〜101 行目）が、PR #200 のレビューの後の試作で、1 つのグリフを描く今の形では、`GDI_CLASSIC` にしても画素は 1 つも変わらなかった（Segoe UI と Yu Gothic UI、12・14・16・20 px、100・125・150 % を、場面の倍率を差し替えて描いた）。縦線の太さは、どの行でも 16 本が同じ幅だった
+- **位置:** 白黒のグリフは ¼ 画素の段階を作らず、色のグリフと同じく、ペンを最も近い整数の画素に丸めて置く（`GlyphPosition.Round`、キーの段階は 0）。白黒は ¼ 画素を表せないので、試作で段階を作っても、縦線の位置の誤差は 0.45〜0.50 画素で同じだった。Chromium も、アンチエイリアスしないときはサブピクセルの位置を切る（`third_party/blink/renderer/platform/fonts/win/font_platform_data_win.cc` 61〜69 行目。間隔がそろわなくなるため）
+- **送り幅:** 変えない。HarfBuzz の送り幅のまま描き方だけを変えるので、設定を切り替えても文字の幅とレイアウトは変わらない（ClearType とグレースケールを切り替えるときと同じ）。Chromium と Firefox は、Skia の白黒の経路で `DWRITE_MEASURING_MODE_GDI_CLASSIC` の丸めた大きさになる。代わりに、文字の間隔がそろわない。送り幅が端数を持つまま、グリフごとにペンを最も近い画素に丸めるので、隣り合うグリフの間隔は 1 画素の幅でばらつく（試作で、16 個の `l` の間隔は、どの行・どの倍率でも最小と最大が 1 画素違った。100 % の Segoe UI 12 px で 2 と 3 画素、150 % の 20 px で 7 と 8 画素）。Chromium がサブピクセルの位置を切るのはこのばらつきを避けるためで、Chromium は丸めた送り幅の側にいる。XylemUI はばらつきを受け入れる。各グリフは正確なペンの位置から 0.5 画素以内にあり、行の長さはグレースケールと同じになる。丸めた送り幅では、ずれが行の中で足し合わさり、設定を切り替えると折り返しとレイアウトが変わる（PR #200 のレビュー）
+- **色のグリフ:** 層も `ALIASED` で描き、層のカバレッジは 0 と 255 だけになる（Skia も白黒のときは層をアンチエイリアスしない、2204 行目）。位置は今と同じ整数の画素
+- **キーとアトラス:** `GlyphKey` に白黒かどうか（`Aliased`）を足す。白黒の単色のグリフは、グレースケールと同じ R8 のページに入り、同じ LRU で追い出される（種類を増やさないので、設定を切り替えても残るページは増えず、メモリの上限は変わらない）。白黒の色のグリフは色のページに入り、色のキーも `Aliased` を持つ。描画はグレースケールと同じで、グレースケールの補正は 0 と 1 を変えないので、画素のシェーダもブレンドも変えない。`DisplayList.DrawText` は白黒かどうかを受け取る（ウィンドウが決める。種類と同じ）
+- **比べ方と測るもの:** T8 の受け入れは Issue に書く。エージェントはシステムの設定を変えないので、テストと T4 の場面（`--aliased`）は白黒を指定して描く。カバレッジが 0 と 255 だけで、グリフが整数の画素にあり、送り幅がグレースケールと同じことを確かめる。T4 の 16 個の `l` の行で、隣り合う縦線の間隔のばらつきが 1 画素以内で、縦線の太さが行の中でそろうことを、100・125・150 % で確かめる（場面に倍率を指定する引数を足し、システムの表示の倍率は変えない）。初めて描く白黒のグリフの費用（どのプロセスもまだその大きさで描いていないとき）とアトラスのグリフの数を測る。設定を切ったときにウィンドウが描き直すことは、オーナーが設定を切って確かめる。そのとき、Chromium（Edge）の白黒の画素も 1 回取り込んで、参考として並べる。T8 の実装で測ると（`docs/benchmarks/t8-aliased.md`）、3 つの倍率の白地と黒地のどれでも、文字の画素の値は 0 と 255 だけ、間隔のばらつきは 1 画素以内、縦線の太さは行の中でそろった。T4 の場面でラスタライズするグリフは 244 個で、グレースケールの 270〜276 個より 1 割ほど少なく、ページと描画の回数は同じだった。初めて描く白黒のグリフは 85〜104 µs（グレースケールは 103〜124 µs）で、DirectWrite のプロセスをまたぐ共有は描き方ごとなので、設定を切り替えた直後はどのグリフも初めての費用になる（行 T5 の材料）
+
+**グリフの描き方（T4 の Grill でオーナーが決定、Issue #157）:** 比べた版は Flutter 3.47.7（とその DEPS が固定する Skia）、Avalonia 12.1.4（SkiaSharp 3.119.4）、Zed v1.24.3 の GPUI。
+
+- **ラスタライザ:** Windows は DirectWrite（`IDWriteFactory3::CreateGlyphRunAnalysis` でグレースケールのカバレッジを作る）、macOS は Core Text（行 P06）、Linux は FreeType。3 つとも Windows と macOS では OS のラスタライザで描くためである。Flutter は Windows で `SkFontMgr_New_DirectWrite`、macOS で `SkFontMgr_New_CoreText` を使う（`engine/src/flutter/txt/src/txt/platform_windows.cc` 15 行目、`platform_mac.mm` 42 行目）。Avalonia の SkiaSharp は GDI のフォントマネージャを外してビルドし、Windows では DirectWrite で描く（SkiaSharp の `native/windows/build.cake` 64 行目）。GPUI は Windows で DirectWrite、macOS で Core Text、Linux で swash。OS のラスタライザは、フォントの `gasp` 表とフォントに書かれたヒントを使い、Windows の他のアプリと同じ見た目になる。シェーピングは HarfBuzz のまま（§4.1）。Windows の `IGlyphRasterizer`（下の「置き場所」）が、`Font` ごとに DirectWrite の font face を作る。OS のフォント（`Font.FromFile`、§4.5）はそのファイルから（`CreateFontFileReference`）、同梱フォントとテストのフォントはバイト列から写さずに作る（`IDWriteInMemoryFontFileLoader`、`IDWriteFactory5`）。DirectWrite は、ファイルのフォントについて、ある大きさで描いたグリフをほかのプロセスと共有し、メモリのフォントについては共有しない。T4 で測ると、どのプロセスもまだその大きさで描いていないグリフは 1 つ 78〜103 µs（ほぼすべてが `CreateGlyphRunAnalysis`、grid fit を切っても同じ）、どこかのプロセスが描いた後は 1.5〜3.0 µs、同じプロセスで 2 回目からは 1.0〜2.7 µs だった（main の FreeType は初めてでも 4.0〜6.7 µs）。GPUI も Skia（Flutter・Avalonia）も同じ `CreateGlyphRunAnalysis` で描くので、同じ費用を払う（オーナー決定、T4。この値は行 T5 の材料。`docs/benchmarks/t4-glyphs.md`）。Windows と macOS のビルドは FreeType をリンクしない（macOS は P06 で Core Text にするときに外す）
+- **位置:** 横に ¼ 画素の 4 段階のサブピクセル位置を作り分け、縦は作り分けない。GPUI（`SUBPIXEL_VARIANTS_X` が 4、`SUBPIXEL_VARIANTS_Y` が 1、`crates/gpui/src/text_system.rs` 49・52 行目）と Impeller（横に ¼ 画素、`impeller/typographer/font_glyph_pair.h` 86〜112 行目と `backends/skia/text_frame_skia.cc` 59〜62 行目）と同じ。グリフの位置を ¼ 画素に丸め、整数の部分にグリフの四角を置き、端数の段階だけずらしてラスタライズしたものをアトラスに入れる（GPUI の `crates/gpui/src/window.rs` 4748〜4757 行目と同じ）。DirectWrite は `CreateGlyphRunAnalysis` の `baselineOriginX` に端数を渡し、FreeType はアウトラインを端数だけ動かしてから描く。ベースラインは整数の画素で、`GlyphInstance` も整数の画素のまま
+- **ヒンティング:** Windows は DirectWrite の推奨に従う（`IDWriteFontFace3::GetRecommendedRenderingMode` が返す描き方と grid fit。`OUTLINE` は `NATURAL_SYMMETRIC` に替える。GPUI の `crates/gpui_windows/src/direct_write.rs` 709〜728 行目と同じ）。Skia の DirectWrite の経路も、ヒンティングが「なし」でなければ grid fit を有効にし、描き方をフォントの `gasp` 表と大きさで決める（Flutter の Skia の `src/ports/SkScalerContext_win_dw.cpp` 357〜411 行目）ので、Windows の Flutter と Avalonia も同じ考え方になる。Linux は FreeType の light（`FT_LOAD_TARGET_LIGHT`、縦だけ画素に合わせる。Skia の `kSlight` と同じ、`SkFontHost_FreeType.cpp` 969 行目。Flutter の既定は `kSlight`、`modules/skparagraph/include/TextStyle.h` 319 行目）。大きさや倍率で切り替えない
+- **ガンマとコントラスト:** グリフの画素のシェーダで、カバレッジを文字の色で補正する（GPUI の `crates/gpui_windows/src/alpha_correction.hlsl`。Windows Terminal の `dwrite.hlsl` から）。値は、Windows では `IDWriteRenderingParams1` の `GetGamma` と `GetGrayscaleEnhancedContrast` を読む（GPUI の `directx_renderer.rs` 853〜865 行目は起動のときに 1 回読む）。T4 では起動のときに 1 回読み、T2 からは上の「ClearType」の「読む単位と時機」に従って、ウィンドウのいるモニタの値を読み直す。ほかの OS では GPUI の既定のガンマ 1.8、グレースケールのコントラスト 1.0、ClearType のコントラスト 0.5（`crates/gpui_wgpu/src/wgpu_renderer.rs` 2585〜2602 行目。`TextRenderingParameters.Default`）。アトラスは色によって増えない
+- **置き場所（T4 の Grill）:** `XylemUI.Text` に `IGlyphRasterizer` を置き、`GlyphAtlas` は FreeType を直接呼ばずにこれを呼ぶ。Windows の実装（DirectWrite）は `XylemUI.Platform.Windows` に置き、`Font` に対応する `IDWriteFontFace3` を手元の表に持つ（`Font` 自身は font face を持たない）。Linux の実装（FreeType）は `XylemUI.Text` に置く（行 P04）。フォントを探すのは F1 の `IFontProvider`（§4.5）、描くのは `IGlyphRasterizer` と分ける。GPUI は 2 つを OS ごとの 1 つの `PlatformTextSystem` にまとめる（`crates/gpui/src/platform.rs` 1441 行目）が、XylemUI は F1 で `IFontProvider` を分けたので、それに並べる。`XylemUI.Text` から DirectWrite を直接呼ぶと、`Text` を Windows の TFM に分けることになり、OS を問わないパッケージ（§4.1）でなくなる。色のグリフは T6 で足した（上の「色のグリフ」）
+
+```csharp
+// XylemUI.Text
+public interface IGlyphRasterizer
+{
+    // ペンを整数の画素に置いたときの、グリフのインクの箱（整数の画素）。インクが無ければ幅 0
+    GlyphBox Measure(in GlyphKey glyph);
+    // カバレッジを destination に書く。Gray は 1 画素 1 バイト、Rgb は 1 画素 4 バイト（R・G・B と使わない 1 バイト）、
+    // Color は 1 画素 4 バイト（premultiplied の B・G・R・A）。
+    // destination は Measure の箱の大きさで、行は stride バイトずつ離れる
+    void Rasterize(in GlyphKey glyph, Span<byte> destination, int stride);
+}
+// 1 つのインスタンスは 1 本のスレッドで使う。別々のインスタンスは別々のスレッドで同時に使える（行 T5）。
+// GlyphAtlas(Func<IGlyphRasterizer> create, ...) はスレッドごとに 1 つ作り、GlyphAtlas(IGlyphRasterizer, ...) は 1 本だけで描く
+
+// カバレッジの種類: グレースケール、ClearType の色ごとのカバレッジ（行 T2）、色のグリフ（行 T6）
+public enum GlyphCoverage : byte { Gray, Rgb, Color }
+
+// PixelSize は 1 em の画素数（論理ピクセルの大きさ × スケールファクタ、丸めない）。SubpixelX は横の段階（0〜3、¼ 画素ずつ右へ）
+// TextColor は、文字の色の層を持つ色のグリフだけが持つ文字の色（不透明。赤を下位のバイトに詰め、アルファは 255）。ほかのグリフは 0
+// Aliased は白黒（Windows のフォントのスムージングが無効、行 T8）。白黒のグリフの SubpixelX は 0 で、Coverage は Gray か Color
+public readonly record struct GlyphKey(Font Font, uint GlyphId, float PixelSize, int SubpixelX, GlyphCoverage Coverage, uint TextColor, bool Aliased);
+
+// Left はペンから右へ、Top はベースラインから上へ。IsColor は色のグリフ、UsesTextColor は文字の色の層を持つ色のグリフ
+public readonly record struct GlyphBox(int Left, int Top, int Width, int Height, bool IsColor, bool UsesTextColor);
+```
+
+  `GlyphAtlas` は `Measure` で箱の大きさを知ってから場所を取り、その場所に `Rasterize` で直接書く（確保もコピーも増やさない）。アトラスのキーは `GlyphKey`。`Rasterize` のカバレッジは、グレースケールが 1 画素 1 バイト、ClearType が 1 画素 4 バイトで、2 つは別のアトラスのページに入る（上の「ClearType」、行 T2）。色のグリフは 1 画素 4 バイトの premultiplied の BGRA で、3 つ目の種類のページに入る（上の「色のグリフ」、行 T6）
+- **大きさ（PR #158 のレビュー）:** `GlyphKey.PixelSize` は、論理ピクセルの文字の大きさにスケールファクタを掛けた `float` で、整数に丸めない（§6.1 の Fractional Scaling）。125 % の 14 px は 17.5 px で描く。整数に丸めると、HarfBuzz のアドバンス（フォント単位から正確な大きさで換算する）と最大で半画素ずれる。`DisplayList.DrawText` も同じ `float` を取り、アドバンスをこの値で換算する。GPUI の `RenderGlyphParams` も `font_size`（f32）と `scale_factor`（f32）をキーに持つ（`crates/gpui/src/text_system.rs` 1264〜1273 行目）。DirectWrite は大きさを `float` で、FreeType は 1/64 画素（`FT_Set_Char_Size`）で受け取る。ただし DirectWrite は、ヒントを実行するフォントを描くとき、端数の大きさを整数の画素に丸める（T8 で、游ゴシックの 2,000 グリフが、17.5 px と 18 px でグレースケールも白黒も同じ箱とカバレッジだった。`docs/benchmarks/t8-aliased.md`）。アドバンスは丸めないので、ヒントのあるフォントでは、グリフとアドバンスが最大で半画素ずれる（グリフは送り幅より最大 3% ほど大きい）。行 T10（Issue #215）で調べると、Segoe UI も同じで、最も近い整数に丸め（ちょうど半分は上）、grid fit を切っても、GPUI のように変換で倍率を掛けても変わらなかった。GPUI・Skia（Flutter・Avalonia）も 17.5 px を丸めずに DirectWrite に渡し、丸めた分を補う変換を持たないので、同じに描く。そのため直さない（T10、オーナー決定）。端数のまま描くには DirectWrite のラスタライザを使わず輪郭から描くことになり、Windows の他のアプリと見た目が違ってくる。送り幅を整数に丸めると、上の半画素のずれがレイアウトに戻る
+- **FreeType を外す道筋（PR #158 のレビュー）:** `Font` は FreeType を呼ばない。`FamilyName` は HarfBuzz の `hb_ot_name_get_utf16` から、FreeType と同じ順で読む（OS/2 の `fsSelection` の bit 8 が立っていれば name ID 16、1。立っていなければ 21、16、1。FreeType 2.14.3 の `src/sfnt/sfobjs.c` 1048〜1068 行目）。T4 で、Windows のフォントの 393 個の face のすべてで FreeType と同じ名前になった。`UnitsPerEm` はもともと HarfBuzz から読んでいる。ネイティブのライブラリは P04 / P06 まで Windows でしか作らないので、T4 で FreeType の P/Invoke と `vendor/` のビルドも外した（残すと、どこでもビルドもテストもされないコードになる）。FreeType の face は Linux の `IGlyphRasterizer` が `Font` ごとに作って持ち（Windows の実装が font face を持つのと同じ形）、P04 で FreeType のビルドと一緒に入れる。S8a のインクの箱のテスト（アウトラインの箱との一致）は DirectWrite の実装のテスト（Platform.Windows）に移し、FreeType の実装のテストは P04 で書く。`XylemUI.E2E.exe` は 0.58 MB 小さくなった（4,485,632 → 3,896,832 バイト）
+- **アトラスの見込み（PR #158 のレビュー）:** 1 つのグリフが取る段階は、そのグリフが出るペンの位置の端数で決まる。最悪は 4 倍。ラテン文字はアドバンスが端数を持つので、よく出るグリフは 4 段階に近づく。日本語の全角の文字はアドバンスが 1 em なので、1 em が整数の画素の大きさ（100 % の 14 px、150 % の 21 px）では行の中で端数が変わらず 1 倍に近い。1 em が半画素を持つ大きさ（125 % の 14 px は 17.5 px）では 2 段階を使う。S8b の日本語の画面（150 % で 525 グリフ）は、大半が全角なので 1〜2 倍になると見込む。測った値がこの見込みを外れたら、理由を調べる。T4 で測ると、最初の画面は 1,076 グリフ（2.05 倍。125 % で 1,068、100 % で 1,093）で、見込みを少し超えた。全角の文字のうち整数の画素に乗ったのは 1,543 個中 153 個だけで、全角の文字は 1.87 倍、それ以外は 2.70 倍だった。設計書の文書は行の中に半角の文字（コードの名前や数字）が多く、その後ろの全角の文字もペンの位置が端数を持つためである。既定の大きさ（ページ 1024 px・プロット 256 px・上限 4 ページ）のままで、どの倍率でも追い出しは 0（ページは 3 枚まで）なので、既定は変えない
+- **比べ方と測るもの:** T4 の受け入れは Issue に書く。4 つのアプリ（XylemUI・Flutter・Avalonia・GPUI）で同じ文字列を描いた画素を並べてオーナーが目で判断し、アトラスの大きさを 4 段階の位置で測り直し、`GlyphInstance` を 1 本の配列にした理由を測る
+
+**S8b（C# 版で検証済み、Issue #51）:** アトラスのページは GPU では 1 枚のテクスチャ配列（`R8_UNORM`）のスライスで、ページの番号がそのままスライスになる。ページごとに別のテクスチャにすると、ページが変わるたびに描画を分けることになるためである。各ページはプロセスの中で一意な id を持つ。レンダラは、id が変わったページ（新しいページ、捨ててから足し直したページ）だけを丸ごと送り、他のページは変わった領域（`DirtyRegions`）だけを `UpdateSubresource` で送る。送るのは DisplayList ができた後・インスタンスを書く前（上の図の順）。テクスチャ配列は、ページがスライスより多くなったときと、上限を超えた分のページが捨てられたときに作り直す。まだ有効なスライスは GPU の上で写すので、送り直さない。こうして GPU のメモリも上限のページ数に戻る（§5.3）。レンダラは送った後に変わった領域を消すので、1 つのアトラスを描くレンダラは 1 つだけ（共有は行 MW1 が行 P10 から引き取り、測ってから決める。§6.0.1）。ページは `MaxPages` の 2 倍（`PageLimit`）を超えない。1 フレームで上限を超えて新しいグリフを求めたとき、または `BeginFrame` を呼ばないとき、入らないグリフは `TryGet` が `false` を返し、描かない（S8b のレビュー）。プロットの LRU は、そのフレームで使っていないプロットのうち最後に使ったフレームが最も古いものを選ぶ。キャッシュから返したグリフも、そのプロットを使ったことにする。追い出したプロットは画素を 0 にして、プロット全体を変わった領域に加える。大きさは `samples/HelloText --atlas-sizing` で決めた。`docs/design.ja.md` を 1 行 80 字に切り、40 行の画面（10 行に 1 行が 20 px の見出し、他は 14 px の本文、それぞれ表示の倍率倍）を、1 フレームに 1 画面ずつ送る（毎フレーム新しい画面になる、最も重い場合）。フォントは游ゴシック（`YuGothR.ttc`）。150 % の画面は 525 グリフで、1024 px のページ 1 枚に収まる。300 % では 1024 px のページが 4 枚要る。ページ 1024 px・プロット 256 px・上限 4 ページでは、150 % でも 300 % でも追い出しは 0 で、1 フレームのラスタライズは初めて出る文字の分だけ（中央値 14、p95 57、最大 184）、GPU のメモリは 4 MB 以下だった。300 % で 128 px のプロットか上限 1〜2 ページにすると、1 フレームに 9〜11 プロットを追い出し、53〜68 グリフをラスタライズし直した。2048 px のページは 100 % の画面でも 4 MB を取る。したがって既定はページ 1024 px・プロット 256 px・上限 4 ページ（Skia の既定と同じ大きさ）。初めて出る文字が多いフレーム（最大 184 グリフ、S8a の約 20 µs で約 3.7 ms）は §11.3 の DisplayList 構築の 1.0 ms を超えるので、M1a で測る。
+
+アトラスの CPU 側メモリは、GC ヒープの断片化を避けるため `NativeMemory.Alloc` で確保するか、`GC.AllocateUninitializedArray<byte>(size, pinned: true)` でピン留めヒープ（POH）に置く。FreeType のラスタライズ結果を直接書き込み、そのまま GPU へ転送する。
+
+**S8（MoonBit 版で検証済み。C# 版で再検証）:** HarfBuzz（LTR Latin / Han）→ FreeType ラスタライズ → CPU アトラス一括アップロード → 頂点 quad → D3D11 Present が通った。英字・日本語は readback のインク画素で確認。欠落文字は glyph 0（`.notdef`）で終端し、後続グリフの id は残った。BiDi・改行2パス・フォントフォールバック連鎖は入れていない。
+
+### 5.0.4 画像とアイコン（D13 の Grill で決定、Issue #165）
+
+画像の形式・デコーダ・キャッシュ・テクスチャと、アイコンの描き方を決める。比べたのは Flutter 3.47.8・Avalonia 12.1.4・GPUI（Zed v1.25.3）である。行は IC1（アイコン）・S11（デコーダの spike）・IM1（画像）で、R3 の後、G1 の前に置く。
+
+- **形式:** PNG・JPEG・WebP・GIF・BMP・ICO を読む。Flutter と Avalonia が共通して読む形式である（Flutter の `engine/src/flutter/lib/ui/painting/image_generator_registry.cc` 34〜40 行目、Avalonia の `src/Skia/Avalonia.Skia/ImmutableBitmap.cs` 28 行目の `SKBitmap.Decode`）。WBMP は読まない。HEIF と AVIF は行 IM2（v1.x）に置く。Flutter は HEIF を OS のデコーダでだけ読み、Windows の WIC で読むには Store の拡張機能が要る
+- **アニメーション:** GIF と WebP のアニメーションを再生する（Flutter と GPUI。Avalonia は最初のフレームだけ）。次に出すフレームだけを、出す前にワーカーのスレッドでデコードする（Flutter の `getNextFrame`、`multi_frame_codec.cc` 269〜311 行目）。GPUI のように全フレームを先にデコードしないので、長いアニメーションでもメモリが一度に膨らまない。次のフレームの時刻はタイマーで待ち、鳴ったら行 AN1 のフレームの時計（§2.14）の一覧に入って次の画素を出す。動きを減らす設定のとき、窓を隠しているか最小化しているとき、要素が描かれないときは進めない。行 IM1 の 3c で実装した（Issue #783）
+  - **比べたもの（IM1 の Grill の 6〜8 ラウンド目、Issue #765）:** Flutter 3.47.8（Skia は commit `8df24be`）、GPUI（zed v1.25.3）、libwebp 1.6.0。Avalonia 12.1.4 は最初のフレームだけを出し、画像のキャッシュも持たないので、下の項目には出てこない
+  - **アニメーションかどうか:** デコードの前に画像の大きさを読む shim の `xi_info` が、アニメーションかどうかも返す。WebP はヘッダの印（libwebp の `WebPBitstreamFeatures.has_animation`）、GIF は 2 つ目のフレームがあるかで見分ける（Wuffs の `decode_frame_config` は、デコードしなかったフレームの画素を飛ばして次のフレームへ進む）。フレームが 1 つの GIF と WebP は、今の静止画の道のまま読む。静止画の口（`xi_decode`）は、アニメーションの WebP を読まない（`has_animation` を見て「読めない」を返す）。アニメーションは、下の「デコードと合成」の口で読む
+  - **フレームの時間と繰り返し（同じ Grill の Q34）:** 各フレームを出しておく時間は、ファイルの値をそのまま使い、下限を設けない。Flutter も、前のフレームを出してからの時間がファイルの値以上かを見るだけである（`packages/flutter/lib/src/painting/image_stream.dart` 1101 行目）。ブラウザは 10 ms 以下の値を 100 ms に上げるが、Flutter も GPUI も上げない。WebP の仕様は、0（と多くは 10 ms 以下）の扱いを実装に任せている。1 回の UI のフレームで進めるのは 1 フレームまでなので、時間が 0 のファイルは画面の更新の速さで進む。繰り返しの回数はファイルの値に従い、終わったら最後のフレームで止まる（Flutter の同じファイル 1080〜1082 行目）
+  - **進め方（同じ Grill の Q42）:** 項目（キャッシュの 1 件、下の「キャッシュ」）は、今のフレームが描かれたフレームの終わりに、次のフレームのデコードをワーカーに頼み、今のフレームの時間のタイマーを掛ける。タイマーは Tooltip や TextField と同じ `TimeProvider` のタイマー（§12.2）で、項目ごとに 1 つ作り、掛け直して使う。タイマーが鳴り、次のフレームの画素も届いていたら、項目は行 AN1 の一覧に入る。一覧に入れることが、次の UI のフレームを頼む（§2.14「フレームの時計」）。そのフレームで項目は、画素をテクスチャに渡し、その画像を出している要素のノードに描き直しの印を付けて、一覧から出る。フレームの時間は、そのフレームの時刻から数え直す。遅れた分を取り戻して先のフレームへ飛ぶことはしない（Flutter も、出したフレームの時刻 `_shownTimestamp` から数える）。Flutter も次のフレームをタイマーで待つ（`image_stream.dart` 1090〜1091 行目と 1148〜1153 行目）。GPUI は、アニメーションの画像の layout を求めるたびに次のフレームを頼む（`crates/gpui/src/elements/img.rs` 382〜388 行目）。画像が出ている間は毎フレーム頼むことになり、フレームの時間が長い画像でも UI スレッドが毎フレーム起きるので、取らない。3c で、NativeAOT で、実際のフレームの間隔をファイルの値と比べ、UI スレッドが起きた回数を測った（`docs/benchmarks/im1-animation.md`、60 Hz、512 × 512 の GIF と WebP）。フレームの時間が 100 ms と 40 ms のファイルでは、遅れ（前のフレームを出してから次を出すまでの時間から、ファイルの値を引いたもの）は p50 で 6.6〜9.4 ms、最大で 12.4 ms で、UI の 1 フレーム（16.7 ms）を超えなかった。メッセージループは、アニメーションの 1 フレームにつき 3 回起きる（ワーカーの結果、タイマー、UI のフレーム）。100 ms のファイルでは 1 秒に 28 回である。フレームの時間が 0 ms の GIF は、画面の更新ごとに 1 フレーム進み、出し始めの 3 フレームだけ、遅れが 18・33・48 ms になった。UI の 1 フレームを超えたのでオーナーに戻し、3c を止めずに、窓を開いた直後のフレームの間隔を調べる行 Q13（Issue #788）に分けた
+  - **デコードと合成（同じ Grill の Q35）:** ワーカーは、合成の済んだキャンバスの全体を渡す。GIF は Wuffs でフレームごとにデコードし、shim が、前のフレームの後始末（disposal）と重ね方を当てる。「前の絵に戻す」後始末のために、キャンバスを 2 枚持つ（Flutter も前のフレームを 1 枚持つ、`engine/src/flutter/lib/ui/painting/multi_frame_codec.cc` 131〜138 行目）。WebP は libwebp の `WebPAnimDecoder` で読む。合成の済んだキャンバスの全体を返すデコーダで（libwebp 1.6.0 の `src/webp/demux.h` 316〜320 行目）、中にキャンバスを 2 枚持つ（`src/demux/anim_decode.c` 50〜51 行目の `curr_frame` と `prev_frame_disposed`、確保は 138〜143 行目）。`WebPAnimDecoder` は、libwebp の配布の中の libwebpdemux にある。今の libwebp のビルドがすでに作って install している（libwebp 1.6.0 の `CMakeLists.txt` 433 行目と 457 行目）ので、3c で足したのは、shim に入れるライブラリの一覧（`vendor/build.ps1`）と、NativeAOT のリンクの一覧（`XylemUI.Imaging.targets`）である（§9）。shim には、アニメーションのデコーダを開く・次のフレームを合成して出す・閉じる、の口（`xi_animation_open`・`xi_animation_next`・`xi_animation_close`）を足した。画像のバイト列は、デコーダを閉じるまで C# が動かない場所に留める。項目が自分で読んだバイト列（ファイル、リソース）は、GC が動かさないヒープ（pinned object heap）の配列に写してから留め、`FromBytes` のバイト列は写さずにその場で留める。閉じ忘れたデコーダは、ファイナライザがネイティブのデコーダを閉じて留めを外す（PR #794 のレビュー）
+  - **色（同じ Grill の Q47）:** sRGB でない ICC を持つアニメーションの WebP は、すべてのフレームを sRGB に直す。ワーカーが、合成の済んだキャンバスから、渡すバッファへ skcms で変換する。順は静止画（下の「EXIF の向きと色」の Q23）と同じで、premultiply していない値で変換し、premultiply し、それから縮める。デコーダのキャンバスは書き換えない（次のフレームの合成に使うため）。ICC があって縮める画像だけ、キャンバスと同じ大きさの作業のバッファが 1 つ増える。費用はワーカーのスレッドで 1 画素 1 フレームあたり約 6.5 ns（`docs/benchmarks/im1-color.md` の 6.3〜6.6 ns）で、512 × 512 なら 262,144 画素 × 6.5 ns = 約 1.7 ms。GIF は直さない（`ColorReader` は GIF の色の情報を読まない。Skia の Wuffs の道も読まない、`src/codec/SkWuffsCodec.cpp` 739〜742 行目）。Flutter（Impeller）とは違う。Flutter は、アニメーションのフレームを画像の色空間のままデコードし（`multi_frame_codec.cc` 65 行目）、sRGB に直すのはフレームが 1 つの道だけである（`image_decoder_impeller.cc` 119〜154 行目）。GPUI と Avalonia は色を直さない。違える理由は、下の「EXIF の向きと色」で「埋め込みの ICC は sRGB に直す」と決めているからで、直さなければ、同じファイルの色が静止画とアニメーションで変わる。費用はワーカーのスレッドの上で、sRGB でない ICC を持つファイルにだけ掛かる。Skia のコーデックは、フレームを変換してから重ねる（`src/codec/SkWebpCodec.cpp` 659〜669 行目と 726〜747 行目）。この順は `WebPAnimDecoder` では取れないので、重ねてから変換する。2 つの順で値が違うのは、半透明で重ねた画素だけである（`WebPAnimDecoder` は premultiply していない値で重ねる、libwebp 1.6.0 の `src/demux/anim_decode.c` 219〜228 行目）
+  - **デコードの大きさ（同じ Grill の Q43）:** 静止画と同じく、目標の大きさ（下の「デコードの大きさ」）と一辺 8,192 画素の上限を当てる。合成は元の大きさのキャンバスで行い、ワーカーが渡す前に縮める。キャッシュの鍵も静止画と同じである。Flutter とは違う。Flutter は、フレームが 2 つ以上の画像に目標の大きさを当てない（`engine/src/flutter/lib/ui/painting/image_descriptor.cc` 194〜208 行目）。違える理由は、フレームごとの費用（アップロードと mipmap、下の「テクスチャ」）がテクスチャの大きさに比例するからである
+  - **止めるとき（同じ Grill の Q37）:** 次の間、項目は次のフレームのデコードもタイマーも頼まない。入り方と出方は次のとおり
+    - 動きを減らす設定（§2.14）: 最初のフレームを出して止まる。再生の途中で設定が入ったら、出しているフレームで止まり、設定が外れたら、そのフレームの時間のタイマーから続ける（Flutter の `packages/flutter/lib/src/widgets/image.dart` 1147 行目）。設定が変わったとき、窓のキャッシュが、出ているアニメーションの項目を止めるか、続けさせる
+    - 窓を隠しているか最小化している（§2.11「隠した窓と最小化した窓のフレーム」）: フレームが回らないので進まない。止まっている間に鳴ったタイマーは、項目を一覧に 1 回入れるだけで、次のタイマーは、窓が戻ってフレームが回るまで掛からない。戻ったら、そのフレームの時刻から続ける。一覧に入ったままの項目を放すときの扱いは、下の「デコーダの持ち主と寿命」
+    - 要素が描かれない: 進めた後に 1 回も描かれなかった項目は、次を頼まずに止まり、また描かれたフレームの終わりから続ける。遷移（§2.14）と同じ見方である。自分か祖先が隠れているノードは、描く関数が呼ばれないので止まる。仮想化で作っていない行には要素が無いので、項目を出している要素に数えない。スクロールで見えない所にあるだけのノードは、描く関数が呼ばれる（描画は範囲の外のノードを省かない）ので進み続ける
+    - 前面でない窓（ほかの窓がキーボードを持っている）は止めない。Flutter も、前面でないだけの間はフレームを回す（`packages/flutter/lib/src/scheduler/binding.dart` 414〜428 行目の `inactive`）。GPUI は、窓が前面でないとアニメーションの画像の次のフレームを頼まない（`img.rs` 384 行目）。並べて見ている窓の画像が止まるので、取らない
+    - どの要素も出していない（キャッシュが持っているだけ）: 下の「キャッシュの中のアニメーション」
+    - 繰り返しが終わった: 最後のフレームで止まり、戻らない
+    - ヘッドレスの既定（下の「ヘッドレス」）
+  - **キャッシュの中のアニメーション（同じ Grill の Q41）:** 同じ鍵の要素は 1 つの項目を分け合い、同じ時刻に同じフレームを出す。どの要素も出していない項目は、キャッシュに残っている間、デコーダを持ったまま止まり、また使われたら止まったフレームから続ける（Flutter も、聞き手がいなくなるとタイマーを止め、戻ると続きをデコードする、`image_stream.dart` 1173 行目と 1162〜1163 行目）。繰り返しが終わったら、デコーダを放し、項目は最後のフレームの静止画になる（Flutter もコーデックを捨てる、同じファイル 1086 行目）
+  - **数えるバイト数（同じ Grill の Q41）:** アニメーションの項目は、実際に持つバイト数で数える。目標の幅 × 目標の高さ × 4 の 2 つ分（テクスチャと、アップロードのバッファ）、キャンバスの幅 × キャンバスの高さ × 4 の 2 つ分（デコーダの 2 枚のキャンバス、元の大きさ）、項目が自分で読んだファイルのバイト列（`FromBytes` のバイト列はアプリのメモリなので数えない）、ICC があって縮める画像の作業のバッファ（キャンバスと同じ大きさ）1 つ、の合計である。デコーダの構造体と Wuffs の作業のバッファは数えない（キャンバスに比べて小さい）。デコーダを放した項目は、静止画と同じに数える。Flutter とは違う。Flutter は最初のフレームの大きさだけを数える（`packages/flutter/lib/src/painting/image_cache.dart` 401〜405 行目）。縮めないアニメーションの項目は、幅 × 高さ × 4 の 4 つ分とファイルを持つので、1 つ分だけを数えると、実際のメモリが上限の 4 倍を超えうる
+  - **デコーダの持ち主と寿命:** ネイティブのデコーダは、最初のフレームをデコードするワーカーが作り、項目が持つ。作れなければ（壊れたファイル、メモリが足りない）、失敗のときの要素を出す。使うのは一度に 1 つのワーカーだけである（次のデコードは、前の画素を UI スレッドが受け取り、そのフレームが描かれてから頼む）。アップロードのバッファも項目が 1 つ持ち、同じ順で、ワーカーと UI スレッドが同時に触らない。レンダラがまだアップロードしていないバッファにも、ワーカーに書かせない。フレームの終わりにアップロードが待ったままなら（レンダラの無い木、レンダラが描かなかったフレーム）、`TextureCache` の待ちから取り下げてから、次のデコードを頼む。テクスチャは前のフレームのままで、次の画素が届けば、それをアップロードする。放すのは、繰り返しが終わったとき、どの要素も出していない項目が追い出されたか消されたとき、木を捨てたときである。ワーカーがデコードしている間に放すことになったら、ワーカーが戻ってから放す。放すときは、タイマーを止め、行 AN1 の一覧に入っていれば外す。窓が止まっている間は、鳴ったタイマーが入れた項目が一覧に残っているので、`Evict`・`Clear`・上限で放した項目が、戻った最初のフレームで進められることが無いようにする。要素が出している項目は、`Evict` や上限で索引から外れても放さない（下の「キャッシュ」）。一覧にも残り、その要素が出している間は再生を続ける。Flutter も、聞き手のいる画像は `evict` してもメモリから消えず（`image_cache.dart` 237〜238 行目）、タイマーを止めるのは聞き手がいなくなったときだけである（`image_stream.dart` 1170〜1176 行目）
+  - **信頼できない入力:** キャンバスの画素のバイト数（幅 × 高さ × 4）には、静止画と同じ上限（`Array.MaxLength`）を当てる。上限を超えるか、キャンバスを確保できなければ、失敗のときの要素を出す。フレームの数に上限は要らない（持つのは次の 1 フレームだけ）。途中のフレームがデコードできなければ、デコーダを放し、失敗のときの要素に替える。静止画で、途中で切れた GIF を断るのと同じ扱いである（下の「置き場所と呼び方」）。Flutter も、次のフレームのデコードの失敗を画像の失敗として知らせ、`errorBuilder` の要素に替える（`image_stream.dart` 1109〜1120 行目、`packages/flutter/lib/src/widgets/image.dart` 1217〜1220 行目と 1376〜1378 行目）
+  - **アロケーション:** 再生の間、UI スレッドのアロケーションは 0。項目は、アップロードのバッファ 1 つ、ワーカーに渡す作業 1 つ、タイマー 1 つを使い回す。Core のテスト（`ImagePlaybackTests.Playing_AllocatesNothingOnTheUiThread`）が確かめる（§2.14「テストとアロケーション」）。デコードのワーカーを始めるときにスレッドプールへ渡す作業も、1 つの `IThreadPoolWorkItem` を使い回す。デリゲートを渡す形は、アニメーションの 1 フレームごとに、UI スレッドで 32 バイトをアロケーションした（3c の実装で測った）
+  - **ヘッドレス（同じ Grill の Q46）:** `HeadlessApp` の既定では、アニメーションの画像は最初のフレームを出し、タイマーを作らない（`HeadlessOptions.ImageAnimation`、既定は false、§12.2）。無限に繰り返す画像はタイマーを持ち続け、`PumpAndSettle` が静止せず、終わりの検査にも掛かるからで、点滅するキャレット（`HeadlessOptions.CaretBlink`、§4.9）と同じ扱いである。Core は、木に内部のスイッチを 1 つ持つ。既定は再生する側で、切るのはテストの土台だけである（OS の設定は後ろに無い）。Flutter にこの種のスイッチは無い。Flutter の `pumpAndSettle` は頼まれたフレームだけを見て、タイマーを見ない（`flutter_test` の `lib/src/widget_tester.dart` 692〜724 行目）ので、再生中の画像があっても静止し、終わりの検査は木を外した後に行う（`lib/src/binding.dart` 1959〜1974 行目と 2524〜2545 行目）。この設計の `PumpAndSettle` はタイマーも待つ（§12.2）ので、同じ形は取れない
+- **SVG の画像:** 入れない。行 IM3（v1.x、SVG の色のグリフの行 T11 と同じ時期）に置く。Flutter と Avalonia も本体では読まない。GPUI は resvg で読む（`crates/gpui/src/svg_renderer.rs`）
+- **デコーダ（S11 の spike、Issue #730、オーナーが決定）:** 形式ごとに分ける。PNG・GIF・BMP は Wuffs（Google、MIT と Apache-2.0）、JPEG は libjpeg-turbo、WebP は libwebp で読み、静的リンクする。行 T9 の自前の PNG のデコーダ（色のグリフの sbix・CBDT）も Wuffs に替え、PNG のデコーダを 1 つにまとめる（行 IM1）。BMP と ICO の入れ物は自前で読む（ICO の中身は PNG か BMP）。OS のデコーダ（WIC・ImageIO）は使わない。WIC は WebP を Store の拡張機能で読むので、6 つの形式をどの PC でも読めるとは限らず、EXIF の向きと色の変換も呼ぶ側が書く。spike は、Wuffs に統一する案を、Skia と同じ組（libpng・libjpeg-turbo・libwebp、GIF は Wuffs）と T9 のデコーダと比べた（MSVC、Wuffs は `WUFFS_CONFIG__ENABLE_MSVC_CPU_ARCH__X86_64_V3` で SIMD を有効にして）。読めるか: 6 つの形式を読んだ（読めないのは算術符号の JPEG と 12 ビットの JPEG。12 ビットは、spike で使った libjpeg-turbo の 8 ビットの API（`jpeg_read_scanlines`）でも読まなかったが、libjpeg-turbo 3 は同じ作りに 12 ビットの API（`jpeg12_read_scanlines`）を持ち、読める）。JPEG と WebP の画素は Skia の組とすべて同じ、PNG は T9 と 1 段以内。速さ（デコード 1 回の中央値）: PNG は Wuffs が libpng より 1.3〜1.6 倍速い（写真の PNG 1920 × 1080 で 17.1〜17.5 ms と 27.2〜27.7 ms）。JPEG は Wuffs が 1.25〜1.5 倍、ロッシーの WebP は 1.3 倍、ロスレスの WebP は 2 倍遅い。T9 は libpng より 2.6〜3.5 倍遅い。大きさ（何も読まない実行ファイルからの増分）: 分ける組 +871,936 バイト、Skia の組 +947,200 バイト、Wuffs だけ +372,224 バイト。大きいのは libjpeg-turbo（+524,288 バイト）。JPEG の EXIF の向き（APP1 の IFD0 のタグ 0x0112）と ICC（APP2 をつなぐ）は、デコーダの外で自前で読める（spike で 100 行ほどの C# が libjpeg-turbo と同じ値を読んだ）。Wuffs は既定で PNG のチェックサムを確かめない（PngSuite の壊れた 2 枚を読んだ。チェックサムを確かめない quirk を立てていたのは C++ の `wuffs_aux` で、C の API は既定で確かめる）。製品では確かめる（IM1 の Grill の Q4、Issue #737。libpng と T9 と同じく、壊れた PNG を黙って読まない。遅くなる分は行 IM1 の 1a で測り、5〜9 % だった、`docs/benchmarks/im1-decoders.md`）。12 ビットの JPEG は読まず、失敗のときの要素を出す（Q5。Skia の JPEG のデコーダも 8 ビットだけを読む）
+- **置き場所と呼び方（IM1 の Grill の 2 ラウンド目、Issue #739）:** デコーダは新しいプロジェクト `XylemUI.Imaging` に置き（§2.9.1、Q7）、文字の経路（色のグリフの PNG、T9 の自前のデコーダを替える）と Core が参照する。3 つのライブラリは直に P/Invoke せず、`vendor` で作る小さな C の shim を 1 つ通して呼ぶ（Q8）。shim は、画像の大きさと形式を読む（`xi_info`）、BGRA の premultiplied にデコードする（`xi_decode`）、の 2 つを C# に見せる（`native/imaging/xylemui_image.c`）。行 IM1 の 3c で、`xi_info` がアニメーションかどうかも返すようにし、アニメーションのデコーダを開く・次のフレームを合成して出す・閉じる、の 3 つの口を足した（上の「アニメーション」の「アニメーションかどうか」と「デコードと合成」）。JPEG の EXIF の向き（と 2 つ目の PR の ICC）は、shim の外の C# が、最初のスキャンの前のセグメントを境界を確かめながら読む（`XylemUI.Imaging` の `Exif`。spike S11 で、同じ読み手が libjpeg-turbo と同じ値を読んだ）。範囲を返す口を shim に持たせるより、マネージドで境界を確かめる形のほうが安全なので、IM1 の 1a で決め直した（Issue #743）。ICO の入れ物と、中のビットマップ（32・24・8・4・1 ビット、AND マスク。32 ビットで AND マスクの無いものはアルファだけ）も C# が読み、中の PNG は shim に渡す。途中で切れた JPEG は、libjpeg-turbo が足りない行を補って読む（Skia も、そろわない JPEG を、そろった分まで出す）。PNG・GIF・BMP は途中で切れると断る。Wuffs の C の API は、多くが `static inline`（`wuffs_base__make_pixel_format` など）で、形式を見分けて読む `wuffs_aux` は C++ なので、P/Invoke で書けない（§0 の表「ネイティブ連携」の例外）。libjpeg-turbo と libwebp は直に呼べるが、同じ shim の口にそろえ、C# は 3 つのデコーダを 1 つの口で呼ぶ（§0 の同じ行に書いた）。shim と 3 つのライブラリは HarfBuzz と同じく、NativeAOT では静的ライブラリを、JIT では DLL を、同じ宣言から読む（§9）。libjpeg-turbo の SIMD は NASM で作るので、NASM の zip を `vendor/versions.lock` に版と SHA-256 で固定し、`vendor/build.ps1` が取って PATH に足す（Q9）。開発の機械にも CI にも何も入れない
+- **EXIF の向きと色:** EXIF の向きを当てる（Flutter の `image_generator.cc` 155〜188 行目、GPUI の `platform.rs` 3243〜3247 行目）。埋め込みの ICC は sRGB に直す（Flutter の Impeller、`image_decoder_impeller.cc` 119〜154 行目）。変換には Skia の skcms（BSD-3）を使う。Avalonia は向きも色も当てない。GPUI は色を直さない。アニメーションの WebP も、すべてのフレームを sRGB に直す（上の「アニメーション」の「色」）
+  - **比べたもの（IM1 の Grill の 5 ラウンド目、Issue #759）:** Flutter 3.47.8 と、Flutter が固定する Skia の commit `8df24be`（2026-07-08、Flutter の `DEPS` 19 行目）。Avalonia 12.1.4 は、デコードで色空間を渡さない（`src/Skia/Avalonia.Skia/ImmutableBitmap.cs` 28 行目の `SKBitmap.Decode`）。GPUI（zed v1.25.3）の `image` クレートは、ICC を読まずに sRGB とみなす（`crates/gpui/src/platform.rs` 3230〜3255 行目）
+  - **どこで直すか・アルファの順（同じ Grill の Q23）:** ICC のバイト列は C# が形式ごとに読む（JPEG は APP2 をつなぎ、PNG は iCCP を `ZLibStream` で展開し、WebP は RIFF の ICCP の chunk）。1a で決めたとおり、境界はマネージドで確かめる。変換の要る画像だけ、shim を premultiply しない出力でデコードさせ、shim が skcms で sRGB に直してから premultiply する（`skcms_Transform` の Unpremul から PremulAsEncoded へ）。Skia も、変換は premultiply していない値で行い、最後に premultiply する（`src/codec/SkCodec.cpp` 884〜889 行目）。premultiply した 8 ビットの値を変換し直す形は、アルファの小さい画素で精度が落ちるので取らない。色の情報が無いか、sRGB とみなせる画像は、今のまま premultiply した出力でデコードし、変換しない
+  - **iCCP の無い PNG（同じ Grill の Q24）:** iCCP は sRGB の chunk より先に見る。PNG の仕様は両方あるときの順を決めていないが、Skia は「ICC の方が具体的で、sRGB の chunk は色を扱わないデコーダのための予備」としている（`SkPngCodec.cpp` の read_color_profile のコメント、PR #760 のレビュー）。iCCP が無ければ、sRGB の chunk があれば sRGB。無ければ cHRM（原色）と gAMA（ガンマ）から色の情報を作る。gAMA が無ければ sRGB の曲線、cHRM が無ければ sRGB の原色にする。Skia と同じ（`src/codec/SkPngCodec.cpp` 330〜378 行目。Skia のコメントによると、Blink はこの場合に色の情報を作らない）
+  - **CMYK の JPEG（同じ Grill の Q25）:** CMYK の ICC があれば skcms で直す。skcms は、Photoshop の反転した CMYK を前提にする（`modules/skcms/skcms.cc` 2882〜2888 行目、「これまで見たのはこれだけ」）。無ければ、今の扱い（反転した Adobe の CMYK を素直に計算する）のまま。Skia と同じ
+  - **読めない ICC・種類の合わない ICC（同じ Grill の Q26）:** skcms が解析できない ICC と、画像と種類の合わない ICC は無視して sRGB とする。種類の合わない ICC は Skia の規則と同じで、JPEG は CMYK の画像に CMYK でない ICC・グレーの画像にグレーでも RGB でもない ICC・それ以外の画像に RGB でない ICC（`src/codec/SkJpegCodec.cpp` 151〜179 行目）、PNG は CMYK の ICC とカラーの画像のグレーの ICC（`src/codec/SkPngCodecBase.cpp` 71〜89 行目）、WebP は RGB でない ICC（`src/codec/SkWebpCodec.cpp` 275〜287 行目）。GIF と BMP は色の情報を読まない（Skia も読まない）。ICO の中の PNG は PNG の規則に従う
+  - **出力（同じ Grill の Q27）:** 8 ビットの sRGB にし、範囲の外の色は端に抑える。Flutter の Impeller も目標の色空間は常に sRGB で（`engine/src/flutter/lib/ui/painting/image_decoder_impeller.cc` 137・147・152 行目）、広い色域の出力（F16 など）を使うのは、GPU が広い範囲の形式を扱えて画像の色域が sRGB より広いときだけである。D3D11 のスワップチェーンは 8 ビットの BGRA なので、広い色域は扱わない
+  - **sRGB とみなせる色の情報（同じ Grill の Q29）:** 色の情報が sRGB と近ければ（`skcms_ApproximatelyEqualProfiles`）、変換しない。Skia と同じ（`src/codec/SkCodec.cpp` 849〜858 行目）。sRGB の ICC を埋め込んだ写真の変換の費用がなくなる
+  - **skcms の取り込み（同じ Grill の Q28）:** Flutter 3.47.8 が固定する Skia の commit `8df24be` の `modules/skcms` から、`skcms.cc`・`skcms.h`・`src` の 7 つのファイル（ヘッダ、`Transform_inl.h`、Baseline・Hsw・Skx の 3 つの変換）と Skia の `LICENSE`（BSD-3）を、`raw.githubusercontent.com/google/skia/<commit>/...` からファイルごとに取り、`vendor/versions.lock` に SHA-256 を書く（Wuffs と同じ形）。skcms は C++ なので、shim のライブラリに C++ として入れる。Hsw は `/arch:AVX2`、Skx は `/arch:AVX512` で作り、skcms が実行時に CPU を見て選ぶ。skcms は SIMD を Clang と GCC のベクタ拡張で書き、MSVC では SIMD を持たない portable の道になる（`src/skcms_internals.h` 103〜122 行目）ので、skcms だけを LLVM の clang-cl で作る（IM1 の Grill の Q31、オーナーが決定）。LLVM の Windows 向けの配布（23.1.3、xz）を版と SHA-256 で固定し、`vendor/build.ps1` が clang-cl とその組み込みのヘッダだけを取り出す。NASM と同じく配らず、開発の機械にも CI にも何も入れない。Skia も Windows では clang で作る。1,220 万画素を Display P3 から sRGB に直す変換は、clang-cl で 1 画素 6.3〜6.6 ns、MSVC で 39.5〜41.4 ns だった。skcms には版のタグが無く、`skia.googlesource.com/skcms` の archive は同じバイト列になる保証が無く、GitHub の `google/skcms` は 2025-10 で止まっていて Skia の使う commit（`6010f358`）が無いので、使わない
+  - **受け入れ（同じ Grill の Q30）:** LittleCMS の変換は relative colorimetric の intent に固定する（skcms はこの intent だけを持つ。PR #760 のレビュー）。色を確かめる画像は Pillow で作る（Display P3・Adobe RGB・CMYK の ICC を埋め込んだ JPEG・PNG・WebP と、gAMA と cHRM だけの PNG）。正しい値は Pillow の `ImageCms`（LittleCMS）で sRGB に変換した画素とし、各チャンネル 2 以内（skcms と LittleCMS は計算の精度が違うので、ぴったりにはならない）。変換の費用を 100 万画素あたりで測る
+- **読み込み元:** ファイルのパス、バイト列、アセンブリに埋め込んだリソースの 3 つ。ネットワークからは読まない。アプリが取ってきたバイト列を渡す（Avalonia も本体に持たない）
+- **デコードの大きさ:** アプリが目標の幅か高さを指定できる。指定が無ければ元の大きさでデコードする（Flutter の `cacheWidth`・`ResizeImage`、`image_provider.dart` 1227〜1263 行目。Avalonia の `Bitmap.DecodeToWidth`）。デコードはワーカーのスレッドで行い、結果は UI スレッドへ渡す（下の「デコードのスレッド」）。アニメーションの画像にも、同じ目標の大きさと下の上限を当てる（上の「アニメーション」の「デコードの大きさ」）
+  - **単位（IM1 の Grill の 4 ラウンド目の Q16、Issue #753）:** 目標の幅と高さは、デコードした画像の画素の数で指定する。窓の表示の倍率は掛けない。大きさを指定しない箱は、その画素の数を論理ピクセルにする（上の Q12）。Flutter の `cacheWidth` も画素で、表示の倍率では割らない。倍率で物理と論理を換えるなら、呼ぶ側が `devicePixelRatio` で換える（3.47.8 の `packages/flutter/lib/src/painting/image_provider.dart` 1254〜1255 行目の See also。同じ所の例、1247 行目は、画面の幅の半分を倍率を掛けずに渡す）。Avalonia の `DecodeToWidth` も画素で、DPI は 96 に固定する（12.1.4 の `src/Skia/Avalonia.Skia/ImmutableBitmap.cs` 116〜119 行目）。論理ピクセルで指定させて倍率を掛ける形は、倍率の違うモニタへ窓を移すとデコードし直すことになり、比べた 3 つのどれも取らない
+  - **片方だけ・拡大（同じ Grill の Q17）:** 幅か高さの片方だけを指定したら、縦横の比で他方を決める（Flutter の `painting.dart` 9115〜9119 行目）。両方を指定したら、その大きさにする。元の画像より大きい値は、辺ごとに元の大きさに抑え、拡大しない。Flutter の既定（`ResizeImagePolicy.exact`、`allowUpscaling = false`、`image_provider.dart` 1270〜1271 行目と 1368〜1378 行目）と同じである。Avalonia は抑えず、拡大もする（`ImmutableBitmap.cs` 99〜105 行目）
+  - **縮め方（同じ Grill の Q18）:** ワーカーのスレッドの CPU で、2 段で縮める。JPEG は、libjpeg-turbo の DCT の段階（1/8〜7/8）のうち、目標以上で最も小さい大きさにデコードする（shim に倍率の引数を足す）。そこから目標の大きさまで、面積の平均（box）で縮める。Flutter も Avalonia も 1 段目は同じ（Skia の `SkCodec::getScaledDimensions`、Flutter の `engine/src/flutter/lib/ui/painting/image_decoder_impeller.cc` 383〜387 行目、Avalonia の `ImmutableBitmap.cs` 75〜79 行目）。2 段目は、Flutter は普通は GPU で縮め、テクスチャの上限を超える画像などは CPU の mipmap なしの bilinear で縮める（同じファイル 421〜425 行目と 244〜246 行目）。Avalonia は linear と mipmap で縮める（`src/Skia/Avalonia.Skia/SkiaSharpExtensions.cs` 25〜28 行目）。GPU で縮める形は元の大きさでアップロードすることになり、1b-1 の計測では一辺 4,096 画素の 1 枚で 8.3 ms かかる。bilinear だけでは大きく縮めたときに模様が出るので、面積の平均にする
+  - **テクスチャの上限（同じ Grill の Q19）:** デコードした画像が一辺 8,192 画素（`TextureCache.MaxSide`）を超えたら、縦横の比を保って長い辺を 8,192 画素に縮める（上の縮め方で）。目標の大きさを決めた後に当てるので、目標が 8,192 画素を超えて指定されたときも同じに縮める。Flutter もテクスチャの上限へ縮めるが、辺ごとに抑えるので比が崩れることがある（`image_decoder_impeller.cc` 349〜353 行目）。GPUI はアトラスに入らず描かない（zed v1.25.3 の `crates/gpui/src/elements/img.rs` 495〜504 行目は `log_err` だけ）
+- **キャッシュ:** デコードした画像を、窓ごとのキャッシュに持つ。同じ読み込み元を同じ目標の大きさで出す要素は、1 回のデコードと 1 つの `ImageHandle` を分け合う。枚数とバイト数の上限を超えたら、最近使っていないものから外す。出ている画像は、外されても、出ている間は放さない。形は Flutter の `ImageCache` と同じで、違うのは、窓ごとに持つこと、`Clear` の範囲、アニメーションの数え方（上の「数えるバイト数」）である。行 IM1 の 3a で実装した（Issue #769）
+  - **比べたもの（IM1 の Grill の 6〜8 ラウンド目、Issue #765）:** Flutter 3.47.8 の `ImageCache`（`packages/flutter/lib/src/painting/image_cache.dart`）と、GPUI（zed v1.25.3）の `RetainAllImageCache`（`crates/gpui/src/elements/image_cache.rs`）。GPUI のキャッシュには上限が無く、アプリが `clear` か `remove` を呼ぶまで画像を持ち続ける（同じファイル 251〜282 行目）。Avalonia 12.1.4 は画像のキャッシュを持たない
+  - **範囲と鍵（同じ Grill の Q32）:** キャッシュは木が持ち、窓ごとに 1 つである。`ImageHandle` とテクスチャが、その窓の `TextureCache` とレンダラのものだからである（下の「持ち主と寿命」）。Flutter のキャッシュはプロセスに 1 つで（`packages/flutter/lib/src/painting/binding.dart` 28 行目）、ここが違う。同じ画像を 2 つの窓で出すと、窓ごとにデコードして持つ。鍵は、読み込み元と、アプリが指定した目標の幅と高さの組である（Flutter の `ResizeImageKey`、`packages/flutter/lib/src/painting/image_provider.dart` 800〜831 行目）。読み込み元の等しさは `ImageSource` の等しさで、同じパスの文字列、同じアセンブリと名前、同じメモリの範囲（配列・位置・長さ。中身は比べない）のどれかである。指定の無い辺は、無いこととして鍵に入る。元の画像より大きい目標は、元の大きさに抑えるので同じ画素になるが、鍵は別のままにする（元の大きさは、デコードするまで分からない）
+  - **項目と 3 つの組（同じ Grill の Q32 と Q40）:** 索引は、鍵から項目を引く。項目は、`ImageHandle`、出している要素の数、数えるバイト数を持つ。項目は、次の 3 つの組のうち 1 つ以上に入っている。Flutter の `_pendingImages`・`_cache`・`_liveImages` と同じ分け方である（`image_cache.dart` 87・88・94 行目）
+    - デコード中: デコードを頼んで、結果を待っている
+    - 数える組: 上限の勘定に入っていて、最近使った順に並ぶ
+    - 出ている: 出している要素が 1 つ以上ある
+  - **規則（同じ Grill の Q32・Q33・Q40）:** キャッシュを触るのは UI スレッドだけである（デコードの結果は UI スレッドに届く、下の「デコードのスレッド」）
+    - 要素が鍵を求める: 項目があれば、要素の数を 1 つ足し、数える組の中なら、いちばん新しい側へ移す。数える組の外の項目（出ているので生きている）は、下の「デコードが済む」と同じ検査を通して、数える組へ戻す（Flutter の `putIfAbsent`、`image_cache.dart` 342〜360 行目）。デコード中の項目なら、そのデコードを分け合い、もう 1 回は頼まない（同じファイル 330〜337 行目）。項目が無ければ、作ってデコードを頼む
+    - デコードが済む: 項目のバイト数が `MaximumBytes` 以下で、`MaximumCount` が 0 でなければ、数える組に入れる。それから、枚数かバイト数が上限を超えている間、数える組のいちばん古い項目を、出ているかどうかを見ずに組から外す（Flutter の `_touch` と `_checkCacheSize`、同じファイル 285〜293 行目と 490〜515 行目）。`MaximumBytes` より大きい画像は、数える組に入れず、ほかの画像も追い出さない。表示はする（同じファイル 318〜319 行目）
+    - 数える組から外れた項目: 出している要素が無ければ、その場で `TextureCache.Release` し、索引から消す。要素があれば、出ている間は生きていて、索引からも引ける（Flutter の `_liveImages`、同じファイル 94 行目と 295〜304 行目）
+    - 要素が外れる（Scope が捨てられた、読み込み元が変わった）: 要素の数を 1 つ引く。0 になった項目は、数える組の中なら残り、次に同じ鍵を求めた要素がデコードせずに使う。組の外なら放す
+    - 出ている画像も数える（Q40）: 出ている画像は、上限の一部を使う。出ていない画像だけを数える形は、生きている画像の合計が「出ている分 + 上限」まで増えるので取らない
+    - デコードの失敗: 失敗した項目は残さない。待っていた要素は失敗のときの要素を出し、後から同じ鍵を求めた要素はデコードをやり直す（Flutter も、失敗した鍵をキャッシュから外す、`image_provider.dart` 1431〜1441 行目）
+    - 待つ要素がいなくなったデコード: 始まる前なら飛ばし、項目を消す（1b-2 のまま、下の「1b-2 の実装」）。走っているデコードは、済んだら、出ていない項目として上の検査を通す。済んだ画素を捨てると、同じ鍵が次に来たときにもう一度デコードするからである。Flutter も、聞き手のいなくなった読み込みを、済んだらキャッシュに入れる（キャッシュ自身が読み込みの聞き手になる、`image_cache.dart` 401〜416 行目）
+  - **上限（同じ Grill の Q33）:** 枚数とバイト数で数える。静止画のバイト数は、幅 × 高さ × 4 である（Flutter の `ImageInfo.sizeBytes`、`packages/flutter/lib/src/painting/image_stream.dart` 115 行目）。既定は 1,000 枚と 100 MiB（104,857,600 バイト）で、Flutter の既定と同じである（`image_cache.dart` 18〜19 行目）。100 MiB は、一辺 512 画素の画像（512 × 512 × 4 = 1 MiB）の 100 枚分に当たる。3a で、§11 の 100 枚の画像の場面を作り、この既定のまま、スクロールの定常状態のアロケーションが 0 であることを確かめる。上限はアプリが変えられる（下の API）
+  - **数えないもの:** 数えるのはデコードした画素で、GPU の上の mipmap は数えない。mipmap は 1/4 + 1/16 + … = 1/3 を足すので、テクスチャは数えたバイト数の 4/3 倍になり、100 MiB の上限は GPU の上で約 133 MiB（100 × 4/3）に当たる。CPU の画素はアップロードが済んだら捨てる（下の「持ち主と寿命」）ので、アップロードの後は二重に持たない。`FromBytes` のバイト列はアプリのメモリなので数えない
+  - **上界（3a のテストで確かめる）:** 上の検査の後、数える組は 2 つの上限の中にある（枚数 ≦ `MaximumCount`、バイト数の合計 ≦ `MaximumBytes`）。窓が生かしている画像は、数える組と、組の外で出ている画像の合計である。キャッシュは窓ごとなので、N 個の窓は、数える組を合わせて上限の N 倍まで持つ
+  - **API（同じ Grill の Q39）:** Core の `public static class ImageCache`（名前空間は `XylemUI`）に、`static int MaximumCount { get; set; }`、`static long MaximumBytes { get; set; }`、`static void Evict(ImageSource source)`、`static void Clear()` を置く。`AppFonts`（§4.5）と同じく、UI スレッドからだけ呼ぶ。入口で `UiThread.VerifyAccess` を呼び、ほかのスレッドからなら `InvalidOperationException` を投げる（§2.12）。キャッシュは窓ごとのままで、この API は、その UI スレッドの開いている窓すべてのキャッシュに効く。上限の値は UI スレッドごとに 1 組で、後から開く窓も同じ値を使う
+    - `MaximumCount`（既定 1,000）と `MaximumBytes`（既定 104,857,600）: 下げると、その場で、開いている窓それぞれの数える組を、古いものから外す。0 にすると、出ていない画像を残さない。負の値は `ArgumentOutOfRangeException` を投げる（Flutter の `maximumSize` と `maximumSizeBytes`、`image_cache.dart` 109〜123 行目と 147〜161 行目。Flutter は負の値を assert で断る）
+    - `Evict(source)`: その読み込み元の項目を、目標の大きさに関わらず、索引から外す。出ていない項目は、その場で放す。出している要素は今の画像を出し続け、最後の要素が外れたら放す。後から同じ読み込み元で作った要素は、デコードし直す。鍵がパスなので、この口が無いと、ディスクの上で書き換えたファイルを読み直せない（Flutter の `ImageCache.evict`、同じファイル 244〜270 行目と、`ImageProvider.evict`、`image_provider.dart` 615〜622 行目。GPUI の `App::remove_asset`、`crates/gpui/src/app.rs` 3010〜3013 行目と、`RetainAllImageCache::remove`、`image_cache.rs` 275〜282 行目）。デコード中の項目も外す。待っている要素は結果を受け取って出すが、結果は索引に入らず、後から同じ読み込み元を求めた要素は新しくデコードする（Flutter の `evict` も、デコード中の項目を外す）。`source` が null なら `ArgumentNullException` を投げる
+    - `Clear()`: すべての項目を索引から外す。出ている画像も外し、出している要素は今の画像を出し続ける。すべての読み込み元に `Evict` を当てたのと同じである（GPUI の `RetainAllImageCache::clear`、`image_cache.rs` 266〜272 行目）。Flutter とは違う。Flutter の `clear` は、出ている画像を索引に残し（`image_cache.dart` 180 行目のコメント）、それを外す `clearLiveImages` を別に持つ（481〜486 行目）。口を 1 つにするのは、`Clear` の後に作った要素が、`Evict` の後と同じく、必ず読み直すようにするためである
+  - **木を捨てたとき:** 木は、キャッシュのすべての項目を放す。デコード中のものは、結果が届いたら捨てる
+  - **アロケーション:** 索引は、構造体の鍵の辞書である。最近使った順は、項目の中の前後の参照でつなぐ。鍵を引く・順を移す・組から外す、はアロケーションしない。項目を作るのは、デコードを頼むときだけである
+- **表示:** 読み込み中と失敗のときに、それぞれ代わりの要素を渡せる（GPUI の `with_loading`・`with_fallback`、`crates/gpui/src/elements/img.rs` 166〜173 行目。Flutter の `loadingBuilder`・`errorBuilder`）。枠への合わせ方は `Fill`・`Contain`・`Cover`・`ScaleDown`・`None` の 5 つで、既定は `Contain`（GPUI の `ObjectFit`、`crates/gpui/src/style.rs` 29 行目）。`Cover` と `None` で切り取った範囲を縮めて描くと、範囲の端の画素に、範囲の外の画素が少し混ざる。trilinear は小さい mipmap を読み、mipmap の画素は範囲の外の画素との平均だからである（IM1 の Grill の Q21、PR #750 のレビュー）
+- **API（IM1 の Grill の Q1、Issue #737）:** 要素は `Elements.Image(ImageSource source, ImageOptions? options = null)`。読み込み元は `ImageSource.FromFile(string path)`・`ImageSource.FromBytes(ReadOnlyMemory<byte> data)`・`ImageSource.FromResource(Assembly assembly, string name)` の 3 つ（上の「読み込み元」）。`ImageOptions` は、`Fit`（型は `ImageFit`、既定 `Contain`）、デコードの目標の幅と高さ（`DecodeWidth`・`DecodeHeight`、上の「デコードの大きさ」）、読み込み中と失敗のときの要素（`Loading`・`Error`、`Func<Element>`、上の「表示」）、`Label` を持つ。Flutter の `Image` の引数（既定のコンストラクタの `image`・`fit`・`loadingBuilder`・`errorBuilder`・`semanticLabel`、3.47.8 の `packages/flutter/lib/src/widgets/image.dart` 358〜372 行目。`cacheWidth`・`cacheHeight` は `Image.network`・`Image.file`・`Image.memory` などの名前付きのコンストラクタの引数、402 行目から）を 1 つの値にまとめた形である。読み込み元はバイト列までで、ストリームは受けない（アプリは読んでからバイト列で渡す。#738 のレビュー）。読み込み元を後から変える `Elements.Image(Func<ImageSource> source, ImageOptions? options = null)` も置く（`Text(Func<string>)` と同じ形、IM1 の Grill の Q20、Issue #753）。読み込み元が変わったら、古い画像はすぐに手放し、新しい画像が来るまで読み込み中の要素を出す。手放すとは、3a からは、キャッシュの項目から要素の数を 1 つ引くことで、`Release` はキャッシュが行う（上の「キャッシュ」の規則）。新しい読み込み元の項目がキャッシュにあれば、読み込み中の要素を挟まずに、その画像を出す。値の等しい読み込み元に変わったときは何もしない（Flutter も、新しい読み込みの鍵が今のものと等しければ何もしない、`image.dart` 1277〜1279 行目の `_updateSourceStream`）。Flutter の既定（`gaplessPlayback = false`、`packages/flutter/lib/src/widgets/image.dart` 1285〜1289 行目）と同じで、GPUI も新しい読み込み元を読む間は古い画像を出さない。古い画像を出し続ける欄（Flutter の `gaplessPlayback`）は、要る場面が出たら足す。キャッシュの上限と、読み込み元を外す口は、`ImageCache` に置く（上の「キャッシュ」の API）
+- **Viewbox（行 B3）:** 同じ `ImageFit` で中身を箱に合わせて縮める Core の要素 `Elements.Viewbox` は、§13.1「入れ物の組」に書いた。はみ出す時に切り抜くのは、この節の `Image` と同じである
+- **読み上げ（同じ Grill の Q2）:** `Label` があれば画像の役（`SemanticsRole.Image`）でその名前を出し、無ければ `AccessibilityInfo.Excluded` を付けて飾りにする（アイコンと同じ、下の「アイコン」の API）。Flutter の `Image` は、`excludeFromSemantics` でなければ、`semanticLabel` が無くても名前の空の画像の節を出す（`image.dart` 1425〜1429 行目）。UIA では名前の無い画像の節は「イメージ」とだけ読まれ、何の画像か伝わらないので、取らない。HTML の `alt=""` も飾りの扱いである
+- **デコードのスレッド（同じ Grill の Q3）:** デコードは .NET のスレッドプールで流し、同時に流すデコードを `max(1, Environment.ProcessorCount / 2)` までにする。待つデコードは頼まれた順に並ぶ。大きな写真を何枚も同時に開いて、デコードの途中のメモリが一度に膨らむのを避ける。Flutter は IO のスレッドと並列のワーカーでデコードする。結果（画素・大きさ・成否のただの値）は、要素を作ったときに UI スレッドで取った `SynchronizationContext` に `Post` し、UI スレッドで 1 件ずつ batch に包まれて動く（Tooltip や TextField の時計と同じ道）。フレームワークの中の知らせは、アプリの受け手と取り合わない内部の作業として流す、という §2.12 の D3 の決定に合わせた（IM1 の Grill の Q22、Issue #755）。Avalonia の `Dispatcher.Post(Action)` も GPUI の `ForegroundExecutor::spawn` も、作業の結果をそのまま UI スレッドの作業として流す。`ImageHandle` は、UI スレッドで `TextureCache.Add` するときに作る（`TextureCache` は UI スレッドのもの）。`SynchronizationContext` の無いところ（ループを回さない木）で作った要素は、その場でデコードする
+- **2 つ目の PR の実装（Issue #761、`docs/benchmarks/im1-color.md`）:** C# の `ColorReader` が、JPEG の APP2 の ICC の chunk（番号の順につなぎ、数が合わない・番号が重なる・欠けるものは捨てる。Skia の `SkJpegMetadataDecoderImpl.cpp` と同じ）、PNG の iCCP（`ZLibStream` で 4 MB まで展開）・sRGB・gAMA・cHRM、WebP の ICCP を読み、skcms が先読みする 4 バイトの余白を付けて shim の `xi_decode` に渡す。shim は skcms で解析し、画像と種類の合わないもの・sRGB に近いものを捨て、premultiply しない出力（JPEG は不透明、CMYK の ICC の CMYK の JPEG は CMYK のまま）でデコードしてから、同じバッファの上で 8 ビットの sRGB に直す（入力と出力の画素が同じ大きさなら、skcms は同じバッファの上で変換できる、`skcms.cc` 2780 行目）。グレーの JPEG は、PR #760 のレビューが挙げた 1 チャンネルの形でなく、BGRA に広げてから変換する。skcms はグレーの ICC を、3 つのチャンネルに同じ曲線と、白の点の対角の行列にする（`skcms.cc` 1474〜1488 行目）ので、同じ値になる。色を直すのは画像の要素の道（`TryDecodeTo`）だけで、色のグリフ（sbix・CBDT）の PNG は直さない。skcms は、lut16 の表の中の CIELAB を ICC v4 の符号化で読み（`Transform_inl.h` 1139〜1143 行目の lab_to_xyz）、v2 の古い符号化で読む LittleCMS と、テストの CMYK の ICC で各チャンネル最大 8 違った。Skia の読み方なので合わせ、テストの ICC は両方が同じに読む v4 の lutAtoBType にした
+- **大きさ（IM1 の Grill の 3 ラウンド目の Q12、Issue #745）:** 大きさを指定しない `Image` の箱は、デコードした画像の画素の数を、そのまま論理ピクセルの大きさにする（Flutter の `Image` は `scale` 1.0 の画像をこの大きさで置く。HTML の `<img>` と Avalonia の `Image` も同じ）。幅か高さの片方だけを指定したら、縦横の比で他方を決める。読み込み中と失敗のときは、代わりの要素の大きさにし、代わりの要素が無ければ 0 にする。デコードが済むと、箱の大きさが変わって layout が走る
+- **持ち主と寿命（同じ Grill の Q13）:** `ImageHandle` は、UI スレッドの表 `TextureCache` の世代付きハンドルである（§2.5 の arena と同じ形）。表は、デコードした CPU の画素と、レンダラが作ったテクスチャを持つ。CPU の画素は、アップロードが済んだら捨てる。要素の Scope が捨てられたら論理参照を外し、テクスチャは §5.0.2 の状態機械で解放する（D3D11 は明示の同期が要らない）。行 IM1 の 3a から、要素は `TextureCache` を直に触らない。木が持つキャッシュ（上の「キャッシュ」）が、鍵から `ImageHandle` への索引と要素の数を持ち、`Add` と `Release` を呼ぶ。要素は、キャッシュに鍵を求め、Scope が捨てられたら、項目から要素の数を 1 つ引く。アニメーションの項目のアップロードのバッファは、アップロードの後も捨てず、次のフレームに使い回す（上の「アニメーション」の「デコーダの持ち主と寿命」）。そのために 3c で、`TextureCache` に、今ある枠の画素を書き換える口（`Rewrite`）と、待っているアップロードを取り下げる口（`Withdraw`）を足した。再生を終えた項目は、使い回していたバッファを放す（`DropPixels`）
+- **レンダラへの渡し方（同じ Grill の Q14）:** `IRenderTarget.Draw` に、グリフのアトラスと同じく `TextureCache` を渡す。レンダラは、まだアップロードしていない画像を、そのフレームの描画の前にアップロードする（D3D11 は、`D3D11_USAGE_DEFAULT`、シェーダリソースとレンダーターゲットのバインド、`D3D11_RESOURCE_MISC_GENERATE_MIPS`、`MipLevels` 0 で作ったテクスチャに書き、`GenerateMips` で mipmap を作る）。描画の命令 `Image` は、描く四角、`ImageHandle`、元の画像の描く範囲（`Fit` の `Cover` と `None` で切り取る範囲）を持つ。画素のシェーダは mipmap の線形の補間で読み、切り抜き・変換・不透明度は今の描画と同じに当てる
+- **テクスチャ:** 画像ごとに 1 枚のテクスチャを作り、アップロードで mipmap も作る。縮めて描くときは mipmap を使った線形の補間にする（Flutter の既定の品質）。アトラスには入れない（GPUI はアトラスに入れるが、自動では追い出さない）。テクスチャの解放は §5.0.2 の状態機械を通す。アニメーションの画像は、フレームごとに同じテクスチャへ画素を書き（`UpdateSubresource`）、mipmap を作り直す（`GenerateMips`）。`ImageHandle` は変わらないので、表示リストは変わらず、描き直すだけである（IM1 の Grill の Q36、Issue #765）。フレームごとに新しいテクスチャを作る形は、フレームのたびにテクスチャの確保と解放が走るので取らない。費用の目安は、1b-1 で測った新しい画像 1 枚のアップロード（テクスチャを作ってから GPU が終わるまで）で、一辺 256 画素で 0.06 ms、1,024 画素で 0.36 ms、2,048 画素で 1.90 ms である（`docs/benchmarks/im1-draw.md`）。大きさに比例するので、アニメーションの画像にも目標の大きさを当てる（上の「アニメーション」の「デコードの大きさ」）。同じテクスチャへ書くフレームごとの費用は、3c で測った（`docs/benchmarks/im1-animation.md`）。描画の呼び出しの始まりから GPU が終わるまでの時間は、新しいテクスチャへのアップロードとほぼ同じで、一辺 256 画素で 0.16〜0.18 ms、1,024 画素で 0.45〜0.47 ms、2,048 画素で 1.55〜1.57 ms である
+- **1b-1 の実装（Issue #749、`docs/benchmarks/im1-draw.md`）:** `TextureCache` は、アップロードを待つ枠と、`Release` された枠の 2 つの待ち行列を持つ。どちらも 1 つの枠を 1 回だけ持つので、レンダラが無い間も枠の数より長くならない。レンダラは描画の前に、`Release` された枠のテクスチャを放し（枠が次の画像を持っていれば、その世代のテクスチャは残す）、それから待っている画像をアップロードする。`Release` の後のハンドルを描くのは、表示リストを書く側の誤りで、不変条件の違反にする。描画の命令の元の範囲が画像の大きさの外に出るのも、1b-2 から不変条件の違反にする（`Fit` の計算の誤りを、端の伸びた絵でなく失敗として見せる。IM1 の Grill の Q21）。表示リストは画像の大きさを知らないので、検査はレンダラが行う。画像の一辺は 8,192 画素まで（D3D11 のレンダラが動く最も低い機能レベル 10.0 のテクスチャの上限）。画像ごとにテクスチャを結ぶので、描画の命令は画像ごとに分かれる（同じ画像が続けば 1 回）。1,000 個の四角を 100 枚の画像で描く場面で、Draw の段は 33.7 µs、GPU は 36.9 µs 延びた。画像の画素のシェーダは、起動の時間を延ばさないよう、変換の中の命令のシェーダと同じくスレッドで作る。アップロードは、一辺 1,024 画素の 1 枚で 0.36 ms、4,096 画素の 1 枚で 8.3 ms（GPU が終わるまで）
+- **1b-2 の実装（Issue #755、`docs/benchmarks/im1-element.md`）:** 要素のノードは、アプリが持ってスタイルを当てるノードのまま変えない。読み込み中と失敗のときは、代わりの要素をそのノードの子にし（子の大きさが箱の大きさになる）、画像が来たら子を外して葉にする。葉の中身の大きさは、測る関数が画像の画素の数を返す。画像の縦横の比は、アプリが比を指定していなければ、箱のスタイルの `AspectRatio` に入れる（CSS の `aspect-ratio` と同じく、片方の辺だけ指定された箱が他方を比で決める）。画像は、箱から枠線とパディングを除いた内側に、`Fit` で描く。CSS の `object-fit` と同じく中央に置き、切り取る合わせ方は、箱の内側にかかる部分だけを描くので、切り抜きは要らない。描く元の範囲は、画像の範囲に収める。範囲は箱の座標から求めて倍率で割るので、0 から遠い座標の float の丸めが 1 / 倍率 倍になり、箱よりずっと大きな画像では画像の外に 0.1 画素ほど出て、レンダラの不変条件（Q21）に当たった（PR #756 のレビュー）。デコードは、待つ列（`ConcurrentQueue`）と、走っている数の数えで上限を守り、スレッドプールで流す。手放したデコード（読み込み元が変わった、要素が捨てられた）は、始まる前なら飛ばし、終わっていたら結果を捨てる。JPEG の DCT の段階は shim の `xi_decode` に引数を足して渡す。面積の平均の縮め方は、元の画素が出力の画素 2 つまでにしか掛からないことを使い、元の行と画素を 1 回ずつ読む。4,032 × 3,024 の JPEG を幅 1,024 にするデコードは 42.5 ms（元の大きさでは 46.7 ms）、幅 400 では 25.8 ms
+- **3a の実装（Issue #769、`docs/benchmarks/im1-cache.md`）:** キャッシュは、木（`UiTree`）が 1 つ持つ `WindowImageCache` である。要素は鍵を求め（`Acquire`）、Scope が捨てられたときと読み込み元が変わったときに項目から外れる（`Leave`）。項目は、数える組の前後の参照のほかに、デコードを待つ要素の並びを持つ（要素の中の、次の要素への参照でつなぐ）。`ImageCache` は、UI スレッドごとに、上限の 1 組と、そのスレッドで作った木のキャッシュへの弱い参照の並びを持ち、上限の変更・`Evict`・`Clear` をそれぞれのキャッシュに当てる。弱い参照なので、閉じた窓のキャッシュを生かし続けない。「木を捨てたとき」は、ホストが窓の根の Scope を捨てるところ（デスクトップとヘッドレスのアプリが使う窓の核 `WindowCore`、§6.0。行 PL1 の前は `DesktopWindow` と `HeadlessApp`）で、キャッシュの `ReleaseAll` を呼ぶ。Scope を捨てて要素が外れても、数える組の画像は残るからである。2 回呼んでも結果は同じで、その後に鍵を求められたら新しくデコードする。待つ要素がいなくなってから済んだデコードは、数える組に入らないなら、`TextureCache.Add` をせずに画素を捨てる（入れても、その場で `Release` することになる）。キャッシュにある画像を出すときは、読み込み中の要素を出す関数を通らない。その関数は入口でクロージャを確保するので、子を外す処理だけを別の関数にした。キャッシュは、計測のために 4 つの数を持つ: デコードを頼んだ回数、求められた鍵が索引にあった回数、上限が数える組から外した項目の数、済んだ画像が数える組に入らなかった回数。§11.3 の 100 枚の画像の場面は 2 つ作った。ゲートのテスト（16 × 16 の画像 100 個を、200 × 150 のスクロールする箱に）と、NativeAOT の場面 `image-scroll`（512 × 512 にデコードした 100 枚で、既定のバイト数の上限と同じ 104,857,600 バイト。32 × 32 に描く）である。どちらも既定の上限のまま、スクロールの定常状態のアロケーションは 0 だった。`image-scroll` のフレームの CPU は p50 で 7.4〜8.0 µs（同じ格子の箱 100 個は 4.4〜4.7 µs）。1b-2 の場面 `image-tree` は、main が 6.9 µs、この実装が 7.0 µs の回が多く、時計の 1 目盛り（0.1 µs）の差である。要素を main の形に戻したビルドも 7.0 µs が多く、フレームの経路の命令は main と同じで、違うのはフィールドの位置（変位が 8 増えた）と機械語の置き場所だった。実行ファイルは 33,280 バイト増えた
+- **アイコン:** Fluent UI System Icons（MIT）のフォントの字形として描く（Flutter の `Icon` は字形を `RichText` で描く、`packages/flutter/lib/src/widgets/icon.dart` 328〜332 行目）。文字の経路（シェーピング、グリフアトラス、文字の色の継承）で描き、新しい依存は要らない。アイコンのフォントは、§4.5 の「アプリのフォント」の口で登録する。それまでの文字の経路は OS のフォントしか探さなかったので、IC1 の Grill の Q6（Issue #708）でこの口を足した。GPUI は SVG をアルファのマスクにし、Avalonia は図形のパスで描く。フォントは、microsoft/fluentui-system-icons のリリース 1.1.344（コミット `a347af9`、2026-10-09）の Regular（2,844,788 バイト）と Filled（2,509,328 バイト）で、そのままでは配布物の目標（§11.3）に合わないので、アプリが使う字形だけをビルドで残す（Flutter の `icon_tree_shaker.dart`）。削る仕組みは HarfBuzz の subset で、IC1 の spike（Issue #716）で確かめた。版は、出てから 2 週間の決まり（`.cursor/rules/dependencies.mdc`）で選び、IC1 の 1 回目の Grill のときの最新（2026-10-30、Regular 2,900,836 バイト）は使わない。どのフォントにも使える `Icon`（フォントと文字のコード）は Primitives に置き、Fluent のフォントと名前の一覧は Theme.Fluent が持つ（§2.9.1、Core は特定のデザインのアセットを持たない）
+  - **フォント（IC1 の Grill でオーナーが決定、Issue #704）:** Regular と Filled を使う。どちらも、大きさごとに描き分けた字形を持つ（名前は `ic_fluent_add_16_regular`・`ic_fluent_add_24_regular` など）。Flutter の `fluentui_system_icons` パッケージも、この 2 つを使う。同じリポジトリの Resizable（1,621,748 バイト）は、1 つのアイコンに 20 px の字形を 1 つだけ持ち、どの大きさにも拡大して使う。小さい大きさで線が細る字形になるので使わない。使う字形だけを残すので、元のフォントの大きさは配布物に響かない
+  - **API（同じ Grill）:** Primitives に `IconGlyph`（フォントのファミリー、文字のコード、字形を描いた大きさ、を持つ readonly の値）と、要素 `Icon(IconGlyph glyph, float? size = null, Color? color = null, string? label = null)` を置く。Flutter の `IconData`（`codePoint`・`fontFamily`）と `Icon` の形である。大きさの既定は、`IconGlyph.Size` の字形を描いた大きさ（`add_24` なら 24 論理ピクセル）。Flutter の `IconData` は大きさを持たず、`Icon` の既定は 24 である。Fluent は大きさごとに字形を描き分けるので、`add_16` を 24 で描くと描き分けた意味がなくなる。そこで `IconGlyph` が大きさを持つ（IC1 の Grill の Q11、Issue #720）。色の既定は文字の色（`Foreground`）を受け継ぐ。`label` が無ければ飾りとして `AccessibilityInfo.Excluded` を付け、読み上げの木にも祖先の名前のたたみにも出さず（§4.4.1「外すノード」）、あれば画像の役（`SemanticsRole.Image`、UIA の `Image`、§4.4.1）でその名前を出す（`AccessibilityInfo`）。Flutter の `semanticLabel` は名前だけを出し、役を付けない（`icon.dart` 348〜350 行目の `Semantics(label: semanticLabel, ...)`）。UIA では、役の無い名前は何の要素か伝わらず、ナレーターは画像の役なら「イメージ」と読むので、役を付ける（IC1 の Grill の Q8、Issue #708）。描くのは、文字の経路で 1 つの字形を描くのと同じである。右から左の書字で左右を反転する欄（Flutter の `matchTextDirection`）は、まだ持たない。Core に書字の向きが無く、反転を決める元が無いためで（向きの値は行 LC1 で Core に入る、§4.11「ロケール」の「書字の向き」）、行 P03b（RTL のレイアウトの向き）で足す（IC1 の Grill の Q10、Issue #720）
+  - **名前の一覧（同じ Grill）:** Theme.Fluent に、`FluentIcons.Add24Regular` のような静的なプロパティ（`IconGlyph` を返す）を置く。フォントの版（リポジトリのコミット）を固定し、その版の JSON（`FluentSystemIcons-Regular.json` と `-Filled.json`、名前から文字のコードへの表）からスクリプトで生成して、生成したものをリポジトリに置く。文字のコードを `const int` で置かない。`const` の値は、使う側の IL に数として埋め込まれ、どのアイコンを使ったかを下の仕組みが見つけられない。静的なプロパティか `static readonly` のフィールドなら、使う側の IL に、そのプロパティを読む命令（`call`・`ldsfld`）が残る。プロパティは式の本体（`public static IconGlyph AccessTime24Regular => new(Regular, 61697);`）で書く。`{ get; } = new(...)` の初期化子で書くと、静的コンストラクタが 19,683 個（Regular 9,779 個と Filled 9,904 個）をすべて作るので、NativeAOT で使わないものを削れない。式の本体なら、使わないゲッターは削られる（spike #716 で、100 個を使うアプリと 1 個を使うアプリの実行ファイルの差が 26,624 バイトで、残したフォントの差とほぼ同じ）。同じ名前のアイコンでも、Regular と Filled で文字のコードは違うことが多い（両方にある 9,743 個のうち 7,580 個。`ic_fluent_home_24` は Regular が U+F481、Filled が U+F488）。文字のコードはどちらも U+E000〜U+F0DAF の範囲にある。そこで `IconGlyph` はフォントのファミリーと文字のコードの組で持ち、名前の一覧は各フォントの JSON から別々に生成する
+  - **使う字形だけを残す（同じ Grill）:** Theme.Fluent が持つ MSBuild のタスクが、アプリのビルドの中で次を行う。アプリと参照するアセンブリの IL から `FluentIcons` のプロパティへの参照を集める。その文字のコードだけを、HarfBuzz の subset（`harfbuzz-subset`）でフォントから抜き出す。subset はビルドする機械で動かし、実行ファイルには入らない。実行時にリンクする HarfBuzz は subset を含まない（`-DHB_BUILD_SUBSET=OFF`、`vendor/build.ps1` 27 行目）ので、subset はビルドの機械の向けに `HB_BUILD_SUBSET=ON` で別に作り、Theme.Fluent のビルドの道具として持つ（§0 の表）。できたフォントをアプリに埋め込み、Theme.Fluent はそれを読む。Flutter の `icon_tree_shaker.dart` と同じく、使うものがビルドで分からない書き方（名前の文字列から探す、`IconGlyph` を実行時に作る）をするアプリのために、全部の字形を残す設定（Flutter の `--no-tree-shake-icons`）を用意する。IL から参照を読めることは、spike #716 で確かめた。`System.Reflection.Metadata` で、アプリと、Theme.Fluent を参照するか Theme.Fluent そのもののアセンブリの全メソッドの IL を読み、`FluentIcons` のゲッターを呼ぶ命令を集める。アプリの 100 個と、ライブラリの中の 1 個を、50〜56 ms ですべて見つけた。subset した字形は、輪郭も送り幅も元と同じで、ファミリー名も元のまま（fontTools で比べた）
+  - **埋め込み方（IC1 の Grill の Q7、Issue #708）:** 使うアイコンが分かるのは、アプリをコンパイルした後である。そこで、コンパイルの後、NativeAOT のコンパイル（ILC）の前に、ビルドの道具が、残したフォントをアプリのアセンブリへ埋め込みのリソースとして書き足す。道具には Mono.Cecil（MIT）を使う。Mono.Cecil はビルドの機械で動くだけで、実行ファイルには入らない（§0 の表）。Theme.Fluent は、残したフォントのリソース（`XylemUI.Icons.Regular.ttf` と `XylemUI.Icons.Filled.ttf`）を持つアセンブリを探して読み、§4.5 の `AppFonts.Add` で登録する。探すのは、入口のアセンブリ（`Assembly.GetEntryAssembly()`）、無ければ読み込まれているアセンブリ（`AppDomain.CurrentDomain.GetAssemblies()`、NativeAOT でもコンパイルしたアセンブリが並ぶ）の順で、最初にリソースを持つもの。入口のアセンブリが別のホスト（テストのホスト、アプリを読み込む別のプログラム）でも、`.targets` を取り込んだアセンブリが読み込まれていれば見つかる（PR #721 のレビュー）。登録するのは、`FluentIcons` のゲッターが最初に呼ばれたときで、1 度だけである（IC1 の Grill の Q12、Issue #720）。アプリは何も呼ばずにアイコンを使え、アイコンを使わないアプリは何も登録しない。ゲッターが増やすのは真偽の値の比べ 1 つ。ゲッターは要素を作る UI スレッドで呼ばれる。ほかのスレッドで初めて呼ばれると、`AppFonts.Add` と同じく `InvalidOperationException` を投げる。リソースが無い（アプリが Theme.Fluent の `.targets` を取り込んでいない）ときも `InvalidOperationException` を投げ、取り込み方を言う。ILC は書き足した後のアセンブリを読むので、リソースは実行ファイルに入る。spike #716 で、JIT と NativeAOT の publish の両方で `GetManifestResourceStream` が書き足したリソースを読み、trim と AOT の警告が 0 だった。書き足すのは `AfterTargets="CoreCompile"` のターゲットで、2 回目のビルドでは `CoreCompile` が飛ばされ、道具は同じリソースがあれば書き直さない。publish は RID ごとの `obj` にコンパイルし直すので、そこでもう一度書き足す。道具の 1 回は 150〜230 ms
+  - **フォントの置き場所（IC1 の Grill の Q13、Issue #720）:** 2 つの TTF と 2 つの JSON は、リポジトリに入れない。`vendor/versions.lock` に版と SHA-256 で 1 行ずつ固定し、`vendor/build.ps1` が取って確かめ、`vendor/out` に置く（HarfBuzz と同じ形、§9）。JSON から生成した `FluentIcons.g.cs` は、リポジトリに入れる。ビルドの機械の向けの subset を含めた HarfBuzz の DLL も、`vendor/build.ps1` が今の HarfBuzz と同じ source から作る
+  - **受け入れの値（同じ Grill）:** アイコンを 100 個使うアプリで、残したフォントの大きさが 150 KB 以下。M1a のアプリの配布物は 5 MB 以下のまま（§11.3）。spike #716 で、Regular 51 個が 15,004 バイト、Filled 50 個が 11,944 バイト、合わせて 26,948 バイト（字形 1 つ約 270 バイト）だったので、値は 150 KB のままにする。IC1 の 2 つ目の PR で、E2E の `icons` の場面（Regular と Filled から 50 個ずつ）は 26,696 バイトで、`XylemUI.E2E.exe` は main より 60,928 バイト増えた（`docs/benchmarks/ic1-icons.md`）。E2E は main ですでに 6.0 MB で、M1a の目安の 5 MB を超えていた。M1a の後に計測の場面が増え続けたためで、M1a の場面のアプリだけの大きさは Issue #725 で測る
+
+### 5.0.5 外部サーフェス（D11 の Grill、Issue #162）
+
+アプリが自分の GPU のコードで描いた絵（3D のビューポート、動画、地図）を、UI の木の中の矩形に出す口を持つ。Windows の実装は v1.0 に入れる（行 XS1、G1 の前）。Core の公開 API を固める前に、実装で契約を確かめるためである。macOS と Linux のハンドルの種類は、契約に名前だけ入れ、実装はその OS の行で行う。
+
+**比べた 3 つ（Windows）:**
+
+- **Flutter 3.47.8:** `Texture` ウィジェットが、登録されたテクスチャを矩形に写す。大きさは親が決め、テクスチャは拡縮される（`packages/flutter/lib/src/widgets/texture.dart` 19〜27 行目）。アプリが渡せるのは、`ID3D11Texture2D`、DXGI の共有ハンドル（`engine/src/flutter/shell/platform/common/public/flutter_texture_registrar.h` 35〜40 行目）と、CPU の画素バッファ（同 26 行目の `kFlutterDesktopPixelBufferTexture`、135 行目の `FlutterDesktopPixelBufferTextureConfig`）。アプリが新しいフレームを知らせると、エンジンがフレームを 1 つ予約し（`shell/common/shell.cc` 1343〜1347 行目）、描くときに最新の 1 枚だけを取りに行く（`shell/platform/embedder/embedder_external_texture_gl.cc` 45〜51・203〜204 行目）。同期の仕組みは無い。形式は RGBA のプリマルチプライド（同 114〜115 行目）。大きさを変えるには新しいハンドルを渡す（`shell/platform/windows/external_texture_d3d.cc` 84 行目）。ヒットテストには当たるが、入力は転送しない（`packages/flutter/lib/src/rendering/texture.dart` 95 行目）。アプリに公開するのはアダプタで、デバイスではない（`shell/platform/windows/flutter_windows.cc` 297〜312 行目）。子ウィンドウを埋める形は未対応（`shell/platform/windows/compositor.h` 21 行目）。
+- **Avalonia 12.1.4:** `ICompositionGpuInterop.ImportImage` で共有ハンドルを取り込む（`src/Avalonia.Base/Rendering/Composition/CompositionExternalMemory.cs` 11〜32 行目）。同期は、キー付きミューテックスかセマフォ（同 71〜88 行目）。更新のたびに、ミューテックスを取ってテクスチャを写し取り（`src/Skia/Avalonia.Skia/Gpu/OpenGl/GlSkiaExternalObjectsFeature.cs` 191〜209 行目）、最新の 1 枚だけを持つ（`Server/ServerCompositionDrawingSurface.cs` 56〜59 行目）。`OpenGlControlBase` は普通の `Control` で、コンテキストの消失には通知と作り直しがあり（`src/Avalonia.OpenGL/Controls/OpenGlControlBase.cs` 154〜159 行目）、次のフレームを頼む口を持つ（同 256〜263 行目）。子ウィンドウを置く `NativeControlHost` は、回転を軸に沿った箱に直す（`src/Avalonia.Controls/NativeControlHost.cs` 151〜155 行目）。
+- **GPUI（zed v1.25.3）:** `surface` は macOS だけ（`crates/gpui/src/elements/surface.rs` 13〜17 行目）。Windows のレンダラは空の実装（`crates/gpui_windows/src/directx_renderer.rs` 816〜821 行目）。zed は、macOS のほかでは、動画のフレームを CPU の画像として毎フレーム送り直す（`crates/livekit_client/src/remote_video_track_view.rs` 78〜90 行目）。
+
+**契約（Grill の 1 回目、オーナーが決定）:**
+
+- **アプリが渡せるもの:** 種別つきのハンドルの 1 つの契約にする。種類は 2 つで、アプリが自分のデバイスで描いたテクスチャの共有ハンドル（D3D11 の共有ハンドルと NT ハンドル）と、CPU の画素バッファである。画素バッファは、ヘッドレスのテスト（§12.3）でも使う。
+- **フレームの受け渡し:** 最新の 1 枚だけを出す。アプリの描画が遅くても、UI のフレームは待たない。
+- **リサイズ:** 新しい大きさのフレームが来るまで、古いフレームを矩形に拡縮して出す。同期リサイズ（§2.11.1）の中で、アプリを待たない。
+- **入力:** サーフェスは普通のノードとしてヒット領域に載る。イベントは UI スレッドで、サーフェスの中の座標で渡す。描画のスレッドへの転送は、アプリが書く。上に重ねた UI が先に当たる。
+- **フレームの駆動:** アプリのスレッドが自分の間隔で描き、「新しいフレームがある」と知らせると、UI スレッドがフレームを 1 つ頼む。この知らせは、どのスレッドからでも呼べ、UI スレッドを起こすだけである。ほかの公開 API は UI スレッドの外から呼ぶと `InvalidOperationException` を投げるので（§2.12）、その例外になる。フレームごとに取り込んだテクスチャを渡す「更新」も、どのスレッドからでも呼べる 2 つ目の例外になる（Grill の 13 巡目でオーナーが決定、Issue #931。形は行 XS1 の設計で書く）。何も来なければ、UI スレッドは起きない（§11.3「変化の無いウィンドウ」）。
+- **形式とアルファ:** 8 ビットの RGBA と BGRA、プリマルチプライド、sRGB。画像（§5.0.4）と同じ扱いにする。
+- **描く形:** サーフェスは 1 枚の矩形として描く。切り抜き・変形・不透明度・重ね描きは、画像と同じに効く。
+- **子ウィンドウを埋める形:** この契約に入れない。行 D12（WebView などのネイティブ部品）で決める。
+- **描画の API（カメラ、シーン）:** 入れない。比べた 3 つのどれも持たない。アプリは自分のエンジンで描く。
+
+**契約（Grill の 2 回目の案。この節を入れる PR のマージで、オーナーの決定とする）:**
+
+- **XylemUI のデバイスは貸さない。** 代わりに、レンダラのアダプタの識別子（LUID）を公開する。アプリは、同じアダプタの上に自分のデバイスを作る。Flutter の公開 API と同じ形である。デバイスを貸すと、D3D11 のデバイスという GPU の型がレンダラの外の公開 API に出て（§5.0「DisplayListの原則」は、描画の命令が GPU 概念を持たないと定める。同じ線をアプリとの境界にも引く）、デバイスを作り直すたび（行 R1）にアプリの資源もすべて無効になる。共有ハンドルの経路の費用は行 XS1 の spike で測り、§11.3 の予算に収まらなければ、この点を諮り直す。
+- **同期:** 同期も、ハンドルと同じく種別つきにする。v1.0 の Windows の実装が受ける種別は、キー付きミューテックスだけである（`D3D11_RESOURCE_MISC_SHARED_KEYEDMUTEX`）。同期なしの共有テクスチャは受けない。D3D12 と Vulkan で描くアプリは、キー付きミューテックスを持てない（D3D12 の資源は NT ハンドルで D3D11 と共有できるが、同期は共有のフェンスである。Vulkan は外部メモリとセマフォ）。共有のフェンスの種別は、公開 API を壊さずに後の行で足せる形にしておく。Avalonia も、同期の種類を列挙で持つ（上の 71〜88 行目の `KeyedMutex`・`Semaphores`・`TimelineSemaphores`）。それまで、D3D12 と Vulkan のアプリは、D3D11 のテクスチャへ写すか、CPU の画素バッファで渡す（PR #804 のレビュー）。Windows 8 以降は NT ハンドルとの組み合わせが推奨で、作ったデバイスも開いたデバイスも、描画の命令の前に `AcquireSync` を、後に `ReleaseSync` を呼ぶ（Microsoft Learn の `D3D11_RESOURCE_MISC_FLAG`）。共有できるのは、ミップマップの無い 2D のテクスチャだけである（同）。
+- **写し取るか、直に読むか:** 行 XS1 の最初の spike で測ってから決める。知らせを受けたときにミューテックスを取って XylemUI のテクスチャへ写す形（Avalonia）と、フレームを描く間ミューテックスを持ってアプリのテクスチャを直に読む形である。測るのは、サーフェス 1 枚を 1280 × 720 と 3840 × 2160 で出したときの GPU の時間と、アプリの側が `AcquireSync` で待つ時間。
+- **デバイス消失:** 「取り込んだテクスチャが無効になった」という通知を持つ。通知は UI スレッドで届き、アプリはハンドルを出し直す。それまでサーフェスは何も描かない。行 XS1 では、通知の型と、出し直しで元に戻ることをテストで確かめる。実際の消失の経路は、行 R1 でつなぐ。
+- **UI のフレームに合わせて描く口:** 「次のフレームの始めに UI スレッドで呼ぶ」という登録の口を、公開で足す。登録がある間だけ、フレームの時計が回る。アニメーションの時計（§2.14）の上に置く。サーフェスに限らず、アプリが自分でアニメーションを進める用途にも使う。名前と形は、行 XS1 の Grill で決める。
+
+**行 XS1 で決めること:** 上の spike の結果（D3D12 のテクスチャを D3D11 のテクスチャへ写す費用も測る）、隠した窓と最小化した窓ではフレームが回らないので（§2.11）、窓が見えているかをアプリが読める口か、止まった・戻ったの知らせ（アプリが描き続けて GPU を使わないようにする。要件 9）、要素と持ち主の型の名前、a11y の役（§4.4.1）、取り込んだテクスチャを `TextureCache`（§5.0.4）に載せるか別に持つか、ヘッドレスのレンダラでの共有ハンドルの扱い。
+
+### 5.1 前提の訂正
+
+GPUドライバの不具合対応は「一度作れば終わり」ではなく「作り続けなければならない」領域であり、テキストシェーピングにおけるUnicode追従と構造的に同種の問題である。GPUI(Zed)の変遷:
+
+- macOS: 当初からMetal直叩きを継続（単一ベンダー・単一APIのため安定）
+- Linux: 当初Vulkanを薄くラップした`blade`を使用していたが、ドライバ起因の不具合（フリーズ等）対応が開発チームのキャパシティを超え、より広くメンテナンスされる`wgpu`への置き換えを進めている
+- Windows: 当初Linuxと同じVulkanベースだったが、Vulkan非対応環境（VM等）での起動失敗報告が多発したため、より広範に保証されるDirectX 11直叩きの新バックエンドに置き換えた（メモリフットプリントも改善）
+
+### 5.2 採用方針
+
+| プラットフォーム | 採用                              | 根拠                                                                                                                                                                                                                   |
+| ---------------- | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| macOS            | Metal直叩き                       | 単一ベンダー・単一API。GPUI自身が今も直叩きを維持。Obj-C ランタイム経由で呼ぶ（§2.9）                                                                                                                                  |
+| Windows          | DirectX 11直叩き                  | Vulkanより広範な互換性（VM含む）。GPUIが実際にVulkanから乗り換えた実例に倣う。D3D12ではなくD3D11を選ぶのも同じ理由。GPU 資源の寿命と書き込みの順序はランタイムが保証するので、明示的な同期は持たない（§5.0.2、S8b）。UI スレッドを `Present` で止めないための `ID3D11Fence` は行 R2（§2.11）                     |
+| Linux            | wgpu-native経由（自作原則の例外） | ディストロ・コンポジタ・ベンダーの組み合わせ数に対し、個人〜小規模チームが単独でドライバ回避策を書き続けるのは非現実的。GPUI自身がこの壁にぶつかり方針転換した実例がある。C API（`webgpu.h`）を `LibraryImport` で呼ぶ |
+
+.NET には Silk.NET・Vortice.Windows 等の GPU 抽象・ラッパーがあるが、§0 の Dependency Decision Matrix のとおり採用しない。Windows は TerraFX.Interop.Windows の宣言（抽象層を持たない生成バインディング）だけを使って D3D11 / DXGI の COM vtable を直接呼ぶ。macOS は Metal の Obj-C メッセージ呼び出しを自前で書く。
+
+**新たに生じるコスト**: 3プラットフォームで異なるシェーダー言語（MSL/HLSL/WGSL）が必要になる。GPUI自身もこれをコストとして認識していた。SDFベースの矩形・グリフ描画シェーダーはロジックを単純に保ち、3言語間で機械的に対応づけられる範囲に抑える。
+
+**シェーダーのコンパイル（C# 版で追加）:** スパイクではランタイムの `D3DCompile`（`d3dcompiler_47.dll`）を使ってよいが、本番は HLSL をビルド時に `fxc` / `dxc` でバイトコードへコンパイルし、埋め込みリソースとして同梱する。起動時間を短くし、ランタイムのコンパイラ DLL への依存をなくすためである。MSL も同様にビルド時に `.metallib` にする。WGSL は wgpu がランタイムで扱う。
+
+**S7（C# 版で検証済み、Issue #34）:** `XylemUI.Rendering.D3D11` の `D3D11Renderer` が、TerraFX の宣言で D3D11 / DXGI の COM vtable を直接呼び、ハードウェア（無ければ WARP）のデバイスと flip モデル（`FLIP_DISCARD`、2 バッファ）のスワップチェーンで FillRect を描いた。1 矩形は 1 インスタンスで、頂点シェーダが `SV_VertexID` から 4 隅を作る（頂点バッファは無い）。シェーダは実行時の `D3DCompile`（ビルド時のコンパイルは C0）。画素はバックバッファの readback で確かめた（JIT・NativeAOT）。COM の参照は `Dispose` と `Resize` の中で順に `Release` する。GPU との同期（Frame-in-flight と Event Query）は S8、デバイス消失は検出して `GpuDeviceLostException` を投げるだけで、作り直しは R1。`D3D11` という名前空間を自分で持つと TerraFX の `D3D11` クラスが隠れるので、`TerraFX.Interop.DirectX.D3D11` と書く。
+
+**Mica の窓のスワップチェーン（行 TB1、Issue #995 の Grill の 2 巡目でオーナーが決定）:** Mica の窓（22621 から。窓ごとに選ぶ口は §6.0.2 の `WindowOptions.Backdrop` で、決定（PR #1012 の問い 2））だけは、`CreateSwapChainForHwnd` でなく、DirectComposition の premultiplied のスワップチェーン（`CreateSwapChainForComposition`、`DXGI_ALPHA_MODE_PREMULTIPLIED`）で描き、透明で消す。ほかの窓は上の flip モデルの不透明のスワップチェーンのままである。不透明の窓は DirectComposition に移さない（決定（Issue #995 の問い 6）、2026-12-06）。作り方、測った値、移さない理由は §6.0.2「Mica の描き方」に書く。
+
+**失敗の後の後始末（S7 のレビューで追加）:** コンストラクタが途中で失敗したら（ウィンドウがすでにスワップチェーンを持っている、シェーダがコンパイルできない）、作ったものを解放してから投げる。`Resize` の `ResizeBuffers` が失敗すると（デバイス消失が典型）、レンダラはビューを持たないまま残る。`Draw` は `InvalidOperationException` を投げ、`Dispose` はすべての COM 参照を解放できる（R1 の作り直しの前提）。`DXGI_ERROR_DRIVER_INTERNAL_ERROR` もデバイス消失として扱う
+
+**作成にかかる時間（S7、M1a の起動時間の材料）:** NativeAOT・ハードウェアで `D3D11Renderer.Create` は 161〜167 ms。そのうち `D3D11CreateDevice` が 160〜175 ms（プロセスで最初の作成。別に測った値）で、実行時の `D3DCompile` は頂点 3.2 ms・ピクセル 1.3 ms（最初の呼び出し、DLL の読み込みを含む）。C0 でビルド時のコンパイルに替えて削れるのは数 ms で、起動時間の大部分はデバイスの作成
+
+### 5.3 Linuxのメモリフットプリント問題（決着）
+
+wgpu採用によりLinuxのみメモリフットプリントが増加する問題（空ウィンドウで約100MBという実例報告、対してGPUI自前レンダラは約10MB）について、完全な解決策はない。以下の理由から、**§11.3のメモリ目標をLinuxに限り明示的に緩和し、段階的な見直し余地を残す**方針で決着させる。
+
+**検討した代替案とその却下理由**
+- **blade(薄いVulkanラッパー)へ回帰する**: §5.1で確認した通り、Zed自身がまさにこのアプローチでドライバ起因のフリーズ問題に苦しみ、wgpuへの移行を進めている最中である。同じ問題を自チームで再現することになり、5.1の判断根拠と正面から矛盾するため却下。
+- **対応GPU/ドライバの組み合わせを最初から狭く限定し、自前の薄い実装で済ませる**: 「主要ディストロの直近数世代、Mesa最新版のみ公式サポート」のように対応範囲を絞れば、blade程度の薄い実装でも保守可能かもしれない。ただしこれは§1のプラットフォーム対応範囲（Linuxの主要ディストロ対応）を狭める判断であり、今回は要件を落とさない方針のため、v1では採用しない。**ただし将来的な選択肢として残す**（後述）。
+
+**決定事項**
+1. アイドル時メモリ目標（15〜25MB）は macOS/Windowsのみを対象とし、**Linuxは別途目標値を設ける**（暫定値として150MB程度を上限の目安とし、実装後に実測して見直す）。これは要件の後退ではなく、プラットフォーム間の技術的制約差を反映した目標の分離として扱う。C# 版では NativeAOT のランタイム（GC ヒープの初期確保を含む）の分が全プラットフォームに上乗せされるため、15〜25MB という値自体も §10.5 の P0 スパイクで実測してから確定する。GC ヒープの初期サイズは `GCHeapHardLimit` 等の設定で調整できる。
+2. まず**wgpuのデバッグ/検証レイヤーを無効化したリリースビルドで実際にメモリ使用量を計測する**ことを先行タスクとする。参照した約100MBという数値は公式サンプルでの計測であり、検証レイヤー込みかどうかが明記されておらず、リリースビルドでは相当程度圧縮される可能性がある。この実測を経ずに目標値を確定させない。
+3. 将来的な選択肢として、**「対応GPU/ドライバ範囲を限定した自前の薄いVulkan実装」への段階的移行**をロードマップ上のフェーズ2候補として明記する。v1のリリース後、実際のユーザー環境分布（対応漏れの報告状況）を見てから投資判断を行う。
+
+### 5.4 プラットフォーム別バックエンド振り分け図
+
+```mermaid
+flowchart LR
+    subgraph macOS
+        M1a["GPU: Metal直叩き"]
+        M2["ウィンドウ: AppKit直叩き"]
+    end
+    subgraph Windows
+        W1["GPU: DirectX 11直叩き"]
+        W2["ウィンドウ: Win32直叩き"]
+    end
+    subgraph Linux["Linux（自作原則の例外）"]
+        L1["GPU: wgpu-native経由"]
+        L2["ウィンドウ/トレイ: SDL3経由"]
+        L3["a11y: AT-SPI直叩き（SDL3対象外のため）"]
+    end
+```
+
+---
+

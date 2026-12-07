@@ -10,7 +10,7 @@
 
 Closes #N
 
-- Design: <!-- docs/design.ja.md §x.y / N/A -->
+- Design: <!-- docs/design/<chapter>.md §x.y / N/A -->
 
 ## Verification
 
