@@ -32,6 +32,19 @@ public sealed record FluentSizes
     public float IconButtonLarge { get; init; } = 40;
 
     /// <summary>
+    /// Gets the width and the height of a calendar's day: WinUI's 40 (the <c>MinWidth</c> and <c>MinHeight</c> of
+    /// <c>CalendarViewDayItem</c>, <c>CalendarView_themeresources.xaml</c> at microsoft/microsoft-ui-xaml 3f2cbed, lines 244 and
+    /// 245). The head of a weekday's column and of a week's row take it too; WinUI's compact density keeps it (its
+    /// <c>DensityStyles/Compact.xaml</c> has no value of the calendar).
+    /// </summary>
+    public float CalendarDay { get; init; } = 40;
+
+    /// <summary>
+    /// Gets the space around a calendar's day, on each side: WinUI's 1 (the <c>Margin</c> of <c>CalendarViewDayItem</c>, line 246).
+    /// </summary>
+    public float CalendarDayMargin { get; init; } = 1;
+
+    /// <summary>
     /// Gets the sizes of both densities: a button keeps its padding and its size in <see cref="Density.Compact"/>, as WinUI's
     /// buttons do (design §13.1, "Compact の値", decided on 2026-12-05).
     /// </summary>

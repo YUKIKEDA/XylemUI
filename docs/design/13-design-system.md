@@ -1966,6 +1966,12 @@ public sealed record DateTimeFieldOptions
   - 週の番号: `FirstDayOfWeek` でロケールと違う曜日から行を始めた時は、行の中の、ロケールの週の始まりの曜日の日を `LocaleData.WeekOfYear` に渡し、その番号で行を呼ぶ（en-GB を日曜始まりにすると、2024-01-07 から始まる行は、その行の月曜 01-08 の週 2）
   - 範囲の起点: 部品が最後に書いた範囲を覚え、アプリがその後に別の範囲か `null` を書いていたら、起点と終わりの押下の待ちを捨てる。Shift＋押す・Shift＋矢印は、アプリが書いた範囲の始まりから伸ばす（範囲が無ければ押した日から始める）
   - テーマ（`Fluent.Calendar` と `CalendarStyle`）は、この行の次の PR で入れる。行 B1・B2a の Primitives と同じく、見た目のない部品を先に出す
+- **Fluent のテーマの 1 つ目で決めた細部（提案、オーナーの確認待ち）:** `Fluent.Calendar` の 4 つの形と `CalendarStyle` を、上の「テーマ」の決定のとおりに足した。決定が書いていなかった所を、次のようにした
+  - 寸法は WinUI の `CalendarView`（microsoft-ui-xaml 3f2cbed の `CalendarView_themeresources.xaml`）から取る。日は 40×40 で周りに 1（244〜246 行目）で、`FluentSizes.CalendarDay` と `CalendarDayMargin` に足した。曜日と週の番号の見出しも同じ大きさにする。Compact は同じ値である（`DensityStyles/Compact.xaml` に CalendarView の値が無い）。年と 10 年の表示のセルは、月の表示の 7 段（見出しと 6 週）の高さを 3 段に分け、表示を替えても大きさが変わらない
+  - 色は Fluent v9 の `react-calendar-compat`（fluentui f9720c3 の `useCalendarDayGridStyles.styles.ts`・`useCalendarPickerStyles.styles.ts`・`useCalendarDayStyles.styles.ts`）のトークンで書く。テーマのほかの部品と同じく Fluent v9 の style を読み、WinUI の色の資源は Fluent 2 のトークンに無い名前なので使わない。選ばれた日は `colorBrandBackgroundInvertedSelected` と `colorBrandStroke1` の枠、範囲の間は枠なし、今日は `colorBrandBackground` と `colorNeutralForegroundOnBrand`、月の外は `colorNeutralForeground4`、使えない日は `colorNeutralForegroundDisabled`、ホバーと押下は `colorBrandBackgroundInvertedHover`・`Pressed` である。今日の日は、WinUI の今日と同じく日の円にする（`CalendarViewBaseItemChrome.cpp` 2102〜2115 行目。セルの短い辺の半分の角）
+  - 見出しの並びは Primitives のまま（前、見出し、次。Avalonia と同じ）。WinUI と Fluent v9 は見出しを左に、2 つの矢印を右に置くが、並びを替えると a11y の木の順も替わる。矢印は Fluent のアイコン（`ChevronLeft16Regular`・`ChevronRight16Regular`）で、ボタンは `IconButtonMedium` の正方形である
+  - アプリが `CalendarOptions.Day` などを渡した時は、その中身がテーマの中身に替わる。セルの大きさとフォーカスの輪は、テーマのままである
+  - セルのノードに見た目を置く口は、行 B1 の `SegmentedButton` と同じく Primitives の内部の多重定義（`Calendar(..., Action<Element, CalendarPart>)`）で、公開の API は増やさない
 
 **CalendarDatePicker:**
 
