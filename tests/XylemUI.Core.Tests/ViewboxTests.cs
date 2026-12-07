@@ -1,0 +1,387 @@
+using System.Numerics;
+using XylemUI.Testing;
+using XylemUI.Text;
+using static XylemUI.Elements;
+using static XylemUI.Tests.FrameDoubles;
+
+namespace XylemUI.Tests;
+
+// The viewbox (design §13.1, "The container group", Viewbox; row B3, the first implementation PR): its five fits, its clip, its size
+// from the content's, and a new size that lays the content out no more. The content here is boxes of fixed sizes; the scale is the
+// transform of the node the viewbox makes between itself and the content.
+[Collection(UiThreadGroup.Name)]
+public sealed class ViewboxTests(UiThreadFixture ui)
+{
+    private static readonly Color Gray = Color.FromRgb(0x808080);
+
+    /// <summary>
+    /// Each fit centers the content in the box and scales it about its center as an image's fit fills its box.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window of 200 x 100; a viewbox of 100 x 100 at (0, 0) with a box of 40 x 20 as its content.
+    ///
+    /// Steps:
+    /// - Mount it with the fit; read the node between the viewbox and the content.
+    ///
+    /// Expected:
+    /// - The node is 40 x 20 at (30, 40). Its transform scales by 2.5 for Contain, 5 for Cover, 2.5 across and 5 down for Fill, and
+    ///   1 for ScaleDown and None. A viewbox of 20 x 20 with ScaleDown scales by 0.5, its node at (-10, 0).
+    /// </remarks>
+    /// <param name="fit">The fit.</param>
+    /// <param name="side">The viewbox's width and height.</param>
+    /// <param name="x">The expected horizontal scale.</param>
+    /// <param name="y">The expected vertical scale.</param>
+    [Theory]
+    [InlineData(ImageFit.Contain, 100, 2.5f, 2.5f)]
+    [InlineData(ImageFit.Cover, 100, 5f, 5f)]
+    [InlineData(ImageFit.Fill, 100, 2.5f, 5f)]
+    [InlineData(ImageFit.ScaleDown, 100, 1f, 1f)]
+    [InlineData(ImageFit.None, 100, 1f, 1f)]
+    [InlineData(ImageFit.ScaleDown, 20, 0.5f, 0.5f)]
+    public void Fit_CentersAndScalesTheContent(ImageFit fit, float side, float x, float y) =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene();
+            Element box = default;
+            scene.Mount(() => box = Viewbox(Box().Width(40).Height(20), fit).Width(side).Height(side));
+
+            NodeHandle inner = scene.Tree.Nodes.GetRef(box.Node).FirstChild;
+            Assert.Equal(new Rect((side - 40) / 2, (side - 20) / 2, 40, 20), scene.Tree.GetRect(inner));
+            Assert.Equal(Matrix3x2.CreateScale(x, y), scene.Tree.Nodes.GetRef(inner).Visual?.Transform);
+        });
+
+    /// <summary>
+    /// The content is hit where it is drawn, scaled, and not where its box lies before the scale; what goes past the viewbox is
+    /// cut off and is not hit.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window of 200 x 100. A row of a box of 50 x 100, a Contain viewbox of 50 x 100 whose content is a box of 40 x 20 that counts
+    ///   its clicks, and a Cover viewbox of 50 x 100 with the same content.
+    ///
+    /// Steps:
+    /// - Click (52, 45), inside the first content as drawn (50 to 100 across, 37.5 to 62.5 down) and outside its box before the
+    ///   scale (55 to 95, 40 to 60); click (75, 20), inside the first viewbox and above the content drawn. Click (105, 50) and
+    ///   (95, 80): the second content is drawn 200 x 100 over 25 to 225 across, its viewbox is 100 to 150, and the first content
+    ///   is not drawn at (95, 80).
+    ///
+    /// Expected:
+    /// - The first content counts 1 click; the second counts 1.
+    /// </remarks>
+    [Fact]
+    public void HitTest_FollowsTheScale_AndTheClip() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene();
+            int first = 0;
+            int second = 0;
+            scene.Mount(() =>
+                Row(
+                    Box().Width(50).Height(100),
+                    Viewbox(Box().Width(40).Height(20).OnClick(() => first++)).Width(50).Height(100),
+                    Viewbox(Box().Width(40).Height(20).OnClick(() => second++), ImageFit.Cover).Width(50).Height(100)
+                )
+            );
+
+            scene.Click(52, 45);
+            scene.Click(75, 20);
+            scene.Click(105, 50);
+            scene.Click(95, 80);
+
+            Assert.Equal(1, first);
+            Assert.Equal(1, second);
+        });
+
+    /// <summary>
+    /// A viewbox given no size takes the content's, scaled to fit the space its parent gives; given one side, it takes the other
+    /// from the content's ratio.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window of 200 x 100; content boxes of 40 x 20.
+    ///
+    /// Steps:
+    /// - Mount a column of: a row with a viewbox of no size; a row with a viewbox of width 80; a viewbox of no size in the column,
+    ///   which stretches it across.
+    ///
+    /// Expected:
+    /// - The viewboxes are 40 x 20, 80 x 40, and 200 x 100.
+    /// </remarks>
+    [Fact]
+    public void Size_FollowsTheContentScaledToTheSpace() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene();
+            Element[] made = new Element[3];
+            scene.Mount(() =>
+                Column(
+                    Row(made[0] = Viewbox(Box().Width(40).Height(20))),
+                    Row(made[1] = Viewbox(Box().Width(40).Height(20)).Width(80)),
+                    made[2] = Viewbox(Box().Width(40).Height(20))
+                )
+            );
+
+            Assert.Equal(
+                [(40f, 20f), (80f, 40f), (200f, 100f)],
+                made.Select(e => (scene.Tree.GetRect(e.Node).Width, scene.Tree.GetRect(e.Node).Height))
+            );
+        });
+
+    /// <summary>
+    /// A new size of the window changes the viewbox's size and its scale, and lays out none of its content; a new size of the
+    /// content fits it again.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window of 200 x 100; a viewbox that the window's width stretches, whose content is a column of 10 boxes of 40 x 2.
+    ///
+    /// Steps:
+    /// - Record the nodes whose layout runs; make the window 300 x 150. Then give the column's boxes the width 80.
+    ///
+    /// Expected:
+    /// - After the resize, the viewbox is 300 x 150 and scales by 7.5; no node of the column ran its layout, the viewbox did. After
+    ///   the new width, it is 300 x 75 and scales by 3.75.
+    /// </remarks>
+    [Fact]
+    public void Resize_ScalesAgain_AndLaysTheContentOutNoMore() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene();
+            Element box = default;
+            Element column = default;
+            var rows = new Element[10];
+            scene.Mount(() =>
+            {
+                for (int i = 0; i < rows.Length; i++)
+                {
+                    rows[i] = Box().Width(40).Height(2);
+                }
+
+                column = Column(rows);
+                return box = Viewbox(column);
+            });
+            NodeHandle inner = scene.Tree.Nodes.GetRef(box.Node).FirstChild;
+            Assert.Equal(Matrix3x2.CreateScale(5), scene.Tree.Nodes.GetRef(inner).Visual?.Transform);
+
+            var ran = new List<NodeHandle>();
+            scene.Tree.LayoutRunHook = ran.Add;
+            scene.Frames.Resize(new Size(300, 150), 1);
+
+            Assert.Equal(new Rect(0, 0, 300, 150), scene.Tree.GetRect(box.Node));
+            Assert.Equal(Matrix3x2.CreateScale(7.5f), scene.Tree.Nodes.GetRef(inner).Visual?.Transform);
+            Assert.Contains(box.Node, ran);
+            Assert.DoesNotContain(inner, ran);
+            Assert.DoesNotContain(column.Node, ran);
+            Assert.All(rows, row => Assert.DoesNotContain(row.Node, ran));
+
+            foreach (Element row in rows)
+            {
+                _ = row.Width(80);
+            }
+
+            scene.Frame();
+            Assert.Equal(new Rect(0, 0, 300, 75), scene.Tree.GetRect(box.Node));
+            Assert.Equal(Matrix3x2.CreateScale(3.75f), scene.Tree.Nodes.GetRef(inner).Visual?.Transform);
+        });
+
+    /// <summary>
+    /// A transform set on the content stays the content's: the viewbox's scale is on the node it makes.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window of 200 x 100; a viewbox of 100 x 100 whose content, a box of 40 x 20, is moved 3 across by a transform.
+    ///
+    /// Steps:
+    /// - Mount it.
+    ///
+    /// Expected:
+    /// - The content's transform is the move; the node between scales by 2.5.
+    /// </remarks>
+    [Fact]
+    public void Transform_OfTheContent_StaysItsOwn() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene();
+            Element content = default;
+            Element box = default;
+            scene.Mount(() =>
+                box = Viewbox(content = Box().Width(40).Height(20).Transform(Matrix3x2.CreateTranslation(3, 0))).Width(100).Height(100)
+            );
+
+            NodeHandle inner = scene.Tree.Nodes.GetRef(box.Node).FirstChild;
+            Assert.Equal(Matrix3x2.CreateTranslation(3, 0), scene.Tree.Nodes.GetRef(content.Node).Visual?.Transform);
+            Assert.Equal(Matrix3x2.CreateScale(2.5f), scene.Tree.Nodes.GetRef(inner).Visual?.Transform);
+        });
+
+    /// <summary>
+    /// A fit that is none of the five is refused.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window's root function that makes a viewbox with the fit 5.
+    ///
+    /// Steps:
+    /// - Mount it.
+    ///
+    /// Expected:
+    /// - <see cref="ArgumentOutOfRangeException"/> for <c>fit</c>.
+    /// </remarks>
+    [Fact]
+    public void Fit_OutOfRange_Throws() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene();
+            ArgumentOutOfRangeException thrown = Assert.Throws<ArgumentOutOfRangeException>(() => scene.Mount(() => Viewbox(Box(), (ImageFit)5)));
+            Assert.Equal("fit", thrown.ParamName);
+        });
+
+    /// <summary>
+    /// A frame that the window's new size lays out, which scales the viewbox again, allocates nothing (design §13.1, "Measures" 7).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The resized scene above; warmed up with 20 resizes to 200 x 200 and 220 x 200 in turn.
+    ///
+    /// Steps:
+    /// - 1,000 iterations in the windows of <c>PerformanceAssert.DoesNotAllocate</c>: tell the tree of a new width, 200 or 220 in
+    ///   turn, and run the frame. The width bounds the scale: 5 and 5.5.
+    ///
+    /// Expected:
+    /// - 0 bytes in every window; the last frame's scale follows the last width.
+    /// </remarks>
+    [Fact]
+    public void Resize_AllocatesNothing() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene();
+            Element box = default;
+            scene.Mount(() =>
+            {
+                var rows = new Element[10];
+                for (int i = 0; i < rows.Length; i++)
+                {
+                    rows[i] = Box().Width(40).Height(2);
+                }
+
+                return box = Viewbox(Column(rows));
+            });
+
+            for (int i = 0; i < 20; i++)
+            {
+                scene.ResizeTo(200 + ((i & 1) * 20));
+            }
+
+            _ = PerformanceAssert.DoesNotAllocate(1_000, i => scene.ResizeTo(200 + ((i & 1) * 20)));
+            scene.ResizeTo(220);
+            NodeHandle inner = scene.Tree.Nodes.GetRef(box.Node).FirstChild;
+            Assert.Equal(Matrix3x2.CreateScale(5.5f), scene.Tree.Nodes.GetRef(inner).Visual?.Transform);
+        });
+
+    // A window of 200 x 100 logical pixels with no text: its tree, frames, and input.
+    private sealed class Scene : IDisposable
+    {
+        private ScopeHandle _scope;
+
+        public Scene()
+        {
+            Tree = new UiTree();
+            Root = Tree.CreateNode(new LayoutStyle());
+            Atlas = new GlyphAtlas(new NoGlyphs());
+            Frames = new WindowFrames(Tree, Root, new CountingTarget(), Atlas, Scheduler, Gray);
+            Input = new WindowInput(Tree, Frames, new NoPlatform());
+        }
+
+        public UiTree Tree { get; }
+
+        public NodeHandle Root { get; }
+
+        public GlyphAtlas Atlas { get; }
+
+        public CountingScheduler Scheduler { get; } = new();
+
+        public WindowFrames Frames { get; }
+
+        public WindowInput Input { get; }
+
+        public void Mount(Func<Element> root)
+        {
+            UiTree.Current = Tree;
+            try
+            {
+                _scope = Scope.Create(() => Tree.AppendChild(Root, root().Node));
+            }
+            finally
+            {
+                UiTree.Current = null;
+            }
+
+            Frames.Resize(new Size(200, 100), 1);
+        }
+
+        // Runs the frame asked for, if one is.
+        public void Frame()
+        {
+            if (Scheduler.Pending)
+            {
+                Scheduler.Run();
+            }
+        }
+
+        // Tells the tree of a new width of the window, 200 high, as the window's resize does, and runs the frame it asks for.
+        public void ResizeTo(float width)
+        {
+            Invalidation.NotifyWindowResized(Tree, Root, new Size(width, 200));
+            Frames.RunFrame();
+        }
+
+        public void Click(int x, int y)
+        {
+            Input.Handle(
+                new PointerInput(
+                    PointerInputKind.Down,
+                    x,
+                    y,
+                    PointerButton.Left,
+                    PointerButtons.Left,
+                    KeyModifiers.None,
+                    1,
+                    TimeSpan.Zero,
+                    PointerType.Mouse
+                )
+            );
+            Input.Handle(
+                new PointerInput(
+                    PointerInputKind.Up,
+                    x,
+                    y,
+                    PointerButton.Left,
+                    PointerButtons.None,
+                    KeyModifiers.None,
+                    1,
+                    TimeSpan.Zero,
+                    PointerType.Mouse
+                )
+            );
+        }
+
+        public void Dispose()
+        {
+            if (Scope.IsAlive(_scope))
+            {
+                Scope.Dispose(_scope);
+            }
+
+            Atlas.Dispose();
+        }
+    }
+
+    private sealed class NoPlatform : IPointerPlatform
+    {
+        public void Capture() { }
+
+        public void ReleaseCapture() { }
+
+        public void SetCursor(CursorKind cursor) { }
+    }
+}

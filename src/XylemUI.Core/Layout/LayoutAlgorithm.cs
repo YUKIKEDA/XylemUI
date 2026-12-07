@@ -158,6 +158,28 @@ internal abstract record LayoutAlgorithm
         /// <inheritdoc/>
         internal override LayoutAlgorithm WithGap(LengthPercentage gap) => new Virtual(Props with { Gap = gap });
     }
+
+    /// <summary>
+    /// Fits its one child into its content box by a scale (design §13.1, "The container group", Viewbox): the child is laid out
+    /// at its max-content size whatever the box's size, centered in the content box, and scaled about its center as the fit asks.
+    /// The box sizes as a leaf whose content is the child's size times the scale that fits it into the space given (Avalonia's
+    /// <c>Viewbox.MeasureOverride</c>).
+    /// </summary>
+    /// <param name="Fit">How the child fills the box.</param>
+    public sealed record Viewbox(ImageFit Fit) : LayoutAlgorithm
+    {
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            if (!RecordText.IsEnabled)
+            {
+                return "Viewbox";
+            }
+
+            var text = RecordText.Begin("Viewbox");
+            return RecordText.End(text, PrintMembers(text));
+        }
+    }
 }
 
 /// <summary>

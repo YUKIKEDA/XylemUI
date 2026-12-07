@@ -452,10 +452,21 @@ internal static partial class LayoutEngine
         {
             size = ComputeGrid(tree, in style, grid.Props, firstChild, in input, commit, out baselineChild);
         }
+        else if (style.Algorithm is LayoutAlgorithm.Block blockLayout)
+        {
+            size = ComputeBlock(tree, in style, blockLayout.Props, firstChild, in input, commit);
+            baselineChild = firstChild;
+        }
         else
         {
-            size = ComputeBlock(tree, in style, ((LayoutAlgorithm.Block)style.Algorithm).Props, firstChild, in input, commit);
-            baselineChild = firstChild;
+            // A box that scales its one child to fit, sized as a leaf of the child's scaled size (design §13.1, Viewbox). Tested
+            // last, so that the other algorithms pay no more than the cast the block paid before.
+            ImageFit fit = ((LayoutAlgorithm.Viewbox)style.Algorithm).Fit;
+            size = ComputeLeaf(tree, handle, in style, measure, null, in input, commit, out baseline);
+            if (commit)
+            {
+                PlaceViewboxChild(tree, in style, fit, firstChild, size, input.ParentSize.Width);
+            }
         }
 
         ref UiNode n = ref tree.Nodes.GetRef(handle);

@@ -95,4 +95,32 @@ public sealed class ImageFittingTests
             }
         }
     }
+
+    /// <summary>
+    /// A side of the box that is not bounded takes the other side's scale, both unbounded scale by 1, content of size 0 scales by
+    /// 0 on that side, and ScaleDown never scales up (Avalonia's <c>MediaExtensions.CalculateScaling</c>).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Content of 40 x 20.
+    ///
+    /// Steps:
+    /// - Ask for the scales into: 80 wide and no height bound, for Contain, Cover, and Fill; no width bound and 10 high, for Fill
+    ///   and ScaleDown; no bound, for Cover; 80 x 80, for ScaleDown; 80 x 80 for content 0 wide, for Fill.
+    ///
+    /// Expected:
+    /// - (2, 2) three times; (0.5, 0.5) twice; (1, 1) twice; (0, 4).
+    /// </remarks>
+    [Fact]
+    public void Scale_UnboundedSide_TakesTheOtherSidesScale()
+    {
+        Assert.Equal(new Vector2(2, 2), ImageFitting.Scale(ImageFit.Contain, 80, float.NaN, 40, 20));
+        Assert.Equal(new Vector2(2, 2), ImageFitting.Scale(ImageFit.Cover, 80, float.NaN, 40, 20));
+        Assert.Equal(new Vector2(2, 2), ImageFitting.Scale(ImageFit.Fill, 80, float.NaN, 40, 20));
+        Assert.Equal(new Vector2(0.5f, 0.5f), ImageFitting.Scale(ImageFit.Fill, float.NaN, 10, 40, 20));
+        Assert.Equal(new Vector2(0.5f, 0.5f), ImageFitting.Scale(ImageFit.ScaleDown, float.NaN, 10, 40, 20));
+        Assert.Equal(Vector2.One, ImageFitting.Scale(ImageFit.Cover, float.NaN, float.NaN, 40, 20));
+        Assert.Equal(Vector2.One, ImageFitting.Scale(ImageFit.ScaleDown, 80, 80, 40, 20));
+        Assert.Equal(new Vector2(0, 4), ImageFitting.Scale(ImageFit.Fill, 80, 80, 0, 20));
+    }
 }
