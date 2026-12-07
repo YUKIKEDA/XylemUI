@@ -514,7 +514,8 @@ public sealed class DialogButtonsTests
     ///
     /// Expected:
     /// - The flyout: Dialog without Modal, named "Share", described "Anyone with the link can see it.", labelled by the title. The
-    ///   popconfirm: Dialog without Modal, named "Remove it?"; its buttons are there, Cancel focused; Esc chooses false.
+    ///   popconfirm: Dialog without Modal, named "Remove it?"; its buttons are there, the default "Remove" focused (the title takes no focus, and nothing is destructive); Esc chooses
+    ///   false.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -543,9 +544,9 @@ public sealed class DialogButtonsTests
         popconfirm.Set(true);
         _ = app.PumpAndSettle();
         AccessibilityNodeInfo asked = app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.Dialog)));
-        Element cancel = Assert.Single(app.FindByRole(SemanticsRole.Button, "Cancel"));
-        _ = Assert.Single(app.FindByRole(SemanticsRole.Button, "Remove"));
-        bool cancelFocused = app.Tree.Focus.Focused == cancel.Node;
+        _ = Assert.Single(app.FindByRole(SemanticsRole.Button, "Cancel"));
+        Element remove = Assert.Single(app.FindByRole(SemanticsRole.Button, "Remove"));
+        bool defaultFocused = app.Tree.Focus.Focused == remove.Node;
         _ = app.Keyboard.Press(Key.Escape);
         _ = app.PumpAndSettle();
 
@@ -553,7 +554,7 @@ public sealed class DialogButtonsTests
         Assert.Equal(("Share", "Anyone with the link can see it."), (shown.Name, shown.Description));
         Assert.Equal([title], shown.LabelledBy);
         Assert.Equal(("Remove it?", SemanticsStates.None), (asked.Name, asked.States & SemanticsStates.Modal));
-        Assert.True(cancelFocused);
+        Assert.True(defaultFocused);
         Assert.Equal([false], chosen);
         Assert.Empty(app.Popups);
     }
