@@ -155,8 +155,6 @@ public static partial class Primitive
         return button;
     }
 
-    // A button whose click turns a value and then runs the app's click (Avalonia's order), with the checked pseudo-state and the
-    // accessibility of the value.
     // Writes the kind of part assistive technology reads for a node, in the window's language (design §13.1, "種類の名前"): a
     // switch's "Toggle Switch", as WinUI's ToggleSwitchAutomationPeer names it, and a split button's "Split Button", UIA's control
     // type of WinUI's split buttons.
@@ -175,6 +173,8 @@ public static partial class Primitive
         });
     }
 
+    // A button whose click turns a value and then runs the app's click (Avalonia's order), with the checked pseudo-state and the
+    // accessibility of the value.
     private static Element MakeToggle(Element content, Signal<bool> value, Action? onClick, AccessibilityInfo off, AccessibilityInfo on)
     {
         Element button = Box(content)
