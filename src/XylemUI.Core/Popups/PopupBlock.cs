@@ -47,9 +47,9 @@ internal sealed class PopupBlock
         _owner = owner;
         _framePresence = options.Motion is { } motion ? new Presence(this, motion) : null;
 
-        // A standard popup the anchor opens makes it expandable to assistive technology; a tooltip, a drag's preview, a popup
-        // that takes no focus, and a popup of the window do not (§4.4.1, "Expandable anchors").
-        if (options.IsStandard && !options.OfWindow)
+        // A standard or attached popup the anchor opens makes it expandable to assistive technology; a tooltip, a drag's preview,
+        // a popup that takes no focus, and a popup of the window do not (§4.4.1, "Expandable anchors").
+        if (options.MarksAnchor)
         {
             tree.AddPopupAnchor(anchor, this);
         }
@@ -136,6 +136,20 @@ internal sealed class PopupBlock
                 PopupBlock made = block;
                 Scope.OnCleanup(made.CloseNow);
                 _ = Effect.Create(() => made.Change(isOpen.Get()));
+
+                // A new range of an attached popup's anchor places it again in the next frame (design §7.3, "Where the second kind
+                // goes"); a frame with a layout or a paint update places it anyway.
+                if (options.IsAttachedShow && options.AnchorRange is { } range)
+                {
+                    _ = Effect.Create(() =>
+                    {
+                        _ = range.Get();
+                        if (made._popup is { Closing: false } popup)
+                        {
+                            Invalidation.Invalidate(tree, popup.Root, ChangeKind.Color);
+                        }
+                    });
+                }
             },
             "Popup"
         );

@@ -50,6 +50,7 @@ public static partial class Primitive
         private SynchronizationContext? _ui;
         private bool _caretShown = true;
         private bool _writing;
+        private bool _appWrite;
         private float? _preferredX;
 
         // The tops and heights of the leaf's lines, for the layout they were stacked for.
@@ -163,14 +164,25 @@ public static partial class Primitive
                 .On(FocusEventKind.FocusIn, EventPhase.Bubble, FocusIn)
                 .On(FocusEventKind.FocusOut, EventPhase.Bubble, FocusOut);
 
+            // The field that shows the text being composed writes it to the app's TextEditing (design §4.7).
+            options.Editing?.Bind(_field, text);
             _ = Effect.Create(() =>
             {
                 string value = text.Get();
                 if (!_writing && value != _editor.Text)
                 {
-                    CommitComposition();
-                    _editor.Reset(value);
-                    Changed(selectionOnly: false);
+                    // An app's write is no user's edit: a candidate list does not open on it (design §13.1, "The candidate list").
+                    _appWrite = true;
+                    try
+                    {
+                        CommitComposition();
+                        _editor.Reset(value);
+                        Changed(selectionOnly: false);
+                    }
+                    finally
+                    {
+                        _appWrite = false;
+                    }
                 }
             });
             if (options.Selection is { } shared)
@@ -377,6 +389,16 @@ public static partial class Primitive
 
             PaintSelection();
             TellInputMethod();
+
+            // The text the field shows, the text being composed included, goes to the app's TextEditing; then a user's edit is told.
+            if (options.Editing is { } editing)
+            {
+                editing.Write(_editor.Text, _composition is { } shown ? new TextSelection(shown.Start, shown.End) : null);
+                if (!selectionOnly && !_appWrite)
+                {
+                    editing.UserEdited?.Invoke();
+                }
+            }
 
             // The signals take committed text only: the text being composed is the field's until its commit (as Avalonia keeps it
             // in PreeditText, out of Text).

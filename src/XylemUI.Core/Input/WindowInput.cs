@@ -982,7 +982,7 @@ internal sealed partial class WindowInput
         PopupHandle? pressed = hit.IsNone ? null : _tree.Popups.PopupContaining(hit);
         bool onBackdrop = pressed is not null && hit == pressed.Root;
         int open = _tree.Popups.Count;
-        if (_tree.Popups.PressOutside(pressed, onBackdrop))
+        if (_tree.Popups.PressOutside(pressed, hit, onBackdrop))
         {
             return true;
         }

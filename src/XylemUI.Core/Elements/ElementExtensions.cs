@@ -610,7 +610,7 @@ public static partial class ElementExtensions
     /// <summary>
     /// Sets what the checked state lays over the node's own look, under the hovered and the pressed looks (design §13.1, "The
     /// pseudo-state Checked"): while the node is checked, as a toggle button is while its value is on. The looks lie in this order:
-    /// the node's own, checked, hovered, pressed, open, drag over, the three focus states, and disabled.
+    /// the node's own, checked, selected, hovered, pressed, open, drag over, the three focus states, and disabled.
     /// </summary>
     /// <param name="element">The node.</param>
     /// <param name="style">The values that replace the node's while it is checked.</param>
@@ -619,6 +619,22 @@ public static partial class ElementExtensions
     public static Element Checked(this Element element, PaintStyle style)
     {
         element.TreeOrThrow().SetCheckedStyle(element.Node, style);
+        return element;
+    }
+
+    /// <summary>
+    /// Sets what the selected state lays over the node's checked look, under the hovered and the pressed looks (design §13.1, "The
+    /// candidate list"): while the node is the row a list chooses with the keys and the focus stays elsewhere, as a candidate list's
+    /// selected candidate. The looks lie in this order: the node's own, checked, selected, hovered, pressed, open, drag over, the three
+    /// focus states, and disabled.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="style">The values that replace the node's while it is selected.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">The style's opacity or transform is out of its range.</exception>
+    public static Element Selected(this Element element, PaintStyle style)
+    {
+        element.TreeOrThrow().SetSelectedStyle(element.Node, style);
         return element;
     }
 

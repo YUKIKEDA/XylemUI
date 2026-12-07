@@ -60,4 +60,10 @@ internal enum PseudoState : ushort
     /// (<see cref="RareStyles.Checked"/>) lies under the hovered and the pressed ones.
     /// </summary>
     Checked = 1 << 8,
+
+    /// <summary>
+    /// The node is the row a list chooses with the keys while the focus stays elsewhere: a candidate list's selected candidate (design
+    /// §13.1, "The candidate list"). Its look (<see cref="RareStyles.Selected"/>) lies over the checked one and under the hovered one.
+    /// </summary>
+    Selected = 1 << 9,
 }

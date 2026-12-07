@@ -150,6 +150,7 @@ internal sealed class PseudoStyles
             PseudoState.Hovered => Hovered is not null,
             PseudoState.Pressed => Pressed is not null,
             PseudoState.Checked => Rare?.Checked is not null,
+            PseudoState.Selected => Rare?.Selected is not null,
             PseudoState.Open => Rare?.Open is not null,
             PseudoState.DragOver => Rare?.DragOver is not null,
             PseudoState.Focused => Focus?.Focused is not null,
@@ -182,6 +183,12 @@ internal sealed class RareStyles
     /// Gets or sets what the drag-over state lays over the open one (design §7, "Drag and drop"); <see langword="null"/> for nothing.
     /// </summary>
     public PaintStyle? DragOver { get; internal set; }
+
+    /// <summary>
+    /// Gets or sets what the selected state lays over the checked one, under the hovered one (design §13.1, "The candidate list");
+    /// <see langword="null"/> for nothing.
+    /// </summary>
+    public PaintStyle? Selected { get; internal set; }
 }
 
 /// <summary>

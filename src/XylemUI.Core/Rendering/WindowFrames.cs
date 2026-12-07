@@ -544,8 +544,21 @@ internal sealed partial class WindowFrames
                 continue;
             }
 
+            // An attached popup moves with its anchor, and hides while a scroll container above the anchor shows none of it (design
+            // §7.3, "Closing" of "The three kinds of popup").
+            Rect anchor;
+            if (popup.Options.IsAttachedShow)
+            {
+                Rect box = WindowBox(popup.Anchor);
+                HideOutOfView(popup, box);
+                anchor = placement.AnchorRect ?? AttachedAnchor(popup, box);
+            }
+            else
+            {
+                anchor = placement.AnchorRect ?? WindowBox(popup.Anchor);
+            }
+
             ref LayoutState frame = ref _tree.Nodes.GetRef(popup.Frame).Layout;
-            Rect anchor = placement.AnchorRect ?? WindowBox(popup.Anchor);
             Rect placed = PopupPositioner.Place(placement, anchor, new Size(frame.Rect.Width, frame.Rect.Height), bounds);
             if (placed.X != frame.Rect.X || placed.Y != frame.Rect.Y)
             {
@@ -567,7 +580,49 @@ internal sealed partial class WindowFrames
             return false;
         }
 
-        return scroll != popup.AnchorScroll && popup.Options.ClosesOnDeactivationAndScroll;
+        return scroll != popup.AnchorScroll && popup.Options.ClosesOnScroll;
+    }
+
+    // The rectangle an attached popup is placed against: the range of its anchor's text (PopupOptions.AnchorRange) where the anchor
+    // has a client of the text input that is laid out, the anchor's box otherwise (design §7.3, "Where the second kind goes").
+    private Rect AttachedAnchor(PopupHandle popup, Rect box)
+    {
+        if (
+            popup.Options.AnchorRange?.Get() is { } range
+            && _tree.TextInputClientOf(popup.Anchor) is { } client
+            && client.BoundsOf(range.Start, range.End, out Rect bounds)
+        )
+        {
+            return bounds;
+        }
+
+        return box;
+    }
+
+    // Hides an attached popup while a scroll container above its anchor shows none of the anchor's box, and shows it again when one
+    // does; the frame's style changes only when the answer does.
+    private void HideOutOfView(PopupHandle popup, Rect anchor)
+    {
+        bool hidden = false;
+        for (NodeHandle at = _tree.Nodes.GetRef(popup.Anchor).Parent; !at.IsNone && !hidden; at = _tree.Nodes.GetRef(at).Parent)
+        {
+            if (_tree.Nodes.GetRef(at).Layout.Style.IsScrollContainer)
+            {
+                Rect view = WindowBox(at);
+                hidden =
+                    anchor.X >= view.X + view.Width
+                    || anchor.Y >= view.Y + view.Height
+                    || anchor.X + anchor.Width <= view.X
+                    || anchor.Y + anchor.Height <= view.Y;
+            }
+        }
+
+        LayoutStyle style = _tree.Nodes.GetRef(popup.Frame).Layout.Style;
+        if (style.Hidden != hidden)
+        {
+            _tree.SetStyle(popup.Frame, style with { Hidden = hidden });
+            popup.NeedsBuild = true;
+        }
     }
 
     // The sum of the scroll positions of the scroll containers above a node, up to its render root.
@@ -896,6 +951,12 @@ internal sealed partial class WindowFrames
                 Over(isChecked, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
             }
 
+            // Selected over checked, under the hovered look (design §13.1, "The candidate list").
+            if ((state & PseudoState.Selected) != 0 && styles.Rare?.Selected is { } selected)
+            {
+                Over(selected, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
+            }
+
             if ((state & PseudoState.Hovered) != 0 && styles.Hovered is { } hovered)
             {
                 Over(hovered, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
@@ -1072,6 +1133,7 @@ internal sealed partial class WindowFrames
         PseudoStyles styles = node.Visual!.States!;
         InnerRing? ring = null;
         Ring(state, PseudoState.Checked, styles.Rare?.Checked, ref ring);
+        Ring(state, PseudoState.Selected, styles.Rare?.Selected, ref ring);
         Ring(state, PseudoState.Hovered, styles.Hovered, ref ring);
         Ring(state, PseudoState.Pressed, styles.Pressed, ref ring);
         Ring(state, PseudoState.Open, styles.Rare?.Open, ref ring);
