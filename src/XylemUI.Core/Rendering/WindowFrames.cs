@@ -951,10 +951,10 @@ internal sealed partial class WindowFrames
                 Over(isChecked, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
             }
 
-            // Selected over checked, under the hovered look (design §13.1, "The candidate list").
-            if ((state & PseudoState.Selected) != 0 && styles.Rare?.Selected is { } selected)
+            // Selected over checked and under hovered, so that a selected row still shows the pointer over it (design §2.13).
+            if ((state & PseudoState.Selected) != 0 && styles.Rare?.Selected is { } isSelected)
             {
-                Over(selected, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
+                Over(isSelected, ref background, ref borderPaint, ref foreground, ref opacity, ref transform);
             }
 
             if ((state & PseudoState.Hovered) != 0 && styles.Hovered is { } hovered)

@@ -623,10 +623,9 @@ public static partial class ElementExtensions
     }
 
     /// <summary>
-    /// Sets what the selected state lays over the node's checked look, under the hovered and the pressed looks (design §13.1, "The
-    /// candidate list"): while the node is the row a list chooses with the keys and the focus stays elsewhere, as a candidate list's
-    /// selected candidate. The looks lie in this order: the node's own, checked, selected, hovered, pressed, open, drag over, the three
-    /// focus states, and disabled.
+    /// Sets what the selected state lays over the node's checked look, under the hovered and the pressed looks (design §2.13): while
+    /// the node is a selected row of a list, as a list box's row is while its key is selected. The looks lie in this order: the
+    /// node's own, checked, selected, hovered, pressed, open, drag over, the three focus states, and disabled.
     /// </summary>
     /// <param name="element">The node.</param>
     /// <param name="style">The values that replace the node's while it is selected.</param>

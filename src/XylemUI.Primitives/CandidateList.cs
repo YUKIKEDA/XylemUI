@@ -63,21 +63,19 @@ public sealed record CandidateListOptions<T>(TextEditing Editing)
     /// <exception cref="ArgumentOutOfRangeException">The height is not positive, or is not a number.</exception>
     public float MaxDropDownHeight
     {
-        get
-        {
-            return _maxDropDownHeight;
-        }
-
-        init
-        {
-            if (!(value > 0) || float.IsPositiveInfinity(value))
-            {
-                throw new ArgumentOutOfRangeException(nameof(value), value, "The most height of a candidate list is a positive, finite number of pixels.");
-            }
-
-            _maxDropDownHeight = value;
-        }
+        get => _maxDropDownHeight;
+        init => _maxDropDownHeight = Positive(value);
     }
+
+    // The most height, when it is a positive, finite number.
+    private static float Positive(float value) =>
+        value > 0 && !float.IsPositiveInfinity(value)
+            ? value
+            : throw new ArgumentOutOfRangeException(
+                nameof(value),
+                value,
+                "The most height of a candidate list is a positive, finite number of pixels."
+            );
 
     /// <summary>
     /// Gets the look of the list: given the list, it returns a node that holds it, or the list itself with a look (a background, a
@@ -187,6 +185,9 @@ public static partial class Primitive
         private float _rowHeight;
         private int _first;
         private bool _shown;
+
+        // Laid, as one delegate for the effect that runs it at each scroll: a method group would make a delegate at each run.
+        private Action? _laid;
 
         private bool IsOpen => _block.Popup is { Closing: false };
 
@@ -305,11 +306,12 @@ public static partial class Primitive
             Refilter(show: false);
 
             // After a layout: the height of a row is known, and a scroll shows other candidates in the same rows.
+            Action laid = _laid ??= Laid;
             _ = Effect.Create(() =>
             {
                 _ = _scroll.Offset.Get();
                 _ = _scroll.Viewport.Get();
-                Untracked(Laid);
+                Untracked(laid);
             });
             return content;
         }
@@ -405,27 +407,29 @@ public static partial class Primitive
         {
             int needed = _rowHeight > 0 ? (int)MathF.Ceiling(options.MaxDropDownHeight / _rowHeight) + 1 : FirstRows;
             needed = Math.Min(needed, _count);
-            if (_rows.Count >= needed || !tree.Nodes.IsAlive(_holder))
+            if (_rows.Count < needed && tree.Nodes.IsAlive(_holder))
             {
-                return;
+                AddRows(needed);
             }
+        }
 
+        // Makes rows up to a number in the list's part. Apart from Grow, whose test runs at each keystroke: a lambda that captures a
+        // local makes its closure where the local's scope starts, so in Grow it would allocate at each call.
+        private void AddRows(int needed)
+        {
             UiTree? previousTree = UiTree.Current;
             Computation? running = ReactiveRuntime.Current;
             UiTree.Current = tree;
             ReactiveRuntime.Current = null;
             try
             {
-                _ = Scope.Run(
-                    _part,
-                    () =>
+                _ = Scope.Run(_part, () =>
+                {
+                    while (_rows.Count < needed)
                     {
-                        while (_rows.Count < needed)
-                        {
-                            AddRow();
-                        }
+                        AddRow();
                     }
-                );
+                });
             }
             finally
             {

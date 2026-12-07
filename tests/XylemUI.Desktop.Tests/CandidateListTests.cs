@@ -89,17 +89,17 @@ public sealed class CandidateListTests
 
         var seen = new List<string?>();
         (Key, KeyModifiers)[] keys =
-            [
-                (Key.Down, KeyModifiers.None),
-                (Key.Down, KeyModifiers.None),
-                (Key.Up, KeyModifiers.None),
-                (Key.End, KeyModifiers.Control),
-                (Key.Down, KeyModifiers.None),
-                (Key.Home, KeyModifiers.Control),
-                (Key.Up, KeyModifiers.None),
-                (Key.PageDown, KeyModifiers.None),
-                (Key.PageUp, KeyModifiers.None),
-            ];
+        [
+            (Key.Down, KeyModifiers.None),
+            (Key.Down, KeyModifiers.None),
+            (Key.Up, KeyModifiers.None),
+            (Key.End, KeyModifiers.Control),
+            (Key.Down, KeyModifiers.None),
+            (Key.Home, KeyModifiers.Control),
+            (Key.Up, KeyModifiers.None),
+            (Key.PageDown, KeyModifiers.None),
+            (Key.PageUp, KeyModifiers.None),
+        ];
         foreach ((Key key, KeyModifiers modifiers) in keys)
         {
             _ = list.App.Keyboard.Press(key, modifiers);
@@ -345,7 +345,11 @@ public sealed class CandidateListTests
         AccessibilityNodeInfo field = list.App.AccessibilityOf(list.Field);
         Element controlled = Assert.Single(field.Controls);
         SemanticsRole role = list.App.AccessibilityOf(controlled).Role;
-        (NodeHandle, bool, bool) first = (field.ActiveDescendant.Node, list.Has(rows[0], PseudoState.Selected), list.Has(rows[1], PseudoState.Selected));
+        (NodeHandle, bool, bool) first = (
+            field.ActiveDescendant.Node,
+            list.Has(rows[0], PseudoState.Selected),
+            list.Has(rows[1], PseudoState.Selected)
+        );
         _ = list.App.Keyboard.Press(Key.Down);
         _ = list.App.PumpAndSettle();
         AccessibilityNodeInfo second = list.App.AccessibilityOf(new Element(list.App.Tree, rows[1]));
@@ -434,10 +438,11 @@ public sealed class CandidateListTests
         range.Set(TextSelection.Collapsed(11));
         _ = list.App.PumpAndSettle();
         float atEleven = list.FrameRect().X;
+        Assert.True(list.Client.BoundsOf(11, 11, out Rect eleven));
 
         Assert.Equal(0, boxLeft);
         Assert.Equal((six.X, six.Y + six.Height), (atSix.X, atSix.Y));
-        Assert.True(atSix.X > 0 && atEleven > atSix.X);
+        Assert.True(atSix.X > 0 && atEleven > atSix.X, $"At 6 {atSix}, at 11 {atEleven} (the range at 11 {eleven}).");
     }
 
     /// <summary>
@@ -446,7 +451,7 @@ public sealed class CandidateListTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A field 20 high at the top of a 100 high scroll container holding 400 of content, with a candidate list with no filter.
+    /// - A field at the top of a 100 high scroll container holding 400 of content, with a candidate list with no filter.
     ///
     /// Steps:
     /// - Type "a" and settle; read the frame's top. Scroll by 10 and settle; read the popups and the frame's top. Scroll to 200 and
@@ -564,7 +569,6 @@ public sealed class CandidateListTests
                     editing = new TextEditing();
                     field = TextField(value, new TextFieldOptions { Editing = editing, OnSubmit = submit })
                         .Width(300)
-                        .Height(20)
                         .CandidateList(
                             source,
                             c => Box(Elements.Text(() => c.Get())).Height(20),
