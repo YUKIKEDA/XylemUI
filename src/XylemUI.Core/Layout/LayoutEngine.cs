@@ -461,7 +461,13 @@ internal static partial class LayoutEngine
         {
             // A box that scales its one child to fit, sized as a leaf of the child's scaled size (design §13.1, Viewbox). Tested
             // last, so that the other algorithms pay no more than the cast the block paid before.
-            ImageFit fit = ((LayoutAlgorithm.Viewbox)style.Algorithm).Fit;
+            if (style.Algorithm is not LayoutAlgorithm.Viewbox viewbox)
+            {
+                Invariant.Fail($"The layout algorithm {style.Algorithm.GetType().Name} has no branch in Compute.");
+                return default;
+            }
+
+            ImageFit fit = viewbox.Fit;
             size = ComputeLeaf(tree, handle, in style, measure, null, in input, commit, out baseline);
             if (commit)
             {

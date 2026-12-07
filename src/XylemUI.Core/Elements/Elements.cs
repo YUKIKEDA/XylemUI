@@ -289,14 +289,18 @@ public static class Elements
     /// Makes a box that scales its content to fit it (design §13.1, "The container group", Viewbox): the content is laid out at its
     /// max-content size, centered in the box's content box, and scaled about its center as <paramref name="fit"/> asks, as an image
     /// fills its box (<see cref="ImageFit"/>); what goes past the box is cut off. A new size of the box changes the scale only and
-    /// lays the content out no more. A box not given a size takes the content's size, scaled to fit the space its parent gives; given
-    /// one side, it takes the other from the content's ratio.
+    /// lays the content out no more. A box not given a size takes the content's size times the scale that fits the content into
+    /// the sides the box knows and the space its parent gives (Avalonia's <c>Viewbox.MeasureOverride</c>): given its width alone
+    /// under a parent of unbounded height, it takes its height from the content's ratio; a parent's bounded height bounds the
+    /// scale too, and the box is then as high as the scaled content.
     /// </summary>
     /// <remarks>
-    /// The box clips as <see cref="Overflow.Hidden"/> on both axes, so that a flex or grid parent can make it smaller than its
-    /// content (CSS Flexbox §4.5, the automatic minimum size of a scroll container is 0). The scale is the transform of a node the
-    /// box makes between itself and the content, so that a transform set on the content stays the content's own. Pointer input and
-    /// assistive technology see the content where it is drawn.
+    /// Provisional until the owner's answer (PR #1141, question 1): the box clips as <see cref="Overflow.Clip"/>, which makes no
+    /// scroll container (no scroll range, no scroll to reveal a focused node, no scroll viewer for assistive technology), with
+    /// a minimum width and height of 0, so that a flex or grid parent can make it smaller than its content. A percentage in the
+    /// content resolves as auto: the content is given no parent size. The scale is the transform of a node the box makes between
+    /// itself and the content, so that a transform set on the content stays the content's own. Pointer input and assistive
+    /// technology see the content where it is drawn.
     /// </remarks>
     /// <param name="content">The content: a node of the same tree with no parent.</param>
     /// <param name="fit">How the content fills the box.</param>
@@ -322,8 +326,10 @@ public static class Elements
             new LayoutStyle
             {
                 Algorithm = new LayoutAlgorithm.Viewbox(fit),
-                OverflowX = Overflow.Hidden,
-                OverflowY = Overflow.Hidden,
+                OverflowX = Overflow.Clip,
+                OverflowY = Overflow.Clip,
+                MinWidth = Length.Px(0),
+                MinHeight = Length.Px(0),
             },
             (known, available) => LayoutEngine.MeasureViewbox(tree, inner, fit, known, available)
         );

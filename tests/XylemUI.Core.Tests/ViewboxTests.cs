@@ -94,38 +94,93 @@ public sealed class ViewboxTests(UiThreadFixture ui)
         });
 
     /// <summary>
-    /// A viewbox given no size takes the content's, scaled to fit the space its parent gives; given one side, it takes the other
-    /// from the content's ratio.
+    /// A viewbox given no size takes the content's, scaled to fit the space its parent gives; given its width under a parent of
+    /// unbounded height, it takes its height from the content's ratio; a parent's bounded height bounds the scale too, and the box
+    /// is as high as the scaled content (Avalonia's <c>Viewbox.MeasureOverride</c>).
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A window of 200 x 100; content boxes of 40 x 20.
+    /// - A window of 200 x 100; content boxes of 40 x 20, and of 40 x 40 for the last two viewboxes.
     ///
     /// Steps:
     /// - Mount a column of: a row with a viewbox of no size; a row with a viewbox of width 80; a viewbox of no size in the column,
-    ///   which stretches it across.
+    ///   which stretches it across; a scroll view (unbounded height) with a viewbox of width 160 over the 40 x 40 content. Then, apart,
+    ///   a row 30 high that does not stretch its items, with a viewbox of width 160 over the 40 x 40 content.
     ///
     /// Expected:
-    /// - The viewboxes are 40 x 20, 80 x 40, and 200 x 100.
+    /// - The viewboxes are 40 x 20, 80 x 40, 200 x 100, and 160 x 160: the width alone gives the scale 4. In the box 30 high, the
+    ///   height bounds the scale to 0.75: the viewbox is 160 x 30 and scales by 0.75. The given width does not decide the height
+    ///   alone; the available height bounds it too.
     /// </remarks>
     [Fact]
     public void Size_FollowsTheContentScaledToTheSpace() =>
         ui.Invoke(() =>
         {
             using var scene = new Scene();
-            Element[] made = new Element[3];
+            Element[] made = new Element[4];
             scene.Mount(() =>
                 Column(
                     Row(made[0] = Viewbox(Box().Width(40).Height(20))),
                     Row(made[1] = Viewbox(Box().Width(40).Height(20)).Width(80)),
-                    made[2] = Viewbox(Box().Width(40).Height(20))
+                    made[2] = Viewbox(Box().Width(40).Height(20)),
+                    ScrollView(made[3] = Viewbox(Box().Width(40).Height(40)).Width(160)).Height(20)
                 )
             );
 
             Assert.Equal(
-                [(40f, 20f), (80f, 40f), (200f, 100f)],
+                [(40f, 20f), (80f, 40f), (200f, 100f), (160f, 160f)],
                 made.Select(e => (scene.Tree.GetRect(e.Node).Width, scene.Tree.GetRect(e.Node).Height))
             );
+
+            using var bounded = new Scene();
+            Element box = default;
+            bounded.Mount(() => Row(box = Viewbox(Box().Width(40).Height(40)).Width(160)).Height(30).AlignItems(AlignItems.Start));
+            Assert.Equal(new Rect(0, 0, 160, 30), bounded.Tree.GetRect(box.Node));
+            NodeHandle inner = bounded.Tree.Nodes.GetRef(box.Node).FirstChild;
+            Assert.Equal(Matrix3x2.CreateScale(0.75f), bounded.Tree.Nodes.GetRef(inner).Visual?.Transform);
+        });
+
+    /// <summary>
+    /// A viewbox clips without being a scroll container, and a flex row makes it smaller than its content.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window of 200 x 100. A row 100 wide with a viewbox of no size over a box of 400 x 20. A None viewbox of 100 x 100 over a
+    ///   row of a box 250 wide and a focusable box 50 wide (the content is 300 wide, from -100 to 200 in the viewbox).
+    ///
+    /// Steps:
+    /// - Mount both in a column; read the first viewbox's box. Focus the focusable box; run the frame.
+    ///
+    /// Expected:
+    /// - The first viewbox is 100 x 5 (its height from its width, as a flex item's cross size follows its main size) and scales by 0.25. Neither viewbox is a scroll container: the second has no scroll offset
+    ///   after the focus (a scroll container would scroll to reveal the focused box, design §7), and the accessibility tree gives it
+    ///   no scroll viewer role (which follows <see cref="LayoutStyle.IsScrollContainer"/>).
+    /// </remarks>
+    [Fact]
+    public void Clip_IsNoScrollContainer_AndShrinksInARow() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene();
+            Element first = default;
+            Element second = default;
+            Element target = default;
+            scene.Mount(() =>
+            {
+                target = Box().Width(50).Height(20).Focusable();
+                second = Viewbox(Row(Box().Width(250).Height(20), target), ImageFit.None).Width(100).Height(100);
+                return Column(Row(first = Viewbox(Box().Width(400).Height(20))).Width(100), second);
+            });
+
+            Assert.Equal(new Rect(0, 0, 100, 5), scene.Tree.GetRect(first.Node));
+            NodeHandle inner = scene.Tree.Nodes.GetRef(first.Node).FirstChild;
+            Assert.Equal(Matrix3x2.CreateScale(0.25f), scene.Tree.Nodes.GetRef(inner).Visual?.Transform);
+
+            _ = scene.Tree.Focus.Focus(target.Node);
+            scene.Frame();
+            Assert.Equal(target.Node, scene.Tree.Focus.Focused);
+            Assert.Equal(Vector2.Zero, scene.Tree.ScrollOffsetOf(second.Node));
+            Assert.False(scene.Tree.Nodes.GetRef(first.Node).Layout.Style.IsScrollContainer);
+            Assert.False(scene.Tree.Nodes.GetRef(second.Node).Layout.Style.IsScrollContainer);
         });
 
     /// <summary>

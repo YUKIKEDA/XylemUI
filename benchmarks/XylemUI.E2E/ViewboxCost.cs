@@ -7,7 +7,7 @@ using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 namespace XylemUI.E2E;
 
 // The cost of a viewbox that the window's resize scales (row B3, design §13.1, "Measures" 7): a viewbox that the window's width
-// stretches, whose content is a row of 10 columns of 10 rows, each row a text of one word and 8 boxes of 8 x 8 (1,011 nodes under the
+// stretches, whose content is a row of 10 columns of 10 rows, each row a text of one word and 8 boxes of 8 x 8 (1,012 nodes under the
 // viewbox's own node), in a window of 800 x 600 with text and no GPU. The content is wider than high, so that the window's width
 // bounds the scale. A frame tells the tree of a new width, 800 and 820 in turn, and is timed in
 // three stages: the input (the new size marked on the root), the layout pass (the viewbox scales its content again), and the rest of
