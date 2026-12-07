@@ -176,8 +176,8 @@ public sealed unsafe partial class UiaTests
     ///   the name of the mark.
     ///
     /// Steps:
-    /// - Ask for the window's frame and write the next mark; once the client heard the mark's new name, so that its events arrive,
-    ///   press Alt+Down; run the loop until the client heard the state Expanded and a focus, or the watchdog ends it.
+    /// - Write the next mark; once the client heard the mark's new name, so that its events arrive, press Alt+Down; run the loop
+    ///   until the client heard the state Expanded and a focus, or the watchdog ends it.
     /// - The same with Escape, until the state Collapsed and a focus.
     ///
     /// Expected:
@@ -217,15 +217,12 @@ public sealed unsafe partial class UiaTests
             _ = SendMessageW(hwnd, WM.WM_SETFOCUS, 0, 0);
 
             // The UIA client may start to get a window's events a while after it asked for them, so the key is pressed only once the
-            // client heard a change it asked for before. Each wait asks the scheduler for the window's frame again: the loop of the read
-            // before it cancels the scheduler's frame when it ends, while the tree still holds that it asked for one, so no change would
-            // run a frame (the mark's name reached AccessKit, the key opened the popup, and no frame ran).
+            // client heard a change it asked for before.
             SynchronizationContext loop = Win32MessageLoop.Dispatcher.SynchronizationContext;
             string[] Hear(Key key, KeyModifiers modifiers, PhysicalKey physical, ExpandCollapseState until)
             {
                 var press = new KeyInput(KeyEventKind.Down, key, physical, default, modifiers, false, TimeSpan.Zero);
                 string named = $"Mark {mark.Peek()}";
-                window.Frames.RequestFrame();
                 var b1nDiag = new System.Collections.Concurrent.ConcurrentQueue<string>();
                 var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
                 string State() =>

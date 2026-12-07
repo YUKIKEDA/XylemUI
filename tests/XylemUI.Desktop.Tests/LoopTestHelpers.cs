@@ -7,6 +7,10 @@ namespace XylemUI.Desktop.Tests;
 public static class LoopTestHelpers
 {
     // Runs the loop until isDone returns true at an iteration, or the watchdog expires. start runs on the UI thread first.
+    // A frame still pending when the loop ends stays pending for the next loop: it is a window's, and its tree holds that it asked
+    // for it, so a tree whose frame was dropped would ask for none again. Disposing the window cancels it (WindowCore.Close). The
+    // UIA split test lost its keys so on CI: a read's loop ended before the clock ran the frame its setup asked for, and no later
+    // change ran a frame (Issue #1132).
     public static void RunLoop(LoopWatchdog watchdog, Func<bool> isDone, Action start)
     {
         Win32MessageLoop.IterationHook = () =>
@@ -25,7 +29,6 @@ public static class LoopTestHelpers
         finally
         {
             Win32MessageLoop.IterationHook = null;
-            Win32MessageLoop.FrameScheduler.CancelFrame();
         }
     }
 }
