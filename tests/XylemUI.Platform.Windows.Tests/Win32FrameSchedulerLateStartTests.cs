@@ -194,6 +194,7 @@ public sealed unsafe class Win32FrameSchedulerLateStartTests(UiThreadFixture ui)
     /// - The frame after it runs on its signal at once (only the frame after the one run at once waits).
     /// - With no statistics, the next frame waits for its late start too.
     /// - With statistics that count the present, the wait is the usual one: the timer's wake is counted 1.5 ms late again.
+    /// - Two frames are counted as held after a frame run at once.
     /// </remarks>
     [Fact]
     public void FrameAfterOneRunAtOnce_WaitsAPeriodFromItsPresent_UntilTheStatisticsCountIt() =>
@@ -240,6 +241,7 @@ public sealed unsafe class Win32FrameSchedulerLateStartTests(UiThreadFixture ui)
                 scheduler.RunFrame(WAIT.WAIT_OBJECT_0);
                 Assert.Equal((3L, 2L), (scheduler.LateStarts, scheduler.LateWakes.Count));
                 Assert.Equal(1.5, scheduler.LateWakes.LatestMilliseconds, 2);
+                Assert.Equal(2L, scheduler.WaitsAfterAtOnce);
             }
         );
 
@@ -256,7 +258,7 @@ public sealed unsafe class Win32FrameSchedulerLateStartTests(UiThreadFixture ui)
     ///   10,016.5 ms.
     ///
     /// Expected:
-    /// - The frame runs on the signal, and no late start is counted.
+    /// - The frame runs on the signal, and no late start is counted; the frame is counted as held after the frame run at once.
     /// </remarks>
     [Fact]
     public void FrameAfterOneRunAtOnce_RunsAtOnce_WhenThePeriodIsAlmostOver() =>
@@ -268,6 +270,7 @@ public sealed unsafe class Win32FrameSchedulerLateStartTests(UiThreadFixture ui)
                 refresh.Now = 10_016.5;
                 scheduler.RunFrame(WAIT.WAIT_OBJECT_0);
                 Assert.Equal((2, 0L, false), (animation.Runs, scheduler.LateStarts, scheduler.IsLateWaiting));
+                Assert.Equal(1L, scheduler.WaitsAfterAtOnce);
             }
         );
 

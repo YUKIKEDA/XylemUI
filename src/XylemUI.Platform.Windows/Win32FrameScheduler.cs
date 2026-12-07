@@ -196,6 +196,12 @@ internal sealed unsafe class Win32FrameScheduler : IFrameScheduler, IDisposable
     internal long LateStarts { get; private set; }
 
     /// <summary>
+    /// Gets the number of frames that the statistics' count of a frame run at once held to a period after its present (see the
+    /// remarks), for the benchmarks.
+    /// </summary>
+    internal long WaitsAfterAtOnce { get; private set; }
+
+    /// <summary>
     /// Gets the number of late starts whose timer woke the loop more than <see cref="LateWakeAllowanceMilliseconds"/> after the
     /// start it was set for, and the latest such wake in milliseconds, for the benchmarks.
     /// </summary>
@@ -446,6 +452,11 @@ internal sealed unsafe class Win32FrameScheduler : IFrameScheduler, IDisposable
         double frequency = Stopwatch.Frequency;
         bool afterAtOnce = _afterAtOnce;
         _afterAtOnce = false;
+        if (!afterAtOnce && _lastCallbackTicks > LongCallbackMilliseconds * frequency / 1000)
+        {
+            return false;
+        }
+
         bool read = _lastRefresh(out long refreshTime, out uint refreshCount) && refreshTime != 0;
         if (read)
         {
@@ -459,6 +470,7 @@ internal sealed unsafe class Win32FrameScheduler : IFrameScheduler, IDisposable
         // callback's length and the statistics' age (see the remarks).
         if (afterAtOnce && (!read || refreshTime < _atOnceAt))
         {
+            WaitsAfterAtOnce++;
             return WaitLate(now, _atOnceAt + period - now);
         }
 

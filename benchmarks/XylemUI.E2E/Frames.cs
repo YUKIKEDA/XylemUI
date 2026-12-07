@@ -277,6 +277,7 @@ internal static class Frames
         report.Number("frame_clock_timeouts", Win32MessageLoop.Frames.ClockTimeouts);
         report.Number("signals_owed", Win32MessageLoop.Frames.SignalsOwed);
         report.Number("late_starts", Win32MessageLoop.Frames.LateStarts);
+        report.Number("waits_after_at_once", Win32MessageLoop.Frames.WaitsAfterAtOnce);
         report.Number("derived_period_ms", derivedPeriod);
         report.Number("late_wakes", lateWakes);
         report.Number("latest_wake_ms", latestWake);
