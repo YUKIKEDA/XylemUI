@@ -8,7 +8,7 @@ namespace XylemUI.Desktop.Tests;
 // against the anchor, tested for the pointer before the window, closed by a press outside, Esc, the window's deactivation, and a
 // scroll, with their focus scopes, the modal trap, the route of keys to the anchor, the mark that passes the pointer, nested popups,
 // the motion, and the window's list kept when only a popup changes. The window is 800 × 600 at a scale of 1.
-public sealed class PopupTests
+public sealed partial class PopupTests
 {
     /// <summary>
     /// The signal opens the popup in a root of its own, placed below the anchor from its left edge, and closing it takes the root out
@@ -458,7 +458,7 @@ public sealed class PopupTests
         Element b = default;
         Element c = default;
         var leaving = new PopupOptions { Motion = ShowMotion.Fade(TimeSpan.FromMilliseconds(100)) };
-        var transient = new PopupOptions { IsTransient = true };
+        var transient = new PopupOptions { IsTooltip = true };
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
         {
             a = Box().Width(100).Height(30).Popup(first, () => Box().Width(50).Height(20), leaving);

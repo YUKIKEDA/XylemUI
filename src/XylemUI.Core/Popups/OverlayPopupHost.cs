@@ -106,7 +106,7 @@ internal sealed class PopupHandle
 
     /// <summary>
     /// Gets or sets the scroll positions of the anchor's scroll containers when the popup was placed first; a scroll of one closes
-    /// a popup that is not modal (design §7.3, "Closing").
+    /// a popup that is not modal, a <see cref="PopupShowMode.Transient"/> one only with light dismiss (design §7.3, "Closing").
     /// </summary>
     public Vector2 AnchorScroll { get; set; }
 
@@ -151,16 +151,16 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
     {
         PopupHandle? parent = PopupContaining(anchor);
 
-        // A popup that opens closes the ones its parent had open (Flutter's raw_menu_anchor.dart lines 746 to 747), modal ones aside,
-        // and every transient one (a tooltip), whatever its parent. A transient popup closes none (design §7.3, "Nesting"); a drag's
-        // preview closes none and is closed by none.
-        if (!options.IsTransient && !options.IsDragImage)
+        // A standard popup that opens closes the ones its parent had open (Flutter's raw_menu_anchor.dart lines 746 to 747), modal
+        // ones aside, and every tooltip, whatever its parent. A tooltip closes none (design §7.3, "Nesting"); a drag's preview and a
+        // popup that takes no focus close none and are closed by none (design §7.3, "Siblings and parent").
+        if (options.IsStandard)
         {
             for (int i = _open.Count - 1; i >= 0; i--)
             {
-                if (i < _open.Count && _open[i] is { Closing: false } other && !other.Options.IsDragImage)
+                if (i < _open.Count && _open[i] is { Closing: false } other && !other.Options.IsDragImage && !other.Options.IsTransientShow)
                 {
-                    if (other.Options.IsTransient || (other.Parent == parent && !other.Options.IsModal))
+                    if (other.Options.IsTooltip || (other.Parent == parent && !other.Options.IsModal))
                     {
                         other.Block.Dismiss();
                     }
@@ -170,14 +170,24 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
 
         var popup = new PopupHandle(anchor, root, frame, options, block, parent, _lists.Count > 0 ? _lists.Pop() : new DisplayList());
 
-        // A drag's preview stays in front: a popup that opens during the drag goes behind it.
-        if (!options.IsDragImage && _open.Count > 0 && _open[^1].Options.IsDragImage)
+        // A drag's preview stays in front: a popup that opens during the drag goes behind it. A popup that takes no focus whose anchor
+        // is outside the top modal popup goes right behind that popup, which keeps the pointer and the focus from it (design §7.3,
+        // "Layers").
+        int at = _open.Count;
+        if (!options.IsDragImage && at > 0 && _open[at - 1].Options.IsDragImage)
         {
-            _open.Insert(_open.Count - 1, popup);
+            at--;
         }
-        else
+
+        if (options.IsTransientShow && TopModalBelow(at) is int modal && !InChain(parent, _open[modal]))
         {
-            _open.Add(popup);
+            at = modal;
+        }
+
+        _open.Insert(at, popup);
+        if (options.IsTransientShow)
+        {
+            TransientCount++;
         }
 
         // Whether popup::Dismiss can run may be another answer now (HasFront), here and where a popup starts to leave.
@@ -186,7 +196,7 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
         tree.AttachRoot(root);
         Rect laid = tree.Root.IsNone ? default : tree.Nodes.GetRef(tree.Root).Layout.Rect;
         Resize(popup, _window ?? new Size(laid.Width, laid.Height));
-        if (!options.IsTransient && !options.IsDragImage)
+        if (options.IsStandard)
         {
             tree.Focus.PushScope(root, options.IsModal);
 
@@ -279,6 +289,10 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
         }
 
         _open.RemoveAt(index);
+        if (popup.Options.IsTransientShow)
+        {
+            TransientCount--;
+        }
 
         // A list taken again is not built until the next frame; until then, the pointer tests skip it, not the closed popup's hits.
         popup.List.Build = 0;
@@ -299,24 +313,18 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
         tree.Actions.PopupsChanged();
         tree.SetInert(popup.Root, inert: true);
         tree.Focus.PopScope(popup.Root);
-        if (
-            !popup.Options.IsTransient
-            && !popup.Options.IsDragImage
-            && !popup.Options.OfWindow
-            && tree.Nodes.IsAlive(popup.Anchor)
-            && !OpenAgainst(popup.Anchor)
-        )
+        if (popup.Options.IsStandard && !popup.Options.OfWindow && tree.Nodes.IsAlive(popup.Anchor) && !OpenAgainst(popup.Anchor))
         {
             tree.SetPseudoState(popup.Anchor, PseudoState.Open, on: false);
         }
     }
 
-    // Whether another popup that is not transient is open against a node and not leaving.
+    // Whether another standard popup is open against a node and not leaving.
     private bool OpenAgainst(NodeHandle anchor)
     {
         foreach (PopupHandle popup in _open)
         {
-            if (popup.Anchor == anchor && !popup.Closing && !popup.Options.IsTransient && !popup.Options.IsDragImage)
+            if (popup.Anchor == anchor && !popup.Closing && popup.Options.IsStandard)
             {
                 return true;
             }
@@ -419,54 +427,85 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
     }
 
     /// <summary>
-    /// Gets a value indicating whether <see cref="CloseFront"/> would close a popup.
+    /// Gets a value indicating whether <see cref="CloseFront"/> would close a popup or give the focus back from one.
     /// </summary>
     public bool HasFront
     {
         get
         {
             tree.Actions.TrackPopups();
-            return Front() is not null;
+            return Front(track: true) is not null;
         }
     }
 
     /// <summary>
-    /// Closes the front popup that is not leaving: Esc's default action, after no handler stopped the key (design §7.3).
+    /// Gets the number of open popups of <see cref="PopupShowMode.Transient"/>, the ones that are leaving included.
     /// </summary>
-    /// <returns>Whether a popup was closed.</returns>
+    public int TransientCount { get; private set; }
+
+    /// <summary>
+    /// Closes the front popup that is not leaving, Esc's default action after no handler stopped the key (design §7.3), or gives the
+    /// focus back from it: a <see cref="PopupShowMode.Transient"/> popup without light dismiss keeps open and gives the focus in it
+    /// back, and one without the focus is passed over (design §7, "The actions of Core").
+    /// </summary>
+    /// <returns>Whether a popup was closed or gave the focus back.</returns>
     public bool CloseFront()
     {
-        if (Front() is not { } front)
+        if (Front(track: false) is not { } front)
         {
             return false;
+        }
+
+        if (front.Options.IsTransientShow && !front.Options.IsLightDismissEnabled)
+        {
+            tree.Focus.PopScope(front.Root);
+            return true;
         }
 
         front.Block.Dismiss();
         return true;
     }
 
-    // The front popup that is not leaving and is no drag image: the one Esc closes.
-    private PopupHandle? Front()
+    // The front popup that is not leaving and is no drag image, passing a popup of Transient without light dismiss and without the
+    // focus: the one Esc acts on. A reader of the answer reads the moves of the focus only when such a popup is open.
+    private PopupHandle? Front(bool track)
     {
         for (int i = _open.Count - 1; i >= 0; i--)
         {
-            if (!_open[i].Closing && !_open[i].Options.IsDragImage)
+            PopupHandle popup = _open[i];
+            if (popup.Closing || popup.Options.IsDragImage)
             {
-                return _open[i];
+                continue;
             }
+
+            if (popup.Options.IsTransientShow && !popup.Options.IsLightDismissEnabled)
+            {
+                if (track)
+                {
+                    tree.Actions.TrackFocus();
+                }
+
+                if (!tree.Focus.HasScope(popup.Root))
+                {
+                    continue;
+                }
+            }
+
+            return popup;
         }
 
         return null;
     }
 
     /// <summary>
-    /// Closes every popup that is not modal: the window stopped being active (Avalonia's <c>Popup.cs</c> lines 994 to 1033).
+    /// Closes every popup that is not modal, but a <see cref="PopupShowMode.Transient"/> one without light dismiss: the window stopped
+    /// being active (Avalonia's <c>Popup.cs</c> lines 994 to 1033, design §7.3, "Closing").
     /// </summary>
     public void CloseNonModal()
     {
         for (int i = _open.Count - 1; i >= 0; i--)
         {
-            if (i < _open.Count && !_open[i].Options.IsModal && !_open[i].Options.IsDragImage && !_open[i].Closing)
+            if (i < _open.Count && _open[i].Options.ClosesOnDeactivationAndScroll && !_open[i].Closing)
             {
                 _open[i].Block.Dismiss();
             }
@@ -499,6 +538,34 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
             frame.Rect = frame.Rect with { X = topLeft.X, Y = topLeft.Y };
             Invalidation.Invalidate(tree, popup.Root, ChangeKind.Color);
         }
+    }
+
+    // The index of the top modal popup that is not leaving below an index, or null.
+    private int? TopModalBelow(int end)
+    {
+        for (int i = end - 1; i >= 0; i--)
+        {
+            if (_open[i].Options.IsModal && !_open[i].Closing)
+            {
+                return i;
+            }
+        }
+
+        return null;
+    }
+
+    // Whether a popup is ancestor or one of its ancestors: the anchor of a popup opened from ancestor is inside ancestor.
+    private static bool InChain(PopupHandle? popup, PopupHandle ancestor)
+    {
+        for (PopupHandle? at = popup; at is not null; at = at.Parent)
+        {
+            if (at == ancestor)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     // A popup in the same chain as the pressed one: the pressed one, an ancestor, or a descendant (Flutter's TapRegion group).

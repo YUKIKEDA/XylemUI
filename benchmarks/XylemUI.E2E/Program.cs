@@ -77,6 +77,8 @@
 //   button-make                1,000 headless buttons made in a scope and taken out with it: the microseconds and bytes of each (row B7)
 //   dragdrop                   a drag over the todo sample's rows: the frame of each move that changes the drop target (row DD1)
 //   tooltip                    a tooltip over the todo sample: the frame that shows it, and a move with it shown (row P02d2)
+//   popup-kinds                1,000 buttons with a standard popup and one that takes no focus of 10 nodes: the frames that open and
+//                              close each, hover and Tab with it open, and Tab, Esc, and F6 into and out of it (row PP1, PopupKindCost.cs)
 //   button-press               a held repeat button and a held hold button over the todo sample: a repeat's frame and a progress
 //                              frame, their time and bytes (row B1, ButtonPressCost.cs)
 //   segmented-arrow            two segmented buttons over the todo sample, one chosen at a time and several: the frame of the
@@ -267,6 +269,7 @@ return scenario switch
     "menubar" => MenuBarCost.Run(),
     "dragdrop" => DragDropCost.Run(),
     "tooltip" => TooltipCost.Run(),
+    "popup-kinds" => PopupKindCost.Run(),
     "button-press" => ButtonPressCost.Run(),
     "segmented-arrow" => SegmentedArrowCost.Run(),
     "icons" => IconCost.Run(),

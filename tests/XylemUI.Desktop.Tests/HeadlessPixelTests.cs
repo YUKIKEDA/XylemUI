@@ -732,6 +732,75 @@ public sealed class HeadlessPixelTests
         _ = app.PumpAndSettle();
     }
 
+    /// <summary>
+    /// A popup of Transient opened while a modal dialog is open, its anchor outside the dialog, is drawn behind the dialog's backdrop,
+    /// and matches its golden (row PP1, design §7.3, "The three kinds of popup", "Layers").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A headless app of 240 x 120 on WARP: on white, a 100 x 30 gray box at (10, 10) with a popup of Transient below it of the
+    ///   text "Saved" on a dark background with a padding of 6 by 3, and a dialog of an 80 x 40 white box over a backdrop of black
+    ///   at alpha 0x80.
+    ///
+    /// Steps:
+    /// - Open the dialog and settle; open the popup of Transient and settle; read the popups and the pixel at (12, 41), inside the
+    ///   popup's padding; compare the frame with "transient-behind-dialog.png".
+    ///
+    /// Expected:
+    /// - Two popups, the popup of Transient first (behind); the pixel is the dark background under the backdrop, each channel
+    ///   within 1 of its value times 127 / 255; the frame matches the golden.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Transient_BehindAModalDialog_MatchesItsGolden()
+    {
+        Color dark = Color.FromRgb(0x2B3245);
+        var dialog = Signal.Create(false);
+        var tip = Signal.Create(false);
+        Element saved = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Column(
+                        Box()
+                            .Width(100)
+                            .Height(30)
+                            .Background(Color.FromRgb(0xC0C0C0))
+                            .Popup(
+                                tip,
+                                () => saved = Elements.Text("Saved").Padding(6, 3).Background(dark).Foreground(White),
+                                new PopupOptions { ShowMode = PopupShowMode.Transient }
+                            ),
+                        Primitives.Primitive.Dialog(
+                            dialog,
+                            () => Box().Width(80).Height(40).Background(White),
+                            new Primitives.DialogOptions { Backdrop = new Color(0, 0, 0, 0x80) }
+                        )
+                    )
+                    .Padding(10)
+                    .Background(White),
+            Options(240, 120)
+        );
+        dialog.Set(true);
+        _ = app.PumpAndSettle();
+        tip.Set(true);
+        _ = app.PumpAndSettle();
+        Color pixel = Pixel(app, (12, 41));
+
+        Assert.Equal(2, app.Popups.Count);
+        Assert.True(app.Tree.Nodes.IsAlive(saved.Node));
+        NodeHandle root = saved.Node;
+        while (!app.Tree.Nodes.GetRef(root).Parent.IsNone)
+        {
+            root = app.Tree.Nodes.GetRef(root).Parent;
+        }
+
+        Assert.Equal(root, app.Popups[0].Node);
+        Assert.InRange(pixel.R, (dark.R * 127 / 255) - 1, (dark.R * 127 / 255) + 1);
+        Assert.InRange(pixel.G, (dark.G * 127 / 255) - 1, (dark.G * 127 / 255) + 1);
+        Assert.InRange(pixel.B, (dark.B * 127 / 255) - 1, (dark.B * 127 / 255) + 1);
+        await app.MatchesGoldenAsync("transient-behind-dialog.png");
+    }
+
     private static Element FocusedPanel(Color dark) =>
         Column(
                 Primitives

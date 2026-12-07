@@ -78,6 +78,82 @@ public sealed class MenuBarTests
     }
 
     /// <summary>
+    /// A popup that takes no focus does not keep the bar from being selected: Alt alone and F10 select it while such a popup is open,
+    /// and leave it, and the popup stays open throughout (design §7.3, "The three kinds of popup").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The bar of <see cref="Start"/>, a focusable box focused, with a popup of <see cref="PopupShowMode.Transient"/> open from it.
+    ///
+    /// Steps:
+    /// - Alt alone, then Alt; F10, then F10; reading the focus and the popups after each.
+    ///
+    /// Expected:
+    /// - "File" with the one popup; the box with the one popup; "File" with it; the box with it.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task MenuBar_AltAloneAndF10_SelectItWhileAPopupThatTakesNoFocusIsOpen()
+    {
+        await using Bar bar = await Start();
+        HeadlessApp app = bar.App;
+        bar.Notice.Set(true);
+        _ = app.PumpAndSettle();
+        var steps = new List<(string Focused, int Popups)>();
+        void Read() => steps.Add((bar.NameOf(app.Tree.Focus.Focused), app.Popups.Count));
+
+        PressAlt(app);
+        Read();
+        PressAlt(app);
+        Read();
+        _ = app.Keyboard.Press(Key.F10);
+        _ = app.PumpAndSettle();
+        Read();
+        _ = app.Keyboard.Press(Key.F10);
+        _ = app.PumpAndSettle();
+        Read();
+
+        Assert.Equal([("File", 1), ("content", 1), ("File", 1), ("content", 1)], steps);
+    }
+
+    /// <summary>
+    /// Moving between the items of a menu closes the submenus open beside them, but not a popup that takes no focus open from an
+    /// item: it closes only with the menu (design §7.3, "Siblings and parent").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The bar of <see cref="Start"/>; "File"'s "New" opens a popup of <see cref="PopupShowMode.Transient"/> with no focusable node.
+    ///
+    /// Steps:
+    /// - F10, Down (opens "File" on "New"); open the popup of "New"; Down; Right (opens "Recent", on "One"); Left; Up; Esc; reading
+    ///   the focus and the popups after each, from the popup's opening.
+    ///
+    /// Expected:
+    /// - "New" (2); "Recent" (2); "One" (3); "Recent" (2); "New" (2); "File" (0).
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Menu_MovingBetweenItems_LeavesAPopupThatTakesNoFocusOpen_UntilTheMenuCloses()
+    {
+        await using Bar bar = await Start();
+        HeadlessApp app = bar.App;
+        _ = app.Keyboard.Press(Key.F10);
+        _ = app.Keyboard.Press(Key.Down);
+        _ = app.PumpAndSettle();
+        bar.NewNotice.Set(true);
+        _ = app.PumpAndSettle();
+        var steps = new List<(string Focused, int Popups)> { (bar.NameOf(app.Tree.Focus.Focused), app.Popups.Count) };
+        foreach (Key key in (Key[])[Key.Down, Key.Right, Key.Left, Key.Up, Key.Escape])
+        {
+            _ = app.Keyboard.Press(key);
+            _ = app.PumpAndSettle();
+            steps.Add((bar.NameOf(app.Tree.Focus.Focused), app.Popups.Count));
+        }
+
+        Assert.Equal([("New", 2), ("Recent", 2), ("One", 3), ("Recent", 2), ("New", 2), ("File", 0)], steps);
+    }
+
+    /// <summary>
     /// In the selected bar, Left and Right move between the items that show, round at the ends; Down, Enter, and Space open the
     /// item's menu with its first item focused, and Up with its last; Esc in an open menu closes it alone, and the bar stays selected.
     /// </summary>
@@ -298,6 +374,9 @@ public sealed class MenuBarTests
         Assert.Equal("content", bar.NameOf(app.Tree.Focus.Focused));
     }
 
+    // A popup that takes no focus, beside its anchor.
+    private static readonly PopupOptions Transient = new() { ShowMode = PopupShowMode.Transient, Placement = PopupPlacement.Right };
+
     // Alt down and up with nothing between, as a press of Alt alone sends it.
     private static void PressAlt(HeadlessApp app)
     {
@@ -324,7 +403,7 @@ public sealed class MenuBarTests
                 bar.File = MenuBarItem(AccessText("_File"), () => FilePanel(bar));
                 bar.Edit = MenuBarItem(AccessText("_Edit"), () => Column(MenuItem(Elements.Text("Undo"), () => { }))).Disabled();
                 bar.View = MenuBarItem(AccessText("_View"), () => ViewPanel(bar));
-                bar.Content = Box().Width(100).Height(20).Focusable();
+                bar.Content = Box().Width(100).Height(20).Focusable().Popup(bar.Notice, () => Box().Width(40).Height(20), Transient);
                 bar.Second = Box()
                     .Width(100)
                     .Height(20)
@@ -352,7 +431,7 @@ public sealed class MenuBarTests
 
     private static Element FilePanel(Bar bar) =>
         Column(
-            bar.Named("New", MenuItem(Elements.Text("New"), () => { })),
+            bar.Named("New", MenuItem(Elements.Text("New"), () => { }).Popup(bar.NewNotice, () => Box().Width(40).Height(20), Transient)),
             bar.Named("Recent", SubmenuItem(Elements.Text("Recent"), () => Column(bar.Named("One", MenuItem(Elements.Text("One"), () => { }))))),
             bar.Named("Exit", MenuItem(Elements.Text("Exit"), () => { }))
         );
@@ -380,6 +459,10 @@ public sealed class MenuBarTests
         public Signal<bool> Dialog { get; } = Signal.Create(false);
 
         public Signal<bool> SecondMenu { get; } = Signal.Create(false);
+
+        public Signal<bool> Notice { get; } = Signal.Create(false);
+
+        public Signal<bool> NewNotice { get; } = Signal.Create(false);
 
         public int Zooms { get; set; }
 

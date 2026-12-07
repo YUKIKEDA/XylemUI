@@ -47,9 +47,9 @@ internal sealed class PopupBlock
         _owner = owner;
         _framePresence = options.Motion is { } motion ? new Presence(this, motion) : null;
 
-        // A popup the anchor opens makes it expandable to assistive technology; a tooltip, a drag's preview, and a popup of the window
-        // do not (§4.4.1).
-        if (!options.IsTransient && !options.IsDragImage && !options.OfWindow)
+        // A standard popup the anchor opens makes it expandable to assistive technology; a tooltip, a drag's preview, a popup
+        // that takes no focus, and a popup of the window do not (§4.4.1, "Expandable anchors").
+        if (options.IsStandard && !options.OfWindow)
         {
             tree.AddPopupAnchor(anchor, this);
         }
@@ -67,7 +67,7 @@ internal sealed class PopupBlock
     internal PopupOptions Options
     {
         get => _options;
-        set => _options = value with { Motion = _options.Motion };
+        set => _options = Verified(value) with { Motion = _options.Motion };
     }
 
     /// <summary>
@@ -115,6 +115,7 @@ internal sealed class PopupBlock
     /// <param name="opened">What runs each time the popup has opened, with its root: a menu focuses its first item there.</param>
     /// <param name="owner">What made the block (<see cref="Owner"/>), set before the popup first opens.</param>
     /// <returns>The block.</returns>
+    /// <exception cref="ArgumentException">The options are modal and not <see cref="PopupShowMode.Standard"/>.</exception>
     internal static PopupBlock Create(
         UiTree tree,
         NodeHandle anchor,
@@ -125,6 +126,7 @@ internal sealed class PopupBlock
         object? owner = null
     )
     {
+        PopupOptions.Verify(options);
         PopupBlock? block = null;
         string? maker = Scope.NameOf(Scope.CurrentRef);
         _ = Scope.Create(
@@ -361,6 +363,12 @@ internal sealed class PopupBlock
         }
 
         Finish(left: false);
+    }
+
+    private static PopupOptions Verified(PopupOptions options)
+    {
+        PopupOptions.Verify(options);
+        return options;
     }
 
     private OverlayPopupHost OverlayHost() => _tree.Popups;
