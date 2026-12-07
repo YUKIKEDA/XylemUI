@@ -820,7 +820,7 @@ public sealed record PopupOptions
     internal bool IsDragImage { get; init; }         // DD1。ドラッグの像（§7「ドラッグ＆ドロップ」）。下の「ドラッグの像の根」の 6 つの例外を持つ
 }
 
-public enum PopupShowMode : byte { Standard, Transient, Attached }   // 行 PP1。Transient は種類 1、Attached は種類 2。名前は行 PP1 の 2 巡目の問い 1 で決定。実装の 1 つ目は Standard と Transient を入れ、Attached と AnchorRange は実装の 2 つ目で足す
+public enum PopupShowMode : byte { Standard, Transient, Attached }   // 行 PP1。Transient は種類 1、Attached は種類 2。名前は行 PP1 の 2 巡目の問い 1 で決定。実装の 1 つ目（PR #1120）は Standard と Transient を入れ、実装の 2 つ目（PR #1146）が Attached と AnchorRange を入れた
 
 public readonly record struct PopupPlacement(
     PopupAnchor Anchor, PopupAnchor Gravity, Vector2 Offset = default,

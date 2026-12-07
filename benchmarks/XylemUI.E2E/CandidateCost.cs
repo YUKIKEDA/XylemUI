@@ -26,6 +26,12 @@ namespace XylemUI.E2E;
 // - open / close (list_ only): from an empty field, the frame of "i" typed, which opens the list, and the frame of Esc, which closes
 //   it (candidates::Close); a Backspace after each pair, untimed. 31 after 3 unmeasured, their medians, and the bytes of one
 //   (open_first_bytes: of the first open).
+// - caret: Left and Right by turns with the list open (in plain_, the field alone): a frame that draws the caret again and, in list_,
+//   places the popup again against its anchor (WindowFrames.PlacePopups: HideOutOfView and the anchor's box).
+// - scroll: the scroll container the field is in (600 high over 2,000 of content) at 1 and 0 by turns: in list_, the list moves with
+//   the field and is not closed.
+// - range (list_ only): the list's AnchorRange at 2 and 5 of the field's text by turns: the frame places the list at the range
+//   again (ITextInputClient.BoundsOf).
 // - The sizes of a node, a node's state looks, and its rare looks (what to measure 9), in bytes.
 internal static class CandidateCost
 {
@@ -82,6 +88,14 @@ internal static class CandidateCost
                         undoFirst: true
                     )
                 );
+            }
+
+            Write(report, prefix + "caret", scene.Time(() => scene.Keys(Key.Left), () => scene.Keys(Key.Right), expect: list ? Candidates : -1));
+            Write(report, prefix + "scroll", scene.Time(() => scene.Scroll(1), () => scene.Scroll(0), expect: list ? Candidates : -1));
+            if (list)
+            {
+                Write(report, prefix + "range", scene.Time(() => scene.Range(2), () => scene.Range(5), expect: Candidates));
+                scene.Range(null);
             }
 
             scene.StartComposition();
@@ -202,6 +216,8 @@ internal static class CandidateCost
         private readonly Signal<string> _text = Signal.Create(string.Empty);
         private readonly Signal<bool>? _open;
         private readonly TextEditing _editing = new();
+        private readonly ScrollState _outer = new();
+        private readonly Signal<TextSelection?> _range = Signal.Create<TextSelection?>(null);
         private readonly NodeHandle _field;
         private TimeSpan _now = TimeSpan.FromSeconds(1);
         private int _updates;
@@ -243,11 +259,16 @@ internal static class CandidateCost
                             {
                                 Filter = static (typed, c) => c.StartsWith(typed, StringComparison.Ordinal),
                                 IsOpen = open,
+                                AnchorRange = _range,
                             }
                         );
                     }
 
-                    _tree.AppendChild(root, Column(field).Node);
+                    Element outer = Box(Column(field, Box().Height(2_000)))
+                        .Overflow(Overflow.Visible, Overflow.Scroll)
+                        .ScrollState(_outer)
+                        .Height(600);
+                    _tree.AppendChild(root, outer.Node);
                 });
             }
             finally
@@ -290,6 +311,19 @@ internal static class CandidateCost
 
         // Delivers a character typed at the caret.
         public void Type(string text) => _ = _input.Handle(new TextInput(text, Next()));
+
+        // Scrolls the container the field is in.
+        public void Scroll(float y) => _outer.ScrollTo(new System.Numerics.Vector2(0, y));
+
+        // Sets the list's range to a collapsed one at a position of the field's text, or to none (the field's box).
+        public void Range(int? at)
+        {
+            _range.Set(at is { } position ? TextSelection.Collapsed(position) : null);
+            if (at is null)
+            {
+                _frames.RunFrame();
+            }
+        }
 
         // Delivers a Backspace, down and up.
         public void Back() => Press(Key.Back);

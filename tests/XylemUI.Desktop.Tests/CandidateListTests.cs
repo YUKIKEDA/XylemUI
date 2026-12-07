@@ -75,8 +75,9 @@ public sealed class CandidateListTests
     ///   press Down and Enter.
     ///
     /// Expected:
-    /// - The selection: banana, apricot... as listed below; after Enter, no popup, the text "apricot", the chosen "apricot", the
-    ///   caret at the end, and the focus on the field.
+    /// - The selection after each key: apricot, banana, apricot, grape, grape, apple, apple, grape, apple (six rows fit in the most
+    ///   height, so a page reaches an end); after Enter, no popup, the text "apricot", the chosen "apricot", the caret at the end, and
+    ///   the focus on the field.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -120,20 +121,20 @@ public sealed class CandidateListTests
     }
 
     /// <summary>
-    /// With no candidate left, the list hides with its popup open: the field is no longer expanded, Enter goes to the field's submit
-    /// and Esc on; the next keystroke that leaves candidates shows the same popup with the same rows.
+    /// With no candidate left, the list hides with its popup open: the field is no longer expanded, and Enter goes to the field's
+    /// submit; the next keystroke that leaves candidates shows the same popup with the same rows.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A field with OnSubmit and a candidate list of six fruits filtered by their start, open after typing "a".
     ///
     /// Steps:
-    /// - Type "z" and settle; read the popups, the content's hidden state, the field's open state, and press Enter. Press Back and
-    ///   settle; read again.
+    /// - Type "z" and settle; read the popups, the content's hidden state, the field's open state and its a11y expanded state, and
+    ///   press Enter. Press Back and settle; read again.
     ///
     /// Expected:
-    /// - After "az": one popup, its content hidden, the field not open, the submit heard "az". After Back: the same popup root, the
-    ///   content shown, the field open, the rows the same nodes as before.
+    /// - After "az": one popup, its content hidden, the field neither open nor expanded, the submit heard "az". After Back: the same
+    ///   popup root, the content shown, the field open and expanded, the rows the same nodes as before.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -148,16 +149,22 @@ public sealed class CandidateListTests
 
         _ = list.App.Keyboard.Type("z");
         _ = list.App.PumpAndSettle();
-        (int, bool, bool) hidden = (list.App.Popups.Count, list.ContentHidden(), list.Has(list.Field.Node, PseudoState.Open));
+        (int, bool, bool, bool?) hidden = (
+            list.App.Popups.Count,
+            list.ContentHidden(),
+            list.Has(list.Field.Node, PseudoState.Open),
+            list.App.AccessibilityOf(list.Field).IsExpanded
+        );
         _ = list.App.Keyboard.Press(Key.Enter);
         _ = list.App.Keyboard.Press(Key.Back);
         _ = list.App.PumpAndSettle();
 
-        Assert.Equal((1, true, false), hidden);
+        Assert.Equal((1, true, false, false), hidden);
         Assert.Equal("az", submitted);
         Assert.Equal(root, list.App.Popups[0].Node);
         Assert.False(list.ContentHidden());
         Assert.True(list.Has(list.Field.Node, PseudoState.Open));
+        Assert.True(list.App.AccessibilityOf(list.Field).IsExpanded);
         Assert.Equal(rows, list.Rows());
     }
 
@@ -284,12 +291,13 @@ public sealed class CandidateListTests
     /// - An empty field with a candidate list of "とうきょう", "とやま", and "なごや" filtered by their start, and the focus.
     ///
     /// Steps:
-    /// - Compose "と" and settle; read the shown rows. Compose "とう" and settle; read the shown rows, the value, and the signal.
-    ///   Press Down; read the selection. Commit "とう" and settle.
+    /// - Compose "と" and settle; read the shown rows. Press Down and settle; read the selection. Compose "とう" and settle; read the
+    ///   shown rows, the value, and the signal. Commit "とう" and settle.
     ///
     /// Expected:
-    /// - "と" shows "とうきょう" and "とやま"; "とう" shows "とうきょう" with the value ("とう", 0 to 2) and an empty signal; Down
-    ///   leaves "とうきょう" selected; after the commit, the list still shows "とうきょう" and the signal is "とう".
+    /// - "と" shows "とうきょう" and "とやま"; Down, which the input method takes while it composes, leaves "とうきょう" selected
+    ///   with "とやま" below it; "とう" shows "とうきょう" with the value ("とう", 0 to 2) and an empty signal; after the commit, the
+    ///   list still shows "とうきょう" and the signal is "とう".
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -300,12 +308,13 @@ public sealed class CandidateListTests
         _ = list.App.Ime.Compose("と", cursor: 1);
         _ = list.App.PumpAndSettle();
         string[] one = list.Shown();
+        _ = list.App.Keyboard.Press(Key.Down);
+        _ = list.App.PumpAndSettle();
+        string? selected = list.Selected();
         _ = list.App.Ime.Compose("とう", cursor: 2);
         _ = list.App.PumpAndSettle();
         string[] two = list.Shown();
         (TextEditingValue, string) values = (list.Editing.Value.Get(), list.Text.Get());
-        _ = list.App.Keyboard.Press(Key.Down);
-        string? selected = list.Selected();
         _ = list.App.Ime.Commit("とう");
         _ = list.App.PumpAndSettle();
 
@@ -348,6 +357,112 @@ public sealed class CandidateListTests
         Assert.Equal(["とうきょう"], composing.Item2);
         Assert.Equal("とう", list.Text.Get());
         Assert.Equal(["とうきょう", "とうか"], list.Shown());
+    }
+
+    /// <summary>
+    /// PageDown and PageUp move the selection by the rows the list's viewport shows, not by all the candidates.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field with a candidate list of 100 items "item 0" to "item 99" with no filter, rows 20 high in the most height of 200,
+    ///   open after typing "x".
+    ///
+    /// Steps:
+    /// - Press PageDown twice and PageUp once, reading the selected candidate after each.
+    ///
+    /// Expected:
+    /// - "item 10", "item 20", "item 10": a page is 10 rows (200 / 20).
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task PageKeys_MoveByTheRowsTheViewportShows()
+    {
+        string[] many = new string[100];
+        for (int i = 0; i < many.Length; i++)
+        {
+            many[i] = "item " + i;
+        }
+
+        await using Candidates list = await Candidates.StartAsync(items: many, filter: false);
+        _ = list.App.Keyboard.Type("x");
+        _ = list.App.PumpAndSettle();
+        var seen = new List<string?>();
+        foreach (Key key in new[] { Key.PageDown, Key.PageDown, Key.PageUp })
+        {
+            _ = list.App.Keyboard.Press(key);
+            _ = list.App.PumpAndSettle();
+            seen.Add(list.Selected());
+        }
+
+        Assert.Equal(["item 10", "item 20", "item 10"], seen);
+    }
+
+    /// <summary>
+    /// With no candidate left, Esc is not the list's: it reaches the popup the field is in, which closes with the list.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A button whose standard popup holds the field with a candidate list of six fruits filtered by their start; the popup is open,
+    ///   and the list open after typing "a".
+    ///
+    /// Steps:
+    /// - Type "z" and settle (no candidate); press Escape and settle.
+    ///
+    /// Expected:
+    /// - No popup: the standard popup closed, and the list with it.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task NoCandidate_EscapeReachesThePopupAround()
+    {
+        var around = Signal.Create(true);
+        await using Candidates list = await Candidates.StartAsync(inPopup: around);
+        _ = list.App.Keyboard.Type("a");
+        _ = list.App.PumpAndSettle();
+        _ = list.App.Keyboard.Type("z");
+        _ = list.App.PumpAndSettle();
+        int before = list.App.Popups.Count;
+
+        _ = list.App.Keyboard.Press(Key.Escape);
+        _ = list.App.PumpAndSettle();
+
+        Assert.Equal(2, before);
+        Assert.Empty(list.App.Popups);
+        Assert.False(around.Get());
+    }
+
+    /// <summary>
+    /// The field controls the list only while it is open: closing the list takes the relation away, and opening it again names the
+    /// new list.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field with a candidate list of six fruits filtered by their start, and the focus.
+    ///
+    /// Steps:
+    /// - Type "a" and settle; read the field's controls. Press Escape and settle; read them. Type "p" and settle; read them.
+    ///
+    /// Expected:
+    /// - One list box; none; one list box again, the open popup's list.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Accessibility_TheControlsRelation_LastsWhileTheListIsOpen()
+    {
+        await using Candidates list = await Candidates.StartAsync();
+        _ = list.App.Keyboard.Type("a");
+        _ = list.App.PumpAndSettle();
+        int open = list.App.AccessibilityOf(list.Field).Controls.Count;
+        _ = list.App.Keyboard.Press(Key.Escape);
+        _ = list.App.PumpAndSettle();
+        int closed = list.App.AccessibilityOf(list.Field).Controls.Count;
+        _ = list.App.Keyboard.Type("p");
+        _ = list.App.PumpAndSettle();
+        Element again = Assert.Single(list.App.AccessibilityOf(list.Field).Controls);
+
+        Assert.Equal((1, 0), (open, closed));
+        Assert.Equal(SemanticsRole.ListBox, list.App.AccessibilityOf(again).Role);
+        Assert.Single(list.App.Popups);
     }
 
     /// <summary>
