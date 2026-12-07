@@ -68,7 +68,7 @@ internal static class ViewboxCost
                         var rows = new Element[Rows / Columns];
                         for (int i = 0; i < rows.Length; i++)
                         {
-                            rows[i] = Row(Text($"Row{(c * rows.Length) + i + 1}"), Dot(), Dot(), Dot(), Dot(), Dot(), Dot(), Dot(), Dot());
+                            rows[i] = Row(Elements.Text($"Row{(c * rows.Length) + i + 1}"), Dot(), Dot(), Dot(), Dot(), Dot(), Dot(), Dot(), Dot());
                         }
 
                         columns[c] = Column(rows);
@@ -150,7 +150,7 @@ internal static class ViewboxCost
 
             // The window's width bounds the scale: the last frame's is the viewbox's width over the content's.
             float expected = _tree.GetRect(_tree.Nodes.GetRef(_inner).Parent).Width / _tree.GetRect(_inner).Width;
-            if (MathF.Abs(scaleAfter - expected) > 1e-4f || scaleBefore == scaleAfter && _step % 2 != 0)
+            if (MathF.Abs(scaleAfter - expected) > 1e-4f || (scaleBefore == scaleAfter && _step % 2 != 0))
             {
                 throw new InvalidOperationException($"The viewbox's scale {scaleAfter} does not follow the window's width ({expected}).");
             }
