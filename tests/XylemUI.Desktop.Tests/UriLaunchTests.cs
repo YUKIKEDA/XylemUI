@@ -118,7 +118,7 @@ public sealed class UriLaunchTests
         var fake = new HeadlessLauncher();
         Element button = default;
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
-            UriLauncher.Current.Provide(fake, () => button = HyperlinkButton(Box().Width(100).Height(30), Docs))
+            Launcher.Current.Provide(fake, () => button = HyperlinkButton(Box().Width(100).Height(30), Docs))
         );
         _ = app.PumpAndSettle();
 
