@@ -6,7 +6,7 @@ alwaysApply: false
 
 # Tests
 
-The test layers are in `docs/design.ja.md` §12.1. This rule is how a test is written.
+The test layers are in `docs/design/12-testing.md` §12.1. This rule is how a test is written.
 
 ## Framework
 
