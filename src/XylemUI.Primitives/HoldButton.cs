@@ -10,7 +10,7 @@ namespace XylemUI.Primitives;
 public static partial class Primitive
 {
     // The hold buttons of each window, which its tooltips read (design §13.1, "The tooltip's mechanism").
-    private static readonly ConditionalWeakTable<UiTree, Dictionary<NodeHandle, HoldButtonState>> HoldButtons = [];
+    private static readonly ConditionalWeakTable<UiTree, HoldButtonTable> HoldButtons = [];
 
     /// <summary>
     /// Makes a hold button (design §13.1, "The hold button"): a button that acts once it was held for
@@ -53,14 +53,14 @@ public static partial class Primitive
     // Whether a node or an ancestor of it, up to a top node, is a hold button: a tooltip starts no long press there.
     private static bool UnderHoldButton(UiTree tree, NodeHandle node, NodeHandle top)
     {
-        if (!HoldButtons.TryGetValue(tree, out Dictionary<NodeHandle, HoldButtonState>? buttons) || buttons.Count == 0)
+        if (!HoldButtons.TryGetValue(tree, out HoldButtonTable? table) || table.Buttons.Count == 0)
         {
             return false;
         }
 
         for (NodeHandle at = node; !at.IsNone; at = tree.Nodes.GetRef(at).Parent)
         {
-            if (buttons.ContainsKey(at))
+            if (table.Buttons.ContainsKey(at))
             {
                 return true;
             }
@@ -76,9 +76,17 @@ public static partial class Primitive
 
     // Whether a node is a hold button held now: its tooltip does not show.
     private static bool IsHeldHoldButton(UiTree tree, NodeHandle node) =>
-        HoldButtons.TryGetValue(tree, out Dictionary<NodeHandle, HoldButtonState>? buttons)
-        && buttons.TryGetValue(node, out HoldButtonState? button)
-        && button.Holding;
+        HoldButtons.TryGetValue(tree, out HoldButtonTable? table) && table.Buttons.TryGetValue(node, out HoldButtonState? button) && button.Holding;
+
+    // The hold buttons of one window. A value of a ConditionalWeakTable is a class of our own whose constructor is not public: the
+    // table keeps the public parameterless constructor of its value's type for reflection, and a Dictionary's would keep what it
+    // drags in, in every app that makes a hold button (.cursor/rules/aot.mdc).
+    private sealed class HoldButtonTable
+    {
+        internal HoldButtonTable() { }
+
+        internal Dictionary<NodeHandle, HoldButtonState> Buttons { get; } = [];
+    }
 
     // One hold button: the timer that waits for the delay on the window's clock and posts to the UI thread, and the frames that write
     // the progress while it is held (design §2.14, as an animation runs them). Each press makes its own timer, whose state carries the
@@ -110,7 +118,7 @@ public static partial class Primitive
 
             // An access text in the content clicks the button, which acts at once (design §13.1, "Access keys").
             RegisterHost(_tree, _node, ButtonHost.Instance);
-            Dictionary<NodeHandle, HoldButtonState> buttons = HoldButtons.GetValue(_tree, static _ => []);
+            Dictionary<NodeHandle, HoldButtonState> buttons = HoldButtons.GetValue(_tree, static _ => new HoldButtonTable()).Buttons;
             buttons[_node] = this;
 
             // A tick the timer posted before it was disposed finds the button released; the progress is not written while the scope

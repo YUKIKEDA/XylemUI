@@ -54,7 +54,7 @@ internal sealed class ButtonDress
     // The buttons a button group can join, while they live, in a table of each tree: the tree is a weak key, so that a window
     // whose scopes never cleaned up does not live on in it, and only the tree's UI thread reads and writes its table (PR #1072's
     // review, O2), as the hold buttons' table of Primitives.
-    private static readonly ConditionalWeakTable<object, Dictionary<Element, ButtonDress>> _joinable = [];
+    private static readonly ConditionalWeakTable<object, Joinable> _joinable = [];
 
     private readonly Element _node;
     private readonly Element _text;
@@ -121,7 +121,7 @@ internal sealed class ButtonDress
         _ = Effect.Create(() => dress.Apply(theme.Get()));
         if (joinable)
         {
-            Dictionary<Element, ButtonDress> table = _joinable.GetValue(Primitive.TreeKey(node), static _ => []);
+            Dictionary<Element, ButtonDress> table = _joinable.GetValue(Primitive.TreeKey(node), static _ => new Joinable()).Buttons;
             table[node] = dress;
             Scope.OnCleanup(() => table.Remove(node));
         }
@@ -137,8 +137,8 @@ internal sealed class ButtonDress
     {
         if (
             button.IsNone
-            || !_joinable.TryGetValue(Primitive.TreeKey(button), out Dictionary<Element, ButtonDress>? joinable)
-            || !joinable.TryGetValue(button, out ButtonDress? dress)
+            || !_joinable.TryGetValue(Primitive.TreeKey(button), out Joinable? joinable)
+            || !joinable.Buttons.TryGetValue(button, out ButtonDress? dress)
         )
         {
             return false;
@@ -286,4 +286,14 @@ internal sealed class ButtonDress
         && a.ChevronGap == b.ChevronGap
         && a.CompoundIconGap == b.CompoundIconGap
         && a.BorderWidth == b.BorderWidth;
+
+    // The joinable buttons of one tree. A value of a ConditionalWeakTable is a class of our own whose constructor is not public: the
+    // table keeps the public parameterless constructor of its value's type for reflection, and a Dictionary's would keep what it
+    // drags in (.cursor/rules/aot.mdc).
+    private sealed class Joinable
+    {
+        internal Joinable() { }
+
+        internal Dictionary<Element, ButtonDress> Buttons { get; } = [];
+    }
 }
