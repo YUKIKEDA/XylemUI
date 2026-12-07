@@ -5,7 +5,7 @@ alwaysApply: true
 
 # Scope
 
-The reason for a design choice is the framework's goal and the requirements that realize it (`docs/design.ja.md` §0, §1, §11). Implementation volume and ease are not reasons. If a requirement cannot be met, recommend "do not build it" over a reduced version.
+The reason for a design choice is the framework's goal and the requirements that realize it (`docs/design/00-goals.md` §0, `docs/design/01-requirements.md` §1, `docs/design/11-acceptance.md` §11). Implementation volume and ease are not reasons. If a requirement cannot be met, recommend "do not build it" over a reduced version.
 
 Do not recommend a partial implementation because it is smaller or easier. If a split is real, the same decision names where the rest lives: a roadmap row with an ID and an Issue, or an entry under **Intentionally out of scope**.
 
@@ -17,4 +17,4 @@ Allowed splits:
 Not allowed:
 
 - A public capability that one path supports and its pair does not, without a roadmap row. Examples: a `ChangeKind` that one property kind honors and another ignores; a Primitive with keyboard support and no a11y role; a GPU backend that implements `IGpuSync` for one resource kind only.
-- A published package whose behavior differs from `docs/design.ja.md` without the difference written there or in an ADR.
+- A published package whose behavior differs from `docs/design/` without the difference written there or in an ADR.

@@ -1,6 +1,6 @@
 # XYLEM110: A signal is read once for an argument that has a reactive overload
 
-Severity: Warning. Design: `docs/design.ja.md` §2.2, "Analyzers".
+Severity: Warning. Design: `docs/design/02-architecture.md` §2.2, "Analyzers".
 
 ## What it reports
 

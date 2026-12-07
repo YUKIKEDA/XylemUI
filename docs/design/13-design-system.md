@@ -1,0 +1,2403 @@
+## 13. デザインシステムと Gallery
+
+### 13.1 XylemUI.Primitives（見た目のない部品）
+
+Web の Radix UI / shadcn/ui と同じ考え方で、**振る舞いだけを持ち見た目を持たない部品**を `XylemUI.Primitives` に置く。各部品が提供するのは、状態（開閉・選択・押下・値）、キーボード操作、フォーカスの扱い（§7.2）、a11y の役割と状態（§4.4.1）、ポップアップの開閉（§7.3）である。見た目はテーマ（§13.2）またはアプリが被せる。Core には部品を一切置かない（§2.9.1）。
+
+**出す部品の範囲（D14 の Grill でオーナーが決定、Issue #169）:** 出す部品は、デスクトップのアプリでよく使う部品を網羅する。比べた 3 つ（Flutter 3.47.8、Avalonia 12.1.4、GPUI と zed v1.25.3 の `ui`）と WinUI 3 Gallery にあるかどうかで絞らない。部品は機能ごとに 1 つに数え、同じ機能の別名と見た目の違い（Flutter の `ElevatedButton`・`FilledButton`・`OutlinedButton`・`TextButton`、Material と Cupertino の対）は 1 つにする。
+
+- **一覧の元:** Flutter・Avalonia・zed の `ui` の本体（下の表の宣言は、それぞれのタグで読んだ）、WinUI 3 Gallery のページ（`microsoft/WinUI-Gallery` の `WinUIGallery/SampleSupport/Data/ControlInfoData.json`、コミット `6de91fecca`、19 の組で 126 ページ）、デスクトップのツールキット（Qt Widgets と Qt Quick Controls、WPF、Windows Forms、GTK 4、libadwaita）と Web の部品のライブラリ（MUI と MUI X、Ant Design、Radix Primitives、shadcn/ui、Fluent 2 の React、WAI-ARIA APG のパターン）の公式の一覧のページ。Apple の HIG の一覧は読めなかったので、元にしていない
+- **Primitives とテーマ:** 振る舞い（キーの操作、フォーカス、a11y の役と状態）を持つ部品は、`XylemUI.Primitives`（見た目なし）とテーマ（§13.2）の両方に置く。見た目だけの部品（Card、区切り線、InfoBadge、Chip の飾り、人のアイコン、重ねたアバター、在席の印、Skeleton、空の状態、結果の画面、数値の強調、時系列、キーと値の一覧、キーの表記）は、テーマだけに置く。Switch は、Primitive としては ToggleButton と同じ振る舞いである（Avalonia の `ToggleSwitch` も `ToggleButton` の派生、`src/Avalonia.Controls/ToggleSwitch.cs` 19 行目）。a11y の役は Primitives が持つ決まりなので、Primitives にも入口 `Switch` を置き、中身は ToggleButton で、役だけを Switch にする（B1・B2 の Grill の 1 巡目でオーナーが決定、Issue #860。下の「ボタンの組」）。テーマの Switch は、この入口に被せる見た目である
+- **時期:** 下の 12 の組の部品は、G1（§13.3）の前に入れる。組ごとにロードマップの 1 行（B1〜B12）とし、行ごとに Grill、設計の PR、実装の PR の順で進める。部品ごとの API とキーの表は、その行の Grill で決めて、この節に足す
+- **別の行にするもの:** 編集できる表（並べ替え、絞り込み、セルの編集、行のグループ、列の固定。行 DG1）、チャート（行 CH1）、予定表（行 SC1）、文書とコードの表示（行 DV1）、チャットの UI（行 CT1）は、部品 1 つでなく機能のまとまりなので、それぞれの行で Grill から始める。時期は G1 の後。ドッキング（パネルをドラッグして分け、タブにまとめる）は、比べた相手の本体にも WinUI 3 Gallery にも無いが、エディタ型のデスクトップのアプリに要るので、行 DK1 として G1 の後に Grill から始める。土台は、行 B3 の SplitView と Tabs、§7 のドラッグ＆ドロップである
+- **入れないもの:** タッチとモバイルが前提の形、Web のページに特有の形、用途の狭いもの、OS が持つ機能を包むもの、レイアウトの道具は入れない。一覧と理由は `docs/design-decisions.md`「デザインシステム / Gallery」
+
+| 組（行） | 部品（**太字**は実装済み） |
+| --- | --- |
+| ボタン（B1） | Button、ToggleButton、RepeatButton、SplitButton、ToggleSplitButton、DropDownButton、HyperlinkButton、まとめたトグル（SegmentedButton）、ボタンの束（ButtonGroup）、副題付きのボタン、長押しで働くボタン（HoldButton） |
+| 選ぶ（B2） | Checkbox、RadioGroup、Slider、範囲のスライダー、**Select**、Switch（Primitives の入口は行 B1 と B2a に共通の変更）、評価（RatingControl）、色の選択（ColorPicker）、見本から選ぶ（SwatchPicker）、つまみ（Dial）、ツリーから選ぶ Select、多段の Select（Cascader）、2 つの一覧の間で移す（Transfer）、フォントの選択 |
+| 入れ物（B3） | Tabs、Expander、Accordion（Expander の束）、SplitView と区切りのドラッグ、見出し付きの箱（GroupBox）、重ねて 1 つだけ見せる入れ物と切り替え（Stack と Switcher）、Stepper、Viewbox |
+| 一覧とデータ（B4） | ListBox（仮想化対応）、格子の一覧（GridView）、ツリー、表（列と見出し、読むだけ）、列のあるツリー、並べ替えのできる一覧、めくる一覧（FlipView）、チェックや切り替えの付いた行の一覧、列で階層を見せる一覧、プロパティの一覧（PropertyGrid）、設定の行 |
+| ナビゲーション（B5） | NavigationView、BreadcrumbBar、Pivot と SelectorBar（TabStrip）、PipsPager、PagerControl、ステータスバー、タイトルバー（HeaderBar。行 TB1 の `TitleBar` を指す。下の「タイトルバー（行 TB1）」）、タブの一覧（TabOverview） |
+| 状態と知らせ（B6） | **Tooltip**、ProgressBar、ProgressRing、計器（Meter）、InfoBar、通知（Toast）、TeachingTip、進み具合のダイアログ（行 B7 の Dialog の上に作る。行 B7 の Grill の 1 巡目の 16 で行 B7 から移した、Issue #1065）。テーマだけ: InfoBadge、Skeleton、空の状態、結果の画面、数値の強調、時系列、キーと値の一覧 |
+| ダイアログとフライアウト（B7） | **Dialog**、メッセージと確認のダイアログ、近くに出る小さな確認、値を 1 つ聞くダイアログ、ダイアログのボタンの並び、About のダイアログ、Flyout（Popover）、端から出るパネル（Drawer）、ホバーで出るカード |
+| メニューとツールバー（B8） | **Menu**、**MenuBar**、**ContextMenu**、CommandBar（ツールバー）、CommandBarFlyout、収まらない項目をメニューへ逃がす（Overflow）、コマンドパレット、ショートカットの入力と表示、絵文字の選択。コマンドパレットとショートカットの入力は、行 K2 の仕組みの上に作る |
+| 文字の入力（B9） | **TextField**、パスワードの欄、数値の欄（NumberBox）、型のある欄（MaskedTextBox）、AutoComplete、検索の欄、トークンの欄、1 文字ずつの欄（OTP）、`@` で候補を出す欄（AutoComplete・検索の欄・`@` の欄は、行 PP1 の見た目の無い「候補の一覧」の上に作る。行 PP1 の Grill の 1 巡目の 12）、内容で伸びる複数行の欄、欄の前後の付属物（InputGroup）、その場で編集できるラベル、フォームの枠（ラベル・補助の文・検証の知らせ）、情報ボタン付きのラベル、リッチテキストの欄と表示 |
+| スクロール（B10） | ScrollBar、目盛り付きの ScrollBar |
+| そのほか（B11） | テーマだけ: 人のアイコン（Avatar）、重ねたアバター、人の表示（Persona と在席の印）、区切り線、Card、Chip、キーの表記 |
+| 日付と時刻（B12） | Calendar、CalendarDatePicker、DatePicker、TimePicker、日付の範囲の選択、日付と時刻を 1 つで選ぶ欄とその範囲。月と曜日の名前と週の始まりが要るので、ローカライズの書式（§4.11、行 LC2）の後に入れる |
+
+読んだ宣言と一覧（部品の名前がそこにあることを確かめた。振る舞いは、それぞれの行の Grill で読む）:
+
+- Flutter（`packages/flutter/lib/src/`）: `LinearProgressIndicator`・`CircularProgressIndicator`（`material/progress_indicator.dart` 414・863 行目）、`Expansible`（`widgets/expansible.dart` 239 行目）、`TreeSliver`（`widgets/sliver_tree.dart` 398 行目）、`DataTable`（`material/data_table.dart` 446 行目）、`CalendarDatePicker`（`material/calendar_date_picker.dart` 93 行目）、`Switch`（`material/switch.dart` 94 行目）、`SnackBar`（`material/snack_bar.dart` 271 行目）、`RawAutocomplete`（`widgets/autocomplete.dart` 172 行目）、`RangeSlider`（`material/range_slider.dart` 121 行目）、`Badge`（`material/badge.dart` 40 行目）、`Stepper`（`material/stepper.dart` 204 行目）。`TreeView`・`TableView`・`SplitView` は本体に無い
+- Avalonia（`src/Avalonia.Controls/`）: `ProgressBar`（`ProgressBar.cs` 18 行目）、`Expander`（`Expander.cs` 44 行目）、`SplitView`（`SplitView/SplitView.cs` 23 行目）、`GridSplitter`（`GridSplitter.cs` 23 行目）、`TreeView`（`TreeView.cs` 26 行目）、`TableView`（`TableView.cs` 17 行目）、`Calendar`（`Calendar/Calendar.cs` 229 行目）、`DatePicker`（`DateTimePickers/DatePicker.cs` 28 行目）、`NumericUpDown`（`NumericUpDown/NumericUpDown.cs` 24 行目）、`AutoCompleteBox`（`AutoCompleteBox/AutoCompleteBox.cs` 76 行目）、`WindowNotificationManager`（`Notifications/WindowNotificationManager.cs` 17 行目）。`src/` の `Avalonia.Controls.*` は `Avalonia.Controls.ColorPicker` だけで、DataGrid のプロジェクトは無い
+- zed（`crates/ui/src/components/`）: `ProgressBar`（`progress/progress_bar.rs` 11 行目）、`CircularProgress`（`progress/circular_progress.rs` 9 行目）、`Disclosure`（`disclosure.rs` 9 行目）、`Table`（`data_table.rs` 356 行目）、`TreeViewItem`（`tree_view_item.rs` 8 行目）、`Switch`（`toggle.rs` 338 行目）、`Banner`（`banner.rs` 22 行目）、`TabBar`（`tab_bar.rs` 8 行目）。分けて並べるペインと通知は `ui` でなくアプリの側にある（`crates/workspace/src/pane_group.rs` 30 行目の `PaneGroup`、`crates/workspace/src/toast_layer.rs` 98 行目の `ToastLayer`）。数値の欄は `crates/settings_ui/src/components/number_field.rs` 258 行目
+- 公式の一覧のページで名前を確かめたもの:
+  - Qt（`doc.qt.io/qt-6/widget-classes.html`、`qtwidgets-module.html`、`qtquick-controls-qmlmodule.html`）: `QStatusBar`、`QColumnView`、`QToolBox`、`QStackedWidget`、`QDial`、`QDateTimeEdit`、`QFontComboBox`、`QTableView`、`QKeySequenceEdit`、`QMessageBox`、`QInputDialog`、`QProgressDialog`、`QDialogButtonBox`、`QFontDialog`、Qt Quick の `DelayButton`・`Dial`・`CheckDelegate`・`SwitchDelegate`・`StackView`・`Drawer`・`DialogButtonBox`
+  - WPF（`learn.microsoft.com` の「Controls by Category」）: `StatusBar`、`DataGrid`、`Frame`、`GridSplitter`、`DocumentViewer`
+  - Windows Forms（「Controls by Function」と `PropertyGrid` のクラスのページ）: `StatusStrip`、`DataGridView`、`CheckedListBox`、`DateTimePicker`、`FontDialog`、`PropertyGrid`
+  - GTK 4（`docs.gtk.org/gtk4/visual_index.html`）: `GtkStatusbar`、`GtkLevelBar`、`GtkEditableLabel`、`GtkHeaderBar`、`GtkStack`、`GtkStackSwitcher`、`GtkEmojiChooser`、`GtkAboutDialog`、`GtkFontDialogButton`、`GtkShortcutsWindow`
+  - libadwaita（widget gallery）: `AdwViewSwitcher`、`AdwStatusPage`、`AdwTabOverview`、`AdwActionRow`、`AdwSwitchRow`、`AdwComboRow`、`AdwExpanderRow`、`AdwAlertDialog`、`AdwAboutDialog`、`AdwShortcutLabel`、`AdwHeaderBar`
+  - MUI（「All components」）: Accordion、Button Group、Drawer、Skeleton、Transfer List、Textarea Autosize、Timeline。MUI X（「Introduction」）: Data Grid、Charts、Date and Time Pickers、Tree View、Scheduler、Chat
+  - Ant Design（「Components Overview」）: Collapse、Popconfirm、Drawer、Skeleton、Empty、Result、Statistic、Timeline、Descriptions、TreeSelect、Cascader、Transfer、Mentions、Form
+  - Radix Primitives（components の一覧）: Accordion、Alert Dialog、Hover Card、One-Time Password Field、Form。shadcn/ui（components の一覧）: Accordion、Alert Dialog、Hover Card、Drawer、Sheet、Skeleton、Empty、Input OTP、Input Group、Field、Button Group、Command、Kbd、Data Table、Chart
+  - Fluent 2 の React（`fluent2.microsoft.design/components/web/react/` と Storybook の索引）: Accordion、Drawer、Skeleton、Tag picker、Field、Info label、Avatar group、Persona、CompoundButton、Overflow、PresenceBadge、SwatchPicker、DataGrid
+  - WAI-ARIA APG（patterns の一覧）: Accordion、Alert and Message Dialogs、Meter、Grid、Treegrid
+
+**最初の 13 個（V1 から P02d まで）:** この節の下の API は、最初に v1 の対象とした部品のものである: Button / ToggleButton / Checkbox / RadioGroup / Slider / TextField / Select（ComboBox）/ Menu / Tooltip / Dialog / Tabs / ListBox（仮想化対応）/ NavigationView。
+
+各部品は、既定の役と状態を a11y の表に書く（ボタン Button、文字の欄 Edit、メニューの項目 MenuItem、Select ComboBox など。一覧と、状態とパターンの決め方は §4.4.1「P02g で入れる形」）。アプリは `.Accessible(...)` でその上に重ねる（P02g の Grill、Issue #620）。
+
+**Menu と Dialog（行 P02d、P02d の Grill、Issue #547）:** ポップアップ（§7.3 の `Popup`）の上に作る。Tooltip・Select とメニューのアクセスキーは行 P02d2 で入れる（下の「Tooltip・Select・メニューのアクセスキー」）。
+
+```csharp
+// XylemUI.Primitives の Primitive に足す
+public static Element Menu(this Element anchor, Signal<bool> isOpen, Func<Element> panel, MenuOptions? options = null);
+public static Element MenuItem(Element content, Action onSelect, bool enabled = true);
+public static Element SubmenuItem(Element content, Func<Element> panel, bool enabled = true);
+public static Element ContextMenu(this Element target, Func<Element> panel);
+public static Element Dialog(Signal<bool> isOpen, Func<Element> content, DialogOptions? options = null);
+
+public sealed record MenuOptions
+{
+    public PopupPlacement Placement { get; init; } = PopupPlacement.Below;
+    public ShowMotion? Motion { get; init; }
+}
+
+public sealed record DialogOptions
+{
+    public bool DismissOnBackdropPress { get; init; }   // 既定は閉じない（§7.3「閉じ方」）
+    public Paint? Backdrop { get; init; }               // 背景の塗り。null は塗らない（遮るのは同じ）
+    public ShowMotion? Motion { get; init; }
+    // 行 B7 で BackdropMotion・Kind・Margin を足す（下の「ダイアログとフライアウトの組」）
+}
+```
+
+- **見た目:** `panel` が返す要素が、メニューの見た目（背景・枠・影と、`MenuItem` を並べた列）である。部品は見た目を付けない。項目の見た目は、`.Hovered`・`.Focused`・`.Disabled` の `PaintStyle` でアプリが付ける
+- **`MenuItem`:** フォーカスでき、押すか Enter か Space で選ばれる。`enabled: false` の項目は Disabled（§7「キーの入力とフォーカス」）で、押しても選ばれず、キーの移動でも止まらない（Tab が Disabled を飛ばすのと同じ、§7.1）。選ばれたら、メニューの組を全部閉じ、フォーカスを開いた側に戻してから `onSelect` を走らせる。GPUI も、開いたときのフォーカスに戻してから命令を送る（`ui/src/components/context_menu.rs` 717〜720・751〜754 行目）。ポインタが入った項目はフォーカスを取る
+- **キー:** 上下キーで前後の項目へ移り、端では反対の端へ回る（Avalonia の `DefaultMenuInteractionHandler.cs` 418〜545 行目、GPUI の `context_menu.rs` 1093〜1109 行目）。Home と End で最初と最後の項目へ移る（zed の `assets/keymaps/default-windows.json` 6〜21 行目）。Enter と Space で選ぶ。Esc で、サブメニューなら自分だけを閉じて親の項目にフォーカスを戻し、根のメニューならメニューを閉じる。右キーでサブメニューを開いて最初の項目にフォーカスし、左キーでサブメニューを閉じる。左右は、右から左に書く向き（P03b）では入れ替える
+- **開いたとき:** 最初の使える項目にフォーカスする（Avalonia の flyout は最初のタブストップにフォーカスする、`Avalonia.Controls/Flyouts/PopupFlyoutBase.cs` 315〜326 行目）。ポインタで開いたときは最後の入力がポインタなので、フォーカスの輪（FocusVisible）は出ない
+- **`SubmenuItem`:** ポインタが入るか右キーで、`PopupPlacement.Right` に子のポップアップを開く（Flutter の既定の `hoverOpenDelay` は 0、`material/menu_anchor.dart` 1768 行目）。兄弟の項目にポインタが入ると閉じる（§7.3「入れ子」）
+- **`ContextMenu`:** 付けたノードの上で右ボタンの Up があったら、そのポインタの位置（`PopupPlacement.AtPoint`）に開く。フォーカスがあるときの Shift+F10 の Down とアプリケーションキー（`Key.Apps`）の Up では、ノードの箱の下に開く（Avalonia の `ContextMenu` はポインタ以外の要求で `PlacementMode.Bottom`、`Avalonia.Controls/ContextMenu.cs` 427〜430 行目）。欄と選べる領域は、キャレットか選択の位置に開く（§4.9・§4.10）。Windows も、右ボタンの Up、Shift+F10、アプリケーションキーで `WM_CONTEXTMENU` を出す（`WM_CONTEXTMENU` の文書）
+- **`Dialog`:** 置いた所に大きさ 0 のノードを置き、それをアンカーにしてモーダル（`IsModal`、`PopupPlacement.Fill`）で開く。背景（`Backdrop`）の上の中央に `content` を置く。開いたら、`content` の中で最初のフォーカスできるノードにフォーカスする。ただし、行 B7 の壊す確認のダイアログは、ボタンの並びのうち一番害の少ないボタンに最初のフォーカスを置く（APG。Grill の 11 巡目でオーナーが決定、Issue #918）。Esc で閉じる（§7.3「閉じ方」）。役の `Modal`、題と本文による名前（`Primitive.DialogTitle`・`DialogDescription`）、最初のフォーカスの順、背景の動きは、下の「ダイアログとフライアウトの組（行 B7）」で足す
+- **実装で決めた形（P02d の 2 つ目の PR）:**
+  - 項目は、メニューのポップアップのスコープの中でフォーカスできるノードを、Tab の順に並べたものである。上下キー・Home・End は、そのスコープで Tab の順に動かす（`FocusManager.MoveToTabEnd` を足した）。Tab の順で動かすので、`.TabStop(false)`（行 B1）のノードは、上下キーでも飛ばされる（行 B1 の実装でオーナーが決定、Issue #996 のコメント 7432082885）。パネルの中にフォーカスできるノードを項目のほかに置くと、それも項目として数える。項目の一覧は持たないので、`For` で項目を足し引きしても数え直しは要らない
+  - 上下キー・Home・End は、パネルから開いているサブメニューを先に閉じる。閉じないと、そのサブメニューのスコープが一番上のままで、移る先がサブメニューの項目になる
+  - `SubmenuItem` は、Enter と Space でも、サブメニューを開いて最初の項目にフォーカスする（右キーと同じ）。押すとフォーカスを動かさずに開く。ポインタが入ったときも、フォーカスはサブメニューの項目でなく `SubmenuItem` に置く
+  - メニューを閉じる組は、選ばれた項目のポップアップから親へたどり、メニューのポップアップが続く所までである。ダイアログの中から開いたメニューで項目を選んでも、ダイアログは閉じない
+  - `ContextMenu` は、開いている間に次の要求が来たら、閉じてから新しい位置に開き直す
+  - `Dialog` のアンカーは絶対配置で大きさ 0 のノードで、親の並びに場所も flex の隙間も取らない。`content` にフォーカスできるノードが無ければ、フォーカスを空にして、後ろのノードにキーが届かないようにする
+- **確かめ方:** `XylemUI.Primitives.Tests` に、キーの表の各行、使えない項目を飛ばすこと、選んだ後の閉じる順とフォーカス、サブメニューの開閉、`Dialog` のフォーカスの閉じ込めと戻す先。Todo のサンプルに、欄の右クリックのメニューと、項目を消す前に確かめるダイアログを足す
+
+**Tooltip・Select・メニューのアクセスキー（行 P02d2、P02d2 の Grill、Issue #559）:** どれも §7.3 の `Popup` の上に作る。比べた版は Flutter 3.47.8、Avalonia 12.1.4、zed v1.25.3。窓全体の Alt+文字（ラベルから欄へフォーカスを移す）とメニューバー（Alt を押して離すと開く、F10）は、行 P02d3 で入れる。
+
+```csharp
+// XylemUI.Primitives の Primitive に足す
+public static Element Tooltip(this Element anchor, Func<Element> content, TooltipOptions? options = null);
+public static Element Select<T>(Signal<T> value, IReadOnlyList<T> options, Func<T, Element> item, SelectOptions<T>? selectOptions = null);
+public static Element AccessText(string text);   // "_File"。"__" は "_" そのもの
+
+public sealed record TooltipOptions
+{
+    public TimeSpan ShowDelay { get; init; } = TimeSpan.FromMilliseconds(400);
+    public TimeSpan BetweenShowDelay { get; init; } = TimeSpan.FromMilliseconds(100);   // 閉じてからこの間に別の Tooltip に移ったら待たない
+    public TimeSpan HideDelay { get; init; } = TimeSpan.FromMilliseconds(100);          // アンカーからも Tooltip からも離れてから隠すまで
+    public PopupPlacement? Placement { get; init; }                                       // null はポインタの位置の 20 px 下
+    public ShowMotion? Motion { get; init; }
+}
+
+public sealed record SelectOptions<T>
+{
+    public Func<T, bool>? Enabled { get; init; }       // null はすべて使える
+    public Func<T, string>? TextOf { get; init; }      // 文字で探すときの文字。null は探さない
+    public float MaxDropDownHeight { get; init; } = 200;
+    public Func<Element, Element>? Panel { get; init; }   // 一覧の見た目。一覧を受け取り、それを含む要素を返す。null は見た目なし
+    public ShowMotion? Motion { get; init; }
+}
+```
+
+- **Tooltip の中身:** `content` は、出すたびに開いた側の子の Scope で作り、隠れたら Scope ごと捨てる（GPUI の `.tooltip` は出すときに作る、`gpui/src/elements/div.rs` 696〜736 行目）。出ていない間は、アンカーに付けたハンドラとタイマーのほかに何も持たない。窓ごとに同時に 1 つだけ出し、新しい Tooltip が出るときに前のものを隠す（3 つとも同じ。Flutter の `raw_tooltip.dart` 738〜757 行目、Avalonia の `ToolTipService.cs` 219〜222 行目、GPUI の `window.rs` 3802 行目）
+- **出るまで:** ポインタがアンカーに入ってから 400 ms。前の Tooltip が閉じてから 100 ms 以内なら待たずに出す（Avalonia の `ToolTip.cs` 64・70 行目、`ToolTipService.cs` 231〜238 行目。Windows のホバーの時間 `SPI_GETMOUSEHOVERTIME` の既定も 400 ms）。Flutter は 0 ms（`material/tooltip.dart` 394 行目）、GPUI は 500 ms で待ちを省かない（`div.rs` 53 行目）。タイマーは窓の時計（`TimeProvider`）の 1 つのタイマーで数え、UI スレッドへ送る。欄のキャレットの点滅（§4.9）と同じ形で、待つ間はフレームを回さない。ヘッドレスでは `TestTime` で進む（P02d2 の 1 つ目の PR で決めた。設計の最初の版は「窓のフレームの時計で数える」と書いたが、それでは 400 ms の間、毎フレームを回すことになる）
+- **隠れるとき:**
+  - アンカーからも Tooltip からも離れてから 100 ms 後に隠す（Flutter の `dismissDelay`、`raw_tooltip.dart` 248 行目）。その間にポインタがどちらかに戻れば隠さない。ポインタは Tooltip の中に入れる。Tooltip の根の中身の箱はポインタを受ける（Flutter の既定、Avalonia の `ToolTipService.cs` 118〜121 行目）
+  - どのボタンの押下でも隠す（3 つとも同じ）。外の押下は §7.3 の「閉じ方」のまま隠れ、Tooltip の中の押下は Tooltip が自分で隠す
+  - アンカーか Tooltip の上のホイールで隠す（GPUI の `div.rs` 3793〜3800 行目）。アンカーの祖先のスクロールの箱がスクロールしたときは、§7.3 の「閉じ方」のまま隠れる
+  - Esc で隠す（§7.3 の、一番手前のポップアップを閉じる既定の動作）。3 つとも Esc では隠さないが、WCAG 1.4.13 は、ポインタを動かさずに消せることを求める
+  - 時間切れでは隠さない（Avalonia と GPUI。Flutter はタッチのときだけ 1.5 秒）
+- **置き場所:** 既定は、出すときのポインタの位置の 20 px 下（`PopupPlacement.AtPoint`）。Avalonia は既定がポインタの位置で、縦に 20 px ずらす（`ToolTip.cs` 42・54 行目）。GPUI もポインタの位置から (1, 1) に出す（`window.rs` 3816〜3817 行目）。Flutter は、アンカーの中心の 24 px 下に出す（`material/tooltip.dart` 389 行目）。はみ出したときの反転とスライドは §7.3 の「置き場所」のまま。`TooltipOptions.Placement` を渡したときは、ポインタでなくアンカーに対して置き、ポインタでもタッチとペンの長押しでも同じ場所に出す
+- **ポップアップの形:** Tooltip のポップアップは一時のポップアップ（`PopupOptions.IsTooltip`、§7.3「入れ子」）である。フォーカスのスコープを積まず、開くときに兄弟のポップアップを閉じない。ほかのポップアップ（メニュー、Select、ダイアログ）が開くと閉じる。Tooltip はそれらの前置きの案内なので、開いたものの上に残さない。積むと、Tooltip が出ている間 Tab が空のスコープで回る。兄弟を閉じると、メニューの項目の Tooltip が、その項目のサブメニューを閉じる。Avalonia の Tooltip も、フォーカスを取らない（`ToolTip.cs` 435〜438 行目、`TakesFocusFromNativeControl = false`）
+- **フォーカスとタッチ:** キーボードのフォーカスでは出さない（3 つとも出さない）。タッチとペンの長押しで、待たずに出し、離したら隠す（GPUI の `div.rs` 3759〜3790 行目。Flutter も長押しで出す）。長押しは、タッチかペンの押下が、押した所から §7 の「タッチとペンのドラッグ」の閾値（18 論理画素）を超えて動かずに 500 ms 続くことで、Tooltip が自分で判定する（Flutter の `kLongPressTimeout` は 500 ms、`gestures/constants.dart` 29 行目。GPUI の `long_press_duration` も 500 ms、`gpui/src/gestures.rs` 138 行目）。Core の長押しの判定（`WindowInput.DragDrop.cs` 17 行目の 500 ms）は、ドラッグの元の上のタッチとペンの押下だけに働く DD1 の内部のもので、部品からは使えない。そこで Tooltip は自分の判定を持つ。行 B1 の長押しで働くボタンは、自分の `Delay`（既定 3000 ms）を窓の時計で数え、Tooltip と判定を分け合わない。そのボタンの押下では Tooltip の長押しの判定を始めず、ボタンは押されている間、自分の Tooltip を出さない（Issue #996 でオーナーが決定。Grill の 7 巡目の「Core の判定にそろえる」を改めた。§13.1「ボタンの組」）。Tooltip がそれを知る仕組みは、§13.1「ボタンの組」の「長押しで働くボタン」の「Tooltip の仕組み」に書く（PR #997 の問い 28 で決定）。Disabled のアンカーには出さない（Avalonia の `ShowOnDisabled` の既定は false、`ToolTip.cs` 76 行目）
+- **Select の箱:** 箱はフォーカスでき、選ばれている値を `item(value)` で作って中に見せる。値が変わったら作り直す。値が `options` に無いときも、その値を `item` で見せる。箱は見た目を付けない（§13.1）。一覧が開いている間、フォーカスは一覧の行へ移るので、箱の `Focused` の見た目は消える。開いている箱は `.Open(PaintStyle)` で示す（§7.3「アンカーの Open」、行 P02d4）
+- **一覧の見た目（P02d2 の 2 つ目の PR で決めた）:** 一覧の行は、`item(option)` が作る要素そのもので、部品が包まない。行はフォーカスでき、使えない選択肢の行は Disabled なので、行の見た目はアプリが `item` の `.Hovered`・`.Focused`・`.Disabled` で付ける。箱の中の要素はフォーカスできないので、`.Focused` の見た目は出ない。一覧全体の見た目（背景・枠・余白）は `SelectOptions.Panel` で付ける。設計の最初の版の API では、アプリが一覧の背景も行の強調も付けられなかった。§13.1 のメニューは `panel` が見た目で、同じ考え方である
+- **閉じているときのキー**（Avalonia の `ComboBox.cs` 258〜292 行目。Windows の標準のコンボボックスも同じ）:
+  - 上下キーで、開かずに値を次と前の使える選択肢に変える。端で止まる。値が `options` に無いときは、下キーで最初の、上キーで最後の使える選択肢にする
+  - Alt+上下キーと F4 で開閉する。Enter と Space で開く
+  - Flutter の `DropdownButton` は Enter と Space で開くだけで、GPUI には標準の Select が無い（チェック付きの項目を並べたメニュー、`ui/src/components/dropdown_menu.rs`）
+- **開いているとき:**
+  - 選ばれている選択肢にフォーカスを置き、見える所までスクロールする（Avalonia の `ComboBox.cs` 525〜537 行目、Flutter の `DropdownButton`）。値が無いときは、最初の使える選択肢に置く
+  - 上下キーで次と前の使える選択肢へフォーカスを移し、端で止まる（Avalonia は `WrapFocus` が false）。Home・End で最初と最後、PageUp・PageDown で一覧の高さ分だけ移る。§13.1 のメニューは端で回るが、Select は Windows のリストと同じく止める
+  - フォーカスを動かしても値は変えない。Enter・Space・押下で値を決めて閉じ、フォーカスを箱に戻す
+  - Esc と外の押下は、値を変えずに閉じる。外の押下は消費し、下のノードに届けない（`PopupOptions.ConsumeOutsidePress`）。Avalonia の `ComboBox` も、一覧の外の押下を後ろへ届けない。届けると、一覧が開いている間に箱を押したとき、閉じた直後の押下が箱を開き直す（P02d2 の 2 つ目の PR で決めた）。Tab は、閉じてから箱からフォーカスを次へ進める（Avalonia は Tab を処理済みにしない、`ComboBox.cs` 277〜280 行目）
+  - ポインタが入った選択肢はフォーカスを取る（§13.1 の `MenuItem` と同じ）
+- **開く場所と幅:** 箱の下に開き（`PopupPlacement.Below`）、一覧の幅は箱の幅以上にする（Avalonia の `ComboBox.xaml` 163 行目、Flutter の `DropdownMenu`）。高さが `MaxDropDownHeight`（既定 200 px、Avalonia の `ComboBox.cs` 54 行目）を超えたら、一覧の中でスクロールする。Flutter の `DropdownButton` の、選ばれている項目を箱に重ねる置き方は採らない
+- **文字で探す:** `TextOf` があるとき、打った文字で始まる使える選択肢を探す。続けて打った文字は、前の文字から 1 秒以内ならつなげて探す。閉じていれば値を変え、開いていればフォーカスを移す（Avalonia の `SelectingItemsControl.cs` 631〜650 行目。Windows のリストも同じ）。大文字と小文字は区別しない
+- **アクセスキーの書き方:** `AccessText("_File")` は、`_` の次の文字をアクセスキーにし、`_` を取り除いた文字を描く。`__` は `_` そのものを描く（Avalonia の `AccessText.cs` 140・143 行目、WPF も同じ。Flutter は `&`、`material/menu_anchor.dart` 2986 行目。GPUI には無い）。キーの文字は大文字と小文字を区別しない。`MenuItem` と `SubmenuItem` は、中身の部分木の最初の `AccessText` からキーを読む
+- **下線を見せるとき:**
+  - Windows の「キーボードの合図を常に表示する」（`SPI_GETKEYBOARDCUES`）が on なら、常に見せる。off なら、Alt の Down と、キーで開いたメニュー（Shift+F10、アプリケーションキー、メニューの Enter と右キー）で見せ始め、ポインタの押下で隠す。メニューで見せ始めたものは、そのメニューが閉じたら隠す
+  - 比べた 3 つは、この設定を読まない。Avalonia は Alt を押してから押下かメニューが閉じるまで見せ（`AccessKeyHandler.cs` 199〜201 行目、`AccessText.cs` 70 行目）、Flutter は Alt を押している間だけ見せる（`menu_anchor.dart` 3134〜3139 行目）。Windows の標準のメニューは、この設定に従う
+  - 見せるかどうかは窓ごとの状態で、`AccessText` はそれを読んで、キーの文字に下線の範囲（§4.8 の装飾、`DecorationLines.Underline`）を付ける。ヘッドレスでは `HeadlessOptions` で設定を選ぶ
+  - 実装で決めた形（P02d2 の 3 つ目の PR）: 設定は `TextEditingSettings.KeyboardCues` として、欄の設定と同じく窓が読み、`WM_SETTINGCHANGE` で読み直す。木は、設定・Alt・メニューの 3 つから見せるかどうかを 1 つの signal にまとめ、`AccessText` はその signal を読んで書き直す。「キーで開いたメニュー」は、開いたときに最後の入力がキーボードだったメニューとする（`FocusManager.LastInputWasKeyboard`）。Shift+F10、アプリケーションキー、Enter と右キーで開くサブメニュー、アプリがキーで開く `Menu` のどれも、この 1 つの規則に入る
+- **開いたメニューの中の文字:** 開いたメニューでは、Alt と Shift の有無によらず（Control と Meta が無いとき）、打った文字で項目を選ぶ。文字はキーの `KeyChar`（配列どおりの文字）で比べる（Avalonia の `MenuItemAccessKeyHandler.cs` 22〜34 行目。Windows の標準のメニューも同じ。Flutter は Alt+文字が要る）。そのパネルの使える項目のうち、キーが合うものが 1 つなら、選ぶかサブメニューを開いて最初の項目にフォーカスする。複数あれば、選ばずに今のフォーカスの次のものへフォーカスを移し、端では最初に戻る（Avalonia の `DefaultMenuInteractionHandler.cs` 86〜90 行目）。合うものが無ければ何もしない
+- **確かめ方:**
+  - `XylemUI.Primitives.Tests`: Tooltip の出るまでの時間・続けて移ったとき・隠れる 6 つの場合・置き場所・同時に 1 つ・スコープを積まないこと・長押し。Select の閉じているときと開いているときのキーの表の各行・使えない選択肢・値が無いとき・決めると取り消し・文字で探す。アクセスキーの `_` と `__`・下線を見せる 3 つの場合・1 つと複数の文字。アクセスキーのテストは、`AccessText` が文字の葉を作り HarfBuzz が要るので、Windows の `XylemUI.Desktop.Tests` に置く（P02d2 の 3 つ目の PR）
+  - golden: Tooltip と、開いた Select の 2 枚（`HeadlessPixelTests`）
+  - 費用（`XylemUI.E2E`）: Tooltip を出すフレームと、開いた Select の中でキーとポインタで移るフレーム。後の 2 つは割り当て 0
+
+**窓全体のアクセスキー・Label・メニューバー（行 P02d3、P02d3 の Grill、Issue #573）:** P02d2 のアクセスキー（上の節）の上に作る。比べた版は Flutter 3.47.8、Avalonia 12.1.4、zed v1.25.3。Flutter と GPUI には、メニューの外のアクセスキーも、Alt で選ぶメニューバーも無い（Flutter の `MenuBar` は Alt を押している間に下線を見せるだけ）。
+
+```csharp
+// XylemUI.Primitives の Primitive に足す
+public static Element MenuBar(params ReadOnlySpan<Element> items);
+public static Element MenuBarItem(Element content, Func<Element> panel);   // content の AccessText がキー
+public static Element Label(Element content, Element target);              // content の AccessText がキー
+```
+
+- **窓全体のアクセスキーの相手:** `AccessText` は窓のどこにあってもキーを登録する。キーで何をするかは、文字のノードから根へたどって最初に見つかった相手で決める
+  - `MenuBarItem`: そのメニューを開き、最初の項目にフォーカスする
+  - ボタン（`Primitive.Button`）: クリックする
+  - `Label`: `target` にフォーカスを移す
+  - それ以外のフォーカスできるノード: フォーカスを移す
+  - Avalonia は、ボタン・ラベル・タブ・メニューの項目が相手を決め（`AccessKeyPressed` の祖先のハンドラ）、相手の無い `AccessText` は何もしない（`Avalonia.Base/Input/AccessKeyHandler.cs` 382 行目）。最後の「フォーカスできるノード」は Avalonia に無い追加で、相手の無い文字のキーが黙って効かないのを避ける
+- **`Label`:** アクセスキーと、左ボタンの押下で、`target` にフォーカスを移す（Avalonia の `Label.cs` 44〜47・74〜80 行目）。`Label` 自身はフォーカスを取らない
+- **探す範囲:** 窓全体（主の木と、開いているポップアップ）から探す。モーダルのダイアログが開いている間は、その中だけから探す。Avalonia は窓（TopLevel）全体から探し、モーダルかどうかで絞らない。絞らないと、ダイアログの外のボタンがキーで押される。開いたメニューと、選んだ状態のメニューバーの中では、上の節の「開いたメニューの中の文字」を先に使い、どの項目にも合わない文字は窓全体のアクセスキーにしない。メニューの後ろのボタンが、メニューを開いたまま押されないためである。Win32 も、メニューが開いている間に項目に合わないキーが来ると `WM_MENUCHAR` を送り、既定の戻り値（`MNC_IGNORE`）はその文字を捨てる（Microsoft Learn の「WM_MENUCHAR message」）
+- **Alt:** メニューの外では Alt+文字が要る。Ctrl+Alt（AltGr）は除く（Avalonia の `AccessKeyHandler.cs` 235〜238 行目）。文字だけでよいのは、開いたメニューと、選んだ状態のメニューバーの中だけである
+- **同じキーと、使えないもの:** 同じキーの相手が複数あるときは、何もせず、今のフォーカスの次の相手へフォーカスを回す。ボタンも押さない（Avalonia の 342〜346・357 行目）。Disabled と、見えていないものは飛ばす（401〜402 行目）。フォーカスを回す先には、フォーカスを取れる相手だけを入れる。選んでいないメニューバーの項目はフォーカスを取らないので入らない（PR #584 のレビュー）
+- **処理する時:** フォーカスのあるノードの経路を流し終えた後の、既定の動作として処理する（§7「キーの入力とフォーカス」の 4 つ目）。Alt+文字を自分で使う部品があれば、そちらが先に受ける。文字の欄は Alt+文字を命令にしないので、欄にフォーカスがあってもアクセスキーが効く
+- **メニューバーの形:** `MenuBar` は `MenuBarItem` を横に並べる。項目は見た目を付けず、パネルは §13.1 のメニューと同じもの（`panel` がメニューの見た目）である。開いている項目は、`.Open(PaintStyle)` で強調できる（§7.3「アンカーの Open」、行 P02d4）。Avalonia は `Menu` と上の段の `MenuItem`、Flutter は `MenuBar` と `SubmenuButton` の形である
+- **選んだ状態:** Alt だけを押して離すか F10 で、メニューバーを選んだ状態にし、最初の項目を強調して、メニューは開かない。Windows の標準のメニューバーと Avalonia（`AccessKeyHandler.cs` 256〜263 行目）の形である。zed の F10 は、最初のメニューを開く（`assets/keymaps/default-windows.json` 662 行目）。Alt が Down の間にほかのキーを押したら、Alt の Up では選ばない（Avalonia の `_ignoreAltUp`、`AccessKeyHandler.cs` 216〜218・256〜258 行目）
+- **抜けるとき:** Alt・F10・メニューの開いていないときの Esc で選んだ状態を抜け、選ぶ前にフォーカスしていたノードへフォーカスを戻す。メニューの開いているときの Esc は、メニューだけを閉じ、選んだ状態は残す。Avalonia は Esc でフォーカスを戻さない（`Platform/DefaultMenuInteractionHandler.cs` 496〜506 行目）。zed は閉じるときに前のフォーカスへ戻す（`ui/src/components/popover_menu.rs` 281〜292 行目）
+- **選んだ状態のキー:**
+  - 左右キーで上の段を移り、端で回る（Avalonia、zed、Windows の標準）
+  - 下キー・Enter・Space でメニューを開き、最初の項目にフォーカスする。上キーでも開き、最後の項目にフォーカスする（Flutter の `menu_anchor.dart` の `_SubmenuDirectionalFocusAction`）
+  - メニューが開いている間の左右キーは、隣の上の段の項目のメニューを開く
+  - 開いたメニューの中で、サブメニューの無い項目での右キーと、1 段目のパネルでの左キーは、隣の上の段の項目のメニューへ移る（Avalonia、Flutter、Windows の標準）
+- **ポインタ:** 上の段の項目を押すと、そのメニューを開閉する（3 つとも同じ）。項目にポインタが入っただけでは開かず、ほかのメニューが開いているときだけ、その項目のメニューに切り替わる（3 つとも同じ。Flutter の `menu_anchor.dart` 2189〜2195 行目）
+- **Tab:** 選んでいない間のメニューバーは、Tab で止まらない。Flutter はメニューが開くまでフォーカスを取らない（2773〜2777 行目）。Windows の標準も止まらない。Avalonia はバー全体で 1 つの止まり所（`Menu.cs` 40〜42 行目）、zed は項目ごとに止まる
+- **実装で決めた細部（Issue #580）:**
+  - Alt の Down は、選んだ状態か、メニューの開いているメニューバーを抜け、その Up では選び直さない（Avalonia の `AccessKeyHandler.cs` 203〜214 行目）
+  - メニューの項目を選ぶと、メニューを閉じ、選んだ状態も抜けて、前のフォーカスへ戻してから項目の動作を行う
+  - 選んだ状態の間に、フォーカスがメニューバーとそのメニューの外へ移ったら（押下や Tab）、フォーカスを戻さずに抜ける
+  - Alt だけと F10 は、Tooltip のほかのポップアップが開いている間は選ばない
+  - 項目のアクセスキーでメニューを開くと、選んだ状態にもなる。モーダルのダイアログが開いている間は、項目のアクセスキーは効かない
+  - メニューバーのメニューの外の押下は、メニューを閉じ、その先のノードへは届かない（`PopupOptions.ConsumeOutsidePress`）。開いている項目を押すと、メニューを閉じるだけで、同じ押下のクリックで開き直さない
+- **確かめ方:**
+  - `XylemUI.Desktop.Tests`（文字を使うので Windows）: 相手の 4 つの種類、`Label` の押下、モーダルの中だけ、Alt が要ることと Ctrl+Alt、同じキーと使えないもの、欄にフォーカスがあるとき。メニューバーの選んだ状態に入る 2 つと抜ける 3 つ、キーの表の各行、ポインタの開閉と切り替え、Tab で止まらないこと
+  - golden: 選んだ状態のメニューバーの 1 枚。開いたメニューバー（開いている項目を `Open` で強調）の 1 枚は、行 P02d4 で撮る
+
+**ボタンの組（行 B1。Grill は B1・B2 の 1 巡目（Issue #860）、7・10・11・13 巡目（Issue #912・#917・#918・#931）と Issue #996）:** §13.1「出す部品の範囲」の組 B1 の部品である。比べた版は Flutter 3.47.8、Avalonia 12.1.4、zed v1.25.3 で、Fluent v9 は microsoft/fluentui のコミット `1f59fc2`（§13.2「トークンの元」と同じ）である。決まった項には、決めた Issue を書く。設計の PR（#997）が「推奨」としてオーナーに問うた 30 の問いは、2026-12-05 にオーナーがすべて勧めのとおりに決めた（Issue #996 のコメント、https://github.com/YUKIKEDA/XylemUI/issues/996#issuecomment-7430321447）。その項には「問い N で決定」と書く。Avalonia、AccessKit、zed（`gpui` と `crates/ui`）、Fluent v9 の Button は手元の `.repos/` で読んだ。WPF は dotnet/wpf v11.0.0（`ae7ab9b`）、WinUI は microsoft-ui-xaml のコミット `63a885f`、Qt は qtdeclarative v6.12.1 と qtbase v6.12.1 を、GitHub から固定した版で読んだ（S1・S3・S6・S7 と、PR #997 のレビューだけが読んでいた所を読み直した PR）。Flutter の `material` と APG は web で読み、ページの名前だけを書く。
+
+- **部品:** Button、ToggleButton、Switch の入口、RepeatButton、長押しで働くボタン、HyperlinkButton、DropDownButton、SplitButton、ToggleSplitButton、SegmentedButton は、振る舞いを持つので Primitives とテーマの両方に置く。ButtonGroup は見た目だけの部品としてテーマだけに置き、矢印で動くツールバーの振る舞いは行 B8 の CommandBar が持つ（Issue #912）。副題付きのボタン（Fluent 2 の CompoundButton）はテーマの部品で、副題の文字を `AccessibilityInfo.Description` に入れ、副題の葉を名前のたたみから外す（Issue #912）
+- **ほかの行で作るもの:** 動作（`IAction`）を指すボタン（WinUI の AppBarButton に当たる）は行 B8 の CommandBar で、Enter と Esc で働く既定のボタンと取り消しのボタン（`IsDefault`・`IsCancel`）は行 B7 の「ダイアログのボタンの並び」で作る（Issue #912）。絞り込みのチップは、この組の ToggleButton と SegmentedButton にテーマが被せる見た目、押せるカードは Button にテーマが被せる見た目である（Issue #931）
+- **Switch:** Primitives に入口を置く。中身は ToggleButton と同じで、a11y の役だけが Switch である。a11y の役は Primitives が持つ決まりだからである（B1・B2 の Grill の 1 巡目、Issue #860。上の「Primitives とテーマ」の文もこれに合わせて直した）
+
+```csharp
+// XylemUI.Primitives の Primitive に足す。形は PR #997 の問い 1 で決定。Button は今のまま
+public static Element ToggleButton(Element content, Signal<bool> isChecked, Action? onClick = null);
+public static Element Switch(Element content, Signal<bool> isOn, Action? onClick = null);   // 中身は ToggleButton、役だけが Switch
+public static Element RepeatButton(Element content, Action onRepeat, RepeatButtonOptions? options = null);
+public static Element HoldButton(Element content, Action onActivated, Signal<double>? progress = null, HoldButtonOptions? options = null);
+public static Element HyperlinkButton(Element content, Action onClick);
+public static Element HyperlinkButton(Element content, Uri navigateUri, Action? onClick = null);   // 行 PL2（下の「HyperlinkButton の URI」）
+public static Element DropDownButton(Element content, Signal<bool> isOpen, Func<Element> popup, PopupOptions? options = null);
+public static Element SplitButton(Element content, Action onClick, Signal<bool> isOpen, Func<Element> popup, PopupOptions? options = null, Element? arrow = null);
+public static Element ToggleSplitButton(Element content, Signal<bool> isChecked, Signal<bool> isOpen, Func<Element> popup, PopupOptions? options = null, Element? arrow = null);
+// arrow は開く部分の中身（null は空の箱）。決定（PR #1061 の問い 2、https://github.com/YUKIKEDA/XylemUI/pull/1061#issuecomment-7435407296 ）
+public static Element SegmentedButton<T>(Signal<IReadOnlySet<T>> selected, IReadOnlyList<T> segments, Func<T, Element> segment, SegmentedButtonOptions<T>? options = null);
+
+public sealed record RepeatButtonOptions
+{
+    public TimeSpan? Delay { get; init; }      // 最初の繰り返しまで。null は OS のキーの繰り返しの遅れ（下の「RepeatButton」）
+    public TimeSpan? Interval { get; init; }   // 以後の繰り返しの間。null は OS のキーの繰り返しの間隔
+}
+
+public sealed record HoldButtonOptions
+{
+    public TimeSpan Delay { get; init; } = TimeSpan.FromMilliseconds(3000);   // 押してから働くまで（Qt の DelayButton の delay の文書の既定。Issue #996）
+}
+
+public sealed record SegmentedButtonOptions<T>
+{
+    public bool MultiSelect { get; init; }        // 既定は 1 つを選ぶ（Flutter の multiSelectionEnabled）
+    public bool AllowEmpty { get; init; }         // 既定は空を許さない（Flutter の emptySelectionAllowed）
+    public Func<T, bool>? Enabled { get; init; }  // null はすべて使える
+}
+```
+
+- **API の形（問い 1 で決定）:** 今ある部品の形にそろえる。値は両方向のシグナル（`Select<T>` と行 B2a）、ポップアップの中身は `Func<Element>`（`Menu`）、細かい設定は options の record（`TooltipOptions`）で受ける
+  - options の record（`RepeatButtonOptions`・`HoldButtonOptions`・`SegmentedButtonOptions<T>`）と、§6.0 の internal の `KeyboardRepeat` は、§0.1「record の文字」の `ToString`（JIT では値、NativeAOT の発行では型の名前）を書く（行 TH3、Issue #1004 でオーナーが決定）。`ButtonStyle` に足す欄（下の「`ButtonStyle` に足す欄」）は、`ButtonStyle` の `ToString` に入るだけで、`ToString` は行 TH3 で §0.1 の形になる（PR #1003 で、行 B1 と B12 をそろえて足した）
+  - `isOpen` を引数で受けるのは、`Menu(anchor, isOpen, panel)` と同じ形である。Avalonia の `Button.Flyout` と WinUI の `DropDownButton.Flyout` は、開閉を部品の中に持つ。引数で受ければ、アプリが開閉を読み書きでき、§13.1 のメニューと同じ書き方になる
+  - SegmentedButton は、選んだものの集合を受ける。Flutter の `SegmentedButton<T>.selected` は `Set<T>` で（web で読んだ）、行 B4 も選択をキーの集合で持つ。1 つを選ぶ設定でも同じ集合で受ける。1 つを選ぶ設定で、アプリが複数の値を持つ集合を書いた時は、選ばれた区画の押下も、その区画だけの集合を書く（ほかの区画の押下と同じ。PR #1061 の 2 回目の問い 1、オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1061#issuecomment-7436323946 ）。空を許さない設定で、選ばれた区画の押下が何もしないままだと、利用者は押下で 1 つに戻せない
+  - 長押しで働くボタンの進み具合は、アプリが渡したシグナルに部品が書く。Qt の `DelayButton.progress` はプロパティである（qtdeclarative v6.12.1 の `src/quicktemplates/qquickdelaybutton.cpp` 160〜179 行目）
+  - 名前は `HoldButton` にする（問い 2 で決定）。Qt の名前は `DelayButton` である。`HoldButton` は押し続ける操作を名前で言い、RepeatButton の `Delay`（最初の繰り返しまでの遅れ）と同じ語が、別の意味で型の名前に入らない。採らなかった案は Qt と同じ `DelayButton` である。§13.1「出す部品の範囲」の表の「長押しで働くボタン」にも名前を添えた
+  - ToggleSplitButton は、WinUI と Avalonia にならって別の部品にする。主の操作が値を変えてからクリックを呼ぶ順は ToggleButton と同じで、Avalonia の `ToggleSplitButton.cs` 72〜81・111〜115 行目も同じ順である
+  - 引数の確かめ（問い 24 で決定）: null の中身、ハンドラ、シグナル、関数は `ArgumentNullException`。`RepeatButtonOptions` の `Delay`・`Interval` と `HoldButtonOptions.Delay` が 0 以下なら、init アクセサーで `ArgumentOutOfRangeException`（`SemanticsRange` と同じ）。`segments` が空か、同じ値を 2 つ持てば `ArgumentException`。WPF の `RepeatButton` は `Delay` の 0 を受ける（dotnet/wpf v11.0.0（`ae7ab9b`）の `src/Microsoft.DotNet.Wpf/src/PresentationFramework/System/Windows/Controls/Primitives/RepeatButton.cs` 101 行目の `IsDelayValid` は `>= 0`。`Interval` は 102 行目の `IsIntervalValid` で `> 0`）ので、遅れの 0 を拒むのは WPF と違う所である
+- **中身（問い 3 で決定）:**
+  - Primitives の部品は `Element content` だけを受ける（Radix の考え）。今の `Button(string, Action)` のような文字の多重定義は、ほかの部品にも同じく付ける
+  - テーマは、Fluent v9 の `icon` と `iconPosition`（`Button.types.ts` 10〜13・50〜55 行目）に当たる引数 `IconGlyph? icon` と `IconPosition`（`Before`・`After`）を、`Fluent.Button` などに足す
+  - アイコンだけのボタンは `Fluent.IconButton(IconGlyph icon, string label, Action onClick, ...)` にする。`label` は a11y の名前（`AccessibilityInfo.Name`）と Tooltip の両方になる。名前の無いアイコンだけのボタンを型で作れなくする。Flutter の `IconButton.tooltip` は名前にもなる（web で読んだ）。zed の `IconButton` は、名前の `aria_label` と `tooltip(...)` を別に持ち、`aria_label` の文書には、たいてい Tooltip の文と同じとある（zed v1.25.3 の `crates/ui/src/components/button/icon_button.rs` 58〜65 行目。Tooltip は同じファイルの 224 行目の `tooltip` で別に受ける）。XylemUI は 1 つの `label` を両方に使い、zed のように別の文を渡す口は持たない
+  - アイコンの大きさと、アイコンと文字の間は、下の寸法の表のトークンで決める。右から左に書く向きでは、アイコンの前後を行 P03b で入れ替える
+  - アイコンの大きさは表の値が勝つ（問い 29 で決定）。テーマは `Primitive.Icon(glyph, size: 表の値)` で描き、`IconGlyph.Size`（字形を描いた大きさ、`src/XylemUI.Primitives/Icon.cs` 14 行目）は使わない。Fluent のアイコンは大きさごとに別の字形を持つ（`FluentIcons` の `…20Regular` と `…24Regular`）ので、アプリは表の大きさの字形を渡す。ほかの大きさの字形を渡しても、表の大きさで描く
+
+```csharp
+// XylemUI.Theme.Fluent に足す。ButtonSize・ButtonShape・IconPosition と IconButton は PR #997 の問い 3・4 で決定。ButtonAppearance の 3 つは Issue #907、PR #929 で決定
+public enum ButtonAppearance { Standard, Primary, Outline, Subtle, Transparent }
+public enum ButtonSize { Small, Medium, Large }           // 既定は Medium
+public enum ButtonShape { Rounded, Circular, Square }     // 既定は Rounded
+public enum IconPosition { Before, After }
+
+public static class Fluent
+{
+    public static Element Button(Element content, Action onClick, ButtonAppearance appearance = ButtonAppearance.Standard,
+        ButtonStyle? style = null, ButtonSize size = ButtonSize.Medium, ButtonShape shape = ButtonShape.Rounded,
+        IconGlyph? icon = null, IconPosition iconPosition = IconPosition.Before);
+    public static Element IconButton(IconGlyph icon, string label, Action onClick, ButtonAppearance appearance = ButtonAppearance.Standard,
+        ButtonStyle? style = null, ButtonSize size = ButtonSize.Medium, ButtonShape shape = ButtonShape.Rounded);
+    public static Element CompoundButton(Element content, string secondary, Action onClick, ButtonAppearance appearance = ButtonAppearance.Standard,
+        ButtonStyle? style = null, ButtonSize size = ButtonSize.Medium, IconGlyph? icon = null);
+    public static Element ButtonGroup(params ReadOnlySpan<Element> buttons);   // 見た目だけ。隣り合う角丸と枠をつなぐ
+    // ToggleButton・RepeatButton・HoldButton・DropDownButton・SplitButton・ToggleSplitButton・SegmentedButton は、
+    // Primitives の同じ名前の部品の引数に、appearance・style・size・shape を足した形
+    public static Element Switch(Element content, Signal<bool> isOn, Action? onClick = null,
+        ButtonStyle? style = null, ButtonSize size = ButtonSize.Medium);   // Medium と Small だけ。見た目の種類と形は持たない（行 B1 の 5 本目の問い 1）
+    public static Element HyperlinkButton(Element content, Action onClick,
+        ButtonStyle? style = null, ButtonSize size = ButtonSize.Medium);   // 見た目の種類と形は持たない（行 B1 の 5 本目の問い 2）
+    public static Element HyperlinkButton(Element content, Uri navigateUri, Action? onClick = null,
+        ButtonStyle? style = null, ButtonSize size = ButtonSize.Medium);   // Primitives の URI の多重定義（行 PL2）に見た目を被せる。行 B1 の 6 本目
+}
+```
+
+- **見た目の種類（決定。Issue #907、PR #929）:** `ButtonAppearance` に `Outline`・`Subtle`・`Transparent` を足す。色は Fluent v9 の `useButtonStyles.styles.ts` の別名のトークンで読む。outline は背景が `colorTransparentBackground*`、subtle は背景が `colorSubtleBackground*` でホバーの文字が `colorNeutralForeground2Hover`、transparent は背景が `colorTransparentBackground*` でホバーの文字が `colorNeutralForeground2BrandHover` である（outline は 140〜150 行目、subtle は 190〜241 行目、transparent は 242〜281 行目）
+- **大きさと形（問い 4 で決定）:** `ButtonSize`（Small・Medium・Large、既定は Medium）と `ButtonShape`（Rounded・Circular・Square、既定は Rounded）をテーマに足す。Fluent v9 は `size` と `shape` を持ち（`Button.types.ts` 19・57〜62・64〜69 行目）、zed は `ButtonSize` の Large・Medium・Default・Compact・None で 32・28・22・18・16 px を持つ（zed v1.25.3 の `crates/ui/src/components/button/button_like.rs` 455〜473 行目）。密度は大きさとは別の軸である。ボタンは密度 `Compact` でも変えない（下の「Compact の値」）
+- **寸法:** Fluent v9 のボタンの寸法は次のとおりである（`useButtonStyles.styles.ts` の 17〜21 行目に余白の定数、63〜69 行目に medium（base のクラス）、291〜299 行目に small、300〜303 行目にアイコンのある small、307〜315 行目に large、316〜318 行目にアイコンのある large、502〜522 行目にアイコンだけ、126〜136 行目と 524〜551 行目にアイコンの大きさ。S6 で `.repos/fluentui` の `1f59fc2` を数え直した）。文字の組は、`FluentTypography` のうち同じ大きさ・行の高さ・太さを持つメンバーである（`src/XylemUI.Theme.Fluent/FluentTokens.g.cs` 1993〜2003 行目）
+
+  | | Small | Medium | Large |
+  | --- | --- | --- | --- |
+  | 縦の余白 | 3 px | 5 px | 8 px |
+  | アイコンのある時の縦の余白 | 1 px | 5 px（変えない） | 7 px |
+  | 横の余白 | `spacingHorizontalS` | `spacingHorizontalM` | `spacingHorizontalL` |
+  | 最小の幅 | 64 | 96 | 96 |
+  | 文字 | `fontSizeBase200`・`lineHeightBase200`（12・16 px） | `fontSizeBase300`・`lineHeightBase300`（14・20 px） | `fontSizeBase400`・`lineHeightBase400`（16・22 px） |
+  | 文字の太さ | `fontWeightRegular` | `fontWeightSemibold` | `fontWeightSemibold` |
+  | `FluentTypography` のメンバー | `Caption1` | `Body1Strong`（TH1 の `Fluent.Button` と同じ） | `Subtitle2` |
+  | アイコンだけの時の幅と余白 | 24、余白 1 px | 32、余白 5 px | 40、余白 7 px |
+  | アイコンの大きさ | 20 px | 20 px | 24 px |
+  | アイコンと文字の間 | `spacingHorizontalXS` | `spacingHorizontalSNudge` | `spacingHorizontalSNudge` |
+  | 高さ（下の計算） | 24 | 32 | 40 |
+
+  文字の太さは、Small が `fontWeightRegular`（297 行目）、Medium が base のクラスの `fontWeightSemibold`（68 行目）、Large が `fontWeightSemibold`（313 行目）である（S6 で確かめた）
+
+- **高さの置き場所（問い 5 で決定。PR #929 のレビューの後の決定を改めた）:** §13.2「高さの置き場所」は、部品の高さを `FluentSizes` の欄と密度ごとの値として足すと決めていた（PR #929 のレビューの後）。問い 5 で、ボタンの高さを欄にせず、余白・中身の行の高さ・枠の幅から決める形に改めた。Fluent のボタンは高さを直に持たず、この 3 つから決まる。中身の行の高さは、文字の行の高さとアイコンの大きさの大きいほうである。テーマは Fluent の Web の値を写すので、上の表の縦の余白を、アイコンのある時の値も含めて持てば、高さは計算で Fluent と一致する。計算は次のとおりで、枠は 1 px × 2 である。
+  - Small: アイコンが無ければ 3 + 16 + 3 + 2 = 24、あれば 1 + 20 + 1 + 2 = 24
+  - Medium: アイコンが無ければ 5 + 20 + 5 + 2 = 32、あっても 5 + 20 + 5 + 2 = 32
+  - Large: アイコンが無ければ 8 + 22 + 8 + 2 = 40、あれば 7 + 24 + 7 + 2 = 40
+
+  Fluent は、アイコンのある時に Small と Large の縦の余白を変えて、高さを 24・32・40 にそろえている。アイコンのある時の余白を持たずに計算すると、Small は 28、Large は 42 になり、Fluent と合わない（PR #997 のレビューの指摘）。高さの欄を別に持つと、文字の大きさを変えたアプリで、余白と高さが食い違う。`FluentSizes` には、アイコンだけのボタンの正方形の大きさ（24・32・40）を欄として密度ごとに足す。ボタンは `Compact` で変えないので（下の「Compact の値」）、この欄は 2 つの密度で同じ値になる。ボタンのために `FluentSpacing` の手で書く部分に足す `Compact` の値は無い
+- **Compact の値（2026-12-05 にオーナーが決定。Issue #996 のコメント、https://github.com/YUKIKEDA/XylemUI/issues/996#issuecomment-7430478673）:** ボタンは、WinUI と同じく `Compact` でも余白と大きさを変えない。 S1 で WinUI の Compact の辞書を読んだ（microsoft-ui-xaml のコミット `63a885f` の `controls/dev/dll/DensityStyles/Compact.xaml`、1〜24 行目）。この辞書はボタンの値を 1 つも持たない。持つのは、文字の大きさ（`ControlContentThemeFontSize` と `ContentControlFontSize` は 14 で、標準の `dxaml/xcp/dxaml/themes/generic.xaml` 36〜37 行目と同じ）と、文字の欄、一覧の項目、TreeView、日付と時刻の選び、ComboBox、NavigationView の値だけである
+  - WinUI のボタンの余白は `ButtonPadding` の 11,5,11,6（`controls/dev/CommonStyles/Button_themeresources.xaml` 152 行目）で、Button（同じファイルの 160 行目）、ToggleButton（`ToggleButton_themeresources.xaml` 186 行目）、RepeatButton（`RepeatButton_themeresources.xaml` 84 行目）、HyperlinkButton（`HyperlinkButton_themeresources.xaml` 57 行目）、DropDownButton（`controls/dev/DropDownButton/DropDownButton.xaml` 8 行目）が使う。SplitButton は `SplitButtonPadding` の 11,6,11,7（`controls/dev/SplitButton/SplitButton_themeresources.xaml` 103 行目）を使う。どれも Compact の辞書が上書きしないので、WinUI のボタンは Compact でも標準と同じ余白と文字の大きさで、高さも変わらない
+  - Avalonia 12.1.4 の Compact の辞書は、ボタンの余白を縮める（`.repos/avalonia12` の `src/Avalonia.Themes.Fluent/DensityStyles/Compact.xaml` 26 行目の `ButtonPadding` 6,4。標準は `src/Avalonia.Themes.Fluent/Accents/BaseResources.xaml` 17 行目の 8,5,8,6）。WinUI の文書（learn.microsoft.com の「Spacing」）は、Compact の的を 32×32 epx（標準は 40×40）とする
+  - Avalonia の 6,4 に縮める形は採らない（理由は `docs/design-decisions.md`「ボタン（行 B1）」）。`FluentTheme.Create` は、`Compact` でもボタンに `Standard` の余白と大きさを使う（PR #929 の形のまま）。アイコンだけのボタンの正方形の欄（上の「高さの置き場所」）は、2 つの密度で同じ値になる
+- **疑似状態 Checked（Checked を疑似状態に足すことは決定、Issue #860。収め方は問い 6 で決定）:** `PseudoState` は 8 ビットを使い切っている（`src/XylemUI.Core/Input/PseudoState.cs`）。`UiNode` では、`IsAttached`・`RouteWatched`・`Pseudo`・`_textStyleBits` の 4 バイトが `Depth` の後の枠を埋めていて（`src/XylemUI.Core/Layout/UiNode.cs` 32〜53 行目）、2 バイトの欄を 1 つ足すとノードが 8 バイト大きくなり、上限の 592 を超える（52 行目のコメント。上限は `tests/XylemUI.Core.Tests/WindowInputTests.cs` 740 行目）
+  - `IsAttached` と `RouteWatched` を 1 バイトのビットにまとめて 1 バイトを空け、`Pseudo` を `ushort` にする。ノードの大きさは 592 のままで、Flutter の `WidgetState.selected` と Avalonia の `:checked` に並ぶ。実装の 1 つ目（Core）の最初に、ノードの大きさと、ホバーとルートを監視する読みの時間を測り（下の S5）、592 を保てなければ設計に戻す（問い 6）
+  - 採らない案: `PseudoState` を `ushort` にして欄をそのまま足す形（ノードが 600 になり、上限を上げる別の Issue が要る）と、Checked のビットを `UiNode` の外に置く形（ホバーと同じ描く段の経路で、別の表を引くことになる）
+  - Checked の見た目は、Open・DragOver と同じく `RareStyles` に参照で持つ（`src/XylemUI.Core/Layout/PaintStyle.cs` の `PseudoStyles.Rare`）。`PseudoStyles` の大きさ（上限 344 バイト、`WindowInputTests.cs` 744 行目）は変わらない。アプリは `.Checked(PaintStyle)` で付ける（`.Open(PaintStyle)` と同じ形）
+  - 重ねる順は、基本、Checked、Hovered、Pressed、Open、DragOver、フォーカスの 3 つ、Disabled である。Checked をホバーと押下の下に置くので、選んだボタンにもホバーと押した見た目が出る。Avalonia の ToggleButton の `:checked:pointerover` も同じ考え方である
+  - ToggleButton は、`isChecked` を読む Effect でビットを立て、同じ値から a11y の `SemanticsStates.Checked`（AccessKit の `toggled`）を書く。選ばれていない間も Toggle のパターンを持つように、いつも `SemanticsStates.Checkable` を付ける（問い 25 で決定。下の「選べる状態」）
+- **押した時（問い 7 で決定）:** クリックは離した時（WinUI と Avalonia の `ClickMode.Release`）のままにし、`ClickMode.Press` と `Hover` は入れない。Flutter・GPUI・Fluent はどれも離した時に働き、WinUI と Avalonia も既定は Release である。押した時だけに働く部品はこの組に無く、RepeatButton は自分で繰り返しの時機を数える
+- **RepeatButton（形は決定、Issue #912。時機は Issue #996 でオーナーが決定。外に出た時の形は S2 の後にオーナーが決定、[Issue #996 のコメント 7453033437](https://github.com/YUKIKEDA/XylemUI/issues/996#issuecomment-7453033437)）:** 押している間、`onRepeat` を繰り返し呼ぶ。1 回も繰り返さずに離せば 1 回呼び、繰り返した後に離した時は呼ばない。Avalonia 12.1.4 は、離した所がボタンの上なら、基の `Button` が繰り返しの数によらずもう 1 回クリックする（`src/Avalonia.Controls/Button.cs` 439〜455 行目）ので、繰り返した後に離した時も 1 回多く呼ぶ。XylemUI はそこが違う（PR #1055 のレビューで上流を読んだ）。1 回も繰り返さずにボタンの外で離した時は呼ばない。Button と同じく、クリックは離した所がボタンの上の時だけで、外へ動かして離せば押下を取り消せる（実装の 3 つ目の PR #1055 の問い 1 でオーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1055#issuecomment-7434073347）。
+  - **ポインタが外に出た時（WinUI の形）:** 押しているポインタがボタンの枠の箱の外にある間は繰り返さず、押したまま戻ると、押した時と同じく遅れの後から繰り返しを始め直す。WinUI の `RepeatButton` は、押下でタイマーを始め（microsoft-ui-xaml のコミット `63a885f` の `dxaml/xcp/dxaml/lib/RepeatButton_Partial.cpp` 386〜431 行目）、刻み（`TickCallback`、550〜578 行目）で押されていてポインタが上にある時だけクリックし、そうでなければタイマーを止める（567・573 行目）。戻ると `OnPointerEntered`（309〜335 行目）の `UpdateRepeatState`（530〜548 行目）が、`StartTimer`（493〜515 行目）で `Delay` からタイマーを始め直す。WPF も外ではクリックしない（dotnet/wpf v11.0.0（`ae7ab9b`）の `RepeatButton.cs` 135〜145 行目の `OnTimeout` は `IsPressed` の時だけクリックし、`ButtonBase.cs` 146〜160・503〜513 行目が、捕まえた後の動きで外なら `IsPressed` を false にする）。戻るとタイマーを止めていないので次の `Interval` で再開する。Qt Quick は外に出ると押下を離して繰り返しを止め、戻っても始め直さない（qtdeclarative v6.12.1 の `src/quicktemplates/qquickabstractbutton.cpp` 170〜180 行目の `handleMove`）。Avalonia 12.1.4 だけが続ける（`src/Avalonia.Controls/RepeatButton.cs` 100〜108 行目で押下とともにタイマーを始め、73〜81・110〜118 行目で押下が解けた時だけ止める。外に出ても押下は解けない）。Issue #912 の 7 巡目は Avalonia の「続ける」に決めていたが、S2 で上の 3 つを読み、2026-12-06 にオーナーが WinUI の形に改めた。続けると、外へ動かしてクリックを取り消す上の規則と食い違い、外へ逃げても数値が増え続ける。WPF の形は戻った時に遅れ無しで次の刻みが来て WinUI と違い、Qt の形は戻っても再開しないので、スクロールバーの矢印のような長い押下で使いにくい
+  - 外かどうかは、押しているポインタの動き（`Move`。押下でポインタを捕まえるので、外でもボタンを通る）の位置（`PointerEvent.LocalPosition`）がボタンの枠の箱にあるかで決める。外に出た時はフレームを止め、戻った時は遅れからフレームを始め直す（下の「フレームの時計」）。Space で押している時は、ポインタの位置で止めない（押しているのがポインタでないため）
+  - Enter を押し続けた時は、OS のキーの繰り返し（Down の繰り返し）ごとに 1 回呼ぶ
+  - **フレームの時計（2026-12-06 にオーナーが決定、[Issue #996 のコメント 7456798605](https://github.com/YUKIKEDA/XylemUI/issues/996#issuecomment-7456798605)）:** 押している間、ボタンは窓のアニメーションの一覧（§2.14「フレームの時計」）に入り、フレームごとにその時刻で繰り返しの時機を決める。長押しで働くボタンと同じ形である。離した時、外に出た時、スコープを捨てた時は、一覧から外れてフレームを頼まない。
+    - 繰り返しの時機（2026-12-07 にオーナーが決定、PR #1122 の問 15 の (a)、[PR #1122 のコメント 7468163567](https://github.com/YUKIKEDA/XylemUI/pull/1122#issuecomment-7468163567)）: 繰り返しは、時機より半フレーム（と間隔の 4 分の 1 の小さい方）以内に来た最初のフレームで呼び、次の時機はそのフレームの時刻に間隔を足した時とする（前の時機に間隔を足すのではない）。これで繰り返しはリフレッシュの刻みにそろい、60 Hz で 33 ms の間隔なら、どの繰り返しも前の 2 フレーム後になる。次の時機を今の時刻から決めるのは、WinUI（microsoft-ui-xaml `63a885f` の `dxaml/xcp/dxaml/lib/TimelineTimer.cpp` 86〜107 行目。刻みの後に SetTimer を掛け直す）と Avalonia（`src/Avalonia.Base/Threading/DispatcherTimer.cs` 288〜312 行目。`DueTimeInMs = Now + interval`）と同じで、遅れを取り戻さない。どちらもタイマーで数えるので、時機より早く呼ぶことはない。フレームの時計で数えると、フレームの時刻が vblank の揺れで時機のわずか手前に来るので、早めの許しが要る。退けた形は `docs/design-decisions.md`
+    - 改めた理由: 前の形（Issue #912）は、窓の時計の 1 つのタイマーで数えて UI スレッドへ送り、待つ間はフレームを回さなかった。Windows の `TimeProvider.System` のタイマーは OS のタイマーの刻み（既定 15.6 ms）に丸めるので、OS の最速の間隔 33 ms が 31 ms と 47 ms の間隔で交互に来て、表示では 16.7・33.3・50 ms に揺れた（`samples/Buttons` を NativeAOT で動かし、PresentMon で測った。オーナーが実機で引っかかりとして見た）。WPF と WinUI の `DispatcherTimer` も同じく粗いが、WinUI の既定の間隔は 250 ms なので目立たない
+    - 費用: 押している間は、何も変わらないフレームもリフレッシュごとに回る（変わらないフレームは Present しない、§2.11）。押している間の割り当ては 0 のままである（下の「測ること」の 3）
+  - **既定の遅れと間隔（Issue #996）:** OS のキーの繰り返しの設定から取る。WPF の形である（dotnet/wpf v11.0.0（`ae7ab9b`）の `src/Microsoft.DotNet.Wpf/src/PresentationFramework/System/Windows/Controls/Primitives/RepeatButton.cs` 48〜51・75〜78・153〜175 行目）。最初の繰り返しまでは `(SPI_GETKEYBOARDDELAY + 1) × 250` ms（設定の 0〜3 で 250〜1000 ms、159 行目）、以後の間隔は `SPI_GETKEYBOARDSPEED`（0〜31）を、整数の式 `(31 - speed) × (400 - 33) / 31 + 33` ms で 400〜33 ms に写したものである（174 行目。WPF は `1000/30` と書き、整数の割り算で 33 になる）。WPF は範囲の外の値を、遅れなら 0（250 ms）、速さなら 31（33 ms）として扱う（157〜158・172〜173 行目）。OS の 2 つの値の読み方は、下の S7 に書いたEnter を押し続けた時は OS の繰り返しに任せると決めたので（Issue #912）、ポインタでもキーでも同じ速さになる
+  - **OS の設定:** 行 PL1 の OS の設定のオブジェクト（§6.0 の `IPlatformSettings`）に、この 2 つの値を足す（Issue #996）。読めない OS は 300 ms と 100 ms を使う（Avalonia の既定、`src/Avalonia.Controls/RepeatButton.cs` 15〜22 行目）。WinUI の既定（`RepeatButton.Delay` と `Interval` は 250 ms と 250 ms、learn.microsoft.com）は採らない
+  - 問い 8 で決定: 値は `IPlatformSettings.KeyboardRepeat`（遅れと間隔の 2 つの `TimeSpan` の組 `KeyboardRepeat`。§6.0 の一覧に書いた）とし、変わった時の印 `PlatformSettingsChanges.KeyboardRepeat` を足す。印の値は 32 である。16 は、行 TH1 が足した `Appearance` が使っている（`src/XylemUI.Core/Platform/PlatformSettingsChanges.cs` 37 行目）。Windows は、今の `Win32PlatformSettings.ReadAgain` に 2 つの読みを足す。`ReadAgain` は、`WM_SETTINGCHANGE`・`WM_SYSCOLORCHANGE`・`WM_DWMCOLORIZATIONCOLORCHANGED` のたびに、`wParam` で絞らずにすべての設定を読み直す（`src/XylemUI.Platform.Windows/Win32PlatformSettings.cs` 100〜110 行目）。部品は押した時に値を読み、押している間に設定が変わっても次の押下から使う。部品が読むのは窓の木の値（`UiTree.KeyboardRepeat`）で、窓の核が Connect の時と、印 `KeyboardRepeat` の知らせの時に書く（ほかの設定と同じ形。実装の 2 つ目）。ヘッドレスは OS を読まず、`HeadlessOptions` の値（既定は 300 ms と 100 ms）を使う。`KeyboardRepeat` は internal の型なので、`HeadlessOptions.KeyboardRepeat` と、変えるための `HeadlessApp.SetKeyboardRepeat` も internal にする（Primitives のテストが `InternalsVisibleTo` で使う）
+  - WPF との違い: WPF は、既定の遅れと間隔を `DependencyProperty` の静的な既定として、型を初めて使う時に 1 度だけ読む（上の `RepeatButton.cs` 50 行目の `FrameworkPropertyMetadata(GetKeyboardDelay())` と 77 行目の `GetKeyboardSpeed()`）。WPF の `SystemParameters` は、値を覚え、設定の変化で覚えを捨てるが（同じ版の `src/Microsoft.DotNet.Wpf/src/PresentationFramework/System/Windows/SystemParameters.cs` 593〜615 行目の `KeyboardDelay`、5001 行目からの `InvalidateCache`）、依存プロパティの既定は初めの値のままである。XylemUI は押すたびに読むので、アプリの実行中に OS の設定を変えると、次の押下から新しい値になる。WPF ではアプリを起動し直すまで変わらない
+  - `RepeatButtonOptions` の欄に値があれば、OS の設定より勝つ
+- **トグルの状態（決定、Issue #912。残りの 1 つは問い 9 で決定）:** ToggleButton は `Signal<bool>` を両方向でつなぎ、3 つ目の状態は持たない（Checkbox が持つ）。押すと値を変えてからクリックを呼ぶ（Avalonia の順）。アプリが `isChecked` を書き換えた時には、クリックを呼ばない。値の変化はシグナルで見え、クリックは利用者の操作だけで呼ぶ。Avalonia の `IsCheckedChanged` は、どちらの変更でも出る（`ToggleSplitButton.cs` 88〜90 行目）が、XylemUI ではそれに当たるものはシグナルである。ToggleSplitButton の疑似状態 Checked は、親の節と、主の部分と、開く部分の 3 つに付ける（PR #1061 の 2 回目の問い 2、オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1061#issuecomment-7436323946 ）。WinUI の ToggleSplitButton の Checked の見た目の状態は、2 つの部分の背景をともに変え、Avalonia の Fluent のテンプレートも、`:checked` の時に 2 つのボタンの両方の色を変える。部分ごとに疑似状態があれば、テーマは部分ごとに色を選べる
+- **DropDownButton と SplitButton（決定、Issue #912）:** 中身はメニューに限らず任意のポップアップ（§7.3 の `Popup`）である。開いている時にアンカーを押すと、閉じるだけで開き直さない（メニューバーの規則と同じ）。SplitButton は Tab で 1 回だけ止まり、主の操作は Enter と Space、ポップアップは F4・Alt+Down・Down で開く。F4 と Alt+Down は、離した時に働く Avalonia と違い、XylemUI の Select と同じく押した時に働く。ポインタでは、主の部分を押すと主の操作、開く部分（矢印）を押すと開閉である
+  - 実装で決めたこと（PR #1061 の問い 1・2・4、オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1061#issuecomment-7435407296 ）: DropDownButton と SplitButton のポップアップは、外の押下をいつも取る（`PopupOptions` に何を渡しても `ConsumeOutsidePress = true` を重ねる）。取らないと、外の押下で閉じた後に同じ押下がボタンに届いて開き直す。SplitButton と ToggleSplitButton は、開く部分の中身を `arrow` で受ける（テーマが矢印を置く。WinUI と Avalonia のテンプレートの `SecondaryButton` も中身を持つ）。アプリが `isOpen` を書いて開いた時と、支援技術の Expand で開いた時は、押下で開いた時と同じくフォーカスを動かさない
+- **SplitButton と ToggleSplitButton の a11y（決定、Issue #917・#918。親の名前と役は問い 10 で決定）:**
+  - 開閉を持つ親の節の子に、主の操作のボタン（Invoke）を置く。AccessKit は開閉を持つ節に Invoke を付けない（`accesskit_consumer` 0.39.1 の `accesskit_consumer/src/node.rs` 661〜668 行目の `supports_expand_collapse` と 670〜685 行目の `is_invocable`）。上流が 1 つの節に両方を許したら、親の節に Invoke を付けて 1 つに戻す（行 AX2）
+  - ToggleSplitButton の子は `toggled` を持つので、Invoke でなく Toggle になる。Avalonia の `ToggleSplitButtonAutomationPeer` は Toggle と ExpandCollapse を持ち、Invoke も継ぐ。XylemUI の 2 つの節でも Toggle と ExpandCollapse が UIA に出るので、主の操作は支援技術から呼べる
+  - 親の節は、役 Button に開閉を付けたものにし、名前は主の部分の名前を取る。UIA の「SplitButton Control Type」のページの木では、親の名前は主のボタンの文字と同じである。実装は、親の節から主の部分を `LabelledBy` で指す（PR #1061 の 2 回目の問い 2、オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1061#issuecomment-7436323946 ）。Core の名前のたたみ（§4.4.1「名前のたたみ」）は役を持たない子孫だけを読み、主の部分は役 Button を持つので、たたみでは親に主の部分の文字が入らないからである。labelled-by は部品の名前とたたみより先に相手の文字を名前にするので（同じ所）、親の名前は主の部分の名前と同じになり、上の UIA の木の形と合う。親の説明（Description）には、下の「組み込みの文言」の 1 つを入れる
+  - 2 つの節の並べ方と、ToggleSplitButton の Toggle と ExpandCollapse は、Narrator で確かめる（決定、下の S4）
+  - **開閉の知らせとフォーカスの順（2026-12-06 にオーナーが決定、[Issue #996 のコメント 7459068582](https://github.com/YUKIKEDA/XylemUI/issues/996#issuecomment-7459068582)）:** Alt+Down で開いてフォーカスが開いた側に移る時は、先にフォーカスの移動を、その後で親の節の開閉（Expanded）を支援技術に知らせる。Esc で閉じてフォーカスが親の節に戻る時も、フォーカスが先で、Collapsed が後である。WinUI の形である。WinUI は、飛び出しの中にフォーカスを移してから Opened を出し（microsoft-ui-xaml のコミット `63a885f` の `dxaml/xcp/dxaml/lib/FlyoutBase_partial.cpp` 2298〜2317 行目）、SplitButton は Opened と Closed で開閉の変化を出す（`controls/dev/SplitButton/SplitButton.cpp` 252〜263 行目）。AccessKit は、1 つの更新の中では節の変化をフォーカスの移動より先に出す（accesskit_consumer 0.39.1 の `accesskit_consumer/src/tree.rs` 640〜672 行目）。そこで Windows の橋（`Win32Accessibility`）は、フォーカスが移り、同じ更新で節の開閉が変わる時、更新を 2 つに分ける。1 つ目はフォーカスの移動と、開閉が変わる前の節で、2 つ目は開閉が変わった節である。オーナーの Narrator での確かめ（2026-12-06）で、Alt+Down と Esc で展開と折りたたみが読まれなかったので、順を WinUI に合わせた。読み上げは、オーナーが WinUI 3 Gallery の SplitButton と比べて確かめる。確かめ方（`XylemUI.Desktop.Tests` の `UiaTests.Buttons.cs`）: UIA のクライアントが、Alt+Down の後に「Save as」へのフォーカス、その後に親の Expanded を聞き、Esc の後に親へのフォーカス、その後に Collapsed を聞くこと。.NET の UIA のクライアント（`System.Windows.Automation`）は、開閉の 1 つの変化を、同じ要素・同じ前の値で 2 回渡すので、テストは続けて同じものを 1 つとして数える。渡すのは AccessKit の 1 回である。`accesskit.dll` の取り込みの表の `UiaRaiseAutomationPropertyChangedEvent` と `UiaRaiseAutomationEvent` を数える仮の差し替え（コミットしない）で、Alt+Down でフォーカスの出来事 1 回の後に ExpandCollapseState（30070）の Collapsed から Expanded が 1 回、Esc でフォーカス 1 回の後に Expanded から Collapsed が 1 回だけ出ることを、2026-12-07 に確かめた
+- **「フォーカスは取れるが Tab では止まらない」印（印を足すことは決定、Issue #860。名前と細部は問い 11 で決定）:**
+  - 名前は `.TabStop(bool)` にする。Avalonia の `IsTabStop`、GPUI の `tab_stop` に当たり、Flutter は `FocusNode.skipTraversal` である。`.TabStop(false)` のノードは、押下と `Element.Focus()`（部品が自分の矢印のキーのハンドラで呼ぶものを含む）でフォーカスを取り、Tab と Shift+Tab の順（§7.1）と、その順で動かすメニューの上下キーでは飛ばされる。§7.1「K1 の決め方」の Tab の順の文に、この例外を書いた
+  - SegmentedButton の中で Tab が止まる項目は、1 つを選ぶ設定では選ばれた項目（APG の radio group。選ばれた項目が無ければ最初の使える項目）、複数を選ぶ設定では最後にフォーカスした項目、無ければ最初の使える項目（APG の toolbar）である
+  - 1 万個のノードの木で、Tab の時間を前後で測る（決定、Issue #860）
+  - 実装で決めたこと（オーナーが決定、Issue #996 のコメント 7432082885）: メニューの上下キーは Tab の順で動かす（§13.1「Menu と Dialog」の項目）ので、`.TabStop(false)` のノードを飛ばす。矢印で `.TabStop(false)` のノードへ動かす部品（SegmentedButton や Toolbar の矢印）は、自分のハンドラで `Element.Focus()` を呼ぶ。`.TabStop(false)` のノードから押した Tab は、そのノードの順の位置から続きへ進む（§7.1）
+- **使えないがフォーカスできる（問い 12 で決定）:** Core に `.FocusableWhenDisabled()` を足す。WinUI は `Control.AllowFocusWhenDisabled`、Fluent v9 は `disabledFocusable`（`Button.types.ts` 34〜41 行目）を持ち、Avalonia・Flutter・zed は持たない。テーマが写す Fluent が持つ。APG の menu は使えない項目にフォーカスできるとし、toolbar は使えないものにフォーカスできると役に立つことがある、と書くだけである（web で読んだ。PR #997 のレビューの読み）
+  - 付けたノードは、Disabled の見た目と a11y の Disabled を持ち、フォーカスと Tab を受け、クリックとキーの操作のハンドラは呼ばない
+  - フォーカスがこのノードにある時のキーは、Disabled でない祖先のハンドラへ届く。行 B12 の Calendar の格子が、矢印などの格子のキーを、使えない日のセルでなく格子のノードのハンドラで受けるためである（§13.1「日付と時刻の組」の「使えない日とフォーカス」）
+  - §7「Disabled（K1b）」の「Disabled のノードはフォーカスできない」の隣に、この例外を書いた
+  - 実装で決めたこと（オーナーが決定、Issue #996 のコメント 7432082885）: フォーカスを取るのは、自分の印で Disabled のときだけで、祖先の印で Disabled のときは取らない。Tab はこのノードの下の Disabled の部分木へ降りず、その部分木の子の上の押下は、このノードにフォーカスを渡す（§7「Disabled（K1b）」と §7.1）
+- **キー（行の分け方と、表の「決定」の印の付いた行は決定、Issue #912。「問い」の印の付いた所は PR #997 の問い 13・15 で決定）:** 一点のキーはキーマップの行と動作に、押して離すキーは部品のハンドラにする（KM2 の規則）。キーは、ボタンの今のキーと同じく修飾キーの無いものだけを受ける（§7「ボタンのキー（K1b）」）。Shift などの付いたキーは部品が受けず、先へ流す（この「修飾キーの無いものだけ」を新しいキーにも当てることは問い 13 で決定）。例外は行 B2a の 2 つで、Checkbox の文字の + は Shift の付いたものも受け、ラジオの組と見本から選ぶは Ctrl + 矢印でフォーカスだけを動かす（下の「選ぶ組」の「キー」）
+
+  | 部品 | キー | すること | 置き場所 |
+  | --- | --- | --- | --- |
+  | Button・ToggleButton・Switch | Enter・Space | 決定。§7「ボタンのキー（K1b）」のまま。ToggleButton と Switch は値を変えてからクリックを呼ぶ | 部品のハンドラ（今のまま） |
+  | HyperlinkButton | Enter | 決定。§7「ボタンのキー（K1b）」の Enter のまま | 部品のハンドラ（今のまま） |
+  | HyperlinkButton | Space | 問い 15 で決定。Button と同じく働く（下の「HyperlinkButton の Space」） | 部品のハンドラ |
+  | RepeatButton | Space | 決定。Down で押し、繰り返しを始める。Up で止め、1 回も繰り返していなければ 1 回呼ぶ | 部品のハンドラ |
+  | RepeatButton | Enter | 決定。Down とその繰り返しごとに 1 回呼ぶ | 部品のハンドラ |
+  | 長押しで働くボタン | Space | 決定。Down で進み始め、Up で、働く前なら 0 に戻る | 部品のハンドラ |
+  | DropDownButton | Enter・Space | 決定。開閉する（ボタンのクリック）。キーで開いた時は、ポップアップの中の最初のフォーカスできるノードにフォーカスし、押下で開いた時はフォーカスを動かさない（問い 13 で決定。メニューバーの Enter・Space と、`SubmenuItem` の押下と同じ）。アプリが `isOpen` を書いた時と、支援技術の Expand で開いた時も動かさない（PR #1061 の問い 4、オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1061#issuecomment-7435407296 ） | 部品のハンドラ |
+  | DropDownButton | Down・Up | 決定。押した時に開く。Down は最初の項目に、Up は最後の項目にフォーカスする（Up の行き先は問い 13 で決定。メニューバーの規則と同じ） | キーマップの行 |
+  | SplitButton・ToggleSplitButton | Enter・Space | 決定。主の操作 | 部品のハンドラ |
+  | SplitButton・ToggleSplitButton | F4・Alt+Down・Down | 決定。押した時に開く | キーマップの行 |
+  | SegmentedButton | 左右と上下の矢印 | 決定。次と前の使える項目へ動く。問い 13 で決定: 端では反対の端へ回る。1 つを選ぶ設定では、動いた項目を選ぶ（APG の radio group）。複数を選ぶ設定では動くだけにする（APG の toolbar）。左右は右から左に書く向き（P03b）で入れ替える | キーマップの行 |
+  | SegmentedButton（複数を選ぶ設定） | Space | 問い 13 で決定。その項目の選びを切り替える（APG の toolbar の中のトグルボタン）。押して離すキーなので、ほかのボタンの Space と同じく Up で働く | 部品のハンドラ |
+
+  - SegmentedButton の区画の上の Enter は受けず、祖先へ渡す（PR #1061 の問い 5、オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1061#issuecomment-7435407296 ）。表は Space だけを挙げ、行 B2a のラジオとチェックボックスも Enter を受けずに既定のボタンへ渡す。APG のラジオグループのキーの表にも Enter は無い
+  - 長押しで働くボタンの Enter は受けない（問い 14 で決定）。押し続けの判定には Down と Up の 2 つの時点が要り、Enter は Down とその繰り返しでクリックする今の形と合わないからである。Qt Quick のボタンは、固定の Enter や Space でなく、プラットフォームの `ButtonPressKeys` のヒントで押すキーを決める（qtdeclarative v6.12.1 の `src/quicktemplates/qquickabstractbutton.cpp` 256〜260 行目の `acceptKeyClick`、1278〜1310 行目の `keyPressEvent`・`keyReleaseEvent`）。ヒントの既定は Space と Select で（qtbase v6.12.1 の `src/gui/kernel/qplatformtheme.cpp` 699〜700 行目）、Windows のテーマ（`src/plugins/platforms/windows/qwindowstheme.cpp`）はこのヒントを返さない。Return と Enter を足すのは GNOME のテーマだけである（`src/gui/platform/unix/qgnometheme.cpp` 129〜131 行目）。Windows の Qt の `DelayButton` も Enter では押せない
+  - **HyperlinkButton の Space（問い 15 で決定）:** APG の link は Enter だけを書き、Space を書かない（w3.org の APG の「Link」の頁）。WinUI と Avalonia の `HyperlinkButton` は Button の派生なので、Space でも働く（Avalonia の `HyperlinkButton.cs` は `Button` を継ぐ）。デスクトップの 2 つに合わせて、Space でも働かせる
+- **HyperlinkButton の URI（行 PL2、Issue #1064 の Grill の問い 10 でオーナーが決定（[Grill の記録](https://github.com/YUKIKEDA/XylemUI/issues/1064#issuecomment-7437794232)、前提を直した後の確かめは[コメント](https://github.com/YUKIKEDA/XylemUI/issues/1064#issuecomment-7438618960)））:** `navigateUri` を受ける多重定義は、押すと（ポインタのクリック、Enter と Space（下のキーの表）、アクセスキー、支援技術の Invoke のどれでも。どれも部品の 1 つのクリックのハンドラを通る）`onClick` を呼んでから、作る時に引いた `Launcher.Current`（§6.0「URI を開く口」。行 PL2 の名前は `UriLauncher.Current`）の `LaunchUriAsync(navigateUri)` を呼ぶ。順は Avalonia 12.1.4 と同じで、`HyperlinkButton.OnClick` は `base.OnClick()`（Click を上げる）の後に `Launcher.LaunchUriAsync` を呼ぶ（`src/Avalonia.Controls/HyperlinkButton.cs` 77〜93 行目）。WinUI も、`NavigateUri` を置けばハンドラ無しで既定のアプリで開く（Microsoft Learn の `HyperlinkButton.NavigateUri`）
+  - 失敗: 結果は待たず、`false` でも部品は何もしない。結果を見たいアプリは、`onClick` の代わりに `Launcher.Current` を自分で呼ぶ。Avalonia は失敗すると何もせず（成功の時だけ `IsVisited` を立てる、同じファイルの 84〜91 行目）、GPUI の `ButtonLink` は `cx.open_url` を呼ぶだけで（zed v1.25.3 の `crates/ui/src/components/button/button_link.rs` 74 行目）、失敗はログに書かれる（`crates/gpui_windows/src/platform.rs` 786〜798 行目）。Flutter の url_launcher の `Link` は失敗を `FlutterError.reportError` に渡す（`lib/src/link.dart` 131〜141 行目）。XylemUI は部品の外に知らせる口を持たないので、Avalonia と GPUI の形にする
+  - 押したことの印（Avalonia の `:visited`）は付けない（前提を直した後に、[Issue #1064 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1064#issuecomment-7438618960)でオーナーが決定）。WinUI の HyperlinkButton も持たない（Microsoft Learn の HyperlinkButton が宣言するプロパティは `NavigateUri` だけで、見た目の状態は `Normal`・`PointerOver`・`Pressed`・`Disabled` の 4 つ。microsoft-ui-xaml のコミット `8463f451` の `controls/dev/CommonStyles/HyperlinkButton_themeresources.xaml` 74・75・88・101 行目）
+  - a11y: 役は Hyperlink のまま（下の表）、AccessKit の `accesskit_node_set_url` で URI を渡す。UIA には、Value のパターンの値として出る（§4.8「URI を開くリンク」）
+- **アクセスキー（問い 16 で決定）:** 中身の `AccessText` が何をするかを部品ごとに決め、`ButtonHost` と同じ形の相手を部品ごとに登録する（§13.1「窓全体のアクセスキーの相手」）。ToggleButton と Switch は値を変える。SplitButton と ToggleSplitButton は主の操作をする。DropDownButton は開いて、ポップアップの最初の項目にフォーカスする（キーの表の Enter・Space で開いた時と同じ）。SegmentedButton は、1 つを選ぶ設定ではその項目を選んでフォーカスし、複数を選ぶ設定ではその項目の選びを切り替えてフォーカスする（Space と同じ）。HyperlinkButton と RepeatButton はクリックする（RepeatButton は 1 回呼ぶ）。長押しで働くボタンは、支援技術の Invoke と同じくすぐに働く
+- **a11y の役と状態（役は決定、Issue #912。DropDownButton の扱いは問い 17 で決定）:**
+
+  | 部品 | 役 | 状態とパターン |
+  | --- | --- | --- |
+  | Button | Button | Invoke |
+  | RepeatButton | Button | Invoke。Invoke は `onRepeat` を 1 回呼ぶ（問い 27 で決定。アクセスキーと同じ） |
+  | ToggleButton | Button | Checkable（問い 25）と Checked（AccessKit の `toggled`）。UIA は Toggle |
+  | Switch | Switch | Checked。役の説明は「Toggle Switch」（下の「種類の名前」） |
+  | 長押しで働くボタン | Button | Invoke はすぐに働く（決定）。`onActivated` を 1 回呼び、進み具合のシグナルは書かずに 0 のままにする（問い 27 で決定）。進み具合は a11y に出さない |
+  | HyperlinkButton | Hyperlink | Invoke |
+  | DropDownButton | Button | 開閉はポップアップのアンカーとして疑似状態 `Open` から読む（§4.4.1） |
+  | SplitButton・ToggleSplitButton | 上の 2 つの節 | 親は開閉、子は Invoke か Toggle。ToggleSplitButton の子は Checkable を持つ（問い 25）。親の役の説明は「Split Button」（下の「種類の名前」） |
+  | SegmentedButton | 1 つを選び空を許さないなら RadioGroup と RadioButton（決定）。複数を選ぶなら Toolbar と、Checkable と Checked を持つ Button（Checkable は問い 25）。1 つを選び空を許す設定も、Toolbar と同じ Button にする（問い 26 で決定。下の項） | — |
+
+  - **選べる状態（問い 25 で決定）:** 役 Button の ToggleButton は、選ばれていない間、Toggle のパターンを持たない。今の Windows の a11y は、Checked も Mixed も無い節には、CheckBox・RadioButton・Switch・MenuItemCheckBox・MenuItemRadio の役でだけ toggled を書く（`src/XylemUI.Platform.Windows/Win32Accessibility.cs` 714〜734 行目）。AccessKit の `is_invocable` は、toggled も開閉も選択も無い節を Invoke にする（`accesskit_consumer` 0.39.1 の `accesskit_consumer/src/node.rs` 670〜685 行目）。そのため、選ばれていない ToggleButton は Invoke の Button として出て、選ばれると Toggle に変わる。Narrator は、最初のクリックまで「Bold, button」と読み、その後「toggle button, on」と読むことになる（PR #997 のレビューの場面。Narrator では確かめていない）。ToggleSplitButton の子と、複数を選ぶ SegmentedButton の Button も同じである
+    - 公開の `SemanticsStates.Checkable`（2048）を足す。Checkable を持つ節は、Checked が無ければ toggled を false で書く。Checked と Mixed の書き方は変えない。`Expandable` と `Expanded` が、開閉を持つかと開いているかを 2 つのビットに分けたのと同じ形である（§4.4.1「2 つのビットの開閉」）。内部の `AccessibilityStates`（`uint`）にも 1 ビットを足す。公開にするのは、アプリが `.Accessible` で役 Button の切り替えボタンを作る時にも、同じ穴があるからである。§4.4.1「AX1 で足す形」の「公開の列挙型を行ごとに足さない」の例外になるので、その理由を §4.4.1「行の例外」に書いた（PR #997 のレビューの任意 1 を受け、PR #1003 で足した）
+    - 採らない案: Win32 の写しで、役 Button の節にいつも toggled を書く形（ふつうの Button が Toggle になる）。ToggleButton に新しい役を足す形（AccessKit に ToggleButton の役は無く、`toggled` を持つ Button が UIA の Toggle になる。行 B1 の文の「Grill の後に読んで確かめたこと」）
+    - 確かめ方: a11y の木のテストで、選ばれていない ToggleButton が toggled を false で持ち、Invoke を持たないこと。Narrator では S4 で確かめる
+  - **1 つを選び空を許す SegmentedButton の役（問い 26 で決定）:** RadioButton は、選んだものを押しても選びが外れない部品の役である。`AllowEmpty` の 1 つを選ぶ設定は、押して選びを外せるので、ラジオの意味に合わない。この設定は、複数を選ぶ設定と同じ Toolbar と、Checkable と Checked を持つ Button にする。矢印と Tab の止まり方は、1 つを選ぶ設定のまま（動いた項目を選ぶ。Tab は選ばれた項目に止まる）にする
+
+  - DropDownButton は、アンカーとして開閉を持つので、AccessKit の `is_invocable` が Invoke を外し、UIA には ExpandCollapse だけが出る（`accesskit_consumer/src/node.rs` 670〜685 行目）。WinUI の DropDownButton は Button の peer を継ぐので Invoke も持つ。主の操作が開閉なので、このまま受ける（問い 17 で決定）。上流への頼みは、SplitButton と同じ issue にまとめる（行 AX2）
+  - 調べ物は `has_popup` を DropDownButton に付ける形を書いたが、Core の `SemanticsStates` には has_popup に当たる状態が無い。AccessKit の Windows の adapter は、`has_popup` を AriaProperties の `haspopup` の文字に書き（`.repos/accesskit` の `adapters/windows/src/node.rs` 485〜498 行目）、ExpandCollapse を付ける理由の 1 つにする（`accesskit_consumer/src/node.rs` 661〜668 行目の `supports_expand_collapse`）。DropDownButton は、アンカーの開閉ですでに ExpandCollapse を持つので、足して Windows で増えるのは `haspopup` の文字だけである。足さない（問い 17 で決定）。後の行に送るのではなく採らない案で、理由を `docs/design-decisions.md`「ボタン（行 B1）」に書いた
+  - アイコンだけのボタンの名前は、上の「中身」の `label` である
+  - **種類の名前（2026-12-06 にオーナーが決定。Switch は Issue #996 の (A)、SplitButton は問 11 の (a)、[Issue #996 のコメント 7457314206](https://github.com/YUKIKEDA/XylemUI/issues/996#issuecomment-7457314206)）:** Switch の節と、SplitButton・ToggleSplitButton の親の節に、役の説明（行 B2a の `UiTree.SetAccessibilityRoleDescription`、§13.1「選ぶ組」の「評価」）を書く。英語は「Toggle Switch」と「Split Button」、日本語は「トグル スイッチ」と「分割ボタン」で、行 LC4 の辞書（`PrimitiveStrings` の `switchRoleDescription` と `splitButtonRoleDescription`）に足す。役は Switch と Button のままである。AccessKit の Windows の adapter は、LocalizedControlType を役の説明からしか出さず（accesskit_windows 0.35.1 の `adapters/windows/src/node.rs` 267〜271 行目）、Switch の役は UIA の Button と ARIA の役 `switch` に写す（同じファイルの 370 行目）。Narrator は ARIA の役を読まないので、オーナーの Narrator の確かめ（2026-12-06）で Switch は「ボタン」と読まれた。WinUI は、`ToggleSwitchAutomationPeer` が ControlType の Button に種類の名前 `UIA_AP_TOGGLESWITCH` を付け（microsoft-ui-xaml のコミット `63a885f` の `dxaml/xcp/dxaml/lib/ToggleSwitchAutomationPeer_Partial.cpp` 89〜101 行目）、`SplitButtonAutomationPeer` と `ToggleSplitButtonAutomationPeer` は ControlType の SplitButton を返す（`controls/dev/SplitButton/SplitButtonAutomationPeer.cpp` と `ToggleSplitButtonAutomationPeer.cpp` の 35〜37 行目）。Narrator はそれぞれ「トグル スイッチ」「分割ボタン」と読む。DropDownButton・RepeatButton・ToggleButton は WinUI でも Button で、HyperlinkButton は Hyperlink なので、XylemUI の読みと同じである。確かめ方（`XylemUI.Desktop.Tests` の `UiaTests.Buttons.cs`）: UIA の LocalizedControlType が、Switch で「Toggle Switch」、SplitButton と ToggleSplitButton の親で「Split Button」になること（英語の窓）
+- **組み込みの文言（行 LC4 の辞書に足すことは決定、Issue #910。中身は問い 18 で決定）:** `PrimitiveStrings` に足すのは 1 つで、SplitButton・ToggleSplitButton・DropDownButton の開く部分の説明である。英語は Flutter の `MaterialLocalizations.showMenuTooltip`（"Show menu"、web で読んだ）を、同じ意味の文として取る。SplitButton の親の節の説明に入れ、名前は主の部分から取る（上の「SplitButton と ToggleSplitButton の a11y」）。WinUI の SplitButton は、2 つ目の部分（テンプレートの `SecondaryButton`）の名前を、資源のキー `SplitButtonSecondaryButtonName` から読む。英語は "More Options"、日本語は「その他のオプション」である（S3。microsoft-ui-xaml のコミット `63a885f` の `controls/dev/SplitButton/Strings/en-us/Resources.resw` 120〜123 行目と、`Strings/ja-JP/Resources.resw` の同じキー。`controls/dev/SplitButton/SplitButton.cpp` 47〜51 行目で `AutomationProperties.SetName` に渡す）。ただし、テンプレートはその部分を `AutomationProperties.AccessibilityView="Raw"` にしている（`controls/dev/SplitButton/SplitButton.xaml` 228 行目）ので、UIA の Control と Content のビューには出ない。UIA に出るのは、Invoke と ExpandCollapse の両方を持つ親の節である（`SplitButtonAutomationPeer.cpp` 19〜28 行目）。XylemUI の英語は、問い 18 のとおり Flutter の "Show menu" である。行 B1 の 4 本目（PR #1061）は説明を付けず、行 LC4 の辞書（Issue #1058）が足す（PR #1061 の問い 3、オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1061#issuecomment-7435407296 ）。開く部分は a11y の木から外しているので、それまで読まれる所は無い。長押しで働くボタンの「押し続けて〜」の案内は、上流に対応する文が無いので持たず、アプリの文に任せる
+- **focus-visible の残りの 2 つ（問い 19 で決定。外側の線は §13.2 の決まった文を改めた）:** §13.2「TH1 のボタンの値」は、Fluent の focus-visible（`useButtonStyles.styles.ts` 105〜114 行目）のうち残りの 2 つ、枠の内側の 1 px の影と外側の 2 px の透明な `outline` を、行 B1 が足すと書いた（PR #950 のレビュー）
+  - 内側の 1 px（枠と同じ色）は足す。`PaintStyle` に、レイアウトを変えない内側の輪（色と幅）の欄を足す。§11.6 の Invariant 14（疑似状態の変化はレイアウトを無効化しない）は保たれる。`PaintStyle` の上限 104 バイト（`tests/XylemUI.Core.Tests/WindowInputTests.cs` 741 行目）の内に収まるかを測る
+  - 外側 2 px の透明な `outline` は、足さない。Fluent の Web がこれを置くのは、forced-colors のブラウザが透明の線を見える色で描くためである。XylemUI のハイコントラストは、`colorStrokeFocus2` を OS の `Highlight` に当てたトークンで描き、透明の線を色に変える仕組みを持たない。どのテーマでも何も描かない線なので、Core の `outline` は要らない。理由を `docs/design-decisions.md`「ボタン（行 B1）」に書き、§13.2「TH1 のボタンの値」の文を直した
+- **ハイコントラストの上書き（問い 20 で決定）:** Fluent の Web のボタンの forced-colors の上書き 5 つを写す。base（83〜101 行目）はホバーと押した時に背景を `HighlightText`、枠と文字を `Highlight` にする。primary（168〜185 行目）は平常で背景 `Highlight`、文字 `HighlightText` にし、ホバーで入れ替える。subtle（225〜240 行目）と transparent（271〜280 行目）はホバーの文字を `Highlight` にする。disabled（373〜405 行目）は `ButtonFace` の上に `GrayText` である（S6 で `1f59fc2` を数え直した。base の 83〜101 行目は媒体の問い合わせの閉じ括弧までで、disabled の 373〜405 行目は `highContrast` の 371〜406 行目の中にある。§13.2 が TH1 で書いた 83〜100・371〜405 行目も同じ所を指す）。TH1 のトークンのままでは、`Primary` のホバーが `Highlight` の上の `ButtonText` になり、平常と見分けにくい。写し方は、`ButtonLooks` の `HighContrast` の時だけの値にし、`FluentColors` の欄（OS の 8 色）から引く。トークンの道具は変えない。**ホバーと押した時（PR #1072 のレビューの必須 1）:** base のホバーと押した時の上書き（背景 `HighlightText`、枠と文字 `Highlight`、`forcedColorAdjust: none`）は、媒体の問い合わせの規則が見た目の種類の規則の後に来るので、outline と subtle の背景と枠にも勝つ。transparent の上書き（271〜280 行目）は背景を透明にするが、XylemUI では base と同じ `HighlightText` にする。チェックした transparent のボタンの `Highlight` の上に、ホバーの文字の `Highlight` が来ないようにするためである。WinUI のハイコントラストの Button と SubtleButton も、ホバーと押下は `SystemColorHighlightTextColor` の背景に `SystemColorHighlightColor` の枠と文字である（`Button_themeresources.xaml`）。前は outline・subtle・transparent がトークンの背景 `Highlight` を残し、その上に文字の `Highlight` を描いていた。開いた見た目は、ハイコントラストでは checked と同じ `Highlight` の上の `HighlightText` にする（開いた見た目は selected のトークンを使い、ハイコントラストではその組になる。outline は文字だけを書くので、透明な背景の上に `HighlightText` を描いていた）。Windows 11 の 4 つのコントラストのテーマで、どの見た目の種類とハイパーリンクのボタンの、どの状態の組（平常、ホバー、押下、focus-visible、無効、それぞれの checked、開いた時）でも、文字と背景が 4.5:1 以上あることを `FluentButtonContrastTests` で確かめる。明と暗では、WCAG 2.2 の 1.4.3 が除く無効の状態のほかを同じく確かめる
+- **`ButtonStyle` に足す欄（問い 21 で決定）:** `Checked`（`PaintStyle?`、ToggleButton と SegmentedButton）と `IconColor`（`Color?`）だけを足す。余白と大きさの欄は足さない。Flutter の `ButtonStyle` は padding と size を持つが、XylemUI ではレイアウトの値を部品の Effect が書くので、アプリは `ButtonSize` で選ぶ。ToggleButton などの部品ごとに record を分けず、`ButtonStyle` を共有する
+- **Fluent の部品の見た目（行 B1 の 5 本目の問い 1〜5。2026-12-05 にオーナーが推奨のとおりに決定。問い、推奨、採らない案、オーナーの答えは PR #1072 のコメント、https://github.com/YUKIKEDA/XylemUI/pull/1072#issuecomment-7438907091）:** Fluent v9（`1f59fc2`）を、テーマの別名のトークンで読んで写す。採らなかった案は `docs/design-decisions.md`「ボタン（行 B1）」に書いた
+  - **Switch（問い 1）:** Fluent v9 の Switch の形で、溝とつまみで描く（`react-switch` の `useSwitchStyles.styles.ts`）。溝は 40×20（Small は 32×16）、枠は 1 px、端は丸い。つまみは字形 CircleFilled（`FluentIcons.Circle20Filled`）を、溝の高さから 2 を引いた大きさ（18 と 14）で描く。Fluent も、つまみを字形で描き、字の大きさを溝の高さ − 2 にする。切った時は左、入れた時は右に置き、右へ動く量は溝の幅 − つまみ − 2 である。切った時は枠とつまみが `colorNeutralStrokeAccessible`（ホバーと押した時はその Hover と Pressed）、入れた時は背景が `colorCompoundBrandBackground`（Hover と Pressed）で、つまみが `colorNeutralForegroundInverted` である。使えない時は `colorNeutralStrokeDisabled` と `colorNeutralForegroundDisabled`（入れた時は背景 `colorNeutralBackgroundDisabled`）、ハイコントラストでは入れた時が `Highlight` の上の `Canvas` である。溝の外側に `spacingHorizontalS` の余白、ラベルは溝の後ろで、余白は `spacingHorizontalS`、左だけ `spacingHorizontalXS`、文字は `Body1` である。フォーカスの輪は、Fluent の focus-within の outline に当たり、部品全体の内側に 2 px で描く。引数は `style` と `size`（Medium・Small）だけである。`ButtonStyle` の欄は、切った時の `Background`・`Border`、入れた時の `Checked`、つまみの `IconColor`、溝の Hovered・Pressed・Disabled に当てる
+  - **HyperlinkButton（問い 2）:** WinUI 3 と Avalonia の HyperlinkButton の形で、下線を引かない。余白と大きさは Button と同じで、背景は透明、ホバーで `colorSubtleBackgroundHover`（押した時は Pressed）を塗る。文字は `colorBrandForegroundLink`、ホバーで `…LinkHover`、押した時に `…LinkPressed` である。枠はどのテーマでも描かない。WinUI の `HyperlinkButtonBorderBrush` は、ハイコントラストを含むどのテーマでも透明である（`HyperlinkButton_themeresources.xaml`）。Avalonia の HyperlinkButton にも枠は無い。`colorTransparentStroke` は、ハイコントラストで `WindowText` になり、リンクを箱で囲んでいた（PR #1072 のレビューの任意 5）。ハイコントラストのホバーと押した時は、背景を透明のままにし、文字は `LinkText`（`Hotlight`）のままにする。WinUI のハイコントラストの HyperlinkButton も、ホバーと押下の背景は透明である（同じファイル）。subtle のホバーの `Highlight` を塗ると、その上の `LinkText` が読めない
+  - **SegmentedButton（問い 3）:** 区画を ButtonGroup と同じくつなぐ（内側の角は四角、間の枠は 1 本）。選んだ区画は Fluent v9 の ToggleButton の checked の見た目にし、チェックの字形は置かない
+  - **部分の見た目（問い 4）:** SplitButton・ToggleSplitButton の 2 つの部分と SegmentedButton の区画は、Primitives の internal の多重定義が部分のノードをテーマに渡し、テーマがそれぞれに Button の見た目を書く。主の部分は左、開く部分は右の角だけを丸め、開く部分の左の枠を 0 にする（Fluent の `useSplitButtonStyles.styles.ts` の menu button の `borderLeftWidth: 0`）。開く部分の最小の幅は 24 である（同じファイルの `MIN_TARGET_SIZE`）。Primary の主の部分は、右の枠の所に `colorNeutralStrokeOnBrand` の線を描く関数で引く。フォーカスは根が持つので、根に 2 px の内側の輪を置き、2 つの部分の上に描く（上の §2.13「内側の輪」）。Primitives の internal を Theme.Fluent に見せる形は §2.9.1「今の形」に書いた
+  - **辺ごとの枠と角丸（問い 5）:** つなぐ所の角と枠は、Core の公開の `CornerRadius(CornerRadii)` と `Border(BorderWidths, Paint)` で書く（§2.13「辺ごとの枠と余白、角ごとの角丸」）
+  - **長押しで働くボタンの進み具合（PR #1072 のレビューの必須 2。2026-12-05 にオーナーが推奨の案 (B) に決定、https://github.com/YUKIKEDA/XylemUI/pull/1072#issuecomment-7439111984。決定は、枠の内側の下の端の高さ 2 px の棒、色、左から伸ばしてボタンの角丸に沿わせることまでで、両端の丸みと空ける幅は実装の判断である）:** 面を塗る帯ではなく、Fluent v9 の ProgressBar の medium の棒（`react-progress` の `useProgressBarStyles.styles.ts` の `barThicknessValues.medium`、2 px）を、枠の内側の下の端に、左から伸ばして描く。両端は丸く、ボタンの角丸の内側の半径だけ左右を空ける。どの大きさでも下の余白（3、5、8 px）の中に収まるので、ラベルにもアイコンにも重ならない。色は `colorBrandBackground` で、ハイコントラストでは `Highlight` である（同じファイルの 55〜56 行目の forced-colors）。面がブランドの色の Primary でだけ、線を `colorNeutralForegroundOnBrand`（ハイコントラストでは `HighlightText`）で塗る。Primary の面も `colorBrandBackground` なので、同じ色の線は見えないからである。Fluent v9 も、ブランドの色の面に重ねる物を OnBrand のトークンで描く（Primary の文字、分割ボタンの区切りの `colorNeutralStrokeOnBrand`）（行 B1 の 5 本目の問い 7。2026-12-05 にオーナーが推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/pull/1072#issuecomment-7439858559）。前の形は面の全体を左から塗る帯で、帯の上のラベルが、明るい色で約 2.6:1、ハイコントラストで約 1.3:1 になった。この部品の元の Qt の DelayButton は、スタイルで扱いが分かれる（qtdeclarative v6.8.0 の `src/quickcontrols/*/DelayButton.qml`）。Basic と Fusion は同じ文字を 2 回、帯の上を `brightText` で切り抜いて描き、Material は下の端に 4 px の棒を描き、Universal は面を塗って文字の色を変えない。2 色の切り抜きは、任意の Element の部分木を切り抜いて色を替えて 2 回描く仕組みが Core に要るので採らず、Material の形を Fluent の棒の太さで写した。棒は 2 つの描く関数を Effect が入れ替えて描き直すので、押している間のフレームは割り当てない（「測ること」の 3）
+  - **Fluent と違う所（行 B1 の 5 本目で残した）:** 次の 6 つは写していない。Primary の focus-visible が 1 px の輪の内側に重ねる 2 px の `colorNeutralForegroundOnBrand` の輪（`useButtonStyles.styles.ts` の primary の focus）。大きさごとのフォーカスの角丸（small と large の `borderRadius`）。Outline の checked と開いた時の太い枠（`strokeWidthThicker`）。CompoundButton の副題の文字（`colorNeutralForeground2` とホバーの色）とアイコンの色（ホバーの `colorBrandForeground1`）。子の文字の色は親の疑似状態で変えられない（`group_hover` に当たる口は行 G1）ので、副題とアイコンはボタンの文字の色を受け継ぐ。同じ理由で、Switch のつまみの色は溝の上のホバーでしか変わらず、ラベルの上のホバーでは変わらない。DropDownButton は、開いている間にホバーしても開いた見た目のままである（Core の重ね順で Open は Hovered の上）。Fluent はホバーの見た目を出す。SplitButton の使えない時の線の色（`colorNeutralStrokeDisabled` の主の部分の右の枠）
+- **長押しで働くボタン（形は決定、Issue #912。判定は Issue #996 でオーナーが決定）:** Qt の `DelayButton` の形である。押している間、進み具合 0〜1 のシグナルを書き、1 になったら `onActivated` を呼び、途中で離すと 0 に戻る。支援技術からの Invoke は、待たずにすぐに働く（Issue #912）
+  - **判定（Issue #996）:** 部品が自分の `HoldButtonOptions.Delay`（既定 3000 ms）を、窓の時計（`TimeProvider`）で数える。3000 ms は Qt の `DelayButton.delay` の文書の既定で、qtdeclarative v6.12.1 の `src/quicktemplates/qquickdelaybutton.cpp` 136〜141 行目の文書の注釈も 3000 ms と書く。ただし、同じファイルの 58 行目のコードの既定は 300 ms で、文書と食い違う（S1〜S7 を読んだ PR #1038 で見つけた）。2026-12-05 にオーナーが、3000 ms のままにし、出どころを Qt の文書の既定とすると決めた（Issue #996 のコメント、https://github.com/YUKIKEDA/XylemUI/issues/996#issuecomment-7430478673）。300 ms はクリックとほとんど区別がつかず、取り消せない操作を確かめるという部品の目的に合わないからである。Grill の 7 巡目は Core の長押しの判定（`WindowInput.DragDrop.cs` 17 行目の 500 ms）にそろえると決めていたが、その判定はドラッグの元の上のタッチとペンだけに働く手振りの閾値で、マウスと Space でも押し続けるこの部品とは意味が違うので、Issue #996 で改めた
+  - **働く時機もフレームで決める（2026-12-06 にオーナーが決定、[Issue #996 のコメント 7457314206](https://github.com/YUKIKEDA/XylemUI/issues/996#issuecomment-7457314206)）:** 押している間、ボタンは窓のアニメーションの一覧（§2.14「フレームの時計」）に入り、フレームごとにその時刻で押した時からの経過を読む。遅れに届かないフレームは進み具合を書き、届いた最初のフレームは進み具合を 1 にして `onActivated` を 1 回呼び、一覧から外れる。タイマーと、UI スレッドへ送る仕組み（`SynchronizationContext.Post` と押下ごとの番号）は持たない。前の形は遅れをタイマーで待ったので、上の RepeatButton と同じく OS のタイマーの刻み（既定 15.6 ms）に丸められ、進み具合が 1 になったフレームより最大 1 刻み遅れて働いた（RepeatButton の「フレームの時計」の後に、同じ種類の問題として見つけた）。確かめ方（`XylemUI.Primitives.Tests`、`TestTime`）: 遅れ 100 ms のボタンを 16 ms のフレームで押し続けると、96 ms までのフレームでは働かず、112 ms のフレームで進み具合が 1 になって 1 回働くこと。押している間にタイマーを 1 つも置かないこと
+  - **Tooltip（Issue #996）:** Tooltip と判定を分け合わない。部品は、自分が押されている間、自分の Tooltip を出さない。同じアンカーの Tooltip は、タッチとペンの長押しの 500 ms で出るので（§13.1 の Tooltip の「フォーカスとタッチ」）、長押しで働くボタンの押下では Tooltip の長押しの判定を始めない
+  - **Tooltip の仕組み（問い 28 で決定）:** 今の `Tooltip` は、アンカーに `.On` で付けた独立のハンドラで動き、タッチとペンの Down で 500 ms の待ちを始める（`src/XylemUI.Primitives/Tooltip.cs` 60〜73・204〜213 行目）。決定のとおりに止めるには、Tooltip が、押下が長押しで働くボタンのものかを知る必要がある。窓ごとの表で知らせる
+    - 長押しで働くボタンは、窓ごとの表（Primitives の内部。アクセスキーの相手の表 `AccessKeyRegistry.Hosts` と同じく、`UiTree` ごとの `Dictionary<NodeHandle, …>`。`src/XylemUI.Primitives/AccessText.cs` 78〜83 行目）に、自分のノードと押されているかの印を登録し、Scope の後始末で外す
+    - Tooltip の Down は、タッチかペンの押下なら、押下の的（`PointerEvent.Target`）から自分のアンカーまでのノードを表で引き、長押しで働くボタンがあれば、長押しの待ちを始めない。どの押下でも Tooltip を隠すことは今のまま（`Down` の `Hide`）である。アンカーの祖先に付けた Tooltip も、子のボタンの押下では待ちを始めない
+    - Tooltip は、出す前（ホバーの待ちの終わり、続けて移った時のすぐの表示、長押しの待ちの終わり）に、アンカーが押されている長押しで働くボタンかを表で引き、そうなら出さない。Space を押している間に、ポインタがボタンの上に来た時のためである。引くのはアンカー自身だけで、ホバーしているノードからアンカーまでは引かない。祖先に付けた Tooltip は、Space で子のボタンを押したままポインタを動かして入った時には出る。押下を始めた時に Tooltip は隠れ、マウスの押下では待ちも止まるので、出るのはこの場合だけである（実装の 3 つ目の PR #1055 の問い 2 でオーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1055#issuecomment-7434073347）
+    - 長押しで働くボタンを Space で押した時も、出ている自分の Tooltip を隠す。ポインタの押下では Tooltip の Down が隠すが、Space では隠すものが無く、上の「押している間は、自分の Tooltip を出さない」に合わない（PR #1055 のレビューの任意 7）。ボタンは押し始めに窓の Tooltip の表を引き、自分をアンカーにする Tooltip が出ていれば隠す
+    - 費用: 表を引くのは、タッチとペンの Down で木の深さの分、Tooltip を出す前に 1 回で、割り当ては無い。表への登録はボタンを作る時だけである
+    - 採らない案: ボタンの Down で `StopPropagation` を呼ぶ形。同じノードの後のハンドラも止まるので（`src/XylemUI.Core/Input/WindowInput.cs` 1216〜1219・1261〜1264 行目の形）、Tooltip を隠す処理も、祖先の押下のハンドラも止まる
+    - 確かめ方（`XylemUI.Primitives.Tests`、`TestTime`）: `.Tooltip` を付けた長押しで働くボタンをタッチで押し続けると、500 ms で Tooltip が出ず、3000 ms で `onActivated` が呼ばれること。ペンでも同じこと。マウスで Tooltip を出してからボタンを押すと Tooltip が隠れること。ポインタがボタンの上にある間に Space を押し続けると、400 ms で Tooltip が出ないこと。祖先に付けた Tooltip が、ボタンのタッチの長押しでは出ず、祖先のほかの所の長押しでは出ること
+  - 問い 22 で決定: 押すのは、左ボタン、タッチ、ペン、Space である。進み具合は押した時刻からの経過を `Delay` で割った値で、押している間はフレームごとに書く（§2.14 の動きと同じく、押している間だけフレームを回す）。1 になったら `onActivated` を 1 回だけ呼び、離すまで 1 のまま、離すと 0 に戻る。Qt の `DelayButton` は働くと checked になるが（qtdeclarative v6.12.1 の `src/quicktemplates/qquickdelaybutton.cpp` 132 行目の `setCheckable(true)` と、221〜225 行目の `nextCheckState`）、XylemUI の部品は押している間だけの状態にし、値を残したいアプリは ToggleButton を使う。タッチとペンの押下が §7「タッチとペンのドラッグ」の閾値（18 論理画素）を超えて動いたら、囲むスクロールの箱が取り、部品は 0 に戻る。ドラッグの元の中に置いた時は、§7 の規則どおり中の部品（このボタン）が勝つ。ポインタが働く前に外に出たら、押下を離した時と同じく 0 に戻す。Qt Quick も、ポインタが外に出ると押下を離し（qtdeclarative v6.12.1 の `src/quicktemplates/qquickabstractbutton.cpp` 169〜181 行目の `handleMove` は `setPressed(keepPressed || contains(point))`）、`DelayButton` は押下の変化で進みを 0 へ戻し始める（`qquickdelaybutton.cpp` 211〜214 行目）。Qt は戻りも動きで見せ（Basic の `src/quickcontrols/basic/DelayButton.qml` 20〜24 行目は、戻りを `delay × 0.3 × progress` の時間で動かす）、離す前にポインタが戻れば押下も戻って進みを続ける。XylemUI は外に出た時を離した時と同じに扱う（問い 22）
+  - 問い 23 で決定: テーマは進み具合を、ノードの描く関数（`.Draw`）で描き、レイアウトを変えない。描く形は、問い 23 の「背景の上に左から進み具合の幅だけ塗る帯」を、PR #1072 のレビューの後にオーナーが下の端の 2 px の棒に改めた（上の「Fluent の部品の見た目」の「長押しで働くボタンの進み具合」）
+- **測ること（設計の PR と実装の PR。`bench` の規則のとおり、NativeAOT の Release で交互に 3 回以上、各側の最良）:**
+  1. `OnActionsOf<T>` を公開する前後の NativeAOT の sample の大きさ（ILC の map。決定、Issue #912）
+  2. キーマップの行を足す前後の `input` と `keymap` の時間（決定、Issue #912）
+  3. RepeatButton と長押しで働くボタンを押している間のフレームの割り当て 0（窓の総数で読む。RepeatButton は決定、Issue #912）
+  4. 1 万個のノードの木の Tab の時間（`.TabStop` の前後。決定、Issue #860）
+  5. `UiNode`・`PseudoStyles`・`PaintStyle` の大きさ（Checked と内側の輪の後。ノードの大きさは決定、Issue #860）
+  6. 1,000 個の `Fluent.Button`・`ToggleButton`・`SplitButton` を作る時間と割り当てと、生きている Scope（`theme-follow` の場面を広げる）
+  7. ホバーのフレームの時間と割り当て 0（Checked のビットの前後。決定、Issue #860）
+  8. 密度の切り替えは、行 B1 では測らない。ボタンは `Compact` でも余白と大きさを変えず、アイコンだけのボタンの正方形の欄も 2 つの密度で同じ値なので（問い 5 と 2026-12-05 の決定）、切り替えでボタンの値は入れ替わらない。密度の切り替えの費用は、§13.2 の `theme-follow` の場面が測る
+  9. SegmentedButton の矢印のフレームの割り当て 0
+- **残っていること（実装の前に読んで確かめる）:**
+  - S1（読んだ）: WinUI の Compact の辞書はボタンの値を持たず、WinUI のボタンは Compact でも標準と同じ大きさである。値と行は上の「Compact の値」。これを受けて、ボタンを Compact で変えないと決めた（2026-12-05）
+  - S2（読んだ）: WinUI の `RepeatButton` は、ポインタが外に出ると繰り返しを止め、押したまま戻ると `Delay` から始め直す。WPF と Qt Quick も外では繰り返さず、続けるのは Avalonia だけだった。これを受けて、2026-12-06 にオーナーが WinUI の形に改めた（行と理由は上の「RepeatButton」の「ポインタが外に出た時」）
+  - S3（読んだ）: キーは `SplitButtonSecondaryButtonName`、英語は "More Options"。その部分は UIA の Raw のビューにだけ出る。行は上の「組み込みの文言」
+  - S4（行 B1 の 6 本目）: 本物の UIA のクライアント（`tests/XylemUI.Desktop.Tests/UiaTests.Buttons.cs`）で、行 B1 の部品の木を確かめた。SplitButton と ToggleSplitButton は、ExpandCollapse を持ち Invoke を持たない親の Button の下に、主の部分の Button が 1 つだけあり（名前は親と同じ）、開く部分は木に無い。主の部分は SplitButton で Invoke、ToggleSplitButton で Toggle を持つ。UIA から送った Invoke・Toggle・Expand・Collapse は部品に届き、値と開閉が変わる。ほかの部品の役・名前・パターンも、上の「a11y の役と状態」の表のとおりである。Narrator での読み上げと操作は、`samples/Buttons` でオーナーが実機で確かめる（`.cursor/rules/testing.mdc` の「スクリーンリーダーで確かめる」。行 B1 の文の残りの 1）
+  - S5: `IsAttached` と `RouteWatched` を 1 バイトにまとめた時に、`UiNode` が 592 のままか、ルートを監視する読みの時間が変わらないかを測る
+  - S6（読んだ）: `.repos/fluentui` で `1f59fc2` の `useButtonStyles.styles.ts` と `Button.types.ts` を数え直した。PR #997 が書いた行は、どれも引いた中身を含んでいた。範囲の端を 1 行ずつ直した所（subtle の 190 行目、`Button.types.ts` の 10・34・50・57・64 行目）と、文字の太さ（Small は regular、Medium と Large は semibold）を上に書いた
+  - S7（読んだ）: Microsoft Learn の `SystemParametersInfo` の頁（その元の MicrosoftDocs/sdk-api のコミット `656e965` の `sdk-api-src/content/winuser/nf-winuser-systemparametersinfow.md` 1098〜1106・1120〜1128 行目）は、次のとおり書く。`SPI_GETKEYBOARDDELAY`（0x0016）は 0（約 250 ms）から 3（約 1 秒）の値を、`pvParam` が指す整数に返し、実際の遅れはハードウェアで変わる。`SPI_GETKEYBOARDSPEED`（0x000A）は 0（毎秒約 2.5 回）から 31（毎秒約 30 回）の値を、`pvParam` が指す `DWORD` に返し、実際の速さはハードウェアで変わり、直線から 20% までずれる。どちらも `uiParam` は 0 である（WPF の `SystemParameters.cs` 603・659 行目も `SystemParametersInfo(SPI_GETKEYBOARD…, 0, ref int, 0)` で読む）。時間への写し方は WPF の式（上の「既定の遅れと間隔」の 159・174 行目）で、範囲の外の値の扱いも WPF にそろえる。どの `wParam` で届くかは問わない。`Win32PlatformSettings.ReadAgain` は `wParam` で絞らずに全部を読み直すからである（上の「OS の設定」）
+- **確かめ方:**
+  - `XylemUI.Primitives.Tests`: 部品ごとのキーの表の各行、アプリが値を書いた時にクリックを呼ばないこと、開いている時のアンカーの押下が閉じるだけなこと、RepeatButton の遅れと間隔と、繰り返す前に離した時の 1 回と、外に出た時に止まり押したまま戻ると遅れの後に始め直すこと、60 Hz で 33 ms の間隔の繰り返しがどれも 2 フレームずつ空くこと（`TestTime` とフレームの刻み）、長押しで働くボタンの進み具合と途中で離した時の 0 と Invoke、押している間に Tooltip が出ないこと（上の「Tooltip の仕組み」の 5 つ）、SegmentedButton の 3 つの設定と Tab で止まる項目、`.TabStop(false)` のノードが押下でフォーカスを取り Tab で飛ばされること、a11y の木（SplitButton の 2 つの節、ToggleButton の Checked と、選ばれていない時の toggled の false、SegmentedButton の役）
+  - `XylemUI.Core.Tests`: `.FocusableWhenDisabled()` のノードが押下と Tab でフォーカスを取り、自分のクリックとキーのハンドラを呼ばないこと、フォーカスがそのノードにある時のキーが Disabled でない祖先のハンドラへ届くこと（行 B12 の格子が使う。実装の 1 つ目で足す）
+  - `XylemUI.Testing.Tests`: `PlatformSettingsChanges` の値が互いに重ならないこと（ヘッドレスの設定で、キーの繰り返しと見た目を 1 つずつ変えると、`KeyboardRepeat` と `Appearance` の別の印で届くこと）。ヘッドレスの設定は `XylemUI.Testing` の internal なので、このテストのプロジェクトに置く（実装の 2 つ目）
+- **実装の PR の分け方（問い 30 で決定）:** 行 B1 の実装は、次の 5 つの PR に分ける。どの PR も、入れる部品のキーと a11y の役を同じ PR に持ち、半分だけの機能を出さない（`scope` の規則）
+  1. Core: 疑似状態 Checked と `UiNode` のビットのまとめ（S5 の測定を含む）、`.Checked(PaintStyle)`、`.TabStop(bool)`、`.FocusableWhenDisabled()`、`SemanticsStates.Checkable` と Windows の写し、`OnActionsOf<T>` の公開
+  2. 行 PL1 の値: `IPlatformSettings.KeyboardRepeat` と `PlatformSettingsChanges.KeyboardRepeat`（32）、Windows の読み、`HeadlessOptions` の値
+  3. Primitives の押すボタン: ToggleButton、Switch、RepeatButton、長押しで働くボタン（Tooltip の仕組みを含む）、HyperlinkButton
+  4. Primitives の開くボタンと選ぶボタン: DropDownButton、SplitButton、ToggleSplitButton、SegmentedButton と、そのキーマップの行
+  5. Theme.Fluent: 見た目の種類・大きさ・形、寸法（`Compact` でも変えない。`src/XylemUI.Theme.Fluent/FluentSizes.cs` の XML docs の「row B1 adds the heights here」を問い 5 の形に直す）、`ButtonStyle` の欄、focus-visible とハイコントラストの上書き、ButtonGroup と CompoundButton、golden
+  - `XylemUI.Desktop.Tests`（文字を使うので Windows）: アクセスキーの部品ごとの相手
+  - `XylemUI.Platform.Windows.Tests`: OS のキーの繰り返しの設定を読む写し（WPF の式と範囲の外の値）と、`Win32PlatformSettings` が変わった時だけ印 `KeyboardRepeat` で知らせること。読み手と同じプロジェクトの `Win32PlatformSettingsTests` の隣に置く（実装の 2 つ目）
+  - `XylemUI.Theme.Fluent.Tests`: 見た目の種類・大きさ・形の値、`Compact` でボタンの余白と大きさが変わらないこと、ハイコントラストの上書き、`ButtonStyle` の欄が勝つこと
+  - golden: 見た目の種類 5 つと大きさ 3 つと、ToggleButton の Checked、SplitButton、SegmentedButton を、明・暗・ハイコントラストで（WARP）
+  - 費用（`XylemUI.E2E`）: 上の「測ること」
+
+**選ぶ組（行 B2a。Grill は B1・B2 の 1 巡目（Issue #860）と、行 B2a の Grill の 1 巡目と 2 巡目（Issue #1043））:** §13.1「出す部品の範囲」の組 B2 のうち、Checkbox、RadioGroup、Slider、範囲のスライダー、評価（Rating）、見本から選ぶ（SwatchPicker）、つまみ（Dial）の 7 つである。Select は実装済みで、ほかの 6 つ（ツリーから選ぶ Select、Cascader、Transfer、フォントの選択、ColorPicker）は行 B2b にある。決まった項には、決めた巡と問いの番号を書く。1 巡目の 13 の問いと 2 巡目の 19 の問いは、2026-12-05 にオーナーがすべて推奨のとおりに決めた（Issue #1043 の本文と、2 巡目のコメント https://github.com/YUKIKEDA/XylemUI/issues/1043#issuecomment-7431523384 ）。「1 巡目の N」「2 巡目の N」はその問いを指す。この節を書いた設計の PR #1047 の問い 1〜12 と、その本文の「この PR で私が決めたこと」の 8 つも、2026-12-05 にオーナーがすべて推奨のとおりに決めた（https://github.com/YUKIKEDA/XylemUI/issues/1043#issuecomment-7432050934 ）。下では、その項に「決定（PR #1047 の問い N）」か「PR #1047 で決定」と書く。オーナーの決定として書くのは、Issue #1043 の本文と 2 つのコメントに書かれたことだけである。PR #1047 の問い 4・5 は 2 巡目の 8・9 の一部を改め、2 巡目の 15 は評価の 3 つの文言だけを決めた（UIA の種類の名前は問い 7 で決まった）。PR #1047 のレビューの後に足した問い 13〜16 も、2026-12-05 にオーナーが推奨のとおりに決めた（https://github.com/YUKIKEDA/XylemUI/pull/1047#issuecomment-7432234351 ）。
+
+比べた版と読み方は次のとおりである。Flutter 3.47.8、Avalonia 12.1.4、zed v1.25.3 は手元の `.repos/` の tag で、AccessKit は `.repos/accesskit` の tag `accesskit_windows-v0.35.1`（`adapters/windows/src/node.rs`）で、Fluent v9 は `.repos/fluentui` のコミット `1f59fc2`（`git show`、`packages/react-components/` の下）で読んだ。WinUI は microsoft-ui-xaml のコミット `63a885f3d6`、gpui-component は longbridge/gpui-component のコミット `e7b13434`（`crates/base/src` と `crates/component/src`）、Qt は qtdeclarative v6.10.1、WPF は dotnet/wpf のコミット `bddc4298` を、raw.githubusercontent.com から固定した版で取って、この節を書いた PR で行を読み直した。Microsoft Learn の頁は原文を引く。APG の頁（slider-multithumb、radio-rating の例）は 2 巡目の下調べが 2026-12-05 に読んだもので、設計の PR では読み直していない（下の「残っていること」の R1）。
+
+- **前に要る行:** 行 B1 の実装の 1 つ目（Core の `.TabStop(bool)`、疑似状態 Checked と `.Checked(PaintStyle)`、`SemanticsStates.Checkable`。§13.1「ボタンの組」）、行 LC4（部品の文言）、行 TH1（テーマの土台）。範囲の値の a11y（`SemanticsRange.Step`・`LargeStep`、`OnIncrement`・`OnDecrement`・`OnSetRangeValue`、Windows の SetValue による代替）は行 AX1 で入っている（Issue #1043 の本文の「事実の確認」。§4.4.1「操作」）
+- **Core に足すもの:** a11y の表の内部の欄の役の説明 1 つと、その Windows の写しである（決定（PR #1047 の問い 7）。下の「評価」）。置くのは実装の 3 つ目の PR で、層は Core の内部と `XylemUI.Platform.Windows` の `AccessKit.cs` である（下の「実装の PR の分け方」）
+  - 実装の 3 つ目の PR で置いた形: a11y の表（`UiTree` の中の `AccessibilityTables`）に節ごとの文字の表 `RoleDescriptions` を足し、`UiTree.SetAccessibilityRoleDescription` で書く。範囲の口（`SetAccessibilityRange`）と同じく、節を解放すると外れ、外す引数を持たない。a11y の木は、その文字を節の AX1 の副オブジェクト（`AccessibilityNodeMore.RoleDescription`）に写し、持たない節には副オブジェクトを作らない。Windows の写しは、副オブジェクトを持つ節でだけ `accesskit_node_set_role_description_with_length` を呼ぶ。評価は、窓の言語の `PrimitiveStrings` を読む効果で文字を書き、言語が変われば書き直す
+  - 実装の 2 つ目の PR（スライダー）で、Core の internal の口を 2 つ足した（決定（PR #1056 の問い 1・2、https://github.com/YUKIKEDA/XylemUI/pull/1056#issuecomment-7434347270 ）。公開の API は増やさない）。1 つ目は、a11y の木が節を書く時に範囲と値の文字と名前を読む口（`IAccessibilityRange`、`UiTree.SetAccessibilityRange`）である。値が変わるたびに部品が `AccessibilityInfo` を作り直すと、ドラッグの 1 回の移動ごとに record を 1 つ割り当て、「測ること」の 1 の割り当て 0 を満たせない。口を使えば、部品は値の変化で節に印を付けるだけで（支援技術が読んでいない窓では何もしない）、`ValueText` もその時にだけ呼ぶ。テキストの欄の値のシグナル（`SetAccessibilityValue`）と同じ形である。2 つ目は、部品が自分のノードのレイアウトと使えない状態の変化を知る口（`INodeWatcher`、`UiTree.SetNodeWatcher`）である。つまみの変換は根の大きさから決まるので、窓の大きさが変わったら、レイアウトの後、同じフレームの描く段の前に変換を書き直す。また、ドラッグの途中で使えなくなった時（PR #1047 の問い 11）、使えないノードにはポインタの知らせが届かない（§7「Disabled」）ので、`UiTree.SetDisabled` の後に知らせを受けてドラッグを終える
+  - 口の形（実装の 2 つ目の PR のレビューで直した）:
+    - レイアウトの後の知らせ（`UiTree.TellWatchersAfterLayout`）は、`WindowFrames` が、レイアウトの段の後、フレームの要求を消す前に呼ぶ。そこで書いた変換は、そのフレームの塗りの更新になり、次のフレームを要求しない。スクロールの範囲を書く所（要求を消した後）で呼ぶと、変換の印が空のフレームを 1 つ要求した。そこで印を付けたレイアウトは、ほかの何かが要求する次のフレームまで待つので、知らせでは塗りだけを書く
+    - 1 つのノードの見張りは 1 つまでで、別のものを置くと `InvalidOperationException` にする。ノードを放すと見張りも外れる
+    - 見張りの表と一覧は、a11y の表と同じく `UiTree` の中の 1 つの物（`NodeWatchers`）に置く（`perf` の規則。`docs/benchmarks/b2a-slider.md`）
+    - 範囲と見張りは、節を解放すると外れる。スライダーのスコープを閉じると、そのノードは子ごと解放される（別のスコープで作ったつまみも含む）。そのため、部品は自分で外さず、2 つの口は外す引数（`null`）を持たない（実装の 2 つ目の PR の再レビューの N2）
+    - 使えない状態の知らせは、表を呼ぶたびに別の一覧に写してから回す。知らせを受けたスライダーがドラッグを終え、アプリの `ChangeEnd` がほかのノードを使えなくすると、知らせが中で入れ子に回る。一覧を共有すると、外の回り（`foreach`）が変わった一覧で例外を投げる。一覧は使い回すので、定常状態では割り当てない
+  - a11y の位置（実装の 2 つ目の PR のレビューの B5 で足した）: a11y の木の節の矩形（`AccessibilityTree.BoundsOf`）は、ノードと、役の無い間のノードの変換を、フレームが描くのと同じく（境界の矩形の中心のまわり。`WindowFrames.WindowBox`）折り込む。回転や傾きは 4 つの角を囲む矩形にする。`UiTree.SetTransform` は、レイアウトがノードを動かした時と同じくノードに a11y の印を付ける。これが無いと、つまみの矩形は値によらず溝の始まりに残り、タッチの探索、拡大鏡の追従、UIA のヒットテストがつまみを見失う。役を持つ親の変換は、子の矩形に掛けない。子の矩形は親の矩形からの相対で、親の平行移動は親の矩形が運ぶ。回転や拡大をした役を持つ親の子は、変換の前の親の座標の矩形になる（XylemUI は AccessKit に節の変換を渡さない。実装の 2 つ目の PR の再レビューの N3）
+- **右から左:** 左右の入れ替えは行 P03b まで扱わない（Issue #860）
+
+```csharp
+// XylemUI.Primitives の Primitive に足す。形は 1 巡目の 1・3・5・9・10・11・12 と 2 巡目の 14 で決定。
+// RadioGroup と SwatchPicker の 2 つずつの多重定義（where T : class と where T : struct）は PR #1047 の問い 1 で決定
+public static Element Checkbox(Element content, Signal<bool> isChecked);
+public static Element Checkbox(Element content, Signal<bool?> isChecked, CheckboxOptions? options = null);   // null が mixed
+public static Element RadioGroup<T>(Signal<T?> selected, Func<Element> content, RadioGroupOptions? options = null) where T : class;
+public static Element RadioGroup<T>(Signal<T?> selected, Func<Element> content, RadioGroupOptions? options = null) where T : struct;
+public static Element Radio<T>(T value, Element content, bool enabled = true) where T : notnull;   // 最も近い祖先の RadioGroup<T> に入る
+public static Element Slider(Signal<double> value, SliderOptions? options = null);
+public static Element Slider(Signal<SliderRange> value, SliderOptions? options = null);   // 範囲のスライダー
+public static Element Rating(Signal<double?> value, Func<IReadOnlySignal<RatingItem>, Element> item, RatingOptions? options = null);   // null が未評価。item の引数の型は実装の 3 つ目の PR の問い 1 で決定
+public static Element SwatchPicker<T>(Signal<T?> selected, IReadOnlyList<T> items, Func<T, Element> swatch, SwatchPickerOptions<T>? options = null) where T : class;
+public static Element SwatchPicker<T>(Signal<T?> selected, IReadOnlyList<T> items, Func<T, Element> swatch, SwatchPickerOptions<T>? options = null) where T : struct;
+public static Element Dial(Signal<double> value, DialOptions? options = null);
+
+public sealed record CheckboxOptions
+{
+    public bool ThreeState { get; init; }   // 利用者が mixed に回せるか（1 巡目の 1）
+}
+
+public sealed record RadioGroupOptions
+{
+    public SemanticsOrientation Orientation { get; init; }   // a11y に書く並びの向き。None は書かない（1 巡目の 4）
+}
+
+public sealed record SliderOptions
+{
+    public double Minimum { get; init; }                     // 既定 0
+    public double Maximum { get; init; } = 100;              // 既定 100
+    public double Step { get; init; }                        // 値の合わせと矢印の量。0 は連続で、矢印は範囲の 1/100
+    public double LargeStep { get; init; }                   // PageUp・PageDown の量。0 は Step の 10 倍、連続なら範囲の 1/10
+    public SemanticsOrientation Orientation { get; init; } = SemanticsOrientation.Horizontal;   // None は ArgumentOutOfRangeException
+    public bool IsDirectionReversed { get; init; }
+    public Action? ChangeEnd { get; init; }                  // 変更の終わり。型は PR #1047 の問い 2
+    public Func<double, string>? ValueText { get; init; }    // a11y の値の文字
+    public string? StartName { get; init; }                  // 範囲のスライダーの始まりのつまみの名前。null は全体の名前（2 巡目の 11）
+    public string? EndName { get; init; }
+    public Func<Element>? Track { get; init; }               // 溝の見た目。PR #1047 の問い 3
+    public Func<SliderThumb, Element>? Thumb { get; init; }  // つまみの見た目。PR #1047 の問い 3
+    public Func<SliderThumb, Element>? ValueTip { get; init; }   // 値の吹き出しの中身。PR #1047 の問い 4。つまみを受けるのは PR #1056 のレビューの O4 で決定（https://github.com/YUKIKEDA/XylemUI/pull/1056#issuecomment-7434488481 ）
+}
+
+public enum SliderThumb : byte { Single, Start, End }    // PR #1047 の問い 3
+
+public readonly record struct SliderRange(double Start, double End);   // 1 巡目の 9
+
+public sealed record RatingOptions
+{
+    public int Max { get; init; } = 5;            // 星の数
+    public double Step { get; init; } = 1;        // 利用者が入れる刻み。1 か 0.5
+    public bool AllowClear { get; init; } = true; // 消せるか（下の「評価」）
+    public bool IsReadOnly { get; init; }
+    public double? Placeholder { get; init; }     // みんなの評価。値が null の間だけ描く（2 巡目の 13）
+}
+
+public readonly record struct RatingItem(int Index, double Fill, RatingItemStates States);   // Fill は 0〜1（2 巡目の 14）
+[Flags] public enum RatingItemStates : byte { None = 0, Preview = 1, Placeholder = 2 }        // Preview はホバーの見せ値
+
+public sealed record SwatchPickerOptions<T>
+{
+    public int Columns { get; init; }              // 0 は 1 行に並べる。正なら、その数の列の格子
+    public Func<T, bool>? Enabled { get; init; }   // null はすべて使える
+    public Func<T, string>? NameOf { get; init; }  // 見本の a11y の名前。null は中身の文字のたたみ（2 巡目の 16）
+}
+
+public enum DialInputMode : byte { Circular, Horizontal, Vertical }
+
+public sealed record DialOptions
+{
+    // Slider と同じ Minimum・Maximum・Step・LargeStep・ChangeEnd・ValueText（1 巡目の 12）
+    public double Minimum { get; init; }
+    public double Maximum { get; init; } = 100;
+    public double Step { get; init; }
+    public double LargeStep { get; init; }
+    public Action? ChangeEnd { get; init; }
+    public Func<double, string>? ValueText { get; init; }
+    public DialInputMode InputMode { get; init; } = DialInputMode.Circular;
+    public double StartAngle { get; init; } = -140;   // 度。真上が 0、時計回りが正
+    public double EndAngle { get; init; } = 140;
+    public bool Wrap { get; init; }                   // 端の継ぎ目を越えて回すか
+    public Func<Element>? Face { get; init; }         // つまみの見た目。PR #1047 の問い 3。値の吹き出しの欄は持たない（下の「値の吹き出し」）
+}
+```
+
+- **API の形（1 巡目の 1・3・5・9・10・11・12 で決定）:** 値は両方向のシグナルでつなぐ（Issue #860）。細かい設定は options の record で受ける（行 B1 と同じ）。数値は `double`（Issue #860）
+  - options の record の `ToString` は、行 B1 の record と同じく行 TH3（Issue #1004）の §0.1「record の文字」の形にする
+  - 引数の確かめ（Slider の分は 2 巡目の 7 で決定。行 B1 の形）: null の中身・シグナル・関数・一覧は `ArgumentNullException`。`SliderOptions` の `Minimum`・`Maximum`・`Step` の NaN と無限大と負の `Step` は、init アクセサーで `ArgumentOutOfRangeException`。`Minimum > Maximum` は、2 つの欄にまたがるので init では確かめられず、`Slider` を呼んだ時に `ArgumentException` にする。`Minimum == Maximum` は受け、動かせない部品にする
+  - ほかの部品の引数の確かめ（決定（PR #1047 の問い 13）。2 巡目の 7 は Slider だけを決めた）: 上と同じ形を次に広げる。`LargeStep`（Slider と Dial）の NaN と無限大と負。`DialOptions` の `Minimum`・`Maximum`・`Step`・`StartAngle`・`EndAngle` の NaN と無限大と負の `Step`、`Dial` を呼んだ時の `Minimum > Maximum`。`RatingOptions.Max` が 1 より小さいか、`Step` が 1 と 0.5 のほかなら init で `ArgumentOutOfRangeException`。`SwatchPickerOptions.Columns` の負も同じ。`items` が同じ値を 2 つ持てば `ArgumentException`（行 B1 の `segments` と同じ）
+  - `SliderOptions.Orientation` の `SemanticsOrientation.None` は、init で `ArgumentOutOfRangeException` にする。スライダーは向きが無いと押した位置から値を決められないからである（PR #1047 で決定）。`RadioGroupOptions.Orientation` の `None` は、a11y に向きを書かないだけで、矢印は 4 つとも効く
+  - 部品の関数と options の関数の欄（`ValueText`、`NameOf`、`item`、`swatch` など）は、ほかの部品と同じく UI スレッドで呼ぶ（§2.12）
+- **値の型の引数が値の型の時（決定（PR #1047 の問い 1））:** 1 巡目の 3 と 11 は `RadioGroup<T>(Signal<T?> …)` と `SwatchPicker<T>(Signal<T?> …)` と決めた。制約の無い `T` の `T?` は、`T` が値の型（列挙、`Color`）の時に `Nullable<T>` にならず `T` のままで、何も選ばれていない状態を書けない。そこで、同じ名前に `where T : class` と `where T : struct` の 2 つの多重定義を置く。2 つは引数の型（`Signal<T>` と `Signal<Nullable<T>>`）が違うので、C# の多重定義として並べられる（下の「確かめ方」の作業用のプロジェクトで、`Radio(Size.Small, …)` と `RadioGroup(Signal<Size?>)`、`SwatchPicker(Signal<Color?>, IReadOnlyList<Color>, …)` を書いてコンパイルした）。`Radio<T>` の `T` は値の型そのもの（`Size`）で、struct の組も `T` の鍵で組を引くので、型の引数が合う
+  - 採らない案（`docs/design-decisions.md`「選ぶ部品（行 B2a）」）: Select と同じ `Signal<T>` にして、アプリが `T` に `Size?` を選ぶ形。`Radio(Size.Small, …)` の型の引数は `Size` に推論され、`Size?` の組と合わないので、アプリが毎回 `Radio<Size?>(…)` と書くことになり、書き忘れると組の外のラジオの例外になる
+- **Primitives の見た目の口（決定（PR #1047 の問い 3））:** Primitives は見た目を持たない（§13.1）。部品が見せる画面の部分ごとに、アプリが見た目を渡す所は次のとおりである（`design-docs` の規則の「見た目のない部品」）
+  - Checkbox とラジオ: `content` の全体。枠と印も、アプリかテーマが `content` の中に置き、疑似状態 Checked（`.Checked(PaintStyle)`）か値のシグナルを読んで描く。mixed の印は値を読んで描く（2 巡目の 4）
+  - RadioGroup: `content` が返す全体（並べ方はアプリの Flex。1 巡目の 3）
+  - Slider と範囲のスライダー: `SliderOptions.Track` が溝の要素を、`Thumb` がつまみの要素を返す。部品は溝の要素を根の子に置いて大きさを決めさせ、つまみの要素を、値の位置へ変換（`Transform`）で動かす。値が変わってもレイアウトは走らない（下の「測ること」の 5 で測る）。値までの塗りは、溝の要素が値のシグナルを読んで描く関数（`.Draw`）で描く。部品は返った要素を包まず、つまみの要素にフォーカスと押下と a11y を付ける（行 B12 の問い 4 と同じ受け方）。null なら大きさ 0 の要素を置く
+  - 評価: `item` が星ごとの要素を返す（2 巡目の 14）。部品は `item` を星ごとに 1 度だけ呼び、その星の `RatingItem` のシグナルを渡す。星の要素は描く関数（`.Draw`）でシグナルを読み、`Fill` の割合で切って描く。値・ホバー・`Placeholder` の変化はシグナルの書き込みと塗りだけで、要素を作らない（決定（実装の 3 つ目の PR の問い 1、https://github.com/YUKIKEDA/XylemUI/issues/1043#issuecomment-7453033213 ）。2 巡目の 14 の `Func<RatingItem, Element>` は値の写しを受けるので、Fill が変わるたびに星の要素を作り直すことになり、「測ること」の 2 の割り当て 0 を満たせなかった。Fluent v9 の `RatingItem` も index だけを受け、評価の値とホバーの値を Context から読み直す（fluentui `1f59fc2` の `react-rating/library/src/components/RatingItem/useRatingItem.tsx` 21・43〜49 行目））
+  - 見本から選ぶ: `swatch` が見本ごとの要素を返す（1 巡目の 11）
+  - つまみ: `DialOptions.Face` が全体の要素を返す。部品はその要素に押下・キー・a11y を付け、描く関数が値のシグナルを読んで弧と印を描く
+  - 採らない案: Slider と Dial に `Element content` の引数を足す形。溝とつまみの 2 つの要素を分けて受けないと、部品がつまみだけを変換で動かせず、値の変化でレイアウトが走る
+- **Checkbox（1 巡目の 1・2、2 巡目の 2・3・4 で決定）:**
+  - 回り方: `ThreeState` の時は 未選択 → 選択 → mixed → 未選択（WinUI の `ToggleButton_Partial.cpp` 249〜297 行目、Avalonia の `src/Avalonia.Controls/Primitives/ToggleButton.cs` 87〜112 行目、Flutter の `packages/flutter/lib/src/widgets/toggleable.dart` 241〜247 行目）。`ThreeState` でない時に、アプリが書いた mixed（`null`）から押すと選択にする。zed（`crates/ui/src/traits/toggleable.rs` 26〜31 行目の `inverse`）、gpui-component（`crates/base/src/checkbox.rs` 35〜40 行目の `activated`）と同じで、Fluent v9 はブラウザが indeterminate を外した値を読む（`react-checkbox/library/src/components/Checkbox/useCheckbox.tsx` 153・163〜167 行目）。WinUI と Avalonia は未選択にするので、そこは違う（上の 2 つの行の `null` の枝）
+  - 押せる範囲: 箱の全体（枠と中身）。WinUI と Avalonia の CheckBox は中身を持つ部品で全体を押せる（2 巡目の 2）
+  - 1 つ目の多重定義の `Signal<bool>` は mixed を型で持たない。押すたびに値を反転する
+  - 「すべて選ぶ」の近道は持たない。親の値はアプリが子の値から `Computed` で作り、親の押下で子に書く。zed も、子の値から親の状態を作る関数（`toggleable.rs` 34 行目の `from_any_and_all`）だけを持つ（2 巡目の 2）
+  - mixed の見た目は疑似状態にビットを足さず、テーマが値を読んで印を替える。疑似状態 Checked は値が `true` の時だけ立てる（2 巡目の 4）
+- **RadioGroup（1 巡目の 3・4、2 巡目の 5・6 で決定）:**
+  - 組の見つけ方: `Radio<T>` は、最も近い祖先の `RadioGroup<T>` を Reactive Context（§2.13）で引く。そのため、組の中身は `Element` ではなく、組が鍵を置いてから呼ぶ `Func<Element>` で受ける。Issue #1043 の本文の 3 が決めた `Element content` を、実装の 1 つ目の PR #1052 の問い 1 で直した（2026-12-05 にオーナーが推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/pull/1052#issuecomment-7433781667 ）。`Element` の引数は組より先に作られ、中のラジオが組を引けない。`Context.Provide` と同じ形で、中身の `For` が後から作るラジオも組を引ける。採らない案は `docs/design-decisions.md`「選ぶ部品（行 B2a）」にあるFlutter の `RawRadio` が祖先の登録口に自分を登録する形である（`packages/flutter/lib/src/widgets/raw_radio.dart` 58 行目は「an enabled raw radio must have a registry」と assert する）。名前の文字列で窓全体の組を作る形（WinUI と Avalonia の `GroupName`）と、一覧から作る近道は持たない
+  - 選んだラジオを押しても外れない（WinUI の `RadioButton_Partial.cpp` 194〜202 行目の `OnToggle`、Avalonia の `src/Avalonia.Controls/RadioButton.cs` 44〜50 行目）
+  - 値に合うラジオが無い時（アプリが組に無い値を書いた時、選ばれていたラジオが消えた時）は、どのラジオも選ばれていない状態にし、シグナルは書き換えない（2 巡目の 5。Select の箱と同じ規則）
+  - 組の外の `Radio<T>`（祖先に同じ `T` の組が無い）は、組の鍵の `Use` が `InvalidOperationException` を投げる（§2.13「値が無い時」。2 巡目の 5）
+  - 名前: 部品は見出しを持たない。アプリは `.LabelledBy(label)` か `AccessibilityInfo.Name` で付け、テーマの見出しは行 B9 のフォームの枠が受け持つ（2 巡目の 6）
+  - 使えない組: 組のノードに `.Disabled(true)` を付ける。Disabled は祖先から受け継ぐ（§7「Disabled（K1b）」。2 巡目の 6）。1 つのラジオは `Radio` の `enabled` で使えなくする
+  - Tab で入る所: 選ばれたラジオ、無ければ最初の使えるラジオで、ほかのラジオは `.TabStop(false)`（行 B1）にする。Flutter（`packages/flutter/lib/src/widgets/radio_group.dart` 30〜36 行目の文書）と WinUI の `RadioButtons`（`controls/dev/RadioButtons/RadioButtons.cpp` 78〜108 行目）は、外から入る時に選ばれたものにフォーカスする（1 巡目の 4）
+  - 矢印と順: 下の「キー」の表。順は組のスコープの中の Tab の順（`TabIndex`、同じ値なら木の前順）で、使えないラジオは飛ばす（1 巡目の 4）。WinUI の `RadioButtons` は端で止まる（`RadioButtons.cpp` 216〜241 行目の `HandleEdgeCaseFocus`）が、端で回ることは Issue #860 で決まっている
+- **Slider（1 巡目の 5・6・7・8、2 巡目の 1・7・9・10 で決定）:**
+  - 範囲の既定は 0〜100 で、Avalonia（`src/Avalonia.Controls/Primitives/RangeBase.cs` 24 行目の `Maximum` の既定 100）、gpui-component、Fluent v9（`react-slider/library/src/components/Slider/useSliderState.tsx` 12 行目）と同じである。Flutter は 0〜1
+  - `Step` は値の合わせと矢印の量を兼ねる。WinUI は合わせ（`StepFrequency`）と矢印（`SmallChange`）を分け、Avalonia は矢印（`SmallChange`）と目盛りへの合わせを持つ。1 つにすると、矢印で刻みの途中の値に止まる状態が無い（1 巡目の 5）
+  - 向き（`IsDirectionReversed`）: 溝に沿って値が増える向きを逆にする。横は左へ、縦は下へ増える。つまみの位置、溝を押した位置から値への写し、矢印のキーがこれに従い、Page Up・Page Down・Home・End は従わない（実装の 2 つ目の PR のレビューで、実装に合わせて書いた）。WinUI の `IsDirectionReversed` も、つまみの位置と矢印を逆にする（`SliderKeyProcess.h` 22〜57 行目）
+  - 刻みへの合わせ: 最も近い刻みにする。2 つの刻みのちょうど中間は、最小から遠い方にする（`MidpointRounding.AwayFromZero`。実装の 2 つ目の PR のレビューの O3）。偶数への丸めでは、刻み 10 の中間の 5・15・25 が 0・20・20 になり、押す位置で向きが変わる
+  - 範囲の外の値（2 巡目の 7）: アプリが範囲の外の値を書いた時は、見た目と a11y を範囲に切った値で出し、シグナルは書き換えない。利用者と支援技術の変更は、範囲に切って `Step` に合わせた値を書く。WinUI は `Value` を範囲に切って置き、切る前の値を覚えて、範囲が広がると戻す（`dxaml/xcp/core/core/elements/RangeBase.cpp` 50〜61 行目の `CoerceAndSetValue`、87〜95 行目）。`Minimum` を `Maximum` より大きくすると `Maximum` を引き上げる（123〜131 行目）。Avalonia も `Value` を範囲に切る（`RangeBase.cs` 18〜31 行目の `coerce`）。どちらとも違う
+  - 溝の押下: その位置へ値を跳ばし（`Step` に合わせる）、押したままならドラッグを続ける（1 巡目の 7）
+  - つまみの押下（2 巡目の 1 で 1 巡目の 7 を確かめ直した）: 値を跳ばさず、押した点とつまみの中心のずれを保ってドラッグする。WinUI はつまみ（Thumb）が押下を処理済みにし（`dxaml/xcp/dxaml/lib/Thumb_Partial.cpp` 388 行目）、ドラッグの差分を値に足す（`Slider_Partial.cpp` 1147〜1211 行目の `OnThumbDragDelta`）。Fluent v9 の RangeSlider も、つまみを押しても値を変えない（`react-range-slider-preview/library/src/components/RangeSlider/useRangeSliderState.tsx` 196 行目のコメント）。Avalonia は押しても跳ばないが、動かすとつまみの中心をポインタへ合わせる（`Slider.cs` 210 行目の `IgnoreThumbDrag`、344〜356 行目の `TrackMoved`、416〜419 行目）。gpui-component も同じで、つまみの押下は伝播を止め（`crates/base/src/slider.rs` 1102 行目）、ドラッグはポインタの位置から値を決める（1107〜1119・421〜440 行目）。Flutter の既定の `tapAndSlide` は、つまみの上でも押した点へ跳ぶ（`packages/flutter/lib/src/material/slider.dart` 1599〜1602 行目）
+  - 押して離しただけで値が変わらなければ、変更の終わりは出さない（2 巡目の 1）。Flutter は値が同じでも `onChangeEnd` を呼ぶ（`slider.dart` 735〜741 行目）
+  - 押下でフォーカスを取り、ポインタを捕まえる（1 巡目の 7）。同じ押下を取りうる部品との関係は、§7 の規則のままである。スクロールする箱の中では、タッチとペンのドラッグが閾値（18 論理画素）を超えても中の部品（スライダー）が勝つ（§7「タッチとペンのドラッグ」）。ドラッグの元（行 DD1）と文字の選択の範囲（`SelectionArea`）の中でも、中の部品が勝つ（行 B1 の長押しで働くボタンと同じ扱い）
+  - ホイールは受けず、外側のスクロールする箱へ流す（1 巡目の 7）。WinUI・Avalonia・Flutter・gpui-component は受けない（1 巡目の下調べ）。Qt Quick の `wheelEnabled` の既定は false である（qtdeclarative v6.10.1 の `src/quicktemplates/qquickcontrol.cpp` 1515〜1520 行目の文書「The default value is false」と、`qquickcontrol_p_p.h` 198 行目）
+  - Disabled のスライダーは押下もキーも受けない（1 巡目の 7）
+  - ドラッグの途中で Disabled になった時と、ポインタの捕まえを失った時（窓の非活性化を含む）: 決定（PR #1047 の問い 11）。ドラッグを終え、捕まえを放し、値が押下の時から変わっていれば変更の終わりを出す。離した時と同じ扱いである。§7「Disabled（K1b）」の Space の Pressed を `UiTree` が下ろす規則と同じく、止めた後に押したままの状態を残さない
+  - 対数などの写像は持たない。アプリが位置（0〜1）のシグナルを Slider に渡し、`Computed` で値に写す（2 巡目の 10）。gpui-component だけが `ValueMapping` を持つ（`crates/base/src/slider.rs` 241〜262 行目）
+- **変更の終わり（1 巡目の 6、2 巡目の 1 で決定。型は PR #1047 の問い 2 で決定）:** 終わりの知らせだけを持ち、始まりの知らせは持たない。出すのは、ドラッグを離した時、キーの 1 回の変更、支援技術の SetValue・Increment・Decrement の後で、どれも値が変わった時だけである。「値が変わった」は、どの道でも、シグナルの値が始まりの時（押下、キー、支援技術の要求の前）と違うことである（実装の 2 つ目の PR のレビューの O2）。範囲の外のアプリの値 150 を、利用者が範囲の端の 100 へドラッグして戻した時も、シグナルが変わったので出す。見た目の値で比べると、この時に出ない。WinUI の Slider には公開のドラッグの終わりの知らせが無い（`dxaml/xcp/dxaml/idl/winrt/controls/microsoft.ui.xaml.controls.controls.idl` 2341〜2376 行目の `runtimeclass Slider` は event を持たない）
+  - 型は `Action`（引数なし）にする。アプリは自分のシグナルから値を読む。`SliderOptions` は Slider と範囲のスライダーで共有するので、`Action<double>` では範囲の値を渡せない。採らない案は、`Action<double>` と範囲のための `Action<SliderRange>` の 2 つの欄を持つ形である
+  - Slider・範囲のスライダー・つまみでは、キーで値を変えた時、1 回のキーごとに変更の終わりを出す（1 巡目の 6）。Down の繰り返しも 1 回ずつ数える
+- **値の吹き出し（2 巡目の 8 と、それを改めた PR #1047 の問い 4 で決定）:** テーマの `Fluent.Slider` が、`showValueTip`（既定 true）の時に、つまみの近くに `ValueText`（無ければ値の数）を出す。行 P02d2 の Tooltip（400 ms 待ってから出し、どの押下でも隠れる）は使わない（2 巡目の 8）
+  - 吹き出しの中身は Primitives の `SliderOptions.ValueTip`（`Func<SliderThumb, Element>?`、null なら出さない。範囲のスライダーの 2 つのつまみが、どちらの吹き出しかを中身に渡せるように、`Thumb` と同じくつまみを受ける。PR #1056 のレビューの O4 でオーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1056#issuecomment-7434488481 ）で受け、出し入れは Primitives が受け持つ。出す所は §7.3 の一時のポップアップ（`PopupOptions.IsTooltip`。フォーカスのスコープを積まず、兄弟を閉じない）である。テーマは `showValueTip` の時に自分の見た目の要素を渡す。これは 2 巡目の 8 の「テーマの `Fluent.Slider` だけが持つ」を改めたものである（問い 4）。理由は 2 つある。`IsTooltip` は Core の internal で、`InternalsVisibleTo` を持つのは Primitives だけ（`src/XylemUI.Core/XylemUI.Core.csproj` 92 行目）で、テーマは一時のポップアップを開けない。また、テーマがスライダーの部分木の中に描くと、スクロールする箱の切り取りで吹き出しが欠ける。WinUI もつまみの ToolTip をポップアップで出す（`Slider_Partial.cpp` 2054・2094〜2100 行目で `Placement` を決める）
+  - 時間（問い 4）: ポインタで押している間は出し、離した後 500 ms で隠す（Flutter の `_minimumInteractionTime`、`slider.dart` 1226 行目と 1621〜1627 行目）。キーで動かした時は出し、フォーカスが離れるまで出しておく。WinUI はキーボードでフォーカスを得た時に出してフォーカスを失った時に隠し（`Slider_Partial.cpp` 224〜266 行目の `OnGotFocus` と `OnLostFocus`）、Flutter もフォーカスの間は出す（`slider.dart` 1470〜1481 行目の `_updateForFocus`）。どの押下でも、ほかの部品の上なら隠す
+  - 位置（問い 4）: 横のスライダーはつまみの上、縦はつまみの左で、タッチでも同じ側にする。WinUI は横で `PlacementMode_Top`、縦で利き手の反対の側（右利きなら左）に置く（2094〜2100 行目の `IsLefthandedUser`）。XylemUI は利き手の設定を読まない
+  - つまみからの隔たり（決定（PR #1047 の問い 16））: 入れ方ごとに WinUI と同じ値にする。キーで出した時 12、マウスで 20、タッチで 44 論理画素である。ペンはマウスと同じ 20 にする（決定（PR #1056 の問い 4）。WinUI の `Slider_Partial.cpp` 512〜518 行目は、タッチでない押下をすべて Mouse の入れ方にする）。窓の上の端などで収まらない時は、ほかのポップアップと同じく反対の側へ返す（§7.3「配置」。決定（PR #1056 の問い 5））。WinUI の ToolTip は、つまみの吹き出しを側を変えずにつまみの要素へ付け（`dxaml/xcp/dxaml/lib/ToolTip_Partial.cpp` 1169〜1170 行目は、ポインタの位置へ付ける枝からつまみの吹き出しを外す）、隔たりだけを入れ方で選ぶ（同 1226〜1258 行目。値は `ToolTip_Partial.h` 10〜13 行目の `DEFAULT_KEYBOARD_OFFSET` 12、`DEFAULT_MOUSE_OFFSET` 20、`DEFAULT_TOUCH_OFFSET` 44）。Slider は入れ方を吹き出しに渡す（`Slider_Partial.cpp` 423・514・1838 行目）。指で押している間も、指に隠れない所に出すためである
+  - つまみ（Dial）は値の吹き出しを持たない。2 巡目の 8 は Slider だけを決めたので、`DialOptions.ValueTip` を足すのは決定を越える。テーマの `Fluent.Dial` も `showValueTip` を取らない。値を見せたいアプリは `Face` の中に値を描く
+  - 採らない案: テーマがスライダーの部分木の中に描く形（切り取りで欠ける）と、`IsTooltip` を公開にしてテーマが開く形（Core の公開の API が増え、時間の規則がテーマごとに分かれる）
+- **目盛り（2 巡目の 9 と、その「詰まる時は描かない」を改めた PR #1047 の問い 5 で決定）:** テーマの `Fluent.Slider` と `Fluent.Dial` に `tickFrequency`（既定 0 で描かない）を、スライダーに `TickPlacement` を置く。目盛りへの値の合わせ（WinUI の `SnapsTo=Ticks`）は持たない。目盛りはノードの描く関数（`.Draw`）で描く
+  - `TickPlacement` は WinUI と同じ値（`TopLeft`・`BottomRight`・`Outside`・`Inline`。WinUI の IDL 323〜330 行目の `enum TickPlacement`。描かない `None` は `tickFrequency` の 0 が受け持つので持たない）で、既定は `Inline` にする。`Inline` は Fluent v9 の刻みの印と同じ見た目で、溝を `colorNeutralBackground1` の 1 px の線で切る（`react-slider/library/src/components/Slider/useSliderStyles.styles.ts` 143〜160 行目、ハイコントラストでは `HighlightText`）。Fluent v9 は `step` があればいつもこの印を描く（`useSliderState.tsx` 36〜42 行目）が、XylemUI は 2 巡目の 9 のとおり `tickFrequency` が 0 なら描かない
+  - 目盛りの間が 20 論理画素より詰まる時は、間が 20 以上になる最も小さい整数 k をとり、k 個ごとに描く。WinUI の文書は一部を描かないとだけ書き、どれを残すかは書かない（Microsoft Learn の「Slider.TickFrequency」: "To prevent tick marks from being packed too densely, the Slider will only show tick marks that are a minimum of 20 pixels apart. If a combination of Slider size, value range, and tick frequency results in tick marks that are too close together, some tick marks are not shown."）。2 巡目の 9 は詰まる時に描かないと決めていて、問い 5 がこの形に改めた。採らない案は、詰まる時に 1 つも描かない形（スライダーを縮めると目盛りがすべて消える）
+- **スライダーの a11y（1 巡目の 8 で決定）:** 役 Slider と `Range`（最小・最大・値・`Step`・`LargeStep`）。値は範囲に切った値を書く（2 巡目の 7）。`Step`・`LargeStep` には矢印と PageUp・PageDown の実際の量（`Step` が 0 なら範囲の 1/100、`LargeStep` が 0 なら `Step` の 10 倍か範囲の 1/10）を書く。0 を書くと UIA の SmallChange が 0 になるからである（PR #1047 で決定）
+  - `OnSetRangeValue`: Core が NaN を捨てて範囲に切った値（§4.4.1「数値を書く」）を、部品が `Step` に合わせてシグナルに書き、変更の終わりを出す。WinUI は範囲の外の SetValue を `E_INVALIDARG` で拒む（`dxaml/xcp/dxaml/lib/RangeBaseAutomationPeer_Partial.cpp` 83 行目の `SetValueImpl` の 102〜105 行目）が、XylemUI は行 AX1 で切ると決めてある
+  - `OnIncrement`・`OnDecrement` も付ける。Windows の adapter には届かないが（Windows は `OnSetRangeValue` がある節に代替を使わない）、macOS と Linux の adapter の行（P06・P04）で届く
+  - `ValueText` があれば、その文字を `AccessibilityInfo.Value` に書く。AccessKit は値の文字を持つ節に Value のパターンも付ける
+  - `Orientation` を書く
+  - AccessKit は数値の値を持つ節に RangeValue を付け（`node.rs` 599〜601 行目）、6 つの値を写し（1356〜1362 行目）、SetValue を `Action::SetValue` で送る（1364〜1368 行目）
+- **範囲のスライダー（1 巡目の 9、2 巡目の 11 で決定）:**
+  - つまみはすれ違わない。始まりは終わりを、終わりは始まりを越えない。2 つは同じ値まで寄れ、最小の隔たりは持たない（2 巡目の 11）。gpui-component（`crates/base/src/slider.rs` 111〜123 行目）、Fluent v9（`useRangeSliderState.tsx` 143〜144 行目）、Qt（qtdeclarative v6.10.1 の `src/quicktemplates/qquickrangeslider.cpp` 104〜105 行目）は同じ値を許す。Flutter は連続のスライダーだけテーマの画素の隔たりを取る（`packages/flutter/lib/src/material/range_slider.dart` 1019〜1020 行目）
+  - 溝の押下は近い方のつまみを動かす（2 つの値の中点で分ける）。2 つが重なった所を押した時は、最初に動いた向きでつまみを決める（Flutter の `range_slider.dart` 622〜643 行目）。押しただけで動かなければ、どちらのつまみも動かさない（Fluent v9 の `useRangeSliderState.tsx` 196〜198 行目は、重なったつまみの押下で最初の動きを待つ）
+  - つまみごとに Tab で止まり、a11y の Slider の節を 1 つずつ持つ。各つまみの `Range` の最小と最大は、もう一方のつまみの値で狭める（1 巡目の 9）
+  - つまみの名前: `StartName`・`EndName`。null なら全体の名前（アプリが `Slider` の返す要素に付けた `AccessibilityInfo.Name`。根の LabelledBy は追わない。決定（PR #1056 の問い 3））を両方に使う（Fluent v9 の `react-range-slider-preview/library/src/components/RangeSlider/useRangeSlider.ts` 76〜79・103〜106 行目）。組み込みの「最小」「最大」の文言は持たない（2 巡目の 11）
+  - 片方のつまみだけを使えなくする口は持たない（2 巡目の 11。Fluent v9 だけが `startDisabled`・`endDisabled` を持つ）
+- **評価（1 巡目の 10、2 巡目の 12・13・14・15 で決定）:**
+  - 値は `double?` で、`null` が未評価である。描く時は半端な値も星の一部を塗って見せる（`RatingItem.Fill`）。WinUI の `Value` は既定 −1 が未評価で、`MaxRating` の既定は 5、`IsClearEnabled` の既定は true、`InitialSetValue` の既定は 1 である（`controls/dev/RatingControl/RatingControl.idl` 61〜73 行目）
+  - 刻みは `Step`（1 か 0.5）。0.5 の時は星の左半分と右半分で別の値を入れる（Fluent v9 の `step?: 0.5 | 1`、`react-rating/library/src/components/Rating/Rating.types.ts` 53 行目）
+  - 押下: 押した後、離した時にポインタのある星の値にする（星の左の外で離すと一番小さい値、`AllowClear` なら `null`）。`AllowClear` の時に今の値の星で離すと `null` にする（WinUI も押した時でなく離した時に値を決める。`RatingControl.cpp` 904〜925 行目）。消した後もポインタが星の上にある間は、ホバーの `Preview` がその星の値を見せる（もう一度押せば入る値で、ホバーの規則のまま。実装の 3 つ目の PR のレビューの O2）。今の値の星で `null` にするのは、WinUI の `SetRatingTo`（`RatingControl.cpp` 583〜615 行目）と同じである。gpui-component は今の値以下の星を押すと 1 つ下げる（`crates/component/src/rating.rs` 184〜188 行目）
+  - ホバー: 押す前に、ホバーした値を `RatingItemStates.Preview` で見せる
+  - キー: 下の表。`AllowClear` の時は Home と、一番小さい値（`Step`）からの左・下で `null` にする。End・右・上は最大で止まる。`null` からの右・上は一番小さい値にし、左・下は何もしない（2 巡目の 12）。WinUI も Home で `SetRatingTo(0)` を呼び、`IsClearEnabled` なら未評価にする（`RatingControl.cpp` 1013〜1028 行目と 583〜615 行目）。最大での右は値を変えない（同じ関数のコメント「If you increase the Rating via the keyboard/gamepad when it's maxed, the value should stay stable」）
+  - みんなの評価: `Placeholder` を、値が `null` の間だけ `RatingItemStates.Placeholder` で描き、a11y の値の文字を「みんなの評価」の形にする（2 巡目の 13。WinUI の `PlaceholderValue`、`RatingControl.idl` 69〜70 行目）
+  - 星の中身: `item` がアプリかテーマの要素を返す。テーマの `Fluent.Rating` は Fluent のアイコンの字形（塗りと線）を重ね、`Fill` の割合で切って描く（2 巡目の 14）。Disabled と押した見た目は、星の要素の疑似状態（`.Disabled`・`.Pressed(PaintStyle)`）から付ける。`RatingItemStates` に Disabled と押下のビットは足さない（決定（PR #1047 の問い 6））。`item` は `RatingItem` のシグナルを受ける（上の「Primitives の見た目の口」、実装の 3 つ目の PR の問い 1）
+  - `IsReadOnly`（決定（PR #1047 の問い 12））:押下・ホバー・キーを受けず、Tab では止まらない。a11y は役 Slider と `Range` と値の文字を持ち、`OnSetRangeValue` などのハンドラを付けないので、Core が読み取り専用を書く（§4.4.1「読み取り専用」）
+  - a11y: 役 Slider と `Range`（最小 0、最大 `Max`、値、刻み `Step`）と値の文字。値が `null` の時は `Range` の値に 0 を書く（WinUI の `RatingControlAutomationPeer.cpp` 86〜92 行目も −1 の時に 0 を返す）。`OnSetRangeValue` は、受けた値を最も近い `Step` の倍数に合わせ、0 になれば `AllowClear` なら `null`、そうでなければ `Step` にする（2 巡目の 12。最も近い倍数に合わせることは PR #1047 で決定）
+  - 値の文字（行 LC4。2 巡目の 15 で決定）: 「評価、{0} / {1}」（英語 "Rating, {0} of {1}"）、「コミュニティの評価、{0} / {1}」（"Community Rating, {0} of {1}"）、「評価が設定されていません」（"Rating Unset"）。WinUI の `BasicRatingString`・`CommunityRatingString`・`RatingUnset` である（`controls/dev/RatingControl/Strings/en-us/Resources.resw` 120〜141 行目、`Strings/ja-JP/Resources.resw` 121・125・129 行目。選び方は `RatingControlAutomationPeer.cpp` 28〜52 行目）。Flutter の ARB に同じ意味の文は無いので、英語と日本語だけを持つ（Issue #910 の規則）
+  - UIA の種類の名前（決定（PR #1047 の問い 7））: 2 巡目の 15 は評価の 3 つの文言だけを決め、種類の名前は決めていない。AccessKit は節の `role_description` を UIA の LocalizedControlType にし（`node.rs` 267〜271 行目の `localized_control_type`）、同梱の accesskit-c 0.23.2 は `accesskit_node_set_role_description` と `…_with_length` を持つ（`include/accesskit.h` 1732・1738 行目）。WinUI の評価は種類の名前を替える（`RatingControlAutomationPeer.cpp` 17〜19 行目の `GetLocalizedControlTypeCore`。"Rating Slider" は `RatingLocalizedControlType`、`Resources.resw` 140〜141 行目、日本語は「評価スライダー」）。Primitives だけが書ける internal の欄（`AccessibilityInfo` の外の、a11y の表の内部の値）で役の説明を書き、評価は行 LC4 の「評価スライダー」（"Rating Slider"）を入れる。公開の欄にはしない
+  - その置き場: Core の a11y の表に internal の欄を 1 つ足し、Primitives が書く（`InternalsVisibleTo`、`XylemUI.Core.csproj` 92 行目）。`XylemUI.Platform.Windows` の `AccessKit.cs` は、ほかの文字の欄（`accesskit_node_set_description_with_length` など）と同じく `accesskit_node_set_role_description_with_length` で写す（`InternalsVisibleTo`、同 86 行目）。実装の 3 つ目の PR に置く。採らない案: 公開の `AccessibilityInfo.RoleDescription` を足す形（行の部品 1 つのために Core の公開の型が増える。要る行が出たら、その行で公開にする）と、種類の名前を替えない形（Narrator が WinUI の評価と違い「スライダー」と読む）
+- **見本から選ぶ（1 巡目の 11、2 巡目の 16 で決定）:**
+  - 値の型は色に限らない `T` である（Fluent v9 の画像の見本も入る）。本体に見本の選択を持つのは、Fluent v9 の `SwatchPicker` と gpui-component の色の選択の中の見本だけである
+  - a11y は、1 行でも格子でも、役 RadioGroup と RadioButton にする。Fluent v9 の格子は役 grid（`react-swatch-picker/library/src/components/SwatchPicker/useSwatchPicker.ts` 35 行目）だが、同梱の AccessKit では Grid の選ばれた項目が空になる（§4.4.1「行 AX2 まで待つもの」）。gpui-component も見本を RadioButton にし、toggled と selected を書く（`crates/base/src/color_picker.rs` 741〜752 行目）
+  - キーとフォーカスは RadioGroup と同じ（Tab で 1 回、矢印で選択も動き端で回る、Ctrl + 矢印はフォーカスだけ）。格子では左右で前後へ、上下で列の数だけ移る（1 巡目の 11）。見本から選ぶは、ラジオの文脈 `RadioGroup` の行を変えず、自分の文脈と上下の動作を実装の 3 つ目の PR で足す（PR #1052 の問い 2。2026-12-05 にオーナーが推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/pull/1052#issuecomment-7433781667 ）。Fluent v9 は矢印でフォーカスだけを動かし（`useSwatchPicker.ts` 84 行目の `focusMode` の既定 `'arrow'` と 88〜92 行目の `useArrowNavigationGroup`）、そこは違う
+  - 格子の最後の行の矢印（決定（PR #1047 の問い 10））: 見本の数が列の数で割り切れない時、下の行に見本の無い列から下へ動くと、最後の見本へ移る。最後の行から下へ動くと、同じ列の最初の行へ回る。最初の行から上へ動くと、同じ列で見本のある最後の行へ回る。Fluent v9 の矢印は tabster の `grid-linear` で動き、tabster v8.8.1 の `src/Mover.ts` 1119〜1185 行目は、上下で横に最も重なる見本か、無ければ最も近い見本を選び、上下では回らない（fluentui `1f59fc2` は `tabster` を `^8.8.1` で受け、`yarn.lock` 30904〜30906 行目で 8.8.1 に解く）。上下で回るのは、端で回る決定（Issue #860）を格子の縦にも当てたものである
+  - 名前: `NameOf` が null なら、見本の要素の文字をたたんで名前にする（RadioButton の役のたたみ、§4.4.1）。テーマの `Fluent.ColorSwatchPicker`（`Color` の見本）は、`NameOf` の既定を 16 進の色（`#RRGGBB`、不透明でなければ `#RRGGBBAA`。書き方は PR #1047 で決定）にする。gpui-component も見本の名前の既定を 16 進の色とする（`color_picker.rs` 664 行目の文書）
+  - 空の見本は持たない。「色なし」を選ばせたいアプリは `items` にその値を入れる（2 巡目の 16）
+- **つまみ（1 巡目の 12、2 巡目の 17 で決定）:** 比べた中でつまみを持つのは Qt だけである
+  - 入れ方の既定は `Circular` で、押した点の角度で値を決める（押した時に跳ぶ。Qt Quick の `inputMode` の既定、qtdeclarative v6.10.1 の `src/quicktemplates/qquickdial.cpp` 125 行目）。`Horizontal` と `Vertical` は押した点からのずれで値を変え、押しただけでは跳ばず、幅か高さの 2 倍で範囲の全部を動く（同 198〜221 行目の `linearPositionAt`。2 巡目の 17）
+  - `StartAngle` −140 と `EndAngle` 140（同 84〜85 行目）、`Wrap` false（同 127 行目）は Qt Quick の既定である。値はいつも `Step` に合わせる（Qt Quick の `snapMode` の既定 NoSnap（124 行目）とは違う。2 巡目の 17）
+  - キー、Disabled、変更の終わり、a11y（役 Slider と `Range`）は Slider と同じである。AccessKit に Dial の役は無い。ホイールは受けない（Qt Quick も `wheelEnabled` の時だけ受け（`qquickdial.cpp` 966〜977 行目）、その既定は false）
+  - `Wrap` の時に一周したことの知らせは持たない（2 巡目の 17）。キーは `Wrap` でも端で止まる（PR #1047 で決定）
+  - 継ぎ目の判定: `Wrap` が無い時、弧が 180 度以上で、位置の変化が半分を超える押下と移動は値を変えない（Qt Quick の `isLargeChange`、`qquickdial.cpp` 247〜252 行目）。Qt は弧を符号つきの差（`endAngle - startAngle`）で比べ、`EndAngle` が `StartAngle` より小さい（左回りの）つまみでは判定が働かない。XylemUI は差の絶対値で比べ、左回りでも同じ判定にする（実装の 3 つ目の PR のレビューの O1）
+- **書字の向き（実装の 3 つ目の PR のレビューの O4）:** 評価・見本から選ぶ・つまみは、今は左から右の向きだけを扱う。評価の右・左のキーと星の左半分の値、見本の左右の矢印は、右から左の言語でも向きを変えない。部品のキーと位置を書字の向きで反転させるのは、行 P03b（RTL のレイアウトの向き）で行う
+  - 見た目（決定（PR #1047 の問い 9））: 下の「テーマ」
+- **キー（決定。置き場所は KM2 の規則で、PR #1047 で決定）:** 一点のキーはキーマップの行と動作に、押して離すキーは部品のハンドラにする（KM2 の規則、行 B1 と同じ）。新しいキーは修飾キーの無いものだけを受ける（行 B1 の問い 13）。例外は RadioGroup と見本の Ctrl + 矢印（Issue #860）と、Checkbox の + の Shift（下）である
+
+  | 部品 | キー | すること | 置き場所 |
+  | --- | --- | --- | --- |
+  | Checkbox | Space | 1 巡目の 2。Down で Pressed を立て、Up で値を回す（ボタンの Space と同じ） | 部品のハンドラ |
+  | Checkbox | Enter | 1 巡目の 2。受けず、先へ流す（行 B7 の既定のボタンへ届く）。WinUI の CheckBox も受けない（`CheckBox_Partial.cpp` 27 行目の `SetAcceptsReturn(false)`） | — |
+  | Checkbox | 文字の + と =、文字の - | 2 巡目の 3。`ThreeState` でない時だけ、+ と = で選び、- で外す。打った文字（`KeyEvent.KeyChar`）で比べ、修飾キーは Shift だけを許す | 部品のハンドラ |
+  | ラジオ（組の中） | 上下左右の矢印 | 1 巡目の 4。右と下で次、左と上で前の使えるラジオへ動き、選ぶ。端で回る | キーマップの行 |
+  | ラジオ（組の中） | Ctrl + 矢印 | Issue #860。フォーカスだけを動かす | キーマップの行 |
+  | ラジオ（組の中） | Space | 1 巡目の 4。Up でフォーカスのあるラジオを選ぶ。Enter は受けない（WinUI の `RadioButton_Partial.cpp` 30 行目） | 部品のハンドラ |
+  | Slider・範囲のつまみ・つまみ（Dial） | 右と上、左と下 | 1 巡目の 5。右と上で `Step` だけ増やし、左と下で減らす。向きによらず 4 つとも効き、`IsDirectionReversed` で逆になる（WinUI の `SliderKeyProcess.h` 22〜57 行目。PR #1047 で決定）。`IsDirectionReversed` は、つまみの位置と押した位置から値への写しも逆にする（上の「Slider」の「向き」） | キーマップの行 |
+  | Slider・範囲のつまみ・つまみ | PageUp・PageDown | 1 巡目の 5。`LargeStep` だけ増やし、減らす（Avalonia の `Slider.cs` 263〜268 行目。WinUI は持たない） | キーマップの行 |
+  | Slider・範囲のつまみ・つまみ | Home・End | 1 巡目の 5。最小と最大（範囲のつまみは、もう一方のつまみで狭めた範囲の端） | キーマップの行 |
+  | 評価 | 右と上、左と下、Home・End | 2 巡目の 12。上の「評価」。文脈 `Rating` の行で、スライダーの動作（`slider::Increase`・`Decrease`・`ToMinimum`・`ToMaximum`）を使う。PageUp・PageDown の行は持たない（実装の 3 つ目の PR で決めた） | キーマップの行 |
+  | 見本から選ぶ | 矢印、Ctrl + 矢印、Space | ラジオと同じ。格子の上下は列の数だけ動く。文脈 `SwatchPicker` の行で、左右はラジオの動作（`radio::SelectPrevious` など）、上下は見本の動作（`swatch::SelectUp`・`SelectDown`・`FocusUp`・`FocusDown`）。1 行の時の上下は左右と同じ（実装の 3 つ目の PR で決めた） | ラジオと同じ |
+
+  - Checkbox の + と - は、行 B1 の「修飾キーの無いものだけ」の例外である（2 巡目の 3）。+ が Shift の要る配列でも効くように Shift を許す。Win32 の標準のチェックボックスと同じく文字で受ける（Microsoft Learn の「Button Messages」の `WM_CHAR` の行: "Checks a check box or automatic check box when the user presses the plus (+) or equal (=) keys. Clears a check box or automatic check box when the user presses the minus (–) key."）。WinUI はテンキーの `VirtualKey_Add`・`VirtualKey_Subtract` で受け、3 状態でない時だけ働く（`CheckBox_Partial.cpp` 48〜66 行目）。キーマップの行はキーで引くので（§7「ショートカットと動作」）、配列で変わる打った文字を比べるこのキーは部品のハンドラにした（PR #1047 で決定）
+- **アクセスキー（2 巡目の 2・6 で決定）:** Checkbox は中身の `AccessText` で値を回す（押した時と同じ）。ラジオは中身の `AccessText` で、そのラジオを選んでフォーカスする。登録の形は行 B1 の「アクセスキー」と同じである。Slider・評価・見本・つまみは中身の文字を持たないので、アクセスキーは `Label`（行 P02d3）がフォーカスを移す形で付ける
+- **a11y の役と状態:**
+
+  | 部品 | 役 | 状態とパターン |
+  | --- | --- | --- |
+  | Checkbox | CheckBox | 未選択は toggled の false、選択は Checked、mixed は Mixed（2 巡目の 4。AccessKit は Mixed を UIA の Indeterminate にする、`node.rs` 580〜586 行目） |
+  | RadioGroup | RadioGroup | Selection。`Orientation` を書く（1 巡目の 4） |
+  | ラジオ | RadioButton | 選ばれていないラジオにも toggled の false を書き、UIA には SelectionItem で出る（`node.rs` 648〜656 行目） |
+  | Slider・範囲のつまみ・つまみ | Slider | `Range`、値の文字、`Orientation`（範囲のスライダーは 2 つの節。つまみは向きを書かない） |
+  | 評価 | Slider | `Range`、値の文字。種類の名前は「評価スライダー」（PR #1047 の問い 7） |
+  | 見本から選ぶ | RadioGroup と RadioButton | ラジオと同じ |
+
+- **テーマ（2 巡目の 16・18 で決定。API と寸法の表は PR #1047 の問い 8 で決定）:** 寸法と色は Fluent v9（`1f59fc2`）の styles を写し、ハイコントラストは各 styles の forced-colors の上書きを写す（行 B1 の問い 20 と同じ）。密度 `Compact` は、WinUI の Compact の辞書（`controls/dev/dll/DensityStyles/Compact.xaml` 8〜23 行目）が CheckBox・RadioButton・Slider・RatingControl の値を 1 つも持たないので、どの部品も変えない（行 B1 の決定と同じ規則）。つまみは Fluent v9 に無いので、スライダーのトークンから作る（2 巡目の 18）
+
+```csharp
+// XylemUI.Theme.Fluent の Fluent に足す。PR #1047 の問い 8 で決定。ほかの部品も、Primitives の引数に下の欄を足した形
+public enum CheckboxSize { Medium, Large }                  // Fluent v9 の Checkbox の size。既定 Medium
+public enum CheckboxShape { Square, Circular }              // 既定 Square
+public enum SliderSize { Small, Medium }                    // 既定 Medium。範囲のスライダーとつまみも使う
+public enum TickPlacement { Inline, TopLeft, BottomRight, Outside }   // 問い 5。既定 Inline
+public enum RatingSize { Small, Medium, Large, ExtraLarge } // 既定 ExtraLarge
+public enum RatingColor { Neutral, Brand, Marigold }        // 既定 Neutral
+public enum SwatchSize { ExtraSmall, Small, Medium, Large } // 2 巡目の 16。既定 Medium
+public enum SwatchShape { Rounded, Square, Circular }       // 既定 Square
+public enum SwatchSpacing { Small, Medium }                 // 既定 Medium
+
+public static class Fluent
+{
+    public static Element Checkbox(Element content, Signal<bool> isChecked, CheckboxSize size = CheckboxSize.Medium,
+        CheckboxShape shape = CheckboxShape.Square, CheckStyle? style = null);
+    public static Element Checkbox(Element content, Signal<bool?> isChecked, CheckboxOptions? options = null,
+        CheckboxSize size = CheckboxSize.Medium, CheckboxShape shape = CheckboxShape.Square, CheckStyle? style = null);
+    public static Element Radio<T>(T value, Element content, bool enabled = true, CheckStyle? style = null) where T : notnull;
+    public static Element Slider(Signal<double> value, SliderOptions? options = null, SliderSize size = SliderSize.Medium,
+        double tickFrequency = 0, TickPlacement tickPlacement = TickPlacement.Inline, bool showValueTip = true, SliderStyle? style = null);
+    public static Element Rating(Signal<double?> value, RatingOptions? options = null, RatingSize size = RatingSize.ExtraLarge,
+        RatingColor color = RatingColor.Neutral);
+    public static Element ColorSwatchPicker(Signal<Color?> selected, IReadOnlyList<Color> colors, SwatchPickerOptions<Color>? options = null,
+        SwatchSize size = SwatchSize.Medium, SwatchShape shape = SwatchShape.Square, SwatchSpacing spacing = SwatchSpacing.Medium);
+    public static Element Dial(Signal<double> value, DialOptions? options = null, SliderSize size = SliderSize.Medium,
+        double tickFrequency = 0, SliderStyle? style = null);   // 値の吹き出しは持たない（上の「値の吹き出し」）
+    // RadioGroup は Primitives と同じ（見た目を持たない入れ物）。範囲の Slider と SwatchPicker<T> も同じ形
+}
+
+public sealed record CheckStyle                 // Checkbox とラジオ
+{
+    public Paint? Background { get; init; }     // 枠の中
+    public Paint? Border { get; init; }
+    public Color? Mark { get; init; }           // 印（チェック、ダッシュ、点）
+    public PaintStyle? Hovered { get; init; }
+    public PaintStyle? Pressed { get; init; }
+    public PaintStyle? Checked { get; init; }
+    public PaintStyle? Disabled { get; init; }
+    public override string ToString();          // JIT では値、NativeAOT の発行では型の名前。§0.1「record の文字」
+}
+
+public sealed record SliderStyle                // スライダー、範囲のスライダー、つまみ
+{
+    public Paint? Rail { get; init; }
+    public Paint? Progress { get; init; }
+    public Paint? Thumb { get; init; }
+    public PaintStyle? Hovered { get; init; }
+    public PaintStyle? Pressed { get; init; }
+    public PaintStyle? Disabled { get; init; }
+    public override string ToString();          // §0.1「record の文字」
+}
+```
+
+  - アプリが options の見た目の欄を書いた時（決定（PR #1047 の問い 14））: `Fluent.Slider` と `Fluent.Dial` は、受けた `SliderOptions` と `DialOptions` のうち null の `Track`・`Thumb`・`ValueTip`・`Face` だけに自分の要素を入れ（`with` で写す）、アプリが書いた欄はそのまま Primitives に渡す。`showValueTip` が false なら、アプリの `ValueTip` も渡さない
+  - 寸法（PR #1047 の問い 8 で決定。`.repos/fluentui` の `1f59fc2` で数えた）:
+
+    | 部品 | 値 | 出どころ |
+    | --- | --- | --- |
+    | Checkbox | 印の箱 16 px（Medium）・20 px（Large）、字形 12・16 px、枠 `strokeWidthThin`、角 `borderRadiusSmall`（Circular は `borderRadiusCircular`）、箱の外の余白 `spacingVerticalS`・`spacingHorizontalS` | `react-checkbox/.../useCheckboxStyles.styles.ts` 24〜25・123〜146・148〜156 行目 |
+    | ラジオ | 輪 16 px、枠 `strokeWidthThin`、選んだ点は輪の 0.625 倍（10 px）、余白は Checkbox と同じ | `react-radio/.../useRadioStyles.styles.ts` 17・158〜171・172〜185 行目 |
+    | Slider | つまみ 16・20 px（Small・Medium）、内側の輪はつまみの 0.2 倍の `colorNeutralBackground1`、つまみの縁は 0.05 倍の `colorNeutralStroke1`、溝の太さ 2・4 px、角 `borderRadiusXLarge`、最小の高さ 24・32 px、最小の幅 120 px | `react-slider/.../useSliderStyles.styles.ts` 44〜59・120〜122・188〜221 行目。範囲のスライダーも同じ値（`useRangeSliderStyles.styles.ts` 44〜56 行目） |
+    | 評価 | 星 12・16・20・28 px（Small〜ExtraLarge）。星の間の余白は持たない（行を `display: flex` で並べるだけ） | `react-rating/.../useRatingItemStyles.styles.ts` 25〜46 行目、`useRatingStyles.styles.ts` |
+    | 見本 | 20・24・28・32 px（ExtraSmall〜Large）、角は Rounded が `borderRadiusMedium`、Circular が `borderRadiusCircular`、Square が `borderRadiusNone`、間は Small 2 px・Medium 4 px | `react-swatch-picker/.../useColorSwatchStyles.styles.ts` 105〜145 行目、`useSwatchPickerStyles.styles.ts` 25〜26 行目 |
+
+  - 色: Checkbox は選んだ時に `colorCompoundBrandBackground`（ホバー・押下は `…Hover`・`…Pressed`）の箱に `colorNeutralForegroundInverted` の印、選ばない時は枠 `colorNeutralStrokeAccessible`（`useCheckboxStyles.styles.ts` 37〜89 行目）。ラジオは選んだ時に枠と点が `colorCompoundBrandStroke`・`colorCompoundBrandForeground1`（`useRadioStyles.styles.ts` 80〜110 行目）。スライダーは溝 `colorNeutralStrokeAccessible`、塗りとつまみ `colorCompoundBrandBackground`（`useSliderStyles.styles.ts` 72〜103 行目）。評価の星は `RatingColor` ごとに `colorNeutralForeground1`・`colorBrandForeground1`・`colorPaletteMarigoldBorderActive`、塗らない星は `colorNeutralBackground6` など（`useRatingItemStyles.styles.ts` 75・97〜115 行目）
+  - ハイコントラスト: Checkbox の Disabled は `GrayText`（`useCheckboxStyles.styles.ts` 90〜93 行目）、ラジオの選んだ時は `Highlight`（`useRadioStyles.styles.ts` 88〜93 行目）、スライダーは溝 `CanvasText`、つまみと塗り `Highlight`、Disabled は `GrayText`（`useSliderStyles.styles.ts` 84〜102 行目）、評価の塗らない星は `Canvas` の上に `CanvasText` の線（`useRatingItemStyles.styles.ts` 105〜108 行目）
+  - つまみ（Dial）の見た目（決定（PR #1047 の問い 9））: `StartAngle` から `EndAngle` の弧を溝として、スライダーの溝の色と太さで描き、`StartAngle` から値の角度までの弧を塗りの色で描く。値の角度の弧の上に、スライダーのつまみと同じ円（大きさ・内側の輪・縁）を描いて印にする。`Wrap` の時も同じ弧を描く。目盛りは弧の外側に、`tickFrequency` ごとの短い線で描く。全体の大きさは、Medium で 64 論理画素四方を最小にする（問い 9）。Small は 48 論理画素四方にする（決定（PR #1047 の問い 15）。スライダーの Small と Medium の最小の高さの比 24 : 32 と同じ 3 : 4）。Qt の Basic のスタイルの Dial は 184 論理画素四方の背景に 14 × 10 の印を置く（qtdeclarative v6.10.1 の `src/quickcontrols/basic/Dial.qml` 19〜20・31〜32 行目）。Fluent の部品と並べると大きすぎるので写さない
+  - `Fluent.ColorSwatchPicker` の見本は、`Color` で塗った箱を描き、選ばれた見本に Fluent v9 の内側の 2 重の輪（`colorBrandStroke1` と `colorNeutralBackground1`）を描く（`useColorSwatchStyles.styles.ts` 79〜90 行目）
+  - `Fluent.Rating` の既定の中身は、Fluent のアイコンの字形の星（塗りと線）である（2 巡目の 14）
+- **測ること（2 巡目の 19 で決定。`bench` の規則のとおり、NativeAOT の Release で交互に 3 回以上、各側の最良）:**
+  1. スライダー・範囲のスライダー・つまみをドラッグしている間のフレームの割り当て 0（窓の総数）
+  2. スライダーと評価をキーで動かすフレームの割り当て 0
+  3. RadioGroup と見本から選ぶを矢印で動くフレームの割り当て 0
+  4. 1,000 個の `Fluent.Checkbox`・`Fluent.Slider` を作る時間と割り当てと、生きている Scope（行 B1 の 6 と同じく `theme-follow` の場面を広げる）
+  5. ドラッグ中のフレームの `layout` と `paint` の時間。値の変化がつまみの変換と塗りだけを書き直し、`layout` が走らないこと
+  6. 密度の切り替えは、行 B2a では測らない。7 つの部品は `Compact` でも寸法を変えない（PR #1047 の問い 8）ので、切り替えでこの行の値は入れ替わらない。密度の切り替えの費用は、§13.2 の `theme-follow` の場面が測る（行 B1 の測ること 8 と同じ）
+- **残っていること（実装の前に読んで確かめる）:**
+  - R1: APG の「Slider (Multi-Thumb)」と「Rating Radio Group」の例の頁を読み直し、キーの表と範囲のスライダーの a11y と合うかを確かめる。範囲のスライダーは実装の 2 つ目、評価は 3 つ目の PR の最初に読む
+    - 範囲のスライダーの分は、実装の 2 つ目の PR で読んだ（2026-12-05）。上の決定と合い、変えることは無かった。パターンの頁は、つまみごとに Tab の順にあり "The tab order remains constant regardless of thumb value and visual position within the slider." と書き、他方のつまみに依る範囲は "the values of aria-valuemin or aria-valuemax of the dependent sliders are updated when the value changes" と書く（XylemUI のつまみはすれ違わず、Tab は始まり・終わりの順で変わらない。範囲は他方の値で狭める）。例の頁のキーの表は、矢印 4 つが 1 刻み、PageUp・PageDown が "jumps ten steps"、Home・End が "Sets slider to its minimum value." / "maximum value." で、上の「キー」の表（`LargeStep` の既定は `Step` の 10 倍）と合う。1 つのつまみのスライダーの頁は、Home を "the first allowed value in its range" と書き、狭めた範囲の端へ動く形と合う。評価の分は 3 つ目の PR で読む
+    - 評価の分は、実装の 3 つ目の PR で読んだ（2026-12-06。頁は 2025-08-12 の版）。上の決定を変えることは無かった。「Rating Radio Group」の例は星ごとに役 radio を付け、矢印は端で回り（"If focus is on the last radio button, moves focus to the first radio button."）、評価を消す口を持たない。XylemUI は WinUI と同じく評価を役 Slider の 1 つの節にする（上の「a11y の役と状態」）ので、この例の回り方は当てない。同じ APG の「Rating Slider」の例（`slider/examples/slider-rating/`）は役 slider で、矢印 4 つが "one rating step"、Home・End が最小・最大、`aria-valuemin="0"` を「まだ評価していない」とする（"0 indicates a rating value has not yet been set."）。役と矢印と End は XylemUI と合う。違うのは 2 つで、APG の PageUp・PageDown（2 刻み）を XylemUI は持たず（WinUI の `RatingControl.cpp` 1013〜1028 行目の `OnKeyDown` も Left・Right・Home・End だけ）、APG の Home は評価の最小へ動くが、XylemUI は `AllowClear` の時に未評価にする（2 巡目の 12。WinUI の `SetRatingTo(0.0)`）
+  - R2（読んだ）: WinUI の ToolTip はタッチで側を変えず、隔たりだけを変える。値と行は上の「値の吹き出し」で、隔たりは問い 16
+  - R3（読んだ）: fluentui `1f59fc2` の tabster は 8.8.1 に解く。行は上の「見本から選ぶ」
+  - R4（読んだ）: Qt の Basic のスタイルの Dial は 184 論理画素四方。行は上の「テーマ」
+  - R5（読んだ）: WinUI の `RangeBaseAutomationPeer_Partial.cpp` の `E_INVALIDARG` は 102〜105 行目。行は上の「スライダーの a11y」
+- **確かめ方:** 入力は §12.4 のキーとポインタの注入で入れる
+  - `XylemUI.Primitives.Tests`: キーの表の各行（Checkbox の + = - は `ThreeState` の時に働かないこと、US 配列の Shift の付いた + とテンキーの + - が働き、Alt の付いた + - が働かないことを含む。Control の付いたキーは Windows でも `HeadlessKeyboard` でも文字を持たないので、Control の行は作れない。+ を Shift で打つ配列は、`HeadlessKeyboard` の US 配列の写しで、この層で確かめる（PR #1052 の問い 3。2026-12-05 にオーナーが推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/pull/1052#issuecomment-7433781667 ）。本物の Windows で配列のキーから文字を作る `Win32Window.Keyboard.cs` の経路を通した + は確かめていない（JIS 配列の `;` のキーの Shift を含む）。AltGr で + や = を打つ配列では、修飾キーが Shift だけの規則のとおり働かない）。Checkbox の回り方の 2 つ（`ThreeState` の有無と、アプリが書いた mixed からの押下）。RadioGroup の Tab で入る所、端で回ること、Ctrl + 矢印、使えないラジオを飛ばすこと、値に合うラジオが無い時、組の外のラジオの例外、struct と class の多重定義。Slider の溝とつまみの押下（つまみではずれを保つこと）、範囲の外の値を書き換えないこと、引数の確かめの各項、変更の終わりを出す時と出さない時（値が変わらない押下）、ドラッグ中の Disabled。範囲のスライダーのすれ違わないこと、近い方のつまみ、重なったつまみの最初の動き。評価の押下・消し方・キーの各行・`Placeholder`・`OnSetRangeValue` の 0。見本の格子の上下と最後の行。つまみの 3 つの入れ方と `Wrap`。値の吹き出しの出し入れの時間（`TestTime`）。a11y の木（上の表の各行、範囲のつまみの狭めた `Range`、`ValueText`）
+  - 同じく `XylemUI.Primitives.Tests`（PR #1047 のレビューで足した項）: 疑似状態 Checked が値 `true` の時だけ立つこと。RadioGroup の `.Disabled(true)` がラジオに受け継がれること。値の吹き出しが押している間に出て離して 500 ms で隠れること、キーで出した時はフォーカスが離れるまで出ること、横で上・縦で左に出ること、入れ方ごとの隔たり（問い 16）。Slider がホイールを受けず外のスクロールする箱へ流すこと。スクロールする箱の中で、タッチのドラッグが閾値を超えてもスライダーが勝つこと。範囲のつまみの `StartName`・`EndName` が null の時に全体の名前を使うこと。評価の `IsReadOnly`（押下・ホバー・キーを受けず Tab で止まらず、a11y が読み取り専用）、ホバーの `Preview`、`AllowClear = false` の時に `null` にならないこと、`Step` 0.5 の左半分と右半分、行 LC4 の 3 つの値の文字、`OnSetRangeValue` の最も近い倍数。見本の `NameOf` と null の時の名前のたたみ。Rating・SwatchPicker・Dial の引数の確かめの各項（問い 13）。つまみの `StartAngle`・`EndAngle` と押した角度からの値、キーが `Wrap` でも端で止まること
+  - `XylemUI.Platform.Windows.Tests`: 評価の節に役の説明が書かれ、UIA の LocalizedControlType が「評価スライダー」になること（問い 7）
+  - `XylemUI.Desktop.Tests`（文字を使うので Windows）: アクセスキーの相手（Checkbox は値を回し、ラジオは選んでフォーカスする）
+  - `XylemUI.Theme.Fluent.Tests`: 大きさと形の値、`Compact` で変わらないこと、ハイコントラストの上書き。目盛りの間引き（20 論理画素より詰まる時に k 本ごと）と、`tickFrequency` が 0 の時に描かないこと。つまみの最小の大きさ（Small 48、Medium 64）。アプリが書いた `Track`・`Thumb`・`ValueTip`・`Face` をテーマが置き換えないこと（問い 14）
+  - golden: 7 つの部品の状態（未選択・選択・mixed、ホバー、押下、Disabled、目盛り、吹き出し）を、明・暗・ハイコントラストで（WARP）
+  - 設計の PR で、この節の公開の型とメソッドを作業用のプロジェクトにスタブで写してコンパイルした（`design-docs` の規則）
+- **実装の PR の分け方（1 巡目の 13 で決定）:** 7 つとも Primitives とテーマの両方に置く。実装の PR は 4 つで、どの PR も入れる部品のキーと a11y を持ち、半分だけの機能を出さない（`scope` の規則）。行 B1 の実装の 1 つ目（Core）の後に入れる
+  1. Checkbox と RadioGroup（キーマップの行を含む）
+  2. Slider と範囲のスライダー（値の吹き出しの出し入れを含む）
+  3. 評価、見本から選ぶ、つまみ（評価の文言を行 LC4 の辞書に足す）。評価の種類の名前のために、Core の a11y の表の internal の欄と、`XylemUI.Platform.Windows` の `AccessKit.cs` の `accesskit_node_set_role_description_with_length` の呼び出しを、この PR に置く（問い 7）
+  4. Theme.Fluent の見た目と golden。「測ること」の 1〜5 の NativeAOT の Release での測定（1〜3 の割り当て 0 は、部品を入れる PR がヘッドレスのテストでも確かめる）と、Narrator での実機の確認もこの PR で行う（PR #1052 の問い 4。2026-12-05 にオーナーが推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/pull/1052#issuecomment-7433781667 ）
+
+**候補の一覧（行 PP1。行 PP1 の Grill の 1 巡目の 12 で行 B9 から移した、[Issue #1094 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7454538191)）:** 欄に付けて出す、見た目の無い候補の一覧である。§7.3「ポップアップの 3 つの種類」の種類 2 で開き、フォーカスと IME の相手を欄に残す。行 B9 の AutoComplete・検索の欄・`@` で候補を出す欄は、この上に作る。3 つの欄が同じキー・a11y・IME の振る舞いを持ち、IME と両立することを行 PP1 の中で確かめられる。Flutter も、見た目の無い `RawAutocomplete`（`widgets/autocomplete.dart` 172 行目）を widgets の層に置き、Material の `Autocomplete` をその上の見た目にする。Avalonia の `AutoCompleteBox` と WinUI の `AutoSuggestBox` は 1 つの部品で、zed は補完の一覧を editor の中に持つ。
+
+- **持つもの:** 選んでいる候補（部品の中のシグナル）、§7.3 の種類 2 のキー（旗と行）、a11y（欄の Expanded、欄から一覧への controls、選んでいる候補への active-descendant）、変換中の文字を含む欄の文字（§4.7「変換中の文字を含むシグナル」）での絞り込み、欄の箱か欄の文字の範囲への置き場所。選んで Enter を押すか行を押すと、`onChoose` を呼んで閉じる
+- **行 B9 に残るもの:** 欄の役（ComboBox・Edit・SearchBox。1 巡目の 11）、Tab の扱い（1 巡目の 8）、選んだ候補を欄の文字にどう書くか（AutoComplete は文字を置き換え、`@` の欄はメンションの範囲を入れる）、キャレットが候補の語の外へ出た時に閉じるか（1 巡目の 7）、Theme.Fluent の見た目
+- **費用（1 巡目の 12 で決定）:** 候補の配列は開いた時に 1 回だけ作り、1 打では割り当てない（行 B8 のコマンドパレットと同じ規則、`docs/design-decisions.md`）。測ることは §7.3「ポップアップの 3 つの種類」の「測ること」の 4〜7 にある
+
+```csharp
+// XylemUI.Primitives の Primitive に足す。入口の形・名前・items・Filter・IsOpen・AnchorRange・Panel は決定（行 PP1 の 2 巡目の問い 9〜11・13〜15、
+// Issue #1094 のコメント）。onChoose の受け持ちと TextOf、Placement と MaxDropDownHeight の既定は決定（行 PP1 の 3 巡目の問い 19〜21、Issue #1094 のコメント）
+public static Element CandidateList<T>(this Element field, IReadOnlySignal<IReadOnlyList<T>> items, Func<T, Element> item,
+    Action<T> onChoose, CandidateListOptions<T> options);
+
+public sealed record CandidateListOptions<T>(TextEditing Editing)   // Editing は欄の TextFieldOptions.Editing に渡したもの（§4.7）
+{
+    public Func<string, T, bool>? Filter { get; init; }                  // 欄に見えている文字と候補を受ける。null は絞らない
+    public Signal<bool>? IsOpen { get; init; }                           // null は部品の中に持つ。アプリが開け閉めしたい時に渡す
+    public IReadOnlySignal<TextSelection?>? AnchorRange { get; init; }   // §7.3 の PopupOptions.AnchorRange へ渡す。null は欄の箱
+    public Func<T, string>? TextOf { get; init; }                        // 決定（3 巡目の問い 19）。null でなければ、部品が欄の文字を置き換えてから onChoose を呼ぶ
+    public PopupPlacement Placement { get; init; } = PopupPlacement.Below;   // 決定（3 巡目の問い 21）
+    public float MaxDropDownHeight { get; init; } = 200;                 // 決定（3 巡目の問い 20）。Select と同じ
+    public Func<Element, Element>? Panel { get; init; }                  // 一覧の見た目。Select の SelectOptions.Panel と同じ形
+}
+```
+
+- **選んだ時（決定（[行 PP1 の 3 巡目の問い 19](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7455108134)））:** `onChoose` は必須のままにし、`TextOf` を渡した時だけ、部品が欄の文字を `TextOf(候補)` で置き換え、キャレットを末尾に置いてから `onChoose` を呼ぶ。WinUI の `UpdateTextOnSelect` と `TextMemberPath` の形である（`dxaml/xcp/dxaml/lib/AutoSuggestBox_Partial.cpp` 2359〜2397 行目）。`TextOf` が null なら、アプリが `onChoose` の中で書く（`@` の欄は範囲に書く）。Flutter（`widgets/autocomplete.dart` 522〜538 行目）と Avalonia（`AutoCompleteBox.cs` 1683〜1707 行目）は、いつも部品が書く
+  - 選んだ後の書き込みでは、一覧は開き直さない。開くのは利用者が打った時だけで（下の「開く時」）、部品やアプリが文字のシグナルに書いた時は開かない。Flutter（`_selecting` と `_lastFieldText`、`widgets/autocomplete.dart` 478〜488・498 行目）、Avalonia（`_ignoreTextPropertyChange`、`AutoCompleteBox.cs` 1218〜1245 行目）、WinUI（理由が `UserInput` の時だけ一覧を更新、`AutoSuggestBox_Partial.cpp` 475〜480 行目）も同じである
+- **置き場所と高さの既定（決定（[行 PP1 の 3 巡目の問い 20・21](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7455108134)））:** 既定は `PopupPlacement.Below`（下に入らなければ上へ反転する、§7.3「置き場所」）と `MaxDropDownHeight = 200` である。Avalonia の既定の置き場所（`Avalonia.Controls/Primitives/Popup.cs` 61〜64・77〜78 行目）と、Flutter の `optionsMaxHeight`（`material/autocomplete.dart` 68 行目）と同じで、Select とそろう。Fluent の見た目の高さ（Avalonia と WinUI のテーマの 374）は、行 B9 の Theme.Fluent が値を渡す
+  - RTL: `PopupPlacement.Below` は今、物理の左の辺にそろえる（`src/XylemUI.Core/Popups/PopupPlacement.cs` 138 行目）。欄の始まりの辺にそろえる反転（Flutter の `AlignmentDirectional`、`widgets/autocomplete.dart` 643〜647 行目。Avalonia の `PopupPositioning/IPopupPositioner.cs` 544〜560 行目）は、すべてのポップアップの置き場所の話なので、RTL の行 P03b で入れる
+  - IME の候補窓（決定（[行 PP1 の 3 巡目の問い 24](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7455108134)））: 変換中に OS の候補窓が一覧の上に重なっても、一覧は動かさない。Flutter・Avalonia・zed と同じである。WinUI は候補窓の矩形を受けて一覧をずらす（`AutoSuggestBox_Partial.cpp` 506〜548・2743〜2810 行目）が、3 つの OS で候補窓の矩形を受ける口が要る
+
+- **候補と絞り方（決定（[行 PP1 の 2 巡目の問い 9](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7454795344)）:** アプリは元の候補を `items` で、絞る関数を `Filter` で渡す。部品は、開いた時に元の数だけの番号の配列を作り、欄に見えている文字が変わるたびに `Filter` で絞って番号を書き直す。`items` のシグナルが変わった時（非同期の検索の結果）だけ配列を作り直す。Avalonia の `AutoCompleteBox` も、元の一覧を `ItemFilter`・`TextFilter` で絞る（`Avalonia.Controls/AutoCompleteBox/AutoCompleteBox.cs` 1331〜1400 行目）。Avalonia は絞るたびに新しい `Collection` を作る（1362 行目）が、XylemUI は番号の配列を使い回す
+- **見た目の口（決定（[行 PP1 の 2 巡目の問い 10](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7454795344)））:** 行ごとの `item` と、一覧を包む `Panel` である（Select と同じ口）。選んでいる行は、行の根に疑似状態 `Selected` を付けて示し、アプリは `.Selected(PaintStyle)` で見せる。行の要素は、見えている行の数だけ作って使い回し、1 打では作り直さない
+  - `Selected` のビットは、行 B1 で `ushort` にした `PseudoState` の空き（10 ビット目）を使うので、ノードは大きくならない（`src/XylemUI.Core/Input/PseudoState.cs`、§2.13）
+  - 見た目の置き場所（決定（[行 PP1 の 3 巡目の問い 23](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7455108134)））: Checked・Open・DragOver と同じく `RareStyles` の 4 つ目の欄にする。重ねる順は、基本、Checked、Selected、Hovered、Pressed、Open、DragOver、フォーカスの 3 つ、Disabled である。`PseudoStyles` の大きさ（上限 344 バイト、`WindowInputTests.cs` 744 行目）は変わらず、珍しい見た目を持つノードの `RareStyles` が `PaintStyle?` 1 つ分大きくなる。`PseudoStyles` から別の箱を指す形は、参照 1 つ分で上限を超える。測るのは §7.3「ポップアップの 3 つの種類」の「測ること」の 9
+- **開く時（決定（[行 PP1 の 2 巡目の問い 13](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7454795344)））:** 欄にフォーカスがある間に、利用者の入力（打鍵、貼り付け、変換の更新）で欄に見えている文字が変わった時に開く。アプリと部品が文字のシグナルに書いた時は開かない（上の「選んだ時」）。`IsOpen` を渡したアプリは、それに true を書いても開ける。閉じ方は §7.3 の種類 2 の表のとおりで、閉じた時は `IsOpen` に false を書く
+- **0 件の時（決定（[行 PP1 の 2 巡目の問い 11](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7454795344)））:** 絞った結果が 0 件なら、ポップアップは開いたまま中身を `Hidden` にし、a11y の木とヒット領域から外し、欄の Expanded も外す。次の 1 打で候補が戻っても作り直さないので、割り当てない。隠した間は、§7.3 の旗 `candidates` も下ろす（旗は一覧が見えている間だけ立つ）。下ろすので、Enter は候補の無い `menu::Confirm` でなく欄の `text::Submit` に届き、Esc は欄とダイアログの行に届く。Flutter（`widgets/autocomplete.dart` 425 行目の `_canShowOptionsView`）と Avalonia（`AutoCompleteBox.cs` 1529〜1533 行目）は 0 件なら出さないので、利用者に見える振る舞いは同じである
+- **選んでいる候補（決定（[行 PP1 の 2 巡目の問い 14](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7454795344)）:** 開いた時と絞り直した時は、先頭の候補を選ぶ。上下キーで移り、端で止まる（§13.1 の Select の一覧と同じ）。Flutter の `RawAutocomplete` も先頭の番号 0 から始め（`widgets/autocomplete.dart` 392 行目）、端で止め（542 行目）、Enter でその候補を選ぶ（517 行目）
+- **スレッドと引数:** 部品の関数は UI スレッドで呼ぶ（§2.12）。null の関数・シグナル・options は `ArgumentNullException`。`MaxDropDownHeight` が正でなければ、init アクセサーで `ArgumentOutOfRangeException`
+- **options の record の `ToString`:** `CandidateListOptions<T>` と §4.7 の `TextEditingValue` は、§0.1「record の文字」の形の `ToString` を書く（行 TH3）
+
+**入れ物の組（行 B3。Grill は 3・6・8・9 巡目（Issue #863・#910・#914・#916）と、行 B3 の Grill の 1 巡目と 2 巡目（Issue #1089））:** §13.1「出す部品の範囲」の組 B3 の部品である。1 巡目の 15 の問いと 2 巡目の 11 の問いは、2026-12-06 にオーナーがすべて推奨のとおりに決めた（オーナーの答えは「推奨案で進めてください」。1 巡目は [Issue #1089 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7453152839)、2 巡目は [Issue #1089 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7453367514)）。下では、その項に「1 巡目の N で決定」「2 巡目の N で決定」と書く。Grill の 3・6・8・9 巡目で決まったことは、ロードマップの行 B3 と `docs/design-decisions.md`「タブの中身とキー（行 B3）」「入れ物の組の前半、行 B3」にあり、ここでは「9 巡目」のように書く。3 巡目の 3 つの問い（Expander の高さの動き、区切りの読み取り専用、区切りのドラッグの layout の予算）と、設計の PR（#1091）の本文の問い 2・3 も、2026-12-06 にオーナーがすべて推奨のとおりに決めた（オーナーの答えは「推奨案で進めてください」。[Issue #1089 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7454382981)）。下では「3 巡目の N で決定」「決定（PR #1091 の問い N）」と書く。同じコメントの問い 1（API の形）は、代わりの案を示していなかったので、オーナーの決定として扱わない（PR #1091 のレビューの必須 B1）。問い 1 がまとめていた形は、Issue #1089 の 4 巡目で 6 つの問いに分け、PR #1091 のレビューの O1・O5 から出た 2 つと合わせて、選択肢を付けて聞き直した。2026-12-06 に、オーナーが 8 つ（8 は 8-1〜8-4）をすべて推奨のとおりに決めた（オーナーの答えは「推奨案で進めてください」。[Issue #1089 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7454617437)）。その項に「4 巡目の N で決定」と書く。
+
+比べた版と読み方は、Grill と同じである。Flutter 3.47.8、Avalonia 12.1.4、zed v1.25.3 は手元の `.repos/` の tag で（Avalonia は `git show 12.1.4:` で）、AccessKit は `.repos/accesskit` の tag `accesskit_consumer-v0.39.1` と `accesskit_windows-v0.35.1` で、Fluent v9 は `.repos/fluentui` のコミット `1f59fc2` で読んだ。WinUI は microsoft-ui-xaml のコミット `63a885f3d6`、MUI は v9.6.0 を、raw.githubusercontent.com から固定した版で取って読んだ。Flutter のパスは `packages/flutter/lib/src/` から、Avalonia は `src/Avalonia.Controls/` から書く。WAI-ARIA APG の Accordion・Tabs・Window Splitter の頁は、Grill の下調べが 2026-12-06 に読んだもので、設計の PR では読み直していない。
+
+- **部品:** Tabs、タブの帯（`TabStrip`）、重ねて 1 つだけ見せる入れ物（Stack）、Stepper、Expander、Accordion、GroupBox、SplitView、Viewbox。Viewbox だけが Core の要素で（8 巡目）、ほかは Primitives とテーマの両方に置く。Switcher は部品を作らず、Stack と組んだ `TabStrip` を指す名前にする（1 巡目の 1 で決定。§13.1 の「同じ機能は 1 つに数える」。GTK の `GtkStackSwitcher` も、選んだページを見せるボタンの列である）。行 B5 の Pivot と SelectorBar も、この行の `TabStrip` を単独で使う（9 巡目）
+- **前に要る行:** テーマの土台（行 TH1〜TH3）、a11y の役と状態（行 AX1）、キーマップ（行 KM1a・KM1b・KM2a・KM2b・KM2c・KM3）、`ShowMotion`（行 AN1）、部品の文言（行 LC4）、行 B1 のボタン（スクロールのボタンに使う RepeatButton を含む）、ドラッグ＆ドロップ（行 DD1）は済んでいる。右から左の左右の入れ替えは行 P03b で実装する（9 巡目）
+- **Core に足すもの:** Viewbox と、倍率の layout の性質（行 L14 の `LayoutStyle.HeightFactor`。3 巡目の 1 で決定）である。ほかは今の Core で足りる（2 巡目の前提の事実。`Scope.Pause` は internal で Primitives から見え（`src/XylemUI.Core/Reactive/Scope.cs` 262 行目、`XylemUI.Core.csproj` 92 行目の `InternalsVisibleTo`）、`AccessibilityInfo` は `Level`・`PositionInSet`・`SizeOfSet` を持ち（`src/XylemUI.Core/Elements/Accessibility.cs` 425・435・446 行目）、区切りの `Controls` の関係もある（`src/XylemUI.Core/Accessibility/AccessibilityRelations.cs` 23 行目））
+
+```csharp
+// XylemUI.Primitives の Primitive に足す。関数と options の形は 4 巡目の 1〜6 で決定。
+// 帯と中身を分けることは 1 巡目の 1、選択を Signal<TKey> で持つことは 8 巡目で決定
+public static Element TabStrip<T, TKey>(IReadOnlySignal<IReadOnlyList<T>> items, Func<T, TKey> key, Signal<TKey> selected,
+    Func<TabLook<T>, Element> tab, TabStripOptions<T>? options = null) where TKey : notnull;
+public static Element Stack<T, TKey>(IReadOnlySignal<IReadOnlyList<T>> items, Func<T, TKey> key, IReadOnlySignal<TKey> selected,
+    Func<IReadOnlySignal<T>, Element> content, StackOptions? options = null) where TKey : notnull;
+public static Element Tabs<T, TKey>(IReadOnlySignal<IReadOnlyList<T>> items, Func<T, TKey> key, Signal<TKey> selected,
+    Func<TabLook<T>, Element> tab, Func<IReadOnlySignal<T>, Element> content,
+    TabStripOptions<T>? strip = null, StackOptions? stack = null) where TKey : notnull;   // 帯と中身の options を別々に受ける（4 巡目の 1）。引数名 stack は 5 巡目で決定
+public static Element Stepper<T, TKey>(IReadOnlySignal<IReadOnlyList<T>> items, Func<T, TKey> key, Signal<TKey> selected,
+    Func<StepLook<T>, Element> step, StepperOptions<T>? options = null) where TKey : notnull;
+public static Element Expander(Signal<bool> isExpanded, Element header, Func<Element> content, ExpanderOptions? options = null);
+public static Element Accordion<T, TKey>(IReadOnlySignal<IReadOnlyList<T>> items, Func<T, TKey> key, Signal<TKey?> expanded,
+    Func<T, Element> header, Func<IReadOnlySignal<T>, Element> content, AccordionOptions? options = null) where TKey : struct;
+public static Element Accordion<T, TKey>(IReadOnlySignal<IReadOnlyList<T>> items, Func<T, TKey> key, Signal<TKey?> expanded,
+    Func<T, Element> header, Func<IReadOnlySignal<T>, Element> content, AccordionOptions? options = null) where TKey : class;
+public static Element Accordion<T, TKey>(IReadOnlySignal<IReadOnlyList<T>> items, Func<T, TKey> key, Signal<IReadOnlySet<TKey>> expanded,
+    Func<T, Element> header, Func<IReadOnlySignal<T>, Element> content, AccordionOptions? options = null) where TKey : notnull;   // いくつも開く形
+public static Element GroupBox(Element header, Element content);
+public static Element SplitView<T, TKey>(IReadOnlySignal<IReadOnlyList<T>> panes, Func<T, TKey> key, Func<T, SplitPane> pane,
+    Func<IReadOnlySignal<T>, Element> content, SplitViewOptions? options = null) where TKey : notnull;
+
+public enum TabSelection : byte { Automatic, Manual }   // 2 巡目の 6 で決定。Tabs は Automatic、Stepper は Manual
+
+public sealed record TabStripOptions<T>
+{
+    public SemanticsOrientation Orientation { get; init; } = SemanticsOrientation.Horizontal;   // 縦の帯（9 巡目）
+    public TabSelection Selection { get; init; }                 // 既定は Automatic
+    public Func<T, bool>? IsEnabled { get; init; }               // null はいつも使える（1 巡目の 3）
+    public Func<T, bool>? IsClosable { get; init; }              // null は閉じられない（1 巡目の 3。WinUI の IsClosable）
+    public Action<T>? CloseRequested { get; init; }              // 閉じる要求（9 巡目）。一覧から消すのはアプリ
+    public Action<T, int>? MoveRequested { get; init; }          // 並べ替えの要求（新しい位置）。決定（PR #1091 の問い 2）
+    public Func<Element>? Leading { get; init; }                 // 帯の前の口（1 巡目の 5）
+    public Func<Element>? Trailing { get; init; }                // 帯の後ろの口（1 巡目の 5）
+    public Func<ScrollButtonLook, Element>? ScrollButton { get; init; }   // あふれた時のスクロールのボタンの見た目（2 巡目の 8）
+    public Func<Element>? CloseButton { get; init; }             // 閉じるボタンの中身（アイコン）。ボタンは部品が作る（4 巡目の 3）
+}
+
+public readonly record struct TabLook<T>(T Item, bool IsSelected, bool IsEnabled, bool IsClosable, Element? CloseButton);
+public enum ScrollDirection : byte { Backward, Forward }
+public readonly record struct ScrollButtonLook(ScrollDirection Direction, bool IsEnabled);
+
+public sealed record StackOptions
+{
+    public ShowMotion? Motion { get; init; }   // 切り替えの動き。既定は動かない（1 巡目の 2）
+}
+
+public enum StepState : byte { None, Completed, Error }   // 1 巡目の 13。使えない段は StepperOptions.IsEnabled で表す
+
+public sealed record StepperOptions<T>
+{
+    public SemanticsOrientation Orientation { get; init; } = SemanticsOrientation.Horizontal;
+    public Func<T, StepState>? State { get; init; }
+    public Func<T, bool>? IsEnabled { get; init; }
+    public bool IsLinear { get; init; } = true;   // 順に進む（1 巡目の 13。MUI の既定と同じ）
+}
+
+public readonly record struct StepLook<T>(T Item, int Index, StepState State, bool IsSelected, bool IsEnabled);
+
+public enum ExpandDirection : byte { Down, Up }   // 1 巡目の 11
+
+public sealed record ExpanderOptions
+{
+    public ExpandDirection Direction { get; init; }
+    public int? HeadingLevel { get; init; }   // null は見出しを作らない（1 巡目の 11）
+}
+
+public sealed record AccordionOptions
+{
+    public int? HeadingLevel { get; init; }
+    public bool Collapsible { get; init; } = true;   // 1 つだけ開く形で、開いている見出しを押すと閉じる（1 巡目の 12）
+}
+
+public sealed record SplitPane(Signal<double> Size)   // 1 巡目の 7
+{
+    public double Minimum { get; init; }
+    public double Maximum { get; init; } = double.PositiveInfinity;
+    public bool KeepsPixels { get; init; }   // 窓の大きさが変わっても画素で保つ（8 巡目）。Size は画素、それ以外は重み
+    public bool Collapsible { get; init; }   // 1 巡目の 8
+    public string? Name { get; init; }       // 区切りの名前の元（2 巡目の 10）
+}
+
+public sealed record SplitViewOptions
+{
+    public SemanticsOrientation Orientation { get; init; } = SemanticsOrientation.Horizontal;
+    public double KeyboardStep { get; init; } = 10;   // 矢印 1 回の論理画素（2 巡目の 4）
+    public Func<SplitterLook, Element>? Splitter { get; init; }   // 区切りの線の見た目（4 巡目の 5）
+    public double HitThickness { get; init; } = 8;                // 当たりの帯の幅（論理画素）。値はテーマが渡す（1 巡目の 15）
+}
+
+public readonly record struct SplitterLook(SemanticsOrientation Orientation, bool IsDragging, bool IsFocused);   // 4 巡目の 5
+```
+
+```csharp
+// XylemUI.Core の Elements に足す（8 巡目で Core の要素と決定。形は決定（PR #1091 の問い 3））
+public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
+```
+
+- **帯と中身（1 巡目の 1 で決定）:** Tabs は、`TabStrip` と Stack が 1 つの `Signal<TKey>` を分け合う組み合わせである。中身の保ち方と Scope の止め方は Stack の 1 か所に置き、Tabs・Stack・Stepper・行 B5 が同じ動きをする。比べた 4 つとも帯と中身を分けられる（Flutter の `TabBar`（`material/tabs.dart` 989 行目）と `TabBarView`（同 2213 行目）は、どちらも `TabController` を受ける（同 1110・2231 行目）。Avalonia は帯だけの `Primitives/TabStrip.cs` と `TabControl` を、WinUI は `SelectorBar` と `TabView` を持ち、Fluent v9 は `TabList` だけを持つ）
+- **Stack（1 巡目の 2 で決定。中身の保ち方は 9 巡目）:** 選ばれたキーの子だけを見せる。子は初めて選ばれた時に作り、その後は `Hidden` で隠して保ち、隠している間は子の Scope を止める（`Scope.Pause`）。大きさは今の子の大きさで、ほかの子は `Hidden` なので layout に入らない。WinUI の `TabView` も選ばれた中身だけを 1 つの `ContentPresenter` に入れ（`TabView.cpp` 964〜994 行目）、Avalonia の `TabControl` も 1 つの presenter に出す（`TabControl.cs` 484〜485 行目）。Flutter の `IndexedStack` は一番大きい子の大きさになる（`widgets/indexed_stack.dart` 23 行目）が、それには隠した子を毎回 layout することになる。切り替えの動きは `StackOptions.Motion` で任意に渡し、既定は動かない（WinUI の `TabContentPresenter` と zed の `Pane` も動かない）
+  - 中身は、Tabs が持たない Scope の中身（行 DK1 のドックが持ち、グループの間を動く中身）も受ける（9 巡目）。生きた部分木を Scope ごと移す Core の操作は行 RP1 で作る
+- **選んだキーが一覧に無い時（1 巡目の 3 で決定）:** 部品が選び直し、選んだキーをシグナルに書き戻す。選ばれたタブが一覧から消えた時は、次のタブ、無ければ前のタブを選ぶ（8 巡目）。最初から一覧に無いキーなら、使える最初のタブを選ぶ。一覧が空の時は何も選ばず、シグナルはそのままにする。Avalonia の `TabControl` も `AlwaysSelected` で（`TabControl.cs` 95 行目）、一覧が作り直されると、見えていて使える最初の項目を選ぶ（`Primitives/SelectingItemsControl.cs` 1098〜1100 行目）
+- **キーで選択が変わった時のフォーカス（1 巡目の 4 で決定）:** 中身にフォーカスがある時に Ctrl+Tab などで選択が変わったら、新しいタブの中で最後にフォーカスのあったノードへ戻し、無ければ中身の最初のフォーカスできるノードへ動かす。持つのはタブごとにノードを 1 つ指す値だけで、フレームの中では割り当てない。帯の上で矢印を使って選んだ時は、フォーカスはタブに残る（APG の自動の選択）。WinUI は新しい中身の最初の要素へ動かし（`TabView.cpp` 984〜1000 行目）、zed は項目自身のフォーカスへ動かす（`crates/workspace/src/pane.rs` 1496〜1497・2565〜2569 行目）
+- **帯の口（1 巡目の 5 で決定）:** 帯の前と後ろに `Leading`・`Trailing` の口を置く。「追加」のボタンは部品に持たせず、アプリが後ろの口に置く普通のボタンにし、帯の矢印の輪には入れない（APG は tablist の中に役 tab の要素だけを置く）。WinUI は `TabStripHeader`・`TabStripFooter` を持ち（`TabView.idl` 113〜117 行目）、zed の `TabBar` は `start_children`・`end_children` を持つ（`crates/ui/src/components/tab_bar.rs` 10〜12 行目）
+- **閉じること（9 巡目。中ボタンは 1 巡目の 6 で決定）:** 閉じる操作は `CloseRequested` の要求として出し、一覧から消すのはアプリである（WinUI の `TabCloseRequested`）。閉じられるタブ（`IsClosable`）は、閉じるボタン、Delete、Ctrl+F4、中ボタンの押して離す操作で要求を出す。中ボタンは、WinUI がポインタを捕まえて離した時に `RequestClose` を呼び（`TabViewItem.cpp` 418〜425・449〜459 行目）、zed もクリックで閉じる（`crates/workspace/src/pane.rs` 2942〜2944 行目）
+  - 閉じるボタンは Tab で止まらない（WinUI の `TabView.xaml` 576 行目の `IsTabStop="False"`）。タブの子の Button として a11y の木に残す（2 巡目の 7 で決定）
+  - 閉じるボタンは部品が作る（押した時の閉じる要求、名前、Tooltip、Tab で止まらないこと、a11y の子）。中身（アイコン）は `TabStripOptions.CloseButton` で受け、できたボタンを `TabLook.CloseButton` で `tab` の関数に渡し、テーマがタブの中に置く。4 巡目の 3 で決定。zed もペインが閉じるボタンを作り（`crates/workspace/src/pane.rs` 3021 行目）、`Tab` の `end_slot` に渡す（`crates/ui/src/components/tab.rs` 74 行目）
+- **並べ替え（9 巡目）:** キー（Ctrl+Shift+PageUp・PageDown）と行 DD1 のドラッグで並べ替える。一覧はアプリのシグナルなので、部品は `MoveRequested(item, newIndex)` を出し、アプリが一覧を書き換える。決定（PR #1091 の問い 2）。閉じることと同じく、一覧を持つ側が書く形である
+- **あふれた時（9 巡目。ボタンは 2 巡目の 8 で決定）:** 帯がはみ出したら帯の中をスクロールし、選ばれたタブを見える所へ動かす。前と後ろのスクロールのボタンは行 B1 の RepeatButton で、Tab で止まらず、a11y の木から外す（WinUI の `TabView.xaml` 158・164 行目の `AccessibilityView="Raw"`、ボタンの種類は `TabView.cpp` 643・661 行目）。UIA の Scroll のパターンは行 AX4 と行 AX2 にある（9 巡目）
+- **a11y の役と状態:**
+
+  | 部品 | 役 | 状態・関係 |
+  | --- | --- | --- |
+  | `TabStrip`（Tabs の帯、Stepper の帯を含む） | Tab（UIA の Tab、AccessKit の TabList） | `Required`（UIA の IsSelectionRequired。1 巡目の前提の事実）、向き |
+  | タブ | TabItem | 選択、Disabled、`PositionInSet`・`SizeOfSet`（2 巡目の 10）。`Controls` は Stack の中身 |
+  | Stepper の段 | TabItem | 上に加えて、「済み」「誤り」を説明（`Description`、UIA の FullDescription）に書く（2 巡目の 9） |
+  | Stack の中身 | 帯（Tabs と Stepper）と組む時は TabPanel（UIA の Pane）。単独の Stack は役を付けない（4 巡目の 4 で決定。Flutter の `TabBarView` も各ページを `SemanticsRole.tabPanel` で包む、`material/tabs.dart` 2376 行目） | 名前は選ばれたタブから labelled-by |
+  | Expander・Accordion の見出し | Disclosure（AccessKit の `DisclosureTriangle`、UIA の Button と ExpandCollapse） | 開閉の状態。`HeadingLevel` がある時は、Heading（`Level`）の節の中に置く（1 巡目の 11） |
+  | GroupBox | Group | 名前は見出しから labelled-by（9 巡目、行 AX1） |
+  | 区切り | Separator（AccessKit の Splitter） | `Range`（下の「区切りの値」）、`Controls` は主の区画、名前は主の区画の `Name` から（2 巡目の 5・10） |
+
+  - Accordion に矢印のキーと、まとめる役は持たせない（1 巡目の前提の事実。APG の Accordion のキーは Enter・Space・Tab・Shift+Tab だけで、Fluent v9 も矢印を勧めない（`Accordion.types.ts` 44〜48 行目））
+  - Accordion で閉じられない形（`Collapsible = false`）の開いている見出しは、押せない状態として a11y に示す（APG の `aria-disabled`）。フォーカスは取れたままにする（Fluent v9 の `useAccordionHeader.tsx` 74 行目と同じ）
+  - 区画に `Name` が無い区切りは、Debug のビルドで a11y の段の不変条件の失敗にする。`Expandable` にハンドラが無い時と同じ扱いである（2 巡目の 10 で決定。§4.4.1「開く・閉じる」）
+- **キー（決定。置き場所は KM2 の規則。新しいキーは修飾キーの無いものだけを受ける（行 B1 の問い 13））:**
+
+  | 部品 | キー | 文脈 | すること | 決めた所 |
+  | --- | --- | --- | --- | --- |
+  | タブの帯 | 左右（縦の帯は上下） | 帯 | 次と前の使えるタブへ動いて選ぶ（自動の選択）。端で回る。右から左では左右を入れ替える（行 P03b） | 9 巡目 |
+  | タブの帯 | Home・End | 帯 | 最初と最後の使えるタブ | 9 巡目 |
+  | タブの帯 | Delete | 帯 | フォーカスのあるタブが閉じられるなら閉じる要求 | 9 巡目 |
+  | タブの帯 | Enter・Space | — | 受けずに祖先へ渡す（ダイアログの既定のボタンなど）。行 B1 の SegmentedButton と同じ | 2 巡目の 3 |
+  | Tabs | Ctrl+Tab・Ctrl+Shift+Tab、Ctrl+PageDown・Ctrl+PageUp | Tabs の根（文脈 `Tabs`） | 次と前の使えるタブを選ぶ。端で回る（WinUI の `TabView.cpp` 1517〜1545 行目） | 9 巡目、2 巡目の 2 |
+  | Tabs | Ctrl+Shift+PageUp・Ctrl+Shift+PageDown | 同じ | 選ばれたタブの並べ替えの要求 | 9 巡目、2 巡目の 2 |
+  | Tabs | Ctrl+F4 | 同じ | 選ばれたタブが閉じられるなら閉じる要求（動作 `tabs::Close`） | 9 巡目、2 巡目の 2 |
+  | Stepper | 左右（縦は上下）、Home・End | 帯 | フォーカスだけを動かす。使えない段と、順に進む時のまだ進めない段は飛ばし、端で回る（MUI の `useRovingTabIndex.ts` 190・207・311・388〜392 行目） | 2 巡目の 6 |
+  | Stepper | Enter・Space | 帯 | フォーカスのある段を選ぶ（動作 `stepper::Select`、押した時に働く一点のキー） | 2 巡目の 6 |
+  | Expander・Accordion の見出し | Enter・Space | 見出し | 開け閉め（押して離すキーなので部品のハンドラ） | 1 巡目の前提の事実、KM2 の規則 |
+  | 区切り | 区切りの向きに沿った 2 つの矢印 | 区切り | 区切りを `KeyboardStep` だけ動かす。右から左でも画面の向きのまま動かす。もう一方の 2 つは祖先へ渡す | 9 巡目、2 巡目の 4 |
+  | 区切り | Enter | 区切り | 主の区画をたたむ・戻す。どちらもたためなければ何もしない | 9 巡目、1 巡目の 8 |
+  | 区切り | Home・End | 区切り | 主の区画を最小・最大にする | 9 巡目、2 巡目の 5 |
+  | 区切り | Esc（ドラッグ中） | 区切り | ドラッグを取り消して元に戻す | 9 巡目 |
+  | GroupBox | 見出しのアクセスキー | 窓 | 中の最初のフォーカスできるノードへ動かす | 9 巡目 |
+
+  - 文脈 `Tabs` は Tabs の根（帯と中身の両方を含むノード）に付ける。中身のどこにフォーカスがあっても働き、入れ子の Tabs では内側が勝つ（部品の文脈は木の深い所にある。`src/XylemUI.Primitives/PrimitiveKeyBindings.cs` 9〜13 行目）。単独の `TabStrip`（Switcher の形、行 B5 の Pivot）は帯の中のキーだけを持つ（2 巡目の 2 で決定。WinUI の TabView も `ScopeOwner` を TabView 自身にし（`TabView.cpp` 77〜98 行目）、zed は文脈 `Pane` に置く（`assets/keymaps/default-windows.json` 490〜508 行目））
+  - Ctrl+W と Alt+1〜9・Alt+0 は既定に置かない。zed の形を採るかは行 DK1 の Grill で決める（2 巡目の 3 で決定）
+  - 区切りの Shift+矢印と PageUp・PageDown は持たない。大きく動かすのは Home・End とダブルクリックである（2 巡目の 4 で決定）
+  - F6 で区画を巡るキーは SplitView に置かない。窓全体の領域を巡るキーとして行 DK1 の Grill で扱う（2 巡目の 5 で決定。zed は F6 を文脈 `Workspace` に置く、`default-windows.json` 634・642〜644 行目）
+- **SplitView（8・9 巡目。区画の記述は 1 巡目の 7 で決定）:** 区画はキーの付いた一覧から作り、区画ごとの `SplitPane` を受ける。大きさは区画ごとの `Signal<double>` で、「画素で保つ」区画では論理画素、ほかの区画では重みである。ドラッグはポインタが動くたびに 2 つの区画のシグナルに `double` を書くだけで、割り当てない（zed も `flexes` をその場で書き換える、`crates/workspace/src/pane_group.rs` 651 行目）。ドラッグ中は各区画を毎回並べ直す（9 巡目、zed の形）
+  - 最小と最大は区画ごとに持つ。最大は Avalonia が持ち（`GridSplitter.cs` 743 行目）、zed は持たない（最小は 80 と 100 の固定値、`pane_group.rs` 23〜24 行目）
+  - **主の区画（1 巡目の 8 で決定）:** 区切りの主の区画は、前（始まり側）の区画がたためればそれ、無ければ後ろの区画である。Enter はそれをたたみ、戻す時はたたむ前の大きさに戻す
+  - **ドラッグ（1 巡目の 8 で決定）:** 最小で止め、たたまない（Avalonia と zed と同じ。zed は最小より小さい区画を縮めない、`pane_group.rs` 858〜860 行目）
+  - **ダブルクリック（1 巡目の 9 で決定）:** 区切りの両側の 2 つの区画を、アプリが最初に渡した大きさ（作った時のシグナルの値）に戻す。zed は全部を等分にする（`pane_group.rs` 1559〜1561 行目）が、「画素で保つ」区画があると、等分では横の道具の区画が窓の幅の何分の 1 にもなる
+  - **当たり（1 巡目の 9 で決定）:** 線は layout の中でテーマの太さを取り、当たりはそれより広い帯にして両側の区画に重ねる（zed の当たりは 4 px で（`pane_group.rs` 22 行目）、1 px の線（同 1161 行目）の真ん中に重ねる（同 1326〜1341 行目））。当たりの幅はテーマの値である（下の「テーマ」）
+  - **区切りの値（2 巡目の 5 で決定）:** a11y の `Range` の値は主の区画の大きさ（論理画素）で、最小と最大は主の区画の最小と最大、`Step` は `KeyboardStep` である。Home は主の区画を最小に、End は最大にする。後ろの区画が主の時、Home は区切りを右（下）の端へ動かし、右の矢印は値を減らす（APG の Window Splitter の形）。読み取り専用は、下の「3 巡目で決めたこと」の 2 のとおりである
+  - Grid の列と行の間の区切り（GridSplitter）は作らない。SplitView と同じ機能として数え、入れ子の SplitView で行も列も分ける。表の列の幅は行 B4 と行 DG1 の列の見出しが持つ（1 巡目の 10 で決定。§3.3「入れないもの」）
+- **Expander（9 巡目。形は 1 巡目の 11 で決定）:** `Signal<bool>` で開け閉めし、閉じた中身は保ったまま隠す（Flutter の `Expansible.maintainState` の既定 true）。向きは `Down` と `Up` で（WinUI の `Expander.idl` 46〜50 行目）、横の向きは持たない（横に開いて場所を取る区画は SplitView のたたむ動きと行 B5 の NavigationView が持つ）。開く前に取り消す口は持たない（WinUI の `ExpanderExpandingEventArgs` も何も持たない、`Expander.idl` 55〜58 行目）。開け閉めの高さは、中身を切り抜く箱に倍率（行 L14 の `LayoutStyle.HeightFactor`、0〜1）を付け、その値を動かす。倍率は、その layout で求めた中身の高さに掛ける（3 巡目の 1 で決定、Flutter の `Expansible` の `Align(heightFactor:)` と同じ形。下の「3 巡目で決めたこと」の 1）
+  - **閉じた中身（4 巡目の 7 で決定。PR #1091 のレビューの O1）:** 中身（`content`）は初めて開いた時に作り、以後は保つ。閉じ終えたら中身の箱を `Hidden` で隠し、中身の Scope を止める（`Scope.Pause`。Stack と同じ）。開け閉めの間は隠さず、倍率を 0 と 1 の間で動かす。閉じ終えた時は `Hidden` にするので、倍率 0 のまま止めることはない。倍率だけで閉じると、Tab とナレーターが高さ 0 の中身に届くためである。Flutter の `Expansible` も、閉じ終えた中身を `Offstage` で隠し、`TickerMode` で止める（`widgets/expansible.dart` 454〜459 行目）。閉じている中身を作らないのは、Flutter の `ExpansionTile` の既定（`maintainState` が false、`material/expansion_tile.dart` 131 行目）と同じである。Accordion の区画も同じにする
+- **Accordion（9 巡目。閉じ方は 1 巡目の 12 で決定）:** 1 つだけ開く形（`Signal<TKey?>`）と、いくつも開く形（キーの集合）を持つ。1 つだけ開く形で開いている見出しを押すと閉じ、全部が閉じた状態（null）を許す（Flutter の `ExpansionPanelList.radio`、`material/expansion_panel.dart` 358 行目）。`Collapsible = false` では閉じず、上の a11y の表のとおり示す（Fluent v9 の既定、`useAccordion.ts` 55〜56 行目）。区画は Expander と同じく閉じた中身を保つ
+- **GroupBox（9 巡目）:** 見出しで名前の付く Group で、見出しにアクセスキーを持つ。アクセスキーは見出しの文字の書き方（§13.1「窓全体のアクセスキー・Label・メニューバー」）で付け、押すと中の最初のフォーカスできるノードへ動く
+- **Stepper（1 巡目の 13 で決定）:** `TabStrip` に段ごとの状態（済み、誤り）と使えるか、「順に進む」の設定を足した部品で、選び方は手動（`TabSelection.Manual`）である。順に進む時は、済んだ段と今の段の次までしか選べない。中身は Stack で、選んだ段のキーで出す。「次へ」「戻る」のボタンは持たず、アプリが置いてキーのシグナルを書く（Flutter の `controlsBuilder`、`material/stepper.dart` 344 行目も、ボタンをアプリに作らせる口である）。キーと a11y は MUI と同じ形である（段は役 tab、`aria-posinset`・`aria-setsize`、`StepButton.js` 118〜121 行目。順に進むのが既定、`Stepper.js` 121 行目）
+- **Viewbox（8 巡目。切り抜きは 1 巡目の 14 で決定）:** 中身を `ImageFit` で箱に合わせて縮める（大きくもする）変形のノードである。中身は制約無しで layout し、箱の大きさが変わっても中身の制約は変わらないので、中身の layout は走らず変形だけが変わる（Avalonia は中身を無限の大きさで測り（`Viewbox.cs` 132 行目）、Flutter は中身を制約無しで layout する（`rendering/proxy_box.dart` 2922 行目）。2 巡目の 11 の「測ること」の 7 がこれを確かめる）。はみ出す時（`Cover` と `None`）は切り抜く。Avalonia の `Viewbox` も `ClipToBounds` の既定が true で（`Viewbox.cs` 34 行目）、同じ `ImageFit` を使う `Image` と同じになる。`ImageFit` に `fitWidth`・`fitHeight` は足さない
+- **文言（行 LC4 の辞書に足すことは決定、Issue #910。中身は 2 巡目の 7・8・9・10 で決定）:**
+
+  | 鍵 | 英語 | 日本語 | 使う所 | 出典 |
+  | --- | --- | --- | --- | --- |
+  | `closeButtonLabel` | "Close" | 「閉じる」 | タブの閉じるボタンの名前と Tooltip | Flutter の `material/material_localizations.dart` 1191 行目（82 言語）。行 B7 も同じ鍵を足すので、先に入る行が足し、後の行は使う |
+  | 帯のスクロールのボタン（後ろ） | "Scroll tab list backward" | 「タブ一覧を後ろへスクロール」 | スクロールのボタンの Tooltip | WinUI の `TabView/Strings/en-us/Resources.resw` 140〜141 行目と `ja-JP` の同じ行。英語と日本語だけ |
+  | 帯のスクロールのボタン（前） | "Scroll tab list forward" | 「タブ一覧を前へスクロール」 | 同じ | 同じ 144〜145 行目 |
+  | Stepper の済み | "Completed" | 「完了」 | 段の説明 | Flutter の `StepState.complete`（`material/stepper.dart` 40 行目）の名前。英語と日本語だけ |
+  | Stepper の誤り | "Error" | 「エラー」 | 段の説明 | 同じ `StepState.error`（47 行目）。英語と日本語だけ |
+
+  - 選ばれたタブの閉じるボタンの Tooltip には、`tabs::Close` のキーをキーマップから引いて、メニューと同じく別の文字として添える（`element.KeyBindingFor<T>()`、`src/XylemUI.Core/Elements/ElementExtensions.cs` 1526 行目、`ToDisplayString(PrimitiveStrings)`、`src/XylemUI.Primitives/KeyDisplayExtensions.cs` 32 行目）。ほかのタブでは文だけを出す（zed の `Tooltip::for_action_in`、`crates/workspace/src/pane.rs` 3037〜3048 行目）。「{0} ({1})」の書式のメッセージは足さない
+  - タブの位置、Expander と Accordion の開閉、区切りの名前、GroupBox には文言を足さない（2 巡目の 10 で決定）。UIA の PositionInSet・SizeOfSet と ExpandCollapse の状態が伝え、区切りと GroupBox の名前は labelled-by で取る
+  - 行 AX2 で AccessKit の `invalid` が UIA に出るようになった時に、Stepper の誤りを状態へ移すかは、行 AX2 の行の文に書いた（2 巡目の 9 で決定）
+- **テーマ（1 巡目の 15 で決定）:** 写す元は部品ごとに違う。どの値も、写した元のファイルと行をこの節の表に書いてから実装の 7 つ目に入れ、ハイコントラストは §13.2 の 8 色で上書きする（行 B1 と同じ）
+
+  | 部品 | 写す元 |
+  | --- | --- |
+  | Tabs の帯（下線の形） | Fluent v9 の `TabList`（`react-tabs`、`TabList.types.ts` 51〜102 行目の `appearance`・`size`・`vertical`）。行 B5 の Pivot と SelectorBar も使う |
+  | Tabs の帯（文書のタブの形） | WinUI の `TabView`（`TabView_themeresources.xaml`、幅の 3 つの形は `TabView.idl` 6〜11 行目）。閉じるボタンを持つ。行 DK1 と文書のタブが使う |
+  | Accordion | Fluent v9 の `react-accordion` |
+  | Expander | WinUI の `Expander_themeresources.xaml` |
+  | 区切り、GroupBox、Stepper | Fluent 2 のトークン（線、余白、角丸）から組み、どのトークンから作ったかを書く。区切りの当たりの幅もここで決める |
+
+  - `Compact` でも B3 の部品の寸法は変えない。WinUI の Compact の辞書（`controls/dev/dll/DensityStyles/Compact.xaml` 8〜23 行目）に、TabView・Expander・区切りの値が無いためである（2 巡目の 11 で決定）
+- **見た目の口:** Primitives の部品は見た目を持たない（§13.1）。アプリが見た目を渡す所は、`TabStrip` と Tabs の `tab`、`TabStripOptions.Leading`・`Trailing`・`ScrollButton`、Stepper の `step`、Expander と Accordion の `header`、GroupBox の `header`、各部品の `content` である。区切りの線は `SplitViewOptions.Splitter`、当たりの幅は `SplitViewOptions.HitThickness` で受ける（4 巡目の 5 で決定）
+- **options の record の `ToString`:** 上の options の record と見え方の record struct は、§0.1「record の文字」の形の `ToString` を書く（行 TH3）
+- **スレッド:** 部品の関数は、ほかの `Element` を作る関数と同じく UI スレッドで呼ぶ（§2.12）
+- **3 巡目で決めたこと（2026-12-06、オーナーがすべて推奨のとおりに決定。[Issue #1089 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7454382981)）:**
+  1. **Expander の高さの動き（3 巡目の 1）:** Core に倍率の layout の性質（Flutter の `heightFactor`）を足す形（C）にする。性質は新しい行 L14 の `LayoutStyle.HeightFactor` で、行 B3 の実装の 5 つ目の前に入れる。費用は中身の高さを動かす形（B）と同じだった（下の「設計の PR で測ったこと」の 2）。C は layout の結果を読み戻さないので、開いている間に中身の高さが変わっても、同じフレームで正しい高さになる。B は前のフレームの高さを目標にし、開き終えた時に書いた `Height` を外す必要がある。WinUI の形（高さは一度に変え、中身の変形だけを動かす）は、下の区画が跳ぶので採らない
+  2. **区切りの読み取り専用（3 巡目の 2）:** 役 Separator と `Range` とハンドラを保ち、accesskit_consumer の `is_read_only_supported` に `Role::Splitter` を足す 1 行の直し（上流の issue #866 が示す直し）を、行 AX2 で上流に出す。入った版を同梱するまで、Windows では区切りの RangeValue の IsReadOnly が true で、値は読めるが支援技術からは書けない（下の「設計の PR で測ったこと」の 4、§4.4.1「読み取り専用」）。キーで動かすことは a11y と関係なく働く。値を読めてキーで動かせる区切りは APG の Window Splitter の形で、Windows Community Toolkit の `Sizer` と Avalonia の `GridSplitter` は値を出さない
+  3. **区切りのドラッグの layout（3 巡目の 3）:** ドラッグ中は各区画を毎回並べ直す形（9 巡目、zed の形）を保つ。2 つの区画に 5,000 ノードずつ置いた場面で、ドラッグの 1 フレームの `layout` は 3.2〜3.6 ms で、§11.3 の Layout の予算（120 Hz で 2.0 ms）を超えた（下の「設計の PR で測ったこと」の 3）。費用は幅が変わった行の layout にあり、窓の幅の変更と同じ種類なので、区切りでは直さない。多くの行を持つ木の幅の変更（窓の縁と区切りのドラッグ）を、行 M1b で Flutter・Avalonia・GPUI の同じ場面と比べてから、直す所を決める。実装の 6 つ目は、この場面の段ごとの時間と割り当て 0 を測り、2.0 ms は判定に使わない
+- **4 巡目で決めたこと（2026-12-06、オーナーがすべて推奨のとおりに決定。[Issue #1089 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7454617437)）:** 3 巡目の記録の「問い 1（API の形）」を分けた 6 つと、PR #1091 のレビューの O1・O5 から出た 2 つである
+  1. Tabs は、帯の `TabStripOptions<T>? strip` と中身の `StackOptions? stack` を別々の引数で受ける（Flutter の `TabBar` と `TabBarView` の形）。中身の options の引数名 `stack` は、5 巡目でオーナーが決めた（中身を作る関数の引数 `content` と重ならず、型の名前から取る `strip` とそろう。[Issue #1089 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7454654616)）。1 つの record に並べる形は、帯の欄が 2 か所に重なるので採らない
+  2. タブと段の見た目の関数に、状態を値の record struct（`TabLook<T>`・`StepLook<T>`）で渡す（zed の `Tab` の形、`crates/ui/src/components/tab.rs` 35〜36 行目）。段の番号と状態と閉じるボタンは、疑似状態で表せない
+  3. 閉じるボタンは部品が作り、中身（アイコン）を `TabStripOptions.CloseButton` で受ける（上の「閉じること」）
+  4. 帯（Tabs と Stepper）と組んだ Stack の中身は TabPanel にし、単独の Stack には役を付けない（上の a11y の表）
+  5. 区切りの線は `SplitViewOptions.Splitter`、当たりの幅は `SplitViewOptions.HitThickness` で受ける。当たりの帯、キー、a11y は部品が持つ
+  6. Accordion は 3 つの多重定義のまま、渡すシグナルの型で形を選ぶ
+  7. 閉じた Expander と Accordion の中身は、上の「Expander」の「閉じた中身」のとおりである
+  8. 端の場合:
+     - **区画が 1 つの SplitView（8-1）:** 区切りを作らず、その区画が全体を占める（zed の `PaneGroup` は区画が 1 つの時に軸を持たない、`crates/workspace/src/pane_group.rs` 52・69〜77 行目）。たたんだ区画は一覧に残るので、その区切りは残る
+     - **Expander を開いた時のスクロール（8-2）:** 外のスクロールする箱を動かさない。WinUI の `Expander.cpp`、Avalonia の `Expander.cs`、Flutter の `Expansible`・`ExpansionTile`・`ExpansionPanelList`、Fluent v9 の Accordion、zed の `Disclosure` も動かさない
+     - **一覧から消えた項目の子（8-3）:** Stack が作った子（Stack が Scope を持つ子）は、一覧から消えた時に捨てる。外の Scope が持つ中身（行 DK1 のドックが持つ中身）は捨てず、木から外すだけにする（9 巡目と行 RP1）。zed の `Pane` も閉じたタブの項目を捨てる（`crates/workspace/src/pane.rs` 2135 行目の `_remove_item`）
+     - **単位と DPI（8-4）:** `KeyboardStep` と `HitThickness` は論理画素で持ち、DPI が変わっても値を変えない。Avalonia の `GridSplitter.KeyboardIncrement`（`GridSplitter.cs` 46〜47 行目）と Windows Community Toolkit の `SizerBase.KeyboardIncrement`（`components/Sizers/src/SizerBase.Properties.cs` 74〜75 行目）も論理単位である
+     - **決まった規則から出ること:** SplitView の区画が 0 個なら何も描かない。Stack の一覧が空なら何も見せず、大きさは 0 である（1 巡目の 3 と 2）。Stepper と Accordion の項目が 0 個なら何も描かず、シグナルは書き換えない（1 巡目の 3）。隠した子は `Hidden` で木に残るので、子の中のスクロールの位置は保たれる（9 巡目と上の 7）
+- **名前のある行が決めること:** 倍率を min-content と max-content の計測にも掛けるか、倍率 0 と 1 の意味、幅の倍率を足すかは、行 L14 の Grill で決める。Viewbox の中身に倍率を持つノードがある時の計測も、同じ Grill で扱う。区切りの SetValue を UIA のどこが断ったかは、行 AX2 で上流の直しを入れた後に、UIA のクライアントのテストで値が届くことを確かめて閉じる
+- **設計の PR で測ったこと（1 巡目の前提の 3 つと、区切りの読み取り専用。記録は `docs/benchmarks/b3-design.md`）:** NativeAOT の Release で、論理プロセッサ 2 に固定し、2 つの形を交互に 8 回ずつ（区切りは 6 回）流した。範囲は各回の中央値の最小〜最大である。場面は作業用で、`main` には入れていない
+
+  1. **隠したタブの Scope（20 タブ × 2,000 ノード、19 を隠す。各タブに時計のシグナルを読む Effect が 20）:** 止める形と止めない形で、40,022 ノードの木の管理ヒープは同じ 94.5 MB だった。`Scope.Pause` はノードを保つので、メモリは変わらない。何もしないフレームは、どちらも 0.1 µs だった（変わったものが無いので、layout も描く段も走らない）。違いは、時計が進むフレームの入力の段だけである。止める形は Effect が 20 回走って 1.5〜1.7 µs、止めない形は 400 回走って 13.7〜20.2 µs だった（最大の 20.2 µs の回は、走り終えた時の CPU の負荷が 90 % で、ほかの `dotnet` のプロセスが走っていた。排他のロック（`.dev/gate-lock.md`）は、ロックを通る実行どうしを順にするだけで、ほかのセッションのビルドのような、ロックを通らないプロセスは止めない）。Effect 1 回あたり約 33 ns で、Effect の数に比例する。割り当ては、どちらも 1,000 フレームで 0 バイトだった。止める形（1 巡目の前提、9 巡目の決定）を保つ
+  2. **Expander の高さの動き（30 の区画、3,122 ノード。15 番目の区画の中身（186 論理画素）を 30 フレームで開く）:** 中身の高さを動かす形（B）は `layout` が 5.3〜6.7 µs、Core に倍率の性質を足した試作（C）は 5.8〜17.2 µs（17.2 µs の回は、走り終えた時の CPU の負荷が 63 % で、ほかの回は 8〜34 % だった。その回を除くと 5.8〜6.2 µs）だった。layout の後のフレーム（`WindowFrames.RunFrame`。描く先は何もしない作業用の物で、段の内訳は取っていない。内訳は実装の 5 つ目が測る）は、どちらも 249〜463 µs で、形による違いは無い。割り当ては、どちらも 0 バイトだった。1 フレームで layout の算法が走るノードは、B が 9、C が 12 である。C は中身の高さを中身から求め直すので、開く区画の中で 3 つ多く走る。費用で B と C を選び分けることはできない
+  3. **区切りのドラッグ（2 つの区画に 500 行ずつ。行は文字の葉 1 つと 8 × 8 の箱 8 つで、全体で 10,005 ノード）:** ドラッグの 1 フレームで、入力（2 つの重みを書く）が 1.1〜1.6 µs、`layout` が 3.2〜3.6 ms（最大 3.9〜4.8 ms）、layout の後のフレームが 2.0〜2.1 ms（段の内訳は実装の 6 つ目が測る）、合わせて 5.2〜5.8 ms だった。割り当ては 0 バイトだった。区画の幅が変わると、1,000 の行がすべて新しい幅で layout し直される。1 フレームで layout の算法が走るノードは 3,114 で（JIT で数えた。文字の葉を同じ大きさの箱にすると 2,986）、行 1 つにつき約 3 回である。1 回あたり約 1 µs で、行 V1a の幅が変わる時の文字の葉と同じ程度である。窓の幅を変えた時に同じ木が払う費用と同じ種類で、区切りに固有の費用ではない。60 Hz のフレーム（16.7 ms）には収まるが、§11.3 の Layout の予算（120 Hz で 2.0 ms）は超える（上の「3 巡目で決めたこと」の 3）
+  4. **区切りの読み取り専用（UIA のクライアントのテスト、`XylemUI.Desktop.Tests`）:** `OnSetRangeValue` を持つ Separator は、UIA の ControlType が Separator で、RangeValue の IsReadOnly が true だった。`IUIAutomationRangeValuePattern::SetValue` は `0x80131509`（UIA_E_INVALIDOPERATION）を返し、ハンドラは呼ばれなかった。同じ木の Slider は IsReadOnly が false で、SetValue が `S_OK` を返し、ハンドラに値が届いた。§4.4.1 の「SetValue だけは届く」は誤りだったので、直した。Narrator では確かめていない
+
+- **測ること（実装の PR。2 巡目の 11 で決定。`bench` の規則のとおり、NativeAOT の Release で交互に 3 回以上、各側の最良）:** 場面は `XylemUI.E2E` に `tabs`・`splitview`・`expander`・`viewbox` の 4 つを作り、`theme-follow` を広げる
+  1. 作り済みのタブへの切り替え（`tabs`。20 タブ × 2,000 ノード）: Ctrl+Tab のフレームの段ごとの時間（入力と Scope の再開、見せ直した部分木の `layout`、描く段）と割り当て 0
+  2. 初めて選ぶタブ（同じ場面）: 作る時間と、割り当ての数と大きさ（0 にはならないので値を書く）
+  3. 帯の矢印と Stepper の矢印のフレームの割り当て 0
+  4. あふれた帯（`tabs`。100 タブ）: End で最後のタブを選んで見える所へスクロールするフレームの時間と割り当て 0
+  5. 区切りのキー（`splitview`）: 矢印と Enter（たたむ・戻す）のフレームの割り当て 0。「画素で保つ」区画を含む 3 つの区画で、窓の大きさを変えるフレームの割り当て 0 と段ごとの時間
+  6. Accordion の切り替え（`expander`。1 つだけ開く形で 20 の区画）: 1 つが閉じて 1 つが開く、2 つの動きが重なるフレームの割り当て 0
+  7. Viewbox（`viewbox`。中身は 1,000 ノード）: 窓の大きさを変えるフレームで、中身の `layout` が走らず変形だけが変わることと、割り当て 0
+  8. 1,000 個の Fluent の部品を作る費用（`theme-follow` を広げる）: 閉じた `Fluent.Expander` と `Fluent.GroupBox` を 1,000 個ずつ作る時間と割り当てと、生きている Scope
+  9. NativeAOT の実行ファイルの増分（B3 の部品を使う sample の前後。ILC の map で内訳）
+  - 部品の PR（下の 1〜6）は、自分の場面の段ごとの時間と割り当て 0 を NativeAOT の Release で測り、割り当て 0 はヘッドレスのテストでも確かめる。テーマの PR（7）は 8 と 9 を測る（2 巡目の 1 で決定）
+  - GroupBox と Stack は自分のフレームの経路を持たない。Stack の切り替えは 1 で測る（2 巡目の 11）
+- **確かめ方:** 入力は §12.4 のキーとポインタの注入で入れる
+  - `XylemUI.Primitives.Tests`: キーの表の各行（修飾キーごと、端で回ること、使えないタブを飛ばすこと、入れ子の Tabs で内側が勝つこと）、選び直しの 3 つの場合（消えた選択、最初から無いキー、空の一覧）、フォーカスを戻すこと、隠したタブの Scope が止まること、閉じる要求の 4 つの手段、主の区画の選び方と Enter・Home・End・Esc・ダブルクリック、最小で止まるドラッグ、a11y の表の役と状態と関係、区画の名前が無い時の Debug の失敗
+  - `XylemUI.Desktop.Tests`: 区切りの RangeValue と Stepper の段の FullDescription を、UIA のクライアントで読む
+  - `XylemUI.Core.Tests`: Viewbox の 5 つの `ImageFit` の変形と切り抜き、窓の大きさの変更で中身の layout が走らないこと
+  - `XylemUI.Theme.Fluent.Tests`: 表の値、`Compact` で変わらないこと、ハイコントラストの上書き
+  - golden: 各部品の状態を、明・暗・ハイコントラストで（WARP）
+  - 費用（`XylemUI.E2E`）: 上の「測ること」
+  - 設計の PR で、この節の公開の型とメソッドを作業用のプロジェクトにスタブで写してコンパイルした（`design-docs` の規則）
+- **実装の PR の分け方（2 巡目の 1 で決定）:** どの PR も、入れる部品のキーと a11y を同じ PR に持ち、半分だけの機能を出さない（`scope` の規則）
+  1. Core: Viewbox（`ImageFit`、はみ出す時に切り抜く既定）
+  2. Primitives: Stack、`TabStrip`、Tabs（選ぶこと、キー、a11y、フォーカスを戻すこと、Scope を止めること、あふれた時のスクロールとスクロールのボタン）
+  3. Primitives: タブを閉じることと並べ替え（閉じるボタン、Delete・Ctrl+F4・中ボタン、閉じた後の選び直し、キーと行 DD1 のドラッグでの並べ替え）
+  4. Primitives: Stepper（段の状態、「順に進む」、キー）。2 の後
+  5. Primitives: Expander、Accordion、GroupBox。行 L14（`LayoutStyle.HeightFactor`）の後（3 巡目の 1 で決定）
+  6. Primitives: SplitView
+  7. Theme.Fluent: 全部の部品の見た目と golden、Narrator での実機の確認
+  - 1・2・5・6 は互いにファイルが重ならないので、別々の worktree で並べて進める。3 と 4 は 2 の後、5 は行 L14 の後である
+  - 行 LC4 は済んでいるので、文言を持つ PR は待たない（2 巡目の前提の事実）
+
+**一覧とデータの組（行 B4。Grill は 3・6・9・10 巡目（Issue #863・#910・#916・#917）と、行 B4 の Grill の 1 巡目と 2 巡目（Issue #1095））:** §13.1「出す部品の範囲」の組 B4 の部品である。1 巡目の 20 の問いと 2 巡目の 16 の問いは、2026-12-06 にオーナーがすべて推奨のとおりに決めた（オーナーの答えは、1 巡目が「すべて推奨案で進めてください」、2 巡目が「推奨案で進めてください」。1 巡目は [Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7454538736)、2 巡目は [Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7454781311)）。下では、その項に「1 巡目の N で決定」「2 巡目の N で決定」と書く。Grill の 3・6・9・10 巡目で決まったことは、ロードマップの行 B4 と `docs/design-decisions.md`「一覧と表（行 B4）」にあり、ここでは「10 巡目」のように書く。
+
+2 つの巡が形を決めずに残した公開の型と既定は、3 巡目の 22 の問いにした（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457302272)）。22 の問いは、2026-12-06 にオーナーがすべて推奨のとおりに決めた（オーナーの答えは「推奨案で進めてください」。[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457329843)）。下では、その項に「3 巡目の N で決定」と書く。3 巡目でも問わなかった名前・引数の並び・既定は、「提案（オーナーの確認待ち）」と書く。オーナーの決定ではなく、マージの前に問う（`design-docs` の規則）。
+
+比べた版と読み方は、Grill と同じである。Flutter 3.47.8、Avalonia 12.1.4、zed v1.25.3 は手元の `.repos/` の tag で、WinUI は microsoft-ui-xaml のコミット `63a885f3d6`、Avalonia TreeDataGrid は `914572f`、Windows Community Toolkit の DataGrid は `winui-7.1.2`、SettingsCard は CommunityToolkit/Windows の `73f08346` で読んだ。Flutter のパスは `packages/flutter/lib/src/` から、Avalonia は `src/Avalonia.Controls/` から、zed は `crates/` から書く。WAI-ARIA APG の Listbox・Treeview・Treegrid の頁は、Grill の下調べが 2026-12-06 に読んだもので、設計の PR では読み直していない。
+
+- **部品:** ListBox（仮想化対応）、格子の一覧（GridView）、ツリー、表（列と見出し、読むだけ）、列のあるツリー、並べ替えのできる一覧、めくる一覧（FlipView）、チェックや切り替えの付いた行、列で階層を見せる一覧（Miller columns）、PropertyGrid、設定の行。設定の行だけはテーマに置き（10 巡目）、ほかは Primitives とテーマの両方に置く。選択は全部の部品が 1 つの `SelectionModel<TKey>` を使う（10 巡目。GridView も同じ、1 巡目の 1）
+- **前に要る行:** テーマの土台（行 TH1〜TH3）、a11y の役と状態（行 AX1）、キーマップ（行 KM1a〜KM3）、部品の文言（行 LC4）、ドラッグ＆ドロップ（行 DD1。囲んで選ぶ時の端のスクロールと並べ替えのドラッグ）、行 B1 のボタン、行 B3 の Expander（開く設定の行）は済んでいるか、この行より前に入る。表の実装（下の分け方の 7）は行 AX4 の後（1 巡目の 20）、GridView（同じく 12）は行 P02e2 の後（9 巡目、2 巡目の 1）である。右から左の左右の入れ替えは行 P03b で実装する
+- **Core に足すもの（2 巡目の 1 で決定。実装の 1〜3 つ目）:**
+  1. 一覧の口: `VirtualListState` の 2 つの口（インデックスの行をその場で作ってフォーカスする、行の位置を引く。10 巡目）、行を上に残す口（2 巡目の 9・10）、平らにしたツリーの a11y の入れ子（2 巡目の 11、§3.4.2「平らに並べたツリー」）
+  2. 2 次元: `VirtualFor` の箱が交差軸もスクロールすること（1 巡目の 15。交差軸は仮想化しない）、列の仮想化（2 巡目の 7）、ホイールを軸ごとに渡すこと（2 巡目の 8、§3.4.1「ホイールを配る相手」）
+  3. スナップ: スクロールが止まる時にページの境目へ揃えること（1 巡目の 18）
+  - 口の形（型と名前）は、3 巡目の 10〜13・19・20 で決定（下のコードの塊。[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457329843)）
+  - 実装の 1 つ目が問うた 3 つ（問い 14〜16）は、2026-12-06 にオーナーがすべて推奨のとおりに決めた（オーナーの答えは「推奨案で進めてください」。[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457613081)）
+    - **`FocusIndex` の戻り値（問い 14）:** `bool` である。行を作り、行の中の Tab の順で最初のフォーカスできるノードにフォーカスできたら true を返す。フォーカスできるノードの無い行は、スクロールだけして false を返す。そのために作った行はすぐに離し、次のフレームが範囲の中の行として作る（範囲の外で layout されていない行を、a11y の段に読ませない。PR #1123 のレビューの O4）。範囲の外の番号は、`ScrollToIndex` と同じく `ArgumentOutOfRangeException` である。XylemUI の `Element.Focus()` も Avalonia の `InputElement.Focus()` も `bool` を返し、ListBox は false を見て使えない行を飛ばせる
+    - **a11y の入れ子の口（問い 15）:** `VirtualOptions.AccessibleParent`（項目の a11y の親の番号。無ければ -1）と `VirtualOptions.AccessibleItem`（行を作っていない祖先の節に書く役・名前・`Level`・位置・数・開閉）である。位置と数と深さは部品が数え、Core は節を入れ子にするだけである。子の数を知るのは部品で、WinUI の TreeView の peer も部品の木から数える（`controls/dev/TreeView/TreeViewItemAutomationPeer.cpp` 110〜161 行目）。§4.4.1「平らに並べたツリー」に節の作り方を書いた
+    - **上に残す行のノード（問い 16）:** 元の行のノードそのものである。作る範囲の外なら作って layout し、描画とヒットの段で上へ平行移動して、ほかの行の後に描く。押すとフォーカスがその行に入り、行は元の位置へスクロールする。a11y の節も 1 つで、二重にならない。WinUI は見出しの要素そのものを留め（`dxaml/xcp/dxaml/lib/ModernCollectionBasePanel_StickyHeaders.cpp` 28〜37 行目）、Flutter の `PinnedHeaderSliver` も見出しのウィジェットそのものを留める。写しを作る形（zed の `sticky_items`）は、同じキーの行が 2 つでき、フォーカスとホバーの状態が分かれる
+    - **位置の口の引数（問い 18。2026-12-07 にオーナーが推奨のとおりに決定、[PR #1123 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1123#issuecomment-7468163988)）:** `PositionOf` は番号 0 から項目の数までを受け、項目の数は最後の行の終わりの位置を返す。PageDown や「最後まで送る」処理が終わりの位置を使う（Flutter 3.47.8 の `computeMaxScrollOffset` も `childCount * itemExtent`）。その外は呼び出し側の誤りなので `ArgumentOutOfRangeException` を投げる（WinUI の `ItemsView::StartBringItemIntoView` も範囲の外で投げる。`controls/dev/ItemsView/ItemsView.cpp` 2239〜2241 行目）。`IndexAt` は空の一覧で -1 を返し（WinUI の `TryGetItemIndex` と Avalonia の `FirstRealizedIndex` と同じ慣例）、NaN と無限大で `ArgumentOutOfRangeException` を投げる。有限の位置は 0 から最後の行までに丸める
+    - **上に残す行の並べ方（実装の 1 つ目で書いた形）:** 上に残す行は、ビューポートの始めの行から `StickyParent` で親をたどった鎖で、根から順に前の行の後ろに重ねる。始めの行の次の行がその行の子孫なら、始めの行も鎖に入る（開いた親へスクロールした時）。鎖の行の子孫でない次の行が、その行の終わりより前に始まると、その行を上へ押し出し、鎖はそこで終わる。描く順は深い行からで、押し出された行は上の行の下へ潜る。描画とヒットの段は行を平行移動して描き、窓の中の矩形（`WindowFrames.WindowBox`）と a11y の節の矩形も同じだけ動かす。`ScrollToIndex` と `FocusIndex` は、行の上に残る祖先の長さの分だけ、ビューポートの始めを空けて置く。上に残る行の下に隠れた行にフォーカスが移ると、その行を残る行の下へ出す
+
+```csharp
+// XylemUI.Core に足す。足すことは 1 巡目の 15・18、2 巡目の 7〜11、10 巡目で決定。下の口の形は 3 巡目で決定。
+// ScrollAxis の名前と値は提案（オーナーの確認待ち）。FocusIndex の戻り値と a11y の入れ子の 2 つの口は、実装の 1 つ目の問い 14・15 で決定
+public sealed record VirtualOptions
+{
+    // 今の 3 つ（CacheExtent、FixedExtent、EstimatedExtent）に足す
+    public ScrollAxis? Axis { get; init; }            // 両方の軸がスクロールする箱で仮想化する軸。null は今のまま（3 巡目の 10 で決定）
+    public Func<int, int>? StickyParent { get; init; } // 番号の行を上に残す親の番号。無ければ -1（3 巡目の 12 で決定）
+    public Func<int, int>? AccessibleParent { get; init; }            // a11y の木で番号の節が入る親の番号。無ければ -1（問い 15 で決定）
+    public Func<int, AccessibilityInfo>? AccessibleItem { get; init; } // 行を作っていない祖先の節の値（問い 15 で決定）
+}
+
+public enum ScrollAxis : byte { Vertical, Horizontal }
+
+public sealed class VirtualListState
+{
+    // 今の Scroll、VisibleRange、ScrollToIndex に足す（10 巡目で決定。名前と形は 3 巡目の 19 で決定）
+    public bool FocusIndex(int index, ScrollAlign align = ScrollAlign.Nearest);   // その場で作って並べ、行の最初のフォーカスできるノードへ。取れたか（問い 14 で決定）
+    public float PositionOf(int index);   // 作っていない行は見積もり。番号は 0 から項目の数まで（数は最後の行の終わり）、外は ArgumentOutOfRangeException（問い 18）
+    public int IndexAt(float position);   // 空の一覧は -1、有限でない位置は ArgumentOutOfRangeException（問い 18）
+}
+
+public static Element ScrollSnap(this Element box, float? interval = null);   // null は見える大きさ（3 巡目の 13 で決定）
+```
+
+- 列の仮想化の Core の形は、表が持つ列の範囲を各行のセルの入れ物が読む TreeDataGrid の形である（3 巡目の 11 で決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457329843)）。型は実装の 2 つ目の Issue で書く。行 V2D は、この行の実装の 2 つ目が入れる交差軸のスクロールと列の仮想化の上に、編集できる表（行 DG1）と予定表（行 SC1）に要る残り（作る範囲の外のセルへのフォーカス、列の固定の区画）を足す行にする。2 つの形の比べは、この行の実装の 7 つ目（10 万行 × 100 列）が測る（3 巡目の 22 で決定）
+
+```csharp
+// XylemUI.Primitives に足す。モードの 4 つ（10 巡目）、補集合を持つ自分の型と読む口（1 巡目の 2）、
+// OnInvoke（1 巡目の 7）、OnMove の要求（1 巡目の 11）、SelectionRequired（1 巡目の 5）、注に「3 巡目の N」と書いた形は決定。
+// それ以外の名前・引数の並び・既定は提案（オーナーの確認待ち）
+public enum SelectionMode : byte { Single, Multiple, Extended, None }
+
+public sealed class SelectionModel<TKey> where TKey : notnull
+{
+    public SelectionModel(SelectionMode mode = SelectionMode.Single);   // モードをモデルに持つ（3 巡目の 2 で決定）
+    public SelectionMode Mode { get; }
+    public bool IsSelected(TKey key);    // 版のシグナルを読む（3 巡目の 1 で決定）
+    public int Count { get; }            // 補集合の形では、付いた部品の項目の数から除いたキーの数を引く
+    public IEnumerable<TKey> SelectedKeys<T>(IReadOnlyList<T> items, Func<T, TKey> key);   // 今の項目の並びを渡して列挙（1 巡目の 2）
+    public bool TryGetAnchor(out TKey anchor);   // 範囲の起点（10 巡目）。起点が無ければ false（3 巡目の 21 で決定）
+    public void Select(TKey key);
+    public void Deselect(TKey key);
+    public void Toggle(TKey key);
+    public void SelectRange<T>(IReadOnlyList<T> items, Func<T, TKey> key, int start, int end);   // 番号で渡し、キーで持つ（3 巡目の 3 で決定。名前は Avalonia に合わせ、Toggle と起点を足す）
+    public void DeselectRange<T>(IReadOnlyList<T> items, Func<T, TKey> key, int start, int end);
+    public void SelectAll();   // 補集合の形。除くキーが空なら O(1)（1 巡目の 2）
+    public void Clear();
+}
+
+public static Element ListBox<T, TKey>(IReadOnlySignal<IReadOnlyList<T>> items, Func<T, TKey> key, SelectionModel<TKey> selection,
+    Func<ListRowLook<T>, Element> row, ListBoxOptions<T, TKey>? options = null) where TKey : notnull;
+public static Element ListBox<T, TKey, TGroupKey>(IReadOnlySignal<IReadOnlyList<T>> items, Func<T, TKey> key, SelectionModel<TKey> selection,
+    Func<ListRowLook<T>, Element> row, Func<T, TGroupKey> group, Func<TGroupKey, Element> groupHeader,
+    ListBoxOptions<T, TKey>? options = null) where TKey : notnull where TGroupKey : notnull;   // グループの見出し（2 巡目の 9。型の引数は 3 巡目の 17 で決定）
+
+// 行の見え方: 選ばれた塗りは疑似状態 Selected（§2.13。行 PP1 で入る）、中身を変える値はシグナルの欄（3 巡目の 4 で決定）
+public readonly record struct ListRowLook<T>(IReadOnlySignal<T> Item, IReadOnlySignal<bool> IsSelected);
+
+public sealed record ListBoxOptions<T, TKey> where TKey : notnull
+{
+    public SemanticsOrientation Orientation { get; init; } = SemanticsOrientation.Vertical;
+    public bool SelectionRequired { get; init; }                 // Single で外せない（1 巡目の 5）
+    public Func<T, bool>? IsEnabled { get; init; }               // 使えない項目はキーで飛ばす（Select の規則）
+    public Func<T, string>? TextOf { get; init; }                // 打って探す。null なら探さない（3 巡目の 15 で決定）
+    public Action<TKey>? OnInvoke { get; init; }                 // 1 巡目の 7
+    public Action<IReadOnlyList<TKey>, MoveTarget<TKey>>? OnMove { get; init; }   // null でなければ並べ替えられる（3 巡目の 16 で決定）。行き先は MoveTarget（3 巡目の 21 で決定）
+    public bool RubberBand { get; init; } = true;                // 囲んで選ぶ（1 巡目の 10。Multiple と Extended で働く）
+    public bool StickyGroupHeaders { get; init; } = true;        // 2 巡目の 9
+    public VirtualOptions? Virtual { get; init; }
+}
+
+public readonly record struct MoveTarget<TKey>(TKey Before, bool AtEnd);   // 3 巡目の 21 で決定。AtEnd が真の時の Before は default
+
+public static Element Tree<T, TKey>(IReadOnlySignal<IReadOnlyList<T>> roots, Func<T, TKey> key,
+    Func<T, IReadOnlySignal<IReadOnlyList<T>>> children, Func<T, bool> hasChildren, Signal<IReadOnlySet<TKey>> expanded,
+    SelectionModel<TKey> selection, Func<T, string> textOf, Func<TreeRowLook<T>, Element> row,
+    TreeOptions<T, TKey>? options = null) where TKey : notnull;   // 開いた節の型は 3 巡目の 5、textOf を必須にするのは 3 巡目の 15 で決定
+
+public readonly record struct TreeRowLook<T>(IReadOnlySignal<T> Item, int Level, IReadOnlySignal<bool> IsSelected,
+    IReadOnlySignal<bool> IsExpanded, IReadOnlySignal<CheckState>? Check);
+
+public sealed record TreeOptions<T, TKey> where TKey : notnull
+{
+    public Signal<IReadOnlySet<TKey>>? Checked { get; init; }   // 三つの状態のチェック（1 巡目の 13）。型は 3 巡目の 6 で決定（読み込んでいない子は親の状態を受け継ぐ）
+    public bool LinkChecks { get; init; } = true;               // 親と子をつなぐ（1 巡目の 13）
+    public bool StickyAncestors { get; init; }                  // 既定は切る（2 巡目の 10）
+    public Func<T, bool>? IsEnabled { get; init; }
+    public Action<TKey>? OnInvoke { get; init; }
+    public VirtualOptions? Virtual { get; init; }
+}
+
+public enum CheckState : byte { Unchecked, Checked, Mixed }
+
+public sealed record TableColumn<T, TColumnKey>(TColumnKey Key, Func<Element> Header, Func<IReadOnlySignal<T>, Element> Cell,
+    Signal<ColumnWidth> Width)   // 列のキーの型は 3 巡目の 7、幅の状態の置き場所は 3 巡目の 9 で決定
+{
+    public float MinWidth { get; init; }
+    public float MaxWidth { get; init; } = float.PositiveInfinity;
+    public bool IsResizable { get; init; } = true;
+}
+
+public readonly record struct ColumnWidth   // 固定・比率・中身に合わせるの 3 つ（9 巡目）。値の形と、最小と最大を列の欄にするのは 3 巡目の 8 で決定
+{
+    public static ColumnWidth Fixed(float pixels);
+    public static ColumnWidth Ratio(float weight);
+    public static ColumnWidth Fit { get; }
+}
+
+public enum ColumnResizeMode : byte { Grow, Redistribute }   // 1 巡目の 16。既定は Grow（表が横にスクロールする）。名前は提案
+
+public static Element Table<T, TKey, TColumnKey>(IReadOnlySignal<IReadOnlyList<T>> items, Func<T, TKey> key,
+    IReadOnlySignal<IReadOnlyList<TableColumn<T, TColumnKey>>> columns, SelectionModel<TKey> selection,
+    TableOptions<T, TKey, TColumnKey>? options = null) where TKey : notnull where TColumnKey : notnull;
+public static Element TreeTable<T, TKey, TColumnKey>(IReadOnlySignal<IReadOnlyList<T>> roots, Func<T, TKey> key,
+    Func<T, IReadOnlySignal<IReadOnlyList<T>>> children, Func<T, bool> hasChildren, Signal<IReadOnlySet<TKey>> expanded,
+    IReadOnlySignal<IReadOnlyList<TableColumn<T, TColumnKey>>> columns, SelectionModel<TKey> selection, Func<T, string> textOf,
+    TableOptions<T, TKey, TColumnKey>? options = null) where TKey : notnull where TColumnKey : notnull;   // 列のあるツリー（1 巡目の 14）
+
+public sealed record TableOptions<T, TKey, TColumnKey> where TKey : notnull where TColumnKey : notnull
+{
+    public ColumnResizeMode ResizeMode { get; init; }
+    public TColumnKey? ExpanderColumn { get; init; }   // 列のあるツリーの開閉の印と字下げを置く列。null は最初の列（1 巡目の 14）
+    public double KeyboardStep { get; init; } = 10;     // 「列の幅を変える」のモードの矢印 1 回（2 巡目の 6）
+    public Func<T, string>? TextOf { get; init; }
+    public Action<TKey>? OnInvoke { get; init; }
+    public VirtualOptions? Virtual { get; init; }
+}
+
+public static Element FlipView<T, TKey>(IReadOnlySignal<IReadOnlyList<T>> items, Func<T, TKey> key, Signal<TKey> current,
+    Func<IReadOnlySignal<T>, Element> page, FlipViewOptions? options = null) where TKey : notnull;   // 今のページの型は 3 巡目の 14 で決定
+
+public sealed record FlipViewOptions
+{
+    public SemanticsOrientation Orientation { get; init; } = SemanticsOrientation.Horizontal;
+    public Func<FlipButtonLook, Element>? Button { get; init; }   // 前と次のボタンの中身。ボタンは部品が作る（B3 の閉じるボタンと同じ形）
+}
+
+public readonly record struct FlipButtonLook(ScrollDirection Direction, bool IsEnabled);
+
+public static Element ColumnView<T, TKey>(IReadOnlySignal<IReadOnlyList<T>> roots, Func<T, TKey> key,
+    Func<T, IReadOnlySignal<IReadOnlyList<T>>> children, Func<T, bool> hasChildren, Signal<IReadOnlyList<TKey>> path,
+    Func<T, string> textOf, Func<TreeRowLook<T>, Element> row, ColumnViewOptions? options = null) where TKey : notnull;   // Miller columns（1 巡目の 19）
+
+public sealed record ColumnViewOptions
+{
+    public float ColumnWidth { get; init; } = 220;   // 提案。値はテーマが渡す
+}
+
+public sealed record PropertyItem(string Name, string Category, Func<Element> Editor)   // 10 巡目。リフレクションを使わない
+{
+    public string? Description { get; init; }
+    public Action? Reset { get; init; }                     // 「既定に戻す」（2 巡目の 13）
+    public IReadOnlySignal<bool>? IsDefault { get; init; }  // 真の間はボタンを出さない（3 巡目の 18 で決定）
+}
+
+public static Element PropertyGrid<TKey>(IReadOnlySignal<IReadOnlyList<PropertyItem>> items, Func<PropertyItem, TKey> key,
+    PropertyGridOptions? options = null) where TKey : notnull;
+
+public sealed record PropertyGridOptions
+{
+    public bool Search { get; init; } = true;   // 検索の欄（2 巡目の 13）
+}
+
+// チェックや切り替えの付いた行（10 巡目。行そのものが部品で、Tab で 1 回、Space で切り替え）
+public static Element CheckRow(Signal<bool> isChecked, Element content, CheckRowOptions? options = null);
+
+public sealed record CheckRowOptions
+{
+    public bool IsSwitch { get; init; }   // a11y の役を Switch にする。既定は CheckBox
+}
+```
+
+- **選択のモデル（10 巡目、1 巡目の 2・3・5 で決定）:** 選択はアプリが持つ `SelectionModel<TKey>` で、キーで持つ。中では、明示したキーの集合と、「全部、ただしこれを除く」の補集合の 2 つの形を持つ。「全部選ぶ」は補集合の形にし、除くキーが空なら O(1) である（1 巡目の 2。Avalonia の `Selection/SelectionModel.cs` 281 行目と WinUI の `controls/dev/Repeater/SelectionNode.cpp` 285〜294 行目は、番号の範囲 1 つで同じ費用を得る）。読む口を型のメソッドにしたので、測った結果で中の形を変えても API は変わらない
+  - 設計の PR で、10 万件の「全部選ぶ」を `Signal<IReadOnlySet<TKey>>` と補集合の形の両方で測った（下の「設計の PR で測ったこと」の 1）。前例の形（SegmentedButton・Calendar の `Signal<IReadOnlySet<T>>`）は、この行では変えない
+  - **消えたキー（1 巡目の 3）:** 部品は項目の変化を見て、消えたキーを選択から外す。範囲の起点が消えたら、起点を無くす。ツリーでは、子を返す関数がたどれる全体から消えた時に外し、閉じた節の中の選択は残す。Avalonia（`Selection/SelectionNodeBase.cs` 133〜135・336 行目）と WinUI（`controls/dev/Repeater/SelectionNode.cpp` 515〜541・633 行目）と同じく、選択には今の項目だけが入る。zed の project panel は外さず、読むたびに消えた項目を飛ばす（`project_panel/src/project_panel.rs` 4120〜4126 行目。2 巡目の前提の 1）
+  - **Single の必須（1 巡目の 5）:** 既定では、Single の選んだ行を Ctrl+押下と Ctrl+Space で外せる（WinUI の `controls/dev/ItemsView/SingleSelector.cpp` 32〜43 行目）。`SelectionRequired` を立てると外せず、項目があれば必ず 1 つ選ばれ、a11y に `Required` を書く（Avalonia の `SelectionMode.AlwaysSelected`、`SelectionMode.cs` 26〜29 行目）
+  - **ポインタで選ぶ時機（1 巡目の 8）:** マウスでは押した時に選ぶ。ただし、選ばれた行を修飾キーなしで押した時は、離した時に（ドラッグにならなければ）その行だけに置き換える。タッチとペンは離した時に選ぶ。押した時に選ぶのは Avalonia（`Primitives/ItemSelectionEventTriggers.cs` 34〜35・42・45 行目）、選ばれた複数の行をまとめてドラッグできるのは WinUI の ListView（`dxaml/xcp/dxaml/lib/ListViewBase_Partial_Reorder.cpp` 624 行目）である
+  - **右押し（1 巡目の 9）:** 選ばれていない行の右押しは、その行だけを選んでフォーカスする。選ばれた行の右押しは、選択を変えずにフォーカスだけを移す。Avalonia（`Primitives/SelectingItemsControl.cs` 822〜828 行目）と zed（`project_panel.rs` 6775〜6795 行目）と同じで、メニューが働く先と見えている選択が一致する
+  - **囲んで選ぶ（1 巡目の 10）:** 何も無い所から押してドラッグすると、四角で囲んだ行を選ぶ。ListBox・GridView・表の Multiple と Extended で働き、`RubberBand` で切れる。囲みが端に来たら §7「ドラッグ＆ドロップ」の端のスクロールと同じく自動でスクロールする。作っていない行も、§3.4 の大きさのキャッシュ（位置の累積の和）で範囲に入れる。GTK 4 の `enable-rubberband` と Qt の `QListView.selectionRectVisible` が持つ（比べた 4 つには無い。§13.1 は比べた中に無いことで部品を絞らない、Issue #169）
+  - モデルの型の細部は 3 巡目で決まった（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457329843)）。変化は 1 つの版のシグナルで知らせ、行は `IsSelected(key)` を読み直す（3 巡目の 1）。モードはモデルが持ち、部品はそれを読む（3 巡目の 2）。範囲は呼ぶ時の番号で渡し、モデルはキーにして持つ（3 巡目の 3）。「起点が無い」は `TryGetAnchor` が false を返して表す（3 巡目の 21）
+- **フォーカスと Tab（10 巡目、1 巡目の 4 で決定）:** 行には本当のフォーカスを置き、Tab では 1 回だけ止まる（行 B1 の印）。行がフォーカスを取らない一覧だけ active-descendant（行 AX1）を使う。Tab で一覧に入った時は、最後にフォーカスがあった行（キーで覚える）へ行き、それが無いか消えていれば最初の選ばれた行、それも無ければ最初の行へ行く。覚えるキーは `SelectionModel` でなく部品の状態に持ち、アプリが選択だけを書いた時に動かない。WinUI の ItemsView は「今の項目」を持ち、外から Tab で入るフォーカスをその項目へ向け直す（`controls/dev/ItemsView/ItemsViewInteractions.cpp` 645〜716 行目）。zed もフォーカスのある項目 `selection` を選択 `marked_entries` と別に持つ（`project_panel.rs` 150〜151 行目）
+  - 矢印で作った範囲の外の行へ動く時は、`VirtualListState.FocusIndex` でその場で作ってフォーカスする（10 巡目。次のフレームでフォーカスする形は退けた）。PageUp・PageDown は、`PositionOf` と `IndexAt` で画面の高さだけ離れた行を引く
+- **開く動作（1 巡目の 7 で決定）:** 部品の設定に `OnInvoke(TKey)` を持つ。モードが None 以外なら Enter とダブルクリックで、None なら押下・Enter・Space で働き、支援技術の Invoke でも働く。WinUI の ItemsView の `ItemInvoked` と同じ規則である（`controls/dev/ItemsView/ItemsView.cpp` 424〜427 行目、`ItemsView.idl` 42・60 行目）
+- **並べ替え（1 巡目の 11 で決定）:** 部品は並べ替えず、動かすキーと行き先を知らせる要求 `OnMove` を出し、並べ替えるのはアプリである（Flutter の `ReorderableListView` の `onReorderItem`、`material/reorderable_list.dart` 25〜27・87 行目と同じく要求にする）。行き先は番号でなくキーにする（§3.4 の行をキーで見分ける決まり）。ドラッグした行が選ばれていれば、選んだ行をすべて元の順で動かす（WinUI の `ListViewBase_Partial_Reorder.cpp` 624 行目）。Alt+Up・Alt+Down も同じ要求を出す（10 巡目）。支援技術の独自の操作（Flutter の move to start・up・down・end）は、行 P06 と行 P04 の後にこの部品に足す（10 巡目）
+  - 1 巡目の 11 の文の `TKey? before` は、`TKey` が値の型（`int` のキー）の時に「末尾へ」を表せない（`where TKey : notnull` の型の引数に付けた `?` は、値の型では null を持てない）。設計を書く時に見つけた。行き先は値 `MoveTarget<TKey>(Before, AtEnd)` で渡す（3 巡目の 21 で決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457329843)）
+- **チェックや切り替えの付いた行（10 巡目）:** 行そのものが部品で、Tab で 1 回止まり、Space で切り替え、a11y は CheckBox か Switch である。行の選択（UI の状態）とチェック（データ）は分ける（Flutter の `CheckboxListTile`、libadwaita の `AdwSwitchRow` の形）
+- **ツリー（10 巡目、1 巡目の 12・13 で決定）:** 子を返す関数と「子を持つか」の述語で受け、見えている節を 1 つの `VirtualFor` に平らにする。開いている節はアプリが持つキーの集合である
+  - **閉じた時（1 巡目の 12）:** フォーカスが閉じた節の子孫にあれば、閉じた節へ移す。子孫の選択は残す（項目から消えたわけではないため。上の「消えたキー」）。フォーカスは zed（`project_panel.rs` 1557〜1563 行目）と Avalonia（`TreeViewItem.cs` 295〜312 行目）と同じく閉じた節へ移り、選択は WinUI の TreeView と同じく残る（`controls/dev/TreeView/ViewModel.cpp` 1066〜1105 行目）
+  - **三つの状態のチェック（1 巡目の 13）:** ツリーの設定で、チェックの集合（アプリが持つキーの集合）と、親子をつなぐかの印を持つ。つなぐ時は、親のチェックで子孫を全部切り替え、子の変化で祖先を「チェック・一部・なし」にする。a11y は CheckBox の `Toggled` の Mixed である。祖先の状態は、子を全部作らなくても、チェックの集合から数えて決める。WinUI の TreeView の形である（`ViewModel.cpp` 1096〜1105 行目）。作っていない子の数え方の費用は、実装の 6 つ目が子が 1 万個の節で測る（2 巡目の 16 の 5）。行 B2b の「ツリーから選ぶ Select」も、この形で複数を選ぶ
+  - **祖先を上に残す（2 巡目の 10）:** `StickyAncestors` を持ち、既定は切る。入れると、一番上に見えている行の祖先を深さの順に上に重ねる。重ねた行を押すと、その節へスクロールしてフォーカスする。重ねた行は a11y の木に足さない（元の行と二重になるため）。zed は既定で入れている（`assets/settings/default.json` 944〜945 行目）が、部品としてのツリーを持つ WinUI・Avalonia・Flutter は持たない
+  - **平らにしたツリーの a11y（2 巡目の 11）:** a11y の木の中で、TreeItem を親の TreeItem の下に入れ子にする。Active の行の祖先の行が作られていない時は、その祖先の節を、行のノードなしで、キーと名前（`textOf`）から書く。位置と数は兄弟の組で数え、数は親の節（入れ物）に書き（§4.4.1「数は入れ物に」）、`Level` も書く。WinUI の TreeView は平らな ListView の行から節の木をたどって位置と数と深さを出す（`controls/dev/TreeView/TreeViewItemAutomationPeer.cpp` 110〜128・131〜146・149〜161 行目）。§3.4.2「平らに並べたツリー」に Core の側を書いた
+  - 打って探すのは、開いている節だけである（APG。10 巡目）
+- **表（9 巡目、1 巡目の 15〜17・20 で決定）:** 読むだけの表と行 DG1 の編集できる表は、1 つの列と行の形にする。列は安定したキーを持つ型付きの定義で、セルは（行のキー、列のキー）で見分け、列の幅は行の外の状態に持つ。見出しには並べ替えの印と絞り込みのボタンの場所を置き、見出しを押しての並べ替えは行 DG1 である。行の入れ物は、固定の区画に分けられる形にする。キーの文脈の名前は `Table` である
+  - **横のスクロール（1 巡目の 15）:** `VirtualFor` の箱が、スクロールの軸のほかに交差軸もスクロールする（交差軸は仮想化しない）。行の交差軸の大きさは、箱の内容の幅か、行が求める幅の大きい方である。見出しは箱の外に置き、同じ横の位置を読む。Avalonia の TableView は 1 つの ScrollViewer で縦と横にスクロールし（`src/Avalonia.Themes.Fluent/Controls/TableView.xaml` 84 行目）、見出しは横の位置に付いていく（`Presenters/TableViewColumnHeadersPresenter.cs` 71・101 行目）。設計の PR で、縦の箱を横の箱で包む形と費用を比べた（下の「設計の PR で測ったこと」の 3）
+  - **列の仮想化（2 巡目の 7）:** 行の中のセルは、見えている列と、その前後の `CacheExtent` の列だけを作る。列の幅の累積の和（行の大きさのキャッシュと同じ Fenwick 木）から見えている列の範囲を引く。セルの同一性は（行のキー、列のキー）なので、横にスクロールしても残る列のセルは作り直さない。「中身に合わせる」の列は作ったセルだけを測り、まだ作っていない列は見積もりの幅にする。TreeDataGrid の形である（`Primitives/TreeDataGridCellsPresenter.cs` 12・32 行目、`Primitives/TreeDataGridColumnarPresenterBase.cs` 26〜34 行目）。設計の PR で、作る列の数と隠し方で縦のスクロールの費用がどう変わるかを測った（下の「設計の PR で測ったこと」の 3）。列を仮想化した形と全部の列を作る形の比べは、実装の 7 つ目が 10 万行 × 100 列で測り（2 巡目の 16 の 7）、仮想化した形が縦のスクロールで遅ければ持ち帰る
+  - **列の幅のドラッグ（1 巡目の 16）:** ドラッグした列を画素の幅にし、比率の列が残りを分け、和が表の幅を越えたら表が横にスクロールする（`ColumnResizeMode.Grow`、既定。Avalonia の `TableViewColumnHeader.cs` 55〜67 行目と `Presenters/TableViewLayoutHelper.cs` 39〜58 行目）。表の幅を保って隣の列と分け合う形（`Redistribute`。zed の `ui/src/components/data_table.rs` 231〜239 行目の `Redistributable`）も設定で選べる
+  - **フォーカス（1 巡目の 17）:** 行にフォーカスを置き、キーは ListBox と同じにする。セルにはフォーカスを置かない。セルの中のボタンなどは、行の中の Tab の順で届く。Avalonia の TableView の行は `ListBoxItem` の派生で（`TableViewRow.cs` 13 行目）、zed の表も行を単位に描く。セルを単位に動くのは行 DG1 の Grid の役と一緒に入れる
+  - **見出しの行（2 巡目の 6）:** 見出しの行は表の 2 つ目の Tab の止まりである（「Tab で 1 回」は一覧の行の決まりで、見出しは別の止まりとして書き足す）。見出しの中は左右・Home・End で列の見出しの間を動き、Shift+F10 かアプリケーションキーで列のメニュー（`menu::OpenContextMenu`）を開く。メニューの「列の幅を変更」を選ぶと、見出しが幅を変えるモードになり、左右で `KeyboardStep`（既定 10 論理画素、行 B3 の区切りと同じ）ずつ変え、Enter で決め、Esc で元の幅に戻す。「列の幅を内容に合わせる」は作った行だけを測って幅にする。行 DG1 の並べ替えは、この見出しの Enter・Space に足す。TreeDataGrid の見出しは `Button` の派生でフォーカスを取り（`Primitives/TreeDataGridColumnHeader.cs` 9 行目）、比べた 4 つはどれもキーボードで幅を変えられない
+  - **a11y の行と列の番号（1 巡目の 20）:** 行 AX4 を表の実装の PR より前に入れ、表は最初から行と列の番号と数（`RowIndex`・`ColumnIndex`・`RowCount`・`ColumnCount`）を書く。仮想化した表では a11y の木に Active の行しか載らないので、何行目かは番号の欄でしか伝わらない。WinUI の DataGrid の peer は行と列の数を出す（`Automation/DataGridAutomationPeer.cs` 25〜30・252〜268 行目）
+- **列のあるツリー（1 巡目の 14、2 巡目の 5 で決定）:** 表の行の元として、ツリーの子を返す関数と開いた節の集合を受ける。最初の列（か `ExpanderColumn`）に開閉の印と字下げを置く。`ExpanderColumn` の `TColumnKey?` は、`TColumnKey` が値の型（列挙のキー）の時に「指定なし」を持てない（`where TColumnKey : notnull` の型の引数に付けた `?` は、値の型では null を持てない。3 巡目の 21 の `TKey?` と同じ欠陥）。形は表の実装の PR（7 つ目）で問う。a11y は TreeGrid・Row・Cell・ColumnHeader で、行に Level と Expanded を書く。Avalonia TreeDataGrid の `HierarchicalExpanderColumn`（`Models/TreeDataGrid/HierarchicalExpanderColumn.cs` 22〜23・43〜44 行目）と同じ形である。左右はツリーと同じ動き（下のキーの表）で、TreeDataGrid の行の選択と同じである（`Selection/TreeDataGridRowSelectionModel.cs` 90・98〜112・478〜502 行目）
+- **FlipView（1 巡目の 18、2 巡目の 12 で決定）:** 横の `VirtualFor`（`FixedExtent` を見える幅にする）の上に作り、Core のスナップでページの境目に止める。ボタンと矢印は `ScrollToIndex` で動かす。WinUI の FlipView は ScrollViewer に `MandatorySingle` を置き（`controls/dev/CommonStyles/FlipView_themeresources.xaml` 94・297 行目）、Flutter の `PageView` は `PageScrollPhysics` を使う（`widgets/page_view.dart` 567 行目）
+  - 前と次のボタンは、ポインタが上にある時かフォーカスがある時だけ見せ、見せる時だけ a11y の木に載せ、Tab では止めない（WinUI の `FlipView_themeresources.xaml` 300〜303 行目、`FlipView_Partial.cpp` 1242〜1277 行目）。a11y の役は ListBox で、今のページを選ばれた項目にする
+- **列で階層を見せる一覧（1 巡目の 19 で決定）:** ツリーと同じく子を返す関数と「子を持つか」の述語で受け、状態は選んだ道筋のキーの列（`Signal<IReadOnlyList<TKey>>`）である。列ごとに 1 つの `VirtualFor` を使い、列を横に並べ、新しい列が出たら横にスクロールして見せる。Left・Right で列を移る。a11y はツリー全体を Tree・TreeItem（Level 付き）にする。Qt の `QColumnView` の形である（比べた 4 つの本体には無い）。外が横、各列が縦の箱なので、斜めのホイールは軸ごとに渡す（2 巡目の 8）
+- **グループの見出し（2 巡目の 9 で決定）:** ListBox と GridView は、項目からグループのキーを返す関数と、見出しを描く関数を受ける。見出しは平らにした並びの中の、フォーカスを取らず選べない行で、キーの移動と選択と「全部選ぶ」は見出しを飛ばす。見出しはスクロールしても上に残ることを既定にし、`StickyGroupHeaders` で切れる（Core の上に残す口）。a11y では、グループを名前付きの Group にして中の項目を入れ子にし、項目の位置と数はグループの中で数える。WinUI の ListView は上に残すのが既定で（`AreStickyGroupHeadersEnabled`、`dxaml/xcp/components/DependencyObject/DependencyProperty.cpp` 368〜372 行目）、グループは UIA の Group になる（`GroupItemAutomationPeer_Partial.cpp` 182・188〜190 行目）。表の行のグループは行 DG1 である
+- **PropertyGrid（10 巡目、2 巡目の 13 で決定）:** アプリが渡す記述の一覧（名前、分類、説明、`Func<Element>` の編集の部品）で作り、リフレクションは使わない。分類ごとに見出しを出し（上のグループの見出しと同じ部品）、分類と項目の順はアプリが渡す順にする。上に検索の欄を置き、打った語を名前・説明・分類の語の前方一致で比べ（打って探すと同じ比べ方）、合わない項目と空になった分類を隠す。記述に `Reset` があれば、項目に「既定に戻す」ボタンを出す。zed の設定の画面と同じ 3 つの機能である（`settings_ui/src/settings_ui.rs` 1088・1202〜1203・2443〜2452・1440〜1448 行目）。名前の順への並べ替えと入れ子の項目は持たない
+- **設定の行（10 巡目、2 巡目の 14 で決定）:** テーマだけに置く。題と説明を左、部品を右に置き、題が部品の名前になる（`Label` の相手）。行を名前付きの Group にしない（zed の `settings_ui.rs` 1408〜1428 行目）。行の幅がテーマの閾値（写す元の SettingsCard は 476 論理画素）より狭い時は、部品を題の下へ折り返す。押せる行（行そのものが Button で、名前は題、説明は説明。右に矢印の印）と、子の行を開く行（行 B3 の Expander の見出しに題と部品を置き、中に設定の行を並べる）もテーマに置く。Toolkit の SettingsCard（`SettingsCard/SettingsCard.xaml` 110〜111・313〜343 行目）と SettingsExpander（`SettingsExpander/SettingsExpander.xaml` 77〜113 行目）の形で、SettingsCard の Group の役は付けない
+- **a11y の役と状態:**
+
+  | 部品 | 役 | 状態・関係 |
+  | --- | --- | --- |
+  | ListBox（モードが None 以外）、GridView | ListBox（UIA の List と Selection のパターン） | Multiselectable（Multiple と Extended）、`Required`（`SelectionRequired`）、向き。項目の数は並びの節（§4.4.1「仮想化した並び」） |
+  | ListBox の行 | ListBoxItem | 選択、Disabled、`PositionInSet`・`SizeOfSet` |
+  | モードが None の一覧 | List・ListItem で、Selection のパターンを出さない（1 巡目の 6。WinUI の ItemsView も None の時だけ Selection を出さない、`controls/dev/ItemsView/ItemsViewAutomationPeer.cpp` 22・36〜38 行目） | 位置と数 |
+  | グループ | Group（名前は見出しから labelled-by） | 中の項目の位置と数はグループの中で数える（2 巡目の 9） |
+  | ツリー、列で階層を見せる一覧 | Tree・TreeItem（入れ子。2 巡目の 11、1 巡目の 19） | 選択、Expanded、Level、兄弟の組の位置と数。チェックは CheckBox の Toggled（Mixed を含む） |
+  | 表 | Table・Row・Cell・ColumnHeader（9 巡目） | 行と列の番号と数（行 AX4、1 巡目の 20）、行の選択 |
+  | 列のあるツリー | TreeGrid・Row・Cell・ColumnHeader（1 巡目の 14） | 行に Level と Expanded |
+  | FlipView | ListBox と ListBoxItem（2 巡目の 12） | 今のページが選ばれた項目。前と次のボタンは見せる時だけ Button |
+  | チェックや切り替えの付いた行 | CheckBox か Switch（10 巡目） | Toggled |
+  | 押せる設定の行 | Button（2 巡目の 14） | 名前は題、説明は説明 |
+
+- **キー（決定。置き場所は KM2 の規則。範囲を広げる版は明示した動作にし、動作の中で今の Shift を読まない（10 巡目））:**
+
+  | 部品 | キー | Single | Multiple | Extended | 決めた所 |
+  | --- | --- | --- | --- | --- | --- |
+  | ListBox・表 | 上下（横の一覧は左右） | 動いて選ぶ | フォーカスだけ | 動いてその行だけを選ぶ | 10 巡目、2 巡目の 2 |
+  | 同じ | Ctrl+上下 | フォーカスだけ | フォーカスだけ | フォーカスだけ | 10 巡目 |
+  | 同じ | Shift+上下・Home・End・PageUp・PageDown | 受けない | 起点からの範囲を足す | 起点からの範囲に置き換える | 2 巡目の 2 |
+  | 同じ | Ctrl+Shift+上下・Home・End | 受けない | 起点からの範囲を足す | 起点からの範囲を足す | 2 巡目の 2 |
+  | 同じ | Space | 選ぶ | 切り替える | その行だけを選ぶ | 2 巡目の 2 |
+  | 同じ | Ctrl+Space | 外せる時は外す（1 巡目の 5） | 切り替える | 切り替える | 2 巡目の 2 |
+  | 同じ | Shift+Space | 受けない | 起点からの範囲を足す | 起点からの範囲に置き換える | 2 巡目の 2 |
+  | 同じ | Ctrl+A | 受けない | 全部を選ぶ | 全部を選ぶ | 2 巡目の 2 |
+
+  - 修飾キーの無い Home・End・PageUp・PageDown は、上下と同じく動く（PageUp・PageDown は画面の高さで動く、10 巡目）。端では回らない（WinUI の ItemsView と Avalonia の既定、2 巡目の 2）。Ctrl+A は全部が選ばれていても全部を外さない（WinUI の `ItemsViewInteractions.cpp` 35〜49 行目、Avalonia の `ListBox.cs` 149〜153 行目）
+  - これは APG の Listbox の「別の形」で、WinUI の ItemsView の Extended（`controls/dev/ItemsView/ExtendedSelector.cpp` 23〜82 行目）と同じである。Extended のマウスの動き（押すと置き換え、Ctrl で切り替え）とキーが同じ規則になる
+  - 打って探すのは Select の規則（1 秒、前方一致、Ordinal で大文字小文字を無視、次の項目から、端で回る。打った文字は固定のバッファに持つ）である（10 巡目）。ロケールに合わせた比べ方は行 CL1 である
+  - Enter は開く動作（モードが None 以外）、ダブルクリックも同じである（1 巡目の 7）。モードが None の一覧は押下・Enter・Space で開く
+  - Alt+Up・Alt+Down は並べ替えの要求（10 巡目、1 巡目の 11）
+  - **Esc は受けない（2 巡目の 3）:** 一覧は Esc を受けず、ダイアログやポップアップへ渡す。WinUI の ItemsView と ListView、Avalonia の ListBox も Escape を扱わない。Extended では修飾キーの無い矢印 1 回で選択が 1 つに戻る
+
+  | 部品 | キー | 文脈 | すること | 決めた所 |
+  | --- | --- | --- | --- | --- |
+  | ツリー、列のあるツリー | 右（閉じた節） | 一覧 | 開く | 2 巡目の 4・5 |
+  | 同じ | 右（開いた節） | 一覧 | 最初の子へ動く | 同じ |
+  | 同じ | 左（開いた節） | 一覧 | 閉じる | 同じ |
+  | 同じ | 左（それ以外） | 一覧 | 親へ動く | 同じ |
+  | ツリー | `*`（打った文字で比べ、Shift だけを許す。テンキーの `*` も同じ） | 一覧 | 同じ深さの兄弟をすべて開く（APG） | 2 巡目の 4 |
+  | ツリー | 既定のキー無し | — | 部分木を開く `tree::ExpandSubtree`、全部を閉じる `tree::CollapseAll` | 2 巡目の 4 |
+  | 平らな表 | 左右 | — | 受けずに祖先へ渡す（文脈 `Window` の `scroll::LineLeft`・`LineRight` が表を横にスクロールする） | 2 巡目の 5 |
+  | 表の見出しの行 | 左右・Home・End | 見出し | 列の見出しの間を動く | 2 巡目の 6 |
+  | 表の見出し | Shift+F10・アプリケーションキー | 見出し | 列のメニューを開く | 2 巡目の 6 |
+  | 幅を変えるモードの見出し | 左右、Enter、Esc | 見出し | `KeyboardStep` ずつ変える、決める、元の幅に戻す | 2 巡目の 6 |
+  | FlipView | 左・上、右・下、PageUp・PageDown | FlipView | 前と次のページ。端で止まる。右から左では左右を入れ替える | 2 巡目の 12 |
+  | FlipView | Home・End | FlipView | 最初と最後のページ | 2 巡目の 12 |
+  | 列で階層を見せる一覧 | 左右 | 一覧 | 前と次の列へ移る | 1 巡目の 19 |
+  | チェックや切り替えの付いた行 | Space | 行 | 切り替える | 10 巡目 |
+
+  - ツリーの左右は右から左で入れ替える（行 P03b）。APG と WinUI の TreeView（`controls/dev/TreeView/TreeViewItem.cpp` 664〜710 行目）で同じ動きである。Avalonia のテンキーの `+`・`-`・`*`・`/` と Ctrl+左右（`TreeViewItem.cs` 232〜236・263〜271 行目）、zed の Ctrl+左右の全部を開け閉め（`assets/keymaps/default-windows.json` 991・993 行目）は既定に置かず、アプリがキーマップに行を足せば同じにできる
+  - 列のあるツリーで、APG の Treegrid の行の形（左で親へ動かない）を採らないのは、APG のその文がセルにフォーカスを置く表の前提の上にあり、行だけにフォーカスを置く読むだけの表には Treeview の左右が合うからである（2 巡目の 5）
+  - GridView のキー（2 次元の矢印、行の端で次の行へ回るか）と a11y（Grid か ListBox か）は、行 P02e2 の Grill でタイルの並べ方が決まった後の巡で決める（1 巡目の 1）。行 P02e2 の行の文に書いた
+- **文言（行 LC4 の辞書に足すことは決定、Issue #910。中身は 2 巡目の 6・12・13・15 で決定）:**
+
+  | 鍵 | 英語 | 日本語 | 使う所 | 出典 |
+  | --- | --- | --- | --- | --- |
+  | `previousPageTooltip` | "Previous page" | 「前のページ」 | FlipView の前のボタンの名前と Tooltip | Flutter の `material_en.arb` 54 行目と `material_ja.arb` 11 行目（82 言語） |
+  | `nextPageTooltip` | "Next page" | 「次のページ」 | FlipView の次のボタン | 同じ 59 行目と 12 行目 |
+  | `searchFieldLabel` | "Search" | 「検索」 | PropertyGrid の検索の欄の名前 | Flutter の `material_en.arb` 437 行目（82 言語） |
+  | `noResultsFound` | "No results found" | 「結果が見つかりませんでした」 | PropertyGrid で合う項目が無い時 | Flutter の `widgets_en.arb` 16 行目（82 言語） |
+  | 既定に戻す | "Reset to default" | 「既定に戻す」 | PropertyGrid の項目のボタンの名前と Tooltip | 英語と日本語だけ（Flutter に同じ意味の文が無い） |
+  | 列の幅を変更 | "Resize column" | 「列の幅を変更」 | 列のメニューの項目 | 英語と日本語だけ（`material_en.arb` に resize の語が無い） |
+  | 列の幅を内容に合わせる | "Fit column to contents" | 「列の幅を内容に合わせる」 | 列のメニューの項目 | 英語と日本語だけ |
+
+  - 日本語の訳は、Flutter に鍵があるものは `material_ja.arb`・`widgets_ja.arb` の文をそのまま使う。上の表の日本語は、実装の PR がその文と突き合わせる
+  - ツリーの開閉の印、選んだ数、空の一覧、並べ替えの独自の操作には文言を足さない（2 巡目の 15）。開閉と選んだ数は UIA の ExpandCollapse と Selection が伝え、空の一覧はアプリが中身を渡す。並べ替えの 6 つ（Flutter の `reorderItemUp` など、`widgets_en.arb` 2〜12 行目）は、独自の操作を足す時（行 P06 と行 P04 の後）に Flutter の訳と一緒に足す
+- **テーマ:** 行 B3 と同じく、写す元のファイルと行をこの節の表に書いてから実装の 13 番目に入れ、ハイコントラストは §13.2 の 8 色で上書きする。写す元は、ListBox・ツリー・表の行が WinUI の `ItemContainer` と `TreeViewItem` の themeresources、FlipView が WinUI の `FlipView_themeresources.xaml`、設定の行が Toolkit の SettingsCard と SettingsExpander である。表を書くのは実装の 13 番目で、その PR の最初に読む
+- **見た目の口:** Primitives の部品は見た目を持たない（§13.1）。アプリが見た目を渡す所は、ListBox・ツリー・列で階層を見せる一覧の `row`、グループの `groupHeader`、表の列の `Header` と `Cell`、FlipView の `page` と `FlipViewOptions.Button`、PropertyGrid の項目の `Editor` である。選ばれた行の塗りは疑似状態 `Selected` で、行の構造を変える値は見え方の record のシグナルの欄で渡す（3 巡目の 4 で決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457329843)）
+- **options の record の `ToString`:** 上の options の record と見え方の record struct は、§0.1「record の文字」の形の `ToString` を書く（行 TH3）
+- **スレッド:** 部品の関数と `SelectionModel<TKey>` の書く口は、UI スレッドで呼ぶ（§2.12）。ほかのスレッドで読み込んだ子は、メッセージで UI スレッドへ渡してからシグナルに書く
+- **設計の PR で測ったこと（1 巡目の前提の 2 つ、1 巡目の 15、2 巡目の 1。記録は `docs/benchmarks/b4-design.md`）:** NativeAOT の Release で、論理プロセッサ 2 に固定し、比べる形を交互に流した。範囲は各回の中央値の最小〜最大である。場面は作業用で、`main` には入れていない（ブランチ `spike/1095-b4-measure`）
+  1. 10 万件の「全部選ぶ」（作る行は 41、行は選ばれたかを読む Effect を持つ）: 前例の `Signal<IReadOnlySet<int>>` は入力が 688.9〜856.5 µs で、1 回に 1,738,216 バイト（10 万のキーの `HashSet<int>` の 2 つの配列）を LOH に作る。1 つの切り替えも集合を写すので、178.3〜289.8 µs と同じバイト数である。補集合を持つ自分の型は、どの操作も 2.0〜2.5 µs（41 の行の Effect の分）で、割り当ては 0 である。1 巡目の 2 の決定を変える結果ではない
+  2. 子が 1 万個の節を開く（1,000 の根の平らな並びに 1 万の子を差し込む）: 見えている節で、入力 85.4〜106.8 µs、`layout` 2.0〜2.2 µs、行を 41 作るフレーム 283.8〜308.9 µs。入力のほとんどは `VirtualFor` が 11,000 のキーを付け直す時間（1 キー約 8〜9 ns）で、付け直しは割り当てない。割り当ては、アプリが書く並びの配列（88,024 バイト）と、作った行（1 行約 2.5 KB）だけである。見えていない節では、行を作らずフレームは 17.9〜19.9 µs だった
+  3. 表のスクロール（10 万行 × 100 列、1 行は 100 のセル）: 1 つの箱が縦と横にスクロールする形（試作）と、縦の箱を横の箱で包む形は、横のスクロール（878.1〜993.7 µs と 911.3〜1,002.8 µs）でも縦のスクロール（2,150.0〜2,413.4 µs と 2,158.7〜2,462.5 µs）でも範囲が重なり、費用の差は無かった。横のスクロールは `layout` が走らず、割り当ては 0 である。フレームの費用は、描くセルと作るセルの数に比例する。12 列の表（窓に入る列だけ）の縦のスクロールは 100 列の約 12〜15 % で、88 列を `Visibility.Hidden` にして全部を作る形（Toolkit の DataGrid の代わり）は約 53〜61 % までしか下がらない。隠したセルもノードと文字と layout を持つからである。列を仮想化した形との比べは、実装の 7 つ目が測る（2 巡目の 16 の 7）
+
+- **測ること（実装の PR。2 巡目の 16 で決定。`bench` の規則のとおり、NativeAOT の Release で交互に 3 回以上、各側の最良）:** 場面は `XylemUI.E2E` に `listbox`・`tree`・`table`・`flipview` の 4 つを作り、`a11y` と `theme-follow` を広げる
+  1. 矢印のフレーム（`listbox`、1 万件）: 下矢印、Shift+下、Ctrl+下のフレームの段ごとの時間と割り当て 0。作る範囲の外へ動いて行を作るフレームは、行を作る分を除いた割り当てを書く
+  2. 打って探す（`listbox`）: 1 打ごとのフレームの割り当て 0
+  3. 囲んで選ぶ（`listbox`）: 囲みを動かすフレームと、端で自動にスクロールするフレームの時間と割り当て 0
+  4. グループの見出しを上に残すスクロール（`listbox`、100 グループ × 100 件）: 見出しが入れ替わるフレームと入れ替わらないフレームの時間と割り当て 0
+  5. 三つの状態のチェック（`tree`、子が 1 万個の節）: 親を切り替えた時の時間と割り当てと、子を 1 つ切り替えた時に祖先の状態を決める時間
+  6. 祖先を上に残すスクロール（`tree`、深さ 10）: 割り当て 0
+  7. 表のスクロール（`table`、10 万行 × 100 列）: 縦と横のスクロールのフレームの段ごとの時間と割り当てを、列を仮想化した形と全部の列を作る形で並べる。作るセルが変わらないフレームは割り当て 0。横のスクロールのフレームに `layout` が走らないこと
+  8. 列の幅のドラッグ（`table`、100 列）: 1 フレームの時間と割り当て 0。比率の列が残りを分け直す時も含める
+  9. FlipView のスナップ（`flipview`、1,000 ページ）: 離してから境目に止まるまでの動きのフレームの割り当て 0
+  10. 入れ子にした a11y の木（`a11y` を広げる。1 万節のツリー、深さ 10）: AccessKit がつながった時の、スクロールのフレームの a11y の段の時間と割り当て
+  11. 1,000 行の Fluent の部品を作る費用（`theme-follow` を広げる）: Fluent の ListBox の行と設定の行を 1,000 個ずつ作る時間と割り当てと、生きている Scope
+  12. NativeAOT の実行ファイルの増分: B4 の部品を使う sample の前後で比べ、ILC の map で内訳を出す
+  - 部品の PR（下の 1〜12）は、自分の場面の段ごとの時間と割り当て 0 を NativeAOT の Release で測り、割り当て 0 はヘッドレスのテストでも確かめる。テーマの PR（13）は 11 と 12 を測る（2 巡目の 1）
+  - GridView は行 P02e2 の後の実装の 12 番目で、P02e2 の場面の上に測る。PropertyGrid と設定の行のスクロールは ListBox と同じ仮想化した並びで、1 と 4 が同じ経路を測る。検索の 1 打の時間は実装の 11 番目で測る（2 巡目の 16）
+- **確かめ方:** 入力は §12.4 のキーとポインタの注入で入れる
+  - Core の口のテストは、P02e の仮想化のテストと同じく `XylemUI.Desktop.Tests` のヘッドレスのテストに置く（`HeadlessApp` は `XylemUI.Testing` にあり、`XylemUI.Core.Tests` は参照しない。実装の 1 つ目で分かった）
+  - `XylemUI.Core.Tests`（上のとおり、ヘッドレスのテストに置く）: `FocusIndex` が作った範囲の外の行をそのフレームで作ってフォーカスすること、`PositionOf`・`IndexAt` が作っていない行の見積もりを返すこと、上に残す行が作る範囲の外でも作られること、交差軸のスクロールで行が箱の内容の幅か求める幅の大きい方になること、横のスクロールのフレームで `layout` が走らないこと、列の仮想化で残る列のセルが作り直されないこと、スナップがページの境目に止まること、ホイールの斜めの量が内側と外側の箱へ軸ごとに届くこと、入れ子にした a11y の木の位置と数と深さ
+  - `XylemUI.Primitives.Tests`: キーの表の各行（モードごと、修飾キーごと、端で回らないこと、使えない項目を飛ばすこと）、消えたキーが選択から外れること、閉じた節の中の選択が残ること、Tab で入る行の 3 つの場合、`SelectionRequired`、押した時と離した時の選び方、右押し、囲んで選ぶこと、並べ替えの要求（選んだ行をまとめる、Alt+Up・Alt+Down）、三つの状態のチェックの親と子、ツリーの閉じた時のフォーカス、列のメニューの幅の変更と Esc、FlipView のボタンの見せ方、a11y の表の役と状態と関係
+  - `XylemUI.Desktop.Tests`: Selection・SelectionItem のパターン（None の一覧に出ないこと）、TreeItem の兄弟の位置と数と深さ、表の行と列の番号を、UIA のクライアントで読む
+  - `XylemUI.Theme.Fluent.Tests`: 表の値、ハイコントラストの上書き
+  - golden: 各部品の状態を、明・暗・ハイコントラストで（WARP）
+  - 費用（`XylemUI.E2E`）: 上の「測ること」
+- **実装の PR の分け方（2 巡目の 1 で決定）:** どの PR も、入れる部品のキーと a11y を同じ PR に持ち、半分だけの機能を出さない（`scope` の規則）
+  1. Core の一覧: `VirtualListState` の 2 つの口、行を上に残す口、平らにしたツリーの a11y の入れ子
+  2. Core の 2 次元: `VirtualFor` の交差軸のスクロール、列の仮想化、ホイールを軸ごとに渡すこと
+  3. Core のスナップ
+  4. Primitives: `SelectionModel<TKey>` と ListBox（4 つのモード、キー、a11y、打って探す、開く動作、右押し、囲んで選ぶ、グループの見出し）。1 の後
+  5. Primitives: 並べ替えのできる一覧と、チェックや切り替えの付いた行。4 の後
+  6. Primitives: ツリー（平らにする形、開いた節の集合、キー、三つの状態のチェック、上に残る祖先の行）
+  7. Primitives: 表（列の定義、列の幅の 3 つの種類、見出しの行、ドラッグとキーボードでの幅の変更）。行 AX4 と 2 の後
+  8. Primitives: 列のあるツリー。6 と 7 の後
+  9. Primitives: 列で階層を見せる一覧。6 の後
+  10. Primitives: FlipView。3 の後
+  11. Primitives: PropertyGrid と設定の行。4 の後
+  12. Primitives: GridView。行 P02e2 と 4 の後
+  13. Theme.Fluent: 全部の部品の見た目と golden、Narrator での実機の確認
+  - 1・2・3 は互いにファイルが重ならないので、別々の worktree で並べて進める。行 AX4 はこの行の数に入れず、7 の前に入る（1 巡目の 20）
+- **名前のある行が決めること:** GridView のキーと a11y は、行 P02e2 の Grill の後の巡で決める（1 巡目の 1）。並べ替えの独自の操作は行 P06 と行 P04 の後に足す。ロケールに合わせた打って探す比べ方は行 CL1 である。表の行の番号と数の公開の欄は行 AX4、UIA の Grid と Table のパターンは行 AX2 で出る
+
+**ダイアログとフライアウトの組（行 B7。Grill は 3・6・7・11・13 巡目（Issue #863・#910・#912・#918・#931）と、行 B7 の Grill の 1 巡目（Issue #1065））:** §13.1「出す部品の範囲」の組 B7 の部品である。行 B7 の Grill の 1 巡目の 20 の問いは、2026-12-05 にオーナーがすべて推奨のとおりに決めた（Issue #1065 の本文）。下では、その項に「1 巡目の N で決定」と書く。設計を書く時に見つかった 2 つの問い（A1・A2）と、スパイクの後の 2 つの問い（Drawer の辺、重ねた時の背景）も、同じ日にオーナーが推奨のとおりに決めた。問い、選択肢、推奨、オーナーの答えは [Issue #1065 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437500290) にある。20 の問いにも 4 つの問いにも無かった細部は、設計の PR #1067 の問い 1〜11 として、同じ日にオーナーがすべて推奨のとおりに決めた（[Issue #1065 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437587461)）。その項に「決定（PR #1067 の問い N）」と書く。進み具合のダイアログは、1 巡目の 16 で行 B6 へ移した。
+
+比べた版と読み方は次のとおりである。Flutter 3.47.8、Avalonia 12.1.4、zed v1.25.3 は手元の `.repos/` の tag で（Avalonia は `git show 12.1.4:` で）、Fluent v9 は `.repos/fluentui` のコミット `1f59fc2` で読んだ。WinUI は microsoft-ui-xaml のコミット `63a885f3d6`、Qt は qtbase v6.12.1 を、raw.githubusercontent.com から固定した版で取って読んだ。Flutter のパスは `packages/flutter/lib/src/` から、Avalonia は `src/Avalonia.Controls/` から、Fluent v9 は `packages/react-components/` から書く。
+
+- **部品:** Dialog、メッセージと確認のダイアログ、値を 1 つ聞くダイアログ、近くに出る小さな確認（Popconfirm）、ダイアログのボタンの並び、About のダイアログ、Flyout（Popover）、端から出るパネル（Drawer）、ホバーで出るカード。どれも振る舞いを持つので、Primitives とテーマの両方に置く。進み具合のダイアログは行 B6 の部品である（1 巡目の 16 で決定。進み具合のダイアログの振る舞い（値と不定、動きを減らす時の決まり、役 ProgressBar）は行 B6 の ProgressBar のもので、行 B7 の Dialog に足す振る舞いが無いため）
+- **前に要る行:** ポップアップ（行 P02d〜P02d4）、a11y の役と状態（行 AX1）、キーマップ（行 KM1a・KM1b・KM2a・KM2b・KM2c・KM3）、`ShowMotion`（行 AN1）、Reactive Context（行 RC1）、テーマの土台（行 TH1〜TH3）、行 B1 のボタン（Theme.Fluent の見た目は PR #1072）は済んでいる。行 LC4 の部品の文言（実装の 2 つ目の翻訳のパッケージ）、行 PP1 のフォーカスを取らないポップアップ、行 B9 のフォームの枠は、下の「実装の PR の分け方」のとおり、それぞれを使う PR の前に入る
+
+```csharp
+// XylemUI.Primitives の Primitive に足す。Dialog は今の形のまま、DialogOptions に欄を足す
+public static Element DialogTitle(Element content);         // 決定（A2、Issue #1065 のコメント）
+public static Element DialogDescription(Element content);   // 決定（A2、Issue #1065 のコメント）
+public static Element DialogButtons<T>(IReadOnlyList<DialogButton<T>> buttons, Action<T> onChoose, DialogButtonsOptions? options = null);
+public static Element Flyout(this Element anchor, Signal<bool> isOpen, Func<Element> content, FlyoutOptions? options = null);
+// 下の 4 つの API の形（引数の並びと options の record）は、決定（PR #1067 の問い 9）
+public static Element Popconfirm(this Element anchor, Signal<bool> isOpen, Func<Element> content,
+    IReadOnlyList<DialogButton<bool>> buttons, Action<bool> onChoose, PopconfirmOptions? options = null);
+public static Element Drawer(Signal<bool> isOpen, Func<Element> content, DrawerOptions? options = null);
+public static Element HoverCard(this Element anchor, Func<Element> content, HoverCardOptions? options = null);
+public static Element AboutDialog(Signal<bool> isOpen, AboutInfo info, DialogOptions? options = null);
+
+public sealed record DialogOptions
+{
+    public bool DismissOnBackdropPress { get; init; }   // 今のまま。既定は閉じない（§7.3「閉じ方」）
+    public Paint? Backdrop { get; init; }               // 今のまま
+    public ShowMotion? Motion { get; init; }            // 面（内容の箱）の動き。1 巡目の 12 で意味を改めた
+    public ShowMotion? BackdropMotion { get; init; }    // 背景の動き。1 巡目の 12 で決定
+    public DialogKind Kind { get; init; }               // 既定は Dialog。Alert は役 AlertDialog
+    public float? Margin { get; init; }                 // 窓の端との余白（論理画素、4 辺に同じ）。null はテーマの値（下の「大きさ」）。決定（PR #1067 の問い 4・9）
+}
+
+public enum DialogKind : byte { Dialog, Alert }
+public enum DialogButtonKind : byte { Affirmative, Negative, Cancel }               // 1 巡目の 8 で決定
+public enum DialogButtonOrder : byte { Platform, Windows, MacOS, Gnome, Kde }      // Platform は実行している OS の順
+
+public readonly record struct DialogButton<T>(string Label, T Value, DialogButtonKind Kind = DialogButtonKind.Affirmative)
+{
+    public bool IsDefault { get; init; }                  // Enter で働く（下の「キー」）
+    public bool IsDestructive { get; init; }              // 壊す操作。最初のフォーカスを避け、テーマが色を変える
+    public IReadOnlySignal<bool>? Enabled { get; init; }  // null はいつも使える
+}
+
+public readonly record struct DialogButtonLook(string Label, DialogButtonKind Kind, bool IsDefault, bool IsDestructive, IReadOnlySignal<bool>? Enabled);
+
+public sealed record DialogButtonsOptions
+{
+    public DialogButtonOrder Order { get; init; } = DialogButtonOrder.Platform;
+    public Func<DialogButtonLook, Action, Element>? Button { get; init; }   // ボタンの見た目の口。null は Primitive.Button(Label, onClick)
+}
+
+public enum FlyoutShowMode : byte { Standard, Transient }   // Transient は行 PP1 の種類 1（1 巡目の 15 で決定）
+
+public sealed record FlyoutOptions
+{
+    public FlyoutShowMode ShowMode { get; init; }
+    public PopupPlacement Placement { get; init; } = PopupPlacement.Below;
+    public ShowMotion? Motion { get; init; }
+}
+
+public sealed record PopconfirmOptions   // 決定（PR #1067 の問い 9）。ShowMode を持たない（下の「Popconfirm」）
+{
+    public PopupPlacement Placement { get; init; } = PopupPlacement.Below;
+    public ShowMotion? Motion { get; init; }
+}
+
+public enum DrawerSide : byte { Start, End, Bottom }   // Start・End は行 P03b で右から左の時に入れ替える。上の辺は持たない（下の「Drawer」）
+
+public sealed record DrawerOptions
+{
+    public DrawerSide Side { get; init; } = DrawerSide.Start;
+    public bool DismissOnBackdropPress { get; init; } = true;   // 1 巡目の 11 で決定
+    public Paint? Backdrop { get; init; }
+    public ShowMotion? Motion { get; init; }
+    public ShowMotion? BackdropMotion { get; init; }
+}
+
+public sealed record HoverCardOptions
+{
+    public TimeSpan OpenDelay { get; init; } = TimeSpan.FromMilliseconds(400);    // 1 巡目の 13 で決定
+    public TimeSpan CloseDelay { get; init; } = TimeSpan.FromMilliseconds(500);   // 1 巡目の 13 で決定
+    public PopupPlacement Placement { get; init; } = PopupPlacement.Below;
+    public ShowMotion? Motion { get; init; }
+}
+
+public sealed record AboutInfo(string ApplicationName)
+{
+    public string? Version { get; init; }
+    public Func<Element>? Icon { get; init; }
+    public string? Legalese { get; init; }
+    public Uri? Website { get; init; }
+    public IReadOnlyList<LicenseEntry>? Licenses { get; init; }   // null か空なら「ライセンスを見る」を出さない
+}
+
+public sealed record LicenseEntry(string Package, string Text);
+
+// await の API（1 巡目の 1・2・3 で決定）
+public static class Dialogs
+{
+    public static DialogHost Use();   // 組み立てる時に呼ぶ。今の Scope と窓に結び付く
+}
+
+public sealed class DialogHost
+{
+    public Task<T> ShowAsync<T>(DialogRequest<T> request, CancellationToken cancellationToken = default);
+    public Task MessageAsync(string title, string message, MessageOptions? options = null, CancellationToken cancellationToken = default);
+    public Task<bool> ConfirmAsync(string title, string message, ConfirmOptions? options = null, CancellationToken cancellationToken = default);
+    public Task<string?> PromptAsync(string title, string message, PromptOptions? options = null, CancellationToken cancellationToken = default);
+}
+
+public sealed record DialogRequest<T>(string Title, IReadOnlyList<DialogButton<T>> Buttons)
+{
+    public string? Message { get; init; }
+    public Func<Element>? Content { get; init; }
+    public DialogKind Kind { get; init; } = DialogKind.Dialog;   // 1 巡目の 10。メッセージと確認だけが Alert
+    public T DismissValue { get; init; } = default!;   // 取り消しのボタンが無い時に、閉じられた時の値。決定（PR #1067 の問い 1）
+    public DialogOptions? Dialog { get; init; }        // 背景・動き・余白・背景の押下。null は DialogPresenter.Dialog。Kind は読まない。決定（PR #1107 の問い 8）
+}
+
+public sealed record MessageOptions
+{
+    public string? CloseLabel { get; init; }      // null は「OK」
+    public DialogOptions? Dialog { get; init; }   // DialogRequest.Dialog と同じ（PR #1107 の問い 8）
+}
+public sealed record ConfirmOptions
+{
+    public string? ConfirmLabel { get; init; }    // null は「OK」
+    public string? CancelLabel { get; init; }     // null は「キャンセル」
+    public bool IsDestructive { get; init; }
+    public DialogOptions? Dialog { get; init; }   // DialogRequest.Dialog と同じ（PR #1107 の問い 8）
+}
+public sealed record PromptOptions
+{
+    public string InitialText { get; init; } = "";
+    public Func<string, string?>? Validate { get; init; }   // null を返せば受ける。文字を返せば誤りの文（行 B9 のフォームの枠）
+    public string? ConfirmLabel { get; init; }
+    public string? CancelLabel { get; init; }
+    public DialogOptions? Dialog { get; init; }   // DialogRequest.Dialog と同じ（PR #1107 の問い 8）
+}
+
+// テーマが見た目を渡す口（1 巡目の 18 で決定）
+public abstract class DialogPresenter
+{
+    public static Context<DialogPresenter> Current { get; }   // 既定値は見た目の無い presenter
+    public abstract Element Surface(DialogSurface surface);
+    public abstract Element Button(DialogButtonLook button, Action onClick);
+    public virtual DialogOptions? Dialog => null;   // 呼ぶ所が渡さない時の背景・動き・余白。null は無し。決定（PR #1107 の問い 8）
+}
+
+public readonly record struct DialogSurface(Element? Title, Element? Message, Element? Content, Element Buttons, DialogKind Kind);
+```
+
+- **API の形（1 巡目の 1 で決定）:** 宣言の `Dialog(isOpen, content)` は今のまま残し、`await` の API はその上に作る。`ShowAsync<T>` は、`DialogButton<T>` を並べたダイアログを開き、押されたボタンの値で終わる。`MessageAsync` はボタン 1 つ、`ConfirmAsync` は肯定と取り消しの 2 つ（`true`・`false`）、`PromptAsync` は 1 行の欄と肯定と取り消し（欄の文字・`null`）である。Avalonia の `ShowDialog<TResult>(Window owner)` も `Task<TResult>` を返し（`Window.cs` 1168 行目）、`Close(object? dialogResult)` の値で終わる（585・1111 行目）。Flutter の `showDialog<T>` は `Future<T?>` を返す（`material/dialog.dart` 1622 行目）。
+  - 閉じられた時（Esc、持ち主が消えた時、`CancellationToken` での取り消し）の値は、種類が `Cancel` のボタンの値である。GPUI の `PromptButton::Cancel`（zed v1.25.3 の `crates/gpui/src/platform.rs` 2828 行目）、Qt の `RejectRole` と同じ考えである。`Cancel` のボタンが無い時は `DialogRequest<T>.DismissValue` である（決定（[PR #1067 の問い 1](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437587461)））。`await` の API のダイアログは、背景の押下では閉じない（下の「閉じ方」の表）
+  - **決定（[PR #1067 の問い 2](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437587461)）:** `Cancel` のボタンは 1 つまでで、2 つあれば `ArgumentException`。`IsDefault` のボタンも 1 つまでで、2 つあれば同じ例外である。ボタンが 0 個なら `ArgumentException`
+  - 採らない案は `docs/design-decisions.md`「ダイアログとフライアウト（行 B7）」にある（WinUI の 3 つに固定したボタンと、GPUI のボタンの番号）
+- **開く場所（1 巡目の 2 で決定）:** `await` の続きは Scope の外で動く（§2「`await` の後」）ので、開く場所は組み立てる時に取る。`Dialogs.Use()` は、今の Scope とその窓に結び付いた `DialogHost` を返す。ハンドラの中で `host.ConfirmAsync(...)` を呼ぶと、ダイアログは `Use()` を呼んだ場所の Scope の子の Scope で作られ、その場所の Context の値（ロケール、テーマ、`Provide`）を引く（§2.13「ポップアップの中身は、宣言した場所の値を引く」と同じ）。Flutter の `showDialog` も、呼んだ `BuildContext` からテーマを写す（`dialog.dart` 1640〜1643 行目の `InheritedTheme.capture`）。Avalonia は持ち主の窓を、WinUI は `XamlRoot` を、GPUI は `Window` を取る（`crates/gpui/src/window.rs` 6667 行目の `prompt`）
+  - `DialogHost` のメソッドは UI スレッドだけから呼べる（§2.12）。ほかのスレッドから呼ぶと `InvalidOperationException` を投げる
+  - `Use()` は組み立てる関数の中だけで呼べる。今の Scope が無ければ `InvalidOperationException` を投げる
+- **持ち主が消えた時と、コードから閉じる時（1 巡目の 3 で決定）:** `Use()` を呼んだ Scope が破棄されたら、開いているダイアログを閉じ、`Task` を閉じられた時の値で終える。`CancellationToken` が取り消されても、同じ値で閉じる。`TaskCanceledException` にはしない。Avalonia も、閉じた時に `SetResult(_dialogResult ?? default)` で終える（`Window.cs` 1111 行目）
+- **費用:** `ShowAsync` は 1 回ごとに `Task` と待ち合わせの物を割り当てる。開く操作はフレームの経路ではないが、割り当ての数を「測ること」の 5 で書く
+- **重ねる（1 巡目の 6 で決定）:** ダイアログは重ねて開ける。下のダイアログの `await` は待ち続け、Esc は一番上のダイアログだけに働く（§7.3「入れ子」と、§7.2 のスコープの積み重ね）。WinUI は同時に 1 つしか開けず、2 つ目で例外を投げる（`ContentDialog_Partial.cpp` 650〜652・738〜740 行目）。zed の `ModalLayer` は 1 つだけを持ち、新しいものが前のものを置き換える（`crates/workspace/src/modal_layer.rs` 146・152 行目）。Flutter のダイアログは Navigator のルートとして重なる
+  - **重ねた時の背景（2026-12-05、スパイクの後の問い 2 でオーナーが推奨のとおりに決定、[Issue #1065 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437500290)）:** 背景を塗るのは、一番下のモーダルのダイアログ（Drawer を含む）だけである。その上に重ねたダイアログの背景は透明にし、重ねても 2 重に暗くならない。透明でも、根が窓全体のヒット領域を書くので、後ろへの押下は遮る（§7.3「閉じ方」）。Primitives の `Dialog` が、同じ `UiTree` に開いているモーダルのダイアログがあるかを見て、`DialogOptions.Backdrop` を塗るかを決めるので、テーマに依らない。「一番下」は、今開いているダイアログを開いた順に並べた中の一番下である。閉じ始めたダイアログは、閉じる動きの間もその並びから外れるので、一番下のダイアログが先に閉じ始めた時や持ち主の Scope と一緒に消えた時は、その上のダイアログがすぐに塗る。ここまでは [PR #1107 のレビューの R2](https://github.com/YUKIKEDA/XylemUI/pull/1107#issuecomment-7457147519) の指示である（内容を作った時に数で決めると、閉じる順と、閉じる動きの間に開いたダイアログで誤った）。決定（PR #1107 の問い 9、[PR #1107 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1107#issuecomment-7459069406)）: 閉じ始めた一番下のダイアログは、上に残るダイアログが塗りを引き継ぐ時は自分の塗りをすぐ外し（窓が 2 重に暗くならない）、残るダイアログが無い時は塗りを持ったまま背景の動きで消えるFluent v9 も、入れ子のダイアログの背景を透明にする（`react-dialog/library/src/components/DialogSurface/useDialogSurfaceStyles.styles.ts` 71・88 行目）。Flutter は重ねるたびに背景の色を重ねて塗る形で、採らない（`docs/design-decisions.md`）
+- **窓の中のモーダル（1 巡目の 5 で決定）:** ダイアログ、Drawer、`await` の API のダイアログは、どれも窓の中のモーダル（§7.3 の `IsModal`、`PopupPlacement.Fill`）である。行 P10 で別ウィンドウのポップアップを既定にしても、この組のモーダルはその既定に含めない（§7.3「別ウィンドウは P10」）。持ち主を使えなくする持ち主のある窓は、行 MW1 の実装の 3 つ目が `OwnedWindowOptions.IsModal` として足す（§6.0.1「モーダルの持ち主のある窓」）。Flyout とホバーカードは、ほかのポップアップと同じく行 P10 で別ウィンドウに出せる
+- **題と本文（決定（A2、[Issue #1065 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437500290)））:** `DialogTitle(content)` と `DialogDescription(content)` は、中身をそのまま返し、近いダイアログの根（Dialog・Flyout・Drawer・Popconfirm の内容の箱）に、中身を labelled-by・described-by の相手として付ける（§4.4.1「関係」の `LabelledBy`・`DescribedBy`）。ダイアログの根は自分のノードを Context で渡し、2 つはそれを引く。Radix の `Dialog.Title`・`Dialog.Description`、WinUI の `ContentDialog.Title`、Flutter の `AlertDialog` の `title`・`content` に当たる
+  - 題が無いダイアログの名前は、行 LC4 の「Dialog」（`dialogLabel`）か「Alert」（`alertDialogLabel`）である。Flutter も Windows で題の無い時にこの 2 つを名前にする（`dialog.dart` 779・1294 行目）
+  - 近いダイアログの根が無い所で呼ぶと、中身をそのまま返すだけで、関係を付けない
+- **ボタンの並び（Grill の 11 巡目、Issue #918。種類と順は 1 巡目の 8 で決定）:** `DialogButtons` は、ボタンの種類で OS ごとの順に並べ、`IsDefault` のボタンを Enter で、`Cancel` のボタンを Esc で働かせる（下の「キー」）。並びのノードは部品の文脈 `DialogButtons` を名乗る。押されたら `onChoose(value)` を呼ぶ。閉じるのはアプリ（宣言の形）か `DialogHost`（`await` の形）である
+  - 見た目は `DialogButtonsOptions.Button` で受ける。関数は、ボタンの見え方と押した時の動作を受けて、ボタンの要素を返す（テーマは `Fluent.Button` を返す）。部品は、返った要素の中で最初にフォーカスできるノードを、そのボタンのノードとして覚える（最初のフォーカスと、下の A1 の表に使う）。A1 の表はボタンごとに 1 つのノードを要るので、 `Button` の関数は、ボタンのノードが最初にフォーカスできるノードになる要素（`Primitive.Button` か、それを包むだけの要素）を返す。ボタンの前に別のフォーカスできるノードを置くと、最初のフォーカスと A1 の表がそのノードを指す
+  - 順は、Qt の表（qtbase v6.12.1 の `src/gui/kernel/qplatformdialoghelper.cpp` 54〜85 行目の横の並び）の 3 つの種類の部分を写す。肯定・否定・取り消しは、Qt の `YesRole`・`NoRole`・`RejectRole` に当てる。肯定を `AcceptRole` に当てると、3 つの種類の並びが表と合わない。Windows は肯定、否定、取り消しの順に左から並べ、まとめて右に寄せる（`WinLayout`）。KDE も 3 つの種類では同じ並びである（`KdeLayout`、67〜70 行目の `Yes`、`No`、…、`Reject`）。macOS と GNOME は取り消し、否定、肯定の順に並べ、肯定を右端に置く（`MacLayout` 58〜65 行目、`GnomeLayout` 72〜77 行目の …`Reject`、`Accept`、`No`、`Yes`）。Qt の `Reverse` は、1 つの役の中のボタンの順を逆にするだけで（`src/widgets/widgets/qdialogbuttonbox.cpp` 194〜206・247〜248 行目）、役の並びは表が決める。壊す印は順を変えない
+  - `Platform` は実行している OS の順である。Windows と macOS は `OperatingSystem.IsMacOS()` で選ぶ。Linux は、デスクトップが GNOME の系統なら GNOME、ほかは KDE の順（3 つの種類では Windows と同じ）にする。Qt の `QDialogButtonBox` は、スタイルの `SH_DialogButtonLayout`（`qdialogbuttonbox.cpp` 162 行目）からテーマの値を読む（`src/widgets/styles/qcommonstyle.cpp` 5243〜5247 行目）。`src/gui/platform/unix/qgenericunixtheme.cpp` の `themeNames`（149〜184 行目）は、GNOME・X-CINNAMON・PANTHEON・UNITY・MATE・XFCE・LXDE の 7 つで gtk3 か gnome のテーマを選び、その順は `GnomeLayout` である（`qgnometheme.cpp` 108〜109 行目、`qgtk3theme.cpp` 154〜155 行目）。KDE は `KdeLayout`（`qkdetheme.cpp` 614〜615 行目）、ほかは `WinLayout`（`src/gui/kernel/qplatformtheme.cpp` 633〜634 行目）である（どれも qtbase v6.12.1）。行 P04 は、`XDG_CURRENT_DESKTOP` を `:` で分け、この 7 つのどれかがあれば GNOME の系統とする。それまで Linux は KDE の順である。Apple・GNOME・KDE・Windows の指針の順は、スパイク S2 で読んで確かめた（下の「残っていること」の S2）
+  - ボタンの数は種類によらず受けるが、同じ種類のボタンが 2 つ以上あれば、渡した順のまま隣に並べる（決定（[PR #1067 の問い 2](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437587461)））
+  - 右から左に書く向きでの左右の入れ替えは、行 P03b で決める
+- **キー（決定。置き場所は KM2 の規則。Enter の譲り方は A1 で決定、[Issue #1065 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437500290)）:** 一点のキーは、キーマップの行と動作にする。
+
+  | キー | 文脈 | 動作 | 働き |
+  | --- | --- | --- | --- |
+  | `enter` | `DialogButtons` を持つダイアログの内容の箱（文脈 `Dialog`） | `dialog::Confirm` | `IsDefault` のボタンが使える時に、その `onClick` を呼ぶ。使えない時は受けない |
+  | `escape` | 同じ | `dialog::Cancel` | `Cancel` のボタンがあれば、その `onClick` を呼ぶ。無ければ、ボタンが 1 つだけならそのボタンを呼び、2 つ以上なら何もせずに受ける（1 巡目の 4 で決定）。Popconfirm の中では受けない（次の行） |
+  | `escape` | Popconfirm の内容の箱 | `popup::Dismiss`（Core の文脈 `Window` の行のまま） | `dialog::Cancel` が受けないので Core の行に進み、ポップアップを閉じて `isOpen` に `false` を書く。Popconfirm は、ボタンで選ばれずに閉じた時に `onChoose(false)` を呼ぶ（1 巡目の 11 の「Esc は取り消し」） |
+
+  - 内容の箱は、`DialogButtons` が中にある時だけ文脈 `Dialog` を名乗る。`DialogButtons` を持たない `Dialog` は今のとおり、Core の `escape → popup::Dismiss`（文脈 `Window`）で閉じる（§7.3「閉じ方」）
+  - **フォーカスしたノードが先（決定（A1、[Issue #1065 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437500290)））:** §7「ショートカットと動作」の「順」では、キーマップがキーのハンドラより先に試される。行 B1 のボタンは Enter と Space を部品のハンドラで受ける（押して離すキーのため）ので、文脈 `Dialog` の `enter` の行がそのままでは、フォーカスしたボタンより先に既定のボタンを押す。そこで `dialog::Confirm` の `CanRun` は、フォーカスしたノードが Enter で押されるボタン（行 B1 のボタンの組の部品）なら false を返し、ボタン自身のハンドラに任せる。ボタンは、作る時に Primitives の内部の窓ごとの表（`UiTree` ごとの `Dictionary<NodeHandle, …>`。長押しで働くボタンの表と同じ形、§13.1「ボタンの組」の「Tooltip の仕組み」）に自分のノードを登録し、Scope の後始末で外す。WinUI の `ContentDialog` は、LayoutRoot まで bubble してきた KeyDown で既定のボタンを押し（`ContentDialog_Partial.cpp` 1772〜1789 行目）、Avalonia の `IsDefault` のボタンは、窓の根の KeyDown で未処理の Enter だけを受ける（`Button.cs` 699 行目。フォーカスしたボタンは 307 行目で自分の Enter を受ける）。どちらもフォーカスしたボタンが勝つ
+  - ほかのノードの Enter: 複数行の欄は `text::InsertNewline`（文脈 `TextField && multiline`）が深いので勝つ。1 行の欄の `text::Submit` は、`OnSubmit` が無ければ受けず、次の行の `dialog::Confirm` が試される（§4.9 の表）。Checkbox は Enter を受けない（行 B2a）ので、既定のボタンが押される。Select の箱の Enter は `select::Open` が深いので勝つ
+  - Enter をキーのハンドラで受けるほかのノード（行 B1 の表に登録しない、アプリの部品）は、キーマップが先に試されるので `dialog::Confirm` に負ける。そうしたノードは、自分の文脈の行で `enter` を自分の動作に割り当てる。文脈が `Dialog` より深いので勝つ（§7「既定のキーと動作」の、欄の Esc と同じ形）。1 巡目の 4 の「フォーカスしたノードが Enter を止めた時は届かない」が成り立つのは、キーマップの行を持つノードと、行 B1 の表に登録したボタンである
+  - Esc の `dialog::Cancel` は文脈 `Dialog` の行で、Core の `popup::Dismiss` より深いので勝つ。ダイアログの中で開いたメニューや Select の一覧は、その一覧のスコープが一番上なので、`popup::Dismiss` が先にそれを閉じる（その一覧の内容の箱は文脈 `Dialog` を持たない）
+  - Win32 の `MessageBox` は、取り消しのボタンが無い時、`MB_OK` なら Esc で `IDOK` を返し、ほかの組では Esc を受けない（MicrosoftDocs/sdk-api のコミット `656e9656` の `nf-winuser-messagebox.md` 494 行目）。上のキーの表の `escape` の行（取り消しが無ければ、ボタンが 1 つの時だけそのボタンを呼び、2 つ以上なら何もしない）と同じである。GNOME の HIG も、ボタンが 1 つのダイアログは Esc でそのボタンと同じに閉じると書く（`dialogs.rst` 65 行目）（スパイク S3）
+- **最初のフォーカス（1 巡目の 7 で決定）:** 開いた時は、本文の中で最初にフォーカスできるノード、`IsDefault` のボタン、並びの最初のボタンの順に試す（WinUI、`ContentDialog_Partial.cpp` 2008〜2069 行目）。ただし壊す確認（`IsDestructive` のボタンを持つ並び）は、一番害の少ないボタン（`Cancel`、無ければ `Negative`、無ければ壊す印の無いボタン）に置く（APG、Grill の 11 巡目、Issue #918）。閉じた時に戻す先は §7.2 の `RestoreTo` である
+  - 「本文」はボタンの並びの外の内容である。`ConfirmAsync`・`MessageAsync` の本文は文字だけで、フォーカスできるノードを持たないので、既定のボタンか取り消しのボタンに置かれる
+- **閉じ方（1 巡目の 11 で決定）:**
+
+  | 部品 | 外の押下 | 押下を下へ届けるか | Esc | 窓の非アクティブ化・アンカーの祖先のスクロール |
+  | --- | --- | --- | --- | --- |
+  | Dialog と `await` の API | 閉じない（`DismissOnBackdropPress` の既定） | 届けない（モーダル） | 上の「キー」 | 閉じない |
+  | Drawer | 背景の押下で閉じる（`DismissOnBackdropPress` の既定 true） | 届けない（モーダル） | 閉じる | 閉じない |
+  | Flyout（`Standard`） | 閉じる | 届けない（`ConsumeOutsidePress`） | 閉じる | 閉じる |
+  | Flyout（`Transient`） | 閉じる | 届ける（§7.3 のメニューの既定） | 閉じる | 閉じる |
+  | Popconfirm | `false` を選んで閉じる | 届けない | `false` を選んで閉じる（`popup::Dismiss`、上の「キー」） | 閉じる |
+  | ホバーカード | 閉じる | 届ける | 閉じる | 閉じる |
+
+  - Avalonia の flyout は、外の押下で閉じ（`Flyouts/PopupFlyoutBase.cs` 419 行目の `IsLightDismissEnabled = true`）、その押下を下に渡さない（`Primitives/Popup.cs` 101 行目の `OverlayDismissEventPassThrough` の既定 false）。行 B1 の開くボタンのポップアップも渡さない（PR #1061 の問い 1）。フォーカスを取る Flyout を開いたボタンを押しても、閉じるだけで開き直さない（押下を下へ渡さないという 1 巡目の 11 から決まる。行 B1 の開くボタンと同じ）
+  - Flutter の Drawer は幕の押下で閉じる（`material/drawer.dart` 713 行目）
+  - フォーカスを取らない Flyout とホバーカードの細部（ほかのポップアップが開いた時、フォーカスが中へ入った時）は、行 PP1 の種類 1 の規則に従う（§7.3「ポップアップの 3 つの種類」の「兄弟と親」「キーボードで入る」）。どちらも light dismiss のスイッチをオンにして開く
+- **Flyout（1 巡目の 15 で決定）:** `Menu` と同じく、アンカーに付けて `isOpen` で開閉する。アプリが `isOpen` を書いて開く（ボタンの `onClick` から）。Avalonia の `Button.Flyout` のように押下で自分から開く形は持たない
+  - `Standard` は開くと中の最初のフォーカスできるノードへフォーカスを移し、閉じたら戻す。中が何もフォーカスできなければ、内容の箱にフォーカスを置く（決定（[PR #1067 の問い 11](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437587461)））。Avalonia の `ShowMode == Standard` も中の最初の止まり先へ動かす（`Flyouts/PopupFlyoutBase.cs` 315〜326 行目）
+  - `Transient` はフォーカスを動かさない（Avalonia の `FlyoutShowMode.Transient`、`Flyouts/FlyoutShowMode.cs` 17 行目）。行 PP1 の種類 1 のポップアップで開く
+  - Tab はスコープの中を回る（§7.2）。モーダルではないので、外の押下は上の表のとおり閉じる
+- **Popconfirm（形は Grill の 11 巡目。API の形は決定（[PR #1067 の問い 9](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437587461)））:** `Flyout`（`Standard`）の中に `content` と `DialogButtons<bool>` を並べる。ボタンの並び・Enter・最初のフォーカスは上と同じで、選んだら閉じてから `onChoose` を呼ぶ。Esc と外の押下は上の「キー」と「閉じ方」のとおり `popup::Dismiss` で閉じ、`onChoose(false)` を呼ぶ
+  - options は `PopconfirmOptions` で、`ShowMode` を持たない。フォーカスを取らない形では、キーボードでボタンへ届かないためである。Grill の 11 巡目も「フォーカスを取る形にボタンの並びを載せる」と決めている
+- **Drawer（1 巡目の 14 で決定）:** モーダルの重ねるパネルで、`Side` の辺に置き、その辺の向きの全体の長さを取る。もう一方の向きの大きさは `content` が決める（テーマは下の値）。Flutter の `Drawer` の幅 304（`material/drawer.dart` 61 行目）、Fluent v9 の small・medium・large（下の「テーマ」）。端をなぞって開く形は入れない（Grill の 11 巡目、Issue #918。タッチの操作で、D14 がタッチとモバイルが前提の形を外した理由（モバイルは v1 の対象外、§0）と同じ）
+  - **辺（2026-12-05、スパイクの後の問い 1 でオーナーが推奨のとおりに決定、[Issue #1065 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437500290)）:** 置ける辺は `Start`・`End`・`Bottom` の 3 つで、上の辺は持たない。Fluent v9 の Drawer の位置も start・end・bottom だけで（`react-drawer/library/src/shared/DrawerBase.types.ts` 44 行目）、Flutter は `Drawer`・`endDrawer` と下から出る bottom sheet、WinUI の `SplitView` は左右だけである。上から出すパネルが要るアプリが出てきた時に足す（今は行を立てない）。採らない案は `docs/design-decisions.md`「ダイアログとフライアウト（行 B7）」にある
+- **ホバーカード（1 巡目の 13 で決定。形は Grill の 11 巡目）:** ポインタがアンカーに入ってから `OpenDelay`（400 ms。§13.1 の Tooltip の「出るまで」と同じ）で開き、アンカーとカードの両方から出て `CloseDelay`（500 ms）で閉じる。間にどちらかへ戻れば閉じない。Fluent v9 の Popover の `mouseLeaveDelay` の既定は 500 ms である（`react-popover/library/src/components/Popover/usePopover.ts` 95 行目）。Avalonia の `TransientWithDismissOnPointerMoveAway` は、カードを 100 px 広げた範囲から出たら閉じる（`Flyouts/PopupFlyoutBase.cs` 346〜349 行目）が、アンカーとカードの間を斜めに動く時に閉じやすいので採らない
+  - 引き金にキーボードのフォーカスが来た時も、`OpenDelay` の後に開く。Esc で閉じる。中にフォーカスが入ったら、フォーカスのスコープを積み、`Standard` の Flyout と同じく閉じたら戻す（Grill の 11 巡目、WCAG 2.2 の 1.4.13）
+  - タイマーは Tooltip と同じく、窓の時計（`TimeProvider`）の 1 つのタイマーで数え、待つ間はフレームを回さない
+  - 1 つの窓で同時に開くホバーカードは 1 つで、別のアンカーのカードが開くと前のものを閉じる（決定（[PR #1067 の問い 7](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437587461)））。閉じるのは、Tooltip の「窓ごとに同時に 1 つ」（§13.1 の「Tooltip の中身」）と同じく、`HoverCard` が Primitives の内部に窓ごとに持つ状態である。ホバーカードは行 PP1 の種類 1 で開き、種類 1 は §7.3「入れ子」の兄弟の規則で閉じない（行 PP1 の Grill の 1 巡目の 2、[Issue #1094 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7454538191)）。問い 7 の前の文は兄弟の規則で閉じると書いていたが、結果（窓に 1 つ）は変えずに、閉じる仕組みだけを改めた
+- **About（1 巡目の 16 の (c) で決定）:** アプリが渡す `AboutInfo` を見せる `Dialog` である。アセンブリの属性は読まない（§0.1、`aot.mdc`）。Flutter の `AboutDialog` も値を引数で受ける（`material/about.dart` 71〜73 行目）。題は行 LC4 の `aboutListTileTitle`（「{applicationName} について」）で、ボタンは「閉じる」（`closeButtonLabel`、`Cancel` の種類）と、`Licenses` がある時だけの「ライセンスを見る」（`viewLicensesButtonLabel`）である。「ライセンスを見る」は、題を `licensesPageTitle` にした 2 つ目のダイアログを重ねて開き、パッケージごとの文を並べる（決定（[PR #1067 の問い 8](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437587461)）。Flutter はページを積む `showLicensePage` で開く（`material/about.dart` 295〜310 行目）。XylemUI のページの積み重ねは行 NS1 である）
+- **値を 1 つ聞くダイアログ（1 巡目の 16 の (a) で決定）:** `PromptAsync` は 1 行の `TextField` を本文に置く
+  - **検証（決定（[PR #1067 の問い 10](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437587461)））:** 肯定のボタンはいつも使える。肯定を押すか Enter を押した時に `Validate` を呼び、文字が返れば閉じずに、その文を行 B9 のフォームの枠の誤りとして欄に付け、欄にフォーカスを戻す。誤りを出した後は、欄の文字が変わるたびに `Validate` を呼び直し、誤りの文を書き換える。開いたばかりの欄は誤りの見た目にしない。Flutter の `TextFormField` の既定（`AutovalidateMode.disabled`。`widgets/form.dart` 885〜894 行目、`material/text_form_field.dart` 215 行目）も、送るまで誤りを出さない。使えないボタンは理由を伝えられず、キーボードの利用者には押せない理由が分からない
+- **大きさ（1 巡目の 9 で決定）:** Primitive のダイアログは、内容の箱の最大の大きさを、窓のクライアント領域から `Margin` を引いた大きさにする。最小の大きさ（テーマの値）より窓が小さい時は、窓の上限が勝つ。Fluent v9 は最小の大きさを持たない（下の「テーマ」）ので、Fluent のテーマではこの規則は働かず、アプリが内容に最小の大きさを書いた時だけ働く。`DialogPresenter` の面は、題とボタンの並びを動かさず、本文と中身をスクロールの箱に入れる（WinUI の本文の ScrollViewer、`ContentDialog_Partial.cpp` 2013 行目）
+- **動き（1 巡目の 12 で決定）:** `DialogOptions.Motion` は面の動き、`BackdropMotion` は背景の動きである。Primitive の既定はどちらも動きなし。今の `Motion` はポップアップの根全体を動かしているが、面の箱だけを動かす形に改める。Fluent v9 は面を `Scale`、背景を `FadeRelaxed` で別に動かす（`react-dialog/library/src/components/DialogSurfaceMotion.ts` 4〜10 行目、`DialogBackdropMotion.ts` 3 行目）。WinUI は面を 1.05 倍から 1 倍へ縮めながら現す（`ContentDialog_themeresources.xaml` 96〜113 行目）。Flutter は全体を 150 ms でフェードする（`dialog.dart` 1853・1865・1879 行目）。動きを減らす設定の時は §2.14 の規則に従う
+- **a11y の役と状態（1 巡目の 10 で決定）:**
+
+  | 部品 | 役 | 状態・関係 |
+  | --- | --- | --- |
+  | `Dialog`（`Kind` が `Dialog`）、Drawer、About、`PromptAsync`、`ShowAsync` の既定（`DialogRequest.Kind` の既定 `Dialog`） | Dialog | `Modal`。名前は `DialogTitle` から、説明は `DialogDescription` から |
+  | `Dialog`（`Kind` が `Alert`）、`MessageAsync`・`ConfirmAsync` | AlertDialog | 同じ |
+  | Flyout、Popconfirm | Dialog | `Modal` は付けない（行 B12 の決定と同じ。外の押下が後ろに届き、後ろも使えるため） |
+  | ホバーカード | Group（決定（[PR #1067 の問い 5](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437587461)）） | 中にフォーカスが入っても役は変えない |
+  | ボタンの並び | 付けない（決定（[PR #1067 の問い 6](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437587461)）） | 子は Button |
+
+  - 今の `Primitive.Dialog` は役 Dialog だけを付け、`Modal` と名前を付けていない（`src/XylemUI.Primitives/Dialog.cs` の `Backdrop`）。実装の 1 つ目で直す
+  - Flutter の `AlertDialog` は役 `alertDialog`（`dialog.dart` 953 行目）、`Dialog` の既定は `dialog` である（84 行目）。Fluent v9 は `modalType` に `alert` を持ち、示された選択肢で答えないと閉じないと書く（`react-dialog/library/src/components/Dialog/Dialog.types.ts` 72〜75 行目）
+  - AccessKit は、Dialog と AlertDialog の節を UIA の Window のパターンにし、`Modal` で IsModal を立てる（§4.4.1 の表）。窓の中のダイアログを開いた時に、Narrator と NVDA が名前と説明を読むかは、スパイク S1 で確かめる
+  - ホバーカードの役 Group は、Fluent v9 の `PopoverSurface` がフォーカスを閉じ込めない時の役である（`react-popover/library/src/components/PopoverSurface/usePopoverSurface.ts` 57 行目。閉じ込める時は dialog）
+  - ボタンの並びは役を付けない。Fluent v9 の `DialogActions` は役を持たず、Flutter の `AlertDialog` の並びは `OverflowBar` で、意味の節を足さない
+- **文言（行 LC4 の辞書に足すことは決定、Issue #910。中身は 1 巡目の 17 で決定）:** `PrimitiveStrings` に次の 8 つを足す。どれも Flutter の `MaterialLocalizations` に同じ意味のメッセージがあるので、Flutter の鍵と英語と訳を使う（§4.11「部品の文言」）。「はい」「いいえ」は持たない。確認のボタンには、アプリが具体的な動詞を渡す
+
+  | 鍵 | 英語 | 使う所 | Flutter の行（`material/material_localizations.dart`） |
+  | --- | --- | --- | --- |
+  | `okButtonLabel` | "OK" | `MessageAsync`・`ConfirmAsync`・`PromptAsync` の肯定の既定 | 1206 |
+  | `cancelButtonLabel` | "Cancel" | 同じ取り消しの既定 | 1188 |
+  | `closeButtonLabel` | "Close" | About の閉じる | 1191 |
+  | `dialogLabel` | "Dialog" | 題の無いダイアログの名前 | 1122 |
+  | `alertDialogLabel` | "Alert" | 題の無い AlertDialog の名前 | 1125 |
+  | `aboutListTileTitle` | "About $applicationName" | About の題 | 1146 |
+  | `viewLicensesButtonLabel` | "View licenses" | About のボタン | 1224 |
+  | `licensesPageTitle` | "Licenses" | ライセンスの一覧の題 | 1149 |
+
+  - `okButtonLabel` と `cancelButtonLabel` は、行 B12 の確定と取り消しのボタンも使う。この 2 つは行 B7 が足し、行 B12 は足さずに使う（下の「日付と時刻の組」の「a11y」）
+  - `modalBarrierDismissLabel`（"Dismiss"、1239 行目）は足さない。背景は a11y の節にならない（§7.3 の根はヒット領域だけを書く）
+- **テーマ（1 巡目の 9・12・14・18 で決定）:** `XylemUI.Theme.Fluent` は、`DialogPresenter` の Fluent の実装を `FluentRoot.Wrap` の根で `DialogPresenter.Current` に置き、次の部品と値を持つ。値は Fluent v9（`1f59fc2`）を写し、ハイコントラストは §13.2 の 8 色で上書きする（行 B1 と同じ）
+
+  ```csharp
+  // XylemUI.Theme.Fluent に足す
+  public enum DrawerSize : byte { Small, Medium, Large, Full }   // Full は決定（PR #1067 の問い 3。Fluent v9 の `full`、`react-drawer/library/src/shared/DrawerBase.types.ts` 52・56 行目）
+  public static class Fluent
+  {
+      public static Element Dialog(Signal<bool> isOpen, Func<Element> content, DialogOptions? options = null);   // 面・背景・動きを付けた Primitive.Dialog
+      public static Element DialogButtons<T>(IReadOnlyList<DialogButton<T>> buttons, Action<T> onChoose, DialogButtonsOptions? options = null);
+      public static Element Flyout(this Element anchor, Signal<bool> isOpen, Func<Element> content, FlyoutOptions? options = null);
+      public static Element Popconfirm(this Element anchor, Signal<bool> isOpen, Func<Element> content,
+          IReadOnlyList<DialogButton<bool>> buttons, Action<bool> onChoose, PopconfirmOptions? options = null);
+      public static Element Drawer(Signal<bool> isOpen, Func<Element> content, DrawerSize size = DrawerSize.Small, DrawerOptions? options = null);   // 既定の Small は Fluent v9 の既定の大きさ
+      public static Element HoverCard(this Element anchor, Func<Element> content, HoverCardOptions? options = null);
+      public static Element AboutDialog(Signal<bool> isOpen, AboutInfo info, DialogOptions? options = null);
+  }
+  ```
+
+  | 値 | Fluent v9 | 出典 |
+  | --- | --- | --- |
+  | 面の最大の幅 | 600 px。窓の幅が 480 px 以下では窓の幅 | `react-dialog/library/src/components/DialogSurface/useDialogSurfaceStyles.styles.ts` 39・48〜49 行目、`contexts/constants.ts` 1 行目 |
+  | 面の余白 | 24 px | `contexts/constants.ts` 3 行目（`SURFACE_PADDING`） |
+  | 題・本文・ボタンの間と、ボタンどうしの間 | 8 px | 同じ 4 行目（`DIALOG_GAP`） |
+  | 面の角丸と影 | `borderRadiusXLarge`、`shadow64` | `useDialogSurfaceStyles.styles.ts` 32・46 行目 |
+  | 面の動き | `Scale`（大きさと一緒に不透明度も 0 から 1 へ、同じ時間と曲線で動かす）、`outScale` 0.85、入りは 250 ms（`durationGentle`）と `curveDecelerateMid`（`cubic-bezier(0,0,0,1)`）、出は 250 ms と `curveAccelerateMin`（`cubic-bezier(0.8,0,0.78,1)`） | `DialogSurfaceMotion.ts` 4〜10 行目、`react-motion-components-preview/library/src/components/Scale/Scale.ts` 29・44〜47 行目、`react-motion/library/src/motions/motionTokens.ts` 9・20・22 行目 |
+  | 背景の動き | `FadeRelaxed`。入りも出も 250 ms（`durationGentle`）と `curveEasyEase`（`cubic-bezier(0.33,0,0.67,1)`） | `DialogBackdropMotion.ts`、`react-motion-components-preview/library/src/components/Fade/Fade.ts` 19〜24・46 行目、`motionTokens.ts` 25 行目 |
+  | 背景の色 | `colorBackgroundOverlay` | `useDialogSurfaceStyles.styles.ts` 65 行目 |
+  | Drawer の大きさ | small 320 px、medium 592 px、large 940 px、full は窓全体。どの大きさも窓を上限にする（`maxWidth` 100vw、`maxHeight` 100vh） | `react-drawer/library/src/shared/useDrawerBaseStyles.styles.ts` 22・24・57〜66 行目 |
+  | Drawer の動き | 時間は大きさごとに small 250 ms、medium 300 ms、large 400 ms、full 500 ms。面は位置の移動・不透明度・影を、入りは `curveDecelerateMid`、出は `curveAccelerateMin` で動かす。背景は `curveLinear` | `react-drawer/library/src/shared/drawerMotions.ts` 14〜19・85〜129 行目 |
+
+  - 最小の大きさは持たない（Fluent v9 も持たない）。WinUI の `ContentDialog` の最小 320×184・最大 548×756（`ContentDialog_themeresources.xaml` 12〜15 行目）は採らない（`docs/design-decisions.md`）
+  - 窓との余白の既定は、面の余白と同じ 24 px にする（決定（[PR #1067 の問い 4](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437587461)）。Flutter の既定は横 40・縦 24（`material/dialog.dart` 32 行目）、Fluent v9 は窓の幅が 480 px 以下で面を窓の幅に広げる）
+  - Flyout とホバーカードの面の値と、ボタンの並びでの `Fluent.Button` の見た目の種類（既定のボタンは `Primary`、壊す印のボタンの色）は、Fluent v9 の `react-popover` と `react-dialog` の styles を、実装の 6 つ目の前に読んで、ここに表で足す。表の値は、どれも Fluent v9 のコミット `1f59fc2` で読んだ（スパイク S4）
+  - `await` の API の Fluent の面は、題を `DialogTitle`、本文を `DialogDescription` で包む
+- **見た目の口:** Primitives の部品は見た目を持たない（§13.1）。アプリが見た目を渡す所は、`Dialog`・`Flyout`・`Drawer`・`HoverCard`・`Popconfirm` の `content`（返した要素がそのまま面になる）、`DialogButtonsOptions.Button`、`DialogPresenter` の 2 つのメソッドである。テーマの無いアプリの `await` の API は、`DialogPresenter.Current` の既定値（見た目の無い presenter。題・本文・中身・並びを縦に並べるだけの箱）で出る
+- **options の record の `ToString`:** 上の options の record と `DialogButton<T>`・`DialogButtonLook`・`DialogSurface`・`AboutInfo`・`LicenseEntry`・`DialogRequest<T>` は、§0.1「record の文字」の形の `ToString` を書く（行 TH3）
+- **引数の確かめ:** null の関数・シグナル・一覧・文字は `ArgumentNullException`。`HoverCardOptions` の 2 つの時間が負なら、init アクセサーで `ArgumentOutOfRangeException`。上の「API の形」のボタンの数と種類の規則に反すれば `ArgumentException`
+- **スレッド:** 部品の関数は、ほかの `Element` を作る関数と同じく UI スレッドで呼ぶ（§2.12）。`DialogHost` も同じ
+- **実装の 1 つ目で決めた細部（決定（PR #1107 の問い 2〜10、2026-12-06、オーナーが推奨のとおりに決定、[PR #1107 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1107#issuecomment-7459069406)））:** 上の項が書いていなかった所を、実装の 1 つ目で次のとおりにした
+  - 使えない取り消しのボタンと Esc: `Cancel` のボタン（無ければ 1 つだけのボタン）が使えない時、`dialog::Cancel` はボタンを押さずに受け、ダイアログは開いたままになる。Enter の行は使えない時に受けないが、Esc の行が受けないと Core の `popup::Dismiss` がボタンを飛ばしてダイアログを閉じ、アプリが取り消しを止めた意味が無くなる。同じ間は、`DismissOnBackdropPress` の背景の押下も閉じない（Core の `PopupBlock.KeepsOpen`）。WinUI は使えない閉じるボタンでも Esc で閉じる（`ContentDialog_Partial.cpp` 2074〜2104 行目）が、`Enabled` はアプリが取り消しを止める唯一の口なので、それに従う（問い 2）
+  - `Margin` の `null`: 見た目の無い Primitives の `Dialog` では 0 である。テーマのダイアログと `DialogPresenter` が自分の値を渡す
+  - `await` の形のアンカー: `DialogHost` のダイアログは、置く場所を持たないので、窓の根をアンカーにして開く。Core の `PopupOptions` の内部の印 `OfWindow` を立て、根に `Open` の擬似状態を付けず、開いたポップアップのアンカーの表にも入れない
+  - 自前のタイトルバーとダイアログの背景（§6.0.2「モーダルのポップアップ」）: 背景は窓全体を覆うので、Core の窓の操作の当たり判定は、ポップアップの最初の子ではなく、ダイアログが Core の `PopupBlock.Surface` に書く面（内容の箱）の外を背景として扱う。背景の上では窓の題の行とボタン（`WindowControlArea`）が働き、面の上では働かない
+  - 題と本文の関係の相手: `DialogTitle` と `DialogDescription` は中身を箱で包まず、中身のノードそのものを関係の相手にする。Core は a11y の木に無いノード（役の無い箱）を関係の id から落とす（`AccessibilityTree.IdsOf`）ので、包む箱を相手にすると、名前と説明の文字は付いても、UIA の LabeledBy と AccessKit の `labelled_by` が空になる。文字の葉は節になるので、題が文字なら関係が残る
+  - 動き: 面と背景の動きは、ポップアップの枠の動き（`PopupOptions.Motion`）とは別に、`PopupBlock` が開くたびに作る `Presence` で動かす。両方が去った時にポップアップを閉じる
+  - `await` の形の見た目の値（問い 8）: 背景・動き・余白・背景の押下は、呼ぶ所の `Dialog`（`DialogRequest`・`MessageOptions`・`ConfirmOptions`）があればそれ、無ければ `DialogPresenter.Dialog`、それも無ければ無し（背景も動きも無く余白 0）。値は丸ごと取り、項目ごとには混ぜない。`Kind` はダイアログ自身のものを使う。Flutter の `showDialog` の `barrierColor` が引数、`DialogTheme`、テーマの順に取るのと同じ（`material/dialog.dart` 1626・1655〜1658 行目）
+  - 1 つのダイアログの 2 つのボタンの並び（問い 10）: 並びを作った順に持ち、生きている一番新しい並びがキーを受ける。一番新しいものが消えたら、前のものに戻る。`Show` は新しい部分を作ってから古い部分の Scope を破棄する（`src/XylemUI.Core/Elements/ShowBlock.cs` 155〜191 行目）ので、2 つ目で例外を投げる形では、並びを入れ替えるだけのアプリが壊れる
+- **測ること（1 巡目の 19 で決定。`bench` の規則のとおり、NativeAOT の Release で交互に 3 回以上、各側の最良）:**
+  1. 1,000 ボタンの場面でダイアログを開くフレーム（作る・レイアウト・描く）の時間と割り当て
+  2. ダイアログを開いたままの定常のフレームの割り当て 0
+  3. ダイアログの中の Tab と、ホバーカードの上のポインタの移動のフレームの割り当て 0
+  4. 開く・閉じる動きの間のフレームの割り当て 0（背景と面を別に動かした時）
+  5. `ConfirmAsync` 1 回の割り当ての数と大きさ（`Task` と待ち合わせのため 0 にはならない。数を書く）
+  6. NativeAOT の実行ファイルの増分（この組を使う sample の前後。ILC の map で）
+- **残っていること（結果は Issue #1065 の「Result」に書く）:** S1〜S3 は実装の 1 つ目の前に、S4 と S5 は実装の 6 つ目の前に済ませる。合格しなければ、その PR を出す前にオーナーに問う
+  - S1（実装の 1 つ目の PR で、オーナーが Narrator と NVDA で確かめる。2026-12-06 にオーナーが決定、[Issue #1065 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7453032989)）: 窓の中の Dialog と AlertDialog（`Modal`、labelled-by・described-by）を開いた時に、Narrator と NVDA が名前と説明を読むか（AccessKit 0.35.1 の UIA の Window のパターンと IsModal）。合格の条件: 両方の読み上げが、開いた時に題と説明を読む。読まなければ、開いた時にライブリージョンで知らせる形をオーナーに問う
+  - S2（済み、合格）: Windows・Apple・GNOME・KDE の指針のボタンの順を読み、上の Qt の表と食い違わないかを確かめる。合格の条件: 4 つの指針の 3 つの種類の順が、上の「順」と同じ。Qt の表の読み方と、Qt が Linux でどの順を選ぶかは読んだ（上の「順」と `Platform` の項）
+    - 結果: 指針が書く所は、どれも上の「順」と食い違わない。Windows の指針は肯定、否定、取り消しの順に右へ寄せる（MicrosoftDocs/win32 のコミット `5d77221` の `desktop-src/uxguide/win-dialog-box.md` 483・491〜496 行目）。Apple の HIG の「Alerts」は既定のボタンを後ろ（右）に、取り消しを前（左）に置く。GNOME の HIG は取り消しを肯定の前に置く（developer.gnome.org-hig のコミット `97028ea` の `source/patterns/feedback/dialogs.rst` 63 行目）。Apple と GNOME の指針は否定のボタンの位置を書かず、KDE の HIG（コミット `d211c6b`、古い版の `8565e75` も）はボタンの順を書かない
+    - 指針が書かない所（Apple と GNOME の否定の位置、KDE の順）は Qt の表に従う。2026-12-06 にオーナーが推奨のとおりに決定（[Issue #1065 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7453032989)）
+  - S3（済み）: Win32 の `MessageBox` の Esc の規則は、上の「キー」の Esc の行と同じだった（上の「キー」の `MessageBox` の項）
+  - S4（styles と動きは済み。残りは実装の 6 つ目の前）: Fluent v9 の `react-dialog` と `react-drawer` の styles と動きを読み、上の「テーマ」の表に背景の色と動き、面の不透明度、Drawer の上限と動きを足した。残りは、Flyout とホバーカードの面の値と、ボタンの並びでの `Fluent.Button` の見た目の種類である。合格の条件: 上の「テーマ」の表に、出典の行の付いた値として入っている
+  - S5（実装の 6 つ目の前）: 行 B1 の実装の 5 つ目（`Fluent.Button`）が入った後に、ボタンの並びの golden を明・暗・ハイコントラストで撮れるかを確かめる。合格の条件: WARP で 3 回撮って、3 つの見た目とも画素が同じ
+- **確かめ方:**
+  - `XylemUI.Primitives.Tests`（ボタンの名札とダイアログの題は文字で、文字には HarfBuzz が要るので、行 P04・P06 までは Windows だけで走る `XylemUI.Desktop.Tests` に置く。実装の 1 つ目の CI で、Linux の実行が `DllNotFoundException` で落ちた）: キーの表の各行（フォーカスしたボタンの Enter が既定のボタンでなく自分を押すこと、`OnSubmit` の無い 1 行の欄の Enter が既定を押すこと、複数行の欄の Enter が改行を入れること、Esc の 3 つの場合）、OS ごとの順の 5 つ（`DialogButtonOrder` の上書きで）、最初のフォーカスの 4 つの場合、`await` の値（押したボタン、Esc、背景、持ち主の Scope の破棄、`CancellationToken`）、重ねたダイアログの Esc、Flyout の 2 つの形のフォーカスと閉じ方の表の各行、ホバーカードの時間（`TestTime`）、`PromptAsync` の検証、a11y の木（役、`Modal`、labelled-by・described-by、題の無い時の名前）
+  - `XylemUI.Theme.Fluent.Tests`: 表の値、ハイコントラストの上書き、`DialogPresenter` が根に置かれること
+  - golden: ダイアログ（確認と壊す確認）、Flyout、Drawer、ホバーカードを、明・暗・ハイコントラストで（WARP）
+  - 費用（`XylemUI.E2E`）: 上の「測ること」
+- **実装の PR の分け方（1 巡目の 20 で決定）:** どの PR も、入れる部品のキーと a11y を同じ PR に持ち、半分だけの機能を出さない（`scope` の規則）
+  1. Core と Primitives: Dialog の a11y の直し（`Modal`、`DialogTitle`・`DialogDescription`、`Kind`）、`BackdropMotion`、`Margin`、ボタンの並び（種類、順、Enter で押すボタンの表、文脈 `Dialog` と `dialog::Confirm`・`dialog::Cancel`）、`Dialogs`・`DialogHost`・`ShowAsync`・`MessageAsync`・`ConfirmAsync`、`DialogPresenter` と見た目の無い既定値
+  2. Flyout（`Standard`）と Popconfirm
+  3. Drawer
+  4. Flyout（`Transient`）とホバーカード（行 PP1 の実装の 1 つ目の後）
+  5. `PromptAsync`（行 B9 のフォームの枠の後）と About
+  6. Theme.Fluent: 上の「テーマ」の部品と値、Fluent の `DialogPresenter`、golden（行 B1 の実装の 5 つ目の後）
+  - 文言を持つ 1・5・6 は、行 LC4 の実装の 2 つ目（翻訳のパッケージ）のマージを待つ
+
+**日付と時刻の組（行 B12。Grill の 13 巡目、Issue #931 と、行 B12 の Grill の 1 巡目、Issue #1002 でオーナーが決定）:** Calendar、CalendarDatePicker、DatePicker、TimePicker、日付の範囲の選択、日付と時刻を 1 つで選ぶ欄とその範囲を出す。行番号を書いた比べ先は、Avalonia 12.1.4（`.repos/avalonia12`）と、AccessKit の `accesskit_windows` 0.35.1（`.repos/accesskit` の tag `accesskit_windows-v0.35.1`）だけである。同梱の accesskit-c 0.23.2 は `accesskit_windows` 0.35.2 を使うが、ここで引く `node.rs` の行は 0.35.2 でも同じである（§4.4.1「AX1 で足す形」）。スパイク S7（下の「スパイク」）で、次の比べ先も固定した版で読み、ファイルと行を書いた。Avalonia 12.1.4 のテーマの XAML（`src/Avalonia.Themes.Fluent/Controls`。作業木には無いが、`.repos/avalonia12` の tag `12.1.4` のオブジェクトにある）、Flutter 3.47.8（`.repos/flutter` の tag `3.47.8`）、Fluent UI React v9（`.repos/fluentui` のコミット `1f59fc2`。§13.2「トークンの元」と同じ。`packages/react-components/react-datepicker-compat`・`react-calendar-compat`）、WinUI 3 の文書（Microsoft Learn の「Calendar view」「Calendar date picker」「Date picker」「Time picker」「Date and time controls」の原稿。MicrosoftDocs/windows-dev-docs のコミット `a381231` の `hub/apps/develop/ui/controls/`）と WinUI 3 のソース（microsoft/microsoft-ui-xaml のコミット `63a885f`）、Windows Forms の `DateTimePicker` の文書（dotnet/dotnet-api-docs のコミット `ce24e14` の `xml/System.Windows.Forms/DateTimePicker.xml`）、Qt 6.10.3 の `QDateTimeEdit`（qt/qtbase の tag `v6.10.3` の `src/widgets/widgets/qdatetimeedit.cpp`）である。WAI-ARIA APG の「Date Picker Dialog」の例は Web で読んだので、ページの名前だけを書く。GPUI と zed v1.25.3 の `ui` には、日付と時刻の部品が無い（`crates/` に date や calendar の名前のファイルが無い）。設計の PR #1003 の本文の問い 0〜32 は、2026-12-05 にオーナーがすべて推奨のとおりに決めた（https://github.com/YUKIKEDA/XylemUI/issues/1002#issuecomment-7430349762 ）。下では、その項に「決定（PR #1003 の問い N）」と書く。
+
+- **範囲の選択と PR の分け方（1 巡目でオーナーが決定）:** 日付の範囲の選択は別の部品にせず、Calendar と CalendarDatePicker の選択のモードの 1 つにする。Avalonia も 1 つの `Calendar` の選択のモードで範囲を持つ（`src/Avalonia.Controls/Calendar/Calendar.cs` 438 行目の `SelectionMode`）。Flutter は別の関数（`showDateRangePicker`）を持ち、WinUI の CalendarView の選択のモード（`CalendarViewSelectionMode`）は None・Single・Multiple の 3 つで、範囲の値を持たない（learn.microsoft.com の「CalendarViewSelectionMode Enum」。手引きの「Calendar view」は "A user can select a single date or a range of dates." と書くが、範囲を表す型は無い）。日付と時刻の範囲は、始まりと終わりの 2 つの区切られた欄を並べる形にし、終わりが始まりより前なら Invalid にする。Flutter の範囲の文字の入力も、2 つの欄である。実装は、それぞれ単独でマージできる 4 つの PR に分け、設計の PR は 1 つにする。実装の 1 つ目は Calendar（月・年・10 年の表示と 4 つの選択のモード）、2 つ目は CalendarDatePicker（1 日と範囲）、3 つ目は区切られた欄（`DateTimeField` とその範囲）、4 つ目は回る列と DatePicker・TimePicker である。行 LC2 の `DateFormatter` に足す 2 つ（下の「誤り」の `WithMinimumYearDigits` と、「文字の解析の使い所」の `TryParse(out TimeOnly)`）は、それを初めて使う PR（前者は 2 つ目、後者は 3 つ目の区切られた欄の PR）で入れる
+  - 3 つ目と 4 つ目の順（決定（PR #1003 の問い 1）。1 巡目の順を入れ替えた）: TimePicker は区切られた欄で打てる部品なので（下の「TimePicker」）、回る列を先に入れると、TimePicker は打てないまま出ることになる（`scope.mdc` の「出す機能が半分」）。そこで区切られた欄を先にする
+  - 3 つ目が公開するもの（決定（PR #1003 の問い 1））: `DateTimeField` と `DateTimeRangeField` で、どちらも区切られた欄のキーと a11y と誤りを全部持って出る。時刻だけの区切られた欄は、3 つ目では Primitives の内部の部品として作り、公開しない。4 つ目が、その欄に回る列のポップアップを足した TimePicker を、DatePicker と一緒に公開する。TimePicker は 4 つ目で全部の機能を持って初めて出る。時刻だけの欄を公開の `TimeField`（Qt の `QTimeEdit` に当たる）として出す形は採らない（`docs/design-decisions.md`「日付と時刻の部品（行 B12）」）
+- **前に要る行:** 行 B1 の実装の 1 つ目（Core）が足す 2 つの印、行 B9 のフォームの枠（Invalid と誤りの文）、行 LC4 の部品の文言、行 TH1 のテーマの土台。B1 の 2 つの印は、「フォーカスは取れるが Tab では止まらない」印 `.TabStop(bool)`（格子の日のセルと区切られた欄の区切りが使う）と、「使えないがフォーカスできる」印 `.FocusableWhenDisabled()`（使えない日のセルが使う。下の「使えない日とフォーカス」）である。どちらも行 B1 で決まった（設計の PR #997 の問い 11 と 12、Issue #996 のコメント、2026-12-05）。実装の 1 つ目（Calendar）は、行 B1 の実装の 1 つ目（Core）の後に入れる（決定（PR #1003 の問い 24））。UIA の Grid の選択（行 AX2）は待たない（13 巡目）。フォーカスを欄に残すポップアップ（行 PP1）は要らない（下の「開いた時のフォーカス」、1 巡目でオーナーが決定）
+- **値の型（13 巡目）:** 日付が `DateOnly`、時刻が `TimeOnly`、日付と時刻が `Kind` の `Unspecified` な `DateTime`（時間帯を持たない壁時計の時刻）、範囲が `DateRange`（両端を含む）である。部品は `DateTime` の `Kind` を見ず、書く値の `Kind` は `Unspecified` にする
+  - 決定（PR #1003 の問い 3）: `DateRange` は `XylemUI.Primitives` に置く、両端を含む `readonly struct` にする（下のコードの形）。`start` が `end` より後なら `ArgumentException` で、行 LC2 の `TryFormatRange` と同じ向きである。等しさは手で書く。ふつうの struct は `PrintMembers` を持たず、`ToString` は `ValueType` のもので、名前空間つきの型の名前（`"XylemUI.Primitives.DateRange"`）を返す。欄の名前と値を書かない点は、record の NativeAOT の文字（§0.1「record の文字」）と同じだが、文字は違い（record は名前空間の無い短い名前、`"FluentColors"`）、JIT でも値を書かない
+  - 採らなかった案（`docs/design-decisions.md`「日付と時刻の部品（行 B12）」）は、§0.1「record の文字」の形（JIT では値、NativeAOT の発行では型の名前を返す `ToString`）の `readonly record struct` である。等しさをコンパイラが作り、手で書く 5 つのメンバー（`Equals` の 2 つ、`GetHashCode`、`==`、`!=`）が要らない。`Start` と `End` を get だけにすれば、`with` の式も両端を書き替えられず（init アクセサーが無い）、コンストラクターの確かめを抜けない。費用はどちらも小さい。行 TH1 の Counter の NativeAOT の map では、`readonly record struct` の `SystemAppearance` と `HighContrastColors`（`DateRange` より欄が多い）の `PrintMembers` と `ToString` が、2 つの型で合わせて 1,104 B（`PrintMembers` 774 B と `ToString` 330 B。`docs/benchmarks/th1-windows-host.md`、§13.2「OS の見た目」の「値の型の文字列」）だった。§0.1 の形の `ToString` なら、NativeAOT はそのうち `PrintMembers` を落とす（行 TH3 の記録 `docs/benchmarks/th3-record-switch.md`。型の名前を返すだけの形と同じ大きさ。行 TH2 の記録 `docs/benchmarks/th2-record-tostring.md` では、15 の型で `PrintMembers` が 25,163 B 減った）。行 TH2 がふつうの struct の形（形 B）を退けた理由のうち、`FluentColors` を読むたびに 1,128 B（`Color` の 4 B が 282 の欄）を写すことと、`HighContrastColors` を名前付きの引数で作れなくなることは、`docs/design-decisions.md` の TH2 が Issue #998 から引く理由で、TH2 の記録には無い。どちらも、8 B（`DateOnly` の 4 B が 2 つ）で、コンストラクターで作る `DateRange` には当たらない。残る理由の、15 の型で減った量の差（実行ファイルで形 B は 50,688 B、形 A は 61,440 B。TH2 の記録の値で、比べる側のコミットは形 B が `af9011a`、形 A が `a639245` と違う）は、`DateRange` 1 つでは測っていない
+
+```csharp
+// XylemUI.Primitives の Primitive に足す
+public static Element Calendar(Signal<DateOnly?> selected, CalendarOptions? options = null);               // 1 日
+public static Element Calendar(Signal<DateRange?> selected, CalendarOptions? options = null);              // 範囲
+public static Element Calendar(Signal<IReadOnlySet<DateOnly>> selected, CalendarOptions? options = null);  // 飛び飛びの複数の日
+public static Element Calendar(CalendarOptions? options = null);                                            // 選択なし
+public static Element CalendarDatePicker(Signal<DateOnly?> value, CalendarDatePickerOptions? options = null);
+public static Element CalendarDatePicker(Signal<DateRange?> value, CalendarDatePickerOptions? options = null);
+public static Element DatePicker(Signal<DateOnly?> value, DatePickerOptions? options = null);
+public static Element TimePicker(Signal<TimeOnly?> value, TimePickerOptions? options = null);
+public static Element DateTimeField(Signal<DateTime?> value, DateTimeFieldOptions? options = null);
+public static Element DateTimeRangeField(Signal<DateTime?> start, Signal<DateTime?> end, DateTimeFieldOptions? options = null);
+
+// 両端を含む日付の範囲。ふつうの struct で、ToString は ValueType のもの（名前空間つきの型の名前）。PR #1003 の問い 3
+public readonly struct DateRange : IEquatable<DateRange>
+{
+    public DateRange(DateOnly start, DateOnly end);   // start が end より後なら ArgumentException
+    public DateOnly Start { get; }
+    public DateOnly End { get; }
+    public bool Contains(DateOnly date);
+    public bool Equals(DateRange other);                // Equals(object) と GetHashCode も上書きする
+    public static bool operator ==(DateRange left, DateRange right);
+    public static bool operator !=(DateRange left, DateRange right);
+}
+
+// 日のセルの状態。1 バイトのビットで持ち、割り当てずに渡す
+public readonly struct CalendarDayState
+{
+    public bool IsToday { get; }
+    public bool IsWeekend { get; }
+    public bool IsOutsideMonth { get; }   // 年の表示では年の外、10 年の表示では 10 年の外
+    public bool IsDisabled { get; }
+    public bool IsSelected { get; }
+    public bool IsRangeStart { get; }
+    public bool IsRangeMiddle { get; }
+    public bool IsRangeEnd { get; }
+}
+
+public enum CalendarView : byte { Month, Year, Decade }
+public enum CalendarButton : byte { Previous, Next, Title }
+public enum PickerButton : byte { Confirm, Cancel }
+public enum DateTimeSegment : byte { Year, Month, Day, DayPeriod, Hour, Minute, Second }
+
+// 誤りの種類。EndBeforeStart は範囲の欄だけ（PR #1003 の問い 12）
+public enum DateInputError : byte { Unreadable, OutOfRange, DisabledDay, Empty, EndBeforeStart }
+
+// 欄が読んだ結果の誤り。Date は読めた日（OutOfRange・DisabledDay）で、ほかは null
+public readonly struct DateInputProblem
+{
+    public DateInputError Kind { get; }
+    public DateOnly? Date { get; }
+}
+
+public sealed record CalendarOptions
+{
+    public DateOnly? Min { get; init; }                                  // null は今日の 100 年前（PR #1003 の問い 2）
+    public DateOnly? Max { get; init; }                                  // null は今日の 100 年後
+    public Func<DateOnly, bool>? DayDisabled { get; init; }              // true の日は使えない。null はすべて使える
+    public Signal<DateOnly>? DisplayMonth { get; init; }                 // 見せる月（日は 1 日）。null は部品が持つ
+    public DayOfWeek? FirstDayOfWeek { get; init; }                      // null はロケールの既定
+    public bool ShowWeekNumbers { get; init; }
+    public int MonthCount { get; init; } = 1;                            // 並べる月の数。1〜3 でなければ init で ArgumentOutOfRangeException
+    public Func<DateOnly, CalendarDayState, Element>? Day { get; init; } // null は日の数字だけ（見た目なし）
+    public Func<CalendarView, DateOnly, CalendarDayState, Element>? PeriodCell { get; init; }   // 年と 10 年の表示のセル
+    public Func<CalendarButton, Element, Element>? Button { get; init; }  // 部品が作った中身を受け、それを含む要素を返す
+    public Func<DayOfWeek, Element>? WeekdayHeader { get; init; }
+    public Func<int, Element>? WeekNumber { get; init; }
+}
+
+public sealed record CalendarDatePickerOptions
+{
+    public CalendarOptions? Calendar { get; init; }                      // ポップアップの Calendar。範囲と使えない日もここで、打った日もこの範囲と述語で確かめる
+    public bool AllowTextInput { get; init; } = true;
+    public bool Required { get; init; }                                  // 空を誤り Empty にする
+    public Signal<DateInputProblem?>? Problem { get; init; }             // 部品が書く。範囲は 2 つの欄の先に見つけた誤り
+    public Func<DateInputProblem, string>? Message { get; init; }        // null は行 LC4 の文
+    public Func<Element, Element>? Field { get; init; }                  // 欄と開くボタンの並びを受け、それを含む要素を返す
+    public Func<Element, Element>? Panel { get; init; }                  // ポップアップの見た目
+    public ShowMotion? Motion { get; init; }
+}
+
+public sealed record DatePickerOptions
+{
+    public DateOnly? Min { get; init; }
+    public DateOnly? Max { get; init; }
+    public bool ShowDay { get; init; } = true;
+    public bool ShowMonth { get; init; } = true;
+    public bool ShowYear { get; init; } = true;
+    public string MonthSkeleton { get; init; } = "LLLL";                 // "M"・"MMM"・"MMMM"・"LLL"・"LLLL" のほかは init で ArgumentException
+    public Func<Element, Element>? Field { get; init; }
+    public Func<Element, Element>? Panel { get; init; }
+    public Func<Element, bool, Element>? Item { get; init; }             // 列の行。bool は選ばれている行か
+    public Func<PickerButton, Element, Element>? Button { get; init; }
+    public ShowMotion? Motion { get; init; }
+}
+
+public sealed record TimePickerOptions
+{
+    public int MinuteIncrement { get; init; } = 1;                       // 1〜59 でなければ init で ArgumentOutOfRangeException
+    public bool ShowSeconds { get; init; }
+    public bool? Use24HourFormat { get; init; }                          // null は Localization.Use24HourFormat
+    public bool Required { get; init; }
+    public Signal<DateInputProblem?>? Problem { get; init; }
+    public Func<DateInputProblem, string>? Message { get; init; }
+    public Func<DateTimeSegment, Element, Element>? Segment { get; init; }
+    public Func<Element, Element>? Field { get; init; }
+    public Func<Element, Element>? Panel { get; init; }
+    public Func<Element, bool, Element>? Item { get; init; }
+    public Func<PickerButton, Element, Element>? Button { get; init; }
+    public ShowMotion? Motion { get; init; }
+}
+
+public sealed record DateTimeFieldOptions
+{
+    public DateOnly? Min { get; init; }                                  // 日付の範囲。時刻の下限と上限は持たない（下の「区切られた欄」の「範囲」）
+    public DateOnly? Max { get; init; }
+    public Func<DateOnly, bool>? DayDisabled { get; init; }
+    public bool ShowSeconds { get; init; }
+    public bool? Use24HourFormat { get; init; }
+    public bool Required { get; init; }
+    public Signal<DateInputProblem?>? Problem { get; init; }
+    public Func<DateInputProblem, string>? Message { get; init; }
+    public Func<DateTimeSegment, Element, Element>? Segment { get; init; }
+    public Func<Element, Element>? Field { get; init; }
+}
+```
+
+- **見た目の口（決定（PR #1003 の問い 4））:** §13.1 の決まり（見せる箇所ごとに、アプリが見た目を渡す所を書く）に沿って、上の `Func` の欄で受ける。日のセル（`Day`）、年と 10 年の表示のセル（`PeriodCell`）、前と次と見出しのボタン（`Button`）、曜日の見出し（`WeekdayHeader`）、週の番号（`WeekNumber`）、欄（`Field`）、ポップアップ（`Panel`）、回る列の行（`Item`）、確定と取り消しのボタン（`Button`）、区切り（`Segment`）である。Select の行と同じく（上の「一覧の見た目」）、部品は返った要素を包まず、その要素にフォーカスと押下を付ける。アプリは `.Hovered`・`.Focused`・`.Disabled` の `PaintStyle` を返す要素に付けられる。`Button` と `Field` は部品が作った中身（見出しの文字、欄と開くボタンの並び）を受け取り、それを含む要素を返す（Select の `Panel` と同じ形）。`null` は見た目なしの既定で、テーマ（下の「テーマ」）が既定の中身を渡す
+- **スレッド:** 部品の関数は、ほかの `Element` を作る関数と同じく UI スレッドで呼ぶ（§2.12）。options の関数の欄（`DayDisabled`、`Day`、`Message` など）も、部品が UI スレッドで呼ぶ。`DateRange`・`CalendarDayState`・`DateInputProblem` は不変の値で、どのスレッドからも読める
+- **多重定義:** `Calendar(null)` は、4 つの形のどれにも当たり、コンパイラがあいまいとする（CS0121）。options だけを渡す時は `Calendar(options: o)` と名前で書く。`CalendarDatePicker` も、値の型で 2 つの形を選ぶ
+- **options と見た目の record の `ToString`（行 TH3、Issue #1004 でオーナーが決定）:** Primitives の options の record（上の 5 つ）も、テーマの見た目の record（下の `CalendarStyle`・`PickerStyle`）も、今ある `MenuOptions`・`DialogOptions`・`TooltipOptions`・`SelectOptions` や `ButtonStyle` と同じく、§0.1「record の文字」の `ToString`（JIT では値、NativeAOT の発行では型の名前）を書く
+
+**Calendar:**
+
+- **4 つの形（1 巡目でオーナーが決定）:** 選択のモードごとに関数を分ける。13 巡目の「選択のモードは 1 つの部品が持つ」は、この多重定義の組を 1 つの部品と読む。値の型がモードごとに決まり、Select・Slider と同じく型の付いた両方向のシグナルになる。Avalonia と WinUI は、1 つの型に列挙のモードと `SelectedDates` の集まりを持つ（Avalonia の `SelectionMode` は `Calendar.cs` 438 行目、`SelectedDates` は 658 行目）。1 日の形は、選んでいない時に `null` である。飛び飛びの複数の日の値は、行 B4 の選択の形と同じくキーの集合（`IReadOnlySet<DateOnly>`）で、選ぶたびに部品が新しい集合を書く
+- **見せる月（1 巡目でオーナーが決定）:** `DisplayMonth` を渡すと、見せる月をアプリのシグナルで持てる（Avalonia の `DisplayDate`、`Calendar.cs` 757 行目）。行 SC1 の予定表の「見えている範囲を渡す」形と同じ向きである。次の細部は、PR #1003 の問いの外で、2026-12-05 にオーナーが決めた（Issue #1002 のコメント、https://github.com/YUKIKEDA/XylemUI/issues/1002#issuecomment-7430503235 ）。部品は 1 日の日付を書き、アプリが書いた日の日は見ない。`Min` と `Max` の外の月を書いたら、近い方の端の月を見せる。`null` なら部品が持ち、最初は選ばれた日（範囲は始まり、複数の日は一番前の日）の月、選ばれていなければ今日の月を見せる
+- **日のセル（1 巡目でオーナーが決定）:** `Day` は日と状態を受けて、セルの中身を返す。状態（今日、週末、月の外、使えない、選ばれた、範囲の始まり・中・終わり）は `CalendarDayState` のビットで、割り当てずに渡す。WinUI の日ごとの色の帯（`CalendarViewDayItem.SetDensityColors`、手引き「Calendar view」の原稿 `calendar-view.md` 119 行目の "You can show from 0 to 10 density bars for each day, and set the color of each bar."）や、行 SC1 の「予定のある日」の印は、アプリがこの関数で描く。テーマが既定の中身を渡し、Primitives の既定は日の数字（スケルトン `"d"`）だけである。状態が変わった時にセルを作り直すか、作ったセルの値だけを替えるかは、スパイク S6 で決める
+- **使える日の範囲と使えない日（1 巡目でオーナーが決定）:** 最小と最大の日は `DateOnly` で、既定は今日の 100 年前と 100 年後である。WinUI の CalendarView と同じで、learn.microsoft.com の手引き「Calendar view」は "By default, the minimum date shown in the calendar view is 100 years prior to the current date, and the maximum date shown is 100 years past the current date." と書く（`MinDate`・`MaxDate` のプロパティの頁は既定を書かない）。「今日」は窓の時計で読む。範囲を持たないと、`y` が 1 つのロケールで打った `11/14/26` が 26 年として通り、「範囲の外として伝える」（§4.11「年の読み方」）が効かない。使えない日は述語 `Func<DateOnly, bool>?` で受ける（Flutter の `selectableDayPredicate` と同じ形）。Avalonia は範囲の集まりの `BlackoutDates` で受ける（`Calendar.cs` 900 行目）。述語がシグナルを読んだら、そのシグナルが変わった時に格子を作り直す。`Min` が `Max` より後なら、部品の関数が `ArgumentException` を投げる
+  - 決定（PR #1003 の問い 2。1 巡目の「`DateOnly`」を直した）: 既定を表す形として `Min` と `Max` を `DateOnly?` にし、`null` を「今日の ±100 年」とする。record の欄は窓の時計を知らないので、`DateOnly` のままでは既定を値で書けない。採らなかった 2 つの案（`default(DateOnly)` を未設定と読む形、必須の引数にする形）と理由は `docs/design-decisions.md`「日付と時刻の部品（行 B12）」にある
+  - `Min` と `Max` の端のキーと押下（決定（PR #1003 の問い 30））: 格子のフォーカスは `Min`〜`Max` の外へ動かさず、矢印・PageUp・PageDown・Home・End は、行き先が外なら端の日（`Min` か `Max`）で止まる。`Min` の月では前のボタンを、`Max` の月では次のボタンを Disabled にする。年と 10 年の表示も同じく、範囲の外の月と年のセルは押せない（`IsDisabled`）。比べた上流のこのふるまいは読んでいない
+  - 範囲を作る時と、打った範囲を確かめる時は、範囲の中の日ごとに述語を呼ぶ。最も長い範囲は ±100 年の約 73,000 日（$200 \times 365.2425 \approx 73{,}049$）で、その回数の時間をスパイク S1 で測る
+- **今日:** 窓の `TimeProvider` で読み、次の深夜にタイマーで読み直す（13 巡目）。Tooltip のタイマー（上の「出るまで」）と同じく、待つ間はフレームを回さない。ヘッドレスでは `TestTime` で進む
+  - 決定（PR #1003 の問い 29）: 今日は `TimeProvider.GetLocalNow()` の日付である。次の深夜までの長さは、読んだ時の `LocalTimeZone` で求める。タイマーが来たら日付を読み直し、まだ変わっていなければ（時計を戻した時、時間帯や夏時間が変わった時）次の深夜を求め直してタイマーを置き直す。窓が活性になった時（§7「ウィンドウの活性化」）にも読み直す。非活性の間の時計の跳びと時間帯の変更は、これで次に使う時に直る。OS の時刻と時間帯の変更の知らせ（Windows の `WM_TIMECHANGE`）は読まない。読むなら行 PL1 の OS の設定（§6.0 の `IPlatformSettings`）に足すことになる
+  - `TimeProvider` を読む Primitive は今は無く、Calendar が初めてである。`TestTime` の時間帯は UTC だけなので（`src/XylemUI.Testing/TestTime.cs` 50 行目）、夏時間の日を越えるテストは、`LocalTimeZone` を上書きしたテストの中の `TimeProvider` で行う。Linux と macOS の `TimeZoneInfo.Local` が `InvariantGlobalization` の下で読めるかは、行 SC1 の同じ前提として、そこで確かめる
+- **格子（13 巡目）:** 月の格子は、曜日の見出しと常に 6 週である（Avalonia の `Calendar.cs` 231〜232 行目の 7 行と 7 列）。月の外の日は見せるが押せない。週の始まりはロケールの既定（`LocaleData.FirstDayOfWeek`）で、`FirstDayOfWeek` で上書きできる。週の番号は `ShowWeekNumbers` で出し、`LocaleData.WeekOfYear` で数える。週末は `LocaleData.WeekendStart` と `WeekendEnd` から決める
+- **表示（13 巡目）:** 月・年・10 年の 3 つの表示を持ち、見出しのボタンを押すと上の表示へ移る。前と次のボタンは、月の表示では 1 か月、年の表示では 1 年、10 年の表示では 10 年動く
+  - 決定（PR #1003 の問い 5）: 年の表示は 12 か月を 4 列 3 段、10 年の表示は 10 年と前後の 1 年の 12 年を 4 列 3 段に並べる（Avalonia の `Calendar.cs` 233〜234 行目の `RowsPerYear = 3`・`ColumnsPerYear = 4`）。WinUI の CalendarView は既定が 4×4 で、`SetYearDecadeDisplayDimensions` で段と列の数を変えられる（手引き「Calendar view」の原稿 `calendar-view.md` 98 行目の "By default, the year and decade views show in a 4x4 grid."。16 のセルに何を並べるかは、文書もソースも読んでいない）。前後の年（10 年の表示の端の 2 つ）は、月の外の日と同じく見せるが押せない（`IsOutsideMonth`）。年と 10 年の表示で Enter か Space を押すと、そのセルの下の表示へ移る（Avalonia の `ProcessEnterKey`、`Calendar.cs` 1965〜1983 行目）
+- **範囲の作り方（13 巡目）:** 始まりを押してから終わりを押す形と、Shift＋押す・Shift＋矢印で作る。使えない日をまたぐ範囲は拒み、押した日から作り直す。終わりが始まりより前なら入れ替える
+  - 決定（PR #1003 の問い 6）: 始まりを押した時に `DateRange(d, d)` を書き、部品は次の押下を終わりとして待つ。終わりを押した時に範囲を書く。CalendarDatePicker の範囲は、ここで閉じる。始まりだけの間に Esc で閉じた時は、`DateRange(d, d)` を残す。Flutter の `showDateRangePicker` は始まりより前を押すと範囲を捨てて新しい始まりにするが、13 巡目は入れ替えると決めた
+- **使えない日とフォーカス（13 巡目）:** 使えない日にもフォーカスは止まり、月の端を越えると次の月へ動く。Flutter と Fluent UI React v9 は矢印で使えない日を飛ばし（Flutter の `_nextDateInDirection`、`calendar_date_picker.dart` 851〜867 行目は、`selectableDayPredicate` が true の日まで進む。Fluent の `CalendarGridDayCell.tsx` 81〜98 行目は、`findAvailableDate` で `restrictedDates` の外の日まで進み、無ければ逆の向きに探す）、APG の例には使えない日が無い。XylemUI は止めるので、読み上げで使えない日の位置も分かる
+  - 作り方: 使えない日のセルは、行 B1 で決めた `.FocusableWhenDisabled()`（PR #997 の問い 12。§13.1「ボタンの組」の「使えないがフォーカスできる」）を付けた Disabled のノードにする。§7「Disabled（K1b）」は、Disabled のノードはフォーカスできないとする。a11y の Disabled も疑似状態の Disabled から読む（§4.4.1 の `AccessibilityInfo.States` の注。`SemanticsStates` に Disabled は無い）ので、Disabled にせず見た目だけを替える形では、a11y に Disabled が出ない。この印が無いと、13 巡目の決定のとおりには作れない。矢印などの格子のキーは、セルでなく祖先の格子のノードのハンドラが受ける。B1 の印は、付けたノード自身のクリックとキーのハンドラを呼ばないが、フォーカスがそのノードにある時のキーは、Disabled でない祖先のハンドラへ届くことを求める（行 B1 の実装の 1 つ目で、この場合のテストを足す）
+  - 決定（PR #1003 の問い 24）: この印を前に要る行に挙げ、行 B12 の実装の 1 つ目（Calendar）は行 B1 の実装の 1 つ目の後に入れる。印が採られなかった時は矢印で使えない日を飛ばす形に替えるかを問い直すとしていたが、行 B1 が `.FocusableWhenDisabled()` を採ったので（PR #997 の問い 12）、問い直しは要らない
+
+格子のキー（月の表示。年と 10 年の表示は右の列）。矢印はフォーカスだけを動かし、選択は変えない（13 巡目。APG と Flutter。Avalonia は矢印で選択も動かす、`Calendar.cs` 1844〜1845 行目）。「決定」と書いた所は PR #1003 の問い 7 で決まった。
+
+| キー | 月の表示 | 年と 10 年の表示 |
+| --- | --- | --- |
+| 左右 | 前と次の日。月の端を越えると隣の月を見せる | 前と次の月か年 |
+| 上下 | 前と次の週の同じ曜日 | 4 つ前と 4 つ後（1 段上と下） |
+| Shift＋矢印 | 範囲のモードでは、動かした先の日までを範囲にする（13 巡目）。ほかのモードでは矢印と同じ | 矢印と同じ |
+| Home・End | 決定: 今の週の最初と最後の日（APG）。Avalonia は月の 1 日と月末（`ProcessHomeKey`・`ProcessEndKey`、`Calendar.cs` 1984〜2031 行目） | 決定: 年の表示は 1 月と 12 月、10 年の表示は 10 年の最初と最後の年（Avalonia、`Calendar.cs` 1995〜2006・2032〜2043 行目） |
+| Shift＋Home・End | 決定: 範囲のモードでは週の端までを範囲にする（Shift＋矢印と同じ規則）。ほかのモードでは Home・End と同じ | Home・End と同じ |
+| PageUp・PageDown | 前と次の月の同じ日。無ければその月の末日（APG） | 前と次の年か 10 年 |
+| Shift＋PageUp・PageDown | 前と次の年の同じ日（13 巡目）。決定: 範囲のモードでも年を動かし、範囲は広げない（APG）。Avalonia は Shift ありで選択を 1 か月動かして範囲を広げる（`ProcessPageDownKey`、`Calendar.cs` 2046〜2074 行目） | PageUp・PageDown と同じ |
+| Ctrl＋Up・Down | 上の表示へ移る。月の表示の Ctrl＋Down は何もしない（13 巡目） | Ctrl＋Up で上、Ctrl＋Down で下の表示へ |
+| Enter・Space | 1 日は選ぶ。範囲は始まりか終わりにする。複数の日は入れるか外す（13 巡目）。決定: なしのモードと使えない日では何もせず、処理済みにせず先へ流す | 下の表示へ移る（決定。上の「表示」） |
+| Shift＋Enter・Space | 決定: 範囲のモードでは、範囲の始まりからフォーカスの日までを範囲にする（Shift＋押すと同じ）。ほかのモードでは Enter・Space と同じ | Enter・Space と同じ |
+| Ctrl＋Home・End | 決定: 扱わない（APG の表に無い）。先へ流す | 同じ |
+| Tab | 格子で 1 回だけ止まる（13 巡目。行 B1 の印）。決定: 格子に入る時は、選ばれた日、無ければ今日、それも見せる月に無ければ月の 1 日にフォーカスする | 同じ |
+
+- **Tab で 1 回だけ止まる作り方（2026-12-05 にオーナーが決定。PR #1003 の問いの外。Issue #1002 のコメント、https://github.com/YUKIKEDA/XylemUI/issues/1002#issuecomment-7430503235 ）:** 格子の日のセルのうち 1 つだけを `.TabStop(true)` にし、ほかは `.TabStop(false)` にする（行 B1 の印。§13.1「ボタンの組」の「フォーカスは取れるが Tab では止まらない」印）。フォーカスが格子の中にある間は、フォーカスのあるセルを `.TabStop(true)` にする。そうしないと、フォーカスのあるセルから押した Tab が、木の順で後ろにある `.TabStop(true)` のセルに止まり、格子の中で 2 回止まる。フォーカスが格子の外にある間は、上の表の Tab の行の推奨で格子に入る時のセル（選ばれた日、今日、月の 1 日の順）を `.TabStop(true)` にする。使えない日のセルも、`.FocusableWhenDisabled()` が Tab を受けるので、印を持てる。年と 10 年の表示のセルも同じにする
+- **右から左:** 左右の入れ替えは、行 B2a と同じく行 P03b まで扱わない
+- **a11y（13 巡目）:** 格子は役 Grid、週は Row、日は GridCell、曜日の見出しは ColumnHeader で出す（行 AX1）。UIA の Grid のパターンと、選ばれた項目が空になる問題は行 AX2 で解く
+  - 決定（PR #1003 の問い 8）: 日のセルの名前は、日の数を先に置き、その後に曜日まで入れた日付の全体（スケルトン `"yMMMMEEEEd"`、41 個の中にある）を続ける。格子の中を動くたびに、変わる日の数が最初に読まれる。Flutter は日の数を先に置き、その後に日付の全体を続ける（`calendar_date_picker.dart` 1288〜1303 行目の `Semantics`。名前は 1295〜1296 行目の `'${localizations.formatDecimal(widget.day.day)}, ${widget.calendarDelegate.formatFullDate(widget.day, localizations)}$semanticLabelSuffix'` で、ロケールや文字の向きによらず日の数を最初に読ませるというコメントが 1289〜1294 行目にある）。Fluent UI React v9 の名前も、日の数・月の名前・年を `', '` でつないだ「5, March, 2025」の形で、日の数が先である（`react-calendar-compat` の `CalendarGridDayCell.tsx` 204〜209 行目。曜日は入らない）。2 つをつなぐ並びと区切りは、行 LC4 の文言（日の数と日付の 2 つの差し込み）にし、訳がロケールに合わせる。Flutter の区切りは、どのロケールでも `", "` である。選ばれた日は `Selected`、使えない日と月の外の日は Disabled にし、範囲と複数の日のモードでは格子を `Multiselectable` にする
+  - 決定（PR #1003 の問い 9）: 今日は、Flutter の `currentDateLabel`（`calendar_date_picker.dart` 1231 行目で、今日なら `', '` と続けて名前の後ろに足す）と同じく名前の後ろに行 LC4 の文言「今日」を足す。AccessKit は `aria_current` の `Date` を UIA の AriaProperties の `current=date` に出す（`adapters/windows/src/node.rs` 466〜478 行目）が、XylemUI の `AccessibilityInfo` には無い。名前に足せば今の木で伝わるので、§4.4.1「AX1 で足す形」の「公開の列挙型を行ごとに足さない」の例外（行 B1 の `Checkable`、§4.4.1「行の例外」）には当たらない。どちらが読まれるかをスパイク S4 で比べる。同梱の accesskit-c は `accesskit_node_set_aria_current` を持ち、値に DATE がある（`include/accesskit.h` 2193 行目と 157〜163 行目。ロードマップの行 B5 の文が 0.23.1 で読んだ）ので、上流の変更は要らない。行 B5 は「今のページ」（`current=page`）のために、この値を公開の `AccessibilityInfo` に足すと書いている（ロードマップの行 B5）。S4 で `aria-current` が要ると分かったら、行 B5 が足す形の値 DATE を使い、行 B12 では別の公開の型を足さない。行 B12 が B5 より先に入るなら、B5 の形を先に決めるかをオーナーに問う
+  - 決定（PR #1003 の問い 10）: 格子の名前は、見せる月の見出しの文字（スケルトン `"yMMMM"`）にする。AX1 には labelled-by の口が無いので、名前を直接書く。月の見出しの節は polite のライブリージョンにし（APG と同じ。Flutter は `SemanticsService.sendAnnouncement` で読ませる）、月が変わった時に読ませる。読まれるかはスパイク S4 で確かめる。曜日の見出しは短い名前を見せ、a11y の名前は広い名前にする（APG の `abbr`）
+
+**CalendarDatePicker:**
+
+- **欄（13 巡目）:** 欄の文字は、Enter とフォーカスが離れた時に行 LC2 の解析（`DateFormatter.TryParse`、`"yMd"`）にかける。読めない文字は残したまま Invalid にし、範囲の外の日と使えない日も丸めずに Invalid にする（行 B9 のフォームの枠）。閉じた時の欄は、1 日なら `"yMd"` の書式で値を書く
+  - 決定（PR #1003 の問い 11）: 打てる形を既定にし、`AllowTextInput = false` で打てない形も持つ。WinUI の CalendarDatePicker は打てない（テンプレートの欄は `TextBlock` の `DateText` で、`TextBox` を持たない。microsoft-ui-xaml の `controls/dev/CommonStyles/CalendarDatePicker_themeresources.xaml` 218 行目）。Fluent UI React v9 の DatePicker は `allowTextInput` の既定が false である（`react-datepicker-compat` の `useDatePicker.tsx` 108 行目）。13 巡目は文字を解析すると決めたので、既定は打てる形にする
+- **開閉（13 巡目）:** Alt＋Down と F4 で開く（Select と同じ）。1 日を選んだ時と、範囲の終わりを選んだ時に閉じる。Avalonia は Ctrl＋Down で開閉する（`src/Avalonia.Controls/CalendarDatePicker/CalendarDatePicker.cs` 796〜817 行目）
+  - 残りの入り方と出方（決定（PR #1003 の問い 25））: 開くボタンの押下でも開く。Esc、Alt＋Up、開いている時の F4、開くボタンの押下でも閉じる。ポップアップは §7.3 のモーダルでないポップアップなので、外の押下、窓が非活性になった時、アンカーの祖先のスクロールで閉じる（§7.3「閉じ方」の「メニュー」と「ほかの閉じる時機」）。ほかのポップアップかモーダルのダイアログが開いた時も閉じる（§7.3「入れ子」の兄弟の規則）。フォーカスがポップアップと欄の外へ移った時（Tab で出た時を含む）も閉じる。アプリが値を書いた時は閉じない。選んで閉じた時と Esc・Alt＋Up・F4 で閉じた時は欄にフォーカスを戻し、外の押下とフォーカスが外へ移った時は戻さない（押した先か移った先にフォーカスがある）。ポップアップの中の Tab は、前と次のボタン、見出しのボタン、格子の順に止まり、最後の後の Tab でポップアップを出て閉じる。APG の「Date Picker Dialog」は、ダイアログの中で Tab を回す（最後の後は最初へ戻る）。XylemUI はポップアップをモーダルにしないので（下の「ポップアップの a11y」）、回さない
+- **開いた時のフォーカス（1 巡目でオーナーが決定）:** 開くと格子にフォーカスを移す（APG。Avalonia も開く時に `_calendar.Focus()` を呼ぶ、`CalendarDatePicker.cs` 693〜696 行目）。行 PP1 を待たない。Esc で閉じて欄に戻す。打ち直すには閉じる。Fluent UI React v9 は `disableAutoFocus` の既定が true で（`useDatePicker.tsx` 113 行目）、フォーカスを欄に残す
+- **誤り（1 巡目でオーナーが決定）:** 誤りは 4 つの種類（読めない、範囲の外、使えない日、空）の列挙で出し、アプリが文を替えられる。範囲の外の文は、読めた日を 4 桁の年で入れる（作り方は下の問い 23 の決定）。Fluent UI React v9 の `DatePickerErrorType` は 3 つ（`invalid-input`・`out-of-bounds`・`required-input`。`DatePicker.types.ts` 240 行目。既定の文は `defaults.ts` 14〜17 行目）、Flutter は 2 つ（`invalidDateFormatLabel`・`dateOutOfRangeLabel`）で、どちらも読んだ年を見せない。`y` が 1 つの読み方（§4.11「年の読み方」）では、打った `26` が 26 年に読まれたことを、年を見せないと利用者が知れない。比べた上流より詳しくする理由はこれである
+  - 誤りの型と欄（決定（PR #1003 の問い 27））: 列挙は `DateInputError`、読んだ結果は `DateInputProblem` である。部品は options の `Problem` に誤りを書き、行 B9 のフォームの枠に Invalid と文を渡す。空は `Required` の時だけ誤り `Empty` にする。文は `Message` があればそれで、無ければ行 LC4 の文言で作る
+  - 4 桁の年の文の作り方（決定（PR #1003 の問い 23））: 今の書式は 4 桁の年を書けない。`DateFormatter` は `y` の欄を、パターンの欄の文字の数を最小の桁として書く（`src/XylemUI.Core/Localization/DateFormatter.cs` 585〜587 行目の `WriteNumber(ref writer, clock.Year, length)`）。`"yMd"` のパターンは `y` が 1 つなので（§4.11「年の読み方」）、26 年は「26」になり、`en` の 26 年 11 月 14 日は「11/14/26」である。行 LC3 の日付の差し込みは 41 のスケルトンだけを受け、任意のパターン（Flutter の `isCustomDateFormat`）はエラーにする（§4.11「日付の書式」）。そこで、行 LC2 の `DateFormatter` に `WithMinimumYearDigits(int digits)` を足す（§4.11 の `DateFormatter` の型）。返す書式は、もとの書式と同じパターンと表を持ち、`y` の欄だけを少なくとも `digits` 桁で書く。足りない桁はロケールの 0 の数字で埋める（数の欄は、ほかの欄もロケールの 0 から書く。同じファイルの 844〜847 行目）。UTS #35 第 4 部の欄の表で、`yyyy` が 2 年を「0002」と書くのと同じ桁の埋め方である（この直しの書き手は表を読み直していない）。解析は変わらず、数字をあるだけ読む
+  - 部品は、作る時（とロケールが変わった時）に `"yMd"` の書式から 4 桁の書式を作り、誤りが変わった時だけ、読めた日と `Min`・`Max` をその書式で書く。フレームの経路では作らない。行 LC4 の範囲の外の文は、日付の差し込みでなく、部品が書いた 3 つの文字（日、最小、最大）の `string` の差し込みにする。日付の並び・区切り・数字はロケールの `"yMd"` のとおりで、`ja` は「0026/11/14 は範囲（1926/11/29〜2126/11/29）の外です」、`en` の日付は「11/14/0026」の並びになる。文の言い回しと範囲の両端のつなぎ方は、行 LC4 の訳が決める
+  - 採らない案（同じ問い 23。`docs/design-decisions.md`「日付と時刻の部品（行 B12）」）: スケルトン `"yyyyMd"` を受ける形（Flutter の 41 個の外になり、行 LC3 の差し込みが受ける名前と、表の生成器の規則が変わる）。部品が年だけを別の文字で書く形（日付の中の年の位置と区切りが、ロケールのパターンと合わない）
+  - 決定（PR #1003 の問い 12）: 範囲の欄（CalendarDatePicker の範囲と `DateTimeRangeField`）の「終わりが始まりより前」を、5 つ目の種類 `EndBeforeStart` にする。1 巡目は日付と時刻の範囲でこれを Invalid と決めたが、4 つの種類のどれにも当たらない。Flutter も範囲の誤りを別の文（`invalidDateRangeLabel`）にする
+- **欄の見本（決定（PR #1003 の問い 13））:** 空の欄に見せる書式の見本（「yyyy/mm/dd」の類）は、CLDR の `"yMd"` のパターンから組み立て、並びと区切りをロケールのとおりにする。年・月・日の字は行 LC4 の文言にする。Flutter の `dateHelpText` は訳の値の 1 つの文で、WinUI の DatePicker は欄の名前（年・月・日）を見せる。CLDR の `dateFields` は行 LC2 に入っていないので使わない
+- **範囲の画面（決定（PR #1003 の問い 14））:** 並べる月の数は `CalendarOptions.MonthCount`（既定 1、1〜3）で選ぶ。閉じた欄は、文字を打てるように始まりと終わりの 2 つの欄にする（Flutter の範囲の文字の入力と同じ）。行 LC2 の期間の書式（§4.11「期間の書式」）は、`AllowTextInput = false` の時の読むだけの表示に使う
+- **a11y（決定（PR #1003 の問い 26））:** 使う役と状態は、どれも §4.4.1 にある（行 AX1 で入った Dialog・Button・Edit・Grid と、Selected・Expandable・Expanded）。足すものは無い
+  - 欄は今の文字の欄（役 Edit）で、行 B9 のフォームの枠から Invalid と誤りの文を受ける。`AllowTextInput = false` の欄は `ReadOnly` の Edit にし、押下でも開く
+  - 開くボタンは役 Button で、名前は行 LC4 の「カレンダーを開く」（下の「文言」）。開閉は Expandable と Expanded で出す。ボタンがポップアップのアンカーなら、疑似状態 `Open` から出る（§4.4.1「開閉できるアンカー」）。アンカーを欄と開くボタンの並びにする時は、部品がボタンに `SemanticsStates.Expandable` と `Expanded` を書き、`OnExpand`・`OnCollapse` で開閉を受ける
+  - ポップアップの根は役 Dialog で、名前は行 LC4 の「日付を選ぶ」（Flutter の `datePickerHelpText` と同じ意味）である。`Modal` は付けない。§7.3 のモーダルでないポップアップで、外の押下は後ろに届き、後ろの部品も使えるので、Modal と書くと、支援技術に後ろが使えないと伝えることになる。APG の「Date Picker Dialog」はダイアログをモーダルにする点が違う
+  - 中の前と次のボタンと見出しのボタンは役 Button で、名前は行 LC4 の「前の月」「次の月」「年を選ぶ」の類（表示ごと）である。格子は上の Calendar の a11y のまま
+
+**DatePicker と TimePicker（回る列）:**
+
+- **列（1 巡目でオーナーが決定し、PR #1003 の問い 0 で直した）:** ポップアップの中の回る列にする（13 巡目。列は `VirtualFor` と `VirtualListState.ScrollToIndex` で作る）。月・日・時・分・秒の列は端で回り（ループ）、年と午前午後の列は回らない。年の列は `Min` と `Max` の範囲の年だけを並べるので、回すと 2126 年の次が 1926 年になる。午前午後の列は 2 つの行しか無く、回すと上と下に同じ 2 つの名前が繰り返して並び、列を見ても端が分からない。午前午後を回さないのは、1 巡目の「年のほかはループ」を直したものである。Avalonia は列ごとの `ShouldLoop`（`DateTimePickerPanel.cs` 48〜49・113〜117 行目）を持ち、テーマの XAML で列ごとに立てる。Avalonia 12.1.4 の `src/Avalonia.Themes.Fluent/Controls/DatePicker.xaml` では月（180 行目）と日（191 行目）が `ShouldLoop="True"`、年（202 行目）が `False` で、`TimePicker.xaml` では時（221 行目）・分（233 行目）・秒（245 行目）が `True`、午前午後（257 行目）が `False` である。Avalonia の年の列も `MinYear`〜`MaxYear` の年だけを並べ、その既定は今日の年の ±100 年なので（下の「使える範囲」）、年を回さない理由は XylemUI と同じ向きである。WinUI の文書（手引き「Date picker」「Time picker」）は列が回るかを書いていないが、ソースは年の列（microsoft-ui-xaml の `dxaml/phone/lib/DatePickerFlyoutPresenter_Partial.cpp` 351 行目）と午前午後の列（`TimePickerFlyoutPresenter_Partial.cpp` 310 行目）に `put_ShouldLoop(false)` を書き、分の列は刻みが 0 の時だけ回さない（同じファイルの 1577 行目）。ほかの列は `ShouldLoop` を書かず、その既定値は読んでいない
+  - 区切られた欄の午前午後の区切り（下の「キーと文字」）は、上下キーで 2 つを入れ替える
+  - 決定（PR #1003 の問い 0）: 日の列は、いつも 1〜31 の 31 行で回す。存在しない日（2 月 30 日）は、確定のボタンを Disabled にする（下の「使える範囲」）。月と年の列を動かしても、日の列の長さを変えない
+  - 確定と取り消しのボタンを持つ（WinUI と Avalonia。WinUI は microsoft-ui-xaml の `controls/dev/CommonStyles/DatePicker_themeresources.xaml` 305〜306 行目と `TimePicker_themeresources.xaml` 306〜307 行目の `AcceptButton` と `DismissButton`、Avalonia は `DatePickerPresenter.cs` 109〜113 行目の `_acceptButton` と `_dismissButton`）。列の順は、CLDR の `"yMd"` と `"jm"` のパターンの欄の順で決める（`ko` では午前午後が時の前に来る）。Avalonia は .NET の `ShortDatePattern` の中の `m`・`y`・`d` の位置で決める（`DatePicker.cs` 328〜376 行目）。ループの作り方は、スパイク S2 で決める。Avalonia は、ループする列に項目の 100 倍の高さを取り、その 50 周目から始める（`DateTimePickerPanel.cs` 442・446 行目）
+- **列の書式:** 書式は行 LC2 のスケルトンで書き、.NET の書式の文字列は使わない（13 巡目）。日の列は `"d"`、年の列は `"y"` で、月の列は `MonthSkeleton` で選ぶ
+  - 決定（PR #1003 の問い 15）: 1 巡目の「列の書式は 41 個のスケルトンから選ぶ引数にする」を、月の列だけの引数と読む。41 個のうち日だけの欄を持つのは `"d"`、年だけの欄を持つのは `"y"` だけなので、日と年の列に引数を置いても選べるものが無い。WinUI の `DayFormat` のように曜日を足す形（「5 (水)」）は、41 個のスケルトンに無い
+- **キー（決定（PR #1003 の問い 16））:** 列の中で上下キーは 1 つ、PageUp・PageDown は 4 つ動かす（Avalonia の `DateTimePickerPanel.cs` 365〜387 行目）。ループしない列は端で止まる。左右キーと Tab で列を移る。Enter で確定し、Esc で取り消して閉じる（Avalonia の `DatePickerPresenter.cs` 342〜366 行目。Avalonia の Tab はポップアップの中の次のものへ移る）
+- **開閉（決定（PR #1003 の問い 16））:** 開くのは、欄の押下、Enter・Space（DatePicker）、Alt＋Down と F4 である。閉じるのは、確定、取り消し、Esc、外の押下、フォーカスが外へ移った時、ほかのポップアップかモーダルのダイアログが開いた時で、確定のほかは値を変えない。確定と取り消しと Esc は欄にフォーカスを戻す。開くと、今の値の行（値が無ければ今日か今の時刻）を列の真ん中に置き、最初の列にフォーカスする
+- **使える範囲:** DatePicker の `Min`・`Max` は Calendar と同じ既定（今日の ±100 年）で、年の列はその範囲の年だけを並べる（WinUI の手引き「Date picker」は "By default, `MinYear` is set to 100 years prior to the current date and `MaxYear` is set to 100 years past the current date." と書く。Avalonia の `MaxYear`・`MinYear` は、プロパティの既定が `DateTimeOffset.MaxValue` と `MinValue` だが（`DatePicker.cs` 45〜46・51〜52 行目）、コンストラクターが今日の年の 100 年前の 1 月 1 日と 100 年後の 12 月 31 日を入れる（同じファイルの 116〜118 行目）。Avalonia は年の単位で、XylemUI は今日の日付から数える）。月と日の列の組み合わせで範囲の外になった日と存在しない日（2 月 30 日）は、確定の時に範囲の端か月末に寄せず、確定のボタンを Disabled にする（決定（PR #1003 の問い 16））。WinUI と Avalonia のふるまいは読んでいない
+- **TimePicker（1 巡目でオーナーが決定）:** 時刻だけの区切られた欄（下の「区切られた欄」）を持ち、打てて、回る列のポップアップも開ける。引数は分の刻み（`MinuteIncrement`）、秒の有無（`ShowSeconds`）、12 時間か 24 時間か（`Use24HourFormat`。`null` は `Localization.Use24HourFormat` と §4.11「12 時間か 24 時間か」の規則）である。分の刻みが 1〜59 の外なら、Avalonia と同じく `ArgumentOutOfRangeException` を投げる（`TimePicker.cs` 115〜118 行目）。時の列は、12 時間なら 1〜12、24 時間なら 0〜23 である（Avalonia の `TimePickerPresenter.cs` 284〜286 行目）。決定（PR #1003 の問い 16）: 分の列は刻みの倍数だけを並べ、欄に打った分は刻みに丸めない（13 巡目の「丸めない」に合わせる）。WinUI は秒を持たず（テンプレートの欄は時・分・午前午後の 3 つ、`TimePicker_themeresources.xaml` 242・246・250 行目。手引き「Time picker」の原稿 `time-picker.md` 93 行目の例は `SelectedTime` の秒に "Seconds are ignored." と書く）、Avalonia は `UseSeconds` で持つ（`TimePicker.cs` 70 行目）
+- **a11y（決定（PR #1003 の問い 26））:** 使う役と状態は、どれも §4.4.1 にある（Dialog・Button・ListBox・ListBoxItem と、Selected・Expandable・Expanded）
+  - DatePicker の欄は、押すと開くボタン（役 Button）である。名前は行 B9 のフォームの枠のラベル（labelled-by）で、ラベルが無ければ中身の値の文字のたたみである。値の文字は `AccessibilityInfo.Value` にも書く。役 Button の節の値を Narrator と NVDA がどう読むかは、スパイク S4 で確かめる。開閉は、欄がポップアップのアンカーなので、疑似状態 `Open` から Expandable と Expanded で出る
+  - TimePicker の欄は、下の「区切られた欄」の a11y（スパイク S3 で決める形）に、開閉の Expandable と Expanded を足したものである。アンカーでない節に付ける時は、部品が `SemanticsStates.Expandable`・`Expanded` を書き、`OnExpand`・`OnCollapse` で開閉を受ける
+  - ポップアップの根は役 Dialog で、名前は行 LC4 の「日付を選ぶ」と「時刻を選ぶ」（Flutter の `datePickerHelpText`・`timePickerDialHelpText` と同じ意味）である。`Modal` は付けない（上の CalendarDatePicker の a11y と同じ理由）
+  - 列は役 ListBox で、名前は行 LC4 の列の名前（年・月・日・時・分・秒・午前午後。下の「文言」）である。行は ListBoxItem で、今の値の行に `Selected` を付ける。列は `VirtualFor` で作るので、仮想化した並びの既定の役 List と ListItem（§4.4.1「部品の既定の役」）を、部品が `.Accessible` の役で ListBox と ListBoxItem に替える。UIA の SelectionItem は List の子に付かないためである（§4.4.1「選択」）。行の `PositionInSet` と列の `SizeOfSet` は、ループする列でも 1 周の中の位置と項目の数（月なら 1〜12 と 12）を部品が書き、100 周の高さの中の番号（上の「列」）を出さない
+  - 確定と取り消しのボタンは役 Button で、名前は行 LC4 の「確定」「取り消し」（Flutter の `okButtonLabel`・`cancelButtonLabel`。この 2 つは行 B7 が足し、この行は使うだけである）である。確定のボタンは、範囲の外か存在しない日の組み合わせで Disabled になる（上の「使える範囲」）
+  - 採らない案: 列を役 SpinButton にする形。SpinButton は UIA の RangeValue（数の値）を持つ役で（§4.4.1 の役の表）、月の名前の列の値が数として出る。ListBox なら、行の名前（「11 月」）がそのまま読まれ、Select の一覧と同じ役になる
+
+**区切られた欄（`DateTimeField`、その範囲、TimePicker の欄）:**
+
+- **形（13 巡目）:** 行 LC2 のつなぐ書式（`DateFormatter.FromSkeletons`、`"yMd"` と `"jm"`、秒は `"jms"`）の欄ごとに区切りを作る（Qt の `QDateTimeEdit`、Windows Forms の `DateTimePicker`）。区切りの間の文字（区切りの字、空白、「年」の字）は、パターンの文字そのものを見せる
+- **a11y（スパイクの後で決めることは、1 巡目でオーナーが決定）:** §4.4.1 の役の表は DateInput・TimeInput・DateTimeInput を「子なし」の役にした（UIA の Edit で、Value と SetValue を持つ）。13 巡目は区切りごとに役 SpinButton を持つと決めた。この 2 つは両立しない。どちらにするかは、スパイク S3 で Narrator と NVDA の読み上げを確かめてから決める。比べる形は、(a) 欄全体を Group にして区切りを SpinButton の子にする、(b) 欄全体を DateTimeInput 1 つにして区切りを a11y に出さない、(c) §4.4.1 を直して DateInput の役に SpinButton の子を持たせる、の 3 つである。AccessKit は DateInput 系を UIA の Edit（`adapters/windows/src/node.rs` 79〜91 行目）に、SpinButton を Spinner（192 行目）に出す。決めた形は §4.4.1 の表と、この節に書く
+- **キーと文字（決定（PR #1003 の問い 17））:** Windows Forms と同じく、左右キーで区切りを移り、Tab は欄を出る。区切りは行 B1 の印で Tab では止まらず、欄全体が 1 回だけ止まる。Tab で欄に入る時にどの区切りを `.TabStop(true)` にするか（最初の区切りか、前にいた区切りか）は、まだ決めていない。区切りの a11y の形（上の行、スパイク S3）と一緒に決め、区切られた欄を出す 3 つ目の PR（上の「範囲の選択と PR の分け方」）でオーナーに問う（PR #1014 のレビュー）。上下キーで区切りの値を 1 つ増減し、端で回る（月・日・時・分・秒・午前午後。年は回らない）。数字を打つと区切りに入り、区切りの桁が埋まるか、次の数字がその区切りに入らなくなった時に次の区切りへ移る。Backspace と Delete は区切りを空にする。空の区切りは許し、どれかが空の欄は `Unreadable`、全部が空の欄は空（`Required` の時は `Empty`）にする。午前午後の区切りは、`DateNames.DayPeriod` の名前の最初の文字（`en` の `a`・`p`）でも選べる。値は、どの区切りかが変わった時でなく、Enter とフォーカスが欄を離れた時に確定する（CalendarDatePicker と同じ）。Qt 6.10.3 の `QDateTimeEdit` は形が違う。Tab と Shift+Tab で区切りを移り、最初と最後の区切りの先でだけ欄を出る（`qdatetimeedit.cpp` 1238〜1267 行目の `keyPressEvent` と 1366〜1382 行目の `focusNextPrevChild`）。左右キーは Ctrl を押した時だけ区切りを移り、押さなければ文字の中のカーソルを動かす（1224〜1236 行目）
+- **文字の解析の使い所（決定（PR #1003 の問い 28））:** 区切られた欄は、打鍵を区切りごとに受け、文字の解析を通さない。行 LC2 の日時の文字の解析（`TryParse(DateTime)`、§4.11「日時の文字の解析」）は、欄全体の文字を受ける 2 つの道で使う。貼り付け（Ctrl+V）の文字と、a11y の SetValue の文字（スパイク S3 で、欄全体を Edit の DateTimeInput にする (b) か (c) に決めた時。§4.4.1 の役の表は DateInput 系に SetValue を持たせる）である。`DateTimeField` は `TryParse(DateTime)`、TimePicker の欄は `"jm"` の書式の時刻の解析を使う。時刻だけの解析は行 LC2 に無いので、`DateFormatter` に `TryParse(ReadOnlySpan<char>, out TimeOnly)`（`"jm"` と `"jms"` の書式だけ。ほかは `InvalidOperationException`、確保しない）を足す。`DateOnly` と `DateTime` の解析と同じ厳しい読み方である。TimePicker の欄で貼り付けと SetValue を受けない形は採らない（欄全体の文字を受ける道が `DateTimeField` と TimePicker で違うことになる）。読めない文字は欄を変えずに `Unreadable` にする
+- **IME（決定（PR #1003 の問い 18））:** 欄を IME の相手（TextField）にしない。IME が on の時の全角の数字のキーも、数字として受ける（行 LC2 の解析も全角の数字を読む、§4.11「短い日付の解析」）。TSF の入力の種類を数字にした時のふるまいを、スパイク S5 で確かめる
+- **日付と時刻の範囲（1 巡目でオーナーが決定）:** `DateTimeRangeField` は、始まりと終わりの 2 つの区切られた欄を並べる。終わりが始まりより前なら、終わりの欄を Invalid にする（上の `EndBeforeStart`、PR #1003 の問い 12）。入れ替えはしない
+- **範囲（決定（PR #1003 の問い 31））:** `DateTimeFieldOptions.Min`・`Max` は日付の範囲（`DateOnly?`、既定は Calendar と同じ今日の ±100 年）で、時刻の下限と上限は持たない。範囲の外の誤りは、`y` が 1 つの読み方で年を読み違えたことを伝えるためのもので（§4.11「年の読み方」）、日付で足りる。時刻の範囲（営業時間など）は、アプリの検証として行 B9 のフォームの枠の誤りで出す。`DateTime?` の範囲は採らない（`DateInputProblem` に読めた日時の欄が要る）。比べた 2 つは日時の範囲を持つ。Qt 6.10.3 の `QDateTimeEdit::minimumDateTime`・`maximumDateTime` は `QDateTime` で、日付と時刻の部分が `minimumDate`・`minimumTime` に分かれて入る（`qdatetimeedit.cpp` 342〜350 行目）。Windows Forms の `DateTimePicker.MinDate`・`MaxDate` は `DateTime` で、"Gets or sets the minimum date and time that can be selected in the control." と書く（dotnet-api-docs の `DateTimePicker.xml` の `MinDate` は 1734・1756 行目、`MaxDate` は 1595・1617 行目）
+- **ポップアップ（決定（PR #1003 の問い 19））:** `DateTimeField` はポップアップを開かない。カレンダーと時刻の列で選ばせたいアプリは、CalendarDatePicker と TimePicker を並べる。比べた 2 つはカレンダーを開ける。Windows Forms の `DateTimePicker` は、下向きの矢印を押すとカレンダーを開き（`DateTimePicker.xml` 66 行目の "a calendar that appears when you click the down-arrow next to the list"）、`ShowUpDown` を true にすると開かずに上下のボタンで区切りを変える（70 行目）。Qt の `QDateTimeEdit` は `calendarPopup` を立てると矢印のボタンでカレンダーを開く（`qdatetimeedit.cpp` 973〜981 行目）
+
+**暦（1 巡目でオーナーが決定）:** グレゴリオ暦だけにする（§4.11「暦」、Avalonia、Flutter の本体、Fluent UI React v9）。和暦や仏暦のための行は、今は立てない。WinUI は `CalendarIdentifier` で Windows の暦を全部選べる（手引き「Date and time controls」の原稿 `date-and-time.md` 169 行目の "The XAML date controls support each of the calendar systems supported by Windows."）。Flutter の `CalendarDelegate` のような暦を差し替える口だけを置く形は採らない。表も解析もグレゴリオ暦だけなので、口だけを置くと出す機能が半分になる（`scope.mdc`）。
+
+**文言（行 LC4 に足すもの。決定（PR #1003 の問い 20））:** CLDR から取るものは文言にしない。月・曜日・午前午後の名前（`DateNames`）、月と年の見出し（`"yMMMM"`）、日付の書式、期間の書式、週の始まり・週末・`minDays` である。行 LC4 のメッセージにするのは、前と次の月、前と次の年、見出しのボタン（「年を選ぶ」）、今日（セルの名前に足す）、日のセルの名前のつなぎ（日の数と日付の 2 つの差し込み）、週の番号の列の見出し、カレンダーを開くボタン、ポップアップの名前（「日付を選ぶ」「時刻を選ぶ」）、確定と取り消し、欄の見本の年・月・日の字、誤りの 5 つの文（範囲の外は、部品が 4 桁の年で書いた日・最小・最大の 3 つの `string` の差し込みを持つ）、年・月・日・時・分・秒・午前午後の列と区切りの名前である。Flutter に同じ意味の文があるのは、`previousMonthTooltip`・`nextMonthTooltip`、`currentDateLabel`、`selectYearSemanticsLabel`、`datePickerHelpText`・`timePickerDialHelpText`、`okButtonLabel`・`cancelButtonLabel`、`invalidDateFormatLabel`・`invalidDateRangeLabel`、`dateHelpText`、`timePickerHourLabel`・`timePickerMinuteLabel` である（`datePickerHelpText` と `timePickerDialHelpText` は、Flutter 3.47.8 の `material_localizations.dart` 426・440 行目にある）。ほか（前と次の年、日のセルの名前のつなぎ、週の番号の見出し、使えない日の誤り、差し込みのある範囲の外の文、年・月・日の列の名前）は英語と日本語だけになる（§4.11「部品の文言」）。範囲の外の文は差し込みを持つので、Flutter の `dateOutOfRangeLabel` とは別のキーにする。
+
+**テーマ（決定（PR #1003 の問い 21））:** `XylemUI.Theme.Fluent` の部品は、Primitives の部品の引数に見た目の record を足した形にする（§13.2「アプリが重ねた見た目」）。セルの大きさ、列の幅と高さ、ポップアップの大きさは、WinUI の CalendarView・DatePicker・TimePicker の寸法を読んで、行 B1 と同じく手で書いた `FluentSizes` に足す。`Compact` の寸法も同じ時に読む。
+
+```csharp
+// XylemUI.Theme.Fluent の Fluent に足す。ほかの部品も、Primitives の引数に style を足した形
+public static Element Calendar(Signal<DateOnly?> selected, CalendarOptions? options = null, CalendarStyle? style = null);
+public static Element Calendar(Signal<DateRange?> selected, CalendarOptions? options = null, CalendarStyle? style = null);
+public static Element Calendar(Signal<IReadOnlySet<DateOnly>> selected, CalendarOptions? options = null, CalendarStyle? style = null);
+public static Element Calendar(CalendarOptions? options = null, CalendarStyle? style = null);
+public static Element CalendarDatePicker(Signal<DateOnly?> value, CalendarDatePickerOptions? options = null, CalendarStyle? calendarStyle = null, PickerStyle? style = null);
+public static Element CalendarDatePicker(Signal<DateRange?> value, CalendarDatePickerOptions? options = null, CalendarStyle? calendarStyle = null, PickerStyle? style = null);
+public static Element DatePicker(Signal<DateOnly?> value, DatePickerOptions? options = null, PickerStyle? style = null);
+public static Element TimePicker(Signal<TimeOnly?> value, TimePickerOptions? options = null, PickerStyle? style = null);
+public static Element DateTimeField(Signal<DateTime?> value, DateTimeFieldOptions? options = null, PickerStyle? style = null);
+public static Element DateTimeRangeField(Signal<DateTime?> start, Signal<DateTime?> end, DateTimeFieldOptions? options = null, PickerStyle? style = null);
+
+public sealed record CalendarStyle
+{
+    public Paint? Background { get; init; }
+    public Color? Foreground { get; init; }
+    public float? Radius { get; init; }          // 日のセルの角
+    public PaintStyle? Hovered { get; init; }
+    public PaintStyle? Pressed { get; init; }
+    public PaintStyle? Disabled { get; init; }
+    public PaintStyle? Today { get; init; }
+    public PaintStyle? Selected { get; init; }
+    public PaintStyle? RangeMiddle { get; init; }
+    public PaintStyle? OutsideMonth { get; init; }
+    public Color? WeekendForeground { get; init; }
+    public override string ToString();            // JIT では値、NativeAOT の発行では型の名前。§0.1「record の文字」
+}
+
+public sealed record PickerStyle
+{
+    public Paint? Background { get; init; }       // 欄
+    public Paint? Border { get; init; }
+    public Color? Foreground { get; init; }
+    public float? Radius { get; init; }
+    public PaintStyle? Hovered { get; init; }
+    public PaintStyle? Pressed { get; init; }
+    public PaintStyle? Disabled { get; init; }
+    public Paint? PanelBackground { get; init; }  // ポップアップ
+    public PaintStyle? SelectedItem { get; init; } // 回る列の選ばれた行
+    public override string ToString();            // JIT では値、NativeAOT の発行では型の名前。§0.1「record の文字」
+}
+```
+
+**スパイク（実装の前に行い、結果を Issue #1002 に書く）:** どのスパイクも、それが決めることを使う実装の PR の前に行う。S1・S4・S6 は実装の 1 つ目（Calendar）の前、S3・S5 は 3 つ目の区切られた欄の PR の前、S2 は 4 つ目の回る列の PR の前である。S7 は、決定を書いた文書の PR（Issue #1002）で済ませた。
+
+- **S1（使えない日の述語）:** 最も長い範囲（±100 年の約 73,000 日）で述語を日ごとに呼ぶ時間を測る。範囲を作る押下のフレームの予算（§11.3）に入るかで、述語のままにするか、範囲の集まり（Avalonia の `BlackoutDates`）も受けるかをオーナーが決める
+- **S2（回る列のループ）:** Avalonia の「100 倍の高さ」を `VirtualFor` の上に作る形と、Core に端で回る仮想の一覧を足す形を作り、スクロールのフレームの時間と割り当てを比べる。どちらで回るかを決める
+- **S3（区切られた欄の a11y）:** 上の (a)・(b)・(c) の 3 つの形で欄を作り、Narrator と NVDA が値と区切りをどう読むかを確かめる。§4.4.1 の「子なし」を直すかを決める
+- **S4（月の見出しと今日の読み上げ）:** 月の見出しの polite のライブリージョンが、AccessKit 0.35.1 の UIA で Narrator と NVDA に読まれるかを確かめる（AX1 は読み上げを確かめていない）。名前の後ろの「今日」と、`aria-current=date` の読まれ方も同じ時に比べる。ライブリージョンのままにするか、別の知らせ方が要るか、`aria-current` が要るかを決める。要るなら、行 B5 が公開の `AccessibilityInfo` に足す値の DATE を使う（上の Calendar の a11y、§4.4.1「行の例外」）。DatePicker の欄（役 Button）の値の読まれ方も、同じ時に確かめる（上の DatePicker と TimePicker の a11y）
+- **S5（区切られた欄と IME）:** IME が on の時に、区切られた欄が数字を受ける形（TSF の入力の種類、全角の数字のキー）を確かめる。§4.7「入力の種類」の口で足りるかを決める
+- **S6（月の格子を作る費用）:** 月を替えるフレームで、42 のセルを作り直す形と、作ったセルの値だけを替える形の時間と割り当てを比べる。月を替えるフレームの割り当てを 0 にするかを、測った値でオーナーが決める
+- **S7（出典の読み直し。済み、結果は Issue #1002 の「Result」）:** Web で読んだ主張を、固定した版で読み直して、ファイルと行か、Microsoft Learn の原文を書く。Fluent UI React v9 の `allowTextInput` と `disableAutoFocus` の既定、`DatePickerErrorType` の 3 つ、日のセルの名前（「5, March, 2025」、`CalendarGridDayCell`）、WinUI の 4×4 の年の表示、CalendarDatePicker に打てないこと、TimePicker に秒が無いこと、`CalendarIdentifier`、`SetDensityColors`、確定と取り消しのボタン、Windows Forms の `DateTimePicker`（上の「ポップアップ」）、Qt の `QDateTimeEdit` と Windows Forms の日時の範囲（上の「範囲」）、Avalonia のテーマの XAML の `ShouldLoop`（上の「列」）、Flutter の日のセルの名前（上の Calendar の a11y）である。どれも、上の各項に版とファイルと行を書いた。主張と違っていたのは 2 つで、WinUI の 4×4 の年の表示が前後の年の月を見せるという文（文書は 4×4 とだけ書き、16 のセルに何を並べるかは読んでいないので、その文を消した）と、WinUI の文書が列のループを書かないので 1 巡目の「年はしない（WinUI）」が確かめられていないとした文（ソースは年と午前午後の列を回さない。上の「列」）である。どちらも決まった答えは変えない。比べた実装が決まった答えと違う形を取る所（Qt の区切りの Tab、Windows Forms と Qt の日時の範囲とカレンダーのポップアップ）は、上の各項に書いた
+
+**測ること（`XylemUI.E2E`。`open-ends.mdc` の決まりで段ごとの時間を書く。決定（PR #1003 の問い 22））:**
+
+- 月の格子を作る時間と割り当て（42 のセル、7 つの見出し、週の番号）を、開いた時と月を替えた時で測る（S6）
+- 格子の中の矢印のフレーム。割り当て 0
+- ポップアップを開くフレーム（CalendarDatePicker、DatePicker、TimePicker）の時間
+- 回る列のスクロールのフレーム。割り当て 0（S2）
+- 「今日」のタイマーを待つ間に、フレームを回さないこと
+- 範囲を作る時に使えない日の述語を呼ぶ回数と時間（最も長い範囲で。S1）
+- NativeAOT の実行ファイルの大きさの増分（Gallery の外の見本で）
+
+**確かめ方:** 入力は §12.4 のキーとポインタの注入で入れる。
+
+- `XylemUI.Primitives.Tests`: 格子のキーの表の各行（年と 10 年の表示を含む）、4 つの選択のモード、範囲の作り方（入れ替え、使えない日をまたぐ範囲を拒むこと、Shift＋押す・Shift＋矢印）、使えない日でフォーカスが止まること、`Min`・`Max` と既定の ±100 年、`DisplayMonth`、今日のタイマー（`TestTime` で深夜を越える）、CalendarDatePicker の開閉の各道と戻す先、誤りの各種類、回る列のキーとループ、確定と取り消し、区切られた欄のキーと誤り、a11y の役と名前と状態（格子、欄、開くボタンの Expandable と Expanded、ポップアップの Dialog、回る列の ListBox と Selected と 1 周の中の位置、確定と取り消しのボタン）、`Min`・`Max` の端のキーと前と次のボタン、窓が活性になった時の今日の読み直し、使えない日にフォーカスがある時の格子のキー
+- `XylemUI.Core.Tests`: `WithMinimumYearDigits` の 4 桁の年（26 年、999 年、2026 年、ロケールの数字のロケール）、`TryParse(out TimeOnly)`
+- `XylemUI.Desktop.Tests`（文字を使うので Windows）: 解析と書式を通す欄の文字、`ko` の列の順、12 時間と 24 時間
+- golden: 月の表示の Calendar（今日・選ばれた日・範囲・使えない日・月の外）、開いた CalendarDatePicker、開いた DatePicker と TimePicker、区切られた欄の 1 枚ずつ（`HeadlessPixelTests`）
+
+**タイトルバー（行 TB1。Issue #995 の Grill の 1 巡目と 2 巡目でオーナーが決定。窓の側は §6.0.2）:** 自前のタイトルバーの窓（`WindowOptions.TitleBar = TitleBarKind.Custom`）の棒と、最小化・最大化・閉じるのボタンの振る舞いを、Primitives に置く（1 巡目の 2）。行 B5 の「タイトルバー（HeaderBar）」はこの部品である（1 巡目の 6）。窓を動かす所とボタンは、Core の領域の印（`WindowControlArea`、§6.0.2「領域の印」、1 巡目の 3）で示し、ボタンはクリックで窓を操作する（2 巡目の 3）。操作の口 `WindowControls`（§6.0.2「窓の操作と状態」）は設計の PR #1012 の問い 9 で、下の部品の形は同じ PR の問い 17 と 18 で決まった（2026-11-29 にオーナーが決定）。
+
+```csharp
+// XylemUI.Primitives。決定（PR #1012 の問い 17）
+public static partial class Primitive
+{
+    // 棒: Drag の印、役 TitleBar、名前は窓の題（WindowControls.Title）。content は題・アイコン・アプリの部品と、下のボタンを並べたもの
+    [UiThreadOnly] public static Element TitleBar(Element content);
+
+    // ボタン: area の印（Minimize・Maximize・Close。Drag と範囲の外の値は ArgumentOutOfRangeException）、役 Button、名前は行 LC4 の辞書、
+    // Tab で止まらず押してもフォーカスを取らない、クリックで WindowControls の Minimize・ToggleMaximize・Close
+    [UiThreadOnly] public static Element TitleBarButton(WindowControlArea area, Element content);
+}
+```
+
+- **形（決定（PR #1012 の問い 17））:** 棒とボタンを別の入口にし、テーマが並べる。見た目の付け所は、棒は返す要素、ボタンは返す要素とその疑似状態（Hovered・Pressed・Disabled）である（見た目のない部品は、画面の各部の見た目を付けられる所を言う。`.cursor/rules/design-docs.mdc` の最後の決まり）。1 つの入口でボタンを部品の中で作る形は、ボタンの中身と見た目を渡す引数が要り、ボタンの並び（右から左、行 P03b）や、アプリが棒にボタンを 1 つ足す形（全画面のボタン）を部品の引数で決めることになる。Avalonia のテーマの棒（`WindowDrawnDecorations`）は、ボタンをテンプレートの部品（`PART_CloseButton` など、`src/Avalonia.Controls/Chrome/WindowDrawnDecorations.cs` 21〜23 行目）として持ち、並びと見た目をテンプレートに任せる。ここでは C# のテーマの関数がテンプレートに当たる
+- **振る舞い:**
+  - 棒は `.WindowControlArea(WindowControlArea.Drag)` を付ける。棒の上の操作できる部品（検索の欄、メニューバー、タブ）は、1 巡目の 3 の歩きで、そのままクライアント領域になる
+  - ボタンは印を付け、押下・ホバー・押した見た目は普通のボタンと同じ疑似状態で動く。木のポインタの入力に作り直されるためである（§6.0.2「クライアント領域でない所の入力」）。クリックは左ボタンだけで、キーと支援技術の Invoke も同じ操作を呼ぶ
+  - ボタンはフォーカスできるノードにせず（Tab で止まらない）、今ある `.KeepsFocusOnPress()` を付けて、押しても今のフォーカスを動かさない（§6.0.2「a11y」、PR #1012 の問い 14 で決定）
+  - 最大化のボタンは `IsMaximized` を読み、名前を「最大化」と「元に戻す」で切り替える（2 巡目の 5）。字形の切り替えはテーマが同じ値を読んで行う
+  - 高さは部品のレイアウトで決まる（2 巡目の 6）。部品は高さを持たず、テーマかアプリが付ける
+- **OS のタイトルバーの窓（決定（PR #1012 の問い 18））:** `WindowControls.TitleBar` が `System` の窓では、`TitleBarButton` は何も描かない（大きさ 0 の、a11y の木に入らないノードを返す）。OS のボタンと二重にならないためである。棒は描き、`Drag` の印はホストが読まないので、ただの見出しの箱になる。実装の PR 3 では、ボタンは中身を入れた箱に `LayoutStyle.Hidden`（CSS の `display: none` に当たる、レイアウトに場所を取らない値。部分木は描かれず、当たらず、フォーカスを取らず、a11y の木に入らない、`UiNode.HidesSubtree`）を付けて返し、クリックのハンドラと印は付けない。アプリが返った要素に付けた幅も、場所を取らない
+- **全画面（行 MW1）:** 部品は何もしない。§6.0.2「全画面」のとおり、全画面の間はボタンがクライアント領域の普通のボタンとして働く
+- **右から左（2 巡目の 6）:** ボタンを左上に置くかは、行 P03b で決める（Microsoft の「タイトルバーの変更」の頁、https://learn.microsoft.com/en-us/windows/apps/develop/title-bar 、は OS が右から左で左上をボタンのために取ると書く。2026-11-29 に読んだ）。それまでは、テーマは右から左でも右上に置く
+- **文言（決定（実装の PR 3 の問い 1）、2026-12-06、[Issue #995 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/995#issuecomment-7452053075)）:** 「最小化」「最大化」「元に戻す」「閉じる」の 4 つの文言を、行 LC4 の辞書（`src/XylemUI.Primitives/l10n/primitives_en.arb`）に `minimizeButtonLabel`・`maximizeButtonLabel`・`restoreButtonLabel`・`closeButtonLabel` として足した。行 LC4 の規則（§4.11「部品の文言」の「同じ意味のメッセージ」）で Flutter の ARB を見ると、`closeButtonLabel`（`material_en.arb` 180 行目、説明は「閉じるボタンとメニュー項目の名前」）は同じ意味なので、`"x-xylem-flutter": "material"` の印を付けて Flutter の訳（ja は「閉じる」）を取り込む。最小化・最大化・元に戻すは Flutter に同じ意味のキーが無いので、自前のキーとして英語と日本語だけにする（日本語は Windows の OS のボタンの名前と同じ「最小化」「最大化」「元に戻す」）。ほかの言語の窓では英語に戻り、`@@x-xylem-untranslated` に載る。Avalonia はボタンの名前を英語の固定の文字にし（`src/Avalonia.Controls/Chrome/WindowDrawnDecorations.cs` 455〜478 行目）、GPUI（Zed の `crates/platform_title_bar`）は名前を付けない
+- **確かめ方:** §6.0.2「確かめ方」の層 5
+
+### 13.2 XylemUI.Theme.Fluent
+
+**目標:** Microsoft の **Fluent 2 のデザイントークン**（色・角丸・余白・タイポグラフィ・モーション・エレベーション）に準拠する。モーションのトークンは、8 つの長さ（`durationUltraFast` 50 ms 〜 `durationUltraSlow` 500 ms）と 9 つの 3 次ベジェのカーブ（`curveAccelerate*`・`curveDecelerate*`・`curveEasyEase*`・`curveLinear`）で、Core の `Curve` と `TimeSpan` の定数として持つ（§2.14「カーブ」）。WinUI 3 とピクセル単位で同一の見た目は約束しない。**全OSで同じ見た目**にし、OS ごとにネイティブ風へ切り替えることはしない。トークンは C# の静的な値として持つ。テーマ（ライト・ダーク・ハイコントラスト）の値の形、鍵、切り替え方、部品がテーマに付いていく形は、下の「テーマの土台」に書く。テーマの鍵は既定値を持たない（§2.13「値が無い時」）。この節の前の版は「既定値を持つ」と書き、§2.13 と食い違っていた（行 TH1 で直した。Issue #868）。
+
+**テーマの土台（行 TH1。行は B1・B2 の Grill の 1 巡目で立てた、Issue #860。形は Grill の 4 巡目と 5 巡目、Issue #868・#872 と、設計の Grill、Issue #879 でオーナーが決定）:** 部品の行 B1〜B12 が、同じ形でテーマの見た目を被せるための土台である。決まったことは次のとおりで、下の各項に、どの Issue で決めたかを書く。
+
+- テーマの値は、1 つの不変のオブジェクトを丸ごと差し替える。密度とアクセントの色も、その欄である（Issue #868）
+- OS の見た目（明暗、ハイコントラスト、アクセントの色）は、Core の型と鍵として、ウィンドウが根で置く。行 LC1 のロケールと同じ形である（Issue #868）
+- 部品は、部品ごとに Effect を 1 つ持ってテーマの変更に付いていく（Issue #872）
+- §13.2 の「テーマの鍵は既定値を持つ」を、§2.13 の「値がシグナルの鍵は既定値を持たない」に合わせて直す（Issue #868。上の段落で直した）
+- 型と鍵の置き場所、根で置く方法、Windows の読み方、ハイコントラストとアクセントの色と密度、トークンの元、部品の関数の形、Core に足す API、根の箱と題名の棒、部分木の明暗、切り替えの動き、密度の切り替えの割り当て（Issue #879 の Grill でオーナーが決定。それぞれ下の項）
+
+**行 TH1 の手順:**
+
+1. **スパイク:** `UISettings` を、WinRT の投影を使わずに NativeAOT で作って読めるか（`RoActivateInstance` と手で書いた vtable）、`GetColorValue` の `Foreground`・`Accent`・`AccentLight1〜3`・`AccentDark1〜3` が返るかを確かめる。あわせて、明暗とハイコントラストを切り替えた時に届くウィンドウのメッセージを実機で確かめる。OS のアクセントの色から Fluent のブランドの 16 段を作る規則（下の「アクセントの色」）は、このスパイクで読んだ 7 つの色を見て決めた（Issue #899 の Grill でオーナーが決定。`docs/benchmarks/th1-accent-ramp.md`）。題名の棒は、属性 `DWMWA_USE_IMMERSIVE_DARK_MODE` の文書の値 20 で実際に暗く見えるかを確かめる。文書に無い値 19 は Windows 10 の 1809〜1909 のためのものだったので、§1 の最も古い Windows が Windows 11 になった今は試さない（Issue #897 でオーナーが決定）。済んだものは Issue #888 の `docs/benchmarks/th1-os-appearance.md` にある。結果を `docs/benchmarks/` に記録し、変わる所があれば設計を直してから実装に入る（Issue #879 の Grill でオーナーが決定）
+2. **実装:** Core（`SystemAppearance`、`WindowAppearance`、アプリが付ける属性 `WindowThemeAttribute` と包みを書く口 `WindowRoot.SetWrapper`、ホストへの窓の口 `WindowSurface`（`SetBackdrop`・`SetDarkTitleBar`）、`BorderPaint`、`WidthFraction`・`HeightFraction`、`MinWidth`）、Desktop と Testing（`WindowSurface` を根で置き、塗る色と題名の棒をホストと Platform に渡す。`HeadlessOptions.RootWrapper`）、Platform.Windows（OS の見た目の読み方、題名の棒）、Generators（`WindowTheme` からモジュール初期化子を書く、XYLEM010・011）、Theme.Fluent（トークンの生成、`FluentTheme`、`FluentRoot`、`RequestForWindow`、`ProvideVariant`）、計測の場面
+3. **計測:** 下の「採らなかった形」の場面を本物の部品で測り直す
+
+**テーマの値（Issue #868。置き場所と名前は Issue #879 の Grill でオーナーが決定）:**
+
+```csharp
+// XylemUI.Theme.Fluent
+public sealed record FluentTheme
+{
+    public ThemeVariant Variant { get; }                  // Create が決める
+    public Density Density { get; }                       // Create が決める
+    public Color? Accent { get; }                         // Create が決める。null は Fluent の既定の段
+    public required FluentColors Colors { get; init; }    // 中立の色、ブランドの色、状態の色、枠線の色（別名のトークン）
+    public required FluentSpacing Spacing { get; init; }  // 余白と隙間。密度で変わる
+    public required FluentSizes Sizes { get; init; }      // 部品の高さと線の太さ。密度で変わる（ボタンの高さは §13.1「ボタンの組」の推奨で変わりうる）
+    public required FluentRadii Radii { get; init; }      // 角丸
+    public required FluentTypography Typography { get; init; }   // 文字の組（body1・caption1・title1 など）
+    public required FluentShadows Shadows { get; init; }  // エレベーションの影。明暗で変わる
+
+    public static Context<IReadOnlySignal<FluentTheme>> Current { get; }   // テーマの鍵。既定値なし
+    public static FluentTheme Create(ThemeVariant variant, Density density, Color? accent, HighContrastColors? contrast = null);
+    public static void RequestForWindow(IReadOnlySignal<FluentTheme>? theme);          // 下の「窓のテーマ」
+    internal static IReadOnlySignal<FluentTheme> UseForControl();                      // 部品が引く。TryUse で引き、無ければ属性を名指しして投げる
+    public static Element ProvideVariant(ThemeVariant variant, Func<Element> body);   // 下の「一部だけ別のテーマ」
+    public override string ToString();                    // JIT では値、NativeAOT の発行では型の名前。§0.1「record の文字」
+}
+
+public enum ThemeVariant { Light, Dark, HighContrast }
+public enum Density { Standard, Compact }
+```
+
+- **1 つのオブジェクト:** 切り替えは、新しい `FluentTheme` を鍵のシグナルに入れることである。トークンごとのシグナルは持たない（下の「採らなかった形」の A）。比べた 3 つでは、Flutter の `ThemeData` が 1 つの不変のオブジェクトで、密度と色の組を欄に持つ（Flutter 3.47.8 の `packages/flutter/lib/src/material/theme_data.dart` 1184 行目の `visualDensity`、1201 行目の `colorScheme`）。zed のテーマも 1 つのオブジェクトで、丸ごと差し替える（zed v1.25.3 の `crates/theme/src/theme.rs` 322〜337 行目の `GlobalTheme` と `update_theme`）。Avalonia は、明暗ごとの資源の辞書を名前で引き、部品の設定ごとに `DynamicResource` で結ぶ（Avalonia 12.1.4 の `src/Avalonia.Themes.Fluent/Controls/Button.xaml` 14〜19 行目）。密度は `FluentTheme` の `DensityStyle`（Normal と Compact）で、Compact の辞書を先に引く（`src/Avalonia.Themes.Fluent/FluentTheme.xaml.cs` 10〜13・72〜77 行目）
+- **作り方:** 明暗、密度、アクセントの色は `Create` でしか決めない。`accent` が null なら、Fluent の既定のブランドの 16 段（`brandWeb`）をそのまま使う。`ThemeVariant.HighContrast` で `contrast` が null なら `ArgumentNullException` を投げる（PR #882 のレビューの後、Issue #879 の Grill でオーナーが決定）。`Light` か `Dark` に `contrast` を渡すと `ArgumentException` を投げる。渡した色はどの欄にも入らず、黙って捨てることになるからである。`FluentRoot` が渡す `SystemAppearance.Contrast` はハイコントラストが off の間は null で、`ProvideVariant` はハイコントラストの親をそのまま置くので、どちらもここで投げない（PR #929 でオーナーが決定）。`accent` のアルファは読まず、赤・緑・青だけで 16 段を作る。theme designer も 16 進の 6 桁だけを読み（`packages/react-components/theme-designer/src/colors/palettes.ts` 148〜153 行目の `hex_to_sRGB`）、OS のアクセントの色は不透明である（PR #929 でオーナーが決定）。この 3 つから、色の段階、余白、部品の高さが決まるので、`with` で 1 つだけを書き換えると、欄の間が食い違う。アプリが色や角丸を変える時は、トークンの組を `with` で差し替える（Flutter の `ThemeData.copyWith` と同じ使い方。`theme_data.dart` 1484 行目）
+- **密度（Issue #879 の Grill でオーナーが決定）:** `Standard` と `Compact` の 2 つで、既定は `Standard` である。Avalonia の Fluent と同じ数である。Flutter はデスクトップで既定を compact にし（`theme_data.dart` 3252〜3256 行目）、zed は 3 つ（`crates/theme/src/ui_density.rs` 21〜32 行目、間隔の比は 0.75・1.0・1.25、37〜42 行目）を持つ。Fluent 2 のトークンのパッケージは密度を持たないので（下の「トークンの元」）、`Compact` の余白と部品の高さは Theme.Fluent が決める。値は、行 B1 の設計で WinUI の Compact の寸法を読んでから決める（Issue #879 の Grill でオーナーが決定）。WinUI の Compact の辞書はボタンの値を持たず（§13.1「ボタンの組」の S1）、行 B1 はボタンを `Compact` でも変えないと決めた（2026-12-05、Issue #996 のコメント、https://github.com/YUKIKEDA/XylemUI/issues/996#issuecomment-7430478673。§13.1「ボタンの組」の「Compact の値」）。TH1 が持つのは、`Density` の型と、切り替えで値が入れ替わる仕組みまでである。部品の行が値を決めるまで、`Create` は `Compact` でも `Density` に `Compact` を持ち、余白と部品の大きさは `Standard` のものを使う（PR #929 でオーナーが決定。値の 1 つのオブジェクトを密度ごとに持つ形は、Avalonia の Compact の辞書と同じである）
+  - **高さの置き場所（PR #929 のレビューの後でオーナーが決定し、PR #997 の問い 5 で改めた）:** `FluentSizes` は手で書いた型で、生成した線の太さ `FluentStrokeWidths`（欄 `StrokeWidths`）を持つ。部品の高さはトークンのパッケージに無い。ボタンの高さは欄にせず、余白・中身の行の高さ・枠の幅から決め、`FluentSizes` には、アイコンだけのボタンの正方形の大きさ（24・32・40）を欄として密度ごとに足す（PR #997 の問い 5 で、部品の高さを欄にする形を改めた。§13.1「ボタンの組」の「高さの置き場所」）。`Compact` の余白は、生成した `FluentSpacing` と同じ欄の別の値なので、部品の行が手で書く部分の型（生成した型はどれも `partial`）に `Compact` の値を足す。行 B1 のボタンは `Compact` で変えないので、行 B1 が足す値は無く、アイコンだけのボタンの正方形の欄は 2 つの密度で同じ値になる。どちらも道具の出力の形を変えない
+- **アプリのトークン:** アプリが自分のトークンを足す時は、自分の鍵（`Context<IReadOnlySignal<MyTokens>>`）を作って置く。鍵はオブジェクトなので（§2.13「鍵は文脈のオブジェクト」）、型で引く表は要らない
+- **名前:** 型を `Theme` でなく `FluentTheme` にするのは、`XylemUI.*` の名前空間の中では `Theme` が名前空間 `XylemUI.Theme` に当たるからである（`Text` と同じ CS0118、§2.13「名前空間 `XylemUI.*` の中から `Text` を呼ぶ」）。型と鍵は Theme.Fluent に置く。Core はデザインを持たない（§2.9.1）
+
+**トークンの元（Issue #879 の Grill でオーナーが決定）:** microsoft/fluentui の `packages/tokens`（`@fluentui/tokens` 1.0.0-alpha.24、MIT。リポジトリの `LICENSE`）を、コミット `1f59fc2121f828b57713915f6aa035b4e77c7d47`（2026-10-30。§2.14 のカーブと同じコミット）に固定する。`packages/tokens` は、このコミットの後、2026-11-12 の `f9720c35` まで変わっていない（`git diff` で確かめた）。下の行は、どれも `packages/tokens/src/` からの道のりで、このコミットで読んだ。道具（`tools/FluentTokensTool`、`tools/FluentIconsTool` と同じ扱い、§5.0.4）が TypeScript の値の表を読み、C# の静的な値を生成して、生成したもの（`src/XylemUI.Theme.Fluent/FluentTokens.g.cs`）をリポジトリに置く。
+
+| 入るもの | ファイルと行 | `FluentTheme` のどこへ |
+| --- | --- | --- |
+| 中立の色の段（`grey` の 2〜99） | `global/colors.ts` 6〜57 行目 | 別名のトークンが引く。直には欄にしない |
+| ブランドの色の 16 段（`brandWeb` の 10〜160） | `global/brandColors.ts` 3〜20 行目 | アクセントの色が無い時の既定の段 |
+| ハイコントラストの 8 色（`hcCanvas` など） | `global/colors.ts` 128〜142 行目 | OS の 8 色に置き換える（下の「OS の見た目からテーマを選ぶ」） |
+| 明の別名の色（184 個、`colorNeutralForeground1` など） | `alias/lightColor.ts` 7〜192 行目（`generateColorTokens(brand)`） | `Colors`（`Light`） |
+| 暗の別名の色（184 個） | `alias/darkColor.ts` 7〜192 行目 | `Colors`（`Dark`） |
+| ハイコントラストの別名の色（184 個） | `alias/highContrastColor.ts` 17〜202 行目 | `Colors`（`HighContrast`） |
+| 状態の色（成功・警告・危険）と色の組 | 色の元は `global/colorPalette.ts`（41〜49 行目の `statusSharedColors`、82〜86 行目の `mappedStatusColors`）。状態の名前と色の対応は `statusColorMapping.ts`（`src/` の直下。success は green、warning は orange、danger は cranberry）。明・暗・ハイコントラストの欄は `alias/lightColorPalette.ts`・`darkColorPalette.ts`・`highContrastColorPalette.ts` | `Colors` の状態の欄 |
+| 余白（`spacingHorizontal*`・`spacingVertical*`、0〜32 px の 11 段） | `global/spacings.ts` 4〜44 行目 | `Spacing`（`Standard`） |
+| 線の太さ（1〜4 px） | `global/strokeWidths.ts` 3〜8 行目 | `Sizes.StrokeWidths` |
+| 角丸（0〜40 px と円） | `global/borderRadius.ts` 3〜15 行目 | `Radii` |
+| 文字の大きさ・行の高さ・太さ | `global/fonts.ts` 3〜36 行目 | `Typography` が引く |
+| 文字の組（`body1` から `display` までの 17 個） | `global/typographyStyles.ts` 7〜110 行目 | `Typography` |
+| 影（`shadow2`〜`shadow64` とブランドの影） | `utils/shadows.ts` 6〜15 行目。色は別名の `colorNeutralShadowAmbient`・`colorNeutralShadowKey`（`alias/lightColor.ts` 184〜185 行目など） | `Shadows` |
+| 組み立て方 | `utils/createLightTheme.ts`・`createDarkTheme.ts`・`createHighContrastTheme.ts` 11〜33 行目 | `Create` が同じ順に組む |
+
+- **別名の色の作り方:** 明と暗の別名の色は、ブランドの段（`brand[80]` など）と中立の段を引く関数である（`alias/lightColor.ts` 7 行目の `generateColorTokens(brand)`、たとえば 124 行目の `colorBrandBackground: brand[80]`）。道具は、この関数を「どの段を引くか」の表として C# に写し、`Create` が、アクセントの色から作った 16 段に当てて色を決める。表は道具が作るので、手で写さない
+- **ハイコントラスト:** 別名の色のほとんどは 8 つの色を引く（`alias/highContrastColor.ts` 4〜14 行目の import）。行の末尾のコメントが CSS のシステムの色の名前を持つ（`Canvas`・`CanvasText`・`Highlight`・`HighlightText`・`ButtonFace`・`ButtonText`・`GrayText`・`LinkText`。たとえば 41・43・77・134 行目）。道具はこの名前で、OS の 8 色（Windows の `COLOR_WINDOW`・`COLOR_WINDOWTEXT`・`COLOR_HIGHLIGHT`・`COLOR_HIGHLIGHTTEXT`・`COLOR_3DFACE`・`COLOR_BTNTEXT`・`COLOR_GRAYTEXT`・`COLOR_HOTLIGHT`）に当てる。8 色を引かないものは、決まった値のまま写す。透明（`'transparent'`。110・117・121 行目の `colorSubtleBackground`・`colorSubtleBackgroundInverted`・`colorTransparentBackground`）、幕の半透明の黒（132 行目の `colorBackgroundOverlay: blackAlpha[50]`）、影の 8 つの色（194〜201 行目の `rgba(...)`）である
+- **使わないもの:** 文字の書体（`global/fonts.ts` 38〜44 行目の `fontFamilyBase` は Web の並び）は使わず、§13.2「フォントとアイコン」の OS のフォントにする。モーション（`global/durations.ts`・`curves.ts`）は明暗で変わらないので、テーマの値に入れず静的な値で持つ（§2.14「カーブ」）。Teams と Office の段（`brandTeams` など）と、Teams 用の別名（`alias/teamsDarkColor.ts`）は使わない
+- **ファイルの置き場所（PR #929 でオーナーが決定）:** アイコンの JSON と同じ形にする（§5.0.4「フォントの置き場所」）。道具が読む 17 個のファイル（上の表のファイルと、`sharedColorNames.ts`）を、`vendor/versions.lock` に 1 つずつ、固定したコミットの `raw.githubusercontent.com` の URL と SHA-256 で書く。`vendor/build.ps1` が取って確かめ、`vendor/out/fluent/tokens` に `packages/tokens/src/` からの道のりのまま置く。TypeScript のファイルはリポジトリに入れず、生成したものだけを入れる
+- **読み方:** 道具は、各ファイルを全部、行ごとに読む。どの行も、読む行（要素、別名の色、テンプレート、上書き、影、名前）か、どのファイルにもあってよい行（空の行、コメント、import）か、固定したコミットのファイルにある JavaScript の枠の行（読む関数ごとに一覧で持つ。`reduce` の呼び出しや `return Object.assign(acc, …)` など）でなければ止まる。読まないオブジェクト（`fonts.ts` の書体、ほかの製品のブランドの段、人の色の組）とパレットの人の色のテンプレートは、閉じる行まで丸ごと飛ばす。ほかに、184 個でない別名の色のファイル、明と名前の組が違う暗かハイコントラストの色、コメントの CSS のシステムの色と引く定数が合わない行でも止まる。新しいコミットで `Object.assign(colorStatusTokens, …)` のような文が足されても、黙って落とさないためである（PR #929 のレビュー）
+- **欄の名前（PR #929 でオーナーが決定）:** 生成した型（`FluentColors`・`FluentSpacing`・`FluentStrokeWidths`・`FluentRadii`・`FluentTypography`・`FluentShadows`。どれも `sealed partial record`）の欄は、トークンの名前を PascalCase にしたものである（`colorNeutralForeground1` は `ColorNeutralForeground1`、`borderRadius2XLarge` は `BorderRadius2XLarge`、`body1` は `Body1`、`shadow4Brand` は `Shadow4Brand`）。Fluent の文書、TypeScript、C# で同じ名前になる。Fluent v9 のアプリも `tokens.colorNeutralForeground1` と書く（`packages/tokens/src/tokens.ts` 5 行目）。`borderRadius2XLarge` は、接頭辞を残さないと C# の名前にならない
+- **値の型の文字列（Issue #998 でオーナーが決定）:** テーマの値の型は record のままにして、値の等しさと `with` を残す。テーマを比べる所（OS の見た目のシグナルは、値が変わった時だけ知らせる。下の「OS の見た目」の「置き方」）と、アプリがトークンの組を `with` で差し替える使い方（上の「作り方」）に要るからである。`ToString` は、行 TH2 では手で書いて型の名前だけを返す形にした（`FluentColors` の値なら `"FluentColors"`）。行 TH3 で、ほかの record と同じく §0.1「record の文字」の形にした（Issue #1004 の Grill の 2 巡目の決定 2）: JIT では値の文字、NativeAOT の発行では型の名前を返す。コンパイラが作る `ToString` は `PrintMembers` を呼び、どのコードも呼ばなくても NativeAOT が `PrintMembers` と欄の名前の凍った文字列を残す。§0.1 の形では switch が切れた枝しか残らないので、NativeAOT は行 TH2 の形と同じくそれを落とす（行 TH3 の試しの 86 の型で同じ大きさ。この 15 の型でも、行 TH3 の実装の PR で、ThemeFollow の実行ファイルが行 TH2 の形と同じ 5,521,408 B、map の差は `Nullable<HighContrastColors>.ToString` を中に展開するかの +9 B だった。`docs/benchmarks/th3-record-switch.md` の「実装」）
+  - **当てる型:** トークンの 6 つの型、`FluentTheme`・`FluentSizes`・`FluentShadow`・`FluentTextStyle`・`ButtonStyle`、Core の `SystemAppearance`・`HighContrastColors`・`Color`・`BoxShadow` である。トークンの 6 つの `ToString` は、生成した型の手で書く部分（`src/XylemUI.Theme.Fluent/FluentTokens.ToString.cs`）に置き、道具の出力の形は変えない
+  - **色を文字にする時:** 色の文字は、JIT では値の文字、NativeAOT の発行では `"Color"` で、構成によって違う。そこで、色を文字で比べるコード（テストの描画の命令の一覧など）は、`ToString` に頼らず、`Color.Packed` か各成分を自分で書式にする（Issue #998 で決め、行 TH3 の後も変えない）。xUnit の `Assert.Equal` が失敗した時の文とデバッガの値の表示（`ToString` を呼ぶ所）は、行 TH3 の後は JIT で値を出す
+  - **測った効果:** 上の 15 の型に当てた後で、`samples/ThemeFollow` を NativeAOT の Release で発行し、main（`315c5f5` と同じコードの `a639245`）と比べた。実行ファイルは 5,645,312 B から 5,583,872 B（−61,440 B）、ILC の map は −59,690 B（`PrintMembers` −25,163、凍った欄の名前 −31,920、`ToString` −2,420、スタックトレースの対応表 −187）だった。`vendor/out` は main の `vendor/versions.lock` で作ったもの
+  - **残っているもの:** 当てた後の map にも、ほかの record の `PrintMembers` と `ToString` が残る。公開の record で 14,236 B（`AccessibilityInfo`・`SpanStyle`・`ClipCommand`・`GlyphKey` ほか 31 の型）、internal の record で 27,236 B（`LayoutStyle` の 2,386 B ほか）で、どちらもメソッドのコードだけの数である。公開の型の多くは、テストやデバッグで文字として読まれる（`Rect`、`Size`、表示リストの命令など）。行 TH3 が、これらを含む出荷するアセンブリのすべての record に §0.1「record の文字」の形を当てると決め、当てた（Issue #1004）。当てた後の ThemeFollow の map では、XylemUI の `PrintMembers` は 0 B である
+  - **採らなかった形:** ふつうの struct にして等しさを手で書く形と、参照で比べる形（`docs/design-decisions.md`「デザインシステム / Gallery」の TH2）
+- **半透明の色（PR #929 でオーナーが決定）:** `rgba(...)` のアルファは、255 を掛けて最も近い整数に丸め、ちょうど半分は 0 から遠い方にする（`0.12` は 31、`0.5` は 128）。`'transparent'` は透明の黒、`'#00000000'` は 8 桁の 16 進として読む
+- **色の組は状態の色だけ（PR #929 でオーナーが決定）:** `Colors` に入る色の組は、状態の 7 色（`statusSharedColors` の red・green・darkOrange・yellow・berry・lightGreen・marigold。`colorPalette{Red,…}*` の 66 個）と、状態の色（`colorStatus{Success,Warning,Danger}*` の 32 個）である。人の 28 色（`personaSharedColors`、`global/colorPalette.ts` 51〜80 行目）は入れない。これを使う部品は §13.1 の行 B11 の人のアイコン（Avatar）で、Fluent v9 の Avatar は名前から選ぶ色にこの組を使う（`packages/react-components/react-avatar/library/src/components/Avatar/useAvatarStyles.styles.ts` 262〜478 行目に 90 個）。人の色の組は、行 B11 が Avatar と一緒に道具に足す
+- **ライセンス（PR #929 でオーナーが決定）:** トークンの値は fluentui の MIT で、リポジトリの `LICENSE` を `src/XylemUI.Theme.Fluent/LICENSE-FluentUI.txt` に置いた（アイコンの `LICENSE-FluentSystemIcons.txt` と同じ形）。ブランドの 16 段の色の変換（`CieLab`）は、theme designer の `colors/csswg.ts` を写したもので、そのファイルの元は CSS Color 4 の見本のコード（`drafts.csswg.org/css-color-4/conversions.js`。W3C Software and Document License）と、色域に収める関数（Lea Verou の `css.land` の `lch/lch.js`。MIT）である。曲線の点の取り方（`BrandRamp`）は `colors/geometry.ts` を写したもので、そのファイルは関数の多くを three.js（MIT）から移したと書く。この 3 つの表示を `src/XylemUI.Theme.Fluent/LICENSE-ColorConversions.txt` に置く（§9。three.js は PR #929 のレビュー）
+
+**テーマの鍵（Issue #868。根で置く方法は PR #882 のレビューの後、Issue #879 の Grill でオーナーが決定）:** `FluentTheme.Current`（`Context<IReadOnlySignal<FluentTheme>>`）は、既定値を持たない。置かれていない所で `Use` を呼ぶと、`Context` の `InvalidOperationException` を投げる（§2.13「値が無い時」）。Theme.Fluent の部品は `TryUse` で引き、値が無ければ、`[assembly: WindowTheme(typeof(FluentRoot))]` と `HeadlessOptions.RootWrapper` を名指しする文の `InvalidOperationException` を投げる。
+
+- **根で置くもの（PR #882 のレビューの後、Issue #879 の Grill でオーナーが決定）:** `XylemUI.Desktop` と `XylemUI.Testing` は Theme.Fluent を参照しない（§2.9.1 の依存の向き）。根の包みは、アプリが選んだ時だけ付く。アプリは自分のアセンブリに `[assembly: WindowTheme(typeof(FluentRoot))]` を書く。`WindowThemeAttribute` は Core の型で、渡す型は `public static Element Wrap(Func<Element> root)` を持つ。アプリ（出力が実行ファイルのアセンブリ）では、Source Generator が、既定のキーの行（§7「既定のキーと動作」の「既定の行を足す所」）と同じモジュール初期化子で `WindowRoot.SetWrapper(FluentRoot.Wrap)` を呼ぶ。呼ぶのは初期化子の最後で、既定のキーの行を登録した後である（Issue #907 でオーナーが決定）。`WindowRoot.SetWrapper` は Core の公開の口で、プロセスに 1 回だけ書ける（別の包みの 2 回目は `InvalidOperationException`。同じメソッドの 2 回目は下の「包みは 1 つ」）。包みは最初の窓が開く前に書く（モジュール初期化子が書く）。デスクトップの窓が `Mount` で包みを読むと（`XylemApp.OpenWindow` が窓ごとに 1 度 `WindowRoot.ReadWrapper` を呼ぶ）、読んだ印が付き、その後の `SetWrapper` は、包みが無かった時も、「包みは最初の窓より前に書く」と書いた `InvalidOperationException` を投げる。開いた窓が包まれないまま、テーマの値を読む部品が後で落ちるのを、書いた所で止めるためである。ヘッドレスのアプリは包みを読まないので、印を付けない。値と印は 1 つの不変の値にまとめて `Interlocked.CompareExchange` で入れ替え、どのスレッドのモジュール初期化子とも食い違わない（Issue #907 でオーナーが決定）。包みは、`Mount` が渡す「根の関数を走らせる関数」をちょうど 1 度呼ぶ。2 度目の呼び出しは、根の関数をもう 1 度走らせる前に `InvalidOperationException` を投げ（親の無いノードを木に残さない）、呼ばずに戻った包みは、戻った後で `Mount` が `InvalidOperationException` を投げる。どちらも、包みが投げた時と同じく、根の Scope を残さず `UiTree.Current` を戻す（Issue #907 でオーナーが決定）。読むのはデスクトップのホスト（`XylemApp.Run` の窓の `Mount`）だけで、ロケールと OS の見た目を置いた内側で包みを呼び、その中でアプリの根の関数を呼ぶ。`XylemApp.OpenWindow` が `WindowRoot.ReadWrapper()` を読んで窓の核の `Mount` に渡す配線は、行 TH1 の 2 つ目の PR が入れる。値を書く生成器（3 つ目の PR）より先に入るが、値が無い間は包まないので、Windows の振る舞いは変わらない（Issue #907 でオーナーが決定）。行 MW1 からは、`XylemApp.OpenWindow` と `Window` の要素で開いたどの窓の `Mount` も読む（§6.0.1「テーマの根の包み」）。Theme.Fluent を参照するだけ（アイコンだけを使う `benchmarks/XylemUI.E2E` など）では何も包まず、トークンとテーマの型はトリミングで落ちる
+  - **前の決定を改めた:** Issue #879 の 1 巡目は、Theme.Fluent が自分の包みを属性で示し、参照するだけで登録される形と、包みを依存の順に重ねる形を決めていた。PR #882 のレビューで、参照だけで包むとアイコンだけを使うアプリも包まれてトークンが残ること、包みが 2 つあると窓の背景と題名の棒の持ち主が 2 つになることが分かり、オーナーが改めた（`docs/design-decisions.md`「デザインシステム / Gallery」の TH1 の Rejected）
+  - **包みは 1 つ:** 窓の背景と題名の棒を持つ包みは 1 つである。アプリのアセンブリに `WindowTheme` が 2 つあれば、生成器がビルドのエラー XYLEM010 を出す。XYLEM010 は 1 つだけで、2 つ目の属性の場所に出し、文は名指されたすべての型を挙げる（Issue #907 でオーナーが決定）。属性は `AllowMultiple = true` にする。既定の `false` では 2 つ目がコンパイラの CS0579 になり、XYLEM010 の出る場面が無いからである（Issue #907 でオーナーが決定）。属性が 2 つの時は、どちらの `Wrap` も `SetWrapper` に渡さない。行 PL1 の XYLEM008 がどのホストも登録しないのと同じである（Issue #907 でオーナーが決定）。2 つのうち 1 つが無効な時は、両方の診断を出す。XYLEM010 は 2 つ目の属性の場所で両方の型を名指し、XYLEM011 は無効な方の属性の場所に出る（Issue #907 でオーナーが決定）。渡した型に `Wrap` が無ければ XYLEM011（エラー）である。`Wrap` は、static で、抽象でも仮想でもなく（インターフェースの `static abstract` と `static virtual` は、インターフェースの名前からは呼べない）、ジェネリックでなく、`Func<Element>` を値で 1 つ受けて `Element` を返し、アプリのアセンブリから呼べればよい。型は null 許容の注釈を見ずに比べる（`Func<Element>? root` も通す。PR #942 のレビュー）。引数が名前のある型でない属性（`typeof(T[])`、`null`）も、飛ばさずに XYLEM011 にし、XYLEM010 の数に入れる（PR #942 のレビュー）。アプリ自身の internal の型の internal の `Wrap` も通す。XYLEM007 の `AddDefaults` と同じ判定である（Issue #907 でオーナーが決定）。実行ファイルでないアセンブリに書いた属性は、何も起こさない。番号は `src/XylemUI.Generators/ActionTableGenerator.cs` の XYLEM001〜007 の続きで、XYLEM008 と 009 は行 PL1 のもの（PR #883）である。重ねる順は無い。同じメソッドの `SetWrapper` の 2 回目は、窓が読んだ後でも何もしない。アプリの実行ファイルを参照するテストの実行ファイルでは、両方に同じ `[assembly: WindowTheme]` があり、2 つのモジュール初期化子が同じ `Wrap` を書くためである。同じかどうかはデリゲートの等しさ（同じメソッドと同じ対象）で決める。別のメソッドの 2 回目（違うテーマを選んだ 2 つの実行ファイル）は、窓が読む前でも後でも `InvalidOperationException` を投げる（Issue #907 でオーナーが決定）
+  - **ヘッドレスとテスト:** `HeadlessApp` は `WindowRoot.SetWrapper` の値を読まない。テストは `HeadlessOptions.RootWrapper`（`Func<Func<Element>, Element>?`、既定は null で包まない）で包みを渡す（`new HeadlessOptions { RootWrapper = FluentRoot.Wrap }`）。xUnit v3 のテストのプロジェクトも実行ファイルなので、生成器が書いた値がテストのプロセスに残っても、テストの結果は変わらない。生成器の振る舞い（1 つ、2 つ、`Wrap` が無い、ライブラリ）は `XylemUI.Generators.Tests` で確かめる
+  - **比べた 3 つ:** どれも、アプリがテーマを選んで根に置く。Flutter はアプリが `MaterialApp` を書き、その `theme`・`darkTheme`・`highContrastTheme`・`themeMode`（`packages/flutter/lib/src/material/app.dart` 425・447・460・502 行目）から選んだテーマを、子の上に `Theme` か `AnimatedTheme` で置く（1019〜1020・1056〜1065 行目）。Avalonia はアプリの資源か書式に `FluentTheme` を書く（ControlCatalog の `samples/ControlCatalog/App.xaml` 32 行目）。zed はアプリの初期化で `theme::init` を呼び、テーマを置く（`crates/theme/src/theme.rs` 125〜145 行目）
+- **`FluentRoot.Wrap` がすること:** ウィンドウの OS の見た目のシグナルを `SystemAppearance.Current.Use()` で引き、窓のテーマを作る `Computed` を、テーマの鍵に置く。窓のテーマは、アプリが窓に求めたテーマ（下の「窓のテーマ」）があればそれ、無ければ OS の見た目から作ったテーマである（下の「OS の見た目からテーマを選ぶ」）
+- **窓のテーマ（PR #882 のレビューの後、Issue #879 の Grill でオーナーが決定）:** アプリは、根の関数の中（またはその窓の木のハンドラや Effect の中）から `FluentTheme.RequestForWindow(IReadOnlySignal<FluentTheme>? theme)` を呼び、その窓のテーマを求める。値は窓ごとで、`FluentRoot.Wrap` が窓ごとに作る `Signal<IReadOnlySignal<FluentTheme>?>` に入る（Theme.Fluent の中の鍵で引く）。2 回目の呼び出しは前の値を置き換える。null を渡すと、OS の見た目から作ったテーマに戻る。包みの無い窓で呼ぶと、`WindowTheme` の属性を名指しする `InvalidOperationException` を投げる。求めたテーマは、根の箱の背景と文字の色、題名の棒、窓の中のすべての部品に効く。Avalonia の窓の `RequestedThemeVariant`（`src/Avalonia.Controls/TopLevel.cs` 401〜406 行目）に当たる。Avalonia も、求めた値が `Default` なら OS の値に戻る（`src/Avalonia.Base/Styling/ThemeVariant.cs` 87〜99 行目）
+- **根の箱（Issue #879 の Grill でオーナーが決定）:** `FluentRoot.Wrap` は、アプリの根の要素を窓いっぱいの箱で包み、その箱の背景と文字の色を、部品と同じ Effect 1 つで窓のテーマ（下の「窓のテーマ」）に合わせる。窓いっぱいにするのは、Core の公開の `WidthFraction(1)` と `HeightFraction(1)` である（§2.13「割合の幅と高さ」。Core の内部を Theme.Fluent に見せない、Issue #907 でオーナーが決定）。箱の背景はトークン `colorNeutralBackground1`、文字の色は `colorNeutralForeground1` で、Fluent v9 の `FluentProvider` が根に塗る 2 つと同じである（microsoft/fluentui `1f59fc2` の `packages/react-components/react-provider/library/src/components/FluentProvider/useFluentProviderStyles.styles.ts` 13〜20 行目。Issue #907 でオーナーが決定）。ホストが木の前に塗る色（§2.13「木の後ろの色は白」）は、この箱の背景の色を使う。根の包みの Effect は、その色を `WindowSurface.SetBackdrop(Color)` でホストに知らせる。`WindowSurface` は Core の型で、ウィンドウが根で置く鍵 `WindowSurface.Current`（`Context<WindowSurface>`、既定値なし）で引く。デスクトップのホストは次のフレームからその色で塗り、ヘッドレスのホストは受けた値を持ってテストに見せる。行 TH1 の 2 つ目の PR の `WindowSurface` は、受けた最後の値を持つだけである。デスクトップのホストが背景の色と題名の棒を塗るのは 5 つ目の PR で、それまでデスクトップの窓は値を読まない（Issue #907 でオーナーが決定）。ヘッドレスでは、`HeadlessApp.Backdrop`（`Color?`、まだ受けていなければ null）と `HeadlessApp.DarkTitleBar`（`bool?`、同じ）が、最後に受けた値である。`HeadlessApp` がホストの状態をプロパティで見せるのと同じ形にする（PR #929 でオーナーが決定。行 TH1 の 2 つ目の PR）。Mica を使う窓（下の「Mica と Acrylic」）では、箱の背景を塗らない
+- **題名の棒（Issue #879 の Grill でオーナーが決定）:** Windows では、窓のテーマが `Dark` なら `DwmSetWindowAttribute(DWMWA_USE_IMMERSIVE_DARK_MODE, TRUE)` を、`Light` なら `FALSE` を設定する（learn.microsoft.com の「Support Dark and Light themes in Win32 apps」。この文書は属性の値を 20 とする）。値 20 はビルド 22000 から使えるので（learn.microsoft.com の「DWMWINDOWATTRIBUTE」）、§1 の最も古い Windows でいつも使える。文書に無い 19 で試し直す道は持たない（Issue #897 でオーナーが決定）。ハイコントラストでは、`COLOR_WINDOW` が暗ければ `TRUE` にする。暗いかは、根の箱の背景（ハイコントラストのテーマでは `colorNeutralBackground1` が OS の `Window` の色、上の「トークンの元」の「ハイコントラスト」）に、下の「Windows で読むもの」と同じ Microsoft の明るさの式を当て、$5G + 2R + B \le 8 \times 128$（1,024）なら暗とする。式は文書の `IsColorLight` の `((5 * G) + (2 * R) + B) > (8 * 128)` の否定で、ちょうど 1,024 は暗である（https://learn.microsoft.com/en-us/windows/apps/desktop/modernize/ui/apply-windows-themes 。2026-11-21 に頁で確かめた。頁はこの式を前景の色に当て、前景が明るければ暗いモードと読む。ここでは同じ式を背景の色に当てる。Issue #907 でオーナーが決定）。題名の棒の明暗は、明と暗ではテーマの明暗（`Variant`）に従い、背景の色は見ない。ハイコントラストでだけ背景の色を見る。そのため、`with` で `colorNeutralBackground1` を白に差し替えた暗のテーマでも題名の棒は暗く、黒に差し替えた明のテーマでも明るい（`FluentRootTests.Wrap_ReplacedBackground_TheTitleBarFollowsTheVariant`。PR #950 のレビューの指摘）。`FluentRoot.Wrap` の Effect が `WindowSurface.SetDarkTitleBar(bool)` で明暗を知らせ、ホストが Platform のウィンドウに渡す。渡す口は、ウィンドウの段の契約 `IPlatformWindow` の `void SetDarkTitleBar(bool dark)` である（§6.0。PR #929 でオーナーが決定）。Avalonia も、窓の実装の口（`src/Avalonia.Controls/Platform/ITopLevelImpl.cs` 152 行目の `SetFrameThemeVariant`）で受け、Windows の実装が属性 20 を設定する（`src/Windows/Avalonia.Win32/WindowImpl.cs` 940〜955 行目）。この口は、行 PL1 の窓の契約の PR ではなく、行 TH1 の 5 つ目の PR（#986）で足した。根の箱の色は、窓の核が `WindowFrames` の背景の色として持つ
+- **アプリが選ぶ時:** 明暗を OS によらず決める、密度やアクセントの色を変える、自分のトークンを使う、自分のハイコントラストのテーマを使う時は、アプリが自分のシグナルを作り、上の `FluentTheme.RequestForWindow` で窓に求める。`FluentTheme.Current.Provide(自分のシグナル, …)` は部分木だけのためのもので、その中の部品には効くが、窓の背景と題名の棒には届かない（PR #882 のレビューの後、Issue #879 の Grill でオーナーが決定）。近い方が勝つ（§2.13）。ウィンドウの OS の見た目のシグナルに書き込む口は足さない。ロケールと同じく、OS の変更とアプリの書き込みのどちらが勝つかを決めることになるからである（§4.11「差し替え」）
+
+**OS の見た目（Core。Issue #868。型と鍵の形は Issue #879 の Grill でオーナーが決定）:**
+
+```csharp
+// XylemUI.Core
+public readonly record struct SystemAppearance(
+    ColorScheme Scheme,              // 明か暗か
+    bool HighContrast,               // ハイコントラストが on か
+    Color? Accent,                   // OS のアクセントの色。読めなければ null
+    HighContrastColors? Contrast)    // ハイコントラストが on の時の OS の色。off なら null
+{
+    public static Context<IReadOnlySignal<SystemAppearance>> Current { get; }   // 既定値なし。ウィンドウが根で置く
+    public override string ToString();   // JIT では値、NativeAOT の発行では型の名前。§0.1「record の文字」
+}
+
+public enum ColorScheme { Light, Dark }
+
+// Windows 10 と 11 が対応する 8 つのシステムの色（GetSysColor の文書の「Windows 10/11 system colors」）
+public readonly record struct HighContrastColors(
+    Color Window, Color WindowText, Color Hotlight, Color GrayText,
+    Color Highlight, Color HighlightText, Color ButtonFace, Color ButtonText)
+{
+    public override string ToString();   // JIT では値、NativeAOT の発行では型の名前。§0.1「record の文字」
+}
+```
+
+- **値の型の文字列（Issue #998 でオーナーが決定）:** `SystemAppearance` と `HighContrastColors` も record のままにする。`ToString` は行 TH2 で型の名前を返す形にし、行 TH3 で §0.1「record の文字」の形（JIT では値、NativeAOT の発行では型の名前）にした（上の「トークンの元」の「値の型の文字列」）。値の等しさは、`WindowAppearance` のシグナルが同じ値を知らせないために要る。`with` は、テストが 1 つの欄だけを変えた値を作るのに使う。Counter の NativeAOT の map では、この 2 つの型の record のメンバーが 2,985 B だった（`docs/benchmarks/th1-windows-host.md`）。そのうち `PrintMembers` と `ToString` が 1,104 B（774 B と 330 B）である
+
+- **置き方:** 行 LC1 の `WindowLocale`（`src/XylemUI.Core/Localization/WindowLocale.cs`）と同じ形の internal の `WindowAppearance` を Core に置く。ホストがウィンドウごとに 1 つ作り、根の関数を `SystemAppearance.Current.Provide` で包み、OS が変わったら `Update` で入れ直す。シグナルは、値が変わった時だけ知らせる。`HighContrast` と `Contrast` が食い違う値（on で色が無い、off で色がある）は、値を受ける所（`WindowAppearance` を作る時と `Update`、窓の核の `Mount` と `SetSystemAppearance`、`HeadlessApp.StartAsync` の `HeadlessOptions.SystemAppearance` と `HeadlessApp.SetSystemAppearance`）で `ArgumentException` を投げる。食い違った値を通すと、`FluentTheme.Create` が `Light` か `Dark` に渡された色で投げ、原因から離れた所で止まるからである（Issue #907 でオーナーが決定）
+- **Windows で読むもの（Issue #879 の Grill でオーナーが決定）:** 明暗は、WinRT の `UISettings.GetColorValue(UIColorType.Foreground)` の色が明るければ暗にする。明るさの式は Microsoft の文書のもの（`((5 * G) + (2 * R) + B) > (8 * 128)`。learn.microsoft.com の「Support Dark and Light themes in Win32 apps」、https://learn.microsoft.com/en-us/windows/apps/desktop/modernize/ui/apply-windows-themes ）である。アクセントの色は `UIColorType.Accent` で読む（Avalonia も同じ、`src/Windows/Avalonia.Win32/Win32PlatformSettings.cs` 50〜51 行目）。ハイコントラストは `SystemParametersInfo(SPI_GETHIGHCONTRAST)` の `HIGHCONTRAST.dwFlags` の `HCF_HIGHCONTRASTON`（learn.microsoft.com の「HIGHCONTRASTW」）で読み、on の時は 8 つの色を `GetSysColor` で読む（`COLOR_WINDOW`・`COLOR_WINDOWTEXT`・`COLOR_HOTLIGHT`・`COLOR_GRAYTEXT`・`COLOR_HIGHLIGHT`・`COLOR_HIGHLIGHTTEXT`・`COLOR_3DFACE`・`COLOR_BTNTEXT`。learn.microsoft.com の「GetSysColor」は、Windows 10 以降ではほかの番号に対応しないと書く）。ハイコントラストの時の明暗は、`COLOR_WINDOWTEXT` が明るければ暗にする
+- **WinRT の呼び方:** `UISettings` は、WinRT の投影（CsWinRT）を使わずに、`RoActivateInstance` と手で書いた vtable で呼ぶ（`.cursor/rules/interop.mdc`。Avalonia も自前の `NativeWinRTMethods.CreateInstance` で作る、同じファイルの 50 行目）。NativeAOT で動くことは、上の「行 TH1 の手順」の 1 のスパイクで確かめた（`docs/benchmarks/th1-os-appearance.md`）。作れない時は、明、アクセントの色なしとして読む（§11.2）。この道は古い Windows のためのものではない。`RoActivateInstance` は Windows 11 でも HRESULT で失敗を返しうる呼び出しで、OS の見た目を読めないだけでアプリを止めないためである
+- **読み直す時（Issue #879 の Grill でオーナーが決定）:** ほかの設定と同じく、`WM_SETTINGCHANGE` のたびに読み直す。`WM_SYSCOLORCHANGE` と `WM_DWMCOLORIZATIONCOLORCHANGED` でも読み直す（`WM_DWMCOLORIZATIONCOLORCHANGED` は Issue #897 でオーナーが決定）。手順の 1 のスパイク（`docs/benchmarks/th1-os-appearance.md`）では、最初に届くメッセージは、明暗では `WM_SETTINGCHANGE`（lParam が `"ImmersiveColorSet"`）、ハイコントラストでは `WM_SYSCOLORCHANGE`、アクセントの色では `WM_DWMCOLORIZATIONCOLORCHANGED` だった。どれも、届いた時点で値はもう新しかった。アクセントの色の `"ImmersiveColorSet"` は、最初の `WM_DWMCOLORIZATIONCOLORCHANGED` の約 0.3 秒後（307・308・290 ms）に届く。DWM のメッセージで読み直さないと、アクセントの色の変化が約 0.3 秒遅れて見える
+  - **同じ値はまとめる:** 1 回の切り替えで、メッセージは最大 10 個届く。読み直した値が前と同じなら何もしない（シグナルは値が変わった時だけ知らせる。上の「置き方」）
+  - **`ColorValuesChanged` は使わない:** Microsoft の文書の例は `UISettings.ColorValuesChanged` で知るが、スパイクでは 31 回とも UI スレッドでないスレッドで呼ばれた。ウィンドウのメッセージだけで同じ変化がすべて分かる
+- **macOS と Linux:** OS の見た目を読むのは、行 D6（Windows と macOS の OS 統合の Grill）と、その後の OS の行である。行 TH1 は Windows だけを読む（Issue #879 の Grill でオーナーが決定）。読まない OS のホストは、明、ハイコントラストなし、アクセントの色なしを置く
+- **ヘッドレス:** OS を読まず、`HeadlessOptions.SystemAppearance`（既定は明、ハイコントラストなし、アクセントの色なし）を使う。テストは `HeadlessApp.SetSystemAppearance` で変える（`SetSystemLocales` と同じ形）
+- **比べた 3 つ:** どれも、OS の見た目をデザインシステムより下の層に置く。Flutter は `MediaQueryData` の `platformBrightness` と `highContrast`（`packages/flutter/lib/src/widgets/media_query.dart` 481・652 行目）で、`highContrast` は iOS と Android でしか更新しないと書く（650〜651 行目）。zed は `SystemAppearance` をアプリに 1 つ持ち（`crates/theme/src/theme.rs` 159〜161・196〜201 行目）、ウィンドウの見た目が変わると入れ直してテーマを読み直す（`crates/workspace/src/workspace.rs` 2062〜2068 行目）。GPUI の `WindowAppearance` は明暗の 4 つだけで、ハイコントラストを持たない（`crates/gpui/src/platform.rs` 2740〜2761 行目）。Avalonia は `PlatformColorValues`（`src/Avalonia.Base/Platform/PlatformColorValues.cs` 26〜44 行目）で、Windows のハイコントラストを、配色の名前で明か暗に写すだけで、OS の色を持たない（`Win32PlatformSettings.cs` 54〜71 行目）。XylemUI は、要件 5（ハイコントラスト対応、§1）のために、OS の色を値に持つ
+
+**OS の見た目からテーマを選ぶ（Issue #879 の Grill でオーナーが決定）:** `FluentRoot.Wrap` の `Computed` は、OS の見た目から次のように選ぶ。
+
+- `HighContrast` が on なら、`ThemeVariant.HighContrast` にする。色は、トークンのハイコントラストの別名の色を、OS の 8 つの色に当てて作る（上の「トークンの元」の「ハイコントラスト」）。利用者の選んだ色を使うためである。アプリは、自分のハイコントラストのテーマのシグナルで包めば、それを使える
+- そうでなければ、`Scheme` が暗なら `Dark`、明なら `Light` にする
+- **アクセントの色:** OS のアクセントの色を使い、無ければ Fluent の既定のブランドの段（`brandWeb`）を使う。OS の色から 16 段を作る規則は、下の「ブランドの 16 段の作り方」に書く
+- **ブランドの 16 段の作り方（Issue #899 の Grill でオーナーが決定）:** `Create` は、`accent` の 1 色をキーにして 16 段を作る。曲線は Fluent の theme designer のもの、各段の明度は `brandWeb` のものである。OS の 7 色のうち使うのは `Accent` だけで、`AccentLight1〜3`・`AccentDark1〜3` は読まない。計算の元は、microsoft/fluentui のコミット `1f59fc2`（上の「トークンの元」と同じ）の `packages/react-components/theme-designer/src/` である。下の行はこのディレクトリからの道のりで、このコミットで読んだ。値と確かめた結果は `docs/benchmarks/th1-accent-ramp.md` にある
+  1. **色の空間:** CIE Lab で計算し、白は D50（$X_w = 0.96422$、$Y_w = 1$、$Z_w = 0.82521$）である。キーの sRGB（D65）は、成分を 255 で割って線形にし、XYZ にして、Bradford の行列で D50 に移してから Lab にする。出す時は逆の順にたどる（`colors/csswg.ts` 69〜130 行目の sRGB の線形化と行列、359〜384 行目の D65 と D50 の移し、388〜449 行目の Lab と LCH）
+  2. **曲線:** キーの Lab を $(L_k, a_k, b_k)$ とする。Lab の中の 2 本の 2 次ベジェを使い、1 本目は黒 $(0, 0, 0)$ からキー、2 本目はキーから白 $(100, 0, 0)$ を結ぶ。制御点は、1 本目が $(L_k (1 - c_d), a_k, b_k)$、2 本目が $(L_k + (100 - L_k) c_l, a_k, b_k)$ で、$c_d = 2/3$、$c_l = 1/3$ とする（`colors/palettes.ts` 176〜193 行目の `curvePathFromPalette`。値は `utils/getBrandTokensFromPalette.ts` 27 行目の既定。PR #900 でオーナーが決定）。theme designer の画面の「Vibrancy」は、この 2 つを同じ値にする入力で、既定は 0 である（`Context/ThemeDesignerContext.tsx` 74〜80 行目、`components/Sidebar/Form.tsx` 103・116 行目）。0 は使わない。キーを `brandWeb` の段 80 にすると、0 ではキーより明るい段の彩度が早く落ち、`brandWeb` との色差（CIE76 の ΔE）が最大 18.7 になる。2/3 と 1/3 なら最大 10.9 である。色相のねじれ（画面の「Hue Torsion」）は 0 で、色相を回す段（`palettes.ts` 163〜168 行目）は省く。0 の時は、省いても結果は同じである（4,105 個のキーの 65,680 段で確かめた）
+  3. **点:** 1 本ごとに $t = i / 24$（$i = 0, 1, \ldots, 24$）の 25 点を取り、2 本を続けて並べる。続けて同じ値の点は 1 つにする（`colors/geometry.ts` 51〜57・186〜205 行目。24 は `palettes.ts` 129 行目の、ねじれが 0 の時の値）
+  4. **各段の明度:** 段 $s$ の目標は、`brandWeb` の段 $s$（`packages/tokens/src/global/brandColors.ts` 3〜20 行目）の 16 進を、1 の変換で Lab にした $L^*$ である。値は次のとおりで、道具がトークンと同じく固定したコミットの値から求め、生成した C# に定数として置く。定数は小数 10 桁に丸めて書く。`Math.Pow` と `Math.Cbrt` の最後の桁は数学のライブラリで違い、固定した `csswg.ts` を Node v22 で動かすと、16 の目標のうち 7 つで Windows と最後の桁が違った（段 80 は `44.14896900820197` と `…196`。PR #929 のレビュー）。どの目標も、小数 10 桁の 2 つの値の中間から 191 ulp 以上離れているので、どの数学のライブラリでも同じ 10 桁になり、生成したファイルは道具を動かした所に依らない。丸めは目標を最大 5×10⁻¹¹ 動かす。赤が 0・1・16・17・…・240・241 で緑と青がすべての 2,097,152 個のキー（33,554,432 段）で比べると、小数 6 桁に丸めた目標では 83 段の 16 進が変わり、小数 10 桁では 0 段だった（PR #929 のレビューの後の確かめ。numpy で写した同じ計算）。16 進が変わるのは、段の色の成分が `floor(256 x)` の境のごく近くにある時だけで、その数は目標を動かす大きさに比例する。10 桁の動きは 6 桁の 1 万分の 1 なので、すべてのキー（268,435,456 段）で変わる段は、見込みで 0.07 段である。すべてのキーで 0 であることは確かめていない。道具は、1 の変換に `colors/csswg.ts`（69〜130・359〜384 行目）と同じ行列の値を使う。よく使われる 7 桁の行列（Lindbloom の表）では、小数 4 桁目が変わる（段 80 は 44.1486 になる。PR #900 のレビュー）。段の取り出しの結果は変わらないが、定数のテストが記録の値と合わなくなる。10 は 6.8804、20 は 12.5995、30 は 17.6508、40 は 23.3234、50 は 28.6248、60 は 34.0902、70 は 38.4971、80 は 44.1490、90 は 54.0170、100 は 62.8844、110 は 67.6112、120 は 72.0205、130 は 77.9129、140 は 84.0472、150 は 89.5312、160 は 95.4287。theme designer は、この代わりに色相ごとの表（`colors/hueMap.ts` 36 行目）から目標を作る。青では $L^*$ が 0.9〜86.0 になり、暗の `colorBrandForeground1`（`brand[100]`）が `#292929` の上で対比 3.75 になる。そのため、theme designer は暗のこのトークンを `brand[110]` に替える（`utils/getOverridableTokenBrandColors.ts` 70〜75 行目）。XylemUI は、固定したトークンの対応（`brand[100]`）をそのまま使う
+  5. **取り出し:** 段を 10 から 160 の順に進める。点の番号を、次の点の $L$ が目標以上になるまで進め、その 2 点の間を、目標の $L$ で Lab の 3 つの成分とも線形に補間する（`palettes.ts` 101〜117 行目）。目標はどれも 6.88〜95.43 で、0 と 100 の間にあるので、補間の分母は 0 にならない
+  6. **色域と丸め:** sRGB の外に出た色は、$L$ と色相を保ち、$C$ を二分探索で縮めて縁に置く。幅 0.0001 まで探し、各成分が $-0.000005$〜$1.000005$ の内を中とする（`colors/csswg.ts` 736〜774 行目）。16 進には、各成分 $x$ を $\lfloor 256 x \rfloor$ にして、0 未満を 0、$x \ge 1$ を 255 にする（`palettes.ts` 135〜142 行目）。丸めのため、段の $L^*$ は目標から最大 0.35 ずれる
+  - **色の無いキー:** 灰・黒・白のキーは、3 つとも同じ灰色の 16 段になる。$a_k$ と $b_k$ がほぼ 0 なので、曲線は $L^*$ の軸を通る。黒では 1 本目が 1 点に縮み、白では 2 本目を使わないが、どちらも上の手順のままで、特別な扱いは要らない
+  - **対比:** Fluent の別名の色が組む 4 組がある。明と暗の `colorBrandBackground` とホバー（`brand[80]` と `brand[70]`）の上の白の文字、白の上の明の `colorBrandForeground1`（`brand[80]`）、`#292929` の上の暗の `colorBrandForeground1`（`brand[100]`）である。この 4 組は、`brandWeb` では 6.66・5.38・5.38・5.18 である。sRGB の各成分を 17 刻みにした 4,096 色と、測った青など 9 色のキーでは、最小が 6.35・5.23・5.23・4.90 だった。どれも WCAG 2.x の 4.5 を超える。明度は D50 の $L^*$ で揃え、WCAG の輝度は D65 の $Y$ なので、色の付いたキーでは 0.3 ほど動く
+  - **ハイコントラスト:** ハイコントラストのテーマはブランドの段を使わない（`packages/tokens/src/utils/createHighContrastTheme.ts` 11 行目は引数を持たない）。OS がハイコントラストの間は、7 色が 1 色になる（`docs/benchmarks/th1-os-appearance.md` では、`COLOR_HIGHLIGHT` と同じ `#A1BFDE` になった）。その間にアプリが明か暗を求めると、その 1 色がキーになる。その時も段の明度は目標どおりで、白の文字と `brand[80]` の対比は 5.53 である
+  - **OS の 6 段との違い:** 測った青（`#0078D4`）では、段 80 が `#006cc0` になる。WinUI が明のテーマで塗る AccentDark1（`#0067C0`）とほぼ同じで、ΔE は 4.1 である。OS の 6 段は、暗い側で紫へ、明るい側で水色へ色相が回る。この規則は回さないので、端の段は OS の色と離れる（AccentDark3 と段 20 の ΔE が 31.6、AccentLight3 と段 150 が 22.3）
+  - **比べたもの:** theme designer は 1 色のキーから 16 段を作る（`utils/getBrandTokensFromPalette.ts` 26〜38 行目）。Avalonia 12.1.4 は、Windows の `UIColorType.Accent` だけを読み（`src/Windows/Avalonia.Win32/Win32PlatformSettings.cs` 51 行目）、6 段は HSL の明度をずらして作る（`src/Avalonia.Themes.Fluent/Accents/SystemAccentColors.cs` 129〜153 行目）。WinUI は 7 色を `UISettings` から読む（microsoft/microsoft-ui-xaml のコミット `9402930` の `dxaml/xcp/components/theminginterop/SystemThemingInterop.cpp` 244〜296 行目）。WinUI は、暗のテーマで AccentLight2 を塗り、その上の文字を黒にする（同じコミットの `controls/dev/CommonStyles/Common_themeresources_any.xaml` 12・125 行目）。Fluent v9 の暗のトークンは `brand[70]` の上に白を置くので、この組は写せない。Flutter 3.47.8 と zed v1.25.3 は、Windows のアクセントの色を読まない（Flutter は `engine/src/flutter/lib/ui/platform_dispatcher.dart` 1722 行目で `platformProvidesSystemColors` が false、GPUI は `crates/gpui_windows/src/util.rs` 160〜170 行目で `Foreground` だけを読む）。キーが 1 色なので、macOS と Linux のアクセントの色（1 色）でも同じ規則で作れ、全OSで同じ見た目になる
+- Flutter の `MaterialApp` も、OS の明暗とハイコントラストからテーマを選ぶ（`packages/flutter/lib/src/material/app.dart` 995〜1011 行目）。Flutter はハイコントラストのテーマをアプリが渡す形で、XylemUI は OS の色から作る
+- **切り替えの動き（Issue #879 の Grill でオーナーが決定）:** テーマの切り替えは、その場で変える。動きを付けない。Flutter は `MaterialApp` がテーマを動かして変える（`AnimatedTheme`）。動かす形が要る時は、別の行を立てて Grill から始める
+
+**部品がテーマに付いていく形（Issue #872。部品の関数の形は Issue #879 の Grill でオーナーが決定）:** テーマの部品は、Theme.Fluent の静的なクラス `Fluent` の関数で、`XylemUI.Primitives` の見た目のない部品を作り、部品ごとの見た目の record を引数で受け、部品ごとに Effect を 1 つ作る。Effect はテーマのシグナルを読み、部品の見た目をすべて木の setter で書く。
+
+```csharp
+// XylemUI.Theme.Fluent（行 TH1 の時の形を示す抜粋。行 B1 の 5 本目で、Effect の中身を ButtonDress に移し、大きさごとの余白と最小の幅、
+// つなぎ、Checked と Open も同じ Effect で書く形にした。§13.1「ボタンの組」）
+public static class Fluent
+{
+    public static Element Button(Element content, Action onClick, ButtonAppearance appearance = ButtonAppearance.Standard, ButtonStyle? style = null)
+    {
+        IReadOnlySignal<FluentTheme> theme = FluentTheme.UseForControl();   // 作る時に 1 度だけ引く（§2.13「引ける所」）。無ければ属性を名指しして投げる
+        Element centered = Elements.Row(content)                           // 中身を縦と横の真ん中に置く Row（下の「中身の位置」）
+            .JustifyContent(JustifyContent.Center)
+            .AlignItems(AlignItems.Center)
+            .HeightFraction(1);
+        Element button = Primitive.Button(centered, onClick)               // テーマを引いてから作る（下の「テーマを引く順」）
+            .MinWidth(ButtonLooks.MinWidth);                                // 最小の幅 96 はどのテーマでも同じなので、作る時に 1 度だけ書く
+        ButtonLooks? applied = null;
+        _ = Effect.Create(() =>
+        {
+            ButtonLooks looks = ButtonLooks.Of(theme.Get(), appearance);   // テーマごとに 1 度作った見た目を返す。割り当てない
+            FluentTextStyle label = theme.Get().Typography.Body1Strong;    // 太さ 600、大きさ 14、行の高さ 20（下の「文字のスタイル」）
+            _ = centered                                                    // 中身の文字の葉が受け継ぐ（§3.2「容器が渡す文字のスタイル」）
+                .FontWeight(label.Weight)
+                .FontSize(label.FontSize)
+                .LineHeight(label.LineHeight);
+            _ = button
+                .Background(style?.Background ?? looks.Background)        // アプリの record の値のある欄が勝つ
+                .BorderPaint(style?.Border ?? looks.Border)
+                .Foreground(style?.Foreground ?? looks.Foreground)
+                .CornerRadius(style?.Radius ?? looks.Radius)
+                .Hovered(style?.Hovered ?? looks.Hovered)
+                .Pressed(style?.Pressed ?? looks.Pressed)
+                .FocusVisible(looks.FocusVisible)                           // ButtonStyle に欄は無い（下の「TH1 のボタンの値」）
+                .Disabled(style?.Disabled ?? looks.Disabled);
+            if (applied is null || applied.Padding != looks.Padding || applied.BorderWidth != looks.BorderWidth)
+            {
+                // レイアウトの値（余白と枠の幅）は、変わった時だけ書く。Border は幅と色を書き、色は上の BorderPaint が毎回書き直す
+                _ = button
+                    .Padding(looks.Padding.Horizontal, looks.Padding.Vertical)
+                    .Border(looks.BorderWidth, style?.Border ?? looks.Border);
+            }
+
+            applied = looks;
+        });
+        return button;
+    }
+}
+```
+
+- **クラスの名前:** `Fluent.Button(...)` と、クラスの名前を付けて呼ぶ。`Primitive` と同じ名前の関数（`Button` など）を `using static` で並べると、C# は、省いた引数の無い方（`Primitive.Button(content, onClick)`）を黙って選ぶ（省略できる引数を埋める候補より、埋めない候補が良いとする規則）。そのため、`using static XylemUI.Theme.Fluent.Fluent;` は勧めず、例とテンプレートは `Fluent.` を付けて書く。`XylemUI.Theme.*` の名前空間の中では `Fluent` が名前空間 `XylemUI.Theme.Fluent` に当たるので、Theme.Fluent の外の `XylemUI.Theme.*` のコードは型の名前を名前空間から書く
+- **テーマを引く順（Issue #907 でオーナーが決定）:** 部品の関数は、テーマを `UseForControl` で引いてから、見た目のない部品を作る。テーマが無くて投げる時に、親の無いノードを木に残さないためである（§13.2「根で置くもの」の、包みが根の関数を 2 度呼ぶ時と同じ考え）。引数の確かめ（null のハンドラ、範囲外の `ButtonAppearance`）も、ノードを作る前にする
+- **Effect は部品に 1 つ:** 見た目の欄がいくつあっても、Effect は 1 つである。Effect は今の Scope が持ち、部品を消すと一緒に消える（§2.3）。最初の実行で見た目を書くので、作る時の書き方と切り替えの書き方は同じコードである
+- **setter:** 塗りの setter（背景、枠の色、文字の色、角丸、疑似状態の見た目）は、同じ値なら何もせず、割り当てない（§2.13「Signal とノード」）。だから、明暗の切り替えは Paint の変更だけで、レイアウトは走らない。レイアウトの値（余白、高さ）は、前のテーマと違う時だけ書く。密度を変えた時だけレイアウトが走る。部品の種類ごとの見た目（`ButtonLooks` など）は、テーマの値ごとに 1 度だけ作って持ち、Effect の中では作らない。切り替えで割り当てないためである（スパイクの場面も同じ形で 0 バイトだった）
+- **密度の切り替えの割り当て（Issue #879 の Grill でオーナーが決定）:** `Padding` はレイアウトのスタイルを書き換える関数を `Layout` に渡すので（`src/XylemUI.Core/Elements/ElementExtensions.cs` 53〜58 行目）、密度を変えると部品ごとに割り当てる。定常のフレームの経路ではないので許し、密度の切り替え 1 回のバイトを計測の記録に書く
+- **足す Core の API（Issue #879 の Grill でオーナーが決定）:** 枠の色だけを書く `BorderPaint(this Element, Paint)`（`ChangeKind.Color`）を足す。今の `Border(width, paint)` は幅もレイアウトに書くので、切り替えのたびに書くとレイアウトの印が付く。部品は枠の幅を `Border` で、余白と同じく変わった時だけ書く。ほかに Core に足すのは、アプリが付ける属性 `[assembly: WindowTheme(typeof(T))]`（`T` は `public static Element Wrap(Func<Element> root)` を持つ）と、生成したコードが包みを書く `WindowRoot.SetWrapper(Func<Func<Element>, Element>)`（1 回だけ書ける）、ホストへの窓の口 `WindowSurface`（`SetBackdrop(Color)`・`SetDarkTitleBar(bool)`、鍵 `WindowSurface.Current`）、`SystemAppearance` と `WindowAppearance` である（上の「テーマの鍵」と「OS の見た目」）。根の箱を窓いっぱいにする割合の幅と高さ `WidthFraction(this Element, float)`・`HeightFraction(this Element, float)` も足す（§2.13「割合の幅と高さ」。Core に `InternalsVisibleTo XylemUI.Theme.Fluent` を足す代わりに、Issue #907 でオーナーが決定）。ボタンの最小の幅のために、`MinWidth(this Element, float)` も足す（§2.13「最小の幅」。PR #950 のレビューの後、同じ考えで足した）
+- **`Bind` との関係:** §2.13「Signal とノード」は `NodeProperty<T>` の `Bind` を、シグナルからノードへ書く経路とする。テーマの部品は、`Bind` を見た目ごとに使わず、1 つの Effect の中で setter を呼ぶ。`Bind` を見た目ごとに使う形は、下の A で、測って採らなかった
+- **疑似状態の見た目:** 疑似状態の見た目（`.Hovered()` など）に、シグナルを受ける多重定義は足さない。部品の Effect が `PaintStyle` を書き直すからである（行 G1 にあった「擬似状態の見た目に Signal を受ける多重定義が要るか」（PR #356 のレビュー）に、行 TH1 が答えた。Issue #879 の Grill でオーナーが決定）。Checked などの状態は行 B1、親の状態で子の見た目を変える形（`group_hover`）は行 G1 のまま（同じ決定）
+- **アプリが重ねた見た目:** アプリが部品の見た目を変える時は、部品の関数の引数（部品ごとの見た目の record。値のある欄が、テーマの値より勝つ）で渡す。部品の後にメソッドチェーンで付けた見た目は、次のテーマの切り替えで部品の Effect に上書きされる。Flutter のボタンも、部品の引数、部品の種類のテーマ、既定の順に引く（`packages/flutter/lib/src/material/button_style_button.dart` 382〜387 行目）。部品ごとの record の欄は、部品の行 B1〜B12 で決める
+- **TH1 のボタンの見た目の種類（PR #929 でオーナーが決定）:** 行 TH1 の `ButtonAppearance` は `Standard` と `Primary` の 2 つである。Fluent v9 の `secondary`（既定）と `primary` に当たる（`packages/react-components/react-button/library/src/components/Button/Button.types.ts` 32 行目）。`Primary` はブランドの段を塗るので、アクセントの色から作った段が部品に届くことを、テストと golden で確かめられる。残りの `Outline`・`Subtle`・`Transparent` は行 B1 が足す
+- **TH1 のボタンの値（Issue #907 でオーナーが決定）:** 値は Fluent v9 の medium のボタン（microsoft/fluentui `1f59fc2` の `packages/react-components/react-button/library/src/components/Button/useButtonStyles.styles.ts`）を、テーマの別名のトークンで読んだものである。
+  - **ハイコントラスト:** 明・暗・ハイコントラストのどれでも、見た目は別名のトークンだけで決める。XylemUI のハイコントラストは、OS の 8 色を当てた別名のトークンだからである（上の「トークンの元」の「ハイコントラスト」）。Fluent の Web のボタンが持つ forced-colors の上書き（同じファイルの 83〜100・168〜185・371〜405 行目）は写さない。そのため、ハイコントラストの `Primary` のホバーは、トークンの組のまま `Highlight` の上に `ButtonText` になる。行 B1 で、上書きを `ButtonLooks` の `HighContrast` の時だけの値として写すと決め（PR #997 の問い 20。§13.1「ボタンの組」の「ハイコントラストの上書き」）、行 B1 の 5 本目で写した
+  - **`Primary` の枠:** Fluent は `'transparent'` と書くが、トークン `colorTransparentStroke` を使う。明と暗では透明で、ハイコントラストでは `WindowText` になる。disabled の枠も同じトークンである。zed の Filled のボタンも、枠は透明である（zed v1.25.3 の `crates/ui/src/components/button/button_like.rs` 217〜219 行目）。`Standard` の disabled の枠は `colorNeutralStrokeDisabled` である
+  - **最小の幅（PR #950 のレビューの指摘で入れた。`WidthFraction` と同じく公開の API にしたのは、実装した側の判断である）:** medium のボタンの base のクラスの `minWidth: '96px'`（同じファイルの 64 行目）を、Core の公開の `MinWidth(96)`（§2.13「最小の幅」）で書く。トークンではなくボタンのスタイルの定数で、どのテーマでも同じなので、Effect の外で、作る時に 1 度だけ書く（`ButtonLooks.MinWidth`）。行 B1 の 5 本目で、大きさごとの値（small は 64）になり、余白と同じく Effect の中で、変わった時だけ書く形にした。中身と余白と枠が 96 より狭いボタンは 96 になり、広いボタンはそのままである
+  - **中身の位置（Issue #907 と #952 でオーナーが決定）:** Fluent のボタンは中身を縦と横の真ん中に置く。`Fluent.Button` は、中身を `Elements.Row(content).JustifyContent(JustifyContent.Center).AlignItems(AlignItems.Center)` で包み、その `Row` をボタンの中身にする（行 P02h1、§2.13「容器の揃え」）。`Row` は Block の子なのでボタンの内容の箱の幅いっぱいになり、`HeightFraction(1)` で高さもいっぱいになる。高さの割合が効くのは、ボタンの高さが定まっている時（行がボタンを伸ばした時。Taffy の Chrome の fixture `blockflex_percentage_height_in_stretched_flex_item` と同じ）だけで、余白だけで高さが決まる時は `Row` の高さは中身の高さになり、縦に動く余地は無い。最小の幅 96 より狭い中身や、親が広げたボタンの中身は、横の真ん中に来る。ボタンごとにノードが 1 つ増える。初めは 1fr・auto・1fr の `Grid` で包んだが、Grid のレイアウトのコードが入り、ボタンを使う Counter が NativeAOT で 114,936 バイト（マップ）大きくなったので、Flex のコードで済む `Row` と、そのために先に入れた揃えの公開の口（行 P02h1）にした
+  - **文字のスタイル（Issue #907 と #960 でオーナーが決定）:** medium のボタンの base のクラスの文字（同じファイルの 67〜69 行目、`fontWeightSemibold`・`fontSizeBase300`・`lineHeightBase300`。`FluentTypography.Body1Strong` の 14 / 20 / 600）は、TH1 では付けなかった。ボタンの中身は任意の要素で、TH1 の時の Core の文字のスタイルは葉ごとに持ち、容器から受け継がなかったからである。行 TS1 で、容器が下の文字の葉に渡す文字のスタイルを Core に足した（§2.13・§3.2「容器が渡す文字のスタイル」）。`Fluent.Button` は、中身を包む `Row`（上の「中身の位置」）に、テーマの `FluentTypography.Body1Strong` の太さ（600）、大きさ（14）、行の高さ（20 論理画素）を付ける。タイポグラフィはテーマの値（`FluentTheme.Typography`）なので、色と同じく、部品の Effect の中で、テーマが変わった時に書く。同じ値なら何も変わらない（§3.2「容器が渡す文字のスタイル」）。中身の文字の葉で、自分で欄を付けたものは、その欄だけ自分の値のままになる `ButtonStyle`（公開の 7 つの欄）は文字の欄を持たない。アプリがボタンの文字を変える時は、中身の文字の葉に自分で付ける。自分で付けた欄は受け継がない。
+  - **focus-visible（PR #950 のレビューの指摘で入れた）:** Fluent の focus-visible の見た目（同じファイルの 105〜114 行目）は、枠の色 `colorStrokeFocus2`、枠の内側の 1 px の影（同じ色の inset の `box-shadow`）、外側の 2 px の透明な `outline` の 3 つである。TH1 は、Core の疑似状態 focus-visible（§7「キーとフォーカス」）に、枠の色 `colorStrokeFocus2` だけを `FocusVisible(PaintStyle)` で置く（明で黒、暗で白、ハイコントラストで OS の `Highlight`）。残りの 2 つは今の Core では描けない。疑似状態の見た目 `PaintStyle` は影を持たず（ノードの影 `BoxShadow` は inset を描けるが、状態ごとには変えられない）、Core には `outline` が無い。行 B1 は、内側の 1 px を `PaintStyle` の内側の輪として足し、外側の透明な `outline` は足さない（PR #997 の問い 19。理由は `docs/design-decisions.md`「ボタン（行 B1）」）。行 B1 の 5 本目で、focus-visible の見た目を、枠の色と幅 1（`strokeWidthThin`）の輪 `InnerRing(colorStrokeFocus2, 1)` にした（§2.13「内側の輪」）。ハイコントラストでは、枠を `Highlight`、輪を外側の `HighlightText` と内側の `Highlight` の 2 色にする（行 B1 の 5 本目の問い 8。2026-12-05 にオーナーが推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/pull/1072#issuecomment-7439858559）。面は状態で `ButtonFace`、`Highlight`、`HighlightText` と変わるので、1 色の輪はどれかの面の上で消える。Fluent v9 の web（枠 `HighlightText` と outline `Highlight`）と WinUI（2 つのブラシ）も 2 色で描く。`ButtonStyle` には focus-visible の欄を足さず、アプリは変えられない（下の「公開の形」の 7 つの欄のまま）
+  - **公開の形:** `ButtonStyle` は public の `sealed record` で、上のコードが使う 7 つの欄（`Background`・`Border`（`Paint?`）、`Foreground`（`Color?`）、`Radius`（`float?`）、`Hovered`・`Pressed`・`Disabled`（`PaintStyle?`））を持つ。これが TH1 の公開の形である。テーマごとの見た目 `ButtonLooks` は internal にし、公開の型を増やさない。行 B1 の 5 本目で `Checked`（`PaintStyle?`）と `IconColor`（`Color?`）を足し、9 つの欄になった（§13.1「`ButtonStyle` に足す欄」）
+- **比べた 3 つ:** Flutter は、テーマが変わると `Theme.of` を引いた要素だけを作り直し、`State` は残す（`packages/flutter/lib/src/material/theme.dart` 232 行目の `updateShouldNotify`）。zed の部品は、描くたびにテーマから色を引く（`crates/ui/src/components/button/button_like.rs` 200〜229 行目）。どちらも部品の単位で付いていく。XylemUI の部品の関数は 1 度しか走らないので（§2.1）、その単位を Effect 1 つにした。Avalonia は、設定ごとに資源を結ぶ（上の `Button.xaml` 14〜19・48〜52 行目）。これは A に近い
+
+**一部だけ別のテーマ（Issue #879 の Grill でオーナーが決定。`ProvideVariant` の細部は PR #882 のレビューの後、Issue #879 の Grill でオーナーが決定）:** `FluentTheme.Current.Provide(別のシグナル, body)` で包んだ所だけが、別のテーマになる（§2.13）。窓の背景と題名の棒には届かない（上の「アプリが選ぶ時」）。明るい画面の中の暗いカードのように、今のテーマの密度とアクセントの色のまま明暗だけを変える時は、`FluentTheme.ProvideVariant(ThemeVariant.Dark, body)` を使う。この関数は、今のテーマのシグナルを引き、明暗だけを変えた `Computed` を置く。メニューやダイアログの中身は、宣言した所のテーマを引くので（§2.13「ポップアップの中身は、宣言した場所の値を引く」）、足す仕組みは無い。Avalonia の `ThemeVariantScope`（`src/Avalonia.Controls/ThemeVariantScope.cs` 8・15〜28 行目）に当たる。
+
+- **求められるのは明か暗だけ（Issue #907 でオーナーが決定）:** `ProvideVariant` が受けるのは `ThemeVariant.Light` と `Dark` だけで、`HighContrast` と範囲外の値は `ArgumentOutOfRangeException` を投げる。ハイコントラストの色は OS の 8 色からしか作れず、OS のハイコントラストが off の間は作れないからである。Avalonia の `ThemeVariant` も、Default・Light・Dark だけを持つ（`src/Avalonia.Base/Styling/ThemeVariant.cs` 20〜32 行目）。`body` が null なら `ArgumentNullException` を投げる
+- **ハイコントラストの親:** 親のテーマが `HighContrast` なら、`ProvideVariant` は明暗を変えず、親のテーマをそのまま置く。利用者の選んだ色を、部分木で外さないためである
+- **親と同じ明暗（Issue #907 でオーナーが決定）:** 親のテーマがすでに求めた明暗なら、`ProvideVariant` は親のテーマそのもの（`with` で差し替えたトークンの組を含む）を置く。作り直すテーマが無いので、下の「`with` の差し替えは運ばない」には当たらない
+- **同じテーマを返す:** 親のテーマと明暗の組から作ったテーマは覚えておき、同じ組には同じインスタンスを返す。覚える表は `ConditionalWeakTable<FluentTheme, FluentTheme?[]>`（親のテーマを弱い鍵にし、明と暗の 2 つの欄。Issue #907 でオーナーが決定）で、親のテーマが使われなくなれば項目も消えるので、テーマを切り替え続けても増えない。同じインスタンスなので、部品の Effect はシグナルの値が同じなら走らない
+- **`with` の差し替えは運ばない:** 作り直すテーマは、親の密度とアクセントの色と、求めた明暗から `Create` で作る。親が `with` で差し替えたトークンの組は運ばない。トークンを差し替えるアプリは、`ProvideVariant` でなく、自分で作ったテーマのシグナルを `Provide` で置く
+
+**採らなかった形（Issue #872。測った値は `docs/benchmarks/th1-theme-follow.md`）:** 1,000 個のボタンを 4 つの形で作り、NativeAOT で測った。測った時の CPU の負荷は 77〜100% で、時間の絶対値は静かな PC より大きい。形の間の比と、数・バイトを読む。採った形（B、部品ごとに Effect 1 つ）は、切り替え 1 回が 1.4 ms、作る時の割り当てがボタン 1 つに 2.6 KB、生きている Scope が 1,002 だった。
+
+- **A、見た目ごとのシグナル:** 見た目ごとに、テーマの `Computed` を `Bind` する（ボタン 1 つに Computed 8 個と Effect 8 個）。切り替え 1 回は 3.5 ms、作る時間は 11.0 ms（B は 3.6 ms）、作る時の割り当てはボタン 1 つに 8.0 KB、生きている Scope は 8,002 だった。作る時間は B の 3.0 倍、作る時の割り当ては 3.1 倍、切り替えは 2.6 倍である
+- **C、描く時にトークンを引く:** ノードの塗りにトークンの番号を持ち、描く段で今のテーマの表から引く（Avalonia の `DynamicResource` や CSS の変数に近い）。描く段（`DrawNode`）のすべての塗りに、トークンかどうかの確認が入り、テーマを使わない木もその費用を払うので採らない（`.cursor/rules/perf.mdc`）。木を 1 度歩いて書き直す近い形（C'）は、切り替え 1 回が 1.2 ms で、B より 0.18 ms 短く、メモリはボタン 1 つに 320 バイト少なかった
+- **D、部分木を作り直す:** 切り替え 1 回は 12.5 ms で、3.6 MB を割り当てた。フォーカス、欄の文字、スクロールの位置などの状態も失う
+- 3 つの形（A・B・C'）の切り替えは 0 バイトで、ホバーのフレームは 4 つとも 0 バイトだった。ホバーのフレームの時間に、形の間の差は見えなかった
+- 計測の記録（`docs/benchmarks/th1-theme-follow.md`）は、行 TH1 の 6 つ目の PR（#993）で main に入れた。spike の 4 つの形の場面は、ブランチ `spike/th1-theme-follow`（`a1cb375`）にだけある。main の `theme-follow` の場面（`benchmarks/XylemUI.E2E/ThemeFollowCost.cs`）は、本物の Theme.Fluent の部品で測り直したものである（上の「行 TH1 の手順」の 3）
+
+**確かめ方（行 TH1 の実装）:**
+
+- `XylemUI.Core.Tests`: `SystemAppearance.Current` はウィンドウの外の `Use` で投げる。`WindowAppearance.Update` は、値が変わった時だけシグナルを変える。窓の核の `Mount` が、ロケール、OS の見た目、`WindowSurface` の内側で包みを呼ぶ。`HighContrast` と `Contrast` の食い違いを投げる。包みが根の関数を 2 度呼ぶと 2 度目が投げ、呼ばずに戻ると `Mount` が投げ、どちらも根の Scope を残さない。包みが無いまま窓が読んだ後の `WindowRoot.SetWrapper` は投げる。`BorderPaint` は Color の変更だけを付け、同じ値では何もしない。`WidthFraction` と `HeightFraction` は親の内容の箱の割合の大きさになり、親の大きさが変わると付いていき、負、NaN、無限大を投げる。高さが auto の親の下では高さの割合が効かず、ノード自身の余白と枠は割合の中に入る。`MinWidth` は狭いノードを広げ、広いノードは変えず、負、NaN、無限大を投げる
+- `WindowRoot` の値はプロセスに 1 つで戻せないので、テストは走る順に依らない形にする。1 つのテストのプロジェクトで値に触るのは、次の 1 か所だけにする（PR #882 のレビュー、Issue #907 でオーナーが決定）。`XylemUI.Core.Tests` は包みを書かず、1 つのテストが読んでから書く。`XylemUI.Testing.Tests` は 1 つのテストが書き、ヘッドレスの窓が読まないこと、同じメソッドの 2 回目が何もしないこと、別のメソッドが投げることを確かめる。`XylemUI.Desktop.Tests` は、生成器と同じくテストのアセンブリのモジュール初期化子で書き、窓が読んだ後に、同じメソッドが何もしないことと、別のメソッドが投げることを確かめる。「何も書かず、何も読んでいない時の 1 回目は通る」は `XylemUI.Testing.Tests`、「読んだ後の 1 回目は投げる」は `XylemUI.Core.Tests` と、別のプロセスで確かめる
+- `XylemUI.Testing.Tests`（`HeadlessApp` を使う確かめ。`XylemUI.Core.Tests` は `XylemUI.Testing` を参照しないので、ここに置く。Issue #907 でオーナーが決定）: `HeadlessApp.SetSystemAppearance` で変えると、読んでいる所だけが走り直す。`HeadlessOptions.RootWrapper` の包みが、ロケールと OS の見た目の内側で呼ばれ、null なら包まない。`HeadlessApp` は `WindowRoot.SetWrapper` の値を読まず、読んだ印も付けない。包みが投げると `StartAsync` が `Free()` の道を通る。`WindowSurface` の塗る色と題名の棒の明暗を、ヘッドレスのホストが受けて見せる。`HeadlessOptions.SystemAppearance` の食い違いを投げる
+- `XylemUI.Desktop.Tests`（行 TH1 の 2 つ目の PR）: `XylemApp.OpenWindow` の窓が `WindowRoot.ReadWrapper()` の包みを、ロケール、OS の見た目、`WindowSurface` の内側で呼ぶ。窓が読んだ後の `WindowRoot.SetWrapper` は、同じメソッドなら何もせず、別のメソッドなら投げる
+- `XylemUI.Desktop.Tests`（Windows）: 読んだ値から `SystemAppearance` を作る写し（明るさの式、ハイコントラストの時の明暗、8 つの色）。`UISettings` が作れない時は明として読む。テーマの明暗で題名の棒の属性を設定すること
+- 道具: 固定したコミットのトークンから生成した C# が、リポジトリに置いたものと同じであること（アイコンの道具と同じ確かめ方）。明・暗・ハイコントラストの別名の色が 184 個ずつ揃うこと。184 個でないファイルで止まること。読む関数ごとに、知らない行を 1 つ足したファイルで止まること。明度の目標が決まった桁で書かれ、生成したファイルが数学のライブラリの最後の桁に依らないこと
+- 生き残る変異: ブランドの 16 段の手順 3 の「続けて同じ値の点は 1 つにする」を外す変異は、どの段の色も変えない（PR #929 の変異の確かめ）。どの目標の明度も、補間する 2 点のうち前の点の明度より厳しく大きいので、同じ値の点が補間の端になることが無いからである。手順は theme designer の `getPointsOnCurvePath` と同じに保つために残し、この変異を殺すテストは書かない
+- `XylemUI.Generators.Tests`: アプリの `WindowTheme` 1 つでモジュール初期化子が `WindowRoot.SetWrapper` を呼ぶこと。2 つで XYLEM010、`Wrap` の無い型で XYLEM011、実行ファイルでないアセンブリでは何も書かないこと。属性の無いアプリ（Theme.Fluent を参照するだけ）では何も書かないこと
+- `XylemUI.Theme.Fluent.Tests`: `Create` の明暗・密度・アクセントの色の組み合わせ。`accent` が null で `brandWeb` の段になること。ブランドの 16 段の作り方（上の「ブランドの 16 段の作り方」）が、`docs/benchmarks/th1-accent-ramp.md` の 7 つのキー（測った青、黄、赤、青緑、灰、黒、白）と `#0F6CBD` と `#A1BFDE` で、記録の 16 進と同じ段を返すこと。生成した 16 の明度の目標が記録の値と小数 4 桁まで同じであること（道具が `csswg.ts` の行列を使っていることの確かめ）。キーのアルファで段が変わらないこと。`HighContrast` で `contrast` が null なら投げること、`Light` と `Dark` に `contrast` を渡すと投げること。`Compact` の余白と大きさが、行 B1 まで `Standard` と同じであること。半透明の色が、アルファを丸めた値になること（`rgba(0,0,0,0.12)` が 31）。`RequestForWindow` で窓のテーマが変わり、根の箱と題名の棒（`WindowSurface` の値）と部品に効くこと、2 回目が置き換えること、null で OS のテーマに戻ること、窓ごとであること（2 つのヘッドレスのアプリ）、包みの無い窓で投げること。包みの無い窓で部品を作ると、属性を名指しする例外になること。部分木の `Provide` が窓の背景と題名の棒を変えないこと。`ProvideVariant` がハイコントラストの親をそのまま置くこと、同じ組に同じインスタンスを返すこと。ハイコントラストの色のトークンが OS の 8 つの色から来ること。根の箱の背景と文字の色がテーマに付いていくこと。部品ごとの record の値のある欄がテーマの値より勝ち、切り替えの後も勝つこと。`HeadlessOptions.RootWrapper` を渡したヘッドレスのアプリの中でテーマの鍵が引けること。近い `Provide` が勝つこと、`ProvideVariant`、ポップアップの中身が宣言した所のテーマを引くこと。OS の見た目を変えると、すべての部品の見た目が新しいテーマのものになること。切り替えの前後で、フォーカス、欄の文字、スクロールの位置が変わらないこと。明暗の切り替えでレイアウトが走らず、密度の切り替えで走ること。部品 1 つにつき Effect が 1 つであること（`Scope.LiveCount`）。ボタンが最小の幅 96 を持ち、それより広い中身では広がること。中身が横の真ん中に来て、行が伸ばしたボタンでは縦の真ん中にも来ること。1,000 個のボタンの割り当ての確かめで、どのボタンも窓の中にあること。focus-visible の見た目の枠の色が、明・暗・ハイコントラストで `colorStrokeFocus2` であること。`with` で背景を差し替えた明と暗のテーマで、題名の棒がテーマの明暗に従うこと
+- 割り当て: 1,000 個のボタンの明暗の切り替えは 0 バイト。ホバーのフレームは 0 バイト（§11.3 の Zero-Alloc の場面）
+- golden: ボタンを明・暗・ハイコントラストの 3 枚（WARP）
+- 費用（`XylemUI.E2E`）: 上の `theme-follow` の場面を本物の部品で流し、作る時間と割り当て、生きている Scope、明暗の切り替え、密度の切り替え（時間とバイト）、ホバーのフレームを記録する
+- 実機: 手順の 1 のスパイクの結果（NativeAOT の `UISettings`、届いたメッセージ、7 つのアクセントの色）を記録する。実装では、Windows で明暗とハイコントラストを切り替え、読んだ値、題名の棒、画面の変化を実装の PR に書く
+
+**タイトルバーの見た目（行 TB1。部品は §13.1「タイトルバー」、窓の側は §6.0.2）:** Fluent の見た目を Theme.Fluent に置く（Issue #995 の Grill の 1 巡目の 2）。非活性の色はテーマのトークンで決める（2 巡目の 6）。下の値は、設計の PR #1012 の問い 19 で 2026-11-29 にオーナーが決定した。
+
+```csharp
+// XylemUI.Theme.Fluent。決定（PR #1012 の問い 19）
+public static partial class Fluent
+{
+    // content は題とアプリの部品。部品はその後に最小化・最大化・閉じるのボタンを並べる
+    [UiThreadOnly] public static Element TitleBar(Element content, TitleBarStyle? style = null);
+}
+
+public sealed record TitleBarStyle
+{
+    public Color? Background { get; init; }           // 棒の背景。null は透明（根の箱か Mica が見える）
+    public Color? Foreground { get; init; }           // 題とボタンの字形の色（活性）
+    public Color? InactiveForeground { get; init; }   // 非活性の窓の色
+    public PaintStyle? ButtonHovered { get; init; }
+    public PaintStyle? ButtonPressed { get; init; }
+    public PaintStyle? CloseHovered { get; init; }
+    public PaintStyle? ClosePressed { get; init; }
+}
+```
+
+- **大きさ:** 棒の高さ 32 論理画素、ボタンの幅 46、高さは棒いっぱい。スパイクの GDI の窓と同じ値である。実装の PR で、この機械の OS のボタンの矩形（スパイクの項目 4、`DWMWA_CAPTION_BUTTON_BOUNDS` を 100% と 150% で）と比べ、違えばオーナーに聞く。密度の `Compact` でも変えない。棒の中身の箱は、ボタンが残した幅を取り、最小の幅を 0 にして（`MinWidth(0)`）、横にはみ出した中身だけを切る（`Overflow(Clip, Visible)`）。最小の幅を 0 にするので、中身の最小の幅より狭くても 0 まで縮む。縦は切らないので、32 px の棒より上や下へ出るフォーカスの輪や影は切れない（PR #1121 のレビュー）。`Overflow(Hidden, …)` にすると、片方の軸でもスクロールする箱になり、描くときに縦も切る（`WindowFrames.PushChildScopes`）。最小の幅は 0 になる（CSS Flexbox §4.5、`LayoutEngine.Flex.cs` の `MainScrolls`）が、縦に出た輪や影が切れるので採らない。狭い窓でもボタンは右端に残り、中身の側が切れる（決定（狭い幅の問い 1）、2026-12-06、[Issue #995 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/995#issuecomment-7456482977)）。WinUI の `TitleBar` は題を省略記号で切り（`TitleBar.xaml` 243 行目の `CharacterEllipsis`）、中身が入らないと題を畳み（`TitleBar.cpp` 174〜184 行目）、GPUI（Zed）は中身を `.overflow_x_hidden().w_full()` で包んでボタンを残す（`crates/platform_title_bar/src/platform_title_bar.rs` 338〜347 行目）。XylemUI の文字には省略記号がまだ無いので、題は折り返したまま切れる（省略記号は文字の系統の新しい行で入れる。狭い幅の問い 3）。窓の最小の幅は §6.0.2「最小の幅」
+- **字形:** 同梱の Fluent UI System Icons の `FluentIcons.Subtract16Regular`（最小化）、`Maximize16Regular`（最大化）、`SquareMultiple16Regular`（元に戻す）、`Dismiss16Regular`（閉じる）を 10 論理画素で描く。どれも今の `src/XylemUI.Theme.Fluent/FluentIcons.g.cs`（7393・2680・11389・1555 行目）にある。Segoe Fluent Icons は同梱しないので（下の「フォントとアイコン」）、OS のボタンの字形とは形が違う。10 の大きさは、実装の PR で OS のボタンと並べて見て決め直す。12 px の字形は `Subtract12Regular` と `Dismiss12Regular`（`FluentIcons.g.cs` 7390・1552 行目）だけがあり、`Maximize12Regular` と `SquareMultiple12Regular` は無い。4 つの線の太さを揃えるため、16 px の組を 4 つとも使う（決定（PR #1012 の問い 19））。並べて見て 16 px の組を 10 に縮めた線が細すぎれば、2 つだけ 12 px にするかを問う
+- **色:** 棒の背景は無し（透明）。題と字形は `colorNeutralForeground1`、非活性の窓では `colorNeutralForegroundDisabled`（`WindowControls.IsActive` を部品の Effect で読む。上の「Effect は部品に 1 つ」）。ボタンのホバーと押下は `colorSubtleBackgroundHover` と `colorSubtleBackgroundPressed` の上に、字形を `colorNeutralForeground1Hover` と `colorNeutralForeground1Pressed`（明と暗では `colorNeutralForeground1` と同じ値）にする。閉じるのホバーは `colorStatusDangerBackground3Hover`（明と暗で #B10E1C）、押下は `colorStatusDangerBackground3Pressed`（#960B18）で、字形は `colorNeutralForegroundOnBrand`（白）である。押下がホバーと同じ色にならないように、2 つのトークンを分けて使う。スパイクの閉じるのホバー（#E81123）と値が違うのは、トークンにすると、ハイコントラストで OS の色に替わるためである
+- **ハイコントラスト:** ハイコントラストでは、ボタンと閉じるのホバーと押下の背景は、どれも `Highlight` になる（`FluentTokens.g.cs` の 1549・1550 行目と 1736・1737 行目）。普通のボタンの字形は `colorNeutralForeground1Hover`・`Pressed` が `HighlightText` になる（1457・1458 行目）ので、`Highlight` の上の `HighlightText` で読める。閉じるの字形の `colorNeutralForegroundOnBrand` は `ButtonText`（1503 行目）になり、`Highlight` の上で読めるとは限らない。明と暗で白、ハイコントラストで `HighlightText` になるトークンは無いので、ハイコントラストの間は、閉じるの字形を `HighlightText` に替える（行 B1 の「ハイコントラストの上書き」と同じ形。決定（PR #1012 の問い 19））。golden で、組み込みのハイコントラストのテーマの字形が背景と違う色であることを確かめる
+- **文字（決定（実装の PR 3 の問い 3）、2026-12-06、[Issue #995 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/995#issuecomment-7452053075)）:** 棒は中身の文字に `FluentTypography.Caption1`（12 px、行の高さ 16、太さ 400）を継がせる。葉が自分で付けた文字の様式は、そのまま残る。WinUI の `TitleBar` は題に `CaptionTextBlockStyle` を使う（microsoft-ui-xaml の `controls/dev/TitleBar/TitleBar.xaml` 238 行目）
+- **Mica の窓:** 背景を塗らないので、棒の後ろにも Mica が見える（下の「Mica と Acrylic」）
+- **確かめ方:** §6.0.2「確かめ方」の golden と層 5
+- **sample（決定（実装の PR 3 の問い 2）、同じコメント）:** `samples/TitleBar` に、Fluent の棒の上に題と検索の欄を置いた窓を足した。Gallery のページは行 G1 が足す。`XylemUI.E2E` の `titlebar` の場面は素の箱の棒のまま変えない
+
+**Mica と Acrylic:**
+- **v1 で入れるもの**: ウィンドウ背景の **Mica**（Mica のウィンドウは背景が不透明でないので、文字は ClearType でなくグレースケールで描く。§5.0.3「ClearType」）。DWM のシステムバックドロップ（Windows 11 22H2 以降）を使い、フレームワーク側ではぼかしの描画をしない。対応しない環境（Windows 11 21H2・macOS・Linux）ではテーマの単色にフォールバックする（§11.2）。入れるのは行 TB1 で、Mica の窓だけを DirectComposition の premultiplied のスワップチェーンで描く（Issue #995 の Grill の 2 巡目でオーナーが決定。§5.2、§6.0.2「Mica の描き方」）。窓が Mica かは `WindowSurface.UsesMica` で読み、`FluentRoot.Wrap` はその窓で根の箱の背景を塗らない（決定（PR #1012 の問い 11）、§6.0.2）
+- **v1.x に送るもの**: アプリ内の **Acrylic**（背後の UI をぼかす効果）。v1 の部品の範囲に要らないためである。レンダラは層を持てる形にしたので（§5.0「描く語彙とオフスクリーンの層」、D10 の Grill）、背景のぼかしはその上に乗せる。以前の理由「v1 の 1 パスのレンダラの前提が崩れる」は、D10 で 1 パスにこだわらないと決めたので取り下げた（Issue #54 の見直し）
+
+**フォントとアイコン:** Segoe UI Variable と Segoe Fluent Icons は再配布できないため同梱しない。テキストは各 OS のシステム UI フォント（Windows: Segoe UI Variable、macOS: SF、Linux: fontconfig の sans）を指定し、Segoe UI Variable が無ければ、エンジンの既定のフォント（§4.5、Windows は `SPI_GETICONTITLELOGFONT` のフォント）に戻る。どのフォントにも無い文字は、OS のフォールバックと同梱フォント（§4.5）で描く。アイコンは MIT ライセンスの **Fluent UI System Icons** を同梱する（リポジトリの LICENSE を、固定した版のまま `src/XylemUI.Theme.Fluent/LICENSE-FluentSystemIcons.txt` に置いた。IC1。パッケージにも入れる。PR #925 でオーナーが決定）。フォント（Regular と Filled）の字形として描き、アプリが使う字形だけをビルドで残す。どのフォントにも使える `Icon` は Primitives に、Fluent のフォントと名前の一覧はこのテーマに置く（§5.0.4、行 IC1）。
+
+### 13.3 XylemUI Gallery（マイルストーン G1）
+
+WinUI 3 Gallery に相当するショーケースアプリ `samples/XylemUI.Gallery` を、v0.2 と v0.3 の間のマイルストーン **G1**（§10.4）とする。G1 は Windows のみで、`XylemUI.Primitives` と `XylemUI.Theme.Fluent` の最初の完成点を兼ねる。
+
+**G1 の範囲:** §13.1「出す部品の範囲」の 12 の組（行 B1〜B12）の部品をすべて、組ごとの一覧と部品ごとのページで見せる（WinUI 3 Gallery と同じ作り）。左サイドバー（NavigationView）、大量リストの仮想化スクロール（§3.4）、ポップアップ（オーバーレイ実装、§7.3）、ダーク/ライトの切り替えを含む。別の行にした機能（編集できる表、チャート、予定表、文書とコードの表示、チャットの UI、ドッキング）のページは、それぞれの行で足す（D14 の Grill、Issue #169。もとは「基本入力（§13.1 の部品）」の 13 個だった）。
+
+**役割:**
+1. **ドッグフーディング**: フレームワークの全機能を1本の実アプリで使い、API の使いにくさを早く見つける
+2. **E2E テスト**: Gallery 自体を第5層のテスト（§12.1）として CI で回す。Zero-Alloc ゲート（§11.3）のシナリオも Gallery のページで測る
+3. **正解データ**: AI エージェントが XylemUI のコードを生成するときの、正しい書き方の見本として使う
+
+配布サイズ・起動時間の訴求は、§11.3 の実測で数値が確定してから行う。

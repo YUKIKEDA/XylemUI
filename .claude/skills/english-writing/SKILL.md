@@ -35,7 +35,7 @@ Read this before writing. When a review corrects wording, add the general rule h
 
 ## Terminology
 
-The left column is the term in `docs/design.ja.md`. Write the right column in code, docs, and tests.
+The left column is the term in `docs/design/`. Write the right column in code, docs, and tests.
 
 | Design term | Write |
 | --- | --- |

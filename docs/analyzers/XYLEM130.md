@@ -1,6 +1,6 @@
 # XYLEM130: For or VirtualFor is called on a box that has children or a For
 
-Severity: Warning. Design: `docs/design.ja.md` §2.2, "Analyzers".
+Severity: Warning. Design: `docs/design/02-architecture.md` §2.2, "Analyzers".
 
 ## What it reports
 
