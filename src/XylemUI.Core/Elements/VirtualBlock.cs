@@ -483,7 +483,8 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
             return false;
         }
 
-        if (!_rows.TryGetValue(_keys[index], out Row? row))
+        bool made = !_rows.TryGetValue(_keys[index], out Row? row);
+        if (made)
         {
             Make(index);
             row = _rows[_keys[index]];
@@ -491,7 +492,20 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
             Invalidation.MarkMaterialized(_tree, _box);
         }
 
-        return _tree.Nodes.IsAlive(row.Node) && _tree.Focus.FocusFirstIn(row.Node);
+        if (_tree.Nodes.IsAlive(row!.Node) && _tree.Focus.FocusFirstIn(row.Node))
+        {
+            return true;
+        }
+
+        // A row made for the focus that takes none goes at once: until the next Materialize it is outside the range, unlaid out, and
+        // the accessibility tree would read it there. The scroll above makes it again in the range.
+        if (made)
+        {
+            Drop(_order.IndexOf(row));
+            Relink();
+        }
+
+        return false;
     }
 
     /// <inheritdoc/>

@@ -48,17 +48,19 @@ public sealed partial class VirtualListTests
     }
 
     /// <summary>
-    /// A row with no node that takes the focus is scrolled to all the same, and the call says that no node took the focus.
+    /// A row with no node that takes the focus is scrolled to all the same, and the call says that no node took the focus. The row
+    /// that the call made for the focus does not stay outside the range until the next frame.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A list of 10,000 rows 20 high that do not take the focus, in a box 300 high, at the top.
     ///
     /// Steps:
-    /// - Call FocusIndex(5,000); settle; read the result, the node with the focus, and where row 5,000 shows.
+    /// - Call FocusIndex(5,000); before any frame, count the nodes of row 5,000; settle; read the result, the node with the focus, and
+    ///   where row 5,000 shows.
     ///
     /// Expected:
-    /// - False; no node has the focus; the row at 280.
+    /// - No node of row 5,000 before the frame; false; no node has the focus; the row at 280.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -70,8 +72,10 @@ public sealed partial class VirtualListTests
         _ = app.PumpAndSettle();
 
         bool focused = state.FocusIndex(5_000);
+        int before = app.FindAll("row5000").Count;
         _ = app.PumpAndSettle();
 
+        Assert.Equal(0, before);
         Assert.False(focused);
         Assert.True(app.Tree.Focus.Focused.IsNone);
         Assert.Equal(280, ShownAt(app, state, "row5000"));
@@ -624,6 +628,63 @@ public sealed partial class VirtualListTests
 
         Assert.Equal(20, box.Y);
         Assert.Equal(app.Frames.WindowBox(app.Find("row501").Node), box);
+    }
+
+    /// <summary>
+    /// In a list that scrolls horizontally, the rows of a chain stay at the viewport's left over the rows that scroll, and a row pushed
+    /// out slides left: they are drawn and hit there, and their boxes in the window and in the accessibility tree are there.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A box 300 x 200 that scrolls horizontally, holding a list of 10,000 rows 20 wide in the trees of ten of the tests above, each
+    ///   row with a node of the accessibility tree. The accessibility tree is made.
+    ///
+    /// Steps:
+    /// - Scroll to 10,070 (child 5 starts 30 from the left and pushes row 501 left to 10); bring the accessibility tree up to date;
+    ///   read the rows hit at 5 and 25 from the left, 100 down, and row 501's box in the window and in the accessibility tree.
+    ///
+    /// Expected:
+    /// - Rows 500 and 501; both boxes at 10 from the left and 0 down.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Sticky_HorizontalList_StaysAtTheLeft_AndIsPushedLeft()
+    {
+        Signal<IReadOnlyList<int>> items = Items(0, 10_000);
+        var state = new VirtualListState();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Box()
+                .Width(300)
+                .Height(200)
+                .Overflow(Overflow.Scroll, Overflow.Visible)
+                .VirtualFor(
+                    items,
+                    static i => i,
+                    static item =>
+                    {
+                        int index = item.Get();
+                        return Box()
+                            .Width(20)
+                            .TestId($"row{index}")
+                            .Focusable()
+                            .Accessible(new AccessibilityInfo { Role = SemanticsRole.ListItem, Name = $"n{index}" });
+                    },
+                    state,
+                    new VirtualOptions { StickyParent = TenParent }
+                )
+        );
+        _ = app.PumpAndSettle();
+        _ = app.AccessibilityTree();
+
+        state.Scroll.ScrollTo(new Vector2(10_070, 0));
+        _ = app.PumpAndSettle();
+        _ = app.AccessibilityTree();
+        Rect window = app.Frames.WindowBox(app.Find("row501").Node);
+        Rect box = app.AccessibilityOf(app.Find("row501")).Bounds;
+
+        Assert.Equal(["row500", "row501"], [HitAt(app, 100, 5), HitAt(app, 100, 25)]);
+        Assert.Equal((10f, 0f), (window.X, window.Y));
+        Assert.Equal(window, box);
     }
 
     /// <summary>
