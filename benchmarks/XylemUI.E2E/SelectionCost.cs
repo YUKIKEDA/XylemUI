@@ -19,7 +19,8 @@ namespace XylemUI.E2E;
 // Each workload is timed in three stages over 31 samples after 200 unmeasured frames: the input (the pointer's move or the key,
 // with the effects it runs), the layout pass (LayoutEngine.RunLayoutPass; nothing asks for one, so it is the cost of the check), and
 // the rest of the frame (the draw stage). Then 1,000 frames of it are counted: the bytes, the layouts that ran, the changes of the
-// part's value, and the window's main display lists built again.
+// part's value, and the window's main display lists built again. A drag's bytes are also given apart for the frames that release
+// and press again and for the frames that only move.
 // - drag_: the slider's thumb pressed every 50 moves and moved 3 px a time over a sawtooth of its track (SliderCost.DragAt), with
 //   its value tip shown from the press (measures 1 and 5).
 // - range_drag_: the range slider's end thumb, the same way over the values 60 to 95 (measure 1).
@@ -108,6 +109,7 @@ internal static class SelectionCost
         private int _step;
         private int _layouts;
         private int _changes;
+        private bool _pressed;
 
         public SelectionScene()
         {
@@ -210,14 +212,27 @@ internal static class SelectionCost
             int layouts = _layouts;
             int changes = _changes;
             int builds = _core.Frames.MainBuilds;
-            long before = GC.GetAllocatedBytesForCurrentThread();
+            long bytes = 0;
+            long pressBytes = 0;
+            int presses = 0;
             for (int i = 0; i < Frames; i++)
             {
+                _pressed = false;
+                long before = GC.GetAllocatedBytesForCurrentThread();
                 Frame(input);
+                long frame = GC.GetAllocatedBytesForCurrentThread() - before;
+                bytes += frame;
+                if (_pressed)
+                {
+                    pressBytes += frame;
+                    presses++;
+                }
             }
 
-            long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
             report.Number(prefix + "bytes_per_frame", (double)bytes / Frames);
+            report.Number(prefix + "presses", presses);
+            report.Number(prefix + "press_bytes", pressBytes);
+            report.Number(prefix + "move_bytes", bytes - pressBytes);
             report.Number(prefix + "layouts", _layouts - layouts);
             report.Number(prefix + "value_changes", _changes - changes);
             report.Number(prefix + "window_builds", _core.Frames.MainBuilds - builds);
@@ -284,6 +299,7 @@ internal static class SelectionCost
             int x = (int)fromX + ((_step * 3) % span);
             if (_step % 50 == 0)
             {
+                _pressed = true;
                 Release();
                 Pointer(PointerInputKind.Down, x, (int)y, PointerButton.Left, PointerButtons.Left);
             }
