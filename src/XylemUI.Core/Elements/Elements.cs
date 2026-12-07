@@ -295,7 +295,7 @@ public static class Elements
     /// scale too, and the box is then as high as the scaled content.
     /// </summary>
     /// <remarks>
-    /// Provisional until the owner's answer (PR #1141, question 1): the box clips as <see cref="Overflow.Clip"/>, which makes no
+    /// The box clips as <see cref="Overflow.Clip"/>, which makes no
     /// scroll container (no scroll range, no scroll to reveal a focused node, no scroll viewer for assistive technology), with
     /// a minimum width and height of 0, so that a flex or grid parent can make it smaller than its content. A percentage in the
     /// content resolves as auto: the content is given no parent size. The scale is the transform of a node the box makes between
