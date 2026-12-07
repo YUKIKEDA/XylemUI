@@ -32,6 +32,8 @@ public sealed class RecordTextTests
                 typeof(SwatchPickerOptions<int>),
                 typeof(DialogButton<int>),
                 typeof(DialogRequest<int>),
+                typeof(ListRowLook<int>),
+                typeof(ListBoxOptions<int, int>),
             ]
         );
 }
