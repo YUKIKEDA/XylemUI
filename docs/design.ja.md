@@ -9278,9 +9278,10 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
   3. スナップ: スクロールが止まる時にページの境目へ揃えること（1 巡目の 18）
   - 口の形（型と名前）は、3 巡目の 10〜13・19・20 で決定（下のコードの塊。[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457329843)）
   - 実装の 1 つ目が問うた 3 つ（問い 14〜16）は、2026-12-06 にオーナーがすべて推奨のとおりに決めた（オーナーの答えは「推奨案で進めてください」。[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457613081)）
-    - **`FocusIndex` の戻り値（問い 14）:** `bool` である。行を作り、行の中の Tab の順で最初のフォーカスできるノードにフォーカスできたら true を返す。フォーカスできるノードの無い行は、スクロールだけして false を返す。範囲の外の番号は、`ScrollToIndex` と同じく `ArgumentOutOfRangeException` である。XylemUI の `Element.Focus()` も Avalonia の `InputElement.Focus()` も `bool` を返し、ListBox は false を見て使えない行を飛ばせる
+    - **`FocusIndex` の戻り値（問い 14）:** `bool` である。行を作り、行の中の Tab の順で最初のフォーカスできるノードにフォーカスできたら true を返す。フォーカスできるノードの無い行は、スクロールだけして false を返す。そのために作った行はすぐに離し、次のフレームが範囲の中の行として作る（範囲の外で layout されていない行を、a11y の段に読ませない。PR #1123 のレビューの O4）。範囲の外の番号は、`ScrollToIndex` と同じく `ArgumentOutOfRangeException` である。XylemUI の `Element.Focus()` も Avalonia の `InputElement.Focus()` も `bool` を返し、ListBox は false を見て使えない行を飛ばせる
     - **a11y の入れ子の口（問い 15）:** `VirtualOptions.AccessibleParent`（項目の a11y の親の番号。無ければ -1）と `VirtualOptions.AccessibleItem`（行を作っていない祖先の節に書く役・名前・`Level`・位置・数・開閉）である。位置と数と深さは部品が数え、Core は節を入れ子にするだけである。子の数を知るのは部品で、WinUI の TreeView の peer も部品の木から数える（`controls/dev/TreeView/TreeViewItemAutomationPeer.cpp` 110〜161 行目）。§4.4.1「平らに並べたツリー」に節の作り方を書いた
     - **上に残す行のノード（問い 16）:** 元の行のノードそのものである。作る範囲の外なら作って layout し、描画とヒットの段で上へ平行移動して、ほかの行の後に描く。押すとフォーカスがその行に入り、行は元の位置へスクロールする。a11y の節も 1 つで、二重にならない。WinUI は見出しの要素そのものを留め（`dxaml/xcp/dxaml/lib/ModernCollectionBasePanel_StickyHeaders.cpp` 28〜37 行目）、Flutter の `PinnedHeaderSliver` も見出しのウィジェットそのものを留める。写しを作る形（zed の `sticky_items`）は、同じキーの行が 2 つでき、フォーカスとホバーの状態が分かれる
+    - **位置の口の引数（問い 18。2026-12-07 にオーナーが推奨のとおりに決定、[PR #1123 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1123#issuecomment-7468163988)）:** `PositionOf` は番号 0 から項目の数までを受け、項目の数は最後の行の終わりの位置を返す。PageDown や「最後まで送る」処理が終わりの位置を使う（Flutter 3.47.8 の `computeMaxScrollOffset` も `childCount * itemExtent`）。その外は呼び出し側の誤りなので `ArgumentOutOfRangeException` を投げる（WinUI の `ItemsView::StartBringItemIntoView` も範囲の外で投げる。`controls/dev/ItemsView/ItemsView.cpp` 2239〜2241 行目）。`IndexAt` は空の一覧で -1 を返し（WinUI の `TryGetItemIndex` と Avalonia の `FirstRealizedIndex` と同じ慣例）、NaN と無限大で `ArgumentOutOfRangeException` を投げる。有限の位置は 0 から最後の行までに丸める
     - **上に残す行の並べ方（実装の 1 つ目で書いた形）:** 上に残す行は、ビューポートの始めの行から `StickyParent` で親をたどった鎖で、根から順に前の行の後ろに重ねる。始めの行の次の行がその行の子孫なら、始めの行も鎖に入る（開いた親へスクロールした時）。鎖の行の子孫でない次の行が、その行の終わりより前に始まると、その行を上へ押し出し、鎖はそこで終わる。描く順は深い行からで、押し出された行は上の行の下へ潜る。描画とヒットの段は行を平行移動して描き、窓の中の矩形（`WindowFrames.WindowBox`）と a11y の節の矩形も同じだけ動かす。`ScrollToIndex` と `FocusIndex` は、行の上に残る祖先の長さの分だけ、ビューポートの始めを空けて置く。上に残る行の下に隠れた行にフォーカスが移ると、その行を残る行の下へ出す
 
 ```csharp
@@ -9301,8 +9302,8 @@ public sealed class VirtualListState
 {
     // 今の Scroll、VisibleRange、ScrollToIndex に足す（10 巡目で決定。名前と形は 3 巡目の 19 で決定）
     public bool FocusIndex(int index, ScrollAlign align = ScrollAlign.Nearest);   // その場で作って並べ、行の最初のフォーカスできるノードへ。取れたか（問い 14 で決定）
-    public float PositionOf(int index);                                          // 作っていない行は見積もり
-    public int IndexAt(float position);
+    public float PositionOf(int index);   // 作っていない行は見積もり。番号は 0 から項目の数まで（数は最後の行の終わり）、外は ArgumentOutOfRangeException（問い 18）
+    public int IndexAt(float position);   // 空の一覧は -1、有限でない位置は ArgumentOutOfRangeException（問い 18）
 }
 
 public static Element ScrollSnap(this Element box, float? interval = null);   // null は見える大きさ（3 巡目の 13 で決定）
