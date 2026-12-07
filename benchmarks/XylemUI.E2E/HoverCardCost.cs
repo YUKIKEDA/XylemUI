@@ -73,7 +73,10 @@ internal static class HoverCardCost
                         .Width(100)
                         .Height(30)
                         .HoverCard(() => Box(Elements.Text("Ada Lovelace, 12 posts").Padding(6, 3)).Width(160).Height(60), options);
-                    _tree.AppendChild(root, Column(Row(anchor, Box().Width(100).Height(30)), TodoApp.Todo(model)).Node);
+
+                    // The Todo sample has a dialog, which reads the primitives' strings of the locale.
+                    Func<Element> window = () => Column(Row(anchor, Box().Width(100).Height(30)), TodoApp.Todo(model));
+                    _tree.AppendChild(root, Localization.Provide(Signal.Create(CldrLocales.En), window).Node);
                 });
             }
             finally
