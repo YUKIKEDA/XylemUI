@@ -237,12 +237,8 @@ public static partial class Primitive
             {
                 bool on = isSelected.Get();
                 _tree.SetPseudoState(node, PseudoState.Selected, on);
-                _tree.SetPartAccessibility(
-                    node,
-                    _mode == SelectionMode.None ? Roles.ListItem
-                        : on ? Roles.SelectedListBoxItem
-                        : Roles.ListBoxItem
-                );
+                AccessibilityInfo info = on ? Roles.SelectedListBoxItem : Roles.ListBoxItem;
+                _tree.SetPartAccessibility(node, _mode == SelectionMode.None ? Roles.ListItem : info);
             });
             _tree.SetTabStop(node, _hasStop && Keys.Equals(_stop, row.Key));
             ShowContainerStop();
