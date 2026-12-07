@@ -572,6 +572,173 @@ public sealed class CalendarTests
     }
 
     /// <summary>
+    /// The year and the decade view take the keys of their column of the table (design §13.1, "格子のキー"): Up and Down move four
+    /// cells, Home and End go to the first and the last of the page, and Page Up and Page Down move a page.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A calendar of one day with 2000-01-15 focused.
+    ///
+    /// Steps:
+    /// - Press Ctrl+Up to the year view; press Down, Up, End, Home, Page Down, Page Up, reading the focus after each. Press Ctrl+Up
+    ///   to the decade view; press Down, End, Home, Up, Page Down, Page Up, reading the focus after each.
+    ///
+    /// Expected:
+    /// - May 2000, January 2000, December 2000, January 2000, January 2001, January 2000; then 2004, 2009, 2000, 1996, 2006, 1996.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task YearAndDecadeViews_TakeTheirKeys()
+    {
+        Signal<DateOnly?> value = Signal.Create<DateOnly?>(null);
+        await using Scene scene = await Scene.StartAsync(() => Calendar(value));
+        _ = scene.App.Focus(scene.Day(new DateOnly(2000, 1, 15)));
+        List<string?> seen = [];
+
+        void Press(Key key, KeyModifiers modifiers = KeyModifiers.None)
+        {
+            _ = scene.App.Keyboard.Press(key, modifiers);
+            _ = scene.App.PumpAndSettle();
+        }
+
+        void Read(Key key)
+        {
+            Press(key);
+            seen.Add(scene.FocusedName());
+        }
+
+        Press(Key.Up, KeyModifiers.Control);
+        foreach (Key key in (Key[])[Key.Down, Key.Up, Key.End, Key.Home, Key.PageDown, Key.PageUp])
+        {
+            Read(key);
+        }
+
+        Press(Key.Up, KeyModifiers.Control);
+        foreach (Key key in (Key[])[Key.Down, Key.End, Key.Home, Key.Up, Key.PageDown, Key.PageUp])
+        {
+            Read(key);
+        }
+
+        Assert.Equal(
+            [
+                "May 2000",
+                "January 2000",
+                "December 2000",
+                "January 2000",
+                "January 2001",
+                "January 2000",
+                "2004",
+                "2009",
+                "2000",
+                "1996",
+                "2006",
+                "1996",
+            ],
+            seen
+        );
+    }
+
+    /// <summary>
+    /// From the keyboard, a range reaches from its first day: Shift+Home and Shift+End to the week's ends, and a day before the
+    /// first swaps the ends.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A calendar of a range, none chosen, with Wednesday 2000-01-12 focused.
+    ///
+    /// Steps:
+    /// - Press Enter; Shift+Home; Shift+End; Shift+Left five times; read the range after each.
+    ///
+    /// Expected:
+    /// - 12-12; 09-12 (Sunday, swapped); 12-15 (Saturday); 12-14, 12-13, 12-12; then 11-12 and 10-12, swapped past the first day.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Range_ShiftHomeEnd_AndABackwardRangeFromTheKeys()
+    {
+        Signal<DateRange?> value = Signal.Create<DateRange?>(null);
+        await using Scene scene = await Scene.StartAsync(() => Calendar(value));
+        _ = scene.App.Focus(scene.Day(new DateOnly(2000, 1, 12)));
+        List<string> seen = [];
+
+        void Press(Key key, KeyModifiers modifiers = KeyModifiers.None)
+        {
+            _ = scene.App.Keyboard.Press(key, modifiers);
+            _ = scene.App.PumpAndSettle();
+            seen.Add(value.Peek() is { } r ? $"{r.Start.Day}-{r.End.Day}" : "none");
+        }
+
+        Press(Key.Enter);
+        Press(Key.Home, KeyModifiers.Shift);
+        Press(Key.End, KeyModifiers.Shift);
+        for (int i = 0; i < 5; i++)
+        {
+            Press(Key.Left, KeyModifiers.Shift);
+        }
+
+        Assert.Equal(["12-12", "9-12", "12-15", "12-14", "12-13", "12-12", "11-12", "10-12"], seen);
+    }
+
+    /// <summary>
+    /// Where allocation starts: an arrow inside the month shown allocates nothing, and a key that shows another month (Page Down and
+    /// Page Up, or an arrow over the month's end) allocates, as the cells whose day changed are made again (design §13.1, S6).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A calendar of one day with 2000-01-12 focused, the accessibility tree made; each pair of keys pressed 50 times to warm up.
+    ///
+    /// Steps:
+    /// - Count the bytes this thread allocates over 100 presses of Right and Left in turn, of Page Down and Page Up in turn, and,
+    ///   from 2000-01-31, of Right and Left in turn.
+    ///
+    /// Expected:
+    /// - 0 bytes for the arrows inside the month; more than 0 for the pages and for the arrows over the month's end.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Allocation_StartsWhereTheMonthChanges()
+    {
+        Signal<DateOnly?> value = Signal.Create<DateOnly?>(null);
+        await using Scene scene = await Scene.StartAsync(() => Calendar(value));
+        _ = scene.App.Focus(scene.Day(new DateOnly(2000, 1, 12)));
+        _ = scene.App.AccessibilityTree();
+
+        long Bytes(Key forth, Key back)
+        {
+            void Pair()
+            {
+                _ = scene.App.Keyboard.Press(forth);
+                _ = scene.App.PumpAndSettle();
+                _ = scene.App.Keyboard.Press(back);
+                _ = scene.App.PumpAndSettle();
+            }
+
+            for (int i = 0; i < 50; i++)
+            {
+                Pair();
+            }
+
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            for (int i = 0; i < 50; i++)
+            {
+                Pair();
+            }
+
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+
+        long inside = Bytes(Key.Right, Key.Left);
+        long pages = Bytes(Key.PageDown, Key.PageUp);
+        _ = scene.App.Focus(scene.Day(new DateOnly(2000, 1, 31)));
+        long overTheEnd = Bytes(Key.Right, Key.Left);
+
+        Assert.Equal(0, inside);
+        Assert.True(pages > 0, $"Page Down and Page Up allocated {pages} bytes.");
+        Assert.True(overTheEnd > 0, $"The arrows over the month's end allocated {overTheEnd} bytes.");
+        Assert.Equal(new DateOnly(2000, 1, 31), scene.FocusedDate());
+    }
+
+    /// <summary>
     /// Today moves at the next midnight of the window's clock, with no frame while it waits.
     /// </summary>
     /// <remarks>
