@@ -759,7 +759,7 @@ public sealed record SliderStyle                // スライダー、範囲の�
   - 実装の 4 つ目の PR（Theme.Fluent の見た目）で決めた細部:
     - Primitives に internal の口を 3 つ足した。`SwatchPicker` の見本ごとの箱に手を入れる `part`、ラジオが選ばれているかを読む `RadioChosen<T>`（`RadioGroupState<T>.IsChosen`）、描く関数が節の疑似状態を読む `Primitive.StatesOf`。描く関数で塗る部分（Checkbox の印、溝、星、つまみの弧）は、空の見た目を Hovered・Pressed・Disabled に置いて、状態が変わった時に描き直させる（`UiTree.SetPseudoState` は、その状態の見た目を持つ節だけを無効にする）。値が変わった時は、前もって作った 2 つの描く関数を入れ替える
     - 疑似状態はポインタの下の節とその祖先にしか立たない（行 G1 の group hover の前）。Fluent は根のホバーで子の印や溝の色を変える（`useCheckboxStyles.styles.ts` 39・56・72 行目の根の `:hover` が印の色の変数を書く）が、XylemUI では印・溝・つまみがそれぞれ自分のホバーで色を変える。行 B1 の Switch と同じ形で、根のホバーで子を変えることは行 G1 で入れる
-    - 見本の内側の 2 重の輪: Core の `InnerRing` は同じ太さの輪を 2 つ描くので、Fluent の外の輪の太さの半分ずつで 2 つを描く
+    - 見本の内側の 2 重の輪: Fluent は外の輪と内の輪の太さが違う（選んだ時は外 3 px・内 2 px で合わせて 5 px、`useColorSwatchStyles.styles.ts` 76〜78 行目）。Core の `InnerRing` は同じ太さの輪を 2 つ描くので、合わせた太さの半分ずつで描く。外と内の縁は Fluent と同じ所にあり、色の境だけが 0.5 px ずれる
     - 目盛り: 溝の外の目盛り（`TickPlacement.TopLeft`・`BottomRight`・`Outside`）は、長さ 4・溝からの隔たり 4 にする。Fluent v9 の Slider は外の目盛りを持たないので、WinUI の値を写した（microsoft-ui-xaml `63a885f3d6` の `Slider_themeresources.xaml` 5・413・415 行目）。目盛りは画素に合わせて整数の位置に描く（幅 1 の矩形が x.5 で幅 0 に丸められないように）
     - 値の吹き出しの影は、Fluent のツールチップの 2 つの `drop-shadow`（Ambient の `0 0 2px` と Key の `0 4px 8px`、`useTooltipStyles.styles.ts` 33〜36 行目。`shadow8` の値）のうち、Key の影だけをテーマの `Shadows.Shadow8.Key` で描く。吹き出しの文字は刻みが 1,024 未満の時に刻みごとに文字を貯め、それを超える刻みの新しい値の時だけ文字を作る
     - スライダーのフォーカスの輪はつまみに描く。Fluent v9 は根の `focus-within` に輪を置く（`useSliderStyles.styles.ts` 106〜112・286 行目）が、XylemUI ではフォーカスはつまみの節にあり、範囲のスライダーではどちらのつまみにあるかを輪で示せるからである。つまみ（Dial）の面は `MinWidth`・`MinHeight` を持ち、横に並べた行が狭い時も縮まない
