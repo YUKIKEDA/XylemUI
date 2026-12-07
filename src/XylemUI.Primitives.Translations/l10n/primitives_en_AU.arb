@@ -1,0 +1,4 @@
+{
+  "dialogLabel": "Dialogue",
+  "@dialogLabel": {"x-xylem-flutter": "material"}
+}

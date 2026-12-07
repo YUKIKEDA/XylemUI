@@ -74,6 +74,11 @@ public static class PrimitiveKeyBindings
     public const string SliderContext = "Slider";
 
     /// <summary>
+    /// The context of a dialog's surface while its content has a row of buttons (<see cref="Primitive.DialogButtons{T}"/>).
+    /// </summary>
+    public const string DialogContext = "Dialog";
+
+    /// <summary>
     /// The context of a rating's node.
     /// </summary>
     public const string RatingContext = "Rating";
@@ -129,6 +134,8 @@ public static class PrimitiveKeyBindings
         AddRadioGroup(keymap);
         AddButtons(keymap);
         AddSlider(keymap);
+        _ = keymap.Bind("enter", new DialogActions.Confirm(), DialogContext);
+        _ = keymap.Bind("escape", new DialogActions.Cancel(), DialogContext);
         AddRating(keymap);
         AddSwatchPicker(keymap);
     }
