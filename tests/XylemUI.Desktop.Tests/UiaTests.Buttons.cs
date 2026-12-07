@@ -183,6 +183,8 @@ public sealed unsafe partial class UiaTests
     /// Expected:
     /// - After Alt+Down: the focus on "Save as", then the state Expanded on "Save".
     /// - After Escape: the focus on "Save", the split button, then the state Collapsed on "Save".
+    /// - When the client hears nothing, the failure gives what the test saw at each step: the popup's state, the focus, and the
+    ///   window's builds and presents (Issue #1132).
     /// </remarks>
     [Fact]
     public void SplitButton_AltDownAndEscape_MoveTheFocusThenRaiseTheExpandState() =>
@@ -226,6 +228,12 @@ public sealed unsafe partial class UiaTests
                 var press = new KeyInput(KeyEventKind.Down, key, physical, default, modifiers, false, TimeSpan.Zero);
                 string named = $"Mark {mark.Peek()}";
                 window.Frames.RequestFrame();
+
+                // What the test saw at each step, for the message when the client hears nothing (Issue #1132).
+                var steps = new System.Collections.Concurrent.ConcurrentQueue<string>();
+                string Seen() =>
+                    $"open {open.Peek()}, focus {window.Tree.Focus.Focused}, builds {window.Frames.Builds}, presents {window.Frames.PresentCount}";
+                steps.Enqueue($"before: {Seen()}");
                 object? got = ListenByUia(
                     done =>
                     {
@@ -254,10 +262,18 @@ public sealed unsafe partial class UiaTests
                             {
                                 lock (heard)
                                 {
+                                    steps.Enqueue("the client heard the mark");
                                     if (!primed)
                                     {
                                         primed = true;
-                                        loop.Post(_ => window.Input.Handle(press), null);
+                                        loop.Post(
+                                            _ =>
+                                            {
+                                                window.Input.Handle(press);
+                                                steps.Enqueue($"pressed: {Seen()}");
+                                            },
+                                            null
+                                        );
                                     }
                                 }
                             }
@@ -320,7 +336,14 @@ public sealed unsafe partial class UiaTests
                     },
                     () => mark.Set(mark.Peek() + 1)
                 );
-                return (string[])got!;
+                string[] heard = (string[])got!;
+                if (heard.Length == 0)
+                {
+                    steps.Enqueue($"after: {Seen()}");
+                    Assert.Fail($"UIA heard nothing after {key}: {string.Join("; ", steps)}");
+                }
+
+                return heard;
             }
 
             string[] opened = Hear(Key.Down, KeyModifiers.Alt, PhysicalKey.ArrowDown, ExpandCollapseState.Expanded);
