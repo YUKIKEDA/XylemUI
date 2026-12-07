@@ -71,6 +71,13 @@ internal sealed partial class UiTree
     internal bool AnimatesImages { get; set; } = true;
 
     /// <summary>
+    /// Gets or sets a value indicating whether the parts that show today read it again at the next midnight with a timer;
+    /// <see langword="true"/> unless a test's host turns it off, where such a part keeps no timer (design §13.1, "The date and time
+    /// group", "Today").
+    /// </summary>
+    internal bool WatchesMidnight { get; set; } = true;
+
+    /// <summary>
     /// Gets a value indicating whether a popup closed since the last frame took it (<see cref="TakePopupsChanged"/>): the window's
     /// display list is drawn again without the popup's.
     /// </summary>
