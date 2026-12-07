@@ -929,7 +929,7 @@ internal interface IPopupHost
   9. 実装の 2 つ目: `UiNode`・`PseudoStyles`・`RareStyles` の大きさ（`Selected` の前後）。`UiNode` と `PseudoStyles`（上限 344 バイト）は変わらないこと。`RareStyles` の増分（`PaintStyle?` 1 つ分）を書く
 - **確かめ方:**
   - 第 1 層（Core、`XylemUI.Core.Tests`）: 上の「閉じ方」の表の各欄（light dismiss のオンとオフ、種類 2 の欄の押下と外の押下が下へ届くこと）、兄弟と親の規則（種類 1 が何も閉じず、何にも閉じられず、親と閉じること）、Esc が light dismiss のオフの種類 1 を飛ばすこと、Tab の順に挟む位置と中に入った時のスコープと戻す先、F6 の行き来、モーダルの後ろに入る重なりとヒットテストの順、種類 1 のアンカーに `Open` が付かないこと、種類 2 の中の押下でフォーカスが動かないこと、`AnchorRange` の置き場所と求め直す時機。実装の 1 つ目は、種類 1 の分を、P02d のポップアップのテスト（`PopupTests`）と同じく、`XylemUI.Desktop.Tests` のヘッドレスのアプリ（`HeadlessApp`）で確かめた。メニューとメニューバーが種類 1 を閉じないことは `MenuBarTests` にある
-  - 第 2 層（Primitives、`XylemUI.Primitives.Tests`）: 候補の一覧のキーの表の各行、ダイアログの中の欄の Esc が一覧を先に閉じること、a11y の木（Expanded、controls、active-descendant）、ヘッドレスの IME の道具（§12.4、行 P02c の 1 つ目の PR）で変換中の文字が絞り込みに届くことと、変換中のキーが一覧へ配られないこと、`MaxLength` を超えた変換中の文字
+  - 第 2 層（Primitives、`XylemUI.Primitives.Tests`）: 候補の一覧のキーの表の各行、ダイアログの中の欄の Esc が一覧を先に閉じること、a11y の木（Expanded、controls、active-descendant）、ヘッドレスの IME の道具（§12.4、行 P02c の 1 つ目の PR）で変換中の文字が絞り込みに届くことと、変換中のキーが一覧へ配られないこと、`MaxLength` を超えた変換中の文字。実装の 2 つ目は、第 1 層の種類 2 の分と第 2 層を、実装の 1 つ目と同じく `XylemUI.Desktop.Tests` のヘッドレスのアプリで確かめた（`CandidateListTests`）。候補の一覧はポップアップと IME の道具の両方を使い、どちらも `HeadlessApp` にあるためである
   - golden: モーダルのダイアログの後ろに入った種類 1 の 1 枚（`HeadlessPixelTests`）
   - 費用（`XylemUI.E2E`）: 上の「測ること」
 

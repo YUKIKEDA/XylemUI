@@ -318,6 +318,39 @@ public sealed class CandidateListTests
     }
 
     /// <summary>
+    /// A composition longer than the field's MaxLength filters the list whole, as the field shows it; the commit cuts it, and the list
+    /// filters by what is left.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An empty field with a MaxLength of 2 and a candidate list of "とうきょう" and "とうか" filtered by their start, and the focus.
+    ///
+    /// Steps:
+    /// - Compose "とうき" and settle; read the value and the shown rows. Commit "とうき" and settle; read the signal and the shown rows.
+    ///
+    /// Expected:
+    /// - While composing, the value is "とうき" (0 to 3) and the list shows "とうきょう"; after the commit, the signal is "とう" and the
+    ///   list shows "とうきょう" and "とうか".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task CompositionPastMaxLength_FiltersWhole_AndTheCommitCuts()
+    {
+        await using Candidates list = await Candidates.StartAsync(items: ["とうきょう", "とうか"], maxLength: 2);
+
+        _ = list.App.Ime.Compose("とうき", cursor: 3);
+        _ = list.App.PumpAndSettle();
+        (TextEditingValue, string[]) composing = (list.Editing.Value.Get(), list.Shown());
+        _ = list.App.Ime.Commit("とうき");
+        _ = list.App.PumpAndSettle();
+
+        Assert.Equal(new TextEditingValue("とうき", new TextSelection(0, 3)), composing.Item1);
+        Assert.Equal(["とうきょう"], composing.Item2);
+        Assert.Equal("とう", list.Text.Get());
+        Assert.Equal(["とうきょう", "とうか"], list.Shown());
+    }
+
+    /// <summary>
     /// The field controls the open list and has the selected row as its active descendant, which follows the selection; the rows are
     /// list box items, the selected one selected and with the pseudo-state Selected.
     /// </summary>
@@ -414,7 +447,7 @@ public sealed class CandidateListTests
     ///   at first, with no filter.
     ///
     /// Steps:
-    /// - Type "!" and settle; read the frame's left. Set the range to 6 to 6 and settle; read it. Set it to 11 to 11 and settle; read
+    /// - Press End, type "!", and settle; read the frame's left. Set the range to 6 to 6 and settle; read it. Set it to 11 to 11 and settle; read
     ///   it.
     ///
     /// Expected:
@@ -427,6 +460,7 @@ public sealed class CandidateListTests
     {
         var range = Signal.Create<TextSelection?>(null);
         await using Candidates list = await Candidates.StartAsync(filter: false, range: range, text: "hello world");
+        _ = list.App.Keyboard.Press(Key.End);
         _ = list.App.Keyboard.Type("!");
         _ = list.App.PumpAndSettle();
 
@@ -442,7 +476,12 @@ public sealed class CandidateListTests
 
         Assert.Equal(0, boxLeft);
         Assert.Equal((six.X, six.Y + six.Height), (atSix.X, atSix.Y));
-        Assert.True(atSix.X > 0 && atEleven > atSix.X, $"At 6 {atSix}, at 11 {atEleven} (the range at 11 {eleven}).");
+        static Rect All(ITextInputClient client) => client.BoundsOf(0, client.Length, out Rect all) ? all : default;
+
+        Assert.True(
+            atSix.X > 0 && atEleven > atSix.X,
+            $"At 6 {atSix}, at 11 {atEleven} (the range at 11 {eleven}; the text \"{list.Text.Get()}\", all of it {All(list.Client)})."
+        );
     }
 
     /// <summary>
@@ -551,7 +590,8 @@ public sealed class CandidateListTests
             Signal<bool>? inPopup = null,
             IReadOnlySignal<TextSelection?>? range = null,
             string text = "",
-            ScrollState? scroll = null
+            ScrollState? scroll = null,
+            int? maxLength = null
         )
         {
             var value = Signal.Create(text);
@@ -567,7 +607,15 @@ public sealed class CandidateListTests
                 () =>
                 {
                     editing = new TextEditing();
-                    field = TextField(value, new TextFieldOptions { Editing = editing, OnSubmit = submit })
+                    field = TextField(
+                            value,
+                            new TextFieldOptions
+                            {
+                                Editing = editing,
+                                OnSubmit = submit,
+                                MaxLength = maxLength,
+                            }
+                        )
                         .Width(300)
                         .CandidateList(
                             source,
