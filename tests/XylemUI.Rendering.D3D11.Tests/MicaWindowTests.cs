@@ -31,12 +31,15 @@ public sealed unsafe class MicaWindowTests(UiThreadFixture ui)
     ///
     /// Steps:
     /// - Open a hidden window with Mica and connect the core with a white background. Read the window's extended style, DWM's
-    ///   system backdrop type, the renderer, the text rendering, the frames' clear color, and the surface. Draw a red rectangle at
-    ///   (10, 10, 20, 20) over the frames' clear color and read the back buffer at (15, 15) and (60, 40).
+    ///   system backdrop type, the renderer, the text rendering, the frames' clear color, and the surface. Read the swap chain's
+    ///   background, draw an empty frame cleared to red, and read it again. Draw a red rectangle at (10, 10, 20, 20) over the
+    ///   frames' clear color and read the back buffer at (15, 15) and (60, 40); read the swap chain's scaling.
     ///
     /// Expected:
     /// - The style has <c>WS_EX_NOREDIRECTIONBITMAP</c>; the backdrop type is <c>DWMSBT_MAINWINDOW</c>; UsesMica, IsComposed, and
     ///   the surface's UsesMica are true; the coverage is gray; the clear color is (0, 0, 0, 0).
+    /// - The composition swap chain is made with <c>DXGI_SCALING_STRETCH</c>, as it must be, and is given no background color: a
+    ///   frame cleared to red leaves its background as it was (design §2.11.1, "画面に出る時期", row RS1).
     /// - The pixel in the rectangle is opaque red; the one outside it is (0, 0, 0, 0).
     /// </remarks>
     [Fact]
@@ -53,6 +56,9 @@ public sealed unsafe class MicaWindowTests(UiThreadFixture ui)
             nint exStyle = GetWindowLongPtrW(hwnd, GWL.GWL_EXSTYLE);
             int backdrop = ReadSystemBackdrop(hwnd);
 
+            Color? background = window.Renderer.SwapChainBackground;
+            window.Renderer.Draw(new DisplayList(), Red, null);
+            Color? backgroundAfterRed = window.Renderer.SwapChainBackground;
             var list = new DisplayList();
             list.FillRect(10, 10, 20, 20, Red);
             window.Renderer.Draw(list, core.Frames.ClearColor, null);
@@ -76,6 +82,8 @@ public sealed unsafe class MicaWindowTests(UiThreadFixture ui)
             Assert.Equal(default, core.Frames.ClearColor);
             Assert.Equal(Red, inside);
             Assert.Equal(default, outside);
+            Assert.Equal(DXGI_SCALING.DXGI_SCALING_STRETCH, window.Renderer.SwapChainScaling);
+            Assert.Equal(background, backgroundAfterRed);
         });
     }
 
