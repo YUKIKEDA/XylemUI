@@ -242,7 +242,7 @@ public static partial class Fluent
             // A look for each state, so that a change of one draws the track again (UiTree.SetPseudoState); the draw function reads
             // the states.
             _ = _track.Hovered(default(PaintStyle)).Pressed(default(PaintStyle)).Disabled(default(PaintStyle));
-            _ = _vertical ? Primitive.MinHeight(_track.Width(across), SliderLength) : _track.Height(across).MinWidth(SliderLength);
+            _ = _vertical ? _track.Width(across).MinHeight(SliderLength) : _track.Height(across).MinWidth(SliderLength);
             _ = Effect.Create(() =>
             {
                 _ = _theme.Get();
@@ -294,7 +294,7 @@ public static partial class Fluent
                 : thumb == SliderThumb.End ? _range!().End
                 : _range!().Start
             );
-            Element label = Elements.Text(text.Read);
+            Element label = Elements.Text(text.Write);
             Element tip = Elements.Box(label).Padding(11, 4, 11, 6).Border(1, default(Color));
             _ = Effect.Create(() =>
             {
@@ -445,38 +445,31 @@ public static partial class Fluent
         }
     }
 
-    // The text of a value tip: the app's ValueText, else the number in the window's language. The text of each value of the step
-    // is kept once made, so that a drag back over values already shown allocates nothing; a slider of any value formats each new
-    // one.
-    private sealed class TipText(SliderOptions options, IReadOnlySignal<LocaleData> locales, Func<double> value)
+    /// <summary>
+    /// The text of a value tip: the app's <see cref="SliderOptions.ValueText"/>, else the number in the window's language, written
+    /// into the text node's own buffer (design §13.1, "テーマ"; the perf rule's text that changes every frame). The number makes no
+    /// string, so a drag of any slider, with a step or without, allocates nothing for the tip; the app's text is the app's string.
+    /// </summary>
+    /// <param name="options">The slider's options: its range and the app's text.</param>
+    /// <param name="locales">The window's locale data.</param>
+    /// <param name="value">Reads the thumb's value.</param>
+    internal sealed class TipText(SliderOptions options, IReadOnlySignal<LocaleData> locales, Func<double> value)
     {
-        private const int Kept = 1024;
-        private string?[]? _texts;
-        private LocaleData? _textsLocale;
-
-        public string Read()
+        /// <summary>
+        /// Writes the text of the value now.
+        /// </summary>
+        /// <param name="text">The text node's writer.</param>
+        public void Write(ref NodeTextWriter text)
         {
             double shown = Math.Clamp(value(), options.Minimum, options.Maximum);
             LocaleData locale = locales.Get();
-            if (options.ValueText is { } text)
+            if (options.ValueText is { } made)
             {
-                return text(shown);
+                text.Write(made(shown));
+                return;
             }
 
-            double step = options.Step;
-            double steps = step > 0 ? (options.Maximum - options.Minimum) / step : double.PositiveInfinity;
-            if (steps >= Kept)
-            {
-                return locale.DecimalFormat.Format(shown);
-            }
-
-            if (_texts is null || !ReferenceEquals(locale, _textsLocale))
-            {
-                (_texts, _textsLocale) = (new string?[(int)steps + 2], locale);
-            }
-
-            int index = Math.Clamp((int)Math.Round((shown - options.Minimum) / step), 0, _texts.Length - 1);
-            return _texts[index] ??= locale.DecimalFormat.Format(shown);
+            text.Write(locale.DecimalFormat.Of(shown));
         }
     }
 
@@ -506,8 +499,12 @@ public static partial class Fluent
             _other = DrawAgain;
 
             // The face keeps its size in a row or a column too short for it: Fluent's dial is at least its size (question 9).
-            _face = Primitive
-                .MinHeight(Elements.Box().Width(side).Height(side).MinWidth(side), side)
+            _face = Elements
+                .Box()
+                .Width(side)
+                .Height(side)
+                .MinWidth(side)
+                .MinHeight(side)
                 .Draw(_one)
                 .Hovered(default(PaintStyle))
                 .Pressed(default(PaintStyle))

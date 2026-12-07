@@ -197,13 +197,15 @@ public static partial class Fluent
             CheckLooks looks = CheckLooks.Of(theme, _radio, value);
             CheckStyle? style = _style;
             PaintStyle? chosen = on ? style?.Checked : null;
-            Paint background = chosen?.Background ?? (on ? looks.Background : style?.Background ?? looks.Background);
-            Paint border = chosen?.BorderPaint ?? (on ? looks.Border : style?.Border ?? looks.Border);
+            Paint? appBackground = on ? chosen?.Background : style?.Background;
+            Paint? appBorder = on ? chosen?.BorderPaint : style?.Border;
+            Paint background = appBackground ?? looks.Background;
+            Paint border = appBorder ?? looks.Border;
             _ = _box.Background(background)
                 .BorderPaint(border)
                 .CornerRadius(_circular ? theme.Radii.BorderRadiusCircular : theme.Radii.BorderRadiusSmall)
-                .Hovered(style?.Hovered ?? looks.Hovered)
-                .Pressed(style?.Pressed ?? looks.Pressed)
+                .Hovered(style?.Hovered ?? Keep(looks.Hovered, appBackground, appBorder))
+                .Pressed(style?.Pressed ?? Keep(looks.Pressed, appBackground, appBorder))
                 .Disabled(style?.Disabled ?? looks.Disabled);
 
             float x = spacing.SpacingHorizontalS;
@@ -233,6 +235,15 @@ public static partial class Fluent
                 _ = _box.Draw(_flip ? _other : _one);
             }
         }
+
+        // The theme's hovered or pressed look, less the background and the border the app set: a value the app set wins (CheckStyle),
+        // also while the pointer is over the box (PR #1143's review).
+        private static PaintStyle Keep(PaintStyle look, Paint? appBackground, Paint? appBorder) =>
+            look with
+            {
+                Background = appBackground is null ? look.Background : null,
+                BorderPaint = appBorder is null ? look.BorderPaint : null,
+            };
 
         private void Draw(DrawingContext context, Rect box) => Mark(context, box);
 

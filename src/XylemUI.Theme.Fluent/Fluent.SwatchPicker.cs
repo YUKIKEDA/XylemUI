@@ -169,9 +169,10 @@ public static partial class Fluent
     // One swatch's look (useColorSwatchStyles.styles.ts lines 105 to 145 for the sizes and the shapes, 22 to 103 for the rings): a
     // box of the size with a border of 1 in colorTransparentStroke and the shape's corners, clipping its content; on hover, on
     // press, while chosen, and while its focus shows, two rings inside it, the first of the brand's stroke (colorStrokeFocus2 for
-    // the focus) and the second of colorStrokeFocus1. Fluent's two rings are box shadows of two widths; the core's inner ring
-    // draws its two rings of one width, so each pair takes half of Fluent's outer width: the rings end where Fluent's end, and the
-    // first is up to a pixel narrower. In forced colors the hover and the press take colorBrandStroke2Hover and
+    // the focus) and the second of colorStrokeFocus1. Fluent's two rings are two inset box shadows: the brand's of the first spread
+    // over colorStrokeFocus1's of the second, so the pair ends at the second spread (selected: 3 over 5; hovered 4 over 6; pressed
+    // 4 over 7; a small swatch 2 over 3). The core's inner ring draws two rings of one width, so each takes half of the second
+    // spread: the pair ends where Fluent's ends, and the border between the two colors moves by half a pixel to a pixel. In forced colors the hover and the press take colorBrandStroke2Hover and
     // colorBrandStroke2Pressed, and the chosen one colorBrandStroke2Pressed. A disabled swatch draws no ring.
     private static void DressSwatch(IReadOnlySignal<FluentTheme> theme, Element item, SwatchSize size, SwatchShape shape, Func<bool> chosen)
     {
@@ -202,7 +203,7 @@ public static partial class Fluent
             Color press = highContrast ? c.ColorBrandStroke2Pressed : c.ColorCompoundBrandStrokePressed;
             Color white = c.ColorStrokeFocus1;
 
-            // The outer widths of Fluent's pairs of rings, by size and state.
+            // The second spreads of Fluent's pairs of rings (where the pair ends), by size and state.
             float hovered = on
                 ? small
                     ? w.StrokeWidthThicker

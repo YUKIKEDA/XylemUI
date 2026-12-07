@@ -66,7 +66,9 @@ public static partial class Fluent
         return root;
     }
 
-    // One star (useRatingItemStyles.styles.ts, the filled appearance): the filled glyph in colorNeutralBackground6
+    // One star in the filled appearance that design §13.1 ("テーマ", the colors) names (useRatingItemStyles.styles.ts lines 102 to
+    // 115; Fluent gives it to RatingDisplay, and the outline one to a rating that takes input, useRatingItem.tsx line 51; PR #1143's
+    // question 8): the filled glyph in colorNeutralBackground6
     // (colorBrandBackground2, colorPaletteMarigoldBackground2) under the filled glyph in colorNeutralForeground1
     // (colorBrandForeground1, colorPaletteMarigoldBorderActive) cut at the star's fill. In forced colors the star not filled is
     // Canvas with a CanvasText line, the outline glyph over the filled one. Disabled, the fill takes colorNeutralForegroundDisabled.

@@ -66,19 +66,4 @@ public static partial class Primitive
 
         return states;
     }
-
-    /// <summary>
-    /// Sets the smallest height of a node's border box, as CSS's <c>min-height</c> does: a theme's vertical slider is at least as
-    /// tall as Fluent's, and stretches with its root (design §13.1, "テーマ"). Core has the width's alone in its public API.
-    /// </summary>
-    /// <param name="element">The node.</param>
-    /// <param name="height">The smallest height, finite and at or above 0.</param>
-    /// <returns>The same node.</returns>
-    internal static Element MinHeight(Element element, float height)
-    {
-        UiTree tree = element.Tree!;
-        LayoutStyle style = tree.Nodes.GetRef(element.Node).Layout.Style;
-        tree.SetStyle(element.Node, style with { MinHeight = Length.Px(height) });
-        return element;
-    }
 }

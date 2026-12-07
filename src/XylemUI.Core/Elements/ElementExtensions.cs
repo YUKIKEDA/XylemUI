@@ -73,6 +73,18 @@ public static partial class ElementExtensions
         Layout(element, style => style with { MinWidth = Length.Px(Check(width, nameof(width))) });
 
     /// <summary>
+    /// Sets the smallest height of the node's border box, as CSS's <c>min-height</c> does (design §2.13, "The component API"): the
+    /// layout gives the node at least this height, also when its content or the height it is given is shorter.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="height">The smallest height, finite and at or above 0.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="height"/> is negative or not a finite number.</exception>
+    [UiThreadOnly]
+    public static Element MinHeight(this Element element, float height) =>
+        Layout(element, style => style with { MinHeight = Length.Px(Check(height, nameof(height))) });
+
+    /// <summary>
     /// Sets the padding on all four sides.
     /// </summary>
     /// <param name="element">The node.</param>

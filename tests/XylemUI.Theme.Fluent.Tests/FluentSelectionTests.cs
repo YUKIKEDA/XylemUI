@@ -14,6 +14,9 @@ namespace XylemUI.Theme.Fluent.Tests;
 // and react-swatch-picker's useColorSwatchStyles.styles.ts), read through the theme's tokens.
 public sealed class FluentSelectionTests
 {
+    // A color no theme uses, for the app's paints.
+    private static readonly Color Red = Color.FromRgb(0xFF0000);
+
     // Windows' black high-contrast theme, for the golden images.
     private static readonly HighContrastColors Black = new(
         Window: Color.FromRgb(0x000000),
@@ -79,6 +82,54 @@ public sealed class FluentSelectionTests
             Array.ConvertAll(marks, m => VisualOf(app, m).Background)
         );
         Assert.Equal([32f, 36f, 32f], Array.ConvertAll(boxes, b => app.Tree.GetRect(b.Node).Height));
+    }
+
+    /// <summary>
+    /// The background and the border an app sets in <see cref="CheckStyle"/> win over the theme's hovered and pressed looks, which
+    /// keep the rest (PR #1143's review).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of two check boxes: one on whose style sets the checked background red; one off whose style sets
+    ///   the border red.
+    ///
+    /// Steps:
+    /// - Pump; read each box's background, border, and hovered and pressed looks.
+    ///
+    /// Expected:
+    /// - The first box red, its hovered and pressed looks without a background and with the theme's hovered and pressed borders;
+    ///   the second box's border red, and its hovered look without a border.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task CheckStyle_AppsPaints_WinOverTheThemesHover()
+    {
+        FluentColors c = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null).Colors;
+        Element on = default;
+        Element off = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Column(
+                    on = Fluent.Checkbox(
+                        Elements.Text("On"),
+                        Signal.Create(true),
+                        style: new CheckStyle { Checked = new PaintStyle { Background = Red } }
+                    ),
+                    off = Fluent.Checkbox(Elements.Text("Off"), Signal.Create(false), style: new CheckStyle { Border = Red })
+                ),
+            Options(Light)
+        );
+        _ = app.PumpAndSettle();
+        NodeVisual first = VisualOf(app, MarkBox(app, on));
+        NodeVisual second = VisualOf(app, MarkBox(app, off));
+
+        Assert.Equal((Paint?)Red, first.Background);
+        Assert.Null(first.States!.Hovered!.Value.Background);
+        Assert.Null(first.States.Pressed!.Value.Background);
+        Assert.Equal((Paint?)c.ColorCompoundBrandBackgroundHover, first.States.Hovered.Value.BorderPaint);
+        Assert.Equal((Paint?)c.ColorCompoundBrandBackgroundPressed, first.States.Pressed.Value.BorderPaint);
+        Assert.Equal((Paint?)Red, second.BorderPaint);
+        Assert.Null(second.States!.Hovered!.Value.BorderPaint);
     }
 
     /// <summary>
@@ -220,6 +271,92 @@ public sealed class FluentSelectionTests
     }
 
     /// <summary>
+    /// A drag of a slider, with a step or without (the default), its value tip shown, allocates nothing: the tip writes the number
+    /// into its text node's buffer (design §13.1, "測ること" 1; PR #1143's review, required finding 1). The tip shows the value in
+    /// the window's language.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, in English, of a slider 220 long at 50 of 0 to 100 with the given step and the theme's value tip.
+    ///
+    /// Steps:
+    /// - Press the thumb; move the pointer one pixel at a time to the rail's left end, to its right end, and back to the middle;
+    ///   pump after each move. Then, under <c>PerformanceAssert.DoesNotAllocate</c>, 20 runs: move 5 pixels at a time from the
+    ///   middle to the left end and back, pumping after each move. Read the value and the open popups; move to 75 pixels from
+    ///   the rail's left end, pump, and read the tip's text; release; pump 600 ms.
+    ///
+    /// Expected:
+    /// - 0 bytes in every window; the value 50 and one tip; the text at 37.5, which a step of 1 rounds to 38.
+    /// </remarks>
+    /// <param name="step">The slider's step: 0 for any value.</param>
+    /// <param name="shown">The tip's text at 75 pixels.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(0d, "37.5")]
+    [InlineData(1d, "38")]
+    public async Task SliderDrag_AllocatesNothing_AndTheTipShowsTheValue(double step, string shown)
+    {
+        var value = Signal.Create(50d);
+        Element slider = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Column(slider = Fluent.Slider(value, new SliderOptions { Step = step }).Width(220)).AlignItems(AlignItems.FlexStart),
+            Options(Light)
+        );
+        _ = app.PumpAndSettle();
+        Rect track = app.Frames.WindowBox(First(app, slider.Node));
+        int left = (int)track.X + 10;
+        int middle = left + 100;
+        int y = (int)(track.Y + (track.Height / 2));
+
+        app.Pointer.Move(middle, y);
+        app.Pointer.Down();
+        _ = app.PumpAndSettle();
+        for (int x = middle; x >= left; x--)
+        {
+            app.Pointer.Move(x, y);
+            _ = app.PumpAndSettle();
+        }
+
+        for (int x = left; x <= left + 200; x++)
+        {
+            app.Pointer.Move(x, y);
+            _ = app.PumpAndSettle();
+        }
+
+        for (int x = left + 200; x >= middle; x--)
+        {
+            app.Pointer.Move(x, y);
+            _ = app.PumpAndSettle();
+        }
+
+        _ = PerformanceAssert.DoesNotAllocate(20, _ =>
+        {
+            for (int x = middle; x >= left; x -= 5)
+            {
+                app.Pointer.Move(x, y);
+                _ = app.PumpAndSettle();
+            }
+
+            for (int x = left; x <= middle; x += 5)
+            {
+                app.Pointer.Move(x, y);
+                _ = app.PumpAndSettle();
+            }
+        });
+        double end = value.Get();
+        int tips = app.Popups.Count;
+        app.Pointer.Move(left + 75, y);
+        _ = app.PumpAndSettle();
+        string? text = TextUnder(app, app.Popups[0].Node);
+        app.Pointer.Up();
+        app.Pump(TimeSpan.FromMilliseconds(600));
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((50d, 1), (end, tips));
+        Assert.Equal(shown, text);
+    }
+
+    /// <summary>
     /// The track, the thumb, and the value tip the app gives stay; the dial's face too; the theme's dial is 64 (48 small).
     /// </summary>
     /// <remarks>
@@ -275,7 +412,7 @@ public sealed class FluentSelectionTests
     ///
     /// Expected:
     /// - Swatches of 24 at 2 apart with corners of 10,000, filled with their colors; the checked look two rings of 1.5 in
-    ///   colorBrandStroke1 and colorStrokeFocus1 (Fluent's 2 and 3 for a small swatch); names "#FF0000" and "#00FF0080".
+    ///   colorBrandStroke1 and colorStrokeFocus1 (half of 3: Fluent's small swatch has the brand's ring of 2 over a ring that ends at 3); names "#FF0000" and "#00FF0080".
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -407,6 +544,26 @@ public sealed class FluentSelectionTests
     }
 
     // A check box's or radio's box: the root's row, its place, then the box.
+    // The text of the first text node under a node, depth first.
+    private static string? TextUnder(HeadlessApp app, NodeHandle node)
+    {
+        ref UiNode at = ref app.Tree.Nodes.GetRef(node);
+        if (at.Text is { } leaf)
+        {
+            return leaf.Text.ToString();
+        }
+
+        for (NodeHandle child = at.FirstChild; !child.IsNone; child = app.Tree.Nodes.GetRef(child).NextSibling)
+        {
+            if (TextUnder(app, child) is { } found)
+            {
+                return found;
+            }
+        }
+
+        return null;
+    }
+
     private static NodeHandle MarkBox(HeadlessApp app, Element part) => First(app, First(app, First(app, part.Node)));
 
     private static NodeHandle First(HeadlessApp app, NodeHandle node) => app.Tree.Nodes.GetRef(node).FirstChild;
