@@ -1408,6 +1408,57 @@ Rejected:
   - パスワードの欄に Caps Lock の警告を持つ（比べた 3 つとも持たない。Avalonia 12.1.4 の `src/Avalonia.Controls` と Fluent のテーマ、zed v1.25.3 の `crates/ui_input` と `crates/ui/src` に Caps Lock の語が無く、Flutter 3.47.8 の `material` と `widgets` にはアイコンの名前しかない）（持つには、Core と Platform にロックキーの状態を読む口が要る。今の `Key.CapsLock` はキーの名前で、状態は読めない。同じ Grill）
   - OTP の欄を、1 文字の欄を N 個並べて作る（案 ii）（貼り付けた符号を部品が N 個の欄に分ける必要があり、a11y の節も IME のクライアントも N 個になる。同じ Grill）
 
+Decision（行 B9 の Grill の 1 巡目と 2 巡目の問い 1〜42、2026-12-07 にオーナーがすべて推奨のとおりに決定。Issue #1151 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476450391 、https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476466599 、https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476614424 ）:
+  `Field` は Context の鍵で部品にフォーカスするノードを渡させ、誤りのほかに警告・成功・種類の無い知らせを持ち、誤りを polite で読ませる。検証はアプリが作る `FieldValidation<T>` で、「いつ見せるか」の既定は送った時、`Form` が既定を持ち欄が上書きする。`Field.Required` は印と必須の誤りの両方を作り、部品が見つけた誤りはアプリの規則の誤りに勝つ。`Form` は Enter で送らず、`Reset` は作った時の値に戻す。formatter は選択を持つ `TextEdit` を受けて並べて通し、組み込みは `MaxLength`・`Allow`・`Deny`・`DigitsOnly` である。複数行の欄は `MinLines`・`MaxLines` で伸び、欄は箱の中に前と後の枠を持つ。打てる ComboBox は AutoComplete の設定で作り、値は文字と項目の 2 つのシグナルにする。検索の欄は別の Primitive で、一覧を付けた欄は役 ComboBox である。NumberBox は打った値を範囲に丸めず、通貨の解析と式の計算（既定はオフ）を持つ。パスワードの欄はフォーカスを失うと伏せ字に戻り、見せる間も役と値を変えない（設計書 §13.1「文字の入力の組」）。
+
+Reason:
+  部品の誤り（読めない文字）にはアプリの規則に渡す値が無い。フォーカスを移す XylemUI では、assertive の読み上げは同じ文を 2 回読ませる。Select に打てる形を足すと、formatter・IME・`TextEditing` の道を 2 つ持つことになる。
+
+Rejected:
+  - 複数行の伸びる欄を別の Primitive（`AutoGrowTextArea`）にする（IME・formatter・a11y の口を 2 つの入口に持つことになる。Avalonia 12.1.4 は `TextBox` の `MinLinesProperty`・`MaxLinesProperty`（`src/Avalonia.Controls/TextBox.cs` 153・147 行目）で持つ。問い 1）
+  - 任意の部品を包む `InputGroup(before, control, after)` で欄の前後の付属物を持つ（Avalonia 12.1.4 の `InnerLeftContent`・`InnerRightContent`（`TextBox.cs` 243・249 行目）、Flutter 3.47.8 の `prefix`・`suffix`（`packages/flutter/lib/src/material/input_decorator.dart` 633〜636 行目）、Fluent v9 の `contentBefore`・`contentAfter` は、どれも欄の箱の中の枠である。問い 2）
+  - Select に `Editable` を足して打てる ComboBox にする（Avalonia 12.1.4 の `ComboBox.IsEditableProperty`、`src/Avalonia.Controls/ComboBox.cs` 47 行目。WinUI の `ComboBox::IsEditable`）（Select の値は項目の `T`、打てる形の値は自由な文字で、formatter・IME・`TextEditing` の道を Select にもう 1 つ通すことになる。問い 3）
+  - 検索の欄を `TextFieldOptions.Kind = Search` にする（行 B2b が検索の欄を部品として使うので、欄の設定を行 B2b が自分で組み立てることになる。問い 4）
+  - 一覧を付けた検索の欄を、外を Group、中を Edit にする（WinUI の `AutoSuggestBoxAutomationPeer`、Avalonia 12.1.4 の `AutoCompleteBoxAutomationPeer`）（開閉が Group に付き、行 PP1 で決めた欄の Expanded と controls の形とずれる。問い 5）
+  - Esc で一覧を閉じ、打った文字に戻す（WinUI の `AutoSuggestBox_Partial.cpp` 634〜641・1134〜1146 行目）（APG は、閉じている時に Esc で欄を消すことを「任意」とする。一覧が開いていれば閉じるだけにし、何も消さない時は外へ通して行 B7 のダイアログの取り消しへ届ける形を採った。問い 6）
+  - formatter が行 PP1 の `TextEditingValue(Text, Composition)` を受ける（選択を持たないので、マスクの字を差し込んだ後のキャレットの位置を書けない。問い 7）
+  - formatter を 1 つだけ持つ（組み込みの `MaxLength` とアプリの formatter を、部品が合成し直すことになる。Flutter 3.47.8 は `List<TextInputFormatter>` を順に通す、`packages/flutter/lib/src/widgets/editable_text.dart` 1620 行目。問い 7）
+  - `Field` の関係を、いつも `control` の要素に付ける（NumberBox や行 B12 の区切られた欄では、外の箱とフォーカスするノードが違い、誤りが役 SpinButton や Edit の節に付かない。問い 8）
+  - `Field` の知らせを誤りだけにする（Flutter・zed・Avalonia の形）（Theme.Fluent が、Fluent v9 の警告と成功の Field を作れない。問い 9）
+  - 誤りの文を assertive で読ませる、または `Form` の検証の時だけ assertive にする（Flutter 3.47.8 の `packages/flutter/lib/src/widgets/form.dart` 386〜403・430〜435 行目）（打つたびに検証する設定では 1 打ごとに読み上げが割り込み、XylemUI は最初の誤りへフォーカスを移すので同じ文が 2 回読まれる。問い 10）
+  - 「いつ見せるか」の既定を打つたびか離れた時にする（行 B7 の `PromptAsync` の形と既定がずれる。問い 11）
+  - `Form` が `onSubmit` を受けて Enter に割り当てる（Enter は 1 行の欄の `OnSubmit` と行 B7 の既定のボタンが受け持つので、3 つ目の持ち主ができる。Flutter 3.47.8 の `Form` も送る動作を持たない。問い 12）
+  - NumberBox の打った値を範囲に丸める（WinUI の既定 `InvalidInputOverwritten`、`controls/dev/NumberBox/NumberBox.cpp` 459〜475 行目。zed v1.25.3 の `crates/settings_ui/src/components/number_field.rs` 502・730 行目）、または設定で選べるようにする（打った値と違う値が黙って入る。12 巡目の「解けない文字は Invalid」と行 B12 の「範囲の外の日は Invalid」に揃える。問い 13）
+  - NumberBox が Esc を扱わない（Invalid の文字を戻す手がキーボードに無い。問い 14）
+  - NumberBox の解析を `NumberFormatter` だけ、または関数の口だけにする（`NumberFormatter` だけでは、単位付きの欄（「12 px」）や 16 進の欄が書けない。WinUI は `INumberFormatter2`・`INumberParser` を差し替えられ、Avalonia 12.1.4 は `TextConverter` などを持つ。問い 15）
+  - 通貨の `TryParse` を足さず、通貨の欄はアプリが関数の口で書く（WinUI と Avalonia 12.1.4 は通貨の記号を読む。問い 16）
+  - 式の計算を持たない（WinUI の `AcceptsExpression` に並ばない。NativeAOT の大きさを測って重ければ問い直す。問い 17）
+  - その場で編集できるラベルを GTK のまま F2 なしにする、またはダブルクリックで始める（F2 は Windows の名前の変更の慣習で、ダブルクリックは確かめたどの実装とも合わない。問い 22）
+  - 見せたパスワードを、フォーカスを失っても戻さない（zed v1.25.3 の `crates/ui_input/src/input_field.rs` 206〜225 行目）（席を外した間に見えたままになる。問い 18）
+  - 見せている間のパスワードの欄を、ふつうの Edit にして値を出す（Avalonia 12.1.4 の `TextBoxAutomationPeer`）（見せている間もコピーを止めると決めたのに、a11y の値からパスワードが読める。問い 19）
+  - 見せるボタンを Tab で止め、Alt+F8 とポリシーを持たない（Avalonia 12.1.4 の見せるボタンは `Focusable=False` で、WinUI は Alt+F8 とポリシー `CredUI\DisablePasswordReveal` を持つ。問い 20）
+  - 情報ボタンでホバーカードか Tooltip を開く（Tooltip はフォーカスで出さないので、キーボードの利用者が読めない。Fluent v9 の `InfoButton` も `openOnHover` を外した `Popover` を開く。問い 21）
+  - 検証を、`Field` に値と規則を直接渡す形、または規則を組み合わせる関数だけにする（前者は `Form` の外で 1 つの欄を検証するハンドルが別に要り、後者は「離れた時」と「送った時」の時機を部品が知れない。問い 23）
+  - `Field.Required` を印だけにする（Fluent v9 の `required`）、または部品の options の `Required` だけにする（印と誤りがずれると、必須の印があるのに空で通る欄ができる。問い 24）
+  - 部品の誤りとアプリの誤りを、アプリが合わせて渡す、または並べて見せる（読めない文字にはアプリの規則に渡す値が無く、合わせる処理をアプリが毎回書く。問い 25）
+  - 「いつ見せるか」を欄だけ、または `Form` だけに置く（`Form` だけでは、1 つの欄だけ打つたびに見せる場面（パスワードの強さ）を書けない。問い 26）
+  - `Form` の外の `Field` で投げる、または渡された誤りを見せるだけにする（行 B7 の `PromptAsync` は `Form` を使わずに欄に誤りを付ける。Flutter 3.47.8 の `FormField` も `Form` が無くても働く。問い 27）
+  - `Reset` で誤りと状態だけを消し値はアプリが戻す、または欄ごとに戻す関数を渡す（Flutter 3.47.8 の `FormState.reset` は `initialValue` に戻す。問い 28）
+  - Primitive の `Field` が `Orientation` を持つ（Fluent v9 の横のラベルの幅 33% のような寸法を、見た目の無い Primitive が持つことになる。問い 29）
+  - described-by を［補助の文、知らせ］の順にする、または誤りも described-by に入れる（Fluent v9 は知らせを先に置き、XylemUI の Windows の折り込みは error-message を先に読むので、誤りが 2 回読まれる。問い 30）
+  - 検索の欄で候補を選んでも送らず、もう 1 回の Enter で送る（WinUI の `AutoSuggestBox` は選んだ候補で `QuerySubmitted` を出す。問い 31）
+  - 一覧が開いている時の Tab で候補を入れる（zed のエディタの形。`@` の欄だけでも 3 つとも）（PP1 で `TextOf` は選んだ時だけ書くと決め、Tab は WinUI と同じくフォーカスを進めるだけにする。問い 32）
+  - 打てる ComboBox の値を文字だけ、または確定の時の `OnTextSubmitted` だけ（WinUI）にする（Avalonia 12.1.4 は合う項目を `SelectedItem` に書き（`src/Avalonia.Controls/ComboBox.cs` 683〜712 行目）、Flutter 3.47.8 の `DropdownMenu` は文字と `onSelected` を別に持つ。問い 33）
+  - 組み込みの `Allow`・`Deny` を正規表現で受ける（Flutter 3.47.8 の `FilteringTextInputFormatter`）、または `MaxLength` だけにする（XylemUI の `src/` は `System.Text.RegularExpressions` を使っておらず、NativeAOT の大きさを測ってから問い直す。問い 34）
+  - PageUp・PageDown の量を決まった 10（WinUI）か `Step` と同じ（Fluent v9 の `stepPage = 1`）にする（決まった 10 では、`Step` が 0.1 の時に PageUp で 100 刻み動く。`Step` の 10 倍は、既定の `Step` 1 で WinUI と同じ量である。問い 35）
+  - 増減のボタンを既定で出さない（WinUI の既定 `Hidden`）（Avalonia 12.1.4 は既定で出す。問い 36）
+  - 端で回る設定を持たない（WinUI の `IsWrapEnabled`（既定 false）がある。Avalonia 12.1.4・Fluent v9・zed v1.25.3 には見当たらない。問い 37）
+  - NumberBox の a11y の値を数だけ、またはアプリが渡した時だけにする（0.5 を「0.5」と読ませると画面の「50 %」と食い違う。問い 38）
+  - 見せるボタンの名前を「表示」と「非表示」で変える（zed のツールチップ）（APG は、切り替えのボタンの名前を状態で変えないことを "critical" と書く。問い 39）
+  - 見せるボタンを、空でなく 1 行で読み取り専用でなければ出す（Avalonia 12.1.4 の Fluent のテーマ）か、いつも出す（席を外した間に、保存されたパスワードを他人が見られる。問い 40）
+  - MaskedTextBox の a11y の値に、空きの字を含める（Avalonia 12.1.4）（「03-12__」が下線の字ごとに読まれる。問い 41）
+  - 埋まっていないマスクを、印（Avalonia 12.1.4 の `MaskCompleted`）を出すだけにする（NumberBox と行 B12 の「読めない値は Invalid」と揃わない。問い 42）
+
 ---
 
 ## 日付と時刻の部品（行 B12）

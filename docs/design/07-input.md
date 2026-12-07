@@ -610,7 +610,7 @@ internal sealed class FocusManager
 
 - 表のキーと動きは、今のコードのもの（§4.9 の欄のキーの表、§13.1 の Menu・Select・MenuBar のキー、上のスクロールのキー）と同じで、変えない。zed と同じ意味のメニューの動作は、同じ綴りにした（`menu::SelectNext`・`SelectPrevious`・`SelectFirst`・`SelectLast`・`Confirm`、`assets/keymaps/default-windows.json` 5〜21 行目）。
 - Alt 単独と F10（メニューバーを選ぶ）、Alt+文字（アクセスキー）は、キーマップの後の既定のまま残す（上の「Alt とメニューのキー」）。Alt 単独は、押下と解放の組で決まるので、動作にしない。
-- 変換していない欄で Esc を「入力を取り消す」に使う部品（検索の欄、その場で編集するラベル。部品の組 B9）は、欄の文脈の行で `escape` を自分の動作に割り当てる。`popup::Dismiss` は `Window` の行なので、欄の行が勝つ。
+- 変換していない欄で Esc を「入力を取り消す」に使う部品（検索の欄、その場で編集するラベル。部品の組 B9）は、欄の文脈の行で `escape` を自分の動作に割り当てる。`popup::Dismiss` は `Window` の行なので、欄の行が勝つ。消すものが無い時（空の検索の欄、確定していない文字の無い NumberBox）は受けず、Esc は外の行（行 B7 のダイアログの取り消し）へ進む（行 B9 の問い 6・14、§13.1「文字の入力の組」）。NumberBox の Up・Down・PageUp・PageDown・Home・End とパスワードの欄の Alt+F8 も、欄の文脈の行にする（§13.1「文字の入力の組」の NumberBox のキーの表と「パスワードの欄」）。
 - ボタンの並び（`DialogButtons`）を持つダイアログは、内容の箱が文脈 `Dialog` を名乗り、`escape → dialog::Cancel` と `enter → dialog::Confirm` を持つ（§13.1「ダイアログとフライアウトの組」のキーの表、行 B7 の Grill の 1 巡目の 4、Issue #1065）。`Window` の `popup::Dismiss` より深いので、Esc は取り消しのボタンを押し、背景のポップアップをただ閉じはしない。`dialog::Confirm` は、フォーカスしたノードが Enter で押されるボタンの時は受けない（A1、2026-12-05 にオーナーが決定、[Issue #1065 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437500290)）。Popconfirm の中の `dialog::Cancel` は受けず、Esc は `popup::Dismiss` へ進む（§13.1「ダイアログとフライアウトの組」の「キー」）。並びを持たない `Dialog` は、今のとおり `popup::Dismiss` で閉じる。
 - **アクセスキーを隠す割り当て:** `alt-f` のような、ウィンドウのアクセスキーと重なる行を足したら、黙って行が勝つ。GPUI も Avalonia も、知らせる仕組みを持たない。
 
