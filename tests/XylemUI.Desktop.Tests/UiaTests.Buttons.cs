@@ -226,11 +226,6 @@ public sealed unsafe partial class UiaTests
                 var press = new KeyInput(KeyEventKind.Down, key, physical, default, modifiers, false, TimeSpan.Zero);
                 string named = $"Mark {mark.Peek()}";
                 window.Frames.RequestFrame();
-                var b1nDiag = new System.Collections.Concurrent.ConcurrentQueue<string>();
-                var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
-                string State() =>
-                    $"builds={window.Frames.Builds} presents={window.Frames.PresentCount} visible={typeof(WindowFrames).GetField("_visible", flags)!.GetValue(window.Frames)} wanted={typeof(WindowFrames).GetField("_frameWanted", flags)!.GetValue(window.Frames)} requested={typeof(UiTree).GetField("_frameRequested", flags)!.GetValue(window.Tree)} open={open.Peek()} focus={window.Tree.Focus.Focused} showing={window.Window.IsShowing}";
-                b1nDiag.Enqueue("start " + State());
                 object? got = ListenByUia(
                     done =>
                     {
@@ -259,19 +254,10 @@ public sealed unsafe partial class UiaTests
                             {
                                 lock (heard)
                                 {
-                                    b1nDiag.Enqueue("heard mark");
                                     if (!primed)
                                     {
                                         primed = true;
-                                        loop.Post(
-                                            _ =>
-                                            {
-                                                b1nDiag.Enqueue("before press " + State());
-                                                window.Input.Handle(press);
-                                                b1nDiag.Enqueue("after press " + State());
-                                            },
-                                            null
-                                        );
+                                        loop.Post(_ => window.Input.Handle(press), null);
                                     }
                                 }
                             }
@@ -332,18 +318,8 @@ public sealed unsafe partial class UiaTests
                             }
                         });
                     },
-                    () =>
-                    {
-                        mark.Set(mark.Peek() + 1);
-                        b1nDiag.Enqueue("set " + State());
-                    }
+                    () => mark.Set(mark.Peek() + 1)
                 );
-                b1nDiag.Enqueue("end " + State());
-                if (((string[])got!).Length == 0)
-                {
-                    throw new InvalidOperationException("B1N-DIAG " + string.Join(" | ", b1nDiag));
-                }
-
                 return (string[])got!;
             }
 
