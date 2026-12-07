@@ -276,32 +276,40 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
 
     /// <summary>
     /// After the wait for the composition, the frame clock takes the signal the synchronous render's present owes at once, without
-    /// waiting (design §2.11, "Presents that did not wait", row RS1).
+    /// waiting: the signal the composition brings, so it is taken after the wait, not before (design §2.11, "Presents that did not
+    /// wait", row RS1).
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A core mounted in a hidden window on WARP, with a box; no loop runs. The wait for the composition replaced by one that
-    ///   does nothing. The frame clock is a semaphore holding three signals in place of the swap chain's object.
+    /// - A core mounted in a hidden window on WARP, with a box; no loop runs. The frame clock is a semaphore holding no signal in
+    ///   place of the swap chain's object. The wait for the composition replaced by one that releases one signal on the semaphore,
+    ///   as the composition that shows the present signals the swap chain's object.
     ///
     /// Steps:
     /// - Resize the window to 360 x 240 with <c>SetWindowPos</c>, which sends <c>WM_SIZE</c> before it returns.
     ///
     /// Expected:
-    /// - The render presented once, and one signal was taken: the semaphore holds two, and the count of signals taken for presents
-    ///   that did not wait went up by one.
+    /// - The render presented once, the wait ran once, and the signal it released was taken: the semaphore holds none, and the count
+    ///   of signals taken for presents that did not wait went up by one. Taken before the wait, the semaphore would still hold the
+    ///   signal and the count would not have moved.
     /// </remarks>
     [Fact]
     public unsafe void SizeChange_TakesTheSignalThePresentOwes_AfterTheComposition() =>
         ui.Invoke(() =>
         {
             (WindowCore core, Win32PlatformWindow window) = Open(Elements.Box);
-            HANDLE clock = CreateSemaphoreW(null, 3, 10, null);
+            HANDLE clock = CreateSemaphoreW(null, 0, 10, null);
             Assert.NotEqual(HANDLE.NULL, clock);
             using (core)
             {
                 try
                 {
-                    window.WaitForComposition = () => { };
+                    int waits = 0;
+                    window.WaitForComposition = () =>
+                    {
+                        waits++;
+                        Assert.True(ReleaseSemaphore(clock, 1, null));
+                    };
                     Win32MessageLoop.SetFrameClock(clock);
                     int presents = core.Frames.PresentCount;
                     long taken = Win32MessageLoop.Frames.SignalsOwed;
@@ -310,13 +318,49 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
 
                     int held;
                     Assert.True(ReleaseSemaphore(clock, 1, &held));
-                    Assert.Equal((presents + 1, 2, taken + 1), (core.Frames.PresentCount, held, Win32MessageLoop.Frames.SignalsOwed));
+                    Assert.Equal((presents + 1, 1, 0, taken + 1), (core.Frames.PresentCount, waits, held, Win32MessageLoop.Frames.SignalsOwed));
                 }
                 finally
                 {
                     Win32MessageLoop.SetFrameClock(window.Renderer.FrameLatencyWaitableObject);
                     _ = CloseHandle(clock);
                 }
+            }
+        });
+
+    /// <summary>
+    /// A size change to a width or a height of 0 renders nothing and does not wait for the composition; the same message with a
+    /// size renders and waits once (design §2.11.1, "画面に出る時期", row RS1).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A core mounted in a hidden window on WARP, with a box; no loop runs. The wait for the composition replaced by one that
+    ///   counts its calls.
+    ///
+    /// Steps:
+    /// - Send <c>WM_SIZE</c> (<c>SIZE_RESTORED</c>) with 0 x 240, then with 360 x 0. Send it again with 360 x 240.
+    ///
+    /// Expected:
+    /// - After the two sizes with a 0, no present and no wait. After 360 x 240, one present and one wait.
+    /// </remarks>
+    [Fact]
+    public void SizeChange_ToAZeroSize_DoesNotWaitForTheComposition() =>
+        ui.Invoke(() =>
+        {
+            (WindowCore core, Win32PlatformWindow window) = Open(Elements.Box);
+            using (core)
+            {
+                int waits = 0;
+                window.WaitForComposition = () => waits++;
+                int presents = core.Frames.PresentCount;
+
+                _ = SendMessageW(window.Window.Hwnd, WM.WM_SIZE, SIZE_RESTORED, 240 << 16);
+                _ = SendMessageW(window.Window.Hwnd, WM.WM_SIZE, SIZE_RESTORED, 360);
+                (int Presents, int Waits) atZero = (core.Frames.PresentCount, waits);
+                _ = SendMessageW(window.Window.Hwnd, WM.WM_SIZE, SIZE_RESTORED, (240 << 16) | 360);
+
+                Assert.Equal((presents, 0), atZero);
+                Assert.Equal((presents + 1, 1), (core.Frames.PresentCount, waits));
             }
         });
 

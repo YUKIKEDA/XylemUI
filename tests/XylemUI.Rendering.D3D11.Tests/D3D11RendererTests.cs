@@ -90,6 +90,35 @@ public sealed unsafe class D3D11RendererTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// Frames whose clear color changes every frame give each color to the swap chain as its background and allocate nothing
+    /// (design §2.11.1, "画面に出る時期", row RS1; design §11.3).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A hidden window and a WARP renderer; an empty display list. Nothing is presented.
+    ///
+    /// Steps:
+    /// - 100 frames in the windows of <c>PerformanceAssert.DoesNotAllocate</c>: draw the list over red at an even index and over the
+    ///   dark color at an odd one, so that each frame changes the color from the frame before. Read the swap chain's background.
+    ///
+    /// Expected:
+    /// - No window allocated. The background is the color of the last index, 99: the dark color.
+    /// </remarks>
+    [Fact]
+    public void Draw_ChangingTheClearColorEveryFrame_AllocatesNothing() =>
+        ui.Invoke(() =>
+        {
+            using var window = new Win32Window("background frames", 400, 300);
+            (int width, int height) = window.ClientSize;
+            using var renderer = D3D11Renderer.Create(window.Handle, width, height, useWarp: true);
+            DisplayList[] lists = [new DisplayList()];
+
+            _ = PerformanceAssert.DoesNotAllocate(100, i => renderer.Draw(lists, (i & 1) == 0 ? Red : Clear));
+
+            Assert.Equal(Clear, renderer.SwapChainBackground);
+        });
+
+    /// <summary>
     /// Lists drawn in one call are laid over each other, back to front, and only the first is drawn over the clear color: a window's
     /// list and its popup's (design §7.3, "Display lists").
     /// </summary>
