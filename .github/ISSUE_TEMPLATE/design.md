@@ -1,6 +1,6 @@
 ---
 name: Design
-about: Change a contract, public API, invariant, or phase in docs/design.ja.md
+about: Change a contract, public API, invariant, or phase in docs/design/
 labels: ["type:docs"]
 ---
 
@@ -23,7 +23,7 @@ labels: ["type:docs"]
 
 ## Sections to change
 
-- `docs/design.ja.md` §
+- `docs/design/<chapter>.md` §
 - `docs/design-decisions.md`:
 - Rules / skills that restate it:
 

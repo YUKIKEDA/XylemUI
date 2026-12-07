@@ -5,7 +5,7 @@ alwaysApply: true
 
 # Dependencies
 
-Avoiding dependencies is not a goal in itself. What must not be lost is: control over performance, the single binary, and NativeAOT (`docs/design.ja.md` §0). A library that keeps all three may be used, and replaced with our own code when a measurement says so.
+Avoiding dependencies is not a goal in itself. What must not be lost is: control over performance, the single binary, and NativeAOT (`docs/design/00-goals.md` §0). A library that keeps all three may be used, and replaced with our own code when a measurement says so.
 
 ## Before adding a package or a native library
 
@@ -18,7 +18,7 @@ Check each point and write the result in the PR's `## Verification`:
 5. **Every OS**: a native library, or a tool that builds one, says in its Issue how it is built for each OS and CPU the framework ships for (Windows x64, Linux x64 and arm64, macOS arm64 and x64): the build system, the compiler, and whether it links statically there. Each native library is one more build for each of them in `vendor/build.ps1` (Windows only until rows S12 and P04) and the CI. The owner asked, when skcms brought a compiler of its own (IM1's second PR), whether the native libraries undo what C# gives; the answer recorded is that native code stays where a measurement gave a reason, and row S12 checks that each of them links statically on macOS (PR for Issue #761).
 6. **Built here, measured here**: a native library's speed is measured as `vendor/build.ps1` builds it, with the compiler and the flags used here, before it is chosen, not taken from its upstream's numbers. A library whose SIMD rests on one compiler's extensions is the first to check. skcms writes its SIMD with Clang's and GCC's vector extensions; built with MSVC it was scalar, and a Display P3 photo of 12.2 million pixels took about 800 ms more to decode, which the second PR's measurement found after the choice (6.3 against 39.5 ns a pixel with clang-cl, IM1's Grill, Q31; PR #762's retrospective).
 
-Then add a row to the Dependency Decision Matrix in `docs/design.ja.md` §0 in the same PR. A dependency that changes what the framework means (a new runtime layer, a UI toolkit) is a `design` Issue first.
+Then add a row to the Dependency Decision Matrix in `docs/design/00-goals.md` §0 in the same PR. A dependency that changes what the framework means (a new runtime layer, a UI toolkit) is a `design` Issue first.
 
 ## Native libraries in `vendor/`
 
@@ -45,5 +45,5 @@ The comparison apps in `benchmarks/compare/` (Avalonia, Flutter, GPUI) exist to 
 ```text
 # BAD — adds a package because it was convenient; the AOT publish now warns IL2026, found two PRs later
 # GOOD — NativeAOT publish of samples/ with the package: 0 warnings; binary +38 KB; not on the frame path;
-#        matrix row added in docs/design.ja.md §0
+#        matrix row added in docs/design/00-goals.md §0
 ```

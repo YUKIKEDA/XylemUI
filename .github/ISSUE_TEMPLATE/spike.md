@@ -10,7 +10,7 @@ labels: ["type:spike"]
 
 ## Hypothesis
 
-<!-- The design statement this spike checks (docs/design.ja.md §, docs/design.ja.md §10.5). -->
+<!-- The design statement this spike checks (docs/design/<chapter>.md §, docs/design/10-implementation-order.md §10.5). -->
 
 -
 

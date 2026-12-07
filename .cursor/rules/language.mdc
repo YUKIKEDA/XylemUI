@@ -19,7 +19,7 @@ Before writing XML docs or comments, read `.agents/skills/english-writing/SKILL.
 
 ## Japanese is allowed
 
-- The design and the documents next to it: `docs/design.ja.md` (the canonical spec), `docs/design-decisions.md`, `docs/roadmap.md`, `docs/references.md`, `docs/conventions.md`, `docs/adr/`. An English design is a roadmap row, not kept in sync before then.
+- The design and the documents next to it: `docs/design/` and its index `docs/design.ja.md` (the canonical spec), `docs/design-decisions.md`, `docs/roadmap.md`, `docs/references.md`, `docs/conventions.md`, `docs/adr/`. An English design is a roadmap row, not kept in sync before then.
 - Issue bodies, PR bodies (below the English headings), commit bodies, and review replies.
 - Test data that is Japanese or another script on purpose (IME strings, CJK and Arabic samples). Explain it in an English comment next to it.
 - `.agents/skills/natural-japanese/` (vendored; do not edit).
