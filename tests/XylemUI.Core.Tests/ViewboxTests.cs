@@ -241,6 +241,39 @@ public sealed class ViewboxTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A viewbox of a fixed size, which its layout does not measure again, still fits a content of a new size.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window of 200 x 100; a viewbox of 100 x 100 over a box of 40 x 20.
+    ///
+    /// Steps:
+    /// - Mount it; give the box the width 50; run the frame.
+    ///
+    /// Expected:
+    /// - The viewbox stays 100 x 100; it scales by 2.5, then by 2. The node between is centered at its own size, 50 x 20 at (25, 40),
+    ///   and scales about its center.
+    /// </remarks>
+    [Fact]
+    public void FixedSize_NewContentSize_FitsAgain() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene();
+            Element box = default;
+            Element content = default;
+            scene.Mount(() => box = Viewbox(content = Box().Width(40).Height(20)).Width(100).Height(100));
+            NodeHandle inner = scene.Tree.Nodes.GetRef(box.Node).FirstChild;
+            Assert.Equal(Matrix3x2.CreateScale(2.5f), scene.Tree.Nodes.GetRef(inner).Visual?.Transform);
+
+            _ = content.Width(50);
+            scene.Frame();
+
+            Assert.Equal(new Rect(0, 0, 100, 100), scene.Tree.GetRect(box.Node));
+            Assert.Equal(Matrix3x2.CreateScale(2), scene.Tree.Nodes.GetRef(inner).Visual?.Transform);
+            Assert.Equal(new Rect(25, 40, 50, 20), scene.Tree.GetRect(inner));
+        });
+
+    /// <summary>
     /// A transform set on the content stays the content's: the viewbox's scale is on the node it makes.
     /// </summary>
     /// <remarks>
