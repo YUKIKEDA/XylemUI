@@ -198,14 +198,19 @@ internal static class Roles
     public static AccessibilityInfo ListBox { get; } = new() { Role = SemanticsRole.ListBox };
 
     /// <summary>
-    /// Gets the information of a choice of a select.
+    /// Gets the information of a choice of a select, and of a row of a list box that is not selected.
     /// </summary>
     public static AccessibilityInfo ListBoxItem { get; } = new() { Role = SemanticsRole.ListBoxItem };
 
     /// <summary>
-    /// Gets the information of the choice a select shows.
+    /// Gets the information of the choice a select shows, and of a selected row of a list box.
     /// </summary>
     public static AccessibilityInfo SelectedListBoxItem { get; } = new() { Role = SemanticsRole.ListBoxItem, States = SemanticsStates.Selected };
+
+    /// <summary>
+    /// Gets the information of an item of a list that selects nothing (design §13.1, "The list and data group").
+    /// </summary>
+    public static AccessibilityInfo ListItem { get; } = new() { Role = SemanticsRole.ListItem };
 
     /// <summary>
     /// Gets the information of a tooltip.
