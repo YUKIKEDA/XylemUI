@@ -84,9 +84,17 @@ public static partial class Primitive
         DialogOptions dialog = options ?? new DialogOptions();
 
         // The anchor is out of its parent's flow, so that it takes no room, nor a gap of a flex parent.
-        Element anchor = Box();
+        Element anchor = ModalAnchor();
         UiTree tree = anchor.Tree!;
-        tree.SetStyle(
+        _ = OpenDialog(tree, anchor.Node, isOpen, content, dialog, ofWindow: false);
+        return anchor;
+    }
+
+    // A node of no size, out of its parent's flow, that a modal dialog or a drawer opens against.
+    private static Element ModalAnchor()
+    {
+        Element anchor = Box();
+        anchor.Tree!.SetStyle(
             anchor.Node,
             new LayoutStyle
             {
@@ -95,7 +103,6 @@ public static partial class Primitive
                 Height = Length.Px(0),
             }
         );
-        _ = OpenDialog(tree, anchor.Node, isOpen, content, dialog, ofWindow: false);
         return anchor;
     }
 
@@ -109,6 +116,7 @@ public static partial class Primitive
     /// <param name="content">The dialog's content.</param>
     /// <param name="dialog">The dialog's options.</param>
     /// <param name="ofWindow">Whether the anchor is the window's root (<see cref="PopupOptions.OfWindow"/>).</param>
+    /// <param name="side">The edge a drawer's surface sits at (<see cref="Drawer"/>); <see langword="null"/> centers a dialog's.</param>
     /// <returns>The popup's block.</returns>
     internal static PopupBlock OpenDialog(
         UiTree tree,
@@ -116,7 +124,8 @@ public static partial class Primitive
         Signal<bool> isOpen,
         Func<Element> content,
         DialogOptions dialog,
-        bool ofWindow
+        bool ofWindow,
+        DrawerSide? side = null
     )
     {
         // The strings of the window's locale, read where the dialog is declared (design §2.13).
@@ -133,7 +142,7 @@ public static partial class Primitive
             tree,
             anchor,
             isOpen,
-            () => Backdrop(tree, isOpen, content, dialog, strings, out made),
+            () => Backdrop(tree, isOpen, content, dialog, strings, side, out made),
             popup,
             _ => made?.FocusFirst()
         );
@@ -148,13 +157,25 @@ public static partial class Primitive
         Func<Element> content,
         DialogOptions dialog,
         IReadOnlySignal<PrimitiveStrings> strings,
+        DrawerSide? side,
         out DialogRoot made
     )
     {
         var root = new DialogRoot(tree);
         Element body = DialogRoot.Key.Provide(root, content);
         Element surface = Box(body).BlocksPointer().OnActionsOf<DialogAction>(root.Handle, root.Can);
-        tree.SetStyle(surface.Node, new LayoutStyle { MaxWidth = Length.Percent(1), MaxHeight = Length.Percent(1) });
+
+        // A drawer's surface takes the whole length of its edge; the content sets the other size (design §13.1, "Drawer").
+        tree.SetStyle(
+            surface.Node,
+            new LayoutStyle
+            {
+                MaxWidth = Length.Percent(1),
+                MaxHeight = Length.Percent(1),
+                Width = side == DrawerSide.Bottom ? Length.Percent(1) : Length.Auto,
+                Height = side is DrawerSide.Start or DrawerSide.End ? Length.Percent(1) : Length.Auto,
+            }
+        );
         root.Attach(surface.Node);
         DialogKind kind = dialog.Kind;
         NodeHandle node = surface.Node;
@@ -181,9 +202,16 @@ public static partial class Primitive
                 Algorithm = new LayoutAlgorithm.Flex(
                     new FlexProps
                     {
-                        Direction = FlexDirection.Column,
-                        JustifyContent = new ContentAlignment(AlignContentKeyword.Center),
-                        AlignItems = new ItemAlignment(AlignItemsKeyword.Center),
+                        Direction = side is DrawerSide.Start or DrawerSide.End ? FlexDirection.Row : FlexDirection.Column,
+                        JustifyContent = new ContentAlignment(
+                            side switch
+                            {
+                                null => AlignContentKeyword.Center,
+                                DrawerSide.Start => AlignContentKeyword.FlexStart,
+                                _ => AlignContentKeyword.FlexEnd,
+                            }
+                        ),
+                        AlignItems = new ItemAlignment(side is null ? AlignItemsKeyword.Center : AlignItemsKeyword.FlexStart),
                     }
                 ),
                 Width = Length.Percent(1),
