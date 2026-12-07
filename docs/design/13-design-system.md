@@ -1904,6 +1904,7 @@ public sealed record DateTimeFieldOptions
   - 決定（PR #1003 の問い 29）: 今日は `TimeProvider.GetLocalNow()` の日付である。次の深夜までの長さは、読んだ時の `LocalTimeZone` で求める。タイマーが来たら日付を読み直し、まだ変わっていなければ（時計を戻した時、時間帯や夏時間が変わった時）次の深夜を求め直してタイマーを置き直す。窓が活性になった時（§7「ウィンドウの活性化」）にも読み直す。非活性の間の時計の跳びと時間帯の変更は、これで次に使う時に直る。OS の時刻と時間帯の変更の知らせ（Windows の `WM_TIMECHANGE`）は読まない。読むなら行 PL1 の OS の設定（§6.0 の `IPlatformSettings`）に足すことになる
   - `TimeProvider` を読む Primitive は今は無く、Calendar が初めてである。`TestTime` の時間帯は UTC だけなので（`src/XylemUI.Testing/TestTime.cs` 50 行目）、夏時間の日を越えるテストは、`LocalTimeZone` を上書きしたテストの中の `TimeProvider` で行う。Linux と macOS の `TimeZoneInfo.Local` が `InvariantGlobalization` の下で読めるかは、行 SC1 の同じ前提として、そこで確かめる
   - ヘッドレス（実装の 1 つ目で足した。提案、オーナーの確認待ち）: 深夜のタイマーは次の深夜にいつも待っているので、`HeadlessApp.PumpAndSettle` が終わらない。アニメーションする画像（`HeadlessOptions.ImageAnimation`）と同じく、`HeadlessOptions.TodayTimer`（既定 false）を足し、false の間はタイマーを置かず、作る時と窓が活性になった時だけ今日を読む。深夜をまたぐテストは true にして `Pump` で時計を進める
+  - タイマーを置くかは、Core の内部の印 `UiTree.WatchesMidnight`（既定 true）で決める（提案、オーナーの確認待ち）。窓とアプリでは常に true で、`HeadlessApp` だけが `TodayTimer` の値を写す。公開の口は `HeadlessOptions.TodayTimer` だけである。`SynchronizationContext` の無いスレッドで作った Calendar はタイマーを置かず（Tooltip と同じ。タイマーのスレッドから signal を書かないため）、作る時と窓が活性になった時だけ今日を読む。スコープが終わった後に届いた深夜の知らせは捨てる
 - **格子（13 巡目）:** 月の格子は、曜日の見出しと常に 6 週である（Avalonia の `Calendar.cs` 231〜232 行目の 7 行と 7 列）。月の外の日は見せるが押せない。週の始まりはロケールの既定（`LocaleData.FirstDayOfWeek`）で、`FirstDayOfWeek` で上書きできる。週の番号は `ShowWeekNumbers` で出し、`LocaleData.WeekOfYear` で数える。週末は `LocaleData.WeekendStart` と `WeekendEnd` から決める
 - **表示（13 巡目）:** 月・年・10 年の 3 つの表示を持ち、見出しのボタンを押すと上の表示へ移る。前と次のボタンは、月の表示では 1 か月、年の表示では 1 年、10 年の表示では 10 年動く
   - 決定（PR #1003 の問い 5）: 年の表示は 12 か月を 4 列 3 段、10 年の表示は 10 年と前後の 1 年の 12 年を 4 列 3 段に並べる（Avalonia の `Calendar.cs` 233〜234 行目の `RowsPerYear = 3`・`ColumnsPerYear = 4`）。WinUI の CalendarView は既定が 4×4 で、`SetYearDecadeDisplayDimensions` で段と列の数を変えられる（手引き「Calendar view」の原稿 `calendar-view.md` 98 行目の "By default, the year and decade views show in a 4x4 grid."。16 のセルに何を並べるかは、文書もソースも読んでいない）。前後の年（10 年の表示の端の 2 つ）は、月の外の日と同じく見せるが押せない（`IsOutsideMonth`）。年と 10 年の表示で Enter か Space を押すと、そのセルの下の表示へ移る（Avalonia の `ProcessEnterKey`、`Calendar.cs` 1965〜1983 行目）
@@ -1939,10 +1940,13 @@ public sealed record DateTimeFieldOptions
 
 - **実装の 1 つ目で決めた細部（提案、オーナーの確認待ち）:** 設計が名前を決めていなかった所を、次のようにした。
   - 格子のキーの動作は `CalendarActions`（`calendar::Previous`・`Next`・`Up`・`Down`・`First`・`Last`・`PreviousPage`・`NextPage`・`PreviousYear`・`NextYear`・`UpperView`・`LowerView`・`Choose`）で、Shift つきは同じ動作の `Extend = true` である。文脈は `PrimitiveKeyBindings.CalendarContext`（`"Calendar"`）
-  - 前と次のボタンの名前は、10 年の表示では「前の 10 年」「次の 10 年」（行 LC4 の文言に足した。上の「文言」の一覧には無かった）。見出しのボタンの名前は、月と年の表示で「年を選ぶ」（Flutter の `selectYearSemanticsLabel`）、10 年の表示では上の表示が無いので Disabled にし、見出しの文字を名前にする
+  - 前と次のボタンの名前は、10 年の表示では「前の 10 年」「次の 10 年」、年の表示では「前の年」「次の年」（作者が付けた名前で、決定ではない。行 LC4 の文言に足した。上の「文言」の一覧には無かった）。見出しのボタンの名前は、月と年の表示で「年を選ぶ」（Flutter の `selectYearSemanticsLabel`）。10 年の表示では上の表示が無いので、見出しのボタンを Disabled にし、見出しの文字を名前にする（これも提案。Avalonia 12.1.4 の `CalendarItem.cs` 778〜784 行目も、10 年の表示の見出しのボタンを使えなくする）
   - 今日の名前の後ろの「今日」は、日のセルの名前と同じつなぎの文言（`calendarDayLabel`）でつなぐ。週の番号の列の見出しは役 ColumnHeader、各週の番号は役 RowHeader である
   - 格子の役 Grid の節を polite のライブリージョンにし、その名前（見せる月の見出しの文字）が変わった時に読ませる（上の問い 10 の「月の見出しの節」を、格子の節の名前で兼ねた。S4 で確かめる）
-  - 格子の 42 のセルのノードは作ったまま残し、日か状態が変わったセルだけ、その中身（`Day` の要素）を作り直す（S6 の測った値は Issue #1002 の「Result」）
+  - 格子の 42 のセルのノードは作ったまま残し、日か状態が変わったセルだけ、その中身（`Day` の要素）を作り直す。S6 で測ると（Issue #1002 の「Result」の「S1・S6」）、月を替える 1 フレームは中央値 1,866 µs・p90 2,977 µs、割り当ては 191,885 B、月の中の矢印は 10.5 µs で割り当て 0 だった
+  - `DateOnly` の端（0001-01-01 と 9999-12-31）: 格子は日の番号（`DayNumber`）で数え、0001-01-01 より前と 9999-12-31 より後に当たるセルは、10 年の表示の年 0 と年 10000 のセルと同じく、何も見せずフォーカスも取らない。その週の行がすべて端の外なら、週の番号のセルも隠す。前と次のボタン、キー、見せる月の丸めは、端で止まる
+  - 週の番号: `FirstDayOfWeek` でロケールと違う曜日から行を始めた時は、行の中の、ロケールの週の始まりの曜日の日を `LocaleData.WeekOfYear` に渡し、その番号で行を呼ぶ（en-GB を日曜始まりにすると、2024-01-07 から始まる行は、その行の月曜 01-08 の週 2）
+  - 範囲の起点: 部品が最後に書いた範囲を覚え、アプリがその後に別の範囲か `null` を書いていたら、起点と終わりの押下の待ちを捨てる。Shift＋押す・Shift＋矢印は、アプリが書いた範囲の始まりから伸ばす（範囲が無ければ押した日から始める）
   - テーマ（`Fluent.Calendar` と `CalendarStyle`）は、この行の次の PR で入れる。行 B1・B2a の Primitives と同じく、見た目のない部品を先に出す
 
 **CalendarDatePicker:**

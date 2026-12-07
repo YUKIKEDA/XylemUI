@@ -138,6 +138,7 @@ public static partial class Primitive
         private Signal<DateOnly> _display = null!;
         private Signal<DateOnly> _today = null!;
         private ITimer? _midnight;
+        private bool _disposed;
         private NodeHandle _root;
         private NodeHandle _monthView;
         private NodeHandle _periodGrid;
@@ -156,6 +157,9 @@ public static partial class Primitive
         // range reaches from.
         private DateOnly? _anchor;
         private bool _awaitingEnd;
+
+        // The range the calendar wrote last: a range the app wrote since (null too) leaves the anchor behind.
+        private DateRange? _written;
 
         // What the head and the grids' names were made from, so that a pass writes them again only when that changed.
         private (CalendarView View, DateOnly Display, LocaleData? Locale, PrimitiveStrings? Strings, bool PreviousOff, bool NextOff) _head;
@@ -377,7 +381,7 @@ public static partial class Primitive
         private DateOnly Shown(DateOnly min, DateOnly max)
         {
             DateOnly month = MonthOf(_display.Get());
-            DateOnly last = MonthOf(max).AddMonths(1 - _months);
+            DateOnly last = AddMonths(MonthOf(max), 1 - _months);
             if (month > last)
             {
                 month = last;
@@ -426,7 +430,9 @@ public static partial class Primitive
             DayOfWeek firstDay
         )
         {
-            DateOnly start = shown.AddDays(-(((int)shown.DayOfWeek - (int)firstDay + 7) % 7));
+            // The grid is counted in day numbers: its first row starts before 0001-01-01 and its last row ends after 9999-12-31 at the
+            // ends of DateOnly, and a day without a date shows nothing.
+            int start = shown.DayNumber - (((int)shown.DayOfWeek - (int)firstDay + 7) % 7);
             for (int day = 0; day < 7; day++)
             {
                 var weekday = (DayOfWeek)(((int)firstDay + day) % 7);
@@ -435,9 +441,15 @@ public static partial class Primitive
 
             for (int i = 0; i < Days; i++)
             {
-                DateOnly date = start.AddDays(i);
-                CalendarDayState.Flags bits = DayBits(date, shown, locale, today, min, max);
                 CalendarCell cell = _days[(month * Days) + i];
+                if (!IsDate(start + i))
+                {
+                    HideDay(cell);
+                    continue;
+                }
+
+                var date = DateOnly.FromDayNumber(start + i);
+                CalendarDayState.Flags bits = DayBits(date, shown, locale, today, min, max);
                 if (cell.Date != date || cell.Bits != bits || cell.Locale != locale || cell.Strings != strings || cell.Key != 0)
                 {
                     ShowDay(cell, date, bits, locale, strings);
@@ -447,11 +459,40 @@ public static partial class Primitive
             if (_options.ShowWeekNumbers)
             {
                 ShowWeekHead(_weekHeads[month], strings);
+
+                // The locale counts weeks from its own first day: the row's day of that weekday names the row, whatever day the row
+                // starts at.
+                int into = ((int)locale.FirstDayOfWeek - (int)firstDay + 7) % 7;
                 for (int week = 0; week < 6; week++)
                 {
-                    ShowWeekNumber(_weekNumbers[(month * 6) + week], locale.WeekOfYear(start.AddDays(week * 7), out _), locale);
+                    CalendarCell cell = _weekNumbers[(month * 6) + week];
+                    int first = start + (week * 7);
+                    if (!IsDate(first) && !IsDate(first + 6))
+                    {
+                        HideDay(cell);
+                        continue;
+                    }
+
+                    int counted = Math.Clamp(first + into, DateOnly.MinValue.DayNumber, DateOnly.MaxValue.DayNumber);
+                    ShowWeekNumber(cell, locale.WeekOfYear(DateOnly.FromDayNumber(counted), out _), locale);
                 }
             }
+        }
+
+        private static bool IsDate(int dayNumber) => dayNumber >= DateOnly.MinValue.DayNumber && dayNumber <= DateOnly.MaxValue.DayNumber;
+
+        // A cell of a day before 0001-01-01 or after 9999-12-31, or the week's number of a row of such days: it shows nothing and
+        // takes no focus.
+        private void HideDay(CalendarCell cell)
+        {
+            if (cell.Key == -1 && cell.Bits == CalendarDayState.Flags.OutsideMonth)
+            {
+                return;
+            }
+
+            (cell.Key, cell.Bits, cell.Date) = (-1, CalendarDayState.Flags.OutsideMonth, default);
+            _tree.SetVisibility(cell.Node, Visibility.Hidden);
+            _tree.SetFocusable(cell.Node, false);
         }
 
         // A day's state: today, the weekend, outside the month, disabled, and chosen.
@@ -542,6 +583,7 @@ public static partial class Primitive
 
             // A day outside the month is shown and takes no focus; a disabled day of the month keeps the focus (§13.1, "使えない日と
             // フォーカス").
+            _tree.SetVisibility(cell.Node, Visibility.Visible);
             _tree.SetFocusable(cell.Node, !outside);
             _tree.SetDisabled(cell.Node, outside || state.IsDisabled);
         }
@@ -594,6 +636,7 @@ public static partial class Primitive
             string text = locale.DecimalFormat.Format(week);
             Fill(cell, head is null ? () => Elements.Text(text) : () => head(week));
             _tree.SetPartAccessibility(cell.Node, Roles.RowHeader with { Name = text });
+            _tree.SetVisibility(cell.Node, Visibility.Visible);
         }
 
         // The year view's months or the decade view's years, with the years on each side of the decade outside it.
@@ -612,7 +655,7 @@ public static partial class Primitive
                 }
 
                 DateOnly first = year ? new DateOnly(display.Year, number, 1) : new DateOnly(number, 1, 1);
-                DateOnly last = year ? first.AddMonths(1).AddDays(-1) : new DateOnly(number, 12, 31);
+                DateOnly last = year ? new DateOnly(display.Year, number, DateTime.DaysInMonth(display.Year, number)) : new DateOnly(number, 12, 31);
                 CalendarDayState.Flags bits = PeriodChosen(first, last);
                 if (today >= first && today <= last)
                 {
@@ -935,9 +978,9 @@ public static partial class Primitive
                     _display.Set(
                         _view switch
                         {
-                            CalendarView.Month => display.AddMonths(by),
-                            CalendarView.Year => display.AddYears(by),
-                            _ => display.AddYears(by * 10),
+                            CalendarView.Month => AddMonths(display, by),
+                            CalendarView.Year => AddMonths(display, by * 12),
+                            _ => AddMonths(display, by * 120),
                         }
                     );
                     break;
@@ -1012,14 +1055,7 @@ public static partial class Primitive
                     _multiple.Set(days);
                     return true;
                 case CalendarMode.Range:
-                    DateRange? range = _range!.Peek();
-
-                    // A range the app wrote since the first press ends the wait for the second.
-                    if (_awaitingEnd && (_anchor is not { } waiting || range != new DateRange(waiting, waiting)))
-                    {
-                        _awaitingEnd = false;
-                    }
-
+                    DateRange? range = AnchoredRange();
                     if (extend || _awaitingEnd)
                     {
                         DateOnly from = _anchor ?? range?.Start ?? date;
@@ -1029,11 +1065,29 @@ public static partial class Primitive
 
                     _anchor = date;
                     _awaitingEnd = true;
-                    _range.Set(new DateRange(date, date));
+                    WriteRange(new DateRange(date, date));
                     return true;
                 default:
                     return false;
             }
+        }
+
+        // The range chosen; when the app wrote it since the calendar did, the anchor and the wait for the second press end with it.
+        private DateRange? AnchoredRange()
+        {
+            DateRange? range = _range!.Peek();
+            if (range != _written)
+            {
+                (_anchor, _awaitingEnd, _written) = (null, false, range);
+            }
+
+            return range;
+        }
+
+        private void WriteRange(DateRange range)
+        {
+            _written = range;
+            _range!.Set(range);
         }
 
         // Writes the range from one day to another, in their order; a range over a disabled day is refused, and the day reached
@@ -1046,12 +1100,12 @@ public static partial class Primitive
             {
                 _anchor = to;
                 _awaitingEnd = true;
-                _range!.Set(new DateRange(to, to));
+                WriteRange(new DateRange(to, to));
                 return;
             }
 
             _anchor = from;
-            _range!.Set(new DateRange(start, end));
+            WriteRange(new DateRange(start, end));
         }
 
         // Whether a range holds a disabled day: the predicate is called for each day of it (S1 measures the longest, design §13.1).
@@ -1138,7 +1192,8 @@ public static partial class Primitive
             MoveTo(to);
             if (e.Action.Extends && _mode == CalendarMode.Range && _view == CalendarView.Month && _options.DayDisabled?.Invoke(to) != true)
             {
-                Reach(_anchor ?? _range!.Peek()?.Start ?? from, to);
+                DateRange? range = AnchoredRange();
+                Reach(_anchor ?? range?.Start ?? from, to);
             }
         }
 
@@ -1211,7 +1266,7 @@ public static partial class Primitive
                 DateOnly shown =
                     _view != CalendarView.Month ? month
                     : month < first ? month
-                    : month.AddMonths(1 - _months);
+                    : AddMonths(month, 1 - _months);
                 if (_view == CalendarView.Decade)
                 {
                     shown = new DateOnly(to.Year, 1, 1);
@@ -1255,13 +1310,19 @@ public static partial class Primitive
         // a date that has not changed yet (the clock or the time zone moved) sets the timer again.
         private void StartTimer()
         {
-            if (!_tree.WatchesMidnight)
+            // Without a SynchronizationContext the timer's thread would write the signal: the calendar then reads today only when the
+            // window becomes active, as Tooltip makes no timer in that case.
+            if (!_tree.WatchesMidnight || _ui is null)
             {
                 return;
             }
 
+            Scope.OnCleanup(() =>
+            {
+                _disposed = true;
+                _midnight?.Dispose();
+            });
             _midnight = _tree.Time.CreateTimer(static state => ((CalendarState)state!).Tick(), this, UntilMidnight(), Timeout.InfiniteTimeSpan);
-            Scope.OnCleanup(() => _midnight?.Dispose());
         }
 
         private TimeSpan UntilMidnight()
@@ -1277,9 +1338,9 @@ public static partial class Primitive
         // The timer may fire on another thread: its work runs on the UI thread.
         private void Tick()
         {
-            if (_ui is not null && SynchronizationContext.Current != _ui)
+            if (SynchronizationContext.Current != _ui)
             {
-                _ui.Post(static state => ((CalendarState)state!).Midnight(), this);
+                _ui!.Post(static state => ((CalendarState)state!).Midnight(), this);
                 return;
             }
 
@@ -1288,6 +1349,12 @@ public static partial class Primitive
 
         private void Midnight()
         {
+            // A tick posted before the scope ended runs after it.
+            if (_disposed)
+            {
+                return;
+            }
+
             ReadToday();
             _ = _midnight?.Change(UntilMidnight(), Timeout.InfiniteTimeSpan);
         }

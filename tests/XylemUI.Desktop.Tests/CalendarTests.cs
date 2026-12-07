@@ -1,10 +1,11 @@
 using System.Globalization;
+using XylemUI.Primitives;
 using XylemUI.Testing;
 using XylemUI.Testing.XUnit;
 using static XylemUI.Elements;
 using static XylemUI.Primitives.Primitive;
 
-namespace XylemUI.Primitives.Tests;
+namespace XylemUI.Desktop.Tests;
 
 // The calendar (row B12, design §13.1, "The date and time group", "Calendar") in a headless window of the "en" locale, whose clock
 // starts on Saturday 2000-01-01 (TestTime.Start): the month's grid and its names, the four modes, the keys, Tab, the views, today
@@ -339,6 +340,56 @@ public sealed class CalendarTests
     }
 
     /// <summary>
+    /// A range the app writes, or its null, leaves the calendar's anchor behind: Shift reaches from the app's range, and Shift with
+    /// Page Up moves a year without changing the range.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A calendar of a range, none chosen.
+    ///
+    /// Steps:
+    /// - Click 01-05 and 01-10; the app writes 01-20 to 01-22, Shift+click 01-25; the app writes null, Shift+click 01-15; press
+    ///   Shift+Page Up; read the range after each.
+    ///
+    /// Expected:
+    /// - 05-10, 20-25, 15-15, and 15-15 with 1999-01-15 focused.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Range_AppsWrite_DropsTheAnchor()
+    {
+        Signal<DateRange?> value = Signal.Create<DateRange?>(null);
+        await using Scene scene = await Scene.StartAsync(() => Calendar(value));
+        List<string> seen = [];
+
+        void Read() => seen.Add(value.Peek() is { } r ? $"{r.Start.Day}-{r.End.Day}" : "none");
+
+        void Click(int day, KeyModifiers modifiers = KeyModifiers.None)
+        {
+            scene.App.Pointer.Click(scene.Day(new DateOnly(2000, 1, day)), modifiers);
+            _ = scene.App.PumpAndSettle();
+        }
+
+        Click(5);
+        Click(10);
+        Read();
+        value.Set(new DateRange(new DateOnly(2000, 1, 20), new DateOnly(2000, 1, 22)));
+        _ = scene.App.PumpAndSettle();
+        Click(25, KeyModifiers.Shift);
+        Read();
+        value.Set(null);
+        _ = scene.App.PumpAndSettle();
+        Click(15, KeyModifiers.Shift);
+        Read();
+        _ = scene.App.Keyboard.Press(Key.PageUp, KeyModifiers.Shift);
+        _ = scene.App.PumpAndSettle();
+        Read();
+
+        Assert.Equal(["5-10", "20-25", "15-15", "15-15"], seen);
+        Assert.Equal(new DateOnly(1999, 1, 15), scene.FocusedDate());
+    }
+
+    /// <summary>
     /// A calendar of days apart adds a day a press chooses and takes away a day chosen, writing a new set each time.
     /// </summary>
     /// <remarks>
@@ -621,7 +672,8 @@ public sealed class CalendarTests
     /// - Read the column heads' names and the row heads' names.
     ///
     /// Expected:
-    /// - "Week", then "Monday" to "Sunday"; the six weeks' numbers from the week of 1999-12-27.
+    /// - "Week", then "Monday" to "Sunday"; each row named by the locale's week of its Sunday, the locale's first weekday, from
+    ///   2000-01-02.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -636,11 +688,116 @@ public sealed class CalendarTests
         [
             .. Enumerable
                 .Range(0, 6)
-                .Select(w => CldrLocales.En.WeekOfYear(new DateOnly(1999, 12, 27).AddDays(w * 7), out _).ToString(CultureInfo.InvariantCulture)),
+                .Select(w => CldrLocales.En.WeekOfYear(new DateOnly(2000, 1, 2).AddDays(w * 7), out _).ToString(CultureInfo.InvariantCulture)),
         ];
 
         Assert.Equal(["Week", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"], heads);
         Assert.Equal(expected, weeks);
+    }
+
+    /// <summary>
+    /// A row that starts on another weekday than the locale's first is named by the locale's week of the row's day of that weekday.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A calendar in the "en-GB" locale (Monday first, ISO weeks) showing January 2024, with ShowWeekNumbers and Sunday as the
+    ///   first weekday, so that the rows start on 2023-12-31, 2024-01-07, and on.
+    ///
+    /// Steps:
+    /// - Read the row heads' names.
+    ///
+    /// Expected:
+    /// - "1" to "6": the row from Sunday 01-07 holds Monday 01-08 of week 2.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task WeekNumbers_RowStartingOffTheLocalesFirstDay()
+    {
+        var options = new CalendarOptions
+        {
+            ShowWeekNumbers = true,
+            FirstDayOfWeek = DayOfWeek.Sunday,
+            DisplayMonth = Signal.Create(new DateOnly(2024, 1, 1)),
+        };
+        await using Scene scene = await Scene.StartAsync(() => Calendar(options: options), locale: CldrLocales.EnGB);
+
+        string?[] weeks = [.. scene.App.FindByRole(SemanticsRole.RowHeader).Select(h => scene.App.AccessibilityOf(h).Name)];
+
+        Assert.Equal(["1", "2", "3", "4", "5", "6"], weeks);
+    }
+
+    /// <summary>
+    /// At the ends of DateOnly the month view shows the first and the last month with the days beyond them hidden, the keys stop at
+    /// the ends, and the year and the decade view show the last year and the first decade.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A calendar of one day with Min 0001-01-01, Max 9999-12-31, and week numbers, showing January 1; a second with MonthCount 3
+    ///   and Max 0001-01-31.
+    ///
+    /// Steps:
+    /// - Count the focusable cells, focus the first, press Left and Page Up; show December 9999, focus its last day, press Right and
+    ///   Page Down; press Ctrl+Up twice, counting the cells; show year 1 in the decade view and count. Read the second's grids.
+    ///
+    /// Expected:
+    /// - 31 days, the previous button disabled, the focus on January 1, 1; 31 days, the next button disabled, the focus on December
+    ///   31, 9999; 12 months, then 10 years for 9990 to 9999; 9 years for 1 to 9; the second shows January to March of year 1.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task DateLimits_ShowTheFirstAndTheLastMonth()
+    {
+        Signal<DateOnly?> value = Signal.Create<DateOnly?>(null);
+        Signal<DateOnly> display = Signal.Create(DateOnly.MinValue);
+        var options = new CalendarOptions
+        {
+            Min = DateOnly.MinValue,
+            Max = DateOnly.MaxValue,
+            DisplayMonth = display,
+            ShowWeekNumbers = true,
+        };
+        await using Scene scene = await Scene.StartAsync(() => Calendar(value, options));
+
+        Element[] Cells() => [.. scene.App.FindByRole(SemanticsRole.GridCell).Where(c => scene.App.AccessibilityOf(c).IsFocusable)];
+
+        int first = Cells().Length;
+        bool previousOff = scene.App.AccessibilityOf(scene.Previous()).IsDisabled;
+        _ = scene.App.Focus(Cells()[0]);
+        _ = scene.App.Keyboard.Press(Key.Left);
+        _ = scene.App.Keyboard.Press(Key.PageUp);
+        string? least = scene.FocusedName();
+        display.Set(new DateOnly(9999, 12, 1));
+        _ = scene.App.PumpAndSettle();
+        int last = Cells().Length;
+        bool nextOff = scene.App.AccessibilityOf(scene.Next()).IsDisabled;
+        _ = scene.App.Focus(Cells()[^1]);
+        _ = scene.App.Keyboard.Press(Key.Right);
+        _ = scene.App.Keyboard.Press(Key.PageDown);
+        string? greatest = scene.FocusedName();
+        _ = scene.App.Keyboard.Press(Key.Up, KeyModifiers.Control);
+        _ = scene.App.PumpAndSettle();
+        int months = Cells().Length;
+        _ = scene.App.Keyboard.Press(Key.Up, KeyModifiers.Control);
+        _ = scene.App.PumpAndSettle();
+        int lastYears = Cells().Length;
+        display.Set(DateOnly.MinValue);
+        _ = scene.App.PumpAndSettle();
+        int firstYears = Cells().Length;
+
+        Assert.Equal((31, true), (first, previousOff));
+        Assert.EndsWith("January 1, 1", least, StringComparison.Ordinal);
+        Assert.Equal((31, true), (last, nextOff));
+        Assert.EndsWith("December 31, 9999", greatest, StringComparison.Ordinal);
+        Assert.Equal((12, 10, 9), (months, lastYears, firstYears));
+
+        var three = new CalendarOptions
+        {
+            MonthCount = 3,
+            Min = DateOnly.MinValue,
+            Max = new DateOnly(1, 1, 31),
+        };
+        await using Scene other = await Scene.StartAsync(() => Calendar(options: three));
+        Assert.Equal(["January 1", "February 1", "March 1"], other.App.FindByRole(SemanticsRole.Grid).Select(g => other.App.AccessibilityOf(g).Name));
     }
 
     /// <summary>
@@ -775,7 +932,7 @@ public sealed class CalendarTests
 
         public Element After { get; }
 
-        public static async Task<Scene> StartAsync(Func<Element> calendar, bool todayTimer = false)
+        public static async Task<Scene> StartAsync(Func<Element> calendar, bool todayTimer = false, LocaleData? locale = null)
         {
             Element before = default;
             Element made = default;
@@ -790,7 +947,7 @@ public sealed class CalendarTests
                 },
                 new HeadlessOptions
                 {
-                    SupportedLocales = [CldrLocales.En],
+                    SupportedLocales = [locale ?? CldrLocales.En],
                     Width = 900,
                     TodayTimer = todayTimer,
                 }
