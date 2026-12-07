@@ -73,5 +73,10 @@
   "ratingValueLabel": "評価、{value} / {max}",
   "ratingCommunityValueLabel": "コミュニティの評価、{value} / {max}",
   "ratingUnsetLabel": "評価が設定されていません",
-  "ratingRoleDescription": "評価スライダー"
+  "ratingRoleDescription": "評価スライダー",
+  "minimizeButtonLabel": "最小化",
+  "maximizeButtonLabel": "最大化",
+  "restoreButtonLabel": "元に戻す",
+  "closeButtonLabel": "閉じる",
+  "@closeButtonLabel": {"x-xylem-flutter": "material"}
 }

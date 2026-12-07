@@ -1,5 +1,5 @@
 {
-  "@@x-xylem-untranslated": ["keyboardKeyEnter", "keyboardKeyTab", "keyboardKeyArrowLeft", "keyboardKeyArrowRight", "keyboardKeyArrowUp", "keyboardKeyArrowDown", "keyboardKeyContextMenu", "ratingValueLabel", "ratingCommunityValueLabel", "ratingUnsetLabel", "ratingRoleDescription"],
+  "@@x-xylem-untranslated": ["keyboardKeyEnter", "keyboardKeyTab", "keyboardKeyArrowLeft", "keyboardKeyArrowRight", "keyboardKeyArrowUp", "keyboardKeyArrowDown", "keyboardKeyContextMenu", "ratingValueLabel", "ratingCommunityValueLabel", "ratingUnsetLabel", "ratingRoleDescription", "minimizeButtonLabel", "maximizeButtonLabel", "restoreButtonLabel"],
   "keyboardKeyControl": "Ctrl",
   "@keyboardKeyControl": {"x-xylem-flutter": "material"},
   "keyboardKeyAlt": "دگرساز",
@@ -63,5 +63,7 @@
   "dialogLabel": "کادر گفتگو",
   "@dialogLabel": {"x-xylem-flutter": "material"},
   "alertDialogLabel": "هشدار",
-  "@alertDialogLabel": {"x-xylem-flutter": "material"}
+  "@alertDialogLabel": {"x-xylem-flutter": "material"},
+  "closeButtonLabel": "بستن",
+  "@closeButtonLabel": {"x-xylem-flutter": "material"}
 }

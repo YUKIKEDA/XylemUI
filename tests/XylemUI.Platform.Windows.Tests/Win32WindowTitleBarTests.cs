@@ -53,6 +53,77 @@ public sealed unsafe class Win32WindowTitleBarTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// <c>WM_GETMINMAXINFO</c> of a window whose tree draws its title bar raises the smallest width it is tracked to, so that its
+    /// client area holds three caption buttons of 46 at the window's DPI (design §6.0.2, "最小の幅"), at 100 % and 150 %; a window
+    /// with the OS's title bar keeps the OS's answer.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window with the title bar the tree draws and one with the OS's; the window's DPI read as the value given.
+    ///
+    /// Steps:
+    /// - Send each <c>WM_GETMINMAXINFO</c> with a smallest tracked width of 1, and with one of 10,000; pass the same to
+    ///   <c>DefWindowProc</c> for the OS's answer.
+    ///
+    /// Expected:
+    /// - The first: 138 at the DPI, rounded up, with the frame's thickness at the DPI on the left and right; the width of 10,000 kept.
+    ///   The second: the OS's answer.
+    /// </remarks>
+    /// <param name="dpi">The window's DPI, as the host reads it.</param>
+    [Theory]
+    [InlineData(96u)]
+    [InlineData(144u)]
+    public void GetMinMaxInfo_KeepsTheCaptionButtonsWidth(uint dpi) =>
+        ui.Invoke(() =>
+        {
+            delegate* managed<HWND, uint> reader = Win32Window.DpiReader;
+            _fakeDpi = dpi;
+            Win32Window.DpiReader = &FakeDpi;
+            try
+            {
+                using var custom = new Win32Window("custom", Width, Height, TitleBarKind.Custom);
+                using var system = new Win32Window("system", Width, Height, TitleBarKind.System);
+
+                int expected = (int)Math.Ceiling(138 * dpi / 96.0) + (2 * Thickness(dpi));
+                Assert.Equal(expected, SmallestTrackedWidth(custom.Hwnd, 1, false));
+                Assert.Equal(10_000, SmallestTrackedWidth(custom.Hwnd, 10_000, false));
+                Assert.Equal(SmallestTrackedWidth(system.Hwnd, 1, true), SmallestTrackedWidth(system.Hwnd, 1, false));
+            }
+            finally
+            {
+                Win32Window.DpiReader = reader;
+            }
+        });
+
+    /// <summary>
+    /// A window whose tree draws its title bar, sized narrower than its caption buttons, keeps a client area as wide as three
+    /// caption buttons of 46 at its DPI (design §6.0.2, "最小の幅").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A shown window with the title bar the tree draws.
+    ///
+    /// Steps:
+    /// - Size the window to 50 × 300 physical pixels with <c>SetWindowPos</c>; read the client area's width.
+    ///
+    /// Expected:
+    /// - 138 at the window's DPI, rounded up.
+    /// </remarks>
+    [Fact]
+    public void NarrowWindow_KeepsTheCaptionButtonsWidth() =>
+        ui.Invoke(() =>
+        {
+            using var window = new Win32Window("narrow", Width, Height, TitleBarKind.Custom);
+            window.Show();
+            HWND hwnd = window.Hwnd;
+            _ = SetWindowPos(hwnd, HWND.NULL, 0, 0, 50, 300, SWP.SWP_NOMOVE | SWP.SWP_NOZORDER | SWP.SWP_NOACTIVATE);
+            RECT client;
+            _ = GetClientRect(hwnd, &client);
+
+            Assert.Equal((int)Math.Ceiling(138 * GetDpiForWindow(hwnd) / 96.0), client.right);
+        });
+
+    /// <summary>
     /// <c>WM_NCHITTEST</c> answers in the order of design §6.0.2, "当たり判定": the band of the top edge (its left and right ends
     /// the corners), the OS's frame on the left, right, and bottom, and the tree's areas in the client area. The band is the frame's
     /// thickness at the window's DPI, at 100 % and 150 %; a maximized window has no band.
@@ -562,6 +633,17 @@ public sealed unsafe class Win32WindowTitleBarTests(UiThreadFixture ui)
     }
 
     private static int Thickness(uint dpi) => GetSystemMetricsForDpi(SM.SM_CXSIZEFRAME, dpi) + GetSystemMetricsForDpi(SM.SM_CXPADDEDBORDER, dpi);
+
+    // The smallest width the window is tracked to, as WM_GETMINMAXINFO answers it from the width given, or DefWindowProc.
+    private static int SmallestTrackedWidth(HWND hwnd, int width, bool byTheOs)
+    {
+        var info = new MINMAXINFO
+        {
+            ptMinTrackSize = new POINT { x = width, y = 1 },
+        };
+        _ = byTheOs ? DefWindowProcW(hwnd, WM.WM_GETMINMAXINFO, 0, (nint)(&info)) : SendMessageW(hwnd, WM.WM_GETMINMAXINFO, 0, (nint)(&info));
+        return info.ptMinTrackSize.x;
+    }
 
     private static nint HitTest(HWND hwnd, int x, int y) => SendMessageW(hwnd, WM.WM_NCHITTEST, 0, ScreenLParam(hwnd, x, y));
 

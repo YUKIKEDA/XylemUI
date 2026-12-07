@@ -84,5 +84,13 @@
   "ratingUnsetLabel": "Rating Unset",
   "@ratingUnsetLabel": {"description": "What assistive technology reads for a rating with no value and no community's rating (design §13.1, \"評価\"; WinUI's RatingUnset)."},
   "ratingRoleDescription": "Rating Slider",
-  "@ratingRoleDescription": {"description": "The kind of part assistive technology reads for a rating, over the slider's own (design §13.1, \"評価\"; WinUI's RatingLocalizedControlType)."}
+  "@ratingRoleDescription": {"description": "The kind of part assistive technology reads for a rating, over the slider's own (design §13.1, \"評価\"; WinUI's RatingLocalizedControlType)."},
+  "minimizeButtonLabel": "Minimize",
+  "@minimizeButtonLabel": {"description": "The name of a title bar's button that minimizes the window, which assistive technology reads (design §13.1, \"タイトルバー\")."},
+  "maximizeButtonLabel": "Maximize",
+  "@maximizeButtonLabel": {"description": "The name of a title bar's button that maximizes the window, while the window is not maximized, which assistive technology reads (design §13.1, \"タイトルバー\")."},
+  "restoreButtonLabel": "Restore",
+  "@restoreButtonLabel": {"description": "The name of a title bar's maximize button while the window is maximized, when it restores the window to its size before, which assistive technology reads (design §13.1, \"タイトルバー\")."},
+  "closeButtonLabel": "Close",
+  "@closeButtonLabel": {"description": "The name of a title bar's button that closes the window, which assistive technology reads (design §13.1, \"タイトルバー\"); Flutter's label for close buttons and menu items.", "x-xylem-flutter": "material"}
 }
