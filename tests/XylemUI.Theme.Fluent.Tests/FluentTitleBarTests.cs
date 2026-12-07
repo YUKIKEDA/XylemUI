@@ -362,7 +362,8 @@ public sealed class FluentTitleBarTests
     /// <remarks>
     /// Preconditions:
     /// - A wrapped app of 200 × 60, light, drawn with WARP, whose root is a column of the bar, with a red box of 300 × 48 as its
-    ///   content.
+    ///   content that does not shrink (minimum width 300; a box with no content would shrink to the content box's width, and so
+    ///   would not overflow it).
     ///
     /// Steps:
     /// - Pump; read the bar's and each button's rectangle, and the frame's pixels.
@@ -377,7 +378,7 @@ public sealed class FluentTitleBarTests
     {
         Element bar = default;
         await using HeadlessApp app = await HeadlessApp.StartAsync(
-            () => Column(bar = Fluent.TitleBar(Box().Width(300).Height(48).Background(Red))),
+            () => Column(bar = Fluent.TitleBar(Box().Width(300).MinWidth(300).Height(48).Background(Red))),
             Options(Light) with
             {
                 Width = 200,
