@@ -723,6 +723,7 @@ public sealed class WindowInputTests(UiThreadFixture ui)
         Assert.InRange(Allocated(static () => new NodeVisual()), 0, 192);
         Assert.InRange(Allocated(static () => new PseudoStyles()), 0, 344);
         Assert.InRange(Allocated(static () => new FocusStyles()), 0, 328);
+
         // The selected look (design §2.13, row B4) adds its PaintStyle? of 104 bytes to the 328 of the rare looks.
         Assert.InRange(Allocated(static () => new RareStyles()), 0, 432);
         Assert.InRange(Allocated(static () => new NodeInput()), 0, 120);
