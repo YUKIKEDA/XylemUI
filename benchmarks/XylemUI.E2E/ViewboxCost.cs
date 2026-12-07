@@ -148,9 +148,11 @@ internal static class ViewboxCost
             report.Number("scale_first", scaleBefore);
             report.Number("scale_last", scaleAfter);
 
-            // The window's width bounds the scale: the last frame's is the viewbox's width over the content's.
+            // The window's width bounds the scale: the last frame's is the viewbox's width over the content's, and the next frame's
+            // other width gives another.
             float expected = _tree.GetRect(_tree.Nodes.GetRef(_inner).Parent).Width / _tree.GetRect(_inner).Width;
-            if (MathF.Abs(scaleAfter - expected) > 1e-4f || (scaleBefore == scaleAfter && _step % 2 != 0))
+            Frame();
+            if (MathF.Abs(scaleAfter - expected) > 1e-4f || Scale() == scaleAfter)
             {
                 throw new InvalidOperationException($"The viewbox's scale {scaleAfter} does not follow the window's width ({expected}).");
             }
