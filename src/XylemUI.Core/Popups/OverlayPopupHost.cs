@@ -392,8 +392,10 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
     /// </summary>
     /// <param name="pressed">The popup the press is in, or <see langword="null"/> for the window's tree.</param>
     /// <param name="onBackdrop">Whether the press is on a modal popup's root itself, outside its content.</param>
+    /// <param name="hit">The node under the press: a popup it closes whose anchor holds it is marked
+    /// <see cref="PopupBlock.ClosedByAnchorPress"/>.</param>
     /// <returns>Whether the press stops here: it was on a modal backdrop, or a popup it closed consumes outside presses.</returns>
-    public bool PressOutside(PopupHandle? pressed, bool onBackdrop)
+    public bool PressOutside(PopupHandle? pressed, bool onBackdrop, NodeHandle hit = default)
     {
         if (onBackdrop && pressed is not null)
         {
@@ -420,10 +422,25 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
             }
 
             consumed |= popup.Options.ConsumeOutsidePress;
+            popup.Block.ClosedByAnchorPress = !hit.IsNone && IsInside(hit, popup.Anchor);
             popup.Block.Dismiss();
         }
 
         return consumed;
+    }
+
+    // Whether a node is the anchor or one of its descendants.
+    private bool IsInside(NodeHandle node, NodeHandle anchor)
+    {
+        for (NodeHandle at = node; !at.IsNone && tree.Nodes.IsAlive(at); at = tree.Nodes.GetRef(at).Parent)
+        {
+            if (at == anchor)
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /// <summary>

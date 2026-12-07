@@ -1,0 +1,230 @@
+using XylemUI.Testing;
+using XylemUI.Testing.XUnit;
+using static XylemUI.Elements;
+using static XylemUI.Primitives.Primitive;
+
+namespace XylemUI.Primitives.Tests;
+
+// The hover card (row B7's fourth PR, design §13.1, "The dialog and flyout group", "Hover card", "Closing", "a11y") over a headless
+// window of 800 × 600: when it opens and closes on the virtual clock, the keyboard's focus, one card a window, how it closes, and the
+// focus that enters it. The anchors are 100 × 30 boxes in a row at the top left, and the cards' content 80 × 40 boxes, below the
+// anchor. Time moves with Pump, which fires the timers that fall due.
+public sealed class HoverCardTests
+{
+    private static readonly TimeSpan Ms = TimeSpan.FromMilliseconds(1);
+
+    /// <summary>
+    /// A card opens 400 ms after the pointer came over its anchor, takes no focus, and is a group to assistive technology; it closes
+    /// 500 ms after the pointer left both the anchor and the card, and the pointer coming over the card keeps it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A focused box elsewhere, and an anchor with a card with the default delays.
+    ///
+    /// Steps:
+    /// - Move onto the anchor; pump 399 ms, read; pump 1 ms, read the card's role and the focus. Move onto the card (below the
+    ///   anchor), through the space between, and pump 1,000 ms; read. Move away; pump 499 ms, read; pump 1 ms, read.
+    ///
+    /// Expected:
+    /// - No card at 399 ms; a card at 400 ms, of role Group, the focus still on the box. Still open over the card. Open at 499 ms
+    ///   after leaving, closed at 500 ms.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task HoverCard_OpensAfterTheDelay_AndClosesAfterLeavingBoth()
+    {
+        Element card = default;
+        Element other = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(
+                Box().Width(100).Height(30).HoverCard(() => card = Box().Width(80).Height(40)),
+                Box().Height(200),
+                other = Box().Width(50).Height(30).Focusable()
+            )
+        );
+        _ = app.PumpAndSettle();
+        _ = app.Focus(other);
+        var open = new List<int>();
+
+        app.Pointer.Move(50, 15);
+        app.Pump(399 * Ms);
+        open.Add(app.Popups.Count);
+        app.Pump(Ms);
+        open.Add(app.Popups.Count);
+        bool group = app.FindByRole(SemanticsRole.Group).Any(g => app.Tree.Nodes.GetRef(card.Node).Parent == g.Node);
+        bool focusStayed = app.Tree.Focus.Focused == other.Node;
+        (int X, int Y) center = app.CenterOf(card);
+        app.Pointer.Move(center.X, center.Y);
+        app.Pump(1_000 * Ms);
+        open.Add(app.Popups.Count);
+        app.Pointer.Move(700, 500);
+        app.Pump(499 * Ms);
+        open.Add(app.Popups.Count);
+        app.Pump(Ms);
+        open.Add(app.Popups.Count);
+
+        Assert.Equal([0, 1, 1, 1, 0], open);
+        Assert.True(group);
+        Assert.True(focusStayed);
+    }
+
+    /// <summary>
+    /// The keyboard's focus on the anchor opens the card after the delay, and a press's focus does not; Tab then enters the card,
+    /// and Esc closes it and gives the focus back to the anchor.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A focusable box first, then a focusable anchor with a card of a focusable box.
+    ///
+    /// Steps:
+    /// - Click the anchor (its focus by the pointer) and move the pointer away; pump 1,000 ms; read. Focus the first box; Tab to
+    ///   the anchor; pump 400 ms; read. Tab; read the focus. Esc; settle; read.
+    ///
+    /// Expected:
+    /// - No card after the press. A card after Tab. The focus in the card's box. After Esc: no card, the focus on the anchor.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task HoverCard_KeyboardFocusOpensIt_TabEntersIt_AndEscGivesTheFocusBack()
+    {
+        Element first = default;
+        Element anchor = default;
+        Element inside = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Row(
+                first = Box().Width(100).Height(30).Focusable(),
+                anchor = Box().Width(100).Height(30).Focusable().HoverCard(() => inside = Box().Width(80).Height(40).Focusable())
+            )
+        );
+        _ = app.PumpAndSettle();
+        var seen = new List<int>();
+
+        app.Pointer.Click(anchor);
+        app.Pointer.Move(700, 500);
+        app.Pump(1_000 * Ms);
+        seen.Add(app.Popups.Count);
+        _ = app.Focus(first);
+        _ = app.Keyboard.Press(Key.Tab);
+        app.Pump(400 * Ms);
+        seen.Add(app.Popups.Count);
+        _ = app.Keyboard.Press(Key.Tab);
+        _ = app.PumpAndSettle();
+        bool inCard = app.Tree.Focus.Focused == inside.Node;
+        app.Pump(1_000 * Ms);
+        seen.Add(app.Popups.Count);
+        _ = app.Keyboard.Press(Key.Escape);
+        _ = app.PumpAndSettle();
+        seen.Add(app.Popups.Count);
+
+        Assert.Equal([0, 1, 1, 0], seen);
+        Assert.True(inCard);
+        Assert.Equal(anchor.Node, app.Tree.Focus.Focused);
+    }
+
+    /// <summary>
+    /// One card shows in a window at a time: another anchor's card closes the one open.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two anchors side by side, each with a card, with no delays.
+    ///
+    /// Steps:
+    /// - Move onto the first; pump; read. Move onto the second; pump; read which card is open.
+    ///
+    /// Expected:
+    /// - The first card alone, then the second card alone.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task HoverCard_OneAWindow_AnotherClosesTheOpenOne()
+    {
+        var at = new HoverCardOptions { OpenDelay = TimeSpan.Zero, CloseDelay = TimeSpan.FromSeconds(10) };
+        Element a = default;
+        Element b = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Row(
+                Box().Width(100).Height(30).HoverCard(() => a = Box().Width(80).Height(40), at),
+                Box().Width(100).Height(30).HoverCard(() => b = Box().Width(80).Height(40), at)
+            )
+        );
+        _ = app.PumpAndSettle();
+
+        app.Pointer.Move(50, 15);
+        _ = app.PumpAndSettle();
+        bool firstAlone = app.Popups.Count == 1 && app.Tree.Nodes.IsAlive(a.Node);
+        app.Pointer.Move(150, 15);
+        _ = app.PumpAndSettle();
+
+        Assert.True(firstAlone);
+        _ = Assert.Single(app.Popups);
+        Assert.True(app.Tree.Nodes.IsAlive(b.Node));
+        Assert.False(app.Tree.Nodes.IsAlive(a.Node));
+    }
+
+    /// <summary>
+    /// A press outside an open card closes it and goes on to the node under it; the window's deactivation closes it too.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An anchor with a card with no delays, and a 100 × 30 box far from it whose clicks count.
+    ///
+    /// Steps:
+    /// - Move onto the anchor; settle; click the box; read. Move onto the anchor again; settle; make the window inactive; read.
+    ///
+    /// Expected:
+    /// - No card after the click, and the box counted it; no card after the deactivation.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task HoverCard_OutsidePress_ClosesAndGoesOn_AndDeactivationCloses()
+    {
+        var at = new HoverCardOptions { OpenDelay = TimeSpan.Zero };
+        int clicks = 0;
+        Element box = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(
+                Box().Width(100).Height(30).HoverCard(() => Box().Width(80).Height(40), at),
+                Box().Height(300),
+                box = Box().Width(100).Height(30).OnClick(() => clicks++)
+            )
+        );
+        _ = app.PumpAndSettle();
+        var seen = new List<int>();
+
+        app.Pointer.Move(50, 15);
+        _ = app.PumpAndSettle();
+        app.Pointer.Click(box);
+        _ = app.PumpAndSettle();
+        seen.Add(app.Popups.Count);
+        app.Pointer.Move(50, 15);
+        _ = app.PumpAndSettle();
+        int reopened = app.Popups.Count;
+        app.SetActive(false);
+        _ = app.PumpAndSettle();
+        seen.Add(app.Popups.Count);
+
+        Assert.Equal([0, 0], seen);
+        Assert.Equal(1, reopened);
+        Assert.Equal(1, clicks);
+    }
+
+    /// <summary>
+    /// The options refuse a negative delay.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - None.
+    ///
+    /// Steps:
+    /// - Make options with an open delay of −1 ms, and with a close delay of −1 ms.
+    ///
+    /// Expected:
+    /// - ArgumentOutOfRangeException each time.
+    /// </remarks>
+    [Fact]
+    public void HoverCardOptions_NegativeDelays_Throw()
+    {
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => new HoverCardOptions { OpenDelay = -Ms });
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => new HoverCardOptions { CloseDelay = -Ms });
+    }
+}

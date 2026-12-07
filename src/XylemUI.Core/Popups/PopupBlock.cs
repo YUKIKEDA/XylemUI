@@ -93,6 +93,13 @@ internal sealed class PopupBlock
     internal Func<bool>? KeepsOpen { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether the popup was last closed by a press outside it that landed on its anchor (design
+    /// §13.1, "The dialog and flyout group", "Flyout", PR #1137's question 1): the press goes on to the anchor, whose click would
+    /// open the popup again at once. A flyout of <see cref="PopupShowMode.Transient"/> reads it, and clears it.
+    /// </summary>
+    internal bool ClosedByAnchorPress { get; set; }
+
+    /// <summary>
     /// Gets the block whose popup's content is being made now, on the UI thread; <see langword="null"/> outside it. The content asks
     /// it for the motions of its own nodes (<see cref="Animate"/>).
     /// </summary>
