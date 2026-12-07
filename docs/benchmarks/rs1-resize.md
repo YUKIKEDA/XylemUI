@@ -144,6 +144,20 @@ Issue #1104。設計は設計書 §2.11.1「画面に出る時期」（設計の
 | 色が同じ時だけ渡す（比べ方を逆にする） | 同上 |
 | Mica の窓のスワップチェーンにも渡す | `MicaWindow_DrawsIntoACompositionSwapChain_AndClearsWithTransparency` |
 
+## レビューの後に足したテストと mutant（2026-12-07、排他のロックの中）
+
+オーナーのレビュー（[コメント 7468059466](https://github.com/YUKIKEDA/XylemUI/pull/1113#issuecomment-7468059466)）の O1〜O3 で、テストを 1 つ直し、2 つ足した。3 つとも、`0195ad6c` を写した作業ツリーで、クリーンな状態で通った。mutant は 3 つで、3 つとも落ちた。
+
+- O1: `SizeChange_TakesTheSignalThePresentOwes_AfterTheComposition` は、待機オブジェクトの代わりのセマフォを合図 0 で作り、`DwmFlush` の代わりがそれに合図を 1 つ鳴らす形にした。取るのが `DwmFlush` の後なら、その合図を取る。
+- O2: `SizeChange_ToAZeroSize_DoesNotWaitForTheComposition`。`WM_SIZE` を幅 0 と高さ 0 で送ると、Present も待ちも無い。同じ `WM_SIZE` を 360 x 240 で送ると、Present が 1 回、待ちが 1 回ある。
+- O3: `Draw_ChangingTheClearColorEveryFrame_AllocatesNothing`。`PerformanceAssert.DoesNotAllocate` の 100 フレームで、クリアの色を毎フレーム変える。
+
+| mutant | 落ちたテスト | 落ち方 |
+| --- | --- | --- |
+| 余った合図を `DwmFlush` の前に取る | `SizeChange_TakesTheSignalThePresentOwes_AfterTheComposition` | セマフォに合図が 1 つ残り、`SignalsOwed` は増えなかった（期待 `(2, 1, 0, 1)`、実際 `(2, 1, 1, 0)`） |
+| 大きさ 0 で戻らない | `SizeChange_ToAZeroSize_DoesNotWaitForTheComposition` | `D3D11Renderer.Resize` が大きさ 0 で `ArgumentOutOfRangeException` を 2 回投げ、テストが取らなかった誤りの報告で落ちた |
+| 背景の色を渡す時に 1 バイトの配列を作る | `Draw_ChangingTheClearColorEveryFrame_AllocatesNothing` | 100 フレームで 3,200 バイト |
+
 ## オーナーの実機の確かめ
 
 `dc7780f7` で、オーナーが `samples/Buttons` と Mica の窓を手でドラッグした（[コメント 7460346378](https://github.com/YUKIKEDA/XylemUI/pull/1113#issuecomment-7460346378)、[コメント 7460378906](https://github.com/YUKIKEDA/XylemUI/pull/1113#issuecomment-7460378906)）。
