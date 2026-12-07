@@ -762,12 +762,12 @@ public sealed record SliderStyle                // スライダー、範囲の�
     - 縦のスライダーの溝とつまみの面は、Core の `MinHeight`（§2.13「最小の高さ」）で最小の高さを持つ。面は `MinWidth` も持ち、横に並べた行が狭い時も縮まない
     - 目盛りは画素に合わせて整数の位置に描く（幅 1 の矩形が x.5 で幅 0 に丸められないように）
   - 見本の内側の 2 重の輪（決定（PR #1143 の問い 3、2026-12-07 にオーナーが推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/pull/1143#issuecomment-7474115400 ）: 今のまま）: Fluent の 2 つの輪は 2 つの内側の `box-shadow` で、ブランドの輪が 1 つ目の広がり、`colorStrokeFocus1` の輪が 2 つ目の広がりまでを塗る（選んだ時は 3 と 5、ホバーは 4 と 6、押下は 4 と 7、小さい見本は 2 と 3。`useColorSwatchStyles.styles.ts` 76〜94 行目）。Core の `InnerRing` は同じ太さの輪を 2 つ描くので、2 つ目の広がりの半分ずつで描く。輪の外と内の縁は Fluent と同じ所にあり、色の境が 0.5〜1 px ずれる
-  - 作者の提案（PR #1143 の問い 4〜8。オーナーの回答待ちで、実装は推奨の形で置いてある。回答が違えば、括弧の中の所を直す）:
+  - 作者の提案（PR #1143 の問い 4〜8。オーナーの回答待ち。問い 4・5・7 は推奨の形で、問い 6・8 は推奨と違う今の形で実装してあり、回答に合わせて括弧の中の所を直す）:
     - 問い 4（部分ごとのホバー）: 疑似状態はポインタの下の節とその祖先にしか立たない（行 G1 の group hover の前）。Fluent は根のホバーで子の印や溝の色を変える（`useCheckboxStyles.styles.ts` 39・56・72 行目の根の `:hover` が印の色の変数を書く）が、実装では印・溝・つまみがそれぞれ自分のホバーで色を変える（行 B1 の Switch と同じ形）。根のホバーで子を変えることは行 G1 で入れる（`Fluent.Checkbox.cs` の `CheckDress`、`Fluent.Slider.cs` の `SliderDress`）
     - 問い 5（外の目盛りの寸法）: 溝の外の目盛り（`TickPlacement.TopLeft`・`BottomRight`・`Outside`）は、長さ 4・つまみからの隔たり 4。Fluent v9 の Slider は外の目盛りを持たないので、WinUI の値を写した（microsoft-ui-xaml `63a885f3d6` の `Slider_themeresources.xaml` 5・413・415 行目）（`Fluent.Slider.cs` の `TickLength`・`TickGap`）
-    - 問い 6（値の吹き出しの影）: Fluent のツールチップは 2 つの `drop-shadow`（Ambient の `0 0 2px` と Key の `0 4px 8px`、`useTooltipStyles.styles.ts` 33〜36 行目。`shadow8` の値）を持つが、実装は Key の影だけをテーマの `Shadows.Shadow8.Key` で描く。Core の `Shadow` は節に影を 1 つ持つ（`Fluent.Slider.cs` の `MakeTip`）
+    - 問い 6（値の吹き出しの影）: Fluent のツールチップは 2 つの `drop-shadow`（Ambient の `0 0 2px` と Key の `0 4px 8px`、`useTooltipStyles.styles.ts` 33〜36 行目。`shadow8` の値）を持つが、実装は Key の影だけをテーマの `Shadows.Shadow8.Key` で描く。Core の `Shadow` は節に影を 1 つ持つ。作者の推奨は、吹き出しの箱を同じ大きさの箱で包んで外の箱に Ambient の影を付ける形（`Fluent.Slider.cs` の `MakeTip`）
     - 問い 7（スライダーのフォーカスの輪）: 輪はつまみに描く。Fluent v9 は根の `focus-within` に輪を置く（`useSliderStyles.styles.ts` 106〜112・286 行目）が、XylemUI ではフォーカスはつまみの節にあり、範囲のスライダーではどちらのつまみにあるかを輪で示せる（`Fluent.Slider.cs` の `MakeThumb`）
-    - 問い 8（評価の見た目）: 上の「色」と「ハイコントラスト」の行は、塗らない星を `colorNeutralBackground6` などで塗る filled の見た目を書いており、実装はそれに従う。ただし Fluent v9 は、入力を受ける `Rating` には outline の見た目（塗らない星を `StarRegular` の線で色のまま描く）を、`RatingDisplay` には filled を使う（`useRatingItem.tsx` 51 行目の `const appearance = context.interactive ? 'outline' : 'filled';`、`useRatingItemStyles.styles.ts` 72〜115 行目）（`Fluent.Rating.cs` の `RatingStar.Paint`）
+    - 問い 8（評価の見た目）: 上の「色」と「ハイコントラスト」の行は、塗らない星を `colorNeutralBackground6` などで塗る filled の見た目を書いており、実装はそれに従う。ただし Fluent v9 は、入力を受ける `Rating` には outline の見た目（塗らない星を `StarRegular` の線で色のまま描く）を、`RatingDisplay` には filled を使う（`useRatingItem.tsx` 51 行目の `const appearance = context.interactive ? 'outline' : 'filled';`、`useRatingItemStyles.styles.ts` 72〜115 行目）。作者の推奨は、入力を受ける部品として outline に変える形（`Fluent.Rating.cs` の `RatingStar.Paint`、golden 3 枚、上の「色」と「ハイコントラスト」の行）
 - **測ること（2 巡目の 19 で決定。`bench` の規則のとおり、NativeAOT の Release で交互に 3 回以上、各側の最良）:**
   1. スライダー・範囲のスライダー・つまみをドラッグしている間のフレームの割り当て 0（窓の総数）
   2. スライダーと評価をキーで動かすフレームの割り当て 0
