@@ -183,6 +183,8 @@ public sealed unsafe partial class UiaTests
     /// Expected:
     /// - After Alt+Down: the focus on "Save as", then the state Expanded on "Save".
     /// - After Escape: the focus on "Save", the split button, then the state Collapsed on "Save".
+    /// - When the client hears nothing, the failure gives what the test saw at each step: the popup's state, the focus, and the
+    ///   window's builds and presents (Issue #1132).
     /// </remarks>
     [Fact]
     public void SplitButton_AltDownAndEscape_MoveTheFocusThenRaiseTheExpandState() =>
@@ -226,11 +228,12 @@ public sealed unsafe partial class UiaTests
                 var press = new KeyInput(KeyEventKind.Down, key, physical, default, modifiers, false, TimeSpan.Zero);
                 string named = $"Mark {mark.Peek()}";
                 window.Frames.RequestFrame();
-                var b1nDiag = new System.Collections.Concurrent.ConcurrentQueue<string>();
-                var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
-                string State() =>
-                    $"builds={window.Frames.Builds} presents={window.Frames.PresentCount} visible={typeof(WindowFrames).GetField("_visible", flags)!.GetValue(window.Frames)} wanted={typeof(WindowFrames).GetField("_frameWanted", flags)!.GetValue(window.Frames)} requested={typeof(UiTree).GetField("_frameRequested", flags)!.GetValue(window.Tree)} open={open.Peek()} focus={window.Tree.Focus.Focused} showing={window.Window.IsShowing}";
-                b1nDiag.Enqueue("start " + State());
+
+                // What the test saw at each step, for the message when the client hears nothing (Issue #1132).
+                var steps = new System.Collections.Concurrent.ConcurrentQueue<string>();
+                string Seen() =>
+                    $"open {open.Peek()}, focus {window.Tree.Focus.Focused}, builds {window.Frames.Builds}, presents {window.Frames.PresentCount}";
+                steps.Enqueue($"before: {Seen()}");
                 object? got = ListenByUia(
                     done =>
                     {
@@ -259,16 +262,15 @@ public sealed unsafe partial class UiaTests
                             {
                                 lock (heard)
                                 {
-                                    b1nDiag.Enqueue("heard mark");
+                                    steps.Enqueue("the client heard the mark");
                                     if (!primed)
                                     {
                                         primed = true;
                                         loop.Post(
                                             _ =>
                                             {
-                                                b1nDiag.Enqueue("before press " + State());
                                                 window.Input.Handle(press);
-                                                b1nDiag.Enqueue("after press " + State());
+                                                steps.Enqueue($"pressed: {Seen()}");
                                             },
                                             null
                                         );
@@ -332,19 +334,16 @@ public sealed unsafe partial class UiaTests
                             }
                         });
                     },
-                    () =>
-                    {
-                        mark.Set(mark.Peek() + 1);
-                        b1nDiag.Enqueue("set " + State());
-                    }
+                    () => mark.Set(mark.Peek() + 1)
                 );
-                b1nDiag.Enqueue("end " + State());
-                if (((string[])got!).Length == 0)
+                string[] heard = (string[])got!;
+                if (heard.Length == 0)
                 {
-                    throw new InvalidOperationException("B1N-DIAG " + string.Join(" | ", b1nDiag));
+                    steps.Enqueue($"after: {Seen()}");
+                    Assert.Fail($"UIA heard nothing after {key}: {string.Join("; ", steps)}");
                 }
 
-                return (string[])got!;
+                return heard;
             }
 
             string[] opened = Hear(Key.Down, KeyModifiers.Alt, PhysicalKey.ArrowDown, ExpandCollapseState.Expanded);

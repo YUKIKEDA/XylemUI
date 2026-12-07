@@ -6,7 +6,7 @@ alwaysApply: false
 
 # Interop and unsafe code
 
-The design for this is `docs/design.ja.md` §2.9, §2.11.1, §2.12. This rule is the set of promises reviews hold.
+The design for this is `docs/design/02-architecture.md` §2.9, §2.11.1, §2.12. This rule is the set of promises reviews hold.
 
 ## Where unsafe code may live
 

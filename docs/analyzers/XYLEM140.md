@@ -1,6 +1,6 @@
 # XYLEM140: An override of a message of a dictionary overrides one of its two forms
 
-Severity: Error. Design: `docs/design.ja.md` §4.11, "書き手の版を上書きする時" and "部品の文言", "差し替え".
+Severity: Error. Design: `docs/design/04-text.md` §4.11, "書き手の版を上書きする時" and "部品の文言", "差し替え".
 
 ## What it reports
 
