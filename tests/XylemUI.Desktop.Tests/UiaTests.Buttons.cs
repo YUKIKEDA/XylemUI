@@ -1,7 +1,11 @@
 using System.Windows.Automation;
+using TerraFX.Interop.Windows;
+using XylemUI.Platform.Windows;
 using XylemUI.Primitives;
+using static TerraFX.Interop.Windows.Windows;
 using static XylemUI.Elements;
 using static XylemUI.Primitives.Primitive;
+using TreeWalker = System.Windows.Automation.TreeWalker;
 
 namespace XylemUI.Desktop.Tests;
 
@@ -9,16 +13,14 @@ namespace XylemUI.Desktop.Tests;
 // group": "a11y roles and states", "SplitButton and ToggleSplitButton's a11y", and spike S4).
 public sealed unsafe partial class UiaTests
 {
-    // UIA_AriaRolePropertyId: the managed client does not know it by its id, and the COM client reads it.
-    private const int AriaRoleId = 30101;
-
-    // The parts whose ARIA role ButtonGroup_IsReadByUia_WithTheDesignsRolesNamesAndPatterns reads, in order.
-    private static readonly string[] RoleNames = ["Wrap", "Wi-Fi", "Help", "Day", "Left"];
+    // The parts whose localized control type ButtonGroup_IsReadByUia_WithTheDesignsRolesNamesAndPatterns reads, in order: the first
+    // element of each name in the tree's order, so the split buttons' parents.
+    private static readonly string[] KindNames = ["Wrap", "Wi-Fi", "Save", "Bold"];
 
     /// <summary>
-    /// UIA reads each part of row B1 with its control type, ARIA role, name, and patterns, in the design's table (§13.1, "a11y roles
-    /// and states"): a split button is a button that expands, named by its primary part, which is a button inside it; the part
-    /// that opens is not in the tree.
+    /// UIA reads each part of row B1 with its control type, name, patterns, and the kind Narrator speaks, in the design's table
+    /// (§13.1, "a11y roles and states" and "種類の名前"): a split button is a button that expands, named by its primary part, which is
+    /// a button inside it; the part that opens is not in the tree; a switch and a split button have their own kind.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -32,7 +34,8 @@ public sealed unsafe partial class UiaTests
     /// - On the client's thread, walk UIA's control view below the window in order and describe each element but the texts (the
     ///   tree test of row AX1 reads texts) and the OS's title bar: its control type, name, whether it has Invoke, its toggle state,
     ///   its expand state, and whether it is selected, each when it has the pattern; with one more indent for each level below the
-    ///   window. Read the ARIA role of "Wrap", "Wi-Fi", "Help", "Day", and "Left" with the COM client.
+    ///   window. Read the localized control type of "Wrap", "Wi-Fi", "Save", and "Bold" (the first of each name: the split buttons'
+    ///   parents), which Narrator speaks as the kind of part.
     ///
     /// Expected:
     /// - "Wrap": Button, Toggle Off, no Invoke. "Wi-Fi": Button, Toggle On. "More" and "Erase": Button, Invoke. "Help": Hyperlink,
@@ -41,21 +44,38 @@ public sealed unsafe partial class UiaTests
     ///   Button "Bold", Toggle Off, no Invoke. No element named "v" or "w".
     /// - Group holding RadioButtons "Day" (not selected) and "Week" (selected), as AccessKit gives a radio button SelectionItem and
     ///   no Toggle. ToolBar holding Buttons "Left" Toggle Off and "Right" Toggle On.
-    /// - The ARIA roles "button", "switch", "link", "radio", and "button": what tells Narrator a switch from a button.
+    /// - "Wi-Fi" has the window's text of "Toggle Switch", and "Save" and "Bold" its text of "Split Button" (PrimitiveStrings);
+    ///   "Wrap" has neither, as its button's own.
     /// </remarks>
     [Fact]
     public void ButtonGroup_IsReadByUia_WithTheDesignsRolesNamesAndPatterns() =>
         ui.Invoke(() =>
         {
-            using var window = new TestWindow(ButtonGroup, new WindowOptions("UIA buttons", 400, 600), useWarp: true);
+            PrimitiveStrings? strings = null;
+            using var window = new TestWindow(
+                () =>
+                {
+                    strings = PrimitiveStrings.Use().Get();
+                    return ButtonGroup();
+                },
+                new WindowOptions("UIA buttons", 400, 600),
+                useWarp: true
+            );
 
             nint hwnd = (nint)window.Window.Hwnd;
-            (string[] read, object?[] roles) = ReadByUia(() =>
+            (string[] read, string[] kinds) = ReadByUia(() =>
             {
-                using var client = new UiaComClient(hwnd);
+                AutomationElement root = AutomationElement.FromHandle(hwnd);
                 return (
-                    DescribeControls(AutomationElement.FromHandle(hwnd)),
-                    RoleNames.Select(name => client.ReadByName(name, AriaRoleId)).ToArray()
+                    DescribeControls(root),
+                    KindNames
+                        .Select(name =>
+                            root.FindFirst(
+                                TreeScope.Descendants,
+                                new PropertyCondition(AutomationElement.NameProperty, name)
+                            ).Current.LocalizedControlType
+                        )
+                        .ToArray()
                 );
             });
 
@@ -80,7 +100,8 @@ public sealed unsafe partial class UiaTests
                 ],
                 read
             );
-            Assert.Equal(["button", "switch", "link", "radio", "button"], roles);
+            Assert.Equal([strings!.SwitchRoleDescription, strings.SplitButtonRoleDescription, strings.SplitButtonRoleDescription], kinds[1..]);
+            Assert.DoesNotContain(kinds[0], kinds[1..]);
         });
 
     /// <summary>
@@ -141,6 +162,197 @@ public sealed unsafe partial class UiaTests
 
             Assert.Equal((1, true), (saved, bold.Get()));
             Assert.Equal(["On", "Save Expanded", "Save Collapsed", "Bold Expanded", "Bold Collapsed"], read);
+        });
+
+    /// <summary>
+    /// Alt+Down and Escape on a focused split button reach a UIA client in WinUI's order (design §13.1, "SplitButton and
+    /// ToggleSplitButton's a11y", owner's decision on Issue #996, comment 7459068582): the focus moves first, and then the split
+    /// button raises its expand state.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A hidden window "UIA split keys" on WARP, active: a split button "Save", focused and closed, whose popup holds a button
+    ///   "Save as", and a button "Mark 0"; a UIA client listening for the focus, for the expand state of the split button, and for
+    ///   the name of the mark.
+    ///
+    /// Steps:
+    /// - Ask for the window's frame and write the next mark; once the client heard the mark's new name, so that its events arrive,
+    ///   press Alt+Down; run the loop until the client heard the state Expanded and a focus, or the watchdog ends it.
+    /// - The same with Escape, until the state Collapsed and a focus.
+    ///
+    /// Expected:
+    /// - After Alt+Down: the focus on "Save as", then the state Expanded on "Save".
+    /// - After Escape: the focus on "Save", the split button, then the state Collapsed on "Save".
+    /// </remarks>
+    [Fact]
+    public void SplitButton_AltDownAndEscape_MoveTheFocusThenRaiseTheExpandState() =>
+        ui.Invoke(() =>
+        {
+            var open = Signal.Create(false);
+            var mark = Signal.Create(0);
+            Element split = default;
+            using var window = new TestWindow(
+                () =>
+                    Column(
+                        split = SplitButton("Save", static () => { }, open, static () => Button("Save as", static () => { })),
+                        Button(
+                            Elements.Text(
+                                (ref NodeTextWriter text) =>
+                                {
+                                    text.Write("Mark ");
+                                    text.Write(mark.Get());
+                                }
+                            ),
+                            static () => { }
+                        )
+                    ),
+                new WindowOptions("UIA split keys", 300, 300),
+                useWarp: true
+            );
+            HWND hwnd = window.Window.Hwnd;
+            window.Input.SetActive(true);
+            Assert.True(window.Tree.Focus.Focus(split.Node));
+            RunAccessibilityStage(window);
+            _ = ReadByUia(() => AutomationElement.FromHandle((nint)hwnd).Current.Name);
+            _ = SendMessageW(hwnd, WM.WM_SETFOCUS, 0, 0);
+
+            // The UIA client may start to get a window's events a while after it asked for them, so the key is pressed only once the
+            // client heard a change it asked for before. Each wait asks the scheduler for the window's frame again: the loop of the read
+            // before it cancels the scheduler's frame when it ends, while the tree still holds that it asked for one, so no change would
+            // run a frame (the mark's name reached AccessKit, the key opened the popup, and no frame ran).
+            SynchronizationContext loop = Win32MessageLoop.Dispatcher.SynchronizationContext;
+            string[] Hear(Key key, KeyModifiers modifiers, PhysicalKey physical, ExpandCollapseState until)
+            {
+                var press = new KeyInput(KeyEventKind.Down, key, physical, default, modifiers, false, TimeSpan.Zero);
+                string named = $"Mark {mark.Peek()}";
+                window.Frames.RequestFrame();
+                var b1nDiag = new System.Collections.Concurrent.ConcurrentQueue<string>();
+                var flags = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+                string State() =>
+                    $"builds={window.Frames.Builds} presents={window.Frames.PresentCount} visible={typeof(WindowFrames).GetField("_visible", flags)!.GetValue(window.Frames)} wanted={typeof(WindowFrames).GetField("_frameWanted", flags)!.GetValue(window.Frames)} requested={typeof(UiTree).GetField("_frameRequested", flags)!.GetValue(window.Tree)} open={open.Peek()} focus={window.Tree.Focus.Focused} showing={window.Window.IsShowing}";
+                b1nDiag.Enqueue("start " + State());
+                object? got = ListenByUia(
+                    done =>
+                    {
+                        var heard = new List<string>();
+                        bool primed = false;
+                        bool state = false;
+                        bool focused = false;
+                        AutomationElement root = AutomationElement.FromHandle((nint)hwnd);
+                        AutomationElement parent = Split(root, "Save").Parent;
+                        AutomationElement marker = root.FindFirst(
+                            TreeScope.Descendants,
+                            new PropertyCondition(AutomationElement.NameProperty, named)
+                        );
+
+                        // A mark the client cannot find is a change that did not reach AccessKit: say what the client reads instead.
+                        if (marker is null)
+                        {
+                            IEnumerable<string> names = root.FindAll(TreeScope.Descendants, Condition.TrueCondition)
+                                .Cast<AutomationElement>()
+                                .Select(static element => element.Current.Name);
+                            throw new InvalidOperationException($"UIA reads no \"{named}\" below the window, but: {string.Join(", ", names)}");
+                        }
+
+                        var marked = new AutomationPropertyChangedEventHandler(
+                            (_, _) =>
+                            {
+                                lock (heard)
+                                {
+                                    b1nDiag.Enqueue("heard mark");
+                                    if (!primed)
+                                    {
+                                        primed = true;
+                                        loop.Post(
+                                            _ =>
+                                            {
+                                                b1nDiag.Enqueue("before press " + State());
+                                                window.Input.Handle(press);
+                                                b1nDiag.Enqueue("after press " + State());
+                                            },
+                                            null
+                                        );
+                                    }
+                                }
+                            }
+                        );
+                        var expand = new AutomationPropertyChangedEventHandler(
+                            (sender, e) =>
+                            {
+                                lock (heard)
+                                {
+                                    // The managed client hands each change of the state twice, with the same element and the same
+                                    // old value: the second is not another change.
+                                    string line = $"{((AutomationElement)sender).Current.Name} {(ExpandCollapseState)(int)e.NewValue}";
+                                    if (heard.Count == 0 || heard[^1] != line)
+                                    {
+                                        heard.Add(line);
+                                    }
+
+                                    state |= (ExpandCollapseState)(int)e.NewValue == until;
+                                    if (state && focused)
+                                    {
+                                        done.Set();
+                                    }
+                                }
+                            }
+                        );
+                        var focus = new AutomationFocusChangedEventHandler(
+                            (sender, _) =>
+                            {
+                                lock (heard)
+                                {
+                                    if (!primed)
+                                    {
+                                        return;
+                                    }
+
+                                    heard.Add($"focus {((AutomationElement)sender).Current.Name}");
+                                    focused = true;
+                                    if (state && focused)
+                                    {
+                                        done.Set();
+                                    }
+                                }
+                            }
+                        );
+                        Automation.AddAutomationPropertyChangedEventHandler(
+                            parent,
+                            TreeScope.Element,
+                            expand,
+                            ExpandCollapsePattern.ExpandCollapseStateProperty
+                        );
+                        Automation.AddAutomationFocusChangedEventHandler(focus);
+                        Automation.AddAutomationPropertyChangedEventHandler(marker, TreeScope.Element, marked, AutomationElement.NameProperty);
+                        return (expand, () =>
+                        {
+                            lock (heard)
+                            {
+                                return heard.ToArray();
+                            }
+                        });
+                    },
+                    () =>
+                    {
+                        mark.Set(mark.Peek() + 1);
+                        b1nDiag.Enqueue("set " + State());
+                    }
+                );
+                b1nDiag.Enqueue("end " + State());
+                if (((string[])got!).Length == 0)
+                {
+                    throw new InvalidOperationException("B1N-DIAG " + string.Join(" | ", b1nDiag));
+                }
+
+                return (string[])got!;
+            }
+
+            string[] opened = Hear(Key.Down, KeyModifiers.Alt, PhysicalKey.ArrowDown, ExpandCollapseState.Expanded);
+            string[] closed = Hear(Key.Escape, KeyModifiers.None, PhysicalKey.Escape, ExpandCollapseState.Collapsed);
+            _ = SendMessageW(hwnd, WM.WM_KILLFOCUS, 0, 0);
+
+            Assert.Equal(["focus Save as", "Save Expanded"], opened);
+            Assert.Equal(["focus Save", "Save Collapsed"], closed);
         });
 
     // Every part of row B1 that has no look, with a text for each content (ButtonGroup_IsReadByUia_WithTheDesignsRolesNamesAndPatterns).

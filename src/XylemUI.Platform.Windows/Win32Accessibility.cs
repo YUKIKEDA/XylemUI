@@ -28,6 +28,12 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
     private readonly UiTree _tree;
     private readonly nint _id;
     private readonly List<AccessibilityNodeId> _pending = [];
+
+    // The nodes AccessKit last had as expanded, and the node it last had as focused: an update that moves the focus and opens or
+    // closes a node is handed in two (Push).
+    private readonly HashSet<ulong> _expanded = [];
+    private ulong _focus;
+    private bool _holdExpanded;
     private nint _adapter;
     private ulong _rootId;
     private bool _activating;
@@ -136,6 +142,10 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
             if (change.Kind != AccessibilityChangeKind.Removed)
             {
                 _pending.Add(change.Id);
+            }
+            else
+            {
+                _ = _expanded.Remove(change.Id.Value);
             }
         }
 
@@ -388,7 +398,9 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
     {
         AccessibilityTree accessibility = _tree.Accessibility;
         _rootId = root.Id.Value;
-        nint update = AccessKit.TreeUpdateWithCapacityAndFocus(0, FocusId(accessibility, root));
+        _focus = FocusId(accessibility, root);
+        _expanded.Clear();
+        nint update = AccessKit.TreeUpdateWithCapacityAndFocus(0, _focus);
         nint info = AccessKit.TreeInfoNew(_rootId);
 
         // The name is a constant in the image: its address does not move.
@@ -403,15 +415,58 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
         return update;
     }
 
-    // Hands AccessKit the nodes that changed and the focus; AccessKit calls back for the update only while it is active.
+    // Hands AccessKit the nodes that changed and the focus; AccessKit calls back for the update only while it is active. An update
+    // that moves the focus and opens or closes a node goes in two: first the focus, with the node as it was, then the node opened or
+    // closed. AccessKit raises a node's changes before the focus's in one update (accesskit_consumer 0.39.1's
+    // `accesskit_consumer/src/tree.rs`, lines 640 to 672), and WinUI moves the focus into a flyout before the split button raises
+    // its expand state (microsoft-ui-xaml `63a885f`, `dxaml/xcp/dxaml/lib/FlyoutBase_partial.cpp`, lines 2298 to 2317, and
+    // `controls/dev/SplitButton/SplitButton.cpp`, lines 252 to 263): a screen reader hears the focus first, as in WinUI (design
+    // §13.1, "SplitButton and ToggleSplitButton's a11y").
     private void Push()
     {
         if (_adapter != 0)
         {
+            if (!_whole && FocusMovesAsOneOpens())
+            {
+                _holdExpanded = true;
+                try
+                {
+                    Raise(AccessKit.WindowsAdapterUpdateIfActive(_adapter, &OnUpdate, _id));
+                }
+                finally
+                {
+                    _holdExpanded = false;
+                }
+            }
+
             Raise(AccessKit.WindowsAdapterUpdateIfActive(_adapter, &OnUpdate, _id));
         }
 
         _pending.Clear();
+    }
+
+    // Whether the update moves the focus and changes whether a node is expanded.
+    private bool FocusMovesAsOneOpens()
+    {
+        AccessibilityTree accessibility = _tree.Accessibility;
+        if (accessibility.Root is not { } root || FocusId(accessibility, root) == _focus)
+        {
+            return false;
+        }
+
+        foreach (AccessibilityNodeId id in _pending)
+        {
+            if (
+                accessibility.Find(id) is { } node
+                && (node.States & AccessibilityStates.Expandable) != 0
+                && ((node.States & AccessibilityStates.Expanded) != 0) != _expanded.Contains(id.Value)
+            )
+            {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     private nint MakeUpdate()
@@ -425,13 +480,14 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
 
         AccessibilityTree accessibility = _tree.Accessibility;
         AccessibilityNode? root = accessibility.Root;
-        nint update = AccessKit.TreeUpdateWithCapacityAndFocus((nuint)_pending.Count, root is null ? 0 : FocusId(accessibility, root));
+        _focus = root is null ? 0 : FocusId(accessibility, root);
+        nint update = AccessKit.TreeUpdateWithCapacityAndFocus((nuint)_pending.Count, _focus);
         int pushed = 0;
         foreach (AccessibilityNodeId id in _pending)
         {
             if (accessibility.Find(id) is { } node)
             {
-                AccessKit.TreeUpdatePushNode(update, id.Value, MakeNode(node));
+                AccessKit.TreeUpdatePushNode(update, id.Value, MakeSentNode(node));
                 pushed++;
             }
         }
@@ -444,7 +500,7 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
 
     private void PushTree(nint update, AccessibilityNode node)
     {
-        AccessKit.TreeUpdatePushNode(update, node.Id.Value, MakeNode(node));
+        AccessKit.TreeUpdatePushNode(update, node.Id.Value, MakeSentNode(node));
         foreach (AccessibilityNode child in node.Children)
         {
             PushTree(update, child);
@@ -470,6 +526,31 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
                 PushTree(update, item);
             }
         }
+    }
+
+    // Makes the node an update hands AccessKit, and notes whether AccessKit has it as expanded; the first of an update handed in two
+    // keeps the expanded state AccessKit had.
+    private nint MakeSentNode(AccessibilityNode node)
+    {
+        nint made = MakeNode(node);
+        if ((node.States & AccessibilityStates.Expandable) == 0)
+        {
+            _ = _expanded.Remove(node.Id.Value);
+        }
+        else if (_holdExpanded)
+        {
+            AccessKit.NodeSetExpanded(made, _expanded.Contains(node.Id.Value) ? (byte)1 : (byte)0);
+        }
+        else if ((node.States & AccessibilityStates.Expanded) != 0)
+        {
+            _ = _expanded.Add(node.Id.Value);
+        }
+        else
+        {
+            _ = _expanded.Remove(node.Id.Value);
+        }
+
+        return made;
     }
 
     /// <summary>

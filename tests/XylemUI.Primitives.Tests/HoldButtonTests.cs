@@ -9,7 +9,8 @@ namespace XylemUI.Primitives.Tests;
 // The hold button (row B1, design §13.1, "The hold button") in a headless window of 800 × 600, on the virtual clock: the progress
 // written on each frame, the run at the delay, the return to 0, the keys, the Invoke, and the tooltip it holds back (design §13.1,
 // "The tooltip's mechanism"). Each button holds a box of 100 × 30 at the top left, so that (50, 15) is on it. Time moves with Pump,
-// which fires the timers that fall due and runs one frame.
+// which fires the timers that fall due and runs one frame; the button sets no timer, and acts on a frame (design §13.1, "The frame
+// clock").
 public sealed class HoldButtonTests
 {
     private static readonly TimeSpan Ms = TimeSpan.FromMilliseconds(1);
@@ -53,6 +54,48 @@ public sealed class HoldButtonTests
 
         Assert.Equal([(0.5, 0), (1, 1), (1, 1), (0, 1)], seen);
         Assert.True(pressed);
+    }
+
+    /// <summary>
+    /// The button acts on the first frame at or past the delay, the frame that writes the progress 1, and sets no timer for it
+    /// (design §13.1, "The frame clock").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A hold button with a delay of 100 ms, whose run counts, with a progress signal.
+    ///
+    /// Steps:
+    /// - Press at (50, 15); read whether a timer is due; then 7 frames of 16 ms, reading the runs and the progress after each.
+    ///
+    /// Expected:
+    /// - No timer due; no run and a progress under 1 for the frames at 16 to 96 ms; at 112 ms, the progress 1 and 1 run.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task HoldButton_Held_ActsOnTheFirstFrameAtTheDelay()
+    {
+        int runs = 0;
+        var progress = Signal.Create(0.0);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            HoldButton(Box().Width(100).Height(30), () => runs++, progress, new HoldButtonOptions { Delay = 100 * Ms })
+        );
+        _ = app.PumpAndSettle();
+        var seen = new List<(bool, int)>();
+
+        app.Pointer.Move(50, 15);
+        app.Pointer.Down();
+        TimeSpan? timer = app.Time.UntilNextTimer();
+        for (int i = 0; i < 7; i++)
+        {
+            app.Pump(16 * Ms);
+            seen.Add((progress.Get() == 1, runs));
+        }
+
+        app.Pointer.Up();
+        _ = app.PumpAndSettle();
+
+        Assert.Null(timer);
+        Assert.Equal([(false, 0), (false, 0), (false, 0), (false, 0), (false, 0), (false, 0), (true, 1)], seen);
     }
 
     /// <summary>
@@ -624,7 +667,7 @@ public sealed class HoldButtonTests
     }
 
     /// <summary>
-    /// A button whose scope is disposed while it is held does not act: its timer and its frames are gone, and its tooltips' table
+    /// A button whose scope is disposed while it is held does not act: its frames are gone, it set no timer, and its tooltips' table
     /// no longer holds it.
     /// </summary>
     /// <remarks>
