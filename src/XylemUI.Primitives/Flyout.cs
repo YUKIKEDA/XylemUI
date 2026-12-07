@@ -73,8 +73,8 @@ public static partial class Primitive
     /// further, so that a press on the button that opened it only closes it. The app opens it by writing true to the signal.
     /// Assistive technology reads a dialog that is not modal, named by its <see cref="DialogTitle"/> and described by its
     /// <see cref="DialogDescription"/>; with no title, by the primitives' "Dialog" in the window's locale. With a
-    /// <see cref="DialogButtons{T}"/> row in it, Enter and Esc press its buttons as in a <see cref="Dialog"/>. The flyout has no
-    /// look: the content's node is its look.
+    /// <see cref="DialogButtons{T}"/> row in it, Enter presses its default button as in a <see cref="Dialog"/>, and Esc still closes
+    /// the flyout rather than pressing a button. The flyout has no look: the content's node is its look.
     /// </summary>
     /// <param name="anchor">The node the flyout is placed against.</param>
     /// <param name="isOpen">Whether the flyout is open, written both ways.</param>
@@ -89,7 +89,7 @@ public static partial class Primitive
         UiTree tree = anchor.TreeOrThrow();
         RequireScope(nameof(Flyout));
         FlyoutOptions flyout = options ?? new FlyoutOptions();
-        _ = OpenFlyout(tree, anchor.Node, isOpen, content, flyout.Placement, flyout.Motion, escDismisses: false);
+        _ = OpenFlyout(tree, anchor.Node, isOpen, content, flyout.Placement, flyout.Motion);
         return anchor;
     }
 
@@ -143,22 +143,21 @@ public static partial class Primitive
                 return Column(above, DialogButtons(buttons, choice.Choose, new DialogButtonsOptions { Button = presenter.Button }));
             },
             popconfirm.Placement,
-            popconfirm.Motion,
-            escDismisses: true
+            popconfirm.Motion
         );
         return anchor;
     }
 
-    // A flyout's popup: the content in a box that is the dialog's root (its role, its title and description, its row's keys), in a
-    // popup that takes the press outside it (design §13.1, "Closing": Avalonia's flyout passes no press on, Popup.cs line 101).
+    // A flyout's popup: the content in a box that is the dialog's root (its role, its title and description, its row's Enter), in a
+    // popup that takes the press outside it (design §13.1, "Closing": Avalonia's flyout passes no press on, Popup.cs line 101). Esc
+    // closes it whatever its row holds, as the table of "Closing" says.
     private static PopupBlock OpenFlyout(
         UiTree tree,
         NodeHandle anchor,
         Signal<bool> isOpen,
         Func<Element> content,
         PopupPlacement placement,
-        ShowMotion? motion,
-        bool escDismisses
+        ShowMotion? motion
     )
     {
         // The strings of the window's locale, read where the flyout is declared (design §2.13).
@@ -170,7 +169,7 @@ public static partial class Primitive
             isOpen,
             () =>
             {
-                var root = new DialogRoot(tree) { EscDismisses = escDismisses };
+                var root = new DialogRoot(tree) { EscDismisses = true };
                 Element surface = Box(DialogRoot.Key.Provide(root, content)).OnActionsOf<DialogAction>(root.Handle, root.Can);
                 root.Attach(surface.Node);
                 NodeHandle node = surface.Node;

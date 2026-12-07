@@ -155,6 +155,53 @@ public sealed class FlyoutTests
     }
 
     /// <summary>
+    /// In a flyout with a button row, Enter presses the default button, and Esc closes the flyout without pressing the cancel button
+    /// (design §13.1, "Closing": a flyout closes on Esc).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A closed flyout of a focusable box of 50 × 20 and a row of "OK" (1, default) and "Cancel" (2, Cancel), whose choice is
+    ///   recorded.
+    ///
+    /// Steps:
+    /// - Open it; Enter; read. Esc and settle.
+    ///
+    /// Expected:
+    /// - Enter chose 1 and left the flyout open (closing is the app's); Esc chose nothing more, and closed it, the signal false.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Flyout_WithARow_EnterPressesTheDefault_AndEscCloses()
+    {
+        var open = Signal.Create(false);
+        var chosen = new List<int>();
+        DialogButton<int>[] buttons = [new("OK", 1) { IsDefault = true }, new("Cancel", 2, DialogButtonKind.Cancel)];
+        var presenter = new BoxPresenter();
+        await using Scene scene = await Scene.StartAsync(open, opener =>
+            opener.Flyout(open, () =>
+                Column(
+                    Box().Width(50).Height(20).Focusable(),
+                    DialogButtons(buttons, chosen.Add, new DialogButtonsOptions { Button = presenter.Button })
+                )
+            )
+        );
+        HeadlessApp app = scene.App;
+
+        open.Set(true);
+        _ = app.PumpAndSettle();
+        _ = app.Keyboard.Press(Key.Enter);
+        _ = app.PumpAndSettle();
+        bool stayed = app.Popups.Count == 1;
+        _ = app.Keyboard.Press(Key.Escape);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal([1], chosen);
+        Assert.True(stayed);
+        Assert.Empty(app.Popups);
+        Assert.False(open.Get());
+    }
+
+    /// <summary>
     /// A popconfirm's button closes it and then calls the choice with its value; Enter presses its default button; the first focus
     /// is the least harmful button of a destructive confirmation.
     /// </summary>

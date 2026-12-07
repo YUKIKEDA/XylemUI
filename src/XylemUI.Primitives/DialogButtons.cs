@@ -445,8 +445,9 @@ public static partial class Primitive
         private readonly List<DialogRow> _rows = [];
 
         /// <summary>
-        /// Gets a value indicating whether Esc closes the popup rather than pressing a button: a popconfirm's (design §13.1, "Keys"),
-        /// whose <see cref="DialogActions.Cancel"/> goes on to the window's <see cref="PopupActions.Dismiss"/>.
+        /// Gets a value indicating whether Esc closes the popup rather than pressing a button: a flyout's and a popconfirm's (design
+        /// §13.1, "Keys" and "Closing"), whose <see cref="DialogActions.Cancel"/> goes on to the window's
+        /// <see cref="PopupActions.Dismiss"/>.
         /// </summary>
         public bool EscDismisses { get; init; }
 
@@ -644,7 +645,7 @@ public static partial class Primitive
                 return IsEnabled(preferred) ? preferred.Press : null;
             }
 
-            // A popconfirm's Esc closes it, as a press outside it does.
+            // A flyout's Esc closes it, as a press outside it does.
             if (EscDismisses)
             {
                 return null;
