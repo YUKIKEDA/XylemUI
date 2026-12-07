@@ -639,6 +639,189 @@ public sealed class CandidateListTests
     }
 
     /// <summary>
+    /// An IsOpen the app passes opens the list when the app writes true to it, closes it when the app writes false, and hears false
+    /// when the list closes by itself and true when typing opens it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An empty field with a candidate list of six fruits filtered by their start and an IsOpen signal, and the focus.
+    ///
+    /// Steps:
+    /// - Write true to IsOpen and settle; read the popups and the shown rows. Press Escape and settle; read IsOpen and the popups.
+    ///   Type "b" and settle; read IsOpen. Write false to IsOpen and settle; read the popups and the field's open state.
+    ///
+    /// Expected:
+    /// - After true: one popup that shows the six fruits. After Escape: IsOpen false, no popup. After "b": IsOpen true. After false:
+    ///   no popup, the field not open.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task IsOpen_TheAppOpensAndCloses_AndHearsTheListsOwnChanges()
+    {
+        var isOpen = Signal.Create(false);
+        await using Candidates list = await Candidates.StartAsync(isOpen: isOpen);
+
+        isOpen.Set(true);
+        _ = list.App.PumpAndSettle();
+        int openedPopups = list.App.Popups.Count;
+        string[] opened = list.Shown();
+        _ = list.App.Keyboard.Press(Key.Escape);
+        _ = list.App.PumpAndSettle();
+        (bool, int) escaped = (isOpen.Get(), list.App.Popups.Count);
+        _ = list.App.Keyboard.Type("b");
+        _ = list.App.PumpAndSettle();
+        bool typed = isOpen.Get();
+        isOpen.Set(false);
+        _ = list.App.PumpAndSettle();
+
+        Assert.Equal(1, openedPopups);
+        Assert.Equal(Fruits, opened);
+        Assert.Equal((false, 0), escaped);
+        Assert.True(typed);
+        Assert.Empty(list.App.Popups);
+        Assert.False(list.Has(list.Field.Node, PseudoState.Open));
+    }
+
+    /// <summary>
+    /// The panel the app gives wraps the list: it is the popup's content, and it is what hides when no candidate is left.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field with a candidate list of six fruits filtered by their start and a panel that puts the list in a box with a padding
+    ///   of 4, and the focus.
+    ///
+    /// Steps:
+    /// - Type "a" and settle; read the popup's content, the panel's height, and its first child's height. Type "z" and settle; read
+    ///   whether the content is hidden.
+    ///
+    /// Expected:
+    /// - The content is the panel's node; the panel is 8 higher than the list in it (two rows of 20); after "az" the panel is hidden.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Panel_WrapsTheList_AndHidesWithIt()
+    {
+        NodeHandle panel = default;
+        await using Candidates list = await Candidates.StartAsync(panel: inner =>
+        {
+            Element box = Box(inner).Padding(4);
+            panel = box.Node;
+            return box;
+        });
+
+        _ = list.App.Keyboard.Type("a");
+        _ = list.App.PumpAndSettle();
+        NodeHandle content = list.ContentNode();
+        float panelHeight = list.App.Tree.Nodes.GetRef(content).Layout.Rect.Height;
+        float listHeight = list.App.Tree.Nodes.GetRef(list.App.Tree.Nodes.GetRef(content).FirstChild).Layout.Rect.Height;
+        _ = list.App.Keyboard.Type("z");
+        _ = list.App.PumpAndSettle();
+
+        Assert.Equal(panel, content);
+        Assert.Equal((48f, 40f), (panelHeight, listHeight));
+        Assert.True(list.ContentHidden());
+    }
+
+    /// <summary>
+    /// The default placement, below the field, goes above it when the list does not fit below (design §13.1, "Placement and height").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field below a box 270 high in the 300 high window, with a candidate list of six fruits filtered by their start, and the
+    ///   focus.
+    ///
+    /// Steps:
+    /// - Type "a" and settle; read the frame and the bounds of the field's text.
+    ///
+    /// Expected:
+    /// - The frame's bottom is at or above the text's top, and its top in the window.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Placement_GoesAbove_WhenTheListDoesNotFitBelow()
+    {
+        await using Candidates list = await Candidates.StartAsync(top: 270);
+        _ = list.App.Keyboard.Type("a");
+        _ = list.App.PumpAndSettle();
+        Rect frame = list.FrameRect();
+        Assert.True(list.Client.BoundsOf(0, 1, out Rect text));
+
+        Assert.True(frame.Y >= 0 && frame.Y + frame.Height <= text.Y, $"The frame {frame}, the text {text}.");
+    }
+
+    /// <summary>
+    /// A new list of candidates while the list is open filters again in the same popup: the rows show the new candidates the text
+    /// keeps, more rows are made for a longer list, and the first is selected.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field with a candidate list of six fruits filtered by their start, open after typing "a", and the focus.
+    ///
+    /// Steps:
+    /// - Read the popup's root. Write a new list of eight candidates, seven of them starting with "a", and settle; read the popup's
+    ///   root, the shown rows, and the selected one.
+    ///
+    /// Expected:
+    /// - The same popup root; the seven candidates that start with "a", in their order; the first selected.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Items_ReplacedWhileOpen_FilterAgainInTheSamePopup()
+    {
+        var source = Signal.Create<IReadOnlyList<string>>(Fruits);
+        await using Candidates list = await Candidates.StartAsync(source: source);
+        _ = list.App.Keyboard.Type("a");
+        _ = list.App.PumpAndSettle();
+        Element root = list.App.Popups[0];
+
+        source.Set(["avocado", "apple", "acai", "banana", "almond", "apricot", "anise", "artichoke"]);
+        _ = list.App.PumpAndSettle();
+
+        Assert.Equal([root], list.App.Popups);
+        Assert.Equal(["avocado", "apple", "acai", "almond", "apricot", "anise", "artichoke"], list.Shown());
+        Assert.Equal("avocado", list.Selected());
+    }
+
+    /// <summary>
+    /// The list follows the rule of siblings as a standard popup does (design §7.3, "Siblings and parent"): a standard popup that
+    /// opens beside it closes it, and it closes a standard popup beside it when it opens; the focus stays in the field.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field with a candidate list of six fruits filtered by their start and an IsOpen signal, a box beside it with a standard
+    ///   popup of no focusable content, and the focus on the field.
+    ///
+    /// Steps:
+    /// - Type "a" and settle. Write true to the standard popup's signal and settle; read the popups, IsOpen, and the focus. Type "p"
+    ///   and settle; read the popups, the standard popup's signal, IsOpen, and the focus.
+    ///
+    /// Expected:
+    /// - After the standard popup opens: one popup, IsOpen false, the focus on the field. After "p": one popup, the standard popup's
+    ///   signal false, IsOpen true, the focus on the field.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Siblings_AStandardPopupAndTheListCloseEachOther()
+    {
+        var isOpen = Signal.Create(false);
+        var sibling = Signal.Create(false);
+        await using Candidates list = await Candidates.StartAsync(isOpen: isOpen, sibling: sibling);
+        _ = list.App.Keyboard.Type("a");
+        _ = list.App.PumpAndSettle();
+        Assert.True(isOpen.Get());
+
+        sibling.Set(true);
+        _ = list.App.PumpAndSettle();
+        (int, bool, bool) standardOpened = (list.App.Popups.Count, isOpen.Get(), list.App.Tree.Focus.Focused == list.Field.Node);
+        _ = list.App.Keyboard.Type("p");
+        _ = list.App.PumpAndSettle();
+        (int, bool, bool, bool) listOpened = (list.App.Popups.Count, sibling.Get(), isOpen.Get(), list.App.Tree.Focus.Focused == list.Field.Node);
+
+        Assert.Equal((1, false, true), standardOpened);
+        Assert.Equal((1, false, true, true), listOpened);
+    }
+
+    /// <summary>
     /// The options refuse what they cannot take: a TextEditing given to a second field, and a most height that is not positive.
     /// </summary>
     /// <remarks>
@@ -706,14 +889,19 @@ public sealed class CandidateListTests
             IReadOnlySignal<TextSelection?>? range = null,
             string text = "",
             ScrollState? scroll = null,
-            int? maxLength = null
+            int? maxLength = null,
+            Signal<bool>? isOpen = null,
+            Func<Element, Element>? panel = null,
+            float top = 0,
+            IReadOnlySignal<IReadOnlyList<string>>? source = null,
+            Signal<bool>? sibling = null
         )
         {
             var value = Signal.Create(text);
             TextEditing editing = null!;
             Element field = default;
             Element other = default;
-            IReadOnlySignal<IReadOnlyList<string>> source = Signal.Create<IReadOnlyList<string>>(items ?? Fruits);
+            source ??= Signal.Create<IReadOnlyList<string>>(items ?? Fruits);
             Func<string, string, bool>? match =
                 !filter ? null
                 : contains ? static (typed, c) => c.Contains(typed, StringComparison.Ordinal)
@@ -741,12 +929,27 @@ public sealed class CandidateListTests
                                 Filter = match,
                                 TextOf = textOf ? static c => c : null,
                                 AnchorRange = range,
+                                IsOpen = isOpen,
+                                Panel = panel,
                             }
                         );
                     other = Box().Width(20).Height(20).Focusable();
                     if (scroll is not null)
                     {
                         return Box(Column(field, Box().Height(400))).Height(100).Overflow(Overflow.Visible, Overflow.Scroll).ScrollState(scroll);
+                    }
+
+                    if (top > 0)
+                    {
+                        return Column(Box().Height(top), Row(field, other));
+                    }
+
+                    if (sibling is not null)
+                    {
+                        return Column(
+                            Row(field, other),
+                            Box().Width(50).Height(20).Popup(sibling, () => Box().Width(50).Height(20), new PopupOptions())
+                        );
                     }
 
                     return inPopup is null
@@ -827,6 +1030,9 @@ public sealed class CandidateListTests
         }
 
         private NodeHandle Frame() => App.Tree.Nodes.GetRef(App.Popups[^1].Node).FirstChild;
+
+        // The popup's content: the list, or the app's panel around it.
+        public NodeHandle ContentNode() => Content();
 
         private NodeHandle Content() => App.Tree.Nodes.GetRef(Frame()).FirstChild;
 
