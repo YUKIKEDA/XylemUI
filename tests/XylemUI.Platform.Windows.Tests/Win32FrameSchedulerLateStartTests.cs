@@ -169,6 +169,112 @@ public sealed unsafe class Win32FrameSchedulerLateStartTests(UiThreadFixture ui)
         );
 
     /// <summary>
+    /// The frame after one run at once from idle waits until one period after that frame's present while the statistics have not
+    /// counted a refresh after it, also after a long callback and with statistics older than 1 s or none; once they count one, the
+    /// late start follows the statistics again.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A scheduler whose clock is an event, with a reader whose last refresh is 1.5 s before now (DWM composes the window and
+    ///   the statistics stand still), and the monitor's 60 Hz as the period.
+    ///
+    /// Steps:
+    /// - Start an animation whose first frame, asked for from idle, takes 3 ms and presents at 10,003 ms; give a signal for the
+    ///   next frame at 10,005 ms, and the late start's timer at 10,021.167 ms (1.5 ms after 10,003 + 16.667 ms).
+    /// - Give a signal for the frame after it.
+    /// - Stop the animation; ask for a frame from idle and start the animation again with no statistics (the reader fails); give a
+    ///   signal 1 ms later.
+    /// - Stop; make the statistics fresh and start the animation again at 10,100 ms with the reader's last refresh at 10,100.5 ms
+    ///   (after the present); give a signal at 10,101 ms and the timer at 10,114.667 ms (1.5 ms after the margin before
+    ///   10,117.167 ms).
+    ///
+    /// Expected:
+    /// - The first signal does not run the frame; the timer runs it, and its wake is counted 1.5 ms late, so it was set for
+    ///   10,019.667 ms.
+    /// - The frame after it runs on its signal at once (only the frame after the one run at once waits).
+    /// - With no statistics, the next frame waits for its late start too.
+    /// - With statistics that count the present, the wait is the usual one: the timer's wake is counted 1.5 ms late again.
+    /// - Two frames are counted as held after a frame run at once.
+    /// </remarks>
+    [Fact]
+    public void FrameAfterOneRunAtOnce_WaitsAPeriodFromItsPresent_UntilTheStatisticsCountIt() =>
+        Run(
+            (scheduler, clock, refresh, animation) =>
+            {
+                refresh.Last = refresh.Now - 1500;
+                animation.Body = () => refresh.Now += 3;
+                animation.Start();
+                animation.Body = null;
+                Assert.Equal(1, animation.Runs);
+
+                refresh.Now = 10_005;
+                scheduler.RunFrame(WAIT.WAIT_OBJECT_0);
+                Assert.Equal((1, true), (animation.Runs, scheduler.IsLateWaiting));
+                refresh.Now = 10_003 + 16.6667 + 1.5;
+                scheduler.RunFrame(WAIT.WAIT_OBJECT_0);
+                Assert.Equal((2, 1L, 1L), (animation.Runs, scheduler.LateStarts, scheduler.LateWakes.Count));
+                Assert.Equal(1.5, scheduler.LateWakes.LatestMilliseconds, 2);
+
+                scheduler.RunFrame(WAIT.WAIT_OBJECT_0);
+                Assert.Equal((3, false), (animation.Runs, scheduler.IsLateWaiting));
+
+                animation.Stop();
+                scheduler.RunFrame(WAIT.WAIT_OBJECT_0);
+                refresh.Readable = false;
+                animation.Start();
+                refresh.Now += 1;
+                scheduler.RunFrame(WAIT.WAIT_OBJECT_0);
+                Assert.True(scheduler.IsLateWaiting);
+                scheduler.RunFrame(WAIT.WAIT_OBJECT_0);
+                Assert.Equal(2L, scheduler.LateStarts);
+
+                animation.Stop();
+                scheduler.RunFrame(WAIT.WAIT_OBJECT_0);
+                refresh.Readable = true;
+                refresh.Now = 10_100;
+                refresh.Last = 10_100.5;
+                animation.Start();
+                refresh.Now = 10_101;
+                scheduler.RunFrame(WAIT.WAIT_OBJECT_0);
+                Assert.True(scheduler.IsLateWaiting);
+                refresh.Now = 10_100.5 + 16.6667 - 4 + 1.5;
+                scheduler.RunFrame(WAIT.WAIT_OBJECT_0);
+                Assert.Equal((3L, 2L), (scheduler.LateStarts, scheduler.LateWakes.Count));
+                Assert.Equal(1.5, scheduler.LateWakes.LatestMilliseconds, 2);
+                Assert.Equal(2L, scheduler.WaitsAfterAtOnce);
+            }
+        );
+
+    /// <summary>
+    /// The frame after one run at once runs on its signal at once when the period after that present is 0.5 ms away or less.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A scheduler whose clock is an event, with a reader whose last refresh is 1.5 s before now, and the monitor's 60 Hz as
+    ///   the period.
+    ///
+    /// Steps:
+    /// - Start an animation, whose first frame runs at once and presents at 10,000 ms; give a signal for the next frame at
+    ///   10,016.5 ms.
+    ///
+    /// Expected:
+    /// - The frame runs on the signal, and no late start is counted; the frame is counted as held after the frame run at once.
+    /// </remarks>
+    [Fact]
+    public void FrameAfterOneRunAtOnce_RunsAtOnce_WhenThePeriodIsAlmostOver() =>
+        Run(
+            (scheduler, clock, refresh, animation) =>
+            {
+                refresh.Last = refresh.Now - 1500;
+                animation.Start();
+                refresh.Now = 10_016.5;
+                scheduler.RunFrame(WAIT.WAIT_OBJECT_0);
+                Assert.Equal((2, 0L, false), (animation.Runs, scheduler.LateStarts, scheduler.IsLateWaiting));
+                Assert.Equal(1L, scheduler.WaitsAfterAtOnce);
+            }
+        );
+
+    /// <summary>
     /// The period is derived from two refreshes 30 apart, and the scheduler anchors again when the count goes back or the period
     /// is out of range.
     /// </summary>
