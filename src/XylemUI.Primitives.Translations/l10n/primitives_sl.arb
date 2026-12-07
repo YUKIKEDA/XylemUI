@@ -1,5 +1,5 @@
 {
-  "@@x-xylem-untranslated": ["keyboardKeyEnter", "keyboardKeyTab", "keyboardKeyArrowLeft", "keyboardKeyArrowRight", "keyboardKeyArrowUp", "keyboardKeyArrowDown", "keyboardKeyContextMenu"],
+  "@@x-xylem-untranslated": ["keyboardKeyEnter", "keyboardKeyTab", "keyboardKeyArrowLeft", "keyboardKeyArrowRight", "keyboardKeyArrowUp", "keyboardKeyArrowDown", "keyboardKeyContextMenu", "ratingValueLabel", "ratingCommunityValueLabel", "ratingUnsetLabel", "ratingRoleDescription", "minimizeButtonLabel", "maximizeButtonLabel", "restoreButtonLabel"],
   "keyboardKeyControl": "Ktrl",
   "@keyboardKeyControl": {"x-xylem-flutter": "material"},
   "keyboardKeyAlt": "Alt.",
@@ -55,5 +55,15 @@
   "keyboardKeyNumpadDivide": "Štev. /",
   "@keyboardKeyNumpadDivide": {"x-xylem-flutter": "material"},
   "keyboardKeyNumpadDecimal": "Štev. .",
-  "@keyboardKeyNumpadDecimal": {"x-xylem-flutter": "material"}
+  "@keyboardKeyNumpadDecimal": {"x-xylem-flutter": "material"},
+  "okButtonLabel": "V REDU",
+  "@okButtonLabel": {"x-xylem-flutter": "material"},
+  "cancelButtonLabel": "Prekliči",
+  "@cancelButtonLabel": {"x-xylem-flutter": "material"},
+  "dialogLabel": "Pogovorno okno",
+  "@dialogLabel": {"x-xylem-flutter": "material"},
+  "alertDialogLabel": "Opozorilo",
+  "@alertDialogLabel": {"x-xylem-flutter": "material"},
+  "closeButtonLabel": "Zapri",
+  "@closeButtonLabel": {"x-xylem-flutter": "material"}
 }

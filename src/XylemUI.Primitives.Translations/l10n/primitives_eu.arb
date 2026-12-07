@@ -1,5 +1,5 @@
 {
-  "@@x-xylem-untranslated": ["keyboardKeyEnter", "keyboardKeyTab", "keyboardKeyArrowLeft", "keyboardKeyArrowRight", "keyboardKeyArrowUp", "keyboardKeyArrowDown", "keyboardKeyContextMenu"],
+  "@@x-xylem-untranslated": ["keyboardKeyEnter", "keyboardKeyTab", "keyboardKeyArrowLeft", "keyboardKeyArrowRight", "keyboardKeyArrowUp", "keyboardKeyArrowDown", "keyboardKeyContextMenu", "ratingValueLabel", "ratingCommunityValueLabel", "ratingUnsetLabel", "ratingRoleDescription", "minimizeButtonLabel", "maximizeButtonLabel", "restoreButtonLabel"],
   "keyboardKeyControl": "Ktrl",
   "@keyboardKeyControl": {"x-xylem-flutter": "material"},
   "keyboardKeyAlt": "Alt",
@@ -55,5 +55,15 @@
   "keyboardKeyNumpadDivide": "Zenbakizko teklatuko /",
   "@keyboardKeyNumpadDivide": {"x-xylem-flutter": "material"},
   "keyboardKeyNumpadDecimal": "Zenbakizko teklatuko .",
-  "@keyboardKeyNumpadDecimal": {"x-xylem-flutter": "material"}
+  "@keyboardKeyNumpadDecimal": {"x-xylem-flutter": "material"},
+  "okButtonLabel": "Ados",
+  "@okButtonLabel": {"x-xylem-flutter": "material"},
+  "cancelButtonLabel": "Utzi",
+  "@cancelButtonLabel": {"x-xylem-flutter": "material"},
+  "dialogLabel": "Leihoa",
+  "@dialogLabel": {"x-xylem-flutter": "material"},
+  "alertDialogLabel": "Alerta",
+  "@alertDialogLabel": {"x-xylem-flutter": "material"},
+  "closeButtonLabel": "Itxi",
+  "@closeButtonLabel": {"x-xylem-flutter": "material"}
 }

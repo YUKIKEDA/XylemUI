@@ -122,7 +122,7 @@ public static class TodoApp
                         .Height(ListHeight)
                         .DropTarget(new DropTargetOptions<DroppedText> { Drop = (in DragEvent<DroppedText> e) => model.Add(e.Value.Text) })
                         .DragOver(new PaintStyle { Background = ItemHighlight }),
-                    Dialog(model.Confirming, () => ConfirmPanel(model), new DialogOptions { Backdrop = Backdrop })
+                    Dialog(model.Confirming, () => ConfirmPanel(model), new DialogOptions { Backdrop = Backdrop, Kind = DialogKind.Alert })
                 )
                 .Gap(8)
                 .Padding(12)
@@ -159,11 +159,29 @@ public static class TodoApp
             .Disabled(new PaintStyle { Foreground = DisabledColor });
     }
 
-    // The dialog's panel: the question, and the buttons that remove the item and keep it.
+    // The dialog's panel: the question, which names the dialog, what removing means, which describes it, and the row of the button
+    // that removes the item and the one that keeps it (design §13.1, "The dialog and flyout group"). Removing destroys the item, so
+    // Cancel takes the first focus; Enter there keeps the item, and Esc does anywhere.
     private static Element ConfirmPanel(TodoModel model) =>
         Column(
-                Text((ref text) => text.Write($"Remove \"{model.Pending.Get()?.Name}\"?")),
-                Row(Styled(Text("Remove"), model.ConfirmRemove), Styled(Text("Cancel"), model.CancelRemove)).Gap(6)
+                DialogTitle(Text((ref text) => text.Write($"Remove \"{model.Pending.Get()?.Name}\"?"))),
+                DialogDescription(Text("It cannot be brought back.").Foreground(DisabledColor)),
+                DialogButtons<bool>(
+                        [new("Remove", true) { IsDefault = true, IsDestructive = true }, new("Cancel", false, DialogButtonKind.Cancel)],
+                        remove =>
+                        {
+                            if (remove)
+                            {
+                                model.ConfirmRemove();
+                            }
+                            else
+                            {
+                                model.CancelRemove();
+                            }
+                        },
+                        new DialogButtonsOptions { Button = static (look, press) => Styled(Text(look.Label), press) }
+                    )
+                    .Gap(6)
             )
             .Gap(12)
             .Padding(16)

@@ -502,6 +502,10 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
         if (node.More is { } more)
         {
             SetMore(made, more);
+
+            // The adapter gives it to UIA as the LocalizedControlType (accesskit_windows 0.35.1's `adapters/windows/src/node.rs`,
+            // lines 267 to 271): a rating's "Rating Slider" (design §13.1, "The selection group", "Rating").
+            SetText(made, more.RoleDescription, TextProperty.RoleDescription);
         }
 
         if ((node.States & AccessibilityStates.ClipsChildren) != 0)
@@ -886,6 +890,9 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
                 case TextProperty.Url:
                     AccessKit.NodeSetUrl(made, bytes, (nuint)length);
                     break;
+                case TextProperty.RoleDescription:
+                    AccessKit.NodeSetRoleDescription(made, bytes, (nuint)length);
+                    break;
                 default:
                     AccessKit.NodeSetAuthorId(made, bytes, (nuint)length);
                     break;
@@ -911,5 +918,6 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
         AuthorId,
         Placeholder,
         Url,
+        RoleDescription,
     }
 }

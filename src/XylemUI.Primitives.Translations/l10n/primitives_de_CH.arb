@@ -1,0 +1,7 @@
+{
+  "@@x-xylem-untranslated": ["keyboardKeyEnter", "keyboardKeyTab", "keyboardKeyArrowLeft", "keyboardKeyArrowRight", "keyboardKeyArrowUp", "keyboardKeyArrowDown", "keyboardKeyContextMenu", "ratingValueLabel", "ratingCommunityValueLabel", "ratingUnsetLabel", "ratingRoleDescription", "minimizeButtonLabel", "maximizeButtonLabel", "restoreButtonLabel"],
+  "cancelButtonLabel": "ABBRECHEN",
+  "@cancelButtonLabel": {"x-xylem-flutter": "material"},
+  "closeButtonLabel": "SCHLIEẞEN",
+  "@closeButtonLabel": {"x-xylem-flutter": "material"}
+}

@@ -362,6 +362,28 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
+    /// Sets the text that tells assistive technology what kind of part a node is, over its role's own (AccessKit's role description,
+    /// UIA's LocalizedControlType): a rating's "Rating Slider" (design §13.1, "The selection group", "Rating"). Freeing the node takes
+    /// it away.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="description">The text.</param>
+    internal void SetAccessibilityRoleDescription(NodeHandle node, string description)
+    {
+        _a11y.RoleDescriptions[node] = description;
+        MarkAccessibilitySelf(node);
+    }
+
+    /// <summary>
+    /// Returns the text of what kind of part a node is (<see cref="SetAccessibilityRoleDescription"/>), or <see langword="null"/> for
+    /// none.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The text.</returns>
+    internal string? AccessibilityRoleDescriptionOf(NodeHandle node) =>
+        _a11y.RoleDescriptions.Count > 0 && _a11y.RoleDescriptions.TryGetValue(node, out string? description) ? description : null;
+
+    /// <summary>
     /// Returns what gives a node's value in a range (<see cref="SetAccessibilityRange"/>), or <see langword="null"/> for none.
     /// </summary>
     /// <param name="node">The node.</param>
@@ -3078,6 +3100,11 @@ internal sealed partial class UiTree
             _ = _a11y.Ranges.Remove(node);
         }
 
+        if (_a11y.RoleDescriptions.Count > 0)
+        {
+            _ = _a11y.RoleDescriptions.Remove(node);
+        }
+
         if (_watchers.Map.Count > 0)
         {
             _ = _watchers.Map.Remove(node);
@@ -3281,6 +3308,9 @@ internal sealed partial class UiTree
 
         // What gives the nodes' values in a range (a slider's thumbs).
         public Dictionary<NodeHandle, IAccessibilityRange> Ranges { get; } = [];
+
+        // The texts of what kind of part the nodes are (a rating's).
+        public Dictionary<NodeHandle, string> RoleDescriptions { get; } = [];
 
         // The anchors of the popups, with the popup each opens.
         public Dictionary<NodeHandle, PopupBlock> Anchors { get; } = [];

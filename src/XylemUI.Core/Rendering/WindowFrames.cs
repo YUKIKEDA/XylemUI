@@ -501,8 +501,8 @@ internal sealed partial class WindowFrames
     }
 
     // Places each popup's frame against its anchor after a layout (design §7.3, "Placement"): its anchor rectangle in the window, its
-    // size, and the window's client area as the bounds. A popup that is not modal closes when a scroll container its anchor is in has
-    // scrolled since it was first placed, or when its anchor is gone.
+    // size, and the window's client area as the bounds. A popup that is not modal (of Transient, only with light dismiss) closes when a
+    // scroll container its anchor is in has scrolled since it was first placed; any popup closes when its anchor is gone.
     private void PlacePopups()
     {
         Rect window = _tree.Nodes.GetRef(_root).Layout.Rect;
@@ -555,7 +555,8 @@ internal sealed partial class WindowFrames
         }
     }
 
-    // Whether a scroll container above the anchor of a popup that is not modal scrolled since the popup was first placed.
+    // Whether a scroll container above the anchor of a popup that closes on a scroll (not modal, and a popup of Transient only with
+    // light dismiss) scrolled since the popup was first placed.
     private bool ScrolledAway(PopupHandle popup)
     {
         Vector2 scroll = ScrollAbove(popup.Anchor);
@@ -566,7 +567,7 @@ internal sealed partial class WindowFrames
             return false;
         }
 
-        return scroll != popup.AnchorScroll && !popup.Options.IsModal;
+        return scroll != popup.AnchorScroll && popup.Options.ClosesOnDeactivationAndScroll;
     }
 
     // The sum of the scroll positions of the scroll containers above a node, up to its render root.

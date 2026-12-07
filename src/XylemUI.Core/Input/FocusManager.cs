@@ -38,6 +38,14 @@ internal sealed class FocusManager
     // The node the window's scope had focused last, for a popup's scope that gives the focus back to it.
     private NodeHandle _rootFocused;
 
+    // The scopes of popups of Transient among _scopes: pushed while the focus is in their popup (design §7.3, "Entering from the
+    // keyboard").
+    private int _transientScopes;
+
+    // The anchors a walk in the order of Tab is in the popups of Transient of, innermost last, reused: the walk allocates nothing
+    // while it is no deeper than the array.
+    private TabFrame[] _tabFrames = new TabFrame[4];
+
     /// <summary>
     /// Initializes a new instance of the <see cref="FocusManager"/> class.
     /// </summary>
@@ -155,6 +163,11 @@ internal sealed class FocusManager
 
         FocusScope popped = _scopes[index];
         _scopes.RemoveAt(index);
+        if (popped.IsTransientShow)
+        {
+            _transientScopes--;
+        }
+
         if (Tree.Nodes.IsAlive(Focused) && !IsInside(Focused, owner))
         {
             return;
@@ -172,6 +185,131 @@ internal sealed class FocusManager
         else
         {
             Lose(owner);
+        }
+    }
+
+    /// <summary>
+    /// Returns whether a scope is pushed for a popup: a standard popup's while it is open, and a <see cref="PopupShowMode.Transient"/>
+    /// one's while the focus is in it (design §7.3, "Entering from the keyboard").
+    /// </summary>
+    /// <param name="owner">The popup's root.</param>
+    /// <returns>Whether its scope is pushed.</returns>
+    public bool HasScope(NodeHandle owner)
+    {
+        for (int i = _scopes.Count - 1; i >= 0; i--)
+        {
+            if (_scopes[i].Owner == owner)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
+    /// Moves the focus between the popups of <see cref="PopupShowMode.Transient"/> and the node it came from:
+    /// <see cref="PopupActions.ToggleFocus"/> (design §7.3, "Entering from the keyboard"). With the focus in such a popup, its scope is
+    /// popped and the focus goes back to the node focused when it entered (<see cref="PopScope"/>). Otherwise the focus goes to the
+    /// first node in the order of Tab of the front such popup that has one; while a modal popup is open, only a popup whose anchor is
+    /// in it counts.
+    /// </summary>
+    /// <returns>Whether the focus moved.</returns>
+    public bool ToggleTransientFocus()
+    {
+        for (int i = _scopes.Count - 1; i >= 0; i--)
+        {
+            if (_scopes[i].IsTransientShow)
+            {
+                PopScope(_scopes[i].Owner);
+                return true;
+            }
+        }
+
+        NodeHandle entry = TransientEntry();
+        if (entry.IsNone)
+        {
+            return false;
+        }
+
+        Request(entry);
+        AskToReveal(entry);
+        return true;
+    }
+
+    /// <summary>
+    /// Returns whether <see cref="ToggleTransientFocus"/> would move the focus.
+    /// </summary>
+    /// <returns>Whether it would.</returns>
+    public bool CanToggleTransientFocus()
+    {
+        Tree.Actions.TrackPopups();
+        Tree.Actions.TrackFocus();
+        Tree.Actions.TrackOrder();
+        return _transientScopes > 0 || !TransientEntry().IsNone;
+    }
+
+    // The node F6 moves the focus to from outside the popups of Transient: the first in the order of Tab of the front such popup that
+    // has one that can take the focus; none otherwise. While a modal popup is open, only a popup anchored in it has one, as the
+    // modal scope limits CanFocus to its own nodes and the popups opened from them.
+    private NodeHandle TransientEntry()
+    {
+        if (Tree.Popups.TransientCount == 0)
+        {
+            return default;
+        }
+
+        IReadOnlyList<PopupHandle> open = Tree.Popups.Opened;
+        for (int i = open.Count - 1; i >= 0; i--)
+        {
+            PopupHandle popup = open[i];
+            if (!popup.Options.IsTransientShow || popup.Closing)
+            {
+                continue;
+            }
+
+            NodeHandle first = Next(popup.Root, backward: false, current: default);
+            if (!first.IsNone && CanFocus(first))
+            {
+                return first;
+            }
+        }
+
+        return default;
+    }
+
+    // Keeps the scopes of the popups of Transient with the focus (design §7.3, "Entering from the keyboard"): the scope of each such
+    // popup the focus left is popped, with no move of the focus, and the focus that enters such a popup pushes its scope, which gives
+    // the focus back to the node it came from.
+    private void SyncTransientScopes(NodeHandle node, NodeHandle previous)
+    {
+        if (_transientScopes > 0)
+        {
+            for (int i = _scopes.Count - 1; i >= 0; i--)
+            {
+                if (_scopes[i].IsTransientShow && !IsInside(node, _scopes[i].Owner))
+                {
+                    _scopes.RemoveAt(i);
+                    _transientScopes--;
+                }
+            }
+        }
+
+        if (
+            Tree.Popups.TransientCount > 0
+            && Tree.Popups.PopupContaining(node) is { Closing: false, Options.IsTransientShow: true } popup
+            && !HasScope(popup.Root)
+        )
+        {
+            _scopes.Add(
+                new FocusScope
+                {
+                    Owner = popup.Root,
+                    RestoreTo = previous,
+                    IsTransientShow = true,
+                }
+            );
+            _transientScopes++;
         }
     }
 
@@ -391,10 +529,16 @@ internal sealed class FocusManager
     /// <returns>Whether there is a node to move to.</returns>
     public bool CanMoveInTabOrder(bool backward)
     {
-        // The move is in the top scope, which is another when a popup opens or starts to leave. Where the focus is does not change
-        // the answer: a move from the only node that takes the focus comes back to it.
+        // The move is in the top scope, which is another when a popup opens or starts to leave, or when the focus enters or leaves
+        // a popup of Transient. Where the focus is does not change the answer otherwise: a move from the only node that takes the
+        // focus comes back to it.
         Tree.Actions.TrackPopups();
         Tree.Actions.TrackOrder();
+        if (Tree.Popups.TransientCount > 0)
+        {
+            Tree.Actions.TrackFocus();
+        }
+
         NodeHandle root = _scopes.Count > 0 ? _scopes[^1].Owner : Tree.Root;
         NodeHandle current = Tree.Nodes.IsAlive(Focused) && CanFocus(Focused) ? Focused : default;
         return !root.IsNone && !Next(root, backward, current).IsNone;
@@ -475,9 +619,12 @@ internal sealed class FocusManager
 
     // The node a move in the order of Tab goes to from a node, or none: one walk of the scope's subtree. A node that is no stop of
     // Tab is passed but has its place, so a move from it goes on in the order; a disabled subtree is passed, but for its top node
-    // when it takes the focus while disabled (design §13.1).
+    // when it takes the focus while disabled (design §13.1). The content of each open popup of Transient follows its anchor's
+    // subtree, in the order of the layers (design §7.3, "Entering from the keyboard").
     private NodeHandle Next(NodeHandle root, bool backward, NodeHandle current)
     {
+        NodeHandle boundary = root;
+        int depth = 0;
         int currentIndex = current.IsNone ? 0 : Tree.Nodes.GetRef(current).Input!.TabIndex;
         bool passed = false;
         NodeHandle best = default;
@@ -540,7 +687,7 @@ internal sealed class FocusManager
                 }
             }
 
-            node = NextAfterSubtree(node, root);
+            node = NextAfterSubtree(node, ref boundary, ref depth);
         }
 
         return current.IsNone || best.IsNone ? end : best;
@@ -661,6 +808,20 @@ internal sealed class FocusManager
             _hasPending = false;
         }
 
+        // The scopes of the popups of Transient the lost node is in go with the focus, as when the focus leaves them (design §7.3,
+        // "Entering from the keyboard"); the focus moves nowhere.
+        if (_transientScopes > 0)
+        {
+            for (int i = _scopes.Count - 1; i >= 0; i--)
+            {
+                if (_scopes[i].IsTransientShow && IsInside(focused, _scopes[i].Owner))
+                {
+                    _scopes.RemoveAt(i);
+                    _transientScopes--;
+                }
+            }
+        }
+
         ReactiveRuntime.EnterBatch();
         try
         {
@@ -684,12 +845,50 @@ internal sealed class FocusManager
     /// </summary>
     internal void StopPropagation() => _stopped = true;
 
-    // The node after a subtree in the tree's order: the next sibling of the node or of its nearest ancestor that has one, below the
-    // root; none at the end.
-    private NodeHandle NextAfterSubtree(NodeHandle node, NodeHandle root)
+    // The node after a subtree in the order of Tab: the next sibling of the node or of its nearest ancestor that has one, below the
+    // boundary; none at the end. A node whose subtree ends is followed by the roots of the open popups of Transient anchored at it, in
+    // the order of the layers, each walked with its root as the boundary before the walk goes on after the anchor (design §7.3,
+    // "Entering from the keyboard").
+    private NodeHandle NextAfterSubtree(NodeHandle node, ref NodeHandle boundary, ref int depth)
     {
-        while (node != root)
+        bool anchorDone = false;
+        while (true)
         {
+            if (!anchorDone && Tree.Popups.TransientCount > 0 && TransientAt(node, 0) is int first)
+            {
+                if (depth == _tabFrames.Length)
+                {
+                    Array.Resize(ref _tabFrames, depth * 2);
+                }
+
+                _tabFrames[depth++] = new TabFrame(node, first, boundary);
+                boundary = Tree.Popups.Opened[first].Root;
+                return boundary;
+            }
+
+            anchorDone = false;
+            if (node == boundary)
+            {
+                if (depth == 0)
+                {
+                    return default;
+                }
+
+                ref TabFrame frame = ref _tabFrames[depth - 1];
+                if (TransientAt(frame.Anchor, frame.Popup + 1) is int next)
+                {
+                    frame.Popup = next;
+                    boundary = Tree.Popups.Opened[next].Root;
+                    return boundary;
+                }
+
+                depth--;
+                boundary = frame.Boundary;
+                node = frame.Anchor;
+                anchorDone = true;
+                continue;
+            }
+
             ref UiNode n = ref Tree.Nodes.GetRef(node);
             if (!n.NextSibling.IsNone)
             {
@@ -698,8 +897,22 @@ internal sealed class FocusManager
 
             node = n.Parent;
         }
+    }
 
-        return default;
+    // The index in the open popups, from an index on, of the first popup of Transient anchored at a node that is not leaving; null
+    // when there is none.
+    private int? TransientAt(NodeHandle anchor, int from)
+    {
+        IReadOnlyList<PopupHandle> open = Tree.Popups.Opened;
+        for (int i = from; i < open.Count; i++)
+        {
+            if (open[i].Anchor == anchor && open[i].Options.IsTransientShow && !open[i].Closing)
+            {
+                return i;
+            }
+        }
+
+        return null;
     }
 
     // Moves the focus to a node that can take it, now or after the focus events being sent.
@@ -783,6 +996,7 @@ internal sealed class FocusManager
 
         Focused = node;
         Tree.Actions.FocusChanged();
+        SyncTransientScopes(node, previous);
         Remember(node);
         SyncTextInput();
         if (!IsWindowActive)
@@ -948,5 +1162,14 @@ internal sealed class FocusManager
         }
 
         return false;
+    }
+
+    // An anchor whose popups of Transient a walk in the order of Tab is in: the one it walks, and the boundary to go on with after
+    // the anchor.
+    private struct TabFrame(NodeHandle anchor, int popup, NodeHandle boundary)
+    {
+        public NodeHandle Anchor = anchor;
+        public int Popup = popup;
+        public NodeHandle Boundary = boundary;
     }
 }

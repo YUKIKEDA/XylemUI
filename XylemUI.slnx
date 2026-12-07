@@ -13,6 +13,7 @@
     <Project Path="samples/ThemeFollow/ThemeFollow.csproj" />
     <Project Path="samples/Buttons/Buttons.csproj" />
     <Project Path="samples/TreeList/TreeList.csproj" />
+    <Project Path="samples/TitleBar/TitleBar.csproj" />
   </Folder>
   <Folder Name="/src/">
     <Project Path="src/XylemUI.Analyzers.CodeFixes/XylemUI.Analyzers.CodeFixes.csproj" />

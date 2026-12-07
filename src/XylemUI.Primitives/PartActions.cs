@@ -428,6 +428,90 @@ public static class RadioGroupActions
 }
 
 /// <summary>
+/// An action of a swatch picker that moves up or down (design §7, "The default keys and actions"): the base type of the part's
+/// actions, so that the part has one handler for them all. Left and right are the actions of a radio group
+/// (<see cref="RadioGroupActions"/>).
+/// </summary>
+public abstract class SwatchPickerAction : IAction
+{
+    /// <summary>
+    /// Initializes a new instance of the <see cref="SwatchPickerAction"/> class.
+    /// </summary>
+    private protected SwatchPickerAction() { }
+
+    /// <summary>
+    /// Gets what the part does.
+    /// </summary>
+    internal abstract SwatchPickerStep Step { get; }
+}
+
+/// <summary>
+/// What a <see cref="SwatchPickerAction"/> does.
+/// </summary>
+internal enum SwatchPickerStep
+{
+    /// <summary>Focuses and chooses the swatch above.</summary>
+    SelectUp,
+
+    /// <summary>Focuses and chooses the swatch below.</summary>
+    SelectDown,
+
+    /// <summary>Focuses the swatch above.</summary>
+    FocusUp,
+
+    /// <summary>Focuses the swatch below.</summary>
+    FocusDown,
+}
+
+/// <summary>
+/// The actions of a swatch picker that move up and down (design §13.1, "The selection group", "Pick from swatches"; §7, "The
+/// default keys and actions"). The picker whose swatch has the focus handles them. In a grid they move by a column, past the
+/// swatches that cannot take the focus, and round the ends of the column; in one row they move as left and right.
+/// </summary>
+public static class SwatchPickerActions
+{
+    /// <summary>
+    /// Moves the focus to the swatch above and chooses it; the default of the up arrow in a swatch picker.
+    /// </summary>
+    [Action("swatch::SelectUp")]
+    public sealed class SelectUp : SwatchPickerAction
+    {
+        /// <inheritdoc/>
+        internal override SwatchPickerStep Step => SwatchPickerStep.SelectUp;
+    }
+
+    /// <summary>
+    /// Moves the focus to the swatch below and chooses it; the default of the down arrow in a swatch picker.
+    /// </summary>
+    [Action("swatch::SelectDown")]
+    public sealed class SelectDown : SwatchPickerAction
+    {
+        /// <inheritdoc/>
+        internal override SwatchPickerStep Step => SwatchPickerStep.SelectDown;
+    }
+
+    /// <summary>
+    /// Moves the focus to the swatch above without choosing it; the default of Control and the up arrow in a swatch picker.
+    /// </summary>
+    [Action("swatch::FocusUp")]
+    public sealed class FocusUp : SwatchPickerAction
+    {
+        /// <inheritdoc/>
+        internal override SwatchPickerStep Step => SwatchPickerStep.FocusUp;
+    }
+
+    /// <summary>
+    /// Moves the focus to the swatch below without choosing it; the default of Control and the down arrow in a swatch picker.
+    /// </summary>
+    [Action("swatch::FocusDown")]
+    public sealed class FocusDown : SwatchPickerAction
+    {
+        /// <inheritdoc/>
+        internal override SwatchPickerStep Step => SwatchPickerStep.FocusDown;
+    }
+}
+
+/// <summary>
 /// The actions of a drop-down button (design §13.1, "The button group", "Keys"; §7, "The default keys and actions").
 /// </summary>
 public static class DropDownButtonActions
@@ -614,5 +698,51 @@ public static class SliderActions
     {
         /// <inheritdoc/>
         internal override SliderStep Step => SliderStep.ToMaximum;
+    }
+}
+
+/// <summary>
+/// An action of a dialog's keys (design §13.1, "The dialog and flyout group", "Keys"): the base type of the two, so that the dialog
+/// has one handler for both.
+/// </summary>
+public abstract class DialogAction : IAction
+{
+    /// <summary>
+    /// Initializes a new instance of the <see cref="DialogAction"/> class.
+    /// </summary>
+    private protected DialogAction() { }
+
+    /// <summary>
+    /// Gets a value indicating whether the action presses the default button; otherwise the cancel button.
+    /// </summary>
+    internal abstract bool IsConfirm { get; }
+}
+
+/// <summary>
+/// The actions of a dialog with a row of buttons (<see cref="Primitive.DialogButtons{T}"/>; design §13.1, "The dialog and flyout
+/// group", "Keys"; §7, "The default keys and actions"). The dialog's surface handles them.
+/// </summary>
+public static class DialogActions
+{
+    /// <summary>
+    /// Presses the default button while it is enabled; the default of Enter in a dialog. It is not taken when the focused node is a
+    /// button that takes Enter itself, which then presses itself.
+    /// </summary>
+    [Action("dialog::Confirm")]
+    public sealed class Confirm : DialogAction
+    {
+        /// <inheritdoc/>
+        internal override bool IsConfirm => true;
+    }
+
+    /// <summary>
+    /// Presses the cancel button, or the only button of the row; with several and no cancel button, does nothing more. The default
+    /// of Esc in a dialog.
+    /// </summary>
+    [Action("dialog::Cancel")]
+    public sealed class Cancel : DialogAction
+    {
+        /// <inheritdoc/>
+        internal override bool IsConfirm => false;
     }
 }

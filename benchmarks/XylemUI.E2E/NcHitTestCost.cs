@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using TerraFX.Interop.Windows;
 using XylemUI.Platform.Windows;
+using XylemUI.Theme.Fluent;
 using static TerraFX.Interop.Windows.Windows;
 using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
@@ -15,6 +16,13 @@ namespace XylemUI.E2E;
 // row of the content, and the last row; each call is timed alone (p50, p99, max), the bytes allocated over the calls are read, and
 // each answer is checked (HTCAPTION, HTCLOSE, HTCLIENT, HTCLIENT). The walk to the marked ancestor is timed apart: the window
 // input's whole answer (HitTestWindowControl) less the display list's test of the same point, each over the same calls.
+//
+// With --fluent (row TB1's PR 3, "測ること" 1 again with the Fluent bar), the tree is the app's: the window core mounts a root
+// function wrapped by FluentRoot.Wrap, whose column holds Fluent.TitleBar with the scene's title as its content, then the same 10,000
+// boxes with a press handler, in 100 rows of 100 with a gap of 1 between them. The bar's nodes are those of the theme: the bar, its
+// row, the content's row and text, and the three buttons, each a row holding its glyph. The drag point is on the title's text, whose
+// walk passes the text leaf and the content's row before it finds the bar's mark. The scene's text context has the scene's one font,
+// so the glyphs are drawn with it; the hit test reads the boxes, not the glyphs.
 internal static class NcHitTestCost
 {
     private const int Columns = 100;
@@ -24,11 +32,20 @@ internal static class NcHitTestCost
     private const float CellWidth = 8;
     private const float CellHeight = 5;
 
-    public static unsafe int Run(int calls, bool warp)
+    // The OS's appearance the Fluent bar's window is mounted with.
+    private static readonly SystemAppearance Light = new(ColorScheme.Light, false, null, null);
+
+    public static unsafe int Run(int calls, bool warp, bool fluent)
     {
         UiThread.Initialize();
         using var scene = new Scene("XylemUI E2E nchittest", warp, hosted: true, titleBar: TitleBarKind.Custom);
         WindowCore core = scene.Core!;
+        float scale = scene.Window.ScaleFactor;
+        if (fluent)
+        {
+            return Measure(scene, calls, scale, MountFluent(scene, scale), fluent: true);
+        }
+
         UiTree tree = core.Tree;
         float width = 800;
         NodeHandle bar = Absolute(tree, core.RootNode, 0, 0, width, BarHeight);
@@ -51,10 +68,47 @@ internal static class NcHitTestCost
 
         // The first frame on the synchronous resize path, as the tree scenes run it (TreeScene.FirstFrame).
         scene.HostWindow!.FrameScheduler.CancelFrame();
-        float scale = scene.Window.ScaleFactor;
         core.Resize(new Size(scene.Renderer.Width / scale, scene.Renderer.Height / scale), scale);
+        return Measure(scene, calls, scale, width, fluent: false);
+    }
 
+    // Mounts the Fluent bar and the boxes under FluentRoot.Wrap at the window's size, and returns the window's width in logical
+    // pixels, which the bar spans.
+    private static float MountFluent(Scene scene, float scale)
+    {
+        var size = new Size(scene.Renderer.Width / scale, scene.Renderer.Height / scale);
+        scene.HostWindow!.FrameScheduler.CancelFrame();
+        scene.Core!.Mount(FluentTree, FluentRoot.Wrap, Light, "nchittest", size, scale);
+        scene.Core.Resize(size, scale);
+        return size.Width;
+    }
+
+    private static Element FluentTree()
+    {
+        var rows = new Element[Rows];
+        for (int row = 0; row < Rows; row++)
+        {
+            var cells = new Element[Columns];
+            for (int column = 0; column < Columns; column++)
+            {
+                cells[column] = Elements
+                    .Box()
+                    .Width(CellWidth - 1)
+                    .Height(CellHeight - 1)
+                    .On(PointerEventKind.Down, EventPhase.Bubble, static (in PointerEvent _) => { });
+            }
+
+            rows[row] = Elements.Row(cells).Gap(1);
+        }
+
+        return Elements.Column(Fluent.TitleBar(Elements.Text("XylemUI E2E nchittest")), Elements.Column(rows).Gap(1));
+    }
+
+    private static unsafe int Measure(Scene scene, int calls, float scale, float width, bool fluent)
+    {
+        WindowCore core = scene.Core!;
         using var report = new Report("nchittest");
+        report.Text("bar", fluent ? "fluent" : "boxes");
         report.Number("scale", scale);
         report.Number("regions", core.Frames.List.HitEntries.Length);
         report.Number("calls", calls);

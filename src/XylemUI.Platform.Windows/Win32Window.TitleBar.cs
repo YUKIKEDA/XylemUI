@@ -23,6 +23,7 @@ public sealed unsafe partial class Win32Window
 {
     private const uint WmCreate = WM.WM_CREATE;
     private const uint WmNcCalcSize = WM.WM_NCCALCSIZE;
+    private const uint WmGetMinMaxInfo = WM.WM_GETMINMAXINFO;
     private const uint WmNcHitTest = WM.WM_NCHITTEST;
     private const uint WmNcMouseMove = WM.WM_NCMOUSEMOVE;
     private const uint WmNcMouseLeave = WM.WM_NCMOUSELEAVE;
@@ -36,6 +37,11 @@ public sealed unsafe partial class Win32Window
     private const uint WmNcPointerUpdate = WM.WM_NCPOINTERUPDATE;
     private const uint WmNcPointerDown = WM.WM_NCPOINTERDOWN;
     private const uint WmNcPointerUp = WM.WM_NCPOINTERUP;
+
+    // The smallest width of the client area of a window whose tree draws its title bar, in logical pixels: three caption buttons of
+    // 46 (design §6.0.2, "最小の幅"; the Fluent bar's buttons, §13.2). The OS's smallest window, 136 wide at 100 %, leaves a client
+    // area of 120, where the close button would be cut.
+    private const float CaptionButtonsWidth = 3 * 46;
 
     private readonly TitleBarKind _titleBar;
 
@@ -123,6 +129,9 @@ public sealed unsafe partial class Win32Window
             case WmNcCalcSize when wParam != 0:
                 result = CalculateClientArea(hwnd, wParam, lParam);
                 return true;
+            case WmGetMinMaxInfo:
+                KeepCaptionButtonsWidth(hwnd, lParam);
+                return true;
             case WmNcHitTest:
                 return HitTest(hwnd, lParam, ref result);
             case WmNcMouseMove:
@@ -167,6 +176,25 @@ public sealed unsafe partial class Win32Window
         }
 
         return result;
+    }
+
+    // WM_GETMINMAXINFO (design §6.0.2, "最小の幅"): the smallest width the window is tracked to is at least the caption buttons'
+    // width at the window's DPI with the frame of that DPI on the left and right, and the OS's own when that is wider. GPUI writes
+    // its window's smallest size here in the same way (gpui_windows' events.rs lines 218 to 221). The first WM_GETMINMAXINFO comes
+    // before WM_NCCREATE, with no window object to answer it; the window is sized after it is made (ResizeClient). The structure
+    // arrives holding the OS's defaults, so the other fields keep them without DefWindowProc, as in GPUI. The DPI is the window's
+    // when asked: a query before WM_DPICHANGED on a monitor of another DPI answers with the old one, as GPUI's does.
+    private void KeepCaptionButtonsWidth(HWND hwnd, LPARAM lParam)
+    {
+        uint dpi = DpiReader(hwnd);
+        var frame = new RECT { right = (int)MathF.Ceiling(CaptionButtonsWidth * dpi / 96f) };
+        if (AdjustWindowRectExForDpi(&frame, Style, BOOL.FALSE, 0, dpi) == BOOL.FALSE)
+        {
+            return;
+        }
+
+        var info = (MINMAXINFO*)lParam;
+        info->ptMinTrackSize.x = Math.Max(info->ptMinTrackSize.x, frame.right - frame.left);
     }
 
     // WM_NCHITTEST in the order of design §6.0.2, "当たり判定": the band of the top edge when not maximized, DefWindowProc for the

@@ -58,17 +58,45 @@ internal interface IPlatformApp : IDisposable
 
     /// <summary>
     /// Gives a URI to the OS's default app for it (design §6.0, "URI を開く口"; row PL2), without stopping the UI thread. The app
-    /// gives the windows a wrapper that calls this, not the host itself (<see cref="IUriLauncher"/>).
+    /// gives the windows a wrapper that calls this, not the host itself (<see cref="ILauncher"/>).
     /// </summary>
     /// <param name="uri">The URI.</param>
     /// <returns>
     /// A task that completes on the UI thread with whether the OS took the URI: <see langword="false"/>, with nothing given to the
-    /// OS, for a URI <see cref="UriLauncher.Accepts"/> refuses, and <see langword="false"/> for one the OS refused.
+    /// OS, for a URI <see cref="Launcher.Accepts"/> refuses, and <see langword="false"/> for one the OS refused.
     /// </returns>
     /// <exception cref="ArgumentNullException"><paramref name="uri"/> is <see langword="null"/>.</exception>
     /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
     [UiThreadOnly]
     Task<bool> LaunchUriAsync(Uri uri);
+
+    /// <summary>
+    /// Opens a file or a folder with the OS's default app for it (design §6.0, "ファイルを開く口と選んで示す口"; row PL3), without
+    /// stopping the UI thread.
+    /// </summary>
+    /// <param name="path">The path.</param>
+    /// <returns>
+    /// A task that completes on the UI thread with whether the OS took the path: <see langword="false"/>, with nothing given to the
+    /// OS, for a path <see cref="Launcher.AcceptsPath"/> refuses, and <see langword="false"/> for one the OS refused.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    Task<bool> LaunchFileAsync(string path);
+
+    /// <summary>
+    /// Opens the folder that holds a file or a folder in the OS's file manager and selects that item (design §6.0,
+    /// "ファイルを開く口と選んで示す口"; row PL3), without stopping the UI thread. When the OS finds the item but cannot select
+    /// it, the folder that holds it is opened alone.
+    /// </summary>
+    /// <param name="path">The path.</param>
+    /// <returns>
+    /// A task that completes on the UI thread with whether the OS took the path, as for <see cref="LaunchFileAsync"/>.
+    /// </returns>
+    /// <exception cref="ArgumentNullException"><paramref name="path"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    Task<bool> RevealPathAsync(string path);
 
     /// <summary>
     /// Makes a hidden window with the renderer, the frame clock, the input method, and the accessibility adapter paired with it, for
