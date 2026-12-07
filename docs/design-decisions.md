@@ -958,6 +958,8 @@ Rejected:
   - Primary の長押しで働くボタンの進み具合の棒を、見た目によらず `colorNeutralForeground1` で塗る（ブランドの色の進み具合という Fluent の見た目から離れる。採ったのは、面がブランドの色の Primary でだけ `colorNeutralForegroundOnBrand` で塗る形。行 B1 の 5 本目の問い 7、2026-12-05、https://github.com/YUKIKEDA/XylemUI/pull/1072#issuecomment-7439858559）
   - ハイコントラストのフォーカスの表示を、見た目ごとに 1 色を変えて描く（Checked と Open は状態で面が変わるので、どの 1 色もどれかの面の上で消える。採ったのは、`InnerRing` の 2 色の輪。行 B1 の 5 本目の問い 8 の案 (a)、2026-12-05、https://github.com/YUKIKEDA/XylemUI/pull/1072#issuecomment-7439858559）
   - 同じく、外側に輪郭（`outline`）を描く（外の輪郭を描かないことは PR #997 の問い 19 で決まっている。行 B1 の 5 本目の問い 8 の案 (b)、2026-12-05、https://github.com/YUKIKEDA/XylemUI/pull/1072#issuecomment-7439858559）
+  - フレームの時計で動く RepeatButton を、時機を過ぎた最初のフレームで呼ぶ（早めの許しを置かない。WinUI と Avalonia の「早く呼ばない」形）（フレームの時刻は vblank の揺れで時機のわずか手前に来ることがあり、60 Hz で 33 ms の間隔が 3 フレーム後の 50 ms に揺れる。オーナーが引っかかりとして見た揺れが戻る。WinUI と Avalonia はタイマーで数えるので、この揺れを持たない。PR #1122 の問 15、2026-12-07 にオーナーが (a) に決めた。[PR #1122 のコメント 7468163567](https://github.com/YUKIKEDA/XylemUI/pull/1122#issuecomment-7468163567)）
+  - 同じく、次の時機を前の時機に間隔を足して決める（`_due += interval`）（平均の速さは間隔どおりになるが、フレームが落ちた後に遅れを取り戻そうとして続けて呼ぶ。WinUI は刻みの後に SetTimer を掛け直し（microsoft-ui-xaml `63a885f` の `dxaml/xcp/dxaml/lib/TimelineTimer.cpp` 86〜107 行目）、Avalonia は `DueTimeInMs = Now + interval` とする（`src/Avalonia.Base/Threading/DispatcherTimer.cs` 288〜312 行目）。どちらも遅れを取り戻さない。同じ問 15）
 
 ---
 
