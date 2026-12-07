@@ -445,6 +445,12 @@ public static partial class Primitive
         private readonly List<DialogRow> _rows = [];
 
         /// <summary>
+        /// Gets a value indicating whether Esc closes the popup rather than pressing a button: a popconfirm's (design §13.1, "Keys"),
+        /// whose <see cref="DialogActions.Cancel"/> goes on to the window's <see cref="PopupActions.Dismiss"/>.
+        /// </summary>
+        public bool EscDismisses { get; init; }
+
+        /// <summary>
         /// Gets the row of buttons the keys use: the one made last of those in the content, or <see langword="null"/>. A row that
         /// replaces another (a <c>Show</c> that swaps them makes the new one before the old one goes) takes over at once, and
         /// when the last one goes, the one made before it takes the keys again.
@@ -544,16 +550,31 @@ public static partial class Primitive
         /// <summary>
         /// Focuses the first node of an open dialog (design §13.1, "The first focus"): with a row, the least harmful button when one
         /// destroys something, else the first focusable node of the body, else the default button, else the first button shown;
-        /// with none, the first focusable node, else no node.
+        /// with none, the first focusable node, else no node, or the surface itself for a flyout.
         /// </summary>
-        public void FocusFirst()
+        /// <param name="surfaceLast">Whether the surface takes the focus when nothing in it does: a flyout's, so that Esc closes it
+        /// and the focus has a place to come back from (design §13.1, "Flyout", PR #1067's question 11).</param>
+        public void FocusFirst(bool surfaceLast = false)
         {
             if (Row is { } row && FirstOfRow(row) is { } first && tree.Focus.Focus(first))
             {
                 return;
             }
 
-            FocusContent(tree);
+            if (!surfaceLast)
+            {
+                FocusContent(tree);
+                return;
+            }
+
+            if (tree.Focus.MoveToTabEnd(last: false))
+            {
+                return;
+            }
+
+            // Tab does not stop at the surface, which takes the focus only here.
+            _ = new Element(tree, _node).Focusable().TabStop(false);
+            _ = tree.Focus.Focus(_node);
         }
 
         private NodeHandle? FirstOfRow(DialogRow row)
@@ -621,6 +642,12 @@ public static partial class Primitive
                 }
 
                 return IsEnabled(preferred) ? preferred.Press : null;
+            }
+
+            // A popconfirm's Esc closes it, as a press outside it does.
+            if (EscDismisses)
+            {
+                return null;
             }
 
             // One button is pressed by Esc too; with more and no cancel, Esc does nothing more (Win32's MessageBox). A disabled
