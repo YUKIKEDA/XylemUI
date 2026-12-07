@@ -680,6 +680,39 @@ public sealed class ListBoxTests
     }
 
     /// <summary>
+    /// A row Tab stops at that cannot be chosen any more gives the stop to the next that can: Tab does not pass the list.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A single list whose items can be chosen but the one a signal names, with i0 focused (the stop), then the box before.
+    ///
+    /// Steps:
+    /// - Write i0 to the signal; Tab from the box before; read the focus.
+    ///
+    /// Expected:
+    /// - i1.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Tab_StopLeavesARowThatCannotBeChosenAnyMore()
+    {
+        var off = Signal.Create(string.Empty);
+        await using Scene scene = await Scene.StartAsync(
+            SelectionMode.Single,
+            new ListBoxOptions<string, string> { IsEnabled = s => s != off.Get() }
+        );
+        _ = scene.App.Focus(scene.Before);
+        _ = scene.App.PumpAndSettle();
+
+        off.Set("i0");
+        _ = scene.App.PumpAndSettle();
+        _ = scene.App.Keyboard.Press(Key.Tab);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal("i1", scene.FocusedText());
+    }
+
+    /// <summary>
     /// With no anchor, Shift and a press select the range from the row focused before the press, not the row pressed alone.
     /// </summary>
     /// <remarks>

@@ -230,7 +230,21 @@ public static partial class Primitive
             Element element = look(new ListRowLook<T>(item, isSelected)).Focusable().KeepsFocusOnPress();
             if (settings.IsEnabled is { } isEnabled)
             {
-                _ = element.Disabled(Computed.Create(() => !isEnabled(item.Get())));
+                Computed<bool> disabled = Computed.Create(() => !isEnabled(item.Get()));
+                _ = element.Disabled(disabled);
+
+                // A row that cannot be chosen any more is no Tab stop: Tab would pass the list.
+                bool made = false;
+                _ = Effect.Create(() =>
+                {
+                    _ = disabled.Get();
+                    if (made)
+                    {
+                        ChooseStop();
+                    }
+
+                    made = true;
+                });
             }
 
             NodeHandle node = element.Node;
@@ -311,14 +325,14 @@ public static partial class Primitive
         // The row Tab stops at: the row focused last, else the first selected row, else the first row that can be chosen.
         private void ChooseStop()
         {
-            bool has = _hasCurrent;
+            bool has = _hasCurrent && CanChoose(_current);
             TKey stop = _current;
             if (!has && _mode != SelectionMode.None && selection.PeekCount > 0)
             {
                 for (int i = 0; i < _items.Count; i++)
                 {
                     TKey k = KeyAt(i);
-                    if (selection.PeekSelected(k))
+                    if (selection.PeekSelected(k) && Enabled(i))
                     {
                         (stop, has) = (k, true);
                         break;
@@ -772,6 +786,9 @@ public static partial class Primitive
 
             return -1;
         }
+
+        // Whether the item of a key can be chosen; a key that is gone from the items is left to the prune.
+        private bool CanChoose(TKey k) => !_indexOf.TryGetValue(k, out int index) || Enabled(index);
 
         private bool Enabled(int index) => settings.IsEnabled?.Invoke(_items[index]) ?? true;
 
