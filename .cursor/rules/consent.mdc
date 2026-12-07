@@ -7,7 +7,7 @@ alwaysApply: true
 
 A question is not a decision. Do not close a design choice, an Issue, or a PR in the same turn as a question.
 
-These are questions, not orders. Do not create, edit, close, or retitle Issues or PRs, and do not rewrite `docs/roadmap.md` or `docs/design.ja.md` to settle them:
+These are questions, not orders. Do not create, edit, close, or retitle Issues or PRs, and do not rewrite `docs/roadmap.md` or `docs/design/` to settle them:
 
 - "Is it required?" "Should it be X?"
 - Any yes/no about scope, a milestone, or whether a roadmap row exists.
@@ -18,7 +18,7 @@ A question has at least two real options. A shape a design PR chose and shows as
 
 A fact the question gives the owner as its premise (which rows use a feature, what a reference does, what the data holds) is checked in the design, the code, or the data before the question is asked. On PR #966 the agent asked whether to provide ranges of `TimeOnly` and `DateTimeOffset` and wrote that only row B12 uses ranges; design §4.11 names B12, SC1, and CH1. The owner decided on that premise, a subagent found the sentence, and the question was asked again with the facts.
 
-The reason for a recommendation is the framework's goal and its functional and non-functional requirements (`docs/design.ja.md` §0, §11). Implementation effort, volume, or ease is not a reason (`.cursor/rules/scope.mdc`), and neither is how soon it can be built.
+The reason for a recommendation is the framework's goal and its functional and non-functional requirements (`docs/design/00-goals.md` §0, `docs/design/11-acceptance.md` §11). Implementation effort, volume, or ease is not a reason (`.cursor/rules/scope.mdc`), and neither is how soon it can be built.
 
 A reason that says only what an option would make the work add, change, or redo is an effort reason too, however it is worded: "it adds a new kind of box to the layout", "it is outside the row's range", "it would be rebuilt later", "it is a large job", "it is too big for its use". Say instead which requirement the option fails, what it costs at run time or in memory (measured, or the measurement that would decide), and what the compared frameworks do. In V3's Grill the agent rejected CSS's `display: contents` because "it adds a new kind of box to the layout and goes past V3's range"; the owner called it an effort reason, and the comparison that followed rested on the frame path's cost in a single tree, the two-level cache rules, and Taffy having no such display. The review of the decisions made before (Issue #365) found 25 more decisions whose only reason was effort, and the rows that re-decide them.
 

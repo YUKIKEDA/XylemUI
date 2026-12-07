@@ -1,6 +1,6 @@
 ---
 name: Bug
-about: Behavior that differs from docs/design.ja.md
+about: Behavior that differs from docs/design/
 labels: ["type:bug"]
 ---
 
@@ -10,7 +10,7 @@ labels: ["type:bug"]
 
 ## What the design says
 
-- `docs/design.ja.md` §
+- `docs/design/<chapter>.md` §
 
 ## Reproduction
 

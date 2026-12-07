@@ -34,7 +34,7 @@ labels: ["type:feat"]
 
 ## Related
 
-- Design: `docs/design.ja.md` §
+- Design: `docs/design/<chapter>.md` §
 
 ## Grill
 
