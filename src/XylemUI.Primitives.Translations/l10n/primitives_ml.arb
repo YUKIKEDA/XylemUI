@@ -1,5 +1,6 @@
 {
   "@@x-xylem-untranslated": ["keyboardKeyEnter", "keyboardKeyTab", "keyboardKeyArrowLeft", "keyboardKeyArrowRight", "keyboardKeyArrowUp", "keyboardKeyArrowDown", "keyboardKeyContextMenu", "ratingValueLabel", "ratingCommunityValueLabel", "ratingUnsetLabel", "ratingRoleDescription", "switchRoleDescription", "splitButtonRoleDescription", "minimizeButtonLabel", "maximizeButtonLabel", "restoreButtonLabel", "tabScrollBackwardTooltip", "tabScrollForwardTooltip"],
+  "@@x-xylem-untranslated": ["keyboardKeyEnter", "keyboardKeyTab", "keyboardKeyArrowLeft", "keyboardKeyArrowRight", "keyboardKeyArrowUp", "keyboardKeyArrowDown", "keyboardKeyContextMenu", "ratingValueLabel", "ratingCommunityValueLabel", "ratingUnsetLabel", "ratingRoleDescription", "switchRoleDescription", "splitButtonRoleDescription", "minimizeButtonLabel", "maximizeButtonLabel", "restoreButtonLabel", "calendarPreviousYearLabel", "calendarNextYearLabel", "calendarPreviousDecadeLabel", "calendarNextDecadeLabel", "calendarDayLabel", "calendarWeekNumberLabel"],
   "keyboardKeyControl": "Ctrl",
   "@keyboardKeyControl": {"x-xylem-flutter": "material"},
   "keyboardKeyAlt": "Alt",
@@ -65,5 +66,13 @@
   "alertDialogLabel": "മുന്നറിയിപ്പ്",
   "@alertDialogLabel": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "അടയ്ക്കുക",
-  "@closeButtonLabel": {"x-xylem-flutter": "material"}
+  "@closeButtonLabel": {"x-xylem-flutter": "material"},
+  "previousMonthTooltip": "മുമ്പത്തെ മാസം",
+  "@previousMonthTooltip": {"x-xylem-flutter": "material"},
+  "nextMonthTooltip": "അടുത്ത മാസം",
+  "@nextMonthTooltip": {"x-xylem-flutter": "material"},
+  "selectYearSemanticsLabel": "വർഷം തിരഞ്ഞെടുക്കുക",
+  "@selectYearSemanticsLabel": {"x-xylem-flutter": "material"},
+  "currentDateLabel": "ഇന്ന്",
+  "@currentDateLabel": {"x-xylem-flutter": "material"}
 }

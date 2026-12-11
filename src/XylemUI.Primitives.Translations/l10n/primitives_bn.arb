@@ -1,5 +1,6 @@
 {
   "@@x-xylem-untranslated": ["keyboardKeyEnter", "keyboardKeyTab", "keyboardKeyArrowLeft", "keyboardKeyArrowRight", "keyboardKeyArrowUp", "keyboardKeyArrowDown", "keyboardKeyContextMenu", "ratingValueLabel", "ratingCommunityValueLabel", "ratingUnsetLabel", "ratingRoleDescription", "switchRoleDescription", "splitButtonRoleDescription", "minimizeButtonLabel", "maximizeButtonLabel", "restoreButtonLabel", "tabScrollBackwardTooltip", "tabScrollForwardTooltip"],
+  "@@x-xylem-untranslated": ["keyboardKeyEnter", "keyboardKeyTab", "keyboardKeyArrowLeft", "keyboardKeyArrowRight", "keyboardKeyArrowUp", "keyboardKeyArrowDown", "keyboardKeyContextMenu", "ratingValueLabel", "ratingCommunityValueLabel", "ratingUnsetLabel", "ratingRoleDescription", "switchRoleDescription", "splitButtonRoleDescription", "minimizeButtonLabel", "maximizeButtonLabel", "restoreButtonLabel", "calendarPreviousYearLabel", "calendarNextYearLabel", "calendarPreviousDecadeLabel", "calendarNextDecadeLabel", "calendarDayLabel", "calendarWeekNumberLabel"],
   "keyboardKeyControl": "Ctrl",
   "@keyboardKeyControl": {"x-xylem-flutter": "material"},
   "keyboardKeyAlt": "Alt",
@@ -65,5 +66,13 @@
   "alertDialogLabel": "সতর্কতা",
   "@alertDialogLabel": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "বন্ধ করুন",
-  "@closeButtonLabel": {"x-xylem-flutter": "material"}
+  "@closeButtonLabel": {"x-xylem-flutter": "material"},
+  "previousMonthTooltip": "আগের মাস",
+  "@previousMonthTooltip": {"x-xylem-flutter": "material"},
+  "nextMonthTooltip": "পরের মাস",
+  "@nextMonthTooltip": {"x-xylem-flutter": "material"},
+  "selectYearSemanticsLabel": "বছর বেছে নিন",
+  "@selectYearSemanticsLabel": {"x-xylem-flutter": "material"},
+  "currentDateLabel": "আজ",
+  "@currentDateLabel": {"x-xylem-flutter": "material"}
 }

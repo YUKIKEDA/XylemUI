@@ -468,6 +468,58 @@ public sealed class ElementsTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// <c>MinHeight</c> sets the smallest height of a node's border box: a node with no height, and one given a shorter height, are
+    /// as tall as the smallest height, and one given a taller height keeps it. A height that is negative or not finite throws and
+    /// leaves the style.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A scene of a column of three boxes 10 wide: one with no height and a smallest height of 60; one of height 30 with a smallest
+    ///   height of 50; one of height 80 with a smallest height of 50; laid out by the first frame.
+    ///
+    /// Steps:
+    /// - Read the three rectangles and the first box's style. Call <c>MinHeight</c> on the first box with -1, NaN, and positive
+    ///   infinity, and read its style.
+    ///
+    /// Expected:
+    /// - The boxes are 60, 50, and 80 high, at y 0, 60, and 110; the style holds 60 pixels. Each call throws
+    ///   <see cref="ArgumentOutOfRangeException"/> naming <c>height</c>, and the style still holds 60 pixels.
+    /// </remarks>
+    [Fact]
+    public void MinHeight_ShorterContentOrHeight_IsHeightened() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            Element[] boxes = new Element[3];
+            scene.Mount(() =>
+            {
+                boxes[0] = Box().MinHeight(60).Width(10);
+                boxes[1] = Box().Height(30).MinHeight(50).Width(10);
+                boxes[2] = Box().Height(80).MinHeight(50).Width(10);
+                return Column(boxes);
+            });
+            scene.Scheduler.Run();
+            (float Y, float Height)[] placed = Array.ConvertAll(boxes, box =>
+                (scene.Tree.Nodes.GetRef(box.Node).Layout.Rect.Y, scene.Tree.Nodes.GetRef(box.Node).Layout.Rect.Height)
+            );
+            Length set = scene.Tree.Nodes.GetRef(boxes[0].Node).Layout.Style.MinHeight;
+
+            string?[] names =
+            [
+                Assert.Throws<ArgumentOutOfRangeException>(() => boxes[0].MinHeight(-1)).ParamName,
+                Assert.Throws<ArgumentOutOfRangeException>(() => boxes[0].MinHeight(float.NaN)).ParamName,
+                Assert.Throws<ArgumentOutOfRangeException>(() => boxes[0].MinHeight(float.PositiveInfinity)).ParamName,
+            ];
+            Length kept = scene.Tree.Nodes.GetRef(boxes[0].Node).Layout.Style.MinHeight;
+
+            Assert.Equal([(0f, 60f), (60f, 50f), (110f, 80f)], placed);
+            Assert.Equal(Length.Px(60), set);
+            Assert.Equal(["height", "height", "height"], names);
+            Assert.Equal(Length.Px(60), kept);
+            scene.Dispose();
+        });
+
+    /// <summary>
     /// <c>.Checked(PaintStyle)</c> refuses a look whose opacity is out of its range and keeps the look it had (row B1, design §13.1,
     /// "The pseudo-state Checked").
     /// </summary>

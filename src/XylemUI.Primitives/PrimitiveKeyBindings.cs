@@ -24,6 +24,12 @@ public static class PrimitiveKeyBindings
     public const string MultilineContext = "multiline";
 
     /// <summary>
+    /// The name a text field adds to <see cref="TextFieldContext"/> while a candidate list attached to it shows candidates
+    /// (<see cref="Primitive.CandidateList{T}"/>; design §7.3, "The keys of the second kind").
+    /// </summary>
+    public const string CandidatesContext = "candidates";
+
+    /// <summary>
     /// The context of a selection area's node.
     /// </summary>
     public const string SelectionAreaContext = "SelectionArea";
@@ -87,6 +93,11 @@ public static class PrimitiveKeyBindings
     /// The context of a swatch picker's node, which holds its swatches.
     /// </summary>
     public const string SwatchPickerContext = "SwatchPicker";
+
+    /// <summary>
+    /// The context of a calendar's grid.
+    /// </summary>
+    public const string CalendarContext = "Calendar";
 
     /// <summary>
     /// The context of a list box's node, which holds its rows; a list whose rows run across also has <see cref="HorizontalContext"/>.
@@ -158,6 +169,7 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("escape", new DialogActions.Cancel(), DialogContext);
         AddRating(keymap);
         AddSwatchPicker(keymap);
+        AddCalendar(keymap);
         AddListBox(keymap);
         AddTabs(keymap);
     }
@@ -179,6 +191,35 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("ctrl-tab", new TabsActions.SelectNext(), TabsContext);
         _ = keymap.Bind("ctrl-pageup", new TabsActions.SelectPrevious(), TabsContext);
         _ = keymap.Bind("ctrl-shift-tab", new TabsActions.SelectPrevious(), TabsContext);
+    }
+
+    // The rows of a calendar's grid (design §13.1, "The date and time group", the table of the grid's keys). Control and Home or End
+    // have no row (APG's table has none), so they go on to the rows outside the calendar.
+    private static void AddCalendar(Keymap keymap)
+    {
+        const string Grid = CalendarContext;
+        _ = keymap.Bind("left", new CalendarActions.Previous(), Grid);
+        _ = keymap.Bind("right", new CalendarActions.Next(), Grid);
+        _ = keymap.Bind("up", new CalendarActions.Up(), Grid);
+        _ = keymap.Bind("down", new CalendarActions.Down(), Grid);
+        _ = keymap.Bind("home", new CalendarActions.First(), Grid);
+        _ = keymap.Bind("end", new CalendarActions.Last(), Grid);
+        _ = keymap.Bind("shift-left", new CalendarActions.Previous { Extend = true }, Grid);
+        _ = keymap.Bind("shift-right", new CalendarActions.Next { Extend = true }, Grid);
+        _ = keymap.Bind("shift-up", new CalendarActions.Up { Extend = true }, Grid);
+        _ = keymap.Bind("shift-down", new CalendarActions.Down { Extend = true }, Grid);
+        _ = keymap.Bind("shift-home", new CalendarActions.First { Extend = true }, Grid);
+        _ = keymap.Bind("shift-end", new CalendarActions.Last { Extend = true }, Grid);
+        _ = keymap.Bind("pageup", new CalendarActions.PreviousPage(), Grid);
+        _ = keymap.Bind("pagedown", new CalendarActions.NextPage(), Grid);
+        _ = keymap.Bind("shift-pageup", new CalendarActions.PreviousYear(), Grid);
+        _ = keymap.Bind("shift-pagedown", new CalendarActions.NextYear(), Grid);
+        _ = keymap.Bind("ctrl-up", new CalendarActions.UpperView(), Grid);
+        _ = keymap.Bind("ctrl-down", new CalendarActions.LowerView(), Grid);
+        _ = keymap.Bind("enter", new CalendarActions.Choose(), Grid);
+        _ = keymap.Bind("space", new CalendarActions.Choose(), Grid);
+        _ = keymap.Bind("shift-enter", new CalendarActions.Choose { Extend = true }, Grid);
+        _ = keymap.Bind("shift-space", new CalendarActions.Choose { Extend = true }, Grid);
     }
 
     // The rows of a list box (design §13.1, "The list and data group", "Keys"): the arrows along the list, the ends, and the pages,
@@ -341,5 +382,17 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("shift-enter", new TextActions.InsertNewline(), Many);
         _ = keymap.Bind("enter", new TextActions.InsertNewline(), Many);
         _ = keymap.Bind("enter", new TextActions.Submit(), One);
+
+        // While a candidate list shows candidates: after the field's rows, so that they win over the rows of the same depth, the up
+        // and down of a field of many lines among them (design §7.3, "The keys of the second kind").
+        const string Candidates = TextFieldContext + " && " + CandidatesContext;
+        _ = keymap.Bind("up", new MenuActions.SelectPrevious(), Candidates);
+        _ = keymap.Bind("down", new MenuActions.SelectNext(), Candidates);
+        _ = keymap.Bind("ctrl-home", new MenuActions.SelectFirst(), Candidates);
+        _ = keymap.Bind("ctrl-end", new MenuActions.SelectLast(), Candidates);
+        _ = keymap.Bind("pageup", new SelectActions.PageUp(), Candidates);
+        _ = keymap.Bind("pagedown", new SelectActions.PageDown(), Candidates);
+        _ = keymap.Bind("enter", new MenuActions.Confirm(), Candidates);
+        _ = keymap.Bind("escape", new CandidatesActions.Close(), Candidates);
     }
 }

@@ -544,8 +544,21 @@ internal sealed partial class WindowFrames
                 continue;
             }
 
+            // An attached popup moves with its anchor, and hides while a scroll container above the anchor shows none of it (design
+            // §7.3, "Closing" of "The three kinds of popup").
+            Rect anchor;
+            if (popup.Options.IsAttachedShow)
+            {
+                Rect box = WindowBox(popup.Anchor);
+                HideOutOfView(popup, box);
+                anchor = placement.AnchorRect ?? AttachedAnchor(popup, box);
+            }
+            else
+            {
+                anchor = placement.AnchorRect ?? WindowBox(popup.Anchor);
+            }
+
             ref LayoutState frame = ref _tree.Nodes.GetRef(popup.Frame).Layout;
-            Rect anchor = placement.AnchorRect ?? WindowBox(popup.Anchor);
             Rect placed = PopupPositioner.Place(placement, anchor, new Size(frame.Rect.Width, frame.Rect.Height), bounds);
             if (placed.X != frame.Rect.X || placed.Y != frame.Rect.Y)
             {
@@ -567,7 +580,49 @@ internal sealed partial class WindowFrames
             return false;
         }
 
-        return scroll != popup.AnchorScroll && popup.Options.ClosesOnDeactivationAndScroll;
+        return scroll != popup.AnchorScroll && popup.Options.ClosesOnScroll;
+    }
+
+    // The rectangle an attached popup is placed against: the range of its anchor's text (PopupOptions.AnchorRange) where the anchor
+    // has a client of the text input that is laid out, the anchor's box otherwise (design §7.3, "Where the second kind goes").
+    private Rect AttachedAnchor(PopupHandle popup, Rect box)
+    {
+        if (
+            popup.Options.AnchorRange?.Get() is { } range
+            && _tree.TextInputClientOf(popup.Anchor) is { } client
+            && client.BoundsOf(range.Start, range.End, out Rect bounds)
+        )
+        {
+            return bounds;
+        }
+
+        return box;
+    }
+
+    // Hides an attached popup while a scroll container above its anchor shows none of the anchor's box, and shows it again when one
+    // does; the frame's style changes only when the answer does.
+    private void HideOutOfView(PopupHandle popup, Rect anchor)
+    {
+        bool hidden = false;
+        for (NodeHandle at = _tree.Nodes.GetRef(popup.Anchor).Parent; !at.IsNone && !hidden; at = _tree.Nodes.GetRef(at).Parent)
+        {
+            if (_tree.Nodes.GetRef(at).Layout.Style.IsScrollContainer)
+            {
+                Rect view = WindowBox(at);
+                hidden =
+                    anchor.X >= view.X + view.Width
+                    || anchor.Y >= view.Y + view.Height
+                    || anchor.X + anchor.Width <= view.X
+                    || anchor.Y + anchor.Height <= view.Y;
+            }
+        }
+
+        LayoutStyle style = _tree.Nodes.GetRef(popup.Frame).Layout.Style;
+        if (style.Hidden != hidden)
+        {
+            _tree.SetStyle(popup.Frame, style with { Hidden = hidden });
+            popup.NeedsBuild = true;
+        }
     }
 
     // The sum of the scroll positions of the scroll containers above a node, up to its render root.
@@ -770,7 +825,7 @@ internal sealed partial class WindowFrames
             child = _tree.Nodes.GetRef(child).NextSibling;
         }
 
-        if (list is { StickyCount: > 0 })
+        if (list is not null && (list.StickyCount > 0 || !list.Overlay.IsNone))
         {
             DrawSticky(list, box, text, hitsOnly);
         }
@@ -798,7 +853,8 @@ internal sealed partial class WindowFrames
     }
 
     // The rows of a virtualized list that stay at the viewport's start, after its other rows and over them, each moved from its own
-    // place to its place there (design §13.1, "The list and data group"); out of DrawNode, which every node calls.
+    // place to its place there (design §13.1, "The list and data group"), and then the node the box holds over its rows; out of
+    // DrawNode, which every node calls.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private void DrawSticky(IVirtualHost list, Rect box, Color text, bool hitsOnly)
     {
@@ -811,6 +867,13 @@ internal sealed partial class WindowFrames
             {
                 DrawNode(row, horizontal ? box.X + shift : box.X, horizontal ? box.Y : box.Y + shift, text, hitsOnly);
             }
+        }
+
+        // The node the box holds over its rows (a list box's rubber band) goes over them all.
+        NodeHandle overlay = list.Overlay;
+        if (!overlay.IsNone && _tree.Nodes.IsAlive(overlay))
+        {
+            DrawNode(overlay, box.X, box.Y, text, hitsOnly);
         }
     }
 

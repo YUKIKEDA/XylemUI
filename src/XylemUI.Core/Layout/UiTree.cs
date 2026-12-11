@@ -71,6 +71,13 @@ internal sealed partial class UiTree
     internal bool AnimatesImages { get; set; } = true;
 
     /// <summary>
+    /// Gets or sets a value indicating whether the parts that show today read it again at the next midnight with a timer;
+    /// <see langword="true"/> unless a test's host turns it off, where such a part keeps no timer (design §13.1, "The date and time
+    /// group", "Today").
+    /// </summary>
+    internal bool WatchesMidnight { get; set; } = true;
+
+    /// <summary>
     /// Gets a value indicating whether a popup closed since the last frame took it (<see cref="TakePopupsChanged"/>): the window's
     /// display list is drawn again without the popup's.
     /// </summary>
@@ -511,6 +518,28 @@ internal sealed partial class UiTree
             {
                 accessibility.ForgetRelation(holder, relations, replaced);
             }
+        }
+
+        MarkAccessibilitySelf(holder);
+    }
+
+    /// <summary>
+    /// Removes a node from a relation that holds several, as a part does with the node it named while a popup was open (design §13.1,
+    /// "The candidate list": the field controls the list of each opening).
+    /// </summary>
+    /// <param name="holder">The node that holds the relation.</param>
+    /// <param name="kind">The relation.</param>
+    /// <param name="target">The node it names.</param>
+    internal void RemoveAccessibilityRelation(NodeHandle holder, AccessibilityRelation kind, NodeHandle target)
+    {
+        if (AccessibilityRelationsOf(holder) is not { } relations || !relations.Remove(kind, target))
+        {
+            return;
+        }
+
+        if (_a11y.Tree is { IsActive: true } accessibility)
+        {
+            accessibility.ForgetRelation(holder, relations, target);
         }
 
         MarkAccessibilitySelf(holder);
@@ -1858,6 +1887,23 @@ internal sealed partial class UiTree
         InputOf(node).SetKeyContext(KeyContext.Parse(context), part);
 
         // The rows whose conditions hold on the routes through the node may be others now (KeyBindingFor).
+        Actions.RouteChanged(node);
+    }
+
+    /// <summary>
+    /// Sets the context of the part that made a node to one already read, as <see cref="SetKeyContext"/> does with its text: a part
+    /// that swaps two contexts while a state holds reads each once (design §7.3, the flag <c>candidates</c>).
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="context">The context; <see langword="null"/> for none.</param>
+    internal void SetPartKeyContext(NodeHandle node, KeyContext? context)
+    {
+        if (ReferenceEquals(Nodes.GetRef(node).Input?.PartKeyContext, context))
+        {
+            return;
+        }
+
+        InputOf(node).SetKeyContext(context, part: true);
         Actions.RouteChanged(node);
     }
 

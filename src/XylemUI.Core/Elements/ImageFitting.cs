@@ -24,19 +24,13 @@ internal static class ImageFitting
     /// <returns>The part of the image drawn, in its pixels: left, top, width, and height.</returns>
     public static Vector4 Place(Vector4 box, int width, int height, ImageFit fit, out Vector4 destination)
     {
-        float scale = fit switch
-        {
-            ImageFit.Contain => MathF.Min(box.Z / width, box.W / height),
-            ImageFit.Cover => MathF.Max(box.Z / width, box.W / height),
-            ImageFit.ScaleDown => MathF.Min(1, MathF.Min(box.Z / width, box.W / height)),
-            ImageFit.None => 1,
-            _ => float.NaN,
-        };
         if (fit == ImageFit.Fill)
         {
             destination = box;
             return new Vector4(0, 0, width, height);
         }
+
+        float scale = Scale(fit, box.Z, box.W, width, height).X;
 
         // The image scaled, centered in the box, then cut to the box: the part of the box it covers, and that part in the image.
         float drawnWidth = width * scale;
@@ -59,5 +53,57 @@ internal static class ImageFitting
         float partRight = Math.Clamp((right - left) / scale, partLeft, width);
         float partBottom = Math.Clamp((bottom - top) / scale, partTop, height);
         return new Vector4(partLeft, partTop, partRight - partLeft, partBottom - partTop);
+    }
+
+    /// <summary>
+    /// Returns the scales that fit content of a size into a box as a fit asks, on each axis (Avalonia's
+    /// <c>MediaExtensions.CalculateScaling</c>, with <see cref="ImageFit.ScaleDown"/> as its <c>Uniform</c> with
+    /// <c>StretchDirection.DownOnly</c>). A side of the box that is not a number does not bound the content: the scale of the other
+    /// side applies to both, and with neither the scale is 1. Content of size 0 on a side gets the scale 0 there.
+    /// </summary>
+    /// <param name="fit">How the content fills the box.</param>
+    /// <param name="width">The box's width, or <see cref="float.NaN"/> when it is not bounded.</param>
+    /// <param name="height">The box's height, or <see cref="float.NaN"/> when it is not bounded.</param>
+    /// <param name="contentWidth">The content's width.</param>
+    /// <param name="contentHeight">The content's height.</param>
+    /// <returns>The horizontal and the vertical scale; equal unless the fit is <see cref="ImageFit.Fill"/>; not numbers for a fit
+    /// that is none of the five.</returns>
+    public static Vector2 Scale(ImageFit fit, float width, float height, float contentWidth, float contentHeight)
+    {
+        bool boundedWidth = !float.IsNaN(width);
+        bool boundedHeight = !float.IsNaN(height);
+        if (fit == ImageFit.None || (!boundedWidth && !boundedHeight))
+        {
+            return fit is >= ImageFit.Contain and <= ImageFit.None ? Vector2.One : new Vector2(float.NaN);
+        }
+
+        float x = contentWidth == 0 ? 0 : width / contentWidth;
+        float y = contentHeight == 0 ? 0 : height / contentHeight;
+        if (!boundedWidth)
+        {
+            x = y;
+        }
+        else if (!boundedHeight)
+        {
+            y = x;
+        }
+        else
+        {
+            switch (fit)
+            {
+                case ImageFit.Contain or ImageFit.ScaleDown:
+                    x = y = MathF.Min(x, y);
+                    break;
+                case ImageFit.Cover:
+                    x = y = MathF.Max(x, y);
+                    break;
+                case ImageFit.Fill:
+                    break;
+                default:
+                    return new Vector2(float.NaN);
+            }
+        }
+
+        return fit == ImageFit.ScaleDown ? new Vector2(MathF.Min(1, x), MathF.Min(1, y)) : new Vector2(x, y);
     }
 }

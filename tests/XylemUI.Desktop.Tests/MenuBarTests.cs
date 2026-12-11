@@ -117,6 +117,39 @@ public sealed class MenuBarTests
     }
 
     /// <summary>
+    /// A popup that keeps the focus in its anchor does not keep the bar from being selected: Alt alone selects the bar, whose focus
+    /// closes the popup (design §7.3, "The three kinds of popup"; row PP1's second implementation PR, question 3).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The bar of <see cref="Start"/>, a focusable box focused, with a popup of <see cref="PopupShowMode.Attached"/> open from it.
+    ///
+    /// Steps:
+    /// - Alt alone, then Alt; reading the focus and the popups after each.
+    ///
+    /// Expected:
+    /// - "File" with no popup (the focus left the box); the box with no popup.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task MenuBar_AltAlone_SelectsItWhileAnAttachedPopupIsOpen_WhichCloses()
+    {
+        await using Bar bar = await Start();
+        HeadlessApp app = bar.App;
+        bar.Attached.Set(true);
+        _ = app.PumpAndSettle();
+        var steps = new List<(string Focused, int Popups)> { (bar.NameOf(app.Tree.Focus.Focused), app.Popups.Count) };
+        void Read() => steps.Add((bar.NameOf(app.Tree.Focus.Focused), app.Popups.Count));
+
+        PressAlt(app);
+        Read();
+        PressAlt(app);
+        Read();
+
+        Assert.Equal([("content", 1), ("File", 0), ("content", 0)], steps);
+    }
+
+    /// <summary>
     /// Moving between the items of a menu closes the submenus open beside them, but not a popup that takes no focus open from an
     /// item: it closes only with the menu (design §7.3, "Siblings and parent").
     /// </summary>
@@ -392,8 +425,8 @@ public sealed class MenuBarTests
     }
 
     // A window with a menu bar of "_File" (New, a submenu "Recent" of "One", Exit), a disabled "_Edit", and "_View" (Zoom, Reset),
-    // above a focusable box, focused, and a second focusable box with a menu of "Cut"; a dialog of a focusable box; the menu and the
-    // dialog open while their signals are true.
+    // above a focusable box, focused, with a popup of Transient and one of Attached, and a second focusable box with a menu of "Cut";
+    // a dialog of a focusable box; the popups, the menu, and the dialog open while their signals are true.
     private static async Task<Bar> Start()
     {
         var bar = new Bar();
@@ -403,7 +436,12 @@ public sealed class MenuBarTests
                 bar.File = MenuBarItem(AccessText("_File"), () => FilePanel(bar));
                 bar.Edit = MenuBarItem(AccessText("_Edit"), () => Column(MenuItem(Elements.Text("Undo"), () => { }))).Disabled();
                 bar.View = MenuBarItem(AccessText("_View"), () => ViewPanel(bar));
-                bar.Content = Box().Width(100).Height(20).Focusable().Popup(bar.Notice, () => Box().Width(40).Height(20), Transient);
+                bar.Content = Box()
+                    .Width(100)
+                    .Height(20)
+                    .Focusable()
+                    .Popup(bar.Notice, () => Box().Width(40).Height(20), Transient)
+                    .Popup(bar.Attached, () => Box().Width(40).Height(20), new PopupOptions { ShowMode = PopupShowMode.Attached });
                 bar.Second = Box()
                     .Width(100)
                     .Height(20)
@@ -461,6 +499,8 @@ public sealed class MenuBarTests
         public Signal<bool> SecondMenu { get; } = Signal.Create(false);
 
         public Signal<bool> Notice { get; } = Signal.Create(false);
+
+        public Signal<bool> Attached { get; } = Signal.Create(false);
 
         public Signal<bool> NewNotice { get; } = Signal.Create(false);
 
