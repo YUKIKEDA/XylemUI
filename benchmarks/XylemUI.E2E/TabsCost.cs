@@ -91,6 +91,29 @@ internal static class TabsCost
         return 0;
     }
 
+    // A scene of a number of tabs, the first made, whose other tabs are selected for the first time in turn by Control+Tab with the
+    // focus in the content, for a trace that counts their objects (design §13.1, "What to measure" 2). The count of a first selection
+    // is the difference of the objects of two runs over the difference of their selections, so that the start of the app is taken
+    // out.
+    public static int Count(int tabs)
+    {
+        if (tabs < 2)
+        {
+            throw new ArgumentOutOfRangeException(nameof(tabs), tabs, "A count needs two tabs or more.");
+        }
+
+        UiThread.Initialize();
+        using var scene = new TabsScene(tabs, rows: 200);
+        scene.FocusContent();
+        for (int tab = 1; tab < tabs; tab++)
+        {
+            _ = scene.TimeOnce(scene.ControlTab);
+        }
+
+        scene.CheckMade(tabs);
+        return 0;
+    }
+
     private static double Median(List<double> values)
     {
         values.Sort();
