@@ -739,7 +739,7 @@ public sealed class FieldTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A required field with a label, a box, a validation, and a help, laid out by default; a field with a label and a box only,
+    /// - A required field with a label, a focusable box, a validation, and a help, laid out by default; a field with a label and a box only,
     ///   whose layout records its parts.
     ///
     /// Steps:
@@ -763,7 +763,7 @@ public sealed class FieldTests
             Column(
                 field = Field(
                     label = Elements.Text("Name"),
-                    () => control = Box().Width(10).Height(10),
+                    () => control = Box().Width(10).Height(10).Focusable(),
                     new FieldOptions
                     {
                         Required = true,
