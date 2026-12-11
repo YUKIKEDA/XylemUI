@@ -769,11 +769,12 @@ public sealed record SliderStyle                // スライダー、範囲の�
     - 問い 7（スライダーのフォーカスの輪）: 輪はつまみに描く。Fluent v9 は根の `focus-within` に輪を置く（`useSliderStyles.styles.ts` 106〜112・286 行目）が、XylemUI ではフォーカスはつまみの節にあり、範囲のスライダーではどちらのつまみにあるかを輪で示せる（`Fluent.Slider.cs` の `MakeThumb`）
     - 問い 8（評価の見た目）: 入力を受ける `Fluent.Rating` は、Fluent v9 の `Rating` と同じ outline の見た目にする。塗らない星は `StarRegular` の線を星の色で描き、塗る分は `StarFilled` を同じ色で切って重ねる（`useRatingItem.tsx` 51 行目の `const appearance = context.interactive ? 'outline' : 'filled';`、`useRatingItemStyles.styles.ts` 72〜101 行目）。filled の見た目は Fluent では表示だけの `RatingDisplay` のもので、設計の PR #1047 の「色」と「ハイコントラスト」の行はそれを書いていたので、上の 2 行を直した（`Fluent.Rating.cs` の `RatingStar.Paint`）
 - **測ること（2 巡目の 19 で決定。`bench` の規則のとおり、NativeAOT の Release で交互に 3 回以上、各側の最良）:**
-  1. スライダー・範囲のスライダー・つまみをドラッグしている間のフレームの割り当て 0（窓の総数）
+  1. スライダー・範囲のスライダー・つまみをドラッグしている間のフレームの割り当て 0（窓の総数）。値の吹き出しを開く押下は、吹き出しの中身を作るので割り当てる（Tooltip と同じ形）。押下ごとの割り当ては認め、記録に残す（PR #1152 の問い 11、オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1152#issuecomment-7476646758 ）
+     - 押下が作った吹き出しの文字の節は、その後のドラッグで 2 度だけ割り当てる。文字が初めて変わった時に、木の書き手の予備の入れ物を 1 つ作る（`TextContext.RentSpare`。新しい節の最初の書き込みが予備を持っていったため）。文字が節の初めの文字より長く広くなった時（9 から 10、99 から 100）に、形を作った結果の配列を伸ばし（`ShapingResult`）、行の分け方の覚えに 2 つ目の幅の欄とその配列を作る（`LineBreakCache.Take`）。どちらも押下の費用の続きで、同じ節では 1 度ずつしか起きない（`docs/benchmarks/b2a-fluent.md`）
   2. スライダーと評価をキーで動かすフレームの割り当て 0
   3. RadioGroup と見本から選ぶを矢印で動くフレームの割り当て 0
   4. 1,000 個の `Fluent.Checkbox`・`Fluent.Slider` を作る時間と割り当てと、生きている Scope（行 B1 の 6 と同じく `theme-follow` の場面を広げる）
-  5. ドラッグ中のフレームの `layout` と `paint` の時間。値の変化がつまみの変換と塗りだけを書き直し、`layout` が走らないこと
+  5. ドラッグ中のフレームの `layout` と `paint` の時間。値の変化がつまみの変換と塗りだけを書き直し、値の吹き出しの中のほかは `layout` が走らないこと。吹き出しの文字は値とともに変わるので、その文字の節と吹き出しの箱は値の変化ごとにレイアウトし直す（WinUI の Slider も吹き出しの TextBlock の Text を値に結ぶ、`dxaml/xcp/dxaml/lib/Slider_Partial.cpp` 2070〜2084 行目。PR #1152 の問い 10、オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1152#issuecomment-7476646758 ）
   6. 密度の切り替えは、行 B2a では測らない。7 つの部品は `Compact` でも寸法を変えない（PR #1047 の問い 8）ので、切り替えでこの行の値は入れ替わらない。密度の切り替えの費用は、§13.2 の `theme-follow` の場面が測る（行 B1 の測ること 8 と同じ）
 - **残っていること（実装の前に読んで確かめる）:**
   - R1: APG の「Slider (Multi-Thumb)」と「Rating Radio Group」の例の頁を読み直し、キーの表と範囲のスライダーの a11y と合うかを確かめる。範囲のスライダーは実装の 2 つ目、評価は 3 つ目の PR の最初に読む
