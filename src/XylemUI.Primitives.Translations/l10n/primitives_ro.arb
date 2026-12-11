@@ -1,5 +1,5 @@
 {
-  "@@x-xylem-untranslated": ["keyboardKeyEnter", "keyboardKeyTab", "keyboardKeyArrowLeft", "keyboardKeyArrowRight", "keyboardKeyArrowUp", "keyboardKeyArrowDown", "keyboardKeyContextMenu", "ratingValueLabel", "ratingCommunityValueLabel", "ratingUnsetLabel", "ratingRoleDescription", "switchRoleDescription", "splitButtonRoleDescription", "minimizeButtonLabel", "maximizeButtonLabel", "restoreButtonLabel"],
+  "@@x-xylem-untranslated": ["keyboardKeyEnter", "keyboardKeyTab", "keyboardKeyArrowLeft", "keyboardKeyArrowRight", "keyboardKeyArrowUp", "keyboardKeyArrowDown", "keyboardKeyContextMenu", "ratingValueLabel", "ratingCommunityValueLabel", "ratingUnsetLabel", "ratingRoleDescription", "switchRoleDescription", "splitButtonRoleDescription", "minimizeButtonLabel", "maximizeButtonLabel", "restoreButtonLabel", "calendarPreviousYearLabel", "calendarNextYearLabel", "calendarPreviousDecadeLabel", "calendarNextDecadeLabel", "calendarDayLabel", "calendarWeekNumberLabel"],
   "keyboardKeyControl": "Ctrl",
   "@keyboardKeyControl": {"x-xylem-flutter": "material"},
   "keyboardKeyAlt": "Alt",
@@ -65,5 +65,13 @@
   "alertDialogLabel": "Alertă",
   "@alertDialogLabel": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "Închideți",
-  "@closeButtonLabel": {"x-xylem-flutter": "material"}
+  "@closeButtonLabel": {"x-xylem-flutter": "material"},
+  "previousMonthTooltip": "Luna trecută",
+  "@previousMonthTooltip": {"x-xylem-flutter": "material"},
+  "nextMonthTooltip": "Luna viitoare",
+  "@nextMonthTooltip": {"x-xylem-flutter": "material"},
+  "selectYearSemanticsLabel": "Selectați anul",
+  "@selectYearSemanticsLabel": {"x-xylem-flutter": "material"},
+  "currentDateLabel": "Azi",
+  "@currentDateLabel": {"x-xylem-flutter": "material"}
 }

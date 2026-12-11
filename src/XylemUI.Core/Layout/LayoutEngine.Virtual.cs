@@ -1,3 +1,5 @@
+using System.Runtime.CompilerServices;
+
 namespace XylemUI;
 
 internal static partial class LayoutEngine
@@ -107,6 +109,12 @@ internal static partial class LayoutEngine
             }
         }
 
+        NodeHandle overlay = host.Overlay;
+        if (!overlay.IsNone && tree.Nodes.IsAlive(overlay))
+        {
+            LayOutOverlay(tree, overlay, size, in style, parent.Width);
+        }
+
         // The box's scrollable overflow is its list's end, written where the range's walk reads it: the memo, and for a box with no
         // row, which the walk takes for a leaf, the leaf's content edges.
         float end = host.ScrollableEnd();
@@ -120,6 +128,24 @@ internal static partial class LayoutEngine
         cache.ContentBottom = bottom;
         tree.Nodes.GetRef(handle).Layout.ContentOverflows = true;
         return size;
+    }
+
+    // The node the box holds over its rows (IVirtualHost.Overlay): positioned absolutely in the padding box, its static position at
+    // the padding box's start; hidden, it and its subtree get empty rectangles. Out of ComputeVirtual, which every list runs.
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static void LayOutOverlay(UiTree tree, NodeHandle overlay, Size size, in LayoutStyle style, float parentWidth)
+    {
+        ref readonly LayoutStyle s = ref tree.Nodes.GetRef(overlay).Layout.Style;
+        if (s.Hidden)
+        {
+            HideSubtree(tree, overlay);
+            return;
+        }
+
+        Edges border = WithGutter(EdgeInsets.ResolveOrZero(style.Border, parentWidth), in style);
+        var x = new StaticPosition(new StaticArea(border.Left, border.Left), StaticEdge.Start, Safe: false);
+        var y = new StaticPosition(new StaticArea(border.Top, border.Top), StaticEdge.Start, Safe: false);
+        LayOutAbsoluteChild(tree, overlay, in s, size, border, x, y);
     }
 
     // What a row is given: its size across, fixed, and along the axis that scrolls the fixed extent's or its content's.

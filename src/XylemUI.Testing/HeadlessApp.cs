@@ -61,6 +61,7 @@ public sealed class HeadlessApp : IAsyncDisposable
             _atlas = new GlyphAtlas(_rasterizer);
             _core = new WindowCore(_text, _settings, Clipboard, Launcher, options.SupportedLocales, options.ResolveLocale);
             Tree.AnimatesImages = options.ImageAnimation;
+            Tree.WatchesMidnight = options.TodayTimer;
             Tree.Keymap = options.Keymap ?? new Keymap();
             Ime = new HeadlessIme(this);
 
