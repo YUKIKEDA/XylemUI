@@ -46,6 +46,8 @@ public abstract class FieldValidation
     [UiThreadOnly]
     public bool Validate()
     {
+        // Checked before Run, which writes the reactive runtime's static of the running computation: a read of the value's
+        // signal would throw only after that write.
         UiThread.VerifyAccess();
         return Run();
     }
