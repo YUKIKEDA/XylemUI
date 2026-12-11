@@ -36,7 +36,7 @@ public static partial class Primitive
     {
         ArgumentNullException.ThrowIfNull(selected);
         CheckSwatches(items, swatch);
-        return new ReferenceSwatchPicker<T>(selected, items, options ?? new SwatchPickerOptions<T>()).Build(swatch);
+        return new ReferenceSwatchPicker<T>(selected, items, options ?? new SwatchPickerOptions<T>()).Build(swatch, part: null);
     }
 
     /// <summary>
@@ -62,7 +62,57 @@ public static partial class Primitive
     {
         ArgumentNullException.ThrowIfNull(selected);
         CheckSwatches(items, swatch);
-        return new ValueSwatchPicker<T>(selected, items, options ?? new SwatchPickerOptions<T>()).Build(swatch);
+        return new ValueSwatchPicker<T>(selected, items, options ?? new SwatchPickerOptions<T>()).Build(swatch, part: null);
+    }
+
+    /// <summary>
+    /// Makes a swatch picker of reference values and gives each swatch's node to <paramref name="part"/> once it is made, with its
+    /// index: the theme lays its look on the nodes that take the swatches' states (design §13.1, "テーマ").
+    /// </summary>
+    /// <typeparam name="T">The type of a swatch's value.</typeparam>
+    /// <param name="selected">The value chosen; <see langword="null"/> for none.</param>
+    /// <param name="items">The swatches' values, in order.</param>
+    /// <param name="swatch">Makes a swatch's content from its value.</param>
+    /// <param name="options">The settings; <see langword="null"/> for the defaults.</param>
+    /// <param name="part">Takes each swatch's node and its index.</param>
+    /// <returns>The swatch picker.</returns>
+    internal static Element SwatchPickerOfReferences<T>(
+        Signal<T?> selected,
+        IReadOnlyList<T> items,
+        Func<T, Element> swatch,
+        SwatchPickerOptions<T>? options,
+        Action<Element, int> part
+    )
+        where T : class
+    {
+        ArgumentNullException.ThrowIfNull(selected);
+        CheckSwatches(items, swatch);
+        return new ReferenceSwatchPicker<T>(selected, items, options ?? new SwatchPickerOptions<T>()).Build(swatch, part);
+    }
+
+    /// <summary>
+    /// Makes a swatch picker of values of a value type and gives each swatch's node to <paramref name="part"/>, as
+    /// <see cref="SwatchPickerOfReferences{T}"/> does.
+    /// </summary>
+    /// <typeparam name="T">The type of a swatch's value.</typeparam>
+    /// <param name="selected">The value chosen; <see langword="null"/> for none.</param>
+    /// <param name="items">The swatches' values, in order.</param>
+    /// <param name="swatch">Makes a swatch's content from its value.</param>
+    /// <param name="options">The settings; <see langword="null"/> for the defaults.</param>
+    /// <param name="part">Takes each swatch's node and its index.</param>
+    /// <returns>The swatch picker.</returns>
+    internal static Element SwatchPickerOfValues<T>(
+        Signal<T?> selected,
+        IReadOnlyList<T> items,
+        Func<T, Element> swatch,
+        SwatchPickerOptions<T>? options,
+        Action<Element, int> part
+    )
+        where T : struct
+    {
+        ArgumentNullException.ThrowIfNull(selected);
+        CheckSwatches(items, swatch);
+        return new ValueSwatchPicker<T>(selected, items, options ?? new SwatchPickerOptions<T>()).Build(swatch, part);
     }
 
     // The checks of a swatch picker's items: at least one, none null, and no two the same (design §13.1, "The shape of the API").
@@ -127,7 +177,7 @@ public static partial class Primitive
         private readonly AccessibilityInfo[] _roles = new AccessibilityInfo[items.Count * 2];
         private UiTree _tree = null!;
 
-        public Element Build(Func<T, Element> swatch)
+        public Element Build(Func<T, Element> swatch, Action<Element, int>? part)
         {
             var elements = new Element[items.Count];
             for (int i = 0; i < elements.Length; i++)
@@ -147,6 +197,7 @@ public static partial class Primitive
                     ? (Roles.RadioButton with { Name = name }, Roles.CheckedRadioButton with { Name = name })
                     : (Roles.RadioButton, Roles.CheckedRadioButton);
                 _ = item.OnClick(() => Choose(index));
+                part?.Invoke(item, index);
 
                 // An access text in the content chooses the swatch and focuses it, as a press does (design §13.1, "Access keys").
                 RegisterHost(_tree, item.Node, ButtonHost.Instance);
