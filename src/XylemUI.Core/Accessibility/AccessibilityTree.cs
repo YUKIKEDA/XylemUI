@@ -2102,7 +2102,8 @@ internal sealed class AccessibilityTree(UiTree tree)
             states |= AccessibilityStates.ClipsChildren;
         }
 
-        SemanticsStates own = info?.States ?? SemanticsStates.None;
+        // The states a wrapping part adds (a field's Invalid and Required) join the app's and the part's.
+        SemanticsStates own = (info?.States ?? SemanticsStates.None) | tree.AddedAccessibilityStatesOf(handle);
         AccessibilityStates handled = tree.AccessibilityHandlersOf(handle)?.States() ?? AccessibilityStates.None;
 
         // One true value of the open state: a popup's anchor's comes from its popup, another node's from the app's two bits, of which

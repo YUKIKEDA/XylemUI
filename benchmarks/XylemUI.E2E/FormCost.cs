@@ -1,0 +1,392 @@
+using System.Diagnostics;
+using XylemUI.Platform.Windows;
+using XylemUI.Primitives;
+using XylemUI.Text;
+using static XylemUI.Elements;
+using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
+
+namespace XylemUI.E2E;
+
+// The costs of the form frame (row B9's first implementation PR, design §13.1, "文字の入力の組", what to measure 2): a column of 100
+// rows in a window of 800 x 600, each a label of text over a single-line text field 300 wide, with text by DirectWrite and no GPU, the
+// caret's blink off. In one scene (form_) the rows are fields of a form, each with a validation whose rule says "Short" below 3
+// characters (a string the program holds, so that the rule allocates nothing); in the other (plain_) they are a label and a field in
+// a column, with no field, validation, or form.
+//
+// Figures:
+// - build: the 100 rows made in a scope of their own and put under the root, then taken out with the scope disposed; the median
+//   microseconds of 31 passes after 10, and the bytes of one pass (build_bytes, remove_bytes).
+// - type / erase: in the first row, whose text is "ab" and whose validation found "Short" when the form was validated (so it runs
+//   again at each change), "c" typed (the error goes) and the Backspace back (the error comes back), each with its frame; the other
+//   is the untimed undo. Timed in three stages (the delivery, the layout pass, the rest of the frame) after 20 unmeasured, of 400;
+//   *_bytes are the bytes of 1,000 such samples, each counted around its delivery and frame. The plain scene runs the same keys.
+// - validate (form_ only): FormState.Validate over the 100 fields, each "ab" so each finds "Short", and the focus on the first;
+//   an untimed FormState.ClearErrors after each. The median of 400 after 20, and the bytes of one.
+internal static class FormCost
+{
+    private const int Rows = 100;
+    private const int Samples = 400;
+    private const int Warm = 20;
+    private const int Frames = 1_000;
+    private const int BuildPasses = 31;
+    private const int BuildWarm = 10;
+    private const string ShortError = "Short";
+
+    public static int Run()
+    {
+        UiThread.Initialize();
+
+        // The clock's first read runs Stopwatch's static constructor: before any counted window (.cursor/rules/bench.mdc).
+        _ = Stopwatch.GetTimestamp();
+        _ = Stopwatch.Frequency;
+        using var report = new Report("form");
+        report.Number("rows", Rows);
+        foreach (bool form in new[] { false, true })
+        {
+            string prefix = form ? "form_" : "plain_";
+            using var scene = new FormScene(form);
+            Build(report, prefix, scene);
+            scene.Start();
+            Write(report, prefix + "type", scene.Time(() => scene.Type("c"), scene.Erase, valid: form ? true : null));
+            Write(report, prefix + "erase", scene.Time(scene.Back, () => scene.Type("c"), valid: form ? false : null, undoFirst: true));
+            if (form)
+            {
+                Validate(report, scene);
+            }
+        }
+
+        return 0;
+    }
+
+    private static void Build(Report report, string prefix, FormScene scene)
+    {
+        var build = new double[BuildPasses];
+        var remove = new double[BuildPasses];
+        long buildBytes = 0;
+        long removeBytes = 0;
+        for (int pass = 0; pass < BuildWarm + BuildPasses; pass++)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            long start = Stopwatch.GetTimestamp();
+            (ScopeHandle scope, NodeHandle column) = scene.Make();
+            double made = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
+            long between = GC.GetAllocatedBytesForCurrentThread();
+            start = Stopwatch.GetTimestamp();
+            scene.Remove(scope, column);
+            double removed = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
+            long after = GC.GetAllocatedBytesForCurrentThread();
+            if (pass >= BuildWarm)
+            {
+                build[pass - BuildWarm] = made;
+                remove[pass - BuildWarm] = removed;
+                (buildBytes, removeBytes) = (between - before, after - between);
+            }
+        }
+
+        report.Number(prefix + "build_us_p50", Median(build));
+        report.Number(prefix + "build_bytes", buildBytes);
+        report.Number(prefix + "remove_us_p50", Median(remove));
+        report.Number(prefix + "remove_bytes", removeBytes);
+    }
+
+    private static void Validate(Report report, FormScene scene)
+    {
+        var times = new List<double>(Samples);
+        long bytes = 0;
+        for (int i = 0; i < Warm + Samples; i++)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            long start = Stopwatch.GetTimestamp();
+            bool passed = scene.State!.Validate();
+            double us = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
+            long after = GC.GetAllocatedBytesForCurrentThread();
+            if (passed)
+            {
+                throw new InvalidOperationException("The form passed with every field short.");
+            }
+
+            scene.State.ClearErrors();
+            scene.RunFrame();
+            if (i >= Warm)
+            {
+                times.Add(us);
+                bytes = after - before;
+            }
+        }
+
+        report.Number("form_validate_us_p50", Median(times));
+        report.Number("form_validate_bytes", bytes);
+    }
+
+    private static void Write(
+        Report report,
+        string name,
+        (List<double> Input, List<double> Layout, List<double> Draw, List<double> Total, long Bytes) samples
+    )
+    {
+        report.Number(name + "_us_p50", Median(samples.Total));
+        report.Number(name + "_input_us_p50", Median(samples.Input));
+        report.Number(name + "_layout_us_p50", Median(samples.Layout));
+        report.Number(name + "_draw_us_p50", Median(samples.Draw));
+        report.Number(name + "_bytes", samples.Bytes);
+    }
+
+    private static double Median(List<double> values)
+    {
+        values.Sort();
+        return values[values.Count / 2];
+    }
+
+    private static double Median(double[] values)
+    {
+        Array.Sort(values);
+        return values[values.Length / 2];
+    }
+
+    private static double Us(long from, long to) => Stopwatch.GetElapsedTime(from, to).TotalMicroseconds;
+
+    private sealed class FormScene : IDisposable
+    {
+        private static readonly Func<string, string?> Rule = static v => v.Length < 3 ? ShortError : null;
+
+        private readonly DirectWriteFontProvider _fonts = new();
+        private readonly GlyphAtlas _atlas = new(static () => new DirectWriteGlyphRasterizer());
+        private readonly TextContext _context;
+        private readonly UiTree _tree;
+        private readonly NodeHandle _root;
+        private readonly WindowFrames _frames;
+        private readonly WindowInput _input;
+        private readonly bool _form;
+        private readonly Signal<string>[] _values = new Signal<string>[Rows];
+        private readonly string[] _labels = new string[Rows];
+        private ScopeHandle _scope;
+        private NodeHandle _column;
+        private NodeHandle _first;
+        private FieldValidation<string>? _validation;
+        private TimeSpan _now = TimeSpan.FromSeconds(1);
+
+        public FormScene(bool form)
+        {
+            _form = form;
+            _context = new TextContext(_fonts);
+            _tree = new UiTree(_context);
+            _tree.SetTextEditing(TextEditingSettings.Default with { CaretBlink = null });
+            _root = _tree.CreateNode(new LayoutStyle());
+            _frames = new WindowFrames(_tree, _root, new NoTarget(), _atlas, new NoScheduler(), default);
+            _input = new WindowInput(_tree, _frames, new NoPlatform());
+            for (int i = 0; i < Rows; i++)
+            {
+                _values[i] = Signal.Create("ab");
+                _labels[i] = "Field " + i.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            }
+        }
+
+        public FormState? State { get; private set; }
+
+        // Makes the rows in a scope of their own, under the root.
+        public (ScopeHandle Scope, NodeHandle Column) Make()
+        {
+            NodeHandle column = default;
+            NodeHandle first = default;
+            UiTree.Current = _tree;
+            try
+            {
+                FormState? state = _form ? new FormState() : null;
+                FieldValidation<string>? firstValidation = null;
+                ScopeHandle scope = Scope.Create(() =>
+                {
+                    var rows = new Element[Rows];
+                    for (int i = 0; i < Rows; i++)
+                    {
+                        Signal<string> value = _values[i];
+                        Element field = default;
+                        if (state is null)
+                        {
+                            rows[i] = Column(Elements.Text(_labels[i]), field = Primitive.TextField(value).Width(300));
+                        }
+                        else
+                        {
+                            var validation = new FieldValidation<string>(value, Rule);
+                            firstValidation ??= validation;
+                            rows[i] = Primitive.Field(
+                                Elements.Text(_labels[i]),
+                                () => field = Primitive.TextField(value).Width(300),
+                                new FieldOptions { Validation = validation }
+                            );
+                        }
+
+                        if (i == 0)
+                        {
+                            first = field.Node;
+                        }
+                    }
+
+                    column = state is null ? Column(rows).Node : Primitive.Form(state, () => Column(rows)).Node;
+                    _tree.AppendChild(_root, column);
+                });
+                (State, _validation, _first) = (state, firstValidation, first);
+                return (scope, column);
+            }
+            finally
+            {
+                UiTree.Current = null;
+            }
+        }
+
+        // Takes the rows out and disposes their scope.
+        public void Remove(ScopeHandle scope, NodeHandle column)
+        {
+            _tree.Remove(column);
+            Scope.Dispose(scope);
+        }
+
+        // Makes the rows to keep, lays them out, focuses the first field with its caret at the end, and, in the form, validates it once,
+        // which finds "Short" in every field and runs the first again at each change.
+        public void Start()
+        {
+            (_scope, _column) = Make();
+            _input.SetActive(true);
+            _frames.Resize(new Size(800, 600), 1);
+            _frames.RunFrame();
+            if (!_tree.Focus.Focus(_first))
+            {
+                throw new InvalidOperationException("The first text field did not take the focus.");
+            }
+
+            _frames.RunFrame();
+            Press(Key.End);
+            _frames.RunFrame();
+            if (State is { } state)
+            {
+                if (state.Validate() || _validation!.Error.Get() != ShortError)
+                {
+                    throw new InvalidOperationException("The form's validation did not find the short field.");
+                }
+
+                _frames.RunFrame();
+            }
+        }
+
+        public void RunFrame() => _frames.RunFrame();
+
+        // Delivers a character typed at the caret.
+        public void Type(string text) => _ = _input.Handle(new TextInput(text, Next()));
+
+        // Delivers a Backspace, down and up.
+        public void Back() => Press(Key.Back);
+
+        // Deletes the character before the caret, with its frame.
+        public void Erase()
+        {
+            Press(Key.Back);
+            _frames.RunFrame();
+        }
+
+        // The microseconds of a delivery, of the layout pass after it, and of the rest of its frame, and the bytes of the three.
+        public (double Input, double Layout, double Draw, long Bytes) Stages(Action deliver)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            long start = Stopwatch.GetTimestamp();
+            deliver();
+            long delivered = Stopwatch.GetTimestamp();
+            LayoutEngine.RunLayoutPass(_tree);
+            long laidOut = Stopwatch.GetTimestamp();
+            _frames.RunFrame();
+            long end = Stopwatch.GetTimestamp();
+            long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+            return (Us(start, delivered), Us(delivered, laidOut), Us(laidOut, end), bytes);
+        }
+
+        // Each run of a delivery timed in its three stages, after the unmeasured ones; then the bytes of 1,000 runs, each counted
+        // around its delivery and frame. An untimed undo (with its frame) follows each run, or comes before it with undoFirst. After
+        // each run, the first field's text is checked, and in the form whether its error went (valid) or is there.
+        public (List<double> Input, List<double> Layout, List<double> Draw, List<double> Total, long Bytes) Time(
+            Action deliver,
+            Action undo,
+            bool? valid,
+            bool undoFirst = false
+        )
+        {
+            var input = new List<double>(Samples);
+            var layout = new List<double>(Samples);
+            var draw = new List<double>(Samples);
+            var total = new List<double>(Samples);
+            long bytes = 0;
+            for (int i = 0; i < Warm + Samples + Frames; i++)
+            {
+                if (undoFirst)
+                {
+                    undo();
+                }
+
+                (double di, double dl, double dd, long db) = Stages(deliver);
+                string expected = undoFirst ? "ab" : "abc";
+                if (_values[0].Get() != expected || (valid is { } v && (_validation!.Error.Get() is null) != v))
+                {
+                    throw new InvalidOperationException($"The first field holds \"{_values[0].Get()}\" with the error {_validation?.Error.Get()}.");
+                }
+
+                if (!undoFirst)
+                {
+                    undo();
+                }
+
+                if (i >= Warm + Samples)
+                {
+                    bytes += db;
+                }
+                else if (i >= Warm)
+                {
+                    input.Add(di);
+                    layout.Add(dl);
+                    draw.Add(dd);
+                    total.Add(di + dl + dd);
+                }
+            }
+
+            return (input, layout, draw, total, bytes);
+        }
+
+        public void Dispose()
+        {
+            Remove(_scope, _column);
+            _context.Dispose();
+            _atlas.Dispose();
+            _fonts.Dispose();
+        }
+
+        private void Press(Key key)
+        {
+            _ = _input.Handle(new KeyInput(KeyEventKind.Down, key, PhysicalKey.None, default, KeyModifiers.None, false, Next()));
+            _ = _input.Handle(new KeyInput(KeyEventKind.Up, key, PhysicalKey.None, default, KeyModifiers.None, false, Next()));
+        }
+
+        // A second between inputs, so that no two edits are one group of the undo.
+        private TimeSpan Next() => _now += TimeSpan.FromSeconds(1);
+    }
+
+    private sealed class NoTarget : IRenderTarget
+    {
+        public void Draw(ReadOnlySpan<DisplayList> lists, Color clearColor, GlyphAtlas atlas, TextureCache images) { }
+
+        public void Present() { }
+    }
+
+    private sealed class NoScheduler : IFrameScheduler
+    {
+        public void RequestFrame(Action callback) { }
+
+        public void CancelFrame() { }
+    }
+
+    private sealed class NoPlatform : IPointerPlatform
+    {
+        public void Capture() { }
+
+        public void ReleaseCapture() { }
+
+        public void SetCursor(CursorKind cursor) { }
+
+        public int ReadHistory(int pointerId, Span<PointerHistoryPoint> destination) => 0;
+    }
+}

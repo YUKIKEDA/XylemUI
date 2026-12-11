@@ -96,5 +96,6 @@
   "currentDateLabel": "今日",
   "@currentDateLabel": {"x-xylem-flutter": "material"},
   "calendarDayLabel": "{day}、{date}",
-  "calendarWeekNumberLabel": "週"
+  "calendarWeekNumberLabel": "週",
+  "fieldRequiredError": "この項目は必須です。"
 }

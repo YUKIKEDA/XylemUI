@@ -81,6 +81,8 @@
 //   dialog                     a confirm dialog over 1,000 buttons: the frame that opens it, its steady, Tab, and motion frames, and ConfirmAsync (row B7)
 //   dialog --count <form> [n]  n rounds of the awaited or the declared dialog, for a trace that counts their objects (row B7)
 //   button-make                1,000 headless buttons made in a scope and taken out with it: the microseconds and bytes of each (row B7)
+//   form                       100 labelled text fields as fields of a form with a validation, and as plain rows: making them,
+//                              a keystroke that runs a validation, and FormState.Validate (row B9, FormCost.cs)
 //   dragdrop                   a drag over the todo sample's rows: the frame of each move that changes the drop target (row DD1)
 //   hovercard                  a hover card over the todo sample: a move over its anchor and over it, with it open (row B7)
 //   tooltip                    a tooltip over the todo sample: the frame that shows it, and a move with it shown (row P02d2)
@@ -282,6 +284,7 @@ return scenario switch
     "listbox" => ListBoxCost.Run(),
     "dialog" => args.Length > 2 && args[1] == "--count" ? DialogCost.Count(args[2], Number(3, 1_000)) : DialogCost.Run(),
     "button-make" => ButtonMakeCost.Run(),
+    "form" => FormCost.Run(),
     "actions" => ActionCost.Run(),
     "keymap" => args.Contains("--first-pieces") ? KeymapCost.FirstPieces() : KeymapCost.Run(countFaults: !args.Contains("--no-faults")),
     "readers" => ReaderCost.Run(),

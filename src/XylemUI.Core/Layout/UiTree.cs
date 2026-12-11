@@ -382,6 +382,36 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
+    /// Sets the states a part that wraps the node's own part adds to it, in place of those it added before, apart from the app's and
+    /// the part's information, whose states it joins: a field's Invalid and Required on the node it relates to (design §13.1, "文字の入力の
+    /// 組", "フォームの枠"). Freeing the node takes them away.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="states">The states; <see cref="SemanticsStates.None"/> takes them away.</param>
+    internal void SetAddedAccessibilityStates(NodeHandle node, SemanticsStates states)
+    {
+        if (states == SemanticsStates.None ? !_a11y.Added.Remove(node) : _a11y.Added.TryGetValue(node, out SemanticsStates was) && was == states)
+        {
+            return;
+        }
+
+        if (states != SemanticsStates.None)
+        {
+            _a11y.Added[node] = states;
+        }
+
+        MarkAccessibilitySelf(node);
+    }
+
+    /// <summary>
+    /// Returns the states a wrapping part adds to a node (<see cref="SetAddedAccessibilityStates"/>).
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The states; <see cref="SemanticsStates.None"/> for none.</returns>
+    internal SemanticsStates AddedAccessibilityStatesOf(NodeHandle node) =>
+        _a11y.Added.Count > 0 && _a11y.Added.TryGetValue(node, out SemanticsStates states) ? states : SemanticsStates.None;
+
+    /// <summary>
     /// Returns the text of what kind of part a node is (<see cref="SetAccessibilityRoleDescription"/>), or <see langword="null"/> for
     /// none.
     /// </summary>
@@ -537,6 +567,28 @@ internal sealed partial class UiTree
             return;
         }
 
+        if (_a11y.Tree is { IsActive: true } accessibility)
+        {
+            accessibility.ForgetRelation(holder, relations, target);
+        }
+
+        MarkAccessibilitySelf(holder);
+    }
+
+    /// <summary>
+    /// Takes away a node's error message when it is the given node (design §4.4.1, "Relations"), as a field does while its value is
+    /// valid (design §13.1, "文字の入力の組", "フォームの枠").
+    /// </summary>
+    /// <param name="holder">The node that holds the relation.</param>
+    /// <param name="target">The node of the message.</param>
+    internal void RemoveAccessibilityErrorMessage(NodeHandle holder, NodeHandle target)
+    {
+        if (AccessibilityRelationsOf(holder) is not { } relations || relations.ErrorMessage != target || target.IsNone)
+        {
+            return;
+        }
+
+        relations.ErrorMessage = default;
         if (_a11y.Tree is { IsActive: true } accessibility)
         {
             accessibility.ForgetRelation(holder, relations, target);
@@ -3169,6 +3221,11 @@ internal sealed partial class UiTree
             _ = _a11y.RoleDescriptions.Remove(node);
         }
 
+        if (_a11y.Added.Count > 0)
+        {
+            _ = _a11y.Added.Remove(node);
+        }
+
         if (_watchers.Map.Count > 0)
         {
             _ = _watchers.Map.Remove(node);
@@ -3375,6 +3432,9 @@ internal sealed partial class UiTree
 
         // The texts of what kind of part the nodes are (a rating's).
         public Dictionary<NodeHandle, string> RoleDescriptions { get; } = [];
+
+        // The states a part that wraps the nodes' parts adds to them (a field's Invalid and Required).
+        public Dictionary<NodeHandle, SemanticsStates> Added { get; } = [];
 
         // The anchors of the popups, with the popup each opens.
         public Dictionary<NodeHandle, PopupBlock> Anchors { get; } = [];
