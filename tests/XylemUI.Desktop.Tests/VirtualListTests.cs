@@ -720,8 +720,6 @@ public sealed partial class VirtualListTests
         Assert.Empty(app.TakeExceptions());
     }
 
-    // A box 200 x 300 that scrolls vertically, with a row for each item, each fifth 60 high and the others 20, with an estimated
-    // extent of 20.
     /// <summary>
     /// A move by index after a move of the focus and before the next frame drops the pending reveal of the focused row: the list
     /// shows the row it was moved to (Issue #1218).
@@ -753,6 +751,8 @@ public sealed partial class VirtualListTests
         Assert.Equal("row20", app.Tree.TestIdOf(app.Tree.Focus.Focused));
     }
 
+    // A box 200 x 300 that scrolls vertically, with a row for each item, each fifth 60 high and the others 20, with an estimated
+    // extent of 20.
     private static Element MixedList(Signal<IReadOnlyList<int>> items, VirtualListState state, bool focusable) =>
         Box()
             .Width(200)

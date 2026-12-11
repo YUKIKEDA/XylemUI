@@ -1,3 +1,4 @@
+using System.Numerics;
 using XylemUI.RecordTextSwitches.Core;
 
 namespace XylemUI;
@@ -143,8 +144,9 @@ public sealed class VirtualListState
     /// <summary>
     /// Scrolls the list so that the row of an item shows (design §3.4, "Moving by index"): its position is found from the lengths of
     /// the rows before it, measured or estimated, the rows around it are made in the next frame, and once the row is measured the
-    /// position is set again with its length. The same four alignments as GPUI's <c>ScrollStrategy</c>. A pending reveal of a focused
-    /// node inside the list is dropped: the later scroll wins (design §7, "Bring into view").
+    /// position is set again with its length. The same four alignments as GPUI's <c>ScrollStrategy</c>. A position that changes
+    /// drops a pending reveal of a focused node inside the list, as <see cref="ScrollState.ScrollTo"/> does: a proposal of PR #1222
+    /// that the owner has not confirmed (design §7, "Bring into view").
     /// </summary>
     /// <param name="index">The item's index.</param>
     /// <param name="align">Where the row goes in the viewport; <see cref="ScrollAlign.Nearest"/> moves the least, and not at all
@@ -153,8 +155,12 @@ public sealed class VirtualListState
     /// <exception cref="InvalidOperationException">The state is not the state of a list.</exception>
     public void ScrollToIndex(int index, ScrollAlign align = ScrollAlign.Nearest)
     {
+        Vector2 before = Scroll.OffsetValue;
         HostOrThrow().ScrollToIndex(index, align);
-        Scroll.YieldReveal();
+        if (Scroll.OffsetValue != before)
+        {
+            Scroll.YieldReveal();
+        }
     }
 
     /// <summary>

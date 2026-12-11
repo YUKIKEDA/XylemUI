@@ -1505,13 +1505,18 @@ internal sealed partial class WindowInput
     // the range, and the write each made a wheel 0.02 µs longer than main's (PR for Issue #359).
     private bool ScrollBy(NodeHandle node, Vector2 delta)
     {
-        // A pending reveal inside the container yields to the scroll (design §7, "Bring into view").
-        _tree.Focus.YieldReveal(node);
         ScrollState? state = _tree.ScrollStateOf(node);
         Vector2 current = state?.OffsetValue ?? Vector2.Zero;
         Vector2 max = state?.MaxOffsetValue ?? _tree.ScrollRangeOf(node);
         Vector2 next = Vector2.Clamp(current + delta, Vector2.Zero, max);
-        return next != current && (state ?? _tree.ScrollStateFor(node)).SetOffset(next);
+        if (next == current)
+        {
+            return false;
+        }
+
+        // A pending reveal inside the container yields to the scroll that moves it (design §7, "Bring into view").
+        _tree.Focus.YieldReveal(node);
+        return (state ?? _tree.ScrollStateFor(node)).SetOffset(next);
     }
 
     // The node the last display list puts at the position, or its nearest ancestor that is not disabled: a disabled node still takes

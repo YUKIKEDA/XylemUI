@@ -353,8 +353,9 @@ public sealed partial class KeyFocusTests
         });
 
     /// <summary>
-    /// An explicit scroll of a container that comes after a move of the focus and before the next frame drops the pending reveal of
-    /// the focused node inside it: the wheel, a scrolling key, and <c>ScrollTo</c> each keep the position they set (Issue #1218).
+    /// An explicit scroll that moves a container after a move of the focus and before the next frame drops the pending reveal of the
+    /// focused node inside it: the wheel, a scrolling key, and <c>ScrollTo</c> each keep the position they set, and so does a scroll
+    /// after a reveal asked for by <c>BringIntoView</c> (Issue #1218).
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -363,10 +364,10 @@ public sealed partial class KeyFocusTests
     ///
     /// Steps:
     /// - Focus a; wheel down by 50 over the container; run a frame. Focus b; scroll the container's state to 20; run a frame. Focus
-    ///   a; send Down; run a frame.
+    ///   a; send Down; run a frame. Ask to bring b into view; wheel down by 50; run a frame.
     ///
     /// Expected:
-    /// - 50, 20, and 70: the scroll's position each time, not the one that shows the leaf (320 for a, 520 for b).
+    /// - 50, 20, 70, and 120: the scroll's position each time, not the one that shows the leaf (320 for a, 520 for b).
     /// </remarks>
     [Fact]
     public void Reveal_ExplicitScrollBeforeTheFrame_Wins() =>
@@ -393,28 +394,32 @@ public sealed partial class KeyFocusTests
             Assert.True(scene.Tree.Focus.Focus(a));
             _ = scene.Key(Key.Down);
             Frame();
+            scene.Tree.Focus.BringIntoView(b);
+            scene.Wheel(10, 10, new Vector2(0, 50));
+            Frame();
 
-            Assert.Equal([50f, 20f, 70f], offsets);
+            Assert.Equal([50f, 20f, 70f, 120f], offsets);
         });
 
     /// <summary>
-    /// A scroll of another container leaves the pending reveal: the focused node is brought into view at the next frame as it is with
-    /// no scroll.
+    /// A scroll that does not move the focused node's container leaves the pending reveal: a scroll of another container, and a wheel
+    /// toward the end the container is at. The focused node is brought into view at the next frame as it is with no scroll.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - Side by side, a container (0, 0, 100 x 100, content 1,000 high) with a focusable leaf at y = 400 (20 high), and another
-    ///   container (100, 0, 100 x 100, content 1,000 high). The window is active.
+    /// - Side by side, a container (0, 0, 100 x 100, content 1,000 high) with focusable leaves at y = 400 and y = 600 (20 high each),
+    ///   and another container (100, 0, 100 x 100, content 1,000 high). The window is active.
     ///
     /// Steps:
-    /// - Focus the leaf; run a frame. Scroll the first container back to 0; run a frame. Focus another leaf at y = 600 in the first
-    ///   container; wheel down by 50 over the second container; run a frame.
+    /// - Focus the leaf at 400; run a frame. Scroll the first container back to 0; run a frame. Focus the leaf at 600; wheel down by 50
+    ///   over the second container; run a frame. Scroll the first container back to 0; run a frame. Focus the leaf at 400; wheel up by
+    ///   50 over the first container, which is at 0; run a frame.
     ///
     /// Expected:
-    /// - The first container at 320 (the leaf's bottom at the viewport's bottom), then 0, then 520; the second at 50.
+    /// - The first container at 320 (the leaf's bottom at the viewport's bottom), 0, 520, 0, and 320; the second at 50.
     /// </remarks>
     [Fact]
-    public void Reveal_NoScrollOfItsContainer_StillRuns() =>
+    public void Reveal_NoScrollThatMovesItsContainer_StillRuns() =>
         ui.Invoke(() =>
         {
             var scene = new Scene();
@@ -424,20 +429,71 @@ public sealed partial class KeyFocusTests
             NodeHandle other = scene.Focusable(content, 0, 600, 20, 20);
             scene.Start();
             var offsets = new List<float>();
+            void Frame()
+            {
+                scene.Draw();
+                offsets.Add(scene.Tree.ScrollOffsetOf(first).Y);
+            }
 
             Assert.True(scene.Tree.Focus.Focus(leaf));
-            scene.Draw();
-            offsets.Add(scene.Tree.ScrollOffsetOf(first).Y);
+            Frame();
             scene.Tree.ScrollStateFor(first).ScrollTo(Vector2.Zero);
-            scene.Draw();
-            offsets.Add(scene.Tree.ScrollOffsetOf(first).Y);
+            Frame();
             Assert.True(scene.Tree.Focus.Focus(other));
             scene.Wheel(150, 10, new Vector2(0, 50));
-            scene.Draw();
-            offsets.Add(scene.Tree.ScrollOffsetOf(first).Y);
+            Frame();
+            scene.Tree.ScrollStateFor(first).ScrollTo(Vector2.Zero);
+            Frame();
+            Assert.True(scene.Tree.Focus.Focus(leaf));
+            scene.Wheel(10, 10, new Vector2(0, -50));
+            Frame();
 
-            Assert.Equal([320f, 0f, 520f], offsets);
+            Assert.Equal([320f, 0f, 520f, 0f, 320f], offsets);
             Assert.Equal(50f, scene.Tree.ScrollOffsetOf(second).Y);
+        });
+
+    /// <summary>
+    /// A scroll that moves an inner container drops the whole pending reveal of a node deep inside it, the outer container's part
+    /// too; it leaves the reveal of the inner container itself, which moves only the containers around it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An outer container (0, 0, 200 x 100, content 1,000 high) holds, at y = 150, a focusable inner container (200 x 100, content
+    ///   1,000 high) with a box at y = 300 holding a focusable leaf (20 x 20) at its top. The window is active.
+    ///
+    /// Steps:
+    /// - Focus the leaf; scroll the inner container's state to 10; run a frame. Focus the inner container; scroll its state to 20;
+    ///   run a frame.
+    ///
+    /// Expected:
+    /// - Inner 10 and outer 0; then inner 20 and outer 150 (the inner container's bottom at the outer viewport's bottom).
+    /// </remarks>
+    [Fact]
+    public void Reveal_ScrollOfAnInnerContainer_DropsAllOfIt_ButNotTheContainersOwn() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            (NodeHandle outer, NodeHandle outerContent) = scene.Scroller(scene.Root, 0, 0, 200, 100, 1_000);
+            (NodeHandle inner, NodeHandle innerContent) = scene.Scroller(outerContent, 0, 150, 200, 100, 1_000);
+            scene.Tree.SetFocusable(inner, true);
+            NodeHandle holder = scene.Place(innerContent, 0, 300, 100, 100);
+            NodeHandle leaf = scene.Focusable(holder, 0, 0, 20, 20);
+            scene.Start();
+            (float, float) Frame()
+            {
+                scene.Draw();
+                return (scene.Tree.ScrollOffsetOf(inner).Y, scene.Tree.ScrollOffsetOf(outer).Y);
+            }
+
+            Assert.True(scene.Tree.Focus.Focus(leaf));
+            scene.Tree.ScrollStateFor(inner).ScrollTo(new Vector2(0, 10));
+            (float, float) deep = Frame();
+            Assert.True(scene.Tree.Focus.Focus(inner));
+            scene.Tree.ScrollStateFor(inner).ScrollTo(new Vector2(0, 20));
+            (float, float) own = Frame();
+
+            Assert.Equal((10f, 0f), deep);
+            Assert.Equal((20f, 150f), own);
         });
 
     /// <summary>

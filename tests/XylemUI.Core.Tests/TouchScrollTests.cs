@@ -568,6 +568,40 @@ public sealed class TouchScrollTests(UiThreadFixture ui)
     private static bool Within((double X, double Y) actual, (double X, double Y) expected) =>
         Math.Abs((actual.X - expected.X) / expected.X) < 0.001 && Math.Abs((actual.Y - expected.Y) / expected.Y) < 0.001;
 
+    /// <summary>
+    /// A touch drag that moves the container after a move of the focus and before the next frame drops the pending reveal of the
+    /// focused node inside it: the next frame keeps the position the drag set (Issue #1218).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The box of 200 x 100 whose height scrolls, with a focusable leaf (20 x 20) at y = 600 of its column. Drawn once.
+    ///
+    /// Steps:
+    /// - Focus the leaf. Touch down at (100, 80); move to (100, 50) and then to (100, 20); run a frame with the finger still down.
+    ///
+    /// Expected:
+    /// - The drag moved the position above 0, and the frame leaves it there (not 520, where the leaf shows).
+    /// </remarks>
+    [Fact]
+    public void Drag_AfterAFocus_DropsItsReveal() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            NodeHandle leaf = Box(scene.Tree, scene.Content, Scene.At(0, 600, 20, 20));
+            scene.Tree.SetFocusable(leaf, true);
+            scene.Draw();
+
+            Assert.True(scene.Tree.Focus.Focus(leaf));
+            scene.Touch(PointerInputKind.Down, 1, 100, 80, 0);
+            scene.Touch(PointerInputKind.Move, 1, 100, 50, 10);
+            scene.Touch(PointerInputKind.Move, 1, 100, 20, 20);
+            float dragged = scene.Offset.Y;
+            scene.Frames(1);
+
+            Assert.InRange(dragged, 1f, 60f);
+            Assert.Equal(dragged, scene.Offset.Y);
+        });
+
     // A window of 200 x 100 logical pixels: a box of the window's size whose height scrolls, holding a column of the height given,
     // with an item 200 x 50 at its top; the frames run on a clock the test moves.
     private sealed class Scene

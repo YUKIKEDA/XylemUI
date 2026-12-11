@@ -465,9 +465,11 @@ internal sealed class FocusManager
     }
 
     /// <summary>
-    /// Drops a pending reveal of a node inside a scroll container that an explicit scroll moves (the wheel, a scrolling key, a drag,
-    /// <see cref="ScrollState.ScrollTo"/>, <see cref="VirtualListState.ScrollToIndex"/>): the scroll that comes later wins, as it does
-    /// where the focus scrolls at once (design §7, "Bring into view"; Avalonia's <c>ScrollContentPresenter.cs</c> lines 845–849).
+    /// Drops a pending reveal of a node inside a scroll container that an explicit scroll moved: the scroll that comes later wins, as it
+    /// does where the focus scrolls at once (design §7, "Bring into view"; Avalonia's <c>ScrollContentPresenter.cs</c> lines 845–849).
+    /// The owner decided it for the wheel and the other scrolls by a delta (a key, a drag, the auto-scroll at an edge) and for
+    /// <see cref="ScrollState.ScrollTo"/> (Issue #1218); <see cref="VirtualListState.ScrollToIndex"/> drops it, and the frames of a
+    /// fling do not, as proposals of PR #1222 that the owner has not confirmed.
     /// </summary>
     /// <param name="container">The scroll container.</param>
     internal void YieldReveal(NodeHandle container)
