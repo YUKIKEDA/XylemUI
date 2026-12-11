@@ -24,6 +24,12 @@ public static class PrimitiveKeyBindings
     public const string MultilineContext = "multiline";
 
     /// <summary>
+    /// The name a text field adds to <see cref="TextFieldContext"/> while a candidate list attached to it shows candidates
+    /// (<see cref="Primitive.CandidateList{T}"/>; design §7.3, "The keys of the second kind").
+    /// </summary>
+    public const string CandidatesContext = "candidates";
+
+    /// <summary>
     /// The context of a selection area's node.
     /// </summary>
     public const string SelectionAreaContext = "SelectionArea";
@@ -89,6 +95,16 @@ public static class PrimitiveKeyBindings
     public const string SwatchPickerContext = "SwatchPicker";
 
     /// <summary>
+    /// The context of a list box's node, which holds its rows; a list whose rows run across also has <see cref="HorizontalContext"/>.
+    /// </summary>
+    public const string ListBoxContext = "ListBox";
+
+    /// <summary>
+    /// The name a list whose rows run across adds to its context, so that the left and the right arrows move in it.
+    /// </summary>
+    public const string HorizontalContext = "horizontal";
+
+    /// <summary>
     /// Adds the default rows of the parts.
     /// </summary>
     /// <param name="keymap">The keymap.</param>
@@ -138,6 +154,46 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("escape", new DialogActions.Cancel(), DialogContext);
         AddRating(keymap);
         AddSwatchPicker(keymap);
+        AddListBox(keymap);
+    }
+
+    // The rows of a list box (design §13.1, "The list and data group", "Keys"): the arrows along the list, the ends, and the pages,
+    // each alone, with Control (the focus only), with Shift (the range from the anchor), and with both (the range added), but the
+    // pages, which take Shift alone; Space,
+    // Control+A, and Enter.
+    private static void AddListBox(Keymap keymap)
+    {
+        const string Vertical = ListBoxContext + " && !" + HorizontalContext;
+        const string Horizontal = ListBoxContext + " && " + HorizontalContext;
+        foreach (
+            (string prefix, bool extend, bool keep) in new[]
+            {
+                (string.Empty, false, false),
+                ("ctrl-", false, true),
+                ("shift-", true, false),
+                ("ctrl-shift-", true, true),
+            }
+        )
+        {
+            _ = keymap.Bind(prefix + "up", new ListActions.SelectPrevious { Extend = extend, Keep = keep }, Vertical);
+            _ = keymap.Bind(prefix + "down", new ListActions.SelectNext { Extend = extend, Keep = keep }, Vertical);
+            _ = keymap.Bind(prefix + "left", new ListActions.SelectPrevious { Extend = extend, Keep = keep }, Horizontal);
+            _ = keymap.Bind(prefix + "right", new ListActions.SelectNext { Extend = extend, Keep = keep }, Horizontal);
+            _ = keymap.Bind(prefix + "home", new ListActions.SelectFirst { Extend = extend, Keep = keep }, ListBoxContext);
+            _ = keymap.Bind(prefix + "end", new ListActions.SelectLast { Extend = extend, Keep = keep }, ListBoxContext);
+        }
+
+        // The pages alone and with Shift: Control and a page is the tabs' (design §13.1, the table of the keys).
+        _ = keymap.Bind("pageup", new ListActions.SelectPageUp(), ListBoxContext);
+        _ = keymap.Bind("pagedown", new ListActions.SelectPageDown(), ListBoxContext);
+        _ = keymap.Bind("shift-pageup", new ListActions.SelectPageUp { Extend = true }, ListBoxContext);
+        _ = keymap.Bind("shift-pagedown", new ListActions.SelectPageDown { Extend = true }, ListBoxContext);
+
+        _ = keymap.Bind("space", new ListActions.SelectFocused(), ListBoxContext);
+        _ = keymap.Bind("ctrl-space", new ListActions.SelectFocused { Keep = true }, ListBoxContext);
+        _ = keymap.Bind("shift-space", new ListActions.SelectFocused { Extend = true }, ListBoxContext);
+        _ = keymap.Bind("ctrl-a", new ListActions.SelectAll(), ListBoxContext);
+        _ = keymap.Bind("enter", new ListActions.Invoke(), ListBoxContext);
     }
 
     // The rows of a rating (design §13.1, "The selection group", "Keys"): the arrows and the ends, with the slider's actions, as a
@@ -261,5 +317,17 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("shift-enter", new TextActions.InsertNewline(), Many);
         _ = keymap.Bind("enter", new TextActions.InsertNewline(), Many);
         _ = keymap.Bind("enter", new TextActions.Submit(), One);
+
+        // While a candidate list shows candidates: after the field's rows, so that they win over the rows of the same depth, the up
+        // and down of a field of many lines among them (design §7.3, "The keys of the second kind").
+        const string Candidates = TextFieldContext + " && " + CandidatesContext;
+        _ = keymap.Bind("up", new MenuActions.SelectPrevious(), Candidates);
+        _ = keymap.Bind("down", new MenuActions.SelectNext(), Candidates);
+        _ = keymap.Bind("ctrl-home", new MenuActions.SelectFirst(), Candidates);
+        _ = keymap.Bind("ctrl-end", new MenuActions.SelectLast(), Candidates);
+        _ = keymap.Bind("pageup", new SelectActions.PageUp(), Candidates);
+        _ = keymap.Bind("pagedown", new SelectActions.PageDown(), Candidates);
+        _ = keymap.Bind("enter", new MenuActions.Confirm(), Candidates);
+        _ = keymap.Bind("escape", new CandidatesActions.Close(), Candidates);
     }
 }

@@ -78,6 +78,14 @@ internal sealed class KeyContext
     }
 
     /// <summary>
+    /// Makes a context with the names and the values of this one and one more name, as a part makes the context it swaps in while a
+    /// state holds (design §7.3, the flag <c>candidates</c>).
+    /// </summary>
+    /// <param name="name">The name.</param>
+    /// <returns>The context.</returns>
+    public KeyContext WithName(string name) => new([.. _names, name], _values);
+
+    /// <summary>
     /// Returns whether the context has a name.
     /// </summary>
     /// <param name="name">The name.</param>

@@ -86,4 +86,18 @@ internal sealed class AccessibilityRelations
                 break;
         }
     }
+
+    /// <summary>
+    /// Removes a node from a relation that holds several, the first time it is there.
+    /// </summary>
+    /// <param name="kind">The relation.</param>
+    /// <param name="target">The node.</param>
+    /// <returns>Whether the relation named it.</returns>
+    public bool Remove(AccessibilityRelation kind, NodeHandle target) =>
+        kind switch
+        {
+            AccessibilityRelation.LabelledBy => LabelledBy?.Remove(target) ?? false,
+            AccessibilityRelation.DescribedBy => DescribedBy?.Remove(target) ?? false,
+            _ => Controls?.Remove(target) ?? false,
+        };
 }

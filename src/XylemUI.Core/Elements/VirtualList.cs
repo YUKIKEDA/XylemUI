@@ -154,8 +154,9 @@ public sealed class VirtualListState
 
     /// <summary>
     /// Makes the row of an item at once, if the list has not made it, scrolls to it as <see cref="ScrollToIndex"/> does, and gives
-    /// the focus to the first node of the row in the order of Tab (design §13.1, "Focus and Tab"): a key that moves to a row outside
-    /// the range focuses it in the same frame. A row with no node that takes the focus is scrolled to all the same.
+    /// the focus to the row's own node when it takes the focus, Tab stop or not (a list box's rows but one are none), and else to the
+    /// first node of the row in the order of Tab (design §13.1, "Focus and Tab"): a key that moves to a row outside the range focuses
+    /// it in the same frame. A row with no node that takes the focus is scrolled to all the same.
     /// </summary>
     /// <param name="index">The item's index.</param>
     /// <param name="align">Where the row goes in the viewport.</param>

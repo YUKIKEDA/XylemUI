@@ -18,4 +18,14 @@ public enum PopupShowMode : byte
     /// is <see cref="PopupOptions.IsLightDismissEnabled"/>.
     /// </summary>
     Transient,
+
+    /// <summary>
+    /// A popup attached to a text field that keeps the focus (a candidate list): it pushes no focus scope, its content takes no focus
+    /// and a press on it leaves the focus in the field, so that the field keeps the input method's composition. It follows the
+    /// siblings' rule of <see cref="Standard"/> and marks its anchor <see cref="PseudoState.Open"/>. A press on its anchor's subtree
+    /// counts as inside it; it closes on a press elsewhere (which goes on to the node under it), when the focus leaves its anchor, and
+    /// when the window stops being active. A scroll of its anchor's scroll containers moves it with the anchor, and hides it while the
+    /// anchor is out of their view. <see cref="PopupActions.Dismiss"/> passes it over (design §7.3, "The three kinds of popup").
+    /// </summary>
+    Attached,
 }
