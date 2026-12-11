@@ -260,6 +260,46 @@ public sealed class StackTests
     }
 
     /// <summary>
+    /// When the key of the child that leaves goes out of the items, the child is freed at once, its motion stopped, and the child of
+    /// the key selected enters from nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Children "a" to "c", "a" selected, a linear fade of 100 ms.
+    ///
+    /// Steps:
+    /// - Select "b"; 3 frames of 1/60 s; remove "a" from the items; 1 frame; read whether "a"'s box is alive. 1 frame, while "a"
+    ///   would still be leaving; read "b"'s presence (-1 when "b" is not made). Settle; read "b"'s presence and the reports.
+    ///
+    /// Expected:
+    /// - "a"'s box freed; "b" made and partly in; "b" at 1, and no report.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Motion_KeyOfTheLeavingChildLeaves_TheNextEnters()
+    {
+        await using Scene scene = await Scene.StartAsync(
+            "a",
+            new StackOptions { Motion = ShowMotion.Fade(TimeSpan.FromMilliseconds(100), Curve.Linear) }
+        );
+        Element a = scene.Contents["a"];
+
+        scene.Selected.Set("b");
+        scene.Frames(3);
+        scene.Items.Set(["b", "c"]);
+        scene.Frames(1);
+        bool alive = scene.App.Tree.Nodes.IsAlive(a.Node);
+        scene.Frames(1);
+        float entering = scene.Contents.ContainsKey("b") ? scene.PresenceOf("b") : -1;
+        _ = scene.App.PumpAndSettle();
+
+        Assert.False(alive);
+        Assert.InRange(entering, 0.05f, 0.95f);
+        Assert.Equal(1f, scene.PresenceOf("b"));
+        Assert.Empty(scene.App.TakeExceptions());
+    }
+
+    /// <summary>
     /// With less motion, a motion's change of child is at once.
     /// </summary>
     /// <remarks>

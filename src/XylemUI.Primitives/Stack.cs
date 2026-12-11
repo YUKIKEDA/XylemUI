@@ -195,11 +195,12 @@ public static partial class Primitive
             foreach (Child child in _gone)
             {
                 _ = _children.Remove(child.Key);
+
+                // The child shown, or leaving, is gone: Apply then shows the selected child at once, which ends the leaving and its
+                // motion.
                 if (child == _shown)
                 {
                     _shown = null;
-                    _leaving = false;
-                    _presence?.Stop();
                 }
 
                 Scope.Dispose(child.Scope);
