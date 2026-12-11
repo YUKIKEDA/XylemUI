@@ -91,7 +91,10 @@ internal static class MenuBarCost
 
                     Element menuBar = MenuBar(items).Background(Color.FromRgb(0xC0C0C0));
                     bar = menuBar.Node;
-                    _tree.AppendChild(root, Column(menuBar, TodoApp.Todo(model)).Node);
+
+                    // The Todo sample has a dialog, which reads the primitives' strings of the locale.
+                    Func<Element> window = () => Column(menuBar, TodoApp.Todo(model));
+                    _tree.AppendChild(root, Localization.Provide(Signal.Create(CldrLocales.En), window).Node);
                 });
             }
             finally
