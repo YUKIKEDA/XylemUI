@@ -105,3 +105,4 @@ dotnet publish benchmarks/XylemUI.E2E -c Release -r win-x64 -o <dir>
 
 - 版の 3 つの変異は、結果を変えない変異である。スタイルの版と子の構造の版は、`SetStyle` と子の付け外しでしか上がらない（`UiTree.cs` の `Versions.LayoutStyle++` と `Versions.Children++` の 5 か所）。どれも同じ呼び出しの中で `MarkDirty` か `MarkChildrenChanged` を通り、計測のキャッシュを捨てる。だから、古い版の項目が残っていることはない。
 - 子孫の layout の版は、子の矩形が変わった時に上がる（`OnRectChanged`）。計測の結果は子の置き場所によらないので、ノードを置いた後には、計測の項目に新しい版を付け直している（`MeasureCache.Restamp`）。この版をキーから外せるかは、行 L12 の実験である。
+- オーナーは、この 3 つの変異を「今のコードでは結果を変えない変異」として受け入れ、Issue #1217 を閉じると決めた（[PR #1219 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1219#issuecomment-7623939308)）。版をキーに残すかどうかは、行 L12 で決める。
