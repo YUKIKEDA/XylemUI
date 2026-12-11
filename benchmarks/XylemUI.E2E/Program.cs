@@ -74,6 +74,8 @@
 //   image-tree [frames]        a frame of 100 image elements against 100 boxes, its CPU time and bytes (row IM1, 1b-2)
 //   image-scroll [frames]      the 100 images of design §11.3 scrolled under the default limits of the image cache: the frame's
 //                              CPU time, the bytes allocated, and the cache's counts (row IM1, 3a)
+//   listbox                    no window: a list box of 10,000 items, and one in 100 groups: the arrows', typing's, the band's,
+//                              and the staying headers' steps, timed by stage, with their bytes (row B4, ListBoxCost.cs)
 //   menu                       a 10-item menu over the todo sample: the frame that opens it, and its key and hover frames (row P02d)
 //   menubar                    a 5-item menu bar over the todo sample: the frames that select it, move in it, open a menu, and switch menus (row P02d3)
 //   dialog                     a confirm dialog over 1,000 buttons: the frame that opens it, its steady, Tab, and motion frames, and ConfirmAsync (row B7)
@@ -272,6 +274,7 @@ return scenario switch
         outline: args.Contains("--tree")
     ),
     "menu" => MenuCost.Run(),
+    "listbox" => ListBoxCost.Run(),
     "dialog" => args.Length > 2 && args[1] == "--count" ? DialogCost.Count(args[2], Number(3, 1_000)) : DialogCost.Run(),
     "button-make" => ButtonMakeCost.Run(),
     "actions" => ActionCost.Run(),
