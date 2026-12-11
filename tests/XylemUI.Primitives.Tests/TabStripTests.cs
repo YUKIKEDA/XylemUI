@@ -401,6 +401,7 @@ public sealed class TabStripTests
             _ = scene.App.Focus(scene.Tabs["t0"]);
             _ = scene.App.PumpAndSettle();
             Element forward = scene.Parent(contents[ScrollDirection.Forward]);
+
             // A click, and the pointer moved off the button before any time passes, so that the tooltip's timer stops before it
             // shows: the tooltip's text needs HarfBuzz, which this project does not load on Linux and macOS.
             void Press(Element button)
