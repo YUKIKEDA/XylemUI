@@ -835,7 +835,6 @@ public sealed class FluentSelectionTests
         await app.MatchesGoldenAsync(golden);
     }
 
-    // A check box's or radio's box: the root's row, its place, then the box.
     // The text of the first text node under a node, depth first.
     private static string? TextUnder(HeadlessApp app, NodeHandle node)
     {
@@ -856,6 +855,7 @@ public sealed class FluentSelectionTests
         return null;
     }
 
+    // A check box's or radio's box: the root's row, its place, then the box.
     private static NodeHandle MarkBox(HeadlessApp app, Element part) => First(app, First(app, First(app, part.Node)));
 
     private static NodeHandle First(HeadlessApp app, NodeHandle node) => app.Tree.Nodes.GetRef(node).FirstChild;
