@@ -37,7 +37,28 @@ pwsh -NoProfile -File benchmarks/XylemUI.E2E/scene-runs.ps1 -Exe <dir>\XylemUI.E
 | 箱を包む `Field` を 100 個（検証あり）から、箱 100 個を引いたもの | 274,160 | 2,741.6 | 下の検証なしの分に加えて、知らせの文字の葉とその Effect、ライブリージョンの a11y の情報、値を見る Effect、FocusOut の受け手 |
 | 同じ、検証なし | 115,760 | 1,157.6 | `FieldEntry`・`FieldContext`・`FieldOptions`、`Provide` の Scope、見せる知らせの Computed 2 つと関係を付ける Effect、縦に並べる箱 |
 
-残りの 13,848 B は、この 3 つに入らない分である。`form_` の行ごとの `control` の関数（`field` と `value` をつかむクロージャとデリゲート）、`FormState` が登録を持つ `List` の伸び、`Form` の文脈の Scope がそれに当たる。この 3 つには分けて測っていない。設計はこの割り当てに上限を置いていない。
+残りの 13,848 B（1 行 138 B）は、場面の `split_` で、組み立ての各段の間のバイト数を数えて分けた（`Make` と `MakeRows` の写しに数える行を足したもの。3 回とも同じバイト数で、写しの組み立て全体は `form_` が 925,056 B、`plain_` が 625,048 B で、本来の組み立てより 8 B 多い。その 8 B は表の「残り」に入る）。
+
+| 段 | `plain_` | `form_` | 差 |
+| --- | ---: | ---: | ---: |
+| `FormState` を作る | 0 | 200 | +200 |
+| `Form` の中身の関数と `Form` の文脈（`Provide` の Scope はマネージドの割り当て 0） | 0 | 48 | +48 |
+| 行ごとの `control` の関数（デリゲート 1 行 48 B） | 0 | 4,800 | +4,800 |
+| 行ごとのつかんだ変数のクラス（ループの本体の頭で作られる。両方にある） | 4,800 | 4,800 | 0 |
+| `FieldValidation<string>` | 0 | 12,000 | +12,000 |
+| `FieldOptions` | 0 | 8,000 | +8,000 |
+| ラベルの文字の葉 | 26,400 | 26,400 | 0 |
+| TextField | 582,400 | 582,400 | 0 |
+| `Field`（中の TextField を除く） | 0 | 283,760 | +283,760 |
+| `plain_` の行の `Column` | 8,800 | 0 | −8,800 |
+| 行の配列・列・`Scope.Create` の関数・残り | 2,648 | 2,648 | 0 |
+
+差の合計は 300,008 B で、`form_build_bytes` と `plain_build_bytes` の差に一致する。前の表の 13,848 B は、`control` の関数 4,800、`FormState` 200、`Form` の中身 48、`Field` の段と `parts_field_bytes` から `FieldOptions` を除いた 266,160 B の差 17,600 B から、`plain_` の行の `Column` 8,800 を引いたものである。
+
+- `FormState` の登録の `List` の伸びは、`Field` の段の中にある（`Field` が組み立ての時に `Register` する）。`Form` の外で同じ `Field` を作った `parts_field_outside_form_bytes` は 263,200 B で、`parts_field_bytes` との差 10,960 B（1 欄 109.6 B）が、登録の `List` の伸びと、破棄で外す `OnCleanup` の分である
+- 17,600 B のうち 14,400 B（1 欄 144 B）はラベルの分である。箱をラベルにした `parts_labelled_field_bytes`（288,560 B）と `parts_field_bytes` の差で、ラベルがある時だけ `Field` が通る道（labelled-by の関係を足すことと、縦の箱の 3 つ目の子）の分である。残りの 3,200 B（1 欄 32 B）は、実際の行（文字のラベル、TextField の `control`）と、`parts_` の箱の `Field` との差で、これ以上は分けていない
+
+組み立てのバイト数は、この PR の最後の 3 回の発行で走りごとに揺れた。`form_build_bytes` が 925,048〜931,336 B、`plain_short_build_bytes` が 651,440〜658,440 B で、`plain_build_bytes` は 625,040 B で揺れなかった。最良の値は前の発行の 3 回と同じで、段ごとの `split_` と `parts_` は揺れていない。`Field` を使わない `plain_short_`（`plain_` に文字の葉を 1 つ足しただけ）にも出るので、行 B9 のコードではない。数を Issue #1230 に足した。
 
 ## 1 打
 

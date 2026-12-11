@@ -21,11 +21,19 @@ namespace XylemUI.E2E;
 //   again at each change), "c" typed (the error goes) and the Backspace back (the error comes back), each with its frame; the other
 //   is the untimed undo. Timed in three stages (the delivery, the layout pass, the rest of the frame) after 20 unmeasured, of 400;
 //   *_bytes are the bytes of 1,000 such samples, each counted around its delivery and frame. The plain scene runs the same keys.
-// - parts (form_ only), the bytes of the build split: 100 validations made alone (parts_validation_bytes); 100 fields, each over a
+// - parts (form_ only), the bytes of the build split (parts_labelled_field_bytes: the fields with validations, each with a box as
+//   its label, less 100 such pairs of boxes; parts_text_field_field_bytes: the same over text fields, less 100 boxes and text fields,
+//   where the control function of each field is in the count): 100 validations made alone (parts_validation_bytes); 100 fields, each over a
 //   box with a validation made before, less 100 boxes (parts_field_bytes); the same fields with no validation (parts_bare_field_bytes),
-//   which make no node of a message and watch no value. The last pass of 11 each.
+//   which make no node of a message and watch no value; the fields with validations outside a form (parts_field_outside_form_bytes),
+//   which register with none. The last pass of 11 each.
 // - type_short: from "a", "b" typed and the Backspace back (untimed): the text stays short, so in the form the validation runs and
 //   finds the same error, and the message's text does not change; the same figures as type.
+// - split (plain_ and form_), the bytes of one build of the rows, the last of 11, counted at each step of Make and MakeRows in a copy
+//   of them with the counts between the steps: the FormState, the closure that Scope.Create runs, the scope and the closure of the
+//   form's content, and over the 100 rows the class of each row's captured locals (made as the loop's body starts), the validations,
+//   the labels, the control functions, the options, the text fields, the fields less their text fields, the plain rows' columns, the
+//   rows' array, and the column; split_rest_bytes is what the steps do not hold (0 when they hold every byte).
 // - validate (form_ only): FormState.Validate over the 100 fields, each "ab" so each finds "Short", and the focus on the first;
 //   an untimed FormState.ClearErrors after each. The median of 400 after 20, and the bytes of one.
 internal static class FormCost
@@ -55,6 +63,11 @@ internal static class FormCost
                 : "plain_";
             using var scene = new FormScene(form, shortText);
             Build(report, prefix, scene);
+            if (!shortText)
+            {
+                scene.Split(report, prefix);
+            }
+
             if (form)
             {
                 scene.Parts(report);
@@ -166,9 +179,50 @@ internal static class FormCost
 
     private static double Us(long from, long to) => Stopwatch.GetElapsedTime(from, to).TotalMicroseconds;
 
+    // The steps of a build that Split counts.
+    private enum Step
+    {
+        FormState,
+        CreateClosure,
+        FormContent,
+        RowsArray,
+        RowLocals,
+        Validation,
+        Label,
+        Control,
+        Options,
+        TextField,
+        Field,
+        RowColumn,
+        Column,
+        Rest,
+        Count,
+    }
+
     private sealed class FormScene : IDisposable
     {
         private static readonly Func<string, string?> Rule = static v => v.Length < 3 ? ShortError : null;
+
+        private static readonly string[] StepNames =
+        [
+            "form_state",
+            "create_closure",
+            "form_content",
+            "rows_array",
+            "row_locals",
+            "validation",
+            "label",
+            "control",
+            "options",
+            "text_field",
+            "field",
+            "row_column",
+            "column",
+            "rest",
+        ];
+
+        private static long[] _split = [];
+        private static long _rowBytes;
 
         private readonly DirectWriteFontProvider _fonts = new();
         private readonly GlyphAtlas _atlas = new(static () => new DirectWriteGlyphRasterizer());
@@ -265,6 +319,127 @@ internal static class FormCost
             return Column(rows);
         }
 
+        // The bytes of one build of the form's rows split by step (see the comment at the top), the last of 11 builds; each build is
+        // taken out after it is counted.
+        public void Split(Report report, string prefix)
+        {
+            long[] last = [];
+            for (int pass = 0; pass < 11; pass++)
+            {
+                _split = new long[(int)Step.Count];
+                long start = GC.GetAllocatedBytesForCurrentThread();
+                (ScopeHandle scope, NodeHandle column) = MakeSplit();
+                long total = GC.GetAllocatedBytesForCurrentThread() - start;
+                Remove(scope, column);
+                long held = 0;
+                foreach (long bytes in _split)
+                {
+                    held += bytes;
+                }
+
+                _split[(int)Step.Rest] = total - held;
+                last = _split;
+            }
+
+            for (int i = 0; i < last.Length; i++)
+            {
+                report.Number(prefix + "split_" + StepNames[i] + "_bytes", last[i]);
+            }
+        }
+
+        // Make for the form, with the bytes of each step added to _split.
+        private (ScopeHandle Scope, NodeHandle Column) MakeSplit()
+        {
+            NodeHandle column = default;
+            UiTree.Current = _tree;
+            try
+            {
+                long at = GC.GetAllocatedBytesForCurrentThread();
+                FormState? state = _form ? new FormState() : null;
+                at = Count(Step.FormState, at);
+                ScopeHandle scope = Scope.Create(() =>
+                {
+                    long inside = Count(Step.CreateClosure, at);
+                    if (!_form)
+                    {
+                        column = SplitRows().Node;
+                        _tree.AppendChild(_root, column);
+                        return;
+                    }
+
+                    Func<Element> content = () => SplitRows();
+                    inside = Count(Step.FormContent, inside);
+                    column = Primitive.Form(state!, content).Node;
+                    _tree.AppendChild(_root, column);
+                    _split[(int)Step.FormContent] += GC.GetAllocatedBytesForCurrentThread() - inside - _rowBytes;
+                });
+                return (scope, column);
+            }
+            finally
+            {
+                UiTree.Current = null;
+            }
+        }
+
+        // MakeRows for the form, with the bytes of each step added to _split; _rowBytes is the bytes of the whole call.
+        private Element SplitRows()
+        {
+            long begin = GC.GetAllocatedBytesForCurrentThread();
+            var rows = new Element[Rows];
+            long mark = Count(Step.RowsArray, begin);
+            for (int i = 0; i < Rows; i++)
+            {
+                long at = Count(Step.RowLocals, mark);
+                Signal<string> value = _values[i];
+                Element field = default;
+                if (!_form)
+                {
+                    Element plainLabel = Elements.Text(_labels[i]);
+                    at = Count(Step.Label, at);
+                    field = Primitive.TextField(value).Width(300);
+                    at = Count(Step.TextField, at);
+                    rows[i] = Column(plainLabel, field);
+                    mark = Count(Step.RowColumn, at);
+                    continue;
+                }
+
+                var validation = new FieldValidation<string>(value, Rule);
+                at = Count(Step.Validation, at);
+                Element label = Elements.Text(_labels[i]);
+                at = Count(Step.Label, at);
+                Func<Element> control = () =>
+                {
+                    long before = GC.GetAllocatedBytesForCurrentThread();
+                    Element made = Primitive.TextField(value).Width(300);
+                    _split[(int)Step.TextField] += GC.GetAllocatedBytesForCurrentThread() - before;
+                    return field = made;
+                };
+                at = Count(Step.Control, at);
+                var options = new FieldOptions { Validation = validation };
+                at = Count(Step.Options, at);
+                long textFields = _split[(int)Step.TextField];
+                rows[i] = Primitive.Field(label, control, options);
+                long after = GC.GetAllocatedBytesForCurrentThread();
+                _split[(int)Step.Field] += after - at - (_split[(int)Step.TextField] - textFields);
+                _ = field;
+                mark = after;
+            }
+
+            mark = Count(Step.RowLocals, mark);
+            Element made = Column(rows);
+            _ = Count(Step.Column, mark);
+            _rowBytes = GC.GetAllocatedBytesForCurrentThread() - begin;
+            return made;
+        }
+
+        // Adds the bytes allocated since a count to a step's, and returns the count now.
+        private static long Count(Step step, long since)
+        {
+            long now = GC.GetAllocatedBytesForCurrentThread();
+            _split[(int)step] += now - since;
+            return now;
+        }
+
         // The bytes of the parts of a form's row, each the last of 11 passes: 100 validations, 100 fields over boxes with validations
         // less 100 boxes, and 100 fields over boxes with no validation less 100 boxes.
         public void Parts(Report report)
@@ -272,6 +447,9 @@ internal static class FormCost
             long validations = 0;
             long fields = 0;
             long bare = 0;
+            long outside = 0;
+            long labelled = 0;
+            long overText = 0;
             for (int pass = 0; pass < 11; pass++)
             {
                 var made = new FieldValidation<string>[Rows];
@@ -285,48 +463,71 @@ internal static class FormCost
                 long boxes = InScope(state => Field(state, null));
                 fields = InScope(state => Field(state, made)) - boxes;
                 bare = InScope(state => Field(state, Array.Empty<FieldValidation<string>>())) - boxes;
+                labelled = InScope(state => Field(state, made, labelled: true)) - InScope(state => Field(state, null, labelled: true));
+                overText = InScope(state => TextFields(made)) - InScope(state => TextFields(null));
+                outside = InScope(state => Field(state, made), inForm: false) - InScope(state => Field(state, null), inForm: false);
             }
 
             report.Number("parts_validation_bytes", validations);
             report.Number("parts_field_bytes", fields);
             report.Number("parts_bare_field_bytes", bare);
+            report.Number("parts_field_outside_form_bytes", outside);
+            report.Number("parts_labelled_field_bytes", labelled);
+            report.Number("parts_text_field_field_bytes", overText);
         }
 
-        // 100 boxes (null), or fields over boxes, each with its validation when there are any, in a form.
-        private static void Field(FormState state, FieldValidation<string>[]? validations)
+        // 100 pairs of a box and a text field (null), or fields labelled by a box over a text field with a validation each.
+        private void TextFields(FieldValidation<string>[]? validations)
         {
             for (int i = 0; i < Rows; i++)
             {
+                Element label = Box();
+                Signal<string> value = _values[i];
+                if (validations is null)
+                {
+                    _ = Primitive.TextField(value).Width(300);
+                }
+                else
+                {
+                    _ = Primitive.Field(label, () => Primitive.TextField(value).Width(300), new FieldOptions { Validation = validations[i] });
+                }
+            }
+        }
+
+        // 100 boxes (null), or fields over boxes, each with its validation when there are any, in a form; with labelled, each also
+        // with a box made before it as its label.
+        private static void Field(FormState state, FieldValidation<string>[]? validations, bool labelled = false)
+        {
+            for (int i = 0; i < Rows; i++)
+            {
+                Element label = labelled ? Box() : default;
                 if (validations is null)
                 {
                     _ = Box();
                 }
                 else
                 {
-                    _ = Primitive.Field(
-                        default,
-                        static () => Box(),
-                        new FieldOptions { Validation = validations.Length > 0 ? validations[i] : null }
-                    );
+                    _ = Primitive.Field(label, static () => Box(), new FieldOptions { Validation = validations.Length > 0 ? validations[i] : null });
                 }
             }
         }
 
         // The bytes the work allocates in a form, in a scope disposed after it; the form is made before the count.
-        private long InScope(Action<FormState> work)
+        private long InScope(Action<FormState> work, bool inForm = true)
         {
             var state = new FormState();
             long bytes = 0;
             UiTree.Current = _tree;
             try
             {
-                ScopeHandle scope = Scope.Create(() => _ = Primitive.Form(state, () =>
-                    {
-                        long before = GC.GetAllocatedBytesForCurrentThread();
-                        work(state);
-                        bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-                        return Box();
-                    }));
+                Func<Element> content = () =>
+                {
+                    long before = GC.GetAllocatedBytesForCurrentThread();
+                    work(state);
+                    bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+                    return Box();
+                };
+                ScopeHandle scope = Scope.Create(() => _ = inForm ? Primitive.Form(state, content) : content());
                 Scope.Dispose(scope);
             }
             finally

@@ -1556,6 +1556,9 @@ Rejected:
   - `ReportProblem` の 2 回目を例外にする（範囲の欄が始まりと終わりの誤りを別々に渡せない。問い 7）
   - 必須の文言を指示の形「値を入力してください。」か、短い「必須」にする（前者は入力でない部品の `Field` に合わず、後者は読み上げで必須の印と区別しにくい。問い 8）
 
+Decision（PR #1231 の問い 2、2026-12-12 にオーナーが決定。PR #1231 のコメント https://github.com/YUKIKEDA/XylemUI/pull/1231#issuecomment-7627600845 ）:
+  設計の「組み立ての時に」から実装で選んだ 5 つの形をそのまま決める。`Attach` と `ReportProblem` は組み立て終えた後に呼ぶと `InvalidOperationException`。`Field` が破棄されると `FieldValidation` は外れ、次の `Field` に渡せる。`FormState.Validate()` の木の順で、根を共有しない欄同士は登録の順。窓が非アクティブになっただけの時と、関係を付けるノードの中でのフォーカスの移動は「離れた時」に数えない。見せるものが無い `Field` は知らせのノードを作らない。
+
 ---
 
 ## 日付と時刻の部品（行 B12）
