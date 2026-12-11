@@ -10,8 +10,9 @@ namespace XylemUI.E2E;
 // The costs of the form frame (row B9's first implementation PR, design §13.1, "文字の入力の組", what to measure 2): a column of 100
 // rows in a window of 800 x 600, each a label of text over a single-line text field 300 wide, with text by DirectWrite and no GPU, the
 // caret's blink off. In one scene (form_) the rows are fields of a form, each with a validation whose rule says "Short" below 3
-// characters (a string the program holds, so that the rule allocates nothing); in the other (plain_) they are a label and a field in
-// a column, with no field, validation, or form.
+// characters (a string the program holds, so that the rule allocates nothing); in the second (plain_) they are a label and a field in
+// a column, with no field, validation, or form; in the third (plain_empty_) each plain row also holds an empty text, as a field's row
+// holds the node of its message, which shows no text while there is no error.
 //
 // Figures:
 // - build: the 100 rows made in a scope of their own and put under the root, then taken out with the scope disposed; the median
@@ -46,10 +47,13 @@ internal static class FormCost
         _ = Stopwatch.Frequency;
         using var report = new Report("form");
         report.Number("rows", Rows);
-        foreach (bool form in new[] { false, true })
+        foreach ((bool form, bool empty) in new[] { (false, false), (false, true), (true, false) })
         {
-            string prefix = form ? "form_" : "plain_";
-            using var scene = new FormScene(form);
+            string prefix =
+                form ? "form_"
+                : empty ? "plain_empty_"
+                : "plain_";
+            using var scene = new FormScene(form, empty);
             Build(report, prefix, scene);
             if (form)
             {
@@ -174,6 +178,7 @@ internal static class FormCost
         private readonly WindowFrames _frames;
         private readonly WindowInput _input;
         private readonly bool _form;
+        private readonly bool _empty;
         private readonly Signal<string>[] _values = new Signal<string>[Rows];
         private readonly string[] _labels = new string[Rows];
         private ScopeHandle _scope;
@@ -182,9 +187,9 @@ internal static class FormCost
         private FieldValidation<string>? _validation;
         private TimeSpan _now = TimeSpan.FromSeconds(1);
 
-        public FormScene(bool form)
+        public FormScene(bool form, bool empty)
         {
-            _form = form;
+            (_form, _empty) = (form, empty);
             _context = new TextContext(_fonts);
             _tree = new UiTree(_context);
             _tree.SetTextEditing(TextEditingSettings.Default with { CaretBlink = null });
@@ -237,7 +242,10 @@ internal static class FormCost
                 Element field = default;
                 if (state is null)
                 {
-                    rows[i] = Column(Elements.Text(_labels[i]), field = Primitive.TextField(value).Width(300));
+                    field = Primitive.TextField(value).Width(300);
+                    rows[i] = _empty
+                        ? Column(Elements.Text(_labels[i]), field, Elements.Text(string.Empty))
+                        : Column(Elements.Text(_labels[i]), field);
                 }
                 else
                 {
