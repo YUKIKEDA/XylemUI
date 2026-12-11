@@ -673,9 +673,10 @@ public sealed class FieldTests
     ///
     /// Steps:
     /// - Validate the form; set "a" to "ab"; read its error. Reset "a"; read its value and error; set it to "x"; read its error.
-    /// - Set "b" to "abcd", then reset it; read its value and error.
+    /// - Set "b" to "abcd", then reset it in a batch, as a click's handler does, so that its write's effects run after the reset; read
+    ///   its value and error.
     /// - Validate the form, set both to "q", clear the errors; read the values and errors; set "a" to "qq"; read its error.
-    /// - Reset the form; read the values and errors.
+    /// - Reset the form in a batch; read the values and errors.
     ///
     /// Expected:
     /// - "Short"; "a" and null; null.
@@ -709,7 +710,7 @@ public sealed class FieldTests
         x.Set("x");
         string? afterReset = a.Error.Get();
         y.Set("abcd");
-        b.Reset();
+        ReactiveRuntime.Batch(b.Reset);
         (string, string?) resetOnChange = (y.Get(), b.Error.Get());
         _ = form.Validate();
         x.Set("q");
@@ -718,7 +719,7 @@ public sealed class FieldTests
         (string, string, string?, string?) cleared = (x.Get(), y.Get(), a.Error.Get(), b.Error.Get());
         x.Set("qq");
         string? afterClear = a.Error.Get();
-        form.Reset();
+        ReactiveRuntime.Batch(form.Reset);
         (string, string, string?, string?) formReset = (x.Get(), y.Get(), a.Error.Get(), b.Error.Get());
         _ = app.PumpAndSettle();
 
@@ -742,10 +743,11 @@ public sealed class FieldTests
     ///   whose layout records its parts.
     ///
     /// Steps:
-    /// - Read the first field's children and its message's live setting. Read the second field's parts.
+    /// - Read the first field's children , its message's live setting, and what describes the box. Read the second field's parts.
     ///
     /// Expected:
-    /// - Four children: the label, the box, the message, the help; the message is Polite. The second: no message, no help, not
+    /// - Four children: the label, the box, the message, the help; the message is Polite; the box, with no message shown, is described
+    ///   by the help alone. The second: no message, no help, not
     ///   required, its kind None.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
@@ -781,6 +783,7 @@ public sealed class FieldTests
         }
 
         Assert.Equal(4, children.Count);
+        Assert.Equal([help], app.AccessibilityOf(control).DescribedBy);
         Assert.Equal([label.Node, control.Node, help.Node], [children[0], children[1], children[3]]);
         Assert.Equal(SemanticsLive.Polite, app.AccessibilityOf(new Element(app.Tree, children[2])).Live);
         Assert.Null(bare.Message);
@@ -801,14 +804,19 @@ public sealed class FieldTests
     ///   pass null to each argument that takes a reference.
     ///
     /// Expected:
-    /// - <see cref="InvalidOperationException"/> five times; <see cref="ArgumentNullException"/> for each null.
+    /// - <see cref="InvalidOperationException"/> five times, before the rule runs; <see cref="ArgumentNullException"/> for each null.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
     public async Task Methods_OffTheUiThread_AndNullArguments_Throw()
     {
         var form = new FormState();
-        var validation = new FieldValidation<string>(Signal.Create(string.Empty), _ => null);
+        int calls = 0;
+        var validation = new FieldValidation<string>(Signal.Create(string.Empty), _ =>
+        {
+            calls++;
+            return null;
+        });
         Exception?[] off = await Task.Run(() =>
             new[]
             {
@@ -836,6 +844,7 @@ public sealed class FieldTests
         nulls.Add(Record.Exception(() => new FieldValidation<string>(Signal.Create(string.Empty), null!)));
 
         Assert.All(off, e => Assert.IsType<InvalidOperationException>(e));
+        Assert.Equal(0, calls);
         Assert.All(nulls, e => Assert.IsType<ArgumentNullException>(e));
     }
 
