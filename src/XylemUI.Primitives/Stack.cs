@@ -1,0 +1,493 @@
+using static XylemUI.Elements;
+using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
+using ScopeRef = XylemUI.Handle<XylemUI.ScopeData>;
+
+namespace XylemUI.Primitives;
+
+/// <content>
+/// The stack (design §13.1, "The container group").
+/// </content>
+public static partial class Primitive
+{
+    /// <summary>
+    /// Makes a stack (design §13.1, "The container group"): a box that shows the child of the selected key alone. A child is made
+    /// the first time its key is selected, and kept after: while another key is selected, it is hidden (it takes no room, and the
+    /// layout skips it) and the scope it was made in is paused, so that its effects run when it shows again. The stack takes the
+    /// size of the child it shows. The child of a key that leaves the items is taken out and its scope disposed: the nodes that scope
+    /// owns are freed, and content an outer scope owns is only taken out of the tree, alive. A selected key that no item has shows
+    /// nothing. The stack has no look and no role of its own.
+    /// </summary>
+    /// <typeparam name="T">The type of an item.</typeparam>
+    /// <typeparam name="TKey">The type of an item's key, which tells the children apart.</typeparam>
+    /// <param name="items">The items, one child for each.</param>
+    /// <param name="key">The function that gives an item's key; the keys of the items differ.</param>
+    /// <param name="selected">The key of the child shown.</param>
+    /// <param name="content">Makes a child from its item's signal: a node of the current tree with no parent. A function that throws,
+    /// or that returns a node the stack cannot take, is reported, and the child is the error node.</param>
+    /// <param name="options">How the child shown changes; at once when <see langword="null"/>.</param>
+    /// <returns>The stack's box.</returns>
+    /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
+    public static Element Stack<T, TKey>(
+        IReadOnlySignal<IReadOnlyList<T>> items,
+        Func<T, TKey> key,
+        IReadOnlySignal<TKey> selected,
+        Func<IReadOnlySignal<T>, Element> content,
+        StackOptions? options = null
+    )
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        ArgumentNullException.ThrowIfNull(key);
+        ArgumentNullException.ThrowIfNull(selected);
+        ArgumentNullException.ThrowIfNull(content);
+        RequireScope(nameof(Stack));
+        return StackState<T, TKey>.Create(items, key, selected, content, options).Element;
+    }
+
+    /// <summary>
+    /// One stack: the children made so far, the one shown, and the motion between two. A child's panel is a box made in the child's
+    /// scope with the content in it; hiding and pausing act on the panel and the scope, never on the content's own nodes, which may
+    /// be an outer scope's (design §13.1, "Stack").
+    /// </summary>
+    /// <typeparam name="T">The type of an item.</typeparam>
+    /// <typeparam name="TKey">The type of an item's key.</typeparam>
+    internal sealed class StackState<T, TKey>
+        where TKey : notnull
+    {
+        private static readonly EqualityComparer<TKey> Keys = EqualityComparer<TKey>.Default;
+
+        private readonly IReadOnlySignal<IReadOnlyList<T>> _items;
+        private readonly Func<T, TKey> _key;
+        private readonly IReadOnlySignal<TKey> _selected;
+        private readonly Func<IReadOnlySignal<T>, Element> _content;
+        private readonly ShowMotion? _motion;
+        private readonly Dictionary<TKey, Child> _children = [];
+        private readonly Dictionary<TKey, int> _indexOf = [];
+        private readonly List<Child> _gone = [];
+        private readonly string? _maker;
+        private Presence? _presence;
+        private UiTree _tree = null!;
+        private ScopeRef _owner;
+        private IReadOnlyList<T>? _list;
+
+        // The child whose panel shows, or leaves while _leaving; the key selected last; whether a child was shown before.
+        private Child? _shown;
+        private bool _leaving;
+        private TKey _target = default!;
+        private bool _shownBefore;
+
+        // Whether the next child shown takes the focus (FocusOnNextShow).
+        private bool _focusOnShow;
+
+        private StackState(
+            IReadOnlySignal<IReadOnlyList<T>> items,
+            Func<T, TKey> key,
+            IReadOnlySignal<TKey> selected,
+            Func<IReadOnlySignal<T>, Element> content,
+            StackOptions? options
+        )
+        {
+            (_items, _key, _selected, _content) = (items, key, selected, content);
+            _motion = options?.Motion;
+            _maker = Scope.NameOf(Scope.CurrentRef);
+        }
+
+        /// <summary>
+        /// Gets the stack's box.
+        /// </summary>
+        public Element Element { get; private set; }
+
+        /// <summary>
+        /// Gets what is told of each panel made, with its key, in the child's scope: a set of tabs names the panel by its tab.
+        /// </summary>
+        public Action<TKey, Element>? PanelMade { get; private init; }
+
+        /// <summary>
+        /// Gets what takes the focus when the next child shown has no node that can (<see cref="FocusOnNextShow"/>).
+        /// </summary>
+        public Action? FocusFallback { get; private init; }
+
+        /// <summary>
+        /// Makes a stack in a scope of its own under the current one.
+        /// </summary>
+        /// <param name="items">The items.</param>
+        /// <param name="key">The key of an item.</param>
+        /// <param name="selected">The key shown.</param>
+        /// <param name="content">Makes a child.</param>
+        /// <param name="options">The motion; <see langword="null"/> for none.</param>
+        /// <param name="panelMade">What is told of each panel made; <see langword="null"/> for nothing. It is set before the first
+        /// child is made.</param>
+        /// <param name="focusFallback">What takes the focus when a child shown has no node that can; <see langword="null"/> for
+        /// nothing.</param>
+        /// <returns>The stack.</returns>
+        public static StackState<T, TKey> Create(
+            IReadOnlySignal<IReadOnlyList<T>> items,
+            Func<T, TKey> key,
+            IReadOnlySignal<TKey> selected,
+            Func<IReadOnlySignal<T>, Element> content,
+            StackOptions? options,
+            Action<TKey, Element>? panelMade = null,
+            Action? focusFallback = null
+        )
+        {
+            var stack = new StackState<T, TKey>(items, key, selected, content, options) { PanelMade = panelMade, FocusFallback = focusFallback };
+            Element box = Box();
+            stack._tree = box.Tree!;
+            stack.Element = box;
+            _ = Scope.Create(
+                () =>
+                {
+                    stack._owner = Scope.CurrentRef;
+                    if (stack._motion is not null)
+                    {
+                        stack._presence = new Presence(stack);
+                        Scope.OnCleanup(stack._presence.Stop);
+                    }
+
+                    _ = Effect.Create(stack.Changed);
+                },
+                "Stack"
+            );
+            return stack;
+        }
+
+        /// <summary>
+        /// Makes the next child shown, when the selection changes, take the focus: the node in it that had the focus last, else its
+        /// first node that can take the focus, else <see cref="FocusFallback"/> (design §13.1, round 1's question 4).
+        /// </summary>
+        public void FocusOnNextShow() => _focusOnShow = true;
+
+        // The items or the key changed. New items: each kept child takes its item, and the children whose key left are taken out and
+        // disposed. Then the child of the key shows.
+        private void Changed()
+        {
+            IReadOnlyList<T> list = _items.Get();
+            TKey target = _selected.Get();
+            if (!ReferenceEquals(list, _list))
+            {
+                ItemsChanged(list);
+            }
+
+            Apply(target);
+        }
+
+        private void ItemsChanged(IReadOnlyList<T> list)
+        {
+            _list = list;
+            _indexOf.Clear();
+            for (int i = 0; i < list.Count; i++)
+            {
+                _indexOf[_key(list[i])] = i;
+            }
+
+            foreach (KeyValuePair<TKey, Child> pair in _children)
+            {
+                if (_indexOf.TryGetValue(pair.Key, out int index))
+                {
+                    pair.Value.Item.Set(list[index]);
+                }
+                else
+                {
+                    _gone.Add(pair.Value);
+                }
+            }
+
+            foreach (Child child in _gone)
+            {
+                _ = _children.Remove(child.Key);
+
+                // The child shown, or leaving, is gone: Apply then shows the selected child at once, which ends the leaving and its
+                // motion.
+                if (child == _shown)
+                {
+                    _shown = null;
+                }
+
+                Scope.Dispose(child.Scope);
+            }
+
+            _gone.Clear();
+        }
+
+        // Shows the child of a key: at once with no motion or nothing shown yet; else the child shown leaves first, or, when its key
+        // comes back while it leaves, enters again from where it is.
+        private void Apply(TKey target)
+        {
+            _target = target;
+            if (_presence is null || _shown is null)
+            {
+                Switch();
+                return;
+            }
+
+            if (Keys.Equals(_shown.Key, target))
+            {
+                if (_leaving)
+                {
+                    _leaving = false;
+                    Scope.Resume(_shown.Scope);
+                    _presence.Run(1);
+                }
+
+                _focusOnShow = false;
+                return;
+            }
+
+            if (!_leaving)
+            {
+                _leaving = true;
+                _tree.Focus.Lose(_shown.Panel);
+                Scope.Pause(_shown.Scope);
+                _presence.Run(0);
+            }
+        }
+
+        // The child of the target key shows in place of the one shown, which is hidden and paused.
+        private void Switch()
+        {
+            Child? old = _shown;
+            if (old is not null && Keys.Equals(old.Key, _target))
+            {
+                _focusOnShow = false;
+                return;
+            }
+
+            if (old is not null)
+            {
+                _tree.Focus.Lose(old.Panel);
+                Scope.Pause(old.Scope);
+                SetHidden(old.Panel, hidden: true);
+            }
+
+            _shown = null;
+            _leaving = false;
+            if (!_indexOf.TryGetValue(_target, out int index))
+            {
+                _focusOnShow = false;
+                return;
+            }
+
+            if (!_children.TryGetValue(_target, out Child? next))
+            {
+                next = Build(_target, _list![index]);
+            }
+            else
+            {
+                Scope.Resume(next.Scope);
+                SetHidden(next.Panel, hidden: false);
+            }
+
+            _shown = next;
+            if (_presence is not null)
+            {
+                // A first child shows at once; a later one enters from nothing.
+                _presence.Start(_shownBefore ? 0 : 1);
+                if (_shownBefore)
+                {
+                    _presence.Run(1);
+                }
+            }
+
+            _shownBefore = true;
+            TakeFocus(next);
+        }
+
+        // The child that left gives way to the child of the key selected last.
+        private void Arrived(float presence)
+        {
+            if (presence == 0 && _leaving)
+            {
+                _leaving = false;
+                Switch();
+            }
+        }
+
+        private void TakeFocus(Child child)
+        {
+            if (!_focusOnShow)
+            {
+                return;
+            }
+
+            _focusOnShow = false;
+            FocusManager focus = _tree.Focus;
+            NodeHandle last = child.LastFocused;
+            if (!last.IsNone && _tree.Nodes.IsAlive(last) && _tree.IsInSubtree(last, child.Panel) && focus.CanFocus(last) && focus.Focus(last))
+            {
+                return;
+            }
+
+            if (!focus.FocusFirstIn(child.Panel))
+            {
+                FocusFallback?.Invoke();
+            }
+        }
+
+        // Makes a child in a scope of its own under the stack's, with the tree as the current one, and with no effect reading what
+        // the content reads. The panel's last cleanup to run takes the content out of it first, so that the panel's removal frees
+        // only what the child's scope owns (design §13.1, round 4's question 8-3).
+        private Child Build(TKey key, T item)
+        {
+            var child = new Child(key, Signal.Create(item));
+            UiTree? previousTree = UiTree.Current;
+            Computation? running = ReactiveRuntime.Current;
+            if (!Scope.TryEnter(_owner, out ScopeRef previousScope))
+            {
+                throw new InvalidOperationException("The scope of Stack was disposed.");
+            }
+
+            UiTree.Current = _tree;
+            ReactiveRuntime.Current = null;
+            try
+            {
+                child.Scope = Scope.Create(
+                    () =>
+                    {
+                        Element element;
+                        try
+                        {
+                            element = _content(child.Item);
+                            ErrorNode.Verify(_tree, element, "A child of Stack must return a node of the same tree with no parent.");
+                        }
+                        catch (Exception exception) when (exception is not InvariantViolationException)
+                        {
+                            element = ErrorNode.Create(_tree, exception, _maker);
+                        }
+
+                        Element panel = Box(element)
+                            .On(FocusEventKind.FocusIn, EventPhase.Bubble, (in FocusEvent e) =>
+                            {
+                                child.LastFocused = e.TargetNode;
+                            });
+                        child.Panel = panel.Node;
+                        UiTree tree = _tree;
+                        Scope.OnCleanup(() =>
+                        {
+                            if (tree.Nodes.IsAlive(child.Panel))
+                            {
+                                tree.Focus.Lose(child.Panel);
+                                tree.DetachChildren(child.Panel);
+                            }
+                        });
+                        PanelMade?.Invoke(key, panel);
+                    },
+                    "Stack child"
+                );
+            }
+            finally
+            {
+                ReactiveRuntime.Current = running;
+                UiTree.Current = previousTree;
+                Scope.Exit(previousScope);
+            }
+
+            _tree.AppendChild(Element.Node, child.Panel);
+            _children[key] = child;
+            return child;
+        }
+
+        private void SetHidden(NodeHandle node, bool hidden)
+        {
+            LayoutStyle style = _tree.Nodes.GetRef(node).Layout.Style;
+            if (style.Hidden != hidden)
+            {
+                _tree.SetStyle(node, style with { Hidden = hidden });
+            }
+        }
+
+        // A child made: its key, its item's signal, its scope, its panel, and the node in it that had the focus last.
+        private sealed class Child(TKey key, Signal<T> item)
+        {
+            public TKey Key { get; } = key;
+
+            public Signal<T> Item { get; } = item;
+
+            public ScopeHandle Scope { get; set; }
+
+            public NodeHandle Panel { get; set; }
+
+            public NodeHandle LastFocused { get; set; }
+        }
+
+        // How far the shown panel is in, moved on the window's frames along the motion's curve, as a Show's part is (design §2.14):
+        // the panel's presence, which the frame multiplies into its opacity and its offset.
+        private sealed class Presence(StackState<T, TKey> stack) : Ticking
+        {
+            private float _value = 1;
+            private float _from;
+            private float _to = 1;
+            private bool _started;
+            private TimeSpan _start;
+
+            // Sets where the panel is now, with no move.
+            public void Start(float value)
+            {
+                Stop();
+                _value = value;
+                Write();
+            }
+
+            // Moves the panel to an end, in the motion's duration times the distance left; less motion arrives at once.
+            public void Run(float to)
+            {
+                _from = _value;
+                _to = to;
+                if (stack._tree.Animations.ReduceMotion || _value == to)
+                {
+                    Stop();
+                    _value = to;
+                    Write();
+                    stack.Arrived(to);
+                    return;
+                }
+
+                _started = false;
+                stack._tree.Animations.Add(this);
+            }
+
+            public void Stop() => stack._tree.Animations.Remove(this);
+
+            internal override bool Tick(TimeSpan now)
+            {
+                if (!_started)
+                {
+                    _started = true;
+                    _start = now;
+                }
+
+                ShowMotion motion = stack._motion!;
+                TimeSpan length = motion.Duration * Math.Abs(_to - _from);
+                double progress = length <= TimeSpan.Zero ? 1 : (now - _start) / length;
+                if (progress < 1)
+                {
+                    float p = (float)progress;
+                    _value =
+                        _to > _from ? _from + ((_to - _from) * motion.Curve.Transform(p)) : _to + ((_from - _to) * motion.Curve.Transform(1 - p));
+                    Write();
+                    return true;
+                }
+
+                _value = _to;
+                Write();
+                stack.Arrived(_to);
+                if (!_started && Slot >= 0)
+                {
+                    // The panel that entered starts at this frame's time: the frame that ended the exit.
+                    _started = true;
+                    _start = now;
+                    return true;
+                }
+
+                return false;
+            }
+
+            private void Write()
+            {
+                if (stack._shown is { } shown && stack._tree.Nodes.IsAlive(shown.Panel))
+                {
+                    stack._tree.SetPresence(shown.Panel, _value, stack._motion!.Offset);
+                }
+            }
+        }
+    }
+}
