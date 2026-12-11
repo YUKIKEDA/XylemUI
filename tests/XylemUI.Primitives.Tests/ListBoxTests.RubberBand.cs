@@ -415,8 +415,8 @@ public sealed partial class ListBoxTests
     }
 
     /// <summary>
-    /// In a horizontal list the band meets the rows along the horizontal axis, and past the end edge the list scrolls by itself
-    /// across, as a vertical list does down.
+    /// In a horizontal list the band meets the rows along the horizontal axis, and only where it also meets them along the vertical
+    /// one; past the end edge the list scrolls by itself across, as a vertical list does down.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -424,11 +424,12 @@ public sealed partial class ListBoxTests
     ///   room below the rows, from 200 to 220 in the window.
     ///
     /// Steps:
-    /// - Press at (10, 210), below the row of i0; move to (70, 100); read the selection. Move to (210, 100), 10 past the right edge;
-    ///   pump five frames of 16 ms; read the scroll position across and the selection. Release.
+    /// - Press at (10, 210), below the row of i0; move to (70, 205), still below the rows; read the selection. Move to (70, 100); read
+    ///   the selection. Move to (210, 100), 10 past the right edge; pump five frames of 16 ms; read the scroll position across and the
+    ///   selection. Release.
     ///
     /// Expected:
-    /// - [i0 i1 i2 i3] (the rows from 0 to 80 across); 32 across (the first frame starts the clock, four of 16 ms at 500 a second);
+    /// - [] (the band spans the rows from 0 to 80 across but not their height); [i0 i1 i2 i3] (the rows from 0 to 80 across); 32 across (the first frame starts the clock, four of 16 ms at 500 a second);
     ///   rows 0 to 12 (the band ends at 210 + 32 = 242).
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
@@ -438,7 +439,9 @@ public sealed partial class ListBoxTests
         await using Scene scene = await Scene.StartAsync(SelectionMode.Extended, focusFirst: false, horizontal: true);
         ScrollState scroll = scene.App.Tree.ScrollStateOf(scene.Box.Node)!;
 
-        Band(scene, (10, 210), KeyModifiers.None, (70, 100));
+        Band(scene, (10, 210), KeyModifiers.None, (70, 205));
+        string below = scene.SelectionText();
+        scene.App.Pointer.Move(70, 100);
         string across = scene.SelectionText();
         scene.App.Pointer.Move(210, 100);
         for (int i = 0; i < 5; i++)
@@ -452,6 +455,7 @@ public sealed partial class ListBoxTests
         scene.App.Pointer.Up();
         _ = scene.App.PumpAndSettle();
 
+        Assert.Equal("[]", below);
         Assert.Equal("[i0 i1 i2 i3]", across);
         Assert.Equal(32, scrolled, 0.01f);
         Assert.Equal("[i0 i1 i2 i3 i4 i5 i6 i7 i8 i9 i10 i11 i12]", selected);

@@ -26,7 +26,12 @@ namespace XylemUI.E2E;
 //      the rows made, the later ones scroll the list a row at a time and make a row.
 //      In a third list, of the same items in groups of 10, Down runs the same way (group_down): a run of 40 crosses four headers,
 //      which the keys pass over, and a step that scrolls makes an item's row or a header's; the bytes left are less both kinds'
-//      (group_make_row_bytes, group_make_header_bytes, from that list's scroll steps).
+//      (group_make_row_bytes, group_make_header_bytes, from that list's scroll steps). Shift+Down runs the same way
+//      (group_shift_down). The same list with StickyGroupHeaders off runs Down again (group_down_unstuck, with
+//      unstuck_make_row_bytes and unstuck_make_header_bytes), so that the cost of the header that stays is the difference.
+//      In a fourth list, of the same items in one group, Down runs 1,200 from Home twice and the second run is measured
+//      (one_group_down): its places in the group pass the records the list keeps for them (RowInfoLimit), so the records are made
+//      again.
 //   2. Typing: four items near the top are named alpha, bravo, charlie, and delta, and a, b, c, d are typed in turn, each more than a
 //      second after the one before, so that each starts a search; d's search starts after the item and finds it, and a's after delta
 //      goes round the 10,000 items (type_round).
@@ -42,6 +47,7 @@ internal static class ListBoxCost
     private const int Items = 10_000;
     private const int Groups = 100;
     private const int SmallGroup = 10;
+    private const int LongRun = 1_200;
     private const int Steps = 1_000;
     private const int Warm = 200;
     private const float RowHeight = 20;
@@ -74,6 +80,19 @@ internal static class ListBoxCost
             report.Number("group_down_group_items", SmallGroup);
             (double rowBytes, double headerBytes) = MakeRowBytes(report, scene, "group_");
             Arrows(report, scene, "group_down", KeyModifiers.None, rowBytes, headerBytes);
+            Arrows(report, scene, "group_shift_down", KeyModifiers.Shift, rowBytes, headerBytes);
+        }
+
+        using (var scene = new ListBoxScene(SmallGroup, sticky: false))
+        {
+            (double rowBytes, double headerBytes) = MakeRowBytes(report, scene, "unstuck_");
+            Arrows(report, scene, "group_down_unstuck", KeyModifiers.None, rowBytes, headerBytes);
+        }
+
+        using (var scene = new ListBoxScene(Items))
+        {
+            (double rowBytes, double headerBytes) = MakeRowBytes(report, scene, "one_group_");
+            OneGroup(report, scene, rowBytes, headerBytes);
         }
 
         return 0;
@@ -134,9 +153,34 @@ internal static class ListBoxCost
             }
         }
 
-        scene.CheckArrow(modifiers);
+        // A run of 40 from Home ends on item 40, over four headers in a list of groups of 10.
+        scene.CheckArrow(modifiers, run == 0 ? 40 : run);
         steps.Inside.Write(report, name);
         steps.Made.Write(report, name + "_making", rowBytes, headerBytes);
+    }
+
+    // Down 1,200 times from Home in one group, twice; the second run is measured. Most steps scroll and make a row, so the steps
+    // inside the rows made are few.
+    private static void OneGroup(Report report, ListBoxScene scene, double rowBytes, double headerBytes)
+    {
+        var steps = new Tally(LongRun);
+        for (int pass = 0; pass < 2; pass++)
+        {
+            scene.Key(Key.Home, KeyModifiers.None);
+            scene.Settle();
+            for (int i = 0; i < LongRun; i++)
+            {
+                Stage stage = scene.Step(() => scene.Key(Key.Down, KeyModifiers.None));
+                if (pass == 1)
+                {
+                    steps.Add(stage);
+                }
+            }
+        }
+
+        scene.CheckArrow(KeyModifiers.None, LongRun);
+        steps.Inside.Write(report, "one_group_down");
+        steps.Made.Write(report, "one_group_down_making", rowBytes, headerBytes);
     }
 
     private static void Typing(Report report, ListBoxScene scene)
@@ -363,8 +407,8 @@ internal static class ListBoxCost
         private int _made;
         private int _madeHeaders;
 
-        // groupItems: the items in a group, 0 for a list with no groups.
-        public ListBoxScene(int groupItems)
+        // groupItems: the items in a group, 0 for a list with no groups; sticky: whether a group's header stays at the start.
+        public ListBoxScene(int groupItems, bool sticky = true)
         {
             for (int i = 0; i < _texts.Length; i++)
             {
@@ -380,7 +424,12 @@ internal static class ListBoxCost
             {
                 _scope = Scope.Create(() =>
                 {
-                    var options = new ListBoxOptions<int, int> { TextOf = i => _texts[i], RubberBandLook = Band };
+                    var options = new ListBoxOptions<int, int>
+                    {
+                        TextOf = i => _texts[i],
+                        RubberBandLook = Band,
+                        StickyGroupHeaders = sticky,
+                    };
                     IReadOnlySignal<IReadOnlyList<int>> list = Signal.Create<IReadOnlyList<int>>(items);
                     _box = (
                         groupItems > 0
@@ -492,12 +541,12 @@ internal static class ListBoxCost
         public void Tick() => _tree.Animations.Tick(_time.GetElapsedTime(0));
 
         // The arrows moved the focus to the item after the run's last, and with no modifier or Shift selected it.
-        public void CheckArrow(KeyModifiers modifiers)
+        public void CheckArrow(KeyModifiers modifiers, int item)
         {
             int focused = FocusedItem();
-            if (focused <= 0)
+            if (focused != item)
             {
-                throw new InvalidOperationException("The arrows did not move the focus down the list.");
+                throw new InvalidOperationException($"The arrows moved the focus to item {focused}, not {item}.");
             }
 
             int expected = modifiers switch

@@ -200,7 +200,8 @@ public static partial class Primitive
         }
 
         // An item's place and count are within its group (design §13.1, "Group headers"); the records are kept, at most RowInfoLimit,
-        // so that moving the selection makes none once each place has been read.
+        // so that in groups of up to 512 items moving the selection makes none once each place has been read. In a larger group the
+        // records are dropped as the limit is reached, and a step can make one to three (128 B each, docs/benchmarks/b4b-listbox.md).
         protected override AccessibilityInfo RowInfo(TKey item, bool selected)
         {
             _ = _entries.Get();
