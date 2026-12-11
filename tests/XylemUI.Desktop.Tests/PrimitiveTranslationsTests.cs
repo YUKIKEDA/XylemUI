@@ -187,7 +187,7 @@ public sealed class PrimitiveTranslationsTests
     /// - Read the untranslated keys of ps.
     ///
     /// Expected:
-    /// - Every key of the template, primitives_en.arb, in its order, but the eight translated keys: 53 keys.
+    /// - Every key of the template, primitives_en.arb, in its order, but the eight translated keys: 54 keys.
     /// </remarks>
     [Fact]
     public void Pashto_ListsTheCopiesOfTheEnglishAsUntranslated()
@@ -212,7 +212,7 @@ public sealed class PrimitiveTranslationsTests
 
         IReadOnlyList<string> keys = PrimitiveStrings.UntranslatedFor(Locale.Parse("ps"));
 
-        Assert.Equal(53, expected.Length);
+        Assert.Equal(54, expected.Length);
         Assert.Equal(expected, keys);
     }
 
