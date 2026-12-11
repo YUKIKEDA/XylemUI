@@ -20,6 +20,9 @@ namespace XylemUI.E2E;
 //   again at each change), "c" typed (the error goes) and the Backspace back (the error comes back), each with its frame; the other
 //   is the untimed undo. Timed in three stages (the delivery, the layout pass, the rest of the frame) after 20 unmeasured, of 400;
 //   *_bytes are the bytes of 1,000 such samples, each counted around its delivery and frame. The plain scene runs the same keys.
+// - parts (form_ only), the bytes of the build split: 100 validations made alone (parts_validation_bytes); 100 fields, each over a
+//   box with a validation made before, less 100 boxes (parts_field_bytes); the same fields with no validation (parts_bare_field_bytes),
+//   which make no node of a message and watch no value. The last pass of 11 each.
 // - validate (form_ only): FormState.Validate over the 100 fields, each "ab" so each finds "Short", and the focus on the first;
 //   an untimed FormState.ClearErrors after each. The median of 400 after 20, and the bytes of one.
 internal static class FormCost
@@ -46,6 +49,11 @@ internal static class FormCost
             string prefix = form ? "form_" : "plain_";
             using var scene = new FormScene(form);
             Build(report, prefix, scene);
+            if (form)
+            {
+                scene.Parts(report);
+            }
+
             scene.Start();
             Write(report, prefix + "type", scene.Time(() => scene.Type("c"), scene.Erase, valid: form ? true : null));
             Write(report, prefix + "erase", scene.Time(scene.Back, () => scene.Type("c"), valid: form ? false : null, undoFirst: true));
@@ -195,33 +203,10 @@ internal static class FormCost
                 FieldValidation<string>? firstValidation = null;
                 ScopeHandle scope = Scope.Create(() =>
                 {
-                    var rows = new Element[Rows];
-                    for (int i = 0; i < Rows; i++)
-                    {
-                        Signal<string> value = _values[i];
-                        Element field = default;
-                        if (state is null)
-                        {
-                            rows[i] = Column(Elements.Text(_labels[i]), field = Primitive.TextField(value).Width(300));
-                        }
-                        else
-                        {
-                            var validation = new FieldValidation<string>(value, Rule);
-                            firstValidation ??= validation;
-                            rows[i] = Primitive.Field(
-                                Elements.Text(_labels[i]),
-                                () => field = Primitive.TextField(value).Width(300),
-                                new FieldOptions { Validation = validation }
-                            );
-                        }
-
-                        if (i == 0)
-                        {
-                            first = field.Node;
-                        }
-                    }
-
-                    column = state is null ? Column(rows).Node : Primitive.Form(state, () => Column(rows)).Node;
+                    // The fields find their form while they are made, so the form's content makes them.
+                    column = state is null
+                        ? MakeRows(null, ref first, ref firstValidation).Node
+                        : Primitive.Form(state, () => MakeRows(state, ref first, ref firstValidation)).Node;
                     _tree.AppendChild(_root, column);
                 });
                 (State, _validation, _first) = (state, firstValidation, first);
@@ -231,6 +216,110 @@ internal static class FormCost
             {
                 UiTree.Current = null;
             }
+        }
+
+        // The column of the rows: plain, or fields with their validations; the first row's text field and validation.
+        private Element MakeRows(FormState? state, ref NodeHandle first, ref FieldValidation<string>? firstValidation)
+        {
+            var rows = new Element[Rows];
+            for (int i = 0; i < Rows; i++)
+            {
+                Signal<string> value = _values[i];
+                Element field = default;
+                if (state is null)
+                {
+                    rows[i] = Column(Elements.Text(_labels[i]), field = Primitive.TextField(value).Width(300));
+                }
+                else
+                {
+                    var validation = new FieldValidation<string>(value, Rule);
+                    firstValidation ??= validation;
+                    rows[i] = Primitive.Field(
+                        Elements.Text(_labels[i]),
+                        () => field = Primitive.TextField(value).Width(300),
+                        new FieldOptions { Validation = validation }
+                    );
+                }
+
+                if (i == 0)
+                {
+                    first = field.Node;
+                }
+            }
+
+            return Column(rows);
+        }
+
+        // The bytes of the parts of a form's row, each the last of 11 passes: 100 validations, 100 fields over boxes with validations
+        // less 100 boxes, and 100 fields over boxes with no validation less 100 boxes.
+        public void Parts(Report report)
+        {
+            long validations = 0;
+            long fields = 0;
+            long bare = 0;
+            for (int pass = 0; pass < 11; pass++)
+            {
+                var made = new FieldValidation<string>[Rows];
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                for (int i = 0; i < Rows; i++)
+                {
+                    made[i] = new FieldValidation<string>(_values[i], Rule);
+                }
+
+                validations = GC.GetAllocatedBytesForCurrentThread() - before;
+                long boxes = InScope(state => Field(state, null));
+                fields = InScope(state => Field(state, made)) - boxes;
+                bare = InScope(state => Field(state, Array.Empty<FieldValidation<string>>())) - boxes;
+            }
+
+            report.Number("parts_validation_bytes", validations);
+            report.Number("parts_field_bytes", fields);
+            report.Number("parts_bare_field_bytes", bare);
+        }
+
+        // 100 boxes (null), or fields over boxes, each with its validation when there are any, in a form.
+        private static void Field(FormState state, FieldValidation<string>[]? validations)
+        {
+            for (int i = 0; i < Rows; i++)
+            {
+                if (validations is null)
+                {
+                    _ = Box();
+                }
+                else
+                {
+                    _ = Primitive.Field(
+                        default,
+                        static () => Box(),
+                        new FieldOptions { Validation = validations.Length > 0 ? validations[i] : null }
+                    );
+                }
+            }
+        }
+
+        // The bytes the work allocates in a form, in a scope disposed after it; the form is made before the count.
+        private long InScope(Action<FormState> work)
+        {
+            var state = new FormState();
+            long bytes = 0;
+            UiTree.Current = _tree;
+            try
+            {
+                ScopeHandle scope = Scope.Create(() => _ = Primitive.Form(state, () =>
+                    {
+                        long before = GC.GetAllocatedBytesForCurrentThread();
+                        work(state);
+                        bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+                        return Box();
+                    }));
+                Scope.Dispose(scope);
+            }
+            finally
+            {
+                UiTree.Current = null;
+            }
+
+            return bytes;
         }
 
         // Takes the rows out and disposes their scope.
