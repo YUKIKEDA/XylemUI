@@ -5,8 +5,9 @@ namespace XylemUI.Theme.Fluent;
 /// <summary>
 /// What an app sets of a Fluent calendar's look (design §13.1, "The date and time group", "テーマ"; §13.2, "アプリが重ねた見た目"): a
 /// value that is set wins over the theme's, also after the theme changes; <see langword="null"/> takes the theme's. The looks of a
-/// day's state lie over the day's own in the order of the fields: today, chosen, inside a range, outside the month, then hovered,
-/// pressed, and disabled.
+/// cell's state lie over its own in this order, the later winning: outside the month or disabled, then inside a range or chosen,
+/// then today. Hovered and pressed lie over all of them while the pointer is over a cell that can be pressed: hovered not on a day
+/// chosen or today, pressed not on today.
 /// </summary>
 public sealed record CalendarStyle
 {
