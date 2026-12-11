@@ -467,6 +467,203 @@ public sealed class FlyoutTests
         }
     }
 
+    /// <summary>
+    /// A transient flyout leaves the focus where it is; a press outside it closes it and goes on to the node under it, and Esc
+    /// closes it; each writes false to the signal (design §13.1, "Flyout", "Closing").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The opener, focused, and a closed transient flyout of a focusable box of 50 × 20.
+    ///
+    /// Steps:
+    /// - Open it; settle; read the focus. Click the counting box; settle; read. Open it; settle; Esc; settle; read.
+    ///
+    /// Expected:
+    /// - The opener still focused while open. After the click: no popup, the signal false, the box counted 1. After Esc: no popup,
+    ///   the signal false.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task TransientFlyout_LeavesTheFocus_AndOutsidePressAndEscClose()
+    {
+        var open = Signal.Create(false);
+        var transient = new FlyoutOptions { ShowMode = FlyoutShowMode.Transient };
+        await using Scene scene = await Scene.StartAsync(open, opener =>
+            opener.Flyout(open, () => Box().Width(50).Height(20).Focusable(), transient)
+        );
+        HeadlessApp app = scene.App;
+        Assert.True(app.Focus(scene.Opener));
+
+        open.Set(true);
+        _ = app.PumpAndSettle();
+        bool focusStayed = app.Tree.Focus.Focused == scene.Opener.Node;
+        int shown = app.Popups.Count;
+        app.Pointer.Click(scene.Behind);
+        _ = app.PumpAndSettle();
+        (int Popups, bool Open, int Count) afterPress = (app.Popups.Count, open.Peek(), scene.Behind.Count);
+        open.Set(true);
+        _ = app.PumpAndSettle();
+        _ = app.Keyboard.Press(Key.Escape);
+        _ = app.PumpAndSettle();
+
+        Assert.True(focusStayed);
+        Assert.Equal(1, shown);
+        Assert.Equal((0, false, 1), afterPress);
+        Assert.Empty(app.Popups);
+        Assert.False(open.Peek());
+    }
+
+    /// <summary>
+    /// A press on the anchor of an open transient flyout closes it, and the click that writes true does not open it again; the next
+    /// click does. A press whose pointer leaves the anchor ends that, so that the app's next true opens it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The opener, whose click writes true, and a closed transient flyout of a box of 50 × 20.
+    ///
+    /// Steps:
+    /// - Click the opener; settle; read. Click it; settle; read. Click it; settle; read. Press it; move the pointer away and release;
+    ///   settle; write true; settle; read.
+    ///
+    /// Expected:
+    /// - Open after the first click; closed with the signal false after the second, though the click wrote true; open after the
+    ///   third. After the press that left: closed, then open on the app's true.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task TransientFlyout_AnchorPressCloses_AndDoesNotReopen()
+    {
+        var open = Signal.Create(false);
+        var transient = new FlyoutOptions { ShowMode = FlyoutShowMode.Transient };
+        await using Scene scene = await Scene.StartAsync(open, opener => opener.Flyout(open, () => Box().Width(50).Height(20), transient));
+        HeadlessApp app = scene.App;
+        var seen = new List<(int Popups, bool Open)>();
+        void Read() => seen.Add((app.Popups.Count, open.Peek()));
+
+        for (int click = 0; click < 3; click++)
+        {
+            app.Pointer.Click(scene.Opener);
+            _ = app.PumpAndSettle();
+            Read();
+        }
+
+        (int x, int y) = app.CenterOf(scene.Opener);
+        app.Pointer.Move(x, y);
+        app.Pointer.Down();
+        _ = app.PumpAndSettle();
+        Read();
+        app.Pointer.Move(700, 500);
+        app.Pointer.Up();
+        _ = app.PumpAndSettle();
+        open.Set(true);
+        _ = app.PumpAndSettle();
+        Read();
+
+        Assert.Equal([(1, true), (0, false), (1, true), (0, false), (1, true)], seen);
+        Assert.Equal(3, scene.Opens);
+    }
+
+    /// <summary>
+    /// When the press that closed a transient flyout on its anchor writes no true, the mark stays while the pointer stays on the
+    /// anchor: the next true the app writes is refused once and goes back to false. The pointer leaving the anchor ends the mark
+    /// (PR #1137's question 1, WinUI's <c>Button_SuppressFlyoutOpening</c>).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A box of 100 × 30 with no click of its own, with a closed transient flyout of a box of 50 × 20.
+    ///
+    /// Steps:
+    /// - Write true; settle. Click the box; settle; read. Write true; settle; read. Write true; settle; read. Click the box, which
+    ///   closes the flyout again; move the pointer away; write true; settle; read.
+    ///
+    /// Expected:
+    /// - Closed by the click; the first true refused (no popup, the signal false); the next true opens it; after the pointer left,
+    ///   the true opens it.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task TransientFlyout_StaleMark_RefusesOneTrue_UntilThePointerLeaves()
+    {
+        var open = Signal.Create(false);
+        var transient = new FlyoutOptions { ShowMode = FlyoutShowMode.Transient };
+        Element anchor = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(anchor = Box().Width(100).Height(30).Flyout(open, () => Box().Width(50).Height(20), transient), Box().Height(300))
+        );
+        _ = app.PumpAndSettle();
+        var seen = new List<(int Popups, bool Open)>();
+        void Write(bool value)
+        {
+            open.Set(value);
+            _ = app.PumpAndSettle();
+        }
+
+        Write(true);
+        app.Pointer.Click(anchor);
+        _ = app.PumpAndSettle();
+        seen.Add((app.Popups.Count, open.Peek()));
+        Write(true);
+        seen.Add((app.Popups.Count, open.Peek()));
+        Write(true);
+        seen.Add((app.Popups.Count, open.Peek()));
+        app.Pointer.Click(anchor);
+        app.Pointer.Move(700, 500);
+        Write(true);
+        seen.Add((app.Popups.Count, open.Peek()));
+
+        Assert.Equal([(0, false), (0, false), (1, true), (1, true)], seen);
+    }
+
+    /// <summary>
+    /// A transient flyout closes on the window's deactivation and on a scroll of a container its anchor is in, and writes false to
+    /// the signal each time (design §13.1, "Closing").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A container of height 200 that scrolls, holding a box of 100 × 30 with a closed transient flyout of a box of 50 × 20, above
+    ///   a box of height 970.
+    ///
+    /// Steps:
+    /// - Open it; settle; make the window inactive; settle; read. Make it active; open it; settle; scroll the container by 40;
+    ///   settle; read.
+    ///
+    /// Expected:
+    /// - No popup and the signal false each time.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task TransientFlyout_DeactivationAndScroll_Close()
+    {
+        var open = Signal.Create(false);
+        var transient = new FlyoutOptions { ShowMode = FlyoutShowMode.Transient };
+        Element scroller = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            Element inner = Column(
+                Box().Width(100).Height(30).Flyout(open, () => Box().Width(50).Height(20), transient),
+                Box().Width(100).Height(970)
+            );
+            return scroller = Box(inner).Height(200).Overflow(Overflow.Scroll, Overflow.Scroll);
+        });
+        var seen = new List<(int Popups, bool Open)>();
+
+        open.Set(true);
+        _ = app.PumpAndSettle();
+        app.SetActive(false);
+        _ = app.PumpAndSettle();
+        seen.Add((app.Popups.Count, open.Peek()));
+        app.SetActive(true);
+        open.Set(true);
+        _ = app.PumpAndSettle();
+        int reopened = app.Popups.Count;
+        _ = app.Tree.ScrollStateFor(scroller.Node).SetOffset(new System.Numerics.Vector2(0, 40));
+        _ = app.PumpAndSettle();
+        seen.Add((app.Popups.Count, open.Peek()));
+
+        Assert.Equal(1, reopened);
+        Assert.Equal([(0, false), (0, false)], seen);
+    }
+
     // The opener whose press opens the popup, the box behind that counts presses, and the popup the test puts on the opener.
     private sealed class Scene : IAsyncDisposable
     {
