@@ -333,6 +333,87 @@ public sealed partial class ListBoxTests
         _ = scene.App.PumpAndSettle();
     }
 
+    /// <summary>
+    /// The band passes over the rows that cannot be chosen, and only a mouse starts it: a touch or a pen dragged from the list's
+    /// room selects nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An extended list of five items where i2 cannot be chosen.
+    ///
+    /// Steps:
+    /// - With the mouse, press at (100, 210), move to (100, 50), release; read the selection. With a touch, then a pen: down at
+    ///   (100, 210), move to (100, 50), up; read the selection after each.
+    ///
+    /// Expected:
+    /// - [i1 i3 i4]; the same after the touch and after the pen.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RubberBand_PassesRowsThatCannotBeChosen_AndOnlyAMouseStartsIt()
+    {
+        await using Scene scene = await Scene.StartAsync(
+            SelectionMode.Extended,
+            new ListBoxOptions<string, string> { IsEnabled = s => s != "i2" },
+            focusFirst: false,
+            items: FiveItems
+        );
+
+        Band(scene, (100, 210), KeyModifiers.None, (100, 50));
+        scene.App.Pointer.Up();
+        _ = scene.App.PumpAndSettle();
+        string mouse = scene.SelectionText();
+        string[] others = new string[2];
+        PointerType[] types = [PointerType.Touch, PointerType.Pen];
+        for (int i = 0; i < types.Length; i++)
+        {
+            scene.Touch(PointerInputKind.Down, 100, 210, types[i]);
+            scene.Touch(PointerInputKind.Move, 100, 50, types[i]);
+            scene.Touch(PointerInputKind.Up, 100, 50, types[i]);
+            others[i] = scene.SelectionText();
+        }
+
+        Assert.Equal("[i1 i3 i4]", mouse);
+        Assert.Equal(["[i1 i3 i4]", "[i1 i3 i4]"], others);
+    }
+
+    /// <summary>
+    /// A click on the list's own room, with no drag, changes no selection and invokes nothing; the focus stays on the list's row.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An extended list of five items with an invoke action, i0 selected and focused.
+    ///
+    /// Steps:
+    /// - Click at (100, 210), below the rows; double-click there. Read the selection, the items invoked, and the focus.
+    ///
+    /// Expected:
+    /// - [i0]; none invoked; the focus on i0.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RubberBand_ClickOnTheListsRoom_ChangesNothing()
+    {
+        var invoked = new List<string>();
+        await using Scene scene = await Scene.StartAsync(
+            SelectionMode.Extended,
+            new ListBoxOptions<string, string> { OnInvoke = invoked.Add },
+            items: FiveItems,
+            select: "i0"
+        );
+
+        scene.App.Pointer.Move(100, 210);
+        scene.App.Pointer.Down();
+        scene.App.Pointer.Up();
+        scene.App.Pointer.Down(clickCount: 2);
+        scene.App.Pointer.Up();
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal("[i0]", scene.SelectionText());
+        Assert.Empty(invoked);
+        Assert.Equal("i0", scene.FocusedText());
+    }
+
     // A press at a point with modifiers, and a move to another.
     private static void Band(Scene scene, (int X, int Y) from, KeyModifiers modifiers, (int X, int Y) to)
     {

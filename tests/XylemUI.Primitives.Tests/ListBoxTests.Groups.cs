@@ -150,36 +150,45 @@ public sealed partial class ListBoxTests
     }
 
     /// <summary>
-    /// A change of the items that puts a group's items apart is reported, and the list keeps the items before it; a change that keeps
-    /// them together is taken.
+    /// A change of the items that puts a group's items apart is reported once, and each run of the items is a group of its own under a
+    /// header of its own, every item shown (design §13.1, question 27); a change that keeps them together is taken and not reported.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A list with groups of the 100 items.
     ///
     /// Steps:
-    /// - Set the items to i0, i10, i1 (g0, g1, g0); take the reports and read the number of rows. Set them to i0, i1, i10; read the
-    ///   number of rows.
+    /// - Set the items to i0, i10, i1 (g0, g1, g0); take the reports; read the number of rows, and the place and count of i0's and
+    ///   i1's rows. Set them to i0, i1, i10; take the reports; read the number of rows and i1's place and count.
     ///
     /// Expected:
-    /// - One InvalidOperationException reported, and 110 rows (the items before). Then 5 rows: two headers and three items.
+    /// - One InvalidOperationException reported; 6 rows (three headers and three items); i0 1st of 1 and i1 1st of 1, each in its own
+    ///   group. Then no report; 5 rows (two headers and three items); i1 2nd of 2.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
-    public async Task Groups_KeyOfAGroupAgainAfterAnother_IsReported_AndTheItemsStay()
+    public async Task Groups_KeyOfAGroupAgainAfterAnother_IsReported_AndEachRunIsAGroup()
     {
         await using Scene scene = await Scene.StartAsync(SelectionMode.Single, groups: true, focusFirst: false);
 
         scene.Items.Set(["i0", "i10", "i1"]);
         _ = scene.App.PumpAndSettle();
         IReadOnlyList<ErrorReport> reports = scene.App.TakeExceptions();
-        int kept = scene.List.Count;
+        int apart = scene.List.Count;
+        AccessibilityNodeInfo first = scene.App.AccessibilityOf(scene.Row("i0"));
+        AccessibilityNodeInfo again = scene.App.AccessibilityOf(scene.Row("i1"));
         scene.Items.Set(["i0", "i1", "i10"]);
         _ = scene.App.PumpAndSettle();
+        IReadOnlyList<ErrorReport> together = scene.App.TakeExceptions();
+        AccessibilityNodeInfo joined = scene.App.AccessibilityOf(scene.Row("i1"));
 
         Assert.IsType<InvalidOperationException>(Assert.Single(reports).Exception);
-        Assert.Equal(110, kept);
+        Assert.Equal(6, apart);
+        Assert.Equal((1, 1), (first.PositionInSet, first.SizeOfSet));
+        Assert.Equal((1, 1), (again.PositionInSet, again.SizeOfSet));
+        Assert.Empty(together);
         Assert.Equal(5, scene.List.Count);
+        Assert.Equal((2, 2), (joined.PositionInSet, joined.SizeOfSet));
     }
 
     /// <summary>

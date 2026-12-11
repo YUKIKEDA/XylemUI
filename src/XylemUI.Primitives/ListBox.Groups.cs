@@ -8,7 +8,9 @@ namespace XylemUI.Primitives;
 public static partial class Primitive
 {
     // The most accessibility records a list with groups keeps for the places and counts of its rows (GroupedListBoxState.RowInfo):
-    // a frame that moves the selection reads the records of its rows again, and makes none once they are kept.
+    // a frame that moves the selection reads the records of its rows again, and makes none once they are kept. A record is one place
+    // in one size of group, selected or not, so the limit holds every record of groups up to 512 items; past that, the records are
+    // dropped when the limit is reached, and a move among the rows of a larger group can make a record (one AccessibilityInfo).
     private const int RowInfoLimit = 1024;
 
     /// <summary>
@@ -33,7 +35,8 @@ public static partial class Primitive
     /// <returns>The list's box.</returns>
     /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope. A change of the
     /// items that puts a group's items apart (the group's key again after another group's) is reported to
-    /// <see cref="ErrorReporting"/> with this type, and the list keeps the items before it.</exception>
+    /// <see cref="ErrorReporting"/> with this type, once for the change, and each run of the items is shown as a group of its own
+    /// under a header of its own.</exception>
     public static Element ListBox<T, TKey, TGroupKey>(
         IReadOnlySignal<IReadOnlyList<T>> items,
         Func<T, TKey> key,
@@ -81,7 +84,7 @@ public static partial class Primitive
         private static readonly EqualityComparer<TGroupKey> Groups = EqualityComparer<TGroupKey>.Default;
 
         private readonly Signal<IReadOnlyList<Entry>> _entries = Signal.Create<IReadOnlyList<Entry>>(Array.Empty<Entry>());
-        private readonly HashSet<TGroupKey> _seen = [];
+        private readonly Dictionary<TGroupKey, int> _runs = [];
         private readonly Dictionary<long, AccessibilityInfo> _infos = [];
         private readonly bool _selects = selection.Mode != SelectionMode.None;
 
@@ -105,12 +108,12 @@ public static partial class Primitive
             _ = box.VirtualFor(_entries, static e => e.Key, MakeEntry, list, options);
         }
 
-        // Takes the items in: their groups, in the order of the items, with a header before each. A group's key that comes again after
-        // another group's is reported, as a key given twice is, and the items before stay.
-        protected override bool TakeItems(IReadOnlyList<T> list)
+        // Takes the items in: their groups, in the order of the items, with a header before each. A run of items with a group's key
+        // that came before another group's is a group of its own, under a header of its own, and the change is reported once (the
+        // answer to design §13.1's question 27): every item is shown, as WinUI shows two groups of one name as two.
+        protected override void TakeItems(IReadOnlyList<T> list)
         {
             int count = list.Count;
-            _seen.Clear();
             int groups = 0;
             bool has = false;
             TGroupKey last = default!;
@@ -120,17 +123,6 @@ public static partial class Primitive
                 if (has && Groups.Equals(g, last))
                 {
                     continue;
-                }
-
-                if (!_seen.Add(g))
-                {
-                    ErrorReporting.Report(
-                        new InvalidOperationException(
-                            "The items of a list box's group are next to each other: a group's key came again after another group's."
-                        ),
-                        ExceptionSource.Effect
-                    );
-                    return false;
                 }
 
                 (last, has) = (g, true);
@@ -146,6 +138,8 @@ public static partial class Primitive
             int[] groupSize = new int[groups];
             int at = 0;
             int current = -1;
+            bool again = false;
+            _runs.Clear();
             for (int i = 0; i < count; i++)
             {
                 T item = list[i];
@@ -154,17 +148,20 @@ public static partial class Primitive
                 {
                     current++;
                     last = g;
+                    int run = _runs.GetValueOrDefault(g);
+                    _runs[g] = run + 1;
+                    again |= run > 0;
                     headerRow[current] = at;
                     firstItem[current] = i;
                     itemOfRow[at] = -1;
-                    entries[at++] = new Entry(default!, g, new EntryKey(default!, g, header: true));
+                    entries[at++] = new Entry(default!, g, new EntryKey(default!, g, run, header: true));
                 }
 
                 groupSize[current]++;
                 groupOfItem[i] = current;
                 rowOfItem[i] = at;
                 itemOfRow[at] = i;
-                entries[at++] = new Entry(item, g, new EntryKey(KeyOf(item), default!, header: false));
+                entries[at++] = new Entry(item, g, new EntryKey(KeyOf(item), default!, 0, header: false));
             }
 
             (_rowOfItem, _groupOfItem, _itemOfRow, _headerRow, _firstItem, _groupSize) = (
@@ -176,7 +173,15 @@ public static partial class Primitive
                 groupSize
             );
             _entries.Set(entries);
-            return true;
+            if (again)
+            {
+                ErrorReporting.Report(
+                    new InvalidOperationException(
+                        "The items of a list box's group are next to each other: a group's key came again after another group's, and its items are shown as a group of their own."
+                    ),
+                    ExceptionSource.Effect
+                );
+            }
         }
 
         protected override int RowIndex(int item) => _rowOfItem[item];
@@ -194,8 +199,8 @@ public static partial class Primitive
             return -1;
         }
 
-        // An item's place and count are within its group (design §13.1, "Group headers"); the records are kept, so that moving the
-        // selection makes none once each place has been read.
+        // An item's place and count are within its group (design §13.1, "Group headers"); the records are kept, at most RowInfoLimit,
+        // so that moving the selection makes none once each place has been read.
         protected override AccessibilityInfo RowInfo(TKey item, bool selected)
         {
             _ = _entries.Get();
@@ -273,22 +278,25 @@ public static partial class Primitive
             public override int GetHashCode() => Key.GetHashCode();
         }
 
-        // The key of a row of the flat list: a header's is its group's key, an item's its own, so that an item keeps its row when it
-        // moves to another group.
-        private readonly struct EntryKey(TKey item, TGroupKey group, bool header) : IEquatable<EntryKey>
+        // The key of a row of the flat list: a header's is its group's key with the number of runs of that key before it, an item's
+        // its own, so that an item keeps its row when it moves to another group.
+        private readonly struct EntryKey(TKey item, TGroupKey group, int run, bool header) : IEquatable<EntryKey>
         {
             public TKey Item { get; } = item;
 
             public TGroupKey Group { get; } = group;
 
+            public int Run { get; } = run;
+
             public bool Header { get; } = header;
 
             public bool Equals(EntryKey other) =>
-                Header == other.Header && (Header ? Groups.Equals(Group, other.Group) : EqualityComparer<TKey>.Default.Equals(Item, other.Item));
+                Header == other.Header
+                && (Header ? Run == other.Run && Groups.Equals(Group, other.Group) : EqualityComparer<TKey>.Default.Equals(Item, other.Item));
 
             public override bool Equals(object? obj) => obj is EntryKey other && Equals(other);
 
-            public override int GetHashCode() => Header ? HashCode.Combine(1, Group) : HashCode.Combine(0, Item);
+            public override int GetHashCode() => Header ? HashCode.Combine(1, Group, Run) : HashCode.Combine(0, Item);
         }
     }
 }

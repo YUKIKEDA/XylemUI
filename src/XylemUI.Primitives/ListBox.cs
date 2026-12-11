@@ -263,9 +263,8 @@ public static partial class Primitive
         // Fills the box with the virtualized rows.
         protected virtual void Fill(Element box, VirtualListState list) => _ = box.VirtualFor(items, key, MakeRow, list, _settings.Virtual);
 
-        // Takes the items in, before the list reads them; false keeps the items before them (a list with groups whose items it cannot
-        // take).
-        protected virtual bool TakeItems(IReadOnlyList<T> list) => true;
+        // Takes the items in, before the list reads them (a list with groups makes its headers' rows).
+        protected virtual void TakeItems(IReadOnlyList<T> list) { }
 
         // The index of the virtualized row of an item.
         protected virtual int RowIndex(int item) => item;
@@ -341,11 +340,7 @@ public static partial class Primitive
         private void ItemsChanged()
         {
             IReadOnlyList<T> list = items.Get();
-            if (!TakeItems(list))
-            {
-                return;
-            }
-
+            TakeItems(list);
             _items = list;
             _indexOf.Clear();
             for (int i = 0; i < list.Count; i++)
