@@ -52,6 +52,9 @@ namespace XylemUI.E2E;
 //   Fluent.ToggleButtons (every other one on, each with a signal of its own) and 1,000 Fluent.SplitButtons (each with a signal and
 //   an empty popup never opened), with the same labels and appearances; the build, its bytes, the first frame, and the live
 //   scopes of one build, as above. The split buttons are wider than 96 and overflow the window's width; no edge is checked.
+// - checkbox_ / slider_: row B2a's parts (design §13.1, "選ぶ組", "測ること" 4), measured as the toggle buttons: 1,000
+//   Fluent.Checkboxes (every other one checked, with the number as the label) and 1,000 Fluent.Sliders (96 wide, 0 to 100 at the
+//   index modulo 101, each with a signal of its own). Every tenth is disabled, as the buttons.
 internal static class ThemeFollowCost
 {
     private const int Samples = 31;
@@ -162,10 +165,22 @@ internal static class ThemeFollowCost
         // The other buttons of row B1 (design §13.1, "測ること" 6): the same build of 1,000 toggle buttons and of 1,000 split
         // buttons, in place of the buttons, after the staying build is disposed.
         scene.Clear();
-        foreach (ButtonKind kind in (ReadOnlySpan<ButtonKind>)[ButtonKind.Toggle, ButtonKind.Split])
+
+        // Row B2a's check boxes and sliders (design §13.1, "選ぶ組", "測ること" 4), the same way.
+        foreach (ButtonKind kind in (ReadOnlySpan<ButtonKind>)[ButtonKind.Toggle, ButtonKind.Split, ButtonKind.Checkbox, ButtonKind.Slider])
         {
             scene.Kind = kind;
-            BuildKind(report, scene, kind == ButtonKind.Toggle ? "toggle_" : "split_");
+            BuildKind(
+                report,
+                scene,
+                kind switch
+                {
+                    ButtonKind.Toggle => "toggle_",
+                    ButtonKind.Split => "split_",
+                    ButtonKind.Checkbox => "checkbox_",
+                    _ => "slider_",
+                }
+            );
         }
 
         return 0;
@@ -680,11 +695,13 @@ internal static class ThemeFollowCost
         private Element MakeButton(int index)
         {
             ButtonAppearance appearance = index % 5 == 4 ? ButtonAppearance.Primary : ButtonAppearance.Standard;
-            Element label = Elements.Text(Labels[index]);
+            Element label = Kind == ButtonKind.Slider ? default : Elements.Text(Labels[index]);
             Element button = Kind switch
             {
                 ButtonKind.Toggle => Fluent.ToggleButton(label, Signal.Create(index % 2 == 0), appearance: appearance),
                 ButtonKind.Split => Fluent.SplitButton(label, static () => { }, Signal.Create(false), _popup, appearance: appearance),
+                ButtonKind.Checkbox => Fluent.Checkbox(label, Signal.Create(index % 2 == 0)),
+                ButtonKind.Slider => Fluent.Slider(Signal.Create((double)(index % 101))).Width(96),
                 _ => Fluent.Button(label, static () => { }, appearance),
             };
             if (index % 10 == 9)
@@ -754,7 +771,7 @@ internal static class ThemeFollowCost
     }
 
     // A scheduler that runs nothing and notes whether a frame was asked for since the scene cleared the note.
-    private sealed class FlagScheduler : IFrameScheduler
+    internal sealed class FlagScheduler : IFrameScheduler
     {
         public bool Requested { get; set; }
 
@@ -765,7 +782,7 @@ internal static class ThemeFollowCost
 
     // The window tier of the scene: shown and active from the start, the default text rendering, no input method, and the title
     // bar's value kept as the headless window keeps it.
-    private sealed class NoWindow(FlagScheduler scheduler) : IPlatformWindow
+    internal sealed class NoWindow(FlagScheduler scheduler) : IPlatformWindow
     {
         public (int Width, int Height) ClientSize => (Width, Height);
 
@@ -814,7 +831,7 @@ internal static class ThemeFollowCost
 
     // The OS's settings of the scene: a change of the appearance that differs from the one before raises Changed, as the Windows
     // host's reading does (HeadlessSettings.SetAppearance has the same shape).
-    private sealed class SceneSettings(SystemAppearance appearance) : IPlatformSettings
+    internal sealed class SceneSettings(SystemAppearance appearance) : IPlatformSettings
     {
         public event Action<PlatformSettingsChanges>? Changed;
 
@@ -858,12 +875,15 @@ internal static class ThemeFollowCost
         public int ReadHistory(int pointerId, Span<PointerHistoryPoint> destination) => 0;
     }
 
-    // The buttons a build makes: Fluent.Button, Fluent.ToggleButton (every other one on), or Fluent.SplitButton (with an empty
-    // popup that is never opened).
+    // The parts a build makes: Fluent.Button, Fluent.ToggleButton (every other one on), Fluent.SplitButton (with an empty popup that
+    // is never opened), Fluent.Checkbox (every other one checked, over the same label), or Fluent.Slider (0 to 100 at the index
+    // modulo 101, 96 wide, with no label).
     private enum ButtonKind
     {
         Button,
         Toggle,
         Split,
+        Checkbox,
+        Slider,
     }
 }

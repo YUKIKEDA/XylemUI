@@ -769,11 +769,12 @@ public sealed record SliderStyle                // スライダー、範囲の�
     - 問い 7（スライダーのフォーカスの輪）: 輪はつまみに描く。Fluent v9 は根の `focus-within` に輪を置く（`useSliderStyles.styles.ts` 106〜112・286 行目）が、XylemUI ではフォーカスはつまみの節にあり、範囲のスライダーではどちらのつまみにあるかを輪で示せる（`Fluent.Slider.cs` の `MakeThumb`）
     - 問い 8（評価の見た目）: 入力を受ける `Fluent.Rating` は、Fluent v9 の `Rating` と同じ outline の見た目にする。塗らない星は `StarRegular` の線を星の色で描き、塗る分は `StarFilled` を同じ色で切って重ねる（`useRatingItem.tsx` 51 行目の `const appearance = context.interactive ? 'outline' : 'filled';`、`useRatingItemStyles.styles.ts` 72〜101 行目）。filled の見た目は Fluent では表示だけの `RatingDisplay` のもので、設計の PR #1047 の「色」と「ハイコントラスト」の行はそれを書いていたので、上の 2 行を直した（`Fluent.Rating.cs` の `RatingStar.Paint`）
 - **測ること（2 巡目の 19 で決定。`bench` の規則のとおり、NativeAOT の Release で交互に 3 回以上、各側の最良）:**
-  1. スライダー・範囲のスライダー・つまみをドラッグしている間のフレームの割り当て 0（窓の総数）
+  1. スライダー・範囲のスライダー・つまみをドラッグしている間のフレームの割り当て 0（窓の総数）。値の吹き出しを開く押下は、吹き出しの中身を作るので割り当てる（Tooltip と同じ形）。押下ごとの割り当ては認め、記録に残す（PR #1152 の問い 11、オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1152#issuecomment-7476646758 ）
+     - 押下が作った吹き出しの文字の節は、その後のドラッグで 2 度だけ割り当てる。文字が初めて変わった時に、木の書き手の予備の入れ物を 1 つ作る（`TextContext.RentSpare`。新しい節の最初の書き込みが予備を持っていったため）。文字が節の初めの文字より長く広くなった時（9 から 10、99 から 100）に、形を作った結果の配列を伸ばし（`ShapingResult`）、行の分け方の覚えに 2 つ目の幅の欄とその配列を作る（`LineBreakCache.Take`）。どちらも押下の費用の続きで、同じ節では 1 度ずつしか起きない（`docs/benchmarks/b2a-fluent.md`）
   2. スライダーと評価をキーで動かすフレームの割り当て 0
   3. RadioGroup と見本から選ぶを矢印で動くフレームの割り当て 0
   4. 1,000 個の `Fluent.Checkbox`・`Fluent.Slider` を作る時間と割り当てと、生きている Scope（行 B1 の 6 と同じく `theme-follow` の場面を広げる）
-  5. ドラッグ中のフレームの `layout` と `paint` の時間。値の変化がつまみの変換と塗りだけを書き直し、`layout` が走らないこと
+  5. ドラッグ中のフレームの `layout` と `paint` の時間。値の変化がつまみの変換と塗りだけを書き直し、値の吹き出しの中のほかは `layout` が走らないこと。吹き出しの文字は値とともに変わるので、その文字の節と吹き出しの箱は値の変化ごとにレイアウトし直す（WinUI の Slider も吹き出しの TextBlock の Text を値に結ぶ、`dxaml/xcp/dxaml/lib/Slider_Partial.cpp` 2070〜2084 行目。PR #1152 の問い 10、オーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1152#issuecomment-7476646758 ）
   6. 密度の切り替えは、行 B2a では測らない。7 つの部品は `Compact` でも寸法を変えない（PR #1047 の問い 8）ので、切り替えでこの行の値は入れ替わらない。密度の切り替えの費用は、§13.2 の `theme-follow` の場面が測る（行 B1 の測ること 8 と同じ）
 - **残っていること（実装の前に読んで確かめる）:**
   - R1: APG の「Slider (Multi-Thumb)」と「Rating Radio Group」の例の頁を読み直し、キーの表と範囲のスライダーの a11y と合うかを確かめる。範囲のスライダーは実装の 2 つ目、評価は 3 つ目の PR の最初に読む
@@ -796,7 +797,7 @@ public sealed record SliderStyle                // スライダー、範囲の�
   2. Slider と範囲のスライダー（値の吹き出しの出し入れを含む）
   3. 評価、見本から選ぶ、つまみ（評価の文言を行 LC4 の辞書に足す）。評価の種類の名前のために、Core の a11y の表の internal の欄と、`XylemUI.Platform.Windows` の `AccessKit.cs` の `accesskit_node_set_role_description_with_length` の呼び出しを、この PR に置く（問い 7）
   4. Theme.Fluent の見た目と golden（PR #1143）。ヘッドレスのテストで、ドラッグの割り当て 0 も確かめる
-  5. 「測ること」の 1〜5 の NativeAOT の Release での測定（1〜3 の割り当て 0 は、部品を入れる PR がヘッドレスのテストでも確かめる）と、Narrator での実機の確認。PR #1143 のレビューが挙げたテストの穴（ホバー・押下・フォーカスの golden、目盛りの位置と描き分け、縦・反転・範囲のスライダー、全部品の `Compact`、ハイコントラスト、mixed のホバーと押下）もこの PR で埋める（PR #1143 の問い 9、2026-12-07 にオーナーが推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/pull/1143#issuecomment-7475686767 ）。この PR が行 B2a を閉じる（PR #1052 の問い 4 でこれらを 4 つ目に入れると決め、2026-12-05 にオーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1052#issuecomment-7433781667 。PR #1143 の問い 1 で 5 つ目に分けた。2026-12-07 にオーナーが推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/pull/1143#issuecomment-7474115400 ）
+  5. 「測ること」の 1〜5 の NativeAOT の Release での測定（1〜3 の割り当て 0 は、部品を入れる PR がヘッドレスのテストでも確かめる）と、Narrator での実機の確認。PR #1143 のレビューが挙げたテストの穴（ホバー・押下・フォーカスの golden、目盛りの位置と描き分け、縦・反転・範囲のスライダー、全部品の `Compact`、ハイコントラスト、mixed のホバーと押下）もこの PR で埋める（PR #1143 の問い 9、2026-12-07 にオーナーが推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/pull/1143#issuecomment-7475686767 ）。測定とテストの穴は PR #1152 で済み、オーナーの Narrator の確認が残る。行 B2a（Issue #1043）を閉じるのは、確認の結果をこの節に書く PR である（`docs/roadmap.md` の行 B2a。これらを 1 つの PR に入れる経緯: PR #1052 の問い 4 でこれらを 4 つ目に入れると決め、2026-12-05 にオーナーが決定、https://github.com/YUKIKEDA/XylemUI/pull/1052#issuecomment-7433781667 。PR #1143 の問い 1 で 5 つ目に分けた。2026-12-07 にオーナーが推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/pull/1143#issuecomment-7474115400 ）
 
 **候補の一覧（行 PP1。行 PP1 の Grill の 1 巡目の 12 で行 B9 から移した、[Issue #1094 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7454538191)）:** 欄に付けて出す、見た目の無い候補の一覧である。§7.3「ポップアップの 3 つの種類」の種類 2 で開き、フォーカスと IME の相手を欄に残す。行 B9 の AutoComplete・検索の欄・`@` で候補を出す欄は、この上に作る。3 つの欄が同じキー・a11y・IME の振る舞いを持ち、IME と両立することを行 PP1 の中で確かめられる。Flutter も、見た目の無い `RawAutocomplete`（`widgets/autocomplete.dart` 172 行目）を widgets の層に置き、Material の `Autocomplete` をその上の見た目にする。Avalonia の `AutoCompleteBox` と WinUI の `AutoSuggestBox` は 1 つの部品で、zed は補完の一覧を editor の中に持つ。
 
