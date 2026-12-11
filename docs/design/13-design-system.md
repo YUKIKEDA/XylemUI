@@ -2120,6 +2120,7 @@ public enum NumberBoxButton : byte { Increase, Decrease }
   - NumberBox の Compact: 増減のボタンの高さ
 - **測ること（`bench` の規則のとおり、NativeAOT の Release で交互に 3 回以上、各側の最良）:**
   1. formatter の口の割り当て（Grill の 10 巡目の残り。問い 7 の答えで設計の PR で測る）: `input` の場面の `TextFieldCost`（`benchmarks/XylemUI.E2E/TextFieldCost.cs`）の 1 打で、formatter を付けない欄と、`after` をそのまま返す formatter を付けた欄の割り当てのバイト数を、口を足す前の main と口を足した枝で測る。合格は、3 つが同じバイト数であること（1 打は新しい文字列を作るので 0 にはならない。口が足す割り当てが 0 であること）。口を足した枝は設計の PR のための試作で、PR には入れない
+     - 結果（設計の PR #1212 で測った。NativeAOT の Release、`input` の場面を交互に 3 回ずつ）: 1 打の割り当ては、main（`192fea98` にバイトを数える行だけを足した `d78534b9`）の formatter なしが 2,128 バイト、口を足した試作（`f052c985`）の formatter なしが 2,128 バイト、そのまま返す formatter ありが 2,128 バイトで、3 回とも同じだった。口が足す割り当ては 0 で、合格である。2,128 バイトのうち 2,024 バイトは、1 打で作る 1,001 字の新しい文字列である（.NET の文字列は 22 バイトに 1 字 2 バイトを足した大きさ）。残りの 104 バイトは、口を足す前からある分で、両側で同じだった。1 打の時間の中央値の最良は、main 128.5 µs、試作の formatter なし 127.8 µs、formatter あり 128.6 µs だった。試作の formatter の列は、`IReadOnlyList<TextFormatter>` を `foreach` でなく添字で回す（`foreach` は、インターフェースで受けた列の列挙子を箱に入れて割り当てる）。実装の 2 つ目も、この形で回す
   2. フォームの枠の費用: 100 個の `Field` と `FieldValidation` を持つ `Form` の組み立ての時間と割り当て、1 打で検証し直す欄の 1 打の割り当て（規則の返す文字のほかは 0）、`FormState.Validate()` 1 回の時間
   3. 式の解析（問い 17）: `AcceptsExpression` を使うサンプルと使わないサンプルの NativeAOT の実行ファイルの大きさの差（ILC の map で）。重すぎれば問い 17 を問い直す
   4. 正規表現（問い 34）: `System.Text.RegularExpressions` を使う formatter を足した時の NativeAOT の実行ファイルの増分。正規表現の形は、この値を持ってオーナーに問い直す
