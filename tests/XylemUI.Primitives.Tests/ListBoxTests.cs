@@ -863,6 +863,7 @@ public sealed partial class ListBoxTests
     {
         private readonly Dictionary<string, Element> _rows = [];
         private readonly Dictionary<NodeHandle, string> _names = [];
+        private bool _horizontal;
 
         private Scene(Signal<IReadOnlyList<string>> items, SelectionModel<string> selection)
         {
@@ -893,11 +894,17 @@ public sealed partial class ListBoxTests
             string[]? items = null,
             string? focus = null,
             bool groups = false,
-            float paddingRight = 0
+            float paddingRight = 0,
+            bool horizontal = false
         )
         {
             var list = Signal.Create<IReadOnlyList<string>>(items ?? [.. Enumerable.Range(0, 100).Select(i => $"i{i}")]);
-            var scene = new Scene(list, new SelectionModel<string>(mode));
+            var scene = new Scene(list, new SelectionModel<string>(mode)) { _horizontal = horizontal };
+            if (horizontal)
+            {
+                options = (options ?? new ListBoxOptions<string, string>()) with { Orientation = SemanticsOrientation.Horizontal };
+            }
+
             scene.App = await HeadlessApp.StartAsync(() =>
             {
                 scene.Before = Box().Width(50).Height(20).Focusable();
@@ -908,7 +915,7 @@ public sealed partial class ListBoxTests
                 )
                     .Width(200)
                     .Height(200)
-                    .Padding(0, 0, paddingRight, 0);
+                    .Padding(0, 0, paddingRight, horizontal ? 20 : 0);
                 scene.After = Box().Width(50).Height(20).Focusable();
                 return Column(scene.Before, scene.Box, scene.After);
             });
@@ -1010,8 +1017,9 @@ public sealed partial class ListBoxTests
         {
             string name = look.Item.Get();
 
-            // No text: a text needs HarfBuzz, which the headless tests on Linux and macOS do not load.
-            Element row = Box().Width(200).Height(20);
+            // No text: a text needs HarfBuzz, which the headless tests on Linux and macOS do not load. A horizontal list's rows are 20
+            // wide and as tall as the list less its padding.
+            Element row = _horizontal ? Box().Width(20).Height(180) : Box().Width(200).Height(20);
             _rows[name] = row;
             _names[row.Node] = name;
             return row;
