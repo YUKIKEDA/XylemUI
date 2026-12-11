@@ -562,10 +562,11 @@ public sealed class FluentSelectionTests
     /// - A wrapped app in Windows' black high-contrast theme of a slider 220 wide at 50 and a disabled one.
     ///
     /// Steps:
-    /// - Pump; draw both tracks; read the first thumb's background.
+    /// - Pump; draw both tracks; read the first thumb's background and the second thumb's look when disabled.
     ///
     /// Expected:
-    /// - The rail WindowText and the progress Highlight; the disabled rail and progress GrayText; the thumb Highlight.
+    /// - The rail WindowText and the progress Highlight; the disabled rail and progress GrayText; the thumb Highlight; the disabled
+    ///   thumb's background and border GrayText.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -583,10 +584,12 @@ public sealed class FluentSelectionTests
         List<(float X, float Y, float Width, float Height, Color Color)> on = DrawTrack(app, slider);
         List<(float X, float Y, float Width, float Height, Color Color)> off = DrawTrack(app, disabled);
         Paint? thumb = VisualOf(app, app.Tree.Nodes.GetRef(First(app, slider.Node)).NextSibling).Background;
+        PaintStyle offThumb = VisualOf(app, app.Tree.Nodes.GetRef(First(app, disabled.Node)).NextSibling).States!.Disabled!.Value;
 
         Assert.Equal((Black.WindowText, Black.Highlight), (on[0].Color, on[1].Color));
         Assert.Equal((Black.GrayText, Black.GrayText), (off[0].Color, off[1].Color));
         Assert.Equal((Paint?)Black.Highlight, thumb);
+        Assert.Equal(((Paint?)Black.GrayText, (Paint?)Black.GrayText), (offThumb.Background, offThumb.BorderPaint));
     }
 
     /// <summary>
@@ -859,7 +862,6 @@ public sealed class FluentSelectionTests
 
     private static NodeVisual VisualOf(HeadlessApp app, NodeHandle node) => app.Tree.Nodes.GetRef(node).Visual!;
 
-    // The rectangles a draw function filled.
     // The rectangles a slider's track fills: its draw function called on a display list, in the track's own box.
     private static List<(float X, float Y, float Width, float Height, Color Color)> DrawTrack(HeadlessApp app, Element slider)
     {
@@ -871,6 +873,7 @@ public sealed class FluentSelectionTests
         return Filled(list);
     }
 
+    // The rectangles a draw function filled.
     private static List<(float X, float Y, float Width, float Height, Color Color)> Filled(DisplayList list)
     {
         var drawn = new List<(float, float, float, float, Color)>();
