@@ -1,5 +1,5 @@
 {
-  "@@x-xylem-untranslated": ["keyboardKeyEnter", "keyboardKeyTab", "keyboardKeyArrowLeft", "keyboardKeyArrowRight", "keyboardKeyArrowUp", "keyboardKeyArrowDown", "keyboardKeyContextMenu", "ratingValueLabel", "ratingCommunityValueLabel", "ratingUnsetLabel", "ratingRoleDescription", "switchRoleDescription", "splitButtonRoleDescription", "minimizeButtonLabel", "maximizeButtonLabel", "restoreButtonLabel", "calendarPreviousYearLabel", "calendarNextYearLabel", "calendarPreviousDecadeLabel", "calendarNextDecadeLabel", "calendarDayLabel", "calendarWeekNumberLabel"],
+  "@@x-xylem-untranslated": ["keyboardKeyEnter", "keyboardKeyTab", "keyboardKeyArrowLeft", "keyboardKeyArrowRight", "keyboardKeyArrowUp", "keyboardKeyArrowDown", "keyboardKeyContextMenu", "ratingValueLabel", "ratingCommunityValueLabel", "ratingUnsetLabel", "ratingRoleDescription", "switchRoleDescription", "splitButtonRoleDescription", "minimizeButtonLabel", "maximizeButtonLabel", "restoreButtonLabel", "calendarPreviousYearLabel", "calendarNextYearLabel", "calendarPreviousDecadeLabel", "calendarNextDecadeLabel", "calendarDayLabel", "calendarWeekNumberLabel", "openCalendarLabel", "dateFieldYearHint", "dateFieldMonthHint", "dateFieldDayHint"],
   "keyboardKeyControl": "Ctrl",
   "@keyboardKeyControl": {"x-xylem-flutter": "material"},
   "keyboardKeyAlt": "Alt",
@@ -73,5 +73,11 @@
   "selectYearSemanticsLabel": "বছর বেছে নিন",
   "@selectYearSemanticsLabel": {"x-xylem-flutter": "material"},
   "currentDateLabel": "আজ",
-  "@currentDateLabel": {"x-xylem-flutter": "material"}
+  "@currentDateLabel": {"x-xylem-flutter": "material"},
+  "datePickerHelpText": "তারিখ বেছে নিন",
+  "@datePickerHelpText": {"x-xylem-flutter": "material"},
+  "dateRangeStartLabel": "শুরুর তারিখ",
+  "@dateRangeStartLabel": {"x-xylem-flutter": "material"},
+  "dateRangeEndLabel": "শেষ হওয়ার তারিখ",
+  "@dateRangeEndLabel": {"x-xylem-flutter": "material"}
 }

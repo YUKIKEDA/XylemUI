@@ -1,5 +1,5 @@
 {
-  "@@x-xylem-untranslated": ["keyboardKeyEnter", "keyboardKeyTab", "keyboardKeyArrowLeft", "keyboardKeyArrowRight", "keyboardKeyArrowUp", "keyboardKeyArrowDown", "keyboardKeyContextMenu", "ratingValueLabel", "ratingCommunityValueLabel", "ratingUnsetLabel", "ratingRoleDescription", "switchRoleDescription", "splitButtonRoleDescription", "minimizeButtonLabel", "maximizeButtonLabel", "restoreButtonLabel", "calendarPreviousYearLabel", "calendarNextYearLabel", "calendarPreviousDecadeLabel", "calendarNextDecadeLabel", "calendarDayLabel", "calendarWeekNumberLabel"],
+  "@@x-xylem-untranslated": ["keyboardKeyEnter", "keyboardKeyTab", "keyboardKeyArrowLeft", "keyboardKeyArrowRight", "keyboardKeyArrowUp", "keyboardKeyArrowDown", "keyboardKeyContextMenu", "ratingValueLabel", "ratingCommunityValueLabel", "ratingUnsetLabel", "ratingRoleDescription", "switchRoleDescription", "splitButtonRoleDescription", "minimizeButtonLabel", "maximizeButtonLabel", "restoreButtonLabel", "calendarPreviousYearLabel", "calendarNextYearLabel", "calendarPreviousDecadeLabel", "calendarNextDecadeLabel", "calendarDayLabel", "calendarWeekNumberLabel", "openCalendarLabel", "dateFieldYearHint", "dateFieldMonthHint", "dateFieldDayHint"],
   "keyboardKeyControl": "Ktrl",
   "@keyboardKeyControl": {"x-xylem-flutter": "material"},
   "keyboardKeyAlt": "Alt.",
@@ -73,5 +73,11 @@
   "selectYearSemanticsLabel": "Izberite leto",
   "@selectYearSemanticsLabel": {"x-xylem-flutter": "material"},
   "currentDateLabel": "Danes",
-  "@currentDateLabel": {"x-xylem-flutter": "material"}
+  "@currentDateLabel": {"x-xylem-flutter": "material"},
+  "datePickerHelpText": "Izberite datum",
+  "@datePickerHelpText": {"x-xylem-flutter": "material"},
+  "dateRangeStartLabel": "Začetni datum",
+  "@dateRangeStartLabel": {"x-xylem-flutter": "material"},
+  "dateRangeEndLabel": "Končni datum",
+  "@dateRangeEndLabel": {"x-xylem-flutter": "material"}
 }

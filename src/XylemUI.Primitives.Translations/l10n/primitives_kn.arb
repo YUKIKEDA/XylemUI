@@ -1,5 +1,5 @@
 {
-  "@@x-xylem-untranslated": ["keyboardKeyEnter", "keyboardKeyTab", "keyboardKeyArrowLeft", "keyboardKeyArrowRight", "keyboardKeyArrowUp", "keyboardKeyArrowDown", "keyboardKeyContextMenu", "ratingValueLabel", "ratingCommunityValueLabel", "ratingUnsetLabel", "ratingRoleDescription", "switchRoleDescription", "splitButtonRoleDescription", "minimizeButtonLabel", "maximizeButtonLabel", "restoreButtonLabel", "calendarPreviousYearLabel", "calendarNextYearLabel", "calendarPreviousDecadeLabel", "calendarNextDecadeLabel", "calendarDayLabel", "calendarWeekNumberLabel"],
+  "@@x-xylem-untranslated": ["keyboardKeyEnter", "keyboardKeyTab", "keyboardKeyArrowLeft", "keyboardKeyArrowRight", "keyboardKeyArrowUp", "keyboardKeyArrowDown", "keyboardKeyContextMenu", "ratingValueLabel", "ratingCommunityValueLabel", "ratingUnsetLabel", "ratingRoleDescription", "switchRoleDescription", "splitButtonRoleDescription", "minimizeButtonLabel", "maximizeButtonLabel", "restoreButtonLabel", "calendarPreviousYearLabel", "calendarNextYearLabel", "calendarPreviousDecadeLabel", "calendarNextDecadeLabel", "calendarDayLabel", "calendarWeekNumberLabel", "openCalendarLabel", "dateFieldYearHint", "dateFieldMonthHint", "dateFieldDayHint"],
   "keyboardKeyControl": "Ctrl",
   "@keyboardKeyControl": {"x-xylem-flutter": "material"},
   "keyboardKeyAlt": "Alt",
@@ -73,5 +73,11 @@
   "selectYearSemanticsLabel": "ವರ್ಷವನ್ನು ಆಯ್ಕೆಮಾಡಿ",
   "@selectYearSemanticsLabel": {"x-xylem-flutter": "material"},
   "currentDateLabel": "ಇಂದು",
-  "@currentDateLabel": {"x-xylem-flutter": "material"}
+  "@currentDateLabel": {"x-xylem-flutter": "material"},
+  "datePickerHelpText": "ದಿನಾಂಕವನ್ನು ಆಯ್ಕೆಮಾಡಿ",
+  "@datePickerHelpText": {"x-xylem-flutter": "material"},
+  "dateRangeStartLabel": "ಪ್ರಾರಂಭ ದಿನಾಂಕ",
+  "@dateRangeStartLabel": {"x-xylem-flutter": "material"},
+  "dateRangeEndLabel": "ಅಂತಿಮ ದಿನಾಂಕ",
+  "@dateRangeEndLabel": {"x-xylem-flutter": "material"}
 }

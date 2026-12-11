@@ -94,5 +94,15 @@
   "currentDateLabel": "今日",
   "@currentDateLabel": {"x-xylem-flutter": "material"},
   "calendarDayLabel": "{day}、{date}",
-  "calendarWeekNumberLabel": "週"
+  "calendarWeekNumberLabel": "週",
+  "openCalendarLabel": "カレンダーを開く",
+  "datePickerHelpText": "日付の選択",
+  "@datePickerHelpText": {"x-xylem-flutter": "material"},
+  "dateRangeStartLabel": "開始日",
+  "@dateRangeStartLabel": {"x-xylem-flutter": "material"},
+  "dateRangeEndLabel": "終了日",
+  "@dateRangeEndLabel": {"x-xylem-flutter": "material"},
+  "dateFieldYearHint": "yyyy",
+  "dateFieldMonthHint": "mm",
+  "dateFieldDayHint": "dd"
 }

@@ -94,6 +94,16 @@ public static class PrimitiveKeyBindings
     public const string CalendarContext = "Calendar";
 
     /// <summary>
+    /// The context of a calendar date picker's field and button, whose keys open its calendar.
+    /// </summary>
+    public const string DatePickerContext = "DatePicker";
+
+    /// <summary>
+    /// The context of a calendar date picker's open popup, whose keys close it and take Tab past its ends.
+    /// </summary>
+    public const string DatePickerPopupContext = "DatePickerPopup";
+
+    /// <summary>
     /// The context of a list box's node, which holds its rows; a list whose rows run across also has <see cref="HorizontalContext"/>.
     /// </summary>
     public const string ListBoxContext = "ListBox";
@@ -154,6 +164,7 @@ public static class PrimitiveKeyBindings
         AddRating(keymap);
         AddSwatchPicker(keymap);
         AddCalendar(keymap);
+        AddDatePicker(keymap);
         AddListBox(keymap);
     }
 
@@ -184,6 +195,21 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("space", new CalendarActions.Choose(), Grid);
         _ = keymap.Bind("shift-enter", new CalendarActions.Choose { Extend = true }, Grid);
         _ = keymap.Bind("shift-space", new CalendarActions.Choose { Extend = true }, Grid);
+    }
+
+    // The rows of a calendar date picker (design §13.1, "CalendarDatePicker", "開閉"): Alt+Down, Alt+Up, and F4 open and close its
+    // calendar, as they open and close a select's list, with the same action; in the popup, Tab and Shift+Tab move through it and
+    // close it past its ends.
+    private static void AddDatePicker(Keymap keymap)
+    {
+        _ = keymap.Bind("alt-up", new SelectActions.Toggle(), DatePickerContext);
+        _ = keymap.Bind("alt-down", new SelectActions.Toggle(), DatePickerContext);
+        _ = keymap.Bind("f4", new SelectActions.Toggle(), DatePickerContext);
+        _ = keymap.Bind("alt-up", new SelectActions.Toggle(), DatePickerPopupContext);
+        _ = keymap.Bind("alt-down", new SelectActions.Toggle(), DatePickerPopupContext);
+        _ = keymap.Bind("f4", new SelectActions.Toggle(), DatePickerPopupContext);
+        _ = keymap.Bind("tab", new SelectActions.CloseAndFocusNext(), DatePickerPopupContext);
+        _ = keymap.Bind("shift-tab", new SelectActions.CloseAndFocusPrevious(), DatePickerPopupContext);
     }
 
     // The rows of a list box (design §13.1, "The list and data group", "Keys"): the arrows along the list, the ends, and the pages,
