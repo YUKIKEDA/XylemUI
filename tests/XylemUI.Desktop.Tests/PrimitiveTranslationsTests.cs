@@ -185,7 +185,7 @@ public sealed class PrimitiveTranslationsTests
     /// - Read the untranslated keys of ps.
     ///
     /// Expected:
-    /// - Every key of the template, primitives_en.arb, in its order, but closeButtonLabel and the four words of the dialogs: 44
+    /// - Every key of the template, primitives_en.arb, in its order, but closeButtonLabel and the four words of the dialogs: 46
     ///   keys.
     /// </remarks>
     [Fact]
@@ -201,7 +201,7 @@ public sealed class PrimitiveTranslationsTests
 
         IReadOnlyList<string> keys = PrimitiveStrings.UntranslatedFor(Locale.Parse("ps"));
 
-        Assert.Equal(44, expected.Length);
+        Assert.Equal(46, expected.Length);
         Assert.Equal(expected, keys);
     }
 

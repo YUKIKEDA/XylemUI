@@ -366,9 +366,9 @@ public sealed class TabStripTests
     ///   focused.
     ///
     /// Steps:
-    /// - First scene: read whether the buttons are hidden. Second: read the buttons' looks; click forward; read the first tab's X
-    ///   and the focus; click forward until it is disabled; read the looks. Focus the box before; Tab; Tab; read the focus. Find the
-    ///   nodes of role Button.
+    /// - First scene: read whether the buttons are hidden. Second: read the buttons' looks; click forward, each click followed by a
+    ///   move of the pointer off it; read the first tab's X and the focus; click forward until it is disabled; read the looks. Focus
+    ///   the box before; Tab; Tab; read the focus. Find the nodes of role Button.
     ///
     /// Expected:
     /// - Hidden in the first scene. Backward disabled and forward enabled; the tabs 50 to the left, the focus on "t0"; at the end,
@@ -401,18 +401,25 @@ public sealed class TabStripTests
             _ = scene.App.Focus(scene.Tabs["t0"]);
             _ = scene.App.PumpAndSettle();
             Element forward = scene.Parent(contents[ScrollDirection.Forward]);
+            // A click, and the pointer moved off the button before any time passes, so that the tooltip's timer stops before it
+            // shows: the tooltip's text needs HarfBuzz, which this project does not load on Linux and macOS.
+            void Press(Element button)
+            {
+                scene.App.Pointer.Click(button);
+                scene.App.Pointer.Move(1, 1);
+                _ = scene.App.PumpAndSettle();
+            }
+
             string Enabled() => $"{looks[ScrollDirection.Backward].IsEnabled.Get()} {looks[ScrollDirection.Forward].IsEnabled.Get()}";
             string atStart = Enabled();
             float x0 = scene.App.AccessibilityOf(scene.Tabs["t0"]).Bounds.X;
 
-            scene.App.Pointer.Click(forward);
-            _ = scene.App.PumpAndSettle();
+            Press(forward);
             float x1 = scene.App.AccessibilityOf(scene.Tabs["t0"]).Bounds.X;
             string focused = scene.Focused();
             for (int i = 0; i < 20 && looks[ScrollDirection.Forward].IsEnabled.Get(); i++)
             {
-                scene.App.Pointer.Click(forward);
-                _ = scene.App.PumpAndSettle();
+                Press(forward);
             }
 
             string atEnd = Enabled();
