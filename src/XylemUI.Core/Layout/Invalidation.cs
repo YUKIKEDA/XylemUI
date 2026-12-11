@@ -92,7 +92,7 @@ internal static class Invalidation
             MarkSelfForPaint(tree, handle, ref node, flags);
             node.Dirty.SubtreeDirty |= flags;
 
-            // Every mark drops the measurements, which a dirty node reads in the pass (row L15): one made since the first change
+            // Every mark drops the measurements, which a dirty node reads in the pass (design §3.1, row L15): one made since the first change
             // measured the content before this one.
             DropCaches(tree, handle, ref node);
             return true;
@@ -336,7 +336,7 @@ internal static class Invalidation
 
     // A dirty node's measurements depended on what changed, and its children's marks of a read by it lapse with the
     // generation. Every mark calls this, and a node is made with none, so the measurements of a dirty node are those of the
-    // pass, which it reads (row L15). Its layout entry needs no clearing: a dirty node never reads it, and its next layout run
+    // pass, which it reads (design §3.1, row L15). Its layout entry needs no clearing: a dirty node never reads it, and its next layout run
     // replaces it.
     private static void DropCaches(UiTree tree, NodeHandle handle, ref UiNode node)
     {

@@ -11,7 +11,9 @@
 
 ## 測った物と機械
 
-- コミット: このファイルを加えたコミット（`git log -1 -- docs/benchmarks/l15-measure-cache.md`）。
+- 測った木（図ごとに下の各節にも書く）:
+  - `theme-follow`: 行 B2a の PR #1152 の head 3455e2f（前）と、3455e2f にこの PR の `src/XylemUI.Core` の差分（2527db5）を当てた作業ツリー（後）。
+  - `layout`: この PR の base 9443c0a（前）と、この PR の 2527db5（後）。測ったときの head は d3f868b で、`src` は 2527db5 と同じである。
 - 機械: Core i5-13400F、Windows 11。NativeAOT の Release、論理プロセッサ 2 に固定、優先度は高（`bench.mdc`）。排他のロックの中で走らせた。
 - `theme-follow` の Checkbox と SplitButton は、行 B2a の PR #1152 の head（3455e2f）にしかない。そこで、その head（前）と、その head にこの PR の `src/XylemUI.Core` の差分を当てたもの（後）を比べた。
 - L4 の 4 つの場面（`layout`）は、この PR の base（9443c0a）と head を比べた。
@@ -83,17 +85,30 @@ dotnet publish benchmarks/XylemUI.E2E -c Release -r win-x64 -o <dir>
 | | 1 か所の変更 | 1,137〜1,576 | 1,107〜1,611 |
 | | 幅の変更 | 1,175〜1,381 | 1,152〜1,817 |
 
-- どの指標も、前と後の範囲が重なった。固定サイズの行の中の変更、内容の変更、絶対配置・グリッド・スクロールの場面も同じだった。
+- どの指標も、前と後の範囲が重なった。ほかの指標も重なった（各側 6 回の p50 の最小〜最大、µs）。
+
+| 指標 | 前 | 後 |
+| --- | --- | --- |
+| S6b の意味・固定サイズの行の中の変更 | 6.8〜7.3 | 6.8〜7.2 |
+| CSS の既定・固定サイズの行の中の変更 | 21.7〜24.3 | 21.9〜24.0 |
+| `%` あり・固定サイズの行の中の変更 | 23.7〜26.5 | 25.9〜26.4 |
+| 内容の変更（4 つの場面） | 0.3〜0.4 | 0.2〜0.4 |
+| 絶対配置・最初の layout | 2,500〜2,861 | 2,533〜3,135 |
+| 絶対配置・変更 | 2.3〜2.4 | 2.3〜2.4 |
+| グリッド・最初の layout | 440〜463 | 420〜479 |
+| グリッド・変更 | 331〜342 | 313〜349 |
+| グリッド・幅の変更 | 385〜399 | 359〜399 |
+| スクロール・変更 | 24.4〜24.9 | 22.5〜24.9 |
 - 4 つの場面の計算の回数は、前と後で同じだった（最初の layout で 30,201・40,301・40,301・30,001 回、1 か所の変更で 5・8・8・4 回）。この場面は「列の中の行の中の葉」の 2 段なので、同じキーで 2 回問い合わせることがない。後で増えたのは、dirty なノードを測るたびに、当たらないキャッシュを引く分だけである。
-- wrap の後の最大（最初の layout 5,373 µs、幅の変更 1,817 µs）は、2 組目の最後の回だけの値である。その回のほかの指標も長かった。ほかの 5 回は 2,754〜3,380 µs と 1,152〜1,324 µs である。
+- wrap の後の最大（最初の layout 5,373 µs、幅の変更 1,817 µs）は、2 組目の最後の回（後の 6 回目）だけの値である。`scene-runs.ps1` が記録した、その回の間に CPU を使ったプロセスを見ると、XylemUI でも OS でもないプロセスが 1 つ、2.8 秒の実行の間に 3.41 CPU 秒を使っていた。ほかの 11 回では、測っているスクリプトを除いて最も多いプロセスでも 1.66 CPU 秒以下だった。その回は実行の時間も最も長く（ほかは 2.2〜2.7 秒）、S6b の意味と `%` ありの最初の layout も 6 回の中で最も長かった。ほかの 5 回は 2,754〜3,380 µs と 1,152〜1,324 µs で、前の範囲（2,724〜3,449 µs と 1,175〜1,381 µs）と重なる。
 
 ## Zero-Alloc
 
-`./build.ps1 -Affected -Parallel -WindowTests Exclude` が通った。`PerformanceAssert.DoesNotAllocate` を呼ぶテストは、87 ファイルに 120 か所ある（`tests` の `DoesNotAllocate(` の検索）。ウィンドウを開くテストは CI の windows のジョブで走る。
+`./build.ps1 -Affected -Parallel -WindowTests Exclude` が通った。`PerformanceAssert.DoesNotAllocate` の呼び出しは、`tests` の 91 ファイルに 122 か所ある（main を取り込んだ head で `grep -ro "PerformanceAssert.DoesNotAllocate(" tests --include=*.cs` の行数、ファイルは `grep -rl` の行数）。ウィンドウを開くテストは CI の windows のジョブで走る。
 
 ## 変異
 
-`tests/XylemUI.Core.Tests` を Debug で、変異ごとに走らせた（3,232 件）。
+`tests/XylemUI.Core.Tests` を Debug で、変異ごとに走らせた（3,232 件。最後の変異だけは、main を取り込んだ後の 3,233 件）。
 
 | 変異 | 結果 |
 | --- | --- |
@@ -102,6 +117,7 @@ dotnet publish benchmarks/XylemUI.E2E -c Release -r win-x64 -o <dir>
 | 子孫の layout の版を計測のキーから外す | 落ちなかった |
 | スタイルの版を計測のキーから外す | 落ちなかった |
 | 子の構造の版を計測のキーから外す | 落ちなかった |
+| 内容の 2 回目の変更で捨てない（この PR で足した `TryMarkContentChange` の `DropCaches` を除く） | 1 件落ちた（`ContentChange_DropsTheLeafsMeasurements_EachTime`） |
 
 - 版の 3 つの変異は、結果を変えない変異である。スタイルの版と子の構造の版は、`SetStyle` と子の付け外しでしか上がらない（`UiTree.cs` の `Versions.LayoutStyle++` と `Versions.Children++` の 5 か所）。どれも同じ呼び出しの中で `MarkDirty` か `MarkChildrenChanged` を通り、計測のキャッシュを捨てる。だから、古い版の項目が残っていることはない。
 - 子孫の layout の版は、子の矩形が変わった時に上がる（`OnRectChanged`）。計測の結果は子の置き場所によらないので、ノードを置いた後には、計測の項目に新しい版を付け直している（`MeasureCache.Restamp`）。この版をキーから外せるかは、行 L12 の実験である。

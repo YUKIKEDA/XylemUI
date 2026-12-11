@@ -46,14 +46,14 @@ public sealed class LayoutMeasureCacheTests(UiThreadFixture ui)
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - root: row, window 400 x 100; column C sized by its content holds column D, which holds a leaf of 20 x 10. Laid out: C
-    ///   and D have measurements (the row measured C for its base size, C measured D).
+    /// - root: row, window 400 x 100; column C sized by its content holds column D, which holds a leaf of 20 x 10. Laid out: C,
+    ///   D, and the leaf have measurements (the row measured C for its base size, C measured D, D measured the leaf).
     ///
     /// Steps:
     /// - Invalidate the leaf's size.
     ///
     /// Expected:
-    /// - C and D hold no measurement.
+    /// - The leaf, C, and D hold no measurement.
     /// </remarks>
     [Fact]
     public void MarkDirty_DropsTheMeasurementsOnThePath() =>
@@ -67,9 +67,11 @@ public sealed class LayoutMeasureCacheTests(UiThreadFixture ui)
             LayOut(tree, root, 400, 100);
             Assert.NotEqual(0, tree.MeasuresOf(outer).Count);
             Assert.NotEqual(0, tree.MeasuresOf(inner).Count);
+            Assert.NotEqual(0, tree.MeasuresOf(leaf).Count);
 
             Invalidation.Invalidate(tree, leaf, ChangeKind.Size);
 
+            Assert.Equal(0, tree.MeasuresOf(leaf).Count);
             Assert.Equal(0, tree.MeasuresOf(outer).Count);
             Assert.Equal(0, tree.MeasuresOf(inner).Count);
         });

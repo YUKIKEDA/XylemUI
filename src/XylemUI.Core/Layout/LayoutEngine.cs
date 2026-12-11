@@ -310,7 +310,7 @@ internal static partial class LayoutEngine
         }
 
         // A dirty node reads its measurements too: marking it dropped them, so each one left was measured in this pass (design
-        // §2.4.1, row L15), as Taffy's compute_cached_layout and Flutter's _computeIntrinsics read theirs. Without it, a parent's
+        // §3.1, row L15), as Taffy's compute_cached_layout and Flutter's _computeIntrinsics read theirs. Without it, a parent's
         // repeated queries of one key ran again at every level of a new subtree's first layout.
         if (!commit)
         {
