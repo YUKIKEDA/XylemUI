@@ -1980,8 +1980,18 @@ public sealed record DateTimeFieldOptions
 - **a11y（決定（PR #1003 の問い 26））:** 使う役と状態は、どれも §4.4.1 にある（行 AX1 で入った Dialog・Button・Edit・Grid と、Selected・Expandable・Expanded）。足すものは無い
   - 欄は今の文字の欄（役 Edit）で、行 B9 のフォームの枠から Invalid と誤りの文を受ける。`AllowTextInput = false` の欄は `ReadOnly` の Edit にし、押下でも開く
   - 開くボタンは役 Button で、名前は行 LC4 の「カレンダーを開く」（下の「文言」）。開閉は Expandable と Expanded で出す。ボタンがポップアップのアンカーなら、疑似状態 `Open` から出る（§4.4.1「開閉できるアンカー」）。アンカーを欄と開くボタンの並びにする時は、部品がボタンに `SemanticsStates.Expandable` と `Expanded` を書き、`OnExpand`・`OnCollapse` で開閉を受ける
-  - ポップアップの根は役 Dialog で、名前は行 LC4 の「日付を選ぶ」（Flutter の `datePickerHelpText` と同じ意味）である。`Modal` は付けない。§7.3 のモーダルでないポップアップで、外の押下は後ろに届き、後ろの部品も使えるので、Modal と書くと、支援技術に後ろが使えないと伝えることになる。APG の「Date Picker Dialog」はダイアログをモーダルにする点が違う
+  - ポップアップの根は役 Dialog で、名前は行 LC4 の「日付を選ぶ」（Flutter の `datePickerHelpText` と同じ意味）である。`Modal` は付けない。§7.3 のモーダルでないポップアップで、外の押下で閉じ、フォーカスを移せば後ろの部品も使えるので、Modal と書くと、支援技術に後ろが使えないと伝えることになる。外の押下はポップアップを閉じるだけで、後ろの部品には届かない（`ConsumeOutsidePress`。Select・Flyout と同じで、Avalonia 12.1.4 の `Popup` も既定で届かない、`Popup.cs` 101〜102 行目。決定（PR の問い 5））。APG の「Date Picker Dialog」はダイアログをモーダルにする点が違う
   - 中の前と次のボタンと見出しのボタンは役 Button で、名前は行 LC4 の「前の月」「次の月」「年を選ぶ」の類（表示ごと）である。格子は上の Calendar の a11y のまま
+
+- **実装の 2 つ目で決めた細部（決定（問い 1〜8、2026-12-11、オーナーが推奨のとおりに決定、[Issue #1002 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1002#issuecomment-7621638678)））:** 設計が名前と形を決めていなかった所を、次のようにした
+  - 欄は Primitives の `TextField`（役 Edit）で、Enter（`OnSubmit`）、フォーカスが欄の外へ移った時、ポップアップを開く前に読む（Avalonia 12.1.4 の `TogglePopUp` も開く前に読む、`CalendarDatePicker.cs` 685〜698 行目）。読めた日は `"yMd"` で書き直す。読めない時と範囲の外・使えない日は、文字をそのまま残し、値を変えず、`Problem` に書き、欄に `SemanticsStates.Invalid` を付ける（問い 1）。`Required` なら欄に `SemanticsStates.Required` を付ける
+  - 誤りの文（`Message` と行 LC4 の 5 つの文）は、見せる所が行 B9 のフォームの枠なので、その枠につなぐ PR で入れる（問い 2）
+  - 範囲の欄は 2 つで、名前は Flutter の `dateRangeStartLabel`・`dateRangeEndLabel`（問い 3）。2 つは一緒に読み、片方だけ空なら `Unreadable`、両方空なら値を `null` にする（問い 4。Flutter の `date_picker.dart` 3392〜3399 行目）。欄の間を移っても読まない。打った範囲に使えない日があれば、最初の使えない日で `DisabledDay` にする
+  - 開くボタンはフォーカスを取らず（Avalonia の `CalendarDatePicker.xaml` 126 行目の `Focusable="False"`。問い 6）、Tab で止まらない（決定（問い 6 の問い直し、2026-12-11、[Issue #1002 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1002#issuecomment-7621871975)））。APG の「Date Picker Dialog」（2026-12-11 に読んだ）は、開くのを「Choose Date」のボタンの Space・Enter だけにし、文字の欄から開くキーを書かない。そのボタンは HTML の button 要素で Tab で止まると読める（そう書いた文は無い）。選んだ後にボタンの名前を「Change Date, 日付」に替える。XylemUI は、別のボタンを持たない WinUI（microsoft-ui-xaml 3f2cbed の `dxaml/xcp/dxaml/themes/generic.xaml` 14975 行目の欄 `DateText` と 14983 行目の字形 `CalendarGlyph` は、1 つのコントロールの中の飾りで、止まる所は 1 つ）と、ボタンをフォーカスさせない Avalonia（`CalendarDatePicker.xaml` 126 行目）に合わせ、欄の Alt+Down・F4 と支援技術の Expand で開く。Tab の止まりは欄の 1 つで、欄の値は Edit が読まれるので、ボタンの名前は替えない。支援技術には `Expandable` と `Expanded` の役 Button で、`OnExpand`・`OnCollapse` で開閉する。ポップアップのアンカーは欄とボタンの並びで、ポップアップは外の押下を受け止める（`ConsumeOutsidePress`。Select・Flyout と同じ。問い 5）
+  - 欄の Alt+Down・Alt+Up・F4 とポップアップの中の同じキーは Select の `select::Toggle`、ポップアップの端の Tab と Shift+Tab は `select::CloseAndFocusNext`・`CloseAndFocusPrevious` で、文脈は `PrimitiveKeyBindings.DatePickerContext`（`"DatePicker"`）と `DatePickerPopupContext`（`"DatePickerPopup"`）である（問い 8）。格子の後の Tab は閉じて欄の後ろへ、見出しの最初のボタンの前の Shift+Tab は閉じて欄へ移る
+  - 開く時に、フォーカスが欄に無ければ先に欄へ移す。ポップアップは閉じる時に開いた時のフォーカスへ戻すので、ボタンの押下で開いても、Esc と選んで閉じた時に欄へ戻る
+  - 欄の見本は、`DateFormatter` の内部の `Items`（パターンの欄と字）に、自前の文言 `dateFieldYearHint`・`dateFieldMonthHint`・`dateFieldDayHint`（英語と日本語は `yyyy`・`mm`・`dd`。Flutter の `ja` の `dateHelpText` も `yyyy/mm/dd`）を入れて作る。ロケールが変わると欄を作り直す
+  - テーマ（`Fluent.CalendarDatePicker` と `PickerStyle`）は、この行の次の PR で入れる
 
 **DatePicker と TimePicker（回る列）:**
 
