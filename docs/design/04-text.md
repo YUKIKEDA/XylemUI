@@ -868,6 +868,7 @@ public sealed record TextFieldOptions
     public Func<Element>? Leading { get; init; }             // 箱の中の前の枠（問い 2）
     public Func<Element>? Trailing { get; init; }            // 箱の中の後の枠（問い 2）
     public IReadOnlyList<TextFormatter>? Formatters { get; init; }   // すべての編集を順に通す（問い 7）。MaxLength はこの後に通す
+    public TextDecorator? Decorate { get; init; }                    // 確定した文字から計算する飾り（問い 46・47・56）
 }
 
 // XylemUI（Core）
