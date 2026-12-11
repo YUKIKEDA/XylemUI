@@ -268,8 +268,9 @@ internal static partial class LayoutEngine
     }
 
     /// <summary>
-    /// Lays out or measures a child. A clean child keeps the result of its last run with the same key: a layout for either mode,
-    /// a measurement for measuring. A measuring run reads the child's content, which the child records (design §2.4.1).
+    /// Lays out or measures a child. A clean child keeps the result of its last layout run with the same key, for either mode; any
+    /// child keeps its measurements with the same key, for measuring, since marking it dirty dropped them. A measuring run reads
+    /// the child's content, which the child records (design §2.4.1).
     /// </summary>
     /// <param name="tree">The tree that holds the child.</param>
     /// <param name="handle">The child.</param>
@@ -298,20 +299,25 @@ internal static partial class LayoutEngine
             return new Size(LeafIntrinsicWidth(tree, handle, in input), 0);
         }
 
-        if (((node.Dirty.SelfDirty | node.Dirty.SubtreeDirty) & DirtyFlags.Layout) == 0)
+        // A dirty node never reads its layout entry, which its next layout run replaces.
+        if (
+            ((node.Dirty.SelfDirty | node.Dirty.SubtreeDirty) & DirtyFlags.Layout) == 0
+            && node.Layout.WasLaidOut
+            && node.Layout.CachedKey.MatchesInput(in node, in input)
+        )
         {
-            if (node.Layout.WasLaidOut && node.Layout.CachedKey.MatchesInput(in node, in input))
-            {
-                return new Size(node.Layout.Rect.Width, node.Layout.Rect.Height);
-            }
+            return new Size(node.Layout.Rect.Width, node.Layout.Rect.Height);
+        }
 
-            if (!commit)
+        // A dirty node reads its measurements too: marking it dropped them, so each one left was measured in this pass (design
+        // §2.4.1, row L15), as Taffy's compute_cached_layout and Flutter's _computeIntrinsics read theirs. Without it, a parent's
+        // repeated queries of one key ran again at every level of a new subtree's first layout.
+        if (!commit)
+        {
+            LayoutCacheKey key = LayoutCacheKey.Of(in node, in input);
+            if (tree.MeasuresOf(handle).TryGet(in key, input.Axis, out Size measured))
             {
-                LayoutCacheKey key = LayoutCacheKey.Of(in node, in input);
-                if (tree.MeasuresOf(handle).TryGet(in key, input.Axis, out Size measured))
-                {
-                    return measured;
-                }
+                return measured;
             }
         }
 

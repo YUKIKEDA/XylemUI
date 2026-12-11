@@ -91,6 +91,10 @@ internal static class Invalidation
             CollectionsMarshal.AsSpan(tree.ContentSnapshots)[index].Flags |= flags;
             MarkSelfForPaint(tree, handle, ref node, flags);
             node.Dirty.SubtreeDirty |= flags;
+
+            // Every mark drops the measurements, which a dirty node reads in the pass (row L15): one made since the first change
+            // measured the content before this one.
+            DropCaches(tree, handle, ref node);
             return true;
         }
 
@@ -331,7 +335,9 @@ internal static class Invalidation
         && node.Layout.ContentReadGeneration == tree.Nodes.GetRef(node.Parent).Layout.CacheGeneration;
 
     // A dirty node's measurements depended on what changed, and its children's marks of a read by it lapse with the
-    // generation. Its layout entry needs no clearing: a dirty node never reads it, and its next layout run replaces it.
+    // generation. Every mark calls this, and a node is made with none, so the measurements of a dirty node are those of the
+    // pass, which it reads (row L15). Its layout entry needs no clearing: a dirty node never reads it, and its next layout run
+    // replaces it.
     private static void DropCaches(UiTree tree, NodeHandle handle, ref UiNode node)
     {
         tree.MeasuresOf(handle).Clear();
