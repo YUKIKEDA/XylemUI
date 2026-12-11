@@ -1,5 +1,5 @@
 {
-  "@@x-xylem-untranslated": ["keyboardKeyEnter", "keyboardKeyTab", "keyboardKeyArrowLeft", "keyboardKeyArrowRight", "keyboardKeyArrowUp", "keyboardKeyArrowDown", "keyboardKeyContextMenu", "ratingValueLabel", "ratingCommunityValueLabel", "ratingUnsetLabel", "ratingRoleDescription", "switchRoleDescription", "splitButtonRoleDescription", "minimizeButtonLabel", "maximizeButtonLabel", "restoreButtonLabel"],
+  "@@x-xylem-untranslated": ["keyboardKeyEnter", "keyboardKeyTab", "keyboardKeyArrowLeft", "keyboardKeyArrowRight", "keyboardKeyArrowUp", "keyboardKeyArrowDown", "keyboardKeyContextMenu", "ratingValueLabel", "ratingCommunityValueLabel", "ratingUnsetLabel", "ratingRoleDescription", "switchRoleDescription", "splitButtonRoleDescription", "minimizeButtonLabel", "maximizeButtonLabel", "restoreButtonLabel", "tabScrollBackwardTooltip", "tabScrollForwardTooltip", "calendarPreviousYearLabel", "calendarNextYearLabel", "calendarPreviousDecadeLabel", "calendarNextDecadeLabel", "calendarDayLabel", "calendarWeekNumberLabel"],
   "keyboardKeyControl": "Ctrl",
   "@keyboardKeyControl": {"x-xylem-flutter": "material"},
   "keyboardKeyAlt": "Alt",
@@ -65,5 +65,13 @@
   "alertDialogLabel": "การแจ้งเตือน",
   "@alertDialogLabel": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "ปิด",
-  "@closeButtonLabel": {"x-xylem-flutter": "material"}
+  "@closeButtonLabel": {"x-xylem-flutter": "material"},
+  "previousMonthTooltip": "เดือนที่แล้ว",
+  "@previousMonthTooltip": {"x-xylem-flutter": "material"},
+  "nextMonthTooltip": "เดือนหน้า",
+  "@nextMonthTooltip": {"x-xylem-flutter": "material"},
+  "selectYearSemanticsLabel": "เลือกปี",
+  "@selectYearSemanticsLabel": {"x-xylem-flutter": "material"},
+  "currentDateLabel": "วันนี้",
+  "@currentDateLabel": {"x-xylem-flutter": "material"}
 }

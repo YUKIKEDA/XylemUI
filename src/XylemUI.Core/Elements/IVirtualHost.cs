@@ -216,6 +216,27 @@ internal interface IVirtualHost : IVirtualizedFocusHost
     /// <param name="row">A child of the list's box.</param>
     /// <returns>Whether the list scrolled to a row kept outside its range.</returns>
     bool RevealRow(NodeHandle row);
+
+    /// <summary>
+    /// Gets the node the list's box holds over its rows, apart from them (design §13.1, "The list and data group", the answer to
+    /// question 24: a list box's rubber band), or none.
+    /// </summary>
+    NodeHandle Overlay { get; }
+
+    /// <summary>
+    /// Makes a node the one the box holds over its rows: it is the box's last child, positioned absolutely in the box's padding box
+    /// as the content scrolls, laid out after the rows, drawn after them and after the rows that stay at the start, and neither a row
+    /// nor in the accessibility tree. It is hidden until <see cref="PlaceOverlay"/> gives it a place.
+    /// </summary>
+    /// <param name="node">A node of the box's tree with no parent.</param>
+    void SetOverlay(NodeHandle node);
+
+    /// <summary>
+    /// Shows the node over the rows at a rectangle, or hides it.
+    /// </summary>
+    /// <param name="rect">The rectangle, in the coordinates of the box's border box with its content not scrolled, the coordinates
+    /// the rows are laid out in; <see langword="null"/> hides the node.</param>
+    void PlaceOverlay(Rect? rect);
 }
 
 /// <summary>

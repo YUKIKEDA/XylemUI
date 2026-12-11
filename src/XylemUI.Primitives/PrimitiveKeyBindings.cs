@@ -95,6 +95,11 @@ public static class PrimitiveKeyBindings
     public const string SwatchPickerContext = "SwatchPicker";
 
     /// <summary>
+    /// The context of a calendar's grid.
+    /// </summary>
+    public const string CalendarContext = "Calendar";
+
+    /// <summary>
     /// The context of a list box's node, which holds its rows; a list whose rows run across also has <see cref="HorizontalContext"/>.
     /// </summary>
     public const string ListBoxContext = "ListBox";
@@ -103,6 +108,16 @@ public static class PrimitiveKeyBindings
     /// The name a list whose rows run across adds to its context, so that the left and the right arrows move in it.
     /// </summary>
     public const string HorizontalContext = "horizontal";
+
+    /// <summary>
+    /// The context of a tab strip's node, which holds its tabs; a strip whose tabs run across also has <see cref="HorizontalContext"/>.
+    /// </summary>
+    public const string TabStripContext = "TabStrip";
+
+    /// <summary>
+    /// The context of the root of a set of tabs (<see cref="Primitive.Tabs"/>), which holds its strip and its content.
+    /// </summary>
+    public const string TabsContext = "Tabs";
 
     /// <summary>
     /// Adds the default rows of the parts.
@@ -154,7 +169,57 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("escape", new DialogActions.Cancel(), DialogContext);
         AddRating(keymap);
         AddSwatchPicker(keymap);
+        AddCalendar(keymap);
         AddListBox(keymap);
+        AddTabs(keymap);
+    }
+
+    // The rows of a tab strip and of a set of tabs (design §13.1, "The container group", "Keys"): the arrows along the strip, the
+    // ends, and, from anywhere in a set of tabs, Control+Tab and Control with the pages. Enter and Space have no row: they go on to
+    // the ancestors.
+    private static void AddTabs(Keymap keymap)
+    {
+        const string Across = TabStripContext + " && " + HorizontalContext;
+        const string Down = TabStripContext + " && !" + HorizontalContext;
+        _ = keymap.Bind("left", new TabStripActions.SelectPrevious(), Across);
+        _ = keymap.Bind("right", new TabStripActions.SelectNext(), Across);
+        _ = keymap.Bind("up", new TabStripActions.SelectPrevious(), Down);
+        _ = keymap.Bind("down", new TabStripActions.SelectNext(), Down);
+        _ = keymap.Bind("home", new TabStripActions.SelectFirst(), TabStripContext);
+        _ = keymap.Bind("end", new TabStripActions.SelectLast(), TabStripContext);
+        _ = keymap.Bind("ctrl-pagedown", new TabsActions.SelectNext(), TabsContext);
+        _ = keymap.Bind("ctrl-tab", new TabsActions.SelectNext(), TabsContext);
+        _ = keymap.Bind("ctrl-pageup", new TabsActions.SelectPrevious(), TabsContext);
+        _ = keymap.Bind("ctrl-shift-tab", new TabsActions.SelectPrevious(), TabsContext);
+    }
+
+    // The rows of a calendar's grid (design §13.1, "The date and time group", the table of the grid's keys). Control and Home or End
+    // have no row (APG's table has none), so they go on to the rows outside the calendar.
+    private static void AddCalendar(Keymap keymap)
+    {
+        const string Grid = CalendarContext;
+        _ = keymap.Bind("left", new CalendarActions.Previous(), Grid);
+        _ = keymap.Bind("right", new CalendarActions.Next(), Grid);
+        _ = keymap.Bind("up", new CalendarActions.Up(), Grid);
+        _ = keymap.Bind("down", new CalendarActions.Down(), Grid);
+        _ = keymap.Bind("home", new CalendarActions.First(), Grid);
+        _ = keymap.Bind("end", new CalendarActions.Last(), Grid);
+        _ = keymap.Bind("shift-left", new CalendarActions.Previous { Extend = true }, Grid);
+        _ = keymap.Bind("shift-right", new CalendarActions.Next { Extend = true }, Grid);
+        _ = keymap.Bind("shift-up", new CalendarActions.Up { Extend = true }, Grid);
+        _ = keymap.Bind("shift-down", new CalendarActions.Down { Extend = true }, Grid);
+        _ = keymap.Bind("shift-home", new CalendarActions.First { Extend = true }, Grid);
+        _ = keymap.Bind("shift-end", new CalendarActions.Last { Extend = true }, Grid);
+        _ = keymap.Bind("pageup", new CalendarActions.PreviousPage(), Grid);
+        _ = keymap.Bind("pagedown", new CalendarActions.NextPage(), Grid);
+        _ = keymap.Bind("shift-pageup", new CalendarActions.PreviousYear(), Grid);
+        _ = keymap.Bind("shift-pagedown", new CalendarActions.NextYear(), Grid);
+        _ = keymap.Bind("ctrl-up", new CalendarActions.UpperView(), Grid);
+        _ = keymap.Bind("ctrl-down", new CalendarActions.LowerView(), Grid);
+        _ = keymap.Bind("enter", new CalendarActions.Choose(), Grid);
+        _ = keymap.Bind("space", new CalendarActions.Choose(), Grid);
+        _ = keymap.Bind("shift-enter", new CalendarActions.Choose { Extend = true }, Grid);
+        _ = keymap.Bind("shift-space", new CalendarActions.Choose { Extend = true }, Grid);
     }
 
     // The rows of a list box (design §13.1, "The list and data group", "Keys"): the arrows along the list, the ends, and the pages,

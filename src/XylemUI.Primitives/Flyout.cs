@@ -5,7 +5,25 @@ using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 namespace XylemUI.Primitives;
 
 /// <summary>
-/// Where a flyout goes against its anchor and how it moves (design §13.1, "The dialog and flyout group", "Flyout").
+/// Whether a flyout takes the focus (design §13.1, "The dialog and flyout group", "Flyout").
+/// </summary>
+public enum FlyoutShowMode : byte
+{
+    /// <summary>
+    /// The flyout takes the focus when it opens and gives it back when it closes; a press outside it closes it and goes no further.
+    /// </summary>
+    Standard,
+
+    /// <summary>
+    /// The flyout leaves the focus where it is (a popup of <see cref="PopupShowMode.Transient"/>, design §7.3); Tab and F6 reach its
+    /// content. A press outside it closes it and goes on to the node under it.
+    /// </summary>
+    Transient,
+}
+
+/// <summary>
+/// Whether a flyout takes the focus, where it goes against its anchor, and how it moves (design §13.1, "The dialog and flyout group",
+/// "Flyout").
 /// </summary>
 public sealed record FlyoutOptions
 {
@@ -20,6 +38,11 @@ public sealed record FlyoutOptions
         var text = RecordText.Begin("FlyoutOptions");
         return RecordText.End(text, PrintMembers(text));
     }
+
+    /// <summary>
+    /// Gets whether the flyout takes the focus; <see cref="FlyoutShowMode.Standard"/> by default.
+    /// </summary>
+    public FlyoutShowMode ShowMode { get; init; }
 
     /// <summary>
     /// Gets where the flyout goes against its anchor; below it from the left edge by default.
@@ -75,6 +98,12 @@ public static partial class Primitive
     /// <see cref="DialogDescription"/>; with no title, by the primitives' "Dialog" in the window's locale. With a
     /// <see cref="DialogButtons{T}"/> row in it, Enter presses its default button as in a <see cref="Dialog"/>, and Esc still closes
     /// the flyout rather than pressing a button. The flyout has no look: the content's node is its look.
+    /// <para>
+    /// With <see cref="FlyoutShowMode.Transient"/>, the flyout leaves the focus where it is, and Tab and F6 reach its content; a
+    /// press outside it closes it and goes on to the node under it, Esc closes it, and so do the window's deactivation and a scroll.
+    /// A press on the anchor that closed it goes on too, but the flyout does not open again when that click writes true to the
+    /// signal (WinUI's <c>Button_SuppressFlyoutOpening</c>); the pointer leaving the anchor, or its press cancelled, ends that.
+    /// </para>
     /// </summary>
     /// <param name="anchor">The node the flyout is placed against.</param>
     /// <param name="isOpen">Whether the flyout is open, written both ways.</param>
@@ -89,8 +118,22 @@ public static partial class Primitive
         UiTree tree = anchor.TreeOrThrow();
         RequireScope(nameof(Flyout));
         FlyoutOptions flyout = options ?? new FlyoutOptions();
-        _ = OpenFlyout(tree, anchor.Node, isOpen, content, flyout.Placement, flyout.Motion);
-        return anchor;
+        if (flyout.ShowMode == FlyoutShowMode.Standard)
+        {
+            _ = OpenFlyout(tree, anchor.Node, isOpen, content, flyout.Placement, flyout.Motion);
+            return anchor;
+        }
+
+        // The popup's own signal stands between the app's and the popup, so that an opening the anchor's press asks for is
+        // refused before the popup sees it (PR #1137's question 1).
+        var shown = Signal.Create(false);
+        PopupBlock block = OpenFlyout(tree, anchor.Node, shown, content, flyout.Placement, flyout.Motion, transient: true);
+        var gate = new TransientGate(isOpen, shown, block);
+        _ = Effect.Create(gate.FromApp);
+        _ = Effect.Create(gate.FromPopup);
+        return anchor
+            .OnPassive(PointerEventKind.Leave, EventPhase.Bubble, gate.Forget)
+            .OnPassive(PointerEventKind.Cancel, EventPhase.Bubble, gate.Forget);
     }
 
     /// <summary>
@@ -158,11 +201,26 @@ public static partial class Primitive
         Signal<bool> isOpen,
         Func<Element> content,
         PopupPlacement placement,
-        ShowMotion? motion
+        ShowMotion? motion,
+        bool transient = false
     )
     {
         // The strings of the window's locale, read where the flyout is declared (design §2.13).
         IReadOnlySignal<PrimitiveStrings> strings = PrimitiveStrings.Use();
+        PopupOptions popup = transient
+            ? new PopupOptions
+            {
+                Placement = placement,
+                Motion = motion,
+                ShowMode = PopupShowMode.Transient,
+                IsLightDismissEnabled = true,
+            }
+            : new PopupOptions
+            {
+                Placement = placement,
+                Motion = motion,
+                ConsumeOutsidePress = true,
+            };
         DialogRoot? made = null;
         return PopupBlock.Create(
             tree,
@@ -180,14 +238,45 @@ public static partial class Primitive
                 made = root;
                 return surface;
             },
-            new PopupOptions
-            {
-                Placement = placement,
-                Motion = motion,
-                ConsumeOutsidePress = true,
-            },
-            _ => made?.FocusFirst(surfaceLast: true)
+            popup,
+            transient ? null : _ => made?.FocusFirst(surfaceLast: true)
         );
+    }
+
+    // Between the app's signal of a transient flyout and its popup's (design §13.1, "Flyout", PR #1137's question 1): the app's true
+    // opens the popup unless the popup was just closed by a press on its anchor, whose click is what wrote it; then the app's
+    // signal goes back to false, once. The popup closing itself writes false to the app's signal.
+    private sealed class TransientGate(Signal<bool> isOpen, Signal<bool> shown, PopupBlock block)
+    {
+        public void FromApp()
+        {
+            if (!isOpen.Get())
+            {
+                shown.Set(false);
+                return;
+            }
+
+            if (block.ClosedByAnchorPress && block.Popup is null or { Closing: true })
+            {
+                block.ClosedByAnchorPress = false;
+                isOpen.Set(false);
+                return;
+            }
+
+            block.ClosedByAnchorPress = false;
+            shown.Set(true);
+        }
+
+        public void FromPopup()
+        {
+            if (!shown.Get())
+            {
+                isOpen.Set(false);
+            }
+        }
+
+        // The pointer left the anchor, or its press was cancelled: no click of that press is coming.
+        public void Forget(in PointerEvent e) => block.ClosedByAnchorPress = false;
     }
 
     // What a popconfirm chose: a button's value, or false when it closed with none (design §13.1, "Popconfirm").

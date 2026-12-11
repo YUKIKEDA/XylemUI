@@ -94,6 +94,22 @@ public static partial class Primitive
         return WithButtonKeys(radio, acceptsEnter: false);
     }
 
+    /// <summary>
+    /// Returns whether the nearest radio group of <typeparamref name="T"/> has <paramref name="value"/> chosen, read from the group's
+    /// signal so that an effect that calls it runs again when the choice changes: the theme draws a radio's mark by it (design §13.1,
+    /// "Primitives の見た目の口"), as the checked pseudo-state is the radio's node's alone.
+    /// </summary>
+    /// <typeparam name="T">The type of the group's values.</typeparam>
+    /// <param name="value">The radio's value.</param>
+    /// <returns>A function that tells whether the value is chosen now.</returns>
+    /// <exception cref="InvalidOperationException">No radio group of <typeparamref name="T"/> is made around the caller.</exception>
+    internal static Func<bool> RadioChosen<T>(T value)
+        where T : notnull
+    {
+        RadioGroupState<T> group = RadioGroupKey<T>.Group.Use();
+        return () => group.IsChosen(value);
+    }
+
     // Whether a node is enabled now: neither it nor an ancestor is marked disabled. The marks are read, not the disabled state, since
     // the tree tells of the change (a part's effect that tracks the order runs) before it sets the state on the subtree. A radio group
     // and a segmented button choose the item Tab stops at with it.
@@ -193,6 +209,13 @@ public static partial class Primitive
             }
 
             Set(radio.Value);
+        }
+
+        // Whether the value is the one chosen, read from the signal.
+        public bool IsChosen(T value)
+        {
+            Track();
+            return IsSelected(value);
         }
 
         // Reads the signal of the chosen value, so that the effect runs again when it changes.
