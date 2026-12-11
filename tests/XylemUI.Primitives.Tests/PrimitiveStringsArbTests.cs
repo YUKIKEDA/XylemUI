@@ -73,6 +73,7 @@ public sealed class PrimitiveStringsArbTests
         "calendarNextDecadeLabel",
         "calendarDayLabel",
         "calendarWeekNumberLabel",
+        "fieldRequiredError",
     ];
 
     /// <summary>
