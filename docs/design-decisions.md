@@ -1516,14 +1516,15 @@ Rejected:
   - `@` の欄を AutoComplete の `Mention` の設定にする（語を絞る振る舞いと `TextEditing` の範囲を AutoComplete に持ち込む。PR #1212 の問い 16）
 
 Decision（行 B9 の Grill の 4 巡目の問い 68〜80、2026-12-11 にオーナーがすべて推奨のとおりに決定。Issue #1151 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7624109143 。問いは https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7624079148 ）:
-  トークンの欄の値は `Signal<IReadOnlyList<T>>` で、足した順に並べ、同じ項目は足さない。打った文字は `TokenFieldOptions<T>.FromText` を渡した時だけチップにし、一覧が見えている間の Enter は選んでいる候補を、見えていない時の Enter は打った文字を足す。`@` の欄の範囲は、取り消しで `tag` ごと戻し、アプリが文字を書いたらすべて外し、コピーした文字と同じ文字を貼った時だけプロセスの中で戻す。Theme.Fluent のメンションは `colorBrandForegroundLink` の文字で、背景を付けない。OTP の欄の区切りは a11y の木から外し、値は区切りを含まず、残りの字数を説明に入れる。MaskedTextBox は字を捨てるたびに `OnRejected` を呼び、音も読み上げも出さない。Theme.Fluent の `Field` は既定が縦で、並べ方を `Fluent.FieldLayout` で公開する。NumberBox の Compact のボタンは Fluent v9 の Small の高さ 12 にする（設計書 §13.1「文字の入力の組」）。
+  トークンの欄の値は `Signal<IReadOnlyList<T>>` で、足した順に並べ、同じ項目は足さない。打った文字は `TokenFieldOptions<T>.FromText` を渡した時だけチップにし、`FromText` は try の形の delegate `bool TokenFromText<T>(string text, out T value)` で、`false` ならチップにしない（PR #1212 の問い 17、2026-12-11 にオーナーが推奨のとおりに決定。https://github.com/YUKIKEDA/XylemUI/pull/1212#issuecomment-7625149800 ）。一覧が見えている間の Enter は選んでいる候補を、見えていない時の Enter は打った文字を足す。`@` の欄の範囲は、取り消しで `tag` ごと戻し、アプリが文字を書いたらすべて外し、コピーした文字と同じ文字を貼った時だけプロセスの中で戻す。Theme.Fluent のメンションは `colorBrandForegroundLink` の文字で、背景を付けない。OTP の欄の区切りは a11y の木から外し、値は区切りを含まず、残りの字数を説明に入れる。MaskedTextBox は字を捨てるたびに `OnRejected` を呼び、音も読み上げも出さない。Theme.Fluent の `Field` は既定が縦で、並べ方を `Fluent.FieldLayout` で公開する。NumberBox の Compact のボタンは Fluent v9 の Small の高さ 12 にする（設計書 §13.1「文字の入力の組」）。
 
 Reason:
-  チップには順があり、値を 1 つのシグナルにすると `FieldValidation<T>` と `Reset` に渡せる。行 PP1 は一覧を開くと先頭の候補を選ぶので、一覧が見えている間の Enter は候補を足すのが見た目と読み上げに合う。範囲の `tag` はアプリが付けた ID で、取り消しやコピーで文字だけが戻ると、アプリが受け取る値が黙って変わる。XylemUI のクリップボードはプレーンテキストしか扱わないので、zed の GPUI の「文字のハッシュが合う時だけ付記を使う」をプロセスの中で行う。OTP の欄は 1 つの Edit のノードなので、区切りを別のノードにすると値の途中にノードを挟む。
+  チップには順があり、値を 1 つのシグナルにすると `FieldValidation<T>` と `Reset` に渡せる。行 PP1 は一覧を開くと先頭の候補を選ぶので、一覧が見えている間の Enter は候補を足すのが見た目と読み上げに合う。範囲の `tag` はアプリが付けた ID で、取り消しやコピーで文字だけが戻ると、アプリが受け取る値が黙って変わる。XylemUI のクリップボードはプレーンテキストしか扱わないので、zed の GPUI の「文字のハッシュが合う時だけ付記を使う」をプロセスの中で行う。OTP の欄は 1 つの Edit のノードなので、区切りを別のノードにすると値の途中にノードを挟む。`FromText` を try の形にしたのは、4 巡目の問いの `Func<string, T?>` を設計の PR でコンパイルしたところ、`T` が値の型の時に `T?` が `T` そのものになり、`s => null` が CS0037 でコンパイルできなかったからである。
 
 Rejected:
   - トークンの欄の値を、足す時と消す時のコールバックだけにする（CommunityToolkit のイベント）か、部品が変える可変のコレクションにする（CommunityToolkit の `ItemsSource`）（前者は `FieldValidation<T>` と `Reset` に渡せず、後者は変わったことがシグナルの道を通らない。問い 68）
   - 打った文字をいつもチップにする（`T` を `string` に限る）か、候補だけにする（前者は ID を持つ型の欄で使えず、後者はタグやメールの宛先の欄が作れない。問い 69）
+  - `FromText` を `Func<string, T?>` のまま、値の型の欄ではアプリが `T` を `Nullable<T>` で包むか、`TokenField<T>` に `where T : class` を付ける（前者は値のリストに `null` が入り得、後者は `int` や enum の欄が作れない。PR #1212 の問い 17）
   - 打った文字がどの候補とも一致しなければ、一覧が見えていても打った文字を足す、または一覧に「「…」を足す」の行を部品が置く（前者は一覧で選んでいる行と結果が食い違い、後者は一覧の中身をアプリの `items` でなく部品が足す。問い 70）
   - 取り消しで文字だけを戻し、範囲は戻さない（zed v1.25.3 には外した mention を戻す処理が見つからない）（「@山田」が ID の無いふつうの文字になる。問い 71）
   - アプリが文字を書いた時、同じ位置の文字が同じなら範囲を残すか、差分でずらして残す（同じ名前の別の人の文字を書いた時に前の ID が残る。問い 72）
