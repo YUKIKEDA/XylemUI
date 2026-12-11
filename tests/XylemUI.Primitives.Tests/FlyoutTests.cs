@@ -564,6 +564,57 @@ public sealed class FlyoutTests
     }
 
     /// <summary>
+    /// When the press that closed a transient flyout on its anchor writes no true, the mark stays while the pointer stays on the
+    /// anchor: the next true the app writes is refused once and goes back to false. The pointer leaving the anchor ends the mark
+    /// (PR #1137's question 1, WinUI's <c>Button_SuppressFlyoutOpening</c>).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A box of 100 × 30 with no click of its own, with a closed transient flyout of a box of 50 × 20.
+    ///
+    /// Steps:
+    /// - Write true; settle. Click the box; settle; read. Write true; settle; read. Write true; settle; read. Click the box, which
+    ///   closes the flyout again; move the pointer away; write true; settle; read.
+    ///
+    /// Expected:
+    /// - Closed by the click; the first true refused (no popup, the signal false); the next true opens it; after the pointer left,
+    ///   the true opens it.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task TransientFlyout_StaleMark_RefusesOneTrue_UntilThePointerLeaves()
+    {
+        var open = Signal.Create(false);
+        var transient = new FlyoutOptions { ShowMode = FlyoutShowMode.Transient };
+        Element anchor = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(anchor = Box().Width(100).Height(30).Flyout(open, () => Box().Width(50).Height(20), transient), Box().Height(300))
+        );
+        _ = app.PumpAndSettle();
+        var seen = new List<(int Popups, bool Open)>();
+        void Write(bool value)
+        {
+            open.Set(value);
+            _ = app.PumpAndSettle();
+        }
+
+        Write(true);
+        app.Pointer.Click(anchor);
+        _ = app.PumpAndSettle();
+        seen.Add((app.Popups.Count, open.Peek()));
+        Write(true);
+        seen.Add((app.Popups.Count, open.Peek()));
+        Write(true);
+        seen.Add((app.Popups.Count, open.Peek()));
+        app.Pointer.Click(anchor);
+        app.Pointer.Move(700, 500);
+        Write(true);
+        seen.Add((app.Popups.Count, open.Peek()));
+
+        Assert.Equal([(0, false), (0, false), (1, true), (1, true)], seen);
+    }
+
+    /// <summary>
     /// A transient flyout closes on the window's deactivation and on a scroll of a container its anchor is in, and writes false to
     /// the signal each time (design §13.1, "Closing").
     /// </summary>

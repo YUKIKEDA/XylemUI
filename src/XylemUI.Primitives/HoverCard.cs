@@ -176,16 +176,17 @@ public static partial class Primitive
             Close,
         }
 
-        // The pointer came over the anchor without a button down: the card opens after the delay, and a close that waited stops.
+        // The pointer came over the anchor, which ends the mark of a card closed near the focus; without a button down, the card
+        // opens after the delay, and a close that waited stops.
         public void AnchorEnter(in PointerEvent e)
         {
+            _closedNearFocus = false;
             if (e.PointerType == PointerType.Touch || e.Buttons != PointerButtons.None)
             {
                 return;
             }
 
             _overAnchor = true;
-            _closedNearFocus = false;
             Approached();
         }
 
