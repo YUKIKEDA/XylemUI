@@ -731,10 +731,11 @@ public sealed class CandidateListTests
     ///   focus.
     ///
     /// Steps:
-    /// - Type "a" and settle; read the frame and the bounds of the field's text.
+    /// - Type "a" and settle; read the frame and the field's box.
     ///
     /// Expected:
-    /// - The frame's bottom is at or above the text's top, and its top in the window.
+    /// - The frame's bottom is the field's top, with no gap (design §7.3, "Placement": a popup keeps no margin), its left is the
+    ///   field's, and its top is in the window.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -744,9 +745,44 @@ public sealed class CandidateListTests
         _ = list.App.Keyboard.Type("a");
         _ = list.App.PumpAndSettle();
         Rect frame = list.FrameRect();
-        Assert.True(list.Client.BoundsOf(0, 1, out Rect text));
+        Rect field = list.App.Frames.WindowBox(list.Field.Node);
 
-        Assert.True(frame.Y >= 0 && frame.Y + frame.Height <= text.Y, $"The frame {frame}, the text {text}.");
+        Assert.Equal((field.X, field.Y), (frame.X, frame.Y + frame.Height));
+        Assert.True(frame.Y >= 0, $"The frame {frame}, the field {field}.");
+    }
+
+    /// <summary>
+    /// A list that fits neither below the field nor above it stays below and slides into the window (design §7.3, "Placement": a
+    /// flip is taken only when the flipped place fits; a slide moves the popup into the bounds).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field below a box 100 high in the 300 high window, with a candidate list of 100 candidates and no filter, and the focus.
+    ///
+    /// Steps:
+    /// - Type "x" and settle; read the frame and the field's box.
+    ///
+    /// Expected:
+    /// - The frame is 200 high (the list's greatest height), its bottom is the window's bottom, 300, so that it covers the field, and
+    ///   its left is the field's.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Placement_FitsNeitherSide_SlidesIntoTheWindow()
+    {
+        string[] many = new string[100];
+        for (int i = 0; i < many.Length; i++)
+        {
+            many[i] = "item " + i;
+        }
+
+        await using Candidates list = await Candidates.StartAsync(items: many, filter: false, top: 100);
+        _ = list.App.Keyboard.Type("x");
+        _ = list.App.PumpAndSettle();
+        Rect frame = list.FrameRect();
+        Rect field = list.App.Frames.WindowBox(list.Field.Node);
+
+        Assert.Equal(new Rect(field.X, 100, frame.Width, 200), frame);
     }
 
     /// <summary>
