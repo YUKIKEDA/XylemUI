@@ -440,6 +440,50 @@ public sealed class TabStripTests
     }
 
     /// <summary>
+    /// A scroll button held repeats its step after 50 ms, and then every 100 ms (WinUI's TabView.xaml lines 158 and 164).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Ten tabs of 40 in a strip 160 wide with scroll buttons, "t0" selected.
+    ///
+    /// Steps:
+    /// - Press the forward button and hold it; pump 30, 30, 60, and 80 ms (to 30, 60, 120, and 200 ms), reading the first tab's X
+    ///   after each; move the pointer off the button, release it, and settle. A repeat may come a quarter of the interval early, as
+    ///   the repeat button's frames allow (RepeatButton.Tick), so each reading stays 25 ms or more away from when a repeat is due.
+    ///
+    /// Expected:
+    /// - The tabs at 0, 50, 50, and 100 to the left of where they started.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ScrollButton_Held_RepeatsAfter50ThenEvery100Milliseconds()
+    {
+        Element content = default;
+        TabStripOptions<string> options = new()
+        {
+            ScrollButton = look => look.Direction == ScrollDirection.Forward ? content = Box().Width(20).Height(20) : Box().Width(20).Height(20),
+        };
+        await using Scene scene = await Scene.StartAsync(options, "t0", Ten, width: 160);
+        float X() => scene.App.AccessibilityOf(scene.Tabs["t0"]).Bounds.X;
+        float start = X();
+        var moved = new List<float>();
+
+        scene.App.Pointer.Move(scene.App.CenterOf(scene.Parent(content)).X, scene.App.CenterOf(scene.Parent(content)).Y);
+        scene.App.Pointer.Down();
+        foreach (int ms in (int[])[30, 30, 60, 80])
+        {
+            scene.App.Pump(TimeSpan.FromMilliseconds(ms));
+            moved.Add(start - X());
+        }
+
+        scene.App.Pointer.Move(1, 1);
+        scene.App.Pointer.Up();
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal([0f, 50f, 50f, 100f], moved);
+    }
+
+    /// <summary>
     /// The arguments and the options are checked: null arguments when made, and an orientation that is neither way.
     /// </summary>
     /// <remarks>

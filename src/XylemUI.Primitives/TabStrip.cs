@@ -75,6 +75,13 @@ public static partial class Primitive
 
         private static readonly EqualityComparer<TKey> Keys = EqualityComparer<TKey>.Default;
 
+        // The scroll buttons repeat after 50 ms and then every 100 ms while held (WinUI's TabView.xaml lines 158 and 164).
+        private static readonly RepeatButtonOptions ScrollRepeat = new()
+        {
+            Delay = TimeSpan.FromMilliseconds(50),
+            Interval = TimeSpan.FromMilliseconds(100),
+        };
+
         private readonly Dictionary<TKey, int> _indexOf = [];
         private readonly Dictionary<TKey, Tab> _tabs = [];
         private readonly Dictionary<NodeHandle, Tab> _tabAt = [];
@@ -435,7 +442,11 @@ public static partial class Primitive
             });
             Computed<bool> overflows = Computed.Create(() => Along(_scroll.MaxOffset.Get()) > 0);
             IReadOnlySignal<PrimitiveStrings> strings = PrimitiveStrings.Use();
-            Element button = RepeatButton(content(new ScrollButtonLook(direction, enabled)), () => ScrollBy(back ? -ScrollStep : ScrollStep))
+            Element button = RepeatButton(
+                    content(new ScrollButtonLook(direction, enabled)),
+                    () => ScrollBy(back ? -ScrollStep : ScrollStep),
+                    ScrollRepeat
+                )
                 .TabStop(false)
                 .KeepsFocusOnPress()
                 .Disabled(Computed.Create(() => !enabled.Get()))
