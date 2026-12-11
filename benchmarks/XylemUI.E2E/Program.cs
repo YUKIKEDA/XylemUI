@@ -90,6 +90,8 @@
 //   select                     a 10-option select over the todo sample: the frame that opens it, and its key and hover frames (row P02d2)
 //   slider                     a slider and a range slider over the todo sample: the input, layout, and frame stages of a drag move
 //                              and of a key, the bytes per frame, and the layouts (row B2a)
+//   viewbox                    a viewbox the window's width stretches, over 1,011 nodes of rows of text and boxes: the input,
+//                              layout, and frame stages of a resize, its bytes, and the layouts under the viewbox (row B3)
 //   touchpad                   a frame's poll of a hidden window's DirectManipulation viewport with no contact (row I1c)
 //   segment                    grapheme clusters and line break opportunities of a screen of text, per character (row T1)
 //   record-text                no window: the text of a record of each kind, the type's name in a NativeAOT publish and the
@@ -280,6 +282,7 @@ return scenario switch
     "icons" => IconCost.Run(),
     "select" => SelectCost.Run(),
     "slider" => SliderCost.Run(),
+    "viewbox" => ViewboxCost.Run(),
     "animations" => AnimationCost.Run(),
     "frames-heavy" => Frames.Run(Number(2, 120), heavy: Number(1, 20_000), warp: false),
     "event-latency" => EventLatency.Run(Number(1, 100), External.Option(args, "--presentmon")),
