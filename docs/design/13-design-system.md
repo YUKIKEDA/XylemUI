@@ -22,7 +22,7 @@ Web の Radix UI / shadcn/ui と同じ考え方で、**振る舞いだけを持�
 | 状態と知らせ（B6） | **Tooltip**、ProgressBar、ProgressRing、計器（Meter）、InfoBar、通知（Toast）、TeachingTip、進み具合のダイアログ（行 B7 の Dialog の上に作る。行 B7 の Grill の 1 巡目の 16 で行 B7 から移した、Issue #1065）。テーマだけ: InfoBadge、Skeleton、空の状態、結果の画面、数値の強調、時系列、キーと値の一覧 |
 | ダイアログとフライアウト（B7） | **Dialog**、メッセージと確認のダイアログ、近くに出る小さな確認、値を 1 つ聞くダイアログ、ダイアログのボタンの並び、About のダイアログ、Flyout（Popover）、端から出るパネル（Drawer）、ホバーで出るカード |
 | メニューとツールバー（B8） | **Menu**、**MenuBar**、**ContextMenu**、CommandBar（ツールバー）、CommandBarFlyout、収まらない項目をメニューへ逃がす（Overflow）、コマンドパレット、ショートカットの入力と表示、絵文字の選択。コマンドパレットとショートカットの入力は、行 K2 の仕組みの上に作る |
-| 文字の入力（B9） | **TextField**、パスワードの欄、数値の欄（NumberBox）、型のある欄（MaskedTextBox）、AutoComplete、検索の欄、トークンの欄、1 文字ずつの欄（OTP）、`@` で候補を出す欄（AutoComplete・検索の欄・`@` の欄は、行 PP1 の見た目の無い「候補の一覧」の上に作る。行 PP1 の Grill の 1 巡目の 12）、内容で伸びる複数行の欄、欄の前後の付属物（InputGroup）、その場で編集できるラベル、フォームの枠（ラベル・補助の文・検証の知らせ）、情報ボタン付きのラベル、リッチテキストの欄と表示 |
+| 文字の入力（B9） | **TextField**、パスワードの欄、数値の欄（NumberBox）、型のある欄（MaskedTextBox）、AutoComplete、検索の欄、トークンの欄、1 文字ずつの欄（OTP）、`@` で候補を出す欄（AutoComplete・検索の欄・`@` の欄は、行 PP1 の見た目の無い「候補の一覧」の上に作る。行 PP1 の Grill の 1 巡目の 12）、内容で伸びる複数行の欄、欄の前後の付属物（欄の箱の中の `Leading`・`Trailing`。行 B9 の問い 2）、その場で編集できるラベル、フォームの枠（ラベル・補助の文・検証の知らせ）、情報ボタン付きのラベル、リッチテキストの欄と表示 |
 | スクロール（B10） | ScrollBar、目盛り付きの ScrollBar |
 | そのほか（B11） | テーマだけ: 人のアイコン（Avatar）、重ねたアバター、人の表示（Persona と在席の印）、区切り線、Card、Chip、キーの表記 |
 | 日付と時刻（B12） | Calendar、CalendarDatePicker、DatePicker、TimePicker、日付の範囲の選択、日付と時刻を 1 つで選ぶ欄とその範囲。月と曜日の名前と週の始まりが要るので、ローカライズの書式（§4.11、行 LC2）の後に入れる |
@@ -802,7 +802,7 @@ public sealed record SliderStyle                // スライダー、範囲の�
 **候補の一覧（行 PP1。行 PP1 の Grill の 1 巡目の 12 で行 B9 から移した、[Issue #1094 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7454538191)）:** 欄に付けて出す、見た目の無い候補の一覧である。§7.3「ポップアップの 3 つの種類」の種類 2 で開き、フォーカスと IME の相手を欄に残す。行 B9 の AutoComplete・検索の欄・`@` で候補を出す欄は、この上に作る。3 つの欄が同じキー・a11y・IME の振る舞いを持ち、IME と両立することを行 PP1 の中で確かめられる。Flutter も、見た目の無い `RawAutocomplete`（`widgets/autocomplete.dart` 172 行目）を widgets の層に置き、Material の `Autocomplete` をその上の見た目にする。Avalonia の `AutoCompleteBox` と WinUI の `AutoSuggestBox` は 1 つの部品で、zed は補完の一覧を editor の中に持つ。
 
 - **持つもの:** 選んでいる候補（部品の中のシグナル）、§7.3 の種類 2 のキー（旗と行）、a11y（欄の Expanded、欄から一覧への controls、選んでいる候補への active-descendant）、変換中の文字を含む欄の文字（§4.7「変換中の文字を含むシグナル」）での絞り込み、欄の箱か欄の文字の範囲への置き場所。選んで Enter を押すか行を押すと、`onChoose` を呼んで閉じる
-- **行 B9 に残るもの:** 欄の役（ComboBox・Edit・SearchBox。1 巡目の 11）、Tab の扱い（1 巡目の 8）、選んだ候補を欄の文字にどう書くか（AutoComplete は文字を置き換え、`@` の欄はメンションの範囲を入れる）、キャレットが候補の語の外へ出た時に閉じるか（1 巡目の 7）、Theme.Fluent の見た目
+- **行 B9 に残るもの:** 欄の役（ComboBox・Edit・SearchBox。1 巡目の 11）、Tab の扱い（1 巡目の 8）、選んだ候補を欄の文字にどう書くか（AutoComplete は文字を置き換え、`@` の欄はメンションの範囲を入れる）、キャレットが候補の語の外へ出た時に閉じるか（1 巡目の 7）、Theme.Fluent の見た目。行 B9 の Grill で、役は問い 5、Tab は問い 32、候補の書き方は問い 31・45、閉じ方は問い 43、一覧の高さは問い 60 で決めた（§13.1「文字の入力の組」）
 - **費用（1 巡目の 12 で決定）:** 候補の配列は開いた時に 1 回だけ作り、1 打では割り当てない（行 B8 のコマンドパレットと同じ規則、`docs/design-decisions.md`）。測ることは §7.3「ポップアップの 3 つの種類」の「測ること」の 4〜7 にある
 
 ```csharp
@@ -877,20 +877,22 @@ public enum TabSelection : byte { Automatic, Manual }   // 2 巡目の 6 で決�
 public sealed record TabStripOptions<T>
 {
     public SemanticsOrientation Orientation { get; init; } = SemanticsOrientation.Horizontal;   // 縦の帯（9 巡目）
-    public TabSelection Selection { get; init; }                 // 既定は Automatic
+    public TabSelection Selection { get; init; }                 // 既定は Automatic。実装の 4（Stepper）で足す
     public Func<T, bool>? IsEnabled { get; init; }               // null はいつも使える（1 巡目の 3）
-    public Func<T, bool>? IsClosable { get; init; }              // null は閉じられない（1 巡目の 3。WinUI の IsClosable）
-    public Action<T>? CloseRequested { get; init; }              // 閉じる要求（9 巡目）。一覧から消すのはアプリ
-    public Action<T, int>? MoveRequested { get; init; }          // 並べ替えの要求（新しい位置）。決定（PR #1091 の問い 2）
+    public Func<T, bool>? IsClosable { get; init; }              // null は閉じられない（1 巡目の 3。WinUI の IsClosable）。実装の 3 で足す
+    public Action<T>? CloseRequested { get; init; }              // 閉じる要求（9 巡目）。一覧から消すのはアプリ。実装の 3 で足す
+    public Action<T, int>? MoveRequested { get; init; }          // 並べ替えの要求（新しい位置）。決定（PR #1091 の問い 2）。実装の 3 で足す
     public Func<Element>? Leading { get; init; }                 // 帯の前の口（1 巡目の 5）
     public Func<Element>? Trailing { get; init; }                // 帯の後ろの口（1 巡目の 5）
-    public Func<ScrollButtonLook, Element>? ScrollButton { get; init; }   // あふれた時のスクロールのボタンの見た目（2 巡目の 8）
-    public Func<Element>? CloseButton { get; init; }             // 閉じるボタンの中身（アイコン）。ボタンは部品が作る（4 巡目の 3）
+    public Func<ScrollButtonLook, Element>? ScrollButton { get; init; }   // あふれた時のスクロールのボタンの見た目（2 巡目の 8）。null はボタンを作らない（提案）
+    public Func<Element>? CloseButton { get; init; }             // 閉じるボタンの中身（アイコン）。ボタンは部品が作る（4 巡目の 3）。実装の 3 で足す
 }
 
-public readonly record struct TabLook<T>(T Item, bool IsSelected, bool IsEnabled, bool IsClosable, Element? CloseButton);
+// 状態はシグナルで渡す（オーナーの決定。下の「見た目の関数に渡す状態」）。IsClosable と CloseButton は実装の 3 で足す
+public readonly record struct TabLook<T>(IReadOnlySignal<T> Item, IReadOnlySignal<bool> IsSelected, IReadOnlySignal<bool> IsEnabled,
+    IReadOnlySignal<bool> IsClosable, Element? CloseButton);
 public enum ScrollDirection : byte { Backward, Forward }
-public readonly record struct ScrollButtonLook(ScrollDirection Direction, bool IsEnabled);
+public readonly record struct ScrollButtonLook(ScrollDirection Direction, IReadOnlySignal<bool> IsEnabled);   // TabLook と同じ理由でシグナル（提案。下の「見た目の関数に渡す状態」）
 
 public sealed record StackOptions
 {
@@ -907,7 +909,8 @@ public sealed record StepperOptions<T>
     public bool IsLinear { get; init; } = true;   // 順に進む（1 巡目の 13。MUI の既定と同じ）
 }
 
-public readonly record struct StepLook<T>(T Item, int Index, StepState State, bool IsSelected, bool IsEnabled);
+public readonly record struct StepLook<T>(IReadOnlySignal<T> Item, IReadOnlySignal<int> Index, IReadOnlySignal<StepState> State,
+    IReadOnlySignal<bool> IsSelected, IReadOnlySignal<bool> IsEnabled);   // TabLook と同じ理由でシグナル（提案。実装の 4 で作る）
 
 public enum ExpandDirection : byte { Down, Up }   // 1 巡目の 11
 
@@ -951,14 +954,21 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
 - **帯と中身（1 巡目の 1 で決定）:** Tabs は、`TabStrip` と Stack が 1 つの `Signal<TKey>` を分け合う組み合わせである。中身の保ち方と Scope の止め方は Stack の 1 か所に置き、Tabs・Stack・Stepper・行 B5 が同じ動きをする。比べた 4 つとも帯と中身を分けられる（Flutter の `TabBar`（`material/tabs.dart` 989 行目）と `TabBarView`（同 2213 行目）は、どちらも `TabController` を受ける（同 1110・2231 行目）。Avalonia は帯だけの `Primitives/TabStrip.cs` と `TabControl` を、WinUI は `SelectorBar` と `TabView` を持ち、Fluent v9 は `TabList` だけを持つ）
 - **Stack（1 巡目の 2 で決定。中身の保ち方は 9 巡目）:** 選ばれたキーの子だけを見せる。子は初めて選ばれた時に作り、その後は `Hidden` で隠して保ち、隠している間は子の Scope を止める（`Scope.Pause`）。大きさは今の子の大きさで、ほかの子は `Hidden` なので layout に入らない。WinUI の `TabView` も選ばれた中身だけを 1 つの `ContentPresenter` に入れ（`TabView.cpp` 964〜994 行目）、Avalonia の `TabControl` も 1 つの presenter に出す（`TabControl.cs` 484〜485 行目）。Flutter の `IndexedStack` は一番大きい子の大きさになる（`widgets/indexed_stack.dart` 23 行目）が、それには隠した子を毎回 layout することになる。切り替えの動きは `StackOptions.Motion` で任意に渡し、既定は動かない（WinUI の `TabContentPresenter` と zed の `Pane` も動かない）
   - 中身は、Tabs が持たない Scope の中身（行 DK1 のドックが持ち、グループの間を動く中身）も受ける（9 巡目）。生きた部分木を Scope ごと移す Core の操作は行 RP1 で作る
+  - Stack が止めるのは、自分が作った Scope だけである。外の Scope が持つ中身は、隠している間も止めない。止めるかどうかは中身の持ち主が決める。決定（Issue #1089 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7476234290 ）
+  - 実装の形（実装の 2 つ目の提案。オーナーの決定ではない）: 各子は Stack が自分の Scope の中で作る箱（パネル）に入れ、隠すことと止めることはパネルとその Scope にだけ掛ける。子のキーが一覧から消えた時は、パネルの Scope を捨てる前に中身をパネルから外すので、外の Scope が持つ中身は生きたまま木から外れる
+  - Stack は単独では役を持たない。Tabs と組んだ時だけ、各パネルを TabPanel にし、タブとパネルを Controls と LabelledBy でつなぐ（4 巡目の 4）
+- **見た目の関数に渡す状態（決定、Issue #1089 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7476319096 ）:** `TabLook<T>` は項目と状態をシグナルで渡す。タブの見た目は `For` と同じくタブごとに 1 回だけ作り、選択や使えるかどうかが変わっても作り直さない。値で渡すと、選択が変わるたびに見た目を作り直すことになり、フレームの中で割り当てる。オーナーが決めたのは `TabLook<T>` である
+  - **実装の 2 つ目の提案（オーナーの決定ではない）:** `ScrollButtonLook.IsEnabled` と `StepLook<T>` の欄も、同じ理由でシグナルにする。コメント https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7476319096 は `TabLook<T>` だけを決めている。`StepLook<T>` のコードは実装の 4 つ目で作る
 - **選んだキーが一覧に無い時（1 巡目の 3 で決定）:** 部品が選び直し、選んだキーをシグナルに書き戻す。選ばれたタブが一覧から消えた時は、次のタブ、無ければ前のタブを選ぶ（8 巡目）。最初から一覧に無いキーなら、使える最初のタブを選ぶ。一覧が空の時は何も選ばず、シグナルはそのままにする。Avalonia の `TabControl` も `AlwaysSelected` で（`TabControl.cs` 95 行目）、一覧が作り直されると、見えていて使える最初の項目を選ぶ（`Primitives/SelectingItemsControl.cs` 1098〜1100 行目）
 - **キーで選択が変わった時のフォーカス（1 巡目の 4 で決定）:** 中身にフォーカスがある時に Ctrl+Tab などで選択が変わったら、新しいタブの中で最後にフォーカスのあったノードへ戻し、無ければ中身の最初のフォーカスできるノードへ動かす。持つのはタブごとにノードを 1 つ指す値だけで、フレームの中では割り当てない。帯の上で矢印を使って選んだ時は、フォーカスはタブに残る（APG の自動の選択）。WinUI は新しい中身の最初の要素へ動かし（`TabView.cpp` 984〜1000 行目）、zed は項目自身のフォーカスへ動かす（`crates/workspace/src/pane.rs` 1496〜1497・2565〜2569 行目）
+  - **実装の 2 つ目の提案（オーナーの決定ではない）:** 新しい中身にフォーカスできるノードが無ければ、選ばれたタブへ動かす（WinUI の `TabView.cpp` 998〜1004 行目）。Ctrl+Tab などで選んだ時にフォーカスが帯のタブにあったら、フォーカスは選ばれたタブへ動く（帯の矢印と同じく、フォーカスと選択が一緒に動く）
 - **帯の口（1 巡目の 5 で決定）:** 帯の前と後ろに `Leading`・`Trailing` の口を置く。「追加」のボタンは部品に持たせず、アプリが後ろの口に置く普通のボタンにし、帯の矢印の輪には入れない（APG は tablist の中に役 tab の要素だけを置く）。WinUI は `TabStripHeader`・`TabStripFooter` を持ち（`TabView.idl` 113〜117 行目）、zed の `TabBar` は `start_children`・`end_children` を持つ（`crates/ui/src/components/tab_bar.rs` 10〜12 行目）
 - **閉じること（9 巡目。中ボタンは 1 巡目の 6 で決定）:** 閉じる操作は `CloseRequested` の要求として出し、一覧から消すのはアプリである（WinUI の `TabCloseRequested`）。閉じられるタブ（`IsClosable`）は、閉じるボタン、Delete、Ctrl+F4、中ボタンの押して離す操作で要求を出す。中ボタンは、WinUI がポインタを捕まえて離した時に `RequestClose` を呼び（`TabViewItem.cpp` 418〜425・449〜459 行目）、zed もクリックで閉じる（`crates/workspace/src/pane.rs` 2942〜2944 行目）
   - 閉じるボタンは Tab で止まらない（WinUI の `TabView.xaml` 576 行目の `IsTabStop="False"`）。タブの子の Button として a11y の木に残す（2 巡目の 7 で決定）
   - 閉じるボタンは部品が作る（押した時の閉じる要求、名前、Tooltip、Tab で止まらないこと、a11y の子）。中身（アイコン）は `TabStripOptions.CloseButton` で受け、できたボタンを `TabLook.CloseButton` で `tab` の関数に渡し、テーマがタブの中に置く。4 巡目の 3 で決定。zed もペインが閉じるボタンを作り（`crates/workspace/src/pane.rs` 3021 行目）、`Tab` の `end_slot` に渡す（`crates/ui/src/components/tab.rs` 74 行目）
 - **並べ替え（9 巡目）:** キー（Ctrl+Shift+PageUp・PageDown）と行 DD1 のドラッグで並べ替える。一覧はアプリのシグナルなので、部品は `MoveRequested(item, newIndex)` を出し、アプリが一覧を書き換える。決定（PR #1091 の問い 2）。閉じることと同じく、一覧を持つ側が書く形である
 - **あふれた時（9 巡目。ボタンは 2 巡目の 8 で決定）:** 帯がはみ出したら帯の中をスクロールし、選ばれたタブを見える所へ動かす。前と後ろのスクロールのボタンは行 B1 の RepeatButton で、Tab で止まらず、a11y の木から外す（WinUI の `TabView.xaml` 158・164 行目の `AccessibilityView="Raw"`、ボタンの種類は `TabView.cpp` 643・661 行目）。UIA の Scroll のパターンは行 AX4 と行 AX2 にある（9 巡目）
+  - **実装の 2 つ目の提案（オーナーの決定ではない）:** ボタンは `ScrollButton` を渡した時だけ作る（WinUI の `TabView` はボタンを型紙に常に持ち（`TabView.xaml` 157〜164 行目）、Fluent v9 の `TabList` はあふれを扱わず、アプリが `Overflow` とメニューで包む（`react-tabs/stories/src/Tabs/TabListWithOverflow.stories.tsx` 231〜242 行目））。帯があふれている間だけ見せ（WinUI の `TabView.cpp` 1306〜1311 行目）、端に着いた側を使えなくする。押し続けると 50 ms の後に 100 ms ごとに繰り返す（`TabView.xaml` 158・164 行目の `Delay="50"`・`Interval="100"`）。1 回押すと 50 論理画素動かす（WinUI の `TabView.cpp` 30 行目の `c_scrollAmount`、1103〜1115 行目）。端からの距離が 0.1 未満なら端とみなす（同 697〜735 行目）。押してもフォーカスはタブに残る
 - **a11y の役と状態:**
 
   | 部品 | 役 | 状態・関係 |
@@ -1047,7 +1057,7 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
   3. **区切りのドラッグの layout（3 巡目の 3）:** ドラッグ中は各区画を毎回並べ直す形（9 巡目、zed の形）を保つ。2 つの区画に 5,000 ノードずつ置いた場面で、ドラッグの 1 フレームの `layout` は 3.2〜3.6 ms で、§11.3 の Layout の予算（120 Hz で 2.0 ms）を超えた（下の「設計の PR で測ったこと」の 3）。費用は幅が変わった行の layout にあり、窓の幅の変更と同じ種類なので、区切りでは直さない。多くの行を持つ木の幅の変更（窓の縁と区切りのドラッグ）を、行 M1b で Flutter・Avalonia・GPUI の同じ場面と比べてから、直す所を決める。実装の 6 つ目は、この場面の段ごとの時間と割り当て 0 を測り、2.0 ms は判定に使わない
 - **4 巡目で決めたこと（2026-12-06、オーナーがすべて推奨のとおりに決定。[Issue #1089 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7454617437)）:** 3 巡目の記録の「問い 1（API の形）」を分けた 6 つと、PR #1091 のレビューの O1・O5 から出た 2 つである
   1. Tabs は、帯の `TabStripOptions<T>? strip` と中身の `StackOptions? stack` を別々の引数で受ける（Flutter の `TabBar` と `TabBarView` の形）。中身の options の引数名 `stack` は、5 巡目でオーナーが決めた（中身を作る関数の引数 `content` と重ならず、型の名前から取る `strip` とそろう。[Issue #1089 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7454654616)）。1 つの record に並べる形は、帯の欄が 2 か所に重なるので採らない
-  2. タブと段の見た目の関数に、状態を値の record struct（`TabLook<T>`・`StepLook<T>`）で渡す（zed の `Tab` の形、`crates/ui/src/components/tab.rs` 35〜36 行目）。段の番号と状態と閉じるボタンは、疑似状態で表せない
+  2. タブと段の見た目の関数に、状態を record struct（`TabLook<T>`・`StepLook<T>`）で渡す（zed の `Tab` の形、`crates/ui/src/components/tab.rs` 35〜36 行目）。段の番号と状態と閉じるボタンは、疑似状態で表せない。欄を値ではなくシグナルにすることは、実装の 2 つ目の問い 3 でオーナーが決めた（上の「見た目の関数に渡す状態」、[Issue #1089 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7476319096)）
   3. 閉じるボタンは部品が作り、中身（アイコン）を `TabStripOptions.CloseButton` で受ける（上の「閉じること」）
   4. 帯（Tabs と Stepper）と組んだ Stack の中身は TabPanel にし、単独の Stack には役を付けない（上の a11y の表）
   5. 区切りの線は `SplitViewOptions.Splitter`、当たりの幅は `SplitViewOptions.HitThickness` で受ける。当たりの帯、キー、a11y は部品が持つ
@@ -1461,7 +1471,7 @@ public sealed record CheckRowOptions
 比べた版と読み方は次のとおりである。Flutter 3.47.8、Avalonia 12.1.4、zed v1.25.3 は手元の `.repos/` の tag で（Avalonia は `git show 12.1.4:` で）、Fluent v9 は `.repos/fluentui` のコミット `1f59fc2` で読んだ。WinUI は microsoft-ui-xaml のコミット `63a885f3d6`、Qt は qtbase v6.12.1 を、raw.githubusercontent.com から固定した版で取って読んだ。Flutter のパスは `packages/flutter/lib/src/` から、Avalonia は `src/Avalonia.Controls/` から、Fluent v9 は `packages/react-components/` から書く。
 
 - **部品:** Dialog、メッセージと確認のダイアログ、値を 1 つ聞くダイアログ、近くに出る小さな確認（Popconfirm）、ダイアログのボタンの並び、About のダイアログ、Flyout（Popover）、端から出るパネル（Drawer）、ホバーで出るカード。どれも振る舞いを持つので、Primitives とテーマの両方に置く。進み具合のダイアログは行 B6 の部品である（1 巡目の 16 で決定。進み具合のダイアログの振る舞い（値と不定、動きを減らす時の決まり、役 ProgressBar）は行 B6 の ProgressBar のもので、行 B7 の Dialog に足す振る舞いが無いため）
-- **前に要る行:** ポップアップ（行 P02d〜P02d4）、a11y の役と状態（行 AX1）、キーマップ（行 KM1a・KM1b・KM2a・KM2b・KM2c・KM3）、`ShowMotion`（行 AN1）、Reactive Context（行 RC1）、テーマの土台（行 TH1〜TH3）、行 B1 のボタン（Theme.Fluent の見た目は PR #1072）は済んでいる。行 LC4 の部品の文言（実装の 2 つ目の翻訳のパッケージ）、行 PP1 のフォーカスを取らないポップアップ、行 B9 のフォームの枠は、下の「実装の PR の分け方」のとおり、それぞれを使う PR の前に入る
+- **前に要る行:** ポップアップ（行 P02d〜P02d4）、a11y の役と状態（行 AX1）、キーマップ（行 KM1a・KM1b・KM2a・KM2b・KM2c・KM3）、`ShowMotion`（行 AN1）、Reactive Context（行 RC1）、テーマの土台（行 TH1〜TH3）、行 B1 のボタン（Theme.Fluent の見た目は PR #1072）は済んでいる。行 LC4 の部品の文言（実装の 2 つ目の翻訳のパッケージ）、行 PP1 のフォーカスを取らないポップアップ、行 B9 のフォームの枠（行 B9 の実装の 1 つ目）は、下の「実装の PR の分け方」のとおり、それぞれを使う PR の前に入る
 
 ```csharp
 // XylemUI.Primitives の Primitive に足す。Dialog は今の形のまま、DialogOptions に欄を足す
@@ -1588,7 +1598,7 @@ public sealed record ConfirmOptions
 public sealed record PromptOptions
 {
     public string InitialText { get; init; } = "";
-    public Func<string, string?>? Validate { get; init; }   // null を返せば受ける。文字を返せば誤りの文（行 B9 のフォームの枠）
+    public Func<string, string?>? Validate { get; init; }   // null を返せば受ける。文字を返せば誤りの文（行 B9 の FieldValidation<string> の規則）
     public string? ConfirmLabel { get; init; }
     public string? CancelLabel { get; init; }
     public DialogOptions? Dialog { get; init; }   // DialogRequest.Dialog と同じ（PR #1107 の問い 8）
@@ -1672,11 +1682,16 @@ public readonly record struct DialogSurface(Element? Title, Element? Message, El
   - **辺（2026-12-05、スパイクの後の問い 1 でオーナーが推奨のとおりに決定、[Issue #1065 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437500290)）:** 置ける辺は `Start`・`End`・`Bottom` の 3 つで、上の辺は持たない。Fluent v9 の Drawer の位置も start・end・bottom だけで（`react-drawer/library/src/shared/DrawerBase.types.ts` 44 行目）、Flutter は `Drawer`・`endDrawer` と下から出る bottom sheet、WinUI の `SplitView` は左右だけである。上から出すパネルが要るアプリが出てきた時に足す（今は行を立てない）。採らない案は `docs/design-decisions.md`「ダイアログとフライアウト（行 B7）」にある
 - **ホバーカード（1 巡目の 13 で決定。形は Grill の 11 巡目）:** ポインタがアンカーに入ってから `OpenDelay`（400 ms。§13.1 の Tooltip の「出るまで」と同じ）で開き、アンカーとカードの両方から出て `CloseDelay`（500 ms）で閉じる。間にどちらかへ戻れば閉じない。Fluent v9 の Popover の `mouseLeaveDelay` の既定は 500 ms である（`react-popover/library/src/components/Popover/usePopover.ts` 95 行目）。Avalonia の `TransientWithDismissOnPointerMoveAway` は、カードを 100 px 広げた範囲から出たら閉じる（`Flyouts/PopupFlyoutBase.cs` 346〜349 行目）が、アンカーとカードの間を斜めに動く時に閉じやすいので採らない
   - 引き金にキーボードのフォーカスが来た時も、`OpenDelay` の後に開く。Esc で閉じる。中にフォーカスが入ったら、フォーカスのスコープを積み、`Standard` の Flyout と同じく閉じたら戻す（Grill の 11 巡目、WCAG 2.2 の 1.4.13）
+  - **押下とフォーカスの細部（2026-12-07 にオーナーが 3 つとも推奨のとおりに決定、[PR #1148 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1148#issuecomment-7476013187)）:**
+    - 押下でアンカーへ来たフォーカスでは開かない。開く待ちを始めるのはキーボードのフォーカスだけである（`FocusManager.LastInputWasKeyboard`）。アンカーの押下は、開いたカードにとって外の押下で、カードを閉じる（「閉じ方」の表）。その押下のフォーカスで待ちを始めると、閉じたカードが `OpenDelay` の後に開き直す。ポインタで開く道は、アンカーに入った時の待ちが受け持つ。Radix の HoverCard の引き金は、どのフォーカスでも開く（radix-ui/primitives `f600ff6` の `packages/react/hover-card/src/hover-card.tsx` 140 行目）。ただし、それは Web のマウスの押下の多くがフォーカスを動かさないことを前提にしている
+    - アンカーの押下は開く待ちを止める。Tooltip の「どのボタンの押下でも隠す」と同じである。開いていたカードは外の押下として閉じ、ポインタがアンカーから出て入り直すまで開かない。Radix も、内容の外の押下で閉じ（同 337 行目の `onPointerDownOutside`）、開くのは `pointerenter` の時だけなので（同 138 行目）、ポインタが引き金の上に残っても閉じたままである
+    - カードが閉じた時（Esc、外の押下、窓の非アクティブ化、スクロール）にフォーカスがアンカーかカードの中にあったら、アンカーへ戻ったフォーカスでは開き直さない。この印は、フォーカスがアンカーから出た時か、ポインタがアンカーに入った時に消す。窓の非アクティブ化のフォーカスアウトでは消さない。非アクティブ化では、カードが先に閉じ（`WindowInput.SetActive`）、フォーカスはそのノードに残り、窓がアクティブに戻るとフォーカスインで戻ってくるためである（`FocusManager.SetActive`）。フォーカスを戻す順と閉じる順のどちらが先でも、Esc の後に開き直さないためである
   - タイマーは Tooltip と同じく、窓の時計（`TimeProvider`）の 1 つのタイマーで数え、待つ間はフレームを回さない
   - 1 つの窓で同時に開くホバーカードは 1 つで、別のアンカーのカードが開くと前のものを閉じる（決定（[PR #1067 の問い 7](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437587461)））。閉じるのは、Tooltip の「窓ごとに同時に 1 つ」（§13.1 の「Tooltip の中身」）と同じく、`HoverCard` が Primitives の内部に窓ごとに持つ状態である。ホバーカードは行 PP1 の種類 1 で開き、種類 1 は §7.3「入れ子」の兄弟の規則で閉じない（行 PP1 の Grill の 1 巡目の 2、[Issue #1094 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7454538191)）。問い 7 の前の文は兄弟の規則で閉じると書いていたが、結果（窓に 1 つ）は変えずに、閉じる仕組みだけを改めた
 - **About（1 巡目の 16 の (c) で決定）:** アプリが渡す `AboutInfo` を見せる `Dialog` である。アセンブリの属性は読まない（§0.1、`aot.mdc`）。Flutter の `AboutDialog` も値を引数で受ける（`material/about.dart` 71〜73 行目）。題は行 LC4 の `aboutListTileTitle`（「{applicationName} について」）で、ボタンは「閉じる」（`closeButtonLabel`、`Cancel` の種類）と、`Licenses` がある時だけの「ライセンスを見る」（`viewLicensesButtonLabel`）である。「ライセンスを見る」は、題を `licensesPageTitle` にした 2 つ目のダイアログを重ねて開き、パッケージごとの文を並べる（決定（[PR #1067 の問い 8](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437587461)）。Flutter はページを積む `showLicensePage` で開く（`material/about.dart` 295〜310 行目）。XylemUI のページの積み重ねは行 NS1 である）
 - **値を 1 つ聞くダイアログ（1 巡目の 16 の (a) で決定）:** `PromptAsync` は 1 行の `TextField` を本文に置く
   - **検証（決定（[PR #1067 の問い 10](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437587461)））:** 肯定のボタンはいつも使える。肯定を押すか Enter を押した時に `Validate` を呼び、文字が返れば閉じずに、その文を行 B9 のフォームの枠の誤りとして欄に付け、欄にフォーカスを戻す。誤りを出した後は、欄の文字が変わるたびに `Validate` を呼び直し、誤りの文を書き換える。開いたばかりの欄は誤りの見た目にしない。Flutter の `TextFormField` の既定（`AutovalidateMode.disabled`。`widgets/form.dart` 885〜894 行目、`material/text_form_field.dart` 215 行目）も、送るまで誤りを出さない。使えないボタンは理由を伝えられず、キーボードの利用者には押せない理由が分からない
+    - 行 B9 の形での書き方: 本文の欄を行 B9 の `Field` で包み、`Validate` を規則にした `FieldValidation<string>` を渡す。「いつ見せるか」は行 B9 の既定の「送った時」で、`Form` は使わない。肯定のボタンと Enter が `FieldValidation.Validate()` を呼ぶ（行 B9 の問い 27 の「`Form` の外の送った時」）。誤りを出した後に変わるたびに検証し直すのも、行 B9 の既定の動きである。誤りの文は `Field` が error-message と Invalid とライブリージョンで a11y に届ける（§13.1「文字の入力の組」の「フォームの枠」）
 - **大きさ（1 巡目の 9 で決定）:** Primitive のダイアログは、内容の箱の最大の大きさを、窓のクライアント領域から `Margin` を引いた大きさにする。最小の大きさ（テーマの値）より窓が小さい時は、窓の上限が勝つ。Fluent v9 は最小の大きさを持たない（下の「テーマ」）ので、Fluent のテーマではこの規則は働かず、アプリが内容に最小の大きさを書いた時だけ働く。`DialogPresenter` の面は、題とボタンの並びを動かさず、本文と中身をスクロールの箱に入れる（WinUI の本文の ScrollViewer、`ContentDialog_Partial.cpp` 2013 行目）
 - **動き（1 巡目の 12 で決定）:** `DialogOptions.Motion` は面の動き、`BackdropMotion` は背景の動きである。Primitive の既定はどちらも動きなし。今の `Motion` はポップアップの根全体を動かしているが、面の箱だけを動かす形に改める。Fluent v9 は面を `Scale`、背景を `FadeRelaxed` で別に動かす（`react-dialog/library/src/components/DialogSurfaceMotion.ts` 4〜10 行目、`DialogBackdropMotion.ts` 3 行目）。WinUI は面を 1.05 倍から 1 倍へ縮めながら現す（`ContentDialog_themeresources.xaml` 96〜113 行目）。Flutter は全体を 150 ms でフェードする（`dialog.dart` 1853・1865・1879 行目）。動きを減らす設定の時は §2.14 の規則に従う
 - **a11y の役と状態（1 巡目の 10 で決定）:**
@@ -1781,16 +1796,411 @@ public readonly record struct DialogSurface(Element? Title, Element? Message, El
   2. Flyout（`Standard`）と Popconfirm
   3. Drawer
   4. Flyout（`Transient`）とホバーカード（行 PP1 の実装の 1 つ目の後）
-  5. `PromptAsync`（行 B9 のフォームの枠の後）と About
+  5. `PromptAsync`（行 B9 の実装の 1 つ目（フォームの枠）の後）と About
   6. Theme.Fluent: 上の「テーマ」の部品と値、Fluent の `DialogPresenter`、golden（行 B1 の実装の 5 つ目の後）
   - 文言を持つ 1・5・6 は、行 LC4 の実装の 2 つ目（翻訳のパッケージ）のマージを待つ
+
+**文字の入力の組（行 B9。Grill は 3・6・10・12・13 巡目（Issue #863・#910・#917・#927・#931）と、行 B9 の Grill の 1〜4 巡目（Issue #1151））:** §13.1「出す部品の範囲」の組 B9 の部品である。行 B9 の Grill の問い 1〜80 と、設計の PR #1212 の問い 1〜17 は、オーナーがすべて推奨のとおりに決めた。下では、Grill の答えの項に「問い N で決定」、PR の答えの項に「決定（PR #1212 の問い N）」と書く。答えと問いの本文は、次のコメントにある。
+
+- 問い 1〜15・18〜21: 答えは [Issue #1151 のコメント 7476450391](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476450391)、問いは [1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476425737)
+- 問い 16・17・22: 答えは [コメント 7476466599](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476466599)、問いは [1 巡目の残り](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476450391)
+- 問い 23〜42: 答えは [コメント 7476614424](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476614424)、問いは [2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476597521)
+- 問い 43〜67: 答えは [コメント 7621615222](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7621615222)（オーナーの確認は [コメント 7623995860](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7623995860)）、問いは [3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476861709)
+- 問い 68〜80: 答えは [コメント 7624109143](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7624109143)、問いは [4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7624079148)
+- PR #1212 の問い 1〜16: 答えは [PR #1212 のコメント 7622008046](https://github.com/YUKIKEDA/XylemUI/pull/1212#issuecomment-7622008046)、問いは PR #1212 の本文
+- PR #1212 の問い 17（4 巡目の型をコンパイルして見つけた `FromText` の形）: 答えは [PR #1212 のコメント 7625149800](https://github.com/YUKIKEDA/XylemUI/pull/1212#issuecomment-7625149800)、問いは [PR #1212 のコメント 7625119701](https://github.com/YUKIKEDA/XylemUI/pull/1212#issuecomment-7625119701)
+
+Grill の問いは 4 巡目で尽きた。決まっていない項目は無い。
+
+比べた版と読み方は次のとおりである。
+
+- `.repos/` の tag で読んだもの: Avalonia 12.1.4、Flutter 3.47.8、zed v1.25.3
+- `.repos/` のコミットで読んだもの: Fluent v9 は `.repos/fluentui` の `1f59fc2`、WinUI は `.repos/microsoft-ui-xaml` の `3f2cbed`（行 B7 の節の WinUI は `63a885f3d6` で、版が違う）
+- GitHub の版で読んだもの（3 巡目）: dotnet/runtime `v10.0.0`、dotnet/winforms `v10.0.0`、input-otp `cf81845`、Radix Primitives `f600ff6`、shadcn/ui `e4734c7`、CommunityToolkit/Windows `73f0834`。パスは各リポジトリの根から書く
+- そのほか: GTK は tag `4.18.6` の `gtk/gtkeditablelabel.c` を、WAI-ARIA APG は「Spinbutton Pattern」のページを読んだ
+
+Flutter のパスは `packages/flutter/lib/src/` から、Avalonia は `src/Avalonia.Controls/` から、Fluent v9 は `packages/react-components/` から書く。WinUI の `NumberBox.*` は `controls/dev/NumberBox/`、`PasswordBox.cpp` は `dxaml/xcp/core/native/text/Controls/`、ほかの WinUI のファイルは、パスを書いたもののほかは `dxaml/xcp/dxaml/lib/` にある。
+
+- **部品:** TextField、パスワードの欄、NumberBox、MaskedTextBox、AutoComplete（打てる ComboBox を含む）、検索の欄、トークンの欄、OTP の欄、`@` で候補を出す欄、内容で伸びる複数行の欄、欄の前後の付属物、その場で編集できるラベル、フォームの枠（`Field`・`Form`・検証の手助け）、情報ボタン付きのラベル。どれも振る舞いを持つので、Primitives とテーマの両方に置く。リッチテキストの欄と表示は行 RT1 に分けた（Grill の 3 巡目、Issue #863）。見た目の無い候補の一覧は行 PP1 に移した（§13.1「候補の一覧」）
+- **前に要る行:** IME（行 P02c）、a11y の関係と状態（行 AX1）、キーマップ（行 KM1〜KM3）、数値の解析（行 LC2）、部品の文言（行 LC4）、テーマの土台（行 TH1〜TH3）は済んでいる。行 PP1 の候補の一覧（実装の 2 つ目）、行 B1 の RepeatButton（NumberBox の増減のボタン）、行 B7 の Flyout（情報ボタン付きのラベル）は、下の「実装の PR の分け方」のとおり、それぞれを使う PR の前に入る
+- **後の行が待つもの:** 行 B7 の実装の 5 つ目（`PromptAsync`）と行 B12 の欄は、下の実装の 1 つ目（フォームの枠）を待つ。行 B2b は検索の欄を部品として使う（問い 4）
+
+```csharp
+// XylemUI.Primitives の Primitive に足す
+// フォームの枠（実装の 1 つ目）。Field の 4 つの役（ラベル・欄・補助の文・知らせ）は Grill の 10 巡目、ほかの形と名前はPR #1212 の問い 1 で決定
+public static Element Field(Element label, Element control, FieldOptions? options = null);
+public static Element Form(FormState state, Func<Element> content);   // 問い 12
+
+public sealed record FieldOptions
+{
+    public Element? Help { get; init; }                              // 補助の文。described-by（問い 30）
+    public IReadOnlySignal<FieldMessage?>? Message { get; init; }    // アプリの知らせ（問い 9）
+    public FieldValidation? Validation { get; init; }                // 問い 23。渡すと Form に登録される
+    public bool Required { get; init; }                              // 問い 24
+    public Func<FieldParts, Element>? Layout { get; init; }          // 問い 29・59
+}
+
+public readonly struct FieldParts                                   // 問い 59。Primitive が作り、a11y の関係を付けてから渡す
+{
+    public Element? Label { get; }                                  // Control だけが必須（問い 59）
+    public Element Control { get; }
+    public Element? Message { get; }                                // 知らせの文のノード（ライブリージョン、問い 10）
+    public Element? Help { get; }
+    public IReadOnlySignal<FieldMessageKind> MessageKind { get; }  // 見せている知らせの種類（問い 25 の順で選んだもの）
+    public bool Required { get; }
+}
+
+public enum FieldMessageKind : byte { None, Error, Warning, Success }   // 問い 9
+public readonly record struct FieldMessage(FieldMessageKind Kind, string Text);
+
+public enum ValidationTiming : byte { OnSubmit, OnChange, OnBlur }      // 問い 11・26。既定は OnSubmit
+
+public abstract class FieldValidation                                   // Form と Field が値の型によらずに持つ
+{
+    public IReadOnlySignal<string?> Error { get; }                      // 規則の誤り（問い 23）
+    public bool Validate();                                             // 規則を走らせ、誤りが無ければ true
+    public void Reset();                                                // 作った時の値に戻し、誤りと「触った」を消す（問い 28）
+}
+
+public sealed class FieldValidation<T> : FieldValidation                // 問い 23。アプリが作る
+{
+    public FieldValidation(Signal<T> value, Func<T, string?> rule, ValidationTiming? timing = null);   // timing の null は Form の既定
+}
+
+public sealed class FormState                                          // 問い 12・26・28。アプリが作る
+{
+    public FormState(ValidationTiming timing = ValidationTiming.OnSubmit);
+    public bool Validate();      // すべてを検証し、誤りがあれば最初の誤りの欄にフォーカスして false
+    public void Reset();         // すべての FieldValidation.Reset
+    public void ClearErrors();   // 値を変えずに誤りだけを消す
+}
+
+public sealed class FieldContext                                      // 問い 8。部品が組み立ての時に引く
+{
+    public static Context<FieldContext?> Current { get; }
+    public bool Required { get; }                                       // Field.Required（問い 24）
+    public void Attach(Element focusTarget);                            // 関係を付けるノード（問い 8）
+    public void ReportProblem(IReadOnlySignal<string?> problem);        // 部品が見つけた誤り（問い 25）
+}
+
+// 編集の通り道（実装の 2 つ目）。TextEdit と TextFormatter は問い 7、組み込みの 4 つは問い 34。入れ物のクラスの名前はPR #1212 の問い 2 で決定
+public readonly record struct TextEdit(string Text, TextSelection Selection);
+public delegate TextEdit TextFormatter(in TextEdit before, in TextEdit after);
+
+public static class TextFormatters
+{
+    public static TextFormatter MaxLength(int graphemes);
+    public static TextFormatter Allow(Func<Rune, bool> keep);
+    public static TextFormatter Deny(Func<Rune, bool> drop);
+    public static TextFormatter DigitsOnly { get; }
+}
+
+// TextFieldOptions に足す（§4.9 の一覧）
+public int MinLines { get; init; } = 1;                     // 問い 1。複数行の欄だけが読む
+public int? MaxLines { get; init; }                         // 問い 1。null は上限なし
+public Func<Element>? Leading { get; init; }                // 問い 2
+public Func<Element>? Trailing { get; init; }               // 問い 2
+public IReadOnlyList<TextFormatter>? Formatters { get; init; }   // 問い 7
+public TextDecorator? Decorate { get; init; }                    // 10 巡目、問い 46・47・56。形はPR #1212 の問い 14 で決定
+
+public delegate void TextDecorator(string text, IReadOnlyList<AtomicRange> ranges, ref TextDecorationWriter writer);
+public ref struct TextDecorationWriter
+{
+    public void Style(int start, int length, in SpanStyle style);     // §4.8 の範囲のスタイル
+    public void Ghost(int index, string text, in SpanStyle style);    // 値に入らない見せるだけの文字（マスクの空きの字）
+}
+
+// 部品。形と名前はPR #1212 の問い 3〜7・9 で決定
+public static Element SearchField(Signal<string> text, SearchFieldOptions? options = null);           // 問い 4
+public static Element PasswordField(Signal<string> text, PasswordFieldOptions? options = null);       // 問い 18〜20・39・40
+public static Element NumberBox(Signal<double?> value, NumberBoxOptions? options = null);            // 12 巡目、問い 13〜17・35〜38
+public static Element AutoComplete<T>(Signal<string> text, IReadOnlySignal<IReadOnlyList<T>> items, Func<T, Element> item,
+    Func<T, string> textOf, AutoCompleteOptions<T>? options = null);                                    // 問い 3・33
+public static Element InfoLabel(Element label, Func<Element> info, InfoLabelOptions? options = null); // 問い 21
+public static Element EditableLabel(Signal<string> text, EditableLabelOptions? options = null);      // 問い 22
+
+// 3 巡目の部品。関数と options の名前、引数の並びは PR #1212 の問い 16 で決定。中の設定は問い 44・50・51・54〜56
+public static Element MaskedTextBox(string mask, Signal<string> raw, MaskedTextBoxOptions? options = null);  // 12 巡目、問い 41・42・55〜58
+public static Element OtpField(Signal<string> text, int length, OtpFieldOptions options);                    // 12 巡目、問い 51〜54
+public static Element MentionField<T>(Signal<string> text, IReadOnlySignal<IReadOnlyList<T>> items, Func<T, Element> item,
+    Func<T, string> textOf, MentionFieldOptions<T>? options = null);                                        // 10 巡目、問い 43〜47
+public static Element TokenField<T>(Signal<IReadOnlyList<T>> values, IReadOnlySignal<IReadOnlyList<T>> items, Func<T, Element> item,
+    Func<T, string> textOf, TokenFieldOptions<T> options);                                                 // 13 巡目、問い 48〜50・68〜70
+
+public sealed record MaskedTextBoxOptions
+{
+    public Signal<string>? Formatted { get; init; }        // 整形した文字（12 巡目の 2 つ目のシグナル）
+    public char PromptChar { get; init; } = '_';           // 問い 56
+    public bool HidePromptOnLeave { get; init; }           // 問い 56
+    public bool AsciiOnly { get; init; }                   // 問い 55
+    public bool Required { get; init; }                    // Field.Required と OR（問い 24）
+    public Action<MaskRejection>? OnRejected { get; init; } // 問い 77。字を捨てるたびに呼ぶ
+}
+
+public readonly record struct MaskRejection(int Position, MaskRejectionReason Reason);   // 問い 77
+public enum MaskRejectionReason : byte { DigitExpected, LetterExpected, AlphanumericExpected, SignedDigitExpected, AsciiExpected, InvalidInput, NoEditPosition }   // 問い 77。MaskedTextResultHint の失敗の値のうち、XylemUI の文法で起きるもの
+
+public sealed record OtpFieldOptions
+{
+    public required Func<OtpSlot, Element> Slot { get; init; }     // 問い 51
+    public IReadOnlyList<int>? Groups { get; init; }               // 問い 51。例は [3, 3]。和が length でなければ ArgumentException
+    public Func<Element>? GroupSeparator { get; init; }            // 問い 51。a11y から外す
+    public Func<Rune, bool>? Allow { get; init; }                  // 問い 53。null は数字だけ（DigitsOnly）
+    public Action<string>? OnComplete { get; init; }               // 問い 54
+}
+
+public readonly record struct OtpSlot(int Index, Rune? Char, bool IsActive, bool HasFakeCaret, string? Placeholder);   // 問い 51
+
+public sealed record MentionFieldOptions<T>
+{
+    public IReadOnlyList<char> Triggers { get; init; } = ['@'];                 // 問い 44。'#'・'/' も置ける
+    public Func<string, int, TextSelection?>? FindWord { get; init; }          // 問い 44。文字とキャレットから語の範囲。null は既定の規則
+    public Func<T, object?>? TagOf { get; init; }                               // 問い 46。範囲の tag（ID）
+    public TextEditing? Editing { get; init; }                                  // 範囲を読む口（問い 45）
+}
+
+public sealed record TokenFieldOptions<T>
+{
+    public required Func<T, string> NameOf { get; init; }       // 問い 49。チップの a11y の名前
+    public IReadOnlyList<char> Separators { get; init; } = [];  // 問い 50
+    public TokenFromText<T>? FromText { get; init; }            // 問い 69、PR #1212 の問い 17。null は候補だけ
+}
+
+public delegate bool TokenFromText<T>(string text, out T value);   // PR #1212 の問い 17。false はチップにしない
+
+// TextEditing（§4.7）に足す。問い 45
+public void InsertAtomic(TextSelection range, string text, object? tag);
+public IReadOnlySignal<IReadOnlyList<AtomicRange>> AtomicRanges { get; }
+public readonly record struct AtomicRange(int Start, int Length, object? Tag);   // 形はPR #1212 の問い 16 で決定
+
+public sealed record NumberBoxOptions   // 欄の名前と、Min・Max を null で「なし」にする形はPR #1212 の問い 4 で決定
+{
+    public double? Min { get; init; }                        // null は下限なし
+    public double? Max { get; init; }
+    public double Step { get; init; } = 1;                   // 正で有限でなければ init で ArgumentOutOfRangeException
+    public double? LargeStep { get; init; }                  // null は Step の 10 倍（問い 35）
+    public bool SpinButtons { get; init; } = true;           // 問い 36
+    public bool Wrap { get; init; }                          // 問い 37
+    public bool AcceptsExpression { get; init; }             // 問い 17
+    public bool Required { get; init; }                      // Field.Required と OR（問い 24）
+    public NumberFormatter? Formatter { get; init; }         // 問い 15。Decimal か Percent か Currency。null は窓のロケールの Decimal
+    public Func<ReadOnlySpan<char>, double?>? Parse { get; init; }   // 問い 15。渡すと Formatter より先に使う
+    public Func<double, string>? Format { get; init; }       // 問い 15
+    public Func<NumberBoxButton, Element, Element>? SpinButton { get; init; }   // 増減のボタンの見た目（問い 36）
+}
+
+public enum NumberBoxButton : byte { Increase, Decrease }
+```
+
+`SearchFieldOptions`・`PasswordFieldOptions`・`AutoCompleteOptions<T>`・`InfoLabelOptions`・`EditableLabelOptions` の欄は、下の各部品の項に書く。
+
+**フォームの枠（実装の 1 つ目）**
+
+- **`Field` が関係を付けるノード（問い 8 で決定、[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476425737)）:** `Field` は Context の鍵 `FieldContext.Current` を置く。包んだ部品は、組み立ての時にそれを引き、自分のフォーカスするノード（NumberBox の欄、行 B12 の区切られた欄の根）を `Attach` で渡す。`Field` は、そのノードに labelled-by（ラベル）、described-by（下の「described-by の順」）、error-message、Invalid、`Required` を付ける。誰も `Attach` しなければ、`control` の要素そのものに付ける。Fluent v9 も、部品が `useFieldControlProps_unstable` で枠から引く形である（`react-field/library/src/components/Field/Field.types.ts` 55〜63 行目）。費用は、組み立ての時に Context を 1 回引くだけである（RadioGroup と同じ形）
+  - 包んだ部品が `Attach` を 2 回呼んだ時と、2 つの部品が同じ `Field` に `Attach` した時は、`InvalidOperationException` を投げる（決定（[PR #1212 の問い 1](https://github.com/YUKIKEDA/XylemUI/pull/1212#issuecomment-7622008046)））
+- **知らせの種類（問い 9 で決定、[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476425737)）:** 誤りに加えて、警告・成功・種類の無い知らせを `IReadOnlySignal<FieldMessage?>` で持つ。Invalid と error-message は、誤りの時だけ付ける。Fluent v9 は `validationState?: 'error' | 'warning' | 'success' | 'none'` を持つ（`Field.types.ts` 86 行目）。Flutter・zed・Avalonia は誤りだけである
+- **見せる誤りの選び方（問い 25 で決定、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476597521)）:** `Field` が見せる誤りは、次の順で最初にあるものである。1. 部品が `FieldContext.ReportProblem` で渡した誤り（NumberBox の「読めない」「範囲の外」、行 B12 の `DateInputProblem`、MaskedTextBox の未完了）。2. `FieldValidation.Error`（アプリの規則と、問い 24 の必須の誤り）。3. `FieldOptions.Message` が `Error` の時のその文。誤りが無ければ、`Message` の警告・成功・種類の無い知らせを見せる。部品の誤りがある間は、アプリの規則の誤りを見せない。読めない文字にはアプリの規則に渡す値が無いので、アプリが 2 つを合わせる形は採らない。Avalonia の `NumericUpDown` も、読めない値を部品の中で誤りにする（`NumericUpDown/NumericUpDown.cs` 1133〜1141 行目）
+- **必須（問い 24 で決定、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476597521)）:** `FieldOptions.Required` は、関係を付けるノードに `SemanticsStates.Required` を付ける。空を自分で調べる部品（NumberBox、行 B12 の日付の欄、MaskedTextBox）は、`FieldContext.Required` と自分の options の `Required` を OR で読み、空の誤りを `ReportProblem` で渡す。`FieldValidation` は、`Field` が必須で値が空の時、規則を呼ばずに行 LC4 の新しい文言で誤りを作る。Flutter の `material_en.arb` に必須の文は無い（322・332・382 行目の誤りの文だけ）ので、文言は英語と日本語だけである。Fluent v9 の `required` は印と `aria-required` だけである（`Field.types.ts` 92 行目、`react-field/library/src/contexts/useFieldControlProps.ts` 107〜111 行目）が、それでは「必須の印があるのに空で通る」欄ができる
+  - 空の判定: 値が `null` か、長さ 0 の `string`（決定（[PR #1212 の問い 8](https://github.com/YUKIKEDA/XylemUI/pull/1212#issuecomment-7622008046)））。空白だけの文字は空にせず、アプリの規則で扱う
+- **`Field` の無い部品の誤り（決定（[PR #1212 の問い 15](https://github.com/YUKIKEDA/XylemUI/pull/1212#issuecomment-7622008046)））:** 問い 25 は `Field` に包んだ部品を決めた。`Field` に包まれていない NumberBox・MaskedTextBox・行 B12 の欄は、部品の誤りがある間、自分の関係を付けるノードに Invalid だけを付け、文は出さない。文を見せたいアプリは `Field` で包む。行 B12 の欄の誤りは `Problem` のシグナルでもアプリに届く
+- **検証の手助け（問い 23 で決定、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476597521)）:** アプリが作る `FieldValidation<T>` は、`Signal<T>` の値、規則 `Func<T, string?>`（`null` を返せば通る）、「いつ見せるか」の上書きを受ける。誤り（`IReadOnlySignal<string?>`）、`Validate()`、`Reset()` を持つ。`Field` に渡すと、近い `Form` に登録され、`Field` が破棄されると外れる。`TextEditing`（§4.7）と同じく、アプリが作った物を渡す形である。Flutter は値と検証の関数を `FormFieldState` に持つ（`widgets/form.dart` 477・579・639 行目）
+  - 1 つの `FieldValidation` を 2 つの `Field` に渡すと、2 つ目の組み立てで `InvalidOperationException` を投げる（`TextEditing` と同じ）
+- **いつ見せるか（問い 11・26 で決定、[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476425737)、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476597521)）:** 既定は「送った時」で、そこで誤りが出た欄は、その後は値が変わるたびに検証し直す。ほかに「打つたび」（値が変わるたび）と「離れた時」（関係を付けるノードからフォーカスが離れた時）を選べる。既定は `Form`（`FormState` の引数）に置き、`FieldValidation` の `timing` が上書きする。どちらも無ければ「送った時」である。Flutter の既定は `AutovalidateMode.disabled` で（`widgets/form.dart` 885〜909 行目）、`Form.autovalidateMode`（221 行目）と `FormField.autovalidateMode`（616 行目）の両方を持つ。この既定は、行 B7 の `PromptAsync`（[PR #1067 の問い 10](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437587461)）と同じ形である
+- **`Form`（問い 12 で決定、[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476425737)）:** `Form(FormState state, Func<Element> content)` は、`content` の中の `Field` を Context で登録させる。`FormState.Validate()` は、登録された `FieldValidation` を木の順にすべて検証し、部品の誤りか規則の誤りを持つ最初の `Field` の、関係を付けるノードにフォーカスを移して `false` を返す。`Form` は Enter で送る動きを持たない。Enter は 1 行の欄の `OnSubmit` と行 B7 のダイアログの既定のボタンが受け持つ。Flutter の `Form` も送る動作を持たない（`widgets/form.dart` 318・331・360 行目）
+  - 入れ子の `Form` は、内の `Form` の `Field` を内の `FormState` だけに登録する（Context の近い方。決定（[PR #1212 の問い 1](https://github.com/YUKIKEDA/XylemUI/pull/1212#issuecomment-7622008046)））
+- **`Form` の外の `Field`（問い 27 で決定、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476597521)）:** `Form` の外でも、`Field` と `FieldValidation` は全部働く。外での「送った時」は、包んだ欄の送り（1 行の欄の Enter で `OnSubmit` が走った時）か、アプリが `FieldValidation.Validate()` を呼んだ時である。Flutter の `FormField` も `Form` が無くても働く（`widgets/form.dart` 853 行目の `Form.maybeOf(context)?._register(this)`）。行 B7 の `PromptAsync` は、`Form` を使わず、本文の欄を `Field` と `FieldValidation<string>` で包み、肯定のボタンと Enter で `Validate()` を呼ぶ（§13.1「ダイアログとフライアウトの組」の「値を 1 つ聞くダイアログ」）
+- **`Reset` と `ClearErrors`（問い 28 で決定、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476597521)）:** `FieldValidation` は作られた時の値を覚え、`Reset()` でそれを値のシグナルに書き戻し、誤りと「触った」状態（送った後に変わるたびに検証する状態、離れた時の状態）を消す。`FormState.Reset()` はすべての `FieldValidation` に同じことをする。`FormState.ClearErrors()` は値を変えずに誤りと「触った」状態だけを消す。部品が見つけた誤りは、`Reset` で値が書き戻されると部品が読み直して消す。Flutter の `FormState.reset` も `initialValue` に戻して触った状態を消し（`widgets/form.dart` 331〜337・685〜691 行目）、文字の欄は作られた時の文字を書き戻す（`material/text_form_field.dart` 390・432〜438 行目）。Flutter には `clearError` もある（`widgets/form.dart` 338〜349 行目）
+- **並べ方（問い 29 で決定、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476597521)）:** Primitive の `Field` は向きを持たない。ラベル・欄・補助の文・知らせを受けて並べる関数 `FieldOptions.Layout` で、外から並べる。`null` は縦に並べるだけの箱である。縦と横の向きは Theme.Fluent の Field が持つ。Fluent v9 は `orientation`（既定は vertical、`Field.types.ts` 71 行目）を持ち、横のラベルの幅 33% はスタイルの値である（`react-field/library/src/components/Field/useFieldStyles.styles.ts` 27〜38 行目）。zed は縦だけである（`crates/ui_input/src/input_field.rs` 176〜180 行目）
+  - **`Layout` に渡す形（問い 59 で決定、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476861709)）:** Primitive が作った要素を `readonly struct FieldParts` で渡す。中身は `Label`・`Control`・`Message`・`Help`（`Control` のほかは `Element?`）、見せている知らせの種類のシグナル、`Required` である。labelled-by などの a11y の関係は Primitive が付けてから渡し、`Layout` は並べて包むだけにする。`Layout` が `null` なら、縦に［ラベル、欄、知らせ、補助の文］と並べる。Fluent v9 の Field も要素の slot で持ち（`react-field/library/src/components/Field/Field.types.ts` 16〜44 行目）、［label、子、validationMessage、hint］の順に並べる（`renderField.tsx` 23〜32 行目）。Flutter の `InputDecoration` も `Widget?` で受ける（`material/input_decorator.dart` 3010・3098・3224 行目）。文字とシグナルを渡してテーマが要素を作る形では、テーマを書き換えると labelled-by が黙って外れる
+- **described-by の順（問い 30 で決定、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476597521)）:** described-by は［誤りでない知らせ（問い 9）、補助の文］の順にする。誤りは error-message だけで付け、described-by には入れない。Fluent v9 は `[validationMessageId, hintId, …]` の順である（`useFieldControlProps.ts` 96〜100 行目）。XylemUI の Windows の折り込みは、Invalid の時に error-message を先に、次に described-by を並べる（`src/XylemUI.Core/Accessibility/AccessibilityTree.cs` 1033〜1057 行目の `DescriptionOf`）ので、誤りを described-by にも入れると Windows で 2 回読まれる
+- **読み上げ（問い 10 で決定、[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476425737)）:** 知らせの文のノードは、ライブリージョンを polite（`SemanticsLive.Polite`）にする。`FormState.Validate()` で最初の誤りにフォーカスを移す時は、別に読み上げさせない。フォーカスの移動で、名前と説明（誤りの文）が読まれる。Flutter は `Form` の検証で assertive に読ませる（`widgets/form.dart` 386〜403・430〜435 行目）が、フォーカスを動かさない。XylemUI はフォーカスを移すので、assertive にすると同じ文が 2 回読まれる
+- **ほかの部品への使い方（Grill の 10 巡目、Issue #917）:** `Field` は任意の部品を包み、Select・Checkbox・Slider・NumberBox・行 B12 の欄にも使う。行 B2a の部品が見出しを持たないのは、`Field` のラベルが受け持つからである（§13.1「選ぶ組」の「名前」）
+
+**編集の通り道（実装の 2 つ目）**
+
+- **formatter（Grill の 10 巡目、Issue #917。形は問い 7 で決定、[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476425737)）:** すべての編集（打鍵、貼り付け、削除、元に戻す以外の命令、IME の確定、a11y の SetValue）は、欄の文字のシグナルに書く前に、`TextFieldOptions.Formatters` を順に通す。各 formatter は前の値と後の値（文字と選択、`TextEdit`）を受け、新しい値を返す。返した値の選択は、文字の長さに収める。変換中の文字には効かせず、確定の時に効かせる（§4.7 の `MaxLength` と同じ）。元に戻す履歴には、整形した後の編集を記録する。アプリが文字のシグナルに書いた値は通さない（Flutter も、controller に書いた値には formatter を掛けない）。Flutter は選択を持つ値を受け（`services/text_formatter.dart` 108 行目）、`List<TextInputFormatter>` を順に通す（`widgets/editable_text.dart` 1620 行目）。行 PP1 の `TextEditingValue(Text, Composition)` は選択を持たず、マスクの字を差し込んだ後のキャレットの位置を書けないので、使い回さない
+  - **formatter の順（問い 53 で決定、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476861709)）:** 10 巡目の「`MaxLength` を最初の組み込みの formatter にする」は、「最初に作る組み込み」という意味にとどめる。formatter を並べる順は、欄ごとに決める。OTP の欄は「`DigitsOnly`（または `Allow`）、`MaxLength`」の順に並べ、貼った「123-456」は、数字でない字が落ちてから N 字で切られて「123456」になる。`MaxLength` を先に通すと「12345」になる。Radix も字を落としてから切る（`packages/react/one-time-password-field/src/one-time-password-field.tsx` 256〜275・383〜395 行目）。input-otp は切ってから、型に合わなければ全体を拒む（`packages/input-otp/src/input.tsx` 294〜298・346〜350 行目）
+  - TextField では、`TextFieldOptions.MaxLength` を渡すと、欄が `TextFormatters.MaxLength` を `Formatters` の後に足して通す（決定（[PR #1212 の問い 9](https://github.com/YUKIKEDA/XylemUI/pull/1212#issuecomment-7622008046)）。Flutter も `LengthLimitingTextInputFormatter` をアプリの formatter の後に通す、`material/text_field.dart` 229〜230・1554〜1556 行目）
+  - 費用: formatter を付けない欄と、`after` をそのまま返す formatter を付けた欄の 1 打は、口を足す前の main と同じ割り当てである。`TextEdit` は値の型で、`in` で渡すので、そのまま返す formatter は割り当てない。下の「測ること」の 1 で測る
+- **組み込みの formatter（問い 34 で決定、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476597521)）:** `MaxLength`、文字ごとの述語で残す `Allow(Func<Rune, bool>)`、落とす `Deny(Func<Rune, bool>)`、`DigitsOnly` の 4 つである。`Allow` と `Deny` は、編集で入った文字だけを述語で調べ、落とした文字の分だけ選択を前へずらす。Flutter は正規表現で受ける `FilteringTextInputFormatter.allow`・`deny`（`services/text_formatter.dart` 269・273・299 行目）、`digitsOnly`（428 行目）、`LengthLimitingTextInputFormatter`（445 行目）を持つ。XylemUI の `src/` は `System.Text.RegularExpressions` を使っていないので、正規表現の形は下の「測ること」の 4 で NativeAOT の大きさを測ってから問い直す
+- **内容で伸びる複数行の欄（問い 1 で決定、[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476425737)）:** `MinLines`・`MaxLines` は、複数行の欄の高さを行の数で決める。間の行数では内容に合わせて伸び、`MaxLines` を超えたら縦にスクロールする。行の高さは欄の文字の行の高さ（§4.6）である。1 行の欄は 2 つを読まない。`MinLines` が 1 未満か、`MaxLines` が `MinLines` 未満なら、init アクセサーで `ArgumentOutOfRangeException` を投げる。Avalonia は `MinLinesProperty`・`MaxLinesProperty`（`TextBox.cs` 153・147 行目）、Flutter は `minLines`・`maxLines`（`widgets/editable_text.dart` 1327・1279 行目）で持つ。別の Primitive にすると、IME・formatter・a11y の口を 2 つの入口に持つことになる
+- **欄の前後の付属物（問い 2 で決定、[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476425737)）:** TextField の箱の中に、前と後の枠（`Leading`・`Trailing`）を置く。枠を押すと欄がフォーカスを取る（枠の中のフォーカスできるノードを押した時は、そのノードの規則のとおり）。見せるボタン・消すボタン・NumberBox の増減のボタンも、部品がこの枠に置く。Avalonia は `InnerLeftContent`・`InnerRightContent`（`TextBox.cs` 243・249 行目）で持ち、見せるボタンと消すボタンもここに入る（Fluent のテーマの `TextBox.xaml` 251〜255・273 行目）。Flutter は `prefix`・`suffix`・`prefixIcon`・`suffixIcon`（`material/input_decorator.dart` 633〜636 行目）、Fluent v9 は `contentBefore`・`contentAfter`（`react-input/library/src/components/Input/Input.types.ts` 24・27 行目）で持つ。任意の部品を包む `InputGroup` は持たない
+- **飾りの口（Grill の 10 巡目、Issue #917）:** 欄の文字から計算する飾り（マスクの空きの字、メンションの色）を書く口を `TextFieldOptions` に足す（Flutter の `buildTextSpan`）。3 巡目で、使う側が決まった。MaskedTextBox の空きの字は欄の文字に入れず、この口で描く（問い 56）。メンションは入れた文字のまま見せ、この口で色を付ける（問い 46）。飾りは、レイアウトの時に、確定した値と不可分の範囲から計算する（問い 47 の 5）。口の形は、`TextFieldOptions.Decorate`（`TextDecorator?` の委譲。`null` は飾りなし）にし、委譲は確定した文字と不可分の範囲と書き手を受ける。書き手は、文字の範囲に §4.8 の `SpanStyle` を付ける `Style(start, length, in SpanStyle)` と、値に入らない見せるだけの文字を置く `Ghost(index, string, in SpanStyle)` の 2 つを持つ。`Ghost` の文字は、キャレット・選択・当たり判定・IME の写し・a11y の値に入らない（決定（[PR #1212 の問い 14](https://github.com/YUKIKEDA/XylemUI/pull/1212#issuecomment-7622008046)））。Flutter の `buildTextSpan` も、書いた後の値から呼ぶ（`widgets/editable_text.dart` 5955〜5960・6093〜6097 行目）
+- **1 つの編集の順（問い 47 で決定、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476861709)）:** 1 つの編集を、次の順に通す。1. 不可分の範囲に触れる Backspace・Delete・単語の削除を、範囲の全体に広げる。2. formatter の列に通す。3. 差分で範囲をずらすか外す。4. 値を書く。5. 飾りは、レイアウトの時に、確定した値と範囲から計算する。formatter には押したキーが分からないので、範囲の扱いを組み込みの formatter にはしない。広げる前に formatter を通すと、formatter が範囲の一部だけを消す編集を見る。Flutter は formatter を値を書く前に通す（`widgets/editable_text.dart` 4713〜4729・4751 行目）。zed は範囲の判定を編集の手前で行う（`crates/editor/src/display_map/fold_map.rs` 1079〜1090 行目、`movement.rs` 39〜47・66〜73 行目、`editor.rs` 5248〜5293 行目）
+
+**検索の欄・AutoComplete・打てる ComboBox（実装の 5 つ目）**
+
+- **検索の欄（問い 4 で決定、[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476425737)）:** TextField の上に作る別の Primitive `SearchField` である。役は SearchBox で、`Trailing` に消すボタンを置く。消すボタンは Tab で止まらず、押すと文字を空にして欄にフォーカスを残す。Enter で `OnSubmit` を呼ぶ。Fluent v9 の消すボタンは `tabIndex: -1`（`react-search/library/src/components/SearchBox/useSearchBox.tsx` 143〜147 行目）、Avalonia は `Focusable=False`（`TextBox.xaml` 35〜38 行目）である。行 B2b が部品として使うので、`TextFieldOptions.Kind` の形は採らない
+  - `SearchFieldOptions` は `Placeholder`・`OnSubmit`・`Editing`（§4.7）と、消すボタンの見た目の口 `ClearButton`（`Func<Element, Element>?`）を持つ。消すボタンは欄にフォーカスがある間だけ出し（問い 65 で決定、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476861709)）、文字が空の間も隠す（決定（[PR #1212 の問い 3](https://github.com/YUKIKEDA/XylemUI/pull/1212#issuecomment-7622008046)）。Avalonia 12.1.4 の Fluent のテーマも、`:focus:not(TextBox:empty)` の時だけ出す。`src/Avalonia.Themes.Fluent/Controls/TextBox.xaml` 270 行目）
+- **候補の一覧を付けた欄の役（問い 5 で決定、[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476425737)。行 PP1 の 1 巡目の 11 が残した問い）:** 一覧を付けた欄（AutoComplete、`.CandidateList` を付けた検索の欄）は役 ComboBox にし、Expanded・controls・active-descendant を持たせる（§7.3「ポップアップの 3 つの種類」の a11y）。一覧の無い検索の欄だけを SearchBox にする。APG は combobox の役を値の欄に付ける。外を Group にして中を Edit にする形（WinUI の `AutoSuggestBoxAutomationPeer_Partial.cpp` 75 行目、Avalonia の `AutoCompleteBoxAutomationPeer` 40 行目）は、開閉が Group に付き、行 PP1 で決めた欄の Expanded と controls の形とずれる
+- **Esc（問い 6 で決定、[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476425737)）:** 一覧が開いていれば、閉じるだけにする（行 PP1 の `TextField && candidates` の行）。閉じている検索の欄では文字を消す。AutoComplete では何もしない。何も消さない時（文字が空の検索の欄、閉じた AutoComplete）は止めずに外へ通し、行 B7 のダイアログの取り消しへ届ける。APG は、閉じている時に Esc で欄を消すことを「任意」としている。行は、検索の欄の部品の文脈の `escape`（§7「既定のキーと動作」の、変換していない欄の Esc）である
+- **候補を選んだ時（問い 31 で決定、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476597521)）:** 検索の欄では、候補を選ぶと（Enter か押下）、`TextOf` で文字を書き、`onChoose` を呼び、続けて `OnSubmit(text)` も呼ぶ。AutoComplete と打てる ComboBox は、選ぶだけで送らない。WinUI の `AutoSuggestBox` も、Enter で選んだ候補を `SubmitQuery` に渡し（`AutoSuggestBox_Partial.cpp` 1149〜1157 行目）、`QueryText` と `ChosenSuggestion` を一緒に渡す（857〜872 行目）
+- **一覧が開いている時の Tab（問い 32 で決定、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476597521)）:** AutoComplete・検索の欄・`@` の欄とも、Tab は候補を選ばずに一覧を閉じ、フォーカスを次へ進める。欄の文字は変えない。行 PP1 で、`TextOf` は選んだ時だけ書くと決めたので、結果は WinUI と同じになる。WinUI は Tab で打った文字に戻して閉じる（`AutoSuggestBox_Partial.cpp` 1127〜1146 行目）。Avalonia は Tab を扱わず、フォーカスを失った時に閉じる（`AutoCompleteBox/AutoCompleteBox.cs` 700〜748・765〜767 行目）。zed のエディタは Tab で候補を入れる（`assets/keymaps/default-windows.json` 844 行目）
+- **打てる ComboBox（問い 3 で決定、[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476425737)）:** AutoComplete に「開くボタン」と「絞らない」設定を足して作る。Select は選ぶだけの部品のままにする。AutoComplete は行 PP1 の `CandidateList` の上に作るので、フォーカスと IME は欄に残る。Flutter も、選ぶだけの `DropdownButton` とは別に、文字の欄を持つ `DropdownMenu<T>` を置く（`material/dropdown_menu.dart` 176・366 行目）。Select に `Editable` を足す形（Avalonia の `ComboBox.IsEditableProperty`、`ComboBox.cs` 47 行目。WinUI の `ComboBox::IsEditable`、`ComboBox_Partial.cpp` 182 行目）は、formatter・IME・`TextEditing` の道を Select にもう 1 つ通すことになる
+  - `AutoCompleteOptions<T>` は、`Filter`（`null` は絞らない。行 PP1 の `CandidateListOptions.Filter` に渡す）、`DropDownButton`（`bool`。開くボタンを `Trailing` に置く）、`Selected`（下の「値」）、行 PP1 の `Placement`・`MaxDropDownHeight`・`Panel` を持つ。開くボタンは Tab で止まらず、Alt+Down と F4 で一覧を全部開く（Select と同じキー）（決定（[PR #1212 の問い 6](https://github.com/YUKIKEDA/XylemUI/pull/1212#issuecomment-7622008046)））
+- **打てる ComboBox の値（問い 33 で決定、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476597521)）:** 値は、文字の `Signal<string>` と、選んだ項目の `Signal<T?>`（`AutoCompleteOptions<T>.Selected`）の 2 つである。文字が変わるたびに、`TextOf(項目)` が文字と Ordinal で一致する最初の項目を書き、無ければ `null` を書く。比べ方を Ordinal にするのは、`InvariantGlobalization` で動かすことと、行 LC2 の「並べ替えは Ordinal」に合わせるためである。Avalonia の `ComboBox` は、`IsEditable` の時に合う項目を `SelectedItem` に書き（`ComboBox.cs` 683〜712 行目）、比べ方は `CurrentCultureIgnoreCase` である。WinUI は `TextSubmitted` を出す（`ComboBox_Partial.cpp` 2529・4313 行目）。Flutter の `DropdownMenu` は、文字の controller と `onSelected(T?)` を別に持つ（`dropdown_menu.dart` 429・458 行目）
+
+**NumberBox（実装の 3 つ目）**
+
+- **値と確定（Grill の 12 巡目、Issue #927）:** 値は `Signal<double?>` で、Enter とフォーカスが離れた時に確定する。解けない文字は消さずに残し、部品の誤り（問い 25）にして Invalid にする。役は SpinButton である。スクロールする箱の中では、ホイールはフォーカスがある時だけ値を変える（Avalonia の `ButtonSpinner.cs` 204 行目）
+- **範囲の外（問い 13 で決定、[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476425737)）:** 打った値が範囲の外なら、丸めずに部品の誤りにして Invalid にする。矢印・PageUp・PageDown・ホイール・増減のボタンで動かす時は、範囲で止める（`Wrap` の時は下の「端で回る」）。Avalonia は既定で丸めず、範囲の外を誤りにする（`NumericUpDown.cs` 47・724〜729・1211〜1223 行目）。APG は範囲の外で aria-invalid にすると書く。Fluent v9 は動かす時に範囲で止める（`react-spinbutton/library/src/components/SpinButton/useSpinButton.tsx` 128・135 行目）。WinUI の既定（`InvalidInputOverwritten`、`NumberBox.cpp` 459〜475 行目）と zed v1.25.3（`crates/settings_ui/src/components/number_field.rs` 502・730 行目）は範囲に丸めるが、12 巡目の「解けない文字は Invalid」と行 B12 の「範囲の外の日は Invalid」に揃える
+- **解析と書式（問い 15・16 で決定、[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476425737)、[1 巡目の残り](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476450391)）:** 行 LC2 の `NumberFormatter`（Decimal・Percent・Currency）を `Formatter` で受ける。既定は窓のロケールの Decimal で、小数の桁は `Step` から決める（Fluent v9 も `step` から決める、`react-spinbutton/library/src/components/SpinButton/SpinButton.types.ts` 89〜92 行目）。`Parse` と `Format` の関数を渡すと、`Formatter` の代わりにそれを使う（単位付きの「12 px」や 16 進の欄）。WinUI は `INumberFormatter2`・`INumberParser` を差し替えられ（`NumberBox.cpp` 494〜497 行目）、Avalonia は `TextConverter` などを持つ（`NumericUpDown.cs` 53・59・89・102 行目）
+  - 通貨（問い 16）: `NumberFormatter` に、通貨の書式の `TryParse` を足す。今は `InvalidOperationException` を投げる（`src/XylemUI.Core/Localization/NumberFormatter.cs` 423〜435 行目）。足すのは NumberBox の PR である（§4.11「解析」）。Avalonia の `NumericUpDown` は、既定で `NumberStyles.Any`（`AllowCurrencySymbol` を含む）と今のカルチャの `NumberFormatInfo` で解析する（`NumericUpDown.cs` 53〜54・89〜90・1176 行目）。WinUI の `CurrencyFormatter` は `INumberParser` を実装し、NumberBox は formatter を parser として呼ぶ（`NumberBox.cpp` 494〜497 行目）。受ける記号は、ロケールの標準の記号・narrow の記号・ISO 4217 のコードで、記号は無くてもよく、位置はロケールのパターンの前か後ろである（決定（[PR #1212 の問い 10](https://github.com/YUKIKEDA/XylemUI/pull/1212#issuecomment-7622008046)））
+- **式（問い 17 で決定、[1 巡目の残り](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476450391)）:** `AcceptsExpression`（既定はオフ）を持つ。オンの時は、確定の時に四則と累乗と括弧の式を計算する。WinUI だけが持ち、既定は false である（`NumberBox.idl` 91〜92 行目）。Flutter 3.47.8 には数値の欄の部品そのものが無く、zed（`number_field.rs` は `parse::<T>()`）、Avalonia、Fluent v9 は持たない。文法は WinUI の `NumberBoxParser.cpp` のもの（12〜73 行目の字句、95〜107 行目の優先順位、182〜253 行目の計算）を写し、数は欄の解析（`Formatter` か `Parse`）で読む。0 で割った時と、計算できない式は、部品の誤り「読めない」にする（決定（[PR #1212 の問い 11](https://github.com/YUKIKEDA/XylemUI/pull/1212#issuecomment-7622008046)））。式の解析の NativeAOT の大きさを下の「測ること」の 3 で測り、重すぎたら問い直す
+- **キー（12 巡目と問い 14・35 で決定。修飾キーは [PR #1212 の問い 12](https://github.com/YUKIKEDA/XylemUI/pull/1212#issuecomment-7622008046) で決定）:** WAI-ARIA APG の「Spinbutton Pattern」の Keyboard Interaction を元にする。部品の文脈は `NumberBox`（欄の `TextField` に足す）である
+
+  | キー | 働き | 上流 |
+  | --- | --- | --- |
+  | Up・Down | `Step` だけ増減する。今の文字が読めればその値から、読めなければ今の値から動かす。Shift・Ctrl・Alt を見ない | APG の Up Arrow・Down Arrow。Fluent v9（`useSpinButton.tsx` 198〜203 行目）と WinUI（`NumberBox.cpp` 538〜547 行目）も修飾キーを見ない |
+  | PageUp・PageDown | `LargeStep`（既定は `Step` の 10 倍）だけ増減する（問い 35）。修飾キーを見ない | APG の Page Up・Page Down（任意）。WinUI の `LargeChange` は決まった 10（`NumberBox.idl` 47〜52 行目）、Fluent v9 は `stepPage = 1`（`useSpinButton.tsx` 73〜74 行目）。`Step` が 0.1 の時に 10 では 100 刻みになる |
+  | Home・End | Shift が無く、`Min`・`Max` がある時だけ、その値にする。無い時と Shift の時は欄の行の端へ移る（§4.9 のキーの表） | APG の Home・End（「最小があれば」）。Fluent v9 も Shift の無い時と min・max がある時だけ（`useSpinButton.tsx` 212〜217 行目）。WinUI は扱わない（`NumberBox.cpp` 533〜558 行目） |
+  | Enter | 今の文字を確定する。止めない（行 B7 の既定のボタンへも届く） | 12 巡目 |
+  | Esc | 確定していない文字があれば、今の値の文字に戻して止める。無ければ止めずに外へ通す（問い 14） | WinUI は Esc で `UpdateTextToValue` を呼ぶ（`NumberBox.cpp` 562〜575 行目）。Fluent v9 も Esc を扱う（`useSpinButton.tsx` 221 行目） |
+  | ホイール | フォーカスがある時だけ `Step` だけ増減する | 12 巡目 |
+
+  - Up・Down・PageUp・PageDown・Home・End で値を動かした時は、確定を待たずに値のシグナルに書き、欄の文字を書式で書き直す。読めない文字があったら、その誤りを消す
+- **増減のボタン（問い 36 で決定、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476597521)）:** 既定で出す（`SpinButtons = true`）。ボタンは `Trailing` に置き、Tab で止まらず、押してもフォーカスを欄に残し（`.KeepsFocusOnPress()`、§4.9）、行 B1 の RepeatButton にする。見た目と置き方はテーマが `SpinButton` で決める。Avalonia は既定で出す（`ButtonSpinner.cs` 32〜33 行目）。WinUI の既定は `Hidden`（`NumberBox.idl` 83 行目）。APG は「ふつう、フォーカスできるのは文字の欄だけ」とする
+- **端で回る（問い 37 で決定、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476597521)）:** `Wrap`（既定オフ）は、`Min` と `Max` が両方ある時だけ、端を越えた増減を反対の端へ回す。WinUI の `IsWrapEnabled` は既定 false である（`NumberBox.idl` 87〜89 行目、`NumberBox.cpp` 607〜622 行目）。Avalonia・Fluent v9・zed には見当たらない
+- **a11y の値の文字（問い 38 で決定、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476597521)）:** 役 SpinButton の節に、数の値と範囲に加えて、書式で整えた文字（`50 %`、通貨の記号付き）を値の文字として出す。Fluent v9 は表示の値を `aria-valuetext` に入れ（`useSpinButton.tsx` 354〜356 行目）、APG は「数が分かりにくい時は `aria-valuetext` を付ける」とする。数だけでは、0.5 が画面の「50 %」と食い違う
+- **型（12 巡目）:** 値を数の型の総称にする案に戻る時は、その前に NativeAOT のサンプルの大きさを、総称と `double` の 1 つの型で測る（`aot.mdc`）
+
+**パスワードの欄（実装の 3 つ目）**
+
+- **形（12 巡目）:** 見せるボタンで切り替える。見せている間も、コピーと IME は止めたままにする。Caps Lock の警告は持たない。部品は TextField（`Password = true`）の上の Primitive `PasswordField` で、`Trailing` に見せるボタンを置く（決定（[PR #1212 の問い 5](https://github.com/YUKIKEDA/XylemUI/pull/1212#issuecomment-7622008046)））
+- **戻す時機（問い 18 で決定、[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476425737)）:** 欄がフォーカスを失ったら、伏せ字へ戻す。Avalonia は `OnLostFocus` で戻し（`TextBox.cs` 1165 行目）、WinUI は見せるボタンをフォーカスがある間だけ出す（`PasswordBox.cpp` 619〜627 行目）。zed は戻さない（`crates/ui_input/src/input_field.rs` 206〜225 行目）
+- **a11y（問い 19 で決定、[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476425737)）:** 見せている間も、役は PasswordInput（§4.4.1。Edit に内部の状態 `Password`）のままにし、値を出さない。WinUI の `PasswordBoxAutomationPeer` は `IsPasswordCore` がいつも TRUE で、値も出さない（`PasswordBoxAutomationPeer_Partial.cpp` 76〜85 行目）。Avalonia は伏せ字の時も値を出す（`Automation/Peers/TextBoxAutomationPeer.cs` 16 行目）が、それでは a11y の値からパスワードが読める
+- **見せるボタンのキーとポリシー（問い 20 で決定、[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476425737)）:** 見せるボタンは Tab で止まらない（Avalonia の `TextBox.xaml` 38・74〜76 行目の `Focusable=False`）。キーボードでは Alt+F8 で切り替える。WinUI は Alt+F8 を押している間だけ見せる（`PasswordBox_Partial.cpp` 349〜389 行目）が、切り替えに読み替える。Windows のグループポリシー `CredUI\DisablePasswordReveal` が立っていればボタンを出さず、Alt+F8 も受けない。WinUI もポリシーを読む（`PasswordBox.cpp` 584〜611 行目）。読むために、Core の内部の `IPlatformSettings` に値を 1 つ足す。読むのは窓を作る時と `WM_SETTINGCHANGE` の時である（決定（[PR #1212 の問い 5](https://github.com/YUKIKEDA/XylemUI/pull/1212#issuecomment-7622008046)））
+- **見せるボタンの名前（問い 39 で決定、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476597521)）:** 名前は「パスワードを表示」で固定し、状態は Pressed で伝える。行 LC4 の文言は英語と日本語だけである。APG のボタンのパターンは "it is critical the label on a toggle does not change when its state changes." と書く。zed のツールチップは状態で文を変える（`input_field.rs` 218 行目）
+- **見せるボタンを出す条件（問い 40 で決定、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476597521)）:** 欄にフォーカスがあり、そのフォーカスの間に利用者が空から打ち始めた時だけ出す。前から入っていたパスワード（保存された値、アプリが書いた値）は見せられない。WinUI は、フォーカスを得た時に出せない状態にし（`PasswordBox.cpp` 574〜579 行目）、空から文字が入った時だけ出せるようにする（366〜378 行目）。Avalonia の「空でなく、1 行で、読み取り専用でなければ出す」（`TextBox.xaml` 251 行目）では、席を外した間に保存されたパスワードを他人が見られる
+
+**MaskedTextBox と OTP の欄（実装の 4 つ目）**
+
+- **MaskedTextBox（12 巡目）:** マスクは、WinForms の文字の組と互換の自前の文法で読み、区切りの字は行 LC2 から取る。値は、生の文字と整形した文字の 2 つのシグナルにする。打鍵・貼り付け・IME の確定・a11y の SetValue は、上の formatter の道で整形する
+  - 文法の字の表（問い 55 で決定、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476861709)）: WinForms の `MaskedTextProvider` の表をすべて写す。Avalonia もこの型を包む（`src/Avalonia.Controls/MaskedTextBox.cs` 304 行目。下の Avalonia の `MaskedTextBox.cs` も同じファイル）。大小の変換と `$` を除くと、12 巡目の「WinForms と互換」でなくなる。表は dotnet/runtime `v10.0.0` の `src/libraries/System.ComponentModel.TypeConverter/src/System/ComponentModel/MaskedTextProvider.cs` 304〜420・2160〜2340 行目である
+
+    | 字 | 必須か | 受ける字 |
+    | --- | --- | --- |
+    | `0` | 必須 | 数字 |
+    | `9` | 任意 | 数字か空白 |
+    | `#` | 任意 | 数字・`+`・`-`・空白 |
+    | `L` | 必須 | 英字 |
+    | `?` | 任意 | 英字 |
+    | `&` | 必須 | 表示できる字 |
+    | `C` | 任意 | 表示できる字 |
+    | `A` | 必須 | 英数字 |
+    | `a` | 任意 | 英数字 |
+
+    - 区切りの `.` `,` `:` `/` `$` は、行 LC2 の小数点・桁区切り・時刻の区切り・日付の区切り・通貨の記号に置き換える（316〜336・410〜420 行目）
+    - `<` `>` `|` は大文字と小文字の変換（347〜357・2053〜2066 行目）、`\` はエスケープである。ほかの字は、文字そのもの（リテラル）である
+    - 英字は Unicode の英字で、`AsciiOnly`（既定オフ）で ASCII に絞る
+  - 空きの字（問い 56 で決定、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476861709)）: 既定は `_` で、フォーカスが無くても見せる。`HidePromptOnLeave`（既定オフ）で、フォーカスの無い間は隠す。空きの字は欄の文字に入れず、上の飾りの口の `Ghost` で描く。WinForms も既定で見せる（dotnet/winforms `v10.0.0` の `src/System.Windows.Forms/System/Windows/Forms/Controls/TextBox/MaskedTextBox.cs` 443〜444・887 行目。下の WinForms の `MaskedTextBox.cs` も同じファイル）。Avalonia も `HidePromptOnLeave` の既定は false である（`MaskedTextBox.cs` 21〜22 行目）。既定で隠すと、フォーカスの前に何を打つ欄かが見えない
+  - 打鍵と Backspace（問い 57 で決定、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476861709)）: 打った字は、キャレットから先の最初の編集の位置に入り、キャレットはその後ろへ動く。次の文字そのものと同じ字（`/` など）を打つと、受けて進む（WinForms の `SkipLiterals` の既定 true）。合わない字は捨てる。挿入は、後ろの字を右へずらす。前が文字そのものの時、Backspace はキャレットだけを動かす。WinForms は `MaskedTextBox.cs` 1981・1988・1539〜1585 行目と `MaskedTextProvider.cs` 2176〜2185 行目である。Avalonia は文字そのものと同じ字の打鍵を拒む（`MaskedTextBox.cs` 389〜399・278〜285 行目）が、それでは日付を区切りまで打つ人の `/` が捨てられる。字を捨てた時の知らせは、下の問い 77 の項にある
+  - 字を捨てた時の知らせ（問い 77 で決定、[4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7624079148)）: `MaskedTextBoxOptions.OnRejected`（`Action<MaskRejection>?`）を、合わない字を捨てるたびに呼ぶ。貼り付けでは、捨てた 1 字ごとに呼ぶ。`MaskRejection` は位置と理由を持つ値の型で、理由は `MaskedTextResultHint` の失敗の値のうち XylemUI の文法で起きるもの（数字・英字・英数字・符号付きの数字・ASCII を待っていた、受けられない字、空きの位置が無い）である。音は鳴らさず、読み上げもしない。知らせたいアプリは、`Field` の `Message` か自分のライブリージョンで出す。WinForms は `MaskInputRejected` を既定のイベントにし（`MaskedTextBox.cs` 20・770〜779 行目）、引数は位置と理由で（同じフォルダーの `MaskInputRejectedEventArgs.cs` 11〜27 行目）、貼り付けでは捨てた 1 字ごとに出す（2204〜2206・2229〜2232 行目）。音の `BeepOnError` は既定が false である（265〜281・2056〜2070 行目）。理由の値は dotnet/runtime の `src/libraries/System.ComponentModel.TypeConverter/src/System/ComponentModel/MaskedTextResultHint.cs` 30〜54 行目にある。Avalonia は、`InsertAt` が失敗しても何も出さない（`MaskedTextBox.cs` 391〜394 行目）。部品が読ませると、1 打ごとに読み上げが割り込む
+  - 貼り付け（問い 58 で決定、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476861709)）: 貼った文字を 1 字ずつ通す。文字そのものと同じ字・空白・空きの字は受けて進み、合わない字は飛ばして続ける。WinForms の既定（`MaskedTextBox.cs` 955・2275〜2290 行目）と Avalonia（`MaskedTextBox.cs` 211〜244 行目）も同じである。1 字でも合わなければ拒む形（`RejectInputOnFirstFailure`）では、「090-1234-5678」を「09012345678」の型に貼ると拒まれる
+  - a11y の値（問い 41 で決定、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476597521)）: 空きの字（プロンプトの字）を除いた、整形済みの文字を出す。Avalonia は、空きの字 `_` と区切りを含めた `Text` をそのまま出す（`MaskedTextBox.cs` 22・34・294 行目、`Automation/Peers/TextBoxAutomationPeer.cs` 16 行目）が、それでは「03-12__」が下線の字ごとに読まれる
+  - 埋まっていないマスク（問い 42 で決定、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476597521)）: 埋まらないまま確定した時（Enter と離れた時）は、部品の誤り（問い 25）にして Invalid にする。空のままなら誤りにせず、問い 24 の必須の時だけ誤りにする。NumberBox の「解けない文字は Invalid」と行 B12 の「読めない日は Invalid」に揃える。Avalonia は印（`MaskCompleted`、`MaskedTextBox.cs` 25・28 行目）を出すだけで、誤りにするかはアプリが決める
+- **OTP の欄（12 巡目）:** 1 つの文字の欄に、`MaxLength`・数字の formatter・枠の描画を載せる。a11y の節が 1 つで、貼り付けがそのまま働き、IME のクライアントも 1 つで済む。比べた 5 つ（Flutter・Avalonia・WinUI・zed・Fluent v9）には OTP の部品が無く、Flutter にあるのは `AutofillHints.oneTimeCode`（`services/autofill.dart` 355〜363 行目）だけなので、下は input-otp・Radix・shadcn/ui の版（上の 3 巡目の版）で読んだ
+  - 枠を描く口（問い 51 で決定、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476861709)）: 欄の文字は見せず、枠ごとの関数 `Func<OtpSlot, Element>` で描く。`OtpSlot` は readonly struct で、`Index`、`Char`（`Rune?`）、`IsActive`、`HasFakeCaret`（アクティブで空）、`Placeholder` を持つ。組の区切り（`Groups`、例は `[3, 3]`）の間には要素を置き、a11y から外す。input-otp は透明な欄を描いた枠に重ね（`packages/input-otp/src/input.tsx` 377〜420・534〜555 行目）、枠の値は `packages/input-otp/src/types.ts` 1〜6 行目、`hasFakeCaret` は `input.tsx` 498 行目である。shadcn/ui は区切りを `role="separator"` にする（`apps/v4/registry/new-york-v4/ui/input-otp.tsx` 45〜46・59〜61・68〜71 行目）が、XylemUI の OTP の欄は 1 つの Edit のノードなので、区切りは読ませない（下の問い 75）。全体を描く 1 つの関数では、1 字ごとに全部の枠を作り直す
+  - 埋まった枠での打鍵（問い 52 で決定、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476861709)）: 末尾でない所にキャレットがあれば、その 1 字を選んだ状態にし、打つと上書きする。フォーカスを得た時の選択は `[min(長さ, N−1), 長さ]` にする。input-otp と同じである（`input.tsx` 117〜154・313〜322 行目）。Radix は、全部埋まっている時に置き換えて次へ進む（`one-time-password-field.tsx` 325〜333 行目）。ふつうの欄の挿入では、3 字目を直すと後ろがずれる
+  - 貼った符号（問い 53 で決定）: 上の「formatter の順」のとおり、`DigitsOnly`（`Allow` を渡せばそれ）を通してから `MaxLength` で切る
+  - 埋まった時（問い 54 で決定、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476861709)）: 利用者の入力で N 字に達した時に `OnComplete(string)` を呼ぶ。自分からは送らない。Enter は、ふつうの欄と同じく `OnSubmit` へ届ける。input-otp も `onComplete` だけである（`input.tsx` 270〜282 行目）。Radix の `autoSubmit` は既定 false である（`one-time-password-field.tsx` 226・452〜465 行目）が、XylemUI の `Form` は送る動作を持たない（問い 12）
+  - 組の区切りの a11y（問い 75 で決定、[4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7624079148)）: 区切りは a11y の木から外し、a11y の値は区切りを含まない文字（「123456」）にする。input-otp は 1 つの `input` で、値は打った文字だけである（`packages/input-otp/src/input.tsx` 437 行目）。Radix は `role="group"` の中に 1 字に 1 つの `input` を並べ（`one-time-password-field.tsx` 497〜499 行目）、区切りの部品を持たない。区切りを役 Separator にすると、1 つの Edit の値の途中に別のノードを挟むことになる。値に区切りの字を入れると、欄の文字と a11y の値がずれる
+  - 残りの字数（問い 76 で決定、[4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7624079148)）: 位置（「6 桁中 3 桁目」）は入れず、残りの字数を欄の説明に入れる。文言は Flutter の `remainingTextFieldCharacterCount`（複数形あり）の鍵と訳を行 LC4 に足して使う（英語は「N characters remaining」、日本語は「残り N 文字（半角相当）」。`packages/flutter_localizations/lib/src/l10n/material_en.arb` 522〜543 行目、`material_ja.arb` 54〜55 行目）。説明の並びは、今の折り込み（Invalid の時の誤り、部品の説明、described-by。`src/XylemUI.Core/Accessibility/AccessibilityTree.cs` 1033〜1057 行目の `DescriptionOf`）のとおりである。Flutter の `TextField` は、`maxLength` がある時に残りの字数を読み上げの文にし（`material/text_field.dart` 1245〜1254 行目）、欄の下の字数の表示のノードの名前にする（`material/input_decorator.dart` 2569 行目）。XylemUI の OTP の欄には字数の表示が無いので、欄の説明に入れる。Radix は 1 字ごとの欄に `Character N of M` の名前を付ける（678 行目）が、XylemUI の欄は 1 つの Edit で、位置はキャレットの動きで読まれる。打つたびに説明が変わるので、Narrator と NVDA がフォーカスの時に読むことを、実装の 4 つ目で実機で確かめる
+
+**`@` の欄とトークンの欄（実装の 5 つ目）**
+
+- メンションは、文字そのものは本当の文字で持ち、その範囲をキャレットが飛ばし Backspace で一度に消す不可分の範囲にする（zed の crease の形。10 巡目）。トークンの欄のチップは欄の外の要素の並びで、行 B11 の消せるチップはこの欄のチップである（13 巡目）。zed のパスは `crates/` から書く
+- **キャレットが語の外へ出た時（問い 43 で決定、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476861709)。行 PP1 の 1 巡目の 7 が残した問い）:** 打鍵でない動き（矢印、欄の中の押下、Home・End）でキャレットが動いたら、一覧を閉じる。打鍵の後は、`@` の語を読み直して開け閉めする。zed は一覧を作った時のキャレットの位置を覚え（`editor/src/completions.rs` 349〜357 行目）、打鍵でない動きで位置が変わると隠す（`editor/src/selection.rs` 1631〜1659 行目）。打鍵はこの判定を通らず（`editor/src/input.rs` 485〜490 行目）、語を読み直す（`completions.rs` 397〜401・833〜846 行目）。Flutter の `RawAutocomplete`・Avalonia の `AutoCompleteBox`・WinUI はキャレットの動きでは閉じないが、3 つとも欄の文字の全体を絞る部品で、文字の中の `@` からは開かない。閉じないと、別の行へ移っても元の位置に一覧が残る
+- **語の見つけ方（問い 44 で決定、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476861709)）:** 既定の規則を置き、`FindWord`（`Func<string, int, TextSelection?>`。文字とキャレットから語の範囲を返し、無ければ `null`）で差し替えられる。引き金の字は既定が `@` で、`#` と `/` も置ける（`Triggers`）。引き金の字が行の頭・空白・開き括弧（`(`・`[`・`{`）の後にあり、すぐ後が空白でない時に語が始まり、語は空白で終わる。zed の規則はアプリの側の `MentionCompletion::try_parse` にあり（`agent_ui/src/completion_provider.rs` 2082〜2159 行目）、行の頭・空白・`(`・`[`・`{` の後の一番右の `@` を選び（2087〜2111 行目）、知っている種類の後だけ空白を許す（2123〜2151 行目）。既定の規則だけでは `@file main.rs` のように空白を挟む語が書けず、関数だけではよくある形でもアプリが毎回書く
+- **不可分の範囲の API（問い 45 で決定、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476861709)）:** 範囲は `TextEditing`（§4.7）に持たせる。アプリが `TextEditing.InsertAtomic(TextSelection range, string text, object? tag)` で入れ、`IReadOnlySignal<IReadOnlyList<AtomicRange>>` で読む。欄は編集のたびに範囲をずらす。範囲の頭が消える編集と、範囲に一部だけ重なる編集では、範囲を外し、文字はふつうの文字として残す。zed は範囲を crease で持ってずらし（`agent_ui/src/mention_set.rs` 1106〜1109・1140〜1141 行目、`editor/src/display_map/crease_map.rs` 138〜140 行目）、頭の字が消えると外す（`mention_set.rs` 104〜111 行目、`agent_ui/src/message_editor.rs` 566〜573 行目）。Flutter の本体にはメンションが無く、`PlaceholderSpan` は 1 字に数え（`painting/placeholder_span.dart` 51・64〜75 行目）、チップの欄の API の例は置き字を使う（`examples/api/lib/material/input_chip/input_chip.1.dart` 262〜313 行目。268 行目の `kObjectReplacementChar` の値は、名前と違って U+FFFE である）。置き字では、欄の `Signal<string>` と a11y の値に置き字が入り、「文字は本当の文字で持つ」に反する。アプリが文字から範囲を毎回求める形では、同じ名前の 2 人を見分ける ID を文字に埋めることになる。取り消し・やり直し、アプリが文字を書いた時、コピーと貼り付けでの範囲の扱いは、下の問い 71〜73 の項にある
+- **取り消しとやり直し（問い 71 で決定、[4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7624079148)）:** 取り消しで、範囲も元の `tag` のまま戻す。元に戻す 1 つの記録（§4.9「元に戻す」。編集そのものと前後の選択を持つ）に、その編集で外した範囲とずらした範囲を足す。範囲に触れない編集の記録は増えない。やり直しは、同じ記録から範囲を外し直す。`InsertAtomic` も元に戻す 1 回分にする。文字だけを戻すと、「@山田」が ID の無いふつうの文字になり、アプリが受け取る値が黙って変わる。zed は範囲の頭が見えなくなると mention を外し（`agent_ui/src/mention_set.rs` 104〜111 行目、`message_editor.rs` 566〜573 行目、見えるかは `text/src/anchor.rs` 149〜167 行目）、外した mention を戻す処理は `message_editor.rs` と `mention_set.rs` に見つからない
+- **アプリが文字を書いた時（問い 72 で決定、[4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7624079148)）:** アプリが文字のシグナルに書いたら、範囲をすべて外す。欄がキャレットを末尾に移し、元に戻す履歴を消すのと同じ時機である（§4.9「値の流れ」と「元に戻す」）。範囲を残して文字を変えたいアプリは、`TextEditing` の口（`InsertAtomic`）で編集する。zed の `MessageEditor::clear` も、文字を消すと同時に mention の crease をすべて外す（`agent_ui/src/message_editor.rs` 938〜955 行目）。同じ位置の文字が同じなら残す形では、同じ名前の別の人の文字を書いた時に前の ID が残る
+- **コピーと貼り付け（問い 73 で決定、[4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7624079148)）:** クリップボードに書くのはプレーンテキストだけである（§4.9「クリップボード」の `IClipboardBackend`）。欄は、プロセスの中に「最後にコピーした文字と、その中の範囲（`tag` ごと）」を 1 組だけ覚え、貼る文字がその文字と Ordinal で等しい時だけ範囲を戻す。戻せるのは、不可分の範囲を持つ欄に貼った時である。ほかのアプリから貼った文字と、別の文字に変わったクリップボードは、ふつうの文字として貼る。zed の GPUI は、Windows で文字のハッシュと付記を別の形式で置き（`gpui_windows/src/clipboard.rs` 27〜30・190〜196 行目）、ハッシュが文字と合う時だけ付記を使う（241〜249 行目）。この形をプロセスの中で行う。範囲を運ばないと、同じ欄の中でメンションを切り取って貼り直した時に ID が消える。アプリが範囲を文字に書き出す形（zed の `MessageEditor` の Markdown のリンク、`message_editor.rs` 1331〜1339・2023〜2030・1227〜1266 行目）は、書き出した文字が欄の文字に入り、問い 46 の「入れた文字をそのまま見せる」と合わない
+- **メンションの見え方（問い 46 で決定、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476861709)）:** 入れた文字（「@山田」）をそのまま見せ、飾りの口（上の「編集の通り道」）で色を付ける。ID は範囲の `tag` に持つ。zed は Markdown のリンクを本当の文字として入れ（`agent_ui/src/completion_provider.rs` 566 行目）、fold の置き字の要素に置き換えて見せる（`mention_set.rs` 1123〜1127 行目、`editor/src/display_map/fold_map.rs` 572〜596 行目）が、それには文字の層に fold の仕組みが要り、IME の写しと a11y の値も見た目とずれる。ピルの見た目は行 RT1 で考える。色の Theme.Fluent の値は問い 74 である（下の「テーマ」）
+- **チップの消し方（問い 48 で決定、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476861709)）:** 欄の頭で選択が空の時、Backspace か左で、最後のチップへフォーカスを移すだけにする。フォーカスのあるチップは Backspace か Delete で消える。消した後は、次のチップ、前のチップ、欄の順にフォーカスを移す。Fluent v9 の TagPicker と同じで、Backspace と左で最後のタグへフォーカスを移し（`react-tag-picker/library/src/components/TagPickerInput/useTagPickerInput.tsx` 152〜162 行目）、Delete と Backspace で消え（`react-tags/library/src/components/Tag/useTag.tsx` 49〜54 行目）、消した後のフォーカスは `react-tags/library/src/components/TagGroup/useTagGroup.ts` 106〜129 行目と `TagPicker.cy.tsx` 354〜360 行目のとおりである。1 回目ですぐ消す形（Flutter の例、zed）では、1 打で見ていない値が黙って消える
+- **チップのキーと a11y（問い 49 で決定、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476861709)）:** 並びは役 ListBox、チップは役 ListItem（Selected）で、名前は `NameOf` の文字である。並びは Tab で 1 回だけ止まり、矢印でチップの間を動き、端では止まって回らない。最後のチップで右を押すと欄へ戻る。消すボタンは押せば消えるが、Tab で止まらず、a11y の木からも外す。消す操作はキー（問い 48）で行う。並びの名前は、「選んだ項目」（行 LC4 の新しい文言）と `Field` のラベルを合わせて付ける。Fluent v9 は並びを `role: 'listbox'`（`react-tag-picker/library/src/components/TagPickerGroup/useTagPickerGroup.ts` 42 行目）、タグを `role: 'option'` と `aria-selected` にし（`useTag.tsx` 57〜58・77〜78 行目）、矢印は回らず（`useTagPickerGroup.ts` 34〜38 行目）、右で欄へ戻り（49〜54 行目）、Tab では 1 回だけ止まり（`TagPicker.cy.tsx` 336〜344 行目）、消すアイコンは止まらない `span` である（`useTag.tsx` 102〜105 行目）。CommunityToolkit の消すボタンも `IsTabStop="False"` である（`components/TokenizingTextBox/src/TokenizingTextBoxItem.Token.xaml` 242〜257 行目）。Narrator が「選択済み」をどう読むかは、実装の 5 つ目で実機で確かめる
+- **区切りの字（問い 50 で決定、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476861709)）:** Enter はいつも確定にする。`Separators`（既定は空）を設定すると、その字で、打った文字と貼った文字を分けてチップにする。Fluent v9 の TagPicker は区切りで分けず、打った文字をそのままは足さない（`useTagPickerInput.tsx` 111 行目の `freeform: false`。開いている時の Enter は 94〜103 行目）。打った文字を足す例も Enter だけで足す（`react-tag-picker/stories/src/TagPicker/TagPickerNoPopover.stories.tsx` 16〜21・55 行目）。Flutter の例も Enter だけである（`input_chip.1.dart` 117〜128 行目）。CommunityToolkit は既定が空白で、打った文字も貼った文字も同じに扱う（`components/TokenizingTextBox/src/TokenizingTextBox.Properties.cs` 62〜66 行目、`components/TokenizingTextBox/src/TokenizingTextBoxItem.AutoSuggestBox.cs` 213〜245 行目）が、既定で区切ると「山田 太郎」のような名前が黙って割れる。区切りをアプリの formatter に任せる形では、formatter が欄の外のチップを書けない。トークンの欄の値の型、候補に無い文字、一覧が開いている時の Enter は、下の問い 68〜70 の項にある
+- **トークンの欄の値（問い 68 で決定、[4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7624079148)）:** 値は、選んだ項目を並べた `Signal<IReadOnlyList<T>>` である。チップを足す時と消す時、部品は新しいリストを作って書く。並びは足した順で、既に入っている項目（`EqualityComparer<T>.Default` で等しいもの）はもう一度足さない。Fluent v9 の TagPicker は `selectedOptions` を選ぶたびにリスト全体で渡し（`react-tag-picker/library/src/components/TagPicker/TagPicker.types.ts` 24〜27・43・57 行目）、選んである項目をもう一度選んでもリストを変えない（`useTagPicker.ts` 90〜105 行目）。Flutter の例も `List<T> values` と `ValueChanged<List<T>> onChanged` を持つ（`input_chip.1.dart` 160・165 行目）。コールバックだけの形（CommunityToolkit のイベント、`components/TokenizingTextBox/src/TokenizingTextBox.Events.cs` 30〜45 行目）では、値を `FieldValidation<T>` と `Reset` に渡せない。SegmentedButton の `Signal<IReadOnlySet<T>>` と違って List にするのは、チップに順があるからである
+- **候補に無い文字（問い 69 で決定、[4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7624079148)）:** `TokenFieldOptions<T>.FromText`（`TokenFromText<T>?`）を渡した時だけ、打った文字をチップにする。既定の `null` では、候補から選んだ項目だけがチップになる。部品は前後の空白を除いた文字を渡し、空の文字では呼ばない。関数が `false` を返したら、チップにせず文字を欄に残す。関数の形は `bool TokenFromText<T>(string text, out T value)` で、.NET の `int.TryParse` と同じ try の形である（決定（[PR #1212 の問い 17](https://github.com/YUKIKEDA/XylemUI/pull/1212#issuecomment-7625149800)））。4 巡目の問いの `Func<string, T?>` は、`T` が値の型（`int`、enum）の時に `T?` が `T` そのものになり、`s => null` が CS0037 でコンパイルできなかった（設計の PR で型をコンパイルして見つけた）。try の形なら、どの `T` でも同じ規則で書け、値のリストに `null` が入らない。問い 50 の `Separators` で分けた文字も、この関数を通る。CommunityToolkit は、打った文字を `TokenItemAddingEventArgs` で渡し、アプリが拒むか項目を作る（`TokenizingTextBox.cs` 502〜516 行目、`TokenItemAddingEventArgs.cs` 26・29〜31 行目）。Fluent v9 の TagPicker の欄は `freeform: false`（`useTagPickerInput.tsx` 111 行目）で、打った文字を足すのはアプリである。いつでもチップにする形は、`T` が ID を持つ型の欄で使えない
+- **一覧が開いている時の Enter（問い 70 で決定、[4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7624079148)）:** 一覧が見えている間の Enter は、選んでいる候補をチップにし、欄の文字を空にして一覧を閉じる。一覧が見えていない時（閉じているか、0 件で隠れている時）の Enter は、`FromText` があれば打った文字をチップにする。どちらでもない時は止めずに外へ通す（問い 50、行 B7 の既定のボタン）。行 PP1 は、開いた時と絞り直した時に先頭の候補を選ぶ（§13.1「候補の一覧」の「選んでいる候補」）ので、打った文字を足したい人は Esc で一覧を閉じてから Enter を押す。Fluent v9 も、開いている時の Enter で選んでいる候補を選び（`react-combobox/library/src/utils/dropdownKeyActions.ts` 55〜57 行目、`useTriggerSlot.ts` 196〜201 行目）、TagPicker は欄の文字を空にして閉じる（`useTagPickerInput.tsx` 94〜103 行目）。CommunityToolkit は、選んだ候補があればそれを、無ければ打った文字を足す（`TokenizingTextBoxItem.AutoSuggestBox.cs` 144〜152 行目）が、一覧の見た目と違う結果を出す
+
+**情報ボタン付きのラベルとその場で編集できるラベル（実装の 6 つ目）**
+
+- **情報ボタン付きのラベル（問い 21 で決定、[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476425737)）:** ラベルの後ろの情報ボタンを押すと、行 B7 の `Standard` の Flyout で `info` を開く。Fluent v9 の `InfoButton` は、`aria-label: 'information'` のボタンで `Popover` を開き、`openOnHover` は外している（`react-infolabel/library/src/components/InfoButton/useInfoButton.tsx` 59・72 行目）。Tooltip はフォーカスでは出さない決まり（§13.1「Tooltip」）なので、キーボードの利用者が読めない。ボタンの名前は行 LC4 の文言で、ボタンは `InfoLabel` を `Field` のラベルに置いた時も Tab で止まる。この部品は、行 B7 の実装の 2 つ目（Flyout）の後に入れる。`InfoLabelOptions` は、ボタンの見た目の口 `Button`（`Func<Element, Element>?`）と `FlyoutOptions` を持つ（決定（[PR #1212 の問い 7](https://github.com/YUKIKEDA/XylemUI/pull/1212#issuecomment-7622008046)））
+- **その場で編集できるラベル（問い 22 で決定、[1 巡目の残り](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476450391)）:** 編集は Enter・F2・主ボタンの 1 回の押下で始め、Enter とフォーカスが離れた時に確定し、Esc で取り消す。編集の間は 1 行の TextField を出し、全体を選んでフォーカスを移す。確定は欄の文字を `text` に書き、取り消しは書かない。GTK 4.18.6 の `gtk/gtkeditablelabel.c` は、Enter（549〜557 行目）と主ボタンの 1 回の押下（195〜212 行目）で始め、編集中の Enter で保存し（231〜235 行目）、Escape で取り消し（560〜563 行目）、フォーカスが離れると 100 ms 後に保存する（295〜316 行目）。F2 の割り当ては無い。F2 は Windows の名前の変更の慣習で、Microsoft の「Windows のキーボード ショートカット」に "F2 | Rename the selected item." とある
+  - 役: 編集していない間は役 Button で、名前は今の文字、押すと編集を始める。編集の間は欄の役 Edit である（決定（[PR #1212 の問い 7](https://github.com/YUKIKEDA/XylemUI/pull/1212#issuecomment-7622008046)）。`gtkeditablelabel.c` は役を書かない。`gtk_accessible_update_property` は 343 行目の右クリックのメニューの名前だけである）
+  - Esc の行は欄の文脈の `escape`（§7「既定のキーと動作」）で、編集していない間は受けない
+
+**共通**
+
+- **文言（行 LC4 に足すことは Grill の 6 巡目、Issue #910）:** 必須の誤り（問い 24）、パスワードを表示（問い 39）、NumberBox の誤り（読めない・範囲の外）と増減のボタンの名前、MaskedTextBox の未完了、検索の欄の消すボタンと開くボタンの名前、情報ボタンの名前、トークンの欄の並びの「選んだ項目」（問い 49）、OTP の欄の残りの字数（問い 76。Flutter の `remainingTextFieldCharacterCount`）を、それぞれを入れる PR で `PrimitiveStrings` に足す。Flutter に同じ意味のメッセージがあればその鍵と訳を使い、無ければ英語と日本語だけにする（§4.11「部品の文言」）
+- **a11y の役（問い 5・19・22・49・51 と 12 巡目）:**
+
+  | 部品 | 役 | 状態・関係 |
+  | --- | --- | --- |
+  | TextField、MaskedTextBox、OTP の欄 | Edit（複数行は MultilineTextInput） | MaskedTextBox の値は空きの字を除く（問い 41） |
+  | パスワードの欄 | Edit（PasswordInput） | 値を出さない（問い 19） |
+  | 検索の欄（一覧なし） | SearchBox | |
+  | AutoComplete、打てる ComboBox、一覧を付けた検索の欄、`@` の欄 | ComboBox | Expanded・controls・active-descendant（問い 5、§7.3） |
+  | NumberBox | SpinButton | 値・範囲・値の文字（問い 38） |
+  | 増減・見せる・消す・開く・情報のボタン | Button（見せるボタンは Pressed） | |
+  | トークンの欄のチップの並び | ListBox | 名前は「選んだ項目」と `Field` のラベル（問い 49） |
+  | チップ | ListItem（Selected） | 名前は `NameOf`。消すボタンは木から外す（問い 49） |
+  | OTP の欄の組の区切り | 木から外す | 値は区切りを含まない（問い 51・75）。残りの字数を説明に入れる（問い 76） |
+  | その場で編集できるラベル | 編集していない間は Button、編集の間は Edit（決定（[PR #1212 の問い 7](https://github.com/YUKIKEDA/XylemUI/pull/1212#issuecomment-7622008046)）） | |
+  | `Field` | 付けない | 関係を付けるノードに labelled-by・described-by・error-message・Invalid・Required（問い 8・30） |
+
+- **見た目の口:** Primitives の部品は見た目を持たない（§13.1）。アプリが見た目を渡す所は、`Field` の `label`・`Help`・`Layout`、TextField の `Leading`・`Trailing`、NumberBox の `SpinButton`、検索の欄の `ClearButton`、AutoComplete の `item`・`Panel`、情報ボタン付きのラベルの `Button`・`info`、OTP の欄の `Slot`・`GroupSeparator`、TextField の `Decorate`、行 PP1 の候補の一覧の口である。知らせの文のノードは `Field` が作り、見た目は `Layout` が付ける
+- **テーマ（問い 60〜67 で決定、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476861709)）:** Theme.Fluent は、各部品に Fluent v9 の値を写した見た目を被せ、実装の 7 つ目で入れる。行 B2a の「Fluent v9 の寸法と色を写す」に従う。Fluent v9 のパスは `packages/react-components/` の各パッケージの `library/src/components/` から書く
+  - 候補の一覧の高さ（問い 60）: AutoComplete・検索の欄・`@` の欄に `MaxDropDownHeight = 374` を渡す。Avalonia の `AutoCompleteListMaxHeight`（`src/Avalonia.Themes.Fluent/Accents/BaseResources.xaml` 32 行目、`Controls/AutoCompleteBox.xaml` 33 行目）と WinUI の `AutoSuggestListMaxHeight`（`dxaml/xcp/dxaml/themes/generic.xaml` 28 行目）が 374 である。Fluent v9 の `80vh`（`Combobox/useComboboxStyles.styles.ts` 89 行目）は、窓の高さに比べる値を `PopupOptions` が持たないので採らない
+  - `Field`（問い 61）: 縦のラベルは下の間 2 px（Large は 4）。横のラベルは 33% の列、右の間 12 px、上下の余白 6 px（Small は 4、Large は 9）。知らせと補助の文は上の間 2 px、文字は caption1。知らせのアイコンは 12 px、右の間 4 px で、色は誤りが `colorPaletteRedForeground1`、警告が `colorPaletteDarkOrangeForeground1`、成功が `colorPaletteGreenForeground1`（`Field/useFieldStyles.styles.ts` 17・29〜39・48〜120 行目、`Field/useField.tsx` 5・11〜14 行目）
+  - 文字の欄（問い 62）: 高さは Small 24・Medium 32・Large 40、横の余白の合計は 8・12・18、付属物との間は 2 px（Large は 6）、角は 4 px。見た目の種類は outline（既定）・underline・filled-darker・filled-lighter の 4 つ。フォーカスは 2 px のブランドの下線を 200 ms と 50 ms で出し入れする。誤りは、フォーカスが無い間、枠を `colorPaletteRedBorder2` にする（`Input/useInputStyles.styles.ts` 16〜47・56〜59・63〜115・131〜133・145〜217 行目）。WinUI の値（最小の高さ 32、余白 10,5,6,6）は、行 B1 で写した Fluent v9 のボタンの寸法と合わない
+  - 文字の欄の Compact（問い 63）: 高さを 24 にし、横の余白を Fluent v9 の Small の値にする。文字の大きさは変えない。WinUI の `controls/dev/dll/DensityStyles/Compact.xaml`（10〜11 行目）と Avalonia の Compact（`src/Avalonia.Themes.Fluent/DensityStyles/Compact.xaml` 5〜7 行目）も高さ 24 で、行 B1 の「Compact の辞書が値を持つ部品だけを変える」に従う
+  - 増減のボタン（問い 64）: 末尾に縦に重ねて置く。列の幅は 24 px、列の間は 4 px、ボタンの高さは Medium が 16、Small が 12 で、字形は ChevronUp16Regular と ChevronDown16Regular（`SpinButton/useSpinButtonStyles.styles.ts` 25〜28・250〜323 行目、`SpinButton/useSpinButton.tsx` 402〜403 行目）。横に並べる形（WinUI の幅 32、Avalonia の幅 34）は、既定でボタンを出す（問い 36）と狭い欄で数字が切れる。Compact の時は、Fluent v9 の Small の値（ボタンの高さ 12、余白は上のボタンが 3,6,0,4、下のボタンが 0,6,3,4。`useSpinButtonStyles.styles.ts` 315〜323 行目）にし、列の幅と字形は Medium と同じにする（問い 80 で決定、[4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7624079148)）。Medium の 16 のままでは 2 つで 32 になり、高さ 24 の欄に収まらない
+  - 消すボタンと見せるボタン（問い 65）: どちらも Fluent v9 の SearchBox の消すボタンの形で、`Trailing` に置く背景の無いアイコンのボタンである。アイコンは Small 16・Medium 20・Large 24、色は `colorNeutralForeground3`、前との間は 4 px で、検索の欄の最大の幅は 468 px である（`SearchBox/useSearchBoxStyles.styles.ts` 20〜41・73〜110 行目）。見せるボタンの字形は、Fluent のアイコンの目と斜線の付いた目である
+  - トークンの欄のチップ（問い 66）: 欄より 1 段小さく（Medium の欄で 20 px、Large の欄で 24 px）、並びの間は 4 px（Large は 6）、消すアイコンは DismissRegular、見た目は filled である（欄が filled-darker の時だけ outline。`react-tag-picker/library/src/utils/tagPicker2Tag.ts` 5〜16・31〜38 行目、`TagPickerGroup/useTagPickerGroupStyles.styles.ts` 23〜34 行目、`Tag/useTagStyles.styles.ts` 127〜136・250〜300 行目、`Tag/useTag.tsx` 126 行目）。欄と同じ大きさにすると行が伸びる
+  - golden（問い 67）: 次の部品と状態を、明・暗・ハイコントラストで撮る。行 B2a と行 B3 と同じく状態ごとに撮り、誤りの枠と知らせの色を確かめる
+    - TextField: 見た目の 4 種類と、休み・ホバー・フォーカス・Disabled・誤り・プレースホルダー・付属物・複数行・Compact
+    - パスワードの欄: 伏せた時と見せた時。NumberBox: 増減のボタンと誤り。MaskedTextBox: 空きの字と、フォーカスの有無
+    - 検索の欄: 消すボタン。AutoComplete: 開いた一覧。`@` の欄: メンションと一覧。トークンの欄: チップと、フォーカスのあるチップ。OTP の欄: 空・アクティブ・埋まった時・区切り
+    - `Field`: 縦と横、誤り・警告・成功、必須。ラベル: 情報ボタン付きのラベル、その場で編集できるラベル（見ている時と編集中）
+  - `Field` の向き（問い 78 で決定、[4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7624079148)）: 既定は縦で、横は Theme.Fluent の Field の引数（`FieldOrientation.Horizontal`）で選ぶ。Fluent v9 の `orientation` の既定は `vertical`（`react-field/library/src/components/Field/Field.types.ts` 65〜71 行目、`useField.tsx` 28 行目）、WinUI の TextBox は見出しを欄の上の行に置き（`controls/dev/CommonStyles/TextBox_themeresources.xaml` 326〜335 行目）、zed もラベルを上に縦に並べる（`crates/ui_input/src/input_field.rs` 175〜181 行目）
+  - `Layout` を上書きするアプリへの口（問い 79 で決定、[4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7624079148)）: Theme.Fluent は、自分の並べ方を公開の関数 `Fluent.FieldLayout(FieldOrientation orientation, FieldSize size)`（`Func<FieldParts, Element>` を返す）で出す。Theme.Fluent の Field は、`FieldOptions.Layout` が `null` の時にこれを使う。アプリは自分の `Layout` の中でこれを呼び、結果を包むか、前後に要素を足せる。Fluent v9 も Field の描く関数とスタイルのフックを公開する（`react-field/library/src/index.ts` 1〜8 行目の `renderField_unstable`・`useFieldStyles_unstable`）。33%・12 px・2 px は Fluent v9 のスタイルの定数でトークンではないので、トークンだけでは写せない。`FieldOrientation`（Vertical・Horizontal）と `FieldSize`（Small・Medium・Large）は、Theme.Fluent が実装の 7 つ目で足す列挙で、`ButtonSize` と同じ形である
+  - メンションの色（問い 74 で決定、[4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7624079148)）: 文字の色を `colorBrandForegroundLink` にし、背景は付けない。色は Theme.Fluent の既定の `Decorate` が `Style` で付ける。明では brand の 70、暗では brand の 100、ハイコントラストでは OS の `Hotlight`（LinkText）で（`src/XylemUI.Theme.Fluent/FluentTokens.g.cs` 897・1189・1481 行目）、HyperlinkButton と同じトークンである（`ButtonLooks.cs` 131〜136 行目）。Fluent v9 の本体にはメンションの部品が無く、v0 から移すための `StyledText` の `atMention` がこの色である（`react-migration-v0-v9/library/src/components/StyledText/StyledText.tsx` 21〜25 行目、`StyledText.styles.ts` 58〜60 行目）。「自分へのメンション」のような見分けは、アプリが自分の `Decorate` で付ける
+- **options の record の `ToString`:** 上の options の record と `FieldMessage`・`TextEdit` は、§0.1「record の文字」の形の `ToString` を書く（行 TH3）
+- **引数の確かめ:** null の関数・シグナル・要素は `ArgumentNullException`。`NumberBoxOptions` の `Step` が正で有限でない時、`LargeStep` が正で有限でない時、`Min` が `Max` より大きい時は、init アクセサーか部品の関数で `ArgumentOutOfRangeException`。`TextFieldOptions` の `MinLines`・`MaxLines` は上の「内容で伸びる複数行の欄」
+- **スレッド:** 部品の関数と `FormState`・`FieldValidation<T>` のメソッドは UI スレッドで呼ぶ（§2.12）。ほかのスレッドから呼ぶと `InvalidOperationException` を投げる。formatter・規則・`Parse`・`Format` の関数も、部品が UI スレッドで呼ぶ
+- **測ること（`bench` の規則のとおり、NativeAOT の Release で交互に 3 回以上、各側の最良）:**
+  1. formatter の口の割り当て（Grill の 10 巡目の残り。問い 7 の答えで設計の PR で測る）: `input` の場面の `TextFieldCost`（`benchmarks/XylemUI.E2E/TextFieldCost.cs`）の 1 打で、formatter を付けない欄と、`after` をそのまま返す formatter を付けた欄の割り当てのバイト数を、口を足す前の main と口を足した枝で測る。合格は、3 つが同じバイト数であること（1 打は新しい文字列を作るので 0 にはならない。口が足す割り当てが 0 であること）。口を足した枝は設計の PR のための試作で、PR には入れない
+     - 結果（設計の PR #1212 で測った。NativeAOT の Release、`input` の場面を交互に 3 回ずつ）: 1 打の割り当ては、main（`192fea98` にバイトを数える行だけを足した `d78534b9`）の formatter なしが 2,128 バイト、口を足した試作（`f052c985`）の formatter なしが 2,128 バイト、そのまま返す formatter ありが 2,128 バイトで、3 回とも同じだった。口が足す割り当ては 0 で、合格である。2,128 バイトのうち 2,024 バイトは、1 打で作る 1,001 字の新しい文字列である（.NET の文字列は 22 バイトに 1 字 2 バイトを足した大きさ）。残りの 104 バイトは、口を足す前からある分で、両側で同じだった。1 打の時間の中央値の最良は、main 128.5 µs、試作の formatter なし 127.8 µs、formatter あり 128.6 µs だった。試作の formatter の列は、`IReadOnlyList<TextFormatter>` を `foreach` でなく添字で回す（`foreach` は、インターフェースで受けた列の列挙子を箱に入れて割り当てる）。実装の 2 つ目も、この形で回す
+  2. フォームの枠の費用: 100 個の `Field` と `FieldValidation` を持つ `Form` の組み立ての時間と割り当て、1 打で検証し直す欄の 1 打の割り当て（規則の返す文字のほかは 0）、`FormState.Validate()` 1 回の時間
+  3. 式の解析（問い 17）: `AcceptsExpression` を使うサンプルと使わないサンプルの NativeAOT の実行ファイルの大きさの差（ILC の map で）。重すぎれば問い 17 を問い直す
+  4. 正規表現（問い 34）: `System.Text.RegularExpressions` を使う formatter を足した時の NativeAOT の実行ファイルの増分。正規表現の形は、この値を持ってオーナーに問い直す
+  5. NumberBox の矢印 1 回とホイール 1 回のフレームの割り当て（書式で書き直す文字のほかは 0）と、増減のボタンを押し続けた間のフレームの割り当て
+  6. 候補の一覧を付けた欄の 1 打は、行 PP1 の「測ること」（§7.3）に従う
+  7. 不可分の範囲と飾りの口（問い 45〜47）: 範囲を 10 個持つ `@` の欄の 1 打の割り当て（範囲をずらすのは割り当て 0）と、`Decorate` を付けない欄の 1 打が上の 1 の値と同じであること。実装の 2 つ目と 5 つ目で測る
+  8. OTP の欄の 1 打のフレームの割り当て（問い 51）: 字の変わった枠だけを作り直し、ほかの枠の `Func<OtpSlot, Element>` を呼ばないこと
+- **確かめ方:** 入力は §12.4 のキーとポインタの注入で入れる
+  - `XylemUI.Primitives.Tests`（文字に HarfBuzz の要るテストは、行 B7 と同じく `XylemUI.Desktop.Tests` に置く）: `Field` の関係（Attach の有無、described-by の順、誤りの時だけの error-message と Invalid）、見せる誤りの順（問い 25）、必須（問い 24）、「いつ見せるか」の 3 つと上書き、`Form` の検証と最初の誤りへのフォーカス、`Reset`・`ClearErrors`、`Form` の外の `Field`、formatter の道（打鍵・貼り付け・削除・IME の確定・SetValue のどれも通り、変換中は通らず、元に戻すが整形の後を戻す）、組み込みの 4 つ、formatter の順（OTP の「123-456」が「123456」になる）、1 つの編集の順（問い 47）、不可分の範囲のずれと外れ方（問い 45）、`@` の語の既定の規則（問い 44）とキャレットの動きで閉じること（問い 43）、MaskedTextBox の文法の字の表の各行・打鍵・Backspace・貼り付け（問い 55〜58）、OTP の欄の上書きと `OnComplete`（問い 52・54）、チップの消し方とキー（問い 48〜50）、トークンの欄の値と同じ項目を足さないこと（問い 68）、`FromText` の有無と `false` を返した時（問い 69、PR #1212 の問い 17）、一覧が見えている時と見えていない時の Enter（問い 70）、範囲の取り消しとやり直し・アプリが文字を書いた時・コピーと貼り付け（問い 71〜73）、OTP の欄の a11y の値と残りの字数の説明（問い 75・76）、`OnRejected` の理由と貼り付けで 1 字ごとに呼ぶこと（問い 77）、`FieldParts` の中身（問い 59）、`MinLines`・`MaxLines`、各部品のキーの表の各行（修飾キーを含む）、a11y の役の表の各行
+  - IME（行 P02c のテストの形）: formatter とパスワードの欄の IME の停止
+  - `XylemUI.Theme.Fluent.Tests` と golden: 実装の 7 つ目（メンションの色、`Field` の縦と横、`Fluent.FieldLayout`、NumberBox の Compact のボタン。問い 74・78〜80 を含む）
+  - 費用（`XylemUI.E2E`）: 上の「測ること」
+  - 実機: Narrator と NVDA で、`Field` の誤りの読み上げ（問い 10）、NumberBox の値の文字（問い 38）、チップの「選択済み」の読み方（問い 49）、OTP の欄の残りの字数（問い 76）を、実装の 1 つ目・3 つ目・4 つ目・5 つ目でオーナーが確かめる
+- **実装の PR の分け方（決定（[PR #1212 の問い 13](https://github.com/YUKIKEDA/XylemUI/pull/1212#issuecomment-7622008046)）。1 巡目のコメントの案に、2・3 巡目の問いを足した）:** どの PR も、入れる部品のキーと a11y を同じ PR に持ち、半分だけの機能を出さない（`scope` の規則）
+  1. フォームの枠: `Field`・`FieldParts`・`Form`・`FormState`・`FieldValidation<T>`・`FieldContext`、必須、部品の誤り、「いつ見せるか」、`Reset`・`ClearErrors`、described-by、ライブリージョン（問い 8〜12・23〜30・59）。行 B7 の `PromptAsync` と行 B12 の欄が待つので、最初に入れる
+  2. 編集の通り道: formatter と組み込みの 4 つ、formatter の順、飾りの口、`TextEditing` の不可分の範囲と 1 つの編集の順、`MinLines`・`MaxLines`、`Leading`・`Trailing`（問い 1・2・7・34・45〜47・53）
+  3. パスワードの欄と NumberBox（12 巡目、問い 13〜20・35〜40）。通貨の `TryParse`（問い 16）もここで足す。行 B1 の RepeatButton の後
+  4. MaskedTextBox と OTP の欄（問い 41・42・51〜58・75〜77）
+  5. 検索の欄・AutoComplete と打てる ComboBox・`@` の欄・トークンの欄（問い 3〜6・31〜33・43・44・48〜50・68〜73）。行 PP1 の実装の 2 つ目の後
+  6. 情報ボタン付きのラベルとその場で編集できるラベル（問い 21・22）。行 B7 の実装の 2 つ目の後
+  7. Theme.Fluent（問い 60〜67・74・78〜80。行 B1 の実装の 5 つ目の後）
 
 **日付と時刻の組（行 B12。Grill の 13 巡目、Issue #931 と、行 B12 の Grill の 1 巡目、Issue #1002 でオーナーが決定）:** Calendar、CalendarDatePicker、DatePicker、TimePicker、日付の範囲の選択、日付と時刻を 1 つで選ぶ欄とその範囲を出す。行番号を書いた比べ先は、Avalonia 12.1.4（`.repos/avalonia12`）と、AccessKit の `accesskit_windows` 0.35.1（`.repos/accesskit` の tag `accesskit_windows-v0.35.1`）だけである。同梱の accesskit-c 0.23.2 は `accesskit_windows` 0.35.2 を使うが、ここで引く `node.rs` の行は 0.35.2 でも同じである（§4.4.1「AX1 で足す形」）。スパイク S7（下の「スパイク」）で、次の比べ先も固定した版で読み、ファイルと行を書いた。Avalonia 12.1.4 のテーマの XAML（`src/Avalonia.Themes.Fluent/Controls`。作業木には無いが、`.repos/avalonia12` の tag `12.1.4` のオブジェクトにある）、Flutter 3.47.8（`.repos/flutter` の tag `3.47.8`）、Fluent UI React v9（`.repos/fluentui` のコミット `1f59fc2`。§13.2「トークンの元」と同じ。`packages/react-components/react-datepicker-compat`・`react-calendar-compat`）、WinUI 3 の文書（Microsoft Learn の「Calendar view」「Calendar date picker」「Date picker」「Time picker」「Date and time controls」の原稿。MicrosoftDocs/windows-dev-docs のコミット `a381231` の `hub/apps/develop/ui/controls/`）と WinUI 3 のソース（microsoft/microsoft-ui-xaml のコミット `63a885f`）、Windows Forms の `DateTimePicker` の文書（dotnet/dotnet-api-docs のコミット `ce24e14` の `xml/System.Windows.Forms/DateTimePicker.xml`）、Qt 6.10.3 の `QDateTimeEdit`（qt/qtbase の tag `v6.10.3` の `src/widgets/widgets/qdatetimeedit.cpp`）である。WAI-ARIA APG の「Date Picker Dialog」の例は Web で読んだので、ページの名前だけを書く。GPUI と zed v1.25.3 の `ui` には、日付と時刻の部品が無い（`crates/` に date や calendar の名前のファイルが無い）。設計の PR #1003 の本文の問い 0〜32 は、2026-12-05 にオーナーがすべて推奨のとおりに決めた（https://github.com/YUKIKEDA/XylemUI/issues/1002#issuecomment-7430349762 ）。下では、その項に「決定（PR #1003 の問い N）」と書く。
 
 - **範囲の選択と PR の分け方（1 巡目でオーナーが決定）:** 日付の範囲の選択は別の部品にせず、Calendar と CalendarDatePicker の選択のモードの 1 つにする。Avalonia も 1 つの `Calendar` の選択のモードで範囲を持つ（`src/Avalonia.Controls/Calendar/Calendar.cs` 438 行目の `SelectionMode`）。Flutter は別の関数（`showDateRangePicker`）を持ち、WinUI の CalendarView の選択のモード（`CalendarViewSelectionMode`）は None・Single・Multiple の 3 つで、範囲の値を持たない（learn.microsoft.com の「CalendarViewSelectionMode Enum」。手引きの「Calendar view」は "A user can select a single date or a range of dates." と書くが、範囲を表す型は無い）。日付と時刻の範囲は、始まりと終わりの 2 つの区切られた欄を並べる形にし、終わりが始まりより前なら Invalid にする。Flutter の範囲の文字の入力も、2 つの欄である。実装は、それぞれ単独でマージできる 4 つの PR に分け、設計の PR は 1 つにする。実装の 1 つ目は Calendar（月・年・10 年の表示と 4 つの選択のモード）、2 つ目は CalendarDatePicker（1 日と範囲）、3 つ目は区切られた欄（`DateTimeField` とその範囲）、4 つ目は回る列と DatePicker・TimePicker である。行 LC2 の `DateFormatter` に足す 2 つ（下の「誤り」の `WithMinimumYearDigits` と、「文字の解析の使い所」の `TryParse(out TimeOnly)`）は、それを初めて使う PR（前者は 2 つ目、後者は 3 つ目の区切られた欄の PR）で入れる
   - 3 つ目と 4 つ目の順（決定（PR #1003 の問い 1）。1 巡目の順を入れ替えた）: TimePicker は区切られた欄で打てる部品なので（下の「TimePicker」）、回る列を先に入れると、TimePicker は打てないまま出ることになる（`scope.mdc` の「出す機能が半分」）。そこで区切られた欄を先にする
   - 3 つ目が公開するもの（決定（PR #1003 の問い 1））: `DateTimeField` と `DateTimeRangeField` で、どちらも区切られた欄のキーと a11y と誤りを全部持って出る。時刻だけの区切られた欄は、3 つ目では Primitives の内部の部品として作り、公開しない。4 つ目が、その欄に回る列のポップアップを足した TimePicker を、DatePicker と一緒に公開する。TimePicker は 4 つ目で全部の機能を持って初めて出る。時刻だけの欄を公開の `TimeField`（Qt の `QTimeEdit` に当たる）として出す形は採らない（`docs/design-decisions.md`「日付と時刻の部品（行 B12）」）
-- **前に要る行:** 行 B1 の実装の 1 つ目（Core）が足す 2 つの印、行 B9 のフォームの枠（Invalid と誤りの文）、行 LC4 の部品の文言、行 TH1 のテーマの土台。B1 の 2 つの印は、「フォーカスは取れるが Tab では止まらない」印 `.TabStop(bool)`（格子の日のセルと区切られた欄の区切りが使う）と、「使えないがフォーカスできる」印 `.FocusableWhenDisabled()`（使えない日のセルが使う。下の「使えない日とフォーカス」）である。どちらも行 B1 で決まった（設計の PR #997 の問い 11 と 12、Issue #996 のコメント、2026-12-05）。実装の 1 つ目（Calendar）は、行 B1 の実装の 1 つ目（Core）の後に入れる（決定（PR #1003 の問い 24））。UIA の Grid の選択（行 AX2）は待たない（13 巡目）。フォーカスを欄に残すポップアップ（行 PP1）は要らない（下の「開いた時のフォーカス」、1 巡目でオーナーが決定）
+- **前に要る行:** 行 B1 の実装の 1 つ目（Core）が足す 2 つの印、行 B9 のフォームの枠（行 B9 の実装の 1 つ目。`FieldContext` の `Required` と `ReportProblem`、Invalid と誤りの文。下の「誤り」の「行 B9 の `Field` との結び方」）、行 LC4 の部品の文言、行 TH1 のテーマの土台。B1 の 2 つの印は、「フォーカスは取れるが Tab では止まらない」印 `.TabStop(bool)`（格子の日のセルと区切られた欄の区切りが使う）と、「使えないがフォーカスできる」印 `.FocusableWhenDisabled()`（使えない日のセルが使う。下の「使えない日とフォーカス」）である。どちらも行 B1 で決まった（設計の PR #997 の問い 11 と 12、Issue #996 のコメント、2026-12-05）。実装の 1 つ目（Calendar）は、行 B1 の実装の 1 つ目（Core）の後に入れる（決定（PR #1003 の問い 24））。UIA の Grid の選択（行 AX2）は待たない（13 巡目）。フォーカスを欄に残すポップアップ（行 PP1）は要らない（下の「開いた時のフォーカス」、1 巡目でオーナーが決定）
 - **値の型（13 巡目）:** 日付が `DateOnly`、時刻が `TimeOnly`、日付と時刻が `Kind` の `Unspecified` な `DateTime`（時間帯を持たない壁時計の時刻）、範囲が `DateRange`（両端を含む）である。部品は `DateTime` の `Kind` を見ず、書く値の `Kind` は `Unspecified` にする
   - 決定（PR #1003 の問い 3）: `DateRange` は `XylemUI.Primitives` に置く、両端を含む `readonly struct` にする（下のコードの形）。`start` が `end` より後なら `ArgumentException` で、行 LC2 の `TryFormatRange` と同じ向きである。等しさは手で書く。ふつうの struct は `PrintMembers` を持たず、`ToString` は `ValueType` のもので、名前空間つきの型の名前（`"XylemUI.Primitives.DateRange"`）を返す。欄の名前と値を書かない点は、record の NativeAOT の文字（§0.1「record の文字」）と同じだが、文字は違い（record は名前空間の無い短い名前、`"FluentColors"`）、JIT でも値を書かない
   - 採らなかった案（`docs/design-decisions.md`「日付と時刻の部品（行 B12）」）は、§0.1「record の文字」の形（JIT では値、NativeAOT の発行では型の名前を返す `ToString`）の `readonly record struct` である。等しさをコンパイラが作り、手で書く 5 つのメンバー（`Equals` の 2 つ、`GetHashCode`、`==`、`!=`）が要らない。`Start` と `End` を get だけにすれば、`with` の式も両端を書き替えられず（init アクセサーが無い）、コンストラクターの確かめを抜けない。費用はどちらも小さい。行 TH1 の Counter の NativeAOT の map では、`readonly record struct` の `SystemAppearance` と `HighContrastColors`（`DateRange` より欄が多い）の `PrintMembers` と `ToString` が、2 つの型で合わせて 1,104 B（`PrintMembers` 774 B と `ToString` 330 B。`docs/benchmarks/th1-windows-host.md`、§13.2「OS の見た目」の「値の型の文字列」）だった。§0.1 の形の `ToString` なら、NativeAOT はそのうち `PrintMembers` を落とす（行 TH3 の記録 `docs/benchmarks/th3-record-switch.md`。型の名前を返すだけの形と同じ大きさ。行 TH2 の記録 `docs/benchmarks/th2-record-tostring.md` では、15 の型で `PrintMembers` が 25,163 B 減った）。行 TH2 がふつうの struct の形（形 B）を退けた理由のうち、`FluentColors` を読むたびに 1,128 B（`Color` の 4 B が 282 の欄）を写すことと、`HighContrastColors` を名前付きの引数で作れなくなることは、`docs/design-decisions.md` の TH2 が Issue #998 から引く理由で、TH2 の記録には無い。どちらも、8 B（`DateOnly` の 4 B が 2 つ）で、コンストラクターで作る `DateRange` には当たらない。残る理由の、15 の型で減った量の差（実行ファイルで形 B は 50,688 B、形 A は 61,440 B。TH2 の記録の値で、比べる側のコミットは形 B が `af9011a`、形 A が `a639245` と違う）は、`DateRange` 1 つでは測っていない
@@ -1868,8 +2278,8 @@ public sealed record CalendarDatePickerOptions
 {
     public CalendarOptions? Calendar { get; init; }                      // ポップアップの Calendar。範囲と使えない日もここで、打った日もこの範囲と述語で確かめる
     public bool AllowTextInput { get; init; } = true;
-    public bool Required { get; init; }                                  // 空を誤り Empty にする
-    public Signal<DateInputProblem?>? Problem { get; init; }             // 部品が書く。範囲は 2 つの欄の先に見つけた誤り
+    public bool Required { get; init; }                                  // 空を誤り Empty にする。包む行 B9 の Field の Required と OR で読む
+    public Signal<DateInputProblem?>? Problem { get; init; }             // 部品が書く。範囲は 2 つの欄の先に見つけた誤り。文は行 B9 の Field へも渡す
     public Func<DateInputProblem, string>? Message { get; init; }        // null は行 LC4 の文
     public Func<Element, Element>? Field { get; init; }                  // 欄と開くボタンの並びを受け、それを含む要素を返す
     public Func<Element, Element>? Panel { get; init; }                  // ポップアップの見た目
@@ -1987,6 +2397,12 @@ public sealed record DateTimeFieldOptions
   - 週の番号: `FirstDayOfWeek` でロケールと違う曜日から行を始めた時は、行の中の、ロケールの週の始まりの曜日の日を `LocaleData.WeekOfYear` に渡し、その番号で行を呼ぶ（en-GB を日曜始まりにすると、2024-01-07 から始まる行は、その行の月曜 01-08 の週 2）
   - 範囲の起点: 部品が最後に書いた範囲を覚え、アプリがその後に別の範囲か `null` を書いていたら、起点と終わりの押下の待ちを捨てる。Shift＋押す・Shift＋矢印は、アプリが書いた範囲の始まりから伸ばす（範囲が無ければ押した日から始める）
   - テーマ（`Fluent.Calendar` と `CalendarStyle`）は、この行の次の PR で入れる。行 B1・B2a の Primitives と同じく、見た目のない部品を先に出す
+- **Fluent のテーマの 1 つ目で決めた細部:** `Fluent.Calendar` の 4 つの形と `CalendarStyle` を、上の「テーマ」の決定のとおりに足した。決定が書いていなかった所を、次のようにした。「決定（問い N）」の項は PR #1150 の問い 1〜3 で、2026-12-07 にオーナーが推奨のとおりに決めた（[PR #1150 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1150#issuecomment-7476340359)）。印の無い 2 つの項は作者の提案である
+  - 寸法（提案）は WinUI の `CalendarView`（microsoft-ui-xaml 3f2cbed の `CalendarView_themeresources.xaml`）から取る。日は 40×40 で周りに 1（244〜246 行目）で、`FluentSizes.CalendarDay` と `CalendarDayMargin` に足した。曜日と週の番号の見出しも同じ大きさにする。Compact は同じ値である（`DensityStyles/Compact.xaml` に CalendarView の値が無い）。年と 10 年の表示のセルは、月の表示の 7 段（見出しと 6 週）の高さを 3 段に分け、表示を替えても大きさが変わらない
+  - 決定（問い 1）: 色は Fluent v9 の `react-calendar-compat`（fluentui f9720c3 の `useCalendarDayGridStyles.styles.ts`・`useCalendarPickerStyles.styles.ts`・`useCalendarDayStyles.styles.ts`）のトークンで書く。テーマのほかの部品と同じく Fluent v9 の style を読み、WinUI の色の資源は Fluent 2 のトークンに無い名前なので使わない。選ばれた日は `colorBrandBackgroundInvertedSelected` と `colorBrandStroke1` の枠、範囲の間は枠なし、今日は `colorBrandBackground` と `colorNeutralForegroundOnBrand`、月の外は `colorNeutralForeground4`、使えない日は `colorNeutralForegroundDisabled`、ホバーと押下は `colorBrandBackgroundInvertedHover`・`Pressed` である。今日の日は、WinUI の今日と同じく日の円にする（`CalendarViewBaseItemChrome.cpp` 2102〜2115 行目。セルの短い辺の半分の角）
+  - 決定（問い 2）: 見出しは、見出しのボタンを左に、前と次のボタンを右に置く。WinUI（`CalendarView_themeresources.xaml` 680〜683 行目）、Fluent v9（`useCalendarDayStyles.styles.ts` の `monthComponents`）、Avalonia 12.1.4 の Fluent テーマ（`CalendarItem.xaml` 79〜98 行目）と同じである。見た目のない部品の並びが Tab と a11y の木の順でもあるので、Primitives の並び自体を見出し、前、次にした（Avalonia の Simple テーマは前、見出し、次、`CalendarItem.xaml` 69〜94 行目）。矢印は Fluent のアイコン（`ChevronLeft16Regular`・`ChevronRight16Regular`）で、ボタンは `IconButtonMedium` の正方形である
+  - 決定（問い 3）: アプリが `CalendarOptions.Day` などを渡した時は、その中身がテーマの中身に替わる。セルの大きさとフォーカスの輪は、テーマのままである
+  - セルのノードに見た目を置く口（提案）は、行 B1 の `SegmentedButton` と同じく Primitives の内部の多重定義（`Calendar(..., Action<Element, CalendarPart>)`）で、公開の API は増やさない
 
 **CalendarDatePicker:**
 
@@ -1997,6 +2413,7 @@ public sealed record DateTimeFieldOptions
 - **開いた時のフォーカス（1 巡目でオーナーが決定）:** 開くと格子にフォーカスを移す（APG。Avalonia も開く時に `_calendar.Focus()` を呼ぶ、`CalendarDatePicker.cs` 693〜696 行目）。行 PP1 を待たない。Esc で閉じて欄に戻す。打ち直すには閉じる。Fluent UI React v9 は `disableAutoFocus` の既定が true で（`useDatePicker.tsx` 113 行目）、フォーカスを欄に残す
 - **誤り（1 巡目でオーナーが決定）:** 誤りは 4 つの種類（読めない、範囲の外、使えない日、空）の列挙で出し、アプリが文を替えられる。範囲の外の文は、読めた日を 4 桁の年で入れる（作り方は下の問い 23 の決定）。Fluent UI React v9 の `DatePickerErrorType` は 3 つ（`invalid-input`・`out-of-bounds`・`required-input`。`DatePicker.types.ts` 240 行目。既定の文は `defaults.ts` 14〜17 行目）、Flutter は 2 つ（`invalidDateFormatLabel`・`dateOutOfRangeLabel`）で、どちらも読んだ年を見せない。`y` が 1 つの読み方（§4.11「年の読み方」）では、打った `26` が 26 年に読まれたことを、年を見せないと利用者が知れない。比べた上流より詳しくする理由はこれである
   - 誤りの型と欄（決定（PR #1003 の問い 27））: 列挙は `DateInputError`、読んだ結果は `DateInputProblem` である。部品は options の `Problem` に誤りを書き、行 B9 のフォームの枠に Invalid と文を渡す。空は `Required` の時だけ誤り `Empty` にする。文は `Message` があればそれで、無ければ行 LC4 の文言で作る
+  - 行 B9 の `Field` との結び方（行 B9 の問い 24・25 で決定、[Issue #1151 の 2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476597521)。答えは [コメント 7476614424](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476614424)）: 日付と時刻の欄（CalendarDatePicker の欄、`DateTimeField`・`DateTimeRangeField`、TimePicker の欄）は、組み立ての時に行 B9 の `FieldContext.Current` を引く。`Field` に包まれていれば、関係を付けるノード（欄の役 Edit のノードか、区切られた欄の根）を `Attach` で渡し、「必須」は `FieldContext.Required` と自分の options の `Required` の OR で決める。誤りの文（上の `Message` か行 LC4 の文）は、`ReportProblem` で `Field` に渡す。部品の誤りがある間は、`Field` はアプリの規則の誤りよりそれを見せる（行 B9 の問い 25）。`Field` に包まれていない欄は、自分の options の `Required` だけを読み、欄のノードに Invalid だけを付ける（文はアプリが `Problem` から読む。決定（[行 B9 の設計の PR #1212 の問い 15](https://github.com/YUKIKEDA/XylemUI/pull/1212#issuecomment-7622008046)）。§13.1「文字の入力の組」の「`Field` の無い部品の誤り」）。範囲の欄の `EndBeforeStart` は、終わりの欄の誤りとして渡す。`Problem` のシグナルは、`Field` があっても無くても部品が書く（§13.1「文字の入力の組」の「フォームの枠」）
   - 4 桁の年の文の作り方（決定（PR #1003 の問い 23））: 今の書式は 4 桁の年を書けない。`DateFormatter` は `y` の欄を、パターンの欄の文字の数を最小の桁として書く（`src/XylemUI.Core/Localization/DateFormatter.cs` 585〜587 行目の `WriteNumber(ref writer, clock.Year, length)`）。`"yMd"` のパターンは `y` が 1 つなので（§4.11「年の読み方」）、26 年は「26」になり、`en` の 26 年 11 月 14 日は「11/14/26」である。行 LC3 の日付の差し込みは 41 のスケルトンだけを受け、任意のパターン（Flutter の `isCustomDateFormat`）はエラーにする（§4.11「日付の書式」）。そこで、行 LC2 の `DateFormatter` に `WithMinimumYearDigits(int digits)` を足す（§4.11 の `DateFormatter` の型）。返す書式は、もとの書式と同じパターンと表を持ち、`y` の欄だけを少なくとも `digits` 桁で書く。足りない桁はロケールの 0 の数字で埋める（数の欄は、ほかの欄もロケールの 0 から書く。同じファイルの 844〜847 行目）。UTS #35 第 4 部の欄の表で、`yyyy` が 2 年を「0002」と書くのと同じ桁の埋め方である（この直しの書き手は表を読み直していない）。解析は変わらず、数字をあるだけ読む
   - 部品は、作る時（とロケールが変わった時）に `"yMd"` の書式から 4 桁の書式を作り、誤りが変わった時だけ、読めた日と `Min`・`Max` をその書式で書く。フレームの経路では作らない。行 LC4 の範囲の外の文は、日付の差し込みでなく、部品が書いた 3 つの文字（日、最小、最大）の `string` の差し込みにする。日付の並び・区切り・数字はロケールの `"yMd"` のとおりで、`ja` は「0026/11/14 は範囲（1926/11/29〜2126/11/29）の外です」、`en` の日付は「11/14/0026」の並びになる。文の言い回しと範囲の両端のつなぎ方は、行 LC4 の訳が決める
   - 採らない案（同じ問い 23。`docs/design-decisions.md`「日付と時刻の部品（行 B12）」）: スケルトン `"yyyyMd"` を受ける形（Flutter の 41 個の外になり、行 LC3 の差し込みが受ける名前と、表の生成器の規則が変わる）。部品が年だけを別の文字で書く形（日付の中の年の位置と区切りが、ロケールのパターンと合わない）
@@ -2004,7 +2421,7 @@ public sealed record DateTimeFieldOptions
 - **欄の見本（決定（PR #1003 の問い 13））:** 空の欄に見せる書式の見本（「yyyy/mm/dd」の類）は、CLDR の `"yMd"` のパターンから組み立て、並びと区切りをロケールのとおりにする。年・月・日の字は行 LC4 の文言にする。Flutter の `dateHelpText` は訳の値の 1 つの文で、WinUI の DatePicker は欄の名前（年・月・日）を見せる。CLDR の `dateFields` は行 LC2 に入っていないので使わない
 - **範囲の画面（決定（PR #1003 の問い 14））:** 並べる月の数は `CalendarOptions.MonthCount`（既定 1、1〜3）で選ぶ。閉じた欄は、文字を打てるように始まりと終わりの 2 つの欄にする（Flutter の範囲の文字の入力と同じ）。行 LC2 の期間の書式（§4.11「期間の書式」）は、`AllowTextInput = false` の時の読むだけの表示に使う
 - **a11y（決定（PR #1003 の問い 26））:** 使う役と状態は、どれも §4.4.1 にある（行 AX1 で入った Dialog・Button・Edit・Grid と、Selected・Expandable・Expanded）。足すものは無い
-  - 欄は今の文字の欄（役 Edit）で、行 B9 のフォームの枠から Invalid と誤りの文を受ける。`AllowTextInput = false` の欄は `ReadOnly` の Edit にし、押下でも開く
+  - 欄は今の文字の欄（役 Edit）で、行 B9 のフォームの枠から labelled-by・described-by と、自分が `ReportProblem` で渡した誤りの Invalid と error-message を受ける（上の「誤り」の「行 B9 の `Field` との結び方」）。`Field` が無い時は、部品が欄に Invalid だけを付ける（決定（[行 B9 の設計の PR #1212 の問い 15](https://github.com/YUKIKEDA/XylemUI/pull/1212#issuecomment-7622008046)））。`AllowTextInput = false` の欄は `ReadOnly` の Edit にし、押下でも開く
   - 開くボタンは役 Button で、名前は行 LC4 の「カレンダーを開く」（下の「文言」）。開閉は Expandable と Expanded で出す。ボタンがポップアップのアンカーなら、疑似状態 `Open` から出る（§4.4.1「開閉できるアンカー」）。アンカーを欄と開くボタンの並びにする時は、部品がボタンに `SemanticsStates.Expandable` と `Expanded` を書き、`OnExpand`・`OnCollapse` で開閉を受ける
   - ポップアップの根は役 Dialog で、名前は行 LC4 の「日付を選ぶ」（Flutter の `datePickerHelpText` と同じ意味）である。`Modal` は付けない。§7.3 のモーダルでないポップアップで、外の押下は後ろに届き、後ろの部品も使えるので、Modal と書くと、支援技術に後ろが使えないと伝えることになる。APG の「Date Picker Dialog」はダイアログをモーダルにする点が違う
   - 中の前と次のボタンと見出しのボタンは役 Button で、名前は行 LC4 の「前の月」「次の月」「年を選ぶ」の類（表示ごと）である。格子は上の Calendar の a11y のまま

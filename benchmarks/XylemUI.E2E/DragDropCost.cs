@@ -65,7 +65,9 @@ internal static class DragDropCost
                         _ = model.Add($"Item {i + 1}");
                     }
 
-                    _tree.AppendChild(root, TodoApp.Todo(model).Node);
+                    // The Todo sample has a dialog, which reads the primitives' strings of the locale.
+                    Func<Element> window = () => TodoApp.Todo(model);
+                    _tree.AppendChild(root, Localization.Provide(Signal.Create(CldrLocales.En), window).Node);
                 });
             }
             finally

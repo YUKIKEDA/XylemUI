@@ -105,7 +105,10 @@ internal static class SelectCost
                         )
                         .Width(160);
                     _box = select.Node;
-                    _tree.AppendChild(root, Column(select, TodoApp.Todo(model)).Node);
+
+                    // The Todo sample has a dialog, which reads the primitives' strings of the locale.
+                    Func<Element> window = () => Column(select, TodoApp.Todo(model));
+                    _tree.AppendChild(root, Localization.Provide(Signal.Create(CldrLocales.En), window).Node);
                 });
             }
             finally

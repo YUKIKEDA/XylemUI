@@ -739,6 +739,40 @@ public sealed class CalendarTests
     }
 
     /// <summary>
+    /// The head holds the title first, then the buttons of the period before and after, and Tab goes through them in that order
+    /// before the grid (PR #1150's question 2).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A calendar of one day, none chosen, with the box before it focused.
+    ///
+    /// Steps:
+    /// - Press Tab four times, reading the focused node's name each time.
+    ///
+    /// Expected:
+    /// - "Select year", "Previous month", "Next month", then today's day.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Head_TitleFirst_InTheTabOrder()
+    {
+        Signal<DateOnly?> value = Signal.Create<DateOnly?>(null);
+        await using Scene scene = await Scene.StartAsync(() => Calendar(value));
+        _ = scene.App.Focus(scene.Before);
+        List<string?> seen = [];
+        for (int i = 0; i < 3; i++)
+        {
+            _ = scene.App.Keyboard.Press(Key.Tab);
+            seen.Add(scene.FocusedName());
+        }
+
+        _ = scene.App.Keyboard.Press(Key.Tab);
+
+        Assert.Equal(["Select year", "Previous month", "Next month"], seen);
+        Assert.Equal(new DateOnly(2000, 1, 1), scene.FocusedDate());
+    }
+
+    /// <summary>
     /// Today moves at the next midnight of the window's clock, with no frame while it waits.
     /// </summary>
     /// <remarks>
@@ -1133,10 +1167,10 @@ public sealed class CalendarTests
             return new Scene(app, before, made, after);
         }
 
-        // The calendar's root holds its head (the buttons before, the title, and after), the month view, and the period grid.
-        public Element Previous() => Child(Child(Calendar, 0), 0);
+        // The calendar's root holds its head (the title, then the buttons before and after), the month view, and the period grid.
+        public Element Previous() => Child(Child(Calendar, 0), 1);
 
-        public Element Title() => Child(Child(Calendar, 0), 1);
+        public Element Title() => Child(Child(Calendar, 0), 0);
 
         public Element Next() => Child(Child(Calendar, 0), 2);
 

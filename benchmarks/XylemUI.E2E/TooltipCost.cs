@@ -78,7 +78,10 @@ internal static class TooltipCost
                     }
 
                     Element anchor = Box().Width(100).Height(30).Tooltip(() => Elements.Text("Saves the file").Padding(6, 3), options);
-                    _tree.AppendChild(root, Column(Row(anchor, Box().Width(100).Height(30)), TodoApp.Todo(model)).Node);
+
+                    // The Todo sample has a dialog, which reads the primitives' strings of the locale.
+                    Func<Element> window = () => Column(Row(anchor, Box().Width(100).Height(30)), TodoApp.Todo(model));
+                    _tree.AppendChild(root, Localization.Provide(Signal.Create(CldrLocales.En), window).Node);
                 });
             }
             finally

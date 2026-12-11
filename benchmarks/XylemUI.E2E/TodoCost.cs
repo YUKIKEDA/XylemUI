@@ -104,7 +104,9 @@ internal static class TodoCost
                         Model.Toggle(Model.Items.Get()[i].Id);
                     }
 
-                    _tree.AppendChild(_root, TodoApp.Todo(Model).Node);
+                    // The Todo sample has a dialog, which reads the primitives' strings of the locale.
+                    Func<Element> window = () => TodoApp.Todo(Model);
+                    _tree.AppendChild(_root, Localization.Provide(Signal.Create(CldrLocales.En), window).Node);
                 });
             }
             finally
