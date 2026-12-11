@@ -9,9 +9,9 @@ namespace XylemUI.Primitives;
 public static partial class Primitive
 {
     /// <summary>
-    /// Makes a calendar that chooses one day (design §13.1, "The date and time group", "Calendar"): a head of the period shown, with
-    /// the buttons that show the period before and after and the title button that goes up to the year and the decade view, over a
-    /// grid of six weeks of the month. A press, Enter, and Space choose a day; the arrows, Home, End, Page Up, and Page Down move
+    /// Makes a calendar that chooses one day (design §13.1, "The date and time group", "Calendar"): a head of the title button, which
+    /// goes up to the year and the decade view, then the buttons that show the period before and after, over a grid of six weeks of
+    /// the month. A press, Enter, and Space choose a day; the arrows, Home, End, Page Up, and Page Down move
     /// the focus over the days and the months and choose nothing. Tab stops once in the grid. To assistive technology the grid is a
     /// grid of rows of cells, the day chosen selected.
     /// </summary>
@@ -78,6 +78,57 @@ public static partial class Primitive
     /// <see cref="CalendarOptions.Max"/>.</exception>
     public static Element Calendar(CalendarOptions? options = null) => new CalendarState(CalendarMode.None, options).Build();
 
+    /// <summary>
+    /// Makes a calendar of one day, as <see cref="Calendar(Signal{DateOnly?}, CalendarOptions?)"/>, and gives each cell's node to
+    /// <paramref name="part"/> once it is made: the theme lays its look on the nodes that take the focus, the hover, and the press
+    /// (as <see cref="SegmentedButton{T}(Signal{IReadOnlySet{T}}, IReadOnlyList{T}, Func{T, Element}, SegmentedButtonOptions{T}?, Action{Element, int}?)"/>
+    /// does).
+    /// </summary>
+    /// <param name="selected">The day chosen.</param>
+    /// <param name="options">The settings; <see langword="null"/> for the defaults.</param>
+    /// <param name="part">Takes each cell's node and its kind.</param>
+    /// <returns>The calendar.</returns>
+    internal static Element Calendar(Signal<DateOnly?> selected, CalendarOptions? options, Action<Element, CalendarPart> part)
+    {
+        ArgumentNullException.ThrowIfNull(selected);
+        return new CalendarState(CalendarMode.Single, options, part).Build(single: selected);
+    }
+
+    /// <summary>
+    /// Makes a calendar of a range, and gives each cell's node to <paramref name="part"/> once it is made.
+    /// </summary>
+    /// <param name="selected">The range chosen.</param>
+    /// <param name="options">The settings; <see langword="null"/> for the defaults.</param>
+    /// <param name="part">Takes each cell's node and its kind.</param>
+    /// <returns>The calendar.</returns>
+    internal static Element Calendar(Signal<DateRange?> selected, CalendarOptions? options, Action<Element, CalendarPart> part)
+    {
+        ArgumentNullException.ThrowIfNull(selected);
+        return new CalendarState(CalendarMode.Range, options, part).Build(range: selected);
+    }
+
+    /// <summary>
+    /// Makes a calendar of days apart, and gives each cell's node to <paramref name="part"/> once it is made.
+    /// </summary>
+    /// <param name="selected">The days chosen.</param>
+    /// <param name="options">The settings; <see langword="null"/> for the defaults.</param>
+    /// <param name="part">Takes each cell's node and its kind.</param>
+    /// <returns>The calendar.</returns>
+    internal static Element Calendar(Signal<IReadOnlySet<DateOnly>> selected, CalendarOptions? options, Action<Element, CalendarPart> part)
+    {
+        ArgumentNullException.ThrowIfNull(selected);
+        return new CalendarState(CalendarMode.Multiple, options, part).Build(multiple: selected);
+    }
+
+    /// <summary>
+    /// Makes a calendar that chooses nothing, and gives each cell's node to <paramref name="part"/> once it is made.
+    /// </summary>
+    /// <param name="options">The settings; <see langword="null"/> for the defaults.</param>
+    /// <param name="part">Takes each cell's node and its kind.</param>
+    /// <returns>The calendar.</returns>
+    internal static Element Calendar(CalendarOptions? options, Action<Element, CalendarPart> part) =>
+        new CalendarState(CalendarMode.None, options, part).Build();
+
     // How a calendar chooses: the four forms of Calendar.
     private enum CalendarMode : byte
     {
@@ -119,6 +170,7 @@ public static partial class Primitive
 
         private readonly CalendarMode _mode;
         private readonly CalendarOptions _options;
+        private readonly Action<Element, CalendarPart>? _part;
         private readonly int _months;
         private readonly CalendarCell[] _days;
         private readonly CalendarCell[] _periods = new CalendarCell[Periods];
@@ -164,9 +216,10 @@ public static partial class Primitive
         // What the head and the grids' names were made from, so that a pass writes them again only when that changed.
         private (CalendarView View, DateOnly Display, LocaleData? Locale, PrimitiveStrings? Strings, bool PreviousOff, bool NextOff) _head;
 
-        public CalendarState(CalendarMode mode, CalendarOptions? options)
+        public CalendarState(CalendarMode mode, CalendarOptions? options, Action<Element, CalendarPart>? part = null)
         {
             _mode = mode;
+            _part = part;
             _options = options ?? new CalendarOptions();
             if (_options is { Min: { } min, Max: { } max } && min > max)
             {
@@ -197,9 +250,11 @@ public static partial class Primitive
             _display = _options.DisplayMonth ?? Signal.Create(MonthOf(first ?? _today.Peek()));
             _active = first ?? _today.Peek();
 
+            // The title first, then the buttons of the period before and after, as WinUI's, Fluent v9's, and Avalonia's Fluent
+            // calendars place them (PR #1150's question 2): the order of Tab and of the accessibility tree.
             Element head = Row(
-                HeadButton(CalendarButton.Previous, Elements.Text("<"), out _previous),
                 HeadButton(CalendarButton.Title, title, out _title),
+                HeadButton(CalendarButton.Previous, Elements.Text("<"), out _previous),
                 HeadButton(CalendarButton.Next, Elements.Text(">"), out _next)
             );
             var months = new Element[_months];
@@ -212,6 +267,7 @@ public static partial class Primitive
             _monthView = monthView.Node;
             Element periods = PeriodGrid();
             _periodGrid = periods.Node;
+            _part?.Invoke(periods, CalendarPart.PeriodGrid);
             _tree.SetVisibility(_periodGrid, Visibility.Hidden);
             Element root = Column(head, monthView, periods);
             _root = root.Node;
@@ -257,12 +313,14 @@ public static partial class Primitive
             {
                 heads[0] = Box();
                 _weekHeads[month] = new CalendarCell(heads[0].Node);
+                _part?.Invoke(heads[0], CalendarPart.WeekNumber);
             }
 
             for (int day = 0; day < 7; day++)
             {
                 Element head = Box();
                 _weekdays[(month * 7) + day] = new CalendarCell(head.Node);
+                _part?.Invoke(head, CalendarPart.Weekday);
                 heads[columns - 7 + day] = head;
             }
 
@@ -274,6 +332,7 @@ public static partial class Primitive
                 {
                     Element number = Box();
                     _weekNumbers[(month * 6) + week] = new CalendarCell(number.Node);
+                    _part?.Invoke(number, CalendarPart.WeekNumber);
                     cells[0] = number;
                 }
 
@@ -296,6 +355,7 @@ public static partial class Primitive
 
             Element heading = Elements.Text(string.Empty);
             _headings[month] = heading.Node;
+            _part?.Invoke(heading, CalendarPart.MonthHeading);
             return Column(heading, grid);
         }
 
@@ -312,6 +372,7 @@ public static partial class Primitive
         {
             Element cell = Box().Focusable().FocusableWhenDisabled().TabStop(false);
             _days[index] = new CalendarCell(cell.Node);
+            _part?.Invoke(cell, CalendarPart.Day);
             return cell.On(PointerEventKind.Click, EventPhase.Bubble, (in PointerEvent e) => PressDay(index, e.Modifiers));
         }
 
@@ -327,6 +388,7 @@ public static partial class Primitive
                     int index = (row * PeriodColumns) + column;
                     Element cell = Box().Focusable().FocusableWhenDisabled().TabStop(false);
                     _periods[index] = new CalendarCell(cell.Node);
+                    _part?.Invoke(cell, CalendarPart.Period);
                     cells[column] = cell.OnClick(() => PressPeriod(index));
                 }
 
