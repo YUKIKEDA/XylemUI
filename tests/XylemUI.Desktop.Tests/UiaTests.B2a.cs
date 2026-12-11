@@ -1,5 +1,7 @@
 using System.Windows.Automation;
 using XylemUI.Platform.Windows;
+using XylemUI.Primitives;
+using static XylemUI.Elements;
 
 namespace XylemUI.Desktop.Tests;
 
@@ -7,6 +9,9 @@ namespace XylemUI.Desktop.Tests;
 public sealed partial class UiaTests
 {
     private static readonly string[] RatingSliderNames = ["Stars", "Volume"];
+
+    // The swatch picker and its swatches whose control types SelectionGroup_InJapanese_IsReadByUiaAsNarratorGetsIt reads.
+    private static readonly string[] SwatchNames = ["Color", "#a", "#b"];
 
     /// <summary>
     /// The text of what kind of part a node is reaches UIA as its LocalizedControlType, over the one of its role; a node with none
@@ -69,5 +74,73 @@ public sealed partial class UiaTests
             Assert.Equal(("ControlType.Slider", "Rating Slider"), read[0]);
             Assert.Equal("ControlType.Slider", read[1].Type);
             Assert.NotEqual("Rating Slider", read[1].Localized);
+        });
+
+    /// <summary>
+    /// The selection group's parts as Narrator gets them in a window in Japanese (issue #1043, the Narrator check of
+    /// samples/Selection): a rating's kind is the Japanese text; each swatch is a radio button named by its color, in a group named
+    /// by the app; a range slider's start thumb has the range up to the end thumb's value.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A hidden window "UIA selection" on WARP, its locales English and Japanese, Japanese chosen (this test app declares ja): a
+    ///   range slider of 10 to 80 whose thumbs are "Low" and "High"; a rating "Rating" of 3; a swatch picker "Color" of "#a" and
+    ///   "#b" with "#b" chosen.
+    ///
+    /// Steps:
+    /// - On the client's thread, read the localized control type of "Rating"; the control type of "Color", "#a", and "#b"; the
+    ///   range of "Low".
+    ///
+    /// Expected:
+    /// - "Rating" is a 評価スライダー (primitives_ja.arb); "Color" a group, "#a" and "#b" radio buttons; "Low" 0 to 80 at 10.
+    /// </remarks>
+    [Fact]
+    public void SelectionGroup_InJapanese_IsReadByUiaAsNarratorGetsIt() =>
+        ui.Invoke(() =>
+        {
+            using var window = new TestWindow(
+                () =>
+                    Column(
+                        Primitive
+                            .Slider(Signal.Create(new SliderRange(10, 80)), new SliderOptions { StartName = "Low", EndName = "High" })
+                            .Width(200)
+                            .Height(20),
+                        Primitive
+                            .Rating(Signal.Create<double?>(3), _ => Box().Width(10).Height(10))
+                            .Accessible(new AccessibilityInfo { Name = "Rating" }),
+                        Primitive
+                            .SwatchPicker(
+                                Signal.Create<string?>("b"),
+                                ["a", "b"],
+                                _ => Box().Width(10).Height(10),
+                                new SwatchPickerOptions<string> { NameOf = item => "#" + item }
+                            )
+                            .Accessible(new AccessibilityInfo { Name = "Color" })
+                    ),
+                new WindowOptions("UIA selection", 300, 300)
+                {
+                    SupportedLocales = [CldrLocales.En, CldrLocales.Ja],
+                    ResolveLocale = static (_, supported) => supported[1],
+                },
+                useWarp: true
+            );
+
+            nint hwnd = (nint)window.Window.Hwnd;
+            (string Kind, string[] Types, (double Min, double Max, double Value) Low) read = ReadByUia(() =>
+            {
+                AutomationElement root = AutomationElement.FromHandle(hwnd);
+                AutomationElement Named(string name) =>
+                    root.FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, name));
+                var range = (RangeValuePattern)Named("Low").GetCurrentPattern(RangeValuePattern.Pattern);
+                return (
+                    Named("Rating").Current.LocalizedControlType,
+                    SwatchNames.Select(name => Named(name).Current.ControlType.ProgrammaticName).ToArray(),
+                    (range.Current.Minimum, range.Current.Maximum, range.Current.Value)
+                );
+            });
+
+            Assert.Equal("評価スライダー", read.Kind);
+            Assert.Equal(["ControlType.Group", "ControlType.RadioButton", "ControlType.RadioButton"], read.Types);
+            Assert.Equal((0d, 80d, 10d), read.Low);
         });
 }
