@@ -49,6 +49,18 @@ internal static class DatePickerCost
             close.Write(report, name + "close_");
             report.Number(name + "open_frames_with_gen0_gc", withGc);
             report.Number(name + "popup_nodes", scene.PopupNodes);
+
+            // How many times the layout ran each node's algorithm or measure function in one opening's frame: the figures that
+            // explain the layout stage (docs/benchmarks/l15-measure-cache.md counts the same way).
+            LayoutRuns runs = scene.CountOpening();
+            report.Number(name + "open_layout_runs", runs.Runs);
+            report.Number(name + "open_layout_runs_outside_popup", runs.Runs - runs.PopupRuns);
+            report.Number(name + "open_grid_nodes", runs.GridNodes);
+            report.Number(name + "open_grid_runs", runs.GridRuns);
+            report.Number(name + "open_leaf_nodes", runs.LeafNodes);
+            report.Number(name + "open_leaf_runs", runs.LeafRuns);
+            report.Number(name + "open_other_runs", runs.PopupRuns - runs.GridRuns - runs.LeafRuns);
+            report.Number(name + "open_most_runs_of_a_node", runs.MostRuns);
         }
 
         return 0;
@@ -68,12 +80,46 @@ internal static class DatePickerCost
         return 0;
     }
 
+    // The bytes of the parts of a closing (JIT or NativeAOT): the focus leaving the field for the next stop and coming back to it,
+    // with no popup, beside the closing by Esc, whose last step gives the focus back to the field.
+    public static int CloseParts(int rounds)
+    {
+        UiThread.Initialize();
+        using var report = new Report("datepicker-close-parts");
+        using var scene = new PickerScene(range: false, boxDays: false);
+        for (int i = 0; i < 10; i++)
+        {
+            _ = scene.Time(XylemUI.Key.F4, opens: true);
+            _ = scene.Time(XylemUI.Key.Escape, opens: false);
+            _ = scene.FocusAwayAndBack();
+        }
+
+        long close = 0;
+        long away = 0;
+        long back = 0;
+        for (int i = 0; i < rounds; i++)
+        {
+            _ = scene.Time(XylemUI.Key.F4, opens: true);
+            close += scene.Time(XylemUI.Key.Escape, opens: false).KeyBytes;
+            (long a, long b) = scene.FocusAwayAndBack();
+            (away, back) = (away + a, back + b);
+        }
+
+        report.Number("close_key_bytes", (double)close / rounds);
+        report.Number("focus_away_bytes", (double)away / rounds);
+        report.Number("focus_back_bytes", (double)back / rounds);
+        return 0;
+    }
+
     private static double Median(double[] values)
     {
         double[] sorted = [.. values];
         Array.Sort(sorted);
         return sorted[sorted.Length / 2];
     }
+
+    // The layout's runs in one opening: all of them, those of the popup's nodes, and those of its grids and its leaves.
+    private readonly record struct LayoutRuns(int Runs, int PopupRuns, int GridNodes, int GridRuns, int LeafNodes, int LeafRuns, int MostRuns);
 
     // One opening or closing: the microseconds and the bytes of the key, the layout pass, and the rest of the frame.
     private readonly record struct Stage(double KeyUs, double LayoutUs, double DrawUs, long KeyBytes, long LayoutBytes, long DrawBytes);
@@ -171,6 +217,63 @@ internal static class DatePickerCost
         // The nodes of the open popup, the last time it opened.
         public int PopupNodes { get; private set; }
 
+        // The bytes of the focus moving from the field to the next stop, and of it coming back, each with its frame.
+        public (long Away, long Back) FocusAwayAndBack()
+        {
+            long start = GC.GetAllocatedBytesForCurrentThread();
+            _ = _tree.Focus.MoveInTabOrder(backward: false);
+            _frames.RunFrame();
+            long moved = GC.GetAllocatedBytesForCurrentThread();
+            if (_tree.Focus.Focused == _field)
+            {
+                throw new InvalidOperationException("Tab did not leave the field.");
+            }
+
+            _ = _tree.Focus.Focus(_field);
+            _frames.RunFrame();
+            return (moved - start, GC.GetAllocatedBytesForCurrentThread() - moved);
+        }
+
+        // Opens the calendar once with each run of a node's layout counted, and closes it.
+        public LayoutRuns CountOpening()
+        {
+            var runs = new Dictionary<NodeHandle, int>();
+            _tree.LayoutRunHook = node => runs[node] = runs.GetValueOrDefault(node) + 1;
+            _ = Time(XylemUI.Key.F4, opens: true);
+            _tree.LayoutRunHook = null;
+            NodeHandle top = _tree.Focus.Focused;
+            while (!_tree.Nodes.GetRef(top).Parent.IsNone)
+            {
+                top = _tree.Nodes.GetRef(top).Parent;
+            }
+
+            var popup = new HashSet<NodeHandle>();
+            Collect(top, popup);
+            (int all, int inPopup, int grids, int gridRuns, int leaves, int leafRuns, int most) = (0, 0, 0, 0, 0, 0, 0);
+            foreach ((NodeHandle node, int count) in runs)
+            {
+                all += count;
+                most = Math.Max(most, count);
+                if (!popup.Contains(node))
+                {
+                    continue;
+                }
+
+                inPopup += count;
+                if (_tree.Nodes.GetRef(node).Layout.Style.Algorithm is LayoutAlgorithm.Grid)
+                {
+                    (grids, gridRuns) = (grids + 1, gridRuns + count);
+                }
+                else if (_tree.Nodes.GetRef(node).FirstChild.IsNone)
+                {
+                    (leaves, leafRuns) = (leaves + 1, leafRuns + count);
+                }
+            }
+
+            _ = Time(XylemUI.Key.Escape, opens: false);
+            return new LayoutRuns(all, inPopup, grids, gridRuns, leaves, leafRuns, most);
+        }
+
         // The stages of a key on the field (F4) or in the popup (Esc) and the frame after it.
         public Stage Time(Key key, bool opens)
         {
@@ -230,6 +333,15 @@ internal static class DatePickerCost
             }
 
             return Count(top);
+        }
+
+        private void Collect(NodeHandle node, HashSet<NodeHandle> into)
+        {
+            _ = into.Add(node);
+            for (NodeHandle child = _tree.Nodes.GetRef(node).FirstChild; !child.IsNone; child = _tree.Nodes.GetRef(child).NextSibling)
+            {
+                Collect(child, into);
+            }
         }
 
         private int Count(NodeHandle node)
