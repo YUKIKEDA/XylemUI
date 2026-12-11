@@ -23,6 +23,8 @@ namespace XylemUI.E2E;
 // - parts (form_ only), the bytes of the build split: 100 validations made alone (parts_validation_bytes); 100 fields, each over a
 //   box with a validation made before, less 100 boxes (parts_field_bytes); the same fields with no validation (parts_bare_field_bytes),
 //   which make no node of a message and watch no value. The last pass of 11 each.
+// - type_short: from "a", "b" typed and the Backspace back (untimed): the text stays short, so in the form the validation runs and
+//   finds the same error, and the message's text does not change; the same figures as type.
 // - validate (form_ only): FormState.Validate over the 100 fields, each "ab" so each finds "Short", and the focus on the first;
 //   an untimed FormState.ClearErrors after each. The median of 400 after 20, and the bytes of one.
 internal static class FormCost
@@ -55,8 +57,15 @@ internal static class FormCost
             }
 
             scene.Start();
-            Write(report, prefix + "type", scene.Time(() => scene.Type("c"), scene.Erase, valid: form ? true : null));
-            Write(report, prefix + "erase", scene.Time(scene.Back, () => scene.Type("c"), valid: form ? false : null, undoFirst: true));
+            Write(report, prefix + "type", scene.Time(() => scene.Type("c"), scene.Erase, "abc", valid: form ? true : null));
+            Write(report, prefix + "erase", scene.Time(scene.Back, () => scene.Type("c"), "ab", valid: form ? false : null, undoFirst: true));
+
+            // From "a", "b" typed leaves the text short: the validation runs and finds the same error, and the message does not change.
+            scene.Back();
+            scene.RunFrame();
+            Write(report, prefix + "type_short", scene.Time(() => scene.Type("b"), scene.Erase, "ab", valid: form ? false : null));
+            scene.Type("b");
+            scene.RunFrame();
             if (form)
             {
                 Validate(report, scene);
@@ -392,6 +401,7 @@ internal static class FormCost
         public (List<double> Input, List<double> Layout, List<double> Draw, List<double> Total, long Bytes) Time(
             Action deliver,
             Action undo,
+            string expected,
             bool? valid,
             bool undoFirst = false
         )
@@ -409,7 +419,6 @@ internal static class FormCost
                 }
 
                 (double di, double dl, double dd, long db) = Stages(deliver);
-                string expected = undoFirst ? "ab" : "abc";
                 if (_values[0].Get() != expected || (valid is { } v && (_validation!.Error.Get() is null) != v))
                 {
                     throw new InvalidOperationException($"The first field holds \"{_values[0].Get()}\" with the error {_validation?.Error.Get()}.");
