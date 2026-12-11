@@ -68,6 +68,14 @@ public sealed record HeadlessOptions
     public bool ImageAnimation { get; init; }
 
     /// <summary>
+    /// Gets a value indicating whether a part that shows today, as a calendar does, reads it again at the next midnight of the
+    /// virtual clock (design §13.1, "The date and time group", "Today"); <see langword="false"/> by default, where it reads today
+    /// when it is made and when the window becomes active: its timer is always due at the next midnight, so
+    /// <see cref="HeadlessApp.PumpAndSettle"/> would never settle.
+    /// </summary>
+    public bool TodayTimer { get; init; }
+
+    /// <summary>
     /// Gets the most iterations <see cref="HeadlessApp.PumpAndSettle"/> runs before it throws; 1,000 by default.
     /// </summary>
     public int MaxIterations { get; init; } = 1_000;
