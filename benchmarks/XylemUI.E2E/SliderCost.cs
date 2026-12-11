@@ -96,7 +96,10 @@ internal static class SliderCost
                             Thumb = _ => Box().Width(20).Height(20).Background(Color.FromRgb(0x0078D4)),
                         }
                     );
-                    _tree.AppendChild(root, Column(Row(slider), Row(range), TodoApp.Todo(model)).Node);
+
+                    // The Todo sample has a dialog, which reads the primitives' strings of the locale.
+                    Func<Element> window = () => Column(Row(slider), Row(range), TodoApp.Todo(model));
+                    _tree.AppendChild(root, Localization.Provide(Signal.Create(CldrLocales.En), window).Node);
 
                     // Counts the changes of the values, so that the report says how many moves changed one.
                     _ = Effect.Create(() =>

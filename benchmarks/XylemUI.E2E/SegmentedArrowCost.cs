@@ -105,7 +105,10 @@ internal static class SegmentedArrowCost
                         v => Segment(v, _multiTexts),
                         new SegmentedButtonOptions<string> { MultiSelect = true }
                     );
-                    _tree.AppendChild(root, Column(Row(single, multi), TodoApp.Todo(model)).Node);
+
+                    // The Todo sample has a dialog, which reads the primitives' strings of the locale.
+                    Func<Element> window = () => Column(Row(single, multi), TodoApp.Todo(model));
+                    _tree.AppendChild(root, Localization.Provide(Signal.Create(CldrLocales.En), window).Node);
                 });
             }
             finally

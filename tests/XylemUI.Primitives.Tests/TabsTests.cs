@@ -1,0 +1,367 @@
+using XylemUI.Testing;
+using XylemUI.Testing.XUnit;
+using static XylemUI.Elements;
+using static XylemUI.Primitives.Primitive;
+
+namespace XylemUI.Primitives.Tests;
+
+// The set of tabs (row B3, design §13.1, "The container group") in a headless window: Control+Tab and its kin, where the focus goes,
+// the panels assistive technology reads, a set of tabs in another, the items changing, the arguments, and the steady state. Each tab
+// is a box of 40 × 20; the content of "a", "b", and "d" holds two focusable boxes, "x" and "y", and the content of "c" none.
+public sealed class TabsTests
+{
+    private static readonly string[] Abcd = ["a", "b", "c", "d"];
+
+    /// <summary>
+    /// Control+Tab and Control+Page Down select the next tab that can be chosen, and Control+Shift+Tab and Control+Page Up the one
+    /// before, round the ends, from the content.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Tabs "a" to "d", "b" not enabled, "a" selected, the focus on "a"'s "x".
+    ///
+    /// Steps:
+    /// - Ctrl+Tab, Ctrl+PageDown, Ctrl+Tab, Ctrl+Shift+Tab, Ctrl+PageUp; read the selection after each.
+    ///
+    /// Expected:
+    /// - c, d, a, d, c.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ControlKeys_SelectTheNextAndThePrevious_RoundTheEnds()
+    {
+        await using Scene scene = await Scene.StartAsync(new TabStripOptions<string> { IsEnabled = s => s != "b" });
+        _ = scene.App.Focus(scene.X["a"]);
+        var seen = new List<string>();
+
+        (Key Key, KeyModifiers Modifiers)[] presses =
+        [
+            (Key.Tab, KeyModifiers.Control),
+            (Key.PageDown, KeyModifiers.Control),
+            (Key.Tab, KeyModifiers.Control),
+            (Key.Tab, KeyModifiers.Control | KeyModifiers.Shift),
+            (Key.PageUp, KeyModifiers.Control),
+        ];
+        foreach ((Key key, KeyModifiers modifiers) in presses)
+        {
+            _ = scene.App.Keyboard.Press(key, modifiers);
+            _ = scene.App.PumpAndSettle();
+            seen.Add(scene.Selected.Peek());
+        }
+
+        Assert.Equal(["c", "d", "a", "d", "c"], seen);
+    }
+
+    /// <summary>
+    /// When the focus was in the content, it goes to the node of the new content that had it last, else to its first node that can
+    /// take it, else to the selected tab; when it was on a tab, it goes to the selected tab.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Tabs "a" to "d", "a" selected, the focus on "a"'s "y".
+    ///
+    /// Steps:
+    /// - Ctrl+Tab; read the focus. Ctrl+Shift+Tab; read. Ctrl+Tab twice; read. Focus the tab "c"; Ctrl+Tab; read.
+    ///
+    /// Expected:
+    /// - "b"'s "x"; "a"'s "y"; the tab "c"; the tab "d".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Focus_GoesToTheNewContent_ElseToTheTab()
+    {
+        await using Scene scene = await Scene.StartAsync(new TabStripOptions<string>());
+        _ = scene.App.Focus(scene.Y["a"]);
+        var seen = new List<string>();
+        void Press(KeyModifiers modifiers)
+        {
+            _ = scene.App.Keyboard.Press(Key.Tab, KeyModifiers.Control | modifiers);
+            _ = scene.App.PumpAndSettle();
+        }
+
+        Press(KeyModifiers.None);
+        seen.Add(scene.Focused());
+        Press(KeyModifiers.Shift);
+        seen.Add(scene.Focused());
+        Press(KeyModifiers.None);
+        Press(KeyModifiers.None);
+        seen.Add(scene.Focused());
+        _ = scene.App.Focus(scene.TabBoxes["c"]);
+        Press(KeyModifiers.None);
+        seen.Add(scene.Focused());
+
+        Assert.Equal(["b.x", "a.y", "tab c", "tab d"], seen);
+    }
+
+    /// <summary>
+    /// Assistive technology reads each content made as the panel of its tab: the tab controls the panel, and the panel is named by
+    /// the tab; a tab whose content is not made yet controls nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Tabs "a" to "d", "a" selected.
+    ///
+    /// Steps:
+    /// - Read "a"'s tab and panel and "b"'s tab. Select "b"; read "b"'s tab and panel.
+    ///
+    /// Expected:
+    /// - "a"'s panel is a TabPanel named by "a"'s tab, which controls it; "b"'s tab controls nothing; then the same for "b".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Accessibility_LinksEachTabAndItsPanel()
+    {
+        await using Scene scene = await Scene.StartAsync(new TabStripOptions<string>());
+        string Read(string k)
+        {
+            Element panel = scene.PanelOf(k);
+            AccessibilityNodeInfo tab = scene.App.AccessibilityOf(scene.TabBoxes[k]);
+            AccessibilityNodeInfo info = scene.App.AccessibilityOf(panel);
+            return $"{info.Role} named by {(Assert.Single(info.LabelledBy).Node == scene.TabBoxes[k].Node ? k : "other")}"
+                + $" controlled {(Assert.Single(tab.Controls).Node == panel.Node ? "yes" : "no")}";
+        }
+
+        string a = Read("a");
+        int bControls = scene.App.AccessibilityOf(scene.TabBoxes["b"]).Controls.Count;
+        scene.Selected.Set("b");
+        _ = scene.App.PumpAndSettle();
+        string b = Read("b");
+
+        Assert.Equal(("TabPanel named by a controlled yes", 0, "TabPanel named by b controlled yes"), (a, bControls, b));
+    }
+
+    /// <summary>
+    /// An inner set of tabs takes Control+Tab first, and leaves it to the outer one when it has no other tab that can be chosen.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An outer set of tabs "o1" and "o2"; "o1"'s content is an inner set of tabs "p" and "q", "p" selected, with a focusable box
+    ///   in each content. The focus in "p"'s content.
+    ///
+    /// Steps:
+    /// - Ctrl+Tab; read the outer and the inner selection. Set the inner items to "q" alone; Ctrl+Tab; read.
+    ///
+    /// Expected:
+    /// - o1 q; then o2 q.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task InnerTabs_TakeTheKeysFirst()
+    {
+        var outerItems = Signal.Create<IReadOnlyList<string>>(["o1", "o2"]);
+        var outerSelected = Signal.Create("o1");
+        var innerItems = Signal.Create<IReadOnlyList<string>>(["p", "q"]);
+        var innerSelected = Signal.Create("p");
+        var boxes = new Dictionary<string, Element>();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Tabs(
+                outerItems,
+                s => s,
+                outerSelected,
+                _ => Box().Width(40).Height(20),
+                outer =>
+                    outer.Get() == "o1"
+                        ? Tabs(
+                            innerItems,
+                            s => s,
+                            innerSelected,
+                            _ => Box().Width(40).Height(20),
+                            inner => boxes[inner.Get()] = Box().Width(50).Height(20).Focusable()
+                        )
+                        : boxes[outer.Get()] = Box().Width(50).Height(20).Focusable()
+            )
+        );
+        _ = app.PumpAndSettle();
+        _ = app.Focus(boxes["p"]);
+
+        _ = app.Keyboard.Press(Key.Tab, KeyModifiers.Control);
+        _ = app.PumpAndSettle();
+        string first = $"{outerSelected.Peek()} {innerSelected.Peek()}";
+        innerItems.Set(["q"]);
+        _ = app.PumpAndSettle();
+        _ = app.Keyboard.Press(Key.Tab, KeyModifiers.Control);
+        _ = app.PumpAndSettle();
+        string second = $"{outerSelected.Peek()} {innerSelected.Peek()}";
+
+        Assert.Equal(("o1 q", "o2 q"), (first, second));
+    }
+
+    /// <summary>
+    /// The tabs and the content follow the items: when the selected item leaves, the tab after it is selected and its content shows,
+    /// and the content of the item that left is freed.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Tabs "a" to "d", "b" selected.
+    ///
+    /// Steps:
+    /// - Remove "b" from the items; read the selection, whether "b"'s content is alive, and whether "c"'s panel shows.
+    ///
+    /// Expected:
+    /// - c; freed; shown.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ItemsChange_SelectTheNextAndShowItsContent()
+    {
+        await using Scene scene = await Scene.StartAsync(new TabStripOptions<string>(), "b");
+        Element b = scene.Contents["b"];
+
+        scene.Items.Set(["a", "c", "d"]);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(
+            ("c", false, false),
+            (scene.Selected.Peek(), scene.App.Tree.Nodes.IsAlive(b.Node), scene.App.Tree.Nodes.GetRef(scene.PanelOf("c").Node).Layout.Style.Hidden)
+        );
+    }
+
+    /// <summary>
+    /// The arguments are checked when the set is made.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - None.
+    ///
+    /// Steps:
+    /// - Make a set of tabs with each argument null in turn.
+    ///
+    /// Expected:
+    /// - ArgumentNullException naming items, key, selected, tab, and content.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Arguments_AreChecked()
+    {
+        var items = Signal.Create<IReadOnlyList<string>>(Abcd);
+        var selected = Signal.Create("a");
+        var names = new List<string?>();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            Exception?[] errors =
+            [
+                Record.Exception(() => Tabs<string, string>(null!, s => s, selected, _ => Box(), _ => Box())),
+                Record.Exception(() => Tabs<string, string>(items, null!, selected, _ => Box(), _ => Box())),
+                Record.Exception(() => Tabs(items, s => s, null!, _ => Box(), _ => Box())),
+                Record.Exception(() => Tabs(items, s => s, selected, null!, _ => Box())),
+                Record.Exception(() => Tabs(items, s => s, selected, _ => Box(), null!)),
+            ];
+            names.AddRange(errors.Select(e => Assert.IsType<ArgumentNullException>(e).ParamName));
+            return Box();
+        });
+
+        Assert.Equal(["items", "key", "selected", "tab", "content"], names);
+    }
+
+    /// <summary>
+    /// Control+Tab to a tab whose content is made allocates nothing in the steady state (design §13.1, "What the implementation PRs
+    /// measure").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Tabs "a" to "d", "a" selected, the focus in "a"'s content; warmed up with the iterations, so every content is made.
+    ///
+    /// Steps:
+    /// - 1,000 iterations in the windows of <c>PerformanceAssert.DoesNotAllocate</c>: Ctrl+Tab, or Ctrl+Shift+Tab by the
+    ///   iteration's number, and settle.
+    ///
+    /// Expected:
+    /// - No allocation.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SteadyState_ControlTab_AllocatesNothing()
+    {
+        await using Scene scene = await Scene.StartAsync(new TabStripOptions<string>());
+        _ = scene.App.Focus(scene.X["a"]);
+
+        void Step(int i)
+        {
+            _ = scene.App.Keyboard.Press(Key.Tab, (i & 7) < 5 ? KeyModifiers.Control : KeyModifiers.Control | KeyModifiers.Shift);
+            _ = scene.App.PumpAndSettle();
+        }
+
+        for (int i = 0; i < 100; i++)
+        {
+            Step(i);
+        }
+
+        _ = PerformanceAssert.DoesNotAllocate(1_000, Step);
+    }
+
+    private sealed class Scene : IAsyncDisposable
+    {
+        public HeadlessApp App { get; private set; } = null!;
+
+        public Signal<IReadOnlyList<string>> Items { get; } = Signal.Create<IReadOnlyList<string>>(Abcd);
+
+        public Signal<string> Selected { get; private set; } = null!;
+
+        public Dictionary<string, Element> TabBoxes { get; } = [];
+
+        public Dictionary<string, Element> Contents { get; } = [];
+
+        public Dictionary<string, Element> X { get; } = [];
+
+        public Dictionary<string, Element> Y { get; } = [];
+
+        // The scene: the set of tabs alone.
+        public static async Task<Scene> StartAsync(TabStripOptions<string> options, string selected = "a")
+        {
+            var scene = new Scene { Selected = Signal.Create(selected) };
+            scene.App = await HeadlessApp.StartAsync(() =>
+                Tabs(
+                    scene.Items,
+                    s => s,
+                    scene.Selected,
+                    look => scene.TabBoxes[look.Item.Get()] = Box().Width(40).Height(20),
+                    item =>
+                    {
+                        string k = item.Get();
+                        if (k == "c")
+                        {
+                            return scene.Contents[k] = Box().Width(50).Height(20);
+                        }
+
+                        scene.X[k] = Box().Width(50).Height(20).Focusable();
+                        scene.Y[k] = Box().Width(50).Height(20).Focusable();
+                        return scene.Contents[k] = Column(scene.X[k], scene.Y[k]);
+                    },
+                    options
+                )
+            );
+            _ = scene.App.PumpAndSettle();
+            return scene;
+        }
+
+        // A content's panel: its parent.
+        public Element PanelOf(string k) => new(App.Tree, App.Tree.Nodes.GetRef(Contents[k].Node).Parent);
+
+        // The focused node: a tab as "tab k", a box of a content as "k.x" or "k.y", else "other".
+        public string Focused()
+        {
+            NodeHandle focused = App.Tree.Focus.Focused;
+            foreach (string k in Abcd)
+            {
+                if (TabBoxes.TryGetValue(k, out Element tab) && tab.Node == focused)
+                {
+                    return $"tab {k}";
+                }
+
+                if (X.TryGetValue(k, out Element x) && x.Node == focused)
+                {
+                    return $"{k}.x";
+                }
+
+                if (Y.TryGetValue(k, out Element y) && y.Node == focused)
+                {
+                    return $"{k}.y";
+                }
+            }
+
+            return "other";
+        }
+
+        public ValueTask DisposeAsync() => App.DisposeAsync();
+    }
+}

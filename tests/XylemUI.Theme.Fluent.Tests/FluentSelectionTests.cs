@@ -357,6 +357,242 @@ public sealed class FluentSelectionTests
     }
 
     /// <summary>
+    /// The track draws its tick marks outside where the placement says, 4 long and 4 from the thumb's row, at each mark's pixel; and
+    /// its progress from the right on a reversed slider, from the bottom on a vertical one, and between the two values on a range
+    /// slider (PR #1143's question 9).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of six sliders: three 220 wide at 50 with tick marks every 50 at TopLeft, BottomRight, and Outside;
+    ///   one 220 wide at 25 reversed; one vertical 220 high at 25; and a range slider 220 wide from 20 to 70.
+    ///
+    /// Steps:
+    /// - Pump; call each track's draw function on a display list; read the rectangles it fills.
+    ///
+    /// Expected:
+    /// - Each with tick marks has the rail 200 by 4 at (10, 16) and the progress 100 long, then marks of 1 by 4 at x 10, 110, and
+    ///   210 in colorNeutralStrokeAccessible: at y 0, at y 32, and at both. The reversed one's progress is (160, 14, 50, 4); the
+    ///   vertical one's rail (14, 10, 4, 200) and progress (14, 160, 4, 50); the range slider's progress (50, 14, 100, 4).
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SliderTrack_PlacesTicksAndProgress_ForEachPlacementAndDirection()
+    {
+        FluentColors c = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null).Colors;
+        var sliders = new Element[6];
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Column(
+                        sliders[0] = Fluent.Slider(Signal.Create(50d), tickFrequency: 50, tickPlacement: TickPlacement.TopLeft).Width(220),
+                        sliders[1] = Fluent.Slider(Signal.Create(50d), tickFrequency: 50, tickPlacement: TickPlacement.BottomRight).Width(220),
+                        sliders[2] = Fluent.Slider(Signal.Create(50d), tickFrequency: 50, tickPlacement: TickPlacement.Outside).Width(220),
+                        sliders[3] = Fluent.Slider(Signal.Create(25d), new SliderOptions { IsDirectionReversed = true }).Width(220),
+                        sliders[4] = Fluent.Slider(Signal.Create(25d), new SliderOptions { Orientation = SemanticsOrientation.Vertical }).Height(220),
+                        sliders[5] = Fluent.Slider(Signal.Create(new SliderRange(20, 70))).Width(220)
+                    )
+                    .AlignItems(AlignItems.FlexStart),
+            Options(Light)
+        );
+        _ = app.PumpAndSettle();
+        List<(float X, float Y, float Width, float Height, Color Color)>[] drawn = Array.ConvertAll(sliders, s => DrawTrack(app, s));
+
+        Color rail = c.ColorNeutralStrokeAccessible;
+        Color progress = c.ColorCompoundBrandBackground;
+        (float, float, float, float, Color)[] head = [(10f, 16f, 200f, 4f, rail), (10f, 16f, 100f, 4f, progress)];
+        (float, float, float, float, Color) Tick(float x, float y) => (x, y, 1f, 4f, rail);
+        Assert.Equal([.. head, Tick(10, 0), Tick(110, 0), Tick(210, 0)], drawn[0]);
+        Assert.Equal([.. head, Tick(10, 32), Tick(110, 32), Tick(210, 32)], drawn[1]);
+        Assert.Equal([.. head, Tick(10, 0), Tick(10, 32), Tick(110, 0), Tick(110, 32), Tick(210, 0), Tick(210, 32)], drawn[2]);
+        Assert.Equal((160f, 14f, 50f, 4f, progress), drawn[3][1]);
+        Assert.Equal([(14f, 10f, 4f, 200f, rail), (14f, 160f, 4f, 50f, progress)], drawn[4]);
+        Assert.Equal((50f, 14f, 100f, 4f, progress), drawn[5][1]);
+    }
+
+    /// <summary>
+    /// The track's progress takes the hovered and the pressed brand color while the pointer is over the track and presses it
+    /// (PR #1143's question 9).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of a slider 220 wide at 50.
+    ///
+    /// Steps:
+    /// - Move the pointer over the track, 60 px from its left; pump; draw the track. Press; pump; draw it. Release; move away; pump;
+    ///   draw it.
+    ///
+    /// Expected:
+    /// - The progress colorCompoundBrandBackgroundHover, then colorCompoundBrandBackgroundPressed, then colorCompoundBrandBackground.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SliderTrack_HoverAndPress_TakeTheBrandsStates()
+    {
+        FluentColors c = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null).Colors;
+        Element slider = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Column(slider = Fluent.Slider(Signal.Create(50d)).Width(220)).AlignItems(AlignItems.FlexStart),
+            Options(Light)
+        );
+        _ = app.PumpAndSettle();
+        Rect track = app.Frames.WindowBox(First(app, slider.Node));
+        int y = (int)(track.Y + (track.Height / 2));
+
+        app.Pointer.Move((int)track.X + 60, y);
+        _ = app.PumpAndSettle();
+        Color hovered = DrawTrack(app, slider)[1].Color;
+        app.Pointer.Down();
+        _ = app.PumpAndSettle();
+        Color pressed = DrawTrack(app, slider)[1].Color;
+        app.Pointer.Up();
+        app.Pointer.Move((int)track.X + 60, y + 100);
+        app.Pump(TimeSpan.FromMilliseconds(600));
+        _ = app.PumpAndSettle();
+        Color rest = DrawTrack(app, slider)[1].Color;
+
+        Assert.Equal(
+            (c.ColorCompoundBrandBackgroundHover, c.ColorCompoundBrandBackgroundPressed, c.ColorCompoundBrandBackground),
+            (hovered, pressed, rest)
+        );
+    }
+
+    /// <summary>
+    /// A mixed check box's box takes Fluent's hovered and pressed borders, and the slider's thumb its hovered and pressed
+    /// backgrounds (PR #1143's question 9).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of a mixed check box and a slider at 50.
+    ///
+    /// Steps:
+    /// - Pump; read the box's and the thumb's hovered and pressed looks.
+    ///
+    /// Expected:
+    /// - The box's borders colorCompoundBrandStrokeHover and colorCompoundBrandStrokePressed; the thumb's backgrounds
+    ///   colorCompoundBrandBackgroundHover and colorCompoundBrandBackgroundPressed.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task MixedBoxAndThumb_TakeFluentsHoverAndPress()
+    {
+        FluentColors c = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null).Colors;
+        Element mixed = default;
+        Element slider = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Column(
+                    mixed = Fluent.Checkbox(Elements.Text("A"), Signal.Create<bool?>(null)),
+                    slider = Fluent.Slider(Signal.Create(50d)).Width(220)
+                ),
+            Options(Light)
+        );
+        _ = app.PumpAndSettle();
+        PseudoStyles box = VisualOf(app, MarkBox(app, mixed)).States!;
+        PseudoStyles thumb = VisualOf(app, app.Tree.Nodes.GetRef(First(app, slider.Node)).NextSibling).States!;
+
+        Assert.Equal(
+            ((Paint?)c.ColorCompoundBrandStrokeHover, (Paint?)c.ColorCompoundBrandStrokePressed),
+            (box.Hovered!.Value.BorderPaint, box.Pressed!.Value.BorderPaint)
+        );
+        Assert.Equal(
+            ((Paint?)c.ColorCompoundBrandBackgroundHover, (Paint?)c.ColorCompoundBrandBackgroundPressed),
+            (thumb.Hovered!.Value.Background, thumb.Pressed!.Value.Background)
+        );
+    }
+
+    /// <summary>
+    /// The slider, the radio, the rating, the swatches, and the dial keep their sizes in Compact (design §13.1, "Compact の値";
+    /// PR #1143's question 9).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, in the density, of a slider, a radio group of one radio, a rating, a color picker of two colors,
+    ///   and a dial.
+    ///
+    /// Steps:
+    /// - Pump; read the track's and the thumb's sizes, the ring's, the rating's, the first swatch's, and the dial's.
+    ///
+    /// Expected:
+    /// - In either density: the track 120 by 32 and the thumb 20; the ring 16; the rating 140 by 28; the swatch 28; the dial 64.
+    /// </remarks>
+    /// <param name="density">The density.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(Density.Standard)]
+    [InlineData(Density.Compact)]
+    public async Task SelectionParts_KeepTheirSizes_InEitherDensity(Density density)
+    {
+        Element slider = default;
+        Element radio = default;
+        Element rating = default;
+        Element swatches = default;
+        Element dial = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                FluentTheme.RequestForWindow(Signal.Create(FluentTheme.Create(ThemeVariant.Light, density, null)));
+                return Column(
+                        slider = Fluent.Slider(Signal.Create(50d)),
+                        Primitive.RadioGroup(Signal.Create<string?>("a"), () => radio = Fluent.Radio("a", Elements.Text("A"))),
+                        rating = Fluent.Rating(Signal.Create<double?>(3)),
+                        swatches = Fluent.ColorSwatchPicker(Signal.Create<Color?>(Red), [Red, Color.FromRgb(0x00FF00)]),
+                        dial = Fluent.Dial(Signal.Create(50d))
+                    )
+                    .AlignItems(AlignItems.FlexStart);
+            },
+            Options(Light)
+        );
+        _ = app.PumpAndSettle();
+        (float, float) SizeOf(NodeHandle node) => (app.Tree.GetRect(node).Width, app.Tree.GetRect(node).Height);
+        NodeHandle track = First(app, slider.Node);
+
+        Assert.Equal((120f, 32f), SizeOf(track));
+        Assert.Equal((20f, 20f), SizeOf(app.Tree.Nodes.GetRef(track).NextSibling));
+        Assert.Equal((16f, 16f), SizeOf(MarkBox(app, radio)));
+        Assert.Equal((140f, 28f), SizeOf(rating.Node));
+        Assert.Equal((28f, 28f), SizeOf(First(app, swatches.Node)));
+        Assert.Equal((64f, 64f), SizeOf(dial.Node));
+    }
+
+    /// <summary>
+    /// In high contrast the slider's rail takes CanvasText and its progress and thumb Highlight, and a disabled slider's rail and
+    /// progress take GrayText (useSliderStyles.styles.ts lines 84 to 102; PR #1143's question 9).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app in Windows' black high-contrast theme of a slider 220 wide at 50 and a disabled one.
+    ///
+    /// Steps:
+    /// - Pump; draw both tracks; read the first thumb's background and the second thumb's look when disabled.
+    ///
+    /// Expected:
+    /// - The rail WindowText and the progress Highlight; the disabled rail and progress GrayText; the thumb Highlight; the disabled
+    ///   thumb's background and border GrayText.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Slider_InHighContrast_TakesTheForcedColors()
+    {
+        Element slider = default;
+        Element disabled = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Column(slider = Fluent.Slider(Signal.Create(50d)).Width(220), disabled = Fluent.Slider(Signal.Create(50d)).Width(220).Disabled(true))
+                    .AlignItems(AlignItems.FlexStart),
+            Options(new SystemAppearance(ColorScheme.Dark, true, null, Black))
+        );
+        _ = app.PumpAndSettle();
+        List<(float X, float Y, float Width, float Height, Color Color)> on = DrawTrack(app, slider);
+        List<(float X, float Y, float Width, float Height, Color Color)> off = DrawTrack(app, disabled);
+        Paint? thumb = VisualOf(app, app.Tree.Nodes.GetRef(First(app, slider.Node)).NextSibling).Background;
+        PaintStyle offThumb = VisualOf(app, app.Tree.Nodes.GetRef(First(app, disabled.Node)).NextSibling).States!.Disabled!.Value;
+
+        Assert.Equal((Black.WindowText, Black.Highlight), (on[0].Color, on[1].Color));
+        Assert.Equal((Black.GrayText, Black.GrayText), (off[0].Color, off[1].Color));
+        Assert.Equal((Paint?)Black.Highlight, thumb);
+        Assert.Equal(((Paint?)Black.GrayText, (Paint?)Black.GrayText), (offThumb.Background, offThumb.BorderPaint));
+    }
+
+    /// <summary>
     /// The track, the thumb, and the value tip the app gives stay; the dial's face too; the theme's dial is 64 (48 small).
     /// </summary>
     /// <remarks>
@@ -625,6 +861,17 @@ public sealed class FluentSelectionTests
     private static NodeHandle First(HeadlessApp app, NodeHandle node) => app.Tree.Nodes.GetRef(node).FirstChild;
 
     private static NodeVisual VisualOf(HeadlessApp app, NodeHandle node) => app.Tree.Nodes.GetRef(node).Visual!;
+
+    // The rectangles a slider's track fills: its draw function called on a display list, in the track's own box.
+    private static List<(float X, float Y, float Width, float Height, Color Color)> DrawTrack(HeadlessApp app, Element slider)
+    {
+        NodeHandle track = First(app, slider.Node);
+        Rect box = app.Tree.GetRect(track);
+        var list = new DisplayList();
+        list.Reset(1);
+        VisualOf(app, track).Draw!(new DrawingContext(list, track), new Rect(0, 0, box.Width, box.Height));
+        return Filled(list);
+    }
 
     // The rectangles a draw function filled.
     private static List<(float X, float Y, float Width, float Height, Color Color)> Filled(DisplayList list)
