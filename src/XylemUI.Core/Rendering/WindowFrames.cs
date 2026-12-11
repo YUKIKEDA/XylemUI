@@ -770,7 +770,7 @@ internal sealed partial class WindowFrames
             child = _tree.Nodes.GetRef(child).NextSibling;
         }
 
-        if (list is { StickyCount: > 0 })
+        if (list is not null && (list.StickyCount > 0 || !list.Overlay.IsNone))
         {
             DrawSticky(list, box, text, hitsOnly);
         }
@@ -798,7 +798,8 @@ internal sealed partial class WindowFrames
     }
 
     // The rows of a virtualized list that stay at the viewport's start, after its other rows and over them, each moved from its own
-    // place to its place there (design §13.1, "The list and data group"); out of DrawNode, which every node calls.
+    // place to its place there (design §13.1, "The list and data group"), and then the node the box holds over its rows; out of
+    // DrawNode, which every node calls.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private void DrawSticky(IVirtualHost list, Rect box, Color text, bool hitsOnly)
     {
@@ -811,6 +812,13 @@ internal sealed partial class WindowFrames
             {
                 DrawNode(row, horizontal ? box.X + shift : box.X, horizontal ? box.Y : box.Y + shift, text, hitsOnly);
             }
+        }
+
+        // The node the box holds over its rows (a list box's rubber band) goes over them all.
+        NodeHandle overlay = list.Overlay;
+        if (!overlay.IsNone && _tree.Nodes.IsAlive(overlay))
+        {
+            DrawNode(overlay, box.X, box.Y, text, hitsOnly);
         }
     }
 

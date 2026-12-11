@@ -208,6 +208,11 @@ internal static class Roles
     public static AccessibilityInfo SelectedListBoxItem { get; } = new() { Role = SemanticsRole.ListBoxItem, States = SemanticsStates.Selected };
 
     /// <summary>
+    /// Gets the information of a group of a list box with groups, named by its header (design §13.1, "Group headers").
+    /// </summary>
+    public static AccessibilityInfo Group { get; } = new() { Role = SemanticsRole.Group };
+
+    /// <summary>
     /// Gets the information of an item of a list that selects nothing (design §13.1, "The list and data group").
     /// </summary>
     public static AccessibilityInfo ListItem { get; } = new() { Role = SemanticsRole.ListItem };

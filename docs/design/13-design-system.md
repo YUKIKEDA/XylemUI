@@ -1168,6 +1168,7 @@ public sealed record ListBoxOptions<T, TKey> where TKey : notnull
     public Action<TKey>? OnInvoke { get; init; }                 // 1 巡目の 7
     public Action<IReadOnlyList<TKey>, MoveTarget<TKey>>? OnMove { get; init; }   // null でなければ並べ替えられる（3 巡目の 16 で決定）。行き先は MoveTarget（3 巡目の 21 で決定）
     public bool RubberBand { get; init; } = true;                // 囲んで選ぶ（1 巡目の 10。Multiple と Extended で働く）
+    public Func<Element>? RubberBandLook { get; init; }          // 囲みの四角の見た目。null は描かない（実装の 4b の問い 24 で決定）
     public bool StickyGroupHeaders { get; init; } = true;        // 2 巡目の 9
     public VirtualOptions? Virtual { get; init; }
 }
@@ -1415,6 +1416,12 @@ public sealed record CheckRowOptions
   4. Primitives: `SelectionModel<TKey>` と ListBox。1 の後。2 つの PR に分ける（実装の 4 つ目の問い 19 で決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7473855505)）
      - 4a（PR #1138）: `SelectionModel<TKey>`、ListBox の 4 つのモード、キー、a11y、打って探す、開く動作、右押し、Tab、消えたキー、疑似状態 `Selected`
      - 4b: 囲んで選ぶ、グループの見出しとそれを上に残すこと、`listbox` の E2E の場面と、下の「測ること」の 1〜4 の NativeAOT の Release での測定。4a の後
+     - **4b が問うた 5 つ（問い 24〜28）:** 2026-12-07 にオーナーがすべて推奨のとおりに決めた（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7475946813)）。GTK は 4.18.6 の `gtk/gtklistbase.c`、WinUI は上の版で読んだ
+       - **囲みの四角の見た目（問い 24）:** テーマかアプリが四角の要素を `ListBoxOptions.RubberBandLook`（`Func<Element>?`）で渡し、ListBox はそれを行の上に重ねて置く。そのために Core の `VirtualFor` の箱は、行でない絶対配置の子を 1 つ持ち、行の後に描く。null なら四角は描かず、選択だけが働く。GTK は四角を CSS ノード `rubberband` の gizmo として一覧の子にし、テーマが見た目を決める（1738〜1740 行目）
+       - **選択を書く時機（問い 25）:** 囲みを動かすたびに、選択をその場で書き換える。今の `Selected` の見た目が囲みの結果を見せる。GTK は離した時に 1 回だけ書き（1949〜1972 行目）、ドラッグ中は囲みの中の行に ACTIVE の状態を付ける（1848〜1878 行目）
+       - **修飾キーとモード（問い 26）:** Extended は GTK の表に従う。修飾キーなしは置き換え、Ctrl は足し、Shift は外し、Ctrl+Shift は切り替える（1766〜1805 行目）。修飾キーは押した時のものを使う。Multiple は、行を押すと置き換えずに切り替えるので、修飾キーに関係なく足す
+       - **離れて現れるグループのキー（問い 27）:** 同じグループのキーが続く項目を 1 つのグループにし、見出しの行のキーはグループのキーにする。一度ほかのグループを挟んで同じキーが出たら、`VirtualFor` が 2 回現れるキーを扱うのと同じく `ErrorReporting` に知らせ、前の項目のまま保つ。WinUI はグループ分けしたソース自体がグループの入れ子なので、項目は必ず連続する（`dxaml/xcp/dxaml/lib/CollectionViewManager.cpp` 38〜46 行目）
+       - **見出しの行を作っていない時の Group の名前（問い 28）:** 名前の無い Group にする（`VirtualOptions.AccessibleItem` の契約どおり）。見出しの行を作っている時は、見出しの中身で labelled-by する。見出しを上に残す設定（既定）では、ビューポートの始めのグループの見出しは必ず作られている。WinUI の `GroupItemAutomationPeer` は名前を返さず、見出しの中身を UIA の子として足す（`dxaml/xcp/dxaml/lib/GroupItemAutomationPeer_Partial.cpp` 88〜93 行目）
      - **一覧のキーの動作（問い 20 で決定）:** `ListAction` を基にした `list::SelectPrevious`・`SelectNext`・`SelectFirst`・`SelectLast`・`SelectPageUp`・`SelectPageDown`・`SelectFocused`・`SelectAll`・`Invoke` で、範囲を広げるか（Shift）と選択を保つか（Ctrl）を動作の値 `Extend`・`Keep` に持ち、キーマップの行が値を決める（zed も値を持つ動作をキーマップに書く、`assets/keymaps/default-windows.json` 1008 行目）。動作の中で今の修飾キーを読む zed の project panel の形（`project_panel/src/project_panel.rs` 3289 行目）は 10 巡目で退けた。キーの文脈は `ListBox`、横の一覧は `ListBox horizontal` で、左右で動く。Ctrl+PageUp・PageDown はタブの行に残す
      - **疑似状態 `Selected`（問い 22 で決定）:** PR #1138 が §2.13 の決まった形のまま入れる。行 PP1 の実装の 2 つ目は、その後に main の版にそろえる。`RareStyles` は 328 から 432 バイトになり、チェックか選んだ行の見た目を持つノードが 104 バイトずつ大きくなる
      - ダブルクリックの開く動作は 2 回目の押下で働く（離した時のクリックの数は 1 なので）

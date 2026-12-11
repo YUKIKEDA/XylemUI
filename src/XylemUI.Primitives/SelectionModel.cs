@@ -306,6 +306,24 @@ public sealed class SelectionModel<TKey>
     }
 
     /// <summary>
+    /// Puts an item in or out of the selection without telling the readers, for a change of many items told once with
+    /// <see cref="Commit"/>: a rubber band's move (design §13.1, "Rubber band selection").
+    /// </summary>
+    /// <param name="key">The item's key.</param>
+    /// <param name="selected">Whether it is selected.</param>
+    internal void Put(TKey key, bool selected) => _ = selected != _all ? _keys.Add(key) : _keys.Remove(key);
+
+    /// <summary>
+    /// Takes every item out of the selection without telling the readers, and keeps the anchor.
+    /// </summary>
+    internal void PutNone() => ClearKeys();
+
+    /// <summary>
+    /// Tells the readers that the selection changed, after <see cref="Put"/> and <see cref="PutNone"/>.
+    /// </summary>
+    internal void Commit() => Changed();
+
+    /// <summary>
     /// Makes an item the anchor, without changing the selection.
     /// </summary>
     /// <param name="key">The item's key.</param>

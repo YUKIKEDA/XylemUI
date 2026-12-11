@@ -90,7 +90,31 @@ public sealed record ListBoxOptions<T, TKey>
     public Action<TKey>? OnInvoke { get; init; }
 
     /// <summary>
-    /// Gets how the list makes its rows; <see langword="null"/> for the defaults.
+    /// Gets a value indicating whether a drag from the list's empty room selects the rows of the rectangle it spans (design §13.1,
+    /// "Rubber band selection"), in a list of <see cref="SelectionMode.Multiple"/> or <see cref="SelectionMode.Extended"/>;
+    /// <see langword="true"/> by default. The selection follows each move: in an extended list the rows replace it, with Control
+    /// they are added, with Shift taken out, and with both toggled; in a multiple list they are added. At an edge the list scrolls by
+    /// itself, and rows not made yet are taken by their positions.
+    /// </summary>
+    public bool RubberBand { get; init; } = true;
+
+    /// <summary>
+    /// Gets what makes the rectangle a rubber band draws, over the rows, as long as the rectangle; <see langword="null"/>, the
+    /// default, draws none, and the rows are selected all the same. It is called once, when the list is made.
+    /// </summary>
+    public Func<Element>? RubberBandLook { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether a group's header stays at the start of the viewport while the rows of its group scroll under
+    /// it, until the next header pushes it out (design §13.1, "Group headers"); <see langword="true"/> by default. Only a list made
+    /// with groups reads it.
+    /// </summary>
+    public bool StickyGroupHeaders { get; init; } = true;
+
+    /// <summary>
+    /// Gets how the list makes its rows; <see langword="null"/> for the defaults. A list made with groups sets the options'
+    /// <see cref="VirtualOptions.StickyParent"/>, <see cref="VirtualOptions.AccessibleParent"/>, and
+    /// <see cref="VirtualOptions.AccessibleItem"/> itself, in place of these.
     /// </summary>
     public VirtualOptions? Virtual { get; init; }
 }
@@ -139,8 +163,9 @@ public static partial class Primitive
         return new ListBoxState<T, TKey>(items, key, selection, row, options ?? new ListBoxOptions<T, TKey>()).Build();
     }
 
-    // One list box: its rows, the row Tab stops at, the row focused last, and what was typed.
-    private sealed class ListBoxState<T, TKey>(
+    // One list box: its rows, the row Tab stops at, the row focused last, and what was typed. The indices it keeps are the items';
+    // a list with groups (GroupedListBoxState) puts its headers between them, and maps the indices of its virtualized rows.
+    private partial class ListBoxState<T, TKey>(
         IReadOnlySignal<IReadOnlyList<T>> items,
         Func<T, TKey> key,
         SelectionModel<TKey> selection,
@@ -153,6 +178,7 @@ public static partial class Primitive
         private static readonly EqualityComparer<TKey> Keys = EqualityComparer<TKey>.Default;
 
         private readonly VirtualListState _list = new();
+        private readonly ListBoxOptions<T, TKey> _settings = settings;
         private readonly Dictionary<TKey, int> _indexOf = [];
         private readonly Dictionary<TKey, Row> _rowOf = [];
         private readonly Dictionary<NodeHandle, Row> _rowAt = [];
@@ -178,18 +204,29 @@ public static partial class Primitive
         // Whether the last press of the left button was the second of a double click, whose click invokes nothing more.
         private bool _afterDouble;
 
-        private bool Required => _mode == SelectionMode.Single && settings.SelectionRequired;
+        // The options and the function of a key, for a list with groups.
+        protected ListBoxOptions<T, TKey> Settings => _settings;
+
+        protected Func<T, TKey> KeyOf => key;
+
+        private SelectionModel<TKey> Selection => selection;
+
+        private bool Required => _mode == SelectionMode.Single && _settings.SelectionRequired;
 
         public Element Build()
         {
-            bool horizontal = settings.Orientation == SemanticsOrientation.Horizontal;
+            bool horizontal = _settings.Orientation == SemanticsOrientation.Horizontal;
             Element box = horizontal ? Box().Overflow(Overflow.Scroll, Overflow.Visible) : Box().Overflow(Overflow.Visible, Overflow.Scroll);
             (_tree, _box) = (box.Tree!, box.Node);
             _ = Effect.Create(ItemsChanged);
-            _ = box.VirtualFor(items, key, MakeRow, _list, settings.Virtual);
+            Fill(box, _list);
+            MakeBand();
             _ = Effect.Create(SelectionChanged);
             _tree.SetPartAccessibility(_box, ListInfo());
+
+            // A press on the box's own room keeps the focus where it is, in the list (ArmBand).
             return box.Focusable()
+                .KeepsFocusOnPress()
                 .PartKeyContext(
                     horizontal
                         ? PrimitiveKeyBindings.ListBoxContext + " " + PrimitiveKeyBindings.HorizontalContext
@@ -198,6 +235,9 @@ public static partial class Primitive
                 .OnActionsOf<ListAction>(Act)
                 .On(FocusEventKind.FocusIn, EventPhase.Bubble, FocusIn)
                 .On(PointerEventKind.Down, EventPhase.Bubble, Down)
+                .On(PointerEventKind.Move, EventPhase.Bubble, Moved)
+                .On(PointerEventKind.Up, EventPhase.Bubble, Released)
+                .On(PointerEventKind.Cancel, EventPhase.Bubble, Released)
                 .On(PointerEventKind.Click, EventPhase.Bubble, Click)
                 .OnTextInput(EventPhase.Bubble, Typed);
         }
@@ -216,11 +256,30 @@ public static partial class Primitive
             {
                 Role = _mode == SelectionMode.None ? SemanticsRole.List : SemanticsRole.ListBox,
                 States = states,
-                Orientation = settings.Orientation,
+                Orientation = _settings.Orientation,
             };
         }
 
-        private Element MakeRow(IReadOnlySignal<T> item)
+        // Fills the box with the virtualized rows.
+        protected virtual void Fill(Element box, VirtualListState list) => _ = box.VirtualFor(items, key, MakeRow, list, _settings.Virtual);
+
+        // Takes the items in, before the list reads them; false keeps the items before them (a list with groups whose items it cannot
+        // take).
+        protected virtual bool TakeItems(IReadOnlyList<T> list) => true;
+
+        // The index of the virtualized row of an item.
+        protected virtual int RowIndex(int item) => item;
+
+        // The item of a virtualized row, or of the row after it in a direction when it is not an item's (a group's header); -1 for none.
+        protected virtual int ItemIndex(int row, int step) => row;
+
+        // A row's accessibility information: the list writes the place and the count in the set, the list with groups the group's.
+        protected virtual AccessibilityInfo RowInfo(TKey item, bool selected) =>
+            _mode == SelectionMode.None ? Roles.ListItem
+            : selected ? Roles.SelectedListBoxItem
+            : Roles.ListBoxItem;
+
+        protected Element MakeRow(IReadOnlySignal<T> item)
         {
             var row = new Row(key(item.Get()));
             Computed<bool> isSelected = Computed.Create(() => _mode != SelectionMode.None && selection.IsSelected(row.Key));
@@ -228,7 +287,7 @@ public static partial class Primitive
             // The row keeps the focus where it is on a press, and the press's handler focuses it after selecting: the range of Shift with
             // no anchor starts at the row focused before the press (Down).
             Element element = look(new ListRowLook<T>(item, isSelected)).Focusable().KeepsFocusOnPress();
-            if (settings.IsEnabled is { } isEnabled)
+            if (_settings.IsEnabled is { } isEnabled)
             {
                 Computed<bool> disabled = Computed.Create(() => !isEnabled(item.Get()));
                 _ = element.Disabled(disabled);
@@ -255,8 +314,7 @@ public static partial class Primitive
             {
                 bool on = isSelected.Get();
                 _tree.SetPseudoState(node, PseudoState.Selected, on);
-                AccessibilityInfo info = on ? Roles.SelectedListBoxItem : Roles.ListBoxItem;
-                _tree.SetPartAccessibility(node, _mode == SelectionMode.None ? Roles.ListItem : info);
+                _tree.SetPartAccessibility(node, RowInfo(row.Key, on));
             });
             _tree.SetTabStop(node, _hasStop && Keys.Equals(_stop, row.Key));
             ShowContainerStop();
@@ -283,6 +341,11 @@ public static partial class Primitive
         private void ItemsChanged()
         {
             IReadOnlyList<T> list = items.Get();
+            if (!TakeItems(list))
+            {
+                return;
+            }
+
             _items = list;
             _indexOf.Clear();
             for (int i = 0; i < list.Count; i++)
@@ -380,7 +443,7 @@ public static partial class Primitive
                 // Tab, or a press on the box past the rows: the focus goes on to the row Tab stops at.
                 if (_hasStop && _indexOf.TryGetValue(_stop, out int index))
                 {
-                    _ = _list.FocusIndex(index);
+                    _ = _list.FocusIndex(RowIndex(index));
                 }
 
                 return;
@@ -406,6 +469,7 @@ public static partial class Primitive
             _afterDouble = e.Button == PointerButton.Left && e.ClickCount >= 2;
             if (RowOf(e.TargetNode) is not { } row)
             {
+                ArmBand(e);
                 return;
             }
 
@@ -586,10 +650,10 @@ public static partial class Primitive
                 case ListStep.SelectAll when _mode is SelectionMode.Multiple or SelectionMode.Extended:
                     selection.SelectAll();
                     break;
-                case ListStep.Invoke when settings.OnInvoke is not null:
+                case ListStep.Invoke when _settings.OnInvoke is not null:
                     Invoke(row.Key);
                     break;
-                case ListStep.SelectFocused when _mode == SelectionMode.None && settings.OnInvoke is not null && !action.Extend && !action.Keep:
+                case ListStep.SelectFocused when _mode == SelectionMode.None && _settings.OnInvoke is not null && !action.Extend && !action.Keep:
                     Invoke(row.Key);
                     break;
                 case ListStep.SelectFocused when _mode != SelectionMode.None && !(action.Extend && _mode == SelectionMode.Single):
@@ -650,7 +714,7 @@ public static partial class Primitive
         private void MoveTo(int to, int from, bool extend, bool keep)
         {
             TKey k = KeyAt(to);
-            _ = _list.FocusIndex(to);
+            _ = _list.FocusIndex(RowIndex(to));
             SetCurrent(k);
             if (extend)
             {
@@ -688,9 +752,14 @@ public static partial class Primitive
         private int Page(int at, int step)
         {
             Rect rect = _tree.Nodes.GetRef(_box).Layout.Rect;
-            float viewport = settings.Orientation == SemanticsOrientation.Horizontal ? rect.Width : rect.Height;
-            float position = _list.PositionOf(at) + (step * viewport);
-            int target = _list.IndexAt(position);
+            float viewport = _settings.Orientation == SemanticsOrientation.Horizontal ? rect.Width : rect.Height;
+            float position = _list.PositionOf(RowIndex(at)) + (step * viewport);
+            int target = ItemIndex(_list.IndexAt(position), step);
+            if (target < 0)
+            {
+                target = ItemIndex(_list.IndexAt(position), -step);
+            }
+
             if (target == at)
             {
                 target = at + step;
@@ -711,7 +780,7 @@ public static partial class Primitive
         // §13.1, round 10): the letters join in a buffer of the list's, and a match is compared without a string.
         private void Typed(in TextInputEvent e)
         {
-            if (settings.TextOf is not { } textOf || string.IsNullOrEmpty(e.Text) || (e.TargetNode != _box && RowOf(e.TargetNode) is null))
+            if (_settings.TextOf is not { } textOf || string.IsNullOrEmpty(e.Text) || (e.TargetNode != _box && RowOf(e.TargetNode) is null))
             {
                 return;
             }
@@ -757,7 +826,7 @@ public static partial class Primitive
             }
         }
 
-        private void Invoke(TKey k) => settings.OnInvoke?.Invoke(k);
+        private void Invoke(TKey k) => _settings.OnInvoke?.Invoke(k);
 
         // The row a node is in: the node itself or its nearest ancestor that is a row, below the list's box.
         private Row? RowOf(NodeHandle node)
@@ -790,11 +859,11 @@ public static partial class Primitive
         // Whether the item of a key can be chosen; a key that is gone from the items is left to the prune.
         private bool CanChoose(TKey k) => !_indexOf.TryGetValue(k, out int index) || Enabled(index);
 
-        private bool Enabled(int index) => settings.IsEnabled?.Invoke(_items[index]) ?? true;
+        private bool Enabled(int index) => _settings.IsEnabled?.Invoke(_items[index]) ?? true;
 
         private TKey KeyAt(int index) => key(_items[index]);
 
-        private int IndexOf(TKey k) => _indexOf.TryGetValue(k, out int index) ? index : -1;
+        protected int IndexOf(TKey k) => _indexOf.TryGetValue(k, out int index) ? index : -1;
 
         // A made row: its key and its node.
         private sealed class Row(TKey key)
