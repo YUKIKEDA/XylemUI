@@ -153,6 +153,7 @@ public sealed class VirtualListState
     /// when the row shows whole.</param>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="index"/> is not an index of the items.</exception>
     /// <exception cref="InvalidOperationException">The state is not the state of a list.</exception>
+    [UiThreadOnly]
     public void ScrollToIndex(int index, ScrollAlign align = ScrollAlign.Nearest)
     {
         Vector2 before = Scroll.OffsetValue;
