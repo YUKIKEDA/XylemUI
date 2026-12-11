@@ -464,6 +464,30 @@ internal sealed class FocusManager
         return shown + length > view + viewLength ? start + length - view - viewLength : offset;
     }
 
+    /// <summary>
+    /// Drops a pending reveal of a node inside a scroll container that an explicit scroll moves (the wheel, a scrolling key, a drag,
+    /// <see cref="ScrollState.ScrollTo"/>, <see cref="VirtualListState.ScrollToIndex"/>): the scroll that comes later wins, as it does
+    /// where the focus scrolls at once (design §7, "Bring into view"; Avalonia's <c>ScrollContentPresenter.cs</c> lines 845–849).
+    /// </summary>
+    /// <param name="container">The scroll container.</param>
+    internal void YieldReveal(NodeHandle container)
+    {
+        if (_reveal.IsNone || !Tree.Nodes.IsAlive(_reveal))
+        {
+            return;
+        }
+
+        for (NodeHandle n = Tree.Nodes.GetRef(_reveal).Parent; !n.IsNone; n = Tree.Nodes.GetRef(n).Parent)
+        {
+            if (n == container)
+            {
+                _reveal = default;
+                _revealAny = false;
+                return;
+            }
+        }
+    }
+
     // Asks the next frame to scroll the node into view, once the move is done (Tab and Focus; not a press, design §7).
     private void AskToReveal(NodeHandle node)
     {

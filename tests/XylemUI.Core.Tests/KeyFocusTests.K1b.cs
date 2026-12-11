@@ -353,6 +353,94 @@ public sealed partial class KeyFocusTests
         });
 
     /// <summary>
+    /// An explicit scroll of a container that comes after a move of the focus and before the next frame drops the pending reveal of
+    /// the focused node inside it: the wheel, a scrolling key, and <c>ScrollTo</c> each keep the position they set (Issue #1218).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A container (0, 0, 200 x 100, content 1,000 high) holds focusable leaves a at y = 400 and b at y = 600 (20 high each). The
+    ///   window is active.
+    ///
+    /// Steps:
+    /// - Focus a; wheel down by 50 over the container; run a frame. Focus b; scroll the container's state to 20; run a frame. Focus
+    ///   a; send Down; run a frame.
+    ///
+    /// Expected:
+    /// - 50, 20, and 70: the scroll's position each time, not the one that shows the leaf (320 for a, 520 for b).
+    /// </remarks>
+    [Fact]
+    public void Reveal_ExplicitScrollBeforeTheFrame_Wins() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            (NodeHandle container, NodeHandle content) = scene.Scroller(scene.Root, 0, 0, 200, 100, 1_000);
+            NodeHandle a = scene.Focusable(content, 0, 400, 20, 20);
+            NodeHandle b = scene.Focusable(content, 0, 600, 20, 20);
+            scene.Start();
+            var offsets = new List<float>();
+            void Frame()
+            {
+                scene.Draw();
+                offsets.Add(scene.Tree.ScrollOffsetOf(container).Y);
+            }
+
+            Assert.True(scene.Tree.Focus.Focus(a));
+            scene.Wheel(10, 10, new Vector2(0, 50));
+            Frame();
+            Assert.True(scene.Tree.Focus.Focus(b));
+            scene.Tree.ScrollStateFor(container).ScrollTo(new Vector2(0, 20));
+            Frame();
+            Assert.True(scene.Tree.Focus.Focus(a));
+            _ = scene.Key(Key.Down);
+            Frame();
+
+            Assert.Equal([50f, 20f, 70f], offsets);
+        });
+
+    /// <summary>
+    /// A scroll of another container leaves the pending reveal: the focused node is brought into view at the next frame as it is with
+    /// no scroll.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Side by side, a container (0, 0, 100 x 100, content 1,000 high) with a focusable leaf at y = 400 (20 high), and another
+    ///   container (100, 0, 100 x 100, content 1,000 high). The window is active.
+    ///
+    /// Steps:
+    /// - Focus the leaf; run a frame. Scroll the first container back to 0; run a frame. Focus another leaf at y = 600 in the first
+    ///   container; wheel down by 50 over the second container; run a frame.
+    ///
+    /// Expected:
+    /// - The first container at 320 (the leaf's bottom at the viewport's bottom), then 0, then 520; the second at 50.
+    /// </remarks>
+    [Fact]
+    public void Reveal_NoScrollOfItsContainer_StillRuns() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            (NodeHandle first, NodeHandle content) = scene.Scroller(scene.Root, 0, 0, 100, 100, 1_000);
+            (NodeHandle second, _) = scene.Scroller(scene.Root, 100, 0, 100, 100, 1_000);
+            NodeHandle leaf = scene.Focusable(content, 0, 400, 20, 20);
+            NodeHandle other = scene.Focusable(content, 0, 600, 20, 20);
+            scene.Start();
+            var offsets = new List<float>();
+
+            Assert.True(scene.Tree.Focus.Focus(leaf));
+            scene.Draw();
+            offsets.Add(scene.Tree.ScrollOffsetOf(first).Y);
+            scene.Tree.ScrollStateFor(first).ScrollTo(Vector2.Zero);
+            scene.Draw();
+            offsets.Add(scene.Tree.ScrollOffsetOf(first).Y);
+            Assert.True(scene.Tree.Focus.Focus(other));
+            scene.Wheel(150, 10, new Vector2(0, 50));
+            scene.Draw();
+            offsets.Add(scene.Tree.ScrollOffsetOf(first).Y);
+
+            Assert.Equal([320f, 0f, 520f], offsets);
+            Assert.Equal(50f, scene.Tree.ScrollOffsetOf(second).Y);
+        });
+
+    /// <summary>
     /// The disabled look lays over the box's background and the other looks in the display list, and goes with the mark.
     /// </summary>
     /// <remarks>
@@ -499,5 +587,21 @@ public sealed partial class KeyFocusTests
 
         public void Move(int x, int y, PointerButtons buttons = PointerButtons.None) =>
             Send(PointerInputKind.Move, x, y, PointerButton.None, buttons);
+
+        public void Wheel(int x, int y, Vector2 delta) =>
+            Input.Handle(
+                new PointerInput(
+                    PointerInputKind.Wheel,
+                    x,
+                    y,
+                    PointerButton.None,
+                    PointerButtons.None,
+                    KeyModifiers.None,
+                    0,
+                    TimeSpan.Zero,
+                    PointerType.Mouse,
+                    delta
+                )
+            );
     }
 }

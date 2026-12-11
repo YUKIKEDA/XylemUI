@@ -722,6 +722,37 @@ public sealed partial class VirtualListTests
 
     // A box 200 x 300 that scrolls vertically, with a row for each item, each fifth 60 high and the others 20, with an estimated
     // extent of 20.
+    /// <summary>
+    /// A move by index after a move of the focus and before the next frame drops the pending reveal of the focused row: the list
+    /// shows the row it was moved to (Issue #1218).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A list of 1,000 focusable rows 20 high in a box 300 high, at 0.
+    ///
+    /// Steps:
+    /// - Focus row 20 (below the viewport); before a frame, move to row 500 with Top; settle; read where row 500 shows.
+    ///
+    /// Expected:
+    /// - At 0, and row 20 still focused.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ScrollToIndex_AfterAFocus_WinsOverItsReveal()
+    {
+        Signal<IReadOnlyList<int>> items = Items(0, 1_000);
+        var state = new VirtualListState();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => List(items, state, focusable: true));
+        _ = app.PumpAndSettle();
+
+        Assert.True(app.Focus(app.Find("row20")));
+        state.ScrollToIndex(500, ScrollAlign.Top);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(0, ShownAt(app, state, "row500"));
+        Assert.Equal("row20", app.Tree.TestIdOf(app.Tree.Focus.Focused));
+    }
+
     private static Element MixedList(Signal<IReadOnlyList<int>> items, VirtualListState state, bool focusable) =>
         Box()
             .Width(200)
