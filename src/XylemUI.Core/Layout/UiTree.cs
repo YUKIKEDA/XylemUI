@@ -517,6 +517,28 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
+    /// Removes a node from a relation that holds several, as a part does with the node it named while a popup was open (design §13.1,
+    /// "The candidate list": the field controls the list of each opening).
+    /// </summary>
+    /// <param name="holder">The node that holds the relation.</param>
+    /// <param name="kind">The relation.</param>
+    /// <param name="target">The node it names.</param>
+    internal void RemoveAccessibilityRelation(NodeHandle holder, AccessibilityRelation kind, NodeHandle target)
+    {
+        if (AccessibilityRelationsOf(holder) is not { } relations || !relations.Remove(kind, target))
+        {
+            return;
+        }
+
+        if (_a11y.Tree is { IsActive: true } accessibility)
+        {
+            accessibility.ForgetRelation(holder, relations, target);
+        }
+
+        MarkAccessibilitySelf(holder);
+    }
+
+    /// <summary>
     /// Sets the signal of a node's active descendant: an element, or a key of the nodes its draw function adds, which replaces the
     /// other (design §4.4.1, "Relations").
     /// </summary>
@@ -1858,6 +1880,23 @@ internal sealed partial class UiTree
         InputOf(node).SetKeyContext(KeyContext.Parse(context), part);
 
         // The rows whose conditions hold on the routes through the node may be others now (KeyBindingFor).
+        Actions.RouteChanged(node);
+    }
+
+    /// <summary>
+    /// Sets the context of the part that made a node to one already read, as <see cref="SetKeyContext"/> does with its text: a part
+    /// that swaps two contexts while a state holds reads each once (design §7.3, the flag <c>candidates</c>).
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="context">The context; <see langword="null"/> for none.</param>
+    internal void SetPartKeyContext(NodeHandle node, KeyContext? context)
+    {
+        if (ReferenceEquals(Nodes.GetRef(node).Input?.PartKeyContext, context))
+        {
+            return;
+        }
+
+        InputOf(node).SetKeyContext(context, part: true);
         Actions.RouteChanged(node);
     }
 

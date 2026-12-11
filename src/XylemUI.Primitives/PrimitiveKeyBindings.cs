@@ -24,6 +24,12 @@ public static class PrimitiveKeyBindings
     public const string MultilineContext = "multiline";
 
     /// <summary>
+    /// The name a text field adds to <see cref="TextFieldContext"/> while a candidate list attached to it shows candidates
+    /// (<see cref="Primitive.CandidateList{T}"/>; design §7.3, "The keys of the second kind").
+    /// </summary>
+    public const string CandidatesContext = "candidates";
+
+    /// <summary>
     /// The context of a selection area's node.
     /// </summary>
     public const string SelectionAreaContext = "SelectionArea";
@@ -311,5 +317,17 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("shift-enter", new TextActions.InsertNewline(), Many);
         _ = keymap.Bind("enter", new TextActions.InsertNewline(), Many);
         _ = keymap.Bind("enter", new TextActions.Submit(), One);
+
+        // While a candidate list shows candidates: after the field's rows, so that they win over the rows of the same depth, the up
+        // and down of a field of many lines among them (design §7.3, "The keys of the second kind").
+        const string Candidates = TextFieldContext + " && " + CandidatesContext;
+        _ = keymap.Bind("up", new MenuActions.SelectPrevious(), Candidates);
+        _ = keymap.Bind("down", new MenuActions.SelectNext(), Candidates);
+        _ = keymap.Bind("ctrl-home", new MenuActions.SelectFirst(), Candidates);
+        _ = keymap.Bind("ctrl-end", new MenuActions.SelectLast(), Candidates);
+        _ = keymap.Bind("pageup", new SelectActions.PageUp(), Candidates);
+        _ = keymap.Bind("pagedown", new SelectActions.PageDown(), Candidates);
+        _ = keymap.Bind("enter", new MenuActions.Confirm(), Candidates);
+        _ = keymap.Bind("escape", new CandidatesActions.Close(), Candidates);
     }
 }

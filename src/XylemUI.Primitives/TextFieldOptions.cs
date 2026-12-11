@@ -32,6 +32,12 @@ public sealed record TextFieldOptions
     public Signal<TextSelection>? Selection { get; init; }
 
     /// <summary>
+    /// Gets what the field writes the text it shows to, the text being composed included (design §4.7, "The signal with the text
+    /// being composed"); <see langword="null"/> for none. One <see cref="Primitives.TextEditing"/> goes to one field.
+    /// </summary>
+    public TextEditing? Editing { get; init; }
+
+    /// <summary>
     /// Gets what Enter runs in a field of one line, with the text: the key is then stopped, and the focus stays. With none, Enter goes
     /// on to the field's ancestors.
     /// </summary>

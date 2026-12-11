@@ -61,6 +61,15 @@ public sealed record PopupOptions
     public bool IsLightDismissEnabled { get; init; }
 
     /// <summary>
+    /// Gets the range of the anchor's text, in UTF-16 code units, that an <see cref="PopupShowMode.Attached"/> popup is placed
+    /// against, as a caret's or an <c>@</c>'s place (design §7.3, "Where the second kind goes"); <see langword="null"/>, the default,
+    /// or a <see langword="null"/> value places it against the anchor's box, as does an anchor with no client of the text input or one
+    /// not laid out yet. The place is found again in each frame the popups are placed in, and when the range changes. The other kinds
+    /// do not read it.
+    /// </summary>
+    public IReadOnlySignal<TextSelection?>? AnchorRange { get; init; }
+
+    /// <summary>
     /// Gets a value indicating whether the popup is a tooltip's (design §7.3, "Nesting"): it pushes no focus scope, so that Tab does
     /// not go round it; it closes no sibling when it opens; and any other popup that opens closes it, except a
     /// <see cref="PopupShowMode.Transient"/> one.
@@ -82,11 +91,31 @@ public sealed record PopupOptions
     internal bool IsTransientShow => ShowMode == PopupShowMode.Transient && !IsTooltip && !IsDragImage;
 
     /// <summary>
+    /// Gets a value indicating whether the popup is attached to a field that keeps the focus: an <see cref="PopupShowMode.Attached"/>
+    /// popup that is neither a tooltip's nor a drag's preview (design §7.3, "The three kinds of popup").
+    /// </summary>
+    internal bool IsAttachedShow => ShowMode == PopupShowMode.Attached && !IsTooltip && !IsDragImage;
+
+    /// <summary>
+    /// Gets a value indicating whether the popup closes the popups its parent had open, and every tooltip, when it opens, and is
+    /// closed by such a popup that opens after it: a standard popup and an <see cref="PopupShowMode.Attached"/> one (design §7.3,
+    /// "Siblings and parent").
+    /// </summary>
+    internal bool ClosesSiblings => !IsTooltip && !IsDragImage && !IsTransientShow;
+
+    /// <summary>
+    /// Gets a value indicating whether the popup marks its anchor <see cref="PseudoState.Open"/> while it is open, and makes it
+    /// expandable to assistive technology: a standard popup and an <see cref="PopupShowMode.Attached"/> one, a popup
+    /// <see cref="OfWindow"/> aside (design §7.3, "a11y" of "The three kinds of popup").
+    /// </summary>
+    internal bool MarksAnchor => ClosesSiblings && !OfWindow;
+
+    /// <summary>
     /// Gets a value indicating whether the popup pushes a focus scope when it opens and marks its anchor <see cref="PseudoState.Open"/>
     /// while it is open: a standard popup (design §7.2 and §7.3, "The anchor's Open"). A popup <see cref="OfWindow"/> pushes its scope
     /// but leaves its anchor, the window's root, unmarked.
     /// </summary>
-    internal bool IsStandard => !IsTooltip && !IsDragImage && !IsTransientShow;
+    internal bool IsStandard => !IsTooltip && !IsDragImage && !IsTransientShow && !IsAttachedShow;
 
     /// <summary>
     /// Gets a value indicating whether the popup belongs to the window rather than to a node: its anchor is the tree's root, which
@@ -101,11 +130,16 @@ public sealed record PopupOptions
     internal bool DismissesOnOutsidePress => IsTransientShow ? IsLightDismissEnabled : !IsDragImage && (DismissOnOutsidePress ?? !IsModal);
 
     /// <summary>
-    /// Gets a value indicating whether the popup closes when the window stops being active and when a scroll container its anchor is
-    /// in scrolls: a popup that is not modal and no drag's preview, and a <see cref="PopupShowMode.Transient"/> one only with light
-    /// dismiss (design §7.3, "Closing").
+    /// Gets a value indicating whether the popup closes when the window stops being active: a popup that is not modal and no drag's
+    /// preview, and a <see cref="PopupShowMode.Transient"/> one only with light dismiss (design §7.3, "Closing").
     /// </summary>
-    internal bool ClosesOnDeactivationAndScroll => !IsModal && !IsDragImage && (!IsTransientShow || IsLightDismissEnabled);
+    internal bool ClosesOnDeactivation => !IsModal && !IsDragImage && (!IsTransientShow || IsLightDismissEnabled);
+
+    /// <summary>
+    /// Gets a value indicating whether the popup closes when a scroll container its anchor is in scrolls: one that closes on the
+    /// window's deactivation, but an <see cref="PopupShowMode.Attached"/> one, which moves with its anchor (design §7.3, "Closing").
+    /// </summary>
+    internal bool ClosesOnScroll => ClosesOnDeactivation && !IsAttachedShow;
 
     /// <summary>
     /// Throws when the options combine what the kinds of popup cannot: <see cref="IsModal"/> with a <see cref="ShowMode"/> other than
