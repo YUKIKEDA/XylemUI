@@ -24,6 +24,14 @@ namespace XylemUI.E2E;
 //
 //   1. Down, Shift+Down, Control+Down from the first item: a run of 40 from Home, which is not measured; the first steps move inside
 //      the rows made, the later ones scroll the list a row at a time and make a row.
+//      In a third list, of the same items in groups of 10, Down runs the same way (group_down): a run of 40 crosses four headers,
+//      which the keys pass over, and a step that scrolls makes an item's row or a header's; the bytes left are less both kinds'
+//      (group_make_row_bytes, group_make_header_bytes, from that list's scroll steps). Shift+Down runs the same way
+//      (group_shift_down). The same list with StickyGroupHeaders off runs Down again (group_down_unstuck, with
+//      unstuck_make_row_bytes and unstuck_make_header_bytes), so that the cost of the header that stays is the difference.
+//      In a fourth list, of the same items in one group, Down runs 1,200 from Home twice and the second run is measured
+//      (one_group_down): its places in the group pass the records the list keeps for them (RowInfoLimit), so the records are made
+//      again.
 //   2. Typing: four items near the top are named alpha, bravo, charlie, and delta, and a, b, c, d are typed in turn, each more than a
 //      second after the one before, so that each starts a search; d's search starts after the item and finds it, and a's after delta
 //      goes round the 10,000 items (type_round).
@@ -38,6 +46,8 @@ internal static class ListBoxCost
 {
     private const int Items = 10_000;
     private const int Groups = 100;
+    private const int SmallGroup = 10;
+    private const int LongRun = 1_200;
     private const int Steps = 1_000;
     private const int Warm = 200;
     private const float RowHeight = 20;
@@ -47,9 +57,9 @@ internal static class ListBoxCost
         UiThread.Initialize();
         using var report = new Report("listbox");
         report.Number("items", Items);
-        using (var scene = new ListBoxScene(groups: false))
+        using (var scene = new ListBoxScene(0))
         {
-            double rowBytes = MakeRowBytes(report, scene);
+            (double rowBytes, _) = MakeRowBytes(report, scene, string.Empty);
             Arrows(report, scene, "down", KeyModifiers.None, rowBytes);
             Arrows(report, scene, "shift_down", KeyModifiers.Shift, rowBytes);
             Arrows(report, scene, "ctrl_down", KeyModifiers.Control, rowBytes);
@@ -57,18 +67,40 @@ internal static class ListBoxCost
             Band(report, scene, rowBytes);
         }
 
-        using (var scene = new ListBoxScene(groups: true))
+        using (var scene = new ListBoxScene(Items / Groups))
         {
             report.Number("groups", Groups);
             Sticky(report, scene);
         }
 
+        // Down in a list of groups of 10, so that a run of 40 crosses four headers: the keys pass over them, and a step that scrolls
+        // makes an item's row or a header's.
+        using (var scene = new ListBoxScene(SmallGroup))
+        {
+            report.Number("group_down_group_items", SmallGroup);
+            (double rowBytes, double headerBytes) = MakeRowBytes(report, scene, "group_");
+            Arrows(report, scene, "group_down", KeyModifiers.None, rowBytes, headerBytes);
+            Arrows(report, scene, "group_shift_down", KeyModifiers.Shift, rowBytes, headerBytes);
+        }
+
+        using (var scene = new ListBoxScene(SmallGroup, sticky: false))
+        {
+            (double rowBytes, double headerBytes) = MakeRowBytes(report, scene, "unstuck_");
+            Arrows(report, scene, "group_down_unstuck", KeyModifiers.None, rowBytes, headerBytes);
+        }
+
+        using (var scene = new ListBoxScene(Items))
+        {
+            (double rowBytes, double headerBytes) = MakeRowBytes(report, scene, "one_group_");
+            OneGroup(report, scene, rowBytes, headerBytes);
+        }
+
         return 0;
     }
 
-    // The bytes of making a row: scroll steps of one row from the top, each making a row past the range's end and dropping one
-    // before its start.
-    private static double MakeRowBytes(Report report, ListBoxScene scene)
+    // The bytes of making an item's row, and in a list of groups a header's: scroll steps of one row from the top, each making a row
+    // past the range's end and dropping one before its start; the median of the steps that made only rows of the kind.
+    private static (double Row, double Header) MakeRowBytes(Report report, ListBoxScene scene, string prefix)
     {
         var steps = new Tally(Steps);
         int at = 0;
@@ -89,13 +121,19 @@ internal static class ListBoxCost
             }
         }
 
-        double bytes = steps.Made.RowBytes();
-        report.Number("make_row_bytes", bytes);
-        steps.Made.Write(report, "scroll_making", bytes);
-        return bytes;
+        double bytes = steps.Made.RowBytes(headers: false);
+        double header = steps.Made.RowBytes(headers: true);
+        report.Number(prefix + "make_row_bytes", bytes);
+        if (header > 0)
+        {
+            report.Number(prefix + "make_header_bytes", header);
+        }
+
+        steps.Made.Write(report, prefix + "scroll_making", bytes, header);
+        return (bytes, header);
     }
 
-    private static void Arrows(Report report, ListBoxScene scene, string name, KeyModifiers modifiers, double rowBytes)
+    private static void Arrows(Report report, ListBoxScene scene, string name, KeyModifiers modifiers, double rowBytes, double headerBytes = 0)
     {
         var steps = new Tally(Steps);
         int run = 0;
@@ -115,9 +153,34 @@ internal static class ListBoxCost
             }
         }
 
-        scene.CheckArrow(modifiers);
+        // A run of 40 from Home ends on item 40, over four headers in a list of groups of 10.
+        scene.CheckArrow(modifiers, run == 0 ? 40 : run);
         steps.Inside.Write(report, name);
-        steps.Made.Write(report, name + "_making", rowBytes);
+        steps.Made.Write(report, name + "_making", rowBytes, headerBytes);
+    }
+
+    // Down 1,200 times from Home in one group, twice; the second run is measured. Most steps scroll and make a row, so the steps
+    // inside the rows made are few.
+    private static void OneGroup(Report report, ListBoxScene scene, double rowBytes, double headerBytes)
+    {
+        var steps = new Tally(LongRun);
+        for (int pass = 0; pass < 2; pass++)
+        {
+            scene.Key(Key.Home, KeyModifiers.None);
+            scene.Settle();
+            for (int i = 0; i < LongRun; i++)
+            {
+                Stage stage = scene.Step(() => scene.Key(Key.Down, KeyModifiers.None));
+                if (pass == 1)
+                {
+                    steps.Add(stage);
+                }
+            }
+        }
+
+        scene.CheckArrow(KeyModifiers.None, LongRun);
+        steps.Inside.Write(report, "one_group_down");
+        steps.Made.Write(report, "one_group_down_making", rowBytes, headerBytes);
     }
 
     private static void Typing(Report report, ListBoxScene scene)
@@ -220,8 +283,8 @@ internal static class ListBoxCost
         }
     }
 
-    // The times of a step's stages, its bytes, and the rows it made.
-    private readonly record struct Stage(double Input, double Layout, double Rest, long Bytes, int Made);
+    // The times of a step's stages, its bytes, and the items' rows and the headers' rows it made.
+    private readonly record struct Stage(double Input, double Layout, double Rest, long Bytes, int Made, int Headers);
 
     // The steps of one kind, split by whether they made rows.
     private sealed class Tally(int steps)
@@ -230,7 +293,7 @@ internal static class ListBoxCost
 
         public Figures Made { get; } = new(steps);
 
-        public void Add(Stage stage) => (stage.Made > 0 ? Made : Inside).Add(stage);
+        public void Add(Stage stage) => (stage.Made > 0 || stage.Headers > 0 ? Made : Inside).Add(stage);
     }
 
     // At most a number of steps: the medians of their stages and of their whole, and their bytes and rows made.
@@ -242,15 +305,19 @@ internal static class ListBoxCost
         private readonly double[] _total = new double[steps];
         private readonly long[] _stepBytes = new long[steps];
         private readonly int[] _stepRows = new int[steps];
+        private readonly int[] _stepHeaders = new int[steps];
         private long _bytes;
         private long _made;
+        private long _headers;
 
         public int Count { get; private set; }
 
-        // The median of a step's bytes for each row it made, over the steps that made rows.
-        public double RowBytes()
+        // The median of a step's bytes for each row it made, over the steps that made only items' rows, or only headers' rows.
+        public double RowBytes(bool headers)
         {
-            double[] each = [.. Enumerable.Range(0, Count).Where(i => _stepRows[i] > 0).Select(i => (double)_stepBytes[i] / _stepRows[i])];
+            int[] made = headers ? _stepHeaders : _stepRows;
+            int[] other = headers ? _stepRows : _stepHeaders;
+            double[] each = [.. Enumerable.Range(0, Count).Where(i => made[i] > 0 && other[i] == 0).Select(i => (double)_stepBytes[i] / made[i])];
             Array.Sort(each);
             return each.Length == 0 ? 0 : each[each.Length / 2];
         }
@@ -268,14 +335,16 @@ internal static class ListBoxCost
             _total[Count] = stage.Input + stage.Layout + stage.Rest;
             _stepBytes[Count] = stage.Bytes;
             _stepRows[Count] = stage.Made;
+            _stepHeaders[Count] = stage.Headers;
             _bytes += stage.Bytes;
             _made += stage.Made;
+            _headers += stage.Headers;
             Count++;
         }
 
         // The medians in microseconds, the bytes a step, and, given the bytes of making a row, what is left of a step's bytes less its
         // rows': the median, the steps where something is left, and the most.
-        public void Write(Report report, string name, double rowBytes = double.NaN)
+        public void Write(Report report, string name, double rowBytes = double.NaN, double headerBytes = 0)
         {
             report.Number(name + "_steps", Count);
             report.Number(name + "_input_us_p50", Median(_input));
@@ -286,7 +355,15 @@ internal static class ListBoxCost
             if (!double.IsNaN(rowBytes))
             {
                 report.Number(name + "_rows_per_step", Count == 0 ? 0 : (double)_made / Count);
-                double[] left = [.. Enumerable.Range(0, Count).Select(i => _stepBytes[i] - (_stepRows[i] * rowBytes))];
+                if (_headers > 0)
+                {
+                    report.Number(name + "_headers_per_step", (double)_headers / Count);
+                }
+
+                double[] left =
+                [
+                    .. Enumerable.Range(0, Count).Select(i => _stepBytes[i] - (_stepRows[i] * rowBytes) - (_stepHeaders[i] * headerBytes)),
+                ];
                 Array.Sort(left);
                 report.Number(name + "_bytes_less_rows_p50", Count == 0 ? 0 : left[Count / 2]);
                 report.Number(name + "_steps_with_bytes_left", left.Count(b => b > 0));
@@ -328,8 +405,10 @@ internal static class ListBoxCost
         private Element _box;
         private ScrollState? _scroll;
         private int _made;
+        private int _madeHeaders;
 
-        public ListBoxScene(bool groups)
+        // groupItems: the items in a group, 0 for a list with no groups; sticky: whether a group's header stays at the start.
+        public ListBoxScene(int groupItems, bool sticky = true)
         {
             for (int i = 0; i < _texts.Length; i++)
             {
@@ -345,11 +424,16 @@ internal static class ListBoxCost
             {
                 _scope = Scope.Create(() =>
                 {
-                    var options = new ListBoxOptions<int, int> { TextOf = i => _texts[i], RubberBandLook = Band };
+                    var options = new ListBoxOptions<int, int>
+                    {
+                        TextOf = i => _texts[i],
+                        RubberBandLook = Band,
+                        StickyGroupHeaders = sticky,
+                    };
                     IReadOnlySignal<IReadOnlyList<int>> list = Signal.Create<IReadOnlyList<int>>(items);
                     _box = (
-                        groups
-                            ? ListBox(list, static i => i, _selection, MakeRow, static i => i / (Items / Groups), MakeHeader, options)
+                        groupItems > 0
+                            ? ListBox(list, static i => i, _selection, MakeRow, i => i / groupItems, MakeHeader, options)
                             : ListBox(list, static i => i, _selection, MakeRow, options)
                     )
                         .Width(320)
@@ -378,6 +462,7 @@ internal static class ListBoxCost
         {
             _time.Advance(TimeSpan.FromMilliseconds(16));
             int made = _made;
+            int headers = _madeHeaders;
             long before = GC.GetAllocatedBytesForCurrentThread();
             long t0 = Stopwatch.GetTimestamp();
             input();
@@ -407,7 +492,8 @@ internal static class ListBoxCost
                 Stopwatch.GetElapsedTime(t1, t2).TotalMicroseconds,
                 Stopwatch.GetElapsedTime(t2, t3).TotalMicroseconds,
                 bytes,
-                _made - made
+                _made - made,
+                _madeHeaders - headers
             );
         }
 
@@ -455,12 +541,12 @@ internal static class ListBoxCost
         public void Tick() => _tree.Animations.Tick(_time.GetElapsedTime(0));
 
         // The arrows moved the focus to the item after the run's last, and with no modifier or Shift selected it.
-        public void CheckArrow(KeyModifiers modifiers)
+        public void CheckArrow(KeyModifiers modifiers, int item)
         {
             int focused = FocusedItem();
-            if (focused <= 0)
+            if (focused != item)
             {
-                throw new InvalidOperationException("The arrows did not move the focus down the list.");
+                throw new InvalidOperationException($"The arrows moved the focus to item {focused}, not {item}.");
             }
 
             int expected = modifiers switch
@@ -540,7 +626,7 @@ internal static class ListBoxCost
 
         private Element MakeHeader(int group)
         {
-            _made++;
+            _madeHeaders++;
             return Box().Height(RowHeight).Background(new Paint((group & 1) == 0 ? Color.FromRgb(0x1B2030) : Color.FromRgb(0x202638)));
         }
     }

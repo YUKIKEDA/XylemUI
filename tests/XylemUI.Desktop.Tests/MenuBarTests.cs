@@ -117,18 +117,19 @@ public sealed class MenuBarTests
     }
 
     /// <summary>
-    /// A popup that keeps the focus in its anchor does not keep the bar from being selected: Alt alone selects the bar, whose focus
-    /// closes the popup (design §7.3, "The three kinds of popup"; row PP1's second implementation PR, question 3).
+    /// A popup that keeps the focus in its anchor does not keep the bar from being selected: Alt alone and F10 each select the bar,
+    /// whose focus closes the popup (design §7.3, "The three kinds of popup"; row PP1's second implementation PR, question 3).
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - The bar of <see cref="Start"/>, a focusable box focused, with a popup of <see cref="PopupShowMode.Attached"/> open from it.
     ///
     /// Steps:
-    /// - Alt alone, then Alt; reading the focus and the popups after each.
+    /// - Alt alone, then Alt. Open the popup again; F10, then F10. Read the focus and the popups after each, and after the popup
+    ///   opens again.
     ///
     /// Expected:
-    /// - "File" with no popup (the focus left the box); the box with no popup.
+    /// - For each key: "File" with no popup (the focus left the box), then the box with no popup. The popup opens again on the box.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -145,8 +146,19 @@ public sealed class MenuBarTests
         Read();
         PressAlt(app);
         Read();
+        bar.Attached.Set(false);
+        _ = app.PumpAndSettle();
+        bar.Attached.Set(true);
+        _ = app.PumpAndSettle();
+        Read();
+        _ = app.Keyboard.Press(Key.F10);
+        _ = app.PumpAndSettle();
+        Read();
+        _ = app.Keyboard.Press(Key.F10);
+        _ = app.PumpAndSettle();
+        Read();
 
-        Assert.Equal([("content", 1), ("File", 0), ("content", 0)], steps);
+        Assert.Equal([("content", 1), ("File", 0), ("content", 0), ("content", 1), ("File", 0), ("content", 0)], steps);
     }
 
     /// <summary>

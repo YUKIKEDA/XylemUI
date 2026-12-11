@@ -149,12 +149,12 @@ public sealed class ViewboxTests(UiThreadFixture ui)
     ///   row of a box 250 wide and a focusable box 50 wide (the content is 300 wide, from -100 to 200 in the viewbox).
     ///
     /// Steps:
-    /// - Mount both in a column; read the first viewbox's box. Focus the focusable box; run the frame.
+    /// - Mount both in a column; read the first viewbox's box. Focus the focusable box; run the frame. Bring the accessibility tree up to date.
     ///
     /// Expected:
     /// - The first viewbox is 100 x 5 (its height from its width, as a flex item's cross size follows its main size) and scales by 0.25. Neither viewbox is a scroll container: the second has no scroll offset
-    ///   after the focus (a scroll container would scroll to reveal the focused box, design §7), and the accessibility tree gives it
-    ///   no scroll viewer role (which follows <see cref="LayoutStyle.IsScrollContainer"/>).
+    ///   after the focus (a scroll container would scroll to reveal the focused box, design §7), and the accessibility tree gives
+    ///   neither the scroll viewer role (which follows <see cref="LayoutStyle.IsScrollContainer"/>).
     /// </remarks>
     [Fact]
     public void Clip_IsNoScrollContainer_AndShrinksInARow() =>
@@ -181,6 +181,12 @@ public sealed class ViewboxTests(UiThreadFixture ui)
             Assert.Equal(Vector2.Zero, scene.Tree.ScrollOffsetOf(second.Node));
             Assert.False(scene.Tree.Nodes.GetRef(first.Node).Layout.Style.IsScrollContainer);
             Assert.False(scene.Tree.Nodes.GetRef(second.Node).Layout.Style.IsScrollContainer);
+
+            AccessibilityTree accessibility = scene.Tree.Accessibility;
+            accessibility.Start();
+            accessibility.Update();
+            Assert.NotEqual(SemanticsRole.ScrollViewer, accessibility.Find(first.Node)?.Role);
+            Assert.NotEqual(SemanticsRole.ScrollViewer, accessibility.Find(second.Node)?.Role);
         });
 
     /// <summary>
