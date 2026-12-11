@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using XylemUI.Primitives;
 using XylemUI.Testing;
 using XylemUI.Testing.XUnit;
@@ -257,8 +258,8 @@ public sealed class CalendarDatePickerTests
     ///   the focus.
     ///
     /// Expected:
-    /// - Open, a grid cell focused (today); the field focused after Esc; closed after the second click; closed and the field
-    ///   focused.
+    /// - Open, a grid cell focused (today); the field focused after Esc; closed after the second click; closed, the field focused,
+    ///   and the box before the picker not clicked.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -286,9 +287,7 @@ public sealed class CalendarDatePickerTests
 
         Assert.Equal((true, SemanticsRole.GridCell), (opened, role));
         Assert.True(field);
-        Assert.False(toggled);
-        Assert.False(scene.IsOpen());
-        Assert.True(scene.Focused(scene.Field()));
+        Assert.Equal((false, false, true, 0), (toggled, scene.IsOpen(), scene.Focused(scene.Field()), scene.BeforeClicks));
     }
 
     /// <summary>
@@ -571,7 +570,10 @@ public sealed class CalendarDatePickerTests
 
     private sealed class Scene : IAsyncDisposable
     {
-        private Scene(HeadlessApp app, Element before, Element after) => (App, Before, After) = (app, before, after);
+        private readonly StrongBox<int> _beforeClicks;
+
+        private Scene(HeadlessApp app, Element before, Element after, StrongBox<int> beforeClicks) =>
+            (App, Before, After, _beforeClicks) = (app, before, after, beforeClicks);
 
         public HeadlessApp App { get; }
 
@@ -579,14 +581,18 @@ public sealed class CalendarDatePickerTests
 
         public Element After { get; }
 
+        // The clicks the box before the picker has had.
+        public int BeforeClicks => _beforeClicks.Value;
+
         public static async Task<Scene> StartAsync(Func<Element> picker, LocaleData? locale = null)
         {
             Element before = default;
             Element after = default;
+            var clicks = new StrongBox<int>();
             HeadlessApp app = await HeadlessApp.StartAsync(
                 () =>
                 {
-                    before = Box().Width(20).Height(20).Focusable();
+                    before = Box().Width(20).Height(20).Focusable().OnClick(() => clicks.Value++);
                     Element made = picker();
                     after = Box().Width(20).Height(20).Focusable();
                     return Column(before, made, after);
@@ -599,7 +605,7 @@ public sealed class CalendarDatePickerTests
                 }
             );
             _ = app.PumpAndSettle();
-            return new Scene(app, before, after);
+            return new Scene(app, before, after, clicks);
         }
 
         // The text fields in the order of the tree: a range's start and end, or a second picker's field.
