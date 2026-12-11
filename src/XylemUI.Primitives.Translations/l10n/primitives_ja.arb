@@ -81,6 +81,8 @@
   "restoreButtonLabel": "元に戻す",
   "closeButtonLabel": "閉じる",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
+  "tabScrollBackwardTooltip": "タブ一覧を後ろへスクロール",
+  "tabScrollForwardTooltip": "タブ一覧を前へスクロール",
   "previousMonthTooltip": "前月",
   "@previousMonthTooltip": {"x-xylem-flutter": "material"},
   "nextMonthTooltip": "来月",

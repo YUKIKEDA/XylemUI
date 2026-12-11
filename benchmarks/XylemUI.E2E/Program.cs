@@ -82,6 +82,7 @@
 //   dialog --count <form> [n]  n rounds of the awaited or the declared dialog, for a trace that counts their objects (row B7)
 //   button-make                1,000 headless buttons made in a scope and taken out with it: the microseconds and bytes of each (row B7)
 //   dragdrop                   a drag over the todo sample's rows: the frame of each move that changes the drop target (row DD1)
+//   hovercard                  a hover card over the todo sample: a move over its anchor and over it, with it open (row B7)
 //   tooltip                    a tooltip over the todo sample: the frame that shows it, and a move with it shown (row P02d2)
 //   popup-kinds                1,000 buttons with a standard popup and one that takes no focus of 10 nodes: the frames that open and
 //                              close each, hover and Tab with it open, and Tab, Esc, and F6 into and out of it (row PP1, PopupKindCost.cs)
@@ -92,9 +93,14 @@
 //                              frame, their time and bytes (row B1, ButtonPressCost.cs)
 //   segmented-arrow            two segmented buttons over the todo sample, one chosen at a time and several: the frame of the
 //                              right arrow, its time and bytes (row B1, SegmentedArrowCost.cs)
+//   tabs                       twenty tabs of 2,001 nodes and a hundred that overflow: the frames of Control+Tab to a made tab and
+//                              to a new one, of the strip's arrow, and of End and Home, their stages and bytes (row B3, TabsCost.cs)
+//   tabs --count <n>           n tabs of 2,001 nodes, each selected for the first time, for a trace that counts their objects (row B3)
 //   select                     a 10-option select over the todo sample: the frame that opens it, and its key and hover frames (row P02d2)
 //   slider                     a slider and a range slider over the todo sample: the input, layout, and frame stages of a drag move
 //                              and of a key, the bytes per frame, and the layouts (row B2a)
+//   selection                  no window: row B2a's Fluent parts over the todo sample: the input, layout, and frame stages of
+//                              drags and keys, the bytes per frame with a drag's press and move frames apart, and the layouts
 //   viewbox                    a viewbox the window's width stretches, over 1,011 nodes of rows of text and boxes: the input,
 //                              layout, and frame stages of a resize, its bytes, and the layouts under the viewbox (row B3)
 //   touchpad                   a frame's poll of a hidden window's DirectManipulation viewport with no contact (row I1c)
@@ -282,13 +288,16 @@ return scenario switch
     "menubar" => MenuBarCost.Run(),
     "dragdrop" => DragDropCost.Run(),
     "tooltip" => TooltipCost.Run(),
+    "hovercard" => HoverCardCost.Run(),
     "popup-kinds" => PopupKindCost.Run(),
     "candidates" => CandidateCost.Run(),
     "button-press" => ButtonPressCost.Run(),
     "segmented-arrow" => SegmentedArrowCost.Run(),
     "icons" => IconCost.Run(),
     "select" => SelectCost.Run(),
+    "tabs" => args.Length > 2 && args[1] == "--count" ? TabsCost.Count(Number(2, 21)) : TabsCost.Run(),
     "slider" => SliderCost.Run(),
+    "selection" => SelectionCost.Run(),
     "viewbox" => ViewboxCost.Run(),
     "animations" => AnimationCost.Run(),
     "frames-heavy" => Frames.Run(Number(2, 120), heavy: Number(1, 20_000), warp: false),
