@@ -90,7 +90,8 @@ public sealed record SliderOptions
     public Action? ChangeEnd { get; init; }
 
     /// <summary>
-    /// Gets the text that assistive technology reads for a value; <see langword="null"/> reads the number.
+    /// Gets the text that assistive technology reads for a value; <see langword="null"/> reads the number in the window's locale
+    /// (<see cref="LocaleData.DecimalFormat"/>), as a value text, so that a screen reader does not read its share of the range.
     /// </summary>
     public Func<double, string>? ValueText { get; init; }
 

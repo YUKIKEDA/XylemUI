@@ -46,6 +46,7 @@ public static partial class Primitive
         private readonly DialOptions _options;
         private readonly UiTree _tree;
         private readonly NodeHandle _root;
+        private readonly IReadOnlySignal<LocaleData> _locale = Localization.Data.Use();
 
         // The drag: its pointer, where it was pressed, the position (0 to 1) then, and the value when it started.
         private bool _dragging;
@@ -82,7 +83,8 @@ public static partial class Primitive
         public SemanticsRange Range => new(_options.Minimum, _options.Maximum, Shown(), SmallStep, LargeStep);
 
         /// <inheritdoc/>
-        public string? ValueText => _options.ValueText?.Invoke(Shown());
+        /// <remarks>The app's text, else the number in the window's locale (issue #1043, item 5).</remarks>
+        public string? ValueText => _options.ValueText?.Invoke(Shown()) ?? _locale.Get().DecimalFormat.Of(Shown()).ToString();
 
         /// <inheritdoc/>
         public string? Name => null;
@@ -158,10 +160,11 @@ public static partial class Primitive
             }
         }
 
-        // A change of the value tells assistive technology; the face redraws by reading the signal itself.
+        // A change of the value or of the window's locale tells assistive technology; the face redraws by reading the signal itself.
         private void Show()
         {
             _ = _value.Get();
+            _ = _locale.Get();
             _tree.MarkAccessibilitySelf(_root);
         }
 

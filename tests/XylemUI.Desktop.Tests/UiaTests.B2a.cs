@@ -79,7 +79,8 @@ public sealed partial class UiaTests
     /// <summary>
     /// The selection group's parts as Narrator gets them in a window in Japanese (issue #1043, the Narrator check of
     /// samples/Selection): a rating's kind is the Japanese text; each swatch is a radio button named by its color, in a group named
-    /// by the app; a range slider's start thumb has the range up to the end thumb's value.
+    /// by the app; a range slider's start thumb has the range up to the end thumb's value, and its number as its Value, which
+    /// Narrator reads in place of its share of that range (issue #1043, item 5).
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -89,10 +90,11 @@ public sealed partial class UiaTests
     ///
     /// Steps:
     /// - On the client's thread, read the localized control type of "Rating"; the control type of "Color", "#a", and "#b"; the
-    ///   range of "Low".
+    ///   range of "Low" and its Value.
     ///
     /// Expected:
-    /// - "Rating" is a 評価スライダー (primitives_ja.arb); "Color" a group, "#a" and "#b" radio buttons; "Low" 0 to 80 at 10.
+    /// - "Rating" is a 評価スライダー (primitives_ja.arb); "Color" a group, "#a" and "#b" radio buttons; "Low" 0 to 80 at 10, its
+    ///   Value "10".
     /// </remarks>
     [Fact]
     public void SelectionGroup_InJapanese_IsReadByUiaAsNarratorGetsIt() =>
@@ -126,7 +128,7 @@ public sealed partial class UiaTests
             );
 
             nint hwnd = (nint)window.Window.Hwnd;
-            (string Kind, string[] Types, (double Min, double Max, double Value) Low) read = ReadByUia(() =>
+            (string Kind, string[] Types, (double Min, double Max, double Value) Low, string LowValue) read = ReadByUia(() =>
             {
                 AutomationElement root = AutomationElement.FromHandle(hwnd);
                 AutomationElement Named(string name) =>
@@ -135,12 +137,14 @@ public sealed partial class UiaTests
                 return (
                     Named("Rating").Current.LocalizedControlType,
                     SwatchNames.Select(name => Named(name).Current.ControlType.ProgrammaticName).ToArray(),
-                    (range.Current.Minimum, range.Current.Maximum, range.Current.Value)
+                    (range.Current.Minimum, range.Current.Maximum, range.Current.Value),
+                    ((ValuePattern)Named("Low").GetCurrentPattern(ValuePattern.Pattern)).Current.Value
                 );
             });
 
             Assert.Equal("評価スライダー", read.Kind);
             Assert.Equal(["ControlType.Group", "ControlType.RadioButton", "ControlType.RadioButton"], read.Types);
             Assert.Equal((0d, 80d, 10d), read.Low);
+            Assert.Equal("10", read.LowValue);
         });
 }
