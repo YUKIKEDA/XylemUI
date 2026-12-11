@@ -80,5 +80,19 @@
   "maximizeButtonLabel": "最大化",
   "restoreButtonLabel": "元に戻す",
   "closeButtonLabel": "閉じる",
-  "@closeButtonLabel": {"x-xylem-flutter": "material"}
+  "@closeButtonLabel": {"x-xylem-flutter": "material"},
+  "previousMonthTooltip": "前月",
+  "@previousMonthTooltip": {"x-xylem-flutter": "material"},
+  "nextMonthTooltip": "来月",
+  "@nextMonthTooltip": {"x-xylem-flutter": "material"},
+  "calendarPreviousYearLabel": "前の年",
+  "calendarNextYearLabel": "次の年",
+  "calendarPreviousDecadeLabel": "前の 10 年",
+  "calendarNextDecadeLabel": "次の 10 年",
+  "selectYearSemanticsLabel": "年を選択",
+  "@selectYearSemanticsLabel": {"x-xylem-flutter": "material"},
+  "currentDateLabel": "今日",
+  "@currentDateLabel": {"x-xylem-flutter": "material"},
+  "calendarDayLabel": "{day}、{date}",
+  "calendarWeekNumberLabel": "週"
 }

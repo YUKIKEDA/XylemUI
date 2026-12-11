@@ -1,3 +1,4 @@
+using System.Globalization;
 using XylemUI.Testing;
 using XylemUI.Testing.XUnit;
 using static XylemUI.Elements;
@@ -8,7 +9,7 @@ namespace XylemUI.Primitives.Tests;
 // The list box (row B4, design §13.1, "The list and data group") over a headless window of 800 × 600: the keys of each mode, the
 // presses, invoking, Tab, the items that go, typing, the roles, and the steady state. The items are the strings "i0" to "i99" unless
 // a test gives others; each row is a 200 × 20 box, and the list is 200 × 200 (ten rows show), between two focusable 50 × 20 boxes.
-public sealed class ListBoxTests
+public sealed partial class ListBoxTests
 {
     /// <summary>
     /// In a single list, the arrows, Home, End, and the pages move and select; Control and an arrow only moves; Space selects the
@@ -890,7 +891,9 @@ public sealed class ListBoxTests
             bool focusFirst = true,
             string? select = null,
             string[]? items = null,
-            string? focus = null
+            string? focus = null,
+            bool groups = false,
+            float paddingRight = 0
         )
         {
             var list = Signal.Create<IReadOnlyList<string>>(items ?? [.. Enumerable.Range(0, 100).Select(i => $"i{i}")]);
@@ -898,7 +901,14 @@ public sealed class ListBoxTests
             scene.App = await HeadlessApp.StartAsync(() =>
             {
                 scene.Before = Box().Width(50).Height(20).Focusable();
-                scene.Box = ListBox(list, s => s, scene.Selection, scene.MakeRow, options).Width(200).Height(200);
+                scene.Box = (
+                    groups
+                        ? ListBox(list, s => s, scene.Selection, scene.MakeRow, GroupOf, scene.MakeHeader, options)
+                        : ListBox(list, s => s, scene.Selection, scene.MakeRow, options)
+                )
+                    .Width(200)
+                    .Height(200)
+                    .Padding(0, 0, paddingRight, 0);
                 scene.After = Box().Width(50).Height(20).Focusable();
                 return Column(scene.Before, scene.Box, scene.After);
             });
@@ -961,6 +971,13 @@ public sealed class ListBoxTests
 
         public Element Row(string item) => _rows[item];
 
+        // The header of a group, "g0" to "g9".
+        public Element Header(string group) => _rows["h:" + group];
+
+        // The group of an item: "g" and its number's tens, so that i0 to i9 are g0.
+        public static string GroupOf(string item) =>
+            "g" + (int.Parse(item.AsSpan(1), CultureInfo.InvariantCulture) / 10).ToString(CultureInfo.InvariantCulture);
+
         public void Touch(PointerInputKind kind, int x, int y, PointerType type = PointerType.Touch)
         {
             App.Input.Handle(
@@ -980,6 +997,14 @@ public sealed class ListBoxTests
         }
 
         public ValueTask DisposeAsync() => App.DisposeAsync();
+
+        // A header as tall as a row, named by its group for assistive technology, with no text.
+        private Element MakeHeader(string group)
+        {
+            Element header = Box().Width(200).Height(20).Accessible(new AccessibilityInfo { Role = SemanticsRole.Text, Name = group });
+            _rows["h:" + group] = header;
+            return header;
+        }
 
         private Element MakeRow(ListRowLook<string> look)
         {

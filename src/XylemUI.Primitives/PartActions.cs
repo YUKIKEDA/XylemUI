@@ -746,3 +746,280 @@ public static class DialogActions
         internal override bool IsConfirm => false;
     }
 }
+
+/// <summary>
+/// An action of a calendar's grid (design §13.1, "The date and time group", "Calendar"; §7, "The default keys and actions"): the
+/// base type of the part's actions, so that the part has one handler for them all. The grid whose cell has the focus handles them.
+/// </summary>
+public abstract class CalendarAction : IAction
+{
+    /// <summary>
+    /// Initializes a new instance of the <see cref="CalendarAction"/> class.
+    /// </summary>
+    private protected CalendarAction() { }
+
+    /// <summary>
+    /// Gets what the part does.
+    /// </summary>
+    internal abstract CalendarStep Step { get; }
+
+    /// <summary>
+    /// Gets a value indicating whether the move makes the range from the range's first day to the cell it reaches, in a calendar
+    /// that chooses a range.
+    /// </summary>
+    internal virtual bool Extends => false;
+}
+
+/// <summary>
+/// What a <see cref="CalendarAction"/> does.
+/// </summary>
+internal enum CalendarStep
+{
+    /// <summary>Focuses the cell before.</summary>
+    Previous,
+
+    /// <summary>Focuses the cell after.</summary>
+    Next,
+
+    /// <summary>Focuses the cell above.</summary>
+    Up,
+
+    /// <summary>Focuses the cell below.</summary>
+    Down,
+
+    /// <summary>Focuses the first cell of the week, the year, or the decade.</summary>
+    First,
+
+    /// <summary>Focuses the last cell of the week, the year, or the decade.</summary>
+    Last,
+
+    /// <summary>Focuses the same cell of the month, the year, or the decade before.</summary>
+    PreviousPage,
+
+    /// <summary>Focuses the same cell of the month, the year, or the decade after.</summary>
+    NextPage,
+
+    /// <summary>Focuses the same day of the year before.</summary>
+    PreviousYear,
+
+    /// <summary>Focuses the same day of the year after.</summary>
+    NextYear,
+
+    /// <summary>Goes up to the view above.</summary>
+    UpperView,
+
+    /// <summary>Goes down to the view below.</summary>
+    LowerView,
+
+    /// <summary>Chooses the focused day, or goes down to the view below.</summary>
+    Choose,
+}
+
+/// <summary>
+/// The actions of a calendar's grid (design §13.1, "The date and time group", "Calendar"). The moves focus a cell and choose
+/// nothing; a move with <c>Extend</c> also makes the range, in a calendar that chooses one. A move that leaves the month shown
+/// shows the month it reaches, and none goes past the calendar's least or greatest date.
+/// </summary>
+public static class CalendarActions
+{
+    /// <summary>
+    /// Focuses the day before, the month before in the year view, or the year before in the decade view; the default of the left
+    /// arrow, and with <see cref="Extend"/> of Shift and the left arrow.
+    /// </summary>
+    [Action("calendar::Previous")]
+    public sealed class Previous : CalendarAction
+    {
+        /// <summary>
+        /// Gets or sets a value indicating whether the move makes the range from the range's first day to the day it reaches.
+        /// </summary>
+        public bool Extend { get; set; }
+
+        /// <inheritdoc/>
+        internal override CalendarStep Step => CalendarStep.Previous;
+
+        /// <inheritdoc/>
+        internal override bool Extends => Extend;
+    }
+
+    /// <summary>
+    /// Focuses the day after, the month after in the year view, or the year after in the decade view; the default of the right
+    /// arrow, and with <see cref="Extend"/> of Shift and the right arrow.
+    /// </summary>
+    [Action("calendar::Next")]
+    public sealed class Next : CalendarAction
+    {
+        /// <summary>
+        /// Gets or sets a value indicating whether the move makes the range from the range's first day to the day it reaches.
+        /// </summary>
+        public bool Extend { get; set; }
+
+        /// <inheritdoc/>
+        internal override CalendarStep Step => CalendarStep.Next;
+
+        /// <inheritdoc/>
+        internal override bool Extends => Extend;
+    }
+
+    /// <summary>
+    /// Focuses the same weekday of the week before, or the cell four before in the year and the decade view; the default of the up
+    /// arrow, and with <see cref="Extend"/> of Shift and the up arrow.
+    /// </summary>
+    [Action("calendar::Up")]
+    public sealed class Up : CalendarAction
+    {
+        /// <summary>
+        /// Gets or sets a value indicating whether the move makes the range from the range's first day to the day it reaches.
+        /// </summary>
+        public bool Extend { get; set; }
+
+        /// <inheritdoc/>
+        internal override CalendarStep Step => CalendarStep.Up;
+
+        /// <inheritdoc/>
+        internal override bool Extends => Extend;
+    }
+
+    /// <summary>
+    /// Focuses the same weekday of the week after, or the cell four after in the year and the decade view; the default of the down
+    /// arrow, and with <see cref="Extend"/> of Shift and the down arrow.
+    /// </summary>
+    [Action("calendar::Down")]
+    public sealed class Down : CalendarAction
+    {
+        /// <summary>
+        /// Gets or sets a value indicating whether the move makes the range from the range's first day to the day it reaches.
+        /// </summary>
+        public bool Extend { get; set; }
+
+        /// <inheritdoc/>
+        internal override CalendarStep Step => CalendarStep.Down;
+
+        /// <inheritdoc/>
+        internal override bool Extends => Extend;
+    }
+
+    /// <summary>
+    /// Focuses the first day of the week, January in the year view, or the decade's first year in the decade view; the default of
+    /// Home, and with <see cref="Extend"/> of Shift and Home.
+    /// </summary>
+    [Action("calendar::First")]
+    public sealed class First : CalendarAction
+    {
+        /// <summary>
+        /// Gets or sets a value indicating whether the move makes the range from the range's first day to the day it reaches.
+        /// </summary>
+        public bool Extend { get; set; }
+
+        /// <inheritdoc/>
+        internal override CalendarStep Step => CalendarStep.First;
+
+        /// <inheritdoc/>
+        internal override bool Extends => Extend;
+    }
+
+    /// <summary>
+    /// Focuses the last day of the week, December in the year view, or the decade's last year in the decade view; the default of
+    /// End, and with <see cref="Extend"/> of Shift and End.
+    /// </summary>
+    [Action("calendar::Last")]
+    public sealed class Last : CalendarAction
+    {
+        /// <summary>
+        /// Gets or sets a value indicating whether the move makes the range from the range's first day to the day it reaches.
+        /// </summary>
+        public bool Extend { get; set; }
+
+        /// <inheritdoc/>
+        internal override CalendarStep Step => CalendarStep.Last;
+
+        /// <inheritdoc/>
+        internal override bool Extends => Extend;
+    }
+
+    /// <summary>
+    /// Focuses the same day of the month before (its last day when the month is shorter), the same month of the year before, or the
+    /// same year of the decade before; the default of Page Up.
+    /// </summary>
+    [Action("calendar::PreviousPage")]
+    public sealed class PreviousPage : CalendarAction
+    {
+        /// <inheritdoc/>
+        internal override CalendarStep Step => CalendarStep.PreviousPage;
+    }
+
+    /// <summary>
+    /// Focuses the same day of the month after (its last day when the month is shorter), the same month of the year after, or the
+    /// same year of the decade after; the default of Page Down.
+    /// </summary>
+    [Action("calendar::NextPage")]
+    public sealed class NextPage : CalendarAction
+    {
+        /// <inheritdoc/>
+        internal override CalendarStep Step => CalendarStep.NextPage;
+    }
+
+    /// <summary>
+    /// Focuses the same day of the year before in the month view, and does as <see cref="PreviousPage"/> in the other views; the
+    /// default of Shift and Page Up. It makes no range.
+    /// </summary>
+    [Action("calendar::PreviousYear")]
+    public sealed class PreviousYear : CalendarAction
+    {
+        /// <inheritdoc/>
+        internal override CalendarStep Step => CalendarStep.PreviousYear;
+    }
+
+    /// <summary>
+    /// Focuses the same day of the year after in the month view, and does as <see cref="NextPage"/> in the other views; the default
+    /// of Shift and Page Down. It makes no range.
+    /// </summary>
+    [Action("calendar::NextYear")]
+    public sealed class NextYear : CalendarAction
+    {
+        /// <inheritdoc/>
+        internal override CalendarStep Step => CalendarStep.NextYear;
+    }
+
+    /// <summary>
+    /// Goes up to the year view from the month view, and to the decade view from the year view; the default of Control and the up
+    /// arrow.
+    /// </summary>
+    [Action("calendar::UpperView")]
+    public sealed class UpperView : CalendarAction
+    {
+        /// <inheritdoc/>
+        internal override CalendarStep Step => CalendarStep.UpperView;
+    }
+
+    /// <summary>
+    /// Goes down to the month view of the focused month from the year view, and to the year view of the focused year from the
+    /// decade view; in the month view it does nothing. The default of Control and the down arrow.
+    /// </summary>
+    [Action("calendar::LowerView")]
+    public sealed class LowerView : CalendarAction
+    {
+        /// <inheritdoc/>
+        internal override CalendarStep Step => CalendarStep.LowerView;
+    }
+
+    /// <summary>
+    /// In the month view chooses the focused day: the day, an end of the range, or a day added to or taken from the days chosen,
+    /// by the calendar's mode; with <see cref="Extend"/>, the range from its first day to the focused day. A calendar that chooses
+    /// nothing, and a disabled day, leave the key to the ancestors. In the year and the decade view it goes down to the view below.
+    /// The default of Enter and Space, and with <see cref="Extend"/> of Shift and Enter or Space.
+    /// </summary>
+    [Action("calendar::Choose")]
+    public sealed class Choose : CalendarAction
+    {
+        /// <summary>
+        /// Gets or sets a value indicating whether the day ends the range that starts at the range's first day.
+        /// </summary>
+        public bool Extend { get; set; }
+
+        /// <inheritdoc/>
+        internal override CalendarStep Step => CalendarStep.Choose;
+
+        /// <inheritdoc/>
+        internal override bool Extends => Extend;
+    }
+}
