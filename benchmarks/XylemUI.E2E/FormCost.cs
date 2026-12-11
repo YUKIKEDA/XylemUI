@@ -11,8 +11,8 @@ namespace XylemUI.E2E;
 // rows in a window of 800 x 600, each a label of text over a single-line text field 300 wide, with text by DirectWrite and no GPU, the
 // caret's blink off. In one scene (form_) the rows are fields of a form, each with a validation whose rule says "Short" below 3
 // characters (a string the program holds, so that the rule allocates nothing); in the second (plain_) they are a label and a field in
-// a column, with no field, validation, or form; in the third (plain_empty_) each plain row also holds an empty text, as a field's row
-// holds the node of its message, which shows no text while there is no error.
+// a column, with no field, validation, or form; in the third (plain_short_) each plain row also holds the text "Short", as a field's
+// row holds the node of its message, which shows "Short" in each field once the form was validated.
 //
 // Figures:
 // - build: the 100 rows made in a scope of their own and put under the root, then taken out with the scope disposed; the median
@@ -47,13 +47,13 @@ internal static class FormCost
         _ = Stopwatch.Frequency;
         using var report = new Report("form");
         report.Number("rows", Rows);
-        foreach ((bool form, bool empty) in new[] { (false, false), (false, true), (true, false) })
+        foreach ((bool form, bool shortText) in new[] { (false, false), (false, true), (true, false) })
         {
             string prefix =
                 form ? "form_"
-                : empty ? "plain_empty_"
+                : shortText ? "plain_short_"
                 : "plain_";
-            using var scene = new FormScene(form, empty);
+            using var scene = new FormScene(form, shortText);
             Build(report, prefix, scene);
             if (form)
             {
@@ -178,7 +178,7 @@ internal static class FormCost
         private readonly WindowFrames _frames;
         private readonly WindowInput _input;
         private readonly bool _form;
-        private readonly bool _empty;
+        private readonly bool _short;
         private readonly Signal<string>[] _values = new Signal<string>[Rows];
         private readonly string[] _labels = new string[Rows];
         private ScopeHandle _scope;
@@ -187,9 +187,9 @@ internal static class FormCost
         private FieldValidation<string>? _validation;
         private TimeSpan _now = TimeSpan.FromSeconds(1);
 
-        public FormScene(bool form, bool empty)
+        public FormScene(bool form, bool shortText)
         {
-            (_form, _empty) = (form, empty);
+            (_form, _short) = (form, shortText);
             _context = new TextContext(_fonts);
             _tree = new UiTree(_context);
             _tree.SetTextEditing(TextEditingSettings.Default with { CaretBlink = null });
@@ -243,9 +243,7 @@ internal static class FormCost
                 if (state is null)
                 {
                     field = Primitive.TextField(value).Width(300);
-                    rows[i] = _empty
-                        ? Column(Elements.Text(_labels[i]), field, Elements.Text(string.Empty))
-                        : Column(Elements.Text(_labels[i]), field);
+                    rows[i] = _short ? Column(Elements.Text(_labels[i]), field, Elements.Text(ShortError)) : Column(Elements.Text(_labels[i]), field);
                 }
                 else
                 {
