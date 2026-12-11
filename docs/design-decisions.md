@@ -1491,6 +1491,30 @@ Rejected:
   - チップを欄と同じ大きさにする（行が伸びる。問い 66）
   - golden を部品ごとに休みとフォーカスだけにする（誤りの枠と知らせの色が確かめられない。問い 67）
 
+Decision（行 B9 の設計の PR #1212 の問い 1〜16、2026-12-11 にオーナーがすべて推奨のとおりに決定。PR #1212 のコメント https://github.com/YUKIKEDA/XylemUI/pull/1212#issuecomment-7622008046 ）:
+  `Field` は `Field(label, control, FieldOptions?)` で、公開の `FieldContext` を置く。組み込みの formatter は静的クラス `TextFormatters` に入れ、TextField の `MaxLength` はアプリの `Formatters` の後に通す。検索の欄の消すボタンは、文字が空の間も隠す。NumberBox の `Min`・`Max` は `double?` で、通貨は記号の有無と位置を緩く読み、0 で割った式は「読めない」誤りにし、増減のキーは修飾キーを見ない。パスワードの欄は別の Primitive `PasswordField`。打てる ComboBox の開くボタンは Tab で止まらず Alt+Down と F4 で開く。その場で編集できるラベルは、編集していない間は役 Button。必須の「空」は `null` か長さ 0 の文字。飾りの口は、`Style` と `Ghost` を持つ ref struct の書き手を受ける `TextDecorator`。`Field` の無い部品は Invalid だけを付ける。3 巡目の部品は `MaskedTextBox`・`OtpField`・`MentionField<T>` の別の Primitive にする。実装は 7 つの PR に分ける（設計書 §13.1「文字の入力の組」）。
+
+Reason:
+  問い 56 で空きの字を値に入れないと決めたので、飾りの口は値と違う見せる文字を書ける必要がある。`@` の欄は、欄の文字の全体でなく語を絞る点で AutoComplete と振る舞いが違う（問い 43・44）。
+
+Rejected:
+  - `Field(label, control, help, error)` の 4 つの位置の引数にする（10 巡目の記録の形）（枠の受けるものが、問い 9・23・24・29 で 7 つに増えた。PR #1212 の問い 1）
+  - 組み込みの formatter を Flutter の名前のクラスに分ける（問い 34 の 4 つを 3 つのクラスに分けることになる。PR #1212 の問い 2）
+  - 検索の欄の消すボタンを、フォーカスがあれば空でも出す（押しても何も起きないボタンが出る。Avalonia 12.1.4 の Fluent のテーマも `:focus:not(TextBox:empty)` の時だけ出す。PR #1212 の問い 3）
+  - NumberBox の `Min`・`Max` を無限大を既定にした `double` にする（WinUI）（APG の Home・End の「最小があれば」を型で書けない。PR #1212 の問い 4）
+  - パスワードの欄を `TextFieldOptions.Reveal` で作る（Avalonia 12.1.4）（見せるボタン・Alt+F8・ポリシーの状態はパスワードの欄だけのもの。PR #1212 の問い 5）
+  - 打てる ComboBox の開くボタンを Tab で止め、キーを持たない（Select と CalendarDatePicker のキーと揃わない。PR #1212 の問い 6）
+  - その場で編集できるラベルを、編集していない間 `ReadOnly` の Edit にする（「編集できない」と読まれ、Enter で編集を始める動きと食い違う。PR #1212 の問い 7）
+  - 空白だけの文字も必須の「空」にする（空白だけの値を通す欄がある。PR #1212 の問い 8）
+  - TextField の `MaxLength` をアプリの `Formatters` の前に通す（字を落としたり差し込んだりした後の長さで切れない。PR #1212 の問い 9）
+  - 通貨の記号を、標準の記号だけ、パターンの位置でだけ受ける（Avalonia 12.1.4 の `NumberStyles.Any` より狭く、§4.11 の緩い読み方と揃わない。PR #1212 の問い 10）
+  - 0 で割った式を値なしにする（WinUI）（空の欄の意味と重なり、黙って空になる。PR #1212 の問い 11）
+  - 修飾キーがある時の増減のキーを欄の編集のキーにする（Fluent v9 と WinUI と違う。PR #1212 の問い 12）
+  - 実装の PR を、1 巡目の案のまま 2・3 巡目の問いを割り振らずに分ける（PR #1212 の問い 13）
+  - 飾りの口を、Flutter の `buildTextSpan` のように見せる文字の全体を返す形にするか、空きの字とメンションの色の口を別に持つ（見せる文字と値の位置がずれるか、飾りのたびに口が増える。PR #1212 の問い 14）
+  - `Field` の無い部品には Invalid も付けない（Avalonia 12.1.4 の `NumericUpDown` は包む枠が無くても読めない値を誤りにする。PR #1212 の問い 15）
+  - `@` の欄を AutoComplete の `Mention` の設定にする（語を絞る振る舞いと `TextEditing` の範囲を AutoComplete に持ち込む。PR #1212 の問い 16）
+
 ---
 
 ## 日付と時刻の部品（行 B12）
