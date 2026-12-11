@@ -475,7 +475,10 @@ internal sealed class FocusManager
     /// does where the focus scrolls at once (design §7, "Bring into view"; Avalonia's <c>ScrollContentPresenter.cs</c> lines 845–849).
     /// The owner decided it for the wheel and the other scrolls by a delta (a key, a drag, the auto-scroll at an edge) and for
     /// <see cref="ScrollState.ScrollTo"/> (Issue #1218), and for <see cref="VirtualListState.ScrollToIndex"/> (PR #1222). A fling's
-    /// frames do not drop it: the reveal stops the fling instead (<see cref="RevealPending"/>, PR #1222).
+    /// frames do not drop it: the reveal stops the fling instead (<see cref="RevealPending"/>, PR #1222). The callers call it only
+    /// when the container's position changed; it drops the whole reveal, the outer containers' part too, of a node below the
+    /// container, and leaves the reveal of the container itself, which moves only the containers around it (the owner's decision on
+    /// PR #1222).
     /// </summary>
     /// <param name="container">The scroll container.</param>
     internal void YieldReveal(NodeHandle container)
