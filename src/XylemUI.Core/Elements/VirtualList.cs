@@ -145,8 +145,8 @@ public sealed class VirtualListState
     /// Scrolls the list so that the row of an item shows (design §3.4, "Moving by index"): its position is found from the lengths of
     /// the rows before it, measured or estimated, the rows around it are made in the next frame, and once the row is measured the
     /// position is set again with its length. The same four alignments as GPUI's <c>ScrollStrategy</c>. A position that changes
-    /// drops a pending reveal of a focused node inside the list, as <see cref="ScrollState.ScrollTo"/> does: a proposal of PR #1222
-    /// that the owner has not confirmed (design §7, "Bring into view").
+    /// drops a pending reveal of a focused node inside the list, as <see cref="ScrollState.ScrollTo"/> does (design §7, "Bring
+    /// into view"; the owner's decision on PR #1222).
     /// </summary>
     /// <param name="index">The item's index.</param>
     /// <param name="align">Where the row goes in the viewport; <see cref="ScrollAlign.Nearest"/> moves the least, and not at all

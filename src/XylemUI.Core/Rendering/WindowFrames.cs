@@ -296,7 +296,7 @@ internal sealed partial class WindowFrames
             RequestFrame();
         }
 
-        _tree.Focus.RevealPending();
+        _tree.Focus.RevealPending(Input);
 
         // After the layout: each popup's frame against its anchor, which may close a popup whose anchor scrolled (design §7.3). A
         // scroll marks the container for paint alone, so a frame with paint updates places them too.
