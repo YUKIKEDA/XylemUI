@@ -103,7 +103,6 @@ internal sealed class FieldEntry
             _ = target.DescribedBy(help);
         }
 
-        Tree.SetAddedAccessibilityStates(Target, _options.Required ? SemanticsStates.Required : SemanticsStates.None);
         _ = Effect.Create(() => Relate(shown.Get()));
 
         Computed<FieldMessageKind> kind = Computed.Create(() => shown.Get().Kind);
