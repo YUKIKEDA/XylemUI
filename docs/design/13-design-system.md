@@ -1415,7 +1415,7 @@ public sealed record CheckRowOptions
   3. Core のスナップ
   4. Primitives: `SelectionModel<TKey>` と ListBox。1 の後。2 つの PR に分ける（実装の 4 つ目の問い 19 で決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7473855505)）
      - 4a（PR #1138）: `SelectionModel<TKey>`、ListBox の 4 つのモード、キー、a11y、打って探す、開く動作、右押し、Tab、消えたキー、疑似状態 `Selected`
-     - 4b: 囲んで選ぶ、グループの見出しとそれを上に残すこと、`listbox` の E2E の場面と、下の「測ること」の 1〜4 の NativeAOT の Release での測定。4a の後
+     - 4b（PR #1215）: 囲んで選ぶ、グループの見出しとそれを上に残すこと、`listbox` の E2E の場面と、下の「測ること」の 1〜4 の NativeAOT の Release での測定。4a の後
      - **4b が問うた 5 つ（問い 24〜28）:** 2026-12-07 にオーナーがすべて推奨のとおりに決めた（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7475946813)）。GTK は 4.18.6 の `gtk/gtklistbase.c`、WinUI は上の版で読んだ
        - **囲みの四角の見た目（問い 24）:** テーマかアプリが四角の要素を `ListBoxOptions.RubberBandLook`（`Func<Element>?`）で渡し、ListBox はそれを行の上に重ねて置く。そのために Core の `VirtualFor` の箱は、行でない絶対配置の子を 1 つ持ち、行の後に描く。null なら四角は描かず、選択だけが働く。GTK は四角を CSS ノード `rubberband` の gizmo として一覧の子にし、テーマが見た目を決める（1738〜1740 行目）
        - **選択を書く時機（問い 25）:** 囲みを動かすたびに、選択をその場で書き換える。今の `Selected` の見た目が囲みの結果を見せる。GTK は離した時に 1 回だけ書き（1949〜1972 行目）、ドラッグ中は囲みの中の行に ACTIVE の状態を付ける（1848〜1878 行目）
