@@ -820,7 +820,7 @@ public sealed record PopupOptions
     internal bool IsDragImage { get; init; }         // DD1。ドラッグの像（§7「ドラッグ＆ドロップ」）。下の「ドラッグの像の根」の 6 つの例外を持つ
 }
 
-public enum PopupShowMode : byte { Standard, Transient, Attached }   // 行 PP1。Transient は種類 1、Attached は種類 2。名前は行 PP1 の 2 巡目の問い 1 で決定。実装の 1 つ目は Standard と Transient を入れ、Attached と AnchorRange は実装の 2 つ目で足す
+public enum PopupShowMode : byte { Standard, Transient, Attached }   // 行 PP1。Transient は種類 1、Attached は種類 2。名前は行 PP1 の 2 巡目の問い 1 で決定。実装の 1 つ目（PR #1120）は Standard と Transient を入れ、実装の 2 つ目（PR #1146）が Attached と AnchorRange を入れた
 
 public readonly record struct PopupPlacement(
     PopupAnchor Anchor, PopupAnchor Gravity, Vector2 Offset = default,
@@ -872,6 +872,7 @@ internal interface IPopupHost
   - 一時のポップアップ（Tooltip）とドラッグの像は、今のまま internal の印で、種類の列挙とは別である。`IsTooltip`・`IsDragImage` を持つポップアップは `ShowMode` を読まない
 - **兄弟と親（1 巡目の 2 で決定）:** 種類 1 は、開いても何も閉じず、ほかのポップアップが開いても閉じない（上の「入れ子」の兄弟の規則と、Tooltip を閉じる規則の外）。閉じるのは、開閉の signal に false が書かれた時、親のポップアップが閉じた時（今の `Close` が子を先に閉じる処理のまま）、アンカーが木から外れた時、下の「閉じ方」の時機だけである。種類 2 は、標準と同じく兄弟の規則に従う
   - 部品の中の規則も同じにする（決定（[行 PP1 の実装の 1 つ目の PR の問い 3](https://github.com/YUKIKEDA/XylemUI/issues/1094#issuecomment-7459069144)））。メニューの項目の間を動いて、横に開いたサブメニューを閉じる処理（`Menu` の `CloseSubmenus`）は、項目から開いた種類 1 を閉じない。種類 1 はメニューが閉じた時に、親と一緒に閉じる。メニューバーの Alt と F10 は、ほかのポップアップが開いていると選ばないが、種類 1 は数えない。通知が出ている間もメニューバーを使える
+  - 種類 2 も数えない（決定（[PR #1146 の問い 3](https://github.com/YUKIKEDA/XylemUI/pull/1146#issuecomment-7475696155)）。オーナーの答えは「(a) 入れる (推奨)」）。候補の一覧が開いていても、Alt と F10 でメニューバーに入れる。メニューバーがフォーカスを取ると、欄のフォーカスが外れて一覧は閉じる（下の「閉じ方」の表）。数えると、候補の一覧が開いている間は Alt でメニューバーに入れない。`CloseSubmenus` は種類 2 を閉じる。種類 2 のアンカーはメニューの中の欄で、項目の間を動けば欄のフォーカスが外れ、どちらにしても閉じるためである
   - zed は、補完の一覧とホバーのポップオーバーを同時に出し、どちらも相手を閉じない（1 巡目の 2 の記録）。WinUI の Esc と外の押下は light dismiss のポップアップだけを閉じ、TeachingTip のような light dismiss でないものを残す（`dxaml/xcp/core/core/elements/Popup.cpp` 5350・5357〜5367 行目）
   - 行 B7 のホバーカードの「窓に 1 つ」は、兄弟の規則でなく、Tooltip と同じく部品が窓ごとの状態で前のカードを閉じる（§13.1「ダイアログとフライアウトの組」の「ホバーカード」）
 - **閉じ方（1 巡目の 3・7 で決定）:**
@@ -929,7 +930,7 @@ internal interface IPopupHost
   9. 実装の 2 つ目: `UiNode`・`PseudoStyles`・`RareStyles` の大きさ（`Selected` の前後）。`UiNode` と `PseudoStyles`（上限 344 バイト）は変わらないこと。`RareStyles` の増分（`PaintStyle?` 1 つ分）を書く
 - **確かめ方:**
   - 第 1 層（Core、`XylemUI.Core.Tests`）: 上の「閉じ方」の表の各欄（light dismiss のオンとオフ、種類 2 の欄の押下と外の押下が下へ届くこと）、兄弟と親の規則（種類 1 が何も閉じず、何にも閉じられず、親と閉じること）、Esc が light dismiss のオフの種類 1 を飛ばすこと、Tab の順に挟む位置と中に入った時のスコープと戻す先、F6 の行き来、モーダルの後ろに入る重なりとヒットテストの順、種類 1 のアンカーに `Open` が付かないこと、種類 2 の中の押下でフォーカスが動かないこと、`AnchorRange` の置き場所と求め直す時機。実装の 1 つ目は、種類 1 の分を、P02d のポップアップのテスト（`PopupTests`）と同じく、`XylemUI.Desktop.Tests` のヘッドレスのアプリ（`HeadlessApp`）で確かめた。メニューとメニューバーが種類 1 を閉じないことは `MenuBarTests` にある
-  - 第 2 層（Primitives、`XylemUI.Primitives.Tests`）: 候補の一覧のキーの表の各行、ダイアログの中の欄の Esc が一覧を先に閉じること、a11y の木（Expanded、controls、active-descendant）、ヘッドレスの IME の道具（§12.4、行 P02c の 1 つ目の PR）で変換中の文字が絞り込みに届くことと、変換中のキーが一覧へ配られないこと、`MaxLength` を超えた変換中の文字
+  - 第 2 層（Primitives、`XylemUI.Primitives.Tests`）: 候補の一覧のキーの表の各行、ダイアログの中の欄の Esc が一覧を先に閉じること、a11y の木（Expanded、controls、active-descendant）、ヘッドレスの IME の道具（§12.4、行 P02c の 1 つ目の PR）で変換中の文字が絞り込みに届くことと、変換中のキーが一覧へ配られないこと、`MaxLength` を超えた変換中の文字。実装の 2 つ目は、第 1 層の種類 2 の分と第 2 層を、実装の 1 つ目と同じく `XylemUI.Desktop.Tests` のヘッドレスのアプリで確かめた（`CandidateListTests`）。§13.1「候補の一覧」の `IsOpen` の両方向の書き込み、`Panel`、`Placement` が上に返ること、開いている間の `items` の差し替えと、種類 2 と標準のポップアップの兄弟の規則も確かめる（決定（[PR #1146 の問い 4](https://github.com/YUKIKEDA/XylemUI/pull/1146#issuecomment-7475696155)）。オーナーの答えは「(a) 足す (推奨)」）。候補の一覧はポップアップと IME の道具の両方を使い、どちらも `HeadlessApp` にあるためである
   - golden: モーダルのダイアログの後ろに入った種類 1 の 1 枚（`HeadlessPixelTests`）
   - 費用（`XylemUI.E2E`）: 上の「測ること」
 

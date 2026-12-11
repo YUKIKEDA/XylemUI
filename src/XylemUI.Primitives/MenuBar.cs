@@ -107,13 +107,14 @@ public static partial class Primitive
     }
 
     // Whether a standard popup or a drag's preview is open that is not leaving: a tooltip and a popup that takes no focus (a
-    // notification, design §7.3, "The three kinds of popup") stay open while the bar is used.
+    // notification, design §7.3, "The three kinds of popup") stay open while the bar is used, and a popup that keeps the focus in its
+    // field (a candidate list) closes when the bar takes the focus.
     private static bool PopupOpen(UiTree tree)
     {
         IReadOnlyList<PopupHandle> open = tree.Popups.Opened;
         for (int i = 0; i < open.Count; i++)
         {
-            if (!open[i].Closing && !open[i].Options.IsTooltip && !open[i].Options.IsTransientShow)
+            if (!open[i].Closing && !open[i].Options.IsTooltip && !open[i].Options.IsTransientShow && !open[i].Options.IsAttachedShow)
             {
                 return true;
             }
