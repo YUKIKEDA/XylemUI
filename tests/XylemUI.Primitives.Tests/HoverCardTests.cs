@@ -352,6 +352,57 @@ public sealed class HoverCardTests
     }
 
     /// <summary>
+    /// A card that closes while the focus is in it, or on the anchor, does not open again on the focus that comes back to the anchor
+    /// (design §13.1, "Hover card", "Press and focus": the mark of a card closed near the focus). The window's deactivation closes
+    /// the card before that focus comes back, when the window is active again.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A focusable box first, then a focusable anchor with a card of a focusable box, with the default delays.
+    ///
+    /// Steps:
+    /// - Two rounds: focus the first box; Tab to the anchor; pump 400 ms; in the second round, Tab into the card. Make the window
+    ///   inactive; settle; make it active; pump 1,000 ms; read the cards and the focus.
+    ///
+    /// Expected:
+    /// - No card after either round, and the focus on the anchor.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task HoverCard_ClosedNearTheFocus_DoesNotOpenAgainOnTheFocusThatComesBack()
+    {
+        Element first = default;
+        Element anchor = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Row(
+                first = Box().Width(100).Height(30).Focusable(),
+                anchor = Box().Width(100).Height(30).Focusable().HoverCard(() => Box().Width(80).Height(40).Focusable())
+            )
+        );
+        _ = app.PumpAndSettle();
+        var seen = new List<(int Popups, bool OnAnchor)>();
+
+        foreach (bool intoCard in new[] { false, true })
+        {
+            _ = app.Focus(first);
+            _ = app.Keyboard.Press(Key.Tab);
+            app.Pump(400 * Ms);
+            if (intoCard)
+            {
+                _ = app.Keyboard.Press(Key.Tab);
+            }
+
+            app.SetActive(false);
+            _ = app.PumpAndSettle();
+            app.SetActive(true);
+            app.Pump(1_000 * Ms);
+            seen.Add((app.Popups.Count, app.Tree.Focus.Focused == anchor.Node));
+        }
+
+        Assert.Equal([(0, true), (0, true)], seen);
+    }
+
+    /// <summary>
     /// A press on the anchor while the card waits to open stops the wait, and the focus the press moves to the anchor does not
     /// start another (design §13.1, "Hover card", "Press and focus").
     /// </summary>
