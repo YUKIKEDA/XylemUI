@@ -500,6 +500,66 @@ public sealed class DialogButtonsTests
     }
 
     /// <summary>
+    /// A flyout and a popconfirm are dialogs that are not modal, named by their title and described by their description; the
+    /// popconfirm's buttons are the default presenter's text buttons (row B7's second PR, design §13.1, "a11y").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A button "Open" with a closed flyout of a title "Share" and a description "Anyone with the link can see it.", and a button
+    ///   "Delete" with a closed popconfirm of a title "Remove it?" and "Remove" (true, default) and "Cancel" (false, Cancel).
+    ///
+    /// Steps:
+    /// - Open the flyout, settle, and read the node of role Dialog; close it. Open the popconfirm, settle, and read the node of role
+    ///   Dialog and the buttons named "Remove" and "Cancel"; press Esc and settle.
+    ///
+    /// Expected:
+    /// - The flyout: Dialog without Modal, named "Share", described "Anyone with the link can see it.", labelled by the title. The
+    ///   popconfirm: Dialog without Modal, named "Remove it?"; its buttons are there, the default "Remove" focused (the title takes no focus, and nothing is destructive); Esc chooses
+    ///   false.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Accessibility_FlyoutAndPopconfirm_AreNamedDialogsThatAreNotModal()
+    {
+        var flyout = Signal.Create(false);
+        var popconfirm = Signal.Create(false);
+        var chosen = new List<bool>();
+        Element title = default;
+        DialogButton<bool>[] buttons = [new("Remove", true) { IsDefault = true }, new("Cancel", false, DialogButtonKind.Cancel)];
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(
+                Button("Open", () => flyout.Set(true))
+                    .Flyout(flyout, () =>
+                        Column(title = DialogTitle(Elements.Text("Share")), DialogDescription(Elements.Text("Anyone with the link can see it.")))
+                    ),
+                Button("Delete", () => popconfirm.Set(true))
+                    .Popconfirm(popconfirm, () => DialogTitle(Elements.Text("Remove it?")), buttons, chosen.Add)
+            )
+        );
+
+        flyout.Set(true);
+        _ = app.PumpAndSettle();
+        AccessibilityNodeInfo shown = app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.Dialog)));
+        flyout.Set(false);
+        popconfirm.Set(true);
+        _ = app.PumpAndSettle();
+        AccessibilityNodeInfo asked = app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.Dialog)));
+        _ = Assert.Single(app.FindByRole(SemanticsRole.Button, "Cancel"));
+        Element remove = Assert.Single(app.FindByRole(SemanticsRole.Button, "Remove"));
+        bool defaultFocused = app.Tree.Focus.Focused == remove.Node;
+        _ = app.Keyboard.Press(Key.Escape);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((SemanticsRole.Dialog, SemanticsStates.None), (shown.Role, shown.States & SemanticsStates.Modal));
+        Assert.Equal(("Share", "Anyone with the link can see it."), (shown.Name, shown.Description));
+        Assert.Equal([title], shown.LabelledBy);
+        Assert.Equal(("Remove it?", SemanticsStates.None), (asked.Name, asked.States & SemanticsStates.Modal));
+        Assert.True(defaultFocused);
+        Assert.Equal([false], chosen);
+        Assert.Empty(app.Popups);
+    }
+
+    /// <summary>
     /// Over a custom title bar, the dialog's backdrop leaves the bar's marks to the window, while the surface stops the point; and a
     /// press on the backdrop does not reach the nodes behind it.
     /// </summary>

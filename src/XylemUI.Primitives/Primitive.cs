@@ -198,14 +198,24 @@ internal static class Roles
     public static AccessibilityInfo ListBox { get; } = new() { Role = SemanticsRole.ListBox };
 
     /// <summary>
-    /// Gets the information of a choice of a select.
+    /// Gets the information of a choice of a select, and of a row of a list box that is not selected.
     /// </summary>
     public static AccessibilityInfo ListBoxItem { get; } = new() { Role = SemanticsRole.ListBoxItem };
 
     /// <summary>
-    /// Gets the information of the choice a select shows.
+    /// Gets the information of the choice a select shows, and of a selected row of a list box.
     /// </summary>
     public static AccessibilityInfo SelectedListBoxItem { get; } = new() { Role = SemanticsRole.ListBoxItem, States = SemanticsStates.Selected };
+
+    /// <summary>
+    /// Gets the information of a group of a list box with groups, named by its header (design §13.1, "Group headers").
+    /// </summary>
+    public static AccessibilityInfo Group { get; } = new() { Role = SemanticsRole.Group };
+
+    /// <summary>
+    /// Gets the information of an item of a list that selects nothing (design §13.1, "The list and data group").
+    /// </summary>
+    public static AccessibilityInfo ListItem { get; } = new() { Role = SemanticsRole.ListItem };
 
     /// <summary>
     /// Gets the information of a tooltip.
@@ -274,6 +284,21 @@ internal static class Roles
     /// (design §13.1, "The a11y roles and states").
     /// </summary>
     public static AccessibilityInfo Slider { get; } = new() { Role = SemanticsRole.Slider };
+
+    /// <summary>
+    /// Gets a row of a grid, such as a week of a calendar.
+    /// </summary>
+    public static AccessibilityInfo Row { get; } = new() { Role = SemanticsRole.Row };
+
+    /// <summary>
+    /// Gets the head of a column of a grid, such as a weekday of a calendar.
+    /// </summary>
+    public static AccessibilityInfo ColumnHeader { get; } = new() { Role = SemanticsRole.ColumnHeader };
+
+    /// <summary>
+    /// Gets the head of a row of a grid, such as the number of a calendar's week.
+    /// </summary>
+    public static AccessibilityInfo RowHeader { get; } = new() { Role = SemanticsRole.RowHeader };
 
     /// <summary>
     /// Gets the information of a node left out of the accessibility tree and of the name of its ancestor: the part of a split button

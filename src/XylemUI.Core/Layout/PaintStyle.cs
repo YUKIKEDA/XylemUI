@@ -150,6 +150,7 @@ internal sealed class PseudoStyles
             PseudoState.Hovered => Hovered is not null,
             PseudoState.Pressed => Pressed is not null,
             PseudoState.Checked => Rare?.Checked is not null,
+            PseudoState.Selected => Rare?.Selected is not null,
             PseudoState.Open => Rare?.Open is not null,
             PseudoState.DragOver => Rare?.DragOver is not null,
             PseudoState.Focused => Focus?.Focused is not null,
@@ -161,8 +162,8 @@ internal sealed class PseudoStyles
 }
 
 /// <summary>
-/// The looks of the states few nodes have (design §2.13), apart from <see cref="PseudoStyles"/>: the checked one over the node's
-/// own look and under the hovered one, and the open and the drag-over ones over the pressed one, in this order.
+/// The looks of the states few nodes have (design §2.13), apart from <see cref="PseudoStyles"/>: the checked and the selected ones
+/// over the node's own look and under the hovered one, and the open and the drag-over ones over the pressed one, in this order.
 /// </summary>
 internal sealed class RareStyles
 {
@@ -171,6 +172,12 @@ internal sealed class RareStyles
     /// pseudo-state Checked"); <see langword="null"/> for nothing.
     /// </summary>
     public PaintStyle? Checked { get; internal set; }
+
+    /// <summary>
+    /// Gets or sets what the selected state lays over the checked look, under the hovered and the pressed ones (design §2.13);
+    /// <see langword="null"/> for nothing.
+    /// </summary>
+    public PaintStyle? Selected { get; internal set; }
 
     /// <summary>
     /// Gets or sets what the open state lays over the pressed one (design §7.3, "The anchor's Open"); <see langword="null"/> for

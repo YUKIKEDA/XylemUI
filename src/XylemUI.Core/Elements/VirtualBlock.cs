@@ -87,6 +87,9 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
     // The next number OutlineId gives a key.
     private int _nextOutlineId = 1;
 
+    // The node the box holds over its rows (SetOverlay), or none.
+    private NodeHandle _overlay;
+
     private VirtualBlock(
         UiTree tree,
         NodeHandle box,
@@ -416,6 +419,62 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
     }
 
     /// <inheritdoc/>
+    public NodeHandle Overlay => _overlay;
+
+    /// <inheritdoc/>
+    public void SetOverlay(NodeHandle node)
+    {
+        _overlay = node;
+        ref UiNode n = ref _tree.Nodes.GetRef(node);
+        _tree.SetStyle(node, n.Layout.Style with { Position = Position.Absolute, Hidden = true });
+        _tree.InsertAfter(_box, _tree.Nodes.GetRef(_box).LastChild, node);
+    }
+
+    /// <inheritdoc/>
+    public void PlaceOverlay(Rect? rect)
+    {
+        if (_overlay.IsNone || !_tree.Nodes.IsAlive(_overlay))
+        {
+            return;
+        }
+
+        LayoutStyle style = _tree.Nodes.GetRef(_overlay).Layout.Style;
+        LayoutStyle placed;
+        if (rect is not { } r)
+        {
+            if (style.Hidden)
+            {
+                return;
+            }
+
+            placed = style with { Hidden = true };
+        }
+        else
+        {
+            // The rectangle is in the box's border box; an absolute position starts at its padding box. A percentage of a border
+            // resolves against the width of the box's parent, as the layout resolves it.
+            ref UiNode box = ref _tree.Nodes.GetRef(_box);
+            float basis = box.Parent.IsNone ? 0 : _tree.Nodes.GetRef(box.Parent).Layout.Rect.Width;
+            float left = r.X - box.Layout.Style.Border.Left.ResolveOrZero(basis);
+            float top = r.Y - box.Layout.Style.Border.Top.ResolveOrZero(basis);
+            placed = style with
+            {
+                Hidden = false,
+                Inset = new EdgeInsets<LengthPercentageAuto>(
+                    LengthPercentageAuto.Px(left),
+                    LengthPercentageAuto.Px(top),
+                    LengthPercentageAuto.Auto,
+                    LengthPercentageAuto.Auto
+                ),
+                Width = Length.Px(r.Width),
+                Height = Length.Px(r.Height),
+            };
+        }
+
+        _tree.SetStyle(_overlay, placed);
+    }
+
+    /// <inheritdoc/>
     public bool Draws(NodeHandle row)
     {
         // A row that stays at the start is drawn after the others, at its place there (WindowFrames.DrawSticky).
@@ -492,7 +551,9 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
             Invalidation.MarkMaterialized(_tree, _box);
         }
 
-        if (_tree.Nodes.IsAlive(row!.Node) && _tree.Focus.FocusFirstIn(row.Node))
+        // A row whose own node takes the focus takes it also when it is no stop of Tab: a list box's rows but one are none, as Tab
+        // stops once in the list (design §13.1, "Focus and Tab").
+        if (_tree.Nodes.IsAlive(row!.Node) && (_tree.Focus.Focus(row.Node) || _tree.Focus.FocusFirstIn(row.Node)))
         {
             return true;
         }
@@ -934,6 +995,11 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
                     _tree.InsertAfter(_box, previous, row.Node);
                     previous = row.Node;
                 }
+            }
+
+            if (!_overlay.IsNone && _tree.Nodes.IsAlive(_overlay))
+            {
+                _tree.InsertAfter(_box, previous, _overlay);
             }
         }
         finally

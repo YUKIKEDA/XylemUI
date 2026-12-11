@@ -1,0 +1,871 @@
+using XylemUI.RecordTextSwitches.Primitives;
+using static XylemUI.Elements;
+using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
+
+namespace XylemUI.Primitives;
+
+/// <summary>
+/// What the function that makes a list box's row sees of it (design §13.1, "The list and data group", "The looks"): the item, and
+/// whether it is selected. A selected row also has the pseudo-state <c>Selected</c>, which a look shows with
+/// <see cref="ElementExtensions.Selected"/>; the signal is for the values that change the row's structure.
+/// </summary>
+/// <typeparam name="T">The type of an item.</typeparam>
+/// <param name="Item">The item, written again when the item of the row's key changes.</param>
+/// <param name="IsSelected">Whether the row's item is selected.</param>
+public readonly record struct ListRowLook<T>(IReadOnlySignal<T> Item, IReadOnlySignal<bool> IsSelected)
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "ListRowLook";
+        }
+
+        var text = RecordText.Begin("ListRowLook");
+        return RecordText.End(text, PrintMembers(text));
+    }
+}
+
+/// <summary>
+/// Which way a list box runs, which of its items can be chosen, how they are found by typing, and what invokes them (design §13.1,
+/// "The list and data group").
+/// </summary>
+/// <typeparam name="T">The type of an item.</typeparam>
+/// <typeparam name="TKey">The type of an item's key.</typeparam>
+public sealed record ListBoxOptions<T, TKey>
+    where TKey : notnull
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "ListBoxOptions";
+        }
+
+        var text = RecordText.Begin("ListBoxOptions");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
+    /// <summary>
+    /// Gets which way the rows run: <see cref="SemanticsOrientation.Vertical"/>, the default, scrolls down and moves with the up and
+    /// the down arrows; <see cref="SemanticsOrientation.Horizontal"/> scrolls across and moves with the left and the right arrows.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is <see cref="SemanticsOrientation.None"/> or no orientation.</exception>
+    public SemanticsOrientation Orientation
+    {
+        get;
+        init =>
+            field = value is SemanticsOrientation.Vertical or SemanticsOrientation.Horizontal
+                ? value
+                : throw new ArgumentOutOfRangeException(nameof(Orientation), value, "A list box runs vertically or horizontally.");
+    } = SemanticsOrientation.Vertical;
+
+    /// <summary>
+    /// Gets a value indicating whether a list of <see cref="SelectionMode.Single"/> always has an item selected while it has items
+    /// (design §13.1, round 1's question 5): Control does not take the selected row out, the first item that can be chosen is
+    /// selected when none is, and the list tells assistive technology that a selection is required. <see langword="false"/> by
+    /// default.
+    /// </summary>
+    public bool SelectionRequired { get; init; }
+
+    /// <summary>
+    /// Gets whether an item can be chosen; <see langword="null"/>, the default, lets every item be chosen. A row that cannot is
+    /// disabled, and the keys pass over it.
+    /// </summary>
+    public Func<T, bool>? IsEnabled { get; init; }
+
+    /// <summary>
+    /// Gets the text an item is found by when the user types its first letters, as a select finds an option; <see langword="null"/>,
+    /// the default, finds none. It is called for the items in turn at each letter, so it returns a text the item keeps.
+    /// </summary>
+    public Func<T, string>? TextOf { get; init; }
+
+    /// <summary>
+    /// Gets what invokes an item (design §13.1, "Invoking"): Enter, a double click, and assistive technology's click on a row of a list
+    /// that selects, and a click, Enter, and Space on a row of a list of <see cref="SelectionMode.None"/>; <see langword="null"/>,
+    /// the default, for nothing, when Enter goes on to the list's ancestors.
+    /// </summary>
+    public Action<TKey>? OnInvoke { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether a drag from the list's empty room selects the rows of the rectangle it spans (design §13.1,
+    /// "Rubber band selection"), in a list of <see cref="SelectionMode.Multiple"/> or <see cref="SelectionMode.Extended"/>;
+    /// <see langword="true"/> by default. The selection follows each move: in an extended list the rows replace it, with Control
+    /// they are added, with Shift taken out, and with both toggled; in a multiple list they are added. At an edge the list scrolls by
+    /// itself, and rows not made yet are taken by their positions.
+    /// </summary>
+    public bool RubberBand { get; init; } = true;
+
+    /// <summary>
+    /// Gets what makes the rectangle a rubber band draws, over the rows, as long as the rectangle; <see langword="null"/>, the
+    /// default, draws none, and the rows are selected all the same. It is called once, when the list is made.
+    /// </summary>
+    public Func<Element>? RubberBandLook { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether a group's header stays at the start of the viewport while the rows of its group scroll under
+    /// it, until the next header pushes it out (design §13.1, "Group headers"); <see langword="true"/> by default. Only a list made
+    /// with groups reads it.
+    /// </summary>
+    public bool StickyGroupHeaders { get; init; } = true;
+
+    /// <summary>
+    /// Gets how the list makes its rows; <see langword="null"/> for the defaults. A list made with groups sets the options'
+    /// <see cref="VirtualOptions.StickyParent"/>, <see cref="VirtualOptions.AccessibleParent"/>, and
+    /// <see cref="VirtualOptions.AccessibleItem"/> itself, in place of these.
+    /// </summary>
+    public VirtualOptions? Virtual { get; init; }
+}
+
+/// <content>
+/// The list box (design §13.1, "The list and data group").
+/// </content>
+public static partial class Primitive
+{
+    /// <summary>
+    /// Makes a list box (design §13.1, "The list and data group"): a box that scrolls along its orientation and makes a row for each
+    /// item that shows (<see cref="ElementExtensions.VirtualFor"/>), with the selection the app keeps. Each row takes the focus, and
+    /// Tab stops once in the list: at the row focused last, or, with none, at the first selected row, or at the first row. The keys
+    /// and the presses follow the selection's mode (the table of design §13.1): the arrows, Home, End, PageUp, and PageDown move and
+    /// select in a list of <see cref="SelectionMode.Single"/> and <see cref="SelectionMode.Extended"/>, and only move in one of
+    /// <see cref="SelectionMode.Multiple"/>; with Control they only move, with Shift they select the range from the anchor. Space
+    /// selects, Control+A selects all, and Enter invokes. A press selects at the down of a mouse and at the up of a touch or a pen; a
+    /// press on a selected row of an extended list replaces the selection with it at the up, so that the selection stays while the
+    /// row is dragged. A right press selects a row that is not selected. Keys of items that are gone from the list leave the
+    /// selection. The list box has no look of its own.
+    /// </summary>
+    /// <typeparam name="T">The type of an item.</typeparam>
+    /// <typeparam name="TKey">The type of an item's key, which tells the rows apart.</typeparam>
+    /// <param name="items">The items, in the order of the list.</param>
+    /// <param name="key">The function that gives an item's key; the keys of the items differ.</param>
+    /// <param name="selection">The selection, whose mode the list follows.</param>
+    /// <param name="row">Makes the look of a row; the row is the node it returns, which the list makes take the focus.</param>
+    /// <param name="options">Which way the list runs, which items can be chosen, how they are found by typing, and what invokes them;
+    /// the defaults when <see langword="null"/>.</param>
+    /// <returns>The list's box.</returns>
+    /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
+    public static Element ListBox<T, TKey>(
+        IReadOnlySignal<IReadOnlyList<T>> items,
+        Func<T, TKey> key,
+        SelectionModel<TKey> selection,
+        Func<ListRowLook<T>, Element> row,
+        ListBoxOptions<T, TKey>? options = null
+    )
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        ArgumentNullException.ThrowIfNull(key);
+        ArgumentNullException.ThrowIfNull(selection);
+        ArgumentNullException.ThrowIfNull(row);
+        RequireScope(nameof(ListBox));
+        return new ListBoxState<T, TKey>(items, key, selection, row, options ?? new ListBoxOptions<T, TKey>()).Build();
+    }
+
+    // One list box: its rows, the row Tab stops at, the row focused last, and what was typed. The indices it keeps are the items';
+    // a list with groups (GroupedListBoxState) puts its headers between them, and maps the indices of its virtualized rows.
+    private partial class ListBoxState<T, TKey>(
+        IReadOnlySignal<IReadOnlyList<T>> items,
+        Func<T, TKey> key,
+        SelectionModel<TKey> selection,
+        Func<ListRowLook<T>, Element> look,
+        ListBoxOptions<T, TKey> settings
+    )
+        where TKey : notnull
+    {
+        private static readonly TimeSpan TypeAhead = TimeSpan.FromSeconds(1);
+        private static readonly EqualityComparer<TKey> Keys = EqualityComparer<TKey>.Default;
+
+        private readonly VirtualListState _list = new();
+        private readonly ListBoxOptions<T, TKey> _settings = settings;
+        private readonly Dictionary<TKey, int> _indexOf = [];
+        private readonly Dictionary<TKey, Row> _rowOf = [];
+        private readonly Dictionary<NodeHandle, Row> _rowAt = [];
+        private readonly List<TKey> _gone = [];
+        private readonly char[] _typed = new char[64];
+        private readonly SelectionMode _mode = selection.Mode;
+        private Func<TKey, bool>? _exists;
+        private UiTree _tree = null!;
+        private NodeHandle _box;
+        private IReadOnlyList<T> _items = [];
+        private int _typedLength;
+        private long _typedAt;
+
+        // The row focused last, by its key (design §13.1, "Focus and Tab"), and the row Tab stops at.
+        private TKey _current = default!;
+        private bool _hasCurrent;
+        private TKey _stop = default!;
+        private bool _hasStop;
+
+        // The selected row a press with no modifier went down on in an extended list, which the press's up selects alone.
+        private Row? _pending;
+
+        // Whether the last press of the left button was the second of a double click, whose click invokes nothing more.
+        private bool _afterDouble;
+
+        // The options and the function of a key, for a list with groups.
+        protected ListBoxOptions<T, TKey> Settings => _settings;
+
+        protected Func<T, TKey> KeyOf => key;
+
+        private SelectionModel<TKey> Selection => selection;
+
+        private bool Required => _mode == SelectionMode.Single && _settings.SelectionRequired;
+
+        public Element Build()
+        {
+            bool horizontal = _settings.Orientation == SemanticsOrientation.Horizontal;
+            Element box = horizontal ? Box().Overflow(Overflow.Scroll, Overflow.Visible) : Box().Overflow(Overflow.Visible, Overflow.Scroll);
+            (_tree, _box) = (box.Tree!, box.Node);
+            _ = Effect.Create(ItemsChanged);
+            Fill(box, _list);
+            MakeBand();
+            _ = Effect.Create(SelectionChanged);
+            _tree.SetPartAccessibility(_box, ListInfo());
+
+            // A press on the box's own room keeps the focus where it is, in the list (ArmBand).
+            return box.Focusable()
+                .KeepsFocusOnPress()
+                .PartKeyContext(
+                    horizontal
+                        ? PrimitiveKeyBindings.ListBoxContext + " " + PrimitiveKeyBindings.HorizontalContext
+                        : PrimitiveKeyBindings.ListBoxContext
+                )
+                .OnActionsOf<ListAction>(Act)
+                .On(FocusEventKind.FocusIn, EventPhase.Bubble, FocusIn)
+                .On(PointerEventKind.Down, EventPhase.Bubble, Down)
+                .On(PointerEventKind.Move, EventPhase.Bubble, Moved)
+                .On(PointerEventKind.Up, EventPhase.Bubble, Released)
+                .On(PointerEventKind.Cancel, EventPhase.Bubble, Released)
+                .On(PointerEventKind.Click, EventPhase.Bubble, Click)
+                .OnTextInput(EventPhase.Bubble, Typed);
+        }
+
+        // The list's role: a list box that tells whether many items or one at least are selected, or, for a list that selects
+        // nothing, a list (design §13.1, the table of the roles).
+        private AccessibilityInfo ListInfo()
+        {
+            SemanticsStates states = _mode switch
+            {
+                SelectionMode.Multiple or SelectionMode.Extended => SemanticsStates.Multiselectable,
+                _ when Required => SemanticsStates.Required,
+                _ => SemanticsStates.None,
+            };
+            return new AccessibilityInfo
+            {
+                Role = _mode == SelectionMode.None ? SemanticsRole.List : SemanticsRole.ListBox,
+                States = states,
+                Orientation = _settings.Orientation,
+            };
+        }
+
+        // Fills the box with the virtualized rows.
+        protected virtual void Fill(Element box, VirtualListState list) => _ = box.VirtualFor(items, key, MakeRow, list, _settings.Virtual);
+
+        // Takes the items in, before the list reads them (a list with groups makes its headers' rows).
+        protected virtual void TakeItems(IReadOnlyList<T> list) { }
+
+        // The index of the virtualized row of an item.
+        protected virtual int RowIndex(int item) => item;
+
+        // The item of a virtualized row, or of the row after it in a direction when it is not an item's (a group's header); -1 for none.
+        protected virtual int ItemIndex(int row, int step) => row;
+
+        // A row's accessibility information: the list writes the place and the count in the set, the list with groups the group's.
+        protected virtual AccessibilityInfo RowInfo(TKey item, bool selected) =>
+            _mode == SelectionMode.None ? Roles.ListItem
+            : selected ? Roles.SelectedListBoxItem
+            : Roles.ListBoxItem;
+
+        protected Element MakeRow(IReadOnlySignal<T> item)
+        {
+            var row = new Row(key(item.Get()));
+            Computed<bool> isSelected = Computed.Create(() => _mode != SelectionMode.None && selection.IsSelected(row.Key));
+
+            // The row keeps the focus where it is on a press, and the press's handler focuses it after selecting: the range of Shift with
+            // no anchor starts at the row focused before the press (Down).
+            Element element = look(new ListRowLook<T>(item, isSelected)).Focusable().KeepsFocusOnPress();
+            if (_settings.IsEnabled is { } isEnabled)
+            {
+                Computed<bool> disabled = Computed.Create(() => !isEnabled(item.Get()));
+                _ = element.Disabled(disabled);
+
+                // A row that cannot be chosen any more is no Tab stop: Tab would pass the list.
+                bool made = false;
+                _ = Effect.Create(() =>
+                {
+                    _ = disabled.Get();
+                    if (made)
+                    {
+                        ChooseStop();
+                    }
+
+                    made = true;
+                });
+            }
+
+            NodeHandle node = element.Node;
+            row.Node = node;
+            _rowOf[row.Key] = row;
+            _rowAt[node] = row;
+            _ = Effect.Create(() =>
+            {
+                bool on = isSelected.Get();
+                _tree.SetPseudoState(node, PseudoState.Selected, on);
+                _tree.SetPartAccessibility(node, RowInfo(row.Key, on));
+            });
+            _tree.SetTabStop(node, _hasStop && Keys.Equals(_stop, row.Key));
+            ShowContainerStop();
+            Scope.OnCleanup(() =>
+            {
+                if (_rowOf.TryGetValue(row.Key, out Row? kept) && kept == row)
+                {
+                    _ = _rowOf.Remove(row.Key);
+                }
+
+                _ = _rowAt.Remove(node);
+                if (_pending == row)
+                {
+                    _pending = null;
+                }
+
+                ShowContainerStop();
+            });
+            return element;
+        }
+
+        // The items changed: their indices, the keys that are gone leave the selection, the row focused last and the anchor when
+        // they are gone, and a list that requires a selection selects one.
+        private void ItemsChanged()
+        {
+            IReadOnlyList<T> list = items.Get();
+            TakeItems(list);
+            _items = list;
+            _indexOf.Clear();
+            for (int i = 0; i < list.Count; i++)
+            {
+                _indexOf[key(list[i])] = i;
+            }
+
+            selection.ItemCount = list.Count;
+            selection.Prune(_exists ??= Exists, _gone);
+            if (_hasCurrent && !_indexOf.ContainsKey(_current))
+            {
+                (_current, _hasCurrent) = (default!, false);
+            }
+
+            KeepRequired();
+            ChooseStop();
+        }
+
+        // The selection changed: with no row focused yet, Tab stops at the first selected row.
+        private void SelectionChanged()
+        {
+            _ = selection.Count;
+            KeepRequired();
+            if (!_hasCurrent)
+            {
+                ChooseStop();
+            }
+        }
+
+        private bool Exists(TKey k) => _indexOf.ContainsKey(k);
+
+        private void KeepRequired()
+        {
+            if (Required && selection.PeekCount == 0 && Next(-1, 1) is int first and >= 0)
+            {
+                selection.Select(KeyAt(first));
+            }
+        }
+
+        // The row Tab stops at: the row focused last, else the first selected row, else the first row that can be chosen.
+        private void ChooseStop()
+        {
+            bool has = _hasCurrent && CanChoose(_current);
+            TKey stop = _current;
+            if (!has && _mode != SelectionMode.None && selection.PeekCount > 0)
+            {
+                for (int i = 0; i < _items.Count; i++)
+                {
+                    TKey k = KeyAt(i);
+                    if (selection.PeekSelected(k) && Enabled(i))
+                    {
+                        (stop, has) = (k, true);
+                        break;
+                    }
+                }
+            }
+
+            if (!has && Next(-1, 1) is int first and >= 0)
+            {
+                (stop, has) = (KeyAt(first), true);
+            }
+
+            if (has == _hasStop && (!has || Keys.Equals(stop, _stop)))
+            {
+                return;
+            }
+
+            if (_hasStop && _rowOf.TryGetValue(_stop, out Row? old))
+            {
+                _tree.SetTabStop(old.Node, false);
+            }
+
+            (_stop, _hasStop) = (stop, has);
+            if (has && _rowOf.TryGetValue(stop, out Row? row))
+            {
+                _tree.SetTabStop(row.Node, true);
+            }
+
+            ShowContainerStop();
+        }
+
+        // The list's box is the stop of Tab while the row Tab stops at is not made: the focus it takes goes on to that row.
+        private void ShowContainerStop()
+        {
+            if (_tree.Nodes.IsAlive(_box))
+            {
+                _tree.SetTabStop(_box, !(_hasStop && _rowOf.ContainsKey(_stop)));
+            }
+        }
+
+        private void FocusIn(in FocusEvent e)
+        {
+            if (e.TargetNode == _box)
+            {
+                // Tab, or a press on the box past the rows: the focus goes on to the row Tab stops at.
+                if (_hasStop && _indexOf.TryGetValue(_stop, out int index))
+                {
+                    _ = _list.FocusIndex(RowIndex(index));
+                }
+
+                return;
+            }
+
+            if (RowOf(e.TargetNode) is { } row)
+            {
+                SetCurrent(row.Key);
+            }
+        }
+
+        private void SetCurrent(TKey k)
+        {
+            (_current, _hasCurrent) = (k, true);
+            ChooseStop();
+        }
+
+        // A press with the mouse selects at its down (design §13.1, round 1's question 8); a right press selects a row that is not
+        // selected and keeps a selected one (question 9).
+        private void Down(in PointerEvent e)
+        {
+            _pending = null;
+            _afterDouble = e.Button == PointerButton.Left && e.ClickCount >= 2;
+            if (RowOf(e.TargetNode) is not { } row)
+            {
+                ArmBand(e);
+                return;
+            }
+
+            if (_mode != SelectionMode.None)
+            {
+                SelectAtDown(row, e);
+            }
+
+            // The focus Core did not move, since the row keeps it on a press (MakeRow); a node inside the row that takes the focus
+            // took it before the row.
+            if (RowOf(_tree.Focus.Focused) != row)
+            {
+                _ = _tree.Focus.Focus(row.Node);
+            }
+        }
+
+        private void SelectAtDown(Row row, in PointerEvent e)
+        {
+            if (e.Button == PointerButton.Right)
+            {
+                if (!selection.PeekSelected(row.Key))
+                {
+                    selection.ReplaceWith(row.Key);
+                }
+
+                return;
+            }
+
+            if (e.Button != PointerButton.Left)
+            {
+                return;
+            }
+
+            // The second press of a double click invokes, and keeps the selection the first made.
+            if (e.ClickCount == 2)
+            {
+                Invoke(row.Key);
+                return;
+            }
+
+            // A touch and a pen select at the up, so that a drag to scroll selects nothing. The range of Shift with no anchor starts at
+            // the row focused before the press, which Down focuses after.
+            if (e.PointerType is not (PointerType.Touch or PointerType.Pen) && e.ClickCount < 2)
+            {
+                Press(row, e.Modifiers, defer: true);
+            }
+        }
+
+        private void Click(in PointerEvent e)
+        {
+            Row? pending = _pending;
+            _pending = null;
+            if (RowOf(e.TargetNode) is not { } row)
+            {
+                return;
+            }
+
+            // Assistive technology's click on the row itself: a list that selects selects the row, and one of None invokes it. A key's
+            // click on a node inside the row (a button's Enter) is that node's.
+            if (e.ClickCount == 0)
+            {
+                if (e.TargetNode != row.Node)
+                {
+                    return;
+                }
+
+                if (_mode == SelectionMode.None)
+                {
+                    Invoke(row.Key);
+                }
+                else
+                {
+                    Press(row, KeyModifiers.None, defer: false);
+                }
+
+                return;
+            }
+
+            // The second click of a double click: a list of None invoked at the first, and one that selects at the second's down.
+            if (_afterDouble)
+            {
+                return;
+            }
+
+            if (_mode == SelectionMode.None)
+            {
+                Invoke(row.Key);
+                return;
+            }
+
+            if (e.PointerType is PointerType.Touch or PointerType.Pen)
+            {
+                Press(row, e.Modifiers, defer: false);
+                SetCurrent(row.Key);
+            }
+            else if (pending == row && e.Modifiers == KeyModifiers.None)
+            {
+                selection.ReplaceWith(row.Key);
+            }
+        }
+
+        // A press on a row, by the modes (design §13.1, "The selection model").
+        private void Press(Row row, KeyModifiers modifiers, bool defer)
+        {
+            bool control = (modifiers & KeyModifiers.Control) != 0;
+            bool shift = (modifiers & KeyModifiers.Shift) != 0;
+            TKey k = row.Key;
+            switch (_mode)
+            {
+                case SelectionMode.Single:
+                    if (control && selection.PeekSelected(k))
+                    {
+                        if (!Required)
+                        {
+                            selection.Deselect(k);
+                        }
+                    }
+                    else
+                    {
+                        selection.Select(k);
+                    }
+
+                    break;
+                case SelectionMode.Multiple when shift:
+                    SelectRange(IndexOf(k), add: true);
+                    break;
+                case SelectionMode.Multiple:
+                    selection.Toggle(k);
+                    break;
+                case SelectionMode.Extended when shift:
+                    SelectRange(IndexOf(k), add: control);
+                    break;
+                case SelectionMode.Extended when control:
+                    selection.Toggle(k);
+                    break;
+                case SelectionMode.Extended when defer && selection.PeekSelected(k) && selection.PeekCount > 1:
+                    _pending = row;
+                    selection.SetAnchor(k);
+                    break;
+                case SelectionMode.Extended:
+                    selection.ReplaceWith(k);
+                    break;
+                default:
+                    break;
+            }
+        }
+
+        // The range from the anchor, or from the row focused last, to an index: added, or in place of the selection.
+        private void SelectRange(int to, bool add)
+        {
+            int from =
+                selection.TryGetAnchor(out TKey anchor) && _indexOf.TryGetValue(anchor, out int a) ? a
+                : _hasCurrent && _indexOf.TryGetValue(_current, out int c) ? c
+                : to;
+            selection.SetAnchor(KeyAt(from));
+            if (add)
+            {
+                selection.SelectRange(_items, key, from, to);
+            }
+            else
+            {
+                selection.ReplaceWithRange(_items, key, from, to);
+            }
+        }
+
+        // The keys (design §13.1, the table of the keys), from the row that has the focus or holds it.
+        private void Act(in ActionEvent<ListAction> e)
+        {
+            if (RowOf(e.TargetNode) is not { } row || !_indexOf.TryGetValue(row.Key, out int at))
+            {
+                e.Propagate();
+                return;
+            }
+
+            ListAction action = e.Action;
+            switch (action.Step)
+            {
+                case ListStep.SelectAll when _mode is SelectionMode.Multiple or SelectionMode.Extended:
+                    selection.SelectAll();
+                    break;
+                case ListStep.Invoke when _settings.OnInvoke is not null:
+                    Invoke(row.Key);
+                    break;
+                case ListStep.SelectFocused when _mode == SelectionMode.None && _settings.OnInvoke is not null && !action.Extend && !action.Keep:
+                    Invoke(row.Key);
+                    break;
+                case ListStep.SelectFocused when _mode != SelectionMode.None && !(action.Extend && _mode == SelectionMode.Single):
+                    SelectFocused(row, at, action);
+                    break;
+                case ListStep.Previous
+                or ListStep.Next
+                or ListStep.First
+                or ListStep.Last
+                or ListStep.PageUp
+                or ListStep.PageDown when !action.Extend || _mode is SelectionMode.Multiple or SelectionMode.Extended:
+                    int to = Target(action.Step, at);
+                    if (to >= 0)
+                    {
+                        MoveTo(to, at, action.Extend, action.Keep);
+                    }
+
+                    break;
+                default:
+                    e.Propagate();
+                    break;
+            }
+        }
+
+        private void SelectFocused(Row row, int at, ListAction action)
+        {
+            TKey k = row.Key;
+            if (action.Extend)
+            {
+                SelectRange(at, add: _mode == SelectionMode.Multiple || action.Keep);
+            }
+            else if (_mode == SelectionMode.Single)
+            {
+                if (action.Keep && selection.PeekSelected(k))
+                {
+                    if (!Required)
+                    {
+                        selection.Deselect(k);
+                    }
+                }
+                else
+                {
+                    selection.Select(k);
+                }
+            }
+            else if (_mode == SelectionMode.Multiple || action.Keep)
+            {
+                selection.Toggle(k);
+            }
+            else
+            {
+                selection.ReplaceWith(k);
+            }
+        }
+
+        // Moves the focus to a row, making it if it is not made, and selects as the mode and the action say: a single and an extended
+        // list select the row reached, a multiple one only moves; Control only moves; Shift selects the range from the anchor.
+        private void MoveTo(int to, int from, bool extend, bool keep)
+        {
+            TKey k = KeyAt(to);
+            _ = _list.FocusIndex(RowIndex(to));
+            SetCurrent(k);
+            if (extend)
+            {
+                if (!selection.TryGetAnchor(out TKey anchor) || !_indexOf.ContainsKey(anchor))
+                {
+                    selection.SetAnchor(KeyAt(from));
+                }
+
+                SelectRange(to, add: _mode == SelectionMode.Multiple || keep);
+            }
+            else if (!keep && _mode == SelectionMode.Single)
+            {
+                selection.Select(k);
+            }
+            else if (!keep && _mode == SelectionMode.Extended)
+            {
+                selection.ReplaceWith(k);
+            }
+        }
+
+        // The row a move reaches from a row, past the rows that cannot be chosen; -1 when there is none, at an end.
+        private int Target(ListStep step, int at) =>
+            step switch
+            {
+                ListStep.Previous => Next(at, -1),
+                ListStep.Next => Next(at, 1),
+                ListStep.First => Next(-1, 1),
+                ListStep.Last => Next(_items.Count, -1),
+                ListStep.PageUp => Page(at, -1),
+                _ => Page(at, 1),
+            };
+
+        // The row a viewport's length before or after a row, by the positions of the rows measured or estimated; the nearest that
+        // can be chosen, toward the move and then back.
+        private int Page(int at, int step)
+        {
+            Rect rect = _tree.Nodes.GetRef(_box).Layout.Rect;
+            float viewport = _settings.Orientation == SemanticsOrientation.Horizontal ? rect.Width : rect.Height;
+            float position = _list.PositionOf(RowIndex(at)) + (step * viewport);
+            int target = ItemIndex(_list.IndexAt(position), step);
+            if (target < 0)
+            {
+                target = ItemIndex(_list.IndexAt(position), -step);
+            }
+
+            if (target == at)
+            {
+                target = at + step;
+            }
+
+            target = Math.Clamp(target, 0, _items.Count - 1);
+            if (Enabled(target))
+            {
+                return target == at ? -1 : target;
+            }
+
+            int toward = Next(target, step);
+            int found = toward >= 0 ? toward : Next(target, -step);
+            return found == at ? -1 : found;
+        }
+
+        // Typing finds the next row whose text starts with what was typed in the last second, as a select finds an option (design
+        // §13.1, round 10): the letters join in a buffer of the list's, and a match is compared without a string.
+        private void Typed(in TextInputEvent e)
+        {
+            if (_settings.TextOf is not { } textOf || string.IsNullOrEmpty(e.Text) || (e.TargetNode != _box && RowOf(e.TargetNode) is null))
+            {
+                return;
+            }
+
+            long now = _tree.Time.GetTimestamp();
+            if (_typedLength > 0 && _tree.Time.GetElapsedTime(_typedAt, now) > TypeAhead)
+            {
+                _typedLength = 0;
+            }
+
+            // A space that starts what is typed is Space's, which selects.
+            if (_typedLength == 0 && string.IsNullOrWhiteSpace(e.Text))
+            {
+                return;
+            }
+
+            e.StopPropagation();
+            _typedAt = now;
+            foreach (char c in e.Text)
+            {
+                if (_typedLength < _typed.Length)
+                {
+                    _typed[_typedLength++] = c;
+                }
+            }
+
+            int from = _hasCurrent && _indexOf.TryGetValue(_current, out int at) ? at : -1;
+            int count = _items.Count;
+            int start = _typedLength > 1 && from >= 0 ? from : from + 1;
+            ReadOnlySpan<char> typed = _typed.AsSpan(0, _typedLength);
+            for (int i = 0; i < count; i++)
+            {
+                int index = (((start + i) % count) + count) % count;
+                if (Enabled(index) && textOf(_items[index]).AsSpan().StartsWith(typed, StringComparison.OrdinalIgnoreCase))
+                {
+                    if (index != from)
+                    {
+                        MoveTo(index, from < 0 ? index : from, extend: false, keep: false);
+                    }
+
+                    return;
+                }
+            }
+        }
+
+        private void Invoke(TKey k) => _settings.OnInvoke?.Invoke(k);
+
+        // The row a node is in: the node itself or its nearest ancestor that is a row, below the list's box.
+        private Row? RowOf(NodeHandle node)
+        {
+            for (NodeHandle at = node; !at.IsNone && at != _box; at = _tree.Nodes.GetRef(at).Parent)
+            {
+                if (_rowAt.TryGetValue(at, out Row? row))
+                {
+                    return row;
+                }
+            }
+
+            return null;
+        }
+
+        // The next row that can be chosen from an index in a direction, or -1 past the end.
+        private int Next(int from, int step)
+        {
+            for (int i = from + step; i >= 0 && i < _items.Count; i += step)
+            {
+                if (Enabled(i))
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
+
+        // Whether the item of a key can be chosen; a key that is gone from the items is left to the prune.
+        private bool CanChoose(TKey k) => !_indexOf.TryGetValue(k, out int index) || Enabled(index);
+
+        private bool Enabled(int index) => _settings.IsEnabled?.Invoke(_items[index]) ?? true;
+
+        private TKey KeyAt(int index) => key(_items[index]);
+
+        protected int IndexOf(TKey k) => _indexOf.TryGetValue(k, out int index) ? index : -1;
+
+        // A made row: its key and its node.
+        private sealed class Row(TKey key)
+        {
+            public TKey Key { get; } = key;
+
+            public NodeHandle Node { get; set; }
+        }
+    }
+}

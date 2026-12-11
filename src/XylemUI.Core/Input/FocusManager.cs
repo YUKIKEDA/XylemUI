@@ -115,6 +115,7 @@ internal sealed class FocusManager
             return false;
         }
 
+        NodeHandle top = node;
         for (NodeHandle at = node; !at.IsNone; at = Tree.Nodes.GetRef(at).Parent)
         {
             ref UiNode a = ref Tree.Nodes.GetRef(at);
@@ -122,6 +123,14 @@ internal sealed class FocusManager
             {
                 return false;
             }
+
+            top = at;
+        }
+
+        // The content of an attached popup takes no focus: the focus stays in its field (design §7.3, "The focus of the second kind").
+        if (Tree.Popups.IsAttachedRoot(top))
+        {
+            return false;
         }
 
         // Inside the top modal scope, or in a popup opened from it (design §7.2, IsModal).
@@ -827,6 +836,7 @@ internal sealed class FocusManager
         {
             Focused = default;
             Tree.Actions.FocusChanged();
+            Tree.Popups.FocusMoved(default);
             SyncTextInput();
             if (IsWindowActive)
             {
@@ -997,6 +1007,7 @@ internal sealed class FocusManager
         Focused = node;
         Tree.Actions.FocusChanged();
         SyncTransientScopes(node, previous);
+        Tree.Popups.FocusMoved(node);
         Remember(node);
         SyncTextInput();
         if (!IsWindowActive)

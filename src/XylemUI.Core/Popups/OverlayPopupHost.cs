@@ -151,10 +151,10 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
     {
         PopupHandle? parent = PopupContaining(anchor);
 
-        // A standard popup that opens closes the ones its parent had open (Flutter's raw_menu_anchor.dart lines 746 to 747), modal
-        // ones aside, and every tooltip, whatever its parent. A tooltip closes none (design §7.3, "Nesting"); a drag's preview and a
-        // popup that takes no focus close none and are closed by none (design §7.3, "Siblings and parent").
-        if (options.IsStandard)
+        // A standard or attached popup that opens closes the ones its parent had open (Flutter's raw_menu_anchor.dart lines 746 to
+        // 747), modal ones aside, and every tooltip, whatever its parent. A tooltip closes none (design §7.3, "Nesting"); a drag's
+        // preview and a popup that takes no focus close none and are closed by none (design §7.3, "Siblings and parent").
+        if (options.ClosesSiblings)
         {
             for (int i = _open.Count - 1; i >= 0; i--)
             {
@@ -190,6 +190,14 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
             TransientCount++;
         }
 
+        // An attached popup's content takes no focus, and a press on it leaves the focus in its field (design §7.3, "The focus of the
+        // second kind"), as a node that keeps the focus on a press (design §4.9).
+        if (options.IsAttachedShow)
+        {
+            AttachedCount++;
+            tree.SetKeepsFocusOnPress(frame, keeps: true);
+        }
+
         // Whether popup::Dismiss can run may be another answer now (HasFront), here and where a popup starts to leave.
         tree.Actions.PopupsChanged();
 
@@ -199,12 +207,12 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
         if (options.IsStandard)
         {
             tree.Focus.PushScope(root, options.IsModal);
+        }
 
-            // The anchor shows that its popup is open (design §7.3, "The anchor's Open"); the window's root does not.
-            if (!options.OfWindow && tree.Nodes.IsAlive(anchor))
-            {
-                tree.SetPseudoState(anchor, PseudoState.Open, on: true);
-            }
+        // The anchor shows that its popup is open (design §7.3, "The anchor's Open"); the window's root does not.
+        if (options.MarksAnchor && tree.Nodes.IsAlive(anchor))
+        {
+            tree.SetPseudoState(anchor, PseudoState.Open, on: true);
         }
 
         if (options.IsModal)
@@ -294,6 +302,11 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
             TransientCount--;
         }
 
+        if (popup.Options.IsAttachedShow)
+        {
+            AttachedCount--;
+        }
+
         // A list taken again is not built until the next frame; until then, the pointer tests skip it, not the closed popup's hits.
         popup.List.Build = 0;
         _lists.Push(popup.List);
@@ -313,18 +326,18 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
         tree.Actions.PopupsChanged();
         tree.SetInert(popup.Root, inert: true);
         tree.Focus.PopScope(popup.Root);
-        if (popup.Options.IsStandard && !popup.Options.OfWindow && tree.Nodes.IsAlive(popup.Anchor) && !OpenAgainst(popup.Anchor))
+        if (popup.Options.MarksAnchor && tree.Nodes.IsAlive(popup.Anchor) && !OpenAgainst(popup.Anchor))
         {
             tree.SetPseudoState(popup.Anchor, PseudoState.Open, on: false);
         }
     }
 
-    // Whether another standard popup is open against a node and not leaving.
+    // Whether another popup that marks its anchor is open against a node and not leaving.
     private bool OpenAgainst(NodeHandle anchor)
     {
         foreach (PopupHandle popup in _open)
         {
-            if (popup.Anchor == anchor && !popup.Closing && popup.Options.IsStandard)
+            if (popup.Anchor == anchor && !popup.Closing && popup.Options.MarksAnchor)
             {
                 return true;
             }
@@ -387,13 +400,15 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
 
     /// <summary>
     /// Closes the popups a press outside them closes (design §7.3, "Closing"): with the press in <paramref name="pressed"/>, each
-    /// popup that is not modal, dismisses on an outside press, and is neither that popup nor one of its ancestors or descendants;
-    /// on a modal popup's backdrop, that popup when it dismisses on it.
+    /// popup that is not modal, dismisses on an outside press, and is neither that popup nor one of its ancestors or descendants, nor
+    /// an <see cref="PopupShowMode.Attached"/> one whose anchor's subtree the press is in (Flutter's <c>TextFieldTapRegion</c>); on a
+    /// modal popup's backdrop, that popup when it dismisses on it.
     /// </summary>
     /// <param name="pressed">The popup the press is in, or <see langword="null"/> for the window's tree.</param>
+    /// <param name="hit">The node pressed; none for a press on no node.</param>
     /// <param name="onBackdrop">Whether the press is on a modal popup's root itself, outside its content.</param>
     /// <returns>Whether the press stops here: it was on a modal backdrop, or a popup it closed consumes outside presses.</returns>
-    public bool PressOutside(PopupHandle? pressed, bool onBackdrop)
+    public bool PressOutside(PopupHandle? pressed, NodeHandle hit, bool onBackdrop)
     {
         if (onBackdrop && pressed is not null)
         {
@@ -415,6 +430,11 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
 
             PopupHandle popup = _open[i];
             if (popup.Options.IsModal || popup.Closing || !popup.Options.DismissesOnOutsidePress || Related(popup, pressed))
+            {
+                continue;
+            }
+
+            if (popup.Options.IsAttachedShow && !hit.IsNone && InSubtree(hit, popup.Anchor))
             {
                 continue;
             }
@@ -444,6 +464,59 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
     public int TransientCount { get; private set; }
 
     /// <summary>
+    /// Gets the number of open popups of <see cref="PopupShowMode.Attached"/>, the ones that are leaving included.
+    /// </summary>
+    public int AttachedCount { get; private set; }
+
+    /// <summary>
+    /// Closes each <see cref="PopupShowMode.Attached"/> popup whose anchor the focus left: the focus moved to a node outside the
+    /// anchor's subtree, or went nowhere (design §7.3, "Closing" of "The three kinds of popup"; Flutter's <c>autocomplete.dart</c>
+    /// lines 427 to 433, WinUI's <c>AutoSuggestBox_Partial.cpp</c> lines 915 to 923).
+    /// </summary>
+    /// <param name="focused">The node that has the focus now; none for no node.</param>
+    public void FocusMoved(NodeHandle focused)
+    {
+        if (AttachedCount == 0)
+        {
+            return;
+        }
+
+        for (int i = _open.Count - 1; i >= 0; i--)
+        {
+            if (
+                i < _open.Count
+                && _open[i] is { Closing: false, Options.IsAttachedShow: true } popup
+                && (focused.IsNone || !tree.Nodes.IsAlive(focused) || !InSubtree(focused, popup.Anchor))
+            )
+            {
+                popup.Block.Dismiss();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Returns whether a node is in an <see cref="PopupShowMode.Attached"/> popup that is open, whose content takes no focus (design
+    /// §7.3, "The focus of the second kind").
+    /// </summary>
+    /// <param name="root">The root of the node's tree: a node with no parent.</param>
+    /// <returns>Whether the root is such a popup's.</returns>
+    public bool IsAttachedRoot(NodeHandle root) => AttachedCount > 0 && PopupOf(root) is { Options.IsAttachedShow: true };
+
+    // Whether a node is the anchor or one of its descendants, in the anchor's own root.
+    private bool InSubtree(NodeHandle node, NodeHandle anchor)
+    {
+        for (NodeHandle at = node; !at.IsNone; at = tree.Nodes.GetRef(at).Parent)
+        {
+            if (at == anchor)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /// <summary>
     /// Closes the front popup that is not leaving, Esc's default action after no handler stopped the key (design §7.3), or gives the
     /// focus back from it: a <see cref="PopupShowMode.Transient"/> popup without light dismiss keeps open and gives the focus in it
     /// back, and one without the focus is passed over (design §7, "The actions of Core").
@@ -467,13 +540,14 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
     }
 
     // The front popup that is not leaving and is no drag image, passing a popup of Transient without light dismiss and without the
-    // focus: the one Esc acts on. A reader of the answer reads the moves of the focus only when such a popup is open.
+    // focus, and an attached one, which closes with candidates::Close of its field's row (design §7.3, "Closing"): the one Esc acts
+    // on. A reader of the answer reads the moves of the focus only when such a popup is open.
     private PopupHandle? Front(bool track)
     {
         for (int i = _open.Count - 1; i >= 0; i--)
         {
             PopupHandle popup = _open[i];
-            if (popup.Closing || popup.Options.IsDragImage)
+            if (popup.Closing || popup.Options.IsDragImage || popup.Options.IsAttachedShow)
             {
                 continue;
             }
@@ -505,7 +579,7 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
     {
         for (int i = _open.Count - 1; i >= 0; i--)
         {
-            if (i < _open.Count && _open[i].Options.ClosesOnDeactivationAndScroll && !_open[i].Closing)
+            if (i < _open.Count && _open[i].Options.ClosesOnDeactivation && !_open[i].Closing)
             {
                 _open[i].Block.Dismiss();
             }
