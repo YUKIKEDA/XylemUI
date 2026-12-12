@@ -723,8 +723,8 @@ public sealed class SplitViewTests
     /// - In the third, drag the first band from x 101 to x 121; read the widths. Press the second band, move it by 10, press Escape,
     ///   and release; read the sizes.
     /// - In the fourth, press the first band, move it by 20, press Escape, and release; read the sizes and the widths.
-    /// - In a fifth view of three panes of weight 0, drag the first band from x 101 to x 121 and double-click it; read the sizes and
-    ///   the widths. In the fourth, do the same; read the sizes.
+    /// - In the fifth, drag the first band from x 101 to x 121 and double-click it; read the sizes and the widths. In the fourth,
+    ///   double-click the first band; read the sizes and the widths; then drag it and double-click it as in the fifth; read the sizes.
     ///
     /// Expected:
     /// - 100 and 300: weights that add up to 0 count as 1 each, so that the first pane takes the room the second leaves (design
@@ -734,8 +734,9 @@ public sealed class SplitViewTests
     ///   sixth implementation's question 20). After the cancelled move, 1.2, 0.8, and 1: Escape gives back the weights from that
     ///   move's press, which were 1.
     /// - 0, 0, and 0, and 100 each: Escape gives back the weights of 0 the move started from.
-    /// - In the fifth view, 1, 1, and 1, and 100 each: the move made 1 the size a double click gives back (design §13.1, the sixth implementation's question 21). The same
-    ///   in the fourth view after its cancelled move.
+    /// - In the fifth view, 1, 1, and 1, and 100 each: the move made 1 the size a double click gives back (design §13.1, the sixth
+    ///   implementation's question 21). In the fourth, 0, 0, and 0, and 100 each, as the cancelled move gave the first sizes back;
+    ///   then 1, 1, and 1.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -791,6 +792,13 @@ public sealed class SplitViewTests
         _ = reset.App.PumpAndSettle();
         Assert.Equal((1.0, 1.0, 1.0), (reset.Size(0), reset.Size(1), reset.Size(2)));
         Assert.Equal((100f, 100f, 100f), (reset.Width(0), reset.Width(1), reset.Width(2)));
+
+        cancelled.App.Pointer.Click(101, 50);
+        cancelled.App.Pointer.Down(clickCount: 2);
+        cancelled.App.Pointer.Up();
+        _ = cancelled.App.PumpAndSettle();
+        Assert.Equal((0.0, 0.0, 0.0), (cancelled.Size(0), cancelled.Size(1), cancelled.Size(2)));
+        Assert.Equal((100f, 100f, 100f), (cancelled.Width(0), cancelled.Width(1), cancelled.Width(2)));
 
         cancelled.Drag(101, 121);
         cancelled.App.Pointer.Click(121, 50);
