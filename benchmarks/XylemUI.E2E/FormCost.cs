@@ -12,7 +12,9 @@ namespace XylemUI.E2E;
 // caret's blink off. In one scene (form_) the rows are fields of a form, each with a validation whose rule says "Short" below 3
 // characters (a string the program holds, so that the rule allocates nothing); in the second (plain_) they are a label and a field in
 // a column, with no field, validation, or form; in the third (plain_short_) each plain row also holds the text "Short", as a field's
-// row holds the node of its message, which shows "Short" in each field once the form was validated.
+// row holds the node of its message, which shows "Short" in each field once the form was validated; in the fourth (plain_toggle_), as
+// the third, but the first row's text is "Short" below 3 characters of its field and empty from 3, as the first field's message
+// changes in the form: it tells the cost of a text that changes from the field's own (no build figures).
 //
 // Figures:
 // - build: the 100 rows made in a scope of their own and put under the root, then taken out with the scope disposed; the median
@@ -72,7 +74,15 @@ internal static class FormCost
             : "form"
         );
         report.Number("rows", Rows);
-        foreach ((bool form, bool shortText) in new[] { (false, false), (false, true), (true, false) })
+        foreach (
+            (bool form, bool shortText, bool toggle) in new[]
+            {
+                (false, false, false),
+                (false, true, false),
+                (false, true, true),
+                (true, false, false),
+            }
+        )
         {
             if (accessKit && !form && !shortText)
             {
@@ -81,10 +91,11 @@ internal static class FormCost
 
             string prefix =
                 form ? "form_"
+                : toggle ? "plain_toggle_"
                 : shortText ? "plain_short_"
                 : "plain_";
-            using var scene = new FormScene(form, shortText);
-            if (!accessKit)
+            using var scene = new FormScene(form, shortText, toggle);
+            if (!accessKit && !toggle)
             {
                 Build(report, prefix, scene);
                 if (!shortText)
@@ -286,6 +297,7 @@ internal static class FormCost
         private readonly WindowInput _input;
         private readonly bool _form;
         private readonly bool _short;
+        private readonly bool _toggle;
         private readonly Signal<string>[] _values = new Signal<string>[Rows];
         private readonly string[] _labels = new string[Rows];
         private ScopeHandle _scope;
@@ -297,9 +309,9 @@ internal static class FormCost
         private Win32Accessibility? _provider;
         private bool _a11y;
 
-        public FormScene(bool form, bool shortText)
+        public FormScene(bool form, bool shortText, bool toggle = false)
         {
-            (_form, _short) = (form, shortText);
+            (_form, _short, _toggle) = (form, shortText, toggle);
             _context = new TextContext(_fonts);
             _tree = new UiTree(_context);
             _tree.SetTextEditing(TextEditingSettings.Default with { CaretBlink = null });
@@ -353,7 +365,11 @@ internal static class FormCost
                 if (state is null)
                 {
                     field = Primitive.TextField(value).Width(300);
-                    rows[i] = _short ? Column(Elements.Text(_labels[i]), field, Elements.Text(ShortError)) : Column(Elements.Text(_labels[i]), field);
+                    Element? shown =
+                        !_short ? null
+                        : _toggle && i == 0 ? Elements.Text(() => value.Get().Length < 3 ? ShortError : string.Empty)
+                        : Elements.Text(ShortError);
+                    rows[i] = shown is { } text ? Column(Elements.Text(_labels[i]), field, text) : Column(Elements.Text(_labels[i]), field);
                 }
                 else
                 {
