@@ -141,6 +141,12 @@ public static partial class Primitive
         public Func<T, StepState>? StepStates { get; set; }
 
         /// <summary>
+        /// Gets or sets a value indicating whether the strip is a stepper's, whose selected step is its current step (row B5's Q17;
+        /// design §4.4.1, "Row exceptions"). A stepper sets it before <see cref="Build"/>.
+        /// </summary>
+        public bool IsStepper { get; set; }
+
+        /// <summary>
         /// Gets or sets whether a step can be reached from the selected one, with its item, its place, and the place of the selected
         /// step (-1 for none); <see langword="null"/> when every tab can. A step that cannot is disabled until it can. A linear
         /// stepper sets it before <see cref="Build"/>.
@@ -760,7 +766,7 @@ public static partial class Primitive
                 Role = SemanticsRole.TabItem,
                 States = on ? SemanticsStates.Selected : SemanticsStates.None,
                 PositionInSet = place,
-                Current = on && _strings is not null ? SemanticsCurrent.Step : SemanticsCurrent.None,
+                Current = on && IsStepper ? SemanticsCurrent.Step : SemanticsCurrent.None,
                 Description = state switch
                 {
                     StepState.Completed => strings!.StepCompletedDescription,
