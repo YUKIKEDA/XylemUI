@@ -1715,11 +1715,52 @@ Rejected:
   - Drawer に、場所を取る横のパネルの形も持たせる（場所を取る横のパネルは、行 B3 の SplitView と行 B5 の NavigationView の細い形がすでに持つ。同じ機能を 2 か所に置かない（§13.1「同じ機能は 1 つに数える」）。Flutter 3.47.8 の `Drawer` は、重ねて出し、後ろの読み上げを止め（`packages/flutter/lib/src/material/drawer.dart` 708 行目の `BlockSemantics`）、フォーカスのスコープを持つ（727 行目）。同じ Grill）
   - ホバーで出るカードを Tooltip の一種にする（Tooltip はフォーカスでは出さない（§13.1）。カードは中に操作を持てるので、キーボードの利用者も開けて、中へフォーカスを入れられる必要がある（WCAG 2.2 の 1.4.13）。zed v1.25.3 の GPUI の `hoverable_tooltip` は、隠すまで 500 ms 待つ（`crates/gpui/src/elements/div.rs` 54 行目の `HOVERABLE_TOOLTIP_HIDE_DELAY`）。同じ Grill）
   - Overflow を、項目の幅を固定の値で見積もって決める（Avalonia 12.1.4 の `CommandBar` は、ラベルの位置ごとの固定の幅（既定 70・102・42、`src/Avalonia.Controls/CommandBar/CommandBar.cs` 76〜89 行目）に項目の数を掛けて比べる（683〜699 行目）。訳した文言で幅が変わる項目で誤る。同じ Grill）
-  - Overflow を、layout の後に収まらない位置をシグナルへ書いて決める（案 b）（書いた後に 2 回目の layout が要る。Flutter 3.47.8 の text selection toolbar は、子を順に測りながら収まらない最初の位置を同じ layout で決める（`packages/flutter/lib/src/material/text_selection_toolbar.dart` 430・442・499〜500 行目）。案 a と案 b の差は、20 項目のツールバーで窓の大きさを変えるフレームで測って確かめる。同じ Grill）
+  - Overflow を、layout の後に収まらない位置をシグナルへ書いて決める（案 b）（書いた後に 2 回目の layout が要る。Flutter 3.47.8 の text selection toolbar は、子を順に測りながら収まらない最初の位置を同じ layout で決める（`packages/flutter/lib/src/material/text_selection_toolbar.dart` 430・442・499〜500 行目）。案 a と案 b の差は、20 項目のツールバーで窓の大きさを変えるフレームで測って確かめる。仕組みと計測は行 B5 に移した（行 B5 の Grill の Q12、Issue #1258）。同じ Grill）。行 B5 の `LayoutSizeState`（Q19）は layout の後にシグナルへ書く同じ形だが、収まる数のように layout の中で決められることには使わず、木の形を変える時だけに使い、2 回目の layout は区分をまたぐフレームだけで走る（下の「ナビゲーションの組の細部（行 B5）」）
   - CommandBar に副の項目を持たせず、すべてを主の項目にして、収まらない分だけをメニューへ逃がす（副の項目は窓の幅によらずメニューに入る。分けないと、アプリはあまり使わない操作を常にメニューに置けない。Avalonia 12.1.4 の `CommandBar` も `PrimaryCommands` と `SecondaryCommands` を分けて持つ（`src/Avalonia.Controls/CommandBar/CommandBar.cs` 28〜35 行目）。Grill の 12 巡目、Issue #927）
   - コマンドパレットのあいまい検索に、外のライブラリを使う（zed v1.25.3 は、外の crate `nucleo` を包む自分の crate の `fuzzy_nucleo::match_strings_async` を使う（`crates/command_palette/src/command_palette.rs` 618〜620 行目、`crates/fuzzy_nucleo/Cargo.toml` 17 行目））（パレットへの打鍵はフレームの経路なので、照合の時間と割り当てを XylemUI が制御できる必要がある（`dependencies.mdc` の 3、`perf.mdc`）。500 個の動作で 1 打の時間と割り当てを測る。同じ Grill）
   - 1 打ごとに照合の候補の一覧を作り直す（zed v1.25.3 は、打つたびに候補の `Vec` を作る（`command_palette.rs` 612〜615 行目））（フレームの経路で割り当てる。候補は開いた時に 1 回だけ作り、1 打では割り当てない。同じ Grill）
   - 絵文字の選択を、OS の絵文字のパネルを開くだけにする（zed v1.25.3 の GPUI は OS の文字の一覧を開く口 `show_character_palette` を持ち、既定は何もしない（`crates/gpui/src/platform.rs` 1299 行目）。実装は macOS にだけある（`crates/gpui_macos/src/window.rs` 1935 行目））（開けるかが OS ごとに変わり、検索の名前を行 LC4 の言語でそろえられない。同じ Grill）
+
+---
+
+## ナビゲーションの組の細部（行 B5）
+
+Decision（行 B5 の Grill の 1 巡目と 2 巡目、2026-12-12 にオーナーが 28 の問いすべてを推奨のとおりに決定。1 巡目は Issue #1258 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7646496579 、2 巡目は https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7646743950 ）:
+  NavigationView は既定の Auto で、部品自身の幅（Core の `LayoutSizeState`）で左・細い形・最小を選ぶ。細い形で開いたペインは Drawer として重ね、左の形で閉じると細い帯に縮む。中身は Stack で出し、項目は Tree の受け方、選択は null を許す。子を持つ項目は選んで開け閉めし、閉じた祖先に「今のページ」を付ける。上の形のあふれは「その他」のメニューへ移し、選んだ項目を帯に残す。収まらない子を同じ layout のパスで隠す Core の仕組みは行 B5 で作る。BreadcrumbBar は根から隠し、最後の項目も押せる。PipsPager と PagerControl の役は List で、矢印はフォーカスだけを動かす。公開の `AccessibilityInfo` に AccessKit と同じ 7 つの値の `Current` を足す。大きさを書いた後の木の変化は同じフレームで layout し直す（上限 10）。テーマの寸法は Fluent v9 が先。Pivot と SelectorBar は部品を作らない。スワイプは測ってから決める。TabOverview は libadwaita の形で、絵の仕組みはスパイク #1259 の後に決める。設計書 §13.1「ナビゲーションの組」、§3.4.1「layout が出す値を Signal に書く時」、§4.4.1「行の例外」。
+
+Reason:
+  WinUI `3f2cbed9`、Fluent v9 `1f59fc2`、Avalonia 12.1.4、Flutter 3.47.8、GTK 4.18.6、libadwaita 1.7.0、accesskit-c 0.23.2 の形を、利用者の読み上げ（UIA の役とパターン）、窓の幅を変えるフレームで古い形が出ないこと、フレームの経路の割り当て 0 で比べた。各問いの理由は Issue のコメントにある。
+
+Rejected:
+  - 窓の幅でモードを切り替える（ほかのパネルと並べた時に、部品の幅と閾値がずれる。Q1 の (b)）
+  - Auto を持たず、アプリがモードのシグナルを渡す（Flutter の `NavigationRail.extended`、`packages/flutter/lib/src/material/navigation_rail.dart` 143 行目）（幅で切り替えるアプリが、どれも同じ幅の読み取りと閾値を書くことになる。WinUI の既定は Auto。Q1 の (c)）
+  - 細い形でもペインを開くと中身を押す（WinUI は細い形を `CompactOverlay` で重ね、左の形だけを `CompactInline` で押す、`controls/dev/NavigationView/NavigationView.cpp` 3180〜3186 行目。Q2 の (b)）
+  - ペインの幅を変えられないか、既定で変えられる（前者はエクスプローラーのように幅を変えるアプリが作れない。WinUI は幅の値だけを持ち、ドラッグで変えない（`NavigationView.idl` 195〜200 行目）ので、既定は変えられない形にする。Q3 の (b)・(c)）
+  - 1 つの `content: Element` を受け、アプリが入れ替える（WinUI の 1 つの `ContentPresenter`、`NavigationView.xaml` 405 行目）（中身の保ち方と Scope の止め方をアプリが組み、行 B3 の Stack と動きがずれる。Q4 の (b)）
+  - 組み込みの「設定」の項目を持つ（WinUI の `IsSettingsVisible`、`NavigationView.idl` 189〜190 行目）（設定の項目のキーが `TKey` の外になり、`Signal<TKey?>` で選択を持てない。Q5 の (b)）。下の項目を持たず、下の口だけにする（下の一覧の項目に選択とキーが届かない。Q5 の (c)）
+  - いつも 1 つ選ぶ（一覧の外の画面を出している時に偽の選択を置くことになる。WinUI も選択を必須にしない、`NavigationViewAutomationPeer.cpp` 34〜36 行目。Q6 の (b)）
+  - 子を持つ項目の押下は開け閉めだけで選ばない（Fluent v9 の `NavCategoryItem`）（親が自分のページを持つ形（「設定 > 表示」の「設定」）が作れない。Q7 の (b)）
+  - 細い形と上の形の子を、ペインを開いてその場で開く（上の形にはペインが無く、細い形では子を選ぶたびにペインを開け閉めする。Q8 の (b)）
+  - 項目を Tree と TreeItem にし、左右で開け閉めする（WinUI は ListItem のままで、Windows の利用者の慣れた読み方と変わる。Q9 の (b)）。Navigation と Button に `aria-current` だけを付ける（Fluent v9）（SelectionItem が無く、UIA で選択を読めない。Q9 の (c)）
+  - 上の形のあふれで、順を保ち「その他」を選んだ印にする、または帯の中でスクロールする（前者は選んだ項目が帯に見えず、後者は項目の数が一目で分からない。WinUI も Fluent v9 もメニューへ逃がす。Q10 の (b)・(c)）
+  - 戻るボタン（WinUI の `IsBackButtonVisible`・`BackRequested`、`NavigationView.idl` 244〜248 行目）を持つ（戻る履歴を NavigationView に入れることになり、11 巡目で退けた。Q11 の (b)）
+  - Overflow の仕組みを行 B8 で作り、BreadcrumbBar と上の形は B8 を待つ（CommandBar の向きだけで仕組みを決め、先頭から隠して最後を残す BreadcrumbBar の形が Core の口に入らないおそれがある。Q12 の (b)）
+  - BreadcrumbBar で根を残し 2 つ目から隠す（Fluent v9 の `overflowIndex` 1）（根の名前が長いと、今の場所に近い項目が先に隠れる。Q13 の (b)）
+  - BreadcrumbBar の最後の項目を `aria-disabled` にして押せなくし、項目ごとに Tab で止める（Fluent v9 の既定）（最後を押して読み直す使い方ができず、ほかの帯の 1 つの Tab の止まりとずれる。Q14 の (b)）
+  - PipsPager の矢印で選ぶ（Avalonia 12.1.4 の `src/Avalonia.Controls/PipsPager/PipsPager.cs` 294〜319 行目）（1 つ動くたびにページが替わり、重いページでは押し続ける間ずっと読み込みが走る。Q15 の (b)）。役を Menu にする（WinUI）（点は MenuItem ではなく、「メニュー」と読まれる。Q15 の (c)、Q16）
+  - PagerControl を NumberBox と番号の列だけにする（ページの少ない時の Select の形が無くなる。WinUI は 4 つの形を持つ。Q16 の (b)）
+  - 「今のページ」を Page だけ、または bool にする（行 B12 の Date と行 B3 の Step が使えず、§4.4.1 は公開の列挙を行ごとに足さない。Q17 の (b)・(c)）
+  - TabOverview を、絵の無いカードの格子か、探せる一覧のポップアップにする（前者は §13.1 が D14 で挙げた `AdwTabOverview` の形でなく、後者はタブを探す別の部品になる。Q18 の (b)・(c)）
+  - ノードから引く `IReadOnlySignal<Size> Element.LayoutSize()`（シグナルの寿命がノードに縛られ、作り直したノードでは取り直しになる。アプリがノードより前に受け取れない。Q19 の (b)）。閾値の区分だけを書く `Element.WidthBreakpoints(...)`（大きさそのものを要る使い方に別の口が要る。`Computed` で区分にすれば、またぐまで下流は動かない。Q19 の (c)）
+  - 大きさを書いた後の木の変化を、次のフレームで layout する（今の `ScrollState` の形）（またぐフレームで、古いモードが新しい幅のまま 1 フレーム出る。仮想化の一覧で「1 フレームずれる」形も退けた。Q20 の (b)）。Flutter の `LayoutBuilder` のように layout の中で子を作る（layout の中の Signal の読み書きを不変条件の違反にする規則と、§3.4.1 の layout の後に書く規則に反する。Q20 の (c)）
+  - モードが替わっても開閉に触らない（細い形で閉じたまま広げると、左の形なのに閉じている。細くすると Drawer が開いたまま重なる。Q21 の (b)）。開閉を部品の中だけに持つ（アプリが開閉を覚えて戻せず、ほかの操作から開けない。Q21 の (c)）
+  - テーマの寸法をすべて WinUI から写す（開いたペイン 320、点 12 × 24）（行 B1 で写した Fluent v9 のボタンや文字の欄と寸法がそろわない。Q22 の (b)）
+  - 開閉のボタンの名前を開閉で替える（WinUI の "Open Navigation"・"Close Navigation"）（閉じる方の文が Flutter に無く、82 言語の訳を自前で持つか英語に落とす。Q23 の (b)）
+  - PagerControl の文を「Page」と「of」の 2 つの鍵にする（WinUI）（語順の違う言語で正しい語順を作れないことがある。Q24 の (b)）
+  - Pivot を別の部品にし、WinUI の Pivot の振る舞い（`IsHeaderItemsCarouselEnabled`、`IsLocked`、項目の読み込みのイベント）を持たせる（中身の保ち方と Scope の止め方が Stack の外にもう 1 つでき、§13.1「同じ機能は 1 つに数える」に反する。Q25 の (b)）
+  - 中身のスワイプを Pivot だけに入れる（同じ機能が Stack の外に 1 か所できる。Q26 の (c)）。測らずに入れないと決める（タッチの利用者が、Flutter と WinUI の Pivot でできるページ送りをできない。Q26 の (b)）
+  - TabOverview の格子を役 Grid にする（列の数が窓の幅で 2〜8 列に替わり、行と列の番号が意味を持たない。libadwaita 1.7.0 の `src/adw-tab-grid.c` 39〜40 行目。Q27 の (b)）。libadwaita の並べ替えのキーも入れる（並べ替えは行 B3 の `TabStrip` の機能で、入れるなら B3 の帯のキーを読み直してから。Q27 の (c)。問いは Ctrl＋矢印と書いたが、libadwaita 1.7.0 は Shift＋矢印である、`adw-tab-grid.c` 959〜972 行目）
+  - PipsPager を横だけにする（縦のカルーセルや縦の一覧の横に置けない。Q28 の (b)）
 
 ---
 
