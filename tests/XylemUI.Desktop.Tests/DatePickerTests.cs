@@ -48,8 +48,8 @@ public sealed class DatePickerTests
     }
 
     /// <summary>
-    /// A press on the field, Enter, Space, Alt+Down, and F4 open the popup: a dialog named "Select date" whose columns, list boxes
-    /// named by their parts in the field's order, have the value's rows (today's without one) in the middle, the first column
+    /// A press on the field, Enter, Space, Alt+Down, F4, and Alt+Up open the popup: a dialog named "Select date" whose columns, list
+    /// boxes named by their parts in the field's order, have the value's rows (today's without one) in the middle, the first column
     /// focused. Alt+Up, Alt+Down, and F4 in the popup close it.
     /// </summary>
     /// <remarks>
@@ -58,8 +58,8 @@ public sealed class DatePickerTests
     ///
     /// Steps:
     /// - Press the first's field; read the dialog, the columns' names and chosen rows, and the focus. Press Esc. Then with the field
-    ///   focused, open with each of Enter, Space, Alt+Down, and F4, and close with each of Esc, Alt+Up, Alt+Down, and F4. Open the
-    ///   second and read its chosen rows.
+    ///   focused, open with each of Enter, Space, Alt+Down, F4, and Alt+Up, and close with each of Esc, Alt+Up, Alt+Down, F4, and
+    ///   Esc. Open the second and read its chosen rows.
     ///
     /// Expected:
     /// - The dialog "Select date"; Month, Day, Year; January, 1, 2000; the Month column focused. Each key opens and each closes. The
@@ -82,8 +82,22 @@ public sealed class DatePickerTests
         _ = scene.App.Keyboard.Press(Key.Escape);
         _ = scene.App.PumpAndSettle();
         var toggles = new List<(bool Opened, bool Closed)>();
-        (Key Key, KeyModifiers Modifiers)[] opens = [(Key.Enter, 0), (Key.Space, 0), (Key.Down, KeyModifiers.Alt), (Key.F4, 0)];
-        (Key Key, KeyModifiers Modifiers)[] closes = [(Key.Escape, 0), (Key.Up, KeyModifiers.Alt), (Key.Down, KeyModifiers.Alt), (Key.F4, 0)];
+        (Key Key, KeyModifiers Modifiers)[] opens =
+        [
+            (Key.Enter, 0),
+            (Key.Space, 0),
+            (Key.Down, KeyModifiers.Alt),
+            (Key.F4, 0),
+            (Key.Up, KeyModifiers.Alt),
+        ];
+        (Key Key, KeyModifiers Modifiers)[] closes =
+        [
+            (Key.Escape, 0),
+            (Key.Up, KeyModifiers.Alt),
+            (Key.Down, KeyModifiers.Alt),
+            (Key.F4, 0),
+            (Key.Escape, 0),
+        ];
         for (int i = 0; i < opens.Length; i++)
         {
             _ = scene.App.Focus(field);
@@ -101,7 +115,7 @@ public sealed class DatePickerTests
         Assert.Equal(("Select date", true), (dialog, focused));
         Assert.Equal(["Month", "Day", "Year"], names);
         Assert.Equal(["January", "1", "2000"], chosen);
-        Assert.Equal([(true, true), (true, true), (true, true), (true, true)], toggles);
+        Assert.Equal([(true, true), (true, true), (true, true), (true, true), (true, true)], toggles);
         Assert.Equal(["March", "4", "2000"], scene.Chosen());
     }
 
@@ -491,6 +505,112 @@ public sealed class DatePickerTests
     }
 
     /// <summary>
+    /// The popup closes, keeping the value, when another popup or a modal dialog opens and when the focus leaves it without a press.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A picker of 2000-01-01; after it, a box that opens a popup and a box that opens a modal dialog with a focusable box.
+    ///
+    /// Steps:
+    /// - Open, press Down, open the other popup; read the popup and the value; close the other popup. Do the same with the modal
+    ///   dialog. Open, press Down, and move the focus to the box after the picker with no press; read the popup, the value, and the
+    ///   focus.
+    ///
+    /// Expected:
+    /// - Closed and 2000-01-01 each time; the box after the picker focused.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task AnotherPopup_AModal_AndTheFocusLeaving_CloseThePopup()
+    {
+        Signal<DateOnly?> value = Signal.Create<DateOnly?>(new DateOnly(2000, 1, 1));
+        Signal<bool> other = Signal.Create(false);
+        Signal<bool> modal = Signal.Create(false);
+        await using Scene scene = await Scene.StartAsync(
+            () => DatePicker(value),
+            extra: () =>
+                Column(
+                    Box().Width(20).Height(20).Popup(other, static () => Box().Width(50).Height(20)),
+                    Box().Width(20).Height(20).Popup(modal, static () => Box().Width(50).Height(20).Focusable(), new PopupOptions { IsModal = true })
+                )
+        );
+        var seen = new List<(bool, DateOnly?)>();
+        void OpenAndDown()
+        {
+            scene.Open();
+            _ = scene.App.Keyboard.Press(Key.Down);
+            _ = scene.App.PumpAndSettle();
+        }
+
+        foreach (Signal<bool> popup in new[] { other, modal })
+        {
+            OpenAndDown();
+            popup.Set(true);
+            _ = scene.App.PumpAndSettle();
+            seen.Add((scene.IsOpen(), value.Peek()));
+            popup.Set(false);
+            _ = scene.App.PumpAndSettle();
+        }
+
+        OpenAndDown();
+        _ = scene.App.Focus(scene.After);
+        _ = scene.App.PumpAndSettle();
+        seen.Add((scene.IsOpen(), value.Peek()));
+
+        DateOnly first = new(2000, 1, 1);
+        Assert.Equal([(false, first), (false, first), (false, first)], seen);
+        Assert.Equal(scene.After.Node, scene.App.Tree.Focus.Focused);
+    }
+
+    /// <summary>
+    /// The field is a button named by the form field's label (labelled-by), or without one by its value's texts folded; it is
+    /// expandable, and expanded while its popup is open (the anchor's pseudo state Open).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A picker of 2000-03-04; another in a form field labelled "Due".
+    ///
+    /// Steps:
+    /// - Read the first's role, name, Expandable, and Expanded; open it and read Expanded; press Esc. Read the second's name and
+    ///   labelled-by.
+    ///
+    /// Expected:
+    /// - Button, "March 4 2000", expandable, not expanded; expanded. The second: labelled by "Due", which names it.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Field_IsAButton_NamedByTheLabelOrTheValue_AndExpandable()
+    {
+        FieldParts parts = default;
+        await using Scene scene = await Scene.StartAsync(() => DatePicker(Signal.Create<DateOnly?>(new DateOnly(2000, 3, 4))));
+        AccessibilityNodeInfo closed = scene.App.AccessibilityOf(scene.Picker);
+        scene.Open();
+        AccessibilityNodeInfo open = scene.App.AccessibilityOf(scene.Picker);
+        _ = scene.App.Keyboard.Press(Key.Escape);
+        _ = scene.App.PumpAndSettle();
+        await using Scene labelled = await Scene.StartAsync(() =>
+            Field(
+                Elements.Text("Due"),
+                () => DatePicker(Signal.Create<DateOnly?>(new DateOnly(2000, 3, 4))),
+                new FieldOptions
+                {
+                    Layout = p =>
+                    {
+                        parts = p;
+                        return Column(p.Label!.Value, p.Control);
+                    },
+                }
+            )
+        );
+        AccessibilityNodeInfo field = labelled.App.AccessibilityOf(labelled.App.FindByRole(SemanticsRole.Button)[0]);
+
+        Assert.Equal((SemanticsRole.Button, "March 4 2000"), (closed.Role, closed.Name));
+        Assert.Equal((true, false, true), (closed.States.HasFlag(SemanticsStates.Expandable), closed.IsExpanded, open.IsExpanded));
+        Assert.Equal([parts.Label!.Value], field.LabelledBy);
+        Assert.Equal("Due", field.Name);
+    }
+
+    /// <summary>
     /// Keys that move a column's value, crossing rows and moving the chosen look and the selection, allocate nothing while no
     /// assistive technology reads the window (design §13.1, "測るもの": the rolling column's scroll frame).
     /// </summary>
@@ -570,6 +690,54 @@ public sealed class DatePickerTests
         PerformanceAssert.DoesNotAllocate(1_000, Step);
     }
 
+    /// <summary>
+    /// The wheel over a column, a notch's step and the steps of small deltas added up, allocates nothing, with the accessibility tree
+    /// made (design §13.1, "測るもの": the rolling column's scroll frame).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A picker of 2000-03-04, open, the accessibility tree made; warmed up with the iterations.
+    ///
+    /// Steps:
+    /// - 1,000 iterations in the windows of <c>PerformanceAssert.DoesNotAllocate</c>: over the month column, wheel 100, -100, 50, or
+    ///   -50 by the iteration's number modulo 4 (a notch, or more than a row's length, less than a notch), and settle.
+    ///
+    /// Expected:
+    /// - The month is April after the first wheel; 0 bytes in every window.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ColumnWheel_WithTheTree_AllocatesNothing()
+    {
+        await using Scene scene = await Scene.StartAsync(() => DatePicker(Signal.Create<DateOnly?>(new DateOnly(2000, 3, 4))));
+        scene.Open();
+        _ = scene.App.AccessibilityTree();
+        (int x, int y) = scene.App.CenterOf(scene.Columns()[0]);
+        void Step(int index) =>
+            scene.Wheel(
+                x,
+                y,
+                (index & 3) switch
+                {
+                    0 => 100f,
+                    1 => -100f,
+                    2 => 50f,
+                    _ => -50f,
+                }
+            );
+
+        Step(0);
+        string? april = scene.Chosen()[0];
+        Step(1);
+        for (int i = 0; i < 40; i++)
+        {
+            Step(i);
+        }
+
+        Assert.Equal("April", april);
+        PerformanceAssert.DoesNotAllocate(1_000, Step);
+    }
+
     private sealed class Scene : IAsyncDisposable
     {
         private Scene(HeadlessApp app, Element before, Element picker, Element after) => (App, Before, Picker, After) = (app, before, picker, after);
@@ -582,7 +750,7 @@ public sealed class DatePickerTests
 
         public Element After { get; }
 
-        public static async Task<Scene> StartAsync(Func<Element> picker, LocaleData? locale = null)
+        public static async Task<Scene> StartAsync(Func<Element> picker, LocaleData? locale = null, Func<Element>? extra = null)
         {
             Element before = default;
             Element made = default;
@@ -593,7 +761,7 @@ public sealed class DatePickerTests
                     before = Box().Width(20).Height(20).Focusable();
                     made = picker();
                     after = Box().Width(20).Height(20).Focusable();
-                    return Column(before, made, after);
+                    return extra is null ? Column(before, made, after) : Column(before, made, after, extra());
                 },
                 new HeadlessOptions
                 {

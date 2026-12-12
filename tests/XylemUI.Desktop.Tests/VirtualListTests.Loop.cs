@@ -6,7 +6,7 @@ namespace XylemUI.Desktop.Tests;
 
 // Virtualized lists whose rows loop (design §3.4, "回る一覧"; row B12's rolling columns): the positions and the rows that
 // show them, the move back near the ends, the rest at the end of a drag, the box's length in rows, the room at the ends of a list
-// that does not loop, an update of the items, and the cost of a scroll that crosses rows.
+// that does not loop, an update of the items, the rows' one length, and the cost of a scroll that crosses rows.
 public sealed partial class VirtualListTests
 {
     /// <summary>
@@ -112,6 +112,96 @@ public sealed partial class VirtualListTests
     }
 
     /// <summary>
+    /// An update whose items give a key twice is reported, and the list keeps the items before it: no row takes a new item and none
+    /// is made.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The list of the first test, its rows' item signals kept in the order they are made; the reports the test takes
+    ///   (HeadlessSession.TakeExceptions).
+    ///
+    /// Steps:
+    /// - Set the items to 12 whose first two are 1; settle; read the reports, the rows made, and their items.
+    ///
+    /// Expected:
+    /// - One <see cref="InvalidOperationException"/> reported; still 12 rows made, showing 0 to 11.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Loop_KeyGivenTwice_IsReported_AndTheItemsStay()
+    {
+        Signal<IReadOnlyList<int>> items = Items(0, 12);
+        var values = new List<IReadOnlySignal<int>>();
+        var reported = new List<Exception>();
+        try
+        {
+            await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+                Box()
+                    .Width(200)
+                    .Height(140)
+                    .Overflow(Overflow.Visible, Overflow.Scroll)
+                    .VirtualFor(
+                        items,
+                        static i => i,
+                        item =>
+                        {
+                            values.Add(item);
+                            return Box().Height(20);
+                        },
+                        new VirtualListState(),
+                        new VirtualOptions { Loop = true }
+                    )
+            );
+            _ = app.PumpAndSettle();
+            items.Set([1, 1, .. Enumerable.Range(2, 10)]);
+            _ = app.PumpAndSettle();
+
+            reported.AddRange(HeadlessSession.TakeExceptions().Select(report => report.Exception));
+            Assert.IsType<InvalidOperationException>(Assert.Single(reported));
+            Assert.Equal(Enumerable.Range(0, 12), values.Select(static v => v.Get()));
+        }
+        finally
+        {
+            reported.AddRange(HeadlessSession.TakeExceptions().Select(report => report.Exception));
+        }
+    }
+
+    /// <summary>
+    /// The rows take one length, the first row's laid out, when they differ and no fixed length is given: the positions are spaced
+    /// by it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A list that loops, of 12 items whose first row is 20 high and the others 40, in a box 140 high that scrolls.
+    ///
+    /// Steps:
+    /// - Settle; read the rows' length. Move to position 605 at the top; read the position.
+    ///
+    /// Expected:
+    /// - 20; 12,100 (605 rows of 20).
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Loop_RowsOfOtherLengths_TakeTheFirstRowsLength()
+    {
+        Signal<IReadOnlyList<int>> items = Items(0, 12);
+        var state = new VirtualListState();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Box()
+                .Width(200)
+                .Height(140)
+                .Overflow(Overflow.Visible, Overflow.Scroll)
+                .VirtualFor(items, static i => i, static item => Box().Height(item.Get() == 0 ? 20 : 40), state, new VirtualOptions { Loop = true })
+        );
+        _ = app.PumpAndSettle();
+        float? extent = state.Host!.FixedExtent;
+        state.ScrollToIndex(605, ScrollAlign.Top);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((20f, 12_100f), (extent, state.Scroll.Offset.Get().Y));
+    }
+
+    /// <summary>
     /// Near either end, a list that loops moves its position back to the middle by whole copies of the items, so the same items show
     /// where they were (as Avalonia's picker panel moves back by 50 cycles).
     /// </summary>
@@ -190,6 +280,74 @@ public sealed partial class VirtualListTests
         Assert.Equal(11_940f, start);
         Assert.Equal(11_960f, snapped);
         Assert.Equal(12f, plain.Scroll.Offset.Get().Y);
+    }
+
+    /// <summary>
+    /// A fling that ends between rows comes to rest with the row at the middle centered, as a drag does.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The list of the first test, its position 600 centered (11,940).
+    ///
+    /// Steps:
+    /// - Drag a touch from (100, 100) up 64 px in steps of 16 px a millisecond and lift it at once, so that it flings; settle, and
+    ///   read the position.
+    ///
+    /// Expected:
+    /// - Further than the drag (past 11,992) and a multiple of 20: a row's place less 60, with that row centered.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Loop_FlingEnd_SnapsTheMiddleRow()
+    {
+        Signal<IReadOnlyList<int>> items = Items(0, 12);
+        var state = new VirtualListState();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => LoopList(items, state, new VirtualOptions { Loop = true }));
+        _ = app.PumpAndSettle();
+        state.ScrollToIndex(600, ScrollAlign.Center);
+        _ = app.PumpAndSettle();
+        TouchDrag(app, 100, 100, -64, step: 16, hold: 0);
+        float rest = state.Scroll.Offset.Get().Y;
+
+        Assert.True(rest > 11_992f, $"The fling stopped at {rest}.");
+        Assert.Equal(0f, rest % 20f);
+    }
+
+    /// <summary>
+    /// A list with viewport rows that does not loop (the year column) snaps too: a drag that ends between rows comes to rest with the
+    /// row at the middle centered.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A list that does not loop, of 10 items whose rows are 20 high, with 7 viewport rows (140 high, 60 of room at each end);
+    ///   item 5 centered (100).
+    ///
+    /// Steps:
+    /// - Drag a touch from (100, 100) up 32 px in steps of 4 px a millisecond, hold it 200 ms, and lift it; settle, and read the
+    ///   position.
+    ///
+    /// Expected:
+    /// - The drag moves the list by 12 px to 112, whose middle (182) is in item 6 (180 to 200); item 6 comes to rest centered, at
+    ///   120.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ViewportRows_DragEnd_SnapsTheMiddleRow()
+    {
+        var state = new VirtualListState();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Box()
+                .Width(200)
+                .Overflow(Overflow.Visible, Overflow.Scroll)
+                .VirtualFor(Items(0, 10), static i => i, static item => Box().Height(20), state, new VirtualOptions { ViewportRows = 7 })
+        );
+        _ = app.PumpAndSettle();
+        state.ScrollToIndex(5, ScrollAlign.Center);
+        _ = app.PumpAndSettle();
+        float start = state.Scroll.Offset.Get().Y;
+        TouchDrag(app, 100, 100, -32);
+
+        Assert.Equal((100f, 120f), (start, state.Scroll.Offset.Get().Y));
     }
 
     /// <summary>
@@ -339,6 +497,60 @@ public sealed partial class VirtualListTests
         PerformanceAssert.DoesNotAllocate(1_000, Step);
     }
 
+    /// <summary>
+    /// A scroll near either end, which moves the position back to the middle by whole rings and moves every row, allocates nothing,
+    /// with the accessibility tree made.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The list of the test above, with the accessibility tree made; warmed up with the iterations.
+    ///
+    /// Steps:
+    /// - Move to the top position 1,190 and read the position; then to 3. Then 1,000 iterations in the windows of
+    ///   <c>PerformanceAssert.DoesNotAllocate</c>: move to the top position 1,190 or 3 by the iteration's number, and settle.
+    ///
+    /// Expected:
+    /// - 12,040, moved back (as in the test of the move back); 0 bytes in every window.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Loop_MoveBackWithTheTree_AllocatesNothing()
+    {
+        Signal<IReadOnlyList<int>> items = Items(0, 12);
+        var state = new VirtualListState();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Box()
+                .Width(200)
+                .Height(140)
+                .Overflow(Overflow.Visible, Overflow.Scroll)
+                .VirtualFor(
+                    items,
+                    static i => i,
+                    static item => Box(Elements.Text(() => $"row {item.Get()}")).Height(20).TestId($"row{item.Get()}"),
+                    state,
+                    new VirtualOptions { Loop = true }
+                )
+        );
+        _ = app.PumpAndSettle();
+        _ = app.AccessibilityTree();
+        void Step(int index)
+        {
+            state.ScrollToIndex((index & 1) == 0 ? 1_190 : 3, ScrollAlign.Top);
+            _ = app.PumpAndSettle();
+        }
+
+        Step(0);
+        float back = state.Scroll.Offset.Get().Y;
+        Step(1);
+        for (int i = 0; i < 40; i++)
+        {
+            Step(i);
+        }
+
+        Assert.Equal(12_040f, back);
+        PerformanceAssert.DoesNotAllocate(1_000, Step);
+    }
+
     private static Element LoopList(Signal<IReadOnlyList<int>> items, VirtualListState state, VirtualOptions options, Action? made = null) =>
         Box()
             .Width(200)
@@ -360,8 +572,9 @@ public sealed partial class VirtualListTests
     private static string? TopRow(HeadlessApp app, VirtualListState state) =>
         app.Tree.TestIdOf(state.Host!.RowOf(state.IndexAt(state.Scroll.Offset.Get().Y + 1)));
 
-    // A touch's drag by a distance along y, in steps of 4 px a millisecond, held 200 ms before it lifts, so that it does not fling.
-    private static void TouchDrag(HeadlessApp app, int x, int y, int distance)
+    // A touch's drag by a distance along y, in steps a millisecond apart (4 px by default), held before it lifts (200 ms by default,
+    // so that it does not fling).
+    private static void TouchDrag(HeadlessApp app, int x, int y, int distance, int step = 4, int hold = 200)
     {
         void Send(PointerInputKind kind, int at) =>
             app.Input.Handle(
@@ -380,7 +593,7 @@ public sealed partial class VirtualListTests
             );
 
         Send(PointerInputKind.Down, y);
-        int step = Math.Sign(distance) * 4;
+        step *= Math.Sign(distance);
         for (int moved = step; Math.Abs(moved) <= Math.Abs(distance); moved += step)
         {
             app.Time.Advance(TimeSpan.FromMilliseconds(1));
@@ -388,7 +601,7 @@ public sealed partial class VirtualListTests
             _ = app.PumpAndSettle();
         }
 
-        app.Time.Advance(TimeSpan.FromMilliseconds(200));
+        app.Time.Advance(TimeSpan.FromMilliseconds(hold));
         Send(PointerInputKind.Up, y + distance);
         _ = app.PumpAndSettle();
     }

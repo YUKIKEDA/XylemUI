@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Numerics;
 using Todo;
 using XylemUI.Platform.Windows;
 using XylemUI.Primitives;
@@ -12,11 +13,13 @@ namespace XylemUI.E2E;
 // The costs of a date picker and a time picker (row B12, design §13.1, "The date and time group", "What to measure": the frame that
 // opens the popup, and the rolling column's scroll frame): a date picker of 2026-06-15 and a time picker of 13:05, each at the top
 // left over the todo sample with 200 items, in the "en" locale, in a window of 800 x 600 with text and no GPU. F4 on the focused
-// field opens the popup and Esc closes it; with it open, Up and Down in each column in turn move the column one row, which moves its
-// rows round the ring and the selection. Each is timed in four stages: the key, the materialization and the layout pass, the
-// accessibility tree's update (with --a11y-tree, the tree alone, handed to no adapter, as the form scene), and the rest of the frame,
-// with the bytes each stage allocates. A step that does not move the column's position, and an opening that does not focus the
-// column, throw.
+// field opens the popup and Esc closes it; with it open, in each column in turn, Up and Down move the column one row, which moves its
+// rows round the ring and the selection, and the wheel over it moves it by a notch (100) or by deltas added up (50); in the columns
+// that loop, a jump of the scroll position near either end (as a long fling's) moves it back to the middle by whole rings, which moves
+// every row. Each is timed in four stages: the input, the materialization and the layout pass, the accessibility tree's update (with
+// --a11y-tree, the tree alone, handed to no adapter, as the form scene), and the rest of the frame, with the bytes each stage
+// allocates. A step or a wheel that does not move the column's position, a jump that is not moved back, and an opening that does not
+// focus the column, throw.
 internal static class RollingPickerCost
 {
     private const int Samples = 31;
@@ -53,7 +56,8 @@ internal static class RollingPickerCost
             report.Number(name + "popup_nodes", scene.PopupNodes);
 
             // Each column's steps, from the first column to the last: Up and Down in turn, each crossing a row (Up first, so that the
-            // day period's column, at PM, moves).
+            // day period's column, at PM, moves); the wheel up and down by a notch and by half of one (up first, for the same reason);
+            // and in the first two columns, which loop, jumps near the start and near the end in turn.
             _ = scene.Time(XylemUI.Key.F4, PickerScene.Kind.Opens);
             for (int column = 0; column < 3; column++)
             {
@@ -63,6 +67,8 @@ internal static class RollingPickerCost
                 }
 
                 var step = new Stages(Steps);
+                var wheel = new Stages(Steps);
+                var jump = new Stages(Steps);
                 for (int i = -10; i < Steps; i++)
                 {
                     Stage s = scene.Time((i & 1) == 0 ? XylemUI.Key.Up : XylemUI.Key.Down, PickerScene.Kind.Steps);
@@ -72,8 +78,42 @@ internal static class RollingPickerCost
                     }
                 }
 
+                for (int i = -10; i < Steps; i++)
+                {
+                    Stage s = scene.Time(
+                        default,
+                        PickerScene.Kind.Wheels,
+                        (i & 3) switch
+                        {
+                            0 => -100f,
+                            1 => 100f,
+                            2 => -50f,
+                            _ => 50f,
+                        }
+                    );
+                    if (i >= 0)
+                    {
+                        wheel.Add(i, s);
+                    }
+                }
+
                 string prefix = $"{name}column{column}_";
                 step.Write(report, prefix + "step_");
+                wheel.Write(report, prefix + "wheel_");
+                if (column < 2)
+                {
+                    for (int i = -10; i < Steps; i++)
+                    {
+                        Stage s = scene.Time(default, PickerScene.Kind.Jumps, i & 1);
+                        if (i >= 0)
+                        {
+                            jump.Add(i, s);
+                        }
+                    }
+
+                    jump.Write(report, prefix + "jump_");
+                }
+
                 report.Number(prefix + "rows", scene.ColumnRows);
             }
 
@@ -90,8 +130,8 @@ internal static class RollingPickerCost
         return sorted[sorted.Length / 2];
     }
 
-    // One key's frame: the microseconds and the bytes of the key, the materialization and the layout pass, the accessibility tree,
-    // and the rest of the frame.
+    // One input's frame: the microseconds and the bytes of the input, the materialization and the layout pass, the accessibility
+    // tree, and the rest of the frame.
     private readonly record struct Stage(
         double KeyUs,
         double LayoutUs,
@@ -208,6 +248,8 @@ internal static class RollingPickerCost
             Opens,
             Closes,
             Steps,
+            Wheels,
+            Jumps,
         }
 
         // The nodes of the open popup, the last time it opened.
@@ -223,13 +265,43 @@ internal static class RollingPickerCost
             _frames.RunFrame();
         }
 
-        public Stage Time(Key key, Kind kind)
+        // A key, a wheel of a delta over the focused column, or a jump of the focused column near its start (0) or its end (1); and
+        // its frame, timed.
+        public Stage Time(Key key, Kind kind, float value = 0)
         {
             NodeHandle column = _tree.Focus.Focused;
-            float before = kind == Kind.Steps ? _tree.ScrollStateOf(column)!.OffsetValue.Y : 0;
+            ScrollState? scroll = _tree.ScrollStateOf(column);
+            float before = scroll?.OffsetValue.Y ?? 0;
+            (int x, int y) = kind == Kind.Wheels ? CenterOf(column) : default;
+            float jumped = kind == Kind.Jumps ? JumpOffset(column, value == 0) : 0;
             long bytes0 = GC.GetAllocatedBytesForCurrentThread();
             long start = Stopwatch.GetTimestamp();
-            _ = _input.Handle(new KeyInput(KeyEventKind.Down, key, PhysicalKey.None, default, KeyModifiers.None, false, TimeSpan.Zero));
+            switch (kind)
+            {
+                case Kind.Wheels:
+                    _input.Handle(
+                        new PointerInput(
+                            PointerInputKind.Wheel,
+                            x,
+                            y,
+                            PointerButton.None,
+                            PointerButtons.None,
+                            KeyModifiers.None,
+                            0,
+                            TimeSpan.Zero,
+                            PointerType.Mouse,
+                            new Vector2(0, value)
+                        )
+                    );
+                    break;
+                case Kind.Jumps:
+                    _ = scroll!.SetOffset(new Vector2(0, jumped));
+                    break;
+                default:
+                    _ = _input.Handle(new KeyInput(KeyEventKind.Down, key, PhysicalKey.None, default, KeyModifiers.None, false, TimeSpan.Zero));
+                    break;
+            }
+
             long keyed = Stopwatch.GetTimestamp();
             long bytes1 = GC.GetAllocatedBytesForCurrentThread();
 
@@ -271,12 +343,16 @@ internal static class RollingPickerCost
                     throw new InvalidOperationException("F4 did not open the popup with the focus on a column.");
                 case Kind.Closes when _tree.Popups.Count != 0 || focused != _field:
                     throw new InvalidOperationException("Esc did not close the popup and focus the field.");
-                case Kind.Steps when _tree.ScrollStateOf(column)!.OffsetValue.Y == before:
+                case Kind.Steps when scroll!.OffsetValue.Y == before:
                     throw new InvalidOperationException($"The key {key} did not move the column from {before}.");
+                case Kind.Wheels when scroll!.OffsetValue.Y == before:
+                    throw new InvalidOperationException($"The wheel's {value} did not move the column from {before}.");
+                case Kind.Jumps when scroll!.OffsetValue.Y == jumped:
+                    throw new InvalidOperationException($"The jump to {jumped} was not moved back.");
                 case Kind.Opens:
                     PopupNodes = CountPopupNodes(focused);
                     break;
-                case Kind.Steps:
+                case Kind.Steps or Kind.Wheels or Kind.Jumps:
                     ColumnRows = 0;
                     for (NodeHandle row = _tree.Nodes.GetRef(column).FirstChild; !row.IsNone; row = _tree.Nodes.GetRef(row).NextSibling)
                     {
@@ -303,6 +379,31 @@ internal static class RollingPickerCost
             Scope.Dispose(_scope);
             _atlas.Dispose();
             _fonts.Dispose();
+        }
+
+        // The offset that puts a column's third position, or its third from the end, in the middle of its viewport.
+        private float JumpOffset(NodeHandle column, bool start)
+        {
+            IVirtualHost host = _tree.VirtualHostOf(column)!;
+            float extent = host.FixedExtent!.Value;
+            float view = _tree.Nodes.GetRef(column).Layout.Rect.Height;
+            int position = start ? 2 : host.Count - 3;
+            return (position * extent) - ((view - extent) / 2);
+        }
+
+        // A node's center in the window, as the test harness finds it: its place in each parent, less the parent's scroll.
+        private (int X, int Y) CenterOf(NodeHandle node)
+        {
+            Rect rect = _tree.Nodes.GetRef(node).Layout.Rect;
+            var point = new Vector2(rect.X + (rect.Width / 2), rect.Y + (rect.Height / 2));
+            for (NodeHandle parent = _tree.Nodes.GetRef(node).Parent; !parent.IsNone; parent = _tree.Nodes.GetRef(parent).Parent)
+            {
+                Rect box = _tree.Nodes.GetRef(parent).Layout.Rect;
+                point -= _tree.ScrollOffsetOf(parent);
+                point += new Vector2(box.X, box.Y);
+            }
+
+            return ((int)MathF.Round(point.X), (int)MathF.Round(point.Y));
         }
 
         // The nodes under the root of the popup a node is in.
