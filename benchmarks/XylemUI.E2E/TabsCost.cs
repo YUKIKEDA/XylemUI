@@ -21,6 +21,18 @@ namespace XylemUI.E2E;
 //    selection; its time and its bytes over 1,000 frames.
 // 4. A hundred tabs in the strip, each content one box, the strip overflowing: the frame of End and of Home on the focused tab,
 //    each of which selects the tab at an end and scrolls it into view; their time and their bytes over 1,000 frames.
+//
+// The third implementation PR's frames (Issue #1089's answer to question 9 of that PR), in twenty tabs whose contents are all made
+// and whose app answers a move and a close:
+//
+// 5. The frame of Control+Shift+Page Down and of Control+Shift+Page Up on the focused first tab, which ask to move it one place and
+//    back; the app writes the items from two lists it made before, so that the bytes are the part's. Their time and their bytes
+//    over 1,000 frames.
+// 6. The frame of Delete on the focused tab, which asks for its close; the app writes the items without it, and the tab after it is
+//    selected, focused, and shown, and the closed tab's content freed. The three stages and the bytes, less the app's list, as the
+//    median of 19 closes in each of 3 scenes.
+// 7. A drag of the first tab over the others: the frame of a move of the pointer from one tab to the next, which moves the drag's
+//    preview and its target. Its time and its bytes over 1,000 frames.
 internal static class TabsCost
 {
     private const int Samples = 31;
@@ -88,6 +100,51 @@ internal static class TabsCost
             scene.CheckScrolled();
         }
 
+        using (var scene = new TabsScene(tabs: 20, rows: 200, editable: true))
+        {
+            scene.MakeAll();
+            scene.FocusTab();
+            (double input, double layout, double draw, long bytes) = scene.Time(scene.MoveKeys, inContent: false);
+            report.Number("move_input_us_p50", input);
+            report.Number("move_layout_us_p50", layout);
+            report.Number("move_draw_stage_us_p50", draw);
+            report.Number("move_bytes_per_frame", (double)bytes / Frames);
+
+            scene.StartDrag();
+            (input, layout, draw, bytes) = scene.Time(scene.DragStep, inContent: false);
+            scene.EndDrag();
+            report.Number("drag_input_us_p50", input);
+            report.Number("drag_layout_us_p50", layout);
+            report.Number("drag_draw_stage_us_p50", draw);
+            report.Number("drag_bytes_per_frame", (double)bytes / Frames);
+        }
+
+        var closeInput = new List<double>();
+        var closeLayout = new List<double>();
+        var closeDraw = new List<double>();
+        var closeBytes = new List<double>();
+        for (int round = 0; round < 3; round++)
+        {
+            using var scene = new TabsScene(tabs: 20, rows: 200, editable: true);
+            scene.MakeAll();
+            scene.FocusTab();
+            for (int tab = 1; tab < 20; tab++)
+            {
+                (double input, double layout, double draw, long bytes) = scene.TimeOnce(scene.Delete);
+                closeInput.Add(input);
+                closeLayout.Add(layout);
+                closeDraw.Add(draw);
+                closeBytes.Add(bytes - scene.TakeAppBytes());
+                scene.CheckClosed(tab);
+            }
+        }
+
+        report.Number("close_input_us_p50", Median(closeInput));
+        report.Number("close_layout_us_p50", Median(closeLayout));
+        report.Number("close_draw_stage_us_p50", Median(closeDraw));
+        report.Number("close_bytes_p50", Median(closeBytes));
+        report.Number("close_bytes_min", closeBytes.Min());
+        report.Number("close_bytes_max", closeBytes.Max());
         return 0;
     }
 
@@ -142,12 +199,28 @@ internal static class TabsCost
         private readonly Dictionary<int, NodeHandle> _tabs = [];
         private readonly Dictionary<int, NodeHandle> _firsts = [];
         private readonly int[] _keys;
+        private readonly int[] _swapped;
+        private readonly Signal<IReadOnlyList<int>> _items;
         private int _ends;
+        private int _moves;
+        private int _dragSteps;
+        private long _appBytes;
 
-        public TabsScene(int tabs, int rows)
+        public TabsScene(int tabs, int rows, bool editable = false)
         {
             (_count, _rows) = (tabs, rows);
             _keys = [.. Enumerable.Range(0, tabs)];
+            _swapped = [.. _keys];
+            (_swapped[0], _swapped[1]) = (_swapped[1], _swapped[0]);
+            _items = Signal.Create<IReadOnlyList<int>>(_keys);
+            TabStripOptions<int>? options = editable
+                ? new TabStripOptions<int>
+                {
+                    IsClosable = static _ => true,
+                    CloseRequested = Close,
+                    MoveRequested = Move,
+                }
+                : null;
             _tree = new UiTree(new TextContext(_fonts));
             NodeHandle root = _tree.CreateNode(new LayoutStyle());
             _frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, _scheduler, default);
@@ -155,8 +228,7 @@ internal static class TabsCost
             UiTree.Current = _tree;
             try
             {
-                IReadOnlySignal<IReadOnlyList<int>> items = Signal.Create<IReadOnlyList<int>>(_keys);
-                _scope = Scope.Create(() => _tree.AppendChild(root, Tabs(items, k => k, _selected, Tab, Content).Node));
+                _scope = Scope.Create(() => _tree.AppendChild(root, Tabs(_items, k => k, _selected, Tab, Content, options).Node));
             }
             finally
             {
@@ -202,6 +274,57 @@ internal static class TabsCost
         public void Right() => Press(Key.Right, KeyModifiers.None);
 
         public void EndOrHome() => Press(_ends++ % 2 == 0 ? Key.End : Key.Home, KeyModifiers.None);
+
+        public void MoveKeys() => Press(_moves++ % 2 == 0 ? Key.PageDown : Key.PageUp, KeyModifiers.Control | KeyModifiers.Shift);
+
+        public void Delete() => Press(Key.Delete, KeyModifiers.None);
+
+        // Presses the first tab, which takes the focus, and moves past the drag size, which starts the drag.
+        public void StartDrag()
+        {
+            (int x, int y) = Center(0);
+            Pointer(PointerInputKind.Move, x, y, PointerButton.None, PointerButtons.None);
+            Pointer(PointerInputKind.Down, x, y, PointerButton.Left, PointerButtons.Left);
+            Pointer(PointerInputKind.Move, x + 10, y, PointerButton.None, PointerButtons.Left);
+            _frames.RunFrame();
+        }
+
+        // Moves the dragged pointer to the center of the next of the tabs 1 to 4.
+        public void DragStep()
+        {
+            (int x, int y) = Center(1 + (_dragSteps++ % 4));
+            Pointer(PointerInputKind.Move, x, y, PointerButton.None, PointerButtons.Left);
+        }
+
+        // Releases the drag over the first tab, which asks for no move.
+        public void EndDrag()
+        {
+            (int x, int y) = Center(0);
+            Pointer(PointerInputKind.Move, x, y, PointerButton.None, PointerButtons.Left);
+            Pointer(PointerInputKind.Up, x, y, PointerButton.Left, PointerButtons.None);
+            _frames.RunFrame();
+        }
+
+        // The bytes the app allocated for its lists since the last call.
+        public long TakeAppBytes()
+        {
+            long bytes = _appBytes;
+            _appBytes = 0;
+            return bytes;
+        }
+
+        // The close of a number of tabs: as many fewer, the tab after the closed one selected, and its tab focused.
+        public void CheckClosed(int closed)
+        {
+            if (_items.Peek().Count != _count - closed || _selected.Peek() != closed)
+            {
+                throw new InvalidOperationException(
+                    $"After {closed} closes, {_items.Peek().Count} tabs are left and {_selected.Peek()} is selected."
+                );
+            }
+
+            CheckFocus(inContent: false);
+        }
 
         // The median microseconds of the three parts of a frame of an input over the samples after a warm-up of 100, and the bytes
         // of 1,000 more; the focus checked to have followed the selection.
@@ -296,6 +419,47 @@ internal static class TabsCost
                 throw new InvalidOperationException($"The focus is not on the {(inContent ? "content" : "tab")} of the tab {k}.");
             }
         }
+
+        // The app's answer to a move: one of the two lists made before.
+        private void Move(int item, int to)
+        {
+            if (item != _selected.Peek() || to > 1)
+            {
+                throw new InvalidOperationException($"The move of {item} to {to} was not asked by the scene.");
+            }
+
+            _items.Set(to == 1 ? _swapped : _keys);
+        }
+
+        // The app's answer to a close: the items without the closed one, the list's bytes counted apart.
+        private void Close(int item)
+        {
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            int[] left = [.. _items.Peek().Where(k => k != item)];
+            _appBytes += GC.GetAllocatedBytesForCurrentThread() - before;
+            _items.Set(left);
+        }
+
+        private (int X, int Y) Center(int k)
+        {
+            Rect rect = _frames.WindowBox(_tabs[k]);
+            return ((int)(rect.X + (rect.Width / 2)), (int)(rect.Y + (rect.Height / 2)));
+        }
+
+        private void Pointer(PointerInputKind kind, int x, int y, PointerButton button, PointerButtons buttons) =>
+            _input.Handle(
+                new PointerInput(
+                    kind,
+                    x,
+                    y,
+                    button,
+                    buttons,
+                    KeyModifiers.None,
+                    kind == PointerInputKind.Move ? 0 : 1,
+                    TimeSpan.Zero,
+                    PointerType.Mouse
+                )
+            );
 
         private void Press(Key key, KeyModifiers modifiers)
         {

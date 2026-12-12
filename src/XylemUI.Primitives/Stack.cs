@@ -279,8 +279,7 @@ public static partial class Primitive
             _leaving = false;
             if (!_indexOf.TryGetValue(_target, out int index))
             {
-                // A set of tabs selects a key of the items next, unless there are none: the focus waits for that child.
-                _focusOnShow &= _list is { Count: > 0 };
+                _focusOnShow = false;
                 return;
             }
 

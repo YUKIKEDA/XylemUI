@@ -177,6 +177,34 @@ public sealed class TabCloseTests
     }
 
     /// <summary>
+    /// A tab that cannot be chosen cannot be closed: selected by the app, Control+F4 goes on to the ancestors, and its close button,
+    /// disabled with it, asks for nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - "d" cannot be chosen; the app keeps the items; "d" selected by the signal, the focus on "d"'s "x".
+    ///
+    /// Steps:
+    /// - Ctrl+F4; read whether handled. Click "d"'s close button. Read the requests.
+    ///
+    /// Expected:
+    /// - Not handled; no request.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task TabThatCannotBeChosen_IsNotClosed()
+    {
+        await using Scene scene = await Scene.StartAsync(new Settings { NotEnabled = "d", KeepItems = true }, "d");
+        _ = scene.App.Focus(scene.X["d"]);
+
+        bool handled = scene.App.Keyboard.Press(Key.F4, KeyModifiers.Control);
+        scene.App.Pointer.Click(scene.CloseButtons["d"]);
+
+        Assert.False(handled);
+        Assert.Empty(scene.CloseRequests);
+    }
+
+    /// <summary>
     /// The close button of the selected tab, pressed while the focus is in its content, gives the focus to the content shown next;
     /// the content keeps the node that had the focus last.
     /// </summary>
@@ -208,14 +236,14 @@ public sealed class TabCloseTests
 
     /// <summary>
     /// The middle button pressed and released on a tab that can be closed asks for its close; released off the tab, on a tab that
-    /// cannot be closed, or on a tab that cannot be chosen, it asks for nothing. It selects nothing and moves no focus.
+    /// cannot be closed, on a tab that cannot be chosen, or with no press before, it asks for nothing. It selects nothing and moves no focus.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - "c" cannot be closed, "d" cannot be chosen; the app keeps the items; "a" selected, the focus on the box before.
     ///
     /// Steps:
-    /// - Middle click "b". Press the middle button on "a", move below the strip, release. Middle click "c" and "d". Read the requests
+    /// - Middle click "b". Press the middle button on "a", move below the strip, release; move back onto "a" and release the middle button again. Middle click "c" and "d". Read the requests
     ///   and the selection.
     ///
     /// Expected:
@@ -240,6 +268,8 @@ public sealed class TabCloseTests
         scene.App.Pointer.Move(x, y);
         scene.App.Pointer.Down(PointerButton.Middle);
         scene.App.Pointer.Move(x, y + 100);
+        scene.App.Pointer.Up(PointerButton.Middle);
+        scene.App.Pointer.Move(x, y);
         scene.App.Pointer.Up(PointerButton.Middle);
         scene.App.Pointer.Click(scene.Tabs["c"], PointerButton.Middle);
         scene.App.Pointer.Click(scene.Tabs["d"], PointerButton.Middle);
