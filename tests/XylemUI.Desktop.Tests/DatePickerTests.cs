@@ -159,7 +159,8 @@ public sealed class DatePickerTests
 
     /// <summary>
     /// Enter in a column and the confirm button write the columns' date, close the popup, and give the focus back to the field; the
-    /// cancel button, Esc, a press outside, and Tab past the popup's last stop close it and keep the value.
+    /// cancel button, Esc, a press outside, Tab past the popup's last stop, and Shift+Tab before its first close it and keep the
+    /// value; Tab inside it moves through the columns and the buttons.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -168,11 +169,13 @@ public sealed class DatePickerTests
     /// Steps:
     /// - Open, press Down (February) and Enter; read the value, the popup, and the focus. Open, press Down, click OK; read them.
     ///   Open, press Down, click Cancel; open, press Down, press Esc; open, press Down, press the box before the picker; open, press
-    ///   Down, and press Tab five times (past the cancel button); after each, read the value and the popup.
+    ///   Down, and press Tab four times, reading the popup and whether the cancel button has the focus, and once more (past it);
+    ///   open, press Down, and press Shift+Tab (before the first column); after each, read the value and the popup.
     ///
     /// Expected:
     /// - 2000-02-01, closed, the field focused; 2000-03-01, closed, the field focused; then 2000-03-01 and closed after each, the
-    ///   field focused after Cancel and Esc, and the box after the picker after Tab.
+    ///   field focused after Cancel and Esc; after four Tabs the popup open and the cancel button focused, after the fifth the box
+    ///   after the picker focused; after Shift+Tab the field focused.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -210,13 +213,20 @@ public sealed class DatePickerTests
         _ = scene.App.PumpAndSettle();
         seen.Add((value.Peek(), scene.IsOpen(), false));
         OpenAndDown();
-        for (int i = 0; i < 5; i++)
+        for (int i = 0; i < 4; i++)
         {
             _ = scene.App.Keyboard.Press(Key.Tab);
             _ = scene.App.PumpAndSettle();
         }
 
+        Read(scene.App.FindByRole(SemanticsRole.Button, "Cancel")[0]);
+        _ = scene.App.Keyboard.Press(Key.Tab);
+        _ = scene.App.PumpAndSettle();
         Read(scene.After);
+        OpenAndDown();
+        _ = scene.App.Keyboard.Press(Key.Tab, KeyModifiers.Shift);
+        _ = scene.App.PumpAndSettle();
+        Read(scene.Picker);
 
         var march = new DateOnly(2000, 3, 1);
         Assert.Equal(
@@ -226,6 +236,8 @@ public sealed class DatePickerTests
                 (march, false, true),
                 (march, false, true),
                 (march, false, false),
+                (march, true, true),
+                (march, false, true),
                 (march, false, true),
             ],
             seen
@@ -400,24 +412,21 @@ public sealed class DatePickerTests
         Assert.Equal(["Month", "Year"], names);
         Assert.Equal(new DateOnly(2000, 2, 29), value.Peek());
         Assert.Throws<ArgumentException>(() =>
-            Scope.Run(
-                Scope.Create(() => { }, "throw"),
-                () => DatePicker(value, new DatePickerOptions { Min = new DateOnly(2000, 2, 1), Max = new DateOnly(2000, 1, 1) })
+            Scope.Run(Scope.Create(() => { }, "throw"), () =>
+                DatePicker(value, new DatePickerOptions { Min = new DateOnly(2000, 2, 1), Max = new DateOnly(2000, 1, 1) })
             )
         );
         Assert.Throws<ArgumentException>(() =>
-            Scope.Run(
-                Scope.Create(() => { }, "throw"),
-                () =>
-                    DatePicker(
-                        value,
-                        new DatePickerOptions
-                        {
-                            ShowDay = false,
-                            ShowMonth = false,
-                            ShowYear = false,
-                        }
-                    )
+            Scope.Run(Scope.Create(() => { }, "throw"), () =>
+                DatePicker(
+                    value,
+                    new DatePickerOptions
+                    {
+                        ShowDay = false,
+                        ShowMonth = false,
+                        ShowYear = false,
+                    }
+                )
             )
         );
         Assert.Throws<ArgumentException>(() => new DatePickerOptions { MonthSkeleton = "MM" });
@@ -483,7 +492,7 @@ public sealed class DatePickerTests
     ///   settle.
     ///
     /// Expected:
-    /// - The month is April after a Down; 0 bytes in every window.
+    /// - The month is April after a Down, and no accessibility tree is made; 0 bytes in every window.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -498,7 +507,7 @@ public sealed class DatePickerTests
         }
 
         Step(0);
-        string? april = scene.Chosen()[0];
+        string? april = scene.ChosenInFocused();
         Step(1);
         for (int i = 0; i < 40; i++)
         {
@@ -506,6 +515,7 @@ public sealed class DatePickerTests
         }
 
         Assert.Equal("April", april);
+        Assert.False(scene.App.Tree.Accessibility.IsActive);
         PerformanceAssert.DoesNotAllocate(1_000, Step);
     }
 
@@ -619,6 +629,20 @@ public sealed class DatePickerTests
                     }),
             ];
 
+        // The chosen row's name in the focused column, read from the rows' parts: the accessibility tree is not made.
+        public string? ChosenInFocused()
+        {
+            for (NodeHandle row = App.Tree.Nodes.GetRef(App.Tree.Focus.Focused).FirstChild; !row.IsNone; row = App.Tree.Nodes.GetRef(row).NextSibling)
+            {
+                if (App.Tree.PartAccessibilityOf(row) is { } info && (info.States & SemanticsStates.Selected) != 0)
+                {
+                    return info.Name;
+                }
+            }
+
+            return null;
+        }
+
         public Element RowNamed(Element column, string name)
         {
             for (NodeHandle row = App.Tree.Nodes.GetRef(column.Node).FirstChild; !row.IsNone; row = App.Tree.Nodes.GetRef(row).NextSibling)
@@ -672,9 +696,9 @@ public sealed class DatePickerTests
         private void Collect(NodeHandle node, List<string> texts)
         {
             // The field's leaves are its texts.
-            if (App.Tree.Nodes.GetRef(node).FirstChild.IsNone && App.AccessibilityOf(new Element(App.Tree, node)).Name is { } text)
+            if (App.Tree.Nodes.GetRef(node).Text is { } leaf)
             {
-                texts.Add(text);
+                texts.Add(leaf.Text.ToString());
             }
 
             for (NodeHandle child = App.Tree.Nodes.GetRef(node).FirstChild; !child.IsNone; child = App.Tree.Nodes.GetRef(child).NextSibling)

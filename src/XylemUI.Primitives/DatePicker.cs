@@ -74,15 +74,10 @@ public static partial class Primitive
             _field = field.Node;
             MakeBlock(_field);
             _ = Effect.Create(ShowValue);
-            return field
-                .PartKeyContext(PrimitiveKeyBindings.PickerFieldContext)
-                .OnClick(Toggle)
-                .OnActionsOf<SelectAction>(FieldAction);
+            return field.PartKeyContext(PrimitiveKeyBindings.PickerFieldContext).OnClick(Toggle).OnActionsOf<SelectAction>(FieldAction);
         }
 
         protected override string DialogName(PrimitiveStrings strings) => strings.DatePickerHelpText;
-
-        protected override bool InField(NodeHandle node) => Within(node, _field);
 
         // Opens the popup from the field: the field takes the focus first, so that the popup gives it back to the field when it
         // closes (design §13.1, "開閉").
@@ -107,7 +102,10 @@ public static partial class Primitive
             _min = _options.Min ?? YearsAway(today, -100);
             _max = _options.Max ?? YearsAway(today, 100);
             DateOnly start = _value.Peek() ?? today;
-            _opened = start < _min ? _min : start > _max ? _max : start;
+            _opened =
+                start < _min ? _min
+                : start > _max ? _max
+                : start;
             Formats(locale);
             _parts = PartsOf(locale);
             var columns = new PickerColumn[_parts.Length];

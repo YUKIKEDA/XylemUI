@@ -71,6 +71,8 @@ public static partial class Primitive
         private PickerColumn[] _columns = [];
         private NodeHandle _popupRoot;
         private NodeHandle _confirm;
+        private NodeHandle _cancel;
+        private NodeHandle _field;
 
         protected UiTree Tree { get; private set; } = null!;
 
@@ -108,7 +110,10 @@ public static partial class Primitive
             Strings = PrimitiveStrings.Use();
         }
 
-        protected void MakeBlock(NodeHandle anchor) =>
+        // The popup, placed below the field it opens from.
+        protected void MakeBlock(NodeHandle anchor)
+        {
+            _field = anchor;
             _block = PopupBlock.Create(
                 Tree,
                 anchor,
@@ -122,6 +127,7 @@ public static partial class Primitive
                 },
                 _ => FocusColumn(0)
             );
+        }
 
         protected void OpenPopup() => _open.Set(true);
 
@@ -187,6 +193,7 @@ public static partial class Primitive
             Element confirm = PopupButton(PickerButton.Confirm, strings.OkButtonLabel, Confirm);
             _confirm = confirm.Node;
             Element cancel = PopupButton(PickerButton.Cancel, strings.CancelButtonLabel, Close);
+            _cancel = cancel.Node;
             Element content = Column(Row(columns), Row(confirm, cancel));
             Element panel = Box(Panel?.Invoke(content) ?? content);
             _popupRoot = panel.Node;
@@ -225,16 +232,63 @@ public static partial class Primitive
             }
         }
 
-        // Alt+Up, Alt+Down, and F4 in the popup close it, as a calendar date picker's.
+        // The keys of the popup, as a calendar date picker's: Alt+Up, Alt+Down, and F4 close it; Tab moves through it (the columns,
+        // the confirm button, the cancel button), and past its last stop or before its first it closes, the focus going on from the
+        // field (design §13.1, PR #1003's question 25).
         private void PopupAction(in ActionEvent<SelectAction> e)
         {
-            if (e.Action.Step == SelectStep.Toggle)
+            switch (e.Action.Step)
             {
-                Close();
-                return;
+                case SelectStep.Toggle:
+                    Close();
+                    break;
+                case SelectStep.CloseAndFocusNext:
+                    if (Tree.Focus.Focused == _cancel)
+                    {
+                        Close();
+                        if (LastIn(_field) is { IsNone: false } last)
+                        {
+                            _ = Tree.Focus.Focus(last);
+                        }
+
+                        _ = Tree.Actions.Dispatch(Tree.Focus.KeyTarget, new FocusActions.Next());
+                    }
+                    else
+                    {
+                        _ = Tree.Focus.MoveInTabOrder(backward: false);
+                    }
+
+                    break;
+                case SelectStep.CloseAndFocusPrevious:
+                    if (_columns.Length > 0 && Tree.Focus.Focused == _columns[0].Node)
+                    {
+                        Close();
+                    }
+                    else
+                    {
+                        _ = Tree.Focus.MoveInTabOrder(backward: true);
+                    }
+
+                    break;
+                default:
+                    e.Propagate();
+                    break;
+            }
+        }
+
+        // The last node of a subtree that takes the focus, in tree order; none when no node does.
+        private NodeHandle LastIn(NodeHandle root)
+        {
+            NodeHandle last = Tree.Focus.CanFocus(root) ? root : default;
+            for (NodeHandle child = Tree.Nodes.GetRef(root).FirstChild; !child.IsNone; child = Tree.Nodes.GetRef(child).NextSibling)
+            {
+                if (LastIn(child) is { IsNone: false } found)
+                {
+                    last = found;
+                }
             }
 
-            e.Propagate();
+            return last;
         }
 
         // The focus moved out of the popup and the field closes the popup (design §13.1, "開閉").
@@ -248,7 +302,7 @@ public static partial class Primitive
         }
 
         // Whether a node is the field or in it.
-        protected abstract bool InField(NodeHandle node);
+        protected bool InField(NodeHandle node) => Within(node, _field);
 
         protected bool Within(NodeHandle node, NodeHandle ancestor)
         {
@@ -362,7 +416,7 @@ public static partial class Primitive
 
         private int Middle(Vector2 offset, Size viewport) => _list.IndexAt(offset.Y + (viewport.Height / 2));
 
-        // A row: the item's two looks, of which one shows; a press on either brings the row to the middle.
+        // A row: the item's two looks, of which one shows; a press on the row, its whole width, brings it to the middle.
         private Element MakeRow(IReadOnlySignal<int> value)
         {
             int item = value.Get();
@@ -383,8 +437,7 @@ public static partial class Primitive
             );
             Element row = Row(plain, chosen);
             NodeHandle node = row.Node;
-            _ = plain.OnClick(() => Press(node));
-            _ = chosen.OnClick(() => Press(node));
+            _ = row.OnClick(() => Press(node));
             var made = new PickerRow(node, plain.Node, chosen.Node);
             _rows[item].Add(made);
             Mark(made, item, item == _shown);

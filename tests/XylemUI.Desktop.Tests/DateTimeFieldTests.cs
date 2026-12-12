@@ -321,11 +321,11 @@ public sealed class DateTimeFieldTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A field without seconds of 2000-01-05 14:30:45.123; a time field without seconds of 14:30:45.
+    /// - A field without seconds of 2000-01-05 14:30:45.123; a time picker without seconds of 14:30:45.
     ///
     /// Steps:
     /// - Focus the first field's month and press Tab, which leaves the field; focus its month again and press Enter. Focus the time
-    ///   field's hour and press Tab. Focus the first field's minutes, press Up, have the app write 2000-01-06 09:15:20.500, and
+    ///   picker's hour and press Tab. Focus the first field's minutes, press Up, have the app write 2000-01-06 09:15:20.500, and
     ///   press Tab. Then focus the minutes, press Up, then Enter.
     ///
     /// Expected:
@@ -339,7 +339,7 @@ public sealed class DateTimeFieldTests
         var written = new DateTime(2000, 1, 5, 14, 30, 45, 123);
         Signal<DateTime?> value = Signal.Create<DateTime?>(written);
         Signal<TimeOnly?> time = Signal.Create<TimeOnly?>(new TimeOnly(14, 30, 45));
-        await using Scene scene = await Scene.StartAsync(() => Row(DateTimeField(value), TimeField(time)));
+        await using Scene scene = await Scene.StartAsync(() => Row(DateTimeField(value), TimePicker(time)));
 
         _ = scene.App.Focus(scene.Segment(0));
         _ = scene.App.Keyboard.Press(Key.Tab);

@@ -526,7 +526,7 @@ public static partial class Primitive
         /// popup. A range reads both and writes them only when neither has a problem (Issue #1002, PR 3's question 6); a field none
         /// of whose segments was edited keeps its value.
         /// </summary>
-        public void Read()
+        internal void Read()
         {
             bool range = _sides.Length == 2;
             DateInputProblem? first = Check(_sides[0], out DateTime? start, out bool startEmpty);

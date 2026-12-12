@@ -177,6 +177,57 @@ public sealed class TimePickerTests
         Assert.Equal((false, null), (scene.IsOpen(), value.Peek()));
     }
 
+    /// <summary>
+    /// Tab past the popup's cancel button closes it and moves the focus on past the whole field, not to the field's next segment;
+    /// Shift+Tab before the first column closes it and gives the focus back to the field.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A picker of 13:05 (three segments: hour, minute, AM/PM) and a focusable box after it.
+    ///
+    /// Steps:
+    /// - Open the popup from the hour; press Tab five times (three columns, OK, Cancel, then past it); read the popup and the
+    ///   focus. Open it again; press Shift+Tab; read the popup and whether the focus is in the field.
+    ///
+    /// Expected:
+    /// - Closed, the box after the picker focused; closed, the focus in the field; the value still 13:05.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Tab_PastTheEnds_ClosesThePopup()
+    {
+        Signal<TimeOnly?> value = Signal.Create<TimeOnly?>(new TimeOnly(13, 5));
+        Element after = default;
+        await using Scene scene = await Scene.StartAsync(() =>
+        {
+            after = Box().Focusable().Width(20).Height(20);
+            return Row(TimePicker(value), after);
+        });
+        Element group = scene.App.FindByRole(SemanticsRole.Group)[0];
+
+        scene.Open(group);
+        for (int i = 0; i < 5; i++)
+        {
+            _ = scene.App.Keyboard.Press(Key.Tab);
+            _ = scene.App.PumpAndSettle();
+        }
+
+        (bool open, bool past) = (scene.IsOpen(), scene.App.Tree.Focus.Focused == after.Node);
+        scene.Open(group);
+        _ = scene.App.Keyboard.Press(Key.Tab, KeyModifiers.Shift);
+        _ = scene.App.PumpAndSettle();
+        NodeHandle focused = scene.App.Tree.Focus.Focused;
+        bool inField = false;
+        for (NodeHandle at = focused; !at.IsNone; at = scene.App.Tree.Nodes.GetRef(at).Parent)
+        {
+            inField |= at == group.Node;
+        }
+
+        Assert.Equal((false, true), (open, past));
+        Assert.Equal((false, true), (scene.IsOpen(), inField));
+        Assert.Equal(new TimeOnly(13, 5), value.Peek());
+    }
+
     private sealed class Scene : IAsyncDisposable
     {
         private Scene(HeadlessApp app) => App = app;

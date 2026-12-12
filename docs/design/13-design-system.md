@@ -2513,7 +2513,7 @@ public sealed record DateTimeFieldOptions
   - 作者の提案（問いの外）: 年と午前午後の列も、回る一覧と同じ形（`ViewportRows`）で行を 1 度だけ作り、両端に 3 行ぶんの余白を持つ
   - 作者の提案（問いの外）: `ShowDay` などで隠した列の値は、開いた時の日付（値か今日）のものを使う。隠した日が月に無い時は月末にする（Avalonia の `DatePickerPresenter.cs` 541〜543 行目）
   - 作者の提案（問いの外）: 刻みの倍数でない分（欄に打った 10:07 と刻み 15）は、開いた時にその前の倍数（00）の行を真ん中に置く
-  - 作者の提案（問いの外）: ポップアップの中の Alt＋Up・Alt＋Down・F4 は、CalendarDatePicker と同じく、値を変えずに閉じる。Tab はポップアップの中の次のもの（列、確定、取り消し）へ移り、ポップアップの外へ出ると閉じる
+  - 作者の提案（問いの外）: ポップアップの中の Alt＋Up・Alt＋Down・F4 は、CalendarDatePicker と同じく、値を変えずに閉じる。Tab はポップアップの中の次のもの（列、確定、取り消し）へ移り、取り消しの後の Tab は閉じて欄の後ろへ、最初の列の前の Shift+Tab は閉じて欄へ移る。キーは CalendarDatePicker と同じ `select::CloseAndFocusNext`・`CloseAndFocusPrevious` で、文脈は DatePicker の欄が `PrimitiveKeyBindings.PickerFieldContext`（`"PickerField"`、Enter と Space も開く）、TimePicker の区切りの欄が CalendarDatePicker と同じ `DatePickerContext`、列が `PickerColumnContext`（`"PickerColumn"`）、ポップアップが `PickerPopupContext`（`"PickerPopup"`）である
 
 **区切られた欄（`DateTimeField`、その範囲、TimePicker の欄）:**
 

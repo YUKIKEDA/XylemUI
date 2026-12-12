@@ -23,7 +23,7 @@ public sealed partial class VirtualListTests
     ///
     /// Expected:
     /// - 1,200 positions and 12 rows, 12 made. Item 5's row at 605's place (12,100). After the other moves still 12 made, and the
-    ///   box holds the 12 rows, positions 600 to 611 after 600.
+    ///   box holds the 12 rows around the viewport's middle after 600 (12,070, position 603): positions 597 to 608.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -48,7 +48,7 @@ public sealed partial class VirtualListTests
         Assert.Equal((1_200, 12, 12), (count, rows, first));
         Assert.Equal(("row5", 12_100f), (top, at));
         Assert.Equal(12, made);
-        Assert.Equal((600, 611, 12), Rows(app));
+        Assert.Equal((597, 608, 12), Rows(app));
     }
 
     /// <summary>

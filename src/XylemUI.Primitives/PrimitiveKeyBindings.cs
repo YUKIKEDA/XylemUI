@@ -125,7 +125,7 @@ public static class PrimitiveKeyBindings
     public const string PickerColumnContext = "PickerColumn";
 
     /// <summary>
-    /// The context of the popup of a date or a time picker, whose keys close it.
+    /// The context of the popup of a date or a time picker, whose keys close it and take Tab past its ends.
     /// </summary>
     public const string PickerPopupContext = "PickerPopup";
 
@@ -315,6 +315,8 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("alt-up", new SelectActions.Toggle(), PickerPopupContext);
         _ = keymap.Bind("alt-down", new SelectActions.Toggle(), PickerPopupContext);
         _ = keymap.Bind("f4", new SelectActions.Toggle(), PickerPopupContext);
+        _ = keymap.Bind("tab", new SelectActions.CloseAndFocusNext(), PickerPopupContext);
+        _ = keymap.Bind("shift-tab", new SelectActions.CloseAndFocusPrevious(), PickerPopupContext);
     }
 
     // The rows of a list box (design §13.1, "The list and data group", "Keys"): the arrows along the list, the ends, and the pages,
