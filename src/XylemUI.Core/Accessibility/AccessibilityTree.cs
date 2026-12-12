@@ -819,9 +819,9 @@ internal sealed class AccessibilityTree(UiTree tree)
 
     private PartResult RefreshPart(AccessibilityNode owner, NodeHandle start)
     {
-        // The node of the UI tree whose subtree gives the part: the start, or the highest node with a role on the way up to the
-        // owner's node, whose node the update makes. On the way, whatever CollectBelow skips leaves the part empty.
-        NodeHandle top = start;
+        // The part is the start's subtree. No node on the way up to the owner's node has a role or a node: the owner was the nearest
+        // node when the mark was read, and a node that took a role or came out of a hidden or excluded box since was marked itself,
+        // so its part holds this one (BelowAnotherPart). On the way, whatever CollectBelow skips leaves the part empty.
         bool shown = true;
         for (NodeHandle at = start; ; )
         {
@@ -855,18 +855,6 @@ internal sealed class AccessibilityTree(UiTree tree)
                 break;
             }
 
-            // A node on the way that is not the owner was made earlier in this update (the owner was the nearest node when the mark
-            // was read), from the subtree as it is now: the part is done.
-            if (_nodes.ContainsKey(parent))
-            {
-                return PartResult.Same;
-            }
-
-            if (RoleOf(parent, folding: false) != SemanticsRole.None)
-            {
-                top = parent;
-            }
-
             at = parent;
         }
 
@@ -874,22 +862,22 @@ internal sealed class AccessibilityTree(UiTree tree)
         _found.Clear();
         if (shown)
         {
-            if (RoleOf(top, folding: false) != SemanticsRole.None)
+            if (RoleOf(start, folding: false) != SemanticsRole.None)
             {
-                _found.Add(top);
+                _found.Add(start);
             }
             else
             {
-                CollectBelow(top, folding: false);
+                CollectBelow(start, folding: false);
             }
         }
 
-        // The children it gave: the nodes below the top, down to the first node on each path. When they are the children it gives
+        // The children it gave: the nodes below the start, down to the first node on each path. When they are the children it gives
         // now, the owner's list shows it without the walk.
         _partOld.Clear();
-        if (!OldAreFound(owner, top))
+        if (!OldAreFound(owner, start))
         {
-            FindOld(top);
+            FindOld(start);
         }
 
         if (SamePart())
@@ -907,7 +895,7 @@ internal sealed class AccessibilityTree(UiTree tree)
             return PartResult.Same;
         }
 
-        return SplicePart(owner, top) ? PartResult.Changed : PartResult.Whole;
+        return SplicePart(owner, start) ? PartResult.Changed : PartResult.Whole;
     }
 
     // Whether the children a part gave are those it gives now, read from the owner's list, and if so adds them to the old part: the

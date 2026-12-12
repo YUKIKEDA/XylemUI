@@ -656,6 +656,48 @@ public sealed partial class AccessibilityTests
     }
 
     /// <summary>
+    /// A part whose first child stays and that gains a child after it keeps the owner's next child, which stands after the part in
+    /// the owner's list: the old part is read from the list only as far as the nodes found stand in it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column of a button "a", a column with no role 100 by 100 holding a button "x" and a hidden box with no role that holds a
+    ///   text "inside", and a button "z"; the tree made. The column's fixed height keeps "z" in place when the box is shown, so that
+    ///   "z" is not marked.
+    ///
+    /// Steps:
+    /// - Make the column 120 wide, which marks it, and show the box; settle. Read the window's children; compare the tree with one
+    ///   made from scratch.
+    ///
+    /// Expected:
+    /// - The window's children "a", "x", "inside", "z"; the trees the same.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ChildShown_AfterTheFirstOfAPart_KeepsTheOwnersNextChild()
+    {
+        Element column = default;
+        Element inner = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            inner = Box(Elements.Text("inside"));
+            column = Column(Button("x", () => { }), inner).Width(100).Height(100);
+            return Column(Button("a", () => { }), column, Button("z", () => { }));
+        });
+        app.Tree.SetStyle(inner.Node, app.Tree.Nodes.GetRef(inner.Node).Layout.Style with { Hidden = true });
+        _ = app.PumpAndSettle();
+        AccessibilityTree tree = app.AccessibilityTree();
+
+        _ = column.Width(120);
+        app.Tree.SetStyle(inner.Node, app.Tree.Nodes.GetRef(inner.Node).Layout.Style with { Hidden = false });
+        _ = app.PumpAndSettle();
+        string names = string.Join(' ', tree.Root!.Children.Select(c => c.Name ?? c.Role.ToString()));
+        AssertSameAsATreeMadeFromScratch(app);
+
+        Assert.Equal("a x inside z", names);
+    }
+
+    /// <summary>
     /// A description that is one string there already is that string: the error message's name while the node is invalid, and the
     /// app's description alone; one made of two parts is a string of its own (Issue #1236).
     /// </summary>
