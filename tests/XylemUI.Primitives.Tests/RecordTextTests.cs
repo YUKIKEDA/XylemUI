@@ -39,6 +39,8 @@ public sealed class RecordTextTests
                 typeof(MoveTarget<int>),
                 typeof(TabStripOptions<int>),
                 typeof(TabLook<int>),
+                typeof(StepperOptions<int>),
+                typeof(StepLook<int>),
             ]
         );
 }

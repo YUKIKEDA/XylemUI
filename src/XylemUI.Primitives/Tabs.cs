@@ -49,7 +49,14 @@ public static partial class Primitive
         ArgumentNullException.ThrowIfNull(tab);
         ArgumentNullException.ThrowIfNull(content);
         RequireScope(nameof(Tabs));
-        return new TabsState<T, TKey>(selected).Build(items, key, tab, content, strip ?? new TabStripOptions<T>(), stack);
+        return new TabsState<T, TKey>(selected).Build(
+            items,
+            key,
+            TabStripState<T, TKey>.LookOf(tab),
+            content,
+            strip ?? new TabStripOptions<T>(),
+            stack
+        );
     }
 
     // One set of tabs: its strip, its stack, and the tab and the panel of each key, linked for assistive technology once both are
@@ -57,10 +64,7 @@ public static partial class Primitive
     private sealed class TabsState<T, TKey>(Signal<TKey> selected)
         where TKey : notnull
     {
-        private static readonly AccessibilityInfo PanelInfo = new() { Role = SemanticsRole.TabPanel };
-
-        private readonly Dictionary<TKey, NodeHandle> _tabs = [];
-        private readonly Dictionary<TKey, NodeHandle> _panels = [];
+        private readonly TabPanelLinks<TKey> _links = new();
         private TabStripState<T, TKey> _strip = null!;
         private StackState<T, TKey> _stack = null!;
         private UiTree _tree = null!;
@@ -68,65 +72,20 @@ public static partial class Primitive
         public Element Build(
             IReadOnlySignal<IReadOnlyList<T>> items,
             Func<T, TKey> key,
-            Func<TabLook<T>, Element> tab,
+            Func<TabLook<T>, IReadOnlySignal<int>, IReadOnlySignal<StepState>, Element> tab,
             Func<IReadOnlySignal<T>, Element> content,
             TabStripOptions<T> stripOptions,
             StackOptions? stackOptions
         )
         {
             _strip = new TabStripState<T, TKey>(items, key, selected, tab, stripOptions);
-            Element strip = _strip.Build(TabMade);
+            Element strip = _strip.Build(_links.TabMade);
             _strip.Closing = Closing;
             _tree = strip.Tree!;
-            _stack = StackState<T, TKey>.Create(items, key, selected, content, stackOptions, PanelMade, FocusSelectedTab);
+            _links.Tree = _tree;
+            _stack = StackState<T, TKey>.Create(items, key, selected, content, stackOptions, _links.PanelMade, () => FocusSelected(_strip, _tree));
             Element root = stripOptions.Orientation == SemanticsOrientation.Horizontal ? Column(strip, _stack.Element) : Row(strip, _stack.Element);
             return root.PartKeyContext(PrimitiveKeyBindings.TabsContext).OnActionsOf<TabsAction>(Act);
-        }
-
-        private void TabMade(TKey key, Element tab)
-        {
-            _tabs[key] = tab.Node;
-            Scope.OnCleanup(() => Forget(_tabs, key, tab.Node));
-            if (_panels.TryGetValue(key, out NodeHandle panel))
-            {
-                Link(tab.Node, panel);
-            }
-        }
-
-        private void PanelMade(TKey key, Element panel)
-        {
-            _tree.SetPartAccessibility(panel.Node, PanelInfo);
-            _panels[key] = panel.Node;
-            Scope.OnCleanup(() => Forget(_panels, key, panel.Node));
-            if (_tabs.TryGetValue(key, out NodeHandle tab))
-            {
-                Link(tab, panel.Node);
-            }
-        }
-
-        private static void Forget(Dictionary<TKey, NodeHandle> nodes, TKey key, NodeHandle node)
-        {
-            if (nodes.TryGetValue(key, out NodeHandle kept) && kept == node)
-            {
-                _ = nodes.Remove(key);
-            }
-        }
-
-        // The tab controls its panel, and the panel is named by its tab (APG's Tabs; design §13.1, the table of the roles).
-        private void Link(NodeHandle tab, NodeHandle panel)
-        {
-            _tree.AddAccessibilityRelation(tab, AccessibilityRelation.Controls, panel);
-            _tree.AddAccessibilityRelation(panel, AccessibilityRelation.LabelledBy, tab);
-        }
-
-        // The content of a tab with no node that takes the focus: the tab takes it (WinUI's TabView.cpp lines 998 to 1002).
-        private void FocusSelectedTab()
-        {
-            NodeHandle node = _strip.SelectedNode();
-            if (!node.IsNone && _tree.Focus.CanFocus(node))
-            {
-                _ = _tree.Focus.Focus(node);
-            }
         }
 
         // A tab asked to close while the focus is in its content: the content shown next takes the focus, as after Control+Tab.
@@ -171,6 +130,66 @@ public static partial class Primitive
             {
                 _ = _tree.Focus.Focus(tab);
             }
+        }
+    }
+
+    // The content of a tab or a step with no node that takes the focus: the selected tab takes it (WinUI's TabView.cpp lines 998 to
+    // 1002).
+    private static void FocusSelected<T, TKey>(TabStripState<T, TKey> strip, UiTree tree)
+        where TKey : notnull
+    {
+        NodeHandle node = strip.SelectedNode();
+        if (!node.IsNone && tree.Focus.CanFocus(node))
+        {
+            _ = tree.Focus.Focus(node);
+        }
+    }
+
+    // The tab and the panel of each key of a set of tabs or a stepper, linked for assistive technology once both are made: the panel
+    // is a TabPanel, the tab controls it, and it is named by the tab (APG's Tabs; design §13.1, the table of the roles).
+    private sealed class TabPanelLinks<TKey>
+        where TKey : notnull
+    {
+        private static readonly AccessibilityInfo PanelInfo = new() { Role = SemanticsRole.TabPanel };
+
+        private readonly Dictionary<TKey, NodeHandle> _tabs = [];
+        private readonly Dictionary<TKey, NodeHandle> _panels = [];
+
+        public UiTree Tree { get; set; } = null!;
+
+        public void TabMade(TKey key, Element tab)
+        {
+            _tabs[key] = tab.Node;
+            Scope.OnCleanup(() => Forget(_tabs, key, tab.Node));
+            if (_panels.TryGetValue(key, out NodeHandle panel))
+            {
+                Link(tab.Node, panel);
+            }
+        }
+
+        public void PanelMade(TKey key, Element panel)
+        {
+            Tree.SetPartAccessibility(panel.Node, PanelInfo);
+            _panels[key] = panel.Node;
+            Scope.OnCleanup(() => Forget(_panels, key, panel.Node));
+            if (_tabs.TryGetValue(key, out NodeHandle tab))
+            {
+                Link(tab, panel.Node);
+            }
+        }
+
+        private static void Forget(Dictionary<TKey, NodeHandle> nodes, TKey key, NodeHandle node)
+        {
+            if (nodes.TryGetValue(key, out NodeHandle kept) && kept == node)
+            {
+                _ = nodes.Remove(key);
+            }
+        }
+
+        private void Link(NodeHandle tab, NodeHandle panel)
+        {
+            Tree.AddAccessibilityRelation(tab, AccessibilityRelation.Controls, panel);
+            Tree.AddAccessibilityRelation(panel, AccessibilityRelation.LabelledBy, tab);
         }
     }
 }

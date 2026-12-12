@@ -15,8 +15,10 @@ public static partial class Primitive
     /// there are items: when the selected tab's item leaves, the tab after it is selected, else the one before; a key no item has
     /// selects the first tab that can be chosen; with no item, the signal stays as it is. The strip writes the key it selects back.
     /// A press on a tab selects it and focuses it. Tab stops once in the strip, at the selected tab. The arrows along the strip move
-    /// the focus to the tab before or after that can be chosen, round the ends, and select it; Home and End go to the first and the
-    /// last such tab. Enter and Space go on to the ancestors. The selected tab is scrolled into view when the tabs overflow, and
+    /// the focus to the tab before or after that can be chosen, round the ends; Home and End go to the first and the last such tab.
+    /// By default the tab the focus moves to is selected, and Enter and Space go on to the ancestors; with
+    /// <see cref="TabStripOptions{T}.Selection"/> at <see cref="TabSelection.Manual"/>, the keys move the focus alone, and Enter and
+    /// Space select the focused tab. The selected tab is scrolled into view when the tabs overflow, and
     /// with <see cref="TabStripOptions{T}.ScrollButton"/> two buttons scroll them. A tab that can be closed asks for its close
     /// (<see cref="TabStripOptions{T}.CloseRequested"/>) with its close button, Delete, and the middle button pressed and released on
     /// it; with <see cref="TabStripOptions{T}.MoveRequested"/>, a tab dragged within the strip asks to move. Assistive technology
@@ -46,7 +48,7 @@ public static partial class Primitive
         ArgumentNullException.ThrowIfNull(selected);
         ArgumentNullException.ThrowIfNull(tab);
         RequireScope(nameof(TabStrip));
-        return new TabStripState<T, TKey>(items, key, selected, tab, options ?? new TabStripOptions<T>()).Build(null);
+        return new TabStripState<T, TKey>(items, key, selected, TabStripState<T, TKey>.LookOf(tab), options ?? new TabStripOptions<T>()).Build(null);
     }
 
     /// <summary>
@@ -57,13 +59,13 @@ public static partial class Primitive
     /// <param name="items">The items.</param>
     /// <param name="key">The key of an item.</param>
     /// <param name="selected">The key of the selected tab.</param>
-    /// <param name="look">Makes the look of a tab.</param>
+    /// <param name="look">Makes the look of a tab from its look's values, its place from 0, and its step's state.</param>
     /// <param name="settings">The settings.</param>
     internal sealed class TabStripState<T, TKey>(
         IReadOnlySignal<IReadOnlyList<T>> items,
         Func<T, TKey> key,
         Signal<TKey> selected,
-        Func<TabLook<T>, Element> look,
+        Func<TabLook<T>, IReadOnlySignal<int>, IReadOnlySignal<StepState>, Element> look,
         TabStripOptions<T> settings
     )
         where TKey : notnull
@@ -91,6 +93,9 @@ public static partial class Primitive
         private readonly Dictionary<TKey, Tab> _tabs = [];
         private readonly Dictionary<NodeHandle, Tab> _tabAt = [];
         private readonly Signal<int> _count = Signal.Create(0);
+
+        // The place of the key selected last, -1 for none: whether a step can be reached reads it.
+        private readonly Signal<int> _currentPlace = Signal.Create(-1);
         private readonly ScrollState _scroll = new();
         private UiTree _tree = null!;
         private IReadOnlyList<T> _items = [];
@@ -108,10 +113,13 @@ public static partial class Primitive
         // Whether the selected tab is scrolled into view when the items next change: a move was asked.
         private bool _revealOnChange;
 
-        // The accessibility values of the tabs by place, selected and not, for the number of tabs they were made for.
+        // The accessibility values of the tabs by place and step state, selected and not, for the number of tabs and the strings they
+        // were made for.
         private AccessibilityInfo?[] _infoOn = [];
         private AccessibilityInfo?[] _infoOff = [];
         private int _infoCount = -1;
+        private IReadOnlySignal<PrimitiveStrings>? _strings;
+        private PrimitiveStrings? _infoStrings;
 
         // The tab the middle button went down on, until it comes up.
         private Tab? _middle;
@@ -127,12 +135,35 @@ public static partial class Primitive
         public Action<TKey, Element>? TabMade { get; set; }
 
         /// <summary>
+        /// Gets or sets the state of an item's step, which assistive technology reads as the tab's description; <see langword="null"/>
+        /// for a strip of tabs, whose tabs have none. A stepper sets it before <see cref="Build"/>.
+        /// </summary>
+        public Func<T, StepState>? StepStates { get; set; }
+
+        /// <summary>
+        /// Gets or sets whether a step can be reached from the selected one, with its item, its place, and the place of the selected
+        /// step (-1 for none); <see langword="null"/> when every tab can. A step that cannot is disabled until it can. A linear
+        /// stepper sets it before <see cref="Build"/>.
+        /// </summary>
+        public Func<T, int, int, bool>? Reach { get; set; }
+
+        /// <summary>
         /// Gets or sets what is told of a tab's key just before its close is asked: a set of tabs gives the focus in its content to
         /// the content shown next.
         /// </summary>
         public Action<TKey>? Closing { get; set; }
 
         private bool Horizontal => settings.Orientation == SemanticsOrientation.Horizontal;
+
+        private bool Manual => settings.Selection == TabSelection.Manual;
+
+        /// <summary>
+        /// Makes the look function of a strip of tabs, which takes the look's values alone.
+        /// </summary>
+        /// <param name="tab">Makes the look of a tab.</param>
+        /// <returns>The look function.</returns>
+        public static Func<TabLook<T>, IReadOnlySignal<int>, IReadOnlySignal<StepState>, Element> LookOf(Func<TabLook<T>, Element> tab) =>
+            (look, _, _) => tab(look);
 
         /// <summary>
         /// Makes the strip's nodes.
@@ -144,6 +175,11 @@ public static partial class Primitive
             TabMade = tabMade;
             Element list = Horizontal ? Row() : Column();
             (_tree, List) = (list.Tree!, list.Node);
+            if (StepStates is not null)
+            {
+                _strings = PrimitiveStrings.Use();
+            }
+
             _ = Effect.Create(Sync);
             _ = list.For(items, key, MakeTab);
 
@@ -162,12 +198,18 @@ public static partial class Primitive
                     }
                 )
             );
-            _ = list.PartKeyContext(
-                    Horizontal
-                        ? PrimitiveKeyBindings.TabStripContext + " " + PrimitiveKeyBindings.HorizontalContext
-                        : PrimitiveKeyBindings.TabStripContext
-                )
-                .OnActionsOf<TabStripAction>(Act);
+            string context = PrimitiveKeyBindings.TabStripContext;
+            if (Horizontal)
+            {
+                context += " " + PrimitiveKeyBindings.HorizontalContext;
+            }
+
+            if (Manual)
+            {
+                context += " " + PrimitiveKeyBindings.ManualContext;
+            }
+
+            _ = list.PartKeyContext(context).OnActionsOf<TabStripAction>(Act);
 
             // The viewport scrolls along the strip; a box that scrolls has no automatic minimum, so it shrinks and the tabs overflow.
             Element viewport = Horizontal
@@ -395,7 +437,7 @@ public static partial class Primitive
 
             if (replacement < 0)
             {
-                replacement = Find(-1, 1, wrap: false);
+                replacement = Find(-1, 1, wrap: false, repair: true);
             }
 
             if (replacement < 0)
@@ -414,7 +456,7 @@ public static partial class Primitive
             {
                 for (int i = place + 1; i < old.Count; i++)
                 {
-                    if (_indexOf.TryGetValue(key(old[i]), out int now) && (pass == 1 || CanChoose(now)))
+                    if (_indexOf.TryGetValue(key(old[i]), out int now) && (pass == 1 || CanTake(now)))
                     {
                         return now;
                     }
@@ -422,7 +464,7 @@ public static partial class Primitive
 
                 for (int i = place - 1; i >= 0; i--)
                 {
-                    if (_indexOf.TryGetValue(key(old[i]), out int now) && (pass == 1 || CanChoose(now)))
+                    if (_indexOf.TryGetValue(key(old[i]), out int now) && (pass == 1 || CanTake(now)))
                     {
                         return now;
                     }
@@ -458,9 +500,23 @@ public static partial class Primitive
             return !_tabs.TryGetValue(key(item), out Tab? tab) || IsEnabledByMarks(_tree, tab.Node);
         }
 
+        // Whether the strip may select the item at an index in place of a key that left or that no item has: as CanChoose, but a step
+        // that cannot be reached from the step selected last is taken too, since the place it is reached from is the one replaced
+        // (a stepper's reach limits what the user chooses, not what the strip selects in place of a key).
+        private bool CanTake(int index)
+        {
+            if (Reach is null)
+            {
+                return CanChoose(index);
+            }
+
+            T item = _items[index];
+            return (settings.IsEnabled is not { } enabled || enabled(item)) && IsEnabledByMarks(_tree, List);
+        }
+
         // The index of the item that can be chosen from an index by a step, past the others; round the ends when wrap is set, else
         // stopping at them. -1 when none can.
-        private int Find(int from, int by, bool wrap)
+        private int Find(int from, int by, bool wrap, bool repair = false)
         {
             int count = _items.Count;
             for (int step = 1; step <= count; step++)
@@ -475,7 +531,7 @@ public static partial class Primitive
                     return -1;
                 }
 
-                if (CanChoose(at))
+                if (repair ? CanTake(at) : CanChoose(at))
                 {
                     return at;
                 }
@@ -488,6 +544,7 @@ public static partial class Primitive
         private void Select(TKey k, bool has)
         {
             (_current, _hasCurrent) = (k, has);
+            _currentPlace.Set(has && _indexOf.TryGetValue(k, out int place) ? place : -1);
             Tab? next = has && _tabs.TryGetValue(k, out Tab? found) ? found : null;
             if (_selectedTab != next)
             {
@@ -524,12 +581,22 @@ public static partial class Primitive
         {
             TKey k = key(item.Get());
             var selectedNow = Signal.Create(_hasCurrent && Keys.Equals(k, _current));
-            IReadOnlySignal<bool> enabled = settings.IsEnabled is { } isEnabled ? Computed.Create(() => isEnabled(item.Get())) : Signal.Create(true);
+            Func<T, bool>? isEnabled = settings.IsEnabled;
+            Func<T, int, int, bool>? reach = Reach;
+            bool limited = isEnabled is not null || reach is not null;
+            IReadOnlySignal<bool> enabled = limited
+                ? Computed.Create(() =>
+                    (isEnabled is null || isEnabled(item.Get())) && (reach is null || reach(item.Get(), place.Get(), _currentPlace.Get()))
+                )
+                : Signal.Create(true);
+            IReadOnlySignal<StepState> stepState = StepStates is { } stateOf
+                ? Computed.Create(() => stateOf(item.Get()))
+                : Signal.Create(StepState.None);
             bool closes = settings.IsClosable is not null && settings.CloseRequested is not null;
             IReadOnlySignal<bool> closable = closes ? Computed.Create(() => settings.IsClosable!(item.Get())) : Signal.Create(false);
             Element? closeButton = closes && settings.CloseButton is { } icon ? CloseButton(icon(), k, closable, selectedNow) : null;
-            Element element = look(new TabLook<T>(item, selectedNow, enabled, closable, closeButton)).Focusable();
-            if (settings.IsEnabled is not null)
+            Element element = look(new TabLook<T>(item, selectedNow, enabled, closable, closeButton), place, stepState).Focusable();
+            if (limited)
             {
                 _ = element.Disabled(Computed.Create(() => !enabled.Get()));
             }
@@ -559,7 +626,7 @@ public static partial class Primitive
                 _ = element
                     .DragSource(
                         () => new TabDrag(this, k),
-                        new DragSourceOptions { Preview = () => look(new TabLook<T>(item, selectedNow, enabled, closable, null)) }
+                        new DragSourceOptions { Preview = () => look(new TabLook<T>(item, selectedNow, enabled, closable, null), place, stepState) }
                     )
                     .DropTarget(
                         new DropTargetOptions<TabDrag>
@@ -588,7 +655,7 @@ public static partial class Primitive
             {
                 bool on = selectedNow.Get();
                 tree.SetPseudoState(tab.Node, PseudoState.Selected, on);
-                tree.SetPartAccessibility(tab.Node, InfoAt(place.Get() + 1, _count.Get(), on));
+                tree.SetPartAccessibility(tab.Node, InfoAt(place.Get() + 1, _count.Get(), on, stepState.Get()));
                 tree.SetTabStop(tab.Node, on);
             });
             Scope.OnCleanup(() =>
@@ -633,6 +700,13 @@ public static partial class Primitive
                 return;
             }
 
+            // A tab that cannot be chosen is disabled, and a disabled tab loses the focus, so the focused tab can be chosen.
+            if (e.Action.Step == TabStep.Select)
+            {
+                selected.Set(from.Key);
+                return;
+            }
+
             if (e.Action.Step == TabStep.Close)
             {
                 if (!RequestClose(from.Key))
@@ -660,24 +734,38 @@ public static partial class Primitive
                 _ = _tree.Focus.Focus(to.Node);
             }
 
-            selected.Set(to.Key);
+            if (!Manual)
+            {
+                selected.Set(to.Key);
+            }
         }
 
-        // The accessibility value of a tab at a place among a number of tabs, selected or not: made once for each place while the
-        // number stays, so that a change of the selection, and a move that keeps the number, allocates nothing.
-        private AccessibilityInfo InfoAt(int place, int count, bool on)
+        // The accessibility value of a tab at a place among a number of tabs, selected or not, with its step's state: made once for
+        // each place and state while the number and the strings stay, so that a change of the selection or of a step's state, and a
+        // move that keeps the number, allocates nothing. A step that is done or in error is described so (design §13.1, round 2's
+        // question 9).
+        private AccessibilityInfo InfoAt(int place, int count, bool on, StepState state)
         {
-            if (count != _infoCount)
+            PrimitiveStrings? strings = _strings?.Get();
+            if (count != _infoCount || !ReferenceEquals(strings, _infoStrings))
             {
-                (_infoCount, _infoOn, _infoOff) = (count, new AccessibilityInfo?[count], new AccessibilityInfo?[count]);
+                int size = _strings is null ? count : count * 3;
+                (_infoCount, _infoStrings, _infoOn, _infoOff) = (count, strings, new AccessibilityInfo?[size], new AccessibilityInfo?[size]);
             }
 
             AccessibilityInfo?[] infos = on ? _infoOn : _infoOff;
-            return infos[place - 1] ??= new AccessibilityInfo
+            int slot = _strings is null ? place - 1 : ((int)state * count) + place - 1;
+            return infos[slot] ??= new AccessibilityInfo
             {
                 Role = SemanticsRole.TabItem,
                 States = on ? SemanticsStates.Selected : SemanticsStates.None,
                 PositionInSet = place,
+                Description = state switch
+                {
+                    StepState.Completed => strings!.StepCompletedDescription,
+                    StepState.Error => strings!.StepErrorDescription,
+                    _ => null,
+                },
             };
         }
 

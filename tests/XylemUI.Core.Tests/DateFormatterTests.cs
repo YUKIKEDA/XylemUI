@@ -1529,6 +1529,46 @@ public sealed class DateFormatterTests
     }
 
     /// <summary>
+    /// A format with a least count of year digits writes each year field with that many digits at least, in the locale's zero, its
+    /// ranges too, and reads what it writes (design §4.11, §13.1 "誤り", PR #1003's question 23).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - en's yMd (M/d/y), ja's (y/M/d), and ar-EG's (d!/M!/y, Arabic-Indic digits), each with at least 4 year digits.
+    ///
+    /// Steps:
+    /// - Write 0026-11-14, 0999-11-14, and 2026-11-14 with en's; 0026-11-14 with ja's and ar-EG's; the range 0026-11-14 to
+    ///   0026-11-20 with en's; read en's text of 0026-11-14 back.
+    /// - Ask for 0 and 5 digits.
+    ///
+    /// Expected:
+    /// - 11/14/0026, 11/14/0999, 11/14/2026; 0026/11/14; ١٤!/١١!/٠٠٢٦; 11/14/0026~–~11/20/0026 (the range of en's yMd, which
+    ///   writes both dates whole); 0026-11-14; the format without the least count still writes 11/14/26.
+    /// - ArgumentOutOfRangeException for both.
+    /// </remarks>
+    [Fact]
+    public void WithMinimumYearDigits_WritesFourDigits_AndParsesTheSame()
+    {
+        DateFormatter en = DateFormatter.FromSkeleton(CldrLocales.En, "yMd", false);
+        DateFormatter en4 = en.WithMinimumYearDigits(4);
+        DateFormatter ja4 = DateFormatter.FromSkeleton(CldrLocales.Ja, "yMd", false).WithMinimumYearDigits(4);
+        DateFormatter arEG4 = DateFormatter.FromSkeleton(ByTag["ar-EG"], "yMd", false).WithMinimumYearDigits(4);
+        var year26 = new DateOnly(26, 11, 14);
+
+        Assert.Equal("11/14/0026", en4.Of(year26).ToString());
+        Assert.Equal("11/14/0999", en4.Of(new DateOnly(999, 11, 14)).ToString());
+        Assert.Equal("11/14/2026", en4.Of(new DateOnly(2026, 11, 14)).ToString());
+        Assert.Equal("0026/11/14", ja4.Of(year26).ToString());
+        Assert.Equal(Marked("١٤!/١١!/٠٠٢٦"), arEG4.Of(year26).ToString());
+        Assert.Equal(Marked("11/14/0026~–~11/20/0026"), en4.OfRange(year26, new DateOnly(26, 11, 20)).ToString());
+        Assert.True(en4.TryParse("11/14/0026", out DateOnly read));
+        Assert.Equal(year26, read);
+        Assert.Equal("11/14/26", en.Of(year26).ToString());
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => en.WithMinimumYearDigits(0));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => en.WithMinimumYearDigits(5));
+    }
+
+    /// <summary>
     /// A space of a pattern takes U+0020, U+00A0, U+202F, or U+3000, one of them; the bidi marks are skipped anywhere and white space
     /// at the ends; full-width punctuation is read as its ASCII character (design §4.11, "Separators, am and pm, full-width
     /// symbols").

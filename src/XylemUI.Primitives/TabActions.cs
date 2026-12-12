@@ -19,6 +19,9 @@ internal enum TabStep
 
     /// <summary>Asks to close the focused tab.</summary>
     Close,
+
+    /// <summary>Selects the focused tab.</summary>
+    Select,
 }
 
 /// <summary>
@@ -41,13 +44,14 @@ public abstract class TabStripAction : IAction
 /// <summary>
 /// The actions of a tab strip (design §13.1, "The container group", "Keys"; §7, "The default keys and actions"). The tab strip
 /// whose tab has the focus handles them: the focus moves to a tab that can be chosen, past those that cannot, and the tab moved to
-/// is selected; or the focused tab is asked to close.
+/// is selected, in a strip that selects automatically (<see cref="TabSelection.Automatic"/>); the focused tab is selected, in a strip
+/// that selects by hand (<see cref="TabSelection.Manual"/>); or the focused tab is asked to close.
 /// </summary>
 public static class TabStripActions
 {
     /// <summary>
-    /// Selects the tab before the focused one, round the start; the default of the left arrow in a strip that runs across, and of
-    /// the up arrow in one that runs down.
+    /// Moves the focus to the tab before the focused one, round the start, and selects it in a strip that selects automatically; the
+    /// default of the left arrow in a strip that runs across, and of the up arrow in one that runs down.
     /// </summary>
     [Action("tabstrip::SelectPrevious")]
     public sealed class SelectPrevious : TabStripAction
@@ -57,8 +61,8 @@ public static class TabStripActions
     }
 
     /// <summary>
-    /// Selects the tab after the focused one, round the end; the default of the right arrow in a strip that runs across, and of the
-    /// down arrow in one that runs down.
+    /// Moves the focus to the tab after the focused one, round the end, and selects it in a strip that selects automatically; the
+    /// default of the right arrow in a strip that runs across, and of the down arrow in one that runs down.
     /// </summary>
     [Action("tabstrip::SelectNext")]
     public sealed class SelectNext : TabStripAction
@@ -68,7 +72,8 @@ public static class TabStripActions
     }
 
     /// <summary>
-    /// Selects the first tab that can be chosen; the default of Home in a tab strip.
+    /// Moves the focus to the first tab that can be chosen, and selects it in a strip that selects automatically; the default of Home
+    /// in a tab strip.
     /// </summary>
     [Action("tabstrip::SelectFirst")]
     public sealed class SelectFirst : TabStripAction
@@ -78,7 +83,8 @@ public static class TabStripActions
     }
 
     /// <summary>
-    /// Selects the last tab that can be chosen; the default of End in a tab strip.
+    /// Moves the focus to the last tab that can be chosen, and selects it in a strip that selects automatically; the default of End in
+    /// a tab strip.
     /// </summary>
     [Action("tabstrip::SelectLast")]
     public sealed class SelectLast : TabStripAction
@@ -96,6 +102,17 @@ public static class TabStripActions
     {
         /// <inheritdoc/>
         internal override TabStep Step => TabStep.Close;
+    }
+
+    /// <summary>
+    /// Selects the focused tab; the default of Enter and Space in a tab strip that selects by hand (<see cref="TabSelection.Manual"/>),
+    /// a stepper's included. It acts when the key goes down.
+    /// </summary>
+    [Action("tabstrip::Select")]
+    public sealed class Select : TabStripAction
+    {
+        /// <inheritdoc/>
+        internal override TabStep Step => TabStep.Select;
     }
 }
 

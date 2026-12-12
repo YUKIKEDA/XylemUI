@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Numerics;
+using System.Text;
 using XylemUI.Testing.XUnit;
 using static XylemUI.Elements;
 using static XylemUI.Primitives.Primitive;
@@ -393,6 +394,155 @@ public sealed partial class AccessibilityTests
         }
 
         PerformanceAssert.DoesNotAllocate(1_000, Step);
+    }
+
+    /// <summary>
+    /// The accessibility stage of a scroll of a virtualized list that swaps a row, with the accessibility tree made, allocates only
+    /// the node it makes for the row that comes in: the list's node finds its children again into buffers kept across updates
+    /// (Issue #1124). Before the fix, each such stage allocated 2,816 bytes here, 2,496 of them dropped in the stage: a copy of the
+    /// 41 children found (680), a set of them (1,464), and a copy of the list's 41 child nodes (352).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A virtualized list of 10,000 rows 20 high (each a box with the text "row N", a ListItem named by its text) in a box 200 x 300
+    ///   that scrolls, scrolled to 1,000, which lays out rows 37 to 77; the tree made.
+    ///
+    /// Steps:
+    /// - 1,040 frames, the first 40 to warm up: scroll to 1,020 or 1,000 by the frame's number, which takes out row 37 and makes row
+    ///   78, or the other way round; materialize the rows and run the layout pass as a frame does; then count the bytes this thread
+    ///   allocates in the accessibility stage (UpdateAccessibility), and read whether the list's last child is another node.
+    /// - Count what one node allocates when made (AccessibilityNode, with its lists of links and of children), and what its name
+    ///   allocates, folded from the row's text into a builder and copied out ("row 37" and "row 78" have the same length).
+    /// - The bytes are counted with GC.GetAllocatedBytesForCurrentThread, not PerformanceAssert: the steady state allocates the new
+    ///   node in each frame.
+    ///
+    /// Expected:
+    /// - The list's last child is another node in each of the 1,000 measured frames, and each stage allocates exactly one node and
+    ///   its name: 280 + 40 = 320 bytes.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SteadyState_ScrollSwappingARowWithTheTree_AllocatesOnlyTheNewNode()
+    {
+        Signal<IReadOnlyList<int>> items = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, 10_000)]);
+        var state = new VirtualListState();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Box()
+                .Width(200)
+                .Height(300)
+                .Overflow(Overflow.Visible, Overflow.Scroll)
+                .VirtualFor(items, static i => i, static item => Box(Elements.Text(() => $"row {item.Get()}")).Height(20), state)
+        );
+        _ = app.PumpAndSettle();
+        state.Scroll.ScrollTo(new Vector2(0, 1_000));
+        _ = app.PumpAndSettle();
+        AccessibilityTree accessibility = app.AccessibilityTree();
+        AccessibilityNode list = accessibility.Root!.Children[0];
+        UiTree tree = app.Tree;
+        var bytes = new long[1_000];
+        int swaps = 0;
+        for (int i = -40; i < bytes.Length; i++)
+        {
+            AccessibilityNode last = list.Children[^1];
+            state.Scroll.ScrollTo(new Vector2(0, (i & 1) == 0 ? 1_020 : 1_000));
+            _ = tree.Materialize(0);
+            LayoutEngine.RunLayoutPass(tree);
+            for (int round = 1; round <= 8 && tree.Materialize(round); round++)
+            {
+                LayoutEngine.RunLayoutPass(tree);
+            }
+
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            tree.UpdateAccessibility();
+            long after = GC.GetAllocatedBytesForCurrentThread();
+            if (i >= 0)
+            {
+                bytes[i] = after - before;
+                swaps += list.Children[^1] != last ? 1 : 0;
+            }
+        }
+
+        _ = app.PumpAndSettle();
+        long node = Allocated(static () => new AccessibilityNode(new AccessibilityNodeId(1), default));
+        var folded = new StringBuilder("row 37");
+        long name = Allocated(folded.ToString);
+
+        Assert.Equal((1_000, 280L, 40L, 320L, 320L), (swaps, node, name, bytes.Min(), bytes.Max()));
+    }
+
+    /// <summary>
+    /// A row that comes in at the start of a virtualized list and holds nodes nested two deep is made whole, and the rows after it stay
+    /// the list's: each update finds its children into a buffer that the making of a node below it does not write (Issue #1124).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A virtualized list of 1,000 rows 40 high in a box 200 x 200 that scrolls. Each row holds a Group "g N" of two buttons "a N" and
+    ///   "b N", then a button "c N"; the tree made; scrolled to 400 and settled.
+    ///
+    /// Steps:
+    /// - Scroll to 360, which brings row 2 in before the others (the list lays out 250 past each edge); settle; compare with a tree
+    ///   made from scratch. Scroll to 0; settle; compare again.
+    ///
+    /// Expected:
+    /// - Row 2 is the list's first child, holding the Group (with "a 2" and "b 2") and "c 2"; the trees are the same at each
+    ///   comparison. A Make or a Refresh that walked the list it collects into, not its copy, read the children of the row it had
+    ///   just made as the next ones: rows took the buttons of another row, and the list took a button of row 2.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RowSwap_ARowWithNestedNodesComingInFirst_LeavesTheTreeAsOneMadeFromScratch()
+    {
+        Signal<IReadOnlyList<int>> items = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, 1_000)]);
+        var state = new VirtualListState();
+        Element list = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            list = Box()
+                .Width(200)
+                .Height(200)
+                .Overflow(Overflow.Visible, Overflow.Scroll)
+                .VirtualFor(
+                    items,
+                    static i => i,
+                    static item =>
+                    {
+                        int value = item.Get();
+                        Element group = Row(Button($"a {value}", () => { }), Button($"b {value}", () => { }))
+                            .Accessible(new AccessibilityInfo { Role = SemanticsRole.Group, Name = $"g {value}" });
+                        return Row(group, Button($"c {value}", () => { })).Height(40);
+                    },
+                    state
+                )
+        );
+        _ = app.PumpAndSettle();
+        _ = app.AccessibilityTree();
+        state.Scroll.ScrollTo(new Vector2(0, 400));
+        _ = app.PumpAndSettle();
+
+        state.Scroll.ScrollTo(new Vector2(0, 360));
+        _ = app.PumpAndSettle();
+        AccessibilityNode first = app.AccessibilityTree().Find(list.Node)!.Children[0];
+        string firstRow = string.Join(
+            ' ',
+            first.Children.Select(child =>
+                child.Name + (child.Children.Count > 0 ? "(" + string.Join(',', child.Children.Select(c => c.Name)) + ")" : string.Empty)
+            )
+        );
+        AssertSameAsATreeMadeFromScratch(app);
+        state.Scroll.ScrollTo(Vector2.Zero);
+        _ = app.PumpAndSettle();
+        AssertSameAsATreeMadeFromScratch(app);
+
+        Assert.Equal("g 2(a 2,b 2) c 2", firstRow);
+    }
+
+    private static long Allocated(Func<object> make)
+    {
+        _ = make();
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        object made = make();
+        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        GC.KeepAlive(made);
+        return bytes;
     }
 
     /// <summary>

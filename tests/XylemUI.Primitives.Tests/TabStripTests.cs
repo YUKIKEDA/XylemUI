@@ -168,6 +168,82 @@ public sealed class TabStripTests
     }
 
     /// <summary>
+    /// A strip that selects by hand moves the focus alone with the arrows, Home, and End, round the ends and past the tabs that
+    /// cannot be chosen, and selects the focused tab with Enter and Space.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A strip that runs across and selects by hand, tabs "a" to "d", "c" not enabled, "a" selected and focused.
+    ///
+    /// Steps:
+    /// - Right, Right, Enter, Left, Space, End, Home, Left; read after each, and whether each key was handled.
+    ///
+    /// Expected:
+    /// - a focused b; a focused d (past "c"); d focused d; d focused b; b focused b; b focused d; b focused a; b focused d (round the
+    ///   start). Every key handled.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Manual_KeysMoveTheFocusAlone_AndEnterAndSpaceSelect()
+    {
+        await using Scene scene = await Scene.StartAsync(
+            new TabStripOptions<string> { Selection = TabSelection.Manual, IsEnabled = s => s != "c" },
+            "a"
+        );
+        _ = scene.App.Focus(scene.Tabs["a"]);
+        var seen = new List<string>();
+        var handled = new List<bool>();
+
+        foreach (Key key in (Key[])[Key.Right, Key.Right, Key.Enter, Key.Left, Key.Space, Key.End, Key.Home, Key.Left])
+        {
+            handled.Add(scene.App.Keyboard.Press(key));
+            _ = scene.App.PumpAndSettle();
+            seen.Add(scene.State());
+        }
+
+        Assert.Equal(["a focused b", "a focused d", "d focused d", "d focused b", "b focused b", "b focused d", "b focused a", "b focused d"], seen);
+        Assert.All(handled, Assert.True);
+    }
+
+    /// <summary>
+    /// A strip that selects by hand takes Tab once, at the selected tab, whichever tab the arrows left the focus on; a press selects
+    /// the tab and focuses it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A strip that selects by hand, tabs "a" to "d", "a" selected and focused.
+    ///
+    /// Steps:
+    /// - Right twice; Tab; read; Shift+Tab; read. Click "d"; read.
+    ///
+    /// Expected:
+    /// - a focused after; a focused a; d focused d.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Manual_TabStopsAtTheSelectedTab_AndAPressSelects()
+    {
+        await using Scene scene = await Scene.StartAsync(new TabStripOptions<string> { Selection = TabSelection.Manual }, "a");
+        _ = scene.App.Focus(scene.Tabs["a"]);
+        var seen = new List<string>();
+
+        _ = scene.App.Keyboard.Press(Key.Right);
+        _ = scene.App.Keyboard.Press(Key.Right);
+        _ = scene.App.PumpAndSettle();
+        _ = scene.App.Keyboard.Press(Key.Tab);
+        _ = scene.App.PumpAndSettle();
+        seen.Add(scene.State());
+        _ = scene.App.Keyboard.Press(Key.Tab, KeyModifiers.Shift);
+        _ = scene.App.PumpAndSettle();
+        seen.Add(scene.State());
+        scene.App.Pointer.Click(scene.Tabs["d"]);
+        _ = scene.App.PumpAndSettle();
+        seen.Add(scene.State());
+
+        Assert.Equal(["a focused after", "a focused a", "d focused d"], seen);
+    }
+
+    /// <summary>
     /// When the selected tab's item leaves, the tab after it that can be chosen is selected, else the one before; a key no item has
     /// selects the first tab that can be chosen; with no item, the key stays.
     /// </summary>
@@ -487,17 +563,19 @@ public sealed class TabStripTests
     }
 
     /// <summary>
-    /// The arguments and the options are checked: null arguments when made, and an orientation that is neither way.
+    /// The arguments and the options are checked: null arguments when made, an orientation that is neither way, and a way of
+    /// selecting that is neither.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - None.
     ///
     /// Steps:
-    /// - Set the orientation to None; make a strip with each argument null in turn.
+    /// - Set the orientation to None, and the selection to 2; make a strip with each argument null in turn.
     ///
     /// Expected:
-    /// - ArgumentOutOfRangeException naming Orientation; ArgumentNullException naming items, key, selected, and tab.
+    /// - ArgumentOutOfRangeException naming Orientation, then Selection; ArgumentNullException naming items, key, selected, and
+    ///   tab.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -506,6 +584,10 @@ public sealed class TabStripTests
         Assert.Equal(
             "Orientation",
             Assert.Throws<ArgumentOutOfRangeException>(() => new TabStripOptions<string> { Orientation = SemanticsOrientation.None }).ParamName
+        );
+        Assert.Equal(
+            "Selection",
+            Assert.Throws<ArgumentOutOfRangeException>(() => new TabStripOptions<string> { Selection = (TabSelection)2 }).ParamName
         );
         var items = Signal.Create<IReadOnlyList<string>>(Abcd);
         var selected = Signal.Create("a");
