@@ -557,6 +557,249 @@ public sealed class CalendarDatePickerTests
         Assert.Equal(DateInputError.Empty, problem.Peek()?.Kind);
     }
 
+    /// <summary>
+    /// In a form field, the picker relates the form field to its text field and reports the text of each problem, which the form
+    /// field shows as the field's error message (design §13.1, "行 B9 の `Field` との結び方", "誤り"): the strings of the window's
+    /// locale, a date out of the range and the range's ends with a year of four digits; the form field's Required makes an empty
+    /// field a problem.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A picker of one day with 2000-01-10 chosen, not required itself, whose calendar disables 2000-01-15, in a required form field
+    ///   labelled "Due".
+    ///
+    /// Steps:
+    /// - Type each of "abc", "1/14/26", "1/15/2000", and "" in the field and press Enter; read the form field's message, and the
+    ///   field's states and error message after each. Then type 1/20/2000 and press Enter.
+    ///
+    /// Expected:
+    /// - The field is labelled by "Due" and required throughout.
+    /// - "Invalid format."; "1/14/0026 is outside the range 1/1/1900 to 1/1/2100."; "This date can't be chosen."; "This field is
+    ///   required."; each time the field invalid with the message as its error message.
+    /// - After 1/20/2000, no message and the field not invalid.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task InAField_TheFieldIsRelated_AndTheProblemsAreText()
+    {
+        Signal<DateOnly?> value = Signal.Create<DateOnly?>(new DateOnly(2000, 1, 10));
+        FieldParts parts = default;
+        var options = new CalendarDatePickerOptions { Calendar = new CalendarOptions { DayDisabled = static d => d == new DateOnly(2000, 1, 15) } };
+        await using Scene scene = await Scene.StartAsync(() =>
+            Field(Elements.Text("Due"), () => CalendarDatePicker(value, options), new FieldOptions { Required = true, Layout = p => Laid(parts = p) })
+        );
+        _ = scene.App.Focus(scene.Field());
+        var seen = new List<(string?, bool, bool)>();
+
+        foreach (string typed in new[] { "abc", "1/14/26", "1/15/2000", string.Empty })
+        {
+            ReplaceText(scene, typed);
+            _ = scene.App.Keyboard.Press(Key.Enter);
+            _ = scene.App.PumpAndSettle();
+            AccessibilityNodeInfo field = scene.App.AccessibilityOf(scene.Field());
+            seen.Add((Message(scene, parts), field.States.HasFlag(SemanticsStates.Invalid), field.ErrorMessage.Equals(parts.Message!.Value)));
+        }
+
+        AccessibilityNodeInfo wrong = scene.App.AccessibilityOf(scene.Field());
+        ReplaceText(scene, "1/20/2000");
+        _ = scene.App.Keyboard.Press(Key.Enter);
+        _ = scene.App.PumpAndSettle();
+        AccessibilityNodeInfo right = scene.App.AccessibilityOf(scene.Field());
+
+        Assert.Equal([parts.Label!.Value], wrong.LabelledBy);
+        Assert.True(wrong.States.HasFlag(SemanticsStates.Required));
+        Assert.Equal(
+            [
+                ("Invalid format.", true, true),
+                ("1/14/0026 is outside the range 1/1/1900 to 1/1/2100.", true, true),
+                ("This date can't be chosen.", true, true),
+                ("This field is required.", true, true),
+            ],
+            seen
+        );
+        Assert.Equal(
+            (string.Empty, false, true),
+            (Message(scene, parts), right.States.HasFlag(SemanticsStates.Invalid), right.States.HasFlag(SemanticsStates.Required))
+        );
+    }
+
+    /// <summary>
+    /// The text of a problem follows the window's locale, and an app's <see cref="CalendarDatePickerOptions.Message"/> takes its
+    /// place (design §13.1, "誤り").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - In "ja": a picker of one day in a form field, and a second whose options write the problem's kind as its text.
+    ///
+    /// Steps:
+    /// - Type 26/1/14 in the first and press Enter; type x in the second and press Enter; read both form fields' messages.
+    ///
+    /// Expected:
+    /// - "0026/1/14 は範囲（1900/1/1〜2100/1/1）の外です。" (ja's y/M/d with four digits of the year) and "Bad Unreadable".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task InAField_TheTextFollowsTheLocale_AndTheAppsMessage()
+    {
+        FieldParts first = default;
+        FieldParts second = default;
+        var bad = new CalendarDatePickerOptions { Message = static p => "Bad " + p.Kind };
+        await using Scene scene = await Scene.StartAsync(
+            () =>
+                Column(
+                    Field(default, () => CalendarDatePicker(Signal.Create<DateOnly?>(null)), new FieldOptions { Layout = p => Laid(first = p) }),
+                    Field(default, () => CalendarDatePicker(Signal.Create<DateOnly?>(null), bad), new FieldOptions { Layout = p => Laid(second = p) })
+                ),
+            CldrLocales.Ja
+        );
+
+        _ = scene.App.Focus(scene.Field());
+        _ = scene.App.Keyboard.Type("26/1/14");
+        _ = scene.App.Keyboard.Press(Key.Enter);
+        _ = scene.App.Focus(scene.Field(1));
+        _ = scene.App.Keyboard.Type("x");
+        _ = scene.App.Keyboard.Press(Key.Enter);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(("0026/1/14 は範囲（1900/1/1〜2100/1/1）の外です。", "Bad Unreadable"), (Message(scene, first), Message(scene, second)));
+    }
+
+    /// <summary>
+    /// A range's two fields are one group in a form field, which the form field's label names and its error marks; the field the
+    /// problem is in is marked too (question 4 of the hookup to row B9).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A picker of a range, none chosen, in a form field labelled "Stay".
+    ///
+    /// Steps:
+    /// - Type 1/5/2000 in the start and 1/3/2000 in the end, press Enter; read the group, the two fields, and the message.
+    ///
+    /// Expected:
+    /// - A group labelled by "Stay", invalid, with the message as its error message; "Invalid range."; the end invalid and the
+    ///   start not.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task InAField_ARangeIsOneGroup()
+    {
+        FieldParts parts = default;
+        await using Scene scene = await Scene.StartAsync(() =>
+            Field(
+                Elements.Text("Stay"),
+                () => CalendarDatePicker(Signal.Create<DateRange?>(null)),
+                new FieldOptions { Layout = p => Laid(parts = p) }
+            )
+        );
+
+        _ = scene.App.Focus(scene.Field());
+        _ = scene.App.Keyboard.Type("1/5/2000");
+        _ = scene.App.Focus(scene.Field(1));
+        _ = scene.App.Keyboard.Type("1/3/2000");
+        _ = scene.App.Keyboard.Press(Key.Enter);
+        _ = scene.App.PumpAndSettle();
+        AccessibilityNodeInfo group = scene.App.AccessibilityOf(scene.App.FindByRole(SemanticsRole.Group)[0]);
+
+        Assert.Equal([parts.Label!.Value], group.LabelledBy);
+        Assert.True(group.States.HasFlag(SemanticsStates.Invalid));
+        Assert.Equal(parts.Message!.Value, group.ErrorMessage);
+        Assert.Equal("Invalid range.", Message(scene, parts));
+        Assert.Equal((false, true), (scene.IsInvalid(scene.Field()), scene.IsInvalid(scene.Field(1))));
+    }
+
+    /// <summary>
+    /// Outside a form, Enter in the picker reads its text first, and then runs the form field's validation, whose rule sees the value
+    /// read (question 5 of the hookup to row B9).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A picker of one day, none chosen, in a form field whose validation refuses 2000-01-05.
+    ///
+    /// Steps:
+    /// - Type 1/5/2000 and press Enter; read the value and the message.
+    ///
+    /// Expected:
+    /// - 2000-01-05 and "Taken".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task InAField_EnterReadsThenValidates()
+    {
+        Signal<DateOnly?> value = Signal.Create<DateOnly?>(null);
+        var validation = new FieldValidation<DateOnly?>(value, static v => v == new DateOnly(2000, 1, 5) ? "Taken" : null);
+        FieldParts parts = default;
+        await using Scene scene = await Scene.StartAsync(() =>
+            Field(Elements.Text("Due"), () => CalendarDatePicker(value), new FieldOptions { Validation = validation, Layout = p => Laid(parts = p) })
+        );
+
+        _ = scene.App.Focus(scene.Field());
+        _ = scene.App.Keyboard.Type("1/5/2000");
+        _ = scene.App.Keyboard.Press(Key.Enter);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal((new DateOnly(2000, 1, 5), "Taken"), (value.Peek(), Message(scene, parts)));
+    }
+
+    /// <summary>
+    /// When the locale changes, the field stays the node the form field relates to, and its hint follows the locale.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A picker of one day in a form field labelled "Due", under a signal of the locale's data, "en".
+    ///
+    /// Steps:
+    /// - Read the field and its hint; write ja's data; read them again.
+    ///
+    /// Expected:
+    /// - The same node, labelled by "Due" both times; "mm/dd/yyyy", then "yyyy/mm/dd".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task InAField_TheLocaleChanging_KeepsTheField()
+    {
+        Signal<LocaleData> locale = Signal.Create(CldrLocales.En);
+        FieldParts parts = default;
+        await using Scene scene = await Scene.StartAsync(() =>
+            Localization.Data.Provide(locale, () =>
+                Field(
+                    Elements.Text("Due"),
+                    () => CalendarDatePicker(Signal.Create<DateOnly?>(null)),
+                    new FieldOptions { Layout = p => Laid(parts = p) }
+                )
+            )
+        );
+        Element before = scene.Field();
+        string? enHint = scene.Hint();
+
+        locale.Set(CldrLocales.Ja);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.True(before.Node == scene.Field().Node);
+        Assert.Equal([parts.Label!.Value], scene.App.AccessibilityOf(scene.Field()).LabelledBy);
+        Assert.Equal(("mm/dd/yyyy", "yyyy/mm/dd"), (enHint, scene.Hint()));
+    }
+
+    // The text a form field shows, "" for none.
+    private static string? Message(Scene scene, FieldParts parts) => scene.App.AccessibilityOf(parts.Message!.Value).Name ?? string.Empty;
+
+    // The form field's parts in a column, which a test keeps to read the label and the message.
+    private static Element Laid(FieldParts parts)
+    {
+        var children = new List<Element>();
+        if (parts.Label is { } label)
+        {
+            children.Add(label);
+        }
+
+        children.Add(parts.Control);
+        if (parts.Message is { } message)
+        {
+            children.Add(message);
+        }
+
+        return Column([.. children]);
+    }
+
     // Selects the focused field's text and types over it; empty text deletes it.
     private static void ReplaceText(Scene scene, string text)
     {

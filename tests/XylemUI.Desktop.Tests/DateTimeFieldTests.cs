@@ -693,6 +693,210 @@ public sealed class DateTimeFieldTests
         Assert.Equal("2", scene.App.AccessibilityOf(scene.Segment(0)).Value);
     }
 
+    /// <summary>
+    /// In a form field, the field relates the form field to its group and reports the text of each problem, which the form field
+    /// shows as the group's error message (design §13.1, "行 B9 の `Field` との結び方", "誤り"); the form field's Required makes empty
+    /// segments a problem, and an app's <see cref="DateTimeFieldOptions.Message"/> takes the strings' place.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - 2000-01-05 13:05 in a field that is not required itself, takes dates up to 2000-01-31, and disables 2000-01-10, in a
+    ///   required form field labelled "When"; a second field, empty and required, whose options write the problem's kind.
+    ///
+    /// Steps:
+    /// - Empty the minutes, press Enter. Type 05 into them and 2 into the month, Enter. Type 1 into the month and 10 into the day,
+    ///   Enter. Empty every segment, Enter. Read the form field's message and the group after each.
+    /// - Press Enter in the second field; read its form field's message.
+    ///
+    /// Expected:
+    /// - The group is labelled by "When" and required throughout, invalid with the message as its error message.
+    /// - "Invalid format."; "2/5/2000 is outside the range 1/1/1900 to 1/31/2000."; "This date can't be chosen."; "This field is
+    ///   required."; "Bad Empty".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task InAField_TheGroupIsRelated_AndTheProblemsAreText()
+    {
+        FieldParts parts = default;
+        FieldParts other = default;
+        var options = new DateTimeFieldOptions { Max = new DateOnly(2000, 1, 31), DayDisabled = static d => d == new DateOnly(2000, 1, 10) };
+        var bad = new DateTimeFieldOptions { Required = true, Message = static p => "Bad " + p.Kind };
+        await using Scene scene = await Scene.StartAsync(() =>
+            Row(
+                Field(
+                    Elements.Text("When"),
+                    () => DateTimeField(Signal.Create<DateTime?>(Afternoon), options),
+                    new FieldOptions { Required = true, Layout = p => Laid(parts = p) }
+                ),
+                Field(default, () => DateTimeField(Signal.Create<DateTime?>(null), bad), new FieldOptions { Layout = p => Laid(other = p) })
+            )
+        );
+        var seen = new List<(string?, bool, bool, bool)>();
+        void Enter()
+        {
+            _ = scene.App.Keyboard.Press(Key.Enter);
+            _ = scene.App.PumpAndSettle();
+            AccessibilityNodeInfo group = scene.App.AccessibilityOf(scene.App.FindByRole(SemanticsRole.Group)[0]);
+            seen.Add(
+                (
+                    Message(scene, parts),
+                    group.States.HasFlag(SemanticsStates.Invalid),
+                    group.States.HasFlag(SemanticsStates.Required),
+                    group.ErrorMessage.Equals(parts.Message!.Value)
+                )
+            );
+        }
+
+        _ = scene.App.Focus(scene.Segment(4));
+        _ = scene.App.Keyboard.Press(Key.Back);
+        Enter();
+        _ = scene.App.Keyboard.Type("05");
+        _ = scene.App.Focus(scene.Segment(0));
+        _ = scene.App.Keyboard.Type("2");
+        Enter();
+        _ = scene.App.Focus(scene.Segment(0));
+        _ = scene.App.Keyboard.Type("1");
+        _ = scene.App.Focus(scene.Segment(1));
+        _ = scene.App.Keyboard.Type("10");
+        Enter();
+        for (int i = 0; i < 6; i++)
+        {
+            _ = scene.App.Focus(scene.Segment(i));
+            _ = scene.App.Keyboard.Press(Key.Delete);
+        }
+
+        Enter();
+        _ = scene.App.Focus(scene.Segment(6));
+        _ = scene.App.Keyboard.Press(Key.Enter);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal([parts.Label!.Value], scene.App.AccessibilityOf(scene.App.FindByRole(SemanticsRole.Group)[0]).LabelledBy);
+        Assert.Equal(
+            [
+                ("Invalid format.", true, true, true),
+                ("2/5/2000 is outside the range 1/1/1900 to 1/31/2000.", true, true, true),
+                ("This date can't be chosen.", true, true, true),
+                ("This field is required.", true, true, true),
+            ],
+            seen
+        );
+        Assert.Equal("Bad Empty", Message(scene, other));
+    }
+
+    /// <summary>
+    /// A range's two fields are one group in a form field, which the form field's label names and its error marks (question 4 of the
+    /// hookup to row B9); outside a form, Enter reads the fields first and then runs the form field's validation, whose rule sees the
+    /// values read (question 5).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A range of 2000-01-05 13:05 to the same, in a form field labelled "Stay" whose validation refuses a start on the 7th.
+    ///
+    /// Steps:
+    /// - Type 03 into the end's day and press Enter; read the groups and the message.
+    /// - Type 09 into the end's day and 07 into the start's, press Enter; read the start and the message.
+    ///
+    /// Expected:
+    /// - The outer group labelled by "Stay" and invalid, the end's group invalid and the start's not; "Invalid range.".
+    /// - 2000-01-07 13:05 and "Taken".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task InAField_ARangeIsOneGroup_AndEnterValidatesTheValuesRead()
+    {
+        Signal<DateTime?> start = Signal.Create<DateTime?>(Afternoon);
+        Signal<DateTime?> end = Signal.Create<DateTime?>(Afternoon);
+        var validation = new FieldValidation<DateTime?>(start, static v => v?.Day == 7 ? "Taken" : null);
+        FieldParts parts = default;
+        await using Scene scene = await Scene.StartAsync(() =>
+            Field(
+                Elements.Text("Stay"),
+                () => DateTimeRangeField(start, end),
+                new FieldOptions { Validation = validation, Layout = p => Laid(parts = p) }
+            )
+        );
+
+        _ = scene.App.Focus(scene.Segment(7));
+        _ = scene.App.Keyboard.Type("03");
+        _ = scene.App.Keyboard.Press(Key.Enter);
+        _ = scene.App.PumpAndSettle();
+        AccessibilityNodeInfo outer = scene.App.AccessibilityOf(scene.App.FindByRole(SemanticsRole.Group)[0]);
+        (bool, bool) sides = (scene.IsInvalid(1), scene.IsInvalid(2));
+        string? range = Message(scene, parts);
+        _ = scene.App.Focus(scene.Segment(7));
+        _ = scene.App.Keyboard.Type("09");
+        _ = scene.App.Focus(scene.Segment(1));
+        _ = scene.App.Keyboard.Type("07");
+        _ = scene.App.Keyboard.Press(Key.Enter);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal([parts.Label!.Value], outer.LabelledBy);
+        Assert.True(outer.States.HasFlag(SemanticsStates.Invalid));
+        Assert.Equal((false, true), sides);
+        Assert.Equal("Invalid range.", range);
+        Assert.Equal((new DateTime(2000, 1, 7, 13, 5, 0), "Taken"), (start.Peek(), Message(scene, parts)));
+    }
+
+    /// <summary>
+    /// When the locale changes, the segments are made again in the new order, and the group stays the node the form field relates to.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field in a form field labelled "When", under a signal of the locale's data, "en".
+    ///
+    /// Steps:
+    /// - Read the group and the first segment's name; write ja's data; read them again.
+    ///
+    /// Expected:
+    /// - The same group, labelled by "When" both times; the first segment Month, then Year (ja's y/M/d).
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task InAField_TheLocaleChanging_KeepsTheGroup()
+    {
+        Signal<LocaleData> locale = Signal.Create(CldrLocales.En);
+        FieldParts parts = default;
+        await using Scene scene = await Scene.StartAsync(() =>
+            Localization.Data.Provide(locale, () =>
+                Field(
+                    Elements.Text("When"),
+                    () => DateTimeField(Signal.Create<DateTime?>(Afternoon)),
+                    new FieldOptions { Layout = p => Laid(parts = p) }
+                )
+            )
+        );
+        Element group = scene.App.FindByRole(SemanticsRole.Group)[0];
+        string? enFirst = scene.App.AccessibilityOf(scene.Segment(0)).Name;
+
+        locale.Set(CldrLocales.Ja);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.True(group.Node == scene.App.FindByRole(SemanticsRole.Group)[0].Node);
+        Assert.Equal([parts.Label!.Value], scene.App.AccessibilityOf(group).LabelledBy);
+        Assert.Equal(("Month", "Year"), (enFirst, scene.App.AccessibilityOf(scene.Segment(0)).Name));
+    }
+
+    // The text a form field shows, "" for none.
+    private static string? Message(Scene scene, FieldParts parts) => scene.App.AccessibilityOf(parts.Message!.Value).Name ?? string.Empty;
+
+    // The form field's parts in a column, which a test keeps to read the label and the message.
+    private static Element Laid(FieldParts parts)
+    {
+        var children = new List<Element>();
+        if (parts.Label is { } label)
+        {
+            children.Add(label);
+        }
+
+        children.Add(parts.Control);
+        if (parts.Message is { } message)
+        {
+            children.Add(message);
+        }
+
+        return Column([.. children]);
+    }
+
     private sealed class Scene : IAsyncDisposable
     {
         private Scene(HeadlessApp app, Element before, Element after) => (App, Before, After) = (app, before, after);
@@ -735,12 +939,16 @@ public sealed class DateTimeFieldTests
 
         public string[] Texts() => [.. App.FindByRole(SemanticsRole.SpinButton).Select(s => App.AccessibilityOf(s).Value ?? string.Empty)];
 
-        // The texts between the segments of a field: the text nodes of its row that are not in a segment.
+        // The texts between the segments of a field: the text nodes of its row that are not in a segment. The row is the parent of
+        // the field's first segment (one field's group holds the row its segments are made in again).
         public string[] Between(int field)
         {
             Element group = App.FindByRole(SemanticsRole.Group)[field];
+            Handle<UiNode> row = App.FindByRole(SemanticsRole.SpinButton)
+                .Select(s => App.Tree.Nodes.GetRef(s.Node).Parent)
+                .First(p => Within(p, group.Node));
             var texts = new List<string>();
-            for (Handle<UiNode> child = App.Tree.Nodes.GetRef(group.Node).FirstChild; !child.IsNone; child = App.Tree.Nodes.GetRef(child).NextSibling)
+            for (Handle<UiNode> child = App.Tree.Nodes.GetRef(row).FirstChild; !child.IsNone; child = App.Tree.Nodes.GetRef(child).NextSibling)
             {
                 AccessibilityNodeInfo info = App.AccessibilityOf(new Element(App.Tree, child));
                 if (info.Role == SemanticsRole.Text && info.Name is { } text)
@@ -750,6 +958,19 @@ public sealed class DateTimeFieldTests
             }
 
             return [.. texts];
+        }
+
+        public bool Within(Handle<UiNode> node, Handle<UiNode> ancestor)
+        {
+            for (Handle<UiNode> at = node; !at.IsNone; at = App.Tree.Nodes.GetRef(at).Parent)
+            {
+                if (at == ancestor)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         public bool IsInvalid(int field) => (App.AccessibilityOf(App.FindByRole(SemanticsRole.Group)[field]).States & SemanticsStates.Invalid) != 0;
