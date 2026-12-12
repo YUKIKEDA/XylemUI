@@ -281,13 +281,11 @@ public static partial class Primitive
         IReadOnlySignal<PrimitiveStrings> strings = PrimitiveStrings.Use();
         UiTree tree = part.Tree!;
         NodeHandle node = part.Node;
+
+        // The effect goes with the scope that made the node, which frees it: it never runs for a freed node.
         _ = Effect.Create(() =>
         {
-            AccessibilityInfo info = Roles.Button with { Description = strings.Get().ShowMenuTooltip };
-            if (tree.Nodes.IsAlive(node))
-            {
-                tree.SetPartAccessibility(node, info);
-            }
+            tree.SetPartAccessibility(node, Roles.Button with { Description = strings.Get().ShowMenuTooltip });
         });
     }
 
