@@ -112,6 +112,12 @@ public static partial class Primitive
         public Action? FocusFallback { get; private init; }
 
         /// <summary>
+        /// Gets a value indicating whether a child that hides with the focus in it gives the focus to the child shown next, as
+        /// <see cref="FocusOnNextShow"/> does, whatever changed the selection: a stepper's content (design §13.1, "Stepper").
+        /// </summary>
+        public bool FocusFollowsSelection { get; private init; }
+
+        /// <summary>
         /// Makes a stack in a scope of its own under the current one.
         /// </summary>
         /// <param name="items">The items.</param>
@@ -123,6 +129,8 @@ public static partial class Primitive
         /// child is made.</param>
         /// <param name="focusFallback">What takes the focus when a child shown has no node that can; <see langword="null"/> for
         /// nothing.</param>
+        /// <param name="focusFollowsSelection">Whether a child that hides with the focus in it gives the focus to the child shown
+        /// next.</param>
         /// <returns>The stack.</returns>
         public static StackState<T, TKey> Create(
             IReadOnlySignal<IReadOnlyList<T>> items,
@@ -131,10 +139,16 @@ public static partial class Primitive
             Func<IReadOnlySignal<T>, Element> content,
             StackOptions? options,
             Action<TKey, Element>? panelMade = null,
-            Action? focusFallback = null
+            Action? focusFallback = null,
+            bool focusFollowsSelection = false
         )
         {
-            var stack = new StackState<T, TKey>(items, key, selected, content, options) { PanelMade = panelMade, FocusFallback = focusFallback };
+            var stack = new StackState<T, TKey>(items, key, selected, content, options)
+            {
+                PanelMade = panelMade,
+                FocusFallback = focusFallback,
+                FocusFollowsSelection = focusFollowsSelection,
+            };
             Element box = Box();
             stack._tree = box.Tree!;
             stack.Element = box;
@@ -252,7 +266,7 @@ public static partial class Primitive
             if (!_leaving)
             {
                 _leaving = true;
-                _tree.Focus.Lose(_shown.Panel);
+                Hiding(_shown.Panel);
                 Scope.Pause(_shown.Scope);
                 _presence.Run(0);
             }
@@ -270,7 +284,7 @@ public static partial class Primitive
 
             if (old is not null)
             {
-                _tree.Focus.Lose(old.Panel);
+                Hiding(old.Panel);
                 Scope.Pause(old.Scope);
                 SetHidden(old.Panel, hidden: true);
             }
@@ -306,6 +320,17 @@ public static partial class Primitive
 
             _shownBefore = true;
             TakeFocus(next);
+        }
+
+        // A panel hides: it gives up the focus, which goes to the child shown next when the focus follows the selection.
+        private void Hiding(NodeHandle panel)
+        {
+            if (FocusFollowsSelection && _tree.IsInSubtree(_tree.Focus.Focused, panel))
+            {
+                _focusOnShow = true;
+            }
+
+            _tree.Focus.Lose(panel);
         }
 
         // The child that left gives way to the child of the key selected last.

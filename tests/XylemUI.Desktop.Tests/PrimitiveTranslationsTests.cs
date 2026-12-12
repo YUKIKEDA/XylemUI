@@ -102,6 +102,28 @@ public sealed class PrimitiveTranslationsTests
     }
 
     /// <summary>
+    /// An app that declares ja reads a stepper's step states in the Japanese written by hand (design §13.1, "入れ物の組", "文言").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - This test app, which declares ja; a headless app in ja.
+    ///
+    /// Steps:
+    /// - Read the descriptions of a step that is done and of one in error from the app's strings.
+    ///
+    /// Expected:
+    /// - 完了; エラー.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ADeclaredLocale_ReadsTheStepStatesInItsTranslation()
+    {
+        PrimitiveStrings strings = await StringsOf(CldrLocales.Ja);
+
+        Assert.Equal(("完了", "エラー"), (strings.StepCompletedDescription, strings.StepErrorDescription));
+    }
+
+    /// <summary>
     /// A declared locale with a region finds its bundle by its likely script (design §4.11, "アセンブリをまたぐ辞書"): zh-HK and zh-MO
     /// the zh_Hant bundle, zh-TW its own, fr-CA its own over fr's.
     /// </summary>
@@ -188,7 +210,7 @@ public sealed class PrimitiveTranslationsTests
     /// - Read the untranslated keys of ps.
     ///
     /// Expected:
-    /// - Every key of the template, primitives_en.arb, in its order, but the nine translated keys: 60 keys.
+    /// - Every key of the template, primitives_en.arb, in its order, but the nine translated keys: 62 keys.
     /// </remarks>
     [Fact]
     public void Pashto_ListsTheCopiesOfTheEnglishAsUntranslated()
@@ -214,7 +236,7 @@ public sealed class PrimitiveTranslationsTests
 
         IReadOnlyList<string> keys = PrimitiveStrings.UntranslatedFor(Locale.Parse("ps"));
 
-        Assert.Equal(60, expected.Length);
+        Assert.Equal(62, expected.Length);
         Assert.Equal(expected, keys);
     }
 

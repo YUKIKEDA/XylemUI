@@ -864,7 +864,8 @@ public static Element Tabs<T, TKey>(IReadOnlySignal<IReadOnlyList<T>> items, Fun
     Func<TabLook<T>, Element> tab, Func<IReadOnlySignal<T>, Element> content,
     TabStripOptions<T>? strip = null, StackOptions? stack = null) where TKey : notnull;   // 帯と中身の options を別々に受ける（4 巡目の 1）。引数名 stack は 5 巡目で決定
 public static Element Stepper<T, TKey>(IReadOnlySignal<IReadOnlyList<T>> items, Func<T, TKey> key, Signal<TKey> selected,
-    Func<StepLook<T>, Element> step, StepperOptions<T>? options = null) where TKey : notnull;
+    Func<StepLook<T>, Element> step, Func<IReadOnlySignal<T>, Element> content,
+    StepperOptions<T>? options = null, StackOptions? stack = null) where TKey : notnull;   // content と stack は実装の 4 つ目の問い 1 で決定（Tabs と同じ形）
 public static Element Expander(Signal<bool> isExpanded, Element header, Func<Element> content, ExpanderOptions? options = null);
 public static Element Accordion<T, TKey>(IReadOnlySignal<IReadOnlyList<T>> items, Func<T, TKey> key, Signal<TKey?> expanded,
     Func<T, Element> header, Func<IReadOnlySignal<T>, Element> content, AccordionOptions? options = null) where TKey : struct;
@@ -881,7 +882,7 @@ public enum TabSelection : byte { Automatic, Manual }   // 2 巡目の 6 で決�
 public sealed record TabStripOptions<T>
 {
     public SemanticsOrientation Orientation { get; init; } = SemanticsOrientation.Horizontal;   // 縦の帯（9 巡目）
-    public TabSelection Selection { get; init; }                 // 既定は Automatic。実装の 4（Stepper）で足す
+    public TabSelection Selection { get; init; }                 // 既定は Automatic。実装の 4 つ目で足した（下の「Stepper」）
     public Func<T, bool>? IsEnabled { get; init; }               // null はいつも使える（1 巡目の 3）
     public Func<T, bool>? IsClosable { get; init; }              // null は閉じられない（1 巡目の 3。WinUI の IsClosable）。実装の 3 で足した
     public Action<T>? CloseRequested { get; init; }              // 閉じる要求（9 巡目）。一覧から消すのはアプリ。実装の 3 で足した
@@ -908,13 +909,13 @@ public enum StepState : byte { None, Completed, Error }   // 1 巡目の 13。�
 public sealed record StepperOptions<T>
 {
     public SemanticsOrientation Orientation { get; init; } = SemanticsOrientation.Horizontal;
-    public Func<T, StepState>? State { get; init; }
-    public Func<T, bool>? IsEnabled { get; init; }
-    public bool IsLinear { get; init; } = true;   // 順に進む（1 巡目の 13。MUI の既定と同じ）
+    public Func<T, StepState>? State { get; init; }   // null はすべて None
+    public Func<T, bool>? IsEnabled { get; init; }    // null はいつも使える
+    public bool IsLinear { get; init; } = true;   // 順に進む（1 巡目の 13。MUI の既定と同じ）。選べる段は実装の 4 つ目の問い 2
 }
 
 public readonly record struct StepLook<T>(IReadOnlySignal<T> Item, IReadOnlySignal<int> Index, IReadOnlySignal<StepState> State,
-    IReadOnlySignal<bool> IsSelected, IReadOnlySignal<bool> IsEnabled);   // TabLook と同じ理由でシグナル（提案。実装の 4 で作る）
+    IReadOnlySignal<bool> IsSelected, IReadOnlySignal<bool> IsEnabled);   // TabLook と同じ理由でシグナル（実装の 4 つ目の問い 4 で決定）。Index は 0 から（提案）
 
 public enum ExpandDirection : byte { Down, Up }   // 1 巡目の 11
 
@@ -962,7 +963,8 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
   - 実装の形（実装の 2 つ目の提案。オーナーの決定ではない）: 各子は Stack が自分の Scope の中で作る箱（パネル）に入れ、隠すことと止めることはパネルとその Scope にだけ掛ける。子のキーが一覧から消えた時は、パネルの Scope を捨てる前に中身をパネルから外すので、外の Scope が持つ中身は生きたまま木から外れる
   - Stack は単独では役を持たない。Tabs と組んだ時だけ、各パネルを TabPanel にし、タブとパネルを Controls と LabelledBy でつなぐ（4 巡目の 4）
 - **見た目の関数に渡す状態（決定、Issue #1089 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7476319096 ）:** `TabLook<T>` は項目と状態をシグナルで渡す。タブの見た目は `For` と同じくタブごとに 1 回だけ作り、選択や使えるかどうかが変わっても作り直さない。値で渡すと、選択が変わるたびに見た目を作り直すことになり、フレームの中で割り当てる。オーナーが決めたのは `TabLook<T>` である
-  - **実装の 2 つ目の提案（オーナーの決定ではない）:** `ScrollButtonLook.IsEnabled` と `StepLook<T>` の欄も、同じ理由でシグナルにする。コメント https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7476319096 は `TabLook<T>` だけを決めている。`StepLook<T>` のコードは実装の 4 つ目で作る
+  - **実装の 2 つ目の提案（オーナーの決定ではない）:** `ScrollButtonLook.IsEnabled` も、同じ理由でシグナルにする。コメント https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7476319096 は `TabLook<T>` だけを決めている
+  - `StepLook<T>` の欄もシグナルにすることは、実装の 4 つ目の問い 4 でオーナーが決めた（下の「Stepper」）
 - **選んだキーが一覧に無い時（1 巡目の 3 で決定）:** 部品が選び直し、選んだキーをシグナルに書き戻す。選ばれたタブが一覧から消えた時は、次のタブ、無ければ前のタブを選ぶ（8 巡目）。最初から一覧に無いキーなら、使える最初のタブを選ぶ。一覧が空の時は何も選ばず、シグナルはそのままにする。Avalonia の `TabControl` も `AlwaysSelected` で（`TabControl.cs` 95 行目）、一覧が作り直されると、見えていて使える最初の項目を選ぶ（`Primitives/SelectingItemsControl.cs` 1098〜1100 行目）
 - **キーで選択が変わった時のフォーカス（1 巡目の 4 で決定）:** 中身にフォーカスがある時に Ctrl+Tab などで選択が変わったら、新しいタブの中で最後にフォーカスのあったノードへ戻し、無ければ中身の最初のフォーカスできるノードへ動かす。持つのはタブごとにノードを 1 つ指す値だけで、フレームの中では割り当てない。帯の上で矢印を使って選んだ時は、フォーカスはタブに残る（APG の自動の選択）。WinUI は新しい中身の最初の要素へ動かし（`TabView.cpp` 984〜1000 行目）、zed は項目自身のフォーカスへ動かす（`crates/workspace/src/pane.rs` 1496〜1497・2565〜2569 行目）
   - **実装の 2 つ目の提案（オーナーの決定ではない）:** 新しい中身にフォーカスできるノードが無ければ、選ばれたタブへ動かす（WinUI の `TabView.cpp` 998〜1004 行目）。Ctrl+Tab などで選んだ時にフォーカスが帯のタブにあったら、フォーカスは選ばれたタブへ動く（帯の矢印と同じく、フォーカスと選択が一緒に動く）
@@ -1013,12 +1015,12 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
   | タブの帯 | 左右（縦の帯は上下） | 帯 | 次と前の使えるタブへ動いて選ぶ（自動の選択）。端で回る。右から左では左右を入れ替える（行 P03b） | 9 巡目 |
   | タブの帯 | Home・End | 帯 | 最初と最後の使えるタブ | 9 巡目 |
   | タブの帯 | Delete | 帯 | フォーカスのあるタブが閉じられるなら閉じる要求（動作 `tabstrip::Close`。実装の 3 つ目の問い 8） | 9 巡目 |
-  | タブの帯 | Enter・Space | — | 受けずに祖先へ渡す（ダイアログの既定のボタンなど）。行 B1 の SegmentedButton と同じ | 2 巡目の 3 |
+  | タブの帯 | Enter・Space | — | 自動の選択の帯では受けずに祖先へ渡す（ダイアログの既定のボタンなど）。行 B1 の SegmentedButton と同じ。手動の選択の帯は下の Stepper の行と同じ | 2 巡目の 3 |
   | Tabs | Ctrl+Tab・Ctrl+Shift+Tab、Ctrl+PageDown・Ctrl+PageUp | Tabs の根（文脈 `Tabs`） | 次と前の使えるタブを選ぶ。端で回る（WinUI の `TabView.cpp` 1517〜1545 行目） | 9 巡目、2 巡目の 2 |
   | Tabs | Ctrl+Shift+PageUp・Ctrl+Shift+PageDown | 同じ | 選ばれたタブの並べ替えの要求（動作 `tabs::MovePrevious`・`tabs::MoveNext`。端では何もしない。実装の 3 つ目の問い 8） | 9 巡目、2 巡目の 2 |
   | Tabs | Ctrl+F4 | 同じ | 選ばれたタブが閉じられるなら閉じる要求（動作 `tabs::Close`） | 9 巡目、2 巡目の 2 |
-  | Stepper | 左右（縦は上下）、Home・End | 帯 | フォーカスだけを動かす。使えない段と、順に進む時のまだ進めない段は飛ばし、端で回る（MUI の `useRovingTabIndex.ts` 190・207・311・388〜392 行目） | 2 巡目の 6 |
-  | Stepper | Enter・Space | 帯 | フォーカスのある段を選ぶ（動作 `stepper::Select`、押した時に働く一点のキー） | 2 巡目の 6 |
+  | Stepper（と手動の選択の帯） | 左右（縦は上下）、Home・End | 帯 | フォーカスだけを動かす。使えない段と、順に進む時のまだ進めない段は飛ばし、端で回る（MUI の `useRovingTabIndex.ts` 190・207・311・388〜392 行目） | 2 巡目の 6 |
+  | Stepper（と手動の選択の帯） | Enter・Space | 帯（文脈 `TabStrip && manual`） | フォーカスのある段を選ぶ（動作 `tabstrip::Select`、押した時に働く一点のキー）。選べない段の上では祖先へ渡す | 2 巡目の 6、実装の 4 つ目の問い 3 |
   | Expander・Accordion の見出し | Enter・Space | 見出し | 開け閉め（押して離すキーなので部品のハンドラ） | 1 巡目の前提の事実、KM2 の規則 |
   | 区切り | 区切りの向きに沿った 2 つの矢印 | 区切り | 区切りを `KeyboardStep` だけ動かす。右から左でも画面の向きのまま動かす。もう一方の 2 つは祖先へ渡す | 9 巡目、2 巡目の 4 |
   | 区切り | Enter | 区切り | 主の区画をたたむ・戻す。どちらもたためなければ何もしない | 9 巡目、1 巡目の 8 |
@@ -1043,6 +1045,14 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
 - **Accordion（9 巡目。閉じ方は 1 巡目の 12 で決定）:** 1 つだけ開く形（`Signal<TKey?>`）と、いくつも開く形（キーの集合）を持つ。1 つだけ開く形で開いている見出しを押すと閉じ、全部が閉じた状態（null）を許す（Flutter の `ExpansionPanelList.radio`、`material/expansion_panel.dart` 358 行目）。`Collapsible = false` では閉じず、上の a11y の表のとおり示す（Fluent v9 の既定、`useAccordion.ts` 55〜56 行目）。区画は Expander と同じく閉じた中身を保つ
 - **GroupBox（9 巡目）:** 見出しで名前の付く Group で、見出しにアクセスキーを持つ。アクセスキーは見出しの文字の書き方（§13.1「窓全体のアクセスキー・Label・メニューバー」）で付け、押すと中の最初のフォーカスできるノードへ動く
 - **Stepper（1 巡目の 13 で決定）:** `TabStrip` に段ごとの状態（済み、誤り）と使えるか、「順に進む」の設定を足した部品で、選び方は手動（`TabSelection.Manual`）である。順に進む時は、済んだ段と今の段の次までしか選べない。中身は Stack で、選んだ段のキーで出す。「次へ」「戻る」のボタンは持たず、アプリが置いてキーのシグナルを書く（Flutter の `controlsBuilder`、`material/stepper.dart` 344 行目も、ボタンをアプリに作らせる口である）。キーと a11y は MUI と同じ形である（段は役 tab、`aria-posinset`・`aria-setsize`、`StepButton.js` 118〜121 行目。順に進むのが既定、`Stepper.js` 121 行目）
+  - **実装の 4 つ目で決めたこと（2026-12-12、オーナーが問い 1〜6 をすべて推奨のとおりに決定。[Issue #1089 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7646351845)）:**
+    1. **中身（問い 1）:** Stepper は Tabs と同じく `content` と `StackOptions? stack` を受け、中身は帯と組んだ Stack の TabPanel で、段と Controls・LabelledBy でつなぐ。横の Stepper は帯を中身の上に、縦の Stepper は帯を中身の横に置く。Flutter の `Stepper` も段ごとに `content` を受け（`material/stepper.dart` 167 行目）、選んでいない段の中身を保つ（936〜937 行目の `Visibility(maintainState: true)`）
+    2. **順に進む時に選べる段（問い 2）:** 選ばれた段、その前のすべての段、次の 1 段、済んだ（`Completed`）段である。MUI の `Step` も、順に進む時は今の段より後ろで済んでいない段を使えなくする（`Step.js` 103〜109 行目）。届かない段は `StepLook.IsEnabled` が false で、a11y は Disabled、矢印は飛ばし、押しても何もしない。この制限は利用者の操作（キーと押下）にだけ掛け、アプリがキーのシグナルに書く値と、部品の選び直しは制限しない
+    3. **選ぶ動作（問い 3）:** 動作は `tabstrip::Select` の 1 つにし、Enter・Space を文脈 `TabStrip && manual` に置く。帯は `TabStripOptions.Selection` が `Manual` の時に文脈 `manual` を足し、Stepper は `Manual` の帯を使う。手動の帯の矢印はフォーカスだけを動かす（Fluent v9 の `TabList` の `selectTabOnFocus` が false の形、`TabList.types.ts` 80〜84 行目）
+    4. **`StepLook<T>`（問い 4）:** 欄はすべてシグナルである（上の「見た目の関数に渡す状態」と同じ理由）
+    5. **選択が変わった時のフォーカス（問い 5）:** 中身にフォーカスがある時に、理由を問わず（アプリの「次へ」のボタンを含む）選択が変わったら、新しい中身で最後にフォーカスのあったノード、無ければ中身の最初のフォーカスできるノード、無ければ選ばれた段へ動かす（WinUI の `TabView.cpp` 842 行目の `UpdateTabContent` から 986〜1010 行目）
+    6. **測ること（問い 6）:** `tabs` の場面に 20 段 × 2,001 ノードの Stepper を置き、矢印のフレームと Enter のフレームの段ごとの時間と割り当て 0 を測る（下の「測ること」の 3。記録は `docs/benchmarks/b3-stepper.md`）
+  - **実装の 4 つ目の提案（オーナーの決定ではない）:** 段の Tab の止まり先は、フォーカスが帯の外から入る時、選ばれた段である（MUI の `StepButton.js` 135 行目の `tabIndex`）。`StepLook.Index` は 0 から数える（見た目が番号を出す時は 1 を足す。Flutter の `stepper.dart` 498 行目と MUI の `Step.js` 112 行目も 1 を足す）。`StepState.None` の段には説明を付けない。`StepperOptions.Orientation` が横でも縦でもない時は `ArgumentOutOfRangeException` を投げる（`TabStripOptions.Selection` も同じ）。文言の鍵は `stepCompletedDescription`・`stepErrorDescription` である
 - **Viewbox（8 巡目。切り抜きは 1 巡目の 14 で決定）:** 中身を `ImageFit` で箱に合わせて縮める（大きくもする）変形のノードである。中身は制約無しで layout し、箱の大きさが変わっても中身の制約は変わらないので、中身の layout は走らず変形だけが変わる（Avalonia は中身を無限の大きさで測り（`Viewbox.cs` 132 行目）、Flutter は中身を制約無しで layout する（`rendering/proxy_box.dart` 2922 行目）。2 巡目の 11 の「測ること」の 7 がこれを確かめる）。はみ出す時（`Cover` と `None`）は切り抜く。Avalonia の `Viewbox` も `ClipToBounds` の既定が true で（`Viewbox.cs` 34 行目）、同じ `ImageFit` を使う `Image` と同じになる。`ImageFit` に `fitWidth`・`fitHeight` は足さない
   - **実装の 1 つ目で決めた形（行 B3 の実装の 1 つ目の PR）:** 算法は `LayoutAlgorithm.Viewbox(ImageFit)` で、箱は葉と同じく大きさを決める。測る関数は、中身の max-content の大きさに、内容の箱の既知の辺か、与えられた場所に合わせた倍率を掛けた大きさを返す（Avalonia の `Viewbox.MeasureOverride`、`Viewbox.cs` 128〜139 行目と `MediaExtensions.CalculateScaling`、`src/Avalonia.Base/Media/MediaExtensions.cs` 19〜98 行目。片方の辺しか決まっていない時は、その辺の倍率を両方に使う）。そのため、大きさを与えない Viewbox は中身の比で大きさが決まる。幅だけを与えた時に高さが中身の比で決まるのは、親の高さが決まっていない時だけである。親が高さを決めて与える時は、それも倍率を抑え、箱は縮めた中身の高さになる（幅 400、中身 200×200、親の高さ 100、`Contain` なら、倍率 0.5 で箱は 400×100。Avalonia も同じ）。中身は内容の箱の真ん中に置き、倍率は Viewbox が自分と中身の間に作るノードの変形に書く（Avalonia も内側の `ViewboxContainer` に置く、`Viewbox.cs` 44〜49 行目）。中身にアプリが付けた変形は、中身のまま残る
   - **切り抜きと縮み方（オーナーが PR #1141 の問い 1 で決定、2026-12-07）:** 切り抜きは両軸の `Overflow.Clip` にし、`MinWidth` と `MinHeight` を `Length.Px(0)` にする。`Clip` は切り抜くだけでスクロールの入れ物にならない。`Overflow.Hidden` はスクロールの入れ物になり、a11y の役割が ScrollViewer になる、中のフォーカスを見せるためにスクロールする、スクロールの範囲を持つ、の 3 つが付いてくるので使わない。最小の大きさを 0 にするので、flex と grid の中でも中身より小さく縮む（CSS Flexbox §4.5 の自動の最小の大きさを、`Hidden` を使わずに 0 にする）。Avalonia（`Viewbox.cs` 34 行目の `ClipToBounds` と 136 行目）と Flutter の `RenderFittedBox`（`rendering/proxy_box.dart` 2922・2935 行目）も、切り抜くだけでスクロールはせず、与えられた場所に収まる大きさになる
@@ -1102,7 +1112,7 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
 - **測ること（実装の PR。2 巡目の 11 で決定。`bench` の規則のとおり、NativeAOT の Release で交互に 3 回以上、各側の最良）:** 場面は `XylemUI.E2E` に `tabs`・`splitview`・`expander`・`viewbox` の 4 つを作り、`theme-follow` を広げる
   1. 作り済みのタブへの切り替え（`tabs`。20 タブ × 2,000 ノード）: Ctrl+Tab のフレームの段ごとの時間（入力と Scope の再開、見せ直した部分木の `layout`、描く段）と割り当て 0
   2. 初めて選ぶタブ（同じ場面）: 作る時間と、割り当ての数と大きさ（0 にはならないので値を書く）
-  3. 帯の矢印と Stepper の矢印のフレームの割り当て 0
+  3. 帯の矢印と Stepper の矢印のフレームの割り当て 0。Stepper は 20 段 × 2,001 ノードで、矢印と Enter のフレームの段ごとの時間も測る（実装の 4 つ目の問い 6）
   4. あふれた帯（`tabs`。100 タブ）: End で最後のタブを選んで見える所へスクロールするフレームの時間と割り当て 0
   5. 区切りのキー（`splitview`）: 矢印と Enter（たたむ・戻す）のフレームの割り当て 0。「画素で保つ」区画を含む 3 つの区画で、窓の大きさを変えるフレームの割り当て 0 と段ごとの時間
   6. Accordion の切り替え（`expander`。1 つだけ開く形で 20 の区画）: 1 つが閉じて 1 つが開く、2 つの動きが重なるフレームの割り当て 0

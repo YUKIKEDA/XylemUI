@@ -120,9 +120,16 @@ public static class PrimitiveKeyBindings
     public const string HorizontalContext = "horizontal";
 
     /// <summary>
-    /// The context of a tab strip's node, which holds its tabs; a strip whose tabs run across also has <see cref="HorizontalContext"/>.
+    /// The context of a tab strip's node, which holds its tabs; a strip whose tabs run across also has <see cref="HorizontalContext"/>,
+    /// and one that selects by hand <see cref="ManualContext"/>.
     /// </summary>
     public const string TabStripContext = "TabStrip";
+
+    /// <summary>
+    /// The name a tab strip that selects by hand (<see cref="TabSelection.Manual"/>, a stepper's included) adds to
+    /// <see cref="TabStripContext"/>, so that Enter and Space select the focused tab.
+    /// </summary>
+    public const string ManualContext = "manual";
 
     /// <summary>
     /// The context of the root of a set of tabs (<see cref="Primitive.Tabs"/>), which holds its strip and its content.
@@ -186,8 +193,9 @@ public static class PrimitiveKeyBindings
     }
 
     // The rows of a tab strip and of a set of tabs (design §13.1, "The container group", "Keys"): the arrows along the strip, the
-    // ends, and Delete; and, from anywhere in a set of tabs, Control+Tab, Control with the pages, Control+Shift with the pages, and
-    // Control+F4. Enter and Space have no row: they go on to the ancestors.
+    // ends, Delete, and, in a strip that selects by hand, Enter and Space; and, from anywhere in a set of tabs, Control+Tab, Control
+    // with the pages, Control+Shift with the pages, and Control+F4. In a strip that selects automatically, Enter and Space have no
+    // row: they go on to the ancestors.
     private static void AddTabs(Keymap keymap)
     {
         const string Across = TabStripContext + " && " + HorizontalContext;
@@ -203,6 +211,8 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("ctrl-pageup", new TabsActions.SelectPrevious(), TabsContext);
         _ = keymap.Bind("ctrl-shift-tab", new TabsActions.SelectPrevious(), TabsContext);
         _ = keymap.Bind("delete", new TabStripActions.Close(), TabStripContext);
+        _ = keymap.Bind("enter", new TabStripActions.Select(), TabStripContext + " && " + ManualContext);
+        _ = keymap.Bind("space", new TabStripActions.Select(), TabStripContext + " && " + ManualContext);
         _ = keymap.Bind("ctrl-shift-pageup", new TabsActions.MovePrevious(), TabsContext);
         _ = keymap.Bind("ctrl-shift-pagedown", new TabsActions.MoveNext(), TabsContext);
         _ = keymap.Bind("ctrl-f4", new TabsActions.Close(), TabsContext);
