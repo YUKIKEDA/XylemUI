@@ -15,7 +15,10 @@ public static partial class Primitive
     /// the next tab that can be chosen, and Control+Shift+Tab and Control+Page Up the one before, round the ends, from anywhere in
     /// the set; an inner set of tabs takes them first, and leaves them to the outer one when it has no other tab. When the focus was
     /// in the content, it goes to the node of the new content that had it last, else to the content's first node that can take it,
-    /// else to the selected tab; when it was on a tab, it goes to the selected tab. Assistive technology reads each content as the
+    /// else to the selected tab; when it was on a tab, it goes to the selected tab. Control+Shift+Page Down and Control+Shift+Page Up
+    /// ask to move the selected tab one place (<see cref="TabStripOptions{T}.MoveRequested"/>), up to the ends, and Control+F4 asks
+    /// to close it when it can be closed (<see cref="TabStripOptions{T}.CloseRequested"/>); a content that had the focus when its
+    /// tab closed gives it to the content shown next, as Control+Tab does. Assistive technology reads each content as the
     /// panel of its tab: the tab controls the panel, and the panel is named by the tab.
     /// </summary>
     /// <typeparam name="T">The type of an item.</typeparam>
@@ -73,6 +76,7 @@ public static partial class Primitive
         {
             _strip = new TabStripState<T, TKey>(items, key, selected, tab, stripOptions);
             Element strip = _strip.Build(TabMade);
+            _strip.Closing = Closing;
             _tree = strip.Tree!;
             _stack = StackState<T, TKey>.Create(items, key, selected, content, stackOptions, PanelMade, FocusSelectedTab);
             Element root = stripOptions.Orientation == SemanticsOrientation.Horizontal ? Column(strip, _stack.Element) : Row(strip, _stack.Element);
@@ -125,9 +129,30 @@ public static partial class Primitive
             }
         }
 
-        // Control+Tab and its kin, from anywhere in the set: the next or the previous tab is selected, and the focus follows.
+        // A tab asked to close while the focus is in its content: the content shown next takes the focus, as after Control+Tab.
+        private void Closing(TKey key)
+        {
+            if (_tree.IsInSubtree(_tree.Focus.Focused, _stack.Element.Node))
+            {
+                _stack.FocusOnRemovalOf(key);
+            }
+        }
+
+        // Control+Tab and its kin, from anywhere in the set: the next or the previous tab is selected, and the focus follows. A move
+        // or a close of the selected tab is asked of the strip; one it cannot ask goes on to the sets around.
         private void Act(in ActionEvent<TabsAction> e)
         {
+            TabsVerb verb = e.Action.Verb;
+            if (verb != TabsVerb.Select)
+            {
+                if (!(verb == TabsVerb.Move ? _strip.Move(e.Action.Forward) : _strip.CloseSelected()))
+                {
+                    e.Propagate();
+                }
+
+                return;
+            }
+
             if (!_strip.Step(e.Action.Forward, out TKey next, out NodeHandle tab))
             {
                 e.Propagate();

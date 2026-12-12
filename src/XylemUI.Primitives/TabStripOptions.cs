@@ -3,8 +3,8 @@ using XylemUI.RecordTextSwitches.Primitives;
 namespace XylemUI.Primitives;
 
 /// <summary>
-/// Which way a tab strip runs, which of its tabs can be chosen, what lies before and after its tabs, and the look of its scroll
-/// buttons (design §13.1, "The container group").
+/// Which way a tab strip runs, which of its tabs can be chosen and closed, what is asked to close and to move a tab, what lies before
+/// and after its tabs, and the content of its close and scroll buttons (design §13.1, "The container group").
 /// </summary>
 /// <typeparam name="T">The type of an item.</typeparam>
 public sealed record TabStripOptions<T>
@@ -28,6 +28,38 @@ public sealed record TabStripOptions<T>
     /// disabled, and the keys pass over it.
     /// </summary>
     public Func<T, bool>? IsEnabled { get; init; }
+
+    /// <summary>
+    /// Gets whether an item's tab can be closed; <see langword="null"/>, the default, closes no tab. A tab closes only with
+    /// <see cref="CloseRequested"/> too: its close button, Delete on it, Control+F4 while it is selected in a set of tabs, and a press
+    /// and a release of the middle button on it then ask for its close. A tab that cannot be chosen cannot be closed either.
+    /// </summary>
+    public Func<T, bool>? IsClosable { get; init; }
+
+    /// <summary>
+    /// Gets what is asked to close an item's tab; <see langword="null"/>, the default, closes no tab. The strip removes nothing: the
+    /// app takes the item out of the items, and the strip then selects another tab as it does for any item that leaves. A tab that
+    /// had the focus gives it to the tab selected then, and a content that had it gives it to the content shown then.
+    /// </summary>
+    public Action<T>? CloseRequested { get; init; }
+
+    /// <summary>
+    /// Gets what is asked to move an item's tab to another place, with the place the item takes once it is taken out of the items
+    /// and put back there; <see langword="null"/>, the default, moves no tab. With it, a tab that can be chosen is dragged within
+    /// the strip, and dropping it on a tab asks for that tab's place, or on the strip past the tabs for the last place; and
+    /// Control+Shift+Page Up and Control+Shift+Page Down in a set of tabs ask to move the selected tab one place, up to the ends.
+    /// The strip moves nothing: the app writes the items in their new order.
+    /// </summary>
+    public Action<T, int>? MoveRequested { get; init; }
+
+    /// <summary>
+    /// Gets the content of each tab's close button (its icon); <see langword="null"/>, the default, makes no close button. With
+    /// <see cref="IsClosable"/> and <see cref="CloseRequested"/>, each tab gets a button that asks for its close, which the look
+    /// places from <see cref="TabLook{T}.CloseButton"/>: it is not a Tab stop, keeps the focus where it is on a press, is hidden
+    /// while its tab cannot be closed, is named for assistive technology, and shows a tooltip with the keys of Control+F4 on the
+    /// selected tab of a set of tabs.
+    /// </summary>
+    public Func<Element>? CloseButton { get; init; }
 
     /// <summary>
     /// Gets what lies before the tabs, outside the order of the arrows (an app's menu); <see langword="null"/>, the default, for
@@ -62,15 +94,25 @@ public sealed record TabStripOptions<T>
 
 /// <summary>
 /// What the function that makes a tab's look sees of it (design §13.1, "The container group"; the decision of
-/// question 3 on Issue #1089): the item, and whether its tab is selected and can be chosen. A selected tab also has the pseudo-state
-/// <c>Selected</c>, which a look shows with <see cref="ElementExtensions.Selected"/>; the signals are for the values that change the
-/// look's structure.
+/// question 3 on Issue #1089): the item, whether its tab is selected, can be chosen, and can be closed, and its close button. A
+/// selected tab also has the pseudo-state <c>Selected</c>, which a look shows with <see cref="ElementExtensions.Selected"/>; the
+/// signals are for the values that change the look's structure.
 /// </summary>
 /// <typeparam name="T">The type of an item.</typeparam>
 /// <param name="Item">The item, written again when the item of the tab's key changes.</param>
 /// <param name="IsSelected">Whether the tab is selected.</param>
 /// <param name="IsEnabled">Whether the tab can be chosen (<see cref="TabStripOptions{T}.IsEnabled"/>).</param>
-public readonly record struct TabLook<T>(IReadOnlySignal<T> Item, IReadOnlySignal<bool> IsSelected, IReadOnlySignal<bool> IsEnabled)
+/// <param name="IsClosable">Whether the tab can be closed (<see cref="TabStripOptions{T}.IsClosable"/> with
+/// <see cref="TabStripOptions{T}.CloseRequested"/>).</param>
+/// <param name="CloseButton">The tab's close button, which the look places in the tab; <see langword="null"/> when the strip makes
+/// none (<see cref="TabStripOptions{T}.CloseButton"/>). The look of a drag's preview gets none.</param>
+public readonly record struct TabLook<T>(
+    IReadOnlySignal<T> Item,
+    IReadOnlySignal<bool> IsSelected,
+    IReadOnlySignal<bool> IsEnabled,
+    IReadOnlySignal<bool> IsClosable,
+    Element? CloseButton
+)
 {
     /// <inheritdoc/>
     public override string ToString()

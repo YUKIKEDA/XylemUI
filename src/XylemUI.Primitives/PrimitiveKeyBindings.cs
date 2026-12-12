@@ -186,8 +186,8 @@ public static class PrimitiveKeyBindings
     }
 
     // The rows of a tab strip and of a set of tabs (design §13.1, "The container group", "Keys"): the arrows along the strip, the
-    // ends, and, from anywhere in a set of tabs, Control+Tab and Control with the pages. Enter and Space have no row: they go on to
-    // the ancestors.
+    // ends, and Delete; and, from anywhere in a set of tabs, Control+Tab, Control with the pages, Control+Shift with the pages, and
+    // Control+F4. Enter and Space have no row: they go on to the ancestors.
     private static void AddTabs(Keymap keymap)
     {
         const string Across = TabStripContext + " && " + HorizontalContext;
@@ -202,6 +202,10 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("ctrl-tab", new TabsActions.SelectNext(), TabsContext);
         _ = keymap.Bind("ctrl-pageup", new TabsActions.SelectPrevious(), TabsContext);
         _ = keymap.Bind("ctrl-shift-tab", new TabsActions.SelectPrevious(), TabsContext);
+        _ = keymap.Bind("delete", new TabStripActions.Close(), TabStripContext);
+        _ = keymap.Bind("ctrl-shift-pageup", new TabsActions.MovePrevious(), TabsContext);
+        _ = keymap.Bind("ctrl-shift-pagedown", new TabsActions.MoveNext(), TabsContext);
+        _ = keymap.Bind("ctrl-f4", new TabsActions.Close(), TabsContext);
     }
 
     // The rows of a calendar's grid (design §13.1, "The date and time group", the table of the grid's keys). Control and Home or End
