@@ -497,6 +497,21 @@ public static partial class Primitive
             _list.ScrollToIndex(target, ScrollAlign.Center);
         }
 
+        // Home and End: the first and the last item, in the copy of the items the middle is in for a column that loops (as WinUI's
+        // looping selector, LoopingSelector_Partial.cpp lines 637 to 656 at 3f2cbed; Issue #1002, the answer to P7).
+        private void ToEnd(bool last)
+        {
+            Size viewport = _list.Scroll.ViewportValue;
+            if (viewport.Height <= 0 || _list.Host is not { FixedExtent: > 0 })
+            {
+                return;
+            }
+
+            int middle = Middle(_list.Scroll.OffsetValue, viewport);
+            int first = middle - (middle % _labels.Length);
+            _list.ScrollToIndex(last ? first + _labels.Length - 1 : first, ScrollAlign.Center);
+        }
+
         private void MenuAct(in ActionEvent<MenuAction> e)
         {
             switch (e.Action.Step)
@@ -506,6 +521,12 @@ public static partial class Primitive
                     break;
                 case MenuStep.SelectNext:
                     Step(1);
+                    break;
+                case MenuStep.SelectFirst:
+                    ToEnd(last: false);
+                    break;
+                case MenuStep.SelectLast:
+                    ToEnd(last: true);
                     break;
                 case MenuStep.Confirm:
                     _owner.Confirm();

@@ -120,7 +120,8 @@ public static class PrimitiveKeyBindings
     public const string PickerFieldContext = "PickerField";
 
     /// <summary>
-    /// The context of a column of a date or a time picker's popup, whose keys move its value and move between the columns.
+    /// The context of a column of a date or a time picker's popup, whose keys move its value (a row, a page, or to an end) and move
+    /// between the columns.
     /// </summary>
     public const string PickerColumnContext = "PickerColumn";
 
@@ -307,6 +308,8 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("space", new SelectActions.Open(), PickerFieldContext);
         _ = keymap.Bind("up", new MenuActions.SelectPrevious(), PickerColumnContext);
         _ = keymap.Bind("down", new MenuActions.SelectNext(), PickerColumnContext);
+        _ = keymap.Bind("home", new MenuActions.SelectFirst(), PickerColumnContext);
+        _ = keymap.Bind("end", new MenuActions.SelectLast(), PickerColumnContext);
         _ = keymap.Bind("pageup", new SelectActions.PageUp(), PickerColumnContext);
         _ = keymap.Bind("pagedown", new SelectActions.PageDown(), PickerColumnContext);
         _ = keymap.Bind("left", new MenuBarActions.Previous(), PickerColumnContext);

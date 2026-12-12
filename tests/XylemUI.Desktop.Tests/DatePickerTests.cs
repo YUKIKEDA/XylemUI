@@ -106,21 +106,23 @@ public sealed class DatePickerTests
     }
 
     /// <summary>
-    /// In a column, Up and Down move one row and PageUp and PageDown four; the month and the day columns loop, and the year column
-    /// stops at its ends; Left and Right move between the columns and stop at the ends.
+    /// In a column, Up and Down move one row, PageUp and PageDown four, and Home and End to the first and the last item; the month
+    /// and the day columns loop, and the year column stops at its ends; Left and Right move between the columns and stop at the
+    /// ends.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A picker of 2000-01-01 whose Max is 2001-06-30; the popup open.
+    /// - A picker of 2000-01-01 whose Max is 2001-06-30 (its years 1900, 100 years before the clock's 2000, to 2001); the popup
+    ///   open.
     ///
     /// Steps:
-    /// - In the month column, press Down, PageDown, Up, PageUp, and Up; read the month after each. Press Left, then Right three times;
-    ///   read the focused column each time. In the year column, press PageDown and Down, then PageUp three times; read the year after
-    ///   each.
+    /// - In the month column, press Down, PageDown, Up, PageUp, Up, Home, End, Up, and Home; read the month after each. Press Left,
+    ///   then Right three times; read the focused column each time. In the year column, press PageDown and Down, then PageUp three
+    ///   times, then End and Home; read the year after each.
     ///
     /// Expected:
-    /// - February, June, May, January, December (round the end); Month, Day, Year, Year (stopped at both ends); 2001 and 2001 (the
-    ///   end), then 1997, 1993, and 1989.
+    /// - February, June, May, January, December (round the end), January, December, November, January; Month, Day, Year, Year
+    ///   (stopped at both ends); 2001 and 2001 (the end), then 1997, 1993, 1989, 2001, and 1900.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -130,7 +132,7 @@ public sealed class DatePickerTests
         await using Scene scene = await Scene.StartAsync(() => DatePicker(value, new DatePickerOptions { Max = new DateOnly(2001, 6, 30) }));
         scene.Open();
         var months = new List<string?>();
-        foreach (Key key in new[] { Key.Down, Key.PageDown, Key.Up, Key.PageUp, Key.Up })
+        foreach (Key key in new[] { Key.Down, Key.PageDown, Key.Up, Key.PageUp, Key.Up, Key.Home, Key.End, Key.Up, Key.Home })
         {
             _ = scene.App.Keyboard.Press(key);
             _ = scene.App.PumpAndSettle();
@@ -145,16 +147,16 @@ public sealed class DatePickerTests
         }
 
         var years = new List<string?>();
-        foreach (Key key in new[] { Key.PageDown, Key.Down, Key.PageUp, Key.PageUp, Key.PageUp })
+        foreach (Key key in new[] { Key.PageDown, Key.Down, Key.PageUp, Key.PageUp, Key.PageUp, Key.End, Key.Home })
         {
             _ = scene.App.Keyboard.Press(key);
             _ = scene.App.PumpAndSettle();
             years.Add(scene.Chosen()[2]);
         }
 
-        Assert.Equal(["February", "June", "May", "January", "December"], months);
+        Assert.Equal(["February", "June", "May", "January", "December", "January", "December", "November", "January"], months);
         Assert.Equal(["Month", "Day", "Year", "Year"], columns);
-        Assert.Equal(["2001", "2001", "1997", "1993", "1989"], years);
+        Assert.Equal(["2001", "2001", "1997", "1993", "1989", "2001", "1900"], years);
     }
 
     /// <summary>
