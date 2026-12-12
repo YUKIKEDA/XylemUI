@@ -1726,12 +1726,22 @@ internal sealed class AccessibilityTree(UiTree tree)
                     node.InOutline = true;
                     Rect bounds = Offset(box, parentBox);
 
-                    // A change of the items moves a row's place and its group's count with no change of the row's own node.
-                    (int position, int size) = OutlineCounts(tree.AppAccessibilityOf(row), tree.PartAccessibilityOf(row), host, index);
-                    if (node.Bounds != bounds || node.PositionInSet != position || node.SizeOfSet != size)
+                    if (node.Bounds != bounds)
                     {
-                        (node.Bounds, node.PositionInSet, node.SizeOfSet) = (bounds, position, size);
+                        node.Bounds = bounds;
                         Changed(node);
+                    }
+
+                    // A change of the items moves a row's place and its group's count with no change of the row's own node. A list
+                    // with no such functions skips the reads: a change of a row's own information marks the row.
+                    if (host.HasOutlineCounts)
+                    {
+                        (int position, int size) = OutlineCounts(tree.AppAccessibilityOf(row), tree.PartAccessibilityOf(row), host, index);
+                        if (node.PositionInSet != position || node.SizeOfSet != size)
+                        {
+                            (node.PositionInSet, node.SizeOfSet) = (position, size);
+                            Changed(node);
+                        }
                     }
                 }
                 else

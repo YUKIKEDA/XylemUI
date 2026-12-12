@@ -282,7 +282,8 @@ return scenario switch
         scroll: args.Contains("--scroll"),
         targetsInRows: args.Contains("--targets-in-rows"),
         outsideTargets: Option("--outside-targets", 0),
-        outline: args.Contains("--tree")
+        outline: args.Contains("--tree"),
+        counts: args.Contains("--counts")
     ),
     "menu" => MenuCost.Run(),
     "listbox" => ListBoxCost.Run(),

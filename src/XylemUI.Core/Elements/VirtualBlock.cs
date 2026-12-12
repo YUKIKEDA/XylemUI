@@ -239,6 +239,9 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
     public AccessibilityInfo? OutlineItem(int index) => _options.AccessibleItem?.Invoke(index);
 
     /// <inheritdoc/>
+    public bool HasOutlineCounts => _options.AccessiblePlace is not null || _options.AccessibleCount is not null;
+
+    /// <inheritdoc/>
     public int OutlinePlace(int index) => Math.Max(_options.AccessiblePlace?.Invoke(index) ?? 0, 0);
 
     /// <inheritdoc/>
