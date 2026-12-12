@@ -119,6 +119,9 @@
 //                              drags and keys, the bytes per frame with a drag's press and move frames apart, and the layouts
 //   viewbox                    a viewbox the window's width stretches, over 1,012 nodes of rows of text and boxes: the input,
 //                              layout, and frame stages of a resize, its bytes, and the layouts under the viewbox (row B3)
+//   splitview                  a split view's drag over two panes of 5,000 nodes, and its arrow, Enter, and window resize over three
+//                              panes, one keeping pixels: the input, layout, watcher, and frame stages, the bytes, and the layouts
+//                              (row B3, SplitViewCost.cs)
 //   touchpad                   a frame's poll of a hidden window's DirectManipulation viewport with no contact (row I1c)
 //   segment                    grapheme clusters and line break opportunities of a screen of text, per character (row T1)
 //   record-text                no window: the text of a record of each kind, the type's name in a NativeAOT publish and the
@@ -324,6 +327,7 @@ return scenario switch
     "slider" => SliderCost.Run(),
     "selection" => SelectionCost.Run(),
     "viewbox" => ViewboxCost.Run(),
+    "splitview" => SplitViewCost.Run(),
     "animations" => AnimationCost.Run(),
     "frames-heavy" => Frames.Run(Number(2, 120), heavy: Number(1, 20_000), warp: false),
     "event-latency" => EventLatency.Run(Number(1, 100), External.Option(args, "--presentmon")),
