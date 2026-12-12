@@ -1293,6 +1293,24 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
+    /// Sets how many lines high a text leaf's content is (design §13.1, "Fields that grow with their content"): at least
+    /// <paramref name="min"/> lines of its style's font and at most <paramref name="max"/>, the lines past it overflowing its box.
+    /// Other limits drop the leaf's caches and mark its layout.
+    /// </summary>
+    /// <param name="node">The text leaf.</param>
+    /// <param name="min">The fewest lines, at least 1.</param>
+    /// <param name="max">The most lines, at least <paramref name="min"/>; 0 for no limit.</param>
+    /// <exception cref="InvalidOperationException">The node is not a text leaf.</exception>
+    internal void SetTextLineLimits(NodeHandle node, int min, int max)
+    {
+        TextLeaf leaf = Nodes.GetRef(node).Text ?? throw new InvalidOperationException("Only a text node has line limits.");
+        if (leaf.SetLineLimits(min, max))
+        {
+            Invalidation.Invalidate(this, node, ChangeKind.Font);
+        }
+    }
+
+    /// <summary>
     /// Sets the language of a text leaf's text, which chooses its fonts (design §4.5), as its own: a change of the locale no longer
     /// gives it another (design §4.11). The same language changes nothing; another drops the leaf's caches and marks its layout.
     /// </summary>
