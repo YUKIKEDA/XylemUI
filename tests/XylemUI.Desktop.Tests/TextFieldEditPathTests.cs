@@ -325,19 +325,21 @@ public sealed class TextFieldEditPathTests
 
     /// <summary>
     /// A field of many lines is as high as its lines between MinLines and MaxLines, and scrolls past MaxLines; a field of one line
-    /// reads neither (design §13.1, "内容で伸びる複数行の欄").
+    /// reads neither, and one of many with the defaults gives its leaf no limit (design §13.1, "内容で伸びる複数行の欄"; PR #1272's
+    /// question 9).
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A field of many lines with MinLines 2 and MaxLines 3, empty, with the focus; a field of one line with MinLines 3.
+    /// - A field of many lines with MinLines 2 and MaxLines 3, empty, with the focus; a field of one line with MinLines 3; a field of
+    ///   many lines with the defaults (MinLines 1, no MaxLines).
     ///
     /// Steps:
     /// - Read the height; type "n", Enter, "n" (two lines), and read it; type Enter, "n", Enter, "n" (four lines), pump, and read
-    ///   the height and the scroll offset. Read the height of the field of one line.
+    ///   the height and the scroll offset. Read the height of the field of one line, and the line limits of the third field's leaf.
     ///
     /// Expected:
     /// - 2 lines high empty and with two lines; 3 lines high with four, scrolled down one line to show the caret; the field of one
-    ///   line is one line high.
+    ///   line is one line high; the third leaf's limits are 0 and 0 (none).
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -371,10 +373,13 @@ public sealed class TextFieldEditPathTests
         float offset = field.App.Tree.ScrollOffsetOf(field.Edit).Y;
 
         await using Field single = await Field.StartAsync(Signal.Create("n"), new TextFieldOptions { MinLines = 3 });
+        await using Field plain = await Field.StartAsync(Signal.Create("n"), new TextFieldOptions { Multiline = true });
+        TextLeaf leaf = plain.App.Tree.Nodes.GetRef(plain.Leaf).Text!;
 
         Assert.Equal([2 * Line, 2 * Line, 3 * Line], heights, new FloatComparer(0.01f));
         Assert.Equal(Line, offset, 0.01f);
         Assert.Equal(Line, single.Height, 0.01f);
+        Assert.Equal((0, 0), (leaf.MinLines, leaf.MaxLines));
     }
 
     /// <summary>
@@ -438,6 +443,49 @@ public sealed class TextFieldEditPathTests
         Assert.Null(tree.AccessibilityRelationsOf(row.Node));
         Assert.Equal(edit, pressedBefore);
         Assert.Equal(after.Node, tree.Focus.Focused);
+    }
+
+    /// <summary>
+    /// A frame on one side alone sits on that side of the edit, which takes the rest of the width (design §13.1, "欄の前後の付属物").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two text fields 300 px wide: one with a 10 px box before the text alone, one with a 10 px box after it alone.
+    ///
+    /// Steps:
+    /// - Read each row's children and the edit's width.
+    ///
+    /// Expected:
+    /// - The first row holds the box, then the edit; the second the edit, then the box; each edit is 290 px wide.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Frames_OnOneSide_SitOnThatSide()
+    {
+        Element leadingRow = default;
+        Element trailingRow = default;
+        Element before = default;
+        Element after = default;
+        var leading = new TextFieldOptions { Leading = () => before = Box().Width(10).Height(10) };
+        var trailing = new TextFieldOptions { Trailing = () => after = Box().Width(10).Height(10) };
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Column(
+                    leadingRow = TextField(Signal.Create(string.Empty), leading).Width(300),
+                    trailingRow = TextField(Signal.Create(string.Empty), trailing).Width(300)
+                ),
+            new HeadlessOptions { Width = 400, Height = 200 }
+        );
+        _ = app.PumpAndSettle();
+        UiTree tree = app.Tree;
+        NodeHandle first = tree.Nodes.GetRef(leadingRow.Node).FirstChild;
+        NodeHandle second = tree.Nodes.GetRef(trailingRow.Node).FirstChild;
+
+        Assert.Equal(before.Node, first);
+        Assert.Equal(after.Node, tree.Nodes.GetRef(second).NextSibling);
+        Assert.True(tree.Nodes.GetRef(tree.Nodes.GetRef(first).NextSibling).NextSibling.IsNone);
+        Assert.Equal(290, tree.Nodes.GetRef(tree.Nodes.GetRef(first).NextSibling).Layout.Rect.Width, 0.01f);
+        Assert.Equal(290, tree.Nodes.GetRef(second).Layout.Rect.Width, 0.01f);
     }
 
     // Presses and releases the left button at the middle of a node, which no scroll moves.

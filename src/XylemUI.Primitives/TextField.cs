@@ -408,10 +408,10 @@ public static partial class Primitive
         }
 
         // The text with the app's decorations (design §13.1, "飾りの口"), computed here, when the field writes its text for the layout
-        // (in the text node's effect, after each edit), from the committed text and the atomic ranges: while the input method composes, from the text it started from, the decorations then
-        // moved past the composition. The text is written in segments between the decorations' ends, each segment in the looks over
-        // it in the order the decorator wrote them, a clause's look innermost; the ghost texts go in before the text at their
-        // positions.
+        // (in the text node's effect, after each edit), from the committed text and the atomic ranges. While the input method
+        // composes, they are computed from the text the composition started from, and then moved past the composition. The text is
+        // written in segments between the decorations' ends, each segment in the looks over it in the order the decorator wrote
+        // them, a clause's look innermost; the ghost texts go in before the text at their positions.
         private void WriteDecorated(ref NodeTextWriter writer, TextDecorator decorate, ReadOnlySpan<char> shown)
         {
             TextDecorations decorations = _decorations!;
