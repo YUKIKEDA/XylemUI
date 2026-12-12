@@ -81,6 +81,7 @@ public static partial class Primitive
         private readonly NodeHandle _root;
         private readonly SliderThumbState[] _thumbs;
         private readonly bool _vertical;
+        private readonly IReadOnlySignal<LocaleData> _locale = Localization.Data.Use();
 
         // The drag: its thumb (none while two thumbs that meet wait for the first move), its pointer, where it holds the thumb from
         // the thumb's center along the axis, and the value when it started.
@@ -133,6 +134,14 @@ public static partial class Primitive
         public Element Element { get; }
 
         public SliderOptions Options => _options;
+
+        // The value as assistive technology reads it: the app's text, else the number in the window's locale, so that a screen
+        // reader speaks the number shown and not its share of the thumb's range (issue #1043, item 5).
+        public string ValueTextOf(SliderThumb thumb)
+        {
+            double value = ValueOf(thumb);
+            return _options.ValueText?.Invoke(value) ?? _locale.Get().DecimalFormat.Of(value).ToString();
+        }
 
         public UiTree Tree => _tree;
 
@@ -269,12 +278,14 @@ public static partial class Primitive
         // The value as a number to show: NaN at the minimum.
         private double Value(double value) => double.IsNaN(value) ? _options.Minimum : value;
 
-        // Moves the thumbs to the value and tells assistive technology that their ranges changed. The transform marks a thumb whose
+        // Moves the thumbs to the value and tells assistive technology that their ranges and value texts changed, also when the
+        // window's locale changes the text. The transform marks a thumb whose
         // place changed (UiTree.SetTransform); the mark here is for the one whose place did not: the other thumb of a range slider,
         // whose range the change narrows, and a value the range clamps.
         private void Show()
         {
             _ = Shown(track: true);
+            _ = _locale.Get();
             Place();
             foreach (SliderThumbState thumb in _thumbs)
             {
@@ -574,7 +585,7 @@ public static partial class Primitive
         }
 
         /// <inheritdoc/>
-        public string? ValueText => _slider.Options.ValueText?.Invoke(_slider.ValueOf(Kind));
+        public string? ValueText => _slider.ValueTextOf(Kind);
 
         /// <inheritdoc/>
         public string? Name => _slider.Tree.AppAccessibilityOf(_slider.Root)?.Name;

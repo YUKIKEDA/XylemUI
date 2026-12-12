@@ -269,6 +269,32 @@ public sealed class DialTests
     }
 
     /// <summary>
+    /// With no value text from the app, the dial's value text is its number, so that a screen reader reads the number and not its
+    /// share of the range (issue #1043, item 5).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A dial of 0 to 360 at 25 with no value text.
+    ///
+    /// Steps:
+    /// - Read the node.
+    ///
+    /// Expected:
+    /// - The value text "25" and the range's value 25.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Accessibility_WithNoValueText_ReadsTheNumber()
+    {
+        await using Scene scene = await Scene.StartAsync(Signal.Create(25.0), new DialOptions { Maximum = 360 }, "Angle");
+        _ = scene.App.PumpAndSettle();
+
+        AccessibilityNodeInfo read = scene.App.AccessibilityOf(scene.Dial);
+
+        Assert.Equal(("25", 25.0), (read.Value, read.Range!.Value.Value));
+    }
+
+    /// <summary>
     /// A drag ends when the dial is disabled, with the end of the change, and the moves after it do not move the value.
     /// </summary>
     /// <remarks>

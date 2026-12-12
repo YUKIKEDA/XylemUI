@@ -155,7 +155,8 @@ public sealed class RangeSliderTests
 
     /// <summary>
     /// Each thumb is a slider to assistive technology, whose range the other thumb narrows; a thumb with no name of its own takes the
-    /// slider's.
+    /// slider's. With no value text from the app, each thumb's value text is its number, so that a screen reader reads the number
+    /// and not its share of the narrowed range (issue #1043, item 5: Narrator read 10 of 0 to 80 as 13%).
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -165,7 +166,7 @@ public sealed class RangeSliderTests
     /// - Read both thumbs' nodes.
     ///
     /// Expected:
-    /// - Slider "Low" of 0 to 80 at 20; slider "Price" of 20 to 100 at 80.
+    /// - Slider "Low" of 0 to 80 at 20, its value text "20"; slider "Price" of 20 to 100 at 80, its value text "80".
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -176,8 +177,8 @@ public sealed class RangeSliderTests
         AccessibilityNodeInfo start = scene.App.AccessibilityOf(scene.Start);
         AccessibilityNodeInfo end = scene.App.AccessibilityOf(scene.End);
 
-        Assert.Equal((SemanticsRole.Slider, "Low", new SemanticsRange(0, 80, 20, 1, 10)), (start.Role, start.Name, start.Range));
-        Assert.Equal((SemanticsRole.Slider, "Price", new SemanticsRange(20, 100, 80, 1, 10)), (end.Role, end.Name, end.Range));
+        Assert.Equal((SemanticsRole.Slider, "Low", new SemanticsRange(0, 80, 20, 1, 10), "20"), (start.Role, start.Name, start.Range, start.Value));
+        Assert.Equal((SemanticsRole.Slider, "Price", new SemanticsRange(20, 100, 80, 1, 10), "80"), (end.Role, end.Name, end.Range, end.Value));
     }
 
     /// <summary>
