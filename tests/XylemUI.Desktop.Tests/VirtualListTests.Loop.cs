@@ -61,11 +61,12 @@ public sealed partial class VirtualListTests
     ///
     /// Steps:
     /// - Read the rows made and their items. Set the items to 100 to 111 and read them again. Set the items to 0 to 5 and read the
-    ///   rows made and the box's rows.
+    ///   rows made and the box's rows. Set the items to 10 to 15 and read the items of the rows made last.
     ///
     /// Expected:
     /// - 12 rows showing 0 to 11; after the first update still 12 made, showing 100 to 111; after the second, 12 more made (two
-    ///   copies of the 6 items fill the 9 rows the viewport needs) and 12 rows in the box.
+    ///   copies of the 6 items fill the 9 rows the viewport needs) and 12 rows in the box; after the third, no more made, and the
+    ///   new rows show 10 to 15 twice.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -99,11 +100,15 @@ public sealed partial class VirtualListTests
         (int made, int[] after) = (values.Count, [.. values.Select(static v => v.Get())]);
         items.Set([.. Enumerable.Range(0, 6)]);
         _ = app.PumpAndSettle();
+        (int remade, int rows) = (values.Count, Rows(app).Count);
+        items.Set([.. Enumerable.Range(10, 6)]);
+        _ = app.PumpAndSettle();
 
         Assert.Equal(Enumerable.Range(0, 12), before);
         Assert.Equal(12, made);
         Assert.Equal(Enumerable.Range(100, 12), after);
-        Assert.Equal((24, 12), (values.Count, Rows(app).Count));
+        Assert.Equal((24, 12, 24), (remade, rows, values.Count));
+        Assert.Equal(Enumerable.Range(10, 6).Concat(Enumerable.Range(10, 6)), values.Skip(12).Select(static v => v.Get()));
     }
 
     /// <summary>
