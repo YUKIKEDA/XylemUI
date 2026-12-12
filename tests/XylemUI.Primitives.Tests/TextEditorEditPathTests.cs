@@ -65,24 +65,36 @@ public sealed class TextEditorEditPathTests
     }
 
     /// <summary>
-    /// A formatter's value is checked: a selection past the text is clamped to it, and a null text throws.
+    /// A formatter's value is checked: a selection past the text is clamped to it before the next formatter sees it, and a null text
+    /// throws.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - An editor whose formatter returns its text with the caret at 99, and one whose formatter returns a null text.
+    /// - An editor whose first formatter returns its text with the caret at 99 and whose second records the selection it gets, and
+    ///   one whose formatter returns a null text.
     ///
     /// Steps:
     /// - Type "ab" into each.
     ///
     /// Expected:
-    /// - The first holds "ab" with the caret at 2; the second throws InvalidOperationException and keeps its text.
+    /// - The second formatter gets the caret at 2, and the first editor holds "ab" with the caret at 2; the second editor throws
+    ///   InvalidOperationException and keeps its text.
     /// </remarks>
     [Fact]
     public void FormatterValue_SelectionIsClamped_AndANullTextThrows()
     {
+        TextSelection seen = default;
         var far = new TextEditor(multiline: false)
         {
-            Formatters = [static (in TextEdit _, in TextEdit after) => after with { Selection = TextSelection.Collapsed(99) }],
+            Formatters =
+            [
+                static (in TextEdit _, in TextEdit after) => after with { Selection = TextSelection.Collapsed(99) },
+                (in TextEdit _, in TextEdit after) =>
+                {
+                    seen = after.Selection;
+                    return after;
+                },
+            ],
         };
         far.Reset(string.Empty);
         var broken = new TextEditor(multiline: false) { Formatters = [static (in TextEdit _, in TextEdit _) => default] };
@@ -90,6 +102,7 @@ public sealed class TextEditorEditPathTests
 
         _ = far.Type("ab", Start);
 
+        Assert.Equal(TextSelection.Collapsed(2), seen);
         Assert.Equal(("ab", TextSelection.Collapsed(2)), (far.Text, far.Selection));
         _ = Assert.Throws<InvalidOperationException>(() => broken.Type("ab", Start));
         Assert.Equal("x", broken.Text);
