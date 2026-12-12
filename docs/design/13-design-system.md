@@ -1503,7 +1503,7 @@ public sealed record CheckRowOptions
   - 1・2・3 は互いにファイルが重ならないので、別々の worktree で並べて進める。行 AX4 はこの行の数に入れず、7 の前に入る（1 巡目の 20）
 - **名前のある行が決めること:** GridView のキーと a11y は、行 P02e2 の Grill の後の巡で決める（1 巡目の 1）。並べ替えの独自の操作は行 P06 と行 P04 の後に足す。ロケールに合わせた打って探す比べ方は行 CL1 である。表の行の番号と数の公開の欄は行 AX4、UIA の Grid と Table のパターンは行 AX2 で出る
 
-**ナビゲーションの組（行 B5。Grill は 3・6・11 巡目（Issue #863・#910・#918）と、行 B5 の Grill の 1 巡目と 2 巡目（Issue #1258））:** §13.1「出す部品の範囲」の組 B5 の部品である。1 巡目の 18 の問いと 2 巡目の 10 の問い（問い 19〜28）は、2026-12-12 にオーナーがすべて推奨のとおりに決めた（オーナーの答えは「すべて推奨のとおり (推奨)」。問いは [1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7646486656) と [2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7646696154)、答えは [1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7646496579) と [2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7646743950)）。下では、その項に「Q1 で決定」のように問いの番号で書く。Grill の 11 巡目で決まったことは、ロードマップの行 B5 と `docs/design-decisions.md`「ナビゲーション・知らせ・ダイアログ・メニューの部品（行 B5〜B8）」にあり、ここでは「11 巡目」と書く。問いの答えに無く、この設計が選んだ名前・引数の並び・既定・細部は「提案」と書き、設計の PR（#1262）の本文の問いでオーナーに聞く。PR の問い 2〜10 は、2026-12-12 にオーナーがすべて推奨のとおりに決めた（[PR #1262 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1262#issuecomment-7647053943)）。下では、その項に「PR の問い N で決定」と書く。
+**ナビゲーションの組（行 B5。Grill は 3・6・11 巡目（Issue #863・#910・#918）と、行 B5 の Grill の 1 巡目と 2 巡目（Issue #1258））:** §13.1「出す部品の範囲」の組 B5 の部品である。1 巡目の 18 の問いと 2 巡目の 10 の問い（問い 19〜28）は、2026-12-12 にオーナーがすべて推奨のとおりに決めた（オーナーの答えは「すべて推奨のとおり (推奨)」。問いは [1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7646486656) と [2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7646696154)、答えは [1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7646496579) と [2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7646743950)）。下では、その項に「Q1 で決定」のように問いの番号で書く。Grill の 11 巡目で決まったことは、ロードマップの行 B5 と `docs/design-decisions.md`「ナビゲーション・知らせ・ダイアログ・メニューの部品（行 B5〜B8）」にあり、ここでは「11 巡目」と書く。問いの答えに無く、この設計が選んだ名前・引数の並び・既定・細部は、設計の PR（#1262）の本文の問い 1〜10 でオーナーに聞き、2026-12-12 にオーナーがすべて推奨のとおりに決めた。問い 2〜10 の答えは [PR #1262 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1262#issuecomment-7647053943)、問い 1（P1〜P32 の項を、[表](https://github.com/YUKIKEDA/XylemUI/pull/1262#issuecomment-7647099632) と [その更新](https://github.com/YUKIKEDA/XylemUI/pull/1262#issuecomment-7647150049) のとおりまとめて認める）の答えは [PR #1262 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1262#issuecomment-7647168981) にある。下では、その項に「PR の問い N で決定」と書く。
 
 比べた版と読み方は、Grill と同じである。WinUI は `.repos/microsoft-ui-xaml` のコミット `3f2cbed9` で、Fluent v9 は `.repos/fluentui` のコミット `1f59fc2` で（`git show 1f59fc2:` で）、Avalonia 12.1.4 と Flutter 3.47.8 は手元の `.repos/` の tag で、AccessKit は accesskit-c 0.23.2 の release の `include/accesskit.h` と `.repos/accesskit` の tag `accesskit_windows-v0.35.2` で、libadwaita 1.7.0 と GTK 4.18.6 は GNOME の GitLab の tag の raw のファイルで読んだ。設計の PR で、下に引いた行をすべて読み直した。WinUI のパスは `controls/dev/` から、Fluent v9 は `packages/react-components/` から、Avalonia は `src/` から、Flutter は `packages/flutter/lib/src/` から書く。
 
@@ -1519,7 +1519,7 @@ public sealed class LayoutSizeState
 }
 public static Element LayoutSize(this Element element, LayoutSizeState state);   // 別のノードに付いていた状態は、このノードへ移る
 
-// XylemUI.Core の Elements に足す。仕組みは Q12 で決定（行 B8 の 11 巡目の案 a）。名前と口の形は提案
+// XylemUI.Core の Elements に足す。仕組みは Q12 で決定（行 B8 の 11 巡目の案 a）。名前と口の形は PR の問い 1 で決定
 public enum OverflowFrom : byte { End, Start }   // 末尾から隠す（CommandBar、NavigationView の上の形）、先頭から隠す（BreadcrumbBar）
 public sealed class OverflowState
 {
@@ -1535,7 +1535,7 @@ public enum SemanticsCurrent : byte { None, True, Page, Step, Location, Date, Ti
 ```
 
 ```csharp
-// XylemUI.Primitives の Primitive に足す。注に「Q 番号」を書いた形は決定。それ以外の名前・引数の並び・既定は提案
+// XylemUI.Primitives の Primitive に足す。注に「Q 番号」を書いた形は決定。それ以外の名前・引数の並び・既定は PR の問い 1 で決定
 public enum NavigationViewMode : byte { Auto, Left, LeftCompact, LeftMinimal, Top }   // Q1。Auto が既定
 public enum NavigationItemKind : byte { Item, Header, Separator }                    // Q5
 
@@ -1561,9 +1561,9 @@ public sealed record NavigationViewOptions<T, TKey> where TKey : notnull
     public double ExpandedModeThreshold { get; init; } = 1008;  // Q1。これ以上なら左の形（WinUI の既定）
     public Func<T, NavigationItemKind>? KindOf { get; init; }  // Q5。null はすべて Item
     public IReadOnlySignal<IReadOnlyList<T>>? FooterItems { get; init; }   // Q5。選択を分け合う 2 つ目の一覧
-    public Signal<IReadOnlySet<TKey>>? Expanded { get; init; }  // Q5 の開いた節。null は部品の中に持つ（提案。Fluent v9 の openCategories と defaultOpenCategories）
+    public Signal<IReadOnlySet<TKey>>? Expanded { get; init; }  // Q5 の開いた節。null は部品の中に持つ（PR の問い 1 で決定。Fluent v9 の openCategories と defaultOpenCategories）
     public Func<T, bool>? SelectsOnInvoked { get; init; }      // Q7。null はすべて選ぶ
-    public Func<T, bool>? IsEnabled { get; init; }             // null はいつも使える。行 B3 の Tabs と同じ形（提案。WinUI は項目ごとの IsEnabled）
+    public Func<T, bool>? IsEnabled { get; init; }             // null はいつも使える。行 B3 の Tabs と同じ形（PR の問い 1 で決定。WinUI は項目ごとの IsEnabled）
     public Signal<bool>? PaneOpen { get; init; }               // Q21。null は部品の中に持つ
     public double OpenPaneLength { get; init; } = 260;         // 開いたペインの幅。値はテーマが渡す（Q22）
     public double CompactPaneLength { get; init; } = 48;       // 細い帯の幅。値はテーマが渡す（Q22）
@@ -1581,7 +1581,7 @@ public sealed record NavigationViewOptions<T, TKey> where TKey : notnull
 }
 
 public static Element BreadcrumbBar<T>(IReadOnlySignal<IReadOnlyList<T>> items, Func<BreadcrumbItemLook<T>, Element> item,
-    Action<T, int> onItemClick, BreadcrumbBarOptions? options = null);   // 最後の項目も押せる（Q14）。項目と添字を渡す（提案。WinUI の ItemClicked の Item と Index）
+    Action<T, int> onItemClick, BreadcrumbBarOptions? options = null);   // 最後の項目も押せる（Q14）。項目と添字を渡す（PR の問い 1 で決定。WinUI の ItemClicked の Item と Index）
 public readonly record struct BreadcrumbItemLook<T>(IReadOnlySignal<T> Item, IReadOnlySignal<bool> IsCurrent);
 public sealed record BreadcrumbBarOptions
 {
@@ -1600,7 +1600,7 @@ public sealed record PipsPagerOptions
     public bool Wrap { get; init; }                  // Q15。既定 off
     public PagerButtonVisibility PreviousButton { get; init; } = PagerButtonVisibility.Collapsed;   // Q15
     public PagerButtonVisibility NextButton { get; init; } = PagerButtonVisibility.Collapsed;
-    public Func<Element>? PreviousIcon { get; init; }   // 前と次のボタンは部品が作り、中身だけを受ける（提案。WinUI は点と前後のボタンの Style を受ける、PipsPager.idl 61〜65 行目）
+    public Func<Element>? PreviousIcon { get; init; }   // 前と次のボタンは部品が作り、中身だけを受ける（PR の問い 1 で決定。WinUI は点と前後のボタンの Style を受ける、PipsPager.idl 61〜65 行目）
     public Func<Element>? NextIcon { get; init; }
 }
 
@@ -1632,28 +1632,28 @@ public sealed record TabOverviewOptions
 }
 ```
 
-- **見た目の口:** Primitives の部品は見た目を持たない（§13.1）。アプリが見た目を渡す所は、NavigationView の `item`・`Pane`・`PaneToggleIcon`・`MoreIcon`・`Splitter` と Q11 の 5 つの口、BreadcrumbBar の `item`・`EllipsisIcon`・`Separator`、PipsPager の `pip` と前と次のアイコン、PagerControl の `PageButton`・`EllipsisLook`、TabOverview の `card` である。NavigationView の子の Flyout（Q8）とペインの Drawer（Q2）の箱は、行 B7 の `Flyout`・`Drawer` の口のとおり Context の見た目で受ける（提案）。PagerControl の Select と NumberBox は、行 P02d2 と行 B9 の部品の見た目のままにする
+- **見た目の口:** Primitives の部品は見た目を持たない（§13.1）。アプリが見た目を渡す所は、NavigationView の `item`・`Pane`・`PaneToggleIcon`・`MoreIcon`・`Splitter` と Q11 の 5 つの口、BreadcrumbBar の `item`・`EllipsisIcon`・`Separator`、PipsPager の `pip` と前と次のアイコン、PagerControl の `PageButton`・`EllipsisLook`、TabOverview の `card` である。NavigationView の子の Flyout（Q8）とペインの Drawer（Q2）の箱は、行 B7 の `Flyout`・`Drawer` の口のとおり Context の見た目で受ける（PR の問い 1 で決定）。PagerControl の Select と NumberBox は、行 P02d2 と行 B9 の部品の見た目のままにする
 - **スレッドと `ToString`:** 部品の関数は UI スレッドで呼ぶ（§2.12）。options の record と見え方の record struct は、§0.1「record の文字」の形の `ToString` を書く（行 TH3）
 
 **NavigationView（11 巡目。形は Q1〜Q11・Q21 で決定）:**
 
 - **モード（Q1 で決定）:** `Mode` は `Auto`・`Left`（左）・`LeftCompact`（左の細い形）・`LeftMinimal`（左の最小）・`Top`（上）で、既定は `Auto` である。`Auto` は部品自身の幅で、`ExpandedModeThreshold`（1008）以上なら左、`CompactModeThreshold`（641）未満なら最小、その間なら細い形にする。WinUI も既定は Auto で（`NavigationView/NavigationView.idl` 261〜262 行目）、閾値は 641 と 1008（同 176〜181 行目）、自分の `SizeChanged` の幅で `UpdateAdaptiveLayout` を呼ぶ（`NavigationView/NavigationView.cpp` 200・1550〜1554 行目、決め方は 1642〜1671 行目）。Avalonia の `DrawerPage` は閾値を 1 つだけ持ち、既定の 0 は切り替えない（`Avalonia.Controls/Page/DrawerPage.cs` 88〜89・1031〜1036 行目）。Flutter の `NavigationRail` は、広げるかどうかをアプリの bool で受ける（`material/navigation_rail.dart` 143 行目）
   - 幅は Core の `LayoutSizeState`（Q19）で読み、`Computed` で 3 つの区分に変えて、区分が替わった時だけ木を変える（Q19）。木の形（帯から Drawer へ）が変わるので layout の中では決められず、区分をまたぐフレームだけ同じフレームでもう一度 layout する（Q20。§3.4.1「layout が出す値を Signal に書く時」）。窓の幅で決めないのは、ほかのパネルと並べた時に閾値がずれるためである
-  - 0 の幅（最初の layout の前）は、WinUI と同じく最小の形にしない（`width > 0 && width < CompactModeThresholdWidth()`、`NavigationView.cpp` 1651 行目）。最初の layout の前の区分は細い形として作る（提案）
+  - 0 の幅（最初の layout の前）は、WinUI と同じく最小の形にしない（`width > 0 && width < CompactModeThresholdWidth()`、`NavigationView.cpp` 1651 行目）。最初の layout の前の区分は細い形として作る（PR の問い 1 で決定）
 - **ペインの形（Q2 で決定）:** 左の形は、行 B3 の SplitView の上に、場所を取るペイン（`OpenPaneLength`）として置き、中身を押す。左の形で閉じると、細い帯（`CompactPaneLength`）に縮み、やはり中身を押す。細い形は細い帯を場所を取って置き、開くと、細い帯の上に行 B7 の Drawer（モーダル）として開いたペインを重ねる。最小の形は帯を持たず、開くと Drawer として重ねる。WinUI は Compact を `CompactOverlay`、Expanded を `CompactInline`、Minimal を `Overlay` にし（`NavigationView.cpp` 3172〜3186 行目）、重ねる形は押下で閉じ（2069〜2073 行目）、Tab をペインの中に閉じ込める（5111〜5131 行目）。Fluent v9 の `Drawer` の `type` は `'inline' | 'overlay'`（`react-drawer/library/src/components/Drawer/Drawer.types.ts` 20 行目）で、NavDrawer はその上にある
   - WinUI と違う所: WinUI は重ねたペインの後ろを暗くしない。B7 の Drawer は、一番下のモーダルとして背景を塗る（上の「ダイアログとフライアウトの組」の「重ねた時の背景」）。Drawer の背景の押下と Esc で閉じ、フォーカスを Drawer の中に閉じ込めるのは B7 のとおりである
-- **開閉の状態（Q21 で決定）:** 開閉は `PaneOpen`（`Signal<bool>?`。null なら部品の中に持つ）である。左の形に入ると開く。ただし利用者が開閉のボタンで閉じていた時は開かない。左の形から細い形へ移ると閉じる。WinUI の `IsPaneOpen`（`NavigationView.idl` 175 行目）、Expanded に入ると `!m_wasForceClosed` なら `OpenPane`（`NavigationView.cpp` 1684〜1690 行目）、Expanded から Compact で `ClosePane`（1692〜1697 行目）、ボタンで閉じると `m_wasForceClosed = true`（1872〜1882 行目）と同じである。上の形にはペインが無く、`PaneOpen` を読まず、書きもしない（提案）。WinUI は上の形に入ると `ClosePane` で閉じ（`NavigationView.cpp` 4956 行目）、開閉のボタンを隠す（4929 行目）。書かないのは、アプリが渡したシグナルを部品が書き換えないためで、左の形へ戻った時は上の Q21 の規則で開く
-- **幅のドラッグ（Q3 で決定）:** `Resizable` は既定 off で、on なら左の形の開いたペインと中身の間に行 B3 の SplitView の区切りを置き、`PaneLength` に幅を書く。細い形と最小の形の Drawer は区切りを持たない（提案）。WinUI は `OpenPaneLength`（320）と `CompactPaneLength`（48）だけを持ち（`NavigationView.idl` 195〜200 行目）、ドラッグで変えられない
+- **開閉の状態（Q21 で決定）:** 開閉は `PaneOpen`（`Signal<bool>?`。null なら部品の中に持つ）である。左の形に入ると開く。ただし利用者が開閉のボタンで閉じていた時は開かない。左の形から細い形へ移ると閉じる。WinUI の `IsPaneOpen`（`NavigationView.idl` 175 行目）、Expanded に入ると `!m_wasForceClosed` なら `OpenPane`（`NavigationView.cpp` 1684〜1690 行目）、Expanded から Compact で `ClosePane`（1692〜1697 行目）、ボタンで閉じると `m_wasForceClosed = true`（1872〜1882 行目）と同じである。上の形にはペインが無く、`PaneOpen` を読まず、書きもしない（PR の問い 1 で決定）。WinUI は上の形に入ると `ClosePane` で閉じ（`NavigationView.cpp` 4956 行目）、開閉のボタンを隠す（4929 行目）。書かないのは、アプリが渡したシグナルを部品が書き換えないためで、左の形へ戻った時は上の Q21 の規則で開く
+- **幅のドラッグ（Q3 で決定）:** `Resizable` は既定 off で、on なら左の形の開いたペインと中身の間に行 B3 の SplitView の区切りを置き、`PaneLength` に幅を書く。細い形と最小の形の Drawer は区切りを持たない（PR の問い 1 で決定）。WinUI は `OpenPaneLength`（320）と `CompactPaneLength`（48）だけを持ち（`NavigationView.idl` 195〜200 行目）、ドラッグで変えられない
 - **中身（Q4 で決定）:** `content` を行 B3 の Stack に渡し、選んだキーの中身だけを見せる。初めて選んだ時に作り、以後は `Hidden` で保って Scope を止める（行 B3 の「Stack」。Tabs と同じ）。選択が null なら Stack は何も見せない（Q6）。行 NS1 のページの積み重ねは、各中身の中に置く。WinUI は 1 つの `ContentPresenter` を持ち（`NavigationView/NavigationView.xaml` 405 行目）、GTK の `GtkStackSidebar` は別の `GtkStack` を切り替える（`gtk/gtkstacksidebar.c` 70 行目）
 - **項目（Q5 で決定）:** 項目は行 B4 の Tree と同じ形（`roots`・`key`・`children`・`hasChildren`、開いた節は `Signal<IReadOnlySet<TKey>>`）で受ける。見出しと区切りは `KindOf`（Item・Header・Separator）で同じ一覧に置く。下の項目は、選択を分け合う 2 つ目の一覧（`FooterItems`）である。組み込みの「設定」の項目は持たず、アプリが下の一覧に置く。WinUI は見出しと区切りを別の型にし（`NavigationView.idl` 377・384 行目）、`FooterMenuItems`（182 行目）、`PaneFooter`（184 行目）、既定 true の `IsSettingsVisible`（189〜190 行目）を持ち、設定の項目は `TKey` の外の `SettingsItem`（205 行目）になる
 - **何も選ばない状態（Q6 で決定）:** 選択は `Signal<TKey?>` で null を許す。WinUI の NavigationView は選択を必須にしない（`NavigationViewAutomationPeer.cpp` 34〜36 行目）。Flutter の `selectedIndex` も `int?` である（`navigation_rail.dart` 176 行目）。選んだキーが一覧から消えた時は、選び直さずに null にする（PR の問い 2 で決定。行 B3 の Tabs の選び直しは、何も選ばない状態を持たない部品の規則である）
 - **子を持つ項目（Q7 で決定）:** 押すと、選んだうえで開け閉めを切り替える。選ばない項目は `SelectsOnInvoked` で示す。閉じた親の中に選んだ子がある時は、見えている一番深い祖先の `IsChildSelected` を true にし、その祖先に `aria-current=page` を付ける。WinUI の `SelectsOnInvoked` は既定 true で（`NavigationView.idl` 337〜338 行目）、押すと選択と開け閉めをし（`NavigationView.cpp` 1100〜1124 行目）、印は見えている一番深い祖先に付ける（6141 行目からの `FindLowestLevelContainerToDisplaySelectionIndicator`）。Fluent v9 の NavCategoryItem は開け閉めだけで（`react-nav/library/src/components/NavCategoryItem/useNavCategoryItem.tsx` 83〜87 行目）、閉じていて選んだ子を含むと `aria-current=page` にする（90〜92 行目）
-- **細い形と上の形の子（Q8 で決定）:** ペインを閉じた細い形の一番上の項目の子と、上の形の項目の子は、行 B7 の Flyout に出す（WinUI の `ShouldRepeaterShowInFlyout`、`NavigationView/NavigationViewItem.cpp` 1080〜1083 行目）。Flyout の中で子を持たない項目を選ぶと Flyout を閉じ、子を持つ項目は Q7 のとおり開け閉めして Flyout を開いたままにする（提案）。WinUI も、子を持たない項目を選んだ時だけ閉じる（`CloseFlyoutIfRequired`、`NavigationView.cpp` 385〜414 行目、1129 行目から呼ぶ）
+- **細い形と上の形の子（Q8 で決定）:** ペインを閉じた細い形の一番上の項目の子と、上の形の項目の子は、行 B7 の Flyout に出す（WinUI の `ShouldRepeaterShowInFlyout`、`NavigationView/NavigationViewItem.cpp` 1080〜1083 行目）。Flyout の中で子を持たない項目を選ぶと Flyout を閉じ、子を持つ項目は Q7 のとおり開け閉めして Flyout を開いたままにする（PR の問い 1 で決定）。WinUI も、子を持たない項目を選んだ時だけ閉じる（`CloseFlyoutIfRequired`、`NavigationView.cpp` 385〜414 行目、1129 行目から呼ぶ）
 - **上の形であふれた時（Q10 で決定）:** 帯を下の「Overflow の仕組み」の上に作る。収まらない項目は末尾から「その他」のメニュー（行 B7 の Flyout の中の一覧）へ移す。メニューの中の項目を選ぶと、その項目に `OverflowKeep` を付けて帯に残し、代わりに帯の末尾の項目がメニューへ移る。WinUI も選んだあふれの項目を主の一覧へ移す（`NavigationView.cpp` 354〜382 行目の `SelectandMoveOverflowItem`、4244 行目の `MoveItemsToPrimaryList`）。帯の中のスクロール（行 B3 の `TabStrip` の形）にしないのは、WinUI も Fluent v9 もメニューへ逃がし、スクロールでは項目の数が一目で分からないためである
 - **ペインの口とボタン（Q11 で決定）:** 口は `PaneHeader`・`PaneFooter`・`PaneSearch`・上の形の帯の `Leading`・`Trailing` である。開閉のボタンは部品が作り、中身のアイコンを `PaneToggleIcon` で受ける。名前は行 LC4 の文言（下の「文言」）で、行 B3 の閉じるボタンと同じ形である。戻るボタンは持たず、行 NS1 が `PaneHeader` か中身の側に置く。WinUI は戻るボタン（`NavigationView.idl` 244〜248 行目）、`PaneHeader`・`PaneCustomContent`・`ContentOverlay`（264〜268 行目）、`AutoSuggestBox`（206 行目）、`IsPaneToggleButtonVisible`（191〜192 行目）を持つ。戻る履歴を NavigationView に入れる形は 11 巡目で退けた
 - **a11y とキー（Q9 で決定）:** 下の「a11y の役と状態」と「キー」の表のとおりである。選択はフォーカスに付いて動かない。WinUI の `SelectionFollowsFocus` の既定も Disabled である（`NavigationView.idl` 271〜272 行目）
 
-**Overflow の仕組み（Q12 で決定。行 B8 の 11 巡目の案 a。口の形は提案）:** 横（縦）に並べる箱の子を、layout が順に測り、収まらない子を同じ layout のパスで決めて隠す。Flutter の text selection toolbar は、子を順に測りながら収まらない最初の位置を同じ layout で決める（`material/text_selection_toolbar.dart` 430・442・499〜500 行目。行 B8 の 11 巡目）。行 B5 の設計と実装の 1 つ目で作り、行 B8 の CommandBar はこれを使う（Q12）
+**Overflow の仕組み（Q12 で決定。行 B8 の 11 巡目の案 a。口の形は PR の問い 1 で決定）:** 横（縦）に並べる箱の子を、layout が順に測り、収まらない子を同じ layout のパスで決めて隠す。Flutter の text selection toolbar は、子を順に測りながら収まらない最初の位置を同じ layout で決める（`material/text_selection_toolbar.dart` 430・442・499〜500 行目。行 B8 の 11 巡目）。行 B5 の設計と実装の 1 つ目で作り、行 B8 の CommandBar はこれを使う（Q12）
 
 - 箱は `OverflowItems(state, from)` で印を付ける。子のうち `OverflowButton` の印の付いた 1 つが「その他」（BreadcrumbBar では「…」）のボタンで、ほかの子が項目である。layout は、すべての項目が収まればボタンを隠す。収まらなければ、まずボタンと `OverflowKeep` が true の項目の幅を取り、残りの項目を、隠す側の反対から順に、収まる所まで置く（`from` が `End` なら先頭から、`Start` なら末尾から）。収まらない項目は、隠す側から数えて連続する（`OverflowKeep` の項目を除く）
 - 隠した項目は、そのフレームの layout の結果として `Hidden` と同じに扱う。描かず、当たらず、Tab で止まらず、a11y の木に載せない。フォーカスのある項目が隠れたら、フォーカスをボタンへ移す（PR の問い 3 で決定）
@@ -1673,7 +1673,7 @@ public sealed record TabOverviewOptions
 - 点の帯は役 List、点は役 ListItem で SelectionItem を持つ（AccessKit の `ListBox`・`ListBoxOption`。§4.4.1 の「選択」）（Q15 で決定）。Tab の止まりは 1 つで、外から入ると選んだ点へ行く（WinUI の `PipsPager/PipsPager.cpp` 590〜604 行目）。矢印はフォーカスだけを動かし（同 175〜187 行目）、Enter・Space・押下で選ぶ（同 360〜370 行目の Click）。Avalonia は矢印と Home・End で選ぶ（`Avalonia.Controls/PipsPager/PipsPager.cs` 294〜319 行目）が、1 つ動くたびにページが替わり、重いページでは押し続ける間ずっと読み込みが走る。WinUI の役は Menu（`PipsPagerAutomationPeer.cpp` 49〜51 行目）だが、点は MenuItem ではなく、「メニュー」と読まれる。Avalonia の役は List である（`Avalonia.Controls/Automation/Peers/PipsPagerAutomationPeer.cs` 59〜61 行目）
 - options は `MaxVisiblePips`（既定 5。Avalonia の `PipsPager.cs` 48〜49 行目と WinUI の `PipsPager.idl` 50〜51 行目）、`Wrap`（既定 off）、前と次のボタン（`Collapsed`・`Visible`・`VisibleOnPointerOver`、既定 `Collapsed`。WinUI の `PipsPager.idl` 56〜59 行目）である（Q15）
 - 向きは横と縦の両方で、既定は横である（Q28。WinUI の `PipsPager.idl` 53〜54 行目。縦の点の寸法は `PipsPager/PipsPager_themeresources.xaml` 96〜97 行目）。縦では上下の矢印で動く
-- `MaxVisiblePips` を超える点は、選んだ点が帯の中央に来るように帯の中をスクロールする（提案）。WinUI は選んだ点を中央へ寄せ（`PipsPager/PipsPager.cpp` 240〜252・268 行目の `ScrollToCenterOfViewport`）、Avalonia 12.1.4 も選んだ点を中央に置く位置を計算する（`Avalonia.Controls/PipsPager/PipsPager.cs` 509〜539 行目の `ScrollToSelectedPip`）
+- `MaxVisiblePips` を超える点は、選んだ点が帯の中央に来るように帯の中をスクロールする（PR の問い 1 で決定）。WinUI は選んだ点を中央へ寄せ（`PipsPager/PipsPager.cpp` 240〜252・268 行目の `ScrollToCenterOfViewport`）、Avalonia 12.1.4 も選んだ点を中央に置く位置を計算する（`Avalonia.Controls/PipsPager/PipsPager.cs` 509〜539 行目の `ScrollToSelectedPip`）
 
 **PagerControl（11 巡目。形は Q16・Q24 で決定）:**
 
@@ -1699,12 +1699,12 @@ public sealed record TabOverviewOptions
 
   | 部品 | 役 | 状態・関係 | 決めた所 |
   | --- | --- | --- | --- |
-  | NavigationView のペインの根（上の形は帯の根） | Navigation | 名前は行 LC4 の `drawerLabel`（提案） | Q9 |
-  | 項目の一覧（主と下） | List（上の形は Tab） | — | Q9（提案: 上の形の帯を役 Tab にする） |
+  | NavigationView のペインの根（上の形は帯の根） | Navigation | 名前は行 LC4 の `drawerLabel`（PR の問い 1 で決定） | Q9 |
+  | 項目の一覧（主と下） | List（上の形は Tab） | — | Q9（PR の問い 1 で決定: 上の形の帯を役 Tab にする） |
   | 項目（左の形） | ListItem | SelectionItem、子がある時だけ `Expandable`・`Expanded`、選んだ項目と、選んだ子を含む閉じた祖先に `Current` = Page、Disabled | Q7・Q9 |
   | 項目（上の形） | TabItem | 左の形と同じ | Q9 |
-  | 見出し | Heading（`Level` 3。提案） | — | Q5（提案: Fluent v9 の `NavSectionHeader` の `h3`、`react-nav/library/src/components/NavSectionHeader/useNavSectionHeader.ts` 20〜27 行目。WinUI は見出しの部品を `Raw` にし（`NavigationView/NavigationView.xaml` 509 行目）、中の文字だけが Text として出る） |
-  | 区切り | 載せない（`Excluded`。提案） | — | Q5（提案: WinUI も `Raw` にする、`NavigationView.xaml` 576 行目。Fluent v9 の `NavDivider` は役 separator（`react-divider/library/src/components/Divider/useDivider.ts` 44 行目）だが、Windows の読み上げを WinUI にそろえる） |
+  | 見出し | Heading（`Level` 3。PR の問い 1 で決定） | — | Q5（PR の問い 1 で決定: Fluent v9 の `NavSectionHeader` の `h3`、`react-nav/library/src/components/NavSectionHeader/useNavSectionHeader.ts` 20〜27 行目。WinUI は見出しの部品を `Raw` にし（`NavigationView/NavigationView.xaml` 509 行目）、中の文字だけが Text として出る） |
+  | 区切り | 載せない（`Excluded`。PR の問い 1 で決定） | — | Q5（PR の問い 1 で決定: WinUI も `Raw` にする、`NavigationView.xaml` 576 行目。Fluent v9 の `NavDivider` は役 separator（`react-divider/library/src/components/Divider/useDivider.ts` 44 行目）だが、Windows の読み上げを WinUI にそろえる） |
   | 開閉のボタン | Button | `Expandable`・`Expanded`（ペインの開閉）、名前は `drawerLabel` | Q23 |
   | 「その他」のボタン | Button | `Expandable`、名前は `moreButtonTooltip` | Q10 |
   | BreadcrumbBar の帯 | Navigation | — | 11 巡目 |
@@ -1724,9 +1724,9 @@ public sealed record TabOverviewOptions
 
   | 部品 | キー | 文脈 | すること | 決めた所 |
   | --- | --- | --- | --- | --- |
-  | NavigationView の一覧（主と下、それぞれ） | Tab で入る | 一覧 | 外から入ると選んだ項目へ。選んだ項目がその一覧に無ければ最初の項目へ（提案）。WinUI の `NavigationView.cpp` 3462〜3466 行目 | Q9 |
-  | 同じ（左の形） | 上下 | 一覧 | フォーカスだけを動かす。端で回らない（提案。WinUI の `FocusNextDownItem`・`FocusNextUpItem`、3282〜3287 行目） | Q9 |
-  | 同じ（上の形） | 左右 | 帯 | フォーカスだけを動かす。右から左では左右を入れ替える（行 P03b）（提案） | Q9 |
+  | NavigationView の一覧（主と下、それぞれ） | Tab で入る | 一覧 | 外から入ると選んだ項目へ。選んだ項目がその一覧に無ければ最初の項目へ（PR の問い 1 で決定）。WinUI の `NavigationView.cpp` 3462〜3466 行目 | Q9 |
+  | 同じ（左の形） | 上下 | 一覧 | フォーカスだけを動かす。端で回らない（PR の問い 1 で決定。WinUI の `FocusNextDownItem`・`FocusNextUpItem`、3282〜3287 行目） | Q9 |
+  | 同じ（上の形） | 左右 | 帯 | フォーカスだけを動かす。右から左では左右を入れ替える（行 P03b）（PR の問い 1 で決定） | Q9 |
   | 同じ | Home・End | 一覧 | 最初と最後の項目へ（`NavigationView.cpp` 3274〜3281 行目） | Q9 |
   | 同じ | Enter・Space | 項目 | 選ぶ。子があれば開け閉めも切り替える（Q7）。Alt+Space は受けない（WinUI の 3260〜3272 行目） | Q9 |
   | 開いた Drawer（細い形と最小の形） | Esc | Drawer | 閉じる（行 B7 の Drawer） | Q2 |
@@ -1749,14 +1749,14 @@ public sealed record TabOverviewOptions
   | `moreButtonTooltip` | "More" | 「その他」 | 「その他」と「…」のボタンの名前と Tooltip | Flutter の `material_en.arb` 39 行目、`material_ja.arb` 57 行目 |
   | `firstPageTooltip`・`previousPageTooltip`・`nextPageTooltip`・`lastPageTooltip` | "First page" ほか | 「最初のページ」ほか | PagerControl の 4 つのボタンと PipsPager の前と次 | Flutter の `material_en.arb` 54〜69 行目、`material_ja.arb` 11〜14 行目 |
   | PipsPager の名前 | "Pager" | 「ページ送り」（PR の問い 6 で決定） | 点の帯の名前 | WinUI の `PipsPager/Strings/en-us/Resources.resw` 121 行目。英語と日本語だけ。WinUI の `ja-JP` は「ポケットベル」（同 121 行目）で、意味が違うので使わない |
-  | PipsPager の点 | "Page {index}" | 「{index} ページ」（提案） | 点の名前 | WinUI の同じファイル 133 行目の "Page" と番号を、1 つの文にする。英語と日本語だけ |
-  | PagerControl の文 | "Page {page} of {count}" | 「{page} / {count} ページ」（提案） | 欄の前後の文（Q24） | 自前。英語と日本語だけ |
-  | TabOverview の探す欄 | "Search tabs" | 「タブを検索」（提案） | 欄のプレースホルダーと名前 | libadwaita 1.7.0 の `src/adw-tab-overview.ui` 50 行目。英語と日本語だけ |
-  | TabOverview の空の一覧 | "No Open Tabs" | 「開いているタブはありません」（提案） | タブが無い時 | 同 96 行目 |
+  | PipsPager の点 | "Page {index}" | 「{index} ページ」（PR の問い 1 で決定） | 点の名前 | WinUI の同じファイル 133 行目の "Page" と番号を、1 つの文にする。英語と日本語だけ |
+  | PagerControl の文 | "Page {page} of {count}" | 「{page} / {count} ページ」（PR の問い 1 で決定） | 欄の前後の文（Q24） | 自前。英語と日本語だけ |
+  | TabOverview の探す欄 | "Search tabs" | 「タブを検索」（PR の問い 1 で決定） | 欄のプレースホルダーと名前 | libadwaita 1.7.0 の `src/adw-tab-overview.ui` 50 行目。英語と日本語だけ |
+  | TabOverview の空の一覧 | "No Open Tabs" | 「開いているタブはありません」（PR の問い 1 で決定） | タブが無い時 | 同 96 行目 |
   | TabOverview の見つからない時 | "No Tabs Found" と "Try a different search" | 「タブが見つかりません」「他のキーワードを試してください」 | 探して 0 件の時 | 同 109・110 行目。日本語の 2 つ目は libadwaita 1.7.0 の `po/ja.po` 79 行目（"Try a different search." の訳） |
 
   - 開閉のボタンの名前は開閉で替えず、開閉は状態（`Expandable`・`Expanded`）で出す（Q23）。WinUI のように "Open Navigation"・"Close Navigation"（`NavigationView/Strings/en-us/Resources.resw` 121・125 行目）で替えると、閉じる方の文は Flutter に無く、82 言語の訳を自前で持つか英語に落とすことになる。Fluent v9 の `Hamburger` は名前も開閉の状態も持たない Button である（`react-nav/library/src/components/Hamburger/useHamburger.tsx` 14〜19 行目）
-  - 項目の位置（「Tab i of n」）、Breadcrumb の今の場所、PagerControl の番号のボタンには文言を足さない。UIA の PositionInSet・SizeOfSet・SelectionItem と AriaProperties の `current` が伝える（行 B3 の「タブの位置」と同じ。提案）
+  - 項目の位置（「Tab i of n」）、Breadcrumb の今の場所、PagerControl の番号のボタンには文言を足さない。UIA の PositionInSet・SizeOfSet・SelectionItem と AriaProperties の `current` が伝える（行 B3 の「タブの位置」と同じ。PR の問い 1 で決定）
 
 - **テーマ（Q22 で決定）:** Fluent v9 を先に写し、無いものだけ WinUI から写す（行 B1〜B3 の規則）。どの値も、写した元のファイルと行をこの表に書いてから、テーマの実装の PR に入れる。ハイコントラストは §13.2 の 8 色で上書きする
 
