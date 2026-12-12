@@ -256,4 +256,4 @@ resize では窓の根が動くので、窓は自分の印で全部作り直さ�
 
 - **M5 と M18:** どちらも、ほかの部分の開始の下の開始を飛ばすこと（`BelowAnotherPart`）が同じ働きをしていた。owner は印を読んだ時に最も近い節なので、道の途中で役を持つ（あるいはこの更新で節を作った）のは、この更新で役を得たか、隠れ・除外から出たノードだけで、その変化はそのノード自身を印す。その部分の開始が下の開始を含むので、下の部分は取られない。testing.mdc に従ってコードを消し、設計の文も直した（部分の根は印のノード）
 - **M27:** 部分が、最初の子の後に新しい子を得る形を、どのテストも作っていなかった。前の子を並びから読む時に並びを確かめないと、owner の次の子（部分の外）を前の子と読み、差し替えで消す。`ChildShown_AfterTheFirstOfAPart_KeepsTheOwnersNextChild` を足した
-- 消した後の head で、全部の変異を走らせ直す（結果はこの節に書き足す）
+- 消した後の `aa7877ca` で、残る 21 個（M5 と M18 を除く）を走らせ直し、21 個とも殺された（M0 は合格）。M24 は、`WidthChange_OfNestedBoxesWithNoRole_TakesTheOuterBoxsPartAlone` のほかに、`RandomChangesBelowBoxesWithNoRole_LeaveTheTreeAsOneMadeFromScratch` でも落ちるようになった。部分の根を上げなくなったので、重なる部分を飛ばさないと、内側の部分が外側の部分の差し替えた後の並びを読むからである。M27 は `ChildShown_AfterTheFirstOfAPart_KeepsTheOwnersNextChild` で落ちた
