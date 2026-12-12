@@ -1882,7 +1882,7 @@ public sealed record TabOverviewOptions
 - **前に要る行:** ポップアップの種類 1（行 PP1）、a11y の役とライブリージョン（行 AX1）、`ShowMotion` とフレームの時計（行 AN1）、テーマの土台（行 TH1〜TH3）、部品の文言（行 LC4）は済んでいる。`TeachingTip` は行 B7 の `Transient` の Flyout（行 B7 の実装の 4 つ目）、進み具合のダイアログは行 B7 の `Dialogs`・`DialogHost`（行 B7 の実装の 1 つ目）の上に作る。この行は行 B7 の後に実装する（決定（11 巡目））
 
 ```csharp
-// XylemUI.Primitives の Primitive に足す。方針は下の各項の問いで決定。型の細部は提案（設計の PR #1303 の問い 22。下の「型の細部」）
+// XylemUI.Primitives の Primitive に足す。方針は下の各項の問いで決定。型の細部は決定（[問い 22](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7655075840)。下の「型の細部」）
 public static Element Progress(IReadOnlySignal<double?> value, ProgressOptions? options = null);   // null は不定。0〜1（決定（11 巡目））
 public static Element Meter(IReadOnlySignal<double> value, MeterOptions? options = null);           // 役 Meter、読み取りだけ（決定（11 巡目））
 public static Element InfoBar(Signal<bool> isOpen, InfoBarContent content, InfoBarOptions? options = null);
@@ -1944,7 +1944,7 @@ public static class Toasts
     public static ToastHost Use(ToastHostOptions? options = null);   // 組み立てる時に呼ぶ。今の Scope と窓に結び付く（行 B7 の Dialogs.Use と同じ形）
 }
 
-public enum ToastPlacement : byte { BottomEnd, BottomCenter, BottomStart, TopEnd, TopCenter, TopStart }   // 既定の BottomEnd は決定（[問い 5](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）。値の並びは提案（問い 22）
+public enum ToastPlacement : byte { BottomEnd, BottomCenter, BottomStart, TopEnd, TopCenter, TopStart }   // 既定の BottomEnd は決定（[問い 5](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）。値の並びは決定（[問い 22](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7655075840)）
 
 public sealed record ToastHostOptions
 {
@@ -1980,7 +1980,7 @@ public sealed class ToastHandle
 }
 
 // 進み具合のダイアログ（決定（問い 16））。既にある DialogHost のメンバーなので、この節では注にした。
-// API の確かめでは、DialogHost の代わりの型に同じ署名を置いてコンパイルした。options の中身は提案（問い 19）
+// API の確かめでは、DialogHost の代わりの型に同じ署名を置いてコンパイルした。options の中身は決定（[問い 19](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7655075840)）
 // public Task ProgressAsync(string title, Func<IProgress<double?>, CancellationToken, Task> work, ProgressDialogOptions? options = null);
 public sealed record ProgressDialogOptions
 {
@@ -1990,7 +1990,7 @@ public sealed record ProgressDialogOptions
 }
 ```
 
-- **進み具合（`Progress`）:** ProgressBar と ProgressRing を 1 つの Primitive にし、棒と輪はテーマの見た目にする（決定（11 巡目）。Flutter の共通の基底 `ProgressIndicator`、`material/progress_indicator.dart` 49・414・863 行目）。値は 0〜1 で、範囲の外は端に丸める。提案（問い 22）: NaN は `ErrorReporting` へ送り、0 として出す（シグナルの値なので、呼んだ側へ例外を投げられない）。Fluent v9 も既定の最大を 1 にし、値を丸める（`react-progress/library/src/components/ProgressBar/useProgressBar.tsx` 73〜74 行目）
+- **進み具合（`Progress`）:** ProgressBar と ProgressRing を 1 つの Primitive にし、棒と輪はテーマの見た目にする（決定（11 巡目）。Flutter の共通の基底 `ProgressIndicator`、`material/progress_indicator.dart` 49・414・863 行目）。値は 0〜1 で、範囲の外は端に丸める。決定（[問い 22](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7655075840)）: NaN は `ErrorReporting` へ送り、0 として出す（シグナルの値なので、呼んだ側へ例外を投げられない）。Fluent v9 も既定の最大を 1 にし、値を丸める（`react-progress/library/src/components/ProgressBar/useProgressBar.tsx` 73〜74 行目）
   - 役は ProgressBar（AccessKit の `ProgressIndicator`、§4.4.1）。値がある時は `SemanticsRange(0, 1, value)` と `ValueText` の文字を書く。不定の時は `Range` を書かない。WinUI の ProgressBar と ProgressRing も、不定の時は RangeValue のパターンを返さない（`controls/dev/ProgressBar/ProgressBarAutomationPeer.cpp` 19〜35 行目、`controls/dev/ProgressRing/ProgressRingAutomationPeer.cpp` 18〜33 行目）。Fluent v9 は不定の時に `aria-valuenow` などを書かない（`useProgressBar.tsx` 83〜85 行目）
   - 決定（[問い 12](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）: 不定の時は、行 LC4 の文言「不定」を名前の前に付ける（WinUI の形。`ProgressBarAutomationPeer.cpp` 57〜59 行目、`ProgressRingAutomationPeer.cpp` 47〜51 行目）。付けないと、役と名前だけが読まれ、不定であることが伝わらないと見ている（未確認。Narrator でどう読まれるかは、実装の 1 つ目の PR でオーナーが確かめる）
   - 決定（[問い 11](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）: 状態 `ProgressState`（一時停止、誤り）を持つ。名前の前に行 LC4 の文言「一時停止」「エラー」を付け、テーマは色を変える。WinUI の ProgressBar の `ShowPaused`・`ShowError`（`controls/dev/ProgressBar/ProgressBar.idl` 34・37 行目、名前は `ProgressBarAutomationPeer.cpp` 42〜63 行目）の形である。Fluent v9 は、包んだ Field の検証の状態を読む（`useProgressBar.tsx` 27 行目）が、一時停止の状態は持たない。Flutter と Avalonia はどちらも持たない
@@ -2018,16 +2018,16 @@ public sealed record ProgressDialogOptions
   - 閉じるボタンの名前は行 LC4 の文言「閉じる」である
 - **TeachingTip:** 行 B7 の `Transient` の Flyout と、行 PP1 の種類 1 の上に作る（決定（11 巡目））。light dismiss の既定はオフで、閉じるのは閉じるボタンか `isOpen` だけである（§7.3「閉じ方」）。WinUI の TeachingTip も `IsLightDismissEnabled` を持ち、既定は false である（`controls/dev/TeachingTip/TeachingTip.idl` 122〜123 行目）
   - 決定（[問い 14](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）: 対象の無い形を持ち、窓の主の根をアンカーにして、窓の下の端の終わりの側に置く。WinUI の `Target` は省ける（`TeachingTip.idl` 104 行目）
-  - 提案（問い 22）: 対象の無い形は `TeachingTipOptions.Placement` を読まず、いつも窓の下の端の終わりの側に置く。`Placement` は対象のある形だけが使う
+  - 決定（[問い 22](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7655075840)）: 対象の無い形は `TeachingTipOptions.Placement` を読まず、いつも窓の下の端の終わりの側に置く。`Placement` は対象のある形だけが使う
   - 種類 1 は Esc を出方に使うので、TeachingTip は Esc を自分の動作に割り当てない（§7.3「キーボードで入る」。通知と同じ）
   - 決定（[問い 15](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）: 役は Dialog（`Modal` なし）で、名前は題である。行 B7 の Flyout と同じ役である。WinUI は、light dismiss がオンなら Window、オフなら Pane にし（`controls/dev/TeachingTip/TeachingTipAutomationPeer.cpp` 17〜26 行目）、開いた時に通知のイベントを出す（105〜119 行目）。命令で読ませる口は行 AX5 なので、この行は開いた時の読み上げをライブリージョン（Polite）で出す
 - **進み具合のダイアログ:** 行 B7 の Dialog とこの行の `Progress` の上に作る（行 B7 の Grill の 1 巡目の 16）。役は Dialog と Modal で、中に役 ProgressBar の節を持つ。取り消しのボタンは行 B7 のボタンの並びの取り消し（`DialogButtonKind.Cancel`）で、Esc でも押される（§13.1「ダイアログとフライアウトの組」の「キー」）。文言は行 LC4 の「キャンセル」である
   - 決定（[問い 16](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）: `DialogHost` に `ProgressAsync(string title, Func<IProgress<double?>, CancellationToken, Task> work, ProgressDialogOptions? options = null)` を足す。作業の `Task` が終わると閉じ、取り消しのボタンは `CancellationToken` を取り消す。`IProgress<double?>` の null は不定である。Qt の `QProgressDialog` は、既定で値が最大に届くと元に戻して閉じる（`autoReset` と `autoClose`、`qprogressdialog.cpp` 64〜65・558・661 行目）
-  - 提案（設計の PR #1303 の問い 19。オーナーの確認待ち）: `ProgressDialogOptions` は、本文 `Message`（null は無し）、取り消しのボタンの文言 `CancelLabel`（null は行 LC4 の「キャンセル」）、`Dialog`（`DialogOptions?`、行 B7 の `MessageOptions.Dialog` と同じ）を持つ
-  - 提案（問い 20。オーナーの確認待ち）: 取り消しのボタンを押すと、`CancellationToken` を取り消し、ボタンを使えなくし、作業の `Task` が終わるまでダイアログを開いたままにする。閉じるのは作業が終わった時だけで、問い 17 と同じく、作業の途中の窓に操作が届かない
-  - 提案（問い 21。オーナーの確認待ち）: 作業が投げた例外は、ダイアログを閉じてから、`ProgressAsync` の返す `Task` に載せる。取り消しで作業が `OperationCanceledException` を投げた時は、その `Task` を取り消し済みで終える
+  - 決定（[問い 19](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7655075840)）: `ProgressDialogOptions` は、本文 `Message`（null は無し）、取り消しのボタンの文言 `CancelLabel`（null は行 LC4 の「キャンセル」）、`Dialog`（`DialogOptions?`、行 B7 の `MessageOptions.Dialog` と同じ）を持つ
+  - 決定（[問い 20](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7655075840)）: 取り消しのボタンを押すと、`CancellationToken` を取り消し、ボタンを使えなくし、作業の `Task` が終わるまでダイアログを開いたままにする。閉じるのは作業が終わった時だけで、問い 17 と同じく、作業の途中の窓に操作が届かない
+  - 決定（[問い 21](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7655075840)）: 作業が投げた例外は、ダイアログを閉じてから、`ProgressAsync` の返す `Task` に載せる。取り消しで作業が `OperationCanceledException` を投げた時は、その `Task` を取り消し済みで終える
   - 決定（[問い 17](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）: 開くまでの待ちを持たず、呼んだらすぐ開く。Qt は既定で 4,000 ms 待ち、早く終わる作業ではダイアログを出さない（`qprogressdialog.cpp` 32・710〜720 行目）。待つ間はモーダルが無いので、利用者は作業の途中の窓を操作できる
-- **型の細部（提案（設計の PR #1303 の問い 22）。オーナーの確認待ち）:** 問い 1〜18 が決めたのは方針で、上のコードの次の細部は作者の選択である。答えが出なければ、その細部はそれを入れる実装の PR で問う
+- **型の細部（決定（[問い 22](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7655075840)））:** 問い 1〜18 が決めたのは方針で、上のコードの次の細部は、設計の PR #1303 の問い 22 で決めた
   - `ToastHost.CloseAll()` と `ToastHandle.Closed`（`Task`、閉じた理由を持たない）
   - `ToastPlacement` の 6 つの値
   - `ToastRequest.Duration`（null は OS の設定）と `ToastAction`（文言と動作）
