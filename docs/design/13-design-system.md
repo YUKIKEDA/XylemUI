@@ -2233,6 +2233,7 @@ public enum NumberBoxButton : byte { Increase, Decrease }
   - `XylemUI.Theme.Fluent.Tests` と golden: 実装の 7 つ目（メンションの色、`Field` の縦と横、`Fluent.FieldLayout`、NumberBox の Compact のボタン。問い 74・78〜80 を含む）
   - 費用（`XylemUI.E2E`）: 上の「測ること」
   - 実機: Narrator と NVDA で、`Field` の誤りの読み上げ（問い 10）、NumberBox の値の文字（問い 38）、チップの「選択済み」の読み方（問い 49）、OTP の欄の残りの字数（問い 76）を、実装の 1 つ目・3 つ目・4 つ目・5 つ目でオーナーが確かめる
+    - 問い 10 の結果（2026-12-12、[Issue #1151 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7645917259)）: オーナーが、実装の 1 つ目（PR #1231）のフォームの枠を使い捨ての見本で Narrator で確かめ、「問題ありませんでした」と報告した。確かめたのは、必須の読み上げ、補助の文、送信で誤りが出る時と最初の誤りの欄へフォーカスが移る時、規則の誤りと部品の誤りが出る時と消える時の 4 つである。NVDA は入っていないので、確かめていない
 - **実装の PR の分け方（決定（[PR #1212 の問い 13](https://github.com/YUKIKEDA/XylemUI/pull/1212#issuecomment-7622008046)）。1 巡目のコメントの案に、2・3 巡目の問いを足した）:** どの PR も、入れる部品のキーと a11y を同じ PR に持ち、半分だけの機能を出さない（`scope` の規則）
   1. フォームの枠: `Field`・`FieldParts`・`Form`・`FormState`・`FieldValidation<T>`・`FieldContext`、必須、部品の誤り、「いつ見せるか」、`Reset`・`ClearErrors`、described-by、ライブリージョン（問い 8〜12・23〜30・59）。行 B7 の `PromptAsync` と行 B12 の欄が待つので、最初に入れる
   2. 編集の通り道: formatter と組み込みの 4 つ、formatter の順、飾りの口、`TextEditing` の不可分の範囲と 1 つの編集の順、`MinLines`・`MaxLines`、`Leading`・`Trailing`（問い 1・2・7・34・45〜47・53）
