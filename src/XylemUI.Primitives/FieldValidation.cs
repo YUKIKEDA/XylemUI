@@ -99,6 +99,7 @@ public abstract class FieldValidation
     {
         _error.Set(null);
         Touched = false;
+        ForgetChecked();
     }
 
     /// <summary>
@@ -143,6 +144,11 @@ public abstract class FieldValidation
     private protected abstract string? Check(string? requiredError);
 
     /// <summary>
+    /// Forgets the value the last validation checked, so that the next change runs the validation whatever the value.
+    /// </summary>
+    private protected abstract void ForgetChecked();
+
+    /// <summary>
     /// Writes the value the validation was made with.
     /// </summary>
     private protected abstract void WriteInitial();
@@ -160,6 +166,10 @@ public sealed class FieldValidation<T> : FieldValidation
     private readonly Func<T, string?> _rule;
     private readonly T _initial;
     private bool _resetWrite;
+
+    // The value the last validation checked, while the error it found is the one shown.
+    private T _checked = default!;
+    private bool _hasChecked;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="FieldValidation{T}"/> class, which keeps the value now for
@@ -195,12 +205,23 @@ public sealed class FieldValidation<T> : FieldValidation
             }
 
             // A reset's own write runs nothing; another write in the same batch, which leaves another value, still does.
+            T now = _value.Peek();
             bool reset = _resetWrite;
             _resetWrite = false;
-            if (!reset || !EqualityComparer<T>.Default.Equals(_value.Peek(), _initial))
+            if (reset && EqualityComparer<T>.Default.Equals(now, _initial))
             {
-                changed();
+                return;
             }
+
+            // A value the last validation checked runs nothing: a part that reads its text writes the value, and the field's
+            // validation then runs in the same batch, as the focus leaves or on Enter, so that the rule runs once (design §13.1,
+            // "フォーカスが離れた時の順"; Issue #1280).
+            if (_hasChecked && EqualityComparer<T>.Default.Equals(now, _checked))
+            {
+                return;
+            }
+
+            changed();
         });
     }
 
@@ -208,9 +229,18 @@ public sealed class FieldValidation<T> : FieldValidation
     private protected override string? Check(string? requiredError)
     {
         T value = _value.Peek();
+        _checked = value;
+        _hasChecked = true;
 
         // Empty is null or a string of length 0; a string of spaces is the rule's to judge (design §13.1, "必須", PR #1212's question 8).
         return requiredError is not null && (value is null || value is string { Length: 0 }) ? requiredError : _rule(value);
+    }
+
+    /// <inheritdoc/>
+    private protected override void ForgetChecked()
+    {
+        _checked = default!;
+        _hasChecked = false;
     }
 
     /// <inheritdoc/>
