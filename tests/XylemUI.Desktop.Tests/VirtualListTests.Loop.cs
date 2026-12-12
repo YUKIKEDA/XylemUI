@@ -294,7 +294,8 @@ public sealed partial class VirtualListTests
     ///   read the position.
     ///
     /// Expected:
-    /// - Further than the drag (past 11,992) and a multiple of 20: a row's place less 60, with that row centered.
+    /// - A multiple of 20 (a row's place less 60, with that row centered), and not 11,960, where the drag alone comes to rest: the
+    ///   fling went on past it, and moved back to the middle by whole rings if it neared an end.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -309,7 +310,7 @@ public sealed partial class VirtualListTests
         TouchDrag(app, 100, 100, -64, step: 16, hold: 0);
         float rest = state.Scroll.Offset.Get().Y;
 
-        Assert.True(rest > 11_992f, $"The fling stopped at {rest}.");
+        Assert.NotEqual(11_960f, rest);
         Assert.Equal(0f, rest % 20f);
     }
 

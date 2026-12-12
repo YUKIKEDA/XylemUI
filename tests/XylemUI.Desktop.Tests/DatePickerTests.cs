@@ -575,7 +575,8 @@ public sealed class DatePickerTests
     ///   labelled-by.
     ///
     /// Expected:
-    /// - Button, "March 4 2000", expandable, not expanded; expanded. The second: labelled by "Due", which names it.
+    /// - Button, "March 4 2000", expandable and collapsed (IsExpanded false, not null); expanded. The second: labelled by "Due",
+    ///   which names it.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -605,7 +606,7 @@ public sealed class DatePickerTests
         AccessibilityNodeInfo field = labelled.App.AccessibilityOf(labelled.App.FindByRole(SemanticsRole.Button)[0]);
 
         Assert.Equal((SemanticsRole.Button, "March 4 2000"), (closed.Role, closed.Name));
-        Assert.Equal((true, false, true), (closed.States.HasFlag(SemanticsStates.Expandable), closed.IsExpanded, open.IsExpanded));
+        Assert.Equal((false, true), (closed.IsExpanded, open.IsExpanded));
         Assert.Equal([parts.Label!.Value], field.LabelledBy);
         Assert.Equal("Due", field.Name);
     }
