@@ -142,7 +142,7 @@ map の差を持ち主ごとに分けた（+42,023 B）:
 
 ## 正規表現（「測ること」の 4）
 
-`samples/Todo` の欄に、数字だけを通す formatter を 4 通りで付けて、NativeAOT（Release、win-x64）で発行した。警告はどれも 0 だった。
+`samples/Todo` の欄に、数字だけを通す formatter を 4 通りで付けて、NativeAOT（Release、win-x64）で発行した。警告はどれも 0 だった。次の表は `0b922c9c` で測った値で、問い 10 はこの値で問うた。
 
 | formatter | `Todo.exe`（B） | なしとの差 |
 | --- | ---: | ---: |
@@ -151,7 +151,40 @@ map の差を持ち主ごとに分けた（+42,023 B）:
 | `Allow` の述語の中で、実行時の `new Regex("[0-9]")` の `IsMatch` | 6,673,920 | +397,824 |
 | 同じ正規表現を `[GeneratedRegex("[0-9]")]` で作る | 6,291,968 | +15,872 |
 
-実行時の正規表現は、述語より 393,216 B 大きい。ソース生成の正規表現は、述語より 11,264 B 大きいだけだった。どちらの差も、持ち主を ILC の map で名前で確かめているところで、確かめるまでは原因を書かない。この値を持って問い直し、オーナーは正規表現の多重定義を足さないと決めた（実装の 2 つ目の問い 10）。`TextFormatters.Allow` の XML の文書に、述語の中でソース生成の正規表現を呼ぶ例を載せた。
+実行時の正規表現は、述語より 393,216 B 大きい。ソース生成の正規表現は、述語より 11,264 B 大きいだけだった。この値を持って問い直し、オーナーは正規表現の多重定義を足さないと決めた（実装の 2 つ目の問い 10）。`TextFormatters.Allow` の XML の文書に、述語の中でソース生成の正規表現を呼ぶ例を載せた。
+
+### 差の持ち主（ILC の map）
+
+レビューの後、同じ 4 通りを `a1742228` で、`-p:IlcGenerateMapFile=true` を付けて発行し直した（解析器は止めた。生成するコードは変わらない）。大きさは次のとおりで、上の表とは数 KB 違う。間の main の取り込みで、`Todo.exe` の残りが変わったためである。
+
+| formatter | `Todo.exe`（B） | なしとの差 | 述語との差 |
+| --- | ---: | ---: | ---: |
+| なし | 6,277,120 | — | — |
+| 述語 | 6,281,216 | +4,096 | — |
+| 実行時の `new Regex` | 6,673,408 | +396,288 | +392,192 |
+| `[GeneratedRegex]` | 6,291,456 | +14,336 | +10,240 |
+
+**実行時の `new Regex`（述語との差 +392,192 B）。** 節ごとの差は、`.text` +228,352、`.rdata` +125,440、`.data` +24,576、`.pdata` +8,704、`.reloc` +5,120 である。map の差は +368,042 B で、持ち主ごとに分けると次のとおりである。
+
+| 持ち主 | 差 | 主なもの |
+| --- | ---: | --- |
+| `System.Text.RegularExpressions` | +136,312 | 構文木 `RegexNode` +21,903、文字の組 `RegexCharClass` +21,002、解析器 `RegexParser` +16,489、前置きの解析 `RegexPrefixAnalyzer` +14,491、解釈器 `RegexInterpreter` +11,392、探し方の選び `RegexFindOptimizations` +9,085、命令列を書く `RegexWriter` +7,310。ほかに、このアセンブリの定数の表（RVA のデータ）+26,265（最大の 1 つが 20,480 B） |
+| CoreLib の文字列の探し方（`SearchValues` と span の補助） | +124,395 | `AsciiStringSearchValuesTeddyBase` の 2 つの具体化 +24,725・+23,257、`StringSearchValues` +14,702、`IndexOfAnyAsciiSearcher` +6,838、`SpanHelpers` +4,717、`AhoCorasick` +3,707 など |
+| ランタイムの表 | +59,575 | 凍結したオブジェクト +23,904、メタデータ +14,192、スタックトレースの対応 +5,467 など |
+| そのほかの BCL | +39,436 | `Hashtable` +2,834、`Dictionary<char, …>` +2,093、`ArraySortHelper` の具体化など |
+| 正規表現の型を型引数にした BCL の型 | +8,037 | `ArraySortHelper<RegexFindOptimizations.FixedDistanceSet>` +2,848 など |
+| `Todo` | +287 | 述語と静的フィールド |
+
+実行時の正規表現は、パターンを解析して（`RegexParser`・`RegexNode`・`RegexCharClass`）命令列にし（`RegexWriter`）、それを解釈して（`RegexInterpreter`）走らせる。これらの型が、文字の判定 1 つにも全部入る。さらに、探し方の選び（`RegexFindOptimizations`）が CoreLib の文字列の探し方（`SearchValues<string>` の Teddy と Aho-Corasick）を引き込み、その分が全体の約 3 分の 1 になる。NonBacktracking の型（`Symbolic`）は入っていなかった。
+
+**`[GeneratedRegex]`（述語との差 +10,240 B）。** 節ごとの差は、`.text` +4,096、`.rdata` +5,120、`.data` +1,024 である。map の差は +9,244 B だった。
+- `System.Text.RegularExpressions` +4,444: `Match` +1,459、`Regex` +1,123、`RegexRunner` +974、`Group`・`Capture`・`MatchSparse` など。どれも、生成したコードが乗る基の型である。
+- ランタイムの表 +3,308
+- `Todo` の中の生成したコード（`System.Text.RegularExpressions.Generated`）+732
+- `Todo` +192
+- そのほかの BCL +568
+
+解析器・解釈器・`SearchValues<string>` は入っていない。パターンはビルドの時に C# になるので、実行時に解析しないためである。
 
 ## 欄を作る費用
 
