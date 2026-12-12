@@ -13,9 +13,10 @@ namespace XylemUI.E2E;
 // opens the popup, and the rolling column's scroll frame): a date picker of 2026-06-15 and a time picker of 13:05, each at the top
 // left over the todo sample with 200 items, in the "en" locale, in a window of 800 x 600 with text and no GPU. F4 on the focused
 // field opens the popup and Esc closes it; with it open, Up and Down in each column in turn move the column one row, which moves its
-// rows round the ring and the selection. Each is timed in four stages: the key, the materialization and the layout pass, the accessibility tree's update
-// (with --a11y-tree, the tree alone, handed to no adapter, as the form scene), and the rest of the frame, with the bytes each stage
-// allocates. A step that does not move the column's position, and an opening that does not focus the column, throw.
+// rows round the ring and the selection. Each is timed in four stages: the key, the materialization and the layout pass, the
+// accessibility tree's update (with --a11y-tree, the tree alone, handed to no adapter, as the form scene), and the rest of the frame,
+// with the bytes each stage allocates. A step that does not move the column's position, and an opening that does not focus the
+// column, throw.
 internal static class RollingPickerCost
 {
     private const int Samples = 31;
