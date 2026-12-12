@@ -399,7 +399,6 @@ public sealed class TabStripTests
         await using (Scene scene = await Scene.StartAsync(options, "t0", Ten, width: 160))
         {
             _ = scene.App.Focus(scene.Tabs["t0"]);
-            _ = scene.App.PumpAndSettle();
             Element forward = scene.Parent(contents[ScrollDirection.Forward]);
 
             // A click, and the pointer moved off the button before any time passes, so that the tooltip's timer stops before it

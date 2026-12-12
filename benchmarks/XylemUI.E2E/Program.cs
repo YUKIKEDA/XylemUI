@@ -103,8 +103,10 @@
 //   segmented-arrow            two segmented buttons over the todo sample, one chosen at a time and several: the frame of the
 //                              right arrow, its time and bytes (row B1, SegmentedArrowCost.cs)
 //   tabs                       twenty tabs of 2,001 nodes and a hundred that overflow: the frames of Control+Tab to a made tab and
-//                              to a new one, of the strip's arrow, and of End and Home, their stages and bytes (row B3, TabsCost.cs)
+//                              to a new one, of the strip's arrow, of End and Home, of a move by the keys, of a close, and of a drag over the tabs,
+//                              their stages and bytes (row B3, TabsCost.cs)
 //   tabs --count <n>           n tabs of 2,001 nodes, each selected for the first time, for a trace that counts their objects (row B3)
+//   tabs --closes <n>          n scenes of twenty tabs of 2,001 nodes, each tab closed by Delete, for a trace that counts the objects of a close
 //   select                     a 10-option select over the todo sample: the frame that opens it, and its key and hover frames (row P02d2)
 //   slider                     a slider and a range slider over the todo sample: the input, layout, and frame stages of a drag move
 //                              and of a key, the bytes per frame, and the layouts (row B2a)
@@ -308,7 +310,9 @@ return scenario switch
     "segmented-arrow" => SegmentedArrowCost.Run(),
     "icons" => IconCost.Run(),
     "select" => SelectCost.Run(),
-    "tabs" => args.Length > 2 && args[1] == "--count" ? TabsCost.Count(Number(2, 21)) : TabsCost.Run(),
+    "tabs" => args.Length > 2 && args[1] == "--count" ? TabsCost.Count(Number(2, 21))
+    : args.Length > 2 && args[1] == "--closes" ? TabsCost.Closes(Number(2, 1))
+    : TabsCost.Run(),
     "slider" => SliderCost.Run(),
     "selection" => SelectionCost.Run(),
     "viewbox" => ViewboxCost.Run(),
