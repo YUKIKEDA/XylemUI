@@ -210,8 +210,8 @@ public sealed class PrimitiveTranslationsTests
     /// - Read the untranslated keys of ps.
     ///
     /// Expected:
-    /// - Every key of the template, primitives_en.arb, in its order, but the nine translated keys: 69 keys (Flutter's Pashto has the
-    ///   English for the segmented field's hour and minute too).
+    /// - Every key of the template, primitives_en.arb, in its order, but the nine translated keys: 73 keys (Flutter's Pashto has the
+    ///   English for the segmented field's hour and minute and the date fields' errors of a format and of a range too).
     /// </remarks>
     [Fact]
     public void Pashto_ListsTheCopiesOfTheEnglishAsUntranslated()
@@ -237,7 +237,7 @@ public sealed class PrimitiveTranslationsTests
 
         IReadOnlyList<string> keys = PrimitiveStrings.UntranslatedFor(Locale.Parse("ps"));
 
-        Assert.Equal(69, expected.Length);
+        Assert.Equal(73, expected.Length);
         Assert.Equal(expected, keys);
     }
 
