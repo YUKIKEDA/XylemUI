@@ -21,7 +21,7 @@ namespace XylemUI.E2E;
 //   microseconds of 31 passes after 10, and the bytes of one pass (build_bytes, remove_bytes).
 // - type / erase: in the first row, whose text is "ab" and whose validation found "Short" when the form was validated (so it runs
 //   again at each change), "c" typed (the error goes) and the Backspace back (the error comes back), each with its frame; the other
-//   is the untimed undo. Timed in three stages (the delivery, the layout pass, the rest of the frame) after 20 unmeasured, of 400;
+//   is the untimed undo, with its frame. Timed in three stages (the delivery, the layout pass, the rest of the frame) after 20 unmeasured, of 400;
 //   *_bytes are the bytes of 1,000 such samples, each counted around its delivery and frame. The plain scene runs the same keys.
 // - parts (form_ only), the bytes of the build split (parts_labelled_field_bytes: the fields with validations, each with a box as
 //   its label, less 100 such pairs of boxes; parts_text_field_field_bytes: the same over text fields, less 100 boxes and text fields,
@@ -118,7 +118,7 @@ internal static class FormCost
                 report.Number(prefix + "type_holders_written", scene.LastHoldersWritten);
             }
 
-            Write(report, prefix + "erase", scene.Time(scene.Back, () => scene.Type("c"), "ab", valid: form ? false : null, undoFirst: true));
+            Write(report, prefix + "erase", scene.Time(scene.Back, scene.TypeWithFrame, "ab", valid: form ? false : null, undoFirst: true));
             if (accessKit)
             {
                 report.Number(prefix + "erase_refreshed", scene.LastRefreshed);
@@ -679,6 +679,14 @@ internal static class FormCost
 
         // Delivers a character typed at the caret.
         public void Type(string text) => _ = _input.Handle(new TextInput(text, Next()));
+
+        // Types "c" with its frame, so that the Backspace timed after it starts from a frame that showed "abc" (and, in the form, no
+        // error), the accessibility stage included.
+        public void TypeWithFrame()
+        {
+            Type("c");
+            _frames.RunFrame();
+        }
 
         // Delivers a Backspace, down and up.
         public void Back() => Press(Key.Back);
