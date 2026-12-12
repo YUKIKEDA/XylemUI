@@ -14,11 +14,11 @@ namespace XylemUI;
 /// the viewport's rows of room before the first and after the last, so that either can come to the middle (a picker's year column).
 /// Near either end the scroll position moves back to the middle by whole rings, as
 /// Avalonia's picker panel moves back by 50 cycles (DateTimePickerPanel.cs lines 240 to 241 and 254 to 255 at 12.1.4).
+/// The block is not generic: what depends on the items' type (their keys, and each row's signal) is in a <see cref="LoopItems"/>, so
+/// that NativeAOT compiles the block once and not once for each pair of types a <c>VirtualFor</c> takes (question P8 of row B12's
+/// fourth implementation PR).
 /// </summary>
-/// <typeparam name="T">The type of an item.</typeparam>
-/// <typeparam name="TKey">The type of an item's key.</typeparam>
-internal sealed class LoopBlock<T, TKey> : IVirtualHost
-    where TKey : notnull
+internal sealed class LoopBlock : IVirtualHost
 {
     /// <summary>
     /// The number of times the items repeat along the axis, as Avalonia's 100 times their height (DateTimePickerPanel.cs line 442 at
@@ -28,8 +28,7 @@ internal sealed class LoopBlock<T, TKey> : IVirtualHost
 
     private readonly UiTree _tree;
     private readonly NodeHandle _box;
-    private readonly Func<T, TKey> _key;
-    private readonly Func<IReadOnlySignal<T>, Element> _render;
+    private readonly LoopItems _items;
     private readonly VirtualListState _state;
     private readonly bool _horizontal;
     private readonly int _viewportRows;
@@ -38,10 +37,9 @@ internal sealed class LoopBlock<T, TKey> : IVirtualHost
     // The rows of room before the first row and after the last of a list that does not loop.
     private readonly int _lead;
 
-    // The ring of rows by slot, and the slot of each row's node; the keys of an update, checked for one each.
+    // The ring of rows by slot, and the slot of each row's node.
     private readonly List<Row> _ring = [];
     private readonly Dictionary<NodeHandle, int> _slotOf = [];
-    private readonly HashSet<TKey> _keys = [];
 
     // The length of every row: the option's, or NaN until the first row is measured.
     private float _extent;
@@ -53,7 +51,6 @@ internal sealed class LoopBlock<T, TKey> : IVirtualHost
     private ScopeRef _rowsOwner;
     private string? _maker;
 
-    private IReadOnlyList<T> _items = [];
     private int _count;
     private float _gap;
     private float _paddingStart;
@@ -63,20 +60,11 @@ internal sealed class LoopBlock<T, TKey> : IVirtualHost
     private int _window = -1;
     private bool _changed;
 
-    private LoopBlock(
-        UiTree tree,
-        NodeHandle box,
-        Func<T, TKey> key,
-        Func<IReadOnlySignal<T>, Element> render,
-        VirtualListState state,
-        VirtualOptions options,
-        bool horizontal
-    )
+    private LoopBlock(UiTree tree, NodeHandle box, LoopItems items, VirtualListState state, VirtualOptions options, bool horizontal)
     {
         _tree = tree;
         _box = box;
-        _key = key;
-        _render = render;
+        _items = items;
         _state = state;
         _extent = options.FixedExtent ?? float.NaN;
         _viewportRows = options.ViewportRows;
@@ -117,7 +105,9 @@ internal sealed class LoopBlock<T, TKey> : IVirtualHost
     /// <param name="state">The list's state.</param>
     /// <param name="options">The rows' length and the box's length in rows.</param>
     /// <param name="horizontal">Whether the box scrolls along the horizontal axis.</param>
-    internal static void Create(
+    /// <typeparam name="T">The type of an item.</typeparam>
+    /// <typeparam name="TKey">The type of an item's key.</typeparam>
+    internal static void Create<T, TKey>(
         UiTree tree,
         NodeHandle box,
         IReadOnlySignal<IReadOnlyList<T>> items,
@@ -127,8 +117,10 @@ internal sealed class LoopBlock<T, TKey> : IVirtualHost
         VirtualOptions options,
         bool horizontal
     )
+        where TKey : notnull
     {
-        var block = new LoopBlock<T, TKey>(tree, box, key, render, state, options, horizontal);
+        var source = new LoopItems<T, TKey>(key, render);
+        var block = new LoopBlock(tree, box, source, state, options, horizontal);
         tree.SetVirtualHost(box, block);
         state.Host = block;
         block._maker = Scope.NameOf(Scope.CurrentRef);
@@ -137,7 +129,7 @@ internal sealed class LoopBlock<T, TKey> : IVirtualHost
             {
                 _ = Scope.Create(() => block._rowsOwner = Scope.CurrentRef, "VirtualFor rows");
                 _ = Scope.Create(() => Scope.OnCleanup(block.Teardown), "VirtualFor teardown");
-                _ = Effect.Create(() => block.Update(items.Get()));
+                _ = Effect.Create(() => block.Update(source, items.Get()));
             },
             "VirtualFor"
         );
@@ -476,45 +468,15 @@ internal sealed class LoopBlock<T, TKey> : IVirtualHost
 
     // One update of the items: the keys are checked first, which throws before anything changes when a key comes twice. With as
     // many items as before, each row takes its slot's new item; otherwise the ring is made again at the next materialization.
-    private void Update(IReadOnlyList<T> items)
+    private void Update<T, TKey>(LoopItems<T, TKey> source, IReadOnlyList<T> items)
+        where TKey : notnull
     {
         Computation? running = ReactiveRuntime.Current;
         ReactiveRuntime.Current = null;
         try
         {
-            _keys.Clear();
-            for (int i = 0; i < items.Count; i++)
-            {
-                TKey key = _key(items[i]);
-                if (!_keys.Add(key))
-                {
-                    _keys.Clear();
-                    throw new InvalidOperationException($"The items of a virtualized list have a key each; the key '{key}' comes twice.");
-                }
-            }
-
-            _keys.Clear();
-            bool same = items.Count == _count;
-            _items = items;
-            _count = items.Count;
-            if (same)
-            {
-                for (int slot = 0; slot < _ring.Count; slot++)
-                {
-                    _ring[slot].Value.Set(items[slot % _count]);
-                }
-            }
-            else
-            {
-                DropAll();
-                _window = -1;
-            }
-
-            _changed = true;
-            if (_tree.Nodes.IsAlive(_box))
-            {
-                Invalidation.MarkMaterialized(_tree, _box);
-            }
+            source.Take(items);
+            Updated(items.Count);
         }
         finally
         {
@@ -522,12 +484,33 @@ internal sealed class LoopBlock<T, TKey> : IVirtualHost
         }
     }
 
+    // The items were taken: the rows show the new ones, or the ring is dropped when their number changed.
+    private void Updated(int count)
+    {
+        bool same = count == _count;
+        _count = count;
+        if (same)
+        {
+            _items.Retarget(_ring.Count, _count);
+        }
+        else
+        {
+            DropAll();
+            _window = -1;
+        }
+
+        _changed = true;
+        if (_tree.Nodes.IsAlive(_box))
+        {
+            Invalidation.MarkMaterialized(_tree, _box);
+        }
+    }
+
     // A new row for a slot, in a scope of its own under the rows' owner, with the tree as the current one; a render that throws, or
     // that returns a node the box cannot take, is reported, and the row is the error node.
     private void Make(int slot)
     {
-        T item = _items[slot % _count];
-        Signal<T> value = Signal.Create(item);
+        int item = slot % _count;
         Element element = default;
         UiTree? previousTree = UiTree.Current;
         UiTree.Current = _tree;
@@ -541,7 +524,7 @@ internal sealed class LoopBlock<T, TKey> : IVirtualHost
                 {
                     try
                     {
-                        element = _render(value);
+                        element = _items.Render(item);
                         ErrorNode.Verify(_tree, element, "A row of VirtualFor must return a node of the same tree with no parent.");
                     }
                     catch (Exception exception) when (exception is not InvariantViolationException)
@@ -558,8 +541,9 @@ internal sealed class LoopBlock<T, TKey> : IVirtualHost
             UiTree.Current = previousTree;
         }
 
+        _items.Keep();
         _slotOf[element.Node] = _ring.Count;
-        _ring.Add(new Row(element.Node, scope, value));
+        _ring.Add(new Row(element.Node, scope));
     }
 
     // Makes rows for the slots up to a size of the ring, in the rows' owner.
@@ -603,6 +587,7 @@ internal sealed class LoopBlock<T, TKey> : IVirtualHost
 
         _ring.Clear();
         _slotOf.Clear();
+        _items.Drop();
     }
 
     // The box's children become the ring's rows in the order of their positions: from the slot at the window's start around the
@@ -668,13 +653,90 @@ internal sealed class LoopBlock<T, TKey> : IVirtualHost
         _tree.SetVirtualHost(_box, null);
     }
 
-    // A row of the ring: its node, its scope, and its item's signal.
-    private sealed class Row(NodeHandle node, ScopeHandle scope, Signal<T> value)
+    // A row of the ring: its node and its scope.
+    private readonly record struct Row(NodeHandle Node, ScopeHandle Scope);
+}
+
+/// <summary>
+/// What a <see cref="LoopBlock"/> keeps of its items' type: the items, the keys checked at an update, and the signal of each row of
+/// the ring, by slot.
+/// </summary>
+internal abstract class LoopItems
+{
+    /// <summary>Makes a row for an item, with a new signal of it that <see cref="Keep"/> gives the next slot.</summary>
+    /// <param name="item">The index of the item.</param>
+    /// <returns>The row that the render returned.</returns>
+    internal abstract Element Render(int item);
+
+    /// <summary>Gives the signal of the last <see cref="Render"/> to the next slot of the ring, once the row is made.</summary>
+    internal abstract void Keep();
+
+    /// <summary>Sets the signal of each slot to its item, slot <c>s</c> taking item <c>s mod count</c>.</summary>
+    /// <param name="slots">The number of slots of the ring.</param>
+    /// <param name="count">The number of items.</param>
+    internal abstract void Retarget(int slots, int count);
+
+    /// <summary>Forgets the signals of the ring's slots: the rows were dropped.</summary>
+    internal abstract void Drop();
+}
+
+/// <summary>
+/// The items of a <see cref="LoopBlock"/>, their keys, and the signal of each row.
+/// </summary>
+/// <typeparam name="T">The type of an item.</typeparam>
+/// <typeparam name="TKey">The type of an item's key.</typeparam>
+/// <param name="key">The key of an item.</param>
+/// <param name="render">Makes a row from its item's signal.</param>
+internal sealed class LoopItems<T, TKey>(Func<T, TKey> key, Func<IReadOnlySignal<T>, Element> render) : LoopItems
+    where TKey : notnull
+{
+    private readonly HashSet<TKey> _keys = [];
+    private readonly List<Signal<T>> _values = [];
+    private IReadOnlyList<T> _items = [];
+    private Signal<T>? _made;
+
+    /// <summary>Takes the items of an update; throws, and keeps the ones before, when a key comes twice.</summary>
+    /// <param name="items">The items of one cycle.</param>
+    internal void Take(IReadOnlyList<T> items)
     {
-        public NodeHandle Node { get; } = node;
+        _keys.Clear();
+        for (int i = 0; i < items.Count; i++)
+        {
+            TKey itemKey = key(items[i]);
+            if (!_keys.Add(itemKey))
+            {
+                _keys.Clear();
+                throw new InvalidOperationException($"The items of a virtualized list have a key each; the key '{itemKey}' comes twice.");
+            }
+        }
 
-        public ScopeHandle Scope { get; } = scope;
-
-        public Signal<T> Value { get; } = value;
+        _keys.Clear();
+        _items = items;
     }
+
+    /// <inheritdoc/>
+    internal override Element Render(int item)
+    {
+        _made = Signal.Create(_items[item]);
+        return render(_made);
+    }
+
+    /// <inheritdoc/>
+    internal override void Keep()
+    {
+        _values.Add(_made!);
+        _made = null;
+    }
+
+    /// <inheritdoc/>
+    internal override void Retarget(int slots, int count)
+    {
+        for (int slot = 0; slot < slots; slot++)
+        {
+            _values[slot].Set(_items[slot % count]);
+        }
+    }
+
+    /// <inheritdoc/>
+    internal override void Drop() => _values.Clear();
 }

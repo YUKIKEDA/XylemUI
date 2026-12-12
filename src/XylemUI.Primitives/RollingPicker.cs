@@ -392,7 +392,7 @@ public static partial class Primitive
                 _list,
                 new VirtualOptions { Loop = _loop, ViewportRows = PickerRows }
             );
-            _list.ScrollToIndex(_loop ? (LoopBlock<int, int>.Cycles / 2 * _labels.Length) + _start : _start, ScrollAlign.Center);
+            _list.ScrollToIndex(_loop ? (LoopBlock.Cycles / 2 * _labels.Length) + _start : _start, ScrollAlign.Center);
             _tree.SetPartAccessibility(Node, new AccessibilityInfo { Role = SemanticsRole.ListBox, Name = _name });
 
             // The row in the middle is the value; the chosen look follows it.

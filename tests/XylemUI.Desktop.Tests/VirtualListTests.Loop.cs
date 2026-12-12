@@ -6,7 +6,7 @@ namespace XylemUI.Desktop.Tests;
 
 // Virtualized lists whose rows loop (design §3.4, "回る一覧"; row B12's rolling columns): the positions and the rows that
 // show them, the move back near the ends, the rest at the end of a drag, the box's length in rows, the room at the ends of a list
-// that does not loop, and the cost of a scroll that crosses rows.
+// that does not loop, an update of the items, and the cost of a scroll that crosses rows.
 public sealed partial class VirtualListTests
 {
     /// <summary>
@@ -49,6 +49,61 @@ public sealed partial class VirtualListTests
         Assert.Equal(("row5", 12_100f), (top, at));
         Assert.Equal(12, made);
         Assert.Equal((597, 608, 12), Rows(app));
+    }
+
+    /// <summary>
+    /// An update with as many items gives each row of the ring its slot's new item and makes no row; an update with another number of
+    /// items makes the ring again.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The list of the test above, its rows' item signals kept in the order they are made.
+    ///
+    /// Steps:
+    /// - Read the rows made and their items. Set the items to 100 to 111 and read them again. Set the items to 0 to 5 and read the
+    ///   rows made and the box's rows.
+    ///
+    /// Expected:
+    /// - 12 rows showing 0 to 11; after the first update still 12 made, showing 100 to 111; after the second, 12 more made (two
+    ///   copies of the 6 items fill the 9 rows the viewport needs) and 12 rows in the box.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Loop_Update_GivesTheRowsTheNewItems_OrMakesTheRingAgain()
+    {
+        Signal<IReadOnlyList<int>> items = Items(0, 12);
+        var state = new VirtualListState();
+        var values = new List<IReadOnlySignal<int>>();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Box()
+                .Width(200)
+                .Height(140)
+                .Overflow(Overflow.Visible, Overflow.Scroll)
+                .VirtualFor(
+                    items,
+                    static i => i,
+                    item =>
+                    {
+                        values.Add(item);
+                        return Box().Height(20);
+                    },
+                    state,
+                    new VirtualOptions { Loop = true }
+                )
+        );
+        _ = app.PumpAndSettle();
+        int[] before = [.. values.Select(static v => v.Get())];
+
+        items.Set([.. Enumerable.Range(100, 12)]);
+        _ = app.PumpAndSettle();
+        (int made, int[] after) = (values.Count, [.. values.Select(static v => v.Get())]);
+        items.Set([.. Enumerable.Range(0, 6)]);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(Enumerable.Range(0, 12), before);
+        Assert.Equal(12, made);
+        Assert.Equal(Enumerable.Range(100, 12), after);
+        Assert.Equal((24, 12), (values.Count, Rows(app).Count));
     }
 
     /// <summary>

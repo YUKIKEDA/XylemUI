@@ -1361,7 +1361,7 @@ public static partial class ElementExtensions
         options ??= new VirtualOptions();
         if (options.Loop || options.ViewportRows > 0)
         {
-            LoopBlock<T, TKey>.Create(tree, container.Node, items, key, render, state, options, scrollsX);
+            LoopBlock.Create(tree, container.Node, items, key, render, state, options, scrollsX);
         }
         else
         {
