@@ -458,15 +458,17 @@ public static partial class Primitive
             return new Move(Measure(splitter, weighed), front, back, weighed);
         }
 
-        // Writes 1 into every weight pane shown: the one move that writes the signals of panes other than its two, so that they
-        // keep their shares beside the weights it writes (design §13.1, round 5's question 20).
-        private void Weigh(double weight)
+        // Writes 1 into every weight pane shown, and makes 1 the size a double click gives back: the one move that writes the
+        // signals of panes other than its two, so that they keep their shares beside the weights it writes (design §13.1, round
+        // 5's questions 20 and 21). Undone, the panes take 0 and their first sizes back.
+        private void Weigh(bool undo)
         {
             foreach (Pane pane in _order)
             {
                 if (!pane.Described.KeepsPixels && !pane.Collapsed.Peek())
                 {
-                    Set(pane, weight);
+                    Set(pane, undo ? 0 : 1);
+                    pane.Weighed(undo);
                 }
             }
         }
@@ -500,7 +502,7 @@ public static partial class Primitive
                 _moved = true;
                 if (move.Weighed)
                 {
-                    Weigh(1);
+                    Weigh(undo: false);
                 }
             }
 
@@ -573,7 +575,7 @@ public static partial class Primitive
                     Set(drag.Back, drag.BackValue);
                     if (drag.Weighed)
                     {
-                        Weigh(0);
+                        Weigh(undo: true);
                     }
 
                     SetCollapsed(drag.Front, drag.FrontCollapsed);
@@ -727,6 +729,9 @@ public static partial class Primitive
             private Signal<bool>? _own;
             private bool _paused;
 
+            // The first size before a move made the weights of 0 into 1.
+            private double _initialOfZero;
+
             public Pane(SplitViewState<T, TKey> view, TKey key, Signal<T> item, SplitPane described)
             {
                 (_view, Key, Item) = (view, key, item);
@@ -756,6 +761,19 @@ public static partial class Primitive
 
             // Whether the pane is collapsed: the app's signal, else one of the pane's own.
             public Signal<bool> Collapsed => Described.IsCollapsed ?? (_own ??= Signal.Create(false));
+
+            // Makes 1 the size a double click gives back, as a move gives the pane the weight 1, or gives back the one before.
+            public void Weighed(bool undo)
+            {
+                if (undo)
+                {
+                    Initial = _initialOfZero;
+                }
+                else
+                {
+                    (_initialOfZero, Initial) = (Initial, 1);
+                }
+            }
 
             public void Describe(SplitPane described)
             {

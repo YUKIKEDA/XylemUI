@@ -715,7 +715,7 @@ public sealed class SplitViewTests
     /// - A pane of weight 1, then a pane that keeps 100 pixels, in a view 302 wide; the band is dragged from x 201 to x 1, so that
     ///   the first pane has the weight 0 and the width 0, and the second 300.
     /// - A second view 202 wide of two panes of weight 0.
-    /// - A third and a fourth view 304 wide of three panes of weight 0: 100 each.
+    /// - A third, a fourth, and a fifth view 304 wide of three panes of weight 0: 100 each.
     ///
     /// Steps:
     /// - Make the view 402 wide; read the widths. Drag the band from x 101 to x 102; read the widths.
@@ -723,6 +723,8 @@ public sealed class SplitViewTests
     /// - In the third, drag the first band from x 101 to x 121; read the widths. Press the second band, move it by 10, press Escape,
     ///   and release; read the sizes.
     /// - In the fourth, press the first band, move it by 20, press Escape, and release; read the sizes and the widths.
+    /// - In a fifth view of three panes of weight 0, drag the first band from x 101 to x 121 and double-click it; read the sizes and
+    ///   the widths. In the fourth, do the same; read the sizes.
     ///
     /// Expected:
     /// - 100 and 300: weights that add up to 0 count as 1 each, so that the first pane takes the room the second leaves (design
@@ -732,6 +734,8 @@ public sealed class SplitViewTests
     ///   sixth implementation's question 20). After the cancelled move, 1.2, 0.8, and 1: Escape gives back the weights from that
     ///   move's press, which were 1.
     /// - 0, 0, and 0, and 100 each: Escape gives back the weights of 0 the move started from.
+    /// - In the fifth view, 1, 1, and 1, and 100 each: the move made 1 the size a double click gives back (design §13.1, the sixth implementation's question 21). The same
+    ///   in the fourth view after its cancelled move.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -778,6 +782,22 @@ public sealed class SplitViewTests
         _ = cancelled.App.PumpAndSettle();
         Assert.Equal((0.0, 0.0, 0.0), (cancelled.Size(0), cancelled.Size(1), cancelled.Size(2)));
         Assert.Equal((100f, 100f, 100f), (cancelled.Width(0), cancelled.Width(1), cancelled.Width(2)));
+
+        await using Scene reset = await Scene.StartAsync([Weight(0, "a"), Weight(0, "b"), Weight(0, "c")]);
+        reset.Drag(101, 121);
+        reset.App.Pointer.Click(121, 50);
+        reset.App.Pointer.Down(clickCount: 2);
+        reset.App.Pointer.Up();
+        _ = reset.App.PumpAndSettle();
+        Assert.Equal((1.0, 1.0, 1.0), (reset.Size(0), reset.Size(1), reset.Size(2)));
+        Assert.Equal((100f, 100f, 100f), (reset.Width(0), reset.Width(1), reset.Width(2)));
+
+        cancelled.Drag(101, 121);
+        cancelled.App.Pointer.Click(121, 50);
+        cancelled.App.Pointer.Down(clickCount: 2);
+        cancelled.App.Pointer.Up();
+        _ = cancelled.App.PumpAndSettle();
+        Assert.Equal((1.0, 1.0, 1.0), (cancelled.Size(0), cancelled.Size(1), cancelled.Size(2)));
     }
 
     /// <summary>
@@ -790,12 +810,14 @@ public sealed class SplitViewTests
     /// - A pane that keeps 200 pixels, one that keeps 100, and one of weight 1, in a view made 154 wide: 100, 50, and 0.
     ///
     /// Steps:
-    /// - Click the first band at x 101; read the sizes. Double-click it; read the sizes and the widths.
-    /// - In the second view, click the first band at x 101; read the sizes.
+    /// - Click the first band at x 101; read the sizes. Double-click it; read the sizes. Press it, move the pointer along the band
+    ///   to y 70, and release; read the sizes and the widths.
+    /// - In the second view, click the first band at x 101; press it, move the pointer along the band to y 70, and release; read
+    ///   the sizes.
     ///
     /// Expected:
-    /// - 0, 0, and 0 after the click; 0, 0, and 0 and 100 each after the double click.
-    /// - 200 and 100.
+    /// - 0, 0, and 0 after the click, after the double click, and after the move along the band; 100 each.
+    /// - 200 and 100: the layout's 100 and 50 were not written.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -808,13 +830,27 @@ public sealed class SplitViewTests
         zeros.App.Pointer.Down(clickCount: 2);
         zeros.App.Pointer.Up();
         _ = zeros.App.PumpAndSettle();
+        (double, double, double) doubled = (zeros.Size(0), zeros.Size(1), zeros.Size(2));
+        zeros.App.Pointer.Down();
+        _ = zeros.App.PumpAndSettle();
+        zeros.App.Pointer.Move(101, 70);
+        _ = zeros.App.PumpAndSettle();
+        zeros.App.Pointer.Up();
+        _ = zeros.App.PumpAndSettle();
 
         await using Scene pixels = await Scene.StartAsync([Pixels(200, "a"), Pixels(100, "b"), Weight(1, "c")]);
         pixels.Resize(154);
         pixels.App.Pointer.Click(101, 50);
         _ = pixels.App.PumpAndSettle();
+        pixels.App.Pointer.Down();
+        _ = pixels.App.PumpAndSettle();
+        pixels.App.Pointer.Move(101, 70);
+        _ = pixels.App.PumpAndSettle();
+        pixels.App.Pointer.Up();
+        _ = pixels.App.PumpAndSettle();
 
         Assert.Equal((0.0, 0.0, 0.0), clicked);
+        Assert.Equal((0.0, 0.0, 0.0), doubled);
         Assert.Equal((0.0, 0.0, 0.0), (zeros.Size(0), zeros.Size(1), zeros.Size(2)));
         Assert.Equal((100f, 100f, 100f), (zeros.Width(0), zeros.Width(1), zeros.Width(2)));
         Assert.Equal((200.0, 100.0), (pixels.Size(0), pixels.Size(1)));
