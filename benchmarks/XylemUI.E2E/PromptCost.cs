@@ -17,8 +17,8 @@ namespace XylemUI.E2E;
 //    and the frame that closes it.
 // 2. steady_* and tab_*: a frame with the prompt open and nothing changed, and a frame of Tab inside it (the focus moves among the
 //    field, "OK", and "Cancel"): the median microseconds, the bytes per frame of 1,000, and the window's builds; the Tab frames
-//    apart by where the focus goes (tab_through_field_*, into or out of the field, and tab_between_buttons_*), each with the popup
-//    list's builds per frame; and in three stages as the dialog scene times its own (tab_input_*, tab_layout_*, tab_draw_stage_*,
+//    apart by where the focus goes (tab_through_field_*, into or out of the field, and tab_between_buttons_*), each in all and in
+//    three stages, with the popup list's builds per frame; and all the Tab frames in three stages as the dialog scene times its own (tab_input_*, tab_layout_*, tab_draw_stage_*,
 //    with tab_list_builds_per_frame).
 // 3. type_* and type_validated_*: "c" typed at the end of the field's "ab", timed in three parts (the delivery, the layout pass, the
 //    rest of the frame), each followed by an untimed Backspace and its frame; the median of 400 after 20, and the bytes of 1,000 such
@@ -80,11 +80,9 @@ internal static class PromptCost
         report.Number("tab_frame_us_p50", tabUs);
         report.Number("tab_bytes_per_frame", (double)tabBytes / Frames);
         report.Number("tab_window_builds", tabBuilds);
-        (double throughField, double fieldBuilds, double betweenButtons, double buttonBuilds) = scene.TimeTabsApart();
-        report.Number("tab_through_field_us_p50", throughField);
-        report.Number("tab_through_field_list_builds_per_frame", fieldBuilds);
-        report.Number("tab_between_buttons_us_p50", betweenButtons);
-        report.Number("tab_between_buttons_list_builds_per_frame", buttonBuilds);
+        (TabGroup throughField, TabGroup betweenButtons) = scene.TimeTabsApart();
+        throughField.Report(report, "tab_through_field_");
+        betweenButtons.Report(report, "tab_between_buttons_");
         (double tabInput, double tabLayout, double tabDraw, double tabListBuilds) = scene.TimeTabStages();
         report.Number("tab_input_us_p50", tabInput);
         report.Number("tab_layout_us_p50", tabLayout);
@@ -365,46 +363,34 @@ internal static class PromptCost
             return (Median(input), Median(layout), Median(draw), (double)(_frames.Builds - builds) / Samples);
         }
 
-        // The median microseconds, and the popup list's builds per frame, of a Tab frame that moves the focus into or out of the field,
-        // and of one that moves it between the two buttons, over the samples of each; a Tab that leaves the focus where it was would
-        // time nothing.
-        public (double ThroughField, double FieldBuilds, double BetweenButtons, double ButtonBuilds) TimeTabsApart()
+        // Tab frames apart by where the focus goes, into or out of the field and between the two buttons, each timed in the three
+        // stages of TimeTabStages, with the popup list's builds; a Tab that leaves the focus where it was would time nothing.
+        public (TabGroup ThroughField, TabGroup BetweenButtons) TimeTabsApart()
         {
-            var throughField = new List<double>(Samples * 2);
-            var betweenButtons = new List<double>(Samples);
-            int fieldBuilds = 0;
-            int buttonBuilds = 0;
+            var throughField = new TabGroup(Samples * 2);
+            var betweenButtons = new TabGroup(Samples);
             while (throughField.Count < Samples * 2 || betweenButtons.Count < Samples)
             {
                 NodeHandle from = _tree.Focus.Focused;
                 int builds = _frames.Builds;
                 long start = Stopwatch.GetTimestamp();
-                Frame(Tab);
-                double us = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
+                Tab();
+                long delivered = Stopwatch.GetTimestamp();
+                LayoutEngine.RunLayoutPass(_tree);
+                long laidOut = Stopwatch.GetTimestamp();
+                _frames.RunFrame();
+                long end = Stopwatch.GetTimestamp();
                 NodeHandle to = _tree.Focus.Focused;
                 if (to == from || _tree.Popups.PopupContaining(to) is null)
                 {
                     throw new InvalidOperationException("Tab did not move the focus inside the prompt.");
                 }
 
-                if (_tree.AccessibilityInfoOf(from)?.Role == SemanticsRole.Edit || _tree.AccessibilityInfoOf(to)?.Role == SemanticsRole.Edit)
-                {
-                    throughField.Add(us);
-                    fieldBuilds += _frames.Builds - builds;
-                }
-                else
-                {
-                    betweenButtons.Add(us);
-                    buttonBuilds += _frames.Builds - builds;
-                }
+                bool field = _tree.AccessibilityInfoOf(from)?.Role == SemanticsRole.Edit || _tree.AccessibilityInfoOf(to)?.Role == SemanticsRole.Edit;
+                (field ? throughField : betweenButtons).Add(Us(start, delivered), Us(delivered, laidOut), Us(laidOut, end), _frames.Builds - builds);
             }
 
-            return (
-                Median(throughField),
-                (double)fieldBuilds / throughField.Count,
-                Median(betweenButtons),
-                (double)buttonBuilds / betweenButtons.Count
-            );
+            return (throughField, betweenButtons);
         }
 
         // "c" typed at the end of "ab" in three timed stages, and an untimed Backspace with its frame after it; with a rule, Enter
@@ -586,6 +572,36 @@ internal static class PromptCost
         {
             input();
             _frames.RunFrame();
+        }
+    }
+
+    // The Tab frames of one group: each frame's microseconds in all and by stage, and the popup list's builds.
+    private sealed class TabGroup(int capacity)
+    {
+        private readonly List<double> _frame = new(capacity);
+        private readonly List<double> _input = new(capacity);
+        private readonly List<double> _layout = new(capacity);
+        private readonly List<double> _draw = new(capacity);
+        private int _builds;
+
+        public int Count => _frame.Count;
+
+        public void Add(double input, double layout, double draw, int builds)
+        {
+            _frame.Add(input + layout + draw);
+            _input.Add(input);
+            _layout.Add(layout);
+            _draw.Add(draw);
+            _builds += builds;
+        }
+
+        public void Report(Report report, string prefix)
+        {
+            report.Number(prefix + "us_p50", Median(_frame));
+            report.Number(prefix + "input_us_p50", Median(_input));
+            report.Number(prefix + "layout_us_p50", Median(_layout));
+            report.Number(prefix + "draw_stage_us_p50", Median(_draw));
+            report.Number(prefix + "list_builds_per_frame", (double)_builds / _frame.Count);
         }
     }
 
