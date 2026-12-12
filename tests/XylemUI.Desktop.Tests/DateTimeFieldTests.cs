@@ -427,12 +427,12 @@ public sealed class DateTimeFieldTests
     }
 
     /// <summary>
-    /// The field of a time has the segments of jm, reads the text of a time on the clipboard with DateFormatter's time parsing, and
-    /// writes a time (design §13.1, "3 つ目が公開するもの" and "文字の解析の使い所").
+    /// A time picker's field has the segments of jm, reads the text of a time on the clipboard with DateFormatter's time parsing,
+    /// and writes a time (design §13.1, "3 つ目が公開するもの", "TimePicker", and "文字の解析の使い所").
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A field of a time of no value.
+    /// - A time picker of no value.
     ///
     /// Steps:
     /// - Read its segments; put "1:05 PM" on the clipboard, focus the hour, press Control+V and Enter; then Up on the minutes and
@@ -443,10 +443,10 @@ public sealed class DateTimeFieldTests
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
-    public async Task TimeField_ReadsAndWritesATime()
+    public async Task TimePickerField_ReadsAndWritesATime()
     {
         Signal<TimeOnly?> value = Signal.Create<TimeOnly?>(null);
-        await using Scene scene = await Scene.StartAsync(() => TimeField(value));
+        await using Scene scene = await Scene.StartAsync(() => TimePicker(value));
 
         string[] empty = scene.Texts();
         _ = scene.App.Clipboard.SetText("1:05 PM");
