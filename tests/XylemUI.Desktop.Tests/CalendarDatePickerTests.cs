@@ -712,25 +712,30 @@ public sealed class CalendarDatePickerTests
     }
 
     /// <summary>
-    /// Outside a form, Enter in the picker reads its text first, and then runs the form field's validation, whose rule sees the value
-    /// read (question 5 of the hookup to row B9).
+    /// Outside a form, Enter in the picker reads its text first, and then runs the form field's validation once, whose rule sees the
+    /// value read (question 5 of the hookup to row B9; Issue #1280).
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A picker of one day, none chosen, in a form field whose validation refuses 2000-01-05.
+    /// - A picker of one day, none chosen, in a form field whose validation refuses 2000-01-05 and keeps each value its rule sees.
     ///
     /// Steps:
-    /// - Type 1/5/2000 and press Enter; read the value and the message.
+    /// - Type 1/5/2000 and press Enter; read the values seen, the value, and the message.
     ///
     /// Expected:
-    /// - 2000-01-05 and "Taken".
+    /// - 2000-01-05 seen once; 2000-01-05 and "Taken".
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
     public async Task InAField_EnterReadsThenValidates()
     {
         Signal<DateOnly?> value = Signal.Create<DateOnly?>(null);
-        var validation = new FieldValidation<DateOnly?>(value, static v => v == new DateOnly(2000, 1, 5) ? "Taken" : null);
+        var seen = new List<DateOnly?>();
+        var validation = new FieldValidation<DateOnly?>(value, v =>
+        {
+            seen.Add(v);
+            return v == new DateOnly(2000, 1, 5) ? "Taken" : null;
+        });
         FieldParts parts = default;
         await using Scene scene = await Scene.StartAsync(() =>
             Field(Elements.Text("Due"), () => CalendarDatePicker(value), new FieldOptions { Validation = validation, Layout = p => Laid(parts = p) })
@@ -741,57 +746,125 @@ public sealed class CalendarDatePickerTests
         _ = scene.App.Keyboard.Press(Key.Enter);
         _ = scene.App.PumpAndSettle();
 
+        Assert.Equal([new DateOnly(2000, 1, 5)], seen);
         Assert.Equal((new DateOnly(2000, 1, 5), "Taken"), (value.Peek(), Message(scene, parts)));
     }
 
     /// <summary>
-    /// With a validation that runs when the focus leaves, the message is the one of the value the picker reads as the focus leaves.
-    /// The form field's handler runs first, on the text field it relates to, and sees the value before the read; the read's write
-    /// then runs the validation again, as a validation that has run does at each change (review of PR #1269, point 1).
+    /// With a validation that runs when the focus leaves, the picker reads its text first, on the text field the form field relates
+    /// to, and the form field's validation then runs once, on the value read (design §13.1, "フォーカスが離れた時と Enter の順";
+    /// Issue #1280; review of PR #1274, points 1 and 2, and of PR #1295, B1). The focus leaving makes the validation run at each
+    /// change after it, though it found no error.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A picker of one day, none chosen, in a form field whose validation runs when the focus leaves, and says "Empty" for no
-    ///   value and "Taken" for 2000-01-05.
+    /// - A picker of one day with 2000-01-10 chosen, in a form field whose validation runs when the focus leaves, refuses 2000-01-05
+    ///   with "Taken", and keeps each value its rule sees.
     ///
     /// Steps:
-    /// - Type 1/5/2000 and move the focus to the box after the picker; read the value and the message.
-    /// - Type 1/6/2000 in the field and move the focus out again; read them again.
+    /// - Type 1/6/2000 over the text and move the focus to the box after the picker; read the values seen and the message.
+    /// - Write 2000-01-05 to the value; read them again.
+    /// - Type 1/8/2000 over the text in the field and move the focus out again; read them again.
     ///
     /// Expected:
-    /// - 2000-01-05 and "Taken", not "Empty".
-    /// - 2000-01-06 and no message.
+    /// - 2000-01-06 seen once; no message.
+    /// - 2000-01-05 seen once; "Taken".
+    /// - 2000-01-08 seen once; no message, and the value 2000-01-08.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
     public async Task InAField_TheFocusLeaving_ValidatesTheValueRead()
     {
-        Signal<DateOnly?> value = Signal.Create<DateOnly?>(null);
+        Signal<DateOnly?> value = Signal.Create<DateOnly?>(new DateOnly(2000, 1, 10));
+        var seen = new List<DateOnly?>();
         var validation = new FieldValidation<DateOnly?>(
             value,
-            static v =>
-                v is null ? "Empty"
-                : v == new DateOnly(2000, 1, 5) ? "Taken"
-                : null,
+            v =>
+            {
+                seen.Add(v);
+                return v == new DateOnly(2000, 1, 5) ? "Taken" : null;
+            },
             ValidationTiming.OnBlur
         );
         FieldParts parts = default;
         await using Scene scene = await Scene.StartAsync(() =>
             Field(Elements.Text("Due"), () => CalendarDatePicker(value), new FieldOptions { Validation = validation, Layout = p => Laid(parts = p) })
         );
+        var steps = new List<(DateOnly?[] Seen, string? Message)>();
+        void Step()
+        {
+            _ = scene.App.PumpAndSettle();
+            steps.Add(([.. seen], Message(scene, parts)));
+            seen.Clear();
+        }
 
-        _ = scene.App.Focus(scene.Field());
-        _ = scene.App.Keyboard.Type("1/5/2000");
-        _ = scene.App.Focus(scene.After);
-        _ = scene.App.PumpAndSettle();
-        (DateOnly?, string?) taken = (value.Peek(), Message(scene, parts));
         _ = scene.App.Focus(scene.Field());
         ReplaceText(scene, "1/6/2000");
         _ = scene.App.Focus(scene.After);
+        Step();
+        value.Set(new DateOnly(2000, 1, 5));
+        Step();
+        _ = scene.App.Focus(scene.Field());
+        ReplaceText(scene, "1/8/2000");
+        _ = scene.App.Focus(scene.After);
+        Step();
+
+        Assert.Equal(
+            [
+                [new DateOnly(2000, 1, 6)],
+                [new DateOnly(2000, 1, 5)],
+                [new DateOnly(2000, 1, 8)],
+            ],
+            steps.Select(s => s.Seen)
+        );
+        Assert.Equal([string.Empty, "Taken", string.Empty], steps.Select(s => s.Message));
+        Assert.Equal(new DateOnly(2000, 1, 8), value.Peek());
+    }
+
+    /// <summary>
+    /// With a validation that runs when the focus leaves, a range's two fields are read first, on the row the form field relates to,
+    /// and the form field's validation then runs once, on the range read; moving between the two fields runs nothing (design §13.1,
+    /// "フォーカスが離れた時と Enter の順"; review of PR #1295, B6).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A picker of a range, none chosen, in a form field whose validation runs when the focus leaves and keeps each value its rule
+    ///   sees.
+    ///
+    /// Steps:
+    /// - Type 1/10/2000 in the start, move to the end, type 1/12/2000, and move the focus to the box after the picker; read the
+    ///   values seen.
+    ///
+    /// Expected:
+    /// - 2000-01-10 to 2000-01-12 seen once.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task InAField_TheFocusLeavingARange_ValidatesTheRangeRead()
+    {
+        Signal<DateRange?> value = Signal.Create<DateRange?>(null);
+        var seen = new List<DateRange?>();
+        var validation = new FieldValidation<DateRange?>(
+            value,
+            v =>
+            {
+                seen.Add(v);
+                return null;
+            },
+            ValidationTiming.OnBlur
+        );
+        await using Scene scene = await Scene.StartAsync(() =>
+            Field(Elements.Text("Stay"), () => CalendarDatePicker(value), new FieldOptions { Validation = validation })
+        );
+
+        _ = scene.App.Focus(scene.Field());
+        _ = scene.App.Keyboard.Type("1/10/2000");
+        _ = scene.App.Focus(scene.Field(1));
+        _ = scene.App.Keyboard.Type("1/12/2000");
+        _ = scene.App.Focus(scene.After);
         _ = scene.App.PumpAndSettle();
 
-        Assert.Equal((new DateOnly(2000, 1, 5), "Taken"), taken);
-        Assert.Equal((new DateOnly(2000, 1, 6), string.Empty), (value.Peek(), Message(scene, parts)));
+        Assert.Equal([new DateRange(new DateOnly(2000, 1, 10), new DateOnly(2000, 1, 12))], seen);
     }
 
     /// <summary>

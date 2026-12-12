@@ -140,6 +140,11 @@ public static partial class Primitive
             row = row.For(key, static k => k, k => Fields(k.Get()));
             _ = Effect.Create(ShowValues);
 
+            // The read is on the node the form field relates to, added before the form field's own handler of the focus leaving, also
+            // when the app's look wraps the row: it reads the segments first, so that a validation that runs when the focus leaves
+            // runs once, on the value read (design §13.1, "フォーカスが離れた時と Enter の順").
+            _ = row.On(FocusEventKind.FocusOut, EventPhase.Bubble, FocusOut);
+
             // A form field relates to the node that holds the segments, which stays when they are made again (design §13.1, "行 B9 の
             // `Field` との結び方"): the group of one field, or of a range's two when a form field names them (question 4 of the hookup).
             if (_field is { } wrapping)
@@ -159,8 +164,7 @@ public static partial class Primitive
                 .OnActionsOf<TextAction>(TextAct)
                 .OnActionsOf<SliderAction>(SliderAct)
                 .OnTextInput(EventPhase.Bubble, TextInput)
-                .On(FocusEventKind.FocusIn, EventPhase.Bubble, FocusIn)
-                .On(FocusEventKind.FocusOut, EventPhase.Bubble, FocusOut);
+                .On(FocusEventKind.FocusIn, EventPhase.Bubble, FocusIn);
         }
 
         // The fields of a locale and a form of the hours: one, or the start and the end of a range.

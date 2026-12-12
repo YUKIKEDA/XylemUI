@@ -785,20 +785,21 @@ public sealed class DateTimeFieldTests
 
     /// <summary>
     /// A range's two fields are one group in a form field, which the form field's label names and its error marks (question 4 of the
-    /// hookup to row B9); outside a form, Enter reads the fields first and then runs the form field's validation, whose rule sees the
-    /// values read (question 5).
+    /// hookup to row B9); outside a form, Enter reads the fields first and then runs the form field's validation once, whose rule sees
+    /// the values read (question 5; Issue #1280).
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A range of 2000-01-05 13:05 to the same, in a form field labelled "Stay" whose validation refuses a start on the 7th.
+    /// - A range of 2000-01-05 13:05 to the same, in a form field labelled "Stay" whose validation refuses a start on the 7th and
+    ///   keeps the day of each start its rule sees.
     ///
     /// Steps:
     /// - Type 03 into the end's day and press Enter; read the groups and the message.
-    /// - Type 09 into the end's day and 07 into the start's, press Enter; read the start and the message.
+    /// - Type 09 into the end's day and 07 into the start's, press Enter; read the start, the message, and the days seen.
     ///
     /// Expected:
     /// - The outer group labelled by "Stay" and invalid, the end's group invalid and the start's not; "Invalid range.".
-    /// - 2000-01-07 13:05 and "Taken".
+    /// - 2000-01-07 13:05 and "Taken"; 5 (the first Enter, which reads no range) and then 7 once.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -806,7 +807,12 @@ public sealed class DateTimeFieldTests
     {
         Signal<DateTime?> start = Signal.Create<DateTime?>(Afternoon);
         Signal<DateTime?> end = Signal.Create<DateTime?>(Afternoon);
-        var validation = new FieldValidation<DateTime?>(start, static v => v?.Day == 7 ? "Taken" : null);
+        var seen = new List<int?>();
+        var validation = new FieldValidation<DateTime?>(start, v =>
+        {
+            seen.Add(v?.Day);
+            return v?.Day == 7 ? "Taken" : null;
+        });
         FieldParts parts = default;
         await using Scene scene = await Scene.StartAsync(() =>
             Field(
@@ -835,33 +841,42 @@ public sealed class DateTimeFieldTests
         Assert.Equal((false, true), sides);
         Assert.Equal("Invalid range.", range);
         Assert.Equal((new DateTime(2000, 1, 7, 13, 5, 0), "Taken"), (start.Peek(), Message(scene, parts)));
+        Assert.Equal([5, 7], seen);
     }
 
     /// <summary>
-    /// With a validation that runs when the focus leaves, the message is the one of the value the field reads as the focus leaves,
-    /// also when the app's look wraps the row: the form field's handler then runs first, on the row it relates to, and sees the value
-    /// before the read; the read's write runs the validation again, as a validation that has run does at each change (review of PR
-    /// #1269, point 1).
+    /// With a validation that runs when the focus leaves and a look that wraps the row, the field reads its segments first, on the
+    /// row the form field relates to, and the form field's validation then runs once, on the value read (design §13.1,
+    /// "フォーカスが離れた時と Enter の順"; Issue #1280; review of PR #1274, point 1).
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - 2000-01-05 13:05 in a field whose look wraps the row in a box, in a form field whose validation runs when the focus leaves
-    ///   and refuses the 7th.
+    /// - 2000-01-05 13:05 in a field whose look wraps the row in a box, in a form field whose validation runs when the focus leaves,
+    ///   refuses the 7th with "Taken", and keeps the day of each value its rule sees.
     ///
     /// Steps:
-    /// - Type 07 into the day and move the focus to the box after the field; read the value and the message.
+    /// - Type 07 into the day and move the focus to the box after the field; read the days seen, the value, and the message.
     /// - Type 09 into the day and move the focus out again; read them again.
     ///
     /// Expected:
-    /// - 2000-01-07 13:05 and "Taken".
-    /// - 2000-01-09 13:05 and no message.
+    /// - 7 seen once; 2000-01-07 13:05 and "Taken".
+    /// - 9 seen once; 2000-01-09 13:05 and no message.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
     public async Task InAField_TheFocusLeaving_ValidatesTheValueRead()
     {
         Signal<DateTime?> value = Signal.Create<DateTime?>(Afternoon);
-        var validation = new FieldValidation<DateTime?>(value, static v => v?.Day == 7 ? "Taken" : null, ValidationTiming.OnBlur);
+        var seen = new List<int?>();
+        var validation = new FieldValidation<DateTime?>(
+            value,
+            v =>
+            {
+                seen.Add(v?.Day);
+                return v?.Day == 7 ? "Taken" : null;
+            },
+            ValidationTiming.OnBlur
+        );
         FieldParts parts = default;
         await using Scene scene = await Scene.StartAsync(() =>
             Field(
@@ -875,13 +890,17 @@ public sealed class DateTimeFieldTests
         _ = scene.App.Keyboard.Type("07");
         _ = scene.App.Focus(scene.After);
         _ = scene.App.PumpAndSettle();
+        int?[] first = [.. seen];
         (DateTime?, string?) taken = (value.Peek(), Message(scene, parts));
+        seen.Clear();
         _ = scene.App.Focus(scene.Segment(1));
         _ = scene.App.Keyboard.Type("09");
         _ = scene.App.Focus(scene.After);
         _ = scene.App.PumpAndSettle();
 
+        Assert.Equal([7], first);
         Assert.Equal((new DateTime(2000, 1, 7, 13, 5, 0), "Taken"), taken);
+        Assert.Equal([9], seen);
         Assert.Equal((new DateTime(2000, 1, 9, 13, 5, 0), string.Empty), (value.Peek(), Message(scene, parts)));
     }
 

@@ -99,6 +99,7 @@ public abstract class FieldValidation
     {
         _error.Set(null);
         Touched = false;
+        ForgetChecked();
     }
 
     /// <summary>
@@ -130,7 +131,9 @@ public abstract class FieldValidation
 
     /// <summary>
     /// Makes the effect that calls <paramref name="changed"/> at each change of the value after the first run, in the current scope.
-    /// A change that <see cref="Reset"/> wrote calls nothing.
+    /// A change that <see cref="Reset"/> wrote calls nothing, and nor does a change to the value the last validation checked, as when a
+    /// part writes the value it read and the field's validation runs in the same batch (design §13.1, "フォーカスが離れた時と Enter
+    /// の順").
     /// </summary>
     /// <param name="changed">What runs at a change.</param>
     internal abstract void Watch(Action changed);
@@ -141,6 +144,11 @@ public abstract class FieldValidation
     /// <param name="requiredError">The error of an empty value when the field needs a value; <see langword="null"/> when it does not.</param>
     /// <returns>The error, or <see langword="null"/> for none.</returns>
     private protected abstract string? Check(string? requiredError);
+
+    /// <summary>
+    /// Forgets the value the last validation checked, so that the next change runs the validation whatever the value.
+    /// </summary>
+    private protected abstract void ForgetChecked();
 
     /// <summary>
     /// Writes the value the validation was made with.
@@ -161,13 +169,18 @@ public sealed class FieldValidation<T> : FieldValidation
     private readonly T _initial;
     private bool _resetWrite;
 
+    // The value the last validation checked, while the error it found is the one shown.
+    private T _checked = default!;
+    private bool _hasChecked;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="FieldValidation{T}"/> class, which keeps the value now for
     /// <see cref="FieldValidation.Reset"/>.
     /// </summary>
     /// <param name="value">The signal of the value.</param>
     /// <param name="rule">The rule: returns the error of a value, or <see langword="null"/> when the value passes. It is called on the UI
-    /// thread, and the signals it reads do not run it again.</param>
+    /// thread, and the signals it reads do not run it again. A change to the value the last validation checked does not call it again,
+    /// until <see cref="FieldValidation.Reset"/> or <see cref="FormState.ClearErrors"/>.</param>
     /// <param name="timing">When the validation runs by itself; <see langword="null"/> takes the form's, or
     /// <see cref="ValidationTiming.OnSubmit"/> outside a form.</param>
     public FieldValidation(Signal<T> value, Func<T, string?> rule, ValidationTiming? timing = null)
@@ -195,12 +208,23 @@ public sealed class FieldValidation<T> : FieldValidation
             }
 
             // A reset's own write runs nothing; another write in the same batch, which leaves another value, still does.
+            T now = _value.Peek();
             bool reset = _resetWrite;
             _resetWrite = false;
-            if (!reset || !EqualityComparer<T>.Default.Equals(_value.Peek(), _initial))
+            if (reset && EqualityComparer<T>.Default.Equals(now, _initial))
             {
-                changed();
+                return;
             }
+
+            // A value the last validation checked runs nothing: a part that reads its text writes the value, and the field's
+            // validation then runs in the same batch, as the focus leaves or on Enter, so that the rule runs once (design §13.1,
+            // "フォーカスが離れた時と Enter の順"; Issue #1280).
+            if (_hasChecked && EqualityComparer<T>.Default.Equals(now, _checked))
+            {
+                return;
+            }
+
+            changed();
         });
     }
 
@@ -208,9 +232,18 @@ public sealed class FieldValidation<T> : FieldValidation
     private protected override string? Check(string? requiredError)
     {
         T value = _value.Peek();
+        _checked = value;
+        _hasChecked = true;
 
         // Empty is null or a string of length 0; a string of spaces is the rule's to judge (design §13.1, "必須", PR #1212's question 8).
         return requiredError is not null && (value is null || value is string { Length: 0 }) ? requiredError : _rule(value);
+    }
+
+    /// <inheritdoc/>
+    private protected override void ForgetChecked()
+    {
+        _checked = default!;
+        _hasChecked = false;
     }
 
     /// <inheritdoc/>
