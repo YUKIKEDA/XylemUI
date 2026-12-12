@@ -394,8 +394,8 @@ public static partial class Primitive
             writer.Write(shown[at..]);
         }
 
-        // The text with the app's decorations (design §13.1, "飾りの口"), computed here, when the layout asks for the text, from the
-        // committed text and the atomic ranges: while the input method composes, from the text it started from, the decorations then
+        // The text with the app's decorations (design §13.1, "飾りの口"), computed here, when the field writes its text for the layout
+        // (in the text node's effect, after each edit), from the committed text and the atomic ranges: while the input method composes, from the text it started from, the decorations then
         // moved past the composition. The text is written in segments between the decorations' ends, each segment in the looks over
         // it in the order the decorator wrote them, a clause's look innermost; the ghost texts go in before the text at their
         // positions.

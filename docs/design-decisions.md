@@ -1615,6 +1615,17 @@ Rejected:
   - Flutter 3.47.8 の `FilteringTextInputFormatter` と同じく、`Allow(Regex)`・`Deny(Regex)` を足し、編集の後の文字全体に `allMatches` で掛ける（`services/text_formatter.dart` 269・273・365 行目）。入った文字だけを見る `Allow`・`Deny`（問い 34）と別の、2 つ目の絞り方になり、選択を付け直す処理も別に要る。実行時の `Regex` を渡すと、アプリが気付かずに 393 KB を払う
   - `Allow(Regex)` を足し、入った文字に 1 つずつ掛ける（1 文字ごとに文字列を作って割り当て、複数の文字にまたがるパターンの意味も効かない）
 
+Decision（行 B9 の実装の 2 つ目の問い 11・12、2026-12-12 にオーナーが推奨のとおりに決定。Issue #1151 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7648963621 と https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7649045593 ）:
+  「1 つの編集の順」の 5 の文言を事実に合わせ、飾りは値を書いた後、欄が文字の葉を書き直す時に（同じ配送の中で、layout の前に）計算すると書く。欄を作る割り当ての +88 B と、文字の葉 1 つあたりの +8 B（行の上下限）は、このまま許す（`docs/benchmarks/b9-editing.md`）。
+
+Reason:
+  文字の葉の書き手は Effect の中で走る（`src/XylemUI.Core/Elements/Elements.cs` 137〜160 行目）。増える大きさは欄を作る時だけのもので、1 打の割り当てと時間は main と同じだった。
+
+Rejected:
+  - 飾りを layout が文字を求めた時に計算する（文字の葉の仕組み（§2.13）を変える。問い 11）
+  - `TextEditor` の参照 4 つを、設定された時だけ作る 1 つの物にまとめる（編集のたびに参照を 1 つ多くたどり、減るのは 24 B。問い 12）
+  - 行の上下限を `UiTree` の横の表に置く（すべての葉が layout のたびに表を引く。問い 12）
+
 ---
 
 ## 日付と時刻の部品（行 B12）
