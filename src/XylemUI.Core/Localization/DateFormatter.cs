@@ -18,7 +18,8 @@ namespace XylemUI;
 /// <c>v</c> and long (<c>GMT+09:00</c>, <c>GMT+00:00</c>) for <c>zzzz</c> and <c>vvvv</c>; time zone names are not in the tables.
 /// Making a format reads the tables and allocates; <see cref="TryFormat(DateTime, Span{char}, out int)"/>, its overloads, and the
 /// <c>Of</c> methods allocate nothing, and so do the <c>TryParse</c> methods for text of up to 256 characters. The format of
-/// <c>yMd</c> parses a date, and that of <c>yMd</c> joined with <c>jm</c> a date and a time; no other format parses. The first
+/// <c>yMd</c> parses a date, those of <c>yMd</c> joined with <c>jm</c> or <c>jms</c> a date and a time, and those of <c>jm</c> and
+/// <c>jms</c> a time; no other format parses. The first
 /// range a format writes or returns reads its interval patterns and allocates; <c>TryFormatRange</c> and <c>OfRange</c> allocate
 /// nothing after that. <see cref="Format"/> makes a string.
 /// </remarks>
@@ -193,12 +194,13 @@ public sealed class DateFormatter
         TimeOnly,
     }
 
-    // What a format parses: nothing, a date (yMd), or a date and a time (yMd joined with jm).
+    // What a format parses: nothing, a date (yMd), a date and a time (yMd joined with jm or jms), or a time (jm or jms).
     private enum ParseKind : byte
     {
         None,
         Date,
         DateTime,
+        Time,
     }
 
     /// <summary>
@@ -234,7 +236,13 @@ public sealed class DateFormatter
         }
 
         string pattern = PatternOf(locale.DatePatternTable, index, use24HourFormat);
-        return new DateFormatter(locale, pattern, rangeEntry, ownRangeEntry, skeleton == "yMd" ? ParseKind.Date : ParseKind.None);
+        ParseKind parse = skeleton switch
+        {
+            "yMd" => ParseKind.Date,
+            "jm" or "jms" => ParseKind.Time,
+            _ => ParseKind.None,
+        };
+        return new DateFormatter(locale, pattern, rangeEntry, ownRangeEntry, parse);
     }
 
     /// <summary>
@@ -275,7 +283,7 @@ public sealed class DateFormatter
         ReadOnlySpan<byte> table = locale.DatePatternTable;
         string joining = StringAt(table, JoiningOf(dateSkeleton));
         string pattern = Join(joining, PatternOf(table, date, use24HourFormat), PatternOf(table, time, use24HourFormat));
-        bool parses = dateSkeleton == "yMd" && timeSkeleton == "jm";
+        bool parses = dateSkeleton == "yMd" && timeSkeleton is ("jm" or "jms");
         return new DateFormatter(locale, pattern, -1, -1, parses ? ParseKind.DateTime : ParseKind.None);
     }
 
@@ -284,6 +292,12 @@ public sealed class DateFormatter
     /// shows the pattern: the hint of an empty date field (design §13.1, "欄の見本").
     /// </summary>
     internal ReadOnlySpan<DatePatternItem> Items => _items;
+
+    /// <summary>
+    /// Gets the locale's digit zero, from which the format writes its numbers: a segmented date field writes each segment's number
+    /// with it (design §13.1, "区切られた欄").
+    /// </summary>
+    internal char Zero => _zero;
 
     /// <summary>
     /// Writes a date and a time: the clock's fields as they are, whatever its <see cref="DateTime.Kind"/>. Allocates nothing.
@@ -499,27 +513,56 @@ public sealed class DateFormatter
     }
 
     /// <summary>
-    /// Reads a date and a time the format of <c>yMd</c> joined with <c>jm</c> writes, as
+    /// Reads a date and a time the format of <c>yMd</c> joined with <c>jm</c> or <c>jms</c> writes, as
     /// <see cref="TryParse(ReadOnlySpan{char}, out DateOnly)"/> reads a date: an hour of <c>h</c> is 1 to 12 and takes the pattern's
-    /// am or pm, compared ordinally and ignoring case (12 am is the hour 0), an hour of <c>H</c> is 0 to 23, and a minute 0 to 59.
-    /// The value's <see cref="DateTime.Kind"/> is <see cref="DateTimeKind.Unspecified"/> and its seconds are 0; a time that a
-    /// change to daylight saving time skips is not checked. Allocates nothing for text of up to 256 characters.
+    /// am or pm, compared ordinally and ignoring case (12 am is the hour 0), an hour of <c>H</c> is 0 to 23, and a minute and a second
+    /// 0 to 59. The value's <see cref="DateTime.Kind"/> is <see cref="DateTimeKind.Unspecified"/>, and its seconds are 0 with
+    /// <c>jm</c>; a time that a change to daylight saving time skips is not checked. Allocates nothing for text of up to 256
+    /// characters.
     /// </summary>
     /// <param name="text">The text.</param>
     /// <param name="value">The date and time; <see langword="default"/> when the text is not read.</param>
     /// <returns><see langword="false"/> when the text does not follow the pattern, or has a field outside its range.</returns>
-    /// <exception cref="InvalidOperationException">The format is not of <c>yMd</c> joined with <c>jm</c>
+    /// <exception cref="InvalidOperationException">The format is not of <c>yMd</c> joined with <c>jm</c> or <c>jms</c>
     /// (<see cref="FromSkeletons"/>).</exception>
     public bool TryParse(ReadOnlySpan<char> text, out DateTime value)
     {
         if (_parse != ParseKind.DateTime)
         {
             ThrowHelper.ThrowDateParseNotSupported(
-                "Only a format of the yMd skeleton joined with the jm skeleton (FromSkeletons) parses a date and a time."
+                "Only a format of the yMd skeleton joined with the jm or the jms skeleton (FromSkeletons) parses a date and a time."
             );
         }
 
         return TryRead(text, out value);
+    }
+
+    /// <summary>
+    /// Reads a time the format of <c>jm</c> or <c>jms</c> writes, as <see cref="TryParse(ReadOnlySpan{char}, out DateTime)"/> reads
+    /// the time of a date and a time (design §13.1, "The date and time group", "文字の解析の使い所"): an hour of <c>h</c> is 1 to 12
+    /// and takes the pattern's am or pm (12 am is the hour 0), an hour of <c>H</c> is 0 to 23, and a minute and a second 0 to 59;
+    /// the seconds of <c>jm</c> are 0. Allocates nothing for text of up to 256 characters.
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="value">The time; <see langword="default"/> when the text is not read.</param>
+    /// <returns><see langword="false"/> when the text does not follow the pattern, or has a field outside its range.</returns>
+    /// <exception cref="InvalidOperationException">The format is not of the <c>jm</c> or the <c>jms</c> skeleton alone
+    /// (<see cref="FromSkeleton"/>).</exception>
+    public bool TryParse(ReadOnlySpan<char> text, out TimeOnly value)
+    {
+        if (_parse != ParseKind.Time)
+        {
+            ThrowHelper.ThrowDateParseNotSupported("Only a format of the jm or the jms skeleton (FromSkeleton) parses a time.");
+        }
+
+        if (TryRead(text, out DateTime clock))
+        {
+            value = TimeOnly.FromDateTime(clock);
+            return true;
+        }
+
+        value = default;
+        return false;
     }
 
     /// <summary>
@@ -724,10 +767,10 @@ public sealed class DateFormatter
             DatePatternItem item = items[i];
             if (item.Symbol != '\0')
             {
-                bool read = item.Symbol is 'y' or 'h' or 'H' or 'm' or 'a' || (item.Symbol is 'M' or 'd' && item.Length <= 2);
+                bool read = item.Symbol is 'y' or 'h' or 'H' or 'm' or 's' or 'a' || (item.Symbol is 'M' or 'd' && item.Length <= 2);
                 if (!read)
                 {
-                    // tools/CldrTableGen stops on a yMd or jm pattern with another field (design §4.11, "The generator's stop").
+                    // tools/CldrTableGen stops on a yMd, jm, or jms pattern with another field (design §4.11, "The generator's stop").
                     Invariant.Fail("The date pattern " + pattern + " has the field " + item.Symbol + ", which parsing does not read.");
                 }
 
@@ -921,6 +964,7 @@ public sealed class DateFormatter
         int day = 0;
         int hour = 0;
         int minute = 0;
+        int second = 0;
         bool twelveHour = false;
         bool pm = false;
         int at = 0;
@@ -970,15 +1014,27 @@ public sealed class DateFormatter
                 case 'H':
                     hour = number;
                     break;
-                default:
-                    // m: ParseItems lets no other field through.
+                case 'm':
                     minute = number;
+                    break;
+                default:
+                    // s: ParseItems lets no other field through.
+                    second = number;
                     break;
             }
         }
 
-        bool date = at == text.Length && year is >= 1 and <= 9999 && month is >= 1 and <= 12;
-        if (!date || day < 1 || day > DateTime.DaysInMonth(year, month) || minute > 59)
+        if (at != text.Length || minute > 59 || second > 59)
+        {
+            return false;
+        }
+
+        if (_parse == ParseKind.Time)
+        {
+            // A time has no date fields: the clock's day is 0001-01-01.
+            (year, month, day) = (1, 1, 1);
+        }
+        else if (year is < 1 or > 9999 || month is < 1 or > 12 || day < 1 || day > DateTime.DaysInMonth(year, month))
         {
             return false;
         }
@@ -990,7 +1046,7 @@ public sealed class DateFormatter
         }
 
         hour = twelveHour ? (hour % 12) + (pm ? 12 : 0) : hour;
-        value = new DateTime(year, month, day, hour, minute, 0, DateTimeKind.Unspecified);
+        value = new DateTime(year, month, day, hour, minute, second, DateTimeKind.Unspecified);
         return true;
     }
 
