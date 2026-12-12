@@ -214,14 +214,19 @@ internal sealed partial class WindowInput : IExternalDropTarget
             return false;
         }
 
-        // The first frame past the edge starts the clock; each next one moves by the speed over the time since the one before.
+        // The first frame past the edge starts the clock; each next one moves by the speed over the time since the one before. A frame
+        // that moves the box no more (it reached its end) stops asking for frames, as Flutter's EdgeDraggingAutoScroller stops
+        // (widgets/scrollable_helpers.dart lines 308 to 310, Issue #1241); a move of the drag starts the clock again.
         if (drag.ScrolledAt is { } before)
         {
             float seconds = (float)(frameTime - before).TotalSeconds;
-            if (ScrollBy(drag.Scroll, new Vector2(dx, dy) * AutoScrollScalar * seconds))
+            if (!ScrollBy(drag.Scroll, new Vector2(dx, dy) * AutoScrollScalar * seconds))
             {
-                Retarget(drag);
+                drag.ScrolledAt = null;
+                return false;
             }
+
+            Retarget(drag);
         }
 
         drag.ScrolledAt = frameTime;

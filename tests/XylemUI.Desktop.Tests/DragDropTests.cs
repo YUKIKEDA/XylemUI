@@ -600,6 +600,49 @@ public sealed class DragDropTests
     }
 
     /// <summary>
+    /// A drag held past the edge scrolls the container to its end and then asks for no more frames, as Flutter's auto-scroller stops
+    /// (Issue #1241): the frames settle while the button is still down.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A scroll view 200 x 100 holding a column 1,000 tall of a source 200 x 30 dragging "a" and a filler (it scrolls 900). The
+    ///   window is 300 x 300.
+    ///
+    /// Steps:
+    /// - Start a drag; move into the scroll view, then 50 px below it; settle, the button still down; read the offset; release.
+    ///
+    /// Expected:
+    /// - The settle ends (no frame is left after the scroll reached its end), and the offset is 900.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Drag_HeldPastTheEdge_StopsAskingForFrames_AtTheEnd()
+    {
+        Element source = default;
+        Element view = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                source = Box().Width(200).Height(30).DragSource(() => "a");
+                view = ScrollView(Column(source, Box().Width(200).Height(970))).Width(200).Height(100);
+                return Column(view);
+            },
+            new HeadlessOptions { Width = 300, Height = 300 }
+        );
+        _ = app.PumpAndSettle();
+
+        Start(app, source);
+        app.Pointer.Move(100, 50);
+        app.Pointer.Move(100, 150);
+        _ = app.PumpAndSettle();
+        float scrolled = app.Tree.ScrollOffsetOf(view.Node).Y;
+        app.Pointer.Up();
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(900, scrolled, 0.01f);
+    }
+
+    /// <summary>
     /// The drag goes on when its source leaves the tree, and its end still runs; the drop reaches the target.
     /// </summary>
     /// <remarks>

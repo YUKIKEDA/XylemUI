@@ -287,11 +287,23 @@ public static partial class Primitive
                 return false;
             }
 
+            // The first tick starts the clock. A tick that moves the box no more (it reached its end) stops, as the drag's scroll at an
+            // edge does (Issue #1241); the pointer's next move starts it again.
+            if (elapsed == TimeSpan.Zero)
+            {
+                return true;
+            }
+
             float step = past * BandScrollSpeed * (float)elapsed.TotalSeconds;
             Vector2 offset = _list.Scroll.OffsetValue;
             _list.Scroll.ScrollTo(
                 _settings.Orientation == SemanticsOrientation.Horizontal ? offset with { X = offset.X + step } : offset with { Y = offset.Y + step }
             );
+            if (_list.Scroll.OffsetValue == offset)
+            {
+                return false;
+            }
+
             UpdateBand();
             return true;
         }
