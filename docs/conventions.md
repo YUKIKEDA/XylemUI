@@ -69,6 +69,8 @@ docs/                        設計・判断・ロードマップ・規約（本
 | `tests/XylemUI.Desktop.Tests` | アプリのテスト（設計書 §12.1 の第 5 層）。`samples/Counter` と `samples/Todo` の振る舞い・画素・ゴールデン（`Goldens/`）は `HeadlessApp`（画素は `WarpRenderer`）で、起動・メッセージで送った Click・閉じたときの後始末は本物のウィンドウ（WARP）で確かめる（文字を HarfBuzz で整形するので Windows のみ） |
 | `tests/XylemUI.Rendering.D3D11.Tests` | D3D11 レンダラのテスト。WARP で描き、バックバッファの readback で画素を確かめる。グリフはテキストのテストのフォントで描く（Windows のみ） |
 
+Narrator で確かめる見本（`samples/Buttons` と `samples/Selection`）は、オーナーに実機の確認を頼む前に、同じ木を UIA で読むテストを用意し、チェックリストの言葉は、そのテストが読んだ役・名前・値・種類の文字から作る。行 B2a の確認で出た 3 つの違いのうち 2 つは、UIA で読めば先に分かった。日本語の Windows が「オプション ボタン」と読む役をチェックリストに「ラジオ ボタン」と書いていたことと、見本にロケールの宣言が無く英語の役の種類が渡っていたことである（Issue #1043）。
+
 予定しているプロジェクトの全体は設計書 §2.9.1 にある。
 
 ## ビルドとゲート
