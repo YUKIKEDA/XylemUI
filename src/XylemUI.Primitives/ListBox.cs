@@ -439,12 +439,12 @@ public static partial class Primitive
             IReadOnlyList<T> list = items.Get();
             TakeItems(list);
             _items = list;
-            if (_spliced is { } spliced)
+            if (!KeepsIndex)
             {
                 // A list signal keeps the index of each key; the keys its splices removed in the batch, and did not put back, leave
-                // the selection (design §3.4, "並びの一部の差し替え", question 4).
-                _seenVersion = spliced.Version;
-                selection.ItemCount = list.Count;
+                // the selection (design §3.4, "並びの一部の差し替え", question 4). A tree prunes the keys of the nodes it lets go.
+                _seenVersion = _spliced?.Version ?? 0;
+                selection.ItemCount = ItemTotal(list);
                 selection.PruneKeys(_removedKeys);
                 _removedKeys.Clear();
             }
@@ -1017,8 +1017,14 @@ public static partial class Primitive
 
         protected int IndexOf(TKey k) => TryIndexOf(k, out int index) ? index : -1;
 
+        // The items the list reads.
+        protected IReadOnlySignal<IReadOnlyList<T>> Items => items;
+
+        // Whether the list keeps an index of the items' keys of its own: not when the rows come from a list signal, or from a tree's.
+        protected virtual bool KeepsIndex => _spliced is null;
+
         // The index of an item's key, from the list signal or from the index the list keeps.
-        private bool TryIndexOf(TKey k, out int index)
+        protected virtual bool TryIndexOf(TKey k, out int index)
         {
             if (_spliced is { } spliced)
             {

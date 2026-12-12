@@ -370,7 +370,7 @@ public sealed partial class ListSignal<T, TKey>
             _stagedItems[chunk][at] = item;
             _staged[chunk][at] = key;
             count++;
-            if (key is null || (Hashed(item) && !_leafOf.TryAdd(key, null)))
+            if (IsNull(key) || (Hashed(item) && !_leafOf.TryAdd(key, null)))
             {
                 for (int j = 0; j < count - 1; j++)
                 {

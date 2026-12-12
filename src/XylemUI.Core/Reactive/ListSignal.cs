@@ -151,7 +151,7 @@ public sealed partial class ListSignal<T, TKey> : ReactiveNode, IReadOnlySignal<
     public int IndexOf(TKey key)
     {
         UiThread.VerifyAccess();
-        if (key is null)
+        if (IsNull(key))
         {
             return -1;
         }
@@ -396,6 +396,10 @@ public sealed partial class ListSignal<T, TKey> : ReactiveNode, IReadOnlySignal<
             _listeners[i].Spliced(start, removed, inserted);
         }
     }
+
+    // Whether a key is a null reference: a value type's key is never null, and its test boxes nothing even in a build without
+    // optimization, where the JIT boxes the key for a plain null test.
+    private static bool IsNull(TKey key) => !typeof(TKey).IsValueType && key is null;
 
     private static void VerifyWrite()
     {
