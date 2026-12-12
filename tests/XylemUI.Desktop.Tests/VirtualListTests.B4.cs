@@ -781,14 +781,15 @@ public sealed partial class VirtualListTests
     /// Steps:
     /// - 1,040 frames, the first 40 to warm up: scroll to 10,020 or 10,000 by the frame's number, which takes out one row and makes
     ///   another; materialize the rows and run the layout pass as a frame does; then count the bytes this thread allocates in the
-    ///   accessibility stage (UpdateAccessibility), and read the row nodes the stage made.
+    ///   accessibility stage (UpdateAccessibility), read the row nodes the stage made, and read how much of the buffer for the
+    ///   children found is still taken after the stage (and after the tree was made).
     /// - The bytes are counted with GC.GetAllocatedBytesForCurrentThread, not PerformanceAssert: the steady state allocates the new
     ///   row's nodes in each frame.
     ///
     /// Expected:
-    /// - Each measured stage made one row's node, holding its button; every stage allocated the same bytes. A row's node made by the
-    ///   list's outline that kept its share of the buffer raised it by one each frame, and each time the buffer doubled, that frame
-    ///   allocated more.
+    /// - Each measured stage made one row's node, holding its button; every stage allocated the same bytes; none of the buffer is
+    ///   taken after the tree is made or after any stage. A row's node made by the list's outline that kept its share of the buffer
+    ///   raised what is taken by one each frame, and each time the buffer doubled, that frame allocated more.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -827,6 +828,7 @@ public sealed partial class VirtualListTests
         UiTree tree = app.Tree;
         var bytes = new long[1_000];
         int made = 0;
+        int taken = accessibility.ChildrenScratchTaken;
         for (int i = -40; i < bytes.Length; i++)
         {
             state.Scroll.ScrollTo(new Vector2(0, (i & 1) == 0 ? 10_020 : 10_000));
@@ -843,6 +845,7 @@ public sealed partial class VirtualListTests
             long start = GC.GetAllocatedBytesForCurrentThread();
             tree.UpdateAccessibility();
             long end = GC.GetAllocatedBytesForCurrentThread();
+            taken = Math.Max(taken, accessibility.ChildrenScratchTaken);
             if (i >= 0)
             {
                 bytes[i] = end - start;
@@ -853,7 +856,7 @@ public sealed partial class VirtualListTests
 
         _ = app.PumpAndSettle();
 
-        Assert.Equal((1_000, bytes.Max()), (made, bytes.Min()));
+        Assert.Equal((1_000, bytes.Max(), 0), (made, bytes.Min(), taken));
     }
 
     /// <summary>

@@ -745,6 +745,135 @@ public sealed class CalendarDatePickerTests
     }
 
     /// <summary>
+    /// With a validation that runs when the focus leaves, the message is the one of the value the picker reads as the focus leaves.
+    /// The form field's handler runs first, on the text field it relates to, and sees the value before the read; the read's write
+    /// then runs the validation again, as a validation that has run does at each change (review of PR #1269, point 1).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A picker of one day, none chosen, in a form field whose validation runs when the focus leaves, and says "Empty" for no
+    ///   value and "Taken" for 2000-01-05.
+    ///
+    /// Steps:
+    /// - Type 1/5/2000 and move the focus to the box after the picker; read the value and the message.
+    /// - Type 1/6/2000 in the field and move the focus out again; read them again.
+    ///
+    /// Expected:
+    /// - 2000-01-05 and "Taken", not "Empty".
+    /// - 2000-01-06 and no message.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task InAField_TheFocusLeaving_ValidatesTheValueRead()
+    {
+        Signal<DateOnly?> value = Signal.Create<DateOnly?>(null);
+        var validation = new FieldValidation<DateOnly?>(
+            value,
+            static v =>
+                v is null ? "Empty"
+                : v == new DateOnly(2000, 1, 5) ? "Taken"
+                : null,
+            ValidationTiming.OnBlur
+        );
+        FieldParts parts = default;
+        await using Scene scene = await Scene.StartAsync(() =>
+            Field(Elements.Text("Due"), () => CalendarDatePicker(value), new FieldOptions { Validation = validation, Layout = p => Laid(parts = p) })
+        );
+
+        _ = scene.App.Focus(scene.Field());
+        _ = scene.App.Keyboard.Type("1/5/2000");
+        _ = scene.App.Focus(scene.After);
+        _ = scene.App.PumpAndSettle();
+        (DateOnly?, string?) taken = (value.Peek(), Message(scene, parts));
+        _ = scene.App.Focus(scene.Field());
+        ReplaceText(scene, "1/6/2000");
+        _ = scene.App.Focus(scene.After);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal((new DateOnly(2000, 1, 5), "Taken"), taken);
+        Assert.Equal((new DateOnly(2000, 1, 6), string.Empty), (value.Peek(), Message(scene, parts)));
+    }
+
+    /// <summary>
+    /// A range over a disabled day is refused in a form field too: the form field shows the text of a disabled day, and the group
+    /// and both fields are invalid (design §13.1, "範囲の作り方"; review of PR #1269, point 3).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A picker of a range, none chosen, whose calendar disables 2000-01-15, in a form field labelled "Stay".
+    ///
+    /// Steps:
+    /// - Type 1/10/2000 in the start and 1/20/2000 in the end, press Enter; read the value, the message, the row of the two fields,
+    ///   and the two fields.
+    ///
+    /// Expected:
+    /// - No value; "This date can't be chosen."; the row invalid; both fields invalid.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task InAField_ARangeOverADisabledDay_IsRefused()
+    {
+        Signal<DateRange?> value = Signal.Create<DateRange?>(null);
+        var options = new CalendarDatePickerOptions { Calendar = new CalendarOptions { DayDisabled = static d => d == new DateOnly(2000, 1, 15) } };
+        FieldParts parts = default;
+        await using Scene scene = await Scene.StartAsync(() =>
+            Field(Elements.Text("Stay"), () => CalendarDatePicker(value, options), new FieldOptions { Layout = p => Laid(parts = p) })
+        );
+
+        _ = scene.App.Focus(scene.Field());
+        _ = scene.App.Keyboard.Type("1/10/2000");
+        _ = scene.App.Focus(scene.Field(1));
+        _ = scene.App.Keyboard.Type("1/20/2000");
+        _ = scene.App.Keyboard.Press(Key.Enter);
+        _ = scene.App.PumpAndSettle();
+        Element row = new(scene.App.Tree, scene.App.Tree.Nodes.GetRef(scene.Field().Node).Parent);
+
+        Assert.Equal(((DateRange?)null, "This date can't be chosen."), (value.Peek(), Message(scene, parts)));
+        Assert.Equal((true, true, true), (scene.IsInvalid(row), scene.IsInvalid(scene.Field()), scene.IsInvalid(scene.Field(1))));
+    }
+
+    /// <summary>
+    /// The picker's own <see cref="CalendarDatePickerOptions.Required"/> makes an empty field a problem in a form field that does
+    /// not need a value: the form field shows the text of an empty field, and the field is required (design §13.1, "必須"; review
+    /// of PR #1269, point 3).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A required picker of one day with 2000-01-10 chosen, in a form field labelled "Due" that is not required.
+    ///
+    /// Steps:
+    /// - Empty the field and press Enter; read the message and the field.
+    ///
+    /// Expected:
+    /// - "This field is required."; the field required and invalid.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task InAField_ThePickersRequired_MakesEmptyAProblem()
+    {
+        Signal<DateOnly?> value = Signal.Create<DateOnly?>(new DateOnly(2000, 1, 10));
+        FieldParts parts = default;
+        await using Scene scene = await Scene.StartAsync(() =>
+            Field(
+                Elements.Text("Due"),
+                () => CalendarDatePicker(value, new CalendarDatePickerOptions { Required = true }),
+                new FieldOptions { Layout = p => Laid(parts = p) }
+            )
+        );
+
+        _ = scene.App.Focus(scene.Field());
+        ReplaceText(scene, string.Empty);
+        _ = scene.App.Keyboard.Press(Key.Enter);
+        _ = scene.App.PumpAndSettle();
+        SemanticsStates states = scene.App.AccessibilityOf(scene.Field()).States;
+
+        Assert.Equal(
+            ("This field is required.", true, true),
+            (Message(scene, parts), states.HasFlag(SemanticsStates.Required), states.HasFlag(SemanticsStates.Invalid))
+        );
+    }
+
+    /// <summary>
     /// When the locale changes, the field stays the node the form field relates to, and its hint follows the locale.
     /// </summary>
     /// <remarks>

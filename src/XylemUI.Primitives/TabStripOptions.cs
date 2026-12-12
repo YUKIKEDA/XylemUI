@@ -24,6 +24,20 @@ public sealed record TabStripOptions<T>
     } = SemanticsOrientation.Horizontal;
 
     /// <summary>
+    /// Gets how the keys choose a tab: <see cref="TabSelection.Automatic"/>, the default, selects the tab the arrows, Home, and End
+    /// move the focus to; <see cref="TabSelection.Manual"/> moves the focus alone, and Enter and Space select the focused tab.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="TabSelection"/>.</exception>
+    public TabSelection Selection
+    {
+        get;
+        init =>
+            field = value is TabSelection.Automatic or TabSelection.Manual
+                ? value
+                : throw new ArgumentOutOfRangeException(nameof(Selection), value, "A tab strip selects automatically or by hand.");
+    }
+
+    /// <summary>
     /// Gets whether an item's tab can be chosen; <see langword="null"/>, the default, lets every tab be chosen. A tab that cannot is
     /// disabled, and the keys pass over it.
     /// </summary>
@@ -125,6 +139,22 @@ public readonly record struct TabLook<T>(
         var text = RecordText.Begin("TabLook");
         return RecordText.End(text, PrintMembers(text));
     }
+}
+
+/// <summary>
+/// How the keys of a tab strip choose a tab (design §13.1, "The container group", "Keys").
+/// </summary>
+public enum TabSelection : byte
+{
+    /// <summary>
+    /// The arrows, Home, and End select the tab they move the focus to; Enter and Space go on to the ancestors.
+    /// </summary>
+    Automatic,
+
+    /// <summary>
+    /// The arrows, Home, and End move the focus alone; Enter and Space select the focused tab.
+    /// </summary>
+    Manual,
 }
 
 /// <summary>

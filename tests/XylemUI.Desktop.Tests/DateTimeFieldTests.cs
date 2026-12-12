@@ -838,6 +838,116 @@ public sealed class DateTimeFieldTests
     }
 
     /// <summary>
+    /// With a validation that runs when the focus leaves, the message is the one of the value the field reads as the focus leaves,
+    /// also when the app's look wraps the row: the form field's handler then runs first, on the row it relates to, and sees the value
+    /// before the read; the read's write runs the validation again, as a validation that has run does at each change (review of PR
+    /// #1269, point 1).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - 2000-01-05 13:05 in a field whose look wraps the row in a box, in a form field whose validation runs when the focus leaves
+    ///   and refuses the 7th.
+    ///
+    /// Steps:
+    /// - Type 07 into the day and move the focus to the box after the field; read the value and the message.
+    /// - Type 09 into the day and move the focus out again; read them again.
+    ///
+    /// Expected:
+    /// - 2000-01-07 13:05 and "Taken".
+    /// - 2000-01-09 13:05 and no message.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task InAField_TheFocusLeaving_ValidatesTheValueRead()
+    {
+        Signal<DateTime?> value = Signal.Create<DateTime?>(Afternoon);
+        var validation = new FieldValidation<DateTime?>(value, static v => v?.Day == 7 ? "Taken" : null, ValidationTiming.OnBlur);
+        FieldParts parts = default;
+        await using Scene scene = await Scene.StartAsync(() =>
+            Field(
+                Elements.Text("When"),
+                () => DateTimeField(value, new DateTimeFieldOptions { Field = static row => Box(row) }),
+                new FieldOptions { Validation = validation, Layout = p => Laid(parts = p) }
+            )
+        );
+
+        _ = scene.App.Focus(scene.Segment(1));
+        _ = scene.App.Keyboard.Type("07");
+        _ = scene.App.Focus(scene.After);
+        _ = scene.App.PumpAndSettle();
+        (DateTime?, string?) taken = (value.Peek(), Message(scene, parts));
+        _ = scene.App.Focus(scene.Segment(1));
+        _ = scene.App.Keyboard.Type("09");
+        _ = scene.App.Focus(scene.After);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal((new DateTime(2000, 1, 7, 13, 5, 0), "Taken"), taken);
+        Assert.Equal((new DateTime(2000, 1, 9, 13, 5, 0), string.Empty), (value.Peek(), Message(scene, parts)));
+    }
+
+    /// <summary>
+    /// The field of a time takes the same way into a form field as the field of a date and a time (question 6 of the hookup to row
+    /// B9; review of PR #1269, point 3): its group is labelled by the form field, and its problems are the form field's message.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field of the time 13:05 in a required form field labelled "At".
+    ///
+    /// Steps:
+    /// - Empty the minutes, press Enter; read the message and the group.
+    /// - Empty every segment, press Enter; read the message.
+    /// - Put "2:10 PM" on the clipboard, focus the hour, press Control+V and Enter; read the value and the message.
+    ///
+    /// Expected:
+    /// - "Invalid format."; the group labelled by "At", required, and invalid with the message as its error message.
+    /// - "This field is required.".
+    /// - 14:10 and no message.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task InAField_ATimesField_IsRelated_AndItsProblemsAreText()
+    {
+        Signal<TimeOnly?> value = Signal.Create<TimeOnly?>(new TimeOnly(13, 5));
+        FieldParts parts = default;
+        await using Scene scene = await Scene.StartAsync(() =>
+            Field(Elements.Text("At"), () => TimeField(value), new FieldOptions { Required = true, Layout = p => Laid(parts = p) })
+        );
+
+        _ = scene.App.Focus(scene.Segment(1));
+        _ = scene.App.Keyboard.Press(Key.Back);
+        _ = scene.App.Keyboard.Press(Key.Enter);
+        _ = scene.App.PumpAndSettle();
+        string? unreadable = Message(scene, parts);
+        AccessibilityNodeInfo group = scene.App.AccessibilityOf(scene.App.FindByRole(SemanticsRole.Group)[0]);
+        for (int i = 0; i < 3; i++)
+        {
+            _ = scene.App.Focus(scene.Segment(i));
+            _ = scene.App.Keyboard.Press(Key.Delete);
+        }
+
+        _ = scene.App.Keyboard.Press(Key.Enter);
+        _ = scene.App.PumpAndSettle();
+        string? empty = Message(scene, parts);
+        _ = scene.App.Clipboard.SetText("2:10 PM");
+        _ = scene.App.Focus(scene.Segment(0));
+        _ = scene.App.Keyboard.Press(Key.V, KeyModifiers.Control);
+        _ = scene.App.Keyboard.Press(Key.Enter);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(("Invalid format.", "This field is required."), (unreadable, empty));
+        Assert.Equal([parts.Label!.Value], group.LabelledBy);
+        Assert.Equal(
+            (true, true, true),
+            (
+                group.States.HasFlag(SemanticsStates.Required),
+                group.States.HasFlag(SemanticsStates.Invalid),
+                group.ErrorMessage.Equals(parts.Message!.Value)
+            )
+        );
+        Assert.Equal((new TimeOnly(14, 10), string.Empty), (value.Peek(), Message(scene, parts)));
+    }
+
+    /// <summary>
     /// When the locale changes, the segments are made again in the new order, and the group stays the node the form field relates to.
     /// </summary>
     /// <remarks>
