@@ -7,7 +7,7 @@ namespace XylemUI.Tests;
 
 // The current item of a set (row B5; design §4.4.1, "Row exceptions", and §13.1, "The navigation group"): each value of
 // SemanticsCurrent reaches the node of the accessibility tree, the app's over the part's, and a node that stops giving one goes back
-// to none.
+// to none. A value of none of the names of SemanticsCurrent, SemanticsLive, or SemanticsOrientation throws.
 [Collection(UiThreadGroup.Name)]
 public sealed class AccessibilityCurrentTests(UiThreadFixture ui)
 {
@@ -147,6 +147,72 @@ public sealed class AccessibilityCurrentTests(UiThreadFixture ui)
             Assert.Equal((SemanticsCurrent.None, true), (node.Current, noneChanged));
             Assert.NotNull(node.More);
         });
+
+    /// <summary>
+    /// A value of none of the names of <see cref="SemanticsCurrent"/>, <see cref="SemanticsLive"/>, or
+    /// <see cref="SemanticsOrientation"/> throws, in an object initializer and in a with expression; every named value is taken.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - None.
+    ///
+    /// Steps:
+    /// - Make information with each named value of the three enumerations. Make information with the value one past the last name of
+    ///   each, and with 255, by an object initializer and by a with expression.
+    ///
+    /// Expected:
+    /// - Each named value is kept. Each value past the names throws <see cref="ArgumentOutOfRangeException"/> naming the member.
+    /// </remarks>
+    [Fact]
+    public void UndefinedValues_Throw_AndEveryNamedValueIsTaken()
+    {
+        var plain = new AccessibilityInfo();
+        Assert.Equal(
+            Enum.GetValues<SemanticsCurrent>(),
+            Enum.GetValues<SemanticsCurrent>().Select(value => new AccessibilityInfo { Current = value }.Current)
+        );
+        Assert.Equal(Enum.GetValues<SemanticsLive>(), Enum.GetValues<SemanticsLive>().Select(value => (plain with { Live = value }).Live));
+        Assert.Equal(
+            Enum.GetValues<SemanticsOrientation>(),
+            Enum.GetValues<SemanticsOrientation>().Select(value => (plain with { Orientation = value }).Orientation)
+        );
+
+        foreach (byte past in new byte[] { 7, 255 })
+        {
+            Assert.Equal(
+                nameof(AccessibilityInfo.Current),
+                Assert.Throws<ArgumentOutOfRangeException>(() => new AccessibilityInfo { Current = (SemanticsCurrent)past }).ParamName
+            );
+            Assert.Equal(
+                nameof(AccessibilityInfo.Current),
+                Assert.Throws<ArgumentOutOfRangeException>(() => plain with { Current = (SemanticsCurrent)past }).ParamName
+            );
+        }
+
+        foreach (byte past in new byte[] { 4, 255 })
+        {
+            Assert.Equal(
+                nameof(AccessibilityInfo.Live),
+                Assert.Throws<ArgumentOutOfRangeException>(() => new AccessibilityInfo { Live = (SemanticsLive)past }).ParamName
+            );
+            Assert.Equal(
+                nameof(AccessibilityInfo.Live),
+                Assert.Throws<ArgumentOutOfRangeException>(() => plain with { Live = (SemanticsLive)past }).ParamName
+            );
+        }
+
+        foreach (byte past in new byte[] { 3, 255 })
+        {
+            Assert.Equal(
+                nameof(AccessibilityInfo.Orientation),
+                Assert.Throws<ArgumentOutOfRangeException>(() => new AccessibilityInfo { Orientation = (SemanticsOrientation)past }).ParamName
+            );
+            Assert.Equal(
+                nameof(AccessibilityInfo.Orientation),
+                Assert.Throws<ArgumentOutOfRangeException>(() => plain with { Orientation = (SemanticsOrientation)past }).ParamName
+            );
+        }
+    }
 
     // A window of 200 x 100 logical pixels with no text: its tree and frames.
     private sealed class Scene : IDisposable

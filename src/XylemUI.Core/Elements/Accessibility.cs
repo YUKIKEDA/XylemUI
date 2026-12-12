@@ -439,12 +439,22 @@ public sealed record AccessibilityInfo
     /// Gets how assistive technology reads out a change of the node's name (design §4.4.1, "Live regions"); with
     /// <see cref="SemanticsLive.Inherit"/>, the one its part gives, else its role's or its parent's.
     /// </summary>
-    public SemanticsLive Live { get; init; }
+    /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="SemanticsLive"/>'s.</exception>
+    public SemanticsLive Live
+    {
+        get;
+        init => field = value <= SemanticsLive.Assertive ? value : throw Undefined(value, nameof(Live));
+    }
 
     /// <summary>
     /// Gets which way the node's items run; with <see cref="SemanticsOrientation.None"/>, the one its part gives, else none.
     /// </summary>
-    public SemanticsOrientation Orientation { get; init; }
+    /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="SemanticsOrientation"/>'s.</exception>
+    public SemanticsOrientation Orientation
+    {
+        get;
+        init => field = value <= SemanticsOrientation.Vertical ? value : throw Undefined(value, nameof(Orientation));
+    }
 
     /// <summary>
     /// Gets the node's level, from 1: a heading's, or a tree item's depth; 0 for none.
@@ -481,7 +491,12 @@ public sealed record AccessibilityInfo
     /// Gets which current item of its set the node is: the current page, step, place, date, or time; with
     /// <see cref="SemanticsCurrent.None"/>, the one its part gives, else none.
     /// </summary>
-    public SemanticsCurrent Current { get; init; }
+    /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="SemanticsCurrent"/>'s.</exception>
+    public SemanticsCurrent Current
+    {
+        get;
+        init => field = value <= SemanticsCurrent.Time ? value : throw Undefined(value, nameof(Current));
+    }
 
     /// <summary>
     /// Returns this information over another one: each value this one leaves unset is the other's, and the states of both join.
@@ -538,6 +553,11 @@ public sealed record AccessibilityInfo
         || Level != 0
         || Current != SemanticsCurrent.None
         || Range is { Step: > 0 } or { LargeStep: > 0 };
+
+    // A value of none of an enumeration's names would reach AccessKit, whose enumerations of one byte take only their own values
+    // (design §4.4.1, "Row exceptions"; the owner's answer on Issue #1258).
+    private static ArgumentOutOfRangeException Undefined(Enum value, string name) =>
+        new(name, value, $"The {name} of a node is one of the values its enumeration names.");
 
     // A with expression sets the members through their init accessors and does not call a constructor: the check is there.
     private static int CheckCount(int value, string name) =>
