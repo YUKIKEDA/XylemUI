@@ -937,7 +937,8 @@ public sealed record SplitPane(Signal<double> Size)   // 1 巡目の 7
     public double Maximum { get; init; } = double.PositiveInfinity;
     public bool KeepsPixels { get; init; }   // 窓の大きさが変わっても画素で保つ（8 巡目）。Size は画素、それ以外は重み
     public bool Collapsible { get; init; }   // 1 巡目の 8
-    public string? Name { get; init; }       // 区切りの名前の元（2 巡目の 10）
+    public Signal<bool>? IsCollapsed { get; init; }   // たたんだか。null は部品が自分で持つ（実装の 6 つ目の問い 1）
+    public string? Name { get; init; }       // 区切りと区画の名前の元（2 巡目の 10、実装の 6 つ目の問い 8）
 }
 
 public sealed record SplitViewOptions
@@ -948,7 +949,8 @@ public sealed record SplitViewOptions
     public double HitThickness { get; init; } = 8;                // 当たりの帯の幅（論理画素）。値はテーマが渡す（1 巡目の 15）
 }
 
-public readonly record struct SplitterLook(SemanticsOrientation Orientation, bool IsDragging, bool IsFocused);   // 4 巡目の 5
+public readonly record struct SplitterLook(SemanticsOrientation Orientation, IReadOnlySignal<bool> IsDragging,
+    IReadOnlySignal<bool> IsFocused);   // 4 巡目の 5。状態はシグナル、Orientation は線の向き（実装の 6 つ目の問い 3・6）
 ```
 
 ```csharp
@@ -1003,7 +1005,8 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
   | Stack の中身 | 帯（Tabs と Stepper）と組む時は TabPanel（UIA の Pane）。単独の Stack は役を付けない（4 巡目の 4 で決定。Flutter の `TabBarView` も各ページを `SemanticsRole.tabPanel` で包む、`material/tabs.dart` 2376 行目） | 名前は選ばれたタブから labelled-by |
   | Expander・Accordion の見出し | Disclosure（AccessKit の `DisclosureTriangle`、UIA の Button と ExpandCollapse） | 開閉の状態。`HeadingLevel` がある時は、Heading（`Level`）の節の中に置く（1 巡目の 11） |
   | GroupBox | Group | 名前は見出しから labelled-by（9 巡目、行 AX1） |
-  | 区切り | Separator（AccessKit の Splitter） | `Range`（下の「区切りの値」）、`Controls` は主の区画、名前は主の区画の `Name` から（2 巡目の 5・10） |
+  | 区切り | Separator（AccessKit の Splitter） | `Range`（下の「区切りの値」）、`Controls` は主の区画、名前は主の区画の `Name` から（2 巡目の 5・10）。向きは線の向き（実装の 6 つ目の問い 6） |
+  | SplitView の区画 | Group（実装の 6 つ目の問い 8） | 名前は `SplitPane.Name`。区切りの `Controls` の先 |
 
   - Accordion に矢印のキーと、まとめる役は持たせない（1 巡目の前提の事実。APG の Accordion のキーは Enter・Space・Tab・Shift+Tab だけで、Fluent v9 も矢印を勧めない（`Accordion.types.ts` 44〜48 行目））
   - Accordion で閉じられない形（`Collapsible = false`）の開いている見出しは、押せない状態として a11y に示す（APG の `aria-disabled`）。フォーカスは取れたままにする（Fluent v9 の `useAccordionHeader.tsx` 74 行目と同じ）
@@ -1038,8 +1041,18 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
   - **ドラッグ（1 巡目の 8 で決定）:** 最小で止め、たたまない（Avalonia と zed と同じ。zed は最小より小さい区画を縮めない、`pane_group.rs` 858〜860 行目）
   - **ダブルクリック（1 巡目の 9 で決定）:** 区切りの両側の 2 つの区画を、アプリが最初に渡した大きさ（作った時のシグナルの値）に戻す。zed は全部を等分にする（`pane_group.rs` 1559〜1561 行目）が、「画素で保つ」区画があると、等分では横の道具の区画が窓の幅の何分の 1 にもなる
   - **当たり（1 巡目の 9 で決定）:** 線は layout の中でテーマの太さを取り、当たりはそれより広い帯にして両側の区画に重ねる（zed の当たりは 4 px で（`pane_group.rs` 22 行目）、1 px の線（同 1161 行目）の真ん中に重ねる（同 1326〜1341 行目））。当たりの幅はテーマの値である（下の「テーマ」）
-  - **区切りの値（2 巡目の 5 で決定）:** a11y の `Range` の値は主の区画の大きさ（論理画素）で、最小と最大は主の区画の最小と最大、`Step` は `KeyboardStep` である。Home は主の区画を最小に、End は最大にする。後ろの区画が主の時、Home は区切りを右（下）の端へ動かし、右の矢印は値を減らす（APG の Window Splitter の形）。読み取り専用は、下の「3 巡目で決めたこと」の 2 のとおりである
+  - **区切りの値（2 巡目の 5 で決定）:** a11y の `Range` の値は主の区画の大きさ（論理画素）で、最小と最大は、その区切りが今の配置で主の区画に与えられる最小と最大（Home・End が行く値。主の区画の `Minimum`・`Maximum` と、隣の区画の最小・最大のうち、きつい方。実装の 6 つ目の問い 2）、`Step` は `KeyboardStep` である。Home は主の区画を最小に、End は最大にする。後ろの区画が主の時、Home は区切りを右（下）の端へ動かし、右の矢印は値を減らす（APG の Window Splitter の形）。読み取り専用は、下の「3 巡目で決めたこと」の 2 のとおりである
   - Grid の列と行の間の区切り（GridSplitter）は作らない。SplitView と同じ機能として数え、入れ子の SplitView で行も列も分ける。表の列の幅は行 B4 と行 DG1 の列の見出しが持つ（1 巡目の 10 で決定。§3.3「入れないもの」）
+  - **実装の 6 つ目で決めたこと（2026-12-12、オーナーが問い 1〜8 をすべて推奨のとおりに決定。問い 1〜5 は [Issue #1089 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7650310287)、問い 6・7 は [Issue #1089 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7650407942)、問い 8 は [Issue #1089 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7650582529)）:**
+    1. **たたんだ状態（問い 1）:** `SplitPane` に `Signal<bool>? IsCollapsed` を足し、たたんだかどうかを大きさと別に持つ。`null` なら部品が自分で持つ。たたんでも `Size` は書かないので、戻すとたたむ前の大きさになる。たたんだ区画は `Hidden` にして場所を取らず、中身の Scope を止める（Expander の閉じた中身と同じ）。アプリは `Collapsible` でない区画もシグナルでたためる（Enter はたたまない）。たたんだ区画の区切りを動かす操作（ドラッグ、矢印、Home・End、ダブルクリック、a11y の値）は、先に区画を戻し、戻った大きさから動かす。ドラッグ中の Esc は、押した時のたたんだ状態にも戻す。zed の Dock（`crates/workspace/src/dock.rs` 513・578 行目の `is_open`）、Avalonia の `SplitView`（`SplitView/SplitView.cs` 56 行目の `IsPaneOpenProperty`）、WinUI の `SplitView`（`microsoft.ui.xaml.controls.controls2.idl` 1618 行目の `IsPaneOpen`）も、開閉を大きさと別の bool で持つ
+    2. **区切りの値の範囲（問い 2）:** 上の「区切りの値」のとおり、今届く範囲にする。`Maximum` の既定の無限大を支援技術に出さない
+    3. **`SplitterLook` の状態（問い 3）:** `IsDragging` と `IsFocused` をシグナルにし、線は区切りごとに 1 回だけ作る。押す・離す・フォーカスが動くフレームで作り直さず、割り当てない（`TabLook<T>` と同じ理由）
+    4. **画素の区画が入りきらない時（問い 4）:** 窓が「画素で保つ」区画の合計より狭くなったら、画素の区画も各区画の `Minimum` まで縮む（CSS の flex-shrink の既定の形。重みの区画は基準の大きさが 0 なので、先に縮みきる）。シグナルは書き換えない
+    5. **キーの動作（問い 5）:** 区切りの文脈は `Splitter`（区画が左右に並ぶ区切りは `Splitter && horizontal`）で、動作は `splitter::MoveBackward`（左・上）、`splitter::MoveForward`（右・下）、`splitter::ToMinimum`（Home）、`splitter::ToMaximum`（End）、`splitter::ToggleCollapse`（Enter）、`splitter::CancelDrag`（Esc。ドラッグ中だけ受け、ほかは祖先へ渡す）である。`slider::*` を流用しないのは、値の向きの動作が、後ろの区画が主の時に画面の向きと逆になるためである
+    6. **向き（問い 6）:** 区切りの a11y の向きと `SplitterLook.Orientation` は、線の向きである。区画が左右に並ぶ SplitView の区切りは縦（Vertical）になる（ARIA の separator の aria-orientation と同じ意味）
+    7. **はみ出す中身（問い 7）:** 区画の箱は両軸を `Overflow.Clip` で切り抜く（スクロールの入れ物にはならない。Viewbox と同じ）。zed は最大化した区画だけを切り抜く（`crates/workspace/src/pane_group.rs` 577 行目）
+    8. **区画の a11y（問い 8）:** 区画の箱は役 Group で、名前は `SplitPane.Name` である。区切りの `Controls` はその箱を指す。役の無い箱は a11y の木のノードにならず、関係の先にもならない（`src/XylemUI.Core/Accessibility/AccessibilityTree.cs` の `IdsOf`・`IdOf`）
+  - **問い 9〜13 でオーナーが決めたこと（2026-12-12、5 つとも推奨のとおり。[Issue #1089 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7650621312)）:** `SplitViewOptions` の `Orientation` が横・縦以外、`KeyboardStep` が正の有限の数でない、`HitThickness` が 0 未満か有限でない時は、`ArgumentOutOfRangeException` を投げる。どちらの区画もたためない区切りの Enter は、受けずに祖先へ渡す。ドラッグとキーは、押した時（キーの時）の layout から 1 論理画素あたりの重み（重みの区画の重みの和を幅の和で割った値）を求め、動いた画素に掛けて 2 つの区画の重みを増減し、画素の区画は画素で増減する。こうすると、ほかの区画の幅は変わらない。SplitView の根は自分の大きさを持たず、アプリか親が与える。当たりの帯のポインタの形は、左右に並ぶ時は左右の矢印、上下の時は上下の矢印である（Avalonia の `GridSplitter.cs` 61〜62・444〜447 行目、zed の `pane_group.rs` 1531〜1541 行目）
 - **Expander（9 巡目。形は 1 巡目の 11 で決定）:** `Signal<bool>` で開け閉めし、閉じた中身は保ったまま隠す（Flutter の `Expansible.maintainState` の既定 true）。向きは `Down` と `Up` で（WinUI の `Expander.idl` 46〜50 行目）、横の向きは持たない（横に開いて場所を取る区画は SplitView のたたむ動きと行 B5 の NavigationView が持つ）。開く前に取り消す口は持たない（WinUI の `ExpanderExpandingEventArgs` も何も持たない、`Expander.idl` 55〜58 行目）。開け閉めの高さは、中身を切り抜く箱に倍率（行 L14 の `LayoutStyle.HeightFactor`、0〜1）を付け、その値を動かす。倍率は、その layout で求めた中身の高さに掛ける（3 巡目の 1 で決定、Flutter の `Expansible` の `Align(heightFactor:)` と同じ形。下の「3 巡目で決めたこと」の 1）
   - **閉じた中身（4 巡目の 7 で決定。PR #1091 のレビューの O1）:** 中身（`content`）は初めて開いた時に作り、以後は保つ。閉じ終えたら中身の箱を `Hidden` で隠し、中身の Scope を止める（`Scope.Pause`。Stack と同じ）。開け閉めの間は隠さず、倍率を 0 と 1 の間で動かす。閉じ終えた時は `Hidden` にするので、倍率 0 のまま止めることはない。倍率だけで閉じると、Tab とナレーターが高さ 0 の中身に届くためである。Flutter の `Expansible` も、閉じ終えた中身を `Offstage` で隠し、`TickerMode` で止める（`widgets/expansible.dart` 454〜459 行目）。閉じている中身を作らないのは、Flutter の `ExpansionTile` の既定（`maintainState` が false、`material/expansion_tile.dart` 131 行目）と同じである。Accordion の区画も同じにする
 - **Accordion（9 巡目。閉じ方は 1 巡目の 12 で決定）:** 1 つだけ開く形（`Signal<TKey?>`）と、いくつも開く形（キーの集合）を持つ。1 つだけ開く形で開いている見出しを押すと閉じ、全部が閉じた状態（null）を許す（Flutter の `ExpansionPanelList.radio`、`material/expansion_panel.dart` 358 行目）。`Collapsible = false` では閉じず、上の a11y の表のとおり示す（Fluent v9 の既定、`useAccordion.ts` 55〜56 行目）。区画は Expander と同じく閉じた中身を保つ
@@ -1093,7 +1106,7 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
   2. タブと段の見た目の関数に、状態を record struct（`TabLook<T>`・`StepLook<T>`）で渡す（zed の `Tab` の形、`crates/ui/src/components/tab.rs` 35〜36 行目）。段の番号と状態と閉じるボタンは、疑似状態で表せない。欄を値ではなくシグナルにすることは、実装の 2 つ目の問い 3 でオーナーが決めた（上の「見た目の関数に渡す状態」、[Issue #1089 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7476319096)）
   3. 閉じるボタンは部品が作り、中身（アイコン）を `TabStripOptions.CloseButton` で受ける（上の「閉じること」）
   4. 帯（Tabs と Stepper）と組んだ Stack の中身は TabPanel にし、単独の Stack には役を付けない（上の a11y の表）
-  5. 区切りの線は `SplitViewOptions.Splitter`、当たりの幅は `SplitViewOptions.HitThickness` で受ける。当たりの帯、キー、a11y は部品が持つ
+  5. 区切りの線は `SplitViewOptions.Splitter`、当たりの幅は `SplitViewOptions.HitThickness` で受ける。当たりの帯、キー、a11y は部品が持つ。`SplitterLook` の状態をシグナルにし、向きを線の向きにすることは、上の「SplitView」の「実装の 6 つ目で決めたこと」の 3 と 6 で決めた
   6. Accordion は 3 つの多重定義のまま、渡すシグナルの型で形を選ぶ
   7. 閉じた Expander と Accordion の中身は、上の「Expander」の「閉じた中身」のとおりである
   8. 端の場合:
