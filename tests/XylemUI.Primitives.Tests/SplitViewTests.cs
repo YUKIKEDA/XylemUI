@@ -714,13 +714,16 @@ public sealed class SplitViewTests
     /// Preconditions:
     /// - A pane of weight 1, then a pane that keeps 100 pixels, in a view 302 wide; the band is dragged from x 201 to x 1, so that
     ///   the first pane has the weight 0 and the width 0, and the second 300.
+    /// - A second view 202 wide of two panes of weight 0.
     ///
     /// Steps:
     /// - Make the view 402 wide; read the widths. Drag the band from x 101 to x 102; read the widths.
+    /// - In the second view, read the widths; drag the band from x 101 to x 121; read them.
     ///
     /// Expected:
     /// - 100 and 300: weights that add up to 0 count as 1 each, so that the first pane takes the room the second leaves (design
     ///   §13.1, the sixth implementation's question 19). Then 101 and 299: the splitter moved by the pointer's pixel.
+    /// - 100 and 100, split equally; then 120 and 80: the weight of a pixel counts each weight of 0 as 1.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -735,6 +738,12 @@ public sealed class SplitViewTests
 
         Assert.Equal((100f, 300f), wide);
         Assert.Equal((101f, 299f), (scene.Width(0), scene.Width(1)));
+
+        await using Scene zeros = await Scene.StartAsync([Weight(0, "a"), Weight(0, "b")], width: 202);
+        (float, float) equal = (zeros.Width(0), zeros.Width(1));
+        zeros.Drag(101, 121);
+        Assert.Equal((100f, 100f), equal);
+        Assert.Equal((120f, 80f), (zeros.Width(0), zeros.Width(1)));
     }
 
     /// <summary>
