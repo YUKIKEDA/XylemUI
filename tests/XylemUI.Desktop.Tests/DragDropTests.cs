@@ -643,6 +643,111 @@ public sealed class DragDropTests
     }
 
     /// <summary>
+    /// A drag stopped at the end of a container starts scrolling again when the pointer goes past the other edge (the move starts the
+    /// clock again, Issue #1241), and the drag then ends once: the drop reaches the target, the end runs once, and the drag-over state
+    /// goes.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A box 300 x 50 above a scroll view 200 x 100 (at y 50) holding a column 1,000 tall of a source 200 x 30 dragging "a" and a
+    ///   filler (it scrolls 900). The window's column is a drop target of strings that logs its drops, and the source logs its ends.
+    ///   The window is 300 x 300.
+    ///
+    /// Steps:
+    /// - Start a drag; move into the view, then 50 px below it; settle, the button down; read the offset. Move 40 px above the view
+    ///   (y 10); pump 100 ms in frames of 10 ms; read the offset. Release; settle; read the log and the target's drag-over state.
+    ///
+    /// Expected:
+    /// - 900; then less than 900 (the scroll started again toward the start); the log "drop a", "ended Move"; no drag-over state.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Drag_StoppedAtTheEnd_StartsAgainPastTheOtherEdge_AndEndsOnce()
+    {
+        var log = new List<string>();
+        Element source = default;
+        Element view = default;
+        Element root = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                source = Box().Width(200).Height(30).DragSource(() => "a", new DragSourceOptions { Ended = effect => log.Add($"ended {effect}") });
+                view = ScrollView(Column(source, Box().Width(200).Height(970))).Width(200).Height(100);
+                root = Column(Box().Width(300).Height(50), view)
+                    .DropTarget(new DropTargetOptions<string> { Drop = (in DragEvent<string> e) => log.Add($"drop {e.Value}") });
+                return root;
+            },
+            new HeadlessOptions { Width = 300, Height = 300 }
+        );
+        _ = app.PumpAndSettle();
+
+        Start(app, source);
+        app.Pointer.Move(100, 100);
+        app.Pointer.Move(100, 200);
+        _ = app.PumpAndSettle();
+        float atEnd = app.Tree.ScrollOffsetOf(view.Node).Y;
+        app.Pointer.Move(100, 10);
+        for (int i = 0; i < 10; i++)
+        {
+            app.Pump(TimeSpan.FromMilliseconds(10));
+        }
+
+        float back = app.Tree.ScrollOffsetOf(view.Node).Y;
+        app.Pointer.Up();
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(900, atEnd, 0.01f);
+        Assert.True(back < 900, $"The scroll did not start again: {back}.");
+        Assert.Equal(["drop a", "ended Move"], log);
+        Assert.False(Has(app, root, PseudoState.DragOver));
+    }
+
+    /// <summary>
+    /// A frame at the same time as the one before moves nothing and keeps the edge's scroll going: the next frame moves by the time
+    /// since the last frame that moved.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The scroll view of the test of the edge's scroll (200 x 100, a column 1,000 tall). The window is 300 x 300.
+    ///
+    /// Steps:
+    /// - Start a drag; move into the view, then 50 px below it (20 past the edge at most); pump 10 ms (the clock starts); pump 0;
+    ///   pump 10 ms; read the offset; release.
+    ///
+    /// Expected:
+    /// - 10 (20 × 50 a second × 10 ms): the frame of 0 did not stop the scroll.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Drag_AFrameAtTheSameTime_KeepsTheEdgeScrollGoing()
+    {
+        Element source = default;
+        Element view = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                source = Box().Width(200).Height(30).DragSource(() => "a");
+                view = ScrollView(Column(source, Box().Width(200).Height(970))).Width(200).Height(100);
+                return Column(view);
+            },
+            new HeadlessOptions { Width = 300, Height = 300 }
+        );
+        _ = app.PumpAndSettle();
+
+        Start(app, source);
+        app.Pointer.Move(100, 50);
+        app.Pointer.Move(100, 150);
+        app.Pump(TimeSpan.FromMilliseconds(10));
+        app.Pump(TimeSpan.Zero);
+        app.Pump(TimeSpan.FromMilliseconds(10));
+        float scrolled = app.Tree.ScrollOffsetOf(view.Node).Y;
+        app.Pointer.Up();
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(10, scrolled, 0.01f);
+    }
+
+    /// <summary>
     /// The drag goes on when its source leaves the tree, and its end still runs; the drop reaches the target.
     /// </summary>
     /// <remarks>

@@ -203,11 +203,7 @@ internal sealed partial class WindowInput : IExternalDropTarget
             return false;
         }
 
-        ref readonly LayoutStyle style = ref _tree.Nodes.GetRef(drag.Scroll).Layout.Style;
-        Rect box = _frames.WindowBox(drag.Scroll);
-        Rect dragged = DraggedBox(drag);
-        float dx = style.OverflowX == Overflow.Scroll ? Overscroll(dragged.X, dragged.X + dragged.Width, box.X, box.X + box.Width) : 0;
-        float dy = style.OverflowY == Overflow.Scroll ? Overscroll(dragged.Y, dragged.Y + dragged.Height, box.Y, box.Y + box.Height) : 0;
+        (float dx, float dy) = EdgeOverscroll(drag);
         if (dx == 0 && dy == 0)
         {
             drag.ScrolledAt = null;
@@ -217,7 +213,8 @@ internal sealed partial class WindowInput : IExternalDropTarget
         // The first frame past the edge starts the clock; each next one moves by the speed over the time since the one before. A frame
         // that moves the box no more (it reached its end) stops asking for frames, as Flutter's EdgeDraggingAutoScroller stops
         // (widgets/scrollable_helpers.dart lines 308 to 310, Issue #1241); a move of the drag starts the clock again.
-        if (drag.ScrolledAt is { } before)
+        // A frame at the same time as the one before moves nothing and goes on, as the list box's band does.
+        if (drag.ScrolledAt is { } before && frameTime > before)
         {
             float seconds = (float)(frameTime - before).TotalSeconds;
             if (!ScrollBy(drag.Scroll, new Vector2(dx, dy) * AutoScrollScalar * seconds))
@@ -231,6 +228,17 @@ internal sealed partial class WindowInput : IExternalDropTarget
 
         drag.ScrolledAt = frameTime;
         return true;
+    }
+
+    // How far the dragged box is past the edges of the drag's scroll container, on each axis that scrolls.
+    private (float Dx, float Dy) EdgeOverscroll(DragSession drag)
+    {
+        ref readonly LayoutStyle style = ref _tree.Nodes.GetRef(drag.Scroll).Layout.Style;
+        Rect box = _frames.WindowBox(drag.Scroll);
+        Rect dragged = DraggedBox(drag);
+        float dx = style.OverflowX == Overflow.Scroll ? Overscroll(dragged.X, dragged.X + dragged.Width, box.X, box.X + box.Width) : 0;
+        float dy = style.OverflowY == Overflow.Scroll ? Overscroll(dragged.Y, dragged.Y + dragged.Height, box.Y, box.Y + box.Height) : 0;
+        return (dx, dy);
     }
 
     // How far a box [start, end] is past the viewport [low, high] on one axis, at most AutoScrollMax: negative before it, positive
@@ -293,6 +301,14 @@ internal sealed partial class WindowInput : IExternalDropTarget
                 drag.Last = input;
                 drag.Modifiers = input.Modifiers;
                 Retarget(drag);
+
+                // A move past an edge while the edge's scroll is idle (it stopped at an end, or never started) asks for a frame, which
+                // starts the clock again (Issue #1241).
+                if (drag.ScrolledAt is null && !drag.Scroll.IsNone && _tree.Nodes.IsAlive(drag.Scroll) && EdgeOverscroll(drag) != default)
+                {
+                    _tree.NoteWork();
+                }
+
                 if (pointer.Type == PointerType.Mouse && (input.Buttons & PointerButtons.Left) != 0 && !drag.ExternalRead && OutsideWindow(input))
                 {
                     Promote(drag);
