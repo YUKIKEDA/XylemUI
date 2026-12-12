@@ -11,7 +11,8 @@ namespace XylemUI.E2E;
 // fonts, about 20 lines, with the focus), with no window. Each sample is a character typed, with its layout pass and the rest of its
 // frame, after 20 unmeasured, of 400; then an untimed Backspace, with its frame, which the scene checks took the character out.
 // *_us is the whole of a sample; *_input_us_p50, *_layout_us_p50, and *_draw_us_p50 its three stages; *_bytes the bytes one sample
-// allocates on the UI thread, the median of the samples (each counted around its delivery, layout pass, and frame).
+// allocates on the UI thread, the median of the samples (each counted around its delivery, layout pass, and frame); *_input_bytes
+// and *_layout_bytes the medians of the bytes of its delivery and of its layout pass.
 //
 // - plain_end_: no formatter, typed at the end (TextFieldCost's text_field_type_1000_chars).
 // - identity_end_: a formatter that returns the value after the edit as it is (measure 1: it allocates nothing more than plain_end_).
@@ -92,14 +93,18 @@ internal static class TextEditCost
         List<double> layout = new(Samples);
         List<double> draw = new(Samples);
         List<double> bytes = new(Samples);
+        List<double> inputBytes = new(Samples);
+        List<double> layoutBytes = new(Samples);
         for (int i = 0; i < Samples + Warm; i++)
         {
             long allocated = GC.GetAllocatedBytesForCurrentThread();
             long start = Stopwatch.GetTimestamp();
             scene.Type();
             long delivered = Stopwatch.GetTimestamp();
+            long afterInput = GC.GetAllocatedBytesForCurrentThread();
             LayoutEngine.RunLayoutPass(scene.Tree);
             long laidOut = Stopwatch.GetTimestamp();
+            long afterLayout = GC.GetAllocatedBytesForCurrentThread();
             scene.Frame();
             long drawn = Stopwatch.GetTimestamp();
             long made = GC.GetAllocatedBytesForCurrentThread() - allocated;
@@ -111,6 +116,8 @@ internal static class TextEditCost
                 layout.Add(Stopwatch.GetElapsedTime(delivered, laidOut).TotalMicroseconds);
                 draw.Add(Stopwatch.GetElapsedTime(laidOut, drawn).TotalMicroseconds);
                 bytes.Add(made);
+                inputBytes.Add(afterInput - allocated);
+                layoutBytes.Add(afterLayout - afterInput);
             }
         }
 
@@ -119,6 +126,8 @@ internal static class TextEditCost
         report.Number(name + "_layout_us_p50", Median(layout));
         report.Number(name + "_draw_us_p50", Median(draw));
         report.Number(name + "_bytes", Median(bytes));
+        report.Number(name + "_input_bytes", Median(inputBytes));
+        report.Number(name + "_layout_bytes", Median(layoutBytes));
         report.Number(name + "_height", scene.Height);
     }
 
