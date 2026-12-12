@@ -1561,9 +1561,9 @@ public sealed record NavigationViewOptions<T, TKey> where TKey : notnull
     public double ExpandedModeThreshold { get; init; } = 1008;  // Q1。これ以上なら左の形（WinUI の既定）
     public Func<T, NavigationItemKind>? KindOf { get; init; }  // Q5。null はすべて Item
     public IReadOnlySignal<IReadOnlyList<T>>? FooterItems { get; init; }   // Q5。選択を分け合う 2 つ目の一覧
-    public Signal<IReadOnlySet<TKey>>? Expanded { get; init; }  // Q5 の開いた節。null は部品の中に持つ（提案）
+    public Signal<IReadOnlySet<TKey>>? Expanded { get; init; }  // Q5 の開いた節。null は部品の中に持つ（提案。Fluent v9 の openCategories と defaultOpenCategories）
     public Func<T, bool>? SelectsOnInvoked { get; init; }      // Q7。null はすべて選ぶ
-    public Func<T, bool>? IsEnabled { get; init; }
+    public Func<T, bool>? IsEnabled { get; init; }             // null はいつも使える。行 B3 の Tabs と同じ形（提案。WinUI は項目ごとの IsEnabled）
     public Signal<bool>? PaneOpen { get; init; }               // Q21。null は部品の中に持つ
     public double OpenPaneLength { get; init; } = 260;         // 開いたペインの幅。値はテーマが渡す（Q22）
     public double CompactPaneLength { get; init; } = 48;       // 細い帯の幅。値はテーマが渡す（Q22）
@@ -1581,7 +1581,7 @@ public sealed record NavigationViewOptions<T, TKey> where TKey : notnull
 }
 
 public static Element BreadcrumbBar<T>(IReadOnlySignal<IReadOnlyList<T>> items, Func<BreadcrumbItemLook<T>, Element> item,
-    Action<T, int> onItemClick, BreadcrumbBarOptions? options = null);   // 最後の項目も押せる（Q14）
+    Action<T, int> onItemClick, BreadcrumbBarOptions? options = null);   // 最後の項目も押せる（Q14）。項目と添字を渡す（提案。WinUI の ItemClicked の Item と Index）
 public readonly record struct BreadcrumbItemLook<T>(IReadOnlySignal<T> Item, IReadOnlySignal<bool> IsCurrent);
 public sealed record BreadcrumbBarOptions
 {
@@ -1600,7 +1600,7 @@ public sealed record PipsPagerOptions
     public bool Wrap { get; init; }                  // Q15。既定 off
     public PagerButtonVisibility PreviousButton { get; init; } = PagerButtonVisibility.Collapsed;   // Q15
     public PagerButtonVisibility NextButton { get; init; } = PagerButtonVisibility.Collapsed;
-    public Func<Element>? PreviousIcon { get; init; }
+    public Func<Element>? PreviousIcon { get; init; }   // 前と次のボタンは部品が作り、中身だけを受ける（提案。WinUI は点と前後のボタンの Style を受ける、PipsPager.idl 61〜65 行目）
     public Func<Element>? NextIcon { get; init; }
 }
 
@@ -1642,13 +1642,13 @@ public sealed record TabOverviewOptions
   - 0 の幅（最初の layout の前）は、WinUI と同じく最小の形にしない（`width > 0 && width < CompactModeThresholdWidth()`、`NavigationView.cpp` 1651 行目）。最初の layout の前の区分は細い形として作る（提案）
 - **ペインの形（Q2 で決定）:** 左の形は、行 B3 の SplitView の上に、場所を取るペイン（`OpenPaneLength`）として置き、中身を押す。左の形で閉じると、細い帯（`CompactPaneLength`）に縮み、やはり中身を押す。細い形は細い帯を場所を取って置き、開くと、細い帯の上に行 B7 の Drawer（モーダル）として開いたペインを重ねる。最小の形は帯を持たず、開くと Drawer として重ねる。WinUI は Compact を `CompactOverlay`、Expanded を `CompactInline`、Minimal を `Overlay` にし（`NavigationView.cpp` 3172〜3186 行目）、重ねる形は押下で閉じ（2069〜2073 行目）、Tab をペインの中に閉じ込める（5111〜5131 行目）。Fluent v9 の `Drawer` の `type` は `'inline' | 'overlay'`（`react-drawer/library/src/components/Drawer/Drawer.types.ts` 20 行目）で、NavDrawer はその上にある
   - WinUI と違う所: WinUI は重ねたペインの後ろを暗くしない。B7 の Drawer は、一番下のモーダルとして背景を塗る（上の「ダイアログとフライアウトの組」の「重ねた時の背景」）。Drawer の背景の押下と Esc で閉じ、フォーカスを Drawer の中に閉じ込めるのは B7 のとおりである
-- **開閉の状態（Q21 で決定）:** 開閉は `PaneOpen`（`Signal<bool>?`。null なら部品の中に持つ）である。左の形に入ると開く。ただし利用者が開閉のボタンで閉じていた時は開かない。左の形から細い形へ移ると閉じる。WinUI の `IsPaneOpen`（`NavigationView.idl` 175 行目）、Expanded に入ると `!m_wasForceClosed` なら `OpenPane`（`NavigationView.cpp` 1684〜1690 行目）、Expanded から Compact で `ClosePane`（1692〜1697 行目）、ボタンで閉じると `m_wasForceClosed = true`（1872〜1882 行目）と同じである。上の形にはペインが無く、`PaneOpen` を読まない（提案）
+- **開閉の状態（Q21 で決定）:** 開閉は `PaneOpen`（`Signal<bool>?`。null なら部品の中に持つ）である。左の形に入ると開く。ただし利用者が開閉のボタンで閉じていた時は開かない。左の形から細い形へ移ると閉じる。WinUI の `IsPaneOpen`（`NavigationView.idl` 175 行目）、Expanded に入ると `!m_wasForceClosed` なら `OpenPane`（`NavigationView.cpp` 1684〜1690 行目）、Expanded から Compact で `ClosePane`（1692〜1697 行目）、ボタンで閉じると `m_wasForceClosed = true`（1872〜1882 行目）と同じである。上の形にはペインが無く、`PaneOpen` を読まず、書きもしない（提案）。WinUI は上の形に入ると `ClosePane` で閉じ（`NavigationView.cpp` 4956 行目）、開閉のボタンを隠す（4929 行目）。書かないのは、アプリが渡したシグナルを部品が書き換えないためで、左の形へ戻った時は上の Q21 の規則で開く
 - **幅のドラッグ（Q3 で決定）:** `Resizable` は既定 off で、on なら左の形の開いたペインと中身の間に行 B3 の SplitView の区切りを置き、`PaneLength` に幅を書く。細い形と最小の形の Drawer は区切りを持たない（提案）。WinUI は `OpenPaneLength`（320）と `CompactPaneLength`（48）だけを持ち（`NavigationView.idl` 195〜200 行目）、ドラッグで変えられない
 - **中身（Q4 で決定）:** `content` を行 B3 の Stack に渡し、選んだキーの中身だけを見せる。初めて選んだ時に作り、以後は `Hidden` で保って Scope を止める（行 B3 の「Stack」。Tabs と同じ）。選択が null なら Stack は何も見せない（Q6）。行 NS1 のページの積み重ねは、各中身の中に置く。WinUI は 1 つの `ContentPresenter` を持ち（`NavigationView/NavigationView.xaml` 405 行目）、GTK の `GtkStackSidebar` は別の `GtkStack` を切り替える（`gtk/gtkstacksidebar.c` 70 行目）
 - **項目（Q5 で決定）:** 項目は行 B4 の Tree と同じ形（`roots`・`key`・`children`・`hasChildren`、開いた節は `Signal<IReadOnlySet<TKey>>`）で受ける。見出しと区切りは `KindOf`（Item・Header・Separator）で同じ一覧に置く。下の項目は、選択を分け合う 2 つ目の一覧（`FooterItems`）である。組み込みの「設定」の項目は持たず、アプリが下の一覧に置く。WinUI は見出しと区切りを別の型にし（`NavigationView.idl` 377・384 行目）、`FooterMenuItems`（182 行目）、`PaneFooter`（184 行目）、既定 true の `IsSettingsVisible`（189〜190 行目）を持ち、設定の項目は `TKey` の外の `SettingsItem`（205 行目）になる
 - **何も選ばない状態（Q6 で決定）:** 選択は `Signal<TKey?>` で null を許す。WinUI の NavigationView は選択を必須にしない（`NavigationViewAutomationPeer.cpp` 34〜36 行目）。Flutter の `selectedIndex` も `int?` である（`navigation_rail.dart` 176 行目）。選んだキーが一覧から消えた時は、選び直さずに null にする（PR の問い 2 で決定。行 B3 の Tabs の選び直しは、何も選ばない状態を持たない部品の規則である）
 - **子を持つ項目（Q7 で決定）:** 押すと、選んだうえで開け閉めを切り替える。選ばない項目は `SelectsOnInvoked` で示す。閉じた親の中に選んだ子がある時は、見えている一番深い祖先の `IsChildSelected` を true にし、その祖先に `aria-current=page` を付ける。WinUI の `SelectsOnInvoked` は既定 true で（`NavigationView.idl` 337〜338 行目）、押すと選択と開け閉めをし（`NavigationView.cpp` 1100〜1124 行目）、印は見えている一番深い祖先に付ける（6141 行目からの `FindLowestLevelContainerToDisplaySelectionIndicator`）。Fluent v9 の NavCategoryItem は開け閉めだけで（`react-nav/library/src/components/NavCategoryItem/useNavCategoryItem.tsx` 83〜87 行目）、閉じていて選んだ子を含むと `aria-current=page` にする（90〜92 行目）
-- **細い形と上の形の子（Q8 で決定）:** ペインを閉じた細い形の一番上の項目の子と、上の形の項目の子は、行 B7 の Flyout に出す（WinUI の `ShouldRepeaterShowInFlyout`、`NavigationView/NavigationViewItem.cpp` 1080〜1083 行目）。Flyout の中で子を選ぶと Flyout を閉じる（提案）
+- **細い形と上の形の子（Q8 で決定）:** ペインを閉じた細い形の一番上の項目の子と、上の形の項目の子は、行 B7 の Flyout に出す（WinUI の `ShouldRepeaterShowInFlyout`、`NavigationView/NavigationViewItem.cpp` 1080〜1083 行目）。Flyout の中で子を持たない項目を選ぶと Flyout を閉じ、子を持つ項目は Q7 のとおり開け閉めして Flyout を開いたままにする（提案）。WinUI も、子を持たない項目を選んだ時だけ閉じる（`CloseFlyoutIfRequired`、`NavigationView.cpp` 385〜414 行目、1129 行目から呼ぶ）
 - **上の形であふれた時（Q10 で決定）:** 帯を下の「Overflow の仕組み」の上に作る。収まらない項目は末尾から「その他」のメニュー（行 B7 の Flyout の中の一覧）へ移す。メニューの中の項目を選ぶと、その項目に `OverflowKeep` を付けて帯に残し、代わりに帯の末尾の項目がメニューへ移る。WinUI も選んだあふれの項目を主の一覧へ移す（`NavigationView.cpp` 354〜382 行目の `SelectandMoveOverflowItem`、4244 行目の `MoveItemsToPrimaryList`）。帯の中のスクロール（行 B3 の `TabStrip` の形）にしないのは、WinUI も Fluent v9 もメニューへ逃がし、スクロールでは項目の数が一目で分からないためである
 - **ペインの口とボタン（Q11 で決定）:** 口は `PaneHeader`・`PaneFooter`・`PaneSearch`・上の形の帯の `Leading`・`Trailing` である。開閉のボタンは部品が作り、中身のアイコンを `PaneToggleIcon` で受ける。名前は行 LC4 の文言（下の「文言」）で、行 B3 の閉じるボタンと同じ形である。戻るボタンは持たず、行 NS1 が `PaneHeader` か中身の側に置く。WinUI は戻るボタン（`NavigationView.idl` 244〜248 行目）、`PaneHeader`・`PaneCustomContent`・`ContentOverlay`（264〜268 行目）、`AutoSuggestBox`（206 行目）、`IsPaneToggleButtonVisible`（191〜192 行目）を持つ。戻る履歴を NavigationView に入れる形は 11 巡目で退けた
 - **a11y とキー（Q9 で決定）:** 下の「a11y の役と状態」と「キー」の表のとおりである。選択はフォーカスに付いて動かない。WinUI の `SelectionFollowsFocus` の既定も Disabled である（`NavigationView.idl` 271〜272 行目）
@@ -1703,8 +1703,8 @@ public sealed record TabOverviewOptions
   | 項目の一覧（主と下） | List（上の形は Tab） | — | Q9（提案: 上の形の帯を役 Tab にする） |
   | 項目（左の形） | ListItem | SelectionItem、子がある時だけ `Expandable`・`Expanded`、選んだ項目と、選んだ子を含む閉じた祖先に `Current` = Page、Disabled | Q7・Q9 |
   | 項目（上の形） | TabItem | 左の形と同じ | Q9 |
-  | 見出し | Heading（`Level` 2。提案） | — | Q5 |
-  | 区切り | 載せない（`Excluded`。提案） | — | Q5 |
+  | 見出し | Heading（`Level` 3。提案） | — | Q5（提案: Fluent v9 の `NavSectionHeader` の `h3`、`react-nav/library/src/components/NavSectionHeader/useNavSectionHeader.ts` 20〜27 行目。WinUI は見出しの部品を `Raw` にし（`NavigationView/NavigationView.xaml` 509 行目）、中の文字だけが Text として出る） |
+  | 区切り | 載せない（`Excluded`。提案） | — | Q5（提案: WinUI も `Raw` にする、`NavigationView.xaml` 576 行目。Fluent v9 の `NavDivider` は役 separator（`react-divider/library/src/components/Divider/useDivider.ts` 44 行目）だが、Windows の読み上げを WinUI にそろえる） |
   | 開閉のボタン | Button | `Expandable`・`Expanded`（ペインの開閉）、名前は `drawerLabel` | Q23 |
   | 「その他」のボタン | Button | `Expandable`、名前は `moreButtonTooltip` | Q10 |
   | BreadcrumbBar の帯 | Navigation | — | 11 巡目 |
