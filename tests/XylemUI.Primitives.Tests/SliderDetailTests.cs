@@ -497,7 +497,7 @@ public sealed class SliderDetailTests
         _ = app.AccessibilityTree();
         _ = app.PumpAndSettle();
 
-        double? before = app.Tree.AccessibilityRangeOf(thumb.Node)?.Range.Value;
+        double? before = app.Tree.AccessibilityRangeOf(thumb.Node)?.Range?.Value;
         Scope.Dispose(inner);
         app.Tree.SetStyle(row.Node, app.Tree.Nodes.GetRef(row.Node).Layout.Style with { Width = Length.Px(400) });
         _ = app.PumpAndSettle();
