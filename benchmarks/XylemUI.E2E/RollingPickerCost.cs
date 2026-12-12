@@ -232,12 +232,21 @@ internal static class RollingPickerCost
             long keyed = Stopwatch.GetTimestamp();
             long bytes1 = GC.GetAllocatedBytesForCurrentThread();
 
-            // The materialization and the layout pass, as the frame runs them: the rows the columns make and move are laid out here.
+            // The materialization and the layout pass, as the frame runs them (WindowFrames.RunFrame): the rows the columns make and
+            // move are laid out here, and the scroll ranges the new boxes give are written, which the frame does after a layout pass
+            // and skips when, as here, the pass has run before it.
             _ = _tree.Materialize(0);
+            bool layout = _tree.LayoutRoots.Count > 0;
             LayoutEngine.RunLayoutPass(_tree);
             for (int round = 1; round <= 32 && _tree.Materialize(round); round++)
             {
                 LayoutEngine.RunLayoutPass(_tree);
+            }
+
+            if (layout)
+            {
+                _tree.TellWatchersAfterLayout();
+                _tree.PublishScrollRanges();
             }
 
             long laidOut = Stopwatch.GetTimestamp();
@@ -262,7 +271,7 @@ internal static class RollingPickerCost
                 case Kind.Closes when _tree.Popups.Count != 0 || focused != _field:
                     throw new InvalidOperationException("Esc did not close the popup and focus the field.");
                 case Kind.Steps when _tree.ScrollStateOf(column)!.OffsetValue.Y == before:
-                    throw new InvalidOperationException("The key did not move the column.");
+                    throw new InvalidOperationException($"The key {key} did not move the column from {before}.");
                 case Kind.Opens:
                     PopupNodes = CountPopupNodes(focused);
                     break;

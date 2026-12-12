@@ -139,6 +139,13 @@ public static partial class Primitive
             _tree = row.Tree!;
             _root = row.Node;
             row = row.For(key, static k => k, k => Fields(k.Get()));
+
+            // A time picker's popup opens and closes from the node that holds the segments: the group that reads expanded.
+            if (Expand is { } expand && Collapse is { } collapse)
+            {
+                row = row.OnExpand(expand).OnCollapse(collapse);
+            }
+
             _ = Effect.Create(ShowValues);
             if (Expanded is { } expanded)
             {
@@ -239,11 +246,6 @@ public static partial class Primitive
             }
 
             Element field = Row(pieces);
-            if (Expand is { } expand && Collapse is { } collapse)
-            {
-                field = field.OnExpand(expand).OnCollapse(collapse);
-            }
-
             side.Root = field.Node;
             side.Active = 0;
 
