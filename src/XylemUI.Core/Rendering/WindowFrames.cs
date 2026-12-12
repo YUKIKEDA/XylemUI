@@ -276,6 +276,7 @@ internal sealed partial class WindowFrames
         if (layout)
         {
             _tree.PublishScrollRanges();
+            _tree.PublishOverflow();
         }
         else
         {
@@ -720,7 +721,7 @@ internal sealed partial class WindowFrames
         // A hidden subtree is neither drawn nor hit, whether it takes no place or keeps it (design §3.2, "Nodes not shown"). The
         // visibility is read from the input part this draw reads anyway.
         NodeInput? input = node.Input;
-        if (node.Layout.Style.Hidden || input is { Invisible: true })
+        if (node.Layout.Style.Hidden || node.OverflowHidden || input is { Invisible: true })
         {
             return;
         }
