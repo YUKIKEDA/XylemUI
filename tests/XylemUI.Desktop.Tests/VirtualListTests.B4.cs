@@ -769,6 +769,94 @@ public sealed partial class VirtualListTests
     }
 
     /// <summary>
+    /// A scroll that swaps a row of a list that nests its rows' nodes, each row holding a node of its own, allocates the same in the
+    /// accessibility stage of each frame: the buffer a row's node finds its children into is given back when the node is made, so it
+    /// does not grow with the frames (Issue #1124).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The list of the nesting tests, each row a TreeItem holding a box of the role Button "go N"; the accessibility tree made;
+    ///   scrolled to 10,000.
+    ///
+    /// Steps:
+    /// - 1,040 frames, the first 40 to warm up: scroll to 10,020 or 10,000 by the frame's number, which takes out one row and makes
+    ///   another; materialize the rows and run the layout pass as a frame does; then count the bytes this thread allocates in the
+    ///   accessibility stage (UpdateAccessibility), and read the row nodes the stage made.
+    /// - The bytes are counted with GC.GetAllocatedBytesForCurrentThread, not PerformanceAssert: the steady state allocates the new
+    ///   row's nodes in each frame.
+    ///
+    /// Expected:
+    /// - Each measured stage made one row's node, holding its button; every stage allocated the same bytes. A row's node made by the
+    ///   list's outline that kept its share of the buffer raised it by one each frame, and each time the buffer doubled, that frame
+    ///   allocated more.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Outline_ScrollSwappingARowWithANodeInside_AllocatesTheSameInEachFrame()
+    {
+        Signal<IReadOnlyList<int>> items = Items(0, 10_000);
+        var state = new VirtualListState();
+        Element list = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            list = Box()
+                .Width(200)
+                .Height(300)
+                .Overflow(Overflow.Visible, Overflow.Scroll)
+                .Accessible(new AccessibilityInfo { Role = SemanticsRole.Tree })
+                .VirtualFor(
+                    items,
+                    static i => i,
+                    static item =>
+                    {
+                        int index = item.Get();
+                        Element go = Box()
+                            .Width(20)
+                            .Height(20)
+                            .Accessible(new AccessibilityInfo { Role = SemanticsRole.Button, Name = $"go {index}" });
+                        return Box(go).Height(20).Accessible(ItemInfo(index));
+                    },
+                    state,
+                    new VirtualOptions { AccessibleParent = TenParent, AccessibleItem = static i => ItemInfos[i] }
+                )
+        );
+        _ = app.PumpAndSettle();
+        AccessibilityTree accessibility = app.AccessibilityTree();
+        state.Scroll.ScrollTo(new Vector2(0, 10_000));
+        _ = app.PumpAndSettle();
+        _ = app.AccessibilityTree();
+        UiTree tree = app.Tree;
+        var bytes = new long[1_000];
+        int made = 0;
+        for (int i = -40; i < bytes.Length; i++)
+        {
+            state.Scroll.ScrollTo(new Vector2(0, (i & 1) == 0 ? 10_020 : 10_000));
+            _ = tree.Materialize(0);
+            LayoutEngine.RunLayoutPass(tree);
+            for (int round = 1; round <= 8 && tree.Materialize(round); round++)
+            {
+                LayoutEngine.RunLayoutPass(tree);
+            }
+
+            NodeHandle first = tree.Nodes.GetRef(list.Node).FirstChild;
+            NodeHandle last = tree.Nodes.GetRef(list.Node).LastChild;
+            AccessibilityNode? before = accessibility.Find((i & 1) == 0 ? last : first);
+            long start = GC.GetAllocatedBytesForCurrentThread();
+            tree.UpdateAccessibility();
+            long end = GC.GetAllocatedBytesForCurrentThread();
+            if (i >= 0)
+            {
+                bytes[i] = end - start;
+                AccessibilityNode? after = accessibility.Find((i & 1) == 0 ? last : first);
+                made += before is null && after is { Children.Count: 1 } ? 1 : 0;
+            }
+        }
+
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((1_000, bytes.Max()), (made, bytes.Min()));
+    }
+
+    /// <summary>
     /// A node written for an item with no row keeps its number while it is in the tree, and the list forgets the number when the
     /// node leaves: the list holds the numbers of the nodes in the tree only, not one for each item scrolled past.
     /// </summary>
