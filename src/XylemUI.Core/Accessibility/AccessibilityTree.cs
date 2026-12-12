@@ -1051,8 +1051,8 @@ internal sealed class AccessibilityTree(UiTree tree)
 
     private static int CountOrNone(int count) => count > 0 ? count : -1;
 
-    // The level, the live setting, the orientation, the role's description, and the relations' ids of a node that has or takes one
-    // of them; the error message's only while the node is invalid.
+    // The level, the live setting, the orientation, the current item, the role's description, and the relations' ids of a node that
+    // has or takes one of them; the error message's only while the node is invalid.
     private bool WriteMore(
         AccessibilityNode node,
         AccessibilityInfo? info,
@@ -1065,14 +1065,17 @@ internal sealed class AccessibilityTree(UiTree tree)
         int level = info is { Level: > 0 } ? info.Level - 1 : -1;
         SemanticsLive live = info is { Live: not SemanticsLive.Inherit } ? info.Live : LiveOf(role);
         SemanticsOrientation orientation = info?.Orientation ?? SemanticsOrientation.None;
+        SemanticsCurrent current = info?.Current ?? SemanticsCurrent.None;
         bool changed =
             node.Level != level
             || node.Live != live
             || node.Orientation != orientation
+            || node.Current != current
             || !string.Equals(node.RoleDescription, roleDescription, StringComparison.Ordinal);
         node.Level = level;
         node.Live = live;
         node.Orientation = orientation;
+        node.Current = current;
         node.RoleDescription = roleDescription;
 
         // A node that never had a relation and has none writes no ids.
@@ -1534,6 +1537,7 @@ internal sealed class AccessibilityTree(UiTree tree)
             || node.Bounds != bounds
             || node.Live != live
             || node.Orientation != info.Orientation
+            || node.Current != info.Current
             || node.Level != level
             || node.PositionInSet != position
             || node.SizeOfSet != size;
@@ -1546,6 +1550,7 @@ internal sealed class AccessibilityTree(UiTree tree)
         node.Bounds = bounds;
         node.Live = live;
         node.Orientation = info.Orientation;
+        node.Current = info.Current;
         node.Level = level;
         node.PositionInSet = position;
         node.SizeOfSet = size;

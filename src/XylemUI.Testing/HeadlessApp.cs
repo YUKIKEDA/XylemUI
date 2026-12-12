@@ -417,6 +417,7 @@ public sealed class HeadlessApp : IAsyncDisposable
             node.Level + 1,
             node.PositionInSet + 1,
             Math.Max(node.SizeOfSet, 0),
+            node.Current,
             ElementsOf(accessibility, node.LabelledBy),
             ElementsOf(accessibility, node.DescribedBy),
             ElementsOf(accessibility, node.Controls),

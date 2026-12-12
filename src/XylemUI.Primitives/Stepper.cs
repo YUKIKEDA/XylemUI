@@ -65,6 +65,7 @@ public static partial class Primitive
             stripOptions
         )
         {
+            IsStepper = true,
             StepStates = stateOf,
             Reach = options.IsLinear
                 ? (item, place, current) => place <= current + 1 || (stateOf is not null && stateOf(item) == StepState.Completed)

@@ -257,6 +257,12 @@ internal static unsafe partial class AccessKit
     /// <summary><c>ACCESSKIT_ORIENTATION_HORIZONTAL</c> (accesskit.h line 256); <c>VERTICAL</c> follows.</summary>
     public const byte OrientationHorizontal = 0;
 
+    /// <summary>
+    /// <c>ACCESSKIT_ARIA_CURRENT_TRUE</c> (accesskit.h line 158); <c>PAGE</c>, <c>STEP</c>, <c>LOCATION</c>, <c>DATE</c>, and
+    /// <c>TIME</c> follow.
+    /// </summary>
+    public const byte AriaCurrentTrue = 1;
+
     /// <summary><c>ACCESSKIT_TOGGLED_FALSE</c> (accesskit.h line 593).</summary>
     public const byte ToggledFalse = 0;
 
@@ -430,6 +436,15 @@ internal static unsafe partial class AccessKit
     /// <param name="value"><see cref="OrientationHorizontal"/>, or vertical.</param>
     [LibraryImport(Library, EntryPoint = "accesskit_node_set_orientation")]
     public static partial void NodeSetOrientation(nint node, byte value);
+
+    /// <summary>
+    /// Sets which current item of its set a node is (<c>accesskit_node_set_aria_current</c>); the Windows adapter gives it as the
+    /// <c>current</c> of UIA's AriaProperties.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="value"><see cref="AriaCurrentTrue"/>, or one of the values that follow it.</param>
+    [LibraryImport(Library, EntryPoint = "accesskit_node_set_aria_current")]
+    public static partial void NodeSetAriaCurrent(nint node, byte value);
 
     /// <summary>Sets a node's level, from 0 (<c>accesskit_node_set_level</c>); the Windows adapter gives UIA one more.</summary>
     /// <param name="node">The node.</param>
@@ -735,6 +750,12 @@ internal static unsafe partial class AccessKit
     /// <returns>The value, if set.</returns>
     [LibraryImport(Library, EntryPoint = "accesskit_node_orientation")]
     public static partial OptionalByte NodeOrientation(nint node);
+
+    /// <summary>Reads which current item of its set a node is (<c>accesskit_node_aria_current</c>).</summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The value, if set.</returns>
+    [LibraryImport(Library, EntryPoint = "accesskit_node_aria_current")]
+    public static partial OptionalByte NodeAriaCurrent(nint node);
 
     /// <summary>Reads a node's small step (<c>accesskit_node_numeric_value_step</c>).</summary>
     /// <param name="node">The node.</param>

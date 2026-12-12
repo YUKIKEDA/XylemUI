@@ -295,6 +295,15 @@ internal sealed class AccessibilityNode(AccessibilityNodeId id, NodeHandle node)
     }
 
     /// <summary>
+    /// Gets or sets which current item of its set the node is; <see cref="SemanticsCurrent.None"/> for none, which is not written.
+    /// </summary>
+    public SemanticsCurrent Current
+    {
+        get => More?.Current ?? SemanticsCurrent.None;
+        set => SetCurrent(value);
+    }
+
+    /// <summary>
     /// Gets or sets the text of what kind of part the node is, over its role's own; <see langword="null"/> for none.
     /// </summary>
     public string? RoleDescription
@@ -489,6 +498,14 @@ internal sealed class AccessibilityNode(AccessibilityNodeId id, NodeHandle node)
         }
     }
 
+    private void SetCurrent(SemanticsCurrent value)
+    {
+        if (More is not null || value != SemanticsCurrent.None)
+        {
+            MoreOf().Current = value;
+        }
+    }
+
     private void SetRoleDescription(string? value)
     {
         if (More is not null || value is not null)
@@ -582,6 +599,11 @@ internal sealed class AccessibilityNodeMore
     /// Gets or sets the orientation; <see cref="SemanticsOrientation.None"/> for none.
     /// </summary>
     public SemanticsOrientation Orientation { get; set; }
+
+    /// <summary>
+    /// Gets or sets which current item of its set the node is; <see cref="SemanticsCurrent.None"/> for none.
+    /// </summary>
+    public SemanticsCurrent Current { get; set; }
 
     /// <summary>
     /// Gets or sets the text of what kind of part the node is; <see langword="null"/> for none.

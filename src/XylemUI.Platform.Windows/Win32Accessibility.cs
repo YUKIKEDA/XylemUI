@@ -668,6 +668,12 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
             AccessKit.NodeSetOrientation(made, (byte)(AccessKit.OrientationHorizontal + (more.Orientation - SemanticsOrientation.Horizontal)));
         }
 
+        // AccessKit's False is None, which is not written (design §4.4.1, "Row exceptions").
+        if (more.Current != SemanticsCurrent.None)
+        {
+            AccessKit.NodeSetAriaCurrent(made, (byte)(AccessKit.AriaCurrentTrue + (more.Current - SemanticsCurrent.True)));
+        }
+
         SetRelations(made, more);
     }
 
