@@ -1690,9 +1690,15 @@ public sealed record TabOverviewOptions
 - 箱は `OverflowItems(state, from)` で印を付ける。子のうち `OverflowButton` の印の付いた 1 つが「その他」（BreadcrumbBar では「…」）のボタンで、ほかの子が項目である。layout は、すべての項目が収まればボタンを隠す。収まらなければ、まずボタンと `OverflowKeep` が true の項目の幅を取り、残りの項目を、隠す側の反対から順に、収まる所まで置く（`from` が `End` なら先頭から、`Start` なら末尾から）。収まらない項目は、隠す側から数えて連続する（`OverflowKeep` の項目を除く）。この置き方は[レビューの後の 8 項の問い](https://github.com/YUKIKEDA/XylemUI/pull/1262#issuecomment-7647650335)で決定
 - `OverflowKeep` のシグナルは layout が読まない（layout の中のシグナルの読みは不変条件の違反、`ReactiveRuntime.cs` 105 行目）。Effect がその値をノードの印に写し、layout は印を読む。`Hidden` と同じ形である
 - 隠した項目は、そのフレームの layout の結果として `Hidden` と同じに扱う。描かず、当たらず、Tab で止まらず、a11y の木に載せない。フォーカスのある項目が隠れたら、フォーカスをボタンへ移す（PR の問い 3 で決定）
+- 実装の PR で決めた細部（[実装の PR #1278 の問い](https://github.com/YUKIKEDA/XylemUI/pull/1278#issuecomment-7650913225)でオーナーが決定）:
+  - 項目の幅: 仮の主軸の大きさに外側の余白を足した幅で、項目の間に箱の間隔を数える（問い 1）。Flutter の OverflowBar も間隔を足して比べ（`widgets/overflow_bar.dart` 489〜490 行目）、WinUI の CommandBar は余白を含む DesiredSize を引く（`CommandBar_Partial.cpp` 2901〜2903 行目）
+  - 幅が決まらない時（問い 3）: max-content の制約では全部の項目が収まり、min-content の制約ではボタンと `OverflowKeep` の項目だけが残る。幅が auto の箱は、与えられた幅の中で決め、最大の幅で抑える。最低 1 つの項目を残すのは部品の側で、`OverflowKeep` を使う（WinUI の NavigationView は少なくとも 1 項目を残す、`NavigationView.cpp` 4469〜4476 行目）
+  - 書き方の誤り（問い 4・5・7・8）: flex でない箱と、子を折り返す箱（flex-wrap）は `ArgumentException` を投げる。逆向きの箱（`*-reverse`）は受け、`OverflowFrom` の端は子の並びの端とする。逆向きの横の箱では、`End` が隠す末尾の子は左（見た目の先頭）にある。状態を別の箱に付けると、前の箱から外れ、前の箱は隠した子をまた見せる。`OverflowButton` の印が複数あれば、すべてをボタンとして扱う
+  - フォーカスのあるボタンが隠れたら（問い 6 と[その補い](https://github.com/YUKIKEDA/XylemUI/pull/1278#issuecomment-7651034399)）、ボタンにいちばん近い見えている項目へフォーカスを移す。`End` の箱では子の並びで最後の見えている項目、`Start` の箱では最初の見えている項目である。移せなければフォーカスを失う。WinUI の CommandBar も、並べ替えの後に、移った先へフォーカスを戻す（`CommandBar_Partial.cpp` 4048 行目からの `RestoreCommandBarElementFocus`）
+  - 付け替え（問い 9）: `OverflowButton` と `OverflowKeep` の印はノードについて回り、別の箱へ移しても残る。Avalonia の `DynamicOverflowOrder` も要素の値である（`CommandBar/CommandBarButton.cs` 29〜30・75 行目）。layout が付けた「隠した」の印は、親から外す時に消す
 - `OverflowState.HiddenCount` は、ほかの layout が出す値と同じく layout の後の batch で書く（§3.4.1「layout が出す値を Signal に書く時」）。帯の layout はこの値を読まない。メニューが閉じている間は、値を書いても木は変わらず、2 回目の layout は無い。メニューが開いている間は、この数から中身を作る Effect がメニューの木を変え、Q20 の繰り返しでもう一度 layout する。案 b との違いは、帯のどの子を隠すかが 1 回目の layout で決まることで、帯が古い形で 1 フレーム出ることも、帯の子を測り直すことも無い
 - 向き: Fluent v9 の `priority-overflow` も、隠す向きを `'start' | 'end'` で持ち、既定は `end` である（`priority-overflow/src/types.ts` 4・141〜145 行目）。項目ごとの優先の順（Fluent v9 の `priority`、同 25〜28 行目。Avalonia 12.1.4 の `CommandBar`、WinUI の `DynamicOverflowOrder`）を足すかは、行 B8 の設計の PR が決める（行 B8 の残っていることの 1）
-- 費用: 案 a と案 b の 20 項目のツールバーの比べ（行 B8 の 11 巡目の残り）を、この行の実装の PR が測る（下の「測ること」）
+- 費用: 案 a と案 b の 20 項目のツールバーの比べ（行 B8 の 11 巡目の残り）は、行 B5 の実装の 2 つ目で測った（`docs/benchmarks/b5-overflow.md`）。NativeAOT の Release で、隠す・戻すが毎フレーム起きる大きさの変更の layout とその後の段の和は、案 a が 2.3〜2.7 µs、案 b が 15.5〜17.1 µs だった。案 b の隠すフレームの 1 回目の layout は、前のフレームの項目を見せたまま狭い幅に詰めて測り直す（layout が走るノードは、案 a の平均 8 に対して 41）。a11y の木が無い時は、どちらも割り当ては 0 である。a11y の木がある時は、どちらも、戻ったノード（項目か、「もっと」のボタン）1 つにつき、a11y の節を作る 280 B を割り当てる。`LayoutStyle.Hidden` で隠したノードが戻る時と同じ割り当てで、main でも同じだった（#1279）
 
 **BreadcrumbBar（11 巡目。形は Q13・Q14 で決定）:**
 
