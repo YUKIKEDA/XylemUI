@@ -4,7 +4,9 @@ namespace XylemUI.Primitives;
 
 /// <summary>
 /// What a text field does beyond holding text (design §4.9): one line or many, the selection the app shares, Enter, the
-/// placeholder, read-only, hidden text, the most clusters it holds, the colors of its caret and its selection, and its context menu.
+/// placeholder, read-only, hidden text, the most clusters it holds, the colors of its caret and its selection, and its context menu;
+/// and the edit path of design §13.1 ("文字の入力の組", "編集の通り道"): the lines of a field of many, the frames before and after the
+/// text, the formatters, and the decorations.
 /// </summary>
 public sealed record TextFieldOptions
 {
@@ -67,7 +69,8 @@ public sealed record TextFieldOptions
     public TextInputKind InputKind { get; init; } = TextInputKind.Text;
 
     /// <summary>
-    /// Gets the most grapheme clusters the text holds; <see langword="null"/> for no limit. Typing and pasting are cut to fit.
+    /// Gets the most grapheme clusters the text holds; <see langword="null"/> for no limit. Each edit but undo is cut to fit by
+    /// <see cref="TextFormatters.MaxLength(int)"/>, which runs after <see cref="Formatters"/>; the app's writes are not.
     /// </summary>
     public int? MaxLength { get; init; }
 
@@ -94,4 +97,63 @@ public sealed record TextFieldOptions
     /// whether it can take each now, and the item shows the action's keys. <see langword="null"/> for no menu.
     /// </summary>
     public Func<Element>? ContextMenu { get; init; }
+
+    /// <summary>
+    /// Gets the fewest lines a field of many lines is high (<see cref="Multiline"/>), at the line height of its text; 1 by default. A
+    /// field of one line does not read it.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is less than 1, or more than <see cref="MaxLines"/>.</exception>
+    public int MinLines
+    {
+        get;
+        init =>
+            field =
+                value >= 1 && !(value > MaxLines)
+                    ? value
+                    : throw new ArgumentOutOfRangeException(
+                        nameof(MinLines),
+                        value,
+                        "The MinLines of a text field is at least 1 and at most its MaxLines."
+                    );
+    } = 1;
+
+    /// <summary>
+    /// Gets the most lines a field of many lines is high; past them it scrolls down. <see langword="null"/> for no limit. A field of
+    /// one line does not read it.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is less than <see cref="MinLines"/>.</exception>
+    public int? MaxLines
+    {
+        get;
+        init =>
+            field = !(value < MinLines)
+                ? value
+                : throw new ArgumentOutOfRangeException(nameof(MaxLines), value, "The MaxLines of a text field is at least its MinLines.");
+    }
+
+    /// <summary>
+    /// Gets what makes the frame before the text, inside the field's box (an icon); <see langword="null"/> for none. A press on the
+    /// frame gives the field the focus, unless it falls on a node there that takes the focus itself.
+    /// </summary>
+    public Func<Element>? Leading { get; init; }
+
+    /// <summary>
+    /// Gets what makes the frame after the text, inside the field's box (a button that clears or shows the text); <see langword="null"/>
+    /// for none. A press on the frame gives the field the focus, unless it falls on a node there that takes the focus itself.
+    /// </summary>
+    public Func<Element>? Trailing { get; init; }
+
+    /// <summary>
+    /// Gets the formatters every edit passes, in order, before the field writes its text (typing, pasting, deleting, the commands
+    /// but undo and redo, the input method's commit, and assistive technology's SetValue); <see langword="null"/> for none. The text
+    /// being composed passes them when it is committed, and the app's writes to the text signal pass none. Undo takes back the edit as
+    /// the formatters left it.
+    /// </summary>
+    public IReadOnlyList<TextFormatter>? Formatters { get; init; }
+
+    /// <summary>
+    /// Gets what computes the decorations of the committed text (a mention's color, a mask's prompt characters) when the field writes
+    /// its text for the layout; <see langword="null"/> for none.
+    /// </summary>
+    public TextDecorator? Decorate { get; init; }
 }

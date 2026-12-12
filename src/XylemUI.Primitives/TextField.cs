@@ -35,7 +35,16 @@ public static partial class Primitive
     {
         private const char Bullet = '●';
 
-        private readonly TextEditor _editor = new(options.Multiline) { MaxLength = options.MaxLength, Password = options.Password };
+        private readonly TextEditor _editor = new(options.Multiline)
+        {
+            MaxLength = options.MaxLength,
+            Password = options.Password,
+            Formatters = options.Formatters,
+        };
+
+        // The decorations the app's decorator wrote at the last write of the text, in the shown text's positions (design §13.1,
+        // "飾りの口"); null for a field with no decorator.
+        private readonly TextDecorations? _decorations = options.Decorate is null ? null : new TextDecorations();
 
         private readonly Signal<int> _version = Signal.Create(0);
         private readonly ScrollState _scroll = new();
@@ -167,8 +176,24 @@ public static partial class Primitive
                 .On(FocusEventKind.FocusIn, EventPhase.Bubble, FocusIn)
                 .On(FocusEventKind.FocusOut, EventPhase.Bubble, FocusOut);
 
-            // The field that shows the text being composed writes it to the app's TextEditing (design §4.7).
-            options.Editing?.Bind(_field, text);
+            // The field that shows the text being composed writes it to the app's TextEditing (design §4.7), and moves its atomic
+            // ranges (design §13.1, "不可分の範囲の API").
+            if (options.Editing is { } editing)
+            {
+                editing.Bind(_field, text);
+                _editor.Ranges = editing.Ranges;
+                _editor.RangesChanged = editing.RangesChanged;
+                editing.Inserter = InsertAtomic;
+            }
+
+            // A field of many lines is as high as its lines between its fewest and its most (design §13.1, "内容で伸びる複数行の欄"):
+            // the leaf's height is held there, and the lines past the most overflow it, so that the field scrolls to them. One line
+            // with no most is what a leaf is anyway.
+            if (options.Multiline && (options.MinLines > 1 || options.MaxLines is not null))
+            {
+                _tree.SetTextLineLimits(_leaf, options.MinLines, options.MaxLines ?? 0);
+            }
+
             _ = Effect.Create(() =>
             {
                 string value = text.Get();
@@ -227,12 +252,13 @@ public static partial class Primitive
 
             _tree.SetPartAccessibility(_field, edit);
 
-            // Assistive technology's SetValue writes the text as the app does, cut as typing is: to the first line for a field of one
-            // line, and to MaxLength. The provider refuses it for a field that is read-only or disabled (design §4.4.1).
+            // Assistive technology's SetValue is a user's edit of the whole text: it passes the formatters, MaxLength among them, and a
+            // field of one line keeps the first line (design §13.1, "編集の通り道"). The provider refuses it for a field that is
+            // read-only or disabled (design §4.4.1).
             _tree.SetAccessibilityValueSetter(_field, value =>
             {
-                string line = options.Multiline ? value : TextEditor.FirstLine(value);
-                text.Set(options.MaxLength is { } max ? TextEditor.Take(line, max) : line);
+                CommitComposition();
+                _ = Edit(_editor.SetValue(value, Now()));
             });
             if (!options.Password)
             {
@@ -240,7 +266,71 @@ public static partial class Primitive
             }
 
             Scope.OnCleanup(StopBlink);
-            return field;
+            return options.Leading is null && options.Trailing is null ? field : Framed(field);
+        }
+
+        // The field with its frames before and after the text, in a row that is the field's box (design §13.1, "欄の前後の付属物"),
+        // as Avalonia's InnerLeftContent and InnerRightContent sit in the TextBox's border. The row takes no focus from a press: a
+        // press on a frame gives the field the focus, unless it falls on a node there that takes the focus itself. A field around
+        // this one relates to the edit, not to the row.
+        private Element Framed(Element field)
+        {
+            Element? before = options.Leading?.Invoke();
+            Element? after = options.Trailing?.Invoke();
+            _tree.SetStyle(_field, _tree.Nodes.GetRef(_field).Layout.Style with { FlexGrow = 1, MinWidth = Length.Px(0) });
+            Element box =
+                before is { } leading && after is { } trailing ? Row(leading, field, trailing)
+                : before is { } only ? Row(only, field)
+                : Row(field, after!.Value);
+            if (_wrapping is { CanAttach: true } wrapping)
+            {
+                wrapping.Attach(field);
+            }
+
+            NodeHandle row = box.Node;
+            return box.KeepsFocusOnPress().On(PointerEventKind.Down, EventPhase.Bubble, (in PointerEvent e) => FramePressed(e, row));
+        }
+
+        // A left press on a frame: the field takes the focus, unless a node on the press's way below the row takes it itself.
+        private void FramePressed(in PointerEvent e, NodeHandle row)
+        {
+            if (e.Button != PointerButton.Left)
+            {
+                return;
+            }
+
+            for (NodeHandle node = e.TargetNode; !node.IsNone && node != row; node = _tree.Nodes.GetRef(node).Parent)
+            {
+                if (node == _field || _tree.Focus.CanFocus(node))
+                {
+                    return;
+                }
+            }
+
+            _ = _tree.Focus.Focus(_field);
+        }
+
+        // The app's InsertAtomic (design §13.1, "不可分の範囲の API"): an app's edit, which no candidate list opens on, in a group of
+        // undo of its own.
+        private void InsertAtomic(TextSelection range, string value, object? tag)
+        {
+            CommitComposition();
+            if (range.Start < 0 || range.End > _editor.Text.Length)
+            {
+                throw new ArgumentOutOfRangeException(nameof(range), range, "The range replaced by an atomic range is inside the field's text.");
+            }
+
+            _appWrite = true;
+            try
+            {
+                _editor.InsertAtomic(range.Start, range.End, value, tag, Now());
+                _preferredX = null;
+                Changed(selectionOnly: false);
+            }
+            finally
+            {
+                _appWrite = false;
+            }
         }
 
         // The field's box and its content's: a row for one line, which keeps the text's width, or a column for many, which wraps it.
@@ -273,6 +363,12 @@ public static partial class Primitive
         {
             _ = _version.Get();
             ReadOnlySpan<char> shown = Shown();
+            if (options.Decorate is { } decorate)
+            {
+                WriteDecorated(ref writer, decorate, shown);
+                return;
+            }
+
             if (_composition is not { } composition || options.Password)
             {
                 writer.Write(shown);
@@ -298,6 +394,140 @@ public static partial class Primitive
             writer.Write(shown[at..]);
         }
 
+        // The text with the app's decorations (design §13.1, "飾りの口"), computed here, when the layout asks for the text, from the
+        // committed text and the atomic ranges: while the input method composes, from the text it started from, the decorations then
+        // moved past the composition. The text is written in segments between the decorations' ends, each segment in the looks over
+        // it in the order the decorator wrote them, a clause's look innermost; the ghost texts go in before the text at their
+        // positions.
+        private void WriteDecorated(ref NodeTextWriter writer, TextDecorator decorate, ReadOnlySpan<char> shown)
+        {
+            TextDecorations decorations = _decorations!;
+            decorations.Clear();
+            IReadOnlyList<AtomicRange> ranges = options.Editing?.AtomicRanges.Get() ?? [];
+            string committed = _composition is null ? _editor.Text : _composeBase;
+            var decorationWriter = new TextDecorationWriter(decorations, committed.Length);
+            decorate(committed, ranges, ref decorationWriter);
+            Span<int> starts = decorations.StyleStarts;
+            Span<int> ends = decorations.StyleEnds;
+            for (int i = 0; i < starts.Length; i++)
+            {
+                starts[i] = ToBullets(FromCommitted(starts[i], end: false));
+                ends[i] = Math.Max(starts[i], ToBullets(FromCommitted(ends[i], end: true)));
+            }
+
+            Span<int> ghosts = decorations.GhostIndexes;
+            for (int i = 0; i < ghosts.Length; i++)
+            {
+                ghosts[i] = ToBullets(FromCommitted(ghosts[i], end: false));
+            }
+
+            decorations.SortGhosts();
+            ReadOnlySpan<SpanStyle> looks = decorations.Styles;
+            ReadOnlySpan<string> ghostTexts = decorations.GhostTexts;
+            ReadOnlySpan<SpanStyle> ghostLooks = decorations.GhostStyles;
+            (int Start, int End) composing = _composition is { } shownComposition && !options.Password ? shownComposition : (0, 0);
+            int clauses = composing.End > composing.Start ? _clauseCount : 0;
+            int ghost = 0;
+            int at = 0;
+            while (true)
+            {
+                for (; ghost < ghosts.Length && ghosts[ghost] == at; ghost++)
+                {
+                    writer.OpenSpan(ghostLooks[ghost]);
+                    writer.Write(ghostTexts[ghost].AsSpan());
+                    writer.CloseSpan();
+                }
+
+                if (at >= shown.Length)
+                {
+                    break;
+                }
+
+                // The segment ends at the next end of a look, a ghost, or a clause.
+                int next = ghost < ghosts.Length ? Math.Min(ghosts[ghost], shown.Length) : shown.Length;
+                int open = 0;
+                for (int i = 0; i < looks.Length; i++)
+                {
+                    next = NextEdge(next, at, starts[i], ends[i]);
+                }
+
+                int clause = -1;
+                for (int i = 0; i < clauses; i++)
+                {
+                    int start = composing.Start + _clauses[i].Start;
+                    int end = Math.Min(composing.Start + _clauses[i].End, composing.End);
+                    next = NextEdge(next, at, start, end);
+                    if (start <= at && at < end)
+                    {
+                        clause = i;
+                    }
+                }
+
+                for (int i = 0; i < looks.Length; i++)
+                {
+                    if (starts[i] <= at && at < ends[i])
+                    {
+                        writer.OpenSpan(looks[i]);
+                        open++;
+                    }
+                }
+
+                if (clause >= 0)
+                {
+                    writer.OpenSpan(_clauseLooks[clause]);
+                    open++;
+                }
+
+                writer.Write(shown[at..next]);
+                for (; open > 0; open--)
+                {
+                    writer.CloseSpan();
+                }
+
+                at = next;
+            }
+
+            // The leaf's selection is in the positions of the text with its ghosts, which this write moved. The first write runs while
+            // the field is made, before the leaf is known, with no selection to draw.
+            if (!_leaf.IsNone)
+            {
+                PaintSelection();
+            }
+        }
+
+        // The nearer of an end found so far and a range's start or end past a position.
+        private static int NextEdge(int next, int at, int start, int end)
+        {
+            if (start > at && start < next)
+            {
+                next = start;
+            }
+
+            return end > at && end < next ? end : next;
+        }
+
+        // A position of the committed text as one of the text now, so that no decoration takes in the text being composed: a start at
+        // the composition or in what it replaced goes past it, an end there stays before it, and the positions after it move by its
+        // change of length.
+        private int FromCommitted(int offset, bool end)
+        {
+            if (_composition is not { } composition)
+            {
+                return offset;
+            }
+
+            int delta = _editor.Text.Length - _composeBase.Length;
+            int replacedEnd = composition.End - delta;
+            if (end ? offset <= composition.Start : offset < composition.Start)
+            {
+                return offset;
+            }
+
+            return offset >= replacedEnd ? offset + delta
+                : end ? composition.Start
+                : composition.End;
+        }
+
         // The look of a clause: its underline (thick twice the normal, a clause's, design §4.7) and its text's color.
         private static SpanStyle LookOf(in ImeAttributeRun clause)
         {
@@ -313,7 +543,7 @@ public static partial class Primitive
             bool shown = Focused && !selection.IsCollapsed;
             _tree.SetTextSelection(
                 _leaf,
-                shown ? ToShown(selection.Start) : 0,
+                shown ? ToShown(selection.Start, afterGhosts: true) : 0,
                 shown ? ToShown(selection.End) : 0,
                 options.SelectionBackground,
                 options.SelectionForeground
@@ -345,8 +575,53 @@ public static partial class Primitive
             return _shown;
         }
 
-        // A position of the text as a position of the text on the screen, and back.
-        private int ToShown(int offset)
+        // A position of the text as a position of the text on the screen, and back: a hidden text's cluster as its bullet, and the
+        // decorations' ghost texts around it. A position at a ghost text is before it; the start of a selection is after the ghosts
+        // there, so that the selection does not draw over them. A position inside a ghost text is the ghost's position.
+        private int ToShown(int offset, bool afterGhosts = false)
+        {
+            int shown = ToBullets(offset);
+            if (_decorations is not { GhostCount: > 0 } decorations)
+            {
+                return shown;
+            }
+
+            ReadOnlySpan<int> ghosts = decorations.GhostIndexes;
+            ReadOnlySpan<string> texts = decorations.GhostTexts;
+            int moved = shown;
+            for (int i = 0; i < ghosts.Length && (ghosts[i] < shown || (afterGhosts && ghosts[i] == shown)); i++)
+            {
+                moved += texts[i].Length;
+            }
+
+            return moved;
+        }
+
+        private int FromShown(int offset)
+        {
+            if (_decorations is { GhostCount: > 0 } decorations)
+            {
+                ReadOnlySpan<int> ghosts = decorations.GhostIndexes;
+                ReadOnlySpan<string> texts = decorations.GhostTexts;
+                int moved = 0;
+                for (int i = 0; i < ghosts.Length && offset > ghosts[i] + moved; i++)
+                {
+                    if (offset <= ghosts[i] + moved + texts[i].Length)
+                    {
+                        return FromBullets(ghosts[i]);
+                    }
+
+                    moved += texts[i].Length;
+                }
+
+                offset -= moved;
+            }
+
+            return FromBullets(offset);
+        }
+
+        // A position of the text as one of the shown text, whose clusters are bullets for a hidden text, and back.
+        private int ToBullets(int offset)
         {
             if (!options.Password)
             {
@@ -358,7 +633,7 @@ public static partial class Primitive
             return index >= 0 ? index : ~index;
         }
 
-        private int FromShown(int offset)
+        private int FromBullets(int offset)
         {
             if (!options.Password)
             {
@@ -735,9 +1010,9 @@ public static partial class Primitive
                 case TextCommand.Character:
                     int to =
                         !select && !selection.IsCollapsed ? (forward ? selection.End : selection.Start) : _editor.Character(selection.Caret, forward);
-                    return Move(to, select);
+                    return Move(to, select, side: forward ? 1 : -1);
                 case TextCommand.Word:
-                    return Move(_editor.Word(selection.Caret, forward), select);
+                    return Move(_editor.Word(selection.Caret, forward), select, side: forward ? 1 : -1);
                 case TextCommand.Line:
                     return Move(LineEnd(forward), select, keepX: false);
                 case TextCommand.Document:
@@ -787,23 +1062,25 @@ public static partial class Primitive
             return true;
         }
 
-        private bool Move(int offset, bool extend, bool keepX = false)
+        // A move by character or word leaves an atomic range on its side (side > 0 after it, side < 0 before it); the others go to
+        // the nearer end (design §13.1, "不可分の範囲の API").
+        private bool Move(int offset, bool extend, bool keepX = false, int side = 0)
         {
             if (!keepX)
             {
                 _preferredX = null;
             }
 
-            _editor.MoveTo(offset, extend);
+            _editor.MoveTo(offset, extend, side);
             Changed(selectionOnly: true);
             return true;
         }
 
         private bool Copy()
         {
-            if (!options.Password && !_editor.Selection.IsCollapsed)
+            if (!options.Password && !_editor.Selection.IsCollapsed && _tree.Clipboard?.SetText(_editor.SelectedText) == true)
             {
-                _ = _tree.Clipboard?.SetText(_editor.SelectedText);
+                Remember();
             }
 
             return true;
@@ -817,12 +1094,24 @@ public static partial class Primitive
             }
 
             // The text leaves only when the clipboard took it, as Avalonia's Cut deletes after the write succeeds.
-            if (_tree.Clipboard?.SetText(_editor.SelectedText) == true && _editor.Cut(now) is not null)
+            if (_tree.Clipboard?.SetText(_editor.SelectedText) == true)
             {
-                Changed(selectionOnly: false);
+                Remember();
+                if (_editor.Cut(now) is not null)
+                {
+                    Changed(selectionOnly: false);
+                }
             }
 
             return true;
+        }
+
+        // The text copied and the atomic ranges inside it, which a paste of the same text into a field with ranges brings back (design
+        // §13.1, "コピーと貼り付け"). A copy from a field with none remembers none.
+        private void Remember()
+        {
+            TextSelection selection = _editor.Selection;
+            AtomicClipboard.Remember(_editor.SelectedText, _editor.RangesIn(selection.Start, selection.End));
         }
 
         private bool Paste(TimeSpan now)
@@ -1184,19 +1473,20 @@ public static partial class Primitive
                 return;
             }
 
-            if (_editor.ReplaceRange(start, end, inserted, Now()))
+            string before = _editor.Text;
+            bool changed = _editor.ReplaceRange(start, end, inserted, Now());
+            if (_editor.Reshaped)
+            {
+                // Text the formatters changed (MaxLength among them), or refused, is told back, as a commit's is: from the text the
+                // input method wrote in its copy.
+                _preferredX = null;
+                _known = string.Concat(before.AsSpan(0, start), inserted, before.AsSpan(end));
+                Changed(selectionOnly: false);
+            }
+            else if (changed)
             {
                 _preferredX = null;
-
-                // Text the maximum length cut is told back, as a commit's is.
-                if (_editor.Text.Length != length - (end - start) + inserted.Length)
-                {
-                    Changed(selectionOnly: false);
-                }
-                else
-                {
-                    FromInputMethod(selectionOnly: false);
-                }
+                FromInputMethod(selectionOnly: false);
             }
         }
 
@@ -1244,11 +1534,12 @@ public static partial class Primitive
 
             _composition = null;
             _clauseCount = 0;
-            bool cut = _editor.EndComposition(_composeBase, _composeBaseSelection, Now());
+            bool reshaped = _editor.EndComposition(_composeBase, _composeBaseSelection, Now());
             _composeBase = string.Empty;
 
-            // A commit the maximum length cut is told back: the input method's copy holds what it composed (design §4.7).
-            if (cut)
+            // A commit the formatters changed (MaxLength among them) is told back: the input method's copy holds what it composed
+            // (design §4.7).
+            if (reshaped)
             {
                 Changed(selectionOnly: false);
             }

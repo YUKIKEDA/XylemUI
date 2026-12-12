@@ -230,6 +230,38 @@ internal sealed class TextLeaf
     public int FontGeneration { get; set; }
 
     /// <summary>
+    /// Gets the fewest lines the leaf's content is high (design §13.1, "Fields that grow with their content"); 0 for a leaf
+    /// without line limits, whose content is as high as its lines.
+    /// </summary>
+    public int MinLines { get; private set; }
+
+    /// <summary>
+    /// Gets the most lines the leaf's content is high; 0 for no limit. The lines past it overflow the leaf's box, so that the
+    /// scroll container above it scrolls to them.
+    /// </summary>
+    public int MaxLines { get; private set; }
+
+    /// <summary>
+    /// Sets the line limits. When they differ from the leaf's, the first cache is dropped: it keeps the line of the style's font
+    /// only for a leaf with limits.
+    /// </summary>
+    /// <param name="min">The fewest lines; 0 for none.</param>
+    /// <param name="max">The most lines; 0 for no limit.</param>
+    /// <returns><see langword="true"/> when the limits changed.</returns>
+    public bool SetLineLimits(int min, int max)
+    {
+        if (min == MinLines && max == MaxLines)
+        {
+            return false;
+        }
+
+        MinLines = min;
+        MaxLines = max;
+        DropCaches();
+        return true;
+    }
+
+    /// <summary>
     /// Forgets the results of both caches; they keep their arrays for the next measurement.
     /// </summary>
     public void DropCaches()
@@ -270,7 +302,8 @@ internal sealed class ShapedTextCache
     public float MaxWidth { get; private set; }
 
     /// <summary>
-    /// Gets the line of an empty text: the metrics of the font a space takes in the style.
+    /// Gets the line of an empty text: the metrics of the font a space takes in the style. A leaf with line limits
+    /// (<see cref="TextLeaf.MinLines"/>) keeps it for any text, as the height of one line.
     /// </summary>
     public LineMetrics EmptyLine { get; private set; }
 
@@ -295,6 +328,12 @@ internal sealed class ShapedTextCache
         MaxWidth = maxWidth;
         Valid = true;
     }
+
+    /// <summary>
+    /// Records the line of the style's font for a text just shaped, whose leaf has line limits.
+    /// </summary>
+    /// <param name="line">The metrics of the font a space takes in the style.</param>
+    public void FillStyleLine(LineMetrics line) => EmptyLine = line;
 
     /// <summary>
     /// Records the line of an empty text.
