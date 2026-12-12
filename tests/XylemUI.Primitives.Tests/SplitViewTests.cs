@@ -230,13 +230,13 @@ public sealed class SplitViewTests
     /// - Two panes of weight 1 in a view 202 wide; the first collapses, and its content runs an effect on a signal of the test.
     ///
     /// Steps:
-    /// - Focus the splitter; press Enter; read the first pane, the second's width, and the size signal. Write the test's signal; read
+    /// - Focus the splitter; press Enter; read the first pane, the splitter's range, the second's width, and the size signal. Write the test's signal; read
     ///   the effect's runs. Press Enter; read the widths and the runs.
     /// - In a second view whose panes do not collapse, press Enter.
     ///
     /// Expected:
-    /// - The first pane is hidden, the second is 200 wide, the size is still 1, the collapsed signal is true, and the effect did not
-    ///   run. Then 100 and 100, and the effect ran once on its resume. Enter is not handled in the second view.
+    /// - The first pane is hidden, the splitter's value is 0 between 0 and 200 (design §13.1, the sixth implementation's question
+    ///   18), the second is 200 wide, the size is still 1, the collapsed signal is true, and the effect did not run. Then 100 and 100, and the effect ran once on its resume. Enter is not handled in the second view.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -262,6 +262,7 @@ public sealed class SplitViewTests
 
         _ = scene.Press(Key.Enter);
         bool hidden = scene.App.Tree.Nodes.GetRef(scene.Panel(0)).Layout.Style.Hidden;
+        SemanticsRange? range = scene.App.AccessibilityOf(scene.Band(0)).Range;
         (float, double, bool) collapsed = (scene.Width(1), scene.Size(0), scene.IsCollapsed(0));
         tick.Set(1);
         _ = scene.App.PumpAndSettle();
@@ -269,6 +270,7 @@ public sealed class SplitViewTests
         _ = scene.Press(Key.Enter);
 
         Assert.True(hidden);
+        Assert.Equal(new SemanticsRange(0, 200, 0, 10), range);
         Assert.Equal((200f, 1.0, true), collapsed);
         Assert.Equal(0, paused);
         Assert.Equal((100f, 100f), (scene.Width(0), scene.Width(1)));
@@ -708,11 +710,13 @@ public sealed class SplitViewTests
     /// - A second view the same, whose first pane has the minimum 150.
     ///
     /// Steps:
-    /// - Make the first view 154 wide, and the second 204; read the widths and the sizes.
+    /// - Make the first view 154 wide, and the second 204; read the widths and the sizes. In the first, focus the first splitter
+    ///   and press Right; read the sizes and the widths.
     ///
     /// Expected:
     /// - 100, 50, and 0: the 150 pixels they lose are in the ratio 2 to 1. Then 150, 50, and 0: the first stops at its minimum, and
-    ///   the second loses the rest. The sizes are still 200 and 100.
+    ///   the second loses the rest. The sizes are still 200 and 100. After Right, the sizes are 110 and 40, and so are the widths:
+    ///   a move starts from the layout's sizes, not from the sizes' signals (design §13.1, the sixth implementation's question 17).
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -727,6 +731,11 @@ public sealed class SplitViewTests
         Assert.Equal((100f, 50f, 0f), (ratio.Width(0), ratio.Width(1), ratio.Width(2)));
         Assert.Equal((150f, 50f, 0f), (held.Width(0), held.Width(1), held.Width(2)));
         Assert.Equal((200.0, 100.0, 200.0, 100.0), (ratio.Size(0), ratio.Size(1), held.Size(0), held.Size(1)));
+
+        _ = ratio.App.Focus(ratio.Band(0));
+        _ = ratio.Press(Key.Right);
+        Assert.Equal((110.0, 40.0), (ratio.Size(0), ratio.Size(1)));
+        Assert.Equal((110f, 40f), (ratio.Width(0), ratio.Width(1)));
     }
 
     /// <summary>
@@ -865,7 +874,8 @@ public sealed class SplitViewTests
     ///   so that the first splitter lies between the first and the third pane. Then move each pointer by 20 more.
     ///
     /// Expected:
-    /// - Each look shows no drag, and the sizes the moves after the end would write are not written.
+    /// - Each look shows no drag, no node holds the pointer's capture, and the sizes the moves after the end would write are not
+    ///   written.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -909,6 +919,7 @@ public sealed class SplitViewTests
         }
 
         Assert.All((Scene[])[disabled, lost, leaves, rebound], scene => Assert.DoesNotContain(scene.Looks, look => look.IsDragging.Get()));
+        Assert.All((Scene[])[disabled, lost, leaves, rebound], scene => Assert.True(scene.App.Input.Capture.IsNone));
         Assert.Equal(disabledSize, disabled.Size(0));
         Assert.Equal(lostSize, lost.Size(0));
         Assert.Equal(leavesSize, leaves.Size(1));
