@@ -154,7 +154,7 @@ python -I benchmarks/XylemUI.E2E/mapgroups.py <before.map.xml> <after.map.xml> "
 - **開く時、フレームの残り:** 0 B。
 - **閉じる時の 248 B:** 2 つの物で、どちらも JIT の Release で確かめた。
   - **128 B:** 開くボタンの a11y の情報 `AccessibilityInfo`（record class）。開閉のたびに、効果が新しく作って書く。閉じる時にこれを書かないように一時的に変えて走らせると、閉じる時の割り当ては 248 B から 120 B になった。
-  - **120 B:** ポップアップの根の `NodeInput`。閉じ始める `OverlayPopupHost.BeginClose` が `tree.SetInert(popup.Root, true)` で根を inert にする時、根はまだ入力の情報を持たないので、`UiTree.InputOf` が `NodeInput` を作る（`Nodes.GetRef(node).Input ??= new NodeInput()`）。`PopupBlock.Dismiss` と `BeginClose` の中の段ごとに割り当てのバイトを読む印を一時的に入れて、120 B がすべて `SetInert` の中にあることを確かめた。`PopupsChanged`・`PopScope`・`Remove`・Scope を捨てる段・`_isOpen.Set(false)` は 0 B だった。
+  - **120 B:** ポップアップの根の `NodeInput`。閉じ始める `OverlayPopupHost.BeginClose` が `tree.SetInert(popup.Root, true)` で根を inert にする時、根はまだ入力の情報を持たないので、`UiTree.InputOf` が `NodeInput` を作る（`Nodes.GetRef(node).Input ??= new NodeInput()`）。`PopupBlock.Dismiss` と `BeginClose` の中の段ごとに割り当てのバイトを読む印を一時的に入れて、120 B がすべて `SetInert` の中にあることを確かめた。`PopupsChanged`・`PopScope`・`Remove`・Scope を捨てる段・`_isOpen.Set(false)` は 0 B だった。行 Q24（Issue #1239）で inert の印をノードの旗のバイトに移し、この 120 B は無くなった（閉じるキーの段は 128 B、`docs/benchmarks/q24-inert.md`）。
   - 確かめたあと、どちらの変更も元に戻した。
   - 確かめる時に使ったのは `datepicker --close-parts` である。これは、ポップアップの無い時に、フォーカスが欄から出て戻る分のバイトも並べる。出る時は 40 B、戻る時は 0 B だった。欄にフォーカスを戻すことは、閉じる時の割り当てに入らない。
 - 31 回の開くフレームで gen-0 の GC は一度も走らなかった。

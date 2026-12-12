@@ -96,7 +96,7 @@
   "restoreButtonLabel": "Restore",
   "@restoreButtonLabel": {"description": "The name of a title bar's maximize button while the window is maximized, when it restores the window to its size before, which assistive technology reads (design §13.1, \"タイトルバー\")."},
   "closeButtonLabel": "Close",
-  "@closeButtonLabel": {"description": "The name of a title bar's button that closes the window, which assistive technology reads (design §13.1, \"タイトルバー\"); Flutter's label for close buttons and menu items.", "x-xylem-flutter": "material"},
+  "@closeButtonLabel": {"description": "The name of a title bar's button that closes the window, which assistive technology reads (design §13.1, \"タイトルバー\"), and the name and the tooltip of a tab's close button (design §13.1, \"入れ物の組\", \"文言\"); Flutter's label for close buttons and menu items.", "x-xylem-flutter": "material"},
   "tabScrollBackwardTooltip": "Scroll tab list backward",
   "@tabScrollBackwardTooltip": {"description": "The tooltip of a tab strip's button that scrolls the tabs toward the first one while they overflow (design §13.1, \"入れ物の組\", \"文言\"; WinUI's TabView ScrollDecreaseButton tooltip)."},
   "tabScrollForwardTooltip": "Scroll tab list forward",
@@ -148,5 +148,7 @@
   "dateTimeSecondLabel": "Second",
   "@dateTimeSecondLabel": {"description": "The name of the segment of a time field that holds the seconds, which assistive technology reads (design §13.1, \"区切られた欄\")."},
   "dateTimeDayPeriodLabel": "AM/PM",
-  "@dateTimeDayPeriodLabel": {"description": "The name of the segment of a time field of 12 hours that holds AM or PM, which assistive technology reads (design §13.1, \"区切られた欄\")."}
+  "@dateTimeDayPeriodLabel": {"description": "The name of the segment of a time field of 12 hours that holds AM or PM, which assistive technology reads (design §13.1, \"区切られた欄\")."},
+  "fieldRequiredError": "This field is required.",
+  "@fieldRequiredError": {"description": "The error a field's validation finds in an empty value of a field that needs one, which the field shows and assistive technology reads (design §13.1, \"文字の入力の組\", \"必須\")."}
 }

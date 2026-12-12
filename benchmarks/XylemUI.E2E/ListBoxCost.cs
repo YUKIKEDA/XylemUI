@@ -30,8 +30,8 @@ namespace XylemUI.E2E;
 //      (group_shift_down). The same list with StickyGroupHeaders off runs Down again (group_down_unstuck, with
 //      unstuck_make_row_bytes and unstuck_make_header_bytes), so that the cost of the header that stays is the difference.
 //      In a fourth list, of the same items in one group, Down runs 1,200 from Home twice and the second run is measured
-//      (one_group_down): its places in the group pass the records the list keeps for them (RowInfoLimit), so the records are made
-//      again.
+//      (one_group_down): its places in the group run to 1,200, past the 1,024 records of places the list kept before row B13, which
+//      it then made again as the keys moved; the list now gives the places as numbers and keeps no record.
 //   2. Typing: four items near the top are named alpha, bravo, charlie, and delta, and a, b, c, d are typed in turn, each more than a
 //      second after the one before, so that each starts a search; d's search starts after the item and finds it, and a's after delta
 //      goes round the 10,000 items (type_round).
@@ -42,6 +42,12 @@ namespace XylemUI.E2E;
 //      and back and forth by 10 inside group 50, which changes none. The offsets are chosen so that the range's ends make no row;
 //      the step back across the start makes group 49's header again, which stays at the start out of the range
 //      (sticky_change_making).
+//   5. Moving rows (row B4's fifth implementation PR), in a list whose app swaps between orders it made before, so that its own
+//      writes allocate nothing: Alt+Down on item 5, which moves it past item 6, and Alt+Up, which moves it back (move_down,
+//      move_up), and the same change of the items written with no key (items_swap). A drag of item 2 over the list: moves between y 135 and y 155, which change the place (the gap moves from before
+//      item 7 to before item 8, and the rows between shift; drag_gap_change), and between y 135 and y 137, which do not
+//      (drag_gap_same). The drop: item 2 dragged to before item 8 and released, then dragged back to before item 3 and released; the
+//      release is measured (drop). Below the list, a check box's row turned by Space (check_row_space).
 internal static class ListBoxCost
 {
     private const int Items = 10_000;
@@ -95,7 +101,134 @@ internal static class ListBoxCost
             OneGroup(report, scene, rowBytes, headerBytes);
         }
 
+        using (var scene = new ListBoxScene(0, moves: true))
+        {
+            Moves(report, scene);
+            Drags(report, scene);
+            Drops(report, scene);
+            CheckRowSpace(report, scene);
+        }
+
         return 0;
+    }
+
+    // Alt+Down and Alt+Up on item 5, by turns: the app swaps the orders.
+    private static void Moves(Report report, ListBoxScene scene)
+    {
+        scene.Key(Key.Home, KeyModifiers.None);
+        for (int i = 0; i < 5; i++)
+        {
+            scene.Key(Key.Down, KeyModifiers.None);
+        }
+
+        scene.Settle();
+        var down = new Tally(Steps);
+        var up = new Tally(Steps);
+        int keys = 0;
+        for (int i = -Warm; up.Inside.Count < Steps; i++)
+        {
+            keys++;
+            bool forward = (i & 1) == 0;
+            Stage stage = scene.Step(() => scene.Key(forward ? Key.Down : Key.Up, KeyModifiers.Alt));
+            if (i >= 0)
+            {
+                (forward ? down : up).Add(stage);
+            }
+        }
+
+        scene.CheckMoves(keys, 5);
+        down.Inside.Write(report, "move_down");
+        up.Inside.Write(report, "move_up");
+        report.Number("move_making_steps", down.Made.Count + up.Made.Count);
+
+        // The same change of the items written by the app with no key: what the list does for any change of 10,000 items.
+        var swaps = new Tally(Steps);
+        for (int i = -Warm; swaps.Inside.Count < Steps; i++)
+        {
+            Stage stage = scene.Step(scene.Swap);
+            if (i >= 0)
+            {
+                swaps.Add(stage);
+            }
+        }
+
+        swaps.Inside.Write(report, "items_swap");
+    }
+
+    // A drag of item 2 (y 50) over the list: between y 135 and 155 the place changes, between 135 and 137 it does not.
+    private static void Drags(Report report, ListBoxScene scene)
+    {
+        scene.Settle();
+        scene.Press(10, 50);
+        scene.Move(10, 60);
+        scene.Move(10, 135);
+        scene.Settle();
+        var change = new Tally(Steps);
+        var same = new Tally(Steps);
+        for (int i = -Warm; same.Inside.Count < Steps; i++)
+        {
+            int y = (i & 3) switch
+            {
+                0 => 155,
+                2 => 137,
+                _ => 135,
+            };
+            Stage stage = scene.Step(() => scene.Move(10, y));
+            if (i >= 0)
+            {
+                (y == 137 || (y == 135 && (i & 3) == 3) ? same : change).Add(stage);
+            }
+        }
+
+        scene.CheckGap();
+        scene.Cancel();
+        scene.Settle();
+        change.Inside.Write(report, "drag_gap_change");
+        same.Inside.Write(report, "drag_gap_same");
+        report.Number("drag_making_steps", change.Made.Count + same.Made.Count);
+    }
+
+    // Item 2 dragged before item 8 and released, then from its new place (index 7, y 150) before item 3 (y 45) and released.
+    private static void Drops(Report report, ListBoxScene scene)
+    {
+        var drops = new Tally(Steps);
+        for (int i = -Warm; drops.Inside.Count + drops.Made.Count < Steps; i++)
+        {
+            bool there = (i & 1) == 0;
+            int from = there ? 50 : 150;
+            int to = there ? 155 : 45;
+            scene.Press(10, from);
+            scene.Move(10, from + 10);
+            scene.Move(10, to);
+            scene.Settle();
+            Stage stage = scene.Step(() => scene.Drop(10, to));
+            if (i >= 0)
+            {
+                drops.Add(stage);
+            }
+        }
+
+        scene.CheckDrops();
+        drops.Inside.Write(report, "drop");
+        report.Number("drop_making_steps", drops.Made.Count);
+    }
+
+    // Space on the check box's row below the list.
+    private static void CheckRowSpace(Report report, ListBoxScene scene)
+    {
+        scene.FocusCheckRow();
+        var steps = new Tally(Steps);
+        for (int i = -Warm; steps.Inside.Count < Steps; i++)
+        {
+            Stage stage = scene.Step(() => scene.Key(Key.Space, KeyModifiers.None));
+            if (i >= 0)
+            {
+                steps.Add(stage);
+            }
+        }
+
+        scene.CheckChecks(Steps + Warm);
+        steps.Inside.Write(report, "check_row_space");
     }
 
     // The bytes of making an item's row, and in a list of groups a header's: scroll steps of one row from the top, each making a row
@@ -402,13 +535,23 @@ internal static class ListBoxCost
         // The item of each row, by its node's slot: a slot a dropped row frees is taken by a row made after it, so that the map stops
         // growing once the rows' slots are all used (keyed by the handle, it would keep a key for every row ever made).
         private readonly Dictionary<int, int> _rowItems = [];
+        private readonly Signal<bool> _checked = Signal.Create(false);
         private Element _box;
+        private Element _checkRow;
+        private Signal<IReadOnlyList<int>>? _list;
+        private IReadOnlyList<int>? _first;
+        private IReadOnlyList<int>? _swapped;
+        private IReadOnlyList<int>? _dropped;
+        private int _moves;
+        private int _drops;
+        private int _turns;
         private ScrollState? _scroll;
         private int _made;
         private int _madeHeaders;
 
-        // groupItems: the items in a group, 0 for a list with no groups; sticky: whether a group's header stays at the start.
-        public ListBoxScene(int groupItems, bool sticky = true)
+        // groupItems: the items in a group, 0 for a list with no groups; sticky: whether a group's header stays at the start; moves:
+        // whether the rows move, the app swapping orders made before, with a check box's row below the list.
+        public ListBoxScene(int groupItems, bool sticky = true, bool moves = false)
         {
             for (int i = 0; i < _texts.Length; i++)
             {
@@ -416,6 +559,10 @@ internal static class ListBoxCost
             }
 
             int[] items = [.. Enumerable.Range(0, Items)];
+            int[] swapped = [.. items];
+            (swapped[5], swapped[6]) = (6, 5);
+            int[] dropped = [0, 1, 3, 4, 5, 6, 7, 2, .. items[8..]];
+            (_first, _swapped, _dropped) = (items, swapped, dropped);
             NodeHandle root = _tree.CreateNode(new LayoutStyle());
             _frames = new WindowFrames(_tree, root, new NoTarget(), _atlas, _scheduler, default, time: _time);
             _input = new WindowInput(_tree, _frames, new NoPlatform());
@@ -429,8 +576,11 @@ internal static class ListBoxCost
                         TextOf = i => _texts[i],
                         RubberBandLook = Band,
                         StickyGroupHeaders = sticky,
+                        OnMove = moves ? Moved : null,
+                        MovePreview = moves ? static _ => Box().Width(40).Height(RowHeight) : null,
                     };
-                    IReadOnlySignal<IReadOnlyList<int>> list = Signal.Create<IReadOnlyList<int>>(items);
+                    Signal<IReadOnlyList<int>> list = Signal.Create<IReadOnlyList<int>>(items);
+                    _list = list;
                     _box = (
                         groupItems > 0
                             ? ListBox(list, static i => i, _selection, MakeRow, i => i / groupItems, MakeHeader, options)
@@ -439,7 +589,8 @@ internal static class ListBoxCost
                         .Width(320)
                         .Height(400)
                         .Padding(0, 0, 20, 0);
-                    _tree.AppendChild(root, Column(_box).Node);
+                    _checkRow = CheckRow(_checked, Box().Width(320).Height(RowHeight));
+                    _tree.AppendChild(root, (moves ? Column(_box, _checkRow) : Column(_box)).Node);
                 });
             }
             finally
@@ -536,6 +687,66 @@ internal static class ListBoxCost
 
         public void Release(int x, int y) => Pointer(PointerInputKind.Up, x, y, PointerButton.Left, PointerButtons.None, 1);
 
+        // Writes the other of the two orders of items 5 and 6.
+        public void Swap() => _list!.Set(ReferenceEquals(_list.Peek(), _first) ? _swapped! : _first!);
+
+        // A release that ends a drag of item 2, counted.
+        public void Drop(int x, int y)
+        {
+            _turns++;
+            Release(x, y);
+        }
+
+        // Esc cancels the drag; the button's up after it moves nothing.
+        public void Cancel()
+        {
+            Key(XylemUI.Key.Escape, KeyModifiers.None);
+            Release(10, 135);
+        }
+
+        public void FocusCheckRow()
+        {
+            _ = _tree.Focus.Focus(_checkRow.Node);
+            Settle();
+        }
+
+        // Every Alt and arrow asked for a move, and the item moved has the focus.
+        public void CheckMoves(int keys, int item)
+        {
+            if (_moves != keys || FocusedItem() != item)
+            {
+                throw new InvalidOperationException($"The keys asked for {_moves} moves, with the focus on item {FocusedItem()}.");
+            }
+        }
+
+        // The drag shows the place before item 7 (y 135): item 6's row moved up by a row's length.
+        public void CheckGap()
+        {
+            NodeHandle six = FindRow(6);
+            if (six.IsNone || _tree.Nodes.GetRef(six).Visual?.Transform is not { M32: -RowHeight })
+            {
+                throw new InvalidOperationException("The drag did not move item 6's row up.");
+            }
+        }
+
+        // Every release asked for its move.
+        public void CheckDrops()
+        {
+            if (_drops != _turns)
+            {
+                throw new InvalidOperationException($"{_turns} releases asked for {_drops} moves.");
+            }
+        }
+
+        // Each Space turned the check box's row.
+        public void CheckChecks(int presses)
+        {
+            if (_checked.Peek() != ((presses & 1) == 1))
+            {
+                throw new InvalidOperationException("Space did not turn the check box's row each time.");
+            }
+        }
+
         // The animations' tick at the frame's time, which scrolls the list while the band is past its edge; the frame's own tick
         // after it, at the same time, scrolls it by nothing.
         public void Tick() => _tree.Animations.Tick(_time.GetElapsedTime(0));
@@ -595,6 +806,33 @@ internal static class ListBoxCost
         }
 
         private static Element Band() => Box().Background(new Paint(Color.FromRgb(0x3366CC)));
+
+        // The app's moves: Alt and the arrows swap items 5 and 6; a drop puts item 2 before item 8, and the next puts it back.
+        private void Moved(IReadOnlyList<int> keys, MoveTarget<int> target)
+        {
+            if (keys.Count == 1 && keys[0] == 2)
+            {
+                _drops++;
+                _list!.Set(target.Before == 8 ? _dropped! : _first!);
+                return;
+            }
+
+            _moves++;
+            _list!.Set(ReferenceEquals(_list.Peek(), _first) ? _swapped! : _first!);
+        }
+
+        private NodeHandle FindRow(int item)
+        {
+            for (NodeHandle at = _tree.Nodes.GetRef(_box.Node).FirstChild; !at.IsNone; at = _tree.Nodes.GetRef(at).NextSibling)
+            {
+                if (_rowItems.TryGetValue(at.Index, out int found) && found == item)
+                {
+                    return at;
+                }
+            }
+
+            return default;
+        }
 
         private void Pointer(PointerInputKind kind, int x, int y, PointerButton button, PointerButtons buttons, int clicks) =>
             _input.Handle(new PointerInput(kind, x, y, button, buttons, KeyModifiers.None, clicks, TimeSpan.Zero, PointerType.Mouse));

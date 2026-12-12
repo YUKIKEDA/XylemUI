@@ -115,5 +115,6 @@
   "timePickerMinuteLabel": "分",
   "@timePickerMinuteLabel": {"x-xylem-flutter": "material"},
   "dateTimeSecondLabel": "秒",
-  "dateTimeDayPeriodLabel": "午前/午後"
+  "dateTimeDayPeriodLabel": "午前/午後",
+  "fieldRequiredError": "この項目は必須です。"
 }

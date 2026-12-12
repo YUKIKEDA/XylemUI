@@ -119,7 +119,7 @@ internal sealed class FocusManager
         for (NodeHandle at = node; !at.IsNone; at = Tree.Nodes.GetRef(at).Parent)
         {
             ref UiNode a = ref Tree.Nodes.GetRef(at);
-            if (a.HidesSubtree || a.Input is { Inert: true })
+            if (a.HidesSubtree || a.IsInert)
             {
                 return false;
             }

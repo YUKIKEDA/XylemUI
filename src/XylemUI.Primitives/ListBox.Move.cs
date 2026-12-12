@@ -1,0 +1,313 @@
+using System.Numerics;
+using System.Runtime.InteropServices;
+using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
+
+namespace XylemUI.Primitives;
+
+/// <content>
+/// The list box's requests to move rows (design §13.1, "Reordering").
+/// </content>
+public static partial class Primitive
+{
+    // What a list box's row carries while it is dragged: the list it is of, so that no other list takes it (the answer to design
+    // §13.1's question 33). The list keeps the rows that move.
+    private sealed class ListMoveDrag(object owner)
+    {
+        public object Owner { get; } = owner;
+    }
+
+    private partial class ListBoxState<T, TKey>
+    {
+        // The keys of the rows a move takes, in the order of the items, and whether they are the selected rows.
+        private readonly List<TKey> _moving = [];
+        private readonly List<int> _movingIndices = [];
+        private bool _movingSelected;
+
+        // The focused row a key's move asked for, which the list brings into view once the app has moved it.
+        private TKey _reveal = default!;
+        private bool _hasReveal;
+
+        // The drag: its value, the key of the row dragged, and the place among the items where the rows would go (the index of the
+        // item they would go before, the count for the end); -1 while the pointer is over no place of the list.
+        private ListMoveDrag? _dragValue;
+        private TKey _dragKey = default!;
+        private bool _dragging;
+        private int _gap = -1;
+
+        // Whether the rows move (design §13.1, "Reordering"): a list with groups does not move its rows, as WinUI's does not (round 3's
+        // question 16).
+        protected virtual bool CanMove => _settings.OnMove is not null;
+
+        // The rows a move takes from a row: the selected rows in the order of the items when the row is selected, and else the row
+        // alone (round 1's question 11, WinUI's ListViewBase_Partial_Reorder.cpp lines 624 to 630). The keys go into the list's own
+        // buffer; the first and the last index are returned.
+        private (int First, int Last) Gather(TKey k)
+        {
+            _moving.Clear();
+            _movingSelected = _mode != SelectionMode.None && selection.PeekSelected(k);
+            if (!_movingSelected)
+            {
+                _moving.Add(k);
+                int at = IndexOf(k);
+                return (at, at);
+            }
+
+            // The selected keys found by their indices and put in the items' order, so that a few rows selected among many items take
+            // no walk of the items; a selection that holds the keys left out (after Select all) walks them.
+            if (!selection.HoldsLeftOut)
+            {
+                _movingIndices.Clear();
+                foreach (TKey held in selection.HeldKeys)
+                {
+                    if (_indexOf.TryGetValue(held, out int index))
+                    {
+                        _movingIndices.Add(index);
+                    }
+                }
+
+                Span<int> indices = CollectionsMarshal.AsSpan(_movingIndices);
+                indices.Sort();
+                foreach (int index in indices)
+                {
+                    _moving.Add(KeyAt(index));
+                }
+
+                return (indices[0], indices[^1]);
+            }
+
+            int first = -1;
+            int last = -1;
+            for (int i = 0; i < _items.Count; i++)
+            {
+                TKey item = KeyAt(i);
+                if (selection.PeekSelected(item))
+                {
+                    _moving.Add(item);
+                    first = first < 0 ? i : first;
+                    last = i;
+                }
+            }
+
+            return (first, last);
+        }
+
+        private bool Moving(int index) => _movingSelected ? selection.PeekSelected(KeyAt(index)) : Keys.Equals(KeyAt(index), _moving[0]);
+
+        // Asks the app to move the gathered rows to a place among the items: before the first item at or after it that does not move,
+        // or to the end. A move that leaves the order as it is (the rows are next to each other and would go before the item after
+        // the last of them) asks nothing. Returns whether it asked.
+        private bool Ask(int first, int last, int place)
+        {
+            int count = _items.Count;
+            int before = Math.Clamp(place, 0, count);
+            while (before < count && Moving(before))
+            {
+                before++;
+            }
+
+            if (last - first + 1 == _moving.Count && before == last + 1)
+            {
+                return false;
+            }
+
+            MoveTarget<TKey> target = before < count ? new(KeyAt(before), AtEnd: false) : new(default!, AtEnd: true);
+            _settings.OnMove!(_moving, target);
+            return true;
+        }
+
+        // Alt and an arrow (design §13.1, "Reordering", the answer to question 31): the rows go one place toward the start, before the
+        // item before the first of them, or toward the end, past the item after the last of them. At an end, rows apart gather there.
+        // The focused row is brought into view once the app has moved it.
+        private void MoveOnePlace(Row row, bool forward)
+        {
+            (int first, int last) = Gather(row.Key);
+            (_reveal, _hasReveal) = (row.Key, true);
+
+            // The reveal waits for the items the app writes in the call; an app that writes none (it refused the move, or writes it
+            // later) leaves no reveal that a later change of the items would run.
+            if (!Ask(first, last, forward ? last + 2 : first - 1) || ReferenceEquals(items.Get(), _items))
+            {
+                _hasReveal = false;
+            }
+        }
+
+        // Brings the focused row a key's move asked for into view, once the list has the moved items. The effect is made after the
+        // virtualized rows', so that the rows have the items' new order when it runs.
+        private void RevealMoved()
+        {
+            _ = items.Get();
+            if (!_hasReveal)
+            {
+                return;
+            }
+
+            _hasReveal = false;
+            if (_indexOf.TryGetValue(_reveal, out int index))
+            {
+                _list.ScrollToIndex(RowIndex(index));
+            }
+        }
+
+        // A row of a list whose rows move is a drag source (design §7, "Drag and drop"; §13.1, "Reordering"): the drag's preview is the
+        // app's MovePreview of the rows that move, or the row's look made again for its item (the answer to question 30).
+        private void MakeDraggable(Element element, Row row, IReadOnlySignal<T> item)
+        {
+            _ = element.DragSource(
+                () => BeginDrag(row.Key),
+                new DragSourceOptions
+                {
+                    Preview = () =>
+                        _settings.MovePreview is { } preview
+                            ? preview(_moving)
+                            : look(new ListRowLook<T>(item, Signal.Create(selection.PeekSelected(row.Key)))),
+                    Allowed = DragEffects.Move,
+                    Ended = _ => EndDrag(),
+                }
+            );
+        }
+
+        // The list's box takes its own rows' drags, and no other's (question 33).
+        private void AcceptMoves(Element box) =>
+            _ = box.DropTarget(
+                new DropTargetOptions<ListMoveDrag>
+                {
+                    CanDrop = drag => drag.Owner == this,
+                    Accepts = DragEffects.Move,
+                    Enter = DragOver,
+                    Over = DragOver,
+                    Leave = DragLeft,
+                    Drop = Dropped,
+                }
+            );
+
+        private ListMoveDrag BeginDrag(TKey k)
+        {
+            _ = Gather(k);
+            (_dragKey, _dragging, _gap) = (k, true, -1);
+            return _dragValue ??= new ListMoveDrag(this);
+        }
+
+        // The pointer over the list: the place where the rows would go, by the middles of the items' rows, and the rows moved to show
+        // it (question 29).
+        private void DragOver(in DragEvent<ListMoveDrag> e)
+        {
+            int place = PlaceAt(e.Position);
+            if (place != _gap)
+            {
+                _gap = place;
+                ShowGap();
+            }
+        }
+
+        private void DragLeft(in DragEvent<ListMoveDrag> e)
+        {
+            if (_gap >= 0)
+            {
+                _gap = -1;
+                ShowGap();
+            }
+        }
+
+        private void Dropped(in DragEvent<ListMoveDrag> e)
+        {
+            int place = PlaceAt(e.Position);
+            if (_dragging && _indexOf.ContainsKey(_dragKey))
+            {
+                (int first, int last) = Gather(_dragKey);
+                _ = Ask(first, last, place);
+            }
+        }
+
+        // The end of the drag, whichever way it ended: the rows go back to their places.
+        private void EndDrag()
+        {
+            _dragging = false;
+            _gap = -1;
+            ShowGap();
+        }
+
+        // The place among the items under a point in the box's border box: the index of the item whose row's first half holds the
+        // point, or the index after an item whose second half does; the rows' positions are those of the layout, measured or
+        // estimated, not moved by the gap.
+        private int PlaceAt(Vector2 position)
+        {
+            if (_tree.VirtualHostOf(_box) is not { } host || host.Count == 0)
+            {
+                return 0;
+            }
+
+            float main = MainOf(position + _list.Scroll.OffsetValue) - MainStart(host.Horizontal);
+            int index = host.IndexAt(Math.Max(main, 0));
+            return main >= host.PositionOf(index) + (host.LengthOf(index) / 2) ? index + 1 : index;
+        }
+
+        private float MainOf(Vector2 point) => _settings.Orientation == SemanticsOrientation.Horizontal ? point.X : point.Y;
+
+        // Where the rows start in the box's border box along the axis: past its border and its padding.
+        private float MainStart(bool horizontal)
+        {
+            ref UiNode box = ref _tree.Nodes.GetRef(_box);
+            float basis = box.Parent.IsNone ? 0 : _tree.Nodes.GetRef(box.Parent).Layout.Rect.Width;
+            Edges border = EdgeInsets.ResolveOrZero(box.Layout.Style.Border, basis);
+            Edges padding = EdgeInsets.ResolveOrZero(box.Layout.Style.Padding, basis);
+            return horizontal ? border.Left + padding.Left : border.Top + padding.Top;
+        }
+
+        // Moves the made rows to show the place, as Flutter's reorderable list opens a gap (widgets/reorderable_list.dart lines 1315 to
+        // 1340): the rows between the dragged row and the place move by its length, toward where it was, and the dragged row moves to
+        // the place. With no place, every row is back at its own.
+        private void ShowGap()
+        {
+            foreach (KeyValuePair<TKey, Row> pair in _rowOf)
+            {
+                PlaceRow(pair.Value);
+            }
+        }
+
+        // The shift of one made row for the drag's place; a row made while the drag goes on takes it too (MakeRow).
+        private void PlaceRow(Row row)
+        {
+            float shift = 0;
+            if (
+                _dragging
+                && _gap >= 0
+                && _tree.VirtualHostOf(_box) is { } host
+                && _indexOf.TryGetValue(_dragKey, out int dragged)
+                && _indexOf.TryGetValue(row.Key, out int index)
+            )
+            {
+                float length = host.LengthOf(dragged);
+                if (index == dragged)
+                {
+                    shift =
+                        _gap < dragged ? host.PositionOf(_gap) - host.PositionOf(dragged)
+                        : _gap > dragged + 1 ? host.PositionOf(_gap) - length - host.PositionOf(dragged)
+                        : 0;
+                }
+                else if (_gap <= index && index < dragged)
+                {
+                    shift = length;
+                }
+                else if (dragged < index && index < _gap)
+                {
+                    shift = -length;
+                }
+            }
+
+            if (shift == 0 && !row.Shifted)
+            {
+                return;
+            }
+
+            row.Shifted = shift != 0;
+            Matrix3x2? move =
+                shift == 0 ? null
+                : _settings.Orientation == SemanticsOrientation.Horizontal ? Matrix3x2.CreateTranslation(shift, 0)
+                : Matrix3x2.CreateTranslation(0, shift);
+            if (_tree.Nodes.IsAlive(row.Node))
+            {
+                _tree.SetTransform(row.Node, move);
+            }
+        }
+    }
+}

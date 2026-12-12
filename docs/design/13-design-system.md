@@ -883,16 +883,16 @@ public sealed record TabStripOptions<T>
     public SemanticsOrientation Orientation { get; init; } = SemanticsOrientation.Horizontal;   // 縦の帯（9 巡目）
     public TabSelection Selection { get; init; }                 // 既定は Automatic。実装の 4（Stepper）で足す
     public Func<T, bool>? IsEnabled { get; init; }               // null はいつも使える（1 巡目の 3）
-    public Func<T, bool>? IsClosable { get; init; }              // null は閉じられない（1 巡目の 3。WinUI の IsClosable）。実装の 3 で足す
-    public Action<T>? CloseRequested { get; init; }              // 閉じる要求（9 巡目）。一覧から消すのはアプリ。実装の 3 で足す
-    public Action<T, int>? MoveRequested { get; init; }          // 並べ替えの要求（新しい位置）。決定（PR #1091 の問い 2）。実装の 3 で足す
+    public Func<T, bool>? IsClosable { get; init; }              // null は閉じられない（1 巡目の 3。WinUI の IsClosable）。実装の 3 で足した
+    public Action<T>? CloseRequested { get; init; }              // 閉じる要求（9 巡目）。一覧から消すのはアプリ。実装の 3 で足した
+    public Action<T, int>? MoveRequested { get; init; }          // 並べ替えの要求（取り除いてから入れる位置。PR #1237 のレビューの後の決定の 1）。決定（PR #1091 の問い 2）。実装の 3 で足した
     public Func<Element>? Leading { get; init; }                 // 帯の前の口（1 巡目の 5）
     public Func<Element>? Trailing { get; init; }                // 帯の後ろの口（1 巡目の 5）
     public Func<ScrollButtonLook, Element>? ScrollButton { get; init; }   // あふれた時のスクロールのボタンの見た目（2 巡目の 8）。null はボタンを作らない（提案）
-    public Func<Element>? CloseButton { get; init; }             // 閉じるボタンの中身（アイコン）。ボタンは部品が作る（4 巡目の 3）。実装の 3 で足す
+    public Func<Element>? CloseButton { get; init; }             // 閉じるボタンの中身（アイコン）。ボタンは部品が作る（4 巡目の 3）。実装の 3 で足した
 }
 
-// 状態はシグナルで渡す（オーナーの決定。下の「見た目の関数に渡す状態」）。IsClosable と CloseButton は実装の 3 で足す
+// 状態はシグナルで渡す（オーナーの決定。下の「見た目の関数に渡す状態」）。IsClosable と CloseButton は実装の 3 で足した（CloseButton は閉じるボタンを作らない時とドラッグのプレビューで null）
 public readonly record struct TabLook<T>(IReadOnlySignal<T> Item, IReadOnlySignal<bool> IsSelected, IReadOnlySignal<bool> IsEnabled,
     IReadOnlySignal<bool> IsClosable, Element? CloseButton);
 public enum ScrollDirection : byte { Backward, Forward }
@@ -969,16 +969,34 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
 - **帯の口（1 巡目の 5 で決定）:** 帯の前と後ろに `Leading`・`Trailing` の口を置く。「追加」のボタンは部品に持たせず、アプリが後ろの口に置く普通のボタンにし、帯の矢印の輪には入れない（APG は tablist の中に役 tab の要素だけを置く）。WinUI は `TabStripHeader`・`TabStripFooter` を持ち（`TabView.idl` 113〜117 行目）、zed の `TabBar` は `start_children`・`end_children` を持つ（`crates/ui/src/components/tab_bar.rs` 10〜12 行目）
 - **閉じること（9 巡目。中ボタンは 1 巡目の 6 で決定）:** 閉じる操作は `CloseRequested` の要求として出し、一覧から消すのはアプリである（WinUI の `TabCloseRequested`）。閉じられるタブ（`IsClosable`）は、閉じるボタン、Delete、Ctrl+F4、中ボタンの押して離す操作で要求を出す。中ボタンは、WinUI がポインタを捕まえて離した時に `RequestClose` を呼び（`TabViewItem.cpp` 418〜425・449〜459 行目）、zed もクリックで閉じる（`crates/workspace/src/pane.rs` 2942〜2944 行目）
   - 閉じるボタンは Tab で止まらない（WinUI の `TabView.xaml` 576 行目の `IsTabStop="False"`）。タブの子の Button として a11y の木に残す（2 巡目の 7 で決定）
+  - **実装の 3 つ目で決めたこと（2026-12-12、オーナーが問い 1〜9 をすべて推奨のとおりに決定。[Issue #1089 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7642620371)）:** 下では「実装の 3 つ目の問い N」と書く
+    - **中ボタン（問い 5）:** タブの上で押し、同じタブの上で離した時だけ閉じる要求を出す（zed の `on_aux_click`、`pane.rs` 2942〜2951 行目。左ボタンのクリックと同じ）。WinUI は捕まえたポインタを離した位置を見ずに閉じる（`TabViewItem.cpp` 449〜459 行目）が、押した後で外して離せば取り消せる形を採る。押しても選ばず、フォーカスも動かさない
+    - **閉じた後のフォーカス（問い 6）:** 閉じたタブ（その閉じるボタンを含む）にフォーカスがあったら、アプリが一覧から消した後に選び直したタブへ動かす。WinUI も次、無ければ前のフォーカスできるタブへ動かし（`TabView.cpp` 1017〜1086 行目）、選び直しの規則（次、無ければ前）と同じタブになる。閉じたタブの中身にフォーカスがあったら（中身からの Ctrl+F4、閉じるボタンの押下）、Ctrl+Tab と同じく、新しい中身で最後にフォーカスのあったノード、無ければ最初のノード、無ければタブへ動かす。どちらも、部品が出した要求の後の一覧の変化にだけ働く
+    - **閉じるボタン（問い 7）:** `TabStripOptions.CloseButton`・`IsClosable`・`CloseRequested` がそろった時だけ、各タブにボタンを作って `TabLook.CloseButton` で渡す（そろわない時は null）。今閉じられないタブではボタンを `Hidden` にする（WinUI の `UpdateCloseButton` は `IsClosable` が false なら Collapsed、`TabViewItem.cpp` 251〜258 行目）。押してもフォーカスを動かさず、タブも選ばない
+    - **キーと動作（問い 8）:** 帯の Delete は動作 `tabstrip::Close`、Tabs の Ctrl+F4 は `tabs::Close` である。閉じられないタブ、`CloseRequested` が無い時は、キーを祖先へ渡す（WinUI の Ctrl+F4 は閉じられない時に Handled を立てない、`TabView.cpp` 1547〜1566 行目）
   - 閉じるボタンは部品が作る（押した時の閉じる要求、名前、Tooltip、Tab で止まらないこと、a11y の子）。中身（アイコン）は `TabStripOptions.CloseButton` で受け、できたボタンを `TabLook.CloseButton` で `tab` の関数に渡し、テーマがタブの中に置く。4 巡目の 3 で決定。zed もペインが閉じるボタンを作り（`crates/workspace/src/pane.rs` 3021 行目）、`Tab` の `end_slot` に渡す（`crates/ui/src/components/tab.rs` 74 行目）
 - **並べ替え（9 巡目）:** キー（Ctrl+Shift+PageUp・PageDown）と行 DD1 のドラッグで並べ替える。一覧はアプリのシグナルなので、部品は `MoveRequested(item, newIndex)` を出し、アプリが一覧を書き換える。決定（PR #1091 の問い 2）。閉じることと同じく、一覧を持つ側が書く形である
+  - **実装の 3 つ目で決めたこと（上の「閉じること」と同じコメント）:**
+    - **落とす位置（問い 1）:** タブの上に落とすと、そのタブの位置へ動かす（zed の `handle_tab_drop(ix)`、`pane.rs` 2983〜2987 行目）。帯の中でタブの外に落とすと末尾へ動かす（同 3716〜3719 行目の `items.len()`）。ドラッグ中のポインタの動きでは位置を計算しない
+    - **動かす時（問い 2）:** 落とした時に 1 回だけ `MoveRequested` を出す（zed）。ドラッグ中に並びを動かさない
+    - **ドラッグ中の見た目（問い 3）:** プレビューは、`tab` の関数をもう一度呼んで作ったタブの見た目である（zed の `DraggedTab` の `Render` はタブを描く、`pane.rs` 5055〜5080 行目）。プレビューの `TabLook.CloseButton` は null である。落とし先のタブには DD1 の drag-over の状態（`DragOver` のスタイル）だけを付け、公開の型は足さない
+    - **ドラッグできる範囲（問い 4）:** 同じ帯の中だけである。値は部品の内部の型で、ほかの帯とアプリの落とし先は受けない。帯の間の移動と帯の外へ出すことは行 DK1 である。`MoveRequested` の無い帯はドラッグを作らない。使えないタブはドラッグを始めない（Disabled のノードは押下を受けない）が、落とし先にはなる（下の「PR #1237 のレビューの後に決めたこと」の 4）。ドラッグはタブを選ばない（DD1 ではドラッグを始めた押下はクリックにならない）
+    - **キー（問い 8）:** 端では何もせず、回らない（zed の `swap_item_left`・`swap_item_right` は端で戻る、`pane.rs` 1561〜1590 行目）。動作は `tabs::MovePrevious`・`tabs::MoveNext` で、端と `MoveRequested` の無い時はキーを祖先へ渡す
+  - **PR #1237 のレビューの後に決めたこと（2026-12-12、オーナーが 6 点とも推奨のとおりに決定。[PR #1237 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1237#issuecomment-7644295917)）:** 問い 1〜9 の答えに無く、実装の 3 つ目の PR が選んで、レビューが問いにした 6 点である
+    1. **並べ替えの新しい位置:** `MoveRequested` の位置は、一覧から取り除いてから入れる位置である（Flutter の `onReorderItem`、`widgets/reorderable_list.dart` 36〜50 行目）
+    2. **使えない隣:** キーでの並べ替えは、使えない隣のタブとも入れ替わる
+    3. **並べ替えの後:** 選ばれたタブはフォーカスを保ち、帯があふれていれば見える所へスクロールする（キーとドラッグのどちらでも）。この追随と、閉じた後のフォーカスの追随は、部品が要求を出した後の、次の一覧の変更にだけ働く。アプリが要求を断って一覧を変えなければ何も起きず、ほかの理由で一覧が先に変わると追随はそこで消える
+    4. **使えないタブの上へのドロップ:** 使えないタブは Disabled なので、DD1 の落とし先にならない（§7「ドラッグ＆ドロップ」）。帯の全体を落とし先にし、落とした点の下のタブの位置を引くので、使えないタブの上に落としてもそのタブの位置へ動く
+    5. **`TabLook.IsClosable`:** `IsClosable` と `CloseRequested` の両方がある時だけ true になり、片方でも無ければ false である
+    6. **使えないタブ:** 使えないタブ（`IsEnabled` が false）は閉じられない。閉じるボタンもタブの Disabled で使えず、選ばれていても Ctrl+F4 はキーを祖先へ渡す
 - **あふれた時（9 巡目。ボタンは 2 巡目の 8 で決定）:** 帯がはみ出したら帯の中をスクロールし、選ばれたタブを見える所へ動かす。前と後ろのスクロールのボタンは行 B1 の RepeatButton で、Tab で止まらず、a11y の木から外す（WinUI の `TabView.xaml` 158・164 行目の `AccessibilityView="Raw"`、ボタンの種類は `TabView.cpp` 643・661 行目）。UIA の Scroll のパターンは行 AX4 と行 AX2 にある（9 巡目）
   - **実装の 2 つ目の提案（オーナーの決定ではない）:** ボタンは `ScrollButton` を渡した時だけ作る（WinUI の `TabView` はボタンを型紙に常に持ち（`TabView.xaml` 157〜164 行目）、Fluent v9 の `TabList` はあふれを扱わず、アプリが `Overflow` とメニューで包む（`react-tabs/stories/src/Tabs/TabListWithOverflow.stories.tsx` 231〜242 行目））。帯があふれている間だけ見せ（WinUI の `TabView.cpp` 1306〜1311 行目）、端に着いた側を使えなくする。押し続けると 50 ms の後に 100 ms ごとに繰り返す（`TabView.xaml` 158・164 行目の `Delay="50"`・`Interval="100"`）。1 回押すと 50 論理画素動かす（WinUI の `TabView.cpp` 30 行目の `c_scrollAmount`、1103〜1115 行目）。端からの距離が 0.1 未満なら端とみなす（同 697〜735 行目）。押してもフォーカスはタブに残る
 - **a11y の役と状態:**
 
   | 部品 | 役 | 状態・関係 |
   | --- | --- | --- |
-  | `TabStrip`（Tabs の帯、Stepper の帯を含む） | Tab（UIA の Tab、AccessKit の TabList） | `Required`（UIA の IsSelectionRequired。1 巡目の前提の事実）、向き |
-  | タブ | TabItem | 選択、Disabled、`PositionInSet`・`SizeOfSet`（2 巡目の 10）。`Controls` は Stack の中身 |
+  | `TabStrip`（Tabs の帯、Stepper の帯を含む） | Tab（UIA の Tab、AccessKit の TabList） | `Required`（UIA の IsSelectionRequired。1 巡目の前提の事実）、向き、タブの数（`SizeOfSet`。§4.4.1「数は入れ物に」で帯の節に書く。行 B13 で直した） |
+  | タブ | TabItem | 選択、Disabled、`PositionInSet`（2 巡目の 10。数は帯の節から読まれる）。`Controls` は Stack の中身 |
   | Stepper の段 | TabItem | 上に加えて、「済み」「誤り」を説明（`Description`、UIA の FullDescription）に書く（2 巡目の 9） |
   | Stack の中身 | 帯（Tabs と Stepper）と組む時は TabPanel（UIA の Pane）。単独の Stack は役を付けない（4 巡目の 4 で決定。Flutter の `TabBarView` も各ページを `SemanticsRole.tabPanel` で包む、`material/tabs.dart` 2376 行目） | 名前は選ばれたタブから labelled-by |
   | Expander・Accordion の見出し | Disclosure（AccessKit の `DisclosureTriangle`、UIA の Button と ExpandCollapse） | 開閉の状態。`HeadingLevel` がある時は、Heading（`Level`）の節の中に置く（1 巡目の 11） |
@@ -994,10 +1012,10 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
   | --- | --- | --- | --- | --- |
   | タブの帯 | 左右（縦の帯は上下） | 帯 | 次と前の使えるタブへ動いて選ぶ（自動の選択）。端で回る。右から左では左右を入れ替える（行 P03b） | 9 巡目 |
   | タブの帯 | Home・End | 帯 | 最初と最後の使えるタブ | 9 巡目 |
-  | タブの帯 | Delete | 帯 | フォーカスのあるタブが閉じられるなら閉じる要求 | 9 巡目 |
+  | タブの帯 | Delete | 帯 | フォーカスのあるタブが閉じられるなら閉じる要求（動作 `tabstrip::Close`。実装の 3 つ目の問い 8） | 9 巡目 |
   | タブの帯 | Enter・Space | — | 受けずに祖先へ渡す（ダイアログの既定のボタンなど）。行 B1 の SegmentedButton と同じ | 2 巡目の 3 |
   | Tabs | Ctrl+Tab・Ctrl+Shift+Tab、Ctrl+PageDown・Ctrl+PageUp | Tabs の根（文脈 `Tabs`） | 次と前の使えるタブを選ぶ。端で回る（WinUI の `TabView.cpp` 1517〜1545 行目） | 9 巡目、2 巡目の 2 |
-  | Tabs | Ctrl+Shift+PageUp・Ctrl+Shift+PageDown | 同じ | 選ばれたタブの並べ替えの要求 | 9 巡目、2 巡目の 2 |
+  | Tabs | Ctrl+Shift+PageUp・Ctrl+Shift+PageDown | 同じ | 選ばれたタブの並べ替えの要求（動作 `tabs::MovePrevious`・`tabs::MoveNext`。端では何もしない。実装の 3 つ目の問い 8） | 9 巡目、2 巡目の 2 |
   | Tabs | Ctrl+F4 | 同じ | 選ばれたタブが閉じられるなら閉じる要求（動作 `tabs::Close`） | 9 巡目、2 巡目の 2 |
   | Stepper | 左右（縦は上下）、Home・End | 帯 | フォーカスだけを動かす。使えない段と、順に進む時のまだ進めない段は飛ばし、端で回る（MUI の `useRovingTabIndex.ts` 190・207・311・388〜392 行目） | 2 巡目の 6 |
   | Stepper | Enter・Space | 帯 | フォーカスのある段を選ぶ（動作 `stepper::Select`、押した時に働く一点のキー） | 2 巡目の 6 |
@@ -1091,6 +1109,9 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
   7. Viewbox（`viewbox`。中身は 1,000 ノード）: 窓の大きさを変えるフレームで、中身の `layout` が走らず変形だけが変わることと、割り当て 0
   8. 1,000 個の Fluent の部品を作る費用（`theme-follow` を広げる）: 閉じた `Fluent.Expander` と `Fluent.GroupBox` を 1,000 個ずつ作る時間と割り当てと、生きている Scope
   9. NativeAOT の実行ファイルの増分（B3 の部品を使う sample の前後。ILC の map で内訳）
+  10. タブの並べ替えのキー（`tabs`。20 タブ × 2,000 ノード。実装の 3 つ目の問い 9 で決定）: Ctrl+Shift+PageDown・PageUp のフレームの段ごとの時間と割り当て。アプリが作る一覧は分けて書き、部品の割り当ては 0
+  11. タブを閉じる Delete（同じ場面。同じ問い）: 1 フレームの段ごとの時間と割り当ての値（閉じたタブの Scope を捨てるので 0 にはならない。アプリの一覧は除く）
+  12. タブのドラッグ（同じ場面。同じ問い）: タブの上を動かすフレームの時間と割り当て 0
   - 部品の PR（下の 1〜6）は、自分の場面の段ごとの時間と割り当て 0 を NativeAOT の Release で測り、割り当て 0 はヘッドレスのテストでも確かめる。テーマの PR（7）は 8 と 9 を測る（2 巡目の 1 で決定）
   - GroupBox と Stack は自分のフレームの経路を持たない。Stack の切り替えは 1 で測る（2 巡目の 11）
 - **確かめ方:** 入力は §12.4 のキーとポインタの注入で入れる
@@ -1127,7 +1148,7 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
   - 口の形（型と名前）は、3 巡目の 10〜13・19・20 で決定（下のコードの塊。[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457329843)）
   - 実装の 1 つ目が問うた 3 つ（問い 14〜16）は、2026-12-06 にオーナーがすべて推奨のとおりに決めた（オーナーの答えは「推奨案で進めてください」。[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457613081)）
     - **`FocusIndex` の戻り値（問い 14）:** `bool` である。行を作り、行の根がフォーカスを取れれば根に、取れなければ行の中の Tab の順で最初のフォーカスできるノードにフォーカスし、できたら true を返す（根に置く形は実装の 4 つ目で足した。上の「4a で書いた形」、問い 23 で決定）。フォーカスできるノードの無い行は、スクロールだけして false を返す。そのために作った行はすぐに離し、次のフレームが範囲の中の行として作る（範囲の外で layout されていない行を、a11y の段に読ませない。PR #1123 のレビューの O4）。範囲の外の番号は、`ScrollToIndex` と同じく `ArgumentOutOfRangeException` である。XylemUI の `Element.Focus()` も Avalonia の `InputElement.Focus()` も `bool` を返し、ListBox は false を見て使えない行を飛ばせる
-    - **a11y の入れ子の口（問い 15）:** `VirtualOptions.AccessibleParent`（項目の a11y の親の番号。無ければ -1）と `VirtualOptions.AccessibleItem`（行を作っていない祖先の節に書く役・名前・`Level`・位置・数・開閉）である。位置と数と深さは部品が数え、Core は節を入れ子にするだけである。子の数を知るのは部品で、WinUI の TreeView の peer も部品の木から数える（`controls/dev/TreeView/TreeViewItemAutomationPeer.cpp` 110〜161 行目）。§4.4.1「平らに並べたツリー」に節の作り方を書いた
+    - **a11y の入れ子の口（問い 15）:** `VirtualOptions.AccessibleParent`（項目の a11y の親の番号。無ければ -1）と `VirtualOptions.AccessibleItem`（行を作っていない祖先の節に書く役・名前・`Level`・位置・数・開閉）である。位置と数と深さは部品が数え、Core は節を入れ子にする。位置と数は、行 B13 で足した `VirtualOptions.AccessiblePlace`・`AccessibleCount` で部品が int で返し、Core が項目の節と入れ物の節に書く（オーナーの決定、[Issue #1229 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1229#issuecomment-7642646513)。§4.4.1「位置と数の口」）。子の数を知るのは部品で、WinUI の TreeView の peer も部品の木から数える（`controls/dev/TreeView/TreeViewItemAutomationPeer.cpp` 110〜161 行目）。§4.4.1「平らに並べたツリー」に節の作り方を書いた
     - **上に残す行のノード（問い 16）:** 元の行のノードそのものである。作る範囲の外なら作って layout し、描画とヒットの段で上へ平行移動して、ほかの行の後に描く。押すとフォーカスがその行に入り、行は元の位置へスクロールする。a11y の節も 1 つで、二重にならない。WinUI は見出しの要素そのものを留め（`dxaml/xcp/dxaml/lib/ModernCollectionBasePanel_StickyHeaders.cpp` 28〜37 行目）、Flutter の `PinnedHeaderSliver` も見出しのウィジェットそのものを留める。写しを作る形（zed の `sticky_items`）は、同じキーの行が 2 つでき、フォーカスとホバーの状態が分かれる
     - **位置の口の引数（問い 18。2026-12-07 にオーナーが推奨のとおりに決定、[PR #1123 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1123#issuecomment-7468163988)）:** `PositionOf` は番号 0 から項目の数までを受け、項目の数は最後の行の終わりの位置を返す。PageDown や「最後まで送る」処理が終わりの位置を使う（Flutter 3.47.8 の `computeMaxScrollOffset` も `childCount * itemExtent`）。その外は呼び出し側の誤りなので `ArgumentOutOfRangeException` を投げる（WinUI の `ItemsView::StartBringItemIntoView` も範囲の外で投げる。`controls/dev/ItemsView/ItemsView.cpp` 2239〜2241 行目）。`IndexAt` は空の一覧で -1 を返し（WinUI の `TryGetItemIndex` と Avalonia の `FirstRealizedIndex` と同じ慣例）、NaN と無限大で `ArgumentOutOfRangeException` を投げる。有限の位置は 0 から最後の行までに丸める
     - **上に残す行の並べ方（実装の 1 つ目で書いた形）:** 上に残す行は、ビューポートの始めの行から `StickyParent` で親をたどった鎖で、根から順に前の行の後ろに重ねる。始めの行の次の行がその行の子孫なら、始めの行も鎖に入る（開いた親へスクロールした時）。鎖の行の子孫でない次の行が、その行の終わりより前に始まると、その行を上へ押し出し、鎖はそこで終わる。描く順は深い行からで、押し出された行は上の行の下へ潜る。描画とヒットの段は行を平行移動して描き、窓の中の矩形（`WindowFrames.WindowBox`）と a11y の節の矩形も同じだけ動かす。`ScrollToIndex` と `FocusIndex` は、行の上に残る祖先の長さの分だけ、ビューポートの始めを空けて置く。上に残る行の下に隠れた行にフォーカスが移ると、その行を残る行の下へ出す
@@ -1142,6 +1163,8 @@ public sealed record VirtualOptions
     public Func<int, int>? StickyParent { get; init; } // 番号の行を上に残す親の番号。無ければ -1（3 巡目の 12 で決定）
     public Func<int, int>? AccessibleParent { get; init; }            // a11y の木で番号の節が入る親の番号。無ければ -1（問い 15 で決定）
     public Func<int, AccessibilityInfo>? AccessibleItem { get; init; } // 行を作っていない祖先の節の値（問い 15 で決定）
+    public Func<int, int>? AccessiblePlace { get; init; }             // 項目の a11y の親の中での位置。1 から。0 は無し（行 B13 で決定）
+    public Func<int, int>? AccessibleCount { get; init; }             // 項目の a11y の子の数。-1 はリストの節。0 は無し（行 B13 で決定）
 }
 
 public enum ScrollAxis : byte { Vertical, Horizontal }
@@ -1199,6 +1222,7 @@ public sealed record ListBoxOptions<T, TKey> where TKey : notnull
     public Func<T, string>? TextOf { get; init; }                // 打って探す。null なら探さない（3 巡目の 15 で決定）
     public Action<TKey>? OnInvoke { get; init; }                 // 1 巡目の 7
     public Action<IReadOnlyList<TKey>, MoveTarget<TKey>>? OnMove { get; init; }   // null でなければ並べ替えられる（3 巡目の 16 で決定）。行き先は MoveTarget（3 巡目の 21 で決定）
+    public Func<IReadOnlyList<TKey>, Element>? MovePreview { get; init; }        // 並べ替えのドラッグの像。null は行の見た目をもう 1 つ作る（実装の 5 つ目の問い 30 で決定）
     public bool RubberBand { get; init; } = true;                // 囲んで選ぶ（1 巡目の 10。Multiple と Extended で働く）
     public Func<Element>? RubberBandLook { get; init; }          // 囲みの四角の見た目。null は描かない（実装の 4b の問い 24 で決定）
     public bool StickyGroupHeaders { get; init; } = true;        // 2 巡目の 9
@@ -1318,8 +1342,16 @@ public sealed record CheckRowOptions
   - 矢印で作った範囲の外の行へ動く時は、`VirtualListState.FocusIndex` でその場で作ってフォーカスする（10 巡目。次のフレームでフォーカスする形は退けた）。PageUp・PageDown は、`PositionOf` と `IndexAt` で画面の高さだけ離れた行を引く
 - **開く動作（1 巡目の 7 で決定）:** 部品の設定に `OnInvoke(TKey)` を持つ。モードが None 以外なら Enter とダブルクリックで、None ならクリック（離した時）・Enter・Space で働く。支援技術の Click は、選ぶ一覧では行を選び、None の一覧では開く（実装の 4 つ目の問い 21 で決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7473855505)。AccessKit は UIA の Select と Invoke をどちらも Click にし（accesskit `adapters/windows/src/node.rs` 980〜994・1341〜1343 行目）、選択の状態を持つノードには Invoke のパターンを出さない（`accesskit_consumer/src/node.rs` 670〜684 行目））。WinUI の ItemsView の `ItemInvoked` と同じ規則である（`controls/dev/ItemsView/ItemsView.cpp` 424〜427 行目、`ItemsView.idl` 42・60 行目）
 - **並べ替え（1 巡目の 11 で決定）:** 部品は並べ替えず、動かすキーと行き先を知らせる要求 `OnMove` を出し、並べ替えるのはアプリである（Flutter の `ReorderableListView` の `onReorderItem`、`material/reorderable_list.dart` 25〜27・87 行目と同じく要求にする）。行き先は番号でなくキーにする（§3.4 の行をキーで見分ける決まり）。ドラッグした行が選ばれていれば、選んだ行をすべて元の順で動かす（WinUI の `ListViewBase_Partial_Reorder.cpp` 624 行目）。Alt+Up・Alt+Down も同じ要求を出す（10 巡目）。支援技術の独自の操作（Flutter の move to start・up・down・end）は、行 P06 と行 P04 の後にこの部品に足す（10 巡目）
+  - **実装の 5 つ目が問うた 8 つ（問い 29〜36）:** 2026-12-12 にオーナーがすべて推奨のとおりに決めた（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7642646852)）。上流は Flutter 3.47.8 の `widgets/reorderable_list.dart`、WinUI は microsoft-ui-xaml の `3f2cbed9` の `dxaml/xcp/dxaml/lib/ListViewBase_Partial_Reorder.cpp` で読んだ
+    - **ドラッグ中の見せ方（問い 29）:** 元の場所から行き先までの間の行を、ドラッグした行の長さだけずらして隙間を開ける。Primitives は行に平行移動（`UiTree.SetTransform`）を書くだけで、動きの時間は持たない（見た目の側が行の `Transition` で付ける）。Flutter は間の行をずらし（`updateForGap`、1315〜1340 行目。250 ms の easeInOut は 1339・1309 行目）、WinUI の ListView も間の行を動かす（1028〜1035 行目、待ちは 50 行目の 200 ms）
+    - **ドラッグの像（問い 30）:** `ListBoxOptions.MovePreview` に動かすキーを渡して像を作る。null なら、ドラッグした行の見た目を `row` でもう 1 つ作る（Flutter の像は項目の子をもう一度置く、1607〜1620 行目）。WinUI は複数の行を動かす時に像に数を出す（164 行目の `SetDragItemsCountDisplay`）
+    - **Alt と矢印（問い 31・32）:** フォーカスのある行が選ばれていれば選んだ行をすべて項目の順で、そうでなければフォーカスのある行だけを動かす。Alt+Up は動かす最初の行の前の項目の前へ（無ければ先頭の動かさない項目の前へ）、Alt+Down は動かす最後の行の次の項目の後ろへ動かす。並びが変わらない時は要求を出さない（Flutter も変わらない時は呼ばない、1016〜1029 行目）。横の一覧は Alt+Left・Alt+Right で、動作は `list::MovePrevious`・`list::MoveNext` である
+    - **ドラッグの範囲（問い 33）:** その一覧の行から始め、その一覧の中で離した時だけ要求を出す。運ぶ値は Primitives の内部の型で、ほかの一覧とアプリのドロップ先は受けない。窓の外へは持ち出さない。一覧の外で離すと取り消しで、何も動かさない
+    - **ドラッグを始めた時の選択（問い 36）:** Extended で選ばれた行を修飾キーなしで押してドラッグすると、離した時の「その行だけに置き換える」は行わず（ドラッグの後は Click が来ない、§7「ドラッグ＆ドロップ」）、選択を保ったまま選んだ行をすべて動かす
+    - **実装の 5 つ目で書いた形（提案。オーナーの決定ではない）:** (1) 落とす場所は、ポインタが乗った行の前半なら行の前、後半なら行の後ろで、行の位置は隙間でずらす前の layout の位置（測ったか見積もった位置）で決める。(2) ドラッグした行も平行移動して、落とす場所に置く（Flutter は元の場所を空の箱にし、WinUI はドラッグした行を薄くする。Primitives は平行移動だけを書くので、薄くするかは見た目が決める）。複数の行を動かす時、隙間を開けるのはドラッグした行の分だけで、ほかの選んだ行は元の場所に残す。(3) ドラッグ中に作った行（アプリが項目を変えた時など）も、作った時にずらす。(4) `OnMove` に渡すキーの一覧は一覧が持つ使い回しの一覧で、呼び出しの間だけ読める（割り当て 0 のため）。(5) Alt と矢印の後、アプリが項目を書き換えたら、フォーカスのある行を見える所へスクロールする（`ScrollToIndex`、`Nearest`）。(6) 平行移動は行の見た目が持つ変換を置き換える。グループの一覧は 3 巡目の 16 のとおり並べ替えない
   - 1 巡目の 11 の文の `TKey? before` は、`TKey` が値の型（`int` のキー）の時に「末尾へ」を表せない（`where TKey : notnull` の型の引数に付けた `?` は、値の型では null を持てない）。設計を書く時に見つけた。行き先は値 `MoveTarget<TKey>(Before, AtEnd)` で渡す（3 巡目の 21 で決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457329843)）
 - **チェックや切り替えの付いた行（10 巡目）:** 行そのものが部品で、Tab で 1 回止まり、Space で切り替え、a11y は CheckBox か Switch である。行の選択（UI の状態）とチェック（データ）は分ける（Flutter の `CheckboxListTile`、libadwaita の `AdwSwitchRow` の形）
+  - **キー（実装の 5 つ目の問い 34 で決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7642646852)）:** 役が CheckBox の行は `Primitive.Checkbox` と同じキーで、Enter は祖先へ渡し、+・=・- でチェックと外しをする。`IsSwitch` の行は `Primitive.Switch` と同じキーで、Enter でも切り替え、役の説明は「Toggle Switch」である。Flutter の `CheckboxListTile` は Enter でも切り替え（`material/checkbox_list_tile.dart` 614 行目の onTap と、`widgets/app.dart` 1265〜1267 行目の `ActivateIntent`）、WinUI の ToggleSwitch は Space だけである（`ToggleSwitch_Partial.cpp` 1007〜1008 行目）。同じ役の部品が同じキーで動くことを選んだ
 - **ツリー（10 巡目、1 巡目の 12・13 で決定）:** 子を返す関数と「子を持つか」の述語で受け、見えている節を 1 つの `VirtualFor` に平らにする。開いている節はアプリが持つキーの集合である
   - **閉じた時（1 巡目の 12）:** フォーカスが閉じた節の子孫にあれば、閉じた節へ移す。子孫の選択は残す（項目から消えたわけではないため。上の「消えたキー」）。フォーカスは zed（`project_panel.rs` 1557〜1563 行目）と Avalonia（`TreeViewItem.cs` 295〜312 行目）と同じく閉じた節へ移り、選択は WinUI の TreeView と同じく残る（`controls/dev/TreeView/ViewModel.cpp` 1066〜1105 行目）
   - **三つの状態のチェック（1 巡目の 13）:** ツリーの設定で、チェックの集合（アプリが持つキーの集合）と、親子をつなぐかの印を持つ。つなぐ時は、親のチェックで子孫を全部切り替え、子の変化で祖先を「チェック・一部・なし」にする。a11y は CheckBox の `Toggled` の Mixed である。祖先の状態は、子を全部作らなくても、チェックの集合から数えて決める。WinUI の TreeView の形である（`ViewModel.cpp` 1096〜1105 行目）。作っていない子の数え方の費用は、実装の 6 つ目が子が 1 万個の節で測る（2 巡目の 16 の 5）。行 B2b の「ツリーから選ぶ Select」も、この形で複数を選ぶ
@@ -1337,7 +1369,7 @@ public sealed record CheckRowOptions
 - **FlipView（1 巡目の 18、2 巡目の 12 で決定）:** 横の `VirtualFor`（`FixedExtent` を見える幅にする）の上に作り、Core のスナップでページの境目に止める。ボタンと矢印は `ScrollToIndex` で動かす。WinUI の FlipView は ScrollViewer に `MandatorySingle` を置き（`controls/dev/CommonStyles/FlipView_themeresources.xaml` 94・297 行目）、Flutter の `PageView` は `PageScrollPhysics` を使う（`widgets/page_view.dart` 567 行目）
   - 前と次のボタンは、ポインタが上にある時かフォーカスがある時だけ見せ、見せる時だけ a11y の木に載せ、Tab では止めない（WinUI の `FlipView_themeresources.xaml` 300〜303 行目、`FlipView_Partial.cpp` 1242〜1277 行目）。a11y の役は ListBox で、今のページを選ばれた項目にする
 - **列で階層を見せる一覧（1 巡目の 19 で決定）:** ツリーと同じく子を返す関数と「子を持つか」の述語で受け、状態は選んだ道筋のキーの列（`Signal<IReadOnlyList<TKey>>`）である。列ごとに 1 つの `VirtualFor` を使い、列を横に並べ、新しい列が出たら横にスクロールして見せる。Left・Right で列を移る。a11y はツリー全体を Tree・TreeItem（Level 付き）にする。Qt の `QColumnView` の形である（比べた 4 つの本体には無い）。外が横、各列が縦の箱なので、斜めのホイールは軸ごとに渡す（2 巡目の 8）
-- **グループの見出し（2 巡目の 9 で決定）:** ListBox と GridView は、項目からグループのキーを返す関数と、見出しを描く関数を受ける。見出しは平らにした並びの中の、フォーカスを取らず選べない行で、キーの移動と選択と「全部選ぶ」は見出しを飛ばす。見出しはスクロールしても上に残ることを既定にし、`StickyGroupHeaders` で切れる（Core の上に残す口）。a11y では、グループを名前付きの Group にして中の項目を入れ子にし、項目の位置と数はグループの中で数える。WinUI の ListView は上に残すのが既定で（`AreStickyGroupHeadersEnabled`、`dxaml/xcp/components/DependencyObject/DependencyProperty.cpp` 368〜372 行目）、グループは UIA の Group になる（`GroupItemAutomationPeer_Partial.cpp` 182・188〜190 行目）。表の行のグループは行 DG1 である
+- **グループの見出し（2 巡目の 9 で決定）:** ListBox と GridView は、項目からグループのキーを返す関数と、見出しを描く関数を受ける。見出しは平らにした並びの中の、フォーカスを取らず選べない行で、キーの移動と選択と「全部選ぶ」は見出しを飛ばす。見出しはスクロールしても上に残ることを既定にし、`StickyGroupHeaders` で切れる（Core の上に残す口）。a11y では、グループを名前付きの Group にして中の項目を入れ子にし、項目の位置と数はグループの中で数える。位置は項目の節に、グループの件数は Group の節に書く（§4.4.1「数は入れ物に」。UIA は項目の数を、数を持つ最も近い祖先から読む）。位置と数は `AccessiblePlace`・`AccessibleCount` で渡し、一覧は位置の記録を作らない。そのため、どのグループの大きさでもキーの 1 歩は割り当てない（行 B13、Issue #1229）。WinUI の ListView は上に残すのが既定で（`AreStickyGroupHeadersEnabled`、`dxaml/xcp/components/DependencyObject/DependencyProperty.cpp` 368〜372 行目）、グループは UIA の Group になる（`GroupItemAutomationPeer_Partial.cpp` 182・188〜190 行目）。表の行のグループは行 DG1 である
 - **PropertyGrid（10 巡目、2 巡目の 13 で決定）:** アプリが渡す記述の一覧（名前、分類、説明、`Func<Element>` の編集の部品）で作り、リフレクションは使わない。分類ごとに見出しを出し（上のグループの見出しと同じ部品）、分類と項目の順はアプリが渡す順にする。上に検索の欄を置き、打った語を名前・説明・分類の語の前方一致で比べ（打って探すと同じ比べ方）、合わない項目と空になった分類を隠す。記述に `Reset` があれば、項目に「既定に戻す」ボタンを出す。zed の設定の画面と同じ 3 つの機能である（`settings_ui/src/settings_ui.rs` 1088・1202〜1203・2443〜2452・1440〜1448 行目）。名前の順への並べ替えと入れ子の項目は持たない
 - **設定の行（10 巡目、2 巡目の 14 で決定）:** テーマだけに置く。題と説明を左、部品を右に置き、題が部品の名前になる（`Label` の相手）。行を名前付きの Group にしない（zed の `settings_ui.rs` 1408〜1428 行目）。行の幅がテーマの閾値（写す元の SettingsCard は 476 論理画素）より狭い時は、部品を題の下へ折り返す。押せる行（行そのものが Button で、名前は題、説明は説明。右に矢印の印）と、子の行を開く行（行 B3 の Expander の見出しに題と部品を置き、中に設定の行を並べる）もテーマに置く。Toolkit の SettingsCard（`SettingsCard/SettingsCard.xaml` 110〜111・313〜343 行目）と SettingsExpander（`SettingsExpander/SettingsExpander.xaml` 77〜113 行目）の形で、SettingsCard の Group の役は付けない
 - **a11y の役と状態:**
@@ -1347,7 +1379,7 @@ public sealed record CheckRowOptions
   | ListBox（モードが None 以外）、GridView | ListBox（UIA の List と Selection のパターン） | Multiselectable（Multiple と Extended）、`Required`（`SelectionRequired`）、向き。項目の数は並びの節（§4.4.1「仮想化した並び」） |
   | ListBox の行 | ListBoxItem | 選択、Disabled、`PositionInSet`・`SizeOfSet` |
   | モードが None の一覧 | List・ListItem で、Selection のパターンを出さない（1 巡目の 6。WinUI の ItemsView も None の時だけ Selection を出さない、`controls/dev/ItemsView/ItemsViewAutomationPeer.cpp` 22・36〜38 行目） | 位置と数 |
-  | グループ | Group（名前は見出しから labelled-by） | 中の項目の位置と数はグループの中で数える（2 巡目の 9） |
+  | グループ | Group（名前は見出しから labelled-by） | 中の項目の位置と数はグループの中で数える（2 巡目の 9）。件数は Group の節に、位置は項目の節に書く（行 B13） |
   | ツリー、列で階層を見せる一覧 | Tree・TreeItem（入れ子。2 巡目の 11、1 巡目の 19） | 選択、Expanded、Level、兄弟の組の位置と数。チェックは CheckBox の Toggled（Mixed を含む） |
   | 表 | Table・Row・Cell・ColumnHeader（9 巡目） | 行と列の番号と数（行 AX4、1 巡目の 20）、行の選択 |
   | 列のあるツリー | TreeGrid・Row・Cell・ColumnHeader（1 巡目の 14） | 行に Level と Expanded |
@@ -1372,7 +1404,7 @@ public sealed record CheckRowOptions
   - これは APG の Listbox の「別の形」で、WinUI の ItemsView の Extended（`controls/dev/ItemsView/ExtendedSelector.cpp` 23〜82 行目）と同じである。Extended のマウスの動き（押すと置き換え、Ctrl で切り替え）とキーが同じ規則になる
   - 打って探すのは Select の規則（1 秒、前方一致、Ordinal で大文字小文字を無視、次の項目から、端で回る。打った文字は固定のバッファに持つ）である（10 巡目）。ロケールに合わせた比べ方は行 CL1 である
   - Enter は開く動作（モードが None 以外）、ダブルクリックも同じである（1 巡目の 7）。モードが None の一覧はクリック・Enter・Space で開く
-  - Alt+Up・Alt+Down は並べ替えの要求（10 巡目、1 巡目の 11）
+  - Alt+Up・Alt+Down（横の一覧は Alt+Left・Alt+Right）は並べ替えの要求で、動作は `list::MovePrevious`・`list::MoveNext` である（10 巡目、1 巡目の 11、実装の 5 つ目の問い 32）。`OnMove` の無い一覧とグループの一覧は受けずに祖先へ渡す
   - **Esc は受けない（2 巡目の 3）:** 一覧は Esc を受けず、ダイアログやポップアップへ渡す。WinUI の ItemsView と ListView、Avalonia の ListBox も Escape を扱わない。Extended では修飾キーの無い矢印 1 回で選択が 1 つに戻る
 
   | 部品 | キー | 文脈 | すること | 決めた所 |
@@ -1432,6 +1464,7 @@ public sealed record CheckRowOptions
   11. 1,000 行の Fluent の部品を作る費用（`theme-follow` を広げる）: Fluent の ListBox の行と設定の行を 1,000 個ずつ作る時間と割り当てと、生きている Scope
   12. NativeAOT の実行ファイルの増分: B4 の部品を使う sample の前後で比べ、ILC の map で内訳を出す
   - 部品の PR（下の 1〜12）は、自分の場面の段ごとの時間と割り当て 0 を NativeAOT の Release で測り、割り当て 0 はヘッドレスのテストでも確かめる。テーマの PR（13）は 11 と 12 を測る（2 巡目の 1）
+  - 実装の 5 つ目は `listbox` の場面に、Alt+Down と Alt+Up、ドラッグ中に動くフレーム（落とす場所が変わる時と変わらない時）、落としたフレーム、CheckRow の Space の 4 つを足して測る（問い 35 で決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7642646852)）。記録は `docs/benchmarks/b4e-move.md` である
   - GridView は行 P02e2 の後の実装の 12 番目で、P02e2 の場面の上に測る。PropertyGrid と設定の行のスクロールは ListBox と同じ仮想化した並びで、1 と 4 が同じ経路を測る。検索の 1 打の時間は実装の 11 番目で測る（2 巡目の 16）
 - **確かめ方:** 入力は §12.4 のキーとポインタの注入で入れる
   - Core の口のテストは、P02e の仮想化のテストと同じく `XylemUI.Desktop.Tests` のヘッドレスのテストに置く（`HeadlessApp` は `XylemUI.Testing` にあり、`XylemUI.Core.Tests` は参照しない。実装の 1 つ目で分かった）
@@ -1458,7 +1491,7 @@ public sealed record CheckRowOptions
      - **疑似状態 `Selected`（問い 22 で決定）:** PR #1138 が §2.13 の決まった形のまま入れる。行 PP1 の実装の 2 つ目は、その後に main の版にそろえる。`RareStyles` は 328 から 432 バイトになり、チェックか選んだ行の見た目を持つノードが 104 バイトずつ大きくなる
      - ダブルクリックの開く動作は 2 回目の押下で働く（離した時のクリックの数は 1 なので）
      - 4a で書いた形（PR #1138 の問い 23 で決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7475673876)）: `VirtualListState.FocusIndex` は、行の根がフォーカスを取れれば、Tab の止まりでなくても根にフォーカスを置き、取れなければ行の中の Tab の順で最初のノードに置く。一覧の行は 1 つを除いて Tab の止まりでなく、前の形では矢印で作った行にフォーカスを置けなかった。`SelectionModel.SelectAll` は Single と None で `InvalidOperationException` を投げ、補集合の `Count` は付いた一覧が知らせる項目の数から数える。`SelectAll` と範囲の選択は、使えない項目も含む。`SelectAll` の後に足した項目は選ばれた扱いになる。行は押下でフォーカスを動かさない印（`.KeepsFocusOnPress()`）を持ち、押下のハンドラが選んだ後に行へフォーカスを置く。Core は押下のルートの前にフォーカスを動かすので、そうしないと、起点の無い Shift の押下の範囲が「押す前にフォーカスのあった行から」にならない（PR #1138 のレビューの任意 1）
-  5. Primitives: 並べ替えのできる一覧と、チェックや切り替えの付いた行。4 の後
+  5. Primitives: 並べ替えのできる一覧と、チェックや切り替えの付いた行。4 の後。上の「並べ替え」の問い 29〜36 で形を決めた
   6. Primitives: ツリー（平らにする形、開いた節の集合、キー、三つの状態のチェック、上に残る祖先の行）
   7. Primitives: 表（列の定義、列の幅の 3 つの種類、見出しの行、ドラッグとキーボードでの幅の変更）。行 AX4 と 2 の後
   8. Primitives: 列のあるツリー。6 と 7 の後
@@ -1813,6 +1846,7 @@ public readonly record struct DialogSurface(Element? Title, Element? Message, El
 - 問い 68〜80: 答えは [コメント 7624109143](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7624109143)、問いは [4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7624079148)
 - PR #1212 の問い 1〜16: 答えは [PR #1212 のコメント 7622008046](https://github.com/YUKIKEDA/XylemUI/pull/1212#issuecomment-7622008046)、問いは PR #1212 の本文
 - PR #1212 の問い 17（4 巡目の型をコンパイルして見つけた `FromText` の形）: 答えは [PR #1212 のコメント 7625149800](https://github.com/YUKIKEDA/XylemUI/pull/1212#issuecomment-7625149800)、問いは [PR #1212 のコメント 7625119701](https://github.com/YUKIKEDA/XylemUI/pull/1212#issuecomment-7625119701)
+- 実装の 1 つ目（フォームの枠）の問い 1〜7: 問いと答えは [Issue #1151 のコメント 7625860349](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7625860349)。問い 8: [コメント 7625935900](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7625935900)。下では「決定（実装の 1 つ目の問い N）」と書く
 
 Grill の問いは 4 巡目で尽きた。決まっていない項目は無い。
 
@@ -1832,7 +1866,7 @@ Flutter のパスは `packages/flutter/lib/src/` から、Avalonia は `src/Aval
 ```csharp
 // XylemUI.Primitives の Primitive に足す
 // フォームの枠（実装の 1 つ目）。Field の 4 つの役（ラベル・欄・補助の文・知らせ）は Grill の 10 巡目、ほかの形と名前はPR #1212 の問い 1 で決定
-public static Element Field(Element label, Element control, FieldOptions? options = null);
+public static Element Field(Element label, Func<Element> control, FieldOptions? options = null);   // control は関数（実装の 1 つ目の問い 1）。label の default はラベル無し（同じ問い 2）
 public static Element Form(FormState state, Func<Element> content);   // 問い 12
 
 public sealed record FieldOptions
@@ -2002,17 +2036,25 @@ public enum NumberBoxButton : byte { Increase, Decrease }
 
 - **`Field` が関係を付けるノード（問い 8 で決定、[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476425737)）:** `Field` は Context の鍵 `FieldContext.Current` を置く。包んだ部品は、組み立ての時にそれを引き、自分のフォーカスするノード（NumberBox の欄、行 B12 の区切られた欄の根）を `Attach` で渡す。`Field` は、そのノードに labelled-by（ラベル）、described-by（下の「described-by の順」）、error-message、Invalid、`Required` を付ける。誰も `Attach` しなければ、`control` の要素そのものに付ける。Fluent v9 も、部品が `useFieldControlProps_unstable` で枠から引く形である（`react-field/library/src/components/Field/Field.types.ts` 55〜63 行目）。費用は、組み立ての時に Context を 1 回引くだけである（RadioGroup と同じ形）
   - 包んだ部品が `Attach` を 2 回呼んだ時と、2 つの部品が同じ `Field` に `Attach` した時は、`InvalidOperationException` を投げる（決定（[PR #1212 の問い 1](https://github.com/YUKIKEDA/XylemUI/pull/1212#issuecomment-7622008046)））
-- **知らせの種類（問い 9 で決定、[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476425737)）:** 誤りに加えて、警告・成功・種類の無い知らせを `IReadOnlySignal<FieldMessage?>` で持つ。Invalid と error-message は、誤りの時だけ付ける。Fluent v9 は `validationState?: 'error' | 'warning' | 'success' | 'none'` を持つ（`Field.types.ts` 86 行目）。Flutter・zed・Avalonia は誤りだけである
-- **見せる誤りの選び方（問い 25 で決定、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476597521)）:** `Field` が見せる誤りは、次の順で最初にあるものである。1. 部品が `FieldContext.ReportProblem` で渡した誤り（NumberBox の「読めない」「範囲の外」、行 B12 の `DateInputProblem`、MaskedTextBox の未完了）。2. `FieldValidation.Error`（アプリの規則と、問い 24 の必須の誤り）。3. `FieldOptions.Message` が `Error` の時のその文。誤りが無ければ、`Message` の警告・成功・種類の無い知らせを見せる。部品の誤りがある間は、アプリの規則の誤りを見せない。読めない文字にはアプリの規則に渡す値が無いので、アプリが 2 つを合わせる形は採らない。Avalonia の `NumericUpDown` も、読めない値を部品の中で誤りにする（`NumericUpDown/NumericUpDown.cs` 1133〜1141 行目）
+  - `control` は関数で受け、`Field` が `FieldContext.Current` を置いた文脈の内側で呼ぶ（決定（[実装の 1 つ目の問い 1](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7625860349)））。Context は Scope の動的な文脈で（§2.13）、組み立て済みの `Element` では、部品が組み立ての時に引けない。Flutter の `FormField` も builder で子を作る（`widgets/form.dart` 538・859 行目）
+  - `label` に `default(Element)` を渡すと、ラベル無しの `Field` になり、labelled-by を付けず、`FieldParts.Label` は `null` である（決定（[実装の 1 つ目の問い 2](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7625860349)））。Fluent v9 の `label` も省ける slot である（`Field.types.ts` 22 行目）
+  - `Validation`・`Message`・`ReportProblem` のどれも無い `Field` は、見せるものが無いので知らせのノードを作らず、`FieldParts.Message` は `null` である（決定（[PR #1231 の問い 2](https://github.com/YUKIKEDA/XylemUI/pull/1231#issuecomment-7627600845)））
+  - `Attach` と `ReportProblem` は、`control` の関数が走っている間に呼ぶ。`Field` を作り終えた後に呼ぶと `InvalidOperationException` を投げる（決定（[PR #1231 の問い 2](https://github.com/YUKIKEDA/XylemUI/pull/1231#issuecomment-7627600845)）。上の「組み立ての時に引く」による）
+- **知らせの種類（問い 9 で決定、[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476425737)）:** 誤りに加えて、警告・成功・種類の無い知らせを `IReadOnlySignal<FieldMessage?>` で持つ。Invalid と error-message は、誤りの時だけ付ける。`Field` は知らせのノードを関係を付けるノードの error-message にずっと持ち、Invalid だけを切り替える。木は Invalid の間だけ error-message を AccessKit に渡す（§4.4.1「error-message を渡す時」）ので、誤りの時だけ付けることは、支援技術から見て保たれる。誤りが出たり消えたりしても関係が変わらず、a11y の段で対象の地図を作り直さない（決定（[PR #1231 の問い 3](https://github.com/YUKIKEDA/XylemUI/pull/1231#issuecomment-7642583397)）。WAI-ARIA 1.2 §6.7 の "User agents MUST NOT expose aria-errormessage for an object with an aria-invalid value of false."）。Fluent v9 は `validationState?: 'error' | 'warning' | 'success' | 'none'` を持つ（`Field.types.ts` 86 行目）。Flutter・zed・Avalonia は誤りだけである
+- **見せる誤りの選び方（問い 25 で決定、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476597521)）:** `Field` が見せる誤りは、次の順で最初にあるものである。1. 部品が `FieldContext.ReportProblem` で渡した誤り（NumberBox の「読めない」「範囲の外」、行 B12 の `DateInputProblem`、MaskedTextBox の未完了）。2. `FieldValidation.Error`（アプリの規則と、問い 24 の必須の誤り）。3. `FieldOptions.Message` が `Error` の時のその文。誤りが無ければ、`Message` の警告・成功・種類の無い知らせを見せる。部品は `ReportProblem` を何度でも呼べ、`Field` は呼ばれた順で最初の `null` でない誤りを見せる（決定（[実装の 1 つ目の問い 7](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7625860349)）。範囲の欄は始まりと終わりの誤りを別々に渡せる）。部品の誤りがある間は、アプリの規則の誤りを見せない。読めない文字にはアプリの規則に渡す値が無いので、アプリが 2 つを合わせる形は採らない。Avalonia の `NumericUpDown` も、読めない値を部品の中で誤りにする（`NumericUpDown/NumericUpDown.cs` 1133〜1141 行目）
 - **必須（問い 24 で決定、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476597521)）:** `FieldOptions.Required` は、関係を付けるノードに `SemanticsStates.Required` を付ける。空を自分で調べる部品（NumberBox、行 B12 の日付の欄、MaskedTextBox）は、`FieldContext.Required` と自分の options の `Required` を OR で読み、空の誤りを `ReportProblem` で渡す。`FieldValidation` は、`Field` が必須で値が空の時、規則を呼ばずに行 LC4 の新しい文言で誤りを作る。Flutter の `material_en.arb` に必須の文は無い（322・332・382 行目の誤りの文だけ）ので、文言は英語と日本語だけである。Fluent v9 の `required` は印と `aria-required` だけである（`Field.types.ts` 92 行目、`react-field/library/src/contexts/useFieldControlProps.ts` 107〜111 行目）が、それでは「必須の印があるのに空で通る」欄ができる
   - 空の判定: 値が `null` か、長さ 0 の `string`（決定（[PR #1212 の問い 8](https://github.com/YUKIKEDA/XylemUI/pull/1212#issuecomment-7622008046)））。空白だけの文字は空にせず、アプリの規則で扱う
+  - 文言: `PrimitiveStrings` の `fieldRequiredError`。英語 "This field is required."、日本語「この項目は必須です。」（決定（[実装の 1 つ目の問い 8](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7625935900)））。欄の名前は labelled-by で読まれるので、文は欄を名指ししない。Checkbox や Select を包んだ `Field` でも意味が通る
 - **`Field` の無い部品の誤り（決定（[PR #1212 の問い 15](https://github.com/YUKIKEDA/XylemUI/pull/1212#issuecomment-7622008046)））:** 問い 25 は `Field` に包んだ部品を決めた。`Field` に包まれていない NumberBox・MaskedTextBox・行 B12 の欄は、部品の誤りがある間、自分の関係を付けるノードに Invalid だけを付け、文は出さない。文を見せたいアプリは `Field` で包む。行 B12 の欄の誤りは `Problem` のシグナルでもアプリに届く
 - **検証の手助け（問い 23 で決定、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476597521)）:** アプリが作る `FieldValidation<T>` は、`Signal<T>` の値、規則 `Func<T, string?>`（`null` を返せば通る）、「いつ見せるか」の上書きを受ける。誤り（`IReadOnlySignal<string?>`）、`Validate()`、`Reset()` を持つ。`Field` に渡すと、近い `Form` に登録され、`Field` が破棄されると外れる。`TextEditing`（§4.7）と同じく、アプリが作った物を渡す形である。Flutter は値と検証の関数を `FormFieldState` に持つ（`widgets/form.dart` 477・579・639 行目）
-  - 1 つの `FieldValidation` を 2 つの `Field` に渡すと、2 つ目の組み立てで `InvalidOperationException` を投げる（`TextEditing` と同じ）
-- **いつ見せるか（問い 11・26 で決定、[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476425737)、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476597521)）:** 既定は「送った時」で、そこで誤りが出た欄は、その後は値が変わるたびに検証し直す。ほかに「打つたび」（値が変わるたび）と「離れた時」（関係を付けるノードからフォーカスが離れた時）を選べる。既定は `Form`（`FormState` の引数）に置き、`FieldValidation` の `timing` が上書きする。どちらも無ければ「送った時」である。Flutter の既定は `AutovalidateMode.disabled` で（`widgets/form.dart` 885〜909 行目）、`Form.autovalidateMode`（221 行目）と `FormField.autovalidateMode`（616 行目）の両方を持つ。この既定は、行 B7 の `PromptAsync`（[PR #1067 の問い 10](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437587461)）と同じ形である
+  - 1 つの `FieldValidation` を 2 つの `Field` に渡すと、2 つ目の組み立てで `InvalidOperationException` を投げる（`TextEditing` と同じ）。`Field` が破棄されると外れ、次の `Field` に渡せる（決定（[PR #1231 の問い 2](https://github.com/YUKIKEDA/XylemUI/pull/1231#issuecomment-7627600845)））
+  - `Validate()` は、包んだ `Field` に部品の誤りがあれば、規則が通っても `false` を返す（決定（[実装の 1 つ目の問い 6](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7625860349)））。`Form` を使わない行 B7 の `PromptAsync` と行 B12 の欄が、読めない値で通らないためである
+  - 規則が読んだシグナルは、検証を走らせ直さない。走らせ直すのは値の変化だけである
+- **いつ見せるか（問い 11・26 で決定、[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476425737)、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476597521)）:** 既定は「送った時」で、そこで誤りが出た欄は、その後は値が変わるたびに検証し直す。ほかに「打つたび」（値が変わるたび）と「離れた時」（関係を付けるノードからフォーカスが離れた時）を選べる。既定は `Form`（`FormState` の引数）に置き、`FieldValidation` の `timing` が上書きする。どちらも無ければ「送った時」である。「離れた時」に検証した欄は、その結果によらず、その後は値が変わるたびに検証し直す（決定（[実装の 1 つ目の問い 4](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7625860349)）。Flutter の `onUnfocus` は離れるたびにだけ検証する（`widgets/form.dart` 862〜874 行目）が、それでは直した値が次に離れるまで誤りのまま見える）。フォーカスが関係を付けるノードの中で動いた時と、窓が非アクティブになっただけの時は「離れた時」に数えない（決定（[PR #1231 の問い 2](https://github.com/YUKIKEDA/XylemUI/pull/1231#issuecomment-7627600845)））。Flutter の既定は `AutovalidateMode.disabled` で（`widgets/form.dart` 885〜909 行目）、`Form.autovalidateMode`（221 行目）と `FormField.autovalidateMode`（616 行目）の両方を持つ。この既定は、行 B7 の `PromptAsync`（[PR #1067 の問い 10](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437587461)）と同じ形である
 - **`Form`（問い 12 で決定、[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476425737)）:** `Form(FormState state, Func<Element> content)` は、`content` の中の `Field` を Context で登録させる。`FormState.Validate()` は、登録された `FieldValidation` を木の順にすべて検証し、部品の誤りか規則の誤りを持つ最初の `Field` の、関係を付けるノードにフォーカスを移して `false` を返す。`Form` は Enter で送る動きを持たない。Enter は 1 行の欄の `OnSubmit` と行 B7 のダイアログの既定のボタンが受け持つ。Flutter の `Form` も送る動作を持たない（`widgets/form.dart` 318・331・360 行目）
+  - `Validation` を渡していない `Field` も登録する。部品の誤りがあれば、`Validate()` は `false` を返し、その欄にフォーカスを移す（決定（[実装の 1 つ目の問い 5](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7625860349)））。木の順は、関係を付けるノードの木の中の順で、根を共有しないノード（ポップアップの中）同士は登録の順にする（決定（[PR #1231 の問い 2](https://github.com/YUKIKEDA/XylemUI/pull/1231#issuecomment-7627600845)））
   - 入れ子の `Form` は、内の `Form` の `Field` を内の `FormState` だけに登録する（Context の近い方。決定（[PR #1212 の問い 1](https://github.com/YUKIKEDA/XylemUI/pull/1212#issuecomment-7622008046)））
-- **`Form` の外の `Field`（問い 27 で決定、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476597521)）:** `Form` の外でも、`Field` と `FieldValidation` は全部働く。外での「送った時」は、包んだ欄の送り（1 行の欄の Enter で `OnSubmit` が走った時）か、アプリが `FieldValidation.Validate()` を呼んだ時である。Flutter の `FormField` も `Form` が無くても働く（`widgets/form.dart` 853 行目の `Form.maybeOf(context)?._register(this)`）。行 B7 の `PromptAsync` は、`Form` を使わず、本文の欄を `Field` と `FieldValidation<string>` で包み、肯定のボタンと Enter で `Validate()` を呼ぶ（§13.1「ダイアログとフライアウトの組」の「値を 1 つ聞くダイアログ」）
+- **`Form` の外の `Field`（問い 27 で決定、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476597521)）:** `Form` の外でも、`Field` と `FieldValidation` は全部働く。外での「送った時」は、包んだ欄の送り（1 行の欄の Enter で `OnSubmit` が走った時）か、アプリが `FieldValidation.Validate()` を呼んだ時である。Enter では先に検証し、結果によらず `OnSubmit` を呼ぶ（決定（[実装の 1 つ目の問い 3](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7625860349)））。`Form` の中の欄の Enter は検証しない。Flutter の `FormField` も `Form` が無くても働く（`widgets/form.dart` 853 行目の `Form.maybeOf(context)?._register(this)`）。行 B7 の `PromptAsync` は、`Form` を使わず、本文の欄を `Field` と `FieldValidation<string>` で包み、肯定のボタンと Enter で `Validate()` を呼ぶ（§13.1「ダイアログとフライアウトの組」の「値を 1 つ聞くダイアログ」）
 - **`Reset` と `ClearErrors`（問い 28 で決定、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476597521)）:** `FieldValidation` は作られた時の値を覚え、`Reset()` でそれを値のシグナルに書き戻し、誤りと「触った」状態（送った後に変わるたびに検証する状態、離れた時の状態）を消す。`FormState.Reset()` はすべての `FieldValidation` に同じことをする。`FormState.ClearErrors()` は値を変えずに誤りと「触った」状態だけを消す。部品が見つけた誤りは、`Reset` で値が書き戻されると部品が読み直して消す。Flutter の `FormState.reset` も `initialValue` に戻して触った状態を消し（`widgets/form.dart` 331〜337・685〜691 行目）、文字の欄は作られた時の文字を書き戻す（`material/text_form_field.dart` 390・432〜438 行目）。Flutter には `clearError` もある（`widgets/form.dart` 338〜349 行目）
 - **並べ方（問い 29 で決定、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476597521)）:** Primitive の `Field` は向きを持たない。ラベル・欄・補助の文・知らせを受けて並べる関数 `FieldOptions.Layout` で、外から並べる。`null` は縦に並べるだけの箱である。縦と横の向きは Theme.Fluent の Field が持つ。Fluent v9 は `orientation`（既定は vertical、`Field.types.ts` 71 行目）を持ち、横のラベルの幅 33% はスタイルの値である（`react-field/library/src/components/Field/useFieldStyles.styles.ts` 27〜38 行目）。zed は縦だけである（`crates/ui_input/src/input_field.rs` 176〜180 行目）
   - **`Layout` に渡す形（問い 59 で決定、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476861709)）:** Primitive が作った要素を `readonly struct FieldParts` で渡す。中身は `Label`・`Control`・`Message`・`Help`（`Control` のほかは `Element?`）、見せている知らせの種類のシグナル、`Required` である。labelled-by などの a11y の関係は Primitive が付けてから渡し、`Layout` は並べて包むだけにする。`Layout` が `null` なら、縦に［ラベル、欄、知らせ、補助の文］と並べる。Fluent v9 の Field も要素の slot で持ち（`react-field/library/src/components/Field/Field.types.ts` 16〜44 行目）、［label、子、validationMessage、hint］の順に並べる（`renderField.tsx` 23〜32 行目）。Flutter の `InputDecoration` も `Widget?` で受ける（`material/input_decorator.dart` 3010・3098・3224 行目）。文字とシグナルを渡してテーマが要素を作る形では、テーマを書き換えると labelled-by が黙って外れる
@@ -2178,6 +2220,7 @@ public enum NumberBoxButton : byte { Increase, Decrease }
   1. formatter の口の割り当て（Grill の 10 巡目の残り。問い 7 の答えで設計の PR で測る）: `input` の場面の `TextFieldCost`（`benchmarks/XylemUI.E2E/TextFieldCost.cs`）の 1 打で、formatter を付けない欄と、`after` をそのまま返す formatter を付けた欄の割り当てのバイト数を、口を足す前の main と口を足した枝で測る。合格は、3 つが同じバイト数であること（1 打は新しい文字列を作るので 0 にはならない。口が足す割り当てが 0 であること）。口を足した枝は設計の PR のための試作で、PR には入れない
      - 結果（設計の PR #1212 で測った。NativeAOT の Release、`input` の場面を交互に 3 回ずつ）: 1 打の割り当ては、main（`192fea98` にバイトを数える行だけを足した `d78534b9`）の formatter なしが 2,128 バイト、口を足した試作（`f052c985`）の formatter なしが 2,128 バイト、そのまま返す formatter ありが 2,128 バイトで、3 回とも同じだった。口が足す割り当ては 0 で、合格である。2,128 バイトのうち 2,024 バイトは、1 打で作る 1,001 字の新しい文字列である（.NET の文字列は 22 バイトに 1 字 2 バイトを足した大きさ）。残りの 104 バイトは、口を足す前からある分で、両側で同じだった。1 打の時間の中央値の最良は、main 128.5 µs、試作の formatter なし 127.8 µs、formatter あり 128.6 µs だった。試作の formatter の列は、`IReadOnlyList<TextFormatter>` を `foreach` でなく添字で回す（`foreach` は、インターフェースで受けた列の列挙子を箱に入れて割り当てる）。実装の 2 つ目も、この形で回す
   2. フォームの枠の費用: 100 個の `Field` と `FieldValidation` を持つ `Form` の組み立ての時間と割り当て、1 打で検証し直す欄の 1 打の割り当て（規則の返す文字のほかは 0）、`FormState.Validate()` 1 回の時間
+     - 結果（実装の 1 つ目で測った。NativeAOT の Release、場面 `form` を 3 回、`docs/benchmarks/b9-form.md`）: 100 行の組み立ては 504.0 µs・925,048 B で、`Field` の無い同じ行（416.5 µs・625,040 B）より 1 行 3,000 B 多い。検証し直す 1 打の割り当ては、`Field` の無い行と同じバイト数で、枠が足す割り当ては 0 だった（合格）。a11y の木がある時、誤りが出る 1 打は、文字の変わる葉の a11y の名前と `Field` の節の説明の文字列（32 B ずつ）を作る。`FormState.Validate()` 1 回は 68.1 µs・824 B（木の順に並べる写しの配列）。a11y の木がある時、誤りが出る・消える 1 打の a11y の段は、木だけで約 24 µs かかる。知らせの葉の文字が変わると、役の無い祖先の owner（この場面では窓の根）の下を全部辿り直すためで、`Field` を使わずに文字だけを変える行にも同じだけ出る。直すのは行 Q23 である
   3. 式の解析（問い 17）: `AcceptsExpression` を使うサンプルと使わないサンプルの NativeAOT の実行ファイルの大きさの差（ILC の map で）。重すぎれば問い 17 を問い直す
   4. 正規表現（問い 34）: `System.Text.RegularExpressions` を使う formatter を足した時の NativeAOT の実行ファイルの増分。正規表現の形は、この値を持ってオーナーに問い直す
   5. NumberBox の矢印 1 回とホイール 1 回のフレームの割り当て（書式で書き直す文字のほかは 0）と、増減のボタンを押し続けた間のフレームの割り当て
@@ -2190,6 +2233,7 @@ public enum NumberBoxButton : byte { Increase, Decrease }
   - `XylemUI.Theme.Fluent.Tests` と golden: 実装の 7 つ目（メンションの色、`Field` の縦と横、`Fluent.FieldLayout`、NumberBox の Compact のボタン。問い 74・78〜80 を含む）
   - 費用（`XylemUI.E2E`）: 上の「測ること」
   - 実機: Narrator と NVDA で、`Field` の誤りの読み上げ（問い 10）、NumberBox の値の文字（問い 38）、チップの「選択済み」の読み方（問い 49）、OTP の欄の残りの字数（問い 76）を、実装の 1 つ目・3 つ目・4 つ目・5 つ目でオーナーが確かめる
+    - 問い 10 の結果（2026-12-12、[Issue #1151 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7645917259)）: オーナーが、実装の 1 つ目（PR #1231）のフォームの枠を使い捨ての見本で Narrator で確かめ、「問題ありませんでした」と報告した。確かめたのは、必須の読み上げ、補助の文、送信で誤りが出る時と最初の誤りの欄へフォーカスが移る時、規則の誤りと部品の誤りが出る時と消える時の 4 つである。NVDA はこの機械に入っていないので、NVDA での確認は行 Q27（[Issue #1253](https://github.com/YUKIKEDA/XylemUI/issues/1253)）でまとめて行う（オーナーが決定）
 - **実装の PR の分け方（決定（[PR #1212 の問い 13](https://github.com/YUKIKEDA/XylemUI/pull/1212#issuecomment-7622008046)）。1 巡目のコメントの案に、2・3 巡目の問いを足した）:** どの PR も、入れる部品のキーと a11y を同じ PR に持ち、半分だけの機能を出さない（`scope` の規則）
   1. フォームの枠: `Field`・`FieldParts`・`Form`・`FormState`・`FieldValidation<T>`・`FieldContext`、必須、部品の誤り、「いつ見せるか」、`Reset`・`ClearErrors`、described-by、ライブリージョン（問い 8〜12・23〜30・59）。行 B7 の `PromptAsync` と行 B12 の欄が待つので、最初に入れる
   2. 編集の通り道: formatter と組み込みの 4 つ、formatter の順、飾りの口、`TextEditing` の不可分の範囲と 1 つの編集の順、`MinLines`・`MaxLines`、`Leading`・`Trailing`（問い 1・2・7・34・45〜47・53）

@@ -863,7 +863,9 @@ public sealed partial class ListBoxTests
     {
         private readonly Dictionary<string, Element> _rows = [];
         private readonly Dictionary<NodeHandle, string> _names = [];
+        private readonly Dictionary<string, int> _looks = [];
         private bool _horizontal;
+        private int _rootKeys;
 
         private Scene(Signal<IReadOnlyList<string>> items, SelectionModel<string> selection)
         {
@@ -895,7 +897,8 @@ public sealed partial class ListBoxTests
             string? focus = null,
             bool groups = false,
             float paddingRight = 0,
-            bool horizontal = false
+            bool horizontal = false,
+            int groupItems = 10
         )
         {
             var list = Signal.Create<IReadOnlyList<string>>(items ?? [.. Enumerable.Range(0, 100).Select(i => $"i{i}")]);
@@ -910,14 +913,14 @@ public sealed partial class ListBoxTests
                 scene.Before = Box().Width(50).Height(20).Focusable();
                 scene.Box = (
                     groups
-                        ? ListBox(list, s => s, scene.Selection, scene.MakeRow, GroupOf, scene.MakeHeader, options)
+                        ? ListBox(list, s => s, scene.Selection, scene.MakeRow, s => GroupOf(s, groupItems), scene.MakeHeader, options)
                         : ListBox(list, s => s, scene.Selection, scene.MakeRow, options)
                 )
                     .Width(200)
                     .Height(200)
                     .Padding(0, 0, paddingRight, horizontal ? 20 : 0);
                 scene.After = Box().Width(50).Height(20).Focusable();
-                return Column(scene.Before, scene.Box, scene.After);
+                return Column(scene.Before, scene.Box, scene.After).On(KeyEventKind.Down, EventPhase.Bubble, (in KeyEvent e) => scene._rootKeys++);
             });
             if (select is not null)
             {
@@ -961,6 +964,14 @@ public sealed partial class ListBoxTests
 
         public string State() => $"{FocusedText()} {SelectionText()}";
 
+        // The key downs that reached the root while an action ran.
+        public int KeysReachingTheRoot(Action act)
+        {
+            int before = _rootKeys;
+            act();
+            return _rootKeys - before;
+        }
+
         // "[all]" when every item is selected.
         public string SelectionText() =>
             Selection.Count > 0 && Selection.Count == Items.Get().Count
@@ -978,12 +989,20 @@ public sealed partial class ListBoxTests
 
         public Element Row(string item) => _rows[item];
 
+        // Whether the item has a row made now.
+        public bool HasRow(string item) => _rows.TryGetValue(item, out Element row) && App.Tree.Nodes.IsAlive(row.Node);
+
+        // How many looks the list made for an item, and whether the last look made was of a selected item.
+        public int LooksOf(string item) => _looks.TryGetValue(item, out int count) ? count : 0;
+
+        public bool LastLookSelected { get; private set; }
+
         // The header of a group, "g0" to "g9".
         public Element Header(string group) => _rows["h:" + group];
 
-        // The group of an item: "g" and its number's tens, so that i0 to i9 are g0.
-        public static string GroupOf(string item) =>
-            "g" + (int.Parse(item.AsSpan(1), CultureInfo.InvariantCulture) / 10).ToString(CultureInfo.InvariantCulture);
+        // The group of an item: "g" and its number divided by the items in a group, so that in groups of 10 i0 to i9 are g0.
+        public static string GroupOf(string item, int groupItems) =>
+            "g" + (int.Parse(item.AsSpan(1), CultureInfo.InvariantCulture) / groupItems).ToString(CultureInfo.InvariantCulture);
 
         public void Touch(PointerInputKind kind, int x, int y, PointerType type = PointerType.Touch)
         {
@@ -1016,6 +1035,8 @@ public sealed partial class ListBoxTests
         private Element MakeRow(ListRowLook<string> look)
         {
             string name = look.Item.Get();
+            _looks[name] = LooksOf(name) + 1;
+            LastLookSelected = look.IsSelected.Get();
 
             // No text: a text needs HarfBuzz, which the headless tests on Linux and macOS do not load. A horizontal list's rows are 20
             // wide and as tall as the list less its padding.

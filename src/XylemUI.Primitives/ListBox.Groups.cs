@@ -7,12 +7,6 @@ namespace XylemUI.Primitives;
 /// </content>
 public static partial class Primitive
 {
-    // The most accessibility records a list with groups keeps for the places and counts of its rows (GroupedListBoxState.RowInfo):
-    // a frame that moves the selection reads the records of its rows again, and makes none once they are kept. A record is one place
-    // in one size of group, selected or not, so the limit holds every record of groups up to 512 items; past that, the records are
-    // dropped when the limit is reached, and a move among the rows of a larger group can make a record (one AccessibilityInfo).
-    private const int RowInfoLimit = 1024;
-
     /// <summary>
     /// Makes a list box whose items are in groups, each under a header (design §13.1, "Group headers"): a header is a row of the
     /// list that takes no focus and cannot be selected, and the keys, the selection, and Control+A pass over it. Items next to each
@@ -85,8 +79,6 @@ public static partial class Primitive
 
         private readonly Signal<IReadOnlyList<Entry>> _entries = Signal.Create<IReadOnlyList<Entry>>(Array.Empty<Entry>());
         private readonly Dictionary<TGroupKey, int> _runs = [];
-        private readonly Dictionary<long, AccessibilityInfo> _infos = [];
-        private readonly bool _selects = selection.Mode != SelectionMode.None;
 
         // For each item its row and its group; for each row its item, or -1 for a header; for each group its header's row, its first
         // item, and its number of items.
@@ -104,6 +96,8 @@ public static partial class Primitive
                 StickyParent = Settings.StickyGroupHeaders ? HeaderOf : null,
                 AccessibleParent = HeaderOf,
                 AccessibleItem = static _ => Roles.Group,
+                AccessiblePlace = PlaceOf,
+                AccessibleCount = CountOf,
             };
             _ = box.VirtualFor(_entries, static e => e.Key, MakeEntry, list, options);
         }
@@ -184,6 +178,8 @@ public static partial class Primitive
             }
         }
 
+        protected override bool CanMove => false;
+
         protected override int RowIndex(int item) => _rowOfItem[item];
 
         protected override int ItemIndex(int row, int step)
@@ -199,51 +195,33 @@ public static partial class Primitive
             return -1;
         }
 
-        // An item's place and count are within its group (design §13.1, "Group headers"); the records are kept, at most RowInfoLimit,
-        // so that in groups of up to 512 items moving the selection makes none once each place has been read. In a larger group the
-        // records are dropped as the limit is reached, and a step can make one to three (128 B each, docs/benchmarks/b4b-listbox.md);
-        // roadmap row B13 keeps the records for the rows made only.
-        protected override AccessibilityInfo RowInfo(TKey item, bool selected)
-        {
-            _ = _entries.Get();
-            int index = IndexOf(item);
-            if (index < 0 || index >= _groupOfItem.Length)
-            {
-                return base.RowInfo(item, selected);
-            }
-
-            int g = _groupOfItem[index];
-            int place = index - _firstItem[g] + 1;
-            int size = _groupSize[g];
-            bool on = selected && _selects;
-            long id = ((long)size << 32) | ((long)place << 1) | (on ? 1L : 0L);
-            if (_infos.TryGetValue(id, out AccessibilityInfo? info))
-            {
-                return info;
-            }
-
-            if (_infos.Count >= RowInfoLimit)
-            {
-                _infos.Clear();
-            }
-
-            info = new AccessibilityInfo
-            {
-                Role = _selects ? SemanticsRole.ListBoxItem : SemanticsRole.ListItem,
-                States = on ? SemanticsStates.Selected : SemanticsStates.None,
-                PositionInSet = place,
-                SizeOfSet = size,
-            };
-            _infos[id] = info;
-            return info;
-        }
-
         // The row of a row's group's header, or -1 for a header: the row that stays over the group's rows, and the node their nodes
         // go under for assistive technology.
         private int HeaderOf(int row)
         {
             int item = _itemOfRow[row];
             return item < 0 ? -1 : _headerRow[_groupOfItem[item]];
+        }
+
+        // An item's place within its group, from 1, and 0 for a header (design §13.1, "Group headers"): the list reads it from the
+        // tables TakeItems keeps, so that a key that moves the selection makes nothing.
+        private int PlaceOf(int row)
+        {
+            int item = _itemOfRow[row];
+            return item < 0 ? 0 : item - _firstItem[_groupOfItem[item]] + 1;
+        }
+
+        // The number of a group's items, which its header's node holds for assistive technology to read as each item's count; 0 for
+        // an item, and for the list's node (-1), whose children are the groups.
+        private int CountOf(int row)
+        {
+            if (row < 0)
+            {
+                return 0;
+            }
+
+            // A header's group is that of the item after it: every group has an item.
+            return _itemOfRow[row] < 0 ? _groupSize[_groupOfItem[_itemOfRow[row + 1]]] : 0;
         }
 
         private Element MakeEntry(IReadOnlySignal<Entry> entry)

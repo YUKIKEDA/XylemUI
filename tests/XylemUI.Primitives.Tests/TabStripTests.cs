@@ -213,38 +213,42 @@ public sealed class TabStripTests
 
     /// <summary>
     /// Assistive technology reads a set of tabs that requires a selection and runs the strip's way, and each tab with its place in
-    /// the set and whether it is selected; the places follow the items.
+    /// the set and whether it is selected; the number of tabs is on the strip's node, where each tab's count is read (design §4.4.1,
+    /// "The count on the container"); the places and the number follow the items.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A vertical strip, tabs "a" to "d", "b" selected.
     ///
     /// Steps:
-    /// - Read the list and the tabs. Remove "a"; read the tabs.
+    /// - Read the list and the tabs, each with the list's number. Remove "a"; read the tabs again.
     ///
     /// Expected:
-    /// - The list: Tab, Required, Vertical. Tabs: TabItem; "b" Selected; places 1 to 4 of 4. After: "b" 1 of 3, "d" 3 of 3.
+    /// - The list: Tab, Required, Vertical. Tabs: TabItem with no number of their own; "b" Selected; places 1 to 4 of 4. After: "b" 1
+    ///   of 3, "d" 3 of 3.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
     public async Task Accessibility_ReadsTheSetAndEachTab()
     {
         await using Scene scene = await Scene.StartAsync(new TabStripOptions<string> { Orientation = SemanticsOrientation.Vertical }, "b");
+        Element strip = scene.List;
         string Read(string k)
         {
             AccessibilityNodeInfo info = scene.App.AccessibilityOf(scene.Tabs[k]);
-            return $"{k} {info.Role} {info.States} {info.PositionInSet}/{info.SizeOfSet}";
+            int count = scene.App.AccessibilityOf(strip).SizeOfSet;
+            return $"{k} {info.Role} {info.States} {info.PositionInSet}/{count} own {info.SizeOfSet}";
         }
 
-        AccessibilityNodeInfo list = scene.App.AccessibilityOf(scene.List);
+        AccessibilityNodeInfo list = scene.App.AccessibilityOf(strip);
         string[] before = [.. Abcd.Select(Read)];
         scene.Items.Set(["b", "c", "d"]);
         _ = scene.App.PumpAndSettle();
         string[] after = [Read("b"), Read("d")];
 
         Assert.Equal((SemanticsRole.Tab, SemanticsStates.Required, SemanticsOrientation.Vertical), (list.Role, list.States, list.Orientation));
-        Assert.Equal(["a TabItem None 1/4", "b TabItem Selected 2/4", "c TabItem None 3/4", "d TabItem None 4/4"], before);
-        Assert.Equal(["b TabItem Selected 1/3", "d TabItem None 3/3"], after);
+        Assert.Equal(["a TabItem None 1/4 own 0", "b TabItem Selected 2/4 own 0", "c TabItem None 3/4 own 0", "d TabItem None 4/4 own 0"], before);
+        Assert.Equal(["b TabItem Selected 1/3 own 0", "d TabItem None 3/3 own 0"], after);
     }
 
     /// <summary>
@@ -399,7 +403,6 @@ public sealed class TabStripTests
         await using (Scene scene = await Scene.StartAsync(options, "t0", Ten, width: 160))
         {
             _ = scene.App.Focus(scene.Tabs["t0"]);
-            _ = scene.App.PumpAndSettle();
             Element forward = scene.Parent(contents[ScrollDirection.Forward]);
 
             // A click, and the pointer moved off the button before any time passes, so that the tooltip's timer stops before it

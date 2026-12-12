@@ -192,8 +192,8 @@ public static class PrimitiveKeyBindings
     }
 
     // The rows of a tab strip and of a set of tabs (design §13.1, "The container group", "Keys"): the arrows along the strip, the
-    // ends, and, from anywhere in a set of tabs, Control+Tab and Control with the pages. Enter and Space have no row: they go on to
-    // the ancestors.
+    // ends, and Delete; and, from anywhere in a set of tabs, Control+Tab, Control with the pages, Control+Shift with the pages, and
+    // Control+F4. Enter and Space have no row: they go on to the ancestors.
     private static void AddTabs(Keymap keymap)
     {
         const string Across = TabStripContext + " && " + HorizontalContext;
@@ -208,6 +208,10 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("ctrl-tab", new TabsActions.SelectNext(), TabsContext);
         _ = keymap.Bind("ctrl-pageup", new TabsActions.SelectPrevious(), TabsContext);
         _ = keymap.Bind("ctrl-shift-tab", new TabsActions.SelectPrevious(), TabsContext);
+        _ = keymap.Bind("delete", new TabStripActions.Close(), TabStripContext);
+        _ = keymap.Bind("ctrl-shift-pageup", new TabsActions.MovePrevious(), TabsContext);
+        _ = keymap.Bind("ctrl-shift-pagedown", new TabsActions.MoveNext(), TabsContext);
+        _ = keymap.Bind("ctrl-f4", new TabsActions.Close(), TabsContext);
     }
 
     // The rows of a segmented date and time field (design §13.1, "区切られた欄", "キーと文字"; Issue #1002, PR 3's question 12): the
@@ -275,8 +279,7 @@ public static class PrimitiveKeyBindings
 
     // The rows of a list box (design §13.1, "The list and data group", "Keys"): the arrows along the list, the ends, and the pages,
     // each alone, with Control (the focus only), with Shift (the range from the anchor), and with both (the range added), but the
-    // pages, which take Shift alone; Space,
-    // Control+A, and Enter.
+    // pages, which take Shift alone; Space, Control+A, Enter, and Alt with the arrows along the list to move rows.
     private static void AddListBox(Keymap keymap)
     {
         const string Vertical = ListBoxContext + " && !" + HorizontalContext;
@@ -310,6 +313,12 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("shift-space", new ListActions.SelectFocused { Extend = true }, ListBoxContext);
         _ = keymap.Bind("ctrl-a", new ListActions.SelectAll(), ListBoxContext);
         _ = keymap.Bind("enter", new ListActions.Invoke(), ListBoxContext);
+
+        // The requests to move rows (design §13.1, "Reordering"), along the list.
+        _ = keymap.Bind("alt-up", new ListActions.MovePrevious(), Vertical);
+        _ = keymap.Bind("alt-down", new ListActions.MoveNext(), Vertical);
+        _ = keymap.Bind("alt-left", new ListActions.MovePrevious(), Horizontal);
+        _ = keymap.Bind("alt-right", new ListActions.MoveNext(), Horizontal);
     }
 
     // The rows of a rating (design §13.1, "The selection group", "Keys"): the arrows and the ends, with the slider's actions, as a

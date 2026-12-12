@@ -17,8 +17,10 @@ public static partial class Primitive
     /// A press on a tab selects it and focuses it. Tab stops once in the strip, at the selected tab. The arrows along the strip move
     /// the focus to the tab before or after that can be chosen, round the ends, and select it; Home and End go to the first and the
     /// last such tab. Enter and Space go on to the ancestors. The selected tab is scrolled into view when the tabs overflow, and
-    /// with <see cref="TabStripOptions{T}.ScrollButton"/> two buttons scroll them. Assistive technology reads a set of tabs that
-    /// requires a selection, and each tab with its place in the set. The strip has no look.
+    /// with <see cref="TabStripOptions{T}.ScrollButton"/> two buttons scroll them. A tab that can be closed asks for its close
+    /// (<see cref="TabStripOptions{T}.CloseRequested"/>) with its close button, Delete, and the middle button pressed and released on
+    /// it; with <see cref="TabStripOptions{T}.MoveRequested"/>, a tab dragged within the strip asks to move. Assistive technology
+    /// reads a set of tabs that requires a selection, and each tab with its place in the set. The strip has no look.
     /// </summary>
     /// <typeparam name="T">The type of an item.</typeparam>
     /// <typeparam name="TKey">The type of an item's key, which tells the tabs apart.</typeparam>
@@ -75,6 +77,9 @@ public static partial class Primitive
 
         private static readonly EqualityComparer<TKey> Keys = EqualityComparer<TKey>.Default;
 
+        // The action whose keys the tooltip of the selected tab's close button shows.
+        private static readonly TabsActions.Close CloseAction = new();
+
         // The scroll buttons repeat after 50 ms and then every 100 ms while held (WinUI's TabView.xaml lines 158 and 164).
         private static readonly RepeatButtonOptions ScrollRepeat = new()
         {
@@ -95,6 +100,22 @@ public static partial class Primitive
         private bool _hasCurrent;
         private Tab? _selectedTab;
 
+        // The tab asked to close while it had the focus, until the items next change: the tab selected then takes the focus.
+        private TKey _refocus = default!;
+        private bool _hasRefocus;
+        private bool _focusSelected;
+
+        // Whether the selected tab is scrolled into view when the items next change: a move was asked.
+        private bool _revealOnChange;
+
+        // The accessibility values of the tabs by place, selected and not, for the number of tabs they were made for.
+        private AccessibilityInfo?[] _infoOn = [];
+        private AccessibilityInfo?[] _infoOff = [];
+        private int _infoCount = -1;
+
+        // The tab the middle button went down on, until it comes up.
+        private Tab? _middle;
+
         /// <summary>
         /// Gets the node that holds the tabs, whose role is the set of tabs.
         /// </summary>
@@ -104,6 +125,12 @@ public static partial class Primitive
         /// Gets or sets what is told of each tab made, with its key: a set of tabs names its panel by it.
         /// </summary>
         public Action<TKey, Element>? TabMade { get; set; }
+
+        /// <summary>
+        /// Gets or sets what is told of a tab's key just before its close is asked: a set of tabs gives the focus in its content to
+        /// the content shown next.
+        /// </summary>
+        public Action<TKey>? Closing { get; set; }
 
         private bool Horizontal => settings.Orientation == SemanticsOrientation.Horizontal;
 
@@ -119,14 +146,21 @@ public static partial class Primitive
             (_tree, List) = (list.Tree!, list.Node);
             _ = Effect.Create(Sync);
             _ = list.For(items, key, MakeTab);
-            _tree.SetPartAccessibility(
-                List,
-                new AccessibilityInfo
-                {
-                    Role = SemanticsRole.Tab,
-                    States = SemanticsStates.Required,
-                    Orientation = settings.Orientation,
-                }
+
+            // The number of tabs is on the strip's node, where assistive technology reads each tab's count (design §4.4.1, "The count
+            // on the container"; the owner's decision, https://github.com/YUKIKEDA/XylemUI/pull/1238#issuecomment-7645138225); it changes only
+            // with the items.
+            _ = Effect.Create(() =>
+                _tree.SetPartAccessibility(
+                    List,
+                    new AccessibilityInfo
+                    {
+                        Role = SemanticsRole.Tab,
+                        States = SemanticsStates.Required,
+                        Orientation = settings.Orientation,
+                        SizeOfSet = _count.Get(),
+                    }
+                )
             );
             _ = list.PartKeyContext(
                     Horizontal
@@ -161,7 +195,22 @@ public static partial class Primitive
                 parts.Add(trailing());
             }
 
-            return Horizontal ? Row([.. parts]) : Column([.. parts]);
+            Element strip = Horizontal ? Row([.. parts]) : Column([.. parts]);
+            if (settings.MoveRequested is not null)
+            {
+                // A tab dropped on the strip off the tabs goes to the last place (zed's pane.rs lines 3716 to 3719). A tab that cannot
+                // be chosen is disabled, and a disabled node takes no drop, so a drop on it comes here and takes its place.
+                NodeHandle box = strip.Node;
+                _ = strip.DropTarget(
+                    new DropTargetOptions<TabDrag>
+                    {
+                        CanDrop = IsOurs,
+                        Drop = (in DragEvent<TabDrag> e) => MoveTo(e.Value.Key, PlaceAt(box, e.Position)),
+                    }
+                );
+            }
+
+            return strip;
         }
 
         /// <summary>
@@ -192,6 +241,105 @@ public static partial class Primitive
         /// <returns>The node.</returns>
         public NodeHandle SelectedNode() => _selectedTab?.Node ?? default;
 
+        /// <summary>
+        /// Asks to close the selected tab, when it can be closed.
+        /// </summary>
+        /// <returns>Whether the close was asked.</returns>
+        public bool CloseSelected() => _hasCurrent && RequestClose(_current);
+
+        /// <summary>
+        /// Asks to move the selected tab one place, when it is not at that end and moves can be asked (zed's
+        /// <c>swap_item_left</c> and <c>swap_item_right</c>, pane.rs lines 1561 to 1590).
+        /// </summary>
+        /// <param name="forward">Whether to move it toward the end.</param>
+        /// <returns>Whether the move was asked.</returns>
+        public bool Move(bool forward)
+        {
+            if (settings.MoveRequested is null || !_hasCurrent || !_indexOf.TryGetValue(_current, out int at))
+            {
+                return false;
+            }
+
+            int to = forward ? at + 1 : at - 1;
+            if (to < 0 || to >= _items.Count)
+            {
+                return false;
+            }
+
+            MoveTo(_current, to);
+            return true;
+        }
+
+        // Whether a tab of the items can be closed: it can be chosen, and the app's function says so.
+        private bool CanClose(int index) =>
+            settings.CloseRequested is not null && settings.IsClosable is { } closable && closable(_items[index]) && CanChoose(index);
+
+        // Asks to close a tab that can be. A tab that has the focus gives it, once the items change without it, to the tab selected
+        // then (WinUI's TabView.cpp lines 1017 to 1086).
+        private bool RequestClose(TKey k)
+        {
+            if (!_indexOf.TryGetValue(k, out int index) || !CanClose(index))
+            {
+                return false;
+            }
+
+            if (_tabs.TryGetValue(k, out Tab? tab) && _tree.IsInSubtree(_tree.Focus.Focused, tab.Node))
+            {
+                (_refocus, _hasRefocus) = (k, true);
+            }
+
+            Closing?.Invoke(k);
+            settings.CloseRequested!(_items[index]);
+            return true;
+        }
+
+        // Asks to move a tab to a place, unless it is there.
+        private void MoveTo(TKey k, int to)
+        {
+            if (settings.MoveRequested is not { } move || !_indexOf.TryGetValue(k, out int from) || from == to)
+            {
+                return;
+            }
+
+            _revealOnChange = true;
+            move(_items[from], to);
+        }
+
+        // The place of the tab under a point of the strip, else the last place.
+        private int PlaceAt(NodeHandle strip, Vector2 point)
+        {
+            // The point in the coordinates of the node that holds the tabs: less the origin of each box on the way down, plus the
+            // scroll of the viewport.
+            Vector2 at = point;
+            for (NodeHandle node = List; !node.IsNone && node != strip; node = _tree.Nodes.GetRef(node).Parent)
+            {
+                Rect box = _tree.Nodes.GetRef(node).Layout.Rect;
+                at -= new Vector2(box.X, box.Y);
+                NodeHandle parent = _tree.Nodes.GetRef(node).Parent;
+                if (!parent.IsNone)
+                {
+                    at += _tree.ScrollOffsetOf(parent);
+                }
+            }
+
+            for (int i = 0; i < _items.Count; i++)
+            {
+                if (_tabs.TryGetValue(key(_items[i]), out Tab? tab))
+                {
+                    Rect rect = _tree.Nodes.GetRef(tab.Node).Layout.Rect;
+                    if (at.X >= rect.X && at.Y >= rect.Y && at.X < rect.X + rect.Width && at.Y < rect.Y + rect.Height)
+                    {
+                        return i;
+                    }
+                }
+            }
+
+            return _items.Count - 1;
+        }
+
+        // Whether a drag is of a tab of this strip.
+        private bool IsOurs(TabDrag drag) => ReferenceEquals(drag.Strip, this);
+
         // The items or the key changed: a key no item has is replaced, and the tabs show the key selected.
         private void Sync()
         {
@@ -208,11 +356,26 @@ public static partial class Primitive
 
                 _items = list;
                 _count.Set(list.Count);
+
+                // The answer to a close or a move asked: a tab closed with the focus gives it to the tab selected now; a tab moved
+                // is scrolled into view.
+                if (_hasRefocus && !_indexOf.ContainsKey(_refocus))
+                {
+                    _focusSelected = true;
+                }
+
+                if (_revealOnChange && _selectedTab is { } shown)
+                {
+                    _tree.Focus.BringIntoView(shown.Node);
+                }
+
+                (_hasRefocus, _revealOnChange) = (false, false);
             }
 
             if (list.Count == 0)
             {
                 // Nothing to select: the signal stays, and the key of a removed tab is not the one selected last any more.
+                _focusSelected = false;
                 Select(default!, has: false);
                 return;
             }
@@ -326,17 +489,32 @@ public static partial class Primitive
         {
             (_current, _hasCurrent) = (k, has);
             Tab? next = has && _tabs.TryGetValue(k, out Tab? found) ? found : null;
-            if (_selectedTab == next)
+            if (_selectedTab != next)
             {
-                return;
+                _selectedTab?.Selected.Set(false);
+                _selectedTab = next;
+                if (next is not null)
+                {
+                    next.Selected.Set(true);
+                    _tree.Focus.BringIntoView(next.Node);
+                }
             }
 
-            _selectedTab?.Selected.Set(false);
-            _selectedTab = next;
-            if (next is not null)
+            if (_focusSelected && next is not null)
             {
-                next.Selected.Set(true);
-                _tree.Focus.BringIntoView(next.Node);
+                _focusSelected = false;
+                FocusAfterClose(next.Node);
+            }
+        }
+
+        // The tab selected after a close takes the focus, unless the focus went elsewhere meanwhile.
+        private void FocusAfterClose(NodeHandle node)
+        {
+            NodeHandle focused = _tree.Focus.Focused;
+            bool lost = !_tree.Nodes.IsAlive(focused) || _tree.IsInSubtree(focused, List);
+            if (lost && focused != node && _tree.Focus.CanFocus(node))
+            {
+                _ = _tree.Focus.Focus(node);
             }
         }
 
@@ -347,7 +525,10 @@ public static partial class Primitive
             TKey k = key(item.Get());
             var selectedNow = Signal.Create(_hasCurrent && Keys.Equals(k, _current));
             IReadOnlySignal<bool> enabled = settings.IsEnabled is { } isEnabled ? Computed.Create(() => isEnabled(item.Get())) : Signal.Create(true);
-            Element element = look(new TabLook<T>(item, selectedNow, enabled)).Focusable();
+            bool closes = settings.IsClosable is not null && settings.CloseRequested is not null;
+            IReadOnlySignal<bool> closable = closes ? Computed.Create(() => settings.IsClosable!(item.Get())) : Signal.Create(false);
+            Element? closeButton = closes && settings.CloseButton is { } icon ? CloseButton(icon(), k, closable, selectedNow) : null;
+            Element element = look(new TabLook<T>(item, selectedNow, enabled, closable, closeButton)).Focusable();
             if (settings.IsEnabled is not null)
             {
                 _ = element.Disabled(Computed.Create(() => !enabled.Get()));
@@ -356,6 +537,45 @@ public static partial class Primitive
             var tab = new Tab(k, element.Node, selectedNow);
             _tabs[k] = tab;
             _tabAt[tab.Node] = tab;
+            if (closes)
+            {
+                // The middle button pressed and released on the tab asks for its close (zed's on_aux_click, pane.rs lines 2942 to
+                // 2951); the press captures the pointer, so the release comes here wherever it is.
+                _ = element
+                    .On(PointerEventKind.Down, EventPhase.Bubble, (in PointerEvent e) =>
+                    {
+                        if (e.Button == PointerButton.Middle)
+                        {
+                            _middle = tab;
+                        }
+                    })
+                    .On(PointerEventKind.Up, EventPhase.Bubble, (in PointerEvent e) => MiddleUp(tab, e));
+            }
+
+            if (settings.MoveRequested is not null)
+            {
+                // A tab that can be chosen is dragged within the strip, with its look made again under the pointer (zed's
+                // DraggedTab, pane.rs lines 5055 to 5080); dropped on a tab, it takes that tab's place (pane.rs lines 2983 to 2987).
+                _ = element
+                    .DragSource(
+                        () => new TabDrag(this, k),
+                        new DragSourceOptions { Preview = () => look(new TabLook<T>(item, selectedNow, enabled, closable, null)) }
+                    )
+                    .DropTarget(
+                        new DropTargetOptions<TabDrag>
+                        {
+                            CanDrop = IsOurs,
+                            Drop = (in DragEvent<TabDrag> e) =>
+                            {
+                                if (_indexOf.TryGetValue(k, out int place))
+                                {
+                                    MoveTo(e.Value.Key, place);
+                                }
+                            },
+                        }
+                    );
+            }
+
             if (selectedNow.Peek())
             {
                 _selectedTab = tab;
@@ -367,9 +587,8 @@ public static partial class Primitive
             _ = Effect.Create(() =>
             {
                 bool on = selectedNow.Get();
-                tab.Write(place.Get() + 1, _count.Get());
                 tree.SetPseudoState(tab.Node, PseudoState.Selected, on);
-                tree.SetPartAccessibility(tab.Node, on ? tab.On! : tab.Off!);
+                tree.SetPartAccessibility(tab.Node, InfoAt(place.Get() + 1, _count.Get(), on));
                 tree.SetTabStop(tab.Node, on);
             });
             Scope.OnCleanup(() =>
@@ -383,6 +602,11 @@ public static partial class Primitive
                 if (_selectedTab == tab)
                 {
                     _selectedTab = null;
+                }
+
+                if (_middle == tab)
+                {
+                    _middle = null;
                 }
             });
             TabMade?.Invoke(k, element);
@@ -409,6 +633,16 @@ public static partial class Primitive
                 return;
             }
 
+            if (e.Action.Step == TabStep.Close)
+            {
+                if (!RequestClose(from.Key))
+                {
+                    e.Propagate();
+                }
+
+                return;
+            }
+
             int found = e.Action.Step switch
             {
                 TabStep.Previous => Find(at, -1, wrap: true),
@@ -427,6 +661,85 @@ public static partial class Primitive
             }
 
             selected.Set(to.Key);
+        }
+
+        // The accessibility value of a tab at a place among a number of tabs, selected or not: made once for each place while the
+        // number stays, so that a change of the selection, and a move that keeps the number, allocates nothing.
+        private AccessibilityInfo InfoAt(int place, int count, bool on)
+        {
+            if (count != _infoCount)
+            {
+                (_infoCount, _infoOn, _infoOff) = (count, new AccessibilityInfo?[count], new AccessibilityInfo?[count]);
+            }
+
+            AccessibilityInfo?[] infos = on ? _infoOn : _infoOff;
+            return infos[place - 1] ??= new AccessibilityInfo
+            {
+                Role = SemanticsRole.TabItem,
+                States = on ? SemanticsStates.Selected : SemanticsStates.None,
+                PositionInSet = place,
+            };
+        }
+
+        // The middle button up: a close is asked when it went down on the same tab and comes up over it.
+        private void MiddleUp(Tab tab, in PointerEvent e)
+        {
+            if (e.Button != PointerButton.Middle)
+            {
+                return;
+            }
+
+            bool same = _middle == tab;
+            _middle = null;
+            Vector2 at = e.LocalPosition;
+            Rect rect = _tree.Nodes.GetRef(tab.Node).Layout.Rect;
+            if (same && at.X >= 0 && at.Y >= 0 && at.X < rect.Width && at.Y < rect.Height)
+            {
+                _ = RequestClose(tab.Key);
+            }
+        }
+
+        // A tab's close button: it asks for the tab's close, is no Tab stop and keeps the focus where it is on a press (WinUI's
+        // TabView.xaml line 576), keeps its press from the tab, is hidden while the tab cannot be closed (WinUI's TabViewItem.cpp
+        // lines 251 to 258), is named Close, and its tooltip adds the keys of tabs::Close on the selected tab (zed's
+        // Tooltip::for_action_in, pane.rs lines 3037 to 3048).
+        private Element CloseButton(Element icon, TKey k, IReadOnlySignal<bool> closable, Signal<bool> isSelected)
+        {
+            IReadOnlySignal<PrimitiveStrings> strings = PrimitiveStrings.Use();
+            Element button = Button(icon, () => RequestClose(k))
+                .On(PointerEventKind.Click, EventPhase.Bubble, static (in PointerEvent e) => e.StopPropagation())
+                .On(PointerEventKind.Down, EventPhase.Bubble, static (in PointerEvent e) =>
+                {
+                    if (e.Button == PointerButton.Left)
+                    {
+                        e.StopPropagation();
+                    }
+                })
+                .TabStop(false)
+                .KeepsFocusOnPress();
+            UiTree tree = button.Tree!;
+            NodeHandle node = button.Node;
+            _ = button.Tooltip(() =>
+                Row(
+                    Elements.Text(() => strings.Get().CloseButtonLabel),
+                    Elements.Text(() =>
+                        isSelected.Get() && button.KeyBindingFor(CloseAction, button) is { } keys ? keys.ToDisplayString(strings.Get()) : string.Empty
+                    )
+                )
+            );
+            _ = Effect.Create(() =>
+                tree.SetPartAccessibility(node, new AccessibilityInfo { Role = SemanticsRole.Button, Name = strings.Get().CloseButtonLabel })
+            );
+            _ = Effect.Create(() =>
+            {
+                bool shown = closable.Get();
+                LayoutStyle style = tree.Nodes.GetRef(node).Layout.Style;
+                if (style.Hidden == shown)
+                {
+                    tree.SetStyle(node, style with { Hidden = !shown });
+                }
+            });
+            return button;
         }
 
         // A button that scrolls the tabs by a step while held: no Tab stop, no node in the accessibility tree, the focus kept where it
@@ -477,46 +790,23 @@ public static partial class Primitive
             );
         }
 
-        // A tab made: its key, its node, its selected signal, and its two accessibility values for its place and the number of tabs.
+        // The value a drag of a tab carries: its strip, so that no other strip takes it (row DK1 moves tabs between strips), and its
+        // key.
+        private sealed class TabDrag(TabStripState<T, TKey> strip, TKey key)
+        {
+            public TabStripState<T, TKey> Strip { get; } = strip;
+
+            public TKey Key { get; } = key;
+        }
+
+        // A tab made: its key, its node, and its selected signal.
         private sealed class Tab(TKey key, NodeHandle node, Signal<bool> selected)
         {
-            private int _place;
-            private int _count;
-
             public TKey Key { get; } = key;
 
             public NodeHandle Node { get; } = node;
 
             public Signal<bool> Selected { get; } = selected;
-
-            public AccessibilityInfo? On { get; private set; }
-
-            public AccessibilityInfo? Off { get; private set; }
-
-            // Makes the two values again only when the place or the number changed, so that a change of the selection allocates
-            // nothing.
-            public void Write(int place, int count)
-            {
-                if (On is not null && place == _place && count == _count)
-                {
-                    return;
-                }
-
-                (_place, _count) = (place, count);
-                On = new AccessibilityInfo
-                {
-                    Role = SemanticsRole.TabItem,
-                    States = SemanticsStates.Selected,
-                    PositionInSet = place,
-                    SizeOfSet = count,
-                };
-                Off = new AccessibilityInfo
-                {
-                    Role = SemanticsRole.TabItem,
-                    PositionInSet = place,
-                    SizeOfSet = count,
-                };
-            }
         }
     }
 }
