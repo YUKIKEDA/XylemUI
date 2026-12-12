@@ -1424,7 +1424,7 @@ Rejected（1 巡目）:
   - 差し替えを記録して Materialization でまとめて当てる（それまで `FocusIndex`・`PositionOf`・`IndexAt` が古い番号で答える。問い 4）
   - 変化の範囲を 1 つの覆う範囲にまとめる（離れた 2 つの変化で間の全部を作り直す。問い 4）
   - WinUI の `indexed_list` の形（64 個までのブロックと始めの位置の目録）（差し込みが O(64 + ブロックの数) で、n に比例する項が残る。設計の PR で B+ 木と並べて測り、予算の中で速ければ問い直す。問い 5）
-  - 平らな配列を memmove でずらし、累積の和を O(n) で作り直す（費用が行の数に比例し、受け入れに合わない。TreeDataGrid の `List<T>.InsertRange` と Flutter の TreeSliver（`widgets/sliver_tree.dart` 620〜636・851〜874 行目）の形。問い 5）
+  - 平らな配列を memmove でずらし、累積の和を O(n) で作り直す（費用が行の数に比例し、受け入れに合わない。TreeDataGrid の `List<T>.InsertRange` の形。Flutter の TreeSliver はずらさず、開け閉めのたびに平らな並びを空にして全部を入れ直す（`widgets/sliver_tree.dart` 626〜635 行目）ので、こちらも行の数に比例する。問い 5）
   - 開いた節の集合の写しと全部の差を残し、受け入れを「変わった行の数と開いた節の数に比例」に書き直す（開いた節が多い木で予算を外れる。問い 6）
   - 開いた節の集合の公開の型を決め直す（3 巡目の 5 で退けた形に戻る。問い 6）
   - 子の並びと根の並びの変化を別の行にするか、行の数に比例したまま限界として書く（WinUI の TreeView（`ViewModel.cpp` 1311〜1390 行目）と TreeDataGrid（`HierarchicalRows.cs` 300〜430 行目）は子の変化をその範囲だけで直す。問い 7）
