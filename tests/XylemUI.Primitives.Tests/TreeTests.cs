@@ -641,6 +641,46 @@ public sealed class TreeTests
     }
 
     /// <summary>
+    /// The mouse's left button opens a node at the down of a press on its disclosure, before the up; a right press on the disclosure
+    /// is the row's, which selects it and focuses it (round 1's question 9); a pen opens or closes at the click, as a touch does.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An extended tree whose rows have a 20 × 20 disclosure at their start, nothing open, nothing focused.
+    ///
+    /// Steps:
+    /// - Mouse down on a's disclosure; read the open nodes; mouse up. Right down and up on b's disclosure; read the open nodes, the
+    ///   selection, and the focused row. Pen down on a's disclosure; read the open nodes; pen up; read the open nodes and the
+    ///   selection.
+    ///
+    /// Expected:
+    /// - {a}. {a}, [b], b. {a}; {}, [b].
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Disclosure_MouseAtTheDown_RightPressIsTheRows_PenAtTheClick()
+    {
+        await using Scene scene = await Scene.StartAsync(SelectionMode.Extended, focusFirst: false, disclosures: true);
+        Rect a = scene.App.Frames.WindowBox(scene.Disclosure("a").Node);
+
+        scene.Press(PointerInputKind.Down, (int)a.X + 5, (int)a.Y + 5, PointerType.Mouse, PointerButton.Left);
+        string down = scene.OpenText();
+        scene.Press(PointerInputKind.Up, (int)a.X + 5, (int)a.Y + 5, PointerType.Mouse, PointerButton.Left);
+        Rect b = scene.App.Frames.WindowBox(scene.Disclosure("b").Node);
+        scene.Press(PointerInputKind.Down, (int)b.X + 5, (int)b.Y + 5, PointerType.Mouse, PointerButton.Right);
+        scene.Press(PointerInputKind.Up, (int)b.X + 5, (int)b.Y + 5, PointerType.Mouse, PointerButton.Right);
+        (string, string, string) right = (scene.OpenText(), scene.SelectionText(), scene.FocusedText());
+        scene.Press(PointerInputKind.Down, (int)a.X + 5, (int)a.Y + 5, PointerType.Pen, PointerButton.Left);
+        string penDown = scene.OpenText();
+        scene.Press(PointerInputKind.Up, (int)a.X + 5, (int)a.Y + 5, PointerType.Pen, PointerButton.Left);
+
+        Assert.Equal("{a}", down);
+        Assert.Equal(("{a}", "[b]", "b"), right);
+        Assert.Equal("{a}", penDown);
+        Assert.Equal(("{}", "[b]"), (scene.OpenText(), scene.SelectionText()));
+    }
+
+    /// <summary>
     /// A double click on a node with children opens or closes it when nothing invokes it, and invokes it when the tree has OnInvoke.
     /// </summary>
     /// <remarks>
@@ -716,6 +756,45 @@ public sealed class TreeTests
         Assert.Equal("{a1y a2 a3}", after);
         Assert.Equal("Checked", scene.ChecksOf("a"));
         Assert.Equal("[]", scene.SelectionText());
+    }
+
+    /// <summary>
+    /// Space on a mixed node, and assistive technology's click on its check box, check the node and every node read below it
+    /// (design §13.1, question 43: WinUI's tree, where Space on a node that is not selected checks it).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A multiple tree with checks whose rows have a check box after a 20 × 20 disclosure, a and a1 open, a focused, only a1x
+    ///   checked.
+    ///
+    /// Steps:
+    /// - Read the checks of a and a1. Space; read the set and the checks of a and a1. Write the set {a1x} again; assistive
+    ///   technology's click on a's check box; read the set.
+    ///
+    /// Expected:
+    /// - Mixed Mixed. {a a1 a1x a1y a2 a3}, Checked Checked. {a a1 a1x a1y a2 a3}.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Checks_MixedNode_SpaceAndClick_CheckEveryNodeRead()
+    {
+        await using Scene scene = await Scene.StartAsync(SelectionMode.Multiple, open: ["a", "a1"], checks: true, disclosures: true);
+        scene.Checked!.Set(new HashSet<string> { "a1x" });
+        _ = scene.App.PumpAndSettle();
+        string before = scene.ChecksOf("a", "a1");
+
+        _ = scene.Keys((Key.Space, KeyModifiers.None));
+        string spaced = scene.CheckedText();
+        string states = scene.ChecksOf("a", "a1");
+        scene.Checked.Set(new HashSet<string> { "a1x" });
+        _ = scene.App.PumpAndSettle();
+        scene.App.Input.ClickFromKey(scene.CheckBox("a").Node, TimeSpan.Zero);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal("Mixed Mixed", before);
+        Assert.Equal("{a a1 a1x a1y a2 a3}", spaced);
+        Assert.Equal("Checked Checked", states);
+        Assert.Equal("{a a1 a1x a1y a2 a3}", scene.CheckedText());
     }
 
     /// <summary>
@@ -1167,19 +1246,22 @@ public sealed class TreeTests
             }
         }
 
-        public void Touch(PointerInputKind kind, int x, int y)
+        public void Touch(PointerInputKind kind, int x, int y) => Press(kind, x, y, PointerType.Touch, PointerButton.Left);
+
+        public void Press(PointerInputKind kind, int x, int y, PointerType type, PointerButton button)
         {
+            PointerButtons held = button == PointerButton.Right ? PointerButtons.Right : PointerButtons.Left;
             App.Input.Handle(
                 new PointerInput(
                     kind,
                     x,
                     y,
-                    PointerButton.Left,
-                    kind == PointerInputKind.Down ? PointerButtons.Left : PointerButtons.None,
+                    button,
+                    kind == PointerInputKind.Down ? held : PointerButtons.None,
                     KeyModifiers.None,
                     1,
                     TimeSpan.Zero,
-                    PointerType.Touch
+                    type
                 )
             );
             _ = App.PumpAndSettle();

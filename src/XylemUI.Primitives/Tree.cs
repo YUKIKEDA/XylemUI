@@ -24,12 +24,15 @@ public static partial class Primitive
     /// <typeparam name="T">The type of an item.</typeparam>
     /// <typeparam name="TKey">The type of an item's key, which tells the nodes apart in the whole tree.</typeparam>
     /// <param name="roots">The nodes at the top, in their order.</param>
-    /// <param name="key">The function that gives an item's key; the keys of the nodes differ, and a node whose key came before is left
-    /// out with the nodes below it (the answer to question 42).</param>
+    /// <param name="key">The function that gives an item's key; the keys of the nodes differ, by the key type's own equality, and a node
+    /// whose key came before is left out with the nodes below it (the answer to question 42). The tree reads a node's children within
+    /// the reading of its parent, so a chain of nodes as deep as tens of thousands can run out of the thread's stack.</param>
     /// <param name="children">The function that gives a node's children; the tree calls it once for a node, when the node is first
     /// opened or opened with its subtree, and follows the list it returns.</param>
     /// <param name="hasChildren">Whether a node has children before they are read, so that it shows as one that opens.</param>
-    /// <param name="expanded">The keys of the open nodes, which the app keeps; the tree writes a new set when a node opens or closes.</param>
+    /// <param name="expanded">The keys of the open nodes, which the app keeps; the tree writes a new set when a node opens or closes. The
+    /// new set is a <see cref="HashSet{T}"/> with the comparer of the set it copies when that is a <see cref="HashSet{T}"/>, and with the
+    /// key type's own equality otherwise; the tree finds nodes by the key type's own equality either way.</param>
     /// <param name="selection">The selection, whose mode the tree follows.</param>
     /// <param name="textOf">The text of an item, which typing finds it by and which names a node assistive technology reads when its
     /// row is not made; it returns a text the item keeps.</param>
@@ -411,7 +414,8 @@ public static partial class Primitive
             _entries.Set(entries);
         }
 
-        // Reads a node and the nodes below it; returns the number of nodes read, 0 for a key that came before.
+        // Reads a node and the nodes below it; returns the number of nodes read, 0 for a key that came before. It calls itself for each
+        // child, so the depth of the stack follows the depth of the tree.
         private int Visit(
             T item,
             int parent,
@@ -731,11 +735,12 @@ public static partial class Primitive
             }
         }
 
-        // A press on a row's parts selects nothing: the disclosure's handlers open and close the node (OpenAtDown, OpenAtClick),
-        // and the check box's click toggles the check (RowState.MarkCheck).
-        protected override bool PressPart(TKey k, in PointerEvent e) => OnPart(k, e.TargetNode);
+        // A press of the left button (a touch and a pen press as it) on a row's parts selects nothing: the disclosure's handlers open
+        // and close the node (OpenAtDown, OpenAtClick), and the check box's click toggles the check (RowState.MarkCheck). A right
+        // press on them is the row's, which selects it and focuses it (round 1's question 9).
+        protected override bool PressPart(TKey k, in PointerEvent e) => e.Button == PointerButton.Left && OnPart(k, e.TargetNode);
 
-        protected override bool ClickPart(TKey k, in PointerEvent e) => OnPart(k, e.TargetNode);
+        protected override bool ClickPart(TKey k, in PointerEvent e) => e.Button == PointerButton.Left && OnPart(k, e.TargetNode);
 
         // Whether a node is in a row's check box, or in its disclosure while the node opens.
         private bool OnPart(TKey k, NodeHandle node) =>
@@ -910,6 +915,8 @@ public static partial class Primitive
             return info;
         }
 
+        // A copy of an app's set, with its comparer when it is a HashSet; another set (an immutable one, or one with a comparer of its own)
+        // gives the key type's own equality, which is also how the tree finds its nodes (_nodeOf).
         private static HashSet<TKey> CopyOf(IReadOnlySet<TKey> set)
         {
             var next = new HashSet<TKey>(set.Count + 1, Comparer(set));

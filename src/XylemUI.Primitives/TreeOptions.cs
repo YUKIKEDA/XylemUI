@@ -26,7 +26,8 @@ public sealed record TreeOptions<T, TKey>
     /// <summary>
     /// Gets the keys of the checked nodes, which the app keeps; <see langword="null"/>, the default, for a tree with no checks. With
     /// it, each row's look gets the node's check, a node the look marks with <see cref="Primitive.TreeCheck"/> is the row's check box,
-    /// and Space toggles the focused row's check (Control and Space still select). The tree writes a new set at each toggle. While
+    /// and Space toggles the focused row's check (Control and Space still select). The tree writes a new set at each toggle,
+    /// with the comparer of the set it copies when that is a <see cref="HashSet{T}"/>. While
     /// <see cref="LinkChecks"/> is set, a node with children the tree has read is checked when all of them are, unchecked when none
     /// is and none is mixed, and mixed otherwise; its key is in the set when it is checked. A node's children read for the first time
     /// while its key is in the set are added to it.
