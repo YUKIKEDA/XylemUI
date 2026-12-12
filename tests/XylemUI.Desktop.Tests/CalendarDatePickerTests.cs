@@ -745,34 +745,39 @@ public sealed class CalendarDatePickerTests
     }
 
     /// <summary>
-    /// With a validation that runs when the focus leaves, the message is the one of the value the picker reads as the focus leaves.
-    /// The form field's handler runs first, on the text field it relates to, and sees the value before the read; the read's write
-    /// then runs the validation again, as a validation that has run does at each change (review of PR #1269, point 1).
+    /// With a validation that runs when the focus leaves, the form field's handler runs first, on the text field it relates to, and
+    /// its rule sees the value before the picker reads the text; the read's write then runs the validation again, as a validation
+    /// that has run does at each change, so that the message left is the one of the value read (review of PR #1269, point 1, and of
+    /// PR #1274, points 1 and 2).
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A picker of one day, none chosen, in a form field whose validation runs when the focus leaves, and says "Empty" for no
-    ///   value and "Taken" for 2000-01-05.
+    /// - A picker of one day with 2000-01-10 chosen, in a form field whose validation runs when the focus leaves, refuses 2000-01-05
+    ///   with "Taken", and keeps each value its rule sees.
     ///
     /// Steps:
-    /// - Type 1/5/2000 and move the focus to the box after the picker; read the value and the message.
-    /// - Type 1/6/2000 in the field and move the focus out again; read them again.
+    /// - Type 1/5/2000 over the text and move the focus to the box after the picker; read the values seen, the value, and the
+    ///   message.
+    /// - Type 1/6/2000 over the text and move the focus out again; read them again.
     ///
     /// Expected:
-    /// - 2000-01-05 and "Taken", not "Empty".
-    /// - 2000-01-06 and no message.
+    /// - 2000-01-10 and then 2000-01-05 seen; 2000-01-05 and "Taken". The first value is fine, so that only the handler of the focus
+    ///   leaving makes the validation run at the change.
+    /// - 2000-01-05 and then 2000-01-06 seen; 2000-01-06 and no message.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
     public async Task InAField_TheFocusLeaving_ValidatesTheValueRead()
     {
-        Signal<DateOnly?> value = Signal.Create<DateOnly?>(null);
+        Signal<DateOnly?> value = Signal.Create<DateOnly?>(new DateOnly(2000, 1, 10));
+        var seen = new List<DateOnly?>();
         var validation = new FieldValidation<DateOnly?>(
             value,
-            static v =>
-                v is null ? "Empty"
-                : v == new DateOnly(2000, 1, 5) ? "Taken"
-                : null,
+            v =>
+            {
+                seen.Add(v);
+                return v == new DateOnly(2000, 1, 5) ? "Taken" : null;
+            },
             ValidationTiming.OnBlur
         );
         FieldParts parts = default;
@@ -781,16 +786,20 @@ public sealed class CalendarDatePickerTests
         );
 
         _ = scene.App.Focus(scene.Field());
-        _ = scene.App.Keyboard.Type("1/5/2000");
+        ReplaceText(scene, "1/5/2000");
         _ = scene.App.Focus(scene.After);
         _ = scene.App.PumpAndSettle();
+        DateOnly?[] first = [.. seen];
         (DateOnly?, string?) taken = (value.Peek(), Message(scene, parts));
+        seen.Clear();
         _ = scene.App.Focus(scene.Field());
         ReplaceText(scene, "1/6/2000");
         _ = scene.App.Focus(scene.After);
         _ = scene.App.PumpAndSettle();
 
+        Assert.Equal([new DateOnly(2000, 1, 10), new DateOnly(2000, 1, 5)], first);
         Assert.Equal((new DateOnly(2000, 1, 5), "Taken"), taken);
+        Assert.Equal([new DateOnly(2000, 1, 5), new DateOnly(2000, 1, 6)], seen);
         Assert.Equal((new DateOnly(2000, 1, 6), string.Empty), (value.Peek(), Message(scene, parts)));
     }
 

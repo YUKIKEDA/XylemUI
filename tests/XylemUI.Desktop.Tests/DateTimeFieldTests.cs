@@ -838,30 +838,39 @@ public sealed class DateTimeFieldTests
     }
 
     /// <summary>
-    /// With a validation that runs when the focus leaves, the message is the one of the value the field reads as the focus leaves,
-    /// also when the app's look wraps the row: the form field's handler then runs first, on the row it relates to, and sees the value
-    /// before the read; the read's write runs the validation again, as a validation that has run does at each change (review of PR
-    /// #1269, point 1).
+    /// With a validation that runs when the focus leaves and a look that wraps the row, the form field's handler runs first, on the
+    /// row it relates to, and its rule sees the value before the field reads its segments; the read's write then runs the validation
+    /// again, as a validation that has run does at each change, so that the message left is the one of the value read (review of PR
+    /// #1269, point 1, and of PR #1274, point 1).
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - 2000-01-05 13:05 in a field whose look wraps the row in a box, in a form field whose validation runs when the focus leaves
-    ///   and refuses the 7th.
+    /// - 2000-01-05 13:05 in a field whose look wraps the row in a box, in a form field whose validation runs when the focus leaves,
+    ///   refuses the 7th with "Taken", and keeps the day of each value its rule sees.
     ///
     /// Steps:
-    /// - Type 07 into the day and move the focus to the box after the field; read the value and the message.
+    /// - Type 07 into the day and move the focus to the box after the field; read the days seen, the value, and the message.
     /// - Type 09 into the day and move the focus out again; read them again.
     ///
     /// Expected:
-    /// - 2000-01-07 13:05 and "Taken".
-    /// - 2000-01-09 13:05 and no message.
+    /// - 5 and then 7 seen; 2000-01-07 13:05 and "Taken".
+    /// - 7 and then 9 seen; 2000-01-09 13:05 and no message.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
     public async Task InAField_TheFocusLeaving_ValidatesTheValueRead()
     {
         Signal<DateTime?> value = Signal.Create<DateTime?>(Afternoon);
-        var validation = new FieldValidation<DateTime?>(value, static v => v?.Day == 7 ? "Taken" : null, ValidationTiming.OnBlur);
+        var seen = new List<int?>();
+        var validation = new FieldValidation<DateTime?>(
+            value,
+            v =>
+            {
+                seen.Add(v?.Day);
+                return v?.Day == 7 ? "Taken" : null;
+            },
+            ValidationTiming.OnBlur
+        );
         FieldParts parts = default;
         await using Scene scene = await Scene.StartAsync(() =>
             Field(
@@ -875,13 +884,17 @@ public sealed class DateTimeFieldTests
         _ = scene.App.Keyboard.Type("07");
         _ = scene.App.Focus(scene.After);
         _ = scene.App.PumpAndSettle();
+        int?[] first = [.. seen];
         (DateTime?, string?) taken = (value.Peek(), Message(scene, parts));
+        seen.Clear();
         _ = scene.App.Focus(scene.Segment(1));
         _ = scene.App.Keyboard.Type("09");
         _ = scene.App.Focus(scene.After);
         _ = scene.App.PumpAndSettle();
 
+        Assert.Equal([5, 7], first);
         Assert.Equal((new DateTime(2000, 1, 7, 13, 5, 0), "Taken"), taken);
+        Assert.Equal([7, 9], seen);
         Assert.Equal((new DateTime(2000, 1, 9, 13, 5, 0), string.Empty), (value.Peek(), Message(scene, parts)));
     }
 
