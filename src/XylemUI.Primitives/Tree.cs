@@ -389,7 +389,18 @@ public static partial class Primitive
             PersistentSet<TKey>? link = open as PersistentSet<TKey>;
             while (link is not null && !ReferenceEquals(link, before))
             {
-                _changes.Add(link.Changed);
+                if (link.Changes is { } changes)
+                {
+                    for (int i = changes.Count - 1; i >= 0; i--)
+                    {
+                        _changes.Add(changes[i]);
+                    }
+                }
+                else
+                {
+                    _changes.Add(link.Changed);
+                }
+
                 link = link.Origin;
             }
 
@@ -825,14 +836,14 @@ public static partial class Primitive
             {
                 if (_inherit.Count > 0)
                 {
-                    PersistentSet<TKey> set = PersistentSet<TKey>.Of(_checks!.Peek());
+                    PersistentSet<TKey>.Builder set = PersistentSet<TKey>.Of(_checks!.Peek()).ToBuilder(remember: false);
                     foreach (TKey k in _inherit)
                     {
-                        set = set.With(k);
+                        set.Add(k);
                     }
 
                     _inherit.Clear();
-                    _checks.Set(set);
+                    _checks.Set(set.ToSet());
                 }
 
                 if (_gone.Count > 0)
@@ -1028,46 +1039,46 @@ public static partial class Primitive
         private void ExpandSiblings(TreeNode node)
         {
             IReadOnlySet<TKey> set = _expanded.Peek();
-            PersistentSet<TKey>? next = null;
+            PersistentSet<TKey>.Builder? next = null;
             foreach (TreeNode sibling in node.Parent!.Children!)
             {
                 if (!sibling.Excluded && !set.Contains(sibling.Key) && Expandable(sibling))
                 {
-                    next = (next ?? PersistentSet<TKey>.Of(set)).With(sibling.Key);
+                    (next ??= PersistentSet<TKey>.Of(set).ToBuilder(remember: true)).Add(sibling.Key);
                 }
             }
 
             if (next is not null)
             {
-                _expanded.Set(next);
+                _expanded.Set(next.ToSet());
             }
         }
 
         // Opens a node and the nodes below it, reading the children of each as they are now.
         private void ExpandSubtree(TreeNode node)
         {
-            PersistentSet<TKey> next = PersistentSet<TKey>.Of(_expanded.Peek());
+            PersistentSet<TKey>.Builder next = PersistentSet<TKey>.Of(_expanded.Peek()).ToBuilder(remember: true);
             Begin();
             try
             {
-                next = Open(node, next);
+                Open(node, next);
             }
             finally
             {
                 Finish();
             }
 
-            _expanded.Set(next);
+            _expanded.Set(next.ToSet());
         }
 
-        private PersistentSet<TKey> Open(TreeNode node, PersistentSet<TKey> next)
+        private void Open(TreeNode node, PersistentSet<TKey>.Builder next)
         {
             if (node.Excluded || !Expandable(node))
             {
-                return next;
+                return;
             }
 
-            next = next.With(node.Key);
+            next.Add(node.Key);
             if (node.Children is null)
             {
                 Read(node);
@@ -1075,10 +1086,8 @@ public static partial class Primitive
 
             foreach (TreeNode child in node.Children!)
             {
-                next = Open(child, next);
+                Open(child, next);
             }
-
-            return next;
         }
 
         // Space toggles the focused row's check in a tree with checks (the answer to question 39); Control and Shift with it select.
@@ -1223,33 +1232,45 @@ public static partial class Primitive
 
             PersistentSet<TKey> set = PersistentSet<TKey>.Of(_checks.Peek());
             bool on = StateOf(node, set) != CheckState.Checked;
-            set = Mark(node, set, on);
+            PersistentSet<TKey>.Builder builder = set.ToBuilder(remember: false);
+            Mark(node, builder, on);
+            set = builder.ToSet();
             if (_link)
             {
                 for (TreeNode? parent = node.Parent; parent is not null && parent != _top; parent = parent.Parent)
                 {
-                    set = StateOf(parent, set) == CheckState.Checked ? set.With(parent.Key) : set.Without(parent.Key);
+                    bool changed = StateOf(parent, set) == CheckState.Checked ? builder.Add(parent.Key) : builder.Remove(parent.Key);
+                    if (changed)
+                    {
+                        set = builder.ToSet();
+                    }
                 }
             }
 
             _checks.Set(set);
         }
 
-        private PersistentSet<TKey> Mark(TreeNode node, PersistentSet<TKey> set, bool on)
+        private void Mark(TreeNode node, PersistentSet<TKey>.Builder set, bool on)
         {
-            set = on ? set.With(node.Key) : set.Without(node.Key);
+            if (on)
+            {
+                set.Add(node.Key);
+            }
+            else
+            {
+                set.Remove(node.Key);
+            }
+
             if (_link && node.Children is { } children)
             {
                 foreach (TreeNode child in children)
                 {
                     if (!child.Excluded)
                     {
-                        set = Mark(child, set, on);
+                        Mark(child, set, on);
                     }
                 }
             }
-
-            return set;
         }
 
         // The row of a row's parent node, or -1 for a root: the row that stays over its children and the node their nodes go under.

@@ -20,13 +20,14 @@ internal sealed class PersistentSet<T> : IReadOnlySet<T>
 
     private readonly Node _root;
 
-    private PersistentSet(Node root, int count, IEqualityComparer<T> comparer, PersistentSet<T>? origin, T changed)
+    private PersistentSet(Node root, int count, IEqualityComparer<T> comparer, PersistentSet<T>? origin, T changed, List<T>? changes)
     {
         _root = root;
         Count = count;
         Comparer = comparer;
         Origin = origin;
         Changed = changed;
+        Changes = changes;
     }
 
     /// <inheritdoc/>
@@ -38,15 +39,21 @@ internal sealed class PersistentSet<T> : IReadOnlySet<T>
     public IEqualityComparer<T> Comparer { get; }
 
     /// <summary>
-    /// Gets the set this one was made from by one change, or <see langword="null"/> when it was made otherwise or its reader let it
-    /// go (<see cref="ForgetOrigin"/>).
+    /// Gets the set this one was made from, or <see langword="null"/> when it was made otherwise or its reader let it go
+    /// (<see cref="ForgetOrigin"/>).
     /// </summary>
     public PersistentSet<T>? Origin { get; private set; }
 
     /// <summary>
-    /// Gets the key this set changed from <see cref="Origin"/>.
+    /// Gets the key this set changed from <see cref="Origin"/>, when <see cref="Changes"/> is <see langword="null"/>.
     /// </summary>
     public T Changed { get; }
+
+    /// <summary>
+    /// Gets the keys a <see cref="Builder"/> changed from <see cref="Origin"/>, oldest first, a key changed twice named twice; or
+    /// <see langword="null"/> when the set changed only <see cref="Changed"/>.
+    /// </summary>
+    public IReadOnlyList<T>? Changes { get; }
 
     /// <summary>
     /// Returns an empty set.
@@ -54,7 +61,7 @@ internal sealed class PersistentSet<T> : IReadOnlySet<T>
     /// <param name="comparer">The equality the set finds its keys by, or <see langword="null"/> for the key type's own.</param>
     /// <returns>The set.</returns>
     public static PersistentSet<T> Empty(IEqualityComparer<T>? comparer) =>
-        new(new Node(0, 0, [], []), 0, comparer ?? EqualityComparer<T>.Default, null, default!);
+        new(new Node(0, 0, [], [], null), 0, comparer ?? EqualityComparer<T>.Default, null, default!, null);
 
     /// <summary>
     /// Returns this set when it is a persistent set, or a persistent set of the keys of another set, with the comparer of a
@@ -69,20 +76,13 @@ internal sealed class PersistentSet<T> : IReadOnlySet<T>
             return persistent;
         }
 
-        PersistentSet<T> result = Empty((set as HashSet<T>)?.Comparer);
-        Node root = result._root;
-        int count = 0;
+        var builder = new Builder(Empty((set as HashSet<T>)?.Comparer), remember: false);
         foreach (T key in set)
         {
-            Node next = root.With(key, result.Comparer.GetHashCode(key), 0, result.Comparer);
-            if (next != root)
-            {
-                count++;
-                root = next;
-            }
+            builder.Add(key);
         }
 
-        return new PersistentSet<T>(root, count, result.Comparer, null, default!);
+        return builder.ToSet();
     }
 
     /// <summary>
@@ -92,8 +92,9 @@ internal sealed class PersistentSet<T> : IReadOnlySet<T>
     /// <returns>The set.</returns>
     public PersistentSet<T> With(T key)
     {
-        Node root = _root.With(key, Comparer.GetHashCode(key), 0, Comparer);
-        return root == _root ? this : new PersistentSet<T>(root, Count + 1, Comparer, this, key);
+        bool changed = false;
+        Node root = _root.With(key, Comparer.GetHashCode(key), 0, Comparer, null, ref changed);
+        return changed ? new PersistentSet<T>(root, Count + 1, Comparer, this, key, null) : this;
     }
 
     /// <summary>
@@ -103,9 +104,17 @@ internal sealed class PersistentSet<T> : IReadOnlySet<T>
     /// <returns>The set.</returns>
     public PersistentSet<T> Without(T key)
     {
-        Node? root = _root.Without(key, Comparer.GetHashCode(key), 0, Comparer);
-        return root == _root ? this : new PersistentSet<T>(root ?? new Node(0, 0, [], []), Count - 1, Comparer, this, key);
+        bool changed = false;
+        Node? root = _root.Without(key, Comparer.GetHashCode(key), 0, Comparer, null, ref changed);
+        return changed ? new PersistentSet<T>(root ?? new Node(0, 0, [], [], null), Count - 1, Comparer, this, key, null) : this;
     }
+
+    /// <summary>
+    /// Returns a builder that changes many keys of this set in place, in nodes of its own, and then makes one set of them.
+    /// </summary>
+    /// <param name="remember">Whether each set the builder makes remembers the set before and the keys it changed.</param>
+    /// <returns>The builder.</returns>
+    public Builder ToBuilder(bool remember) => new(this, remember);
 
     /// <summary>
     /// Lets the set this one was made from go, once a reader has read the change: a long chain of sets would otherwise stay alive.
@@ -118,19 +127,21 @@ internal sealed class PersistentSet<T> : IReadOnlySet<T>
     /// <inheritdoc/>
     public IEnumerator<T> GetEnumerator()
     {
-        var nodes = new Stack<Node>();
-        nodes.Push(_root);
+        var nodes = new Stack<(Node Node, int Shift)>();
+        nodes.Push((_root, 0));
         while (nodes.Count > 0)
         {
-            Node node = nodes.Pop();
-            foreach (T key in node.Keys)
+            (Node node, int shift) = nodes.Pop();
+            int keys = node.KeyCount(shift);
+            for (int i = 0; i < keys; i++)
             {
-                yield return key;
+                yield return node.Keys[i];
             }
 
-            foreach (Node child in node.Children)
+            int children = node.ChildCount;
+            for (int i = 0; i < children; i++)
             {
-                nodes.Push(child);
+                nodes.Push((node.Children[i], shift + Bits));
             }
         }
     }
@@ -210,14 +221,113 @@ internal sealed class PersistentSet<T> : IReadOnlySet<T>
         return new HashSet<T>(other, Comparer);
     }
 
-    // A node of the trie: the keys whose hash ends here, and the children for the hashes that go on, each found by a bit of its own
-    // in a map. Past the last shift, a node holds the keys of one hash with no map.
-    private sealed class Node(uint keyMap, uint childMap, T[] keys, Node[] children)
+    /// <summary>
+    /// Changes many keys of a set in place: its nodes are copied once, the first time a change reaches them, and are then its own
+    /// until it makes a set of them, so that a change of many keys does not copy the path to each key.
+    /// </summary>
+    internal sealed class Builder
     {
-        public readonly uint KeyMap = keyMap;
-        public readonly uint ChildMap = childMap;
-        public readonly T[] Keys = keys;
-        public readonly Node[] Children = children;
+        private readonly bool _remember;
+        private PersistentSet<T> _set;
+        private Node _root;
+        private int _count;
+        private object _owner = new();
+        private List<T>? _changes;
+        private bool _dirty;
+
+        /// <summary>
+        /// Initializes a new instance of the <see cref="Builder"/> class.
+        /// </summary>
+        /// <param name="set">The set to start from.</param>
+        /// <param name="remember">Whether each set made remembers the set before and the keys it changed.</param>
+        public Builder(PersistentSet<T> set, bool remember)
+        {
+            _set = set;
+            _root = set._root;
+            _count = set.Count;
+            _remember = remember;
+        }
+
+        /// <summary>
+        /// Adds a key.
+        /// </summary>
+        /// <param name="key">The key.</param>
+        /// <returns>Whether the key was not held.</returns>
+        public bool Add(T key)
+        {
+            bool changed = false;
+            _root = _root.With(key, _set.Comparer.GetHashCode(key), 0, _set.Comparer, _owner, ref changed);
+            if (changed)
+            {
+                _count++;
+                Note(key);
+            }
+
+            return changed;
+        }
+
+        /// <summary>
+        /// Removes a key.
+        /// </summary>
+        /// <param name="key">The key.</param>
+        /// <returns>Whether the key was held.</returns>
+        public bool Remove(T key)
+        {
+            bool changed = false;
+            _root = _root.Without(key, _set.Comparer.GetHashCode(key), 0, _set.Comparer, _owner, ref changed) ?? new Node(0, 0, [], [], null);
+            if (changed)
+            {
+                _count--;
+                Note(key);
+            }
+
+            return changed;
+        }
+
+        /// <summary>
+        /// Makes a set of the keys: the set started from or made last when no key changed since. The builder's nodes become the set's,
+        /// and a change after this copies them again.
+        /// </summary>
+        /// <returns>The set.</returns>
+        public PersistentSet<T> ToSet()
+        {
+            if (!_dirty)
+            {
+                return _set;
+            }
+
+            _set = new PersistentSet<T>(_root, _count, _set.Comparer, _remember ? _set : null, default!, _changes);
+            _changes = null;
+            _dirty = false;
+            _owner = new object();
+            return _set;
+        }
+
+        private void Note(T key)
+        {
+            _dirty = true;
+            if (_remember)
+            {
+                (_changes ??= []).Add(key);
+            }
+        }
+    }
+
+    // A node of the trie: the keys whose hash ends here, and the children for the hashes that go on, each found by a bit of its own
+    // in a map; the arrays may be longer than the maps' counts. Past the last shift, a node holds the keys of one hash with no map, in an
+    // array of their count. A node whose owner is a builder's is that builder's to change in place; a node an owner copies gets arrays
+    // of its own.
+    private sealed class Node(uint keyMap, uint childMap, T[] keys, Node[] children, object? owner)
+    {
+        public readonly object? Owner = owner;
+        public uint KeyMap = keyMap;
+        public uint ChildMap = childMap;
+        public T[] Keys = keys;
+        public Node[] Children = children;
+
+        public int ChildCount => PopCount(ChildMap);
+
+        public int KeyCount(int shift) => shift > MaxShift ? Keys.Length : PopCount(KeyMap);
 
         public bool Contains(T key, int hash, int shift, IEqualityComparer<T> comparer)
         {
@@ -245,14 +355,24 @@ internal sealed class PersistentSet<T> : IReadOnlySet<T>
             }
         }
 
-        public Node With(T key, int hash, int shift, IEqualityComparer<T> comparer)
+        // The node with the key: this node when it holds it or changed in place, and a copy owned by the owner otherwise.
+        public Node With(T key, int hash, int shift, IEqualityComparer<T> comparer, object? owner, ref bool changed)
         {
             if (shift > MaxShift)
             {
-                return IndexOfKey(Keys, key, comparer) >= 0 ? this : new Node(0, 0, [.. Keys, key], []);
+                if (IndexOfKey(Keys, key, comparer) >= 0)
+                {
+                    return this;
+                }
+
+                changed = true;
+                return new Node(0, 0, [.. Keys, key], [], owner);
             }
 
             uint bit = Bit(hash, shift);
+            int keyCount = PopCount(KeyMap);
+            int childCount = PopCount(ChildMap);
+            bool mine = owner is not null && ReferenceEquals(Owner, owner);
             if ((KeyMap & bit) != 0)
             {
                 int at = Index(KeyMap, bit);
@@ -263,34 +383,72 @@ internal sealed class PersistentSet<T> : IReadOnlySet<T>
                 }
 
                 // Two keys share this place: both go down into a new child.
-                Node child = Pair(held, comparer.GetHashCode(held), key, hash, shift + Bits, comparer);
+                changed = true;
+                Node child = Pair(held, comparer.GetHashCode(held), key, hash, shift + Bits, owner);
                 int childAt = Index(ChildMap, bit);
-                return new Node(KeyMap & ~bit, ChildMap | bit, Removed(Keys, at), Inserted(Children, childAt, child));
+                if (mine)
+                {
+                    RemoveAt(Keys, keyCount, at);
+                    Children = InsertAt(Children, childCount, childAt, child);
+                    KeyMap &= ~bit;
+                    ChildMap |= bit;
+                    return this;
+                }
+
+                return new Node(KeyMap & ~bit, ChildMap | bit, Removed(Keys, keyCount, at), Inserted(Children, childCount, childAt, child), owner);
             }
 
             if ((ChildMap & bit) != 0)
             {
                 int at = Index(ChildMap, bit);
                 Node child = Children[at];
-                Node next = child.With(key, hash, shift + Bits, comparer);
-                return next == child ? this : new Node(KeyMap, ChildMap, Keys, Replaced(Children, at, next));
+                Node next = child.With(key, hash, shift + Bits, comparer, owner, ref changed);
+                if (next == child)
+                {
+                    return this;
+                }
+
+                if (mine)
+                {
+                    Children[at] = next;
+                    return this;
+                }
+
+                return new Node(KeyMap, ChildMap, Share(Keys, keyCount, owner), Replaced(Children, childCount, at, next), owner);
             }
 
-            return new Node(KeyMap | bit, ChildMap, Inserted(Keys, Index(KeyMap, bit), key), Children);
+            changed = true;
+            int keyAt = Index(KeyMap, bit);
+            if (mine)
+            {
+                Keys = InsertAt(Keys, keyCount, keyAt, key);
+                KeyMap |= bit;
+                return this;
+            }
+
+            return new Node(KeyMap | bit, ChildMap, Inserted(Keys, keyCount, keyAt, key), Share(Children, childCount, owner), owner);
         }
 
-        // The node without the key: this node when it lacks it, or null when it is left empty.
-        public Node? Without(T key, int hash, int shift, IEqualityComparer<T> comparer)
+        // The node without the key: this node when it lacks it or changed in place, null when it is left empty, and a copy owned by the
+        // owner otherwise.
+        public Node? Without(T key, int hash, int shift, IEqualityComparer<T> comparer, object? owner, ref bool changed)
         {
             if (shift > MaxShift)
             {
                 int index = IndexOfKey(Keys, key, comparer);
-                return index < 0 ? this
-                    : Keys.Length == 1 ? null
-                    : new Node(0, 0, Removed(Keys, index), []);
+                if (index < 0)
+                {
+                    return this;
+                }
+
+                changed = true;
+                return Keys.Length == 1 ? null : new Node(0, 0, Removed(Keys, Keys.Length, index), [], owner);
             }
 
             uint bit = Bit(hash, shift);
+            int keyCount = PopCount(KeyMap);
+            int childCount = PopCount(ChildMap);
+            bool mine = owner is not null && ReferenceEquals(Owner, owner);
             if ((KeyMap & bit) != 0)
             {
                 int at = Index(KeyMap, bit);
@@ -299,7 +457,20 @@ internal sealed class PersistentSet<T> : IReadOnlySet<T>
                     return this;
                 }
 
-                return Keys.Length == 1 && Children.Length == 0 ? null : new Node(KeyMap & ~bit, ChildMap, Removed(Keys, at), Children);
+                changed = true;
+                if (keyCount == 1 && childCount == 0)
+                {
+                    return null;
+                }
+
+                if (mine)
+                {
+                    RemoveAt(Keys, keyCount, at);
+                    KeyMap &= ~bit;
+                    return this;
+                }
+
+                return new Node(KeyMap & ~bit, ChildMap, Removed(Keys, keyCount, at), Share(Children, childCount, owner), owner);
             }
 
             if ((ChildMap & bit) == 0)
@@ -309,41 +480,75 @@ internal sealed class PersistentSet<T> : IReadOnlySet<T>
 
             int childAt = Index(ChildMap, bit);
             Node child = Children[childAt];
-            Node? next = child.Without(key, hash, shift + Bits, comparer);
-            if (next == child)
+            Node? next = child.Without(key, hash, shift + Bits, comparer, owner, ref changed);
+            if (!changed)
             {
                 return this;
             }
 
             if (next is null)
             {
-                return Keys.Length == 0 && Children.Length == 1 ? null : new Node(KeyMap, ChildMap & ~bit, Keys, Removed(Children, childAt));
+                if (keyCount == 0 && childCount == 1)
+                {
+                    return null;
+                }
+
+                if (mine)
+                {
+                    RemoveAt(Children, childCount, childAt);
+                    ChildMap &= ~bit;
+                    return this;
+                }
+
+                return new Node(KeyMap, ChildMap & ~bit, Share(Keys, keyCount, owner), Removed(Children, childCount, childAt), owner);
             }
 
             // A child left with one key and no children gives the key back to this node, so that the trie stays as shallow as its keys.
-            if (next.Children.Length == 0 && next.Keys.Length == 1 && shift + Bits <= MaxShift)
+            if (shift + Bits <= MaxShift && next.ChildMap == 0 && PopCount(next.KeyMap) == 1)
             {
-                return new Node(KeyMap | bit, ChildMap & ~bit, Inserted(Keys, Index(KeyMap, bit), next.Keys[0]), Removed(Children, childAt));
+                T moved = next.Keys[0];
+                int keyAt = Index(KeyMap, bit);
+                if (mine)
+                {
+                    RemoveAt(Children, childCount, childAt);
+                    Keys = InsertAt(Keys, keyCount, keyAt, moved);
+                    ChildMap &= ~bit;
+                    KeyMap |= bit;
+                    return this;
+                }
+
+                return new Node(KeyMap | bit, ChildMap & ~bit, Inserted(Keys, keyCount, keyAt, moved), Removed(Children, childCount, childAt), owner);
             }
 
-            return new Node(KeyMap, ChildMap, Keys, Replaced(Children, childAt, next));
+            if (next == child)
+            {
+                return this;
+            }
+
+            if (mine)
+            {
+                Children[childAt] = next;
+                return this;
+            }
+
+            return new Node(KeyMap, ChildMap, Share(Keys, keyCount, owner), Replaced(Children, childCount, childAt, next), owner);
         }
 
-        private static Node Pair(T a, int hashA, T b, int hashB, int shift, IEqualityComparer<T> comparer)
+        private static Node Pair(T a, int hashA, T b, int hashB, int shift, object? owner)
         {
             if (shift > MaxShift)
             {
-                return new Node(0, 0, [a, b], []);
+                return new Node(0, 0, [a, b], [], owner);
             }
 
             uint bitA = Bit(hashA, shift);
             uint bitB = Bit(hashB, shift);
             if (bitA == bitB)
             {
-                return new Node(0, bitA, [], [Pair(a, hashA, b, hashB, shift + Bits, comparer)]);
+                return new Node(0, bitA, [], [Pair(a, hashA, b, hashB, shift + Bits, owner)], owner);
             }
 
-            return new Node(bitA | bitB, 0, bitA < bitB ? [a, b] : [b, a], []);
+            return new Node(bitA | bitB, 0, bitA < bitB ? [a, b] : [b, a], [], owner);
         }
 
         // The place of a key among the keys of one hash, with no delegate made.
@@ -360,32 +565,59 @@ internal sealed class PersistentSet<T> : IReadOnlySet<T>
             return -1;
         }
 
+        private static int PopCount(uint map) => System.Numerics.BitOperations.PopCount(map);
+
         private static uint Bit(int hash, int shift) => 1u << ((hash >>> shift) & Mask);
 
-        private static int Index(uint map, uint bit) => System.Numerics.BitOperations.PopCount(map & (bit - 1));
+        private static int Index(uint map, uint bit) => PopCount(map & (bit - 1));
 
-        private static TItem[] Inserted<TItem>(TItem[] items, int at, TItem item)
+        // The items for a copy: the same array for a copy no builder owns, which no one changes in place, and an array of its own for a
+        // builder's.
+        private static TItem[] Share<TItem>(TItem[] items, int count, object? owner) => owner is null ? items : items.AsSpan(0, count).ToArray();
+
+        private static TItem[] Inserted<TItem>(TItem[] items, int count, int at, TItem item)
         {
-            var next = new TItem[items.Length + 1];
+            var next = new TItem[count + 1];
             Array.Copy(items, next, at);
             next[at] = item;
-            Array.Copy(items, at, next, at + 1, items.Length - at);
+            Array.Copy(items, at, next, at + 1, count - at);
             return next;
         }
 
-        private static TItem[] Removed<TItem>(TItem[] items, int at)
+        private static TItem[] Removed<TItem>(TItem[] items, int count, int at)
         {
-            var next = new TItem[items.Length - 1];
+            var next = new TItem[count - 1];
             Array.Copy(items, next, at);
-            Array.Copy(items, at + 1, next, at, items.Length - at - 1);
+            Array.Copy(items, at + 1, next, at, count - at - 1);
             return next;
         }
 
-        private static TItem[] Replaced<TItem>(TItem[] items, int at, TItem item)
+        private static TItem[] Replaced<TItem>(TItem[] items, int count, int at, TItem item)
         {
-            var next = (TItem[])items.Clone();
+            TItem[] next = items.AsSpan(0, count).ToArray();
             next[at] = item;
             return next;
+        }
+
+        // Inserts in place, into a longer array when this one is full; a node holds at most one item for each of the 32 bits.
+        private static TItem[] InsertAt<TItem>(TItem[] items, int count, int at, TItem item)
+        {
+            if (count == items.Length)
+            {
+                var grown = new TItem[Math.Min(Math.Max(count * 2, 2), 1 << Bits)];
+                Array.Copy(items, grown, count);
+                items = grown;
+            }
+
+            Array.Copy(items, at, items, at + 1, count - at);
+            items[at] = item;
+            return items;
+        }
+
+        private static void RemoveAt<TItem>(TItem[] items, int count, int at)
+        {
+            Array.Copy(items, at + 1, items, at, count - at - 1);
+            items[count - 1] = default!;
         }
     }
 }

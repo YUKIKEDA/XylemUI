@@ -68,6 +68,94 @@ public sealed class PersistentSetTests
     }
 
     /// <summary>
+    /// A builder's random adds and removes, made into a set now and then, leave each set equal to a hash set that took the same
+    /// steps, the sets made before and the set it started from unchanged, and each set naming the set before and the keys it changed.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A persistent set of 300 random numbers below 2,000 and a hash set of the same numbers; seeds 1 to 3.
+    ///
+    /// Steps:
+    /// - A builder that remembers takes 20,000 steps: add or remove a random number below 2,000; every 0 to 400 steps it makes a set,
+    ///   kept with a copy of the hash set. A second builder that does not remember adds 5 numbers to the last set.
+    ///
+    /// Expected:
+    /// - Each set made holds exactly the numbers of its copy and has its count; a set made after changes names the set before as its
+    ///   origin and the numbers that changed, in order; one made with no change since is the set before. The first set still holds
+    ///   its 300 numbers. The second builder's set has no origin.
+    /// </remarks>
+    /// <param name="seed">The seed of the random steps.</param>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void Builder_RandomSteps_MatchHashSet_AndKeepTheSetsBefore(int seed)
+    {
+        var random = new Random(seed);
+        var model = new HashSet<int>();
+        PersistentSet<int> first = PersistentSet<int>.Empty(null);
+        for (int i = 0; i < 300; i++)
+        {
+            int key = random.Next(2_000);
+            model.Add(key);
+            first = first.With(key);
+        }
+
+        int[] firstKeys = [.. model];
+        PersistentSet<int>.Builder builder = first.ToBuilder(remember: true);
+        PersistentSet<int> last = first;
+        var kept = new List<(PersistentSet<int> Set, int[] Keys)>();
+        var changes = new List<int>();
+        int until = random.Next(400);
+        for (int step = 0; step < 20_000; step++)
+        {
+            int key = random.Next(2_000);
+            bool add = random.Next(2) == 0;
+            bool changed = add ? builder.Add(key) : builder.Remove(key);
+            Assert.Equal(add ? model.Add(key) : model.Remove(key), changed);
+            if (changed)
+            {
+                changes.Add(key);
+            }
+
+            if (step == until)
+            {
+                PersistentSet<int> made = builder.ToSet();
+                if (changes.Count == 0)
+                {
+                    Assert.Same(last, made);
+                }
+                else
+                {
+                    Assert.Same(last, made.Origin);
+                    Assert.Equal(changes, made.Changes!);
+                }
+
+                Assert.Equal(model.Count, made.Count);
+                kept.Add((made, [.. model]));
+                last = made;
+                changes.Clear();
+                until = step + random.Next(400);
+            }
+        }
+
+        foreach ((PersistentSet<int> old, int[] keys) in kept)
+        {
+            Assert.Equal(keys.Order(), old.Order());
+            Assert.All(keys, k => Assert.True(old.Contains(k)));
+        }
+
+        Assert.Equal(firstKeys.Order(), first.Order());
+        PersistentSet<int>.Builder other = last.ToBuilder(remember: false);
+        for (int i = 0; i < 5; i++)
+        {
+            other.Add(2_000 + i);
+        }
+
+        Assert.Null(other.ToSet().Origin);
+    }
+
+    /// <summary>
     /// Keys whose hashes are equal share the deepest node: they are added, found, and removed one by one; a set made from a hash set
     /// takes its comparer; and the set compares with other sets.
     /// </summary>
