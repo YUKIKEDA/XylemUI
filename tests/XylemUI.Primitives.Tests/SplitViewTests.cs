@@ -715,15 +715,23 @@ public sealed class SplitViewTests
     /// - A pane of weight 1, then a pane that keeps 100 pixels, in a view 302 wide; the band is dragged from x 201 to x 1, so that
     ///   the first pane has the weight 0 and the width 0, and the second 300.
     /// - A second view 202 wide of two panes of weight 0.
+    /// - A third and a fourth view 304 wide of three panes of weight 0: 100 each.
     ///
     /// Steps:
     /// - Make the view 402 wide; read the widths. Drag the band from x 101 to x 102; read the widths.
     /// - In the second view, read the widths; drag the band from x 101 to x 121; read them.
+    /// - In the third, drag the first band from x 101 to x 121; read the widths. Press the second band, move it by 10, press Escape,
+    ///   and release; read the sizes.
+    /// - In the fourth, press the first band, move it by 20, press Escape, and release; read the sizes and the widths.
     ///
     /// Expected:
     /// - 100 and 300: weights that add up to 0 count as 1 each, so that the first pane takes the room the second leaves (design
     ///   §13.1, the sixth implementation's question 19). Then 101 and 299: the splitter moved by the pointer's pixel.
     /// - 100 and 100, split equally; then 120 and 80: the weight of a pixel counts each weight of 0 as 1.
+    /// - 120, 80, and 100: the third pane does not jump, as the move gave every weight of 0 the weight 1 first (design §13.1, the
+    ///   sixth implementation's question 20). After the cancelled move, 1.2, 0.8, and 1: Escape gives back the weights from that
+    ///   move's press, which were 1.
+    /// - 0, 0, and 0, and 100 each: Escape gives back the weights of 0 the move started from.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -744,6 +752,32 @@ public sealed class SplitViewTests
         zeros.Drag(101, 121);
         Assert.Equal((100f, 100f), equal);
         Assert.Equal((120f, 80f), (zeros.Width(0), zeros.Width(1)));
+
+        await using Scene three = await Scene.StartAsync([Weight(0, "a"), Weight(0, "b"), Weight(0, "c")]);
+        three.Drag(101, 121);
+        (float, float, float) moved = (three.Width(0), three.Width(1), three.Width(2));
+        three.App.Pointer.Move(203, 50);
+        three.App.Pointer.Down();
+        _ = three.App.PumpAndSettle();
+        three.App.Pointer.Move(213, 50);
+        _ = three.App.PumpAndSettle();
+        _ = three.Press(Key.Escape);
+        three.App.Pointer.Up();
+        _ = three.App.PumpAndSettle();
+        Assert.Equal((120f, 80f, 100f), moved);
+        Assert.Equal((1.2, 0.8, 1.0), (Round(three.Size(0)), Round(three.Size(1)), Round(three.Size(2))));
+
+        await using Scene cancelled = await Scene.StartAsync([Weight(0, "a"), Weight(0, "b"), Weight(0, "c")]);
+        cancelled.App.Pointer.Move(101, 50);
+        cancelled.App.Pointer.Down();
+        _ = cancelled.App.PumpAndSettle();
+        cancelled.App.Pointer.Move(121, 50);
+        _ = cancelled.App.PumpAndSettle();
+        _ = cancelled.Press(Key.Escape);
+        cancelled.App.Pointer.Up();
+        _ = cancelled.App.PumpAndSettle();
+        Assert.Equal((0.0, 0.0, 0.0), (cancelled.Size(0), cancelled.Size(1), cancelled.Size(2)));
+        Assert.Equal((100f, 100f, 100f), (cancelled.Width(0), cancelled.Width(1), cancelled.Width(2)));
     }
 
     /// <summary>

@@ -401,10 +401,6 @@ public static partial class Primitive
         {
             Pane front = splitter.Front!;
             Pane back = splitter.Back!;
-
-            // Weights that add up to 0 count as 1 each, as the layout splits the room equally then (design §13.1, round 5's
-            // question 19).
-            bool equal = WeightsAreZero();
             double weights = 0;
             double room = 0;
             foreach (Pane pane in _order)
@@ -420,7 +416,7 @@ public static partial class Primitive
                 bool held = size <= pane.Described.Minimum + Held || size >= pane.Described.Maximum - Held;
                 if (pane == front || pane == back || !held)
                 {
-                    weights += equal ? 1 : pane.Weight;
+                    weights += pane.Weight;
                     room += size;
                 }
             }
@@ -436,8 +432,8 @@ public static partial class Primitive
 
             // Bounds that a pane already breaks leave the splitter nowhere to go.
             return low > high
-                ? new Move(front, back, frontSize, backSize, perPixel, 0, 0, equal)
-                : new Move(front, back, frontSize, backSize, perPixel, low, high, equal);
+                ? new Move(front, back, frontSize, backSize, perPixel, 0, 0)
+                : new Move(front, back, frontSize, backSize, perPixel, low, high);
         }
 
         // Measures a splitter's panes for a move: a collapsed one comes back first, and the layout runs so that the sizes are the
@@ -452,7 +448,22 @@ public static partial class Primitive
                 AfterLayout();
             }
 
-            return new Move(Measure(splitter), front, back);
+            // Weights that add up to 0, which the layout splits equally, become 1 each, so that a move writes weights the other
+            // panes keep their shares beside: the one move that writes the signals of panes other than its two (design §13.1,
+            // round 5's question 20).
+            bool weighed = WeightsAreZero();
+            if (weighed)
+            {
+                foreach (Pane pane in _order)
+                {
+                    if (!pane.Described.KeepsPixels && !pane.Collapsed.Peek())
+                    {
+                        Set(pane, 1);
+                    }
+                }
+            }
+
+            return new Move(Measure(splitter), front, back, weighed);
         }
 
         // Gives back a collapsed pane, and sizes its panel at once, before the effect does, so that a layout now has it.
@@ -473,14 +484,8 @@ public static partial class Primitive
         private static void Write(in Move move, double distance)
         {
             double d = Math.Clamp(distance, move.Low, move.High);
-            Set(
-                move.Front,
-                move.Front.Described.KeepsPixels ? move.FrontSize + d : (move.Equal ? 1 : WeightOf(move.FrontValue)) + (d * move.WeightPerPixel)
-            );
-            Set(
-                move.Back,
-                move.Back.Described.KeepsPixels ? move.BackSize - d : (move.Equal ? 1 : WeightOf(move.BackValue)) - (d * move.WeightPerPixel)
-            );
+            Set(move.Front, move.Front.Described.KeepsPixels ? move.FrontSize + d : WeightOf(move.FrontValue) + (d * move.WeightPerPixel));
+            Set(move.Back, move.Back.Described.KeepsPixels ? move.BackSize - d : WeightOf(move.BackValue) - (d * move.WeightPerPixel));
         }
 
         // The weight a size gives the layout: none below 0, and none for a number that is not finite.
@@ -545,6 +550,17 @@ public static partial class Primitive
                     StopDrag();
                     Set(drag.Front, drag.FrontValue);
                     Set(drag.Back, drag.BackValue);
+                    if (drag.Weighed)
+                    {
+                        foreach (Pane pane in _order)
+                        {
+                            if (!pane.Described.KeepsPixels && !pane.Collapsed.Peek())
+                            {
+                                Set(pane, 0);
+                            }
+                        }
+                    }
+
                     SetCollapsed(drag.Front, drag.FrontCollapsed);
                     SetCollapsed(drag.Back, drag.BackCollapsed);
                     break;
@@ -652,21 +668,13 @@ public static partial class Primitive
 
         // The two panes of a splitter at the start of a move: their layout's sizes, their signals' values, whether they were collapsed,
         // the weight one pixel of the room is, and how far the splitter can go back (Low, at most 0) and on (High, at least 0).
-        private readonly struct Move(
-            Pane front,
-            Pane back,
-            double frontSize,
-            double backSize,
-            double weightPerPixel,
-            double low,
-            double high,
-            bool equal
-        )
+        private readonly struct Move(Pane front, Pane back, double frontSize, double backSize, double weightPerPixel, double low, double high)
         {
-            // The same, with whether the panes were collapsed before the move gave them back.
-            public Move(in Move move, bool frontCollapsed, bool backCollapsed)
-                : this(move.Front, move.Back, move.FrontSize, move.BackSize, move.WeightPerPixel, move.Low, move.High, move.Equal) =>
-                (FrontCollapsed, BackCollapsed) = (frontCollapsed, backCollapsed);
+            // The same, with whether the panes were collapsed before the move gave them back, and whether it gave the weights that
+            // added up to 0 the weight 1.
+            public Move(in Move move, bool frontCollapsed, bool backCollapsed, bool weighed)
+                : this(move.Front, move.Back, move.FrontSize, move.BackSize, move.WeightPerPixel, move.Low, move.High) =>
+                (FrontCollapsed, BackCollapsed, Weighed) = (frontCollapsed, backCollapsed, weighed);
 
             public Pane Front { get; } = front;
 
@@ -690,8 +698,7 @@ public static partial class Primitive
 
             public double High { get; } = high;
 
-            // Whether the weights added up to 0, so that each counted as 1.
-            public bool Equal { get; } = equal;
+            public bool Weighed { get; }
         }
 
         /// <summary>
