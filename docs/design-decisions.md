@@ -1572,7 +1572,7 @@ Rejected:
   - NumberBox の Compact のボタンを Medium の 16 のままにするか、欄の高さに合わせて伸ばす（WinUI）（前者は 2 つで 32 になり高さ 24 の欄に収まらず、後者は縦に重ねる形で Fluent v9 に無い寸法になる。問い 80）
 
 Decision（行 B9 の実装の 1 つ目（フォームの枠）の問い 1〜8、2026-12-12 にオーナーがすべて推奨のとおりに決定。問い 1〜7 は Issue #1151 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7625860349 、問い 8 は https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7625935900 ）:
-  `Field` は `control` を関数 `Func<Element>` で受け、`FieldContext` の文脈の内側で部品を作る。`default(Element)` のラベルはラベル無しで、labelled-by を付けない。`Form` の外では、1 行の欄の Enter で先に検証し、結果によらず `OnSubmit` を呼ぶ。「離れた時」に検証した欄は、その後は値が変わるたびに検証し直す。すべての `Field` が `Form` に登録され、部品の誤りがあれば `FormState.Validate()` は `false` を返してその欄にフォーカスを移す。`FieldValidation.Validate()` は、包んだ `Field` に部品の誤りがあれば、規則が通っても `false` を返す。`ReportProblem` は 1 つの `Field` に何度でも呼べ、呼んだ順で最初の `null` でない誤りを見せる。必須の誤りの文言は、英語 "This field is required."、日本語「この項目は必須です。」。
+  `Field` は `control` を関数 `Func<Element>` で受け、`FieldContext` の文脈の内側で部品を作る。`default(Element)` のラベルはラベル無しで、labelled-by を付けない。`Form` の外では、1 行の欄の Enter で先に検証し、結果によらず `OnSubmit` を呼ぶ。「離れた時」に検証した欄は、その後は値が変わるたびに検証し直す。すべての `Field` が `Form` に登録され、部品の誤りがあれば `FormState.Validate()` は `false` を返してその欄にフォーカスを移す。`FieldValidation.Validate()` は、包んだ `Field` に部品の誤りがあれば、規則が通っても `false` を返す。`ReportProblem` は 1 つの `Field` に何度でも呼べ、呼んだ順で最初の `null` でない誤りを見せる。必須の誤りの文言は、英語 "This field is required."、日本語「この項目は必須です。」。ただし、「離れた時」に検証した欄も含め、最後の検証が確かめた値への変化では検証し直さない（2026-12-12、Issue #1280 のコメント 7652058475。設計 §13.1「日付と時刻の組」の「フォーカスが離れた時と Enter の順」）
 
 Reason:
   Context は Scope の動的な文脈なので、組み立て済みの `Element` を受けると、包んだ部品が組み立ての時に `FieldContext.Current` を引けない（`Context.Provide` は `Func<Element>` の本体の内側だけに値を置く）。Flutter の `FormField` は builder で子を作り（`widgets/form.dart` 538・859 行目）、Fluent v9 は Provider の内側で子を描く（`renderField.tsx` 15〜24 行目）。部品の誤り（読めない値）がある欄を `Form` と `Validate()` が通すと、問い 25 の「部品の誤りが勝つ」が送る時に崩れる。必須の文言は欄を名指しせず（名前は labelled-by で読まれる）、Checkbox や Select を包んだ `Field` でも意味が通る形にした。
@@ -1652,6 +1652,8 @@ Rejected:
   - 範囲の 2 つの欄のうち、始まりの欄を `Field` に `Attach` する（終わりの欄にラベルも誤りの文も付かず、終わりの欄の `EndBeforeStart` の文が始まりの欄に読まれる。2 つを包む Group を `Attach` する。同じ PR の問い 4）
   - 日付の欄の Enter で、欄を読む前に `Field` の検証を走らせる（文字の欄と同じ順）（規則が今打った値でなく前の値を見る。同じ PR の問い 5）
   - 時刻だけの欄の読めない文を、Flutter の `invalidTimeLabel`（"Enter a valid time"、`material_en.arb` 382 行目）にする（設計の 5 つの文から外れる。「形式が無効です。」は時刻にも当たる。同じ PR の問い 6）
+  - フォーカスが離れた時、`Field` の検証（`ValidationTiming.OnBlur`）を部品の読みより先に走らせたままにし、その順を決定として書く（1 回のフォーカスの移りで規則が 2 回呼ばれ、1 回目は読む前の古い値を見る。古い値の誤りの文が一時的に付き、読み上げられうる。読みを先にし、検証を 1 回にした。2026-12-12、Issue #1280 のコメント 7651941143）
+  - 読みを先にした後、同じ値での 2 回目の検証（バッチの終わりの値の変化の Effect）を残す（規則が同じ値で 2 回呼ばれ、非同期や重い規則で無駄になる。`FieldValidation<T>` が最後に確かめた値と比べる形にした。同じ Issue のコメント 7652058475）
 
 ---
 
