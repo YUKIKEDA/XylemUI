@@ -304,6 +304,79 @@ internal sealed class AccessibilityTree(UiTree tree)
     }
 
     /// <summary>
+    /// Carries out assistive technology's ScrollUp, ScrollDown, ScrollLeft, or ScrollRight on a node (design §4.4.1, "The shape of
+    /// AX4"): its handler takes the unit; else a scroll container moves by an item (a line of 50) or a page (0.8 of the viewport), up
+    /// and left toward the start. A disabled node and a drawn node take nothing.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="line">The direction, as the step of a line: <see cref="ScrollStep.LineUp"/>, down, left, or right.</param>
+    /// <param name="unit">How far to move.</param>
+    /// <param name="input">The window's input, which moves a scroll container; <see langword="null"/> before the window has one.</param>
+    public void Scroll(AccessibilityNode node, ScrollStep line, SemanticsScrollUnit unit, WindowInput? input)
+    {
+        if (!TakesScroll(node))
+        {
+            return;
+        }
+
+        AccessibilityHandlers? own = tree.AccessibilityHandlersOf(node.Node);
+        Action<SemanticsScrollUnit>? handler = line switch
+        {
+            ScrollStep.LineUp => own?.ScrollUp,
+            ScrollStep.LineDown => own?.ScrollDown,
+            ScrollStep.LineLeft => own?.ScrollLeft,
+            _ => own?.ScrollRight,
+        };
+        if (handler is not null)
+        {
+            handler(unit);
+            return;
+        }
+
+        if (unit == SemanticsScrollUnit.Page)
+        {
+            line = line switch
+            {
+                ScrollStep.LineUp => ScrollStep.PageUp,
+                ScrollStep.LineDown => ScrollStep.PageDown,
+                ScrollStep.LineLeft => ScrollStep.PageLeft,
+                _ => ScrollStep.PageRight,
+            };
+        }
+
+        _ = input?.ScrollByStep(node.Node, line);
+    }
+
+    /// <summary>
+    /// Carries out assistive technology's SetScrollOffset on a node (design §4.4.1, "The shape of AX4"): NaN is dropped; the node's
+    /// handler takes the position; else a scroll container jumps there, kept in its range. A disabled node and a drawn node take
+    /// nothing.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="offset">The position, in logical pixels.</param>
+    /// <param name="input">The window's input, which moves a scroll container; <see langword="null"/> before the window has one.</param>
+    public void SetScrollOffset(AccessibilityNode node, Vector2 offset, WindowInput? input)
+    {
+        if (float.IsNaN(offset.X) || float.IsNaN(offset.Y) || !TakesScroll(node))
+        {
+            return;
+        }
+
+        if (tree.AccessibilityHandlersOf(node.Node)?.SetScrollOffset is { } handler)
+        {
+            handler(offset);
+            return;
+        }
+
+        _ = input?.ScrollTo(node.Node, offset);
+    }
+
+    // Whether a node takes a scrolling request: not a drawn node, a node gone, or a node whose recorded state is disabled, the rule of
+    // the other actions (HandlersOf).
+    private bool TakesScroll(AccessibilityNode node) =>
+        node.ChildKey is null && tree.Nodes.IsAlive(node.Node) && (node.States & AccessibilityStates.Disabled) == 0;
+
+    /// <summary>
     /// Marks a node of the UI tree whose change may change the accessibility tree. Its callers mark only once the tree is made
     /// (<see cref="UiTree.AccessibilityActive"/>), so that a window nobody reads keeps no marks.
     /// </summary>
@@ -973,6 +1046,28 @@ internal sealed class AccessibilityTree(UiTree tree)
 
         (node.PlaceFromList, node.CountFromList) = (placeFromList, countFromList);
 
+        // Row AX4 (design §4.4.1, "The shape of AX4"): a virtualized list's row of the role Row takes its item's index when its
+        // information gives none, and a node the access key of an access text acts on takes its character when its information gives
+        // none. Only a node that takes the focus can be one.
+        int rowIndex = info?.Table is { RowIndex: > 0 } given ? given.RowIndex - 1 : -1;
+        if (
+            rowIndex < 0
+            && role == SemanticsRole.Row
+            && !n.Parent.IsNone
+            && tree.VirtualHostOf(n.Parent) is { } host
+            && host.IndexOf(handle, out int item)
+        )
+        {
+            rowIndex = host.RowIndexOf(item) - 1;
+        }
+
+        char? accessKey = info?.AccessKey;
+        if (accessKey is null && (states & AccessibilityStates.Focusable) != 0 && tree.AccessKeyOf is { } accessKeyOf)
+        {
+            char found = accessKeyOf(tree, handle);
+            accessKey = found == '\0' ? null : found;
+        }
+
         bool renamed = node.Name != name;
         bool changed =
             node.Role != role
@@ -1008,9 +1103,12 @@ internal sealed class AccessibilityTree(UiTree tree)
             || info is { GivesMore: true }
             || LiveOf(role) != SemanticsLive.Inherit
             || roleDescription is not null
+            || rowIndex >= 0
+            || accessKey is not null
         )
         {
             changed |= WriteMore(node, info, role, relations, roleDescription, (states & AccessibilityStates.Invalid) != 0);
+            changed |= WriteTable(node, info, rowIndex, accessKey);
         }
 
         // Not compared: a field's placeholder comes from its options when the field is made, and the app cannot set it.
@@ -1081,6 +1179,42 @@ internal sealed class AccessibilityTree(UiTree tree)
             changed |= WriteRelations(node, relations, invalid);
         }
 
+        return changed;
+    }
+
+    // The values row AX4 added (design §4.4.1, "The shape of AX4"): a table's numbers, counted from 0 as AccessKit counts an index, its
+    // sort, the keys of the node's command, and its access key. Returns whether one changed.
+    private static bool WriteTable(AccessibilityNode node, AccessibilityInfo? info, int rowIndex, char? accessKey)
+    {
+        SemanticsTable? table = info?.Table;
+        int columnIndex = table is { ColumnIndex: > 0 } ? table.ColumnIndex - 1 : -1;
+        int rowCount = table?.RowCount ?? 0;
+        int columnCount = table?.ColumnCount ?? 0;
+        int rowSpan = table?.RowSpan ?? 0;
+        int columnSpan = table?.ColumnSpan ?? 0;
+        SemanticsSortDirection sort = table?.SortDirection ?? SemanticsSortDirection.None;
+
+        // An empty text is the app's "none", over a part's keys (design §4.4.1, "The shape of AX4").
+        string? shortcut = info?.KeyboardShortcut is { Length: > 0 } keys ? keys : null;
+        bool changed =
+            node.RowIndex != rowIndex
+            || node.ColumnIndex != columnIndex
+            || node.RowCount != rowCount
+            || node.ColumnCount != columnCount
+            || node.RowSpan != rowSpan
+            || node.ColumnSpan != columnSpan
+            || node.SortDirection != sort
+            || !string.Equals(node.KeyboardShortcut, shortcut, StringComparison.Ordinal)
+            || node.AccessKey != accessKey;
+        node.RowIndex = rowIndex;
+        node.ColumnIndex = columnIndex;
+        node.RowCount = rowCount;
+        node.ColumnCount = columnCount;
+        node.RowSpan = rowSpan;
+        node.ColumnSpan = columnSpan;
+        node.SortDirection = sort;
+        node.KeyboardShortcut = shortcut;
+        node.AccessKey = accessKey;
         return changed;
     }
 
@@ -2212,6 +2346,14 @@ internal sealed class AccessibilityTree(UiTree tree)
             states |= AccessibilityStates.ClipsChildren;
         }
 
+        // The scrolling a scroll container offers: the directions it can move in now, and a jump while it has room to scroll (design
+        // §4.4.1, "The shape of AX4"; Flutter's scroll_position.dart, lines 754 to 765). A disabled one offers none.
+        ref readonly LayoutStyle style = ref n.Layout.Style;
+        if ((states & AccessibilityStates.Disabled) == 0 && (style.OverflowX == Overflow.Scroll || style.OverflowY == Overflow.Scroll))
+        {
+            states |= ScrollStatesOf(handle, style.OverflowX == Overflow.Scroll, style.OverflowY == Overflow.Scroll);
+        }
+
         // The states a wrapping part adds (a field's Invalid and Required) join the app's and the part's.
         SemanticsStates own = (info?.States ?? SemanticsStates.None) | tree.AddedAccessibilityStatesOf(handle);
         AccessibilityStates handled = tree.AccessibilityHandlersOf(handle)?.States() ?? AccessibilityStates.None;
@@ -2254,6 +2396,33 @@ internal sealed class AccessibilityTree(UiTree tree)
         }
 
         return states | AppStates(own) | handled | (info?.PartStates ?? AccessibilityStates.None);
+    }
+
+    // The scrolling actions a scroll container can take now, on the axes that scroll: back while its position is above 0, on while it is
+    // below the largest, and a jump while the largest is above 0 on one of them.
+    private AccessibilityStates ScrollStatesOf(NodeHandle handle, bool horizontal, bool vertical)
+    {
+        Vector2 position = tree.ScrollOffsetOf(handle);
+        Size max = tree.MaxScrollOffsetOf(handle);
+        var states = AccessibilityStates.None;
+        if (vertical)
+        {
+            states |= position.Y > 0 ? AccessibilityStates.ScrollsUp : AccessibilityStates.None;
+            states |= position.Y < max.Height ? AccessibilityStates.ScrollsDown : AccessibilityStates.None;
+        }
+
+        if (horizontal)
+        {
+            states |= position.X > 0 ? AccessibilityStates.ScrollsLeft : AccessibilityStates.None;
+            states |= position.X < max.Width ? AccessibilityStates.ScrollsRight : AccessibilityStates.None;
+        }
+
+        if ((vertical && max.Height > 0) || (horizontal && max.Width > 0))
+        {
+            states |= AccessibilityStates.SetsScrollOffset;
+        }
+
+        return states;
     }
 
     // The states only the app knows, but the open state, as the tree's.

@@ -138,6 +138,24 @@ internal enum AccessibilityStates : uint
 
     /// <summary>The node is checked or not, whatever its role (<see cref="SemanticsStates.Checkable"/>).</summary>
     Checkable = 4194304,
+
+    /// <summary>
+    /// The node takes assistive technology's ScrollUp: a scroll container that can move back on its vertical axis, or a node with a
+    /// handler (<see cref="ElementExtensions.OnScrollUp"/>).
+    /// </summary>
+    ScrollsUp = 8388608,
+
+    /// <summary>The node takes ScrollDown: a scroll container that can move on on its vertical axis, or a node with a handler.</summary>
+    ScrollsDown = 16777216,
+
+    /// <summary>The node takes ScrollLeft: a scroll container that can move back on its horizontal axis, or a node with a handler.</summary>
+    ScrollsLeft = 33554432,
+
+    /// <summary>The node takes ScrollRight: a scroll container that can move on on its horizontal axis, or a node with a handler.</summary>
+    ScrollsRight = 67108864,
+
+    /// <summary>The node takes SetScrollOffset: a scroll container with room to scroll, or a node with a handler.</summary>
+    SetsScrollOffset = 134217728,
 }
 
 /// <summary>
@@ -304,6 +322,89 @@ internal sealed class AccessibilityNode(AccessibilityNodeId id, NodeHandle node)
     }
 
     /// <summary>
+    /// Gets or sets the row's place in its table, from 0 as AccessKit counts it: the information's
+    /// <see cref="SemanticsTable.RowIndex"/> less 1, else a virtualized list's row's index (design §4.4.1, "The shape of AX4"); -1
+    /// for none.
+    /// </summary>
+    public int RowIndex
+    {
+        get => More?.RowIndex ?? -1;
+        set => MoreIf(value != -1)?.RowIndex = value;
+    }
+
+    /// <summary>
+    /// Gets or sets the cell's column in its table, from 0 as AccessKit counts it; -1 for none.
+    /// </summary>
+    public int ColumnIndex
+    {
+        get => More?.ColumnIndex ?? -1;
+        set => MoreIf(value != -1)?.ColumnIndex = value;
+    }
+
+    /// <summary>
+    /// Gets or sets the number of rows in the table; 0 for none.
+    /// </summary>
+    public int RowCount
+    {
+        get => More?.RowCount ?? 0;
+        set => MoreIf(value != 0)?.RowCount = value;
+    }
+
+    /// <summary>
+    /// Gets or sets the number of columns in the table; 0 for none.
+    /// </summary>
+    public int ColumnCount
+    {
+        get => More?.ColumnCount ?? 0;
+        set => MoreIf(value != 0)?.ColumnCount = value;
+    }
+
+    /// <summary>
+    /// Gets or sets the number of rows the cell spans; 0 for none.
+    /// </summary>
+    public int RowSpan
+    {
+        get => More?.RowSpan ?? 0;
+        set => MoreIf(value != 0)?.RowSpan = value;
+    }
+
+    /// <summary>
+    /// Gets or sets the number of columns the cell spans; 0 for none.
+    /// </summary>
+    public int ColumnSpan
+    {
+        get => More?.ColumnSpan ?? 0;
+        set => MoreIf(value != 0)?.ColumnSpan = value;
+    }
+
+    /// <summary>
+    /// Gets or sets how the table is sorted by the column; <see cref="SemanticsSortDirection.None"/> for none.
+    /// </summary>
+    public SemanticsSortDirection SortDirection
+    {
+        get => More?.SortDirection ?? SemanticsSortDirection.None;
+        set => MoreIf(value != SemanticsSortDirection.None)?.SortDirection = value;
+    }
+
+    /// <summary>
+    /// Gets or sets the keys that run the node's command, as the person reads them; <see langword="null"/> for none.
+    /// </summary>
+    public string? KeyboardShortcut
+    {
+        get => More?.KeyboardShortcut;
+        set => MoreIf(value is not null)?.KeyboardShortcut = value;
+    }
+
+    /// <summary>
+    /// Gets or sets the character that, with Alt, acts on the node; <see langword="null"/> for none.
+    /// </summary>
+    public char? AccessKey
+    {
+        get => More?.AccessKey;
+        set => MoreIf(value is not null)?.AccessKey = value;
+    }
+
+    /// <summary>
     /// Gets the nodes that name this one (<see cref="ElementExtensions.LabelledBy"/>), those in the tree, in the order given;
     /// <see langword="null"/> for a node that never had one.
     /// </summary>
@@ -462,6 +563,10 @@ internal sealed class AccessibilityNode(AccessibilityNodeId id, NodeHandle node)
 
     // The side object, made the first time a value of row AX1 other than its default is written.
     private AccessibilityNodeMore MoreOf() => More ??= new AccessibilityNodeMore();
+
+    // The side object to write a value into: the one there is, else one made for a value other than its default; none for the default
+    // when there is none, which keeps a node that never took a value without it.
+    private AccessibilityNodeMore? MoreIf(bool given) => More is not null || given ? MoreOf() : null;
 
     // Each setter writes into the side object when there is one, so that a value going back to its default is kept as the default,
     // and makes it only for a value other than the default.
@@ -642,6 +747,51 @@ internal sealed class AccessibilityNodeMore
     /// Gets or sets the place of a drawn node in its parent's list of them.
     /// </summary>
     public int SyntheticIndex { get; set; }
+
+    /// <summary>
+    /// Gets or sets the row's place in its table, from 0; -1 for none (row AX4).
+    /// </summary>
+    public int RowIndex { get; set; } = -1;
+
+    /// <summary>
+    /// Gets or sets the cell's column in its table, from 0; -1 for none.
+    /// </summary>
+    public int ColumnIndex { get; set; } = -1;
+
+    /// <summary>
+    /// Gets or sets the number of rows in the table; 0 for none.
+    /// </summary>
+    public int RowCount { get; set; }
+
+    /// <summary>
+    /// Gets or sets the number of columns in the table; 0 for none.
+    /// </summary>
+    public int ColumnCount { get; set; }
+
+    /// <summary>
+    /// Gets or sets the number of rows the cell spans; 0 for none.
+    /// </summary>
+    public int RowSpan { get; set; }
+
+    /// <summary>
+    /// Gets or sets the number of columns the cell spans; 0 for none.
+    /// </summary>
+    public int ColumnSpan { get; set; }
+
+    /// <summary>
+    /// Gets or sets how the table is sorted by the column; <see cref="SemanticsSortDirection.None"/> for none.
+    /// </summary>
+    public SemanticsSortDirection SortDirection { get; set; }
+
+    /// <summary>
+    /// Gets or sets the keys that run the node's command; <see langword="null"/> for none.
+    /// </summary>
+    public string? KeyboardShortcut { get; set; }
+
+    /// <summary>
+    /// Gets or sets the character that, with Alt, acts on the node; <see langword="null"/> for none.
+    /// </summary>
+    public char? AccessKey { get; set; }
 }
 
 /// <summary>

@@ -68,6 +68,7 @@ public static partial class Primitive
     private static AccessKeyRegistry RegistryOf(UiTree tree) => AccessKeys.GetValue(tree, static tree =>
         {
             tree.AccessKeys = WindowKey;
+            tree.AccessKeyOf = AccessKeyOf;
             return new AccessKeyRegistry();
         });
 
@@ -76,7 +77,60 @@ public static partial class Primitive
     {
         AccessKeyRegistry registry = RegistryOf(tree);
         registry.Hosts[node] = host;
-        Scope.OnCleanup(() => registry.Hosts.Remove(node));
+
+        // The node the key acts on writes its access key again (design §4.4.1, "The shape of AX4"): a label's target is not under
+        // the label, so no change of the label's children marks it.
+        NodeHandle target = host.NodeOf(node);
+        tree.MarkAccessibilitySelf(target);
+        Scope.OnCleanup(() =>
+        {
+            _ = registry.Hosts.Remove(node);
+            if (tree.Nodes.IsAlive(target))
+            {
+                tree.MarkAccessibilitySelf(target);
+            }
+        });
+    }
+
+    // The access key that acts on a node, for its node of the accessibility tree (design §4.4.1, "The shape of AX4"): the character
+    // of an access text whose key acts on it, whether or not it can take the key now; '\0' for none. The texts are few (a window's
+    // labels, buttons, and menu items), and each is followed up to its host.
+    private static char AccessKeyOf(UiTree tree, NodeHandle node)
+    {
+        if (!AccessKeys.TryGetValue(tree, out AccessKeyRegistry? registry))
+        {
+            return '\0';
+        }
+
+        foreach (KeyValuePair<NodeHandle, char> text in registry.Texts)
+        {
+            if (tree.Nodes.IsAlive(text.Key) && KeyNodeOf(tree, registry, text.Key) == node)
+            {
+                return text.Value;
+            }
+        }
+
+        return '\0';
+    }
+
+    // The node an access text's key acts on, as TargetOf finds it, but whether or not it can take the key now: its nearest ancestor's
+    // that is a host, or that takes the focus.
+    private static NodeHandle KeyNodeOf(UiTree tree, AccessKeyRegistry registry, NodeHandle text)
+    {
+        for (NodeHandle at = text; !at.IsNone; at = tree.Nodes.GetRef(at).Parent)
+        {
+            if (registry.Hosts.TryGetValue(at, out AccessKeyHost? host))
+            {
+                return host.NodeOf(at);
+            }
+
+            if (tree.Nodes.GetRef(at).Input is { Focusable: true })
+            {
+                return at;
+            }
+        }
+
+        return default;
     }
 
     // The window's access key (design §13.1, "The window's access keys"): the access texts of the key, in the window's tree and its
@@ -278,6 +332,9 @@ public static partial class Primitive
     private abstract class AccessKeyHost
     {
         public abstract AccessKeyTarget? TargetOf(UiTree tree, NodeHandle node);
+
+        // The node the key acts on, for its node of the accessibility tree: the host's own, unless it gives the key to another.
+        public virtual NodeHandle NodeOf(NodeHandle node) => node;
     }
 
     // A button clicks, as its Enter does (design §7, "The button's keys").
@@ -295,6 +352,8 @@ public static partial class Primitive
     {
         public override AccessKeyTarget? TargetOf(UiTree tree, NodeHandle node) =>
             Shows(tree, node) && tree.Focus.CanFocus(target) ? new AccessKeyTarget(node, target, null) : null;
+
+        public override NodeHandle NodeOf(NodeHandle node) => target;
     }
 
     // A target of an access key: the node it belongs to, the node it focuses, and what invoking it does besides; a target with no

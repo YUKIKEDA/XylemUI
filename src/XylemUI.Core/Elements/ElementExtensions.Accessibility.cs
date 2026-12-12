@@ -2,7 +2,7 @@ namespace XylemUI;
 
 /// <content>
 /// What row AX1 adds to the accessibility of a node (design §4.4.1, "The shape AX1 adds"): the handlers of the actions other than a
-/// click, the relations to other nodes, and the nodes a draw function adds.
+/// click, the relations to other nodes, and the nodes a draw function adds; and the handlers of scrolling row AX4 adds.
 /// </content>
 public static partial class ElementExtensions
 {
@@ -66,6 +66,65 @@ public static partial class ElementExtensions
     /// <exception cref="InvalidOperationException">There is no current scope.</exception>
     public static Element OnCollapse(this Element element, Action handler) =>
         AddAccessibilityHandler(element, handler, static (handlers, h) => handlers.Collapse = h, static handlers => handlers.Collapse);
+
+    /// <summary>
+    /// Adds the handler of assistive technology's ScrollUp (design §4.4.1, "The shape of AX4"): a request to move what the node shows
+    /// up, its position back toward the start, by an item or a page. A node with it always offers ScrollUp, and a scroll container
+    /// with it calls it in place of moving. It is called on the UI thread, not on a disabled node; it replaces the node's handler of
+    /// ScrollUp, and is removed when the current scope is disposed.
+    /// </summary>
+    /// <param name="element">The node, such as a map or a canvas that moves what it draws.</param>
+    /// <param name="handler">The handler, which takes how far to move.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="InvalidOperationException">There is no current scope.</exception>
+    public static Element OnScrollUp(this Element element, Action<SemanticsScrollUnit> handler) =>
+        AddAccessibilityHandler(element, handler, static (handlers, h) => handlers.ScrollUp = h, static handlers => handlers.ScrollUp);
+
+    /// <summary>
+    /// Adds the handler of assistive technology's ScrollDown, a request to move the position on toward the end, as
+    /// <see cref="OnScrollUp"/> adds that of ScrollUp.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="handler">The handler, which takes how far to move.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="InvalidOperationException">There is no current scope.</exception>
+    public static Element OnScrollDown(this Element element, Action<SemanticsScrollUnit> handler) =>
+        AddAccessibilityHandler(element, handler, static (handlers, h) => handlers.ScrollDown = h, static handlers => handlers.ScrollDown);
+
+    /// <summary>
+    /// Adds the handler of assistive technology's ScrollLeft, a request to move the horizontal position back toward the start, as
+    /// <see cref="OnScrollUp"/> adds that of ScrollUp.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="handler">The handler, which takes how far to move.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="InvalidOperationException">There is no current scope.</exception>
+    public static Element OnScrollLeft(this Element element, Action<SemanticsScrollUnit> handler) =>
+        AddAccessibilityHandler(element, handler, static (handlers, h) => handlers.ScrollLeft = h, static handlers => handlers.ScrollLeft);
+
+    /// <summary>
+    /// Adds the handler of assistive technology's ScrollRight, a request to move the horizontal position on toward the end, as
+    /// <see cref="OnScrollUp"/> adds that of ScrollUp.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="handler">The handler, which takes how far to move.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="InvalidOperationException">There is no current scope.</exception>
+    public static Element OnScrollRight(this Element element, Action<SemanticsScrollUnit> handler) =>
+        AddAccessibilityHandler(element, handler, static (handlers, h) => handlers.ScrollRight = h, static handlers => handlers.ScrollRight);
+
+    /// <summary>
+    /// Adds the handler of assistive technology's SetScrollOffset (design §4.4.1, "The shape of AX4"): a request to jump to a scroll
+    /// position, in logical pixels, never NaN. A node with it always offers SetScrollOffset, and a scroll container with it calls it in
+    /// place of jumping. It is called on the UI thread, not on a disabled node; it replaces the node's handler of SetScrollOffset, and
+    /// is removed when the current scope is disposed.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="handler">The handler, which takes the position.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="InvalidOperationException">There is no current scope.</exception>
+    public static Element OnSetScrollOffset(this Element element, Action<System.Numerics.Vector2> handler) =>
+        AddAccessibilityHandler(element, handler, static (handlers, h) => handlers.SetScrollOffset = h, static handlers => handlers.SetScrollOffset);
 
     /// <summary>
     /// Adds a node whose text names this one (design §4.4.1, "Relations"; ARIA's <c>aria-labelledby</c>), after those added before:

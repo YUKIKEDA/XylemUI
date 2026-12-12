@@ -236,8 +236,23 @@ internal static unsafe partial class AccessKit
     /// <summary><c>ACCESSKIT_ACTION_INCREMENT</c>.</summary>
     public const byte ActionIncrement = 7;
 
+    /// <summary><c>ACCESSKIT_ACTION_SCROLL_DOWN</c>: the position moves on toward the end (design §4.4.1, "The shape of AX4").</summary>
+    public const byte ActionScrollDown = 11;
+
+    /// <summary><c>ACCESSKIT_ACTION_SCROLL_LEFT</c>: the horizontal position moves back toward the start.</summary>
+    public const byte ActionScrollLeft = 12;
+
+    /// <summary><c>ACCESSKIT_ACTION_SCROLL_RIGHT</c>: the horizontal position moves on toward the end.</summary>
+    public const byte ActionScrollRight = 13;
+
+    /// <summary><c>ACCESSKIT_ACTION_SCROLL_UP</c>: the position moves back toward the start.</summary>
+    public const byte ActionScrollUp = 14;
+
     /// <summary><c>ACCESSKIT_ACTION_SCROLL_INTO_VIEW</c>.</summary>
     public const byte ActionScrollIntoView = 15;
+
+    /// <summary><c>ACCESSKIT_ACTION_SET_SCROLL_OFFSET</c>: the position jumps to a point.</summary>
+    public const byte ActionSetScrollOffset = 17;
 
     /// <summary><c>ACCESSKIT_ACTION_SET_VALUE</c>.</summary>
     public const byte ActionSetValue = 20;
@@ -247,6 +262,18 @@ internal static unsafe partial class AccessKit
 
     /// <summary><c>ACCESSKIT_ACTION_DATA_NUMERIC_VALUE</c> (accesskit.h line 1012): the data is a number, UIA's RangeValue.SetValue.</summary>
     public const int ActionDataNumericValue = 2;
+
+    /// <summary><c>ACCESSKIT_ACTION_DATA_SCROLL_UNIT</c> (accesskit.h line 1013): the data is how far a scrolling action moves.</summary>
+    public const int ActionDataScrollUnit = 3;
+
+    /// <summary><c>ACCESSKIT_ACTION_DATA_SET_SCROLL_OFFSET</c> (accesskit.h line 1021): the data is a point.</summary>
+    public const int ActionDataSetScrollOffset = 6;
+
+    /// <summary><c>ACCESSKIT_SCROLL_UNIT_PAGE</c> (accesskit.h line 526); <c>ITEM</c> is 0.</summary>
+    public const byte ScrollUnitPage = 1;
+
+    /// <summary><c>ACCESSKIT_SORT_DIRECTION_ASCENDING</c> (accesskit.h line 537); <c>DESCENDING</c> and <c>OTHER</c> follow.</summary>
+    public const byte SortDirectionAscending = 0;
 
     /// <summary><c>ACCESSKIT_INVALID_TRUE</c> (accesskit.h line 208).</summary>
     public const byte InvalidTrue = 0;
@@ -430,6 +457,62 @@ internal static unsafe partial class AccessKit
     /// <param name="value"><see cref="OrientationHorizontal"/>, or vertical.</param>
     [LibraryImport(Library, EntryPoint = "accesskit_node_set_orientation")]
     public static partial void NodeSetOrientation(nint node, byte value);
+
+    /// <summary>Sets a row's place in its table, from 0 (<c>accesskit_node_set_row_index</c>).</summary>
+    /// <param name="node">The node.</param>
+    /// <param name="value">The index.</param>
+    [LibraryImport(Library, EntryPoint = "accesskit_node_set_row_index")]
+    public static partial void NodeSetRowIndex(nint node, nuint value);
+
+    /// <summary>Sets a cell's column, from 0 (<c>accesskit_node_set_column_index</c>).</summary>
+    /// <param name="node">The node.</param>
+    /// <param name="value">The index.</param>
+    [LibraryImport(Library, EntryPoint = "accesskit_node_set_column_index")]
+    public static partial void NodeSetColumnIndex(nint node, nuint value);
+
+    /// <summary>Sets the number of rows of a table (<c>accesskit_node_set_row_count</c>).</summary>
+    /// <param name="node">The node.</param>
+    /// <param name="value">The number.</param>
+    [LibraryImport(Library, EntryPoint = "accesskit_node_set_row_count")]
+    public static partial void NodeSetRowCount(nint node, nuint value);
+
+    /// <summary>Sets the number of columns of a table (<c>accesskit_node_set_column_count</c>).</summary>
+    /// <param name="node">The node.</param>
+    /// <param name="value">The number.</param>
+    [LibraryImport(Library, EntryPoint = "accesskit_node_set_column_count")]
+    public static partial void NodeSetColumnCount(nint node, nuint value);
+
+    /// <summary>Sets the number of rows a cell spans (<c>accesskit_node_set_row_span</c>).</summary>
+    /// <param name="node">The node.</param>
+    /// <param name="value">The number.</param>
+    [LibraryImport(Library, EntryPoint = "accesskit_node_set_row_span")]
+    public static partial void NodeSetRowSpan(nint node, nuint value);
+
+    /// <summary>Sets the number of columns a cell spans (<c>accesskit_node_set_column_span</c>).</summary>
+    /// <param name="node">The node.</param>
+    /// <param name="value">The number.</param>
+    [LibraryImport(Library, EntryPoint = "accesskit_node_set_column_span")]
+    public static partial void NodeSetColumnSpan(nint node, nuint value);
+
+    /// <summary>Sets how a table is sorted by a column (<c>accesskit_node_set_sort_direction</c>).</summary>
+    /// <param name="node">The node.</param>
+    /// <param name="value"><see cref="SortDirectionAscending"/>, or descending, or other.</param>
+    [LibraryImport(Library, EntryPoint = "accesskit_node_set_sort_direction")]
+    public static partial void NodeSetSortDirection(nint node, byte value);
+
+    /// <summary>Sets the keys that run a node's command (<c>accesskit_node_set_keyboard_shortcut_with_length</c>).</summary>
+    /// <param name="node">The node.</param>
+    /// <param name="value">The UTF-8 text, not terminated.</param>
+    /// <param name="length">Its length in bytes.</param>
+    [LibraryImport(Library, EntryPoint = "accesskit_node_set_keyboard_shortcut_with_length")]
+    public static partial void NodeSetKeyboardShortcut(nint node, byte* value, nuint length);
+
+    /// <summary>Sets a node's access key, one character (<c>accesskit_node_set_access_key_with_length</c>).</summary>
+    /// <param name="node">The node.</param>
+    /// <param name="value">The UTF-8 text, not terminated.</param>
+    /// <param name="length">Its length in bytes.</param>
+    [LibraryImport(Library, EntryPoint = "accesskit_node_set_access_key_with_length")]
+    public static partial void NodeSetAccessKey(nint node, byte* value, nuint length);
 
     /// <summary>Sets a node's level, from 0 (<c>accesskit_node_set_level</c>); the Windows adapter gives UIA one more.</summary>
     /// <param name="node">The node.</param>
@@ -766,6 +849,68 @@ internal static unsafe partial class AccessKit
     [LibraryImport(Library, EntryPoint = "accesskit_node_size_of_set")]
     public static partial OptionalIndex NodeSizeOfSet(nint node);
 
+    /// <summary>Reads a row's place in its table (<c>accesskit_node_row_index</c>).</summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The value, if set.</returns>
+    [LibraryImport(Library, EntryPoint = "accesskit_node_row_index")]
+    public static partial OptionalIndex NodeRowIndex(nint node);
+
+    /// <summary>Reads a cell's column (<c>accesskit_node_column_index</c>).</summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The value, if set.</returns>
+    [LibraryImport(Library, EntryPoint = "accesskit_node_column_index")]
+    public static partial OptionalIndex NodeColumnIndex(nint node);
+
+    /// <summary>Reads the number of rows of a table (<c>accesskit_node_row_count</c>).</summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The value, if set.</returns>
+    [LibraryImport(Library, EntryPoint = "accesskit_node_row_count")]
+    public static partial OptionalIndex NodeRowCount(nint node);
+
+    /// <summary>Reads the number of columns of a table (<c>accesskit_node_column_count</c>).</summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The value, if set.</returns>
+    [LibraryImport(Library, EntryPoint = "accesskit_node_column_count")]
+    public static partial OptionalIndex NodeColumnCount(nint node);
+
+    /// <summary>Reads the number of rows a cell spans (<c>accesskit_node_row_span</c>).</summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The value, if set.</returns>
+    [LibraryImport(Library, EntryPoint = "accesskit_node_row_span")]
+    public static partial OptionalIndex NodeRowSpan(nint node);
+
+    /// <summary>Reads the number of columns a cell spans (<c>accesskit_node_column_span</c>).</summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The value, if set.</returns>
+    [LibraryImport(Library, EntryPoint = "accesskit_node_column_span")]
+    public static partial OptionalIndex NodeColumnSpan(nint node);
+
+    /// <summary>Reads how a table is sorted by a column (<c>accesskit_node_sort_direction</c>).</summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The value, if set.</returns>
+    [LibraryImport(Library, EntryPoint = "accesskit_node_sort_direction")]
+    public static partial OptionalByte NodeSortDirection(nint node);
+
+    /// <summary>Reads the keys of a node's command (<c>accesskit_node_keyboard_shortcut</c>), which <see cref="StringFree"/> frees.</summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The UTF-8 text, terminated, or null.</returns>
+    [LibraryImport(Library, EntryPoint = "accesskit_node_keyboard_shortcut")]
+    public static partial byte* NodeKeyboardShortcut(nint node);
+
+    /// <summary>Reads a node's access key (<c>accesskit_node_access_key</c>), which <see cref="StringFree"/> frees.</summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The UTF-8 text, terminated, or null.</returns>
+    [LibraryImport(Library, EntryPoint = "accesskit_node_access_key")]
+    public static partial byte* NodeAccessKey(nint node);
+
+    /// <summary>Reads whether a node declares an action (<c>accesskit_node_supports_action</c>).</summary>
+    /// <param name="node">The node.</param>
+    /// <param name="action">The action, such as <see cref="ActionScrollUp"/>.</param>
+    /// <returns>Whether it does.</returns>
+    [LibraryImport(Library, EntryPoint = "accesskit_node_supports_action")]
+    [return: MarshalAs(UnmanagedType.U1)]
+    public static partial bool NodeSupportsAction(nint node, byte action);
+
     /// <summary>Reads the nodes that name a node (<c>accesskit_node_labelled_by</c>).</summary>
     /// <param name="node">The node.</param>
     /// <returns>The ids, which the node owns.</returns>
@@ -971,7 +1116,7 @@ internal static unsafe partial class AccessKit
         public ActionDataUnion Value;
     }
 
-    /// <summary>The union of an action's data: a text (UTF-8, terminated) or a number, among others not read.</summary>
+    /// <summary>The union of an action's data: a text (UTF-8, terminated), a number, a scroll unit, or a point, among others not read.</summary>
     [StructLayout(LayoutKind.Explicit, Size = 32)]
     public struct ActionDataUnion
     {
@@ -982,6 +1127,18 @@ internal static unsafe partial class AccessKit
         /// <summary>The number, for a numeric value.</summary>
         [FieldOffset(0)]
         public double Number;
+
+        /// <summary>How far a scrolling action moves, for <see cref="ActionDataScrollUnit"/>: <see cref="ScrollUnitPage"/>, or an item.</summary>
+        [FieldOffset(0)]
+        public byte ScrollUnit;
+
+        /// <summary>The x of the point, for <see cref="ActionDataSetScrollOffset"/> (<c>accesskit_point</c>).</summary>
+        [FieldOffset(0)]
+        public double X;
+
+        /// <summary>The y of the point, for <see cref="ActionDataSetScrollOffset"/>.</summary>
+        [FieldOffset(8)]
+        public double Y;
     }
 
     /// <summary>An answer that may be absent (<c>accesskit_opt_lresult</c>: a one-byte bool, then the <c>LRESULT</c>).</summary>

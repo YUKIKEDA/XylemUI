@@ -93,6 +93,15 @@ public sealed record VirtualOptions
     public Func<int, int>? AccessibleCount { get; init; }
 
     /// <summary>
+    /// Gets the function that gives, for an item's index, the place in its table, from 1, of the item's row when the row's role is
+    /// <see cref="SemanticsRole.Row"/>; 0 for the default, the index plus 1 (design §4.4.1, "The shape of AX4"). A table that does not
+    /// count a row the list lays out (a header row it holds as an item) gives its own number. A row index the row's information gives
+    /// wins. It is called in each frame whose accessibility tree writes the row's node again, so it reads a number the app keeps rather
+    /// than counting; with it, a part gives the number without making information for each row.
+    /// </summary>
+    public Func<int, int>? AccessibleRowIndex { get; init; }
+
+    /// <summary>
     /// Gets the function that gives the accessibility information of an item whose row the list does not lay out, when a row it lays
     /// out is below the item in <see cref="AccessibleParent"/>'s outline: its role, name, states, and level, and a place and a count
     /// that win over <see cref="AccessiblePlace"/>'s and <see cref="AccessibleCount"/>'s. It is read

@@ -285,14 +285,15 @@ public sealed partial class AccessibilityTests
 
     /// <summary>
     /// A frame of a window whose accessibility tree is made, delivered and drawn, allocates nothing when it changes no name: the focus
-    /// moving among two buttons, a field that has relations, a handler of a number, and a live setting, and a figure whose draw
-    /// function adds nodes, marks them, and their nodes are made again with the same names, relations, and drawn nodes; the pointer
+    /// moving among two buttons, one with an access key, a field that has relations, a handler of a number, a live setting, a
+    /// table's numbers, and a shortcut, and a figure whose draw function adds nodes, marks them, and their nodes are made again with the same names, relations, and drawn nodes; the pointer
     /// moving over the buttons changes their hover, which marks nothing.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - Two buttons with a hovered look; a focusable field of the role SpinButton with the range 0 to 10 at 5, the live setting
-    ///   Polite, a handler of a number, a text "Count" that names it, a text "Help" that describes it, a text "Wrong" as its error
+    /// - Two buttons with a hovered look, the second's text an access text "_second"; a focusable field of the role SpinButton with
+    ///   the range 0 to 10 at 5, the live setting Polite, the row 2 and the column 1 of a table, the shortcut "Ctrl+K", a handler of a
+    ///   number, a text "Count" that names it, a text "Help" that describes it, a text "Wrong" as its error
     ///   message, and its active descendant's signal at "Help"; a focusable box of the role Figure whose draw function adds a series
     ///   of two points from information made once; the tree made; warmed up with the iterations.
     ///
@@ -332,6 +333,8 @@ public sealed partial class AccessibilityTests
                         Range = new SemanticsRange(0, 10, 5, Step: 1),
                         Live = SemanticsLive.Polite,
                         States = SemanticsStates.Invalid,
+                        Table = new SemanticsTable { RowIndex = 2, ColumnIndex = 1 },
+                        KeyboardShortcut = "Ctrl+K",
                     }
                 )
                 .OnSetRangeValue(_ => { })
@@ -356,7 +359,7 @@ public sealed partial class AccessibilityTests
                 );
             return Column(
                 first = Button("first", () => { }).Width(100).Height(30).Hovered(look),
-                other = Button("second", () => { }).Width(100).Height(30).Hovered(look),
+                other = Button(AccessText("_second"), () => { }).Width(100).Height(30).Hovered(look),
                 count,
                 help,
                 wrong,
@@ -638,8 +641,8 @@ public sealed partial class AccessibilityTests
 
     /// <summary>
     /// A window whose tree nobody made keeps no marks and makes no node: a style change, a layout move, a pseudo-state, an app's
-    /// information, a live setting, a relation, an active descendant, a handler of an action, and a draw function of nodes mark
-    /// nothing, before the tree's object is made and after it is made but not started, and the draw function is not called.
+    /// information, a live setting, a table's number, a shortcut, an access key, a relation, an active descendant, a handler of an
+    /// action or of scrolling, and a draw function of nodes mark nothing, before the tree's object is made and after it is made but not started, and the draw function is not called.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -648,11 +651,11 @@ public sealed partial class AccessibilityTests
     ///
     /// Steps:
     /// - Make "first" 60 high, disable "second", give "second" a name, make "second" a Status with the live setting Assertive, make
-    ///   "label" name it and describe it, set its active descendant's signal to "label" and then to "first", add a handler of Increment
-    ///   to it in a scope, and give the figure a draw function that adds a node and counts its calls; settle; read whether the tree's
+    ///   "label" name it and describe it, set its active descendant's signal to "label" and then to "first", add handlers of Increment
+    ///   and ScrollDown to it in a scope, and give the figure a draw function that adds a node and counts its calls; settle; read whether the tree's
     ///   object is made. Read the tree's object, which makes it; make "first" 90 high, enable "second", name it "Two" with the live
-    ///   setting Off, make "label" its error message, set the signal to "label", dispose the scope of the handler, add a handler of
-    ///   Expand in another, and give the figure the function again; settle; read the marks, the root, and the function's calls.
+    ///   setting Off, the row 1, the shortcut "F5", and the access key T, make "label" its error message, set the signal to "label",
+    ///   dispose the scope of the handlers, add handlers of Expand and SetScrollOffset in another, and give the figure the function again; settle; read the marks, the root, and the function's calls.
     ///
     /// Expected:
     /// - The frames made no tree object; then no marks, no root, and no call of the draw function.
@@ -696,7 +699,7 @@ public sealed partial class AccessibilityTests
         _ = second.LabelledBy(label).DescribedBy(label).ActiveDescendant(active);
         active.Set(label);
         active.Set(first);
-        ScopeHandle handlers = Scope.Create(() => second.OnIncrement(() => { }));
+        ScopeHandle handlers = Scope.Create(() => second.OnIncrement(() => { }).OnScrollDown(_ => { }));
         _ = figure.AccessibleChildren(Draw);
         _ = app.PumpAndSettle();
 
@@ -704,11 +707,21 @@ public sealed partial class AccessibilityTests
         AccessibilityTree tree = app.Tree.Accessibility;
         app.Tree.SetStyle(first.Node, app.Tree.Nodes.GetRef(first.Node).Layout.Style with { Height = Length.Px(90) });
         app.Tree.SetPseudoState(second.Node, PseudoState.Disabled, false);
-        app.Tree.SetAccessibility(second.Node, new AccessibilityInfo { Name = "Two", Live = SemanticsLive.Off });
+        app.Tree.SetAccessibility(
+            second.Node,
+            new AccessibilityInfo
+            {
+                Name = "Two",
+                Live = SemanticsLive.Off,
+                Table = new SemanticsTable { RowIndex = 1 },
+                KeyboardShortcut = "F5",
+                AccessKey = 'T',
+            }
+        );
         _ = second.ErrorMessage(label);
         active.Set(label);
         Scope.Dispose(handlers);
-        ScopeHandle others = Scope.Create(() => second.OnExpand(() => { }));
+        ScopeHandle others = Scope.Create(() => second.OnExpand(() => { }).OnSetScrollOffset(_ => { }));
         _ = figure.AccessibleChildren(Draw);
         _ = app.PumpAndSettle();
 

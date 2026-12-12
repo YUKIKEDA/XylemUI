@@ -245,6 +245,9 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
     public int OutlineCount(int index) => Math.Max(_options.AccessibleCount?.Invoke(index) ?? 0, 0);
 
     /// <inheritdoc/>
+    public int RowIndexOf(int index) => _options.AccessibleRowIndex?.Invoke(index) is > 0 and int given ? given : index + 1;
+
+    /// <inheritdoc/>
     public int OutlineId(int index)
     {
         TKey key = _keys[index];
