@@ -437,30 +437,44 @@ internal static partial class LayoutEngine
         }
 
         tree.LayoutRunHook?.Invoke(handle);
+
+        // A height factor below 1 on a height that comes from the content (row L14, design §3.2): the algorithm lays the content
+        // out as if no height were given and the node's own limits were none, and the height is set after it.
+        scoped ref readonly LayoutInput run =
+            ref input;
+        LayoutInput unscaled;
+        bool scales = style.HeightFactor != 1 && input.Axis != RequestedAxis.Horizontal && HeightFromContent(in style, input.ParentSize);
+        if (scales)
+        {
+            style = style with { MinHeight = Length.Auto, MaxHeight = Length.Auto };
+            unscaled = input with { KnownDimensions = input.KnownDimensions with { Height = float.NaN }, KnownHeightIsDefinite = false };
+            run = ref unscaled;
+        }
+
         float baseline = float.NaN;
         NodeHandle baselineChild = default;
         Size size;
         if (style.Algorithm is LayoutAlgorithm.Virtual list && text is null)
         {
             // A virtualized list's box, with its rows or none made yet (design §3.4).
-            size = ComputeVirtual(tree, handle, in style, list.Props, firstChild, in input, commit);
+            size = ComputeVirtual(tree, handle, in style, list.Props, firstChild, in run, commit);
         }
         else if (firstChild.IsNone || text is not null)
         {
             // A text node's children are its inline objects, which its lines place (design §4.8).
-            size = ComputeLeaf(tree, handle, in style, measure, text, in input, commit, out baseline);
+            size = ComputeLeaf(tree, handle, in style, measure, text, in run, commit, out baseline);
         }
         else if (style.Algorithm is LayoutAlgorithm.Flex flex)
         {
-            size = ComputeFlex(tree, in style, flex.Props, firstChild, in input, commit, out baselineChild);
+            size = ComputeFlex(tree, in style, flex.Props, firstChild, in run, commit, out baselineChild);
         }
         else if (style.Algorithm is LayoutAlgorithm.Grid grid)
         {
-            size = ComputeGrid(tree, in style, grid.Props, firstChild, in input, commit, out baselineChild);
+            size = ComputeGrid(tree, in style, grid.Props, firstChild, in run, commit, out baselineChild);
         }
         else if (style.Algorithm is LayoutAlgorithm.Block blockLayout)
         {
-            size = ComputeBlock(tree, in style, blockLayout.Props, firstChild, in input, commit);
+            size = ComputeBlock(tree, in style, blockLayout.Props, firstChild, in run, commit);
             baselineChild = firstChild;
         }
         else
@@ -474,11 +488,19 @@ internal static partial class LayoutEngine
             }
 
             ImageFit fit = viewbox.Fit;
-            size = ComputeLeaf(tree, handle, in style, measure, null, in input, commit, out baseline);
+            size = ComputeLeaf(tree, handle, in style, measure, null, in run, commit, out baseline);
             if (commit)
             {
                 PlaceViewboxChild(tree, in style, fit, firstChild, size, input.ParentSize.Width);
             }
+        }
+
+        if (scales)
+        {
+            // The style's own limits come back: they and a height the parent gave win over the factor, as Flutter constrains the
+            // scaled height (shifted_box.dart, lines 483 to 489).
+            style = tree.Nodes.GetRef(handle).Layout.Style;
+            size = new Size(size.Width, ScaledHeight(in style, in input, size.Height));
         }
 
         ref UiNode n = ref tree.Nodes.GetRef(handle);
@@ -747,6 +769,24 @@ internal static partial class LayoutEngine
             PaddingBorder(in style, float.NaN)
         );
         return true;
+    }
+
+    // Whether the node's height comes from its content (row L14): its style gives no height of its own, by a length, a percentage of
+    // a definite height, or the aspect ratio, and does not stretch it.
+    private static bool HeightFromContent(in LayoutStyle style, OptionalSize parent) =>
+        style.Height.Kind != LengthKind.Stretch && float.IsNaN(StyleSize(in style, parent).Height);
+
+    // The height of a node whose factor scales the height its content gave: a height the parent gave as it is, or else the
+    // content's height times the factor, within the node's own limits (row L14, design §3.2).
+    private static float ScaledHeight(in LayoutStyle style, in LayoutInput input, float height)
+    {
+        float given = input.KnownDimensions.Height;
+        if (!float.IsNaN(given))
+        {
+            return given;
+        }
+
+        return Maybe.Clamp(height * style.HeightFactor, MinSize(in style, input.ParentSize).Height, MaxSize(in style, input.ParentSize).Height);
     }
 
     // The width and the height of the style against the parent's content box.

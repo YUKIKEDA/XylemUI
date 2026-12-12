@@ -2775,6 +2775,22 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
+    /// Sets the node's <see cref="LayoutStyle.HeightFactor"/>; equal to the one there, nothing changes. Another replaces the style
+    /// as <see cref="SetStyle"/> does, which marks the node and its parent for layout.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="factor">The factor, from 0 to 1.</param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="factor"/> is below 0, above 1, or NaN.</exception>
+    public void SetHeightFactor(NodeHandle node, float factor)
+    {
+        ref readonly LayoutStyle style = ref Nodes.GetRef(node).Layout.Style;
+        if (style.HeightFactor != factor)
+        {
+            SetStyle(node, style with { HeightFactor = factor });
+        }
+    }
+
+    /// <summary>
     /// Returns the rectangle of the node's last layout.
     /// </summary>
     /// <param name="node">The node.</param>

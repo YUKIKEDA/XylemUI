@@ -59,6 +59,26 @@ internal readonly record struct LayoutStyle
     public bool Hidden { get; init; }
 
     /// <summary>
+    /// Gets the factor the node's height is multiplied by (row L14, design §3.2, Flutter's <c>Align.heightFactor</c>), from 0 to
+    /// 1: 1, the default, changes nothing, and 0 gives a height of 0. It does not clip: the children stay where the algorithm
+    /// placed them, from the top.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is below 0, above 1, or NaN.</exception>
+    public float HeightFactor
+    {
+        get;
+        init
+        {
+            if (!(value is >= 0 and <= 1))
+            {
+                throw new ArgumentOutOfRangeException(nameof(value), value, "The height factor is not from 0 to 1.");
+            }
+
+            field = value;
+        }
+    } = 1;
+
+    /// <summary>
     /// Gets the width.
     /// </summary>
     public Length Width { get; init; }
