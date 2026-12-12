@@ -19,13 +19,16 @@ public static partial class ElementExtensions
     /// other from <paramref name="from"/>, the kept ones left out. An item's room is its hypothetical main size with its margins
     /// (CSS Flexbox §9.2), with the container's gap between items. A hidden child is treated as one whose layout style is hidden: it
     /// takes no room, is neither drawn nor hit, takes no focus, and is left out of the accessibility tree. A focused node inside an
-    /// item that becomes hidden gives the focus to the button. A state attached to another box is moved to this one.
+    /// item that becomes hidden gives the focus to the button, and a focused button that becomes hidden gives it to the last item
+    /// shown. The ends follow the children's order, not the screen: in a reversed row, <see cref="OverflowFrom.End"/> hides the last
+    /// children, drawn at the row's left. A state attached to another box is moved to this one. The marks of
+    /// <see cref="OverflowButton"/> and <see cref="OverflowKeep"/> stay with a node moved to another box.
     /// </summary>
     /// <param name="row">The flex container.</param>
     /// <param name="state">The state the number of hidden items is written to.</param>
     /// <param name="from">The end the items are hidden from.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
-    /// <exception cref="ArgumentException"><paramref name="row"/> is not a flex container.</exception>
+    /// <exception cref="ArgumentException"><paramref name="row"/> is not a flex container, or it wraps its children.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="from"/> is not a value of <see cref="OverflowFrom"/>.</exception>
     public static Element OverflowItems(this Element row, OverflowState state, OverflowFrom from = OverflowFrom.End)
     {
@@ -36,9 +39,14 @@ public static partial class ElementExtensions
         }
 
         UiTree tree = row.TreeOrThrow();
-        if (tree.Nodes.GetRef(row.Node).Layout.Style.Algorithm is not LayoutAlgorithm.Flex)
+        if (tree.Nodes.GetRef(row.Node).Layout.Style.Algorithm is not LayoutAlgorithm.Flex flex)
         {
             throw new ArgumentException("The box that hides its children is a flex container.", nameof(row));
+        }
+
+        if (flex.Props.Wrap != FlexWrap.NoWrap)
+        {
+            throw new ArgumentException("The box that hides its children lays them out in one line.", nameof(row));
         }
 
         tree.SetOverflowRow(row.Node, state, from);

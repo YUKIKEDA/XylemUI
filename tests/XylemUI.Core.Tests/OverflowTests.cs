@@ -203,7 +203,8 @@ public sealed class OverflowTests(UiThreadFixture ui)
         });
 
     /// <summary>
-    /// A focused item that the layout hides gives the focus to the button; a focused button that the layout hides loses it.
+    /// A focused item that the layout hides gives the focus to the button; a focused button that the layout hides gives it to the last
+    /// item shown (the owner's answer to question 6 on PR #1278).
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -213,7 +214,7 @@ public sealed class OverflowTests(UiThreadFixture ui)
     /// - Focus item 5; make the window 200 wide. Then make it 300 wide again.
     ///
     /// Expected:
-    /// - At 200, the button has the focus. At 300 the button is hidden and nothing has the focus.
+    /// - At 200, the button has the focus. At 300 the button is hidden and item 5 has the focus.
     /// </remarks>
     [Fact]
     public void FocusedItem_HiddenByTheLayout_GivesTheFocusToTheButton() =>
@@ -231,7 +232,7 @@ public sealed class OverflowTests(UiThreadFixture ui)
             Assert.Equal(button.Node, scene.Tree.Focus.Focused);
 
             scene.ResizeTo(300);
-            Assert.True(scene.Tree.Focus.Focused.IsNone);
+            Assert.Equal(items[4].Node, scene.Tree.Focus.Focused);
         });
 
     /// <summary>
@@ -603,17 +604,98 @@ public sealed class OverflowTests(UiThreadFixture ui)
         });
 
     /// <summary>
-    /// A row that hides its children asks for a flex container, and only the values of <see cref="OverflowFrom"/>.
+    /// A reversed row hides from the end of its children's order, which it draws at its left.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A box with the block algorithm, and a row.
+    /// - A window 200 wide; a reversed row hiding from the end of 5 items of 50 and a button of 30 after them.
     ///
     /// Steps:
-    /// - Give the box an overflow state; give the row one with the end 2.
+    /// - Mount it.
     ///
     /// Expected:
-    /// - The first throws an <see cref="ArgumentException"/>, the second an <see cref="ArgumentOutOfRangeException"/>.
+    /// - Items 4 and 5 are hidden and the count is 2; item 1 is at 150, item 2 at 100, item 3 at 50, and the button at 20.
+    /// </remarks>
+    [Fact]
+    public void ReversedRow_HidesFromTheEndOfItsChildren() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene();
+            var state = new OverflowState();
+            Element[] items = scene.MountRow(state, OverflowFrom.End, out Element button, wrap: (tree, row, _) =>
+            {
+                var flex = (LayoutAlgorithm.Flex)tree.Nodes.GetRef(row.Node).Layout.Style.Algorithm;
+                LayoutStyle style = tree.Nodes.GetRef(row.Node).Layout.Style;
+                tree.SetStyle(row.Node, style with { Algorithm = flex with { Props = flex.Props with { Direction = FlexDirection.RowReverse } } });
+                return row;
+            });
+
+            Assert.Equal([3, 4], Hidden(scene, items, hidden: true));
+            Assert.Equal(2, state.HiddenCountValue);
+            Assert.Equal([150f, 100, 50], [.. items[..3].Select(i => scene.Tree.GetRect(i.Node).X)]);
+            Assert.Equal(20, scene.Tree.GetRect(button.Node).X);
+        });
+
+    /// <summary>
+    /// A node keeps its marks of the button and of a kept item when it moves to another box, which reads them (the owner's answer to
+    /// question 9 on PR #1278).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window 200 wide; a column of two rows hiding from the end: the first of 5 items of 50, item 1 kept, and a button of 30;
+    ///   the second of 4 items of 50.
+    ///
+    /// Steps:
+    /// - Mount it; move item 1 and the button from the first row to the end of the second.
+    ///
+    /// Expected:
+    /// - Both still carry their marks. The second row's items and item 1 take 250, more than 200: item 1 and the button take their
+    ///   room first, and two of the second row's items fit beside them; the second row's count is 2.
+    /// </remarks>
+    [Fact]
+    public void Marks_StayWithANodeMovedToAnotherRow() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene();
+            var first = new OverflowState();
+            var second = new OverflowState();
+            Element other = default;
+            Element[] items = scene.MountRow(first, OverflowFrom.End, out Element button, keep: (0, Signal.Create(true)), wrap: (_, row, _) =>
+            {
+                other = Row(Box().Width(50).Height(20), Box().Width(50).Height(20), Box().Width(50).Height(20), Box().Width(50).Height(20))
+                    .OverflowItems(second);
+                return Column(row, other);
+            });
+
+            UiTree tree = scene.Tree;
+            NodeHandle row = tree.Nodes.GetRef(items[0].Node).Parent;
+            tree.DetachAfter(row, default, items[0].Node);
+            tree.AppendChild(other.Node, items[0].Node);
+            NodeHandle previous = items[4].Node;
+            tree.DetachAfter(row, previous, button.Node);
+            tree.AppendChild(other.Node, button.Node);
+            scene.Frame();
+
+            Assert.True(tree.Nodes.GetRef(items[0].Node).OverflowKeep);
+            Assert.True(tree.Nodes.GetRef(button.Node).IsOverflowButton);
+            Assert.False(tree.Nodes.GetRef(items[0].Node).HidesSubtree);
+            Assert.False(tree.Nodes.GetRef(button.Node).HidesSubtree);
+            Assert.Equal(2, second.HiddenCountValue);
+        });
+
+    /// <summary>
+    /// A row that hides its children asks for a flex container that does not wrap, and only the values of <see cref="OverflowFrom"/>
+    /// (the owner's answer to question 8 on PR #1278).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A box with the block algorithm, a row that wraps, and a row.
+    ///
+    /// Steps:
+    /// - Give the box an overflow state; give the wrapping row one; give the row one with the end 2.
+    ///
+    /// Expected:
+    /// - The first two throw an <see cref="ArgumentException"/>, the third an <see cref="ArgumentOutOfRangeException"/>.
     /// </remarks>
     [Fact]
     public void OverflowItems_RefusesABlockAndAnUnknownEnd() =>
@@ -623,6 +705,16 @@ public sealed class OverflowTests(UiThreadFixture ui)
             scene.Mount(() =>
             {
                 _ = Assert.Throws<ArgumentException>(() => Box().OverflowItems(new OverflowState()));
+                Element wrapping = Row();
+                var flex = (LayoutAlgorithm.Flex)UiTree.Current!.Nodes.GetRef(wrapping.Node).Layout.Style.Algorithm;
+                UiTree.Current.SetStyle(
+                    wrapping.Node,
+                    UiTree.Current.Nodes.GetRef(wrapping.Node).Layout.Style with
+                    {
+                        Algorithm = flex with { Props = flex.Props with { Wrap = FlexWrap.Wrap } },
+                    }
+                );
+                _ = Assert.Throws<ArgumentException>(() => wrapping.OverflowItems(new OverflowState()));
                 _ = Assert.Throws<ArgumentOutOfRangeException>(() => Row().OverflowItems(new OverflowState(), (OverflowFrom)2));
                 return Box();
             });

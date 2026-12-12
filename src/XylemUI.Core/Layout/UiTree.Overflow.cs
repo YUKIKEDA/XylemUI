@@ -108,8 +108,8 @@ internal sealed partial class UiTree
 
     /// <summary>
     /// Writes, in one batch after the layout pass, the number of hidden children of each box whose layout changed it (design §3.4.1),
-    /// and moves the focus out of a child the layout hid: to the box's button, or nowhere when the button took it or cannot (design
-    /// §13.1, "The overflow"). The actions that read the order of Tab read it again.
+    /// and moves the focus out of a child the layout hid: from an item to the box's button, from the button to the last item shown, or
+    /// nowhere when neither can take it (design §13.1, "The overflow"). The actions that read the order of Tab read it again.
     /// </summary>
     internal void PublishOverflow()
     {
@@ -154,7 +154,8 @@ internal sealed partial class UiTree
         }
     }
 
-    // A focused node inside a child the box hid gives the focus to the box's button; a hidden button loses it.
+    // A focused node inside an item the box hid gives the focus to the box's button; a focused button the box hid gives it to the last
+    // item shown, in the children's order (the owner's answer to question 6 on PR #1278). Neither taking it, the child loses it.
     private void MoveFocusOutOfHidden(NodeHandle row)
     {
         NodeHandle focused = Focus.Focused;
@@ -183,6 +184,35 @@ internal sealed partial class UiTree
                 {
                     return;
                 }
+            }
+        }
+        else
+        {
+            // The children link forward only: each round finds the last item shown before the one the round before tried.
+            NodeHandle bound = default;
+            while (true)
+            {
+                NodeHandle last = default;
+                for (NodeHandle c = Nodes.GetRef(row).FirstChild; !c.IsNone && c != bound; c = Nodes.GetRef(c).NextSibling)
+                {
+                    ref UiNode item = ref Nodes.GetRef(c);
+                    if (!item.IsOverflowButton && !item.HidesSubtree)
+                    {
+                        last = c;
+                    }
+                }
+
+                if (last.IsNone)
+                {
+                    break;
+                }
+
+                if (Focus.Focus(last) || Focus.FocusFirstIn(last))
+                {
+                    return;
+                }
+
+                bound = last;
             }
         }
 

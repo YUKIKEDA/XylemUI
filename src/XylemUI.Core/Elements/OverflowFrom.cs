@@ -2,7 +2,8 @@ namespace XylemUI;
 
 /// <summary>
 /// The end of a box from which its layout hides the children that do not fit (<see cref="ElementExtensions.OverflowItems"/>, design
-/// §13.1, "The overflow"; Fluent v9's <c>overflowDirection</c>).
+/// §13.1, "The overflow"; Fluent v9's <c>overflowDirection</c>). The ends are those of the children's order, not of the screen: a
+/// reversed row draws its last children at its start.
 /// </summary>
 public enum OverflowFrom : byte
 {
