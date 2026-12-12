@@ -1364,7 +1364,7 @@ public sealed record CheckRowOptions
   - **実装の 6 つ目が問うた 5 つ（問い 37〜41）:** 2026-12-12 にオーナーがすべて推奨のとおりに決めた（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7646352135)）。37〜39 と 40・41 をそれぞれまとめて答えた。上流は WinUI の `3f2cbed9`、Avalonia 12.1.4、Flutter 3.47.8、zed v1.25.3、AccessKit v0.25.1 で読んだ
     - **ポインタでの開け閉め（問い 37）:** 行の見た目が、行の中のノードに印 `.TreeDisclosure()` を付ける。そこを押すと節を開け閉めする。マウスは押した時、タッチとペンは離した時（クリック）に働く。選択は変えず、Tab で止まらず、a11y の木にも出さない（役 `Excluded`）。子の無い節の印を押すと、行を押したのと同じになる。WinUI の `TreeViewItem.cpp` 717〜733 行目の形である
     - **ダブルクリック（問い 38）:** `OnInvoke` があればそれを呼び、無ければ節を開け閉めする。Avalonia の `TreeViewItem.cs` 381〜388 行目の形である
-    - **チェックの節（問い 39）:** 行の見た目が、チェックボックスにするノードに印 `.TreeCheck()` を付ける。そのノードは行とは別の a11y の節で、役 CheckBox、名前は `textOf`、状態は `Toggled`（一部は Mixed）である。支援技術の Click でチェックを切り替える。AccessKit は選べる項目に Toggle を出さないので（`adapters/windows/src/node.rs` 576〜577 行目）、行に Toggled を書く形は退けた。チェックのあるツリーでは、Space がフォーカスのある行のチェックを切り替え、Ctrl+Space と Shift+Space が選ぶ。`Checked` の無いツリーで `.TreeCheck()` を使うと、`InvalidOperationException` を投げる
+    - **チェックの節（問い 39）:** 行の見た目が、チェックボックスにするノードに印 `.TreeCheck()` を付ける。そのノードは行とは別の a11y の節で、役 CheckBox、名前は `textOf`、状態は `Toggled`（一部は Mixed）である。支援技術の Click でチェックを切り替える。AccessKit は選べる項目に Toggle を出さないので（`adapters/windows/src/node.rs` 576〜577 行目）、行に Toggled を書く形は退けた。チェックのあるツリーでは、Space がフォーカスのある行のチェックを切り替え、Ctrl+Space と Shift+Space が選ぶ。答えが挙げたのは Ctrl+Space だけで、Shift+Space は一覧のキーの表（Extended の範囲の選択）をそのまま引き継いだものである。`Checked` の無いツリーで `.TreeCheck()` を使うと、`InvalidOperationException` を投げる
     - **キー（問い 40）:** 文脈は `ListBox tree` である。右は `tree::Expand`、左は `tree::Collapse`、`*` は `tree::ExpandSiblings` で、ほかは一覧のキーのままである。`tree::ExpandSubtree` と `tree::CollapseAll` にキーは置かない（2 巡目の 4）
     - **選択の範囲（問い 41）:** Shift の範囲は見えている行だけを取る。Ctrl+A は、閉じた節の中も含めて全部を補集合の形で選ぶ。選んだ数（`Count`）は、読んだ節の数から数える。選択からキーが外れるのは、読んだ節のどれもそのキーを持たない時で、閉じた節の中の節も読んだ節に入る。一度も開いていない節の子は読まない
   - **実装の 6 つ目で、決まったことから従う形:** (1) 行のキーは（節のキー、深さ）にする。`TreeRowLook.Level` は値（3 巡目で決めた API）なので、別の深さへ動いた節は行を作り直す。(2) 節の子の並びは、初めて開いた時に `children` から受け、節が木にある間はそれを読み続ける（問い 41）。木から消えた節の並びは手放し、戻ってきた節は、開いた時にまた受ける。消えた節への参照を残さないためである。(3) 子の無い節の開閉の印を押すと、行を押したのと同じになる。WinUI の `TreeViewItem.cpp` 721〜727 行目が、葉の隠れた印への押下を項目へ通す形である（問い 37）。(4) ツリーでは、囲んで選ぶことと並べ替え（`OnMove`）は働かない。`TreeOptions` にその欄が無いためである。(5) `*` は止めたキーなので、Windows はその文字を送らず（`WM_CHAR` が来ない、§4.9）、打って探すのには入らない。(6) 行を作っていない祖先の a11y の情報は、キーごとに覚え、名前と深さと選択が変わった時だけ作り直す。`VirtualOptions.AccessibleItem` の契約（フレームの道で割り当てない）に従う
@@ -1427,7 +1427,7 @@ public sealed record CheckRowOptions
   | 同じ | 左（開いた節） | 同じ | 閉じる（`tree::Collapse`） | 同じ |
   | 同じ | 左（それ以外） | 同じ | 親へ動く（`tree::Collapse`） | 同じ |
   | ツリー | `*`（打った文字で比べ、Shift だけを許す。テンキーの `*` も同じ） | `ListBox tree` | 同じ深さの兄弟をすべて開く（APG。`tree::ExpandSiblings`） | 2 巡目の 4、実装の 6 つ目の問い 40 |
-  | チェックのあるツリー | Space | `ListBox tree` | フォーカスのある行のチェックを切り替える。Ctrl+Space と Shift+Space は上の表のとおり選ぶ | 実装の 6 つ目の問い 39 |
+  | チェックのあるツリー | Space | `ListBox tree` | フォーカスのある行のチェックを切り替える。Ctrl+Space と Shift+Space は上の一覧の表のとおり選ぶ（Shift+Space は一覧の表から引き継いだもの） | 実装の 6 つ目の問い 39 |
   | ツリー | 既定のキー無し | — | 部分木を開く `tree::ExpandSubtree`、全部を閉じる `tree::CollapseAll` | 2 巡目の 4 |
   | 平らな表 | 左右 | — | 受けずに祖先へ渡す（文脈 `Window` の `scroll::LineLeft`・`LineRight` が表を横にスクロールする） | 2 巡目の 5 |
   | 表の見出しの行 | 左右・Home・End | 見出し | 列の見出しの間を動く | 2 巡目の 6 |
@@ -1480,6 +1480,7 @@ public sealed record CheckRowOptions
   - 部品の PR（下の 1〜12）は、自分の場面の段ごとの時間と割り当て 0 を NativeAOT の Release で測り、割り当て 0 はヘッドレスのテストでも確かめる。テーマの PR（13）は 11 と 12 を測る（2 巡目の 1）
   - 実装の 5 つ目は `listbox` の場面に、Alt+Down と Alt+Up、ドラッグ中に動くフレーム（落とす場所が変わる時と変わらない時）、落としたフレーム、CheckRow の Space の 4 つを足して測る（問い 35 で決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7642646852)）。記録は `docs/benchmarks/b4e-move.md` である
   - 実装の 6 つ目は `tree` の場面を作り、5 と 6 に加えて、ツリーの矢印のフレームと、節を開け閉めするフレーム（開いた節の集合を書く形、3 巡目の 5）を測る。記録は `docs/benchmarks/b4f-tree.md` である
+  - **大きいツリーの開け閉め（2026-12-12 にオーナーが決定、[PR #1273 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1273#issuecomment-7650098585)）:** 実装の 6 つ目のツリーは、開け閉めのたびに平らにした並び全体を `ListBox` と `VirtualFor` に渡し直す。11,000 行で入力の段は約 0.33 ms で、費用は行の数に比例し、約 17,000 行で 0.5 ms に届く（見積もり）。`VirtualFor` と `ListBox` に並びの一部だけを差し替える口を足し、開け閉めの費用を変わった行の数に比例させる。行 P02e3（Issue #1277）で、口の形は設計の PR で決める。WinUI の TreeView も、開いた節の子孫だけを平らな並びに差し込む（`controls/dev/TreeView/ViewModel.cpp` 866〜882 行目）。実装の 6 つ目は、今の形のまま出す
   - GridView は行 P02e2 の後の実装の 12 番目で、P02e2 の場面の上に測る。PropertyGrid と設定の行のスクロールは ListBox と同じ仮想化した並びで、1 と 4 が同じ経路を測る。検索の 1 打の時間は実装の 11 番目で測る（2 巡目の 16）
 - **確かめ方:** 入力は §12.4 のキーとポインタの注入で入れる
   - Core の口のテストは、P02e の仮想化のテストと同じく `XylemUI.Desktop.Tests` のヘッドレスのテストに置く（`HeadlessApp` は `XylemUI.Testing` にあり、`XylemUI.Core.Tests` は参照しない。実装の 1 つ目で分かった）
