@@ -1972,6 +1972,13 @@ public sealed record ToastRequest(string Title)
 
 public readonly record struct ToastAction(string Label, Action OnInvoke);
 
+
+public sealed class ToastHandle
+{
+    public void Close();
+    public Task Closed { get; }   // 閉じた時に終わる。閉じた理由は持たない
+}
+
 // 進み具合のダイアログ（決定（問い 16））。DialogHost に足す。options の中身は提案（問い 19）
 // public Task ProgressAsync(string title, Func<IProgress<double?>, CancellationToken, Task> work, ProgressDialogOptions? options = null);
 public sealed record ProgressDialogOptions
@@ -1979,12 +1986,6 @@ public sealed record ProgressDialogOptions
     public string? Message { get; init; }
     public string? CancelLabel { get; init; }   // null は行 LC4 の「キャンセル」
     public DialogOptions? Dialog { get; init; }
-}
-
-public sealed class ToastHandle
-{
-    public void Close();
-    public Task Closed { get; }   // 閉じた時に終わる。閉じた理由は持たない
 }
 ```
 
