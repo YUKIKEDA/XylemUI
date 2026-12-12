@@ -104,7 +104,12 @@ pwsh -NoProfile -File benchmarks/XylemUI.E2E/scene-runs.ps1 -Exe <dir>\XylemUI.E
 
 - 割り当ては、8 つの形とも 3 回とも 2,128 B で、上の表と同じだった。
 - 配送の段は 3 回の最良で、`plain_end_` 0.6、`identity_end_` 0.7、`plain_start_` 0.7、`ranges_start_` 0.8、`decorated_start_` 0.9、`mentions_start_` 3.6、`grow_end_` 0.6、`lines_end_` 0.6 µs だった。上の表と同じか、0.2 µs 以内である。整形が変えない打鍵は、新しい比べる処理を通らない。
-- 計の最良は 125.7〜128.1 µs（`mentions_start_` だけ 140.6 µs）で、上の表の速い状態の回と同じ幅に入った。
+- 計の最良は、`mentions_start_` を除く 7 つの形で 125.7〜128.1 µs だった。上の表で速い状態だった形（`plain_start_`・`ranges_start_`・`decorated_start_`・`grow_end_`・`lines_end_`）の 123.9〜128.7 µs の幅の中にある。
+- `mentions_start_` の計の最良は 140.6 µs で、上の表の 138.4 µs より 2.2 µs 長い。段ごとの最良では、配送 3.6（表 3.4）、layout 85.6（表 84.0）、描く 50.2（表 49.7）で、差の大半は layout の +1.6 µs である。
+  - `0b922c9c` と `a1742228` の間で、layout と描く段のコード（`XylemUI.Core` の layout と文字、`XylemUI.Text`、`XylemUI.Rendering.D3D11`）は変わっていない（`git diff --stat` で確かめた。`XylemUI.Core` で変わったのは a11y の木と日付の整形だけ）。
+  - layout の同じコードを通る、変わっていない形の layout の最良も、2 つの測定の間で動いた: `decorated_start_` は 83.4 → 85.4 µs（+2.0）、`plain_start_` は 85.7 → 85.0 µs（−0.7）。`mentions_start_` の +1.6 µs は、この −0.7〜+2.0 µs の幅の中にある。
+  - 配送の +0.2 µs は、上の表の 3 回の幅（3.4〜4.0 µs）の中にある。
+  - 2 つの測定の実行ファイルは、間に main の取り込み（日付の欄など、124 ファイル）があって違う。測定の間の layout の幅の原因はここまでで、命令の配置とは言わない（`.cursor/rules/bench.mdc`）。
 
 ## 実行ファイルの大きさ
 
