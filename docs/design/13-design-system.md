@@ -1621,7 +1621,7 @@ public sealed record PagerControlOptions
 
 public static Element StatusBar(Element content);   // 役 Status（11 巡目）。配置はアプリ
 
-// TabOverview の形のうち、Q18 と Q27 で決まった所。各タブの絵の口（カードの見た目に渡す絵）は、スパイク #1259 の後に設計の 2 つ目の PR で足す
+// TabOverview の形のうち、Q18 と Q27 で決まった所。絵の仕組みは Q29〜Q32 で決まった（下の「タブの一覧」）。カードの見た目に絵を渡す欄の形は、まだ決めていない
 public static Element TabOverview<T, TKey>(IReadOnlySignal<IReadOnlyList<T>> items, Func<T, TKey> key, Signal<TKey> selected,
     Signal<bool> isOpen, Func<T, string> searchText, Func<TabCardLook<T>, Element> card, Element child,
     TabOverviewOptions? options = null) where TKey : notnull;
@@ -1691,10 +1691,27 @@ public sealed record TabOverviewOptions
 
 **中身のタッチのスワイプ（Q26 で決定。測ってから決める）:** 中身をタッチのスワイプで隣のページへ動かすかは、測ってから決める。Stack が隣のページを描きながら指に付いて動かす試しの費用（隠したページの Scope を戻して描くフレームの時間と割り当て）を、この行の設計の 2 つ目の PR で測り、Tabs・Stepper・NavigationView・Pivot に共通の `StackOptions` の設定として入れるかをオーナーに聞く。Pivot だけに入れる形は、同じ機能が Stack の外に 1 か所できるので採らない（Q26）。Flutter の `TabBarView`（`material/tabs.dart` 2213 行目）は払ってページを替える。D14 の範囲の決定は「横に払う操作」をタッチとモバイルが前提の形として外した（`docs/design-decisions.md`「デザインシステム / Gallery」）。Q26 はそれより後の新しい決定で、測った後に中身のスワイプを入れることを妨げない。D14 の項にもそう書いた（PR の問い 8 で決定）
 
-**タブの一覧（TabOverview。形は Q18・Q27 で決定。絵の仕組みはスパイク #1259 の後に決める）:**
+**タブの一覧（TabOverview。形は Q18・Q27 で決定。絵の仕組みは Q29〜Q32 で決定）:**
 
-- libadwaita の `AdwTabOverview` と同じく、行 B3 の Tabs の項目を格子に並べ、各タブの縮小した絵を出す。選んだタブだけ毎回描き、ほかは最後に見えていた時の絵を保つ。題名で探す欄と、新しいタブのボタン（アプリの口 `CreateTab`）を置く（Q18 で決定）。libadwaita 1.7.0 の `src/adw-tab-overview.c` 44〜63 行目のドキュメントが、選んだタブ以外の止まった絵、題名・tooltip・`keyword` で探すこと、`create-tab` を書く
-- **絵の仕組みは、この設計では決めない。** 部分木を絵として保ち、別の場所に描く Core とレンダラの仕組みは今の設計とコードに無い。その形（取る時に縮めるか、等倍で取って縮めて描くか、表示リストを描き直すか）、1 枚の GPU のメモリと取る時間、上限は、スパイク #1259 で測ってからオーナーに聞き、この行の設計の 2 つ目の PR で書く。カードの見た目（`TabCardLook<T>`）に絵を渡す欄も、その PR で足す
+- libadwaita の `AdwTabOverview` と同じく、行 B3 の Tabs の項目を格子に並べ、各タブの縮小した絵を出す。選んだタブだけ毎回描く。題名で探す欄と、新しいタブのボタン（アプリの口 `CreateTab`）を置く（Q18 で決定）。libadwaita 1.7.0 の `src/adw-tab-overview.c` 44〜63 行目のドキュメントが、選んだタブ以外の止まった絵、題名・tooltip・`keyword` で探すこと、`create-tab` を書く。ほかのタブの絵は、一覧を開いた時に描いたものである。Q18 は「最後に見えていた時の絵を保つ」としたが、絵を持つ期間（Q29）と描く時（Q30）で改めた
+- **絵の仕組みの決定:** Grill の 3 巡目（問い 29〜32）で、2026-12-12 にオーナーがすべて推奨のとおりに決めた（[Issue #1258 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7648067960)）。数はスパイク #1259 の Result（NativeAOT の Release、RTX 3060 Ti、10 回の中央値の中央値と最大、1,011 ノードのページ、窓は 1920 × 1080 の論理 px）から書く。退けた形は `docs/design-decisions.md` の「ナビゲーションの組の細部（行 B5）」にある
+- **絵を持つ期間（Q29 で決定）:** 絵は一覧を開いている間だけ持ち、閉じたら捨てる。一覧を閉じている時の増分は 0 である。libadwaita は絵をページがある限り持つ（`src/adw-tab-view.c` 1350〜1352 行目の dispose でだけ捨てる）。#1259 では、100 % の 20 枚で GPU のメモリが記述から数えて 11.3 MB、アダプタの数えで 15.2 MB 増え、ハードウェアの D3D11 でもプロセスのプライベートメモリがアダプタの数えと 1 % 以内で同じだけ増えた。§11 のアイドルのプライベートメモリの目安 64 MB（`docs/design/11-acceptance.md` 148 行目。今は 57.1〜59.4 MB）を、持ち続ける形は超える
+- **描く時（Q30 で決定）:** 一覧を開いた時に、フレームごとに約 4 ms ずつ、見える枠から順に描く。まだ描いていない枠は、題名のカードを出す。1 枚を描く増分は 0.64〜0.69 ms（表示リストを作る CPU 581〜625 µs、Draw の CPU 41〜43 µs、GPU 0.018〜0.024 ms）で、開いたフレームで全部描くと 20 枚で 13.0〜17.0 ms、50 枚で 32〜44 ms になり、1 フレームに収まらない。libadwaita は、開く時に印の付いたページを見える状態に戻して allocate し直し（`adw-tab-view.c` 4728〜4741 行目）、そのフレームでまとめて描く（同 2217〜2252 行目の `adw_tab_view_snapshot`）
+  - 隠したタブは Stack が `Hidden` にしているので layout されていない（行 B3 の「Stack」）。描く前に、そのタブを layout する。その時間を、この設計の PR の前に、#1259 と同じ 1,011 ノードのページと測り方で測った（2026-12-12、`main` の `2a92272a` から作った使い捨ての worktree、NativeAOT の Release、排他の run、窓は開かない。倍率の順を回して 10 回）。1 枚ごとに、`Hidden` を外して layout し、絵の倍率で表示リストを作り、枠に描き、`Hidden` に戻して layout した。表は 10 回の中央値の中央値（10 回の p95 の中央値、全サンプルの最大）で、単位は µs
+  - 一度 layout したことのあるタブ（Stack のタブは、初めて選んだ時に作って見せるので、どれもこれに当たる）。1 回に 20 枚 × 5 周（最初の周を捨てた）:
+
+    | 倍率 | `Hidden` を外す layout | 表示リストを作る | Draw の CPU | `Hidden` に戻す layout | 1 枚の CPU の和 | GPU（ms） | 割り当て |
+    | --- | --- | --- | --- | --- | --- | --- | --- |
+    | 100 % | 280（388、8344） | 596（702、5544） | 45（69、288） | 27（40、238） | 958（1166、9036） | 0.018 | 0 B |
+    | 150 % | 294（380、2789） | 561（676、2265） | 48（71、297） | 26（42、131） | 928（1155、3591） | 0.021 | 0 B |
+    | 200 % | 313（368、790） | 574（653、931） | 43（65、393） | 28（37、161） | 968（1132、1610） | 0.026 | 0 B |
+
+  - 100 % の最大（`Hidden` を外す layout 8,344 µs、1 枚の和 9,036 µs）は、publish の直後に走った 30 回の最初の回のものである。ほかの 29 回では、1 枚の和の最大は 3,591 µs 以下（2,000 µs を超えたのは 150 % の 2 回）で、各回の p95 は 2,187 µs 以下だった。最初の回が遅い理由は追っていない
+  - 1 枚は中央値で 0.93〜0.97 ms、p95 で 1.13〜1.17 ms である。約 4 ms のフレームには、中央値で 4 枚、p95 で 3 枚入る。20 タブは 5〜7 フレーム（120 Hz で約 42〜58 ms）で描き終える。layout は 1 枚の CPU の約 3 割である
+  - 一度も layout したことのないタブ（文字の形をまだ作っていない。1 回に 20 枚 × 1 周）は、`Hidden` を外す layout だけで 5,226〜5,538 µs（p95 14,763〜15,386 µs）かかり、1 枚で約 4 ms を超える。1 枚あたり 1.59 MB を割り当てる。Stack のタブはこの状態にならないので、比べのために書く
+  - 測っていないこと: タブを隠した後に窓の大きさが変わり、文字の折り返しが変わる時の layout（ページの子は絶対位置で幅が決まっていて、折り返さない）
+- **大きさと縮め方（Q31 で決定）:** 絵は 500 × 281 論理 px に窓の倍率を掛けた物理 px で、ミップを作らない。libadwaita の絵の幅の上限 500（`adw-tab-view.c` 26〜29 行目、16:9 の時は 1145〜1160 行目で 500 × 281.25）と同じである。1 枚は記述から数えて 100 % で 0.564 MB、150 % で 1.266 MB、200 % で 2.252 MB。一覧の枠へは描く時に縮める。#1259 の 352 × 198 の枠で、面積平均で縮めた基準の絵との PSNR は 22.3〜24.8 dB で、見出し（40 px）と副題（24 px）は読めた。等倍で取ってミップで縮める形は 26.0〜28.4 dB だが、20 枚で 221〜885 MB になる
+- **仕組みの置き場所（Q32 で決定）:** `TextureCache` に「画素を持たず、レンダラが描く画像の枠」を足し、`IRenderTarget` に「部分木をその枠に描く」口を足す。一覧は各枠を `DrawImage` で描く。部分木を描く口は、その部分木の表示リストを絵の倍率で作って描く。XylemUI の表示リストは書く時に倍率を掛けた物理 px で持つ（`DisplayList.Reset(scale)`）ので、窓のフレームの表示リストを別の倍率で描き直すことはできない。#1259 の 20 タブの一覧のフレームは、CPU 3〜5 µs、GPU 0.06〜0.18 ms、割り当て 0 バイトだった。部分木を毎フレーム一覧の表示リストに描き直す形（GTK の `GtkWidgetPaintable`、`gtk/gtkwidgetpaintable.c` 79〜110 行目）は、表示リストを作るだけで 11.4〜11.9 ms かかった
 - **開き方とキー（Q27 で決定）:** 開閉は `Signal<bool>` である（libadwaita の `open`、`adw-tab-overview.c` 1576〜1579 行目）。Esc で閉じ、Ctrl+F（macOS は Cmd+F）で探す欄へ動く（同 1815〜1822 行目）。格子は矢印でフォーカスを動かし（`src/adw-tab-grid.c` 3094 行目からの `adw_tab_grid_focus`）、Enter で選んで閉じる（同 3477〜3482 行目の Enter と 975〜984 行目の `activate_tab`）。Tab の止まりは、探す欄と格子に 1 つずつである
 - **a11y（Q27 で決定）:** 格子は役 List、各タブは ListItem で、SelectionItem と `PositionInSet`・`SizeOfSet` を持つ。役 Grid にしないのは、列の数が窓の幅で 2〜8 列に替わり（`adw-tab-grid.c` 39〜40 行目）、行と列の番号が意味を持たないためである
 - 格子の中での並べ替えは入れない（Q27）。libadwaita は Shift＋矢印で並べ替える（`adw-tab-grid.c` 959〜972・3484〜3487 行目）。並べ替えは行 B3 の `TabStrip` の機能で、入れるなら B3 の帯のキーを読み直してからにする。Grill の問い 27 は、これを Ctrl＋矢印、3487〜3490 行目と書いたが、読み直すと修飾キーは Shift で、行は上のとおりだった（設計の PR で直した。決定は変わらない）
@@ -1790,6 +1807,7 @@ public sealed record TabOverviewOptions
   8. **1,000 個の Fluent の部品を作る費用（`theme-follow` を広げる）:** BreadcrumbBar と PipsPager を 1,000 個ずつ作る時間と割り当てと、生きている Scope
   9. **NativeAOT の実行ファイルの増分:** B5 の部品を使う sample の前後（ILC の map で内訳）
   10. **スクロールの範囲を繰り返しに入れる費用（PR の問い 4）:** すべてのスクロールの箱と `VirtualListState` の範囲が同じフレームの繰り返しに入るので、既存の `layout` の場面の `scroll_change`・`scroll_publish`・`scroll_resize`・`scroll_resize_publish`（`docs/benchmarks/v2-scroll.md` と `v3b-scroll-range.md`。`PublishScrollRanges` は v2 の記録で 106.3〜117.3 µs）を、Core の実装の 1 つ目の前と後で交互に測る。範囲を読む Effect が木を変えないフレームで、時間が増えず割り当てが 0 のままであること
+  11. **TabOverview（Q29〜Q32）:** 20 タブと 50 タブ、100・150・200 %。開いてから全部の絵を描き終えるまでの各フレームの段ごとの時間（隠したタブの layout、表示リストを作る、枠に描く、GPU）と、その中の絵を描く時間が約 4 ms に収まること（Q30）。描き終えた後の一覧のフレームの時間と割り当て 0（Q32。#1259 は CPU 3〜5 µs、GPU 0.06〜0.18 ms）。一覧を閉じた後に、GPU のメモリとプライベートメモリが開く前に戻ること（Q29）
   - 1・2 は、Grill（Q1・Q19）が「設計の PR で測る」とした。この設計の PR は文書だけなので、設計の 2 つ目の PR で使い捨ての試作で測ってオーナーに出し（Q26 と同じ PR）、Core の実装の PR（下の 1）で同じ場面を本物のコードで測り直す（PR の問い 7 で決定）
 - **確かめ方:** 入力は §12.4 のキーとポインタの注入で入れる
   - `XylemUI.Core.Tests`: `LayoutSizeState` の書く時と等しい値を書かないこと、付け替え、同じフレームの layout の繰り返しと上限、木を変える Effect が読む `ScrollState` の範囲と `VisibleRange` も同じフレームで繰り返されること（PR の問い 4）、Overflow の両方の向きと `OverflowKeep`、隠した子が描かれず当たらず Tab で止まらず a11y の木に無いこと、`SemanticsCurrent` の 7 つの値が節に書かれること
@@ -1810,7 +1828,7 @@ public sealed record TabOverviewOptions
   7. Primitives: PipsPager、PagerControl（LC3 の文を分ける口を含む）、ステータスバー。設計の 2 つ目の PR の後
   8. Core とレンダラと Primitives: TabOverview（絵の仕組みを含む）。設計の 2 つ目の PR の後
   9. Theme.Fluent: 全部の部品の見た目と golden、Narrator での実機の確認
-  - 1・2・3 は互いにファイルが重ならないので、別々の worktree で並べて進める。設計の 2 つ目の PR（TabOverview の絵の仕組み、LC3 の文を分ける口、Q1・Q19 の試作の計測、Q26 の計測）は、スパイク #1259 の後に、1〜3 と並べて進める
+  - 1・2・3 は互いにファイルが重ならないので、別々の worktree で並べて進める。設計の 2 つ目の PR（TabOverview の絵の仕組み、LC3 の文を分ける口、Q1・Q19 の試作の計測、Q26 の計測）は、スパイク #1259 の後に、1〜3 と並べて進める。そのうち TabOverview の絵の仕組み（Q29〜Q32）は、先に別の PR で書いた
   - 設計の 2 つ目の PR は、この PR のレビューが挙げた、まだ書いていない動きも、上流を読んで書く: 上の形での見出し・区切り・`FooterItems`・`PaneHeader`・`PaneFooter` の置き方、TabOverview のポインタの押下、探す欄と `CreateTab` のボタンの a11y
 - **名前のある行が決めること:** 項目ごとのあふれる優先の順は行 B8 の設計の PR、ページの積み重ねと戻るボタンは行 NS1、右から左の左右の入れ替えは行 P03b、NVDA での読み上げは行 Q27、AccessKit の LandmarkType は行 AX2 で出る
 
