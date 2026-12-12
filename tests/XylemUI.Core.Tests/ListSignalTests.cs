@@ -421,4 +421,102 @@ public sealed class ListSignalTests(UiThreadFixture ui)
                 }
             });
         });
+
+    /// <summary>
+    /// In the counted mode the counts of counted items and the maps between their numbers and the indices agree with a plain list
+    /// through random splices, the key table holds only the keys of the items not counted, and a source writes into the leaves.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An empty list in the counted mode whose counted items are the numbers 0 and up, and whose other items are negative numbers;
+    ///   the resolver gives a counted key's index from a plain list. Seeds 1 to 3.
+    ///
+    /// Steps:
+    /// - 300 splices at random places of 0 to 200 removed rows and 0 to 200 new rows, a third of them negative; half through the
+    ///   public Splice and half through SpliceFrom with a source over an array; now and then a Set.
+    ///
+    /// Expected:
+    /// - After each step the items equal the plain list's; CountedTotal, CountedBefore of 20 random indices, IndexOfCounted and
+    ///   IndexOfUncounted of 20 random numbers, and IndexOf of 20 random keys of both kinds agree with the plain list; the tree's check,
+    ///   which also checks the counted summaries and that the table holds one entry per item not counted, finds nothing.
+    /// </remarks>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void CountedMode_RandomSplices_MatchPlainList(int seed) =>
+        ui.Invoke(() =>
+        {
+            var random = new Random(seed);
+            var model = new List<int>();
+            int next = 1;
+            var list = new ListSignal<int, int>(static x => x, static x => x >= 0, k => model.IndexOf(k));
+            for (int step = 0; step < 300; step++)
+            {
+                int start = random.Next(model.Count + 1);
+                int remove = random.Next(Math.Min(200, model.Count - start) + 1);
+                int[] insert = new int[random.Next(201)];
+                for (int i = 0; i < insert.Length; i++)
+                {
+                    insert[i] = random.Next(3) == 0 ? -next : next;
+                    next++;
+                }
+
+                if (step % 40 == 39)
+                {
+                    model = [.. insert];
+                    list.Set(insert);
+                }
+                else
+                {
+                    model.RemoveRange(start, remove);
+                    model.InsertRange(start, insert);
+                    if (step % 2 == 0)
+                    {
+                        list.Splice(start, remove, insert);
+                    }
+                    else
+                    {
+                        var source = new ArraySource(insert);
+                        list.SpliceFrom(start, remove, ref source);
+                    }
+                }
+
+                Assert.Equal(model, list.ToArray());
+                int[] counted = [.. Enumerable.Range(0, model.Count).Where(i => model[i] >= 0)];
+                int[] uncounted = [.. Enumerable.Range(0, model.Count).Where(i => model[i] < 0)];
+                Assert.Equal(counted.Length, list.CountedTotal);
+                for (int k = 0; k < 20; k++)
+                {
+                    int index = random.Next(model.Count + 1);
+                    Assert.Equal(counted.Count(i => i < index), list.CountedBefore(index));
+                    int n = random.Next(counted.Length + 2);
+                    Assert.Equal(n < counted.Length ? counted[n] : -1, list.IndexOfCounted(n));
+                    int u = random.Next(uncounted.Length + 2);
+                    Assert.Equal(u < uncounted.Length ? uncounted[u] : -1, list.IndexOfUncounted(u));
+                    int key = random.Next(next) * (random.Next(2) == 0 ? 1 : -1);
+                    Assert.Equal(model.IndexOf(key), list.IndexOf(key));
+                }
+
+                Assert.Null(list.Violation());
+            }
+        });
+
+    // Gives the items of an array, as a part that collects its rows gives them.
+    private struct ArraySource(int[] items) : IListSource<int>
+    {
+        private int _next;
+
+        public bool TryNext(out int item)
+        {
+            if (_next == items.Length)
+            {
+                item = 0;
+                return false;
+            }
+
+            item = items[_next++];
+            return true;
+        }
+    }
 }

@@ -1050,6 +1050,12 @@ public static partial class Primitive
         }
 
         /// <inheritdoc/>
+        void IListSpliceListener.Spliced(int start, int removed, int inserted) => OnSpliced(start, removed, inserted);
+
+        // Takes a splice of the list signal once the list holds the new items (a list with groups maps it to its rows).
+        protected virtual void OnSpliced(int start, int removed, int inserted) { }
+
+        /// <inheritdoc/>
         void IListSpliceListener.Inserted(int start, int count)
         {
             if (_removedKeys.Count == 0)

@@ -23,6 +23,11 @@ public sealed partial class ListSignal<T, TKey> : ReactiveNode, IReadOnlySignal<
     where TKey : notnull
 {
     private readonly Func<T, TKey> _key;
+
+    // In the counted mode, whether an item is counted; only the keys of the items not counted are in the key table, and the index of
+    // a counted item's key comes from the resolver (a list box's rows with group headers, design §13.1, question 21).
+    private readonly Func<T, bool>? _counted;
+    private readonly Func<TKey, int>? _resolve;
     private IListSpliceListener[] _listeners = [];
     private int _listenerCount;
 
@@ -37,10 +42,28 @@ public sealed partial class ListSignal<T, TKey> : ReactiveNode, IReadOnlySignal<
         _key = key;
         _root = new Leaf();
         _leafOf = new SegmentedHashMap<TKey, Leaf?>();
-        if (!TryBuild(items, notify: false))
+        var source = new SpanSource(items);
+        if (!TryBuild(ref source, notify: false))
         {
             ThrowHelper.ThrowDuplicateListKey();
         }
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="ListSignal{T, TKey}"/> class, empty and in the counted mode: the branches also count
+    /// the items <paramref name="counted"/> picks, the key table holds only the keys of the other items, and
+    /// <see cref="IndexOf"/> asks <paramref name="resolve"/> for a key the table does not hold.
+    /// </summary>
+    /// <param name="key">Returns an item's key.</param>
+    /// <param name="counted">Whether an item is counted.</param>
+    /// <param name="resolve">Returns the index of a counted item's key, or -1.</param>
+    internal ListSignal(Func<T, TKey> key, Func<T, bool> counted, Func<TKey, int> resolve)
+    {
+        _key = key;
+        _counted = counted;
+        _resolve = resolve;
+        _root = new Leaf();
+        _leafOf = new SegmentedHashMap<TKey, Leaf?>();
     }
 
     /// <inheritdoc />
@@ -133,7 +156,12 @@ public sealed partial class ListSignal<T, TKey> : ReactiveNode, IReadOnlySignal<
             return -1;
         }
 
-        return _leafOf.TryGetValue(key, out Leaf? leaf) && leaf is not null ? IndexIn(leaf, key) : -1;
+        if (_leafOf.TryGetValue(key, out Leaf? leaf))
+        {
+            return leaf is not null ? IndexIn(leaf, key) : -1;
+        }
+
+        return _resolve?.Invoke(key) ?? -1;
     }
 
     /// <summary>
@@ -188,11 +216,46 @@ public sealed partial class ListSignal<T, TKey> : ReactiveNode, IReadOnlySignal<
             return;
         }
 
+        var source = new SpanSource(items);
+        if (!TrySplice(start, removeCount, ref source))
+        {
+            ThrowHelper.ThrowDuplicateListKey();
+        }
+    }
+
+    /// <summary>
+    /// Replaces the <paramref name="removeCount"/> items from <paramref name="start"/> with the items <paramref name="source"/> gives,
+    /// which go straight into the leaves in the order it gives them (design §3.4, "割り当て"). Otherwise as
+    /// <see cref="Splice(int, int, ReadOnlySpan{T})"/>.
+    /// </summary>
+    /// <typeparam name="TSource">The type of the source.</typeparam>
+    /// <param name="start">The index of the first item to remove, within the list.</param>
+    /// <param name="removeCount">The number of items to remove, within the list.</param>
+    /// <param name="source">Gives the items to insert.</param>
+    /// <exception cref="InvalidOperationException">A key the source gives is already the key of another item.</exception>
+    internal void SpliceFrom<TSource>(int start, int removeCount, ref TSource source)
+        where TSource : IListSource<T>, allows ref struct
+    {
+        VerifyWrite();
+        if (!TrySplice(start, removeCount, ref source))
+        {
+            ThrowHelper.ThrowDuplicateListKey();
+        }
+    }
+
+    private bool TrySplice<TSource>(int start, int removeCount, ref TSource source)
+        where TSource : IListSource<T>, allows ref struct
+    {
         ForgetKeys(start, removeCount);
-        if (!StageKeys(items))
+        if (!Stage(ref source, out int count))
         {
             RememberKeys(start, removeCount);
-            ThrowHelper.ThrowDuplicateListKey();
+            return false;
+        }
+
+        if (removeCount == 0 && count == 0)
+        {
+            return true;
         }
 
         // The parts that take the splice may set signals; their effects wait until the list is whole and its readers are marked.
@@ -201,14 +264,17 @@ public sealed partial class ListSignal<T, TKey> : ReactiveNode, IReadOnlySignal<
         {
             NotifyRemoving(start, removeCount);
             RemoveRange(start, removeCount);
-            InsertRange(start, items);
-            NotifyInserted(start, items.Length);
+            InsertRange(start, count);
+            NotifyInserted(start, count);
+            NotifySpliced(start, removeCount, count);
             Changed();
         }
         finally
         {
             ReactiveRuntime.ExitBatch();
         }
+
+        return true;
     }
 
     /// <summary>
@@ -227,7 +293,8 @@ public sealed partial class ListSignal<T, TKey> : ReactiveNode, IReadOnlySignal<
         ReactiveRuntime.EnterBatch();
         try
         {
-            if (!TryBuild(items, notify: true))
+            var source = new SpanSource(items);
+            if (!TryBuild(ref source, notify: true))
             {
                 ThrowHelper.ThrowDuplicateListKey();
             }
@@ -322,6 +389,14 @@ public sealed partial class ListSignal<T, TKey> : ReactiveNode, IReadOnlySignal<
         }
     }
 
+    private void NotifySpliced(int start, int removed, int inserted)
+    {
+        for (int i = 0; i < _listenerCount; i++)
+        {
+            _listeners[i].Spliced(start, removed, inserted);
+        }
+    }
+
     private static void VerifyWrite()
     {
         UiThread.VerifyAccess();
@@ -344,6 +419,25 @@ public sealed partial class ListSignal<T, TKey> : ReactiveNode, IReadOnlySignal<
         finally
         {
             ReactiveRuntime.ExitBatch();
+        }
+    }
+
+    // Gives the items of a span.
+    private ref struct SpanSource(ReadOnlySpan<T> items) : IListSource<T>
+    {
+        private readonly ReadOnlySpan<T> _items = items;
+        private int _next;
+
+        public bool TryNext(out T item)
+        {
+            if (_next == _items.Length)
+            {
+                item = default!;
+                return false;
+            }
+
+            item = _items[_next++];
+            return true;
         }
     }
 

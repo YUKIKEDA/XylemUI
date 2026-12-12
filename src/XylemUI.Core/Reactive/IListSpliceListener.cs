@@ -19,4 +19,13 @@ internal interface IListSpliceListener
     /// <param name="start">The index of the first item inserted.</param>
     /// <param name="count">The number of items inserted.</param>
     void Inserted(int start, int count);
+
+    /// <summary>
+    /// Called after each change that removed or inserted items, once the list holds the new items: a part that maps the change as a
+    /// whole takes it here.
+    /// </summary>
+    /// <param name="start">The index of the first item removed and inserted.</param>
+    /// <param name="removed">The number of items removed.</param>
+    /// <param name="inserted">The number of items inserted.</param>
+    void Spliced(int start, int removed, int inserted) { }
 }

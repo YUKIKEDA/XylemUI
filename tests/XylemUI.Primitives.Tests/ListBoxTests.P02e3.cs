@@ -125,4 +125,171 @@ public sealed partial class ListBoxTests
         Assert.Equal("i1 i2 i3 i0", string.Join(' ', items.Take(4)));
         Assert.Equal(zero, app.Tree.Focus.Focused);
     }
+
+    /// <summary>
+    /// A list box with groups over a list signal maps random splices to its rows: the rows, headers included, are those the items
+    /// give, each group named by its header with its count, an item that stays keeps its row, and only a splice that leaves a group
+    /// apart is reported (design §13.1, question 21).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A list box with groups, tall enough to make every row, over a list signal of 120 items "gG-N" in runs of groups g0 to g5; an
+    ///   item's group is the part before the dash. Seeds 1 to 3.
+    ///
+    /// Steps:
+    /// - 60 steps: a splice at a random place of 0 to 30 removed and 0 to 30 new items, each new item mostly of its neighbor's group
+    ///   and now and then of a random one; every fifth step two splices in one batch, and every twentieth a Set. Settle after each;
+    ///   take the reports.
+    ///
+    /// Expected:
+    /// - After each step the made rows, in the list's order, are the items with a header before each item whose group differs from
+    ///   the item before it; the accessibility outline of the box is the runs of the groups, each named by its group with the number
+    ///   of its items; each item that was there before the step and is there after has the row's node it had; a step with a report
+    ///   leaves some group in two runs.
+    /// </remarks>
+    /// <param name="seed">The seed of the random steps.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public async Task ListSignal_Groups_RandomSplices_MatchTheItems(int seed)
+    {
+        var random = new Random(seed);
+        int next = 0;
+        string NewItem(string group) => $"{group}-{next++}";
+        static string GroupOfItem(string s) => s[..s.IndexOf('-', StringComparison.Ordinal)];
+        var model = new List<string>();
+        for (int g = 0; g < 6; g++)
+        {
+            for (int i = 0; i < 20; i++)
+            {
+                model.Add(NewItem($"g{g}"));
+            }
+        }
+
+        ListSignal<string, string> items = Signal.CreateList<string, string>([.. model], static s => s);
+        var selection = new SelectionModel<string>(SelectionMode.Extended);
+        var names = new Dictionary<NodeHandle, string>();
+        var rows = new Dictionary<string, NodeHandle>();
+        Element box = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            box = ListBox(
+                    items,
+                    selection,
+                    look =>
+                    {
+                        Element row = Box().Width(200).Height(20);
+                        names[row.Node] = look.Item.Get();
+                        rows[look.Item.Get()] = row.Node;
+                        return row;
+                    },
+                    GroupOfItem,
+                    group =>
+                    {
+                        Element header = Box().Width(200).Height(20).Accessible(new AccessibilityInfo { Role = SemanticsRole.Text, Name = group });
+                        names[header.Node] = "h:" + group;
+                        return header;
+                    }
+                )
+                .Width(200)
+                .Height(20_000);
+            return box;
+        });
+        _ = app.PumpAndSettle();
+
+        for (int step = 0; step < 60; step++)
+        {
+            var before = new Dictionary<string, NodeHandle>();
+            foreach (string item in model)
+            {
+                before[item] = rows[item];
+            }
+
+            void Splice()
+            {
+                int start = random.Next(model.Count + 1);
+                int remove = random.Next(Math.Min(30, model.Count - start) + 1);
+                string[] insert = new string[random.Next(31)];
+                string group = start > 0 ? GroupOfItem(model[start - 1]) : "g0";
+                for (int i = 0; i < insert.Length; i++)
+                {
+                    if (random.Next(8) == 0)
+                    {
+                        group = $"g{random.Next(6)}";
+                    }
+
+                    insert[i] = NewItem(group);
+                }
+
+                items.Splice(start, remove, insert);
+                model.RemoveRange(start, remove);
+                model.InsertRange(start, insert);
+            }
+
+            if (step % 20 == 19)
+            {
+                model = [.. model.Where((_, i) => i % 3 != 0)];
+                items.Set([.. model]);
+            }
+            else if (step % 5 == 4)
+            {
+                ReactiveRuntime.Batch(() =>
+                {
+                    Splice();
+                    Splice();
+                });
+            }
+            else
+            {
+                Splice();
+            }
+
+            _ = app.PumpAndSettle();
+            IReadOnlyList<ErrorReport> reports = app.TakeExceptions();
+
+            var expected = new List<string>();
+            var runs = new List<(string? Name, int Count)>();
+            for (int i = 0; i < model.Count; i++)
+            {
+                string group = GroupOfItem(model[i]);
+                if (i == 0 || GroupOfItem(model[i - 1]) != group)
+                {
+                    expected.Add("h:" + group);
+                    runs.Add((group, 0));
+                }
+
+                expected.Add(model[i]);
+                runs[^1] = (group, runs[^1].Count + 1);
+            }
+
+            IVirtualHost host = app.Tree.VirtualHostOf(box.Node)!;
+            var made = new SortedDictionary<int, string>();
+            for (NodeHandle row = app.Tree.Nodes.GetRef(box.Node).FirstChild; !row.IsNone; row = app.Tree.Nodes.GetRef(row).NextSibling)
+            {
+                if (host.LaysOut(row, out int index))
+                {
+                    NodeHandle inner = app.Tree.Nodes.GetRef(row).FirstChild;
+                    made[index] = names.TryGetValue(row, out string? name) ? name : names[inner];
+                }
+            }
+
+            AccessibilityNode list = app.AccessibilityTree().Find(box.Node)!;
+            var outline = list.Outline.Select(n => (n.Name, n.OutlineCount)).ToList();
+            bool apart = runs.GroupBy(r => r.Name).Any(g => g.Count() > 1);
+
+            Assert.Equal(expected, made.Values);
+            Assert.Equal(runs, outline);
+            foreach (string item in model)
+            {
+                if (before.TryGetValue(item, out NodeHandle node))
+                {
+                    Assert.Equal(node, rows[item]);
+                }
+            }
+
+            Assert.True(reports.Count == 0 || apart, $"step {step}: a report without a group apart");
+        }
+    }
 }
