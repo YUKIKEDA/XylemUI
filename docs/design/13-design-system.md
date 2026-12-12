@@ -988,7 +988,8 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
     3. **並べ替えの後:** 選ばれたタブはフォーカスを保ち、帯があふれていれば見える所へスクロールする（キーとドラッグのどちらでも）。この追随と、閉じた後のフォーカスの追随は、部品が要求を出した後の、次の一覧の変更にだけ働く。アプリが要求を断って一覧を変えなければ何も起きず、ほかの理由で一覧が先に変わると追随はそこで消える
     4. **使えないタブの上へのドロップ:** 使えないタブは Disabled なので、DD1 の落とし先にならない（§7「ドラッグ＆ドロップ」）。帯の全体を落とし先にし、落とした点の下のタブの位置を引くので、使えないタブの上に落としてもそのタブの位置へ動く
     5. **`TabLook.IsClosable`:** `IsClosable` と `CloseRequested` の両方がある時だけ true になり、片方でも無ければ false である
-    6. **使えないタブ:** 使えないタブ（`IsEnabled` が false）は閉じられない。閉じるボタンもタブの Disabled で使えず、選ばれていても Ctrl+F4 はキーを祖先へ渡す- **あふれた時（9 巡目。ボタンは 2 巡目の 8 で決定）:** 帯がはみ出したら帯の中をスクロールし、選ばれたタブを見える所へ動かす。前と後ろのスクロールのボタンは行 B1 の RepeatButton で、Tab で止まらず、a11y の木から外す（WinUI の `TabView.xaml` 158・164 行目の `AccessibilityView="Raw"`、ボタンの種類は `TabView.cpp` 643・661 行目）。UIA の Scroll のパターンは行 AX4 と行 AX2 にある（9 巡目）
+    6. **使えないタブ:** 使えないタブ（`IsEnabled` が false）は閉じられない。閉じるボタンもタブの Disabled で使えず、選ばれていても Ctrl+F4 はキーを祖先へ渡す
+- **あふれた時（9 巡目。ボタンは 2 巡目の 8 で決定）:** 帯がはみ出したら帯の中をスクロールし、選ばれたタブを見える所へ動かす。前と後ろのスクロールのボタンは行 B1 の RepeatButton で、Tab で止まらず、a11y の木から外す（WinUI の `TabView.xaml` 158・164 行目の `AccessibilityView="Raw"`、ボタンの種類は `TabView.cpp` 643・661 行目）。UIA の Scroll のパターンは行 AX4 と行 AX2 にある（9 巡目）
   - **実装の 2 つ目の提案（オーナーの決定ではない）:** ボタンは `ScrollButton` を渡した時だけ作る（WinUI の `TabView` はボタンを型紙に常に持ち（`TabView.xaml` 157〜164 行目）、Fluent v9 の `TabList` はあふれを扱わず、アプリが `Overflow` とメニューで包む（`react-tabs/stories/src/Tabs/TabListWithOverflow.stories.tsx` 231〜242 行目））。帯があふれている間だけ見せ（WinUI の `TabView.cpp` 1306〜1311 行目）、端に着いた側を使えなくする。押し続けると 50 ms の後に 100 ms ごとに繰り返す（`TabView.xaml` 158・164 行目の `Delay="50"`・`Interval="100"`）。1 回押すと 50 論理画素動かす（WinUI の `TabView.cpp` 30 行目の `c_scrollAmount`、1103〜1115 行目）。端からの距離が 0.1 未満なら端とみなす（同 697〜735 行目）。押してもフォーカスはタブに残る
 - **a11y の役と状態:**
 
