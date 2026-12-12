@@ -575,6 +575,150 @@ public sealed class DialogHostTests
     }
 
     /// <summary>
+    /// A prompt closed by other means than its buttons ends with null, as its cancel button does: its owner's scope disposed, its
+    /// token cancelled while it is open (the task not cancelled); one asked for after its owner went, or with a token cancelled
+    /// before, ends with null at once and shows nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A host taken in a part shown while a signal is true; a host taken at the root; the first text "kept" in each prompt.
+    ///
+    /// Steps:
+    /// - From the part's host, prompt; settle; set the signal false; settle; prompt again and read the task and the popups at once.
+    ///   From the root's host, prompt with a token; settle; cancel it; settle. Prompt with the token cancelled already and read
+    ///   the task and the popups at once; settle.
+    ///
+    /// Expected:
+    /// - One popup open each time it was shown; null, null (completed successfully); the prompt after the owner and the one with the
+    ///   cancelled token: null at once, with no popup; no popup at the end.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task PromptAsync_ClosedByOwnerOrToken_EndsWithNull()
+    {
+        var shown = Signal.Create(true);
+        DialogHost? part = null;
+        DialogHost? root = null;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            root = Dialogs.Use();
+            return Show(shown, () =>
+            {
+                part = Dialogs.Use();
+                return Box();
+            });
+        });
+        var options = new PromptOptions { InitialText = "kept" };
+        Task<string?> owned = part!.PromptAsync("Rename", "New name:", options);
+        _ = app.PumpAndSettle();
+        int openOwned = app.Popups.Count;
+        shown.Set(false);
+        _ = app.PumpAndSettle();
+        Task<string?> afterOwner = part.PromptAsync("Rename", "New name:", options);
+        (bool AtOnce, int Popups) gone = (afterOwner.IsCompletedSuccessfully, app.Popups.Count);
+        using var source = new CancellationTokenSource();
+        Task<string?> tokened = root!.PromptAsync("Rename", "New name:", options, source.Token);
+        _ = app.PumpAndSettle();
+        int openTokened = app.Popups.Count;
+        source.Cancel();
+        _ = app.PumpAndSettle();
+        Task<string?> before = root.PromptAsync("Rename", "New name:", options, source.Token);
+        (bool AtOnce, int Popups) cancelled = (before.IsCompletedSuccessfully, app.Popups.Count);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((1, 1), (openOwned, openTokened));
+        Assert.True(owned.IsCompletedSuccessfully);
+        Assert.Null(owned.Result);
+        Assert.True(tokened.IsCompletedSuccessfully);
+        Assert.Null(tokened.Result);
+        Assert.Equal((true, 0), gone);
+        Assert.Null(afterOwner.Result);
+        Assert.Equal((true, 0), cancelled);
+        Assert.Null(before.Result);
+        Assert.Empty(app.Popups);
+    }
+
+    /// <summary>
+    /// A prompt ends with the field's text as it is, with its spaces before and after (question 8 of PR #1264); its rule sees the
+    /// same text.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window whose root takes a host; the first text "  a "; a rule that keeps the text it sees and accepts it.
+    ///
+    /// Steps:
+    /// - Prompt; settle; press Enter; settle.
+    ///
+    /// Expected:
+    /// - The task: "  a ". The rule saw "  a ".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task PromptAsync_ReturnsTheText_NotTrimmed()
+    {
+        DialogHost? host = null;
+        string? seen = null;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            host = Dialogs.Use();
+            return Box();
+        });
+        var options = new PromptOptions
+        {
+            InitialText = "  a ",
+            Validate = text =>
+            {
+                seen = text;
+                return null;
+            },
+        };
+        Task<string?> prompt = host!.PromptAsync("Rename", "New name:", options);
+        _ = app.PumpAndSettle();
+        _ = app.Keyboard.Press(Key.Enter);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal("  a ", Ended(prompt));
+        Assert.Equal("  a ", seen);
+    }
+
+    /// <summary>
+    /// <see cref="DialogHost.PromptAsync"/> throws for a null title or message, and opens nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window whose root takes a host.
+    ///
+    /// Steps:
+    /// - Prompt with a null title; prompt with a null message; settle.
+    ///
+    /// Expected:
+    /// - Two ArgumentNullException, for "title" and "message"; no popup.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task PromptAsync_NullTitleOrMessage_Throws()
+    {
+        DialogHost? host = null;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            host = Dialogs.Use();
+            return Box();
+        });
+        ArgumentNullException title = Assert.Throws<ArgumentNullException>(() =>
+        {
+            _ = host!.PromptAsync(null!, "New name:");
+        });
+        ArgumentNullException message = Assert.Throws<ArgumentNullException>(() =>
+        {
+            _ = host!.PromptAsync("Rename", null!);
+        });
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(("title", "message"), (title.ParamName, message.ParamName));
+        Assert.Empty(app.Popups);
+    }
+
+    /// <summary>
     /// The surface of the default presenter keeps its title and its buttons in the window and scrolls a content taller than the
     /// window; the box that scrolls takes the focus only while it can scroll, so that the first focus stays on the default button,
     /// and the keys scroll it (design §13.1, "Size"; question 4 of the fifth implementation).

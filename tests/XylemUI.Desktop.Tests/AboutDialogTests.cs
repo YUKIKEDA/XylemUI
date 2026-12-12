@@ -16,22 +16,23 @@ public sealed class AboutDialogTests
     private static readonly string[] LicenseTexts = ["Lib A", "MIT text", "Lib B", "BSD text"];
 
     /// <summary>
-    /// The about dialog is a modal dialog titled "About" and the name, described by the version and the small print, with the web
-    /// site as a link that opens it; "Close", the default and cancel button, takes the first focus, and Enter and Esc close the
-    /// dialog. With no licenses there is no "View licenses".
+    /// The about dialog is a modal dialog titled "About" and the name, described by the version and the small print beside the
+    /// icon, with the web site as a link that opens it; "Close", the default and cancel button, takes the first focus, and Enter
+    /// and Esc close the dialog. With no licenses there is no "View licenses".
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A window with an about dialog of "Notes", version "1.2", small print "(c) 2026", the site, and an icon box of 16 × 16, no
-    ///   licenses, open by a signal; English strings.
+    /// - A window with an about dialog of "Notes", version "1.2", small print "(c) 2026", the site, and an icon box of 16 × 16 (an
+    ///   Image named "Notes icon"), no licenses, open by a signal; English strings.
     ///
     /// Steps:
-    /// - Open it; settle; read the dialog, the buttons, and the focused node. Click the link's text; settle. Press Enter; settle;
-    ///   read the signal. Open it again; press Esc; settle; read the signal.
+    /// - Open it; settle; read the dialog, the buttons, the focused node, and the bounds of the icon and the version. Click the
+    ///   link's text; settle. Press Enter; settle; read the signal. Open it again; press Esc; settle; read the signal.
     ///
     /// Expected:
     /// - The dialog: Dialog, Modal, named "About Notes", described by two nodes, "1.2" and "(c) 2026". The buttons: "Close" alone,
-    ///   focused. The launcher opened the site once. The signal false after Enter and after Esc; no popup.
+    ///   focused. The icon: 16 × 16, before the version on its line (question 2: the icon beside the texts). The launcher opened
+    ///   the site once. The signal false after Enter and after Esc; no popup.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -43,7 +44,7 @@ public sealed class AboutDialogTests
             Version = "1.2",
             Legalese = "(c) 2026",
             Website = Site,
-            Icon = () => Box().Width(16).Height(16),
+            Icon = () => Box().Width(16).Height(16).Accessible(new AccessibilityInfo { Role = SemanticsRole.Image, Name = "Notes icon" }),
         };
         await using HeadlessApp app = await HeadlessApp.StartAsync(() => AboutDialog(open, info));
         open.Set(true);
@@ -52,6 +53,8 @@ public sealed class AboutDialogTests
         string?[] described = [.. dialog.DescribedBy.Select(e => app.AccessibilityOf(e).Name)];
         string?[] buttons = [.. app.FindByRole(SemanticsRole.Button).Select(b => app.AccessibilityOf(b).Name)];
         string? focused = app.AccessibilityOf(new Element(app.Tree, app.Tree.Focus.Focused)).Name;
+        Rect icon = app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.Image, "Notes icon"))).Bounds;
+        Rect version = app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.Text, "1.2"))).Bounds;
         app.Pointer.Click(Assert.Single(app.FindByRole(SemanticsRole.Text, Site.OriginalString)), PointerButton.Left);
         _ = app.PumpAndSettle();
         _ = app.Keyboard.Press(Key.Enter);
@@ -67,6 +70,12 @@ public sealed class AboutDialogTests
         Assert.Equal(["1.2", "(c) 2026"], described);
         Assert.Equal(["Close"], buttons);
         Assert.Equal("Close", focused);
+        Assert.Equal((16f, 16f), (icon.Width, icon.Height));
+        Assert.True(icon.X + icon.Width <= version.X, $"The icon ({icon}) is not before the version ({version}).");
+        Assert.True(
+            icon.Y < version.Y + version.Height && version.Y < icon.Y + icon.Height,
+            $"The icon ({icon}) is not beside the version ({version})."
+        );
         Assert.Equal([Site], app.Launcher.Launched);
         Assert.False(afterEnter);
         Assert.False(open.Get());
