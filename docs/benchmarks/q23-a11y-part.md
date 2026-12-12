@@ -130,6 +130,24 @@ resize では窓の根が動くので、窓は自分の印で全部作り直さ�
 
 計を 100,000 回で割ると、relayout 1 回あたり `main` 30.4 µs、head 30.5 µs で、差は 0.2 µs である。head は、部分の道の関数と、部分の開始の集合と印の集合に 1 回 4.9 µs を使う。その代わりに `main` の `Refresh` と `SameChildren` の 2.3 µs、矩形・役・集める歩きと節の辞書の引きの減った 2.1 µs、ほかの a11y の関数の減った 0.4 µs を使わない。計の重みには、400 回のままのほかの手順の分も入っているが、2 つの発行で同じ手順である。
 
+### 5 回目: `plain_toggle_` の relayout
+
+4 回目の採取は `plain_short_` だけを長くしたので、`plain_toggle_` の relayout（head が 1〜2 µs 長い回が多い）は分けられていなかった。スイッチに接頭辞の環境変数（`Q23_PROFILE_PREFIX`）を足して `main`（`f6af1ea1`）と head（`cc9591a0`）を発行し直し、`plain_toggle_` の relayout を 100,000 回にして、同じ方法で採った。
+
+| 関数 | `main` | head | 差 | relayout 1 回あたり |
+| --- | ---: | ---: | ---: | ---: |
+| 部分の道の関数（head だけ。`RefreshPart` 134,639、`OldAreFound` 107,195、`AddPart` 76,373、`SamePart` 34,945、`RefreshParts` 33,015、`BelowAnotherPart` 24,449、`Enqueue` 10,006） | 0 | 420,622 | +420,622 | +4.2 µs |
+| `HashSet<NodeHandle>` の `AddIfNotPresent`・`FindItemIndex` | 121,988 | 252,760 | +130,772 | +1.3 µs |
+| `Refresh`・`SameChildren` | 215,467 | 1,735 | −213,732 | −2.1 µs |
+| `BoundsIn`・`HasTransformBelow`・`RoleOf`・`CollectBelow` | 1,511,385 | 1,480,542 | −30,843 | −0.3 µs |
+| `Dictionary<NodeHandle, …>` の `FindValue`・`TryGetValue` | 704,016 | 665,358 | −38,658 | −0.4 µs |
+| ほかの a11y の関数 | 366,253 | 374,338 | +8,085 | +0.1 µs |
+| 計 | 2,919,109 | 3,195,355 | +276,246 | +2.8 µs |
+
+- **`plain_toggle_` の relayout の差は、新しい経路の費用である。** 100 行が動く relayout では、101 個の印ごとに `AddPart` が owner を探して部分を積み（0.8 µs）、`RefreshParts` が 100 個の開始を集合に入れて、それぞれの開始から owner まで上がって重なりを確かめる（`RefreshParts`・`BelowAnotherPart`・集合で 1.9 µs）。残る 1 つの部分は、`OldAreFound` が今の 100 個の子を owner の子の並びと 1 つずつ比べ（1.1 µs）、`RefreshPart` と `SamePart` が矩形を書き直す（1.7 µs）。`main` は窓を 1 度作り直すだけで、`Refresh` と `SameChildren` の 2.1 µs で済む
+- **`plain_short_` との違い:** 4 回目の `plain_short_` の採取でも、新しい経路は 4.9 µs、`Refresh` と `SameChildren` は 2.3 µs で、ほぼ同じだった。違うのは、歩き（`BoundsIn` など）と節の辞書の引きの減りで、`plain_short_` は 2.1 µs、`plain_toggle_` は 0.7 µs だった。2 つの場面の窓の子の歩きは同じ形なので、この 1.4 µs の違いが何から来るかは、まだ分けていない
+- 走りの時間（4 回目）の差（`plain_toggle_` で 1〜2 µs、`plain_short_` で範囲が重なる）は、この 2 つの採取の差（+2.8 µs と +0.2 µs）と同じ向きである
+
 ## 実行ファイルの大きさ（PR #1265 のレビュー B1）
 
 前の記録の +9,728 バイト（`f6af1ea1` 対 `5823d476`）には内訳が無かった。レビューを直したコード（`243d8183`、下の表の head）と `main`（`f6af1ea1`）を、同じ場面のファイル（上の resize と relayout を足した `FormCost.cs`）で、ILC の map（`-p:IlcGenerateMapFile=true`）とリンカーの map（`/MAP`、`.dev/linkmap.targets` で `LinkerArg` に足した）を付けて発行した。発行の警告はどちらも 0 で、ネイティブのライブラリは同じ `vendor/out`（`vendor/versions.lock` の版の stamp）である。
