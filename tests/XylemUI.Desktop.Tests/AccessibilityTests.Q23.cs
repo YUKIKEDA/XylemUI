@@ -383,6 +383,238 @@ public sealed partial class AccessibilityTests
     }
 
     /// <summary>
+    /// A row that grows in a virtualized list that nests its rows makes the list's node whole: the rows' nodes stand under the nodes
+    /// of their parent items, which the list's function places, not under the list in the order of the UI tree.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A virtualized list of the role Tree, 200 by 300, that scrolls, of 10 rows 20 high of the role TreeItem named "nN"; item 0 is
+    ///   the parent of items 1 and 5, item 1 of items 2 to 4, item 5 of items 6 to 9; the tree made.
+    ///
+    /// Steps:
+    /// - Make row 6 30 high, which moves rows 7 to 9; settle. Read the nodes made whole, the parent and the box of rows 6 and 7's
+    ///   nodes; make a tree from scratch and read the same of its rows 6 and 7; compare the two trees.
+    ///
+    /// Expected:
+    /// - Five nodes made whole: rows 6 to 9, each marked with a node of its own, and the list. Rows 6 and 7 stand under row 5's node
+    ///   with the boxes of the tree made from scratch; the trees the same.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RowThatGrows_InAListThatNestsItsRows_MakesTheListWhole()
+    {
+        Signal<IReadOnlyList<int>> items = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, 10)]);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Box()
+                .Width(200)
+                .Height(300)
+                .Overflow(Overflow.Visible, Overflow.Scroll)
+                .Accessible(new AccessibilityInfo { Role = SemanticsRole.Tree })
+                .VirtualFor(
+                    items,
+                    static i => i,
+                    static item =>
+                    {
+                        int index = item.Get();
+                        return Box()
+                            .Height(20)
+                            .TestId($"row{index}")
+                            .Accessible(new AccessibilityInfo { Role = SemanticsRole.TreeItem, Name = $"n{index}" });
+                    },
+                    new VirtualListState(),
+                    new VirtualOptions { AccessibleParent = ParentOfTen }
+                )
+        );
+        _ = app.PumpAndSettle();
+        AccessibilityTree tree = app.AccessibilityTree();
+        NodeHandle row6 = app.Find("row6").Node;
+        NodeHandle row7 = app.Find("row7").Node;
+
+        app.Tree.SetStyle(row6, app.Tree.Nodes.GetRef(row6).Layout.Style with { Height = Length.Px(30) });
+        _ = app.PumpAndSettle();
+        int whole = tree.LastMadeWhole;
+        var made = new AccessibilityTree(app.Tree);
+        made.Start();
+
+        Assert.Equal(5, whole);
+        Assert.Equal(Read(made), Read(tree));
+        Assert.Equal("n5", tree.Find(row6)!.Parent!.Name);
+        AssertSameAsATreeMadeFromScratch(app);
+
+        (string?, Rect, string?, Rect) Read(AccessibilityTree from) =>
+            (from.Find(row6)!.Parent!.Name, from.Find(row6)!.Bounds, from.Find(row7)!.Parent!.Name, from.Find(row7)!.Bounds);
+    }
+
+    // The parent of an item of ten: 0 is a root, 1 and 5 are its children, 2 to 4 are 1's, 6 to 9 are 5's.
+    private static int ParentOfTen(int index) =>
+        index switch
+        {
+            0 => -1,
+            1 or 5 => 0,
+            < 5 => 1,
+            _ => 5,
+        };
+
+    /// <summary>
+    /// A text that changes below a box with no role in a popup whose content has no role makes the window's node whole: the path
+    /// from the text does not reach the window's node of the UI tree, and the popup's nodes come after the tree's in its children.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column of a button "a" and a box 50 by 20 whose popup, open, is a column with no role holding a column with no role that
+    ///   holds a text reading a signal "one"; the tree made.
+    ///
+    /// Steps:
+    /// - Set the signal to "two"; settle. Read the nodes made whole, the window's children, and the text's name; compare the tree
+    ///   with one made from scratch.
+    ///
+    /// Expected:
+    /// - Two nodes made whole: the text's own and the window's; the window's children "a" then "two"; the trees the same.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task TextChange_InAPopupsContentWithNoRole_MakesTheWindowWhole()
+    {
+        var open = Signal.Create(true);
+        var content = Signal.Create("one");
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(
+                Button("a", () => { }),
+                Box().Width(50).Height(20).Popup(open, () => Column(Column(Elements.Text(() => content.Get()))), new PopupOptions())
+            )
+        );
+        _ = app.PumpAndSettle();
+        AccessibilityTree tree = app.AccessibilityTree();
+
+        content.Set("two");
+        _ = app.PumpAndSettle();
+        int whole = tree.LastMadeWhole;
+        string names = string.Join(' ', tree.Root!.Children.Select(c => c.Name ?? c.Role.ToString()));
+        AssertSameAsATreeMadeFromScratch(app);
+
+        Assert.Equal((2, "a two"), (whole, names));
+    }
+
+    /// <summary>
+    /// A text that changes below a group in the same update that leaves the box above the group out of the tree gives no node: the
+    /// group's node goes when the window's part is taken, and the group's part, queued by the text's mark, is not taken.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column of a button "a" and a column with no role holding a box of the role Group, which holds a column with no role that
+    ///   holds a text reading a signal "one"; the tree made.
+    ///
+    /// Steps:
+    /// - Record what the tree hands the Platform. Set the signal to "two" and leave the outer column out of the tree
+    ///   (AccessibilityInfo.Excluded), which moves no box, so that the group itself is not marked; settle. Look for the nodes of the
+    ///   group and the text; read the changes handed on; compare the tree with one made from scratch.
+    ///
+    /// Expected:
+    /// - No node for the group or the text; no node added; the trees the same.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task TextChange_BelowAGroupLeftOutInTheSameUpdate_GivesNoNode()
+    {
+        var content = Signal.Create("one");
+        Element outer = default;
+        Element group = default;
+        Element text = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            text = Elements.Text(() => content.Get());
+            group = Box(Column(text)).Accessible(new AccessibilityInfo { Role = SemanticsRole.Group });
+            outer = Column(group);
+            return Column(Button("a", () => { }), outer);
+        });
+        _ = app.PumpAndSettle();
+        AccessibilityTree tree = app.AccessibilityTree();
+        var bridge = new Recorder();
+        tree.Bridge = bridge;
+
+        content.Set("two");
+        app.Tree.SetAccessibility(outer.Node, new AccessibilityInfo { Excluded = true });
+        _ = app.PumpAndSettle();
+
+        Assert.Null(tree.Find(group.Node));
+        Assert.Null(tree.Find(text.Node));
+        Assert.DoesNotContain(bridge.Changes, c => c.Kind == AccessibilityChangeKind.Added);
+        AssertSameAsATreeMadeFromScratch(app);
+    }
+
+    /// <summary>
+    /// A text that is marked and then taken out of the tree before the update gives no part: its mark is passed over, and the box it
+    /// leaves makes its node's owner, the window, whole.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column of a button "a" and a column with no role holding a button "b" and a text "one", which the text' s going moves no other node; the tree made.
+    ///
+    /// Steps:
+    /// - Give the text the description "gone", which marks it; take the text out of the tree and free it; settle. Read the nodes
+    ///   made whole and the window's children; compare the tree with one made from scratch.
+    ///
+    /// Expected:
+    /// - The window made whole, one node; its children "a" and "b"; the trees the same.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task MarkedText_TakenAwayBeforeTheUpdate_MakesTheWindowWhole()
+    {
+        Element text = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(Button("a", () => { }), Column(Button("b", () => { }), text = Elements.Text("one")))
+        );
+        _ = app.PumpAndSettle();
+        AccessibilityTree tree = app.AccessibilityTree();
+
+        app.Tree.SetAccessibility(text.Node, new AccessibilityInfo { Description = "gone" });
+        app.Tree.Remove(text.Node);
+        _ = app.PumpAndSettle();
+        int whole = tree.LastMadeWhole;
+        string names = string.Join(' ', tree.Root!.Children.Select(c => c.Name ?? c.Role.ToString()));
+        AssertSameAsATreeMadeFromScratch(app);
+
+        Assert.Equal((1, "a b"), (whole, names));
+    }
+
+    /// <summary>
+    /// A change of width that moves the boxes of nested boxes with no role, and so marks each, takes one part of the window's
+    /// children, the outer box's: the parts of the boxes below it are in its subtree.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column of a button "a" and a column with no role 120 wide, holding a column with no role, holding a column with no role,
+    ///   holding a text "deep"; the tree made.
+    ///
+    /// Steps:
+    /// - Make the outer column 160 wide; settle. Read the parts taken and the nodes made whole; compare the tree with one made from
+    ///   scratch.
+    ///
+    /// Expected:
+    /// - One part taken; one node made whole, the text's own; the trees the same. Before the fix, each of the three columns and the
+    ///   text gave a part of its own, and each walked its subtree.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task WidthChange_OfNestedBoxesWithNoRole_TakesTheOuterBoxsPartAlone()
+    {
+        Element outer = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(Button("a", () => { }), outer = Column(Column(Column(Elements.Text("deep")))).Width(120))
+        );
+        _ = app.PumpAndSettle();
+        AccessibilityTree tree = app.AccessibilityTree();
+
+        _ = outer.Width(160);
+        _ = app.PumpAndSettle();
+        (int, int) taken = (tree.LastPartsTaken, tree.LastMadeWhole);
+        AssertSameAsATreeMadeFromScratch(app);
+
+        Assert.Equal((1, 1), taken);
+    }
+
+    /// <summary>
     /// A description that is one string there already is that string: the error message's name while the node is invalid, and the
     /// app's description alone; one made of two parts is a string of its own (Issue #1236).
     /// </summary>
