@@ -29,10 +29,11 @@ namespace XylemUI.E2E;
 //    back; the app writes the items from two lists it made before, so that the bytes are the part's. Their time and their bytes
 //    over 1,000 frames.
 // 6. The frame of Delete on the focused tab, which asks for its close; the app writes the items without it, and the tab after it is
-//    selected, focused, and shown, and the closed tab's content freed. The three stages and the bytes, less the app's list, as the
-//    median of 19 closes in each of 3 scenes.
+//    selected, focused, and shown, and the closed tab's content freed. The stages and the bytes, less the app's list, as the median
+//    of 19 closes in each of 3 scenes timed whole and 3 timed with the layout pass apart.
 // 7. A drag of the first tab over the others: the frame of a move of the pointer from one tab to the next, which moves the drag's
-//    preview and its target. Its time and its bytes over 1,000 frames.
+//    preview and its target, checked to have put the last tab passed in the drag-over state. Its time and its bytes over 1,000
+//    frames.
 internal static class TabsCost
 {
     private const int Samples = 31;
@@ -117,6 +118,7 @@ internal static class TabsCost
             scene.StartDrag();
             var whole = scene.Time(scene.DragStep, inContent: false, split: false);
             var apart = scene.Time(scene.DragStep, inContent: false);
+            scene.CheckDragOver();
             scene.EndDrag();
             Whole(report, "drag", whole, apart);
         }
@@ -349,6 +351,16 @@ internal static class TabsCost
         {
             (int x, int y) = Center(1 + (_dragSteps++ % 4));
             Pointer(PointerInputKind.Move, x, y, PointerButton.None, PointerButtons.Left);
+        }
+
+        // The drag runs: the tab the pointer moved over last has the drag-over state.
+        public void CheckDragOver()
+        {
+            int k = 1 + ((_dragSteps - 1) % 4);
+            if ((_tree.Nodes.GetRef(_tabs[k]).Pseudo & PseudoState.DragOver) == 0)
+            {
+                throw new InvalidOperationException($"The tab {k} under the dragged tab is not dragged over.");
+            }
         }
 
         // Releases the drag over the first tab, which asks for no move.
