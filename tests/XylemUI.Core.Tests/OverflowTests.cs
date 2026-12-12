@@ -241,6 +241,82 @@ public sealed class OverflowTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A focused item that stays shown keeps the focus when the layout hides other items.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window 300 wide; a row hiding from the end of 5 focusable items of 50 and a focusable button of 30; the window active.
+    ///
+    /// Steps:
+    /// - Focus item 1; make the window 200 wide.
+    ///
+    /// Expected:
+    /// - Items 4 and 5 are hidden, and item 1 still has the focus.
+    /// </remarks>
+    [Fact]
+    public void FocusedItem_StillShown_KeepsTheFocus() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene(300);
+            var state = new OverflowState();
+            Element[] items = scene.MountRow(state, OverflowFrom.End, out _);
+            scene.Input.SetActive(true);
+            Assert.True(scene.Tree.Focus.Focus(items[0].Node));
+            scene.Frame();
+
+            scene.ResizeTo(200);
+            Assert.Equal([3, 4], Hidden(scene, items, hidden: true));
+            Assert.Equal(items[0].Node, scene.Tree.Focus.Focused);
+        });
+
+    /// <summary>
+    /// A focused child the layout hides loses the focus when no child can take it: a button that takes no focus, or items that take
+    /// none.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The window active. A window 300 wide; a row hiding from the end of 5 focusable items of 50 and a button of 30 that takes no
+    ///   focus. Then a window 200 wide; a row hiding from the end of 5 items of 50 that take no focus and a focusable button of 30.
+    ///
+    /// Steps:
+    /// - In the first, focus item 5 and make the window 200 wide. In the second, focus the button and make the window 300 wide.
+    ///
+    /// Expected:
+    /// - In both, the focused child is hidden and nothing has the focus.
+    /// </remarks>
+    [Fact]
+    public void FocusedChild_HiddenWithNoChildToTakeIt_LosesTheFocus() =>
+        ui.Invoke(() =>
+        {
+            for (int round = 0; round < 2; round++)
+            {
+                bool itemsFocusable = round == 0;
+                using var scene = new Scene(itemsFocusable ? 300 : 200);
+                var state = new OverflowState();
+                var items = new Element[5];
+                Element button = default;
+                scene.Mount(() =>
+                {
+                    for (int i = 0; i < items.Length; i++)
+                    {
+                        items[i] = itemsFocusable ? Box().Width(50).Height(20).Focusable() : Box().Width(50).Height(20);
+                    }
+
+                    button = itemsFocusable ? Box().Width(30).Height(20).OverflowButton() : Box().Width(30).Height(20).Focusable().OverflowButton();
+                    return Row([.. items, button]).OverflowItems(state);
+                });
+                scene.Input.SetActive(true);
+                NodeHandle focused = itemsFocusable ? items[4].Node : button.Node;
+                Assert.True(scene.Tree.Focus.Focus(focused));
+                scene.Frame();
+
+                scene.ResizeTo(itemsFocusable ? 200 : 300);
+                Assert.True(scene.Tree.Nodes.GetRef(focused).HidesSubtree);
+                Assert.True(scene.Tree.Focus.Focused.IsNone);
+            }
+        });
+
+    /// <summary>
     /// The count is written after the layout, once for each change, and a layout that keeps it writes nothing.
     /// </summary>
     /// <remarks>
