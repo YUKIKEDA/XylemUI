@@ -122,7 +122,10 @@ public static partial class Primitive
         {
             (int first, int last) = Gather(row.Key);
             (_reveal, _hasReveal) = (row.Key, true);
-            if (!Ask(first, last, forward ? last + 2 : first - 1))
+
+            // The reveal waits for the items the app writes in the call; an app that writes none (it refused the move, or writes it
+            // later) leaves no reveal that a later change of the items would run.
+            if (!Ask(first, last, forward ? last + 2 : first - 1) || ReferenceEquals(items.Get(), _items))
             {
                 _hasReveal = false;
             }
