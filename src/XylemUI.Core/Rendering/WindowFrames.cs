@@ -428,7 +428,9 @@ internal sealed partial class WindowFrames
         }
 
         // The parts that place what they draw from the new boxes (a slider's thumbs, design §13.1) write it after each pass. After the
-        // first, before the frame's request is cleared, their paint updates of this frame ask for no frame after it.
+        // first, before the frame's request is cleared, their paint updates of this frame ask for no frame after it. A later pass runs
+        // after the clear, for requests an effect made, which asked for the next frame already: the updates join that request, and
+        // that next frame lays out and draws nothing (design §3.4.1).
         if (layout)
         {
             _tree.TellWatchersAfterLayout();

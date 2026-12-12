@@ -203,21 +203,119 @@ public sealed class LayoutSizeTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A node taken out of the layout with its ancestor keeps its last size too: the design's case of a part in a hidden tab.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window 400 x 300 whose root is a column holding a column (the tab) that holds a box 50 x 10 with a layout size state.
+    ///
+    /// Steps:
+    /// - Take the tab out of the layout (<see cref="LayoutStyle.Hidden"/>); run the frame. Make the box 60 wide; run the frame. Put the
+    ///   tab back; run the frame.
+    ///
+    /// Expected:
+    /// - While the tab is hidden, the box's rectangle is empty and the state reads 50 x 10, also after the box's width changed; shown
+    ///   again, 60 x 10.
+    /// </remarks>
+    [Fact]
+    public void NodeUnderAHiddenAncestor_KeepsTheLastSize() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene();
+            var state = new LayoutSizeState();
+            Element box = default;
+            Element tab = default;
+            scene.Mount(() =>
+            {
+                box = Box().Width(50).Height(10).LayoutSize(state);
+                tab = Column(box).AlignItems(AlignItems.FlexStart);
+                return Column(tab).AlignItems(AlignItems.FlexStart);
+            });
+
+            SetHidden(tab, true);
+            scene.Scheduler.Run();
+            Assert.Equal(default, scene.Tree.GetRect(box.Node));
+            Assert.Equal(new Size(50, 10), state.Size.Get());
+
+            _ = box.Width(60);
+            scene.Scheduler.Run();
+            Assert.Equal(new Size(50, 10), state.Size.Get());
+
+            SetHidden(tab, false);
+            scene.Scheduler.Run();
+            Assert.Equal(new Size(60, 10), state.Size.Get());
+        });
+
+    /// <summary>
+    /// A state on a popup's root is written after the popup's layout, and an effect that changes the popup's tree from it is laid out
+    /// in the same frame.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window 400 x 300 whose root holds an anchor with a closed popup: a column with a layout size state, holding a box 80 x 20
+    ///   and, while the column is at least 100 wide, a second box 120 x 20; else nothing. The second box is shown from a computed
+    ///   value of the size.
+    ///
+    /// Steps:
+    /// - Open the popup; run the frame. Make the first box 120 wide; run the frame.
+    ///
+    /// Expected:
+    /// - After the open, the state reads 80 x 20 and the second box is not made. After the change, the frame ran 2 layout passes; the
+    ///   second box is made and laid out 120 x 20 in it, and the state reads 120 x 40.
+    /// </remarks>
+    [Fact]
+    public void StateOnAPopupsRoot_IsWritten_AndItsEffectIsLaidOutInTheSameFrame() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene();
+            var state = new LayoutSizeState();
+            Signal<bool> open = Signal.Create(false);
+            Element first = default;
+            Element second = default;
+            scene.Mount(() =>
+                Box()
+                    .Width(10)
+                    .Height(10)
+                    .Popup(open, () =>
+                    {
+                        Computed<bool> wide = Computed.Create(() => state.Size.Get().Width >= 100);
+                        first = Box().Width(80).Height(20);
+                        return Column(first, Show(wide, () => second = Box().Width(120).Height(20)))
+                            .AlignItems(AlignItems.FlexStart)
+                            .LayoutSize(state);
+                    })
+            );
+
+            open.Set(true);
+            scene.Scheduler.Run();
+            Assert.Equal(new Size(80, 20), state.Size.Get());
+            Assert.Equal(default, second);
+
+            _ = first.Width(120);
+            scene.Scheduler.Run();
+            Assert.Equal(2, scene.Frames.LayoutPasses);
+            Assert.NotEqual(default, second);
+            Rect box = scene.Tree.GetRect(second.Node);
+            Assert.Equal((120f, 20f), (box.Width, box.Height));
+            Assert.Equal(new Size(120, 40), state.Size.Get());
+        });
+
+    /// <summary>
     /// An effect that reads the size and changes the tree when it crosses a threshold has its change laid out and drawn in the same
     /// frame: the frame runs a second layout pass, which lays out the new subtree, and the frame after it lays out and draws nothing.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A window 800 x 300 whose root is a row with a state, holding a <c>Show</c> of a wide pane (a box 260 wide) while the row is at
-    ///   least 641 wide, and of a narrow strip (a box 48 wide) otherwise, before a box that grows. The tree's layout runs are counted.
+    /// - A window 800 x 300 whose root is a row with a state, holding a <c>Show</c> of a wide pane (a red box 260 x 20) while the row is
+    ///   at least 641 wide, and of a narrow strip (a green box 48 x 20) otherwise, before a box that grows and draws nothing.
     ///
     /// Steps:
     /// - Mount. Resize the window to 600 x 300 (a frame of its own). Run the frame asked for after it.
     ///
     /// Expected:
     /// - After the mount the pane is laid out 260 wide. The resize's frame ran 2 layout passes and presented once; in it the strip was
-    ///   made and laid out 48 wide, the pane removed, and the content laid out 552 wide. The frame after it ran no layout pass and
-    ///   presented nothing.
+    ///   made and laid out 48 wide, the pane removed, and the content laid out 552 wide; the display list it presented fills the strip
+    ///   alone (0, 0, 48 x 20, green), not the pane. The frame after it ran no layout pass and presented nothing.
     /// </remarks>
     [Fact]
     public void EffectThatChangesTheTreeFromTheSize_IsLaidOutInTheSameFrame() =>
@@ -232,7 +330,15 @@ public sealed class LayoutSizeTests(UiThreadFixture ui)
             {
                 Computed<bool> wide = Computed.Create(() => state.Size.Get().Width is 0 or >= 641);
                 content = Grow(Box());
-                return Row(Show(wide, () => pane = Box().Width(260), () => strip = Box().Width(48)), content).LayoutSize(state);
+                return Row(
+                        Show(
+                            wide,
+                            () => pane = Box().Width(260).Height(20).Background(new Paint(Color.FromRgb(0xFF0000))),
+                            () => strip = Box().Width(48).Height(20).Background(new Paint(Color.FromRgb(0x00FF00)))
+                        ),
+                        content
+                    )
+                    .LayoutSize(state);
             });
             Assert.NotEqual(default, pane);
             Assert.Equal(default, strip);
@@ -248,6 +354,7 @@ public sealed class LayoutSizeTests(UiThreadFixture ui)
             Assert.Equal(48, scene.Tree.GetRect(strip.Node).Width);
             Assert.False(scene.Tree.Nodes.IsAlive(pane.Node) && scene.Tree.Nodes.GetRef(pane.Node).IsAttached);
             Assert.Equal(552, scene.Tree.GetRect(content.Node).Width);
+            Assert.Equal([new FillRectCommand(0, 0, 48, 20, Color.FromRgb(0x00FF00))], Fills(scene.Frames.List));
 
             scene.Scheduler.Run();
             Assert.Equal(0, scene.Frames.LayoutPasses);
@@ -494,6 +601,20 @@ public sealed class LayoutSizeTests(UiThreadFixture ui)
             _ = PerformanceAssert.DoesNotAllocate(1_000, Iteration);
             Assert.Equal(1, scene.Frames.LayoutPasses);
         });
+
+    // The fills of a display list, in order; it holds nothing else.
+    private static List<FillRectCommand> Fills(DisplayList list)
+    {
+        var fills = new List<FillRectCommand>();
+        DisplayListReader reader = list.GetReader();
+        while (reader.TryNext(out CommandTag tag))
+        {
+            Assert.Equal(CommandTag.FillRect, tag);
+            fills.Add(reader.ReadFillRect());
+        }
+
+        return fills;
+    }
 
     // Takes a node out of the layout, or puts it back.
     private static void SetHidden(Element element, bool hidden)
