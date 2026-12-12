@@ -34,6 +34,8 @@ pwsh -NoProfile -File benchmarks/XylemUI.E2E/scene-runs.ps1 -Exe <dir>\XylemUI.E
 
 誤りが出る Backspace の 1,000 回は、`form_` が 272,792 B から 240,792 B に減り、`plain_toggle_` と同じになった（3 回とも）。消えた 32 B は、`Field` の節の説明である。Invalid の間、説明は error-message の文字だけで、その葉の名前の文字列がもうある。`DescriptionOf` は、1 つだけの、もうある文字列をそのまま返す（Issue #1236 の問い 2 でオーナーが決定）。葉の名前の 32 B（"" から "Short" に戻った葉の、名前の文字列）は残る。文字の葉は文字を文字列で持たない（`TextLeaf.SetContent` は文字をバッファーに写す）ので、名前は新しい文字から作るしかない。ほかの行の 1,000 回は前と同じバイト数である。部分の作業用の集まり（`_parts` など）は木が持ち、使い回すので、1 打ごとには割り当てない。
 
+レビューの直し（`243d8183`）で、作り直す節と部分の頭を、木の `HashSet` と `Dictionary` から節のフィールド（`QueuedWhole`、`PartHead`）に移したので、`AccessibilityNode` は 1 つ 280 B から 288 B になった（`main` の `SteadyState_ScrollSwappingARowWithTheTree_AllocatesOnlyTheNewNode` で数えた値。スクロールで行が 1 つ入れ替わる a11y の段は 320 B から 328 B）。節を作る時だけの 8 B で、印ごとと節ごとの 2 回の引きを無くした（下の「矩形が動く変化」）。
+
 ## 矩形が動く変化（PR #1265 のレビュー B3）
 
 窓の大きさや layout が変わると、矩形の動いたノードがすべて印される（`LayoutEngine.OnRectChanged`）。部分は印ごとに取るので、上の 1 打では測っていない費用がある。`form --a11y-tree` に 2 つの手順を足した（コミット `00154711`。`main` の発行には同じファイルを写した）。
@@ -68,7 +70,7 @@ resize では窓の根が動くので、窓は自分の印で全部作り直さ�
 
 ### 3 回目
 
-3 回目の写し（`243d8183`、この PR の head のコード）は、前の子を、歩かずに owner の子の並びから読む。今の子の最初の節が owner の子の並びにあり、今の子がその位置から順に並び、その両隣が部分の根の下に無ければ、前の子はこれである（前の子は並びで続いているので）。そうでない時だけ `FindOld` で歩く。`main`、2 回目の写し、3 回目の写しを A B C C B A A B C の順に走らせた。`main` と 2 回目の写しは 2 回目と同じ発行である。
+3 回目の写し（`243d8183`、レビューを直したコード）は、前の子を、歩かずに owner の子の並びから読む。今の子の最初の節が owner の子の並びにあり、今の子がその位置から順に並び、その両隣が部分の根の下に無ければ、前の子はこれである（前の子は並びで続いているので）。そうでない時だけ `FindOld` で歩く。`main`、2 回目の写し、3 回目の写しを A B C C B A A B C の順に走らせた。`main` と 2 回目の写しは 2 回目と同じ発行である。
 
 | 木だけ | `main` | 2 回目の写し | 3 回目の写し（`243d8183`） |
 | --- | --- | --- | --- |
@@ -90,7 +92,7 @@ resize では窓の根が動くので、窓は自分の印で全部作り直さ�
 
 ## 実行ファイルの大きさ（PR #1265 のレビュー B1）
 
-前の記録の +9,728 バイト（`f6af1ea1` 対 `5823d476`）には内訳が無かった。この PR の head のコード（`243d8183`）と `main`（`f6af1ea1`）を、同じ場面のファイル（上の resize と relayout を足した `FormCost.cs`）で、ILC の map（`-p:IlcGenerateMapFile=true`）とリンカーの map（`/MAP`、`.dev/linkmap.targets` で `LinkerArg` に足した）を付けて発行した。発行の警告はどちらも 0 で、ネイティブのライブラリは同じ `vendor/out`（`vendor/versions.lock` の版の stamp）である。
+前の記録の +9,728 バイト（`f6af1ea1` 対 `5823d476`）には内訳が無かった。レビューを直したコード（`243d8183`、下の表の head）と `main`（`f6af1ea1`）を、同じ場面のファイル（上の resize と relayout を足した `FormCost.cs`）で、ILC の map（`-p:IlcGenerateMapFile=true`）とリンカーの map（`/MAP`、`.dev/linkmap.targets` で `LinkerArg` に足した）を付けて発行した。発行の警告はどちらも 0 で、ネイティブのライブラリは同じ `vendor/out`（`vendor/versions.lock` の版の stamp）である。
 
 | | `main` | head | 差 |
 | --- | ---: | ---: | ---: |
