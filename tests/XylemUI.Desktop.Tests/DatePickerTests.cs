@@ -305,10 +305,13 @@ public sealed class DatePickerTests
     ///
     /// Steps:
     /// - Press the month column's row "May" (two below the middle); read the month. Wheel one notch (100) down and one up over the
-    ///   column; read the month after each. Wheel 2 px down; read; wheel 2 px down until the month changes, counting the wheels.
+    ///   column, then 50 down and 50 up (a notch of a wheel set to a line and a half: more than a line, 100/3, and more than two of
+    ///   the rows, which are shorter than 25); read the month after each. Wheel 2 px down; read; wheel 2 px down until the month
+    ///   changes, counting the wheels.
     ///
     /// Expected:
-    /// - May; June, May; May after 2 px; June after as many 2 px wheels as a row's length needs (its length over 2, rounded up).
+    /// - May; June, May, June, May: one row a notch, however long the notch; May after 2 px; June after as many 2 px wheels as a
+    ///   row's length needs (its length over 2, rounded up).
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -324,7 +327,7 @@ public sealed class DatePickerTests
         string? pressed = scene.Chosen()[0];
         (int x, int y) = scene.App.CenterOf(column);
         var wheeled = new List<string?>();
-        foreach (float delta in new[] { 100f, -100f, 2f })
+        foreach (float delta in new[] { 100f, -100f, 50f, -50f, 2f })
         {
             scene.Wheel(x, y, delta);
             wheeled.Add(scene.Chosen()[0]);
@@ -339,8 +342,9 @@ public sealed class DatePickerTests
 
         float extent = scene.App.Tree.VirtualHostOf(column.Node)!.FixedExtent!.Value;
 
+        Assert.True(extent < 25, $"The rows are {extent} long.");
         Assert.Equal("May", pressed);
-        Assert.Equal(["June", "May", "May"], wheeled);
+        Assert.Equal(["June", "May", "June", "May", "May"], wheeled);
         Assert.Equal(((int)MathF.Ceiling(extent / 2), "June"), (wheels, scene.Chosen()[0]));
     }
 
