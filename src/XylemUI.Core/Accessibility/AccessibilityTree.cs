@@ -105,6 +105,12 @@ internal sealed class AccessibilityTree(UiTree tree)
     internal int LastRefreshed { get; private set; }
 
     /// <summary>
+    /// Gets the number of nodes the last update wrote again because a relation of theirs names a node it reached, changed or not,
+    /// for the measurements.
+    /// </summary>
+    internal int LastHoldersWritten { get; private set; }
+
+    /// <summary>
     /// Gets the number of nodes of the UI tree marked since the last update, for the tests.
     /// </summary>
     internal int MarkedCount => _marked.Count + _markedChildren.Count + _markedSelf.Count;
@@ -467,6 +473,7 @@ internal sealed class AccessibilityTree(UiTree tree)
         _markedSelf.Clear();
         _work.Sort(static (a, b) => a.Depth.CompareTo(b.Depth));
         LastRefreshed = 0;
+        LastHoldersWritten = 0;
         foreach (AccessibilityNode node in _work)
         {
             if (_byId.ContainsKey(node.Id.Value))
@@ -648,9 +655,13 @@ internal sealed class AccessibilityTree(UiTree tree)
                 continue;
             }
 
-            if (_nodes.TryGetValue(holder, out AccessibilityNode? node) && (Write(node) | SyncActive(node)))
+            if (_nodes.TryGetValue(holder, out AccessibilityNode? node))
             {
-                Changed(node);
+                LastHoldersWritten++;
+                if (Write(node) | SyncActive(node))
+                {
+                    Changed(node);
+                }
             }
         }
 
@@ -943,7 +954,7 @@ internal sealed class AccessibilityTree(UiTree tree)
             || roleDescription is not null
         )
         {
-            changed |= WriteMore(node, info, role, relations, roleDescription);
+            changed |= WriteMore(node, info, role, relations, roleDescription, (states & AccessibilityStates.Invalid) != 0);
         }
 
         // Not compared: a field's placeholder comes from its options when the field is made, and the app cannot set it.
@@ -960,13 +971,14 @@ internal sealed class AccessibilityTree(UiTree tree)
     }
 
     // The level, the live setting, the orientation, the role's description, and the relations' ids of a node that has or takes one
-    // of them.
+    // of them; the error message's only while the node is invalid.
     private bool WriteMore(
         AccessibilityNode node,
         AccessibilityInfo? info,
         SemanticsRole role,
         AccessibilityRelations? relations,
-        string? roleDescription
+        string? roleDescription,
+        bool invalid
     )
     {
         int level = info is { Level: > 0 } ? info.Level - 1 : -1;
@@ -985,7 +997,7 @@ internal sealed class AccessibilityTree(UiTree tree)
         // A node that never had a relation and has none writes no ids.
         if (relations is not null || node.HadRelations)
         {
-            changed |= WriteRelations(node, relations);
+            changed |= WriteRelations(node, relations, invalid);
         }
 
         return changed;
@@ -1106,13 +1118,14 @@ internal sealed class AccessibilityTree(UiTree tree)
     private static string Kept(StringBuilder text, string? before) => before is not null && text.Equals(before.AsSpan()) ? before : text.ToString();
 
     // The ids of the nodes a node's relations name, those in the tree (design §4.4.1, "Relations"): a node that is gone, hidden,
-    // excluded, out of a virtualized list's range, or has no node is not handed to AccessKit. Returns whether one changed.
-    private bool WriteRelations(AccessibilityNode node, AccessibilityRelations? relations)
+    // excluded, out of a virtualized list's range, or has no node is not handed to AccessKit, nor is the error message while the node
+    // is not invalid (WAI-ARIA 1.2 §6.7, aria-errormessage). Returns whether one changed.
+    private bool WriteRelations(AccessibilityNode node, AccessibilityRelations? relations, bool invalid)
     {
         bool changed = node.SetRelation(AccessibilityRelation.LabelledBy, IdsOf(relations?.LabelledBy));
         changed |= node.SetRelation(AccessibilityRelation.DescribedBy, IdsOf(relations?.DescribedBy));
         changed |= node.SetRelation(AccessibilityRelation.Controls, IdsOf(relations?.Controls));
-        AccessibilityNodeId error = relations is null ? default : IdOf(relations.ErrorMessage);
+        AccessibilityNodeId error = relations is null || !invalid ? default : IdOf(relations.ErrorMessage);
         if (node.ErrorMessage != error)
         {
             node.ErrorMessage = error;
@@ -2102,7 +2115,8 @@ internal sealed class AccessibilityTree(UiTree tree)
             states |= AccessibilityStates.ClipsChildren;
         }
 
-        SemanticsStates own = info?.States ?? SemanticsStates.None;
+        // The states a wrapping part adds (a field's Invalid and Required) join the app's and the part's.
+        SemanticsStates own = (info?.States ?? SemanticsStates.None) | tree.AddedAccessibilityStatesOf(handle);
         AccessibilityStates handled = tree.AccessibilityHandlersOf(handle)?.States() ?? AccessibilityStates.None;
 
         // One true value of the open state: a popup's anchor's comes from its popup, another node's from the app's two bits, of which

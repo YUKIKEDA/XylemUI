@@ -106,5 +106,6 @@
   "@dateRangeEndLabel": {"x-xylem-flutter": "material"},
   "dateFieldYearHint": "yyyy",
   "dateFieldMonthHint": "mm",
-  "dateFieldDayHint": "dd"
+  "dateFieldDayHint": "dd",
+  "fieldRequiredError": "この項目は必須です。"
 }

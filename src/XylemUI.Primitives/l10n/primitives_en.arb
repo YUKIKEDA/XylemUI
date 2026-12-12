@@ -134,5 +134,7 @@
   "dateFieldMonthHint": "mm",
   "@dateFieldMonthHint": {"description": "What the hint of an empty date field shows in the place of the month (design §13.1, \"欄の見本\")."},
   "dateFieldDayHint": "dd",
-  "@dateFieldDayHint": {"description": "What the hint of an empty date field shows in the place of the day (design §13.1, \"欄の見本\")."}
+  "@dateFieldDayHint": {"description": "What the hint of an empty date field shows in the place of the day (design §13.1, \"欄の見本\")."},
+  "fieldRequiredError": "This field is required.",
+  "@fieldRequiredError": {"description": "The error a field's validation finds in an empty value of a field that needs one, which the field shows and assistive technology reads (design §13.1, \"文字の入力の組\", \"必須\")."}
 }
