@@ -175,10 +175,11 @@ public sealed partial class VirtualListTests
     /// - A list that loops, of 12 items whose first row is 20 high and the others 40, in a box 140 high that scrolls.
     ///
     /// Steps:
-    /// - Settle; read the rows' length. Move to position 605 at the top; read the position.
+    /// - Settle; read the rows' length. Move to position 605 at the top; read the position and the height item 5's row was laid out
+    ///   with.
     ///
     /// Expected:
-    /// - 20; 12,100 (605 rows of 20).
+    /// - 20; 12,100 (605 rows of 20); 40: a row keeps its own height, and only the positions take the first row's length.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -198,7 +199,9 @@ public sealed partial class VirtualListTests
         state.ScrollToIndex(605, ScrollAlign.Top);
         _ = app.PumpAndSettle();
 
-        Assert.Equal((20f, 12_100f), (extent, state.Scroll.Offset.Get().Y));
+        float height = app.Tree.Nodes.GetRef(state.Host!.RowOf(605)).Layout.Rect.Height;
+
+        Assert.Equal((20f, 12_100f, 40f), (extent, state.Scroll.Offset.Get().Y, height));
     }
 
     /// <summary>
@@ -294,8 +297,8 @@ public sealed partial class VirtualListTests
     ///   read the position.
     ///
     /// Expected:
-    /// - A multiple of 20 (a row's place less 60, with that row centered), and not 11,960, where the drag alone comes to rest: the
-    ///   fling went on past it, and moved back to the middle by whole rings if it neared an end.
+    /// - A multiple of 20 (a row's place less 60, with that row centered), neither 11,940, where it started, nor 11,960, where the
+    ///   drag alone comes to rest: the fling went on past it, and moved back to the middle by whole rings if it neared an end.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -310,7 +313,7 @@ public sealed partial class VirtualListTests
         TouchDrag(app, 100, 100, -64, step: 16, hold: 0);
         float rest = state.Scroll.Offset.Get().Y;
 
-        Assert.NotEqual(11_960f, rest);
+        Assert.DoesNotContain(rest, new[] { 11_940f, 11_960f });
         Assert.Equal(0f, rest % 20f);
     }
 
