@@ -279,6 +279,53 @@ public sealed class SplitViewTests
     }
 
     /// <summary>
+    /// A collapsed pane gives its room to the other panes, whatever their weights add up to, and the focus in its content leaves it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two panes of weights 0.5 and 0.25 in a view 202 wide; the first collapses, and its content can take the focus, which it has.
+    ///
+    /// Steps:
+    /// - Read the widths. Focus the splitter, then the content; collapse the first pane with its signal; read the second's width and
+    ///   the focus.
+    ///
+    /// Expected:
+    /// - 133.333 and 66.667, as the weights' shares of 200; then 200, and the content does not have the focus.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Collapse_GivesTheOthersTheRoom_AndTakesTheFocus()
+    {
+        var collapsed = Signal.Create(false);
+        var inside = new NodeHandleBox();
+        await using Scene scene = await Scene.StartAsync(
+            [Weight(0.5, "a") with { Collapsible = true, IsCollapsed = collapsed }, Weight(0.25, "b")],
+            width: 202,
+            content: i =>
+            {
+                Element box = Box();
+                if (i == 0)
+                {
+                    inside.Node = box.Focusable().Node;
+                }
+
+                return box;
+            }
+        );
+
+        (float, float) shown = (scene.Width(0), scene.Width(1));
+        _ = scene.App.Focus(new Element(scene.App.Tree, inside.Node));
+        bool focused = scene.App.Tree.Focus.Focused == inside.Node;
+        collapsed.Set(true);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal((133.333f, 66.667f), shown);
+        Assert.True(focused);
+        Assert.Equal(200f, scene.Width(1));
+        Assert.NotEqual(inside.Node, scene.App.Tree.Focus.Focused);
+    }
+
+    /// <summary>
     /// A move of the splitter of a collapsed pane gives the pane back first, then moves from where it comes back: an arrow, and a
     /// drag. The app's own signal collapses a pane too.
     /// </summary>
@@ -519,6 +566,42 @@ public sealed class SplitViewTests
     }
 
     /// <summary>
+    /// Content an outer scope owns leaves the tree alive when its key leaves the items, and the focus in it leaves with it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two panes in a view 202 wide; the second's content is a box the app's scope owns, which can take the focus and has it.
+    ///
+    /// Steps:
+    /// - Take the second item out; read the box and the focus.
+    ///
+    /// Expected:
+    /// - The box is alive with no parent, and nothing has the focus.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task OuterContent_LeavesAlive_WithoutTheFocus()
+    {
+        Element box = default;
+        await using Scene scene = await Scene.StartAsync(
+            [Weight(1, "a"), Weight(1, "b")],
+            width: 202,
+            content: i => i == 1 ? box : Box(),
+            outer: () => box = Box().Focusable()
+        );
+        _ = scene.App.Focus(box);
+        bool focused = scene.App.Tree.Focus.Focused == box.Node;
+
+        scene.Items.Set([0]);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.True(focused);
+        Assert.True(scene.App.Tree.Nodes.IsAlive(box.Node));
+        Assert.True(scene.App.Tree.Nodes.GetRef(box.Node).Parent.IsNone);
+        Assert.True(scene.App.Tree.Focus.Focused.IsNone);
+    }
+
+    /// <summary>
     /// The look is made once for each splitter, and its signals show the drag and the focus.
     /// </summary>
     /// <remarks>
@@ -742,7 +825,8 @@ public sealed class SplitViewTests
 
     private static double Round(double value) => Math.Round(value, 6);
 
-    // A split view of the given panes at (0, 0) in a box of the given size, whose lines are 2 thick and whose looks are kept.
+    // A split view of the given panes at (0, 0) in a box of the given size, whose lines are 2 thick and whose looks are kept; outer
+    // runs in the app's scope before the view is made.
     private sealed class Scene : IAsyncDisposable
     {
         private readonly SplitPane[] _panes;
@@ -767,7 +851,8 @@ public sealed class SplitViewTests
             float height = 100,
             SplitViewOptions? options = null,
             int? count = null,
-            Func<int, Element>? content = null
+            Func<int, Element>? content = null,
+            Action? outer = null
         )
         {
             Signal<IReadOnlyList<int>> items = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, count ?? panes.Length)]);
@@ -777,6 +862,7 @@ public sealed class SplitViewTests
             var box = new NodeHandleBox();
             HeadlessApp app = await HeadlessApp.StartAsync(() =>
             {
+                outer?.Invoke();
                 view = SplitView(
                     items,
                     i => i,

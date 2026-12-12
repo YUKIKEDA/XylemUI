@@ -236,11 +236,6 @@ public static partial class Primitive
             foreach (Pane pane in _gone)
             {
                 _ = _byKey.Remove(pane.Key);
-                if (_tree.Nodes.IsAlive(pane.Panel))
-                {
-                    _tree.Focus.Lose(pane.Panel);
-                }
-
                 Scope.Dispose(pane.Holder);
             }
 
@@ -255,7 +250,6 @@ public static partial class Primitive
                     (_dragged, _input) = (null, null);
                 }
 
-                _tree.Focus.Lose(last.Band);
                 Scope.Dispose(last.Scope);
             }
 
@@ -349,6 +343,9 @@ public static partial class Primitive
                         {
                             if (tree.Nodes.IsAlive(pane.Panel))
                             {
+                                // Content an outer scope owns leaves the tree alive, so the focus in it leaves before it does; the
+                                // panel's own removal takes the focus only from the nodes still in it.
+                                tree.Focus.Lose(pane.Panel);
                                 tree.DetachChildren(pane.Panel);
                             }
                         });
@@ -769,11 +766,6 @@ public static partial class Primitive
                 if (next != style)
                 {
                     tree.SetStyle(Panel, next);
-                }
-
-                if (collapsed)
-                {
-                    tree.Focus.Lose(Panel);
                 }
 
                 if (collapsed != _paused)
