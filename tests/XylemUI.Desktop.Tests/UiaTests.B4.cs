@@ -162,6 +162,92 @@ public sealed unsafe partial class UiaTests
             Assert.Equal(["n1000", "Tree"], ancestors);
         });
 
+    /// <summary>
+    /// An item of a large group gives UIA its place in the group and the group's count, which UIA reads from the group's node: the
+    /// header's row's node while the header is made, and the node written for the header without its row once it is scrolled out
+    /// (design §4.4.1, "The place and the count", "The count on the container"; row B13).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A hidden window "UIA group count" with a box 300 high that scrolls, holding a list of 10,001 rows 20 high: a header, a Group
+    ///   named "Header", then items "n1" to "n10000" under it in the accessibility tree, each a ListItem; the list's functions give
+    ///   the item's place, its index, and the header's count, 10,000. UIA has read the tree once.
+    ///
+    /// Steps:
+    /// - On the client's thread, read "n3"'s PositionInSet and SizeOfSet. Scroll to 100,000 (row 5,000 at the top, the header's row
+    ///   not made); run the loop until a frame presented; read "n5003"'s.
+    ///
+    /// Expected:
+    /// - 3 of 10,000; 5,003 of 10,000.
+    /// </remarks>
+    [Fact]
+    public void Outline_ItemOfALargeGroup_GivesItsPlaceAndTheGroupsCount() =>
+        ui.Invoke(() =>
+        {
+            Signal<IReadOnlyList<int>> items = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, 10_001)]);
+            var state = new VirtualListState();
+            using var window = new TestWindow(
+                () =>
+                    Box()
+                        .Height(300)
+                        .Overflow(Overflow.Visible, Overflow.Scroll)
+                        .Accessible(new AccessibilityInfo { Role = SemanticsRole.List, Name = "List" })
+                        .VirtualFor(
+                            items,
+                            static i => i,
+                            static item =>
+                            {
+                                // A row's item is its index and never changes.
+                                int index = item.Get();
+                                return Box()
+                                    .Height(20)
+                                    .Accessible(
+                                        index == 0
+                                            ? new AccessibilityInfo { Role = SemanticsRole.Group, Name = "Header" }
+                                            : new AccessibilityInfo { Role = SemanticsRole.ListItem, Name = $"n{index}" }
+                                    );
+                            },
+                            state,
+                            new VirtualOptions
+                            {
+                                AccessibleParent = static i => i == 0 ? -1 : 0,
+                                AccessibleItem = static _ => GroupNode,
+                                AccessiblePlace = static i => i,
+                                AccessibleCount = static i => i == 0 ? 10_000 : 0,
+                            }
+                        ),
+                new WindowOptions("UIA group count", 200, 300),
+                useWarp: true
+            );
+            HWND hwnd = window.Window.Hwnd;
+            (object Place, object Size) PlaceAndSize(string name) =>
+                ReadByUia(() =>
+                {
+                    AutomationElement row = Named(AutomationElement.FromHandle((nint)hwnd), name);
+                    return (
+                        row.GetCurrentPropertyValue(AutomationProperty.LookupById(PositionInSetId)),
+                        row.GetCurrentPropertyValue(AutomationProperty.LookupById(SizeOfSetId))
+                    );
+                });
+
+            (object Place, object Size) top = PlaceAndSize("n3");
+            int presents = window.Frames.PresentCount;
+            state.Scroll.ScrollTo(new Vector2(0, 100_000));
+            using (var watchdog = new LoopWatchdog())
+            {
+                LoopTestHelpers.RunLoop(watchdog, () => window.Frames.PresentCount > presents, () => { });
+                Assert.False(watchdog.Expired);
+            }
+
+            (object Place, object Size) scrolled = PlaceAndSize("n5003");
+
+            Assert.Equal((3, 10_000), top);
+            Assert.Equal((5_003, 10_000), scrolled);
+        });
+
+    // A group with no name, the node of a header whose row is not made.
+    private static readonly AccessibilityInfo GroupNode = new() { Role = SemanticsRole.Group };
+
     // A TreeItem named "n" and the item, of level 1 for the first item of a group of 100 and 2 for the others.
     private static AccessibilityInfo GroupInfo(int index) =>
         new()

@@ -66,15 +66,34 @@ public sealed record VirtualOptions
     /// Gets the function that names, for an item's index, the index of the item under whose node the item's node goes in the
     /// accessibility tree, or -1 for the list's node (design §4.4.1, "A flattened tree"). With <see langword="null"/>, the default,
     /// the rows' nodes are the list's children, as before. With it, each row's node goes under its parent's: the parent row's node
-    /// when the list lays that row out, and otherwise a node written from <see cref="AccessibleItem"/>. A row's own level, place, and
-    /// count come from its <c>Accessible</c> information then; the list writes none for it. The function returns an index before the
-    /// item's.
+    /// when the list lays that row out, and otherwise a node written from <see cref="AccessibleItem"/>. A row's own level comes from its
+    /// <c>Accessible</c> information then, and its place and count from <see cref="AccessiblePlace"/> and <see cref="AccessibleCount"/>;
+    /// the list writes no place and no count of its own. The function returns an index before the item's.
     /// </summary>
     public Func<int, int>? AccessibleParent { get; init; }
 
     /// <summary>
+    /// Gets the function that gives, for an item's index, the item's place among the items under the same node in
+    /// <see cref="AccessibleParent"/>'s outline, from 1; 0 for none (design §4.4.1, "The place and the count"). The list writes it on
+    /// the item's node, its row's or the one written from <see cref="AccessibleItem"/>, unless that information gives a place. It is
+    /// read only with <see cref="AccessibleParent"/>, and called in each frame whose accessibility tree writes the node again, so it
+    /// reads a number the app keeps rather than counting; a value below 0 counts as none.
+    /// </summary>
+    public Func<int, int>? AccessiblePlace { get; init; }
+
+    /// <summary>
+    /// Gets the function that gives, for an item's index, the number of the items under the item's node in
+    /// <see cref="AccessibleParent"/>'s outline, or for -1 the number under the list's node; 0 for none (design §4.4.1, "The count on
+    /// the container"). The list writes it on that node, which assistive technology reads as the count of each item below it, unless
+    /// the node's information gives a count. It is read only with <see cref="AccessibleParent"/>, and called as
+    /// <see cref="AccessiblePlace"/> is; a value below 0 counts as none.
+    /// </summary>
+    public Func<int, int>? AccessibleCount { get; init; }
+
+    /// <summary>
     /// Gets the function that gives the accessibility information of an item whose row the list does not lay out, when a row it lays
-    /// out is below the item in <see cref="AccessibleParent"/>'s outline: its role, name, states, level, place, and count. It is read
+    /// out is below the item in <see cref="AccessibleParent"/>'s outline: its role, name, states, and level, and a place and a count
+    /// that win over <see cref="AccessiblePlace"/>'s and <see cref="AccessibleCount"/>'s. It is read
     /// only with <see cref="AccessibleParent"/>; with <see langword="null"/> there, such an item's node is a group with no name. It is
     /// called in each frame whose accessibility tree writes such a node again (a scroll moves its box), so it returns information the
     /// app keeps rather than making it: a new <see cref="AccessibilityInfo"/> and name at each call allocate on the frame path.

@@ -119,14 +119,20 @@ public static partial class Primitive
             (_tree, List) = (list.Tree!, list.Node);
             _ = Effect.Create(Sync);
             _ = list.For(items, key, MakeTab);
-            _tree.SetPartAccessibility(
-                List,
-                new AccessibilityInfo
-                {
-                    Role = SemanticsRole.Tab,
-                    States = SemanticsStates.Required,
-                    Orientation = settings.Orientation,
-                }
+
+            // The number of tabs is on the strip's node, where assistive technology reads each tab's count (design §4.4.1, "The count
+            // on the container"); it changes only with the items.
+            _ = Effect.Create(() =>
+                _tree.SetPartAccessibility(
+                    List,
+                    new AccessibilityInfo
+                    {
+                        Role = SemanticsRole.Tab,
+                        States = SemanticsStates.Required,
+                        Orientation = settings.Orientation,
+                        SizeOfSet = _count.Get(),
+                    }
+                )
             );
             _ = list.PartKeyContext(
                     Horizontal
@@ -367,7 +373,7 @@ public static partial class Primitive
             _ = Effect.Create(() =>
             {
                 bool on = selectedNow.Get();
-                tab.Write(place.Get() + 1, _count.Get());
+                tab.Write(place.Get() + 1);
                 tree.SetPseudoState(tab.Node, PseudoState.Selected, on);
                 tree.SetPartAccessibility(tab.Node, on ? tab.On! : tab.Off!);
                 tree.SetTabStop(tab.Node, on);
@@ -477,11 +483,10 @@ public static partial class Primitive
             );
         }
 
-        // A tab made: its key, its node, its selected signal, and its two accessibility values for its place and the number of tabs.
+        // A tab made: its key, its node, its selected signal, and its two accessibility values for its place.
         private sealed class Tab(TKey key, NodeHandle node, Signal<bool> selected)
         {
             private int _place;
-            private int _count;
 
             public TKey Key { get; } = key;
 
@@ -493,29 +498,22 @@ public static partial class Primitive
 
             public AccessibilityInfo? Off { get; private set; }
 
-            // Makes the two values again only when the place or the number changed, so that a change of the selection allocates
-            // nothing.
-            public void Write(int place, int count)
+            // Makes the two values again only when the place changed, so that a change of the selection allocates nothing.
+            public void Write(int place)
             {
-                if (On is not null && place == _place && count == _count)
+                if (On is not null && place == _place)
                 {
                     return;
                 }
 
-                (_place, _count) = (place, count);
+                _place = place;
                 On = new AccessibilityInfo
                 {
                     Role = SemanticsRole.TabItem,
                     States = SemanticsStates.Selected,
                     PositionInSet = place,
-                    SizeOfSet = count,
                 };
-                Off = new AccessibilityInfo
-                {
-                    Role = SemanticsRole.TabItem,
-                    PositionInSet = place,
-                    SizeOfSet = count,
-                };
+                Off = new AccessibilityInfo { Role = SemanticsRole.TabItem, PositionInSet = place };
             }
         }
     }

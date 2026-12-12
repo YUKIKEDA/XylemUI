@@ -113,8 +113,9 @@ public sealed record ListBoxOptions<T, TKey>
 
     /// <summary>
     /// Gets how the list makes its rows; <see langword="null"/> for the defaults. A list made with groups sets the options'
-    /// <see cref="VirtualOptions.StickyParent"/>, <see cref="VirtualOptions.AccessibleParent"/>, and
-    /// <see cref="VirtualOptions.AccessibleItem"/> itself, in place of these.
+    /// <see cref="VirtualOptions.StickyParent"/>, <see cref="VirtualOptions.AccessibleParent"/>,
+    /// <see cref="VirtualOptions.AccessibleItem"/>, <see cref="VirtualOptions.AccessiblePlace"/>, and
+    /// <see cref="VirtualOptions.AccessibleCount"/> itself, in place of these.
     /// </summary>
     public VirtualOptions? Virtual { get; init; }
 }
@@ -272,8 +273,9 @@ public static partial class Primitive
         // The item of a virtualized row, or of the row after it in a direction when it is not an item's (a group's header); -1 for none.
         protected virtual int ItemIndex(int row, int step) => row;
 
-        // A row's accessibility information: the list writes the place and the count in the set, the list with groups the group's.
-        protected virtual AccessibilityInfo RowInfo(TKey item, bool selected) =>
+        // A row's accessibility information, one of three the roles keep: the list writes the place and the count in the set, from the
+        // rows' indices, and the list with groups those in the group, from its functions (VirtualOptions.AccessiblePlace).
+        private AccessibilityInfo RowInfo(bool selected) =>
             _mode == SelectionMode.None ? Roles.ListItem
             : selected ? Roles.SelectedListBoxItem
             : Roles.ListBoxItem;
@@ -313,7 +315,7 @@ public static partial class Primitive
             {
                 bool on = isSelected.Get();
                 _tree.SetPseudoState(node, PseudoState.Selected, on);
-                _tree.SetPartAccessibility(node, RowInfo(row.Key, on));
+                _tree.SetPartAccessibility(node, RowInfo(on));
             });
             _tree.SetTabStop(node, _hasStop && Keys.Equals(_stop, row.Key));
             ShowContainerStop();
