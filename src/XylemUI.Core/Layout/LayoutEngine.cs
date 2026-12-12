@@ -439,15 +439,14 @@ internal static partial class LayoutEngine
         tree.LayoutRunHook?.Invoke(handle);
 
         // A height factor below 1 on a height that comes from the content (row L14, design §3.2): the algorithm lays the content
-        // out as if no height were given and the node's own limits were none, and the height is set after it.
+        // out as if the parent gave no height, within the node's own limits, and the height is set after it.
         scoped ref readonly LayoutInput run =
             ref input;
         LayoutInput unscaled;
-        bool scales = style.HeightFactor != 1 && input.Axis != RequestedAxis.Horizontal && HeightFromContent(in style, input.ParentSize);
+        bool scales = style.HeightFactor != 1 && input.Axis != RequestedAxis.Horizontal && HeightFromContent(in style, in input);
         if (scales)
         {
-            style = style with { MinHeight = Length.Auto, MaxHeight = Length.Auto };
-            unscaled = input with { KnownDimensions = input.KnownDimensions with { Height = float.NaN }, KnownHeightIsDefinite = false };
+            unscaled = input with { KnownDimensions = input.KnownDimensions with { Height = float.NaN } };
             run = ref unscaled;
         }
 
@@ -497,9 +496,8 @@ internal static partial class LayoutEngine
 
         if (scales)
         {
-            // The style's own limits come back: they and a height the parent gave win over the factor, as Flutter constrains the
-            // scaled height (shifted_box.dart, lines 483 to 489).
-            style = tree.Nodes.GetRef(handle).Layout.Style;
+            // The node's own limits and a height the parent gave win over the factor, as Flutter constrains the scaled height
+            // (shifted_box.dart, lines 483 to 489).
             size = new Size(size.Width, ScaledHeight(in style, in input, size.Height));
         }
 
@@ -772,12 +770,17 @@ internal static partial class LayoutEngine
     }
 
     // Whether the node's height comes from its content (row L14): its style gives no height of its own, by a length, a percentage of
-    // a definite height, or the aspect ratio. A stretch height is resolved by the parent, which gives it as a known height, or is
-    // auto where there is no space to stretch into.
-    private static bool HeightFromContent(in LayoutStyle style, OptionalSize parent) => float.IsNaN(StyleSize(in style, parent).Height);
+    // a definite height, or the aspect ratio from its width or from a width the parent gave, as the block and the leaf take it. A
+    // stretch height is resolved by the parent, which gives it as a known height, or is auto where there is no space to stretch into.
+    private static bool HeightFromContent(in LayoutStyle style, in LayoutInput input)
+    {
+        float width = Maybe.Or(input.KnownDimensions.Width, style.Width.Resolve(input.ParentSize.Width));
+        return float.IsNaN(WithAspectRatio(new(width, style.Height.Resolve(input.ParentSize.Height)), style.AspectRatio).Height);
+    }
 
     // The height of a node whose factor scales the height its content gave: a height the parent gave as it is, or else the
-    // content's height times the factor, within the node's own limits (row L14, design §3.2).
+    // content's height times the factor, within the node's own limits and at least its padding and border, as every box (row L14,
+    // design §3.2).
     private static float ScaledHeight(in LayoutStyle style, in LayoutInput input, float height)
     {
         float given = input.KnownDimensions.Height;
@@ -786,7 +789,12 @@ internal static partial class LayoutEngine
             return given;
         }
 
-        return Maybe.Clamp(height * style.HeightFactor, MinSize(in style, input.ParentSize).Height, MaxSize(in style, input.ParentSize).Height);
+        float scaled = Maybe.Clamp(
+            height * style.HeightFactor,
+            MinSize(in style, input.ParentSize).Height,
+            MaxSize(in style, input.ParentSize).Height
+        );
+        return Math.Max(scaled, PaddingBorder(in style, input.ParentSize.Width).Vertical);
     }
 
     // The width and the height of the style against the parent's content box.
