@@ -121,7 +121,8 @@ public static partial class Primitive
             _ = list.For(items, key, MakeTab);
 
             // The number of tabs is on the strip's node, where assistive technology reads each tab's count (design §4.4.1, "The count
-            // on the container"); it changes only with the items.
+            // on the container"; the owner's decision, https://github.com/YUKIKEDA/XylemUI/pull/1238#issuecomment-7645138225); it changes only
+            // with the items.
             _ = Effect.Create(() =>
                 _tree.SetPartAccessibility(
                     List,

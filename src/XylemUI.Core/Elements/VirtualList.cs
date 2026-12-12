@@ -77,7 +77,8 @@ public sealed record VirtualOptions
     /// <see cref="AccessibleParent"/>'s outline, from 1; 0 for none (design §4.4.1, "The place and the count"). The list writes it on
     /// the item's node, its row's or the one written from <see cref="AccessibleItem"/>, unless that information gives a place. It is
     /// read only with <see cref="AccessibleParent"/>, and called in each frame whose accessibility tree writes the node again, so it
-    /// reads a number the app keeps rather than counting; a value below 0 counts as none.
+    /// reads a number the app keeps rather than counting. A value of 0 or below counts as none, and a place the node's information
+    /// gives wins (the owner's decision, https://github.com/YUKIKEDA/XylemUI/pull/1238#issuecomment-7645138225).
     /// </summary>
     public Func<int, int>? AccessiblePlace { get; init; }
 
@@ -86,7 +87,8 @@ public sealed record VirtualOptions
     /// <see cref="AccessibleParent"/>'s outline, or for -1 the number under the list's node; 0 for none (design §4.4.1, "The count on
     /// the container"). The list writes it on that node, which assistive technology reads as the count of each item below it, unless
     /// the node's information gives a count. It is read only with <see cref="AccessibleParent"/>, and called as
-    /// <see cref="AccessiblePlace"/> is; a value below 0 counts as none.
+    /// <see cref="AccessiblePlace"/> is. A value of 0 or below counts as none, a count the node's information gives wins, and -1 names
+    /// the list's node (the owner's decision, https://github.com/YUKIKEDA/XylemUI/pull/1238#issuecomment-7645138225).
     /// </summary>
     public Func<int, int>? AccessibleCount { get; init; }
 
