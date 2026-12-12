@@ -96,9 +96,9 @@ public sealed record ListBoxOptions<T, TKey>
     /// A row dragged with the left button, or held and dragged by a touch or a pen, moves them to where it is released in the list:
     /// meanwhile the rows between move aside by the dragged row's length and the dragged row shows at the place, by a transform the
     /// list writes on the rows (a look's own transform on a row is replaced while it moves); released outside the list, nothing
-    /// moves. Alt and the up or the down arrow (the left or the right arrow in a horizontal list) move them one place past the row before or
-    /// after them; a move that would leave the order as it is asks nothing. The list of keys is the list's own, read during the call:
-    /// copy it to keep it. A list made with groups does not move its rows.
+    /// moves. Alt and the up or the down arrow (the left or the right arrow in a horizontal list) move them one place past the row
+    /// before or after them; a move that would leave the order as it is asks nothing. The list of keys is the list's own, read during
+    /// the call: copy it to keep it. A list made with groups does not move its rows.
     /// </summary>
     public Action<IReadOnlyList<TKey>, MoveTarget<TKey>>? OnMove { get; init; }
 

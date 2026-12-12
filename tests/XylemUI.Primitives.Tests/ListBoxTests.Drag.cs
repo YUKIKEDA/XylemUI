@@ -382,16 +382,16 @@ public sealed partial class ListBoxTests
             MovePreview = _ => Box().Width(10).Height(10),
         };
         Element second = default;
+        Element MakeList() =>
+            ListBox(items, s => s, new SelectionModel<string>(SelectionMode.Multiple), _ => Box().Width(200).Height(20), options)
+                .Width(200)
+                .Height(200);
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
-            Row(
-                ListBox(items, s => s, new SelectionModel<string>(SelectionMode.Multiple), _ => Box().Width(200).Height(20), options)
-                    .Width(200)
-                    .Height(200),
-                second = ListBox(items, s => s, new SelectionModel<string>(SelectionMode.Multiple), _ => Box().Width(200).Height(20), options)
-                    .Width(200)
-                    .Height(200)
-            )
-        );
+        {
+            Element first = MakeList();
+            second = MakeList();
+            return Row(first, second);
+        });
         _ = app.PumpAndSettle();
 
         app.Pointer.Move(10, 50);

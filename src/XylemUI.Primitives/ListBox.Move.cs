@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
 namespace XylemUI.Primitives;
@@ -19,6 +20,7 @@ public static partial class Primitive
     {
         // The keys of the rows a move takes, in the order of the items, and whether they are the selected rows.
         private readonly List<TKey> _moving = [];
+        private readonly List<int> _movingIndices = [];
         private bool _movingSelected;
 
         // The focused row a key's move asked for, which the list brings into view once the app has moved it.
@@ -48,6 +50,29 @@ public static partial class Primitive
                 _moving.Add(k);
                 int at = IndexOf(k);
                 return (at, at);
+            }
+
+            // The selected keys found by their indices and put in the items' order, so that a few rows selected among many items take
+            // no walk of the items; a selection that holds the keys left out (after Select all) walks them.
+            if (!selection.HoldsLeftOut)
+            {
+                _movingIndices.Clear();
+                foreach (TKey held in selection.HeldKeys)
+                {
+                    if (_indexOf.TryGetValue(held, out int index))
+                    {
+                        _movingIndices.Add(index);
+                    }
+                }
+
+                Span<int> indices = CollectionsMarshal.AsSpan(_movingIndices);
+                indices.Sort();
+                foreach (int index in indices)
+                {
+                    _moving.Add(KeyAt(index));
+                }
+
+                return (indices[0], indices[^1]);
             }
 
             int first = -1;

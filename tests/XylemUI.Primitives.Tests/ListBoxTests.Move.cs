@@ -74,6 +74,37 @@ public sealed partial class ListBoxTests
     }
 
     /// <summary>
+    /// After Select all, the rows that move are every item but those taken out, in the order of the items.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An extended list with every item selected (Control+A) and then i50 taken out (Deselect), the focus on i10; the
+    ///   handler records the requests and does not move the items.
+    ///
+    /// Steps:
+    /// - Alt+Up.
+    ///
+    /// Expected:
+    /// - One request of 99 keys, i0 to i99 without i50 in order, before i50 (the first item that stays).
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task AltArrow_AfterSelectAll_MovesEveryItemButThoseTakenOut()
+    {
+        var moves = new List<string>();
+        await using Scene scene = await StartMoving(SelectionMode.Extended, moves, focus: "i10", apply: false);
+        _ = scene.App.Keyboard.Press(Key.A, KeyModifiers.Control);
+        scene.Selection.Deselect("i50");
+        _ = scene.App.PumpAndSettle();
+
+        _ = scene.App.Keyboard.Press(Key.Up, KeyModifiers.Alt);
+        _ = scene.App.PumpAndSettle();
+
+        string expected = string.Join(' ', Enumerable.Range(0, 100).Where(i => i != 50).Select(i => $"i{i}")) + " > i50";
+        Assert.Equal([expected], moves);
+    }
+
+    /// <summary>
     /// At the ends, a move that would leave the order as it is asks nothing; rows apart are gathered at the start or at the end; past
     /// the row before the last, the rows go to the end.
     /// </summary>
