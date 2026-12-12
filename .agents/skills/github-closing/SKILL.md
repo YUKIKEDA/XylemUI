@@ -37,7 +37,7 @@ An item of the issue that the owner checks by hand (on the real machine) keeps t
 
 1. Read the title and the full body. For each issue number, decide whether this PR finishes it.
 2. If it does not, and a closing verb is the word before the number, rewrite the sentence.
-3. Run `gh pr create` (or `gh pr edit`).
-4. Run `gh pr view <n> --json closingIssuesReferences` and compare the list with step 1.
+3. Run `gh pr create` (or `gh pr edit`) with `--body-file <worktree>/.dev/pr<N>-body.md`: a file in your own worktree, named for this PR (for `gh pr create`, the Issue's number), never a generic name in the shared scratchpad (`.cursor/rules/scratch.mdc`).
+4. Run `gh pr view <n> --json title,body,closingIssuesReferences`: the body is this PR's, and the list matches step 1.
 
 A PR stacked on another branch shows no closing references: GitHub links them only for a PR into the default branch. Check the list again when the PR targets `main` (PR #140 showed none while it targeted the branch of #138).
