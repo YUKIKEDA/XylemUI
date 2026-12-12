@@ -199,6 +199,9 @@ internal sealed partial class UiTree
     // The scroll states attached to nodes (design §3.4.1): few nodes scroll, so they are kept apart from UiNode.
     private readonly Dictionary<NodeHandle, ScrollState> _scrollStates = [];
 
+    // The layout size states attached to nodes (design §3.4.1, row B5): few nodes have one, so they are kept apart from UiNode too.
+    private readonly Dictionary<NodeHandle, LayoutSizeState> _layoutSizeStates = [];
+
     // The test IDs that XylemUI.Testing finds nodes by (design §12.5, "The keys"): only the nodes given one are in it, so a node with
     // none costs nothing, and removing a node takes its ID with it.
     private readonly Dictionary<NodeHandle, string> _testIds = [];
@@ -799,6 +802,50 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
+    /// Attaches a layout size state to a node, in place of the one it had; a state attached to another node is moved here (design
+    /// §3.4.1). A node already laid out writes its size to the state here, since no layout pass may run to write it.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="state">The state.</param>
+    internal void SetLayoutSizeState(NodeHandle node, LayoutSizeState state)
+    {
+        UiThread.VerifyAccess();
+        _ = Nodes.GetRef(node);
+        if (state.Tree is { } previousTree && previousTree.Nodes.IsAlive(state.Node))
+        {
+            _ = previousTree._layoutSizeStates.Remove(state.Node);
+        }
+
+        if (_layoutSizeStates.Remove(node, out LayoutSizeState? replaced) && replaced != state)
+        {
+            replaced.Detach();
+        }
+
+        _layoutSizeStates[node] = state;
+        state.Attach(this, node);
+        if (Nodes.GetRef(node).Layout.WasLaidOut)
+        {
+            ReactiveRuntime.EnterBatch();
+            try
+            {
+                PublishLayoutSize(node, state);
+            }
+            finally
+            {
+                ReactiveRuntime.ExitBatch();
+            }
+        }
+    }
+
+    /// <summary>
+    /// Returns the layout size state attached to a node, or <see langword="null"/>.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The state.</returns>
+    internal LayoutSizeState? LayoutSizeStateOf(NodeHandle node) =>
+        _layoutSizeStates.Count > 0 && _layoutSizeStates.TryGetValue(node, out LayoutSizeState? state) ? state : null;
+
+    /// <summary>
     /// Returns a node's scroll position, in logical pixels: its state's, or none.
     /// </summary>
     /// <param name="node">The node.</param>
@@ -843,12 +890,14 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
-    /// Writes the range the last layout gave each node with a scroll state, in one batch, after the layout pass and before the
-    /// draw stage (design §3.4.1): its largest position and its viewport, and its position kept in the range.
+    /// Writes what the last layout gave the nodes, in one batch, after the layout pass and before the draw stage (design §3.4.1,
+    /// "layout が出す値を Signal に書く時"): the range of each node with a scroll state (its largest position and its viewport, and
+    /// its position kept in the range), and the size of each node with a layout size state. The effects that read them run when the
+    /// batch ends.
     /// </summary>
-    internal void PublishScrollRanges()
+    internal void PublishLayoutValues()
     {
-        if (_scrollStates.Count == 0)
+        if (_scrollStates.Count == 0 && _layoutSizeStates.Count == 0)
         {
             return;
         }
@@ -870,6 +919,14 @@ internal sealed partial class UiTree
                 }
             }
 
+            foreach (KeyValuePair<NodeHandle, LayoutSizeState> pair in _layoutSizeStates)
+            {
+                if (Nodes.IsAlive(pair.Key) && Nodes.GetRef(pair.Key).Layout.WasLaidOut)
+                {
+                    PublishLayoutSize(pair.Key, pair.Value);
+                }
+            }
+
             foreach (KeyValuePair<NodeHandle, IVirtualHost> pair in _virtualHosts)
             {
                 pair.Value.NotePosition();
@@ -879,6 +936,13 @@ internal sealed partial class UiTree
         {
             ReactiveRuntime.ExitBatch();
         }
+    }
+
+    // Writes the size of a laid-out node's border box to its state.
+    private void PublishLayoutSize(NodeHandle node, LayoutSizeState state)
+    {
+        Rect rect = Nodes.GetRef(node).Layout.Rect;
+        state.Publish(new Size(rect.Width, rect.Height));
     }
 
     // Writes the range a laid-out node's last layout gave it to its state: the largest position, and the viewport (the padding box
@@ -986,6 +1050,13 @@ internal sealed partial class UiTree
     /// Gets the dirty boundaries (or the root) to lay out from, with the source of their constraints.
     /// </summary>
     internal List<LayoutRequest> LayoutRoots => _layoutRoots;
+
+    /// <summary>
+    /// Gets or sets how many layout requests were made or updated since the tree was made: a change, a resize, or a list's new rows.
+    /// A request put back after its layout threw does not count. A frame compares it before and after it writes what the layout gave
+    /// the nodes, to know whether an effect changed the tree (design §3.4.1, "layout が出す値を Signal に書く時").
+    /// </summary>
+    internal int LayoutRequestsMade { get; set; }
 
     /// <summary>
     /// Gets the nodes whose change needs paint, hit testing, or semantics but no layout. A frame of <see cref="WindowFrames"/>
@@ -3160,6 +3231,11 @@ internal sealed partial class UiTree
         if (_scrollStates.Count > 0 && _scrollStates.Remove(node, out ScrollState? state))
         {
             state.Detach();
+        }
+
+        if (_layoutSizeStates.Count > 0 && _layoutSizeStates.Remove(node, out LayoutSizeState? sizeState))
+        {
+            sizeState.Detach();
         }
 
         if (_focusSignals.Count > 0)

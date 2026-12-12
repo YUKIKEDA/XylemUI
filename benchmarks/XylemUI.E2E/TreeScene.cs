@@ -174,7 +174,7 @@ internal sealed class TreeScene : IDisposable
             }
 
             LayoutEngine.RunLayoutPass(_tree);
-            _tree.PublishScrollRanges();
+            _tree.PublishLayoutValues();
             double ms = Stopwatch.GetElapsedTime(listStart).TotalMilliseconds;
             _tree.SetBackground(_hidden, new Paint((frame & 1) == 0 ? Color.FromRgb(0x000000) : Color.FromRgb(0xFFFFFF)));
             return ms;

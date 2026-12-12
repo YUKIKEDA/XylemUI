@@ -826,6 +826,23 @@ public static partial class ElementExtensions
     }
 
     /// <summary>
+    /// Attaches a layout size state to the node: each layout that lays the node out writes the size of its border box to the state,
+    /// after the pass and before the frame is drawn (design §3.4.1, "layout が出す値を Signal に書く時"). An effect that reads it and
+    /// changes the tree is laid out again in the same frame. A state attached to another node is moved to this one; a node already
+    /// laid out writes its size at once.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="state">The state.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    [UiThreadOnly]
+    public static Element LayoutSize(this Element element, LayoutSizeState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        element.TreeOrThrow().SetLayoutSizeState(element.Node, state);
+        return element;
+    }
+
+    /// <summary>
     /// Makes the node take the pointer with no handler, so that it does not reach the nodes behind it (design §7, "Pointer input").
     /// </summary>
     /// <param name="element">The node.</param>
