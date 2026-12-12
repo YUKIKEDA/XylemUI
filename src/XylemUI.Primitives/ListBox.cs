@@ -90,6 +90,26 @@ public sealed record ListBoxOptions<T, TKey>
     public Action<TKey>? OnInvoke { get; init; }
 
     /// <summary>
+    /// Gets what is asked to move rows (design §13.1, "Reordering"); <see langword="null"/>, the default, for a list whose rows do not
+    /// move. The list moves none itself: it gives the keys of the rows to move, in the order of the items, and where they go, and the
+    /// app writes the items again. The rows that move are the selected rows when the row moved is selected, and else that row alone.
+    /// A row dragged with the left button, or held and dragged by a touch or a pen, moves them to where it is released in the list:
+    /// meanwhile the rows between move aside by the dragged row's length and the dragged row shows at the place, by a transform the
+    /// list writes on the rows (a look's own transform on a row is replaced while it moves); released outside the list, nothing
+    /// moves. Alt and the up or the down arrow (the left or the right arrow in a horizontal list) move them one place past the row
+    /// before or after them; a move that would leave the order as it is asks nothing. The list of keys is the list's own, read during
+    /// the call: copy it to keep it. A list made with groups does not move its rows.
+    /// </summary>
+    public Action<IReadOnlyList<TKey>, MoveTarget<TKey>>? OnMove { get; init; }
+
+    /// <summary>
+    /// Gets what makes the preview that follows the pointer while rows are dragged to move them, from the keys of the rows that move
+    /// (the list's own list, read during the call), as WinUI's shows their count; <see langword="null"/>, the default, makes the look
+    /// of the row dragged again for its item. It is called when a drag starts.
+    /// </summary>
+    public Func<IReadOnlyList<TKey>, Element>? MovePreview { get; init; }
+
+    /// <summary>
     /// Gets a value indicating whether a drag from the list's empty room selects the rows of the rectangle it spans (design §13.1,
     /// "Rubber band selection"), in a list of <see cref="SelectionMode.Multiple"/> or <see cref="SelectionMode.Extended"/>;
     /// <see langword="true"/> by default. The selection follows each move: in an extended list the rows replace it, with Control
@@ -220,9 +240,14 @@ public static partial class Primitive
             (_tree, _box) = (box.Tree!, box.Node);
             _ = Effect.Create(ItemsChanged);
             Fill(box, _list);
+            _ = Effect.Create(RevealMoved);
             MakeBand();
             _ = Effect.Create(SelectionChanged);
             _tree.SetPartAccessibility(_box, ListInfo());
+            if (CanMove)
+            {
+                AcceptMoves(box);
+            }
 
             // A press on the box's own room keeps the focus where it is, in the list (ArmBand).
             return box.Focusable()
@@ -317,6 +342,12 @@ public static partial class Primitive
             });
             _tree.SetTabStop(node, _hasStop && Keys.Equals(_stop, row.Key));
             ShowContainerStop();
+            if (CanMove)
+            {
+                MakeDraggable(element, row, item);
+                PlaceRow(row);
+            }
+
             Scope.OnCleanup(() =>
             {
                 if (_rowOf.TryGetValue(row.Key, out Row? kept) && kept == row)
@@ -648,6 +679,9 @@ public static partial class Primitive
                 case ListStep.Invoke when _settings.OnInvoke is not null:
                     Invoke(row.Key);
                     break;
+                case ListStep.MovePrevious or ListStep.MoveNext when CanMove:
+                    MoveOnePlace(row, action.Step == ListStep.MoveNext);
+                    break;
                 case ListStep.SelectFocused when _mode == SelectionMode.None && _settings.OnInvoke is not null && !action.Extend && !action.Keep:
                     Invoke(row.Key);
                     break;
@@ -866,6 +900,9 @@ public static partial class Primitive
             public TKey Key { get; } = key;
 
             public NodeHandle Node { get; set; }
+
+            // Whether a drag's gap moved the row from its place (ShowGap).
+            public bool Shifted { get; set; }
         }
     }
 }

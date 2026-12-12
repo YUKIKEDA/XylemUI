@@ -250,8 +250,7 @@ public static class PrimitiveKeyBindings
 
     // The rows of a list box (design §13.1, "The list and data group", "Keys"): the arrows along the list, the ends, and the pages,
     // each alone, with Control (the focus only), with Shift (the range from the anchor), and with both (the range added), but the
-    // pages, which take Shift alone; Space,
-    // Control+A, and Enter.
+    // pages, which take Shift alone; Space, Control+A, Enter, and Alt with the arrows along the list to move rows.
     private static void AddListBox(Keymap keymap)
     {
         const string Vertical = ListBoxContext + " && !" + HorizontalContext;
@@ -285,6 +284,12 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("shift-space", new ListActions.SelectFocused { Extend = true }, ListBoxContext);
         _ = keymap.Bind("ctrl-a", new ListActions.SelectAll(), ListBoxContext);
         _ = keymap.Bind("enter", new ListActions.Invoke(), ListBoxContext);
+
+        // The requests to move rows (design §13.1, "Reordering"), along the list.
+        _ = keymap.Bind("alt-up", new ListActions.MovePrevious(), Vertical);
+        _ = keymap.Bind("alt-down", new ListActions.MoveNext(), Vertical);
+        _ = keymap.Bind("alt-left", new ListActions.MovePrevious(), Horizontal);
+        _ = keymap.Bind("alt-right", new ListActions.MoveNext(), Horizontal);
     }
 
     // The rows of a rating (design §13.1, "The selection group", "Keys"): the arrows and the ends, with the slider's actions, as a
