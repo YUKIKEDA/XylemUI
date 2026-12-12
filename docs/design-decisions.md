@@ -1763,6 +1763,9 @@ Rejected:
   - PipsPager を横だけにする（縦のカルーセルや縦の一覧の横に置けない。Q28 の (b)）
   - 設計の PR #1262 の問い 2〜10 で退けた形（2026-12-12 にオーナーがすべて推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/pull/1262#issuecomment-7647053943 ）: 選んだキーが一覧から消えた時に隣を選ぶ（null を持たない行 B3 の規則を当てることになり、アプリの知らないうちにページが替わる。問い 2 の (b)）。隠れた項目のフォーカスを外す（キーボードの利用者が場所を見失う。問い 3 の (b)）。`ScrollState` の範囲を同じフレームの繰り返しに入れない（同じ batch で書く `LayoutSizeState` と 1 フレームずれる。問い 4 の (b)）。BreadcrumbBar の矢印を端で回す（WinUI の `controls/dev/Breadcrumb/BreadcrumbBar.cpp` 441 行目のループは端で終わる。問い 5 の (b)）。PipsPager の日本語名を WinUI の ja-JP の「ポケットベル」にする（意味が違う。問い 6 の (b)）。区分をまたぐ計測をこの PR に試作を入れて出す、または実装でだけ出す（文書の PR にコードが混ざる。Grill の「設計の PR で測る」から外れる。問い 7 の (b)・(c)）。D14 を守って Q26 を取り消す（問い 8 の (b)）。LC3 の口の形をこの PR で書く（この PR が遅れる。問い 9 の (b)）。実装の PR をもっと大きくまとめる（Core と部品の変更が 1 つのレビューに混ざる。問い 10 の (b)）
 
+Known inconsistency（PR #1262 のレビュー、2026-12-12）:
+  BreadcrumbBar の左右（PR の問い 5）と、NavigationView の左の形の上下（P20、PR の問い 1）は、端で回らない。WinUI に合わせた形である（`controls/dev/Breadcrumb/BreadcrumbBar.cpp` 441 行目のループは端で終わり、`NavigationView/NavigationView.cpp` 3282〜3287 行目の `FocusNextDownItem`・`FocusNextUpItem` も端で止まる）。ほかの組は端で回る。行 B1 の RadioGroup（設計書 §13.1 の 362 行目、問い 13）、行 B3 の Tabs・Stepper・SegmentedButton（665・1013・1017・1020 行目）である。Fluent v9 の `NavDrawerBody` と `Breadcrumb` の矢印も回る（`react-nav/library/src/components/NavDrawerBody/useNavDrawerBody.ts` 23〜25 行目、`react-breadcrumb/library/src/components/Breadcrumb/useBreadcrumb.ts` 74〜75 行目の `circular: true`）。問い 5 を聞いた時、(b) の欠点に「行 B3 の帯と同じにならない」と書いたが、B3 の帯は回るので、この理由は誤りだった。決定は WinUI の行に基づくので変えていない。問い直すかはオーナーが決める
+
 ---
 
 ## タッチとペン
