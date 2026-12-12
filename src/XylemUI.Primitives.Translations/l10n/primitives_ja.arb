@@ -76,6 +76,8 @@
   "ratingRoleDescription": "評価スライダー",
   "switchRoleDescription": "トグル スイッチ",
   "splitButtonRoleDescription": "分割ボタン",
+  "showMenuTooltip": "メニューを表示",
+  "@showMenuTooltip": {"x-xylem-flutter": "material"},
   "minimizeButtonLabel": "最小化",
   "maximizeButtonLabel": "最大化",
   "restoreButtonLabel": "元に戻す",

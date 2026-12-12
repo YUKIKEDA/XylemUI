@@ -89,6 +89,8 @@
   "@switchRoleDescription": {"description": "The kind of part assistive technology reads for a switch, over the button's own (design §13.1, \"種類の名前\"; WinUI's UIA_AP_TOGGLESWITCH)."},
   "splitButtonRoleDescription": "Split Button",
   "@splitButtonRoleDescription": {"description": "The kind of part assistive technology reads for a split button, over the button's own (design §13.1, \"種類の名前\"; UIA's SplitButton control type, which WinUI's split buttons return)."},
+  "showMenuTooltip": "Show menu",
+  "@showMenuTooltip": {"description": "What assistive technology reads after the name of a split button and a drop-down button: the description of the part that opens the popup (design §13.1, \"組み込みの文言\"); Flutter's tooltip of a button that shows a popup menu.", "x-xylem-flutter": "material"},
   "minimizeButtonLabel": "Minimize",
   "@minimizeButtonLabel": {"description": "The name of a title bar's button that minimizes the window, which assistive technology reads (design §13.1, \"タイトルバー\")."},
   "maximizeButtonLabel": "Maximize",

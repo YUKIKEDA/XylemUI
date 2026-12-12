@@ -64,6 +64,8 @@
   "@dialogLabel": {"x-xylem-flutter": "material"},
   "alertDialogLabel": "अलर्ट",
   "@alertDialogLabel": {"x-xylem-flutter": "material"},
+  "showMenuTooltip": "मेनु देखाउनुहोस्",
+  "@showMenuTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "बन्द गर्नुहोस्",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "previousMonthTooltip": "अघिल्लो महिना",

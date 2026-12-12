@@ -64,6 +64,8 @@
   "@dialogLabel": {"x-xylem-flutter": "material"},
   "alertDialogLabel": "అలర్ట్",
   "@alertDialogLabel": {"x-xylem-flutter": "material"},
+  "showMenuTooltip": "మెనూను చూపు",
+  "@showMenuTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "మూసివేయండి",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "previousMonthTooltip": "మునుపటి నెల",

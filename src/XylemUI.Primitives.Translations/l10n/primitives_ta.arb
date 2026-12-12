@@ -64,6 +64,8 @@
   "@dialogLabel": {"x-xylem-flutter": "material"},
   "alertDialogLabel": "விழிப்பூட்டல்",
   "@alertDialogLabel": {"x-xylem-flutter": "material"},
+  "showMenuTooltip": "மெனுவைக் காட்டு",
+  "@showMenuTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "மூடுக",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "previousMonthTooltip": "முந்தைய மாதம்",

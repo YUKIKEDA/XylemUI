@@ -76,6 +76,9 @@
 //                              CPU time, the bytes allocated, and the cache's counts (row IM1, 3a)
 //   listbox                    no window: a list box of 10,000 items, and one in 100 groups: the arrows', typing's, the band's,
 //                              and the staying headers' steps, timed by stage, with their bytes (row B4, ListBoxCost.cs)
+//   tree                       no window: trees of 11,000 rows, of a node with 10,000 children, and 10 deep: the keys', the open
+//                              nodes' set's, the checks', and the staying ancestors' steps, timed by stage, with their bytes
+//                              (row B4, TreeCost.cs)
 //   menu                       a 10-item menu over the todo sample: the frame that opens it, and its key and hover frames (row P02d)
 //   menubar                    a 5-item menu bar over the todo sample: the frames that select it, move in it, open a menu, and switch menus (row P02d3)
 //   dialog                     a confirm dialog over 1,000 buttons: the frame that opens it, its steady, Tab, and motion frames, and ConfirmAsync (row B7)
@@ -119,6 +122,10 @@
 //                              drags and keys, the bytes per frame with a drag's press and move frames apart, and the layouts
 //   viewbox                    a viewbox the window's width stretches, over 1,012 nodes of rows of text and boxes: the input,
 //                              layout, and frame stages of a resize, its bytes, and the layouts under the viewbox (row B3)
+//   overflow                   no window: a toolbar of 20 commands that hides those that do not fit, in the Core mechanism (a) and in
+//                              the trial that writes the first that does not fit to a signal and lays out again (b): the input,
+//                              layout, second layout, and frame stages of resizes that hide and show commands and that keep them,
+//                              their bytes, and the layouts (row B5, OverflowCost.cs)
 //   touchpad                   a frame's poll of a hidden window's DirectManipulation viewport with no contact (row I1c)
 //   segment                    grapheme clusters and line break opportunities of a screen of text, per character (row T1)
 //   record-text                no window: the text of a record of each kind, the type's name in a NativeAOT publish and the
@@ -297,6 +304,7 @@ return scenario switch
     ),
     "menu" => MenuCost.Run(),
     "listbox" => ListBoxCost.Run(),
+    "tree" => TreeCost.Run(),
     "dialog" => args.Length > 2 && args[1] == "--count" ? DialogCost.Count(args[2], Number(3, 1_000)) : DialogCost.Run(),
     "datepicker" => args.Length > 1 && args[1] == "--close-parts" ? DatePickerCost.CloseParts(Number(2, 1_000))
     : args.Length > 2 && args[1] == "--opens" ? DatePickerCost.Profile(Number(2, 2_000))
@@ -304,6 +312,7 @@ return scenario switch
     "datetimefield" => DateTimeFieldCost.Run(),
     "rollingpicker" => RollingPickerCost.Run(a11yTree: args.Contains("--a11y-tree")),
     "button-make" => ButtonMakeCost.Run(),
+    "text-edit" => TextEditCost.Run(),
     "form" => FormCost.Run(accessKit: args.Contains("--accesskit"), treeOnly: args.Contains("--a11y-tree")),
     "actions" => ActionCost.Run(),
     "keymap" => args.Contains("--first-pieces") ? KeymapCost.FirstPieces() : KeymapCost.Run(countFaults: !args.Contains("--no-faults")),
@@ -324,6 +333,7 @@ return scenario switch
     "slider" => SliderCost.Run(),
     "selection" => SelectionCost.Run(),
     "viewbox" => ViewboxCost.Run(),
+    "overflow" => OverflowCost.Run(),
     "animations" => AnimationCost.Run(),
     "frames-heavy" => Frames.Run(Number(2, 120), heavy: Number(1, 20_000), warp: false),
     "event-latency" => EventLatency.Run(Number(1, 100), External.Option(args, "--presentmon")),

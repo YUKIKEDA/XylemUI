@@ -165,6 +165,15 @@ internal static partial class LayoutEngine
         );
         (float min, float max) = result.IntrinsicWidths(context.Shaper);
         shaped.Fill(min, max);
+
+        // A leaf with line limits counts its height in lines of the style's font, which an empty text has (design §13.1, "Fields
+        // that grow with their content").
+        if (leaf.MinLines > 0)
+        {
+            FontMatch match = FontFallback.ResolveWithFallback(context.Fonts, " ", 0, style.Language, style.Font);
+            shaped.FillStyleLine(MetricsOf(match.Font!, style.Size * match.Scale, style.Size));
+        }
+
         return shaped;
     }
 

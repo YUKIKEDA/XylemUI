@@ -64,6 +64,8 @@
   "@dialogLabel": {"x-xylem-flutter": "material"},
   "alertDialogLabel": "മുന്നറിയിപ്പ്",
   "@alertDialogLabel": {"x-xylem-flutter": "material"},
+  "showMenuTooltip": "മെനു കാണിക്കുക",
+  "@showMenuTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "അടയ്ക്കുക",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "previousMonthTooltip": "മുമ്പത്തെ മാസം",

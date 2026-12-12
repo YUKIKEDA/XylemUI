@@ -15,7 +15,8 @@ public static partial class Primitive
     /// open; the keys also focus the popup's first node that takes the focus, and a press leaves the focus on the button. Down opens
     /// it with its first node focused, and Up with its last. A press on the button while the popup is open only closes it: the popup
     /// takes a press outside it (<see cref="PopupOptions.ConsumeOutsidePress"/> is always on). Assistive technology reads a button
-    /// that opens and closes. It has no look.
+    /// that opens and closes, described as "Show menu" in the window's language unless the app gives a description. It has no
+    /// look.
     /// </summary>
     /// <param name="content">The content: a node of the current tree with no parent.</param>
     /// <param name="isOpen">Whether the popup is open, written both ways.</param>
@@ -33,7 +34,7 @@ public static partial class Primitive
         UiTree tree = button.Tree!;
         NodeHandle node = button.Node;
         var state = new PopupButtonState(tree, node, isOpen, popup, options);
-        tree.SetPartAccessibility(node, Roles.Button);
+        DescribeOpener(button);
 
         // An access text in the content opens the popup as Enter does (design §13.1, "Access keys").
         RegisterHost(tree, node, ButtonHost.Instance);
@@ -68,8 +69,9 @@ public static partial class Primitive
     /// F4, Alt+Down, and Down open the popup with its first node that takes the focus focused. A press on the primary part runs it,
     /// and a press on the other part opens the popup, or closes it when it is open; a press leaves the focus on the button. While the
     /// popup is open, a press outside it only closes it (<see cref="PopupOptions.ConsumeOutsidePress"/> is always on). Assistive
-    /// technology reads a button that opens and closes, named by the primary part, which is a button inside it; the other part is
-    /// left out of the accessibility tree. It has no look.
+    /// technology reads a button that opens and closes, named by the primary part, which is a button inside it, and described as
+    /// "Show menu" in the window's language unless the app gives a description; the other part is left out of the accessibility
+    /// tree. It has no look.
     /// </summary>
     /// <param name="content">The primary part's content: a node of the current tree with no parent.</param>
     /// <param name="onClick">What the primary part runs, in the scope current now.</param>
@@ -262,7 +264,7 @@ public static partial class Primitive
         var state = new PopupButtonState(tree, split.Node, isOpen, popup, options);
         _ = opener.On(PointerEventKind.Click, EventPhase.Bubble, state.Click);
         tree.SetPartAccessibility(opener.Node, Roles.Excluded);
-        tree.SetPartAccessibility(split.Node, Roles.Button);
+        DescribeOpener(split);
         DescribeRole(split, static strings => strings.SplitButtonRoleDescription);
         _ = split.LabelledBy(primary);
 
@@ -270,6 +272,21 @@ public static partial class Primitive
         RegisterHost(tree, primary.Node, new PrimaryPartHost(split.Node));
         split = split.PartKeyContext(PrimitiveKeyBindings.SplitButtonContext).OnAction<SplitButtonActions.Open>(state.OpenFromKey);
         return WithButtonKeys(split, acceptsEnter: true, primary.Node);
+    }
+
+    // Makes a node a button whose description says that it opens the popup, in the window's language (design §13.1, "組み込みの文言"):
+    // a drop-down button's node, and a split button's parent, which stands for its part that opens. The app's description wins.
+    private static void DescribeOpener(Element part)
+    {
+        IReadOnlySignal<PrimitiveStrings> strings = PrimitiveStrings.Use();
+        UiTree tree = part.Tree!;
+        NodeHandle node = part.Node;
+
+        // The effect goes with the scope that made the node, which frees it: it never runs for a freed node.
+        _ = Effect.Create(() =>
+        {
+            tree.SetPartAccessibility(node, Roles.Button with { Description = strings.Get().ShowMenuTooltip });
+        });
     }
 
     // The part of a split button that opens the popup, around its arrow.

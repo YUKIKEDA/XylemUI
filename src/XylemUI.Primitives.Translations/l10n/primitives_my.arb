@@ -64,6 +64,8 @@
   "@dialogLabel": {"x-xylem-flutter": "material"},
   "alertDialogLabel": "သတိပေးချက်",
   "@alertDialogLabel": {"x-xylem-flutter": "material"},
+  "showMenuTooltip": "မီနူး ပြရန်",
+  "@showMenuTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "ပိတ်ရန်",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "previousMonthTooltip": "ယခင်လ",

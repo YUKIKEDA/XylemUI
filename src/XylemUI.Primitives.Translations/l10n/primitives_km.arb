@@ -64,6 +64,8 @@
   "@dialogLabel": {"x-xylem-flutter": "material"},
   "alertDialogLabel": "ជូនដំណឹង",
   "@alertDialogLabel": {"x-xylem-flutter": "material"},
+  "showMenuTooltip": "បង្ហាញ​ម៉ឺនុយ",
+  "@showMenuTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "បិទ",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "previousMonthTooltip": "ខែមុន",

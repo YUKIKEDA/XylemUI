@@ -66,6 +66,21 @@ In LC1 and A1, after the owner had ordered this section's first form (PR #852) t
 
 In RC1 the agent opened PR #846, wrote that the Issue of LC1 came next, and did nothing for two hours until the owner asked; before that it had worked one row at a time and read each PR's checks before going on. The owner ordered the parallel way of working and that no second passes idle (2026-11-13, after PR #846). On 2026-11-28 the agent broke it again: it ran the gates, mutants, and measurements of PRs #986 and #988 one after another, ended turn after turn with "waiting for the gate", and started no other row, while row LC3's design was merged and row TB1's Grill had not begun; the owner asked a second time. Running heavy work one at a time limits the runs, not the work: a turn does not end on a line that says what is waiting, it names the row being worked on meanwhile.
 
+## Review fixes do not wait for measurements
+
+The exclusive queue (`gate.queue`, `.cursor/rules/workflow.mdc`) runs one measurement at a time for every row on the machine, so a fix held for a measurement waits for the whole queue.
+
+- After a review, the fixes that need no measurement (tests, code, documents, the PR body) are pushed at once, after the shared gate. They do not wait for a measurement in the queue.
+- Each item that needs a measurement is pushed as its own commit when its run ends. The reply to the review says which items still wait for a measurement (`.cursor/rules/review-comments.mdc`).
+- While review fixes are not pushed, no measurement that the review did not ask for is queued.
+
+On 2026-12-12 eight reviewed PRs waited hours for their fixes; most authors held every fix until their measurements ended. Ten runs stood in the queue, and b3f's measurement started 87 minutes after it joined the queue. The owner asked why eight PRs were piling up (Issue #1289).
+
+```text
+# BAD — the review asks for a test, a doc fix, and a new figure; all three wait in the branch for the measurement, behind ten queued runs
+# GOOD — the test and the doc fix are pushed now; the reply says the figure waits for its run; the figure follows as its own commit
+```
+
 ## Long runs do not hold the working tree
 
 A benchmark, a NativeAOT publish, or a profile keeps the tree busy for minutes.

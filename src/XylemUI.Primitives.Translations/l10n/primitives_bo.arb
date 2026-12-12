@@ -64,6 +64,8 @@
   "@dialogLabel": {"x-xylem-flutter": "material"},
   "alertDialogLabel": "གསལ་བརྡ།",
   "@alertDialogLabel": {"x-xylem-flutter": "material"},
+  "showMenuTooltip": "ཐོ་གཞུང་སྟོན་པ།",
+  "@showMenuTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "སྒོ་རྒྱག་པ།",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "previousMonthTooltip": "ཟླ་བ་སྔོན་མ།",

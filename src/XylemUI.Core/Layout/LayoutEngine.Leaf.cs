@@ -50,11 +50,13 @@ internal static partial class LayoutEngine
             ContentSpace(input.Available.Height.OrDefinite(nodeSize.Height), min.Height, max.Height, contentInset.Height)
         );
         Size content = default;
+        float contentHeight = 0;
         if (measure is not null || text is not null)
         {
             OptionalSize knownContent = commit ? OptionalSize.None : input.KnownDimensions.Minus(contentInset);
             MeasureResult measured = MeasureContent(tree, handle, measure, text, knownContent, available, commit);
             content = measured.Size;
+            contentHeight = text is { MinLines: > 0 } ? LinesHigh(text, content.Height) : content.Height;
             baseline = paddingBorder.Top + measured.FirstBaseline;
             if (commit && text?.Ranges is { HasInlines: true } ranges)
             {
@@ -62,7 +64,7 @@ internal static partial class LayoutEngine
             }
         }
 
-        OptionalSize size = nodeSize.Or(new OptionalSize(content.Width + contentInset.Width, content.Height + contentInset.Height)).Clamp(min, max);
+        OptionalSize size = nodeSize.Or(new OptionalSize(content.Width + contentInset.Width, contentHeight + contentInset.Height)).Clamp(min, max);
 
         // A leaf with an aspect ratio is at least as high as its width gives (Taffy's compute_leaf_layout); its maximum does not
         // follow the ratio there.
@@ -78,6 +80,16 @@ internal static partial class LayoutEngine
         }
 
         return result;
+    }
+
+    // The height of a text leaf with line limits: its lines' height held between its fewest and most lines of the style's font, as
+    // Avalonia's TextBox measures its presenter (TextBox.cs, MeasureOverride, 12.1.4 lines 2707 to 2743). The lines past the most
+    // overflow the box (CommitLeafContent), so that the scroll container above scrolls to them.
+    private static float LinesHigh(TextLeaf text, float height)
+    {
+        float line = EmptyTextLine(text).Height;
+        height = Math.Max(height, text.MinLines * line);
+        return text.MaxLines > 0 ? Math.Min(height, text.MaxLines * line) : height;
     }
 
     // Keeps a committed leaf's scrollable overflow where its content is larger than its content box: the content from the padding
