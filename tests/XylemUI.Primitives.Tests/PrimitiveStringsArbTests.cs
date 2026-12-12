@@ -41,6 +41,9 @@ public sealed class PrimitiveStringsArbTests
         "cancelButtonLabel",
         "dialogLabel",
         "alertDialogLabel",
+        "aboutListTileTitle",
+        "viewLicensesButtonLabel",
+        "licensesPageTitle",
         "previousMonthTooltip",
         "nextMonthTooltip",
         "selectYearSemanticsLabel",
@@ -91,13 +94,13 @@ public sealed class PrimitiveStringsArbTests
     ];
 
     /// <summary>
-    /// The template has the 76 keys of the design: the 42 that take Flutter's material messages, marked with
-    /// <c>"x-xylem-flutter": "material"</c> (the 28 keys' names, row B7's four dialog words, the title bar's close button, the
-    /// calendar's 4, the date picker's 3, and the segmented field's hour and minute, design §13.1, "日付と時刻の組"), and the 34 of
-    /// its own, unmarked (the 7 keys' names, the rating's 4, the kinds of a switch and a split button in WinUI's English, the title
-    /// bar's minimize, maximize, and restore buttons, design §13.1, "タイトルバー", the tab strip's 2 scroll buttons, design §13.1,
-    /// "入れ物の組", the calendar's 6, the date picker's 4, the segmented field's 5 other segment names, and the form frame's
-    /// required error, row B9); each key has an
+    /// The template has the 79 keys of the design: the 45 that take Flutter's material messages, marked with
+    /// <c>"x-xylem-flutter": "material"</c> (the 28 keys' names, row B7's four dialog words and the about dialog's three, the title
+    /// bar's close button, the calendar's 4, the date picker's 3, and the segmented field's hour and minute, design §13.1, "日付と時刻の
+    /// 組"), and the 34 of its own, unmarked (the 7 keys' names, the rating's 4, the kinds of a switch and a split button in WinUI's
+    /// English, the title bar's minimize, maximize, and restore buttons, design §13.1, "タイトルバー", the tab strip's 2 scroll buttons,
+    /// design §13.1, "入れ物の組", the calendar's 6, the date picker's 4, the segmented field's 5 other segment names, and the form
+    /// frame's required error, row B9); each key has an
     /// <c>@key</c> with a description, and no <c>@key</c> is without its key.
     /// </summary>
     /// <remarks>
@@ -108,7 +111,7 @@ public sealed class PrimitiveStringsArbTests
     /// - Read the file as JSON; collect the keys, the keys whose <c>@key</c> has <c>x-xylem-flutter</c>, and the descriptions.
     ///
     /// Expected:
-    /// - The keys are the 76 above; the marked keys are the 42, each with the value "material"; every <c>@key</c> belongs to a
+    /// - The keys are the 79 above; the marked keys are the 45, each with the value "material"; every <c>@key</c> belongs to a
     ///   key and has a description that is not empty.
     /// </remarks>
     [Fact]

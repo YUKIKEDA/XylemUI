@@ -180,16 +180,16 @@ public sealed class PrimitiveTranslationsTests
     /// Preconditions:
     /// - This test app, which declares ps; Flutter 3.47.8's material_ps.arb has the English for 30 of the keys the template
     ///   takes from it, no text for selectYearSemanticsLabel, and Pashto for closeButtonLabel, the four words of the dialogs (OK,
-    ///   Cancel, Dialog, Alert), and the calendar's previousMonthTooltip and nextMonthTooltip; its currentDateLabel is "Date of
-    ///   today", not the template's "Today", and its datePickerHelpText "SELECT DATE", not "Select date", so each is taken as a text
-    ///   of its own.
+    ///   Cancel, Dialog, Alert), the about dialog's title and its two words of the licenses, and the calendar's previousMonthTooltip
+    ///   and nextMonthTooltip; its currentDateLabel is "Date of today", not the template's "Today", and its datePickerHelpText
+    ///   "SELECT DATE", not "Select date", so each is taken as a text of its own.
     ///
     /// Steps:
     /// - Read the untranslated keys of ps.
     ///
     /// Expected:
-    /// - Every key of the template, primitives_en.arb, in its order, but the nine translated keys: 67 keys (Flutter's Pashto has the
-    ///   English for the segmented field's hour and minute too).
+    /// - Every key of the template, primitives_en.arb, in its order, but the twelve translated keys: 67 keys (Flutter's Pashto has
+    ///   the English for the segmented field's hour and minute too).
     /// </remarks>
     [Fact]
     public void Pashto_ListsTheCopiesOfTheEnglishAsUntranslated()
@@ -203,6 +203,9 @@ public sealed class PrimitiveTranslationsTests
             "cancelButtonLabel",
             "dialogLabel",
             "alertDialogLabel",
+            "aboutListTileTitle",
+            "viewLicensesButtonLabel",
+            "licensesPageTitle",
             "previousMonthTooltip",
             "nextMonthTooltip",
             "currentDateLabel",
