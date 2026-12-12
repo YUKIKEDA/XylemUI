@@ -85,11 +85,12 @@ a11y の木の無い `form`:
 
 **layout と配送:** 文字の変わる行（`plain_toggle_`）は、変わらない行（`plain_short_`）より layout が 2.2 µs と 4.0 µs 長い。文字の変わった葉を整形して置き直す分である。`form_` と `plain_toggle_` の差は、layout で 0.9 µs と 0.7 µs、配送で 0.3 µs と 0.2 µs で、検証（規則の呼び出しと誤りのシグナルへの書き込み）と、知らせが変わる時の Effect（状態の書き直し、知らせの文字）である。
 
-**描く段:** 文字が変わるかどうかは、描く段にほとんど出ない（`plain_toggle_` と `plain_short_` の差は −1.4 µs から 2.0 µs）。`form_` は `plain_toggle_` より 1.7〜2.6 µs 長い。次のように調べたが、原因までは突き止めていない。
-- 木の中身は同じである。始めた後のフレームの字形の数は、`plain_short_`・`plain_toggle_`・`form_` のどれも 1,390、描く命令は 501 だった。
-- 測る順のせいではない。`form_` を最初に測る並べ方の発行と交互に 3 回ずつ走らせても、6 組のうち 5 組で `form_` の描く段のほうが長かった。
-- 時間は文字を描く処理に集まっている。`form_` だけと `plain_toggle_` だけを走らせる写しを、それぞれ 1 回サンプルした。フレーム（`WindowFrames.RunFrame`）のサンプルは 4,429 と 3,987 だった。差の 442 のうち 410 は `WindowFrames.Build` で、その中では `DrawText` が +310、`DisplayList.DrawLine` が +184、`GlyphAtlas.Lookup` が +124 だった。
-- 字形と命令の数が同じなのに、文字を描く処理が長い理由は追えていない。µs で 1.7〜2.6（描く段の約 2%）である。
+**描く段:** 文字が変わるかどうかは、描く段にほとんど出ない（`plain_toggle_` と `plain_short_` の差は −1.4 µs から 2.0 µs）。`form_` は `plain_toggle_` より 1.7〜2.6 µs 長い。これは、行の文字の葉がヒープのどこに置かれるか（データの置き場所）による。同じ実行ファイルの中の 2 つの場面なので、命令は同じである（bench の規則の「2 つのビルドを比べる」は当たらず、比べるのはデータである）。次のように確かめた。
+- 描く仕事の量は同じである。始めた後のフレームの字形の数は、3 つの場面のどれも 1,390、描く命令は 501 だった（JIT の写しで `WindowFrames.List` から数えた）。
+- 字形の表の引きも同じである。"c" を打つ 1,420 回とその戻しで、`GlyphAtlas.Lookup` の呼び出しは、`plain_toggle_` も `form_` も 4,225,921 回だった。表の鍵は 34 個で、37 の桶の中で最も長い鎖は 2、鍵ごとの平均の比べる回数は 1.32 と 1.26 で、`form_` のほうが短い（JIT の写しで数えた）。
+- 測る順のせいではない。`form_` を最初に測る並べ方の発行と交互に 3 回ずつ走らせても、6 組のうち 5 組で `form_` のほうが長かった。
+- 時間は文字を描く処理に集まっている。`form_` だけと `plain_toggle_` だけを走らせる写しを、それぞれ Visual Studio の収集器で 1 回サンプルした。フレーム（`WindowFrames.RunFrame`）のサンプルは 4,429 と 3,987 だった。差の 442 のうち 410 は `WindowFrames.Build` で、その中では `DrawText` が +310、`DisplayList.DrawLine` が +184、`GlyphAtlas.Lookup` が +124 だった。呼び出しの回数と引く鍵が同じなので、1 回あたりのメモリの読みが遅い。
+- 置き場所で描く段が変わる。`form_` の行は、文字の葉の間に `Field` の物（1 行 2,837.6 B）を作る。`plain_toggle_` の各行で、TextField の前と後に 1,400 B の配列を 1 つずつ作って持たせた写しを、元の発行と交互に 3 回ずつ走らせた。その写しの `plain_toggle_` の描く段は、9 組のうち 7 組で 102.2〜104.2 µs になり、元の 90.4〜102.0 µs より長くなって、`form_`（2 つの発行の 18 回で 95.6〜107.2 µs）と並んだ。
 
 ## a11y の段（PR #1231 のレビュー B1）
 
@@ -107,7 +108,7 @@ a11y の木の無い `form`:
 | 同じ、AccessKit | — | — | 4,100.7 µs | |
 
 - **地図の作り直し 0:** 誤りが出たり消えたりしても、`Field` の関係は変わらない。`Field` は知らせのノードをずっと error-message に持ち、Invalid だけを切り替え、木は Invalid の間だけ error-message を AccessKit に渡す（PR #1231 の問い 3、設計 §4.4.1「error-message を渡す時」）。前は誤りが消えるたびに関係を外し、出るたびに付けていた。その時は、行 AX3 の対象の地図を、誤りの切り替え 5,680 回のうち 4,260 回で作り直した。誤りが出る 1 打ごとに、120 B（`List<NodeHandle>` の物の 32 B と、`NodeHandle` 4 つの配列の 88 B）も割り当てていた
-- **a11y の木がある時の割り当て:** 誤りが出る Backspace の 1,000 回は、`plain_short_` が 208,792 B、`plain_toggle_` が 240,792 B、`form_` が 272,792 B である（どの形でも、木だけでも AccessKit でも同じ）。差の 32 B は、文字が "" から "Short" に戻った葉の a11y の名前の文字列 "Short"（`AccessibilityTree.FoldName` の `Kept` が `StringBuilder.ToString` で作る。.NET の文字列で 32 B）である。`form_` の残りの 32 B は、`Field` の節の説明（Invalid の間は error-message の文字 "Short" を先頭に持つ。`DescriptionOf` の `Kept`）である。名前と説明の文字列を、文字が変わった時に作るのは a11y の木の作りで、`plain_toggle_` にも出る。誤りが消える 1 打（文字が空になる）は割り当てない
+- **a11y の木がある時の割り当て:** 誤りが出る Backspace の 1,000 回は、`plain_short_` が 208,792 B、`plain_toggle_` が 240,792 B、`form_` が 272,792 B である（どの形でも、木だけでも AccessKit でも同じ）。差の 32 B（Issue #1236 に所見として足した）は、文字が "" から "Short" に戻った葉の a11y の名前の文字列 "Short"（`AccessibilityTree.FoldName` の `Kept` が `StringBuilder.ToString` で作る。.NET の文字列で 32 B）である。`form_` の残りの 32 B は、`Field` の節の説明（Invalid の間は error-message の文字 "Short" を先頭に持つ。`DescriptionOf` の `Kept`）である。名前と説明の文字列を、文字が変わった時に作るのは a11y の木の作りで、`plain_toggle_` にも出る。誤りが消える 1 打（文字が空になる）は割り当てない
 - **木だけの約 22〜25 µs（行 Q23、Issue #1236 で直す）:** `plain_toggle_` にも同じだけ出るので、`Field` の費用ではない。文字の葉の文字が変わると、木はその葉を `_marked` に入れる。`AccessibilityTree.Update` は、子の並びが変わったかどうかにかかわらず `AddWork(Owner(parent))` で、葉の親の、a11y の節を持つ最も近い祖先（owner）を作り直す。`Refresh` は `Collect(owner)` で、owner の下の役の無いノードを全部辿る。この場面では、行も列も（`form_` では `Field` も）役を持たないので、owner は窓の根で、木の全部を辿る。各 `Field` の並べ方の箱に役 Group を付けた写し（`f72e8e3c` に足し、発行してから戻したもの）を木だけで走らせると、誤りが消える・出る 1 打の a11y の段は 3.0 µs と 2.8 µs になった。`form_` と `plain_toggle_` の差（2.3〜2.5 µs）は、`Field` の節の状態（Invalid）と説明を書き直す分である
 - **AccessKit の分:** AccessKit と木だけの差は、`plain_toggle_` で 30.0 µs と 34.7 µs、`form_` で 33.7 µs と 50.9 µs である。`form_` の誤りが出る 1 打が長いのは、Invalid と説明の変わった `Field` の節の分である。`Validate()` の後の 3.94 ms は、次の節でプロファイルした
 
