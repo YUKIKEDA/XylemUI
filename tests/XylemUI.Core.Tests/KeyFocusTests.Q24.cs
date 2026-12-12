@@ -42,15 +42,15 @@ public sealed partial class KeyFocusTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A started scene: a box with no input of its own at (0, 0, 100, 100) holding a focusable child at (10, 10, 50, 50); the box
-    ///   marked inert and drawn.
+    /// - A started scene: a box with no input of its own at (0, 0, 100, 100) holding a focusable child at (10, 10, 50, 50) that counts
+    ///   the downs it gets; the box marked inert and drawn.
     ///
     /// Steps:
     /// - Focus the child; press and release at (30, 30). Take the mark off and draw; press and release at (30, 30).
     ///
     /// Expected:
-    /// - While inert, the focus call fails and the press focuses nothing (the child writes no hit region); after, the press focuses
-    ///   the child.
+    /// - While inert, the focus call fails, and the press reaches no handler of the child and focuses nothing (the child writes no hit
+    ///   region); after, the press reaches the child once and focuses it.
     /// </remarks>
     [Fact]
     public void InertNode_WithNoInput_KeepsTheFocusAndThePressFromItsSubtree() =>
@@ -59,6 +59,8 @@ public sealed partial class KeyFocusTests
             var scene = new Scene();
             NodeHandle box = scene.Place(scene.Root, 0, 0, 100, 100);
             NodeHandle child = scene.Focusable(box, 10, 10, 50, 50);
+            int downs = 0;
+            scene.Tree.AddPointerHandler(child, PointerEventKind.Down, EventPhase.Bubble, (in PointerEvent _) => downs++);
             scene.Start();
             scene.Tree.SetInert(box, inert: true);
             scene.Draw();
@@ -67,12 +69,14 @@ public sealed partial class KeyFocusTests
             scene.Press(30, 30);
             scene.Release(30, 30);
             NodeHandle afterInertPress = scene.Tree.Focus.Focused;
+            int inertDowns = downs;
             scene.Tree.SetInert(box, inert: false);
             scene.Draw();
             scene.Press(30, 30);
             scene.Release(30, 30);
 
             Assert.False(focused);
+            Assert.Equal((0, 1), (inertDowns, downs));
             Assert.NotEqual(child, afterInertPress);
             Assert.Null(scene.Tree.Nodes.GetRef(box).Input);
             Assert.Equal(child, scene.Tree.Focus.Focused);
