@@ -76,6 +76,11 @@ public static partial class Primitive
         private DateFormatter? _format;
         private LocaleData? _formatLocale;
 
+        // The form field around the picker, or none, and the short date with a year of four digits its messages write.
+        private FieldContext? _field;
+        private DateFormatter? _fourDigits;
+        private LocaleData? _fourDigitsLocale;
+
         // Which fields the last reading found wrong.
         private bool _startInvalid;
         private bool _endInvalid;
@@ -100,16 +105,24 @@ public static partial class Primitive
 
         private bool IsOpen => _block.Popup is { Closing: false };
 
+        // Whether an empty value is a problem: the picker's option or the form field's (design §13.1, "必須").
+        private bool Required => _options.Required || _field?.Required == true;
+
         public Element Build()
         {
             _locale = Localization.Data.Use();
             _strings = PrimitiveStrings.Use();
+            _field = FieldContext.Current.Use();
 
-            // The fields are made again when the locale changes, so that their hint shows the new order and separators.
-            IReadOnlySignal<IReadOnlyList<LocaleData>> locale = Computed.Create<IReadOnlyList<LocaleData>>(() => [_locale.Get()]);
-            Element fields = Row();
-            _tree = fields.Tree!;
-            fields = fields.For(locale, static l => l, l => Fields(l.Get()));
+            // The text fields are made outside the form field: the picker reads their text before the form field's validation runs
+            // on Enter (Submit), and relates the form field to its own node (design §13.1, "行 B9 の `Field` との結び方").
+            Element fields = FieldContext.Current.Provide(null, Fields);
+            _ = Effect.Create(() => MarkFields(_strings.Get()));
+            if (_field is { } field)
+            {
+                field.Attach(fields);
+                field.ReportProblem(Computed.Create(ProblemText));
+            }
 
             // The button takes no focus, as Avalonia's (CalendarDatePicker.xaml line 126 at 12.1.4): the keys open the calendar
             // from the field. Assistive technology's Expand and Collapse open and close it.
@@ -153,18 +166,18 @@ public static partial class Primitive
                 .On(FocusEventKind.FocusOut, EventPhase.Bubble, FocusOut);
         }
 
-        // The text fields of a locale: one, or the start and the end of a range that is typed.
-        private Element Fields(LocaleData locale)
+        // The text fields: one, or the start and the end of a range that is typed, in a group that a form field relates to. They are
+        // made once, so that a form field keeps the node it relates to; their hint and their names follow the locale.
+        private Element Fields()
         {
-            PrimitiveStrings strings = Untracked(_strings);
-            string hint = Hint(FormatOf(locale), strings);
             var settings = new TextFieldOptions
             {
-                Placeholder = _options.AllowTextInput ? hint : null,
+                PlaceholderSource = _options.AllowTextInput ? () => Hint(FormatOf(_locale.Get()), _strings.Get()) : null,
                 ReadOnly = !_options.AllowTextInput,
-                OnSubmit = _ => Read(),
+                OnSubmit = _ => Submit(),
             };
             Element start = TextField(_startText, settings);
+            _tree = start.Tree!;
             _start = start.Node;
             if (!_options.AllowTextInput)
             {
@@ -174,16 +187,58 @@ public static partial class Primitive
 
             if (!TwoFields)
             {
-                _end = default;
-                MarkField(_start, null, _startInvalid);
                 return start;
             }
 
             Element end = TextField(_endText, settings);
             _end = end.Node;
-            MarkField(_start, strings.DateRangeStartLabel, _startInvalid);
-            MarkField(_end, strings.DateRangeEndLabel, _endInvalid);
-            return Row(start, end);
+            Element fields = Row(start, end);
+            if (_field is not null)
+            {
+                // The form field's label names the two fields together (question 4 of the hookup to row B9).
+                _tree.SetPartAccessibility(fields.Node, new AccessibilityInfo { Role = SemanticsRole.Group });
+            }
+
+            return fields;
+        }
+
+        // Enter reads the fields, then runs the form field's validation, which then sees the value read (question 5 of the hookup).
+        private void Submit()
+        {
+            Read();
+            _field?.Submitted();
+        }
+
+        // The first and the last day the picker takes: the calendar's, or 100 years around today.
+        private (DateOnly Min, DateOnly Max) Range()
+        {
+            DateOnly today = DateOnly.FromDateTime(_tree.Time.GetLocalNow().DateTime);
+            CalendarOptions? calendar = _options.Calendar;
+            return (calendar?.Min ?? YearsAway(today, -100), calendar?.Max ?? YearsAway(today, 100));
+        }
+
+        // The text of the problem found, which the form field shows: the app's, or the strings of the window's locale with the dates
+        // in a year of four digits (design §13.1, "誤り"). It is written when the problem or the locale changes, not in a frame.
+        private string? ProblemText()
+        {
+            if (_problem.Get() is not { } problem)
+            {
+                return null;
+            }
+
+            if (_options.Message is { } message)
+            {
+                return message(problem);
+            }
+
+            LocaleData locale = _locale.Get();
+            if (_fourDigits is null || _fourDigitsLocale != locale)
+            {
+                (_fourDigits, _fourDigitsLocale) = (FormatOf(locale).WithMinimumYearDigits(4), locale);
+            }
+
+            (DateOnly min, DateOnly max) = Range();
+            return DateInputText.Of(problem, _strings.Get(), _fourDigits, min, max);
         }
 
         private DateFormatter FormatOf(LocaleData locale)
@@ -287,7 +342,7 @@ public static partial class Primitive
             if (!_options.AllowTextInput)
             {
                 bool none = _single is not null ? _single.Peek() is null : _range!.Peek() is null;
-                Report(none && _options.Required ? new DateInputProblem(DateInputError.Empty) : null, none && _options.Required, false);
+                Report(none && Required ? new DateInputProblem(DateInputError.Empty) : null, none && Required, false);
                 return;
             }
 
@@ -308,7 +363,7 @@ public static partial class Primitive
             {
                 Write(value, null);
                 _startText.Set(string.Empty);
-                Report(_options.Required ? new DateInputProblem(DateInputError.Empty) : null, _options.Required, false);
+                Report(Required ? new DateInputProblem(DateInputError.Empty) : null, Required, false);
                 return;
             }
 
@@ -335,7 +390,7 @@ public static partial class Primitive
                 Write(value, null);
                 _startText.Set(string.Empty);
                 _endText.Set(string.Empty);
-                Report(_options.Required ? new DateInputProblem(DateInputError.Empty) : null, _options.Required, false);
+                Report(Required ? new DateInputProblem(DateInputError.Empty) : null, Required, false);
                 return;
             }
 
@@ -377,14 +432,13 @@ public static partial class Primitive
                 return new DateInputProblem(DateInputError.Unreadable);
             }
 
-            DateOnly today = DateOnly.FromDateTime(_tree.Time.GetLocalNow().DateTime);
-            CalendarOptions? calendar = _options.Calendar;
-            if (day < (calendar?.Min ?? YearsAway(today, -100)) || day > (calendar?.Max ?? YearsAway(today, 100)))
+            (DateOnly min, DateOnly max) = Range();
+            if (day < min || day > max)
             {
                 return new DateInputProblem(DateInputError.OutOfRange, day);
             }
 
-            return calendar?.DayDisabled?.Invoke(day) == true ? new DateInputProblem(DateInputError.DisabledDay, day) : null;
+            return _options.Calendar?.DayDisabled?.Invoke(day) == true ? new DateInputProblem(DateInputError.DisabledDay, day) : null;
         }
 
         // The first disabled day of a range, calling the predicate for each day of it (design §13.1, "使える日の範囲と使えない日").
@@ -421,11 +475,16 @@ public static partial class Primitive
             }
 
             (_startInvalid, _endInvalid) = (start, end);
-            PrimitiveStrings strings = Untracked(_strings);
-            MarkField(_start, TwoFields ? strings.DateRangeStartLabel : null, start);
+            MarkFields(Untracked(_strings));
+        }
+
+        // The fields' names, required, and invalid.
+        private void MarkFields(PrimitiveStrings strings)
+        {
+            MarkField(_start, TwoFields ? strings.DateRangeStartLabel : null, _startInvalid);
             if (!_end.IsNone)
             {
-                MarkField(_end, strings.DateRangeEndLabel, end);
+                MarkField(_end, strings.DateRangeEndLabel, _endInvalid);
             }
         }
 
@@ -440,7 +499,7 @@ public static partial class Primitive
             AccessibilityInfo edit = _tree.PartAccessibilityOf(field) ?? Roles.Edit;
             SemanticsStates states =
                 (edit.States & ~(SemanticsStates.Invalid | SemanticsStates.Required))
-                | (_options.Required ? SemanticsStates.Required : 0)
+                | (Required ? SemanticsStates.Required : 0)
                 | (invalid ? SemanticsStates.Invalid : 0);
             _tree.SetPartAccessibility(field, edit with { Name = name ?? edit.Name, States = states });
         }

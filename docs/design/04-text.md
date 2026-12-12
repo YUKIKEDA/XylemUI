@@ -205,6 +205,7 @@ public enum SemanticsStates : ushort
 
 public enum SemanticsLive : byte { Inherit, Off, Polite, Assertive }              // 行 AX1
 public enum SemanticsOrientation : byte { None, Horizontal, Vertical }            // 行 AX1
+public enum SemanticsCurrent : byte { None, True, Page, Step, Location, Date, Time }   // 行 B5（Grill の Q17）。行ごとに足さない規則の例外（下の「行の例外」）
 
 // Step と LargeStep は 0 で「無し」。負・NaN・無限大は ArgumentOutOfRangeException（行 AX1）。
 // with の式はコンストラクターを通らないので、検査は init アクセサーで行う（Level・PositionInSet・SizeOfSet も同じ）
@@ -224,6 +225,7 @@ public sealed record AccessibilityInfo
     public int Level { get; init; }                // 行 AX1。1 から数える。0 は無し。負は ArgumentOutOfRangeException
     public int PositionInSet { get; init; }        // 行 AX1。1 から数える。0 は無し。項目に付ける
     public int SizeOfSet { get; init; }            // 行 AX1。0 は無し。入れ物に付ける
+    public SemanticsCurrent Current { get; init; } // 行 B5。None は書かない。今のページ・段・場所・日・時刻の印（下の「行の例外」）
 }
 
 public static Element Accessible(this Element element, AccessibilityInfo info);
@@ -364,8 +366,8 @@ AccessKit の Windows の adapter がどう決めるか（下の表のもと）:
 | Figure | `Figure`（364） | Group（143） | — | — |
 | Pane | `Pane`（311） | Pane（93） | — | ほかの UIA の provider は埋め込めない（`node.rs` 1125〜1127 行目、行 D12） |
 
-- **日付と時刻の欄（行 B12）:** 表の DateInput・TimeInput・DateTimeInput は「子なし」だが、行 B12 の区切られた欄は、区切りごとに役 SpinButton を持つと決めた（Grill の 13 巡目、Issue #931）。この 2 つは両立しないので、どちらにするかを §13.1「日付と時刻の組」のスパイク S3（Narrator と NVDA での読み上げ）の後で決め、決めた形をこの表に書く（行 B12 の Grill の 1 巡目でオーナーが決定、Issue #1002）
-- **行の例外（行 B1 の Checkable は PR #997 の問い 25 で、行 B12 の今日の印は PR #1003 の問い 9 で決定）:** 上の「AX1 で足す形」は、公開の列挙型を行ごとに足さないとする（Grill の 3 巡目、Issue #863）。行 B1 の `SemanticsStates.Checkable`（§13.1「ボタンの組」の「選べる状態」）は、この規則の意図した例外として足す。理由は 3 つある。AX1 でそろえた値では、役 Button の切り替えボタンが、選ばれていない間に Toggle のパターンを持てず、Invoke のボタンとして読まれる（今の木で正しく出せない）。アプリが `.Accessible` で作る切り替えボタンにも同じ穴がある。同梱の AccessKit がもう運べる値（`toggled` の false）を書くだけで、上流の変更は要らない。AccessKit の `aria_current` は、ロードマップの行 B5 が「今のページ」のために公開の `AccessibilityInfo` に足すと書いている（同梱の accesskit-c が `accesskit_node_set_aria_current` を持つので、上流の変更は要らない）。足す時は、同じく意図した例外として、その理由を行 B5 の設計でこの項に書く。行 B12 の今日の印は、それとは別の型を足さない（行 B12 の設計の PR #1003 の問い 9 でオーナーが決定）。名前に「今日」を足せば今の木で伝わり、`aria-current` が要るかはスパイク S4 で読み上げを比べるまで分からない。要ると分かったら、行 B5 が足す値の DATE を使う（§13.1「日付と時刻の組」の Calendar の a11y）。例外を足す時は、この項にその理由を書く
+- **日付と時刻の欄（行 B12）:** 表の DateInput・TimeInput・DateTimeInput は「子なし」だが、行 B12 の区切られた欄は、区切りごとに役 SpinButton を持つと決めた（Grill の 13 巡目、Issue #931）。この 2 つは両立しないので、どちらにするかを §13.1「日付と時刻の組」のスパイク S3（Narrator と NVDA での読み上げ）の後で決めるとした（行 B12 の Grill の 1 巡目でオーナーが決定、Issue #1002）。S3 の後、欄全体を役 Group、区切りをそれぞれ役 SpinButton にする形 (a) に決めた（[Issue #1002 のコメント 7643323527](https://github.com/YUKIKEDA/XylemUI/issues/1002#issuecomment-7643323527)）。表は変えない。区切られた欄は DateInput・TimeInput・DateTimeInput の役を使わず、この 3 つは「子なし」のまま残る
+- **行の例外（行 B1 の Checkable は PR #997 の問い 25 で、行 B12 の今日の印は PR #1003 の問い 9 で決定）:** 上の「AX1 で足す形」は、公開の列挙型を行ごとに足さないとする（Grill の 3 巡目、Issue #863）。行 B1 の `SemanticsStates.Checkable`（§13.1「ボタンの組」の「選べる状態」）は、この規則の意図した例外として足す。理由は 3 つある。AX1 でそろえた値では、役 Button の切り替えボタンが、選ばれていない間に Toggle のパターンを持てず、Invoke のボタンとして読まれる（今の木で正しく出せない）。アプリが `.Accessible` で作る切り替えボタンにも同じ穴がある。同梱の AccessKit がもう運べる値（`toggled` の false）を書くだけで、上流の変更は要らない。行 B5 の `SemanticsCurrent` と `AccessibilityInfo.Current`（行 B5 の Grill の Q17 で決定、[Issue #1258 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7646496579)）も、この規則の意図した例外として足す。理由は 3 つある。AX1 でそろえた値では、NavigationView の選んだ項目と BreadcrumbBar の最後の項目が「今のページ」であることを支援技術に伝えられない（選ばれた状態は SelectionItem の選択で、「今いる場所」とは違う。Fluent v9 の `NavItem` も `aria-current` を page と false で書く、`react-nav/library/src/components/NavItem/useNavItem.ts` 66 行目、`1f59fc2`）。同梱の AccessKit がもう運べる値を書くだけで、上流の変更は要らない（accesskit-c 0.23.2 の `include/accesskit.h` 157〜163 行目の 7 つの値と 2193〜2194 行目の `accesskit_node_set_aria_current`。accesskit_windows 0.35.2 は False 以外を UIA の AriaProperties の `current=page` などとして出す、`adapters/windows/src/node.rs` 466〜480 行目と 1328 行目）。値を 1 つの行の分だけ足すと、行 B12 の Date と行 B3 の Stepper の Step のために、同じ列挙をまた広げることになる。値は AccessKit と同じ 7 つで（`False` は `None` と呼び、書かない）、行 B5 は NavigationView の選んだ項目（閉じた親が選んだ子を含む時はその親）と BreadcrumbBar の最後の項目に Page を、行 B3 の Stepper の今の段に Step を付ける（Q17。`similar-findings` の規則）。UIA は AriaProperties の文字だけで、Narrator が読み上げるかは行 B5 の実装の PR でオーナーが確かめ、NVDA は行 Q27 で確かめる。行 B12 の今日の印は、それとは別の型を足さない（行 B12 の設計の PR #1003 の問い 9 でオーナーが決定）。名前に「今日」を足せば今の木で伝わり、`aria-current` が要るかはスパイク S4 で読み上げを比べるまで分からない。要ると分かったら、行 B5 が足す値の DATE を使う（§13.1「日付と時刻の組」の Calendar の a11y）。例外を足す時は、この項にその理由を書く
 - **オフでも書く値:** オフの時に `Toggled::False` を書く役は、CheckBox・RadioButton に Switch・MenuItemCheckBox・MenuItemRadio を足す。書かないと Toggle（SelectionItem）が付かない。選ばれていない時に false を書く役は、ListItem に ListBoxItem・TreeItem を足す
 - **Select の役:** Select の一覧と選択肢は ListBox と ListBoxItem にし、内部の状態 `SelectableList` を消す（上の「選択」）。`FindByRole(SemanticsRole.ListItem)` で選択肢を探していたテストは、`ListBoxItem` で探す
 
@@ -1651,7 +1653,7 @@ Primitives の英語の辞書と、行 LC4 の翻訳のパッケージは、モ�
     - 午前と午後は、大文字と小文字を区別せずに序数で比べる（ICU の `matchString` と .NET の `TryParseExact` と同じ。`InvariantGlobalization` の下でも動く）。受けるのは、パターンが書く略の形だけで、広い形と狭い形は受けない。午前と午後の文字の中の空白と全角の記号も、区切りと同じ規則で比べる。CLDR 49（cldr-json 49.0.0 の `cldr-dates-full` の 657 個のロケール）の略の形の午前と午後を別々に数えると、49 個のロケールの 94 個が、中に空白（U+0020・U+00A0・U+202F。多くは U+202F）を持ち、`es-CO` の午後は `p.`U+202F`m.` である（実装の 7 つ目の Grill でオーナーが決定、Issue #906）
     - 全角の記号（U+FF01〜U+FF5E）は対応する ASCII として、全角の空白（U+3000）は空白として比べる。全角の数字を受ける理由（IME の入力と貼り付け）が、区切りの記号にもそのまま当てはまる（`ja` の `２０２６／１１／１４`、`１３：０５`）。比べた 3 つ（`intl`・ICU・.NET）は読まない
   - **時の欄と結果（同じ Grill で、エージェントが比べた形から決めた）:** パターンの `h` は 1〜12 を受けて午前・午後の印を求め、12 時の午前を 0 時にする（`intl` の `parse1To12Hours`、562 行目）。`H` は 0〜23 である。24 時間表示でない書式に `13:05` は読まない。`intl` の `verify`（`date_builder.dart` 113〜118 行目）は 24 時間に直した時を 0〜23 で確かめるだけで `13:05 AM` を通すが、XylemUI は `h` を 1〜12 に限る。日時の結果は `Kind` が `Unspecified`、秒は 0 で、夏時間の飛ぶ時刻は確かめない（書式は時間帯を変換しないため。`intl` の `verify` は地方時に直して比べる）
-  - **生成器の止め:** `"yMd"` に数字の `y`・`M`・`d` 以外の欄があるロケールか、`"jm"` に `h`・`H`・`m`・`a` 以外の欄があるロケールでは、CldrTableGen が止まる。解析が読めない欄を表に入れないためである
+  - **生成器の止め:** `"yMd"` に数字の `y`・`M`・`d` 以外の欄があるロケールか、`"jm"` に `h`・`H`・`m`・`a` 以外の欄があるロケールか、`"jms"` にそれと `s` 以外の欄があるロケール（行 B12 の実装の 3 つ目が足した）では、CldrTableGen が止まる。解析が読めない欄を表に入れないためである
 - **時間帯:** Flutter の 41 個には、時間帯を出す 4 個（`jmv`、`jmz`、`jv`、`jz`）がある。名前は出さず、GMT からの差を出す（下の「範囲に足したもの」）。
 
 **確保とスレッド:**
@@ -1859,7 +1861,8 @@ public sealed class DateFormatter
     // "yMd" の書式だけ。ほかは InvalidOperationException。確保しない
     public bool TryParse(ReadOnlySpan<char> text, out DateOnly value);
 
-    // "yMd" と "jm" をつないだ書式（FromSkeletons）だけ。ほかは InvalidOperationException。確保しない
+    // "yMd" と "jm" か "jms" をつないだ書式（FromSkeletons）だけ。ほかは InvalidOperationException。確保しない
+    // "jms" は行 B12 の実装の 3 つ目で足した（Issue #1002 の 3 つ目の問い 5。秒を見せる区切られた欄の貼り付け）
     public bool TryParse(ReadOnlySpan<char> text, out DateTime value);
 
     // 行 B12 で足す（PR #1003 の問い 23 で決定）。§13.1「日付と時刻の組」

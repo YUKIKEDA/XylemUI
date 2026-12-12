@@ -1,0 +1,85 @@
+using XylemUI.RecordTextSwitches.Primitives;
+
+namespace XylemUI.Primitives;
+
+/// <summary>
+/// The dates a segmented date and time field takes, its seconds and its hours, whether a value is required, where it writes what it
+/// found wrong, and the looks of its segments and its field (design §13.1, "The date and time group", "区切られた欄"). A look of
+/// <see langword="null"/> is the primitive's own: no background.
+/// </summary>
+public sealed record DateTimeFieldOptions
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "DateTimeFieldOptions";
+        }
+
+        var text = RecordText.Begin("DateTimeFieldOptions");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
+    /// <summary>
+    /// Gets the least date the field takes; a value on an earlier day is <see cref="DateInputError.OutOfRange"/>.
+    /// <see langword="null"/>, the default, is today's date 100 years before, as a calendar's. The time has no least.
+    /// </summary>
+    public DateOnly? Min { get; init; }
+
+    /// <summary>
+    /// Gets the greatest date the field takes; a value on a later day is <see cref="DateInputError.OutOfRange"/>.
+    /// <see langword="null"/>, the default, is today's date 100 years after, as a calendar's. The time has no greatest.
+    /// </summary>
+    public DateOnly? Max { get; init; }
+
+    /// <summary>
+    /// Gets what tells the days the field does not take: a value on a day it returns <see langword="true"/> for is
+    /// <see cref="DateInputError.DisabledDay"/>. <see langword="null"/>, the default, takes every day. The field calls it on the UI
+    /// thread when it reads its segments.
+    /// </summary>
+    public Func<DateOnly, bool>? DayDisabled { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the field has a segment of the seconds (the locale's <c>jms</c> in place of <c>jm</c>).
+    /// </summary>
+    public bool ShowSeconds { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether the hours are of 24; <see langword="null"/>, the default, follows
+    /// <see cref="Localization.Use24HourFormat"/> and the locale (design §4.11, "12 or 24 hours").
+    /// </summary>
+    public bool? Use24HourFormat { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether a value is required: a field whose segments are all empty is then
+    /// <see cref="DateInputError.Empty"/>, and the field is required to assistive technology.
+    /// </summary>
+    public bool Required { get; init; }
+
+    /// <summary>
+    /// Gets the signal the field writes what it found wrong to when it read its segments, <see langword="null"/> when nothing was;
+    /// for a range, the first problem of its two fields. <see langword="null"/>, the default, keeps it inside the field.
+    /// </summary>
+    public Signal<DateInputProblem?>? Problem { get; init; }
+
+    /// <summary>
+    /// Gets the text of a problem the field reports to the form field around it (<see cref="Primitive.Field(Element, Func{Element}, FieldOptions?)"/>), which shows it and gives it
+    /// to assistive technology as the error message; <see langword="null"/>, the default, writes the primitives' strings of the
+    /// window's locale (design §13.1, "誤り"). A field outside a form field writes no text: it marks itself invalid, and the app reads
+    /// <see cref="Problem"/>.
+    /// </summary>
+    public Func<DateInputProblem, string>? Message { get; init; }
+
+    /// <summary>
+    /// Gets the look of a segment: given what the segment holds and the node of its text, it returns a node that holds the text,
+    /// which takes the focus. <see langword="null"/>, the default, shows the text with no look.
+    /// </summary>
+    public Func<DateTimeSegment, Element, Element>? Segment { get; init; }
+
+    /// <summary>
+    /// Gets the look of the field: given the row of its segments and the text between them, it returns a node that holds it.
+    /// <see langword="null"/>, the default, shows the row with no look.
+    /// </summary>
+    public Func<Element, Element>? Field { get; init; }
+}

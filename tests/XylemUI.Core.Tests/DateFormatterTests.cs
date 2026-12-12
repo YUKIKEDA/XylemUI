@@ -1401,11 +1401,11 @@ public sealed class DateFormatterTests
     ///   01:05, 11:59, 12:00 (12 PM), 12:30, 13:05, and 23:59 on 2026-02-03 and 9999-12-31.
     ///
     /// Steps:
-    /// - Write each date with yMd and read it back; write each date and time with yMd joined with jm, without and with the 24-hour
-    ///   form, and read it back.
+    /// - Write each date with yMd and read it back; write each date and time with yMd joined with jm, and the same 59 seconds later
+    ///   with yMd joined with jms, without and with the 24-hour form, and read it back.
     ///
     /// Expected:
-    /// - Each text is read, to the value written; a date and time has the Kind Unspecified and no seconds.
+    /// - Each text is read, to the value written; a date and time has the Kind Unspecified, and no seconds with jm.
     ///
     /// The parser reads pm before am and reads digits greedily, so a locale whose am starts with its pm, or a pattern with two number
     /// fields and no separator between them, would be misread; the generator does not stop on either, and CLDR 49 has neither. When
@@ -1432,6 +1432,7 @@ public sealed class DateFormatterTests
             foreach (bool use24HourFormat in new[] { false, true })
             {
                 DateFormatter joined = DateFormatter.FromSkeletons(data, "yMd", "jm", use24HourFormat);
+                DateFormatter seconds = DateFormatter.FromSkeletons(data, "yMd", "jms", use24HourFormat);
                 foreach (DateOnly date in new[] { new DateOnly(2026, 2, 3), new DateOnly(9999, 12, 31) })
                 {
                     foreach (TimeOnly time in times)
@@ -1442,6 +1443,12 @@ public sealed class DateFormatterTests
                         Assert.True(joined.TryParse(text, out DateTime read), tag + ": " + text);
                         Assert.Equal(value, read);
                         Assert.Equal(DateTimeKind.Unspecified, read.Kind);
+
+                        DateTime withSeconds = value.AddSeconds(59);
+                        Assert.True(seconds.TryFormat(withSeconds, buffer, out written));
+                        text = new string(buffer, 0, written);
+                        Assert.True(seconds.TryParse(text, out read), tag + ": " + text);
+                        Assert.Equal(withSeconds, read);
                     }
                 }
             }
@@ -1519,6 +1526,46 @@ public sealed class DateFormatterTests
 
         Assert.Equal(new DateOnly(26, 2, 3), en);
         Assert.Equal(new DateOnly(26, 2, 3), ja);
+    }
+
+    /// <summary>
+    /// A format with a least count of year digits writes each year field with that many digits at least, in the locale's zero, its
+    /// ranges too, and reads what it writes (design §4.11, §13.1 "誤り", PR #1003's question 23).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - en's yMd (M/d/y), ja's (y/M/d), and ar-EG's (d!/M!/y, Arabic-Indic digits), each with at least 4 year digits.
+    ///
+    /// Steps:
+    /// - Write 0026-11-14, 0999-11-14, and 2026-11-14 with en's; 0026-11-14 with ja's and ar-EG's; the range 0026-11-14 to
+    ///   0026-11-20 with en's; read en's text of 0026-11-14 back.
+    /// - Ask for 0 and 5 digits.
+    ///
+    /// Expected:
+    /// - 11/14/0026, 11/14/0999, 11/14/2026; 0026/11/14; ١٤!/١١!/٠٠٢٦; 11/14/0026~–~11/20/0026 (the range of en's yMd, which
+    ///   writes both dates whole); 0026-11-14; the format without the least count still writes 11/14/26.
+    /// - ArgumentOutOfRangeException for both.
+    /// </remarks>
+    [Fact]
+    public void WithMinimumYearDigits_WritesFourDigits_AndParsesTheSame()
+    {
+        DateFormatter en = DateFormatter.FromSkeleton(CldrLocales.En, "yMd", false);
+        DateFormatter en4 = en.WithMinimumYearDigits(4);
+        DateFormatter ja4 = DateFormatter.FromSkeleton(CldrLocales.Ja, "yMd", false).WithMinimumYearDigits(4);
+        DateFormatter arEG4 = DateFormatter.FromSkeleton(ByTag["ar-EG"], "yMd", false).WithMinimumYearDigits(4);
+        var year26 = new DateOnly(26, 11, 14);
+
+        Assert.Equal("11/14/0026", en4.Of(year26).ToString());
+        Assert.Equal("11/14/0999", en4.Of(new DateOnly(999, 11, 14)).ToString());
+        Assert.Equal("11/14/2026", en4.Of(new DateOnly(2026, 11, 14)).ToString());
+        Assert.Equal("0026/11/14", ja4.Of(year26).ToString());
+        Assert.Equal(Marked("١٤!/١١!/٠٠٢٦"), arEG4.Of(year26).ToString());
+        Assert.Equal(Marked("11/14/0026~–~11/20/0026"), en4.OfRange(year26, new DateOnly(26, 11, 20)).ToString());
+        Assert.True(en4.TryParse("11/14/0026", out DateOnly read));
+        Assert.Equal(year26, read);
+        Assert.Equal("11/14/26", en.Of(year26).ToString());
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => en.WithMinimumYearDigits(0));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => en.WithMinimumYearDigits(5));
     }
 
     /// <summary>
@@ -1652,15 +1699,127 @@ public sealed class DateFormatterTests
     }
 
     /// <summary>
-    /// Only the format of yMd parses a date, and only yMd joined with jm a date and a time; any other format throws
-    /// InvalidOperationException (design §4.11, the API of DateFormatter).
+    /// The formats of jm and jms read the times they write in every locale, in the hour of the locale and in 24 hours (design §13.1,
+    /// "The date and time group", "文字の解析の使い所").
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - en's formats of yMMMd, jm, and yMd; yMd joined with jm, yMMMd joined with jm, and yMd joined with Hm.
+    /// - Every locale of the tables and root; the times 00:00:00 (12 AM), 00:59:01, 01:05:09, 11:59:59, 12:00:00 (12 PM),
+    ///   12:30:30, 13:05:00, and 23:59:58.
     ///
     /// Steps:
-    /// - Read a date with each format but yMd, and a date and a time with each but yMd joined with jm.
+    /// - Write each time with jm and with jms, without and with the 24-hour form, and read it back with the same format.
+    ///
+    /// Expected:
+    /// - Each text is read: jms to the time written, jm to it without its seconds.
+    /// </remarks>
+    [Fact]
+    public void TryParseTime_EveryLocale_ReadsWhatTheFormatsWrite()
+    {
+        TimeOnly[] times =
+        [
+            new(0, 0, 0),
+            new(0, 59, 1),
+            new(1, 5, 9),
+            new(11, 59, 59),
+            new(12, 0, 0),
+            new(12, 30, 30),
+            new(13, 5, 0),
+            new(23, 59, 58),
+        ];
+        char[] buffer = new char[64];
+        foreach (LocaleData data in CldrLocales.All.Append(LocaleData.Root))
+        {
+            string tag = data.Locale.ToLanguageTag();
+            foreach (bool use24HourFormat in new[] { false, true })
+            {
+                DateFormatter jm = DateFormatter.FromSkeleton(data, "jm", use24HourFormat);
+                DateFormatter jms = DateFormatter.FromSkeleton(data, "jms", use24HourFormat);
+                foreach (TimeOnly time in times)
+                {
+                    Assert.True(jms.TryFormat(time, buffer, out int written));
+                    string text = new(buffer, 0, written);
+                    Assert.True(jms.TryParse(text, out TimeOnly read), tag + ": " + text);
+                    Assert.Equal(time, read);
+
+                    Assert.True(jm.TryFormat(time, buffer, out written));
+                    text = new string(buffer, 0, written);
+                    Assert.True(jm.TryParse(text, out read), tag + ": " + text);
+                    Assert.Equal(new TimeOnly(time.Hour, time.Minute), read);
+                }
+            }
+        }
+    }
+
+    /// <summary>
+    /// A time is read as a date and a time reads its time: am and pm ignoring case, h 1 to 12 with 12 am the hour 0, H 0 to 23, a
+    /// minute and a second 0 to 59; every field of the pattern and nothing more; full-width digits and symbols (design §13.1, "The
+    /// date and time group", "文字の解析の使い所"; §4.11, "The hour fields and the result").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - en's jm (h:mm^a) and jms (h:mm:ss^a) in 12 hours, en's jms in 24 hours (HH:mm:ss), and ja's jms (H:mm:ss).
+    ///
+    /// Steps:
+    /// - Read each row's text with the row's format.
+    ///
+    /// Expected:
+    /// - The row's time, or false: 12 AM is 00:00, PM, pm, and Pm the same, jm's seconds 0; not read are the hour 0 or 13 with h, a
+    ///   minute or a second of 60, the hour 24 with H, jms without its seconds, jm with seconds, am or pm in 24 hours, text after the
+    ///   time, and empty text. ja's full-width text is read.
+    /// </remarks>
+    /// <param name="format">The row's format: en-jm, en-jms, en-jms-24, or ja-jms.</param>
+    /// <param name="text">The text.</param>
+    /// <param name="expected">The time read, HH:mm:ss, or null when the text is not read.</param>
+    [Theory]
+    [InlineData("en-jm", "1:05 PM", "13:05:00")]
+    [InlineData("en-jm", "1:05 pm", "13:05:00")]
+    [InlineData("en-jm", "12:00 AM", "00:00:00")]
+    [InlineData("en-jm", "12:30 Pm", "12:30:00")]
+    [InlineData("en-jm", "1:05:09 PM", null)]
+    [InlineData("en-jm", "0:05 AM", null)]
+    [InlineData("en-jm", "13:05 PM", null)]
+    [InlineData("en-jm", "1:60 PM", null)]
+    [InlineData("en-jm", "1:05", null)]
+    [InlineData("en-jm", "", null)]
+    [InlineData("en-jms", "1:05:09 PM", "13:05:09")]
+    [InlineData("en-jms", "11:59:59 pm", "23:59:59")]
+    [InlineData("en-jms", "1:05:60 PM", null)]
+    [InlineData("en-jms", "1:05 PM", null)]
+    [InlineData("en-jms", "1:05:09 PM x", null)]
+    [InlineData("en-jms-24", "23:59:59", "23:59:59")]
+    [InlineData("en-jms-24", "0:00:00", "00:00:00")]
+    [InlineData("en-jms-24", "24:00:00", null)]
+    [InlineData("en-jms-24", "1:05:09 PM", null)]
+    [InlineData("ja-jms", "１３：０５：０９", "13:05:09")]
+    public void TryParseTime_FieldsAreReadInTheirRanges(string format, string text, string? expected)
+    {
+        DateFormatter formatter = format switch
+        {
+            "en-jm" => DateFormatter.FromSkeleton(CldrLocales.En, "jm", false),
+            "en-jms" => DateFormatter.FromSkeleton(CldrLocales.En, "jms", false),
+            "en-jms-24" => DateFormatter.FromSkeleton(CldrLocales.En, "jms", true),
+            _ => DateFormatter.FromSkeleton(CldrLocales.Ja, "jms", false),
+        };
+
+        bool read = formatter.TryParse(text, out TimeOnly value);
+
+        Assert.Equal(expected is not null, read);
+        Assert.Equal(expected is null ? default : TimeOnly.ParseExact(expected, "HH:mm:ss", CultureInfo.InvariantCulture), value);
+    }
+
+    /// <summary>
+    /// Only the format of yMd parses a date, only yMd joined with jm or jms a date and a time, and only jm and jms a time; any other
+    /// format throws InvalidOperationException (design §4.11, the API of DateFormatter).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - en's formats of yMMMd, jm, jms, j, Hm, Hms, and yMd; yMd joined with jm, yMMMd joined with jm, yMd joined with Hm, and yMd
+    ///   joined with jms.
+    ///
+    /// Steps:
+    /// - Read a date with each format but yMd, a date and a time with each but yMd joined with jm or jms, and a time with each but jm
+    ///   and jms.
     ///
     /// Expected:
     /// - Each throws InvalidOperationException.
@@ -1670,33 +1829,46 @@ public sealed class DateFormatterTests
     {
         DateFormatter yMMMd = DateFormatter.FromSkeleton(CldrLocales.En, "yMMMd", false);
         DateFormatter jm = DateFormatter.FromSkeleton(CldrLocales.En, "jm", false);
+        DateFormatter jms = DateFormatter.FromSkeleton(CldrLocales.En, "jms", false);
+        DateFormatter j = DateFormatter.FromSkeleton(CldrLocales.En, "j", false);
+        DateFormatter hm = DateFormatter.FromSkeleton(CldrLocales.En, "Hm", false);
+        DateFormatter hms = DateFormatter.FromSkeleton(CldrLocales.En, "Hms", false);
         DateFormatter yMd = DateFormatter.FromSkeleton(CldrLocales.En, "yMd", false);
         DateFormatter joined = DateFormatter.FromSkeletons(CldrLocales.En, "yMd", "jm", false);
         DateFormatter monthJoined = DateFormatter.FromSkeletons(CldrLocales.En, "yMMMd", "jm", false);
         DateFormatter hourJoined = DateFormatter.FromSkeletons(CldrLocales.En, "yMd", "Hm", false);
+        DateFormatter secondsJoined = DateFormatter.FromSkeletons(CldrLocales.En, "yMd", "jms", false);
 
         Assert.Throws<InvalidOperationException>(() => yMMMd.TryParse("Feb 3, 2026", out DateOnly _));
         Assert.Throws<InvalidOperationException>(() => jm.TryParse("1:05 PM", out DateOnly _));
         Assert.Throws<InvalidOperationException>(() => joined.TryParse("2/3/2026", out DateOnly _));
         Assert.Throws<InvalidOperationException>(() => yMd.TryParse("2/3/2026, 1:05 PM", out DateTime _));
         Assert.Throws<InvalidOperationException>(() => jm.TryParse("1:05 PM", out DateTime _));
+        Assert.Throws<InvalidOperationException>(() => jms.TryParse("1:05:09 PM", out DateTime _));
         Assert.Throws<InvalidOperationException>(() => monthJoined.TryParse("Feb 3, 2026, 1:05 PM", out DateTime _));
         Assert.Throws<InvalidOperationException>(() => hourJoined.TryParse("2/3/2026, 13:05", out DateTime _));
+        Assert.Throws<InvalidOperationException>(() => secondsJoined.TryParse("2/3/2026", out DateOnly _));
+        Assert.Throws<InvalidOperationException>(() => j.TryParse("1 PM", out TimeOnly _));
+        Assert.Throws<InvalidOperationException>(() => hm.TryParse("13:05", out TimeOnly _));
+        Assert.Throws<InvalidOperationException>(() => hms.TryParse("13:05:09", out TimeOnly _));
+        Assert.Throws<InvalidOperationException>(() => yMd.TryParse("2/3/2026", out TimeOnly _));
+        Assert.Throws<InvalidOperationException>(() => joined.TryParse("2/3/2026, 1:05 PM", out TimeOnly _));
     }
 
     /// <summary>
-    /// Parsing a date and a date and time allocates nothing (design §4.11, "Allocation and threads"; §11.3's Zero-Alloc check).
+    /// Parsing a date, a date and time, and a time allocates nothing (design §4.11, "Allocation and threads"; §11.3's Zero-Alloc
+    /// check).
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - en's yMd joined with jm, ar's yMd, and ja's yMd; the texts, made before the measured runs: en's 2/3/2026, 1:05 PM, ar's
-    ///   3/2/2026 with its marks, ja's ２０２６／１１／１４, and en's 2/30/2026, 1:05 PM, which is not read.
+    /// - en's yMd joined with jm, ar's yMd, ja's yMd, and en's jms; the texts, made before the measured runs: en's 2/3/2026, 1:05 PM,
+    ///   ar's 3/2/2026 with its marks, ja's ２０２６／１１／１４, en's 1:05:09 PM, and en's 2/30/2026, 1:05 PM, which is not read.
     ///
     /// Steps:
-    /// - 1,000 times, in the windows of <c>PerformanceAssert.DoesNotAllocate</c>: read the four texts.
+    /// - 1,000 times, in the windows of <c>PerformanceAssert.DoesNotAllocate</c>: read the five texts.
     ///
     /// Expected:
-    /// - No byte is allocated, and every run read the first three and not the fourth.
+    /// - No byte is allocated, and every run read the first four and not the fifth.
     /// </remarks>
     [Fact]
     public void Parsing_AllocatesNothing()
@@ -1704,9 +1876,11 @@ public sealed class DateFormatterTests
         DateFormatter en = DateFormatter.FromSkeletons(CldrLocales.En, "yMd", "jm", false);
         DateFormatter ar = DateFormatter.FromSkeleton(ByTag["ar"], "yMd", false);
         DateFormatter ja = DateFormatter.FromSkeleton(CldrLocales.Ja, "yMd", false);
+        DateFormatter enTime = DateFormatter.FromSkeleton(CldrLocales.En, "jms", false);
         string enText = "2/3/2026, 1:05 PM";
         string arText = Write(ar, Moment);
         string jaText = "２０２６／１１／１４";
+        string timeText = "1:05:09 PM";
         string impossible = "2/30/2026, 1:05 PM";
         int done = 0;
 
@@ -1715,6 +1889,7 @@ public sealed class DateFormatterTests
             bool all = en.TryParse(enText, out DateTime _);
             all &= ar.TryParse(arText, out DateOnly _);
             all &= ja.TryParse(jaText, out DateOnly _);
+            all &= enTime.TryParse(timeText, out TimeOnly _);
             all &= !en.TryParse(impossible, out DateTime _);
             if (all)
             {
