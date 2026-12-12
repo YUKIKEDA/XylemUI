@@ -191,7 +191,7 @@ public sealed class DialogHost
             }
         }
 
-        if (cancellationToken.IsCancellationRequested || !Scope.IsAlive(_owner))
+        if (!Scope.IsAlive(_owner))
         {
             return Task.FromResult(dismissed);
         }

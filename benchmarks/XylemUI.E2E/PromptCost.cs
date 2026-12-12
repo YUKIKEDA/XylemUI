@@ -77,6 +77,9 @@ internal static class PromptCost
         report.Number("tab_frame_us_p50", tabUs);
         report.Number("tab_bytes_per_frame", (double)tabBytes / Frames);
         report.Number("tab_window_builds", tabBuilds);
+        (double intoField, double betweenButtons) = scene.TimeTabsApart();
+        report.Number("tab_into_field_us_p50", intoField);
+        report.Number("tab_to_button_us_p50", betweenButtons);
         scene.Cancel();
 
         foreach (bool validated in (ReadOnlySpan<bool>)[false, true])
@@ -314,6 +317,30 @@ internal static class PromptCost
         }
 
         public void Tab() => Press(Key.Tab, PhysicalKey.Tab);
+
+        // The median microseconds of a Tab frame that moves the focus into the field, and of one that moves it to a button, over the
+        // samples of each; a Tab that leaves the focus where it was would time nothing.
+        public (double IntoField, double ToButton) TimeTabsApart()
+        {
+            var intoField = new List<double>(Samples);
+            var toButton = new List<double>(Samples * 2);
+            while (intoField.Count < Samples || toButton.Count < Samples * 2)
+            {
+                NodeHandle from = _tree.Focus.Focused;
+                long start = Stopwatch.GetTimestamp();
+                Frame(Tab);
+                double us = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
+                NodeHandle to = _tree.Focus.Focused;
+                if (to == from || _tree.Popups.PopupContaining(to) is null)
+                {
+                    throw new InvalidOperationException("Tab did not move the focus inside the prompt.");
+                }
+
+                (_tree.AccessibilityInfoOf(to)?.Role == SemanticsRole.Edit ? intoField : toButton).Add(us);
+            }
+
+            return (Median(intoField), Median(toButton));
+        }
 
         // "c" typed at the end of "ab" in three timed stages, and an untimed Backspace with its frame after it; with a rule, Enter
         // first, which finds the error. Then "c" and Enter, which must end the prompt with "abc": a typing or a Backspace that did

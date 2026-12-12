@@ -585,12 +585,12 @@ public sealed class DialogHostTests
     ///
     /// Steps:
     /// - From the part's host, prompt; settle; set the signal false; settle; prompt again and read the task and the popups at once.
-    ///   From the root's host, prompt with a token; settle; cancel it; settle. Prompt with the token cancelled already and read
-    ///   the task and the popups at once; settle.
+    ///   From the root's host, prompt with a token; settle; cancel it; settle. Prompt with the token cancelled already and a
+    ///   surface that fades in 200 ms; read the task at once; run 16 ms of frames; read the popups; settle.
     ///
     /// Expected:
     /// - One popup open each time it was shown; null, null (completed successfully); the prompt after the owner and the one with the
-    ///   cancelled token: null at once, with no popup; no popup at the end.
+    ///   cancelled token: null at once, with no popup (the latter not even one fading out); no popup at the end.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -622,8 +622,11 @@ public sealed class DialogHostTests
         int openTokened = app.Popups.Count;
         source.Cancel();
         _ = app.PumpAndSettle();
-        Task<string?> before = root.PromptAsync("Rename", "New name:", options, source.Token);
-        (bool AtOnce, int Popups) cancelled = (before.IsCompletedSuccessfully, app.Popups.Count);
+        PromptOptions moving = options with { Dialog = new DialogOptions { Motion = ShowMotion.Fade(TimeSpan.FromMilliseconds(200)) } };
+        Task<string?> before = root.PromptAsync("Rename", "New name:", moving, source.Token);
+        bool beforeAtOnce = before.IsCompletedSuccessfully;
+        app.Pump(TimeSpan.FromMilliseconds(16));
+        (bool AtOnce, int Popups) cancelled = (beforeAtOnce, app.Popups.Count);
         _ = app.PumpAndSettle();
 
         Assert.Equal((1, 1), (openOwned, openTokened));
