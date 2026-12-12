@@ -543,11 +543,13 @@ internal sealed class TextEditor(bool multiline)
         }
 
         // An edit the formatters left as it was differs from the text in its own part alone, which the diff anchored there would
-        // find by comparing all the text around it: the part is taken as it is.
+        // find by comparing all the text around it: the part is taken as it is. One they changed back to the text it started from
+        // is refused, even over a selection, where the diff anchored at the selection's ends would find the selection replaced by
+        // itself; the comparison runs only for an edit the formatters changed, so that typing pays none.
         EditSpan part =
-            added is not null || !Reshaped
-                ? new EditSpan(start, end, after.Text.Length - (Text.Length - end))
-                : EditSpan.Of(Text, after.Text, start, Text.Length - end);
+            added is not null || !Reshaped ? new EditSpan(start, end, after.Text.Length - (Text.Length - end))
+            : string.Equals(after.Text, Text, StringComparison.Ordinal) ? new EditSpan(start, start, start)
+            : EditSpan.Of(Text, after.Text, start, Text.Length - end);
         if (part.Start == part.BeforeEnd && part.Start == part.AfterEnd)
         {
             // The formatters refused the edit: at most the selection moves.

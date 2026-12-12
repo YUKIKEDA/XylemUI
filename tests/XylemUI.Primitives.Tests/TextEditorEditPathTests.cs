@@ -138,6 +138,61 @@ public sealed class TextEditorEditPathTests
     }
 
     /// <summary>
+    /// An edit over a selection that the formatters refuse changes nothing either: the text, the selection, and the atomic range
+    /// inside the selection stay, and no undo is recorded, whichever way the edit came in.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - "abcdefg" with a range over "cd" (2 to 4) tagged 1, "c" to "e" (2 to 5) selected, and a formatter that returns the value
+    ///   before the edit.
+    ///
+    /// Steps:
+    /// - One of: type "x"; Backspace; Delete; cut; compose "x" over the selection and end the composition.
+    ///
+    /// Expected:
+    /// - "abcdefg", the selection 2 to 5, the range (2, 2, 1), no undo, and the ranges not told of a change.
+    /// </remarks>
+    /// <param name="way">The way the edit comes in.</param>
+    [Theory]
+    [InlineData("type")]
+    [InlineData("backspace")]
+    [InlineData("delete")]
+    [InlineData("cut")]
+    [InlineData("commit")]
+    public void RefusedEdit_OverASelection_ChangesNothing(string way)
+    {
+        (TextEditor editor, List<AtomicRange> ranges) = WithRange("abcdefg", 2, 2, 1);
+        editor.Formatters = [static (in TextEdit before, in TextEdit _) => before];
+        int told = 0;
+        editor.RangesChanged = () => told++;
+        var selected = new TextSelection(2, 5);
+        editor.Select(selected);
+
+        switch (way)
+        {
+            case "type":
+                _ = editor.Type("x", Start);
+                break;
+            case "backspace":
+                _ = editor.Delete(forward: false, word: false, Start);
+                break;
+            case "delete":
+                _ = editor.Delete(forward: true, word: false, Start);
+                break;
+            case "cut":
+                _ = editor.Cut(Start);
+                break;
+            default:
+                editor.Compose(2, 5, "x", 3);
+                _ = editor.EndComposition("abcdefg", selected, Start);
+                break;
+        }
+
+        Assert.Equal(("abcdefg", selected, false, 0), (editor.Text, editor.Selection, editor.CanUndo, told));
+        Assert.Equal(new AtomicRange(2, 2, 1), Assert.Single(ranges));
+    }
+
+    /// <summary>
     /// MaxLength runs after the formatters: digits first, then the limit, turn a pasted "123-456" into "123456" (design §13.1,
     /// "formatter の順", PR #1212's question 9).
     /// </summary>
