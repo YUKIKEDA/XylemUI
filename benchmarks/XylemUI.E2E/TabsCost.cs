@@ -104,11 +104,13 @@ internal static class TabsCost
         // The frames of 5 to 7 change the boxes and no paint, so a frame after a layout pass run apart builds no list: each is timed
         // as a whole frame, layout inside, and again with the layout pass apart for the layout's time; the draw stage is the
         // difference of the two medians (bench.mdc, "skip the stage and take the difference").
-        using (var scene = new TabsScene(tabs: 20, rows: 200, editable: true))
+        // The move and the close run again with contents of one node, which tells the stages' share of the content from the rest.
+        foreach ((int rows, string name) in ((int, string)[])[(200, "move"), (0, "move_small")])
         {
+            using var scene = new TabsScene(tabs: 20, rows: rows, editable: true);
             scene.MakeAll();
             scene.FocusTab();
-            Whole(report, "move", scene.Time(scene.MoveKeys, inContent: false, split: false), scene.Time(scene.MoveKeys, inContent: false));
+            Whole(report, name, scene.Time(scene.MoveKeys, inContent: false, split: false), scene.Time(scene.MoveKeys, inContent: false));
         }
 
         using (var scene = new TabsScene(tabs: 20, rows: 200, editable: true))
@@ -123,48 +125,8 @@ internal static class TabsCost
             Whole(report, "drag", whole, apart);
         }
 
-        var closes = new List<double>[5];
-        for (int i = 0; i < closes.Length; i++)
-        {
-            closes[i] = [];
-        }
-
-        for (int round = 0; round < 6; round++)
-        {
-            bool split = round % 2 == 1;
-            using var scene = new TabsScene(tabs: 20, rows: 200, editable: true);
-            scene.MakeAll();
-            scene.FocusTab();
-            for (int tab = 1; tab < 20; tab++)
-            {
-                (double input, double layout, double frame, long bytes) = scene.TimeOnce(scene.Delete, split);
-                long app = scene.TakeAppBytes();
-                if (split)
-                {
-                    closes[3].Add(layout);
-                }
-                else
-                {
-                    closes[0].Add(input);
-                    closes[1].Add(frame);
-                    closes[2].Add(bytes - app);
-                    closes[4].Add(app);
-                }
-
-                scene.CheckClosed(tab);
-            }
-        }
-
-        double closeLayout = Median(closes[3]);
-        double closeFrame = Median(closes[1]);
-        report.Number("close_input_us_p50", Median(closes[0]));
-        report.Number("close_layout_us_p50", closeLayout);
-        report.Number("close_frame_us_p50", closeFrame);
-        report.Number("close_draw_stage_us_p50", closeFrame - closeLayout);
-        report.Number("close_bytes_p50", Median(closes[2]));
-        report.Number("close_bytes_min", closes[2].Min());
-        report.Number("close_bytes_max", closes[2].Max());
-        report.Number("close_app_bytes_p50", Median(closes[4]));
+        Closes(report, rows: 200, "close");
+        Closes(report, rows: 0, "close_small");
         return 0;
     }
 
@@ -210,6 +172,53 @@ internal static class TabsCost
         }
 
         return 0;
+    }
+
+    // The closes of 6: three scenes timed whole and three with the layout pass apart, each closing 19 tabs by Delete.
+    private static void Closes(Report report, int rows, string name)
+    {
+        var closes = new List<double>[5];
+        for (int i = 0; i < closes.Length; i++)
+        {
+            closes[i] = [];
+        }
+
+        for (int round = 0; round < 6; round++)
+        {
+            bool split = round % 2 == 1;
+            using var scene = new TabsScene(tabs: 20, rows: rows, editable: true);
+            scene.MakeAll();
+            scene.FocusTab();
+            for (int tab = 1; tab < 20; tab++)
+            {
+                (double input, double layout, double frame, long bytes) = scene.TimeOnce(scene.Delete, split);
+                long app = scene.TakeAppBytes();
+                if (split)
+                {
+                    closes[3].Add(layout);
+                }
+                else
+                {
+                    closes[0].Add(input);
+                    closes[1].Add(frame);
+                    closes[2].Add(bytes - app);
+                    closes[4].Add(app);
+                }
+
+                scene.CheckClosed(tab);
+            }
+        }
+
+        double layoutMedian = Median(closes[3]);
+        double frameMedian = Median(closes[1]);
+        report.Number($"{name}_input_us_p50", Median(closes[0]));
+        report.Number($"{name}_layout_us_p50", layoutMedian);
+        report.Number($"{name}_frame_us_p50", frameMedian);
+        report.Number($"{name}_draw_stage_us_p50", frameMedian - layoutMedian);
+        report.Number($"{name}_bytes_p50", Median(closes[2]));
+        report.Number($"{name}_bytes_min", closes[2].Min());
+        report.Number($"{name}_bytes_max", closes[2].Max());
+        report.Number($"{name}_app_bytes_p50", Median(closes[4]));
     }
 
     // Writes a frame timed whole (layout inside the frame) and with its layout pass apart: the input, the layout, the whole frame,

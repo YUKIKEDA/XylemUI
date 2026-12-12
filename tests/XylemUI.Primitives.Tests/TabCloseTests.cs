@@ -38,7 +38,7 @@ public sealed class TabCloseTests
         await using Scene scene = await Scene.StartAsync(new Settings { NotClosable = "c", KeepItems = true });
         _ = scene.App.Focus(scene.X["a"]);
 
-        scene.App.Pointer.Click(scene.CloseButtons["b"]);
+        scene.ClickCloseButton("b");
         _ = scene.App.PumpAndSettle();
         string afterClick = $"{string.Join(",", scene.CloseRequests)} {scene.Selected.Peek()} {scene.Focused()}";
         _ = scene.App.Focus(scene.Before);
@@ -53,6 +53,7 @@ public sealed class TabCloseTests
         AccessibilityNodeInfo button = scene.App.AccessibilityOf(scene.CloseButtons["b"]);
 
         Assert.Equal("b a a.x", afterClick);
+        Assert.Empty(scene.App.Popups);
         Assert.Equal(["tab a", "a.x"], stops);
         Assert.Equal((true, false), (scene.IsHidden(scene.CloseButtons["c"]), scene.IsHidden(scene.CloseButtons["b"])));
         Assert.Equal((SemanticsRole.Button, "Close"), (button.Role, button.Name));
@@ -198,7 +199,7 @@ public sealed class TabCloseTests
         _ = scene.App.Focus(scene.X["d"]);
 
         bool handled = scene.App.Keyboard.Press(Key.F4, KeyModifiers.Control);
-        scene.App.Pointer.Click(scene.CloseButtons["d"]);
+        scene.ClickCloseButton("d");
 
         Assert.False(handled);
         Assert.Empty(scene.CloseRequests);
@@ -228,10 +229,11 @@ public sealed class TabCloseTests
         _ = scene.App.PumpAndSettle();
         _ = scene.App.Focus(scene.X["a"]);
 
-        scene.App.Pointer.Click(scene.CloseButtons["a"]);
+        scene.ClickCloseButton("a");
         _ = scene.App.PumpAndSettle();
 
         Assert.Equal("a: b focused b.y", scene.State());
+        Assert.Empty(scene.App.Popups);
     }
 
     /// <summary>
@@ -633,6 +635,14 @@ public sealed class TabCloseTests
         }
 
         public bool IsHidden(Element element) => App.Tree.Nodes.GetRef(element.Node).Layout.Style.Hidden;
+
+        // Clicks a tab's close button and moves the pointer off it before any time passes, so that the button's tooltip, whose text
+        // needs HarfBuzz, which this project does not load on Linux and macOS, never shows.
+        public void ClickCloseButton(string k)
+        {
+            App.Pointer.Click(CloseButtons[k]);
+            App.Pointer.Move(1, 1);
+        }
 
         // Presses a node's center, moves past the drag size, moves to a point and settles, runs what reads the drag, moves 1 px, and
         // releases.
