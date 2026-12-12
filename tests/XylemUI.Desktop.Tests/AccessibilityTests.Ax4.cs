@@ -235,12 +235,13 @@ public sealed partial class AccessibilityTests
         Element cleared = default;
         await using HeadlessApp app = await HeadlessApp.StartAsync(
             () =>
-                Column(
-                    plain = MenuItem(new Ping(), _ => Box().Width(100).Height(20)),
-                    given = MenuItem(new Ping(), _ => Box().Width(100).Height(20)).Accessible(new AccessibilityInfo { KeyboardShortcut = "F5" }),
-                    cleared = MenuItem(new Ping(), _ => Box().Width(100).Height(20))
-                        .Accessible(new AccessibilityInfo { KeyboardShortcut = string.Empty })
-                ),
+            {
+                plain = MenuItem(new Ping(), _ => Box().Width(100).Height(20));
+                given = MenuItem(new Ping(), _ => Box().Width(100).Height(20)).Accessible(new AccessibilityInfo { KeyboardShortcut = "F5" });
+                cleared = MenuItem(new Ping(), _ => Box().Width(100).Height(20))
+                    .Accessible(new AccessibilityInfo { KeyboardShortcut = string.Empty });
+                return Column(plain, given, cleared);
+            },
             new HeadlessOptions { Width = 400, Height = 300 }
         );
         KeyBinding row = app.Keymap.Bind("ctrl-p", new Ping());
