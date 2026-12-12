@@ -100,51 +100,69 @@ internal static class TabsCost
             scene.CheckScrolled();
         }
 
+        // The frames of 5 to 7 change the boxes and no paint, so a frame after a layout pass run apart builds no list: each is timed
+        // as a whole frame, layout inside, and again with the layout pass apart for the layout's time; the draw stage is the
+        // difference of the two medians (bench.mdc, "skip the stage and take the difference").
         using (var scene = new TabsScene(tabs: 20, rows: 200, editable: true))
         {
             scene.MakeAll();
             scene.FocusTab();
-            (double input, double layout, double draw, long bytes) = scene.Time(scene.MoveKeys, inContent: false);
-            report.Number("move_input_us_p50", input);
-            report.Number("move_layout_us_p50", layout);
-            report.Number("move_draw_stage_us_p50", draw);
-            report.Number("move_bytes_per_frame", (double)bytes / Frames);
-
-            scene.StartDrag();
-            (input, layout, draw, bytes) = scene.Time(scene.DragStep, inContent: false);
-            scene.EndDrag();
-            report.Number("drag_input_us_p50", input);
-            report.Number("drag_layout_us_p50", layout);
-            report.Number("drag_draw_stage_us_p50", draw);
-            report.Number("drag_bytes_per_frame", (double)bytes / Frames);
+            Whole(report, "move", scene.Time(scene.MoveKeys, inContent: false, split: false), scene.Time(scene.MoveKeys, inContent: false));
         }
 
-        var closeInput = new List<double>();
-        var closeLayout = new List<double>();
-        var closeDraw = new List<double>();
-        var closeBytes = new List<double>();
-        for (int round = 0; round < 3; round++)
+        using (var scene = new TabsScene(tabs: 20, rows: 200, editable: true))
         {
+            scene.MakeAll();
+            scene.FocusTab();
+            scene.StartDrag();
+            var whole = scene.Time(scene.DragStep, inContent: false, split: false);
+            var apart = scene.Time(scene.DragStep, inContent: false);
+            scene.EndDrag();
+            Whole(report, "drag", whole, apart);
+        }
+
+        var closes = new List<double>[5];
+        for (int i = 0; i < closes.Length; i++)
+        {
+            closes[i] = [];
+        }
+
+        for (int round = 0; round < 6; round++)
+        {
+            bool split = round % 2 == 1;
             using var scene = new TabsScene(tabs: 20, rows: 200, editable: true);
             scene.MakeAll();
             scene.FocusTab();
             for (int tab = 1; tab < 20; tab++)
             {
-                (double input, double layout, double draw, long bytes) = scene.TimeOnce(scene.Delete);
-                closeInput.Add(input);
-                closeLayout.Add(layout);
-                closeDraw.Add(draw);
-                closeBytes.Add(bytes - scene.TakeAppBytes());
+                (double input, double layout, double frame, long bytes) = scene.TimeOnce(scene.Delete, split);
+                long app = scene.TakeAppBytes();
+                if (split)
+                {
+                    closes[3].Add(layout);
+                }
+                else
+                {
+                    closes[0].Add(input);
+                    closes[1].Add(frame);
+                    closes[2].Add(bytes - app);
+                    closes[4].Add(app);
+                }
+
                 scene.CheckClosed(tab);
             }
         }
 
-        report.Number("close_input_us_p50", Median(closeInput));
-        report.Number("close_layout_us_p50", Median(closeLayout));
-        report.Number("close_draw_stage_us_p50", Median(closeDraw));
-        report.Number("close_bytes_p50", Median(closeBytes));
-        report.Number("close_bytes_min", closeBytes.Min());
-        report.Number("close_bytes_max", closeBytes.Max());
+        double closeLayout = Median(closes[3]);
+        double closeFrame = Median(closes[1]);
+        report.Number("close_input_us_p50", Median(closes[0]));
+        report.Number("close_layout_us_p50", closeLayout);
+        report.Number("close_frame_us_p50", closeFrame);
+        report.Number("close_draw_stage_us_p50", closeFrame - closeLayout);
+        report.Number("close_bytes_p50", Median(closes[2]));
+        report.Number("close_bytes_min", closes[2].Min());
+        report.Number("close_bytes_max", closes[2].Max());
+        report.Number("close_app_bytes_p50", Median(closes[4]));
         return 0;
     }
 
@@ -169,6 +187,43 @@ internal static class TabsCost
 
         scene.CheckMade(tabs);
         return 0;
+    }
+
+    // Scenes of twenty tabs, every content made, whose tabs are all closed one after another by Delete, for a trace that counts the
+    // objects of a close (row B3's third PR). The count of a close is the difference of the objects of two runs over the difference
+    // of their closes, so that the start of the app and the making of the contents are taken out.
+    public static int Closes(int rounds)
+    {
+        UiThread.Initialize();
+        for (int round = 0; round < rounds; round++)
+        {
+            using var scene = new TabsScene(tabs: 20, rows: 200, editable: true);
+            scene.MakeAll();
+            scene.FocusTab();
+            for (int tab = 1; tab < 20; tab++)
+            {
+                _ = scene.TimeOnce(scene.Delete, split: false);
+                scene.CheckClosed(tab);
+            }
+        }
+
+        return 0;
+    }
+
+    // Writes a frame timed whole (layout inside the frame) and with its layout pass apart: the input, the layout, the whole frame,
+    // the draw stage as the difference, and the whole frames' bytes.
+    private static void Whole(
+        Report report,
+        string name,
+        (double Input, double Layout, double Draw, long Bytes) whole,
+        (double Input, double Layout, double Draw, long Bytes) apart
+    )
+    {
+        report.Number($"{name}_input_us_p50", whole.Input);
+        report.Number($"{name}_layout_us_p50", apart.Layout);
+        report.Number($"{name}_frame_us_p50", whole.Draw);
+        report.Number($"{name}_draw_stage_us_p50", whole.Draw - apart.Layout);
+        report.Number($"{name}_bytes_per_frame", (double)whole.Bytes / Frames);
     }
 
     private static double Median(List<double> values)
@@ -328,11 +383,11 @@ internal static class TabsCost
 
         // The median microseconds of the three parts of a frame of an input over the samples after a warm-up of 100, and the bytes
         // of 1,000 more; the focus checked to have followed the selection.
-        public (double Input, double Layout, double Draw, long Bytes) Time(Action input, bool inContent)
+        public (double Input, double Layout, double Draw, long Bytes) Time(Action input, bool inContent, bool split = true)
         {
             for (int i = 0; i < 100; i++)
             {
-                _ = TimeOnce(input);
+                _ = TimeOnce(input, split);
             }
 
             var inputs = new double[Samples];
@@ -340,7 +395,7 @@ internal static class TabsCost
             var draws = new double[Samples];
             for (int i = 0; i < Samples; i++)
             {
-                (inputs[i], layouts[i], draws[i], _) = TimeOnce(input);
+                (inputs[i], layouts[i], draws[i], _) = TimeOnce(input, split);
             }
 
             // The medians first: their sorts allocate the first time, and are not a frame's.
@@ -349,7 +404,11 @@ internal static class TabsCost
             for (int i = 0; i < Frames; i++)
             {
                 input();
-                LayoutEngine.RunLayoutPass(_tree);
+                if (split)
+                {
+                    LayoutEngine.RunLayoutPass(_tree);
+                }
+
                 _frames.RunFrame();
             }
 
@@ -359,13 +418,17 @@ internal static class TabsCost
         }
 
         // The three parts of one frame of an input, and its bytes.
-        public (double Input, double Layout, double Draw, long Bytes) TimeOnce(Action input)
+        public (double Input, double Layout, double Draw, long Bytes) TimeOnce(Action input, bool split = true)
         {
             long before = GC.GetAllocatedBytesForCurrentThread();
             long start = Stopwatch.GetTimestamp();
             input();
             long changed = Stopwatch.GetTimestamp();
-            LayoutEngine.RunLayoutPass(_tree);
+            if (split)
+            {
+                LayoutEngine.RunLayoutPass(_tree);
+            }
+
             long laidOut = Stopwatch.GetTimestamp();
             _frames.RunFrame();
             long drawn = Stopwatch.GetTimestamp();
@@ -416,7 +479,13 @@ internal static class TabsCost
             NodeHandle expected = inContent ? _firsts[k] : _tabs[k];
             if (_tree.Focus.Focused != expected)
             {
-                throw new InvalidOperationException($"The focus is not on the {(inContent ? "content" : "tab")} of the tab {k}.");
+                NodeHandle focused = _tree.Focus.Focused;
+                string where =
+                    focused.IsNone ? "nowhere"
+                    : _tabs.FirstOrDefault(p => p.Value == focused) is { Value.IsNone: false } tab ? $"on the tab {tab.Key}"
+                    : _firsts.FirstOrDefault(p => p.Value == focused) is { Value.IsNone: false } first ? $"on the content of {first.Key}"
+                    : "on another node";
+                throw new InvalidOperationException($"The focus is not on the {(inContent ? "content" : "tab")} of the tab {k}, but {where}.");
             }
         }
 
@@ -467,12 +536,12 @@ internal static class TabsCost
             _ = _input.Handle(new KeyInput(KeyEventKind.Up, key, PhysicalKey.None, default, modifiers, false, TimeSpan.Zero));
         }
 
-        // A tab: its number as a text.
+        // A tab: its number as a text. The look made again for a drag's preview is not the tab, and is not kept.
         private Element Tab(TabLook<int> look)
         {
             int k = look.Item.Get();
             Element tab = Elements.Text($"Tab {k + 1}").Padding(8, 4);
-            _tabs[k] = tab.Node;
+            _ = _tabs.TryAdd(k, tab.Node);
             return tab;
         }
 

@@ -520,6 +520,52 @@ public sealed class TabCloseTests
         scene.App.Pointer.Up();
     }
 
+    /// <summary>
+    /// A move of the selected tab by the keys allocates nothing in the part in the steady state (design §13.1, "What the
+    /// implementation PRs measure" 10): the app writes the items from two lists it made before.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Tabs "a" to "d", "a" selected and its tab focused; the app answers a move of "a" to 1 with "b", "a", "c", "d" and to 0
+    ///   with "a" to "d"; warmed up with the iterations.
+    ///
+    /// Steps:
+    /// - 1,000 iterations in the windows of <c>PerformanceAssert.DoesNotAllocate</c>: Ctrl+Shift+PageDown or Ctrl+Shift+PageUp,
+    ///   by where "a" is, and settle.
+    ///
+    /// Expected:
+    /// - No allocation.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SteadyState_MoveByTheKeys_AllocatesNothing()
+    {
+        string[] swapped = ["b", "a", "c", "d"];
+        var items = Signal.Create<IReadOnlyList<string>>(Abcd);
+        var selected = Signal.Create("a");
+        var tabs = new Dictionary<string, Element>();
+        var options = new TabStripOptions<string> { MoveRequested = (_, to) => items.Set(to == 1 ? swapped : Abcd) };
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Tabs(items, s => s, selected, look => tabs[look.Item.Get()] = Box().Width(40).Height(20), _ => Box().Width(50).Height(20), options)
+        );
+        _ = app.PumpAndSettle();
+        _ = app.Focus(tabs["a"]);
+
+        void Step(int i)
+        {
+            _ = app.Keyboard.Press(ReferenceEquals(items.Get(), swapped) ? Key.PageUp : Key.PageDown, KeyModifiers.Control | KeyModifiers.Shift);
+            _ = app.PumpAndSettle();
+        }
+
+        for (int i = 0; i < 100; i++)
+        {
+            Step(i);
+        }
+
+        _ = PerformanceAssert.DoesNotAllocate(1_000, Step);
+        Assert.Equal(tabs["a"].Node, app.Tree.Focus.Focused);
+    }
+
     // What the scene's set of tabs is given: the tab that cannot be closed, the one that cannot be chosen, whether the app keeps the
     // items when asked, and which of the requests and the close button's content are left out.
     private sealed record Settings

@@ -108,6 +108,11 @@ public static partial class Primitive
         // Whether the selected tab is scrolled into view when the items next change: a move was asked.
         private bool _revealOnChange;
 
+        // The accessibility values of the tabs by place, selected and not, for the number of tabs they were made for.
+        private AccessibilityInfo?[] _infoOn = [];
+        private AccessibilityInfo?[] _infoOff = [];
+        private int _infoCount = -1;
+
         // The tab the middle button went down on, until it comes up.
         private Tab? _middle;
 
@@ -575,9 +580,8 @@ public static partial class Primitive
             _ = Effect.Create(() =>
             {
                 bool on = selectedNow.Get();
-                tab.Write(place.Get() + 1, _count.Get());
                 tree.SetPseudoState(tab.Node, PseudoState.Selected, on);
-                tree.SetPartAccessibility(tab.Node, on ? tab.On! : tab.Off!);
+                tree.SetPartAccessibility(tab.Node, InfoAt(place.Get() + 1, _count.Get(), on));
                 tree.SetTabStop(tab.Node, on);
             });
             Scope.OnCleanup(() =>
@@ -650,6 +654,25 @@ public static partial class Primitive
             }
 
             selected.Set(to.Key);
+        }
+
+        // The accessibility value of a tab at a place among a number of tabs, selected or not: made once for each place while the
+        // number stays, so that a change of the selection, and a move that keeps the number, allocates nothing.
+        private AccessibilityInfo InfoAt(int place, int count, bool on)
+        {
+            if (count != _infoCount)
+            {
+                (_infoCount, _infoOn, _infoOff) = (count, new AccessibilityInfo?[count], new AccessibilityInfo?[count]);
+            }
+
+            AccessibilityInfo?[] infos = on ? _infoOn : _infoOff;
+            return infos[place - 1] ??= new AccessibilityInfo
+            {
+                Role = SemanticsRole.TabItem,
+                States = on ? SemanticsStates.Selected : SemanticsStates.None,
+                PositionInSet = place,
+                SizeOfSet = count,
+            };
         }
 
         // The middle button up: a close is asked when it went down on the same tab and comes up over it.
@@ -770,46 +793,14 @@ public static partial class Primitive
             public TKey Key { get; } = key;
         }
 
-        // A tab made: its key, its node, its selected signal, and its two accessibility values for its place and the number of tabs.
+        // A tab made: its key, its node, and its selected signal.
         private sealed class Tab(TKey key, NodeHandle node, Signal<bool> selected)
         {
-            private int _place;
-            private int _count;
-
             public TKey Key { get; } = key;
 
             public NodeHandle Node { get; } = node;
 
             public Signal<bool> Selected { get; } = selected;
-
-            public AccessibilityInfo? On { get; private set; }
-
-            public AccessibilityInfo? Off { get; private set; }
-
-            // Makes the two values again only when the place or the number changed, so that a change of the selection allocates
-            // nothing.
-            public void Write(int place, int count)
-            {
-                if (On is not null && place == _place && count == _count)
-                {
-                    return;
-                }
-
-                (_place, _count) = (place, count);
-                On = new AccessibilityInfo
-                {
-                    Role = SemanticsRole.TabItem,
-                    States = SemanticsStates.Selected,
-                    PositionInSet = place,
-                    SizeOfSet = count,
-                };
-                Off = new AccessibilityInfo
-                {
-                    Role = SemanticsRole.TabItem,
-                    PositionInSet = place,
-                    SizeOfSet = count,
-                };
-            }
         }
     }
 }
