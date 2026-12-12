@@ -125,9 +125,11 @@ public sealed partial class ListBoxTests
     /// - A multiple list with a preview of its own; the handler records the requests.
     ///
     /// Steps:
-    /// - Drag i2 to i5's second half, then beside the list (x 300, where no auto-scroll runs); read the rows shifted; release. Drag i2 to i5's second half,
-    ///   press Esc, release. Drag i2 to i2's second half (y 75, after y 85), and release. Drag i2 to i2's first half (y 65, after
-    ///   y 85), and release. Settle and read the rows shifted after each release.
+    /// - Drag i2 to i5's second half, then below the list (y 300), where the list scrolls by itself to its end; settle, the button
+    ///   still down (the scroll stops asking for frames at the end, Issue #1241); read the rows shifted; release; Home, which
+    ///   brings the list back to its start. Drag i2 to i5's second half, press Esc, release. Drag i2 to i2's second half (y 75, after
+    ///   y 85), and release. Drag i2 to i2's first half (y 65, after y 85), and release. Settle and read the rows shifted after each
+    ///   release.
     ///
     /// Expected:
     /// - No request; no row shifted once the pointer left the list, and none after each release.
@@ -143,11 +145,14 @@ public sealed partial class ListBoxTests
         Press(scene, 10, 70);
         scene.App.Pointer.Move(10, 80);
         scene.App.Pointer.Move(10, 135);
-        scene.App.Pointer.Move(300, 135);
+        scene.App.Pointer.Move(10, 300);
+        _ = scene.App.PumpAndSettle();
         shifted.Add(Shifted(scene));
         scene.App.Pointer.Up();
         _ = scene.App.PumpAndSettle();
         shifted.Add(Shifted(scene));
+        _ = scene.App.Keyboard.Press(Key.Home);
+        _ = scene.App.PumpAndSettle();
 
         Press(scene, 10, 70);
         scene.App.Pointer.Move(10, 80);

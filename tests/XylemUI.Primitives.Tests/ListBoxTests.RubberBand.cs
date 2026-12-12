@@ -263,6 +263,75 @@ public sealed partial class ListBoxTests
     }
 
     /// <summary>
+    /// A band held past the bottom scrolls the list to its end and then stops ticking (Issue #1241): the frames settle while the button
+    /// is still down, and the band holds the last row.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An extended list of 100 items (it scrolls 1,800) with a padding of 20 at its right.
+    ///
+    /// Steps:
+    /// - Press at (190, 30), move to (100, 230), 10 past the bottom; settle, the button still down; read the scroll position and
+    ///   whether i99 is selected; release.
+    ///
+    /// Expected:
+    /// - The settle ends; the position is 1,800, and i99 is selected.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RubberBand_HeldPastTheEnd_StopsThere_AndSettles()
+    {
+        await using Scene scene = await Scene.StartAsync(SelectionMode.Extended, focusFirst: false, paddingRight: 20);
+        ScrollState scroll = scene.App.Tree.ScrollStateOf(scene.Box.Node)!;
+
+        Band(scene, (190, 30), KeyModifiers.None, (100, 230));
+        _ = scene.App.PumpAndSettle();
+        float scrolled = scroll.Offset.Get().Y;
+        bool last = scene.Selection.IsSelected("i99");
+        scene.App.Pointer.Up();
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(1800, scrolled, 0.01f);
+        Assert.True(last);
+    }
+
+    /// <summary>
+    /// A band stopped at the end of the list starts scrolling again when the pointer goes past the other edge (Issue #1241).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An extended list of 100 items (it scrolls 1,800) with a padding of 20 at its right.
+    ///
+    /// Steps:
+    /// - Press at (190, 30), move to (100, 230), 10 past the bottom; settle, the button down. Move to (100, 10), 10 above the top;
+    ///   pump five frames of 16 ms; read the scroll position; release.
+    ///
+    /// Expected:
+    /// - Less than 1,800: the band's scroll started again toward the start.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task RubberBand_StoppedAtTheEnd_StartsAgainPastTheOtherEdge()
+    {
+        await using Scene scene = await Scene.StartAsync(SelectionMode.Extended, focusFirst: false, paddingRight: 20);
+        ScrollState scroll = scene.App.Tree.ScrollStateOf(scene.Box.Node)!;
+
+        Band(scene, (190, 30), KeyModifiers.None, (100, 230));
+        _ = scene.App.PumpAndSettle();
+        scene.App.Pointer.Move(100, 10);
+        for (int i = 0; i < 5; i++)
+        {
+            scene.App.Pump(TimeSpan.FromMilliseconds(16));
+        }
+
+        float back = scroll.Offset.Get().Y;
+        scene.App.Pointer.Up();
+        _ = scene.App.PumpAndSettle();
+
+        Assert.True(back < 1800, $"The band's scroll did not start again: {back}.");
+    }
+
+    /// <summary>
     /// Moving the band among the rows made, and its scroll at an edge, allocate nothing in the steady state (design §13.1, "What the
     /// implementation PRs measure" 3).
     /// </summary>
