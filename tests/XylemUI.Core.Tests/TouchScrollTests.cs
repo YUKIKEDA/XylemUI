@@ -653,6 +653,43 @@ public sealed class TouchScrollTests(UiThreadFixture ui)
 
     // A window of 200 x 100 logical pixels: a box of the window's size whose height scrolls, holding a column of the height given,
     // with an item 200 x 50 at its top; the frames run on a clock the test moves.
+    /// <summary>
+    /// A touch pan and the fling after it tell Scrolled with the pan as the source, once per move of the position (row B10, design
+    /// §13.1, "The scroll group").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The box of 200 x 100 whose height scrolls, drawn; its state records the notices and the positions they were told at.
+    ///
+    /// Steps:
+    /// - A swipe of ten moves 10 up, 10 ms apart, with three moves first that make it a drag; then ten frames of the fling.
+    ///
+    /// Expected:
+    /// - Every notice is a pan, and each was told at a position different from the one before.
+    /// </remarks>
+    [Fact]
+    public void Scrolled_ByAPanAndItsFling_TellsThePan() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            scene.Draw();
+            ScrollState state = scene.Tree.ScrollStateFor(scene.Container);
+            var told = new List<ScrollSource>();
+            var at = new List<float> { 0 };
+            state.Scrolled += source =>
+            {
+                told.Add(source);
+                at.Add(state.OffsetValue.Y);
+            };
+
+            _ = scene.Swipe(90, 10, -10, 10, preDrag: true);
+            scene.Frames(10);
+
+            Assert.NotEmpty(told);
+            Assert.All(told, source => Assert.Equal(ScrollSource.Pan, source));
+            Assert.All(Enumerable.Range(1, at.Count - 1), i => Assert.NotEqual(at[i - 1], at[i]));
+        });
+
     private sealed class Scene
     {
         private readonly float _scale;

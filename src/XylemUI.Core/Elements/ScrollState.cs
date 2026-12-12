@@ -35,6 +35,13 @@ public sealed class ScrollState
     public IReadOnlySignal<Size> Viewport => _viewport;
 
     /// <summary>
+    /// Occurs after an input or the app moved the position, with what moved it (design §13.1, "The scroll group"); a scroll bar that
+    /// hides shows itself on it. It is not raised when the position did not change, nor when a layout kept the position in a range
+    /// that shrank. Raising it allocates nothing.
+    /// </summary>
+    public event Action<ScrollSource>? Scrolled;
+
+    /// <summary>
     /// Gets the tree of the node it is attached to; <see langword="null"/> while it is not attached.
     /// </summary>
     internal UiTree? Tree { get; private set; }
@@ -69,7 +76,17 @@ public sealed class ScrollState
     /// <param name="offset">The position, in logical pixels.</param>
     /// <exception cref="ArgumentOutOfRangeException">A coordinate is not a number.</exception>
     [UiThreadOnly]
-    public void ScrollTo(Vector2 offset)
+    public void ScrollTo(Vector2 offset) => MoveTo(offset, ScrollSource.App);
+
+    /// <summary>
+    /// Scrolls to a position as <see cref="ScrollTo"/> does, telling <see cref="Scrolled"/> what moved it: a scroll bar
+    /// of the Primitives writes <see cref="ScrollSource.ScrollBar"/>.
+    /// </summary>
+    /// <param name="offset">The position, in logical pixels.</param>
+    /// <param name="source">What moved it.</param>
+    /// <exception cref="ArgumentOutOfRangeException">A coordinate is not a number.</exception>
+    [UiThreadOnly]
+    internal void MoveTo(Vector2 offset, ScrollSource source)
     {
         if (float.IsNaN(offset.X) || float.IsNaN(offset.Y))
         {
@@ -77,7 +94,7 @@ public sealed class ScrollState
         }
 
         Vector2 max = _hasRange ? _maxOffset.Peek() : new Vector2(float.PositiveInfinity);
-        if (SetOffset(Vector2.Clamp(offset, Vector2.Zero, max)))
+        if (SetOffset(Vector2.Clamp(offset, Vector2.Zero, max), source))
         {
             YieldReveal();
         }
@@ -117,7 +134,25 @@ public sealed class ScrollState
     }
 
     /// <summary>
-    /// Writes the position, and marks the node to be drawn again when it changed.
+    /// Writes the position an input or the app moved it to, marks the node to be drawn again when it changed, and then raises
+    /// <see cref="Scrolled"/>.
+    /// </summary>
+    /// <param name="offset">The position, already kept in the range.</param>
+    /// <param name="source">What moved it.</param>
+    /// <returns><see langword="true"/> when the position changed.</returns>
+    internal bool SetOffset(Vector2 offset, ScrollSource source)
+    {
+        if (!SetOffset(offset))
+        {
+            return false;
+        }
+
+        Scrolled?.Invoke(source);
+        return true;
+    }
+
+    /// <summary>
+    /// Writes the position, and marks the node to be drawn again when it changed; a layout's correction, which raises nothing.
     /// </summary>
     /// <param name="offset">The position, already kept in the range.</param>
     /// <returns><see langword="true"/> when the position changed.</returns>

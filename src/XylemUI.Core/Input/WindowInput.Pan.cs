@@ -52,7 +52,7 @@ internal sealed partial class WindowInput
         if (driving && pointer.Drag is { } drag)
         {
             Vector2 moved = input.Delta;
-            _ = ScrollBy(drag.Container, new Vector2(drag.Horizontal ? -moved.X : 0, drag.Vertical ? -moved.Y : 0));
+            _ = ScrollBy(drag.Container, new Vector2(drag.Horizontal ? -moved.X : 0, drag.Vertical ? -moved.Y : 0), ScrollSource.Pan);
         }
     }
 

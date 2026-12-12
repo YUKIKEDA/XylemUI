@@ -25,7 +25,8 @@ internal static partial class LayoutEngine
     )
     {
         bool row = constants.Row;
-        Edges border = WithGutter(EdgeInsets.ResolveOrZero(style.Border, parentWidth), in style);
+        Edges frame = EdgeInsets.ResolveOrZero(style.Border, parentWidth);
+        Edges border = WithGutter(frame, in style);
         Edges inset = constants.Inset;
         float mainSize = row ? containerSize.Width : containerSize.Height;
         float crossSize = row ? containerSize.Height : containerSize.Width;
@@ -59,7 +60,15 @@ internal static partial class LayoutEngine
                 ItemAlignment alignSelf = s.AlignSelf ?? constants.AlignItems;
                 AlignItemsKeyword keyword = alignSelf.Keyword == AlignItemsKeyword.Normal ? AlignItemsKeyword.Stretch : alignSelf.Keyword;
                 var crossStatic = new StaticPosition(crossArea, FlexCrossEdge(keyword, crossReversed), alignSelf.Safe);
-                LayOutAbsoluteChild(tree, child, in s, containerSize, border, row ? mainStatic : crossStatic, row ? crossStatic : mainStatic);
+                LayOutAbsoluteChild(
+                    tree,
+                    child,
+                    in s,
+                    containerSize,
+                    s.Pinned ? frame : border,
+                    row ? mainStatic : crossStatic,
+                    row ? crossStatic : mainStatic
+                );
             }
 
             child = next;
@@ -104,7 +113,8 @@ internal static partial class LayoutEngine
         float alignOffset
     )
     {
-        Edges border = WithGutter(EdgeInsets.ResolveOrZero(style.Border, parentWidth), in style);
+        Edges frame = EdgeInsets.ResolveOrZero(style.Border, parentWidth);
+        Edges border = WithGutter(frame, in style);
         float innerWidth = Math.Max(0, outerSize.Width - inset.Horizontal);
         var inlineArea = new StaticArea(inset.Left, outerSize.Width - inset.Right);
         float staticY = inset.Top;
@@ -133,7 +143,7 @@ internal static partial class LayoutEngine
                     child,
                     in s,
                     outerSize,
-                    border,
+                    s.Pinned ? frame : border,
                     StaticPosition.Of(justify, inlineArea),
                     StaticPosition.Of(align, new StaticArea(y, y))
                 );

@@ -59,6 +59,14 @@ internal readonly record struct LayoutStyle
     public bool Hidden { get; init; }
 
     /// <summary>
+    /// Gets a value indicating whether an absolutely positioned child of a scroll container stays in place while the content
+    /// scrolls (design §13.1, "The scroll group": a scroll bar, a button over a list). Its <see cref="Inset"/> places it against
+    /// the container's inner border edge, which holds the scrollbars' room as well as the padding box; it adds nothing to the
+    /// range the container scrolls; and it is drawn and hit over the content, with no scroll translation.
+    /// </summary>
+    public bool Pinned { get; init; }
+
+    /// <summary>
     /// Gets the width.
     /// </summary>
     public Length Width { get; init; }
