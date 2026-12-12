@@ -34,6 +34,15 @@ namespace XylemUI.E2E;
 // 7. A drag of the first tab over the others: the frame of a move of the pointer from one tab to the next, which moves the drag's
 //    preview and its target, checked to have put the last tab passed in the drag-over state. Its time and its bytes over 1,000
 //    frames.
+//
+// The fourth implementation PR's frames (Issue #1089's answer to question 6 of that PR), in a stepper of twenty steps whose steps
+// are not taken in order and whose contents are all made, as the tabs' are:
+//
+// 8. The frame of the right arrow and of the left arrow on the focused step, which move the focus alone, checked after each.
+// 9. The frame of Enter on the step the focus moved to, which selects it and shows its content; the right arrow before it runs
+//    outside the timed and counted frame. Checked after each to have selected the focused step.
+//
+// Both are timed whole and with the layout pass apart, as 5 to 7 are, and their bytes counted over 1,000 frames.
 internal static class TabsCost
 {
     private const int Samples = 31;
@@ -127,6 +136,21 @@ internal static class TabsCost
 
         Closes(report, rows: 200, "close");
         Closes(report, rows: 0, "close_small");
+
+        using (var scene = new TabsScene(tabs: 20, rows: 200, stepper: true))
+        {
+            scene.MakeAll();
+            scene.FocusTab();
+            Whole(report, "step_arrow", scene.Time(scene.StepArrow, inContent: null, split: false), scene.Time(scene.StepArrow, inContent: null));
+            scene.FocusTab();
+            Whole(
+                report,
+                "step_enter",
+                scene.Time(scene.StepEnter, inContent: false, split: false, prepare: scene.Right),
+                scene.Time(scene.StepEnter, inContent: false, prepare: scene.Right)
+            );
+        }
+
         return 0;
     }
 
@@ -270,9 +294,10 @@ internal static class TabsCost
         private int _ends;
         private int _moves;
         private int _dragSteps;
+        private int _stepArrows;
         private long _appBytes;
 
-        public TabsScene(int tabs, int rows, bool editable = false)
+        public TabsScene(int tabs, int rows, bool editable = false, bool stepper = false)
         {
             (_count, _rows) = (tabs, rows);
             _keys = [.. Enumerable.Range(0, tabs)];
@@ -294,7 +319,13 @@ internal static class TabsCost
             UiTree.Current = _tree;
             try
             {
-                _scope = Scope.Create(() => _tree.AppendChild(root, Tabs(_items, k => k, _selected, Tab, Content, options).Node));
+                _scope = Scope.Create(() =>
+                {
+                    Element made = stepper
+                        ? Stepper(_items, k => k, _selected, Step, Content, new StepperOptions<int> { IsLinear = false })
+                        : Tabs(_items, k => k, _selected, Tab, Content, options);
+                    _tree.AppendChild(root, made.Node);
+                });
             }
             finally
             {
@@ -344,6 +375,31 @@ internal static class TabsCost
         public void MoveKeys() => Press(_moves++ % 2 == 0 ? Key.PageDown : Key.PageUp, KeyModifiers.Control | KeyModifiers.Shift);
 
         public void Delete() => Press(Key.Delete, KeyModifiers.None);
+
+        // The right arrow and the left arrow in turn on the focused step: the focus moves to the next step and back, the selection
+        // stays.
+        public void StepArrow()
+        {
+            bool right = _stepArrows++ % 2 == 0;
+            int from = _selected.Peek();
+            Press(right ? Key.Right : Key.Left, KeyModifiers.None);
+            int expected = right ? (from + 1) % _count : from;
+            if (_tree.Focus.Focused != _tabs[expected] || _selected.Peek() != from)
+            {
+                throw new InvalidOperationException($"The arrow did not move the focus alone to the step {expected}.");
+            }
+        }
+
+        // Enter on the focused step, which selects it.
+        public void StepEnter()
+        {
+            NodeHandle focused = _tree.Focus.Focused;
+            Press(Key.Enter, KeyModifiers.None);
+            if (_tabs[_selected.Peek()] != focused)
+            {
+                throw new InvalidOperationException("Enter did not select the focused step.");
+            }
+        }
 
         // Presses the first tab, which takes the focus, and moves past the drag size, which starts the drag.
         public void StartDrag()
@@ -404,10 +460,13 @@ internal static class TabsCost
 
         // The median microseconds of the three parts of a frame of an input over the samples after a warm-up of 100, and the bytes
         // of 1,000 more; the focus checked to have followed the selection.
-        public (double Input, double Layout, double Draw, long Bytes) Time(Action input, bool inContent, bool split = true)
+        // A frame prepared by another input runs that input and its frame first, outside the time and the bytes. The focus is not
+        // checked when inContent is null (the arrows of a stepper check it after each).
+        public (double Input, double Layout, double Draw, long Bytes) Time(Action input, bool? inContent, bool split = true, Action? prepare = null)
         {
             for (int i = 0; i < 100; i++)
             {
+                Prepare(prepare);
                 _ = TimeOnce(input, split);
             }
 
@@ -416,14 +475,17 @@ internal static class TabsCost
             var draws = new double[Samples];
             for (int i = 0; i < Samples; i++)
             {
+                Prepare(prepare);
                 (inputs[i], layouts[i], draws[i], _) = TimeOnce(input, split);
             }
 
             // The medians first: their sorts allocate the first time, and are not a frame's.
             (double a, double b, double c) = (Median(inputs), Median(layouts), Median(draws));
-            long before = GC.GetAllocatedBytesForCurrentThread();
+            long bytes = 0;
             for (int i = 0; i < Frames; i++)
             {
+                Prepare(prepare);
+                long before = GC.GetAllocatedBytesForCurrentThread();
                 input();
                 if (split)
                 {
@@ -431,10 +493,14 @@ internal static class TabsCost
                 }
 
                 _frames.RunFrame();
+                bytes += GC.GetAllocatedBytesForCurrentThread() - before;
             }
 
-            long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-            CheckFocus(inContent);
+            if (inContent is { } content)
+            {
+                CheckFocus(content);
+            }
+
             return (a, b, c, bytes);
         }
 
@@ -555,6 +621,25 @@ internal static class TabsCost
         {
             _ = _input.Handle(new KeyInput(KeyEventKind.Down, key, PhysicalKey.None, default, modifiers, false, TimeSpan.Zero));
             _ = _input.Handle(new KeyInput(KeyEventKind.Up, key, PhysicalKey.None, default, modifiers, false, TimeSpan.Zero));
+        }
+
+        private void Prepare(Action? prepare)
+        {
+            if (prepare is not null)
+            {
+                prepare();
+                _frames.RunFrame();
+            }
+        }
+
+        // A step: its number as a text, as a tab's, with a background while it has the focus, so that a frame in which the focus
+        // moves alone paints the two steps again (with no look for the focus, it would have nothing to draw).
+        private Element Step(StepLook<int> look)
+        {
+            int k = look.Item.Get();
+            Element step = Elements.Text($"Step {k + 1}").Padding(8, 4).Focused(new PaintStyle { Background = Color.FromRgb(0x8090B0) });
+            _tabs[k] = step.Node;
+            return step;
         }
 
         // A tab: its number as a text. The look made again for a drag's preview is not the tab, and is not kept.
