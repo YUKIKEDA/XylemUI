@@ -1822,7 +1822,7 @@ Rejected:
   - 警告と成功をどちらも Status にする、または情報だけを Status にする（Fluent v9。`react-message-bar/library/src/components/MessageBar/useMessageBar.ts` 22〜23 行目、`react-toast/library/src/components/ToastContainer/useToastContainer.ts` 14〜19 行目）（WinUI の InfoBar は誤りと警告を `ImportantAll`、情報と成功を `CurrentThenMostRecent` で知らせる、`controls/dev/InfoBar/InfoBarAutomationPeer.cpp` 45〜56 行目。問い 9 の (b)・(c)）
   - 通知の操作を走らせる既定のキーに zed の `shift-alt-enter` を足す（`assets/keymaps/default-windows.json` 654 行目）（中へは §7.3 の Tab と F6 で入れる。既定の行を増やすと、アプリのキーと重なりうる。問い 10 の (b)）
   - 進み具合に一時停止と誤りの状態を持たせない（色だけでは読み上げに伝わらない。WinUI の ProgressBar は `ShowPaused`・`ShowError` を名前に出す、`controls/dev/ProgressBar/ProgressBarAutomationPeer.cpp` 42〜63 行目。問い 11 の (b)）
-  - 不定の時に `Range` を書かないだけにする（Fluent v9、`react-progress/library/src/components/ProgressBar/useProgressBar.tsx` 83〜85 行目）（Narrator は役と名前だけを読み、不定であることが伝わらない。WinUI は名前の前に状態の文言を付ける、`ProgressBarAutomationPeer.cpp` 57〜59 行目。問い 12 の (b)）
+  - 不定の時に `Range` を書かないだけにする（Fluent v9、`react-progress/library/src/components/ProgressBar/useProgressBar.tsx` 83〜85 行目）（役と名前だけが読まれ、不定であることが伝わらないと見ている。未確認で、実装の 1 つ目の PR でオーナーが Narrator で確かめる。WinUI は名前の前に状態の文言を付ける、`ProgressBarAutomationPeer.cpp` 57〜59 行目。問い 12 の (b)）
   - Meter に範囲だけを持たせる、または 0〜1 だけにする（行 CH1 のゲージが色の帯を要る。GTK の `GtkLevelBar` は low・high・full の区切りを持つ、`gtk/gtklevelbar.c` 1052〜1054 行目。問い 13 の (b)・(c)）
   - TeachingTip の対象を必須にする（WinUI の `Target` は省ける、`controls/dev/TeachingTip/TeachingTip.idl` 104 行目。問い 14 の (b)）
   - TeachingTip の役を WinUI の形（light dismiss がオンなら Window、オフなら Pane、`controls/dev/TeachingTip/TeachingTipAutomationPeer.cpp` 17〜26 行目）にする（同じ部品の役が設定で変わる。WinUI が開いた時に出す通知のイベントは、XylemUI では行 AX5 まで出せない。問い 15 の (b)）
