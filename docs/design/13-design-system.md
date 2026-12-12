@@ -1874,7 +1874,7 @@ public sealed record TabOverviewOptions
   - 設計の 3 つ目の PR は、この PR のレビューが挙げた、まだ書いていない動きも、上流を読んで書く: 上の形での見出し・区切り・`FooterItems`・`PaneHeader`・`PaneFooter` の置き方、TabOverview のポインタの押下、探す欄と `CreateTab` のボタンの a11y
 - **名前のある行が決めること:** 項目ごとのあふれる優先の順は行 B8 の設計の PR、ページの積み重ねと戻るボタンは行 NS1、右から左の左右の入れ替えは行 P03b、NVDA での読み上げは行 Q27、AccessKit の LandmarkType は行 AX2 で出る
 
-**状態と知らせの組（行 B6。Grill は 6・11・13 巡目（Issue #910・#918・#931）と、行 B7 の Grill の 1 巡目の 16（Issue #1065）、行 PP1 の 2 巡目の問い 12（Issue #1094）。Issue #1302）:** §13.1「出す部品の範囲」の組 B6 の部品である。下で「決定（11 巡目）」などと書く項は、ロードマップの行 B6 の本文と上の Issue が記録したオーナーの決定である。「提案（問い N）」と書く項は、設計の PR が上流を読んで推奨した形で、PR の問い N としてオーナーの確認を待つ。答えが出るまで、提案の項は決定ではない。
+**状態と知らせの組（行 B6。Grill は 6・11・13 巡目（Issue #910・#918・#931）と、行 B7 の Grill の 1 巡目の 16（Issue #1065）、行 PP1 の 2 巡目の問い 12（Issue #1094）。Issue #1302）:** §13.1「出す部品の範囲」の組 B6 の部品である。下で「決定（11 巡目）」などと書く項は、ロードマップの行 B6 の本文と上の Issue が記録したオーナーの決定である。設計の PR #1303 の問い 1〜18 は、2026-12-13 にオーナーがすべて推奨の (a) に決めた（[Issue #1302 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）。その項に「決定（問い N）」と書く。
 
 比べた版と読み方は次のとおりである。Flutter 3.47.8（`.repos/flutter` の `git show HEAD:`、パスは `packages/flutter/lib/src/` から）、Avalonia 12.1.4（`git show 12.1.4:`、パスは `src/Avalonia.Controls/` から）、zed v1.25.3（`git show v1.25.3:`、リポジトリの根から）、WinUI（microsoft-ui-xaml のコミット `3f2cbed9`、`git show HEAD:`、リポジトリの根から）、Fluent v9（`.repos/fluentui` のコミット `1f59fc2`、`packages/react-components/` から）、GTK 4.18.6（`.repos/gtk-4.18.6`）、Qt は qtbase v6.12.1 の `src/widgets/dialogs/qprogressdialog.cpp` を raw.githubusercontent.com から固定した版で取って読んだ。
 
@@ -1882,19 +1882,19 @@ public sealed record TabOverviewOptions
 - **前に要る行:** ポップアップの種類 1（行 PP1）、a11y の役とライブリージョン（行 AX1）、`ShowMotion` とフレームの時計（行 AN1）、テーマの土台（行 TH1〜TH3）、部品の文言（行 LC4）は済んでいる。`TeachingTip` は行 B7 の `Transient` の Flyout（行 B7 の実装の 4 つ目）、進み具合のダイアログは行 B7 の `Dialogs`・`DialogHost`（行 B7 の実装の 1 つ目）の上に作る。この行は行 B7 の後に実装する（決定（11 巡目））
 
 ```csharp
-// XylemUI.Primitives の Primitive に足す。形は提案（下の各項の問い）
+// XylemUI.Primitives の Primitive に足す。形は決定（下の各項の問い）
 public static Element Progress(IReadOnlySignal<double?> value, ProgressOptions? options = null);   // null は不定。0〜1（決定（11 巡目））
 public static Element Meter(IReadOnlySignal<double> value, MeterOptions? options = null);           // 役 Meter、読み取りだけ（決定（11 巡目））
 public static Element InfoBar(Signal<bool> isOpen, InfoBarContent content, InfoBarOptions? options = null);
 public static Element TeachingTip(this Element target, Signal<bool> isOpen, Func<Element> content, TeachingTipOptions? options = null);
-public static Element TeachingTip(Signal<bool> isOpen, Func<Element> content, TeachingTipOptions? options = null);   // 対象なし。提案（問い 14）
+public static Element TeachingTip(Signal<bool> isOpen, Func<Element> content, TeachingTipOptions? options = null);   // 対象なし。決定（[問い 14](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）
 
-public enum ProgressState : byte { Normal, Paused, Error }   // 提案（問い 11）
-public enum InfoSeverity : byte { Informational, Success, Warning, Error }   // InfoBar と通知に共通。提案（問い 8）
+public enum ProgressState : byte { Normal, Paused, Error }   // 決定（[問い 11](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）
+public enum InfoSeverity : byte { Informational, Success, Warning, Error }   // InfoBar と通知に共通。決定（[問い 8](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）
 
 public sealed record ProgressOptions
 {
-    public IReadOnlySignal<ProgressState>? State { get; init; }   // null は Normal。提案（問い 11）
+    public IReadOnlySignal<ProgressState>? State { get; init; }   // null は Normal。決定（[問い 11](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）
     public Func<ProgressView, Element>? Indicator { get; init; }  // 棒か輪の見た目。null は見た目なし（テーマが渡す）
     public Func<double, string>? ValueText { get; init; }         // a11y の値の文字。null は百分率
 }
@@ -1902,7 +1902,7 @@ public sealed record ProgressOptions
 // 見た目に渡す値。Phase は不定の時の動きの位置（0〜1 を繰り返す）。値がある時と、動きを減らす設定の時は 0 のまま動かない
 public readonly record struct ProgressView(IReadOnlySignal<double?> Value, IReadOnlySignal<double> Phase, IReadOnlySignal<ProgressState> State);
 
-public sealed record MeterOptions   // 提案（問い 13）
+public sealed record MeterOptions   // 決定（[問い 13](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）
 {
     public double Minimum { get; init; }          // 既定 0
     public double Maximum { get; init; } = 1;     // 既定 1。Minimum 以下は ArgumentOutOfRangeException
@@ -1938,17 +1938,17 @@ public sealed record TeachingTipOptions
     public ShowMotion? Motion { get; init; }
 }
 
-// 通知（提案（問い 6））
+// 通知（決定（[問い 6](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)））
 public static class Toasts
 {
     public static ToastHost Use(ToastHostOptions? options = null);   // 組み立てる時に呼ぶ。今の Scope と窓に結び付く（行 B7 の Dialogs.Use と同じ形）
 }
 
-public enum ToastPlacement : byte { BottomEnd, BottomCenter, BottomStart, TopEnd, TopCenter, TopStart }   // 提案（問い 5）
+public enum ToastPlacement : byte { BottomEnd, BottomCenter, BottomStart, TopEnd, TopCenter, TopStart }   // 決定（[問い 5](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）
 
 public sealed record ToastHostOptions
 {
-    public ToastPlacement Placement { get; init; } = ToastPlacement.BottomEnd;   // 提案（問い 5）
+    public ToastPlacement Placement { get; init; } = ToastPlacement.BottomEnd;   // 決定（[問い 5](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）
     public Func<ToastParts, Element>? Panel { get; init; }   // 見た目。null は見た目なし（テーマが渡す）
     public ShowMotion? Motion { get; init; }
 }
@@ -1964,10 +1964,10 @@ public sealed class ToastHost
 public sealed record ToastRequest(string Title)
 {
     public string? Message { get; init; }
-    public InfoSeverity Severity { get; init; }       // 提案（問い 8）
+    public InfoSeverity Severity { get; init; }       // 決定（[問い 8](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）
     public ToastAction? Action { get; init; }         // 操作。あれば自動で消さない（決定（11 巡目））
-    public TimeSpan? Duration { get; init; }          // null は OS の設定（提案（問い 1））。操作のある通知は読まない
-    public string? Key { get; init; }                 // 提案（問い 7）
+    public TimeSpan? Duration { get; init; }          // null は OS の設定（決定（[問い 1](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)））。操作のある通知は読まない
+    public string? Key { get; init; }                 // 決定（[問い 7](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）
 }
 
 public readonly record struct ToastAction(string Label, Action OnInvoke);
@@ -1981,40 +1981,40 @@ public sealed class ToastHandle
 
 - **進み具合（`Progress`）:** ProgressBar と ProgressRing を 1 つの Primitive にし、棒と輪はテーマの見た目にする（決定（11 巡目）。Flutter の共通の基底 `ProgressIndicator`、`material/progress_indicator.dart` 49・414・863 行目）。値は 0〜1 で、範囲の外は端に丸める。NaN は `ErrorReporting` へ送り、0 として出す（シグナルの値なので、呼んだ側へ例外を投げられない）。Fluent v9 も既定の最大を 1 にし、値を丸める（`react-progress/library/src/components/ProgressBar/useProgressBar.tsx` 73〜74 行目）
   - 役は ProgressBar（AccessKit の `ProgressIndicator`、§4.4.1）。値がある時は `SemanticsRange(0, 1, value)` と `ValueText` の文字を書く。不定の時は `Range` を書かない。WinUI の ProgressBar と ProgressRing も、不定の時は RangeValue のパターンを返さない（`controls/dev/ProgressBar/ProgressBarAutomationPeer.cpp` 19〜35 行目、`controls/dev/ProgressRing/ProgressRingAutomationPeer.cpp` 18〜33 行目）。Fluent v9 は不定の時に `aria-valuenow` などを書かない（`useProgressBar.tsx` 83〜85 行目）
-  - 提案（問い 12）: 不定の時は、行 LC4 の文言「不定」を名前の前に付ける（WinUI の形。`ProgressBarAutomationPeer.cpp` 57〜59 行目、`ProgressRingAutomationPeer.cpp` 47〜51 行目）。付けないと、Narrator は役と名前だけを読み、不定であることが伝わらない（Narrator でどう読まれるかは、実装の 1 つ目の PR でオーナーが確かめる）
-  - 提案（問い 11）: 状態 `ProgressState`（一時停止、誤り）を持つ。名前の前に行 LC4 の文言「一時停止」「エラー」を付け、テーマは色を変える。WinUI の ProgressBar の `ShowPaused`・`ShowError`（`controls/dev/ProgressBar/ProgressBar.idl` 34・37 行目、名前は `ProgressBarAutomationPeer.cpp` 42〜63 行目）の形である。Fluent v9 は、包んだ Field の検証の状態を読む（`useProgressBar.tsx` 27 行目）が、一時停止の状態は持たない。Flutter と Avalonia はどちらも持たない
+  - 決定（[問い 12](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）: 不定の時は、行 LC4 の文言「不定」を名前の前に付ける（WinUI の形。`ProgressBarAutomationPeer.cpp` 57〜59 行目、`ProgressRingAutomationPeer.cpp` 47〜51 行目）。付けないと、Narrator は役と名前だけを読み、不定であることが伝わらない（Narrator でどう読まれるかは、実装の 1 つ目の PR でオーナーが確かめる）
+  - 決定（[問い 11](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）: 状態 `ProgressState`（一時停止、誤り）を持つ。名前の前に行 LC4 の文言「一時停止」「エラー」を付け、テーマは色を変える。WinUI の ProgressBar の `ShowPaused`・`ShowError`（`controls/dev/ProgressBar/ProgressBar.idl` 34・37 行目、名前は `ProgressBarAutomationPeer.cpp` 42〜63 行目）の形である。Fluent v9 は、包んだ Field の検証の状態を読む（`useProgressBar.tsx` 27 行目）が、一時停止の状態は持たない。Flutter と Avalonia はどちらも持たない
   - 不定の動き: 部品が行 AN1 のフレームの時計で `Phase` を進め、テーマはそれを読んで棒か輪を描く。動きの時計を部品に置くので、動きを減らす設定の扱いがテーマごとにばらつかない。動きを減らす設定の間は、動く画像の決まり（最初の絵で止める、§2.14「動きを減らす設定」）に合わせて `Phase` を 0 で止め、フレームを予約しない。再生の途中で設定が入れば、その時の位置で止め、外れれば続ける（決定（11 巡目））。Fluent v9 も、動きを減らす設定で不定の動きを止める（`react-progress/library/src/components/ProgressBar/useProgressBarStyles.styles.ts` 75 行目、`react-spinner/library/src/components/Spinner/useSpinnerStyles.styles.ts` 66 行目）
   - 不定の動きは描き直しだけにし、layout を走らせない（`Phase` を読むのは描く段だけにする）。1,000 ボタンの場面に不定の輪を 1 つ置いた定常のフレームの時間と割り当ては、設計の PR の前に測る（ロードマップの行 B6 の本文）。まだ測っていない。結果は Issue #1302 の本文に書き、この設計の PR は、その結果が出るまでマージしない
 - **計器（`Meter`）:** 進み具合とは別の Primitive で、役は Meter、値は読み取りだけである（決定（11 巡目）。§4.4.1 の役の表で、Meter の RangeValue は常に読み取り専用）。行 CH1 のゲージは、この部品のテーマの見た目である
-  - 提案（問い 13）: 範囲 `Minimum`・`Maximum`（既定 0〜1）と、HTML の meter と同じ `Low`・`High`・`Optimum` を持ち、部品が値の区分 `MeterRegion` を出して、テーマが色を選ぶ。GTK 4.18.6 の `GtkLevelBar` は役 METER で（`gtk/gtklevelbar.c` 1027 行目）、既定の範囲 0〜1（1034〜1035 行目）と、`low` 0.25・`high` 0.75・`full` 1.0 の区切り（1052〜1054 行目）を持つ。Flutter、Avalonia、zed、WinUI は計器の部品を持たない
+  - 決定（[問い 13](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）: 範囲 `Minimum`・`Maximum`（既定 0〜1）と、HTML の meter と同じ `Low`・`High`・`Optimum` を持ち、部品が値の区分 `MeterRegion` を出して、テーマが色を選ぶ。GTK 4.18.6 の `GtkLevelBar` は役 METER で（`gtk/gtklevelbar.c` 1027 行目）、既定の範囲 0〜1（1034〜1035 行目）と、`low` 0.25・`high` 0.75・`full` 1.0 の区切り（1052〜1054 行目）を持つ。Flutter、Avalonia、zed、WinUI は計器の部品を持たない
 - **InfoBar:** 木の中に置く部品にする（決定（11 巡目））。開閉は `isOpen` で、閉じるボタンは `isOpen` に false を書く。閉じた時は場所を取らない。WinUI の InfoBar も `IsOpen`・`Title`・`Message`・`Severity`・`IsClosable`・`ActionButton` を持つ（`controls/dev/InfoBar/InfoBar.idl` 14〜19・64〜92 行目）
   - 役とライブリージョン: 重さが情報なら役 Status（既定 Polite）、誤りなら役 Alert（既定 Assertive）にする（決定（11 巡目））。名前は題と本文をたたんだ文字で、開いた時に節が足され、LiveRegionChanged が出る（§4.4.1「ライブリージョン」）
-  - 提案（問い 9）: 警告は Alert、成功は Status にする。WinUI の InfoBar は、開いた時の通知のイベントを、誤りと警告では `ImportantAll`、情報と成功では `CurrentThenMostRecent` で出す（`controls/dev/InfoBar/InfoBarAutomationPeer.cpp` 45〜56 行目）。Fluent v9 の MessageBar は情報だけを polite にし（`react-message-bar/library/src/components/MessageBar/useMessageBar.ts` 22〜23 行目）、Toast は情報だけを polite、成功・警告・誤りを assertive にする（`react-toast/library/src/components/ToastContainer/useToastContainer.ts` 14〜19 行目）
+  - 決定（[問い 9](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）: 警告は Alert、成功は Status にする。WinUI の InfoBar は、開いた時の通知のイベントを、誤りと警告では `ImportantAll`、情報と成功では `CurrentThenMostRecent` で出す（`controls/dev/InfoBar/InfoBarAutomationPeer.cpp` 45〜56 行目）。Fluent v9 の MessageBar は情報だけを polite にし（`react-message-bar/library/src/components/MessageBar/useMessageBar.ts` 22〜23 行目）、Toast は情報だけを polite、成功・警告・誤りを assertive にする（`react-toast/library/src/components/ToastContainer/useToastContainer.ts` 14〜19 行目）
   - 閉じるボタンの名前は行 LC4 の文言「閉じる」である
 - **通知（Toast）:** 窓の中の通知である。窓の外の OS の通知は扱わない
   - 1 つずつ出し、ほかは待ち行列で待たせる（決定（11 巡目））。Flutter の SnackBar は待ち行列で 1 つずつ出す（`material/scaffold.dart` 198〜199 行目）。zed の `ToastLayer` は 1 つだけを持ち、新しいものが前のものを置き換える（`crates/workspace/src/toast_layer.rs` 141〜153 行目）。Avalonia は既定で 5 つまで重ねる（`Notifications/WindowNotificationManager.cs` 45〜46 行目）
   - 操作のある通知は自動で消さない。ホバーかフォーカスの間は時間を止める（決定（11 巡目）。WCAG 2.2 の 2.2.1）。Flutter も、操作のある SnackBar の既定を消えないもの（`persist`）にする（`material/snack_bar.dart` 303 行目）。zed はホバーの間に時間を止め（`toast_layer.rs` 246〜253 行目）、再開した時の残りを 800 ms 以上にする（16・175〜186 行目）
-  - 提案（問い 2）: 再開した時の残りを 800 ms 以上にする（zed の `MINIMUM_RESUME_DURATION`）。残りが短いまま再開すると、ポインタを離した直後に消えて、読み終えられない
-  - 提案（問い 1）: 既定の表示時間は、OS の「通知を表示する時間」の設定にする。Windows は `SystemParametersInfo(SPI_GETMESSAGEDURATION)` で秒を読み、読めない時と、その設定を持たない OS は 5 秒にする。Microsoft の `SystemParametersInfoW` の文書は、`SPI_GETMESSAGEDURATION` を "Retrieves the time that notification pop-ups should be displayed, in seconds." とし、"Users with visual impairments or cognitive conditions such as ADHD and dyslexia might need a longer time to read the text in notification messages." と書く。WinUI の ToolTip も、出している時間をこの値で決め、読めなければ 5 秒にする（`dxaml/xcp/dxaml/lib/ToolTipService_Partial.cpp` 449〜459 行目、`ToolTipService_Partial.h` 19 行目）。比べた既定は、Fluent v9 が 3 秒（`react-toast/library/src/state/vanilla/createToaster.ts` 30 行目）、Flutter が 4 秒（`material/snack_bar.dart` 29 行目）、Avalonia が 5 秒（`Notifications/Notification.cs` 39 行目）、zed が 10 秒（`toast_layer.rs` 15 行目）で、OS の設定を読むものは無い。読む値は §6.0 の `IPlatformSettings.MessageDuration`（提案（問い 1））で、設定が変わると次に出す通知から使う
-  - 提案（問い 3）: 窓が非アクティブの間は時間を止める。Fluent v9 は `pauseOnWindowBlur` を持ち、既定は止めない（`createToaster.ts` 28 行目）。Flutter と zed は止めない。利用者が別の窓にいる間に消えると、読む機会が無い
+  - 決定（[問い 2](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）: 再開した時の残りを 800 ms 以上にする（zed の `MINIMUM_RESUME_DURATION`）。残りが短いまま再開すると、ポインタを離した直後に消えて、読み終えられない
+  - 決定（[問い 1](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）: 既定の表示時間は、OS の「通知を表示する時間」の設定にする。Windows は `SystemParametersInfo(SPI_GETMESSAGEDURATION)` で秒を読み、読めない時と、その設定を持たない OS は 5 秒にする。Microsoft の `SystemParametersInfoW` の文書は、`SPI_GETMESSAGEDURATION` を "Retrieves the time that notification pop-ups should be displayed, in seconds." とし、"Users with visual impairments or cognitive conditions such as ADHD and dyslexia might need a longer time to read the text in notification messages." と書く。WinUI の ToolTip も、出している時間をこの値で決め、読めなければ 5 秒にする（`dxaml/xcp/dxaml/lib/ToolTipService_Partial.cpp` 449〜459 行目、`ToolTipService_Partial.h` 19 行目）。比べた既定は、Fluent v9 が 3 秒（`react-toast/library/src/state/vanilla/createToaster.ts` 30 行目）、Flutter が 4 秒（`material/snack_bar.dart` 29 行目）、Avalonia が 5 秒（`Notifications/Notification.cs` 39 行目）、zed が 10 秒（`toast_layer.rs` 15 行目）で、OS の設定を読むものは無い。読む値は §6.0 の `IPlatformSettings.MessageDuration`（決定（[問い 1](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)））で、設定が変わると次に出す通知から使う
+  - 決定（[問い 3](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）: 窓が非アクティブの間は時間を止める。Fluent v9 は `pauseOnWindowBlur` を持ち、既定は止めない（`createToaster.ts` 28 行目）。Flutter と zed は止めない。利用者が別の窓にいる間に消えると、読む機会が無い
   - 通知のアンカーは窓の主の根のノードで、§7.3 の種類 1（`PopupShowMode.Transient`）、light dismiss はオフで開く（行 PP1 の 2 巡目の問い 12）。種類 1 は Esc を出方に使うので、通知は Esc を自分の動作に割り当てない（§7.3「キーボードで入る」）。閉じるのは、閉じるボタン、操作の実行、時間切れ、`ToastHandle.Close`、`ToastHost` を取った Scope の破棄である
-  - 提案（問い 4）: モーダルが開いている間に出した通知は、§7.3「重なり」の規則のまま、そのモーダルの後ろに入れ、後ろにある間は時間を止める。Flutter も、SnackBar の時間を、Scaffold の route が一番上の間だけ数える（`material/scaffold.dart` 616〜627 行目）。モーダルの中の誤りは、モーダルの中の InfoBar かフォームの知らせ（行 B9）で出す
-  - 提案（問い 5）: 置き場所の既定は、窓の下の端の、終わりの側（左から右の言語では右下）にする。Fluent v9 の既定は `bottom-end`（`createToaster.ts` 29 行目）、zed は下の中央（`toast_layer.rs` 232〜240 行目）、Avalonia は右上（`Notifications/WindowNotificationManager.cs` 29〜30 行目）である。`ToastHost` を取る時の引数で変えられる
-  - 提案（問い 6）: 開く口は、行 B7 の `Dialogs.Use()` と同じく、組み立てる時に `Toasts.Use()` で取る `ToastHost` で、ハンドラの中で `Show` を呼ぶ（上のコード）。待ち行列は窓ごとに 1 つで、`ToastHost` は窓の待ち行列に足す
-  - 提案（問い 7）: `Key` が同じ通知が出ているか待っている間は、新しい `Show` を足さず、前の通知の `ToastHandle` を返す。Fluent v9 も、同じ `toastId` の通知を足さない（`createToaster.ts` 105〜110 行目）。1 つずつ出す形では、同じ誤りを繰り返し出すと、待ち行列がその数だけ伸びる
-  - 提案（問い 8）: 通知も InfoBar と同じ重さ `InfoSeverity` を持ち、役とライブリージョンは InfoBar の規則（問い 9）にする。Fluent v9 の Toast は `intent` を持つ（`useToastContainer.ts` 14〜19 行目）。Flutter の SnackBar はライブリージョンの真偽だけを持ち（`material/snack_bar.dart` 828〜830 行目）、重さを持たない
-  - 提案（問い 10）: 通知の操作を走らせる既定のキーは足さない。中へは §7.3 の Tab と F6 で入る。zed は `shift-alt-enter` を `toast::RunAction` にする（`assets/keymaps/default-windows.json` 654 行目、`toast_layer.rs` 20〜40 行目）
+  - 決定（[問い 4](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）: モーダルが開いている間に出した通知は、§7.3「重なり」の規則のまま、そのモーダルの後ろに入れ、後ろにある間は時間を止める。Flutter も、SnackBar の時間を、Scaffold の route が一番上の間だけ数える（`material/scaffold.dart` 616〜627 行目）。モーダルの中の誤りは、モーダルの中の InfoBar かフォームの知らせ（行 B9）で出す
+  - 決定（[問い 5](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）: 置き場所の既定は、窓の下の端の、終わりの側（左から右の言語では右下）にする。Fluent v9 の既定は `bottom-end`（`createToaster.ts` 29 行目）、zed は下の中央（`toast_layer.rs` 232〜240 行目）、Avalonia は右上（`Notifications/WindowNotificationManager.cs` 29〜30 行目）である。`ToastHost` を取る時の引数で変えられる
+  - 決定（[問い 6](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）: 開く口は、行 B7 の `Dialogs.Use()` と同じく、組み立てる時に `Toasts.Use()` で取る `ToastHost` で、ハンドラの中で `Show` を呼ぶ（上のコード）。待ち行列は窓ごとに 1 つで、`ToastHost` は窓の待ち行列に足す
+  - 決定（[問い 7](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）: `Key` が同じ通知が出ているか待っている間は、新しい `Show` を足さず、前の通知の `ToastHandle` を返す。Fluent v9 も、同じ `toastId` の通知を足さない（`createToaster.ts` 105〜110 行目）。1 つずつ出す形では、同じ誤りを繰り返し出すと、待ち行列がその数だけ伸びる
+  - 決定（[問い 8](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）: 通知も InfoBar と同じ重さ `InfoSeverity` を持ち、役とライブリージョンは InfoBar の規則（問い 9）にする。Fluent v9 の Toast は `intent` を持つ（`useToastContainer.ts` 14〜19 行目）。Flutter の SnackBar はライブリージョンの真偽だけを持ち（`material/snack_bar.dart` 828〜830 行目）、重さを持たない
+  - 決定（[問い 10](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）: 通知の操作を走らせる既定のキーは足さない。中へは §7.3 の Tab と F6 で入る。zed は `shift-alt-enter` を `toast::RunAction` にする（`assets/keymaps/default-windows.json` 654 行目、`toast_layer.rs` 20〜40 行目）
   - 閉じるボタンの名前は行 LC4 の文言「閉じる」である
 - **TeachingTip:** 行 B7 の `Transient` の Flyout と、行 PP1 の種類 1 の上に作る（決定（11 巡目））。light dismiss の既定はオフで、閉じるのは閉じるボタンか `isOpen` だけである（§7.3「閉じ方」）。WinUI の TeachingTip も `IsLightDismissEnabled` を持ち、既定は false である（`controls/dev/TeachingTip/TeachingTip.idl` 122〜123 行目）
-  - 提案（問い 14）: 対象の無い形を持ち、窓の主の根をアンカーにして、窓の下の端の終わりの側に置く。WinUI の `Target` は省ける（`TeachingTip.idl` 104 行目）
-  - 提案（問い 15）: 役は Dialog（`Modal` なし）で、名前は題である。行 B7 の Flyout と同じ役である。WinUI は、light dismiss がオンなら Window、オフなら Pane にし（`controls/dev/TeachingTip/TeachingTipAutomationPeer.cpp` 17〜26 行目）、開いた時に通知のイベントを出す（105〜119 行目）。命令で読ませる口は行 AX5 なので、この行は開いた時の読み上げをライブリージョン（Polite）で出す
+  - 決定（[問い 14](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）: 対象の無い形を持ち、窓の主の根をアンカーにして、窓の下の端の終わりの側に置く。WinUI の `Target` は省ける（`TeachingTip.idl` 104 行目）
+  - 決定（[問い 15](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）: 役は Dialog（`Modal` なし）で、名前は題である。行 B7 の Flyout と同じ役である。WinUI は、light dismiss がオンなら Window、オフなら Pane にし（`controls/dev/TeachingTip/TeachingTipAutomationPeer.cpp` 17〜26 行目）、開いた時に通知のイベントを出す（105〜119 行目）。命令で読ませる口は行 AX5 なので、この行は開いた時の読み上げをライブリージョン（Polite）で出す
 - **進み具合のダイアログ:** 行 B7 の Dialog とこの行の `Progress` の上に作る（行 B7 の Grill の 1 巡目の 16）。役は Dialog と Modal で、中に役 ProgressBar の節を持つ。取り消しのボタンは行 B7 のボタンの並びの取り消し（`DialogButtonKind.Cancel`）で、Esc でも押される（§13.1「ダイアログとフライアウトの組」の「キー」）。文言は行 LC4 の「キャンセル」である
-  - 提案（問い 16）: `DialogHost` に `ProgressAsync(string title, Func<IProgress<double?>, CancellationToken, Task> work, ProgressDialogOptions? options = null)` を足す。作業の `Task` が終わると閉じ、取り消しのボタンは `CancellationToken` を取り消す。`IProgress<double?>` の null は不定である。Qt の `QProgressDialog` は、既定で値が最大に届くと元に戻して閉じる（`autoReset` と `autoClose`、`qprogressdialog.cpp` 64〜65・558・661 行目）
-  - 提案（問い 17）: 開くまでの待ちを持たず、呼んだらすぐ開く。Qt は既定で 4,000 ms 待ち、早く終わる作業ではダイアログを出さない（`qprogressdialog.cpp` 32・710〜720 行目）。待つ間はモーダルが無いので、利用者は作業の途中の窓を操作できる
+  - 決定（[問い 16](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）: `DialogHost` に `ProgressAsync(string title, Func<IProgress<double?>, CancellationToken, Task> work, ProgressDialogOptions? options = null)` を足す。作業の `Task` が終わると閉じ、取り消しのボタンは `CancellationToken` を取り消す。`IProgress<double?>` の null は不定である。Qt の `QProgressDialog` は、既定で値が最大に届くと元に戻して閉じる（`autoReset` と `autoClose`、`qprogressdialog.cpp` 64〜65・558・661 行目）
+  - 決定（[問い 17](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）: 開くまでの待ちを持たず、呼んだらすぐ開く。Qt は既定で 4,000 ms 待ち、早く終わる作業ではダイアログを出さない（`qprogressdialog.cpp` 32・710〜720 行目）。待つ間はモーダルが無いので、利用者は作業の途中の窓を操作できる
 - **テーマだけの部品:** InfoBadge、Skeleton、空の状態、結果の画面、数値の強調、時系列、キーと値の一覧は、Theme.Fluent に置き、Primitive を持たない。Skeleton の上を流れる光（shimmer）の動きは、不定の進み具合と同じく、動きを減らす設定の間は止める。Fluent v9 も止める（`react-skeleton/library/src/components/SkeletonItem/useSkeletonItemStyles.styles.ts` 46 行目）
 - **文言（行 LC4 に足す）:** 閉じる（InfoBar・通知・TeachingTip の閉じるボタン）、キャンセル（進み具合のダイアログ）、不定・一時停止・エラー（進み具合の名前の前、問い 11・12）。Flutter の訳がある鍵は、行 LC4 の取り込みの道具で Flutter の訳を使う
 - **確かめ方:** 第 1 層（`XylemUI.Primitives.Tests`）で、進み具合の値の丸めと NaN、不定の時の `Range` の無いこと、動きを減らす設定で `Phase` が止まりフレームを予約しないこと、Meter の区分、InfoBar の重さごとの役とライブの値、通知の待ち行列・時間・ホバーとフォーカスで止めること・`Key`・閉じ方、TeachingTip の種類 1 の閉じ方とフォーカス、進み具合のダイアログの取り消しと閉じ方。時間は `TestTime` で進める（§12）。費用（`XylemUI.E2E`）は、不定の輪を 1 つ置いた定常のフレームの時間と割り当て 0、通知を開くフレームと閉じるフレームの段ごとの時間と割り当てである
-- **実装の PR の分け方（提案（問い 18））:** どの PR も、入れる部品のキーと a11y を同じ PR に持ち、半分だけの機能を出さない（`scope` の規則）
+- **実装の PR の分け方（決定（[問い 18](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)））:** どの PR も、入れる部品のキーと a11y を同じ PR に持ち、半分だけの機能を出さない（`scope` の規則）
   1. Core と Primitives: `Progress`（値、不定の動き、動きを減らす設定、a11y、`ProgressState`）と `Meter`
   2. Primitives: `InfoBar`
   3. Core・Platform・Primitives: 通知（`Toasts`・`ToastHost`、待ち行列、時間、`IPlatformSettings.MessageDuration`）
