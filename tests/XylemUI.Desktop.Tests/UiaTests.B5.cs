@@ -1,16 +1,22 @@
 using TerraFX.Interop.Windows;
 using XylemUI.Platform.Windows;
+using XylemUI.Primitives;
 using static XylemUI.Elements;
+using static XylemUI.Primitives.Primitive;
 
 namespace XylemUI.Desktop.Tests;
 
 // What row B5's Core changes write for Windows (design §4.4.1, "Row exceptions", and §13.1, "The navigation group"): the current
-// item of a set, as AccessKit's node holds it and as a real UIA client reads it in AriaProperties.
+// item of a set, as AccessKit's node holds it and as a real UIA client reads it in AriaProperties, on a stepper's selected step too.
 public sealed unsafe partial class UiaTests
 {
     // The items CurrentItems_AreReadByUia_InAriaProperties reads, in order: one of each value of SemanticsCurrent but None, then one
     // that gives none.
     private static readonly string[] CurrentNames = ["Any", "Home", "Second", "Here", "Today", "Now", "Other"];
+
+    // The steps Stepper_SelectedStep_IsReadByUiaAsTheCurrentStep reads before and after the new selection.
+    private static readonly string[] StepIds = ["s0", "s1", "s2"];
+    private static readonly string[] MovedStepIds = ["s1", "s2"];
 
     /// <summary>
     /// The provider writes AccessKit's aria-current from each value of <see cref="SemanticsCurrent"/>, and nothing for None.
@@ -112,6 +118,62 @@ public sealed unsafe partial class UiaTests
 
             Assert.DoesNotContain("current", before[^1], StringComparison.Ordinal);
             Assert.DoesNotContain("current", after, StringComparison.Ordinal);
+        });
+
+    /// <summary>
+    /// A real UIA client reads a stepper's selected step as the current step, <c>current=step</c> in its AriaProperties, and the
+    /// other steps with no current item; the mark moves with the selection (design §13.1, the table of roles; row B5's Q17).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A hidden window "UIA current step" with a stepper in any order of the steps "s0", "s1", and "s2", "s1" selected.
+    ///
+    /// Steps:
+    /// - On the client's thread, read each step's AriaProperties by its automation id. Select "s2"; run the accessibility stage;
+    ///   read "s1"'s and "s2"'s again.
+    ///
+    /// Expected:
+    /// - "current=step" in "s1"'s only. Then in "s2"'s, and no "current" in "s1"'s.
+    /// </remarks>
+    [Fact]
+    public void Stepper_SelectedStep_IsReadByUiaAsTheCurrentStep() =>
+        ui.Invoke(() =>
+        {
+            var items = Signal.Create<IReadOnlyList<string>>(StepIds);
+            var selected = Signal.Create("s1");
+            using var window = new TestWindow(
+                () =>
+                    Stepper(
+                        items,
+                        s => s,
+                        selected,
+                        look => Box().Width(40).Height(20).TestId(look.Item.Get()),
+                        _ => Box().Width(50).Height(20),
+                        new StepperOptions<string> { IsLinear = false }
+                    ),
+                new WindowOptions("UIA current step", 300, 200),
+                useWarp: true
+            );
+            HWND hwnd = window.Window.Hwnd;
+
+            string[] before = ReadByUia(() =>
+            {
+                using var client = new UiaComClient((nint)hwnd);
+                return StepIds.Select(id => client.ReadById(id, AriaPropertiesId) as string ?? string.Empty).ToArray();
+            });
+            selected.Set("s2");
+            RunAccessibilityStage(window);
+            string[] after = ReadByUia(() =>
+            {
+                using var client = new UiaComClient((nint)hwnd);
+                return MovedStepIds.Select(id => client.ReadById(id, AriaPropertiesId) as string ?? string.Empty).ToArray();
+            });
+
+            Assert.Contains("current=step", before[1], StringComparison.Ordinal);
+            Assert.DoesNotContain("current", before[0], StringComparison.Ordinal);
+            Assert.DoesNotContain("current", before[2], StringComparison.Ordinal);
+            Assert.DoesNotContain("current", after[0], StringComparison.Ordinal);
+            Assert.Contains("current=step", after[1], StringComparison.Ordinal);
         });
 
     // A box 10 high of the role ListItem, a name, and a current item.

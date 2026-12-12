@@ -743,7 +743,7 @@ public static partial class Primitive
         // The accessibility value of a tab at a place among a number of tabs, selected or not, with its step's state: made once for
         // each place and state while the number and the strings stay, so that a change of the selection or of a step's state, and a
         // move that keeps the number, allocates nothing. A step that is done or in error is described so (design §13.1, round 2's
-        // question 9).
+        // question 9), and a stepper's selected step is its current step (row B5's Q17; design §4.4.1, "Row exceptions").
         private AccessibilityInfo InfoAt(int place, int count, bool on, StepState state)
         {
             PrimitiveStrings? strings = _strings?.Get();
@@ -760,6 +760,7 @@ public static partial class Primitive
                 Role = SemanticsRole.TabItem,
                 States = on ? SemanticsStates.Selected : SemanticsStates.None,
                 PositionInSet = place,
+                Current = on && _strings is not null ? SemanticsCurrent.Step : SemanticsCurrent.None,
                 Description = state switch
                 {
                     StepState.Completed => strings!.StepCompletedDescription,
