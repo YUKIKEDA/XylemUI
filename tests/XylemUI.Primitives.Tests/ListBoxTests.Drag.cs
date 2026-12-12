@@ -125,11 +125,12 @@ public sealed partial class ListBoxTests
     /// - A multiple list with a preview of its own; the handler records the requests.
     ///
     /// Steps:
-    /// - Drag i2 to i5's second half, then below the list (y 300), and release. Drag i2 to i5's second half, press Esc, release.
-    ///   Drag i2 to i2's second half (y 75, after y 85), and release. Settle and read the rows shifted after each.
+    /// - Drag i2 to i5's second half, then beside the list (x 300, where no auto-scroll runs); read the rows shifted; release. Drag i2 to i5's second half,
+    ///   press Esc, release. Drag i2 to i2's second half (y 75, after y 85), and release. Drag i2 to i2's first half (y 65, after
+    ///   y 85), and release. Settle and read the rows shifted after each release.
     ///
     /// Expected:
-    /// - No request; no row shifted after each.
+    /// - No request; no row shifted once the pointer left the list, and none after each release.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -142,7 +143,8 @@ public sealed partial class ListBoxTests
         Press(scene, 10, 70);
         scene.App.Pointer.Move(10, 80);
         scene.App.Pointer.Move(10, 135);
-        scene.App.Pointer.Move(10, 300);
+        scene.App.Pointer.Move(300, 135);
+        shifted.Add(Shifted(scene));
         scene.App.Pointer.Up();
         _ = scene.App.PumpAndSettle();
         shifted.Add(Shifted(scene));
@@ -162,8 +164,15 @@ public sealed partial class ListBoxTests
         _ = scene.App.PumpAndSettle();
         shifted.Add(Shifted(scene));
 
+        Press(scene, 10, 70);
+        scene.App.Pointer.Move(10, 85);
+        scene.App.Pointer.Move(10, 65);
+        scene.App.Pointer.Up();
+        _ = scene.App.PumpAndSettle();
+        shifted.Add(Shifted(scene));
+
         Assert.Empty(moves);
-        Assert.Equal([string.Empty, string.Empty, string.Empty], shifted);
+        Assert.Equal([string.Empty, string.Empty, string.Empty, string.Empty, string.Empty], shifted);
     }
 
     /// <summary>
@@ -195,6 +204,50 @@ public sealed partial class ListBoxTests
         _ = scene.App.PumpAndSettle();
 
         Assert.Equal(["i92 > i96"], moves);
+    }
+
+    /// <summary>
+    /// The place a drag asks for starts at the rows' start, past the list's padding.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A multiple list 200 × 240 with a padding of 40 at its top, at y 0, whose handler records the requests.
+    ///
+    /// Steps:
+    /// - Press on i2 (y 90), move to y 100, then to the second half of i5 (y 155); release.
+    ///
+    /// Expected:
+    /// - "i2 > i6" (counted from the list's border box, y 155 would be the second half of i7).
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Drag_CountsTheListsPadding()
+    {
+        var moves = new List<string>();
+        Signal<IReadOnlyList<string>> items = Signal.Create<IReadOnlyList<string>>([.. Enumerable.Range(0, 100).Select(i => $"i{i}")]);
+        var options = new ListBoxOptions<string, string>
+        {
+            OnMove = (keys, target) => moves.Add(string.Join(' ', keys) + " > " + (target.AtEnd ? "end" : target.Before)),
+            MovePreview = _ => Box().Width(10).Height(10),
+        };
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(
+                ListBox(items, s => s, new SelectionModel<string>(SelectionMode.Multiple), _ => Box().Width(200).Height(20), options)
+                    .Width(200)
+                    .Height(240)
+                    .Padding(0, 40, 0, 0)
+            )
+        );
+        _ = app.PumpAndSettle();
+
+        app.Pointer.Move(10, 90);
+        app.Pointer.Down();
+        app.Pointer.Move(10, 100);
+        app.Pointer.Move(10, 155);
+        app.Pointer.Up();
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(["i2 > i6"], moves);
     }
 
     /// <summary>
