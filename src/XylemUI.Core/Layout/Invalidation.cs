@@ -145,7 +145,8 @@ internal static class Invalidation
     public static void MarkDirty(UiTree tree, NodeHandle origin, DirtyFlags flags)
     {
         // A change of the tree, a style, or a text may change the accessibility tree once it is made (design §4.4.1). A change of the
-        // look alone (a hover's color) does not: marked, it made the parent's node again, which walks and boxes all its children.
+        // look alone (a hover's color) does not: marked, it would write the parent's node again and take again its part of the
+        // parent's children.
         if ((flags & AccessibilityFlags) != 0 && tree.AccessibilityActive)
         {
             tree.Accessibility.Mark(origin);

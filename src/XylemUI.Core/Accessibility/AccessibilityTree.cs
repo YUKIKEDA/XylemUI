@@ -24,18 +24,29 @@ internal interface IAccessibilityBridge
 /// under the nearest ancestor that has one, made when assistive technology first asks for it. Until then nothing is made and the
 /// marks are not kept, so a window nobody reads pays for one test of <see cref="IsActive"/>. After it, a change of a node of the UI
 /// tree marks it, and the stage after the layout pass (<see cref="Update"/>) makes again only the nodes the marks reach: the node
-/// a mark is on, the nearest node above it, and their children.
+/// a mark is on, and the nearest node above it with the part of its children that the marked node's subtree gives.
 /// </summary>
 /// <param name="tree">The UI tree.</param>
 internal sealed class AccessibilityTree(UiTree tree)
 {
+    // What FirstChildIn gives for a subtree that holds none of the owner's children.
+    private const int NoneBelow = -2;
+
     private readonly Dictionary<NodeHandle, AccessibilityNode> _nodes = [];
     private readonly Dictionary<ulong, AccessibilityNode> _byId = [];
     private readonly HashSet<NodeHandle> _marked = [];
     private readonly HashSet<NodeHandle> _markedChildren = [];
     private readonly HashSet<NodeHandle> _markedSelf = [];
     private readonly List<AccessibilityNode> _work = [];
-    private readonly HashSet<AccessibilityNode> _inWork = [];
+
+    // The parts of their children that the nodes of the work take again (row Q23): each a node of the UI tree, listed from the last
+    // one of its owner (AccessibilityNode.PartHead) back. A node made again whole (AccessibilityNode.QueuedWhole) takes none.
+    private readonly List<Part> _parts = [];
+    private readonly List<AccessibilityNode> _partOld = [];
+    private readonly List<NodeHandle> _partNew = [];
+    private readonly HashSet<NodeHandle> _partKeep = [];
+    private readonly HashSet<NodeHandle> _partStarts = [];
+    private readonly List<AccessibilityNode> _partMade = [];
     private readonly List<AccessibilityChange> _changes = [];
     private readonly List<NodeHandle> _popupRoots = [];
     private readonly List<NodeHandle> _found = [];
@@ -109,6 +120,17 @@ internal sealed class AccessibilityTree(UiTree tree)
     /// Gets the number of nodes the last update made again, for the tests.
     /// </summary>
     internal int LastRefreshed { get; private set; }
+
+    /// <summary>
+    /// Gets the number of nodes the last update made again whole, all their children taken again, for the tests (row Q23).
+    /// </summary>
+    internal int LastMadeWhole { get; private set; }
+
+    /// <summary>
+    /// Gets the number of parts of their children that the nodes of the last update took again, for the tests (row Q23): a part
+    /// whose start is below another part's start of the same node is taken with it, and not counted.
+    /// </summary>
+    internal int LastPartsTaken { get; private set; }
 
     /// <summary>
     /// Gets the number of nodes the last update wrote again because a relation of theirs names a node it reached, changed or not,
@@ -304,8 +326,9 @@ internal sealed class AccessibilityTree(UiTree tree)
     }
 
     /// <summary>
-    /// Marks a node of the UI tree whose change may change the accessibility tree. Its callers mark only once the tree is made
-    /// (<see cref="UiTree.AccessibilityActive"/>), so that a window nobody reads keeps no marks.
+    /// Marks a node of the UI tree whose change may change the accessibility tree: the update makes its node again, and takes again
+    /// the part of the children of the nearest node above that its subtree gives (design §4.4.1, "How it changes"). Its callers mark
+    /// only once the tree is made (<see cref="UiTree.AccessibilityActive"/>), so that a window nobody reads keeps no marks.
     /// </summary>
     /// <param name="node">The node.</param>
     public void Mark(NodeHandle node)
@@ -318,8 +341,8 @@ internal sealed class AccessibilityTree(UiTree tree)
 
     /// <summary>
     /// Marks a node of the UI tree whose change may change its own node of the accessibility tree alone: a state, a value, or a scroll
-    /// position, which neither makes nor takes away a node. The update makes that node again, not its parent's, which looks over all
-    /// its children; a node of the UI tree with no node of its own changes nothing. Its callers mark only once the tree is made.
+    /// position, which neither makes nor takes away a node. The update makes that node again, and does not take again a part of its
+    /// parent's children; a node of the UI tree with no node of its own changes nothing. Its callers mark only once the tree is made.
     /// </summary>
     /// <param name="node">The node.</param>
     public void MarkSelf(NodeHandle node)
@@ -441,11 +464,20 @@ internal sealed class AccessibilityTree(UiTree tree)
                 continue;
             }
 
-            AddWork(Owner(node));
+            // The node's own node is made again; the node above takes again only the part of its children that the node's subtree
+            // gives (row Q23): the rest of its children cannot change with this node.
             NodeHandle parent = tree.Nodes.GetRef(node).Parent;
-            if (!parent.IsNone)
+            if (_nodes.TryGetValue(node, out AccessibilityNode? own))
             {
-                AddWork(Owner(parent));
+                AddWork(own);
+                if (!parent.IsNone)
+                {
+                    AddPart(Owner(parent), node);
+                }
+            }
+            else
+            {
+                AddPart(Owner(node), node);
             }
 
             // A node a relation names may have no node of its own, and give its leaves' text: a change below it, or a change above it
@@ -485,18 +517,35 @@ internal sealed class AccessibilityTree(UiTree tree)
         _markedSelf.Clear();
         _work.Sort(static (a, b) => a.Depth.CompareTo(b.Depth));
         LastRefreshed = 0;
+        LastMadeWhole = 0;
+        LastPartsTaken = 0;
         LastHoldersWritten = 0;
         foreach (AccessibilityNode node in _work)
         {
             if (_byId.ContainsKey(node.Id.Value))
             {
-                Refresh(node);
+                if (node.QueuedWhole)
+                {
+                    Refresh(node);
+                    LastMadeWhole++;
+                }
+                else
+                {
+                    RefreshParts(node);
+                }
+
                 LastRefreshed++;
             }
         }
 
+        foreach (AccessibilityNode node in _work)
+        {
+            node.QueuedWhole = false;
+            node.PartHead = -1;
+        }
+
         _work.Clear();
-        _inWork.Clear();
+        _parts.Clear();
         RefreshHolders();
         Send();
     }
@@ -515,9 +564,43 @@ internal sealed class AccessibilityTree(UiTree tree)
         return Root!;
     }
 
+    // Queues a node to be made again whole: its values, all its children, and their boxes.
     private void AddWork(AccessibilityNode node)
     {
-        if (_inWork.Add(node))
+        if (node.QueuedWhole)
+        {
+            return;
+        }
+
+        Enqueue(node);
+        node.QueuedWhole = true;
+    }
+
+    // Queues the part of a node's children that a node of the UI tree below it gives (design §4.4.1, "How it changes", row Q23). A
+    // node whose name folds its content's text, or whose role has no children, is made again whole: its name walks the content anyway.
+    // A node made again whole takes no part.
+    private void AddPart(AccessibilityNode owner, NodeHandle start)
+    {
+        if (owner.QueuedWhole)
+        {
+            return;
+        }
+
+        if (TakesNameFromContent(owner.Role) || HasNoChildren(owner.Role))
+        {
+            AddWork(owner);
+            return;
+        }
+
+        Enqueue(owner);
+        _parts.Add(new Part(start, owner.PartHead));
+        owner.PartHead = _parts.Count - 1;
+    }
+
+    // Adds a node to the work once: a node in it is made whole or takes a part.
+    private void Enqueue(AccessibilityNode node)
+    {
+        if (!node.QueuedWhole && node.PartHead < 0)
         {
             node.Depth = DepthOf(node);
             _work.Add(node);
@@ -571,9 +654,11 @@ internal sealed class AccessibilityTree(UiTree tree)
     }
 
     // Writes a node again, its children's list, and its children's boxes; records each node that changed.
-    private void Refresh(AccessibilityNode node)
+    private void Refresh(AccessibilityNode node) => RefreshAll(node, Write(node));
+
+    // Refresh after the node's values were written: changed tells whether one changed.
+    private void RefreshAll(AccessibilityNode node, bool changed)
     {
-        bool changed = Write(node);
         _found.Clear();
         Collect(node);
         if (!SameChildren(node))
@@ -665,6 +750,373 @@ internal sealed class AccessibilityTree(UiTree tree)
         {
             Changed(node);
         }
+    }
+
+    // Writes a node again and takes again the parts of its children its marks reach (design §4.4.1, "How it changes", row Q23): for
+    // each part, the children that the part's subtree gave before and gives now. The same children get their boxes again; others
+    // replace them in the list, in their place. A part that cannot be placed (a node of it under another node, a list that nests its
+    // rows, a popup's content) makes the node again whole. A part whose start is below another part's start is taken with that
+    // part: a resize marks every node whose box moved, and each of the boxes with no role on one path would walk its subtree again.
+    private void RefreshParts(AccessibilityNode owner)
+    {
+        bool changed = Write(owner);
+        _partStarts.Clear();
+        for (int i = owner.PartHead; i >= 0; i = _parts[i].Previous)
+        {
+            _ = _partStarts.Add(_parts[i].Start);
+        }
+
+        for (int i = owner.PartHead; i >= 0; i = _parts[i].Previous)
+        {
+            if (_partStarts.Count > 1 && BelowAnotherPart(owner, _parts[i].Start))
+            {
+                continue;
+            }
+
+            LastPartsTaken++;
+            switch (RefreshPart(owner, _parts[i].Start))
+            {
+                case PartResult.Changed:
+                    changed = true;
+                    break;
+                case PartResult.Whole:
+                    RefreshAll(owner, changed);
+                    LastMadeWhole++;
+                    return;
+                default:
+                    break;
+            }
+        }
+
+        if (changed)
+        {
+            Changed(owner);
+        }
+    }
+
+    // Whether a part's start is below the start of another part of the owner, which takes its subtree, and so this one, again: what
+    // the walk up from this start checks below that start (a hidden or excluded box, a node on the way, a role) is in that subtree,
+    // which the other part collects; a list's rows have a node above them, so none of their checks is on the way between the two.
+    private bool BelowAnotherPart(AccessibilityNode owner, NodeHandle start)
+    {
+        for (NodeHandle at = tree.Nodes.GetRef(start).Parent; !at.IsNone && at != owner.Node; at = tree.Nodes.GetRef(at).Parent)
+        {
+            if (_partStarts.Contains(at))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private PartResult RefreshPart(AccessibilityNode owner, NodeHandle start)
+    {
+        // The node of the UI tree whose subtree gives the part: the start, or the highest node with a role on the way up to the
+        // owner's node, whose node the update makes. On the way, whatever CollectBelow skips leaves the part empty.
+        NodeHandle top = start;
+        bool shown = true;
+        for (NodeHandle at = start; ; )
+        {
+            ref UiNode n = ref tree.Nodes.GetRef(at);
+            if (n.HidesSubtree || IsExcluded(at))
+            {
+                shown = false;
+            }
+
+            NodeHandle parent = n.Parent;
+            if (parent.IsNone)
+            {
+                return PartResult.Whole;
+            }
+
+            if (tree.VirtualHostOf(parent) is { } rows)
+            {
+                if (rows.HasOutline)
+                {
+                    return PartResult.Whole;
+                }
+
+                if (!rows.InRange(at, out _) && !HoldsFocus(at))
+                {
+                    shown = false;
+                }
+            }
+
+            if (parent == owner.Node)
+            {
+                break;
+            }
+
+            // A node on the way that is not the owner was made earlier in this update (the owner was the nearest node when the mark
+            // was read), from the subtree as it is now: the part is done.
+            if (_nodes.ContainsKey(parent))
+            {
+                return PartResult.Same;
+            }
+
+            if (RoleOf(parent, folding: false) != SemanticsRole.None)
+            {
+                top = parent;
+            }
+
+            at = parent;
+        }
+
+        // The children the part gives now, as Collect finds them.
+        _found.Clear();
+        if (shown)
+        {
+            if (RoleOf(top, folding: false) != SemanticsRole.None)
+            {
+                _found.Add(top);
+            }
+            else
+            {
+                CollectBelow(top, folding: false);
+            }
+        }
+
+        // The children it gave: the nodes below the top, down to the first node on each path. When they are the children it gives
+        // now, the owner's list shows it without the walk.
+        _partOld.Clear();
+        if (!OldAreFound(owner, top))
+        {
+            FindOld(top);
+        }
+
+        if (SamePart())
+        {
+            foreach (AccessibilityNode child in _partOld)
+            {
+                Rect bounds = BoundsOf(child);
+                if (child.Bounds != bounds)
+                {
+                    child.Bounds = bounds;
+                    Changed(child);
+                }
+            }
+
+            return PartResult.Same;
+        }
+
+        return SplicePart(owner, top) ? PartResult.Changed : PartResult.Whole;
+    }
+
+    // Whether the children a part gave are those it gives now, read from the owner's list, and if so adds them to the old part: the
+    // nodes found stand side by side in the list, and the children on both sides of them are outside the top's subtree. The old
+    // children stand side by side too, so they are these. A walk of the subtree (FindOld) answers otherwise: it cost as much as the
+    // walk that finds the children now, and a relayout that moves 100 rows was a third longer than making the owner whole (PR #1265's
+    // review).
+    private bool OldAreFound(AccessibilityNode owner, NodeHandle top)
+    {
+        if (_found.Count == 0 || !_nodes.TryGetValue(_found[0], out AccessibilityNode? first) || first.Parent != owner)
+        {
+            return false;
+        }
+
+        ReadOnlySpan<AccessibilityNode> children = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(owner.Children);
+        int at = IndexOf(owner.Children, first);
+        int end = at + _found.Count;
+        if (at < 0 || end > children.Length)
+        {
+            return false;
+        }
+
+        for (int i = 1; i < _found.Count; i++)
+        {
+            if (children[at + i].Node != _found[i])
+            {
+                return false;
+            }
+        }
+
+        if (
+            (at > 0 && MayBeBelow(children[at - 1].Node, top, owner.Node))
+            || (end < children.Length && MayBeBelow(children[end].Node, top, owner.Node))
+        )
+        {
+            return false;
+        }
+
+        for (int i = at; i < end; i++)
+        {
+            _partOld.Add(children[i]);
+        }
+
+        return true;
+    }
+
+    // Whether a node of the UI tree is in the subtree of a node below the owner's, or may be: a node that is gone is not read.
+    private bool MayBeBelow(NodeHandle node, NodeHandle top, NodeHandle owner)
+    {
+        if (node.IsNone || !tree.Nodes.IsAlive(node))
+        {
+            return true;
+        }
+
+        for (NodeHandle at = node; !at.IsNone && at != owner; at = tree.Nodes.GetRef(at).Parent)
+        {
+            if (at == top)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Adds the first node on each path below a node of the UI tree, the node's own included, in preorder; past hidden and excluded
+    // subtrees too, whose nodes go in this update. The way up from the top met no other node, so these are the owner's children.
+    private void FindOld(NodeHandle at)
+    {
+        if (_nodes.TryGetValue(at, out AccessibilityNode? node))
+        {
+            _partOld.Add(node);
+            return;
+        }
+
+        for (NodeHandle child = tree.Nodes.GetRef(at).FirstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
+        {
+            FindOld(child);
+        }
+    }
+
+    private bool SamePart()
+    {
+        if (_partOld.Count != _found.Count)
+        {
+            return false;
+        }
+
+        for (int i = 0; i < _found.Count; i++)
+        {
+            if (_partOld[i].Node != _found[i])
+            {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    // Replaces the part's children in the owner's list: the nodes kept stay, the others go, the new ones are made. False, with
+    // nothing changed, when the part cannot be placed.
+    private bool SplicePart(AccessibilityNode owner, NodeHandle top)
+    {
+        // The old nodes stand side by side in the owner's list, as Collect found them in preorder.
+        int at = _partOld.Count > 0 ? IndexOf(owner.Children, _partOld[0]) : InsertionIndex(owner, top);
+        if (at < 0)
+        {
+            return false;
+        }
+
+        _partNew.Clear();
+        _partNew.AddRange(_found);
+        owner.Children.RemoveRange(at, _partOld.Count);
+        _partKeep.Clear();
+        foreach (NodeHandle handle in _partNew)
+        {
+            _ = _partKeep.Add(handle);
+        }
+
+        foreach (AccessibilityNode old in _partOld)
+        {
+            if (!_partKeep.Contains(old.Node))
+            {
+                RemoveTree(old);
+            }
+        }
+
+        _partMade.Clear();
+        foreach (NodeHandle handle in _partNew)
+        {
+            if (_nodes.TryGetValue(handle, out AccessibilityNode? kept))
+            {
+                Rect bounds = BoundsOf(kept);
+                if (kept.Bounds != bounds)
+                {
+                    kept.Bounds = bounds;
+                    Changed(kept);
+                }
+
+                _partMade.Add(kept);
+            }
+            else
+            {
+                _partMade.Add(Make(handle, owner));
+            }
+        }
+
+        owner.Children.InsertRange(at, _partMade);
+        _partMade.Clear();
+        return true;
+    }
+
+    // Where the children of a part that gave none go: before the owner's first child after the part's subtree in preorder (one that
+    // goes later in this update, in a subtree hidden or excluded, leaves the order the same); at the end when there is none. -1 when
+    // it cannot be placed: the window's list with popups open, whose children come after the tree's.
+    private int InsertionIndex(AccessibilityNode owner, NodeHandle top)
+    {
+        NodeHandle at = top;
+        while (true)
+        {
+            while (tree.Nodes.GetRef(at).NextSibling.IsNone)
+            {
+                at = tree.Nodes.GetRef(at).Parent;
+                if (at == owner.Node)
+                {
+                    return owner.Node == tree.Root && _popupRoots.Count > 0 ? -1 : owner.Children.Count;
+                }
+
+                if (at.IsNone)
+                {
+                    return -1;
+                }
+            }
+
+            at = tree.Nodes.GetRef(at).NextSibling;
+            int found = FirstChildIn(owner, at);
+            if (found != NoneBelow)
+            {
+                return found;
+            }
+        }
+    }
+
+    // The index of the owner's first child at or below a node of the UI tree, NoneBelow when there is none, -1 when the first node
+    // found is not the owner's child.
+    private int FirstChildIn(AccessibilityNode owner, NodeHandle at)
+    {
+        if (_nodes.TryGetValue(at, out AccessibilityNode? node))
+        {
+            return IndexOf(owner.Children, node);
+        }
+
+        for (NodeHandle child = tree.Nodes.GetRef(at).FirstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
+        {
+            int found = FirstChildIn(owner, child);
+            if (found != NoneBelow)
+            {
+                return found;
+            }
+        }
+
+        return NoneBelow;
+    }
+
+    private static int IndexOf(List<AccessibilityNode> list, AccessibilityNode node)
+    {
+        ReadOnlySpan<AccessibilityNode> items = System.Runtime.InteropServices.CollectionsMarshal.AsSpan(list);
+        for (int i = 0; i < items.Length; i++)
+        {
+            if (ReferenceEquals(items[i], node))
+            {
+                return i;
+            }
+        }
+
+        return -1;
     }
 
     // Makes again the nodes whose relations name a node that was made, went away, or was renamed in this update, once each; a holder
@@ -1106,7 +1558,7 @@ internal sealed class AccessibilityTree(UiTree tree)
             _name.Clear();
             foreach (NodeHandle label in labels)
             {
-                AppendTargetText(_name, label);
+                _ = AppendTargetText(_name, label);
             }
 
             if (_name.Length > 0)
@@ -1126,37 +1578,55 @@ internal sealed class AccessibilityTree(UiTree tree)
     // A node's description with its relations: while the node is invalid, the text of its error message first, then the app's
     // description and the text of the nodes that describe it, joined by one space (design §4.4.1, "Folding on Windows"). A node invalid
     // with no error message gets no word of it: Windows says nothing of it until row AX2.
+    // A description that is one string there already (the error message's name alone, a field's whole description) is that string, so
+    // that a change of the description to it makes none (row Q23, Issue #1236).
     private string? DescriptionOf(AccessibilityInfo? info, AccessibilityRelations relations, AccessibilityStates states, string? before)
     {
         _description.Clear();
+        int parts = 0;
+        string? whole = null;
         if ((states & AccessibilityStates.Invalid) != 0 && !relations.ErrorMessage.IsNone)
         {
-            AppendTargetText(_description, relations.ErrorMessage);
+            Count(AppendTargetText(_description, relations.ErrorMessage), ref parts, ref whole);
         }
 
         if (info?.Description is { Length: > 0 } own)
         {
             Append(_description, own);
+            Count(own, ref parts, ref whole);
         }
 
         if (relations.DescribedBy is { } described)
         {
             foreach (NodeHandle target in described)
             {
-                AppendTargetText(_description, target);
+                Count(AppendTargetText(_description, target), ref parts, ref whole);
             }
         }
 
-        return _description.Length == 0 ? null : Kept(_description, before);
+        return _description.Length == 0 ? null
+            : parts == 1 && whole is not null ? whole
+            : Kept(_description, before);
+    }
+
+    // Counts a part a description appended: a string there already, or an empty string for the text of leaves; null for nothing.
+    private static void Count(string? appended, ref int parts, ref string? whole)
+    {
+        if (appended is not null)
+        {
+            parts++;
+            whole = appended.Length > 0 ? appended : null;
+        }
     }
 
     // The text a node a relation names gives: its node's name, or, for a node with none, the text of its leaves in preorder. A node
-    // that is gone, or in a hidden or excluded subtree, gives none.
-    private void AppendTargetText(StringBuilder text, NodeHandle target)
+    // that is gone, or in a hidden or excluded subtree, gives none. Returns the name when it appended one; an empty string when it
+    // appended the leaves' text, which is no string of its own; null when it appended nothing.
+    private string? AppendTargetText(StringBuilder text, NodeHandle target)
     {
         if (target.IsNone || !tree.Nodes.IsAlive(target))
         {
-            return;
+            return null;
         }
 
         // Out of the tree as CollectBelow leaves it out: hidden, excluded, or a virtualized list's row it does not lay out and that
@@ -1166,23 +1636,24 @@ internal sealed class AccessibilityTree(UiTree tree)
             ref UiNode n = ref tree.Nodes.GetRef(at);
             if (n.HidesSubtree || IsExcluded(at))
             {
-                return;
+                return null;
             }
 
             if (!n.Parent.IsNone && tree.VirtualHostOf(n.Parent) is { } rows && !rows.InRange(at, out _) && !HoldsFocus(at))
             {
-                return;
+                return null;
             }
         }
 
         if (_nodes.TryGetValue(target, out AccessibilityNode? node) && node.Name is { Length: > 0 } name)
         {
             Append(text, name);
+            return name;
         }
-        else
-        {
-            AppendText(text, target, top: true);
-        }
+
+        int length = text.Length;
+        AppendText(text, target, top: true);
+        return text.Length == length ? null : string.Empty;
     }
 
     private static void Append(StringBuilder text, string part)
@@ -2409,6 +2880,22 @@ internal sealed class AccessibilityTree(UiTree tree)
         public int Index { get; } = index;
 
         public NodeHandle Row { get; } = row;
+    }
+
+    // What taking a part again did: nothing in the list, a change of the list, or nothing because the node is to be made whole.
+    private enum PartResult
+    {
+        Same,
+        Changed,
+        Whole,
+    }
+
+    // A part of a node's children to take again: the node of the UI tree a mark is on, and the owner's part before it (-1 for none).
+    private readonly struct Part(NodeHandle start, int previous)
+    {
+        public NodeHandle Start { get; } = start;
+
+        public int Previous { get; } = previous;
     }
 
     // An item's node in a list's outline, with its box in the list's coordinates.

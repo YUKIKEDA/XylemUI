@@ -403,6 +403,18 @@ internal sealed class AccessibilityNode(AccessibilityNodeId id, NodeHandle node)
     internal int Depth { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether the update in progress makes the node again whole, all its children taken again (row
+    /// Q23). A field of the node, not a set the update keeps: a resize marks every node whose box moved, and a set's lookups for each
+    /// of them made the stage longer than the one it replaced (PR #1265's review).
+    /// </summary>
+    internal bool QueuedWhole { get; set; }
+
+    /// <summary>
+    /// Gets or sets the index of the last part of the node's children that the update in progress takes again, -1 for none (row Q23).
+    /// </summary>
+    internal int PartHead { get; set; } = -1;
+
+    /// <summary>
     /// Gets a value indicating whether the node ever held the ids of a relation, so that a node that never did skips writing them.
     /// </summary>
     internal bool HadRelations =>
