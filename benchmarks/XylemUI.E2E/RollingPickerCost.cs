@@ -231,6 +231,7 @@ internal static class RollingPickerCost
             _ = _input.Handle(new KeyInput(KeyEventKind.Down, key, PhysicalKey.None, default, KeyModifiers.None, false, TimeSpan.Zero));
             long keyed = Stopwatch.GetTimestamp();
             long bytes1 = GC.GetAllocatedBytesForCurrentThread();
+
             // The materialization and the layout pass, as the frame runs them: the rows the columns make and move are laid out here.
             _ = _tree.Materialize(0);
             LayoutEngine.RunLayoutPass(_tree);
