@@ -301,6 +301,34 @@ public enum SemanticsOrientation : byte
 }
 
 /// <summary>
+/// Which current item of a set a node is: the page, the step, the place, the date, or the time the person is at (ARIA's
+/// <c>aria-current</c>; design §4.4.1, "Row exceptions"). Windows gives it as the <c>current</c> of UIA's AriaProperties.
+/// </summary>
+public enum SemanticsCurrent : byte
+{
+    /// <summary>Not the current item: nothing is written.</summary>
+    None,
+
+    /// <summary>The current item of a set that none of the other values names.</summary>
+    True,
+
+    /// <summary>The current page of a set of pages: a navigation view's selected item, a breadcrumb bar's last item.</summary>
+    Page,
+
+    /// <summary>The current step of a process: a stepper's selected step.</summary>
+    Step,
+
+    /// <summary>The current place in a flow or a chart.</summary>
+    Location,
+
+    /// <summary>The current date in a set of dates.</summary>
+    Date,
+
+    /// <summary>The current time in a set of times.</summary>
+    Time,
+}
+
+/// <summary>
 /// The value of a node that takes one in a range (a slider, a progress bar, a meter, a spin button, a scroll bar).
 /// </summary>
 /// <param name="Minimum">The smallest value.</param>
@@ -450,6 +478,12 @@ public sealed record AccessibilityInfo
     }
 
     /// <summary>
+    /// Gets which current item of its set the node is: the current page, step, place, date, or time; with
+    /// <see cref="SemanticsCurrent.None"/>, the one its part gives, else none.
+    /// </summary>
+    public SemanticsCurrent Current { get; init; }
+
+    /// <summary>
     /// Returns this information over another one: each value this one leaves unset is the other's, and the states of both join.
     /// </summary>
     /// <param name="under">The information below, a part's.</param>
@@ -471,6 +505,7 @@ public sealed record AccessibilityInfo
                 Level = Level != 0 ? Level : under.Level,
                 PositionInSet = PositionInSet != 0 ? PositionInSet : under.PositionInSet,
                 SizeOfSet = SizeOfSet != 0 ? SizeOfSet : under.SizeOfSet,
+                Current = Current != SemanticsCurrent.None ? Current : under.Current,
                 PartStates = PartStates | under.PartStates,
                 Placeholder = Placeholder ?? under.Placeholder,
                 Url = Url ?? under.Url,
@@ -495,10 +530,14 @@ public sealed record AccessibilityInfo
 
     /// <summary>
     /// Gets a value indicating whether the information gives a value the accessibility tree keeps apart from its nodes
-    /// (<see cref="AccessibilityNode.More"/>): a live setting, an orientation, a level, or a range with a step.
+    /// (<see cref="AccessibilityNode.More"/>): a live setting, an orientation, a level, a current item, or a range with a step.
     /// </summary>
     internal bool GivesMore =>
-        Live != SemanticsLive.Inherit || Orientation != SemanticsOrientation.None || Level != 0 || Range is { Step: > 0 } or { LargeStep: > 0 };
+        Live != SemanticsLive.Inherit
+        || Orientation != SemanticsOrientation.None
+        || Level != 0
+        || Current != SemanticsCurrent.None
+        || Range is { Step: > 0 } or { LargeStep: > 0 };
 
     // A with expression sets the members through their init accessors and does not call a constructor: the check is there.
     private static int CheckCount(int value, string name) =>
