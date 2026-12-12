@@ -356,17 +356,19 @@ public sealed partial class ListBoxTests
     }
 
     /// <summary>
-    /// A row of one list dropped on another list asks neither list to move anything: a list takes its own rows' drags only.
+    /// A row of one list dropped on another list asks neither list to move anything: a list takes its own rows' drags only, so the
+    /// other list is no drop target and has no drag-over state.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - Two lists of 100 rows side by side (x 0 and x 200), each 200 × 200 with a handler that records its requests.
     ///
     /// Steps:
-    /// - Press on the first list's i2 (x 10, y 50), move to y 60, then to the second list's i5 (x 210, y 115); release; settle.
+    /// - Press on the first list's i2 (x 10, y 50), move to y 60, then to the second list's i5 (x 210, y 115); read the second list's
+    ///   drag-over state; release; settle.
     ///
     /// Expected:
-    /// - Neither list asked anything.
+    /// - No drag-over state; neither list asked anything.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -379,12 +381,13 @@ public sealed partial class ListBoxTests
             OnMove = (keys, target) => moves.Add(string.Join(' ', keys)),
             MovePreview = _ => Box().Width(10).Height(10),
         };
+        Element second = default;
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
             Row(
                 ListBox(items, s => s, new SelectionModel<string>(SelectionMode.Multiple), _ => Box().Width(200).Height(20), options)
                     .Width(200)
                     .Height(200),
-                ListBox(items, s => s, new SelectionModel<string>(SelectionMode.Multiple), _ => Box().Width(200).Height(20), options)
+                second = ListBox(items, s => s, new SelectionModel<string>(SelectionMode.Multiple), _ => Box().Width(200).Height(20), options)
                     .Width(200)
                     .Height(200)
             )
@@ -395,9 +398,11 @@ public sealed partial class ListBoxTests
         app.Pointer.Down();
         app.Pointer.Move(10, 60);
         app.Pointer.Move(210, 115);
+        bool over = (app.Tree.Nodes.GetRef(second.Node).Pseudo & PseudoState.DragOver) != 0;
         app.Pointer.Up();
         _ = app.PumpAndSettle();
 
+        Assert.False(over);
         Assert.Empty(moves);
     }
 
