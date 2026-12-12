@@ -203,36 +203,41 @@ public sealed class OverflowTests(UiThreadFixture ui)
         });
 
     /// <summary>
-    /// A focused item that the layout hides gives the focus to the button; a focused button that the layout hides gives it to the last
-    /// item shown (the owner's answer to question 6 on PR #1278).
+    /// A focused item that the layout hides gives the focus to the button; a focused button that the layout hides gives it to the
+    /// item shown nearest it: the last from the end, the first from the start (the owner's answers to question 6 on PR #1278).
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A window 300 wide; a row hiding from the end of 5 focusable items of 50 and a focusable button of 30; the window active.
+    /// - A window 300 wide; a row hiding from the end (from the start) of 5 focusable items of 50 and a focusable button of 30 after
+    ///   (before) them; the window active.
     ///
     /// Steps:
-    /// - Focus item 5; make the window 200 wide. Then make it 300 wide again.
+    /// - Focus item 5 (item 1); make the window 200 wide. Then make it 300 wide again.
     ///
     /// Expected:
-    /// - At 200, the button has the focus. At 300 the button is hidden and item 5 has the focus.
+    /// - At 200, the button has the focus. At 300 the button is hidden and item 5 (item 1), the one beside it, has the focus.
     /// </remarks>
-    [Fact]
-    public void FocusedItem_HiddenByTheLayout_GivesTheFocusToTheButton() =>
+    /// <param name="from">The end the row hides its items from.</param>
+    [Theory]
+    [InlineData(OverflowFrom.End)]
+    [InlineData(OverflowFrom.Start)]
+    public void FocusedItem_HiddenByTheLayout_GivesTheFocusToTheButton(OverflowFrom from) =>
         ui.Invoke(() =>
         {
             using var scene = new Scene(300);
             var state = new OverflowState();
-            Element[] items = scene.MountRow(state, OverflowFrom.End, out Element button);
+            Element[] items = scene.MountRow(state, from, out Element button);
+            NodeHandle beside = items[from == OverflowFrom.End ? 4 : 0].Node;
             scene.Input.SetActive(true);
-            Assert.True(scene.Tree.Focus.Focus(items[4].Node));
+            Assert.True(scene.Tree.Focus.Focus(beside));
             scene.Frame();
-            Assert.Equal(items[4].Node, scene.Tree.Focus.Focused);
+            Assert.Equal(beside, scene.Tree.Focus.Focused);
 
             scene.ResizeTo(200);
             Assert.Equal(button.Node, scene.Tree.Focus.Focused);
 
             scene.ResizeTo(300);
-            Assert.Equal(items[4].Node, scene.Tree.Focus.Focused);
+            Assert.Equal(beside, scene.Tree.Focus.Focused);
         });
 
     /// <summary>

@@ -108,7 +108,7 @@ internal sealed partial class UiTree
 
     /// <summary>
     /// Writes, in one batch after the layout pass, the number of hidden children of each box whose layout changed it (design §3.4.1),
-    /// and moves the focus out of a child the layout hid: from an item to the box's button, from the button to the last item shown, or
+    /// and moves the focus out of a child the layout hid: from an item to the box's button, from the button to the item shown nearest it, or
     /// nowhere when neither can take it (design §13.1, "The overflow"). The actions that read the order of Tab read it again.
     /// </summary>
     internal void PublishOverflow()
@@ -154,8 +154,9 @@ internal sealed partial class UiTree
         }
     }
 
-    // A focused node inside an item the box hid gives the focus to the box's button; a focused button the box hid gives it to the last
-    // item shown, in the children's order (the owner's answer to question 6 on PR #1278). Neither taking it, the child loses it.
+    // A focused node inside an item the box hid gives the focus to the box's button; a focused button the box hid gives it to the item
+    // shown nearest it: the last in the children's order when the box hides from the end, the first when from the start (the owner's
+    // answers to question 6 on PR #1278). Neither taking it, the child loses it.
     private void MoveFocusOutOfHidden(NodeHandle row)
     {
         NodeHandle focused = Focus.Focused;
@@ -181,6 +182,17 @@ internal sealed partial class UiTree
             {
                 ref UiNode button = ref Nodes.GetRef(c);
                 if (button.IsOverflowButton && !button.HidesSubtree && (Focus.Focus(c) || Focus.FocusFirstIn(c)))
+                {
+                    return;
+                }
+            }
+        }
+        else if (OverflowRowOf(row)?.From == OverflowFrom.Start)
+        {
+            for (NodeHandle c = Nodes.GetRef(row).FirstChild; !c.IsNone; c = Nodes.GetRef(c).NextSibling)
+            {
+                ref UiNode item = ref Nodes.GetRef(c);
+                if (!item.IsOverflowButton && !item.HidesSubtree && (Focus.Focus(c) || Focus.FocusFirstIn(c)))
                 {
                     return;
                 }
