@@ -81,4 +81,42 @@ public sealed partial class KeyFocusTests
             Assert.Null(scene.Tree.Nodes.GetRef(box).Input);
             Assert.Equal(child, scene.Tree.Focus.Focused);
         });
+
+    /// <summary>
+    /// The inert mark is a bit of its own in the node's flags byte: the other flags in the byte neither read as it nor change with it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A started scene with a box (attached) whose routes are watched.
+    ///
+    /// Steps:
+    /// - Read the box's flags; mark it inert and read them; take the mark off and read them.
+    ///
+    /// Expected:
+    /// - Attached, watched, not inert; attached, watched, inert; attached, watched, not inert.
+    /// </remarks>
+    [Fact]
+    public void InertMark_IsABitOfItsOwn() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            NodeHandle box = scene.Place(scene.Root, 0, 0, 50, 50);
+            scene.Start();
+            scene.Tree.Nodes.GetRef(box).RouteWatched = true;
+            var seen = new List<(bool, bool, bool)>();
+
+            void Read()
+            {
+                ref UiNode n = ref scene.Tree.Nodes.GetRef(box);
+                seen.Add((n.IsAttached, n.RouteWatched, n.IsInert));
+            }
+
+            Read();
+            scene.Tree.SetInert(box, inert: true);
+            Read();
+            scene.Tree.SetInert(box, inert: false);
+            Read();
+
+            Assert.Equal([(true, true, false), (true, true, true), (true, true, false)], seen);
+        });
 }
