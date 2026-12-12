@@ -34,6 +34,12 @@ namespace XylemUI.E2E;
 //   form's content, and over the 100 rows the class of each row's captured locals (made as the loop's body starts), the validations,
 //   the labels, the control functions, the options, the text fields, the fields less their text fields, the plain rows' columns, the
 //   rows' array, and the column; split_rest_bytes is what the steps do not hold (0 when they hold every byte).
+// - With --accesskit, only plain_short_ and form_, and only the keystrokes and the stage after a validation, with the accessibility
+//   tree of a hidden window (never shown) whose UIA provider is AccessKit's adapter, made by the WM_GETOBJECT UIA sends first, as in
+//   A11yCost: each keystroke times a fourth stage after the layout pass, the accessibility stage (*_a11y_us_p50), which hands
+//   AccessKit the nodes that changed (in form_, the field's node whose states and relations follow its message);
+//   form_validate_a11y_us_p50 is the stage after FormState.Validate finds an error in every field (100 nodes related to their
+//   messages again), with an untimed FormState.ClearErrors and frame after each. No UIA client listens, so AccessKit raises no event.
 // - validate (form_ only): FormState.Validate over the 100 fields, each "ab" so each finds "Short", and the focus on the first;
 //   an untimed FormState.ClearErrors after each. The median of 400 after 20, and the bytes of one.
 internal static class FormCost
@@ -46,34 +52,45 @@ internal static class FormCost
     private const int BuildWarm = 10;
     private const string ShortError = "Short";
 
-    public static int Run()
+    // UIA's object id of the provider of a window's root (UiaRootObjectId, UIAutomationCoreApi.h).
+    private const int UiaRootObjectId = -25;
+
+    public static int Run(bool accessKit = false)
     {
         UiThread.Initialize();
 
         // The clock's first read runs Stopwatch's static constructor: before any counted window (.cursor/rules/bench.mdc).
         _ = Stopwatch.GetTimestamp();
         _ = Stopwatch.Frequency;
-        using var report = new Report("form");
+        using var report = new Report(accessKit ? "form-accesskit" : "form");
         report.Number("rows", Rows);
         foreach ((bool form, bool shortText) in new[] { (false, false), (false, true), (true, false) })
         {
+            if (accessKit && !form && !shortText)
+            {
+                continue;
+            }
+
             string prefix =
                 form ? "form_"
                 : shortText ? "plain_short_"
                 : "plain_";
             using var scene = new FormScene(form, shortText);
-            Build(report, prefix, scene);
-            if (!shortText)
+            if (!accessKit)
             {
-                scene.Split(report, prefix);
+                Build(report, prefix, scene);
+                if (!shortText)
+                {
+                    scene.Split(report, prefix);
+                }
+
+                if (form)
+                {
+                    scene.Parts(report);
+                }
             }
 
-            if (form)
-            {
-                scene.Parts(report);
-            }
-
-            scene.Start();
+            scene.Start(accessKit);
             Write(report, prefix + "type", scene.Time(() => scene.Type("c"), scene.Erase, "abc", valid: form ? true : null));
             Write(report, prefix + "erase", scene.Time(scene.Back, () => scene.Type("c"), "ab", valid: form ? false : null, undoFirst: true));
 
@@ -83,7 +100,11 @@ internal static class FormCost
             Write(report, prefix + "type_short", scene.Time(() => scene.Type("b"), scene.Erase, "ab", valid: form ? false : null));
             scene.Type("b");
             scene.RunFrame();
-            if (form)
+            if (form && accessKit)
+            {
+                report.Number("form_validate_a11y_us_p50", Median(scene.ValidateStage()));
+            }
+            else if (form)
             {
                 Validate(report, scene);
             }
@@ -155,9 +176,14 @@ internal static class FormCost
     private static void Write(
         Report report,
         string name,
-        (List<double> Input, List<double> Layout, List<double> Draw, List<double> Total, long Bytes) samples
+        (List<double> Input, List<double> Layout, List<double> A11y, List<double> Draw, List<double> Total, long Bytes) samples
     )
     {
+        if (samples.A11y.Count > 0)
+        {
+            report.Number(name + "_a11y_us_p50", Median(samples.A11y));
+        }
+
         report.Number(name + "_us_p50", Median(samples.Total));
         report.Number(name + "_input_us_p50", Median(samples.Input));
         report.Number(name + "_layout_us_p50", Median(samples.Layout));
@@ -240,6 +266,8 @@ internal static class FormCost
         private NodeHandle _first;
         private FieldValidation<string>? _validation;
         private TimeSpan _now = TimeSpan.FromSeconds(1);
+        private Win32Window? _window;
+        private Win32Accessibility? _provider;
 
         public FormScene(bool form, bool shortText)
         {
@@ -547,12 +575,26 @@ internal static class FormCost
 
         // Makes the rows to keep, lays them out, focuses the first field with its caret at the end, and, in the form, validates it once,
         // which finds "Short" in every field and runs the first again at each change.
-        public void Start()
+        public void Start(bool accessKit)
         {
             (_scope, _column) = Make();
             _input.SetActive(true);
             _frames.Resize(new Size(800, 600), 1);
             _frames.RunFrame();
+            if (accessKit)
+            {
+                // A hidden window, never shown, whose UIA provider is AccessKit's adapter: the WM_GETOBJECT that UIA sends first makes the
+                // tree, as in A11yCost. No UIA client listens, so AccessKit raises no event.
+                _window = new Win32Window("form", 800, 600);
+                _provider = new Win32Accessibility(_window, _tree);
+                _window.Accessibility = _provider;
+                _ = TerraFX.Interop.Windows.Windows.SendMessageW(_window.Hwnd, TerraFX.Interop.Windows.WM.WM_GETOBJECT, 0, UiaRootObjectId);
+                if (!_tree.AccessibilityActive)
+                {
+                    throw new InvalidOperationException("The window's WM_GETOBJECT did not make the accessibility tree.");
+                }
+            }
+
             if (!_tree.Focus.Focus(_first))
             {
                 throw new InvalidOperationException("The first text field did not take the focus.");
@@ -587,8 +629,9 @@ internal static class FormCost
             _frames.RunFrame();
         }
 
-        // The microseconds of a delivery, of the layout pass after it, and of the rest of its frame, and the bytes of the three.
-        public (double Input, double Layout, double Draw, long Bytes) Stages(Action deliver)
+        // The microseconds of a delivery, of the layout pass after it, of the accessibility stage (with the tree only), and of the
+        // rest of its frame, and the bytes of all.
+        public (double Input, double Layout, double A11y, double Draw, long Bytes) Stages(Action deliver)
         {
             long before = GC.GetAllocatedBytesForCurrentThread();
             long start = Stopwatch.GetTimestamp();
@@ -596,16 +639,45 @@ internal static class FormCost
             long delivered = Stopwatch.GetTimestamp();
             LayoutEngine.RunLayoutPass(_tree);
             long laidOut = Stopwatch.GetTimestamp();
+            if (_provider is not null)
+            {
+                _tree.Accessibility.Update();
+            }
+
+            long updated = Stopwatch.GetTimestamp();
             _frames.RunFrame();
             long end = Stopwatch.GetTimestamp();
             long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
-            return (Us(start, delivered), Us(delivered, laidOut), Us(laidOut, end), bytes);
+            return (Us(start, delivered), Us(delivered, laidOut), Us(laidOut, updated), Us(updated, end), bytes);
+        }
+
+        // The microseconds of the accessibility stage after FormState.Validate finds an error in every field, which relates each
+        // field's node to its message again; ClearErrors and its frame after it, untimed.
+        public List<double> ValidateStage()
+        {
+            var stage = new List<double>(Samples);
+            for (int i = 0; i < Warm + Samples; i++)
+            {
+                _ = State!.Validate();
+                LayoutEngine.RunLayoutPass(_tree);
+                long start = Stopwatch.GetTimestamp();
+                _tree.Accessibility.Update();
+                double us = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
+                State.ClearErrors();
+                _frames.RunFrame();
+                if (i >= Warm)
+                {
+                    stage.Add(us);
+                }
+            }
+
+            return stage;
         }
 
         // Each run of a delivery timed in its three stages, after the unmeasured ones; then the bytes of 1,000 runs, each counted
         // around its delivery and frame. An untimed undo (with its frame) follows each run, or comes before it with undoFirst. After
         // each run, the first field's text is checked, and in the form whether its error went (valid) or is there.
-        public (List<double> Input, List<double> Layout, List<double> Draw, List<double> Total, long Bytes) Time(
+        public (List<double> Input, List<double> Layout, List<double> A11y, List<double> Draw, List<double> Total, long Bytes) Time(
             Action deliver,
             Action undo,
             string expected,
@@ -616,6 +688,7 @@ internal static class FormCost
             var input = new List<double>(Samples);
             var layout = new List<double>(Samples);
             var draw = new List<double>(Samples);
+            var a11y = new List<double>(_provider is null ? 0 : Samples);
             var total = new List<double>(Samples);
             long bytes = 0;
             for (int i = 0; i < Warm + Samples + Frames; i++)
@@ -625,7 +698,7 @@ internal static class FormCost
                     undo();
                 }
 
-                (double di, double dl, double dd, long db) = Stages(deliver);
+                (double di, double dl, double da, double dd, long db) = Stages(deliver);
                 if (_values[0].Get() != expected || (valid is { } v && (_validation!.Error.Get() is null) != v))
                 {
                     throw new InvalidOperationException($"The first field holds \"{_values[0].Get()}\" with the error {_validation?.Error.Get()}.");
@@ -645,15 +718,22 @@ internal static class FormCost
                     input.Add(di);
                     layout.Add(dl);
                     draw.Add(dd);
-                    total.Add(di + dl + dd);
+                    if (_provider is not null)
+                    {
+                        a11y.Add(da);
+                    }
+
+                    total.Add(di + dl + da + dd);
                 }
             }
 
-            return (input, layout, draw, total, bytes);
+            return (input, layout, a11y, draw, total, bytes);
         }
 
         public void Dispose()
         {
+            _provider?.Dispose();
+            _window?.Dispose();
             Remove(_scope, _column);
             _context.Dispose();
             _atlas.Dispose();
