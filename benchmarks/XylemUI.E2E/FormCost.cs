@@ -91,8 +91,15 @@ internal static class FormCost
             }
 
             scene.Start(accessKit);
+            int maps = scene.MapsMade;
             Write(report, prefix + "type", scene.Time(() => scene.Type("c"), scene.Erase, "abc", valid: form ? true : null));
             Write(report, prefix + "erase", scene.Time(scene.Back, () => scene.Type("c"), "ab", valid: form ? false : null, undoFirst: true));
+            if (accessKit)
+            {
+                // The maps of the targets below each node the accessibility stage made in the two runs above, each of 1,420 keystrokes
+                // with their 1,420 undos (row AX3's TargetMapsMade).
+                report.Number(prefix + "type_erase_maps_made", scene.MapsMade - maps);
+            }
 
             // From "a", "b" typed leaves the text short: the validation runs and finds the same error, and the message does not change.
             scene.Back();
@@ -615,6 +622,9 @@ internal static class FormCost
         }
 
         public void RunFrame() => _frames.RunFrame();
+
+        // The maps of the targets below each node the accessibility tree made so far; 0 with no tree.
+        public int MapsMade => _provider is null ? 0 : _tree.Accessibility.TargetMapsMade;
 
         // Delivers a character typed at the caret.
         public void Type(string text) => _ = _input.Handle(new TextInput(text, Next()));

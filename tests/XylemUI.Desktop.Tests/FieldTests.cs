@@ -677,12 +677,14 @@ public sealed class FieldTests
     ///   its value and error.
     /// - Validate the form, set both to "q", clear the errors; read the values and errors; set "a" to "qq"; read its error.
     /// - Reset the form in a batch; read the values and errors.
+    /// - In one batch, reset "b" and set it to "x"; read its error.
     ///
     /// Expected:
     /// - "Short"; "a" and null; null.
     /// - "" and null.
     /// - "q", "q", null, null; null.
-    /// - "a", string.Empty, null, null.
+    /// - "a", "", null, null.
+    /// - "Short": the write after the reset is a change, and "b" runs its validation.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -721,6 +723,12 @@ public sealed class FieldTests
         string? afterClear = a.Error.Get();
         ReactiveRuntime.Batch(form.Reset);
         (string, string, string?, string?) formReset = (x.Get(), y.Get(), a.Error.Get(), b.Error.Get());
+        ReactiveRuntime.Batch(() =>
+        {
+            b.Reset();
+            y.Set("x");
+        });
+        string? resetThenWrite = b.Error.Get();
         _ = app.PumpAndSettle();
 
         Assert.Equal("Short", touched);
@@ -730,6 +738,7 @@ public sealed class FieldTests
         Assert.Equal(("q", "q", (string?)null, (string?)null), cleared);
         Assert.Null(afterClear);
         Assert.Equal(("a", string.Empty, (string?)null, (string?)null), formReset);
+        Assert.Equal("Short", resetThenWrite);
     }
 
     /// <summary>
@@ -887,6 +896,152 @@ public sealed class FieldTests
         _ = app.PumpAndSettle();
 
         Assert.Equal((1, 1, 2), (afterValue, afterOther, calls));
+    }
+
+    /// <summary>
+    /// A validation of <see cref="ValidationTiming.OnBlur"/> does not run when the window only stops being active, though the focused
+    /// node gets a focus-out: the window keeps the node focused (PR #1231's question 2).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field of <see cref="ValidationTiming.OnBlur"/> over "" around a focusable box, with a focusable box after it; the rule says
+    ///   "Short" below 3 characters.
+    ///
+    /// Steps:
+    /// - Focus the field's box; set "a". Make the window inactive; read the error. Make it active; read the error. Focus the box after;
+    ///   read the error.
+    ///
+    /// Expected:
+    /// - null; null; "Short".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task OnBlur_TheWindowGoingInactive_RunsNoValidation()
+    {
+        var value = Signal.Create(string.Empty);
+        FieldValidation<string> validation = Short(value, ValidationTiming.OnBlur);
+        Element box = default;
+        Element after = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(
+                Field(default, () => box = Box().Width(10).Height(10).Focusable(), new FieldOptions { Validation = validation }),
+                after = Box().Width(10).Height(10).Focusable()
+            )
+        );
+
+        _ = app.Focus(box);
+        _ = app.PumpAndSettle();
+        value.Set("a");
+        app.SetActive(false);
+        _ = app.PumpAndSettle();
+        string? inactive = validation.Error.Get();
+        app.SetActive(true);
+        _ = app.PumpAndSettle();
+        string? active = validation.Error.Get();
+        _ = app.Focus(after);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((null, null, "Short"), (inactive, active, validation.Error.Get()));
+    }
+
+    /// <summary>
+    /// A field that is disposed gives its validation back: a field made after it takes the validation, which then reads that field's
+    /// part errors (PR #1231's question 2).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A validation whose rule passes, given to a field that a signal shows; when made again, the field's part reports "Unreadable".
+    ///
+    /// Steps:
+    /// - Hide the field; show it again (a new field with the same validation); validate; read the result and the app's exceptions.
+    ///
+    /// Expected:
+    /// - No exception; the field made twice; false, as the new field shows its part's error.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task DisposedField_GivesItsValidationToTheNextField()
+    {
+        var shown = Signal.Create(true);
+        int made = 0;
+        var validation = new FieldValidation<string>(Signal.Create("x"), _ => null);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Show(shown, () =>
+                Field(
+                    default,
+                    () =>
+                    {
+                        if (made++ > 0)
+                        {
+                            FieldContext.Current.Use()!.ReportProblem(Signal.Create<string?>("Unreadable"));
+                        }
+
+                        return Box();
+                    },
+                    new FieldOptions { Validation = validation }
+                )
+            )
+        );
+
+        shown.Set(false);
+        _ = app.PumpAndSettle();
+        shown.Set(true);
+        _ = app.PumpAndSettle();
+        bool passed = validation.Validate();
+        _ = app.PumpAndSettle();
+
+        Assert.Empty(app.TakeExceptions());
+        Assert.Equal(2, made);
+        Assert.False(passed);
+    }
+
+    /// <summary>
+    /// <see cref="FormState.Validate"/> orders two fields of no common root, one in a popup, by the order they registered in (PR
+    /// #1231's question 2).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A form holding a field "b" in a flyout open from the start, and a field "a" in the window's tree that a signal shows only
+    ///   after the flyout opened, so that "b" registers first. Both rules fail. Each control is a focusable box.
+    ///
+    /// Steps:
+    /// - Show "a"; validate; read the result and the focus.
+    ///
+    /// Expected:
+    /// - false; the focus on "b"'s box, the field registered first.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task FormValidate_FieldsOfNoCommonRoot_GoInTheOrderTheyRegistered()
+    {
+        var form = new FormState();
+        var open = Signal.Create(true);
+        var showA = Signal.Create(false);
+        var a = new FieldValidation<string>(Signal.Create("x"), _ => "A");
+        var b = new FieldValidation<string>(Signal.Create("x"), _ => "B");
+        Element boxB = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Form(form, () =>
+                Column(
+                    Box()
+                        .Width(10)
+                        .Height(10)
+                        .Flyout(open, () => Field(default, () => boxB = Box().Width(10).Height(10).Focusable(), new FieldOptions { Validation = b })),
+                    Show(showA, () => Field(default, () => Box().Width(10).Height(10).Focusable(), new FieldOptions { Validation = a }))
+                )
+            )
+        );
+        _ = app.PumpAndSettle();
+        bool opened = !boxB.IsNone;
+
+        showA.Set(true);
+        _ = app.PumpAndSettle();
+        bool passed = form.Validate();
+        _ = app.PumpAndSettle();
+
+        Assert.True(opened);
+        Assert.False(passed);
+        Assert.Equal(boxB.Node, app.Tree.Focus.Focused);
     }
 
     private static FieldValidation<string> Short(Signal<string> value, ValidationTiming? timing = null) =>

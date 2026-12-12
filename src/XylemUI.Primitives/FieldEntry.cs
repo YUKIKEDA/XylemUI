@@ -290,7 +290,10 @@ internal sealed class FieldEntry
         }
     }
 
-    // The focus left a node inside the node the field relates to; it runs the validation when the focus is outside that node now.
+    // The focus left a node inside the node the field relates to; it runs the validation when the focus is outside that node now. The
+    // event's own nodes are not read: what counts is where the focus is when the handler runs, which is still inside the node when the
+    // focus moved inside it and when only the window stopped being active (it keeps its focused node), the two cases that are not a
+    // blur (PR #1231's question 2).
     private void Left(in FocusEvent e)
     {
         if (Timing != ValidationTiming.OnBlur || _options.Validation is not { } validation || Inside(Tree.Focus.Focused))

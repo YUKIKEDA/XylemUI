@@ -191,12 +191,13 @@ public sealed class FieldValidation<T> : FieldValidation
             if (first)
             {
                 first = false;
+                return;
             }
-            else if (_resetWrite)
-            {
-                _resetWrite = false;
-            }
-            else
+
+            // A reset's own write runs nothing; another write in the same batch, which leaves another value, still does.
+            bool reset = _resetWrite;
+            _resetWrite = false;
+            if (!reset || !EqualityComparer<T>.Default.Equals(_value.Peek(), _initial))
             {
                 changed();
             }
