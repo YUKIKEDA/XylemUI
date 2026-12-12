@@ -51,7 +51,9 @@ namespace XylemUI.E2E;
 // With --access-text (row AX4, design §4.4.1, "The shape of AX4"), each button's text is an access text ("_b0", "_b1", ...), and a
 // menu bar of 10 items, each with an access text, comes before the buttons: each node the stage writes looks up the access key that
 // acts on it. With --table-rows (row AX4), the rows of the --scroll list are of the role Row, and each takes its index as its row
-// number.
+// number. With --focusable-box N (row AX4, PR #1301's review O1), a group that takes the focus and holds N boxes with no text comes
+// after the buttons, and a frame renames it: the stage writes the group's node, whose access key is looked up in its N boxes
+// ("box_stage_us"). With --access-text too, the window has access texts, so that the lookup runs.
 internal static class A11yCost
 {
     private const int Samples = 101;
@@ -69,7 +71,8 @@ internal static class A11yCost
         bool outline = false,
         bool counts = false,
         bool accessText = false,
-        bool tableRows = false
+        bool tableRows = false,
+        int focusableBox = 0
     )
     {
         if (targetsInRows && (!scroll || relations == 0 || relations + outsideTargets > buttonCount))
@@ -109,6 +112,13 @@ internal static class A11yCost
             report.Text("rows", "table");
         }
 
+        if (focusableBox > 0)
+        {
+            report.Number("focusable_box", focusableBox);
+        }
+
+        Signal<AccessibilityInfo> boxInfo = Signal.Create(new AccessibilityInfo { Role = SemanticsRole.Group, Name = "even" });
+
         if (targetsInRows)
         {
             report.Text("targets", "rows");
@@ -133,6 +143,7 @@ internal static class A11yCost
         ScopeHandle scope;
         NodeHandle first = default;
         NodeHandle listBox = default;
+        NodeHandle boxNode = default;
         var rowTargets = new HashSet<NodeHandle>();
         try
         {
@@ -192,6 +203,19 @@ internal static class A11yCost
                 }
 
                 Element column = Elements.Column(buttons);
+                if (focusableBox > 0)
+                {
+                    var boxes = new Element[focusableBox];
+                    for (int i = 0; i < boxes.Length; i++)
+                    {
+                        boxes[i] = Elements.Box().Width(10).Height(1);
+                    }
+
+                    Element group = Elements.Column(boxes).Focusable().Accessible(boxInfo);
+                    boxNode = group.Node;
+                    column = Elements.Column(column, group);
+                }
+
                 if (accessText)
                 {
                     var items = new Element[10];
@@ -308,6 +332,35 @@ internal static class A11yCost
         }
 
         report.Number("refreshed", tree.Accessibility.LastRefreshed);
+        if (focusableBox > 0)
+        {
+            // Each frame renames the group: the stage writes its node again, and looks up its access key.
+            var renamed = new double[Samples];
+            int written = 0;
+            for (int i = -10; i < Samples; i++)
+            {
+                boxInfo.Set(boxInfo.Peek() with { Name = (i & 1) == 0 ? "odd" : "even" });
+                LayoutEngine.RunLayoutPass(tree);
+                long t0 = Stopwatch.GetTimestamp();
+                tree.Accessibility.Update();
+                long t1 = Stopwatch.GetTimestamp();
+                if (i >= 0)
+                {
+                    renamed[i] = Stopwatch.GetElapsedTime(t0, t1).TotalMicroseconds;
+                    written += tree.Accessibility.Find(boxNode)?.Name == boxInfo.Peek().Name ? 1 : 0;
+                }
+            }
+
+            if (written != Samples)
+            {
+                Console.Error.WriteLine($"a11y --focusable-box: the group's node took its name in {written} of {Samples} frames.");
+                Scope.Dispose(scope);
+                return 1;
+            }
+
+            report.Series("box_stage_us", [.. renamed]);
+        }
+
         if (relations > 0)
         {
             // A change of the window's width moves every node's box, which marks every node.

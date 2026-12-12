@@ -84,14 +84,19 @@ public static partial class Primitive
         NodeHandle target = host.NodeOf(node);
         if (target != node)
         {
-            registry.Targets[target] = node;
+            if (!registry.Targets.TryGetValue(target, out List<NodeHandle>? givers))
+            {
+                registry.Targets[target] = givers = [];
+            }
+
+            givers.Add(node);
         }
 
         tree.MarkAccessibilitySelf(target);
         Scope.OnCleanup(() =>
         {
             _ = registry.Hosts.Remove(node);
-            if (registry.Targets.TryGetValue(target, out NodeHandle giver) && giver == node)
+            if (registry.Targets.TryGetValue(target, out List<NodeHandle>? givers) && givers.Remove(node) && givers.Count == 0)
             {
                 _ = registry.Targets.Remove(target);
             }
@@ -116,13 +121,16 @@ public static partial class Primitive
             return '\0';
         }
 
-        if (
-            registry.Targets.TryGetValue(node, out NodeHandle giver)
-            && tree.Nodes.IsAlive(giver)
-            && KeyUnder(tree, registry, giver) is var given and not '\0'
-        )
+        // The hosts that give the node their key, the first made first: of two labels for one field, the first one's key.
+        if (registry.Targets.TryGetValue(node, out List<NodeHandle>? givers))
         {
-            return given;
+            foreach (NodeHandle giver in givers)
+            {
+                if (tree.Nodes.IsAlive(giver) && KeyUnder(tree, registry, giver) is var given and not '\0')
+                {
+                    return given;
+                }
+            }
         }
 
         bool own = registry.Hosts.TryGetValue(node, out AccessKeyHost? host)
@@ -348,8 +356,9 @@ public static partial class Primitive
 
         public Dictionary<NodeHandle, AccessKeyHost> Hosts { get; } = [];
 
-        // The nodes a host gives its key to, other than its own (a label's field, a split button), each with the host.
-        public Dictionary<NodeHandle, NodeHandle> Targets { get; } = [];
+        // The nodes a host gives its key to, other than its own (a label's field, a split button), each with its hosts in the order
+        // they were made: two labels may name one field.
+        public Dictionary<NodeHandle, List<NodeHandle>> Targets { get; } = [];
 
         public List<MenuBarState> Bars { get; } = [];
     }

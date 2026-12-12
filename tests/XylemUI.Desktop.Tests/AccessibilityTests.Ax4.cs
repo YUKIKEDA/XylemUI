@@ -736,17 +736,18 @@ public sealed partial class AccessibilityTests
 
     /// <summary>
     /// The close button of the selected tab of a set of tabs has the keys of <c>tabs::Close</c> as its shortcut, in the words its
-    /// tooltip shows; another tab's has none, and the shortcut follows the selection.
+    /// tooltip shows; another tab's has none, and the shortcut follows the selection and the keymap.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A set of tabs "a" and "b", "a" selected, every tab closable, each close button a 10 x 10 box. The tree made.
     ///
     /// Steps:
-    /// - Read both close buttons' shortcuts. Select "b"; settle; read them.
+    /// - Read both close buttons' shortcuts. Select "b"; settle; read them. Bind <c>ctrl-w</c> to <c>tabs::Close</c> in the tabs'
+    ///   context; settle; read "b"'s.
     ///
     /// Expected:
-    /// - ("Ctrl+F4", none), then (none, "Ctrl+F4").
+    /// - ("Ctrl+F4", none), then (none, "Ctrl+F4"), then "Ctrl+W" (the row added later is the one shown).
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -775,12 +776,49 @@ public sealed partial class AccessibilityTests
 
         selected.Set("b");
         _ = app.PumpAndSettle();
+        (string?, string?) moved = (app.AccessibilityOf(buttons["a"]).KeyboardShortcut, app.AccessibilityOf(buttons["b"]).KeyboardShortcut);
+        _ = app.Keymap.Bind("ctrl-w", new TabsActions.Close(), PrimitiveKeyBindings.TabsContext);
+        _ = app.PumpAndSettle();
 
         Assert.Equal(("Ctrl+F4", (string?)null), first);
-        Assert.Equal(
-            ((string?)null, "Ctrl+F4"),
-            (app.AccessibilityOf(buttons["a"]).KeyboardShortcut, app.AccessibilityOf(buttons["b"]).KeyboardShortcut)
-        );
+        Assert.Equal(((string?)null, "Ctrl+F4"), moved);
+        Assert.Equal("Ctrl+W", app.AccessibilityOf(buttons["b"]).KeyboardShortcut);
+    }
+
+    /// <summary>
+    /// Of two labels for one field, the field takes the key of the one made first; when that label goes, the other's.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A text field; a Show of a label "_First" for it, then a Show of a label "_Second" for it, both conditions true. The tree
+    ///   made.
+    ///
+    /// Steps:
+    /// - Read the field's access key; set the first condition false; settle; read it.
+    ///
+    /// Expected:
+    /// - F, then S.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task TwoLabels_ForOneField_GiveTheFirstOnesKey_ThenTheOthers()
+    {
+        Element field = default;
+        var shown = Signal.Create(true);
+        var always = Signal.Create(true);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            field = TextField(Signal.Create(string.Empty)).Width(100);
+            return Column(Show(shown, () => Label(AccessText("_First"), field)), Show(always, () => Label(AccessText("_Second"), field)), field);
+        });
+        _ = app.PumpAndSettle();
+        _ = app.AccessibilityTree();
+        char? first = app.AccessibilityOf(field).AccessKey;
+
+        shown.Set(false);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(('F', 'S'), (first, app.AccessibilityOf(field).AccessKey));
     }
 
     private sealed class Ping : IAction;
