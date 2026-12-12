@@ -280,7 +280,7 @@ public sealed class OverflowTests(UiThreadFixture ui)
     ///
     /// Expected:
     /// - 0 bytes in every window; the count is 2 after a frame at 200 and 0 after one at 300. (With the accessibility tree started,
-    ///   a frame that shows items again makes their nodes of that tree, as for any node shown again; it is not measured here.)
+    ///   a frame that shows items again makes their nodes of that tree: Resize_WithTheAccessibilityTree_AllocatesOnlyTheNodesShownAgain.)
     /// </remarks>
     [Fact]
     public void Resize_AllocatesNothing() =>
@@ -317,6 +317,289 @@ public sealed class OverflowTests(UiThreadFixture ui)
                 scene.ResizeTo(200 + ((i & 1) * step));
                 accessibility?.Update();
             }
+        });
+
+    /// <summary>
+    /// With the accessibility tree started, a frame that hides or shows items allocates only the nodes of that tree it makes for
+    /// the children shown again, as a frame that shows children hidden by their style does.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window 200 wide; a row hiding from the end of 5 items of 50 and a button of 30, each with a node in the accessibility
+    ///   tree; the tree started; warmed up with 20 resizes.
+    ///
+    /// Steps:
+    /// - Count the bytes of making one node of the accessibility tree, the fewest of 5. Then 50 times: make the window 200 wide and
+    ///   update the tree (the button is shown again), and 300 wide and update it (items 4 and 5 are shown again); count the bytes of
+    ///   each frame.
+    ///
+    /// Expected:
+    /// - The fewest bytes of a frame at 200 are those of one node, and of a frame at 300 those of two (a collection that starts in a
+    ///   window only adds bytes, so the fewest are the frame's own).
+    /// </remarks>
+    [Fact]
+    public void Resize_WithTheAccessibilityTree_AllocatesOnlyTheNodesShownAgain() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene();
+            var state = new OverflowState();
+            _ = scene.MountRow(state, OverflowFrom.End, out _);
+            AccessibilityTree accessibility = scene.Tree.Accessibility;
+            accessibility.Start();
+            for (int i = 0; i < 20; i++)
+            {
+                _ = Resize(200 + ((i & 1) * 100));
+            }
+
+            long node = long.MaxValue;
+            for (int i = 0; i < 5; i++)
+            {
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                GC.KeepAlive(new AccessibilityNode(new AccessibilityNodeId(1), scene.Root));
+                node = Math.Min(node, GC.GetAllocatedBytesForCurrentThread() - before);
+            }
+
+            long hide = long.MaxValue;
+            long show = long.MaxValue;
+            for (int i = 0; i < 50; i++)
+            {
+                hide = Math.Min(hide, Resize(200));
+                Assert.Equal(2, state.HiddenCountValue);
+                show = Math.Min(show, Resize(300));
+                Assert.Equal(0, state.HiddenCountValue);
+            }
+
+            Assert.Equal(node, hide);
+            Assert.Equal(2 * node, show);
+
+            long Resize(float width)
+            {
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                scene.ResizeTo(width);
+                accessibility.Update();
+                return GC.GetAllocatedBytesForCurrentThread() - before;
+            }
+        });
+
+    /// <summary>
+    /// A column hides along its main axis, the vertical one.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window 200 wide; a column 100 high hiding from the end of 5 items of 50 x 30 and a button of 30 x 20 after them.
+    ///
+    /// Steps:
+    /// - Mount it.
+    ///
+    /// Expected:
+    /// - Items 1 and 2 are at 0 and 30, the button at 60; items 3 to 5 are hidden; the count is 3.
+    /// </remarks>
+    [Fact]
+    public void Column_HidesAlongItsMainAxis() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene();
+            var state = new OverflowState();
+            var items = new Element[5];
+            Element button = default;
+            scene.Mount(() =>
+            {
+                for (int i = 0; i < items.Length; i++)
+                {
+                    items[i] = Box().Width(50).Height(30);
+                }
+
+                button = Box().Width(30).Height(20).OverflowButton();
+                return Column([.. items, button]).Height(100).OverflowItems(state);
+            });
+
+            Assert.Equal([0f, 30], [.. items[..2].Select(i => scene.Tree.GetRect(i.Node).Y)]);
+            Assert.Equal(60, scene.Tree.GetRect(button.Node).Y);
+            Assert.Equal([2, 3, 4], Hidden(scene, items, hidden: true));
+            Assert.Equal(3, state.HiddenCountValue);
+        });
+
+    /// <summary>
+    /// An item's margins take room beside it, and the row's padding and border take room from its items.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window 200 wide; a row hiding from the end, with a padding of 10 and a border of 5 on each side, of 5 items of 50 and a
+    ///   button of 30; item 1 has a margin of 10 on its left.
+    ///
+    /// Steps:
+    /// - Mount it.
+    ///
+    /// Expected:
+    /// - The room is 170: the button's 30, item 1's 60, and item 2's 50 fit, item 3 does not. Item 1 is at 25, item 2 at 75, the
+    ///   button at 125; items 3 to 5 are hidden; the count is 3.
+    /// </remarks>
+    [Fact]
+    public void MarginsPaddingAndBorder_TakeRoom() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene();
+            var state = new OverflowState();
+            Element[] items = scene.MountRow(state, OverflowFrom.End, out Element button, wrap: (tree, row, items) =>
+            {
+                tree.SetStyle(items[0].Node, tree.Nodes.GetRef(items[0].Node).Layout.Style with { Margin = EdgeInsets.Margin(10, 0, 0, 0) });
+                return row.Padding(10).Border(5, Gray);
+            });
+
+            Assert.Equal([25f, 75], [.. items[..2].Select(i => scene.Tree.GetRect(i.Node).X)]);
+            Assert.Equal(125, scene.Tree.GetRect(button.Node).X);
+            Assert.Equal([2, 3, 4], Hidden(scene, items, hidden: true));
+            Assert.Equal(3, state.HiddenCountValue);
+        });
+
+    /// <summary>
+    /// A row with an automatic width hides in the width its container gives it, at most its largest width.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window 200 wide; a row (not hiding) holding a row hiding from the end, of an automatic width, of 5 items of 50 and a
+    ///   button of 30.
+    ///
+    /// Steps:
+    /// - Mount it. Then make the window 300 wide and give the inner row a largest width of 140.
+    ///
+    /// Expected:
+    /// - At 200 the inner row shrinks to 200: the button is at 150 and the count is 2. At 300 the row's items are placed in its largest
+    ///   width, 140: items 1 and 2 and the button fit, the button is at 100, and the count is 3; the row is as wide as what it shows,
+    ///   130, since it does not grow.
+    /// </remarks>
+    [Fact]
+    public void AutomaticWidth_HidesInTheWidthGiven() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene();
+            var state = new OverflowState();
+            Element inner = default;
+            _ = scene.MountRow(state, OverflowFrom.End, out Element button, wrap: (_, row, _) =>
+            {
+                inner = row;
+                return Row(row);
+            });
+
+            Assert.Equal(200, scene.Tree.GetRect(inner.Node).Width);
+            Assert.Equal(150, scene.Tree.GetRect(button.Node).X);
+            Assert.Equal(2, state.HiddenCountValue);
+
+            scene.Tree.SetStyle(inner.Node, scene.Tree.Nodes.GetRef(inner.Node).Layout.Style with { MaxWidth = Length.Px(140) });
+            scene.ResizeTo(300);
+            Assert.Equal(130, scene.Tree.GetRect(inner.Node).Width);
+            Assert.Equal(100, scene.Tree.GetRect(button.Node).X);
+            Assert.Equal(3, state.HiddenCountValue);
+        });
+
+    /// <summary>
+    /// A row as wide as its min-content size keeps only the button and the kept items: under a min-content constraint no other
+    /// item fits.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window 200 wide; a row hiding from the end, as wide as its min-content size, of 5 items of 50 and a button of 30; item 2
+    ///   kept.
+    ///
+    /// Steps:
+    /// - Mount it.
+    ///
+    /// Expected:
+    /// - The row is 80 wide: item 2 at 0 and the button at 50; the other 4 items are hidden; the count is 4.
+    /// </remarks>
+    [Fact]
+    public void MinContentWidth_KeepsTheButtonAndTheKeptItems() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene();
+            var state = new OverflowState();
+            Element outer = default;
+            Element[] items = scene.MountRow(state, OverflowFrom.End, out Element button, keep: (1, Signal.Create(true)), wrap: (tree, row, _) =>
+            {
+                tree.SetStyle(row.Node, tree.Nodes.GetRef(row.Node).Layout.Style with { Width = Length.MinContent });
+                return outer = row;
+            });
+
+            Assert.Equal(80, scene.Tree.GetRect(outer.Node).Width);
+            Assert.Equal(0, scene.Tree.GetRect(items[1].Node).X);
+            Assert.Equal(50, scene.Tree.GetRect(button.Node).X);
+            Assert.Equal([0, 2, 3, 4], Hidden(scene, items, hidden: true));
+            Assert.Equal(4, state.HiddenCountValue);
+        });
+
+    /// <summary>
+    /// An item hidden by its style takes no room, no gap, and is not counted.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window 230 wide; a row hiding from the end with a gap of 10, of 5 items of 50 and a button of 30; item 1 hidden by its
+    ///   style.
+    ///
+    /// Steps:
+    /// - Mount it.
+    ///
+    /// Expected:
+    /// - Items 2 to 5 with their 3 gaps take 230 and fit: the button is hidden and the count is 0; item 5 is at 180.
+    /// </remarks>
+    [Fact]
+    public void ItemHiddenByItsStyle_TakesNoRoom() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene(230);
+            var state = new OverflowState();
+            Element[] items = scene.MountRow(state, OverflowFrom.End, out Element button, gap: 10, wrap: (tree, row, items) =>
+            {
+                tree.SetStyle(items[0].Node, tree.Nodes.GetRef(items[0].Node).Layout.Style with { Hidden = true });
+                return row;
+            });
+
+            Assert.True(scene.Tree.Nodes.GetRef(button.Node).HidesSubtree);
+            Assert.Equal(0, state.HiddenCountValue);
+            Assert.Equal(180, scene.Tree.GetRect(items[4].Node).X);
+        });
+
+    /// <summary>
+    /// A state given to another box leaves the first: the first shows the children it hid, and the count is the second box's.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window 200 wide; a column of two rows: the first hiding from the end, of 5 items of 50 and a button of 30, with the state;
+    ///   the second of 2 items of 50 and a button of 30.
+    ///
+    /// Steps:
+    /// - Mount it; give the state to the second row.
+    ///
+    /// Expected:
+    /// - Before, the count is 2. After, no child of the first row is hidden and the count is 0 (the second row's items fit).
+    /// </remarks>
+    [Fact]
+    public void State_MovedToAnotherRow_LeavesTheFirst() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene();
+            var state = new OverflowState();
+            Element second = default;
+            Element[] items = scene.MountRow(state, OverflowFrom.End, out Element button, wrap: (_, row, _) =>
+            {
+                second = Row(Box().Width(50).Height(20), Box().Width(50).Height(20), Box().Width(30).Height(20).OverflowButton());
+                return Column(row, second);
+            });
+            Assert.Equal(2, state.HiddenCountValue);
+
+            UiTree.Current = scene.Tree;
+            try
+            {
+                _ = second.OverflowItems(state);
+            }
+            finally
+            {
+                UiTree.Current = null;
+            }
+
+            scene.Frame();
+            Assert.Empty(Hidden(scene, items, hidden: true));
+            Assert.False(scene.Tree.Nodes.GetRef(button.Node).OverflowHidden);
+            Assert.Equal(0, state.HiddenCountValue);
         });
 
     /// <summary>
@@ -458,7 +741,8 @@ public sealed class OverflowTests(UiThreadFixture ui)
             out Element button,
             (int Index, IReadOnlySignal<bool> Keep)? keep = null,
             float gap = 0,
-            Action? watch = null
+            Action? watch = null,
+            Func<UiTree, Element, Element[], Element>? wrap = null
         )
         {
             var items = new Element[5];
@@ -477,7 +761,8 @@ public sealed class OverflowTests(UiThreadFixture ui)
 
                 made = Part(5, 30).OverflowButton();
                 Element[] children = from == OverflowFrom.End ? [.. items, made] : [made, .. items];
-                return Row(children).Gap(gap).OverflowItems(state, from);
+                Element row = Row(children).Gap(gap).OverflowItems(state, from);
+                return wrap is null ? row : wrap(Tree, row, items);
             });
             button = made;
             return items;

@@ -74,4 +74,13 @@ pwsh -NoProfile -File benchmarks/XylemUI.E2E/scene-runs.ps1 -Exe <dir>\XylemUI.E
 
 ## Zero-Alloc
 
-`XylemUI.Core.Tests` の `OverflowTests.Resize_AllocatesNothing` が、隠す・戻すが毎フレーム起きる大きさの変更（`HiddenCount` を読む Effect あり）と、a11y の木を始めた後の変わらない大きさの変更の各 1,000 回で、割り当て 0 を確かめる。a11y の木を始めた後に、隠す・戻すが毎フレーム起きる変更を同じように数えると、1 フレームあたり 420 B（隠すフレームと 2 つの項目が戻るフレームの対で 840 B）だった。同じ変更で a11y の木を始めないと 0 B なので、割り当ては a11y の木の更新の中にある。a11y の木は、木に現れたノードに新しいノードを作る（`AccessibilityTree.cs` 536 行目の `new AccessibilityNode`）ので、戻った 2 つの項目のノードと見ているが、関数ごとには分けていない。`LayoutStyle.Hidden` で隠したノードが戻るフレームと同じ道である。
+`XylemUI.Core.Tests` の `OverflowTests.Resize_AllocatesNothing` が、隠す・戻すが毎フレーム起きる大きさの変更（`HiddenCount` を読む Effect あり）と、a11y の木を始めた後の変わらない大きさの変更の各 1,000 回で、割り当て 0 を確かめる。
+
+a11y の木を始めた後に、隠す・戻すが毎フレーム起きる変更を数えると、1 フレームあたり平均 420 B だった。出どころは、段ごとと関数ごとに `GC.GetAllocatedBytesForCurrentThread` で挟んで分けた（Release、400 フレームの後半 200 フレームの平均）。
+
+- 段: layout・`PublishOverflow`・描く段は 0 B で、全部が a11y の木の更新（`UpdateAccessibility`）の中にある。
+- 関数: a11y の木の更新の中では、全部が `AccessibilityTree.Make` の `new AccessibilityNode(...)`（`AccessibilityTree.cs` 536 行目）だった。節の本体と、初期化子で作る 2 つの `List`（`Links` と `Children`）で、1 つ 280 B になる（`Make` 300 回で 84,000 B）。同じ `Make` の中の辞書への登録・`Write`・変化の記録・`SyncLinks` などは 0 B だった。
+- 足し算: 幅 200 のフレームは、2 つの項目を隠し、「もっと」のボタンを戻すので、節を 1 つ作る（280 B）。幅 300 のフレームは、2 つの項目を戻し、ボタンを隠すので、節を 2 つ作る（560 B）。対で 840 B、1 フレームあたり 420 B で、測った値に合う。
+- `LayoutStyle.Hidden` との比べ: 役 Button の 2 つの箱を `LayoutStyle.Hidden` で隠す・戻す同じ試験を、main（`dba7c1ce`）と、この PR の枝の両方で走らせた。どちらも、隠すフレームは 0 B、戻すフレームは 560 B だった。Overflow が足した割り当てではなく、前からある、ノードが a11y の木に戻るたびの割り当てである。これは Issue #1279 に記録した。
+
+`OverflowTests.Resize_WithTheAccessibilityTree_AllocatesOnlyTheNodesShownAgain` が、この大きさを確かめる。`AccessibilityNode` を 1 つ作るバイト数を試験の中で測り、幅 200 のフレームがその 1 つ分、幅 300 のフレームが 2 つ分であることを確かめる（各 50 回の最小の値。GC が窓に重なると、バイトが増えるだけなので）。
