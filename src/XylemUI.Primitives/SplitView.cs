@@ -782,6 +782,7 @@ public static partial class Primitive
                 Role = SemanticsRole.Separator,
                 Orientation = SemanticsOrientation.Vertical,
             };
+
             private static readonly AccessibilityInfo DownInfo = new()
             {
                 Role = SemanticsRole.Separator,
