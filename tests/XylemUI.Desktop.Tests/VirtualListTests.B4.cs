@@ -812,6 +812,184 @@ public sealed partial class VirtualListTests
         Assert.NotEqual(first, again);
     }
 
+    /// <summary>
+    /// A list that nests its rows writes the place its function gives on each item's node, and the count its function gives on each
+    /// node that holds items, the list's own included (design §4.4.1, "The place and the count"); a node's own information wins, a
+    /// value below 0 counts as none, and a list that does not nest its rows reads neither function.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The list of the trees of ten above, with places and counts in the sibling sets (a root's place among the roots, 1,000 roots
+    ///   under the list; a root holds 2, item 1 holds 3, item 5 holds 4); item 3's row gives its own place 9 and count 8, and item 4's
+    ///   place is -5. A flat list of 100 rows in the same window gives the same functions with no AccessibleParent. The accessibility
+    ///   tree is made.
+    ///
+    /// Steps:
+    /// - Read the list's node and the nodes of rows 0, 2, 3, 4, 5, and 7. Scroll to 10,375; read the nodes written for items 500 and
+    ///   505, which have no rows. Read the flat list's node and its row 7's node. Scroll to 0, and take the first ten items out, so
+    ///   that the root 20 is the second root, still under the list with its row kept; read its node.
+    ///
+    /// Expected (places as AccessKit counts them, from 0; -1 for none):
+    /// - The list holds 1,000. Row 0: place 0, holds 2; row 2: place 0, none; row 3: place 8, holds 8; row 4: no place; row 5: place
+    ///   1, holds 4; row 7: place 1. Item 500: place 50, holds 2; item 505: place 1, holds 4. The flat list holds 100, and its row 7
+    ///   has place 7. Root 20 then has place 1 and holds 2.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Outline_PlacesAndCounts_FromTheListsFunctions()
+    {
+        Signal<IReadOnlyList<int>> items = Items(0, 10_000);
+        var state = new VirtualListState();
+        Element list = default;
+        Element flat = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            list = CountedList(items, state, nested: true);
+            flat = CountedList(Items(0, 100), new VirtualListState(), nested: false);
+            return Row(list, flat);
+        });
+        _ = app.PumpAndSettle();
+        AccessibilityTree tree = app.AccessibilityTree();
+        (int, int) Read(int index)
+        {
+            AccessibilityNode node = tree.Find(app.Find($"row{index}").Node)!;
+            return (node.PositionInSet, node.SizeOfSet);
+        }
+
+        int holds = tree.Find(list.Node)!.SizeOfSet;
+        (int, int)[] rows = [Read(0), Read(2), Read(3), Read(4), Read(5), Read(7)];
+        state.Scroll.ScrollTo(new Vector2(0, 10_375));
+        _ = app.PumpAndSettle();
+        _ = app.AccessibilityTree();
+        AccessibilityNode item500 = tree.Find(list.Node)!.Outline[0];
+        AccessibilityNode item505 = item500.Outline[0];
+        AccessibilityNode flatNode = tree.Find(flat.Node)!;
+        AccessibilityNode flatRow = tree.Find(app.Find("flat7").Node)!;
+        state.Scroll.ScrollTo(Vector2.Zero);
+        _ = app.PumpAndSettle();
+        _ = app.AccessibilityTree();
+        items.Set([.. Enumerable.Range(10, 9_990)]);
+        _ = app.PumpAndSettle();
+        _ = app.AccessibilityTree();
+        (int, int) moved = Read(20);
+
+        Assert.Equal(1_000, holds);
+        Assert.Equal([(0, 2), (0, -1), (8, 8), (-1, -1), (1, 4), (1, -1)], rows);
+        Assert.Equal((true, 50, 2), (item500.ChildKey is not null, item500.PositionInSet, item500.SizeOfSet));
+        Assert.Equal((1, 4), (item505.PositionInSet, item505.SizeOfSet));
+        Assert.Equal((100, 7), (flatNode.SizeOfSet, flatRow.PositionInSet));
+        Assert.Equal((1, 2), moved);
+    }
+
+    /// <summary>
+    /// A change of the items that changes the count a row's node holds is written on that node though the row neither moves nor
+    /// changes: the list's update reads its functions again for each row it keeps (design §4.4.1, "The place and the count").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A list that nests its rows, of one tree of ten (items 0 to 9, rows 20 high); its count function gives item 5 the number of
+    ///   its children among the items. The accessibility tree is made.
+    ///
+    /// Steps:
+    /// - Read row 5's count. Take item 9 out (row 5 stays where it is); read row 5's count and the box of its node.
+    ///
+    /// Expected:
+    /// - 4, then 3, with the same box.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Outline_ItemsChange_WritesTheCountOfARowThatStays()
+    {
+        Signal<IReadOnlyList<int>> items = Items(0, 10);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Box()
+                .Width(200)
+                .Height(300)
+                .Overflow(Overflow.Visible, Overflow.Scroll)
+                .VirtualFor(
+                    items,
+                    static i => i,
+                    static item =>
+                    {
+                        // A row's item is its index and never changes.
+                        int index = item.Get();
+                        return Box().Height(20).TestId($"row{index}").Accessible(ItemInfos[index]);
+                    },
+                    new VirtualListState(),
+                    new VirtualOptions
+                    {
+                        AccessibleParent = TenParent,
+                        AccessiblePlace = TenPlace,
+
+                        // Item 5's children are those of items 6 to 9 that are in the list.
+                        AccessibleCount = i => i == 5 ? items.Peek().Count - 6 : TenCount(i),
+                    }
+                )
+        );
+        _ = app.PumpAndSettle();
+        AccessibilityTree tree = app.AccessibilityTree();
+        AccessibilityNode row = tree.Find(app.Find("row5").Node)!;
+        (int Count, Rect Box) before = (row.SizeOfSet, row.Bounds);
+        items.Set([.. Enumerable.Range(0, 9)]);
+        _ = app.PumpAndSettle();
+        _ = app.AccessibilityTree();
+
+        Assert.Equal(4, before.Count);
+        Assert.Equal((3, before.Box), (row.SizeOfSet, row.Bounds));
+    }
+
+    // A list of the trees of ten, of the role Tree, whose rows are TreeItems with places and counts in their sibling sets from the
+    // list's functions; item 3's row gives its own place and count, and item 4's place is below 0. With nested false, the rows are
+    // not nested and their test IDs are "flat" and the item.
+    private static Element CountedList(Signal<IReadOnlyList<int>> items, VirtualListState state, bool nested) =>
+        Box()
+            .Width(200)
+            .Height(300)
+            .Overflow(Overflow.Visible, Overflow.Scroll)
+            .Accessible(new AccessibilityInfo { Role = SemanticsRole.Tree })
+            .VirtualFor(
+                items,
+                static i => i,
+                item =>
+                {
+                    int index = item.Get();
+                    return Box().Height(20).TestId(nested ? $"row{index}" : $"flat{index}").Accessible(index == 3 ? OwnCounts : ItemInfos[index]);
+                },
+                state,
+                new VirtualOptions
+                {
+                    AccessibleParent = nested ? TenParent : null,
+                    AccessiblePlace = TenPlace,
+                    AccessibleCount = TenCount,
+                }
+            );
+
+    private static readonly AccessibilityInfo OwnCounts = ItemInfo(3) with { PositionInSet = 9, SizeOfSet = 8 };
+
+    // An item's place in its sibling set in the trees of ten, from 1; -5 for item 4.
+    private static int TenPlace(int index) =>
+        (index % 10) switch
+        {
+            0 => (index / 10) + 1,
+            1 or 2 or 6 => 1,
+            5 or 3 or 7 => 2,
+            4 => -5,
+            8 => 3,
+            _ => 4,
+        };
+
+    // The number of items under an item in the trees of ten, or under the list (-1).
+    private static int TenCount(int index) =>
+        index < 0
+            ? 1_000
+            : (index % 10) switch
+            {
+                0 => 2,
+                1 => 3,
+                5 => 4,
+                _ => 0,
+            };
+
     // The parent of an item in trees of ten: each ten is a root (0), two children (1 and 5), and their children (2 to 4, 6 to 9).
     private static int TenParent(int index)
     {

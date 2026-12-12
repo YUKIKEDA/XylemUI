@@ -162,42 +162,14 @@ internal sealed class NodeInput
     /// Gets or sets a value indicating whether the node and its subtree write no hit region, and draw functions' regions are dropped:
     /// <see cref="ElementExtensions.HitTestVisible"/> set to false (design §7.3).
     /// </summary>
-    public bool HitTestInvisible
-    {
-        get;
-        internal set
-        {
-            field = value;
-            TakesNoPointer = value || Inert;
-        }
-    }
-
-    /// <summary>
-    /// Gets or sets a value indicating whether the node's subtree takes neither the pointer nor the focus: the root of a popup that leaves.
-    /// </summary>
-    public bool Inert
-    {
-        get;
-        internal set
-        {
-            field = value;
-            TakesNoPointer = value || HitTestInvisible;
-        }
-    }
+    public bool HitTestInvisible { get; internal set; }
 
     /// <summary>
     /// Gets or sets a value indicating whether the node's <see cref="XylemUI.Visibility"/> is <see cref="Visibility.Hidden"/>: the node
     /// keeps its place in the layout, and the subtree is neither drawn nor hit, takes no focus, and is left out of the accessibility
-    /// tree (design §3.2, "Nodes not shown"). It lives here, beside <see cref="Inert"/>, and not in the layout style, so that a change
-    /// runs no layout.
+    /// tree (design §3.2, "Nodes not shown"). It lives here, and not in the layout style, so that a change runs no layout.
     /// </summary>
     public bool Invisible { get; internal set; }
-
-    /// <summary>
-    /// Gets a value indicating whether the subtree writes no hit region: <see cref="HitTestInvisible"/> or <see cref="Inert"/>, kept in
-    /// one field that the draw stage reads for each node.
-    /// </summary>
-    internal bool TakesNoPointer { get; private set; }
 
     /// <summary>
     /// Gets a value indicating whether the node writes a hit region for its input: a pointer handler, a cursor, the block, the

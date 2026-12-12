@@ -44,6 +44,9 @@ namespace XylemUI.E2E;
 // parents whose rows are not made written from AccessibleItem. Each row is a TreeItem with its level; the information is made once,
 // before the run, as an app that keeps it would. The report adds "tree_depth", the deepest level. With --scroll, with or without
 // --tree, the report also has the series "scroll_stage_bytes", the bytes the accessibility stage allocates in each scroll frame.
+// With --tree --counts (row B13, design §4.4.1, "The place and the count"), the places and the counts are not in the rows'
+// information: the list's functions give them (VirtualOptions.AccessiblePlace, AccessibleCount) from arrays made before the run, and
+// each count is on the node that holds the items (a parent's, or the list's for the roots), not on each item.
 internal static class A11yCost
 {
     private const int Samples = 101;
@@ -58,7 +61,8 @@ internal static class A11yCost
         bool scroll = false,
         bool targetsInRows = false,
         int outsideTargets = 0,
-        bool outline = false
+        bool outline = false,
+        bool counts = false
     )
     {
         if (targetsInRows && (!scroll || relations == 0 || relations + outsideTargets > buttonCount))
@@ -67,9 +71,9 @@ internal static class A11yCost
             return 1;
         }
 
-        if (outline && (!scroll || targetsInRows))
+        if ((outline && (!scroll || targetsInRows)) || (counts && !outline))
         {
-            Console.Error.WriteLine("a11y --tree: needs --scroll, and not --targets-in-rows.");
+            Console.Error.WriteLine("a11y --tree: needs --scroll, and not --targets-in-rows; --counts needs --tree.");
             return 1;
         }
 
@@ -88,10 +92,11 @@ internal static class A11yCost
             report.Number("outside_targets", outsideTargets);
         }
 
-        (int[] parents, AccessibilityInfo[] infos) = outline ? Outline(10_000) : ([], []);
+        (int[] parents, AccessibilityInfo[] infos, int[] places, int[] holds) = outline ? Outline(10_000, counts) : ([], [], [], []);
         if (outline)
         {
             report.Text("tree", "yes");
+            report.Text("counts", counts ? "functions" : "information");
             report.Number("tree_depth", infos.Max(static info => info.Level));
         }
 
@@ -162,18 +167,20 @@ internal static class A11yCost
                 Element content = labels.Length == 0 ? column : Elements.Column(column, Elements.Column(labels));
                 if (rowItems is not null)
                 {
+                    VirtualOptions? options = outline
+                        ? new VirtualOptions { AccessibleParent = i => parents[i], AccessibleItem = i => infos[i] }
+                        : null;
+                    if (counts)
+                    {
+                        options = options! with { AccessiblePlace = i => places[i], AccessibleCount = i => holds[i + 1] };
+                    }
+
                     Element list = Elements
                         .Box()
                         .Width(200)
                         .Height(200)
                         .Overflow(Overflow.Visible, Overflow.Scroll)
-                        .VirtualFor(
-                            rowItems,
-                            static i => i,
-                            row,
-                            listState,
-                            outline ? new VirtualOptions { AccessibleParent = i => parents[i], AccessibleItem = i => infos[i] } : null
-                        );
+                        .VirtualFor(rowItems, static i => i, row, listState, options);
                     if (outline)
                     {
                         _ = list.Accessible(new AccessibilityInfo { Role = SemanticsRole.Tree });
@@ -379,8 +386,9 @@ internal static class A11yCost
     }
 
     // A flattened tree of a number of items, 10 deep: the parent of each item and its information, a TreeItem named by its index with
-    // its level, and its place and count among its siblings.
-    private static (int[] Parents, AccessibilityInfo[] Infos) Outline(int count)
+    // its level, and its place and count among its siblings; with counts, the information leaves the place and the count out, and the
+    // places and the number of items each node holds (the list's first, then each item's) are returned apart.
+    private static (int[] Parents, AccessibilityInfo[] Infos, int[] Places, int[] Holds) Outline(int count, bool counts)
     {
         var random = new Random(1095);
         var parents = new int[count];
@@ -402,6 +410,7 @@ internal static class A11yCost
         }
 
         var infos = new AccessibilityInfo[count];
+        var holds = new int[count + 1];
         for (int i = 0; i < count; i++)
         {
             infos[i] = new AccessibilityInfo
@@ -409,11 +418,13 @@ internal static class A11yCost
                 Role = SemanticsRole.TreeItem,
                 Name = $"node {i}",
                 Level = depths[i] + 1,
-                PositionInSet = places[i],
-                SizeOfSet = sizes[parents[i]],
+                PositionInSet = counts ? 0 : places[i],
+                SizeOfSet = counts ? 0 : sizes[parents[i]],
             };
+            holds[i + 1] = sizes.GetValueOrDefault(i);
         }
 
-        return (parents, infos);
+        holds[0] = sizes[-1];
+        return (parents, infos, places, holds);
     }
 }

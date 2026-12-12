@@ -727,7 +727,7 @@ internal sealed partial class WindowFrames
 
         // A subtree marked to take no pointer, or a popup's that leaves, writes no hit region (design §7.3, "Passing the pointer"):
         // counted in a field, as a parameter of this method made each node's draw about 10 ns longer (the PR for Issue #551).
-        bool marked = input is { TakesNoPointer: true };
+        bool marked = node.IsInert || input is { HitTestInvisible: true };
         if (marked)
         {
             _noHitDepth++;

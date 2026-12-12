@@ -30,8 +30,8 @@ namespace XylemUI.E2E;
 //      (group_shift_down). The same list with StickyGroupHeaders off runs Down again (group_down_unstuck, with
 //      unstuck_make_row_bytes and unstuck_make_header_bytes), so that the cost of the header that stays is the difference.
 //      In a fourth list, of the same items in one group, Down runs 1,200 from Home twice and the second run is measured
-//      (one_group_down): its places in the group pass the records the list keeps for them (RowInfoLimit), so the records are made
-//      again.
+//      (one_group_down): its places in the group run to 1,200, past the 1,024 records of places the list kept before row B13, which
+//      it then made again as the keys moved; the list now gives the places as numbers and keeps no record.
 //   2. Typing: four items near the top are named alpha, bravo, charlie, and delta, and a, b, c, d are typed in turn, each more than a
 //      second after the one before, so that each starts a search; d's search starts after the item and finds it, and a's after delta
 //      goes round the 10,000 items (type_round).

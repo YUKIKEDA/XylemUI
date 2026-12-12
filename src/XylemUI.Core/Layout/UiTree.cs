@@ -382,6 +382,36 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
+    /// Sets the states a part that wraps the node's own part adds to it, in place of those it added before, apart from the app's and
+    /// the part's information, whose states it joins: a field's Invalid and Required on the node it relates to (design §13.1, "文字の入力の
+    /// 組", "フォームの枠"). Freeing the node takes them away.
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="states">The states; <see cref="SemanticsStates.None"/> takes them away.</param>
+    internal void SetAddedAccessibilityStates(NodeHandle node, SemanticsStates states)
+    {
+        if (states == SemanticsStates.None ? !_a11y.Added.Remove(node) : _a11y.Added.TryGetValue(node, out SemanticsStates was) && was == states)
+        {
+            return;
+        }
+
+        if (states != SemanticsStates.None)
+        {
+            _a11y.Added[node] = states;
+        }
+
+        MarkAccessibilitySelf(node);
+    }
+
+    /// <summary>
+    /// Returns the states a wrapping part adds to a node (<see cref="SetAddedAccessibilityStates"/>).
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <returns>The states; <see cref="SemanticsStates.None"/> for none.</returns>
+    internal SemanticsStates AddedAccessibilityStatesOf(NodeHandle node) =>
+        _a11y.Added.Count > 0 && _a11y.Added.TryGetValue(node, out SemanticsStates states) ? states : SemanticsStates.None;
+
+    /// <summary>
     /// Returns the text of what kind of part a node is (<see cref="SetAccessibilityRoleDescription"/>), or <see langword="null"/> for
     /// none.
     /// </summary>
@@ -3003,10 +3033,10 @@ internal sealed partial class UiTree
     /// <param name="inert">Whether the subtree is inert.</param>
     internal void SetInert(NodeHandle node, bool inert)
     {
-        NodeInput input = InputOf(node);
-        if (input.Inert != inert)
+        ref UiNode n = ref Nodes.GetRef(node);
+        if (n.IsInert != inert)
         {
-            input.Inert = inert;
+            n.IsInert = inert;
             Invalidation.Invalidate(this, node, ChangeKind.Color);
         }
     }
@@ -3167,6 +3197,11 @@ internal sealed partial class UiTree
         if (_a11y.RoleDescriptions.Count > 0)
         {
             _ = _a11y.RoleDescriptions.Remove(node);
+        }
+
+        if (_a11y.Added.Count > 0)
+        {
+            _ = _a11y.Added.Remove(node);
         }
 
         if (_watchers.Map.Count > 0)
@@ -3375,6 +3410,9 @@ internal sealed partial class UiTree
 
         // The texts of what kind of part the nodes are (a rating's).
         public Dictionary<NodeHandle, string> RoleDescriptions { get; } = [];
+
+        // The states a part that wraps the nodes' parts adds to them (a field's Invalid and Required).
+        public Dictionary<NodeHandle, SemanticsStates> Added { get; } = [];
 
         // The anchors of the popups, with the popup each opens.
         public Dictionary<NodeHandle, PopupBlock> Anchors { get; } = [];

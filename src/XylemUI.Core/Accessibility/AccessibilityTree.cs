@@ -105,6 +105,12 @@ internal sealed class AccessibilityTree(UiTree tree)
     internal int LastRefreshed { get; private set; }
 
     /// <summary>
+    /// Gets the number of nodes the last update wrote again because a relation of theirs names a node it reached, changed or not,
+    /// for the measurements.
+    /// </summary>
+    internal int LastHoldersWritten { get; private set; }
+
+    /// <summary>
     /// Gets the number of nodes of the UI tree marked since the last update, for the tests.
     /// </summary>
     internal int MarkedCount => _marked.Count + _markedChildren.Count + _markedSelf.Count;
@@ -467,6 +473,7 @@ internal sealed class AccessibilityTree(UiTree tree)
         _markedSelf.Clear();
         _work.Sort(static (a, b) => a.Depth.CompareTo(b.Depth));
         LastRefreshed = 0;
+        LastHoldersWritten = 0;
         foreach (AccessibilityNode node in _work)
         {
             if (_byId.ContainsKey(node.Id.Value))
@@ -648,9 +655,13 @@ internal sealed class AccessibilityTree(UiTree tree)
                 continue;
             }
 
-            if (_nodes.TryGetValue(holder, out AccessibilityNode? node) && (Write(node) | SyncActive(node)))
+            if (_nodes.TryGetValue(holder, out AccessibilityNode? node))
             {
-                Changed(node);
+                LastHoldersWritten++;
+                if (Write(node) | SyncActive(node))
+                {
+                    Changed(node);
+                }
             }
         }
 
@@ -896,16 +907,36 @@ internal sealed class AccessibilityTree(UiTree tree)
             : BoundsOf(node);
         string? automationId = tree.TestIdOf(handle);
 
-        // The app's place and count win over a virtualized list's (design §4.4.1, "Level, place, and count").
-        // A list that nests its rows writes none: its rows count in their sets, which the information of each gives.
-        int position =
-            info is { PositionInSet: > 0 } ? info.PositionInSet - 1
-            : !n.Parent.IsNone && tree.VirtualHostOf(n.Parent) is { HasOutline: false } rows && rows.IndexOf(handle, out int index) ? index
-            : -1;
-        int size =
-            info is { SizeOfSet: > 0 } ? info.SizeOfSet
-            : tree.VirtualHostOf(handle) is { HasOutline: false } list ? list.Count
-            : -1;
+        // The app's place and count win over a virtualized list's (design §4.4.1, "Level, place, and count"). A list that nests its
+        // rows counts them in their sets: the list's functions give a row's place and the count a row's or the list's node holds.
+        // The lists are looked up only when the information leaves a value out.
+        int position = info is { PositionInSet: > 0 } ? info.PositionInSet - 1 : -1;
+        int size = info is { SizeOfSet: > 0 } ? info.SizeOfSet : -1;
+        (bool placeFromList, bool countFromList) = (false, false);
+        if (position < 0 || size < 0)
+        {
+            IVirtualHost? rows = n.Parent.IsNone ? null : tree.VirtualHostOf(n.Parent);
+            if (rows is { HasOutline: true } && rows.IndexOf(handle, out int index))
+            {
+                (position, size, placeFromList, countFromList) = OutlineCounts(app, part, rows, index);
+            }
+            else
+            {
+                IVirtualHost? list = tree.VirtualHostOf(handle);
+                if (position < 0 && rows is not null && rows.IndexOf(handle, out index))
+                {
+                    position = index;
+                }
+
+                if (size < 0 && list is not null)
+                {
+                    size = list.HasOutline ? CountOrNone(list.OutlineCount(-1)) : list.Count;
+                }
+            }
+        }
+
+        (node.PlaceFromList, node.CountFromList) = (placeFromList, countFromList);
+
         bool renamed = node.Name != name;
         bool changed =
             node.Role != role
@@ -943,7 +974,7 @@ internal sealed class AccessibilityTree(UiTree tree)
             || roleDescription is not null
         )
         {
-            changed |= WriteMore(node, info, role, relations, roleDescription);
+            changed |= WriteMore(node, info, role, relations, roleDescription, (states & AccessibilityStates.Invalid) != 0);
         }
 
         // Not compared: a field's placeholder comes from its options when the field is made, and the app cannot set it.
@@ -959,14 +990,40 @@ internal sealed class AccessibilityTree(UiTree tree)
         return changed;
     }
 
+    // The place, from 0 as AccessKit counts it, and the count of the node of an item of a list that nests its rows, -1 for none, and
+    // whether each came from the list: the node's information wins, the app's over the part's, else the list's functions give them
+    // (design §4.4.1, "The place and the count"). The two are read apart: joining them (AccessibilityInfo.Over) makes a new one.
+    private static (int Position, int Size, bool PlaceFromList, bool CountFromList) OutlineCounts(
+        AccessibilityInfo? app,
+        AccessibilityInfo? part,
+        IVirtualHost host,
+        int index
+    )
+    {
+        int given =
+            app is { PositionInSet: > 0 } ? app.PositionInSet
+            : part is { PositionInSet: > 0 } ? part.PositionInSet
+            : 0;
+        int held =
+            app is { SizeOfSet: > 0 } ? app.SizeOfSet
+            : part is { SizeOfSet: > 0 } ? part.SizeOfSet
+            : 0;
+        int place = given > 0 ? given : host.OutlinePlace(index);
+        int count = held > 0 ? held : host.OutlineCount(index);
+        return (place - 1, CountOrNone(count), given == 0, held == 0);
+    }
+
+    private static int CountOrNone(int count) => count > 0 ? count : -1;
+
     // The level, the live setting, the orientation, the role's description, and the relations' ids of a node that has or takes one
-    // of them.
+    // of them; the error message's only while the node is invalid.
     private bool WriteMore(
         AccessibilityNode node,
         AccessibilityInfo? info,
         SemanticsRole role,
         AccessibilityRelations? relations,
-        string? roleDescription
+        string? roleDescription,
+        bool invalid
     )
     {
         int level = info is { Level: > 0 } ? info.Level - 1 : -1;
@@ -985,7 +1042,7 @@ internal sealed class AccessibilityTree(UiTree tree)
         // A node that never had a relation and has none writes no ids.
         if (relations is not null || node.HadRelations)
         {
-            changed |= WriteRelations(node, relations);
+            changed |= WriteRelations(node, relations, invalid);
         }
 
         return changed;
@@ -1106,13 +1163,14 @@ internal sealed class AccessibilityTree(UiTree tree)
     private static string Kept(StringBuilder text, string? before) => before is not null && text.Equals(before.AsSpan()) ? before : text.ToString();
 
     // The ids of the nodes a node's relations name, those in the tree (design §4.4.1, "Relations"): a node that is gone, hidden,
-    // excluded, out of a virtualized list's range, or has no node is not handed to AccessKit. Returns whether one changed.
-    private bool WriteRelations(AccessibilityNode node, AccessibilityRelations? relations)
+    // excluded, out of a virtualized list's range, or has no node is not handed to AccessKit, nor is the error message while the node
+    // is not invalid (WAI-ARIA 1.2 §6.7, aria-errormessage). Returns whether one changed.
+    private bool WriteRelations(AccessibilityNode node, AccessibilityRelations? relations, bool invalid)
     {
         bool changed = node.SetRelation(AccessibilityRelation.LabelledBy, IdsOf(relations?.LabelledBy));
         changed |= node.SetRelation(AccessibilityRelation.DescribedBy, IdsOf(relations?.DescribedBy));
         changed |= node.SetRelation(AccessibilityRelation.Controls, IdsOf(relations?.Controls));
-        AccessibilityNodeId error = relations is null ? default : IdOf(relations.ErrorMessage);
+        AccessibilityNodeId error = relations is null || !invalid ? default : IdOf(relations.ErrorMessage);
         if (node.ErrorMessage != error)
         {
             node.ErrorMessage = error;
@@ -1411,8 +1469,9 @@ internal sealed class AccessibilityTree(UiTree tree)
         return drawn;
     }
 
-    // The values of a drawn node from the information its function gave: no action, so a range is read-only.
-    private static bool WriteSynthetic(AccessibilityNode node, AccessibilityInfo info, Rect bounds)
+    // The values of a drawn node from the information its function gave: no action, so a range is read-only. A list that nests its
+    // rows gives the place and the count of its item when the information gives none.
+    private static bool WriteSynthetic(AccessibilityNode node, AccessibilityInfo info, Rect bounds, IVirtualHost? host = null, int item = -1)
     {
         SemanticsRole role = info.Role ?? SemanticsRole.Group;
         AccessibilityStates states = AppStates(info.States) | (info.Range is null ? AccessibilityStates.None : AccessibilityStates.ReadOnly);
@@ -1427,8 +1486,8 @@ internal sealed class AccessibilityTree(UiTree tree)
 
         SemanticsLive live = info.Live != SemanticsLive.Inherit ? info.Live : LiveOf(role);
         int level = info.Level > 0 ? info.Level - 1 : -1;
-        int position = info.PositionInSet > 0 ? info.PositionInSet - 1 : -1;
-        int size = info.SizeOfSet > 0 ? info.SizeOfSet : -1;
+        int position = (info.PositionInSet > 0 ? info.PositionInSet : host?.OutlinePlace(item) ?? 0) - 1;
+        int size = CountOrNone(info.SizeOfSet > 0 ? info.SizeOfSet : host?.OutlineCount(item) ?? 0);
         bool changed =
             node.Role != role
             || node.Name != info.Name
@@ -1667,7 +1726,7 @@ internal sealed class AccessibilityTree(UiTree tree)
                 float length = host.LengthOf(item);
                 Rect box = host.Horizontal ? new Rect(along, first.Y, length, first.Height) : new Rect(first.X, along, first.Width, length);
                 changed |= Place(list, node, parent, box, parentBox);
-                if (WriteSynthetic(node, host.OutlineItem(item) ?? NoItemInfo, Offset(box, parentBox)))
+                if (WriteSynthetic(node, host.OutlineItem(item) ?? NoItemInfo, Offset(box, parentBox), host, item))
                 {
                     Changed(node);
                 }
@@ -1685,10 +1744,25 @@ internal sealed class AccessibilityTree(UiTree tree)
                     node = existing;
                     node.InOutline = true;
                     Rect bounds = Offset(box, parentBox);
+
                     if (node.Bounds != bounds)
                     {
                         node.Bounds = bounds;
                         Changed(node);
+                    }
+
+                    // A change of the items moves a row's place and its group's count with no change of the row's own node: the values
+                    // the list's functions gave are read again. A value the row's information gave changes with the information, which
+                    // marks the row.
+                    if (node.PlaceFromList || node.CountFromList)
+                    {
+                        int position = node.PlaceFromList ? host.OutlinePlace(index) - 1 : node.PositionInSet;
+                        int size = node.CountFromList ? CountOrNone(host.OutlineCount(index)) : node.SizeOfSet;
+                        if (node.PositionInSet != position || node.SizeOfSet != size)
+                        {
+                            (node.PositionInSet, node.SizeOfSet) = (position, size);
+                            Changed(node);
+                        }
                     }
                 }
                 else
@@ -2102,7 +2176,8 @@ internal sealed class AccessibilityTree(UiTree tree)
             states |= AccessibilityStates.ClipsChildren;
         }
 
-        SemanticsStates own = info?.States ?? SemanticsStates.None;
+        // The states a wrapping part adds (a field's Invalid and Required) join the app's and the part's.
+        SemanticsStates own = (info?.States ?? SemanticsStates.None) | tree.AddedAccessibilityStatesOf(handle);
         AccessibilityStates handled = tree.AccessibilityHandlersOf(handle)?.States() ?? AccessibilityStates.None;
 
         // One true value of the open state: a popup's anchor's comes from its popup, another node's from the app's two bits, of which

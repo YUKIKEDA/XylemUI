@@ -185,6 +185,22 @@ internal interface IVirtualHost : IVirtualizedFocusHost
     AccessibilityInfo? OutlineItem(int index);
 
     /// <summary>
+    /// Returns an item's place among the items under the same node in the accessibility tree, from 1
+    /// (<see cref="VirtualOptions.AccessiblePlace"/>).
+    /// </summary>
+    /// <param name="index">The item's index.</param>
+    /// <returns>The place, or 0 for none.</returns>
+    int OutlinePlace(int index);
+
+    /// <summary>
+    /// Returns the number of the items under an item's node in the accessibility tree, or under the list's node for -1
+    /// (<see cref="VirtualOptions.AccessibleCount"/>).
+    /// </summary>
+    /// <param name="index">The item's index, or -1.</param>
+    /// <returns>The number, or 0 for none.</returns>
+    int OutlineCount(int index);
+
+    /// <summary>
     /// Returns a number for an item that stays the same until the accessibility tree releases it (<see cref="ReleaseOutlineId"/>): the
     /// key of the node the tree writes for an item with no row.
     /// </summary>
