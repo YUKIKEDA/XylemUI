@@ -76,6 +76,8 @@
   "@currentDateLabel": {"x-xylem-flutter": "material"},
   "datePickerHelpText": "Chọn ngày",
   "@datePickerHelpText": {"x-xylem-flutter": "material"},
+  "timePickerDialHelpText": "Chọn thời gian",
+  "@timePickerDialHelpText": {"x-xylem-flutter": "material"},
   "dateRangeStartLabel": "Ngày bắt đầu",
   "@dateRangeStartLabel": {"x-xylem-flutter": "material"},
   "dateRangeEndLabel": "Ngày kết thúc",

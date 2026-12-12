@@ -76,6 +76,8 @@
   "@currentDateLabel": {"x-xylem-flutter": "material"},
   "datePickerHelpText": "Выберите дату",
   "@datePickerHelpText": {"x-xylem-flutter": "material"},
+  "timePickerDialHelpText": "Выберите время",
+  "@timePickerDialHelpText": {"x-xylem-flutter": "material"},
   "dateRangeStartLabel": "Дата начала",
   "@dateRangeStartLabel": {"x-xylem-flutter": "material"},
   "dateRangeEndLabel": "Дата окончания",

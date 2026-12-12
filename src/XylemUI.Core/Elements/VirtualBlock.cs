@@ -481,6 +481,9 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
     }
 
     /// <inheritdoc/>
+    public void ScrollEnded() { }
+
+    /// <inheritdoc/>
     public bool Draws(NodeHandle row)
     {
         // A row that stays at the start is drawn after the others, at its place there (WindowFrames.DrawSticky).

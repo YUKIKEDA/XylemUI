@@ -76,6 +76,8 @@
   "@currentDateLabel": {"x-xylem-flutter": "material"},
   "datePickerHelpText": "انتخاب تاریخ",
   "@datePickerHelpText": {"x-xylem-flutter": "material"},
+  "timePickerDialHelpText": "انتخاب زمان",
+  "@timePickerDialHelpText": {"x-xylem-flutter": "material"},
   "dateRangeStartLabel": "تاریخ شروع",
   "@dateRangeStartLabel": {"x-xylem-flutter": "material"},
   "dateRangeEndLabel": "تاریخ پایان",

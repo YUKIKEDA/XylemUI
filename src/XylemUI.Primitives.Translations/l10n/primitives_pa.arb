@@ -76,6 +76,8 @@
   "@currentDateLabel": {"x-xylem-flutter": "material"},
   "datePickerHelpText": "ਤਾਰੀਖ ਚੁਣੋ",
   "@datePickerHelpText": {"x-xylem-flutter": "material"},
+  "timePickerDialHelpText": "ਸਮਾਂ ਚੁਣੋ",
+  "@timePickerDialHelpText": {"x-xylem-flutter": "material"},
   "dateRangeStartLabel": "ਸ਼ੁਰੂਆਤੀ ਤਾਰੀਖ",
   "@dateRangeStartLabel": {"x-xylem-flutter": "material"},
   "dateRangeEndLabel": "ਸਮਾਪਤੀ ਦੀ ਤਾਰੀਖ",

@@ -129,6 +129,8 @@
   "@openCalendarLabel": {"description": "The name of a date picker's button that opens its calendar, which assistive technology reads (design §13.1, \"日付と時刻の組\")."},
   "datePickerHelpText": "Select date",
   "@datePickerHelpText": {"description": "The name of the popup of a date picker's calendar, which assistive technology reads (design §13.1, \"日付と時刻の組\").", "x-xylem-flutter": "material"},
+  "timePickerDialHelpText": "Select time",
+  "@timePickerDialHelpText": {"description": "The name of the popup of a time picker's columns, which assistive technology reads (design §13.1, \"日付と時刻の組\").", "x-xylem-flutter": "material"},
   "dateRangeStartLabel": "Start Date",
   "@dateRangeStartLabel": {"description": "The name of the field of a date range picker that takes the range's first day, which assistive technology reads (design §13.1, \"日付と時刻の組\").", "x-xylem-flutter": "material"},
   "dateRangeEndLabel": "End Date",

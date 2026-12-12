@@ -46,6 +46,7 @@ public sealed class PrimitiveStringsArbTests
         "selectYearSemanticsLabel",
         "currentDateLabel",
         "datePickerHelpText",
+        "timePickerDialHelpText",
         "dateRangeStartLabel",
         "dateRangeEndLabel",
         "timePickerHourLabel",

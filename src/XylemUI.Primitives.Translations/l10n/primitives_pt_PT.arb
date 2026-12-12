@@ -14,6 +14,8 @@
   "@selectYearSemanticsLabel": {"x-xylem-flutter": "material"},
   "datePickerHelpText": "Selecionar data",
   "@datePickerHelpText": {"x-xylem-flutter": "material"},
+  "timePickerDialHelpText": "Selecionar hora",
+  "@timePickerDialHelpText": {"x-xylem-flutter": "material"},
   "dateRangeEndLabel": "Data de fim",
   "@dateRangeEndLabel": {"x-xylem-flutter": "material"}
 }

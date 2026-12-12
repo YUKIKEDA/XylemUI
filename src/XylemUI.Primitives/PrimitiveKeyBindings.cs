@@ -115,6 +115,22 @@ public static class PrimitiveKeyBindings
     public const string DateTimeFieldContext = "DateTimeField";
 
     /// <summary>
+    /// The context of a date picker's field, whose keys open its columns.
+    /// </summary>
+    public const string PickerFieldContext = "PickerField";
+
+    /// <summary>
+    /// The context of a column of a date or a time picker's popup, whose keys move its value (a row, a page, or to an end) and move
+    /// between the columns.
+    /// </summary>
+    public const string PickerColumnContext = "PickerColumn";
+
+    /// <summary>
+    /// The context of the popup of a date or a time picker, whose keys close it and take Tab past its ends.
+    /// </summary>
+    public const string PickerPopupContext = "PickerPopup";
+
+    /// <summary>
     /// The context of a list box's node, which holds its rows; a list whose rows run across also has <see cref="HorizontalContext"/>.
     /// </summary>
     public const string ListBoxContext = "ListBox";
@@ -199,6 +215,7 @@ public static class PrimitiveKeyBindings
         AddSwatchPicker(keymap);
         AddCalendar(keymap);
         AddDatePicker(keymap);
+        AddRollingPicker(keymap);
         AddDateTimeField(keymap);
         AddListBox(keymap);
         AddTabs(keymap);
@@ -291,6 +308,34 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("f4", new SelectActions.Toggle(), DatePickerPopupContext);
         _ = keymap.Bind("tab", new SelectActions.CloseAndFocusNext(), DatePickerPopupContext);
         _ = keymap.Bind("shift-tab", new SelectActions.CloseAndFocusPrevious(), DatePickerPopupContext);
+    }
+
+    // The rows of a date picker's field, and of the columns and the popup of a date or a time picker (design §13.1, "DatePicker と
+    // TimePicker", "キー" and "開閉"): the field opens on Enter and Space, and opens and closes on Alt+Down, Alt+Up, and F4, as a
+    // calendar date picker's (a time picker's field takes DatePickerContext's keys, its segments take Enter and Space); in a column
+    // Up and Down move one row and PageUp and PageDown four (Avalonia's DateTimePickerPanel.cs lines 365 to 387 at 12.1.4), Left and
+    // Right move between the columns, and Enter confirms. Alt+Up, Alt+Down, and F4 close the popup; Tab moves through it.
+    private static void AddRollingPicker(Keymap keymap)
+    {
+        _ = keymap.Bind("alt-up", new SelectActions.Toggle(), PickerFieldContext);
+        _ = keymap.Bind("alt-down", new SelectActions.Toggle(), PickerFieldContext);
+        _ = keymap.Bind("f4", new SelectActions.Toggle(), PickerFieldContext);
+        _ = keymap.Bind("enter", new SelectActions.Open(), PickerFieldContext);
+        _ = keymap.Bind("space", new SelectActions.Open(), PickerFieldContext);
+        _ = keymap.Bind("up", new MenuActions.SelectPrevious(), PickerColumnContext);
+        _ = keymap.Bind("down", new MenuActions.SelectNext(), PickerColumnContext);
+        _ = keymap.Bind("home", new MenuActions.SelectFirst(), PickerColumnContext);
+        _ = keymap.Bind("end", new MenuActions.SelectLast(), PickerColumnContext);
+        _ = keymap.Bind("pageup", new SelectActions.PageUp(), PickerColumnContext);
+        _ = keymap.Bind("pagedown", new SelectActions.PageDown(), PickerColumnContext);
+        _ = keymap.Bind("left", new MenuBarActions.Previous(), PickerColumnContext);
+        _ = keymap.Bind("right", new MenuBarActions.Next(), PickerColumnContext);
+        _ = keymap.Bind("enter", new MenuActions.Confirm(), PickerColumnContext);
+        _ = keymap.Bind("alt-up", new SelectActions.Toggle(), PickerPopupContext);
+        _ = keymap.Bind("alt-down", new SelectActions.Toggle(), PickerPopupContext);
+        _ = keymap.Bind("f4", new SelectActions.Toggle(), PickerPopupContext);
+        _ = keymap.Bind("tab", new SelectActions.CloseAndFocusNext(), PickerPopupContext);
+        _ = keymap.Bind("shift-tab", new SelectActions.CloseAndFocusPrevious(), PickerPopupContext);
     }
 
     // The rows of a list box (design §13.1, "The list and data group", "Keys"): the arrows along the list, the ends, and the pages,

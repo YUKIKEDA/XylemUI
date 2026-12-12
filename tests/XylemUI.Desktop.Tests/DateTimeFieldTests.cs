@@ -321,11 +321,11 @@ public sealed class DateTimeFieldTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A field without seconds of 2000-01-05 14:30:45.123; a time field without seconds of 14:30:45.
+    /// - A field without seconds of 2000-01-05 14:30:45.123; a time picker without seconds of 14:30:45.
     ///
     /// Steps:
     /// - Focus the first field's month and press Tab, which leaves the field; focus its month again and press Enter. Focus the time
-    ///   field's hour and press Tab. Focus the first field's minutes, press Up, have the app write 2000-01-06 09:15:20.500, and
+    ///   picker's hour and press Tab. Focus the first field's minutes, press Up, have the app write 2000-01-06 09:15:20.500, and
     ///   press Tab. Then focus the minutes, press Up, then Enter.
     ///
     /// Expected:
@@ -339,7 +339,7 @@ public sealed class DateTimeFieldTests
         var written = new DateTime(2000, 1, 5, 14, 30, 45, 123);
         Signal<DateTime?> value = Signal.Create<DateTime?>(written);
         Signal<TimeOnly?> time = Signal.Create<TimeOnly?>(new TimeOnly(14, 30, 45));
-        await using Scene scene = await Scene.StartAsync(() => Row(DateTimeField(value), TimeField(time)));
+        await using Scene scene = await Scene.StartAsync(() => Row(DateTimeField(value), TimePicker(time)));
 
         _ = scene.App.Focus(scene.Segment(0));
         _ = scene.App.Keyboard.Press(Key.Tab);
@@ -527,12 +527,12 @@ public sealed class DateTimeFieldTests
     }
 
     /// <summary>
-    /// The field of a time has the segments of jm, reads the text of a time on the clipboard with DateFormatter's time parsing, and
-    /// writes a time (design §13.1, "3 つ目が公開するもの" and "文字の解析の使い所").
+    /// A time picker's field has the segments of jm, reads the text of a time on the clipboard with DateFormatter's time parsing,
+    /// and writes a time (design §13.1, "3 つ目が公開するもの", "TimePicker", and "文字の解析の使い所").
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A field of a time of no value.
+    /// - A time picker of no value.
     ///
     /// Steps:
     /// - Read its segments; put "1:05 PM" on the clipboard, focus the hour, press Control+V and Enter; then Up on the minutes and
@@ -543,10 +543,10 @@ public sealed class DateTimeFieldTests
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
-    public async Task TimeField_ReadsAndWritesATime()
+    public async Task TimePickerField_ReadsAndWritesATime()
     {
         Signal<TimeOnly?> value = Signal.Create<TimeOnly?>(null);
-        await using Scene scene = await Scene.StartAsync(() => TimeField(value));
+        await using Scene scene = await Scene.StartAsync(() => TimePicker(value));
 
         string[] empty = scene.Texts();
         _ = scene.App.Clipboard.SetText("1:05 PM");
@@ -891,7 +891,7 @@ public sealed class DateTimeFieldTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A field of the time 13:05 in a required form field labelled "At".
+    /// - A time picker of 13:05, whose field is the field of a time, in a required form field labelled "At".
     ///
     /// Steps:
     /// - Empty the minutes, press Enter; read the message and the group.
@@ -910,7 +910,7 @@ public sealed class DateTimeFieldTests
         Signal<TimeOnly?> value = Signal.Create<TimeOnly?>(new TimeOnly(13, 5));
         FieldParts parts = default;
         await using Scene scene = await Scene.StartAsync(() =>
-            Field(Elements.Text("At"), () => TimeField(value), new FieldOptions { Required = true, Layout = p => Laid(parts = p) })
+            Field(Elements.Text("At"), () => TimePicker(value), new FieldOptions { Required = true, Layout = p => Laid(parts = p) })
         );
 
         _ = scene.App.Focus(scene.Segment(1));

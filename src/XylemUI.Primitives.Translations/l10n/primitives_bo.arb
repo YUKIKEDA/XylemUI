@@ -76,6 +76,8 @@
   "@currentDateLabel": {"x-xylem-flutter": "material"},
   "datePickerHelpText": "ཟླ་ཚེས་འདེམས་པ།",
   "@datePickerHelpText": {"x-xylem-flutter": "material"},
+  "timePickerDialHelpText": "ཆུ་ཚོད་འདེམས་པ།",
+  "@timePickerDialHelpText": {"x-xylem-flutter": "material"},
   "dateRangeStartLabel": "ཟླ་ཚེས་འགོ་འཛུགས།",
   "@dateRangeStartLabel": {"x-xylem-flutter": "material"},
   "dateRangeEndLabel": "ཟླ་ཚེས་མཇུག་བསྡུ།",

@@ -91,6 +91,9 @@
 //                              back with no popup (row B12)
 //   datetimefield              a segmented date and time field over the todo sample: the frames of its arrows, a digit, and Enter,
 //                              in stages, with their bytes (row B12, DateTimeFieldCost.cs)
+//   rollingpicker [--a11y-tree]  a date picker and a time picker over the todo sample: the frames that open and close their
+//                              popups and of Up and Down in each column, in stages, with their bytes; with --a11y-tree, with the
+//                              accessibility tree alone (row B12, RollingPickerCost.cs)
 //   button-make                1,000 headless buttons made in a scope and taken out with it: the microseconds and bytes of each (row B7)
 //   form                       100 labelled text fields as fields of a form with a validation, and as plain rows: making them,
 //                              a keystroke that runs a validation, and FormState.Validate (row B9, FormCost.cs); with --accesskit,
@@ -303,6 +306,7 @@ return scenario switch
     : args.Length > 2 && args[1] == "--opens" ? DatePickerCost.Profile(Number(2, 2_000))
     : DatePickerCost.Run(),
     "datetimefield" => DateTimeFieldCost.Run(),
+    "rollingpicker" => RollingPickerCost.Run(a11yTree: args.Contains("--a11y-tree")),
     "button-make" => ButtonMakeCost.Run(),
     "form" => FormCost.Run(accessKit: args.Contains("--accesskit"), treeOnly: args.Contains("--a11y-tree")),
     "actions" => ActionCost.Run(),

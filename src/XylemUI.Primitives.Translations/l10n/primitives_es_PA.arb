@@ -14,6 +14,8 @@
   "@nextMonthTooltip": {"x-xylem-flutter": "material"},
   "datePickerHelpText": "Selecciona una fecha",
   "@datePickerHelpText": {"x-xylem-flutter": "material"},
+  "timePickerDialHelpText": "Selecciona una hora",
+  "@timePickerDialHelpText": {"x-xylem-flutter": "material"},
   "invalidDateFormatLabel": "El formato no es válido.",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "El rango no es válido.",

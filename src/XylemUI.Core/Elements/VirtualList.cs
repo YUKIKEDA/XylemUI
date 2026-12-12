@@ -32,6 +32,25 @@ public sealed record VirtualOptions
     } = 250;
 
     /// <summary>
+    /// Gets or initializes a value indicating whether the rows loop (design §3.4, "回る一覧"): the items repeat along the
+    /// axis, so that the row after the last is the first again, and the list's indices are the positions along the axis, which hold
+    /// item <c>index mod count</c>. The rows of one copy of the items, or as many copies as the viewport needs, are made once and
+    /// moved as the list scrolls, are all laid out, and stay in the accessibility tree; a drag or a fling comes to rest with a row at
+    /// the middle. The rows take one length: <see cref="FixedExtent"/>, or without it the length the first row laid out takes. A
+    /// list that loops takes neither <see cref="StickyParent"/> nor <see cref="AccessibleParent"/>.
+    /// </summary>
+    public bool Loop { get; init; }
+
+    /// <summary>
+    /// Gets or initializes the number of rows the box's length along the axis holds once the rows' length is known; 0, the default,
+    /// leaves the box's length to its style. A list with it is made as one that loops is, with its rows made once and of one length,
+    /// also when it does not loop: it then has half that many rows of room before its first row and after its last, so that either
+    /// can come to the middle (design §3.4, "回る一覧"). A date or a time picker's columns show 7 (design §13.1, "DatePicker と
+    /// TimePicker").
+    /// </summary>
+    internal int ViewportRows { get; init; }
+
+    /// <summary>
     /// Gets the length of every row along the axis that scrolls, margins included, when the rows all have one: the rows are given
     /// it and are not measured, and a position is found by a division. With <see langword="null"/>, the default, each row takes its
     /// content's length, which is measured.

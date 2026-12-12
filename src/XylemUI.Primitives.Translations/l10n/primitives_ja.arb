@@ -102,6 +102,8 @@
   "openCalendarLabel": "カレンダーを開く",
   "datePickerHelpText": "日付の選択",
   "@datePickerHelpText": {"x-xylem-flutter": "material"},
+  "timePickerDialHelpText": "時間の選択",
+  "@timePickerDialHelpText": {"x-xylem-flutter": "material"},
   "dateRangeStartLabel": "開始日",
   "@dateRangeStartLabel": {"x-xylem-flutter": "material"},
   "dateRangeEndLabel": "終了日",

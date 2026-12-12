@@ -76,6 +76,8 @@
   "@currentDateLabel": {"x-xylem-flutter": "material"},
   "datePickerHelpText": "ជ្រើសរើស​កាល​បរិច្ឆេទ",
   "@datePickerHelpText": {"x-xylem-flutter": "material"},
+  "timePickerDialHelpText": "ជ្រើសរើសម៉ោង",
+  "@timePickerDialHelpText": {"x-xylem-flutter": "material"},
   "dateRangeStartLabel": "កាលបរិច្ឆេទ​ចាប់ផ្ដើម",
   "@dateRangeStartLabel": {"x-xylem-flutter": "material"},
   "dateRangeEndLabel": "កាលបរិច្ឆេទ​បញ្ចប់",

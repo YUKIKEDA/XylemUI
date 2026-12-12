@@ -52,6 +52,8 @@
   "@selectYearSemanticsLabel": {"x-xylem-flutter": "material"},
   "datePickerHelpText": "選取日期",
   "@datePickerHelpText": {"x-xylem-flutter": "material"},
+  "timePickerDialHelpText": "請選取時間",
+  "@timePickerDialHelpText": {"x-xylem-flutter": "material"},
   "dateRangeStartLabel": "開始日期",
   "@dateRangeStartLabel": {"x-xylem-flutter": "material"},
   "dateRangeEndLabel": "結束日期",

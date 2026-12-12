@@ -5,5 +5,7 @@
   "closeButtonLabel": "SCHLIEẞEN",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "datePickerHelpText": "DATUM AUSWÄHLEN",
-  "@datePickerHelpText": {"x-xylem-flutter": "material"}
+  "@datePickerHelpText": {"x-xylem-flutter": "material"},
+  "timePickerDialHelpText": "UHRZEIT AUSWÄHLEN",
+  "@timePickerDialHelpText": {"x-xylem-flutter": "material"}
 }

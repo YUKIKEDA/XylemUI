@@ -8,6 +8,8 @@
   "@keyboardKeyPageDown": {"x-xylem-replaces-flutter": "Flutter 3.47.8 material_fr_CA.arb (lines 64-65) has Page Up and Page Down the other way round; the OQLF's abbreviation (Je clique en français, page 8; GDT, touche Page précédente), the owner's decision (https://github.com/YUKIKEDA/XylemUI/issues/1058#issuecomment-7449901602)"},
   "datePickerHelpText": "Sélectionner la date",
   "@datePickerHelpText": {"x-xylem-flutter": "material"},
+  "timePickerDialHelpText": "Sélectionner l''heure",
+  "@timePickerDialHelpText": {"x-xylem-flutter": "material"},
   "timePickerMinuteLabel": "Minutes",
   "@timePickerMinuteLabel": {"x-xylem-flutter": "material"},
   "invalidDateFormatLabel": "Format incorrect",
