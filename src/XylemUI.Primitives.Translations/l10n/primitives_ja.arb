@@ -83,6 +83,8 @@
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "tabScrollBackwardTooltip": "タブ一覧を後ろへスクロール",
   "tabScrollForwardTooltip": "タブ一覧を前へスクロール",
+  "stepCompletedDescription": "完了",
+  "stepErrorDescription": "エラー",
   "previousMonthTooltip": "前月",
   "@previousMonthTooltip": {"x-xylem-flutter": "material"},
   "nextMonthTooltip": "来月",

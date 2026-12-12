@@ -75,6 +75,8 @@ public sealed class PrimitiveStringsArbTests
         "restoreButtonLabel",
         "tabScrollBackwardTooltip",
         "tabScrollForwardTooltip",
+        "stepCompletedDescription",
+        "stepErrorDescription",
         "calendarPreviousYearLabel",
         "calendarNextYearLabel",
         "calendarPreviousDecadeLabel",
@@ -96,14 +98,15 @@ public sealed class PrimitiveStringsArbTests
     ];
 
     /// <summary>
-    /// The template has the 80 keys of the design: the 44 that take Flutter's material messages, marked with
+    /// The template has the 82 keys of the design: the 44 that take Flutter's material messages, marked with
     /// <c>"x-xylem-flutter": "material"</c> (the 28 keys' names, row B7's four dialog words, the title bar's close button, the
-    /// calendar's 4, the date picker's 3, the segmented field's hour and minute, and the date fields' errors of a format and of a range, design §13.1, "日付と時刻の組"), and the 36 of
-    /// its own, unmarked (the 7 keys' names, the rating's 4, the kinds of a switch and a split button in WinUI's English, the title
-    /// bar's minimize, maximize, and restore buttons, design §13.1, "タイトルバー", the tab strip's 2 scroll buttons, design §13.1,
-    /// "入れ物の組", the calendar's 6, the date picker's 4, the segmented field's 5 other segment names, the date fields' errors of a date out of the range and of a disabled day, and the form frame's
-    /// required error, row B9); each key has an
-    /// <c>@key</c> with a description, and no <c>@key</c> is without its key.
+    /// calendar's 4, the date picker's 3, the segmented field's hour and minute, and the date fields' errors of a format and of a
+    /// range, design §13.1, "日付と時刻の組"), and the 38 of its own, unmarked (the 7 keys' names, the rating's 4, the kinds of a
+    /// switch and a split button in WinUI's English, the title bar's minimize, maximize, and restore buttons, design §13.1,
+    /// "タイトルバー", the tab strip's 2 scroll buttons and the stepper's 2 states, design §13.1, "入れ物の組", the calendar's 6, the
+    /// date picker's 4, the segmented field's 5 other segment names, the date fields' errors of a date out of the range and of a
+    /// disabled day, and the form frame's required error, row B9); each key has an <c>@key</c> with a description, and no
+    /// <c>@key</c> is without its key.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -113,7 +116,7 @@ public sealed class PrimitiveStringsArbTests
     /// - Read the file as JSON; collect the keys, the keys whose <c>@key</c> has <c>x-xylem-flutter</c>, and the descriptions.
     ///
     /// Expected:
-    /// - The keys are the 80 above; the marked keys are the 44, each with the value "material"; every <c>@key</c> belongs to a
+    /// - The keys are the 82 above; the marked keys are the 44, each with the value "material"; every <c>@key</c> belongs to a
     ///   key and has a description that is not empty.
     /// </remarks>
     [Fact]
