@@ -1,5 +1,5 @@
 {
-  "@@x-xylem-untranslated": ["keyboardKeyEnter", "keyboardKeyTab", "keyboardKeyArrowLeft", "keyboardKeyArrowRight", "keyboardKeyArrowUp", "keyboardKeyArrowDown", "keyboardKeyContextMenu", "ratingValueLabel", "ratingCommunityValueLabel", "ratingUnsetLabel", "ratingRoleDescription", "switchRoleDescription", "splitButtonRoleDescription", "minimizeButtonLabel", "maximizeButtonLabel", "restoreButtonLabel", "tabScrollBackwardTooltip", "tabScrollForwardTooltip", "calendarPreviousYearLabel", "calendarNextYearLabel", "calendarPreviousDecadeLabel", "calendarNextDecadeLabel", "calendarDayLabel", "calendarWeekNumberLabel", "openCalendarLabel", "dateFieldYearHint", "dateFieldMonthHint", "dateFieldDayHint", "fieldRequiredError"],
+  "@@x-xylem-untranslated": ["keyboardKeyEnter", "keyboardKeyTab", "keyboardKeyArrowLeft", "keyboardKeyArrowRight", "keyboardKeyArrowUp", "keyboardKeyArrowDown", "keyboardKeyContextMenu", "ratingValueLabel", "ratingCommunityValueLabel", "ratingUnsetLabel", "ratingRoleDescription", "switchRoleDescription", "splitButtonRoleDescription", "minimizeButtonLabel", "maximizeButtonLabel", "restoreButtonLabel", "tabScrollBackwardTooltip", "tabScrollForwardTooltip", "calendarPreviousYearLabel", "calendarNextYearLabel", "calendarPreviousDecadeLabel", "calendarNextDecadeLabel", "calendarDayLabel", "calendarWeekNumberLabel", "openCalendarLabel", "dateFieldYearHint", "dateFieldMonthHint", "dateFieldDayHint", "dateTimeYearLabel", "dateTimeMonthLabel", "dateTimeDayLabel", "dateTimeSecondLabel", "dateTimeDayPeriodLabel", "dateOutOfRangeError", "dateDisabledError", "fieldRequiredError"],
   "keyboardKeyControl": "Strg",
   "@keyboardKeyControl": {"x-xylem-flutter": "material"},
   "keyboardKeyAlt": "Alt",
@@ -79,5 +79,13 @@
   "dateRangeStartLabel": "Startdatum",
   "@dateRangeStartLabel": {"x-xylem-flutter": "material"},
   "dateRangeEndLabel": "Enddatum",
-  "@dateRangeEndLabel": {"x-xylem-flutter": "material"}
+  "@dateRangeEndLabel": {"x-xylem-flutter": "material"},
+  "timePickerHourLabel": "Stunde",
+  "@timePickerHourLabel": {"x-xylem-flutter": "material"},
+  "timePickerMinuteLabel": "Minute",
+  "@timePickerMinuteLabel": {"x-xylem-flutter": "material"},
+  "invalidDateFormatLabel": "Ungültiges Format.",
+  "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
+  "invalidDateRangeLabel": "Ungültiger Zeitraum.",
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
 }

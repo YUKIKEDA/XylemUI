@@ -1,4 +1,5 @@
 using System.Numerics;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace XylemUI;
@@ -49,6 +50,11 @@ internal sealed class AccessibilityTree(UiTree tree)
     private readonly List<AccessibilityChange> _changes = [];
     private readonly List<NodeHandle> _popupRoots = [];
     private readonly List<NodeHandle> _found = [];
+
+    // The children a Make or a Refresh found, copied out of _found, which each Make below it collects into again; and the children
+    // a Refresh keeps. Both are kept across updates, so that a row swap allocates only the nodes it makes (Issue #1124).
+    private readonly ScratchStack<NodeHandle> _children = new();
+    private readonly HashSet<NodeHandle> _keep = [];
     private readonly StringBuilder _name = new();
     private readonly StringBuilder _description = new();
     private readonly List<AccessibilityNodeId> _ids = [];
@@ -618,9 +624,19 @@ internal sealed class AccessibilityTree(UiTree tree)
         _changes.Add(new AccessibilityChange(node.Id, AccessibilityChangeKind.Added));
         _found.Clear();
         Collect(node);
-        foreach (NodeHandle child in _found.ToArray())
+        int top = _children.Top;
+        try
         {
-            node.Children.Add(Make(child, node));
+            Span<NodeHandle> children = _children.Push(_found.Count);
+            CollectionsMarshal.AsSpan(_found).CopyTo(children);
+            foreach (NodeHandle child in children)
+            {
+                node.Children.Add(Make(child, node));
+            }
+        }
+        finally
+        {
+            _children.PopTo(top);
         }
 
         _ = SyncLinks(node);
@@ -641,40 +657,54 @@ internal sealed class AccessibilityTree(UiTree tree)
         Collect(node);
         if (!SameChildren(node))
         {
-            NodeHandle[] found = _found.ToArray();
-            var keep = new HashSet<NodeHandle>(found);
-            foreach (AccessibilityNode old in node.Children.ToArray())
+            // The children found are copied above the ones a Make below this one takes, since each Make collects into _found again.
+            int top = _children.Top;
+            try
             {
-                if (!keep.Contains(old.Node))
+                Span<NodeHandle> found = _children.Push(_found.Count);
+                CollectionsMarshal.AsSpan(_found).CopyTo(found);
+                foreach (NodeHandle child in found)
                 {
-                    _ = node.Children.Remove(old);
-                    RemoveTree(old);
+                    _ = _keep.Add(child);
                 }
-            }
 
-            node.Children.Clear();
-            foreach (NodeHandle child in found)
-            {
-                if (_nodes.TryGetValue(child, out AccessibilityNode? existing))
+                foreach (AccessibilityNode old in CollectionsMarshal.AsSpan(node.Children))
                 {
-                    if (existing.Parent != node)
+                    if (!_keep.Contains(old.Node))
                     {
-                        _ = existing.Parent?.Children.Remove(existing);
-                        if (existing.Parent is { } previous)
+                        RemoveTree(old);
+                    }
+                }
+
+                node.Children.Clear();
+                foreach (NodeHandle child in found)
+                {
+                    if (_nodes.TryGetValue(child, out AccessibilityNode? existing))
+                    {
+                        if (existing.Parent != node)
                         {
-                            Changed(previous);
+                            _ = existing.Parent?.Children.Remove(existing);
+                            if (existing.Parent is { } previous)
+                            {
+                                Changed(previous);
+                            }
+
+                            existing.Parent = node;
+                            Changed(existing);
                         }
 
-                        existing.Parent = node;
-                        Changed(existing);
+                        node.Children.Add(existing);
                     }
-
-                    node.Children.Add(existing);
+                    else
+                    {
+                        node.Children.Add(Make(child, node));
+                    }
                 }
-                else
-                {
-                    node.Children.Add(Make(child, node));
-                }
+            }
+            finally
+            {
+                _keep.Clear();
+                _children.PopTo(top);
             }
 
             changed = true;
