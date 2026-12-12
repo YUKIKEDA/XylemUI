@@ -98,6 +98,11 @@ public static partial class Primitive
         private Side[] _sides = [];
         private NodeHandle _root;
 
+        // The form field around the field, or none, and the short date with a year of four digits its messages write.
+        private FieldContext? _field;
+        private DateFormatter? _fourDigits;
+        private LocaleData? _fourDigitsLocale;
+
         // Whether the values were written by a reading, whose report the reaction that shows them then keeps.
         private bool _keepReport;
 
@@ -117,6 +122,7 @@ public static partial class Primitive
         {
             _locale = Localization.Data.Use();
             _strings = PrimitiveStrings.Use();
+            _field = FieldContext.Current.Use();
             if (_options.Use24HourFormat is null && Localization.Use24HourFormat.TryUse(out IReadOnlySignal<bool>? use24))
             {
                 _use24 = use24;
@@ -133,6 +139,20 @@ public static partial class Primitive
             _root = row.Node;
             row = row.For(key, static k => k, k => Fields(k.Get()));
             _ = Effect.Create(ShowValues);
+
+            // A form field relates to the node that holds the segments, which stays when they are made again (design §13.1, "行 B9 の
+            // `Field` との結び方"): the group of one field, or of a range's two when a form field names them (question 4 of the hookup).
+            if (_field is { } wrapping)
+            {
+                if (_sides.Length == 2)
+                {
+                    _tree.SetPartAccessibility(_root, new AccessibilityInfo { Role = SemanticsRole.Group });
+                }
+
+                wrapping.Attach(row);
+                wrapping.ReportProblem(Computed.Create(ProblemText));
+            }
+
             Element field = _options.Field?.Invoke(row) ?? row;
             return field
                 .PartKeyContext(PrimitiveKeyBindings.DateTimeFieldContext)
@@ -299,13 +319,14 @@ public static partial class Primitive
 
         // What assistive technology reads of a field (design §13.1, "区切られた欄", "a11y", chosen after spike S3): a group, named in a
         // range, required and invalid.
+        // One field's group is the node that holds its segments, which stays when they are made again, so that a form field keeps it.
         private void DescribeRoot(Side side)
         {
             SemanticsStates states = (Required ? SemanticsStates.Required : 0) | (side.Invalid ? SemanticsStates.Invalid : 0);
             PrimitiveStrings strings = Untracked(_strings);
             string? name = _sides.Length == 2 ? (side.Index == 0 ? strings.DateRangeStartLabel : strings.DateRangeEndLabel) : null;
             _tree.SetPartAccessibility(
-                side.Root,
+                _sides.Length == 1 ? _root : side.Root,
                 new AccessibilityInfo
                 {
                     Role = SemanticsRole.Group,
@@ -333,7 +354,8 @@ public static partial class Primitive
                 _ => strings.DateTimeSecondLabel,
             };
 
-        private bool Required => _options.Required;
+        // Whether empty fields are a problem: the field's option or the form field's (design §13.1, "必須").
+        private bool Required => _options.Required || _field?.Required == true;
 
         // The keys of the text that the field takes (design §13.1, "キーと文字"; Issue #1002, PR 3's question 12): the left and the
         // right arrows move between the segments, Backspace and Delete empty one, Control+V and Control+C paste and copy, and Enter
@@ -365,7 +387,9 @@ public static partial class Primitive
                     Copy(side);
                     break;
                 case TextActions.Submit:
+                    // The form field's validation runs after the reading, on the value read (question 5 of the hookup).
                     Read();
+                    _field?.Submitted();
                     break;
                 default:
                     e.Propagate();
@@ -570,13 +594,46 @@ public static partial class Primitive
             }
 
             var day = DateOnly.FromDateTime(read);
-            DateOnly today = DateOnly.FromDateTime(_tree.Time.GetLocalNow().DateTime);
-            if (day < (_options.Min ?? YearsAway(today, -100)) || day > (_options.Max ?? YearsAway(today, 100)))
+            (DateOnly min, DateOnly max) = Range();
+            if (day < min || day > max)
             {
                 return new DateInputProblem(DateInputError.OutOfRange, day);
             }
 
             return _options.DayDisabled?.Invoke(day) == true ? new DateInputProblem(DateInputError.DisabledDay, day) : null;
+        }
+
+        // The first and the last date the field takes: the options', or 100 years around today.
+        private (DateOnly Min, DateOnly Max) Range()
+        {
+            DateOnly today = DateOnly.FromDateTime(_tree.Time.GetLocalNow().DateTime);
+            return (_options.Min ?? YearsAway(today, -100), _options.Max ?? YearsAway(today, 100));
+        }
+
+        // The text of the problem found, which the form field shows: the app's, or the strings of the window's locale with the dates
+        // in the locale's short date with a year of four digits (design §13.1, "誤り"). It is written when the problem or the locale
+        // changes, not in a frame.
+        private string? ProblemText()
+        {
+            if (_problem.Get() is not { } problem)
+            {
+                return null;
+            }
+
+            if (_options.Message is { } message)
+            {
+                return message(problem);
+            }
+
+            LocaleData locale = _locale.Get();
+            if (_fourDigits is null || _fourDigitsLocale != locale)
+            {
+                DateFormatter date = DateFormatter.FromSkeleton(locale, "yMd", use24HourFormat: false);
+                (_fourDigits, _fourDigitsLocale) = (date.WithMinimumYearDigits(4), locale);
+            }
+
+            (DateOnly min, DateOnly max) = Range();
+            return DateInputText.Of(problem, _strings.Get(), _fourDigits, min, max);
         }
 
         // Writes a value read from an edited field, so that showing it keeps what the reading reports.

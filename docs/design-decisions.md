@@ -1626,6 +1626,12 @@ Rejected:
   - `DateTimeField` がカレンダーのポップアップを開く（Windows Forms の `DateTimePicker` は下向きの矢印でカレンダーを開き、Qt の `QDateTimeEdit` も `calendarPopup` で開ける）（カレンダーと時刻の列で選ばせたいアプリは、CalendarDatePicker と TimePicker を並べる。同じ PR の問い 19）
   - `DisplayMonth` に `Min`・`Max` の外の月を書いたら `ArgumentOutOfRangeException` にする（アプリの誤りはすぐ分かるが、シグナルの書き手に範囲を知らせる必要があり、範囲を変えた時に前の値が外へ出る。近い方の端の月を見せる形にした。2026-12-05、Issue #1002 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1002#issuecomment-7430503235 ）
   - 格子の箱に Tab を止め、入ったら中のセルにフォーカスを渡す（印を移さずに済むが、Core にフォーカスを子へ渡す口が要る。行 B1 の `.TabStop(bool)` で、セルの 1 つに印を持たせる形にした。同じコメント）
+  - CalendarDatePicker と区切られた欄のテーマを、行 B9 の Fluent の Input と Field より先に入れ、欄の枠をピッカー用に自前で書く（Fluent v9 の DatePicker の根は Input で、fluentui 1f59fc2 の `react-datepicker-compat/library/src/components/DatePicker/useDatePicker.tsx` 411・485 行目）（Input の同じ値を 2 か所に持つことになり、見た目がずれうる。`Field` の誤りの文の見た目も golden に入らない。行 B9 とつなぐ PR の問い 1、2026-12-12、Issue #1002 のコメント 7647650741）
+  - 使えない日の誤りに、Flutter の `dateOutOfRangeLabel`（"Out of range."）を使う（Flutter 3.47.8 の `input_date_picker_form_field.dart` 233〜234 行目）（範囲の中の日に「範囲外」と出て、利用者が理由を取り違える。同じ PR の問い 3）
+  - 空の誤りに、日付の欄の自前の文を足す（同じ `Field` の中で、部品の必須とアプリの検証の必須の文が違って見える。行 B9 の `fieldRequiredError` を使う。同じ PR の問い 2）
+  - 範囲の 2 つの欄のうち、始まりの欄を `Field` に `Attach` する（終わりの欄にラベルも誤りの文も付かず、終わりの欄の `EndBeforeStart` の文が始まりの欄に読まれる。2 つを包む Group を `Attach` する。同じ PR の問い 4）
+  - 日付の欄の Enter で、欄を読む前に `Field` の検証を走らせる（文字の欄と同じ順）（規則が今打った値でなく前の値を見る。同じ PR の問い 5）
+  - 時刻だけの欄の読めない文を、Flutter の `invalidTimeLabel`（"Enter a valid time"、`material_en.arb` 382 行目）にする（設計の 5 つの文から外れる。「形式が無効です。」は時刻にも当たる。同じ PR の問い 6）
 
 ---
 

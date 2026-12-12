@@ -46,6 +46,14 @@ public sealed record CalendarDatePickerOptions
     public Signal<DateInputProblem?>? Problem { get; init; }
 
     /// <summary>
+    /// Gets the text of a problem the picker reports to the form field around it (<see cref="Primitive.Field(Element, Func{Element}, FieldOptions?)"/>), which shows it and gives it
+    /// to assistive technology as the error message; <see langword="null"/>, the default, writes the primitives' strings of the
+    /// window's locale (design §13.1, "誤り"). A picker outside a form field writes no text: it marks itself invalid, and the app reads
+    /// <see cref="Problem"/>.
+    /// </summary>
+    public Func<DateInputProblem, string>? Message { get; init; }
+
+    /// <summary>
     /// Gets the look of the field: given the row of the text field (two for a range that can be typed) and the button that opens
     /// the calendar, it returns a node that holds it. <see langword="null"/>, the default, shows the row with no look.
     /// </summary>
