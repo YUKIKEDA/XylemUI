@@ -479,10 +479,10 @@ public sealed class TextEditorEditPathTests
     /// - "@a @b @c" with ranges (0, 2), (3, 2), and (6, 2).
     ///
     /// Steps:
-    /// - Take the ranges in 1 to 8, and in 4 to 5.
+    /// - Take the ranges in 1 to 8, in 3 to 5 (from a range's start to its end), and in 4 to 5.
     ///
     /// Expected:
-    /// - The ranges (2, 2) and (5, 2) from 1; none from 4.
+    /// - The ranges (2, 2) and (5, 2) from 1; (0, 2) from 3; none from 4.
     /// </remarks>
     [Fact]
     public void RangesIn_AreTheRangesWhollyInsideFromItsStart()
@@ -494,6 +494,7 @@ public sealed class TextEditorEditPathTests
         SetText(editor, "@a @b @c");
 
         Assert.Equal([new AtomicRange(2, 2, null), new AtomicRange(5, 2, null)], editor.RangesIn(1, 8)!);
+        Assert.Equal([new AtomicRange(0, 2, null)], editor.RangesIn(3, 5)!);
         Assert.Null(editor.RangesIn(4, 5));
     }
 

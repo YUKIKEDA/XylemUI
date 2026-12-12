@@ -188,7 +188,8 @@ public sealed class TextFieldEditPathTests
     /// - InsertAtomic into the first; into the second with an empty text, with a null text, and over 1 to 3.
     ///
     /// Expected:
-    /// - InvalidOperationException; ArgumentException; ArgumentNullException; ArgumentOutOfRangeException; the text stays "ab".
+    /// - InvalidOperationException; ArgumentException; ArgumentNullException; ArgumentOutOfRangeException that names the range, thrown
+    ///   before the edit; the text stays "ab".
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -201,7 +202,8 @@ public sealed class TextFieldEditPathTests
         _ = Assert.Throws<InvalidOperationException>(() => new TextEditing().InsertAtomic(default, "x", null));
         _ = Assert.Throws<ArgumentException>(() => editing.InsertAtomic(default, string.Empty, null));
         _ = Assert.Throws<ArgumentNullException>(() => editing.InsertAtomic(default, null!, null));
-        _ = Assert.Throws<ArgumentOutOfRangeException>(() => editing.InsertAtomic(new TextSelection(1, 3), "x", null));
+        var outside = Assert.Throws<ArgumentOutOfRangeException>(() => editing.InsertAtomic(new TextSelection(1, 3), "x", null));
+        Assert.Equal("range", outside.ParamName);
         Assert.Equal("ab", text.Get());
     }
 
