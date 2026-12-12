@@ -89,6 +89,13 @@ internal static partial class LayoutEngine
             // 9.2.3 The flex base size and hypothetical main size of each item.
             DetermineFlexBaseSizes(tree, in constants, available, items, commit);
 
+            // A box that hides the children that do not fit lays out the others alone (design §13.1, "The overflow").
+            NodeHandle container = tree.Nodes.GetRef(firstChild).Parent;
+            if (tree.Nodes.GetRef(container).IsOverflowRow)
+            {
+                items = items[..HideOverflowingItems(tree, container, items, available, in constants, commit)];
+            }
+
             // 9.3.5 Collect the items into lines.
             Span<FlexLine> lines = lineSpace[..CollectFlexLines(in constants, available, items, lineSpace)];
 

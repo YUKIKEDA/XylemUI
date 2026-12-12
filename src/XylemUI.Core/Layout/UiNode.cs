@@ -31,7 +31,7 @@ internal struct UiNode
     /// </summary>
     public int Depth;
 
-    // IsAttached, RouteWatched, and IsInert in one byte (bits 0 to 2), so that Pseudo takes two bytes and the four fields after Depth still
+    // IsAttached, RouteWatched, and IsInert in one byte (bits 0 to 2), with the four marks of the overflow (bits 3 to 6), so that Pseudo takes two bytes and the four fields after Depth still
     // fill its eight (row B1, design §13.1, "The pseudo-state Checked"): two bools and a ushort made the node 600 bytes, past 592.
     private byte _flags;
 
@@ -74,6 +74,47 @@ internal struct UiNode
     {
         readonly get => (_flags & 4) != 0;
         set => _flags = (byte)(value ? _flags | 4 : _flags & ~4);
+    }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the node is a box whose layout hides the children that do not fit
+    /// (<see cref="ElementExtensions.OverflowItems"/>, design §13.1, "The overflow"). Its state and its side are in
+    /// <see cref="UiTree.OverflowRowOf"/>.
+    /// </summary>
+    public bool IsOverflowRow
+    {
+        readonly get => (_flags & 8) != 0;
+        set => _flags = (byte)(value ? _flags | 8 : _flags & ~8);
+    }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the node is the button of the box above it that shows the children it hid
+    /// (<see cref="ElementExtensions.OverflowButton"/>).
+    /// </summary>
+    public bool IsOverflowButton
+    {
+        readonly get => (_flags & 16) != 0;
+        set => _flags = (byte)(value ? _flags | 16 : _flags & ~16);
+    }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the box above the node keeps it shown when the children do not fit: the value an
+    /// effect wrote from the signal of <see cref="ElementExtensions.OverflowKeep"/>, which the layout reads in place of the signal.
+    /// </summary>
+    public bool OverflowKeep
+    {
+        readonly get => (_flags & 32) != 0;
+        set => _flags = (byte)(value ? _flags | 32 : _flags & ~32);
+    }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the last layout of the box above the node hid it: it did not fit, or it is the
+    /// button and every other child fit. Such a node is treated as <see cref="LayoutStyle.Hidden"/> until a layout shows it again.
+    /// </summary>
+    public bool OverflowHidden
+    {
+        readonly get => (_flags & 64) != 0;
+        set => _flags = (byte)(value ? _flags | 64 : _flags & ~64);
     }
 
     /// <summary>
@@ -139,8 +180,9 @@ internal struct UiNode
 
     /// <summary>
     /// Gets a value indicating whether the node hides its subtree: its layout style is <see cref="LayoutStyle.Hidden"/>, which takes
-    /// no place, or its visibility is <see cref="Visibility.Hidden"/>, which keeps it (design §3.2, "Nodes not shown"). Either way
-    /// the subtree is neither drawn nor hit, takes no focus, and is left out of the accessibility tree and of a selection area.
+    /// no place, the layout of the box above it hid it (<see cref="OverflowHidden"/>), which is the same, or its visibility is
+    /// <see cref="Visibility.Hidden"/>, which keeps the place (design §3.2, "Nodes not shown"). Either way the subtree is neither
+    /// drawn nor hit, takes no focus, and is left out of the accessibility tree and of a selection area.
     /// </summary>
-    public readonly bool HidesSubtree => Layout.Style.Hidden || Input is { Invisible: true };
+    public readonly bool HidesSubtree => Layout.Style.Hidden || OverflowHidden || Input is { Invisible: true };
 }

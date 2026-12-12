@@ -455,8 +455,24 @@ internal static partial class LayoutEngine
         }
     }
 
-    // Returns a value indicating whether the node or an ancestor is hidden: its layout belongs to no flow.
+    // Returns a value indicating whether the node or an ancestor is hidden, by its style or by the box above it (design §13.1, "The
+    // overflow"): its layout belongs to no flow.
     private static bool IsInHiddenSubtree(UiTree tree, NodeHandle handle)
+    {
+        for (NodeHandle current = handle; !current.IsNone; current = tree.Nodes.GetRef(current).Parent)
+        {
+            ref UiNode node = ref tree.Nodes.GetRef(current);
+            if (node.Layout.Style.Hidden || node.OverflowHidden)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Returns a value indicating whether the node or an ancestor has a hidden style.
+    private static bool IsInStyleHiddenSubtree(UiTree tree, NodeHandle handle)
     {
         for (NodeHandle current = handle; !current.IsNone; current = tree.Nodes.GetRef(current).Parent)
         {
