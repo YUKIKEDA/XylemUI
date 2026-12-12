@@ -1409,8 +1409,8 @@ Rejected:
 
 ## 並びの一部の差し替え（行 P02e3）
 
-Decision（Grill の 1 巡目と 2 巡目、Issue #1277。答えは [1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1277#issuecomment-7652160760) と [2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1277#issuecomment-7652237132)）:
-  Core に `ListSignal<T, TKey>`（`Signal.CreateList(items, key)`）を足す。項目とキーと変化を持つシグナルで、操作は範囲の差し替え `Splice(start, removeCount, items)` と全体の置き換え `Set(items)` の 2 つである。キーと位置は要約を持つ B+ 木（zed の `SumTree` の形）に持ち、キーから番号への表は型の 1 つだけにする。`VirtualFor`・`For`・ListBox（グループのあるものを含む）は key の引数の無い別の overload で受け、ツリーは `roots` と `children` で受ける。差し替えはその場で当て、消えたキーの後始末だけを batch の終わりに行う。同じキーは操作ごとに確かめて `InvalidOperationException` を投げ、並びを変えない。ツリーが書く開いた節の集合は、構造を共有する持続的な集合にする。設計書 §3.4「並びの一部の差し替え」と §13.1「一覧とデータの組」の「大きいツリーの開け閉め」。
+Decision（Grill の 1〜3 巡目、Issue #1277。答えは [1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1277#issuecomment-7652160760) と [2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1277#issuecomment-7652237132) と、設計の PR #1297 の [3 巡目](https://github.com/YUKIKEDA/XylemUI/pull/1297#issuecomment-7655910814)）:
+  Core に `ListSignal<T, TKey>`（`Signal.CreateList(items, key)`）を足す。項目とキーと変化を持つシグナルで、操作は範囲の差し替え `Splice(start, removeCount, items)` と全体の置き換え `Set(items)` の 2 つである。キーと位置は要約を持つ B+ 木（zed の `SumTree` の形）に持ち、キーから番号への表は型の 1 つだけにする。`VirtualFor`・`For`・ListBox（グループのあるものを含む）は key の引数の無い別の overload で受け、ツリーは `roots` と `children` で受ける。差し替えはその場で当て、消えたキーの後始末だけを batch の終わりに行う。同じキーは操作ごとに確かめて `InvalidOperationException` を投げ、並びを変えない。ツリーが書く開いた節の集合とチェックの集合は、構造を共有する持続的な集合（HAMT）にする。`Get()` は自分を返し、`ListSignal` は `IReadOnlyList<T>` と構造体の列挙子と版の番号を持ち、`IndexOf` を公開する。キーから葉への表は 85,000 バイト未満の区画に分けた線形 hash にし、要約の木は `ListSignal`（項目の数）と `VirtualFor`（測った長さ）の 2 つにする。batch の中で外して足し直した行の測った長さは batch の中だけの表で戻し、基準の行のキーが外されたら batch の終わりに基準を決める。ツリーは読んだ節ごとのオブジェクトと、節ごとに子の並びを読む Effect を持つ。グループのある ListBox の行の木は項目のキーを持たず、`IndexOf` と項目の数の要約で写す。設計書 §3.4「並びの一部の差し替え」と §13.1「一覧とデータの組」の「大きいツリーの開け閉め」。
 
 Reason:
   項目の Signal で渡す形は、変化のたびに並び全体を渡し直すので、費用が行の数に比例し、ツリーは約 17,000 行で §11.3 の入力の予算 0.5 ms に届く（`docs/benchmarks/b4f-tree.md`）。WinUI（`controls/dev/Repeater/ViewManager.cpp` 407〜537 行目）、Avalonia 12.1.4（`src/Avalonia.Controls/VirtualizingStackPanel.cs` 344〜385 行目）、GPUI（zed v1.25.3 の `crates/gpui/src/elements/list.rs` 503〜549 行目）は、どれも変化を範囲で受け、その場で番号を直す。WinUI の TreeView の平らな並びは、キーの表を並び自身に持つ（`dxaml/xcp/inc/indexed_list.h` 20〜23・69 行目、`controls/dev/TreeView/ViewModel.h` 34 行目）。
@@ -1438,6 +1438,18 @@ Rejected（2 巡目）:
   - 同じキーを batch の終わりに確かめて batch の操作を全部戻すか、`ErrorReporting` に知らせて操作だけを捨てる（前者は操作の記録が要り、その場で当てる問い 4 と合わない。後者は書いた側が失敗をその場で知れない。問い 13）
   - 型の名前を `KeyedList<T, TKey>`（コンストラクタ）か `ListState` にする（前者はシグナルであることが名前から読めず、後者は項目を持たない GPUI の `ListState` と `VirtualListState` に紛らわしい。問い 14）
   - `InsertRange`・`RemoveRange` の包みを足すか、WinUI の `InsertAt`・`RemoveAt`・`ReplaceAll` にする（前者は同じ働きの口が 3 つになり、後者は 1 つずつの操作で、開け閉め 1 回を範囲 1 つで渡す問い 3 と合わない。問い 15）
+Rejected（3 巡目）:
+  - `IndexOf` を internal にする（WinUI の平らな並び（`controls/dev/TreeView/ViewModel.cpp` 643〜653 行目）と Avalonia の `ItemsSourceView.IndexOf`（`ItemsSourceView.cs` 148 行目）は公開している。問い 16）
+  - batch の中で外して足し直した行の測った長さを捨て、見積もりに戻す（GPUI の `splice` の形、`list.rs` 526〜529 行目。スクロールの高さが並び全体を渡し直した時と違う。問い 17）
+  - 基準の行のキーが外されたら、外した範囲の始めにずれ 0 で置く（GPUI の形、`list.rs` 537〜548 行目。並び全体を渡し直した時と番号が違う。問い 18）
+  - ツリーの今の先行順の配列に要約の B+ 木を重ね、子の並びを 1 つの Effect で読む（子の並び 1 つの変化で、読んだ節の数に比例する費用になり、問い 7 と合わない。問い 19）
+  - 開いた節の集合を、前の集合と変えたキーの鎖にして長くなったら `HashSet` に畳む（引く費用が鎖の長さに比例する。`TKey` に順序が無いので平衡二分木の持続的な集合は作れない。問い 20）
+  - グループのある ListBox の行の木がすべての行のキーを hash に持つ（項目のキーの表がアプリの `ListSignal` の表と合わせて 2 つになり、問い 10 で退けた形になる。問い 21）
+  - チェックの集合の写しを別の行にする（開いた節の集合と同じ種類の写しで、仕組みも同じ。問い 22）
+  - `Get()` が版ごとに読み取り専用の窓のオブジェクトを返す（変化ごとに 1 つ割り当てる。Avalonia の `ItemsSourceView` も元の並びをそのまま持って読む（`ItemsSourceView.cs` 268〜287 行目）。問い 23）
+  - キーから葉への表を HAMT にするか、`Dictionary` にする（HAMT は差し替えごとに O(log n) の割り当てがあり、引くのに数段たどる。`Dictionary` は 11,000 行で約 264 KB の entries の配列が LOH に入り、容量を越えると O(n) で作り直す（WinUI の `indexed_list.h` 448・618 行目の `std::unordered_multimap` と同じ）ので、問い 9 と合わない。問い 24）
+  - 要約の木を 1 つにし、表示ごとの要約の枠を持たせる（同じ並びを 2 つの一覧で見せると枠が増える。GPUI が 1 つの木に高さも持つのは `ListState` が項目を持たないから（`list.rs` 292〜299・503 行目）。問い 25）
+  - 測定を受けて `indexed_list` の形に変える（100 万行で区画の配列と区画の Fenwick 木（それぞれ約 125 KB）が LOH に入り、問い 9 と合わない。差し替えは B+ 木が 3〜43 倍速く、読みの遅れは 1 回 18〜208 ns で予算の 0.05 % 未満（`docs/benchmarks/p02e3-structure.md`）。問い 26）
 
 ---
 
