@@ -47,17 +47,20 @@ public sealed class SplitViewTests
 
     /// <summary>
     /// A drag beside a pane that keeps pixels writes that pane's pixels and the weight's share of the room, so that the pane on the
-    /// other side of the weight keeps its size.
+    /// other side of the weight keeps its size; a pane that keeps pixels after the splitter loses what the one before gains.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A pane that keeps 100 pixels, then two of weight 1, in a view 404 wide: 100, 150, and 150.
+    /// - A second view 302 wide: a pane of weight 1, then one that keeps 100 pixels: 200 and 100.
     ///
     /// Steps:
     /// - Drag the first band from x 101 to x 131.
+    /// - In the second view, drag the band from x 201 to x 171.
     ///
     /// Expected:
     /// - The panes are 130, 120, and 150 wide; the first pane's size is 130, the second's weight 0.8.
+    /// - In the second view, 170 and 130; the second pane's size is 130, the first's weight 0.85.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -69,6 +72,11 @@ public sealed class SplitViewTests
 
         Assert.Equal((130f, 120f, 150f), (scene.Width(0), scene.Width(1), scene.Width(2)));
         Assert.Equal((130.0, 0.8), (Round(scene.Size(0)), Round(scene.Size(1))));
+
+        await using Scene back = await Scene.StartAsync([Weight(1, "a"), Pixels(100, "b")], width: 302);
+        back.Drag(201, 171);
+        Assert.Equal((170f, 130f), (back.Width(0), back.Width(1)));
+        Assert.Equal((0.85, 130.0), (Round(back.Size(0)), Round(back.Size(1))));
     }
 
     /// <summary>
@@ -398,11 +406,13 @@ public sealed class SplitViewTests
     ///   on the second, whose minimum is 40; the first's minimum is 20.
     ///
     /// Steps:
-    /// - Read the band's information and the second pane's. Set the value 60; increment it; read the widths.
+    /// - Read the band's information and the second pane's. Set the value 60 through the tree; increment it; read the widths.
+    /// - Call the band's handler of a value set, which the tree calls once row AX2 lets a separator be written, with 60.
     ///
     /// Expected:
     /// - Separator, "Editor", vertical, controls the second panel, which is a group named "Editor"; the value 100, between 40 and
     ///   180, the step 10, focusable. The widths are still 100 and 100.
+    /// - The handler gives the second pane 60: the widths are 140 and 60.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -430,6 +440,10 @@ public sealed class SplitViewTests
         Assert.Equal(new SemanticsRange(40, 180, 100, 10), read.Range);
         Assert.Equal((SemanticsRole.Group, "Editor"), (pane.Role, pane.Name));
         Assert.Equal((100f, 100f), (scene.Width(0), scene.Width(1)));
+
+        scene.App.Tree.AccessibilityHandlersOf(scene.Band(0).Node)!.SetRangeValue!(60);
+        _ = scene.App.PumpAndSettle();
+        Assert.Equal((140f, 60f), (scene.Width(0), scene.Width(1)));
     }
 
     /// <summary>
@@ -538,6 +552,63 @@ public sealed class SplitViewTests
         Assert.Equal((false, true), released);
         Assert.Equal((false, false), (look.IsDragging.Get(), look.IsFocused.Get()));
         Assert.Single(scene.Looks);
+    }
+
+    /// <summary>
+    /// A pane clips its content on both axes, so that content larger than the pane neither draws over the next pane nor makes the pane
+    /// larger.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two panes of weight 1 in a view 202 wide; the first pane's content is 500 by 500.
+    ///
+    /// Steps:
+    /// - Read the widths and the first panel's overflow.
+    ///
+    /// Expected:
+    /// - 100 and 100; the panel clips across and down.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Panes_ClipTheirContent()
+    {
+        await using Scene scene = await Scene.StartAsync([Weight(1, "a"), Weight(1, "b")], width: 202, content: i =>
+            i == 0 ? Box().Width(500).Height(500) : Box()
+        );
+
+        LayoutStyle style = scene.App.Tree.Nodes.GetRef(scene.Panel(0)).Layout.Style;
+
+        Assert.Equal((100f, 100f), (scene.Width(0), scene.Width(1)));
+        Assert.Equal((Overflow.Clip, Overflow.Clip), (style.OverflowX, style.OverflowY));
+    }
+
+    /// <summary>
+    /// A splitter beside a pane of no weight, which cannot take or give room, does not move, and tells assistive technology that the
+    /// only size it can give the pane it acts on, the second, is the one it has.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A pane that keeps 100 pixels, then a pane of weight 0, in a view 202 wide; the splitter has the focus.
+    ///
+    /// Steps:
+    /// - Read the band's range; press Left and Right; read the first pane's size.
+    ///
+    /// Expected:
+    /// - The value 0 between 0 and 0; the first pane's size is still 100.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Splitter_BesideAPaneOfNoWeight_DoesNotMove()
+    {
+        await using Scene scene = await Scene.StartAsync([Pixels(100, "a"), Weight(0, "b")], width: 202);
+        _ = scene.App.Focus(scene.Band(0));
+
+        SemanticsRange? range = scene.App.AccessibilityOf(scene.Band(0)).Range;
+        _ = scene.Press(Key.Left);
+        _ = scene.Press(Key.Right);
+
+        Assert.Equal(new SemanticsRange(0, 0, 0, 10), range);
+        Assert.Equal(100.0, scene.Size(0));
     }
 
     /// <summary>

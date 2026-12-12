@@ -69,6 +69,9 @@ public static partial class Primitive
         private readonly string? _maker;
         private readonly Dictionary<TKey, Pane> _byKey = [];
         private readonly List<Pane> _order = [];
+
+        // The generation of the list of panes, which each pane's sizing reads, so that it adds up the weights of the panes there are now.
+        private readonly Signal<int> _panes = Signal.Create(0);
         private readonly List<Pane> _gone = [];
         private readonly List<Splitter> _splitters = [];
         private ScopeRef _owner;
@@ -281,6 +284,8 @@ public static partial class Primitive
             {
                 _tree.AppendChild(_root, splitter.Band);
             }
+
+            _panes.Set(generation);
         }
 
         // Runs a body in the view's scope, with the tree as the current one and with no effect reading what the body reads.
@@ -717,12 +722,24 @@ public static partial class Primitive
                 }
             }
 
-            // Sizes the panel from the description and the size, and hides and pauses a collapsed one.
+            // Sizes the panel from the description and the size, and hides and pauses a collapsed one. The layout gives each weight
+            // pane its share of the free room only when the weights shown add up to 1 or more, as CSS's flex-grow does; weights that
+            // add up to less are scaled to 1, so that the panes fill the view (a pane of weight 0.85 beside one that keeps pixels
+            // would leave 15 % of the room empty).
             public void Apply()
             {
                 SplitPane described = _described.Get();
                 double size = described.Size.Get();
                 bool collapsed = Collapsed.Get();
+                _ = _view._panes.Get();
+                double total = 0;
+                foreach (Pane pane in _view._order)
+                {
+                    SplitPane other = pane._described.Get();
+                    double weight = WeightOf(other.Size.Get());
+                    total += !other.KeepsPixels && !pane.Collapsed.Get() ? weight : 0;
+                }
+
                 UiTree tree = _view._tree;
                 if (!tree.Nodes.IsAlive(Panel))
                 {
@@ -736,7 +753,10 @@ public static partial class Primitive
                 LayoutStyle next = style with
                 {
                     Hidden = collapsed,
-                    FlexGrow = described.KeepsPixels ? 0 : value,
+                    FlexGrow =
+                        described.KeepsPixels ? 0
+                        : total is > 0 and < 1 ? (float)(value / total)
+                        : value,
                     FlexShrink = 1,
                     FlexBasis = Length.Px(described.KeepsPixels ? value : 0),
                     MinWidth = _view._vertical ? style.MinWidth : min,
