@@ -434,6 +434,9 @@ internal sealed class DateTables
         CheckParsed(tag, "yMd", written[Array.IndexOf(Skeletons, "yMd")]);
         CheckParsed(tag, "jm", written[jm]);
         CheckParsed(tag, "jm", written[Skeletons.Length + jm - Array.IndexOf(Skeletons, "j")]);
+        int jms = Array.IndexOf(Skeletons, "jms");
+        CheckParsed(tag, "jms", written[jms]);
+        CheckParsed(tag, "jms", written[Skeletons.Length + jms - Array.IndexOf(Skeletons, "j")]);
 
         foreach (string joining in joinings)
         {
@@ -529,13 +532,18 @@ internal sealed class DateTables
     }
 
     // The fields DateFormatter's parsing reads (design §4.11, "The generator's stop"): a yMd pattern has one each of y, M, and d, M
-    // and d numeric (one or two letters; CheckPattern has already refused yy), and a jm pattern h with a, or H, and m. Anything else
-    // stops the tool, so that no table holds a pattern parsing cannot read.
+    // and d numeric (one or two letters; CheckPattern has already refused yy), a jm pattern h with a, or H, and m, and a jms pattern
+    // those and s. Anything else stops the tool, so that no table holds a pattern parsing cannot read.
     private static void CheckParsed(string tag, string skeleton, string pattern)
     {
         List<(char Symbol, int Length)> fields = SkeletonMatcher.Fields(pattern);
         string symbols = string.Concat(fields.Select(field => field.Symbol).Order());
-        bool read = skeleton == "yMd" ? symbols == "Mdy" && fields.All(field => field.Symbol == 'y' || field.Length <= 2) : symbols is "ahm" or "Hm";
+        bool read = skeleton switch
+        {
+            "yMd" => symbols == "Mdy" && fields.All(field => field.Symbol == 'y' || field.Length <= 2),
+            "jm" => symbols is "ahm" or "Hm",
+            _ => symbols is "ahms" or "Hms",
+        };
         if (!read)
         {
             throw new InvalidDataException("The " + skeleton + " pattern " + pattern + " of " + tag + " has a field the parsing does not read.");
