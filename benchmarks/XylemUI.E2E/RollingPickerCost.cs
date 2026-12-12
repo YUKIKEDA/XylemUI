@@ -149,8 +149,8 @@ internal static class RollingPickerCost
         long DrawBytes
     );
 
-    // The samples of one kind of frame: the medians of the times, the most of the whole, and the bytes of each stage, the most of the
-    // samples (a step that allocates in one sample shows).
+    // The samples of one kind of frame: the medians of the times, the most of the whole with the sample that set it and its stages,
+    // and the bytes of each stage, the most of the samples (a step that allocates in one sample shows).
     private sealed class Stages(int samples)
     {
         private readonly double[] _key = new double[samples];
@@ -180,7 +180,13 @@ internal static class RollingPickerCost
             report.Number(prefix + "a11y_us_p50", Median(_a11y));
             report.Number(prefix + "draw_stage_us_p50", Median(_draw));
             report.Number(prefix + "frame_us_p50", Median(_whole));
-            report.Number(prefix + "frame_us_max", _whole.Max());
+            int most = Array.IndexOf(_whole, _whole.Max());
+            report.Number(prefix + "frame_us_max", _whole[most]);
+            report.Number(prefix + "frame_max_sample", most);
+            report.Number(prefix + "frame_max_key_us", _key[most]);
+            report.Number(prefix + "frame_max_layout_us", _layout[most]);
+            report.Number(prefix + "frame_max_a11y_us", _a11y[most]);
+            report.Number(prefix + "frame_max_draw_stage_us", _draw[most]);
             report.Number(prefix + "key_bytes_max", _keyBytes);
             report.Number(prefix + "layout_bytes_max", _layoutBytes);
             report.Number(prefix + "a11y_bytes_max", _a11yBytes);
