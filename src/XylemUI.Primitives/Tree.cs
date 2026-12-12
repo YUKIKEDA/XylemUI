@@ -261,7 +261,7 @@ public static partial class Primitive
                 AccessiblePlace = PlaceOf,
                 AccessibleCount = CountOf,
             };
-            _ = box.VirtualFor(_entries, static e => (e.Key, e.Level), MakeEntry, list, options);
+            _ = box.VirtualFor(_entries, static e => new RowKey(e.Key, e.Level), MakeEntry, list, options);
         }
 
         protected override int ItemTotal(IReadOnlyList<T> list) => _nodeCount;
@@ -969,6 +969,22 @@ public static partial class Primitive
             public override bool Equals(object? obj) => obj is Entry other && Equals(other);
 
             public override int GetHashCode() => HashCode.Combine(Key, Level);
+        }
+
+        // A row's key in the flat list: its node's key and its level (Entry). A key names one node in the tree (question 42), so rows
+        // with the same node key are rare, and the hash is the node key's alone: a row costs its key's own hash. With the hash of the
+        // pair (a value tuple), taking a list of 11,000 rows again took about 2.5 times as long (docs/benchmarks/b4f-tree.md).
+        private readonly struct RowKey(TKey key, int level) : IEquatable<RowKey>
+        {
+            public TKey Key { get; } = key;
+
+            public int Level { get; } = level;
+
+            public bool Equals(RowKey other) => Level == other.Level && EqualityComparer<TKey>.Default.Equals(Key, other.Key);
+
+            public override bool Equals(object? obj) => obj is RowKey other && Equals(other);
+
+            public override int GetHashCode() => EqualityComparer<TKey>.Default.GetHashCode(Key);
         }
 
         // A made row's state: its level, whether it is open, its check, and the parts its look marked.

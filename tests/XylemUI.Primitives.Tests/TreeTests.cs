@@ -916,26 +916,45 @@ public sealed class TreeTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A single tree with a open.
+    /// - A single tree with a and a1 open.
     ///
     /// Steps:
-    /// - Move a2 from a's children to the roots; read the level its new row's look got and the level assistive technology reads.
+    /// - Move a2 from a's children to a1's in one batch, the roots unchanged (the node stays in the tree between the two writes);
+    ///   read the level its row's look got, the level assistive technology reads, and whether the row is the one made before.
+    /// - Move it to the roots in one batch; read the same.
     ///
     /// Expected:
-    /// - 1 and 1.
+    /// - 3, 3, and a new row; then 1, 1, and a new row.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
     public async Task NodeMovedToAnotherLevel_GetsARowOfItsLevel()
     {
-        await using Scene scene = await Scene.StartAsync(SelectionMode.Single, open: ["a"], focusFirst: false);
+        await using Scene scene = await Scene.StartAsync(SelectionMode.Single, open: ["a", "a1"], focusFirst: false);
+        NodeHandle first = scene.Row("a2").Node;
 
-        scene.Children["a"].Set(["a1", "a3"]);
-        scene.Roots.Set(["a", "a2", "b", "c"]);
+        ReactiveRuntime.Batch(() =>
+        {
+            scene.Children["a"].Set(["a1", "a3"]);
+            scene.Children["a1"].Set(["a1x", "a1y", "a2"]);
+        });
+        _ = scene.App.PumpAndSettle();
+        NodeHandle second = scene.Row("a2").Node;
+
+        Assert.Equal(3, scene.LevelOf("a2"));
+        Assert.Equal(3, scene.App.AccessibilityOf(scene.Row("a2")).Level);
+        Assert.NotEqual(first, second);
+
+        ReactiveRuntime.Batch(() =>
+        {
+            scene.Children["a1"].Set(["a1x", "a1y"]);
+            scene.Roots.Set(["a", "a2", "b", "c"]);
+        });
         _ = scene.App.PumpAndSettle();
 
         Assert.Equal(1, scene.LevelOf("a2"));
         Assert.Equal(1, scene.App.AccessibilityOf(scene.Row("a2")).Level);
+        Assert.NotEqual(second, scene.Row("a2").Node);
     }
 
     /// <summary>
