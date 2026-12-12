@@ -548,7 +548,8 @@ public sealed partial class AccessibilityTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A column of a button "a" and a column with no role holding a button "b" and a text "one", which the text' s going moves no other node; the tree made.
+    /// - A column of a button "a" and a column with no role holding a button "b" and a text "one", the last, so that taking the text
+    ///   out moves no other node; the tree made.
     ///
     /// Steps:
     /// - Give the text the description "gone", which marks it; take the text out of the tree and free it; settle. Read the nodes
@@ -612,6 +613,46 @@ public sealed partial class AccessibilityTests
         AssertSameAsATreeMadeFromScratch(app);
 
         Assert.Equal((1, 1), taken);
+    }
+
+    /// <summary>
+    /// A text that changes below a group that its own mark makes again whole, in the same update, queues no part of the group's
+    /// children: the group takes all of them again.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column of a button "a" and a box of the role Group, which holds a column with no role that holds a text reading a signal
+    ///   "one"; the tree made.
+    ///
+    /// Steps:
+    /// - Give the group the description "d", which marks it first; set the signal to "two", which marks the text; settle. Read the
+    ///   parts queued and the nodes made whole; compare the tree with one made from scratch.
+    ///
+    /// Expected:
+    /// - One part queued, the window's, which the group's mark gives; two nodes made whole, the group and the text's own; the trees
+    ///   the same. A part queued for the group too would make two.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task TextChange_BelowAGroupMadeWholeInTheSameUpdate_QueuesNoPartOfTheGroup()
+    {
+        var content = Signal.Create("one");
+        Element group = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            group = Box(Column(Elements.Text(() => content.Get()))).Accessible(new AccessibilityInfo { Role = SemanticsRole.Group });
+            return Column(Button("a", () => { }), group);
+        });
+        _ = app.PumpAndSettle();
+        AccessibilityTree tree = app.AccessibilityTree();
+
+        app.Tree.SetAccessibility(group.Node, new AccessibilityInfo { Role = SemanticsRole.Group, Description = "d" });
+        content.Set("two");
+        _ = app.PumpAndSettle();
+        (int, int) queued = (tree.LastPartsQueued, tree.LastMadeWhole);
+        AssertSameAsATreeMadeFromScratch(app);
+
+        Assert.Equal((1, 2), queued);
     }
 
     /// <summary>

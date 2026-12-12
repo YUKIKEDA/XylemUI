@@ -133,6 +133,12 @@ internal sealed class AccessibilityTree(UiTree tree)
     internal int LastPartsTaken { get; private set; }
 
     /// <summary>
+    /// Gets the number of parts of their children that the last update queued, for the tests (row Q23): a node already to be made
+    /// again whole queues no part.
+    /// </summary>
+    internal int LastPartsQueued { get; private set; }
+
+    /// <summary>
     /// Gets the number of nodes the last update wrote again because a relation of theirs names a node it reached, changed or not,
     /// for the measurements.
     /// </summary>
@@ -545,6 +551,7 @@ internal sealed class AccessibilityTree(UiTree tree)
         }
 
         _work.Clear();
+        LastPartsQueued = _parts.Count;
         _parts.Clear();
         RefreshHolders();
         Send();
@@ -910,7 +917,7 @@ internal sealed class AccessibilityTree(UiTree tree)
     // review).
     private bool OldAreFound(AccessibilityNode owner, NodeHandle top)
     {
-        if (_found.Count == 0 || !_nodes.TryGetValue(_found[0], out AccessibilityNode? first) || first.Parent != owner)
+        if (_found.Count == 0 || !_nodes.TryGetValue(_found[0], out AccessibilityNode? first))
         {
             return false;
         }
@@ -947,10 +954,12 @@ internal sealed class AccessibilityTree(UiTree tree)
         return true;
     }
 
-    // Whether a node of the UI tree is in the subtree of a node below the owner's, or may be: a node that is gone is not read.
+    // Whether a node of the UI tree is in the subtree of a node below the owner's, or may be: a node made for no node of the UI tree
+    // may be anywhere. A child of the owner whose node of the UI tree is gone is not read here: taking it out marked the children of
+    // its parent, whose nearest node is the owner (the nodes between have none), and so the owner is made whole and takes no part.
     private bool MayBeBelow(NodeHandle node, NodeHandle top, NodeHandle owner)
     {
-        if (node.IsNone || !tree.Nodes.IsAlive(node))
+        if (node.IsNone)
         {
             return true;
         }
