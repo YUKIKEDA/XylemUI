@@ -80,6 +80,12 @@
 //   menubar                    a 5-item menu bar over the todo sample: the frames that select it, move in it, open a menu, and switch menus (row P02d3)
 //   dialog                     a confirm dialog over 1,000 buttons: the frame that opens it, its steady, Tab, and motion frames, and ConfirmAsync (row B7)
 //   dialog --count <form> [n]  n rounds of the awaited or the declared dialog, for a trace that counts their objects (row B7)
+//   datepicker                 a calendar date picker of one day, one of a range, and one whose days are empty boxes, over the
+//                              todo sample: the frames that open and close the calendar, in stages, with their bytes (row B12,
+//                              DatePickerCost.cs)
+//   datepicker --opens N       the picker of one day's calendar opened and closed N times, for a profile (row B12)
+//   datepicker --close-parts [N]  the bytes of N closings of the picker of one day, beside the focus leaving its field and coming
+//                              back with no popup (row B12)
 //   button-make                1,000 headless buttons made in a scope and taken out with it: the microseconds and bytes of each (row B7)
 //   dragdrop                   a drag over the todo sample's rows: the frame of each move that changes the drop target (row DD1)
 //   hovercard                  a hover card over the todo sample: a move over its anchor and over it, with it open (row B7)
@@ -281,6 +287,9 @@ return scenario switch
     "menu" => MenuCost.Run(),
     "listbox" => ListBoxCost.Run(),
     "dialog" => args.Length > 2 && args[1] == "--count" ? DialogCost.Count(args[2], Number(3, 1_000)) : DialogCost.Run(),
+    "datepicker" => args.Length > 1 && args[1] == "--close-parts" ? DatePickerCost.CloseParts(Number(2, 1_000))
+    : args.Length > 2 && args[1] == "--opens" ? DatePickerCost.Profile(Number(2, 2_000))
+    : DatePickerCost.Run(),
     "button-make" => ButtonMakeCost.Run(),
     "actions" => ActionCost.Run(),
     "keymap" => args.Contains("--first-pieces") ? KeymapCost.FirstPieces() : KeymapCost.Run(countFaults: !args.Contains("--no-faults")),
