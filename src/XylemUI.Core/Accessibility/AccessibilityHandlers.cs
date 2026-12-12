@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace XylemUI;
 
 /// <summary>
@@ -32,9 +34,44 @@ internal sealed class AccessibilityHandlers
     public Action? Collapse { get; set; }
 
     /// <summary>
+    /// Gets or sets the handler of ScrollUp (<see cref="ElementExtensions.OnScrollUp"/>).
+    /// </summary>
+    public Action<SemanticsScrollUnit>? ScrollUp { get; set; }
+
+    /// <summary>
+    /// Gets or sets the handler of ScrollDown (<see cref="ElementExtensions.OnScrollDown"/>).
+    /// </summary>
+    public Action<SemanticsScrollUnit>? ScrollDown { get; set; }
+
+    /// <summary>
+    /// Gets or sets the handler of ScrollLeft (<see cref="ElementExtensions.OnScrollLeft"/>).
+    /// </summary>
+    public Action<SemanticsScrollUnit>? ScrollLeft { get; set; }
+
+    /// <summary>
+    /// Gets or sets the handler of ScrollRight (<see cref="ElementExtensions.OnScrollRight"/>).
+    /// </summary>
+    public Action<SemanticsScrollUnit>? ScrollRight { get; set; }
+
+    /// <summary>
+    /// Gets or sets the handler of SetScrollOffset (<see cref="ElementExtensions.OnSetScrollOffset"/>).
+    /// </summary>
+    public Action<Vector2>? SetScrollOffset { get; set; }
+
+    /// <summary>
     /// Gets a value indicating whether no handler is left.
     /// </summary>
-    public bool IsEmpty => Increment is null && Decrement is null && SetRangeValue is null && Expand is null && Collapse is null;
+    public bool IsEmpty =>
+        Increment is null
+        && Decrement is null
+        && SetRangeValue is null
+        && Expand is null
+        && Collapse is null
+        && ScrollUp is null
+        && ScrollDown is null
+        && ScrollLeft is null
+        && ScrollRight is null
+        && SetScrollOffset is null;
 
     /// <summary>
     /// Returns the states the handlers give the node's node.
@@ -44,5 +81,10 @@ internal sealed class AccessibilityHandlers
         (Increment is null ? AccessibilityStates.None : AccessibilityStates.Increments)
         | (Decrement is null ? AccessibilityStates.None : AccessibilityStates.Decrements)
         | (SetRangeValue is null ? AccessibilityStates.None : AccessibilityStates.SetsRangeValue)
-        | (Expand is null && Collapse is null ? AccessibilityStates.None : AccessibilityStates.ExpandsByHandler);
+        | (Expand is null && Collapse is null ? AccessibilityStates.None : AccessibilityStates.ExpandsByHandler)
+        | (ScrollUp is null ? AccessibilityStates.None : AccessibilityStates.ScrollsUp)
+        | (ScrollDown is null ? AccessibilityStates.None : AccessibilityStates.ScrollsDown)
+        | (ScrollLeft is null ? AccessibilityStates.None : AccessibilityStates.ScrollsLeft)
+        | (ScrollRight is null ? AccessibilityStates.None : AccessibilityStates.ScrollsRight)
+        | (SetScrollOffset is null ? AccessibilityStates.None : AccessibilityStates.SetsScrollOffset);
 }

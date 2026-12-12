@@ -1428,10 +1428,16 @@ internal sealed partial class WindowInput
     // The tree's own handling of an action no handler took (design §7, "The default keys and actions").
     private bool RunCoreAction(NodeHandle target, IAction action) => action is CoreAction core && core.Run(this, target);
 
-    // A scrolling action on one scroll container (design §7, "Keyboard scrolling"): a line is 50 on the axes that scroll, a page
-    // is 0.8 of the viewport's height, and the start and the end are the vertical ends, or the horizontal ones when only the width
-    // scrolls. No animation. Returns whether the position changed.
-    private bool ScrollByStep(NodeHandle node, ScrollStep step)
+    /// <summary>
+    /// Moves one scroll container by a step (design §7, "Keyboard scrolling"): a line is 50 on the axes that scroll, a page is 0.8 of
+    /// the viewport's height (its width for a page left or right), and the start and the end are the vertical ends, or the horizontal
+    /// ones when only the width scrolls. No animation; a container that cannot move leaves the containers outside alone, as a request of
+    /// assistive technology names the node it moves (design §4.4.1, "The shape of AX4").
+    /// </summary>
+    /// <param name="node">The container.</param>
+    /// <param name="step">What to move it by.</param>
+    /// <returns>Whether the position changed.</returns>
+    internal bool ScrollByStep(NodeHandle node, ScrollStep step)
     {
         if (!StepOf(node, step, out Vector2 delta))
         {
@@ -1493,11 +1499,38 @@ internal sealed partial class WindowInput
             ScrollStep.LineRight when horizontal => new Vector2(Line, 0),
             ScrollStep.PageUp when vertical => new Vector2(0, -Page * _tree.ViewportOf(node).Height),
             ScrollStep.PageDown when vertical => new Vector2(0, Page * _tree.ViewportOf(node).Height),
+            ScrollStep.PageLeft when horizontal => new Vector2(-Page * _tree.ViewportOf(node).Width, 0),
+            ScrollStep.PageRight when horizontal => new Vector2(Page * _tree.ViewportOf(node).Width, 0),
             ScrollStep.ToStart => vertical ? new Vector2(0, -end) : new Vector2(-end, 0),
             ScrollStep.ToEnd => vertical ? new Vector2(0, end) : new Vector2(end, 0),
             _ => default,
         };
         return true;
+    }
+
+    /// <summary>
+    /// Moves one scroll container to a position (assistive technology's SetScrollOffset, design §4.4.1, "The shape of AX4"): on the
+    /// axes that scroll, kept in the range the last layout gave, with no animation, as Flutter's <c>jumpTo</c>. A position with NaN, a
+    /// disabled node, and a node that does not scroll are dropped.
+    /// </summary>
+    /// <param name="node">The container.</param>
+    /// <param name="offset">The position, in logical pixels.</param>
+    /// <returns>Whether the position changed.</returns>
+    internal bool ScrollTo(NodeHandle node, Vector2 offset)
+    {
+        if (float.IsNaN(offset.X) || float.IsNaN(offset.Y) || !StepOf(node, ScrollStep.ToStart, out _))
+        {
+            return false;
+        }
+
+        ref readonly LayoutStyle style = ref _tree.Nodes.GetRef(node).Layout.Style;
+        Vector2 current = _tree.ScrollOffsetOf(node);
+        Vector2 delta = new(
+            style.OverflowX == Overflow.Scroll ? offset.X - current.X : 0,
+            style.OverflowY == Overflow.Scroll ? offset.Y - current.Y : 0
+        );
+        StopFling(node);
+        return delta != default && ScrollBy(node, delta);
     }
 
     // Moves a container's position by delta, kept in the range the last layout gave; a container without a state gets one the

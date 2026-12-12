@@ -2032,6 +2032,13 @@ internal sealed partial class UiTree
     internal Func<WindowInput, char, TimeSpan, bool>? AccessKeys { get; set; }
 
     /// <summary>
+    /// Gets or sets what finds the access key that acts on a node, for its node of the accessibility tree (design §4.4.1, "The shape of
+    /// AX4"): the primitives set it, given the tree and a node that takes the focus, and it returns the character of the access text
+    /// whose key acts on the node, or <c>'\0'</c> for none.
+    /// </summary>
+    internal Func<UiTree, NodeHandle, char>? AccessKeyOf { get; set; }
+
+    /// <summary>
     /// Gets or sets what Alt alone and F10 do (design §13.1, "The menu bar"), after no handler stopped them: the primitives set it,
     /// given the window's input and the key, and it returns whether the key did something.
     /// </summary>

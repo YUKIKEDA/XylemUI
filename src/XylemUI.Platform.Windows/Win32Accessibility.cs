@@ -587,6 +587,9 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
             // The adapter gives it to UIA as the LocalizedControlType (accesskit_windows 0.35.1's `adapters/windows/src/node.rs`,
             // lines 267 to 271): a rating's "Rating Slider" (design §13.1, "The selection group", "Rating").
             SetText(made, more.RoleDescription, TextProperty.RoleDescription);
+
+            // Row AX4 (design §4.4.1, "The shape of AX4"): no adapter of the bundled AccessKit reads the keys yet.
+            SetText(made, more.KeyboardShortcut, TextProperty.KeyboardShortcut);
         }
 
         if ((node.States & AccessibilityStates.ClipsChildren) != 0)
@@ -618,7 +621,8 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
     }
 
     // The actions a node takes (design §4.4.1, "States and actions"): Focus for a node that takes the focus, Click for one with
-    // a click handler of its own and for a link, and ScrollIntoView for every node. AccessKit's Windows adapter sends SetValue,
+    // a click handler of its own and for a link, ScrollIntoView for every node, and the scrolling a node can do now or has a handler
+    // of (design §4.4.1, "The shape of AX4"), which only AccessKit's adapters of Android and iOS send yet. AccessKit's Windows adapter sends SetValue,
     // Expand, and Collapse without the node declaring them (accesskit_windows 0.35.1's `adapters/windows/src/node.rs`, lines 956
     // to 978 and 1349 to 1353): they are declared with the adapters of macOS and Linux, which read the declarations (rows P06 and
     // P04).
@@ -636,6 +640,46 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
         }
 
         AccessKit.NodeAddAction(made, AccessKit.ActionScrollIntoView);
+
+        // One test for the nodes that do not scroll.
+        const AccessibilityStates Scrolls =
+            AccessibilityStates.ScrollsUp
+            | AccessibilityStates.ScrollsDown
+            | AccessibilityStates.ScrollsLeft
+            | AccessibilityStates.ScrollsRight
+            | AccessibilityStates.SetsScrollOffset;
+        if ((states & Scrolls) != 0)
+        {
+            AddScrollActions(made, states);
+        }
+    }
+
+    private static void AddScrollActions(nint made, AccessibilityStates states)
+    {
+        if ((states & AccessibilityStates.ScrollsUp) != 0)
+        {
+            AccessKit.NodeAddAction(made, AccessKit.ActionScrollUp);
+        }
+
+        if ((states & AccessibilityStates.ScrollsDown) != 0)
+        {
+            AccessKit.NodeAddAction(made, AccessKit.ActionScrollDown);
+        }
+
+        if ((states & AccessibilityStates.ScrollsLeft) != 0)
+        {
+            AccessKit.NodeAddAction(made, AccessKit.ActionScrollLeft);
+        }
+
+        if ((states & AccessibilityStates.ScrollsRight) != 0)
+        {
+            AccessKit.NodeAddAction(made, AccessKit.ActionScrollRight);
+        }
+
+        if ((states & AccessibilityStates.SetsScrollOffset) != 0)
+        {
+            AccessKit.NodeAddAction(made, AccessKit.ActionSetScrollOffset);
+        }
     }
 
     // The values row AX1 added (design §4.4.1, "The shape AX1 adds"), of a node that has its side object.
@@ -668,7 +712,59 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
             AccessKit.NodeSetOrientation(made, (byte)(AccessKit.OrientationHorizontal + (more.Orientation - SemanticsOrientation.Horizontal)));
         }
 
+        SetTable(made, more);
         SetRelations(made, more);
+    }
+
+    // A table's numbers, its sort, and the access key (design §4.4.1, "The shape of AX4"): the indices are from 0, as the tree holds
+    // them; none is written for none. Only the sort reaches UIA yet, as AriaProperties' sort.
+    private static void SetTable(nint made, AccessibilityNodeMore more)
+    {
+        if (more.RowIndex >= 0)
+        {
+            AccessKit.NodeSetRowIndex(made, (nuint)more.RowIndex);
+        }
+
+        if (more.ColumnIndex >= 0)
+        {
+            AccessKit.NodeSetColumnIndex(made, (nuint)more.ColumnIndex);
+        }
+
+        if (more.RowCount > 0)
+        {
+            AccessKit.NodeSetRowCount(made, (nuint)more.RowCount);
+        }
+
+        if (more.ColumnCount > 0)
+        {
+            AccessKit.NodeSetColumnCount(made, (nuint)more.ColumnCount);
+        }
+
+        if (more.RowSpan > 0)
+        {
+            AccessKit.NodeSetRowSpan(made, (nuint)more.RowSpan);
+        }
+
+        if (more.ColumnSpan > 0)
+        {
+            AccessKit.NodeSetColumnSpan(made, (nuint)more.ColumnSpan);
+        }
+
+        if (more.SortDirection != SemanticsSortDirection.None)
+        {
+            AccessKit.NodeSetSortDirection(made, (byte)(AccessKit.SortDirectionAscending + (more.SortDirection - SemanticsSortDirection.Ascending)));
+        }
+
+        // One character, in UTF-8 on the stack: a frame allocates nothing.
+        if (more.AccessKey is { } key)
+        {
+            Span<byte> bytes = stackalloc byte[4];
+            int length = Encoding.UTF8.GetBytes(new ReadOnlySpan<char>(in key), bytes);
+            fixed (byte* text = bytes)
+            {
+                AccessKit.NodeSetAccessKey(made, text, (nuint)length);
+            }
+        }
     }
 
     // The relations, also for macOS and Linux (design §4.4.1, "Folding on Windows"): the Windows adapter reads only the controlled
@@ -761,6 +857,22 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
             case AccessKit.ActionScrollIntoView:
                 _tree.Focus.BringIntoView(handle);
                 break;
+            case AccessKit.ActionScrollUp:
+                accessibility.Scroll(node, ScrollStep.LineUp, UnitOf(request), Input);
+                break;
+            case AccessKit.ActionScrollDown:
+                accessibility.Scroll(node, ScrollStep.LineDown, UnitOf(request), Input);
+                break;
+            case AccessKit.ActionScrollLeft:
+                accessibility.Scroll(node, ScrollStep.LineLeft, UnitOf(request), Input);
+                break;
+            case AccessKit.ActionScrollRight:
+                accessibility.Scroll(node, ScrollStep.LineRight, UnitOf(request), Input);
+                break;
+            case AccessKit.ActionSetScrollOffset when request->Data.HasValue != 0 && request->Data.Value.Tag == AccessKit.ActionDataSetScrollOffset:
+                // The point is in the node's logical coordinates, as its scroll_x and scroll_y are written.
+                accessibility.SetScrollOffset(node, new Vector2((float)request->Data.Value.Value.X, (float)request->Data.Value.Value.Y), Input);
+                break;
             case AccessKit.ActionSetValue when request->Data.HasValue != 0 && request->Data.Value.Tag == AccessKit.ActionDataNumericValue:
                 // UIA's RangeValue.SetValue (accesskit_windows 0.35.1's `adapters/windows/src/node.rs`, lines 1364 to 1368), which the
                 // adapter sends whatever the node declares.
@@ -778,6 +890,14 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
                 break;
         }
     }
+
+    // How far a scrolling request moves: a page when its data says so, else an item, also for a request with no data.
+    private static SemanticsScrollUnit UnitOf(AccessKit.ActionRequest* request) =>
+        request->Data.HasValue != 0
+        && request->Data.Value.Tag == AccessKit.ActionDataScrollUnit
+        && request->Data.Value.Value.ScrollUnit == AccessKit.ScrollUnitPage
+            ? SemanticsScrollUnit.Page
+            : SemanticsScrollUnit.Item;
 
     private static void SetStates(nint made, AccessibilityNode node)
     {
@@ -974,6 +1094,9 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
                 case TextProperty.RoleDescription:
                     AccessKit.NodeSetRoleDescription(made, bytes, (nuint)length);
                     break;
+                case TextProperty.KeyboardShortcut:
+                    AccessKit.NodeSetKeyboardShortcut(made, bytes, (nuint)length);
+                    break;
                 default:
                     AccessKit.NodeSetAuthorId(made, bytes, (nuint)length);
                     break;
@@ -1000,5 +1123,6 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
         Placeholder,
         Url,
         RoleDescription,
+        KeyboardShortcut,
     }
 }
