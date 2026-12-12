@@ -3003,10 +3003,10 @@ internal sealed partial class UiTree
     /// <param name="inert">Whether the subtree is inert.</param>
     internal void SetInert(NodeHandle node, bool inert)
     {
-        NodeInput input = InputOf(node);
-        if (input.Inert != inert)
+        ref UiNode n = ref Nodes.GetRef(node);
+        if (n.IsInert != inert)
         {
-            input.Inert = inert;
+            n.IsInert = inert;
             Invalidation.Invalidate(this, node, ChangeKind.Color);
         }
     }
