@@ -2503,6 +2503,17 @@ public sealed record DateTimeFieldOptions
   - 列は役 ListBox で、名前は行 LC4 の列の名前（年・月・日・時・分・秒・午前午後。下の「文言」）である。行は ListBoxItem で、今の値の行に `Selected` を付ける。列は `VirtualFor` で作るので、仮想化した並びの既定の役 List と ListItem（§4.4.1「部品の既定の役」）を、部品が `.Accessible` の役で ListBox と ListBoxItem に替える。UIA の SelectionItem は List の子に付かないためである（§4.4.1「選択」）。行の `PositionInSet` と列の `SizeOfSet` は、ループする列でも 1 周の中の位置と項目の数（月なら 1〜12 と 12）を部品が書き、100 周の高さの中の番号（上の「列」）を出さない
   - 確定と取り消しのボタンは役 Button で、名前は行 LC4 の「確定」「取り消し」（Flutter の `okButtonLabel`・`cancelButtonLabel`。この 2 つは行 B7 が足し、この行は使うだけである）である。確定のボタンは、範囲の外か存在しない日の組み合わせで Disabled になる（上の「使える範囲」）
   - 採らない案: 列を役 SpinButton にする形。SpinButton は UIA の RangeValue（数の値）を持つ役で（§4.4.1 の役の表）、月の名前の列の値が数として出る。ListBox なら、行の名前（「11 月」）がそのまま読まれ、Select の一覧と同じ役になる
+- **実装の 4 つ目で決めた細部（スパイク S2 の答えと問い 3〜6。2026-12-12、オーナーが推奨のとおりに決定、[Issue #1002 のコメント 7646496854](https://github.com/YUKIKEDA/XylemUI/issues/1002#issuecomment-7646496854) と [7646513026](https://github.com/YUKIKEDA/XylemUI/issues/1002#issuecomment-7646513026)）:**
+  - 列は Core の回る一覧（§3.4「回る一覧」、`VirtualOptions.Loop`）で作る（S2 の問い 1）。a11y の差分の割り当て（Issue #1124）は別の PR で直し、列のスクロールの割り当て 0 は a11y の木ありで測る（S2 の問い 2）
+  - DatePicker の欄は、見せる列（日・月・年）を列の順に、列ごとの書式で別々の文字として見せる。値が無い時は列の名前（行 LC4 の `dateTimeDayLabel`・`dateTimeMonthLabel`・`dateTimeYearLabel`）を見せる（問い 3。Avalonia の `DatePicker.cs` 382〜402 行目）。欄の値の文字（`AccessibilityInfo.Value`）は、見せる文字を空白でつないだものである
+  - 行の高さは最初の行で測って固定し、列は 7 行ぶんの高さを持つ（問い 4）。7 は作者が選んだ数で、テーマの PR で WinUI の寸法を読んで合わせる
+  - ホイールは 1 刻み（Windows の 1 行ぶん以上の量）で 1 行動かし、タッチパッドの小さな量は行の長さまで足してから動かす。行の押下はその行を真ん中に置いて値にし、タッチのドラッグとフリングは止まった所で真ん中の行に合わせる（問い 5）
+  - 誤りの文と行 B9 の `Field` とのつなぎ、テーマは、実装の 2 つ目と 3 つ目と同じく後の PR で入れる（問い 6）
+  - 作者の提案（問いの外）: 真ん中の行が列の値である。キーは列を 1 行か 4 行動かし、値はスクロールの位置から決まる。行ごとに `Item` の見た目を選ばれた形とそうでない形の 2 つ作り、片方だけを見せる。行の 2 つの a11y の情報も項目ごとに 1 度だけ作るので、値が変わるスクロールも割り当てない
+  - 作者の提案（問いの外）: 年と午前午後の列も、回る一覧と同じ形（`ViewportRows`）で行を 1 度だけ作り、両端に 3 行ぶんの余白を持つ
+  - 作者の提案（問いの外）: `ShowDay` などで隠した列の値は、開いた時の日付（値か今日）のものを使う。隠した日が月に無い時は月末にする（Avalonia の `DatePickerPresenter.cs` 541〜543 行目）
+  - 作者の提案（問いの外）: 刻みの倍数でない分（欄に打った 10:07 と刻み 15）は、開いた時にその前の倍数（00）の行を真ん中に置く
+  - 作者の提案（問いの外）: ポップアップの中の Alt＋Up・Alt＋Down・F4 は、CalendarDatePicker と同じく、値を変えずに閉じる。Tab はポップアップの中の次のもの（列、確定、取り消し）へ移り、ポップアップの外へ出ると閉じる
 
 **区切られた欄（`DateTimeField`、その範囲、TimePicker の欄）:**
 

@@ -478,6 +478,13 @@ Materialization はノードを生成するのでアリーナ配列の再確保�
 - **番号で動かす API:** `VirtualListState.ScrollToIndex(index, align)` は、その行の位置を累積の和から求めて基準を置き、次のフレームの Materialization で行を作る。その行を layout した後の batch で、測った長さで揃え直す。見積もりと違う長さの行でも、揃え方のとおりに置かれる（#614 の実装）。`ScrollAlign` は Nearest（見えていれば動かさない）・Top・Center・Bottom である。GPUI の `ScrollStrategy`（`uniform_list.rs` 84〜99 行目）と同じ 4 つにした。Avalonia は `ScrollIntoView(int)` を持つ（`VirtualizingStackPanel.cs` 635〜720 行目）。Flutter には番号で動かす API が無い。`VisibleRange` は、見えている行の番号の範囲で、layout の後の batch で書く。GPUI の `ListScrollEvent` の `visible_range` に当たる（`list.rs` 172〜184 行目）。矢印キーで動く部品（ListBox など）は、この 2 つを使う
 - **キーボードでの移動:** Tab は、作った行（Cached を含む）の中のフォーカスできるノードを、§7.1 の順でたどる。フォーカスしたノードを見える所まで動かすと、範囲がついて動くので、1 つずつなら並びの全部をたどれる。Flutter の Tab も作ったノードだけをたどり（`widgets/focus_traversal.dart` 590〜612 行目）、250 画素のキャッシュで 1 つずつ進む。たどる途中で、作った範囲の端の先にまだ項目があるときは、`IVirtualizedFocusHost`（§3.4.2）で、その場で次の行を作って続ける。作るのは、範囲の端から `CacheExtent` 1 つ分の長さまでで、その中にフォーカスできるノードが無ければ、Tab は並びを出る。上限が無いと、フォーカスできるノードの無い 1 万行に Tab が当たったとき、1 回のキーで全部を作る
 - **a11y:** 行ごとに Active・Cached・持った行のどれかを持つ。a11y の木に Active の行だけを載せることと、項目の数と位置の報告、a11y へのフォーカスの知らせは、a11y の木を作る行 P02g で入れる（§3.4.2「v1 a11y との契約」）
+- **回る一覧（行 B12 の回る列。スパイク S2 の後、2026-12-12 にオーナーが決定、[Issue #1002 のコメント 7646496854](https://github.com/YUKIKEDA/XylemUI/issues/1002#issuecomment-7646496854)）:** `VirtualOptions.Loop` の並びは、項目を軸に沿って 100 回くり返し、位置 i に項目 i mod n を見せる。Avalonia の回る列も、項目の 100 倍の長さを取って 50 周目から始める（`DateTimePickerPanel.cs` 442・446 行目、12.1.4）。S2 では、`VirtualFor` の項目を 100 倍にする形と比べた。その形は、行が範囲を出入りするたびに行を作って捨て、1 歩に 3,312 B（a11y の木ありで）を割り当てた。回る一覧は、項目の 1 周か、見える範囲に要るだけの周の行を輪として 1 度だけ作り、スクロールでは輪の行を並べ替えるだけにする（Avalonia も、見える所の外へ出た子を反対の端へ移して使い回す。同じファイルの 237・253 行目の `MoveRange`）。並びの割り当ては 0 B である
+  - 行はどれも layout し、a11y の木に残す。範囲の外の行を外すと、a11y の木から節が出入りして割り当てる（作者の提案。行 B12 の 4 つ目の PR で測る）
+  - 行の長さは 1 つで、`FixedExtent` か、それが無ければ最初に layout した行の長さである
+  - 端に近づくと、輪の大きさの倍数だけ位置を真ん中へ戻す。どの行も同じ所に見えたままである（Avalonia は 50 周ぶん戻す。同じファイルの 240〜241・254〜255 行目）
+  - ドラッグとフリングが終わると、真ん中の行を真ん中に揃えて止まる（Avalonia の `OnScrollGestureEnded`、同じファイルの 596〜603 行目）
+  - `StickyParent` と `AccessibleParent` は受けず、`ArgumentException` を投げる
+  - 内部の `VirtualOptions.ViewportRows` は、行の長さが分かった時に、箱の軸の長さをその行数にする。回らない列（年と午前午後）も、この形で行を 1 度だけ作り、最初の行の前と最後の行の後に半分の行数の余白を持つ。端の行も真ん中に来られる
 - **確かめ方:**
   - Core: 1 万項目の並びで、作る行の数が見える範囲と `CacheExtent` の分だけになる。項目の数を 1 千・1 万・10 万に変えても、layout の pass で layout するノードの数が変わらない。上に項目を足しても、基準の行が画面の同じ位置に残り、行の状態とフォーカスが残る。見積もりと実測が違っても、上へスクロールしたときに基準の行が跳ばない。基準の行が消えたときの規則。範囲の外のフォーカスの行・キャプチャの行・`KeepAlive` の行が残り、それ以外が捨てられる（Scope の Dispose）。`ScrollToIndex` の 4 つの揃え方。`FixedExtent` の箱が行を測らない。Tab が並びの全部をたどり、フォーカスできるノードの無い行が続くと、上限で並びを出る
   - WARP: スクロールした後の行の画素。Cached の行が描かれない
