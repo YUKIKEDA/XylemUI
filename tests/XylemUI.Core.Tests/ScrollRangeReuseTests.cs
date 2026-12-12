@@ -367,7 +367,7 @@ public sealed class ScrollRangeReuseTests(UiThreadFixture ui)
                 height = (index & 1) == 0 ? 20 : 10;
                 Invalidation.Invalidate(tree, changed, ChangeKind.Size);
                 LayoutEngine.RunLayoutPass(tree);
-                tree.PublishScrollRanges();
+                tree.PublishLayoutValues();
             }
 
             for (int i = 0; i < 20; i++)

@@ -26,6 +26,11 @@ internal sealed partial class WindowFrames
     // more rows as the one before, so 32 rounds reach more items than a list can hold.
     private const int MaxMaterializationRounds = 32;
 
+    // The layout passes a frame runs at most, the first one included: an effect that changes the tree from a value a layout wrote
+    // is laid out again in the same frame, and the requests left after the last are the next frame's (design §3.4.1, "layout が出す値を
+    // Signal に書く時"; Avalonia's LayoutManager.MaxPasses, 10).
+    private const int MaxLayoutPasses = 10;
+
     private readonly UiTree _tree;
     private readonly NodeHandle _root;
     private readonly IRenderTarget _target;
@@ -157,6 +162,12 @@ internal sealed partial class WindowFrames
     internal int MainBuilds { get; private set; }
 
     /// <summary>
+    /// Gets the number of layout passes the last frame ran: 0 when it had no layout request, more than 1 when an effect changed the
+    /// tree from a value the layout wrote (<see cref="MaxLayoutPasses"/> at most).
+    /// </summary>
+    internal int LayoutPasses { get; private set; }
+
+    /// <summary>
     /// Returns the display list of a build, if it is still the list's last: the window's, or an open popup's.
     /// </summary>
     /// <param name="build">The build (<see cref="NodeInput.HitBuild"/>).</param>
@@ -205,8 +216,10 @@ internal sealed partial class WindowFrames
     internal WindowInput? Input { get; set; }
 
     /// <summary>
-    /// Runs one frame: the layout pass; then, when the frame had a layout request or a paint update, the display list built
-    /// again from the tree, its glyphs resolved, and drawn and presented. A frame with neither ends after the layout pass.
+    /// Runs one frame: the layout pass, and the values it gave the nodes written to their signals; while an effect that reads them
+    /// changes the tree, the layout pass again, up to 10 passes (design §3.4.1, "layout が出す値を Signal に書く時"); then, when the frame
+    /// had a layout request or a paint update, the display list built again from the tree, its glyphs resolved, and drawn and
+    /// presented. A frame with neither ends after the layout pass.
     /// </summary>
     public void RunFrame()
     {
@@ -233,27 +246,11 @@ internal sealed partial class WindowFrames
         // next frame it needs is asked for once a resize's frame no longer holds the requests back.
         bool gestures = Input?.UpdateGestures(FrameTime) == true;
 
-        // The materialization stage, after the changes of this frame's positions and before the layout pass: each virtualized list
-        // makes the rows its range needs and takes out the others (design §2.10, §3.4).
-        _ = _tree.Materialize(0);
-        bool layout = _tree.LayoutRoots.Count > 0;
+        // The materialization stage and the layout pass, after the changes of this frame's positions.
         bool popups = _tree.Popups.Count > 0;
-        bool mainLayout = layout && (!popups || NoteLayoutRoots());
-        LayoutEngine.RunLayoutPass(_tree);
-
-        // Rows shorter than their estimate may leave a list's range unfilled: the list makes more and lays its box out again, in
-        // this frame (design §3.4, "The frame's stages"). Each round makes twice as many more rows as the one before.
-        for (int round = 1; round <= MaxMaterializationRounds && _tree.Materialize(round); round++)
-        {
-            LayoutEngine.RunLayoutPass(_tree);
-        }
-
-        // The parts that place what they draw from the new boxes (a slider's thumbs, design §13.1) write it before the request is
-        // cleared, so that their paint updates of this frame ask for no frame after it.
-        if (layout)
-        {
-            _tree.TellWatchersAfterLayout();
-        }
+        bool mainLayout = false;
+        bool layout = LayOut(popups, ref mainLayout);
+        LayoutPasses = layout ? 1 : 0;
 
         // Cleared after the pass: the requests a pass puts back after an exception, or leaves at its cycle limit, ask for no frame
         // of their own, and are tried by the next frame something else asks for (design §2.4.1); a leaf that keeps throwing would
@@ -272,15 +269,35 @@ internal sealed partial class WindowFrames
             RequestFrame();
         }
 
-        // After the pass and its frame request: an effect that reads a scroll range and changes the tree asks for the next frame.
-        if (layout)
+        // After the pass and its frame request, what the layout gave the nodes is written in one batch: the scroll ranges, the
+        // sizes, and the rows that show (design §3.4.1, "layout が出す値を Signal に書く時"). A scroll with no layout still moves the rows
+        // that show. An effect that reads them and changes the tree is laid out again in this frame, up to MaxLayoutPasses passes;
+        // the requests after the last, and any other work an effect asks for, ask for the next frame.
+        bool laidOut = layout;
+        while (true)
         {
-            _tree.PublishScrollRanges();
-        }
-        else
-        {
-            // A scroll with no layout still moves the rows that show, written after the layout as the ranges are (design §3.4.1).
-            _tree.NoteVirtualPositions();
+            int requests = _tree.LayoutRequestsMade;
+            if (laidOut)
+            {
+                _tree.PublishLayoutValues();
+            }
+            else
+            {
+                _tree.NoteVirtualPositions();
+            }
+
+            if (requests == _tree.LayoutRequestsMade || LayoutPasses == MaxLayoutPasses)
+            {
+                break;
+            }
+
+            // The effect's request asked for the next frame, unless it marked a node whose request was put back after an exception
+            // (the request was there, so the mark added none and asked for nothing): a later pass always runs with the next frame
+            // asked for, so that what its watchers write joins that request (design §3.4.1).
+            _tree.NoteWork();
+            laidOut = LayOut(popups, ref mainLayout);
+            layout |= laidOut;
+            LayoutPasses++;
         }
 
         // With the ranges written: a position it changes is a paint update of this frame (design §7, "Bring into view"), and a fling
@@ -395,6 +412,35 @@ internal sealed partial class WindowFrames
             ClearColor = color;
             Invalidation.Invalidate(_tree, _root, ChangeKind.Color);
         }
+    }
+
+    // One layout pass of the frame: the materialization stage, which makes the rows each virtualized list's range needs and takes out
+    // the others (design §2.10, §3.4), then the layout of the requests; then the rounds of both while a list's range is not filled.
+    // Returns whether there was a request to lay out after the materialization stage, and notes the display lists its roots are in.
+    private bool LayOut(bool popups, ref bool mainLayout)
+    {
+        _ = _tree.Materialize(0);
+        bool layout = _tree.LayoutRoots.Count > 0;
+        mainLayout |= layout && (!popups || NoteLayoutRoots());
+        LayoutEngine.RunLayoutPass(_tree);
+
+        // Rows shorter than their estimate may leave a list's range unfilled: the list makes more and lays its box out again, in
+        // this frame (design §3.4, "The frame's stages"). Each round makes twice as many more rows as the one before.
+        for (int round = 1; round <= MaxMaterializationRounds && _tree.Materialize(round); round++)
+        {
+            LayoutEngine.RunLayoutPass(_tree);
+        }
+
+        // The parts that place what they draw from the new boxes (a slider's thumbs, design §13.1) write it after each pass. After the
+        // first, before the frame's request is cleared, their paint updates of this frame ask for no frame after it. A later pass runs
+        // after the clear, for requests an effect made, which asked for the next frame already: the updates join that request, and
+        // that next frame lays out and draws nothing (design §3.4.1).
+        if (layout)
+        {
+            _tree.TellWatchersAfterLayout();
+        }
+
+        return layout;
     }
 
     // Builds the lists that changed and draws them all, the window's first. With the window's, every popup's is built too, since
