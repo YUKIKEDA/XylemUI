@@ -1407,6 +1407,40 @@ Rejected:
 
 ---
 
+## 並びの一部の差し替え（行 P02e3）
+
+Decision（Grill の 1 巡目と 2 巡目、Issue #1277。答えは [1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1277#issuecomment-7652160760) と [2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1277#issuecomment-7652237132)）:
+  Core に `ListSignal<T, TKey>`（`Signal.CreateList(items, key)`）を足す。項目とキーと変化を持つシグナルで、操作は範囲の差し替え `Splice(start, removeCount, items)` と全体の置き換え `Set(items)` の 2 つである。キーと位置は要約を持つ B+ 木（zed の `SumTree` の形）に持ち、キーから番号への表は型の 1 つだけにする。`VirtualFor`・`For`・ListBox（グループのあるものを含む）は key の引数の無い別の overload で受け、ツリーは `roots` と `children` で受ける。差し替えはその場で当て、消えたキーの後始末だけを batch の終わりに行う。同じキーは操作ごとに確かめて `InvalidOperationException` を投げ、並びを変えない。ツリーが書く開いた節の集合は、構造を共有する持続的な集合にする。設計書 §3.4「並びの一部の差し替え」と §13.1「一覧とデータの組」の「大きいツリーの開け閉め」。
+
+Reason:
+  項目の Signal で渡す形は、変化のたびに並び全体を渡し直すので、費用が行の数に比例し、ツリーは約 17,000 行で §11.3 の入力の予算 0.5 ms に届く（`docs/benchmarks/b4f-tree.md`）。WinUI（`controls/dev/Repeater/ViewManager.cpp` 407〜537 行目）、Avalonia 12.1.4（`src/Avalonia.Controls/VirtualizingStackPanel.cs` 344〜385 行目）、GPUI（zed v1.25.3 の `crates/gpui/src/elements/list.rs` 503〜549 行目）は、どれも変化を範囲で受け、その場で番号を直す。WinUI の TreeView の平らな並びは、キーの表を並び自身に持つ（`dxaml/xcp/inc/indexed_list.h` 20〜23・69 行目、`controls/dev/TreeView/ViewModel.h` 34 行目）。
+
+Rejected（1 巡目）:
+  - 口を internal にして Primitives の部品だけが使う（アプリの大きな一覧の書き換えは行の数に比例したまま残る。ListBox は 1 万件の書き換えで入力の段が 159.3〜171.6 µs（`docs/benchmarks/b4e-move.md`）。比べた 3 つは公開している。問い 1）
+  - 任意の並びが実装する変化の知らせのインターフェース（.NET の `INotifyCollectionChanged` の形）（知らされた変化が中身と合うかを Core が確かめられない。前例の TreeDataGrid は変化ごとに事象の引数と `ListSpan` を作る（`HierarchicalRows.cs` 318〜324・333〜353 行目、`914572f`）。問い 2）
+  - GPUI の形で、アプリが自分の並びを渡したまま `VirtualListState` に範囲と数だけを知らせる（正本が 2 つになり、数がずれても気づけない。問い 2）
+  - Flutter の形で、数と「番号の項目」「キーの番号」を返す関数を渡す（`widgets/scroll_delegate.dart` 517〜541 行目）（測った長さをキーで覚える累積の和は、行がどこへ動いたかを知らないと O(n) で作り直す。問い 2）
+  - `INotifyCollectionChanged` の 5 つの操作（Add・Remove・Replace・Move・Reset）（Move と Replace は範囲の差し替えで表せる。Avalonia と WinUI も移動を外して足すこととして扱う。問い 3）
+  - 差し替えを記録して Materialization でまとめて当てる（それまで `FocusIndex`・`PositionOf`・`IndexAt` が古い番号で答える。問い 4）
+  - 変化の範囲を 1 つの覆う範囲にまとめる（離れた 2 つの変化で間の全部を作り直す。問い 4）
+  - WinUI の `indexed_list` の形（64 個までのブロックと始めの位置の目録）（差し込みが O(64 + ブロックの数) で、n に比例する項が残る。設計の PR で B+ 木と並べて測り、予算の中で速ければ問い直す。問い 5）
+  - 平らな配列を memmove でずらし、累積の和を O(n) で作り直す（費用が行の数に比例し、受け入れに合わない。TreeDataGrid の `List<T>.InsertRange` と Flutter の TreeSliver（`widgets/sliver_tree.dart` 620〜636・851〜874 行目）の形。問い 5）
+  - 開いた節の集合の写しと全部の差を残し、受け入れを「変わった行の数と開いた節の数に比例」に書き直す（開いた節が多い木で予算を外れる。問い 6）
+  - 開いた節の集合の公開の型を決め直す（3 巡目の 5 で退けた形に戻る。問い 6）
+  - 子の並びと根の並びの変化を別の行にするか、行の数に比例したまま限界として書く（WinUI の TreeView（`ViewModel.cpp` 1311〜1390 行目）と TreeDataGrid（`HierarchicalRows.cs` 300〜430 行目）は子の変化をその範囲だけで直す。問い 7）
+  - 受け入れの場面を 11,000 と 100,000 行だけ、または 11,000 と約 20,000 行にする（費用が行の数で変わらないことを示せない。問い 8）
+  - 行の外の割り当てを 0 にする（外した葉を持ち続ける。問い 9）
+Rejected（2 巡目）:
+  - 並びはキーを持たず、同じキーの関数を渡した使い手で表を共有する（同じ意味の別のラムダで表が 2 つになる。比べた中に前例が無い。問い 10）
+  - 使い手がそれぞれ表を持つ（hash の時間とメモリが 2 倍になる。問い 10）
+  - 今の `items` の引数で型を見分ける（渡した key が並びのキーと同じかを実行時に確かめることになり、キーを決める所が 2 つになる。Avalonia の `ItemsSourceView.SetSource`（`ItemsSourceView.cs` 268〜287 行目）と WinUI の `InspectingDataSource`（`InspectingDataSource.cpp` 162〜200 行目）は 1 つの引数で型を見分けるが、キーの引数を持たない。問い 11）
+  - `For` を外す、または `VirtualFor` と ListBox だけにしてほかを別の行にする（Avalonia の仮想化しない一覧も範囲の変化を受ける（`Presenters/PanelContainerGenerator.cs` 43〜120 行目）。問い 12）
+  - 同じキーを batch の終わりに確かめて batch の操作を全部戻すか、`ErrorReporting` に知らせて操作だけを捨てる（前者は操作の記録が要り、その場で当てる問い 4 と合わない。後者は書いた側が失敗をその場で知れない。問い 13）
+  - 型の名前を `KeyedList<T, TKey>`（コンストラクタ）か `ListState` にする（前者はシグナルであることが名前から読めず、後者は項目を持たない GPUI の `ListState` と `VirtualListState` に紛らわしい。問い 14）
+  - `InsertRange`・`RemoveRange` の包みを足すか、WinUI の `InsertAt`・`RemoveAt`・`ReplaceAll` にする（前者は同じ働きの口が 3 つになり、後者は 1 つずつの操作で、開け閉め 1 回を範囲 1 つで渡す問い 3 と合わない。問い 15）
+
+---
+
 ## 文書とコードの表示、チャット（行 DV1・CT1）
 
 Decision（Grill の 13 巡目、Issue #931）:

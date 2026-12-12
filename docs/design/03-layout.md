@@ -476,7 +476,7 @@ Materialization はノードを生成するのでアリーナ配列の再確保�
 - **付ける箱:** スクロールする軸（`Overflow.Hidden` か `Scroll`）がちょうど 1 つで、子の無い箱に付ける。縦でも横でもよい。Flutter と Avalonia は同じコードで両方の軸を扱う（`rendering/sliver_multi_box_adaptor.dart` 701〜725 行目、`VirtualizingStackPanel.cs` 213〜215 行目）。GPUI の `list` は縦だけで、ホイールの量の縦だけを使う（`list.rs` 916〜918 行目）。格子の仮想化は入れない。要件（§13 の ListBox）が求めるのは一覧だけである
   - **行 B4 で広げること（行 B4 の Grill、Issue #1095。§13.1「一覧とデータの組」）:** 箱は、仮想化する軸のほかに交差軸もスクロールできる（1 巡目の 15）。交差軸は仮想化せず、行の交差軸の大きさは、箱の内容の幅か、行が求める幅の大きい方にする。表の行では、行の中のセルを見えている列と前後の `CacheExtent` の列だけ作る列の仮想化を足す（2 巡目の 7）。ほかに、作る範囲の外でも作って上に重ねる行（グループの見出しとツリーの祖先、2 巡目の 9・10）、ページの境目に止まるスナップ（1 巡目の 18、§3.4.1）、`VirtualListState` の 2 つの口（10 巡目、§3.4.2）を足す。両方の軸がスクロールする箱で仮想化する軸の決め方（`VirtualOptions.Axis`）、上に残す行の口（`VirtualOptions.StickyParent`）、スナップの口、`VirtualListState` の口の名前と形は、行 B4 の 3 巡目の 10・12・13・19 で決定（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457329843)）。列の仮想化の形は 3 巡目の 11 で決定（表が持つ列の範囲を各行のセルの入れ物が読む）
 - **行の並べ方（`LayoutAlgorithm.Virtual`）:** 箱は Block と Flex のほかの、新しい並べ方を持つ。行の交差軸の大きさは、箱の内容の箱の幅（横の並びなら高さ）に固定する。スクロールの軸の大きさは、行の内容で決まる。行の margin は、その行の大きさに含める。行と行の間は、箱の `.Gap()` のその軸の値、箱の padding は並びの前後の余白である。スクロールできる範囲は、padding と、行の大きさの和と、間の和である。grow・shrink・wrap・justify は使わない。Flutter の `SliverList` は、交差軸を固定した制約で子を layout する（`rendering/sliver_list.dart` 56 行目、`rendering/sliver.dart` 492〜500 行目）。Avalonia は交差軸に伸ばし（`VirtualizingStackPanel.cs` 268〜270 行目）、GPUI は一覧の幅で layout する（`list.rs` 1268〜1270 行目）
-- **大きさのキャッシュ:** 行を layout したら、その大きさをキーごとに覚え、番号の順の累積の和（Fenwick 木）を作り直す。累積の和は、位置から番号を引くのと、番号から位置を引くのに使う。まだ測っていない行は、`EstimatedExtent` か、null なら測った行の大きさの平均で見積もる。Flutter は、作った行の平均に残りの数を掛ける（`widgets/sliver.dart` 1129〜1143 行目）。Avalonia も実測の平均を使い、最初の値は 25 画素である（`VirtualizingStackPanel.cs` 73 行目、806〜833 行目）。`FixedExtent` を渡した箱は、行を測らずに、位置を割り算で求める。Flutter の `itemExtent`（`rendering/sliver_fixed_extent_list.dart` 114〜123 行目）と GPUI の `uniform_list`（`gpui/src/elements/uniform_list.rs` 473〜483 行目）と同じである。項目が変わったときは、残ったキーの大きさを使い、消えたキーの大きさを捨てて、累積の和を作り直す
+- **大きさのキャッシュ:** 行を layout したら、その大きさをキーごとに覚え、番号の順の累積の和（Fenwick 木）を作り直す。累積の和は、位置から番号を引くのと、番号から位置を引くのに使う。まだ測っていない行は、`EstimatedExtent` か、null なら測った行の大きさの平均で見積もる。Flutter は、作った行の平均に残りの数を掛ける（`widgets/sliver.dart` 1129〜1143 行目）。Avalonia も実測の平均を使い、最初の値は 25 画素である（`VirtualizingStackPanel.cs` 73 行目、806〜833 行目）。`FixedExtent` を渡した箱は、行を測らずに、位置を割り算で求める。Flutter の `itemExtent`（`rendering/sliver_fixed_extent_list.dart` 114〜123 行目）と GPUI の `uniform_list`（`gpui/src/elements/uniform_list.rs` 473〜483 行目）と同じである。項目が変わったときは、残ったキーの大きさを使い、消えたキーの大きさを捨てて、累積の和を作り直す。`ListSignal` で渡した並び（下の「並びの一部の差し替え」、行 P02e3）では、累積の和を要約を持つ B+ 木に持ち、差し替えた範囲だけを直す
 - **スクロールの基準:** 位置は（最初に見える行のキー, その行の始めからのずれ）で持つ。上の行の大きさが見積もりから実測に変わっても、基準の行は画面の同じ位置に残る。`ScrollState.Offset`（画素）は、基準の行の累積の位置にずれを足した値で、layout の後の batch で書く（§3.4.1「layout が出す値を Signal に書く時」）。基準の行より上に見積もりの行が残っているうちは、この値も見積もりを含む。ホイールと `ScrollTo` が位置を画素で変えたときは、累積の和から基準を引き直す。GPUI は位置を（項目の番号, 項目の中のずれ）で持つ（`list.rs` 1430〜1438 行目）。Avalonia は、配置の後に基準の項目が動いた分だけ `Offset` を足す（`Presenters/ScrollContentPresenter.cs` 467〜525 行目）。Flutter には基準が無く、上の項目の見積もりの誤差は、`scrollOffsetCorrection` で位置を直して吸収する（`rendering/sliver_list.dart` 145〜162 行目）
 - **基準の行が消えたとき:** 項目の変化で基準の行のキーが消えたら、消える前の番号に今ある行を、ずれ 0 で基準にする。番号が末尾を越えたら、最後の行にする。項目を全部入れ替えて、残るキーが 1 つも無いときも同じである。GPUI は、基準が入れ替えた範囲の中なら、範囲の始めにずれ 0 で移す（`list.rs` 537〜548 行目）
 - **作る範囲:** 見える範囲と、その前後の `CacheExtent`（既定 250 論理画素）の中の行を作る。範囲の中で見えない行（Cached）は、layout して測るが、描かず、ヒットさせない。Flutter の既定は 250 画素で（`rendering/viewport.dart` 289 行目）、範囲の中の行を layout し、描かない（`rendering/sliver_multi_box_adaptor.dart` 738〜743 行目）。Avalonia の `CacheLength` は見える長さの倍数で、既定は 0 である（`VirtualizingStackPanel.cs` 58〜60 行目）。GPUI の overdraw は画素で、測るだけで描かない。zed は 1000 画素をよく使う（`list.rs` 1066〜1114 行目、zed の `picker.rs` 668 行目）
@@ -498,6 +498,56 @@ Materialization はノードを生成するのでアリーナ配列の再確保�
   - 計測: `frames` に 1 万項目の並びを毎フレームスクロールする場面を足し、`For` で 1 万行を全部作る形と、フレームの段と layout の pass で比べる。行を作るフレームは、`render` の分を除いた割り当てを測る
   - サンプル: Todo の一覧を `.VirtualFor` に変え、D&D の並べ替えと端の自動スクロールがそのまま動く
   - PR は、作る範囲・大きさのキャッシュ・基準・Cached と持つ行（1 つ目）と、キーボード・`ScrollToIndex`・Todo（2 つ目）に分ける
+
+**並びの一部の差し替え（行 P02e3。Grill の 1 巡目と 2 巡目でオーナーが決定、Issue #1277）:** 1 巡目の 9 つの問いと 2 巡目の 6 つの問い（問い 10〜15）は、2026-12-12 にオーナーがすべて推奨のとおりに決めた（問い 5 は (b)）。答えは [1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1277#issuecomment-7652160760) と [2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1277#issuecomment-7652237132) の Issue のコメントにあり、下では「問い N で決定」と書く。問いの答えに無く、この設計が選んだ形は「提案（オーナーの確認待ち）」と書く。上流は WinUI（microsoft-ui-xaml の `3f2cbed9`）、Avalonia 12.1.4、Flutter 3.47.8、zed v1.25.3、Avalonia TreeDataGrid の `914572f` で読んだ。
+
+項目の Signal（`IReadOnlySignal<IReadOnlyList<T>>`）を渡す形は、変化のたびに並び全体を渡し直すので、`VirtualFor` はキーの配列とキーから番号への表と累積の和を作り直し（上の「大きさのキャッシュ」）、費用が行の数に比例する。行 B4 の実装の 6 つ目のツリーは、11,000 行の開け閉めで入力の段が約 0.33 ms で、約 17,000 行で §11.3 の入力の予算 0.5 ms に届く（見積もり、`docs/benchmarks/b4f-tree.md`「残る費用」）。この節は、変わった行の数に比例する費用で並びを変える口を足す。
+
+```csharp
+// XylemUI.Core に足す。型と作り方の名前は問い 14、操作の名前は問い 15、キーを型が持つことは問い 10 で決定
+public static class Signal
+{
+    public static ListSignal<T, TKey> CreateList<T, TKey>(ReadOnlySpan<T> items, Func<T, TKey> key) where TKey : notnull;
+}
+
+public sealed class ListSignal<T, TKey> : IReadOnlySignal<IReadOnlyList<T>>, IReadOnlyList<T> where TKey : notnull
+{
+    public IReadOnlyList<T> Get();               // 読んだ計算を依存にし、自分を返す（IReadOnlySignal）
+    public int Count { get; }
+    public T this[int index] { get; }             // O(log n)
+    public int IndexOf(TKey key);                 // 無ければ -1。O(log n)（提案）
+    public void Splice(int start, int removeCount, ReadOnlySpan<T> items);   // 範囲の差し替え（問い 3・15）
+    public void Set(ReadOnlySpan<T> items);       // 全体の置き換え（問い 3・15）
+}
+
+// ElementExtensions に足す。key の引数を持たない別の overload（問い 11）
+public static Element VirtualFor<T, TKey>(this Element container, ListSignal<T, TKey> items,
+    Func<IReadOnlySignal<T>, Element> render, VirtualListState? state = null, VirtualOptions? options = null) where TKey : notnull;
+public static Element For<T, TKey>(this Element container, ListSignal<T, TKey> items,
+    Func<IReadOnlySignal<T>, Element> render) where TKey : notnull;
+public static Element For<T, TKey>(this Element container, ListSignal<T, TKey> items,
+    Func<IReadOnlySignal<T>, IReadOnlySignal<int>, Element> render) where TKey : notnull;
+```
+
+- **公開と入れ方（問い 1・11）:** 口は公開する。比べた 3 つも公開している。WinUI の ItemsRepeater は、項目の元が知らせる変化を `ItemsSourceView` から受け（`controls/dev/Repeater/ItemsSourceView.cpp` 63〜67 行目、`ViewManager.cpp` 407〜537 行目）、Avalonia の `ItemsControl` は `INotifyCollectionChanged` を受け（`src/Avalonia.Controls/ItemsControl.cs` 97・639〜656 行目）、GPUI は `ListState::splice` を出す（`gpui/src/elements/list.rs` 503 行目）。`ListSignal` は key の引数を持たない別の overload で受ける。キーを決める所を型の 1 つにするためである。`ListSignal` は `IReadOnlySignal<IReadOnlyList<T>>` でもあるので、今の overload（key の引数を持つもの）にも渡せ、その時は今までどおり並び全体を比べる
+- **型がシグナルであること（問い 2）:** `ListSignal` は項目とキーと変化を持つ。`Splice` と `Set` は、`Signal<T>.Set`（§2.2）と同じく読み手を dirty にし、Effect は一番外の batch の終わりに走る。`Splice` で範囲も項目も空なら何もしない。`Set` は前の並びと比べず、いつも読み手に知らせる（比べると O(n) になる）。変化を受け取る Core と Primitives の部品は、Effect を待たずに、操作のその場で変化を受ける（下の「当てる時」）。この受け口は internal で、アプリが実装する変化の知らせのインターフェース（.NET の `INotifyCollectionChanged` の形）は出さない（問い 2 の (b) を退けた）。操作ごとに物を作らない（問い 2。TreeDataGrid は変化ごとに事象の引数と `ListSpan` を作る、`HierarchicalRows.cs` 318〜324・333〜353 行目）
+- **操作の種類（問い 3）:** 範囲の差し替え `Splice(start, removeCount, items)` と、全体の置き換え `Set(items)` の 2 つである。差し込みは `removeCount` 0、取り外しは空の `items` で書く。移動は外して足す。Avalonia（`VirtualizingStackPanel.cs` 365〜380 行目）と WinUI の ElementManager（`ElementManager.cpp` 349〜352 行目）も、移動を外して足すこととして扱う。同じ batch の中で外して足し直したキーは、行・選択・フォーカスを保つ（並び全体を渡し直した時と同じ）。ツリーは開け閉め 1 回を範囲 1 つで渡す。WinUI の TreeView は 1 行ずつ `InsertAt` して 1 行ずつ知らせる（`controls/dev/TreeView/ViewModel.cpp` 701〜709・867〜884 行目）
+- **当てる時（問い 4）:** 差し替えは、操作のその場で、キーと位置の構造、作った行の番号、基準の行、`ScrollToIndex` の待ちに当てる。操作の直後の `FocusIndex`・`PositionOf`・`IndexAt` は新しい番号で答える。消えたキーの後始末（行の Scope を捨てる、フォーカスを外す、選択から外す、測った長さを捨てる）は、batch の終わりの Effect で 1 回だけ行う。そこで並びにまだ無いキーだけを消えたとする。比べた 3 つも、知らせを受けたその場で番号を直す（WinUI の `ViewManager.cpp` 407〜537 行目、Avalonia の `VirtualizingStackPanel.cs` 344〜385 行目と `Utils/RealizedStackElements.cs` 144〜183 行目、GPUI の `list.rs` 517〜548 行目）。記録を残して Materialization でまとめて当てる形（問い 4 の (b)）と、範囲を 1 つの覆う範囲にまとめる形（(c)）は退けた
+  - 外したキーの行は、batch の終わりまで Scope を捨てずに持つ。並びの中に位置が無いので、layout も描画もヒットもさせない（持った行と同じ扱い）。batch の中で足し直されたら、その番号の行に戻る。外したキーの測った長さも batch の終わりまでキーで持ち、足し直されたら新しい番号に戻す。並び全体を渡し直した形と同じく、測った長さがキーについて動く（提案）
+  - 基準の行のキーが外されたら、batch の終わりに決める。足し直されていればそのキーの行を基準にし、無ければ、その batch の最初の差し替えの前の基準の番号（末尾を越えたら最後の行）を、ずれ 0 で基準にする。上の「基準の行が消えたとき」の規則を、並び全体を渡し直した時と同じ番号で当てる（提案）。batch の中の基準は、外された範囲の始めにずれ 0 で置く。GPUI の `splice` も、基準が外した範囲の中なら範囲の始めにずれ 0 で移す（`list.rs` 537〜548 行目）
+- **同じキー（問い 13）:** `Splice` と `Set` は、操作ごとにその場でキーを確かめ、同じキーが 2 度になるなら呼んだ所へ `InvalidOperationException` を投げ、並びを変えない。`Splice` の中では、外す範囲のキーを先に除いてから入れる項目を確かめるので、同じ位置での置き換えは通る。別の位置への移動は、外す操作を先に呼ぶ。Flutter も、子の重複したキーを子の並びを作ったその場で確かめる（`widgets/debug.dart` 239〜250 行目、`widgets/framework.dart` 7178・7307 行目。debug だけ）。WinUI の `indexed_list` は同じキーを許す（`dxaml/xcp/inc/indexed_list.h` 20〜23 行目。項目をオブジェクトで見分けるため）。今の overload に項目の Signal で渡した並びは、上の「API と同一性」のとおり Effect で `InvalidOperationException` を報告し、前の項目のままにする。batch の終わりに確かめて戻す形（問い 13 の (b)）と、知らせて操作だけを捨てる形（(c)）は退けた
+- **キーと位置を持つ構造（問い 5・10）:** `ListSignal` は、項目とそのキーを、要約を持つ B+ 木（zed の `SumTree` の形。要約は項目の数）に持ち、キーから葉への hash と親への参照で番号を引く。`IndexOf`・`this[]`・差し替えは O(log n) で、差し替えはさらに外す数と入れる数に比例する。GPUI の一覧も、項目を要約（数・高さなど、`list.rs` 292〜299 行目）を持つ `SumTree` に持ち、`splice` は木を切ってつなぐ（503〜549 行目）。キーから番号への表は型の 1 つだけで、ListBox・`VirtualFor`・ツリーはそこから引く（問い 10）。WinUI の TreeView も、平らな並び（`indexed_list`、`TreeView/ViewModel.h` 34 行目）がキーの表を持ち、ListView はこの並びを項目の元にして（`TreeViewList.cpp` 383 行目）、番号を元に引かせる（`InspectingDataSource.cpp` 108〜128 行目、`ViewModel.cpp` 643〜653・806〜812 行目）
+  - 測った長さは表示ごとに違う（同じ並びを 2 つの一覧で見せる時など）ので、`VirtualFor` が自分の B+ 木に持つ。要約は測った長さの和と測った行の数で、上の「大きさのキャッシュ」の 2 つの Fenwick 木に当たる。並びと同じ範囲で差し替え、位置から番号と番号から位置を O(log n) で引く。`ListSignal` を受けた `VirtualFor` は、キーの表も長さのキーごとの表（上の「大きさのキャッシュ」）も持たない
+  - 設計の PR（行 P02e3）で、WinUI の `indexed_list` の形（64 個までのブロックと始めの位置の目録とキーからブロックへの hash、`indexed_list.h` 6〜23・69・324〜350 行目）と並べて、10 万行と 100 万行への差し込みと取り外し（1 行と 1 万行）、`IndexOf`、1 万件のスクロールのフレームで位置を引く時間を、NativeAOT の Release で測る（問い 5）。`indexed_list` の形が予算の中で速ければ、問い直す。平らな配列を memmove でずらして O(n) で作り直す形（問い 5 の (c)）は、費用が行の数に比例するので退けた
+- **作った行と a11y と上に残る行:** 差し替えの範囲より後ろの作った行は、番号をずらす（作った行の数に比例。WinUI の `ViewManager.cpp` 407〜451 行目、Avalonia の `RealizedStackElements.cs` 144〜183 行目と同じ）。上に残る行（`StickyParent`）と a11y の入れ子の口（`AccessibleParent`・`AccessibleItem`・`AccessiblePlace`・`AccessibleCount`）は、今までどおり番号で部品に引く。部品の番号の対応も `ListSignal` の差し替えで直るので、差し替えの後の選択・フォーカス・a11y の位置と数・上に残る祖先は、並び全体を渡し直した時と同じになる（行 P02e3 の受け入れ）。a11y の木の変化の知らせは、今までどおり AccessKit が木の差から作る
+- **`For`（問い 12）:** `For` も `ListSignal` を受ける overload を持ち、差し替えの範囲だけを作る・消す・動かす。上の §2.7 の差分（Vue の 5 段と最長増加部分列）は、今の overload に渡した並びだけで走る。Avalonia の仮想化しない一覧も、範囲の Add と Remove を子の差し込みと `RemoveRange` で直す（`Presenters/PanelContainerGenerator.cs` 43〜120 行目）
+- **使う部品（問い 12）:** ListBox（グループのある overload を含む。問い 1）とツリー（`roots` と `children`）が、この行で受ける。まだ無い部品（表、列のあるツリー、列で階層を見せる一覧、FlipView、PropertyGrid、GridView、NavigationView）は、それぞれの実装の PR で `ListSignal` を受ける overload を持つ（§13.1「一覧とデータの組」と「ナビゲーションの組」）
+- **割り当て（問い 9）:** 差し替えの割り当ては、行の分のほかは変わった行の数に比例してよい（B+ 木の葉と節）。LOH には入れない（85,000 バイト以上の配列を作らない）。行の数に比例する配列は持たない。今のツリーは開け閉めのたびに 11,000 行で LOH の配列を 2 つ作り、40〜50 歩に 1 回 gen2 の GC が起きた（`docs/benchmarks/b4f-tree.md`「開け閉めの直し 2」）
+- **スレッド:** `Signal.CreateList` と `ListSignal` のどのメンバーも UI スレッドで呼び、ほかのスレッドからは `InvalidOperationException` を投げる（§2.12。§2.2「UI スレッド専用の属性」の `[UiThreadOnly]` を付ける）。ほかのスレッドで読み込んだ項目は、メッセージで UI スレッドへ渡してから差し替える
+- **確かめ方:**
+  - Core（ヘッドレス）: `Splice` と `Set` の範囲・空の操作・範囲の外（`ArgumentOutOfRangeException`）・同じキー（投げて並びが変わらない、同じ位置の置き換えは通る）。`IndexOf` と `this[]` が並びと合うこと。差し替えの後、作った行の番号・基準の行・`ScrollToIndex` の待ち・測った長さが、同じ並びを今の overload に渡した時と同じになること（ランダムな差し替えの列で両方を比べる）。batch の中で外して足し直したキーの行の Scope とフォーカスが残ること。`For` の作る・消す・動かす
+  - Primitives: ListBox とグループのある ListBox とツリーで、差し替えの後の選択・フォーカス・Tab の止まり・a11y の位置と数・上に残る祖先が、並び全体を渡し直した時と同じになること
+  - 費用（`XylemUI.E2E` の `tree` の場面）: 開け閉めの歩の入力の段の時間と、行を除いた割り当てを、11,000・100,000・1,000,000 行で測る（問い 8）。開け閉めする節の子の数は同じにし、費用が行の数で変わらないことを示す。1 万の子の節を開く歩は、変わった行の数に比例することを示す。PR #1273 の値を基準にする。`listbox` の場面（1 万件）のスクロールと矢印のフレームが、B+ 木にしても前と範囲が重なること
 
 ### 3.4.1 スクロール座標系
 
