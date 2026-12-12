@@ -31,7 +31,7 @@ internal struct UiNode
     /// </summary>
     public int Depth;
 
-    // IsAttached and RouteWatched in one byte (bits 0 and 1), so that Pseudo takes two bytes and the four fields after Depth still
+    // IsAttached, RouteWatched, and IsInert in one byte (bits 0 to 2), so that Pseudo takes two bytes and the four fields after Depth still
     // fill its eight (row B1, design §13.1, "The pseudo-state Checked"): two bools and a ushort made the node 600 bytes, past 592.
     private byte _flags;
 
@@ -63,6 +63,17 @@ internal struct UiNode
     {
         readonly get => (_flags & 2) != 0;
         set => _flags = (byte)(value ? _flags | 2 : _flags & ~2);
+    }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether the node's subtree takes neither the pointer nor the focus: the root of a popup that
+    /// leaves (design §7.3). A bit of the node and not of its <see cref="Input"/>, so that marking a root with no input makes no
+    /// input part (Issue #1239).
+    /// </summary>
+    public bool IsInert
+    {
+        readonly get => (_flags & 4) != 0;
+        set => _flags = (byte)(value ? _flags | 4 : _flags & ~4);
     }
 
     /// <summary>
