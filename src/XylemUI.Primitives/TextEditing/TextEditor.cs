@@ -524,12 +524,12 @@ internal sealed class TextEditor(bool multiline)
     private bool Apply(int start, int end, string text, TimeSpan now, bool joins, bool format, AtomicRange[]? added)
     {
         var after = new TextEdit(string.Concat(Text.AsSpan(0, start), text, Text.AsSpan(end)), TextSelection.Collapsed(start + text.Length));
-        return Apply(after, start, end, now, joins, format, added);
+        return Apply(after, start, end, now, joins, format, added, text);
     }
 
     // One edit (design §13.1, "1 つの編集の順"): the formatters, then the ranges moved by the difference, then the text written and
     // recorded for undo. The edit was the part from `start` to `end` of the text; the difference is anchored there.
-    private bool Apply(TextEdit raw, int start, int end, TimeSpan now, bool joins, bool format, AtomicRange[]? added)
+    private bool Apply(TextEdit raw, int start, int end, TimeSpan now, bool joins, bool format, AtomicRange[]? added, string? text = null)
     {
         var before = new TextEdit(Text, Selection);
         TextEdit after = format ? Format(in before, raw) : raw;
@@ -554,8 +554,12 @@ internal sealed class TextEditor(bool multiline)
             return Selection != old;
         }
 
+        // The text put in is the edit's own when the formatters left it and the difference is all of it: typing records no copy.
         string removed = Text.Substring(part.Start, part.BeforeEnd - part.Start);
-        string inserted = after.Text.Substring(part.Start, part.AfterEnd - part.Start);
+        string inserted =
+            text is not null && !Reshaped && part.Start == start && part.AfterEnd - part.Start == text.Length
+                ? text
+                : after.Text.Substring(part.Start, part.AfterEnd - part.Start);
         AtomicRange[]? dropped = Move(part);
         Text = after.Text;
         AddRanges(added, 0);
@@ -565,7 +569,7 @@ internal sealed class TextEditor(bool multiline)
             RangesChanged?.Invoke();
         }
 
-        var edit = new Edit(part.Start, removed, inserted, before.Selection, Selection, dropped, added);
+        var edit = new Edit(part.Start, new UndoText(removed, dropped), new UndoText(inserted, added), before.Selection, Selection);
         if (joins && _groupOpen && _undo.Count > 0 && now - _lastEdit < GroupInterval)
         {
             _undo[^1].Edits.Add(edit);
@@ -704,10 +708,12 @@ internal sealed class TextEditor(bool multiline)
             for (int i = group.Edits.Count - 1; i >= 0; i--)
             {
                 Edit edit = group.Edits[i];
-                _ = Move(new EditSpan(edit.Start, edit.Start + edit.Inserted.Length, edit.Start + edit.Removed.Length));
-                Text = string.Concat(Text.AsSpan(0, edit.Start), edit.Removed, Text.AsSpan(edit.Start + edit.Inserted.Length));
-                AddRanges(edit.Dropped, 0);
-                ranges |= edit.Dropped is not null || edit.Added is not null;
+                string removed = edit.Removed.Text;
+                string inserted = edit.Inserted.Text;
+                _ = Move(new EditSpan(edit.Start, edit.Start + inserted.Length, edit.Start + removed.Length));
+                Text = string.Concat(Text.AsSpan(0, edit.Start), removed, Text.AsSpan(edit.Start + inserted.Length));
+                AddRanges(edit.Removed.Ranges, 0);
+                ranges |= edit.Removed.Ranges is not null || edit.Inserted.Ranges is not null;
                 Selection = edit.Before;
             }
         }
@@ -715,10 +721,12 @@ internal sealed class TextEditor(bool multiline)
         {
             foreach (Edit edit in group.Edits)
             {
-                _ = Move(new EditSpan(edit.Start, edit.Start + edit.Removed.Length, edit.Start + edit.Inserted.Length));
-                Text = string.Concat(Text.AsSpan(0, edit.Start), edit.Inserted, Text.AsSpan(edit.Start + edit.Removed.Length));
-                AddRanges(edit.Added, 0);
-                ranges |= edit.Dropped is not null || edit.Added is not null;
+                string removed = edit.Removed.Text;
+                string inserted = edit.Inserted.Text;
+                _ = Move(new EditSpan(edit.Start, edit.Start + removed.Length, edit.Start + inserted.Length));
+                Text = string.Concat(Text.AsSpan(0, edit.Start), inserted, Text.AsSpan(edit.Start + removed.Length));
+                AddRanges(edit.Inserted.Ranges, 0);
+                ranges |= edit.Removed.Ranges is not null || edit.Inserted.Ranges is not null;
                 Selection = edit.After;
             }
         }
@@ -733,16 +741,9 @@ internal sealed class TextEditor(bool multiline)
         return true;
     }
 
-    // One edit: what it replaced where, the selection before and after it, and the atomic ranges it took away and added.
-    private readonly record struct Edit(
-        int Start,
-        string Removed,
-        string Inserted,
-        TextSelection Before,
-        TextSelection After,
-        AtomicRange[]? Dropped,
-        AtomicRange[]? Added
-    )
+    // One edit: what it replaced where, and the selection before and after it. The atomic ranges it took away go with the text it
+    // removed, the ones it added with the text it put in.
+    private readonly record struct Edit(int Start, UndoText Removed, UndoText Inserted, TextSelection Before, TextSelection After)
     {
         /// <inheritdoc/>
         public override string ToString()
@@ -753,6 +754,39 @@ internal sealed class TextEditor(bool multiline)
             }
 
             var text = RecordText.Begin("Edit");
+            return RecordText.End(text, PrintMembers(text));
+        }
+    }
+
+    // A text an edit removed or put in, with the atomic ranges that went with it. It holds the string alone when there are none, so
+    // that an edit is as large as one without ranges: each keystroke records an edit (design §13.1, "測ること" 1 and 7).
+    private readonly struct UndoText
+    {
+        private readonly object _value;
+
+        public UndoText(string text, AtomicRange[]? ranges) => _value = ranges is null ? text : new Ranged(text, ranges);
+
+        // An empty text for the default value, which no edit records.
+        public string Text => _value as string ?? (_value as Ranged)?.Text ?? string.Empty;
+
+        public AtomicRange[]? Ranges => (_value as Ranged)?.Ranges;
+
+        /// <inheritdoc/>
+        public override string ToString() => Text;
+    }
+
+    // A text with its atomic ranges, in an edit's record.
+    private sealed record Ranged(string Text, AtomicRange[] Ranges)
+    {
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            if (!RecordText.IsEnabled)
+            {
+                return "Ranged";
+            }
+
+            var text = RecordText.Begin("Ranged");
             return RecordText.End(text, PrintMembers(text));
         }
     }
