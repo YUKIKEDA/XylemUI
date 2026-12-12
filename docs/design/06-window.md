@@ -136,7 +136,7 @@ internal enum PlatformSettingsChanges : byte
 {
     None = 0, ReducesMotion = 1, TextEditing = 2, UiLanguages = 4, Use24HourFormat = 8, Appearance = 16,   // 今のコード
     KeyboardRepeat = 32,   // 行 B1 で足す。名前と値 32 は PR #997 の問い 8 で決定。16 は Appearance が使う
-    AutoHideScrollBars = 64,   // 行 B10 で足す。名前と値は推奨（オーナーの確認待ち、行 B10 の設計の PR の問い 16）
+    AutoHideScrollBars = 128,   // 行 B10 で足す。名前と値は推奨（オーナーの確認待ち、行 B10 の設計の PR の問い 16）。64 は行 B6 の MessageDuration（#1303）が使う。後にマージする方の PR が main を取り込んで値を確かめ直す
 }
 
 // ウィンドウの段: 窓ごとに 1 つ。大きさは物理画素（§6.1.1）
