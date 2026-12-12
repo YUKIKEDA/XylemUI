@@ -80,6 +80,9 @@
 //   menubar                    a 5-item menu bar over the todo sample: the frames that select it, move in it, open a menu, and switch menus (row P02d3)
 //   dialog                     a confirm dialog over 1,000 buttons: the frame that opens it, its steady, Tab, and motion frames, and ConfirmAsync (row B7)
 //   dialog --count <form> [n]  n rounds of the awaited or the declared dialog, for a trace that counts their objects (row B7)
+//   prompt                     PromptAsync and an about dialog over 1,000 buttons: the frames that open them, the steady, Tab, and
+//                              typing frames, and the rounds of PromptAsync and ConfirmAsync (row B7, PromptCost.cs)
+//   prompt --count <form> [n]  n rounds of PromptAsync, ConfirmAsync, or the about dialog, for a trace that counts their objects (row B7)
 //   datepicker                 a calendar date picker of one day, one of a range, and one whose days are empty boxes, over the
 //                              todo sample: the frames that open and close the calendar, in stages, with their bytes (row B12,
 //                              DatePickerCost.cs)
@@ -293,6 +296,7 @@ return scenario switch
     "menu" => MenuCost.Run(),
     "listbox" => ListBoxCost.Run(),
     "dialog" => args.Length > 2 && args[1] == "--count" ? DialogCost.Count(args[2], Number(3, 1_000)) : DialogCost.Run(),
+    "prompt" => args.Length > 2 && args[1] == "--count" ? PromptCost.Count(args[2], Number(3, 1_000)) : PromptCost.Run(),
     "datepicker" => args.Length > 1 && args[1] == "--close-parts" ? DatePickerCost.CloseParts(Number(2, 1_000))
     : args.Length > 2 && args[1] == "--opens" ? DatePickerCost.Profile(Number(2, 2_000))
     : DatePickerCost.Run(),
