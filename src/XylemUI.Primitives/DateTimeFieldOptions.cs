@@ -64,6 +64,14 @@ public sealed record DateTimeFieldOptions
     public Signal<DateInputProblem?>? Problem { get; init; }
 
     /// <summary>
+    /// Gets the text of a problem the field reports to the form field around it (<see cref="Primitive.Field(Element, Func{Element}, FieldOptions?)"/>), which shows it and gives it
+    /// to assistive technology as the error message; <see langword="null"/>, the default, writes the primitives' strings of the
+    /// window's locale (design §13.1, "誤り"). A field outside a form field writes no text: it marks itself invalid, and the app reads
+    /// <see cref="Problem"/>.
+    /// </summary>
+    public Func<DateInputProblem, string>? Message { get; init; }
+
+    /// <summary>
     /// Gets the look of a segment: given what the segment holds and the node of its text, it returns a node that holds the text,
     /// which takes the focus. <see langword="null"/>, the default, shows the text with no look.
     /// </summary>

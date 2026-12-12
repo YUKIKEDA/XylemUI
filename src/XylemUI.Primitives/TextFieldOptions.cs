@@ -49,6 +49,12 @@ public sealed record TextFieldOptions
     public string? Placeholder { get; init; }
 
     /// <summary>
+    /// Gets the placeholder of a part's field that changes with the signals it reads, in place of <see cref="Placeholder"/>: a date
+    /// picker's hint follows the locale, and its field stays the node a form field relates to.
+    /// </summary>
+    internal Func<string>? PlaceholderSource { get; init; }
+
+    /// <summary>
     /// Gets a value indicating whether the text cannot be changed: it can still be selected and copied.
     /// </summary>
     public bool ReadOnly { get; init; }
