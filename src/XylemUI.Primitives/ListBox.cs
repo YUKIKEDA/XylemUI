@@ -230,7 +230,19 @@ public static partial class Primitive
 
         protected Func<T, TKey> KeyOf => key;
 
-        private SelectionModel<TKey> Selection => selection;
+        protected SelectionModel<TKey> Selection => selection;
+
+        protected SelectionMode Mode => _mode;
+
+        protected UiTree Tree => _tree;
+
+        protected VirtualListState List => _list;
+
+        // The context of the list's keys; a tree adds its own name.
+        protected virtual string KeyContext =>
+            _settings.Orientation == SemanticsOrientation.Horizontal
+                ? PrimitiveKeyBindings.ListBoxContext + " " + PrimitiveKeyBindings.HorizontalContext
+                : PrimitiveKeyBindings.ListBoxContext;
 
         private bool Required => _mode == SelectionMode.Single && _settings.SelectionRequired;
 
@@ -253,11 +265,7 @@ public static partial class Primitive
             // A press on the box's own room keeps the focus where it is, in the list (ArmBand).
             return box.Focusable()
                 .KeepsFocusOnPress()
-                .PartKeyContext(
-                    horizontal
-                        ? PrimitiveKeyBindings.ListBoxContext + " " + PrimitiveKeyBindings.HorizontalContext
-                        : PrimitiveKeyBindings.ListBoxContext
-                )
+                .PartKeyContext(KeyContext)
                 .OnActionsOf<ListAction>(Act)
                 .On(FocusEventKind.FocusIn, EventPhase.Bubble, FocusIn)
                 .On(PointerEventKind.Down, EventPhase.Bubble, Down)
@@ -270,7 +278,7 @@ public static partial class Primitive
 
         // The list's role: a list box that tells whether many items or one at least are selected, or, for a list that selects
         // nothing, a list (design §13.1, the table of the roles).
-        private AccessibilityInfo ListInfo()
+        protected virtual AccessibilityInfo ListInfo()
         {
             SemanticsStates states = _mode switch
             {
@@ -300,7 +308,7 @@ public static partial class Primitive
 
         // A row's accessibility information, one of three the roles keep: the list writes the place and the count in the set, from the
         // rows' indices, and the list with groups those in the group, from its functions (VirtualOptions.AccessiblePlace).
-        private AccessibilityInfo RowInfo(bool selected) =>
+        protected virtual AccessibilityInfo RowInfo(TKey k, bool selected) =>
             _mode == SelectionMode.None ? Roles.ListItem
             : selected ? Roles.SelectedListBoxItem
             : Roles.ListBoxItem;
@@ -312,7 +320,7 @@ public static partial class Primitive
 
             // The row keeps the focus where it is on a press, and the press's handler focuses it after selecting: the range of Shift with
             // no anchor starts at the row focused before the press (Down).
-            Element element = look(new ListRowLook<T>(item, isSelected)).Focusable().KeepsFocusOnPress();
+            Element element = MakeLook(item, row.Key, isSelected).Focusable().KeepsFocusOnPress();
             if (_settings.IsEnabled is { } isEnabled)
             {
                 Computed<bool> disabled = Computed.Create(() => !isEnabled(item.Get()));
@@ -340,7 +348,7 @@ public static partial class Primitive
             {
                 bool on = isSelected.Get();
                 _tree.SetPseudoState(node, PseudoState.Selected, on);
-                _tree.SetPartAccessibility(node, RowInfo(on));
+                _tree.SetPartAccessibility(node, RowInfo(row.Key, on));
             });
             _tree.SetTabStop(node, _hasStop && Keys.Equals(_stop, row.Key));
             ShowContainerStop();
@@ -368,6 +376,13 @@ public static partial class Primitive
             return element;
         }
 
+        // Makes the look of a row, before the list makes it take the focus.
+        protected virtual Element MakeLook(IReadOnlySignal<T> item, TKey k, IReadOnlySignal<bool> isSelected) =>
+            look(new ListRowLook<T>(item, isSelected));
+
+        // The number of the items a selection of all counts from: the list's, or a tree's known nodes.
+        protected virtual int ItemTotal(IReadOnlyList<T> list) => list.Count;
+
         // The items changed: their indices, the keys that are gone leave the selection, the row focused last and the anchor when
         // they are gone, and a list that requires a selection selects one.
         private void ItemsChanged()
@@ -381,7 +396,7 @@ public static partial class Primitive
                 _indexOf[key(list[i])] = i;
             }
 
-            selection.ItemCount = list.Count;
+            selection.ItemCount = ItemTotal(list);
             selection.Prune(_exists ??= Exists, _gone);
             if (_hasCurrent && !_indexOf.ContainsKey(_current))
             {
@@ -403,7 +418,8 @@ public static partial class Primitive
             }
         }
 
-        private bool Exists(TKey k) => _indexOf.ContainsKey(k);
+        // Whether a key is still an item's; a tree's keys are those of the nodes it has read.
+        protected virtual bool Exists(TKey k) => _indexOf.ContainsKey(k);
 
         private void KeepRequired()
         {
@@ -501,9 +517,17 @@ public static partial class Primitive
                 return;
             }
 
-            if (_mode != SelectionMode.None)
+            if (PressPart(row.Key, e))
+            {
+                // A part of the row (a tree's disclosure or check box) took the press: the selection stays.
+            }
+            else if (_mode != SelectionMode.None)
             {
                 SelectAtDown(row, e);
+            }
+            else if (e.Button == PointerButton.Left && e.ClickCount == 2)
+            {
+                DoubleClick(row.Key, invoked: _settings.OnInvoke is not null);
             }
 
             // The focus Core did not move, since the row keeps it on a press (MakeRow); a node inside the row that takes the focus
@@ -534,7 +558,7 @@ public static partial class Primitive
             // The second press of a double click invokes, and keeps the selection the first made.
             if (e.ClickCount == 2)
             {
-                Invoke(row.Key);
+                DoubleClick(row.Key);
                 return;
             }
 
@@ -550,7 +574,7 @@ public static partial class Primitive
         {
             Row? pending = _pending;
             _pending = null;
-            if (RowOf(e.TargetNode) is not { } row)
+            if (RowOf(e.TargetNode) is not { } row || ClickPart(row.Key, e))
             {
                 return;
             }
@@ -673,6 +697,11 @@ public static partial class Primitive
             }
 
             ListAction action = e.Action;
+            if (TakeAction(row.Key, action))
+            {
+                return;
+            }
+
             switch (action.Step)
             {
                 case ListStep.SelectAll when _mode is SelectionMode.Multiple or SelectionMode.Extended:
@@ -742,7 +771,7 @@ public static partial class Primitive
 
         // Moves the focus to a row, making it if it is not made, and selects as the mode and the action say: a single and an extended
         // list select the row reached, a multiple one only moves; Control only moves; Shift selects the range from the anchor.
-        private void MoveTo(int to, int from, bool extend, bool keep)
+        protected void MoveTo(int to, int from, bool extend, bool keep)
         {
             TKey k = KeyAt(to);
             _ = _list.FocusIndex(RowIndex(to));
@@ -858,6 +887,36 @@ public static partial class Primitive
         }
 
         private void Invoke(TKey k) => _settings.OnInvoke?.Invoke(k);
+
+        // The second press of a double click on a row: it invokes the row; a tree opens or closes a node when nothing invokes it. In a
+        // list of None the first click invoked already.
+        protected virtual void DoubleClick(TKey k, bool invoked = false)
+        {
+            if (!invoked)
+            {
+                Invoke(k);
+            }
+        }
+
+        // Whether a part of a row took a press's down (a tree's disclosure or check box), which then neither selects nor invokes.
+        protected virtual bool PressPart(TKey k, in PointerEvent e) => false;
+
+        // Whether a part of a row took a click (a tree's disclosure, for a touch or a pen, and its check box), which then selects nothing.
+        protected virtual bool ClickPart(TKey k, in PointerEvent e) => false;
+
+        // Whether an action of the list is a tree's, which it took (Space toggles a tree's check).
+        protected virtual bool TakeAction(TKey k, ListAction action) => false;
+
+        // The key of the row a node is in, below the list's box.
+        protected bool TryRowKey(NodeHandle node, out TKey k)
+        {
+            Row? row = RowOf(node);
+            k = row is null ? default! : row.Key;
+            return row is not null;
+        }
+
+        // Whether a key's row has the focus, or holds the node that has it.
+        protected bool TryFocusedKey(out TKey k) => TryRowKey(_tree.Focus.Focused, out k);
 
         // The row a node is in: the node itself or its nearest ancestor that is a row, below the list's box.
         private Row? RowOf(NodeHandle node)
