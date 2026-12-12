@@ -115,17 +115,17 @@ public sealed class TextFormattersTests
     /// - DigitsOnly.
     ///
     /// Steps:
-    /// - Run it on "" with "1a٣2" pasted, the caret at its end.
+    /// - Run it on "" with "/0a٣9:" pasted, the caret at its end. '/' and ':' are the characters just before '0' and after '9'.
     ///
     /// Expected:
-    /// - "12" with the caret at 2.
+    /// - "09" with the caret at 2.
     /// </remarks>
     [Fact]
     public void DigitsOnly_KeepsTheAsciiDigits()
     {
-        TextEdit result = Run(TextFormatters.DigitsOnly, string.Empty, TextSelection.Collapsed(0), "1a٣2", TextSelection.Collapsed(4));
+        TextEdit result = Run(TextFormatters.DigitsOnly, string.Empty, TextSelection.Collapsed(0), "/0a٣9:", TextSelection.Collapsed(6));
 
-        Assert.Equal(new TextEdit("12", TextSelection.Collapsed(2)), result);
+        Assert.Equal(new TextEdit("09", TextSelection.Collapsed(2)), result);
     }
 
     /// <summary>
