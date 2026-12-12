@@ -70,6 +70,8 @@
   "@viewLicensesButtonLabel": {"x-xylem-flutter": "material"},
   "licensesPageTitle": "Lisenser",
   "@licensesPageTitle": {"x-xylem-flutter": "material"},
+  "showMenuTooltip": "Vis meny",
+  "@showMenuTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "Lukk",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "previousMonthTooltip": "Forrige måned",

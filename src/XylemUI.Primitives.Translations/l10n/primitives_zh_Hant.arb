@@ -48,6 +48,8 @@
   "@viewLicensesButtonLabel": {"x-xylem-flutter": "material"},
   "licensesPageTitle": "授權",
   "@licensesPageTitle": {"x-xylem-flutter": "material"},
+  "showMenuTooltip": "顯示選單",
+  "@showMenuTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "關閉",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "previousMonthTooltip": "上個月",

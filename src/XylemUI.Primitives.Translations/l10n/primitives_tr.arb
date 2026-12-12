@@ -70,6 +70,8 @@
   "@viewLicensesButtonLabel": {"x-xylem-flutter": "material"},
   "licensesPageTitle": "Lisanslar",
   "@licensesPageTitle": {"x-xylem-flutter": "material"},
+  "showMenuTooltip": "Menüyü göster",
+  "@showMenuTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "Kapat",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "previousMonthTooltip": "Önceki ay",

@@ -70,6 +70,8 @@
   "@viewLicensesButtonLabel": {"x-xylem-flutter": "material"},
   "licensesPageTitle": "Mga Lisensya",
   "@licensesPageTitle": {"x-xylem-flutter": "material"},
+  "showMenuTooltip": "Ipakita ang menu",
+  "@showMenuTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "Isara",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "previousMonthTooltip": "Nakaraang buwan",

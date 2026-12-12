@@ -70,6 +70,8 @@
   "@viewLicensesButtonLabel": {"x-xylem-flutter": "material"},
   "licensesPageTitle": "Lisenssit",
   "@licensesPageTitle": {"x-xylem-flutter": "material"},
+  "showMenuTooltip": "Näytä valikko",
+  "@showMenuTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "Sulje",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "previousMonthTooltip": "Edellinen kuukausi",

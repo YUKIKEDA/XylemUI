@@ -70,6 +70,8 @@
   "@viewLicensesButtonLabel": {"x-xylem-flutter": "material"},
   "licensesPageTitle": "Ліцензії",
   "@licensesPageTitle": {"x-xylem-flutter": "material"},
+  "showMenuTooltip": "Показати меню",
+  "@showMenuTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "Закрити",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "previousMonthTooltip": "Попередній місяць",

@@ -70,6 +70,8 @@
   "@viewLicensesButtonLabel": {"x-xylem-flutter": "material"},
   "licensesPageTitle": "உரிமங்கள்",
   "@licensesPageTitle": {"x-xylem-flutter": "material"},
+  "showMenuTooltip": "மெனுவைக் காட்டு",
+  "@showMenuTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "மூடுக",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "previousMonthTooltip": "முந்தைய மாதம்",

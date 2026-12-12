@@ -70,6 +70,8 @@
   "@viewLicensesButtonLabel": {"x-xylem-flutter": "material"},
   "licensesPageTitle": "רישיונות",
   "@licensesPageTitle": {"x-xylem-flutter": "material"},
+  "showMenuTooltip": "הצגת התפריט",
+  "@showMenuTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "סגירה",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "previousMonthTooltip": "החודש הקודם",

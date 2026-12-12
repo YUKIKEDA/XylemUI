@@ -70,6 +70,8 @@
   "@viewLicensesButtonLabel": {"x-xylem-flutter": "material"},
   "licensesPageTitle": "អាជ្ញាបណ្ណ",
   "@licensesPageTitle": {"x-xylem-flutter": "material"},
+  "showMenuTooltip": "បង្ហាញ​ម៉ឺនុយ",
+  "@showMenuTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "បិទ",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "previousMonthTooltip": "ខែមុន",

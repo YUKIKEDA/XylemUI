@@ -70,6 +70,8 @@
   "@viewLicensesButtonLabel": {"x-xylem-flutter": "material"},
   "licensesPageTitle": "Ceadúnais",
   "@licensesPageTitle": {"x-xylem-flutter": "material"},
+  "showMenuTooltip": "Taispeáin an roghchlár",
+  "@showMenuTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "Dún",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "previousMonthTooltip": "An mhí roimhe",

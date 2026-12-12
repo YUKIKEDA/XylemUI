@@ -70,6 +70,8 @@
   "@viewLicensesButtonLabel": {"x-xylem-flutter": "material"},
   "licensesPageTitle": "බලපත්‍ර",
   "@licensesPageTitle": {"x-xylem-flutter": "material"},
+  "showMenuTooltip": "මෙනුව පෙන්වන්න",
+  "@showMenuTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "වසන්න",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "previousMonthTooltip": "පෙර මාසය",

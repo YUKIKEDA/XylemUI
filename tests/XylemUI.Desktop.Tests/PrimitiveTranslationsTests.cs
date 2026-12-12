@@ -80,17 +80,19 @@ public sealed class PrimitiveTranslationsTests
 
     /// <summary>
     /// An app that declares ja reads the kinds of part of a switch and a split button in the Japanese written by hand (design §13.1,
-    /// "種類の名前"; row LC4), as Narrator reads WinUI's.
+    /// "種類の名前"; row LC4), as Narrator reads WinUI's, and the description of a split button's part that opens in Flutter's
+    /// Japanese (design §13.1, "組み込みの文言").
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - This test app, which declares ja; a headless app in ja.
     ///
     /// Steps:
-    /// - Read the switch's and the split button's role descriptions from the app's strings.
+    /// - Read the switch's and the split button's role descriptions and the description of the part that opens a popup from the
+    ///   app's strings.
     ///
     /// Expected:
-    /// - トグル スイッチ; 分割ボタン.
+    /// - トグル スイッチ; 分割ボタン; メニューを表示 (Flutter's material_ja.arb).
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -98,7 +100,10 @@ public sealed class PrimitiveTranslationsTests
     {
         PrimitiveStrings strings = await StringsOf(CldrLocales.Ja);
 
-        Assert.Equal(("トグル スイッチ", "分割ボタン"), (strings.SwitchRoleDescription, strings.SplitButtonRoleDescription));
+        Assert.Equal(
+            ("トグル スイッチ", "分割ボタン", "メニューを表示"),
+            (strings.SwitchRoleDescription, strings.SplitButtonRoleDescription, strings.ShowMenuTooltip)
+        );
     }
 
     /// <summary>
@@ -196,21 +201,22 @@ public sealed class PrimitiveTranslationsTests
 
     /// <summary>
     /// Flutter's Pashto copies the English for text it has not translated: those keys are listed as untranslated, with the keys
-    /// Flutter has no text for; the title bar's close button, which Flutter's Pashto translates, is not.
+    /// Flutter has no text for; the title bar's close button and the split button's "Show menu", which Flutter's Pashto translates,
+    /// are not.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - This test app, which declares ps; Flutter 3.47.8's material_ps.arb has the English for 30 of the keys the template
     ///   takes from it, no text for selectYearSemanticsLabel, and Pashto for closeButtonLabel, the four words of the dialogs (OK,
-    ///   Cancel, Dialog, Alert), the about dialog's title and its two words of the licenses, and the calendar's previousMonthTooltip
-    ///   and nextMonthTooltip; its currentDateLabel is "Date of today", not the template's "Today", and its datePickerHelpText
-    ///   "SELECT DATE", not "Select date", so each is taken as a text of its own.
+    ///   Cancel, Dialog, Alert), the about dialog's title and its two words of the licenses, the calendar's previousMonthTooltip and
+    ///   nextMonthTooltip, and showMenuTooltip; its currentDateLabel is "Date of today", not the template's "Today", and its
+    ///   datePickerHelpText "SELECT DATE", not "Select date", so each is taken as a text of its own.
     ///
     /// Steps:
     /// - Read the untranslated keys of ps.
     ///
     /// Expected:
-    /// - Every key of the template, primitives_en.arb, in its order, but the twelve translated keys: 73 keys (Flutter's Pashto has
+    /// - Every key of the template, primitives_en.arb, in its order, but the thirteen translated keys: 73 keys (Flutter's Pashto has
     ///   the English for the segmented field's hour and minute and the date fields' errors of a format and of a range too).
     /// </remarks>
     [Fact]
@@ -232,6 +238,7 @@ public sealed class PrimitiveTranslationsTests
             "nextMonthTooltip",
             "currentDateLabel",
             "datePickerHelpText",
+            "showMenuTooltip",
         ];
         string[] expected =
         [

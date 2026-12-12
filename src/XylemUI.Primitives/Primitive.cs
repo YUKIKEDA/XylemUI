@@ -208,6 +208,16 @@ internal static class Roles
     public static AccessibilityInfo SelectedListBoxItem { get; } = new() { Role = SemanticsRole.ListBoxItem, States = SemanticsStates.Selected };
 
     /// <summary>
+    /// Gets the information of a tree that selects one node or none (design §13.1, "Tree").
+    /// </summary>
+    public static AccessibilityInfo Tree { get; } = new() { Role = SemanticsRole.Tree };
+
+    /// <summary>
+    /// Gets the information of a tree that selects many nodes.
+    /// </summary>
+    public static AccessibilityInfo MultiselectableTree { get; } = new() { Role = SemanticsRole.Tree, States = SemanticsStates.Multiselectable };
+
+    /// <summary>
     /// Gets the information of a group of a list box with groups, named by its header (design §13.1, "Group headers").
     /// </summary>
     public static AccessibilityInfo Group { get; } = new() { Role = SemanticsRole.Group };

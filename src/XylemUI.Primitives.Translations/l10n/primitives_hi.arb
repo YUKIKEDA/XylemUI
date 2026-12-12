@@ -70,6 +70,8 @@
   "@viewLicensesButtonLabel": {"x-xylem-flutter": "material"},
   "licensesPageTitle": "लाइसेंस",
   "@licensesPageTitle": {"x-xylem-flutter": "material"},
+  "showMenuTooltip": "मेन्यू दिखाएं",
+  "@showMenuTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "बंद करें",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "previousMonthTooltip": "पिछला महीना",

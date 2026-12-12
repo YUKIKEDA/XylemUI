@@ -70,6 +70,8 @@
   "@viewLicensesButtonLabel": {"x-xylem-flutter": "material"},
   "licensesPageTitle": "လိုင်စင်များ",
   "@licensesPageTitle": {"x-xylem-flutter": "material"},
+  "showMenuTooltip": "မီနူး ပြရန်",
+  "@showMenuTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "ပိတ်ရန်",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "previousMonthTooltip": "ယခင်လ",
