@@ -142,6 +142,12 @@ public static class PrimitiveKeyBindings
     public const string TabsContext = "Tabs";
 
     /// <summary>
+    /// The context of a split view's splitter; a splitter between panes side by side also has <see cref="HorizontalContext"/>, so
+    /// that the left and the right arrows move it.
+    /// </summary>
+    public const string SplitterContext = "Splitter";
+
+    /// <summary>
     /// Adds the default rows of the parts.
     /// </summary>
     /// <param name="keymap">The keymap.</param>
@@ -196,6 +202,23 @@ public static class PrimitiveKeyBindings
         AddDateTimeField(keymap);
         AddListBox(keymap);
         AddTabs(keymap);
+        AddSplitter(keymap);
+    }
+
+    // The rows of a split view's splitter (design §13.1, "The container group", "Keys"): the two arrows along its move, the other
+    // two left to the ancestors; Home and End; Enter, which collapses; and Escape, which ends a drag.
+    private static void AddSplitter(Keymap keymap)
+    {
+        const string Across = SplitterContext + " && " + HorizontalContext;
+        const string Down = SplitterContext + " && !" + HorizontalContext;
+        _ = keymap.Bind("left", new SplitterActions.MoveBackward(), Across);
+        _ = keymap.Bind("right", new SplitterActions.MoveForward(), Across);
+        _ = keymap.Bind("up", new SplitterActions.MoveBackward(), Down);
+        _ = keymap.Bind("down", new SplitterActions.MoveForward(), Down);
+        _ = keymap.Bind("home", new SplitterActions.ToMinimum(), SplitterContext);
+        _ = keymap.Bind("end", new SplitterActions.ToMaximum(), SplitterContext);
+        _ = keymap.Bind("enter", new SplitterActions.ToggleCollapse(), SplitterContext);
+        _ = keymap.Bind("escape", new SplitterActions.CancelDrag(), SplitterContext);
     }
 
     // The rows of a tab strip and of a set of tabs (design §13.1, "The container group", "Keys"): the arrows along the strip, the
