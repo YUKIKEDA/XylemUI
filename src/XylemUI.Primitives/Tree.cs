@@ -13,7 +13,7 @@ public static partial class Primitive
     /// <summary>
     /// Makes a tree (design §13.1, "The list and data group", "Tree"): the open nodes flattened into one list box's rows, each node's
     /// children read from <paramref name="children"/> when it is first opened. Everything a list box does with its rows the tree does
-    /// with the shown ones (<see cref="ListBox{T, TKey}"/>): the selection's modes and keys, typing, invoking, and Tab. The right arrow
+    /// with the shown ones (<see cref="ListBox{T, TKey}(IReadOnlySignal{IReadOnlyList{T}}, Func{T, TKey}, SelectionModel{TKey}, Func{ListRowLook{T}, Element}, ListBoxOptions{T, TKey}?)"/>): the selection's modes and keys, typing, invoking, and Tab. The right arrow
     /// opens a closed node and moves to an open node's first child, the left arrow closes an open node and moves to the parent of
     /// another, and <c>*</c> opens the focused node's siblings (<see cref="TreeActions"/>). Closing a node that holds the focus moves the
     /// focus to it; the selection under it stays. A key leaves the selection when no node the tree has read has it, so a node under a

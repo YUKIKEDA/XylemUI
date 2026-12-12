@@ -13,7 +13,7 @@ public static partial class Primitive
     /// other with the same group's key are one group, in the order of the items. While
     /// <see cref="ListBoxOptions{T, TKey}.StickyGroupHeaders"/> is set, the default, a group's header stays at the start of the viewport
     /// while its rows scroll under it. Assistive technology reads each group as a group named by its header, its items under it, and
-    /// an item's place and count within its group. Everything else is as in <see cref="ListBox{T, TKey}"/>.
+    /// an item's place and count within its group. Everything else is as in <see cref="ListBox{T, TKey}(IReadOnlySignal{IReadOnlyList{T}}, Func{T, TKey}, SelectionModel{TKey}, Func{ListRowLook{T}, Element}, ListBoxOptions{T, TKey}?)"/>.
     /// </summary>
     /// <typeparam name="T">The type of an item.</typeparam>
     /// <typeparam name="TKey">The type of an item's key, which tells the rows apart.</typeparam>
