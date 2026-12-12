@@ -86,6 +86,8 @@
 //   datepicker --opens N       the picker of one day's calendar opened and closed N times, for a profile (row B12)
 //   datepicker --close-parts [N]  the bytes of N closings of the picker of one day, beside the focus leaving its field and coming
 //                              back with no popup (row B12)
+//   datetimefield              a segmented date and time field over the todo sample: the frames of its arrows, a digit, and Enter,
+//                              in stages, with their bytes (row B12, DateTimeFieldCost.cs)
 //   button-make                1,000 headless buttons made in a scope and taken out with it: the microseconds and bytes of each (row B7)
 //   form                       100 labelled text fields as fields of a form with a validation, and as plain rows: making them,
 //                              a keystroke that runs a validation, and FormState.Validate (row B9, FormCost.cs); with --accesskit,
@@ -296,6 +298,7 @@ return scenario switch
     "datepicker" => args.Length > 1 && args[1] == "--close-parts" ? DatePickerCost.CloseParts(Number(2, 1_000))
     : args.Length > 2 && args[1] == "--opens" ? DatePickerCost.Profile(Number(2, 2_000))
     : DatePickerCost.Run(),
+    "datetimefield" => DateTimeFieldCost.Run(),
     "button-make" => ButtonMakeCost.Run(),
     "text-edit" => TextEditCost.Run(),
     "form" => FormCost.Run(accessKit: args.Contains("--accesskit"), treeOnly: args.Contains("--a11y-tree")),
