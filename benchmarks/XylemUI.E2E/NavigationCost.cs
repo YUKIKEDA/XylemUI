@@ -14,16 +14,18 @@ namespace XylemUI.E2E;
 // a column of 10 items 260 wide, each a text and a box; the compact strip a column of 10 boxes 48 wide; the minimal form one box
 // 48 x 48. The content is a column of 100 rows, each a text of one word and 8 boxes of 8 x 8 (1,000 nodes).
 //
-// 1. Frames inside a band: the window's width 1,200 and 1,220 in turn. Timed in four stages: the input (the new size marked on the
-//    root), the layout pass, the batch that writes the size (the Computed runs and gives the same band), and the rest of the frame
-//    (the draw stage). Its bytes over 1,000 whole frames. Then the same tree with no LayoutSizeState and the band fixed: the difference
-//    is the cost of writing and comparing the size.
+// 1. Frames inside a band: the window's width 1,200 and 1,220 in turn. Timed in three stages: the input (the new size marked on the
+//    root), the layout pass (with the layouts it runs counted), and the batch that writes the size (the Computed runs and gives the
+//    same band); then whole frames, whose median less the stages' is the draw stage (a frame after a layout run apart draws
+//    nothing). Its bytes over 1,000 whole frames. Then the same tree with no LayoutSizeState and the band fixed: the difference is
+//    the cost of writing and comparing the size.
 // 2. Frames that cross a band: 1,100 and 900 in turn (the left pane and the compact strip), and 700 and 600 (the strip and the minimal
-//    form). Timed in five stages: the input, the first layout pass, the batch (the Show disposes one pane and makes the other), the
-//    second layout pass, and the rest of the frame. Each whole frame is checked to run two layout passes. The bytes of a frame, the
-//    median of 31.
+//    form), each direction apart. Timed in five stages: the input, the first layout pass, the batch (the Show disposes one pane and
+//    makes the other), the second layout pass, and the rest of the frame, with the layouts of each pass counted. Then whole frames,
+//    each checked to run two layout passes, with their bytes.
 // 3. An effect that changes the tree after every layout: it reads the left pane's size (a second LayoutSizeState) and writes the
-//    pane's width, 260 or 261, the other one each time, so that every layout makes a new request. A frame stops at 10 layout passes; its time, and the passes, checked.
+//    pane's width, 260 or 261, the other one each time, so that every layout makes a new request. A frame stops at 10 layout passes;
+//    its time, and the passes, checked.
 internal static class NavigationCost
 {
     private const int Samples = 31;
@@ -77,6 +79,7 @@ internal static class NavigationCost
         private int _band = -1;
         private int _bandChanges;
         private int _writes;
+        private int _runs;
 
         public NavigationScene(bool withSize, bool endless)
         {
@@ -137,6 +140,7 @@ internal static class NavigationCost
 
             _frames.Resize(new Size(1_200, 800), 1);
             _frames.RunFrame();
+            _tree.LayoutRunHook = _ => _runs++;
         }
 
         public int ContentNodes { get; private set; }
@@ -154,27 +158,43 @@ internal static class NavigationCost
             var input = new double[Samples];
             var layout = new double[Samples];
             var publish = new double[Samples];
-            var draw = new double[Samples];
+            var runs = new double[Samples];
             for (int i = 0; i < Samples; i++)
             {
                 width = width == 1_200 ? 1_220 : 1_200;
                 long start = Stopwatch.GetTimestamp();
                 Invalidation.NotifyWindowResized(_tree, _root, new Size(width, 800));
                 long changed = Stopwatch.GetTimestamp();
+                _runs = 0;
                 LayoutEngine.RunLayoutPass(_tree);
                 long laidOut = Stopwatch.GetTimestamp();
+                runs[i] = _runs;
                 _tree.PublishLayoutValues();
                 long written = Stopwatch.GetTimestamp();
                 _frames.RunFrame();
-                long drawn = Stopwatch.GetTimestamp();
                 input[i] = Stopwatch.GetElapsedTime(start, changed).TotalMicroseconds;
                 layout[i] = Stopwatch.GetElapsedTime(changed, laidOut).TotalMicroseconds;
                 publish[i] = Stopwatch.GetElapsedTime(laidOut, written).TotalMicroseconds;
-                draw[i] = Stopwatch.GetElapsedTime(written, drawn).TotalMicroseconds;
                 Check(band: 2, passes: 0);
             }
 
-            Write(report, name, ("input", input), ("layout", layout), ("publish", publish), ("draw_stage", draw));
+            Write(report, name, ("input", input), ("layout", layout), ("publish", publish));
+            report.Number($"{name}_layout_runs_p50", Median(runs));
+
+            // The frame after a layout run apart draws nothing (the layout's changes are what ask for the list): the draw stage is
+            // the whole frame's median less the stages' (bench.mdc, "skip the stage and take the difference").
+            var whole = new double[Samples];
+            for (int i = 0; i < Samples; i++)
+            {
+                width = width == 1_200 ? 1_220 : 1_200;
+                long start = Stopwatch.GetTimestamp();
+                Frame(width);
+                whole[i] = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
+                Check(band: 2, passes: 1);
+            }
+
+            report.Number($"{name}_frame_us_p50", Median(whole));
+            report.Number($"{name}_frame_us_max", whole.Max());
             int changes = _bandChanges;
             long before = GC.GetAllocatedBytesForCurrentThread();
             for (int i = 0; i < Frames; i++)
@@ -207,53 +227,75 @@ internal static class NavigationCost
                 Frame(width);
             }
 
-            var input = new double[Samples];
-            var layout = new double[Samples];
-            var publish = new double[Samples];
-            var second = new double[Samples];
-            var draw = new double[Samples];
-            for (int i = 0; i < Samples; i++)
+            // The samples of each direction apart: [0] to the lower band, [1] back to the higher one.
+            var input = new List<double>[] { [], [] };
+            var layout = new List<double>[] { [], [] };
+            var publish = new List<double>[] { [], [] };
+            var second = new List<double>[] { [], [] };
+            var draw = new List<double>[] { [], [] };
+            var firstRuns = new List<double>[] { [], [] };
+            var secondRuns = new List<double>[] { [], [] };
+            for (int i = 0; i < 2 * Samples; i++)
             {
                 width = width == from ? to : from;
+                int d = width == from ? 1 : 0;
                 long start = Stopwatch.GetTimestamp();
                 Invalidation.NotifyWindowResized(_tree, _root, new Size(width, 800));
                 long changed = Stopwatch.GetTimestamp();
+                _runs = 0;
                 LayoutEngine.RunLayoutPass(_tree);
                 long laidOut = Stopwatch.GetTimestamp();
+                firstRuns[d].Add(_runs);
                 _tree.PublishLayoutValues();
                 long written = Stopwatch.GetTimestamp();
+                _runs = 0;
                 LayoutEngine.RunLayoutPass(_tree);
                 long again = Stopwatch.GetTimestamp();
+                secondRuns[d].Add(_runs);
                 _frames.RunFrame();
                 long drawn = Stopwatch.GetTimestamp();
-                input[i] = Stopwatch.GetElapsedTime(start, changed).TotalMicroseconds;
-                layout[i] = Stopwatch.GetElapsedTime(changed, laidOut).TotalMicroseconds;
-                publish[i] = Stopwatch.GetElapsedTime(laidOut, written).TotalMicroseconds;
-                second[i] = Stopwatch.GetElapsedTime(written, again).TotalMicroseconds;
-                draw[i] = Stopwatch.GetElapsedTime(again, drawn).TotalMicroseconds;
+                input[d].Add(Stopwatch.GetElapsedTime(start, changed).TotalMicroseconds);
+                layout[d].Add(Stopwatch.GetElapsedTime(changed, laidOut).TotalMicroseconds);
+                publish[d].Add(Stopwatch.GetElapsedTime(laidOut, written).TotalMicroseconds);
+                second[d].Add(Stopwatch.GetElapsedTime(written, again).TotalMicroseconds);
+                draw[d].Add(Stopwatch.GetElapsedTime(again, drawn).TotalMicroseconds);
                 Check(band: width == from ? high : low, passes: 0);
             }
 
-            Write(report, name, ("input", input), ("layout", layout), ("publish", publish), ("second_layout", second), ("draw_stage", draw));
-            var whole = new double[Samples];
-            var bytes = new double[Samples];
-            for (int i = 0; i < Samples; i++)
+            var whole = new List<double>[] { [], [] };
+            var bytes = new List<double>[] { [], [] };
+            for (int i = 0; i < 2 * Samples; i++)
             {
                 width = width == from ? to : from;
+                int d = width == from ? 1 : 0;
                 long before = GC.GetAllocatedBytesForCurrentThread();
                 long start = Stopwatch.GetTimestamp();
                 Frame(width);
                 long end = Stopwatch.GetTimestamp();
-                bytes[i] = GC.GetAllocatedBytesForCurrentThread() - before;
-                whole[i] = Stopwatch.GetElapsedTime(start, end).TotalMicroseconds;
+                bytes[d].Add(GC.GetAllocatedBytesForCurrentThread() - before);
+                whole[d].Add(Stopwatch.GetElapsedTime(start, end).TotalMicroseconds);
                 Check(band: width == from ? high : low, passes: 2);
             }
 
-            report.Number($"{name}_frame_us_p50", Median(whole));
-            report.Number($"{name}_frame_us_max", whole.Max());
-            report.Number($"{name}_bytes_p50", Median(bytes));
-            report.Number($"{name}_bytes_min", bytes.Min());
-            report.Number($"{name}_bytes_max", bytes.Max());
+            for (int d = 0; d < 2; d++)
+            {
+                string side = $"{name}_{(d == 0 ? "down" : "up")}";
+                Write(
+                    report,
+                    side,
+                    ("input", [.. input[d]]),
+                    ("layout", [.. layout[d]]),
+                    ("publish", [.. publish[d]]),
+                    ("second_layout", [.. second[d]]),
+                    ("draw_stage", [.. draw[d]]),
+                    ("frame", [.. whole[d]])
+                );
+                report.Number($"{side}_layout_runs_p50", Median([.. firstRuns[d]]));
+                report.Number($"{side}_second_layout_runs_p50", Median([.. secondRuns[d]]));
+                report.Number($"{side}_bytes_p50", Median([.. bytes[d]]));
+                report.Number($"{side}_bytes_min", bytes[d].Min());
+                report.Number($"{side}_bytes_max", bytes[d].Max());
+            }
         }
 
         // Whole frames of a width change inside the left band, whose effect changes the tree after every layout: each runs 10 passes.
