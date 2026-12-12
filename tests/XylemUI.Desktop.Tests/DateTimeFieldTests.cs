@@ -315,6 +315,106 @@ public sealed class DateTimeFieldTests
     }
 
     /// <summary>
+    /// A field writes only what its segments were edited to: the focus passing through it, or Enter in it, with no segment edited
+    /// keeps the value the app wrote, though the segments show less of it (no seconds, no fractions), as does a value the app writes
+    /// over an edit; an edit writes the value at the field's precision (design §13.1, "キーと文字").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field without seconds of 2000-01-05 14:30:45.123; a time field without seconds of 14:30:45.
+    ///
+    /// Steps:
+    /// - Focus the first field's month and press Tab, which leaves the field; focus its month again and press Enter. Focus the time
+    ///   field's hour and press Tab. Focus the first field's minutes, press Up, have the app write 2000-01-06 09:15:20.500, and
+    ///   press Tab. Then focus the minutes, press Up, then Enter.
+    ///
+    /// Expected:
+    /// - Both values the same until the app's write, which then stays, the edit before it undone; after the last edit, 2000-01-06
+    ///   09:16:00.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task FocusPassing_KeepsTheValue_AndAnEditWritesIt()
+    {
+        var written = new DateTime(2000, 1, 5, 14, 30, 45, 123);
+        Signal<DateTime?> value = Signal.Create<DateTime?>(written);
+        Signal<TimeOnly?> time = Signal.Create<TimeOnly?>(new TimeOnly(14, 30, 45));
+        await using Scene scene = await Scene.StartAsync(() => Row(DateTimeField(value), TimeField(time)));
+
+        _ = scene.App.Focus(scene.Segment(0));
+        _ = scene.App.Keyboard.Press(Key.Tab);
+        DateTime? passed = value.Peek();
+        _ = scene.App.Focus(scene.Segment(0));
+        _ = scene.App.Keyboard.Press(Key.Enter);
+        DateTime? entered = value.Peek();
+        _ = scene.App.Focus(scene.Segment(6));
+        _ = scene.App.Keyboard.Press(Key.Tab);
+        TimeOnly? timePassed = time.Peek();
+        _ = scene.App.Focus(scene.Segment(4));
+        _ = scene.App.Keyboard.Press(Key.Up);
+        var later = new DateTime(2000, 1, 6, 9, 15, 20, 500);
+        value.Set(later);
+        _ = scene.App.PumpAndSettle();
+        _ = scene.App.Keyboard.Press(Key.Tab);
+        DateTime? overwritten = value.Peek();
+        _ = scene.App.Focus(scene.Segment(4));
+        _ = scene.App.Keyboard.Press(Key.Up);
+        _ = scene.App.Keyboard.Press(Key.Enter);
+
+        Assert.Equal((written, written, later), (passed, entered, overwritten));
+        Assert.Equal(new TimeOnly(14, 30, 45), timePassed);
+        Assert.Equal(new DateTime(2000, 1, 6, 9, 16, 0), value.Peek());
+    }
+
+    /// <summary>
+    /// A click on a segment makes it the active one and starts its typing again, also when it has the focus already; the default
+    /// range ends a hundred years after today (design §13.1, "キーと文字" and "誤り").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field of 2000-01-05 13:05 writing to a signal of problems; today is 2000-01-01.
+    ///
+    /// Steps:
+    /// - Focus the month and type 1; click the month and type 2, then Enter. Type 2100 into the year with a fresh start, 1 into the
+    ///   month, 1 into the day, Enter; then 2 into the day, Enter.
+    ///
+    /// Expected:
+    /// - 2000-02-05 13:05 (the click started the month again; without it, 12 would be typed); 2100-01-01 13:05 and no problem; out of
+    ///   the range with 2100-01-02, the value staying.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Click_StartsTheSegmentAgain_AndTheDefaultMaxIsAHundredYears()
+    {
+        Signal<DateTime?> value = Signal.Create<DateTime?>(Afternoon);
+        Signal<DateInputProblem?> problem = Signal.Create<DateInputProblem?>(null);
+        await using Scene scene = await Scene.StartAsync(() => DateTimeField(value, new DateTimeFieldOptions { Problem = problem }));
+
+        _ = scene.App.Focus(scene.Segment(0));
+        _ = scene.App.Keyboard.Type("1");
+        scene.App.Pointer.Click(scene.Segment(0));
+        _ = scene.App.Keyboard.Type("2");
+        _ = scene.App.Keyboard.Press(Key.Enter);
+        DateTime? clicked = value.Peek();
+        _ = scene.App.Focus(scene.Segment(2));
+        _ = scene.App.Keyboard.Type("2100");
+        _ = scene.App.Focus(scene.Segment(0));
+        _ = scene.App.Keyboard.Type("1");
+        _ = scene.App.Focus(scene.Segment(1));
+        _ = scene.App.Keyboard.Type("1");
+        _ = scene.App.Keyboard.Press(Key.Enter);
+        (DateTime?, DateInputProblem?) last = (value.Peek(), problem.Peek());
+        _ = scene.App.Focus(scene.Segment(1));
+        _ = scene.App.Keyboard.Type("2");
+        _ = scene.App.Keyboard.Press(Key.Enter);
+
+        Assert.Equal(new DateTime(2000, 2, 5, 13, 5, 0), clicked);
+        Assert.Equal((new DateTime(2100, 1, 1, 13, 5, 0), null), last);
+        Assert.Equal(new DateInputProblem(DateInputError.OutOfRange, new DateOnly(2100, 1, 2)), problem.Peek());
+        Assert.Equal(new DateTime(2100, 1, 1, 13, 5, 0), value.Peek());
+    }
+
+    /// <summary>
     /// Control+V and Shift+Insert read the text of a date and a time into the segments, and text that is not one leaves them and is
     /// unreadable; Control+C and Control+Insert write the value of the segments as the field's text, and nothing while they make none; a field with seconds reads
     /// and writes them (design §13.1, "文字の解析の使い所"; Issue #1002, PR 3's questions 5 and 11).
@@ -500,35 +600,45 @@ public sealed class DateTimeFieldTests
 
     /// <summary>
     /// A field whose Use24HourFormat is null follows the window's setting (Localization.Use24HourFormat): when it changes, the
-    /// segments are made again in the other form of the hours, with the value kept.
+    /// segments are made again in the other form of the hours from the value, which a segment emptied before it no longer changes.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A field of 2000-01-05 13:05 in en, the window's setting off.
+    /// - A field of 2000-01-05 13:05:30 in en, the window's setting off.
     ///
     /// Steps:
-    /// - Read the segments; turn the window's setting on; read them again.
+    /// - Read the segments; focus the minutes, press Backspace, and focus the box after the field (unreadable); turn the window's
+    ///   setting on; read the segments again; focus the month, then the box after the field.
     ///
     /// Expected:
-    /// - 1, 5, 2000, 1, 05, PM; then 1, 5, 2000, 13, 05.
+    /// - 1, 5, 2000, 1, 05, PM; then 1, 5, 2000, 13, 05; the value still 2000-01-05 13:05:30.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
     public async Task TheWindowsHours_AreFollowed()
     {
-        await using Scene scene = await Scene.StartAsync(() => DateTimeField(Signal.Create<DateTime?>(Afternoon)));
+        var written = new DateTime(2000, 1, 5, 13, 5, 30);
+        Signal<DateTime?> value = Signal.Create<DateTime?>(written);
+        await using Scene scene = await Scene.StartAsync(() => DateTimeField(value));
 
         string[] twelve = scene.Texts();
+        _ = scene.App.Focus(scene.Segment(4));
+        _ = scene.App.Keyboard.Press(Key.Back);
+        _ = scene.App.Focus(scene.After);
         scene.App.SetUse24HourFormat(true);
         _ = scene.App.PumpAndSettle();
+        string[] twentyFour = scene.Texts();
+        _ = scene.App.Focus(scene.Segment(0));
+        _ = scene.App.Focus(scene.After);
 
         Assert.Equal(["1", "5", "2000", "1", "05", "PM"], twelve);
-        Assert.Equal(["1", "5", "2000", "13", "05"], scene.Texts());
+        Assert.Equal(["1", "5", "2000", "13", "05"], twentyFour);
+        Assert.Equal(written, value.Peek());
     }
 
     /// <summary>
     /// What assistive technology reads, in the shape chosen after spike S3 (design §13.1, "区切られた欄", "a11y"; Issue #1002, comment 7643323527):
-    /// the field a group, required and invalid as it is; each segment a spin button named by its field, its text the value, its
+    /// the field a group, required and invalid as it is; each segment a spin button named by its kind, its text the value, its
     /// number in its range; a range's fields named Start Date and End Date; Increment and Decrement step a segment.
     /// </summary>
     /// <remarks>
