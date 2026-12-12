@@ -1059,7 +1059,7 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
     3. **重みの区画に部屋が無い時（問い 16）:** 重みの区画の幅の和が 0 の時（画素の区画の隣で 0 まで縮めた時）は、区画と線が残した部屋から 1 画素あたりの重みを求め、残った部屋が無ければ 1 画素を 1 の重みにする。区切りは動けなくならない
     4. **縮んだ画素の区画を動かす起点（問い 17）:** 利用者が区切りを動かす時は、layout の幅から動かし、その値を `Size` に書く（Avalonia の `GridSplitter.cs` 721〜722・688 行目、WinUI の `TableView.cpp` 4423〜4424 行目）。窓の大きさが変わって縮んだ時は、`Size` を書き換えない（問い 4）
     5. **たたんだ主の区画の範囲（問い 18）:** 値は見えている大きさの 0 で、最小を 0 まで広げた、今届く範囲を出す（問い 2 と同じ考え）
-- **Expander（9 巡目。形は 1 巡目の 11 で決定）:** `Signal<bool>` で開け閉めし、閉じた中身は保ったまま隠す（Flutter の `Expansible.maintainState` の既定 true）。向きは `Down` と `Up` で（WinUI の `Expander.idl` 46〜50 行目）、横の向きは持たない（横に開いて場所を取る区画は SplitView のたたむ動きと行 B5 の NavigationView が持つ）。開く前に取り消す口は持たない（WinUI の `ExpanderExpandingEventArgs` も何も持たない、`Expander.idl` 55〜58 行目）。開け閉めの高さは、中身を切り抜く箱に倍率（行 L14 の `LayoutStyle.HeightFactor`、0〜1）を付け、その値を動かす。倍率は、その layout で求めた中身の高さに掛ける（3 巡目の 1 で決定、Flutter の `Expansible` の `Align(heightFactor:)` と同じ形。下の「3 巡目で決めたこと」の 1）
+- **Expander（9 巡目。形は 1 巡目の 11 で決定）:** `Signal<bool>` で開け閉めし、閉じた中身は保ったまま隠す（Flutter の `Expansible.maintainState` の既定 true）。向きは `Down` と `Up` で（WinUI の `Expander.idl` 46〜50 行目）、横の向きは持たない（横に開いて場所を取る区画は SplitView のたたむ動きと行 B5 の NavigationView が持つ）。開く前に取り消す口は持たない（WinUI の `ExpanderExpandingEventArgs` も何も持たない、`Expander.idl` 55〜58 行目）。開け閉めの高さは、中身を切り抜く箱に倍率（行 L14 の `LayoutStyle.HeightFactor`、0〜1）を付け、その値を動かす。倍率は、その layout で求めた中身の高さに掛ける（3 巡目の 1 で決定、Flutter の `Expansible` の `Align(heightFactor:)` と同じ形。下の「3 巡目で決めたこと」の 1）。倍率がどの高さに掛かり、何が倍率に勝つかは §3.2「高さの倍率」（行 L14）にある。倍率は中身を切らないので、Expander は中身を包む箱に `Overflow.Clip` を付ける
   - **閉じた中身（4 巡目の 7 で決定。PR #1091 のレビューの O1）:** 中身（`content`）は初めて開いた時に作り、以後は保つ。閉じ終えたら中身の箱を `Hidden` で隠し、中身の Scope を止める（`Scope.Pause`。Stack と同じ）。開け閉めの間は隠さず、倍率を 0 と 1 の間で動かす。閉じ終えた時は `Hidden` にするので、倍率 0 のまま止めることはない。倍率だけで閉じると、Tab とナレーターが高さ 0 の中身に届くためである。Flutter の `Expansible` も、閉じ終えた中身を `Offstage` で隠し、`TickerMode` で止める（`widgets/expansible.dart` 454〜459 行目）。閉じている中身を作らないのは、Flutter の `ExpansionTile` の既定（`maintainState` が false、`material/expansion_tile.dart` 131 行目）と同じである。Accordion の区画も同じにする
 - **Accordion（9 巡目。閉じ方は 1 巡目の 12 で決定）:** 1 つだけ開く形（`Signal<TKey?>`）と、いくつも開く形（キーの集合）を持つ。1 つだけ開く形で開いている見出しを押すと閉じ、全部が閉じた状態（null）を許す（Flutter の `ExpansionPanelList.radio`、`material/expansion_panel.dart` 358 行目）。`Collapsible = false` では閉じず、上の a11y の表のとおり示す（Fluent v9 の既定、`useAccordion.ts` 55〜56 行目）。区画は Expander と同じく閉じた中身を保つ
 - **GroupBox（9 巡目）:** 見出しで名前の付く Group で、見出しにアクセスキーを持つ。アクセスキーは見出しの文字の書き方（§13.1「窓全体のアクセスキー・Label・メニューバー」）で付け、押すと中の最初のフォーカスできるノードへ動く
@@ -1121,7 +1121,7 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
      - **一覧から消えた項目の子（8-3）:** Stack が作った子（Stack が Scope を持つ子）は、一覧から消えた時に捨てる。外の Scope が持つ中身（行 DK1 のドックが持つ中身）は捨てず、木から外すだけにする（9 巡目と行 RP1）。zed の `Pane` も閉じたタブの項目を捨てる（`crates/workspace/src/pane.rs` 2135 行目の `_remove_item`）
      - **単位と DPI（8-4）:** `KeyboardStep` と `HitThickness` は論理画素で持ち、DPI が変わっても値を変えない。Avalonia の `GridSplitter.KeyboardIncrement`（`GridSplitter.cs` 46〜47 行目）と Windows Community Toolkit の `SizerBase.KeyboardIncrement`（`components/Sizers/src/SizerBase.Properties.cs` 74〜75 行目）も論理単位である
      - **決まった規則から出ること:** SplitView の区画が 0 個なら何も描かない。Stack の一覧が空なら何も見せず、大きさは 0 である（1 巡目の 3 と 2）。Stepper と Accordion の項目が 0 個なら何も描かず、シグナルは書き換えない（1 巡目の 3）。隠した子は `Hidden` で木に残るので、子の中のスクロールの位置は保たれる（9 巡目と上の 7）
-- **名前のある行が決めること:** 倍率を min-content と max-content の計測にも掛けるか、倍率 0 と 1 の意味、幅の倍率を足すかは、行 L14 の Grill で決める。Viewbox の中身に倍率を持つノードがある時の計測も、同じ Grill で扱う。区切りの SetValue を UIA のどこが断ったかは、行 AX2 で上流の直しを入れた後に、UIA のクライアントのテストで値が届くことを確かめて閉じる
+- **名前のある行が決めること:** 倍率を min-content と max-content の計測にも掛けるか、倍率 0 と 1 の意味、幅の倍率を足すかは、行 L14 の Grill で決めた（Issue #1281 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1281#issuecomment-7650265980 ）。計測にも掛け、0 は高さ 0、1 は何も変えず、幅の倍率は持たない。Viewbox の中身に倍率を持つノードがある時は、Viewbox が中身を測った大きさ（倍率を掛けた後の高さ）に合わせる。規則は §3.2「高さの倍率」にある。区切りの SetValue を UIA のどこが断ったかは、行 AX2 で上流の直しを入れた後に、UIA のクライアントのテストで値が届くことを確かめて閉じる
 - **設計の PR で測ったこと（1 巡目の前提の 3 つと、区切りの読み取り専用。記録は `docs/benchmarks/b3-design.md`）:** NativeAOT の Release で、論理プロセッサ 2 に固定し、2 つの形を交互に 8 回ずつ（区切りは 6 回）流した。範囲は各回の中央値の最小〜最大である。場面は作業用で、`main` には入れていない
 
   1. **隠したタブの Scope（20 タブ × 2,000 ノード、19 を隠す。各タブに時計のシグナルを読む Effect が 20）:** 止める形と止めない形で、40,022 ノードの木の管理ヒープは同じ 94.5 MB だった。`Scope.Pause` はノードを保つので、メモリは変わらない。何もしないフレームは、どちらも 0.1 µs だった（変わったものが無いので、layout も描く段も走らない）。違いは、時計が進むフレームの入力の段だけである。止める形は Effect が 20 回走って 1.5〜1.7 µs、止めない形は 400 回走って 13.7〜20.2 µs だった（最大の 20.2 µs の回は、走り終えた時の CPU の負荷が 90 % で、ほかの `dotnet` のプロセスが走っていた。排他のロック（`.dev/gate-lock.md`）は、ロックを通る実行どうしを順にするだけで、ほかのセッションのビルドのような、ロックを通らないプロセスは止めない）。Effect 1 回あたり約 33 ns で、Effect の数に比例する。割り当ては、どちらも 1,000 フレームで 0 バイトだった。止める形（1 巡目の前提、9 巡目の決定）を保つ
@@ -1281,6 +1281,9 @@ public sealed record TreeOptions<T, TKey> where TKey : notnull
 
 public enum CheckState : byte { Unchecked, Checked, Mixed }
 
+public static Element TreeDisclosure(this Element element);   // 行の見た目の中の開閉の印（実装の 6 つ目の問い 37 で決定）
+public static Element TreeCheck(this Element element);        // 行の見た目の中のチェックボックス（実装の 6 つ目の問い 39 で決定）
+
 public sealed record TableColumn<T, TColumnKey>(TColumnKey Key, Func<Element> Header, Func<IReadOnlySignal<T>, Element> Cell,
     Signal<ColumnWidth> Width)   // 列のキーの型は 3 巡目の 7、幅の状態の置き場所は 3 巡目の 9 で決定
 {
@@ -1388,6 +1391,16 @@ public sealed record CheckRowOptions
   - **祖先を上に残す（2 巡目の 10）:** `StickyAncestors` を持ち、既定は切る。入れると、一番上に見えている行の祖先を深さの順に上に重ねる。重ねた行を押すと、その節へスクロールしてフォーカスする。重ねた行は a11y の木に足さない（元の行と二重になるため）。zed は既定で入れている（`assets/settings/default.json` 944〜945 行目）が、部品としてのツリーを持つ WinUI・Avalonia・Flutter は持たない
   - **平らにしたツリーの a11y（2 巡目の 11）:** a11y の木の中で、TreeItem を親の TreeItem の下に入れ子にする。Active の行の祖先の行が作られていない時は、その祖先の節を、行のノードなしで、キーと名前（`textOf`）から書く。位置と数は兄弟の組で数え、数は親の節（入れ物）に書き（§4.4.1「数は入れ物に」）、`Level` も書く。WinUI の TreeView は平らな ListView の行から節の木をたどって位置と数と深さを出す（`controls/dev/TreeView/TreeViewItemAutomationPeer.cpp` 110〜128・131〜146・149〜161 行目）。§3.4.2「平らに並べたツリー」に Core の側を書いた
   - 打って探すのは、開いている節だけである（APG。10 巡目）
+  - **実装の 6 つ目が問うた 5 つ（問い 37〜41）:** 2026-12-12 にオーナーがすべて推奨のとおりに決めた（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7646352135)）。37〜39 と 40・41 をそれぞれまとめて答えた。上流は WinUI の `3f2cbed9`、Avalonia 12.1.4、Flutter 3.47.8、zed v1.25.3、AccessKit v0.25.1 で読んだ
+    - **ポインタでの開け閉め（問い 37）:** 行の見た目が、行の中のノードに印 `.TreeDisclosure()` を付ける。そこを押すと節を開け閉めする。マウスは押した時、タッチとペンは離した時（クリック）に働く。選択は変えず、Tab で止まらず、a11y の木にも出さない（役 `Excluded`）。子の無い節の印を押すと、行を押したのと同じになる。WinUI の `TreeViewItem.cpp` 717〜733 行目の形である
+    - **ダブルクリック（問い 38）:** `OnInvoke` があればそれを呼び、無ければ節を開け閉めする。Avalonia の `TreeViewItem.cs` 381〜388 行目の形である
+    - **チェックの節（問い 39）:** 行の見た目が、チェックボックスにするノードに印 `.TreeCheck()` を付ける。そのノードは行とは別の a11y の節で、役 CheckBox、名前は `textOf`、状態は `Toggled`（一部は Mixed）である。支援技術の Click でチェックを切り替える。AccessKit は選べる項目に Toggle を出さないので（`adapters/windows/src/node.rs` 576〜577 行目）、行に Toggled を書く形は退けた。チェックのあるツリーでは、Space がフォーカスのある行のチェックを切り替え、Ctrl+Space と Shift+Space が選ぶ。答えが挙げたのは Ctrl+Space だけで、Shift+Space は一覧のキーの表（Extended の範囲の選択）をそのまま引き継いだものである。`Checked` の無いツリーで `.TreeCheck()` を使うと、`InvalidOperationException` を投げる
+    - **キー（問い 40）:** 文脈は `ListBox tree` である。右は `tree::Expand`、左は `tree::Collapse`、`*` は `tree::ExpandSiblings` で、ほかは一覧のキーのままである。`tree::ExpandSubtree` と `tree::CollapseAll` にキーは置かない（2 巡目の 4）
+    - **選択の範囲（問い 41）:** Shift の範囲は見えている行だけを取る。Ctrl+A は、閉じた節の中も含めて全部を補集合の形で選ぶ。選んだ数（`Count`）は、読んだ節の数から数える。選択からキーが外れるのは、読んだ節のどれもそのキーを持たない時で、閉じた節の中の節も読んだ節に入る。一度も開いていない節の子は読まない
+  - **実装の 6 つ目で、決まったことから従う形:** (1) 行のキーは（節のキー、深さ）にする。`TreeRowLook.Level` は値（3 巡目で決めた API）なので、別の深さへ動いた節は行を作り直す。(2) 節の子の並びは、初めて開いた時に `children` から受け、節が木にある間はそれを読み続ける（問い 41）。木から消えた節の並びは手放し、戻ってきた節は、開いた時にまた受ける。消えた節への参照を残さないためである。(3) 子の無い節の開閉の印を押すと、行を押したのと同じになる。WinUI の `TreeViewItem.cpp` 721〜727 行目が、葉の隠れた印への押下を項目へ通す形である（問い 37）。(4) ツリーでは、囲んで選ぶことと並べ替え（`OnMove`）は働かない。`TreeOptions` にその欄が無いためである。(5) `*` は止めたキーなので、Windows はその文字を送らず（`WM_CHAR` が来ない、§4.9）、打って探すのには入らない。(6) 行を作っていない祖先の a11y の情報は、キーごとに覚え、名前と深さと選択が変わった時だけ作り直す。`VirtualOptions.AccessibleItem` の契約（フレームの道で割り当てない）に従う
+  - **実装の 6 つ目が問うた 2 つ（問い 42・43）:** 2026-12-12 にオーナーがどちらも推奨のとおりに決めた（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7647178957)）
+    - **同じキーの節（問い 42）:** 同じキーが木の中に 2 回出た時（自分の子孫に自分がいる循環も含む）は、後から出た節をその下の節ごと除き、変更ごとに `ErrorReporting` へ 1 回知らせる。キーで 1 つの節を指す決まり（§3.4）を守り、循環するデータでも木が終わる。一覧の前例は問い 27 の形（`ListBox.Groups.cs` で 1 回知らせて続ける）である。WinUI・Avalonia・Flutter のツリーはキーを持たず、節のオブジェクトで見分けるので、前例が無い。`VirtualFor` と同じく例外を投げる形と、知らせずに除く形は退けた
+    - **つないだチェックの祖先（問い 43）:** 祖先は、子が全部チェックの時だけチェックの集合に入れ、一部やなしでは外す。一部の節で Space（とチェックの節の Click）を押すと、子孫を全部チェックにする。WinUI の TreeView の形で、選んだ節の一覧は Selected の節だけを持ち（`controls/dev/TreeView/ViewModel.cpp` 1076〜1084 行目）、Selected でない節で Space を押すとチェックにする（`TreeViewItem.cpp` 54〜60 行目）。祖先を集合に書かない形（アプリが「全部がチェック済み」を集合から読めない）と、一部の節の切り替えで全部を外す形は退けた
 - **表（9 巡目、1 巡目の 15〜17・20 で決定）:** 読むだけの表と行 DG1 の編集できる表は、1 つの列と行の形にする。列は安定したキーを持つ型付きの定義で、セルは（行のキー、列のキー）で見分け、列の幅は行の外の状態に持つ。見出しには並べ替えの印と絞り込みのボタンの場所を置き、見出しを押しての並べ替えは行 DG1 である。行の入れ物は、固定の区画に分けられる形にする。キーの文脈の名前は `Table` である
   - **横のスクロール（1 巡目の 15）:** `VirtualFor` の箱が、スクロールの軸のほかに交差軸もスクロールする（交差軸は仮想化しない）。行の交差軸の大きさは、箱の内容の幅か、行が求める幅の大きい方である。見出しは箱の外に置き、同じ横の位置を読む。Avalonia の TableView は 1 つの ScrollViewer で縦と横にスクロールし（`src/Avalonia.Themes.Fluent/Controls/TableView.xaml` 84 行目）、見出しは横の位置に付いていく（`Presenters/TableViewColumnHeadersPresenter.cs` 71・101 行目）。設計の PR で、縦の箱を横の箱で包む形と費用を比べた（下の「設計の PR で測ったこと」の 3）
   - **列の仮想化（2 巡目の 7）:** 行の中のセルは、見えている列と、その前後の `CacheExtent` の列だけを作る。列の幅の累積の和（行の大きさのキャッシュと同じ Fenwick 木）から見えている列の範囲を引く。セルの同一性は（行のキー、列のキー）なので、横にスクロールしても残る列のセルは作り直さない。「中身に合わせる」の列は作ったセルだけを測り、まだ作っていない列は見積もりの幅にする。TreeDataGrid の形である（`Primitives/TreeDataGridCellsPresenter.cs` 12・32 行目、`Primitives/TreeDataGridColumnarPresenterBase.cs` 26〜34 行目）。設計の PR で、作る列の数と隠し方で縦のスクロールの費用がどう変わるかを測った（下の「設計の PR で測ったこと」の 3）。列を仮想化した形と全部の列を作る形の比べは、実装の 7 つ目が 10 万行 × 100 列で測り（2 巡目の 16 の 7）、仮想化した形が縦のスクロールで遅ければ持ち帰る
@@ -1439,11 +1452,12 @@ public sealed record CheckRowOptions
 
   | 部品 | キー | 文脈 | すること | 決めた所 |
   | --- | --- | --- | --- | --- |
-  | ツリー、列のあるツリー | 右（閉じた節） | 一覧 | 開く | 2 巡目の 4・5 |
-  | 同じ | 右（開いた節） | 一覧 | 最初の子へ動く | 同じ |
-  | 同じ | 左（開いた節） | 一覧 | 閉じる | 同じ |
-  | 同じ | 左（それ以外） | 一覧 | 親へ動く | 同じ |
-  | ツリー | `*`（打った文字で比べ、Shift だけを許す。テンキーの `*` も同じ） | 一覧 | 同じ深さの兄弟をすべて開く（APG） | 2 巡目の 4 |
+  | ツリー、列のあるツリー | 右（閉じた節） | `ListBox tree`（ツリー。列のあるツリーの文脈は実装の 8 つ目で決める） | 開く（`tree::Expand`） | 2 巡目の 4・5、実装の 6 つ目の問い 40 |
+  | 同じ | 右（開いた節） | 同じ | 最初の子へ動く（`tree::Expand`） | 同じ |
+  | 同じ | 左（開いた節） | 同じ | 閉じる（`tree::Collapse`） | 同じ |
+  | 同じ | 左（それ以外） | 同じ | 親へ動く（`tree::Collapse`） | 同じ |
+  | ツリー | `*`（打った文字で比べ、Shift だけを許す。テンキーの `*` も同じ） | `ListBox tree` | 同じ深さの兄弟をすべて開く（APG。`tree::ExpandSiblings`） | 2 巡目の 4、実装の 6 つ目の問い 40 |
+  | チェックのあるツリー | Space | `ListBox tree` | フォーカスのある行のチェックを切り替える。Ctrl+Space と Shift+Space は上の一覧の表のとおり選ぶ（Shift+Space は一覧の表から引き継いだもの） | 実装の 6 つ目の問い 39 |
   | ツリー | 既定のキー無し | — | 部分木を開く `tree::ExpandSubtree`、全部を閉じる `tree::CollapseAll` | 2 巡目の 4 |
   | 平らな表 | 左右 | — | 受けずに祖先へ渡す（文脈 `Window` の `scroll::LineLeft`・`LineRight` が表を横にスクロールする） | 2 巡目の 5 |
   | 表の見出しの行 | 左右・Home・End | 見出し | 列の見出しの間を動く | 2 巡目の 6 |
@@ -1495,6 +1509,8 @@ public sealed record CheckRowOptions
   12. NativeAOT の実行ファイルの増分: B4 の部品を使う sample の前後で比べ、ILC の map で内訳を出す
   - 部品の PR（下の 1〜12）は、自分の場面の段ごとの時間と割り当て 0 を NativeAOT の Release で測り、割り当て 0 はヘッドレスのテストでも確かめる。テーマの PR（13）は 11 と 12 を測る（2 巡目の 1）
   - 実装の 5 つ目は `listbox` の場面に、Alt+Down と Alt+Up、ドラッグ中に動くフレーム（落とす場所が変わる時と変わらない時）、落としたフレーム、CheckRow の Space の 4 つを足して測る（問い 35 で決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7642646852)）。記録は `docs/benchmarks/b4e-move.md` である
+  - 実装の 6 つ目は `tree` の場面を作り、5 と 6 に加えて、ツリーの矢印のフレームと、節を開け閉めするフレーム（開いた節の集合を書く形、3 巡目の 5）を測る。記録は `docs/benchmarks/b4f-tree.md` である
+  - **大きいツリーの開け閉め（2026-12-12 にオーナーが決定、[PR #1273 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1273#issuecomment-7650098585)）:** 実装の 6 つ目のツリーは、開け閉めのたびに平らにした並び全体を `ListBox` と `VirtualFor` に渡し直す。11,000 行で入力の段は約 0.33 ms で、費用は行の数に比例し、約 17,000 行で 0.5 ms に届く（見積もり）。`VirtualFor` と `ListBox` に並びの一部だけを差し替える口を足し、開け閉めの費用を変わった行の数に比例させる。行 P02e3（Issue #1277）で、口の形は設計の PR で決める。WinUI の TreeView も、開いた節の子孫だけを平らな並びに差し込む（`controls/dev/TreeView/ViewModel.cpp` 866〜882 行目）。実装の 6 つ目は、今の形のまま出す
   - GridView は行 P02e2 の後の実装の 12 番目で、P02e2 の場面の上に測る。PropertyGrid と設定の行のスクロールは ListBox と同じ仮想化した並びで、1 と 4 が同じ経路を測る。検索の 1 打の時間は実装の 11 番目で測る（2 巡目の 16）
 - **確かめ方:** 入力は §12.4 のキーとポインタの注入で入れる
   - Core の口のテストは、P02e の仮想化のテストと同じく `XylemUI.Desktop.Tests` のヘッドレスのテストに置く（`HeadlessApp` は `XylemUI.Testing` にあり、`XylemUI.Core.Tests` は参照しない。実装の 1 つ目で分かった）
