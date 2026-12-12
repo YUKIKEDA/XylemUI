@@ -81,15 +81,14 @@ public static partial class Primitive
         private IReadOnlyList<T>? _list;
         private int _generation;
 
-        // Whether the move since the last start has written a size.
-        private bool _moved;
-
-        // The drag: its splitter, its pointer, where it was pressed along the axis, and the panes as they were then.
+        // The drag: its splitter, its pointer, where it was pressed along the axis, the panes as they were then, and whether it has
+        // written a size.
         private Splitter? _dragged;
         private WindowInput? _input;
         private int _pointerId;
         private float _pressedAt;
         private Move _drag;
+        private bool _dragMoved;
 
         public SplitViewState(
             IReadOnlySignal<IReadOnlyList<T>> items,
@@ -454,21 +453,20 @@ public static partial class Primitive
             // Weights that add up to 0, which the layout splits equally, count as 1 each; the first write of the move makes them 1
             // (design §13.1, round 5's question 20).
             bool weighed = WeightsAreZero();
-            _moved = false;
             return new Move(Measure(splitter, weighed), front, back, weighed);
         }
 
         // Writes 1 into every weight pane shown, and makes 1 the size a double click gives back: the one move that writes the
         // signals of panes other than its two, so that they keep their shares beside the weights it writes (design §13.1, round
-        // 5's questions 20 and 21). Undone, the panes take 0 and their first sizes back.
-        private void Weigh(bool undo)
+        // 5's questions 20 and 21). During a drag, each pane keeps what it had, which Escape gives back.
+        private void Weigh()
         {
             foreach (Pane pane in _order)
             {
                 if (!pane.Described.KeepsPixels && !pane.Collapsed.Peek())
                 {
-                    Set(pane, undo ? 0 : 1);
-                    pane.Weighed(undo);
+                    pane.Weighed(save: _dragged is not null);
+                    Set(pane, 1);
                 }
             }
         }
@@ -488,21 +486,21 @@ public static partial class Primitive
 
         // Moves a splitter by a distance from where a measure had it, into its bounds: a pane that keeps pixels takes the distance,
         // and a weight the distance's share of the room, so that the other panes keep their sizes. Until the splitter has moved, a
-        // distance of 0 writes nothing: a press that does not move is not a move.
-        private void Write(in Move move, double distance)
+        // distance of 0 writes nothing: a press that does not move is not a move. Moved is the move's own: a key's, or the drag's.
+        private void Write(in Move move, double distance, ref bool moved)
         {
             double d = Math.Clamp(distance, move.Low, move.High);
-            if (!_moved)
+            if (!moved)
             {
                 if (d == 0)
                 {
                     return;
                 }
 
-                _moved = true;
+                moved = true;
                 if (move.Weighed)
                 {
-                    Weigh(undo: false);
+                    Weigh();
                 }
             }
 
@@ -527,7 +525,8 @@ public static partial class Primitive
         private void SetValue(Splitter splitter, double value)
         {
             Move move = Start(splitter);
-            Write(move, splitter.PrimaryIsFront ? value - move.FrontSize : move.BackSize - value);
+            bool moved = false;
+            Write(move, splitter.PrimaryIsFront ? value - move.FrontSize : move.BackSize - value, ref moved);
         }
 
         private void Act(in ActionEvent<SplitterAction> e)
@@ -541,10 +540,10 @@ public static partial class Primitive
             switch (e.Action.Step)
             {
                 case SplitterStep.Backward:
-                    Write(Start(splitter), -_options.KeyboardStep);
+                    Step(splitter, -_options.KeyboardStep);
                     break;
                 case SplitterStep.Forward:
-                    Write(Start(splitter), _options.KeyboardStep);
+                    Step(splitter, _options.KeyboardStep);
                     break;
                 case SplitterStep.ToMinimum:
                     ToEnd(splitter, smallest: true);
@@ -568,16 +567,17 @@ public static partial class Primitive
                         return;
                     }
 
-                    // The two panes as they were at the press, a collapsed one collapsed again.
+                    // The two panes as they were at the press, and the panes the drag weighed as they were before it, a collapsed one
+                    // collapsed again. Only a value that changed is written: a drag that moved nothing writes nothing.
                     Move drag = _drag;
-                    StopDrag();
                     Set(drag.Front, drag.FrontValue);
                     Set(drag.Back, drag.BackValue);
-                    if (drag.Weighed)
+                    foreach (Pane pane in _order)
                     {
-                        Weigh(undo: true);
+                        pane.Restore();
                     }
 
+                    StopDrag();
                     SetCollapsed(drag.Front, drag.FrontCollapsed);
                     SetCollapsed(drag.Back, drag.BackCollapsed);
                     break;
@@ -588,7 +588,14 @@ public static partial class Primitive
         private void ToEnd(Splitter splitter, bool smallest)
         {
             Move move = Start(splitter);
-            Write(move, splitter.PrimaryIsFront == smallest ? move.Low : move.High);
+            bool moved = false;
+            Write(move, splitter.PrimaryIsFront == smallest ? move.Low : move.High, ref moved);
+        }
+
+        private void Step(Splitter splitter, double distance)
+        {
+            bool moved = false;
+            Write(Start(splitter), distance, ref moved);
         }
 
         private static void SetCollapsed(Pane pane, bool collapsed)
@@ -632,7 +639,7 @@ public static partial class Primitive
             }
 
             e.Capture(new Element(_tree, splitter.Band));
-            _drag = Start(splitter);
+            (_drag, _dragMoved) = (Start(splitter), false);
             (_dragged, _input, _pointerId, _pressedAt) = (splitter, e.Input, e.PointerId, Along(e));
             splitter.Dragging.Set(true);
         }
@@ -645,7 +652,7 @@ public static partial class Primitive
             }
 
             e.StopPropagation();
-            Write(_drag, Along(e) - _pressedAt);
+            Write(_drag, Along(e) - _pressedAt, ref _dragMoved);
         }
 
         private void Up(in PointerEvent e)
@@ -680,6 +687,11 @@ public static partial class Primitive
         {
             Splitter? dragged = _dragged;
             (_dragged, _input, _drag) = (null, null, default);
+            foreach (Pane pane in _order)
+            {
+                pane.Forget();
+            }
+
             dragged?.Dragging.Set(false);
         }
 
@@ -729,8 +741,10 @@ public static partial class Primitive
             private Signal<bool>? _own;
             private bool _paused;
 
-            // The first size before a move made the weights of 0 into 1.
-            private double _initialOfZero;
+            // What the pane had before a drag made its weight of 0 into 1: its size and the size a double click gives back.
+            private bool _saved;
+            private double _savedSize;
+            private double _savedInitial;
 
             public Pane(SplitViewState<T, TKey> view, TKey key, Signal<T> item, SplitPane described)
             {
@@ -762,18 +776,30 @@ public static partial class Primitive
             // Whether the pane is collapsed: the app's signal, else one of the pane's own.
             public Signal<bool> Collapsed => Described.IsCollapsed ?? (_own ??= Signal.Create(false));
 
-            // Makes 1 the size a double click gives back, as a move gives the pane the weight 1, or gives back the one before.
-            public void Weighed(bool undo)
+            // Makes 1 the size a double click gives back, as a move gives the pane the weight 1; a drag first keeps what the pane
+            // had, once, so that a second weighing (a key before the pointer moves, then the pointer) keeps the first values.
+            public void Weighed(bool save)
             {
-                if (undo)
+                if (save && !_saved)
                 {
-                    Initial = _initialOfZero;
+                    (_saved, _savedSize, _savedInitial) = (true, Described.Size.Peek(), Initial);
                 }
-                else
+
+                Initial = 1;
+            }
+
+            // Gives the pane back what it had before the drag weighed it, the size exactly, NaN as NaN.
+            public void Restore()
+            {
+                if (_saved)
                 {
-                    (_initialOfZero, Initial) = (Initial, 1);
+                    Set(this, _savedSize);
+                    Initial = _savedInitial;
+                    _saved = false;
                 }
             }
+
+            public void Forget() => _saved = false;
 
             public void Describe(SplitPane described)
             {

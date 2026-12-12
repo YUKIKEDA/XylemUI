@@ -865,6 +865,124 @@ public sealed class SplitViewTests
     }
 
     /// <summary>
+    /// Escape gives back the weights of 0 that a drag made 1, and the sizes a double click gives back, when a key moved or tried to
+    /// move the splitter during the drag.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two views of three panes of weight 0, 304 wide: 100 each.
+    ///
+    /// Steps:
+    /// - In the first, press the first band at x 101, move the pointer to x 400, press Right at the edge, move the pointer to x
+    ///   401, press Escape, and release; read the sizes. Double-click the band; read the sizes and the widths.
+    /// - In the second, press the first band at x 101, press Right, move the pointer to x 121, press Escape, and release; read the
+    ///   sizes. Double-click the band; read the sizes and the widths.
+    ///
+    /// Expected:
+    /// - 0, 0, and 0 each time, and 100 each: the key does not make the drag weigh the panes again over what they had (design
+    ///   §13.1, round 5's questions 20 and 21).
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Escape_AfterAKeyDuringADrag_GivesBackTheWeightsOf0()
+    {
+        await using Scene edge = await Scene.StartAsync([Weight(0, "a"), Weight(0, "b"), Weight(0, "c")]);
+        edge.App.Pointer.Move(101, 50);
+        edge.App.Pointer.Down();
+        _ = edge.App.PumpAndSettle();
+        edge.App.Pointer.Move(400, 50);
+        _ = edge.App.PumpAndSettle();
+        _ = edge.Press(Key.Right);
+        edge.App.Pointer.Move(401, 50);
+        _ = edge.App.PumpAndSettle();
+        _ = edge.Press(Key.Escape);
+        edge.App.Pointer.Up();
+        _ = edge.App.PumpAndSettle();
+        (double, double, double) cancelledAtTheEdge = (edge.Size(0), edge.Size(1), edge.Size(2));
+        edge.App.Pointer.Click(101, 50);
+        edge.App.Pointer.Down(clickCount: 2);
+        edge.App.Pointer.Up();
+        _ = edge.App.PumpAndSettle();
+
+        await using Scene first = await Scene.StartAsync([Weight(0, "a"), Weight(0, "b"), Weight(0, "c")]);
+        first.App.Pointer.Move(101, 50);
+        first.App.Pointer.Down();
+        _ = first.App.PumpAndSettle();
+        _ = first.Press(Key.Right);
+        first.App.Pointer.Move(121, 50);
+        _ = first.App.PumpAndSettle();
+        _ = first.Press(Key.Escape);
+        first.App.Pointer.Up();
+        _ = first.App.PumpAndSettle();
+        (double, double, double) cancelledAfterTheKey = (first.Size(0), first.Size(1), first.Size(2));
+        first.App.Pointer.Click(101, 50);
+        first.App.Pointer.Down(clickCount: 2);
+        first.App.Pointer.Up();
+        _ = first.App.PumpAndSettle();
+
+        Assert.Equal((0.0, 0.0, 0.0), cancelledAtTheEdge);
+        Assert.Equal((0.0, 0.0, 0.0), (edge.Size(0), edge.Size(1), edge.Size(2)));
+        Assert.Equal((100f, 100f, 100f), (edge.Width(0), edge.Width(1), edge.Width(2)));
+        Assert.Equal((0.0, 0.0, 0.0), cancelledAfterTheKey);
+        Assert.Equal((0.0, 0.0, 0.0), (first.Size(0), first.Size(1), first.Size(2)));
+        Assert.Equal((100f, 100f, 100f), (first.Width(0), first.Width(1), first.Width(2)));
+    }
+
+    /// <summary>
+    /// Escape gives back exactly what the panes had before a drag weighed them, a size that is not a number included, and writes
+    /// nothing when the drag did not move.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Three panes of the sizes 0, 0, and NaN, 304 wide: 100 each, as none has a weight.
+    ///
+    /// Steps:
+    /// - Press the second band at x 203, press Escape, and release; read the sizes. Double-click the band; read the sizes.
+    /// - Press the band, move the pointer to x 223, press Escape, and release; read the sizes. Double-click the band; read the sizes
+    ///   and the widths.
+    ///
+    /// Expected:
+    /// - 0, 0, and NaN each time, and 100 each: the drag that did not move wrote nothing, and the one that moved gave back NaN and
+    ///   the sizes a double click gives back (design §13.1, round 5's questions 20 and 21).
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Escape_GivesBackExactlyWhatTheDragWeighed()
+    {
+        await using Scene scene = await Scene.StartAsync([Weight(0, "a"), Weight(0, "b"), Weight(double.NaN, "c")]);
+        scene.App.Pointer.Move(203, 50);
+        scene.App.Pointer.Down();
+        _ = scene.App.PumpAndSettle();
+        _ = scene.Press(Key.Escape);
+        scene.App.Pointer.Up();
+        _ = scene.App.PumpAndSettle();
+        (double, double, double) still = (scene.Size(0), scene.Size(1), scene.Size(2));
+        scene.App.Pointer.Down(clickCount: 2);
+        scene.App.Pointer.Up();
+        _ = scene.App.PumpAndSettle();
+        (double, double, double) stillDoubled = (scene.Size(0), scene.Size(1), scene.Size(2));
+
+        scene.App.Pointer.Down();
+        _ = scene.App.PumpAndSettle();
+        scene.App.Pointer.Move(223, 50);
+        _ = scene.App.PumpAndSettle();
+        _ = scene.Press(Key.Escape);
+        scene.App.Pointer.Up();
+        _ = scene.App.PumpAndSettle();
+        (double, double, double) moved = (scene.Size(0), scene.Size(1), scene.Size(2));
+        scene.App.Pointer.Click(203, 50);
+        scene.App.Pointer.Down(clickCount: 2);
+        scene.App.Pointer.Up();
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal((0.0, 0.0, double.NaN), still);
+        Assert.Equal((0.0, 0.0, double.NaN), stillDoubled);
+        Assert.Equal((0.0, 0.0, double.NaN), moved);
+        Assert.Equal((0.0, 0.0, double.NaN), (scene.Size(0), scene.Size(1), scene.Size(2)));
+        Assert.Equal((100f, 100f, 100f), (scene.Width(0), scene.Width(1), scene.Width(2)));
+    }
+
+    /// <summary>
     /// A view too small for its panes that keep pixels shrinks them in the ratio of their sizes, each no smaller than its minimum,
     /// with no change of their signals.
     /// </summary>
