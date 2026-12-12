@@ -31,8 +31,9 @@ internal struct UiNode
     /// </summary>
     public int Depth;
 
-    // IsAttached, RouteWatched, and IsInert in one byte (bits 0 to 2), with the four marks of the overflow (bits 3 to 6), so that Pseudo takes two bytes and the four fields after Depth still
-    // fill its eight (row B1, design §13.1, "The pseudo-state Checked"): two bools and a ushort made the node 600 bytes, past 592.
+    // IsAttached, RouteWatched, and IsInert in one byte (bits 0 to 2), so that Pseudo takes two bytes and the four fields after Depth
+    // still fill its eight (row B1, design §13.1, "The pseudo-state Checked"): two bools and a ushort made the node 600 bytes, past
+    // 592. The four marks of the overflow take bits 3 to 6 (row B5, design §13.1, "The overflow").
     private byte _flags;
 
     // The node's text style bits in one byte beside the other bytes above (Issue #960): the two TextStyleMarks in bits 0 and 1, and a

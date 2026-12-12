@@ -13,9 +13,10 @@ internal static partial class LayoutEngine
 
     // The step of a box that hides the children that do not fit (design §13.1, "The overflow"), after the hypothetical main sizes
     // (9.2.3) and before the lines: it decides which items to hide in this run, as Flutter's text selection toolbar finds the first
-    // child that does not fit while it lays its children out (material/text_selection_toolbar.dart 430, 442, 499 to 500). It moves
-    // the items left to the front of the span, in their order, and returns their number. A layout run marks the hidden children, empties their boxes, and notes the change for the
-    // batch after the pass (UiTree.PublishOverflow); a measuring run decides the same and writes nothing.
+    // child that does not fit while it lays its children out (material/text_selection_toolbar.dart 496 to 500, Flutter 3.47.8). It
+    // moves the items left to the front of the span, in their order, and returns their number. A layout run marks the hidden
+    // children, empties their boxes, and notes the change for the batch after the pass (UiTree.PublishOverflow); a measuring run
+    // decides the same and writes nothing.
     private static int HideOverflowingItems(
         UiTree tree,
         NodeHandle container,
