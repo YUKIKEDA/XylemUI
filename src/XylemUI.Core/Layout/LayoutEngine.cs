@@ -772,9 +772,9 @@ internal static partial class LayoutEngine
     }
 
     // Whether the node's height comes from its content (row L14): its style gives no height of its own, by a length, a percentage of
-    // a definite height, or the aspect ratio, and does not stretch it.
-    private static bool HeightFromContent(in LayoutStyle style, OptionalSize parent) =>
-        style.Height.Kind != LengthKind.Stretch && float.IsNaN(StyleSize(in style, parent).Height);
+    // a definite height, or the aspect ratio. A stretch height is resolved by the parent, which gives it as a known height, or is
+    // auto where there is no space to stretch into.
+    private static bool HeightFromContent(in LayoutStyle style, OptionalSize parent) => float.IsNaN(StyleSize(in style, parent).Height);
 
     // The height of a node whose factor scales the height its content gave: a height the parent gave as it is, or else the
     // content's height times the factor, within the node's own limits (row L14, design §3.2).

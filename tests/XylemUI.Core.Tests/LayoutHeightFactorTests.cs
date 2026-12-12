@@ -160,13 +160,15 @@ public sealed class LayoutHeightFactorTests(UiThreadFixture ui)
     /// <remarks>
     /// Preconditions:
     /// - A column of 100 x 200 holding a box (block) with a leaf of 100 x 80.
-    /// - Cases: a minimum of 30 at the factor 0; a maximum of 20 at 0.5; a fixed height of 50 at 0.5; a minimum of 10 at 0.5.
+    /// - Cases: a minimum of 30 at the factor 0; a maximum of 20 at 0.5; a fixed height of 50 at 0.5; a minimum of 10 at 0.5; a
+    ///   minimum of 30 and a maximum of 20 at 0.5; a height of 25 % of the column's 200 at 0.5.
     ///
     /// Steps:
     /// - Lay the tree out.
     ///
     /// Expected:
-    /// - The box is 30 (the minimum over 0), 20 (the maximum over 40), 50 (the fixed height), and 40 (80 × 0.5 over the minimum).
+    /// - The box is 30 (the minimum over 0), 20 (the maximum over 40), 50 (the fixed height), 40 (80 × 0.5 over the minimum), 30
+    ///   (the minimum wins over the maximum, as design §3.2's min / max), and 50 (the percentage of a definite height).
     /// </remarks>
     [Fact]
     public void HeightFactor_WithTheNodesOwnLimits_TheLimitsWin() =>
@@ -176,6 +178,18 @@ public sealed class LayoutHeightFactorTests(UiThreadFixture ui)
             Assert.Equal(20, BodyHeight(new LayoutStyle { MaxHeight = Length.Px(20), HeightFactor = 0.5f }));
             Assert.Equal(50, BodyHeight(new LayoutStyle { Height = Length.Px(50), HeightFactor = 0.5f }));
             Assert.Equal(40, BodyHeight(new LayoutStyle { MinHeight = Length.Px(10), HeightFactor = 0.5f }));
+            Assert.Equal(
+                30,
+                BodyHeight(
+                    new LayoutStyle
+                    {
+                        MinHeight = Length.Px(30),
+                        MaxHeight = Length.Px(20),
+                        HeightFactor = 0.5f,
+                    }
+                )
+            );
+            Assert.Equal(50, BodyHeight(new LayoutStyle { Height = Length.Percent(0.25f), HeightFactor = 0.5f }));
 
             static float BodyHeight(LayoutStyle style)
             {
@@ -216,6 +230,43 @@ public sealed class LayoutHeightFactorTests(UiThreadFixture ui)
 
                 Assert.Equal(expected, tree.GetRect(body).Height);
                 Assert.Equal(new Rect(0, 0, 50, 80), tree.GetRect(content));
+            }
+        });
+
+    /// <summary>
+    /// A stretch height is the node's own height where the parent has space to stretch it into, and wins over the factor; where
+    /// there is none it is auto, and the factor scales the content's height as for an auto height.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column of 100 x 200 holding a block of a fixed height 120 that holds a box (stretch height, factor 0.5) with a leaf of
+    ///   100 x 80; the same with a column of auto height in place of the block (no definite space); and that tree with the box's
+    ///   height auto, for the reference.
+    ///
+    /// Steps:
+    /// - Lay each tree out.
+    ///
+    /// Expected:
+    /// - Under the fixed block the box is 120 high. Under the auto column it is as high as the auto box of the reference, 40
+    ///   (80 × 0.5).
+    /// </remarks>
+    [Fact]
+    public void HeightFactor_OnAStretchHeight_WinsWhereThereIsSpaceAndScalesWhereThereIsNone() =>
+        ui.Invoke(() =>
+        {
+            Assert.Equal(120, Height(new LayoutStyle { Height = Length.Px(120) }, Length.Stretch));
+            Assert.Equal(40, Height(Column(), Length.Auto));
+            Assert.Equal(40, Height(Column(), Length.Stretch));
+
+            static float Height(LayoutStyle parentStyle, Length height)
+            {
+                var tree = new UiTree();
+                NodeHandle root = tree.CreateNode(Column());
+                NodeHandle parent = Box(tree, root, parentStyle);
+                NodeHandle body = Box(tree, parent, new LayoutStyle { Height = height, HeightFactor = 0.5f });
+                _ = Leaf(tree, body, 100, 80);
+                LayOut(tree, root, 100, 200);
+                return tree.GetRect(body).Height;
             }
         });
 
