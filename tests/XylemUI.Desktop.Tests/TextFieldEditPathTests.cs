@@ -215,12 +215,13 @@ public sealed class TextFieldEditPathTests
     ///   gray at 1 (for a text of two characters or more) and a ghost "__" at the end.
     ///
     /// Steps:
-    /// - Read the leaf's text and paint runs; press End; Control+A and read the leaf's selection; Control+C; press at 1.6 n (on the
-    ///   ghost at 1) and at 2.6 n (past it).
+    /// - Read the leaf's text and paint runs; press End; Control+A and read the leaf's selection; Control+C; select 1 to 2 and
+    ///   read it; press at 1.6 n (on the ghost at 1) and at 2.6 n (past it).
     ///
     /// Expected:
     /// - The leaf "nnn__" with the runs red (0, 1), gray (1, 1), gray (3, 2); the signal "nn"; End puts the caret at 2; the leaf's
-    ///   selection is 0 to 3 (the ghost inside, the ones at the end out); the clipboard "nn"; the presses put the caret at 1 and 2.
+    ///   selection is 0 to 3 (the ghost inside, the ones at the end out), and 2 to 3 for 1 to 2 (the ghost at its start out); the
+    ///   clipboard "nn"; the presses put the caret at 1 and 2.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -258,6 +259,9 @@ public sealed class TextFieldEditPathTests
         _ = field.App.PumpAndSettle();
         (int, int) selected = (leaf.Selection!.Start, leaf.Selection.End);
         _ = field.App.Keyboard.Press(Key.C, KeyModifiers.Control);
+        field.Client.Select(new TextSelection(1, 2));
+        _ = field.App.PumpAndSettle();
+        (int, int) fromGhost = (leaf.Selection!.Start, leaf.Selection.End);
         field.Click(1.6f * N, 10);
         int onGhost = field.Client.Selection.Caret;
         field.Click(2.6f * N, 10);
@@ -267,6 +271,7 @@ public sealed class TextFieldEditPathTests
         Assert.Equal("nn", text.Get());
         Assert.Equal(2, end);
         Assert.Equal((0, 3), selected);
+        Assert.Equal((2, 3), fromGhost);
         Assert.Equal("nn", field.App.Clipboard.Text);
         Assert.Equal((1, 2), (onGhost, field.Client.Selection.Caret));
     }

@@ -187,6 +187,30 @@ public sealed class TextEditorEditPathTests
     }
 
     /// <summary>
+    /// A character typed at a range's start that is the range's first character moves the range: the edit is found where it was
+    /// typed, not past the characters it shares with the range.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - "a @b" with a range over "@b" (2, 2).
+    ///
+    /// Steps:
+    /// - Type "@" at 2.
+    ///
+    /// Expected:
+    /// - "a @@b" with the range at 3.
+    /// </remarks>
+    [Fact]
+    public void TypingTheRangesFirstCharacterBeforeIt_MovesTheRange()
+    {
+        (TextEditor editor, List<AtomicRange> ranges) = WithRange("a @b", 2, 2, null);
+
+        TypeAt(editor, 2, "@");
+
+        Assert.Equal(("a @@b", new AtomicRange(3, 2, null)), (editor.Text, Assert.Single(ranges)));
+    }
+
+    /// <summary>
     /// A range is taken away when an edit removes its first character or replaces part of it; its text stays as plain text.
     /// </summary>
     /// <remarks>

@@ -61,6 +61,29 @@ public sealed class TextFormattersTests
     }
 
     /// <summary>
+    /// The inserted text is found at the edit, not past it: a character typed before the same character is the one tested.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Deny with a test of the digit 1.
+    ///
+    /// Steps:
+    /// - Run it on "1" with the caret at 0 and "1" typed there (the value after is "11" with the caret at 1).
+    ///
+    /// Expected:
+    /// - "1" with the caret at 0: the typed "1" is dropped, and the caret goes back before it.
+    /// </remarks>
+    [Fact]
+    public void InsertedText_IsFoundAtTheEdit_NotPastIt()
+    {
+        TextFormatter noOnes = TextFormatters.Deny(static rune => rune.Value == '1');
+
+        TextEdit result = Run(noOnes, "1", TextSelection.Collapsed(0), "11", TextSelection.Collapsed(1));
+
+        Assert.Equal(new TextEdit("1", TextSelection.Collapsed(0)), result);
+    }
+
+    /// <summary>
     /// Deny drops the inserted characters its test passes, a character outside the Basic Multilingual Plane as one; a selection that
     /// holds the inserted text keeps its ends around what is kept.
     /// </summary>
