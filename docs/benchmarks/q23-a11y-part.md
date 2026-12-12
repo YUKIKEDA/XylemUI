@@ -227,4 +227,33 @@ resize では窓の根が動くので、窓は自分の印で全部作り直さ�
 
 ### レビューの後の変異
 
-レビューの直し（`243d8183`）と `main` の取り込みの後の head で、前の 15 個と、足した 8 個を走らせている。足した 8 個: M20 入れ子の行でも部分にする、M21 ポップアップの中身でも部分にする、M22 消えた owner を作り直す、M23 消えた印のノードを飛ばさない、M24 ほかの部分の開始の下の開始を飛ばさない、M25 全部作り直す owner にも部分を積む、M26 前の子の両隣を確かめない、M27 前の子が並びで続くかを確かめない。結果はこの節に書き足す。
+`cc9591a0` で、前の 15 個と、足した 8 個（M20〜M27）の 23 個を走らせた（M0 の変えない走りは合格）。
+
+| 変異 | 結果 |
+| --- | --- |
+| M1 部分をやめて owner を全部作り直す | 殺された（`PartThatComesIn_GoesInItsPlace`、`RandomChangesBelowBoxesWithNoRole_LeaveTheTreeAsOneMadeFromScratch` ほか） |
+| M2 部分が同じでも差し替える | 殺された（`TextChange_BelowRowsWithNoRole_MakesNoNodeWholeButTheText`） |
+| M3 道の上の隠れた箱を見ない | 殺された（`RandomChangesBelowBoxesWithNoRole_LeaveTheTreeAsOneMadeFromScratch`） |
+| M4 範囲の外の行を見ない | 殺された（`TextChange_InARowKeptOutsideTheRange_GivesNoNode`） |
+| M5 道の上の役のある箱まで上がらない | 生き残った。コードを消した |
+| M7 同じ部分の矩形を書き直さない | 殺された（`RandomChangesBelowBoxesWithNoRole_LeaveTheTreeAsOneMadeFromScratch`） |
+| M8 差し替えで、無くなった節を消さない | 殺された（`FocusableNodeWithNoRole_IsAGroup_WhileItTakesTheFocus` ほか） |
+| M9 ポップアップのある窓の終わりに入れる | 殺された（`PartThatComesIn_GoesInItsPlace`） |
+| M11・M12 説明の数え方 | 殺された（`Description_OfOneStringThereAlready_IsThatString` ほか） |
+| M13 名前をたたむ owner でも部分にする | 殺された（`Update_MakesAgainOnlyWhatChanged`） |
+| M14 子を持たない役の owner でも部分にする | 殺された（`TextChange_BelowANodeThatHoldsNoChildren_GivesItNoChild`） |
+| M17 自分の節を持つノードの部分を取らない | 殺された（`ChildListChanges_MakeAgainTheNodeThatHoldsTheChildren_Alone` ほか） |
+| M18 道の上の、同じ更新で作った節で全部作り直す | 生き残った。コードを消した |
+| M19 入れる所を owner の終わりにする | 殺された（`PartThatComesIn_GoesInItsPlace` ほか） |
+| M20 入れ子の行でも部分にする | 殺された（`RowThatGrows_InAListThatNestsItsRows_MakesTheListWhole`） |
+| M21 ポップアップの中身でも部分にする | 殺された（`TextChange_InAPopupsContentWithNoRole_MakesTheWindowWhole`） |
+| M22 消えた owner を作り直す | 殺された（`TextChange_BelowAGroupLeftOutInTheSameUpdate_GivesNoNode`） |
+| M23 消えた印のノードを飛ばさない | 殺された（`MarkedText_TakenAwayBeforeTheUpdate_MakesTheWindowWhole`） |
+| M24 ほかの部分の開始の下の開始を飛ばさない | 殺された（`WidthChange_OfNestedBoxesWithNoRole_TakesTheOuterBoxsPartAlone`） |
+| M25 全部作り直す owner にも部分を積む | 殺された（`TextChange_BelowAGroupMadeWholeInTheSameUpdate_QueuesNoPartOfTheGroup`） |
+| M26 前の子の両隣を確かめない | 殺された（`RandomChangesBelowBoxesWithNoRole_LeaveTheTreeAsOneMadeFromScratch`） |
+| M27 前の子が並びで続くかを確かめない | 生き残った。テストを足した |
+
+- **M5 と M18:** どちらも、ほかの部分の開始の下の開始を飛ばすこと（`BelowAnotherPart`）が同じ働きをしていた。owner は印を読んだ時に最も近い節なので、道の途中で役を持つ（あるいはこの更新で節を作った）のは、この更新で役を得たか、隠れ・除外から出たノードだけで、その変化はそのノード自身を印す。その部分の開始が下の開始を含むので、下の部分は取られない。testing.mdc に従ってコードを消し、設計の文も直した（部分の根は印のノード）
+- **M27:** 部分が、最初の子の後に新しい子を得る形を、どのテストも作っていなかった。前の子を並びから読む時に並びを確かめないと、owner の次の子（部分の外）を前の子と読み、差し替えで消す。`ChildShown_AfterTheFirstOfAPart_KeepsTheOwnersNextChild` を足した
+- 消した後の head で、全部の変異を走らせ直す（結果はこの節に書き足す）
