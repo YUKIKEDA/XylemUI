@@ -90,6 +90,46 @@ resize では窓の根が動くので、窓は自分の印で全部作り直さ�
 - **1 打と `Validate()`:** 1 打は 2 回目の写しと同じである。`Validate()` の後は、3 つとも 167〜181 µs の内である
 - 3 つの `XylemUI.E2E.exe` の SHA-256 は、2 回目の写し `B6B0A74F…`、3 回目の写し `64065379…`、`main` `A5591239…` で、3 回目の写しの大きさは 10,111,488 バイト（下の「実行ファイルの大きさ」の head と同じ）
 
+### 4 回目
+
+3 回目の `plain_short_` の relayout が `main` の範囲と重ならなかった（1〜2 µs 長い）ので、節の 8 B の分と新しい経路の分を分けた。3 回目の `main` の 3 回目の走りは別の状態に落ちていたので、同じ順で走らせ直した。3 つを A B C C B A A B C の順に走らせた。
+
+- `main`: `f6af1ea1`
+- `main` に 2 つのフィールドだけを足した写し: `f6af1ea1` に `AccessibilityNode` の `QueuedWhole` と `PartHead` を足し、どこからも使わない。節は 288 B になる
+- head: `cc9591a0`。`main` を取り込んだ head で、`main` の Issue #1124 の直し（`Make` と `Refresh` の作業用の領域）も入っている。ただし relayout は部分の道を通り、`Refresh` を通らない
+
+3 つとも、`FormCost.cs` に scratch のスイッチ（環境変数 `Q23_PROFILE` で `plain_short_` の relayout の回数を変える）を足して発行し、走らせる時はスイッチを使わなかった。発行の警告は無く、3 つの SHA-256 は違う。
+
+| 木だけ | `main` | `main` + 2 つのフィールド | head（`cc9591a0`） |
+| --- | --- | --- | --- |
+| `plain_short_` relayout | 29.6 / 27.6 / 28.7 µs | 28.1 / 30.1 / 27.5 µs | 29.4 / 29.1 / 28.3 µs |
+| `plain_toggle_` relayout | 26.7 / 28.9 / 27.3 µs | 27.9 / 27.9 / 27.6 µs | 29.8 / 29.4 / 28.7 µs |
+| `form_` relayout | 79.5 / 79.0 / 74.7 µs | 72.9 / 74.2 / 73.3 µs | 73.9 / 78.4 / 77.8 µs |
+| `plain_short_` resize | 84.4 / 84.5 / 77.5 µs | 84.6 / 84.4 / 84.0 µs | 78.7 / 71.8 / 72.1 µs |
+| `form_` resize | 158.1 / 142.9 / 146.4 µs | 144.7 / 145.5 / 143.1 µs | 136.7 / 150.4 / 148.8 µs |
+| `form_` 誤りが出る | 25.6 / 24.5 / 24.3 µs | 27.3 / 26.9 / 24.9 µs | 2.7 / 2.9 / 2.5 µs |
+| `Validate()` の後 | 159.6 / 156.0 / 155.5 µs | 156.8 / 154.4 / 155.9 µs | 155.7 / 154.0 / 156.9 µs |
+
+走る前の負荷は 0〜19 %、走った後は 0〜37 %、走る間にほかのプロセス（"other"）が使ったのは 1.8 CPU 秒以下だった。9 回とも同じ状態で、外した走りは無い。
+
+- **`plain_short_` の relayout:** head は 28.3〜29.4 µs、`main` は 27.6〜29.6 µs、2 つのフィールドの写しは 27.5〜30.1 µs で、範囲は重なる。`main` 自身が 3 回目（26.2〜28.0 µs）から 1.5 µs ほど動いている。3 回目の差は、走りの組ごとの揺れの内だった
+- **節の 8 B:** 2 つのフィールドの写しは、どの行も `main` と同じ幅に入る。8 B の大きくなった節は、この場面では時間に出ない
+- **`plain_toggle_` の relayout:** head は 28.7〜29.8 µs で、`main`（26.7〜28.9 µs）と 2 つのフィールドの写し（27.6〜27.9 µs）より 1〜2 µs 長い回が多い。次の CPU の採取は `plain_short_` だけを長くしたので、この行には使えない。`plain_short_` と `plain_toggle_` の relayout は、同じ 100 行を 1 px 動かす同じ手順で、違うのは各行の 2 つ目の文字の葉の文字だけである
+
+新しい経路の費用は、Visual Studio の collector（`CpuUsageHigh.json`）で採り、xperf の `profile -detail` で関数ごとの葉の重み（µs。1 標本が 250）を足して比べた。`main` と head の発行を、`Q23_PROFILE=100000` で、`plain_short_` の relayout を 100,000 回にして走らせた（ほかの手順は 400 回のまま）。
+
+| 関数 | `main` | head | 差 |
+| --- | ---: | ---: | ---: |
+| `RefreshPart`・`OldAreFound`・`AddPart`・`SamePart`・`RefreshParts`・`BelowAnotherPart`・`Enqueue`（head だけ） | 0 | 365,938 | +365,938 |
+| `HashSet<NodeHandle>` の `AddIfNotPresent`・`FindItemIndex`（`_partStarts` と `_marked`） | 113,343 | 242,583 | +129,240 |
+| `Refresh`・`SameChildren` | 227,184 | 999 | −226,185 |
+| `BoundsIn`・`HasTransformBelow`・`RoleOf`・`CollectBelow` | 1,577,011 | 1,433,847 | −143,164 |
+| `Dictionary<NodeHandle, …>` の `FindValue`・`TryGetValue` | 729,465 | 664,576 | −64,889 |
+| ほかの a11y の関数 | 388,483 | 346,005 | −42,478 |
+| 計（a11y の段の関数と、`NodeHandle` の辞書と集合） | 3,035,486 | 3,053,948 | +18,462 |
+
+計を 100,000 回で割ると、relayout 1 回あたり `main` 30.4 µs、head 30.5 µs で、差は 0.2 µs である。head は、部分の道の関数と、部分の開始の集合と印の集合に 1 回 4.9 µs を使う。その代わりに `main` の `Refresh` と `SameChildren` の 2.3 µs、矩形・役・集める歩きと節の辞書の引きの減った 2.1 µs、ほかの a11y の関数の減った 0.4 µs を使わない。計の重みには、400 回のままのほかの手順の分も入っているが、2 つの発行で同じ手順である。
+
 ## 実行ファイルの大きさ（PR #1265 のレビュー B1）
 
 前の記録の +9,728 バイト（`f6af1ea1` 対 `5823d476`）には内訳が無かった。レビューを直したコード（`243d8183`、下の表の head）と `main`（`f6af1ea1`）を、同じ場面のファイル（上の resize と relayout を足した `FormCost.cs`）で、ILC の map（`-p:IlcGenerateMapFile=true`）とリンカーの map（`/MAP`、`.dev/linkmap.targets` で `LinkerArg` に足した）を付けて発行した。発行の警告はどちらも 0 で、ネイティブのライブラリは同じ `vendor/out`（`vendor/versions.lock` の版の stamp）である。
