@@ -124,12 +124,7 @@ public static partial class ElementExtensions
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="InvalidOperationException">There is no current scope.</exception>
     public static Element OnSetScrollOffset(this Element element, Action<System.Numerics.Vector2> handler) =>
-        AddAccessibilityHandler(
-            element,
-            handler,
-            static (handlers, h) => handlers.SetScrollOffset = h,
-            static handlers => handlers.SetScrollOffset
-        );
+        AddAccessibilityHandler(element, handler, static (handlers, h) => handlers.SetScrollOffset = h, static handlers => handlers.SetScrollOffset);
 
     /// <summary>
     /// Adds a node whose text names this one (design §4.4.1, "Relations"; ARIA's <c>aria-labelledby</c>), after those added before:

@@ -85,7 +85,10 @@ public sealed unsafe partial class UiaTests
                         || AccessKit.NodeColumnSpan(made).HasValue
                         || AccessKit.NodeSortDirection(made).HasValue
                 );
-                Assert.Equal(((string?)null, (string?)null), (TakeText(AccessKit.NodeKeyboardShortcut(made)), TakeText(AccessKit.NodeAccessKey(made))));
+                Assert.Equal(
+                    ((string?)null, (string?)null),
+                    (TakeText(AccessKit.NodeKeyboardShortcut(made)), TakeText(AccessKit.NodeAccessKey(made)))
+                );
                 Assert.Equal((false, false, false, false, false), ScrollActionsOf(made));
             }
             finally
@@ -118,12 +121,7 @@ public sealed unsafe partial class UiaTests
             var state = new ScrollState();
             Element box = default;
             using var window = new TestWindow(
-                () =>
-                    box = Box(Box().Width(300).Height(300))
-                        .Width(100)
-                        .Height(100)
-                        .Overflow(Overflow.Scroll, Overflow.Scroll)
-                        .ScrollState(state),
+                () => box = Box(Box().Width(300).Height(300)).Width(100).Height(100).Overflow(Overflow.Scroll, Overflow.Scroll).ScrollState(state),
                 new WindowOptions("UIA AX4 scroll", 200, 200),
                 useWarp: true
             );

@@ -94,7 +94,13 @@ public sealed partial class AccessibilityTests
             both = Cell(new SemanticsTable { RowIndex = 5, SortDirection = SemanticsSortDirection.Ascending });
             return Column(full, empty, both);
         });
-        app.Tree.SetPartAccessibility(both.Node, new AccessibilityInfo { Table = new SemanticsTable { RowIndex = 1, ColumnIndex = 2 } });
+        app.Tree.SetPartAccessibility(
+            both.Node,
+            new AccessibilityInfo
+            {
+                Table = new SemanticsTable { RowIndex = 1, ColumnIndex = 2 },
+            }
+        );
         _ = app.PumpAndSettle();
         AccessibilityTree tree = app.AccessibilityTree();
         AccessibilityNode a = tree.Find(full.Node)!;
@@ -200,7 +206,9 @@ public sealed partial class AccessibilityTests
         // Each row but item 0's holds its item plus the list's number less 1, the index AccessKit counts from 0.
         bool Numbered(AccessibilityNode box, int add) =>
             box.Children.Count > 0
-            && box.Children.All(row => app.Tree.TestIdOf(row.Node) is { } id && ((id == "row0" && add == 1) || row.RowIndex == int.Parse(id[3..]) + add - 1));
+            && box.Children.All(row =>
+                app.Tree.TestIdOf(row.Node) is { } id && ((id == "row0" && add == 1) || row.RowIndex == int.Parse(id[3..]) + add - 1)
+            );
     }
 
     /// <summary>
@@ -230,7 +238,8 @@ public sealed partial class AccessibilityTests
                 Column(
                     plain = MenuItem(new Ping(), _ => Box().Width(100).Height(20)),
                     given = MenuItem(new Ping(), _ => Box().Width(100).Height(20)).Accessible(new AccessibilityInfo { KeyboardShortcut = "F5" }),
-                    cleared = MenuItem(new Ping(), _ => Box().Width(100).Height(20)).Accessible(new AccessibilityInfo { KeyboardShortcut = string.Empty })
+                    cleared = MenuItem(new Ping(), _ => Box().Width(100).Height(20))
+                        .Accessible(new AccessibilityInfo { KeyboardShortcut = string.Empty })
                 ),
             new HeadlessOptions { Width = 400, Height = 300 }
         );
@@ -293,10 +302,7 @@ public sealed partial class AccessibilityTests
         _ = app.PumpAndSettle();
         _ = app.AccessibilityTree();
 
-        Assert.Equal(
-            new char?[] { 'S', 'N', 'O', 'Q', null },
-            new[] { save, field, off, go, plain }.Select(e => app.AccessibilityOf(e).AccessKey)
-        );
+        Assert.Equal(new char?[] { 'S', 'N', 'O', 'Q', null }, new[] { save, field, off, go, plain }.Select(e => app.AccessibilityOf(e).AccessKey));
         Assert.Null(app.Tree.Accessibility.Find(label.Node)?.AccessKey);
     }
 
@@ -463,10 +469,7 @@ public sealed partial class AccessibilityTests
         tree.Scroll(tree.Find(disabled.Node)!, ScrollStep.LineDown, SemanticsScrollUnit.Item, app.Input);
         _ = app.PumpAndSettle();
 
-        Assert.Equal(
-            [new(0, 50), new(0, 130), new(0, 80), new(80, 80), new(30, 80), new(10, 200), new(10, 200), new(10, 200), new(0, 20)],
-            seen
-        );
+        Assert.Equal([new(0, 50), new(0, 130), new(0, 80), new(80, 80), new(30, 80), new(10, 200), new(10, 200), new(10, 200), new(0, 20)], seen);
         Assert.Equal(Vector2.Zero, outside);
         Assert.Equal(Vector2.Zero, off.OffsetValue);
     }

@@ -1050,7 +1050,13 @@ internal sealed class AccessibilityTree(UiTree tree)
         // information gives none, and a node the access key of an access text acts on takes its character when its information gives
         // none. Only a node that takes the focus can be one.
         int rowIndex = info?.Table is { RowIndex: > 0 } given ? given.RowIndex - 1 : -1;
-        if (rowIndex < 0 && role == SemanticsRole.Row && !n.Parent.IsNone && tree.VirtualHostOf(n.Parent) is { } host && host.IndexOf(handle, out int item))
+        if (
+            rowIndex < 0
+            && role == SemanticsRole.Row
+            && !n.Parent.IsNone
+            && tree.VirtualHostOf(n.Parent) is { } host
+            && host.IndexOf(handle, out int item)
+        )
         {
             rowIndex = host.RowIndexOf(item) - 1;
         }

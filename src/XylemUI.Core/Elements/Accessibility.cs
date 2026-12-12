@@ -629,7 +629,8 @@ public sealed record AccessibilityInfo
                 Level = Level != 0 ? Level : under.Level,
                 PositionInSet = PositionInSet != 0 ? PositionInSet : under.PositionInSet,
                 SizeOfSet = SizeOfSet != 0 ? SizeOfSet : under.SizeOfSet,
-                Table = Table is null ? under.Table
+                Table =
+                    Table is null ? under.Table
                     : under.Table is null ? Table
                     : Table.Over(under.Table),
                 KeyboardShortcut = KeyboardShortcut ?? under.KeyboardShortcut,
