@@ -31,7 +31,7 @@ public static partial class Primitive
     {
         ArgumentNullException.ThrowIfNull(value);
         RequireScope(nameof(DateTimeField));
-        return new SegmentedFieldState(SegmentedFieldMode.DateTime, options, SegmentedShape.Default).Build(value, null, null);
+        return new SegmentedFieldState(SegmentedFieldMode.DateTime, options).Build(value, null, null);
     }
 
     /// <summary>
@@ -55,7 +55,7 @@ public static partial class Primitive
         ArgumentNullException.ThrowIfNull(start);
         ArgumentNullException.ThrowIfNull(end);
         RequireScope(nameof(DateTimeRangeField));
-        return new SegmentedFieldState(SegmentedFieldMode.Range, options, SegmentedShape.Default).Build(start, end, null);
+        return new SegmentedFieldState(SegmentedFieldMode.Range, options).Build(start, end, null);
     }
 
     /// <summary>
@@ -70,21 +70,7 @@ public static partial class Primitive
     {
         ArgumentNullException.ThrowIfNull(value);
         RequireScope(nameof(TimeField));
-        return new SegmentedFieldState(SegmentedFieldMode.Time, options, SegmentedShape.Default).Build(null, null, value);
-    }
-
-    /// <summary>
-    /// Makes a segmented field in one of the shapes spike S3 compares (design §13.1, "スパイク").
-    /// </summary>
-    /// <param name="value">The date and time.</param>
-    /// <param name="options">The options.</param>
-    /// <param name="shape">The shape of the field's accessibility.</param>
-    /// <returns>The field.</returns>
-    internal static Element DateTimeFieldOfShape(Signal<DateTime?> value, DateTimeFieldOptions? options, SegmentedShape shape)
-    {
-        ArgumentNullException.ThrowIfNull(value);
-        RequireScope(nameof(DateTimeField));
-        return new SegmentedFieldState(SegmentedFieldMode.DateTime, options, shape).Build(value, null, null);
+        return new SegmentedFieldState(SegmentedFieldMode.Time, options).Build(null, null, value);
     }
 
     // What a segmented field holds.
@@ -103,7 +89,6 @@ public static partial class Primitive
 
         private readonly SegmentedFieldMode _mode;
         private readonly DateTimeFieldOptions _options;
-        private readonly SegmentedShape _shape;
         private readonly Signal<DateInputProblem?> _problem;
         private UiTree _tree = null!;
         private IReadOnlySignal<LocaleData> _locale = null!;
@@ -115,9 +100,9 @@ public static partial class Primitive
         // Whether the values were written by a reading, whose report the reaction that shows them then keeps.
         private bool _keepReport;
 
-        public SegmentedFieldState(SegmentedFieldMode mode, DateTimeFieldOptions? options, SegmentedShape shape)
+        public SegmentedFieldState(SegmentedFieldMode mode, DateTimeFieldOptions? options)
         {
-            (_mode, _shape) = (mode, shape);
+            _mode = mode;
             _options = options ?? new DateTimeFieldOptions();
             if (_options is { Min: { } min, Max: { } max } && min > max)
             {
@@ -199,14 +184,11 @@ public static partial class Primitive
 
                 Element text = Elements.Text(string.Empty);
                 Element made = _options.Segment?.Invoke(PublicKind(segments.KindOf(segment)), text) ?? Box(text);
-                if (_shape != SegmentedShape.WholeValue)
-                {
-                    int at = segment;
-                    made = made.Focusable()
-                        .TabStop(false)
-                        .OnIncrement(() => StepSegment(side, at, up: true))
-                        .OnDecrement(() => StepSegment(side, at, up: false));
-                }
+                int at = segment;
+                made = made.Focusable()
+                    .TabStop(false)
+                    .OnIncrement(() => StepSegment(side, at, up: true))
+                    .OnDecrement(() => StepSegment(side, at, up: false));
 
                 made = made.On(PointerEventKind.Click, EventPhase.Bubble, (in PointerEvent _) => Activate(side, segment));
                 side.Nodes[segment] = made.Node;
@@ -217,10 +199,6 @@ public static partial class Primitive
             Element field = Row(pieces);
             side.Root = field.Node;
             side.Active = 0;
-            if (_shape == SegmentedShape.WholeValue)
-            {
-                field = field.Focusable();
-            }
 
             side.Index = index;
             Render(side);
@@ -264,17 +242,41 @@ public static partial class Primitive
         // Writes each segment's text, or its hint while empty, and what assistive technology reads.
         private void Render(Side side)
         {
-            DateTimeSegments segments = side.Segments!;
-            PrimitiveStrings strings = Untracked(_strings);
-            Span<char> buffer = stackalloc char[32];
-            for (int i = 0; i < segments.Count; i++)
+            for (int i = 0; i < side.Segments!.Count; i++)
             {
-                int length = segments.WriteText(i, buffer);
-                ReadOnlySpan<char> text = length > 0 ? buffer[..length] : HintOf(segments.KindOf(i), strings);
-                _tree.SetText(side.Texts[i], text);
+                WriteSegment(side, i);
+                DescribeSegment(side, i);
             }
 
-            Describe(side);
+            DescribeRoot(side);
+        }
+
+        // Writes what changed when a key changed one segment: its text and what assistive technology reads of it, and of the day
+        // when the month or the year changed, whose range follows them.
+        private void Changed(Side side, int segment)
+        {
+            WriteSegment(side, segment);
+            DescribeSegment(side, segment);
+            DateTimeSegments segments = side.Segments!;
+            if (segments.KindOf(segment) is SegmentKind.Month or SegmentKind.Year)
+            {
+                for (int i = 0; i < segments.Count; i++)
+                {
+                    if (segments.KindOf(i) == SegmentKind.Day)
+                    {
+                        DescribeSegment(side, i);
+                    }
+                }
+            }
+        }
+
+        private void WriteSegment(Side side, int segment)
+        {
+            DateTimeSegments segments = side.Segments!;
+            Span<char> buffer = stackalloc char[32];
+            int length = segments.WriteText(segment, buffer);
+            ReadOnlySpan<char> text = length > 0 ? buffer[..length] : HintOf(segments.KindOf(segment), Untracked(_strings));
+            _tree.SetText(side.Texts[segment], text);
         }
 
         private static string HintOf(SegmentKind kind, PrimitiveStrings strings) =>
@@ -286,71 +288,41 @@ public static partial class Primitive
                 _ => TimeHint,
             };
 
-        // What assistive technology reads of a field, in the shape of spike S3 (design §13.1, "区切られた欄", "a11y").
-        private void Describe(Side side)
+        // What assistive technology reads of a field (design §13.1, "区切られた欄", "a11y", chosen after spike S3): a group, named in a
+        // range, required and invalid.
+        private void DescribeRoot(Side side)
         {
-            DateTimeSegments segments = side.Segments!;
             SemanticsStates states = (Required ? SemanticsStates.Required : 0) | (side.Invalid ? SemanticsStates.Invalid : 0);
-            string? name =
-                _sides.Length == 2 ? (side.Index == 0 ? Untracked(_strings).DateRangeStartLabel : Untracked(_strings).DateRangeEndLabel) : null;
-            SemanticsRole input = _mode == SegmentedFieldMode.Time ? SemanticsRole.TimeInput : SemanticsRole.DateTimeInput;
-            if (_shape == SegmentedShape.WholeValue)
-            {
-                _tree.SetPartAccessibility(
-                    side.Root,
-                    new AccessibilityInfo
-                    {
-                        Role = input,
-                        Name = name,
-                        Value = WholeText(side),
-                        States = states,
-                    }
-                );
-                return;
-            }
-
-            SemanticsRole rootRole = _shape == SegmentedShape.InputWithSpinButtons ? input : SemanticsRole.Group;
+            PrimitiveStrings strings = Untracked(_strings);
+            string? name = _sides.Length == 2 ? (side.Index == 0 ? strings.DateRangeStartLabel : strings.DateRangeEndLabel) : null;
             _tree.SetPartAccessibility(
                 side.Root,
                 new AccessibilityInfo
                 {
-                    Role = rootRole,
+                    Role = SemanticsRole.Group,
                     Name = name,
                     States = states,
                 }
             );
-            PrimitiveStrings strings = Untracked(_strings);
-            for (int i = 0; i < segments.Count; i++)
-            {
-                (int min, int max) = segments.RangeOf(i);
-                int? value = segments.ValueOf(i);
-                _tree.SetPartAccessibility(
-                    side.Nodes[i],
-                    new AccessibilityInfo
-                    {
-                        Role = SemanticsRole.SpinButton,
-                        Name = SegmentName(segments.KindOf(i), strings),
-                        Value = segments.TextOf(i) ?? HintOf(segments.KindOf(i), strings),
-                        Range = value is { } v ? new SemanticsRange(min, max, Math.Clamp(v, min, max), 1) : null,
-                    }
-                );
-            }
         }
 
-        // The whole text of a field, its hints in the empty segments.
-        private string WholeText(Side side)
+        // What assistive technology reads of a segment: a spin button named by its field, its text the value, its number in its range.
+        private void DescribeSegment(Side side, int segment)
         {
             DateTimeSegments segments = side.Segments!;
             PrimitiveStrings strings = Untracked(_strings);
-            var text = new System.Text.StringBuilder();
-            ReadOnlySpan<DatePatternItem> items = segments.Items;
-            for (int i = 0; i < items.Length; i++)
-            {
-                int segment = segments.SegmentOfItem(i);
-                _ = segment < 0 ? text.Append(items[i].Literal) : text.Append(segments.TextOf(segment) ?? HintOf(segments.KindOf(segment), strings));
-            }
-
-            return text.ToString();
+            (int min, int max) = segments.RangeOf(segment);
+            int? value = segments.ValueOf(segment);
+            _tree.SetPartAccessibility(
+                side.Nodes[segment],
+                new AccessibilityInfo
+                {
+                    Role = SemanticsRole.SpinButton,
+                    Name = SegmentName(segments.KindOf(segment), strings),
+                    Value = segments.TextOf(segment) ?? HintOf(segments.KindOf(segment), strings),
+                    Range = value is { } v ? new SemanticsRange(min, max, Math.Clamp(v, min, max), 1) : null,
+                }
+            );
         }
 
         private static string SegmentName(SegmentKind kind, PrimitiveStrings strings) =>
@@ -388,7 +360,7 @@ public static partial class Primitive
                     break;
                 case TextActions.DeleteBackward or TextActions.DeleteForward:
                     side.Segments!.Clear(side.Active);
-                    Render(side);
+                    Changed(side, side.Active);
                     break;
                 case TextActions.Paste:
                     Paste(side);
@@ -420,7 +392,7 @@ public static partial class Primitive
         private void StepSegment(Side side, int segment, bool up)
         {
             side.Segments!.Step(segment, up, _tree.Time.GetLocalNow().DateTime);
-            Render(side);
+            Changed(side, segment);
         }
 
         // Digits type the segment and move on when it is full; a day period takes the character that tells am from pm.
@@ -437,19 +409,28 @@ public static partial class Primitive
                 int segment = side.Active;
                 if (segments.KindOf(segment) == SegmentKind.DayPeriod)
                 {
-                    _ = segments.TypeDayPeriod(character);
+                    if (segments.TypeDayPeriod(character))
+                    {
+                        Changed(side, segment);
+                    }
+
                     continue;
                 }
 
                 int digit = ParseText.DigitValue(character, side.Format!.Zero);
-                if (digit >= 0 && segments.TypeDigit(segment, digit))
+                if (digit < 0)
                 {
-                    Render(side);
+                    continue;
+                }
+
+                bool full = segments.TypeDigit(segment, digit);
+                Changed(side, segment);
+                if (full)
+                {
                     Move(side, 1);
                 }
             }
 
-            Render(side);
             e.StopPropagation();
         }
 
@@ -463,10 +444,7 @@ public static partial class Primitive
             }
 
             Activate(side, to);
-            if (_shape != SegmentedShape.WholeValue)
-            {
-                _ = _tree.Focus.Focus(side.Nodes[to]);
-            }
+            _ = _tree.Focus.Focus(side.Nodes[to]);
         }
 
         private static void Activate(Side side, int segment)
@@ -628,7 +606,7 @@ public static partial class Primitive
                     _sides[i].Invalid = invalid;
                     if (_sides[i].Segments is not null)
                     {
-                        Describe(_sides[i]);
+                        DescribeRoot(_sides[i]);
                     }
                 }
             }
@@ -637,7 +615,7 @@ public static partial class Primitive
         // The focus coming to a segment makes it the active one and the one stop of Tab in its field.
         private void FocusIn(in FocusEvent e)
         {
-            if (Find(e.TargetNode, out Side? side) && _shape != SegmentedShape.WholeValue)
+            if (Find(e.TargetNode, out Side? side))
             {
                 int segment = Array.IndexOf(side.Nodes, e.TargetNode);
                 if (segment >= 0)
@@ -669,11 +647,6 @@ public static partial class Primitive
         // outside, the first and the last segment, so that Tab comes in at the first and Shift+Tab at the last.
         private void SyncTabStops()
         {
-            if (_shape == SegmentedShape.WholeValue)
-            {
-                return;
-            }
-
             NodeHandle focused = _tree.Focus.Focused;
             foreach (Side side in _sides)
             {
@@ -691,7 +664,7 @@ public static partial class Primitive
             }
         }
 
-        // The field a node is in, the field itself in the shape whose segments take no focus.
+        // The field a node is in.
         private bool Find(NodeHandle node, [System.Diagnostics.CodeAnalysis.NotNullWhen(true)] out Side? found)
         {
             foreach (Side side in _sides)
@@ -779,22 +752,4 @@ public static partial class Primitive
             private static DateTime? ToClock(TimeOnly? time) => time is { } t ? DateTime.MinValue.Add(t.ToTimeSpan()) : null;
         }
     }
-}
-
-/// <summary>
-/// The shapes of a segmented field's accessibility that spike S3 compares (design §13.1, "区切られた欄", "a11y").
-/// </summary>
-internal enum SegmentedShape : byte
-{
-    /// <summary>(a) The field a group, each segment a spin button.</summary>
-    GroupOfSpinButtons,
-
-    /// <summary>(b) The field one date and time input, its whole text the value, the segments not exposed.</summary>
-    WholeValue,
-
-    /// <summary>(c) The field a date and time input with a spin button for each segment.</summary>
-    InputWithSpinButtons,
-
-    /// <summary>The shape the parts use until S3 decides one.</summary>
-    Default = GroupOfSpinButtons,
 }

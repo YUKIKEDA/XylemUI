@@ -1,0 +1,651 @@
+using System.Runtime.CompilerServices;
+using XylemUI.Primitives;
+using XylemUI.Testing;
+using XylemUI.Testing.XUnit;
+using static XylemUI.Elements;
+using static XylemUI.Primitives.Primitive;
+
+namespace XylemUI.Desktop.Tests;
+
+// The segmented date and time fields (row B12, design §13.1, "The date and time group", "区切られた欄") in a headless window of the
+// "en" locale, whose clock starts on Saturday 2000-01-01 00:00 (TestTime.Start), so that the dates from 1900-01-01 to 2100-01-01 are
+// in the default range: the segments of the pattern and their text, where Tab stops, the arrows, the digits and the day period's
+// character, emptying, reading and the problems, a value the app writes, the clipboard, the range of two fields, the field of a
+// time, and what assistive technology reads. A focusable box comes before the field and one after it. en's pattern is
+// M/d/y, h:mm a: the segments are the month, the day, the year, the hour, the minutes, and am or pm.
+public sealed class DateTimeFieldTests
+{
+    private static readonly DateTime Afternoon = new(2000, 1, 5, 13, 5, 0);
+
+    /// <summary>
+    /// A segment for each field of the locale's pattern, with the pattern's text between them; an empty segment shows the hint of
+    /// its field (yyyy, mm, dd for the date, -- for the time); a value shows each field in the locale's digits.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field of no value; another of 2000-01-05 13:05; a third of that value with seconds, in 24 hours.
+    ///
+    /// Steps:
+    /// - Read each field's segments' text, and the texts between them of the first.
+    ///
+    /// Expected:
+    /// - mm, dd, yyyy, --, --, --; the texts "/", "/", ", ", ":", and a space (U+202F, en's) between them; 1, 5, 2000, 1, 05, PM;
+    ///   1, 5, 2000, 13, 05, 00.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Segments_ShowThePatternAndTheHints()
+    {
+        await using Scene scene = await Scene.StartAsync(() =>
+            Row(
+                DateTimeField(Signal.Create<DateTime?>(null)),
+                DateTimeField(Signal.Create<DateTime?>(Afternoon)),
+                DateTimeField(Signal.Create<DateTime?>(Afternoon), new DateTimeFieldOptions { ShowSeconds = true, Use24HourFormat = true })
+            )
+        );
+
+        string[] all = scene.Texts();
+
+        Assert.Equal(["mm", "dd", "yyyy", "--", "--", "--"], all[..6]);
+        Assert.Equal(["1", "5", "2000", "1", "05", "PM"], all[6..12]);
+        Assert.Equal(["1", "5", "2000", "13", "05", "00"], all[12..]);
+        Assert.Equal(["/", "/", ", ", ":", "\u202F"], scene.Between(0));
+    }
+
+    /// <summary>
+    /// Tab stops at the field once: at its first segment coming forward and at its last coming back with Shift+Tab; Tab from any
+    /// segment leaves the field (Issue #1002, PR 3's question 3, as Qt's QDateTimeEdit).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field of 2000-01-05 13:05 between the two boxes.
+    ///
+    /// Steps:
+    /// - Focus the box before; press Tab, Tab; Shift+Tab, Shift+Tab. Focus the month, press Right, then Tab.
+    ///
+    /// Expected:
+    /// - The month, then the box after; the day period, then the box before; from the day, the box after.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Tab_StopsOnce_FirstForwardLastBack()
+    {
+        await using Scene scene = await Scene.StartAsync(() => DateTimeField(Signal.Create<DateTime?>(Afternoon)));
+        var seen = new List<string>();
+
+        _ = scene.App.Focus(scene.Before);
+        foreach (
+            (Key key, KeyModifiers modifiers) in new[]
+            {
+                (Key.Tab, KeyModifiers.None),
+                (Key.Tab, KeyModifiers.None),
+                (Key.Tab, KeyModifiers.Shift),
+                (Key.Tab, KeyModifiers.Shift),
+            }
+        )
+        {
+            _ = scene.App.Keyboard.Press(key, modifiers);
+            seen.Add(scene.FocusedName());
+        }
+
+        _ = scene.App.Focus(scene.Segment(0));
+        _ = scene.App.Keyboard.Press(Key.Right);
+        _ = scene.App.Keyboard.Press(Key.Tab);
+        seen.Add(scene.FocusedName());
+
+        Assert.Equal(["Month", "after", "AM/PM", "before", "after"], seen);
+    }
+
+    /// <summary>
+    /// The left and the right arrows move between the segments and stop at the ends; the up and the down arrows step the segment and
+    /// wrap; nothing is written until Enter (design §13.1, "キーと文字").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field of 2000-01-05 13:05.
+    ///
+    /// Steps:
+    /// - Focus the month; press Left; Right twice; Up (the year); Right, Down (the hour 1 to 12); Right, Right; Up (PM to AM); read
+    ///   the value; Right; press Enter.
+    ///
+    /// Expected:
+    /// - The month after Left, the day period after the last Right; the value still 2000-01-05 13:05 before Enter, and 2001-01-05
+    ///   00:05 after it.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Arrows_MoveAndStep_EnterWrites()
+    {
+        Signal<DateTime?> value = Signal.Create<DateTime?>(Afternoon);
+        await using Scene scene = await Scene.StartAsync(() => DateTimeField(value));
+
+        _ = scene.App.Focus(scene.Segment(0));
+        _ = scene.App.Keyboard.Press(Key.Left);
+        string atStart = scene.FocusedName();
+        _ = scene.App.Keyboard.Press(Key.Right);
+        _ = scene.App.Keyboard.Press(Key.Right);
+        _ = scene.App.Keyboard.Press(Key.Up);
+        _ = scene.App.Keyboard.Press(Key.Right);
+        _ = scene.App.Keyboard.Press(Key.Down);
+        _ = scene.App.Keyboard.Press(Key.Right);
+        _ = scene.App.Keyboard.Press(Key.Right);
+        _ = scene.App.Keyboard.Press(Key.Up);
+        DateTime? before = value.Peek();
+        _ = scene.App.Keyboard.Press(Key.Right);
+        string atEnd = scene.FocusedName();
+        _ = scene.App.Keyboard.Press(Key.Enter);
+
+        Assert.Equal(("Month", "AM/PM"), (atStart, atEnd));
+        Assert.Equal(Afternoon, before);
+        Assert.Equal(new DateTime(2001, 1, 5, 0, 5, 0), value.Peek());
+    }
+
+    /// <summary>
+    /// Digits type the segment and move on when it is full or no digit after it could stay; a day period takes the character that
+    /// tells am from pm; full-width digits, which an IME on types, are digits too (design §13.1, "キーと文字" and "IME"). The focus
+    /// leaving the field reads it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field of no value.
+    ///
+    /// Steps:
+    /// - Focus the month; type 2, 0, 3 (the day takes 03... as 0 then 3), 2000, 1, 2, 3, 0, p; press Tab. Then focus the month and
+    ///   type ３ in full width, and press Enter.
+    ///
+    /// Expected:
+    /// - The focus after typing ends on the day period; after Tab, 2000-02-03 12:30 (12 PM); after the full-width 3, 2000-03-03
+    ///   12:30.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Digits_TypeAndMoveOn_FocusLeavingReads()
+    {
+        Signal<DateTime?> value = Signal.Create<DateTime?>(null);
+        await using Scene scene = await Scene.StartAsync(() => DateTimeField(value));
+
+        _ = scene.App.Focus(scene.Segment(0));
+        _ = scene.App.Keyboard.Type("203");
+        _ = scene.App.Keyboard.Type("2000");
+        _ = scene.App.Keyboard.Type("1230p");
+        string last = scene.FocusedName();
+        _ = scene.App.Keyboard.Press(Key.Tab);
+        DateTime? left = value.Peek();
+        _ = scene.App.Focus(scene.Segment(0));
+        _ = scene.App.Keyboard.Type("３");
+        _ = scene.App.Keyboard.Press(Key.Enter);
+
+        Assert.Equal("AM/PM", last);
+        Assert.Equal(new DateTime(2000, 2, 3, 12, 30, 0), left);
+        Assert.Equal(new DateTime(2000, 3, 3, 12, 30, 0), value.Peek());
+    }
+
+    /// <summary>
+    /// Segments that make no value stay, the value does not change, and the field writes the problem and is invalid: a segment
+    /// emptied with Backspace or Delete is unreadable, as is a day the month lacks; a date out of the range (a year typed as 26 is
+    /// that year); a disabled day; all empty when a value is required. All empty when none is required writes null. A value read
+    /// clears the problem (design §13.1, "キーと文字" and "誤り").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A required field of 2000-01-05 13:05 writing to a signal of problems, 2000-01-10 disabled; another, not required.
+    ///
+    /// Steps:
+    /// - Empty the minutes with Backspace, press Enter. Type 05 into them; type 30 into the day (2000-01-30 is fine), then February
+    ///   into the month and press Enter. Type 1 into the month, 10 into the day, Enter. Type 26 into the year with a fresh start,
+    ///   Enter. Empty every segment with Delete, Enter. In the second field empty every segment and press Enter.
+    ///
+    /// Expected:
+    /// - Unreadable; unreadable (February 30th); a disabled day, 2000-01-10; out of the range with 0026-01-10; empty; the field
+    ///   invalid and the value 2000-01-05 13:05 all along. The second field's value null and no problem.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Problems_AreReported_AndTheValueStays()
+    {
+        Signal<DateTime?> value = Signal.Create<DateTime?>(Afternoon);
+        Signal<DateTime?> other = Signal.Create<DateTime?>(Afternoon);
+        Signal<DateInputProblem?> problem = Signal.Create<DateInputProblem?>(null);
+        Signal<DateInputProblem?> otherProblem = Signal.Create<DateInputProblem?>(null);
+        var options = new DateTimeFieldOptions
+        {
+            Required = true,
+            Problem = problem,
+            DayDisabled = static d => d == new DateOnly(2000, 1, 10),
+        };
+        await using Scene scene = await Scene.StartAsync(() =>
+            Row(DateTimeField(value, options), DateTimeField(other, new DateTimeFieldOptions { Problem = otherProblem }))
+        );
+        var seen = new List<(DateInputError?, DateOnly?, bool)>();
+        void Enter()
+        {
+            _ = scene.App.Keyboard.Press(Key.Enter);
+            seen.Add((problem.Peek()?.Kind, problem.Peek()?.Date, scene.IsInvalid(0)));
+        }
+
+        _ = scene.App.Focus(scene.Segment(4));
+        _ = scene.App.Keyboard.Press(Key.Back);
+        Enter();
+        _ = scene.App.Keyboard.Type("05");
+        _ = scene.App.Focus(scene.Segment(1));
+        _ = scene.App.Keyboard.Type("30");
+        _ = scene.App.Focus(scene.Segment(0));
+        _ = scene.App.Keyboard.Type("2");
+        Enter();
+        _ = scene.App.Focus(scene.Segment(0));
+        _ = scene.App.Keyboard.Type("1");
+        _ = scene.App.Focus(scene.Segment(1));
+        _ = scene.App.Keyboard.Type("10");
+        Enter();
+        _ = scene.App.Focus(scene.Segment(2));
+        _ = scene.App.Keyboard.Type("26");
+        Enter();
+        for (int i = 0; i < 6; i++)
+        {
+            _ = scene.App.Focus(scene.Segment(i));
+            _ = scene.App.Keyboard.Press(Key.Delete);
+        }
+
+        Enter();
+        for (int i = 6; i < 12; i++)
+        {
+            _ = scene.App.Focus(scene.Segment(i));
+            _ = scene.App.Keyboard.Press(Key.Delete);
+        }
+
+        _ = scene.App.Keyboard.Press(Key.Enter);
+
+        Assert.Equal(
+            [
+                (DateInputError.Unreadable, null, true),
+                (DateInputError.Unreadable, null, true),
+                (DateInputError.DisabledDay, new DateOnly(2000, 1, 10), true),
+                (DateInputError.OutOfRange, new DateOnly(26, 1, 10), true),
+                (DateInputError.Empty, null, true),
+            ],
+            seen
+        );
+        Assert.Equal(Afternoon, value.Peek());
+        Assert.Equal((null, (DateInputProblem?)null, false), (other.Peek(), otherProblem.Peek(), scene.IsInvalid(1)));
+    }
+
+    /// <summary>
+    /// Min and Max bound the dates; a value the app writes shows in the segments and clears the problem; Min after Max throws.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field of 2000-01-05 13:05 whose dates are 2000-01-01 to 2000-01-31, writing to a signal of problems.
+    ///
+    /// Steps:
+    /// - Type 2 into the month, press Enter; read the problem. Write 2000-01-20 08:00 to the value; read the segments and the problem.
+    ///   Make a field whose Min is after its Max.
+    ///
+    /// Expected:
+    /// - Out of the range with 2000-02-05; then 1, 20, 2000, 8, 00, AM and no problem, the field not invalid; ArgumentException.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task MinMax_AndAValueTheAppWrites()
+    {
+        Signal<DateTime?> value = Signal.Create<DateTime?>(Afternoon);
+        Signal<DateInputProblem?> problem = Signal.Create<DateInputProblem?>(null);
+        var options = new DateTimeFieldOptions
+        {
+            Min = new DateOnly(2000, 1, 1),
+            Max = new DateOnly(2000, 1, 31),
+            Problem = problem,
+        };
+        await using Scene scene = await Scene.StartAsync(() => DateTimeField(value, options));
+
+        _ = scene.App.Focus(scene.Segment(0));
+        _ = scene.App.Keyboard.Type("2");
+        _ = scene.App.Keyboard.Press(Key.Enter);
+        DateInputProblem? outside = problem.Peek();
+        value.Set(new DateTime(2000, 1, 20, 8, 0, 0));
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(new DateInputProblem(DateInputError.OutOfRange, new DateOnly(2000, 2, 5)), outside);
+        Assert.Equal(["1", "20", "2000", "8", "00", "AM"], scene.Texts());
+        Assert.Equal((null, false), (problem.Peek(), scene.IsInvalid(0)));
+        Assert.Throws<ArgumentException>(() =>
+            Scope.Run(Scope.Create(() => { }, "throw"), () =>
+                DateTimeField(value, new DateTimeFieldOptions { Min = new DateOnly(2000, 2, 1), Max = new DateOnly(2000, 1, 1) })
+            )
+        );
+    }
+
+    /// <summary>
+    /// Control+V and Shift+Insert read the text of a date and a time into the segments, and text that is not one leaves them and is
+    /// unreadable; Control+C and Control+Insert write the value of the segments as the field's text, and nothing while they make none; a field with seconds reads
+    /// and writes them (design §13.1, "文字の解析の使い所"; Issue #1002, PR 3's questions 5 and 11).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field of no value writing to a signal of problems; another with seconds.
+    ///
+    /// Steps:
+    /// - Put "abc" on the clipboard, focus the month, press Control+V; read the problem and the segments. Put "2/3/2000, 1:05 PM" on
+    ///   it, press Control+V, then Enter; read the value. Put "x" on it and press Control+C; read the clipboard. Put "2/3/2000,
+    ///   1:05:09 PM" on it, press Shift+Insert in the field with seconds, press Enter, then Control+Insert.
+    ///
+    /// Expected:
+    /// - Unreadable, the segments still the hints; 2000-02-03 13:05; the clipboard "2/3/2000, 1:05 PM" (en's U+202F before PM); the
+    ///   second field 2000-02-03 13:05:09, and its text on the clipboard.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Clipboard_PastesAndCopies()
+    {
+        Signal<DateTime?> value = Signal.Create<DateTime?>(null);
+        Signal<DateTime?> seconds = Signal.Create<DateTime?>(null);
+        Signal<DateInputProblem?> problem = Signal.Create<DateInputProblem?>(null);
+        await using Scene scene = await Scene.StartAsync(() =>
+            Row(
+                DateTimeField(value, new DateTimeFieldOptions { Problem = problem }),
+                DateTimeField(seconds, new DateTimeFieldOptions { ShowSeconds = true })
+            )
+        );
+
+        _ = scene.App.Clipboard.SetText("abc");
+        _ = scene.App.Focus(scene.Segment(0));
+        _ = scene.App.Keyboard.Press(Key.V, KeyModifiers.Control);
+        (DateInputProblem? unreadable, string[] hints) = (problem.Peek(), scene.Texts()[..6]);
+        _ = scene.App.Clipboard.SetText("2/3/2000, 1:05 PM");
+        _ = scene.App.Keyboard.Press(Key.V, KeyModifiers.Control);
+        _ = scene.App.Keyboard.Press(Key.Enter);
+        _ = scene.App.Clipboard.SetText("x");
+        _ = scene.App.Keyboard.Press(Key.C, KeyModifiers.Control);
+        string? copied = scene.App.Clipboard.GetText();
+        _ = scene.App.Clipboard.SetText("2/3/2000, 1:05:09 PM");
+        _ = scene.App.Focus(scene.Segment(6));
+        _ = scene.App.Keyboard.Press(Key.Insert, KeyModifiers.Shift);
+        _ = scene.App.Keyboard.Press(Key.Enter);
+        _ = scene.App.Clipboard.SetText("x");
+        _ = scene.App.Keyboard.Press(Key.Insert, KeyModifiers.Control);
+
+        Assert.Equal(new DateInputProblem(DateInputError.Unreadable), unreadable);
+        Assert.Equal(["mm", "dd", "yyyy", "--", "--", "--"], hints);
+        Assert.Equal(new DateTime(2000, 2, 3, 13, 5, 0), value.Peek());
+        Assert.Equal("2/3/2000, 1:05\u202FPM", copied);
+        Assert.Equal(new DateTime(2000, 2, 3, 13, 5, 9), seconds.Peek());
+        Assert.Equal("2/3/2000, 1:05:09\u202FPM", scene.App.Clipboard.GetText());
+    }
+
+    /// <summary>
+    /// A range's two fields are read together, on Enter and when the focus leaves both: an end before the start is EndBeforeStart
+    /// on the end's field, one side alone is unreadable, and neither value is written while there is a problem; two values in order
+    /// are written (design §13.1, "日付と時刻の範囲"; Issue #1002, PR 3's question 6).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A range of no value writing to a signal of problems.
+    ///
+    /// Steps:
+    /// - Paste 1/5/2000, 1:05 PM into the start and press Tab into the end: read the values. Press Tab out of both: read. Paste
+    ///   1/4/2000, 1:05 PM into the end and press Enter: read. Paste 1/6/2000, 1:05 PM into the end and press Enter: read.
+    ///
+    /// Expected:
+    /// - Nothing written while the focus is in the end; unreadable on the end, nothing written; EndBeforeStart, the end's field
+    ///   invalid and the start's not, nothing written; 2000-01-05 13:05 to 2000-01-06 13:05 and no problem.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Range_ReadsBoth_AndRefusesAnEndBeforeTheStart()
+    {
+        Signal<DateTime?> start = Signal.Create<DateTime?>(null);
+        Signal<DateTime?> end = Signal.Create<DateTime?>(null);
+        Signal<DateInputProblem?> problem = Signal.Create<DateInputProblem?>(null);
+        await using Scene scene = await Scene.StartAsync(() => DateTimeRangeField(start, end, new DateTimeFieldOptions { Problem = problem }));
+
+        _ = scene.App.Clipboard.SetText("1/5/2000, 1:05 PM");
+        _ = scene.App.Focus(scene.Segment(0));
+        _ = scene.App.Keyboard.Press(Key.V, KeyModifiers.Control);
+        _ = scene.App.Keyboard.Press(Key.Tab);
+        (DateTime?, DateTime?) inside = (start.Peek(), end.Peek());
+        _ = scene.App.Keyboard.Press(Key.Tab);
+        (DateInputError?, bool, DateTime?) oneSide = (problem.Peek()?.Kind, scene.IsInvalid(1), start.Peek());
+        _ = scene.App.Clipboard.SetText("1/4/2000, 1:05 PM");
+        _ = scene.App.Focus(scene.Segment(6));
+        _ = scene.App.Keyboard.Press(Key.V, KeyModifiers.Control);
+        _ = scene.App.Keyboard.Press(Key.Enter);
+        (DateInputError?, bool, bool, DateTime?, DateTime?) before = (
+            problem.Peek()?.Kind,
+            scene.IsInvalid(0),
+            scene.IsInvalid(1),
+            start.Peek(),
+            end.Peek()
+        );
+        _ = scene.App.Clipboard.SetText("1/6/2000, 1:05 PM");
+        _ = scene.App.Keyboard.Press(Key.V, KeyModifiers.Control);
+        _ = scene.App.Keyboard.Press(Key.Enter);
+
+        Assert.Equal((null, null), inside);
+        Assert.Equal((DateInputError.Unreadable, true, null), oneSide);
+        Assert.Equal((DateInputError.EndBeforeStart, false, true, null, null), before);
+        Assert.Equal((new DateTime(2000, 1, 5, 13, 5, 0), new DateTime(2000, 1, 6, 13, 5, 0)), (start.Peek(), end.Peek()));
+        Assert.Null(problem.Peek());
+    }
+
+    /// <summary>
+    /// The field of a time has the segments of jm, reads the text of a time on the clipboard with DateFormatter's time parsing, and
+    /// writes a time (design §13.1, "3 つ目が公開するもの" and "文字の解析の使い所").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field of a time of no value.
+    ///
+    /// Steps:
+    /// - Read its segments; put "1:05 PM" on the clipboard, focus the hour, press Control+V and Enter; then Up on the minutes and
+    ///   Enter.
+    ///
+    /// Expected:
+    /// - --, --, --; 13:05; 13:06.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task TimeField_ReadsAndWritesATime()
+    {
+        Signal<TimeOnly?> value = Signal.Create<TimeOnly?>(null);
+        await using Scene scene = await Scene.StartAsync(() => TimeField(value));
+
+        string[] empty = scene.Texts();
+        _ = scene.App.Clipboard.SetText("1:05 PM");
+        _ = scene.App.Focus(scene.Segment(0));
+        _ = scene.App.Keyboard.Press(Key.V, KeyModifiers.Control);
+        _ = scene.App.Keyboard.Press(Key.Enter);
+        TimeOnly? pasted = value.Peek();
+        _ = scene.App.Focus(scene.Segment(1));
+        _ = scene.App.Keyboard.Press(Key.Up);
+        _ = scene.App.Keyboard.Press(Key.Enter);
+
+        Assert.Equal(["--", "--", "--"], empty);
+        Assert.Equal((new TimeOnly(13, 5), new TimeOnly(13, 6)), (pasted, value.Peek()));
+    }
+
+    /// <summary>
+    /// The order of the segments is the locale's: ja's y/M/d H:mm has no day period and an hour of 24; the look of each segment
+    /// receives what it holds, and the look of the field the row.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field of 2000-01-05 13:05 in ja, whose Segment look records each kind and whose Field look wraps the row.
+    ///
+    /// Steps:
+    /// - Read the segments' text, the kinds the look received, and whether the field's look holds the segments.
+    ///
+    /// Expected:
+    /// - 2000, 1, 5, 13, 05; year, month, day, hour, minute; the look holds them.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Locale_OrdersTheSegments_AndTheLooksAreCalled()
+    {
+        var kinds = new List<DateTimeSegment>();
+        Element look = default;
+        var options = new DateTimeFieldOptions
+        {
+            Segment = (kind, content) =>
+            {
+                kinds.Add(kind);
+                return Box(content);
+            },
+            Field = row => look = Box(row),
+        };
+        await using Scene scene = await Scene.StartAsync(() => DateTimeField(Signal.Create<DateTime?>(Afternoon), options), CldrLocales.Ja);
+
+        Assert.Equal(["2000", "1", "5", "13", "05"], scene.Texts());
+        Assert.Equal([DateTimeSegment.Year, DateTimeSegment.Month, DateTimeSegment.Day, DateTimeSegment.Hour, DateTimeSegment.Minute], kinds);
+        Assert.True(scene.App.Tree.Nodes.GetRef(look.Node).FirstChild != default);
+    }
+
+    /// <summary>
+    /// A field whose Use24HourFormat is null follows the window's setting (Localization.Use24HourFormat): when it changes, the
+    /// segments are made again in the other form of the hours, with the value kept.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field of 2000-01-05 13:05 in en, the window's setting off.
+    ///
+    /// Steps:
+    /// - Read the segments; turn the window's setting on; read them again.
+    ///
+    /// Expected:
+    /// - 1, 5, 2000, 1, 05, PM; then 1, 5, 2000, 13, 05.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task TheWindowsHours_AreFollowed()
+    {
+        await using Scene scene = await Scene.StartAsync(() => DateTimeField(Signal.Create<DateTime?>(Afternoon)));
+
+        string[] twelve = scene.Texts();
+        scene.App.SetUse24HourFormat(true);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(["1", "5", "2000", "1", "05", "PM"], twelve);
+        Assert.Equal(["1", "5", "2000", "13", "05"], scene.Texts());
+    }
+
+    /// <summary>
+    /// What assistive technology reads, in the shape chosen after spike S3 (design §13.1, "区切られた欄", "a11y"; Issue #1002, comment 7643323527):
+    /// the field a group, required and invalid as it is; each segment a spin button named by its field, its text the value, its
+    /// number in its range; a range's fields named Start Date and End Date; Increment and Decrement step a segment.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A required field of 2000-01-05 13:05; a range of no value.
+    ///
+    /// Steps:
+    /// - Read the field's role and states, each segment's name, value, and range; the range's fields' names. Increment the month
+    ///   through the node's handler and read its value.
+    ///
+    /// Expected:
+    /// - A group, required; Month 1 [1..12], Day 5 [1..31], Year 2000 [1..9999], Hour 1 [1..12], Minute 05 [0..59], AM/PM PM
+    ///   [0..1]; Start Date and End Date; after the increment, 2.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Accessibility_GroupOfSpinButtons()
+    {
+        await using Scene scene = await Scene.StartAsync(() =>
+            Row(
+                DateTimeField(Signal.Create<DateTime?>(Afternoon), new DateTimeFieldOptions { Required = true }),
+                DateTimeRangeField(Signal.Create<DateTime?>(null), Signal.Create<DateTime?>(null))
+            )
+        );
+
+        Element field = scene.App.FindByRole(SemanticsRole.Group)[0];
+        AccessibilityNodeInfo group = scene.App.AccessibilityOf(field);
+        string[] segments =
+        [
+            .. Enumerable
+                .Range(0, 6)
+                .Select(i => scene.App.AccessibilityOf(scene.Segment(i)))
+                .Select(a => $"{a.Name} {a.Value} [{a.Range?.Minimum}..{a.Range?.Maximum}] {a.Range?.Value}"),
+        ];
+        string?[] names = [.. scene.App.FindByRole(SemanticsRole.Group).Skip(1).Select(e => scene.App.AccessibilityOf(e).Name)];
+        AccessibilityTree tree = scene.App.AccessibilityTree();
+        tree.Increment(tree.Find(scene.Segment(0).Node)!);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(SemanticsRole.Group, group.Role);
+        Assert.Equal(SemanticsStates.Required, group.States & (SemanticsStates.Required | SemanticsStates.Invalid));
+        Assert.Equal(
+            ["Month 1 [1..12] 1", "Day 5 [1..31] 5", "Year 2000 [1..9999] 2000", "Hour 1 [1..12] 1", "Minute 05 [0..59] 5", "AM/PM PM [0..1] 1"],
+            segments
+        );
+        Assert.Contains("Start Date", names);
+        Assert.Contains("End Date", names);
+        Assert.Equal("2", scene.App.AccessibilityOf(scene.Segment(0)).Value);
+    }
+
+    private sealed class Scene : IAsyncDisposable
+    {
+        private Scene(HeadlessApp app, Element before, Element after) => (App, Before, After) = (app, before, after);
+
+        public HeadlessApp App { get; }
+
+        public Element Before { get; }
+
+        public Element After { get; }
+
+        public static async Task<Scene> StartAsync(Func<Element> field, LocaleData? locale = null)
+        {
+            Element before = default;
+            Element after = default;
+            HeadlessApp app = await HeadlessApp.StartAsync(
+                () =>
+                {
+                    before = Box()
+                        .Width(20)
+                        .Height(20)
+                        .Focusable()
+                        .Accessible(new AccessibilityInfo { Role = SemanticsRole.Button, Name = "before" });
+                    Element made = field();
+                    after = Box().Width(20).Height(20).Focusable().Accessible(new AccessibilityInfo { Role = SemanticsRole.Button, Name = "after" });
+                    return Column(before, made, after);
+                },
+                new HeadlessOptions
+                {
+                    SupportedLocales = [locale ?? CldrLocales.En],
+                    Width = 900,
+                    Height = 400,
+                }
+            );
+            _ = app.PumpAndSettle();
+            return new Scene(app, before, after);
+        }
+
+        // The segments in the order of the tree, over every field of the scene.
+        public Element Segment(int index) => App.FindByRole(SemanticsRole.SpinButton)[index];
+
+        public string[] Texts() => [.. App.FindByRole(SemanticsRole.SpinButton).Select(s => App.AccessibilityOf(s).Value ?? string.Empty)];
+
+        // The texts between the segments of a field: the text nodes of its row that are not in a segment.
+        public string[] Between(int field)
+        {
+            Element group = App.FindByRole(SemanticsRole.Group)[field];
+            var texts = new List<string>();
+            for (Handle<UiNode> child = App.Tree.Nodes.GetRef(group.Node).FirstChild; !child.IsNone; child = App.Tree.Nodes.GetRef(child).NextSibling)
+            {
+                AccessibilityNodeInfo info = App.AccessibilityOf(new Element(App.Tree, child));
+                if (info.Role == SemanticsRole.Text && info.Name is { } text)
+                {
+                    texts.Add(text);
+                }
+            }
+
+            return [.. texts];
+        }
+
+        public bool IsInvalid(int field) => (App.AccessibilityOf(App.FindByRole(SemanticsRole.Group)[field]).States & SemanticsStates.Invalid) != 0;
+
+        public string FocusedName() => App.AccessibilityOf(new Element(App.Tree, App.Tree.Focus.Focused)).Name ?? string.Empty;
+
+        public ValueTask DisposeAsync()
+        {
+            _ = App.PumpAndSettle();
+            return App.DisposeAsync();
+        }
+    }
+}

@@ -367,7 +367,7 @@ internal sealed class DateTimeSegments
         {
             chosen = 1;
         }
-        else if (differs > 0 && Same(character, _am[0]))
+        else if (differs > 0 && differs == Math.Min(_am.Length, _pm.Length) && Same(character, _am[0]))
         {
             // One name starts with the other: the first character chooses the shorter (ak's AN and ANW).
             chosen = _am.Length < _pm.Length ? 0 : 1;
