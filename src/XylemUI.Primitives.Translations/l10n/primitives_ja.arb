@@ -118,5 +118,11 @@
   "@timePickerMinuteLabel": {"x-xylem-flutter": "material"},
   "dateTimeSecondLabel": "秒",
   "dateTimeDayPeriodLabel": "午前/午後",
+  "invalidDateFormatLabel": "形式が無効です。",
+  "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
+  "invalidDateRangeLabel": "範囲が無効です。",
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "dateOutOfRangeError": "{date} は範囲（{min}〜{max}）の外です。",
+  "dateDisabledError": "この日付は選べません。",
   "fieldRequiredError": "この項目は必須です。"
 }
