@@ -23,13 +23,15 @@ public sealed unsafe partial class UiaTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A window "AccessKit current" and its provider; a node of the role ListItem for each of the seven values.
+    /// - A window "AccessKit current" and its provider; a node of the role ListItem for each of the seven values; and a node of the
+    ///   role ListItem with the orientation Vertical, which gives it the side object, and None.
     ///
     /// Steps:
     /// - Make each node's AccessKit node; read its aria-current back; free it.
     ///
     /// Expected:
     /// - Not set for None; for True, Page, Step, Location, Date, and Time, AccessKit's values 1 to 6 (accesskit.h lines 157 to 163).
+    ///   Not set for the node with the side object and None.
     /// </remarks>
     [Fact]
     public void MakeNode_WritesAriaCurrent_AndNothingForNone() =>
@@ -54,7 +56,27 @@ public sealed unsafe partial class UiaTests
                 }
             }
 
+            // A node with its side object, from its orientation, takes the path that writes the values the side object holds.
+            nint kept = provider.MakeNode(
+                new AccessibilityNode(new AccessibilityNodeId(3), default)
+                {
+                    Role = SemanticsRole.ListItem,
+                    Orientation = SemanticsOrientation.Vertical,
+                    Current = SemanticsCurrent.None,
+                }
+            );
+            bool keptWritten;
+            try
+            {
+                keptWritten = AccessKit.NodeAriaCurrent(kept).HasValue;
+            }
+            finally
+            {
+                AccessKit.NodeFree(kept);
+            }
+
             Assert.Equal([null, (byte)1, (byte)2, (byte)3, (byte)4, (byte)5, (byte)6], written);
+            Assert.False(keptWritten);
         });
 
     /// <summary>

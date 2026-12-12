@@ -149,6 +149,64 @@ public sealed class AccessibilityCurrentTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A node a draw function adds whose information changes only its current item is written again and reported as updated, each
+    /// time the value moves, to None included.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A figure whose draw function adds one node of the role ListItem named "point", whose current item is a signal giving Page.
+    ///   The tree made.
+    ///
+    /// Steps:
+    /// - Read the drawn node. Set the signal to Step; update the tree; read the node and whether it was reported as updated. Set it to
+    ///   None; update; read.
+    ///
+    /// Expected:
+    /// - Page; Step, updated; None, updated.
+    /// </remarks>
+    [Fact]
+    public void DrawnNode_ChangingOnlyItsValue_IsUpdated() =>
+        ui.Invoke(() =>
+        {
+            var current = Signal.Create(SemanticsCurrent.Page);
+            Element figure = default;
+            using var scene = new Scene();
+            scene.Mount(() =>
+                figure = Box()
+                    .Width(100)
+                    .Height(10)
+                    .Accessible(new AccessibilityInfo { Role = SemanticsRole.Figure })
+                    .AccessibleChildren(
+                        (children, bounds) =>
+                            children.Add(
+                                1,
+                                new Rect(0, 0, 10, 10),
+                                new AccessibilityInfo
+                                {
+                                    Role = SemanticsRole.ListItem,
+                                    Name = "point",
+                                    Current = current.Get(),
+                                }
+                            )
+                    )
+            );
+
+            AccessibilityTree accessibility = scene.Start();
+            AccessibilityNode point = accessibility.Find(figure.Node)!.Synthetic[0];
+            SemanticsCurrent first = point.Current;
+
+            current.Set(SemanticsCurrent.Step);
+            bool stepUpdated = scene.UpdateChanges(point);
+            SemanticsCurrent second = point.Current;
+
+            current.Set(SemanticsCurrent.None);
+            bool noneUpdated = scene.UpdateChanges(point);
+
+            Assert.Equal((SemanticsCurrent.Page, SemanticsCurrent.Step, true), (first, second, stepUpdated));
+            Assert.Equal((SemanticsCurrent.None, true), (point.Current, noneUpdated));
+        });
+
+    /// <summary>
     /// A value of none of the names of <see cref="SemanticsCurrent"/>, <see cref="SemanticsLive"/>, or
     /// <see cref="SemanticsOrientation"/> throws, in an object initializer and in a with expression; every named value is taken.
     /// </summary>
