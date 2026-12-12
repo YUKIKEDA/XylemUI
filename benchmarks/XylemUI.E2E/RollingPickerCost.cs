@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using Todo;
+using XylemUI.Platform.Windows;
 using XylemUI.Primitives;
 using XylemUI.Text;
 using static XylemUI.Elements;
@@ -11,7 +12,7 @@ namespace XylemUI.E2E;
 // The costs of a date picker and a time picker (row B12, design §13.1, "The date and time group", "What to measure": the frame that
 // opens the popup, and the rolling column's scroll frame): a date picker of 2026-06-15 and a time picker of 13:05, each at the top
 // left over the todo sample with 200 items, in the "en" locale, in a window of 800 x 600 with text and no GPU. F4 on the focused
-// field opens the popup and Esc closes it; with it open, Down and Up in its first column move the column one row, which moves its
+// field opens the popup and Esc closes it; with it open, Up and Down in each column in turn move the column one row, which moves its
 // rows round the ring and the selection. Each is timed in four stages: the key, the layout pass, the accessibility tree's update
 // (with --a11y-tree, the tree alone, handed to no adapter, as the form scene), and the rest of the frame, with the bytes each stage
 // allocates. A step that does not move the column's position, and an opening that does not focus the column, throw.
@@ -50,20 +51,31 @@ internal static class RollingPickerCost
             report.Number(name + "open_frames_with_gen0_gc", withGc);
             report.Number(name + "popup_nodes", scene.PopupNodes);
 
-            // The column's steps: Down and Up in turn, each crossing a row.
+            // Each column's steps, from the first column to the last: Up and Down in turn, each crossing a row (Up first, so that the
+            // day period's column, at PM, moves).
             _ = scene.Time(XylemUI.Key.F4, PickerScene.Kind.Opens);
-            var step = new Stages(Steps);
-            for (int i = -10; i < Steps; i++)
+            for (int column = 0; column < 3; column++)
             {
-                Stage s = scene.Time((i & 1) == 0 ? XylemUI.Key.Down : XylemUI.Key.Up, PickerScene.Kind.Steps);
-                if (i >= 0)
+                if (column > 0)
                 {
-                    step.Add(i, s);
+                    scene.Key(XylemUI.Key.Right);
                 }
+
+                var step = new Stages(Steps);
+                for (int i = -10; i < Steps; i++)
+                {
+                    Stage s = scene.Time((i & 1) == 0 ? XylemUI.Key.Up : XylemUI.Key.Down, PickerScene.Kind.Steps);
+                    if (i >= 0)
+                    {
+                        step.Add(i, s);
+                    }
+                }
+
+                string prefix = $"{name}column{column}_";
+                step.Write(report, prefix + "step_");
+                report.Number(prefix + "rows", scene.ColumnRows);
             }
 
-            step.Write(report, name + "step_");
-            report.Number(name + "column_rows", scene.ColumnRows);
             _ = scene.Time(XylemUI.Key.Escape, PickerScene.Kind.Closes);
         }
 
@@ -201,6 +213,13 @@ internal static class RollingPickerCost
 
         // The rows of the focused column, the last time a step ran.
         public int ColumnRows { get; private set; }
+
+        // A key and its frame, untimed.
+        public void Key(Key key)
+        {
+            _ = _input.Handle(new KeyInput(KeyEventKind.Down, key, PhysicalKey.None, default, KeyModifiers.None, false, TimeSpan.Zero));
+            _frames.RunFrame();
+        }
 
         public Stage Time(Key key, Kind kind)
         {
