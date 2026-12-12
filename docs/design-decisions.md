@@ -1450,6 +1450,8 @@ Rejected（3 巡目）:
   - キーから葉への表を HAMT にするか、`Dictionary` にする（HAMT は差し替えごとに O(log n) の割り当てがあり、引くのに数段たどる。`Dictionary` は 11,000 行で約 264 KB の entries の配列が LOH に入り、容量を越えると O(n) で作り直す（WinUI の `indexed_list.h` 448・618 行目の `std::unordered_multimap` と同じ）ので、問い 9 と合わない。問い 24）
   - 要約の木を 1 つにし、表示ごとの要約の枠を持たせる（同じ並びを 2 つの一覧で見せると枠が増える。GPUI が 1 つの木に高さも持つのは `ListState` が項目を持たないから（`list.rs` 292〜299・503 行目）。問い 25）
   - 測定を受けて `indexed_list` の形に変える（100 万行で区画の配列と区画の Fenwick 木（それぞれ約 125 KB）が LOH に入り、問い 9 と合わない。差し替えは B+ 木が 3〜43 倍速く、読みの遅れは 1 回 18〜208 ns で予算の 0.05 % 未満（`docs/benchmarks/p02e3-structure.md`）。問い 26）
+  - `Set` で前の並びと中身を比べ、同じなら知らせない（比べるのが O(n) になる。Flutter の `ValueNotifier` も、値を差し替える時は等号で比べるだけで一覧の中身までは比べない、`packages/flutter/lib/src/foundation/change_notifier.dart` 559 行目。提案 A）
+  - ツリーが開いた節の子孫の行を、公開の `Splice` に配列で渡して書く（見えている子孫が約 10,000 を越えるとその配列が LOH に入る。提案 B）
 
 ---
 
