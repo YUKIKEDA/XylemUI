@@ -536,12 +536,14 @@ public sealed class DateTimeFieldTests
     /// - A required field of 2000-01-05 13:05; a range of no value.
     ///
     /// Steps:
-    /// - Read the field's role and states, each segment's name, value, and range; the range's fields' names. Increment the month
+    /// - Read the field's role and states, each segment's name, value, and range; the range's empty start month; the range's
+    ///   fields' names. Increment the month
     ///   through the node's handler and read its value.
     ///
     /// Expected:
     /// - A group, required; Month 1 [1..12], Day 5 [1..31], Year 2000 [1..9999], Hour 1 [1..12], Minute 05 [0..59], AM/PM PM
-    ///   [0..1]; Start Date and End Date; after the increment, 2.
+    ///   [0..1]; the range's empty start month Month mm [1..12] at 1, its least, as a rating with no value gives 0; Start Date
+    ///   and End Date; after the increment, 2.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -563,6 +565,7 @@ public sealed class DateTimeFieldTests
                 .Select(i => scene.App.AccessibilityOf(scene.Segment(i)))
                 .Select(a => $"{a.Name} {a.Value} [{a.Range?.Minimum}..{a.Range?.Maximum}] {a.Range?.Value}"),
         ];
+        AccessibilityNodeInfo empty = scene.App.AccessibilityOf(scene.Segment(6));
         string?[] names = [.. scene.App.FindByRole(SemanticsRole.Group).Skip(1).Select(e => scene.App.AccessibilityOf(e).Name)];
         AccessibilityTree tree = scene.App.AccessibilityTree();
         tree.Increment(tree.Find(scene.Segment(0).Node)!);
@@ -574,6 +577,7 @@ public sealed class DateTimeFieldTests
             ["Month 1 [1..12] 1", "Day 5 [1..31] 5", "Year 2000 [1..9999] 2000", "Hour 1 [1..12] 1", "Minute 05 [0..59] 5", "AM/PM PM [0..1] 1"],
             segments
         );
+        Assert.Equal(("Month", "mm", 1d, 1d, 12d), (empty.Name, empty.Value, empty.Range?.Value, empty.Range?.Minimum, empty.Range?.Maximum));
         Assert.Contains("Start Date", names);
         Assert.Contains("End Date", names);
         Assert.Equal("2", scene.App.AccessibilityOf(scene.Segment(0)).Value);

@@ -14,8 +14,8 @@ namespace XylemUI.E2E;
 // with text and no GPU, its month focused. Each step is timed in three stages, as the date picker's scene does: the key or the
 // typed text (the part's handler), the layout pass, and the rest of the frame, with the bytes each stage allocates. The steps:
 // Up and Down on the month (it steps and wraps), Right and Left (the focus moves between segments), a digit typed into the month
-// (3, which fills it and moves on to the day; Left, not timed, goes back), and Enter after an Up (the field is read and the value
-// written, and the segments show it again).
+// (3 or 5 in turn, either of which fills it and moves on to the day; Left, not timed, goes back), and Enter after an Up (the field
+// is read and the value written, April or June in turn, and the segments show it again).
 internal static class DateTimeFieldCost
 {
     private const int Samples = 101;
@@ -38,7 +38,7 @@ internal static class DateTimeFieldCost
             Stage d = scene.Key(XylemUI.Key.Down);
             Stage r = scene.Key(XylemUI.Key.Right);
             Stage l = scene.Key(XylemUI.Key.Left);
-            Stage t = scene.Type("3");
+            Stage t = scene.Type(i % 2 == 0 ? "3" : "5");
             _ = scene.Key(XylemUI.Key.Left);
             _ = scene.Key(XylemUI.Key.Up);
             Stage e = scene.Key(XylemUI.Key.Enter);

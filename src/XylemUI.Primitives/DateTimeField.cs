@@ -191,6 +191,11 @@ public static partial class Primitive
                     .OnDecrement(() => StepSegment(side, at, up: false));
 
                 made = made.On(PointerEventKind.Click, EventPhase.Bubble, (in PointerEvent _) => Activate(side, segment));
+                _tree.SetPartAccessibility(
+                    made.Node,
+                    new AccessibilityInfo { Role = SemanticsRole.SpinButton, Name = SegmentName(segments.KindOf(segment), Untracked(_strings)) }
+                );
+                _tree.SetAccessibilityRange(made.Node, new SegmentRange(this, segments, segment));
                 side.Nodes[segment] = made.Node;
                 side.Texts[segment] = text.Node;
                 pieces[i] = made;
@@ -202,6 +207,7 @@ public static partial class Primitive
 
             side.Index = index;
             Render(side);
+            DescribeRoot(side);
             return field;
         }
 
@@ -239,7 +245,8 @@ public static partial class Primitive
             Report(null, false, false);
         }
 
-        // Writes each segment's text, or its hint while empty, and what assistive technology reads.
+        // Writes each segment's text, or its hint while empty, and marks what assistive technology reads of it. The field's own
+        // information changes only with what a reading reports (Report), so a value written allocates nothing.
         private void Render(Side side)
         {
             for (int i = 0; i < side.Segments!.Count; i++)
@@ -247,8 +254,6 @@ public static partial class Primitive
                 WriteSegment(side, i);
                 DescribeSegment(side, i);
             }
-
-            DescribeRoot(side);
         }
 
         // Writes what changed when a key changed one segment: its text and what assistive technology reads of it, and of the day
@@ -307,23 +312,9 @@ public static partial class Primitive
         }
 
         // What assistive technology reads of a segment: a spin button named by its field, its text the value, its number in its range.
-        private void DescribeSegment(Side side, int segment)
-        {
-            DateTimeSegments segments = side.Segments!;
-            PrimitiveStrings strings = Untracked(_strings);
-            (int min, int max) = segments.RangeOf(segment);
-            int? value = segments.ValueOf(segment);
-            _tree.SetPartAccessibility(
-                side.Nodes[segment],
-                new AccessibilityInfo
-                {
-                    Role = SemanticsRole.SpinButton,
-                    Name = SegmentName(segments.KindOf(segment), strings),
-                    Value = segments.TextOf(segment) ?? HintOf(segments.KindOf(segment), strings),
-                    Range = value is { } v ? new SemanticsRange(min, max, Math.Clamp(v, min, max), 1) : null,
-                }
-            );
-        }
+        // The value of a segment changed: its node of the accessibility tree reads it again from the segment's range (SegmentRange),
+        // which allocates nothing while no assistive technology reads the window, as a slider's thumb (design §13.1, "Slider").
+        private void DescribeSegment(Side side, int segment) => _tree.MarkAccessibilitySelf(side.Nodes[segment]);
 
         private static string SegmentName(SegmentKind kind, PrimitiveStrings strings) =>
             kind switch
@@ -502,53 +493,51 @@ public static partial class Primitive
         // only when neither has a problem (Issue #1002, PR 3's question 6).
         private void Read()
         {
-            var values = new DateTime?[_sides.Length];
-            DateInputProblem? first = null;
-            bool[] wrong = new bool[2];
-            bool allEmpty = true;
-            for (int i = 0; i < _sides.Length; i++)
+            bool range = _sides.Length == 2;
+            DateInputProblem? first = Check(_sides[0], out DateTime? start, out bool startEmpty);
+            bool startWrong = first is not null;
+            DateTime? end = null;
+            bool endEmpty = true;
+            bool endWrong = false;
+            if (range)
             {
-                DateInputProblem? problem = Check(_sides[i], out values[i], out bool empty);
-                allEmpty &= empty;
-                if (problem is not null)
-                {
-                    first ??= problem;
-                    wrong[i] = true;
-                }
+                DateInputProblem? second = Check(_sides[1], out end, out endEmpty);
+                endWrong = second is not null;
+                first ??= second;
             }
 
-            if (_sides.Length == 2 && first is null && !allEmpty)
+            bool allEmpty = startEmpty && endEmpty;
+            if (range && first is null && !allEmpty)
             {
-                if (values[0] is null || values[1] is null)
+                if (start is null || end is null)
                 {
                     // One side of a range alone is unreadable, as a calendar date picker's range (PR #1216's question 4).
                     first = new DateInputProblem(DateInputError.Unreadable);
-                    wrong[0] = values[0] is null;
-                    wrong[1] = values[1] is null;
+                    (startWrong, endWrong) = (start is null, end is null);
                 }
-                else if (values[1] < values[0])
+                else if (end < start)
                 {
                     first = new DateInputProblem(DateInputError.EndBeforeStart);
-                    wrong[1] = true;
+                    endWrong = true;
                 }
             }
 
             if (allEmpty && Required)
             {
                 first = new DateInputProblem(DateInputError.Empty);
-                wrong[0] = true;
-                wrong[1] = _sides.Length == 2;
+                (startWrong, endWrong) = (true, range);
             }
 
             if (first is not null)
             {
-                Report(first, wrong[0], wrong[1]);
+                Report(first, startWrong, endWrong);
                 return;
             }
 
-            for (int i = 0; i < _sides.Length; i++)
+            Write(_sides[0], start);
+            if (range)
             {
-                Write(_sides[i], values[i]);
+                Write(_sides[1], end);
             }
 
             Report(null, false, false);
@@ -706,6 +695,24 @@ public static partial class Primitive
             {
                 ReactiveRuntime.Current = running;
             }
+        }
+
+        // A segment's value in its range and its text, read by the accessibility tree when it writes the segment's node (design §13.1,
+        // "区切られた欄", "a11y"): an empty segment's text is its hint, and its value its least, as a rating with no value gives 0.
+        private sealed class SegmentRange(SegmentedFieldState owner, DateTimeSegments segments, int segment) : IAccessibilityRange
+        {
+            public SemanticsRange Range
+            {
+                get
+                {
+                    (int min, int max) = segments.RangeOf(segment);
+                    return new SemanticsRange(min, max, Math.Clamp(segments.ValueOf(segment) ?? min, min, max), 1);
+                }
+            }
+
+            public string? ValueText => segments.TextOf(segment) ?? HintOf(segments.KindOf(segment), Untracked(owner._strings));
+
+            public string? Name => null;
         }
 
         // The locale and the form of the hours the segments were made for.
