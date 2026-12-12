@@ -178,6 +178,8 @@ public static partial class Primitive
             }
         }
 
+        protected override bool CanMove => false;
+
         protected override int RowIndex(int item) => _rowOfItem[item];
 
         protected override int ItemIndex(int row, int step)

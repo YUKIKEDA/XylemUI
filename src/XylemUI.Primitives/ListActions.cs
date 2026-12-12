@@ -63,6 +63,12 @@ internal enum ListStep
 
     /// <summary>Invokes the focused row.</summary>
     Invoke,
+
+    /// <summary>Moves the rows one place toward the start.</summary>
+    MovePrevious,
+
+    /// <summary>Moves the rows one place toward the end.</summary>
+    MoveNext,
 }
 
 /// <summary>
@@ -165,5 +171,29 @@ public static class ListActions
     {
         /// <inheritdoc/>
         internal override ListStep Step => ListStep.Invoke;
+    }
+
+    /// <summary>
+    /// Asks to move the focused row, or the selected rows when it is selected, one place toward the start, before the row before the
+    /// first of them (<see cref="ListBoxOptions{T, TKey}.OnMove"/>); the default of Alt and the up arrow (the left arrow in a
+    /// horizontal list). A list that does not move its rows passes it on.
+    /// </summary>
+    [Action("list::MovePrevious")]
+    public sealed class MovePrevious : ListAction
+    {
+        /// <inheritdoc/>
+        internal override ListStep Step => ListStep.MovePrevious;
+    }
+
+    /// <summary>
+    /// Asks to move the focused row, or the selected rows when it is selected, one place toward the end, after the row after the last
+    /// of them (<see cref="ListBoxOptions{T, TKey}.OnMove"/>); the default of Alt and the down arrow (the right arrow in a horizontal
+    /// list). A list that does not move its rows passes it on.
+    /// </summary>
+    [Action("list::MoveNext")]
+    public sealed class MoveNext : ListAction
+    {
+        /// <inheritdoc/>
+        internal override ListStep Step => ListStep.MoveNext;
     }
 }
