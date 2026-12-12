@@ -280,6 +280,8 @@ public static partial class Primitive
     {
         public override AccessKeyTarget? TargetOf(UiTree tree, NodeHandle node) =>
             tree.Focus.CanFocus(split) ? new AccessKeyTarget(node, split, static (input, n, t) => input.ClickFromKey(n, t)) : null;
+
+        public override NodeHandle NodeOf(NodeHandle node) => split;
     }
 
     // The popup of a drop-down button or a split button, and where the focus goes when it opens: the keys focus its first or its last

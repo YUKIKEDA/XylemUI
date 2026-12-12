@@ -891,13 +891,14 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
         }
     }
 
-    // How far a scrolling request moves: a page when its data says so, else an item, also for a request with no data.
+    // How far a scrolling request moves: an item when its data says so, else a page, also for a request with no data, which iOS's
+    // adapter sends for its page-sized scroll (design §4.4.1, "The shape of AX4", question P3).
     private static SemanticsScrollUnit UnitOf(AccessKit.ActionRequest* request) =>
         request->Data.HasValue != 0
         && request->Data.Value.Tag == AccessKit.ActionDataScrollUnit
-        && request->Data.Value.Value.ScrollUnit == AccessKit.ScrollUnitPage
-            ? SemanticsScrollUnit.Page
-            : SemanticsScrollUnit.Item;
+        && request->Data.Value.Value.ScrollUnit != AccessKit.ScrollUnitPage
+            ? SemanticsScrollUnit.Item
+            : SemanticsScrollUnit.Page;
 
     private static void SetStates(nint made, AccessibilityNode node)
     {

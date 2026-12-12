@@ -30,6 +30,16 @@ namespace XylemUI.Testing;
 /// <param name="ActiveDescendant">
 /// The node active inside the node, while it is in the tree; <c>default</c> for none, and for a node a draw function added.
 /// </param>
+/// <param name="RowIndex">The row's place in its table, from 1: given, or a virtualized list's row's; 0 for none (design §4.4.1, "The shape of AX4").</param>
+/// <param name="ColumnIndex">The cell's column in its table, from 1; 0 for none.</param>
+/// <param name="RowCount">The number of rows of the table; 0 for none.</param>
+/// <param name="ColumnCount">The number of columns of the table; 0 for none.</param>
+/// <param name="RowSpan">The number of rows the cell spans; 0 for none.</param>
+/// <param name="ColumnSpan">The number of columns the cell spans; 0 for none.</param>
+/// <param name="SortDirection">How the table is sorted by the column.</param>
+/// <param name="KeyboardShortcut">The keys of the node's command, as the person reads them; <see langword="null"/> for none.</param>
+/// <param name="AccessKey">The character that, with Alt, acts on the node; <see langword="null"/> for none.</param>
+/// <param name="ScrollActions">The scrolling actions the node offers now.</param>
 public sealed record AccessibilityNodeInfo(
     SemanticsRole Role,
     string? Name,
@@ -52,5 +62,41 @@ public sealed record AccessibilityNodeInfo(
     IReadOnlyList<Element> DescribedBy,
     IReadOnlyList<Element> Controls,
     Element ErrorMessage,
-    Element ActiveDescendant
+    Element ActiveDescendant,
+    int RowIndex,
+    int ColumnIndex,
+    int RowCount,
+    int ColumnCount,
+    int RowSpan,
+    int ColumnSpan,
+    SemanticsSortDirection SortDirection,
+    string? KeyboardShortcut,
+    char? AccessKey,
+    AccessibilityScrollActions ScrollActions
 );
+
+/// <summary>
+/// The scrolling actions a node of the accessibility tree offers assistive technology (design §4.4.1, "The shape of AX4"): those a
+/// scroll container can do now, and those it has a handler of.
+/// </summary>
+[Flags]
+public enum AccessibilityScrollActions
+{
+    /// <summary>None.</summary>
+    None = 0,
+
+    /// <summary>ScrollUp: the position moves back toward the start.</summary>
+    Up = 1,
+
+    /// <summary>ScrollDown: the position moves on toward the end.</summary>
+    Down = 2,
+
+    /// <summary>ScrollLeft: the horizontal position moves back toward the start.</summary>
+    Left = 4,
+
+    /// <summary>ScrollRight: the horizontal position moves on toward the end.</summary>
+    Right = 8,
+
+    /// <summary>SetScrollOffset: the position jumps to a point.</summary>
+    SetOffset = 16,
+}

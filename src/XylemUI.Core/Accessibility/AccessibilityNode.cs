@@ -323,7 +323,7 @@ internal sealed class AccessibilityNode(AccessibilityNodeId id, NodeHandle node)
 
     /// <summary>
     /// Gets or sets the row's place in its table, from 0 as AccessKit counts it: the information's
-    /// <see cref="AccessibilityInfo.RowIndex"/> less 1, else a virtualized list's row's index (design §4.4.1, "The shape of AX4"); -1
+    /// <see cref="SemanticsTable.RowIndex"/> less 1, else a virtualized list's row's index (design §4.4.1, "The shape of AX4"); -1
     /// for none.
     /// </summary>
     public int RowIndex

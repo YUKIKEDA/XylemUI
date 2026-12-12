@@ -1049,10 +1049,10 @@ internal sealed class AccessibilityTree(UiTree tree)
         // Row AX4 (design §4.4.1, "The shape of AX4"): a virtualized list's row of the role Row takes its item's index when its
         // information gives none, and a node the access key of an access text acts on takes its character when its information gives
         // none. Only a node that takes the focus can be one.
-        int rowIndex = info is { RowIndex: > 0 } ? info.RowIndex - 1 : -1;
+        int rowIndex = info?.Table is { RowIndex: > 0 } given ? given.RowIndex - 1 : -1;
         if (rowIndex < 0 && role == SemanticsRole.Row && !n.Parent.IsNone && tree.VirtualHostOf(n.Parent) is { } host && host.IndexOf(handle, out int item))
         {
-            rowIndex = item;
+            rowIndex = host.RowIndexOf(item) - 1;
         }
 
         char? accessKey = info?.AccessKey;
@@ -1180,13 +1180,16 @@ internal sealed class AccessibilityTree(UiTree tree)
     // sort, the keys of the node's command, and its access key. Returns whether one changed.
     private static bool WriteTable(AccessibilityNode node, AccessibilityInfo? info, int rowIndex, char? accessKey)
     {
-        int columnIndex = info is { ColumnIndex: > 0 } ? info.ColumnIndex - 1 : -1;
-        int rowCount = info?.RowCount ?? 0;
-        int columnCount = info?.ColumnCount ?? 0;
-        int rowSpan = info?.RowSpan ?? 0;
-        int columnSpan = info?.ColumnSpan ?? 0;
-        SemanticsSortDirection sort = info?.SortDirection ?? SemanticsSortDirection.None;
-        string? shortcut = info?.KeyboardShortcut;
+        SemanticsTable? table = info?.Table;
+        int columnIndex = table is { ColumnIndex: > 0 } ? table.ColumnIndex - 1 : -1;
+        int rowCount = table?.RowCount ?? 0;
+        int columnCount = table?.ColumnCount ?? 0;
+        int rowSpan = table?.RowSpan ?? 0;
+        int columnSpan = table?.ColumnSpan ?? 0;
+        SemanticsSortDirection sort = table?.SortDirection ?? SemanticsSortDirection.None;
+
+        // An empty text is the app's "none", over a part's keys (design §4.4.1, "The shape of AX4").
+        string? shortcut = info?.KeyboardShortcut is { Length: > 0 } keys ? keys : null;
         bool changed =
             node.RowIndex != rowIndex
             || node.ColumnIndex != columnIndex

@@ -1510,15 +1510,15 @@ internal sealed partial class WindowInput
 
     /// <summary>
     /// Moves one scroll container to a position (assistive technology's SetScrollOffset, design §4.4.1, "The shape of AX4"): on the
-    /// axes that scroll, kept in the range the last layout gave, with no animation, as Flutter's <c>jumpTo</c>. A position with NaN, a
-    /// disabled node, and a node that does not scroll are dropped.
+    /// axes that scroll, kept in the range the last layout gave, with no animation, as Flutter's <c>jumpTo</c>. A disabled node and a
+    /// node that does not scroll are dropped; the caller drops a position with NaN.
     /// </summary>
     /// <param name="node">The container.</param>
     /// <param name="offset">The position, in logical pixels.</param>
     /// <returns>Whether the position changed.</returns>
     internal bool ScrollTo(NodeHandle node, Vector2 offset)
     {
-        if (float.IsNaN(offset.X) || float.IsNaN(offset.Y) || !StepOf(node, ScrollStep.ToStart, out _))
+        if (!StepOf(node, ScrollStep.ToStart, out _))
         {
             return false;
         }

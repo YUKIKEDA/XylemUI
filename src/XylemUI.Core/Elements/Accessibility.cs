@@ -381,6 +381,114 @@ public readonly record struct SemanticsRange(double Minimum, double Maximum, dou
 }
 
 /// <summary>
+/// A node's place and counts in a table, and the table's sort by a column (design §4.4.1, "The shape of AX4"): kept apart from
+/// <see cref="AccessibilityInfo"/>, so that the information of a node that is no part of a table holds one reference for them. Each
+/// number is 0 for none.
+/// </summary>
+/// <exception cref="ArgumentOutOfRangeException">A number is negative.</exception>
+public sealed record SemanticsTable
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "SemanticsTable";
+        }
+
+        var text = RecordText.Begin("SemanticsTable");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
+    /// <summary>
+    /// Gets the row's place in its table, from 1, given on a row; 0 for none. Given, it wins over the place a virtualized list gives
+    /// its row of the role <see cref="SemanticsRole.Row"/>.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
+    public int RowIndex
+    {
+        get;
+        init => field = CheckCount(value, nameof(RowIndex));
+    }
+
+    /// <summary>
+    /// Gets the cell's column in its table, from 1, given on a cell or a header; 0 for none.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
+    public int ColumnIndex
+    {
+        get;
+        init => field = CheckCount(value, nameof(ColumnIndex));
+    }
+
+    /// <summary>
+    /// Gets the number of rows in the table, given on the table, those a virtualized list has not made included; 0 for none.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
+    public int RowCount
+    {
+        get;
+        init => field = CheckCount(value, nameof(RowCount));
+    }
+
+    /// <summary>
+    /// Gets the number of columns in the table, given on the table; 0 for none.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
+    public int ColumnCount
+    {
+        get;
+        init => field = CheckCount(value, nameof(ColumnCount));
+    }
+
+    /// <summary>
+    /// Gets the number of rows the cell spans, given on a cell; 0 for none.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
+    public int RowSpan
+    {
+        get;
+        init => field = CheckCount(value, nameof(RowSpan));
+    }
+
+    /// <summary>
+    /// Gets the number of columns the cell spans, given on a cell; 0 for none.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
+    public int ColumnSpan
+    {
+        get;
+        init => field = CheckCount(value, nameof(ColumnSpan));
+    }
+
+    /// <summary>
+    /// Gets how the table is sorted by the column, given on the column's header; <see cref="SemanticsSortDirection.None"/> for none.
+    /// </summary>
+    public SemanticsSortDirection SortDirection { get; init; }
+
+    /// <summary>
+    /// Returns these values over another table's: each value this one leaves 0 or none is the other's.
+    /// </summary>
+    /// <param name="under">The values below, a part's.</param>
+    /// <returns>The values that result.</returns>
+    internal SemanticsTable Over(SemanticsTable under) =>
+        new()
+        {
+            RowIndex = RowIndex != 0 ? RowIndex : under.RowIndex,
+            ColumnIndex = ColumnIndex != 0 ? ColumnIndex : under.ColumnIndex,
+            RowCount = RowCount != 0 ? RowCount : under.RowCount,
+            ColumnCount = ColumnCount != 0 ? ColumnCount : under.ColumnCount,
+            RowSpan = RowSpan != 0 ? RowSpan : under.RowSpan,
+            ColumnSpan = ColumnSpan != 0 ? ColumnSpan : under.ColumnSpan,
+            SortDirection = SortDirection != SemanticsSortDirection.None ? SortDirection : under.SortDirection,
+        };
+
+    // A with expression sets the members through their init accessors and does not call a constructor: the check is there.
+    private static int CheckCount(int value, string name) =>
+        value >= 0 ? value : throw new ArgumentOutOfRangeException(name, value, $"The {name} of a table is 0 (none) or a number from 1.");
+}
+
+/// <summary>
 /// The information a node gives assistive technology (design §4.4.1, "The shape of P02g"). Each value left
 /// <see langword="null"/> keeps the one the node's part gives; a node of no part with no role is not in the accessibility tree,
 /// unless it takes the focus, which makes it a group.
@@ -480,75 +588,16 @@ public sealed record AccessibilityInfo
     }
 
     /// <summary>
-    /// Gets the row's place in its table, from 1, given on a row (design §4.4.1, "The shape of AX4"); 0 for none. Given, it wins
-    /// over the place a virtualized list gives its row of the role <see cref="SemanticsRole.Row"/>.
+    /// Gets the node's place and counts in a table and the table's sort (design §4.4.1, "The shape of AX4"); with
+    /// <see langword="null"/>, the one its part gives. Each value it leaves 0 or <see cref="SemanticsSortDirection.None"/> is the
+    /// part's.
     /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
-    public int RowIndex
-    {
-        get;
-        init => field = CheckCount(value, nameof(RowIndex));
-    }
-
-    /// <summary>
-    /// Gets the cell's column in its table, from 1, given on a cell or a header; 0 for none.
-    /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
-    public int ColumnIndex
-    {
-        get;
-        init => field = CheckCount(value, nameof(ColumnIndex));
-    }
-
-    /// <summary>
-    /// Gets the number of rows in the table, given on the table, those not made by a virtualized list included; 0 for none.
-    /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
-    public int RowCount
-    {
-        get;
-        init => field = CheckCount(value, nameof(RowCount));
-    }
-
-    /// <summary>
-    /// Gets the number of columns in the table, given on the table; 0 for none.
-    /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
-    public int ColumnCount
-    {
-        get;
-        init => field = CheckCount(value, nameof(ColumnCount));
-    }
-
-    /// <summary>
-    /// Gets the number of rows the cell spans, given on a cell; 0 for none.
-    /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
-    public int RowSpan
-    {
-        get;
-        init => field = CheckCount(value, nameof(RowSpan));
-    }
-
-    /// <summary>
-    /// Gets the number of columns the cell spans, given on a cell; 0 for none.
-    /// </summary>
-    /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
-    public int ColumnSpan
-    {
-        get;
-        init => field = CheckCount(value, nameof(ColumnSpan));
-    }
-
-    /// <summary>
-    /// Gets how the table is sorted by the column, given on the column's header; with <see cref="SemanticsSortDirection.None"/>,
-    /// the one its part gives, else none.
-    /// </summary>
-    public SemanticsSortDirection SortDirection { get; init; }
+    public SemanticsTable? Table { get; init; }
 
     /// <summary>
     /// Gets the keys that run the node's command, as the person reads them (for example <c>Ctrl+S</c>); with
-    /// <see langword="null"/>, the one its part gives: a menu item of an action shows the keys the keymap binds to it.
+    /// <see langword="null"/>, the one its part gives: a menu item of an action shows the keys the keymap binds to it. An empty text
+    /// gives none, not the part's either.
     /// </summary>
     public string? KeyboardShortcut { get; init; }
 
@@ -580,13 +629,9 @@ public sealed record AccessibilityInfo
                 Level = Level != 0 ? Level : under.Level,
                 PositionInSet = PositionInSet != 0 ? PositionInSet : under.PositionInSet,
                 SizeOfSet = SizeOfSet != 0 ? SizeOfSet : under.SizeOfSet,
-                RowIndex = RowIndex != 0 ? RowIndex : under.RowIndex,
-                ColumnIndex = ColumnIndex != 0 ? ColumnIndex : under.ColumnIndex,
-                RowCount = RowCount != 0 ? RowCount : under.RowCount,
-                ColumnCount = ColumnCount != 0 ? ColumnCount : under.ColumnCount,
-                RowSpan = RowSpan != 0 ? RowSpan : under.RowSpan,
-                ColumnSpan = ColumnSpan != 0 ? ColumnSpan : under.ColumnSpan,
-                SortDirection = SortDirection != SemanticsSortDirection.None ? SortDirection : under.SortDirection,
+                Table = Table is null ? under.Table
+                    : under.Table is null ? Table
+                    : Table.Over(under.Table),
                 KeyboardShortcut = KeyboardShortcut ?? under.KeyboardShortcut,
                 AccessKey = AccessKey ?? under.AccessKey,
                 PartStates = PartStates | under.PartStates,
@@ -621,8 +666,7 @@ public sealed record AccessibilityInfo
         || Orientation != SemanticsOrientation.None
         || Level != 0
         || Range is { Step: > 0 } or { LargeStep: > 0 }
-        || (RowIndex | ColumnIndex | RowCount | ColumnCount | RowSpan | ColumnSpan) != 0
-        || SortDirection != SemanticsSortDirection.None
+        || Table is not null
         || KeyboardShortcut is not null
         || AccessKey is not null;
 
