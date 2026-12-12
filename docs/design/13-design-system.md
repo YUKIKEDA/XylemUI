@@ -883,16 +883,16 @@ public sealed record TabStripOptions<T>
     public SemanticsOrientation Orientation { get; init; } = SemanticsOrientation.Horizontal;   // 縦の帯（9 巡目）
     public TabSelection Selection { get; init; }                 // 既定は Automatic。実装の 4（Stepper）で足す
     public Func<T, bool>? IsEnabled { get; init; }               // null はいつも使える（1 巡目の 3）
-    public Func<T, bool>? IsClosable { get; init; }              // null は閉じられない（1 巡目の 3。WinUI の IsClosable）。実装の 3 で足す
-    public Action<T>? CloseRequested { get; init; }              // 閉じる要求（9 巡目）。一覧から消すのはアプリ。実装の 3 で足す
-    public Action<T, int>? MoveRequested { get; init; }          // 並べ替えの要求（新しい位置）。決定（PR #1091 の問い 2）。実装の 3 で足す
+    public Func<T, bool>? IsClosable { get; init; }              // null は閉じられない（1 巡目の 3。WinUI の IsClosable）。実装の 3 で足した
+    public Action<T>? CloseRequested { get; init; }              // 閉じる要求（9 巡目）。一覧から消すのはアプリ。実装の 3 で足した
+    public Action<T, int>? MoveRequested { get; init; }          // 並べ替えの要求（取り除いてから入れる位置。実装の 3 つ目の問い 8）。決定（PR #1091 の問い 2）。実装の 3 で足した
     public Func<Element>? Leading { get; init; }                 // 帯の前の口（1 巡目の 5）
     public Func<Element>? Trailing { get; init; }                // 帯の後ろの口（1 巡目の 5）
     public Func<ScrollButtonLook, Element>? ScrollButton { get; init; }   // あふれた時のスクロールのボタンの見た目（2 巡目の 8）。null はボタンを作らない（提案）
-    public Func<Element>? CloseButton { get; init; }             // 閉じるボタンの中身（アイコン）。ボタンは部品が作る（4 巡目の 3）。実装の 3 で足す
+    public Func<Element>? CloseButton { get; init; }             // 閉じるボタンの中身（アイコン）。ボタンは部品が作る（4 巡目の 3）。実装の 3 で足した
 }
 
-// 状態はシグナルで渡す（オーナーの決定。下の「見た目の関数に渡す状態」）。IsClosable と CloseButton は実装の 3 で足す
+// 状態はシグナルで渡す（オーナーの決定。下の「見た目の関数に渡す状態」）。IsClosable と CloseButton は実装の 3 で足した（CloseButton は閉じるボタンを作らない時とドラッグのプレビューで null）
 public readonly record struct TabLook<T>(IReadOnlySignal<T> Item, IReadOnlySignal<bool> IsSelected, IReadOnlySignal<bool> IsEnabled,
     IReadOnlySignal<bool> IsClosable, Element? CloseButton);
 public enum ScrollDirection : byte { Backward, Forward }
@@ -969,8 +969,19 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
 - **帯の口（1 巡目の 5 で決定）:** 帯の前と後ろに `Leading`・`Trailing` の口を置く。「追加」のボタンは部品に持たせず、アプリが後ろの口に置く普通のボタンにし、帯の矢印の輪には入れない（APG は tablist の中に役 tab の要素だけを置く）。WinUI は `TabStripHeader`・`TabStripFooter` を持ち（`TabView.idl` 113〜117 行目）、zed の `TabBar` は `start_children`・`end_children` を持つ（`crates/ui/src/components/tab_bar.rs` 10〜12 行目）
 - **閉じること（9 巡目。中ボタンは 1 巡目の 6 で決定）:** 閉じる操作は `CloseRequested` の要求として出し、一覧から消すのはアプリである（WinUI の `TabCloseRequested`）。閉じられるタブ（`IsClosable`）は、閉じるボタン、Delete、Ctrl+F4、中ボタンの押して離す操作で要求を出す。中ボタンは、WinUI がポインタを捕まえて離した時に `RequestClose` を呼び（`TabViewItem.cpp` 418〜425・449〜459 行目）、zed もクリックで閉じる（`crates/workspace/src/pane.rs` 2942〜2944 行目）
   - 閉じるボタンは Tab で止まらない（WinUI の `TabView.xaml` 576 行目の `IsTabStop="False"`）。タブの子の Button として a11y の木に残す（2 巡目の 7 で決定）
+  - **実装の 3 つ目で決めたこと（2026-12-12、オーナーが問い 1〜9 をすべて推奨のとおりに決定。[Issue #1089 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7642620371)）:** 下では「実装の 3 つ目の問い N」と書く
+    - **中ボタン（問い 5）:** タブの上で押し、同じタブの上で離した時だけ閉じる要求を出す（zed の `on_aux_click`、`pane.rs` 2942〜2951 行目。左ボタンのクリックと同じ）。WinUI は捕まえたポインタを離した位置を見ずに閉じる（`TabViewItem.cpp` 449〜459 行目）が、押した後で外して離せば取り消せる形を採る。押しても選ばず、フォーカスも動かさない
+    - **閉じた後のフォーカス（問い 6）:** 閉じたタブ（その閉じるボタンを含む）にフォーカスがあったら、アプリが一覧から消した後に選び直したタブへ動かす。WinUI も次、無ければ前のフォーカスできるタブへ動かし（`TabView.cpp` 1017〜1086 行目）、選び直しの規則（次、無ければ前）と同じタブになる。閉じたタブの中身にフォーカスがあったら（中身からの Ctrl+F4、閉じるボタンの押下）、Ctrl+Tab と同じく、新しい中身で最後にフォーカスのあったノード、無ければ最初のノード、無ければタブへ動かす。どちらも、部品が出した要求の後の一覧の変化にだけ働く
+    - **閉じるボタン（問い 7）:** `TabStripOptions.CloseButton`・`IsClosable`・`CloseRequested` がそろった時だけ、各タブにボタンを作って `TabLook.CloseButton` で渡す（そろわない時は null）。今閉じられないタブではボタンを `Hidden` にする（WinUI の `UpdateCloseButton` は `IsClosable` が false なら Collapsed、`TabViewItem.cpp` 251〜258 行目）。押してもフォーカスを動かさず、タブも選ばない。使えないタブ（`IsEnabled` が false）は閉じられず、ボタンもタブの Disabled で使えない。`TabLook.IsClosable` は `IsClosable` と `CloseRequested` の両方がある時の値で、片方でも無ければ false である
+    - **キーと動作（問い 8）:** 帯の Delete は動作 `tabstrip::Close`、Tabs の Ctrl+F4 は `tabs::Close` である。閉じられないタブ、`CloseRequested` が無い時は、キーを祖先へ渡す（WinUI の Ctrl+F4 は閉じられない時に Handled を立てない、`TabView.cpp` 1547〜1566 行目）
   - 閉じるボタンは部品が作る（押した時の閉じる要求、名前、Tooltip、Tab で止まらないこと、a11y の子）。中身（アイコン）は `TabStripOptions.CloseButton` で受け、できたボタンを `TabLook.CloseButton` で `tab` の関数に渡し、テーマがタブの中に置く。4 巡目の 3 で決定。zed もペインが閉じるボタンを作り（`crates/workspace/src/pane.rs` 3021 行目）、`Tab` の `end_slot` に渡す（`crates/ui/src/components/tab.rs` 74 行目）
 - **並べ替え（9 巡目）:** キー（Ctrl+Shift+PageUp・PageDown）と行 DD1 のドラッグで並べ替える。一覧はアプリのシグナルなので、部品は `MoveRequested(item, newIndex)` を出し、アプリが一覧を書き換える。決定（PR #1091 の問い 2）。閉じることと同じく、一覧を持つ側が書く形である
+  - **実装の 3 つ目で決めたこと（上の「閉じること」と同じコメント）:**
+    - **落とす位置（問い 1）:** タブの上に落とすと、そのタブの位置へ動かす（zed の `handle_tab_drop(ix)`、`pane.rs` 2983〜2987 行目）。帯の中でタブの外に落とすと末尾へ動かす（同 3716〜3719 行目の `items.len()`）。ドラッグ中のポインタの動きでは位置を計算しない。使えないタブは Disabled なので DD1 の落とし先にならない（§7「ドラッグ＆ドロップ」）。帯の全体を落とし先にし、落とした点の下のタブの位置を引くので、使えないタブの上に落としてもそのタブの位置へ動く
+    - **動かす時（問い 2）:** 落とした時に 1 回だけ `MoveRequested` を出す（zed）。ドラッグ中に並びを動かさない
+    - **ドラッグ中の見た目（問い 3）:** プレビューは、`tab` の関数をもう一度呼んで作ったタブの見た目である（zed の `DraggedTab` の `Render` はタブを描く、`pane.rs` 5055〜5080 行目）。プレビューの `TabLook.CloseButton` は null である。落とし先のタブには DD1 の drag-over の状態（`DragOver` のスタイル）だけを付け、公開の型は足さない
+    - **ドラッグできる範囲（問い 4）:** 同じ帯の中だけである。値は部品の内部の型で、ほかの帯とアプリの落とし先は受けない。帯の間の移動と帯の外へ出すことは行 DK1 である。`MoveRequested` の無い帯はドラッグを作らない。使えないタブはドラッグを始めない（Disabled のノードは押下を受けない）が、上のとおり落とし先にはなる。ドラッグはタブを選ばない（DD1 ではドラッグを始めた押下はクリックにならない）
+    - **キー（問い 8）:** 端では何もせず、回らない（zed の `swap_item_left`・`swap_item_right` は端で戻る、`pane.rs` 1561〜1590 行目）。使えない隣とも入れ替える。新しい位置は「一覧から取り除いてから入れる位置」である（Flutter の `onReorderItem`、`widgets/reorderable_list.dart` 36〜50 行目）。動作は `tabs::MovePrevious`・`tabs::MoveNext` で、端と `MoveRequested` の無い時はキーを祖先へ渡す。並べ替えた後も、選ばれたタブはフォーカスを保ち、帯があふれていれば見える所へスクロールする
 - **あふれた時（9 巡目。ボタンは 2 巡目の 8 で決定）:** 帯がはみ出したら帯の中をスクロールし、選ばれたタブを見える所へ動かす。前と後ろのスクロールのボタンは行 B1 の RepeatButton で、Tab で止まらず、a11y の木から外す（WinUI の `TabView.xaml` 158・164 行目の `AccessibilityView="Raw"`、ボタンの種類は `TabView.cpp` 643・661 行目）。UIA の Scroll のパターンは行 AX4 と行 AX2 にある（9 巡目）
   - **実装の 2 つ目の提案（オーナーの決定ではない）:** ボタンは `ScrollButton` を渡した時だけ作る（WinUI の `TabView` はボタンを型紙に常に持ち（`TabView.xaml` 157〜164 行目）、Fluent v9 の `TabList` はあふれを扱わず、アプリが `Overflow` とメニューで包む（`react-tabs/stories/src/Tabs/TabListWithOverflow.stories.tsx` 231〜242 行目））。帯があふれている間だけ見せ（WinUI の `TabView.cpp` 1306〜1311 行目）、端に着いた側を使えなくする。押し続けると 50 ms の後に 100 ms ごとに繰り返す（`TabView.xaml` 158・164 行目の `Delay="50"`・`Interval="100"`）。1 回押すと 50 論理画素動かす（WinUI の `TabView.cpp` 30 行目の `c_scrollAmount`、1103〜1115 行目）。端からの距離が 0.1 未満なら端とみなす（同 697〜735 行目）。押してもフォーカスはタブに残る
 - **a11y の役と状態:**
@@ -994,10 +1005,10 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
   | --- | --- | --- | --- | --- |
   | タブの帯 | 左右（縦の帯は上下） | 帯 | 次と前の使えるタブへ動いて選ぶ（自動の選択）。端で回る。右から左では左右を入れ替える（行 P03b） | 9 巡目 |
   | タブの帯 | Home・End | 帯 | 最初と最後の使えるタブ | 9 巡目 |
-  | タブの帯 | Delete | 帯 | フォーカスのあるタブが閉じられるなら閉じる要求 | 9 巡目 |
+  | タブの帯 | Delete | 帯 | フォーカスのあるタブが閉じられるなら閉じる要求（動作 `tabstrip::Close`。実装の 3 つ目の問い 8） | 9 巡目 |
   | タブの帯 | Enter・Space | — | 受けずに祖先へ渡す（ダイアログの既定のボタンなど）。行 B1 の SegmentedButton と同じ | 2 巡目の 3 |
   | Tabs | Ctrl+Tab・Ctrl+Shift+Tab、Ctrl+PageDown・Ctrl+PageUp | Tabs の根（文脈 `Tabs`） | 次と前の使えるタブを選ぶ。端で回る（WinUI の `TabView.cpp` 1517〜1545 行目） | 9 巡目、2 巡目の 2 |
-  | Tabs | Ctrl+Shift+PageUp・Ctrl+Shift+PageDown | 同じ | 選ばれたタブの並べ替えの要求 | 9 巡目、2 巡目の 2 |
+  | Tabs | Ctrl+Shift+PageUp・Ctrl+Shift+PageDown | 同じ | 選ばれたタブの並べ替えの要求（動作 `tabs::MovePrevious`・`tabs::MoveNext`。端では何もしない。実装の 3 つ目の問い 8） | 9 巡目、2 巡目の 2 |
   | Tabs | Ctrl+F4 | 同じ | 選ばれたタブが閉じられるなら閉じる要求（動作 `tabs::Close`） | 9 巡目、2 巡目の 2 |
   | Stepper | 左右（縦は上下）、Home・End | 帯 | フォーカスだけを動かす。使えない段と、順に進む時のまだ進めない段は飛ばし、端で回る（MUI の `useRovingTabIndex.ts` 190・207・311・388〜392 行目） | 2 巡目の 6 |
   | Stepper | Enter・Space | 帯 | フォーカスのある段を選ぶ（動作 `stepper::Select`、押した時に働く一点のキー） | 2 巡目の 6 |
@@ -1091,6 +1102,9 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
   7. Viewbox（`viewbox`。中身は 1,000 ノード）: 窓の大きさを変えるフレームで、中身の `layout` が走らず変形だけが変わることと、割り当て 0
   8. 1,000 個の Fluent の部品を作る費用（`theme-follow` を広げる）: 閉じた `Fluent.Expander` と `Fluent.GroupBox` を 1,000 個ずつ作る時間と割り当てと、生きている Scope
   9. NativeAOT の実行ファイルの増分（B3 の部品を使う sample の前後。ILC の map で内訳）
+  10. タブの並べ替えのキー（`tabs`。20 タブ × 2,000 ノード。実装の 3 つ目の問い 9 で決定）: Ctrl+Shift+PageDown・PageUp のフレームの段ごとの時間と割り当て。アプリが作る一覧は分けて書き、部品の割り当ては 0
+  11. タブを閉じる Delete（同じ場面。同じ問い）: 1 フレームの段ごとの時間と割り当ての値（閉じたタブの Scope を捨てるので 0 にはならない。アプリの一覧は除く）
+  12. タブのドラッグ（同じ場面。同じ問い）: タブの上を動かすフレームの時間と割り当て 0
   - 部品の PR（下の 1〜6）は、自分の場面の段ごとの時間と割り当て 0 を NativeAOT の Release で測り、割り当て 0 はヘッドレスのテストでも確かめる。テーマの PR（7）は 8 と 9 を測る（2 巡目の 1 で決定）
   - GroupBox と Stack は自分のフレームの経路を持たない。Stack の切り替えは 1 で測る（2 巡目の 11）
 - **確かめ方:** 入力は §12.4 のキーとポインタの注入で入れる
