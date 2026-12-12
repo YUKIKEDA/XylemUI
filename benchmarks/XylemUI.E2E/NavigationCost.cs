@@ -31,11 +31,18 @@ internal static class NavigationCost
     private const int Samples = 31;
     private const int Frames = 1_000;
 
-    public static int Run()
+    // With noSizeFirst, the tree with no size runs its frames inside a band first: the frames of the scene that runs first are longer
+    // whichever tree it is (docs/benchmarks/b5-layout-size.md, "場面の順").
+    public static int Run(bool noSizeFirst)
     {
         UiThread.Initialize();
         _ = Stopwatch.GetTimestamp();
         using var report = new Report("navigation");
+        if (noSizeFirst)
+        {
+            InsideNoSize(report);
+        }
+
         using (var scene = new NavigationScene(withSize: true, endless: false))
         {
             report.Number("content_nodes", scene.ContentNodes);
@@ -44,9 +51,9 @@ internal static class NavigationCost
             scene.Cross(report, "cross_minimal", 700, 600);
         }
 
-        using (var scene = new NavigationScene(withSize: false, endless: false))
+        if (!noSizeFirst)
         {
-            scene.Inside(report, "inside_nosize");
+            InsideNoSize(report);
         }
 
         using (var scene = new NavigationScene(withSize: true, endless: true))
@@ -55,6 +62,12 @@ internal static class NavigationCost
         }
 
         return 0;
+    }
+
+    private static void InsideNoSize(Report report)
+    {
+        using var scene = new NavigationScene(withSize: false, endless: false);
+        scene.Inside(report, "inside_nosize");
     }
 
     private static double Median(double[] values)
