@@ -654,7 +654,12 @@ internal sealed class LoopBlock : IVirtualHost
     }
 
     // A row of the ring: its node and its scope.
-    private readonly record struct Row(NodeHandle Node, ScopeHandle Scope);
+    private readonly struct Row(NodeHandle node, ScopeHandle scope)
+    {
+        public NodeHandle Node { get; } = node;
+
+        public ScopeHandle Scope { get; } = scope;
+    }
 }
 
 /// <summary>

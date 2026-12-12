@@ -603,5 +603,12 @@ public static partial class Primitive
     }
 
     // The nodes of a row: the row, and its two looks.
-    private readonly record struct PickerRow(NodeHandle Node, NodeHandle Plain, NodeHandle Chosen);
+    private readonly struct PickerRow(NodeHandle node, NodeHandle plain, NodeHandle chosen)
+    {
+        public NodeHandle Node { get; } = node;
+
+        public NodeHandle Plain { get; } = plain;
+
+        public NodeHandle Chosen { get; } = chosen;
+    }
 }
