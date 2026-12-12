@@ -1,3 +1,4 @@
+using XylemUI.RecordTextSwitches.Primitives;
 using static XylemUI.Elements;
 using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
@@ -718,7 +719,16 @@ public static partial class Primitive
         // The locale and the form of the hours the segments were made for.
         private readonly record struct FormatKey(LocaleData Locale, bool Use24HourFormat)
         {
-            public override string ToString() => "FormatKey";
+            public override string ToString()
+            {
+                if (!RecordText.IsEnabled)
+                {
+                    return "FormatKey";
+                }
+
+                var text = RecordText.Begin("FormatKey");
+                return RecordText.End(text, PrintMembers(text));
+            }
         }
 
         // One field: its value's signal, its segments, and its nodes.
