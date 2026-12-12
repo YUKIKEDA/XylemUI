@@ -302,6 +302,9 @@ public static partial class Primitive
     // A rolling column (design §13.1, "列"): a list box of its items' rows in a virtualized list that loops or, with room at both
     // ends, does not, whose row in the middle is its value. Each row holds the item's two looks, the chosen one over the other, and
     // shows one; the two accessibility objects of each item are made once, so a scroll that changes the value allocates nothing.
+    // The row at the middle position alone is selected and shows the chosen look, though a column of few items shows the same item
+    // in more rows, as WinUI's looping selector marks the row at its midpoint (LoopingSelector_Partial.cpp lines 1995 to 2008 at
+    // 3f2cbed9; the owner's answer to the review of PR #1296, point B1).
     private sealed class PickerColumn
     {
         private readonly string _name;
@@ -311,14 +314,15 @@ public static partial class Primitive
         private readonly Signal<int> _selected;
         private readonly AccessibilityInfo[] _plain;
         private readonly AccessibilityInfo[] _chosen;
-        private readonly List<PickerRow>[] _rows;
+        private readonly List<PickerRow> _ring = [];
         private readonly VirtualListState _list = new();
         private RollingPickerState _owner = null!;
         private Func<Element, bool, Element>? _item;
         private UiTree _tree = null!;
 
-        // The item whose rows show the chosen look; the wheel's delta that has not made a row yet.
-        private int _shown;
+        // The position in the middle, the row that shows the chosen look, and the wheel's delta that has not made a row yet.
+        private int _middle;
+        private PickerRow _shown;
         private float _wheel;
 
         public PickerColumn(string name, string[] labels, bool loop, int start)
@@ -327,11 +331,10 @@ public static partial class Primitive
             _labels = labels;
             _loop = loop;
             _start = Math.Clamp(start, 0, labels.Length - 1);
-            _shown = _start;
+            _middle = loop ? (LoopBlock.Cycles / 2 * labels.Length) + _start : _start;
             _selected = Signal.Create(_start);
             _plain = new AccessibilityInfo[labels.Length];
             _chosen = new AccessibilityInfo[labels.Length];
-            _rows = new List<PickerRow>[labels.Length];
             for (int i = 0; i < labels.Length; i++)
             {
                 // The place and the count are those of one cycle, not of the positions the loop repeats (PR #1003's question 26).
@@ -343,7 +346,6 @@ public static partial class Primitive
                     SizeOfSet = labels.Length,
                 };
                 _chosen[i] = _plain[i] with { States = SemanticsStates.Selected };
-                _rows[i] = [];
             }
         }
 
@@ -373,7 +375,7 @@ public static partial class Primitive
                 _list,
                 new VirtualOptions { Loop = _loop, ViewportRows = PickerRows }
             );
-            _list.ScrollToIndex(_loop ? (LoopBlock.Cycles / 2 * _labels.Length) + _start : _start, ScrollAlign.Center);
+            _list.ScrollToIndex(_middle, ScrollAlign.Center);
             _tree.SetPartAccessibility(Node, new AccessibilityInfo { Role = SemanticsRole.ListBox, Name = _name });
 
             // The row in the middle is the value; the chosen look follows it.
@@ -384,9 +386,10 @@ public static partial class Primitive
                 if (viewport.Height > 0 && _list.Host is { FixedExtent: > 0 } && Middle(offset, viewport) is int middle and >= 0)
                 {
                     _selected.Set(_loop ? middle % _labels.Length : middle);
+                    _middle = middle;
+                    Show();
                 }
             });
-            _ = Effect.Create(() => Show(_selected.Get()));
             return box.Focusable()
                 .PartKeyContext(PrimitiveKeyBindings.PickerColumnContext)
                 .OnActionsOf<MenuAction>(MenuAct)
@@ -419,32 +422,30 @@ public static partial class Primitive
             Element row = Row(plain, chosen);
             NodeHandle node = row.Node;
             _ = row.OnClick(() => Press(node));
-            var made = new PickerRow(node, plain.Node, chosen.Node);
-            _rows[item].Add(made);
-            Mark(made, item, item == _shown);
+            var made = new PickerRow(node, plain.Node, chosen.Node, item);
+            _ring.Add(made);
+            Mark(made, false);
+            Show();
             return row;
         }
 
-        private void Show(int item)
+        // The chosen look moves to the row at the middle position: the ring's row of that position's remainder by the ring's size,
+        // which the ring keeps while it moves (design §3.4, "回る一覧"). The rows are made once in the order of their slots, and a
+        // column that does not loop has one copy of its items.
+        private void Show()
         {
-            if (item == _shown)
+            PickerRow row = _ring.Count > 0 ? _ring[_middle % _ring.Count] : default;
+            if (row.Node == _shown.Node)
             {
                 return;
             }
 
-            foreach (PickerRow row in _rows[_shown])
-            {
-                Mark(row, _shown, false);
-            }
-
-            _shown = item;
-            foreach (PickerRow row in _rows[item])
-            {
-                Mark(row, item, true);
-            }
+            Mark(_shown, false);
+            _shown = row;
+            Mark(row, true);
         }
 
-        private void Mark(PickerRow row, int item, bool chosen)
+        private void Mark(PickerRow row, bool chosen)
         {
             if (!_tree.Nodes.IsAlive(row.Node))
             {
@@ -453,7 +454,7 @@ public static partial class Primitive
 
             _tree.SetVisibility(row.Plain, chosen ? Visibility.Hidden : Visibility.Visible);
             _tree.SetVisibility(row.Chosen, chosen ? Visibility.Visible : Visibility.Hidden);
-            _tree.SetPartAccessibility(row.Node, chosen ? _chosen[item] : _plain[item]);
+            _tree.SetPartAccessibility(row.Node, chosen ? _chosen[row.Item] : _plain[row.Item]);
         }
 
         private void Press(NodeHandle row)
@@ -583,13 +584,15 @@ public static partial class Primitive
         }
     }
 
-    // The nodes of a row: the row, and its two looks.
-    private readonly struct PickerRow(NodeHandle node, NodeHandle plain, NodeHandle chosen)
+    // The nodes of a row: the row and its two looks; and its item.
+    private readonly struct PickerRow(NodeHandle node, NodeHandle plain, NodeHandle chosen, int item)
     {
         public NodeHandle Node { get; } = node;
 
         public NodeHandle Plain { get; } = plain;
 
         public NodeHandle Chosen { get; } = chosen;
+
+        public int Item { get; } = item;
     }
 }

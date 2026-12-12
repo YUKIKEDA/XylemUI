@@ -111,10 +111,12 @@ public sealed class TimePickerTests
     /// - A picker of 10:07 whose minutes step by 15.
     ///
     /// Steps:
-    /// - Open; read the minute column's rows, in the order of their names, and its chosen row; press Enter and read the value. Make options with steps 0 and 60.
+    /// - Open; read the names of the minute column's rows, the count of its selected rows and of its rows that show the chosen look,
+    ///   and its chosen row; press Enter and read the value. Make options with steps 0 and 60.
     ///
     /// Expected:
-    /// - 00, 15, 30, 45; 00; 10:00. ArgumentOutOfRangeException for each.
+    /// - 00, 15, 30, 45, three times each (the ring of 12 rows); one selected row, one chosen look; 00; 10:00.
+    ///   ArgumentOutOfRangeException for each.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -127,21 +129,59 @@ public sealed class TimePickerTests
         var rows = new List<string?>();
         for (NodeHandle row = scene.App.Tree.Nodes.GetRef(minutes.Node).FirstChild; !row.IsNone; row = scene.App.Tree.Nodes.GetRef(row).NextSibling)
         {
-            string? name = scene.App.Tree.PartAccessibilityOf(row)?.Name;
-            if (!rows.Contains(name))
-            {
-                rows.Add(name);
-            }
+            rows.Add(scene.App.Tree.PartAccessibilityOf(row)?.Name);
         }
 
+        (int selected, int shown) = scene.Marked(minutes);
         string? chosen = scene.Chosen()[1];
         _ = scene.App.Keyboard.Press(Key.Enter);
         _ = scene.App.PumpAndSettle();
 
-        Assert.Equal(["00", "15", "30", "45"], rows.Order());
+        Assert.Equal(["00", "15", "30", "45"], rows.Distinct().Order());
+        Assert.Equal((12, 1, 1), (rows.Count, selected, shown));
         Assert.Equal(("00", new TimeOnly(10, 0)), (chosen, value.Peek()));
         Assert.Throws<ArgumentOutOfRangeException>(() => new TimePickerOptions { MinuteIncrement = 0 });
         Assert.Throws<ArgumentOutOfRangeException>(() => new TimePickerOptions { MinuteIncrement = 60 });
+    }
+
+    /// <summary>
+    /// A column of two items shows each in more rows than one, and the row at the middle position alone is selected and shows the
+    /// chosen look, as WinUI's looping selector marks its midpoint (the owner's answer to the review of PR #1296, point B1).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A picker of 10:00 whose minutes step by 30 (00 and 30).
+    ///
+    /// Steps:
+    /// - Open; read the count of the minute column's rows, of its selected rows, of its rows that show the chosen look, and its
+    ///   chosen row. Focus the minute column, press Down, and read the counts and the chosen row again.
+    ///
+    /// Expected:
+    /// - 10 rows (the ring of five copies for the viewport's 7 rows and one on either side), 1 selected, 1 chosen look, 00; after
+    ///   Down 1, 1, and 30.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task FewItems_TheMiddleRowAloneIsSelected()
+    {
+        Signal<TimeOnly?> value = Signal.Create<TimeOnly?>(new TimeOnly(10, 0));
+        await using Scene scene = await Scene.StartAsync(() => TimePicker(value, new TimePickerOptions { MinuteIncrement = 30 }));
+        scene.Open(scene.App.FindByRole(SemanticsRole.Group)[0]);
+        Element minutes = scene.Columns()[1];
+        int rows = 0;
+        for (NodeHandle row = scene.App.Tree.Nodes.GetRef(minutes.Node).FirstChild; !row.IsNone; row = scene.App.Tree.Nodes.GetRef(row).NextSibling)
+        {
+            rows++;
+        }
+
+        (int Selected, int Shown) before = scene.Marked(minutes);
+        string? first = scene.Chosen()[1];
+        _ = scene.App.Focus(minutes);
+        _ = scene.App.Keyboard.Press(Key.Down);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal((10, (1, 1), "00"), (rows, before, first));
+        Assert.Equal(((1, 1), "30"), (scene.Marked(minutes), scene.Chosen()[1]));
     }
 
     /// <summary>
@@ -228,19 +268,204 @@ public sealed class TimePickerTests
         Assert.Equal(new TimeOnly(13, 5), value.Peek());
     }
 
+    /// <summary>
+    /// F4 and Alt+Up in a segment of the field open the popup, as Alt+Down does.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A picker of 13:05.
+    ///
+    /// Steps:
+    /// - In the hour segment press F4; read the popup; press Esc. Press Alt+Up; read the popup; press Esc.
+    ///
+    /// Expected:
+    /// - Open both times.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task F4AndAltUp_InTheField_OpenThePopup()
+    {
+        await using Scene scene = await Scene.StartAsync(() => TimePicker(Signal.Create<TimeOnly?>(new TimeOnly(13, 5))));
+        Element hour = scene.App.FindByRole(SemanticsRole.SpinButton)[0];
+        var opened = new List<bool>();
+        foreach ((Key key, KeyModifiers modifiers) in new[] { (Key.F4, KeyModifiers.None), (Key.Up, KeyModifiers.Alt) })
+        {
+            _ = scene.App.Focus(hour);
+            _ = scene.App.Keyboard.Press(key, modifiers);
+            _ = scene.App.PumpAndSettle();
+            opened.Add(scene.IsOpen());
+            _ = scene.App.Keyboard.Press(Key.Escape);
+            _ = scene.App.PumpAndSettle();
+        }
+
+        Assert.Equal([true, true], opened);
+    }
+
+    /// <summary>
+    /// The popup closes, keeping the value, on a press outside it, when the focus leaves it without a press, and when another popup
+    /// or a modal dialog opens.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A picker of 13:05; after it, a focusable box, a box that opens a popup, and a box that opens a modal dialog with a focusable
+    ///   box.
+    ///
+    /// Steps:
+    /// - Open, press Down, and press the focusable box; read the popup and the value. Open, press Down, and move the focus to the
+    ///   box with no press; read them. Open, press Down, and open the other popup; read them; close it. Do the same with the modal.
+    ///
+    /// Expected:
+    /// - Closed and 13:05 each time.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task OutsidePress_TheFocusLeaving_AndAnotherPopup_CloseThePopup()
+    {
+        Signal<TimeOnly?> value = Signal.Create<TimeOnly?>(new TimeOnly(13, 5));
+        Signal<bool> other = Signal.Create(false);
+        Signal<bool> modal = Signal.Create(false);
+        Element after = default;
+        await using Scene scene = await Scene.StartAsync(() =>
+        {
+            after = Box().Focusable().Width(20).Height(20);
+            return Row(
+                TimePicker(value),
+                after,
+                Box().Width(20).Height(20).Popup(other, static () => Box().Width(50).Height(20)),
+                Box().Width(20).Height(20).Popup(modal, static () => Box().Width(50).Height(20).Focusable(), new PopupOptions { IsModal = true })
+            );
+        });
+        Element group = scene.App.FindByRole(SemanticsRole.Group)[0];
+        var seen = new List<(bool, TimeOnly?)>();
+        void OpenAndDown()
+        {
+            scene.Open(group);
+            _ = scene.App.Keyboard.Press(Key.Down);
+            _ = scene.App.PumpAndSettle();
+        }
+
+        OpenAndDown();
+        scene.App.Pointer.Click(after);
+        _ = scene.App.PumpAndSettle();
+        seen.Add((scene.IsOpen(), value.Peek()));
+        OpenAndDown();
+        _ = scene.App.Focus(after);
+        _ = scene.App.PumpAndSettle();
+        seen.Add((scene.IsOpen(), value.Peek()));
+        foreach (Signal<bool> popup in new[] { other, modal })
+        {
+            OpenAndDown();
+            popup.Set(true);
+            _ = scene.App.PumpAndSettle();
+            seen.Add((scene.IsOpen(), value.Peek()));
+            popup.Set(false);
+            _ = scene.App.PumpAndSettle();
+        }
+
+        TimeOnly kept = new(13, 5);
+        Assert.Equal([(false, kept), (false, kept), (false, kept), (false, kept)], seen);
+    }
+
+    /// <summary>
+    /// The columns follow the locale's jm: in "ko" the day period comes before the hour, and confirming writes each column to its
+    /// part, not by its place.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A picker of 13:05 in "ko".
+    ///
+    /// Steps:
+    /// - Open; read the chosen rows. Press Up in the first column (the day period) and Enter; read the value.
+    ///
+    /// Expected:
+    /// - 오후, 1, 05; 01:05.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Ko_PutsTheDayPeriodFirst_AndWritesEachPart()
+    {
+        Signal<TimeOnly?> value = Signal.Create<TimeOnly?>(new TimeOnly(13, 5));
+        await using Scene scene = await Scene.StartAsync(() => TimePicker(value), CldrLocales.Ko);
+        scene.Open(scene.App.FindByRole(SemanticsRole.Group)[0]);
+        string?[] chosen = scene.Chosen();
+        _ = scene.App.Keyboard.Press(Key.Up);
+        _ = scene.App.Keyboard.Press(Key.Enter);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(["오후", "1", "05"], chosen);
+        Assert.Equal(new TimeOnly(1, 5), value.Peek());
+    }
+
+    /// <summary>
+    /// Opened from the last segment (AM/PM), Tab past the popup's cancel button closes it and moves the focus past the field.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A picker of 13:05 and a focusable box after it.
+    ///
+    /// Steps:
+    /// - In the AM/PM segment press Alt+Down; press Tab five times; read the popup and the focus.
+    ///
+    /// Expected:
+    /// - Closed, the box after the picker focused.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Tab_FromTheLastSegment_GoesPastTheField()
+    {
+        Element after = default;
+        await using Scene scene = await Scene.StartAsync(() =>
+        {
+            after = Box().Focusable().Width(20).Height(20);
+            return Row(TimePicker(Signal.Create<TimeOnly?>(new TimeOnly(13, 5))), after);
+        });
+        _ = scene.App.Focus(scene.App.FindByRole(SemanticsRole.SpinButton)[2]);
+        _ = scene.App.Keyboard.Press(Key.Down, KeyModifiers.Alt);
+        _ = scene.App.PumpAndSettle();
+        bool opened = scene.IsOpen();
+        for (int i = 0; i < 5; i++)
+        {
+            _ = scene.App.Keyboard.Press(Key.Tab);
+            _ = scene.App.PumpAndSettle();
+        }
+
+        Assert.Equal((true, false, true), (opened, scene.IsOpen(), scene.App.Tree.Focus.Focused == after.Node));
+    }
+
     private sealed class Scene : IAsyncDisposable
     {
         private Scene(HeadlessApp app) => App = app;
 
         public HeadlessApp App { get; }
 
-        public static async Task<Scene> StartAsync(Func<Element> picker)
+        // The count of a column's selected rows, and of its rows that show the chosen look (the row's second look is not hidden).
+        public (int Selected, int Shown) Marked(Element column)
+        {
+            (int selected, int shown) = (0, 0);
+            for (NodeHandle row = App.Tree.Nodes.GetRef(column.Node).FirstChild; !row.IsNone; row = App.Tree.Nodes.GetRef(row).NextSibling)
+            {
+                if (App.Tree.PartAccessibilityOf(row) is { } info && (info.States & SemanticsStates.Selected) != 0)
+                {
+                    selected++;
+                }
+
+                NodeHandle chosen = App.Tree.Nodes.GetRef(row).LastChild;
+                if (!chosen.IsNone && !(App.Tree.Nodes.GetRef(chosen).Input?.Invisible ?? false))
+                {
+                    shown++;
+                }
+            }
+
+            return (selected, shown);
+        }
+
+        public static async Task<Scene> StartAsync(Func<Element> picker, LocaleData? locale = null)
         {
             HeadlessApp app = await HeadlessApp.StartAsync(
                 picker,
                 new HeadlessOptions
                 {
-                    SupportedLocales = [CldrLocales.En],
+                    SupportedLocales = [locale ?? CldrLocales.En],
                     Width = 900,
                     Height = 700,
                 }
