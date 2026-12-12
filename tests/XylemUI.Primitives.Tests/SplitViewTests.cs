@@ -790,38 +790,39 @@ public sealed class SplitViewTests
     }
 
     /// <summary>
-    /// Assistive technology is told the splitter's range again when only its bounds change, as a wider view moves them and leaves
-    /// the value, and its name again when the pane's name changes.
+    /// Assistive technology is told the splitter's range again when only its bounds change, as a move of the next splitter moves
+    /// them and leaves the value and the band, and its name again when the pane's name changes.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A pane that keeps 100 pixels and collapses, so that the splitter acts on it, then a pane of weight 1, in a view 202 wide.
+    /// - A pane that keeps 100 pixels and collapses, so that the first splitter acts on it, then two panes of weight 1, in a view
+    ///   304 wide: 100, 100, and 100.
     ///
     /// Steps:
-    /// - Make the accessibility tree; read the band's range. Make the view 302 wide; read it. Give the first pane the name "Code"
-    ///   with a new list of the same items; read the band's name.
+    /// - Make the accessibility tree; read the first band's range. Drag the second band from x 203 to x 233; read the first band's
+    ///   range. Give the first pane the name "Code" with a new list of the same items; read the first band's name.
     ///
     /// Expected:
-    /// - 100 between 0 and 200; then 100 between 0 and 300; then "Code".
+    /// - 100 between 0 and 200; then 100 between 0 and 230, as the second pane is 130 wide; then "Code".
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
     public async Task Accessibility_IsToldTheNewBoundsAndName()
     {
-        SplitPane[] panes = [Pixels(100, "a") with { Collapsible = true }, Weight(1, "b")];
-        await using Scene scene = await Scene.StartAsync(panes, width: 202);
+        SplitPane[] panes = [Pixels(100, "a") with { Collapsible = true }, Weight(1, "b"), Weight(1, "c")];
+        await using Scene scene = await Scene.StartAsync(panes);
         AccessibilityTree tree = scene.App.AccessibilityTree();
         _ = scene.App.PumpAndSettle();
         SemanticsRange? narrow = tree.Find(scene.Band(0).Node)!.Range;
 
-        scene.Resize(302);
+        scene.Drag(203, 233);
         SemanticsRange? wide = tree.Find(scene.Band(0).Node)!.Range;
         panes[0] = panes[0] with { Name = "Code" };
-        scene.Items.Set([0, 1]);
+        scene.Items.Set([0, 1, 2]);
         _ = scene.App.PumpAndSettle();
 
         Assert.Equal(new SemanticsRange(0, 200, 100, 10), narrow);
-        Assert.Equal(new SemanticsRange(0, 300, 100, 10), wide);
+        Assert.Equal(new SemanticsRange(0, 230, 100, 10), wide);
         Assert.Equal("Code", tree.Find(scene.Band(0).Node)!.Name);
     }
 

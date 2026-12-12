@@ -1026,7 +1026,7 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
   | Stepper（と手動の選択の帯） | Enter・Space | 帯（文脈 `TabStrip && manual`） | フォーカスのある段を選ぶ（動作 `tabstrip::Select`、押した時に働く一点のキー）。選べない段は Disabled でフォーカスを失うので、Enter・Space は祖先へ渡る | 2 巡目の 6、実装の 4 つ目の問い 3 |
   | Expander・Accordion の見出し | Enter・Space | 見出し | 開け閉め（押して離すキーなので部品のハンドラ） | 1 巡目の前提の事実、KM2 の規則 |
   | 区切り | 区切りの向きに沿った 2 つの矢印 | 区切り | 区切りを `KeyboardStep` だけ動かす。右から左でも画面の向きのまま動かす。もう一方の 2 つは祖先へ渡す | 9 巡目、2 巡目の 4 |
-  | 区切り | Enter | 区切り | 主の区画をたたむ・戻す。どちらもたためなければ何もしない | 9 巡目、1 巡目の 8 |
+  | 区切り | Enter | 区切り | 主の区画をたたむ・戻す。どちらもたためなければ受けずに祖先へ渡す | 9 巡目、1 巡目の 8、実装の 6 つ目の問い 10 |
   | 区切り | Home・End | 区切り | 主の区画を最小・最大にする | 9 巡目、2 巡目の 5 |
   | 区切り | Esc（ドラッグ中） | 区切り | ドラッグを取り消して元に戻す | 9 巡目 |
   | GroupBox | 見出しのアクセスキー | 窓 | 中の最初のフォーカスできるノードへ動かす | 9 巡目 |
@@ -1053,6 +1053,12 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
     7. **はみ出す中身（問い 7）:** 区画の箱は両軸を `Overflow.Clip` で切り抜く（スクロールの入れ物にはならない。Viewbox と同じ）。zed は最大化した区画だけを切り抜く（`crates/workspace/src/pane_group.rs` 577 行目）
     8. **区画の a11y（問い 8）:** 区画の箱は役 Group で、名前は `SplitPane.Name` である。区切りの `Controls` はその箱を指す。役の無い箱は a11y の木のノードにならず、関係の先にもならない（`src/XylemUI.Core/Accessibility/AccessibilityTree.cs` の `IdsOf`・`IdOf`）
   - **問い 9〜13 でオーナーが決めたこと（2026-12-12、5 つとも推奨のとおり。[Issue #1089 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7650621312)）:** `SplitViewOptions` の `Orientation` が横・縦以外、`KeyboardStep` が正の有限の数でない、`HitThickness` が 0 未満か有限でない時は、`ArgumentOutOfRangeException` を投げる。どちらの区画もたためない区切りの Enter は、受けずに祖先へ渡す。ドラッグとキーは、押した時（キーの時）の layout から 1 論理画素あたりの重み（重みの区画の重みの和を幅の和で割った値）を求め、動いた画素に掛けて 2 つの区画の重みを増減し、画素の区画は画素で増減する。こうすると、ほかの区画の幅は変わらない。SplitView の根は自分の大きさを持たず、アプリか親が与える。当たりの帯のポインタの形は、左右に並ぶ時は左右の矢印、上下の時は上下の矢印である（Avalonia の `GridSplitter.cs` 61〜62・444〜447 行目、zed の `pane_group.rs` 1531〜1541 行目）
+  - **問い 14〜18 でオーナーが決めたこと（2026-12-12、5 つとも推奨のとおり。[Issue #1089 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7652058689)）:**
+    1. **重みの和（問い 14）:** 重みの区画は、重みの和に関係なく、部屋全体を重みの比で分ける。CSS の flex-grow は和が 1 未満だと余りを空けるので、見えている重みの区画の和が 1 未満の時は、和が 1 になるように揃える（Avalonia の `Grid.cs` 1741 行目と WinUI の `Grid.cpp` 931 行目は和に関係なく比で全部を分け、zed は重みの和を区画の数に保つ。`pane_group.rs` 1615〜1616 行目）。ドラッグの 1 画素あたりの重みは、最小か最大に張りついた区画（動かす 2 つの区画を除く）を数えない。張りついた区画は重みの取り分を取らないので、数えると区切りがポインターからずれる
+    2. **右から左（問い 15）:** 行 P03b に先送りする。右から左でも、矢印は画面の向きのまま区切りを動かし（上のキーの表）、ドラッグでは区切りがポインターに付いて動く（WinUI の `ResizeGripper.cpp` 196〜200・415〜418 行目）
+    3. **重みの区画に部屋が無い時（問い 16）:** 重みの区画の幅の和が 0 の時（画素の区画の隣で 0 まで縮めた時）は、区画と線が残した部屋から 1 画素あたりの重みを求め、残った部屋が無ければ 1 画素を 1 の重みにする。区切りは動けなくならない
+    4. **縮んだ画素の区画を動かす起点（問い 17）:** 利用者が区切りを動かす時は、layout の幅から動かし、その値を `Size` に書く（Avalonia の `GridSplitter.cs` 721〜722・688 行目、WinUI の `TableView.cpp` 4423〜4424 行目）。窓の大きさが変わって縮んだ時は、`Size` を書き換えない（問い 4）
+    5. **たたんだ主の区画の範囲（問い 18）:** 値は見えている大きさの 0 で、最小を 0 まで広げた、今届く範囲を出す（問い 2 と同じ考え）
 - **Expander（9 巡目。形は 1 巡目の 11 で決定）:** `Signal<bool>` で開け閉めし、閉じた中身は保ったまま隠す（Flutter の `Expansible.maintainState` の既定 true）。向きは `Down` と `Up` で（WinUI の `Expander.idl` 46〜50 行目）、横の向きは持たない（横に開いて場所を取る区画は SplitView のたたむ動きと行 B5 の NavigationView が持つ）。開く前に取り消す口は持たない（WinUI の `ExpanderExpandingEventArgs` も何も持たない、`Expander.idl` 55〜58 行目）。開け閉めの高さは、中身を切り抜く箱に倍率（行 L14 の `LayoutStyle.HeightFactor`、0〜1）を付け、その値を動かす。倍率は、その layout で求めた中身の高さに掛ける（3 巡目の 1 で決定、Flutter の `Expansible` の `Align(heightFactor:)` と同じ形。下の「3 巡目で決めたこと」の 1）
   - **閉じた中身（4 巡目の 7 で決定。PR #1091 のレビューの O1）:** 中身（`content`）は初めて開いた時に作り、以後は保つ。閉じ終えたら中身の箱を `Hidden` で隠し、中身の Scope を止める（`Scope.Pause`。Stack と同じ）。開け閉めの間は隠さず、倍率を 0 と 1 の間で動かす。閉じ終えた時は `Hidden` にするので、倍率 0 のまま止めることはない。倍率だけで閉じると、Tab とナレーターが高さ 0 の中身に届くためである。Flutter の `Expansible` も、閉じ終えた中身を `Offstage` で隠し、`TickerMode` で止める（`widgets/expansible.dart` 454〜459 行目）。閉じている中身を作らないのは、Flutter の `ExpansionTile` の既定（`maintainState` が false、`material/expansion_tile.dart` 131 行目）と同じである。Accordion の区画も同じにする
 - **Accordion（9 巡目。閉じ方は 1 巡目の 12 で決定）:** 1 つだけ開く形（`Signal<TKey?>`）と、いくつも開く形（キーの集合）を持つ。1 つだけ開く形で開いている見出しを押すと閉じ、全部が閉じた状態（null）を許す（Flutter の `ExpansionPanelList.radio`、`material/expansion_panel.dart` 358 行目）。`Collapsible = false` では閉じず、上の a11y の表のとおり示す（Fluent v9 の既定、`useAccordion.ts` 55〜56 行目）。区画は Expander と同じく閉じた中身を保つ
