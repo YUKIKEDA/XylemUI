@@ -70,6 +70,26 @@ internal static class TreeCost
             scene.CheckOpen(1_000);
         }
 
+        // The same toggle of a root with 10 children in trees of 11,000, 100,000, and 1,000,000 shown rows (row P02e3, design §3.4,
+        // question 8): roots of 10 open children each, so that only the number of rows differs.
+        foreach (int rows in (int[])[11_000, 100_000, 1_000_000])
+        {
+            int[] scaleRoots = [.. Enumerable.Range(0, rows / 11)];
+            var scale = new Dictionary<int, int[]>();
+            foreach (int root in scaleRoots)
+            {
+                scale[root] = [.. Enumerable.Range(10_000_000 + (root * 10), 10)];
+            }
+
+            using var scene = new TreeScene(scaleRoots, scale, open: scaleRoots);
+            string name = "scale_" + rows.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            double rowBytes = MakeRowBytes(report, scene, name + "_");
+            int collections = GC.CollectionCount(2);
+            Turns(report, scene, name + "_close", Key.Left, name + "_open", Key.Right, HeavySteps, HeavyWarm, rowBytes, expectFocus: 0);
+            report.Number(name + "_gen2_collections", GC.CollectionCount(2) - collections);
+            scene.CheckOpen(scaleRoots.Length);
+        }
+
         // 1,000 closed roots, the first with 10,000 children.
         var big = new Dictionary<int, int[]> { [0] = [.. Enumerable.Range(100_000, 10_000)] };
         using (var scene = new TreeScene(wideRoots, big, open: []))
