@@ -142,7 +142,7 @@ public static partial class Primitive
 
             // The read is on the node the form field relates to, added before the form field's own handler of the focus leaving, also
             // when the app's look wraps the row: it reads the segments first, so that a validation that runs when the focus leaves
-            // runs once, on the value read (design §13.1, "フォーカスが離れた時の順").
+            // runs once, on the value read (design §13.1, "フォーカスが離れた時と Enter の順").
             _ = row.On(FocusEventKind.FocusOut, EventPhase.Bubble, FocusOut);
 
             // A form field relates to the node that holds the segments, which stays when they are made again (design §13.1, "行 B9 の

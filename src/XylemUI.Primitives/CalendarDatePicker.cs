@@ -120,7 +120,7 @@ public static partial class Primitive
 
             // The read is on the node the form field relates to, added before the form field's own handler of the focus leaving: it
             // reads the text first, so that a validation that runs when the focus leaves runs once, on the value read (design §13.1,
-            // "フォーカスが離れた時の順").
+            // "フォーカスが離れた時と Enter の順").
             _ = fields.On(FocusEventKind.FocusOut, EventPhase.Bubble, FocusOut);
             _ = Effect.Create(() => MarkFields(_strings.Get()));
             if (_field is { } field)

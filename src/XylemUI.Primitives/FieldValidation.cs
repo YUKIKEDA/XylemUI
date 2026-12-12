@@ -131,7 +131,9 @@ public abstract class FieldValidation
 
     /// <summary>
     /// Makes the effect that calls <paramref name="changed"/> at each change of the value after the first run, in the current scope.
-    /// A change that <see cref="Reset"/> wrote calls nothing.
+    /// A change that <see cref="Reset"/> wrote calls nothing, and nor does a change to the value the last validation checked, as when a
+    /// part writes the value it read and the field's validation runs in the same batch (design §13.1, "フォーカスが離れた時と Enter
+    /// の順").
     /// </summary>
     /// <param name="changed">What runs at a change.</param>
     internal abstract void Watch(Action changed);
@@ -177,7 +179,8 @@ public sealed class FieldValidation<T> : FieldValidation
     /// </summary>
     /// <param name="value">The signal of the value.</param>
     /// <param name="rule">The rule: returns the error of a value, or <see langword="null"/> when the value passes. It is called on the UI
-    /// thread, and the signals it reads do not run it again.</param>
+    /// thread, and the signals it reads do not run it again. A change to the value the last validation checked does not call it again,
+    /// until <see cref="FieldValidation.Reset"/> or <see cref="FormState.ClearErrors"/>.</param>
     /// <param name="timing">When the validation runs by itself; <see langword="null"/> takes the form's, or
     /// <see cref="ValidationTiming.OnSubmit"/> outside a form.</param>
     public FieldValidation(Signal<T> value, Func<T, string?> rule, ValidationTiming? timing = null)
@@ -215,7 +218,7 @@ public sealed class FieldValidation<T> : FieldValidation
 
             // A value the last validation checked runs nothing: a part that reads its text writes the value, and the field's
             // validation then runs in the same batch, as the focus leaves or on Enter, so that the rule runs once (design §13.1,
-            // "フォーカスが離れた時の順"; Issue #1280).
+            // "フォーカスが離れた時と Enter の順"; Issue #1280).
             if (_hasChecked && EqualityComparer<T>.Default.Equals(now, _checked))
             {
                 return;

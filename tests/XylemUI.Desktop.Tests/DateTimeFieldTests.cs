@@ -846,8 +846,8 @@ public sealed class DateTimeFieldTests
 
     /// <summary>
     /// With a validation that runs when the focus leaves and a look that wraps the row, the field reads its segments first, on the
-    /// row the form field relates to, and the form field's validation then runs once, on the value read (design §13.1, "フォーカスが
-    /// 離れた時の順"; Issue #1280; review of PR #1274, point 1).
+    /// row the form field relates to, and the form field's validation then runs once, on the value read (design §13.1,
+    /// "フォーカスが離れた時と Enter の順"; Issue #1280; review of PR #1274, point 1).
     /// </summary>
     /// <remarks>
     /// Preconditions:
