@@ -245,28 +245,33 @@ public sealed class OverflowTests(UiThreadFixture ui)
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A window 300 wide; a row hiding from the end of 5 focusable items of 50 and a focusable button of 30; the window active.
+    /// - A window 300 wide; a row hiding from the end (from the start) of 5 focusable items of 50 and a focusable button of 30 after
+    ///   (before) them; the window active.
     ///
     /// Steps:
-    /// - Focus item 1; make the window 200 wide.
+    /// - Focus item 1 (item 5), the one away from the end it hides from; make the window 200 wide.
     ///
     /// Expected:
-    /// - Items 4 and 5 are hidden, and item 1 still has the focus.
+    /// - Two items are hidden, and item 1 (item 5) still has the focus.
     /// </remarks>
-    [Fact]
-    public void FocusedItem_StillShown_KeepsTheFocus() =>
+    /// <param name="from">The end the row hides its items from.</param>
+    [Theory]
+    [InlineData(OverflowFrom.End)]
+    [InlineData(OverflowFrom.Start)]
+    public void FocusedItem_StillShown_KeepsTheFocus(OverflowFrom from) =>
         ui.Invoke(() =>
         {
             using var scene = new Scene(300);
             var state = new OverflowState();
-            Element[] items = scene.MountRow(state, OverflowFrom.End, out _);
+            Element[] items = scene.MountRow(state, from, out _);
+            NodeHandle kept = items[from == OverflowFrom.End ? 0 : 4].Node;
             scene.Input.SetActive(true);
-            Assert.True(scene.Tree.Focus.Focus(items[0].Node));
+            Assert.True(scene.Tree.Focus.Focus(kept));
             scene.Frame();
 
             scene.ResizeTo(200);
-            Assert.Equal([3, 4], Hidden(scene, items, hidden: true));
-            Assert.Equal(items[0].Node, scene.Tree.Focus.Focused);
+            Assert.Equal(2, state.HiddenCountValue);
+            Assert.Equal(kept, scene.Tree.Focus.Focused);
         });
 
     /// <summary>
