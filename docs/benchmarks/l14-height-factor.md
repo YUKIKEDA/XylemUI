@@ -116,5 +116,5 @@ dotnet publish benchmarks/XylemUI.E2E -c Release -r win-x64 -o <dir>
   - `absolute_first`（2,827.7。base の最大は 2,658.9）。size も 2,716.2 で、base の最大を上回る。size が base と違うのは `LayoutStyle` の欄 1 つだけで、`Compute` の仕事は同じである。そのため、この差の大半は新しい道の仕事ではない。構造体の大きさと、それに伴うバイナリの違いから来る。
   - `percent_width`（2,077.8。base の最大は 2,072.3、中央値の差は +1 %）と `grid_first`（471.9。base の最大は 468.7、+3 %）。size は base と同じ値である。どちらも branch の範囲（2,010.9〜2,241.1 と 434.0〜482.5）は、base の範囲と大きく重なる。
   - 倍率を持つノードの無いこの場面で、新しい道がする仕事は比較 1 つである。ほかの 17 項目では、branch は size より速いか同じだった。そのため、この 2 つの 1〜3 % は、この 8 回のばらつきと見ている。この記録からは、原因を言い切れない。
-- branch と size の違いが、`Compute` の新しい道の費用である。22 項目のうち 17 項目で、branch が size より速いか同じだった（例: `wrap_change` 1,290.2 → 1,248.8、`auto_min_first` 5,794.1 → 5,659.1）。比較 1 つの費用は、このばらつきの中では見えない。
+- branch と size の違いが、`Compute` の新しい道の費用である。22 項目のうち 17 項目で、branch が size より速いか同じだった（例: `wrap_change` 1,290.2 → 1,248.8、`auto_min_first` 5,794.1 → 5,659.1）。branch が size より遅いのは、`percent_width`・`absolute_first`・`grid_first`・`grid_change`・`grid_width` の 5 項目である（1〜4 %）。grid の 3 項目は、3 つとも 1〜3 % 遅い側に並ぶ。原因は、この記録からは言い切れない。比較 1 つの費用は、このばらつきの中では見えない。
 - 倍率を持つノードの無い場面では、実行の数も割り当ても変わらない。
