@@ -2213,6 +2213,33 @@ Decision（チップの持ち主、行 B11。Grill の 13 巡目、Issue #931）
 Reason:
   振る舞いを持つ形は、その振る舞いを持つ行に置く（§13.1「同じ機能は 1 つに数える」）。zed v1.25.3 の `Chip` も、押す口を持たない見た目だけの部品である（`crates/ui/src/components/chip.rs` 14〜25 行目）。
 
+Decision（行 B11 の設計の PR #1316 の問い 1〜19、2026-12-13 にオーナーがすべて推奨のとおりに決定。Issue #1309 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1309#issuecomment-7656817005 ）:
+  B11 は揃えの口を足さない。`Margin` は `Padding` と同じ 3 つの多重定義で負の値を許し、`Absolute(left, top, right, bottom)` は 1 つの呼び出し、並びの逆順は `.Reverse()`、辺は物理の辺で受ける。在席の印の隙間は Core に足す円を抜く切り抜きで作る。頭文字は Fluent v9 の `getInitials`、Avatar は役 Image の節。重ねたアバターは数で溢れを分け、spread・stack・pie を持ち、「+N」は汎用の `Primitive.OverflowList` で、一覧の面だけがフォーカスを取る。区切り線は役 Separator。選べるカードは行 B2a の Checkbox に被せる見た目で、カードは入れ物のまま。キーの表記はキーごとの箱で、動作も受けてキーマップから引き、行 B8 はそれを使う。実装は 5 つの PR（設計書 §13.1「そのほかの組」）。
+
+Reason:
+  B11 の部品が要るのは公開済みの容器の揃えだけで、zed の重ねたアバターも `items_center` だけを使う。Mica の窓と画像の上では、背景の色の輪が後ろと合わない。テーマは Fluent v9 の値と形を写す。
+
+Rejected:
+  - B11 が `AlignSelf` だけを足す（B11 の部品が使わない口を足し、行 P02h の組を割る。問い 1）
+  - `auto` の余白を持つ（同じ置き方に 2 つの書き方ができる。問い 2）
+  - `.Absolute()` と `.Inset()` を分ける（`Inset` だけで relative のずらしを黙って許す。問い 3）
+  - `RowReverse(...)`・`ColumnReverse(...)` を足す（並びの関数が 4 つになる。問い 4）
+  - 論理の辺（start・end）で受ける（`Padding` と辺の名前が食い違う。右から左は行 P03b。問い 5）
+  - 印に後ろの面の色の輪を描く（zed。Mica と画像の上で色が合わない。問い 6）
+  - WinUI の頭文字の規則（最初と最後の語。テーマは Fluent v9 を写す。問い 7）
+  - Avatar を役 Text にする（WinUI）か、節を作らない（Flutter）（在席の状態が絵からしか読めない。問い 8）
+  - 幅で溢れを分ける、または両方を持つ（幅を変えるたびに「+N」の数が変わる。問い 9）
+  - 「+N」の一覧で各人がフォーカスを取る（押す口の無い所に止まる所が増える。問い 10）
+  - pie を除く（Fluent v9 の部品がそろわない。問い 11）
+  - 区切り線の節を作らない（Flutter、zed。中身のある区切り線が見出しの役を失う。問い 12）
+  - 選べるカードを行 B4 の格子の一覧の選択だけで作る、または持たない（単独の選べるカードが作れない。問い 13）
+  - Fluent の groupper を Primitive にする（カードの格子で Tab の回数が倍になる。問い 14）
+  - キーの表記を文字だけで並べる（WinUI、zed。今の `ToDisplayString` で既に出せる。問い 15）
+  - キーの表記が `KeyBinding` と `Keystroke` だけを受ける（利用者がキーを変えても付いていかない。問い 16）
+  - キーの表記を行 B8 が持つ（見た目が 2 つになる。問い 17）
+  - 実装を 3 つの PR にする（1 つの組の golden と a11y を PR ごとに見られない。問い 18）
+  - 重ねたアバター専用の `AvatarGroupOverflow`（Primitives は見た目と用途を持たない。問い 19）
+
 Decision（チャートの置き場、行 CH1。Grill の 13 巡目、Issue #931）:
   チャートは、ほかの部品と同じく Primitives とテーマに置く。ゲージは行 B6 の Meter の見た目、スパークラインは行 B6 の「数値の強調」と同じくテーマだけの部品にする。
 
