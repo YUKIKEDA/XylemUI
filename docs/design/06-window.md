@@ -125,6 +125,7 @@ internal interface IPlatformSettings
     bool Use24HourFormat { get; }                 // 24 時間表示（§4.11「24 時間表示の鍵」。行 LC2 の値を PR 5 で足した）
     SystemAppearance Appearance { get; }          // OS の見た目（明暗、ハイコントラストとその色、アクセントの色。§13.2「OS の見た目」）。行 TH1 で足した
     KeyboardRepeat KeyboardRepeat { get; }        // キーの繰り返しの遅れと間隔（RepeatButton の既定）。2 つの値を足すことは行 B1 で決定（Issue #996）。名前と形は PR #997 の問い 8 で決定（§13.1「ボタンの組」）
+    TimeSpan MessageDuration { get; }             // 通知を出しておく時間（行 B6 の通知の既定）。提案（行 B6 の設計の PR の問い 1、§13.1「状態と知らせの組」）。Windows は SPI_GETMESSAGEDURATION（秒）、読めない OS は 5 秒
     event Action<PlatformSettingsChanges>? Changed;   // SynchronousRenderGuard.RunOrDefer を通して上げる（§2.11.1）
 }
 
@@ -135,6 +136,7 @@ internal enum PlatformSettingsChanges : byte
 {
     None = 0, ReducesMotion = 1, TextEditing = 2, UiLanguages = 4, Use24HourFormat = 8, Appearance = 16,   // 今のコード
     KeyboardRepeat = 32,   // 行 B1 で足す。名前と値 32 は PR #997 の問い 8 で決定。16 は Appearance が使う
+    MessageDuration = 64,  // 行 B6 で足す。提案（行 B6 の設計の PR の問い 1）。今のコードの値は 0〜32 で、64 は空いている
 }
 
 // ウィンドウの段: 窓ごとに 1 つ。大きさは物理画素（§6.1.1）
