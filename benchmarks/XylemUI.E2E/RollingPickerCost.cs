@@ -18,8 +18,8 @@ namespace XylemUI.E2E;
 // that loop, a jump of the scroll position near either end (as a long fling's) moves it back to the middle by whole rings, which moves
 // every row. Each is timed in four stages: the input, the materialization and the layout pass, the accessibility tree's update (with
 // --a11y-tree, the tree alone, handed to no adapter, as the form scene), and the rest of the frame, with the bytes each stage
-// allocates. A step or a wheel that does not move the column's position, a jump that is not moved back, and an opening that does not
-// focus the column, throw.
+// allocates. A step that does not move the column's position, a column that no wheel moves, a jump that is not moved back, and an
+// opening that does not focus the column, throw (a wheel at the end of a column that does not loop moves nothing, as at AM).
 internal static class RollingPickerCost
 {
     private const int Samples = 31;
@@ -78,6 +78,7 @@ internal static class RollingPickerCost
                     }
                 }
 
+                scene.Wheeled = 0;
                 for (int i = -10; i < Steps; i++)
                 {
                     Stage s = scene.Time(
@@ -95,6 +96,11 @@ internal static class RollingPickerCost
                     {
                         wheel.Add(i, s);
                     }
+                }
+
+                if (scene.Wheeled == 0)
+                {
+                    throw new InvalidOperationException($"No wheel moved the column {column}.");
                 }
 
                 string prefix = $"{name}column{column}_";
@@ -255,6 +261,9 @@ internal static class RollingPickerCost
         // The nodes of the open popup, the last time it opened.
         public int PopupNodes { get; private set; }
 
+        // The wheels that moved their column, counted since the count was set to 0.
+        public int Wheeled { get; set; }
+
         // The rows of the focused column, the last time a step ran.
         public int ColumnRows { get; private set; }
 
@@ -345,14 +354,13 @@ internal static class RollingPickerCost
                     throw new InvalidOperationException("Esc did not close the popup and focus the field.");
                 case Kind.Steps when scroll!.OffsetValue.Y == before:
                     throw new InvalidOperationException($"The key {key} did not move the column from {before}.");
-                case Kind.Wheels when scroll!.OffsetValue.Y == before:
-                    throw new InvalidOperationException($"The wheel's {value} did not move the column from {before}.");
                 case Kind.Jumps when scroll!.OffsetValue.Y == jumped:
                     throw new InvalidOperationException($"The jump to {jumped} was not moved back.");
                 case Kind.Opens:
                     PopupNodes = CountPopupNodes(focused);
                     break;
                 case Kind.Steps or Kind.Wheels or Kind.Jumps:
+                    Wheeled += kind == Kind.Wheels && scroll!.OffsetValue.Y != before ? 1 : 0;
                     ColumnRows = 0;
                     for (NodeHandle row = _tree.Nodes.GetRef(column).FirstChild; !row.IsNone; row = _tree.Nodes.GetRef(row).NextSibling)
                     {
