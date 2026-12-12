@@ -14,7 +14,7 @@ public sealed class RecordTextTests
     /// Preconditions:
     /// - The assembly XylemUI.Primitives, and closed types of its open generic records over int: SelectOptions, SegmentedButtonOptions,
     ///   SwatchPickerOptions, DialogButton, DialogRequest, CandidateListOptions,
-    ///   ListRowLook, ListBoxOptions, and MoveTarget.
+    ///   ListRowLook, ListBoxOptions, MoveTarget, TabStripOptions, TabLook, TreeRowLook, and TreeOptions.
     ///
     /// Steps:
     /// - Run <see cref="RecordTextChecks.Check"/> on it.
@@ -39,6 +39,8 @@ public sealed class RecordTextTests
                 typeof(MoveTarget<int>),
                 typeof(TabStripOptions<int>),
                 typeof(TabLook<int>),
+                typeof(TreeRowLook<int>),
+                typeof(TreeOptions<int, int>),
             ]
         );
 }

@@ -1,0 +1,69 @@
+using XylemUI.RecordTextSwitches.Primitives;
+
+namespace XylemUI.Primitives;
+
+/// <summary>
+/// A tree's checks, which of its items can be chosen, what invokes them, and whether the ancestors of the first row stay (design §13.1,
+/// "The list and data group", "Tree").
+/// </summary>
+/// <typeparam name="T">The type of an item.</typeparam>
+/// <typeparam name="TKey">The type of an item's key.</typeparam>
+public sealed record TreeOptions<T, TKey>
+    where TKey : notnull
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "TreeOptions";
+        }
+
+        var text = RecordText.Begin("TreeOptions");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
+    /// <summary>
+    /// Gets the keys of the checked nodes, which the app keeps; <see langword="null"/>, the default, for a tree with no checks. With
+    /// it, each row's look gets the node's check, a node the look marks with <see cref="Primitive.TreeCheck"/> is the row's check box,
+    /// and Space toggles the focused row's check (Control and Space still select). The tree writes a new set at each toggle. While
+    /// <see cref="LinkChecks"/> is set, a node with children the tree has read is checked when all of them are, unchecked when none
+    /// is and none is mixed, and mixed otherwise; its key is in the set when it is checked. A node's children read for the first time
+    /// while its key is in the set are added to it.
+    /// </summary>
+    public Signal<IReadOnlySet<TKey>>? Checked { get; init; }
+
+    /// <summary>
+    /// Gets a value indicating whether a node's check and its descendants' go together (design §13.1, round 1's question 13): a toggle
+    /// sets the node and every node below it that the tree has read, and the ancestors follow; <see langword="true"/> by default.
+    /// Without it, each node's check is its key's in <see cref="Checked"/>, and is never mixed.
+    /// </summary>
+    public bool LinkChecks { get; init; } = true;
+
+    /// <summary>
+    /// Gets a value indicating whether the ancestors of the row at the start of the viewport stay there, by their levels, while their
+    /// descendants scroll under them (design §13.1, round 2's question 10); <see langword="false"/> by default. A press on a row that
+    /// stays scrolls to its node.
+    /// </summary>
+    public bool StickyAncestors { get; init; }
+
+    /// <summary>
+    /// Gets whether an item can be chosen; <see langword="null"/>, the default, lets every item be chosen. A row that cannot is
+    /// disabled, and the keys pass over it.
+    /// </summary>
+    public Func<T, bool>? IsEnabled { get; init; }
+
+    /// <summary>
+    /// Gets what invokes an item (design §13.1, "Invoking"): as in a list box; <see langword="null"/>, the default, for nothing, when a
+    /// double click on a node with children opens or closes it, and Enter goes on to the tree's ancestors.
+    /// </summary>
+    public Action<TKey>? OnInvoke { get; init; }
+
+    /// <summary>
+    /// Gets how the tree makes its rows; <see langword="null"/> for the defaults. The tree sets the options'
+    /// <see cref="VirtualOptions.StickyParent"/>, <see cref="VirtualOptions.AccessibleParent"/>,
+    /// <see cref="VirtualOptions.AccessibleItem"/>, <see cref="VirtualOptions.AccessiblePlace"/>, and
+    /// <see cref="VirtualOptions.AccessibleCount"/> itself, in place of these.
+    /// </summary>
+    public VirtualOptions? Virtual { get; init; }
+}

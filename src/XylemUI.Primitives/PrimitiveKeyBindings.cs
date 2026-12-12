@@ -120,6 +120,12 @@ public static class PrimitiveKeyBindings
     public const string HorizontalContext = "horizontal";
 
     /// <summary>
+    /// The name a tree adds to <see cref="ListBoxContext"/>: its rows take the list's keys, and the left and the right arrows close and
+    /// open its nodes.
+    /// </summary>
+    public const string TreeContext = "tree";
+
+    /// <summary>
     /// The context of a tab strip's node, which holds its tabs; a strip whose tabs run across also has <see cref="HorizontalContext"/>.
     /// </summary>
     public const string TabStripContext = "TabStrip";
@@ -294,6 +300,13 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("alt-down", new ListActions.MoveNext(), Vertical);
         _ = keymap.Bind("alt-left", new ListActions.MovePrevious(), Horizontal);
         _ = keymap.Bind("alt-right", new ListActions.MoveNext(), Horizontal);
+
+        // A tree's nodes (design §13.1, "Keys"; the answer to question 40): the arrows across open and close them as APG's tree view
+        // does, and * opens the siblings, typed with Shift or not.
+        const string Tree = ListBoxContext + " && " + TreeContext;
+        _ = keymap.Bind("right", new TreeActions.Expand(), Tree);
+        _ = keymap.Bind("left", new TreeActions.Collapse(), Tree);
+        _ = keymap.Bind("*", new TreeActions.ExpandSiblings(), Tree);
     }
 
     // The rows of a rating (design §13.1, "The selection group", "Keys"): the arrows and the ends, with the slider's actions, as a

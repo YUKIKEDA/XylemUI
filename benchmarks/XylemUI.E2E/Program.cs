@@ -76,6 +76,9 @@
 //                              CPU time, the bytes allocated, and the cache's counts (row IM1, 3a)
 //   listbox                    no window: a list box of 10,000 items, and one in 100 groups: the arrows', typing's, the band's,
 //                              and the staying headers' steps, timed by stage, with their bytes (row B4, ListBoxCost.cs)
+//   tree                       no window: trees of 11,000 rows, of a node with 10,000 children, and 10 deep: the keys', the open
+//                              nodes' set's, the checks', and the staying ancestors' steps, timed by stage, with their bytes
+//                              (row B4, TreeCost.cs)
 //   menu                       a 10-item menu over the todo sample: the frame that opens it, and its key and hover frames (row P02d)
 //   menubar                    a 5-item menu bar over the todo sample: the frames that select it, move in it, open a menu, and switch menus (row P02d3)
 //   dialog                     a confirm dialog over 1,000 buttons: the frame that opens it, its steady, Tab, and motion frames, and ConfirmAsync (row B7)
@@ -292,6 +295,7 @@ return scenario switch
     ),
     "menu" => MenuCost.Run(),
     "listbox" => ListBoxCost.Run(),
+    "tree" => TreeCost.Run(),
     "dialog" => args.Length > 2 && args[1] == "--count" ? DialogCost.Count(args[2], Number(3, 1_000)) : DialogCost.Run(),
     "datepicker" => args.Length > 1 && args[1] == "--close-parts" ? DatePickerCost.CloseParts(Number(2, 1_000))
     : args.Length > 2 && args[1] == "--opens" ? DatePickerCost.Profile(Number(2, 2_000))
