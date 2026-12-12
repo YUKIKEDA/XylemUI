@@ -2,13 +2,27 @@
 
 行 Q25（Issue #1241）。アプリ内のドラッグをスクロールの箱の外に止めたままにすると、箱が端に着いた後も `WindowInput.AdvanceDragScroll` が毎フレーム true を返し、`WindowFrames` が次のフレームを頼み続けていた。ボタンを押している間、60 fps でフレームが回り、ヘッドレスのテストの `PumpAndSettle` は終わらなかった。ListBox の囲んで選ぶ時の端のスクロール（`ScrollBand`）も同じで、端に着いても tick を続けていた。
 
-直した形: 箱を動かせなかったフレーム（端に着いた）で、ドラッグは時計を止めて false を返し、囲みは tick を終える。Flutter 3.47.8 の `EdgeDraggingAutoScroller` も、新しい位置が今の位置と 1 未満しか違わなければ止まる（`packages/flutter/lib/src/widgets/scrollable_helpers.dart` 308〜310 行目）。ポインタが動けば、ドラッグは `Retarget` の後の次のフレームで、囲みは `UpdateBand` で、時計をまた始める。囲みの最初の tick（前の tick からの時間が 0）は、動かさずに続ける。
+直した形: 箱を動かせなかったフレーム（端に着いた）で、ドラッグは時計を止めて false を返し、囲みは tick を終える。前のフレームと同じ時刻のフレーム（経過が 0）は、動かさずに続ける（PR #1245 のレビューの B2: 前は経過 0 の `ScrollBy` が動かないのを端と取り違え、途中で止まった）。止まっている間に、ポインタが箱の端の外へ動くと、ドラッグはフレームを頼む（同じレビューの B1: 像の無いドラッグでは、動きがフレームを頼まず、時計が再開しなかった）。囲みは、ポインタの動きの `UpdateBand` が tick を足し直す。Flutter 3.47.8 の `EdgeDraggingAutoScroller` も、新しい位置が今の位置と 1 未満しか違わなければ止まる（`packages/flutter/lib/src/widgets/scrollable_helpers.dart` 308〜310 行目）。ポインタが動けば、ドラッグは `Retarget` の後の次のフレームで、囲みは `UpdateBand` で、時計をまた始める。囲みの最初の tick（前の tick からの時間が 0）は、動かさずに続ける。
 
 ## テスト
 
 - `DragDropTests.Drag_HeldPastTheEdge_StopsAskingForFrames_AtTheEnd`（Desktop）: ボタンを押したまま箱の下に置き、`PumpAndSettle` が終わり、箱が端（900）にある
 - `ListBoxTests.RubberBand_HeldPastTheEnd_StopsThere_AndSettles`: 囲みを一覧の下に置いたまま `PumpAndSettle` が終わり、一覧は端（1,800）で、最後の行が選ばれる
+- `DragDropTests.Drag_StoppedAtTheEnd_StartsAgainPastTheOtherEdge_AndEndsOnce`（Desktop）: 端で止まった後、ポインタを反対の端の外へ動かすと、また動き出す。離すと、ドロップが届き、`Ended` が 1 回走り、`DragOver` が消える
+- `DragDropTests.Drag_AFrameAtTheSameTime_KeepsTheEdgeScrollGoing`（Desktop）: 10 ms、0、10 ms のフレームで 10 動く（経過 0 のフレームで止まらない）
+- `ListBoxTests.RubberBand_StoppedAtTheEnd_StartsAgainPastTheOtherEdge`: 囲みも、端で止まった後に反対の端の外でまた動き出す
 - `ListBoxTests.Drag_OutsideCancelledOrInPlace_AsksNothing`: PR #1235 では、一覧の横へ出してこの不具合を避けていた。一覧の下へ戻し、押したまま settle する
+
+## 端に着いた後のフレームの数
+
+- 直す前: ボタンを押したまま箱の外に置くと、端に着いた後も、ドラッグは毎フレーム次のフレームを頼んだ。Issue #1241 の再現（高さ 200 の箱、中身 2,000、`Pump(16 ms)` を 400 回）では、400 回目まで `HeadlessApp.FramePending` が true だった
+- 直した後: 端まで動かしたフレームの次のフレームで、`ScrollBy` が動かずに止まり、その後は頼まない（コードの読みでは、端に着いてから 1 フレーム）。テストの `PumpAndSettle` は、押したまま終わる（直す前の形に戻した変異では、`PumpAndSettle` が 1,000 回の上限に届いて落ちた）
+- 囲みの tick も同じで、端に着いた次の tick で終わる
+
+## ほかの自動の動き
+
+- タッチのフリング（`WindowInput.AdvanceFlings`）は、範囲で位置が切られたフレームで止まる（`WindowInput.Drag.cs` の `Step`、Flutter の `BallisticScrollActivity` と同じ）。端でフレームを頼み続けることはない（コードを読んで確かめた。この行は変えていない）
+- 囲みのスクロールを止める形は、Issue #1241 が「確かめる」とした所を、作者が同じ不具合として直したもので、オーナーの決定ではない
 
 ## 時間（NativeAOT、Release、`listbox`、3 回ずつ）
 
