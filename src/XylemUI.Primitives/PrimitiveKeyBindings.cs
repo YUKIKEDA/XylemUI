@@ -110,6 +110,11 @@ public static class PrimitiveKeyBindings
     public const string DatePickerPopupContext = "DatePickerPopup";
 
     /// <summary>
+    /// The context of a segmented date and time field's node, which holds its segments.
+    /// </summary>
+    public const string DateTimeFieldContext = "DateTimeField";
+
+    /// <summary>
     /// The context of a list box's node, which holds its rows; a list whose rows run across also has <see cref="HorizontalContext"/>.
     /// </summary>
     public const string ListBoxContext = "ListBox";
@@ -181,6 +186,7 @@ public static class PrimitiveKeyBindings
         AddSwatchPicker(keymap);
         AddCalendar(keymap);
         AddDatePicker(keymap);
+        AddDateTimeField(keymap);
         AddListBox(keymap);
         AddTabs(keymap);
     }
@@ -202,6 +208,25 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("ctrl-tab", new TabsActions.SelectNext(), TabsContext);
         _ = keymap.Bind("ctrl-pageup", new TabsActions.SelectPrevious(), TabsContext);
         _ = keymap.Bind("ctrl-shift-tab", new TabsActions.SelectPrevious(), TabsContext);
+    }
+
+    // The rows of a segmented date and time field (design §13.1, "区切られた欄", "キーと文字"; Issue #1002, PR 3's question 12): the
+    // actions of a text field and a slider that do the same there. The arrows move between the segments and step one, Backspace and
+    // Delete empty it, Enter reads the field, and the clipboard's keys paste and copy its text.
+    private static void AddDateTimeField(Keymap keymap)
+    {
+        const string Field = DateTimeFieldContext;
+        _ = keymap.Bind("left", new TextActions.MoveLeft(), Field);
+        _ = keymap.Bind("right", new TextActions.MoveRight(), Field);
+        _ = keymap.Bind("up", new SliderActions.Increase(), Field);
+        _ = keymap.Bind("down", new SliderActions.Decrease(), Field);
+        _ = keymap.Bind("backspace", new TextActions.DeleteBackward(), Field);
+        _ = keymap.Bind("delete", new TextActions.DeleteForward(), Field);
+        _ = keymap.Bind("enter", new TextActions.Submit(), Field);
+        _ = keymap.Bind("ctrl-v", new TextActions.Paste(), Field);
+        _ = keymap.Bind("shift-insert", new TextActions.Paste(), Field);
+        _ = keymap.Bind("ctrl-c", new TextActions.Copy(), Field);
+        _ = keymap.Bind("ctrl-insert", new TextActions.Copy(), Field);
     }
 
     // The rows of a calendar's grid (design §13.1, "The date and time group", the table of the grid's keys). Control and Home or End
