@@ -445,68 +445,14 @@ internal static partial class LayoutEngine
 
         tree.LayoutRunHook?.Invoke(handle);
 
-        // A height factor below 1 on a height that comes from the content (row L14, design §3.2): the algorithm lays the content
-        // out as if the parent gave no height, within the node's own limits, and the height is set after it.
-        scoped ref readonly LayoutInput run =
-            ref input;
-        LayoutInput unscaled;
-        bool scales = style.HeightFactor != 1 && input.Axis != RequestedAxis.Horizontal && HeightFromContent(in style, in input);
-        if (scales)
-        {
-            unscaled = input with { KnownDimensions = input.KnownDimensions with { Height = float.NaN } };
-            run = ref unscaled;
-        }
-
-        float baseline = float.NaN;
-        NodeHandle baselineChild = default;
-        Size size;
-        if (style.Algorithm is LayoutAlgorithm.Virtual list && text is null)
-        {
-            // A virtualized list's box, with its rows or none made yet (design §3.4).
-            size = ComputeVirtual(tree, handle, in style, list.Props, firstChild, in run, commit);
-        }
-        else if (firstChild.IsNone || text is not null)
-        {
-            // A text node's children are its inline objects, which its lines place (design §4.8).
-            size = ComputeLeaf(tree, handle, in style, measure, text, in run, commit, out baseline);
-        }
-        else if (style.Algorithm is LayoutAlgorithm.Flex flex)
-        {
-            size = ComputeFlex(tree, in style, flex.Props, firstChild, in run, commit, out baselineChild);
-        }
-        else if (style.Algorithm is LayoutAlgorithm.Grid grid)
-        {
-            size = ComputeGrid(tree, in style, grid.Props, firstChild, in run, commit, out baselineChild);
-        }
-        else if (style.Algorithm is LayoutAlgorithm.Block blockLayout)
-        {
-            size = ComputeBlock(tree, in style, blockLayout.Props, firstChild, in run, commit);
-            baselineChild = firstChild;
-        }
-        else
-        {
-            // A box that scales its one child to fit, sized as a leaf of the child's scaled size (design §13.1, Viewbox). Tested
-            // last, so that the other algorithms pay no more than the cast the block paid before.
-            if (style.Algorithm is not LayoutAlgorithm.Viewbox viewbox)
-            {
-                Invariant.Fail($"The layout algorithm {style.Algorithm.GetType().Name} has no branch in Compute.");
-                return default;
-            }
-
-            ImageFit fit = viewbox.Fit;
-            size = ComputeLeaf(tree, handle, in style, measure, null, in run, commit, out baseline);
-            if (commit)
-            {
-                PlaceViewboxChild(tree, in style, fit, firstChild, size, input.ParentSize.Width);
-            }
-        }
-
-        if (scales)
-        {
-            // The node's own limits and a height the parent gave win over the factor, as Flutter constrains the scaled height
-            // (shifted_box.dart, lines 483 to 489).
-            size = new Size(size.Width, ScaledHeight(in style, in input, size.Height));
-        }
+        // A height factor below 1 on a height that comes from the content (row L14, design §3.2) takes its own method, so that the
+        // input it lays the content out with is not in this frame, which every layout run enters.
+        float baseline;
+        NodeHandle baselineChild;
+        Size size =
+            style.HeightFactor != 1 && input.Axis != RequestedAxis.Horizontal && HeightFromContent(in style, in input)
+                ? ComputeScaled(tree, handle, in style, measure, text, firstChild, in input, commit, out baseline, out baselineChild)
+                : Dispatch(tree, handle, in style, measure, text, firstChild, in input, commit, out baseline, out baselineChild);
 
         ref UiNode n = ref tree.Nodes.GetRef(handle);
         if (!commit)
@@ -558,6 +504,92 @@ internal static partial class LayoutEngine
         // This run moved the children, which advanced DescendantLayout, but a measurement does not depend on where the
         // children were placed: a change of content inside drops the cache. Re-stamp the measurements so they stay valid.
         tree.MeasuresOf(handle).Restamp(after.Versions.DescendantLayout);
+        return size;
+    }
+
+    // A node whose factor scales the height its content gave: the algorithm lays the content out as if the parent gave no height,
+    // within the node's own limits, and the height is set after it (row L14, design §3.2).
+    [MethodImpl(MethodImplOptions.NoInlining)]
+    private static Size ComputeScaled(
+        UiTree tree,
+        NodeHandle handle,
+        in LayoutStyle style,
+        MeasureFunc? measure,
+        TextLeaf? text,
+        NodeHandle firstChild,
+        in LayoutInput input,
+        bool commit,
+        out float baseline,
+        out NodeHandle baselineChild
+    )
+    {
+        LayoutInput unscaled = input with { KnownDimensions = input.KnownDimensions with { Height = float.NaN } };
+        Size size = Dispatch(tree, handle, in style, measure, text, firstChild, in unscaled, commit, out baseline, out baselineChild);
+
+        // The node's own limits and a height the parent gave win over the factor, as Flutter constrains the scaled height
+        // (shifted_box.dart, lines 483 to 489).
+        return new Size(size.Width, ScaledHeight(in style, in input, size.Height));
+    }
+
+    // Runs the node's algorithm.
+    [MethodImpl(MethodImplOptions.AggressiveInlining)]
+    private static Size Dispatch(
+        UiTree tree,
+        NodeHandle handle,
+        in LayoutStyle style,
+        MeasureFunc? measure,
+        TextLeaf? text,
+        NodeHandle firstChild,
+        in LayoutInput input,
+        bool commit,
+        out float baseline,
+        out NodeHandle baselineChild
+    )
+    {
+        baseline = float.NaN;
+        baselineChild = default;
+        Size size;
+        if (style.Algorithm is LayoutAlgorithm.Virtual list && text is null)
+        {
+            // A virtualized list's box, with its rows or none made yet (design §3.4).
+            size = ComputeVirtual(tree, handle, in style, list.Props, firstChild, in input, commit);
+        }
+        else if (firstChild.IsNone || text is not null)
+        {
+            // A text node's children are its inline objects, which its lines place (design §4.8).
+            size = ComputeLeaf(tree, handle, in style, measure, text, in input, commit, out baseline);
+        }
+        else if (style.Algorithm is LayoutAlgorithm.Flex flex)
+        {
+            size = ComputeFlex(tree, in style, flex.Props, firstChild, in input, commit, out baselineChild);
+        }
+        else if (style.Algorithm is LayoutAlgorithm.Grid grid)
+        {
+            size = ComputeGrid(tree, in style, grid.Props, firstChild, in input, commit, out baselineChild);
+        }
+        else if (style.Algorithm is LayoutAlgorithm.Block blockLayout)
+        {
+            size = ComputeBlock(tree, in style, blockLayout.Props, firstChild, in input, commit);
+            baselineChild = firstChild;
+        }
+        else
+        {
+            // A box that scales its one child to fit, sized as a leaf of the child's scaled size (design §13.1, Viewbox). Tested
+            // last, so that the other algorithms pay no more than the cast the block paid before.
+            if (style.Algorithm is not LayoutAlgorithm.Viewbox viewbox)
+            {
+                Invariant.Fail($"The layout algorithm {style.Algorithm.GetType().Name} has no branch in Compute.");
+                return default;
+            }
+
+            ImageFit fit = viewbox.Fit;
+            size = ComputeLeaf(tree, handle, in style, measure, null, in input, commit, out baseline);
+            if (commit)
+            {
+                PlaceViewboxChild(tree, in style, fit, firstChild, size, input.ParentSize.Width);
+            }
+        }
+
         return size;
     }
 

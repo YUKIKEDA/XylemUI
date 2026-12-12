@@ -10,6 +10,7 @@
 - 倍率が 1 のノードで増えるのは、次の 2 つである。
   - 算法の前の比較 1 つ。
   - `LayoutStyle` の `float` 1 つ。`Compute` はノードごとにスタイルをコピーするので、コピーする量も増える。
+- 倍率の道は `NoInlining` の `ComputeScaled` に置き、算法の分岐は `AggressiveInlining` の `Dispatch` にまとめる。倍率の道で中身に渡す入力は、`Compute` のフレームには入らない（下の「結果 4」）。
 
 ## 測った物と機械
 
@@ -118,3 +119,59 @@ dotnet publish benchmarks/XylemUI.E2E -c Release -r win-x64 -o <dir>
   - 倍率を持つノードの無いこの場面で、新しい道がする仕事は比較 1 つである。ほかの 17 項目では、branch は size より速いか同じだった。そのため、この 2 つの 1〜3 % は、この 8 回のばらつきと見ている。この記録からは、原因を言い切れない。
 - branch と size の違いが、`Compute` の新しい道の費用である。22 項目のうち 17 項目で、branch が size より速いか同じだった（例: `wrap_change` 1,290.2 → 1,248.8、`auto_min_first` 5,794.1 → 5,659.1）。branch が size より遅いのは、`percent_width`・`absolute_first`・`grid_first`・`grid_change`・`grid_width` の 5 項目である（1〜4 %）。grid の 3 項目は、3 つとも 1〜3 % 遅い側に並ぶ。原因は、この記録からは言い切れない。比較 1 つの費用は、このばらつきの中では見えない。
 - 倍率を持つノードの無い場面では、実行の数も割り当ても変わらない。
+
+## 結果 4: 場面の順を入れ替えた測り直しと、差の原因
+
+結果 3 で branch が size より遅かった 5 項目（`percent_width`・`absolute_first`・`grid_first`・`grid_change`・`grid_width`）を、場面の順を入れ替えて測り直した（オーナーの決定、#1300 のコメント 7655407052）。
+- 走らせたのは、スクラッチの場面 `layout-order` である。`LayoutCost` の 3 つの場面を、順 1（percent → absolute → grid）と順 2（grid → absolute → percent）で呼ぶ。コミットはしていない。
+- 4 巡し、各巡で木の順をずらして往復した。各木・各順で 8 回である。そのほかの条件は、上と同じである。
+
+### 1 本目: 順を入れ替えても、差の向きは変わらない
+
+base ff42c7ad、size、branch 9e758d0e を比べた。走らせる前の負荷は 0〜56 % だった。表は、p50 の中央値（µs）と、branch の size に対する差である。
+
+| 項目 | 順 | base | size | branch | branch − size |
+| --- | --- | ---: | ---: | ---: | ---: |
+| percent_width | 1 | 2,102.6 | 2,043.5 | 2,069.4 | +1.3 % |
+| percent_width | 2 | 2,044.2 | 2,017.2 | 2,091.2 | +3.7 % |
+| absolute_first | 1 | 2,653.6 | 2,690.1 | 2,747.4 | +2.1 % |
+| absolute_first | 2 | 2,476.1 | 2,585.2 | 2,694.7 | +4.2 % |
+| grid_first | 1 | 458.8 | 455.6 | 472.1 | +3.6 % |
+| grid_first | 2 | 438.4 | 444.6 | 456.4 | +2.7 % |
+| grid_change | 1 | 338.1 | 331.5 | 337.0 | +1.7 % |
+| grid_change | 2 | 315.0 | 321.6 | 328.5 | +2.1 % |
+| grid_width | 1 | 390.0 | 379.1 | 390.8 | +3.1 % |
+| grid_width | 2 | 369.1 | 367.9 | 380.4 | +3.4 % |
+
+- 5 項目とも、どちらの順でも branch が size より遅かった。差は、#1283 で見たような場面の順によるものではない。
+- 倍率を持つノードの無い場面で、branch が `Compute` に足したものは 2 つある。
+  - 比較 1 つ。
+  - フレームの `LayoutInput unscaled`（約 40 B）。参照を取られる構造体で、Core は `SkipLocalsInit` を使わない（`.locals init`）。そのため、毎回の `Compute` の入口で 0 に埋められる、と仮説を立てた。
+
+### 2 本目: 倍率の道を別のメソッドに出した形（outlined）
+
+`ComputeScaled` と `Dispatch` に分けた形を 9e758d0e に当てて、size、branch と比べた。走らせる前の負荷は 1〜39 % だった。
+
+| 項目 | 順 | size | branch | outlined | branch − size | outlined − size |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| percent_width | 1 | 2,064.2 | 2,068.2 | 2,063.3 | +0.2 % | 0.0 % |
+| percent_width | 2 | 2,046.8 | 2,046.6 | 2,031.2 | 0.0 % | −0.8 % |
+| absolute_first | 1 | 2,433.2 | 2,561.2 | 2,480.3 | +5.3 % | +1.9 % |
+| absolute_first | 2 | 2,427.1 | 2,643.2 | 2,466.4 | +8.9 % | +1.6 % |
+| grid_first | 1 | 429.6 | 438.5 | 430.0 | +2.1 % | +0.1 % |
+| grid_first | 2 | 419.4 | 444.4 | 430.6 | +6.0 % | +2.7 % |
+| grid_change | 1 | 307.5 | 309.8 | 316.2 | +0.7 % | +2.9 % |
+| grid_change | 2 | 308.3 | 311.7 | 313.2 | +1.1 % | +1.6 % |
+| grid_width | 1 | 352.3 | 357.5 | 362.9 | +1.5 % | +3.0 % |
+| grid_width | 2 | 350.7 | 363.0 | 362.1 | +3.5 % | +3.3 % |
+
+- 最初の layout の項目では、差が縮んだ。この項目は、1 回の layout で `Compute` を数万回呼ぶ。
+  - `absolute_first`: +5.3・+8.9 % → +1.9・+1.6 %。
+  - `grid_first`: +2.1・+6.0 % → +0.1・+2.7 %。
+  - `percent_width` は、この回は branch でも差が無く（+0.2・0.0 %）、outlined も 0.0・−0.8 % だった。
+  - 縮み方は、`unscaled` がフレームから消えた分という仮説と合う。この形を、この PR のコードにした。
+- `grid_change` と `grid_width` は、outlined でも +1.6〜3.3 % 残った。
+  - branch の差（+0.7〜3.5 %）と同じ幅で、`Compute` の呼び出しの少ない項目である（グリッドの変更 1 回で数百回）。
+  - outlined と size の違いは、`Compute` の中のコードの並びだけである。この差の原因は、この 2 本からは言い切れない。
+  - 次に調べるなら、`XylemUI.E2E.exe layout-loop grid width` で size と outlined のプロファイルを比べる（`cpu-profile`）。
+
