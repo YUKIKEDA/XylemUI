@@ -27,7 +27,6 @@ public static partial class ElementExtensions
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="ArgumentException"><paramref name="row"/> is not a flex container.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="from"/> is not a value of <see cref="OverflowFrom"/>.</exception>
-    [UiThreadOnly]
     public static Element OverflowItems(this Element row, OverflowState state, OverflowFrom from = OverflowFrom.End)
     {
         ArgumentNullException.ThrowIfNull(state);
@@ -52,7 +51,6 @@ public static partial class ElementExtensions
     /// </summary>
     /// <param name="button">The button.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
-    [UiThreadOnly]
     public static Element OverflowButton(this Element button)
     {
         button.TreeOrThrow().SetOverflowButton(button.Node);
