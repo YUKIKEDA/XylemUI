@@ -381,9 +381,13 @@ internal sealed partial class WindowInput
     private static bool Flings(double velocity, float position, float max, double tolerance) =>
         Math.Abs(velocity) >= tolerance && !(velocity > 0 && position >= max) && !(velocity < 0 && position <= 0);
 
-    // A wheel or a key on a flinging container stops the fling before it scrolls (Flutter's pointerScroll goes idle,
-    // scroll_position_with_single_context.dart line 224).
-    private void StopFling(NodeHandle node)
+    /// <summary>
+    /// Stops the fling of a container, if it flings: a wheel or a key on it does before it scrolls (Flutter's <c>pointerScroll</c>
+    /// goes idle, <c>scroll_position_with_single_context.dart</c> line 224), and so does a reveal that moves it
+    /// (<see cref="FocusManager.RevealPending"/>).
+    /// </summary>
+    /// <param name="node">The scroll container.</param>
+    internal void StopFling(NodeHandle node)
     {
         if (_drags.Count > 0 && FindDrag(node) is { Flinging: true } drag)
         {

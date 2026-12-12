@@ -63,7 +63,8 @@ public sealed class ScrollState
     /// Scrolls to a position, kept between 0 and <see cref="MaxOffset"/>. The node is drawn again at the next frame, with no
     /// layout (<see cref="ChangeKind.TransformProp"/>). Before the state has a range (it is not attached, or its node was not laid
     /// out yet), the position is only kept at 0 or more, and the first range keeps it in itself: an app can set where a list
-    /// starts in its root function (GPUI's <c>ScrollHandle</c> keeps the offset until the next prepaint).
+    /// starts in its root function (GPUI's <c>ScrollHandle</c> keeps the offset until the next prepaint). A position that changes
+    /// drops a pending reveal of a focused node inside the container: the later scroll wins (design §7, "Bring into view").
     /// </summary>
     /// <param name="offset">The position, in logical pixels.</param>
     /// <exception cref="ArgumentOutOfRangeException">A coordinate is not a number.</exception>
@@ -76,7 +77,22 @@ public sealed class ScrollState
         }
 
         Vector2 max = _hasRange ? _maxOffset.Peek() : new Vector2(float.PositiveInfinity);
-        _ = SetOffset(Vector2.Clamp(offset, Vector2.Zero, max));
+        if (SetOffset(Vector2.Clamp(offset, Vector2.Zero, max)))
+        {
+            YieldReveal();
+        }
+    }
+
+    /// <summary>
+    /// Drops a pending reveal of a node inside the container, which an explicit scroll that moved it overrides (design §7, "Bring into
+    /// view").
+    /// </summary>
+    internal void YieldReveal()
+    {
+        if (Tree is { } tree && tree.Nodes.IsAlive(Node))
+        {
+            tree.Focus.YieldReveal(Node);
+        }
     }
 
     /// <summary>

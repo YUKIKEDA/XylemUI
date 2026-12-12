@@ -396,10 +396,12 @@ internal sealed class FocusManager
     /// Scrolls the focused node into view when a move from Tab or <see cref="Focus"/> asked for it (design §7, "Bring into view"):
     /// from the node up, each scroll container moves its position on the axes that scroll (<see cref="Overflow.Hidden"/> or
     /// <see cref="Overflow.Scroll"/>) by the least that brings the node's border box into its viewport, or puts the node's start at
-    /// the viewport's start when the node is larger; the containers outside go on from the position the inner one moved to. The
-    /// frame calls it after the layout pass has written the ranges (design §3.4.1).
+    /// the viewport's start when the node is larger; the containers outside go on from the position the inner one moved to. A
+    /// container it moves stops its fling, as Flutter's <c>jumpTo</c> goes idle. The frame calls it after the layout pass has
+    /// written the ranges (design §3.4.1).
     /// </summary>
-    public void RevealPending()
+    /// <param name="input">The window's input, whose flings a move stops; <see langword="null"/> for a window without input.</param>
+    public void RevealPending(WindowInput? input)
     {
         NodeHandle node = _reveal;
         bool any = _revealAny;
@@ -441,6 +443,10 @@ internal sealed class FocusManager
                 next = Vector2.Clamp(next, Vector2.Zero, Tree.ScrollRangeOf(parent));
                 if (next != offset)
                 {
+                    // The reveal wins over a fling of the container, which would put the position back at its next frame: the fling
+                    // stops, as Flutter's ensureVisible goes idle through jumpTo (scroll_position.dart lines 868-874,
+                    // scroll_position_with_single_context.dart lines 197-206).
+                    input?.StopFling(parent);
                     _ = Tree.ScrollStateFor(parent).SetOffset(next);
                 }
 
@@ -462,6 +468,35 @@ internal sealed class FocusManager
         }
 
         return shown + length > view + viewLength ? start + length - view - viewLength : offset;
+    }
+
+    /// <summary>
+    /// Drops a pending reveal of a node inside a scroll container that an explicit scroll moved: the scroll that comes later wins, as it
+    /// does where the focus scrolls at once (design §7, "Bring into view"; Avalonia's <c>ScrollContentPresenter.cs</c> lines 845–849).
+    /// The owner decided it for the wheel and the other scrolls by a delta (a key, a drag, the auto-scroll at an edge) and for
+    /// <see cref="ScrollState.ScrollTo"/> (Issue #1218), and for <see cref="VirtualListState.ScrollToIndex"/> (PR #1222). A fling's
+    /// frames do not drop it: the reveal stops the fling instead (<see cref="RevealPending"/>, PR #1222). The callers call it only
+    /// when the container's position changed; it drops the whole reveal, the outer containers' part too, of a node below the
+    /// container, and leaves the reveal of the container itself, which moves only the containers around it (the owner's decision on
+    /// PR #1222).
+    /// </summary>
+    /// <param name="container">The scroll container.</param>
+    internal void YieldReveal(NodeHandle container)
+    {
+        if (_reveal.IsNone || !Tree.Nodes.IsAlive(_reveal))
+        {
+            return;
+        }
+
+        for (NodeHandle n = Tree.Nodes.GetRef(_reveal).Parent; !n.IsNone; n = Tree.Nodes.GetRef(n).Parent)
+        {
+            if (n == container)
+            {
+                _reveal = default;
+                _revealAny = false;
+                return;
+            }
+        }
     }
 
     // Asks the next frame to scroll the node into view, once the move is done (Tab and Focus; not a press, design §7).
