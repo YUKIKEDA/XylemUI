@@ -79,6 +79,10 @@ public static partial class Primitive
         // Whether the next child shown takes the focus (FocusOnNextShow).
         private bool _focusOnShow;
 
+        // The key whose child gives the focus on when it leaves, until the items next change (FocusOnRemovalOf).
+        private TKey _leavingFocus = default!;
+        private bool _hasLeavingFocus;
+
         private StackState(
             IReadOnlySignal<IReadOnlyList<T>> items,
             Func<T, TKey> key,
@@ -157,6 +161,13 @@ public static partial class Primitive
         /// </summary>
         public void FocusOnNextShow() => _focusOnShow = true;
 
+        /// <summary>
+        /// Makes the child of a key, when it is shown with the focus in it and its key leaves the items at their next change, give
+        /// the focus to the child shown then, as <see cref="FocusOnNextShow"/> does: a set of tabs asked to close the tab.
+        /// </summary>
+        /// <param name="key">The key.</param>
+        public void FocusOnRemovalOf(TKey key) => (_leavingFocus, _hasLeavingFocus) = (key, true);
+
         // The items or the key changed. New items: each kept child takes its item, and the children whose key left are taken out and
         // disposed. Then the child of the key shows.
         private void Changed()
@@ -201,12 +212,17 @@ public static partial class Primitive
                 if (child == _shown)
                 {
                     _shown = null;
+                    if (_hasLeavingFocus && Keys.Equals(child.Key, _leavingFocus) && _tree.IsInSubtree(_tree.Focus.Focused, child.Panel))
+                    {
+                        _focusOnShow = true;
+                    }
                 }
 
                 Scope.Dispose(child.Scope);
             }
 
             _gone.Clear();
+            (_leavingFocus, _hasLeavingFocus) = (default!, false);
         }
 
         // Shows the child of a key: at once with no motion or nothing shown yet; else the child shown leaves first, or, when its key
