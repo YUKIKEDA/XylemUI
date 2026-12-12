@@ -125,7 +125,7 @@ internal interface IPlatformSettings
     bool Use24HourFormat { get; }                 // 24 時間表示（§4.11「24 時間表示の鍵」。行 LC2 の値を PR 5 で足した）
     SystemAppearance Appearance { get; }          // OS の見た目（明暗、ハイコントラストとその色、アクセントの色。§13.2「OS の見た目」）。行 TH1 で足した
     KeyboardRepeat KeyboardRepeat { get; }        // キーの繰り返しの遅れと間隔（RepeatButton の既定）。2 つの値を足すことは行 B1 で決定（Issue #996）。名前と形は PR #997 の問い 8 で決定（§13.1「ボタンの組」）
-    bool AutoHideScrollBars { get; }              // 棒を隠すか（Windows の UISettings.AutoHideScrollBars）。読めない OS は true。読むことは行 B10 の 12 巡目で決定（Issue #927）。名前は推奨（オーナーの確認待ち、行 B10 の設計の PR の問い 16。§13.1「スクロールの組」）
+    bool AutoHideScrollBars { get; }              // 棒を隠すか（Windows の UISettings.AutoHideScrollBars）。読めない OS は true。読むことは行 B10 の 12 巡目で決定（Issue #927）。名前は行 B10 の設計の PR の問い 16 で決定（§13.1「スクロールの組」）
     event Action<PlatformSettingsChanges>? Changed;   // SynchronousRenderGuard.RunOrDefer を通して上げる（§2.11.1）
 }
 
@@ -136,7 +136,7 @@ internal enum PlatformSettingsChanges : byte
 {
     None = 0, ReducesMotion = 1, TextEditing = 2, UiLanguages = 4, Use24HourFormat = 8, Appearance = 16,   // 今のコード
     KeyboardRepeat = 32,   // 行 B1 で足す。名前と値 32 は PR #997 の問い 8 で決定。16 は Appearance が使う
-    AutoHideScrollBars = 128,   // 行 B10 で足す。名前と値は推奨（オーナーの確認待ち、行 B10 の設計の PR の問い 16）。64 は行 B6 の MessageDuration（#1303）が使う。後にマージする方の PR が main を取り込んで値を確かめ直す
+    AutoHideScrollBars = 128,   // 行 B10 で足す。名前と値は行 B10 の設計の PR の問い 16 で決定。64 は行 B6 の MessageDuration（#1303）が使う。後にマージする方の PR が main を取り込んで値を確かめ直す
 }
 
 // ウィンドウの段: 窓ごとに 1 つ。大きさは物理画素（§6.1.1）
