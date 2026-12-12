@@ -938,7 +938,7 @@ Decision（PR #1038 の読み物の後、2026-12-05 にオーナーが決定。I
   長押しで働くボタンの既定は 3000 ms のままにし、出どころを Qt の文書の既定とする（Qt のコードの既定は 300 ms だが、クリックとほとんど区別がつかず、取り消せない操作を確かめる部品の目的に合わない）。ボタンは密度 `Compact` でも余白と大きさを変えない（WinUI と同じ）。
 
 Decision（PR #1061 の問い 1〜5、オーナーが決定。https://github.com/YUKIKEDA/XylemUI/pull/1061#issuecomment-7435407296 ）:
-  DropDownButton と SplitButton のポップアップは外の押下をいつも取る。SplitButton と ToggleSplitButton は開く部分の中身 `arrow` を受ける。開く部分の説明 "Show menu" は行 LC4 の辞書（Issue #1058）が足す。アプリの `isOpen` の書き込みと支援技術の Expand で開いた時はフォーカスを動かさない。SegmentedButton の区画は Enter を受けない（設計書 §13.1「DropDownButton と SplitButton」と「キー」）。
+  DropDownButton と SplitButton のポップアップは外の押下をいつも取る。SplitButton と ToggleSplitButton は開く部分の中身 `arrow` を受ける。開く部分の説明 "Show menu" は、行 B1 の 8 本目が行 LC4 の辞書に足し、SplitButton と ToggleSplitButton の親の節と DropDownButton の節の説明に入れた。アプリの `isOpen` の書き込みと支援技術の Expand で開いた時はフォーカスを動かさない。SegmentedButton の区画は Enter を受けない（設計書 §13.1「DropDownButton と SplitButton」と「キー」）。
 
 Decision（PR #1061 の 2 回目の問い 1・2、オーナーが決定。https://github.com/YUKIKEDA/XylemUI/pull/1061#issuecomment-7436323946 ）:
   1 つだけ選ぶ SegmentedButton で、アプリが複数の値の集合を書いた時、選ばれた区画の押下はその区画だけの集合を書く。SplitButton と ToggleSplitButton のルートの名前は、主の部分を `LabelledBy` で指して取る。ToggleSplitButton の疑似状態 Checked は、ルートと 2 つの部分の 3 つに付ける（設計書 §13.1「ボタンの組」と「トグルの状態」）。

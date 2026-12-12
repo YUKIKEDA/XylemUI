@@ -64,6 +64,8 @@
   "@dialogLabel": {"x-xylem-flutter": "material"},
   "alertDialogLabel": "Alert",
   "@alertDialogLabel": {"x-xylem-flutter": "material"},
+  "showMenuTooltip": "Pokaż menu",
+  "@showMenuTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "Zamknij",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "previousMonthTooltip": "Poprzedni miesiąc",
