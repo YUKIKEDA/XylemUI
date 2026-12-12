@@ -89,6 +89,13 @@ public static class NodeProperties
     public static NodeProperty<BoxShadow?> Shadow { get; } = new(nameof(Shadow), static (tree, node, value) => tree.SetShadow(node, value));
 
     /// <summary>
+    /// Gets the factor the node's height is multiplied by (<see cref="LayoutStyle.HeightFactor"/>, row L14): the parts of
+    /// Primitives bind it to open and close a box by its height.
+    /// </summary>
+    internal static NodeProperty<float> HeightFactor { get; } =
+        new(nameof(HeightFactor), static (tree, node, value) => tree.SetHeightFactor(node, value));
+
+    /// <summary>
     /// Gets the text of a text node (<see cref="Elements.Text(string)"/>).
     /// </summary>
     public static NodeProperty<string> Text { get; } = new(nameof(Text), static (tree, node, value) => tree.SetText(node, value));
