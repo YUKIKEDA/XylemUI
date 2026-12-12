@@ -94,6 +94,44 @@ public sealed class TabsTests
     }
 
     /// <summary>
+    /// With a motion, Ctrl+Shift+Tab back to the content that leaves after Ctrl+Tab gives that content back the focus, on the node
+    /// that had it last (design §13.1, "Stepper", question 5, the owner's answer in PR #1266).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Tabs "a" to "d", "a" selected, a linear fade of 100 ms between contents, the focus on "a"'s "y".
+    ///
+    /// Steps:
+    /// - Ctrl+Tab; 3 frames of 1/60 s, while "a" leaves; read the focus. Ctrl+Shift+Tab; settle; read the selection and the focus.
+    ///
+    /// Expected:
+    /// - Not "a"'s "y" while it leaves; "a" selected and "a"'s "y" focused at the end.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Focus_ComesBack_WhenTheSelectionComesBackWhileTheContentLeaves()
+    {
+        await using Scene scene = await Scene.StartAsync(
+            new TabStripOptions<string>(),
+            stack: new StackOptions { Motion = ShowMotion.Fade(TimeSpan.FromMilliseconds(100), Curve.Linear) }
+        );
+        _ = scene.App.Focus(scene.Y["a"]);
+
+        _ = scene.App.Keyboard.Press(Key.Tab, KeyModifiers.Control);
+        for (int i = 0; i < 3; i++)
+        {
+            scene.App.Pump(TimeSpan.FromSeconds(1.0 / 60));
+        }
+
+        string leaving = scene.Focused();
+        _ = scene.App.Keyboard.Press(Key.Tab, KeyModifiers.Control | KeyModifiers.Shift);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.NotEqual("a.y", leaving);
+        Assert.Equal(("a", "a.y"), (scene.Selected.Peek(), scene.Focused()));
+    }
+
+    /// <summary>
     /// Assistive technology reads each content made as the panel of its tab: the tab controls the panel, and the panel is named by
     /// the tab; a tab whose content is not made yet controls nothing.
     /// </summary>
@@ -306,7 +344,7 @@ public sealed class TabsTests
         public Dictionary<string, Element> Y { get; } = [];
 
         // The scene: the set of tabs alone.
-        public static async Task<Scene> StartAsync(TabStripOptions<string> options, string selected = "a")
+        public static async Task<Scene> StartAsync(TabStripOptions<string> options, string selected = "a", StackOptions? stack = null)
         {
             var scene = new Scene { Selected = Signal.Create(selected) };
             scene.App = await HeadlessApp.StartAsync(() =>
@@ -327,7 +365,8 @@ public sealed class TabsTests
                         scene.Y[k] = Box().Width(50).Height(20).Focusable();
                         return scene.Contents[k] = Column(scene.X[k], scene.Y[k]);
                     },
-                    options
+                    options,
+                    stack
                 )
             );
             _ = scene.App.PumpAndSettle();
