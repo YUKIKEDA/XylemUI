@@ -181,13 +181,14 @@ public sealed class PrimitiveTranslationsTests
     /// - This test app, which declares ps; Flutter 3.47.8's material_ps.arb has the English for 28 of the keys the template
     ///   takes from it, no text for selectYearSemanticsLabel, and Pashto for closeButtonLabel, the four words of the dialogs (OK,
     ///   Cancel, Dialog, Alert), and the calendar's previousMonthTooltip and nextMonthTooltip; its currentDateLabel is "Date of
-    ///   today", not the template's "Today", so it is taken as a text of its own.
+    ///   today", not the template's "Today", and its datePickerHelpText "SELECT DATE", not "Select date", so each is taken as a text
+    ///   of its own.
     ///
     /// Steps:
     /// - Read the untranslated keys of ps.
     ///
     /// Expected:
-    /// - Every key of the template, primitives_en.arb, in its order, but the eight translated keys: 54 keys.
+    /// - Every key of the template, primitives_en.arb, in its order, but the nine translated keys: 60 keys.
     /// </remarks>
     [Fact]
     public void Pashto_ListsTheCopiesOfTheEnglishAsUntranslated()
@@ -204,6 +205,7 @@ public sealed class PrimitiveTranslationsTests
             "previousMonthTooltip",
             "nextMonthTooltip",
             "currentDateLabel",
+            "datePickerHelpText",
         ];
         string[] expected =
         [
@@ -212,7 +214,7 @@ public sealed class PrimitiveTranslationsTests
 
         IReadOnlyList<string> keys = PrimitiveStrings.UntranslatedFor(Locale.Parse("ps"));
 
-        Assert.Equal(54, expected.Length);
+        Assert.Equal(60, expected.Length);
         Assert.Equal(expected, keys);
     }
 

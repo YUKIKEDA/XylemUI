@@ -1,5 +1,5 @@
 {
-  "@@x-xylem-untranslated": ["keyboardKeyEnter", "keyboardKeyTab", "keyboardKeyArrowLeft", "keyboardKeyArrowRight", "keyboardKeyArrowUp", "keyboardKeyArrowDown", "keyboardKeyContextMenu", "ratingValueLabel", "ratingCommunityValueLabel", "ratingUnsetLabel", "ratingRoleDescription", "switchRoleDescription", "splitButtonRoleDescription", "minimizeButtonLabel", "maximizeButtonLabel", "restoreButtonLabel", "tabScrollBackwardTooltip", "tabScrollForwardTooltip", "calendarPreviousYearLabel", "calendarNextYearLabel", "calendarPreviousDecadeLabel", "calendarNextDecadeLabel", "calendarDayLabel", "calendarWeekNumberLabel", "fieldRequiredError"],
+  "@@x-xylem-untranslated": ["keyboardKeyEnter", "keyboardKeyTab", "keyboardKeyArrowLeft", "keyboardKeyArrowRight", "keyboardKeyArrowUp", "keyboardKeyArrowDown", "keyboardKeyContextMenu", "ratingValueLabel", "ratingCommunityValueLabel", "ratingUnsetLabel", "ratingRoleDescription", "switchRoleDescription", "splitButtonRoleDescription", "minimizeButtonLabel", "maximizeButtonLabel", "restoreButtonLabel", "tabScrollBackwardTooltip", "tabScrollForwardTooltip", "calendarPreviousYearLabel", "calendarNextYearLabel", "calendarPreviousDecadeLabel", "calendarNextDecadeLabel", "calendarDayLabel", "calendarWeekNumberLabel", "openCalendarLabel", "dateFieldYearHint", "dateFieldMonthHint", "dateFieldDayHint", "fieldRequiredError"],
   "keyboardKeySpace": "Taster za razmak",
   "@keyboardKeySpace": {"x-xylem-flutter": "material"},
   "okButtonLabel": "Potvrdi",
@@ -19,5 +19,11 @@
   "selectYearSemanticsLabel": "Izaberite godinu",
   "@selectYearSemanticsLabel": {"x-xylem-flutter": "material"},
   "currentDateLabel": "Danas",
-  "@currentDateLabel": {"x-xylem-flutter": "material"}
+  "@currentDateLabel": {"x-xylem-flutter": "material"},
+  "datePickerHelpText": "Izaberite datum",
+  "@datePickerHelpText": {"x-xylem-flutter": "material"},
+  "dateRangeStartLabel": "Datum početka",
+  "@dateRangeStartLabel": {"x-xylem-flutter": "material"},
+  "dateRangeEndLabel": "Datum završetka",
+  "@dateRangeEndLabel": {"x-xylem-flutter": "material"}
 }

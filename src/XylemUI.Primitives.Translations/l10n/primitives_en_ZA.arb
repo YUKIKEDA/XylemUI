@@ -1,4 +1,8 @@
 {
   "dialogLabel": "Dialogue",
-  "@dialogLabel": {"x-xylem-flutter": "material"}
+  "@dialogLabel": {"x-xylem-flutter": "material"},
+  "dateRangeStartLabel": "Start date",
+  "@dateRangeStartLabel": {"x-xylem-flutter": "material"},
+  "dateRangeEndLabel": "End date",
+  "@dateRangeEndLabel": {"x-xylem-flutter": "material"}
 }

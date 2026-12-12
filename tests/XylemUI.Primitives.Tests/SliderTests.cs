@@ -589,6 +589,48 @@ public sealed class SliderTests
     }
 
     /// <summary>
+    /// With no value text from the app, a thumb's value text is its number in the window's locale, and changes with the value
+    /// (issue #1043, item 5).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A headless app in German (CLDR de): a slider of 0 to 2,000 at 1,234.5 with no step and no value text.
+    ///
+    /// Steps:
+    /// - Read the thumb's node; write 7 and read it again.
+    ///
+    /// Expected:
+    /// - "1.234,5" (German's grouping and decimal signs), then "7".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Accessibility_WithNoValueText_ReadsTheNumberInTheLocale()
+    {
+        var value = Signal.Create(1234.5);
+        Element thumb = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Slider(
+                    value,
+                    new SliderOptions
+                    {
+                        Maximum = 2000,
+                        Track = () => Box().Width(200).Height(20),
+                        Thumb = _ => thumb = Box().Width(20).Height(20),
+                    }
+                ),
+            new HeadlessOptions { SupportedLocales = [CldrLocales.De] }
+        );
+        _ = app.PumpAndSettle();
+
+        string? first = app.AccessibilityOf(thumb).Value;
+        value.Set(7);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(("1.234,5", "7"), (first, app.AccessibilityOf(thumb).Value));
+    }
+
+    /// <summary>
     /// A number assistive technology sets goes to the step and ends the change; Increment and Decrement move by the step.
     /// </summary>
     /// <remarks>

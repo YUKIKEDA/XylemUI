@@ -1598,7 +1598,7 @@ Rejected:
   - 4 桁の年の文のために、スケルトン `"yyyyMd"` を受ける（Flutter の 41 個の外になり、行 LC3 の差し込みが受ける名前と、表の生成器の規則が変わる。同じ PR の問い 23）
   - 4 桁の年の文のために、部品が年だけを別の文字で書く（日付の中の年の位置と区切りが、ロケールのパターンと合わない。同じ問い 23）
   - CalendarDatePicker のポップアップの中で Tab を回す（WAI-ARIA APG の「Date Picker Dialog」）（APG はダイアログをモーダルにするが、XylemUI のポップアップは §7.3 のモーダルでないポップアップで、後ろも使えるので、最後の後の Tab でポップアップを出て閉じる。同じ PR の問い 25）
-  - ポップアップの根の Dialog に `Modal` を付ける（APG）（外の押下が後ろに届き、後ろの部品も使えるので、Modal と書くと支援技術に後ろが使えないと伝えることになる。同じ PR の問い 26）
+  - ポップアップの根の Dialog に `Modal` を付ける（APG）（フォーカスを後ろの窓へ移せば後ろの部品も使えるので、Modal と書くと支援技術に後ろが使えないと伝えることになる。外の押下はポップアップを閉じるだけで後ろには届かない（`ConsumeOutsidePress`。行 B12 の実装の 2 つ目の問い 5）。同じ PR の問い 26）
   - 回る列を役 SpinButton にする（SpinButton は UIA の RangeValue（数の値）を持つ役で、月の名前の列の値が数として出る。ListBox なら行の名前（「11 月」）がそのまま読まれ、Select の一覧と同じ役になる。同じ問い 26）
   - TimePicker の欄で、貼り付けと a11y の SetValue を受けない（欄全体の文字を受ける道が `DateTimeField` と TimePicker で違うことになる。`DateFormatter` に `TryParse(ReadOnlySpan<char>, out TimeOnly)` を足す。同じ PR の問い 28）
   - `DateTimeField` の範囲を `DateTime?` にする（Qt 6.10.3 の `QDateTimeEdit::minimumDateTime` と Windows Forms の `DateTimePicker.MinDate` は日時の範囲を持つ）（範囲の外の誤りは、`y` が 1 つの読み方で年を読み違えたことを伝えるためのもので、日付で足りる。日時にすると `DateInputProblem` に読めた日時の欄が要る。時刻の範囲（営業時間など）は、アプリの検証として行 B9 のフォームの枠の誤りで出す。同じ PR の問い 31）

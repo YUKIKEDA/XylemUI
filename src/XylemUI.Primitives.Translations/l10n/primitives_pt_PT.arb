@@ -1,5 +1,5 @@
 {
-  "@@x-xylem-untranslated": ["keyboardKeyEnter", "keyboardKeyTab", "keyboardKeyArrowLeft", "keyboardKeyArrowRight", "keyboardKeyArrowUp", "keyboardKeyArrowDown", "keyboardKeyContextMenu", "ratingValueLabel", "ratingCommunityValueLabel", "ratingUnsetLabel", "ratingRoleDescription", "switchRoleDescription", "splitButtonRoleDescription", "minimizeButtonLabel", "maximizeButtonLabel", "restoreButtonLabel", "tabScrollBackwardTooltip", "tabScrollForwardTooltip", "calendarPreviousYearLabel", "calendarNextYearLabel", "calendarPreviousDecadeLabel", "calendarNextDecadeLabel", "calendarDayLabel", "calendarWeekNumberLabel", "fieldRequiredError"],
+  "@@x-xylem-untranslated": ["keyboardKeyEnter", "keyboardKeyTab", "keyboardKeyArrowLeft", "keyboardKeyArrowRight", "keyboardKeyArrowUp", "keyboardKeyArrowDown", "keyboardKeyContextMenu", "ratingValueLabel", "ratingCommunityValueLabel", "ratingUnsetLabel", "ratingRoleDescription", "switchRoleDescription", "splitButtonRoleDescription", "minimizeButtonLabel", "maximizeButtonLabel", "restoreButtonLabel", "tabScrollBackwardTooltip", "tabScrollForwardTooltip", "calendarPreviousYearLabel", "calendarNextYearLabel", "calendarPreviousDecadeLabel", "calendarNextDecadeLabel", "calendarDayLabel", "calendarWeekNumberLabel", "openCalendarLabel", "dateFieldYearHint", "dateFieldMonthHint", "dateFieldDayHint", "fieldRequiredError"],
   "keyboardKeyBackspace": "Retrocesso",
   "@keyboardKeyBackspace": {"x-xylem-flutter": "material"},
   "keyboardKeyInsert": "Inserir",
@@ -11,5 +11,9 @@
   "nextMonthTooltip": "Mês seguinte",
   "@nextMonthTooltip": {"x-xylem-flutter": "material"},
   "selectYearSemanticsLabel": "Selecionar ano",
-  "@selectYearSemanticsLabel": {"x-xylem-flutter": "material"}
+  "@selectYearSemanticsLabel": {"x-xylem-flutter": "material"},
+  "datePickerHelpText": "Selecionar data",
+  "@datePickerHelpText": {"x-xylem-flutter": "material"},
+  "dateRangeEndLabel": "Data de fim",
+  "@dateRangeEndLabel": {"x-xylem-flutter": "material"}
 }

@@ -568,6 +568,89 @@ public sealed class TouchScrollTests(UiThreadFixture ui)
     private static bool Within((double X, double Y) actual, (double X, double Y) expected) =>
         Math.Abs((actual.X - expected.X) / expected.X) < 0.001 && Math.Abs((actual.Y - expected.Y) / expected.Y) < 0.001;
 
+    /// <summary>
+    /// A reveal that moves a flinging container stops the fling, so that the next frames keep the node in view; a reveal that moves
+    /// nothing leaves the fling (the owner's decision on PR #1222, as Flutter's <c>jumpTo</c> goes idle).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The box whose height scrolls, its column 10,000 high, with a focusable leaf (20 x 20) at y = 3,000. Drawn once.
+    ///
+    /// Steps:
+    /// - Fling at 1,000; run two frames; focus the leaf; run a frame; run three more. Fling again; run two frames; put a focusable
+    ///   leaf 50 below the position, so that it shows; focus it; run a frame; run one more.
+    ///
+    /// Expected:
+    /// - The frame after the focus puts the position at 2,920 (the leaf's bottom at the viewport's bottom), and it stays there with no
+    ///   frame asked for. After the second focus the fling goes on: each of the two frames moves the position further.
+    /// </remarks>
+    [Fact]
+    public void Fling_ARevealThatMovesTheContainer_StopsIt() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene(contentHeight: 10_000);
+            NodeHandle far = Box(scene.Tree, scene.Content, Scene.At(0, 3_000, 20, 20));
+            scene.Tree.SetFocusable(far, true);
+            scene.Draw();
+
+            scene.Swipe(fromY: 90, steps: 10, step: -10, milliseconds: 10);
+            scene.Frames(2);
+            Assert.True(scene.Tree.Focus.Focus(far));
+            scene.Frames(1);
+            float revealed = scene.Offset.Y;
+            scene.Frames(3);
+            (float, bool) after = (scene.Offset.Y, scene.Scheduler.Pending);
+
+            scene.Swipe(fromY: 90, steps: 10, step: -10, milliseconds: 10, start: scene.Milliseconds + 1_000);
+            scene.Frames(2);
+            float before = scene.Offset.Y;
+            NodeHandle near = Box(scene.Tree, scene.Content, Scene.At(0, before + 50, 20, 20));
+            scene.Tree.SetFocusable(near, true);
+            Assert.True(scene.Tree.Focus.Focus(near));
+            scene.Frames(1);
+            float first = scene.Offset.Y;
+            scene.Frames(1);
+
+            Assert.Equal(2_920f, revealed);
+            Assert.Equal((2_920f, false), after);
+            Assert.True(first > before);
+            Assert.True(scene.Offset.Y > first);
+        });
+
+    /// <summary>
+    /// A touch drag that moves the container after a move of the focus and before the next frame drops the pending reveal of the
+    /// focused node inside it: the next frame keeps the position the drag set (Issue #1218).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The box of 200 x 100 whose height scrolls, with a focusable leaf (20 x 20) at y = 600 of its column. Drawn once.
+    ///
+    /// Steps:
+    /// - Focus the leaf. Touch down at (100, 80); move to (100, 50) and then to (100, 20); run a frame with the finger still down.
+    ///
+    /// Expected:
+    /// - The drag moved the position above 0, and the frame leaves it there (not 520, where the leaf shows).
+    /// </remarks>
+    [Fact]
+    public void Drag_AfterAFocus_DropsItsReveal() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            NodeHandle leaf = Box(scene.Tree, scene.Content, Scene.At(0, 600, 20, 20));
+            scene.Tree.SetFocusable(leaf, true);
+            scene.Draw();
+
+            Assert.True(scene.Tree.Focus.Focus(leaf));
+            scene.Touch(PointerInputKind.Down, 1, 100, 80, 0);
+            scene.Touch(PointerInputKind.Move, 1, 100, 50, 10);
+            scene.Touch(PointerInputKind.Move, 1, 100, 20, 20);
+            float dragged = scene.Offset.Y;
+            scene.Frames(1);
+
+            Assert.InRange(dragged, 1f, 60f);
+            Assert.Equal(dragged, scene.Offset.Y);
+        });
+
     // A window of 200 x 100 logical pixels: a box of the window's size whose height scrolls, holding a column of the height given,
     // with an item 200 x 50 at its top; the frames run on a clock the test moves.
     private sealed class Scene

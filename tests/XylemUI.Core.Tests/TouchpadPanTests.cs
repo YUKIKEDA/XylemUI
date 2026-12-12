@@ -412,6 +412,43 @@ public sealed class TouchpadPanTests(UiThreadFixture ui)
             Assert.Equal(runs, flings);
         });
 
+    /// <summary>
+    /// A touchpad pan that moves the container after a move of the focus and before the next frame drops the pending reveal of the
+    /// focused node inside it: the next frame keeps the position the pan set (Issue #1218).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The box of 200 x 100 whose height scrolls, with a focusable leaf (20 x 20) at y = 600 of its column. Drawn once.
+    ///
+    /// Steps:
+    /// - Focus the leaf. Start a pan; update it by 10 up at 16 ms, 10 up at 32 ms, and 5 up at 48 ms; run a frame; end the pan.
+    ///
+    /// Expected:
+    /// - 5 after the updates and after the frame (not 520, where the leaf shows).
+    /// </remarks>
+    [Fact]
+    public void Pan_AfterAFocus_DropsItsReveal() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            NodeHandle leaf = Box(scene.Tree, scene.Content, Scene.At(0, 600, 20, 20));
+            scene.Tree.SetFocusable(leaf, true);
+            scene.Draw();
+
+            Assert.True(scene.Tree.Focus.Focus(leaf));
+            scene.Pan(PointerInputKind.PanStart, default, 0);
+            scene.Pan(PointerInputKind.PanUpdate, new Vector2(0, -10), 16);
+            scene.Pan(PointerInputKind.PanUpdate, new Vector2(0, -10), 32);
+            scene.Pan(PointerInputKind.PanUpdate, new Vector2(0, -5), 48);
+            float panned = scene.Offset.Y;
+            scene.Time.Advance(TimeSpan.FromMilliseconds(16));
+            scene.Scheduler.Run();
+            float afterFrame = scene.Offset.Y;
+            scene.Pan(PointerInputKind.PanEnd, default, 300);
+
+            Assert.Equal((5f, 5f), (panned, afterFrame));
+        });
+
     // A window of 200 x 100 logical pixels: a box of the window's size whose height scrolls, holding a column of the height given,
     // with an item 200 x 50 at its top; the frames run on a clock the test moves.
     private sealed class Scene

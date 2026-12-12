@@ -14,6 +14,9 @@
     <!-- The tests run the sample's own root function (row V1d). -->
     <ProjectReference Include="..\..\samples\Counter\Counter.csproj" />
     <ProjectReference Include="..\..\samples\Todo\Todo.csproj" />
+    <!-- The samples a person checks with Narrator; a test reads the locales they declare, and runs none of their code. -->
+    <ProjectReference Include="..\..\samples\Buttons\Buttons.csproj" />
+    <ProjectReference Include="..\..\samples\Selection\Selection.csproj" />
     <!-- The app tests run headless, as [UiFact] tests (design §12, row P02a). -->
     <ProjectReference Include="..\..\src\XylemUI.Testing.XUnit\XylemUI.Testing.XUnit.csproj" />
     <!-- The pixels and the goldens are drawn headless on WARP (design §12.3, row P02a2). -->

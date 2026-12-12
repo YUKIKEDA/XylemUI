@@ -129,6 +129,14 @@ public static partial class Primitive
     internal static Element Calendar(CalendarOptions? options, Action<Element, CalendarPart> part) =>
         new CalendarState(CalendarMode.None, options, part).Build();
 
+    // The same day a count of years away, kept in the month and within DateOnly: a calendar's least and greatest dates are today's
+    // a hundred years before and after when its options give none (design §13.1, PR #1003's question 2).
+    private static DateOnly YearsAway(DateOnly date, int years)
+    {
+        int year = Math.Clamp(date.Year + years, 1, 9999);
+        return new DateOnly(year, date.Month, Math.Min(date.Day, DateTime.DaysInMonth(year, date.Month)));
+    }
+
     // How a calendar chooses: the four forms of Calendar.
     private enum CalendarMode : byte
     {
@@ -192,6 +200,7 @@ public static partial class Primitive
         private ITimer? _midnight;
         private bool _disposed;
         private NodeHandle _root;
+        private NodeHandle _headRow;
         private NodeHandle _monthView;
         private NodeHandle _periodGrid;
         private NodeHandle _previous;
@@ -235,6 +244,10 @@ public static partial class Primitive
             _headings = new NodeHandle[_months];
         }
 
+        // What runs when a press, Enter, or Space has chosen a day of one day's mode or the end of a range: a date picker closes its
+        // popup then (design §13.1, "CalendarDatePicker", "開閉"). The arrows with Shift, which reach a range, do not run it.
+        public Action? OnChosen { get; init; }
+
         public Element Build(Signal<DateOnly?>? single = null, Signal<DateRange?>? range = null, Signal<IReadOnlySet<DateOnly>>? multiple = null)
         {
             RequireScope(nameof(Calendar));
@@ -257,6 +270,7 @@ public static partial class Primitive
                 HeadButton(CalendarButton.Previous, Elements.Text("<"), out _previous),
                 HeadButton(CalendarButton.Next, Elements.Text(">"), out _next)
             );
+            _headRow = head.Node;
             var months = new Element[_months];
             for (int month = 0; month < _months; month++)
             {
@@ -291,6 +305,35 @@ public static partial class Primitive
                 .OnActionsOf<CalendarAction>(Act)
                 .On(FocusEventKind.FocusIn, EventPhase.Bubble, FocusIn)
                 .On(FocusEventKind.FocusOut, EventPhase.Bubble, FocusOut);
+        }
+
+        // Focuses the cell the grid is entered at: the chosen date's, today's, or the first of the period (the table of the grid's
+        // keys, Tab). A date picker's popup focuses it when it opens (design §13.1, "開いた時のフォーカス").
+        public void FocusEntry()
+        {
+            int at = EntryCell();
+            if (at >= 0)
+            {
+                _ = _tree.Focus.Focus(Cells[at].Node);
+                SyncTabStop();
+            }
+        }
+
+        // Whether a node is a cell of the grid shown, the last stop of Tab in the calendar.
+        public bool InGrid(NodeHandle node) => IndexOf(node) >= 0;
+
+        // Whether a node is the first stop of Tab in the calendar: the first button of the head that takes the focus.
+        public bool IsFirstStop(NodeHandle node)
+        {
+            for (NodeHandle child = _tree.Nodes.GetRef(_headRow).FirstChild; !child.IsNone; child = _tree.Nodes.GetRef(child).NextSibling)
+            {
+                if (_tree.Focus.CanFocus(child))
+                {
+                    return child == node;
+                }
+            }
+
+            return false;
         }
 
         // A button of the head: the app's look around the content, which takes the focus and the press.
@@ -399,15 +442,9 @@ public static partial class Primitive
         }
 
         // The least and the greatest date that can be chosen, the defaults 100 years around today (PR #1003's question 2).
-        private DateOnly Min(DateOnly today) => _options.Min ?? AddYears(today, -100);
+        private DateOnly Min(DateOnly today) => _options.Min ?? YearsAway(today, -100);
 
-        private DateOnly Max(DateOnly today) => _options.Max ?? AddYears(today, 100);
-
-        private static DateOnly AddYears(DateOnly date, int years)
-        {
-            int year = Math.Clamp(date.Year + years, 1, 9999);
-            return new DateOnly(year, date.Month, Math.Min(date.Day, DateTime.DaysInMonth(year, date.Month)));
-        }
+        private DateOnly Max(DateOnly today) => _options.Max ?? YearsAway(today, 100);
 
         private static DateOnly MonthOf(DateOnly date) => new(date.Year, date.Month, 1);
 
@@ -1106,6 +1143,7 @@ public static partial class Primitive
             {
                 case CalendarMode.Single:
                     _single!.Set(date);
+                    OnChosen?.Invoke();
                     return true;
                 case CalendarMode.Multiple:
                     var days = new HashSet<DateOnly>(_multiple!.Peek());
@@ -1122,6 +1160,11 @@ public static partial class Primitive
                     {
                         DateOnly from = _anchor ?? range?.Start ?? date;
                         Reach(from, date);
+                        if (!_awaitingEnd)
+                        {
+                            OnChosen?.Invoke();
+                        }
+
                         return true;
                     }
 

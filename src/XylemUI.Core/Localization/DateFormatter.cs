@@ -280,6 +280,12 @@ public sealed class DateFormatter
     }
 
     /// <summary>
+    /// Gets the pieces of the format's pattern in their order (the fields and the text between them), from which a part builds what
+    /// shows the pattern: the hint of an empty date field (design §13.1, "欄の見本").
+    /// </summary>
+    internal ReadOnlySpan<DatePatternItem> Items => _items;
+
+    /// <summary>
     /// Writes a date and a time: the clock's fields as they are, whatever its <see cref="DateTime.Kind"/>. Allocates nothing.
     /// </summary>
     /// <param name="value">The date and time.</param>
