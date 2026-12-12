@@ -482,6 +482,7 @@ Materialization はノードを生成するのでアリーナ配列の再確保�
   - 決定（P1、2026-12-12、オーナーが推奨のとおりに決定、[Issue #1002 のコメント 7649045312](https://github.com/YUKIKEDA/XylemUI/issues/1002#issuecomment-7649045312)）: 行はどれも layout し、a11y の木に残す。行 B12 の実装の 4 つ目で、範囲の外の行を layout と a11y の木から外す形と比べた。その形は 1 歩が遅く（年の列で 16 µs が 66 µs）、a11y の木ありでは節が出入りして 1 歩に 1,024 B を割り当て、開くフレームも速くならなかった（`docs/benchmarks/b12-pickers.md`）。見える行だけを作って使い回す形（WinUI と Avalonia の列）は、行 B14 で設計して測る
   - 行の長さは 1 つで、`FixedExtent` か、それが無ければ最初に layout した行の長さである
   - 項目の数が同じ更新では、輪の行を作り直さず、各行の Signal に、その位置の新しい項目を渡す。項目の数が変わると、輪を作り直す
+  - 決定（P8、2026-12-12、オーナーが推奨のとおりに決定、[Issue #1002 のコメント 7649045312](https://github.com/YUKIKEDA/XylemUI/issues/1002#issuecomment-7649045312)）: 回る一覧の本体（`LoopBlock`）は型引数を持たず、NativeAOT は `VirtualFor` の型の組の数によらず 1 度だけ作る。項目の型に依ること（鍵の確かめ、項目、行ごとの Signal）だけを、小さな `LoopItems<T, TKey>` に置く。E2E の 3 つの型の組では、ILC の map で回る一覧の節点が 21,659 B 減り、型の組ごとの `List<Signal<T>>` などの型の表が 8,108 B 増えた。差し引き 13,551 B 小さい。行の時間と割り当ては変わらなかった（`docs/benchmarks/b12-pickers.md`）
   - 端に近づくと、輪の大きさの倍数だけ位置を真ん中へ戻す。どの行も同じ所に見えたままである（Avalonia は 50 周ぶん戻す。同じファイルの 240〜241・254〜255 行目）
   - ドラッグとフリングが終わると、真ん中の行を真ん中に揃えて止まる（Avalonia の `OnScrollGestureEnded`、同じファイルの 596〜603 行目）
   - `StickyParent` と `AccessibleParent` は受けず、`ArgumentException` を投げる
