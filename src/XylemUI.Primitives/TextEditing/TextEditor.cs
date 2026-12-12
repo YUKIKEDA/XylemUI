@@ -542,9 +542,12 @@ internal sealed class TextEditor(bool multiline)
             added = null;
         }
 
-        EditSpan part = added is not null
-            ? new EditSpan(start, end, after.Text.Length - (Text.Length - end))
-            : EditSpan.Of(Text, after.Text, start, Text.Length - end);
+        // An edit the formatters left as it was differs from the text in its own part alone, which the diff anchored there would
+        // find by comparing all the text around it: the part is taken as it is.
+        EditSpan part =
+            added is not null || !Reshaped
+                ? new EditSpan(start, end, after.Text.Length - (Text.Length - end))
+                : EditSpan.Of(Text, after.Text, start, Text.Length - end);
         if (part.Start == part.BeforeEnd && part.Start == part.AfterEnd)
         {
             // The formatters refused the edit: at most the selection moves.
@@ -554,12 +557,9 @@ internal sealed class TextEditor(bool multiline)
             return Selection != old;
         }
 
-        // The text put in is the edit's own when the formatters left it and the difference is all of it: typing records no copy.
+        // The text put in is the edit's own when the formatters left it: typing records no copy.
         string removed = Text.Substring(part.Start, part.BeforeEnd - part.Start);
-        string inserted =
-            text is not null && !Reshaped && part.Start == start && part.AfterEnd - part.Start == text.Length
-                ? text
-                : after.Text.Substring(part.Start, part.AfterEnd - part.Start);
+        string inserted = text is not null && !Reshaped ? text : after.Text.Substring(part.Start, part.AfterEnd - part.Start);
         AtomicRange[]? dropped = Move(part);
         Text = after.Text;
         AddRanges(added, 0);

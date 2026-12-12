@@ -19,6 +19,7 @@ namespace XylemUI.E2E;
 // - plain_start_: no formatter, typed at the start.
 // - ranges_start_: a TextEditing holding 10 atomic ranges, the words at every 100th character, after the caret, typed at the start:
 //   each keystroke moves the 10 ranges (measure 7: as many bytes as plain_start_, with no decorator).
+// - decorated_start_: ranges_start_ with a decorator that writes nothing: the decorated way of writing the text, with no look.
 // - mentions_start_: ranges_start_ with a decorator that colors each range, as the mention field's theme does.
 // - grow_end_ and lines_end_: the field with no height of its own, typed at the end; lines_end_ with MinLines 2 and MaxLines 10, so
 //   that the leaf's height is held at 10 lines and its lines past them overflow it; grow_end_ with neither, as high as its lines.
@@ -42,6 +43,18 @@ internal static class TextEditCost
             Run(report, "identity_end", new TextFieldOptions { Multiline = true, Formatters = [identity] }, atStart: false);
             Run(report, "plain_start", new TextFieldOptions { Multiline = true }, atStart: true);
             Run(report, "ranges_start", new TextFieldOptions { Multiline = true, Editing = new TextEditing() }, atStart: true, ranges: true);
+            Run(
+                report,
+                "decorated_start",
+                new TextFieldOptions
+                {
+                    Multiline = true,
+                    Editing = new TextEditing(),
+                    Decorate = static (string _, IReadOnlyList<AtomicRange> _, ref TextDecorationWriter _) => { },
+                },
+                atStart: true,
+                ranges: true
+            );
             Run(
                 report,
                 "mentions_start",
