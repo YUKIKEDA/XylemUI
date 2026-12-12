@@ -40,6 +40,23 @@ public static class TextFormatters
     /// <param name="keep">The test of each character (a Unicode scalar value).</param>
     /// <returns>The formatter.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="keep"/> is <see langword="null"/>.</exception>
+    /// <remarks>
+    /// No overload takes a regular expression (design §13.1, "組み込みの formatter"): a pattern goes inside the test. A source-generated
+    /// one added 11 KB to a NativeAOT binary, where one built at run time (<c>new Regex(…)</c>) added 393 KB.
+    /// </remarks>
+    /// <example>
+    /// Keep the Latin letters, with a source-generated regular expression that reads the character from the stack:
+    /// <code>
+    /// [GeneratedRegex("[A-Za-z]")]
+    /// private static partial Regex Letter();
+    ///
+    /// TextFormatter letters = TextFormatters.Allow(static rune =>
+    /// {
+    ///     Span&lt;char&gt; chars = stackalloc char[2];
+    ///     return Letter().IsMatch(chars[..rune.EncodeToUtf16(chars)]);
+    /// });
+    /// </code>
+    /// </example>
     public static TextFormatter Allow(Func<Rune, bool> keep)
     {
         ArgumentNullException.ThrowIfNull(keep);

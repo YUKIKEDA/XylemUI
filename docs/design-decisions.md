@@ -1605,6 +1605,16 @@ Rejected:
   - `MaxLength` で切った時だけ伝え直す（`DigitsOnly` などで落とした字が入力メソッドの写しに残る。問い 8）
   - 複数行の欄にはいつも上下限を掛ける（文字の形を作るたびにスタイルのフォントを引き、既定の欄の費用が増える。問い 9）
 
+Decision（行 B9 の実装の 2 つ目の問い 10、2026-12-12 にオーナーが推奨のとおりに決定。Issue #1151 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7647096028 ）:
+  組み込みの formatter に正規表現を受ける多重定義は足さない。正規表現を使いたいアプリは、`Allow`・`Deny` の述語の中で `[GeneratedRegex]` の正規表現を呼ぶ。その書き方を `TextFormatters.Allow` の文書に 1 つ載せる（設計書 §13.1「組み込みの formatter」）。
+
+Reason:
+  `samples/Todo` を NativeAOT で発行して比べると、文字ごとの述語は +4,608 B、述語の中の `[GeneratedRegex]` は +15,872 B、実行時の `new Regex` は +397,824 B だった（§13.1「測ること」の 4）。数字や英字で絞る主な使い方は、文字ごとの述語で足りる。
+
+Rejected:
+  - Flutter 3.47.8 の `FilteringTextInputFormatter` と同じく、`Allow(Regex)`・`Deny(Regex)` を足し、編集の後の文字全体に `allMatches` で掛ける（`services/text_formatter.dart` 269・273・365 行目）。入った文字だけを見る `Allow`・`Deny`（問い 34）と別の、2 つ目の絞り方になり、選択を付け直す処理も別に要る。実行時の `Regex` を渡すと、アプリが気付かずに 393 KB を払う
+  - `Allow(Regex)` を足し、入った文字に 1 つずつ掛ける（1 文字ごとに文字列を作って割り当て、複数の文字にまたがるパターンの意味も効かない）
+
 ---
 
 ## 日付と時刻の部品（行 B12）
