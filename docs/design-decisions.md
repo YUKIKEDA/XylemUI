@@ -222,6 +222,26 @@ Rejected:
   - dirty なノードの計測のキャッシュを読まない（L15 の前の形。新しい部分木の最初の layout で、親が同じキーで問い合わせるたびに子を計算し直し、入れ子の段ごとに回数が増えた。行 B2a の Checkbox は 1 個あたり 71 回測られ、読むようにして 30 回になった。Issue #1217）
   - dirty なノードでは、今の pass で測った項目だけを読む（項目に pass の印を付ける案 (B)）。dirty にする経路がどれもキャッシュを捨てるので、印が守るものは無く、項目が大きくなり、比べる値が増える。オーナーが案 (A) に決めた（Issue #1217）
 
+## 高さの倍率（行 L14）
+
+Decision（行 L14 の Grill。2026-12-12 にオーナーが 6 つの問いすべてを推奨のとおりに決定。Issue #1281 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1281#issuecomment-7650265980 と https://github.com/YUKIKEDA/XylemUI/issues/1281#issuecomment-7650422289 ）:
+  `LayoutStyle.HeightFactor`（0〜1、既定 1、範囲外と NaN は init で例外）を、中身から求めた高さにだけ掛ける。測る時にも掛ける。中身は高さが auto の時と同じに並べ、切らない。
+  自分の `MinHeight`・`MaxHeight` は倍率の後で挟み、自分の決まった高さと親が渡した高さは倍率に勝つ。internal だけで、公開のメソッドは持たない。設計書 §3.2「高さの倍率」。
+
+Reason:
+  Flutter の `Align` と同じく、外の制約が倍率の後で勝つ（`rendering/shifted_box.dart` 483〜489 行目）。列の flex が測った高さと layout した高さが一致し、倍率が 1 回だけ掛かる。
+  中身は親の高さで押し縮められず、上に揃ったまま現れる。使う部品（行 B3 の Expander・Accordion）は、internal が見える Primitives にある。
+
+Rejected:
+  - 算法の結果の高さに毎回掛ける（行 B3 の設計の PR #1091 の試作）。列の flex は測った高さ（中身 × 倍率）を既知の高さとして渡して layout し直す（`LayoutEngine.Flex.cs` の最後の layout）ので、そこでもう一度掛かり、中身 × 倍率² になる。行 L14 のテスト（実装のブランチ `feat/1281-height-factor` の `tests/XylemUI.Core.Tests/LayoutHeightFactorTests.cs`）は、この形では 18 のうち 10 が落ちる（0・1 と例外と Viewbox の 8 つは通る）
+  - 自分の `Height`・`MinHeight`・`MaxHeight` を含む最後の高さに掛け、親が渡した高さを外側の高さとして、中身を「渡された高さ ÷ 倍率」で並べる（問い B の (A)）。flex の親は子の `Height`・`MinHeight`・`MaxHeight` を、子を測らずにスタイルから読む（`LayoutEngine.Flex.cs` の項目を作る所）。固定の高さの子に倍率を効かせるには、各親の側でも掛けることになる。Flutter の形とも違う
+  - 親が高さを渡した時は、倍率を掛けずにその高さで中身を並べる。中身が flex の列なら、子が縮められる。「中身は算法が置いたまま」（1 巡目の 4）に反する
+  - 幅の倍率も足す（Flutter の `widthFactor`）。使う部品が無い。要る部品が出たら、その行で足す（1 巡目の 1）
+  - Flutter と同じく 0 以上で上限を置かない、または試作のとおり 0 を「指定なし」にする（1 巡目の 2）
+  - 配置だけに掛け、測る時には掛けない。親が測った高さと layout した高さが食い違う（1 巡目の 3）
+  - 倍率が 1 より小さい間は自動で切る、または揃える位置の性質も足す（1 巡目の 4）。切るのは Flutter でも別の部品（`ClipRect`、`widgets/expansible.dart` 465〜467 行目）である
+  - 公開のメソッド `.HeightFactor(float)` と、シグナルを取る形を足す（問い A の (b)）。使う部品は Primitives にあり、アプリに公開するかは、要る行が出た時にその行の Grill で決める
+
 ---
 
 ## Arena / Identity
@@ -2174,7 +2194,7 @@ Rejected:
   - MSAA の `IAccessible` を返す（Flutter の Windows の既定。UIA のクライアントは代理を通して読む）
   - 操作の要求を、鍵つきの共有のキューで UI スレッドへ渡す（窓の HWND への `PostMessage` なら、鍵が要らず、Windows のメッセージの順に乗る。Issue #637）
   - 範囲の外の行に、UIA の IsOffscreen が true になる矩形を書く（AccessKit は IsOffscreen を出さず、子を切る親の外の節を木から外す。Issue #637）
-  - スクロールの操作（ScrollUp など）を持つ（accesskit_windows 0.35.1 に UIA の Scroll のパターンが無く、届かない。Issue #637。Grill の 7 巡目で覆した: macOS と Linux の adapter が読み、Windows も上流に Scroll のパターンが入れば読むので、行 AX4 で上流を待たずに書く。Issue #912）
+  - スクロールの操作（ScrollUp など）を持つ（accesskit_windows 0.35.1 に UIA の Scroll のパターンが無く、届かない。Issue #637。Grill の 7 巡目で覆した: macOS と Linux の adapter が読み、Windows も上流に Scroll のパターンが入れば読むので、行 AX4 で上流を待たずに書く。Issue #912。行 AX4 で前提を直した: 同梱の accesskit_macos 0.27.2 と accesskit_atspi_common 0.21.1 はスクロールの操作を送らない。それでも書くことは、行 AX4 の問い 1 でオーナーが決めた（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7652058231)、設計書 §4.4.1「AX4 で足す形」））
   - Select の一覧を `List` のままにする（UIA の Selection が付かない。Issue #637）
 
 Decision（行 AX1、Grill の 5 巡目、Issue #872）:
@@ -2201,7 +2221,7 @@ Rejected:
   - ライブリージョンの atomic の印を持つ（Windows の adapter は AriaProperties にしか書かない。Status と Alert の名前のたたみで、知らせの全部が読まれる。Issue #872）
   - 深さと位置を AccessKit と同じく 0 から数える（UIA・ARIA・Avalonia は 1 から数え、アプリが 1 を足し忘れる。Issue #872）
   - 数を項目に付ける（ARIA の形。AccessKit は入れ物から読み、同じ親の中で組の違う兄弟を表せない。Issue #872）
-  - 表の番号・数・並びを、UIA に出ないまま先に公開の欄にする（行 AX2 で表のパターンと一緒に入れる。Issue #872。Grill の 7 巡目で覆した: 上流の表の変更を待つ日が決まらないので、上流を待たない欄は行 AX4 で先に入れ、macOS と Linux の adapter が読む。Issue #912）
+  - 表の番号・数・並びを、UIA に出ないまま先に公開の欄にする（行 AX2 で表のパターンと一緒に入れる。Issue #872。Grill の 7 巡目で覆した: 上流の表の変更を待つ日が決まらないので、上流を待たない欄は行 AX4 で先に入れ、macOS と Linux の adapter が読む。Issue #912。行 AX4 で前提を直した: 同梱の accesskit_macos 0.27.2 と accesskit_atspi_common 0.21.1 は番号・数・並びを読まない。それでも先に入れることは、行 AX4 の問い 1 でオーナーが決めた（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7652058231)、設計書 §4.4.1「AX4 で足す形」））
   - 名前を ARIA の順（labelled-by をアプリの名前より先）や、部品の名前を labelled-by より先にする順で決める（アプリが書いた 2 つは部品の既定より先に来る。アプリの名前を先にするのは Avalonia の `ControlAutomationPeer.GetNameCore` と同じ。PR #881 のレビューの後、Issue #878）
   - 見出しの深さを、AriaProperties の `level` に合わせて 1 を引かずに渡す（UIA の Level が 1 大きくなる。上流の食い違いは行 AX2 で直す。PR #881 のレビューの後、Issue #878）
   - SearchBox と日付の入力の文字の SetValue を受けない（UIA が書ける Value を見せたまま捨てる。PR #881 のレビューの後、Issue #878）

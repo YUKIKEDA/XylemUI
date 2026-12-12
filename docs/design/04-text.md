@@ -206,6 +206,8 @@ public enum SemanticsStates : ushort
 public enum SemanticsLive : byte { Inherit, Off, Polite, Assertive }              // 行 AX1
 public enum SemanticsOrientation : byte { None, Horizontal, Vertical }            // 行 AX1
 public enum SemanticsCurrent : byte { None, True, Page, Step, Location, Date, Time }   // 行 B5（Grill の Q17）。行ごとに足さない規則の例外（下の「行の例外」）
+public enum SemanticsSortDirection : byte { None, Ascending, Descending, Other }   // 行 AX4（下の「AX4 で足す形」。None を持つ形は問い P9）
+public enum SemanticsScrollUnit : byte { Item, Page }                               // 行 AX4
 
 // Step と LargeStep は 0 で「無し」。負・NaN・無限大は ArgumentOutOfRangeException（行 AX1）。
 // with の式はコンストラクターを通らないので、検査は init アクセサーで行う（Level・PositionInSet・SizeOfSet も同じ）
@@ -226,6 +228,21 @@ public sealed record AccessibilityInfo
     public int PositionInSet { get; init; }        // 行 AX1。1 から数える。0 は無し。項目に付ける
     public int SizeOfSet { get; init; }            // 行 AX1。0 は無し。入れ物に付ける
     public SemanticsCurrent Current { get; init; } // 行 B5。None は書かない。今のページ・段・場所・日・時刻の印。名前の無い値は ArgumentOutOfRangeException（下の「行の例外」）
+    public SemanticsTable? Table { get; init; }     // 行 AX4。表の番号・数・広がり・並び（下）。null は部品の値のまま（問い P11）
+    public string? KeyboardShortcut { get; init; } // 行 AX4。null は部品の値（MenuItem(IAction) のキー）のまま。空の文字列は部品の値も書かない（問い P12）
+    public char? AccessKey { get; init; }          // 行 AX4。null は部品の値（AccessText の文字）のまま
+}
+
+// 行 AX4: 表の値（下の「AX4 で足す形」）。番号・数・広がりは、どれも 0 が無しで、負は ArgumentOutOfRangeException
+public sealed record SemanticsTable
+{
+    public int RowIndex { get; init; }             // 1 から数える。行に付ける
+    public int ColumnIndex { get; init; }          // 1 から数える。セルに付ける
+    public int RowCount { get; init; }             // 表に付ける
+    public int ColumnCount { get; init; }          // 表に付ける
+    public int RowSpan { get; init; }              // セルに付ける
+    public int ColumnSpan { get; init; }           // セルに付ける
+    public SemanticsSortDirection SortDirection { get; init; }  // None は書かない（問い P9）。列の見出しに付ける
 }
 
 public static Element Accessible(this Element element, AccessibilityInfo info);
@@ -237,6 +254,13 @@ public static Element OnDecrement(this Element element, Action handler);
 public static Element OnSetRangeValue(this Element element, Action<double> handler);
 public static Element OnExpand(this Element element, Action handler);
 public static Element OnCollapse(this Element element, Action handler);
+
+// 行 AX4: スクロールの操作のハンドラ（下の「AX4 で足す形」の「スクロールの操作」）
+public static Element OnScrollUp(this Element element, Action<SemanticsScrollUnit> handler);
+public static Element OnScrollDown(this Element element, Action<SemanticsScrollUnit> handler);
+public static Element OnScrollLeft(this Element element, Action<SemanticsScrollUnit> handler);
+public static Element OnScrollRight(this Element element, Action<SemanticsScrollUnit> handler);
+public static Element OnSetScrollOffset(this Element element, Action<Vector2> handler);   // 論理の座標の位置
 
 // 行 AX1: 関係（下の「AX1 で足す形」の「関係」）
 public static Element LabelledBy(this Element element, Element label);
@@ -286,7 +310,7 @@ v1: UiTree（§2.5） → ノードの上の AccessibilityInfo → 支援技術�
   - `Range` を持つノードは、値と範囲を節に書く。P02g では値を書く操作を持たなかった。行 AX1 で、値を書く操作をハンドラで受ける（下の「AX1 で足す形」の「操作」）
   - Expand と Collapse の操作: ポップアップのアンカー（`.Popup`、Select、子のメニューを持つメニューの項目）。`PopupBlock` がアンカーの表に自分を登録し、Expand は開く Signal に true を書き、Collapse は `Dismiss` を呼ぶ（P02g の実装の 3 つ目の PR の Grill でオーナーが決定、Issue #637）。AccessKit は `is_expanded` を持つ節に ExpandCollapse を出す（accesskit_consumer 0.39.1 の `accesskit_consumer/src/node.rs` 661〜668 行目）。アンカーでないノードは、行 AX1 の `OnExpand`・`OnCollapse` で受ける
   - 選択: Select の選択肢と `Selected` を付けた ListItem は、選ばれたかを節に書き、選ぶ操作は Click を配る。UIA の Selection と SelectionItem は、選べる子を持つ入れ物の役（`ListBox`・`ComboBox`・`Menu` など）にしか付かず、`List` には付かない（同 938〜955 行目）。そこで、Select のポップアップの一覧は `ListBox`、選択肢は `ListBoxOption` にする。仮想化した並びは `List` のまま（P02g の実装の 3 つ目の PR の Grill でオーナーが決定、Issue #637）。P02g では、部品が内部の状態（`AccessibilityStates.SelectableList`）で渡し、公開の `SemanticsRole` は変えなかった。行 AX1 で `SemanticsRole.ListBox`・`ListBoxItem` を公開の役にし、Select はこの 2 つを既定の役にする。内部の状態 `SelectableList` と、親を見て `ListItem` を `ListBoxOption` に変える対応は消す（Grill の 5 巡目でオーナーが決定、Issue #872）
-  - スクロールする箱は、スクロールの位置と最大（`accesskit_node_set_scroll_y`・`_max` と x）を書く。accesskit_windows 0.35.1 には UIA の Scroll のパターンが無く、スクロールの操作は UIA から届かない。スクロールの操作（ScrollUp・ScrollDown・ScrollLeft・ScrollRight・SetScrollOffset）とその受け手は、上流を待たずに行 AX4 で木に書く。Windows で届くのは、行 AX2 で上流に Scroll のパターンが入ってからである（Grill の 7 巡目でオーナーが決定、Issue #912）。スクロールする箱は `clips_children` を書き、AccessKit は箱の矩形の外の節を木から外す（隣の 1 つとフォーカスを持つ節は残す、accesskit_consumer 0.39.1 の `accesskit_consumer/src/filters.rs` 17〜19・65〜88 行目）。すべての節は ScrollIntoView の操作（UIA の ScrollItem）を持ち、見える所まで動かす。任意のノードを見える所まで動かす口を Core に置き（§7「Bring into view」、今はフォーカスのあるノードだけ）、仮想化した行は `ScrollToIndex(Nearest)` で動かす（P02g の実装の 3 つ目の PR の Grill でオーナーが決定、Issue #637）
+  - スクロールする箱は、スクロールの位置と最大（`accesskit_node_set_scroll_y`・`_max` と x）を書く。accesskit_windows 0.35.1 には UIA の Scroll のパターンが無く、スクロールの操作は UIA から届かない。スクロールの操作（ScrollUp・ScrollDown・ScrollLeft・ScrollRight・SetScrollOffset）とその受け手は、上流を待たずに行 AX4 で木に書く（下の「AX4 で足す形」）。Windows で届くのは、行 AX2 で上流に Scroll のパターンが入ってからである（Grill の 7 巡目でオーナーが決定、Issue #912）。同梱の macOS と Linux（atspi-common）の adapter もスクロールの操作を送らない（下の「AX4 で足す形」の「前提の訂正」）。スクロールする箱は `clips_children` を書き、AccessKit は箱の矩形の外の節を木から外す（隣の 1 つとフォーカスを持つ節は残す、accesskit_consumer 0.39.1 の `accesskit_consumer/src/filters.rs` 17〜19・65〜88 行目）。すべての節は ScrollIntoView の操作（UIA の ScrollItem）を持ち、見える所まで動かす。任意のノードを見える所まで動かす口を Core に置き（§7「Bring into view」、今はフォーカスのあるノードだけ）、仮想化した行は `ScrollToIndex(Nearest)` で動かす（P02g の実装の 3 つ目の PR の Grill でオーナーが決定、Issue #637）
   - 文字の欄の TextPattern（キャレットと選択）は、AccessKit の形の文字の run（`TextRun` の節と文字の長さ）を欄が渡すことで出る。その形と作り方は行 P02g2 で決める。P02g では、欄の中身を値として出す。値は、a11y の段が節を直す時に欄の文字の signal から読む。文字が変わると欄の中の文字の葉に印が付き、その節が直る。打鍵ごとに情報を作らない（#627 の実装。打鍵ごとに情報を作る形では、`input` の文字の欄の入力の段が 0.6 µs から 0.7〜0.8 µs になった）
 - **部品の既定の役:** ボタン Button、文字の欄 Edit（AccessKit の `TextInput`）、ラベルと文字の葉 Text（ほかの節の名前にたたまれない時だけ節になる）、リンクの範囲 Hyperlink（§4.8、テキストのノードの子の節）、メニュー Menu、メニューバー MenuBar、メニューの項目 MenuItem、Select ComboBox とその一覧 ListBox と選択肢 ListBoxItem（行 AX1 から。P02g では一覧 List と選択肢 ListItem で、AccessKit には `ListBox`・`ListBoxOption` として渡していた）、Tooltip ToolTip、ダイアログ Dialog（行 B7 で、モーダルのダイアログと Drawer は Dialog と状態 `Modal`、メッセージと確認のダイアログは AlertDialog と `Modal`、Flyout と Popconfirm は `Modal` の無い Dialog にする。名前は `Primitive.DialogTitle` の題から labelled-by、説明は `DialogDescription` の本文から described-by で付け、題が無ければ行 LC4 の「Dialog」「Alert」（`dialogLabel`・`alertDialogLabel`）を名前にする。§13.1「ダイアログとフライアウトの組」の a11y の表、行 B7 の Grill の 1 巡目の 10 と A2（[Issue #1065 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437500290)））、スクロールする箱 ScrollViewer、仮想化した並び List とその行 ListItem。`SemanticsRole` から AccessKit の役（accesskit-c 0.23.2 が使う accesskit 0.25.2 の `Role`。0.25.1 と同じ）への対応は次のとおりで、括弧の中は accesskit_windows 0.35.1 が UIA に出す制御の種類である（0.35.2 でも同じ行）（`adapters/windows/src/node.rs` 65〜211 行、#627 の実装）
   - Window → `Window`、Dialog → `Dialog`（Window）、Group → `Group`、ScrollViewer → `ScrollView`（Pane）、Separator → `Splitter`（Separator）
@@ -438,7 +462,7 @@ AccessKit の Windows の adapter がどう決めるか（下の表のもと）:
 - **平らに並べたツリー:** 兄弟の組ごとに数を持たせるには、a11y の木の中で TreeItem を深さごとに入れ子にする必要がある。行 B4 の Grill の 2 巡目の 11 で、入れ子にすると決まった（Issue #1095 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7454781311 ）。TreeItem は親の TreeItem の下に入れ子にし、Active の行の祖先の行が作られていない時（スクロールで上に出た時）は、その祖先の節を、行のノードなしで、キーと名前（ツリーが受ける行の名前を返す関数）から書く。位置と数は兄弟の組で数え、数は親の節に書き、`Level` も書く。WinUI の TreeView の peer が節の木から位置と数と深さを出す値（`controls/dev/TreeView/TreeViewItemAutomationPeer.cpp` 110〜161 行目）と同じになる。グループの見出しのある一覧（2 巡目の 9）も、同じ仕組みで項目を Group の下に入れ子にする。この節を書く口は行 B4 の実装の 1 つ目で Core に足した。a11y の段の費用は行 B4 の「測ること」の 10 で測る。
   - **Core の口（行 B4 の実装の 1 つ目の問い 15 で決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457613081)）:** `VirtualOptions.AccessibleParent` が項目の番号から a11y の親の項目の番号（無ければ -1、リストの節の子）を返し、`VirtualOptions.AccessibleItem` が行を作っていない祖先の節の値（役・名前・`Level`・位置・数・開閉）を返す。位置・数・深さは部品が数える。深さは行の `Accessible` と `AccessibleItem` に書く。`AccessibleParent` を渡したリストは、平らな一覧の既定の位置と数（上の「数は入れ物に」）を書かない
   - **位置と数の口（行 B13 でオーナーが問い 15 を変えた、[Issue #1229 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1229#issuecomment-7642646513)）:** 位置と数は、部品が `VirtualOptions.AccessiblePlace`（項目の番号から、a11y の親の中での位置。1 から数え、0 は無し）と `VirtualOptions.AccessibleCount`（項目の番号から、a11y の子の数。0 は無し。番号 -1 はリストの節の数）で int のまま返し、Core が節に書く。位置は項目の節に、数は入れ物の節に書く（上の「数は入れ物に」）。入れ物は、親の行の節、行を作っていない親の節（`AccessibleItem` の節）、リストの節である。行の `Accessible` や `AccessibleItem` が位置や数を与えた時は、ほかの欄と同じくその値が勝つ。
-    - 理由: 位置と数を `AccessibilityInfo`（変えられない型、1 つ 128 B）で渡すと、部品が位置ごと、選ばれているかごとに記録を作って持つことになる。行 B4 の 4b のグループの一覧は、記録を 1,024 まで持ち、それより大きいグループではキーの 1 歩ごとに 128〜384 B を割り当てた（`docs/benchmarks/b4b-listbox.md`、Issue #1229）。int で渡せば記録は要らず、どのグループの大きさでも割り当てない。WinUI も記録を持たず、UIA に問われた時に、パネルのグループの情報から位置と数を計算して返す（microsoft-ui-xaml 3f2cbed9 の `dxaml/xcp/dxaml/lib/ItemAutomationPeer_Partial.cpp` 869〜923 行目から `ItemsControlAutomationPeer_Partial.cpp` 1011〜1102 行目の `GetPositionInSetHelper`・`GetSizeOfSetHelper`）。AccessKit はアプリが与えた値だけを使い、計算しない（accesskit-v0.25.1 の `accesskit_consumer/src/node.rs` 643〜651 行目、「TODO: compute this if it is not provided (#9)」）
+    - 理由: 位置と数を `AccessibilityInfo`（変えられない型、行 B13 の時に 1 つ 128 B。行 AX4 は表の欄を参照の後ろにまとめた、「AX4 で足す形」の問い P11）で渡すと、部品が位置ごと、選ばれているかごとに記録を作って持つことになる。行 B4 の 4b のグループの一覧は、記録を 1,024 まで持ち、それより大きいグループではキーの 1 歩ごとに 128〜384 B を割り当てた（`docs/benchmarks/b4b-listbox.md`、Issue #1229）。int で渡せば記録は要らず、どのグループの大きさでも割り当てない。WinUI も記録を持たず、UIA に問われた時に、パネルのグループの情報から位置と数を計算して返す（microsoft-ui-xaml 3f2cbed9 の `dxaml/xcp/dxaml/lib/ItemAutomationPeer_Partial.cpp` 869〜923 行目から `ItemsControlAutomationPeer_Partial.cpp` 1011〜1102 行目の `GetPositionInSetHelper`・`GetSizeOfSetHelper`）。AccessKit はアプリが与えた値だけを使い、計算しない（accesskit-v0.25.1 の `accesskit_consumer/src/node.rs` 643〜651 行目、「TODO: compute this if it is not provided (#9)」）
     - 実装の 4 点（PR #1238 のレビューの後、2026-12-12 にオーナーが「4 点ともこの形で決める」と決定、[PR #1238 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1238#issuecomment-7645138225)）: (1) 行の `Accessible` や `AccessibleItem` の情報が位置や数を与えた時は、関数より情報の値を使う。(2) 関数が返す 0 以下の値は「無し」とみなす。(3) `AccessibleCount` に渡す番号 -1 は、リストの節を指す。(4) TabStrip も、タブの数をタブでなく帯の節に書く（グループの一覧と同じ「数は入れ物に」の直し）
     - 関数は a11y の段が節を書くたびに呼ぶ。部品は持っている番号の表から返し、呼ぶたびに数えない。兄弟を数えるのは部品のままで、問い 15 (b) で退けた「Core が数える」形とは違う
   - **節の作り方:** a11y の段は、作る範囲の中の行とフォーカスを持つ行から親をたどり、行の節を親の行の節の下に置く。親の行を作っていなければ、その項目の節を、行のノードなしで `AccessibleItem` から書く（無ければ名前の無い Group）。行を作っていない節は、項目のキーで同じ節の番号を保つので、スクロールしても AccessKit の節は作り直されない。その節の矩形は、最初の行の交差軸の矩形と、項目の位置（`PositionOf` の見積もり）と長さから書く。作る範囲の外へ出た行と、子の行を持たなくなった祖先の節は、次の a11y の段で外す。上に残る行（§3.4.2）は、作る範囲の中なら元の行の節が、上に残る場所の矩形で使われる。範囲の外なら、行を作っていない項目と同じ節で書く。どちらでも、節は 1 つである
@@ -469,7 +493,57 @@ public static Element ActiveDescendant(this Element element, IReadOnlySignal<int
 - **操作:** 子の節は操作を持たない。ScrollIntoView はノード自身を見える所まで動かす。キーで点を移る描画域は、フォーカスをノードに持ち、`ActiveDescendant` の key を取る形で子の節を指す。key の節がその時に無ければ「無し」とする（Issue #878 の Grill でオーナーが決定）
 - **比べたもの（Avalonia は読んでいない）:** GPUI は、要素が prepaint の後に合成の子の節を足す（zed v1.25.3 の `crates/gpui/src/window/a11y.rs` 67〜82 行目、`crates/gpui/src/element.rs` 123〜137 行目の `a11y_synthetic_children`）。Flutter の `CustomPainter` は `semanticsBuilder` で、箱と `SemanticsProperties` と key を持つ節の一覧を返す（3.47.8 の `packages/flutter/lib/src/rendering/custom_paint.dart` 26・222・307〜354 行目）
 
-**行 AX2 まで待つもの:** 次は、AccessKit の Windows の adapter に無く、上流の変更と同梱する版の更新が要る（行 AX2、Grill の 5 巡目でオーナーが決定、Issue #872）。上流は外の人のプルリクエストを受けないので、オーナーが書く issue とコメントで、見出し、ランドマーク、フォームと関係のプロパティ、表、スクロールの順に進め、今はフォークしない（Grill の 7 巡目でオーナーが決定、Issue #912）。XylemUI が上流を待たずに木に書けるもの（表の番号・数・広がり・並び、ショートカットとアクセスキー、スクロールの操作）は行 AX4 で書き、Windows で読まれるのは下の上流の変更が入ってからである。通知のイベントは行 AX5、独自の操作は行 P06 と P04、埋め込みの fragment root は行 D12 に移した（同じ決定）。
+**AX4 で足す形（行 AX4 の問い 1〜9 でオーナーが決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7652058231)、問いの全文と選ばなかった選択肢は[同じ Issue の補い](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7652237394)、Issue #1292）:** 上流の AccessKit を待たずに XylemUI が木に書けるもの（表の行と列の番号・数・広がり・並び、ショートカットとアクセスキー、スクロールの操作）を、行 B4 の表の実装（7 つ目）の前に入れる（行 B4 の Grill の 1 巡目の 20、Issue #1095）。上流の行は、同梱の accesskit-c 0.23.2 の `Cargo.lock` が使う版（accesskit 0.25.2・accesskit_windows 0.35.2・accesskit_macos 0.27.2・accesskit_atspi_common 0.21.1）のタグで読んだ。ヘッダーの行は accesskit-c 0.23.2 の `include/accesskit.h`、`lib.rs` は accesskit_windows-v0.35.2 のタグの `accesskit/src/lib.rs` である。「問い N」と書いた所は問い 1〜9 で、「問い PN」と書いた所は、PR #1293 のレビューの後に出した問い P1〜P12 で、オーナーが決めた（どれも推奨のとおり。問いと選択肢と推奨は [Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7652359691)）。
+
+- **前提の訂正:** 行 AX2 から分けた時（Grill の 7 巡目、Issue #912）と行 B4 の 1 巡目の 20 は、「macOS と Linux の adapter が読む」ことを前提にしていた。同梱の版の `adapters/macos/src` と `adapters/atspi-common/src` には、row_index・column_index・row_count・column_count・keyboard_shortcut・access_key・sort_direction・スクロールの操作（`Action::ScrollUp` など・SetScrollOffset）を読むコードが無い（タグ accesskit_macos-v0.27.2 と accesskit_atspi_common-v0.21.1 で `git grep` して 0 件）。Windows の adapter は sort_direction だけを AriaProperties の `sort` に書く（`adapters/windows/src/node.rs` 514 行目）。スクロールの操作を送る adapter は Android と iOS だけである。値は今、どのデスクトップの読み上げソフトにも届かない。それでも、3 つとも表の実装の前に入れる（問い 1）。部品と表の公開の面を、値が読まれるようになってから変えずに済むからである。Windows で読まれるのは行 AX2 の上流の変更が入ってからである。macOS と Linux では、行 P06 と P04 が、その時の同梱の adapter がこれらの値を読むかを確かめ、読まないものを行 AX2 の上流への提案に足す
+- **持ち方:** 欄は付けたノードだけの表の `AccessibilityInfo` と、a11y の木の節の、まれな値の側（`AccessibilityNodeMore`）に置く。`UiNode` は大きくならない。アプリの情報と部品の情報は、ほかの欄と同じくアプリの値が勝つ
+- **`AccessibilityInfo` の大きさ（問い P11）:** 9 つの欄を平らに足すと、`AccessibilityInfo` の 1 つは 128 B から 168 B になる（今の版と足した版の Core で、`new AccessibilityInfo()` 1,000 個の `GC.GetAllocatedBytesForCurrentThread` の差を 1,000 で割った値）。表のセルとメニューの項目しか使わない値で、`.Accessible` を付けたすべてのノードの記録が 40 B 大きくなる。そこで、表の 7 つ（番号・数・広がり・並び）は、使うノードだけが持つ記録 `SemanticsTable`（変えられない型）への 1 つの参照 `Table` の後ろにまとめる。ショートカットとアクセスキーは、ボタンとメニューの項目が使うので平らに置く。この形の大きさは実装の PR で同じ方法で測る（計算では 8 + 8 + 4 B を足して約 152 B）。アプリと部品の `Table` は、ほかの欄と同じく欄ごとに合わせ、アプリの 0（`None`）でない値が勝つ。両方が `Table` を持つ時だけ、合わせた記録を作る
+
+**表の行と列（問い 2・3）:** `RowIndex`・`ColumnIndex`・`RowCount`・`ColumnCount`・`RowSpan`・`ColumnSpan` は `int`、`SortDirection` は `SemanticsSortDirection` で、7 つとも `AccessibilityInfo.Table`（`SemanticsTable`）の欄である（問い P11）。
+
+- **起点と検査:** 番号（`RowIndex`・`ColumnIndex`）は 1 から数え、0 は「無し」とする（問い 2）。数と広がり（`RowCount`・`ColumnCount`・`RowSpan`・`ColumnSpan`）も 0 が「無し」である。6 つとも、負は `ArgumentOutOfRangeException` にする。検査は init アクセサーで行い、`with` の式でも効く（`Level`・`PositionInSet` と同じ、上の「深さ・位置・数」）。AccessKit の番号は 0 から数える（`lib.rs` 2266〜2281 行目）ので、Core の節が 1 を引いた値を持ち、ブリッジが `accesskit_node_set_row_index`・`_column_index`（ヘッダー 1990・1997 行目）で書く（問い 2）。数と広がりは、そのまま `accesskit_node_set_row_count`・`_column_count`・`_row_span`・`_column_span`（1976・1983・2004・2011 行目）で書く。WinUI の TableView の peer は行を元の並びの番号、列を見えている列の番号（どちらも 0 から）で UIA に出す（microsoft-ui-xaml 3f2cbed の `controls/dev/TableView/TableViewAutomationPeer.cpp` 881〜900・1357〜1374 行目）。UIA の GridItem は 0 から数えるが、公開の欄は ARIA（aria-rowindex は 1 から）と XylemUI のほかの欄に合わせる
+- **数は表に、番号は行とセルに:** `RowCount`・`ColumnCount` は表（Table・Grid・TreeGrid）の節に、`RowIndex` は行の節に、`ColumnIndex` と広がりはセル（Cell・GridCell・ColumnHeader・RowHeader）の節に付ける。どこに付けても検査はしない（AccessKit も役を見ない）
+- **仮想化した行:** 仮想化した並びの行のうち、役が Row の行には、Core が項目の番号に 1 を足した値を `RowIndex` として書き、アプリか部品の値が勝つ（問い 3）。Flutter の `indexInParent`（3.47.8 の `packages/flutter/lib/src/semantics/semantics.dart` 2890〜2900 行目）も、並びが項目の番号を書く。範囲の外の行は木に無いので、`RowCount` は表の節に部品が書く
+- **部品が番号を与える口（問い P10）:** 先頭の列の見出しの行を数えない表（上流の #10 の計画、下の「行 AX2 まで待つもの」）などでは、部品が項目の番号と違う値を与える。行の `Accessible`（`AccessibilityInfo`）で与えると、部品が行ごとに記録を作る。行 B13 は、位置と数を同じ形で渡した時に部品が記録を 1,024 まで持ち、キーの 1 歩ごとに 128〜384 B を割り当てたので、int を返す `VirtualOptions.AccessiblePlace`・`AccessibleCount` に変えた（上の「位置と数の口」）。同じ理由で、`VirtualOptions.AccessibleRowIndex`（項目の番号から、1 から数えた行の番号を返す。0 は Core の既定の番号）を足す。行の `Accessible` の値は、ほかの欄と同じく勝つ
+- **並び（問い P9）:** `SemanticsSortDirection` は `None`・`Ascending`・`Descending`・`Other` で、`None` は「書かない」の印である（`SemanticsOrientation.None` と同じ形）。AccessKit の `SortDirection` には None が無く、`Ascending` が 0 である（`lib.rs` 517〜521 行目、ヘッダー 532〜542 行目）。ブリッジは `None` を書かず、ほかを 1 つずらして `accesskit_node_set_sort_direction`（ヘッダー 2185 行目）で書く。列の見出しに付ける
+
+**ショートカットとアクセスキー（問い 4・5・6）:** `KeyboardShortcut` は `string?`、`AccessKey` は `char?` である。どちらも null は「アプリは与えない」で、部品の値（下）を使い、部品の値も無ければ書かない。
+
+- **ショートカット:** `MenuItem(IAction)` は、キーマップから引いたその操作のキー（メニューが表示するのと同じもの）を、メニューと同じロケールの表示（`KeyBinding.ToDisplayString(PrimitiveStrings)`、§7「キーの表示」。例: 「Ctrl+K Ctrl+S」）で部品の情報に書く（問い 4・5）。キーマップかロケールが変わると書き直す。アプリの `KeyboardShortcut` が勝つ（問い 4）。`accesskit_node_set_keyboard_shortcut`（ヘッダー 1674 行目）で書く。Avalonia の `MenuItemAutomationPeer` は、メニューの項目の `InputGesture` を `ToString` して AcceleratorKey を返す（12.1.4 の `src/Avalonia.Controls/Automation/Peers/MenuItemAutomationPeer.cs` 115〜125 行目）。WinUI はキーボードのアクセラレーターの表示の文字から AcceleratorKey を作る（`dxaml/xcp/dxaml/lib/KeyboardAccelerator_Partial.cpp` 95〜150 行目）
+- **アクセスキー:** `AccessText` の下線の文字（§13.1「窓全体のアクセスキーの相手」）を、そのキーが働くノード（`AccessText` がフォーカスやクリックを渡す先。ボタン、ラベルの相手の欄、メニューの項目）の節に、1 文字で書く（問い 6）。アプリの `AccessKey` が勝つ（問い 6）。`accesskit_node_set_access_key`（ヘッダー 1538 行目）で書く。AccessKit の access_key は「A single character」である（`lib.rs` 2121〜2130 行目）。Avalonia の `MenuItemAutomationPeer` もヘッダーの `AccessText` の文字を AccessKey にする（同 100〜113 行目）。WinUI は「Alt, F」の形の文字を組み立てる（`dxaml/xcp/dxaml/lib/AccessKeyStringBuilder.cpp` 58〜110 行目）が、それは UIA に出す時の形で、AccessKit の値は 1 文字なので、組み立ては上流の adapter の仕事である
+- **部品の値を消す（問い P12）:** アプリが `KeyboardShortcut` に空の文字列を与えると、部品のショートカットも書かない（キーを読ませたくないメニューの項目）。アクセスキーは、アプリが `AccessText` を使うかどうかで決めるので、消す口を持たない
+
+**スクロールの操作（問い 7・8・9）:** スクロールする箱の節は、ScrollUp・ScrollDown・ScrollLeft・ScrollRight（`ACCESSKIT_ACTION_SCROLL_DOWN`・`_LEFT`・`_RIGHT`・`_UP`、ヘッダー 100〜112 行目）と SetScrollOffset（128 行目）の操作を宣言し、届いた要求で箱を動かす。
+
+- **向き:** ScrollUp は表示が上へ動く、つまりスクロールの位置（オフセット）が減って始まりの側へ戻る向きである。ScrollDown は位置が増える。ScrollLeft・ScrollRight も同じく、Left が減る（問い 7）。Android の adapter は ScrollBackward を ScrollUp と ScrollLeft に、ScrollForward を ScrollDown と ScrollRight にする（accesskit の `adapters/android/src/adapter.rs` 478〜495 行目）。iOS の adapter（`adapters/ios/src/node.rs` 361〜372 行目）と Flutter の `onScrollUp`（「finger bottom to top」、`semantics.dart` 2387 行目。`scroll_position.dart` 757 行目）は指の向きで、逆になる
+- **量（問い P1・P2・P3）:** 要求の `ScrollUnit` が Item なら、キーの 1 行と同じ 50（問い P1）、Page ならビューポートの 0.8（問い P2。キーの 1 ページと同じ、§7「キーボードでのスクロール」。横の Page はビューポートの幅の 0.8）だけ動かす。AccessKit の Page は「The amount of content that fits in the viewport」（`lib.rs` 3280〜3281 行目）で、Avalonia の `PageDown` はビューポートの 1 つ分（12.1.4 の `src/Avalonia.Controls/ScrollViewer.cs` 433 行目）だが、Flutter の semantics のスクロールは大きさの 0.8（3.47.8 の `packages/flutter/lib/src/rendering/proxy_box.dart` 4115・4240〜4260 行目）である。単位の無い要求は Page とみなす（問い P3。iOS の adapter は単位を付けずに送り（`adapters/ios/src/node.rs` 382〜387 行目）、Android の adapter は常に Page を付ける（`adapters/android/src/adapter.rs` 501 行目））
+- **外側の箱（問い P4）:** 動かすのは節の箱 1 つで、端にあっても外側の箱へ渡さない。要求は節を指すからである。Avalonia の peer も、動けない軸の要求を外へ渡さず、例外にする（`src/Avalonia.Controls/Automation/Peers/ScrollViewerAutomationPeer.cs` 94〜97 行目）
+- **アニメーション（問い P5）:** どの要求もアニメーションしない。Flutter の SetScrollOffset は `jumpTo`（`packages/flutter/lib/src/widgets/scrollable.dart` 1697〜1703 行目）で、Avalonia の `PageDown` も位置を直に書く（`ScrollViewer.cs` 433 行目）
+- **SetScrollOffset（問い P6）:** 要求の点（論理の座標、節の `scroll_x`・`scroll_y` と同じ）へ跳ぶ。範囲の外は 0 から最大に切り、NaN を含む要求は捨てる。Avalonia の `SetScrollPercent` は範囲の外を例外にする（`ScrollViewerAutomationPeer.cs` 157〜165 行目）
+- **宣言する時:** 動ける向きだけを宣言する（問い 8）。位置が 0 より大きければ ScrollUp（縦）か ScrollLeft（横）を、最大より小さければ ScrollDown か ScrollRight を宣言する。最大が 0 より大きい軸があれば SetScrollOffset を宣言する。Flutter も、`pixels` が範囲の端にない向きだけを付ける（`scroll_position.dart` 754〜765 行目）。位置が変わると箱の節を直す（上の「直し方」の自分だけの印）ので、宣言も追いつく
+- **Disabled の箱（問い P7）:** Disabled の箱は宣言せず、要求も受けない。Avalonia（`ScrollViewerAutomationPeer.cs` 88〜89 行目）と WinUI（microsoft-ui-xaml 3f2cbed9 の `dxaml/xcp/dxaml/lib/ScrollViewerAutomationPeer_Partial.cpp` 115〜118 行目）も、有効でない箱のスクロールを断る
+- **アプリのノードの受け手:** `OnScrollUp`・`OnScrollDown`・`OnScrollLeft`・`OnScrollRight`（`Action<SemanticsScrollUnit>`）と `OnSetScrollOffset`（`Action<Vector2>`）を、`OnIncrement` と同じ形で足す（問い 9）。持ち方・スレッド・2 度付けた時・Disabled は、上の「操作」と同じである。描く関数で動かす地図や、キャンバスで表示を動かすノードが使う
+- **ハンドラの宣言（問い P8）:** ハンドラを付けたノードは、その操作を常に宣言し、届いた要求はハンドラに渡す。スクロールする箱にハンドラを付けると、その向きは、箱が動けるかに関わらず宣言し、箱を動かさずハンドラを呼ぶ。動けない向きを出したくないアプリは、その間ハンドラを外す。Flutter の `SemanticsProperties.onScrollUp` も、付ければ操作になる（`semantics.dart` 2387 行目）。問い 8 の「動ける向きだけ」は、Core が動かす箱の宣言の決まりとして読む
+- **列挙:** `SemanticsScrollUnit` は `Item`・`Page` で、AccessKit の `accesskit_scroll_unit`（ヘッダー 515〜527 行目、`lib.rs` 3275〜3282 行目）と同じ値の順である
+
+**確かめ方（行 AX4）:** 上の文ごとにテストを 1 つ以上置く。
+
+- Core（`AccessibilityTests`）
+  - 番号・数・広がりの負は、コンストラクターでも `with` の式でも `ArgumentOutOfRangeException` になる
+  - 番号は 1 を引いて節に書かれ、0 は書かれない。数・広がり・並びはそのまま書かれ、`None` は書かれない
+  - 仮想化した並びの役 Row の行は、項目の番号に 1 を足した `RowIndex` を持ち、スクロールで行が入れ替わっても番号が合う。行の `Accessible` の値が勝つ。役が Row でない行には書かれない
+  - `MenuItem(IAction)` の節は、キーマップのキーをメニューと同じ表示で持ち、キーマップを変えると変わる。アプリの値が勝つ
+  - `AccessText` を持つボタンと、ラベルの相手の欄と、メニューの項目の節が、その 1 文字を持つ。アプリの値が勝つ
+  - スクロールする箱は動ける向きだけを宣言し、位置が変わると宣言が変わる
+  - ScrollUp・ScrollDown・ScrollLeft・ScrollRight が示した向きに、単位の量だけ動く。SetScrollOffset は跳ぶ
+  - ハンドラを付けたノードは操作を宣言し、要求でハンドラが呼ばれる。Disabled のノードには届かない
+  - 木の無い間は、新しい欄とハンドラを足しても印も節も作らない。新しい欄を持つ木の、変化の無いフレームは割り当て 0
+- `XylemUI.Testing`（`AccessibilityOf`）: 足した欄（番号・数・広がりは 1 から、並び・ショートカット・アクセスキー）と、宣言されたスクロールの操作を読み戻せる（§12「鍵」）
+- Platform（AccessKit の節の値を、AccessKit の読む関数で読み戻す）
+  - 番号・数・広がり・並び・ショートカット・アクセスキーが上の関数で節に書かれ、スクロールの操作が宣言される
+  - ScrollUp などの要求（単位の付いたものと無いもの）と SetScrollOffset の要求（点の付いたもの）が、Core の受け手に届く
+
+**行 AX2 まで待つもの:** 次は、AccessKit の Windows の adapter に無く、上流の変更と同梱する版の更新が要る（行 AX2、Grill の 5 巡目でオーナーが決定、Issue #872）。上流は外の人のプルリクエストを受けないので、オーナーが書く issue とコメントで、見出し、ランドマーク、フォームと関係のプロパティ、表、スクロールの順に進め、今はフォークしない（Grill の 7 巡目でオーナーが決定、Issue #912）。XylemUI が上流を待たずに木に書けるもの（表の番号・数・広がり・並び、ショートカットとアクセスキー、スクロールの操作）は行 AX4 で書き（上の「AX4 で足す形」）、Windows で読まれるのは下の上流の変更が入ってからである。同梱の macOS と Linux の adapter も読まない（同じ所の「前提の訂正」）。通知のイベントは行 AX5、独自の操作は行 P06 と P04、埋め込みの fragment root は行 D12 に移した（同じ決定）。
 
 - 表とグリッドのパターン（Grid・GridItem・Table・TableItem。`node.rs` 790〜804 行目に無く、650 行目に `TODO: tables (#29)`）。表の行と列の番号・数・広がり・並び（`RowIndex`・`ColumnIndex`・`RowCount`・`ColumnCount`・`RowSpan`・`ColumnSpan`・`SortDirection`）の公開の欄は、上流を待たずに行 AX4 で入れる（Grill の 7 巡目でオーナーが決定、Issue #912）。今の adapter は、並びを AriaProperties の `sort` にしか書かず（`node.rs` 514〜525 行目）、番号と数はどこにも出さない。上流には自分のパッチを出さず、上流の #10 と #29 の計画を支える（先頭の列の見出しの行は、#10 のコメントの計画どおり行の数に入れない。同じ決定）
 - Grid と TreeGrid の選ばれた項目。Selection の `GetSelection` は項目らしい子だけを数え（`node.rs` 1420〜1430 行目、consumer 1064〜1073 行目）、Row・Cell・GridCell は項目らしい役に入らない（consumer 920〜936 行目）ので、常に空である
