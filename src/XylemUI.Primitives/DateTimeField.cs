@@ -184,6 +184,7 @@ public static partial class Primitive
                     : DateFormatter.FromSkeletons(locale, "yMd", time, key.Use24HourFormat);
             var segments = new DateTimeSegments(format, locale.Names);
             segments.Load(side.Peek());
+            side.Edited = false;
             side.Format = format;
             side.Segments = segments;
             side.Nodes = new NodeHandle[segments.Count];
@@ -254,6 +255,7 @@ public static partial class Primitive
                 if (side.Segments is { } segments)
                 {
                     segments.Load(value);
+                    side.Edited = false;
                     Render(side);
                 }
             }
@@ -282,6 +284,7 @@ public static partial class Primitive
         // when the month or the year changed, whose range follows them.
         private void Changed(Side side, int segment)
         {
+            side.Edited = true;
             WriteSegment(side, segment);
             DescribeSegment(side, segment);
             DateTimeSegments segments = side.Segments!;
@@ -338,7 +341,8 @@ public static partial class Primitive
             );
         }
 
-        // What assistive technology reads of a segment: a spin button named by its field, its text the value, its number in its range.
+        // What assistive technology reads of a segment: a spin button named by its kind (year, month, hour...), its text the value,
+        // its number in its range.
         // The value of a segment changed: its node of the accessibility tree reads it again from the segment's range (SegmentRange),
         // which allocates nothing while no assistive technology reads the window, as a slider's thumb (design §13.1, "Slider").
         private void DescribeSegment(Side side, int segment) => _tree.MarkAccessibilitySelf(side.Nodes[segment]);
@@ -500,6 +504,7 @@ public static partial class Primitive
             }
 
             side.Segments!.Load(read);
+            side.Edited = true;
             Render(side);
         }
 
@@ -518,7 +523,8 @@ public static partial class Primitive
 
         /// <summary>
         /// Reads the fields (design §13.1, "キーと文字"): on Enter, when the focus leaves them, and before a time picker opens its
-        /// popup. A range reads both and writes them only when neither has a problem (Issue #1002, PR 3's question 6).
+        /// popup. A range reads both and writes them only when neither has a problem (Issue #1002, PR 3's question 6); a field none
+        /// of whose segments was edited keeps its value.
         /// </summary>
         public void Read()
         {
@@ -602,10 +608,12 @@ public static partial class Primitive
             return _options.DayDisabled?.Invoke(day) == true ? new DateInputProblem(DateInputError.DisabledDay, day) : null;
         }
 
-        // Writes a value read from a field, so that showing it keeps what the reading reports.
+        // Writes a value read from an edited field, so that showing it keeps what the reading reports.
         private void Write(Side side, DateTime? value)
         {
-            if (side.Peek() != value)
+            bool edited = side.Edited;
+            side.Edited = false;
+            if (edited && side.Peek() != value)
             {
                 _keepReport = true;
                 side.Set(value);
@@ -777,6 +785,10 @@ public static partial class Primitive
             public int Active { get; set; }
 
             public bool Invalid { get; set; }
+
+            // Whether a segment was edited since the segments last showed the value: a reading writes only an edited field, so that
+            // the focus passing through keeps the value the app wrote, though the segments show less of it.
+            public bool Edited { get; set; }
 
             public DateTime? Get() => dateTime is not null ? dateTime.Get() : ToClock(time!.Get());
 
