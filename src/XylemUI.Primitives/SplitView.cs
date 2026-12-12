@@ -81,6 +81,9 @@ public static partial class Primitive
         private IReadOnlyList<T>? _list;
         private int _generation;
 
+        // Whether the move since the last start has written a size.
+        private bool _moved;
+
         // The drag: its splitter, its pointer, where it was pressed along the axis, and the panes as they were then.
         private Splitter? _dragged;
         private WindowInput? _input;
@@ -397,7 +400,7 @@ public static partial class Primitive
 
         // The two panes of a splitter as the last layout has them: their sizes, the room a weight takes, and how far the splitter can
         // move each way before one of them reaches a bound.
-        private Move Measure(Splitter splitter)
+        private Move Measure(Splitter splitter, bool weightsOfOne = false)
         {
             Pane front = splitter.Front!;
             Pane back = splitter.Back!;
@@ -416,7 +419,7 @@ public static partial class Primitive
                 bool held = size <= pane.Described.Minimum + Held || size >= pane.Described.Maximum - Held;
                 if (pane == front || pane == back || !held)
                 {
-                    weights += pane.Weight;
+                    weights += weightsOfOne ? 1 : pane.Weight;
                     room += size;
                 }
             }
@@ -448,22 +451,24 @@ public static partial class Primitive
                 AfterLayout();
             }
 
-            // Weights that add up to 0, which the layout splits equally, become 1 each, so that a move writes weights the other
-            // panes keep their shares beside: the one move that writes the signals of panes other than its two (design §13.1,
-            // round 5's question 20).
+            // Weights that add up to 0, which the layout splits equally, count as 1 each; the first write of the move makes them 1
+            // (design §13.1, round 5's question 20).
             bool weighed = WeightsAreZero();
-            if (weighed)
+            _moved = false;
+            return new Move(Measure(splitter, weighed), front, back, weighed);
+        }
+
+        // Writes 1 into every weight pane shown: the one move that writes the signals of panes other than its two, so that they
+        // keep their shares beside the weights it writes (design §13.1, round 5's question 20).
+        private void Weigh(double weight)
+        {
+            foreach (Pane pane in _order)
             {
-                foreach (Pane pane in _order)
+                if (!pane.Described.KeepsPixels && !pane.Collapsed.Peek())
                 {
-                    if (!pane.Described.KeepsPixels && !pane.Collapsed.Peek())
-                    {
-                        Set(pane, 1);
-                    }
+                    Set(pane, weight);
                 }
             }
-
-            return new Move(Measure(splitter), front, back, weighed);
         }
 
         // Gives back a collapsed pane, and sizes its panel at once, before the effect does, so that a layout now has it.
@@ -480,12 +485,28 @@ public static partial class Primitive
         }
 
         // Moves a splitter by a distance from where a measure had it, into its bounds: a pane that keeps pixels takes the distance,
-        // and a weight the distance's share of the room, so that the other panes keep their sizes.
-        private static void Write(in Move move, double distance)
+        // and a weight the distance's share of the room, so that the other panes keep their sizes. Until the splitter has moved, a
+        // distance of 0 writes nothing: a press that does not move is not a move.
+        private void Write(in Move move, double distance)
         {
             double d = Math.Clamp(distance, move.Low, move.High);
-            Set(move.Front, move.Front.Described.KeepsPixels ? move.FrontSize + d : WeightOf(move.FrontValue) + (d * move.WeightPerPixel));
-            Set(move.Back, move.Back.Described.KeepsPixels ? move.BackSize - d : WeightOf(move.BackValue) - (d * move.WeightPerPixel));
+            if (!_moved)
+            {
+                if (d == 0)
+                {
+                    return;
+                }
+
+                _moved = true;
+                if (move.Weighed)
+                {
+                    Weigh(1);
+                }
+            }
+
+            (double front, double back) = move.Weighed ? (1, 1) : (WeightOf(move.FrontValue), WeightOf(move.BackValue));
+            Set(move.Front, move.Front.Described.KeepsPixels ? move.FrontSize + d : front + (d * move.WeightPerPixel));
+            Set(move.Back, move.Back.Described.KeepsPixels ? move.BackSize - d : back - (d * move.WeightPerPixel));
         }
 
         // The weight a size gives the layout: none below 0, and none for a number that is not finite.
@@ -552,13 +573,7 @@ public static partial class Primitive
                     Set(drag.Back, drag.BackValue);
                     if (drag.Weighed)
                     {
-                        foreach (Pane pane in _order)
-                        {
-                            if (!pane.Described.KeepsPixels && !pane.Collapsed.Peek())
-                            {
-                                Set(pane, 0);
-                            }
-                        }
+                        Weigh(0);
                     }
 
                     SetCollapsed(drag.Front, drag.FrontCollapsed);
@@ -698,6 +713,7 @@ public static partial class Primitive
 
             public double High { get; } = high;
 
+            // Whether the weights shown added up to 0, so that the move counts each as 1 and makes it 1 at its first write.
             public bool Weighed { get; }
         }
 

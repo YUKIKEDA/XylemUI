@@ -781,6 +781,46 @@ public sealed class SplitViewTests
     }
 
     /// <summary>
+    /// A press that does not move the splitter writes nothing: a click and a double click on a splitter between weights of 0 leave
+    /// them 0, and a click beside a pane that keeps pixels, shrunk by a small view, leaves its size.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Three panes of weight 0 in a view 304 wide: 100 each.
+    /// - A pane that keeps 200 pixels, one that keeps 100, and one of weight 1, in a view made 154 wide: 100, 50, and 0.
+    ///
+    /// Steps:
+    /// - Click the first band at x 101; read the sizes. Double-click it; read the sizes and the widths.
+    /// - In the second view, click the first band at x 101; read the sizes.
+    ///
+    /// Expected:
+    /// - 0, 0, and 0 after the click; 0, 0, and 0 and 100 each after the double click.
+    /// - 200 and 100.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Press_ThatDoesNotMove_WritesNothing()
+    {
+        await using Scene zeros = await Scene.StartAsync([Weight(0, "a"), Weight(0, "b"), Weight(0, "c")]);
+        zeros.App.Pointer.Click(101, 50);
+        _ = zeros.App.PumpAndSettle();
+        (double, double, double) clicked = (zeros.Size(0), zeros.Size(1), zeros.Size(2));
+        zeros.App.Pointer.Down(clickCount: 2);
+        zeros.App.Pointer.Up();
+        _ = zeros.App.PumpAndSettle();
+
+        await using Scene pixels = await Scene.StartAsync([Pixels(200, "a"), Pixels(100, "b"), Weight(1, "c")]);
+        pixels.Resize(154);
+        pixels.App.Pointer.Click(101, 50);
+        _ = pixels.App.PumpAndSettle();
+
+        Assert.Equal((0.0, 0.0, 0.0), clicked);
+        Assert.Equal((0.0, 0.0, 0.0), (zeros.Size(0), zeros.Size(1), zeros.Size(2)));
+        Assert.Equal((100f, 100f, 100f), (zeros.Width(0), zeros.Width(1), zeros.Width(2)));
+        Assert.Equal((200.0, 100.0), (pixels.Size(0), pixels.Size(1)));
+    }
+
+    /// <summary>
     /// A view too small for its panes that keep pixels shrinks them in the ratio of their sizes, each no smaller than its minimum,
     /// with no change of their signals.
     /// </summary>
