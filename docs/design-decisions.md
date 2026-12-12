@@ -2192,7 +2192,7 @@ Rejected:
   - MSAA の `IAccessible` を返す（Flutter の Windows の既定。UIA のクライアントは代理を通して読む）
   - 操作の要求を、鍵つきの共有のキューで UI スレッドへ渡す（窓の HWND への `PostMessage` なら、鍵が要らず、Windows のメッセージの順に乗る。Issue #637）
   - 範囲の外の行に、UIA の IsOffscreen が true になる矩形を書く（AccessKit は IsOffscreen を出さず、子を切る親の外の節を木から外す。Issue #637）
-  - スクロールの操作（ScrollUp など）を持つ（accesskit_windows 0.35.1 に UIA の Scroll のパターンが無く、届かない。Issue #637。Grill の 7 巡目で覆した: macOS と Linux の adapter が読み、Windows も上流に Scroll のパターンが入れば読むので、行 AX4 で上流を待たずに書く。Issue #912）
+  - スクロールの操作（ScrollUp など）を持つ（accesskit_windows 0.35.1 に UIA の Scroll のパターンが無く、届かない。Issue #637。Grill の 7 巡目で覆した: macOS と Linux の adapter が読み、Windows も上流に Scroll のパターンが入れば読むので、行 AX4 で上流を待たずに書く。Issue #912。行 AX4 で前提を直した: 同梱の accesskit_macos 0.27.2 と accesskit_atspi_common 0.21.1 はスクロールの操作を送らない。それでも書くことは、行 AX4 の問い 1 でオーナーが決めた（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7652058231)、設計書 §4.4.1「AX4 で足す形」））
   - Select の一覧を `List` のままにする（UIA の Selection が付かない。Issue #637）
 
 Decision（行 AX1、Grill の 5 巡目、Issue #872）:
@@ -2219,7 +2219,7 @@ Rejected:
   - ライブリージョンの atomic の印を持つ（Windows の adapter は AriaProperties にしか書かない。Status と Alert の名前のたたみで、知らせの全部が読まれる。Issue #872）
   - 深さと位置を AccessKit と同じく 0 から数える（UIA・ARIA・Avalonia は 1 から数え、アプリが 1 を足し忘れる。Issue #872）
   - 数を項目に付ける（ARIA の形。AccessKit は入れ物から読み、同じ親の中で組の違う兄弟を表せない。Issue #872）
-  - 表の番号・数・並びを、UIA に出ないまま先に公開の欄にする（行 AX2 で表のパターンと一緒に入れる。Issue #872。Grill の 7 巡目で覆した: 上流の表の変更を待つ日が決まらないので、上流を待たない欄は行 AX4 で先に入れ、macOS と Linux の adapter が読む。Issue #912）
+  - 表の番号・数・並びを、UIA に出ないまま先に公開の欄にする（行 AX2 で表のパターンと一緒に入れる。Issue #872。Grill の 7 巡目で覆した: 上流の表の変更を待つ日が決まらないので、上流を待たない欄は行 AX4 で先に入れ、macOS と Linux の adapter が読む。Issue #912。行 AX4 で前提を直した: 同梱の accesskit_macos 0.27.2 と accesskit_atspi_common 0.21.1 は番号・数・並びを読まない。それでも先に入れることは、行 AX4 の問い 1 でオーナーが決めた（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7652058231)、設計書 §4.4.1「AX4 で足す形」））
   - 名前を ARIA の順（labelled-by をアプリの名前より先）や、部品の名前を labelled-by より先にする順で決める（アプリが書いた 2 つは部品の既定より先に来る。アプリの名前を先にするのは Avalonia の `ControlAutomationPeer.GetNameCore` と同じ。PR #881 のレビューの後、Issue #878）
   - 見出しの深さを、AriaProperties の `level` に合わせて 1 を引かずに渡す（UIA の Level が 1 大きくなる。上流の食い違いは行 AX2 で直す。PR #881 のレビューの後、Issue #878）
   - SearchBox と日付の入力の文字の SetValue を受けない（UIA が書ける Value を見せたまま捨てる。PR #881 のレビューの後、Issue #878）
