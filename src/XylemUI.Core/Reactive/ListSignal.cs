@@ -23,6 +23,8 @@ public sealed partial class ListSignal<T, TKey> : ReactiveNode, IReadOnlySignal<
     where TKey : notnull
 {
     private readonly Func<T, TKey> _key;
+    private IListSpliceListener[] _listeners = [];
+    private int _listenerCount;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="ListSignal{T, TKey}"/> class.
@@ -35,7 +37,7 @@ public sealed partial class ListSignal<T, TKey> : ReactiveNode, IReadOnlySignal<
         _key = key;
         _root = new Leaf();
         _leafOf = new SegmentedHashMap<TKey, Leaf?>();
-        if (!TryBuild(items))
+        if (!TryBuild(items, notify: false))
         {
             ThrowHelper.ThrowDuplicateListKey();
         }
@@ -76,8 +78,29 @@ public sealed partial class ListSignal<T, TKey> : ReactiveNode, IReadOnlySignal<
                 ThrowHelper.ThrowIndexOutOfRange(nameof(index));
             }
 
-            Leaf leaf = Find(index, out int offset);
-            return leaf.Items[offset];
+            // A read at the leaf of the last read, or at the start of the next leaf, takes no walk from the root: reading in order is
+            // in proportion to the count (design §3.4, the old overload given a list signal).
+            Leaf? cached = _readLeaf;
+            if (cached is not null)
+            {
+                int offset = index - _readStart;
+                if ((uint)offset < (uint)cached.Count)
+                {
+                    return cached.Items[offset];
+                }
+
+                if (offset == cached.Count && NextLeaf(cached) is { } next)
+                {
+                    _readLeaf = next;
+                    _readStart = index;
+                    return next.Items[0];
+                }
+            }
+
+            Leaf leaf = Find(index, out int at);
+            _readLeaf = leaf;
+            _readStart = index - at;
+            return leaf.Items[at];
         }
     }
 
@@ -172,9 +195,20 @@ public sealed partial class ListSignal<T, TKey> : ReactiveNode, IReadOnlySignal<
             ThrowHelper.ThrowDuplicateListKey();
         }
 
-        RemoveRange(start, removeCount);
-        InsertRange(start, items);
-        Changed();
+        // The parts that take the splice may set signals; their effects wait until the list is whole and its readers are marked.
+        ReactiveRuntime.EnterBatch();
+        try
+        {
+            NotifyRemoving(start, removeCount);
+            RemoveRange(start, removeCount);
+            InsertRange(start, items);
+            NotifyInserted(start, items.Length);
+            Changed();
+        }
+        finally
+        {
+            ReactiveRuntime.ExitBatch();
+        }
     }
 
     /// <summary>
@@ -190,12 +224,102 @@ public sealed partial class ListSignal<T, TKey> : ReactiveNode, IReadOnlySignal<
     public void Set(ReadOnlySpan<T> items)
     {
         VerifyWrite();
-        if (!TryBuild(items))
+        ReactiveRuntime.EnterBatch();
+        try
         {
-            ThrowHelper.ThrowDuplicateListKey();
+            if (!TryBuild(items, notify: true))
+            {
+                ThrowHelper.ThrowDuplicateListKey();
+            }
+
+            Changed();
+        }
+        finally
+        {
+            ReactiveRuntime.ExitBatch();
+        }
+    }
+
+    /// <summary>
+    /// Gets the function that returns an item's key.
+    /// </summary>
+    internal Func<T, TKey> Key => _key;
+
+    /// <summary>
+    /// Gets the key of the item at an index, in time in proportion to the logarithm of the count.
+    /// </summary>
+    /// <param name="index">The index, less than <see cref="Count"/>.</param>
+    /// <returns>The key.</returns>
+    internal TKey KeyAt(int index)
+    {
+        Leaf leaf = Find(index, out int offset);
+        return leaf.Keys[offset];
+    }
+
+    /// <summary>
+    /// Returns a reader of the items and their keys from an index on, which walks the leaves and allocates nothing.
+    /// </summary>
+    /// <param name="index">The first item to read, less than <see cref="Count"/>.</param>
+    /// <returns>The reader.</returns>
+    internal Reader From(int index)
+    {
+        return Reader.At(this, index);
+    }
+
+    /// <summary>
+    /// Adds a part that takes the splices where they happen.
+    /// </summary>
+    /// <param name="listener">The part.</param>
+    internal void AddListener(IListSpliceListener listener)
+    {
+        if (_listenerCount == _listeners.Length)
+        {
+            Array.Resize(ref _listeners, Math.Max(2, _listenerCount * 2));
         }
 
-        Changed();
+        _listeners[_listenerCount++] = listener;
+    }
+
+    /// <summary>
+    /// Removes a part that <see cref="AddListener"/> added.
+    /// </summary>
+    /// <param name="listener">The part.</param>
+    internal void RemoveListener(IListSpliceListener listener)
+    {
+        int at = Array.IndexOf(_listeners, listener, 0, _listenerCount);
+        if (at < 0)
+        {
+            return;
+        }
+
+        Array.Copy(_listeners, at + 1, _listeners, at, _listenerCount - at - 1);
+        _listeners[--_listenerCount] = null!;
+    }
+
+    private void NotifyRemoving(int start, int count)
+    {
+        if (count == 0)
+        {
+            return;
+        }
+
+        for (int i = 0; i < _listenerCount; i++)
+        {
+            _listeners[i].Removing(start, count);
+        }
+    }
+
+    private void NotifyInserted(int start, int count)
+    {
+        if (count == 0)
+        {
+            return;
+        }
+
+        for (int i = 0; i < _listenerCount; i++)
+        {
+            _listeners[i].Inserted(start, count);
+        }
     }
 
     private static void VerifyWrite()
@@ -220,6 +344,42 @@ public sealed partial class ListSignal<T, TKey> : ReactiveNode, IReadOnlySignal<
         finally
         {
             ReactiveRuntime.ExitBatch();
+        }
+    }
+
+    /// <summary>
+    /// Reads the items and their keys in order from an index on.
+    /// </summary>
+    internal struct Reader
+    {
+        private Leaf? _leaf;
+        private int _offset;
+
+        /// <summary>
+        /// Returns a reader at an item of a list.
+        /// </summary>
+        /// <param name="list">The list.</param>
+        /// <param name="index">The item's index, less than the count.</param>
+        /// <returns>The reader.</returns>
+        internal static Reader At(ListSignal<T, TKey> list, int index) => new() { _leaf = list.Find(index, out int offset), _offset = offset };
+
+        /// <summary>
+        /// Reads the next item and its key.
+        /// </summary>
+        /// <param name="item">The item.</param>
+        /// <returns>The item's key.</returns>
+        internal TKey Next(out T item)
+        {
+            Leaf leaf = _leaf!;
+            item = leaf.Items[_offset];
+            TKey key = leaf.Keys[_offset];
+            if (++_offset == leaf.Count)
+            {
+                _leaf = NextLeaf(leaf);
+                _offset = 0;
+            }
+
+            return key;
         }
     }
 

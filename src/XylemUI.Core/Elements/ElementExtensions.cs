@@ -1329,6 +1329,59 @@ public static partial class ElementExtensions
         where TKey : notnull
     {
         ArgumentNullException.ThrowIfNull(render);
+        UiTree tree = StartVirtual(container, items, key, ref state, out bool horizontal);
+        VirtualBlock<T, TKey>.Create(tree, container.Node, items, key, render, state, options ?? new VirtualOptions(), horizontal);
+        return container;
+    }
+
+    /// <summary>
+    /// Fills an empty box that scrolls along one axis with rows for the items of a list signal it shows, as
+    /// <see cref="VirtualFor{T, TKey}(Element, IReadOnlySignal{IReadOnlyList{T}}, Func{T, TKey}, Func{IReadOnlySignal{T}, Element}, VirtualListState?, VirtualOptions?)"/>
+    /// does, with the list's keys. A splice of the list costs in proportion to the rows it changes: the rows after it move, the rows
+    /// it removes go when the batch ends unless the same batch puts their keys back, and the row at the viewport's start stays in place
+    /// (design §3.4, "並びの一部の差し替え").
+    /// </summary>
+    /// <typeparam name="T">The type of an item.</typeparam>
+    /// <typeparam name="TKey">The type of an item's key.</typeparam>
+    /// <param name="container">The box: with no child, and with exactly one axis that scrolls (<see cref="Overflow.Hidden"/> or
+    /// <see cref="Overflow.Scroll"/>).</param>
+    /// <param name="items">The items.</param>
+    /// <param name="render">Makes a row from its item's signal: a node of the box's tree with no parent. A render that throws, or
+    /// that returns a node the box cannot take, is reported to <see cref="ErrorReporting"/>, and its row is the error node (design
+    /// §2.2.2, "未処理の例外の行き先").</param>
+    /// <param name="state">The list's state, which the app reads and moves; with <see langword="null"/>, one with the box's scroll
+    /// state, or a new one.</param>
+    /// <param name="options">How the rows are made; with <see langword="null"/>, the defaults.</param>
+    /// <returns>The box, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentException">The box has children, a <c>For</c> fills it already, or it does not scroll along exactly
+    /// one axis.</exception>
+    /// <exception cref="InvalidOperationException">There is no current scope.</exception>
+    [UiThreadOnly]
+    public static Element VirtualFor<T, TKey>(
+        this Element container,
+        ListSignal<T, TKey> items,
+        Func<IReadOnlySignal<T>, Element> render,
+        VirtualListState? state = null,
+        VirtualOptions? options = null
+    )
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        ArgumentNullException.ThrowIfNull(render);
+        UiTree tree = StartVirtual(container, items, items.Key, ref state, out bool horizontal);
+        VirtualBlock<T, TKey>.Create(tree, container.Node, items, render, state, options ?? new VirtualOptions(), horizontal);
+        return container;
+    }
+
+    // Checks the box of a virtualized list and makes it one: its layout, its gap, and its list state.
+    private static UiTree StartVirtual<T, TKey>(
+        Element container,
+        IReadOnlySignal<IReadOnlyList<T>> items,
+        Func<T, TKey> key,
+        [System.Diagnostics.CodeAnalysis.NotNull] ref VirtualListState? state,
+        out bool horizontal
+    )
+    {
         UiTree tree = container.TreeOrThrow();
         LayoutStyle style = tree.Nodes.GetRef(container.Node).Layout.Style;
         bool scrollsX = style.OverflowX >= XylemUI.Overflow.Hidden;
@@ -1352,8 +1405,8 @@ public static partial class ElementExtensions
             tree.SetScrollState(container.Node, state.Scroll);
         }
 
-        VirtualBlock<T, TKey>.Create(tree, container.Node, items, key, render, state, options ?? new VirtualOptions(), scrollsX);
-        return container;
+        horizontal = scrollsX;
+        return tree;
     }
 
     /// <summary>

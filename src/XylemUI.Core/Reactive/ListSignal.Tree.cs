@@ -22,6 +22,10 @@ public sealed partial class ListSignal<T, TKey>
 
     private Node _root;
 
+    // The leaf of the last read by index and the index of its first item; null after a change of the tree.
+    private Leaf? _readLeaf;
+    private int _readStart;
+
     // A key maps to its leaf; to null while an insertion has checked it and not yet put it in a leaf.
     private SegmentedHashMap<TKey, Leaf?> _leafOf;
 
@@ -244,7 +248,7 @@ public sealed partial class ListSignal<T, TKey>
 
     // Replaces the tree and the key table with new ones that hold the items; when two keys are equal, keeps the old ones and returns
     // false.
-    private bool TryBuild(ReadOnlySpan<T> items)
+    private bool TryBuild(ReadOnlySpan<T> items, bool notify)
     {
         SegmentedHashMap<TKey, Leaf?> previous = _leafOf;
         _leafOf = new SegmentedHashMap<TKey, Leaf?>();
@@ -254,14 +258,26 @@ public sealed partial class ListSignal<T, TKey>
             return false;
         }
 
+        if (notify)
+        {
+            NotifyRemoving(0, _root.Count);
+        }
+
         _root = new Leaf();
+        _readLeaf = null;
         InsertRange(0, items);
+        if (notify)
+        {
+            NotifyInserted(0, items.Length);
+        }
+
         return true;
     }
 
     // Puts the items, whose keys are staged, before the item at an index.
     private void InsertRange(int index, ReadOnlySpan<T> items)
     {
+        _readLeaf = null;
         for (int done = 0; done < items.Length; )
         {
             int n = Math.Min(MaxInsertStep, items.Length - done);
@@ -438,6 +454,7 @@ public sealed partial class ListSignal<T, TKey>
     // Removes the items [start, start + count); their keys are already out of the key table.
     private void RemoveRange(int start, int count)
     {
+        _readLeaf = null;
         if (count == 0)
         {
             return;

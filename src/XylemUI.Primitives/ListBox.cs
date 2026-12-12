@@ -147,7 +147,7 @@ public static partial class Primitive
 {
     /// <summary>
     /// Makes a list box (design §13.1, "The list and data group"): a box that scrolls along its orientation and makes a row for each
-    /// item that shows (<see cref="ElementExtensions.VirtualFor"/>), with the selection the app keeps. Each row takes the focus, and
+    /// item that shows (<see cref="ElementExtensions.VirtualFor{T, TKey}(Element, IReadOnlySignal{IReadOnlyList{T}}, Func{T, TKey}, Func{IReadOnlySignal{T}, Element}, VirtualListState?, VirtualOptions?)"/>), with the selection the app keeps. Each row takes the focus, and
     /// Tab stops once in the list: at the row focused last, or, with none, at the first selected row, or at the first row. The keys
     /// and the presses follow the selection's mode (the table of design §13.1): the arrows, Home, End, PageUp, and PageDown move and
     /// select in a list of <see cref="SelectionMode.Single"/> and <see cref="SelectionMode.Extended"/>, and only move in one of

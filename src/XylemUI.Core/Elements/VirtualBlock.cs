@@ -9,7 +9,7 @@ namespace XylemUI;
 /// </summary>
 /// <typeparam name="T">The type of an item.</typeparam>
 /// <typeparam name="TKey">The type of an item's key.</typeparam>
-internal sealed class VirtualBlock<T, TKey> : IVirtualHost
+internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
     where TKey : notnull
 {
     private readonly UiTree _tree;
@@ -19,6 +19,12 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
     private readonly VirtualOptions _options;
     private readonly VirtualListState _state;
     private readonly bool _horizontal;
+
+    // A list signal's items (design §3.4, "並びの一部の差し替え"): the list holds the keys and their indices, the tree the lengths by
+    // index, and the splices of one batch keep the lengths of the rows they removed by key until the batch ends (question 17). Null
+    // for items given as a signal of a list, which the arrays and the Fenwick trees below hold.
+    private readonly ListSignal<T, TKey>? _list;
+    private readonly LengthTree _spliceLengths = new();
 
     // The length each key's row took when it was laid out; the keys gone, a list kept to remove them.
     private readonly Dictionary<TKey, float> _lengths = [];
@@ -34,6 +40,18 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
     private readonly List<Row> _order = [];
     private readonly List<Row> _dropped = [];
     private ScopeRef _rowsOwner;
+
+    // The lengths a list signal's splices removed in the batch, by key (question 17).
+    private SegmentedHashMap<TKey, float> _removedLengths = new();
+
+    // Whether a splice ran since the last batch ended, the anchor's index before the first splice of the batch, and whether the
+    // anchor's row was removed in it, with how far into that row the viewport started (question 18). The rows removed in the batch
+    // stay with the index -1, their scopes kept, until it ends (question 4).
+    private bool _batchOpen;
+    private int _anchorBeforeBatch;
+    private bool _anchorLost;
+    private float _lostShift;
+    private int _goneRows;
 
     // The name of the scope that made the block, which the report of a row that failed carries.
     private string? _maker;
@@ -97,11 +115,13 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
         Func<IReadOnlySignal<T>, Element> render,
         VirtualListState state,
         VirtualOptions options,
-        bool horizontal
+        bool horizontal,
+        ListSignal<T, TKey>? list
     )
     {
         _tree = tree;
         _box = box;
+        _list = list;
         _key = key;
         _render = render;
         _state = state;
@@ -116,10 +136,15 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
     public bool Horizontal => _horizontal;
 
     // The length a row not measured yet takes: the option's, the mean of the rows measured, or 0 when neither is known yet.
-    private float Estimate => _options.EstimatedExtent ?? (_measuredRows > 0 ? (float)(_measuredTotal / _measuredRows) : 0);
+    private float Estimate => _options.EstimatedExtent ?? (MeasuredRows > 0 ? (float)(MeasuredTotal / MeasuredRows) : 0);
 
     // Whether a position can be found for an index other than the anchor's: a length is known for the rows not measured.
-    private bool EstimateKnown => _options.FixedExtent is not null || _options.EstimatedExtent is not null || _measuredRows > 0;
+    private bool EstimateKnown => _options.FixedExtent is not null || _options.EstimatedExtent is not null || MeasuredRows > 0;
+
+    // The sum of the measured lengths, and the number of measured rows.
+    private double MeasuredTotal => _list is null ? _measuredTotal : _spliceLengths.MeasuredLength;
+
+    private int MeasuredRows => _list is null ? _measuredRows : _spliceLengths.MeasuredRows;
 
     /// <summary>
     /// Makes a block in a scope of its own under the current one, as <c>For</c> does: the owner of the rows, a scope whose cleanup
@@ -144,7 +169,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
         bool horizontal
     )
     {
-        var block = new VirtualBlock<T, TKey>(tree, box, key, render, state, options, horizontal);
+        var block = new VirtualBlock<T, TKey>(tree, box, key, render, state, options, horizontal, null);
         tree.SetVirtualHost(box, block);
         state.Host = block;
         block._maker = Scope.NameOf(Scope.CurrentRef);
@@ -159,13 +184,52 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
         );
     }
 
+    /// <summary>
+    /// Makes a block for a list signal's items, as the other <c>Create</c> does: the block takes the list's splices where they happen,
+    /// and an effect that reads the list ends each batch's splices (design §3.4, "並びの一部の差し替え").
+    /// </summary>
+    /// <param name="tree">The tree the box is in.</param>
+    /// <param name="box">The box, with no child.</param>
+    /// <param name="items">The items.</param>
+    /// <param name="render">Makes a row from its item's signal.</param>
+    /// <param name="state">The list's state.</param>
+    /// <param name="options">How the rows are made.</param>
+    /// <param name="horizontal">Whether the box scrolls along the horizontal axis.</param>
+    internal static void Create(
+        UiTree tree,
+        NodeHandle box,
+        ListSignal<T, TKey> items,
+        Func<IReadOnlySignal<T>, Element> render,
+        VirtualListState state,
+        VirtualOptions options,
+        bool horizontal
+    )
+    {
+        var block = new VirtualBlock<T, TKey>(tree, box, items.Key, render, state, options, horizontal, items);
+        tree.SetVirtualHost(box, block);
+        state.Host = block;
+        block._maker = Scope.NameOf(Scope.CurrentRef);
+        _ = Scope.Create(
+            () =>
+            {
+                _ = Scope.Create(() => block._rowsOwner = Scope.CurrentRef, "VirtualFor rows");
+                _ = Scope.Create(() => Scope.OnCleanup(block.Teardown), "VirtualFor teardown");
+                block._count = items.Count;
+                block._spliceLengths.Reset(block._count);
+                items.AddListener(block);
+                _ = Effect.Create(() => block.Settle(items.Get()));
+            },
+            "VirtualFor"
+        );
+    }
+
     /// <inheritdoc/>
     public int Count => _count;
 
     /// <inheritdoc/>
     public bool IndexOf(NodeHandle row, out int index)
     {
-        if (_rowOf.TryGetValue(row, out Row? r))
+        if (_rowOf.TryGetValue(row, out Row? r) && r.Index >= 0)
         {
             index = r.Index;
             return true;
@@ -209,7 +273,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
     {
         int index = _stickyIndex[slot];
         shift = _stickyAt[slot] - PositionOf(index);
-        return _rows.TryGetValue(_keys[index], out Row? row) ? row.Node : default;
+        return _rows.TryGetValue(KeyAt(index), out Row? row) ? row.Node : default;
     }
 
     /// <inheritdoc/>
@@ -247,7 +311,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
     /// <inheritdoc/>
     public int OutlineId(int index)
     {
-        TKey key = _keys[index];
+        TKey key = KeyAt(index);
         if (!_outlineIds.TryGetValue(key, out int id))
         {
             id = _nextOutlineId++;
@@ -268,13 +332,23 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
     }
 
     /// <inheritdoc/>
-    public NodeHandle RowOf(int index) => _rows.TryGetValue(_keys[index], out Row? row) ? row.Node : default;
+    public NodeHandle RowOf(int index) => _rows.TryGetValue(KeyAt(index), out Row? row) ? row.Node : default;
 
     /// <inheritdoc/>
     public void Measured(int index, float extent)
     {
         if (_options.FixedExtent is not null || (uint)index >= (uint)_count)
         {
+            return;
+        }
+
+        if (_list is not null)
+        {
+            if (_spliceLengths.Get(index) != extent)
+            {
+                _spliceLengths.Set(index, extent);
+            }
+
             return;
         }
 
@@ -355,6 +429,12 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
         for (int i = _order.Count - 1; i >= 0; i--)
         {
             Row row = _order[i];
+            if (row.Index < 0)
+            {
+                // A row removed by a splice of a batch that has not ended stays until it ends (design §3.4, "当てる時").
+                continue;
+            }
+
             bool wanted = row.Index >= first && row.Index <= last;
             if (wanted || row.Sticky || Held(row))
             {
@@ -369,7 +449,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
 
         for (int index = first; index >= 0 && index <= last; index++)
         {
-            if (!_rows.ContainsKey(_keys[index]))
+            if (!_rows.ContainsKey(KeyAt(index)))
             {
                 Make(index);
                 changed = true;
@@ -503,10 +583,10 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
         }
 
         SyncAnchor();
-        bool measured = _rows.TryGetValue(_keys[index], out Row? row) && row.Live;
+        bool measured = _rows.TryGetValue(KeyAt(index), out Row? row) && row.Live;
         PlaceIndex(index, align);
         _hasPending = !measured;
-        _pendingKey = _keys[index];
+        _pendingKey = KeyAt(index);
         _pendingAlign = align;
         float offset = AnchorOffset();
         Vector2 now = _state.Scroll.OffsetValue;
@@ -548,11 +628,11 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
             return false;
         }
 
-        bool made = !_rows.TryGetValue(_keys[index], out Row? row);
+        bool made = !_rows.TryGetValue(KeyAt(index), out Row? row);
         if (made)
         {
             Make(index);
-            row = _rows[_keys[index]];
+            row = _rows[KeyAt(index)];
             Relink();
             Invalidation.MarkMaterialized(_tree, _box);
         }
@@ -589,7 +669,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
         bool made = false;
         for (int index = from.Index + step; index != stop && index >= 0 && index < _count; index += step)
         {
-            if (_rows.ContainsKey(_keys[index]))
+            if (_rows.ContainsKey(KeyAt(index)))
             {
                 continue;
             }
@@ -761,6 +841,219 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
         }
     }
 
+    // The key and the item at an index.
+    private TKey KeyAt(int index) => _list is null ? _keys[index] : _list.KeyAt(index);
+
+    private T ItemAt(int index) => _list is null ? _items[index] : _list[index];
+
+    /// <inheritdoc/>
+    void IListSpliceListener.Removing(int start, int count)
+    {
+        BeginSplice();
+        ListSignal<T, TKey> list = _list!;
+
+        // The measured lengths of the rows removed, kept by key until the batch ends (question 17).
+        if (_options.FixedExtent is null && _spliceLengths.MeasuredRows > 0)
+        {
+            LengthTree.Reader lengths = _spliceLengths.From(start);
+            ListSignal<T, TKey>.Reader keys = list.From(start);
+            for (int j = 0; j < count; j++)
+            {
+                float length = lengths.Next();
+                TKey key = keys.Next(out _);
+                if (!float.IsNaN(length))
+                {
+                    _ = _removedLengths.TryAdd(key, length);
+                }
+            }
+        }
+
+        _spliceLengths.Remove(start, count);
+        _count -= count;
+        int end = start + count;
+        foreach (Row row in _order)
+        {
+            if (row.Index >= end)
+            {
+                row.Index -= count;
+            }
+            else if (row.Index >= start)
+            {
+                row.Index = -1;
+                row.Live = false;
+                row.Sticky = false;
+                _goneRows++;
+            }
+        }
+
+        if (_anchor >= end)
+        {
+            _anchor -= count;
+        }
+        else if (_anchor >= start)
+        {
+            if (!_anchorLost)
+            {
+                _anchorLost = true;
+                _lostShift = _shift;
+            }
+
+            _anchor = start;
+            _shift = 0;
+        }
+
+        Spliced();
+    }
+
+    /// <inheritdoc/>
+    void IListSpliceListener.Inserted(int start, int count)
+    {
+        BeginSplice();
+        _spliceLengths.Insert(start, count);
+        _count += count;
+        foreach (Row row in _order)
+        {
+            if (row.Index >= start)
+            {
+                row.Index += count;
+            }
+        }
+
+        if (_anchor > start || (!_anchorLost && _anchor == start && _count > count))
+        {
+            _anchor += count;
+        }
+
+        // A key removed earlier in the batch and put back takes its row, its scope kept, and its measured length again.
+        if (_goneRows > 0 || _removedLengths.Count > 0)
+        {
+            ListSignal<T, TKey>.Reader keys = _list!.From(start);
+            for (int j = 0; j < count; j++)
+            {
+                TKey key = keys.Next(out T item);
+                if (_removedLengths.Count > 0 && _removedLengths.TryGetValue(key, out float length))
+                {
+                    _spliceLengths.Set(start + j, length);
+                    _ = _removedLengths.Remove(key);
+                }
+
+                if (_goneRows > 0 && _rows.TryGetValue(key, out Row? row) && row.Index < 0)
+                {
+                    row.Index = start + j;
+                    _goneRows--;
+                    if (default(T) is not null || !ReferenceEquals(row.Item, item))
+                    {
+                        row.Item = item;
+                        row.Value.Set(item);
+                    }
+                }
+            }
+        }
+
+        Spliced();
+    }
+
+    // The first splice of a batch notes the anchor before it, at the position the scroll state holds.
+    private void BeginSplice()
+    {
+        if (_batchOpen)
+        {
+            return;
+        }
+
+        SyncAnchor();
+        _batchOpen = true;
+        _anchorBeforeBatch = _anchor;
+    }
+
+    // After a splice: the places of the rows that stay at the start name indices from before it, and the rows are laid out again.
+    private void Spliced()
+    {
+        _stickyCount = 0;
+        foreach (Row row in _order)
+        {
+            row.Stuck = false;
+        }
+
+        _changed = true;
+        if (_tree.Nodes.IsAlive(_box))
+        {
+            Invalidation.MarkMaterialized(_tree, _box);
+        }
+    }
+
+    // The end of a batch of splices, in the effect that reads the list: the rows whose keys did not come back go, the lengths kept
+    // for them are dropped, and the anchor follows its key or takes the index it had before the batch (questions 4, 17, and 18).
+    private void Settle(IReadOnlyList<T> items)
+    {
+        _ = items;
+        Computation? running = ReactiveRuntime.Current;
+        ReactiveRuntime.Current = null;
+        try
+        {
+            if (_goneRows > 0)
+            {
+                for (int i = _order.Count - 1; i >= 0; i--)
+                {
+                    Row row = _order[i];
+                    if (row.Index < 0)
+                    {
+                        _tree.Focus.Lose(row.Node);
+                        Drop(i);
+                    }
+                }
+
+                _goneRows = 0;
+            }
+
+            if (_removedLengths.Count > 0)
+            {
+                _removedLengths = new SegmentedHashMap<TKey, float>();
+            }
+
+            if (_anchorLost)
+            {
+                int at = _hasAnchorKey ? _list!.IndexOf(_anchorKey!) : -1;
+                if (at >= 0)
+                {
+                    _anchor = at;
+                    _shift = _lostShift;
+                }
+                else
+                {
+                    _anchor = Math.Clamp(_anchorBeforeBatch, 0, Math.Max(0, _count - 1));
+                    _shift = 0;
+                    SetAnchorKey();
+                }
+
+                _anchorLost = false;
+            }
+            else if (!_hasAnchorKey || _count == 0)
+            {
+                _anchor = Math.Clamp(_anchor, 0, Math.Max(0, _count - 1));
+                SetAnchorKey();
+            }
+
+            // A move by index whose item went has no row to place.
+            if (_hasPending && _list!.IndexOf(_pendingKey!) < 0)
+            {
+                _hasPending = false;
+            }
+
+            _batchOpen = false;
+            Relink();
+            _changed = true;
+            if (_tree.Nodes.IsAlive(_box))
+            {
+                Invalidation.MarkMaterialized(_tree, _box);
+            }
+        }
+        finally
+        {
+            ReactiveRuntime.Current = running;
+        }
+    }
+
     // The range of indices to lay out: those whose rows meet the viewport with the cache extent before and after it, at the anchor's
     // position. With no length known for a row not measured, the anchor's row alone, which the next round measures. A later round
     // makes at least twice as many rows more than the one before on a side that grows, so that rows much shorter than their estimate
@@ -806,6 +1099,24 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
             return Math.Clamp((int)(position / (fixedExtent + _gap)), 0, _count - 1);
         }
 
+        if (_list is not null)
+        {
+            // The tree finds the row in the logarithm of the count; the steps after it make the answer the binary search's below,
+            // which compares the positions in float.
+            int at = _spliceLengths.IndexAt(position, Estimate, _gap);
+            while (at > 0 && PositionOf(at) > position)
+            {
+                at--;
+            }
+
+            while (at + 1 < _count && PositionOf(at + 1) <= position)
+            {
+                at++;
+            }
+
+            return at;
+        }
+
         int low = 0;
         int high = _count - 1;
         while (low < high)
@@ -832,7 +1143,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
             return fixedExtent;
         }
 
-        float measured = _extents[index];
+        float measured = _list is null ? _extents[index] : _spliceLengths.Get(index);
         return float.IsNaN(measured) ? Estimate : measured;
     }
 
@@ -866,7 +1177,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
     private void SetAnchorKey()
     {
         _hasAnchorKey = _count > 0;
-        _anchorKey = _hasAnchorKey ? _keys[_anchor] : default;
+        _anchorKey = _hasAnchorKey ? KeyAt(_anchor) : default;
     }
 
     private float OffsetOnAxis(Vector2 offset) => _horizontal ? offset.X : offset.Y;
@@ -916,7 +1227,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
     // that returns a node the box cannot take, is reported, and the row is the error node.
     private void Make(int index)
     {
-        T item = _items[index];
+        T item = ItemAt(index);
         Signal<T> value = Signal.Create(item);
         Element element = default;
         UiTree? previousTree = UiTree.Current;
@@ -954,7 +1265,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
             Scope.Exit(previousScope);
         }
 
-        var row = new Row(_keys[index], element.Node, scope, value, item) { Index = index, Live = true };
+        var row = new Row(KeyAt(index), element.Node, scope, value, item) { Index = index, Live = true };
         _rows[row.Key] = row;
         _rowOf[row.Node] = row;
         _order.Add(row);
@@ -1070,6 +1381,11 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
     // The measured lengths of the rows before an index, and their number.
     private (double Length, int Rows) SumBefore(int index)
     {
+        if (_list is not null)
+        {
+            return _spliceLengths.SumBefore(index);
+        }
+
         double length = 0;
         int rows = 0;
         for (int i = Math.Min(index, _count); i > 0; i -= i & -i)
@@ -1216,10 +1532,10 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
         for (int slot = 0; slot < _stickyCount; slot++)
         {
             int index = _stickyIndex[slot];
-            if (!_rows.TryGetValue(_keys[index], out Row? row))
+            if (!_rows.TryGetValue(KeyAt(index), out Row? row))
             {
                 Make(index);
-                row = _rows[_keys[index]];
+                row = _rows[KeyAt(index)];
                 row.Live = index >= first && index <= last;
                 changed = true;
             }
@@ -1242,7 +1558,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
     {
         for (int slot = 0; slot < _stickyCount; slot++)
         {
-            if (_rows.TryGetValue(_keys[_stickyIndex[slot]], out Row? before))
+            if (_rows.TryGetValue(KeyAt(_stickyIndex[slot]), out Row? before))
             {
                 before.Stuck = false;
             }
@@ -1253,7 +1569,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
         for (int slot = 0; slot < _stickyCount; slot++)
         {
             int index = _stickyIndex[slot];
-            if (_rows.TryGetValue(_keys[index], out Row? row) && (row.Live || row.Sticky))
+            if (_rows.TryGetValue(KeyAt(index), out Row? row) && (row.Live || row.Sticky))
             {
                 row.Stuck = true;
                 _stickyIndex[kept] = index;
@@ -1272,6 +1588,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
     // The block goes away: the focus inside its rows is lost, the rows leave the box in one pass, and the box is no list any more.
     private void Teardown()
     {
+        _list?.RemoveListener(this);
         if (!_tree.Nodes.IsAlive(_box))
         {
             return;
