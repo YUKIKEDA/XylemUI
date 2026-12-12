@@ -1972,6 +1972,15 @@ public sealed record ToastRequest(string Title)
 
 public readonly record struct ToastAction(string Label, Action OnInvoke);
 
+// 進み具合のダイアログ（決定（問い 16））。DialogHost に足す。options の中身は提案（問い 19）
+// public Task ProgressAsync(string title, Func<IProgress<double?>, CancellationToken, Task> work, ProgressDialogOptions? options = null);
+public sealed record ProgressDialogOptions
+{
+    public string? Message { get; init; }
+    public string? CancelLabel { get; init; }   // null は行 LC4 の「キャンセル」
+    public DialogOptions? Dialog { get; init; }
+}
+
 public sealed class ToastHandle
 {
     public void Close();
@@ -2010,6 +2019,9 @@ public sealed class ToastHandle
   - 決定（[問い 15](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）: 役は Dialog（`Modal` なし）で、名前は題である。行 B7 の Flyout と同じ役である。WinUI は、light dismiss がオンなら Window、オフなら Pane にし（`controls/dev/TeachingTip/TeachingTipAutomationPeer.cpp` 17〜26 行目）、開いた時に通知のイベントを出す（105〜119 行目）。命令で読ませる口は行 AX5 なので、この行は開いた時の読み上げをライブリージョン（Polite）で出す
 - **進み具合のダイアログ:** 行 B7 の Dialog とこの行の `Progress` の上に作る（行 B7 の Grill の 1 巡目の 16）。役は Dialog と Modal で、中に役 ProgressBar の節を持つ。取り消しのボタンは行 B7 のボタンの並びの取り消し（`DialogButtonKind.Cancel`）で、Esc でも押される（§13.1「ダイアログとフライアウトの組」の「キー」）。文言は行 LC4 の「キャンセル」である
   - 決定（[問い 16](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）: `DialogHost` に `ProgressAsync(string title, Func<IProgress<double?>, CancellationToken, Task> work, ProgressDialogOptions? options = null)` を足す。作業の `Task` が終わると閉じ、取り消しのボタンは `CancellationToken` を取り消す。`IProgress<double?>` の null は不定である。Qt の `QProgressDialog` は、既定で値が最大に届くと元に戻して閉じる（`autoReset` と `autoClose`、`qprogressdialog.cpp` 64〜65・558・661 行目）
+  - 提案（設計の PR #1303 の問い 19。オーナーの確認待ち）: `ProgressDialogOptions` は、本文 `Message`（null は無し）、取り消しのボタンの文言 `CancelLabel`（null は行 LC4 の「キャンセル」）、`Dialog`（`DialogOptions?`、行 B7 の `MessageOptions.Dialog` と同じ）を持つ
+  - 提案（問い 20。オーナーの確認待ち）: 取り消しのボタンを押すと、`CancellationToken` を取り消し、ボタンを使えなくし、作業の `Task` が終わるまでダイアログを開いたままにする。閉じるのは作業が終わった時だけで、問い 17 と同じく、作業の途中の窓に操作が届かない
+  - 提案（問い 21。オーナーの確認待ち）: 作業が投げた例外は、ダイアログを閉じてから、`ProgressAsync` の返す `Task` に載せる。取り消しで作業が `OperationCanceledException` を投げた時は、その `Task` を取り消し済みで終える
   - 決定（[問い 17](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）: 開くまでの待ちを持たず、呼んだらすぐ開く。Qt は既定で 4,000 ms 待ち、早く終わる作業ではダイアログを出さない（`qprogressdialog.cpp` 32・710〜720 行目）。待つ間はモーダルが無いので、利用者は作業の途中の窓を操作できる
 - **テーマだけの部品:** InfoBadge、Skeleton、空の状態、結果の画面、数値の強調、時系列、キーと値の一覧は、Theme.Fluent に置き、Primitive を持たない。Skeleton の上を流れる光（shimmer）の動きは、不定の進み具合と同じく、動きを減らす設定の間は止める。Fluent v9 も止める（`react-skeleton/library/src/components/SkeletonItem/useSkeletonItemStyles.styles.ts` 46 行目）
 - **文言（行 LC4 に足す）:** 閉じる（InfoBar・通知・TeachingTip の閉じるボタン）、キャンセル（進み具合のダイアログ）、不定・一時停止・エラー（進み具合の名前の前、問い 11・12）。Flutter の訳がある鍵は、行 LC4 の取り込みの道具で Flutter の訳を使う
