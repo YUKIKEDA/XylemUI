@@ -291,6 +291,10 @@ internal sealed partial class WindowFrames
                 break;
             }
 
+            // The effect's request asked for the next frame, unless it marked a node whose request was put back after an exception
+            // (the request was there, so the mark added none and asked for nothing): a later pass always runs with the next frame
+            // asked for, so that what its watchers write joins that request (design §3.4.1).
+            _tree.NoteWork();
             laidOut = LayOut(popups, ref mainLayout);
             layout |= laidOut;
             LayoutPasses++;

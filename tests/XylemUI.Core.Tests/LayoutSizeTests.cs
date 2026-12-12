@@ -559,6 +559,84 @@ public sealed class LayoutSizeTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// An effect that marks again the node whose request was put back after an exception runs a second pass, and the next frame is
+    /// asked for, as after any other change an effect makes: the mark found the request there and asked for no frame of its own.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The reports the test takes (HeadlessSession.TakeExceptions). A window 400 x 300 whose root is a column holding a box with a
+    ///   state, 10 or 20 high by a signal, and an anchor whose open popup holds a leaf whose measure function throws while a flag is
+    ///   set (the popup's root is a layout request of its own). An effect reads the size and, when the box is 20 high, clears the flag
+    ///   and marks the leaf's size changed: the mark reaches the popup's root, whose request was put back.
+    ///
+    /// Steps:
+    /// - Mount; run the frame. Set the flag; mark the leaf's size changed and make the box 20 high; run the frame.
+    ///
+    /// Expected:
+    /// - One exception is reported; the frame ran 2 layout passes, the leaf is laid out 10 x 10, no request is left, and the next
+    ///   frame is asked for.
+    /// </remarks>
+    [Fact]
+    public void EffectThatMarksARequestPutBack_RunsASecondPass_AndAsksForTheNextFrame() =>
+        ui.Invoke(() =>
+        {
+            var reported = new List<Exception>();
+            try
+            {
+                using var scene = new Scene();
+                bool throws = false;
+                NodeHandle leaf = default;
+                Signal<float> height = Signal.Create(10f);
+                var state = new LayoutSizeState();
+                Signal<bool> open = Signal.Create(true);
+                scene.Mount(() =>
+                {
+                    Element box = Box().Width(10).LayoutSize(state);
+                    _ = Effect.Create(() => _ = box.Height(height.Get()));
+                    _ = Effect.Create(() =>
+                    {
+                        if (state.Size.Get().Height == 20 && throws)
+                        {
+                            throws = false;
+                            Invalidation.Invalidate(scene.Tree, leaf, ChangeKind.Size);
+                        }
+                    });
+                    Element anchor = Box()
+                        .Width(10)
+                        .Height(10)
+                        .Popup(open, () =>
+                        {
+                            Element holder = Column().AlignItems(AlignItems.FlexStart);
+                            leaf = scene.Tree.CreateNode(new LayoutStyle(), (_, _) =>
+                                throws ? throw new InvalidOperationException("Thrown on purpose.") : MeasureResult.Of(10, 10)
+                            );
+                            scene.Tree.AppendChild(holder.Node, leaf);
+                            return holder;
+                        });
+                    return Column(box, anchor).AlignItems(AlignItems.FlexStart);
+                });
+                scene.Scheduler.Run();
+
+                throws = true;
+                Invalidation.Invalidate(scene.Tree, leaf, ChangeKind.Size);
+                height.Set(20);
+                scene.Scheduler.Run();
+
+                reported.AddRange(HeadlessSession.TakeExceptions().Select(report => report.Exception));
+                _ = Assert.Single(reported);
+                Assert.Equal(2, scene.Frames.LayoutPasses);
+                Rect rect = scene.Tree.GetRect(leaf);
+                Assert.Equal((10f, 10f), (rect.Width, rect.Height));
+                Assert.Empty(scene.Tree.LayoutRoots);
+                Assert.True(scene.Scheduler.Pending);
+            }
+            finally
+            {
+                reported.AddRange(HeadlessSession.TakeExceptions().Select(report => report.Exception));
+            }
+        });
+
+    /// <summary>
     /// A frame that resizes a tree with a layout size state, whose effect reads the size and changes no tree, allocates nothing.
     /// </summary>
     /// <remarks>
