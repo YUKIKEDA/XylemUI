@@ -891,7 +891,7 @@ public sealed class DateTimeFieldTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A field of the time 13:05 in a required form field labelled "At".
+    /// - A time picker of 13:05, whose field is the field of a time, in a required form field labelled "At".
     ///
     /// Steps:
     /// - Empty the minutes, press Enter; read the message and the group.
@@ -910,7 +910,7 @@ public sealed class DateTimeFieldTests
         Signal<TimeOnly?> value = Signal.Create<TimeOnly?>(new TimeOnly(13, 5));
         FieldParts parts = default;
         await using Scene scene = await Scene.StartAsync(() =>
-            Field(Elements.Text("At"), () => TimeField(value), new FieldOptions { Required = true, Layout = p => Laid(parts = p) })
+            Field(Elements.Text("At"), () => TimePicker(value), new FieldOptions { Required = true, Layout = p => Laid(parts = p) })
         );
 
         _ = scene.App.Focus(scene.Segment(1));
