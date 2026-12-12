@@ -125,9 +125,10 @@ public sealed partial class ListBoxTests
     /// - A multiple list with a preview of its own; the handler records the requests.
     ///
     /// Steps:
-    /// - Drag i2 to i5's second half, then beside the list (x 300, where no auto-scroll runs); read the rows shifted; release. Drag i2 to i5's second half,
-    ///   press Esc, release. Drag i2 to i2's second half (y 75, after y 85), and release. Drag i2 to i2's first half (y 65, after
-    ///   y 85), and release. Settle and read the rows shifted after each release.
+    /// - Drag i2 to i5's second half, then beside the list (x 300, where no auto-scroll runs: below the list, the edge's auto-scroll
+    ///   asks for a frame on every frame after the list reaches its end, Issue #1241, so the settles would not end); read the rows
+    ///   shifted; release. Drag i2 to i5's second half, press Esc, release. Drag i2 to i2's second half (y 75, after y 85), and
+    ///   release. Drag i2 to i2's first half (y 65, after y 85), and release. Settle and read the rows shifted after each release.
     ///
     /// Expected:
     /// - No request; no row shifted once the pointer left the list, and none after each release.
