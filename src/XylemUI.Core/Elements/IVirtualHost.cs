@@ -253,6 +253,12 @@ internal interface IVirtualHost : IVirtualizedFocusHost
     /// <param name="rect">The rectangle, in the coordinates of the box's border box with its content not scrolled, the coordinates
     /// the rows are laid out in; <see langword="null"/> hides the node.</param>
     void PlaceOverlay(Rect? rect);
+
+    /// <summary>
+    /// Takes the end of a drag or a fling of the box's scroll: a list whose rows loop comes to rest with a row at the middle
+    /// (design §3.4, "回る一覧"); any other list does nothing.
+    /// </summary>
+    void ScrollEnded();
 }
 
 /// <summary>

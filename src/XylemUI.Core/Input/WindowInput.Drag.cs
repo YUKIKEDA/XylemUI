@@ -413,6 +413,10 @@ internal sealed partial class WindowInput
         _ = _drags.Remove(drag);
         drag.Flinging = false;
         _spareDrags.Push(drag);
+        if (_tree.Nodes.IsAlive(drag.Container))
+        {
+            _tree.VirtualHostOf(drag.Container)?.ScrollEnded();
+        }
     }
 
     // The drag of one scroll container: its axes, the pointers on it in the order they came, the one that drives it, and its fling
