@@ -883,16 +883,16 @@ public sealed record TabStripOptions<T>
     public SemanticsOrientation Orientation { get; init; } = SemanticsOrientation.Horizontal;   // 縦の帯（9 巡目）
     public TabSelection Selection { get; init; }                 // 既定は Automatic。実装の 4（Stepper）で足す
     public Func<T, bool>? IsEnabled { get; init; }               // null はいつも使える（1 巡目の 3）
-    public Func<T, bool>? IsClosable { get; init; }              // null は閉じられない（1 巡目の 3。WinUI の IsClosable）。実装の 3 で足す
-    public Action<T>? CloseRequested { get; init; }              // 閉じる要求（9 巡目）。一覧から消すのはアプリ。実装の 3 で足す
-    public Action<T, int>? MoveRequested { get; init; }          // 並べ替えの要求（新しい位置）。決定（PR #1091 の問い 2）。実装の 3 で足す
+    public Func<T, bool>? IsClosable { get; init; }              // null は閉じられない（1 巡目の 3。WinUI の IsClosable）。実装の 3 で足した
+    public Action<T>? CloseRequested { get; init; }              // 閉じる要求（9 巡目）。一覧から消すのはアプリ。実装の 3 で足した
+    public Action<T, int>? MoveRequested { get; init; }          // 並べ替えの要求（取り除いてから入れる位置。PR #1237 のレビューの後の決定の 1）。決定（PR #1091 の問い 2）。実装の 3 で足した
     public Func<Element>? Leading { get; init; }                 // 帯の前の口（1 巡目の 5）
     public Func<Element>? Trailing { get; init; }                // 帯の後ろの口（1 巡目の 5）
     public Func<ScrollButtonLook, Element>? ScrollButton { get; init; }   // あふれた時のスクロールのボタンの見た目（2 巡目の 8）。null はボタンを作らない（提案）
-    public Func<Element>? CloseButton { get; init; }             // 閉じるボタンの中身（アイコン）。ボタンは部品が作る（4 巡目の 3）。実装の 3 で足す
+    public Func<Element>? CloseButton { get; init; }             // 閉じるボタンの中身（アイコン）。ボタンは部品が作る（4 巡目の 3）。実装の 3 で足した
 }
 
-// 状態はシグナルで渡す（オーナーの決定。下の「見た目の関数に渡す状態」）。IsClosable と CloseButton は実装の 3 で足す
+// 状態はシグナルで渡す（オーナーの決定。下の「見た目の関数に渡す状態」）。IsClosable と CloseButton は実装の 3 で足した（CloseButton は閉じるボタンを作らない時とドラッグのプレビューで null）
 public readonly record struct TabLook<T>(IReadOnlySignal<T> Item, IReadOnlySignal<bool> IsSelected, IReadOnlySignal<bool> IsEnabled,
     IReadOnlySignal<bool> IsClosable, Element? CloseButton);
 public enum ScrollDirection : byte { Backward, Forward }
@@ -969,8 +969,26 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
 - **帯の口（1 巡目の 5 で決定）:** 帯の前と後ろに `Leading`・`Trailing` の口を置く。「追加」のボタンは部品に持たせず、アプリが後ろの口に置く普通のボタンにし、帯の矢印の輪には入れない（APG は tablist の中に役 tab の要素だけを置く）。WinUI は `TabStripHeader`・`TabStripFooter` を持ち（`TabView.idl` 113〜117 行目）、zed の `TabBar` は `start_children`・`end_children` を持つ（`crates/ui/src/components/tab_bar.rs` 10〜12 行目）
 - **閉じること（9 巡目。中ボタンは 1 巡目の 6 で決定）:** 閉じる操作は `CloseRequested` の要求として出し、一覧から消すのはアプリである（WinUI の `TabCloseRequested`）。閉じられるタブ（`IsClosable`）は、閉じるボタン、Delete、Ctrl+F4、中ボタンの押して離す操作で要求を出す。中ボタンは、WinUI がポインタを捕まえて離した時に `RequestClose` を呼び（`TabViewItem.cpp` 418〜425・449〜459 行目）、zed もクリックで閉じる（`crates/workspace/src/pane.rs` 2942〜2944 行目）
   - 閉じるボタンは Tab で止まらない（WinUI の `TabView.xaml` 576 行目の `IsTabStop="False"`）。タブの子の Button として a11y の木に残す（2 巡目の 7 で決定）
+  - **実装の 3 つ目で決めたこと（2026-12-12、オーナーが問い 1〜9 をすべて推奨のとおりに決定。[Issue #1089 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7642620371)）:** 下では「実装の 3 つ目の問い N」と書く
+    - **中ボタン（問い 5）:** タブの上で押し、同じタブの上で離した時だけ閉じる要求を出す（zed の `on_aux_click`、`pane.rs` 2942〜2951 行目。左ボタンのクリックと同じ）。WinUI は捕まえたポインタを離した位置を見ずに閉じる（`TabViewItem.cpp` 449〜459 行目）が、押した後で外して離せば取り消せる形を採る。押しても選ばず、フォーカスも動かさない
+    - **閉じた後のフォーカス（問い 6）:** 閉じたタブ（その閉じるボタンを含む）にフォーカスがあったら、アプリが一覧から消した後に選び直したタブへ動かす。WinUI も次、無ければ前のフォーカスできるタブへ動かし（`TabView.cpp` 1017〜1086 行目）、選び直しの規則（次、無ければ前）と同じタブになる。閉じたタブの中身にフォーカスがあったら（中身からの Ctrl+F4、閉じるボタンの押下）、Ctrl+Tab と同じく、新しい中身で最後にフォーカスのあったノード、無ければ最初のノード、無ければタブへ動かす。どちらも、部品が出した要求の後の一覧の変化にだけ働く
+    - **閉じるボタン（問い 7）:** `TabStripOptions.CloseButton`・`IsClosable`・`CloseRequested` がそろった時だけ、各タブにボタンを作って `TabLook.CloseButton` で渡す（そろわない時は null）。今閉じられないタブではボタンを `Hidden` にする（WinUI の `UpdateCloseButton` は `IsClosable` が false なら Collapsed、`TabViewItem.cpp` 251〜258 行目）。押してもフォーカスを動かさず、タブも選ばない
+    - **キーと動作（問い 8）:** 帯の Delete は動作 `tabstrip::Close`、Tabs の Ctrl+F4 は `tabs::Close` である。閉じられないタブ、`CloseRequested` が無い時は、キーを祖先へ渡す（WinUI の Ctrl+F4 は閉じられない時に Handled を立てない、`TabView.cpp` 1547〜1566 行目）
   - 閉じるボタンは部品が作る（押した時の閉じる要求、名前、Tooltip、Tab で止まらないこと、a11y の子）。中身（アイコン）は `TabStripOptions.CloseButton` で受け、できたボタンを `TabLook.CloseButton` で `tab` の関数に渡し、テーマがタブの中に置く。4 巡目の 3 で決定。zed もペインが閉じるボタンを作り（`crates/workspace/src/pane.rs` 3021 行目）、`Tab` の `end_slot` に渡す（`crates/ui/src/components/tab.rs` 74 行目）
 - **並べ替え（9 巡目）:** キー（Ctrl+Shift+PageUp・PageDown）と行 DD1 のドラッグで並べ替える。一覧はアプリのシグナルなので、部品は `MoveRequested(item, newIndex)` を出し、アプリが一覧を書き換える。決定（PR #1091 の問い 2）。閉じることと同じく、一覧を持つ側が書く形である
+  - **実装の 3 つ目で決めたこと（上の「閉じること」と同じコメント）:**
+    - **落とす位置（問い 1）:** タブの上に落とすと、そのタブの位置へ動かす（zed の `handle_tab_drop(ix)`、`pane.rs` 2983〜2987 行目）。帯の中でタブの外に落とすと末尾へ動かす（同 3716〜3719 行目の `items.len()`）。ドラッグ中のポインタの動きでは位置を計算しない
+    - **動かす時（問い 2）:** 落とした時に 1 回だけ `MoveRequested` を出す（zed）。ドラッグ中に並びを動かさない
+    - **ドラッグ中の見た目（問い 3）:** プレビューは、`tab` の関数をもう一度呼んで作ったタブの見た目である（zed の `DraggedTab` の `Render` はタブを描く、`pane.rs` 5055〜5080 行目）。プレビューの `TabLook.CloseButton` は null である。落とし先のタブには DD1 の drag-over の状態（`DragOver` のスタイル）だけを付け、公開の型は足さない
+    - **ドラッグできる範囲（問い 4）:** 同じ帯の中だけである。値は部品の内部の型で、ほかの帯とアプリの落とし先は受けない。帯の間の移動と帯の外へ出すことは行 DK1 である。`MoveRequested` の無い帯はドラッグを作らない。使えないタブはドラッグを始めない（Disabled のノードは押下を受けない）が、落とし先にはなる（下の「PR #1237 のレビューの後に決めたこと」の 4）。ドラッグはタブを選ばない（DD1 ではドラッグを始めた押下はクリックにならない）
+    - **キー（問い 8）:** 端では何もせず、回らない（zed の `swap_item_left`・`swap_item_right` は端で戻る、`pane.rs` 1561〜1590 行目）。動作は `tabs::MovePrevious`・`tabs::MoveNext` で、端と `MoveRequested` の無い時はキーを祖先へ渡す
+  - **PR #1237 のレビューの後に決めたこと（2026-12-12、オーナーが 6 点とも推奨のとおりに決定。[PR #1237 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1237#issuecomment-7644295917)）:** 問い 1〜9 の答えに無く、実装の 3 つ目の PR が選んで、レビューが問いにした 6 点である
+    1. **並べ替えの新しい位置:** `MoveRequested` の位置は、一覧から取り除いてから入れる位置である（Flutter の `onReorderItem`、`widgets/reorderable_list.dart` 36〜50 行目）
+    2. **使えない隣:** キーでの並べ替えは、使えない隣のタブとも入れ替わる
+    3. **並べ替えの後:** 選ばれたタブはフォーカスを保ち、帯があふれていれば見える所へスクロールする（キーとドラッグのどちらでも）。この追随と、閉じた後のフォーカスの追随は、部品が要求を出した後の、次の一覧の変更にだけ働く。アプリが要求を断って一覧を変えなければ何も起きず、ほかの理由で一覧が先に変わると追随はそこで消える
+    4. **使えないタブの上へのドロップ:** 使えないタブは Disabled なので、DD1 の落とし先にならない（§7「ドラッグ＆ドロップ」）。帯の全体を落とし先にし、落とした点の下のタブの位置を引くので、使えないタブの上に落としてもそのタブの位置へ動く
+    5. **`TabLook.IsClosable`:** `IsClosable` と `CloseRequested` の両方がある時だけ true になり、片方でも無ければ false である
+    6. **使えないタブ:** 使えないタブ（`IsEnabled` が false）は閉じられない。閉じるボタンもタブの Disabled で使えず、選ばれていても Ctrl+F4 はキーを祖先へ渡す
 - **あふれた時（9 巡目。ボタンは 2 巡目の 8 で決定）:** 帯がはみ出したら帯の中をスクロールし、選ばれたタブを見える所へ動かす。前と後ろのスクロールのボタンは行 B1 の RepeatButton で、Tab で止まらず、a11y の木から外す（WinUI の `TabView.xaml` 158・164 行目の `AccessibilityView="Raw"`、ボタンの種類は `TabView.cpp` 643・661 行目）。UIA の Scroll のパターンは行 AX4 と行 AX2 にある（9 巡目）
   - **実装の 2 つ目の提案（オーナーの決定ではない）:** ボタンは `ScrollButton` を渡した時だけ作る（WinUI の `TabView` はボタンを型紙に常に持ち（`TabView.xaml` 157〜164 行目）、Fluent v9 の `TabList` はあふれを扱わず、アプリが `Overflow` とメニューで包む（`react-tabs/stories/src/Tabs/TabListWithOverflow.stories.tsx` 231〜242 行目））。帯があふれている間だけ見せ（WinUI の `TabView.cpp` 1306〜1311 行目）、端に着いた側を使えなくする。押し続けると 50 ms の後に 100 ms ごとに繰り返す（`TabView.xaml` 158・164 行目の `Delay="50"`・`Interval="100"`）。1 回押すと 50 論理画素動かす（WinUI の `TabView.cpp` 30 行目の `c_scrollAmount`、1103〜1115 行目）。端からの距離が 0.1 未満なら端とみなす（同 697〜735 行目）。押してもフォーカスはタブに残る
 - **a11y の役と状態:**
@@ -994,10 +1012,10 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
   | --- | --- | --- | --- | --- |
   | タブの帯 | 左右（縦の帯は上下） | 帯 | 次と前の使えるタブへ動いて選ぶ（自動の選択）。端で回る。右から左では左右を入れ替える（行 P03b） | 9 巡目 |
   | タブの帯 | Home・End | 帯 | 最初と最後の使えるタブ | 9 巡目 |
-  | タブの帯 | Delete | 帯 | フォーカスのあるタブが閉じられるなら閉じる要求 | 9 巡目 |
+  | タブの帯 | Delete | 帯 | フォーカスのあるタブが閉じられるなら閉じる要求（動作 `tabstrip::Close`。実装の 3 つ目の問い 8） | 9 巡目 |
   | タブの帯 | Enter・Space | — | 受けずに祖先へ渡す（ダイアログの既定のボタンなど）。行 B1 の SegmentedButton と同じ | 2 巡目の 3 |
   | Tabs | Ctrl+Tab・Ctrl+Shift+Tab、Ctrl+PageDown・Ctrl+PageUp | Tabs の根（文脈 `Tabs`） | 次と前の使えるタブを選ぶ。端で回る（WinUI の `TabView.cpp` 1517〜1545 行目） | 9 巡目、2 巡目の 2 |
-  | Tabs | Ctrl+Shift+PageUp・Ctrl+Shift+PageDown | 同じ | 選ばれたタブの並べ替えの要求 | 9 巡目、2 巡目の 2 |
+  | Tabs | Ctrl+Shift+PageUp・Ctrl+Shift+PageDown | 同じ | 選ばれたタブの並べ替えの要求（動作 `tabs::MovePrevious`・`tabs::MoveNext`。端では何もしない。実装の 3 つ目の問い 8） | 9 巡目、2 巡目の 2 |
   | Tabs | Ctrl+F4 | 同じ | 選ばれたタブが閉じられるなら閉じる要求（動作 `tabs::Close`） | 9 巡目、2 巡目の 2 |
   | Stepper | 左右（縦は上下）、Home・End | 帯 | フォーカスだけを動かす。使えない段と、順に進む時のまだ進めない段は飛ばし、端で回る（MUI の `useRovingTabIndex.ts` 190・207・311・388〜392 行目） | 2 巡目の 6 |
   | Stepper | Enter・Space | 帯 | フォーカスのある段を選ぶ（動作 `stepper::Select`、押した時に働く一点のキー） | 2 巡目の 6 |
@@ -1091,6 +1109,9 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
   7. Viewbox（`viewbox`。中身は 1,000 ノード）: 窓の大きさを変えるフレームで、中身の `layout` が走らず変形だけが変わることと、割り当て 0
   8. 1,000 個の Fluent の部品を作る費用（`theme-follow` を広げる）: 閉じた `Fluent.Expander` と `Fluent.GroupBox` を 1,000 個ずつ作る時間と割り当てと、生きている Scope
   9. NativeAOT の実行ファイルの増分（B3 の部品を使う sample の前後。ILC の map で内訳）
+  10. タブの並べ替えのキー（`tabs`。20 タブ × 2,000 ノード。実装の 3 つ目の問い 9 で決定）: Ctrl+Shift+PageDown・PageUp のフレームの段ごとの時間と割り当て。アプリが作る一覧は分けて書き、部品の割り当ては 0
+  11. タブを閉じる Delete（同じ場面。同じ問い）: 1 フレームの段ごとの時間と割り当ての値（閉じたタブの Scope を捨てるので 0 にはならない。アプリの一覧は除く）
+  12. タブのドラッグ（同じ場面。同じ問い）: タブの上を動かすフレームの時間と割り当て 0
   - 部品の PR（下の 1〜6）は、自分の場面の段ごとの時間と割り当て 0 を NativeAOT の Release で測り、割り当て 0 はヘッドレスのテストでも確かめる。テーマの PR（7）は 8 と 9 を測る（2 巡目の 1 で決定）
   - GroupBox と Stack は自分のフレームの経路を持たない。Stack の切り替えは 1 で測る（2 巡目の 11）
 - **確かめ方:** 入力は §12.4 のキーとポインタの注入で入れる
@@ -1825,6 +1846,7 @@ public readonly record struct DialogSurface(Element? Title, Element? Message, El
 - 問い 68〜80: 答えは [コメント 7624109143](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7624109143)、問いは [4 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7624079148)
 - PR #1212 の問い 1〜16: 答えは [PR #1212 のコメント 7622008046](https://github.com/YUKIKEDA/XylemUI/pull/1212#issuecomment-7622008046)、問いは PR #1212 の本文
 - PR #1212 の問い 17（4 巡目の型をコンパイルして見つけた `FromText` の形）: 答えは [PR #1212 のコメント 7625149800](https://github.com/YUKIKEDA/XylemUI/pull/1212#issuecomment-7625149800)、問いは [PR #1212 のコメント 7625119701](https://github.com/YUKIKEDA/XylemUI/pull/1212#issuecomment-7625119701)
+- 実装の 1 つ目（フォームの枠）の問い 1〜7: 問いと答えは [Issue #1151 のコメント 7625860349](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7625860349)。問い 8: [コメント 7625935900](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7625935900)。下では「決定（実装の 1 つ目の問い N）」と書く
 
 Grill の問いは 4 巡目で尽きた。決まっていない項目は無い。
 
@@ -1844,7 +1866,7 @@ Flutter のパスは `packages/flutter/lib/src/` から、Avalonia は `src/Aval
 ```csharp
 // XylemUI.Primitives の Primitive に足す
 // フォームの枠（実装の 1 つ目）。Field の 4 つの役（ラベル・欄・補助の文・知らせ）は Grill の 10 巡目、ほかの形と名前はPR #1212 の問い 1 で決定
-public static Element Field(Element label, Element control, FieldOptions? options = null);
+public static Element Field(Element label, Func<Element> control, FieldOptions? options = null);   // control は関数（実装の 1 つ目の問い 1）。label の default はラベル無し（同じ問い 2）
 public static Element Form(FormState state, Func<Element> content);   // 問い 12
 
 public sealed record FieldOptions
@@ -2014,17 +2036,25 @@ public enum NumberBoxButton : byte { Increase, Decrease }
 
 - **`Field` が関係を付けるノード（問い 8 で決定、[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476425737)）:** `Field` は Context の鍵 `FieldContext.Current` を置く。包んだ部品は、組み立ての時にそれを引き、自分のフォーカスするノード（NumberBox の欄、行 B12 の区切られた欄の根）を `Attach` で渡す。`Field` は、そのノードに labelled-by（ラベル）、described-by（下の「described-by の順」）、error-message、Invalid、`Required` を付ける。誰も `Attach` しなければ、`control` の要素そのものに付ける。Fluent v9 も、部品が `useFieldControlProps_unstable` で枠から引く形である（`react-field/library/src/components/Field/Field.types.ts` 55〜63 行目）。費用は、組み立ての時に Context を 1 回引くだけである（RadioGroup と同じ形）
   - 包んだ部品が `Attach` を 2 回呼んだ時と、2 つの部品が同じ `Field` に `Attach` した時は、`InvalidOperationException` を投げる（決定（[PR #1212 の問い 1](https://github.com/YUKIKEDA/XylemUI/pull/1212#issuecomment-7622008046)））
-- **知らせの種類（問い 9 で決定、[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476425737)）:** 誤りに加えて、警告・成功・種類の無い知らせを `IReadOnlySignal<FieldMessage?>` で持つ。Invalid と error-message は、誤りの時だけ付ける。Fluent v9 は `validationState?: 'error' | 'warning' | 'success' | 'none'` を持つ（`Field.types.ts` 86 行目）。Flutter・zed・Avalonia は誤りだけである
-- **見せる誤りの選び方（問い 25 で決定、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476597521)）:** `Field` が見せる誤りは、次の順で最初にあるものである。1. 部品が `FieldContext.ReportProblem` で渡した誤り（NumberBox の「読めない」「範囲の外」、行 B12 の `DateInputProblem`、MaskedTextBox の未完了）。2. `FieldValidation.Error`（アプリの規則と、問い 24 の必須の誤り）。3. `FieldOptions.Message` が `Error` の時のその文。誤りが無ければ、`Message` の警告・成功・種類の無い知らせを見せる。部品の誤りがある間は、アプリの規則の誤りを見せない。読めない文字にはアプリの規則に渡す値が無いので、アプリが 2 つを合わせる形は採らない。Avalonia の `NumericUpDown` も、読めない値を部品の中で誤りにする（`NumericUpDown/NumericUpDown.cs` 1133〜1141 行目）
+  - `control` は関数で受け、`Field` が `FieldContext.Current` を置いた文脈の内側で呼ぶ（決定（[実装の 1 つ目の問い 1](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7625860349)））。Context は Scope の動的な文脈で（§2.13）、組み立て済みの `Element` では、部品が組み立ての時に引けない。Flutter の `FormField` も builder で子を作る（`widgets/form.dart` 538・859 行目）
+  - `label` に `default(Element)` を渡すと、ラベル無しの `Field` になり、labelled-by を付けず、`FieldParts.Label` は `null` である（決定（[実装の 1 つ目の問い 2](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7625860349)））。Fluent v9 の `label` も省ける slot である（`Field.types.ts` 22 行目）
+  - `Validation`・`Message`・`ReportProblem` のどれも無い `Field` は、見せるものが無いので知らせのノードを作らず、`FieldParts.Message` は `null` である（決定（[PR #1231 の問い 2](https://github.com/YUKIKEDA/XylemUI/pull/1231#issuecomment-7627600845)））
+  - `Attach` と `ReportProblem` は、`control` の関数が走っている間に呼ぶ。`Field` を作り終えた後に呼ぶと `InvalidOperationException` を投げる（決定（[PR #1231 の問い 2](https://github.com/YUKIKEDA/XylemUI/pull/1231#issuecomment-7627600845)）。上の「組み立ての時に引く」による）
+- **知らせの種類（問い 9 で決定、[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476425737)）:** 誤りに加えて、警告・成功・種類の無い知らせを `IReadOnlySignal<FieldMessage?>` で持つ。Invalid と error-message は、誤りの時だけ付ける。`Field` は知らせのノードを関係を付けるノードの error-message にずっと持ち、Invalid だけを切り替える。木は Invalid の間だけ error-message を AccessKit に渡す（§4.4.1「error-message を渡す時」）ので、誤りの時だけ付けることは、支援技術から見て保たれる。誤りが出たり消えたりしても関係が変わらず、a11y の段で対象の地図を作り直さない（決定（[PR #1231 の問い 3](https://github.com/YUKIKEDA/XylemUI/pull/1231#issuecomment-7642583397)）。WAI-ARIA 1.2 §6.7 の "User agents MUST NOT expose aria-errormessage for an object with an aria-invalid value of false."）。Fluent v9 は `validationState?: 'error' | 'warning' | 'success' | 'none'` を持つ（`Field.types.ts` 86 行目）。Flutter・zed・Avalonia は誤りだけである
+- **見せる誤りの選び方（問い 25 で決定、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476597521)）:** `Field` が見せる誤りは、次の順で最初にあるものである。1. 部品が `FieldContext.ReportProblem` で渡した誤り（NumberBox の「読めない」「範囲の外」、行 B12 の `DateInputProblem`、MaskedTextBox の未完了）。2. `FieldValidation.Error`（アプリの規則と、問い 24 の必須の誤り）。3. `FieldOptions.Message` が `Error` の時のその文。誤りが無ければ、`Message` の警告・成功・種類の無い知らせを見せる。部品は `ReportProblem` を何度でも呼べ、`Field` は呼ばれた順で最初の `null` でない誤りを見せる（決定（[実装の 1 つ目の問い 7](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7625860349)）。範囲の欄は始まりと終わりの誤りを別々に渡せる）。部品の誤りがある間は、アプリの規則の誤りを見せない。読めない文字にはアプリの規則に渡す値が無いので、アプリが 2 つを合わせる形は採らない。Avalonia の `NumericUpDown` も、読めない値を部品の中で誤りにする（`NumericUpDown/NumericUpDown.cs` 1133〜1141 行目）
 - **必須（問い 24 で決定、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476597521)）:** `FieldOptions.Required` は、関係を付けるノードに `SemanticsStates.Required` を付ける。空を自分で調べる部品（NumberBox、行 B12 の日付の欄、MaskedTextBox）は、`FieldContext.Required` と自分の options の `Required` を OR で読み、空の誤りを `ReportProblem` で渡す。`FieldValidation` は、`Field` が必須で値が空の時、規則を呼ばずに行 LC4 の新しい文言で誤りを作る。Flutter の `material_en.arb` に必須の文は無い（322・332・382 行目の誤りの文だけ）ので、文言は英語と日本語だけである。Fluent v9 の `required` は印と `aria-required` だけである（`Field.types.ts` 92 行目、`react-field/library/src/contexts/useFieldControlProps.ts` 107〜111 行目）が、それでは「必須の印があるのに空で通る」欄ができる
   - 空の判定: 値が `null` か、長さ 0 の `string`（決定（[PR #1212 の問い 8](https://github.com/YUKIKEDA/XylemUI/pull/1212#issuecomment-7622008046)））。空白だけの文字は空にせず、アプリの規則で扱う
+  - 文言: `PrimitiveStrings` の `fieldRequiredError`。英語 "This field is required."、日本語「この項目は必須です。」（決定（[実装の 1 つ目の問い 8](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7625935900)））。欄の名前は labelled-by で読まれるので、文は欄を名指ししない。Checkbox や Select を包んだ `Field` でも意味が通る
 - **`Field` の無い部品の誤り（決定（[PR #1212 の問い 15](https://github.com/YUKIKEDA/XylemUI/pull/1212#issuecomment-7622008046)））:** 問い 25 は `Field` に包んだ部品を決めた。`Field` に包まれていない NumberBox・MaskedTextBox・行 B12 の欄は、部品の誤りがある間、自分の関係を付けるノードに Invalid だけを付け、文は出さない。文を見せたいアプリは `Field` で包む。行 B12 の欄の誤りは `Problem` のシグナルでもアプリに届く
 - **検証の手助け（問い 23 で決定、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476597521)）:** アプリが作る `FieldValidation<T>` は、`Signal<T>` の値、規則 `Func<T, string?>`（`null` を返せば通る）、「いつ見せるか」の上書きを受ける。誤り（`IReadOnlySignal<string?>`）、`Validate()`、`Reset()` を持つ。`Field` に渡すと、近い `Form` に登録され、`Field` が破棄されると外れる。`TextEditing`（§4.7）と同じく、アプリが作った物を渡す形である。Flutter は値と検証の関数を `FormFieldState` に持つ（`widgets/form.dart` 477・579・639 行目）
-  - 1 つの `FieldValidation` を 2 つの `Field` に渡すと、2 つ目の組み立てで `InvalidOperationException` を投げる（`TextEditing` と同じ）
-- **いつ見せるか（問い 11・26 で決定、[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476425737)、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476597521)）:** 既定は「送った時」で、そこで誤りが出た欄は、その後は値が変わるたびに検証し直す。ほかに「打つたび」（値が変わるたび）と「離れた時」（関係を付けるノードからフォーカスが離れた時）を選べる。既定は `Form`（`FormState` の引数）に置き、`FieldValidation` の `timing` が上書きする。どちらも無ければ「送った時」である。Flutter の既定は `AutovalidateMode.disabled` で（`widgets/form.dart` 885〜909 行目）、`Form.autovalidateMode`（221 行目）と `FormField.autovalidateMode`（616 行目）の両方を持つ。この既定は、行 B7 の `PromptAsync`（[PR #1067 の問い 10](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437587461)）と同じ形である
+  - 1 つの `FieldValidation` を 2 つの `Field` に渡すと、2 つ目の組み立てで `InvalidOperationException` を投げる（`TextEditing` と同じ）。`Field` が破棄されると外れ、次の `Field` に渡せる（決定（[PR #1231 の問い 2](https://github.com/YUKIKEDA/XylemUI/pull/1231#issuecomment-7627600845)））
+  - `Validate()` は、包んだ `Field` に部品の誤りがあれば、規則が通っても `false` を返す（決定（[実装の 1 つ目の問い 6](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7625860349)））。`Form` を使わない行 B7 の `PromptAsync` と行 B12 の欄が、読めない値で通らないためである
+  - 規則が読んだシグナルは、検証を走らせ直さない。走らせ直すのは値の変化だけである
+- **いつ見せるか（問い 11・26 で決定、[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476425737)、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476597521)）:** 既定は「送った時」で、そこで誤りが出た欄は、その後は値が変わるたびに検証し直す。ほかに「打つたび」（値が変わるたび）と「離れた時」（関係を付けるノードからフォーカスが離れた時）を選べる。既定は `Form`（`FormState` の引数）に置き、`FieldValidation` の `timing` が上書きする。どちらも無ければ「送った時」である。「離れた時」に検証した欄は、その結果によらず、その後は値が変わるたびに検証し直す（決定（[実装の 1 つ目の問い 4](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7625860349)）。Flutter の `onUnfocus` は離れるたびにだけ検証する（`widgets/form.dart` 862〜874 行目）が、それでは直した値が次に離れるまで誤りのまま見える）。フォーカスが関係を付けるノードの中で動いた時と、窓が非アクティブになっただけの時は「離れた時」に数えない（決定（[PR #1231 の問い 2](https://github.com/YUKIKEDA/XylemUI/pull/1231#issuecomment-7627600845)））。Flutter の既定は `AutovalidateMode.disabled` で（`widgets/form.dart` 885〜909 行目）、`Form.autovalidateMode`（221 行目）と `FormField.autovalidateMode`（616 行目）の両方を持つ。この既定は、行 B7 の `PromptAsync`（[PR #1067 の問い 10](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437587461)）と同じ形である
 - **`Form`（問い 12 で決定、[1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476425737)）:** `Form(FormState state, Func<Element> content)` は、`content` の中の `Field` を Context で登録させる。`FormState.Validate()` は、登録された `FieldValidation` を木の順にすべて検証し、部品の誤りか規則の誤りを持つ最初の `Field` の、関係を付けるノードにフォーカスを移して `false` を返す。`Form` は Enter で送る動きを持たない。Enter は 1 行の欄の `OnSubmit` と行 B7 のダイアログの既定のボタンが受け持つ。Flutter の `Form` も送る動作を持たない（`widgets/form.dart` 318・331・360 行目）
+  - `Validation` を渡していない `Field` も登録する。部品の誤りがあれば、`Validate()` は `false` を返し、その欄にフォーカスを移す（決定（[実装の 1 つ目の問い 5](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7625860349)））。木の順は、関係を付けるノードの木の中の順で、根を共有しないノード（ポップアップの中）同士は登録の順にする（決定（[PR #1231 の問い 2](https://github.com/YUKIKEDA/XylemUI/pull/1231#issuecomment-7627600845)））
   - 入れ子の `Form` は、内の `Form` の `Field` を内の `FormState` だけに登録する（Context の近い方。決定（[PR #1212 の問い 1](https://github.com/YUKIKEDA/XylemUI/pull/1212#issuecomment-7622008046)））
-- **`Form` の外の `Field`（問い 27 で決定、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476597521)）:** `Form` の外でも、`Field` と `FieldValidation` は全部働く。外での「送った時」は、包んだ欄の送り（1 行の欄の Enter で `OnSubmit` が走った時）か、アプリが `FieldValidation.Validate()` を呼んだ時である。Flutter の `FormField` も `Form` が無くても働く（`widgets/form.dart` 853 行目の `Form.maybeOf(context)?._register(this)`）。行 B7 の `PromptAsync` は、`Form` を使わず、本文の欄を `Field` と `FieldValidation<string>` で包み、肯定のボタンと Enter で `Validate()` を呼ぶ（§13.1「ダイアログとフライアウトの組」の「値を 1 つ聞くダイアログ」）
+- **`Form` の外の `Field`（問い 27 で決定、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476597521)）:** `Form` の外でも、`Field` と `FieldValidation` は全部働く。外での「送った時」は、包んだ欄の送り（1 行の欄の Enter で `OnSubmit` が走った時）か、アプリが `FieldValidation.Validate()` を呼んだ時である。Enter では先に検証し、結果によらず `OnSubmit` を呼ぶ（決定（[実装の 1 つ目の問い 3](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7625860349)））。`Form` の中の欄の Enter は検証しない。Flutter の `FormField` も `Form` が無くても働く（`widgets/form.dart` 853 行目の `Form.maybeOf(context)?._register(this)`）。行 B7 の `PromptAsync` は、`Form` を使わず、本文の欄を `Field` と `FieldValidation<string>` で包み、肯定のボタンと Enter で `Validate()` を呼ぶ（§13.1「ダイアログとフライアウトの組」の「値を 1 つ聞くダイアログ」）
 - **`Reset` と `ClearErrors`（問い 28 で決定、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476597521)）:** `FieldValidation` は作られた時の値を覚え、`Reset()` でそれを値のシグナルに書き戻し、誤りと「触った」状態（送った後に変わるたびに検証する状態、離れた時の状態）を消す。`FormState.Reset()` はすべての `FieldValidation` に同じことをする。`FormState.ClearErrors()` は値を変えずに誤りと「触った」状態だけを消す。部品が見つけた誤りは、`Reset` で値が書き戻されると部品が読み直して消す。Flutter の `FormState.reset` も `initialValue` に戻して触った状態を消し（`widgets/form.dart` 331〜337・685〜691 行目）、文字の欄は作られた時の文字を書き戻す（`material/text_form_field.dart` 390・432〜438 行目）。Flutter には `clearError` もある（`widgets/form.dart` 338〜349 行目）
 - **並べ方（問い 29 で決定、[2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476597521)）:** Primitive の `Field` は向きを持たない。ラベル・欄・補助の文・知らせを受けて並べる関数 `FieldOptions.Layout` で、外から並べる。`null` は縦に並べるだけの箱である。縦と横の向きは Theme.Fluent の Field が持つ。Fluent v9 は `orientation`（既定は vertical、`Field.types.ts` 71 行目）を持ち、横のラベルの幅 33% はスタイルの値である（`react-field/library/src/components/Field/useFieldStyles.styles.ts` 27〜38 行目）。zed は縦だけである（`crates/ui_input/src/input_field.rs` 176〜180 行目）
   - **`Layout` に渡す形（問い 59 で決定、[3 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7476861709)）:** Primitive が作った要素を `readonly struct FieldParts` で渡す。中身は `Label`・`Control`・`Message`・`Help`（`Control` のほかは `Element?`）、見せている知らせの種類のシグナル、`Required` である。labelled-by などの a11y の関係は Primitive が付けてから渡し、`Layout` は並べて包むだけにする。`Layout` が `null` なら、縦に［ラベル、欄、知らせ、補助の文］と並べる。Fluent v9 の Field も要素の slot で持ち（`react-field/library/src/components/Field/Field.types.ts` 16〜44 行目）、［label、子、validationMessage、hint］の順に並べる（`renderField.tsx` 23〜32 行目）。Flutter の `InputDecoration` も `Widget?` で受ける（`material/input_decorator.dart` 3010・3098・3224 行目）。文字とシグナルを渡してテーマが要素を作る形では、テーマを書き換えると labelled-by が黙って外れる
@@ -2190,6 +2220,7 @@ public enum NumberBoxButton : byte { Increase, Decrease }
   1. formatter の口の割り当て（Grill の 10 巡目の残り。問い 7 の答えで設計の PR で測る）: `input` の場面の `TextFieldCost`（`benchmarks/XylemUI.E2E/TextFieldCost.cs`）の 1 打で、formatter を付けない欄と、`after` をそのまま返す formatter を付けた欄の割り当てのバイト数を、口を足す前の main と口を足した枝で測る。合格は、3 つが同じバイト数であること（1 打は新しい文字列を作るので 0 にはならない。口が足す割り当てが 0 であること）。口を足した枝は設計の PR のための試作で、PR には入れない
      - 結果（設計の PR #1212 で測った。NativeAOT の Release、`input` の場面を交互に 3 回ずつ）: 1 打の割り当ては、main（`192fea98` にバイトを数える行だけを足した `d78534b9`）の formatter なしが 2,128 バイト、口を足した試作（`f052c985`）の formatter なしが 2,128 バイト、そのまま返す formatter ありが 2,128 バイトで、3 回とも同じだった。口が足す割り当ては 0 で、合格である。2,128 バイトのうち 2,024 バイトは、1 打で作る 1,001 字の新しい文字列である（.NET の文字列は 22 バイトに 1 字 2 バイトを足した大きさ）。残りの 104 バイトは、口を足す前からある分で、両側で同じだった。1 打の時間の中央値の最良は、main 128.5 µs、試作の formatter なし 127.8 µs、formatter あり 128.6 µs だった。試作の formatter の列は、`IReadOnlyList<TextFormatter>` を `foreach` でなく添字で回す（`foreach` は、インターフェースで受けた列の列挙子を箱に入れて割り当てる）。実装の 2 つ目も、この形で回す
   2. フォームの枠の費用: 100 個の `Field` と `FieldValidation` を持つ `Form` の組み立ての時間と割り当て、1 打で検証し直す欄の 1 打の割り当て（規則の返す文字のほかは 0）、`FormState.Validate()` 1 回の時間
+     - 結果（実装の 1 つ目で測った。NativeAOT の Release、場面 `form` を 3 回、`docs/benchmarks/b9-form.md`）: 100 行の組み立ては 504.0 µs・925,048 B で、`Field` の無い同じ行（416.5 µs・625,040 B）より 1 行 3,000 B 多い。検証し直す 1 打の割り当ては、`Field` の無い行と同じバイト数で、枠が足す割り当ては 0 だった（合格）。a11y の木がある時、誤りが出る 1 打は、文字の変わる葉の a11y の名前と `Field` の節の説明の文字列（32 B ずつ）を作る。`FormState.Validate()` 1 回は 68.1 µs・824 B（木の順に並べる写しの配列）。a11y の木がある時、誤りが出る・消える 1 打の a11y の段は、木だけで約 24 µs かかる。知らせの葉の文字が変わると、役の無い祖先の owner（この場面では窓の根）の下を全部辿り直すためで、`Field` を使わずに文字だけを変える行にも同じだけ出る。直すのは行 Q23 である
   3. 式の解析（問い 17）: `AcceptsExpression` を使うサンプルと使わないサンプルの NativeAOT の実行ファイルの大きさの差（ILC の map で）。重すぎれば問い 17 を問い直す
   4. 正規表現（問い 34）: `System.Text.RegularExpressions` を使う formatter を足した時の NativeAOT の実行ファイルの増分。正規表現の形は、この値を持ってオーナーに問い直す
   5. NumberBox の矢印 1 回とホイール 1 回のフレームの割り当て（書式で書き直す文字のほかは 0）と、増減のボタンを押し続けた間のフレームの割り当て

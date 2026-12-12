@@ -1551,6 +1551,35 @@ Rejected:
   - `Field` の寸法を公開の record にするか、何も足さない（前者は知らせの種類ごとのアイコンと色の選び方をアプリが書き直し、後者は 33%・12 px・2 px をアプリが手で写す。問い 79）
   - NumberBox の Compact のボタンを Medium の 16 のままにするか、欄の高さに合わせて伸ばす（WinUI）（前者は 2 つで 32 になり高さ 24 の欄に収まらず、後者は縦に重ねる形で Fluent v9 に無い寸法になる。問い 80）
 
+Decision（行 B9 の実装の 1 つ目（フォームの枠）の問い 1〜8、2026-12-12 にオーナーがすべて推奨のとおりに決定。問い 1〜7 は Issue #1151 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7625860349 、問い 8 は https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7625935900 ）:
+  `Field` は `control` を関数 `Func<Element>` で受け、`FieldContext` の文脈の内側で部品を作る。`default(Element)` のラベルはラベル無しで、labelled-by を付けない。`Form` の外では、1 行の欄の Enter で先に検証し、結果によらず `OnSubmit` を呼ぶ。「離れた時」に検証した欄は、その後は値が変わるたびに検証し直す。すべての `Field` が `Form` に登録され、部品の誤りがあれば `FormState.Validate()` は `false` を返してその欄にフォーカスを移す。`FieldValidation.Validate()` は、包んだ `Field` に部品の誤りがあれば、規則が通っても `false` を返す。`ReportProblem` は 1 つの `Field` に何度でも呼べ、呼んだ順で最初の `null` でない誤りを見せる。必須の誤りの文言は、英語 "This field is required."、日本語「この項目は必須です。」。
+
+Reason:
+  Context は Scope の動的な文脈なので、組み立て済みの `Element` を受けると、包んだ部品が組み立ての時に `FieldContext.Current` を引けない（`Context.Provide` は `Func<Element>` の本体の内側だけに値を置く）。Flutter の `FormField` は builder で子を作り（`widgets/form.dart` 538・859 行目）、Fluent v9 は Provider の内側で子を描く（`renderField.tsx` 15〜24 行目）。部品の誤り（読めない値）がある欄を `Form` と `Validate()` が通すと、問い 25 の「部品の誤りが勝つ」が送る時に崩れる。必須の文言は欄を名指しせず（名前は labelled-by で読まれる）、Checkbox や Select を包んだ `Field` でも意味が通る形にした。
+
+Rejected:
+  - `control` を `Element` のまま受け、部品が木に付いた後で祖先の `Field` を探すか、両方の多重定義を持つ（前者は組み立ての時に引けず関係が 1 フレーム遅れ、後者は同じことに道が 2 つできる。問い 1）
+  - ラベルを必須にする（Fluent v9 の `label` は省ける slot、`Field.types.ts` 22 行目。`FieldParts.Label` の `Element?` が意味を持たない。問い 2）
+  - `Form` の外で、誤りがあれば `OnSubmit` を呼ばない（Enter の持ち主は `OnSubmit` のまま、問い 12。問い 3）
+  - 離れるたびにだけ検証する（Flutter の `onUnfocus`、`widgets/form.dart` 862〜874 行目）（直した値が次に離れるまで誤りのまま見える。問い 4）
+  - `Validation` を渡した `Field` だけを `Form` に登録する（読めない値の NumberBox が `Form` を通る。問い 5）
+  - `FieldValidation.Validate()` が規則の結果だけを返す（`Form` を使わない行 B7 の `PromptAsync` や行 B12 の欄が、読めない値で通る。問い 6）
+  - `ReportProblem` の 2 回目を例外にする（範囲の欄が始まりと終わりの誤りを別々に渡せない。問い 7）
+  - 必須の文言を指示の形「値を入力してください。」か、短い「必須」にする（前者は入力でない部品の `Field` に合わず、後者は読み上げで必須の印と区別しにくい。問い 8）
+
+Decision（PR #1231 の問い 3、2026-12-12 にオーナーが決定。PR #1231 のコメント https://github.com/YUKIKEDA/XylemUI/pull/1231#issuecomment-7642583397 ）:
+  `Field` は error-message の関係を付けたままにし、Invalid だけを切り替える。Core は error-message を、節が Invalid の間だけ AccessKit に渡す（WAI-ARIA 1.2 §6.7: "User agents MUST NOT expose aria-errormessage for an object with an aria-invalid value of false."）。
+
+Reason:
+  誤りが出るたびに関係を付け外しすると、行 AX3 の対象の地図が作り直され（誤りの切り替え 5,680 回で 4,260 回）、誤りが出る 1 打ごとに 120 B を割り当て、100 欄の場面で a11y の段が 30〜65 µs 長くなった（`docs/benchmarks/b9-form.md`）。
+
+Rejected:
+  - Core が、名指しする関係の無くなった対象の空のリストを、ノードが消えるまで残す（行 AX1 の「何も残さない」形と、そのテストを変える）
+  - 今のままにして、数を Q 系の行に分ける（フレームの経路の割り当て 0 の要件に反したまま出す）
+
+Decision（PR #1231 の問い 2、2026-12-12 にオーナーが決定。PR #1231 のコメント https://github.com/YUKIKEDA/XylemUI/pull/1231#issuecomment-7627600845 ）:
+  設計の「組み立ての時に」から実装で選んだ 5 つの形をそのまま決める。`Attach` と `ReportProblem` は組み立て終えた後に呼ぶと `InvalidOperationException`。`Field` が破棄されると `FieldValidation` は外れ、次の `Field` に渡せる。`FormState.Validate()` の木の順で、根を共有しない欄同士は登録の順。窓が非アクティブになっただけの時と、関係を付けるノードの中でのフォーカスの移動は「離れた時」に数えない。見せるものが無い `Field` は知らせのノードを作らない。
+
 ---
 
 ## 日付と時刻の部品（行 B12）

@@ -91,8 +91,10 @@ public static partial class ElementExtensions
         Relate(element, AccessibilityRelation.DescribedBy, description, nameof(description));
 
     /// <summary>
-    /// Sets the node whose text says why this one is not valid (ARIA's <c>aria-errormessage</c>), in place of the one set before. On
-    /// Windows its text starts the node's description while the node is <see cref="SemanticsStates.Invalid"/>.
+    /// Sets the node whose text says why this one is not valid (ARIA's <c>aria-errormessage</c>), in place of the one set before. The
+    /// relation is kept while the node is valid, but assistive technology gets it only while the node is
+    /// <see cref="SemanticsStates.Invalid"/> (design §4.4.1, "error-message を渡す時"; WAI-ARIA 1.2 §6.7). On Windows its text starts
+    /// the node's description while the node is <see cref="SemanticsStates.Invalid"/>.
     /// </summary>
     /// <param name="element">The node that is not valid, such as a field.</param>
     /// <param name="message">The node of the message.</param>

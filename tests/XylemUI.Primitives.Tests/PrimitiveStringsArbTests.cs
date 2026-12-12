@@ -80,6 +80,7 @@ public sealed class PrimitiveStringsArbTests
         "dateFieldYearHint",
         "dateFieldMonthHint",
         "dateFieldDayHint",
+        "fieldRequiredError",
     ];
 
     /// <summary>

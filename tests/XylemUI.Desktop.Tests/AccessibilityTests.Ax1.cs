@@ -379,8 +379,9 @@ public sealed partial class AccessibilityTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A field of the role Edit made first, then a text "Name", a text "Help", and a tab panel; the field labelled by "Name",
-    ///   described by "Help", controlling the panel, and with "Help" as its error message.
+    /// - A field of the role Edit, invalid (so that its error message is handed on), made first, then a text "Name", a text "Help",
+    ///   and a tab panel; the field labelled by "Name", described by "Help", controlling the panel, and with "Help" as its error
+    ///   message.
     ///
     /// Steps:
     /// - Read the field's relations.
@@ -398,7 +399,7 @@ public sealed partial class AccessibilityTests
         Element panel = default;
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
         {
-            field = Box().Width(50).Height(10).Accessible(new AccessibilityInfo { Role = SemanticsRole.Edit });
+            field = Box().Width(50).Height(10).Accessible(new AccessibilityInfo { Role = SemanticsRole.Edit, States = SemanticsStates.Invalid });
             label = Elements.Text("Name");
             help = Elements.Text("Help");
             panel = Box().Height(10).Accessible(new AccessibilityInfo { Role = SemanticsRole.TabPanel });
@@ -506,7 +507,7 @@ public sealed partial class AccessibilityTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A field of the role Edit, a text "first", and a text "second"; a node of another tree.
+    /// - A field of the role Edit, invalid, a text "first", and a text "second"; a node of another tree.
     ///
     /// Steps:
     /// - Label the field by the other tree's node, describe it by itself, and make it control no node (default). Make "first" its
@@ -524,7 +525,7 @@ public sealed partial class AccessibilityTests
         Element second = default;
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
             Column(
-                field = Box().Width(50).Height(10).Accessible(new AccessibilityInfo { Role = SemanticsRole.Edit }),
+                field = Box().Width(50).Height(10).Accessible(new AccessibilityInfo { Role = SemanticsRole.Edit, States = SemanticsStates.Invalid }),
                 first = Elements.Text("first"),
                 second = Elements.Text("second")
             )
@@ -597,7 +598,8 @@ public sealed partial class AccessibilityTests
 
     /// <summary>
     /// A description starts with the text of the error message only while the node is invalid, then the app's description and the
-    /// text of the nodes that describe it, joined by a space; a node invalid with no error message gets no word of it.
+    /// text of the nodes that describe it, joined by a space; a node invalid with no error message gets no word of it. The error
+    /// message itself is handed on only while the node is invalid (WAI-ARIA 1.2 §6.7, PR #1231's question 3).
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -605,10 +607,12 @@ public sealed partial class AccessibilityTests
     ///   short" and described by "8 or more"; a field "Code" invalid with no error message.
     ///
     /// Steps:
-    /// - Read the first field's description; make it invalid; settle; read it; make it valid; settle; read it. Read the second's.
+    /// - Read the first field's description and error message; make it invalid; settle; read them; make it valid; settle; read them.
+    ///   Read the second's description.
     ///
     /// Expected:
     /// - "Password 8 or more"; "Too short Password 8 or more"; "Password 8 or more"; "Code".
+    /// - The error message: none; "Too short"; none.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -618,9 +622,10 @@ public sealed partial class AccessibilityTests
         var info = Signal.Create(valid);
         Element field = default;
         Element alone = default;
+        Element error = default;
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
         {
-            Element error = Elements.Text("Too short");
+            error = Elements.Text("Too short");
             Element help = Elements.Text("8 or more");
             field = Box().Width(50).Height(10).Accessible(info).ErrorMessage(error).DescribedBy(help);
             alone = Box()
@@ -638,14 +643,18 @@ public sealed partial class AccessibilityTests
         });
         _ = app.PumpAndSettle();
         var seen = new List<string?> { app.AccessibilityOf(field).Description };
+        var errors = new List<Element> { app.AccessibilityOf(field).ErrorMessage };
         info.Set(valid with { States = SemanticsStates.Invalid });
         _ = app.PumpAndSettle();
         seen.Add(app.AccessibilityOf(field).Description);
+        errors.Add(app.AccessibilityOf(field).ErrorMessage);
         info.Set(valid);
         _ = app.PumpAndSettle();
         seen.Add(app.AccessibilityOf(field).Description);
+        errors.Add(app.AccessibilityOf(field).ErrorMessage);
 
         Assert.Equal(["Password 8 or more", "Too short Password 8 or more", "Password 8 or more"], seen);
+        Assert.Equal([default, error, default], errors);
         Assert.Equal("Code", app.AccessibilityOf(alone).Description);
     }
 

@@ -39,6 +39,9 @@ public static partial class Primitive
 
         private readonly Signal<int> _version = Signal.Create(0);
         private readonly ScrollState _scroll = new();
+
+        // The field that wraps this one, which runs its validation before the text is sent (design §13.1, "`Form` の外の `Field`").
+        private readonly FieldContext? _wrapping = FieldContext.Current.Use();
         private readonly SendOrPostCallback _tick = static state => ((TextFieldState)state!).Blink();
         private UiTree _tree = null!;
         private NodeHandle _field;
@@ -765,6 +768,7 @@ public static partial class Primitive
                         return false;
                     }
 
+                    _wrapping?.Submitted();
                     submit(_editor.Text);
                     return true;
                 default:
