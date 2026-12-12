@@ -16,7 +16,10 @@ namespace XylemUI.E2E;
 //    dialog's scope and popup), the layout pass, and the rest of the frame; open_round_bytes is the bytes of the call, its frame, Esc,
 //    and the frame that closes it.
 // 2. steady_* and tab_*: a frame with the prompt open and nothing changed, and a frame of Tab inside it (the focus moves among the
-//    field, "OK", and "Cancel"): the median microseconds, the bytes per frame of 1,000, and the window's builds.
+//    field, "OK", and "Cancel"): the median microseconds, the bytes per frame of 1,000, and the window's builds; the Tab frames
+//    apart by where the focus goes (tab_through_field_*, into or out of the field, and tab_between_buttons_*), each with the popup
+//    list's builds per frame; and in three stages as the dialog scene times its own (tab_input_*, tab_layout_*, tab_draw_stage_*,
+//    with tab_list_builds_per_frame).
 // 3. type_* and type_validated_*: "c" typed at the end of the field's "ab", timed in three parts (the delivery, the layout pass, the
 //    rest of the frame), each followed by an untimed Backspace and its frame; the median of 400 after 20, and the bytes of 1,000 such
 //    typings. In type_ the prompt has no rule; in type_validated_ its rule ("Short" below 3 characters, a string the program holds)
@@ -77,9 +80,16 @@ internal static class PromptCost
         report.Number("tab_frame_us_p50", tabUs);
         report.Number("tab_bytes_per_frame", (double)tabBytes / Frames);
         report.Number("tab_window_builds", tabBuilds);
-        (double intoField, double betweenButtons) = scene.TimeTabsApart();
-        report.Number("tab_into_field_us_p50", intoField);
-        report.Number("tab_to_button_us_p50", betweenButtons);
+        (double throughField, double fieldBuilds, double betweenButtons, double buttonBuilds) = scene.TimeTabsApart();
+        report.Number("tab_through_field_us_p50", throughField);
+        report.Number("tab_through_field_list_builds_per_frame", fieldBuilds);
+        report.Number("tab_between_buttons_us_p50", betweenButtons);
+        report.Number("tab_between_buttons_list_builds_per_frame", buttonBuilds);
+        (double tabInput, double tabLayout, double tabDraw, double tabListBuilds) = scene.TimeTabStages();
+        report.Number("tab_input_us_p50", tabInput);
+        report.Number("tab_layout_us_p50", tabLayout);
+        report.Number("tab_draw_stage_us_p50", tabDraw);
+        report.Number("tab_list_builds_per_frame", tabListBuilds);
         scene.Cancel();
 
         foreach (bool validated in (ReadOnlySpan<bool>)[false, true])
@@ -318,15 +328,56 @@ internal static class PromptCost
 
         public void Tab() => Press(Key.Tab, PhysicalKey.Tab);
 
-        // The median microseconds of a Tab frame that moves the focus into the field, and of one that moves it to a button, over the
-        // samples of each; a Tab that leaves the focus where it was would time nothing.
-        public (double IntoField, double ToButton) TimeTabsApart()
+        // A Tab frame in three timed stages (the delivery of the key, the layout pass, and the rest of the frame), the median of each
+        // over the samples; a Tab that leaves the focus where it was, or outside the dialog, would time nothing.
+        public (double Input, double Layout, double Draw, double Builds) TimeTabStages()
         {
-            var intoField = new List<double>(Samples);
-            var toButton = new List<double>(Samples * 2);
-            while (intoField.Count < Samples || toButton.Count < Samples * 2)
+            int builds = _frames.Builds;
+            int mainBuilds = _frames.MainBuilds;
+            var input = new double[Samples];
+            var layout = new double[Samples];
+            var draw = new double[Samples];
+            for (int i = 0; i < Samples; i++)
             {
                 NodeHandle from = _tree.Focus.Focused;
+                long start = Stopwatch.GetTimestamp();
+                Tab();
+                long delivered = Stopwatch.GetTimestamp();
+                LayoutEngine.RunLayoutPass(_tree);
+                long laidOut = Stopwatch.GetTimestamp();
+                _frames.RunFrame();
+                long end = Stopwatch.GetTimestamp();
+                if (_tree.Focus.Focused == from || _tree.Popups.PopupContaining(_tree.Focus.Focused) is null)
+                {
+                    throw new InvalidOperationException("Tab did not move the focus inside the dialog.");
+                }
+
+                input[i] = Stopwatch.GetElapsedTime(start, delivered).TotalMicroseconds;
+                layout[i] = Stopwatch.GetElapsedTime(delivered, laidOut).TotalMicroseconds;
+                draw[i] = Stopwatch.GetElapsedTime(laidOut, end).TotalMicroseconds;
+            }
+
+            if (_frames.MainBuilds != mainBuilds)
+            {
+                throw new InvalidOperationException("Tab built the window's list.");
+            }
+
+            return (Median(input), Median(layout), Median(draw), (double)(_frames.Builds - builds) / Samples);
+        }
+
+        // The median microseconds, and the popup list's builds per frame, of a Tab frame that moves the focus into or out of the field,
+        // and of one that moves it between the two buttons, over the samples of each; a Tab that leaves the focus where it was would
+        // time nothing.
+        public (double ThroughField, double FieldBuilds, double BetweenButtons, double ButtonBuilds) TimeTabsApart()
+        {
+            var throughField = new List<double>(Samples * 2);
+            var betweenButtons = new List<double>(Samples);
+            int fieldBuilds = 0;
+            int buttonBuilds = 0;
+            while (throughField.Count < Samples * 2 || betweenButtons.Count < Samples)
+            {
+                NodeHandle from = _tree.Focus.Focused;
+                int builds = _frames.Builds;
                 long start = Stopwatch.GetTimestamp();
                 Frame(Tab);
                 double us = Stopwatch.GetElapsedTime(start).TotalMicroseconds;
@@ -336,10 +387,24 @@ internal static class PromptCost
                     throw new InvalidOperationException("Tab did not move the focus inside the prompt.");
                 }
 
-                (_tree.AccessibilityInfoOf(to)?.Role == SemanticsRole.Edit ? intoField : toButton).Add(us);
+                if (_tree.AccessibilityInfoOf(from)?.Role == SemanticsRole.Edit || _tree.AccessibilityInfoOf(to)?.Role == SemanticsRole.Edit)
+                {
+                    throughField.Add(us);
+                    fieldBuilds += _frames.Builds - builds;
+                }
+                else
+                {
+                    betweenButtons.Add(us);
+                    buttonBuilds += _frames.Builds - builds;
+                }
             }
 
-            return (Median(intoField), Median(toButton));
+            return (
+                Median(throughField),
+                (double)fieldBuilds / throughField.Count,
+                Median(betweenButtons),
+                (double)buttonBuilds / betweenButtons.Count
+            );
         }
 
         // "c" typed at the end of "ab" in three timed stages, and an untimed Backspace with its frame after it; with a rule, Enter
