@@ -46,7 +46,7 @@ pwsh -NoProfile -File benchmarks/XylemUI.E2E/scene-runs.ps1 -Exe <dir>\XylemUI.E
 
 - どの歩も行を作らなかった（`*_making_steps` が 0）
 - Alt と矢印の時間のほとんどは、アプリが 10,000 件の並びを書き換えたのを一覧が受け取る時間で、キーと要求の分は、同じ回のキーなしの書き換えとの差である（最良どうしで Alt+Down 2.3 µs、Alt+Up 2.5 µs。回ごとの差は 0.4〜4.1 µs）。受け取る時間の内訳は下の「並びの書き換えの内訳」にある
-- 落とす歩も、同じ並びの書き換え（項目 2 を項目 8 の前へ、と元へ）を含む。残りの 120 B は `NodeInput` 1 つである。DD1 がドラッグの像のポップアップを閉じると、`OverlayPopupHost.BeginClose` が `UiTree.SetInert(popup.Root, inert: true)` を呼び、ハンドラを持たない像の根に `UiTree.InputOf` が `NodeInput` を作る（`src/XylemUI.Core/Layout/UiTree.cs` 2887 行目）。像は動きを持たないので、同じ呼び出しの中で根は木から外れ、作った `NodeInput` は使われない。作業用のビルドで `EndDragSession`、`PopupBlock.Leave`・`Finish`、`BeginClose` の各段の前後に `GC.GetAllocatedBytesForCurrentThread()` を読むと、`Up` の割り当ては `SetInert` の 120 B だけで、ほかの段（ドロップ先の呼び出し、`PopupsChanged`、`Focus.PopScope`、ホストの `Close`、根の `Remove`、Scope の破棄）は 0 B だった。ハンドラの外し（`NodeInput.Removed`）はこの道で 1 回も呼ばれない。像（`Preview`）を持たない `DragSource` では 0 B である。Core の直しは Issue #1239 で、オーナーが Q の行を立てて直すと決めた。ドラッグ中に動くフレームは 0 B である
+- 落とす歩も、同じ並びの書き換え（項目 2 を項目 8 の前へ、と元へ）を含む。残りの 120 B は `NodeInput` 1 つである。DD1 がドラッグの像のポップアップを閉じると、`OverlayPopupHost.BeginClose` が `UiTree.SetInert(popup.Root, inert: true)` を呼び、ハンドラを持たない像の根に `UiTree.InputOf` が `NodeInput` を作る（`src/XylemUI.Core/Layout/UiTree.cs` 2887 行目）。像は動きを持たないので、同じ呼び出しの中で根は木から外れ、作った `NodeInput` は使われない。作業用のビルドで `EndDragSession`、`PopupBlock.Leave`・`Finish`、`BeginClose` の各段の前後に `GC.GetAllocatedBytesForCurrentThread()` を読むと、`Up` の割り当ては `SetInert` の 120 B だけで、ほかの段（ドロップ先の呼び出し、`PopupsChanged`、`Focus.PopScope`、ホストの `Close`、根の `Remove`、Scope の破棄）は 0 B だった。ハンドラの外し（`NodeInput.Removed`）はこの道で 1 回も呼ばれない。像（`Preview`）を持たない `DragSource` では 0 B である。Core の直しは行 Q24（Issue #1239）で、オーナーが Q の行を立てて直すと決めた。ドラッグ中に動くフレームは 0 B である
 - ドラッグ中の移動で場所が変わる歩の残りの段（4.6 µs）は、間の行（場所が項目 7 の前なら 4 行、項目 8 の前なら 5 行）とドラッグした行の平行移動を書いて、描き直す分である。場所が変わらない歩は平行移動を書かない
 
 ## Alt と矢印の直し（1 回目で見つけたこと）
@@ -61,11 +61,11 @@ split は、head（`af5c9756`）の `VirtualBlock.Reconcile`（`VirtualFor` が�
 
 この PR が変えた、並べ替えのない一覧の経路は、行を作る時の `CanMove` の検査 1 つと、項目が変わった時に走る効果 1 つである（どちらも下の歩では走らないか、行を作る歩で 1 回だけ走る）。
 
-1 回目（base・head・split を 3 回ずつ）では、head が base より約 10 % 短い歩が 2 つあった（`type_round` と `group_scroll_making`）。PR #1235 のマージの後に、base（`c2d7e1bd`）と head（`2c90effe`、マージした head と同じコード）を A B B A A B を 2 回、6 回ずつ走らせて確かめた（3 回目）。
+1 回目（base・head・split を 3 回ずつ）では、head が base より約 10 % 短い歩が 2 つあった（`type_round` と `group_scroll_making`）。PR #1235 のマージの後に、base（`c2d7e1bd`）と head（`2c90effe`、マージした head と同じコード）を A B B A A B を 2 回、6 回ずつ走らせて確かめた（3 回目）。`scene-runs.ps1` は、各回の前に CPU の負荷が 25 % 未満で 3 回続くのを待ち（最長 10 分）、その時の負荷と後の負荷を各回の記録に書いた。12 回のうち 1 回は、前の負荷の値が空で記録された（`Get-CimInstance Win32_Processor` が値を返さなかった）。
 
 - バイトは、4b のどの歩も base と head で同じだった
 - `group_scroll_making` は base 15.7〜17.2 µs、head 15.6〜17.2 µs で重なった。1 回目の差は 3 回ずつの開きだった
-- `type_round`（打って探すが 10,000 件を回る）は base 69.6〜76.3 µs、head 61.3〜67.4 µs で、6 回でも head が短い。この歩の時間のほとんどは `ListBoxState.Typed` のループで、項目ごとに `TextOf` と `MemoryExtensions.StartsWith`（`OrdinalIgnoreCase`）を呼ぶ。2 つの実行ファイルを `dumpbin /disasm` で比べると、`Typed` の機械語は 228 行とも同じで、違うのは `ListBoxState` のフィールドの位置（この PR が足したフィールドで、`Typed` が読むフィールドが 0x18 か 0x28 後ろへずれた）だけだった。`StartsWith_4` も 100 行とも同じだった。違うのは置き場所で、head では `Typed`（0x1402D6200）と `StartsWith_4`（0x140032E80）がどちらも 64 バイトの境目から始まり、base では 2 つとも境目から 32 バイトの所から始まる（0x1402D3A20 と 0x140032AA0）。機械語が同じなので、差はコードの置き場所とフィールドの位置のどちらかで、この 2 つは分けていない。どちらもこの PR の部品の処理ではない
+- `type_round`（打って探すが 10,000 件を回る）は base 69.6〜76.3 µs、head 61.3〜67.4 µs で、6 回でも head が短い。この歩の時間のほとんどは `ListBoxState.Typed` のループで、項目ごとに `TextOf` と `MemoryExtensions.StartsWith`（`OrdinalIgnoreCase`）を呼ぶ。2 つの実行ファイルを `dumpbin /disasm` で比べると、`Typed` の機械語は 228 行とも同じで、違うのは `ListBoxState` のフィールドの位置（この PR が足したフィールドで、`Typed` が読むフィールドが 0x18 か 0x28 後ろへずれた）だけだった。`StartsWith_4` も 100 行とも同じだった。違うのは置き場所で、head では `Typed`（0x1402D6200）と `StartsWith_4`（0x140032E80）がどちらも 64 バイトの境目から始まり、base では 2 つとも境目から 32 バイトの所から始まる（0x1402D3A20 と 0x140032AA0）。機械語が同じなので、この差は、この PR が足したフィールドとコードによる偶然の配置の効果である。フィールドは、命令の使われ方から読むと、`_box`（`NodeHandle`、0xC0 → 0xE8、+0x28）、`_typedLength`（0xA0 → 0xB8、+0x18）、`_typedAt`（0x98 → 0xB0、+0x18）がずれた。関数は、この PR が足したコードで置き場所が変わった。どちらの効果がどれだけかは分けていない
 - ほかの歩は、6 回の範囲が重なった
 
 | 歩（3 回目、6 回ずつ） | base | head |
