@@ -222,6 +222,26 @@ Rejected:
   - dirty なノードの計測のキャッシュを読まない（L15 の前の形。新しい部分木の最初の layout で、親が同じキーで問い合わせるたびに子を計算し直し、入れ子の段ごとに回数が増えた。行 B2a の Checkbox は 1 個あたり 71 回測られ、読むようにして 30 回になった。Issue #1217）
   - dirty なノードでは、今の pass で測った項目だけを読む（項目に pass の印を付ける案 (B)）。dirty にする経路がどれもキャッシュを捨てるので、印が守るものは無く、項目が大きくなり、比べる値が増える。オーナーが案 (A) に決めた（Issue #1217）
 
+## 高さの倍率（行 L14）
+
+Decision（行 L14 の Grill。2026-12-12 にオーナーが 6 つの問いすべてを推奨のとおりに決定。Issue #1281 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1281#issuecomment-7650265980 と https://github.com/YUKIKEDA/XylemUI/issues/1281#issuecomment-7650422289 ）:
+  `LayoutStyle.HeightFactor`（0〜1、既定 1、範囲外と NaN は init で例外）を、中身から求めた高さにだけ掛ける。測る時にも掛ける。中身は高さが auto の時と同じに並べ、切らない。
+  自分の `MinHeight`・`MaxHeight` は倍率の後で挟み、自分の決まった高さと親が渡した高さは倍率に勝つ。internal だけで、公開のメソッドは持たない。設計書 §3.2「高さの倍率」。
+
+Reason:
+  Flutter の `Align` と同じく、外の制約が倍率の後で勝つ（`rendering/shifted_box.dart` 483〜489 行目）。列の flex が測った高さと layout した高さが一致し、倍率が 1 回だけ掛かる。
+  中身は親の高さで押し縮められず、上に揃ったまま現れる。使う部品（行 B3 の Expander・Accordion）は、internal が見える Primitives にある。
+
+Rejected:
+  - 算法の結果の高さに毎回掛ける（行 B3 の設計の PR #1091 の試作）。列の flex は測った高さ（中身 × 倍率）を既知の高さとして渡して layout し直す（`LayoutEngine.Flex.cs` の最後の layout）ので、そこでもう一度掛かり、中身 × 倍率² になる。行 L14 のテスト（実装のブランチ `feat/1281-height-factor` の `tests/XylemUI.Core.Tests/LayoutHeightFactorTests.cs`）は、この形では 18 のうち 10 が落ちる（0・1 と例外と Viewbox の 8 つは通る）
+  - 自分の `Height`・`MinHeight`・`MaxHeight` を含む最後の高さに掛け、親が渡した高さを外側の高さとして、中身を「渡された高さ ÷ 倍率」で並べる（問い B の (A)）。flex の親は子の `Height`・`MinHeight`・`MaxHeight` を、子を測らずにスタイルから読む（`LayoutEngine.Flex.cs` の項目を作る所）。固定の高さの子に倍率を効かせるには、各親の側でも掛けることになる。Flutter の形とも違う
+  - 親が高さを渡した時は、倍率を掛けずにその高さで中身を並べる。中身が flex の列なら、子が縮められる。「中身は算法が置いたまま」（1 巡目の 4）に反する
+  - 幅の倍率も足す（Flutter の `widthFactor`）。使う部品が無い。要る部品が出たら、その行で足す（1 巡目の 1）
+  - Flutter と同じく 0 以上で上限を置かない、または試作のとおり 0 を「指定なし」にする（1 巡目の 2）
+  - 配置だけに掛け、測る時には掛けない。親が測った高さと layout した高さが食い違う（1 巡目の 3）
+  - 倍率が 1 より小さい間は自動で切る、または揃える位置の性質も足す（1 巡目の 4）。切るのは Flutter でも別の部品（`ClipRect`、`widgets/expansible.dart` 465〜467 行目）である
+  - 公開のメソッド `.HeightFactor(float)` と、シグナルを取る形を足す（問い A の (b)）。使う部品は Primitives にあり、アプリに公開するかは、要る行が出た時にその行の Grill で決める
+
 ---
 
 ## Arena / Identity
