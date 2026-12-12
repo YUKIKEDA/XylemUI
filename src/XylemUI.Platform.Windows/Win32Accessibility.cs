@@ -614,6 +614,11 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
             AccessKit.NodeSetSizeOfSet(made, (nuint)node.SizeOfSet);
         }
 
+        if (node.RowIndex >= 0)
+        {
+            AccessKit.NodeSetRowIndex(made, (nuint)node.RowIndex);
+        }
+
         SetActions(made, node);
         SetPlace(made, node);
         SetChildren(made, node);
@@ -720,11 +725,6 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
     // them; none is written for none. Only the sort reaches UIA yet, as AriaProperties' sort.
     private static void SetTable(nint made, AccessibilityNodeMore more)
     {
-        if (more.RowIndex >= 0)
-        {
-            AccessKit.NodeSetRowIndex(made, (nuint)more.RowIndex);
-        }
-
         if (more.ColumnIndex >= 0)
         {
             AccessKit.NodeSetColumnIndex(made, (nuint)more.ColumnIndex);

@@ -47,6 +47,11 @@ namespace XylemUI.E2E;
 // With --tree --counts (row B13, design §4.4.1, "The place and the count"), the places and the counts are not in the rows'
 // information: the list's functions give them (VirtualOptions.AccessiblePlace, AccessibleCount) from arrays made before the run, and
 // each count is on the node that holds the items (a parent's, or the list's for the roots), not on each item.
+//
+// With --access-text (row AX4, design §4.4.1, "The shape of AX4"), each button's text is an access text ("_b0", "_b1", ...), and a
+// menu bar of 10 items, each with an access text, comes before the buttons: each node the stage writes looks up the access key that
+// acts on it. With --table-rows (row AX4), the rows of the --scroll list are of the role Row, and each takes its index as its row
+// number.
 internal static class A11yCost
 {
     private const int Samples = 101;
@@ -62,7 +67,9 @@ internal static class A11yCost
         bool targetsInRows = false,
         int outsideTargets = 0,
         bool outline = false,
-        bool counts = false
+        bool counts = false,
+        bool accessText = false,
+        bool tableRows = false
     )
     {
         if (targetsInRows && (!scroll || relations == 0 || relations + outsideTargets > buttonCount))
@@ -77,6 +84,12 @@ internal static class A11yCost
             return 1;
         }
 
+        if (tableRows && (!scroll || outline || targetsInRows))
+        {
+            Console.Error.WriteLine("a11y --table-rows: needs --scroll, and not --tree or --targets-in-rows.");
+            return 1;
+        }
+
         UiThread.Initialize();
         using var report = new Report("a11y");
         report.Text("accesskit", accessKit ? "yes" : "no");
@@ -84,6 +97,16 @@ internal static class A11yCost
         if (relations > 0)
         {
             report.Number("relations", relations);
+        }
+
+        if (accessText)
+        {
+            report.Text("access_text", "yes");
+        }
+
+        if (tableRows)
+        {
+            report.Text("rows", "table");
         }
 
         if (targetsInRows)
@@ -121,7 +144,7 @@ internal static class A11yCost
                     buttons[i] =
                         i == buttonCount / 2
                             ? Primitive.Button(Elements.Text((ref text) => text.Write(label.Get())), () => { })
-                            : Primitive.Button(Elements.Text($"b{i}"), () => { });
+                            : Primitive.Button(accessText ? Primitive.AccessText($"_b{i}") : Elements.Text($"b{i}"), () => { });
                 }
 
                 first = buttons[0].Node;
@@ -137,7 +160,12 @@ internal static class A11yCost
                 }
 
                 Func<IReadOnlySignal<int>, Element> row = static _ => Elements.Box().Height(20);
-                if (outline)
+                if (tableRows)
+                {
+                    var rowInfo = new AccessibilityInfo { Role = SemanticsRole.Row };
+                    row = _ => Elements.Box().Height(20).Accessible(rowInfo);
+                }
+                else if (outline)
                 {
                     // A row's item is its index and never changes.
                     row = item =>
@@ -164,6 +192,19 @@ internal static class A11yCost
                 }
 
                 Element column = Elements.Column(buttons);
+                if (accessText)
+                {
+                    var items = new Element[10];
+                    for (int i = 0; i < items.Length; i++)
+                    {
+                        items[i] = Primitive.MenuBarItem(Primitive.AccessText($"_m{i}"), static () =>
+                            Elements.Column(Primitive.MenuItem(Elements.Text("item"), static () => { }))
+                        );
+                    }
+
+                    column = Elements.Column(Primitive.MenuBar(items), column);
+                }
+
                 Element content = labels.Length == 0 ? column : Elements.Column(column, Elements.Column(labels));
                 if (rowItems is not null)
                 {

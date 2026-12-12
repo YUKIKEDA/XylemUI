@@ -67,9 +67,10 @@ public static partial class Primitive
     // The access keys of a tree, made the first time: the tree's window then sends it the window's access keys.
     private static AccessKeyRegistry RegistryOf(UiTree tree) => AccessKeys.GetValue(tree, static tree =>
         {
+            var registry = new AccessKeyRegistry();
             tree.AccessKeys = WindowKey;
-            tree.AccessKeyOf = AccessKeyOf;
-            return new AccessKeyRegistry();
+            tree.AccessKeyOf = (tree, node) => AccessKeyOf(tree, registry, node);
+            return registry;
         });
 
     // Registers what a node does with the access key of an access text under it: a button clicks, a label focuses its target.
@@ -81,10 +82,20 @@ public static partial class Primitive
         // The node the key acts on writes its access key again (design §4.4.1, "The shape of AX4"): a label's target is not under
         // the label, so no change of the label's children marks it.
         NodeHandle target = host.NodeOf(node);
+        if (target != node)
+        {
+            registry.Targets[target] = node;
+        }
+
         tree.MarkAccessibilitySelf(target);
         Scope.OnCleanup(() =>
         {
             _ = registry.Hosts.Remove(node);
+            if (registry.Targets.TryGetValue(target, out NodeHandle giver) && giver == node)
+            {
+                _ = registry.Targets.Remove(target);
+            }
+
             if (tree.Nodes.IsAlive(target))
             {
                 tree.MarkAccessibilitySelf(target);
@@ -93,44 +104,55 @@ public static partial class Primitive
     }
 
     // The access key that acts on a node, for its node of the accessibility tree (design §4.4.1, "The shape of AX4"): the character
-    // of an access text whose key acts on it, whether or not it can take the key now; '\0' for none. The texts are few (a window's
-    // labels, buttons, and menu items), and each is followed up to its host.
-    private static char AccessKeyOf(UiTree tree, NodeHandle node)
+    // of the first access text whose key acts on it, whether or not it can take the key now; '\0' for none. The key of a text acts on
+    // its nearest ancestor that is a host (or the node the host gives it to, as a label gives it to its field), or that takes the
+    // focus; a menu bar's item is a host, which takes the focus only while its bar is selected. So the texts of a node are in its own
+    // subtree, or in the subtree of a host that gives it the key, and the search stops at each node under it that takes the keys of
+    // its own texts: a node is searched in the nodes of its part, not in every text of the window.
+    private static char AccessKeyOf(UiTree tree, AccessKeyRegistry registry, NodeHandle node)
     {
-        if (!AccessKeys.TryGetValue(tree, out AccessKeyRegistry? registry))
+        if (registry.Texts.Count == 0)
         {
             return '\0';
         }
 
-        foreach (KeyValuePair<NodeHandle, char> text in registry.Texts)
+        if (
+            registry.Targets.TryGetValue(node, out NodeHandle giver)
+            && tree.Nodes.IsAlive(giver)
+            && KeyUnder(tree, registry, giver) is var given and not '\0'
+        )
         {
-            if (tree.Nodes.IsAlive(text.Key) && KeyNodeOf(tree, registry, text.Key) == node)
+            return given;
+        }
+
+        bool own = registry.Hosts.TryGetValue(node, out AccessKeyHost? host)
+            ? host.NodeOf(node) == node
+            : tree.Nodes.GetRef(node).Input is { Focusable: true };
+        return own ? KeyUnder(tree, registry, node) : '\0';
+    }
+
+    // The key of the first access text under a node, in the order of the tree, leaving out the subtrees of the nodes under it that
+    // take the keys of their own texts: a host, or a node that takes the focus.
+    private static char KeyUnder(UiTree tree, AccessKeyRegistry registry, NodeHandle top)
+    {
+        NodeHandle at = top;
+        while (!at.IsNone)
+        {
+            if (at != top && (registry.Hosts.ContainsKey(at) || tree.Nodes.GetRef(at).Input is { Focusable: true }))
             {
-                return text.Value;
+                at = NextAfter(tree, at, top);
+                continue;
             }
+
+            if (registry.Texts.TryGetValue(at, out char key))
+            {
+                return key;
+            }
+
+            at = NextInSubtree(tree, at, top);
         }
 
         return '\0';
-    }
-
-    // The node an access text's key acts on, as TargetOf finds it, but whether or not it can take the key now: its nearest ancestor's
-    // that is a host, or that takes the focus.
-    private static NodeHandle KeyNodeOf(UiTree tree, AccessKeyRegistry registry, NodeHandle text)
-    {
-        for (NodeHandle at = text; !at.IsNone; at = tree.Nodes.GetRef(at).Parent)
-        {
-            if (registry.Hosts.TryGetValue(at, out AccessKeyHost? host))
-            {
-                return host.NodeOf(at);
-            }
-
-            if (tree.Nodes.GetRef(at).Input is { Focusable: true })
-            {
-                return at;
-            }
-        }
-
-        return default;
     }
 
     // The window's access key (design §13.1, "The window's access keys"): the access texts of the key, in the window's tree and its
@@ -298,11 +320,12 @@ public static partial class Primitive
     private static NodeHandle NextInSubtree(UiTree tree, NodeHandle node, NodeHandle top)
     {
         ref UiNode n = ref tree.Nodes.GetRef(node);
-        if (!n.FirstChild.IsNone)
-        {
-            return n.FirstChild;
-        }
+        return n.FirstChild.IsNone ? NextAfter(tree, node, top) : n.FirstChild;
+    }
 
+    // The next node under top after a node's subtree, in the order of the tree; none after the last.
+    private static NodeHandle NextAfter(UiTree tree, NodeHandle node, NodeHandle top)
+    {
         while (node != top)
         {
             ref UiNode at = ref tree.Nodes.GetRef(node);
@@ -324,6 +347,9 @@ public static partial class Primitive
         public Dictionary<NodeHandle, Action> Items { get; } = [];
 
         public Dictionary<NodeHandle, AccessKeyHost> Hosts { get; } = [];
+
+        // The nodes a host gives its key to, other than its own (a label's field, a split button), each with the host.
+        public Dictionary<NodeHandle, NodeHandle> Targets { get; } = [];
 
         public List<MenuBarState> Bars { get; } = [];
     }

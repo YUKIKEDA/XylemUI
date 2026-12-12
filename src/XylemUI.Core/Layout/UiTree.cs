@@ -2033,8 +2033,8 @@ internal sealed partial class UiTree
 
     /// <summary>
     /// Gets or sets what finds the access key that acts on a node, for its node of the accessibility tree (design §4.4.1, "The shape of
-    /// AX4"): the primitives set it, given the tree and a node that takes the focus, and it returns the character of the access text
-    /// whose key acts on the node, or <c>'\0'</c> for none.
+    /// AX4"): the primitives set it, given the tree and a node the stage writes, and it returns the character of the access text whose
+    /// key acts on the node, or <c>'\0'</c> for none.
     /// </summary>
     internal Func<UiTree, NodeHandle, char>? AccessKeyOf { get; set; }
 

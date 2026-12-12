@@ -293,7 +293,9 @@ return scenario switch
         targetsInRows: args.Contains("--targets-in-rows"),
         outsideTargets: Option("--outside-targets", 0),
         outline: args.Contains("--tree"),
-        counts: args.Contains("--counts")
+        counts: args.Contains("--counts"),
+        accessText: args.Contains("--access-text"),
+        tableRows: args.Contains("--table-rows")
     ),
     "menu" => MenuCost.Run(),
     "listbox" => ListBoxCost.Run(),

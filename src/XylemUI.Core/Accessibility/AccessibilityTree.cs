@@ -1062,7 +1062,7 @@ internal sealed class AccessibilityTree(UiTree tree)
         }
 
         char? accessKey = info?.AccessKey;
-        if (accessKey is null && (states & AccessibilityStates.Focusable) != 0 && tree.AccessKeyOf is { } accessKeyOf)
+        if (accessKey is null && tree.AccessKeyOf is { } accessKeyOf)
         {
             char found = accessKeyOf(tree, handle);
             accessKey = found == '\0' ? null : found;
@@ -1082,7 +1082,8 @@ internal sealed class AccessibilityTree(UiTree tree)
             || node.Bounds != bounds
             || node.AutomationId != automationId
             || node.PositionInSet != position
-            || node.SizeOfSet != size;
+            || node.SizeOfSet != size
+            || node.RowIndex != rowIndex;
         if (renamed)
         {
             QueueHolders(handle);
@@ -1103,12 +1104,11 @@ internal sealed class AccessibilityTree(UiTree tree)
             || info is { GivesMore: true }
             || LiveOf(role) != SemanticsLive.Inherit
             || roleDescription is not null
-            || rowIndex >= 0
             || accessKey is not null
         )
         {
             changed |= WriteMore(node, info, role, relations, roleDescription, (states & AccessibilityStates.Invalid) != 0);
-            changed |= WriteTable(node, info, rowIndex, accessKey);
+            changed |= WriteTable(node, info, accessKey);
         }
 
         // Not compared: a field's placeholder comes from its options when the field is made, and the app cannot set it.
@@ -1121,6 +1121,7 @@ internal sealed class AccessibilityTree(UiTree tree)
         node.AutomationId = automationId;
         node.PositionInSet = position;
         node.SizeOfSet = size;
+        node.RowIndex = rowIndex;
         return changed;
     }
 
@@ -1182,9 +1183,10 @@ internal sealed class AccessibilityTree(UiTree tree)
         return changed;
     }
 
-    // The values row AX4 added (design §4.4.1, "The shape of AX4"): a table's numbers, counted from 0 as AccessKit counts an index, its
-    // sort, the keys of the node's command, and its access key. Returns whether one changed.
-    private static bool WriteTable(AccessibilityNode node, AccessibilityInfo? info, int rowIndex, char? accessKey)
+    // The values row AX4 added (design §4.4.1, "The shape of AX4") but the row's index, which is on the node: a table's numbers,
+    // counted from 0 as AccessKit counts an index, its sort, the keys of the node's command, and its access key. Returns whether one
+    // changed.
+    private static bool WriteTable(AccessibilityNode node, AccessibilityInfo? info, char? accessKey)
     {
         SemanticsTable? table = info?.Table;
         int columnIndex = table is { ColumnIndex: > 0 } ? table.ColumnIndex - 1 : -1;
@@ -1197,8 +1199,7 @@ internal sealed class AccessibilityTree(UiTree tree)
         // An empty text is the app's "none", over a part's keys (design §4.4.1, "The shape of AX4").
         string? shortcut = info?.KeyboardShortcut is { Length: > 0 } keys ? keys : null;
         bool changed =
-            node.RowIndex != rowIndex
-            || node.ColumnIndex != columnIndex
+            node.ColumnIndex != columnIndex
             || node.RowCount != rowCount
             || node.ColumnCount != columnCount
             || node.RowSpan != rowSpan
@@ -1206,7 +1207,6 @@ internal sealed class AccessibilityTree(UiTree tree)
             || node.SortDirection != sort
             || !string.Equals(node.KeyboardShortcut, shortcut, StringComparison.Ordinal)
             || node.AccessKey != accessKey;
-        node.RowIndex = rowIndex;
         node.ColumnIndex = columnIndex;
         node.RowCount = rowCount;
         node.ColumnCount = columnCount;

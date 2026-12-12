@@ -572,5 +572,216 @@ public sealed partial class AccessibilityTests
     private static Element Both(ScrollState state) =>
         Box(Box().Width(300).Height(300)).Width(100).Height(100).Overflow(Overflow.Scroll, Overflow.Scroll).ScrollState(state);
 
+    /// <summary>
+    /// The accessibility stage of a scroll of a virtualized table that swaps a row of the role Row allocates only the node it makes for
+    /// the row that comes in: the row's index is on the node, and the row makes no side object for it (PR #1301's review).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A virtualized list of 10,000 rows 20 high, each a box of the role Row with no name, in a box 200 x 300 that scrolls, scrolled
+    ///   to 1,000, which lays out rows 37 to 77; the tree made.
+    ///
+    /// Steps:
+    /// - 1,040 frames, the first 40 to warm up: scroll to 1,020 or 1,000 by the frame's number, which takes out row 37 and makes row
+    ///   78, or the other way round; materialize the rows and run the layout pass as a frame does; then count the bytes this thread
+    ///   allocates in the accessibility stage, and read whether the list's last child is another node and its row index.
+    /// - Count what one node allocates when made.
+    ///
+    /// Expected:
+    /// - In each of the 1,000 measured frames the list's last child is another node, with the index of row 78 or 77 (from 0), and the
+    ///   stage allocates exactly one node.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SteadyState_ScrollSwappingARowOfTheRoleRow_AllocatesOnlyTheNewNode()
+    {
+        Signal<IReadOnlyList<int>> items = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, 10_000)]);
+        var state = new VirtualListState();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Box()
+                .Width(200)
+                .Height(300)
+                .Overflow(Overflow.Visible, Overflow.Scroll)
+                .VirtualFor(items, static i => i, static _ => Box().Height(20).Accessible(new AccessibilityInfo { Role = SemanticsRole.Row }), state)
+        );
+        _ = app.PumpAndSettle();
+        state.Scroll.ScrollTo(new Vector2(0, 1_000));
+        _ = app.PumpAndSettle();
+        AccessibilityTree accessibility = app.AccessibilityTree();
+        AccessibilityNode list = accessibility.Root!.Children[0];
+        UiTree tree = app.Tree;
+        var bytes = new long[1_000];
+        int swaps = 0;
+        int numbered = 0;
+        for (int i = -40; i < bytes.Length; i++)
+        {
+            AccessibilityNode last = list.Children[^1];
+            state.Scroll.ScrollTo(new Vector2(0, (i & 1) == 0 ? 1_020 : 1_000));
+            _ = tree.Materialize(0);
+            LayoutEngine.RunLayoutPass(tree);
+            for (int round = 1; round <= 8 && tree.Materialize(round); round++)
+            {
+                LayoutEngine.RunLayoutPass(tree);
+            }
+
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            tree.UpdateAccessibility();
+            long after = GC.GetAllocatedBytesForCurrentThread();
+            if (i >= 0)
+            {
+                bytes[i] = after - before;
+                swaps += list.Children[^1] != last ? 1 : 0;
+                numbered += list.Children[^1].RowIndex == ((i & 1) == 0 ? 78 : 77) ? 1 : 0;
+            }
+        }
+
+        _ = app.PumpAndSettle();
+        long node = Allocated(static () => new AccessibilityNode(new AccessibilityNodeId(1), default));
+
+        Assert.Equal((1_000, 1_000, node, node), (swaps, numbered, bytes.Min(), bytes.Max()));
+    }
+
+    /// <summary>
+    /// The access key of an access text in a menu item, a submenu item, a menu bar's item, or a split button's primary part is on the
+    /// node the key acts on: the item, the bar's item before and while its bar is selected, the split button and not its primary part.
+    /// A node that takes the focus does not take the key of a node under it that takes the focus.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A menu bar with an item "_File"; a menu item "_Open"; a submenu item "_Recent"; a split button whose primary part holds
+    ///   "_Go"; a group that takes the focus, focused, holding a group that takes the focus with the text "_Inner". The tree made.
+    ///
+    /// Steps:
+    /// - Read the keys of the bar's item, the menu item, the submenu item, the split button, the inner group, the split button's
+    ///   primary part, and the box. Press F10, which selects the bar; settle; read the bar's item's key.
+    ///
+    /// Expected:
+    /// - F, O, R, G, I, none, none; the bar selected, and F.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task AccessText_GivesItsKey_ToMenuItemsBarItemsAndSplitButtons()
+    {
+        Element file = default;
+        Element open = default;
+        Element recent = default;
+        Element split = default;
+        Element start = default;
+        Element inner = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                file = MenuBarItem(AccessText("_File"), static () => Column(MenuItem(Elements.Text("New"), static () => { })));
+                open = MenuItem(AccessText("_Open"), static () => { });
+                recent = SubmenuItem(AccessText("_Recent"), static () => Column(MenuItem(Elements.Text("One"), static () => { })));
+                split = SplitButton(AccessText("_Go"), static () => { }, Signal.Create(false), static () => Box().Width(50).Height(20));
+                inner = Box(AccessText("_Inner")).Focusable().Accessible(new AccessibilityInfo { Role = SemanticsRole.Group });
+                start = Box(inner).Focusable().Accessible(new AccessibilityInfo { Role = SemanticsRole.Group });
+                return Column(MenuBar(file), open, recent, split, start);
+            },
+            new HeadlessOptions { Width = 400, Height = 300 }
+        );
+        _ = app.PumpAndSettle();
+        Assert.True(app.Focus(start));
+        _ = app.PumpAndSettle();
+        AccessibilityTree tree = app.AccessibilityTree();
+        NodeHandle primary = app.Tree.Nodes.GetRef(split.Node).FirstChild;
+        char?[] before = [.. new[] { file, open, recent, split, inner }.Select(e => app.AccessibilityOf(e).AccessKey)];
+        (char?, char?) none = (tree.Find(primary)?.AccessKey, app.AccessibilityOf(start).AccessKey);
+
+        _ = app.Keyboard.Press(Key.F10);
+        _ = app.PumpAndSettle();
+        bool selected = app.Tree.Focus.Focused == file.Node;
+        char? after = app.AccessibilityOf(file).AccessKey;
+
+        Assert.Equal(new char?[] { 'F', 'O', 'R', 'G', 'I' }, before);
+        Assert.Equal(((char?)null, (char?)null), none);
+        Assert.True(selected);
+        Assert.Equal('F', after);
+    }
+
+    /// <summary>
+    /// A menu item of an action writes its keys again in the words of the new locale when the app's locale changes.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An app that supports ja and en, the OS's language ja; a menu item that names <c>Ping</c>; <c>ctrl-left</c> bound to
+    ///   <c>Ping</c>. The tree made.
+    ///
+    /// Steps:
+    /// - Read the item's shortcut. Change the OS's language to en; settle; read it.
+    ///
+    /// Expected:
+    /// - "Ctrl+左", then "Ctrl+Left".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task MenuItemOfAnAction_WritesItsKeysAgain_WhenTheLocaleChanges()
+    {
+        Element item = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => item = MenuItem(new Ping(), static _ => Box().Width(100).Height(20)),
+            new HeadlessOptions { SupportedLocales = [CldrLocales.Ja, CldrLocales.En], SystemLocales = ["ja"] }
+        );
+        _ = app.Keymap.Bind("ctrl-left", new Ping());
+        _ = app.PumpAndSettle();
+        _ = app.AccessibilityTree();
+        string? japanese = app.AccessibilityOf(item).KeyboardShortcut;
+
+        app.SetSystemLocales(["en"]);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(("Ctrl+左", "Ctrl+Left"), (japanese, app.AccessibilityOf(item).KeyboardShortcut));
+    }
+
+    /// <summary>
+    /// The close button of the selected tab of a set of tabs has the keys of <c>tabs::Close</c> as its shortcut, in the words its
+    /// tooltip shows; another tab's has none, and the shortcut follows the selection.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A set of tabs "a" and "b", "a" selected, every tab closable, each close button a 10 x 10 box. The tree made.
+    ///
+    /// Steps:
+    /// - Read both close buttons' shortcuts. Select "b"; settle; read them.
+    ///
+    /// Expected:
+    /// - ("Ctrl+F4", none), then (none, "Ctrl+F4").
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task TabCloseButton_HasTheCloseKeys_OnTheSelectedTab()
+    {
+        var buttons = new Dictionary<string, Element>();
+        Signal<string> selected = Signal.Create("a");
+        Element Look(TabLook<string> look)
+        {
+            buttons[look.Item.Get()] = look.CloseButton!.Value;
+            return Row(Box().Width(40).Height(20), look.CloseButton.Value);
+        }
+
+        var options = new TabStripOptions<string>
+        {
+            IsClosable = static _ => true,
+            CloseRequested = static _ => { },
+            CloseButton = static () => Box().Width(10).Height(10),
+        };
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Tabs(Signal.Create<IReadOnlyList<string>>(["a", "b"]), static s => s, selected, Look, static _ => Box().Width(50).Height(20), options)
+        );
+        _ = app.PumpAndSettle();
+        _ = app.AccessibilityTree();
+        (string?, string?) first = (app.AccessibilityOf(buttons["a"]).KeyboardShortcut, app.AccessibilityOf(buttons["b"]).KeyboardShortcut);
+
+        selected.Set("b");
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(("Ctrl+F4", (string?)null), first);
+        Assert.Equal(
+            ((string?)null, "Ctrl+F4"),
+            (app.AccessibilityOf(buttons["a"]).KeyboardShortcut, app.AccessibilityOf(buttons["b"]).KeyboardShortcut)
+        );
+    }
+
     private sealed class Ping : IAction;
 }

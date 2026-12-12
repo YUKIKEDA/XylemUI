@@ -324,13 +324,10 @@ internal sealed class AccessibilityNode(AccessibilityNodeId id, NodeHandle node)
     /// <summary>
     /// Gets or sets the row's place in its table, from 0 as AccessKit counts it: the information's
     /// <see cref="SemanticsTable.RowIndex"/> less 1, else a virtualized list's row's index (design §4.4.1, "The shape of AX4"); -1
-    /// for none.
+    /// for none. It is on the node, not on its side object: each row of a virtualized table has one, and a row the list makes as it
+    /// scrolls makes no side object for it.
     /// </summary>
-    public int RowIndex
-    {
-        get => More?.RowIndex ?? -1;
-        set => MoreIf(value != -1)?.RowIndex = value;
-    }
+    public int RowIndex { get; set; } = -1;
 
     /// <summary>
     /// Gets or sets the cell's column in its table, from 0 as AccessKit counts it; -1 for none.
@@ -747,11 +744,6 @@ internal sealed class AccessibilityNodeMore
     /// Gets or sets the place of a drawn node in its parent's list of them.
     /// </summary>
     public int SyntheticIndex { get; set; }
-
-    /// <summary>
-    /// Gets or sets the row's place in its table, from 0; -1 for none (row AX4).
-    /// </summary>
-    public int RowIndex { get; set; } = -1;
 
     /// <summary>
     /// Gets or sets the cell's column in its table, from 0; -1 for none.
