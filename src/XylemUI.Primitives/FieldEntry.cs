@@ -103,6 +103,13 @@ internal sealed class FieldEntry
             _ = target.DescribedBy(help);
         }
 
+        // The node's error message is the message for good; the tree hands it on only while the node is invalid (design §4.4.1,
+        // "Relations"; PR #1231's question 3), so that an error that comes and goes changes no relation.
+        if (message is { } shownMessage)
+        {
+            _ = target.ErrorMessage(shownMessage);
+        }
+
         _ = Effect.Create(() => Relate(shown.Get()));
 
         Computed<FieldMessageKind> kind = Computed.Create(() => shown.Get().Kind);
@@ -224,8 +231,8 @@ internal sealed class FieldEntry
         return _options.Message?.Get() is { Text: { } text } given ? new Shown(given.Kind, text) : default;
     }
 
-    // Gives the node the states and the relations of the message shown: an error makes it invalid with the message as its error
-    // message; another message describes it before the help (design §13.1, "described-by の順").
+    // Gives the node the states and the relations of the message shown: an error makes it invalid, which hands on its error message;
+    // another message describes it before the help (design §13.1, "described-by の順").
     private void Relate(Shown shown)
     {
         if (!Tree.Nodes.IsAlive(Target))
@@ -239,15 +246,6 @@ internal sealed class FieldEntry
         if (_message.IsNone)
         {
             return;
-        }
-
-        if (error)
-        {
-            Tree.AddAccessibilityRelation(Target, null, _message);
-        }
-        else
-        {
-            Tree.RemoveAccessibilityErrorMessage(Target, _message);
         }
 
         bool describes = !error && shown.Text is not null;

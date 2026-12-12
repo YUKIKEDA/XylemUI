@@ -576,28 +576,6 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
-    /// Takes away a node's error message when it is the given node (design §4.4.1, "Relations"), as a field does while its value is
-    /// valid (design §13.1, "文字の入力の組", "フォームの枠").
-    /// </summary>
-    /// <param name="holder">The node that holds the relation.</param>
-    /// <param name="target">The node of the message.</param>
-    internal void RemoveAccessibilityErrorMessage(NodeHandle holder, NodeHandle target)
-    {
-        if (AccessibilityRelationsOf(holder) is not { } relations || relations.ErrorMessage != target || target.IsNone)
-        {
-            return;
-        }
-
-        relations.ErrorMessage = default;
-        if (_a11y.Tree is { IsActive: true } accessibility)
-        {
-            accessibility.ForgetRelation(holder, relations, target);
-        }
-
-        MarkAccessibilitySelf(holder);
-    }
-
-    /// <summary>
     /// Sets the signal of a node's active descendant: an element, or a key of the nodes its draw function adds, which replaces the
     /// other (design §4.4.1, "Relations").
     /// </summary>

@@ -677,7 +677,7 @@ public sealed class FieldTests
     ///   its value and error.
     /// - Validate the form, set both to "q", clear the errors; read the values and errors; set "a" to "qq"; read its error.
     /// - Reset the form in a batch; read the values and errors.
-    /// - In one batch, reset "b" and set it to "x"; read its error.
+    /// - Set "b" to "abcd" (no error); then, in one batch, reset it (a write back to "") and set it to "x"; read its error.
     ///
     /// Expected:
     /// - "Short"; "a" and null; null.
@@ -723,6 +723,7 @@ public sealed class FieldTests
         string? afterClear = a.Error.Get();
         ReactiveRuntime.Batch(form.Reset);
         (string, string, string?, string?) formReset = (x.Get(), y.Get(), a.Error.Get(), b.Error.Get());
+        y.Set("abcd");
         ReactiveRuntime.Batch(() =>
         {
             b.Reset();
@@ -1042,6 +1043,63 @@ public sealed class FieldTests
         Assert.True(opened);
         Assert.False(passed);
         Assert.Equal(boxB.Node, app.Tree.Focus.Focused);
+    }
+
+    /// <summary>
+    /// An error that comes and goes changes no relation: the field's node keeps its message as its error message, the tree hands it on
+    /// only while the node is invalid, and the map of the targets below each node is not made again (PR #1231's question 3).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field over "" whose rule says "Short" below 3 characters, validated once (so its validation runs at each change); the
+    ///   accessibility tree made.
+    ///
+    /// Steps:
+    /// - Set "abc" and "a" by turns, 10 times, settling after each; read the error message after each of the first two, and the maps
+    ///   made and the targets kept after the second. Read the maps made and the targets kept again at the end.
+    ///
+    /// Expected:
+    /// - The error message: none after "abc", the message's node after "a". The maps made and the targets kept do not change over the
+    ///   last 8 changes.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Relate_AnErrorThatComesAndGoes_ChangesNoRelation()
+    {
+        var value = Signal.Create(string.Empty);
+        FieldValidation<string> validation = Short(value);
+        Element control = default;
+        FieldParts parts = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Field(
+                Elements.Text("Name"),
+                () => control = Box().Width(10).Height(10).Focusable(),
+                new FieldOptions { Validation = validation, Layout = p => Stack(parts = p) }
+            )
+        );
+        _ = validation.Validate();
+        _ = app.PumpAndSettle();
+        _ = app.AccessibilityOf(control);
+        AccessibilityTree tree = app.AccessibilityTree();
+        var errors = new List<Element>();
+        (int Maps, int Targets) before = default;
+        for (int i = 0; i < 10; i++)
+        {
+            value.Set(i % 2 == 0 ? "abc" : "a");
+            _ = app.PumpAndSettle();
+            if (i < 2)
+            {
+                errors.Add(app.AccessibilityOf(control).ErrorMessage);
+            }
+
+            if (i == 1)
+            {
+                before = (tree.TargetMapsMade, tree.RelationTargetCount);
+            }
+        }
+
+        Assert.Equal([default, parts.Message!.Value], errors);
+        Assert.Equal(before, (tree.TargetMapsMade, tree.RelationTargetCount));
     }
 
     private static FieldValidation<string> Short(Signal<string> value, ValidationTiming? timing = null) =>
