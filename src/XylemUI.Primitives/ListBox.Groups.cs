@@ -259,7 +259,8 @@ public static partial class Primitive
         }
 
         // The key of a row of the flat list: a header's is its group's key with the number of runs of that key before it, an item's
-        // its own, so that an item keeps its row when it moves to another group.
+        // its own, so that an item keeps its row when it moves to another group. An item's row hashes as its key alone, which costs
+        // what the key's own hash costs (the tree's row key, docs/benchmarks/b4f-tree.md).
         private readonly struct EntryKey(TKey item, TGroupKey group, int run, bool header) : IEquatable<EntryKey>
         {
             public TKey Item { get; } = item;
@@ -276,7 +277,7 @@ public static partial class Primitive
 
             public override bool Equals(object? obj) => obj is EntryKey other && Equals(other);
 
-            public override int GetHashCode() => Header ? HashCode.Combine(1, Group, Run) : HashCode.Combine(0, Item);
+            public override int GetHashCode() => Header ? HashCode.Combine(Group, Run) : EqualityComparer<TKey>.Default.GetHashCode(Item);
         }
     }
 }
