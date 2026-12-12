@@ -168,27 +168,42 @@ public sealed class TreeTests
 
     /// <summary>
     /// A node whose key came before in the tree is left out, with the nodes below it, so that a key names one node and a tree whose
-    /// node is its own descendant ends.
+    /// node is its own descendant ends; the change is reported once (design §13.1, question 42), and a change with no key twice is not.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A single tree whose a2 has the child a (its own ancestor), and whose roots name c twice; a and a2 open.
     ///
     /// Steps:
-    /// - Read the rows.
+    /// - Read the rows; take the reports. Set the roots to a, b, c; take the reports. Set a2's children to none; read the rows; take
+    ///   the reports.
     ///
     /// Expected:
-    /// - a a1 a2 a3 b c: the second a and the second c are left out.
+    /// - a a1 a2 a3 b c: the second a and the second c are left out; one InvalidOperationException reported. One again, for a under
+    ///   a2. Then a a1 a2 a3 b c, and no report.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
     public async Task RepeatedKey_LeftOut()
     {
         await using Scene scene = await Scene.StartAsync(SelectionMode.Single, open: ["a", "a2"], focusFirst: false, more: [("a2", ["a"])]);
+        _ = scene.App.TakeExceptions();
         scene.Roots.Set(["a", "b", "c", "c"]);
         _ = scene.App.PumpAndSettle();
+        string shown = scene.ShownText();
+        IReadOnlyList<ErrorReport> repeated = scene.App.TakeExceptions();
+        scene.Roots.Set(["a", "b", "c"]);
+        _ = scene.App.PumpAndSettle();
+        IReadOnlyList<ErrorReport> again = scene.App.TakeExceptions();
+        scene.Children["a2"].Set([]);
+        _ = scene.App.PumpAndSettle();
+        IReadOnlyList<ErrorReport> once = scene.App.TakeExceptions();
 
+        Assert.Equal("a a1 a2 a3 b c", shown);
+        Assert.IsType<InvalidOperationException>(Assert.Single(repeated).Exception);
+        Assert.IsType<InvalidOperationException>(Assert.Single(again).Exception);
         Assert.Equal("a a1 a2 a3 b c", scene.ShownText());
+        Assert.Empty(once);
     }
 
     /// <summary>
@@ -289,6 +304,49 @@ public sealed class TreeTests
         Assert.Equal(string.Empty, before);
         Assert.Equal("a", once);
         Assert.Equal("a a", scene.ReadText());
+    }
+
+    /// <summary>
+    /// Opening and closing nodes whose children were read follows the difference of the set (design §13.1, round 3's question 5):
+    /// the rows are those a whole reading gives, with an open node under a closed one hidden, a key not in the tree changing
+    /// nothing, and no children read again.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A single tree with a, a1, and b open, then closed again, so that their children are read.
+    ///
+    /// Steps:
+    /// - Write the set {a1} (a1 open under a closed a); read the rows. Write {a1 x}; read the rows. Write {a a1}; read the rows. Write
+    ///   {a}; read the rows. Write {b}; read the number of rows, scroll to the end, and read the last two; read the calls of the
+    ///   children function.
+    ///
+    /// Expected:
+    /// - a b c; a b c; a a1 a1x a1y a2 a3 b c; a a1 a2 a3 b c; 33 rows ending b29 c; a a1 b, each once.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Opened_ReadNodes_FollowTheSetsDifference()
+    {
+        await using Scene scene = await Scene.StartAsync(SelectionMode.Single, open: ["a", "a1", "b"], focusFirst: false);
+        scene.Expanded.Set(new HashSet<string>());
+        _ = scene.App.PumpAndSettle();
+        var shown = new List<string>();
+        foreach (string[] open in new[] { new[] { "a1" }, ["a1", "x"], ["a", "a1"], ["a"] })
+        {
+            scene.Expanded.Set(new HashSet<string>(open));
+            _ = scene.App.PumpAndSettle();
+            shown.Add(scene.ShownText());
+        }
+
+        scene.Expanded.Set(new HashSet<string> { "b" });
+        _ = scene.App.PumpAndSettle();
+        int count = scene.App.Tree.VirtualHostOf(scene.Box.Node)!.Count;
+        scene.ScrollTo(10_000);
+        string[] end = scene.ShownText().Split(' ');
+
+        Assert.Equal(["a b c", "a b c", "a a1 a1x a1y a2 a3 b c", "a a1 a2 a3 b c"], shown);
+        Assert.Equal((33, "b29", "c"), (count, end[^2], end[^1]));
+        Assert.Equal("a a1 b", scene.ReadText());
     }
 
     /// <summary>

@@ -25,7 +25,7 @@ public static partial class Primitive
     /// <typeparam name="TKey">The type of an item's key, which tells the nodes apart in the whole tree.</typeparam>
     /// <param name="roots">The nodes at the top, in their order.</param>
     /// <param name="key">The function that gives an item's key; the keys of the nodes differ, and a node whose key came before is left
-    /// out.</param>
+    /// out with the nodes below it (the answer to question 42).</param>
     /// <param name="children">The function that gives a node's children; the tree calls it once for a node, when the node is first
     /// opened or opened with its subtree, and follows the list it returns.</param>
     /// <param name="hasChildren">Whether a node has children before they are read, so that it shows as one that opens.</param>
@@ -37,7 +37,9 @@ public static partial class Primitive
     /// <param name="options">The tree's checks, which items can be chosen, what invokes them, and whether ancestors stay; the defaults
     /// when <see langword="null"/>.</param>
     /// <returns>The tree's box.</returns>
-    /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
+    /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope. A change of the
+    /// nodes that names a key twice (a node that is its own descendant included) is reported to <see cref="ErrorReporting"/> with this
+    /// type, once for the change, and the later node is left out with the nodes below it.</exception>
     public static Element Tree<T, TKey>(
         IReadOnlySignal<IReadOnlyList<T>> roots,
         Func<T, TKey> key,
@@ -133,6 +135,9 @@ public static partial class Primitive
         private readonly Signal<IReadOnlyList<T>> _visible;
         private readonly Signal<IReadOnlyList<Entry>> _entries = Signal.Create<IReadOnlyList<Entry>>(Array.Empty<Entry>());
         private readonly Signal<int> _version = Signal.Create(0);
+
+        // Written when a node opens whose children were not read, so that the tree is read again.
+        private readonly Signal<int> _restructure = Signal.Create(0);
         private readonly IReadOnlySignal<IReadOnlyList<T>> _roots;
         private readonly Func<T, IReadOnlySignal<IReadOnlyList<T>>> _children;
         private readonly Func<T, bool> _hasChildren;
@@ -148,6 +153,7 @@ public static partial class Primitive
         private readonly List<TKey> _unread = [];
         private readonly List<TKey> _inherit = [];
         private readonly List<TKey> _chain = [];
+        private readonly List<int> _opened = [];
         private readonly HashSet<TKey> _visited = [];
         private readonly Dictionary<TKey, RowState> _rowOf = [];
         private readonly Dictionary<TKey, AccessibilityInfo> _ancestorInfo = [];
@@ -156,7 +162,8 @@ public static partial class Primitive
         private Dictionary<TKey, int> _previous = [];
 
         // For each node: its key, item, parent, level from 0, subtree's size, place among its siblings from 1, number of children
-        // read, row (-1 when hidden), whether it is open, and its check's state when worked out (0 for not yet).
+        // read, row (-1 when hidden), whether it is open, whether its children were read, and its check's state when worked out (0 for
+        // not yet).
         private TKey[] _keys = [];
         private T[] _items = [];
         private int[] _parent = [];
@@ -166,11 +173,18 @@ public static partial class Primitive
         private int[] _childCount = [];
         private int[] _rowOfNode = [];
         private bool[] _open = [];
+        private bool[] _read = [];
         private byte[] _checkOf = [];
         private int[] _nodeOfRow = [];
         private int _nodeCount;
         private int _rowCount;
         private int _rootCount;
+
+        // Whether the flattening left out a node whose key came before.
+        private bool _repeated;
+
+        // The open nodes' set the rows follow.
+        private IReadOnlySet<TKey>? _shownFor;
 
         // The set and the version the worked-out checks are for.
         private IReadOnlySet<TKey>? _checkedFor;
@@ -220,6 +234,7 @@ public static partial class Primitive
             _checks = options.Checked;
             _link = options.LinkChecks;
             _ = Effect.Create(Flatten);
+            _ = Effect.Create(Opened);
         }
 
         protected override string KeyContext => PrimitiveKeyBindings.ListBoxContext + " " + PrimitiveKeyBindings.TreeContext;
@@ -254,17 +269,20 @@ public static partial class Primitive
         protected override bool Exists(TKey k) => _nodeOf.ContainsKey(k);
 
         // Reads the nodes from the roots down: a node's children when it is open or was read before, so that the selection and the
-        // checks under a closed node stay while the node is in the tree. The shown nodes are the list box's items, in their order.
+        // checks under a closed node stay while the node is in the tree. The shown nodes are the list box's items, in their order. It
+        // runs when the roots or a list of children read changes, and when a node opens whose children were not read (Opened).
         private void Flatten()
         {
             IReadOnlyList<T> roots = _roots.Get();
-            IReadOnlySet<TKey> open = _expanded.Get();
+            _ = _restructure.Get();
+            IReadOnlySet<TKey> open = _expanded.Peek();
+            _shownFor = open;
             IReadOnlySet<TKey>? checks = _link ? _checks?.Peek() : null;
             KeepFocusChain();
             (_nodeOf, _previous) = (_previous, _nodeOf);
             _nodeOf.Clear();
             _inherit.Clear();
-            (_nodeCount, _rowCount, _rootCount) = (0, 0, 0);
+            (_nodeCount, _rowCount, _rootCount, _repeated) = (0, 0, 0, false);
             for (int i = 0; i < roots.Count; i++)
             {
                 if (Visit(roots[i], -1, 0, _rootCount + 1, visible: true, open, checks, parentChecked: false) > 0)
@@ -289,6 +307,95 @@ public static partial class Primitive
             }
 
             _unread.Clear();
+            Publish();
+            if (_inherit.Count > 0)
+            {
+                HashSet<TKey> next = CopyOf(_checks!.Peek());
+                foreach (TKey k in _inherit)
+                {
+                    _ = next.Add(k);
+                }
+
+                _checks.Set(next);
+            }
+
+            // A key names one node (the answer to question 42): the later node is left out, and the change is reported once.
+            if (_repeated)
+            {
+                ErrorReporting.Report(
+                    new InvalidOperationException(
+                        "The nodes of a tree have a key each: a key came again, and the later node is left out with the nodes below it."
+                    ),
+                    ExceptionSource.Effect
+                );
+            }
+        }
+
+        // Follows the open nodes' set (design §13.1, round 3's question 5): the nodes that opened or closed are found from the
+        // difference of the set before and the set now. When each of them was read, the rows are found again from the nodes read, a
+        // closed node's subtree jumped over, with no key looked up and no list of children read; a node that opens with its children
+        // not read has the tree read again (Flatten).
+        private void Opened()
+        {
+            IReadOnlySet<TKey> open = _expanded.Get();
+            IReadOnlySet<TKey>? before = _shownFor;
+            if (before is null || ReferenceEquals(open, before))
+            {
+                return;
+            }
+
+            _opened.Clear();
+            foreach (TKey k in open)
+            {
+                if (!before.Contains(k) && _nodeOf.TryGetValue(k, out int n))
+                {
+                    if (!_read[n])
+                    {
+                        _restructure.Set(_restructure.Peek() + 1);
+                        return;
+                    }
+
+                    _opened.Add(n);
+                }
+            }
+
+            KeepFocusChain();
+            _shownFor = open;
+            foreach (int n in _opened)
+            {
+                _open[n] = true;
+            }
+
+            foreach (TKey k in before)
+            {
+                if (!open.Contains(k) && _nodeOf.TryGetValue(k, out int n))
+                {
+                    _open[n] = false;
+                }
+            }
+
+            _rowCount = 0;
+            for (int n = 0; n < _nodeCount; )
+            {
+                GrowRows(_rowCount + 1);
+                _rowOfNode[n] = _rowCount;
+                _nodeOfRow[_rowCount++] = n;
+                if (_open[n])
+                {
+                    n++;
+                    continue;
+                }
+
+                Array.Fill(_rowOfNode, -1, n + 1, _size[n] - 1);
+                n += _size[n];
+            }
+
+            Publish();
+        }
+
+        // Gives the rows found to the list box and to the virtualized rows, after choosing where a hidden focused row's focus goes.
+        private void Publish()
+        {
             ChooseRefocus();
             var entries = new Entry[_rowCount];
             var shown = new T[_rowCount];
@@ -302,16 +409,6 @@ public static partial class Primitive
             _version.Set(_version.Peek() + 1);
             _visible.Set(shown);
             _entries.Set(entries);
-            if (_inherit.Count > 0)
-            {
-                HashSet<TKey> next = CopyOf(_checks!.Peek());
-                foreach (TKey k in _inherit)
-                {
-                    _ = next.Add(k);
-                }
-
-                _checks.Set(next);
-            }
         }
 
         // Reads a node and the nodes below it; returns the number of nodes read, 0 for a key that came before.
@@ -330,6 +427,7 @@ public static partial class Primitive
             int n = _nodeCount;
             if (!_nodeOf.TryAdd(k, n))
             {
+                _repeated = true;
                 return 0;
             }
 
@@ -343,6 +441,7 @@ public static partial class Primitive
             (_keys[n], _items[n], _parent[n], _depth[n], _place[n], _childCount[n]) = (k, item, parent, depth, place, 0);
             bool isOpen = open.Contains(k);
             _open[n] = isOpen;
+            _read[n] = false;
             _rowOfNode[n] = -1;
             if (visible)
             {
@@ -359,6 +458,7 @@ public static partial class Primitive
 
             if (kids is not null)
             {
+                _read[n] = true;
                 IReadOnlyList<T> list = kids.Get();
                 bool isChecked = checks is not null && (checks.Contains(k) || (parentChecked && !_previous.ContainsKey(k)));
                 int count = 0;
@@ -840,6 +940,7 @@ public static partial class Primitive
             Array.Resize(ref _childCount, size);
             Array.Resize(ref _rowOfNode, size);
             Array.Resize(ref _open, size);
+            Array.Resize(ref _read, size);
             Array.Resize(ref _checkOf, size);
             _checkedFor = null;
         }
