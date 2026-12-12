@@ -55,7 +55,8 @@ public ref struct TextDecorationWriter
 
     /// <summary>
     /// Shows text at a position of the field's text that is not part of it: the caret, the selection, the hit test, the input method,
-    /// and assistive technology do not see it, and the caret at the position is drawn before it. Empty text shows nothing.
+    /// and assistive technology do not see it, and the caret at the position is drawn before it. A selection draws over the ghosts
+    /// at its start and inside it, not over the ones at its end, and a copy leaves them out. Empty text shows nothing.
     /// </summary>
     /// <param name="index">The position, from 0 to the text's length, in UTF-16 code units.</param>
     /// <param name="text">The text shown.</param>

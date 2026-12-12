@@ -141,6 +141,61 @@ public sealed class TextFieldEditPathTests
     }
 
     /// <summary>
+    /// The app's selection that holds text widens over the atomic ranges it cuts, either way round; a caret the app puts inside a
+    /// range goes to its nearer end (design §13.1, "キャレットと選択の端"; PR #1272's question B-2).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field of one line with a TextEditing and a selection signal, holding "nnnnnnnn" with a range over 2 to 6, with the focus.
+    ///
+    /// Steps:
+    /// - Write to the selection signal, settling after each: 3 to 5; 5 to 3; 0 to 3; 4 to 8; the caret at 3; the caret at 5.
+    ///
+    /// Expected:
+    /// - The field's selection: 2 to 6; 6 to 2; 0 to 6; 2 to 8; the caret at 2; the caret at 6.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task AppSelection_WidensOverRanges_AndACaretGoesToTheNearerEnd()
+    {
+        var text = Signal.Create("nnnnnnnn");
+        var selection = Signal.Create(TextSelection.Collapsed(8));
+        var editing = new TextEditing();
+        await using Field field = await Field.StartAsync(text, new TextFieldOptions { Editing = editing, Selection = selection });
+        editing.InsertAtomic(new TextSelection(2, 6), "nnnn", null);
+        var seen = new List<TextSelection>();
+
+        foreach (
+            TextSelection value in new[]
+            {
+                new TextSelection(3, 5),
+                new TextSelection(5, 3),
+                new TextSelection(0, 3),
+                new TextSelection(4, 8),
+                TextSelection.Collapsed(3),
+                TextSelection.Collapsed(5),
+            }
+        )
+        {
+            selection.Set(value);
+            _ = field.App.PumpAndSettle();
+            seen.Add(field.Client.Selection);
+        }
+
+        Assert.Equal(
+            [
+                new TextSelection(2, 6),
+                new TextSelection(6, 2),
+                new TextSelection(0, 6),
+                new TextSelection(2, 8),
+                TextSelection.Collapsed(2),
+                TextSelection.Collapsed(6),
+            ],
+            seen
+        );
+    }
+
+    /// <summary>
     /// A copy carries the ranges inside it to a paste of the same text in a field with ranges; a text that differs pastes plain
     /// (design §13.1, "コピーと貼り付け").
     /// </summary>
@@ -208,8 +263,9 @@ public sealed class TextFieldEditPathTests
     }
 
     /// <summary>
-    /// The decorator's looks go on the text's ranges and its ghost texts into the leaf's text, out of the value, the caret, the
-    /// selection's ends, and the copy; a press on a ghost text goes to its position (design §13.1, "飾りの口", "Ghost の描き方").
+    /// The decorator's looks go on the text's ranges and its ghost texts into the leaf's text, out of the value, the caret, and the
+    /// copy; a selection draws over the ghosts at its start and not the ones at its end; a press on a ghost text goes to its position
+    /// (design §13.1, "飾りの口", "Ghost の描き方").
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -218,12 +274,12 @@ public sealed class TextFieldEditPathTests
     ///
     /// Steps:
     /// - Read the leaf's text and paint runs; press End; Control+A and read the leaf's selection; Control+C; select 1 to 2 and
-    ///   read it; press at 1.6 n (on the ghost at 1) and at 2.6 n (past it).
+    ///   read it; select 0 to 1 and read it; press at 1.6 n (on the ghost at 1) and at 2.6 n (past it).
     ///
     /// Expected:
     /// - The leaf "nnn__" with the runs red (0, 1), gray (1, 1), gray (3, 2); the signal "nn"; End puts the caret at 2; the leaf's
-    ///   selection is 0 to 3 (the ghost inside, the ones at the end out), and 2 to 3 for 1 to 2 (the ghost at its start out); the
-    ///   clipboard "nn"; the presses put the caret at 1 and 2.
+    ///   selection is 0 to 3 (the ghost inside, the ones at the end out), 1 to 3 for 1 to 2 (the ghost at its start in), and 0 to 1
+    ///   for 0 to 1 (the ghost at its end out); the clipboard "nn"; the presses put the caret at 1 and 2.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -264,6 +320,9 @@ public sealed class TextFieldEditPathTests
         field.Client.Select(new TextSelection(1, 2));
         _ = field.App.PumpAndSettle();
         (int, int) fromGhost = (leaf.Selection!.Start, leaf.Selection.End);
+        field.Client.Select(new TextSelection(0, 1));
+        _ = field.App.PumpAndSettle();
+        (int, int) toGhost = (leaf.Selection!.Start, leaf.Selection.End);
         field.Click(1.6f * N, 10);
         int onGhost = field.Client.Selection.Caret;
         field.Click(2.6f * N, 10);
@@ -273,7 +332,8 @@ public sealed class TextFieldEditPathTests
         Assert.Equal("nn", text.Get());
         Assert.Equal(2, end);
         Assert.Equal((0, 3), selected);
-        Assert.Equal((2, 3), fromGhost);
+        Assert.Equal((1, 3), fromGhost);
+        Assert.Equal((0, 1), toGhost);
         Assert.Equal("nn", field.App.Clipboard.Text);
         Assert.Equal((1, 2), (onGhost, field.Client.Selection.Caret));
     }

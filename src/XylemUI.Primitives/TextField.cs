@@ -223,8 +223,15 @@ public static partial class Primitive
                     TextSelection value = shared.Get();
                     if (!_writing && value != _editor.Selection)
                     {
+                        // The app's selection that holds text widens over each atomic range it cuts, as WinUI's TextSelection
+                        // normalizes one (TextSelection.cpp, lines 458 to 469); a caret goes to the nearer end, as a press does (PR
+                        // #1272's question B-2).
+                        int forward =
+                            value.IsCollapsed ? 0
+                            : value.Caret > value.Anchor ? 1
+                            : -1;
                         CommitComposition();
-                        _editor.Select(value);
+                        _editor.Select(value, -forward, forward);
                         Changed(selectionOnly: true);
                     }
                 });
@@ -556,7 +563,7 @@ public static partial class Primitive
             bool shown = Focused && !selection.IsCollapsed;
             _tree.SetTextSelection(
                 _leaf,
-                shown ? ToShown(selection.Start, afterGhosts: true) : 0,
+                shown ? ToShown(selection.Start) : 0,
                 shown ? ToShown(selection.End) : 0,
                 options.SelectionBackground,
                 options.SelectionForeground
@@ -589,9 +596,10 @@ public static partial class Primitive
         }
 
         // A position of the text as a position of the text on the screen, and back: a hidden text's cluster as its bullet, and the
-        // decorations' ghost texts around it. A position at a ghost text is before it; the start of a selection is after the ghosts
-        // there, so that the selection does not draw over them. A position inside a ghost text is the ghost's position.
-        private int ToShown(int offset, bool afterGhosts = false)
+        // decorations' ghost texts around it. A position at a ghost text is before it, so a selection takes the ghosts at its start and
+        // not the ones at its end, as an inline object of one position in Flutter, Avalonia, and WinUI (PR #1272's question A). A
+        // position inside a ghost text is the ghost's position.
+        private int ToShown(int offset)
         {
             int shown = ToBullets(offset);
             if (_decorations is not { GhostCount: > 0 } decorations)
@@ -602,7 +610,7 @@ public static partial class Primitive
             ReadOnlySpan<int> ghosts = decorations.GhostIndexes;
             ReadOnlySpan<string> texts = decorations.GhostTexts;
             int moved = shown;
-            for (int i = 0; i < ghosts.Length && (ghosts[i] < shown || (afterGhosts && ghosts[i] == shown)); i++)
+            for (int i = 0; i < ghosts.Length && ghosts[i] < shown; i++)
             {
                 moved += texts[i].Length;
             }

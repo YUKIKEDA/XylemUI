@@ -29,7 +29,9 @@ public sealed record TextFieldOptions
     public bool Multiline { get; init; }
 
     /// <summary>
-    /// Gets the selection the app shares with the field, written both ways; <see langword="null"/> for one the field keeps.
+    /// Gets the selection the app shares with the field, written both ways; <see langword="null"/> for one the field keeps. A
+    /// selection the app writes that holds text widens over each atomic range it cuts; a caret it puts inside one goes to the nearer
+    /// end.
     /// </summary>
     public Signal<TextSelection>? Selection { get; init; }
 
