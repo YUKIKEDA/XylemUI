@@ -440,19 +440,21 @@ public sealed class DatePickerTests
 
     /// <summary>
     /// The looks: the field's receives the row of the texts, the panel's the columns over the buttons, the row's look each row's
-    /// text with whether it is the value, once for each, and the buttons' look each button with its text.
+    /// text with whether it is the value, once for each, of which the chosen one shows on the value's row alone, and the buttons'
+    /// look each button with its text.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A picker of 2000-03-04 whose looks record what they receive and wrap it in a box with a test id.
     ///
     /// Steps:
-    /// - Read the field look's box; open; read the panel's box, the buttons the look received, and the count of rows' looks with true
-    ///   and with false.
+    /// - Read the field look's box; open; read the panel's box, the buttons the look received, the count of rows' looks with true
+    ///   and with false, and the count of each that shows.
     ///
     /// Expected:
     /// - The field's box holds the field's texts; the panel's box holds the columns; Confirm and Cancel; as many with true as with
-    ///   false, one of each for every row made (12 + 31 + 201).
+    ///   false, one of each for every row made (12 + 31 + 201); 3 chosen looks show, one a column, and the plain looks of the other
+    ///   rows.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -467,7 +469,7 @@ public sealed class DatePickerTests
             Item = (text, selected) =>
             {
                 _ = selected ? chosen++ : plain++;
-                return Box(text);
+                return Box(text).TestId(selected ? "chosen" : "plain");
             },
             Button = (kind, text) =>
             {
@@ -483,6 +485,9 @@ public sealed class DatePickerTests
         Assert.Equal((true, true), (field, panel));
         Assert.Equal([PickerButton.Confirm, PickerButton.Cancel], buttons);
         Assert.Equal((12 + 31 + 201, 12 + 31 + 201), (chosen, plain));
+        Assert.Equal((3, 12 + 31 + 201 - 3), (Showing("chosen"), Showing("plain")));
+
+        int Showing(string id) => scene.App.FindAll(id).Count(e => !(scene.App.Tree.Nodes.GetRef(e.Node).Input?.Invisible ?? false));
     }
 
     /// <summary>

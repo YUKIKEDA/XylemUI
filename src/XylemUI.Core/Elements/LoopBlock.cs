@@ -556,6 +556,9 @@ internal sealed class LoopBlock : IVirtualHost
 
         try
         {
+            // The ring and the signals take their size at once: no array is made and thrown away while they grow.
+            _ = _ring.EnsureCapacity(size);
+            _items.Reserve(size);
             while (_ring.Count < size)
             {
                 Make(_ring.Count);
@@ -683,6 +686,10 @@ internal abstract class LoopItems
 
     /// <summary>Forgets the signals of the ring's slots: the rows were dropped.</summary>
     internal abstract void Drop();
+
+    /// <summary>Makes room for the signals of a number of slots.</summary>
+    /// <param name="slots">The number of slots of the ring.</param>
+    internal abstract void Reserve(int slots);
 }
 
 /// <summary>
@@ -744,4 +751,7 @@ internal sealed class LoopItems<T, TKey>(Func<T, TKey> key, Func<IReadOnlySignal
 
     /// <inheritdoc/>
     internal override void Drop() => _values.Clear();
+
+    /// <inheritdoc/>
+    internal override void Reserve(int slots) => _ = _values.EnsureCapacity(slots);
 }
