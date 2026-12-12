@@ -3211,9 +3211,11 @@ internal sealed partial class UiTree
             p.Layout.OutOfFlowChildren--;
         }
 
+        // A child the box hid is shown again under its next parent, whose layout decides for itself (design §13.1, "The overflow").
         ref UiNode n = ref Nodes.GetRef(node);
         n.Parent = default;
         n.NextSibling = default;
+        n.OverflowHidden = false;
         Actions.LinkChanged(node);
     }
 
@@ -3238,6 +3240,7 @@ internal sealed partial class UiTree
             sizeState.Detach();
         }
 
+        FreeOverflow(node);
         if (_focusSignals.Count > 0)
         {
             _ = _focusSignals.Remove(node);

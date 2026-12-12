@@ -362,6 +362,56 @@ public sealed class LayoutSizeTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A row that hides the children that do not fit writes its count after the last pass of the frame: when an effect's change makes
+    /// its children stop fitting in the second pass, the count of that pass is the one the frame ends with.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window 500 x 300 whose root is a row with a size state, holding a <c>Show</c> of a pane 150 wide that does not shrink while the row is less than
+    ///   450 wide (and not 0), and a row that grows and hides from the end: 5 items of 50 x 20 and a button of 30 x 20.
+    ///
+    /// Steps:
+    /// - Mount. Resize the window to 300 x 300 (a frame of its own).
+    ///
+    /// Expected:
+    /// - After the mount no pane is made, every item shows, and the count is 0. The resize's frame ran 2 layout passes: in the first
+    ///   the row was 300 wide and every item fit; in the second the pane took 150, the row is 150 wide, the first 2 items show beside
+    ///   the button, the last 3 are hidden, and the count is 3.
+    /// </remarks>
+    [Fact]
+    public void OverflowCount_IsTheLastPasses_WhenItsChildrenStopFittingInTheSecondPass() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene(500, 300);
+            var size = new LayoutSizeState();
+            var overflow = new OverflowState();
+            var items = new Element[5];
+            Element bar = default;
+            Element pane = default;
+            scene.Mount(() =>
+            {
+                Computed<bool> narrow = Computed.Create(() => size.Size.Get().Width is > 0 and < 450);
+                for (int i = 0; i < items.Length; i++)
+                {
+                    items[i] = Box().Width(50).Height(20);
+                }
+
+                bar = Grow(Row([.. items, Box().Width(30).Height(20).OverflowButton()]).OverflowItems(overflow));
+                return Row(Show(narrow, () => pane = Rigid(Box().Width(150).Height(20))), bar).LayoutSize(size);
+            });
+            Assert.Equal(default, pane);
+            Assert.Equal(0, overflow.HiddenCountValue);
+
+            scene.Frames.Resize(new Size(300, 300), 1);
+
+            Assert.Equal(2, scene.Frames.LayoutPasses);
+            Assert.Equal(150, scene.Tree.GetRect(bar.Node).Width);
+            Assert.All(items[..2], i => Assert.False(scene.Tree.Nodes.GetRef(i.Node).HidesSubtree));
+            Assert.All(items[2..], i => Assert.True(scene.Tree.Nodes.GetRef(i.Node).HidesSubtree));
+            Assert.Equal(3, overflow.HiddenCountValue);
+        });
+
+    /// <summary>
     /// An effect that changes the tree after every layout stops at 10 layout passes a frame; what is left is laid out by the next frame,
     /// which it asks for, and the passes end when the effect stops.
     /// </summary>
@@ -703,6 +753,14 @@ public sealed class LayoutSizeTests(UiThreadFixture ui)
         {
             tree.SetStyle(element.Node, style with { Hidden = hidden });
         }
+    }
+
+    // Keeps a node at its own width in a row that lacks room.
+    private static Element Rigid(Element element)
+    {
+        UiTree tree = element.TreeOrThrow();
+        tree.SetStyle(element.Node, tree.Nodes.GetRef(element.Node).Layout.Style with { FlexShrink = 0 });
+        return element;
     }
 
     // Makes a node take the free room of its row or column.

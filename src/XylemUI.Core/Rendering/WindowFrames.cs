@@ -270,8 +270,9 @@ internal sealed partial class WindowFrames
         }
 
         // After the pass and its frame request, what the layout gave the nodes is written in one batch: the scroll ranges, the
-        // sizes, and the rows that show (design §3.4.1, "layout が出す値を Signal に書く時"). A scroll with no layout still moves the rows
-        // that show. An effect that reads them and changes the tree is laid out again in this frame, up to MaxLayoutPasses passes;
+        // sizes, and the rows that show (design §3.4.1, "layout が出す値を Signal に書く時"); then the counts of the children that do not
+        // fit (design §13.1, "Overflow"), after each pass, so that the frame ends with the last pass's. A scroll with no layout still
+        // moves the rows that show. An effect that reads them and changes the tree is laid out again in this frame, up to MaxLayoutPasses passes;
         // the requests after the last, and any other work an effect asks for, ask for the next frame.
         bool laidOut = layout;
         while (true)
@@ -280,6 +281,7 @@ internal sealed partial class WindowFrames
             if (laidOut)
             {
                 _tree.PublishLayoutValues();
+                _tree.PublishOverflow();
             }
             else
             {
@@ -766,7 +768,7 @@ internal sealed partial class WindowFrames
         // A hidden subtree is neither drawn nor hit, whether it takes no place or keeps it (design §3.2, "Nodes not shown"). The
         // visibility is read from the input part this draw reads anyway.
         NodeInput? input = node.Input;
-        if (node.Layout.Style.Hidden || input is { Invisible: true })
+        if (node.Layout.Style.Hidden || node.OverflowHidden || input is { Invisible: true })
         {
             return;
         }
