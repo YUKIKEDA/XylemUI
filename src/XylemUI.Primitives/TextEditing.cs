@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using XylemUI.RecordTextSwitches.Primitives;
 
 namespace XylemUI.Primitives;
@@ -6,17 +7,34 @@ namespace XylemUI.Primitives;
 /// The text a field shows, the text being composed included, which the app reads and the field writes (design §4.7, "The signal with
 /// the text being composed"): the app makes one, gives it to one field (<see cref="TextFieldOptions.Editing"/>), and reads
 /// <see cref="Value"/>, as Flutter's <c>TextEditingController</c> holds its <c>composing</c> range. The field's own text signal still
-/// takes committed text only. A candidate list filters by it (design §13.1, "The candidate list").
+/// takes committed text only. A candidate list filters by it (design §13.1, "The candidate list"). It also holds the field's atomic
+/// ranges (design §13.1, "文字の入力の組", "不可分の範囲の API").
 /// </summary>
 public sealed class TextEditing
 {
     private readonly Signal<TextEditingValue> _value = Signal.Create(new TextEditingValue(string.Empty, null));
+    private readonly List<AtomicRange> _ranges = [];
+    private readonly ReadOnlyCollection<AtomicRange> _rangeView;
+    private readonly Signal<IReadOnlyList<AtomicRange>> _rangeSignal;
 
     /// <summary>
     /// Initializes a new instance of the <see cref="TextEditing"/> class, on the UI thread (design §2.12).
     /// </summary>
     /// <exception cref="InvalidOperationException">The thread is not the UI thread.</exception>
-    public TextEditing() => UiThread.VerifyAccess();
+    public TextEditing()
+    {
+        UiThread.VerifyAccess();
+        _rangeView = _ranges.AsReadOnly();
+        _rangeSignal = Signal.Create<IReadOnlyList<AtomicRange>>(_rangeView, NeverEqual.Instance);
+    }
+
+    /// <summary>
+    /// Gets the field's atomic ranges, in order of their starts, none overlapping: the field moves them at each edit, takes away the
+    /// ones an edit overlaps, takes all away when the app writes the field's text, and brings them back with undo (design §13.1,
+    /// "不可分の範囲の API"). The signal holds one list, which the field changes in place and then tells its readers of: a reader that
+    /// keeps the ranges past the next edit copies them.
+    /// </summary>
+    public IReadOnlySignal<IReadOnlyList<AtomicRange>> AtomicRanges => _rangeSignal;
 
     /// <summary>
     /// Gets the text the field shows and the range of the text being composed in it, which the field writes after each edit and each
@@ -45,6 +63,46 @@ public sealed class TextEditing
     /// not after the app or a part wrote the field's text signal (design §13.1, "The candidate list", "When it opens").
     /// </summary>
     internal Action? UserEdited { get; set; }
+
+    /// <summary>
+    /// Gets the ranges the field changes.
+    /// </summary>
+    internal List<AtomicRange> Ranges => _ranges;
+
+    /// <summary>
+    /// Gets or sets what inserts an atomic range into the field: its range of the text, the text, and the tag.
+    /// </summary>
+    internal Action<TextSelection, string, object?>? Inserter { get; set; }
+
+    /// <summary>
+    /// Replaces a range of the field's text with text and makes that text an atomic range with a tag (a mention's text and the
+    /// person's id): one undo takes it back, and no formatter runs on it (design §13.1, "不可分の範囲の API", "取り消しとやり直し"). The
+    /// caret goes after the text. An atomic range the replaced range overlaps is taken away.
+    /// </summary>
+    /// <param name="range">The range of the field's text to replace, in UTF-16 code units; a collapsed one inserts.</param>
+    /// <param name="text">The text, not empty.</param>
+    /// <param name="tag">What the range holds for the app; <see langword="null"/> for nothing.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="text"/> is <see langword="null"/>.</exception>
+    /// <exception cref="ArgumentException"><paramref name="text"/> is empty.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="range"/> is not inside the field's text.</exception>
+    /// <exception cref="InvalidOperationException">No field took this yet, or the calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    public void InsertAtomic(TextSelection range, string text, object? tag)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(text);
+        UiThread.VerifyAccess();
+        if (Inserter is not { } insert)
+        {
+            throw new InvalidOperationException("An atomic range is inserted into a text field after the field took this TextEditing.");
+        }
+
+        insert(range, text, tag);
+    }
+
+    /// <summary>
+    /// Tells the readers of <see cref="AtomicRanges"/> that the ranges changed.
+    /// </summary>
+    internal void RangesChanged() => _rangeSignal.Set(_rangeView);
 
     /// <summary>
     /// Binds the field that writes this, once.
@@ -76,6 +134,23 @@ public sealed class TextEditing
             _value.Set(new TextEditingValue(text, composition));
         }
     }
+}
+
+/// <summary>
+/// A comparer by which no two lists are equal: a signal of one list changed in place tells its readers at each set.
+/// </summary>
+file sealed class NeverEqual : IEqualityComparer<IReadOnlyList<AtomicRange>>
+{
+    /// <summary>
+    /// The comparer.
+    /// </summary>
+    public static readonly NeverEqual Instance = new();
+
+    /// <inheritdoc/>
+    public bool Equals(IReadOnlyList<AtomicRange>? x, IReadOnlyList<AtomicRange>? y) => false;
+
+    /// <inheritdoc/>
+    public int GetHashCode(IReadOnlyList<AtomicRange> obj) => 0;
 }
 
 /// <summary>

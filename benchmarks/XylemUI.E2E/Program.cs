@@ -304,6 +304,7 @@ return scenario switch
     : DatePickerCost.Run(),
     "datetimefield" => DateTimeFieldCost.Run(),
     "button-make" => ButtonMakeCost.Run(),
+    "text-edit" => TextEditCost.Run(),
     "form" => FormCost.Run(accessKit: args.Contains("--accesskit"), treeOnly: args.Contains("--a11y-tree")),
     "actions" => ActionCost.Run(),
     "keymap" => args.Contains("--first-pieces") ? KeymapCost.FirstPieces() : KeymapCost.Run(countFaults: !args.Contains("--no-faults")),

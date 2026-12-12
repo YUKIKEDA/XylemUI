@@ -1600,6 +1600,52 @@ Rejected:
 Decision（PR #1231 の問い 2、2026-12-12 にオーナーが決定。PR #1231 のコメント https://github.com/YUKIKEDA/XylemUI/pull/1231#issuecomment-7627600845 ）:
   設計の「組み立ての時に」から実装で選んだ 5 つの形をそのまま決める。`Attach` と `ReportProblem` は組み立て終えた後に呼ぶと `InvalidOperationException`。`Field` が破棄されると `FieldValidation` は外れ、次の `Field` に渡せる。`FormState.Validate()` の木の順で、根を共有しない欄同士は登録の順。窓が非アクティブになっただけの時と、関係を付けるノードの中でのフォーカスの移動は「離れた時」に数えない。見せるものが無い `Field` は知らせのノードを作らない。
 
+Decision（行 B9 の実装の 2 つ目（編集の通り道）の問い 1〜6、2026-12-12 にオーナーがすべて推奨のとおりに決定。Issue #1151 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7646393623 ）:
+  問い 71〜73（範囲の取り消しとやり直し、アプリが文字を書いた時、コピーと貼り付け）は、範囲の API を公開する実装の 2 つ目で入れる。キャレットと選択の端は不可分の範囲の内側に止まらず、前へ動けば終わりへ、後ろへ動けば頭へ、押下は近い方の端へ寄る。`Ghost` の文字はその位置のキャレットの後ろに描き、選択の中では選択の色で描くがコピーには入らない。a11y の SetValue は利用者の編集として formatter を通し、元に戻す 1 回分にする。`InsertAtomic` は formatter を通さない。`Leading`・`Trailing` を渡した時だけ、役の無い外の箱に［前の枠、欄、後の枠］を並べる（設計書 §13.1「編集の通り道」）。
+
+Reason:
+  範囲の API だけを先に出すと、取り消しで範囲が戻らず、半分の機能になる。zed v1.25.3 も fold の内側の位置を向きに応じて端へ寄せる（`crates/editor/src/display_map/fold_map.rs` 1078〜1095 行目）。MaskedTextBox の空きの字では、打つ位置が空きの字の前にある。Flutter 3.47.8 も a11y の set text を利用者の編集として通す（`rendering/editable.dart` 1409〜1417 行目）。役 Edit は a11y の子を持たない（`AccessibilityTree.HasNoChildren`）ので、枠のボタンを欄の中に置くと読めない。Fluent v9 の Input も root の中に［contentBefore、input、contentAfter］を兄弟に並べる（`react-input/library/src/components/Input/renderInput.tsx` 14〜18 行目）。
+
+Rejected:
+  - 問い 71〜73 を設計の分け方のとおり実装の 5 つ目で入れ、2 つ目の間は問い 72 だけを先に入れる（公開した範囲が、取り消しで黙って消える。問い 1）
+  - 矢印の移動だけ範囲を飛ばし、押下では範囲の中にもキャレットを置ける（中に置いたキャレットで打つと範囲の一部が変わり、範囲が外れる。問い 2）
+  - キャレットを `Ghost` の後ろに描く（MaskedTextBox の空きの字で、打つ位置が空きの字の後ろに見える。問い 3）
+  - a11y の SetValue でも、アプリが書いた時と同じく元に戻す履歴を消す（利用者の編集が 1 回の取り消しで戻らない。問い 4）
+  - `InsertAtomic` も formatter に通す（formatter が範囲の文字の一部を落とすと、範囲と文字が合わなくなる。問い 5）
+  - `Leading`・`Trailing` が無くても、いつも外の箱を作る（今の欄の木と、`Field` に渡る control の形が変わる。問い 6）
+
+Decision（行 B9 の実装の 2 つ目の問い 7〜9、2026-12-12 にオーナーがすべて推奨のとおりに決定。Issue #1151 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7646785764 ）:
+  `InsertAtomic` は候補の一覧を開く利用者の編集に数えない。入力メソッドの確定を formatter が変えたか拒んだ時は、formatter 全体で入力メソッドに伝え直す。既定の `MinLines = 1`・`MaxLines = null` では行の数の上下限を掛けない（設計書 §13.1「編集の通り道」「内容で伸びる複数行の欄」）。
+
+Reason:
+  Flutter 3.47.8 は利用者の入力の道だけで `onChanged` を呼び（`widgets/editable_text.dart` 4764〜4766 行目）、整形した値が入力メソッドの知る値と違えば送り直す（同 4016〜4025 行目）。Avalonia 12.1.4 は `MinLines` が 0 より大きい時だけ高さを計算する（`TextBox.cs` 2729 行目）。
+
+Rejected:
+  - `InsertAtomic` を利用者の編集に数える（候補を選んだ直後に一覧が開き直し、`@` の欄が毎回閉じ直す。問い 7）
+  - `MaxLength` で切った時だけ伝え直す（`DigitsOnly` などで落とした字が入力メソッドの写しに残る。問い 8）
+  - 複数行の欄にはいつも上下限を掛ける（文字の形を作るたびにスタイルのフォントを引き、既定の欄の費用が増える。問い 9）
+
+Decision（行 B9 の実装の 2 つ目の問い 10、2026-12-12 にオーナーが推奨のとおりに決定。Issue #1151 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7647096028 ）:
+  組み込みの formatter に正規表現を受ける多重定義は足さない。正規表現を使いたいアプリは、`Allow`・`Deny` の述語の中で `[GeneratedRegex]` の正規表現を呼ぶ。その書き方を `TextFormatters.Allow` の文書に 1 つ載せる（設計書 §13.1「組み込みの formatter」）。
+
+Reason:
+  `samples/Todo` を NativeAOT で発行して比べると、文字ごとの述語は +4,608 B、述語の中の `[GeneratedRegex]` は +15,872 B、実行時の `new Regex` は +397,824 B だった（§13.1「測ること」の 4）。数字や英字で絞る主な使い方は、文字ごとの述語で足りる。
+
+Rejected:
+  - Flutter 3.47.8 の `FilteringTextInputFormatter` と同じく、`Allow(Regex)`・`Deny(Regex)` を足し、編集の後の文字全体に `allMatches` で掛ける（`services/text_formatter.dart` 269・273・365 行目）。入った文字だけを見る `Allow`・`Deny`（問い 34）と別の、2 つ目の絞り方になり、選択を付け直す処理も別に要る。実行時の `Regex` を渡すと、アプリが気付かずに 393 KB を払う
+  - `Allow(Regex)` を足し、入った文字に 1 つずつ掛ける（1 文字ごとに文字列を作って割り当て、複数の文字にまたがるパターンの意味も効かない）
+
+Decision（行 B9 の実装の 2 つ目の問い 11・12、2026-12-12 にオーナーが推奨のとおりに決定。Issue #1151 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7648963621 と https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7649045593 ）:
+  「1 つの編集の順」の 5 の文言を事実に合わせ、飾りは値を書いた後、欄が文字の葉を書き直す時に（同じ配送の中で、layout の前に）計算すると書く。欄を作る割り当ての +88 B と、文字の葉 1 つあたりの +8 B（行の上下限）は、このまま許す（`docs/benchmarks/b9-editing.md`）。
+
+Reason:
+  文字の葉の書き手は Effect の中で走る（`src/XylemUI.Core/Elements/Elements.cs` 137〜160 行目）。増える大きさは欄を作る時だけのもので、1 打の割り当てと時間は main と同じだった。
+
+Rejected:
+  - 飾りを layout が文字を求めた時に計算する（文字の葉の仕組み（§2.13）を変える。問い 11）
+  - `TextEditor` の参照 4 つを、設定された時だけ作る 1 つの物にまとめる（編集のたびに参照を 1 つ多くたどり、減るのは 24 B。問い 12）
+  - 行の上下限を `UiTree` の横の表に置く（すべての葉が layout のたびに表を引く。問い 12）
+
 ---
 
 ## 日付と時刻の部品（行 B12）
