@@ -13,7 +13,7 @@ namespace XylemUI.E2E;
 // opens the popup, and the rolling column's scroll frame): a date picker of 2026-06-15 and a time picker of 13:05, each at the top
 // left over the todo sample with 200 items, in the "en" locale, in a window of 800 x 600 with text and no GPU. F4 on the focused
 // field opens the popup and Esc closes it; with it open, Up and Down in each column in turn move the column one row, which moves its
-// rows round the ring and the selection. Each is timed in four stages: the key, the layout pass, the accessibility tree's update
+// rows round the ring and the selection. Each is timed in four stages: the key, the materialization and the layout pass, the accessibility tree's update
 // (with --a11y-tree, the tree alone, handed to no adapter, as the form scene), and the rest of the frame, with the bytes each stage
 // allocates. A step that does not move the column's position, and an opening that does not focus the column, throw.
 internal static class RollingPickerCost
@@ -89,7 +89,8 @@ internal static class RollingPickerCost
         return sorted[sorted.Length / 2];
     }
 
-    // One key's frame: the microseconds and the bytes of the key, the layout pass, the accessibility tree, and the rest of the frame.
+    // One key's frame: the microseconds and the bytes of the key, the materialization and the layout pass, the accessibility tree,
+    // and the rest of the frame.
     private readonly record struct Stage(
         double KeyUs,
         double LayoutUs,
@@ -230,7 +231,14 @@ internal static class RollingPickerCost
             _ = _input.Handle(new KeyInput(KeyEventKind.Down, key, PhysicalKey.None, default, KeyModifiers.None, false, TimeSpan.Zero));
             long keyed = Stopwatch.GetTimestamp();
             long bytes1 = GC.GetAllocatedBytesForCurrentThread();
+            // The materialization and the layout pass, as the frame runs them: the rows the columns make and move are laid out here.
+            _ = _tree.Materialize(0);
             LayoutEngine.RunLayoutPass(_tree);
+            for (int round = 1; round <= 32 && _tree.Materialize(round); round++)
+            {
+                LayoutEngine.RunLayoutPass(_tree);
+            }
+
             long laidOut = Stopwatch.GetTimestamp();
             long bytes2 = GC.GetAllocatedBytesForCurrentThread();
             if (_a11y)
