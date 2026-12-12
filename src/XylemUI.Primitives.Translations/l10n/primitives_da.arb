@@ -64,6 +64,8 @@
   "@dialogLabel": {"x-xylem-flutter": "material"},
   "alertDialogLabel": "Underretning",
   "@alertDialogLabel": {"x-xylem-flutter": "material"},
+  "showMenuTooltip": "Vis menu",
+  "@showMenuTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "Luk",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "previousMonthTooltip": "Forrige måned",

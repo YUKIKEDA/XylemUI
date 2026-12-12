@@ -64,6 +64,8 @@
   "@dialogLabel": {"x-xylem-flutter": "material"},
   "alertDialogLabel": "Értesítés",
   "@alertDialogLabel": {"x-xylem-flutter": "material"},
+  "showMenuTooltip": "Menü megjelenítése",
+  "@showMenuTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "Bezárás",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "previousMonthTooltip": "Előző hónap",

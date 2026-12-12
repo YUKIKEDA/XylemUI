@@ -64,6 +64,8 @@
   "@dialogLabel": {"x-xylem-flutter": "material"},
   "alertDialogLabel": "ಎಚ್ಚರಿಕೆ",
   "@alertDialogLabel": {"x-xylem-flutter": "material"},
+  "showMenuTooltip": "ಮೆನು ತೋರಿಸಿ",
+  "@showMenuTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "ಮುಚ್ಚಿರಿ",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "previousMonthTooltip": "ಹಿಂದಿನ ತಿಂಗಳು",

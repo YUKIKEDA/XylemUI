@@ -64,6 +64,8 @@
   "@dialogLabel": {"x-xylem-flutter": "material"},
   "alertDialogLabel": "התראה",
   "@alertDialogLabel": {"x-xylem-flutter": "material"},
+  "showMenuTooltip": "הצגת התפריט",
+  "@showMenuTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "סגירה",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "previousMonthTooltip": "החודש הקודם",

@@ -64,6 +64,8 @@
   "@dialogLabel": {"x-xylem-flutter": "material"},
   "alertDialogLabel": "Upozorenje",
   "@alertDialogLabel": {"x-xylem-flutter": "material"},
+  "showMenuTooltip": "Prikaži meni",
+  "@showMenuTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "Zatvori",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "previousMonthTooltip": "Prethodni mjesec",
