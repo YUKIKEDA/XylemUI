@@ -208,9 +208,9 @@ public sealed class PrimitiveTranslationsTests
     /// Preconditions:
     /// - This test app, which declares ps; Flutter 3.47.8's material_ps.arb has the English for 30 of the keys the template
     ///   takes from it, no text for selectYearSemanticsLabel, and Pashto for closeButtonLabel, the four words of the dialogs (OK,
-    ///   Cancel, Dialog, Alert), the calendar's previousMonthTooltip and nextMonthTooltip, and showMenuTooltip; its currentDateLabel is "Date of
-    ///   today", not the template's "Today", and its datePickerHelpText "SELECT DATE", not "Select date", so each is taken as a text
-    ///   of its own.
+    ///   Cancel, Dialog, Alert), the calendar's previousMonthTooltip and nextMonthTooltip, and showMenuTooltip; its
+    ///   currentDateLabel is "Date of today", not the template's "Today", and its datePickerHelpText "SELECT DATE", not "Select
+    ///   date", so each is taken as a text of its own.
     ///
     /// Steps:
     /// - Read the untranslated keys of ps.
