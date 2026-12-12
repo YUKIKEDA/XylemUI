@@ -863,7 +863,9 @@ public sealed partial class ListBoxTests
     {
         private readonly Dictionary<string, Element> _rows = [];
         private readonly Dictionary<NodeHandle, string> _names = [];
+        private readonly Dictionary<string, int> _looks = [];
         private bool _horizontal;
+        private int _rootKeys;
 
         private Scene(Signal<IReadOnlyList<string>> items, SelectionModel<string> selection)
         {
@@ -917,7 +919,7 @@ public sealed partial class ListBoxTests
                     .Height(200)
                     .Padding(0, 0, paddingRight, horizontal ? 20 : 0);
                 scene.After = Box().Width(50).Height(20).Focusable();
-                return Column(scene.Before, scene.Box, scene.After);
+                return Column(scene.Before, scene.Box, scene.After).On(KeyEventKind.Down, EventPhase.Bubble, (in KeyEvent e) => scene._rootKeys++);
             });
             if (select is not null)
             {
@@ -961,6 +963,14 @@ public sealed partial class ListBoxTests
 
         public string State() => $"{FocusedText()} {SelectionText()}";
 
+        // The key downs that reached the root while an action ran.
+        public int KeysReachingTheRoot(Action act)
+        {
+            int before = _rootKeys;
+            act();
+            return _rootKeys - before;
+        }
+
         // "[all]" when every item is selected.
         public string SelectionText() =>
             Selection.Count > 0 && Selection.Count == Items.Get().Count
@@ -977,6 +987,14 @@ public sealed partial class ListBoxTests
         }
 
         public Element Row(string item) => _rows[item];
+
+        // Whether the item has a row made now.
+        public bool HasRow(string item) => _rows.TryGetValue(item, out Element row) && App.Tree.Nodes.IsAlive(row.Node);
+
+        // How many looks the list made for an item, and whether the last look made was of a selected item.
+        public int LooksOf(string item) => _looks.TryGetValue(item, out int count) ? count : 0;
+
+        public bool LastLookSelected { get; private set; }
 
         // The header of a group, "g0" to "g9".
         public Element Header(string group) => _rows["h:" + group];
@@ -1016,6 +1034,8 @@ public sealed partial class ListBoxTests
         private Element MakeRow(ListRowLook<string> look)
         {
             string name = look.Item.Get();
+            _looks[name] = LooksOf(name) + 1;
+            LastLookSelected = look.IsSelected.Get();
 
             // No text: a text needs HarfBuzz, which the headless tests on Linux and macOS do not load. A horizontal list's rows are 20
             // wide and as tall as the list less its padding.

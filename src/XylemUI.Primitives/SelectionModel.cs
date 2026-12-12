@@ -113,6 +113,18 @@ public sealed class SelectionModel<TKey>
     internal bool PeekSelected(TKey key) => _all != _keys.Contains(key);
 
     /// <summary>
+    /// Gets a value indicating whether the selection holds the keys left out of all the items (after <see cref="SelectAll"/>), and not
+    /// the keys selected.
+    /// </summary>
+    internal bool HoldsLeftOut => _all;
+
+    /// <summary>
+    /// Gets the keys the selection holds: the keys selected, or the keys left out while <see cref="HoldsLeftOut"/> is set. The caller
+    /// reads them and changes nothing.
+    /// </summary>
+    internal HashSet<TKey> HeldKeys => _keys;
+
+    /// <summary>
     /// Returns whether an item is selected. It reads the version signal.
     /// </summary>
     /// <param name="key">The item's key.</param>
