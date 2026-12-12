@@ -239,6 +239,12 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost
     public AccessibilityInfo? OutlineItem(int index) => _options.AccessibleItem?.Invoke(index);
 
     /// <inheritdoc/>
+    public int OutlinePlace(int index) => Math.Max(_options.AccessiblePlace?.Invoke(index) ?? 0, 0);
+
+    /// <inheritdoc/>
+    public int OutlineCount(int index) => Math.Max(_options.AccessibleCount?.Invoke(index) ?? 0, 0);
+
+    /// <inheritdoc/>
     public int OutlineId(int index)
     {
         TKey key = _keys[index];

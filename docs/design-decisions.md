@@ -1358,6 +1358,17 @@ Rejected（問 18）:
   - 範囲の外を丸め、例外を投げない（zed v1.25.3 の `ListState::scroll_to` は `item_count` に丸める、`crates/gpui/src/elements/list.rs` 660〜674 行目）（誤った番号や NaN が行 0 や最後の行に化け、呼び出し側の誤りが見えなくなる。問 18 (b)）
   - 引数を調べない（Flutter 3.47.8 の `indexToLayoutOffset` と `getMinChildIndexForScrollOffset`、`sliver_fixed_extent_list.dart` 68〜128 行目）（Flutter では NaN が `floor()` の例外になるが、C# の `(int)` 変換は黙って決まらない値を返す。範囲の外の番号は見積もりの外挿で、ありもしない位置を返す。問 18 (c)）
 
+Decision（行 B13 の問い 1・2、2026-12-12 にオーナーが推奨のとおりに決定。Issue #1229 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1229#issuecomment-7642646513 ）:
+  入れ子にする一覧の位置と数は、`VirtualOptions.AccessiblePlace`（項目の a11y の親の中での位置）と `VirtualOptions.AccessibleCount`（項目の a11y の子の数。-1 はリストの節）で部品が int で返し、Core が位置を項目の節に、数を入れ物の節に書く。問 15 の「Core は書かない」をこの形に変えた。グループの一覧は件数を Group の節に、位置を項目の節に書く。設計書 §4.4.1「位置と数の口」、§13.1「グループの見出し」。
+
+Reason:
+  位置と数を `AccessibilityInfo`（変えられない型、1 つ 128 B）で渡すと、部品が位置ごと、選ばれているかごとに記録を持つことになり、行 B4 の 4b のグループの一覧は、512 件より大きいグループでキーの 1 歩ごとに 128〜384 B を割り当てた（`docs/benchmarks/b4b-listbox.md`）。int なら記録は要らない。WinUI も記録を持たず、UIA に問われた時にパネルのグループの情報から計算する（microsoft-ui-xaml 3f2cbed9 の `dxaml/xcp/dxaml/lib/ItemsControlAutomationPeer_Partial.cpp` 1011〜1102 行目）。AccessKit の Windows の adapter は、項目の数を項目からでなく、数を持つ最も近い祖先から読む（accesskit-v0.25.1 の `adapters/windows/src/node.rs` 689〜693 行目、`accesskit_consumer/src/node.rs` 629〜641 行目）。そのため、項目に書いた件数は UIA に出ていなかった。
+
+Rejected（行 B13）:
+  - Primitives の中だけで直し、作った行が使っている間だけ位置の記録を数えて残す（新しい位置の行を作るたびに記録 2 つ、256 B を割り当て、記録を数える仕組みが一覧とツリーのそれぞれに要る。WinUI にこの形は無い。問い 1 (B)）
+  - 行ごとに選ばれた時と選ばれていない時の記録を持つ（TabStrip の形）（小さいグループでも、行を作るたびに 256 B 増える。問い 1 (C)）
+  - 件数を Group の節へ移すのを別の Issue にする（記録の形が数の書き場所を決めるので、同じ所を 2 回書き直す。問い 2 (b)）
+
 ---
 
 ## 編集できる表（行 DG1）

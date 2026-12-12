@@ -897,7 +897,8 @@ public sealed partial class ListBoxTests
             string? focus = null,
             bool groups = false,
             float paddingRight = 0,
-            bool horizontal = false
+            bool horizontal = false,
+            int groupItems = 10
         )
         {
             var list = Signal.Create<IReadOnlyList<string>>(items ?? [.. Enumerable.Range(0, 100).Select(i => $"i{i}")]);
@@ -912,7 +913,7 @@ public sealed partial class ListBoxTests
                 scene.Before = Box().Width(50).Height(20).Focusable();
                 scene.Box = (
                     groups
-                        ? ListBox(list, s => s, scene.Selection, scene.MakeRow, GroupOf, scene.MakeHeader, options)
+                        ? ListBox(list, s => s, scene.Selection, scene.MakeRow, s => GroupOf(s, groupItems), scene.MakeHeader, options)
                         : ListBox(list, s => s, scene.Selection, scene.MakeRow, options)
                 )
                     .Width(200)
@@ -999,9 +1000,9 @@ public sealed partial class ListBoxTests
         // The header of a group, "g0" to "g9".
         public Element Header(string group) => _rows["h:" + group];
 
-        // The group of an item: "g" and its number's tens, so that i0 to i9 are g0.
-        public static string GroupOf(string item) =>
-            "g" + (int.Parse(item.AsSpan(1), CultureInfo.InvariantCulture) / 10).ToString(CultureInfo.InvariantCulture);
+        // The group of an item: "g" and its number divided by the items in a group, so that in groups of 10 i0 to i9 are g0.
+        public static string GroupOf(string item, int groupItems) =>
+            "g" + (int.Parse(item.AsSpan(1), CultureInfo.InvariantCulture) / groupItems).ToString(CultureInfo.InvariantCulture);
 
         public void Touch(PointerInputKind kind, int x, int y, PointerType type = PointerType.Touch)
         {

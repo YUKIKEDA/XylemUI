@@ -146,14 +146,21 @@ public static partial class Primitive
             (_tree, List) = (list.Tree!, list.Node);
             _ = Effect.Create(Sync);
             _ = list.For(items, key, MakeTab);
-            _tree.SetPartAccessibility(
-                List,
-                new AccessibilityInfo
-                {
-                    Role = SemanticsRole.Tab,
-                    States = SemanticsStates.Required,
-                    Orientation = settings.Orientation,
-                }
+
+            // The number of tabs is on the strip's node, where assistive technology reads each tab's count (design §4.4.1, "The count
+            // on the container"; the owner's decision, https://github.com/YUKIKEDA/XylemUI/pull/1238#issuecomment-7645138225); it changes only
+            // with the items.
+            _ = Effect.Create(() =>
+                _tree.SetPartAccessibility(
+                    List,
+                    new AccessibilityInfo
+                    {
+                        Role = SemanticsRole.Tab,
+                        States = SemanticsStates.Required,
+                        Orientation = settings.Orientation,
+                        SizeOfSet = _count.Get(),
+                    }
+                )
             );
             _ = list.PartKeyContext(
                     Horizontal
@@ -671,7 +678,6 @@ public static partial class Primitive
                 Role = SemanticsRole.TabItem,
                 States = on ? SemanticsStates.Selected : SemanticsStates.None,
                 PositionInSet = place,
-                SizeOfSet = count,
             };
         }
 
