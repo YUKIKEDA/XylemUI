@@ -1,21 +1,24 @@
 namespace XylemUI.Primitives;
 
 /// <summary>
-/// What a <see cref="TabStripAction"/> moves to.
+/// What a <see cref="TabStripAction"/> does.
 /// </summary>
 internal enum TabStep
 {
-    /// <summary>To the tab before, round the start.</summary>
+    /// <summary>Moves to the tab before, round the start.</summary>
     Previous,
 
-    /// <summary>To the tab after, round the end.</summary>
+    /// <summary>Moves to the tab after, round the end.</summary>
     Next,
 
-    /// <summary>To the first tab.</summary>
+    /// <summary>Moves to the first tab.</summary>
     First,
 
-    /// <summary>To the last tab.</summary>
+    /// <summary>Moves to the last tab.</summary>
     Last,
+
+    /// <summary>Asks to close the focused tab.</summary>
+    Close,
 }
 
 /// <summary>
@@ -30,7 +33,7 @@ public abstract class TabStripAction : IAction
     private protected TabStripAction() { }
 
     /// <summary>
-    /// Gets the tab the action moves to.
+    /// Gets what the action does.
     /// </summary>
     internal abstract TabStep Step { get; }
 }
@@ -38,7 +41,7 @@ public abstract class TabStripAction : IAction
 /// <summary>
 /// The actions of a tab strip (design §13.1, "The container group", "Keys"; §7, "The default keys and actions"). The tab strip
 /// whose tab has the focus handles them: the focus moves to a tab that can be chosen, past those that cannot, and the tab moved to
-/// is selected.
+/// is selected; or the focused tab is asked to close.
 /// </summary>
 public static class TabStripActions
 {
@@ -83,6 +86,32 @@ public static class TabStripActions
         /// <inheritdoc/>
         internal override TabStep Step => TabStep.Last;
     }
+
+    /// <summary>
+    /// Asks to close the focused tab when it can be closed (<see cref="TabStripOptions{T}.CloseRequested"/>); the default of Delete
+    /// in a tab strip. A tab that cannot be closed leaves the key to the ancestors.
+    /// </summary>
+    [Action("tabstrip::Close")]
+    public sealed class Close : TabStripAction
+    {
+        /// <inheritdoc/>
+        internal override TabStep Step => TabStep.Close;
+    }
+}
+
+/// <summary>
+/// What a <see cref="TabsAction"/> does.
+/// </summary>
+internal enum TabsVerb
+{
+    /// <summary>Selects another tab.</summary>
+    Select,
+
+    /// <summary>Asks to move the selected tab one place.</summary>
+    Move,
+
+    /// <summary>Asks to close the selected tab.</summary>
+    Close,
 }
 
 /// <summary>
@@ -97,14 +126,19 @@ public abstract class TabsAction : IAction
     private protected TabsAction() { }
 
     /// <summary>
-    /// Gets a value indicating whether the action selects the tab after; otherwise the one before.
+    /// Gets what the action does.
     /// </summary>
-    internal abstract bool Forward { get; }
+    internal abstract TabsVerb Verb { get; }
+
+    /// <summary>
+    /// Gets a value indicating whether the action goes toward the end; otherwise toward the start. A close goes neither way.
+    /// </summary>
+    internal virtual bool Forward => false;
 }
 
 /// <summary>
 /// The actions of a set of tabs (design §13.1, "The container group", "Keys"). The innermost set of tabs that holds the focus, in
-/// its strip or in its content, handles them; one with no other tab that can be chosen leaves them to the sets around it.
+/// its strip or in its content, handles them; one that cannot do what an action asks leaves it to the sets around it.
 /// </summary>
 public static class TabsActions
 {
@@ -114,6 +148,9 @@ public static class TabsActions
     [Action("tabs::SelectNext")]
     public sealed class SelectNext : TabsAction
     {
+        /// <inheritdoc/>
+        internal override TabsVerb Verb => TabsVerb.Select;
+
         /// <inheritdoc/>
         internal override bool Forward => true;
     }
@@ -126,6 +163,42 @@ public static class TabsActions
     public sealed class SelectPrevious : TabsAction
     {
         /// <inheritdoc/>
-        internal override bool Forward => false;
+        internal override TabsVerb Verb => TabsVerb.Select;
+    }
+
+    /// <summary>
+    /// Asks to move the selected tab one place toward the end (<see cref="TabStripOptions{T}.MoveRequested"/>); the default of
+    /// Control+Shift+Page Down. At the last place, or with no such request, the key goes on to the sets around.
+    /// </summary>
+    [Action("tabs::MoveNext")]
+    public sealed class MoveNext : TabsAction
+    {
+        /// <inheritdoc/>
+        internal override TabsVerb Verb => TabsVerb.Move;
+
+        /// <inheritdoc/>
+        internal override bool Forward => true;
+    }
+
+    /// <summary>
+    /// Asks to move the selected tab one place toward the start (<see cref="TabStripOptions{T}.MoveRequested"/>); the default of
+    /// Control+Shift+Page Up. At the first place, or with no such request, the key goes on to the sets around.
+    /// </summary>
+    [Action("tabs::MovePrevious")]
+    public sealed class MovePrevious : TabsAction
+    {
+        /// <inheritdoc/>
+        internal override TabsVerb Verb => TabsVerb.Move;
+    }
+
+    /// <summary>
+    /// Asks to close the selected tab when it can be closed (<see cref="TabStripOptions{T}.CloseRequested"/>); the default of
+    /// Control+F4. A tab that cannot be closed leaves the key to the sets around.
+    /// </summary>
+    [Action("tabs::Close")]
+    public sealed class Close : TabsAction
+    {
+        /// <inheritdoc/>
+        internal override TabsVerb Verb => TabsVerb.Close;
     }
 }
