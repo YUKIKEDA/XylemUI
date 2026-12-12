@@ -629,6 +629,53 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// The tree takes whether the OS hides the scroll bars when the core connects, and again on a notice marked with it only
+    /// (design §13.1, "The scroll group"); an effect that reads it runs once per change.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Settings that do not hide the scroll bars. A connected core with them, mounted with a root function whose effect records
+    ///   the tree's value.
+    ///
+    /// Steps:
+    /// - Make the settings hide the scroll bars. Tell a notice that marks less motion only, then one that marks the scroll bars.
+    ///
+    /// Expected:
+    /// - The effect recorded false, then true once, after the second notice only.
+    /// </remarks>
+    [Fact]
+    public void SettingsChanged_AutoHideScrollBars_ChangesTheTreeOnItsMarkOnly() =>
+        ui.Invoke(() =>
+        {
+            using var atlas = new GlyphAtlas(new NoGlyphs());
+            var settings = new FakeSettings { AutoHideScrollBars = false };
+            (WindowCore core, _) = Connected(atlas, settings, [CldrLocales.En]);
+            var seen = new List<bool>();
+            IReadOnlySignal<bool> autoHide = core.Tree.AutoHideScrollBars;
+            core.Mount(
+                () =>
+                {
+                    _ = Effect.Create(() => seen.Add(autoHide.Get()));
+                    return Box();
+                },
+                null,
+                default,
+                "WindowCoreTests",
+                new Size(200, 100),
+                1
+            );
+            settings.AutoHideScrollBars = true;
+
+            settings.Tell(PlatformSettingsChanges.ReducesMotion);
+            bool[] afterOther = [.. seen];
+            settings.Tell(PlatformSettingsChanges.AutoHideScrollBars);
+            core.DisposeRoot();
+
+            Assert.Equal([false], afterOther);
+            Assert.Equal([false, true], seen);
+        });
+
+    /// <summary>
     /// A marked value whose giving throws does not stop the others: every marked value is given, and the notice then throws that
     /// exception itself.
     /// </summary>
@@ -1583,6 +1630,8 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
         public SystemAppearance Appearance { get; set; }
 
         public KeyboardRepeat KeyboardRepeat { get; set; } = KeyboardRepeat.Default;
+
+        public bool AutoHideScrollBars { get; set; } = true;
 
         public Exception? TextEditingError { get; set; }
 

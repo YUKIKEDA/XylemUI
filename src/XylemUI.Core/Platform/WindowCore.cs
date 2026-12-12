@@ -149,6 +149,7 @@ internal sealed class WindowCore : IDisposable
         Tree.Animations.ReduceMotion = _settings.ReducesMotion;
         Tree.SetTextEditing(_settings.TextEditing);
         Tree.KeyboardRepeat = _settings.KeyboardRepeat;
+        Tree.SetAutoHideScrollBars(_settings.AutoHideScrollBars);
         _settings.Changed += _onSettingsChanged;
 
         // The root wrapper tells the surface its values from Mount on (design §13.2, "根の箱" and "題名の棒").
@@ -489,6 +490,18 @@ internal sealed class WindowCore : IDisposable
             catch (Exception repeatError)
             {
                 (errors ??= []).Add(repeatError);
+            }
+        }
+
+        if ((changes & PlatformSettingsChanges.AutoHideScrollBars) != 0)
+        {
+            try
+            {
+                Tree.SetAutoHideScrollBars(_settings.AutoHideScrollBars);
+            }
+            catch (Exception scrollBarsError)
+            {
+                (errors ??= []).Add(scrollBarsError);
             }
         }
 

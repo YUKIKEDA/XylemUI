@@ -172,6 +172,21 @@ internal sealed partial class UiTree
     /// </summary>
     internal KeyboardRepeat KeyboardRepeat { get; set; } = KeyboardRepeat.Default;
 
+    /// <summary>
+    /// Gets whether the OS hides the scroll bars (design §13.1, "The scroll group"), which a scroll bar that follows the OS reads:
+    /// the window core sets it when it connects and when the OS's settings change it; <see langword="true"/> before.
+    /// </summary>
+    internal IReadOnlySignal<bool> AutoHideScrollBars => _autoHideScrollBars;
+
+    // Written only by SetAutoHideScrollBars, so that a part cannot change the OS's value.
+    private readonly Signal<bool> _autoHideScrollBars = Signal.Create(true);
+
+    /// <summary>
+    /// Sets whether the OS hides the scroll bars; the window core calls it from the OS's settings.
+    /// </summary>
+    /// <param name="value">Whether the scroll bars hide.</param>
+    internal void SetAutoHideScrollBars(bool value) => _autoHideScrollBars.Set(value);
+
     // Whether the access keys are underlined (design §13.1); _altCues and _menuCues below say why.
     private readonly Signal<bool> _accessKeyCues = Signal.Create(false);
 

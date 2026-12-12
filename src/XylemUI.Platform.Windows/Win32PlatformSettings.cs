@@ -35,6 +35,7 @@ internal sealed unsafe class Win32PlatformSettings : IPlatformSettings
         Use24HourFormat = Use24HourFormatReader(false);
         Appearance = AppearanceReader(default);
         KeyboardRepeat = KeyboardRepeatReader(KeyboardRepeat.Default);
+        AutoHideScrollBars = AutoHideScrollBarsReader(true);
     }
 
     /// <inheritdoc/>
@@ -76,6 +77,13 @@ internal sealed unsafe class Win32PlatformSettings : IPlatformSettings
     /// </remarks>
     public KeyboardRepeat KeyboardRepeat { get; private set; }
 
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Read by <see cref="Win32ScrollBars.ReadAutoHide"/>; a read that fails keeps the value before, <see langword="true"/> at the
+    /// start.
+    /// </remarks>
+    public bool AutoHideScrollBars { get; private set; }
+
     /// <summary>
     /// Gets or sets what reads <see cref="ReducesMotion"/> from the value before it, for the tests of the change without changing a
     /// setting of Windows.
@@ -112,6 +120,12 @@ internal sealed unsafe class Win32PlatformSettings : IPlatformSettings
     internal static Func<KeyboardRepeat, KeyboardRepeat> KeyboardRepeatReader { get; set; } = Win32KeyboardRepeat.Read;
 
     /// <summary>
+    /// Gets or sets what reads <see cref="AutoHideScrollBars"/> from the value before it, for the tests of the change without
+    /// changing a setting of Windows.
+    /// </summary>
+    internal static Func<bool, bool> AutoHideScrollBarsReader { get; set; } = Win32ScrollBars.ReadAutoHide;
+
+    /// <summary>
     /// Reads every setting again, and raises <see cref="IPlatformSettings.Changed"/> once, marked with the values that changed,
     /// when one did; through <see cref="SynchronousRenderGuard.RunOrDefer"/>, so that during a synchronous render it runs after the
     /// render (design §2.11.1). A window of the host calls it on <c>WM_SETTINGCHANGE</c>, <c>WM_SYSCOLORCHANGE</c>, and
@@ -133,6 +147,7 @@ internal sealed unsafe class Win32PlatformSettings : IPlatformSettings
         bool use24HourFormat = Use24HourFormatReader(Use24HourFormat);
         SystemAppearance appearance = AppearanceReader(Appearance);
         KeyboardRepeat keyboardRepeat = KeyboardRepeatReader(KeyboardRepeat);
+        bool autoHideScrollBars = AutoHideScrollBarsReader(AutoHideScrollBars);
 
         PlatformSettingsChanges changes = PlatformSettingsChanges.None;
         if (reducesMotion != ReducesMotion)
@@ -169,6 +184,12 @@ internal sealed unsafe class Win32PlatformSettings : IPlatformSettings
         {
             KeyboardRepeat = keyboardRepeat;
             changes |= PlatformSettingsChanges.KeyboardRepeat;
+        }
+
+        if (autoHideScrollBars != AutoHideScrollBars)
+        {
+            AutoHideScrollBars = autoHideScrollBars;
+            changes |= PlatformSettingsChanges.AutoHideScrollBars;
         }
 
         if (changes != PlatformSettingsChanges.None)
