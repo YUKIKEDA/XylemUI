@@ -125,7 +125,10 @@ public static partial class Primitive
 
             // The text and the placeholder share a box in the field's flow, inside the field's padding, at least as wide as the field
             // so that the placeholder has the field's width to wrap in.
-            Element content = options.Placeholder is { } placeholder ? Container(leaf, PlaceholderOf(placeholder)) : Container(leaf);
+            Element content =
+                options.Placeholder is { } placeholder ? Container(leaf, PlaceholderOf(Elements.Text(placeholder)))
+                : options.PlaceholderSource is { } source ? Container(leaf, PlaceholderOf(Elements.Text(source)))
+                : Container(leaf);
             _content = content.Node;
 
             // A field's text has the field's own selection, and joins no selection area's (design §4.10).
@@ -251,6 +254,16 @@ public static partial class Primitive
             }
 
             _tree.SetPartAccessibility(_field, edit);
+            if (options.Placeholder is null && options.PlaceholderSource is { } changing)
+            {
+                // The placeholder that changes is written over what the field's part wrote since (its name, its states).
+                _ = Effect.Create(() =>
+                {
+                    string hint = changing();
+                    AccessibilityInfo now = _tree.PartAccessibilityOf(_field) ?? edit;
+                    _tree.SetPartAccessibility(_field, now with { Placeholder = hint });
+                });
+            }
 
             // Assistive technology's SetValue is a user's edit of the whole text: it passes the formatters, MaxLength among them, and a
             // field of one line keeps the first line (design §13.1, "編集の通り道"). The provider refuses it for a field that is
@@ -350,9 +363,9 @@ public static partial class Primitive
             };
 
         // The placeholder: over the content's box, where the text starts, at half the opacity, while the text is empty.
-        private Element PlaceholderOf(string placeholder)
+        private Element PlaceholderOf(Element text)
         {
-            Element shown = Elements.Text(placeholder).Opacity(0.5f);
+            Element shown = text.Opacity(0.5f);
             _placeholder = shown.Node;
             _tree.SetStyle(_placeholder, Layer() with { Hidden = _editor.Text.Length > 0 });
             return shown;

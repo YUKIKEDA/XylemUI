@@ -710,6 +710,8 @@ MaterializationChanged
     2 回目以降は同じ箱をこの理由で載せ直すだけで、作った行ごとには載せない。
 ```
 
+layout が出す値（`ScrollState` の範囲、`LayoutSizeState` の大きさ）を書いた後の Effect が木を変えた時も、同じフレームで Materialization と layout を繰り返す（行 B5 の Grill の Q20。上限は 10 回で、残った要求は次のフレームに回す。§3.4.1「layout が出す値を Signal に書く時」）。繰り返しで載る根は、木を変えたノードが付けた印のとおりで、ほかの根は載せ直さない。
+
 ウィンドウリサイズ時、Platform層は`RunLayoutPass`の前に次を行う。
 
 ```csharp
@@ -1291,6 +1293,7 @@ sequenceDiagram
     Sig->>Inv: Signal更新 → SelfDirty/SubtreeDirty伝播（Layout boundaryで吸収判定）
     Inv->>Mat: 可視範囲のノードのみ再materialize（§3.4）
     Mat->>Layout: LayoutRoots を深度順に処理し、各根で LayoutPass（§2.4.1）
+    Layout->>Sig: layout が出す値（スクロールの範囲、ノードの大きさ）を 1 つの batch で書く。Effect が木を変えたら、同じフレームで Materialization と layout を繰り返す（上限 10。§3.4.1「layout が出す値を Signal に書く時」、行 B5）
     Layout->>Layout: a11y の木があれば、印の付いた節だけを直し UIA のイベントを出す（§4.4.1、P02g）
     Layout->>Paint: rect更新 → DisplayList と HitTestList を同時再構築
     Paint->>Glyph: アトラスに無いグリフをワーカーで並べて描き、空けた場所を埋める（§5.0.3「初めて出るグリフ」）
