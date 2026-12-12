@@ -848,7 +848,7 @@ public sealed class DateTimeFieldTests
     /// - Read the group and the first segment's name; write ja's data; read them again.
     ///
     /// Expected:
-    /// - The same group, labelled by "When" both times; the first segment Month, then Year (ja's y/M/d).
+    /// - The same group, labelled by "When" both times; the first segment Month, then 年 (ja's y/M/d, named in ja's strings).
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -873,7 +873,7 @@ public sealed class DateTimeFieldTests
 
         Assert.True(group.Node == scene.App.FindByRole(SemanticsRole.Group)[0].Node);
         Assert.Equal([parts.Label!.Value], scene.App.AccessibilityOf(group).LabelledBy);
-        Assert.Equal(("Month", "Year"), (enFirst, scene.App.AccessibilityOf(scene.Segment(0)).Name));
+        Assert.Equal(("Month", "年"), (enFirst, scene.App.AccessibilityOf(scene.Segment(0)).Name));
     }
 
     // The text a form field shows, "" for none.

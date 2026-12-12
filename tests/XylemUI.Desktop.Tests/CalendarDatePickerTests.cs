@@ -673,10 +673,11 @@ public sealed class CalendarDatePickerTests
     /// - A picker of a range, none chosen, in a form field labelled "Stay".
     ///
     /// Steps:
-    /// - Type 1/5/2000 in the start and 1/3/2000 in the end, press Enter; read the group, the two fields, and the message.
+    /// - Type 1/5/2000 in the start and 1/3/2000 in the end, press Enter; read the row that holds the two fields, the
+    ///   two fields, and the message.
     ///
     /// Expected:
-    /// - A group labelled by "Stay", invalid, with the message as its error message; "Invalid range."; the end invalid and the
+    /// - The row a group labelled by "Stay", invalid, with the message as its error message; "Invalid range."; the end invalid and the
     ///   start not.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
@@ -698,8 +699,11 @@ public sealed class CalendarDatePickerTests
         _ = scene.App.Keyboard.Type("1/3/2000");
         _ = scene.App.Keyboard.Press(Key.Enter);
         _ = scene.App.PumpAndSettle();
-        AccessibilityNodeInfo group = scene.App.AccessibilityOf(scene.App.FindByRole(SemanticsRole.Group)[0]);
+        Element row = new(scene.App.Tree, scene.App.Tree.Nodes.GetRef(scene.Field().Node).Parent);
+        Assert.True(row.Node == scene.App.Tree.Nodes.GetRef(scene.Field(1).Node).Parent);
+        AccessibilityNodeInfo group = scene.App.AccessibilityOf(row);
 
+        Assert.Equal(SemanticsRole.Group, group.Role);
         Assert.Equal([parts.Label!.Value], group.LabelledBy);
         Assert.True(group.States.HasFlag(SemanticsStates.Invalid));
         Assert.Equal(parts.Message!.Value, group.ErrorMessage);
