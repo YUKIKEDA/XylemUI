@@ -9,6 +9,9 @@ namespace XylemUI.Desktop.Tests;
 // that does not loop, an update of the items, the rows' one length, and the cost of a scroll that crosses rows.
 public sealed partial class VirtualListTests
 {
+    // Where the fling test's list starts (11,940), and where the drag alone would come to rest (11,960).
+    private static readonly float[] FlingStartAndDragRest = [11_940f, 11_960f];
+
     /// <summary>
     /// A list that loops has its items' count times 100 positions, position i showing item i mod n; its rows are made once, one
     /// copy of the items, and a scroll moves them without making any.
@@ -313,7 +316,7 @@ public sealed partial class VirtualListTests
         TouchDrag(app, 100, 100, -64, step: 16, hold: 0);
         float rest = state.Scroll.Offset.Get().Y;
 
-        Assert.DoesNotContain(rest, new[] { 11_940f, 11_960f });
+        Assert.DoesNotContain(rest, FlingStartAndDragRest);
         Assert.Equal(0f, rest % 20f);
     }
 
