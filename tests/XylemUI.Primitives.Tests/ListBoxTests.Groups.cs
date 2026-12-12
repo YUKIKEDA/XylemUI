@@ -208,6 +208,38 @@ public sealed partial class ListBoxTests
         Assert.Equal((1, 1), alone);
     }
 
+    /// <summary>
+    /// An item whose row stays where it is but whose place in its group changes with the items takes its new place: the list's
+    /// update reads the place again for each row it keeps (design §4.4.1, "The place and the count").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A list with groups of i0, i1, i10, i11: rows g0, i0, i1, g1, i10, i11, so that i11 is the sixth row, 2nd in g1.
+    ///
+    /// Steps:
+    /// - Read i11's place and count and where the frames draw its row. Set the items to i10, i0, i11: rows g1, i10, g0, i0, g1 again, i11, so that i11
+    ///   is still the sixth row, alone in the second run of g1. Take the report; read i11's place, count, and row's place again.
+    ///
+    /// Expected:
+    /// - 2nd of 2; then 1st of 1, its row drawn at the same height.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Groups_RowThatStays_TakesItsNewPlace()
+    {
+        await using Scene scene = await Scene.StartAsync(SelectionMode.Single, items: ["i0", "i1", "i10", "i11"], groups: true, focusFirst: false);
+        (int Place, int Count) before = PlaceAndCount(scene, "i11");
+        float y = scene.App.Frames.WindowBox(scene.Row("i11").Node).Y;
+
+        scene.Items.Set(["i10", "i0", "i11"]);
+        _ = scene.App.PumpAndSettle();
+        _ = scene.App.TakeExceptions();
+        (int Place, int Count) after = PlaceAndCount(scene, "i11");
+
+        Assert.Equal((2, 2), before);
+        Assert.Equal(((1, 1), y), (after, scene.App.Frames.WindowBox(scene.Row("i11").Node).Y));
+    }
+
     // An item's place, from 1, and the count its group's node holds, as assistive technology reads them.
     private static (int Place, int Count) PlaceAndCount(Scene scene, string item)
     {

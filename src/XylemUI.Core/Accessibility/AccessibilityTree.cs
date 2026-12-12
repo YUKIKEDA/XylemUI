@@ -898,26 +898,33 @@ internal sealed class AccessibilityTree(UiTree tree)
 
         // The app's place and count win over a virtualized list's (design §4.4.1, "Level, place, and count"). A list that nests its
         // rows counts them in their sets: the list's functions give a row's place and the count a row's or the list's node holds.
-        IVirtualHost? rows = n.Parent.IsNone ? null : tree.VirtualHostOf(n.Parent);
-        IVirtualHost? list = tree.VirtualHostOf(handle);
-        int position;
-        int size;
-        if (rows is { HasOutline: true } && rows.IndexOf(handle, out int index))
+        // The lists are looked up only when the information leaves a value out.
+        int position = info is { PositionInSet: > 0 } ? info.PositionInSet - 1 : -1;
+        int size = info is { SizeOfSet: > 0 } ? info.SizeOfSet : -1;
+        (bool placeFromList, bool countFromList) = (false, false);
+        if (position < 0 || size < 0)
         {
-            (position, size) = OutlineCounts(app, part, rows, index);
+            IVirtualHost? rows = n.Parent.IsNone ? null : tree.VirtualHostOf(n.Parent);
+            if (rows is { HasOutline: true } && rows.IndexOf(handle, out int index))
+            {
+                (position, size, placeFromList, countFromList) = OutlineCounts(app, part, rows, index);
+            }
+            else
+            {
+                IVirtualHost? list = tree.VirtualHostOf(handle);
+                if (position < 0 && rows is not null && rows.IndexOf(handle, out index))
+                {
+                    position = index;
+                }
+
+                if (size < 0 && list is not null)
+                {
+                    size = list.HasOutline ? CountOrNone(list.OutlineCount(-1)) : list.Count;
+                }
+            }
         }
-        else
-        {
-            position =
-                info is { PositionInSet: > 0 } ? info.PositionInSet - 1
-                : rows is not null && rows.IndexOf(handle, out index) ? index
-                : -1;
-            size =
-                info is { SizeOfSet: > 0 } ? info.SizeOfSet
-                : list is { HasOutline: true } ? CountOrNone(list.OutlineCount(-1))
-                : list is not null ? list.Count
-                : -1;
-        }
+
+        (node.PlaceFromList, node.CountFromList) = (placeFromList, countFromList);
 
         bool renamed = node.Name != name;
         bool changed =
@@ -972,20 +979,27 @@ internal sealed class AccessibilityTree(UiTree tree)
         return changed;
     }
 
-    // The place, from 0 as AccessKit counts it, and the count of the node of an item of a list that nests its rows, -1 for none: the
-    // node's information wins, the app's over the part's, else the list's functions give them (design §4.4.1, "The place and the
-    // count"). The two are read apart: joining them (AccessibilityInfo.Over) makes a new one.
-    private static (int Position, int Size) OutlineCounts(AccessibilityInfo? app, AccessibilityInfo? part, IVirtualHost host, int index)
+    // The place, from 0 as AccessKit counts it, and the count of the node of an item of a list that nests its rows, -1 for none, and
+    // whether each came from the list: the node's information wins, the app's over the part's, else the list's functions give them
+    // (design §4.4.1, "The place and the count"). The two are read apart: joining them (AccessibilityInfo.Over) makes a new one.
+    private static (int Position, int Size, bool PlaceFromList, bool CountFromList) OutlineCounts(
+        AccessibilityInfo? app,
+        AccessibilityInfo? part,
+        IVirtualHost host,
+        int index
+    )
     {
-        int place =
+        int given =
             app is { PositionInSet: > 0 } ? app.PositionInSet
             : part is { PositionInSet: > 0 } ? part.PositionInSet
-            : host.OutlinePlace(index);
-        int count =
+            : 0;
+        int held =
             app is { SizeOfSet: > 0 } ? app.SizeOfSet
             : part is { SizeOfSet: > 0 } ? part.SizeOfSet
-            : host.OutlineCount(index);
-        return (place - 1, CountOrNone(count));
+            : 0;
+        int place = given > 0 ? given : host.OutlinePlace(index);
+        int count = held > 0 ? held : host.OutlineCount(index);
+        return (place - 1, CountOrNone(count), given == 0, held == 0);
     }
 
     private static int CountOrNone(int count) => count > 0 ? count : -1;
@@ -1442,9 +1456,9 @@ internal sealed class AccessibilityTree(UiTree tree)
         return drawn;
     }
 
-    // The values of a drawn node from the information its function gave: no action, so a range is read-only. The place, from 1, and
-    // the count given apart, by a list that nests its rows, are written when the information gives none; 0 for none.
-    private static bool WriteSynthetic(AccessibilityNode node, AccessibilityInfo info, Rect bounds, int place = 0, int count = 0)
+    // The values of a drawn node from the information its function gave: no action, so a range is read-only. A list that nests its
+    // rows gives the place and the count of its item when the information gives none.
+    private static bool WriteSynthetic(AccessibilityNode node, AccessibilityInfo info, Rect bounds, IVirtualHost? host = null, int item = -1)
     {
         SemanticsRole role = info.Role ?? SemanticsRole.Group;
         AccessibilityStates states = AppStates(info.States) | (info.Range is null ? AccessibilityStates.None : AccessibilityStates.ReadOnly);
@@ -1459,8 +1473,8 @@ internal sealed class AccessibilityTree(UiTree tree)
 
         SemanticsLive live = info.Live != SemanticsLive.Inherit ? info.Live : LiveOf(role);
         int level = info.Level > 0 ? info.Level - 1 : -1;
-        int position = (info.PositionInSet > 0 ? info.PositionInSet : place) - 1;
-        int size = CountOrNone(info.SizeOfSet > 0 ? info.SizeOfSet : count);
+        int position = (info.PositionInSet > 0 ? info.PositionInSet : host?.OutlinePlace(item) ?? 0) - 1;
+        int size = CountOrNone(info.SizeOfSet > 0 ? info.SizeOfSet : host?.OutlineCount(item) ?? 0);
         bool changed =
             node.Role != role
             || node.Name != info.Name
@@ -1699,15 +1713,7 @@ internal sealed class AccessibilityTree(UiTree tree)
                 float length = host.LengthOf(item);
                 Rect box = host.Horizontal ? new Rect(along, first.Y, length, first.Height) : new Rect(first.X, along, first.Width, length);
                 changed |= Place(list, node, parent, box, parentBox);
-                if (
-                    WriteSynthetic(
-                        node,
-                        host.OutlineItem(item) ?? NoItemInfo,
-                        Offset(box, parentBox),
-                        host.OutlinePlace(item),
-                        host.OutlineCount(item)
-                    )
-                )
+                if (WriteSynthetic(node, host.OutlineItem(item) ?? NoItemInfo, Offset(box, parentBox), host, item))
                 {
                     Changed(node);
                 }
@@ -1732,11 +1738,13 @@ internal sealed class AccessibilityTree(UiTree tree)
                         Changed(node);
                     }
 
-                    // A change of the items moves a row's place and its group's count with no change of the row's own node. A list
-                    // with no such functions skips the reads: a change of a row's own information marks the row.
-                    if (host.HasOutlineCounts)
+                    // A change of the items moves a row's place and its group's count with no change of the row's own node: the values
+                    // the list's functions gave are read again. A value the row's information gave changes with the information, which
+                    // marks the row.
+                    if (node.PlaceFromList || node.CountFromList)
                     {
-                        (int position, int size) = OutlineCounts(tree.AppAccessibilityOf(row), tree.PartAccessibilityOf(row), host, index);
+                        int position = node.PlaceFromList ? host.OutlinePlace(index) - 1 : node.PositionInSet;
+                        int size = node.CountFromList ? CountOrNone(host.OutlineCount(index)) : node.SizeOfSet;
                         if (node.PositionInSet != position || node.SizeOfSet != size)
                         {
                             (node.PositionInSet, node.SizeOfSet) = (position, size);

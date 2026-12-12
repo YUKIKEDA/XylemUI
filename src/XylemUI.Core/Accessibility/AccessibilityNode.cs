@@ -371,6 +371,18 @@ internal sealed class AccessibilityNode(AccessibilityNodeId id, NodeHandle node)
     internal bool InOutline { get; set; }
 
     /// <summary>
+    /// Gets or sets a value indicating whether <see cref="PositionInSet"/> came from the function of the list that nests the node's row
+    /// (<see cref="VirtualOptions.AccessiblePlace"/>), not from the node's information, so that the list's update reads it again.
+    /// </summary>
+    internal bool PlaceFromList { get; set; }
+
+    /// <summary>
+    /// Gets or sets a value indicating whether <see cref="SizeOfSet"/> came from the function of the list that nests the node's row
+    /// (<see cref="VirtualOptions.AccessibleCount"/>), not from the node's information, so that the list's update reads it again.
+    /// </summary>
+    internal bool CountFromList { get; set; }
+
+    /// <summary>
     /// Gets or sets the key a draw function gave the node, for a node it added (<see cref="AccessibleChildren"/>);
     /// <see langword="null"/> for another node.
     /// </summary>

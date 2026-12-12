@@ -185,12 +185,6 @@ internal interface IVirtualHost : IVirtualizedFocusHost
     AccessibilityInfo? OutlineItem(int index);
 
     /// <summary>
-    /// Gets a value indicating whether the list gives the places or the counts of its outline (<see cref="VirtualOptions.AccessiblePlace"/>,
-    /// <see cref="VirtualOptions.AccessibleCount"/>).
-    /// </summary>
-    bool HasOutlineCounts { get; }
-
-    /// <summary>
     /// Returns an item's place among the items under the same node in the accessibility tree, from 1
     /// (<see cref="VirtualOptions.AccessiblePlace"/>).
     /// </summary>
