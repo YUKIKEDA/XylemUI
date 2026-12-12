@@ -740,8 +740,9 @@ public static partial class Primitive
         // press on them is the row's, which selects it and focuses it (round 1's question 9).
         protected override bool PressPart(TKey k, in PointerEvent e) => e.Button == PointerButton.Left && OnPart(k, e.TargetNode);
 
-        // The click needs no check of the button: Core sends a pointer's click for the left button only (WindowInput.Up), and
-        // assistive technology's click on the check box, with no button, returns from ListBox.Click whether the part takes it or not.
+        // The click needs no check of the button: Core sends a pointer's click for the left button only (WindowInput.Up). A click with
+        // no button comes from ClickFromKey, which assistive technology, a button's keys, and an access key call; on the check box it
+        // returns from ListBox.Click whether the part takes it or not.
         protected override bool ClickPart(TKey k, in PointerEvent e) => OnPart(k, e.TargetNode);
 
         // Whether a node is in a row's check box, or in its disclosure while the node opens.
