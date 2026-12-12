@@ -141,6 +141,85 @@ public sealed class TextFieldEditPathTests
     }
 
     /// <summary>
+    /// A drag that ends inside an atomic range puts its moving end at the range's nearer end, whichever way the drag goes (design
+    /// §13.1, "キャレットと選択の端"; PR #1272's question B-1).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field of one line with a TextEditing, holding "nnnnnnnn" with a range over 2 to 6, with the focus.
+    ///
+    /// Steps:
+    /// - Press at 0.4 n and drag forward to 3.4 n (offset 3, nearer the range's start); release. Press at 7.6 n and drag back to
+    ///   4.6 n (offset 5, nearer its end); release.
+    ///
+    /// Expected:
+    /// - The forward drag selects 0 to 2, not 0 to 6; the drag back selects 8 to 6, not 8 to 2.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Drag_IntoARange_EndsAtTheNearerEnd()
+    {
+        var text = Signal.Create("nnnnnnnn");
+        var editing = new TextEditing();
+        await using Field field = await Field.StartAsync(text, new TextFieldOptions { Editing = editing });
+        editing.InsertAtomic(new TextSelection(2, 6), "nnnn", null);
+        _ = field.App.PumpAndSettle();
+
+        TextSelection forward = Drag(field, 0.4f * N, 3.4f * N);
+        TextSelection back = Drag(field, 7.6f * N, 4.6f * N);
+
+        Assert.Equal(new TextSelection(0, 2), forward);
+        Assert.Equal(new TextSelection(8, 6), back);
+
+        static TextSelection Drag(Field field, float from, float to)
+        {
+            field.App.Pointer.Move((int)MathF.Round(from), 10);
+            field.App.Pointer.Down();
+            field.App.Pointer.Move((int)MathF.Round(to), 10);
+            field.App.Pointer.Up();
+            _ = field.App.PumpAndSettle();
+            return field.Client.Selection;
+        }
+    }
+
+    /// <summary>
+    /// A move up or down a line that lands inside an atomic range goes to the range's nearer end, not to the end the move points
+    /// to (design §13.1, "キャレットと選択の端"; PR #1272's question B-1).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field of many lines holding "nnnnnnnn", a line break, and "nnnnnnnn", with a range over 1 to 6 on the first line and
+    ///   one over 14 to 17 on the second, with the focus.
+    ///
+    /// Steps:
+    /// - Put the caret at 6 and press Down (it lands at 15, nearer the second range's start); put the caret at 13 (x 4 n on the
+    ///   second line, before its range) and press Up (it lands at 4, nearer the first range's end).
+    ///
+    /// Expected:
+    /// - Down puts the caret at 14, not 17; Up puts it at 6, not 1.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task UpAndDown_IntoARange_GoToTheNearerEnd()
+    {
+        var text = Signal.Create("nnnnnnnn\nnnnnnnnn");
+        var editing = new TextEditing();
+        await using Field field = await Field.StartAsync(text, new TextFieldOptions { Editing = editing, Multiline = true });
+        editing.InsertAtomic(new TextSelection(1, 6), "nnnnn", null);
+        editing.InsertAtomic(new TextSelection(14, 17), "nnn", null);
+        _ = field.App.PumpAndSettle();
+
+        field.Client.Select(TextSelection.Collapsed(6));
+        _ = field.App.Keyboard.Press(Key.Down);
+        int down = field.Client.Selection.Caret;
+        field.Client.Select(TextSelection.Collapsed(13));
+        _ = field.App.Keyboard.Press(Key.Up);
+
+        Assert.Equal(14, down);
+        Assert.Equal(6, field.Client.Selection.Caret);
+    }
+
+    /// <summary>
     /// The app's selection that holds text widens over the atomic ranges it cuts, either way round; a caret the app puts inside a
     /// range goes to its nearer end (design §13.1, "キャレットと選択の端"; PR #1272's question B-2).
     /// </summary>
