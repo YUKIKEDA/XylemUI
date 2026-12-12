@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using XylemUI.Testing;
 using XylemUI.Testing.XUnit;
@@ -666,77 +667,425 @@ public sealed class SplitViewTests
     }
 
     /// <summary>
-    /// A splitter beside a pane of no weight, which cannot take or give room, does not move, and tells assistive technology that the
-    /// only size it can give the pane it acts on, the second, is the one it has.
+    /// A splitter moves a weight pane back from nothing: a drag that shrinks it to no width and no weight beside a pane that keeps
+    /// pixels leaves the splitter free to move, as the room the panes and the line leave, here none, measures the weight by the pixel.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A pane that keeps 100 pixels, then a pane of weight 0, in a view 202 wide; the splitter has the focus.
+    /// - A pane of weight 1, then a pane that keeps 100 pixels, in a view 302 wide: 200 and 100.
     ///
     /// Steps:
-    /// - Read the band's range; press Left and Right; read the first pane's size.
+    /// - Drag the band from x 201 to x 1; read the widths, the first pane's weight, and the band's range. Focus the band and press
+    ///   Right.
     ///
     /// Expected:
-    /// - The value 0 between 0 and 0; the first pane's size is still 100.
+    /// - 0 and 300, the weight 0, and the value 300 between 0 and 300; then 10 and 290, with the weight 10.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
-    public async Task Splitter_BesideAPaneOfNoWeight_DoesNotMove()
+    public async Task Splitter_BesideAPaneOfNoWeight_StillMoves()
     {
-        await using Scene scene = await Scene.StartAsync([Pixels(100, "a"), Weight(0, "b")], width: 202);
-        _ = scene.App.Focus(scene.Band(0));
+        await using Scene scene = await Scene.StartAsync([Weight(1, "a"), Pixels(100, "b")], width: 302);
 
+        scene.Drag(201, 1);
+        (float, float, double) shrunk = (scene.Width(0), scene.Width(1), scene.Size(0));
         SemanticsRange? range = scene.App.AccessibilityOf(scene.Band(0)).Range;
-        _ = scene.Press(Key.Left);
+        _ = scene.App.Focus(scene.Band(0));
         _ = scene.Press(Key.Right);
 
-        Assert.Equal(new SemanticsRange(0, 0, 0, 10), range);
-        Assert.Equal(100.0, scene.Size(0));
+        Assert.Equal((0f, 300f, 0.0), shrunk);
+        Assert.Equal(new SemanticsRange(0, 300, 300, 10), range);
+        Assert.Equal((10f, 290f, 10.0), (scene.Width(0), scene.Width(1), Round(scene.Size(0))));
     }
 
     /// <summary>
-    /// A view too small for its panes that keep pixels shrinks them toward their minimum, with no change of their signals.
+    /// A view too small for its panes that keep pixels shrinks them in the ratio of their sizes, each no smaller than its minimum,
+    /// with no change of their signals.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A pane that keeps 150 pixels with the minimum 50, then a pane of weight 1, in a view 202 wide.
+    /// - Panes that keep 200 and 100 pixels, then a pane of weight 1, in a view 304 wide.
+    /// - A second view the same, whose first pane has the minimum 150.
     ///
     /// Steps:
-    /// - Make the view 102 wide; read the widths and the first pane's size.
+    /// - Make the first view 154 wide, and the second 204; read the widths and the sizes.
     ///
     /// Expected:
-    /// - 100 and 0; the size is still 150.
+    /// - 100, 50, and 0: the 150 pixels they lose are in the ratio 2 to 1. Then 150, 50, and 0: the first stops at its minimum, and
+    ///   the second loses the rest. The sizes are still 200 and 100.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
-    public async Task PanesThatKeepPixels_ShrinkInASmallView()
+    public async Task PanesThatKeepPixels_ShrinkByTheirSizes_ToTheirMinimum()
     {
-        await using Scene scene = await Scene.StartAsync([Pixels(150, "a") with { Minimum = 50 }, Weight(1, "b")], width: 202);
+        await using Scene ratio = await Scene.StartAsync([Pixels(200, "a"), Pixels(100, "b"), Weight(1, "c")]);
+        await using Scene held = await Scene.StartAsync([Pixels(200, "a") with { Minimum = 150 }, Pixels(100, "b"), Weight(1, "c")]);
 
-        scene.Resize(102);
+        ratio.Resize(154);
+        held.Resize(204);
 
-        Assert.Equal((100f, 0f, 150.0), (scene.Width(0), scene.Width(1), scene.Size(0)));
+        Assert.Equal((100f, 50f, 0f), (ratio.Width(0), ratio.Width(1), ratio.Width(2)));
+        Assert.Equal((150f, 50f, 0f), (held.Width(0), held.Width(1), held.Width(2)));
+        Assert.Equal((200.0, 100.0, 200.0, 100.0), (ratio.Size(0), ratio.Size(1), held.Size(0), held.Size(1)));
     }
 
     /// <summary>
-    /// The options' numbers out of their range throw.
+    /// A drag beside a pane the layout holds at its minimum measures the weight of a pixel by the panes that take their share, so
+    /// that the splitter follows the pointer.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Three panes of weight 1 in a view 304 wide; the third has the minimum 150, so that the first two are 75 each.
+    ///
+    /// Steps:
+    /// - Drag the first band from x 76 to x 96.
+    ///
+    /// Expected:
+    /// - 95, 55, and 150: the splitter moved by the pointer's 20.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Drag_BesideAPaneHeldAtItsMinimum_FollowsThePointer()
+    {
+        await using Scene scene = await Scene.StartAsync([Weight(1, "a"), Weight(1, "b"), Weight(1, "c") with { Minimum = 150 }]);
+        (float, float, float) before = (scene.Width(0), scene.Width(1), scene.Width(2));
+
+        scene.Drag(76, 96);
+
+        Assert.Equal((75f, 75f, 150f), before);
+        Assert.Equal((95f, 55f, 150f), (scene.Width(0), scene.Width(1), scene.Width(2)));
+    }
+
+    /// <summary>
+    /// The pointer over a band shows the arrows of the splitter's move: left and right when the panes are side by side, up and
+    /// down when one is over the other.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two panes of weight 1 in a view 202 wide, and in a vertical view 100 wide and 202 high.
+    ///
+    /// Steps:
+    /// - Move the pointer over each view's band; read the cursor.
+    ///
+    /// Expected:
+    /// - <see cref="CursorKind.ResizeEW"/>, then <see cref="CursorKind.ResizeNS"/>.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Cursor_ShowsTheMove()
+    {
+        await using Scene across = await Scene.StartAsync([Weight(1, "a"), Weight(1, "b")], width: 202);
+        across.App.Pointer.Move(101, 50);
+        _ = across.App.PumpAndSettle();
+        await using Scene down = await Scene.StartAsync(
+            [Weight(1, "a"), Weight(1, "b")],
+            width: 100,
+            height: 202,
+            options: new SplitViewOptions { Orientation = SemanticsOrientation.Vertical }
+        );
+        down.App.Pointer.Move(50, 101);
+        _ = down.App.PumpAndSettle();
+
+        Assert.Equal((CursorKind.ResizeEW, CursorKind.ResizeNS), (across.App.Cursor, down.App.Cursor));
+    }
+
+    /// <summary>
+    /// Assistive technology is told the splitter's range again when only its bounds change, as a wider view moves them and leaves
+    /// the value, and its name again when the pane's name changes.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A pane that keeps 100 pixels and collapses, so that the splitter acts on it, then a pane of weight 1, in a view 202 wide.
+    ///
+    /// Steps:
+    /// - Make the accessibility tree; read the band's range. Make the view 302 wide; read it. Give the first pane the name "Code"
+    ///   with a new list of the same items; read the band's name.
+    ///
+    /// Expected:
+    /// - 100 between 0 and 200; then 100 between 0 and 300; then "Code".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Accessibility_IsToldTheNewBoundsAndName()
+    {
+        SplitPane[] panes = [Pixels(100, "a") with { Collapsible = true }, Weight(1, "b")];
+        await using Scene scene = await Scene.StartAsync(panes, width: 202);
+        AccessibilityTree tree = scene.App.AccessibilityTree();
+        _ = scene.App.PumpAndSettle();
+        SemanticsRange? narrow = tree.Find(scene.Band(0).Node)!.Range;
+
+        scene.Resize(302);
+        SemanticsRange? wide = tree.Find(scene.Band(0).Node)!.Range;
+        panes[0] = panes[0] with { Name = "Code" };
+        scene.Items.Set([0, 1]);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(new SemanticsRange(0, 200, 100, 10), narrow);
+        Assert.Equal(new SemanticsRange(0, 300, 100, 10), wide);
+        Assert.Equal("Code", tree.Find(scene.Band(0).Node)!.Name);
+    }
+
+    /// <summary>
+    /// Enter on a splitter whose pane after it collapses, and the one before does not, collapses the pane after it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two panes of weight 1 in a view 202 wide; only the second collapses; the splitter has the focus.
+    ///
+    /// Steps:
+    /// - Press Enter.
+    ///
+    /// Expected:
+    /// - The second pane is collapsed, the first 200 wide.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Enter_CollapsesThePaneAfter_WhenOnlyItCollapses()
+    {
+        await using Scene scene = await Scene.StartAsync([Weight(1, "a"), Weight(1, "b") with { Collapsible = true }], width: 202);
+        _ = scene.App.Focus(scene.Band(0));
+
+        _ = scene.Press(Key.Enter);
+
+        Assert.Equal((false, true, 200f), (scene.IsCollapsed(0), scene.IsCollapsed(1), scene.Width(0)));
+    }
+
+    /// <summary>
+    /// A drag ends when the view is disabled, when the pointer's capture is lost, when its splitter leaves, and when the panes on
+    /// its two sides change; after each, a move of the pointer moves nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Views of three panes of weight 1, 304 wide; in each, the first band (or the second, for the splitter that leaves) is
+    ///   pressed and moved by 10.
+    ///
+    /// Steps:
+    /// - Disable the first view; lose the second's capture; take the third view's last item out; take the fourth's second item out,
+    ///   so that the first splitter lies between the first and the third pane. Then move each pointer by 20 more.
+    ///
+    /// Expected:
+    /// - Each look shows no drag, and the sizes the moves after the end would write are not written.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Drag_Ends_WhenTheViewOrThePanesChange()
+    {
+        static async Task<(Scene Scene, double Size)> PressedAsync(int band, int at)
+        {
+            Scene scene = await Scene.StartAsync([Weight(1, "a"), Weight(1, "b"), Weight(1, "c")]);
+            scene.App.Pointer.Move(at, 50);
+            scene.App.Pointer.Down();
+            _ = scene.App.PumpAndSettle();
+            scene.App.Pointer.Move(at + 10, 50);
+            _ = scene.App.PumpAndSettle();
+            return (scene, scene.Size(band));
+        }
+
+        (Scene disabled, double disabledSize) = await PressedAsync(0, 101);
+        await using Scene disabledScene = disabled;
+        disabled.App.Tree.SetDisabled(disabled.View.Node, true);
+        _ = disabled.App.PumpAndSettle();
+
+        (Scene lost, double lostSize) = await PressedAsync(0, 101);
+        await using Scene lostScene = lost;
+        SliderTests.Send(lost.App, PointerInputKind.CaptureLost, 111, 50, PointerType.Mouse);
+        _ = lost.App.PumpAndSettle();
+
+        (Scene leaves, double leavesSize) = await PressedAsync(1, 203);
+        await using Scene leavesScene = leaves;
+        leaves.Items.Set([0, 1]);
+        _ = leaves.App.PumpAndSettle();
+
+        (Scene rebound, double reboundSize) = await PressedAsync(0, 101);
+        await using Scene reboundScene = rebound;
+        rebound.Items.Set([0, 2]);
+        _ = rebound.App.PumpAndSettle();
+
+        foreach (Scene scene in (Scene[])[disabled, lost, leaves, rebound])
+        {
+            scene.App.Pointer.Move(scene.App.Pointer.Position.X + 20, 50);
+            _ = scene.App.PumpAndSettle();
+        }
+
+        Assert.All((Scene[])[disabled, lost, leaves, rebound], scene => Assert.DoesNotContain(scene.Looks, look => look.IsDragging.Get()));
+        Assert.Equal(disabledSize, disabled.Size(0));
+        Assert.Equal(lostSize, lost.Size(0));
+        Assert.Equal(leavesSize, leaves.Size(1));
+        Assert.Equal(reboundSize, rebound.Size(0));
+    }
+
+    /// <summary>
+    /// A press of a button other than the left on a band does not drag.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two panes of weight 1 in a view 202 wide.
+    ///
+    /// Steps:
+    /// - Press the right button on the band at x 101; move to x 141; release.
+    ///
+    /// Expected:
+    /// - No drag shows, and the panes are 100 and 100.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Press_OfAnotherButton_DoesNotDrag()
+    {
+        await using Scene scene = await Scene.StartAsync([Weight(1, "a"), Weight(1, "b")], width: 202);
+
+        scene.App.Pointer.Move(101, 50);
+        scene.App.Pointer.Down(PointerButton.Right);
+        _ = scene.App.PumpAndSettle();
+        bool dragging = scene.Looks[0].IsDragging.Get();
+        scene.App.Pointer.Move(141, 50);
+        _ = scene.App.PumpAndSettle();
+        scene.App.Pointer.Up(PointerButton.Right);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.False(dragging);
+        Assert.Equal((100f, 100f), (scene.Width(0), scene.Width(1)));
+    }
+
+    /// <summary>
+    /// Content whose function throws is reported and shown as the error node in its pane; the other panes and the splitter stay.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two panes of weight 1 in a view 202 wide; the first pane's content throws; the debug mode of error reporting is off.
+    ///
+    /// Steps:
+    /// - Start the view; take the reports; read the first panel's child and the widths.
+    ///
+    /// Expected:
+    /// - One report with the thrown exception; the first panel has one child; the panes are 100 and 100 with one band.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Content_ThatThrows_IsReportedAndShowsTheErrorNode()
+    {
+        bool? debug = ErrorReporting.DebugMode;
+        ErrorReporting.DebugMode = false;
+        try
+        {
+            var thrown = new FormatException("the content's");
+            await using Scene scene = await Scene.StartAsync([Weight(1, "a"), Weight(1, "b")], width: 202, content: i =>
+                i == 0 ? throw thrown : Box()
+            );
+
+            ErrorReport report = Assert.Single(scene.App.TakeExceptions());
+            NodeHandle child = scene.App.Tree.Nodes.GetRef(scene.Panel(0)).FirstChild;
+
+            Assert.Same(thrown, report.Exception);
+            Assert.False(child.IsNone);
+            Assert.True(scene.App.Tree.Nodes.GetRef(child).NextSibling.IsNone);
+            Assert.Equal((100f, 100f, 1), (scene.Width(0), scene.Width(1), scene.Bands()));
+        }
+        finally
+        {
+            ErrorReporting.DebugMode = debug;
+        }
+    }
+
+    /// <summary>
+    /// A pane given a new signal of its size takes that signal's size as the one a double click gives back.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two panes of weight 1 in a view 202 wide.
+    ///
+    /// Steps:
+    /// - Give the first pane a new signal of the weight 2 with a new list of the same items; drag the band from its center at x 135
+    ///   to x 115; double-click it at x 115.
+    ///
+    /// Expected:
+    /// - The new signal is 2 again, and the second pane's is 1.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task NewSizeSignal_IsTheSizeADoubleClickGivesBack()
+    {
+        SplitPane[] panes = [Weight(1, "a"), Weight(1, "b")];
+        await using Scene scene = await Scene.StartAsync(panes, width: 202);
+        panes[0] = panes[0] with { Size = Signal.Create(2.0) };
+        scene.Items.Set([0, 1]);
+        _ = scene.App.PumpAndSettle();
+        float width = scene.Width(0);
+
+        scene.Drag(135, 115);
+        double dragged = scene.Size(0);
+        scene.App.Pointer.Click(115, 50);
+        scene.App.Pointer.Down(clickCount: 2);
+        scene.App.Pointer.Up();
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(133.333f, width);
+        Assert.NotEqual(2.0, dragged);
+        Assert.Equal((2.0, 1.0), (scene.Size(0), scene.Size(1)));
+    }
+
+    /// <summary>
+    /// The view has no size of its own: the app or its parent gives it one.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A split view of two panes, given no size.
+    ///
+    /// Steps:
+    /// - Read the root's style.
+    ///
+    /// Expected:
+    /// - Its width, height, and their bounds are automatic, and it does not grow or take a basis.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Root_HasNoSizeOfItsOwn()
+    {
+        Element view = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            view = SplitView(Signal.Create<IReadOnlyList<int>>([0, 1]), i => i, i => Weight(1, i.ToString(CultureInfo.InvariantCulture)), _ => Box())
+        );
+
+        LayoutStyle style = app.Tree.Nodes.GetRef(view.Node).Layout.Style;
+
+        Assert.Equal((Length.Auto, Length.Auto), (style.Width, style.Height));
+        Assert.Equal((Length.Auto, Length.Auto, Length.Auto, Length.Auto), (style.MinWidth, style.MinHeight, style.MaxWidth, style.MaxHeight));
+        Assert.Equal((0f, Length.Auto), (style.FlexGrow, style.FlexBasis));
+    }
+
+    /// <summary>
+    /// The options' numbers out of their range throw: an orientation other than across and down, and a keyboard step or a hit
+    /// thickness that is not a finite number in its range.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - None.
     ///
     /// Steps:
-    /// - Make options with the orientation None, the keyboard step 0, and the hit thickness -1.
+    /// - Make options with the orientation None and 99; the keyboard step 0, -1, NaN, and infinity; and the hit thickness -1, NaN,
+    ///   and infinity. Make options with the hit thickness 0.
     ///
     /// Expected:
-    /// - Each throws <see cref="ArgumentOutOfRangeException"/>.
+    /// - Each of the first throws <see cref="ArgumentOutOfRangeException"/>; the hit thickness 0 does not.
     /// </remarks>
     [Fact]
     public void Options_OutOfRange_Throw()
     {
-        _ = Assert.Throws<ArgumentOutOfRangeException>(() => new SplitViewOptions { Orientation = SemanticsOrientation.None });
-        _ = Assert.Throws<ArgumentOutOfRangeException>(() => new SplitViewOptions { KeyboardStep = 0 });
-        _ = Assert.Throws<ArgumentOutOfRangeException>(() => new SplitViewOptions { HitThickness = -1 });
+        foreach (SemanticsOrientation orientation in (SemanticsOrientation[])[SemanticsOrientation.None, (SemanticsOrientation)99])
+        {
+            _ = Assert.Throws<ArgumentOutOfRangeException>(() => new SplitViewOptions { Orientation = orientation });
+        }
+
+        foreach (double step in (double[])[0, -1, double.NaN, double.PositiveInfinity])
+        {
+            _ = Assert.Throws<ArgumentOutOfRangeException>(() => new SplitViewOptions { KeyboardStep = step });
+        }
+
+        foreach (double hit in (double[])[-1, double.NaN, double.PositiveInfinity])
+        {
+            _ = Assert.Throws<ArgumentOutOfRangeException>(() => new SplitViewOptions { HitThickness = hit });
+        }
+
+        Assert.Equal(0, new SplitViewOptions { HitThickness = 0 }.HitThickness);
     }
 
     /// <summary>

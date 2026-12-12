@@ -58,6 +58,9 @@ public static partial class Primitive
     private sealed class SplitViewState<T, TKey> : INodeWatcher
         where TKey : notnull
     {
+        // How near a bound, in logical pixels, a pane's size is at that bound: the layout's sizes are floats.
+        private const double Held = 0.01;
+
         private readonly IReadOnlySignal<IReadOnlyList<T>> _items;
         private readonly Func<T, TKey> _key;
         private readonly Func<T, SplitPane> _describe;
@@ -151,11 +154,12 @@ public static partial class Primitive
                     : Matrix3x2.CreateTranslation(line.X + (line.Width / 2) - (hit / 2) - root.Border.Left, 0);
                 _tree.SetTransform(splitter.Band, transform);
 
-                // The value is the pane's size, which a layout may change without moving the band.
-                double value = splitter.Range.Value;
-                if (value != splitter.Told)
+                // The range is the pane's size and the sizes the splitter can give it now, which a layout may change without moving
+                // the band: a wider view moves the bounds and leaves the value.
+                SemanticsRange range = splitter.Range;
+                if (splitter.Told != range)
                 {
-                    splitter.Told = value;
+                    splitter.Told = range;
                     _tree.MarkAccessibilitySelf(splitter.Band);
                 }
             }
@@ -167,10 +171,7 @@ public static partial class Primitive
             // A drag ends when the view is disabled, as at the release.
             if (_dragged is not null && (_tree.Nodes.GetRef(_root).Pseudo & PseudoState.Disabled) != 0)
             {
-                WindowInput? input = _input;
-                int pointer = _pointerId;
-                EndDrag();
-                input?.CapturePointer(pointer, default);
+                StopDrag();
             }
         }
 
@@ -247,7 +248,7 @@ public static partial class Primitive
                 _splitters.RemoveAt(_splitters.Count - 1);
                 if (last == _dragged)
                 {
-                    (_dragged, _input) = (null, null);
+                    StopDrag();
                 }
 
                 Scope.Dispose(last.Scope);
@@ -380,6 +381,24 @@ public static partial class Primitive
             return _vertical ? box.Height : box.Width;
         }
 
+        // The room along the axis after the last pane or line the layout placed, to the end of the root's border.
+        private float FreeRoom()
+        {
+            ref readonly LayoutState root = ref _tree.Nodes.GetRef(_root).Layout;
+            float end = 0;
+            for (NodeHandle child = _tree.Nodes.GetRef(_root).FirstChild; !child.IsNone; child = _tree.Nodes.GetRef(child).NextSibling)
+            {
+                ref readonly LayoutState layout = ref _tree.Nodes.GetRef(child).Layout;
+                if (layout.Style.IsInFlow)
+                {
+                    end = Math.Max(end, _vertical ? layout.Rect.Y + layout.Rect.Height : layout.Rect.X + layout.Rect.Width);
+                }
+            }
+
+            float extent = _vertical ? root.Rect.Height - root.Border.Bottom : root.Rect.Width - root.Border.Right;
+            return Math.Max(0, extent - end);
+        }
+
         // The two panes of a splitter as the last layout has them: their sizes, the room a weight takes, and how far the splitter can
         // move each way before one of them reaches a bound.
         private Move Measure(Splitter splitter)
@@ -390,22 +409,34 @@ public static partial class Primitive
             double room = 0;
             foreach (Pane pane in _order)
             {
-                if (!pane.Described.KeepsPixels && !pane.Collapsed.Peek())
+                if (pane.Described.KeepsPixels || pane.Collapsed.Peek())
+                {
+                    continue;
+                }
+
+                // A pane the layout holds at its minimum or its maximum takes no share of the room, so its weight measures nothing;
+                // leaving out one that is there by its share changes nothing, as its weight and its size are in the same ratio.
+                double size = SizeOf(pane);
+                bool held = size <= pane.Described.Minimum + Held || size >= pane.Described.Maximum - Held;
+                if (pane == front || pane == back || !held)
                 {
                     weights += pane.Weight;
-                    room += SizeOf(pane);
+                    room += size;
                 }
             }
 
             double frontSize = SizeOf(front);
             double backSize = SizeOf(back);
-            double perPixel = room > 0 ? weights / room : 0;
+
+            // Weight panes with no room (shrunk to nothing beside panes that keep pixels) measure a weight by the room the panes and
+            // the lines leave, or by one pixel when they leave none, so that the splitter can still move (design §13.1, round 5's
+            // question 16).
+            double perPixel = room > 0 ? weights / room : (weights > 0 ? weights : 1) / Math.Max(FreeRoom(), 1);
             double low = Math.Max(front.Described.Minimum - frontSize, backSize - back.Described.Maximum);
             double high = Math.Min(front.Described.Maximum - frontSize, backSize - back.Described.Minimum);
 
-            // A weight with no room to measure it by cannot move, nor can bounds that a pane already breaks.
-            bool stuck = low > high || (perPixel == 0 && (!front.Described.KeepsPixels || !back.Described.KeepsPixels));
-            return stuck
+            // Bounds that a pane already breaks leave the splitter nowhere to go.
+            return low > high
                 ? new Move(front, back, frontSize, backSize, perPixel, 0, 0)
                 : new Move(front, back, frontSize, backSize, perPixel, low, high);
         }
@@ -468,16 +499,7 @@ public static partial class Primitive
 
         private void Act(in ActionEvent<SplitterAction> e)
         {
-            Splitter? splitter = null;
-            foreach (Splitter each in _splitters)
-            {
-                if (each.Band == e.TargetNode)
-                {
-                    splitter = each;
-                }
-            }
-
-            if (splitter is null)
+            if (SplitterOf(e.TargetNode) is not { } splitter)
             {
                 e.Propagate();
                 return;
@@ -514,13 +536,12 @@ public static partial class Primitive
                     }
 
                     // The two panes as they were at the press, a collapsed one collapsed again.
-                    (Move drag, WindowInput? input, int pointer) = (_drag, _input, _pointerId);
-                    EndDrag();
+                    Move drag = _drag;
+                    StopDrag();
                     Set(drag.Front, drag.FrontValue);
                     Set(drag.Back, drag.BackValue);
                     SetCollapsed(drag.Front, drag.FrontCollapsed);
                     SetCollapsed(drag.Back, drag.BackCollapsed);
-                    input?.CapturePointer(pointer, default);
                     break;
             }
         }
@@ -607,6 +628,14 @@ public static partial class Primitive
             {
                 EndDrag();
             }
+        }
+
+        // Ends the drag and lets the pointer go: the drag ends for a reason other than the pointer's.
+        private void StopDrag()
+        {
+            (WindowInput? input, int pointer) = (_input, _pointerId);
+            EndDrag();
+            input?.CapturePointer(pointer, default);
         }
 
         private void EndDrag()
@@ -859,8 +888,8 @@ public static partial class Primitive
 
             public Pane? Back { get; private set; }
 
-            // The value assistive technology was last told.
-            public double Told { get; set; } = double.NaN;
+            // The range assistive technology was last told, or null when it must be told again.
+            public SemanticsRange? Told { get; set; }
 
             // Whether the splitter acts on the pane before it: when that one collapses (design §13.1, round 1's question 8).
             public bool PrimaryIsFront => Front!.Described.Collapsible;
@@ -914,6 +943,12 @@ public static partial class Primitive
             // Puts the splitter between two panes, and points its Controls relation at the pane it acts on.
             public void Between(Pane front, Pane back)
             {
+                // A drag writes the signals of the panes it started between; other panes end it.
+                if (_view._dragged == this && (front != Front || back != Back))
+                {
+                    _view.StopDrag();
+                }
+
                 (Front, Back) = (front, back);
                 UiTree tree = _view._tree;
                 NodeHandle controls = Primary!.Panel;
@@ -928,7 +963,7 @@ public static partial class Primitive
                     tree.AddAccessibilityRelation(Band, AccessibilityRelation.Controls, controls);
                 }
 
-                Told = double.NaN;
+                Told = null;
                 tree.MarkAccessibilitySelf(Band);
             }
 
