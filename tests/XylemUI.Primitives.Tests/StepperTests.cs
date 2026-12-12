@@ -208,6 +208,36 @@ public sealed class StepperTests
     }
 
     /// <summary>
+    /// In place of a key no item has, a stepper taken in order selects the first step that the app lets be chosen, passing a step
+    /// the app disables and taking one that is disabled only because it cannot be reached: a step's own disabled mark comes from the
+    /// app's IsEnabled and from the reach alone, and the reach does not limit what the stepper selects.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Steps "a" to "e", in order, "d" disabled by the app, "a" selected ("e" cannot be reached).
+    ///
+    /// Steps:
+    /// - In one batch, set the items to "d", "e", "a", "b", "c" and the selection to "zz"; read the selection.
+    ///
+    /// Expected:
+    /// - "e".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Linear_InPlaceOfAKey_PassesAStepTheAppDisables()
+    {
+        await using Scene scene = await Scene.StartAsync(new StepperOptions<string> { IsEnabled = k => k != "d" });
+        ReactiveRuntime.Batch(() =>
+        {
+            scene.Items.Set(["d", "e", "a", "b", "c"]);
+            scene.Selected.Set("zz");
+        });
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal("e", scene.Selected.Peek());
+    }
+
+    /// <summary>
     /// Assistive technology reads the steps as a set of tabs that requires a selection, each step as a tab with its place, the
     /// selected one selected, a step that cannot be reached disabled, and a step that is done or in error described so; each content
     /// is the panel of its step, which controls it and names it. A change of a state changes the description.
@@ -391,6 +421,45 @@ public sealed class StepperTests
     }
 
     /// <summary>
+    /// When the selection comes back to a content while it leaves, the content enters again and takes back the focus it gave up
+    /// when it began to leave, on the node that had it last (design §13.1, "Stepper", question 5, the owner's answer in PR #1266).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Steps "a" to "e", not in order, a linear fade of 100 ms between contents, "a" selected, a.y focused.
+    ///
+    /// Steps:
+    /// - The app selects "b"; 3 frames of 1/60 s, while "a" leaves; read the focus. The app selects "a"; settle; read the focus and
+    ///   the content shown.
+    ///
+    /// Expected:
+    /// - Not in "a" while it leaves; a.y, and "a" shown, at the end.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Focus_ComesBack_WhenTheSelectionComesBackWhileTheContentLeaves()
+    {
+        await using Scene scene = await Scene.StartAsync(
+            new StepperOptions<string> { IsLinear = false },
+            stack: new StackOptions { Motion = ShowMotion.Fade(TimeSpan.FromMilliseconds(100), Curve.Linear) }
+        );
+        _ = scene.App.Focus(scene.Y["a"]);
+
+        scene.Selected.Set("b");
+        for (int i = 0; i < 3; i++)
+        {
+            scene.App.Pump(TimeSpan.FromSeconds(1.0 / 60));
+        }
+
+        string leaving = scene.Focused();
+        scene.Selected.Set("a");
+        _ = scene.App.PumpAndSettle();
+
+        Assert.NotEqual("a.y", leaving);
+        Assert.Equal("a/a.y/a", scene.State());
+    }
+
+    /// <summary>
     /// A step that the selection leaves out of reach while it has the focus loses the focus, and Enter then selects nothing and goes
     /// on to the ancestors.
     /// </summary>
@@ -487,25 +556,30 @@ public sealed class StepperTests
     }
 
     /// <summary>
-    /// The arrows among the steps and Enter allocate nothing in the steady state (design §13.1, "What the implementation PRs
-    /// measure" 3).
+    /// The arrows among the steps and Enter allocate nothing in the steady state, in a stepper taken in order and in one that is
+    /// not (design §13.1, "What the implementation PRs measure" 3). In order, each Enter changes the steps that can be reached.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - Steps "a" to "e", not in order, each content made, "a" selected and focused; warmed up with the iterations.
+    /// - Steps "a" to "e", in order or not, each content made, "a" selected and focused; warmed up with the iterations.
     ///
     /// Steps:
+    /// - Read the steps that can be reached; Right and Enter; read them again; Left and Enter.
     /// - 1,000 iterations in the windows of <c>PerformanceAssert.DoesNotAllocate</c>: Right, Enter, Left, Enter by the iteration's
-    ///   number, and settle.
+    ///   number, and settle; read the selection.
     ///
     /// Expected:
-    /// - No allocation.
+    /// - In order, "a" and "b" can be reached with "a" selected, and "a" to "c" after the first Enter has selected "b"; not in
+    ///   order, every step; no allocation; "a" selected at the end.
     /// </remarks>
+    /// <param name="linear">Whether the steps are taken in order.</param>
     /// <returns>A task that completes when the test ends.</returns>
-    [UiFact]
-    public async Task SteadyState_ArrowsAndEnter_AllocateNothing()
+    [UiTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task SteadyState_ArrowsAndEnter_AllocateNothing(bool linear)
     {
-        await using Scene scene = await Scene.StartAsync(new StepperOptions<string> { IsLinear = false });
+        await using Scene scene = await Scene.StartAsync(new StepperOptions<string> { IsLinear = linear });
         foreach (string k in Abcde)
         {
             scene.Selected.Set(k);
@@ -529,12 +603,23 @@ public sealed class StepperTests
             _ = scene.App.PumpAndSettle();
         }
 
+        // The looks' signals, not the accessibility tree: reading the tree turns on its updates, which allocate.
+        string Reached() => string.Join(' ', scene.Items.Peek().Where(k => scene.Looks[k].IsEnabled.Get()));
+        string before = Reached();
+        Step(0);
+        Step(1);
+        string after = Reached();
+        Step(2);
+        Step(3);
         for (int i = 0; i < 100; i++)
         {
             Step(i);
         }
 
         _ = PerformanceAssert.DoesNotAllocate(1_000, Step);
+
+        Assert.Equal(linear ? ("a b", "a b c") : ("a b c d e", "a b c d e"), (before, after));
+        Assert.Equal("a", scene.Selected.Peek());
     }
 
     private sealed class Scene : IAsyncDisposable

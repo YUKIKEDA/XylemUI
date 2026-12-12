@@ -1020,7 +1020,7 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
   | Tabs | Ctrl+Shift+PageUp・Ctrl+Shift+PageDown | 同じ | 選ばれたタブの並べ替えの要求（動作 `tabs::MovePrevious`・`tabs::MoveNext`。端では何もしない。実装の 3 つ目の問い 8） | 9 巡目、2 巡目の 2 |
   | Tabs | Ctrl+F4 | 同じ | 選ばれたタブが閉じられるなら閉じる要求（動作 `tabs::Close`） | 9 巡目、2 巡目の 2 |
   | Stepper（と手動の選択の帯） | 左右（縦は上下）、Home・End | 帯 | フォーカスだけを動かす。使えない段と、順に進む時のまだ進めない段は飛ばし、端で回る（MUI の `useRovingTabIndex.ts` 190・207・311・388〜392 行目） | 2 巡目の 6 |
-  | Stepper（と手動の選択の帯） | Enter・Space | 帯（文脈 `TabStrip && manual`） | フォーカスのある段を選ぶ（動作 `tabstrip::Select`、押した時に働く一点のキー）。選べない段の上では祖先へ渡す | 2 巡目の 6、実装の 4 つ目の問い 3 |
+  | Stepper（と手動の選択の帯） | Enter・Space | 帯（文脈 `TabStrip && manual`） | フォーカスのある段を選ぶ（動作 `tabstrip::Select`、押した時に働く一点のキー）。選べない段は Disabled でフォーカスを失うので、Enter・Space は祖先へ渡る | 2 巡目の 6、実装の 4 つ目の問い 3 |
   | Expander・Accordion の見出し | Enter・Space | 見出し | 開け閉め（押して離すキーなので部品のハンドラ） | 1 巡目の前提の事実、KM2 の規則 |
   | 区切り | 区切りの向きに沿った 2 つの矢印 | 区切り | 区切りを `KeyboardStep` だけ動かす。右から左でも画面の向きのまま動かす。もう一方の 2 つは祖先へ渡す | 9 巡目、2 巡目の 4 |
   | 区切り | Enter | 区切り | 主の区画をたたむ・戻す。どちらもたためなければ何もしない | 9 巡目、1 巡目の 8 |
@@ -1051,6 +1051,7 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
     3. **選ぶ動作（問い 3）:** 動作は `tabstrip::Select` の 1 つにし、Enter・Space を文脈 `TabStrip && manual` に置く。帯は `TabStripOptions.Selection` が `Manual` の時に文脈 `manual` を足し、Stepper は `Manual` の帯を使う。手動の帯の矢印はフォーカスだけを動かす（Fluent v9 の `TabList` の `selectTabOnFocus` が false の形、`TabList.types.ts` 80〜84 行目）
     4. **`StepLook<T>`（問い 4）:** 欄はすべてシグナルである（上の「見た目の関数に渡す状態」と同じ理由）
     5. **選択が変わった時のフォーカス（問い 5）:** 中身にフォーカスがある時に、理由を問わず（アプリの「次へ」のボタンを含む）選択が変わったら、新しい中身で最後にフォーカスのあったノード、無ければ中身の最初のフォーカスできるノード、無ければ選ばれた段へ動かす（WinUI の `TabView.cpp` 842 行目の `UpdateTabContent` から 986〜1010 行目）
+       - **去る途中で選択が戻った時（2026-12-12、PR #1266 のレビューの任意 3 にオーナーが推奨のとおりに答えた。[PR #1266 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1266#issuecomment-7649194637)）:** `StackOptions.Motion` のある Stack で、中身が去り始めた時にフォーカスは中身から外れる。去り終える前に選択がその中身に戻ったら、フォーカスも戻す（その中身で最後にフォーカスのあったノード、無ければ最初のノード、無ければ選ばれた段かタブ）。Tabs の Ctrl+Tab でも同じである。WinUI の `TabView` は中身を動かさないので、この場合を持たない（`TabView.cpp` 963〜1010 行目）
     6. **測ること（問い 6）:** `tabs` の場面に 20 段 × 2,001 ノードの Stepper を置き、矢印のフレームと Enter のフレームの段ごとの時間と割り当て 0 を測る（下の「測ること」の 3。記録は `docs/benchmarks/b3-stepper.md`）
   - **PR #1266 の提案をオーナーが認めたこと（2026-12-12、5 つとも推奨のとおりに決定。[PR #1266 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1266#issuecomment-7647961021)）:** 段の Tab の止まり先は、フォーカスが帯の外から入る時、選ばれた段である（MUI の `StepButton.js` 135 行目の `tabIndex`）。`StepLook.Index` は 0 から数える（見た目が番号を出す時は 1 を足す。Flutter の `stepper.dart` 498 行目と MUI の `Step.js` 112 行目も 1 を足す）。`StepState.None` の段には説明を付けない。`StepperOptions.Orientation` が横でも縦でもない時は `ArgumentOutOfRangeException` を投げる（`TabStripOptions.Selection` も同じ）。文言の鍵は `stepCompletedDescription`・`stepErrorDescription` である
 - **Viewbox（8 巡目。切り抜きは 1 巡目の 14 で決定）:** 中身を `ImageFit` で箱に合わせて縮める（大きくもする）変形のノードである。中身は制約無しで layout し、箱の大きさが変わっても中身の制約は変わらないので、中身の layout は走らず変形だけが変わる（Avalonia は中身を無限の大きさで測り（`Viewbox.cs` 132 行目）、Flutter は中身を制約無しで layout する（`rendering/proxy_box.dart` 2922 行目）。2 巡目の 11 の「測ること」の 7 がこれを確かめる）。はみ出す時（`Cover` と `None`）は切り抜く。Avalonia の `Viewbox` も `ClipToBounds` の既定が true で（`Viewbox.cs` 34 行目）、同じ `ImageFit` を使う `Image` と同じになる。`ImageFit` に `fitWidth`・`fitHeight` は足さない

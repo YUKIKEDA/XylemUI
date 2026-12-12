@@ -240,7 +240,8 @@ public static partial class Primitive
         }
 
         // Shows the child of a key: at once with no motion or nothing shown yet; else the child shown leaves first, or, when its key
-        // comes back while it leaves, enters again from where it is.
+        // comes back while it leaves, enters again from where it is, and takes back the focus it gave up when it began to leave
+        // (design §13.1, "Stepper", question 5).
         private void Apply(TKey target)
         {
             _target = target;
@@ -257,6 +258,7 @@ public static partial class Primitive
                     _leaving = false;
                     Scope.Resume(_shown.Scope);
                     _presence.Run(1);
+                    TakeFocus(_shown);
                 }
 
                 _focusOnShow = false;
