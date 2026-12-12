@@ -117,6 +117,12 @@ internal sealed class AccessibilityTree(UiTree tree)
     internal int LastHoldersWritten { get; private set; }
 
     /// <summary>
+    /// Gets the number of children taken from the buffer that Make and Refresh copy the children they find into, for the tests: 0
+    /// between updates, since each gives back what it took.
+    /// </summary>
+    internal int ChildrenScratchTaken => _children.Top;
+
+    /// <summary>
     /// Gets the number of nodes of the UI tree marked since the last update, for the tests.
     /// </summary>
     internal int MarkedCount => _marked.Count + _markedChildren.Count + _markedSelf.Count;
