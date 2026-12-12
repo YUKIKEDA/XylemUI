@@ -245,12 +245,8 @@ public static partial class Primitive
                 case SelectStep.CloseAndFocusNext:
                     if (Tree.Focus.Focused == _cancel)
                     {
+                        // The popup gives the focus back to the field, where it was, and Tab goes on from there.
                         Close();
-                        if (LastIn(_field) is { IsNone: false } last)
-                        {
-                            _ = Tree.Focus.Focus(last);
-                        }
-
                         _ = Tree.Actions.Dispatch(Tree.Focus.KeyTarget, new FocusActions.Next());
                     }
                     else
@@ -274,21 +270,6 @@ public static partial class Primitive
                     e.Propagate();
                     break;
             }
-        }
-
-        // The last node of a subtree that takes the focus, in tree order; none when no node does.
-        private NodeHandle LastIn(NodeHandle root)
-        {
-            NodeHandle last = Tree.Focus.CanFocus(root) ? root : default;
-            for (NodeHandle child = Tree.Nodes.GetRef(root).FirstChild; !child.IsNone; child = Tree.Nodes.GetRef(child).NextSibling)
-            {
-                if (LastIn(child) is { IsNone: false } found)
-                {
-                    last = found;
-                }
-            }
-
-            return last;
         }
 
         // The focus moved out of the popup and the field closes the popup (design §13.1, "開閉").
