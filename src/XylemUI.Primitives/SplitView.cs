@@ -369,6 +369,20 @@ public static partial class Primitive
             return splitter!;
         }
 
+        // Whether the weights of the weight panes shown add up to 0.
+        private bool WeightsAreZero()
+        {
+            foreach (Pane pane in _order)
+            {
+                if (!pane.Described.KeepsPixels && !pane.Collapsed.Peek() && pane.Weight > 0)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
         // The layout's size of a pane along the axis: none for a collapsed one.
         private float SizeOf(Pane pane)
         {
@@ -381,30 +395,16 @@ public static partial class Primitive
             return _vertical ? box.Height : box.Width;
         }
 
-        // The room along the axis after the last pane or line the layout placed, to the end of the root's border.
-        private float FreeRoom()
-        {
-            ref readonly LayoutState root = ref _tree.Nodes.GetRef(_root).Layout;
-            float end = 0;
-            for (NodeHandle child = _tree.Nodes.GetRef(_root).FirstChild; !child.IsNone; child = _tree.Nodes.GetRef(child).NextSibling)
-            {
-                ref readonly LayoutState layout = ref _tree.Nodes.GetRef(child).Layout;
-                if (layout.Style.IsInFlow)
-                {
-                    end = Math.Max(end, _vertical ? layout.Rect.Y + layout.Rect.Height : layout.Rect.X + layout.Rect.Width);
-                }
-            }
-
-            float extent = _vertical ? root.Rect.Height - root.Border.Bottom : root.Rect.Width - root.Border.Right;
-            return Math.Max(0, extent - end);
-        }
-
         // The two panes of a splitter as the last layout has them: their sizes, the room a weight takes, and how far the splitter can
         // move each way before one of them reaches a bound.
         private Move Measure(Splitter splitter)
         {
             Pane front = splitter.Front!;
             Pane back = splitter.Back!;
+
+            // Weights that add up to 0 count as 1 each, as the layout splits the room equally then (design §13.1, round 5's
+            // question 19).
+            bool equal = WeightsAreZero();
             double weights = 0;
             double room = 0;
             foreach (Pane pane in _order)
@@ -420,7 +420,7 @@ public static partial class Primitive
                 bool held = size <= pane.Described.Minimum + Held || size >= pane.Described.Maximum - Held;
                 if (pane == front || pane == back || !held)
                 {
-                    weights += pane.Weight;
+                    weights += equal ? 1 : pane.Weight;
                     room += size;
                 }
             }
@@ -428,17 +428,16 @@ public static partial class Primitive
             double frontSize = SizeOf(front);
             double backSize = SizeOf(back);
 
-            // Weight panes with no room (shrunk to nothing beside panes that keep pixels) measure a weight by the room the panes and
-            // the lines leave, or by one pixel when they leave none, so that the splitter can still move (design §13.1, round 5's
-            // question 16).
-            double perPixel = room > 0 ? weights / room : (weights > 0 ? weights : 1) / Math.Max(FreeRoom(), 1);
+            // Weight panes with no room (shrunk to nothing beside panes that keep pixels) take a weight of 1 for each pixel, so that
+            // the splitter can still move (design §13.1, round 5's question 19).
+            double perPixel = room > 0 ? weights / room : 1;
             double low = Math.Max(front.Described.Minimum - frontSize, backSize - back.Described.Maximum);
             double high = Math.Min(front.Described.Maximum - frontSize, backSize - back.Described.Minimum);
 
             // Bounds that a pane already breaks leave the splitter nowhere to go.
             return low > high
-                ? new Move(front, back, frontSize, backSize, perPixel, 0, 0)
-                : new Move(front, back, frontSize, backSize, perPixel, low, high);
+                ? new Move(front, back, frontSize, backSize, perPixel, 0, 0, equal)
+                : new Move(front, back, frontSize, backSize, perPixel, low, high, equal);
         }
 
         // Measures a splitter's panes for a move: a collapsed one comes back first, and the layout runs so that the sizes are the
@@ -474,8 +473,14 @@ public static partial class Primitive
         private static void Write(in Move move, double distance)
         {
             double d = Math.Clamp(distance, move.Low, move.High);
-            Set(move.Front, move.Front.Described.KeepsPixels ? move.FrontSize + d : WeightOf(move.FrontValue) + (d * move.WeightPerPixel));
-            Set(move.Back, move.Back.Described.KeepsPixels ? move.BackSize - d : WeightOf(move.BackValue) - (d * move.WeightPerPixel));
+            Set(
+                move.Front,
+                move.Front.Described.KeepsPixels ? move.FrontSize + d : (move.Equal ? 1 : WeightOf(move.FrontValue)) + (d * move.WeightPerPixel)
+            );
+            Set(
+                move.Back,
+                move.Back.Described.KeepsPixels ? move.BackSize - d : (move.Equal ? 1 : WeightOf(move.BackValue)) - (d * move.WeightPerPixel)
+            );
         }
 
         // The weight a size gives the layout: none below 0, and none for a number that is not finite.
@@ -647,11 +652,20 @@ public static partial class Primitive
 
         // The two panes of a splitter at the start of a move: their layout's sizes, their signals' values, whether they were collapsed,
         // the weight one pixel of the room is, and how far the splitter can go back (Low, at most 0) and on (High, at least 0).
-        private readonly struct Move(Pane front, Pane back, double frontSize, double backSize, double weightPerPixel, double low, double high)
+        private readonly struct Move(
+            Pane front,
+            Pane back,
+            double frontSize,
+            double backSize,
+            double weightPerPixel,
+            double low,
+            double high,
+            bool equal
+        )
         {
             // The same, with whether the panes were collapsed before the move gave them back.
             public Move(in Move move, bool frontCollapsed, bool backCollapsed)
-                : this(move.Front, move.Back, move.FrontSize, move.BackSize, move.WeightPerPixel, move.Low, move.High) =>
+                : this(move.Front, move.Back, move.FrontSize, move.BackSize, move.WeightPerPixel, move.Low, move.High, move.Equal) =>
                 (FrontCollapsed, BackCollapsed) = (frontCollapsed, backCollapsed);
 
             public Pane Front { get; } = front;
@@ -675,6 +689,9 @@ public static partial class Primitive
             public double Low { get; } = low;
 
             public double High { get; } = high;
+
+            // Whether the weights added up to 0, so that each counted as 1.
+            public bool Equal { get; } = equal;
         }
 
         /// <summary>
@@ -751,7 +768,8 @@ public static partial class Primitive
             // Sizes the panel from the description and the size, and hides and pauses a collapsed one. The layout gives each weight
             // pane its share of the free room only when the weights shown add up to 1 or more, as CSS's flex-grow does; weights that
             // add up to less are scaled to 1, so that the panes fill the view (a pane of weight 0.85 beside one that keeps pixels
-            // would leave 15 % of the room empty).
+            // would leave 15 % of the room empty), and weights that add up to 0 count as 1 each (design §13.1, round 5's questions 14
+            // and 19).
             public void Apply()
             {
                 SplitPane described = _described.Get();
@@ -781,7 +799,8 @@ public static partial class Primitive
                     Hidden = collapsed,
                     FlexGrow =
                         described.KeepsPixels ? 0
-                        : total is > 0 and < 1 ? (float)(value / total)
+                        : total == 0 ? 1
+                        : total < 1 ? (float)(value / total)
                         : value,
                     FlexShrink = 1,
                     FlexBasis = Length.Px(described.KeepsPixels ? value : 0),

@@ -227,7 +227,8 @@ public sealed class SplitViewTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - Two panes of weight 1 in a view 202 wide; the first collapses, and its content runs an effect on a signal of the test.
+    /// - Two panes of weight 1 in a view 202 wide; the first collapses and has the minimum 30, and its content runs an effect on a
+    ///   signal of the test.
     ///
     /// Steps:
     /// - Focus the splitter; press Enter; read the first pane, the splitter's range, the second's width, and the size signal. Write the test's signal; read
@@ -235,8 +236,8 @@ public sealed class SplitViewTests
     /// - In a second view whose panes do not collapse, press Enter.
     ///
     /// Expected:
-    /// - The first pane is hidden, the splitter's value is 0 between 0 and 200 (design §13.1, the sixth implementation's question
-    ///   18), the second is 200 wide, the size is still 1, the collapsed signal is true, and the effect did not run. Then 100 and 100, and the effect ran once on its resume. Enter is not handled in the second view.
+    /// - The first pane is hidden, the splitter's value is 0 between 0 and 200, its minimum widened from 30 to the value (design
+    ///   §13.1, the sixth implementation's question 18), the second is 200 wide, the size is still 1, the collapsed signal is true, and the effect did not run. Then 100 and 100, and the effect ran once on its resume. Enter is not handled in the second view.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -244,19 +245,23 @@ public sealed class SplitViewTests
     {
         var tick = Signal.Create(0);
         var runs = new StrongBox<int>();
-        await using Scene scene = await Scene.StartAsync([Weight(1, "a") with { Collapsible = true }, Weight(1, "b")], width: 202, content: i =>
-        {
-            if (i == 0)
+        await using Scene scene = await Scene.StartAsync(
+            [Weight(1, "a") with { Collapsible = true, Minimum = 30 }, Weight(1, "b")],
+            width: 202,
+            content: i =>
             {
-                _ = Effect.Create(() =>
+                if (i == 0)
                 {
-                    _ = tick.Get();
-                    runs.Value++;
-                });
-            }
+                    _ = Effect.Create(() =>
+                    {
+                        _ = tick.Get();
+                        runs.Value++;
+                    });
+                }
 
-            return Box();
-        });
+                return Box();
+            }
+        );
         _ = scene.App.Focus(scene.Band(0));
         int before = runs.Value;
 
@@ -670,7 +675,8 @@ public sealed class SplitViewTests
 
     /// <summary>
     /// A splitter moves a weight pane back from nothing: a drag that shrinks it to no width and no weight beside a pane that keeps
-    /// pixels leaves the splitter free to move, as the room the panes and the line leave, here none, measures the weight by the pixel.
+    /// pixels leaves the splitter free to move: with no room to measure by, a pixel is a weight of 1, added to the 1 each weight of 0
+    /// counts as (design §13.1, the sixth implementation's question 19).
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -681,7 +687,7 @@ public sealed class SplitViewTests
     ///   Right.
     ///
     /// Expected:
-    /// - 0 and 300, the weight 0, and the value 300 between 0 and 300; then 10 and 290, with the weight 10.
+    /// - 0 and 300, the weight 0, and the value 300 between 0 and 300; then 10 and 290, with the weight 11.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -697,7 +703,38 @@ public sealed class SplitViewTests
 
         Assert.Equal((0f, 300f, 0.0), shrunk);
         Assert.Equal(new SemanticsRange(0, 300, 300, 10), range);
-        Assert.Equal((10f, 290f, 10.0), (scene.Width(0), scene.Width(1), Round(scene.Size(0))));
+        Assert.Equal((10f, 290f, 11.0), (scene.Width(0), scene.Width(1), Round(scene.Size(0))));
+    }
+
+    /// <summary>
+    /// A splitter beside a weight pane of no weight and no width, in a view wider than its other panes, takes the room
+    /// left, and its splitter moves with the pointer.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A pane of weight 1, then a pane that keeps 100 pixels, in a view 302 wide; the band is dragged from x 201 to x 1, so that
+    ///   the first pane has the weight 0 and the width 0, and the second 300.
+    ///
+    /// Steps:
+    /// - Make the view 402 wide; read the widths. Drag the band from x 101 to x 102; read the widths.
+    ///
+    /// Expected:
+    /// - 100 and 300: weights that add up to 0 count as 1 each, so that the first pane takes the room the second leaves (design
+    ///   §13.1, the sixth implementation's question 19). Then 101 and 299: the splitter moved by the pointer's pixel.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Splitter_BesideAPaneOfNoWeight_InAWideView_FollowsThePointer()
+    {
+        await using Scene scene = await Scene.StartAsync([Weight(1, "a"), Pixels(100, "b")], width: 302);
+        scene.Drag(201, 1);
+
+        scene.Resize(402);
+        (float, float) wide = (scene.Width(0), scene.Width(1));
+        scene.Drag(101, 102);
+
+        Assert.Equal((100f, 300f), wide);
+        Assert.Equal((101f, 299f), (scene.Width(0), scene.Width(1)));
     }
 
     /// <summary>
