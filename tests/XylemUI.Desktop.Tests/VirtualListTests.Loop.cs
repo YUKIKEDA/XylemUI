@@ -171,7 +171,7 @@ public sealed partial class VirtualListTests
 
     /// <summary>
     /// The rows take one length, the first row's laid out, when they differ and no fixed length is given: the positions are spaced
-    /// by it.
+    /// by it, and every row is laid out at it.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -182,7 +182,7 @@ public sealed partial class VirtualListTests
     ///   with.
     ///
     /// Expected:
-    /// - 20; 12,100 (605 rows of 20); 40: a row keeps its own height, and only the positions take the first row's length.
+    /// - 20; 12,100 (605 rows of 20); 20: item 5's row, 40 high by its own style, is laid out at the first row's length.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -204,7 +204,7 @@ public sealed partial class VirtualListTests
 
         float height = app.Tree.Nodes.GetRef(state.Host!.RowOf(605)).Layout.Rect.Height;
 
-        Assert.Equal((20f, 12_100f, 40f), (extent, state.Scroll.Offset.Get().Y, height));
+        Assert.Equal((20f, 12_100f, 20f), (extent, state.Scroll.Offset.Get().Y, height));
     }
 
     /// <summary>
