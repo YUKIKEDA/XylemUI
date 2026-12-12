@@ -89,7 +89,7 @@
 //   button-make                1,000 headless buttons made in a scope and taken out with it: the microseconds and bytes of each (row B7)
 //   form                       100 labelled text fields as fields of a form with a validation, and as plain rows: making them,
 //                              a keystroke that runs a validation, and FormState.Validate (row B9, FormCost.cs); with --accesskit,
-//                              the keystrokes' accessibility stage in a hidden window's tree
+//                              the keystrokes' accessibility stage in a hidden window's tree; with --a11y-tree, in the tree alone
 //   dragdrop                   a drag over the todo sample's rows: the frame of each move that changes the drop target (row DD1)
 //   hovercard                  a hover card over the todo sample: a move over its anchor and over it, with it open (row B7)
 //   tooltip                    a tooltip over the todo sample: the frame that shows it, and a move with it shown (row P02d2)
@@ -294,7 +294,7 @@ return scenario switch
     : args.Length > 2 && args[1] == "--opens" ? DatePickerCost.Profile(Number(2, 2_000))
     : DatePickerCost.Run(),
     "button-make" => ButtonMakeCost.Run(),
-    "form" => FormCost.Run(accessKit: args.Contains("--accesskit")),
+    "form" => FormCost.Run(accessKit: args.Contains("--accesskit"), treeOnly: args.Contains("--a11y-tree")),
     "actions" => ActionCost.Run(),
     "keymap" => args.Contains("--first-pieces") ? KeymapCost.FirstPieces() : KeymapCost.Run(countFaults: !args.Contains("--no-faults")),
     "readers" => ReaderCost.Run(),

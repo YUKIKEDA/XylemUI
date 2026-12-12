@@ -38,6 +38,9 @@ namespace XylemUI.E2E;
 //   tree of a hidden window (never shown) whose UIA provider is AccessKit's adapter, made by the WM_GETOBJECT UIA sends first, as in
 //   A11yCost: each keystroke times a fourth stage after the layout pass, the accessibility stage (*_a11y_us_p50), which hands
 //   AccessKit the nodes that changed (in form_, the field's node whose states and relations follow its message);
+//   With --a11y-tree, the same with the tree alone, handed to no adapter (as A11yCost without --accesskit), which tells the
+//   tree's own work from AccessKit's. *_type_refreshed and *_erase_refreshed are the nodes the last such stage made again, and
+//   *_holders_written the nodes it wrote again for their relations, changed or not;
 //   form_validate_a11y_us_p50 is the stage after FormState.Validate finds an error in every field (100 nodes related to their
 //   messages again), with an untimed FormState.ClearErrors and frame after each. No UIA client listens, so AccessKit raises no event.
 // - validate (form_ only): FormState.Validate over the 100 fields, each "ab" so each finds "Short", and the focus on the first;
@@ -55,14 +58,19 @@ internal static class FormCost
     // UIA's object id of the provider of a window's root (UiaRootObjectId, UIAutomationCoreApi.h).
     private const int UiaRootObjectId = -25;
 
-    public static int Run(bool accessKit = false)
+    public static int Run(bool accessKit = false, bool treeOnly = false)
     {
         UiThread.Initialize();
 
         // The clock's first read runs Stopwatch's static constructor: before any counted window (.cursor/rules/bench.mdc).
         _ = Stopwatch.GetTimestamp();
         _ = Stopwatch.Frequency;
-        using var report = new Report(accessKit ? "form-accesskit" : "form");
+        accessKit |= treeOnly;
+        using var report = new Report(
+            treeOnly ? "form-a11y-tree"
+            : accessKit ? "form-accesskit"
+            : "form"
+        );
         report.Number("rows", Rows);
         foreach ((bool form, bool shortText) in new[] { (false, false), (false, true), (true, false) })
         {
@@ -90,10 +98,22 @@ internal static class FormCost
                 }
             }
 
-            scene.Start(accessKit);
+            scene.Start(accessKit, treeOnly);
             int maps = scene.MapsMade;
             Write(report, prefix + "type", scene.Time(() => scene.Type("c"), scene.Erase, "abc", valid: form ? true : null));
+            if (accessKit)
+            {
+                report.Number(prefix + "type_refreshed", scene.LastRefreshed);
+                report.Number(prefix + "type_holders_written", scene.LastHoldersWritten);
+            }
+
             Write(report, prefix + "erase", scene.Time(scene.Back, () => scene.Type("c"), "ab", valid: form ? false : null, undoFirst: true));
+            if (accessKit)
+            {
+                report.Number(prefix + "erase_refreshed", scene.LastRefreshed);
+                report.Number(prefix + "erase_holders_written", scene.LastHoldersWritten);
+            }
+
             if (accessKit)
             {
                 // The maps of the targets below each node the accessibility stage made in the two runs above, each of 1,420 keystrokes
@@ -275,6 +295,7 @@ internal static class FormCost
         private TimeSpan _now = TimeSpan.FromSeconds(1);
         private Win32Window? _window;
         private Win32Accessibility? _provider;
+        private bool _a11y;
 
         public FormScene(bool form, bool shortText)
         {
@@ -582,14 +603,22 @@ internal static class FormCost
 
         // Makes the rows to keep, lays them out, focuses the first field with its caret at the end, and, in the form, validates it once,
         // which finds "Short" in every field and runs the first again at each change.
-        public void Start(bool accessKit)
+        public void Start(bool accessKit, bool treeOnly)
         {
             (_scope, _column) = Make();
             _input.SetActive(true);
             _frames.Resize(new Size(800, 600), 1);
             _frames.RunFrame();
-            if (accessKit)
+            if (treeOnly)
             {
+                // The tree alone, handed to no adapter, as A11yCost without --accesskit.
+                _tree.Accessibility.Start();
+                _a11y = true;
+            }
+            else if (accessKit)
+            {
+                _a11y = true;
+
                 // A hidden window, never shown, whose UIA provider is AccessKit's adapter: the WM_GETOBJECT that UIA sends first makes the
                 // tree, as in A11yCost. No UIA client listens, so AccessKit raises no event.
                 _window = new Win32Window("form", 800, 600);
@@ -623,8 +652,14 @@ internal static class FormCost
 
         public void RunFrame() => _frames.RunFrame();
 
+        // The nodes the last timed accessibility stage made again (row P02g's LastRefreshed).
+        public int LastRefreshed { get; private set; }
+
+        // The nodes the last timed accessibility stage wrote again for their relations, changed or not.
+        public int LastHoldersWritten { get; private set; }
+
         // The maps of the targets below each node the accessibility tree made so far; 0 with no tree.
-        public int MapsMade => _provider is null ? 0 : _tree.Accessibility.TargetMapsMade;
+        public int MapsMade => _a11y ? _tree.Accessibility.TargetMapsMade : 0;
 
         // Delivers a character typed at the caret.
         public void Type(string text) => _ = _input.Handle(new TextInput(text, Next()));
@@ -649,9 +684,11 @@ internal static class FormCost
             long delivered = Stopwatch.GetTimestamp();
             LayoutEngine.RunLayoutPass(_tree);
             long laidOut = Stopwatch.GetTimestamp();
-            if (_provider is not null)
+            if (_a11y)
             {
                 _tree.Accessibility.Update();
+                LastRefreshed = _tree.Accessibility.LastRefreshed;
+                LastHoldersWritten = _tree.Accessibility.LastHoldersWritten;
             }
 
             long updated = Stopwatch.GetTimestamp();
@@ -698,7 +735,7 @@ internal static class FormCost
             var input = new List<double>(Samples);
             var layout = new List<double>(Samples);
             var draw = new List<double>(Samples);
-            var a11y = new List<double>(_provider is null ? 0 : Samples);
+            var a11y = new List<double>(_a11y ? Samples : 0);
             var total = new List<double>(Samples);
             long bytes = 0;
             for (int i = 0; i < Warm + Samples + Frames; i++)
@@ -728,7 +765,7 @@ internal static class FormCost
                     input.Add(di);
                     layout.Add(dl);
                     draw.Add(dd);
-                    if (_provider is not null)
+                    if (_a11y)
                     {
                         a11y.Add(da);
                     }

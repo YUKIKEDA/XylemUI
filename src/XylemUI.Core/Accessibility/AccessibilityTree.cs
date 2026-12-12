@@ -105,6 +105,12 @@ internal sealed class AccessibilityTree(UiTree tree)
     internal int LastRefreshed { get; private set; }
 
     /// <summary>
+    /// Gets the number of nodes the last update wrote again because a relation of theirs names a node it reached, changed or not,
+    /// for the measurements.
+    /// </summary>
+    internal int LastHoldersWritten { get; private set; }
+
+    /// <summary>
     /// Gets the number of nodes of the UI tree marked since the last update, for the tests.
     /// </summary>
     internal int MarkedCount => _marked.Count + _markedChildren.Count + _markedSelf.Count;
@@ -467,6 +473,7 @@ internal sealed class AccessibilityTree(UiTree tree)
         _markedSelf.Clear();
         _work.Sort(static (a, b) => a.Depth.CompareTo(b.Depth));
         LastRefreshed = 0;
+        LastHoldersWritten = 0;
         foreach (AccessibilityNode node in _work)
         {
             if (_byId.ContainsKey(node.Id.Value))
@@ -648,9 +655,13 @@ internal sealed class AccessibilityTree(UiTree tree)
                 continue;
             }
 
-            if (_nodes.TryGetValue(holder, out AccessibilityNode? node) && (Write(node) | SyncActive(node)))
+            if (_nodes.TryGetValue(holder, out AccessibilityNode? node))
             {
-                Changed(node);
+                LastHoldersWritten++;
+                if (Write(node) | SyncActive(node))
+                {
+                    Changed(node);
+                }
             }
         }
 
