@@ -76,6 +76,8 @@
   "@currentDateLabel": {"x-xylem-flutter": "material"},
   "datePickerHelpText": "मिति चयन गर्नुहोस्",
   "@datePickerHelpText": {"x-xylem-flutter": "material"},
+  "timePickerDialHelpText": "समय चयन गर्नुहोस्",
+  "@timePickerDialHelpText": {"x-xylem-flutter": "material"},
   "dateRangeStartLabel": "सुरु हुने मिति",
   "@dateRangeStartLabel": {"x-xylem-flutter": "material"},
   "dateRangeEndLabel": "समाप्त हुने मिति",

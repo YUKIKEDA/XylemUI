@@ -76,6 +76,8 @@
   "@currentDateLabel": {"x-xylem-flutter": "material"},
   "datePickerHelpText": "ದಿನಾಂಕವನ್ನು ಆಯ್ಕೆಮಾಡಿ",
   "@datePickerHelpText": {"x-xylem-flutter": "material"},
+  "timePickerDialHelpText": "ಸಮಯವನ್ನು ಆಯ್ಕೆಮಾಡಿ",
+  "@timePickerDialHelpText": {"x-xylem-flutter": "material"},
   "dateRangeStartLabel": "ಪ್ರಾರಂಭ ದಿನಾಂಕ",
   "@dateRangeStartLabel": {"x-xylem-flutter": "material"},
   "dateRangeEndLabel": "ಅಂತಿಮ ದಿನಾಂಕ",

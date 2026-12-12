@@ -13,5 +13,7 @@
   "nextMonthTooltip": "Próximo mes",
   "@nextMonthTooltip": {"x-xylem-flutter": "material"},
   "datePickerHelpText": "Selecciona una fecha",
-  "@datePickerHelpText": {"x-xylem-flutter": "material"}
+  "@datePickerHelpText": {"x-xylem-flutter": "material"},
+  "timePickerDialHelpText": "Selecciona una hora",
+  "@timePickerDialHelpText": {"x-xylem-flutter": "material"}
 }

@@ -59,21 +59,6 @@ public static partial class Primitive
         return new SegmentedFieldState(SegmentedFieldMode.Range, options).Build(start, end, null);
     }
 
-    /// <summary>
-    /// Makes a segmented field of a time (design §13.1, "The date and time group", "3 つ目が公開するもの"): the segments of the locale's
-    /// <c>jm</c>, or <c>jms</c> with <see cref="DateTimeFieldOptions.ShowSeconds"/>, as <see cref="DateTimeField"/> makes those of a
-    /// date and a time; the dates of the options are not read. A time picker holds it (row B12's fourth PR).
-    /// </summary>
-    /// <param name="value">The time, <see langword="null"/> for none, written both ways.</param>
-    /// <param name="options">The seconds and the hours, and the looks; the defaults when <see langword="null"/>.</param>
-    /// <returns>The field.</returns>
-    internal static Element TimeField(Signal<TimeOnly?> value, DateTimeFieldOptions? options = null)
-    {
-        ArgumentNullException.ThrowIfNull(value);
-        RequireScope(nameof(TimeField));
-        return new SegmentedFieldState(SegmentedFieldMode.Time, options).Build(null, null, value);
-    }
-
     // What a segmented field holds.
     private enum SegmentedFieldMode : byte
     {
@@ -100,6 +85,22 @@ public static partial class Primitive
 
         // Whether the values were written by a reading, whose report the reaction that shows them then keeps.
         private bool _keepReport;
+
+        /// <summary>
+        /// Gets or sets, for a time picker's field, whether its popup is open: the field's group is then expandable, expanded while
+        /// it is open, and assistive technology's Expand and Collapse open and close it (design §13.1, "TimePicker", "a11y").
+        /// </summary>
+        public IReadOnlySignal<bool>? Expanded { get; set; }
+
+        /// <summary>
+        /// Gets or sets what assistive technology's Expand asks of a time picker's field.
+        /// </summary>
+        public Action? Expand { get; set; }
+
+        /// <summary>
+        /// Gets or sets what assistive technology's Collapse asks of a time picker's field.
+        /// </summary>
+        public Action? Collapse { get; set; }
 
         public SegmentedFieldState(SegmentedFieldMode mode, DateTimeFieldOptions? options)
         {
@@ -133,6 +134,21 @@ public static partial class Primitive
             _root = row.Node;
             row = row.For(key, static k => k, k => Fields(k.Get()));
             _ = Effect.Create(ShowValues);
+            if (Expanded is { } expanded)
+            {
+                _ = Effect.Create(() =>
+                {
+                    _ = expanded.Get();
+                    foreach (Side side in _sides)
+                    {
+                        if (side.Segments is not null)
+                        {
+                            DescribeRoot(side);
+                        }
+                    }
+                });
+            }
+
             Element field = _options.Field?.Invoke(row) ?? row;
             return field
                 .PartKeyContext(PrimitiveKeyBindings.DateTimeFieldContext)
@@ -203,6 +219,11 @@ public static partial class Primitive
             }
 
             Element field = Row(pieces);
+            if (Expand is { } expand && Collapse is { } collapse)
+            {
+                field = field.OnExpand(expand).OnCollapse(collapse);
+            }
+
             side.Root = field.Node;
             side.Active = 0;
 
@@ -299,6 +320,11 @@ public static partial class Primitive
         private void DescribeRoot(Side side)
         {
             SemanticsStates states = (Required ? SemanticsStates.Required : 0) | (side.Invalid ? SemanticsStates.Invalid : 0);
+            if (Expanded is { } expanded)
+            {
+                states |= SemanticsStates.Expandable | (Untracked(expanded) ? SemanticsStates.Expanded : 0);
+            }
+
             PrimitiveStrings strings = Untracked(_strings);
             string? name = _sides.Length == 2 ? (side.Index == 0 ? strings.DateRangeStartLabel : strings.DateRangeEndLabel) : null;
             _tree.SetPartAccessibility(
@@ -490,9 +516,11 @@ public static partial class Primitive
             _ = _tree.Clipboard?.SetText(text);
         }
 
-        // Reads the fields (design §13.1, "キーと文字"): on Enter and when the focus leaves them. A range reads both and writes them
-        // only when neither has a problem (Issue #1002, PR 3's question 6).
-        private void Read()
+        /// <summary>
+        /// Reads the fields (design §13.1, "キーと文字"): on Enter, when the focus leaves them, and before a time picker opens its
+        /// popup. A range reads both and writes them only when neither has a problem (Issue #1002, PR 3's question 6).
+        /// </summary>
+        public void Read()
         {
             bool range = _sides.Length == 2;
             DateInputProblem? first = Check(_sides[0], out DateTime? start, out bool startEmpty);

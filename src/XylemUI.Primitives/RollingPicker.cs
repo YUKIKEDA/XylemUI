@@ -1,0 +1,533 @@
+using System.Numerics;
+using static XylemUI.Elements;
+using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
+
+namespace XylemUI.Primitives;
+
+/// <content>
+/// The date picker and the time picker, whose popups hold rolling columns (design §13.1, "The date and time group", "DatePicker と
+/// TimePicker").
+/// </content>
+public static partial class Primitive
+{
+    // The rows a column shows (Issue #1002, PR 4's question 4); the theme's PR matches them to WinUI's sizes.
+    private const int PickerRows = 7;
+
+    // The rows Up and Down, and PageUp and PageDown, move a column (Avalonia's DateTimePickerPanel.cs lines 365 to 387 at 12.1.4).
+    private const int PickerPage = 4;
+
+    // The least wheel delta that is a notch: one line of Windows' setting (design §3.4.1); a touchpad gives less, which adds up.
+    private const float WheelNotch = 100f / 3;
+
+    /// <summary>
+    /// Makes a date picker (design §13.1, "The date and time group", "DatePicker と TimePicker"): a field that shows the day, the
+    /// month, and the year in the locale's order, each in its own text, and opens a popup of rolling columns below it. The day and
+    /// the month columns loop; the year column holds the years from <see cref="DatePickerOptions.Min"/> to
+    /// <see cref="DatePickerOptions.Max"/> and stops at its ends. A press on the field, Enter, Space, Alt+Down, and F4 open the
+    /// popup with the value's rows (today's without one) in the middle and the focus on the first column. In a column, Up and Down
+    /// move one row and PageUp and PageDown four, the wheel one row a notch, a press on a row brings it to the middle, and a drag
+    /// comes to rest on a row; Left and Right move between the columns. The row in the middle is the column's value. Enter and the
+    /// confirm button write the date and close the popup; the button is disabled while the columns make no date in the range.
+    /// The cancel button, Esc, a press outside, and the focus leaving close it with the value kept. The picker has no look of its
+    /// own.
+    /// </summary>
+    /// <param name="value">The date chosen, <see langword="null"/> for none, written both ways.</param>
+    /// <param name="options">The range, the columns, and the looks; the defaults when <see langword="null"/>.</param>
+    /// <returns>The picker.</returns>
+    /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
+    /// <exception cref="ArgumentException">The options' <see cref="DatePickerOptions.Min"/> is after their
+    /// <see cref="DatePickerOptions.Max"/>, or they show no column.</exception>
+    public static Element DatePicker(Signal<DateOnly?> value, DatePickerOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        RequireScope(nameof(DatePicker));
+        return new RollingDatePicker(value, options ?? new DatePickerOptions()).Build();
+    }
+
+    /// <summary>
+    /// Makes a time picker (design §13.1, "The date and time group", "DatePicker と TimePicker", "TimePicker"): a segmented field of
+    /// the time, typed as a <see cref="DateTimeField"/> is, that also opens a popup of rolling columns below it, in the order of the
+    /// locale's <c>jm</c> or <c>jms</c>. The hour, the minute, and the second columns loop; the day period column does not. The
+    /// minute column holds the multiples of <see cref="TimePickerOptions.MinuteIncrement"/>. Alt+Down and F4 read the field and
+    /// open the popup with the value's rows (the window clock's time without one) in the middle. The columns' keys, the buttons, and
+    /// the closing are a <see cref="DatePicker"/>'s; the confirm button is always enabled. The picker has no look of its own.
+    /// </summary>
+    /// <param name="value">The time chosen, <see langword="null"/> for none, written both ways.</param>
+    /// <param name="options">The minutes, the seconds, the hours, and the looks; the defaults when <see langword="null"/>.</param>
+    /// <returns>The picker.</returns>
+    /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
+    public static Element TimePicker(Signal<TimeOnly?> value, TimePickerOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(value);
+        RequireScope(nameof(TimePicker));
+        return new RollingTimePicker(value, options ?? new TimePickerOptions()).Build();
+    }
+
+    // What a date picker and a time picker share: the popup of columns, its buttons, and its keys.
+    private abstract class RollingPickerState
+    {
+        private readonly Signal<bool> _open = Signal.Create(false);
+        private PopupBlock _block = null!;
+        private PickerColumn[] _columns = [];
+        private NodeHandle _popupRoot;
+        private NodeHandle _confirm;
+
+        protected UiTree Tree { get; private set; } = null!;
+
+        protected IReadOnlySignal<LocaleData> Locale { get; private set; } = null!;
+
+        protected IReadOnlySignal<PrimitiveStrings> Strings { get; private set; } = null!;
+
+        protected IReadOnlySignal<bool> IsOpenSignal => _open;
+
+        protected bool IsOpen => _block.Popup is { Closing: false };
+
+        protected abstract Func<Element, bool, Element>? Item { get; }
+
+        protected abstract Func<PickerButton, Element, Element>? ButtonLook { get; }
+
+        protected abstract Func<Element, Element>? Panel { get; }
+
+        protected abstract ShowMotion? Motion { get; }
+
+        // The columns, in their order, from the value or the window clock's now.
+        protected abstract PickerColumn[] MakeColumns(LocaleData locale, PrimitiveStrings strings);
+
+        protected abstract string DialogName(PrimitiveStrings strings);
+
+        // Whether the columns make a value the picker takes.
+        protected abstract bool CanConfirm(PickerColumn[] columns);
+
+        // Writes the columns' value.
+        protected abstract void Write(PickerColumn[] columns);
+
+        protected void Start(UiTree tree)
+        {
+            Tree = tree;
+            Locale = Localization.Data.Use();
+            Strings = PrimitiveStrings.Use();
+        }
+
+        protected void MakeBlock(NodeHandle anchor) =>
+            _block = PopupBlock.Create(
+                Tree,
+                anchor,
+                _open,
+                Popup,
+                new PopupOptions
+                {
+                    Placement = PopupPlacement.Below,
+                    ConsumeOutsidePress = true,
+                    Motion = Motion,
+                },
+                _ => FocusColumn(0)
+            );
+
+        protected void OpenPopup() => _open.Set(true);
+
+        protected void Close() => _block.Dismiss();
+
+        protected void Toggle()
+        {
+            if (IsOpen)
+            {
+                Close();
+            }
+            else
+            {
+                Expand();
+            }
+        }
+
+        // Opens the popup: what each picker does first, then the popup.
+        protected abstract void Expand();
+
+        protected static T Untracked<T>(IReadOnlySignal<T> signal)
+        {
+            Computation? running = ReactiveRuntime.Current;
+            ReactiveRuntime.Current = null;
+            try
+            {
+                return signal.Get();
+            }
+            finally
+            {
+                ReactiveRuntime.Current = running;
+            }
+        }
+
+        // The confirm button, Enter in a column: the value is written, and the popup closes and gives the focus back to the field.
+        internal void Confirm()
+        {
+            if (!CanConfirm(_columns))
+            {
+                return;
+            }
+
+            Close();
+            Write(_columns);
+        }
+
+        // Left and Right: the column before or after, stopping at the ends.
+        internal void MoveColumn(PickerColumn from, int step) => FocusColumn(Array.IndexOf(_columns, from) + step);
+
+        // The popup: the columns over the buttons, in the app's panel, a dialog named by the picker. It is not modal, as a calendar
+        // date picker's.
+        private Element Popup()
+        {
+            LocaleData locale = Untracked(Locale);
+            PrimitiveStrings strings = Untracked(Strings);
+            _columns = MakeColumns(locale, strings);
+            var columns = new Element[_columns.Length];
+            for (int i = 0; i < columns.Length; i++)
+            {
+                columns[i] = _columns[i].Build(this, Item);
+            }
+
+            Element confirm = PopupButton(PickerButton.Confirm, strings.OkButtonLabel, Confirm);
+            _confirm = confirm.Node;
+            Element cancel = PopupButton(PickerButton.Cancel, strings.CancelButtonLabel, Close);
+            Element content = Column(Row(columns), Row(confirm, cancel));
+            Element panel = Box(Panel?.Invoke(content) ?? content);
+            _popupRoot = panel.Node;
+            Tree.SetPartAccessibility(_popupRoot, new AccessibilityInfo { Role = SemanticsRole.Dialog, Name = DialogName(strings) });
+
+            // The confirm button follows the columns' values (design §13.1, "使える範囲").
+            PickerColumn[] made = _columns;
+            _ = Effect.Create(() =>
+            {
+                foreach (PickerColumn column in made)
+                {
+                    _ = column.Selected.Get();
+                }
+
+                Tree.SetDisabled(_confirm, !CanConfirm(made));
+            });
+            return panel
+                .PartKeyContext(PrimitiveKeyBindings.PickerPopupContext)
+                .OnActionsOf<SelectAction>(PopupAction)
+                .On(FocusEventKind.FocusOut, EventPhase.Bubble, PopupFocusOut);
+        }
+
+        private Element PopupButton(PickerButton kind, string label, Action press)
+        {
+            Element text = Elements.Text(label);
+            Element button = (ButtonLook?.Invoke(kind, text) ?? Box(text)).Focusable().OnClick(press);
+            Tree.SetPartAccessibility(button.Node, Roles.Button);
+            return WithButtonKeys(button, acceptsEnter: true);
+        }
+
+        private void FocusColumn(int index)
+        {
+            if (index >= 0 && index < _columns.Length)
+            {
+                _ = Tree.Focus.Focus(_columns[index].Node);
+            }
+        }
+
+        // Alt+Up, Alt+Down, and F4 in the popup close it, as a calendar date picker's.
+        private void PopupAction(in ActionEvent<SelectAction> e)
+        {
+            if (e.Action.Step == SelectStep.Toggle)
+            {
+                Close();
+                return;
+            }
+
+            e.Propagate();
+        }
+
+        // The focus moved out of the popup and the field closes the popup (design §13.1, "開閉").
+        private void PopupFocusOut(in FocusEvent e)
+        {
+            NodeHandle focused = Tree.Focus.Focused;
+            if (IsOpen && !focused.IsNone && !Within(focused, _popupRoot) && !InField(focused))
+            {
+                Close();
+            }
+        }
+
+        // Whether a node is the field or in it.
+        protected abstract bool InField(NodeHandle node);
+
+        protected bool Within(NodeHandle node, NodeHandle ancestor)
+        {
+            for (NodeHandle at = node; !at.IsNone && Tree.Nodes.IsAlive(at); at = Tree.Nodes.GetRef(at).Parent)
+            {
+                if (at == ancestor)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+    }
+
+    // A rolling column (design §13.1, "列"): a list box of its items' rows in a virtualized list that loops or, with room at both
+    // ends, does not, whose row in the middle is its value. Each row holds the item's two looks, the chosen one over the other, and
+    // shows one; the two accessibility objects of each item are made once, so a scroll that changes the value allocates nothing.
+    private sealed class PickerColumn
+    {
+        private readonly string _name;
+        private readonly string[] _labels;
+        private readonly bool _loop;
+        private readonly int _start;
+        private readonly Signal<int> _selected;
+        private readonly AccessibilityInfo[] _plain;
+        private readonly AccessibilityInfo[] _chosen;
+        private readonly List<PickerRow>[] _rows;
+        private readonly VirtualListState _list = new();
+        private RollingPickerState _owner = null!;
+        private Func<Element, bool, Element>? _item;
+        private UiTree _tree = null!;
+
+        // The item whose rows show the chosen look; the wheel's delta that has not made a row yet.
+        private int _shown;
+        private float _wheel;
+
+        public PickerColumn(string name, string[] labels, bool loop, int start)
+        {
+            _name = name;
+            _labels = labels;
+            _loop = loop;
+            _start = Math.Clamp(start, 0, labels.Length - 1);
+            _shown = _start;
+            _selected = Signal.Create(_start);
+            _plain = new AccessibilityInfo[labels.Length];
+            _chosen = new AccessibilityInfo[labels.Length];
+            _rows = new List<PickerRow>[labels.Length];
+            for (int i = 0; i < labels.Length; i++)
+            {
+                // The place and the count are those of one cycle, not of the positions the loop repeats (PR #1003's question 26).
+                _plain[i] = new AccessibilityInfo
+                {
+                    Role = SemanticsRole.ListBoxItem,
+                    Name = labels[i],
+                    PositionInSet = i + 1,
+                    SizeOfSet = labels.Length,
+                };
+                _chosen[i] = _plain[i] with { States = SemanticsStates.Selected };
+                _rows[i] = [];
+            }
+        }
+
+        public NodeHandle Node { get; private set; }
+
+        // The item in the middle.
+        public Signal<int> Selected => _selected;
+
+        public int Value => _selected.Peek();
+
+        public Element Build(RollingPickerState owner, Func<Element, bool, Element>? item)
+        {
+            (_owner, _item) = (owner, item);
+            var items = new int[_labels.Length];
+            for (int i = 0; i < items.Length; i++)
+            {
+                items[i] = i;
+            }
+
+            Element box = Box().Overflow(Overflow.Visible, Overflow.Scroll);
+            _tree = box.Tree!;
+            Node = box.Node;
+            _ = box.VirtualFor<int, int>(
+                Signal.Create<IReadOnlyList<int>>(items),
+                static i => i,
+                MakeRow,
+                _list,
+                new VirtualOptions { Loop = _loop, ViewportRows = PickerRows }
+            );
+            _list.ScrollToIndex(_loop ? (LoopBlock<int, int>.Cycles / 2 * _labels.Length) + _start : _start, ScrollAlign.Center);
+            _tree.SetPartAccessibility(Node, new AccessibilityInfo { Role = SemanticsRole.ListBox, Name = _name });
+
+            // The row in the middle is the value; the chosen look follows it.
+            _ = Effect.Create(() =>
+            {
+                Vector2 offset = _list.Scroll.Offset.Get();
+                Size viewport = _list.Scroll.Viewport.Get();
+                if (viewport.Height > 0 && _list.Host is { FixedExtent: > 0 } && Middle(offset, viewport) is int middle and >= 0)
+                {
+                    _selected.Set(_loop ? middle % _labels.Length : middle);
+                }
+            });
+            _ = Effect.Create(() => Show(_selected.Get()));
+            return box.Focusable()
+                .PartKeyContext(PrimitiveKeyBindings.PickerColumnContext)
+                .OnActionsOf<MenuAction>(MenuAct)
+                .OnActionsOf<SelectAction>(PageAct)
+                .OnActionsOf<MenuBarAction>(ColumnAct)
+                .On(PointerEventKind.Wheel, EventPhase.Bubble, Wheel);
+        }
+
+        private int Middle(Vector2 offset, Size viewport) => _list.IndexAt(offset.Y + (viewport.Height / 2));
+
+        // A row: the item's two looks, of which one shows; a press on either brings the row to the middle.
+        private Element MakeRow(IReadOnlySignal<int> value)
+        {
+            int item = value.Get();
+            Element plain = _item?.Invoke(Elements.Text(_labels[item]), false) ?? Box(Elements.Text(_labels[item]));
+            Element chosen = _item?.Invoke(Elements.Text(_labels[item]), true) ?? Box(Elements.Text(_labels[item]));
+            _tree.SetStyle(
+                chosen.Node,
+                _tree.Nodes.GetRef(chosen.Node).Layout.Style with
+                {
+                    Position = Position.Absolute,
+                    Inset = new EdgeInsets<LengthPercentageAuto>(
+                        LengthPercentageAuto.Px(0),
+                        LengthPercentageAuto.Px(0),
+                        LengthPercentageAuto.Px(0),
+                        LengthPercentageAuto.Px(0)
+                    ),
+                }
+            );
+            Element row = Row(plain, chosen);
+            NodeHandle node = row.Node;
+            _ = plain.OnClick(() => Press(node));
+            _ = chosen.OnClick(() => Press(node));
+            var made = new PickerRow(node, plain.Node, chosen.Node);
+            _rows[item].Add(made);
+            Mark(made, item, item == _shown);
+            return row;
+        }
+
+        private void Show(int item)
+        {
+            if (item == _shown)
+            {
+                return;
+            }
+
+            foreach (PickerRow row in _rows[_shown])
+            {
+                Mark(row, _shown, false);
+            }
+
+            _shown = item;
+            foreach (PickerRow row in _rows[item])
+            {
+                Mark(row, item, true);
+            }
+        }
+
+        private void Mark(PickerRow row, int item, bool chosen)
+        {
+            if (!_tree.Nodes.IsAlive(row.Node))
+            {
+                return;
+            }
+
+            _tree.SetVisibility(row.Plain, chosen ? Visibility.Hidden : Visibility.Visible);
+            _tree.SetVisibility(row.Chosen, chosen ? Visibility.Visible : Visibility.Hidden);
+            _tree.SetPartAccessibility(row.Node, chosen ? _chosen[item] : _plain[item]);
+        }
+
+        private void Press(NodeHandle row)
+        {
+            if (_list.Host is { } host && host.IndexOf(row, out int index))
+            {
+                _list.ScrollToIndex(index, ScrollAlign.Center);
+            }
+        }
+
+        // Moves the middle by rows; a column that does not loop stops at its ends.
+        private void Step(int rows)
+        {
+            Size viewport = _list.Scroll.ViewportValue;
+            if (viewport.Height <= 0 || _list.Host is not { FixedExtent: > 0 } host)
+            {
+                return;
+            }
+
+            int middle = Middle(_list.Scroll.OffsetValue, viewport);
+            int target = Math.Clamp(middle + rows, 0, host.Count - 1);
+            _list.ScrollToIndex(target, ScrollAlign.Center);
+        }
+
+        private void MenuAct(in ActionEvent<MenuAction> e)
+        {
+            switch (e.Action.Step)
+            {
+                case MenuStep.SelectPrevious:
+                    Step(-1);
+                    break;
+                case MenuStep.SelectNext:
+                    Step(1);
+                    break;
+                case MenuStep.Confirm:
+                    _owner.Confirm();
+                    break;
+                default:
+                    e.Propagate();
+                    break;
+            }
+        }
+
+        private void PageAct(in ActionEvent<SelectAction> e)
+        {
+            switch (e.Action.Step)
+            {
+                case SelectStep.PageUp:
+                    Step(-PickerPage);
+                    break;
+                case SelectStep.PageDown:
+                    Step(PickerPage);
+                    break;
+                default:
+                    e.Propagate();
+                    break;
+            }
+        }
+
+        private void ColumnAct(in ActionEvent<MenuBarAction> e)
+        {
+            switch (e.Action.Step)
+            {
+                case MenuBarStep.Previous:
+                    _owner.MoveColumn(this, -1);
+                    break;
+                case MenuBarStep.Next:
+                    _owner.MoveColumn(this, 1);
+                    break;
+                default:
+                    e.Propagate();
+                    break;
+            }
+        }
+
+        // The wheel moves one row a notch (Issue #1002, PR 4's question 5); a touchpad's smaller deltas add up to a row's length.
+        private void Wheel(in PointerEvent e)
+        {
+            float delta = e.WheelDelta.Y;
+            if (delta == 0)
+            {
+                return;
+            }
+
+            e.StopPropagation();
+            if (MathF.Abs(delta) >= WheelNotch)
+            {
+                _wheel = 0;
+                Step(Math.Sign(delta));
+                return;
+            }
+
+            float extent = _list.Host?.FixedExtent ?? 0;
+            if (extent <= 0)
+            {
+                return;
+            }
+
+            _wheel += delta;
+            while (MathF.Abs(_wheel) >= extent)
+            {
+                int sign = Math.Sign(_wheel);
+                Step(sign);
+                _wheel -= sign * extent;
+            }
+        }
+    }
+
+    // The nodes of a row: the row, and its two looks.
+    private readonly record struct PickerRow(NodeHandle Node, NodeHandle Plain, NodeHandle Chosen);
+}

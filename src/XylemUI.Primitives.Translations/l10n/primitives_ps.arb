@@ -17,5 +17,7 @@
   "currentDateLabel": "Date of today",
   "@currentDateLabel": {"x-xylem-flutter": "material"},
   "datePickerHelpText": "SELECT DATE",
-  "@datePickerHelpText": {"x-xylem-flutter": "material"}
+  "@datePickerHelpText": {"x-xylem-flutter": "material"},
+  "timePickerDialHelpText": "SELECT TIME",
+  "@timePickerDialHelpText": {"x-xylem-flutter": "material"}
 }
