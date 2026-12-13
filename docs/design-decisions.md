@@ -1308,6 +1308,18 @@ Rejected:
   - 7a の中で Core に口を足す（7a が Core の設計を含んで大きくなる。D3）
   - アイコンの大きさをアプリ任せにして XML docs に書く（どのアプリも同じ大きさを自分で書くことになる。D4）
 
+## 行 B3 のテーマ: Stepper の選ばれた段の名前（実装の 7a）
+
+Decision（2026-12-13 にオーナーが (3) に決定。Issue #1089 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7669811584 ）:
+  選ばれた段の名前の太さは変えず、色だけを変える（Flutter の `material/stepper.dart` 680〜693 行目と同じ）。
+
+Reason:
+  Fluent v9 には Stepper が無く、写す元は Flutter である。太さを変えなければ、選ぶたびに後ろの段がずれず、選択の 1 フレームの layout も見た目のない Stepper と同じ 11 ノードで済む（JIT の目安。太くすると 129 ノード）。
+
+Rejected:
+  - 選ばれた段の名前を body1Strong にする（選ぶたびに後ろの段が太字の幅の差だけずれ、layout が 129 ノードに広がる）
+  - react-tabs の `reserveSelectedTabSpace`（`TabList.types.ts` 53〜60 行目、`useTabStyles.styles.ts` 755〜769 行目）の形で、太い名前の幅を前もって取る（段はずれないが、layout が 290 ノードに増え、`label` を段ごとに 2 回呼ぶ）
+
 ## 部分木のつなぎ替え（行 RP1）
 
 Decision（Grill の 9 巡目、Issue #916）:

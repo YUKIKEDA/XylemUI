@@ -1236,7 +1236,7 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
   | 番号の丸 | 直径 24、`borderRadiusCircular`、枠 `strokeWidthThin`。番号の文字は caption1Strong |
   | 丸と名前の間、段と線の間 | `spacingHorizontalS`（8） |
   | 段をつなぐ線 | `strokeWidthThin`、`colorNeutralStroke1`。済んだ段の後ろの線は `colorCompoundBrandStroke` |
-  | 選ばれた段 | 丸は `colorCompoundBrandBackground` の塗りに `colorNeutralForegroundOnBrand` の番号、名前は body1Strong の `colorNeutralForeground1` |
+  | 選ばれた段 | 丸は `colorCompoundBrandBackground` の塗りに `colorNeutralForegroundOnBrand` の番号、名前は body1 の `colorNeutralForeground1`。名前の太さは変えない（S1 で決定） |
   | 選ばれていない段 | 丸は `colorNeutralStrokeAccessible` の枠に `colorNeutralForeground2` の番号、名前は body1 の `colorNeutralForeground2` |
   | 済んだ段 | 丸は `colorCompoundBrandBackground` の塗りに `colorNeutralForegroundOnBrand` のチェックの字 |
   | 誤りの段 | 丸は `colorStatusDangerBackground3` の塗りに `colorNeutralForegroundOnBrand` の「!」、名前は `colorStatusDangerForeground1` |
@@ -1250,6 +1250,7 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
   - **タブのアイコン（決定）:** Primitives に、`Primitive.Icon` で作ったノードを見分ける internal の目印を 1 つ足す（`Icon.cs` の `IconsUnder`・`GapIcons`・`ColorIcons`・`CollapseAllButIcons`）。下線のタブは、選ばれたタブのアイコンを `colorCompoundBrandForeground1` にし、アイコンと文字の間を書く（react-tabs の `useTabStyles.styles.ts` 64〜90・158〜177 行目）
   - **文書のタブのアイコン（決定）:** テーマは目印で見つけたアイコンに大きさ 16 と文字までの間 10 を書く。`Compact` で選ばれていないタブは、アイコンとその祖先でないノードを隠し、間を 0 にする。アイコンの無いタブでは文字だけが消える（WinUI の `TabView.xaml` 476〜490 行目）
   - **Stepper の線と輪（決定）:** 段をつなぐ線は長さ 16 の固定で、段の節点の中に絶対配置で置き、最後の段には出さない。段の節点は四辺に `spacingHorizontalXS`（4）の余白と `borderRadiusMedium` の角丸を持ち、フォーカスの輪は丸と名前だけを囲む。段と線の間の 8 は節点の端から測る（Flutter の `material/stepper.dart` 885〜931 行目）
+  - **Stepper の選ばれた段の名前（S1 で決定。2026-12-13 にオーナーが (3) に決定。[Issue #1089 のコメント 7669811584](https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7669811584)）:** 選ばれた段の名前も、ほかの段と同じ body1 の太さにし、色だけを `colorNeutralForeground1` に変える。Flutter の Stepper も、選ばれた段の名前を太くしない（`material/stepper.dart` 680〜693 行目）。太さを変えないので、選ぶたびに後ろの段がずれず、選択のフレームの layout は見た目のない Stepper と同じ節点だけを測る
   - **Stepper の誤りの段のハイコントラスト（決定）:** Canvas の塗りに、`ButtonText` の枠と「!」を描く
   - **区切りの太い線（決定）:** ドラッグ中とフォーカス中の太さ 2 の線は、layout の幅 1 を変えずに中心をそろえて重ね、両側に 0.5 ずつはみ出して描く。区画は動かず、layout は走らない
 - **実装の 7a の作り（作者の判断。internal の口の名前と置き場で、オーナーの決定ではない）:**
