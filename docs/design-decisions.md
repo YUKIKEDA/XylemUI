@@ -1102,16 +1102,7 @@ Rejected:
   - V2 で見えるスクロールバーを作る（3 つとも中身に重ねる別の部品。行 B10 で部品として作る。D14 の Grill で §13.1 の表が B10 に置いた）
 
 Decision（行 B10、Grill の 12 巡目、Issue #927）:
-  見えるスクロールバーは B10 の Primitives の部品で、箱の `ScrollState` を読み書きする。Core は棒を描かず、中身と一緒に動かない重ねる場所と、「スクロールした」の知らせを足す。棒は既定で OS の設定に従い（Windows の `UISettings.AutoHideScrollBars`）、アプリが棒ごとに選べる。棒は Tab で止まらず、a11y では役 ScrollBar の節を出す。
-
-Reason:
-  比べた 3 つとも、スクロールする箱は棒を描かず、棒は別の部品である（Flutter 3.47.8 の `packages/flutter/lib/src/widgets/scrollbar.dart` 2268〜2271 行目、Avalonia 12.1.4 の `src/Avalonia.Themes.Fluent/Controls/ScrollViewer.xaml` 46・49 行目、zed v1.25.3 の `crates/ui/src/components/scrollbar.rs` 105 行目の `WithScrollbar`）。部品にすれば、テーマが棒の見た目を被せられる（§13.1）。
-
-Rejected:
-  - Core のスクロールする箱が棒を描く（Core に部品を置かない（§13.1）規則に反し、テーマが棒の見た目を変えられない。比べた 3 つも箱では描かない。Grill の 12 巡目、Issue #927）
-  - OS の設定を読まず、いつも重ねて隠す（Flutter 3.47.8 と Avalonia 12.1.4 は読まない。どちらのリポジトリにも `AutoHideScrollBars` の語が無い）（「常にスクロールバーを表示する」は Windows の a11y の設定で、従わないと、それを選んだ利用者にも隠れる棒を出す。zed v1.25.3 は `ShowScrollbar::System` で読む（`crates/ui/src/components/scrollbar.rs` 43〜54・327〜337 行目、`crates/gpui_windows/src/platform.rs` 1652 行目）。同じ Grill）
-  - 棒を Tab で止める（キーでのスクロールは箱が持つので、棒で止まると Tab の止まりが増えるだけになる。Avalonia 12.1.4 の `ScrollBar` は既定で `Focusable` が偽（`src/Avalonia.Controls/Primitives/ScrollBar.cs` 101 行目）、Flutter 3.47.8 の `widgets/scrollbar.dart` と zed v1.25.3 の `scrollbar.rs` にもフォーカスを取る所が無い。同じ Grill）
-  - 棒に a11y の節を出さない（Flutter 3.47.8 は `semanticsBuilder` を null にし（`packages/flutter/lib/src/widgets/scrollbar.dart` 846 行目）、zed v1.25.3 の `scrollbar.rs` に役の語が無い）（Avalonia 12.1.4 は `ScrollBarAutomationPeer` で ScrollBar の種類を出す（`src/Avalonia.Controls/Automation/Peers/ScrollBarAutomationPeer.cs` 18 行目）。役 ScrollBar は行 AX1 が入れた。同じ Grill）
+  見えるスクロールバーの決定と、退けた案は「スクロールの組（行 B10）」の節にまとめた。
 
 ---
 
@@ -2879,3 +2870,72 @@ Rejected:
   - 隣り合う文節の下線の間を空けない（同じ形の文節が隣り合うと区切りが見えない。Blink と WPF は空ける、Issue #518）
   - 変換中も `MaxLength` で打つたびに切る（Flutter の Windows の既定。Avalonia・WPF・Blink は確定のときに切る、Issue #518）
   - 確定した文字を、直前に打った文字と同じ元に戻すの 1 回分にまとめてよいとする（Blink・Avalonia。WPF と zed は 1 回の変換を 1 回分にまとめる、Issue #518）
+
+---
+
+## スクロールの組（行 B10）
+
+Decision（Grill の 12 巡目、Issue #927）:
+  ScrollBar は行 B10 の Primitives の部品で、`ScrollState` を読み書きする。Core は棒を描かず、中身と一緒に動かない重ねる場所と「スクロールした」の知らせを足す。既定の見せ方は OS の設定（Windows の `UISettings.AutoHideScrollBars`）に従い、棒ごとに変えられる。棒は Tab で止まらず、a11y の役は ScrollBar で、読み取りだけの RangeValue を持つ。
+
+Decision（設計の PR #1311 の問い 1〜16、オーナーが推奨の案をすべて選んで決定。Issue #1310 の https://github.com/YUKIKEDA/XylemUI/issues/1310#issuecomment-7656151990 が記録で、オーナーが PR #1311 の https://github.com/YUKIKEDA/XylemUI/pull/1311#issuecomment-7665329915 で、その答えのとおりと確かめた）:
+  重ねる場所は子の印 `.Pinned()`、知らせは `ScrollState.Scrolled`（入力の種類 `ScrollSource` 付き）、棒は位置・最大・見える大きさと位置を書く口を持つ小さなインタフェースを読む。見せ方は `ScrollBarVisibility { System, AutoHide, Always, Never }` で、`Scroll` の軸はいつも溝を取る。溝の押下は見える大きさの 0.8 倍ずつ繰り返し、矢印は 50 画素、つまみの最小は 30 画素、繰り返しの最初は OS のキーの遅れで間隔は 50 ms。Primitives が 3 つの状態と WinUI の時間（2 秒・0.4 秒・0.5 秒）を持ち、位置の変化と箱の上のマウス・ペンの動きで出す。棒はフォーカスを取らない。既定の名前は "Vertical"・"Horizontal"。目盛り付きの ScrollBar は印とラベルの両方を任意で受ける。仮想化した一覧の棒は見積もりを含む位置を読み、ドラッグはポインタの割合を今の最大に掛ける。スクロールする箱を持つ Primitives の部品は自分で棒を付ける。OS の設定は `IPlatformSettings.AutoHideScrollBars` と `PlatformSettingsChanges.AutoHideScrollBars = 128`（設計書 §13.1「スクロールの組」、§6.0）。
+
+
+Decision（問いに無かった細部 A1〜A6、実装の PR #1317 の 9 点 B1〜B9、PR #1329 の 11 点 C1〜C11、`.Pinned()` の公開 D。2026-12-13 にオーナーがすべて推奨の (a) を選んで決定。https://github.com/YUKIKEDA/XylemUI/issues/1310#issuecomment-7667342287 ）:
+  棒はポインタが上にある間とドラッグの間は隠れず、動きを減らす時は消え方を動かさず、つまみの最小は `MinThumbLength` で変えられる。測ることの閾値と 4 つの実装の PR の分け方は設計書のとおり。知らせの種類は、ドラッグ＆ドロップの端の自動スクロール・支援技術の SetScrollOffset・回る一覧の `ScrollToIndex` と寄せが `App`、fling が `Pan`、精密タッチパッドの `WM_MOUSEWHEEL` が `Wheel` で、clamp・合わせ直し・リングの付け替えは知らせない。印の子にフォーカスが入っても親の箱は動かさない。印の子の静的な位置は枠線の内側の箱の始まりで、スクロールしない親では印は何もしない。ScrollBar の 11 点は PR #1329 の実装のとおり。`.Pinned()` は、行 B11 の `Absolute` と同じ辺の形で公開にする（設計書 §13.1「スクロールの組」）。
+Reason:
+  12 巡目: 比べた 3 つとも、スクロールする箱は棒を描かず、棒は別の部品である（Flutter 3.47.8 の `packages/flutter/lib/src/widgets/scrollbar.dart` 2268〜2271 行目、Avalonia 12.1.4 の `src/Avalonia.Themes.Fluent/Controls/ScrollViewer.xaml` 46・49 行目、zed v1.25.3 の `crates/ui/src/components/scrollbar.rs` 105 行目の `WithScrollbar`）。部品にすれば、テーマが棒の見た目を被せられる（§13.1）。
+  比べた 4 つ（WinUI `3f2cbed9`、Avalonia 12.1.4、Flutter 3.47.8、zed v1.25.3）の形と値のうち、XylemUI の分担（Core は描かない、テーマは見た目だけ）と既にある規則（§7 のキーの量、行 B1 の RepeatButton、§3.4.1 の `ScrollbarWidth`）に合うものを選んだ。上流の行は設計書 §13.1「スクロールの組」と PR #1311 の本文に書いた。
+
+Rejected:
+  - ポインタが棒の上にある間とドラッグの間も、2 秒で隠す（つかんでいる棒が消える。A1）
+  - 動きを減らす時も、消え方をアニメーションにする（§6.0 の設定に従わない。A2）
+  - つまみの最小を 30 に固定する（テーマが細い棒や大きい画面に合わせられない。WinUI もリソースで上書きできる。A3）
+  - 測ることの閾値をオーナーが別に決める（A4）
+  - 実装の PR を 4 つと違う形に分ける（A5）
+  - 公開する形を変える（A6）
+  - ドラッグ＆ドロップの端の自動スクロールに種類 `DragDrop` を足す（Flutter の `EdgeDraggingAutoScroller` もアプリと同じ `animateTo` で動かす。B1）
+  - 印の子にフォーカスが入ったら親の箱を動かす（印の子は中身と一緒に動かないので、動かしても見え方が変わらない。B2）
+  - fling に種類 `Fling` を足す（WinUI は慣性を操作の続きとし、出す印を変えない。B3）
+  - clamp・合わせ直し・リングの付け替えを種類 `Layout` で知らせる（WinUI と Avalonia の形。利用者が動かしていないのに棒が出る。B4）
+  - 精密タッチパッドの `WM_MOUSEWHEEL` を見分けて別の種類にする（Flutter の Windows の窓もマウスとして渡す。B5）
+  - 支援技術の SetScrollOffset と、回る一覧の `ScrollToIndex` と寄せに別の種類を足す（WinUI の a11y もアプリと同じ口で動かす。B6・B7）
+  - 印の子の静的な位置を、印の無い絶対位置の子と同じく layout ごとに変える（flex と block で棒の位置が内容の箱にずれる。B8）
+  - スクロールしない親の下の印を誤りにする（箱の設定を後で変える部品が、そのたびに誤りを避ける必要がある。B9）
+  - 隠れた棒がポインタを受ける、または a11y の木から外す（見えない棒が中身の端の押下を奪う。木から外すと支援技術が範囲を読めない。C1）
+  - 溝をつまみより細くする（C2）
+  - 矢印を常に置き、テーマが隠す（使わない矢印のノードが残る。C3）
+  - 日本語の名前を「縦」「横」にする（C4）
+  - 縦横の 2 本が見える時、片方を角まで伸ばす（C5）
+  - どちらの軸もスクロールしない箱への `ScrollBars` を何もしない（付けたつもりの棒が出ない誤りに気付けない。C6）
+  - タッチでも箱の上の動きで棒を出す（タッチは動き自体がパンで、`Scrolled` で出る。C7）
+  - ドラッグの位置をフレームごとに書く（ポインタが止まっていても書き続ける。C8）
+  - 押した時は繰り返しが始まるまで動かさない（行 B1 の RepeatButton と違う。C9）
+  - 繰り返しの止め方と続け方を棒だけの決まりにする（C10）
+  - a11y の Step と LargeStep を WinUI の値にする（キーと矢印で動く量と、支援技術に見せる量がずれる。C11）
+  - 設定の変化を、レジストリの `HKCU\Control Panel\Accessibility` を見張って知る（WinUI の古い `ScrollViewer` の形、`dxaml/xcp/dxaml/lib/DXamlCore.cpp` 4736〜4760 行目）。切り替えても `WM_SETTINGCHANGE` は届かず（オーナーが実機で確認、PR #1314 のコメント 7666983171）、オーナーは `IUISettings5::add_AutoHideScrollBarsChanged` を選んだ（PR #1314 のコメント 7667398252）
+  - `.Pinned()` を internal のままにし、公開の時期を別の行で決める（行 B11 で `Absolute` が公開になり、PR #1317 で決めた公開の条件がそろった。D）
+  - Core のスクロールする箱が棒を描く（Core に部品を置かない（§13.1）規則に反し、テーマが棒の見た目を変えられない。比べた 3 つも箱では描かない。Grill の 12 巡目、Issue #927）
+  - OS の設定を読まず、いつも重ねて隠す（Flutter 3.47.8 と Avalonia 12.1.4 は読まない。どちらのリポジトリにも `AutoHideScrollBars` の語が無い）（「常にスクロールバーを表示する」は Windows の a11y の設定で、従わないと、それを選んだ利用者にも隠れる棒を出す。zed v1.25.3 は `ShowScrollbar::System` で読む（`crates/ui/src/components/scrollbar.rs` 43〜54・327〜337 行目、`crates/gpui_windows/src/platform.rs` 1652 行目）。同じ Grill）
+  - 棒を Tab で止める（キーでのスクロールは箱が持つので、棒で止まると Tab の止まりが増えるだけになる。Avalonia 12.1.4 の `ScrollBar` は既定で `Focusable` が偽（`src/Avalonia.Controls/Primitives/ScrollBar.cs` 101 行目）、Flutter 3.47.8 の `widgets/scrollbar.dart` と zed v1.25.3 の `scrollbar.rs` にもフォーカスを取る所が無い。同じ Grill）
+  - 棒に a11y の節を出さない（Flutter 3.47.8 は `semanticsBuilder` を null にし（`packages/flutter/lib/src/widgets/scrollbar.dart` 846 行目）、zed v1.25.3 の `scrollbar.rs` に役の語が無い）（Avalonia 12.1.4 は `ScrollBarAutomationPeer` で ScrollBar の種類を出す（`src/Avalonia.Controls/Automation/Peers/ScrollBarAutomationPeer.cs` 18 行目）。役 ScrollBar は行 AX1 が入れた。同じ Grill）
+  - 重ねる場所を箱の別の口 `.ScrollOverlay(Func<Element>)` にする（子と別の並びを、ノードから引く表に持つことになる。印なら費用はノードの 1 ビットで、「末尾へ」ボタンにも使える。問い 1）
+  - 新しい知らせを足さず、`ScrollState.Offset` の Signal を知らせとする（入力の種類が分からず、WinUI のようにタッチとマウスで出し分けられない（`dxaml/xcp/dxaml/lib/ScrollViewer_Partial.cpp` 2723〜2728 行目）。問い 2）
+  - 棒が `ScrollState` だけを受ける（描く関数で自分の中身を描く部品は layout が範囲を書けず、棒を付けられない。問い 3）
+  - 表示（Auto/Visible/Hidden/Disabled）と自動で隠すかの bool を別に持つ（WinUI・Avalonia。組み合わせの意味が重なる。zed の `ShowScrollbar` の 4 つで足りる。問い 4）
+  - 常に見せる棒を重ねて場所を取らない（WinUI。「スクロールバーを常に表示する」を選んだ利用者の中身の端を棒が覆う。問い 5）
+  - スクロールできる時だけ溝を取る（できる・できないの境で中身の幅が変わり、layout をやり直す。問い 5）
+  - 溝の押下で 1 ページを見える大きさの 1 倍にする（Avalonia。キーの PageDown の 0.8 倍とずれる。問い 6）
+  - 溝の押下でつまみの中央を押した点へ飛ばす（zed、WinUI の `AnnotatedScrollBar`。Windows の棒の押下は 1 ページずつ動く。問い 6）
+  - 矢印を持たず、つまみの最小を 18（Flutter）か 25（zed）にする（Windows の棒は矢印を持ち、最小は 30。問い 7）
+  - 繰り返しの間隔も OS のキーの繰り返しにする（行 B1 の RepeatButton の既定のまま。WinUI の棒の矢印は 50 ms。問い 8）
+  - 隠れ方の時間を Avalonia（0.5 秒・2 秒）、zed（1 秒）、Flutter（600 ms）の値にする（Windows の棒の値は WinUI の値。問い 9）
+  - 隠れた棒を位置の変化だけで出す（zed。マウスを箱に載せても棒が出ず、つかめない。問い 10）
+  - 押すと棒がフォーカスを取り、PageUp・PageDown を受ける（Avalonia。棒を押すと文字の欄などのフォーカスが外れる。問い 11）
+  - 名前を付けず、役と向きだけにする（Avalonia。読み上げで棒を見分けにくい。問い 12）
+  - 目盛り付きの ScrollBar を WinUI の `AnnotatedScrollBar` の形だけ、または zed のエディタの印だけにする（どちらかの使い方が作れない。問い 13）
+  - 仮想化した一覧のドラッグで、動かした量を足していく（WinUI の `m_dragValue += offset`。見積もりが変わると、つまみがポインタから離れる。問い 14）
+  - 仮想化した一覧のつまみを項目の番号の割合で描く（行の高さが違うと、位置とつまみが合わない。問い 14）
+  - Primitives の部品は棒を付けず、テーマの部品だけが付ける（WinUI のテンプレートの形。Primitives だけを使うアプリに a11y の節とドラッグが出ない。問い 15）
+  - OS の設定を `ScrollBarSettings` の record にまとめる（今読む値は 1 つで、ほかの設定と同じく bool で足りる。問い 16）

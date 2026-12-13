@@ -3173,6 +3173,105 @@ public enum NumberBoxButton : byte { Increase, Decrease }
   6. 情報ボタン付きのラベルとその場で編集できるラベル（問い 21・22）。行 B7 の実装の 2 つ目の後
   7. Theme.Fluent（問い 60〜67・74・78〜80。行 B1 の実装の 5 つ目の後）
 
+**スクロールの組（行 B10。Grill の 12 巡目（Issue #927）と Issue #1310）:** §13.1「出す部品の範囲」の組 B10 の部品、ScrollBar と目盛り付きの ScrollBar である。比べた版は、WinUI 3 が `.repos/microsoft-ui-xaml` のコミット `3f2cbed9`、Avalonia が 12.1.4（テーマの XAML は作業木に無いので tag `12.1.4` のオブジェクトで読んだ）、Flutter が 3.47.8、zed が v1.25.3 である。WinUI のパスは `dxaml/xcp/dxaml/lib/` か `controls/dev/` から、Avalonia は `src/` から、Flutter は `packages/flutter/lib/src/` から、zed は `crates/` から書く。12 巡目で決まったことには「12 巡目」と書く。そのほかの項は、この設計が推奨した形を、設計の PR #1311 の問い 1〜16 でオーナーが選んで決めた。記録は Issue #1310 のコメント（https://github.com/YUKIKEDA/XylemUI/issues/1310#issuecomment-7656151990 ）を正とし、オーナーはその内容を PR #1311 のコメントで確かめた（https://github.com/YUKIKEDA/XylemUI/pull/1311#issuecomment-7665329915 ）。決めた問いの番号を項ごとに書く。問い 1〜16 に無かった細部（A1〜A6）、実装の 2 つ目（PR #1317）の 9 点（B1〜B9）、3 つ目（PR #1329）の 11 点（C1〜C11）と、`.Pinned()` を公開にすること（D）は、2026-12-13 にオーナーがすべて推奨の (a) を選んで決めた（[Issue #1310 のコメント 7667342287](https://github.com/YUKIKEDA/XylemUI/issues/1310#issuecomment-7667342287)）。項ごとにその番号を書く。
+
+- **決まったこと（12 巡目）:** 見えるスクロールバーはこの行の Primitives の部品で、Core のスクロールする箱（§3.4.1）は棒を描かない。部品は箱の `ScrollState` を読み書きする。Core には、中身と一緒に動かない重ねる場所と、「スクロールした」の知らせを足す。棒は既定で OS の設定に従い（Windows の `UISettings.AutoHideScrollBars` が真なら中身に重ねて隠れ、偽なら常に見せる）、アプリが棒ごとに選べる（zed の `ShowScrollbar::System`、`ui/src/components/scrollbar.rs` 43〜54・327〜337 行目）。棒は Tab で止まらず、キーでのスクロールは箱が持つ（§7「キーボードでのスクロール」）。a11y では役 ScrollBar の節を出し、RangeValue は読み取りだけである（§4.4.1 の表の ScrollBar の行。子の節は持たない）
+- **重ねる場所（問い 1 で決定）:** スクロールする箱の子に印 `.Pinned()` を付けると、その子は中身と一緒に動かない。印の子は絶対位置の子として layout し、置く元の箱は、枠線の内側の箱（padding の箱に、`ScrollbarWidth` の溝を足した箱）である。スクロールできる範囲（§3.4.1）には数えない。描く段では、ほかの子を −offset 平行移動した後に、平行移動せずに描く。ヒットは中身より上で、ホイールは今と同じく bubble で箱に届く。棒の上でホイールを回しても中身が動く（Avalonia の `ScrollBar` は、受けたホイールを箱の presenter に送り直す。`Avalonia.Controls/Primitives/ScrollBar.cs` 265〜283 行目）。棒のほかに、一覧の上に浮かぶ「末尾へ」のボタンも同じ印で置ける。比べた 4 つは、棒を箱の外の兄弟か、箱を包む親に置く。WinUI の `ScrollView` は、presenter を格子の 2 行 2 列に広げ、棒を右と下のセルに置く（`controls/dev/ScrollView/ScrollView.xaml` 162〜168 行目）。Avalonia は、テンプレートの `Grid` に presenter と 2 本の棒を並べる（`Avalonia.Themes.Fluent/Controls/ScrollViewer.xaml` 26〜51 行目）。Flutter は、子を包む `CustomPaint` の `foregroundPainter` で描く（`widgets/scrollbar.dart` 2268〜2271 行目）。zed は、棒をスクロールする要素の子に置き（`ui/src/components/scrollbar.rs` 268 行目）、一覧の飾りでは位置を `-scroll_offset` で打ち消す（同 282〜285 行目）。XylemUI では、12 巡目が場所を Core に置くと決めたので、包む親でなく箱の子にする。別の口（`.ScrollOverlay(...)`）で子と別の並びに持つ形は、問い 1 の代わりの案である
+- **「スクロールした」の知らせ（問い 2 で決定）:** `ScrollState` に、位置を変えた入力の種類を渡す知らせ `Scrolled`（`ScrollSource`: ホイール、タッチとタッチパッドのパン、キー、棒、見える所まで動かすこと、アプリの `ScrollTo`）を足す。位置の Signal（`Offset`）だけでは、何が動かしたかが分からない。WinUI は、タッチのパンでは細い印（TouchIndicator）を、マウスでは棒（MouseIndicator）を出し分ける（`dxaml/xcp/dxaml/lib/ScrollViewer_Partial.cpp` 2723〜2728・14662〜14680 行目）。知らせは位置が実際に変わった時だけ出し、配る時に割り当てない
+- **実装の 2 つ目で決めたこと（B1〜B9 で決定。番号は B の番号）:** 問い 1・2 が決めていない次の 9 点。PR #1317 が実装する。8 と 9 は挙動を変える（前の head と、印の無い絶対位置の子との違い）。「代わりの案」は退けた案である
+  1. ドラッグ＆ドロップの間の端の自動スクロールは `App` で知らせる。Flutter の `EdgeDraggingAutoScroller` も、アプリの口と同じ `position.animateTo` で動かす（`widgets/scrollable_helpers.dart` 156・313 行目）。代わりの案は、種類（`DragDrop`）を足すこと
+  2. 印の子にフォーカスが入っても、その親の箱は動かさない（印の子は中身と一緒に動かないため）。その外の祖先の箱は今までどおり動かす。WinUI の `ScrollPresenter` も、中身の下に無い対象の「見える所へ」の頼みを無視する（`controls/dev/ScrollPresenter/ScrollPresenter.cpp` 4402〜4425 行目）。代わりの案は、印の子でも親の箱を動かすこと
+  3. タッチ・ペン・タッチパッドのパンの後の fling も `Pan` で知らせる。WinUI は慣性を操作の続きとして扱い、出す印（TouchIndicator）を変えない（`ScrollPresenter.cpp` 1017・1103 行目、`controls/dev/ScrollView/ScrollView.cpp` 938〜952・1008〜1022 行目）。Flutter の慣性の更新は指の情報を持たない（`widgets/scroll_activity.dart` 104〜109・584 行目）。代わりの案は、種類（`Fling`）を足すこと
+  4. layout が縮んだ範囲に位置を戻す時、仮想化した一覧が測った後に位置を合わせ直す時、回る一覧がリングを付け替えて位置を戻す時（行は見えている所から動かない）は知らせない。Flutter の `correctPixels` も知らせない（`widgets/scroll_position.dart` 438〜440・698〜710 行目）。WinUI と Avalonia は、戻した位置でも知らせる（`ScrollPresenter.cpp` 5711〜5729 行目、Avalonia の `Avalonia.Controls/ScrollViewer.cs` 881〜897 行目）。代わりの案は、種類（`Layout`）を足して知らせること
+  5. `Wheel` は、精密タッチパッドが `WM_MOUSEWHEEL` で送るスクロールを含む。DirectManipulation で来るタッチパッドのパンは `Pan` である。Flutter の Windows の窓も、`WM_MOUSEWHEEL` をマウスとして渡し（engine の `shell/platform/windows/flutter_window.cc` 781〜790 行目）、タッチパッドのパンは DirectManipulation から渡す（同じフォルダの `direct_manipulation.cc` 89 行目）。代わりの案は、`WM_MOUSEWHEEL` のうちタッチパッドから来たものを見分けて `Pan` にすること
+  6. 支援技術の SetScrollOffset（行 AX4 の `WindowInput.ScrollTo`）は `App` で知らせる。WinUI の `ScrollPresenterAutomationPeer::SetScrollPercent` も、アプリと同じ `ScrollTo` の口で動かす（`controls/dev/ScrollPresenter/ScrollPresenterAutomationPeer.cpp` 113〜167 行目）。代わりの案は、種類（`Accessibility`）を足すこと
+  7. 回る一覧（`LoopBlock`）の `ScrollToIndex` と、ドラッグや fling が行の間で止まった後に中央の行へ寄せる動きは `App` で知らせる。Avalonia の `DateTimePickerPanel` も、ジェスチャの終わりにアプリと同じ `Offset` を書いて寄せる（`Avalonia.Controls/DateTimePickers/DateTimePickerPanel.cs` 596〜604 行目）。代わりの案は、寄せを `Pan` の続きとすること
+  8. **挙動を変える:** 両側の inset が auto の軸では、印の子の静的な位置を枠線の内側の箱の始まりにする（flex・block・grid のどれでも）。前の head は grid だけがそうで、flex と block は内容の箱の位置だった。代わりの案は、印の無い絶対位置の子と同じ静的な位置（flex と block は内容の箱）
+  9. **挙動を変える:** スクロールしない親では `Pinned` は何もしない。layout（置く箱、静的な位置、範囲）と描く段のどちらも、親がスクロールする箱の時だけ印を扱う。スクロールしない親では、印の無い絶対位置の子と同じ所に置き、同じ順で描く。代わりの案は、どの親でも枠線の内側の箱に置き、最後に描くこと
+- **棒が読むもの（問い 3 で決定）:** 棒は、位置・最大・見える大きさの 3 つの Signal と、位置を書く口を持つ小さなインタフェースを受ける。`ScrollState` はそれを実装する。描く関数で自分の中身を描く部品（行 DV1 の文書の表示、見える行だけを描くエディタ）は、layout が範囲を書く `ScrollState` を持てないので、自分で実装する。zed も、棒はインタフェース `ScrollableHandle` を読む（`ui/src/components/scrollbar.rs` 1086〜1104 行目）。WinUI と Avalonia の `ScrollBar` は値と最大と見える大きさを持つ範囲の部品で、箱から離しても使える（Avalonia の `ScrollBar.cs` 38〜41 行目の `ViewportSize`）
+- **見せ方（問い 4・5 で決定）:** 棒ごとの設定 `ScrollBarVisibility` は、`System`（既定。OS の設定に従う）・`AutoHide`・`Always`・`Never` の 4 つである（zed の `ShowScrollbar` の 4 つと同じ）。どの値でも、`MaxOffset` が 0 の軸の棒は見せない（Avalonia の `ScrollBarVisibility.Auto` と同じ。`ScrollBar.cs` 189 行目）。隠れる棒（`AutoHide`、または OS の設定が真の `System`）は中身に重ね、場所を取らない。常に見せる棒は、その軸が `Scroll` のとき、`ScrollbarWidth`（§3.4.1）を棒の太さにして溝を取る。中身の幅は、スクロールできるかどうかで変わらない（zed の `with_stable_track_along`、`scrollbar.rs` 545 行目と、溝を取る条件の 363〜388 行目。CSS の `overflow: scroll`）。WinUI は常に見せる棒も中身に重ね（`ScrollView.xaml` 162 行目の presenter は 2 行 2 列に広がる）、Avalonia は自動で隠さない時だけ presenter を 1 つのセルに戻して場所を取る（`ScrollViewer.xaml` 69〜72 行目）。Windows の「スクロールバーを常に表示する」は a11y の設定なので、それを選んだ利用者の中身を棒で覆わない
+- **隠れ方と広がり方（問い 9・10 で決定）:** Primitives の部品が、棒の 3 つの状態（隠れている、細い、広がった）と時間を持ち、テーマは状態を見た目にする。隠れる棒は、位置の変化と、箱の上でのマウスとペンの動きで細い形で出て、2 秒何もなければ隠れる（WinUI の `ScrollView.h` 382 行目の `s_noIndicatorCountdown` と `CommonStyles/ScrollBar_themeresources.xaml` 178 行目の `ScrollBarContractDelay`。箱の上でポインタが動くと出すのは `ScrollView.cpp` 588〜618 行目）。棒の上にポインタが 0.4 秒あると広がり、離れて 0.5 秒で細く戻る（同じ XAML の 188〜189 行目）。A1 で決定: ポインタが棒の上にある間とドラッグの間は隠れない。Avalonia は広がるまで 0.5 秒、戻るまで 2 秒（`ScrollBar.cs` 72〜79 行目）、zed は 1 秒で隠れ（`scrollbar.rs` 25 行目）、Flutter は 600 ms で消し始める（`widgets/scrollbar.dart` 44 行目）。時間は窓の時計（§2.14）で数える。A2 で決定: OS が動きを減らすよう求めている時（§6.0）は、テーマが消え方のアニメーションを付けない
+- **押した時（問い 6〜8・11 で決定）:** つまみのドラッグは、つまみの中で押した点を保ち、ポインタの位置を溝の中の割合にして、そのときの最大の位置に掛ける（下の「仮想化した一覧」）。式は、位置 = (ポインタ − 溝の始まり − つまみの中で押した点) ÷ (溝の長さ − つまみの長さ) × 最大の位置で、0 と最大の位置の間に収める。溝を押すと、押した側へ 1 ページ動き、押している間は繰り返し、つまみがポインタに着いたら止まる（WinUI は溝の 2 つの `RepeatButton`、`ScrollBar_themeresources.xaml` 682・688 行目。Avalonia は `PART_PageUpButton` と `PART_PageDownButton`、`ScrollBar.cs` 31〜33・461〜469 行目）。1 ページは、キーの PageDown と同じく見える大きさの 0.8 倍である（§7「キーボードでのスクロール」、Flutter の `widgets/scrollable_helpers.dart` 445 行目。Flutter の棒も溝を押すとこの量だけ動く、`widgets/scrollbar.dart` 1850〜1885 行目。Avalonia の 1 ページは見える大きさの 1 倍、`ScrollViewer.cs` 428〜433 行目）。部品は両端に矢印の片を持ち、押すとキーの矢印と同じ 50 画素動いて、押している間は繰り返す（WinUI は広がった時に矢印を見せる。`ScrollBar_themeresources.xaml` 681〜703 行目。Avalonia の `SmallChange` は 16、`ScrollViewer.cs` 158 行目。Flutter と zed の棒には矢印が無い）。矢印を見せるかはテーマが決める。繰り返しの最初の遅れは行 B1 の RepeatButton と同じく OS のキーの繰り返しの遅れで、間隔は WinUI と同じ 50 ms である（同じ XAML の 681〜703 行目の `Interval="50"`）。棒はフォーカスを取らず、押してもフォーカスは元の所に残る（WinUI の `AllowFocusOnInteraction="False"`、同 681 行目。Avalonia の `FocusableProperty.OverrideMetadata<ScrollBar>(new(false))`、`ScrollBar.cs` 101 行目）。押すとポインタをキャプチャする（WinUI の `ScrollBar::OnPointerPressed`、`ScrollBar_Partial.cpp` 568〜601 行目）
+- **つまみは変形で動かす（最小の長さは問い 7 で決定）:** 位置が変わるフレームでは、つまみのノードの `.Transform`（layout を変えない、§3.4.1「位置は描画とヒットテストでの平行移動」）だけを変える。つまみの長さは、見える大きさと最大の位置が変わった時だけ layout する。最小の長さは WinUI と同じ 30 画素である（`ScrollBar_themeresources.xaml` 181・183 行目。Flutter は 18、`widgets/scrollbar.dart` 40 行目。zed は 25、`scrollbar.rs` 930 行目）。A3 で決定: 値はテーマとアプリが `ScrollBarOptions.MinThumbLength` で変えられる
+- **a11y と文言（問い 12 で決定）:** 棒の節は役 ScrollBar で、向き（AccessKit の orientation）と、読み取りだけの RangeValue（値は位置、最小は 0、最大は最大の位置）を持つ。既定の名前は WinUI と同じく向きの名前 "Vertical"・"Horizontal" で（`ScrollBarAutomationPeer_Partial.cpp` 154〜183 行目、`dxaml/xcp/dxaml/dllsrv/winrt/Microsoft.UI.Xaml.Common.rc` 129〜130 行目）、`PrimitiveStrings` に足して行 LC4 の辞書で訳す（Issue #910）。Avalonia の `ScrollBarAutomationPeer` は名前を付けない（`Avalonia.Controls/Automation/Peers/ScrollBarAutomationPeer.cs` 5〜28 行目）。WinUI は溝と矢印を名前付きのボタンの子として出す（同じ `.rc` の 181〜190 行目）が、§4.4.1 の表のとおり子の節は出さない。隠れている棒も a11y の木に残し、`Never` と、`MaxOffset` が 0 の棒は出さない
+- **実装の 3 つ目で決めたこと（C1〜C11 で決定。番号は C の番号）:** PR #1329 が実装する。
+  1. 隠れている棒はポインタを通す（ヒットしない）。a11y の木には残す。`Never` の棒の状態はいつも `Hidden` である
+  2. 棒の太さ `ScrollBarOptions.Thickness` の既定は 12 で、常に見せる棒が取る溝の幅も同じ値にする（WinUI の `ScrollBarSize`、`CommonStyles/ScrollBar_themeresources.xaml` 180 行目）
+  3. 見た目はアプリとテーマが、溝・つまみ・矢印の片ごとに `ScrollBarLook`（向きと、3 つの状態の Signal）を受ける関数で作る。`Arrow` が null なら矢印を置かない
+  4. 日本語の既定の名前は「垂直」「水平」にする
+  5. 縦と横の棒が両方見える間は、互いの端を棒の太さだけ短くし、角で重ねない
+  6. `ScrollBars(this Element container, ScrollBarOptions?)` は、箱に縦と横の棒を印の子として付ける。2 本に同じ options を使い、箱に `ScrollState` が無ければ付け、どちらの軸も `Scroll` でなければ `ArgumentException` を投げる
+  7. 箱の上でのマウスとペンの動きで隠れた棒を出し、タッチでは出さない（タッチのパンは `Scrolled` で出る）。単独の `ScrollBar` は `Scrolled` と自分の上のポインタでだけ出る
+  8. つまみのドラッグは、ポインタが動いた時だけ位置を書く
+  9. 溝と矢印は、押した時にまず 1 回動かし、その後に繰り返す（行 B1 の RepeatButton と同じ）
+  10. 繰り返しは、ポインタが押した部分から出るか、つまみがポインタに着くと止まり、戻れば最初の遅れの後に続ける（RepeatButton と同じ）
+  11. a11y の範囲の Step は 50、LargeStep は見える大きさの 0.8 倍（キーの量と同じ。読み取りだけなので値は動かさない）
+- **目盛り付きの ScrollBar（問い 13 で決定）:** 1 つの部品が、印の並びとラベルの並びの両方を、どちらも任意で受ける。印は（始まりの位置, 終わりの位置, 種類）で、テーマが種類ごとの色で溝に描く。zed のエディタは、カーソル、git の差分、検索の結果、診断を色の付いた範囲として溝に描く（`editor/src/element.rs` 6311〜6331 行目）。ラベルは（位置, 中身）で、重なったラベルは隠す。WinUI の `AnnotatedScrollBar` は、ラベルを位置に置き、重なれば一番下を残して隠し（`controls/dev/AnnotatedScrollBar/AnnotatedScrollBar.cpp` 395〜454 行目）、ポインタの位置の詳しいラベルをアプリに尋ね（`AnnotatedScrollBar.idl` 16〜20・57 行目）、押すとその位置へ飛ぶ（`AnnotatedScrollBar.cpp` 743〜756 行目）。詳しいラベルは §13.1 の Tooltip で出す
+- **仮想化した一覧（問い 14 で決定）:** 棒は `VirtualListState.Scroll`（§3.4）をそのまま読む。位置と最大は見積もりを含み（§3.4「大きさのキャッシュ」）、行を測るとつまみが少し動く。ドラッグは、ポインタの位置の割合を今の最大の位置に掛けるので、ドラッグの途中で見積もりが変わっても、つまみはポインタの下に残る。zed は、溝の中のつまみの始まりの割合を最大の位置に掛ける（`scrollbar.rs` 1121〜1152 行目の `compute_click_offset`）。WinUI は、ドラッグの量を最大の位置に直して足していく（`ScrollBar_Partial.cpp` 1024〜1075 行目の `m_dragValue += offset`）ので、最大が変わるとつまみがポインタから離れる
+- **棒を付ける部品（問い 15 で決定）:** スクロールする箱を持つ Primitives の部品（ListBox、Tree、表、Select の一覧、CandidateList、複数行の TextField）は、自分の箱に棒を付ける。見せ方は部品の options の `ScrollBarVisibility` で変えられ、既定は `System` である。棒は a11y の節とドラッグという振る舞いを持つので、見た目だけのテーマに任せず、Primitives だけを使うアプリにも出す
+- **OS の設定を読む（12 巡目で決まった部分。実装の 1 つ目）:** Windows の窓の層は、`UISettings` を `RoActivateInstance` で作り、`IUISettings5::get_AutoHideScrollBars` で読む（§13.2「WinRT の呼び方」と同じく、投影を使わず vtable で呼ぶ）。WinUI の `ScrollView` も `IUISettings5` で読み（`controls/dev/ScrollView/ScrollViewLightup.cpp` 29〜40・96〜99 行目）、zed も同じ値を読む（`gpui_windows/src/platform.rs` 1650〜1653 行目）。読めない時は前の値を保ち、最初は Windows の既定と同じ真にする（WinUI の古い `ScrollViewer` は、レジストリの `DynamicScrollbars` が無ければ真とする。`dxaml/xcp/dxaml/lib/DXamlCore.cpp` 4815〜4827 行目）。値は OS の設定のオブジェクト（§6.0「OS の設定」）の `AutoHideScrollBars` に足す（名前は問い 16 で決定）。Windows の「スクロール バーを常に表示する」を切り替えても、トップレベルの窓に `WM_SETTINGCHANGE` は届かない（オーナーが実機で確かめた。[PR #1314 のコメント 7666983171](https://github.com/YUKIKEDA/XylemUI/pull/1314#issuecomment-7666983171)）。そこで、変化は `IUISettings5::add_AutoHideScrollBarsChanged` で知る（オーナーが (a) を選んだ。[PR #1314 のコメント 7667398252](https://github.com/YUKIKEDA/XylemUI/pull/1314#issuecomment-7667398252)）。OS の設定のオブジェクトが、作られた時に handler を足し、捨てる時に `remove_AutoHideScrollBarsChanged` で外す。知らせは UI のスレッドでないスレッドで来るので、handler は UI のスレッドへ送り直すだけにし、UI のスレッドで `ReadAgain` が値を読み直す。値が変わった時だけ 1 回知らせる形は、ほかの値と同じである。WinUI も、UI のスレッドでないスレッドで受けて dispatcher へ送り直す（`controls/dev/ScrollView/ScrollViewLightup.cpp` 50〜64 行目、`dxaml/xcp/dxaml/lib/DXamlCoreLightup.cpp` 47〜78 行目）。`UISettings` か `IUISettings5` が無い OS（Windows 10 の 1903 より前）では handler を足さず、値はほかの設定を読み直す時（`WM_SETTINGCHANGE` など）にだけ変わる。レジストリの `HKCU\Control Panel\Accessibility` を見張る形（WinUI の古い `ScrollViewer`、`DXamlCore.cpp` 4736〜4760 行目）は採らない
+- **測ること（閾値は A4 で決定）:** 1. 棒を付けた箱をホイールでスクロールするフレームは、layout の pass が走らず、割り当てが 0 である（§3.4.1 の契約）。2. `frames` の 1,000 個の箱を ScrollView に入れて毎フレーム位置を変える場面（§3.4.1「確かめ方」）に棒を付け、描く段の時間を棒の無い形と比べる。3. 隠れる棒が出る・隠れる・広がるフレームの割り当て。4. 1 万行の `VirtualFor` の一覧で、つまみをドラッグするフレームの段の時間。閾値: 1 と 3 は layout の pass 0 回と割り当て 0 バイト。2 は棒の有無の差を 5 対以上の交互の測定（`.cursor/rules/bench.mdc`）で示し、差が 1,000 個の箱で 5 % を超えたら原因を調べて直す。4 は割り当て 0 バイトで、layout はつまみの長さが変わるフレームだけ
+- **確かめ方（§12.1 の層）:** Core（すべての OS）: `.Pinned()` の子が平行移動されず、範囲に数えられず、中身より上でヒットし、その上のホイールが箱を動かす。`Scrolled` が入力の種類ごとに 1 回出る。Primitives: ドラッグ、溝の押下の繰り返しとつまみでの停止、矢印、4 つの見せ方と `MaxOffset` が 0 の軸、隠れる時間（偽の時計）、フォーカスが動かないこと、a11y の節。Windows: `AutoHideScrollBars` を読めること（レジストリの値と比べる）。WARP: Theme.Fluent の棒の 3 つの状態の golden
+- **実装の PR の分け方（A5 で決定）:** 4 つに分ける。1. OS の設定を読む（Platform と Core の内部。PR #1314）。2. Core の `.Pinned()` と `Scrolled`（PR #1317）。3. Primitives の ScrollBar と a11y と文言（PR #1329）。4. 目盛り付きの ScrollBar、仮想化した一覧の棒、既にある部品に棒を付けること。A5 の 4 つの中の割り振り（作者の判断）: Theme.Fluent の見た目と golden と、上の「測ること」の測定は 4 つ目に入れる
+
+**公開する形（A6 と D で決定）:** PR #1317・#1329 が実装する形と、目盛り付きの ScrollBar の形である。作業用のプロジェクトで、Core の参照に対してコンパイルした。
+
+```csharp
+// Core
+public enum ScrollSource : byte { Wheel, Pan, Key, ScrollBar, BringIntoView, App }   // 問い 2
+
+public interface IScrollable   // 問い 3。ScrollState が実装し、描く関数で中身を描く部品は自分で実装する
+{
+    IReadOnlySignal<Vector2> Offset { get; }
+    IReadOnlySignal<Vector2> MaxOffset { get; }
+    IReadOnlySignal<Size> Viewport { get; }
+    event Action<ScrollSource>? Scrolled;   // 位置が変わった時だけ。配る時に割り当てない
+    void ScrollTo(Vector2 offset, ScrollSource source);
+}
+
+// 重ねる場所の印（問い 1。公開は D で決定）。辺は Absolute（行 B11）と同じく物理の辺の論理画素で、null は auto。
+// 置く元は枠線の内側の箱（padding の箱に溝を足した箱）。NaN と無限大は ArgumentOutOfRangeException
+public static Element Pinned(this Element element, float? left = null, float? top = null, float? right = null, float? bottom = null);
+
+// Primitives
+public enum ScrollBarVisibility : byte { System, AutoHide, Always, Never }   // 問い 4
+public enum ScrollBarState : byte { Hidden, Thin, Expanded }                  // 問い 9
+public enum ScrollBarArrow : byte { Start, End }
+
+public readonly record struct ScrollBarLook(SemanticsOrientation Orientation, IReadOnlySignal<ScrollBarState> State);
+
+public sealed record ScrollBarOptions
+{
+    public ScrollBarVisibility Visibility { get; init; }                       // 既定 System
+    public float Thickness { get; init; } = 12;
+    public float MinThumbLength { get; init; } = 30;                           // 問い 7
+    public Func<ScrollBarLook, Element>? Track { get; init; }                  // 溝
+    public Func<ScrollBarLook, Element>? Thumb { get; init; }                  // つまみ
+    public Func<ScrollBarArrow, ScrollBarLook, Element>? Arrow { get; init; }  // 矢印の片。null は矢印なし
+}
+
+public static Element ScrollBar(IScrollable scrollable, SemanticsOrientation orientation, ScrollBarOptions? options = null);
+public static Element ScrollBars(this Element container, ScrollBarOptions? options = null);
+
+// 目盛り付きの ScrollBar（問い 13。実装の 4 つ目）
+public readonly record struct ScrollMark(double Start, double End, int Kind);   // 位置は中身の座標
+public readonly record struct ScrollLabel(double Position, string Text);
+
+public sealed record AnnotatedScrollBarOptions
+{
+    public ScrollBarOptions Bar { get; init; } = new();
+    public IReadOnlySignal<IReadOnlyList<ScrollMark>>? Marks { get; init; }
+    public IReadOnlySignal<IReadOnlyList<ScrollLabel>>? Labels { get; init; }
+    public Func<ScrollMark, ScrollBarLook, Element>? Mark { get; init; }      // 印（種類ごとの色はテーマ）
+    public Func<ScrollLabel, Element>? Label { get; init; }                   // ラベル
+    public Func<double, Element>? Detail { get; init; }                       // ポインタの位置の詳しいラベル（Tooltip で出す）
+}
+
+public static Element AnnotatedScrollBar(IScrollable scrollable, SemanticsOrientation orientation, AnnotatedScrollBarOptions? options = null);
+```
+
+見た目を渡す場所は、溝・つまみ・矢印の片が `ScrollBarOptions` の 3 つの関数、印とラベルと詳しいラベルが `AnnotatedScrollBarOptions` の 3 つの関数で、3 つの状態はどの関数も `ScrollBarLook.State` で受ける。
+
 **そのほかの組（行 B11。Grill は 6・12・13 巡目（Issue #910・#927・#931）と Issue #1309）:** §13.1「出す部品の範囲」の組 B11 の部品である。人のアイコン（Avatar）、重ねたアバター、人の表示（Persona と在席の印）、区切り線、Card、Chip、キーの表記で、どれもテーマだけに置く見た目の部品である。振る舞いを持つのは、重ねたアバターの「+N」で一覧を開く形だけで、それは Primitives に置く（13 巡目）。比べた版は Flutter 3.47.8、Avalonia 12.1.4、zed v1.25.3 で、Fluent v9 は microsoft/fluentui のコミット `1f59fc2`（§13.2「トークンの元」と同じ）、WinUI は microsoft-ui-xaml のコミット `3f2cbed9` である。どれも手元の `.repos/` で読んだ。
 
 オーナーが決めたことは、決めた巡か問いを書く。設計の PR #1316 の問い 1〜19 は、2026-12-13 にオーナーがすべて推奨のとおりに決めた（[Issue #1309 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1309#issuecomment-7656817005)）。その項に「問い N で決定」と書く。どの問いにも無かった細部は、この節を書いた設計の PR #1316 の提案で、項の頭に「提案」と書く。
