@@ -41,7 +41,8 @@ public static partial class Fluent
     /// taking the room left. A preview (<see cref="CardPreview"/>) reaches the card's border across the card, and along it when it is
     /// the first or the last child. The card clips its children to its corners. A card is a container: Tab stops at the focusable
     /// nodes inside it in turn (design §13.1, "中にフォーカスできるものがある時"). With <see cref="CardOptions.Selected"/> it is a
-    /// check box (<see cref="Primitive.Checkbox(Element, Signal{bool})"/>) that a press anywhere on it and Space turn, with Fluent's
+    /// check box (<see cref="Primitive.Checkbox(Element, Signal{bool})"/>) that a press anywhere on it, Space, and Enter while it has
+    /// the focus itself turn, with Fluent's
     /// interactive looks, its selected look while selected, and the focus ring inside its border (design §13.1, "選べるカード").
     /// </summary>
     /// <param name="options">The settings.</param>
@@ -108,6 +109,21 @@ public static partial class Fluent
             _ = surface
                 .On(PointerEventKind.Enter, EventPhase.Bubble, (in PointerEvent _) => hovered.Set(true))
                 .On(PointerEventKind.Leave, EventPhase.Bubble, (in PointerEvent _) => hovered.Set(false));
+        }
+
+        // Fluent turns a card that can be selected at Enter too (useCardSelectable.ts lines 82 to 90). The check box lets Enter go on
+        // to its ancestors, so the card turns it while it has the focus itself, not while a node inside it has.
+        if (selected is { } toggled)
+        {
+            IReadOnlySignal<bool> focused = surface.IsFocused();
+            _ = surface.On(KeyEventKind.Down, EventPhase.Bubble, (in KeyEvent e) =>
+            {
+                if (e.Key == Key.Enter && e.Modifiers == KeyModifiers.None && !e.IsRepeat && focused.Get())
+                {
+                    e.StopPropagation();
+                    toggled.Set(!toggled.Get());
+                }
+            });
         }
 
         _ = Effect.Create(() =>
@@ -181,7 +197,7 @@ public static partial class Fluent
     public static Element CardHeader(Element header, Element? description = null, Element? image = null, Element? action = null)
     {
         // Fluent's header is a grid of min-content, 1fr, and min-content columns, the image and the action spanning the two rows
-        // (useCardHeaderStyles.styles.ts lines 36 to 61); without a description, a row whose header grows (lines 63 to 75), which
+        // (useCardHeaderStyles.styles.ts lines 55 to 80); without a description, a row whose header grows (lines 82 to 94), which
         // the grid of one row lays out the same.
         int rows = description is null ? 1 : 2;
         int column = 1;
@@ -227,7 +243,7 @@ public static partial class Fluent
     [UiThreadOnly]
     public static Element CardPreview(Element content, Element? logo = null)
     {
-        // The logo's place (useCardPreviewStyles.styles.ts lines 12 to 18).
+        // The logo's place (useCardPreviewStyles.styles.ts lines 26 to 32).
         Element root = logo is { } mark
             ? Elements.Column(content, Elements.Box(mark).Absolute(left: 12, bottom: 12).Width(32).Height(32))
             : Elements.Column(content);
@@ -247,7 +263,7 @@ public static partial class Fluent
     [UiThreadOnly]
     public static Element CardFooter(Element content, Element? action = null)
     {
-        // The action's left margin is auto in Fluent (useCardFooterStyles.styles.ts lines 7 and 8): the room left goes between the
+        // The action's left margin is auto in Fluent (useCardFooterStyles.styles.ts line 22): the room left goes between the
         // content and the action.
         Element root = action is { } end
             ? Elements.Row(content, end).Gap(CardInnerGap).JustifyContent(JustifyContent.SpaceBetween)

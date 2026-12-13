@@ -403,6 +403,49 @@ public sealed class FluentDisplayTests
     }
 
     /// <summary>
+    /// A card that can be selected also turns at Enter while it has the focus itself, as Fluent's (useCardSelectable.ts lines 82 to
+    /// 90), and not at Enter on a focusable node inside it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of a card that can be selected, off, holding a focusable box 20 by 20 with no keys of its own.
+    ///
+    /// Steps:
+    /// - Focus the card; press Enter; pump; read the value. Focus the box; press Enter; pump; read the value.
+    ///
+    /// Expected:
+    /// - After the first Enter the value true; after the second still true.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Card_SelectableAtEnter_TurnsWhileFocusedItself()
+    {
+        Signal<bool> picked = null!;
+        Element inside = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                picked = Signal.Create(false);
+                inside = Box().Width(20).Height(20).Focusable();
+                return Fluent.Card(new CardOptions { Selected = picked }, inside);
+            },
+            Options(Light)
+        );
+        _ = app.PumpAndSettle();
+        Element card = Assert.Single(app.FindByRole(SemanticsRole.CheckBox));
+
+        Assert.True(app.Focus(card));
+        _ = app.Keyboard.Press(Key.Enter);
+        _ = app.PumpAndSettle();
+        Assert.True(picked.Peek());
+
+        Assert.True(app.Focus(inside));
+        _ = app.Keyboard.Press(Key.Enter);
+        _ = app.PumpAndSettle();
+        Assert.True(picked.Peek());
+    }
+
+    /// <summary>
     /// A card is a container: Tab stops at the focusable nodes in it in turn, and not at the card (question 14).
     /// </summary>
     /// <remarks>
