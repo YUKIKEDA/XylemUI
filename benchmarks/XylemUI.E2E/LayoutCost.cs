@@ -377,7 +377,7 @@ internal static class LayoutCost
             _ = tree.ScrollStateFor(root);
             Invalidation.NotifyWindowResized(tree, root, new Size(2_000, 2_000));
             LayoutEngine.RunLayoutPass(tree);
-            tree.PublishScrollRanges();
+            tree.PublishLayoutValues();
             LayoutStyle style = tree.Nodes.GetRef(target).Layout.Style;
             for (int i = 0; i < 2; i++)
             {
@@ -385,7 +385,7 @@ internal static class LayoutCost
                 long start = Stopwatch.GetTimestamp();
                 LayoutEngine.RunLayoutPass(tree);
                 long walk = Stopwatch.GetTimestamp();
-                tree.PublishScrollRanges();
+                tree.PublishLayoutValues();
                 Add(change, start, record && i == 1);
                 Add(publish, walk, record && i == 1);
             }
@@ -396,7 +396,7 @@ internal static class LayoutCost
                 long start = Stopwatch.GetTimestamp();
                 LayoutEngine.RunLayoutPass(tree);
                 long walk = Stopwatch.GetTimestamp();
-                tree.PublishScrollRanges();
+                tree.PublishLayoutValues();
                 Add(resize, start, record && i == 1);
                 Add(resizePublish, walk, record && i == 1);
             }
