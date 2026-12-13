@@ -259,7 +259,7 @@ public static partial class Primitive
                 tree.SetPartAccessibility(_swatches[i], _roles[(i * 2) + (on ? 1 : 0)]);
             }
 
-            int stop = chosen >= 0 && IsEnabledByMarks(tree, _swatches[chosen]) ? chosen : FirstEnabled(byMarks: true);
+            int stop = chosen >= 0 && IsEnabledByMarks(tree, _swatches[chosen]) && IsShown(tree, _swatches[chosen]) ? chosen : FirstEnabled(byMarks: true);
             if (stop < 0)
             {
                 stop = chosen >= 0 && OwnEnabled(chosen) ? chosen : FirstEnabled(byMarks: false);
@@ -275,7 +275,7 @@ public static partial class Primitive
         {
             for (int i = 0; i < _swatches.Length; i++)
             {
-                if (byMarks ? IsEnabledByMarks(_tree, _swatches[i]) : OwnEnabled(i))
+                if (byMarks ? IsEnabledByMarks(_tree, _swatches[i]) && IsShown(_tree, _swatches[i]) : OwnEnabled(i))
                 {
                     return i;
                 }

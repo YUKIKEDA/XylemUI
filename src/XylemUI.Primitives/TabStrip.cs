@@ -494,7 +494,8 @@ public static partial class Primitive
         }
 
         // Whether the item at an index can be chosen: by the app's function, and, once its tab is made, by the tab's marks (the tab
-        // or an ancestor disabled or hidden).
+        // or an ancestor disabled or hidden). A hidden tab takes no focus and is not chosen, as Avalonia's TabControl selects the first
+        // item that is shown and can be used (design §13.1, the key no item has).
         private bool CanChoose(int index)
         {
             T item = _items[index];
@@ -503,7 +504,7 @@ public static partial class Primitive
                 return false;
             }
 
-            return !_tabs.TryGetValue(key(item), out Tab? tab) || (IsEnabledByMarks(_tree, tab.Node) && IsShown(tab.Node));
+            return !_tabs.TryGetValue(key(item), out Tab? tab) || (IsEnabledByMarks(_tree, tab.Node) && IsShown(_tree, tab.Node));
         }
 
         // Whether the strip may select the item at an index in place of a key that left or that no item has: as CanChoose, but a step
@@ -525,23 +526,8 @@ public static partial class Primitive
             }
 
             return _tabs.TryGetValue(key(item), out Tab? tab)
-                ? IsEnabledByMarks(_tree, _tree.Nodes.GetRef(tab.Node).Parent) && IsShown(tab.Node)
+                ? IsEnabledByMarks(_tree, _tree.Nodes.GetRef(tab.Node).Parent) && IsShown(_tree, tab.Node)
                 : IsEnabledByMarks(_tree, List);
-        }
-
-        // Whether neither a node nor an ancestor hides its subtree (UiNode.HidesSubtree): a hidden tab takes no focus and is not
-        // chosen, as Avalonia's TabControl selects the first item that is shown and can be used (design §13.1, the key no item has).
-        private bool IsShown(NodeHandle node)
-        {
-            for (NodeHandle at = node; !at.IsNone; at = _tree.Nodes.GetRef(at).Parent)
-            {
-                if (_tree.Nodes.GetRef(at).HidesSubtree)
-                {
-                    return false;
-                }
-            }
-
-            return true;
         }
 
         // The index of the item that can be chosen from an index by a step, past the others; round the ends when wrap is set, else
