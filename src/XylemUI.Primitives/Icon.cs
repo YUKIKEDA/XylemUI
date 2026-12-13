@@ -185,6 +185,99 @@ public static partial class Primitive
         }
     }
 
+    /// <summary>
+    /// Takes out of the layout every node under a node that is neither an icon made by <see cref="Icon"/> nor an ancestor of one,
+    /// or puts back the nodes this took out (design §13.1, "テーマ"): a compact tab keeps only its icon, as WinUI's TabView does
+    /// in its compact width (the owner's decision on Issue #1089, Q1 (D)). A node taken out is hidden (<see
+    /// cref="LayoutStyle.Hidden"/>) with its subtree; the node itself is taken out when nothing under it is an icon. A node that
+    /// was hidden already is left as it is and is not put back; a node this took out that holds an icon now is put back.
+    /// </summary>
+    /// <param name="root">The node whose subtree is collapsed or restored, itself included; nothing changes when it is not alive.</param>
+    /// <param name="collapse"><see langword="true"/> to take the nodes out; <see langword="false"/> to put back the ones this took out.</param>
+    internal static void CollapseAllButIcons(Element root, bool collapse)
+    {
+        if (root.Tree is not { } tree || !tree.Nodes.IsAlive(root.Node))
+        {
+            return;
+        }
+
+        IconMarks marks = IconsOf.GetValue(tree, static _ => new IconMarks());
+        if (!collapse)
+        {
+            if (marks.Collapsed.Count > 0)
+            {
+                Restore(tree, marks, root.Node);
+            }
+
+            return;
+        }
+
+        HashSet<NodeHandle> kept = marks.Kept;
+        kept.Clear();
+        foreach (NodeHandle icon in marks.Icons)
+        {
+            if (tree.Nodes.IsAlive(icon) && IsUnder(tree, icon, root.Node))
+            {
+                for (NodeHandle node = icon; kept.Add(node) && node != root.Node; node = tree.Nodes.GetRef(node).Parent) { }
+            }
+        }
+
+        Collapse(tree, marks, root.Node);
+        kept.Clear();
+    }
+
+    private static bool IsUnder(UiTree tree, NodeHandle node, NodeHandle root)
+    {
+        for (; !node.IsNone; node = tree.Nodes.GetRef(node).Parent)
+        {
+            if (node == root)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static void Collapse(UiTree tree, IconMarks marks, NodeHandle node)
+    {
+        ref readonly LayoutStyle style = ref tree.Nodes.GetRef(node).Layout.Style;
+        if (!marks.Kept.Contains(node))
+        {
+            if (!style.Hidden)
+            {
+                tree.SetStyle(node, style with { Hidden = true });
+                _ = marks.Collapsed.Add(node);
+            }
+
+            return;
+        }
+
+        if (marks.Collapsed.Remove(node))
+        {
+            tree.SetStyle(node, style with { Hidden = false });
+        }
+
+        for (NodeHandle child = tree.Nodes.GetRef(node).FirstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
+        {
+            Collapse(tree, marks, child);
+        }
+    }
+
+    private static void Restore(UiTree tree, IconMarks marks, NodeHandle node)
+    {
+        if (marks.Collapsed.Remove(node))
+        {
+            ref readonly LayoutStyle style = ref tree.Nodes.GetRef(node).Layout.Style;
+            tree.SetStyle(node, style with { Hidden = false });
+        }
+
+        for (NodeHandle child = tree.Nodes.GetRef(node).FirstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
+        {
+            Restore(tree, marks, child);
+        }
+    }
+
     // The icons of one tree, each with whether it was made with a color of its own. A removed node's handle is never alive again (its slot's generation moves on), so
     // the set keeps such handles until it has grown to twice its size after the last sweep, and then drops them: no icon needs a
     // cleanup of its own. A value of a ConditionalWeakTable is a class of our own whose constructor is not public (aot.mdc).
@@ -198,6 +291,14 @@ public static partial class Primitive
         internal IconMarks() { }
 
         public int Count => _icons.Count;
+
+        public Dictionary<NodeHandle, bool>.KeyCollection Icons => _icons.Keys;
+
+        // The nodes CollapseAllButIcons took out of the layout, which it puts back; and its scratch set of the icons and their
+        // ancestors under the node it collapses.
+        public HashSet<NodeHandle> Collapsed { get; } = [];
+
+        public HashSet<NodeHandle> Kept { get; } = [];
 
         public bool Contains(NodeHandle node, out bool ownColor) => _icons.TryGetValue(node, out ownColor);
 
@@ -213,6 +314,7 @@ public static partial class Primitive
                     }
                 }
 
+                _ = Collapsed.RemoveWhere(node => !tree.Nodes.IsAlive(node));
                 _sweepAt = Math.Max(FirstSweep, _icons.Count * 2);
             }
 
