@@ -115,6 +115,9 @@ public static partial class Primitive
         private readonly string? _maker;
         private ScopeRef _owner;
         private ScopeHandle _scope;
+
+        // The content's box, inside the clipping box; none until the content is made.
+        private NodeHandle _panel;
         private bool _built;
         private bool _shown;
 
@@ -155,16 +158,6 @@ public static partial class Primitive
         /// Gets the box that clips the content.
         /// </summary>
         public Element Clip { get; }
-
-        /// <summary>
-        /// Gets the content's box, inside <see cref="Clip"/>; none until the content is made.
-        /// </summary>
-        public NodeHandle Panel { get; private set; }
-
-        /// <summary>
-        /// Gets the scope the content is made in; none until it is made.
-        /// </summary>
-        public ScopeHandle ContentScope => _scope;
 
         /// <summary>
         /// Ties the expansion to the current scope: the content is made in a scope under it, and its disposal stops the motion.
@@ -286,7 +279,7 @@ public static partial class Primitive
                         NodeHandle node = panel.Node;
                         ref readonly LayoutStyle style = ref _tree.Nodes.GetRef(node).Layout.Style;
                         _tree.SetStyle(node, style with { FlexShrink = 0 });
-                        Panel = node;
+                        _panel = node;
                         UiTree tree = _tree;
                         Scope.OnCleanup(() =>
                         {
@@ -308,7 +301,7 @@ public static partial class Primitive
             }
 
             _built = true;
-            _tree.AppendChild(Clip.Node, Panel);
+            _tree.AppendChild(Clip.Node, _panel);
         }
 
         private void SetHidden(bool hidden)
