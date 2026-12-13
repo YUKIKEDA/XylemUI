@@ -147,6 +147,7 @@ resize では窓の根が動くので、窓は自分の印で全部作り直さ�
 - **`plain_toggle_` の relayout の差は、新しい経路の費用である。** 100 行が動く relayout では、101 個の印ごとに `AddPart` が owner を探して部分を積み（0.8 µs）、`RefreshParts` が 100 個の開始を集合に入れて、それぞれの開始から owner まで上がって重なりを確かめる（`RefreshParts`・`BelowAnotherPart`・集合で 1.9 µs）。残る 1 つの部分は、`OldAreFound` が今の 100 個の子を owner の子の並びと 1 つずつ比べ（1.1 µs）、`RefreshPart` と `SamePart` が矩形を書き直す（1.7 µs）。`main` は窓を 1 度作り直すだけで、`Refresh` と `SameChildren` の 2.1 µs で済む
 - **`plain_short_` との違い:** 4 回目の `plain_short_` の採取でも、新しい経路は 4.9 µs、`Refresh` と `SameChildren` は 2.3 µs で、ほぼ同じだった。違うのは、歩き（`BoundsIn` など）と節の辞書の引きの減りで、`plain_short_` は 2.1 µs、`plain_toggle_` は 0.7 µs だった。2 つの場面の窓の子の歩きは同じ形なので、この 1.4 µs の違いが何から来るかは、まだ分けていない
 - 走りの時間（4 回目）の差（`plain_toggle_` で 1〜2 µs、`plain_short_` で範囲が重なる）は、この 2 つの採取の差（+2.8 µs と +0.2 µs）と同じ向きである
+- **決定:** 多くのノードが一度に動く relayout で、部分の道が全部作り直すより 1〜3 µs 長い費用は受け入れる。部分が多い owner を全部作り直す道に切り替えるしきい値は置かない（[PR #1265 のオーナーの決定](https://github.com/YUKIKEDA/XylemUI/pull/1265#issuecomment-7664348331)、設計 §4.4.1「直し方」）
 
 ## 実行ファイルの大きさ（PR #1265 のレビュー B1）
 
