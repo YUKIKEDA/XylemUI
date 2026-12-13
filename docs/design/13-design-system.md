@@ -1701,13 +1701,19 @@ public static Element StatusBar(Element content);   // 役 Status（11 巡目）
 // TabOverview の形は Q18 と Q27 で、絵の仕組みは Q29〜Q32 で、カードの見た目に絵を渡す 2 つの欄は PR #1267 の問い H で決まった（下の「タブの一覧」）
 public static Element TabOverview<T, TKey>(IReadOnlySignal<IReadOnlyList<T>> items, Func<T, TKey> key, Signal<TKey> selected,
     Signal<bool> isOpen, Func<T, string> searchText, Func<TabCardLook<T>, Element> card, Element child,
-    TabOverviewOptions? options = null) where TKey : notnull;
+    TabOverviewOptions<T>? options = null) where TKey : notnull;   // options の型引数は行 B3 に合わせた作者の提案（オーナー未確認）。閉じる口が項目を受けるため
 public readonly record struct TabCardLook<T>(IReadOnlySignal<T> Item, IReadOnlySignal<bool> IsSelected,
     Element Thumbnail,                     // 部品が作る絵の要素（PR #1267 の問い H）
-    IReadOnlySignal<bool> HasThumbnail);   // 絵を描き終えているか。false の間、見た目は題名のカードを出す
-public sealed record TabOverviewOptions
+    IReadOnlySignal<bool> HasThumbnail,    // 絵を描き終えているか。false の間、見た目は題名のカードを出す
+    IReadOnlySignal<bool> IsClosable,      // 以下 2 つは行 B3 の TabLook<T> と同じ形。行 B3 に合わせた作者の提案（オーナー未確認）
+    Element? CloseButton);                 // 部品が作る閉じるボタン。閉じる口が無ければ null
+public sealed record TabOverviewOptions<T>
 {
     public Action? CreateTab { get; init; }   // 新しいタブのボタン（Q18 のアプリの口）。null はボタンを作らない
+    public Func<Element>? CreateTabIcon { get; init; }   // 新しいタブのボタンの中身（設計の 3 つ目の PR #1352 の問い 19 で決定）
+    public Func<T, bool>? IsClosable { get; init; }      // 以下 3 つは行 B3 の TabStripOptions と同じ名前と型。行 B3 に合わせた作者の提案（オーナー未確認）
+    public Action<T>? CloseRequested { get; init; }
+    public Func<Element>? CloseButton { get; init; }     // カードの閉じるボタンの中身。見た目は TabCardLook<T>.CloseButton から置く
 }
 ```
 
@@ -1732,6 +1738,13 @@ public sealed record TabOverviewOptions
 - **子を持つ項目（Q7 で決定）:** 押すと、選んだうえで開け閉めを切り替える。選ばない項目は `SelectsOnInvoked` で示す。閉じた親の中に選んだ子がある時は、見えている一番深い祖先の `IsChildSelected` を true にし、その祖先に `aria-current=page` を付ける。WinUI の `SelectsOnInvoked` は既定 true で（`NavigationView.idl` 337〜338 行目）、押すと選択と開け閉めをし（`NavigationView.cpp` 1100〜1124 行目）、印は見えている一番深い祖先に付ける（6141 行目からの `FindLowestLevelContainerToDisplaySelectionIndicator`）。Fluent v9 の NavCategoryItem は開け閉めだけで（`react-nav/library/src/components/NavCategoryItem/useNavCategoryItem.tsx` 83〜87 行目）、閉じていて選んだ子を含むと `aria-current=page` にする（90〜92 行目）
 - **細い形と上の形の子（Q8 で決定）:** ペインを閉じた細い形の一番上の項目の子と、上の形の項目の子は、行 B7 の Flyout に出す（WinUI の `ShouldRepeaterShowInFlyout`、`NavigationView/NavigationViewItem.cpp` 1080〜1083 行目）。Flyout の中で子を持たない項目を選ぶと Flyout を閉じ、子を持つ項目は Q7 のとおり開け閉めして Flyout を開いたままにする（PR の問い 1 で決定）。WinUI も、子を持たない項目を選んだ時だけ閉じる（`CloseFlyoutIfRequired`、`NavigationView.cpp` 385〜414 行目、1129 行目から呼ぶ）
 - **上の形であふれた時（Q10 で決定）:** 帯を下の「Overflow の仕組み」の上に作る。収まらない項目は末尾から「その他」のメニュー（行 B7 の Flyout の中の一覧）へ移す。メニューの中の項目を選ぶと、その項目に `OverflowKeep` を付けて帯に残し、代わりに帯の末尾の項目がメニューへ移る。WinUI も選んだあふれの項目を主の一覧へ移す（`NavigationView.cpp` 354〜382 行目の `SelectandMoveOverflowItem`、4244 行目の `MoveItemsToPrimaryList`）。帯の中のスクロール（行 B3 の `TabStrip` の形）にしないのは、WinUI も Fluent v9 もメニューへ逃がし、スクロールでは項目の数が一目で分からないためである
+- **上の形の置き方（#1262 のレビューが挙げた、まだ書いていない動き。設計の 3 つ目の PR #1352 で、点ごとに問い 5-1〜6-6 として聞き、2026-12-13 にオーナーがすべて推奨の (a) を選んだ）:** WinUI 3f2cbed9 の上の形の帯にそろえる
+  - 帯の並び（決定（#1352 の問い 5-1、https://github.com/YUKIKEDA/XylemUI/pull/1352#issuecomment-7670888104 ））: 左から `Leading`、`PaneHeader`、項目の帯（「Overflow の仕組み」の箱）、「その他」のボタン、伸びる空き、`PaneSearch`、`PaneFooter`、`FooterItems` の一覧、`Trailing` の順に 1 行に置く。WinUI の上の帯は 1 つの Grid（`NavigationView/NavigationView.xaml` 214 行目の `TopNavGrid`）で、列 2 に `PaneHeaderOnTopPane`（227 行目）、列 3 に項目（232 行目の `TopNavMenuItemsHost`）、列 4 に「More」のボタン（239 行目）、伸びる列 5 に `PaneCustomContentOnTopPane`（274 行目）、列 6 に検索の欄（275〜276 行目の `TopPaneAutoSuggestBoxPresenter`）、列 7 に `PaneFooterOnTopPane`（278 行目）、列 8 に下の項目（280 行目の `TopFooterMenuItemsHost`）を置く。上の形に入ると、`PaneHeader`・`PaneCustomContent`・`PaneFooter` を左の形の置き場から帯の置き場へ移し（`NavigationView.cpp` 4959〜4961 行目の `SwapPaneHeaderContent`）、下の項目を帯の右端の一覧に渡す（同 924〜926 行目）。XylemUI は `PaneCustomContent` を持たない（Q11）ので、その列は空きだけにする。`Leading`・`Trailing` は XylemUI の口（Q11）で、帯の両端に置く
+  - 下の項目: 帯の右端の 2 つ目の一覧で、Overflow の箱の外に置く（決定（#1352 の問い 5-2、https://github.com/YUKIKEDA/XylemUI/pull/1352#issuecomment-7670888104 ））。あふれさせない（決定（#1352 の問い 5-3、https://github.com/YUKIKEDA/XylemUI/pull/1352#issuecomment-7670888104 ）。`NavigationView.cpp` 4524〜4541 行目は主の一覧の項目だけを移す）。WinUI も下の項目を、あふれを扱う主の一覧（`TopNavMenuItemsHost`）と別の一覧に置く。選択は主の一覧と分け合い（Q5）、Tab の止まりは一覧ごとに 1 つ（Q9）のままである
+  - 見出し: 帯の中に、項目の間の文字としてそのまま出す（決定（#1352 の問い 6-1、https://github.com/YUKIKEDA/XylemUI/pull/1352#issuecomment-7670888104 ））。フォーカスを取らず、役は左の形と同じ Heading（`Level` 3）である。WinUI の見出しは上の形で状態 `TopMode`（`NavigationViewItemHeader.cpp` 67 行目）になり、余白を `12,0` にするだけで（`NavigationView.xaml` 557〜559 行目、`NavigationView_themeresources.xaml` 230 行目）、文字は帯に残る。帯の見出しの余白は、XylemUI も `12,0` にする（決定（#1352 の問い 6-2、https://github.com/YUKIKEDA/XylemUI/pull/1352#issuecomment-7670888104 ））
+  - 区切り: 帯の中では縦の線にし、「その他」のメニューの中では横の線にする（決定（#1352 の問い 6-3、https://github.com/YUKIKEDA/XylemUI/pull/1352#issuecomment-7670888104 ））。縦の線は幅 1、高さ 24、余白 `3,0,4,0` である（決定（#1352 の問い 6-4、https://github.com/YUKIKEDA/XylemUI/pull/1352#issuecomment-7670888104 ））。a11y の木に載せない（P18）のは左の形と同じである。WinUI の区切りは、帯の主の一覧と下の一覧では `VerticalLine`、ほかでは横の線にする（`NavigationViewItemSeparator.cpp` 22〜27 行目。寸法は `NavigationView.xaml` 589〜595 行目と `NavigationView_themeresources.xaml` 224・249 行目）
+  - あふれ: 見出しと区切りも、項目と同じく並びの順で「その他」のメニューへ移る（決定（#1352 の問い 6-5、https://github.com/YUKIKEDA/XylemUI/pull/1352#issuecomment-7670888104 ））。WinUI も、帯から移す項目を添字と幅だけで選び、見出しと区切りを除かない（`NavigationView.cpp` 4533〜4537 行目。型を見るのは数を数える `TopNavigationViewDataProvider.cpp` 356〜361 行目だけ）
+  - 見出しと区切りの置き方: 主の一覧と下の一覧のどちらでも、項目の並びの中のその位置に置く（決定（#1352 の問い 6-6、https://github.com/YUKIKEDA/XylemUI/pull/1352#issuecomment-7670888104 ））。WinUI は主の一覧を 1 つの `ItemsRepeater`（`NavigationView.xaml` 232 行目）に同じデータで並べ、下の一覧の区切りも縦の線にする（`NavigationViewItemSeparator.cpp` 23 行目の TopFooter）
 - **ペインの口とボタン（Q11 で決定）:** 口は `PaneHeader`・`PaneFooter`・`PaneSearch`・上の形の帯の `Leading`・`Trailing` である。開閉のボタンは部品が作り、中身のアイコンを `PaneToggleIcon` で受ける。名前は行 LC4 の文言（下の「文言」）で、行 B3 の閉じるボタンと同じ形である。戻るボタンは持たず、行 NS1 が `PaneHeader` か中身の側に置く。WinUI は戻るボタン（`NavigationView.idl` 244〜248 行目）、`PaneHeader`・`PaneCustomContent`・`ContentOverlay`（264〜268 行目）、`AutoSuggestBox`（206 行目）、`IsPaneToggleButtonVisible`（191〜192 行目）を持つ。戻る履歴を NavigationView に入れる形は 11 巡目で退けた
 - **a11y とキー（Q9 で決定）:** 下の「a11y の役と状態」と「キー」の表のとおりである。選択はフォーカスに付いて動かない。WinUI の `SelectionFollowsFocus` の既定も Disabled である（`NavigationView.idl` 271〜272 行目）
 
@@ -1768,13 +1781,26 @@ public sealed record TabOverviewOptions
 
 - 表示の形は `Auto`・`Select`（行 P02d2 の Select）・`NumberBox`（行 B9）・`ButtonPanel`（番号のボタンの列）の 4 つである。`Auto` は 10 ページ未満なら Select、10 以上と総数が分からない時は NumberBox にする（WinUI の `PagerControl/PagerControl.cpp` 57・267〜278 行目）。番号の列は、8 ページ未満なら全部を出し、以上なら「1 2 3 4 5 … n」のように省く（同 524〜558 行目）。最初・前・次・最後のボタンは、それぞれ `Visible`・`HiddenOnEdge`・`Hidden` を選ぶ（`PagerControl.idl` 15〜20・54〜57 行目）。総ページ数が分からない時（`pageCount` が -1）も扱う（`PagerControl.cpp` 526〜528 行目）（Q16）
 - 役は List で、番号の列のボタンは ListItem と SelectionItem にする（Q16 の答え。PipsPager と同じ）。WinUI は Menu と Selection（`PagerControlAutomationPeer.cpp` 21・51 行目）である
-- 「Page [欄] of N」は、1 つの文「Page {page} of {count}」を自前の鍵に置き、差し込みの位置で分けて、その間に NumberBox か Select を置く（Q24）。WinUI のように「Page」と「of」の 2 つの鍵に分けると（`PagerControl/Strings/en-us/Resources.resw` 133・137・145 行目）、語順の違う言語で正しい語順を作れない。WinUI の日本語の訳は「of」を「/」にしている（`ja-JP/Resources.resw` 145 行目）。行 LC3 の辞書には、差し込みの位置で文を分けて出す口が無い（§4.11 と `src/XylemUI.Core`・`src/XylemUI.Generators` を `Split`・`Segment`・`Parts`・`Interpolat` で探した。当たったのは数や日付の差し込み（`FormattedNumber` など）と、生成器の中の `MessagePart` で、生成した辞書の関数は文全体を 1 つの文字列か `NodeTextWriter` に書く（`src/XylemUI.Generators/MessagesWriter.cs` 560〜626 行目））ので、Q24 のとおり LC3 に口を足す。口の形は PagerControl の実装の PR の前に、この行の設計の 3 つ目の PR で書く（PR の問い 9 で決定）
+- 「Page [欄] of N」は、1 つの文「Page {page} of {count}」を自前の鍵に置き、差し込みの位置で分けて、その間に NumberBox か Select を置く（Q24）。WinUI のように「Page」と「of」の 2 つの鍵に分けると（`PagerControl/Strings/en-us/Resources.resw` 133・137・145 行目）、語順の違う言語で正しい語順を作れない。WinUI の日本語の訳は「of」を「/」にしている（`ja-JP/Resources.resw` 145 行目）。行 LC3 の辞書には、差し込みの位置で文を分けて出す口が無い（§4.11 と `src/XylemUI.Core`・`src/XylemUI.Generators` を `Split`・`Segment`・`Parts`・`Interpolat` で探した。当たったのは数や日付の差し込み（`FormattedNumber` など）と、生成器の中の `MessagePart` で、生成した辞書の関数は文全体を 1 つの文字列か `NodeTextWriter` に書く（`src/XylemUI.Generators/MessagesWriter.cs` 560〜626 行目））ので、Q24 のとおり LC3 に口を足す（口の形を設計の 3 つ目の PR で書くことは PR の問い 9 で決定）。口の形は、この行の設計の 3 つ目の PR #1352 の問い 2・3 で決めた（2026-12-13）。ARB の差し込みの `type` に `Element` を足し、生成した書き手の版がその位置で欄を §4.8 のインラインの要素として文字の葉に置く（§4.11「差し込みの型」の「要素の差し込み」）。PagerControl は `Text((ref NodeTextWriter w) => strings.PagerPageOf(ref w, box, count))` のように、欄を先に作って 1 つの文字の葉に書く。総数が分からない時（-1）は、別の鍵「Page {page}」の文（下の「文言」）を使う（設計の 3 つ目の PR #1352 の問い 9 で決定）。WinUI も、総数が分からない時は後ろの文と総数を隠す（`PagerControl/PagerControl.xaml` 136〜140 行目）。1 つの鍵の中で総数が分かるかを `select` で分ける形（Flutter の `pageRowsInfoTitle`、`material/material_localizations.dart` 105・1162〜1165 行目）は、`Element` の差し込みを `select` の中に置けない（問い 3 で決定、XYLEM031）ので採れない。欄の a11y の名前は、WinUI と同じく変わらない「Page」にし、今の番号は欄の値（Value・RangeValue）で読ませる（設計の 3 つ目の PR #1352 の問い 10 で決定）。WinUI は欄に「Page」の名前を付ける（`PagerControl.cpp` 129・140 行目、`Strings/en-us/Resources.resw` 132〜135 行目）。今のページを入れた文（「Page 3 of 10」）を名前にすると、ページを替えるたびに名前が変わり、値と二重に読まれる
 
 **ステータスバー（11 巡目）:** 役 Status（ライブリージョンの既定は Polite、§4.4.1 の役の表）を付けるだけの Primitive で、配置と中身はアプリに任せる。中の文字の変化は、Status の節の名前のたたみとライブリージョンで読まれる
 
 **Pivot と SelectorBar（9 巡目。Q25 で決定）:** 独自の部品を作らない。SelectorBar は単独の `TabStrip` で、中身はアプリが出す。Pivot は Tabs（`TabStrip` と Stack）に Fluent v9 の `TabList` の下線の見た目（行 B3 の「テーマ」の表）を付けたものの名前である。WinUI の `SelectorBar` は `Items`・`SelectedItem`・`SelectionChanged` だけを持つ（`SelectorBar/SelectorBar.idl` 31〜38 行目）。WinUI の Pivot は Phone の API（`dxaml/phone/idl/Microsoft.UI.Xaml.Phone.idl` 376・378・380 行目の `IsLocked`・`IsHeaderItemsCarouselEnabled`・`PivotItemLoading`）を持つが、別の部品にすると、中身の保ち方と Scope の止め方が Stack の外にもう 1 つでき、行 B3 の「帯と中身」と §13.1「同じ機能は 1 つに数える」に反する。Gallery（行 G1）の Pivot と SelectorBar のページは、この 2 つの組み合わせを見せる
 
 **中身のタッチのスワイプ（Q26 で決定。測ってから決める）:** 中身をタッチのスワイプで隣のページへ動かすかは、測ってから決める。Stack が隣のページを描きながら指に付いて動かす試しの費用（隠したページの Scope を戻して描くフレームの時間と割り当て）を、この行の設計の 3 つ目の PR で測り、Tabs・Stepper・NavigationView・Pivot に共通の `StackOptions` の設定として入れるかをオーナーに聞く。Pivot だけに入れる形は、同じ機能が Stack の外に 1 か所できるので採らない（Q26）。Flutter の `TabBarView`（`material/tabs.dart` 2213 行目）は払ってページを替える。D14 の範囲の決定は「横に払う操作」をタッチとモバイルが前提の形として外した（`docs/design-decisions.md`「デザインシステム / Gallery」）。Q26 はそれより後の新しい決定で、測った後に中身のスワイプを入れることを妨げない。D14 の項にもそう書いた（PR の問い 8 で決定）
+
+- **測ったこと（設計の 3 つ目の PR、`docs/benchmarks/b5-swipe.md`）:** 2,002 ノードのページを 20 個持つ Stack の試作で、NativeAOT で測った。指に付いて動くフレーム（`move`）は、2 つのページを描くだけで、layout は 0.1 µs、フレームは 344〜398 µs、割り当ては 0 だった。ドラッグの最初のフレーム（`start`）は 889〜1,145 µs で、今の Stack がページを替えるフレーム（`switch`、761〜1,004 µs）に、2 つ目のページを描く分（約 170〜240 µs）を足したものである。離したフレーム（`commit`・`cancel`）は 234〜288 µs だった。隠している間に中身が変わったページでは、Scope を戻すフレームに 200 個の文字の形を作り直す費用（layout 約 2.5〜2.9 ms）が乗るが、これは今の Stack の `switch` でも同じだけ払っている。スワイプで新しく増える費用は、2 つ目のページを描く分だけである。`move` の最大は、0 B で回収の無いフレームでも、6 回ずつの 2 度の測りを合わせて 527〜12,908 µs と回によって変わり、2 つの段で §11.3 の 120 Hz の予算（8.33 ms）を超えた（12,908 µs と 9,007 µs）。そのフレームでも場面のスレッドが CPU を使った時間は 511〜616 µs で、残りはスレッドが CPU の上にいなかった時間である（スレッドのサイクルで分けた。他のプロセスかスレッドに CPU を取られたか、カーネルで待ったかは、まだ分けていない）。場面のコードの仕事が予算を超えたのではないので、判断には p50 を使う
+- **入れ方（入れることと、隣のページを見せる時は設計の 3 つ目の PR #1352 の問い 4 で決定。装置・判定・既定は問い 11〜13 で決定。2026-12-13 にオーナーが推奨のとおりに決めた、https://github.com/YUKIKEDA/XylemUI/pull/1352#issuecomment-7669036193 と https://github.com/YUKIKEDA/XylemUI/pull/1352#issuecomment-7669112768 ）:** `StackOptions` に `Swipe` を足し、Tabs・Stepper・NavigationView・Pivot は、受けた `StackOptions` をそのまま Stack に渡す
+  - 隣のページは、ドラッグの最初のフレームで見せ、Scope を戻す。指を離して半分の前なら、隠して止め直す。止めたまま描く形は、ドラッグの間に古い中身を見せ、離した時に中身が跳ぶ。費用は `commit` に移るだけで、和は変わらない。WinUI の Pivot は、指で動かしている間だけ隣の項目を見せ（`dxaml/phone/lib/Pivot_Partial.cpp` 1083〜1103 行目）、Avalonia 12.1.4 はドラッグの始めに隣のページを測って並べる（`src/Avalonia.Controls/VirtualizingCarouselPanel.cs` 1154〜1159 行目）。どちらも生きた中身を見せる
+  - 受けるのはタッチとペンだけで、マウスのドラッグでは動かさない（設計の 3 つ目の PR #1352 の問い 11 で決定）。§7「タッチとペンのドラッグ（I1b）」がスクロールの箱を動かす装置と同じにする。Avalonia の `SwipeGestureRecognizer` はタッチとペンだけを既定で受け（`src/Avalonia.Base/Input/GestureRecognizers/SwipeGestureRecognizer.cs` 50〜51・114〜116 行目。マウスは `IsMouseEnabled` の既定 false）、WinUI の Pivot はタッチだけを受ける（`Pivot_Partial.cpp` 3749 行目）。Flutter の既定のドラッグの装置もマウスを含まない（`widgets/scroll_configuration.dart` 29〜36・120 行目）
+  - 離した時は、半分を越えたか、払う速さが閾値を越えたら次のページへ進む（設計の 3 つ目の PR #1352 の問い 12 で決定）。速さの測り方は §7「タッチとペンのドラッグ（I1b）」の速さの追跡器と同じものを使う。Flutter の `PageView` と同じ形である（`widgets/page_view.dart` 590〜597 行目。速さが許容を越えたら半ページ分を足して丸める）。Avalonia は 0.25 の距離と 800 の速さで進む（`VirtualizingCarouselPanel.cs` 65〜67 行目）
+    - 払う速さの閾値の数は、この設計では決めていない。実装の PR（下の「実装の PR の分け方」の 10）が決める。その PR は、候補（§7 の流す条件の 50 論理画素毎秒と 18 の動き、Flutter の `PageView` が使う許容 $1 / (0.05 \cdot s)$、Avalonia の 800）を、b5-swipe の場面とタッチの点の列で比べて選択肢と推奨を付けてオーナーに聞き、決まった数をこの項に書いてから実装する。テストは、決まった数のすぐ下とすぐ上の速さで半分の前に離した 2 つの点の列を、偽の時計で入れ、下では戻り、上では進むことを確かめる。半分を越えて離した遅い点の列では進むことも確かめる
+  - 既定は切る（設計の 3 つ目の PR #1352 の問い 13 で決定）。スワイプは選んだページを変えるので、ページの中にポインタを捕まえずにタッチで描く面があると、アプリが知らないうちにページが替わる。Avalonia の `Carousel.IsSwipeEnabled`（`src/Avalonia.Controls/Carousel.cs` 23〜24 行目、既定 false）と Fluent v9 の Carousel の `draggable`（既定 false）も既定で切る。Flutter の `TabBarView`（`material/tabs.dart` 2213 行目）と WinUI の Pivot は既定で払える
+  - ページの中の要素とどちらが指を取るか（ジェスチャの競合）は、§7「タッチとペンのドラッグ（I1b）」の規則のままにする。スワイプする Stack は、横の軸を持つスクロールする箱と同じく、経路の bubble で Move を受ける。押した点からの $|\Delta x|$ が 18 論理画素を超え、その向きに隣のページがあり、まだどの箱もドラッグを取っていない時に、Stack がドラッグを取る。取ったら、押したノードに Cancel を送り、キャプチャを取る
+    - ページの中の横にスクロールする箱は、Stack より内側なので、先に Move を受ける。その向きにまだ動ける範囲があれば、箱がドラッグを取り、Stack は動かない。範囲の端に着いていれば箱は取らず、Stack が取る。ドラッグの途中で、箱から Stack へ渡すことはしない（§7 の「範囲の端に着いても外の箱へは渡さない」と同じ）
+    - 縦にスクロールする箱は $|\Delta y|$ で測るので、先に 18 を超えた軸の方がドラッグを取る。斜めの指は、横が先に超えれば Stack、縦が先なら縦の箱になる
+    - スライダーのように押下でポインタを捕まえる部品の上では、その部品が勝つ（§13.1 の「Slider」と同じ。スクロールする箱の中でも、閾値を越えたドラッグは押下を捕まえた中の部品のものになる）
+    - Flutter も同じく内側が勝つ。Move は当たった経路の最も内側から順に配られ（`gestures/binding.dart` 506 行目、`gestures/hit_test.dart` 144〜147 行目）、閾値を最初に越えて受け入れた認識器が勝つ（`gestures/arena.dart` 226〜240 行目）ので、`PageView` の中の横の `Scrollable` は端でも外へ渡さない。Avalonia 12.1.4 の Carousel は、動き始めの差の大きい方の軸に固定して、斜めのドラッグを 1 つの軸で扱う（`VirtualizingCarouselPanel.cs` 1102〜1107 行目）。WinUI は、中の `ScrollViewer` が端で外へつなぐ設定（`IsHorizontalScrollChainingEnabled`、`dxaml/xcp/dxaml/lib/ScrollViewer_Partial.cpp` 688〜697 行目）を持つが、XylemUI の §7 は端で渡さない形を選んでいる
 
 **タブの一覧（TabOverview。形は Q18・Q27 で決定。絵の仕組みは Q29〜Q32 で決定）:**
 
@@ -1807,6 +1833,19 @@ public sealed record TabOverviewOptions
 - **開き方とキー（Q27 で決定）:** 開閉は `Signal<bool>` である（libadwaita の `open`、`adw-tab-overview.c` 1576〜1579 行目）。Esc で閉じ、Ctrl+F（macOS は Cmd+F）で探す欄へ動く（同 1815〜1822 行目）。格子は矢印でフォーカスを動かし（`src/adw-tab-grid.c` 3094 行目からの `adw_tab_grid_focus`）、Enter で選んで閉じる（同 3477〜3482 行目の Enter と 975〜984 行目の `activate_tab`）。Tab の止まりは、探す欄と格子に 1 つずつである
 - **a11y（Q27 で決定）:** 格子は役 List、各タブは ListItem で、SelectionItem と `PositionInSet`・`SizeOfSet` を持つ。役 Grid にしないのは、列の数が窓の幅で 2〜8 列に替わり（`adw-tab-grid.c` 39〜40 行目）、行と列の番号が意味を持たないためである
 - 格子の中での並べ替えは入れない（Q27）。libadwaita は Shift＋矢印で並べ替える（`adw-tab-grid.c` 959〜972・3484〜3487 行目）。並べ替えは行 B3 の `TabStrip` の機能で、入れるなら B3 の帯のキーを読み直してからにする。Grill の問い 27 は、これを Ctrl＋矢印、3487〜3490 行目と書いたが、読み直すと修飾キーは Shift で、行は上のとおりだった（設計の PR で直した。決定は変わらない）
+- **ポインタ（#1262 のレビューが挙げた、まだ書いていない動き。中ボタンと閉じるボタンで閉じることは設計の 3 つ目の PR #1352 の問い 7、押して離す時・文脈のメニュー・ドラッグは問い 14〜16 で決定。2026-12-13、https://github.com/YUKIKEDA/XylemUI/pull/1352#issuecomment-7669036193 と https://github.com/YUKIKEDA/XylemUI/pull/1352#issuecomment-7669112768 ）:** libadwaita 1.7.0 の格子にそろえる
+  - カードを主のボタンで押して同じカードの上で離すと（Click）、そのタブを選んで一覧を閉じる（設計の 3 つ目の PR #1352 の問い 14 で決定）。Enter と同じである。libadwaita は、押下では主のボタンに何もせず（`src/adw-tab-grid.c` 2922 行目からの `pressed_cb`）、離した所がタブの上なら選んで閉じる（2972 行目からの `released_cb` の 3010〜3011 行目）。タブの外で離すと何もしない（同 2981〜2992 行目）。GTK の `GtkGridView` の既定は、1 回目の押下で選ぶだけで、開くのはダブルクリックか Enter である（`gtk/gtkgridview.c` 1161〜1169 行目、`single-click-activate` の既定 false）
+  - 閉じる: カードの上の中のボタンの押下と離し、カードの閉じるボタンでタブを閉じる要求を出す（設計の 3 つ目の PR #1352 の問い 7 で決定、https://github.com/YUKIKEDA/XylemUI/pull/1352#issuecomment-7669036193 ）。次の細部は、行 B3 に合わせた作者の提案（オーナー未確認）である。オーナーは問い 7 でこれらを決めていない
+    - 口の名前と型: 行 B3 の `TabStripOptions` と同じ `IsClosable`（`Func<T, bool>`）・`CloseRequested`（`Action<T>`）・`CloseButton`（`Func<Element>`）を `TabOverviewOptions<T>` に足し、`TabCardLook<T>` に行 B3 の `TabLook<T>` と同じ `IsClosable`・`CloseButton` を足す。`IsClosable` と `CloseRequested` の両方がある時だけ閉じる要求を出す。部品はタブを消さず、アプリが項目から外す（行 B3 と同じ）
+    - フォーカスのあるカードの Delete も、閉じる要求を出す（行 B3 の帯の Delete と同じ）
+    - 閉じるボタンは Tab で止まらず、名前は行 B3 と同じ `closeButtonLabel` である
+    - 「ピン留め」に当たるタブ（`IsClosable` が false を返すタブ）では、行 B3 と同じく閉じるボタンを `Hidden` にし、中のボタンと Delete でも要求を出さない
+    - libadwaita は、中のボタンの押下と離しで閉じ（`adw-tab-grid.c` 2957〜2959・2997〜3005 行目）、カードに Tab で止まらない閉じるボタン（`src/adw-tab-thumbnail.ui` 37〜49 行目、"Close Tab"）を置き、ピン留めしたタブでは隠す（`adw-tab-thumbnail.c` 356 行目）
+  - 右のボタンと長押しのメニュー: 部品は持たない（設計の 3 つ目の PR #1352 の問い 15 で決定）。アプリがカードの見た目に行 B7 の `ContextMenu` を付ける。libadwaita は、右のボタンの押下で `do_popup` を呼び（`adw-tab-grid.c` 2947〜2953 行目）、`do_popup` はアプリが渡したメニューのモデルが無ければ何もしない（同 2837 行目から。2842〜2846 行目）。zed のタブのメニューは、部品が Close Others・Close Left などの項目を持つ（`crates/workspace/src/pane.rs` 3147・3180 行目）
+  - ドラッグ: 並べ替え（Q27 で入れない）と同じく持たず、別の窓やタブの帯へのドラッグも持たない（設計の 3 つ目の PR #1352 の問い 16 で決定）。窓の間でタブを動かすのは、行 DK1 と行 DD1 が帯で持つ機能である。libadwaita はドラッグで並べ替え（同 1649 行目からの `reorder_update_cb`）、閾値を越えると外へのドラッグを始める（同 1691〜1692 行目の `begin_drag`、2590 行目の `gdk_drag_begin`）
+- **探す欄と新しいタブのボタンの a11y（#1262 のレビューが挙げた、まだ書いていない動き。探している間ボタンを隠すことは設計の 3 つ目の PR #1352 の問い 8、欄の部品・ボタンの名前・アイコンの口は問い 17〜19 で決定。2026-12-13、https://github.com/YUKIKEDA/XylemUI/pull/1352#issuecomment-7669036193 と https://github.com/YUKIKEDA/XylemUI/pull/1352#issuecomment-7669112768 ）:**
+  - 探す欄は行 B9 の `SearchField`（役 SearchBox）で（設計の 3 つ目の PR #1352 の問い 17 で決定）、名前とプレースホルダーは「タブを検索」（下の「文言」）である。libadwaita は `GtkSearchEntry`（`src/adw-tab-overview.ui` 48〜52 行目。役は GTK 4.18.6 の `gtk/gtksearchentry.c` 679 行目の `GTK_ACCESSIBLE_ROLE_SEARCH_BOX`）にプレースホルダーだけを書き、名前を書かない。zed のタブの切り替えは、Picker の 1 行の editor で絞る（`crates/picker/src/head.rs` 17〜25 行目、`crates/tab_switcher/src/tab_switcher.rs` 741 行目）
+  - 新しいタブのボタンは役 Button で、名前は自前の文言「New tab」（下の「文言」）である（設計の 3 つ目の PR #1352 の問い 18 で決定）。中身のアイコンは `TabOverviewOptions.CreateTabIcon` で受け、ボタンは部品が作る（`PaneToggleIcon` と行 B3 の `TabStripOptions.CloseButton` と同じ形。設計の 3 つ目の PR #1352 の問い 19 で決定）。WinUI はテンプレートで決まった字形を描き（`controls/dev/TabView/TabView.xaml` 41 行目）、libadwaita は決まったアイコン名を使う（`src/adw-tab-overview.ui` 129 行目）。`CreateTab` が null なら作らない（PR の問い 1 の P27）。探している間（探す欄に文字がある間）は隠す。押すと `CreateTab` を呼び、一覧を閉じる。新しいタブを選ぶのはアプリである（`CreateTab` は `Action` で、作ったタブを返さない）。libadwaita のボタンは、`enable-new-tab` が true で探していない時だけ見え（`src/adw-tab-overview.c` 817〜820 行目）、ラベル "New _Tab"（`adw-tab-overview.ui` 130 行目）を名前にし、押すと作ったページを選んで一覧を閉じる（`adw-tab-overview.c` 878〜891 行目）。WinUI の TabView の追加のボタンの名前は "Add New Tab"（`controls/dev/TabView/Strings/en-us/Resources.resw` 120〜121 行目）
 
 - **a11y の役と状態:**
 
@@ -1826,9 +1865,13 @@ public sealed record TabOverviewOptions
   | PipsPager の帯 | List（AccessKit の `ListBox`） | 名前は自前の「Pager」、`SizeOfSet` は点の数、向き | Q15・Q28 |
   | PipsPager の点 | ListItem（AccessKit の `ListBoxOption`） | SelectionItem、`PositionInSet`、名前は自前の「Page {index}」 | Q15 |
   | PagerControl の番号の列 | List・ListItem | PipsPager と同じ（列の名前も PipsPager と同じ「Pager」の文。[レビューの後の 8 項の問い](https://github.com/YUKIKEDA/XylemUI/pull/1262#issuecomment-7647650335)で決定） | Q16 |
+  | PagerControl の欄 | 行 B9 の NumberBox と行 P02d2 の Select の役のまま | 名前は変わらない「Page」（下の「文言」）。今の番号は欄の値（Value・RangeValue）で読み、総数は RangeValue の最大で届く | 決定（設計の 3 つ目の PR #1352 の問い 10。WinUI の `PagerControl.cpp` 129・140 行目） |
   | ステータスバー | Status | ライブリージョンの既定は Polite | 11 巡目 |
   | TabOverview の格子 | List | `SizeOfSet` | Q27 |
   | TabOverview のタブ | ListItem | SelectionItem、`PositionInSet` | Q27 |
+  | TabOverview の探す欄 | SearchBox（行 B9 の `SearchField`） | 名前とプレースホルダーは「タブを検索」 | 決定（設計の 3 つ目の PR #1352 の問い 17） |
+  | TabOverview の新しいタブのボタン | Button | 名前は自前の「New tab」 | 決定（同じ PR の問い 18） |
+  | TabOverview のカードの閉じるボタン | Button | 名前は `closeButtonLabel`。Tab で止まらない | ボタンを置くことは同じ PR の問い 7 で決定。名前と Tab で止まらないことは行 B3 に合わせた作者の提案（オーナー未確認） |
 
   - WinUI の項目の役は、左の形で ListItem、上の形で TabItem で（`NavigationView/NavigationViewItemAutomationPeer.cpp` 67〜80 行目）、パターンは SelectionItem と、子がある時だけ ExpandCollapse で、Invoke を持たない（同 47〜57 行目）。開閉のボタンと上の形の項目の入れ物に LandmarkType Navigation を付ける（`NavigationView.xaml` 197・232 行目）。Fluent v9 は根を役 navigation（`react-nav/library/src/components/NavDrawer/useNavDrawer.ts` 38〜39 行目）、項目を button にして `aria-current` を page と false で書く（`NavItem/useNavItem.ts` 66 行目）。Flutter の各行き先は `selected` と「Tab i of n」を持つ（`material/navigation_rail.dart` 533〜536 行目）。Tree と TreeItem にして左右で開け閉めする形は、WinUI が ListItem のまま（78 行目の TODO が TreeItem を検討している）で、Windows の利用者の慣れた読み方と変わる。Navigation と Button に `aria-current` だけを付ける形（Fluent v9）は、SelectionItem が無く UIA で選択を読めない（Q9）
   - `aria-current` は、accesskit_windows が UIA の AriaProperties の `current=page` などとして出す（§4.4.1「行の例外」）。Narrator が読み上げるかを、この行の実装の PR でオーナーが Narrator で確かめる。NVDA は行 Q27 である
@@ -1853,6 +1896,7 @@ public sealed record TabOverviewOptions
   | TabOverview | Ctrl+F（macOS は Cmd+F） | 一覧 | 探す欄へ | Q27 |
   | TabOverview の格子 | 矢印 | 格子 | フォーカスを動かす | Q27 |
   | TabOverview の格子 | Enter | タブ | 選んで閉じる | Q27 |
+  | TabOverview の格子 | Delete | タブ | `IsClosable` と `CloseRequested` がある時、閉じる要求を出す（行 B3 の帯の Delete と同じ） | 行 B3 に合わせた作者の提案（オーナー未確認） |
 
   - 修飾キーの例外: TabOverview の Ctrl+F（macOS は Cmd+F）は、libadwaita のキー（`adw-tab-overview.c` 1815〜1822 行目）を Q27 で採った例外である。
   - Shift の付いた形（[レビューの後の 8 項の問い](https://github.com/YUKIKEDA/XylemUI/pull/1262#issuecomment-7647650335)で決定）: Shift+Tab は Tab の逆に入る。表の矢印・Home・End・Enter・Space に Shift が付いた時は、どの部品も受けず、キーを祖先へ渡す（範囲の選択を持つ部品が無いため。TabOverview は並べ替えを入れない、Q27）
@@ -1867,9 +1911,12 @@ public sealed record TabOverviewOptions
   | PipsPager の名前 | "Pager" | 「ページ送り」（PR の問い 6 で決定） | 点の帯の名前 | WinUI の `PipsPager/Strings/en-us/Resources.resw` 121 行目。英語と日本語だけ。WinUI の `ja-JP` は「ポケットベル」（同 121 行目）で、意味が違うので使わない |
   | PipsPager の点 | "Page {index}" | 「{index} ページ」（PR の問い 1 で決定） | 点の名前 | WinUI の同じファイル 133 行目の "Page" と番号を、1 つの文にする。英語と日本語だけ |
   | PagerControl の文 | "Page {page} of {count}" | 「{page} / {count} ページ」（PR の問い 1 で決定） | 欄の前後の文（Q24） | 自前。英語と日本語だけ |
+  | PagerControl の総数が分からない時の文 | "Page {page}" | 「{page} ページ」 | 総数が -1 の時の欄の前後の文 | 自前。英語と日本語だけ（設計の 3 つ目の PR #1352 の問い 9 で決定）。WinUI は後ろの文と総数を隠す（`PagerControl/PagerControl.xaml` 136〜140 行目） |
+  | PagerControl の欄の名前 | "Page" | 「ページ」 | NumberBox と Select の a11y の名前。今の番号は欄の値で読む | 自前。英語と日本語だけ（設計の 3 つ目の PR #1352 の問い 10 で決定）。WinUI の `PagerControlPageText`（`PagerControl/Strings/en-us/Resources.resw` 132〜135 行目）と同じ |
   | TabOverview の探す欄 | "Search tabs" | 「タブを検索」（PR の問い 1 で決定） | 欄のプレースホルダーと名前 | libadwaita 1.7.0 の `src/adw-tab-overview.ui` 50 行目。英語と日本語だけ |
   | TabOverview の空の一覧 | "No Open Tabs" | 「開いているタブはありません」（PR の問い 1 で決定） | タブが無い時 | 同 96 行目 |
   | TabOverview の見つからない時 | "No Tabs Found" と "Try a different search" | 「タブが見つかりません」（[レビューの後の 8 項の問い](https://github.com/YUKIKEDA/XylemUI/pull/1262#issuecomment-7647650335)で決定）「他のキーワードを試してください」 | 探して 0 件の時 | 同 109・110 行目。日本語の 2 つ目は libadwaita 1.7.0 の `po/ja.po` 79 行目（"Try a different search." の訳）。1 つ目の訳は `po/ja.po` に無い |
+  | TabOverview の新しいタブのボタン | "New tab" | 「新しいタブ」 | ボタンの名前 | 自前。英語と日本語だけ（設計の 3 つ目の PR #1352 の問い 18 で決定）。libadwaita 1.7.0 は "New _Tab"（`src/adw-tab-overview.ui` 130 行目。`po/ja.po` に訳は無い）、WinUI の TabView の追加のボタンは "Add New Tab"・「新しいタブの追加」（`controls/dev/TabView/Strings/en-us/Resources.resw` と `ja-JP/Resources.resw` の 120〜121 行目） |
 
   - 開閉のボタンの名前は開閉で替えず、開閉は状態（`Expandable`・`Expanded`）で出す（Q23）。WinUI のように "Open Navigation"・"Close Navigation"（`NavigationView/Strings/en-us/Resources.resw` 121・125 行目）で替えると、閉じる方の文は Flutter に無く、82 言語の訳を自前で持つか英語に落とすことになる。Fluent v9 の `Hamburger` は名前も開閉の状態も持たない Button である（`react-nav/library/src/components/Hamburger/useHamburger.tsx` 14〜19 行目）
   - 項目の位置（「Tab i of n」）、Breadcrumb の今の場所、PagerControl の番号のボタンには文言を足さない。UIA の PositionInSet・SizeOfSet・SelectionItem と AriaProperties の `current` が伝える（行 B3 の「タブの位置」と同じ。PR の問い 1 で決定）
@@ -1881,6 +1928,7 @@ public sealed record TabOverviewOptions
   | 開いたペインの幅 | 260 | Fluent v9 の `react-nav/library/src/components/sharedNavStyles.styles.ts` 10 行目の `defaultDrawerWidth` |
   | 細い帯の幅、上の形の帯の高さ | 48、48 | Fluent v9 に無く、WinUI の `NavigationView/NavigationView_themeresources.xaml` 208・210 行目 |
   | 選んだ印 | 幅 4、高さ 20 | Fluent v9 の `sharedNavStyles.styles.ts` 12〜13 行目 |
+  | 上の形の区切り、見出しの余白 | 幅 1・高さ 24・余白 3,0,4,0、見出しの左右の余白 12 | Fluent v9 に上の形が無く、WinUI の `NavigationView/NavigationView.xaml` 589〜595 行目と `NavigationView_themeresources.xaml` 224・230・249 行目（設計の 3 つ目の PR #1352 の問い 6 で決定） |
   | PipsPager の点 | 8 × 8、選んだ点は幅 16 | Fluent v9 の Carousel の点（`react-carousel/library/src/components/CarouselNavButton/useCarouselNavButtonStyles.styles.ts` 20〜21 行目の `spacingHorizontalS`・`spacingVerticalS`、66・75 行目の `spacingHorizontalL`） |
   | PagerControl | WinUI の値 | WinUI の `PagerControl` の themeresources（行は実装の PR の前にこの表へ書く） |
   | BreadcrumbBar | Fluent v9 の値 | Fluent v9 の `react-breadcrumb`（行は同じ） |
@@ -1895,12 +1943,13 @@ public sealed record TabOverviewOptions
   4. **Overflow（Q12。行 B8 から移した）:** 20 項目のツールバー（`overflow`）で、窓の大きさを変えるフレームの段ごとの時間と割り当てを、案 a（この仕組み）と案 b（layout の後に収まらない位置をシグナルへ書き、2 回目の layout をする試し）で測り、案 a を確かめる。項目が隠れる・戻るフレームも測る
   5. **定常のフレームの割り当て 0:** NavigationView の矢印、選択の変化（作り済みの中身へ）、開閉、上の形のあふれ、BreadcrumbBar の左右と幅の変化、PipsPager と PagerControl の矢印と選択のフレーム
   6. **初めて選ぶ項目:** 中身を作る時間と割り当ての数と大きさ（0 にはならないので値を書く）
-  7. **中身のスワイプ（Q26）:** 設計の 3 つ目の PR で、Stack が隣のページを描きながら指に付いて動くフレームの時間と割り当て（隠したページの Scope を戻す費用を含む）を測り、入れるかをオーナーに聞く
+  7. **中身のスワイプ（Q26）:** 設計の 3 つ目の PR で、Stack が隣のページを描きながら指に付いて動くフレームの時間と割り当て（隠したページの Scope を戻す費用を含む）を測り、入れるかをオーナーに聞く。設計の 3 つ目の PR で試作して測った（`docs/benchmarks/b5-swipe.md`）。指に付いて動くフレームは 344〜398 µs で割り当ては 0、スワイプで新しく増える費用は 2 つ目のページを描く分だけだった。PR #1352 の問い 4 で入れると決めた（2026-12-13）
   8. **1,000 個の Fluent の部品を作る費用（`theme-follow` を広げる）:** BreadcrumbBar と PipsPager を 1,000 個ずつ作る時間と割り当てと、生きている Scope
   9. **NativeAOT の実行ファイルの増分:** B5 の部品を使う sample の前後（ILC の map で内訳）
   10. **スクロールの範囲を繰り返しに入れる費用（PR の問い 4）:** すべてのスクロールの箱と `VirtualListState` の範囲が同じフレームの繰り返しに入るので、既存の `layout` の場面の `scroll_change`・`scroll_publish`・`scroll_resize`・`scroll_resize_publish`（`docs/benchmarks/v2-scroll.md` と `v3b-scroll-range.md`。`PublishScrollRanges` は v2 の記録で 106.3〜117.3 µs）を、Core の実装の 1 つ目の前と後で交互に測る。範囲を読む Effect が木を変えないフレームで、時間が増えず割り当てが 0 のままであること
   11. **TabOverview（Q29〜Q32）:** 20 タブと 50 タブ、100・150・200 %。開いてから全部の絵を描き終えるまでの各フレームの段ごとの時間（隠したタブの layout、表示リストを作る、枠に描く、GPU）と、その中の絵を描く時間が、問い G の規則のとおり、和が約 4 ms に達した枚で止まること（約 4 ms に最後の 1 枚を足した長さを超えないこと。Q30・問い G）。描き終えた後の一覧のフレームの時間と割り当て 0（Q32。#1259 は CPU 3〜5 µs、GPU 0.06〜0.18 ms）と、選んだタブを描き直すフレームの時間と割り当て 0（問い A）。開いている間に窓の大きさを変えた後、描き直し終えるまでの各フレームの時間（問い E）。一覧を閉じた後に、GPU のメモリとプライベートメモリが開く前に戻ること（Q29）
   - 1・2 は、Grill（Q1・Q19）が「設計の PR で測る」とした。この設計の PR は文書だけなので、設計の 3 つ目の PR で使い捨ての試作で測ってオーナーに出し（Q26 と同じ PR）、Core の実装の PR（下の 1）で同じ場面を本物のコードで測り直す（PR の問い 7 で決定）
+  - 実装の 1 つ目（PR #1283）が、設計の 3 つ目の PR より先に、本物のコードで 1〜3 を測った（`docs/benchmarks/b5-layout-size.md`。`XylemUI.E2E` の `navigation`）。区分の中のフレームで大きさを書く費用は値の batch の 0.1〜0.3 µs、割り当て 0 B。区分をまたぐフレームはどれも 2 回の pass で、いちばん長い `cross_left` 上で 0.69〜0.77 ms（§11.3 の layout の予算 2.0 ms の中）、割り当ては新しいペインを作る分の 336〜20,888 B である。設計の 3 つ目の PR は試作で測り直さず、この数を Q1・Q19 の答えにした（設計の 3 つ目の PR #1352 の問い 1 で決定、2026-12-13）。上の 1 つ前の項の「設計の 3 つ目の PR で使い捨ての試作で測る」（#1262 の問い 7 の (a) の決定）は、この問い 1 の答え（https://github.com/YUKIKEDA/XylemUI/pull/1352#issuecomment-7668842122 ）で変えた
 - **確かめ方:** 入力は §12.4 のキーとポインタの注入で入れる
   - `XylemUI.Core.Tests`: `LayoutSizeState` の書く時と等しい値を書かないこと、付け替え、同じフレームの layout の繰り返しと上限、木を変える Effect が読む `ScrollState` の範囲と `VisibleRange` も同じフレームで繰り返されること（PR の問い 4）、Overflow の両方の向きと `OverflowKeep`、隠した子が描かれず当たらず Tab で止まらず a11y の木に無いこと、`SemanticsCurrent` の 7 つの値が節に書かれること、`Current`・`Live`・`Orientation` の名前の無い値が `ArgumentOutOfRangeException` になること
   - `XylemUI.Testing.Tests`: `AccessibilityOf` が `Current` を返すこと
@@ -1921,8 +1970,9 @@ public sealed record TabOverviewOptions
   7. Primitives: PipsPager、PagerControl（LC3 の文を分ける口を含む）、ステータスバー。設計の 3 つ目の PR の後
   8. Core とレンダラと Primitives: TabOverview（絵の仕組みを含む）。設計の 2 つ目の PR の後
   9. Theme.Fluent: 全部の部品の見た目と golden、Narrator での実機の確認
+  10. Primitives: Stack の中身のスワイプ（`StackOptions.Swipe`、設計の 3 つ目の PR #1352 の問い 4。払う速さの閾値の数は、この PR がオーナーに聞いて上の「中身のタッチのスワイプ」に書く）と、Tabs・Stepper・NavigationView・Pivot が `StackOptions` を渡すこと、上の「中身のタッチのスワイプ」のジェスチャの競合。`docs/benchmarks/b5-swipe.md` の場面を `XylemUI.E2E` に入れ、本物のコードで測り直す。4 の後
   - 1・2・3 は互いにファイルが重ならないので、別々の worktree で並べて進める。設計の 2 つ目の PR（PR #1267、TabOverview の絵の仕組み）と 3 つ目の PR（LC3 の文を分ける口、Q1・Q19 の試作の計測、Q26 の計測）は、スパイク #1259 の後に、1〜3 と並べて進める（3 つ目に分けたのは PR #1267 の問い I で決定）
-  - 設計の 3 つ目の PR は、この PR のレビューが挙げた、まだ書いていない動きも、上流を読んで書く: 上の形での見出し・区切り・`FooterItems`・`PaneHeader`・`PaneFooter` の置き方、TabOverview のポインタの押下、探す欄と `CreateTab` のボタンの a11y
+  - 設計の 3 つ目の PR は、この PR のレビューが挙げた、まだ書いていない動きも、上流を読んで書く: 上の形での見出し・区切り・`FooterItems`・`PaneHeader`・`PaneFooter` の置き方、TabOverview のポインタの押下、探す欄と `CreateTab` のボタンの a11y。設計の 3 つ目の PR は、それぞれを NavigationView の「上の形の置き方」と、タブの一覧の「ポインタ」「探す欄と新しいタブのボタンの a11y」に書き、PR #1352 の問い 5-1〜6-6・7・8・14〜19 で決まった（2026-12-13）。TabOverview の閉じる口の細部は、行 B3 に合わせた作者の提案（オーナー未確認）のままである
 - **名前のある行が決めること:** 項目ごとのあふれる優先の順は行 B8（設計の PR #1327 の問い 1 で決定、実装の 3 つ目で入れる）、ページの積み重ねと戻るボタンは行 NS1、右から左の左右の入れ替えは行 P03b、NVDA での読み上げは行 Q27、AccessKit の LandmarkType は行 AX2 で出る
 
 **ページの積み重ね（行 NS1。Grill は 11 巡目（Issue #918）と、行 NS1 の Grill の 1 巡目（Issue #1325））:** ページを積んで進み、戻るボタンと戻るキーで前のページへ戻る部品である。ナビゲーションの組（行 B5）の NavigationView には入れない（11 巡目）。NavigationView の各中身の中に置く（上の「ナビゲーションの組」の「中身」）。1 巡目の 12 の問いは、2026-12-13 にオーナーがすべて推奨のとおりに決めた（[記録](https://github.com/YUKIKEDA/XylemUI/issues/1325#issuecomment-7665019495)。エージェントの書き起こしである）。PR #1328 のレビューで問い直した問 13〜16 も、同じ日にオーナーがすべて推奨のとおりに決めた（[記録](https://github.com/YUKIKEDA/XylemUI/issues/1325#issuecomment-7665329032)。Issue の記録を正とする）。2 つの記録が書き起こしのとおりだという確認は、エージェントの申告である。オーナーは、セッションの中で選択肢として答えた記録を正とし、申告の形で足りると決めた（PR #1328 の再レビューの B3。[記録](https://github.com/YUKIKEDA/XylemUI/issues/1325#issuecomment-7665555556)）。下では、その項に「問 N で決定」と書く。問 16（名前、見分け方、分け方をまとめて「提案のとおり」）は束ねた問いだったので、決定とは見ず、問 17〜21 として代案を付けて聞き直した（再レビューの B5）。オーナーは同じ日に、すべて推奨のとおりに決めた（[記録](https://github.com/YUKIKEDA/XylemUI/issues/1325#issuecomment-7665555556)）。
@@ -3399,7 +3449,10 @@ public static Element OverflowList(this Element button, Signal<bool> isOpen, Fun
 
 - **形:** 見た目は filled（既定）・filled-alternative・outline・subtle、向きは縦（既定）・横、大きさは small・medium（既定）・large（Fluent v9 の `react-card` の `Card.types.ts` 54〜136 行目）。中の並びとして `CardHeader`（画像、題、説明、操作）・`CardPreview`・`CardFooter` を持つ
 - **押せるカード:** 行 B1 の Button に被せる見た目である（13 巡目）
-- **選べるカード（問い 13 で決定）:** Fluent v9 は、`selected`・`onSelectionChange` を渡すと、角にチェックボックスを出し、カードの押下と Enter で選択を切り替える（`useCardSelectable.ts` 53・82〜90・92〜119 行目）。決定は、行 B2a の Checkbox に被せる見た目にすること（役 CheckBox）で、13 巡目の「押せるカードは Button に被せる」と同じ考え方である。行 B4 の格子の一覧の選択だけで作る形と、持たない形は採らない
+- **選べるカード（問い 13 で決定）:** Fluent v9 は、`selected`・`onSelectionChange` を渡すと、選択を持つ checkbox の input を作り、カードの押下と Enter で選択を切り替える（`useCardSelectable.ts` 53・82〜90・92〜119 行目）。その input は見えない（`useCardStyles.styles.ts` 395〜403 行目の `hiddenCheckbox`、496 行目で付ける）。右上の場所（同 388〜393 行目の `select`、489 行目）は、アプリが渡す `floatingAction` を置く所である。決定は、行 B2a の Checkbox に被せる見た目にすること（役 CheckBox）で、13 巡目の「押せるカードは Button に被せる」と同じ考え方である。行 B4 の格子の一覧の選択だけで作る形と、持たない形は採らない
+  - **チェックボックスの箱（PR #1326 の問い Q1 で決定）:** 箱を描かない。選ばれていることは、カードの選択の背景と枠の色で見せる（Fluent の `hiddenCheckbox` と同じ）。右上に箱を描く形は採らない。決定の記録は https://github.com/YUKIKEDA/XylemUI/pull/1326#issuecomment-7665552104 と https://github.com/YUKIKEDA/XylemUI/issues/1309#issuecomment-7665553285
+  - **キー（PR #1326 の問い Q2 で決定）:** Space（行 B2a の Checkbox のキー）に加えて、カード自身にフォーカスがある時だけ Enter で切り替える（Fluent の `useCardSelectable.ts` 82〜90 行目）。中の部品にフォーカスがある時の Enter は、その部品のものである。Space だけで切り替える形は採らない。決定の記録は上の 2 つのコメント
+  - **中の部品の押下（提案）:** カードの中のフォーカスできる節（ボタンなど）か、その中の節の押下では切り替えない。Fluent v9 も、押下の的がカードの中のフォーカスできる要素の中にあれば切り替えない（`useCard.ts` 62〜77 行目の `shouldRestrictTriggerAction`）
 - **中にフォーカスできるものがある時（問い 14 で決定）:** Fluent v9 は、押せるカードの既定を `no-tab` にし、Tab でカードに止まり、中へは Enter と矢印で入る（`useCard.ts` 11〜16・80〜97 行目。tabster の groupper）。決定は、カードを入れ物のままにし、Tab が中の部品に順に止まる形である（Flutter 3.47.8 の `Card` も意味の入れ物だけ、`packages/flutter/lib/src/material/card.dart` 253〜267 行目）。Fluent の groupper を Primitive にする形は、カードごとに止まる所が 1 つ増え、カードの格子で Tab の回数が倍になるので採らない
 
 **Chip（提案）**
@@ -3674,7 +3727,7 @@ public sealed record DateTimeFieldOptions
   - 中の前と次のボタンと見出しのボタンは役 Button で、名前は行 LC4 の「前の月」「次の月」「年を選ぶ」の類（表示ごと）である。格子は上の Calendar の a11y のまま
 
 - **実装の 2 つ目で決めた細部（決定（問い 1〜8、2026-12-11、オーナーが推奨のとおりに決定、[Issue #1002 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1002#issuecomment-7621638678)））:** 設計が名前と形を決めていなかった所を、次のようにした
-  - 欄は Primitives の `TextField`（役 Edit）で、Enter（`OnSubmit`）、フォーカスが欄の外へ移った時（開いたポップアップの中へ移った時は除く。開く前に読んである）、ポップアップを開く前に読む（Avalonia 12.1.4 の `TogglePopUp` も開く前に読む、`CalendarDatePicker.cs` 685〜698 行目）。読めた日は `"yMd"` で書き直す。読めない時と範囲の外・使えない日は、文字をそのまま残し、値を変えず、`Problem` に書き、欄に `SemanticsStates.Invalid` を付ける（問い 1）。`Required` なら欄に `SemanticsStates.Required` を付ける
+  - 欄は Primitives の `TextField`（役 Edit）で、Enter（`OnSubmit`）、フォーカスが欄の外へ移った時（開いたポップアップの中へ移った時は除く。開く前に読んである。作者の判断、PR #1359。読み直すと、始まりだけを読んで開いた範囲の空の終わりの欄が Invalid になる）、ポップアップを開く前に読む（Avalonia 12.1.4 の `TogglePopUp` も開く前に読む、`CalendarDatePicker.cs` 685〜698 行目）。読めた日は `"yMd"` で書き直す。読めない時と範囲の外・使えない日は、文字をそのまま残し、値を変えず、`Problem` に書き、欄に `SemanticsStates.Invalid` を付ける（問い 1）。`Required` なら欄に `SemanticsStates.Required` を付ける
   - 誤りの文（`Message` と行 LC4 の 5 つの文）は、見せる所が行 B9 のフォームの枠なので、その枠につなぐ PR で入れる（問い 2）。誤りの文だけが使う 4 桁の年の書式 `WithMinimumYearDigits` も、その PR で入れる（入れた。下の「行 B9 とつなぐ PR で決めた細部」）
   - 範囲の欄は 2 つで、名前は Flutter の `dateRangeStartLabel`・`dateRangeEndLabel`（問い 3）。2 つは一緒に読み、片方だけ空なら `Unreadable`、両方空なら値を `null` にする（問い 4。Flutter の `date_picker.dart` 3392〜3399 行目）。欄の間を移っても読まない。打った範囲に使えない日があれば、最初の使えない日で `DisabledDay` にする
   - 開くボタンはフォーカスを取らず（Avalonia の `CalendarDatePicker.xaml` 126 行目の `Focusable="False"`。問い 6）、Tab で止まらない（決定（問い 6 の問い直し、2026-12-11、[Issue #1002 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1002#issuecomment-7621871975)））。APG の「Date Picker Dialog」（2026-12-11 に読んだ）は、開くのを「Choose Date」のボタンの Space・Enter だけにし、文字の欄から開くキーを書かない。そのボタンは HTML の button 要素で Tab で止まると読める（そう書いた文は無い）。選んだ後にボタンの名前を「Change Date, 日付」に替える。XylemUI は、別のボタンを持たない WinUI（microsoft-ui-xaml 3f2cbed の `dxaml/xcp/dxaml/themes/generic.xaml` 14975 行目の欄 `DateText` と 14983 行目の字形 `CalendarGlyph` は、1 つのコントロールの中の飾りで、止まる所は 1 つ）と、ボタンをフォーカスさせない Avalonia（`CalendarDatePicker.xaml` 126 行目）に合わせ、欄の Alt+Down・F4 と支援技術の Expand で開く。Tab の止まりは欄の 1 つで、欄の値は Edit が読まれるので、ボタンの名前は替えない。支援技術には `Expandable` と `Expanded` の役 Button で、`OnExpand`・`OnCollapse` で開閉する。ポップアップのアンカーは欄とボタンの並びで、ポップアップは外の押下を受け止める（`ConsumeOutsidePress`。Select・Flyout と同じ。問い 5）
