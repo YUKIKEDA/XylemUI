@@ -106,6 +106,8 @@
 //   tooltip                    a tooltip over the todo sample: the frame that shows it, and a move with it shown (row P02d2)
 //   popup-kinds                1,000 buttons with a standard popup and one that takes no focus of 10 nodes: the frames that open and
 //                              close each, hover and Tab with it open, and Tab, Esc, and F6 into and out of it (row PP1, PopupKindCost.cs)
+//   progress-ring              1,000 buttons with and without an indeterminate ring that turns each frame: the steady frame's time,
+//                              bytes, and list builds (row B6, ProgressRingCost.cs)
 //   candidates                 a field with a candidate list of 1,000 and one without: a keystroke's frame, the keys that move the
 //                              selected candidate, a composition's update, and the frames that open and close the list (row PP1,
 //                              CandidateCost.cs)
@@ -127,6 +129,9 @@
 //                              drags and keys, the bytes per frame with a drag's press and move frames apart, and the layouts
 //   viewbox                    a viewbox the window's width stretches, over 1,012 nodes of rows of text and boxes: the input,
 //                              layout, and frame stages of a resize, its bytes, and the layouts under the viewbox (row B3)
+//   height-factor [factor|height]  a settings screen of 3,122 nodes whose one section opens by its height factor through a signal
+//                              (factor) or by its height (height): the input, layout, and frame stages, the bytes, and the layouts
+//                              (row L14)
 //   splitview                  a split view's drag over two panes of 5,000 nodes, and its arrow, Enter, and window resize over three
 //                              panes, one keeping pixels: the input, layout, watcher, and frame stages, the bytes, and the layouts
 //                              (row B3, SplitViewCost.cs)
@@ -338,6 +343,7 @@ return scenario switch
     "tooltip" => TooltipCost.Run(),
     "hovercard" => HoverCardCost.Run(),
     "popup-kinds" => PopupKindCost.Run(),
+    "progress-ring" => ProgressRingCost.Run(ringFirst: args.Contains("--ring-first")),
     "candidates" => CandidateCost.Run(),
     "button-press" => ButtonPressCost.Run(),
     "segmented-arrow" => SegmentedArrowCost.Run(),
@@ -350,6 +356,7 @@ return scenario switch
     "slider" => SliderCost.Run(),
     "selection" => SelectionCost.Run(),
     "viewbox" => ViewboxCost.Run(),
+    "height-factor" => HeightFactorCost.Run(args.Length > 1 ? args[1] : "factor"),
     "splitview" => SplitViewCost.Run(),
     "navigation" => NavigationCost.Run(args.Length > 1 && args[1] == "nosize-first"),
     "overflow" => OverflowCost.Run(),

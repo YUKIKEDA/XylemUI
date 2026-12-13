@@ -226,16 +226,21 @@ Rejected:
 
 Decision（行 L14 の Grill。2026-12-12 にオーナーが 6 つの問いすべてを推奨のとおりに決定。Issue #1281 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1281#issuecomment-7650265980 と https://github.com/YUKIKEDA/XylemUI/issues/1281#issuecomment-7650422289 ）:
   `LayoutStyle.HeightFactor`（0〜1、既定 1、範囲外と NaN は init で例外）を、中身から求めた高さにだけ掛ける。測る時にも掛ける。中身は高さが auto の時と同じに並べ、切らない。
-  自分の `MinHeight`・`MaxHeight` は倍率の後で挟み、自分の決まった高さと親が渡した高さは倍率に勝つ。internal だけで、公開のメソッドは持たない。設計書 §3.2「高さの倍率」。
+  中身は自分の `MinHeight`・`MaxHeight` の中で並べ、外すのは親が渡した高さだけである（#1300 のレビューの Q1 の (a)。Issue #1281 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1281#issuecomment-7653122044 ）。
+  倍率を掛けた高さも、padding と border の和より小さくしない（#1300 のレビューの Q2 の (a)。Issue #1281 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1281#issuecomment-7653538267 ）。
+  自分の `MinHeight`・`MaxHeight` は倍率の後でもう一度挟み、自分の決まった高さと親が渡した高さは倍率に勝つ。internal だけで、公開のメソッドは持たない。設計書 §3.2「高さの倍率」。
 
 Reason:
   Flutter の `Align` と同じく、外の制約が倍率の後で勝つ（`rendering/shifted_box.dart` 483〜489 行目）。列の flex が測った高さと layout した高さが一致し、倍率が 1 回だけ掛かる。
   中身は親の高さで押し縮められず、上に揃ったまま現れる。使う部品（行 B3 の Expander・Accordion）は、internal が見える Primitives にある。
 
 Rejected:
-  - 算法の結果の高さに毎回掛ける（行 B3 の設計の PR #1091 の試作）。列の flex は測った高さ（中身 × 倍率）を既知の高さとして渡して layout し直す（`LayoutEngine.Flex.cs` の最後の layout）ので、そこでもう一度掛かり、中身 × 倍率² になる。行 L14 のテスト（実装のブランチ `feat/1281-height-factor` の `tests/XylemUI.Core.Tests/LayoutHeightFactorTests.cs`）は、この形では 18 のうち 10 が落ちる（0・1 と例外と Viewbox の 8 つは通る）
+  - 算法の結果の高さに毎回掛ける（行 B3 の設計の PR #1091 の試作）。列の flex は測った高さ（中身 × 倍率）を既知の高さとして渡して layout し直す（`LayoutEngine.Flex.cs` の最後の layout）ので、そこでもう一度掛かり、中身 × 倍率² になる。行 L14 のテスト（実装のブランチ `feat/1281-height-factor` の `tests/XylemUI.Core.Tests/LayoutHeightFactorTests.cs`）は、この形では 27 のうち 17 が落ちる（通る 10 は、0・1・例外 5 つ・Viewbox・aspect-ratio・最大の下の倍率 1 で、どれも倍率が 2 回掛かる場面を通らない）
   - 自分の `Height`・`MinHeight`・`MaxHeight` を含む最後の高さに掛け、親が渡した高さを外側の高さとして、中身を「渡された高さ ÷ 倍率」で並べる（問い B の (A)）。flex の親は子の `Height`・`MinHeight`・`MaxHeight` を、子を測らずにスタイルから読む（`LayoutEngine.Flex.cs` の項目を作る所）。固定の高さの子に倍率を効かせるには、各親の側でも掛けることになる。Flutter の形とも違う
   - 親が高さを渡した時は、倍率を掛けずにその高さで中身を並べる。中身が flex の列なら、子が縮められる。「中身は算法が置いたまま」（1 巡目の 4）に反する
+  - 中身を並べる時に、自分の `MinHeight`・`MaxHeight` も外す（Q1 の (b)。#1282 で一度設計に書いた形）。`MaxHeight` が 50 で中身が 300 の本体は高さが min(300 × t, 50) になり、t が 1/6 を超えた所で開き終わって見える。縮む flex の列では、t = 0.999 と 1 の間で子の置き場所が飛ぶ。設計は「Flutter の `loosen()` と同じ」と書いたが、`loosen()` は最大を残す（`rendering/box.dart` 215〜218 行目）
+  - 最大だけ残し、最小は外す（Q1 の (c)。Flutter の `loosen()` と同じ形）。倍率 1 の道は最小を残すので、`MinHeight` を持つ列で `FlexGrow` の子が、t = 0.999 と 1 の間で伸び縮みする
+  - 倍率 0 なら、padding と border があっても高さを 0 にする（Q2 の (b)）。列の flex は項目の大きさを padding と border の和より小さくしない（`LayoutEngine.Flex.cs` の仮の大きさ）ので、flex と grid の項目の下限で、倍率を持つ項目だけを例外にすることになる。CSS の箱の規則から外れ、算法 3 つに枝が増える。0 まで閉じる部品は、Flutter の `Expansible` と同じく padding を内側の箱に置けば足りる
   - 幅の倍率も足す（Flutter の `widthFactor`）。使う部品が無い。要る部品が出たら、その行で足す（1 巡目の 1）
   - Flutter と同じく 0 以上で上限を置かない、または試作のとおり 0 を「指定なし」にする（1 巡目の 2）
   - 配置だけに掛け、測る時には掛けない。親が測った高さと layout した高さが食い違う（1 巡目の 3）
@@ -1407,6 +1412,54 @@ Rejected:
 
 ---
 
+## 並びの一部の差し替え（行 P02e3）
+
+Decision（Grill の 1〜3 巡目、Issue #1277。答えは [1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1277#issuecomment-7652160760) と [2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1277#issuecomment-7652237132) と、設計の PR #1297 の [3 巡目](https://github.com/YUKIKEDA/XylemUI/pull/1297#issuecomment-7655910814)）:
+  Core に `ListSignal<T, TKey>`（`Signal.CreateList(items, key)`）を足す。項目とキーと変化を持つシグナルで、操作は範囲の差し替え `Splice(start, removeCount, items)` と全体の置き換え `Set(items)` の 2 つである。キーと位置は要約を持つ B+ 木（zed の `SumTree` の形）に持ち、キーから番号への表は型の 1 つだけにする。`VirtualFor`・`For`・ListBox（グループのあるものを含む）は key の引数の無い別の overload で受け、ツリーは `roots` と `children` で受ける。差し替えはその場で当て、消えたキーの後始末だけを batch の終わりに行う。同じキーは操作ごとに確かめて `InvalidOperationException` を投げ、並びを変えない。ツリーが書く開いた節の集合とチェックの集合は、構造を共有する持続的な集合（HAMT）にする。`Get()` は自分を返し、`ListSignal` は `IReadOnlyList<T>` と構造体の列挙子と版の番号を持ち、`IndexOf` を公開する。キーから葉への表は 85,000 バイト未満の区画に分けた線形 hash にし、要約の木は `ListSignal`（項目の数）と `VirtualFor`（測った長さ）の 2 つにする。batch の中で外して足し直した行の測った長さは batch の中だけの表で戻し、基準の行のキーが外されたら batch の終わりに基準を決める。ツリーは読んだ節ごとのオブジェクトと、節ごとに子の並びを読む Effect を持つ。グループのある ListBox の行の木は項目のキーを持たず、`IndexOf` と項目の数の要約で写す。設計書 §3.4「並びの一部の差し替え」と §13.1「一覧とデータの組」の「大きいツリーの開け閉め」。
+
+Reason:
+  項目の Signal で渡す形は、変化のたびに並び全体を渡し直すので、費用が行の数に比例し、ツリーは約 17,000 行で §11.3 の入力の予算 0.5 ms に届く（`docs/benchmarks/b4f-tree.md`）。WinUI（`controls/dev/Repeater/ViewManager.cpp` 407〜537 行目）、Avalonia 12.1.4（`src/Avalonia.Controls/VirtualizingStackPanel.cs` 344〜385 行目）、GPUI（zed v1.25.3 の `crates/gpui/src/elements/list.rs` 503〜549 行目）は、どれも変化を範囲で受け、その場で番号を直す。WinUI の TreeView の平らな並びは、キーの表を並び自身に持つ（`dxaml/xcp/inc/indexed_list.h` 20〜23・69 行目、`controls/dev/TreeView/ViewModel.h` 34 行目）。
+
+Rejected（1 巡目）:
+  - 口を internal にして Primitives の部品だけが使う（アプリの大きな一覧の書き換えは行の数に比例したまま残る。ListBox は 1 万件の書き換えで入力の段が 159.3〜171.6 µs（`docs/benchmarks/b4e-move.md`）。比べた 3 つは公開している。問い 1）
+  - 任意の並びが実装する変化の知らせのインターフェース（.NET の `INotifyCollectionChanged` の形）（知らされた変化が中身と合うかを Core が確かめられない。前例の TreeDataGrid は変化ごとに事象の引数と `ListSpan` を作る（`HierarchicalRows.cs` 318〜324・333〜353 行目、`914572f`）。問い 2）
+  - GPUI の形で、アプリが自分の並びを渡したまま `VirtualListState` に範囲と数だけを知らせる（正本が 2 つになり、数がずれても気づけない。問い 2）
+  - Flutter の形で、数と「番号の項目」「キーの番号」を返す関数を渡す（`widgets/scroll_delegate.dart` 517〜541 行目）（測った長さをキーで覚える累積の和は、行がどこへ動いたかを知らないと O(n) で作り直す。問い 2）
+  - `INotifyCollectionChanged` の 5 つの操作（Add・Remove・Replace・Move・Reset）（Move と Replace は範囲の差し替えで表せる。Avalonia と WinUI も移動を外して足すこととして扱う。問い 3）
+  - 差し替えを記録して Materialization でまとめて当てる（それまで `FocusIndex`・`PositionOf`・`IndexAt` が古い番号で答える。問い 4）
+  - 変化の範囲を 1 つの覆う範囲にまとめる（離れた 2 つの変化で間の全部を作り直す。問い 4）
+  - WinUI の `indexed_list` の形（64 個までのブロックと始めの位置の目録）（差し込みが O(64 + ブロックの数) で、n に比例する項が残る。設計の PR で B+ 木と並べて測った。どちらも予算に収まり、問い 26 で B+ 木のままにすると決めた。問い 5・26）
+  - 平らな配列を memmove でずらし、累積の和を O(n) で作り直す（費用が行の数に比例し、受け入れに合わない。TreeDataGrid の `List<T>.InsertRange` の形。Flutter の TreeSliver はずらさず、開け閉めのたびに平らな並びを空にして全部を入れ直す（`widgets/sliver_tree.dart` 626〜635 行目）ので、こちらも行の数に比例する。問い 5）
+  - 開いた節の集合の写しと全部の差を残し、受け入れを「変わった行の数と開いた節の数に比例」に書き直す（開いた節が多い木で予算を外れる。問い 6）
+  - 開いた節の集合の公開の型を決め直す（3 巡目の 5 で退けた形に戻る。問い 6）
+  - 子の並びと根の並びの変化を別の行にするか、行の数に比例したまま限界として書く（WinUI の TreeView（`ViewModel.cpp` 1311〜1390 行目）と TreeDataGrid（`HierarchicalRows.cs` 300〜430 行目）は子の変化をその範囲だけで直す。問い 7）
+  - 受け入れの場面を 11,000 と 100,000 行だけ、または 11,000 と約 20,000 行にする（費用が行の数で変わらないことを示せない。問い 8）
+  - 行の外の割り当てを 0 にする（外した葉を持ち続ける。問い 9）
+Rejected（2 巡目）:
+  - 並びはキーを持たず、同じキーの関数を渡した使い手で表を共有する（同じ意味の別のラムダで表が 2 つになる。比べた中に前例が無い。問い 10）
+  - 使い手がそれぞれ表を持つ（hash の時間とメモリが 2 倍になる。問い 10）
+  - 今の `items` の引数で型を見分ける（渡した key が並びのキーと同じかを実行時に確かめることになり、キーを決める所が 2 つになる。Avalonia の `ItemsSourceView.SetSource`（`ItemsSourceView.cs` 268〜287 行目）と WinUI の `InspectingDataSource`（`InspectingDataSource.cpp` 162〜200 行目）は 1 つの引数で型を見分けるが、キーの引数を持たない。問い 11）
+  - `For` を外す、または `VirtualFor` と ListBox だけにしてほかを別の行にする（Avalonia の仮想化しない一覧も範囲の変化を受ける（`Presenters/PanelContainerGenerator.cs` 43〜120 行目）。問い 12）
+  - 同じキーを batch の終わりに確かめて batch の操作を全部戻すか、`ErrorReporting` に知らせて操作だけを捨てる（前者は操作の記録が要り、その場で当てる問い 4 と合わない。後者は書いた側が失敗をその場で知れない。問い 13）
+  - 型の名前を `KeyedList<T, TKey>`（コンストラクタ）か `ListState` にする（前者はシグナルであることが名前から読めず、後者は項目を持たない GPUI の `ListState` と `VirtualListState` に紛らわしい。問い 14）
+  - `InsertRange`・`RemoveRange` の包みを足すか、WinUI の `InsertAt`・`RemoveAt`・`ReplaceAll` にする（前者は同じ働きの口が 3 つになり、後者は 1 つずつの操作で、開け閉め 1 回を範囲 1 つで渡す問い 3 と合わない。問い 15）
+Rejected（3 巡目）:
+  - `IndexOf` を internal にする（WinUI の平らな並び（`controls/dev/TreeView/ViewModel.cpp` 643〜653 行目）と Avalonia の `ItemsSourceView.IndexOf`（`ItemsSourceView.cs` 148 行目）は公開している。問い 16）
+  - batch の中で外して足し直した行の測った長さを捨て、見積もりに戻す（GPUI の `splice` の形、`list.rs` 526〜529 行目。スクロールの高さが並び全体を渡し直した時と違う。問い 17）
+  - 基準の行のキーが外されたら、外した範囲の始めにずれ 0 で置く（GPUI の形、`list.rs` 537〜548 行目。並び全体を渡し直した時と番号が違う。問い 18）
+  - ツリーの今の先行順の配列に要約の B+ 木を重ね、子の並びを 1 つの Effect で読む（子の並び 1 つの変化で、読んだ節の数に比例する費用になり、問い 7 と合わない。問い 19）
+  - 開いた節の集合を、前の集合と変えたキーの鎖にして長くなったら `HashSet` に畳む（引く費用が鎖の長さに比例する。`TKey` に順序が無いので平衡二分木の持続的な集合は作れない。問い 20）
+  - グループのある ListBox の行の木がすべての行のキーを hash に持つ（項目のキーの表がアプリの `ListSignal` の表と合わせて 2 つになり、問い 10 で退けた形になる。問い 21）
+  - チェックの集合の写しを別の行にする（開いた節の集合と同じ種類の写しで、仕組みも同じ。問い 22）
+  - `Get()` が版ごとに読み取り専用の窓のオブジェクトを返す（変化ごとに 1 つ割り当てる。Avalonia の `ItemsSourceView` も元の並びをそのまま持って読む（`ItemsSourceView.cs` 268〜287 行目）。問い 23）
+  - キーから葉への表を HAMT にするか、`Dictionary` にする（HAMT は差し替えごとに O(log n) の割り当てがあり、引くのに数段たどる。`Dictionary` は 11,000 行で約 264 KB の entries の配列が LOH に入り、容量を越えると O(n) で作り直す（WinUI の `indexed_list.h` 448・618 行目の `std::unordered_multimap` と同じ）ので、問い 9 と合わない。問い 24）
+  - 要約の木を 1 つにし、表示ごとの要約の枠を持たせる（同じ並びを 2 つの一覧で見せると枠が増える。GPUI が 1 つの木に高さも持つのは `ListState` が項目を持たないから（`list.rs` 292〜299・503 行目）。問い 25）
+  - 測定を受けて `indexed_list` の形に変える（100 万行で区画の配列と区画の Fenwick 木（それぞれ約 125 KB）が LOH に入り、問い 9 と合わない。差し替えは B+ 木が 3〜43 倍速く、読みの遅れは 1 回 18〜208 ns で予算の 0.05 % 未満（`docs/benchmarks/p02e3-structure.md`）。問い 26）
+  - `Set` で前の並びと中身を比べ、同じなら知らせない（比べるのが O(n) になる。Flutter の `ValueNotifier` も、値を差し替える時は等号で比べるだけで一覧の中身までは比べない、`packages/flutter/lib/src/foundation/change_notifier.dart` 559 行目。提案 A）
+  - ツリーが開いた節の子孫の行を、公開の `Splice` に配列で渡して書く（見えている子孫が約 10,000 を越えるとその配列が LOH に入る。提案 B）
+
+---
+
 ## 文書とコードの表示、チャット（行 DV1・CT1）
 
 Decision（Grill の 13 巡目、Issue #931）:
@@ -1848,6 +1901,77 @@ Known inconsistency（PR #1262 のレビュー、2026-12-12）:
 
 ---
 
+## ページの積み重ね（行 NS1）
+
+Decision（行 NS1 の Grill の 1 巡目、2026-12-13。オーナーが 12 の問いすべてを推奨のとおりに決定。記録は Issue #1325 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1325#issuecomment-7665019495 で、エージェントの書き起こし。PR #1328 のレビューで問い直した問 13〜16 も同じ日に推奨のとおりに決定。記録は https://github.com/YUKIKEDA/XylemUI/issues/1325#issuecomment-7665329032 。2 つの記録が書き起こしのとおりだという確認はエージェントの申告で、オーナーが申告の形で足りると決めた。束ねた問 16 を分けた問 17〜21 も同じ日に推奨のとおりに決定。記録は https://github.com/YUKIKEDA/XylemUI/issues/1325#issuecomment-7665555556 ）:
+  ページの一覧を `Signal<IReadOnlyList<T>>` で受け、行 B3 の `Stack` の上に作る。下のページは隠して Scope を止めて保つ。Alt+←・`Key.BrowserBack`・マウスの XButton1 で戻り、進む履歴は持たない。戻るボタンは別の部品 `BackButton` で、戻れない時は見せたまま使えない。ページは戻るのを止める口を持ち、結果は返さない。フォーカスは進むと中へ、戻ると元へ移す。入れ子では最も近い PageStack が受け、一覧が 1 つなら外へ渡す。止める口が止めた時は、その関数を呼んで外へは渡さない（問 13）。止めている間も戻るボタンは使え、押すと止めた口の関数を呼ぶ（問 14）。ページの外の戻るボタンは、アプリが作る `PageStackLink` で PageStack とつなぐ（問 15）。進むか戻るかは Flutter の `DefaultTransitionDelegate` と同じに見分け、並び替えだけなら動かない（問 17）。最初に見せるページはフォーカスを取らない（問 18）。実装は 4 つの PR に分ける（問 19）。公開の名前は `PageStack`・`GuardBack`・`BackButton`・`PushMotion`／`PopMotion`・`pagestack::GoBack`・文脈 `PageStack`・キー `back`・`PageStackLink`（問 20）。空の一覧は何も見せず戻れない（問 21）。動きは進むと戻るで別々に受け、PageStack は a11y の役を持たない（§13.1「ページの積み重ね」）。
+
+Rejected:
+  - 命令の形の `PushAsync`・`PopAsync`、または宣言と命令の両方を出す（Avalonia 12.1.4 の `src/Avalonia.Controls/Page/NavigationPage.cs` 892・953 行目、Flutter 3.47.8 の `Navigator.push`、`packages/flutter/lib/src/widgets/navigator.dart` 2336 行目）（履歴が部品の中に隠れ、NavigationView の選択と違う持ち方になる。保存と復元に別の口が要る。問 1）
+  - 下のページを捨てて、戻る時に作り直す、またはページごとに選ばせる（WinUI の Frame の既定、`dxaml/xcp/dxaml/lib/NavigationCache.cpp` 79・102 行目）（戻るとスクロールや入力の途中が失われる。行 B3 の `Stack` が隠して止める形をすでに持つ。問 2）
+  - 戻る入力を Alt+← だけにする、または Backspace を足す（マウスの戻るボタンとブラウザーの戻るキーが効かない。Backspace は文字の入力と衝突する。問 3）
+  - 進む履歴を持つ（WinUI の `Frame_Partial.cpp` 278 行目の `GoForwardImpl`）（ページの積み重ねは閲覧の履歴ではない。Flutter の Navigator と Avalonia の NavigationPage も持たない。問 4）
+  - PageStack が戻るボタンと題の帯を持つ（Avalonia の `PART_NavigationBar`・`PART_BackButton`、`NavigationPage.cs` 25〜26 行目）（NavigationView の `PaneHeader` に置けなくなる。帯の形をアプリが変えられない。問 5）
+  - 戻れない時に戻るボタンを隠す、または設定にする（Flutter の `packages/flutter/lib/src/material/app_bar.dart` 1013 行目、Avalonia の `NavigationPage.cs` 2065〜2067 行目）（隠すと題や周りの部品の位置が動く。NavigationView と並べた時に WinUI と違う見え方になる。問 6）
+  - 戻るのを止める口を、移る前のイベントで取り消す形にする、または持たない（Avalonia の `NavigatingFromEventArgs.Cancel`、`NavigationPage.cs` 905〜908 行目）（持たなければ、保存していない入力を失う。イベントの形は、今戻れるかを前もって渡せない。理由はこの PR で足した推論で、上流では確かめていない。問 7）
+  - 進むと `Task<T?>` を返し、戻る時の値で終える（Flutter の `Navigator.push` と `pop`、`navigator.dart` 2336・2806 行目）（宣言の形では、一覧をアプリが書くので、結果もアプリの状態で持てる。問 8）
+  - 進むと戻るでフォーカスを移さない（キーボードの利用者が、見えない下のページにフォーカスを残す。理由はこの PR で足した推論で、上流では確かめていない。問 9）
+  - 入れ子で最も近い PageStack だけが受ける（Flutter の `maybePop`、`navigator.dart` 2756〜2757 行目）（内の PageStack が根のページの時、外へ戻れない。理由はこの PR で足した推論で、上流では確かめていない。問 10）
+  - 進むと戻るで同じ 1 つの動きにする（Fluent と WinUI のページの遷移は、向きで動きが違う。理由はこの PR で足したもので、上流では確かめていない。問 11）
+  - 止める口が止めた時に、外の PageStack へ渡す、または関数を呼んだうえで外へも渡す（問 10 の答えの元の文言）（内のページが保存していない入力を理由に止めている間に外が戻り、内のページごと入力が失われる。Flutter の `maybePop` は止めた時に消費する、`packages/flutter/lib/src/widgets/navigator.dart` 5611〜5613 行目。問 13）
+  - 止めている間は戻るボタンを使えない状態にする（WinUI の `IsBackEnabled`、`controls/dev/NavigationView/NavigationView.idl` 246 行目）（利用者が、止めた理由を聞くダイアログを出せない。Flutter の `BackButton` は止めていても使える、`material/action_buttons.dart` 189・196 行目。問 14）
+  - ページの外の戻るボタンを、Context だけで探す、または Context を広く置く包み `PageStackScope` を足す（Context だけでは NavigationView の `PaneHeader` に置けない。包みは、アプリの木の形を PageStack のために変えさせる。理由はこの PR で足した推論で、上流では確かめていない。問 15）
+  - 進むか戻るかを、新しい最後のページが前の一覧にあったかだけで決める、一覧の長さで決める、またはアプリが向きを渡す（前の 2 つは、並び替えや「[a,b,c] から [a,d]」で Flutter と違う動きになる。向きを渡す形は API が 1 つ増える。Flutter は `packages/flutter/lib/src/widgets/navigator.dart` 1228〜1229・1261〜1262 行目。問 17）
+  - 最初に見せるページがフォーカスを取る（ほかの場所のフォーカスを奪うことがある。Flutter の `didAdd` の `setFirstFocus` は、囲む FocusScope にフォーカスがある時だけ効く、`packages/flutter/lib/src/widgets/routes.dart` 1697〜1700 行目。問 18）
+  - 実装を Issue の元の 3 つ（PageStack と `GuardBack` とキー、BackButton と文言、Fluent）、または Primitives 1 つと Fluent 1 つに分ける（止める口と戻るボタンを別々にレビューできない。問 19）
+  - 名前を Flutter・Avalonia・WinUI に合わせる（`Navigator`・`NavigationPage`・`Frame`、`PopScope`、`ForwardMotion`／`BackMotion`、`pagestack::Pop`、キー `browserback`、`PageStackController`）（Primitives の `Stack` と zed のキーの名前に合わせた形を選んだ。問 20）
+  - 空の一覧を誤りとして報告する（Flutter の `navigator.dart` 3807 行目）（行 B3 の `Stack` は選んだキーが無ければ何も見せず、NavigationView の中身を空にする場面で落ちない。問 21）
+  - ページの変化をライブリージョンで読ませる（フォーカスの移動で新しいページが読まれ、2 回読まれる。理由はこの PR で足した推論で、上流では確かめていない。問 12）
+
+---
+
+## 状態と知らせの組の細部（行 B6）
+
+Decision（設計の PR #1303 の問い 1〜18。2026-12-13 にオーナーがすべて推奨の (a) に決定、https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744 ）:
+  通知の既定の表示時間は OS の設定（Windows の `SPI_GETMESSAGEDURATION`。読めない時は 5 秒）。止めた後の再開では最低 800 ms を残し、窓が非アクティブの間と、モーダルの後ろにある間は時間を止める。置き場所の既定は右下。開く口は `Toasts.Use()` の `ToastHost.Show`。同じ `Key` の通知は足さない。重さ `InfoSeverity` を InfoBar と共有し、警告は Alert、成功は Status。操作を走らせる既定のキーは足さない。進み具合は `ProgressState` を持ち、不定・一時停止・誤りを名前の前の文言で知らせる。Meter は範囲と Low・High・Optimum を持つ。TeachingTip は対象の無い形を持ち、役は Dialog（Modal なし）。進み具合のダイアログは `DialogHost.ProgressAsync` で、待たずに開く。実装の PR は 6 つ。設計書 §13.1「状態と知らせの組」、§6.0 の `IPlatformSettings.MessageDuration`、§7.3「ポップアップの 3 つの種類」。
+
+Reason:
+  WinUI `3f2cbed9`、Fluent v9 `1f59fc2`、Avalonia 12.1.4、Flutter 3.47.8、zed v1.25.3、GTK 4.18.6、Qt v6.12.1 の形を、読み上げ（UIA の役とライブリージョン）、通知を読む時間の利用者の設定（WCAG 2.2 の 2.2.1）、見えるものと操作できるものの一致（§7.3）で比べた。各問いの行は設計書の節と PR #1303 の本文にある。
+
+Rejected:
+  - 通知の既定の表示時間を決まった値にする: Fluent v9 の 3 秒（`react-toast/library/src/state/vanilla/createToaster.ts` 30 行目）、Flutter の 4 秒（`material/snack_bar.dart` 29 行目）、zed の 10 秒（`crates/workspace/src/toast_layer.rs` 15 行目）（OS の「通知を表示する時間」は、読むのに時間の要る利用者のための設定で、決まった値はそれを無視する。WinUI の ToolTip もこの設定を読む、`dxaml/xcp/dxaml/lib/ToolTipService_Partial.cpp` 449〜459 行目。問い 1 の (b)〜(d)）
+  - 再開した時に残りの時間のまま続ける（ポインタを離した直後に消えて読み終えられない。zed は `MINIMUM_RESUME_DURATION` で 800 ms を残す、`toast_layer.rs` 16 行目。問い 2 の (b)）
+  - 窓が非アクティブの間も時間を進める（Fluent v9 の既定 `pauseOnWindowBlur: false`、`createToaster.ts` 28 行目。Flutter と zed も止めない）（利用者が別の窓にいる間に消え、読む機会が無い。問い 3 の (b)）
+  - モーダルの中から出した通知をモーダルの層に置く、または通知をいつもモーダルより手前に置く（手前に置くと、見えるのに操作できない通知になり、§7.3「重なり」の見えるものと操作できるものを一致させる規則と合わない。Flutter も、SnackBar の時間を Scaffold の route が一番上の間だけ数える、`material/scaffold.dart` 616〜627 行目。問い 4 の (b)・(c)）
+  - 置き場所の既定を下の中央（zed、`toast_layer.rs` 232〜240 行目）か右上（Avalonia、`Notifications/WindowNotificationManager.cs` 29〜30 行目）にする（テーマの Fluent v9 の既定 `bottom-end` と合わない。どれも `ToastHostOptions.Placement` で選べる。問い 5 の (b)・(c)）
+  - 通知を宣言の形 `Toast(Signal<bool> isOpen, …)` にする（置いた部品どうしで、窓に 1 つの待ち行列を共有できない。問い 6 の (b)）
+  - 同じキーの通知の中身を置き換える（Fluent v9 の `updateToast`、`createToaster.ts` 75〜84 行目）、またはキーを持たない（キーが無いと、同じ誤りを繰り返し出すたびに 1 つずつ出す待ち行列が伸びる。Fluent v9 は同じ `toastId` の通知を足さない、`createToaster.ts` 105〜110 行目。問い 7 の (b)・(c)）
+  - 通知に重さを持たせず、いつも Status にする（Flutter の SnackBar はライブリージョンの真偽だけ、`material/snack_bar.dart` 828〜830 行目）（InfoBar と同じ重さの規則（問い 9）を通知に当てられない。Fluent v9 の Toast は `intent` を持つ、`useToastContainer.ts` 14〜19 行目。問い 8 の (b)）
+  - 警告と成功をどちらも Status にする、または情報だけを Status にする（Fluent v9。`react-message-bar/library/src/components/MessageBar/useMessageBar.ts` 22〜23 行目、`react-toast/library/src/components/ToastContainer/useToastContainer.ts` 14〜19 行目）（WinUI の InfoBar は誤りと警告を `ImportantAll`、情報と成功を `CurrentThenMostRecent` で知らせる、`controls/dev/InfoBar/InfoBarAutomationPeer.cpp` 45〜56 行目。問い 9 の (b)・(c)）
+  - 通知の操作を走らせる既定のキーに zed の `shift-alt-enter` を足す（`assets/keymaps/default-windows.json` 654 行目）（中へは §7.3 の Tab と F6 で入れる。既定の行を増やすと、アプリのキーと重なりうる。問い 10 の (b)）
+  - 進み具合に一時停止と誤りの状態を持たせない（色だけでは読み上げに伝わらない。WinUI の ProgressBar は `ShowPaused`・`ShowError` を名前に出す、`controls/dev/ProgressBar/ProgressBarAutomationPeer.cpp` 42〜63 行目。問い 11 の (b)）
+  - 不定の時に `Range` を書かないだけにする（Fluent v9、`react-progress/library/src/components/ProgressBar/useProgressBar.tsx` 83〜85 行目）（役と名前だけが読まれ、不定であることが伝わらないと見ている。未確認で、実装の 1 つ目の PR でオーナーが Narrator で確かめる。WinUI は名前の前に状態の文言を付ける、`ProgressBarAutomationPeer.cpp` 57〜59 行目。問い 12 の (b)）
+  - Meter に範囲だけを持たせる、または 0〜1 だけにする（行 CH1 のゲージが色の帯を要る。GTK の `GtkLevelBar` は low・high・full の区切りを持つ、`gtk/gtklevelbar.c` 1052〜1054 行目。問い 13 の (b)・(c)）
+  - TeachingTip の対象を必須にする（WinUI の `Target` は省ける、`controls/dev/TeachingTip/TeachingTip.idl` 104 行目。問い 14 の (b)）
+  - TeachingTip の役を WinUI の形（light dismiss がオンなら Window、オフなら Pane、`controls/dev/TeachingTip/TeachingTipAutomationPeer.cpp` 17〜26 行目）にする（同じ部品の役が設定で変わる。WinUI が開いた時に出す通知のイベントは、XylemUI では行 AX5 まで出せない。問い 15 の (b)）
+  - 進み具合のダイアログを宣言の形 `ProgressDialog(isOpen, value, onCancel)` にする（閉じる時と取り消しを、アプリが毎回つなぐことになる。問い 16 の (b)）
+  - 進み具合のダイアログを Qt と同じく既定で 4,000 ms 待ってから出す（`qprogressdialog.cpp` 32・710〜720 行目）（待つ間はモーダルが無く、利用者が作業の途中の窓を操作できる。問い 17 の (b)）
+  - 実装を Primitives の 1 つと Theme.Fluent の 1 つの PR にまとめる（部品ごとに前に要る行が違い、全体が行 B7 の実装の 4 つ目を待つ。問い 18 の (b)）
+
+Decision（設計の PR #1303 の問い 19〜22。2026-12-13 にオーナーが 1 問ずつ推奨の (a) に決定、https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7655075840 ）:
+  `ProgressDialogOptions` は `Message`・`CancelLabel`・`Dialog` を持つ。取り消しを押すと `CancellationToken` を取り消し、ボタンを使えなくし、作業が終わるまで開いたままにする。作業の例外はダイアログを閉じてから返す `Task` に載せ、`OperationCanceledException` は取り消し済みにする。§13.1 の「型の細部」は、書いたとおりに決める。
+
+Reason:
+  取り消しの後も作業が終わるまで窓に操作を届かせない（問い 17 と同じ）。作業の例外の中身を、`await` した側がそのまま受ける。
+
+Rejected:
+  - 取り消しのボタンを持たない形を選べる `Cancelable` を足す（問い 16 の「取り消しで `CancellationToken` を取り消す」を選べる形に広げる。問い 19 の (b)）
+  - 取り消しを押すとすぐ閉じ、作業は裏で終わらせる（作業が終わる前に窓を操作できる。問い 20 の (b)）
+  - 作業の例外を飲み込み、結果の値（終わった・取り消した・失敗した）を返す（例外の中身を失う。問い 21 の (b)）
+  - 型の細部を項ごとに問う、または決めずに実装の PR で問う（方針から外れる項が無く、実装の PR が細部を待たずに進める。問い 22 の (b)・(c)）
+
+---
+
 ## タッチとペン
 
 Decision:
@@ -2212,6 +2336,33 @@ Decision（チップの持ち主、行 B11。Grill の 13 巡目、Issue #931）
 
 Reason:
   振る舞いを持つ形は、その振る舞いを持つ行に置く（§13.1「同じ機能は 1 つに数える」）。zed v1.25.3 の `Chip` も、押す口を持たない見た目だけの部品である（`crates/ui/src/components/chip.rs` 14〜25 行目）。
+
+Decision（行 B11 の設計の PR #1316 の問い 1〜19、2026-12-13 にオーナーがすべて推奨のとおりに決定。Issue #1309 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1309#issuecomment-7656817005 ）:
+  B11 は揃えの口を足さない。`Margin` は `Padding` と同じ 3 つの多重定義で負の値を許し、`Absolute(left, top, right, bottom)` は 1 つの呼び出し、並びの逆順は `.Reverse()`、辺は物理の辺で受ける。在席の印の隙間は Core に足す円を抜く切り抜きで作る。頭文字は Fluent v9 の `getInitials`、Avatar は役 Image の節。重ねたアバターは数で溢れを分け、spread・stack・pie を持ち、「+N」は汎用の `Primitive.OverflowList` で、一覧の面だけがフォーカスを取る。区切り線は役 Separator。選べるカードは行 B2a の Checkbox に被せる見た目で、カードは入れ物のまま。キーの表記はキーごとの箱で、動作も受けてキーマップから引き、行 B8 はそれを使う。実装は 5 つの PR（設計書 §13.1「そのほかの組」）。
+
+Reason:
+  B11 の部品が要るのは公開済みの容器の揃えだけで、zed の重ねたアバターも `items_center` だけを使う。Mica の窓と画像の上では、背景の色の輪が後ろと合わない。テーマは Fluent v9 の値と形を写す。
+
+Rejected:
+  - B11 が `AlignSelf` だけを足す（B11 の部品が使わない口を足し、行 P02h の組を割る。問い 1）
+  - `auto` の余白を持つ（同じ置き方に 2 つの書き方ができる。問い 2）
+  - `.Absolute()` と `.Inset()` を分ける（`Inset` だけで relative のずらしを黙って許す。問い 3）
+  - `RowReverse(...)`・`ColumnReverse(...)` を足す（並びの関数が 4 つになる。問い 4）
+  - 論理の辺（start・end）で受ける（`Padding` と辺の名前が食い違う。右から左は行 P03b。問い 5）
+  - 印に後ろの面の色の輪を描く（zed。Mica と画像の上で色が合わない。問い 6）
+  - WinUI の頭文字の規則（最初と最後の語。テーマは Fluent v9 を写す。問い 7）
+  - Avatar を役 Text にする（WinUI）か、節を作らない（Flutter）（在席の状態が絵からしか読めない。問い 8）
+  - 幅で溢れを分ける、または両方を持つ（幅を変えるたびに「+N」の数が変わる。問い 9）
+  - 「+N」の一覧で各人がフォーカスを取る（押す口の無い所に止まる所が増える。問い 10）
+  - pie を除く（Fluent v9 の部品がそろわない。問い 11）
+  - 区切り線の節を作らない（Flutter、zed。中身のある区切り線が見出しの役を失う。問い 12）
+  - 選べるカードを行 B4 の格子の一覧の選択だけで作る、または持たない（単独の選べるカードが作れない。問い 13）
+  - Fluent の groupper を Primitive にする（カードの格子で Tab の回数が倍になる。問い 14）
+  - キーの表記を文字だけで並べる（WinUI、zed。今の `ToDisplayString` で既に出せる。問い 15）
+  - キーの表記が `KeyBinding` と `Keystroke` だけを受ける（利用者がキーを変えても付いていかない。問い 16）
+  - キーの表記を行 B8 が持つ（見た目が 2 つになる。問い 17）
+  - 実装を 3 つの PR にする（1 つの組の golden と a11y を PR ごとに見られない。問い 18）
+  - 重ねたアバター専用の `AvatarGroupOverflow`（Primitives は見た目と用途を持たない。問い 19）
 
 Decision（チャートの置き場、行 CH1。Grill の 13 巡目、Issue #931）:
   チャートは、ほかの部品と同じく Primitives とテーマに置く。ゲージは行 B6 の Meter の見た目、スパークラインは行 B6 の「数値の強調」と同じくテーマだけの部品にする。
