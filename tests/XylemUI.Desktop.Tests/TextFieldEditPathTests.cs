@@ -524,7 +524,8 @@ public sealed class TextFieldEditPathTests
     /// <summary>
     /// A field of many lines puts a vertical scroll bar over its text, as its options say, and the wheel scrolls it; a field of one
     /// line has no bar, and the wheel does not scroll it (design §13.1, "The parts that take scroll bars", question 3 of the fifth PR
-    /// of row B10).
+    /// of row B10). The bar is no node of the accessibility tree: an edit holds no children there (design §4.4.1), as WinUI's
+    /// TextBox keeps its scroll viewer out of UI Automation.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -532,12 +533,13 @@ public sealed class TextFieldEditPathTests
     ///   bar that never shows. A field of one line holding 60 "n" (wider than its 300 px).
     ///
     /// Steps:
-    /// - Read the scroll bars of each field and the parent of the first. Scroll each field of many lines to the top. Send a wheel of
-    ///   20 down at (100, 20) over each field, pump, and read its position.
+    /// - Read the edit's pinned children (the bars) of each field, and the scroll bars in each accessibility tree. Scroll each field
+    ///   of many lines to the top. Send a wheel of 20 down at (100, 20) over each field, pump, and read its position.
     ///
     /// Expected:
-    /// - Many lines: one bar, a child of the edit, and the position 20 after the wheel; with the bar that never shows, no bar, and
-    ///   the position 20 all the same. One line: no bar, and the position the same before and after the wheel.
+    /// - Many lines: one pinned child, the bar, in the accessibility tree of the role ScrollBar nowhere, and the position 20 after
+    ///   the wheel; with the bar that never shows, the same (the bar is there, not shown), and the position 20 all the same. One
+    ///   line: no pinned child, and the position the same before and after the wheel.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -555,21 +557,33 @@ public sealed class TextFieldEditPathTests
             }
         );
         await using Field single = await Field.StartAsync(Signal.Create(new string('n', 60)));
-        IReadOnlyList<Element> bars = many.App.FindByRole(SemanticsRole.ScrollBar);
-        int neverBars = never.App.FindByRole(SemanticsRole.ScrollBar).Count;
-        int singleBars = single.App.FindByRole(SemanticsRole.ScrollBar).Count;
+        (int Pinned, int Accessible) manyBars = Bars(many);
+        (int Pinned, int Accessible) neverBars = Bars(never);
+        (int Pinned, int Accessible) singleBars = Bars(single);
 
         Vector2 singleBefore = single.App.Tree.ScrollOffsetOf(single.Edit);
         float manyAfter = Wheeled(many, top: true);
         float neverAfter = Wheeled(never, top: true);
         _ = Wheeled(single, top: false);
 
-        Assert.Equal(many.Edit, many.App.Tree.Nodes.GetRef(Assert.Single(bars).Node).Parent);
-        Assert.Equal(0, neverBars);
-        Assert.Equal(0, singleBars);
+        Assert.Equal((1, 0), manyBars);
+        Assert.Equal((1, 0), neverBars);
+        Assert.Equal((0, 0), singleBars);
         Assert.Equal(20, manyAfter, 0.01f);
         Assert.Equal(20, neverAfter, 0.01f);
         Assert.Equal(singleBefore, single.App.Tree.ScrollOffsetOf(single.Edit));
+
+        static (int Pinned, int Accessible) Bars(Field field)
+        {
+            int pinned = 0;
+            UiTree tree = field.App.Tree;
+            for (NodeHandle child = tree.Nodes.GetRef(field.Edit).FirstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
+            {
+                pinned += tree.Nodes.GetRef(child).Layout.Style.Pinned ? 1 : 0;
+            }
+
+            return (pinned, field.App.FindByRole(SemanticsRole.ScrollBar).Count);
+        }
 
         static float Wheeled(Field field, bool top)
         {
