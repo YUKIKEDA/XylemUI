@@ -39,7 +39,8 @@ public sealed class FluentDocumentTabsTests
     ///
     /// Expected:
     /// - Every tab is 240 wide with 2 tabs (the most), 230.67 with 3 (the 700 less the 4 that each end of the tabs keeps, shared
-    ///   by 3), and 100 with 12 (the least; the tabs overflow).
+    ///   by 3), and 100 with 12 (the least; the tabs overflow): WinUI's clamp of the room shared by the tabs between 100 and 240
+    ///   (TabView.cpp lines 1180 to 1230).
     /// </remarks>
     /// <param name="count">The number of tabs.</param>
     /// <param name="width">The width each tab takes.</param>
