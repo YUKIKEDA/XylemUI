@@ -1542,7 +1542,8 @@ public sealed record CheckRowOptions
 // XylemUI.Core の Elements に足す。形は Q19 で決定（ScrollState と同じ、付ける状態の形）。§3.4.1「layout が出す値を Signal に書く時」
 public sealed class LayoutSizeState
 {
-    public IReadOnlySignal<Size> Size { get; }   // 付けたノードの border box の大きさ（論理画素）。layout の後に書き、等しい値は書かない
+    public IReadOnlySignal<Size> Size { get; }   // 付けたノードの border box の大きさ（論理画素）。layout の後に書き、等しい値は書かない。
+                                                 // 隠して layout から外れたノードには書かず、最後の大きさを残す（実装の 1 つ目の問い A）
 }
 public static Element LayoutSize(this Element element, LayoutSizeState state);   // 別のノードに付いていた状態は、このノードへ移る
 
@@ -1668,7 +1669,7 @@ public sealed record TabOverviewOptions
 
 - **モード（Q1 で決定）:** `Mode` は `Auto`・`Left`（左）・`LeftCompact`（左の細い形）・`LeftMinimal`（左の最小）・`Top`（上）で、既定は `Auto` である。`Auto` は部品自身の幅で、`ExpandedModeThreshold`（1008）以上なら左、`CompactModeThreshold`（641）未満なら最小、その間なら細い形にする。WinUI も既定は Auto で（`NavigationView/NavigationView.idl` 261〜262 行目）、閾値は 641 と 1008（同 176〜181 行目）、自分の `SizeChanged` の幅で `UpdateAdaptiveLayout` を呼ぶ（`NavigationView/NavigationView.cpp` 200・1550〜1554 行目、決め方は 1642〜1671 行目）。Avalonia の `DrawerPage` は閾値を 1 つだけ持ち、既定の 0 は切り替えない（`Avalonia.Controls/Page/DrawerPage.cs` 88〜89・1031〜1036 行目）。Flutter の `NavigationRail` は、広げるかどうかをアプリの bool で受ける（`material/navigation_rail.dart` 143 行目）
   - 幅は Core の `LayoutSizeState`（Q19）で読み、`Computed` で 3 つの区分に変えて、区分が替わった時だけ木を変える（Q19）。木の形（帯から Drawer へ）が変わるので layout の中では決められず、区分をまたぐフレームだけ同じフレームでもう一度 layout する（Q20。§3.4.1「layout が出す値を Signal に書く時」）。窓の幅で決めないのは、ほかのパネルと並べた時に閾値がずれるためである
-  - `LayoutSizeState` は部品の根のノードに付ける（[レビューの後の 8 項の問い](https://github.com/YUKIKEDA/XylemUI/pull/1262#issuecomment-7647650335)で決定）。根の幅は親が渡す幅で決まり、帯か Drawer かに依らないので、区分を替えた後の 2 回目の layout で幅は変わらず、繰り返しは 2 回目で終わる。アプリが根の幅を区分に依らせると、区分が 1 回の layout ごとに替わり得る。その時は §3.4.1 の上限（10 回）で止まり、残りは次のフレームに回る
+  - `LayoutSizeState` は部品の根のノードに付ける（[レビューの後の 8 項の問い](https://github.com/YUKIKEDA/XylemUI/pull/1262#issuecomment-7647650335)で決定）。根の幅は親が渡す幅で決まり、帯か Drawer かに依らないので、区分を替えた後の 2 回目の layout で幅は変わらず、繰り返しは 2 回目で終わる。アプリが根の幅を区分に依らせると、区分が 1 回の layout ごとに替わり得る。その時は §3.4.1 の上限（最初の layout を含めて 10 回。実装の 1 つ目の問い B で決定、[Issue #1258 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7650786893)）で止まり、残りは次のフレームに回る。隠したタブの中の NavigationView には大きさを書かず、最後の幅を残すので、隠しても形は替わらない（問い A、同じコメント）
   - 0 の幅（最初の layout の前）は、WinUI と同じく最小の形にしない（`width > 0 && width < CompactModeThresholdWidth()`、`NavigationView.cpp` 1651 行目）。最初の layout の前の区分は細い形として作る（PR の問い 1 で決定）
 - **ペインの形（Q2 で決定）:** 左の形は、行 B3 の SplitView の上に、場所を取るペイン（`OpenPaneLength`）として置き、中身を押す。左の形で閉じると、細い帯（`CompactPaneLength`）に縮み、やはり中身を押す。細い形は細い帯を場所を取って置き、開くと、細い帯の上に行 B7 の Drawer（モーダル）として開いたペインを重ねる。最小の形は帯を持たず、開くと Drawer として重ねる。WinUI は Compact を `CompactOverlay`、Expanded を `CompactInline`、Minimal を `Overlay` にし（`NavigationView.cpp` 3172〜3186 行目）、重ねる形は押下で閉じ（2069〜2073 行目）、Tab をペインの中に閉じ込める（5111〜5131 行目）。Fluent v9 の `Drawer` の `type` は `'inline' | 'overlay'`（`react-drawer/library/src/components/Drawer/Drawer.types.ts` 20 行目）で、NavDrawer はその上にある
   - WinUI と違う所: WinUI は重ねたペインの後ろを暗くしない。B7 の Drawer は、一番下のモーダルとして背景を塗る（下の「ダイアログとフライアウトの組」の「重ねた時の背景」）。Drawer の背景の押下と Esc で閉じ、フォーカスを Drawer の中に閉じ込めるのは B7 のとおりである
@@ -1854,7 +1855,7 @@ public sealed record TabOverviewOptions
 - **確かめ方:** 入力は §12.4 のキーとポインタの注入で入れる
   - `XylemUI.Core.Tests`: `LayoutSizeState` の書く時と等しい値を書かないこと、付け替え、同じフレームの layout の繰り返しと上限、木を変える Effect が読む `ScrollState` の範囲と `VisibleRange` も同じフレームで繰り返されること（PR の問い 4）、Overflow の両方の向きと `OverflowKeep`、隠した子が描かれず当たらず Tab で止まらず a11y の木に無いこと、`SemanticsCurrent` の 7 つの値が節に書かれること
   - `XylemUI.Primitives.Tests`: キーの表の各行（修飾キーごと、端の動き）、Shift の付いた形（Shift+Tab が Tab の逆に入ること、表の矢印・Home・End・Enter・Space に Shift が付いた時はどの部品も受けず、キーが祖先へ渡ること。[レビューの後の 8 項の問い](https://github.com/YUKIKEDA/XylemUI/pull/1262#issuecomment-7647650335)）、モードの区分と閾値、開閉の状態の 3 つの規則（Q21）と「利用者が閉じた」の印の付け外し、上の形で `PaneOpen` を読まず書かないこと（P12）、Drawer の Esc と背景の押下で閉じること（Q2）、Drawer で子を持たない項目を選ぶと閉じること、子の Flyout が子を持たない項目を選んだ時だけ閉じること（P14）、選択の null と選んだキーが一覧から消えると null になること（PR の問い 2）、隠れた項目のフォーカスが「その他」のボタンへ移ること（PR の問い 3）、子を持つ項目の押下と祖先の印、上の形のあふれの入れ替え、BreadcrumbBar の隠す順と最後の項目の押下、PipsPager の `MaxVisiblePips`・`Wrap`、PagerControl の 4 つの形と `Auto` の閾値と番号の列の省き方と -1、a11y の表の役と状態と関係
-  - 今の「範囲を読んだ Effect の木の変化は次のフレームに回る」形を前提にした既存のテスト（`XylemUI.Core.Tests` の `ScrollRangeReuseTests`、`XylemUI.Desktop.Tests` の `VirtualListTests`）は、Core の実装の 1 つ目で、同じフレームの期待に書き直す
+  - 「範囲を読んだ Effect の木の変化は次のフレームに回る」形を前提にした既存のテストは、Core の実装の 1 つ目で調べると無かった。`XylemUI.Core.Tests` の `ScrollRangeReuseTests` は範囲を書く回数と値だけを確かめ、木を変える Effect を持たない。`XylemUI.Desktop.Tests` の `VirtualListTests` も、範囲を読む Effect で木を変えない。同じフレームの期待は、`XylemUI.Core.Tests` の `LayoutSizeTests` に足した（範囲と `VisibleRange` を読む Effect の場合を含む）
   - `XylemUI.Desktop.Tests`: UIA のクライアントで、項目の AriaProperties の `current=page`、Stepper の段の `current=step`、PipsPager の点の SelectionItem を読む
   - 実機: Narrator が `aria-current` を読み上げるかを、オーナーが確かめる（Issue #1258 の Scope。NVDA は行 Q27）。結果は Issue #1258 に書く
   - `XylemUI.Theme.Fluent.Tests`: 表の値、ハイコントラストの上書き
@@ -2166,7 +2167,7 @@ public readonly record struct DialogSurface(Element? Title, Element? Message, El
   - 窓との余白の既定は、面の余白と同じ 24 px にする（決定（[PR #1067 の問い 4](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7437587461)）。Flutter の既定は横 40・縦 24（`material/dialog.dart` 32 行目）、Fluent v9 は窓の幅が 480 px 以下で面を窓の幅に広げる）
   - Flyout とホバーカードの面の値と、ボタンの並びでの `Fluent.Button` の見た目の種類（既定のボタンは `Primary`、壊す印のボタンの色）は、Fluent v9 の `react-popover` と `react-dialog` の styles を、実装の 6 つ目の前に読んで、ここに表で足す。表の値は、どれも Fluent v9 のコミット `1f59fc2` で読んだ（スパイク S4）
   - `await` の API の Fluent の面は、題を `DialogTitle`、本文を `DialogDescription` で包む
-- **見た目の口:** Primitives の部品は見た目を持たない（§13.1）。アプリが見た目を渡す所は、`Dialog`・`Flyout`・`Drawer`・`HoverCard`・`Popconfirm` の `content`（返した要素がそのまま面になる）、`DialogButtonsOptions.Button`、`DialogPresenter` の 2 つのメソッドである。テーマの無いアプリの `await` の API は、`DialogPresenter.Current` の既定値（見た目の無い presenter。題・本文・中身・並びを縦に並べるだけの箱）で出る
+- **見た目の口:** Primitives の部品は見た目を持たない（§13.1）。アプリが見た目を渡す所は、`Dialog`・`Flyout`・`Drawer`・`HoverCard`・`Popconfirm` の `content`（返した要素がそのまま面になる）、`DialogButtonsOptions.Button`、`DialogPresenter` の 2 つのメソッドである。テーマの無いアプリの `await` の API は、`DialogPresenter.Current` の既定値（見た目の無い presenter。題、本文と中身を入れたスクロールの箱、並びを縦に並べる。上の「実装の 5 つ目で決めた細部」の問い 4）で出る
 - **options の record の `ToString`:** 上の options の record と `DialogButton<T>`・`DialogButtonLook`・`DialogSurface`・`AboutInfo`・`LicenseEntry`・`DialogRequest<T>` は、§0.1「record の文字」の形の `ToString` を書く（行 TH3）
 - **引数の確かめ:** null の関数・シグナル・一覧・文字は `ArgumentNullException`。`HoverCardOptions` の 2 つの時間が負なら、init アクセサーで `ArgumentOutOfRangeException`。上の「API の形」のボタンの数と種類の規則に反すれば `ArgumentException`
 - **スレッド:** 部品の関数は、ほかの `Element` を作る関数と同じく UI スレッドで呼ぶ（§2.12）。`DialogHost` も同じ
@@ -2179,6 +2180,17 @@ public readonly record struct DialogSurface(Element? Title, Element? Message, El
   - 動き: 面と背景の動きは、ポップアップの枠の動き（`PopupOptions.Motion`）とは別に、`PopupBlock` が開くたびに作る `Presence` で動かす。両方が去った時にポップアップを閉じる
   - `await` の形の見た目の値（問い 8）: 背景・動き・余白・背景の押下は、呼ぶ所の `Dialog`（`DialogRequest`・`MessageOptions`・`ConfirmOptions`）があればそれ、無ければ `DialogPresenter.Dialog`、それも無ければ無し（背景も動きも無く余白 0）。値は丸ごと取り、項目ごとには混ぜない。`Kind` はダイアログ自身のものを使う。Flutter の `showDialog` の `barrierColor` が引数、`DialogTheme`、テーマの順に取るのと同じ（`material/dialog.dart` 1626・1655〜1658 行目）
   - 1 つのダイアログの 2 つのボタンの並び（問い 10）: 並びを作った順に持ち、生きている一番新しい並びがキーを受ける。一番新しいものが消えたら、前のものに戻る。`Show` は新しい部分を作ってから古い部分の Scope を破棄する（`src/XylemUI.Core/Elements/ShowBlock.cs` 155〜191 行目）ので、2 つ目で例外を投げる形では、並びを入れ替えるだけのアプリが壊れる
+- **実装の 5 つ目で決めた細部（決定（実装の 5 つ目の問い 1〜6、2026-12-12、オーナーが推奨のとおりに決定、[Issue #1065 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7646331256)））:** 上の項が書いていなかった所を、実装の 5 つ目で次のとおりにした
+  - `PromptAsync` の `message`（問い 1）: 本文の `Field` のラベルにする。欄の名前（labelled-by）になり、ダイアログの説明（described-by）にはしない。`DialogSurface` の `Message` は `null` で、`Content` が `Field` である。Qt の `QInputDialog` もラベルを欄の buddy にし（qtbase v6.10.3 の `src/widgets/dialogs/qinputdialog.cpp` 212 行目。v6.12.1 でも同じ行）、欄の a11y の名前は buddy の文字である（`src/widgets/accessible/qaccessiblewidget.cpp` 43〜56・333 行目）。説明にもすると、開いた時と欄のフォーカスで 2 回読まれる
+  - About の中身（問い 2）: 題は `aboutListTileTitle`（アプリの名前）で、中身では名前を繰り返さない。中身は、アイコンと、その横に縦に並べた版・細則・Web サイトである。版と細則の文字は `DialogDescription` で包み、開いた時に読まれる。Web サイトは §4.8「URI を開くリンク」の `Link(uri)` で、文字は `uri.OriginalString`、押すと `Launcher` で開く。Flutter の `AboutDialog` は題を持たず、中身に名前・版・細則を縦に並べる（`material/about.dart` 421〜443 行目）
+  - About のボタン（問い 3）: 「閉じる」は `Cancel` の種類で、`IsDefault` も立てる。Enter と Esc で閉じ、`MessageAsync` の 1 つのボタンと同じである。「ライセンスを見る」は `Affirmative` である。Flutter の 2 つの `TextButton` は既定を持たない（`material/about.dart` 446〜469 行目）。重ねるライセンスのダイアログは、題が `licensesPageTitle`、中身がパッケージごとの名前と本文の文字、ボタンが「閉じる」（`Cancel`・既定）1 つで、役は Dialog である
+  - 長い中身（問い 4）: 見た目の無い presenter も、本文と中身をスクロールの箱に入れる（上の「大きさ」）。`await` の API のダイアログと About とライセンスのダイアログの全部に効く。箱はキーボードでもスクロールできるよう、スクロールできる間（中身が箱より高い間）だけフォーカスを取る（下の「フォーカスと返す文字」の問い 7）
+  - About の `options` が `null` の時（問い 5）: 宣言した場所の `DialogPresenter.Current` の `Dialog`、それも無ければ無しである（`await` の形の PR #1107 の問い 8 と同じ順）。`Kind` は読まず、どちらのダイアログも Dialog である。重ねるライセンスのダイアログも同じ値を使う。About の面とボタンも宣言した場所の `DialogPresenter.Current` で作る（Popconfirm の PR #1137 の問い 2 と同じ口）
+  - 測ることと大きさ（問い 6）: E2E に場面 `prompt` を足して、下の「測ること」の 7 を測る。`PromptAsync` と About を使う sample は無いので、6 の大きさは E2E の実行ファイルの前後と ILC の map の内訳で書く
+  - **フォーカスと返す文字（決定（PR #1264 の問い 7・8、2026-12-12、オーナーが推奨のとおりに決定、[PR #1264 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1264#issuecomment-7647423158)））:**
+    - スクロールの箱は、スクロールできる間（中身が箱より高い間）だけフォーカスを取る（問い 7）。いつも取ると、本文に止まりの無いダイアログの最初のフォーカス（上の「最初のフォーカス」）が既定のボタンでなく箱に行き、短いダイアログにも Tab の止まり先が増える。上流は箱を Tab の止まり先にしない。WinUI の ScrollViewer の既定は `IsTabStop=False` で（microsoft-ui-xaml `3f2cbed9` の `dxaml/xcp/dxaml/themes/generic.xaml` 8029 行目）、ContentDialog の本文の `ContentScrollViewer` も同じである（8569〜8574 行目）。Avalonia 12.1.4 の `Focusable` の既定は false で（`src/Avalonia.Base/Input/InputElement.cs` 24〜25 行目）、ScrollViewer は中にフォーカスがある時の PageUp・PageDown だけを受ける（`src/Avalonia.Controls/ScrollViewer.cs` 797〜808 行目）。Flutter 3.47.8 のキーのスクロールは、フォーカスを囲む `Scrollable` か `PrimaryScrollController` が受ける（`widgets/scrollable_helpers.dart` 410〜421 行目）。XylemUI のキーのスクロールはフォーカスのあるノードからの経路の箱だけが受けるので、止まり先の無い長い本文をキーでスクロールするには、箱がフォーカスを取る必要がある（問い 4）
+    - `PromptAsync` は欄の文字を削らずにそのまま返す（問い 8）。`Validate` が見る文字と返る文字が同じになり、空白に意味のある値も受けられる。削るかはアプリが決める。Qt の `QInputDialog::getText` も `textValue()` をそのまま返す（qtbase v6.10.3 の `src/widgets/dialogs/qinputdialog.cpp` 674〜678・1153〜1154 行目。v6.12.1 でも同じ行）。肯定のボタンは既定で、値は `null` でない仮の値である。押した時に欄の文字に置き換える。既定にするのは、Enter で肯定を押す決定（PR #1067 の問い 10）のとおりである
+  - **実装の選び方（外から見える振る舞いは上の「大きさ」のとおりで、問いにしない）:** ダイアログの面（内容の箱）を縦の flex にした。題とボタンの並びの間のスクロールの箱が、面の上限まで縮むためである。中身が面に収まる時の置き方は変わらない。宣言のダイアログを開く layout は、算法が走るノードが 57 から 69 になり、+5.0 µs だった（`docs/benchmarks/b7-prompt.md`）
 - **測ること（1 巡目の 19 で決定。`bench` の規則のとおり、NativeAOT の Release で交互に 3 回以上、各側の最良）:**
   1. 1,000 ボタンの場面でダイアログを開くフレーム（作る・レイアウト・描く）の時間と割り当て
   2. ダイアログを開いたままの定常のフレームの割り当て 0
@@ -2186,6 +2198,7 @@ public readonly record struct DialogSurface(Element? Title, Element? Message, El
   4. 開く・閉じる動きの間のフレームの割り当て 0（背景と面を別に動かした時）
   5. `ConfirmAsync` 1 回の割り当ての数と大きさ（`Task` と待ち合わせのため 0 にはならない。数を書く）
   6. NativeAOT の実行ファイルの増分（この組を使う sample の前後。ILC の map で）
+  7. 実装の 5 つ目（決定（[実装の 5 つ目の問い 6](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7646331256)））: 場面 `prompt` で、1,000 ボタンの上で `PromptAsync` を開くフレーム（作る・レイアウト・描く）、開いたままのフレームと Tab の割り当て 0、欄に 1 字打つフレーム（`Validate` 無しと、誤りを出した後に打つたびに検証し直す時）の時間と割り当て、`PromptAsync` 1 回の割り当て（`ConfirmAsync` との差と dotnet-trace の物の数）、About を開くフレームと 1 回の割り当て。記録は `docs/benchmarks/b7-prompt.md` である
 - **残っていること（結果は Issue #1065 の「Result」に書く）:** S1〜S3 は実装の 1 つ目の前に、S4 と S5 は実装の 6 つ目の前に済ませる。合格しなければ、その PR を出す前にオーナーに問う
   - S1（実装の 1 つ目の PR で、オーナーが Narrator と NVDA で確かめる。2026-12-06 にオーナーが決定、[Issue #1065 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7453032989)）: 窓の中の Dialog と AlertDialog（`Modal`、labelled-by・described-by）を開いた時に、Narrator と NVDA が名前と説明を読むか（AccessKit 0.35.1 の UIA の Window のパターンと IsModal）。合格の条件: 両方の読み上げが、開いた時に題と説明を読む。読まなければ、開いた時にライブリージョンで知らせる形をオーナーに問う
   - S2（済み、合格）: Windows・Apple・GNOME・KDE の指針のボタンの順を読み、上の Qt の表と食い違わないかを確かめる。合格の条件: 4 つの指針の 3 つの種類の順が、上の「順」と同じ。Qt の表の読み方と、Qt が Linux でどの順を選ぶかは読んだ（上の「順」と `Platform` の項）

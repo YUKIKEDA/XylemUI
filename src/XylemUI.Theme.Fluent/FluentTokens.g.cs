@@ -10,8 +10,8 @@ using XylemUI.Text;
 namespace XylemUI.Theme.Fluent;
 
 /// <summary>
-/// The colors of a <see cref="FluentTheme"/>: Fluent's alias colors (ColorTokens), its status palette (the status colors of
-/// ColorPaletteTokens), and its status colors (ColorStatusTokens), one property for each token.
+/// The colors of a <see cref="FluentTheme"/>: Fluent's alias colors (ColorTokens), its status palette and persona palette
+/// (ColorPaletteTokens), and its status colors (ColorStatusTokens), one property for each token.
 /// </summary>
 public sealed partial record FluentColors
 {
@@ -765,6 +765,258 @@ public sealed partial record FluentColors
     /// <summary>Gets <c>colorPaletteYellowForegroundInverted</c>.</summary>
     public required Color ColorPaletteYellowForegroundInverted { get; init; }
 
+    /// <summary>Gets <c>colorPaletteDarkRedBackground2</c>.</summary>
+    public required Color ColorPaletteDarkRedBackground2 { get; init; }
+
+    /// <summary>Gets <c>colorPaletteDarkRedForeground2</c>.</summary>
+    public required Color ColorPaletteDarkRedForeground2 { get; init; }
+
+    /// <summary>Gets <c>colorPaletteDarkRedBorderActive</c>.</summary>
+    public required Color ColorPaletteDarkRedBorderActive { get; init; }
+
+    /// <summary>Gets <c>colorPaletteCranberryBackground2</c>.</summary>
+    public required Color ColorPaletteCranberryBackground2 { get; init; }
+
+    /// <summary>Gets <c>colorPaletteCranberryForeground2</c>.</summary>
+    public required Color ColorPaletteCranberryForeground2 { get; init; }
+
+    /// <summary>Gets <c>colorPaletteCranberryBorderActive</c>.</summary>
+    public required Color ColorPaletteCranberryBorderActive { get; init; }
+
+    /// <summary>Gets <c>colorPalettePumpkinBackground2</c>.</summary>
+    public required Color ColorPalettePumpkinBackground2 { get; init; }
+
+    /// <summary>Gets <c>colorPalettePumpkinForeground2</c>.</summary>
+    public required Color ColorPalettePumpkinForeground2 { get; init; }
+
+    /// <summary>Gets <c>colorPalettePumpkinBorderActive</c>.</summary>
+    public required Color ColorPalettePumpkinBorderActive { get; init; }
+
+    /// <summary>Gets <c>colorPalettePeachBackground2</c>.</summary>
+    public required Color ColorPalettePeachBackground2 { get; init; }
+
+    /// <summary>Gets <c>colorPalettePeachForeground2</c>.</summary>
+    public required Color ColorPalettePeachForeground2 { get; init; }
+
+    /// <summary>Gets <c>colorPalettePeachBorderActive</c>.</summary>
+    public required Color ColorPalettePeachBorderActive { get; init; }
+
+    /// <summary>Gets <c>colorPaletteGoldBackground2</c>.</summary>
+    public required Color ColorPaletteGoldBackground2 { get; init; }
+
+    /// <summary>Gets <c>colorPaletteGoldForeground2</c>.</summary>
+    public required Color ColorPaletteGoldForeground2 { get; init; }
+
+    /// <summary>Gets <c>colorPaletteGoldBorderActive</c>.</summary>
+    public required Color ColorPaletteGoldBorderActive { get; init; }
+
+    /// <summary>Gets <c>colorPaletteBrassBackground2</c>.</summary>
+    public required Color ColorPaletteBrassBackground2 { get; init; }
+
+    /// <summary>Gets <c>colorPaletteBrassForeground2</c>.</summary>
+    public required Color ColorPaletteBrassForeground2 { get; init; }
+
+    /// <summary>Gets <c>colorPaletteBrassBorderActive</c>.</summary>
+    public required Color ColorPaletteBrassBorderActive { get; init; }
+
+    /// <summary>Gets <c>colorPaletteBrownBackground2</c>.</summary>
+    public required Color ColorPaletteBrownBackground2 { get; init; }
+
+    /// <summary>Gets <c>colorPaletteBrownForeground2</c>.</summary>
+    public required Color ColorPaletteBrownForeground2 { get; init; }
+
+    /// <summary>Gets <c>colorPaletteBrownBorderActive</c>.</summary>
+    public required Color ColorPaletteBrownBorderActive { get; init; }
+
+    /// <summary>Gets <c>colorPaletteForestBackground2</c>.</summary>
+    public required Color ColorPaletteForestBackground2 { get; init; }
+
+    /// <summary>Gets <c>colorPaletteForestForeground2</c>.</summary>
+    public required Color ColorPaletteForestForeground2 { get; init; }
+
+    /// <summary>Gets <c>colorPaletteForestBorderActive</c>.</summary>
+    public required Color ColorPaletteForestBorderActive { get; init; }
+
+    /// <summary>Gets <c>colorPaletteSeafoamBackground2</c>.</summary>
+    public required Color ColorPaletteSeafoamBackground2 { get; init; }
+
+    /// <summary>Gets <c>colorPaletteSeafoamForeground2</c>.</summary>
+    public required Color ColorPaletteSeafoamForeground2 { get; init; }
+
+    /// <summary>Gets <c>colorPaletteSeafoamBorderActive</c>.</summary>
+    public required Color ColorPaletteSeafoamBorderActive { get; init; }
+
+    /// <summary>Gets <c>colorPaletteDarkGreenBackground2</c>.</summary>
+    public required Color ColorPaletteDarkGreenBackground2 { get; init; }
+
+    /// <summary>Gets <c>colorPaletteDarkGreenForeground2</c>.</summary>
+    public required Color ColorPaletteDarkGreenForeground2 { get; init; }
+
+    /// <summary>Gets <c>colorPaletteDarkGreenBorderActive</c>.</summary>
+    public required Color ColorPaletteDarkGreenBorderActive { get; init; }
+
+    /// <summary>Gets <c>colorPaletteLightTealBackground2</c>.</summary>
+    public required Color ColorPaletteLightTealBackground2 { get; init; }
+
+    /// <summary>Gets <c>colorPaletteLightTealForeground2</c>.</summary>
+    public required Color ColorPaletteLightTealForeground2 { get; init; }
+
+    /// <summary>Gets <c>colorPaletteLightTealBorderActive</c>.</summary>
+    public required Color ColorPaletteLightTealBorderActive { get; init; }
+
+    /// <summary>Gets <c>colorPaletteTealBackground2</c>.</summary>
+    public required Color ColorPaletteTealBackground2 { get; init; }
+
+    /// <summary>Gets <c>colorPaletteTealForeground2</c>.</summary>
+    public required Color ColorPaletteTealForeground2 { get; init; }
+
+    /// <summary>Gets <c>colorPaletteTealBorderActive</c>.</summary>
+    public required Color ColorPaletteTealBorderActive { get; init; }
+
+    /// <summary>Gets <c>colorPaletteSteelBackground2</c>.</summary>
+    public required Color ColorPaletteSteelBackground2 { get; init; }
+
+    /// <summary>Gets <c>colorPaletteSteelForeground2</c>.</summary>
+    public required Color ColorPaletteSteelForeground2 { get; init; }
+
+    /// <summary>Gets <c>colorPaletteSteelBorderActive</c>.</summary>
+    public required Color ColorPaletteSteelBorderActive { get; init; }
+
+    /// <summary>Gets <c>colorPaletteBlueBackground2</c>.</summary>
+    public required Color ColorPaletteBlueBackground2 { get; init; }
+
+    /// <summary>Gets <c>colorPaletteBlueForeground2</c>.</summary>
+    public required Color ColorPaletteBlueForeground2 { get; init; }
+
+    /// <summary>Gets <c>colorPaletteBlueBorderActive</c>.</summary>
+    public required Color ColorPaletteBlueBorderActive { get; init; }
+
+    /// <summary>Gets <c>colorPaletteRoyalBlueBackground2</c>.</summary>
+    public required Color ColorPaletteRoyalBlueBackground2 { get; init; }
+
+    /// <summary>Gets <c>colorPaletteRoyalBlueForeground2</c>.</summary>
+    public required Color ColorPaletteRoyalBlueForeground2 { get; init; }
+
+    /// <summary>Gets <c>colorPaletteRoyalBlueBorderActive</c>.</summary>
+    public required Color ColorPaletteRoyalBlueBorderActive { get; init; }
+
+    /// <summary>Gets <c>colorPaletteCornflowerBackground2</c>.</summary>
+    public required Color ColorPaletteCornflowerBackground2 { get; init; }
+
+    /// <summary>Gets <c>colorPaletteCornflowerForeground2</c>.</summary>
+    public required Color ColorPaletteCornflowerForeground2 { get; init; }
+
+    /// <summary>Gets <c>colorPaletteCornflowerBorderActive</c>.</summary>
+    public required Color ColorPaletteCornflowerBorderActive { get; init; }
+
+    /// <summary>Gets <c>colorPaletteNavyBackground2</c>.</summary>
+    public required Color ColorPaletteNavyBackground2 { get; init; }
+
+    /// <summary>Gets <c>colorPaletteNavyForeground2</c>.</summary>
+    public required Color ColorPaletteNavyForeground2 { get; init; }
+
+    /// <summary>Gets <c>colorPaletteNavyBorderActive</c>.</summary>
+    public required Color ColorPaletteNavyBorderActive { get; init; }
+
+    /// <summary>Gets <c>colorPaletteLavenderBackground2</c>.</summary>
+    public required Color ColorPaletteLavenderBackground2 { get; init; }
+
+    /// <summary>Gets <c>colorPaletteLavenderForeground2</c>.</summary>
+    public required Color ColorPaletteLavenderForeground2 { get; init; }
+
+    /// <summary>Gets <c>colorPaletteLavenderBorderActive</c>.</summary>
+    public required Color ColorPaletteLavenderBorderActive { get; init; }
+
+    /// <summary>Gets <c>colorPalettePurpleBackground2</c>.</summary>
+    public required Color ColorPalettePurpleBackground2 { get; init; }
+
+    /// <summary>Gets <c>colorPalettePurpleForeground2</c>.</summary>
+    public required Color ColorPalettePurpleForeground2 { get; init; }
+
+    /// <summary>Gets <c>colorPalettePurpleBorderActive</c>.</summary>
+    public required Color ColorPalettePurpleBorderActive { get; init; }
+
+    /// <summary>Gets <c>colorPaletteGrapeBackground2</c>.</summary>
+    public required Color ColorPaletteGrapeBackground2 { get; init; }
+
+    /// <summary>Gets <c>colorPaletteGrapeForeground2</c>.</summary>
+    public required Color ColorPaletteGrapeForeground2 { get; init; }
+
+    /// <summary>Gets <c>colorPaletteGrapeBorderActive</c>.</summary>
+    public required Color ColorPaletteGrapeBorderActive { get; init; }
+
+    /// <summary>Gets <c>colorPaletteLilacBackground2</c>.</summary>
+    public required Color ColorPaletteLilacBackground2 { get; init; }
+
+    /// <summary>Gets <c>colorPaletteLilacForeground2</c>.</summary>
+    public required Color ColorPaletteLilacForeground2 { get; init; }
+
+    /// <summary>Gets <c>colorPaletteLilacBorderActive</c>.</summary>
+    public required Color ColorPaletteLilacBorderActive { get; init; }
+
+    /// <summary>Gets <c>colorPalettePinkBackground2</c>.</summary>
+    public required Color ColorPalettePinkBackground2 { get; init; }
+
+    /// <summary>Gets <c>colorPalettePinkForeground2</c>.</summary>
+    public required Color ColorPalettePinkForeground2 { get; init; }
+
+    /// <summary>Gets <c>colorPalettePinkBorderActive</c>.</summary>
+    public required Color ColorPalettePinkBorderActive { get; init; }
+
+    /// <summary>Gets <c>colorPaletteMagentaBackground2</c>.</summary>
+    public required Color ColorPaletteMagentaBackground2 { get; init; }
+
+    /// <summary>Gets <c>colorPaletteMagentaForeground2</c>.</summary>
+    public required Color ColorPaletteMagentaForeground2 { get; init; }
+
+    /// <summary>Gets <c>colorPaletteMagentaBorderActive</c>.</summary>
+    public required Color ColorPaletteMagentaBorderActive { get; init; }
+
+    /// <summary>Gets <c>colorPalettePlumBackground2</c>.</summary>
+    public required Color ColorPalettePlumBackground2 { get; init; }
+
+    /// <summary>Gets <c>colorPalettePlumForeground2</c>.</summary>
+    public required Color ColorPalettePlumForeground2 { get; init; }
+
+    /// <summary>Gets <c>colorPalettePlumBorderActive</c>.</summary>
+    public required Color ColorPalettePlumBorderActive { get; init; }
+
+    /// <summary>Gets <c>colorPaletteBeigeBackground2</c>.</summary>
+    public required Color ColorPaletteBeigeBackground2 { get; init; }
+
+    /// <summary>Gets <c>colorPaletteBeigeForeground2</c>.</summary>
+    public required Color ColorPaletteBeigeForeground2 { get; init; }
+
+    /// <summary>Gets <c>colorPaletteBeigeBorderActive</c>.</summary>
+    public required Color ColorPaletteBeigeBorderActive { get; init; }
+
+    /// <summary>Gets <c>colorPaletteMinkBackground2</c>.</summary>
+    public required Color ColorPaletteMinkBackground2 { get; init; }
+
+    /// <summary>Gets <c>colorPaletteMinkForeground2</c>.</summary>
+    public required Color ColorPaletteMinkForeground2 { get; init; }
+
+    /// <summary>Gets <c>colorPaletteMinkBorderActive</c>.</summary>
+    public required Color ColorPaletteMinkBorderActive { get; init; }
+
+    /// <summary>Gets <c>colorPalettePlatinumBackground2</c>.</summary>
+    public required Color ColorPalettePlatinumBackground2 { get; init; }
+
+    /// <summary>Gets <c>colorPalettePlatinumForeground2</c>.</summary>
+    public required Color ColorPalettePlatinumForeground2 { get; init; }
+
+    /// <summary>Gets <c>colorPalettePlatinumBorderActive</c>.</summary>
+    public required Color ColorPalettePlatinumBorderActive { get; init; }
+
+    /// <summary>Gets <c>colorPaletteAnchorBackground2</c>.</summary>
+    public required Color ColorPaletteAnchorBackground2 { get; init; }
+
+    /// <summary>Gets <c>colorPaletteAnchorForeground2</c>.</summary>
+    public required Color ColorPaletteAnchorForeground2 { get; init; }
+
+    /// <summary>Gets <c>colorPaletteAnchorBorderActive</c>.</summary>
+    public required Color ColorPaletteAnchorBorderActive { get; init; }
+
     /// <summary>Gets <c>colorStatusSuccessBackground1</c>.</summary>
     public required Color ColorStatusSuccessBackground1 { get; init; }
 
@@ -1119,6 +1371,90 @@ public sealed partial record FluentColors
             ColorPaletteRedForegroundInverted = new(0xDC, 0x5E, 0x62, 0xFF), // red.tint20
             ColorPaletteGreenForegroundInverted = new(0x35, 0x9B, 0x35, 0xFF), // green.tint20
             ColorPaletteYellowForegroundInverted = new(0xFE, 0xF7, 0xB2, 0xFF), // yellow.tint40
+            ColorPaletteDarkRedBackground2 = new(0xD6, 0x9C, 0xA5, 0xFF), // darkRed.tint40
+            ColorPaletteDarkRedForeground2 = new(0x42, 0x06, 0x10, 0xFF), // darkRed.shade30
+            ColorPaletteDarkRedBorderActive = new(0x75, 0x0B, 0x1C, 0xFF), // darkRed.primary
+            ColorPaletteCranberryBackground2 = new(0xEE, 0xAC, 0xB2, 0xFF), // cranberry.tint40
+            ColorPaletteCranberryForeground2 = new(0x6E, 0x08, 0x11, 0xFF), // cranberry.shade30
+            ColorPaletteCranberryBorderActive = new(0xC5, 0x0F, 0x1F, 0xFF), // cranberry.primary
+            ColorPalettePumpkinBackground2 = new(0xEF, 0xC4, 0xAD, 0xFF), // pumpkin.tint40
+            ColorPalettePumpkinForeground2 = new(0x71, 0x2D, 0x09, 0xFF), // pumpkin.shade30
+            ColorPalettePumpkinBorderActive = new(0xCA, 0x50, 0x10, 0xFF), // pumpkin.primary
+            ColorPalettePeachBackground2 = new(0xFF, 0xDD, 0xB3, 0xFF), // peach.tint40
+            ColorPalettePeachForeground2 = new(0x8F, 0x4E, 0x00, 0xFF), // peach.shade30
+            ColorPalettePeachBorderActive = new(0xFF, 0x8C, 0x00, 0xFF), // peach.primary
+            ColorPaletteGoldBackground2 = new(0xEC, 0xDF, 0xA5, 0xFF), // gold.tint40
+            ColorPaletteGoldForeground2 = new(0x6C, 0x57, 0x00, 0xFF), // gold.shade30
+            ColorPaletteGoldBorderActive = new(0xC1, 0x9C, 0x00, 0xFF), // gold.primary
+            ColorPaletteBrassBackground2 = new(0xE0, 0xCE, 0xA2, 0xFF), // brass.tint40
+            ColorPaletteBrassForeground2 = new(0x55, 0x3E, 0x06, 0xFF), // brass.shade30
+            ColorPaletteBrassBorderActive = new(0x98, 0x6F, 0x0B, 0xFF), // brass.primary
+            ColorPaletteBrownBackground2 = new(0xDD, 0xC3, 0xB0, 0xFF), // brown.tint40
+            ColorPaletteBrownForeground2 = new(0x50, 0x30, 0x1A, 0xFF), // brown.shade30
+            ColorPaletteBrownBorderActive = new(0x8E, 0x56, 0x2E, 0xFF), // brown.primary
+            ColorPaletteForestBackground2 = new(0xBD, 0xD9, 0x9B, 0xFF), // forest.tint40
+            ColorPaletteForestForeground2 = new(0x29, 0x49, 0x03, 0xFF), // forest.shade30
+            ColorPaletteForestBorderActive = new(0x49, 0x82, 0x05, 0xFF), // forest.primary
+            ColorPaletteSeafoamBackground2 = new(0xA8, 0xF0, 0xCD, 0xFF), // seafoam.tint40
+            ColorPaletteSeafoamForeground2 = new(0x00, 0x72, 0x3B, 0xFF), // seafoam.shade30
+            ColorPaletteSeafoamBorderActive = new(0x00, 0xCC, 0x6A, 0xFF), // seafoam.primary
+            ColorPaletteDarkGreenBackground2 = new(0x9A, 0xD2, 0x9A, 0xFF), // darkGreen.tint40
+            ColorPaletteDarkGreenForeground2 = new(0x06, 0x3B, 0x06, 0xFF), // darkGreen.shade30
+            ColorPaletteDarkGreenBorderActive = new(0x0B, 0x6A, 0x0B, 0xFF), // darkGreen.primary
+            ColorPaletteLightTealBackground2 = new(0xA6, 0xE9, 0xED, 0xFF), // lightTeal.tint40
+            ColorPaletteLightTealForeground2 = new(0x00, 0x66, 0x6D, 0xFF), // lightTeal.shade30
+            ColorPaletteLightTealBorderActive = new(0x00, 0xB7, 0xC3, 0xFF), // lightTeal.primary
+            ColorPaletteTealBackground2 = new(0x9B, 0xD9, 0xDB, 0xFF), // teal.tint40
+            ColorPaletteTealForeground2 = new(0x02, 0x49, 0x4C, 0xFF), // teal.shade30
+            ColorPaletteTealBorderActive = new(0x03, 0x83, 0x87, 0xFF), // teal.primary
+            ColorPaletteSteelBackground2 = new(0x94, 0xC8, 0xD4, 0xFF), // steel.tint40
+            ColorPaletteSteelForeground2 = new(0x00, 0x33, 0x3F, 0xFF), // steel.shade30
+            ColorPaletteSteelBorderActive = new(0x00, 0x5B, 0x70, 0xFF), // steel.primary
+            ColorPaletteBlueBackground2 = new(0xA9, 0xD3, 0xF2, 0xFF), // blue.tint40
+            ColorPaletteBlueForeground2 = new(0x00, 0x43, 0x77, 0xFF), // blue.shade30
+            ColorPaletteBlueBorderActive = new(0x00, 0x78, 0xD4, 0xFF), // blue.primary
+            ColorPaletteRoyalBlueBackground2 = new(0x9A, 0xBF, 0xDC, 0xFF), // royalBlue.tint40
+            ColorPaletteRoyalBlueForeground2 = new(0x00, 0x2C, 0x4E, 0xFF), // royalBlue.shade30
+            ColorPaletteRoyalBlueBorderActive = new(0x00, 0x4E, 0x8C, 0xFF), // royalBlue.primary
+            ColorPaletteCornflowerBackground2 = new(0xC8, 0xD1, 0xFA, 0xFF), // cornflower.tint40
+            ColorPaletteCornflowerForeground2 = new(0x2C, 0x3C, 0x85, 0xFF), // cornflower.shade30
+            ColorPaletteCornflowerBorderActive = new(0x4F, 0x6B, 0xED, 0xFF), // cornflower.primary
+            ColorPaletteNavyBackground2 = new(0xA3, 0xB2, 0xE8, 0xFF), // navy.tint40
+            ColorPaletteNavyForeground2 = new(0x00, 0x16, 0x65, 0xFF), // navy.shade30
+            ColorPaletteNavyBorderActive = new(0x00, 0x27, 0xB4, 0xFF), // navy.primary
+            ColorPaletteLavenderBackground2 = new(0xD2, 0xCC, 0xF8, 0xFF), // lavender.tint40
+            ColorPaletteLavenderForeground2 = new(0x3F, 0x36, 0x82, 0xFF), // lavender.shade30
+            ColorPaletteLavenderBorderActive = new(0x71, 0x60, 0xE8, 0xFF), // lavender.primary
+            ColorPalettePurpleBackground2 = new(0xC6, 0xB1, 0xDE, 0xFF), // purple.tint40
+            ColorPalettePurpleForeground2 = new(0x34, 0x1A, 0x51, 0xFF), // purple.shade30
+            ColorPalettePurpleBorderActive = new(0x5C, 0x2E, 0x91, 0xFF), // purple.primary
+            ColorPaletteGrapeBackground2 = new(0xD9, 0xA7, 0xE0, 0xFF), // grape.tint40
+            ColorPaletteGrapeForeground2 = new(0x4C, 0x0D, 0x55, 0xFF), // grape.shade30
+            ColorPaletteGrapeBorderActive = new(0x88, 0x17, 0x98, 0xFF), // grape.primary
+            ColorPaletteLilacBackground2 = new(0xE6, 0xBF, 0xED, 0xFF), // lilac.tint40
+            ColorPaletteLilacForeground2 = new(0x63, 0x27, 0x6D, 0xFF), // lilac.shade30
+            ColorPaletteLilacBorderActive = new(0xB1, 0x46, 0xC2, 0xFF), // lilac.primary
+            ColorPalettePinkBackground2 = new(0xF7, 0xC0, 0xE3, 0xFF), // pink.tint40
+            ColorPalettePinkForeground2 = new(0x80, 0x21, 0x5D, 0xFF), // pink.shade30
+            ColorPalettePinkBorderActive = new(0xE4, 0x3B, 0xA6, 0xFF), // pink.primary
+            ColorPaletteMagentaBackground2 = new(0xEC, 0xA5, 0xD1, 0xFF), // magenta.tint40
+            ColorPaletteMagentaForeground2 = new(0x6B, 0x00, 0x43, 0xFF), // magenta.shade30
+            ColorPaletteMagentaBorderActive = new(0xBF, 0x00, 0x77, 0xFF), // magenta.primary
+            ColorPalettePlumBackground2 = new(0xD6, 0x96, 0xC0, 0xFF), // plum.tint40
+            ColorPalettePlumForeground2 = new(0x43, 0x00, 0x2B, 0xFF), // plum.shade30
+            ColorPalettePlumBorderActive = new(0x77, 0x00, 0x4D, 0xFF), // plum.primary
+            ColorPaletteBeigeBackground2 = new(0xD7, 0xD4, 0xD4, 0xFF), // beige.tint40
+            ColorPaletteBeigeForeground2 = new(0x44, 0x42, 0x41, 0xFF), // beige.shade30
+            ColorPaletteBeigeBorderActive = new(0x7A, 0x75, 0x74, 0xFF), // beige.primary
+            ColorPaletteMinkBackground2 = new(0xCE, 0xCC, 0xCB, 0xFF), // mink.tint40
+            ColorPaletteMinkForeground2 = new(0x34, 0x32, 0x31, 0xFF), // mink.shade30
+            ColorPaletteMinkBorderActive = new(0x5D, 0x5A, 0x58, 0xFF), // mink.primary
+            ColorPalettePlatinumBackground2 = new(0xCD, 0xD6, 0xD8, 0xFF), // platinum.tint40
+            ColorPalettePlatinumForeground2 = new(0x3B, 0x44, 0x47, 0xFF), // platinum.shade30
+            ColorPalettePlatinumBorderActive = new(0x69, 0x79, 0x7E, 0xFF), // platinum.primary
+            ColorPaletteAnchorBackground2 = new(0xBC, 0xC3, 0xC7, 0xFF), // anchor.tint40
+            ColorPaletteAnchorForeground2 = new(0x20, 0x24, 0x27, 0xFF), // anchor.shade30
+            ColorPaletteAnchorBorderActive = new(0x39, 0x41, 0x46, 0xFF), // anchor.primary
             ColorStatusSuccessBackground1 = new(0xF1, 0xFA, 0xF1, 0xFF), // green.tint60
             ColorStatusSuccessBackground2 = new(0x9F, 0xD8, 0x9F, 0xFF), // green.tint40
             ColorStatusSuccessBackground3 = new(0x10, 0x7C, 0x10, 0xFF), // green.primary
@@ -1411,6 +1747,90 @@ public sealed partial record FluentColors
             ColorPaletteRedForegroundInverted = new(0xD1, 0x34, 0x38, 0xFF), // red.primary
             ColorPaletteGreenForegroundInverted = new(0x10, 0x7C, 0x10, 0xFF), // green.primary
             ColorPaletteYellowForegroundInverted = new(0x81, 0x74, 0x00, 0xFF), // yellow.shade30
+            ColorPaletteDarkRedBackground2 = new(0x59, 0x08, 0x15, 0xFF), // darkRed.shade20
+            ColorPaletteDarkRedForeground2 = new(0xD6, 0x9C, 0xA5, 0xFF), // darkRed.tint40
+            ColorPaletteDarkRedBorderActive = new(0xAC, 0x4F, 0x5E, 0xFF), // darkRed.tint30
+            ColorPaletteCranberryBackground2 = new(0x6E, 0x08, 0x11, 0xFF), // cranberry.shade30
+            ColorPaletteCranberryForeground2 = new(0xEE, 0xAC, 0xB2, 0xFF), // cranberry.tint40
+            ColorPaletteCranberryBorderActive = new(0xDC, 0x62, 0x6D, 0xFF), // cranberry.tint30
+            ColorPalettePumpkinBackground2 = new(0x71, 0x2D, 0x09, 0xFF), // pumpkin.shade30
+            ColorPalettePumpkinForeground2 = new(0xEF, 0xC4, 0xAD, 0xFF), // pumpkin.tint40
+            ColorPalettePumpkinBorderActive = new(0xDF, 0x8E, 0x64, 0xFF), // pumpkin.tint30
+            ColorPalettePeachBackground2 = new(0x8F, 0x4E, 0x00, 0xFF), // peach.shade30
+            ColorPalettePeachForeground2 = new(0xFF, 0xDD, 0xB3, 0xFF), // peach.tint40
+            ColorPalettePeachBorderActive = new(0xFF, 0xBA, 0x66, 0xFF), // peach.tint30
+            ColorPaletteGoldBackground2 = new(0x6C, 0x57, 0x00, 0xFF), // gold.shade30
+            ColorPaletteGoldForeground2 = new(0xEC, 0xDF, 0xA5, 0xFF), // gold.tint40
+            ColorPaletteGoldBorderActive = new(0xDA, 0xC1, 0x57, 0xFF), // gold.tint30
+            ColorPaletteBrassBackground2 = new(0x55, 0x3E, 0x06, 0xFF), // brass.shade30
+            ColorPaletteBrassForeground2 = new(0xE0, 0xCE, 0xA2, 0xFF), // brass.tint40
+            ColorPaletteBrassBorderActive = new(0xC1, 0xA2, 0x56, 0xFF), // brass.tint30
+            ColorPaletteBrownBackground2 = new(0x50, 0x30, 0x1A, 0xFF), // brown.shade30
+            ColorPaletteBrownForeground2 = new(0xDD, 0xC3, 0xB0, 0xFF), // brown.tint40
+            ColorPaletteBrownBorderActive = new(0xBB, 0x8F, 0x6F, 0xFF), // brown.tint30
+            ColorPaletteForestBackground2 = new(0x29, 0x49, 0x03, 0xFF), // forest.shade30
+            ColorPaletteForestForeground2 = new(0xBD, 0xD9, 0x9B, 0xFF), // forest.tint40
+            ColorPaletteForestBorderActive = new(0x85, 0xB4, 0x4C, 0xFF), // forest.tint30
+            ColorPaletteSeafoamBackground2 = new(0x00, 0x72, 0x3B, 0xFF), // seafoam.shade30
+            ColorPaletteSeafoamForeground2 = new(0xA8, 0xF0, 0xCD, 0xFF), // seafoam.tint40
+            ColorPaletteSeafoamBorderActive = new(0x5A, 0xE0, 0xA0, 0xFF), // seafoam.tint30
+            ColorPaletteDarkGreenBackground2 = new(0x06, 0x3B, 0x06, 0xFF), // darkGreen.shade30
+            ColorPaletteDarkGreenForeground2 = new(0x9A, 0xD2, 0x9A, 0xFF), // darkGreen.tint40
+            ColorPaletteDarkGreenBorderActive = new(0x4D, 0xA6, 0x4D, 0xFF), // darkGreen.tint30
+            ColorPaletteLightTealBackground2 = new(0x00, 0x66, 0x6D, 0xFF), // lightTeal.shade30
+            ColorPaletteLightTealForeground2 = new(0xA6, 0xE9, 0xED, 0xFF), // lightTeal.tint40
+            ColorPaletteLightTealBorderActive = new(0x58, 0xD3, 0xDB, 0xFF), // lightTeal.tint30
+            ColorPaletteTealBackground2 = new(0x02, 0x49, 0x4C, 0xFF), // teal.shade30
+            ColorPaletteTealForeground2 = new(0x9B, 0xD9, 0xDB, 0xFF), // teal.tint40
+            ColorPaletteTealBorderActive = new(0x4C, 0xB4, 0xB7, 0xFF), // teal.tint30
+            ColorPaletteSteelBackground2 = new(0x00, 0x33, 0x3F, 0xFF), // steel.shade30
+            ColorPaletteSteelForeground2 = new(0x94, 0xC8, 0xD4, 0xFF), // steel.tint40
+            ColorPaletteSteelBorderActive = new(0x44, 0x96, 0xA9, 0xFF), // steel.tint30
+            ColorPaletteBlueBackground2 = new(0x00, 0x43, 0x77, 0xFF), // blue.shade30
+            ColorPaletteBlueForeground2 = new(0xA9, 0xD3, 0xF2, 0xFF), // blue.tint40
+            ColorPaletteBlueBorderActive = new(0x5C, 0xAA, 0xE5, 0xFF), // blue.tint30
+            ColorPaletteRoyalBlueBackground2 = new(0x00, 0x2C, 0x4E, 0xFF), // royalBlue.shade30
+            ColorPaletteRoyalBlueForeground2 = new(0x9A, 0xBF, 0xDC, 0xFF), // royalBlue.tint40
+            ColorPaletteRoyalBlueBorderActive = new(0x4A, 0x89, 0xBA, 0xFF), // royalBlue.tint30
+            ColorPaletteCornflowerBackground2 = new(0x2C, 0x3C, 0x85, 0xFF), // cornflower.shade30
+            ColorPaletteCornflowerForeground2 = new(0xC8, 0xD1, 0xFA, 0xFF), // cornflower.tint40
+            ColorPaletteCornflowerBorderActive = new(0x93, 0xA4, 0xF4, 0xFF), // cornflower.tint30
+            ColorPaletteNavyBackground2 = new(0x00, 0x16, 0x65, 0xFF), // navy.shade30
+            ColorPaletteNavyForeground2 = new(0xA3, 0xB2, 0xE8, 0xFF), // navy.tint40
+            ColorPaletteNavyBorderActive = new(0x54, 0x6F, 0xD2, 0xFF), // navy.tint30
+            ColorPaletteLavenderBackground2 = new(0x3F, 0x36, 0x82, 0xFF), // lavender.shade30
+            ColorPaletteLavenderForeground2 = new(0xD2, 0xCC, 0xF8, 0xFF), // lavender.tint40
+            ColorPaletteLavenderBorderActive = new(0xA7, 0x9C, 0xF1, 0xFF), // lavender.tint30
+            ColorPalettePurpleBackground2 = new(0x34, 0x1A, 0x51, 0xFF), // purple.shade30
+            ColorPalettePurpleForeground2 = new(0xC6, 0xB1, 0xDE, 0xFF), // purple.tint40
+            ColorPalettePurpleBorderActive = new(0x94, 0x70, 0xBD, 0xFF), // purple.tint30
+            ColorPaletteGrapeBackground2 = new(0x4C, 0x0D, 0x55, 0xFF), // grape.shade30
+            ColorPaletteGrapeForeground2 = new(0xD9, 0xA7, 0xE0, 0xFF), // grape.tint40
+            ColorPaletteGrapeBorderActive = new(0xB5, 0x5F, 0xC1, 0xFF), // grape.tint30
+            ColorPaletteLilacBackground2 = new(0x63, 0x27, 0x6D, 0xFF), // lilac.shade30
+            ColorPaletteLilacForeground2 = new(0xE6, 0xBF, 0xED, 0xFF), // lilac.tint40
+            ColorPaletteLilacBorderActive = new(0xCF, 0x87, 0xDA, 0xFF), // lilac.tint30
+            ColorPalettePinkBackground2 = new(0x80, 0x21, 0x5D, 0xFF), // pink.shade30
+            ColorPalettePinkForeground2 = new(0xF7, 0xC0, 0xE3, 0xFF), // pink.tint40
+            ColorPalettePinkBorderActive = new(0xEF, 0x85, 0xC8, 0xFF), // pink.tint30
+            ColorPaletteMagentaBackground2 = new(0x6B, 0x00, 0x43, 0xFF), // magenta.shade30
+            ColorPaletteMagentaForeground2 = new(0xEC, 0xA5, 0xD1, 0xFF), // magenta.tint40
+            ColorPaletteMagentaBorderActive = new(0xD9, 0x57, 0xA8, 0xFF), // magenta.tint30
+            ColorPalettePlumBackground2 = new(0x5A, 0x00, 0x3B, 0xFF), // plum.shade20
+            ColorPalettePlumForeground2 = new(0xD6, 0x96, 0xC0, 0xFF), // plum.tint40
+            ColorPalettePlumBorderActive = new(0xAD, 0x45, 0x89, 0xFF), // plum.tint30
+            ColorPaletteBeigeBackground2 = new(0x44, 0x42, 0x41, 0xFF), // beige.shade30
+            ColorPaletteBeigeForeground2 = new(0xD7, 0xD4, 0xD4, 0xFF), // beige.tint40
+            ColorPaletteBeigeBorderActive = new(0xAF, 0xAB, 0xAA, 0xFF), // beige.tint30
+            ColorPaletteMinkBackground2 = new(0x34, 0x32, 0x31, 0xFF), // mink.shade30
+            ColorPaletteMinkForeground2 = new(0xCE, 0xCC, 0xCB, 0xFF), // mink.tint40
+            ColorPaletteMinkBorderActive = new(0x9E, 0x9B, 0x99, 0xFF), // mink.tint30
+            ColorPalettePlatinumBackground2 = new(0x3B, 0x44, 0x47, 0xFF), // platinum.shade30
+            ColorPalettePlatinumForeground2 = new(0xCD, 0xD6, 0xD8, 0xFF), // platinum.tint40
+            ColorPalettePlatinumBorderActive = new(0xA0, 0xAD, 0xB2, 0xFF), // platinum.tint30
+            ColorPaletteAnchorBackground2 = new(0x20, 0x24, 0x27, 0xFF), // anchor.shade30
+            ColorPaletteAnchorForeground2 = new(0xBC, 0xC3, 0xC7, 0xFF), // anchor.tint40
+            ColorPaletteAnchorBorderActive = new(0x80, 0x8A, 0x90, 0xFF), // anchor.tint30
             ColorStatusSuccessBackground1 = new(0x05, 0x25, 0x05, 0xFF), // green.shade40
             ColorStatusSuccessBackground2 = new(0x09, 0x45, 0x09, 0xFF), // green.shade30
             ColorStatusSuccessBackground3 = new(0x10, 0x7C, 0x10, 0xFF), // green.primary
@@ -1703,6 +2123,90 @@ public sealed partial record FluentColors
             ColorPaletteRedForegroundInverted = os.WindowText, // hcCanvasText (CanvasText)
             ColorPaletteGreenForegroundInverted = os.WindowText, // hcCanvasText (CanvasText)
             ColorPaletteYellowForegroundInverted = os.WindowText, // hcCanvasText (CanvasText)
+            ColorPaletteDarkRedBackground2 = os.Window, // hcCanvas (Canvas)
+            ColorPaletteDarkRedForeground2 = os.WindowText, // hcCanvasText (CanvasText)
+            ColorPaletteDarkRedBorderActive = os.Highlight, // hcHighlight (Highlight)
+            ColorPaletteCranberryBackground2 = os.Window, // hcCanvas (Canvas)
+            ColorPaletteCranberryForeground2 = os.WindowText, // hcCanvasText (CanvasText)
+            ColorPaletteCranberryBorderActive = os.Highlight, // hcHighlight (Highlight)
+            ColorPalettePumpkinBackground2 = os.Window, // hcCanvas (Canvas)
+            ColorPalettePumpkinForeground2 = os.WindowText, // hcCanvasText (CanvasText)
+            ColorPalettePumpkinBorderActive = os.Highlight, // hcHighlight (Highlight)
+            ColorPalettePeachBackground2 = os.Window, // hcCanvas (Canvas)
+            ColorPalettePeachForeground2 = os.WindowText, // hcCanvasText (CanvasText)
+            ColorPalettePeachBorderActive = os.Highlight, // hcHighlight (Highlight)
+            ColorPaletteGoldBackground2 = os.Window, // hcCanvas (Canvas)
+            ColorPaletteGoldForeground2 = os.WindowText, // hcCanvasText (CanvasText)
+            ColorPaletteGoldBorderActive = os.Highlight, // hcHighlight (Highlight)
+            ColorPaletteBrassBackground2 = os.Window, // hcCanvas (Canvas)
+            ColorPaletteBrassForeground2 = os.WindowText, // hcCanvasText (CanvasText)
+            ColorPaletteBrassBorderActive = os.Highlight, // hcHighlight (Highlight)
+            ColorPaletteBrownBackground2 = os.Window, // hcCanvas (Canvas)
+            ColorPaletteBrownForeground2 = os.WindowText, // hcCanvasText (CanvasText)
+            ColorPaletteBrownBorderActive = os.Highlight, // hcHighlight (Highlight)
+            ColorPaletteForestBackground2 = os.Window, // hcCanvas (Canvas)
+            ColorPaletteForestForeground2 = os.WindowText, // hcCanvasText (CanvasText)
+            ColorPaletteForestBorderActive = os.Highlight, // hcHighlight (Highlight)
+            ColorPaletteSeafoamBackground2 = os.Window, // hcCanvas (Canvas)
+            ColorPaletteSeafoamForeground2 = os.WindowText, // hcCanvasText (CanvasText)
+            ColorPaletteSeafoamBorderActive = os.Highlight, // hcHighlight (Highlight)
+            ColorPaletteDarkGreenBackground2 = os.Window, // hcCanvas (Canvas)
+            ColorPaletteDarkGreenForeground2 = os.WindowText, // hcCanvasText (CanvasText)
+            ColorPaletteDarkGreenBorderActive = os.Highlight, // hcHighlight (Highlight)
+            ColorPaletteLightTealBackground2 = os.Window, // hcCanvas (Canvas)
+            ColorPaletteLightTealForeground2 = os.WindowText, // hcCanvasText (CanvasText)
+            ColorPaletteLightTealBorderActive = os.Highlight, // hcHighlight (Highlight)
+            ColorPaletteTealBackground2 = os.Window, // hcCanvas (Canvas)
+            ColorPaletteTealForeground2 = os.WindowText, // hcCanvasText (CanvasText)
+            ColorPaletteTealBorderActive = os.Highlight, // hcHighlight (Highlight)
+            ColorPaletteSteelBackground2 = os.Window, // hcCanvas (Canvas)
+            ColorPaletteSteelForeground2 = os.WindowText, // hcCanvasText (CanvasText)
+            ColorPaletteSteelBorderActive = os.Highlight, // hcHighlight (Highlight)
+            ColorPaletteBlueBackground2 = os.Window, // hcCanvas (Canvas)
+            ColorPaletteBlueForeground2 = os.WindowText, // hcCanvasText (CanvasText)
+            ColorPaletteBlueBorderActive = os.Highlight, // hcHighlight (Highlight)
+            ColorPaletteRoyalBlueBackground2 = os.Window, // hcCanvas (Canvas)
+            ColorPaletteRoyalBlueForeground2 = os.WindowText, // hcCanvasText (CanvasText)
+            ColorPaletteRoyalBlueBorderActive = os.Highlight, // hcHighlight (Highlight)
+            ColorPaletteCornflowerBackground2 = os.Window, // hcCanvas (Canvas)
+            ColorPaletteCornflowerForeground2 = os.WindowText, // hcCanvasText (CanvasText)
+            ColorPaletteCornflowerBorderActive = os.Highlight, // hcHighlight (Highlight)
+            ColorPaletteNavyBackground2 = os.Window, // hcCanvas (Canvas)
+            ColorPaletteNavyForeground2 = os.WindowText, // hcCanvasText (CanvasText)
+            ColorPaletteNavyBorderActive = os.Highlight, // hcHighlight (Highlight)
+            ColorPaletteLavenderBackground2 = os.Window, // hcCanvas (Canvas)
+            ColorPaletteLavenderForeground2 = os.WindowText, // hcCanvasText (CanvasText)
+            ColorPaletteLavenderBorderActive = os.Highlight, // hcHighlight (Highlight)
+            ColorPalettePurpleBackground2 = os.Window, // hcCanvas (Canvas)
+            ColorPalettePurpleForeground2 = os.WindowText, // hcCanvasText (CanvasText)
+            ColorPalettePurpleBorderActive = os.Highlight, // hcHighlight (Highlight)
+            ColorPaletteGrapeBackground2 = os.Window, // hcCanvas (Canvas)
+            ColorPaletteGrapeForeground2 = os.WindowText, // hcCanvasText (CanvasText)
+            ColorPaletteGrapeBorderActive = os.Highlight, // hcHighlight (Highlight)
+            ColorPaletteLilacBackground2 = os.Window, // hcCanvas (Canvas)
+            ColorPaletteLilacForeground2 = os.WindowText, // hcCanvasText (CanvasText)
+            ColorPaletteLilacBorderActive = os.Highlight, // hcHighlight (Highlight)
+            ColorPalettePinkBackground2 = os.Window, // hcCanvas (Canvas)
+            ColorPalettePinkForeground2 = os.WindowText, // hcCanvasText (CanvasText)
+            ColorPalettePinkBorderActive = os.Highlight, // hcHighlight (Highlight)
+            ColorPaletteMagentaBackground2 = os.Window, // hcCanvas (Canvas)
+            ColorPaletteMagentaForeground2 = os.WindowText, // hcCanvasText (CanvasText)
+            ColorPaletteMagentaBorderActive = os.Highlight, // hcHighlight (Highlight)
+            ColorPalettePlumBackground2 = os.Window, // hcCanvas (Canvas)
+            ColorPalettePlumForeground2 = os.WindowText, // hcCanvasText (CanvasText)
+            ColorPalettePlumBorderActive = os.Highlight, // hcHighlight (Highlight)
+            ColorPaletteBeigeBackground2 = os.Window, // hcCanvas (Canvas)
+            ColorPaletteBeigeForeground2 = os.WindowText, // hcCanvasText (CanvasText)
+            ColorPaletteBeigeBorderActive = os.Highlight, // hcHighlight (Highlight)
+            ColorPaletteMinkBackground2 = os.Window, // hcCanvas (Canvas)
+            ColorPaletteMinkForeground2 = os.WindowText, // hcCanvasText (CanvasText)
+            ColorPaletteMinkBorderActive = os.Highlight, // hcHighlight (Highlight)
+            ColorPalettePlatinumBackground2 = os.Window, // hcCanvas (Canvas)
+            ColorPalettePlatinumForeground2 = os.WindowText, // hcCanvasText (CanvasText)
+            ColorPalettePlatinumBorderActive = os.Highlight, // hcHighlight (Highlight)
+            ColorPaletteAnchorBackground2 = os.Window, // hcCanvas (Canvas)
+            ColorPaletteAnchorForeground2 = os.WindowText, // hcCanvasText (CanvasText)
+            ColorPaletteAnchorBorderActive = os.Highlight, // hcHighlight (Highlight)
             ColorStatusSuccessBackground1 = os.Window, // hcCanvas (Canvas)
             ColorStatusSuccessBackground2 = os.Window, // hcCanvas (Canvas)
             ColorStatusSuccessBackground3 = os.WindowText, // hcCanvasText (CanvasText)
