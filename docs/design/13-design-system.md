@@ -1701,17 +1701,17 @@ public static Element StatusBar(Element content);   // 役 Status（11 巡目）
 // TabOverview の形は Q18 と Q27 で、絵の仕組みは Q29〜Q32 で、カードの見た目に絵を渡す 2 つの欄は PR #1267 の問い H で決まった（下の「タブの一覧」）
 public static Element TabOverview<T, TKey>(IReadOnlySignal<IReadOnlyList<T>> items, Func<T, TKey> key, Signal<TKey> selected,
     Signal<bool> isOpen, Func<T, string> searchText, Func<TabCardLook<T>, Element> card, Element child,
-    TabOverviewOptions<T>? options = null) where TKey : notnull;   // options の型引数は設計の 3 つ目の PR #1352 の問い 7 で決定（閉じる口が項目を受けるため）
+    TabOverviewOptions<T>? options = null) where TKey : notnull;   // options の型引数は行 B3 に合わせた作者の提案（オーナー未確認）。閉じる口が項目を受けるため
 public readonly record struct TabCardLook<T>(IReadOnlySignal<T> Item, IReadOnlySignal<bool> IsSelected,
     Element Thumbnail,                     // 部品が作る絵の要素（PR #1267 の問い H）
     IReadOnlySignal<bool> HasThumbnail,    // 絵を描き終えているか。false の間、見た目は題名のカードを出す
-    IReadOnlySignal<bool> IsClosable,      // 以下 2 つは行 B3 の TabLook<T> と同じ形（設計の 3 つ目の PR #1352 の問い 7 で決定）
+    IReadOnlySignal<bool> IsClosable,      // 以下 2 つは行 B3 の TabLook<T> と同じ形。行 B3 に合わせた作者の提案（オーナー未確認）
     Element? CloseButton);                 // 部品が作る閉じるボタン。閉じる口が無ければ null
 public sealed record TabOverviewOptions<T>
 {
     public Action? CreateTab { get; init; }   // 新しいタブのボタン（Q18 のアプリの口）。null はボタンを作らない
     public Func<Element>? CreateTabIcon { get; init; }   // 新しいタブのボタンの中身（設計の 3 つ目の PR #1352 の問い 19 で決定）
-    public Func<T, bool>? IsClosable { get; init; }      // 以下 3 つは行 B3 の TabStripOptions と同じ形（設計の 3 つ目の PR #1352 の問い 7 で決定）
+    public Func<T, bool>? IsClosable { get; init; }      // 以下 3 つは行 B3 の TabStripOptions と同じ名前と型。行 B3 に合わせた作者の提案（オーナー未確認）
     public Action<T>? CloseRequested { get; init; }
     public Func<Element>? CloseButton { get; init; }     // カードの閉じるボタンの中身。見た目は TabCardLook<T>.CloseButton から置く
 }
@@ -1792,7 +1792,8 @@ public sealed record TabOverviewOptions<T>
 - **入れ方（入れることと、隣のページを見せる時は設計の 3 つ目の PR #1352 の問い 4 で決定。装置・判定・既定は問い 11〜13 で決定。2026-12-13 にオーナーが推奨のとおりに決めた、https://github.com/YUKIKEDA/XylemUI/pull/1352#issuecomment-7669036193 と https://github.com/YUKIKEDA/XylemUI/pull/1352#issuecomment-7669112768 ）:** `StackOptions` に `Swipe` を足し、Tabs・Stepper・NavigationView・Pivot は、受けた `StackOptions` をそのまま Stack に渡す
   - 隣のページは、ドラッグの最初のフレームで見せ、Scope を戻す。指を離して半分の前なら、隠して止め直す。止めたまま描く形は、ドラッグの間に古い中身を見せ、離した時に中身が跳ぶ。費用は `commit` に移るだけで、和は変わらない。WinUI の Pivot は、指で動かしている間だけ隣の項目を見せ（`dxaml/phone/lib/Pivot_Partial.cpp` 1083〜1103 行目）、Avalonia 12.1.4 はドラッグの始めに隣のページを測って並べる（`src/Avalonia.Controls/VirtualizingCarouselPanel.cs` 1154〜1159 行目）。どちらも生きた中身を見せる
   - 受けるのはタッチとペンだけで、マウスのドラッグでは動かさない（設計の 3 つ目の PR #1352 の問い 11 で決定）。§7「タッチとペンのドラッグ（I1b）」がスクロールの箱を動かす装置と同じにする。Avalonia の `SwipeGestureRecognizer` はタッチとペンだけを既定で受け（`src/Avalonia.Base/Input/GestureRecognizers/SwipeGestureRecognizer.cs` 50〜51・114〜116 行目。マウスは `IsMouseEnabled` の既定 false）、WinUI の Pivot はタッチだけを受ける（`Pivot_Partial.cpp` 3749 行目）。Flutter の既定のドラッグの装置もマウスを含まない（`widgets/scroll_configuration.dart` 29〜36・120 行目）
-  - 離した時は、半分を越えたか、払う速さが閾値を越えたら次のページへ進む（設計の 3 つ目の PR #1352 の問い 12 で決定）。速さの測り方と流す条件は §7 と同じものを使う。Flutter の `PageView` と同じ形である（`widgets/page_view.dart` 590〜597 行目。速さが許容を越えたら半ページ分を足して丸める）。Avalonia は 0.25 の距離と 800 の速さで進む（`VirtualizingCarouselPanel.cs` 65〜67 行目）
+  - 離した時は、半分を越えたか、払う速さが閾値を越えたら次のページへ進む（設計の 3 つ目の PR #1352 の問い 12 で決定）。速さの測り方は §7「タッチとペンのドラッグ（I1b）」の速さの追跡器と同じものを使う。Flutter の `PageView` と同じ形である（`widgets/page_view.dart` 590〜597 行目。速さが許容を越えたら半ページ分を足して丸める）。Avalonia は 0.25 の距離と 800 の速さで進む（`VirtualizingCarouselPanel.cs` 65〜67 行目）
+    - 払う速さの閾値の数は、この設計では決めていない。実装の PR（下の「実装の PR の分け方」の 10）が決める。その PR は、候補（§7 の流す条件の 50 論理画素毎秒と 18 の動き、Flutter の `PageView` が使う許容 $1 / (0.05 \cdot s)$、Avalonia の 800）を、b5-swipe の場面とタッチの点の列で比べて選択肢と推奨を付けてオーナーに聞き、決まった数をこの項に書いてから実装する。テストは、決まった数のすぐ下とすぐ上の速さで半分の前に離した 2 つの点の列を、偽の時計で入れ、下では戻り、上では進むことを確かめる。半分を越えて離した遅い点の列では進むことも確かめる
   - 既定は切る（設計の 3 つ目の PR #1352 の問い 13 で決定）。スワイプは選んだページを変えるので、ページの中にポインタを捕まえずにタッチで描く面があると、アプリが知らないうちにページが替わる。Avalonia の `Carousel.IsSwipeEnabled`（`src/Avalonia.Controls/Carousel.cs` 23〜24 行目、既定 false）と Fluent v9 の Carousel の `draggable`（既定 false）も既定で切る。Flutter の `TabBarView`（`material/tabs.dart` 2213 行目）と WinUI の Pivot は既定で払える
   - ページの中の要素とどちらが指を取るか（ジェスチャの競合）は、§7「タッチとペンのドラッグ（I1b）」の規則のままにする。スワイプする Stack は、横の軸を持つスクロールする箱と同じく、経路の bubble で Move を受ける。押した点からの $|\Delta x|$ が 18 論理画素を超え、その向きに隣のページがあり、まだどの箱もドラッグを取っていない時に、Stack がドラッグを取る。取ったら、押したノードに Cancel を送り、キャプチャを取る
     - ページの中の横にスクロールする箱は、Stack より内側なので、先に Move を受ける。その向きにまだ動ける範囲があれば、箱がドラッグを取り、Stack は動かない。範囲の端に着いていれば箱は取らず、Stack が取る。ドラッグの途中で、箱から Stack へ渡すことはしない（§7 の「範囲の端に着いても外の箱へは渡さない」と同じ）
@@ -1831,9 +1832,14 @@ public sealed record TabOverviewOptions<T>
 - **開き方とキー（Q27 で決定）:** 開閉は `Signal<bool>` である（libadwaita の `open`、`adw-tab-overview.c` 1576〜1579 行目）。Esc で閉じ、Ctrl+F（macOS は Cmd+F）で探す欄へ動く（同 1815〜1822 行目）。格子は矢印でフォーカスを動かし（`src/adw-tab-grid.c` 3094 行目からの `adw_tab_grid_focus`）、Enter で選んで閉じる（同 3477〜3482 行目の Enter と 975〜984 行目の `activate_tab`）。Tab の止まりは、探す欄と格子に 1 つずつである
 - **a11y（Q27 で決定）:** 格子は役 List、各タブは ListItem で、SelectionItem と `PositionInSet`・`SizeOfSet` を持つ。役 Grid にしないのは、列の数が窓の幅で 2〜8 列に替わり（`adw-tab-grid.c` 39〜40 行目）、行と列の番号が意味を持たないためである
 - 格子の中での並べ替えは入れない（Q27）。libadwaita は Shift＋矢印で並べ替える（`adw-tab-grid.c` 959〜972・3484〜3487 行目）。並べ替えは行 B3 の `TabStrip` の機能で、入れるなら B3 の帯のキーを読み直してからにする。Grill の問い 27 は、これを Ctrl＋矢印、3487〜3490 行目と書いたが、読み直すと修飾キーは Shift で、行は上のとおりだった（設計の PR で直した。決定は変わらない）
-- **ポインタ（#1262 のレビューが挙げた、まだ書いていない動き。閉じる口は設計の 3 つ目の PR #1352 の問い 7、押して離す時・文脈のメニュー・ドラッグは問い 14〜16 で決定。2026-12-13、https://github.com/YUKIKEDA/XylemUI/pull/1352#issuecomment-7669036193 と https://github.com/YUKIKEDA/XylemUI/pull/1352#issuecomment-7669112768 ）:** libadwaita 1.7.0 の格子にそろえる
+- **ポインタ（#1262 のレビューが挙げた、まだ書いていない動き。中ボタンと閉じるボタンで閉じることは設計の 3 つ目の PR #1352 の問い 7、押して離す時・文脈のメニュー・ドラッグは問い 14〜16 で決定。2026-12-13、https://github.com/YUKIKEDA/XylemUI/pull/1352#issuecomment-7669036193 と https://github.com/YUKIKEDA/XylemUI/pull/1352#issuecomment-7669112768 ）:** libadwaita 1.7.0 の格子にそろえる
   - カードを主のボタンで押して同じカードの上で離すと（Click）、そのタブを選んで一覧を閉じる（設計の 3 つ目の PR #1352 の問い 14 で決定）。Enter と同じである。libadwaita は、押下では主のボタンに何もせず（`src/adw-tab-grid.c` 2922 行目からの `pressed_cb`）、離した所がタブの上なら選んで閉じる（2972 行目からの `released_cb` の 3010〜3011 行目）。タブの外で離すと何もしない（同 2981〜2992 行目）。GTK の `GtkGridView` の既定は、1 回目の押下で選ぶだけで、開くのはダブルクリックか Enter である（`gtk/gtkgridview.c` 1161〜1169 行目、`single-click-activate` の既定 false）
-  - 閉じる: 行 B3 の `TabStripOptions` と同じ `IsClosable`・`CloseRequested`・`CloseButton` を `TabOverviewOptions` に足す。両方がある時だけ、カードの閉じるボタン、カードの上の中のボタンの押下と離し、フォーカスのあるカードの Delete がタブを閉じる要求を出す。閉じるボタンは Tab で止まらず、名前は行 B3 と同じ `closeButtonLabel` である。部品はタブを消さず、アプリが項目から外す（行 B3 と同じ）。libadwaita は、中のボタンの押下と離しで閉じ（同 2957〜2959・2997〜3005 行目）、カードに Tab で止まらない閉じるボタン（`src/adw-tab-thumbnail.ui` 37〜49 行目、"Close Tab"）を置き、ピン留めしたタブでは隠す（`adw-tab-thumbnail.c` 356 行目）
+  - 閉じる: カードの上の中のボタンの押下と離し、カードの閉じるボタンでタブを閉じる要求を出す（設計の 3 つ目の PR #1352 の問い 7 で決定、https://github.com/YUKIKEDA/XylemUI/pull/1352#issuecomment-7669036193 ）。次の細部は、行 B3 に合わせた作者の提案（オーナー未確認）である。オーナーは問い 7 でこれらを決めていない
+    - 口の名前と型: 行 B3 の `TabStripOptions` と同じ `IsClosable`（`Func<T, bool>`）・`CloseRequested`（`Action<T>`）・`CloseButton`（`Func<Element>`）を `TabOverviewOptions<T>` に足し、`TabCardLook<T>` に行 B3 の `TabLook<T>` と同じ `IsClosable`・`CloseButton` を足す。`IsClosable` と `CloseRequested` の両方がある時だけ閉じる要求を出す。部品はタブを消さず、アプリが項目から外す（行 B3 と同じ）
+    - フォーカスのあるカードの Delete も、閉じる要求を出す（行 B3 の帯の Delete と同じ）
+    - 閉じるボタンは Tab で止まらず、名前は行 B3 と同じ `closeButtonLabel` である
+    - 「ピン留め」に当たるタブ（`IsClosable` が false を返すタブ）では、行 B3 と同じく閉じるボタンを `Hidden` にし、中のボタンと Delete でも要求を出さない
+    - libadwaita は、中のボタンの押下と離しで閉じ（`adw-tab-grid.c` 2957〜2959・2997〜3005 行目）、カードに Tab で止まらない閉じるボタン（`src/adw-tab-thumbnail.ui` 37〜49 行目、"Close Tab"）を置き、ピン留めしたタブでは隠す（`adw-tab-thumbnail.c` 356 行目）
   - 右のボタンと長押しのメニュー: 部品は持たない（設計の 3 つ目の PR #1352 の問い 15 で決定）。アプリがカードの見た目に行 B7 の `ContextMenu` を付ける。libadwaita は、右のボタンの押下で `do_popup` を呼び（`adw-tab-grid.c` 2947〜2953 行目）、`do_popup` はアプリが渡したメニューのモデルが無ければ何もしない（同 2837 行目から。2842〜2846 行目）。zed のタブのメニューは、部品が Close Others・Close Left などの項目を持つ（`crates/workspace/src/pane.rs` 3147・3180 行目）
   - ドラッグ: 並べ替え（Q27 で入れない）と同じく持たず、別の窓やタブの帯へのドラッグも持たない（設計の 3 つ目の PR #1352 の問い 16 で決定）。窓の間でタブを動かすのは、行 DK1 と行 DD1 が帯で持つ機能である。libadwaita はドラッグで並べ替え（同 1649 行目からの `reorder_update_cb`）、閾値を越えると外へのドラッグを始める（同 1691〜1692 行目の `begin_drag`、2590 行目の `gdk_drag_begin`）
 - **探す欄と新しいタブのボタンの a11y（#1262 のレビューが挙げた、まだ書いていない動き。探している間ボタンを隠すことは設計の 3 つ目の PR #1352 の問い 8、欄の部品・ボタンの名前・アイコンの口は問い 17〜19 で決定。2026-12-13、https://github.com/YUKIKEDA/XylemUI/pull/1352#issuecomment-7669036193 と https://github.com/YUKIKEDA/XylemUI/pull/1352#issuecomment-7669112768 ）:**
@@ -1864,7 +1870,7 @@ public sealed record TabOverviewOptions<T>
   | TabOverview のタブ | ListItem | SelectionItem、`PositionInSet` | Q27 |
   | TabOverview の探す欄 | SearchBox（行 B9 の `SearchField`） | 名前とプレースホルダーは「タブを検索」 | 決定（設計の 3 つ目の PR #1352 の問い 17） |
   | TabOverview の新しいタブのボタン | Button | 名前は自前の「New tab」 | 決定（同じ PR の問い 18） |
-  | TabOverview のカードの閉じるボタン | Button | 名前は `closeButtonLabel`。Tab で止まらない | 決定（同じ PR の問い 7） |
+  | TabOverview のカードの閉じるボタン | Button | 名前は `closeButtonLabel`。Tab で止まらない | ボタンを置くことは同じ PR の問い 7 で決定。名前と Tab で止まらないことは行 B3 に合わせた作者の提案（オーナー未確認） |
 
   - WinUI の項目の役は、左の形で ListItem、上の形で TabItem で（`NavigationView/NavigationViewItemAutomationPeer.cpp` 67〜80 行目）、パターンは SelectionItem と、子がある時だけ ExpandCollapse で、Invoke を持たない（同 47〜57 行目）。開閉のボタンと上の形の項目の入れ物に LandmarkType Navigation を付ける（`NavigationView.xaml` 197・232 行目）。Fluent v9 は根を役 navigation（`react-nav/library/src/components/NavDrawer/useNavDrawer.ts` 38〜39 行目）、項目を button にして `aria-current` を page と false で書く（`NavItem/useNavItem.ts` 66 行目）。Flutter の各行き先は `selected` と「Tab i of n」を持つ（`material/navigation_rail.dart` 533〜536 行目）。Tree と TreeItem にして左右で開け閉めする形は、WinUI が ListItem のまま（78 行目の TODO が TreeItem を検討している）で、Windows の利用者の慣れた読み方と変わる。Navigation と Button に `aria-current` だけを付ける形（Fluent v9）は、SelectionItem が無く UIA で選択を読めない（Q9）
   - `aria-current` は、accesskit_windows が UIA の AriaProperties の `current=page` などとして出す（§4.4.1「行の例外」）。Narrator が読み上げるかを、この行の実装の PR でオーナーが Narrator で確かめる。NVDA は行 Q27 である
@@ -1889,7 +1895,7 @@ public sealed record TabOverviewOptions<T>
   | TabOverview | Ctrl+F（macOS は Cmd+F） | 一覧 | 探す欄へ | Q27 |
   | TabOverview の格子 | 矢印 | 格子 | フォーカスを動かす | Q27 |
   | TabOverview の格子 | Enter | タブ | 選んで閉じる | Q27 |
-  | TabOverview の格子 | Delete | タブ | `IsClosable` と `CloseRequested` がある時、閉じる要求を出す（行 B3 の帯の Delete と同じ） | 決定（設計の 3 つ目の PR #1352 の問い 7） |
+  | TabOverview の格子 | Delete | タブ | `IsClosable` と `CloseRequested` がある時、閉じる要求を出す（行 B3 の帯の Delete と同じ） | 行 B3 に合わせた作者の提案（オーナー未確認） |
 
   - 修飾キーの例外: TabOverview の Ctrl+F（macOS は Cmd+F）は、libadwaita のキー（`adw-tab-overview.c` 1815〜1822 行目）を Q27 で採った例外である。
   - Shift の付いた形（[レビューの後の 8 項の問い](https://github.com/YUKIKEDA/XylemUI/pull/1262#issuecomment-7647650335)で決定）: Shift+Tab は Tab の逆に入る。表の矢印・Home・End・Enter・Space に Shift が付いた時は、どの部品も受けず、キーを祖先へ渡す（範囲の選択を持つ部品が無いため。TabOverview は並べ替えを入れない、Q27）
@@ -1963,7 +1969,7 @@ public sealed record TabOverviewOptions<T>
   7. Primitives: PipsPager、PagerControl（LC3 の文を分ける口を含む）、ステータスバー。設計の 3 つ目の PR の後
   8. Core とレンダラと Primitives: TabOverview（絵の仕組みを含む）。設計の 2 つ目の PR の後
   9. Theme.Fluent: 全部の部品の見た目と golden、Narrator での実機の確認
-  10. Primitives: Stack の中身のスワイプ（`StackOptions.Swipe`、設計の 3 つ目の PR #1352 の問い 4）と、Tabs・Stepper・NavigationView・Pivot が `StackOptions` を渡すこと、上の「中身のタッチのスワイプ」のジェスチャの競合。`docs/benchmarks/b5-swipe.md` の場面を `XylemUI.E2E` に入れ、本物のコードで測り直す。4 の後
+  10. Primitives: Stack の中身のスワイプ（`StackOptions.Swipe`、設計の 3 つ目の PR #1352 の問い 4。払う速さの閾値の数は、この PR がオーナーに聞いて上の「中身のタッチのスワイプ」に書く）と、Tabs・Stepper・NavigationView・Pivot が `StackOptions` を渡すこと、上の「中身のタッチのスワイプ」のジェスチャの競合。`docs/benchmarks/b5-swipe.md` の場面を `XylemUI.E2E` に入れ、本物のコードで測り直す。4 の後
   - 1・2・3 は互いにファイルが重ならないので、別々の worktree で並べて進める。設計の 2 つ目の PR（PR #1267、TabOverview の絵の仕組み）と 3 つ目の PR（LC3 の文を分ける口、Q1・Q19 の試作の計測、Q26 の計測）は、スパイク #1259 の後に、1〜3 と並べて進める（3 つ目に分けたのは PR #1267 の問い I で決定）
   - 設計の 3 つ目の PR は、この PR のレビューが挙げた、まだ書いていない動きも、上流を読んで書く: 上の形での見出し・区切り・`FooterItems`・`PaneHeader`・`PaneFooter` の置き方、TabOverview のポインタの押下、探す欄と `CreateTab` のボタンの a11y。設計の 3 つ目の PR は、それぞれを NavigationView の「上の形の置き方」と、タブの一覧の「ポインタ」「探す欄と新しいタブのボタンの a11y」に書き、PR #1352 の問い 5〜8 で決まった（2026-12-13）
 - **名前のある行が決めること:** 項目ごとのあふれる優先の順は行 B8（設計の PR #1327 の問い 1 で決定、実装の 3 つ目で入れる）、ページの積み重ねと戻るボタンは行 NS1、右から左の左右の入れ替えは行 P03b、NVDA での読み上げは行 Q27、AccessKit の LandmarkType は行 AX2 で出る
