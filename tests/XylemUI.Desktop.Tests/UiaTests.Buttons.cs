@@ -17,6 +17,10 @@ public sealed unsafe partial class UiaTests
     // element of each name in the tree's order, so the split buttons' parents.
     private static readonly string[] KindNames = ["Wrap", "Wi-Fi", "Save", "Bold"];
 
+    // The parts whose description Openers_AreDescribedByUia_AsShowMenu reads, in order: the three that open a popup, then one that
+    // does not.
+    private static readonly string[] DescriptionNames = ["Sort", "Save", "Bold", "Wrap"];
+
     /// <summary>
     /// UIA reads each part of row B1 with its control type, name, patterns, and the kind Narrator speaks, in the design's table
     /// (§13.1, "a11y roles and states" and "種類の名前"): a split button is a button that expands, named by its primary part, which is
@@ -349,6 +353,49 @@ public sealed unsafe partial class UiaTests
 
             Assert.Equal(["focus Save as", "Save Expanded"], opened);
             Assert.Equal(["focus Save", "Save Collapsed"], closed);
+        });
+
+    /// <summary>
+    /// UIA reads the description of the part that opens a popup (design §13.1, "組み込みの文言") as the FullDescription that Narrator
+    /// speaks after the name: on a drop-down button, and on a split button's and a toggle split button's parent; a button that opens
+    /// nothing has none.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A hidden window "UIA button descriptions" on WARP with the button group of
+    ///   <see cref="ButtonGroup_IsReadByUia_WithTheDesignsRolesNamesAndPatterns"/>.
+    ///
+    /// Steps:
+    /// - On the client's thread, read the FullDescription of the first element named "Sort", "Save", "Bold", and "Wrap" through the
+    ///   COM client (the split buttons' parents come before their primary parts in the tree's order).
+    ///
+    /// Expected:
+    /// - The window's text of "Show menu" (PrimitiveStrings) for the first three; an empty text for "Wrap".
+    /// </remarks>
+    [Fact]
+    public void Openers_AreDescribedByUia_AsShowMenu() =>
+        ui.Invoke(() =>
+        {
+            PrimitiveStrings? strings = null;
+            using var window = new TestWindow(
+                () =>
+                {
+                    strings = PrimitiveStrings.Use().Get();
+                    return ButtonGroup();
+                },
+                new WindowOptions("UIA button descriptions", 400, 600),
+                useWarp: true
+            );
+
+            nint hwnd = (nint)window.Window.Hwnd;
+            object?[] read = ReadByUia(() =>
+            {
+                // The managed client does not know FullDescription by its id: the COM client reads it.
+                using var client = new UiaComClient(hwnd);
+                return DescriptionNames.Select(name => client.ReadByName(name, FullDescriptionId)).ToArray();
+            });
+
+            Assert.Equal([strings!.ShowMenuTooltip, strings.ShowMenuTooltip, strings.ShowMenuTooltip, string.Empty], read);
         });
 
     // Every part of row B1 that has no look, with a text for each content (ButtonGroup_IsReadByUia_WithTheDesignsRolesNamesAndPatterns).

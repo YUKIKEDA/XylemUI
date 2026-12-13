@@ -1,3 +1,4 @@
+using System.Windows.Automation;
 using TerraFX.Interop.Windows;
 using XylemUI.Primitives;
 using static XylemUI.Elements;
@@ -71,5 +72,69 @@ public sealed unsafe partial class UiaTests
 
             Assert.Equal(("Completed", "Error"), (read[0], read[1]));
             Assert.True(string.IsNullOrEmpty(read[2] as string));
+        });
+
+    /// <summary>
+    /// UIA reads a split view's splitter as a separator named by the pane it acts on, whose RangeValue is that pane's size in logical
+    /// pixels between the sizes the splitter can give it, with the keyboard step; the value is read-only until row AX2 brings
+    /// AccessKit's fix (design §13.1, "The container group", round 3's question 2).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A hidden window "UIA split view" with a split view 202 wide and 100 high of two panes of weight 1, "Files" and "Editor"; the
+    ///   first does not collapse, so that the splitter acts on "Editor", whose minimum is 40; the lines are 2 wide.
+    ///
+    /// Steps:
+    /// - On the client's thread, find the separator named "Editor"; read its control type and its RangeValue.
+    ///
+    /// Expected:
+    /// - Separator; the value 100, the minimum 40, the maximum 200, the small change 10, read-only.
+    /// </remarks>
+    [Fact]
+    public void SplitView_Splitter_IsReadByUiaAsARange() =>
+        ui.Invoke(() =>
+        {
+            var panes = Signal.Create<IReadOnlyList<string>>(["Files", "Editor"]);
+            using var window = new TestWindow(
+                () =>
+                    SplitView(
+                            panes,
+                            s => s,
+                            s => new SplitPane(Signal.Create(1.0)) { Name = s, Minimum = s == "Editor" ? 40 : 0 },
+                            _ => Box(),
+                            new SplitViewOptions { Splitter = _ => Box().Width(2) }
+                        )
+                        .Width(202)
+                        .Height(100),
+                new WindowOptions("UIA split view", 300, 200),
+                useWarp: true
+            );
+            (string, double, double, double, double, bool) read = default;
+
+            ActByUia(
+                window,
+                root =>
+                {
+                    AutomationElement splitter = root.FindFirst(
+                        TreeScope.Descendants,
+                        new AndCondition(
+                            new PropertyCondition(AutomationElement.NameProperty, "Editor"),
+                            new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.Separator)
+                        )
+                    ) ?? throw new InvalidOperationException("UIA found no separator named \"Editor\".");
+                    var range = (RangeValuePattern)splitter.GetCurrentPattern(RangeValuePattern.Pattern);
+                    read = (
+                        splitter.Current.ControlType.ProgrammaticName,
+                        range.Current.Value,
+                        range.Current.Minimum,
+                        range.Current.Maximum,
+                        range.Current.SmallChange,
+                        range.Current.IsReadOnly
+                    );
+                },
+                () => true
+            );
+
+            Assert.Equal(("ControlType.Separator", 100.0, 40.0, 200.0, 10.0, true), read);
         });
 }
