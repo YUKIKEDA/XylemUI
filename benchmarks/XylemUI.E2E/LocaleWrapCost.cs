@@ -37,6 +37,9 @@ namespace XylemUI.E2E;
 //   does not have the expected one throws.
 // - closed_effects / closed_bytes: the live scopes and the managed heap after the window core is disposed, over the counts before the
 //   core was made.
+// - again_own_1000_: own at 1,000 rows once more, last, in a window core of its own. The process's own arrays that grew to the
+//   largest count of live scopes and cleanups (Scope's arenas, which do not shrink) are already that large, so its closed_bytes
+//   tells such growth apart from what one window keeps after it closes.
 internal static class LocaleWrapCost
 {
     private const int Samples = 31;
@@ -64,16 +67,16 @@ internal static class LocaleWrapCost
         {
             foreach (int rows in RowCounts)
             {
-                Measure(report, own, rows, en, ja);
+                Measure(report, (own ? "own_" : "shared_") + rows.ToString(CultureInfo.InvariantCulture) + "_", own, rows, en, ja);
             }
         }
 
+        Measure(report, "again_own_1000_", true, 1_000, en, ja);
         return 0;
     }
 
-    private static void Measure(Report report, bool own, int rows, TextLanguage en, TextLanguage ja)
+    private static void Measure(Report report, string prefix, bool own, int rows, TextLanguage en, TextLanguage ja)
     {
-        string prefix = (own ? "own_" : "shared_") + rows.ToString(CultureInfo.InvariantCulture) + "_";
         int scopesBefore = Scope.LiveCount;
         long heapBefore = GC.GetTotalMemory(true);
         using (var scene = new WrapScene(rows, own))
