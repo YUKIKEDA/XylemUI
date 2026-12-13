@@ -1217,8 +1217,9 @@ internal sealed partial class WindowFrames
         var edge = new Border(new BorderWidths(w, w, w, w), new Paint(inside.Color));
         _building.FillRect(box.X + border.Left, box.Y + border.Top, width, height, new Paint(default(Color)), inner, edge);
 
-        // The second color, a ring of the same width just inside the first, rounded by the radii less its width.
-        if (inside.Inside is { } second)
+        // The second color, a ring just inside the first (as wide unless its own width is given), rounded by the radii less the first
+        // ring's width.
+        if (inside.Inside is { } second && (inside.InsideWidth ?? w) is > 0 and float w2)
         {
             var within = new CornerRadii(
                 Math.Max(0, inner.TopLeft - w),
@@ -1226,7 +1227,7 @@ internal sealed partial class WindowFrames
                 Math.Max(0, inner.BottomRight - w),
                 Math.Max(0, inner.BottomLeft - w)
             );
-            var secondEdge = new Border(new BorderWidths(w, w, w, w), new Paint(second));
+            var secondEdge = new Border(new BorderWidths(w2, w2, w2, w2), new Paint(second));
             float x = box.X + border.Left + w;
             float y = box.Y + border.Top + w;
             _building.FillRect(x, y, Math.Max(0, width - (2 * w)), Math.Max(0, height - (2 * w)), new Paint(default(Color)), within, secondEdge);

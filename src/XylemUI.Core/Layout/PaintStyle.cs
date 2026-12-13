@@ -14,18 +14,20 @@ public readonly record struct PaintStyle
     // the style 112 bytes, past its 104, and the state looks, which hold three styles, past their 344. The runtime lays the plain
     // fields first and pads them to 8, so they must stay within 24 bytes: the ring's second color made them 19 and the style 104
     // with a nullable transform (28 bytes), and a plain transform (24) keeps it 96 (design §13.1, "The two remaining parts of
-    // focus-visible").
+    // focus-visible"). The second ring's own width, a half with a flag, makes them 21.
     private const byte HasForeground = 1;
     private const byte HasOpacity = 2;
     private const byte HasRing = 4;
     private const byte HasRingInside = 8;
     private const byte HasTransform = 16;
+    private const byte HasRingInsideWidth = 32;
 
     private readonly uint _foreground;
     private readonly float _opacity;
     private readonly uint _ringColor;
     private readonly uint _ringInside;
     private readonly Half _ringWidth;
+    private readonly Half _ringInsideWidth;
     private readonly byte _set;
     private readonly Matrix3x2 _transform;
 
@@ -46,12 +48,17 @@ public readonly record struct PaintStyle
     // The flags with one set or cleared.
     private static byte Mark(byte set, byte flag, bool on) => on ? (byte)(set | flag) : (byte)(set & ~flag);
 
-    // A ring's color, its inside color, its width as a Half, and the flags with the ring's and its inside color's set or cleared.
-    private static (uint Color, uint Inside, Half Width, byte Set) Pack(InnerRing? ring, byte set)
+    // A ring's color, its inside color, its width and its inside width as halves, and the flags with the ring's, its inside color's,
+    // and its inside width's set or cleared.
+    private static (uint Color, uint Inside, Half Width, Half InsideWidth, byte Set) Pack(InnerRing? ring, byte set)
     {
         InnerRing value = ring.GetValueOrDefault();
-        byte marked = Mark(Mark(set, HasRing, ring.HasValue), HasRingInside, value.Inside.HasValue);
-        return (value.Color.Packed, value.Inside.GetValueOrDefault().Packed, (Half)value.Width, marked);
+        byte marked = Mark(
+            Mark(Mark(set, HasRing, ring.HasValue), HasRingInside, value.Inside.HasValue),
+            HasRingInsideWidth,
+            value.InsideWidth.HasValue
+        );
+        return (value.Color.Packed, value.Inside.GetValueOrDefault().Packed, (Half)value.Width, (Half)value.InsideWidth.GetValueOrDefault(), marked);
     }
 
     /// <summary>
@@ -98,11 +105,13 @@ public readonly record struct PaintStyle
     /// </summary>
     public InnerRing? InnerRing
     {
-        get => (_set & HasRing) != 0 ? new InnerRing(Unpack(_ringColor), (float)_ringWidth, RingInside) : null;
-        init => (_ringColor, _ringInside, _ringWidth, _set) = Pack(value, _set);
+        get => (_set & HasRing) != 0 ? new InnerRing(Unpack(_ringColor), (float)_ringWidth, RingInside, RingInsideWidth) : null;
+        init => (_ringColor, _ringInside, _ringWidth, _ringInsideWidth, _set) = Pack(value, _set);
     }
 
     private Color? RingInside => (_set & HasRingInside) != 0 ? Unpack(_ringInside) : null;
+
+    private float? RingInsideWidth => (_set & HasRingInsideWidth) != 0 ? (float)_ringInsideWidth : null;
 }
 
 /// <summary>
