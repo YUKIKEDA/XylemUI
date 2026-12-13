@@ -240,5 +240,11 @@ public static partial class Primitive
         }
     }
 
-    private sealed record BackGuard(IReadOnlySignal<bool> CanGoBack, Action Blocked);
+    // One guard: whether it lets the page go now, and what it calls when it stops it.
+    private sealed class BackGuard(IReadOnlySignal<bool> canGoBack, Action blocked)
+    {
+        public IReadOnlySignal<bool> CanGoBack { get; } = canGoBack;
+
+        public Action Blocked { get; } = blocked;
+    }
 }
