@@ -138,6 +138,9 @@
 //   splitview                  a split view's drag over two panes of 5,000 nodes, and its arrow, Enter, and window resize over three
 //                              panes, one keeping pixels: the input, layout, watcher, and frame stages, the bytes, and the layouts
 //                              (row B3, SplitViewCost.cs)
+//   fluent-step                no window: row B3's Fluent stepper and splitter over the todo sample: the input, layout, and frame
+//                              stages and the bytes of a splitter's press and release and of a step's selection (FluentStepCost.cs);
+//                              `fluent-step primitive` makes the stepper without the theme's look
 //   navigation                 no window: a row that reads its own size and changes its pane at two widths, over 1,000 nodes of
 //                              rows of text and boxes: the stages and bytes of a resize inside a band, with and without the size,
 //                              of one that crosses a band, and of an effect that changes the tree after every layout (row B5);
@@ -363,6 +366,7 @@ return scenario switch
     "height-factor" => HeightFactorCost.Run(args.Length > 1 ? args[1] : "factor"),
     "expander" => ExpanderCost.Run(),
     "splitview" => SplitViewCost.Run(),
+    "fluent-step" => FluentStepCost.Run(args.Length > 1 && args[1] == "primitive"),
     "navigation" => NavigationCost.Run(args.Length > 1 && args[1] == "nosize-first"),
     "overflow" => OverflowCost.Run(),
     "animations" => AnimationCost.Run(),
