@@ -509,6 +509,54 @@ public sealed class CalendarDatePickerTests
     }
 
     /// <summary>
+    /// A range that cannot be typed in, closed while it waits for the end, keeps nothing of the wait: a value written later clears
+    /// what a reading found wrong, as it does after any other close (design §13.1, "欄").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A required picker of a range that cannot be typed in, none chosen, writing to a signal of problems.
+    ///
+    /// Steps:
+    /// - Click the field, press Enter on today, and set the value to none while the calendar waits for the end; press Esc, then Tab;
+    ///   read the field's invalid state and the problem.
+    /// - Set the value to 2000-01-02 to 2000-01-05; read the field's invalid state and the problem.
+    ///
+    /// Expected:
+    /// - Invalid, Empty after Tab; neither after the value is written.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Range_WithoutTextInput_ClosedWhileWaiting_ClearsTheProblemOnTheNextValue()
+    {
+        Signal<DateRange?> value = Signal.Create<DateRange?>(null);
+        Signal<DateInputProblem?> problem = Signal.Create<DateInputProblem?>(null);
+        var options = new CalendarDatePickerOptions
+        {
+            AllowTextInput = false,
+            Required = true,
+            Problem = problem,
+        };
+        await using Scene scene = await Scene.StartAsync(() => CalendarDatePicker(value, options));
+        scene.App.Pointer.Click(scene.Field());
+        _ = scene.App.PumpAndSettle();
+        _ = scene.App.Keyboard.Press(Key.Enter);
+        _ = scene.App.PumpAndSettle();
+        value.Set(null);
+        _ = scene.App.PumpAndSettle();
+        _ = scene.App.Keyboard.Press(Key.Escape);
+        _ = scene.App.PumpAndSettle();
+        _ = scene.App.Keyboard.Press(Key.Tab);
+        _ = scene.App.PumpAndSettle();
+        (bool invalid, DateInputError? kind) = (scene.IsInvalid(scene.Field()), problem.Peek()?.Kind);
+
+        value.Set(new DateRange(new DateOnly(2000, 1, 2), new DateOnly(2000, 1, 5)));
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal((true, DateInputError.Empty), (invalid, kind));
+        Assert.Equal((false, (DateInputProblem?)null), (scene.IsInvalid(scene.Field()), problem.Peek()));
+    }
+
+    /// <summary>
     /// A range whose start is typed and whose end field is empty opens the calendar on the range of the start alone, waiting for
     /// the end: the end field stays empty and is not invalid, and the press of the end closes the popup with the range. Esc keeps
     /// the range of the start alone and shows it in both fields (design §13.1, "欄", Issue #1002's comment 7667212471).
