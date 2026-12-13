@@ -28,9 +28,10 @@ public sealed class FluentMenuTests
     /// - The surface: colorNeutralBackground1, a border of colorTransparentStroke, corners borderRadiusMedium, shadow16's key shadow
     ///   with its ambient one on the box around it, at least 138 wide. The check item: at least 32 high, colorNeutralForeground2
     ///   on colorNeutralBackground1, hovered colorNeutralBackground1Hover, pressed colorNeutralBackground1Pressed, disabled
-    ///   colorNeutralForegroundDisabled; its checkmark 16 × 16. The checkmarks' opacities: 1, 0, 1, 0, then 0, 0, 0, 1; the
-    ///   items keep their widths. The separator: 1 high, colorNeutralStroke2, 10 wider than the items. The heading: 32 high,
-    ///   colorNeutralForeground3.
+    ///   colorNeutralForegroundDisabled on colorNeutralBackground1, focus-visible the buttons' ring of strokeWidthThick; its
+    ///   checkmark 16 × 16. The checkmarks' opacities: 1, 0, 1, 0, then 0, 0, 0, 1; the items keep their widths. The separator:
+    ///   1 high, colorNeutralStroke2, 10 wider than the items. The heading: 32 high, colorNeutralForeground3; its text is read
+    ///   as "View".
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -42,6 +43,7 @@ public sealed class FluentMenuTests
         var group = Signal.Create(1);
         Element panel = default;
         Element header = default;
+        Element heading = default;
         Element separator = default;
         var items = new Element[4];
         await using HeadlessApp app = await HeadlessApp.StartAsync(
@@ -51,7 +53,7 @@ public sealed class FluentMenuTests
                     .Height(30)
                     .Menu(open, () =>
                         panel = Fluent.MenuList(
-                            header = Fluent.MenuGroupHeader(Elements.Text("View")),
+                            header = Fluent.MenuGroupHeader(heading = Elements.Text("View")),
                             items[0] = Fluent.MenuCheckboxItem(first, Elements.Text("Ruler")),
                             items[1] = Fluent.MenuCheckboxItem(Signal.Create(false), Elements.Text("Grid")),
                             separator = Fluent.MenuSeparator(),
@@ -87,6 +89,8 @@ public sealed class FluentMenuTests
         Assert.Equal((Paint?)c.ColorNeutralBackground1Hover, item.States!.Hovered!.Value.Background);
         Assert.Equal((Paint?)c.ColorNeutralBackground1Pressed, item.States.Pressed!.Value.Background);
         Assert.Equal(c.ColorNeutralForegroundDisabled, item.States.Disabled!.Value.Foreground);
+        Assert.Equal((Paint?)c.ColorNeutralBackground1, item.States.Disabled.Value.Background);
+        Assert.Equal(ButtonLooks.FocusRing(light, light.Sizes.StrokeWidths.StrokeWidthThick), item.States.FocusVisible!.Value.InnerRing);
         Assert.Equal((16f, 16f), (app.Tree.GetRect(marks[0]).Width, app.Tree.GetRect(marks[0]).Height));
         Assert.Equal([1f, 0f, 1f, 0f], before);
         Assert.Equal([0f, 0f, 0f, 1f], after);
@@ -97,6 +101,7 @@ public sealed class FluentMenuTests
         Assert.Equal(width + 10, app.Tree.GetRect(separator.Node).Width);
         Assert.Equal(32f, app.Tree.GetRect(header.Node).Height);
         Assert.Equal(c.ColorNeutralForeground3, VisualOf(app, header.Node).Foreground);
+        Assert.Equal("View", app.AccessibilityOf(heading).Name);
     }
 
     /// <summary>
