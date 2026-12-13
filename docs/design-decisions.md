@@ -1407,6 +1407,54 @@ Rejected:
 
 ---
 
+## 並びの一部の差し替え（行 P02e3）
+
+Decision（Grill の 1〜3 巡目、Issue #1277。答えは [1 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1277#issuecomment-7652160760) と [2 巡目](https://github.com/YUKIKEDA/XylemUI/issues/1277#issuecomment-7652237132) と、設計の PR #1297 の [3 巡目](https://github.com/YUKIKEDA/XylemUI/pull/1297#issuecomment-7655910814)）:
+  Core に `ListSignal<T, TKey>`（`Signal.CreateList(items, key)`）を足す。項目とキーと変化を持つシグナルで、操作は範囲の差し替え `Splice(start, removeCount, items)` と全体の置き換え `Set(items)` の 2 つである。キーと位置は要約を持つ B+ 木（zed の `SumTree` の形）に持ち、キーから番号への表は型の 1 つだけにする。`VirtualFor`・`For`・ListBox（グループのあるものを含む）は key の引数の無い別の overload で受け、ツリーは `roots` と `children` で受ける。差し替えはその場で当て、消えたキーの後始末だけを batch の終わりに行う。同じキーは操作ごとに確かめて `InvalidOperationException` を投げ、並びを変えない。ツリーが書く開いた節の集合とチェックの集合は、構造を共有する持続的な集合（HAMT）にする。`Get()` は自分を返し、`ListSignal` は `IReadOnlyList<T>` と構造体の列挙子と版の番号を持ち、`IndexOf` を公開する。キーから葉への表は 85,000 バイト未満の区画に分けた線形 hash にし、要約の木は `ListSignal`（項目の数）と `VirtualFor`（測った長さ）の 2 つにする。batch の中で外して足し直した行の測った長さは batch の中だけの表で戻し、基準の行のキーが外されたら batch の終わりに基準を決める。ツリーは読んだ節ごとのオブジェクトと、節ごとに子の並びを読む Effect を持つ。グループのある ListBox の行の木は項目のキーを持たず、`IndexOf` と項目の数の要約で写す。設計書 §3.4「並びの一部の差し替え」と §13.1「一覧とデータの組」の「大きいツリーの開け閉め」。
+
+Reason:
+  項目の Signal で渡す形は、変化のたびに並び全体を渡し直すので、費用が行の数に比例し、ツリーは約 17,000 行で §11.3 の入力の予算 0.5 ms に届く（`docs/benchmarks/b4f-tree.md`）。WinUI（`controls/dev/Repeater/ViewManager.cpp` 407〜537 行目）、Avalonia 12.1.4（`src/Avalonia.Controls/VirtualizingStackPanel.cs` 344〜385 行目）、GPUI（zed v1.25.3 の `crates/gpui/src/elements/list.rs` 503〜549 行目）は、どれも変化を範囲で受け、その場で番号を直す。WinUI の TreeView の平らな並びは、キーの表を並び自身に持つ（`dxaml/xcp/inc/indexed_list.h` 20〜23・69 行目、`controls/dev/TreeView/ViewModel.h` 34 行目）。
+
+Rejected（1 巡目）:
+  - 口を internal にして Primitives の部品だけが使う（アプリの大きな一覧の書き換えは行の数に比例したまま残る。ListBox は 1 万件の書き換えで入力の段が 159.3〜171.6 µs（`docs/benchmarks/b4e-move.md`）。比べた 3 つは公開している。問い 1）
+  - 任意の並びが実装する変化の知らせのインターフェース（.NET の `INotifyCollectionChanged` の形）（知らされた変化が中身と合うかを Core が確かめられない。前例の TreeDataGrid は変化ごとに事象の引数と `ListSpan` を作る（`HierarchicalRows.cs` 318〜324・333〜353 行目、`914572f`）。問い 2）
+  - GPUI の形で、アプリが自分の並びを渡したまま `VirtualListState` に範囲と数だけを知らせる（正本が 2 つになり、数がずれても気づけない。問い 2）
+  - Flutter の形で、数と「番号の項目」「キーの番号」を返す関数を渡す（`widgets/scroll_delegate.dart` 517〜541 行目）（測った長さをキーで覚える累積の和は、行がどこへ動いたかを知らないと O(n) で作り直す。問い 2）
+  - `INotifyCollectionChanged` の 5 つの操作（Add・Remove・Replace・Move・Reset）（Move と Replace は範囲の差し替えで表せる。Avalonia と WinUI も移動を外して足すこととして扱う。問い 3）
+  - 差し替えを記録して Materialization でまとめて当てる（それまで `FocusIndex`・`PositionOf`・`IndexAt` が古い番号で答える。問い 4）
+  - 変化の範囲を 1 つの覆う範囲にまとめる（離れた 2 つの変化で間の全部を作り直す。問い 4）
+  - WinUI の `indexed_list` の形（64 個までのブロックと始めの位置の目録）（差し込みが O(64 + ブロックの数) で、n に比例する項が残る。設計の PR で B+ 木と並べて測った。どちらも予算に収まり、問い 26 で B+ 木のままにすると決めた。問い 5・26）
+  - 平らな配列を memmove でずらし、累積の和を O(n) で作り直す（費用が行の数に比例し、受け入れに合わない。TreeDataGrid の `List<T>.InsertRange` の形。Flutter の TreeSliver はずらさず、開け閉めのたびに平らな並びを空にして全部を入れ直す（`widgets/sliver_tree.dart` 626〜635 行目）ので、こちらも行の数に比例する。問い 5）
+  - 開いた節の集合の写しと全部の差を残し、受け入れを「変わった行の数と開いた節の数に比例」に書き直す（開いた節が多い木で予算を外れる。問い 6）
+  - 開いた節の集合の公開の型を決め直す（3 巡目の 5 で退けた形に戻る。問い 6）
+  - 子の並びと根の並びの変化を別の行にするか、行の数に比例したまま限界として書く（WinUI の TreeView（`ViewModel.cpp` 1311〜1390 行目）と TreeDataGrid（`HierarchicalRows.cs` 300〜430 行目）は子の変化をその範囲だけで直す。問い 7）
+  - 受け入れの場面を 11,000 と 100,000 行だけ、または 11,000 と約 20,000 行にする（費用が行の数で変わらないことを示せない。問い 8）
+  - 行の外の割り当てを 0 にする（外した葉を持ち続ける。問い 9）
+Rejected（2 巡目）:
+  - 並びはキーを持たず、同じキーの関数を渡した使い手で表を共有する（同じ意味の別のラムダで表が 2 つになる。比べた中に前例が無い。問い 10）
+  - 使い手がそれぞれ表を持つ（hash の時間とメモリが 2 倍になる。問い 10）
+  - 今の `items` の引数で型を見分ける（渡した key が並びのキーと同じかを実行時に確かめることになり、キーを決める所が 2 つになる。Avalonia の `ItemsSourceView.SetSource`（`ItemsSourceView.cs` 268〜287 行目）と WinUI の `InspectingDataSource`（`InspectingDataSource.cpp` 162〜200 行目）は 1 つの引数で型を見分けるが、キーの引数を持たない。問い 11）
+  - `For` を外す、または `VirtualFor` と ListBox だけにしてほかを別の行にする（Avalonia の仮想化しない一覧も範囲の変化を受ける（`Presenters/PanelContainerGenerator.cs` 43〜120 行目）。問い 12）
+  - 同じキーを batch の終わりに確かめて batch の操作を全部戻すか、`ErrorReporting` に知らせて操作だけを捨てる（前者は操作の記録が要り、その場で当てる問い 4 と合わない。後者は書いた側が失敗をその場で知れない。問い 13）
+  - 型の名前を `KeyedList<T, TKey>`（コンストラクタ）か `ListState` にする（前者はシグナルであることが名前から読めず、後者は項目を持たない GPUI の `ListState` と `VirtualListState` に紛らわしい。問い 14）
+  - `InsertRange`・`RemoveRange` の包みを足すか、WinUI の `InsertAt`・`RemoveAt`・`ReplaceAll` にする（前者は同じ働きの口が 3 つになり、後者は 1 つずつの操作で、開け閉め 1 回を範囲 1 つで渡す問い 3 と合わない。問い 15）
+Rejected（3 巡目）:
+  - `IndexOf` を internal にする（WinUI の平らな並び（`controls/dev/TreeView/ViewModel.cpp` 643〜653 行目）と Avalonia の `ItemsSourceView.IndexOf`（`ItemsSourceView.cs` 148 行目）は公開している。問い 16）
+  - batch の中で外して足し直した行の測った長さを捨て、見積もりに戻す（GPUI の `splice` の形、`list.rs` 526〜529 行目。スクロールの高さが並び全体を渡し直した時と違う。問い 17）
+  - 基準の行のキーが外されたら、外した範囲の始めにずれ 0 で置く（GPUI の形、`list.rs` 537〜548 行目。並び全体を渡し直した時と番号が違う。問い 18）
+  - ツリーの今の先行順の配列に要約の B+ 木を重ね、子の並びを 1 つの Effect で読む（子の並び 1 つの変化で、読んだ節の数に比例する費用になり、問い 7 と合わない。問い 19）
+  - 開いた節の集合を、前の集合と変えたキーの鎖にして長くなったら `HashSet` に畳む（引く費用が鎖の長さに比例する。`TKey` に順序が無いので平衡二分木の持続的な集合は作れない。問い 20）
+  - グループのある ListBox の行の木がすべての行のキーを hash に持つ（項目のキーの表がアプリの `ListSignal` の表と合わせて 2 つになり、問い 10 で退けた形になる。問い 21）
+  - チェックの集合の写しを別の行にする（開いた節の集合と同じ種類の写しで、仕組みも同じ。問い 22）
+  - `Get()` が版ごとに読み取り専用の窓のオブジェクトを返す（変化ごとに 1 つ割り当てる。Avalonia の `ItemsSourceView` も元の並びをそのまま持って読む（`ItemsSourceView.cs` 268〜287 行目）。問い 23）
+  - キーから葉への表を HAMT にするか、`Dictionary` にする（HAMT は差し替えごとに O(log n) の割り当てがあり、引くのに数段たどる。`Dictionary` は 11,000 行で約 264 KB の entries の配列が LOH に入り、容量を越えると O(n) で作り直す（WinUI の `indexed_list.h` 448・618 行目の `std::unordered_multimap` と同じ）ので、問い 9 と合わない。問い 24）
+  - 要約の木を 1 つにし、表示ごとの要約の枠を持たせる（同じ並びを 2 つの一覧で見せると枠が増える。GPUI が 1 つの木に高さも持つのは `ListState` が項目を持たないから（`list.rs` 292〜299・503 行目）。問い 25）
+  - 測定を受けて `indexed_list` の形に変える（100 万行で区画の配列と区画の Fenwick 木（それぞれ約 125 KB）が LOH に入り、問い 9 と合わない。差し替えは B+ 木が 3〜43 倍速く、読みの遅れは 1 回 18〜208 ns で予算の 0.05 % 未満（`docs/benchmarks/p02e3-structure.md`）。問い 26）
+  - `Set` で前の並びと中身を比べ、同じなら知らせない（比べるのが O(n) になる。Flutter の `ValueNotifier` も、値を差し替える時は等号で比べるだけで一覧の中身までは比べない、`packages/flutter/lib/src/foundation/change_notifier.dart` 559 行目。提案 A）
+  - ツリーが開いた節の子孫の行を、公開の `Splice` に配列で渡して書く（見えている子孫が約 10,000 を越えるとその配列が LOH に入る。提案 B）
+
+---
+
 ## 文書とコードの表示、チャット（行 DV1・CT1）
 
 Decision（Grill の 13 巡目、Issue #931）:
