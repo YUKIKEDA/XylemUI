@@ -141,6 +141,12 @@ public static partial class Primitive
         public Func<T, StepState>? StepStates { get; set; }
 
         /// <summary>
+        /// Gets or sets a value indicating whether the strip is a stepper's, whose selected step is its current step (row B5's Q17;
+        /// design §4.4.1, "Row exceptions"). A stepper sets it before <see cref="Build"/>.
+        /// </summary>
+        public bool IsStepper { get; set; }
+
+        /// <summary>
         /// Gets or sets whether a step can be reached from the selected one, with its item, its place, and the place of the selected
         /// step (-1 for none); <see langword="null"/> when every tab can. A step that cannot is disabled until it can. A linear
         /// stepper sets it before <see cref="Build"/>.
@@ -743,7 +749,7 @@ public static partial class Primitive
         // The accessibility value of a tab at a place among a number of tabs, selected or not, with its step's state: made once for
         // each place and state while the number and the strings stay, so that a change of the selection or of a step's state, and a
         // move that keeps the number, allocates nothing. A step that is done or in error is described so (design §13.1, round 2's
-        // question 9).
+        // question 9), and a stepper's selected step is its current step (row B5's Q17; design §4.4.1, "Row exceptions").
         private AccessibilityInfo InfoAt(int place, int count, bool on, StepState state)
         {
             PrimitiveStrings? strings = _strings?.Get();
@@ -760,6 +766,7 @@ public static partial class Primitive
                 Role = SemanticsRole.TabItem,
                 States = on ? SemanticsStates.Selected : SemanticsStates.None,
                 PositionInSet = place,
+                Current = on && IsStepper ? SemanticsCurrent.Step : SemanticsCurrent.None,
                 Description = state switch
                 {
                     StepState.Completed => strings!.StepCompletedDescription,
@@ -790,7 +797,8 @@ public static partial class Primitive
         // A tab's close button: it asks for the tab's close, is no Tab stop and keeps the focus where it is on a press (WinUI's
         // TabView.xaml line 576), keeps its press from the tab, is hidden while the tab cannot be closed (WinUI's TabViewItem.cpp
         // lines 251 to 258), is named Close, and its tooltip adds the keys of tabs::Close on the selected tab (zed's
-        // Tooltip::for_action_in, pane.rs lines 3037 to 3048).
+        // Tooltip::for_action_in, pane.rs lines 3037 to 3048); on the selected tab, its node holds those keys as its shortcut (design
+        // §4.4.1, "Shortcuts and access keys"; Avalonia's ButtonAutomationPeer.cs lines 22 to 32).
         private Element CloseButton(Element icon, TKey k, IReadOnlySignal<bool> closable, Signal<bool> isSelected)
         {
             IReadOnlySignal<PrimitiveStrings> strings = PrimitiveStrings.Use();
@@ -816,8 +824,19 @@ public static partial class Primitive
                 )
             );
             _ = Effect.Create(() =>
-                tree.SetPartAccessibility(node, new AccessibilityInfo { Role = SemanticsRole.Button, Name = strings.Get().CloseButtonLabel })
-            );
+            {
+                PrimitiveStrings words = strings.Get();
+                string? shortcut = isSelected.Get() && button.KeyBindingFor(CloseAction, button) is { } keys ? keys.ToDisplayString(words) : null;
+                tree.SetPartAccessibility(
+                    node,
+                    new AccessibilityInfo
+                    {
+                        Role = SemanticsRole.Button,
+                        Name = words.CloseButtonLabel,
+                        KeyboardShortcut = shortcut,
+                    }
+                );
+            });
             _ = Effect.Create(() =>
             {
                 bool shown = closable.Get();

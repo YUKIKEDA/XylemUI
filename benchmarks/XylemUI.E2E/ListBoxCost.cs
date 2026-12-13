@@ -73,6 +73,14 @@ internal static class ListBoxCost
             Band(report, scene, rowBytes);
         }
 
+        // The same list from a list signal, whose rows a B+ tree holds (row P02e3, design §3.4): the scroll and the arrows' frames.
+        using (var scene = new ListBoxScene(0, spliced: true))
+        {
+            (double rowBytes, _) = MakeRowBytes(report, scene, "spliced_");
+            Arrows(report, scene, "spliced_down", KeyModifiers.None, rowBytes);
+            Arrows(report, scene, "spliced_shift_down", KeyModifiers.Shift, rowBytes);
+        }
+
         using (var scene = new ListBoxScene(Items / Groups))
         {
             report.Number("groups", Groups);
@@ -550,8 +558,9 @@ internal static class ListBoxCost
         private int _madeHeaders;
 
         // groupItems: the items in a group, 0 for a list with no groups; sticky: whether a group's header stays at the start; moves:
-        // whether the rows move, the app swapping orders made before, with a check box's row below the list.
-        public ListBoxScene(int groupItems, bool sticky = true, bool moves = false)
+        // whether the rows move, the app swapping orders made before, with a check box's row below the list; spliced: whether the items
+        // come from a list signal.
+        public ListBoxScene(int groupItems, bool sticky = true, bool moves = false, bool spliced = false)
         {
             for (int i = 0; i < _texts.Length; i++)
             {
@@ -582,9 +591,9 @@ internal static class ListBoxCost
                     Signal<IReadOnlyList<int>> list = Signal.Create<IReadOnlyList<int>>(items);
                     _list = list;
                     _box = (
-                        groupItems > 0
-                            ? ListBox(list, static i => i, _selection, MakeRow, i => i / groupItems, MakeHeader, options)
-                            : ListBox(list, static i => i, _selection, MakeRow, options)
+                        spliced ? ListBox(Signal.CreateList<int, int>(items, static i => i), _selection, MakeRow, options)
+                        : groupItems > 0 ? ListBox(list, static i => i, _selection, MakeRow, i => i / groupItems, MakeHeader, options)
+                        : ListBox(list, static i => i, _selection, MakeRow, options)
                     )
                         .Width(320)
                         .Height(400)
@@ -626,7 +635,7 @@ internal static class ListBoxCost
             }
 
             _tree.TellWatchersAfterLayout();
-            _tree.PublishScrollRanges();
+            _tree.PublishLayoutValues();
             long t2 = Stopwatch.GetTimestamp();
             _scheduler.Drop();
             _frames.RunFrame();

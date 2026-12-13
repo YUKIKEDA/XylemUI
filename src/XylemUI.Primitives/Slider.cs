@@ -575,7 +575,7 @@ public static partial class Primitive
         public NodeHandle Node { get; }
 
         /// <inheritdoc/>
-        public SemanticsRange Range
+        public SemanticsRange? Range
         {
             get
             {

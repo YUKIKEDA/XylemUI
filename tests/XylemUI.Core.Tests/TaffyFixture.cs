@@ -43,6 +43,56 @@ internal static class TaffyFixture
         return differences;
     }
 
+    // Compares a tree that a test built through the public element methods and laid out with the test's input and Chrome's
+    // results: each node's inset, margin, largest sizes, and a flex container's direction, and the position of each node below
+    // the root, against the style the test's attributes give, and each node's rectangle as Run compares it. The root's position
+    // is the scene's: Taffy's tests make every root absolute in its viewport. Empty when both match.
+    public static IReadOnlyList<string> CompareBuilt(string name, UiTree tree, NodeHandle root)
+    {
+        XElement test = Tests[name];
+        var differences = new List<string>();
+        CompareStyles(tree, root, test.Element("input")!.Elements().First(), "root", differences, isRoot: true);
+        bool round = test.Attribute("use-rounding")?.Value != "false";
+        Compare(tree, root, test.Element("expectations")!.Element("node")!, 0, 0, round, "root", differences);
+        return differences;
+    }
+
+    private static void CompareStyles(UiTree tree, NodeHandle node, XElement input, string path, List<string> differences, bool isRoot)
+    {
+        LayoutStyle want = StyleOf(input);
+        LayoutStyle actual = tree.Nodes.GetRef(node).Layout.Style;
+        if (
+            (!isRoot && actual.Position != want.Position)
+            || actual.Inset != want.Inset
+            || actual.Margin != want.Margin
+            || actual.MaxWidth != want.MaxWidth
+            || actual.MaxHeight != want.MaxHeight
+        )
+        {
+            differences.Add(
+                $"{path}: expected {want.Position} {want.Inset} {want.Margin} {want.MaxWidth} {want.MaxHeight}, got {actual.Position} {actual.Inset} {actual.Margin} {actual.MaxWidth} {actual.MaxHeight}"
+            );
+        }
+
+        if (
+            input.Elements().Any()
+            && (actual.Algorithm, want.Algorithm) is (LayoutAlgorithm.Flex flex, LayoutAlgorithm.Flex wanted)
+            && flex.Props.Direction != wanted.Props.Direction
+        )
+        {
+            differences.Add($"{path}: expected the direction {wanted.Props.Direction}, got {flex.Props.Direction}");
+        }
+
+        int index = 0;
+        NodeHandle child = tree.Nodes.GetRef(node).FirstChild;
+        foreach (XElement childInput in input.Elements())
+        {
+            CompareStyles(tree, child, childInput, $"{path}/{index}", differences, isRoot: false);
+            child = tree.Nodes.GetRef(child).NextSibling;
+            index++;
+        }
+    }
+
     private static Dictionary<string, XElement> Load()
     {
         var tests = new Dictionary<string, XElement>(StringComparer.Ordinal);
