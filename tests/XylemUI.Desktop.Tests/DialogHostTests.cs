@@ -757,7 +757,7 @@ public sealed class DialogHostTests
         _ = app.PumpAndSettle();
         Element box = Assert.Single(app.FindByRole(SemanticsRole.ScrollViewer));
         bool tallFocusable = app.AccessibilityOf(box).IsFocusable;
-        IReadOnlyList<Element> bars = app.FindByRole(SemanticsRole.ScrollBar);
+        NodeHandle barParent = app.Tree.Nodes.GetRef(Assert.Single(app.FindByRole(SemanticsRole.ScrollBar)).Node).Parent;
         string? first = FocusedName(app);
         Rect ok = app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.Button, "OK"))).Bounds;
         _ = app.Keyboard.Press(Key.Tab);
@@ -774,7 +774,7 @@ public sealed class DialogHostTests
         int shortBars = app.FindByRole(SemanticsRole.ScrollBar).Count;
 
         Assert.True(tallFocusable);
-        Assert.Equal(box.Node, app.Tree.Nodes.GetRef(Assert.Single(bars).Node).Parent);
+        Assert.Equal(box.Node, barParent);
         Assert.Equal("OK", first);
         Assert.InRange(ok.Y + ok.Height, 1, 600);
         Assert.True(boxFocused);
