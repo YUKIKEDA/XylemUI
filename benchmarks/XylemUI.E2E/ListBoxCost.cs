@@ -49,11 +49,12 @@ namespace XylemUI.E2E;
 //      (drag_gap_same). The drop: item 2 dragged to before item 8 and released, then dragged back to before item 3 and released; the
 //      release is measured (drop). Below the list, a check box's row turned by Space (check_row_space).
 //
-// With --a11y, the lists in groups run with the accessibility tree started instead, and each step has a fourth stage: the tree's
-// update after the frame (AccessibilityTree.Update), as a window's screen reader asks for it. The list of groups of 10 runs its scroll
-// steps and Down as in 1 (a11y_group_make_row_bytes, a11y_group_down), so that the rows and the headers it makes, and the header the
-// keys pass, are written to the tree; the list of groups of 100 runs the scrolls of 4 (a11y_sticky_change, a11y_sticky_same), which
-// change the header that stays. After each kind, the node of the focused row, or of the header that stays, is read from the tree.
+// With --a11y, the lists in groups run twice instead, without the accessibility tree (plain_) and with it started (a11y_), as a
+// window's screen reader starts it. The frame brings the tree up to date after the layout (WindowFrames.RunFrame), so the tree's
+// update is in the rest of the step: the difference between the two runs' figures is the tree's cost. The list of groups of 10 runs
+// its scroll steps and Down as in 1 (group_make_row_bytes, group_down), so that the rows and the headers it makes, and the header the
+// keys pass, are written to the tree; the list of groups of 100 runs the scrolls of 4 (sticky_change, sticky_same), which change the
+// header that stays. After each kind with the tree, the node of the focused row, or of each header the list shows, is read from it.
 internal static class ListBoxCost
 {
     private const int Items = 10_000;
@@ -131,22 +132,33 @@ internal static class ListBoxCost
         return 0;
     }
 
-    // The lists in groups with the accessibility tree: Down in groups of 10, and the staying header's scrolls in groups of 100.
+    // The lists in groups without the accessibility tree and with it: Down in groups of 10, and the staying header's scrolls in groups
+    // of 100.
     private static int RunAccessibility(Report report)
     {
-        using (var scene = new ListBoxScene(SmallGroup, accessibility: true))
+        report.Number("group_down_group_items", SmallGroup);
+        report.Number("groups", Groups);
+        foreach (bool accessibility in (bool[])[false, true])
         {
-            report.Number("a11y_group_down_group_items", SmallGroup);
-            (double rowBytes, double headerBytes) = MakeRowBytes(report, scene, "a11y_group_");
-            Arrows(report, scene, "a11y_group_down", KeyModifiers.None, rowBytes, headerBytes);
-            scene.CheckAccessibleFocus();
-        }
+            string prefix = accessibility ? "a11y_" : "plain_";
+            using (var scene = new ListBoxScene(SmallGroup, accessibility: accessibility))
+            {
+                (double rowBytes, double headerBytes) = MakeRowBytes(report, scene, prefix + "group_");
+                Arrows(report, scene, prefix + "group_down", KeyModifiers.None, rowBytes, headerBytes);
+                if (accessibility)
+                {
+                    scene.CheckAccessibleFocus();
+                }
+            }
 
-        using (var scene = new ListBoxScene(Items / Groups, accessibility: true))
-        {
-            report.Number("groups", Groups);
-            Sticky(report, scene, "a11y_");
-            scene.CheckAccessibleSticky();
+            using (var scene = new ListBoxScene(Items / Groups, accessibility: accessibility))
+            {
+                Sticky(report, scene, prefix);
+                if (accessibility)
+                {
+                    scene.CheckAccessibleSticky();
+                }
+            }
         }
 
         return 0;
@@ -460,9 +472,8 @@ internal static class ListBoxCost
         }
     }
 
-    // The times of a step's stages (the accessibility tree's update 0 without the tree), its bytes, and the items' rows and the
-    // headers' rows it made.
-    private readonly record struct Stage(double Input, double Layout, double Rest, double Accessibility, long Bytes, int Made, int Headers);
+    // The times of a step's stages, its bytes, and the items' rows and the headers' rows it made.
+    private readonly record struct Stage(double Input, double Layout, double Rest, long Bytes, int Made, int Headers);
 
     // The steps of one kind, split by whether they made rows.
     private sealed class Tally(int steps)
@@ -480,7 +491,6 @@ internal static class ListBoxCost
         private readonly double[] _input = new double[steps];
         private readonly double[] _layout = new double[steps];
         private readonly double[] _rest = new double[steps];
-        private readonly double[] _accessibility = new double[steps];
         private readonly double[] _total = new double[steps];
         private readonly long[] _stepBytes = new long[steps];
         private readonly int[] _stepRows = new int[steps];
@@ -511,8 +521,7 @@ internal static class ListBoxCost
             _input[Count] = stage.Input;
             _layout[Count] = stage.Layout;
             _rest[Count] = stage.Rest;
-            _accessibility[Count] = stage.Accessibility;
-            _total[Count] = stage.Input + stage.Layout + stage.Rest + stage.Accessibility;
+            _total[Count] = stage.Input + stage.Layout + stage.Rest;
             _stepBytes[Count] = stage.Bytes;
             _stepRows[Count] = stage.Made;
             _stepHeaders[Count] = stage.Headers;
@@ -530,11 +539,6 @@ internal static class ListBoxCost
             report.Number(name + "_input_us_p50", Median(_input));
             report.Number(name + "_layout_us_p50", Median(_layout));
             report.Number(name + "_rest_us_p50", Median(_rest));
-            if (_accessibility.AsSpan(0, Count).ContainsAnyExcept(0))
-            {
-                report.Number(name + "_a11y_us_p50", Median(_accessibility));
-            }
-
             report.Number(name + "_us_p50", Median(_total));
             report.Number(name + "_bytes_per_step", Count == 0 ? 0 : (double)_bytes / Count);
             if (!double.IsNaN(rowBytes))
@@ -600,11 +604,10 @@ internal static class ListBoxCost
         private ScrollState? _scroll;
         private int _made;
         private int _madeHeaders;
-        private bool _accessibility;
 
         // groupItems: the items in a group, 0 for a list with no groups; sticky: whether a group's header stays at the start; moves:
         // whether the rows move, the app swapping orders made before, with a check box's row below the list; spliced: whether the items
-        // come from a list signal; accessibility: whether the accessibility tree is started and updated after each frame.
+        // come from a list signal; accessibility: whether the accessibility tree is started, which each frame then brings up to date.
         public ListBoxScene(int groupItems, bool sticky = true, bool moves = false, bool spliced = false, bool accessibility = false)
         {
             for (int i = 0; i < _texts.Length; i++)
@@ -660,7 +663,6 @@ internal static class ListBoxCost
             if (accessibility)
             {
                 _tree.Accessibility.Start();
-                _accessibility = true;
             }
 
             Settle();
@@ -697,18 +699,11 @@ internal static class ListBoxCost
             }
 
             long t3 = Stopwatch.GetTimestamp();
-            if (_accessibility)
-            {
-                _tree.Accessibility.Update();
-            }
-
-            long t4 = Stopwatch.GetTimestamp();
             long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
             return new Stage(
                 Stopwatch.GetElapsedTime(t0, t1).TotalMicroseconds,
                 Stopwatch.GetElapsedTime(t1, t2).TotalMicroseconds,
                 Stopwatch.GetElapsedTime(t2, t3).TotalMicroseconds,
-                Stopwatch.GetElapsedTime(t3, t4).TotalMicroseconds,
                 bytes,
                 _made - made,
                 _madeHeaders - headers
@@ -722,18 +717,13 @@ internal static class ListBoxCost
             _frames.RunFrame();
         }
 
-        // Runs the frames asked for until none is, at most 8, and brings the accessibility tree up to date.
+        // Runs the frames asked for until none is, at most 8.
         public void Settle()
         {
             Frame();
             for (int i = 0; i < 8 && _scheduler.Run(); i++)
             {
                 _time.Advance(TimeSpan.FromMilliseconds(16));
-            }
-
-            if (_accessibility)
-            {
-                _tree.Accessibility.Update();
             }
         }
 
