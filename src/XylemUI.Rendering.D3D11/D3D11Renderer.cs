@@ -134,9 +134,11 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     private DrawRange[] _draws = new DrawRange[16];
 
     // While the instances are written: the last instance that is a shape or a shadow outside every state and every layer's move,
-    // which the next draw of a state can take in (-1 for none), and the index of the empty state (AddToStated).
+    // which the next draw of a state can take in (-1 for none), the index of the empty state, and how many such shapes the draws
+    // of states took in (AddToStated).
     private int _lone;
     private int _empty;
+    private int _joins;
 
     private bool _statedReady;
 
@@ -297,6 +299,12 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     /// Gets the number of instances the last list of the last draw wrote, for the measurements of how a frame is drawn (row R11).
     /// </summary>
     internal int LastInstanceCount { get; private set; }
+
+    /// <summary>
+    /// Gets the number of shapes outside every state that the last list of the last draw drew in a state's draw (row R11,
+    /// <c>AddToStated</c>), for the tests of how a frame is drawn.
+    /// </summary>
+    internal int LastJoinCount { get; private set; }
 
     /// <summary>
     /// Gets the number of layer textures the renderer holds (row R4c).
@@ -1818,6 +1826,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             Vector4 at = default;
 
             _lone = -1;
+            _joins = 0;
             while (reader.TryNext(out CommandTag tag))
             {
                 // The common commands first. Inside a layer, `move` is the layer's origin, which each command subtracts from its
@@ -2063,6 +2072,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             }
 
             LastInstanceCount = i;
+            LastJoinCount = _joins;
             return draws;
         }
         finally
@@ -2484,6 +2494,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             if (last.Key == main && last.Start == _lone)
             {
                 stream[_lone] = new StateRef { State = (uint)_empty, TextScale = 0 };
+                _joins++;
                 if (draws > 1 && _draws[draws - 2].Key == (main | StatedKey))
                 {
                     draws--;

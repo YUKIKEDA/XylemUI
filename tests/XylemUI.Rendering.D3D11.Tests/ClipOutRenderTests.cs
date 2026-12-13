@@ -525,6 +525,114 @@ public sealed unsafe class ClipOutRenderTests(UiThreadFixture ui)
         );
 
     /// <summary>
+    /// A shadow or a shape drawn alone outside every state, before the draw of a state of each kind (a shape's, an image's, a
+    /// ClearType run's, a curve's), is drawn in that state's draw with the pixels it has outside states.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An offscreen WARP renderer with ClearType text rendering, the test font, an atlas, a texture cache with a 32 x 32 image of
+    ///   four colors, and a display list at scale 1.
+    ///
+    /// Steps:
+    /// - Two frames of three avatars at x = 10, 80, and 150, y = 40. Each avatar is drawn in the cut-out (x + 21, 61, 12, 12) of
+    ///   radius 6: for "shadow" a filled circle (x, 40, 32, 32) of radius 16, for "image" the image at (x, 40, 32, 32), and for
+    ///   "text" "AB" in ClearType, 20 px, at (x + 4, 64), and for "curve" the ellipse at (x + 16, 56) of radii 16. After the pop comes the badge (x + 22, 62, 10, 10) of radius 5: for
+    ///   "shadow" its shadow (offset (0, 1), blur 3) alone, else the filled circle. The first frame draws a paper square
+    ///   (230, 110, 1, 1) after each badge, so no badge is the last draw before a state's; the second draws the three squares last.
+    ///   Read every pixel of (0, 0, 240, 120) and the shapes taken into a state's draw.
+    ///
+    /// Expected:
+    /// - Each pixel of the two frames is the same, each channel within 1. The first frame takes no shape in; the second takes in
+    ///   the first two badges (the last is followed by no state).
+    /// </remarks>
+    /// <param name="next">The kind of the avatars: "shadow", "image", "text", or "curve".</param>
+    [Theory]
+    [InlineData("shadow")]
+    [InlineData("image")]
+    [InlineData("text")]
+    [InlineData("curve")]
+    public void Lone_BeforeEachKindOfStateDraw_KeepsItsPixels(string next) =>
+        ui.Invoke(() =>
+        {
+            using D3D11Renderer renderer = D3D11Renderer.CreateOffscreen(240, 120);
+            renderer.TextRendering = new TextRenderingParameters(
+                GlyphCoverage.Rgb,
+                false,
+                Gamma: 1.8f,
+                GrayscaleContrast: 1.0f,
+                ClearTypeContrast: 0.5f
+            );
+            using var font = new Font(FontBytes);
+            using var shaper = new TextShaper();
+            using var rasterizer = new DirectWriteGlyphRasterizer();
+            var atlas = new GlyphAtlas(rasterizer);
+            var cache = new TextureCache();
+            ImageHandle image = cache.Add(32, 32, Quadrants());
+            ShapedGlyph[] initials = shaper.Shape(font, "AB", Japanese).ToArray();
+
+            (Color[] Pixels, int Joins) Frame(bool apart)
+            {
+                atlas.BeginFrame();
+                var list = new DisplayList();
+                for (int k = 0; k < 3; k++)
+                {
+                    float x = 10 + (70 * k);
+                    list.PushClipOut(x + 21, 61, 12, 12, new CornerRadii(6));
+                    switch (next)
+                    {
+                        case "image":
+                            list.DrawImage(x, 40, 32, 32, image, new Vector4(0, 0, 32, 32));
+                            break;
+                        case "text":
+                            _ = list.DrawText(initials, font, 20, atlas, x + 4, 64, Ink, GlyphCoverage.Rgb);
+                            break;
+                        case "curve":
+                            list.FillEllipse(x + 16, 56, 16, 16, new Paint(Ink));
+                            break;
+                        default:
+                            list.FillRect(x, 40, 32, 32, new Paint(Ink), new CornerRadii(16));
+                            break;
+                    }
+
+                    list.Pop();
+                    if (next == "shadow")
+                    {
+                        list.DrawShadow(x + 22, 62, 10, 10, new CornerRadii(5), new BoxShadow(HalfRed, new Vector2(0, 1), 3));
+                    }
+                    else
+                    {
+                        list.FillRect(x + 22, 62, 10, 10, new Paint(Paper), new CornerRadii(5));
+                    }
+
+                    if (apart)
+                    {
+                        list.FillRect(230, 110, 1, 1, Paper);
+                    }
+                }
+
+                for (int k = 0; !apart && k < 3; k++)
+                {
+                    list.FillRect(230, 110, 1, 1, Paper);
+                }
+
+                list.ResolveGlyphs(atlas);
+                renderer.Draw([list], Clear, atlas, cache);
+                return (renderer.CaptureFrame(), renderer.LastJoinCount);
+            }
+
+            (Color[] apartPixels, int apartJoins) = Frame(apart: true);
+            (Color[] joinedPixels, int joins) = Frame(apart: false);
+            Assert.Equal((0, 2), (apartJoins, joins));
+            for (int y = 0; y < 120; y++)
+            {
+                for (int x = 0; x < 240; x++)
+                {
+                    AssertNear(apartPixels[(y * 240) + x], joinedPixels[(y * 240) + x], x, y);
+                }
+            }
+        });
+
+    /// <summary>
     /// A frame of avatars that cut circles out, with badges joined to the states' draw, text under a cut-out, and a cut-out past the
     /// limit in a layer allocates nothing once its textures and streams are made.
     /// </summary>
@@ -608,6 +716,27 @@ public sealed unsafe class ClipOutRenderTests(UiThreadFixture ui)
             (byte)MathF.Round(without.B + ((with.B - without.B) * coverage)),
             255
         );
+
+    // A 32 x 32 opaque image of four colors, one in each quarter, as BGRA bytes.
+    private static byte[] Quadrants()
+    {
+        Color[] colors = [Color.FromRgb(0xC03030), Color.FromRgb(0x30A040), Color.FromRgb(0x3050C0), Color.FromRgb(0xE0C020)];
+        byte[] pixels = new byte[32 * 32 * 4];
+        for (int y = 0; y < 32; y++)
+        {
+            for (int x = 0; x < 32; x++)
+            {
+                Color color = colors[(x / 16) + (2 * (y / 16))];
+                int i = ((y * 32) + x) * 4;
+                pixels[i] = color.B;
+                pixels[i + 1] = color.G;
+                pixels[i + 2] = color.R;
+                pixels[i + 3] = 255;
+            }
+        }
+
+        return pixels;
+    }
 
     private static void AssertNear(Color expected, Color actual, int x, int y)
     {

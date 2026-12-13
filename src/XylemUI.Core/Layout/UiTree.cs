@@ -1705,15 +1705,15 @@ internal sealed partial class UiTree
     /// <param name="radii">The radius of each corner.</param>
     public void SetClipOut(NodeHandle node, Rect box, CornerRadii radii)
     {
-        NodeVisual visual = VisualOf(node);
-        NodeClipOut? old = visual.ClipOut;
+        // A node with no look and no cut-out is given no look for a cut-out of nothing.
+        NodeClipOut? old = Nodes.GetRef(node).Visual?.ClipOut;
         bool empty = box.Width == 0 || box.Height == 0;
         if (empty ? old is null : old is not null && old.Box == box && old.Radii == radii)
         {
             return;
         }
 
-        visual.ClipOut = empty ? null : new NodeClipOut(box, radii);
+        VisualOf(node).ClipOut = empty ? null : new NodeClipOut(box, radii);
         Invalidation.Invalidate(this, node, ChangeKind.Clip);
     }
 

@@ -413,6 +413,82 @@ public sealed class ClipOutTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// The cut-out of a node cuts its hits at an opacity of 0, where nothing is drawn, and turns and moves with the node's transform.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window of 200 x 100 at scale 1 whose root holds a box of 60 x 40 at (0, 0) with a block of the pointer and
+    ///   <c>ClipOut(20, 10, 20, 20)</c> of radius 10; its child is a box of the same size with a background and a block.
+    ///
+    /// Steps:
+    /// - Give the box an opacity of 0, run the frame, and test (30, 20), the cut's middle, and (5, 5).
+    /// - Give it an opacity of 1 and the transform of a quarter turn then a move of (100, 0), about the box's center (30, 20); run
+    ///   the frame, and test (130, 20), where the cut's middle goes; (130, 45), where (55, 20) goes; (30, 20); and (55, 20).
+    ///
+    /// Expected:
+    /// - At an opacity of 0: (30, 20) hits nothing, and (5, 5) hits the child.
+    /// - Turned and moved: (130, 20) hits nothing, (130, 45) hits the child, and (30, 20) and (55, 20), where the box no longer is,
+    ///   hit nothing.
+    /// </remarks>
+    [Fact]
+    public void ClipOut_AtOpacityZeroOrTransformed_CutsTheHits() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            Element box = default;
+            Element child = default;
+            scene.Mount(() =>
+                box = Box(child = Box().Width(60).Height(40).Background(new Paint(Blue)).BlocksPointer())
+                    .Width(60)
+                    .Height(40)
+                    .BlocksPointer()
+                    .ClipOut(20, 10, 20, 20, new CornerRadii(10))
+            );
+
+            box.Opacity(0);
+            scene.Scheduler.Run();
+            DisplayList list = scene.Frames.List;
+            Assert.Equal((default, child.Node), (list.HitTest(30, 20), list.HitTest(5, 5)));
+
+            box.Opacity(1).Transform(Matrix3x2.CreateRotation(MathF.PI / 2) * Matrix3x2.CreateTranslation(100, 0));
+            scene.Scheduler.Run();
+            list = scene.Frames.List;
+            Assert.Equal(
+                (default, child.Node, default, default),
+                (list.HitTest(130, 20), list.HitTest(130, 45), list.HitTest(30, 20), list.HitTest(55, 20))
+            );
+            scene.Dispose();
+        });
+
+    /// <summary>
+    /// A cut-out of nothing on a node with no look gives the node no look and marks nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A scene of a box of 40 x 40 with no look, laid out and drawn by the first frame.
+    ///
+    /// Steps:
+    /// - Call <c>ClipOut(5, 5, 0, 10)</c> of radius 5; read the box's look and marks.
+    ///
+    /// Expected:
+    /// - The box has no look and no mark.
+    /// </remarks>
+    [Fact]
+    public void ClipOut_EmptyOnANodeWithNoLook_MakesNoLook() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            Element box = default;
+            scene.Mount(() => box = Box().Width(40).Height(40));
+
+            box.ClipOut(5, 5, 0, 10, new CornerRadii(5));
+            ref UiNode node = ref scene.Tree.Nodes.GetRef(box.Node);
+            Assert.Null(node.Visual);
+            Assert.Equal(DirtyFlags.None, node.Dirty.SelfDirty);
+            scene.Dispose();
+        });
+
+    /// <summary>
     /// <c>ClipOut</c> marks the node to be drawn and hit tested again with no layout; the same value again changes nothing, another
     /// replaces it, and a width of 0 takes it away.
     /// </summary>
