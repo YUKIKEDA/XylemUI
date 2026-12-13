@@ -619,6 +619,205 @@ public sealed class PageStackTests
     }
 
     /// <summary>
+    /// A guard of the last page stops going back while it says no, and is told; every guard of the page has to let it go; a guard
+    /// whose scope is disposed guards no more; the app's own writes are not guarded (design §13.1, "The page stack", question 7).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Pages "a" and "b"; "b" has two guards, one in a scope of its own, each with a signal that says whether it lets go and a
+    ///   count of its stops; both say no. "b"'s X focused.
+    ///
+    /// Steps:
+    /// - Press Alt+Left; read the pages and the counts. Let the first guard go; press Alt+Left; read. Dispose the second guard's
+    ///   scope; press Alt+Left; read the pages. Push "b" again, both guards saying no; write the pages "a"; read the pages.
+    ///
+    /// Expected:
+    /// - "a b", 1 1; "a b", 1 2; "a"; "a".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Guards_StopGoingBack_AllMustLetGo()
+    {
+        await using Scene scene = await Scene.StartAsync(Ab, guarded: "b");
+        scene.Focus(scene.X["b"]);
+
+        _ = scene.App.Keyboard.Press(Key.Left, KeyModifiers.Alt);
+        _ = scene.App.PumpAndSettle();
+        (string Pages, int First, int Second) both = (scene.PagesText(), scene.FirstStops, scene.SecondStops);
+        scene.FirstLets.Set(true);
+        _ = scene.App.Keyboard.Press(Key.Left, KeyModifiers.Alt);
+        _ = scene.App.PumpAndSettle();
+        (string Pages, int First, int Second) one = (scene.PagesText(), scene.FirstStops, scene.SecondStops);
+        Scope.Dispose(scene.SecondGuardScope);
+        _ = scene.App.Keyboard.Press(Key.Left, KeyModifiers.Alt);
+        _ = scene.App.PumpAndSettle();
+        string none = scene.PagesText();
+        scene.FirstLets.Set(false);
+        scene.Pages.Set(Ab);
+        _ = scene.App.PumpAndSettle();
+        scene.Pages.Set(A);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(("a b", 1, 1), both);
+        Assert.Equal(("a b", 1, 2), one);
+        Assert.Equal("a", none);
+        Assert.Equal("a", scene.PagesText());
+    }
+
+    /// <summary>
+    /// A stop is taken: the back key and the mouse's back button that a guard stopped do not go on to the stacks around, and the
+    /// back action can still be taken, so that it shows enabled (design §13.1, "The page stack", questions 13 and 14).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Pages "a" and "b"; "b"'s two guards say no; "b"'s X focused; the column around the stack counts the back actions and the
+    ///   first extra buttons that reach it.
+    ///
+    /// Steps:
+    /// - Press Alt+Left; press the browser's back key; click "b"'s Y with the first extra button. Read the pages, the first guard's
+    ///   stops, the two counts, and whether the action can be dispatched from "b"'s X.
+    ///
+    /// Expected:
+    /// - "a b", 3, 0, 0, true.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task StopByAGuard_IsTaken_TheActionStaysEnabled()
+    {
+        await using Scene scene = await Scene.StartAsync(Ab, guarded: "b");
+        scene.Focus(scene.X["b"]);
+
+        _ = scene.App.Keyboard.Press(Key.Left, KeyModifiers.Alt);
+        _ = scene.App.Keyboard.Press(Key.BrowserBack);
+        scene.App.Pointer.Click(scene.Y["b"], PointerButton.XButton1);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(("a b", 3, 0, 0), (scene.PagesText(), scene.FirstStops, scene.Outer, scene.OuterPresses));
+        Assert.True(scene.X["b"].CanDispatch(new PageStackActions.GoBack(), scene.X["b"]));
+    }
+
+    /// <summary>
+    /// Only the guards of the last page are asked: a guard of a page below does not stop going back from the page above it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Pages "a" and "b"; "a"'s two guards say no; "b"'s X focused.
+    ///
+    /// Steps:
+    /// - Press Alt+Left; read the pages and the first guard's stops.
+    ///
+    /// Expected:
+    /// - "a", 0.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task GuardOfAPageBelow_DoesNotStop()
+    {
+        await using Scene scene = await Scene.StartAsync(Ab, guarded: "a");
+        scene.Pages.Set(A);
+        _ = scene.App.PumpAndSettle();
+        scene.Pages.Set(Ab);
+        _ = scene.App.PumpAndSettle();
+        scene.Focus(scene.X["b"]);
+
+        _ = scene.App.Keyboard.Press(Key.Left, KeyModifiers.Alt);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(("a", 0), (scene.PagesText(), scene.FirstStops));
+    }
+
+    /// <summary>
+    /// A guard told it stopped may take itself away and add another: every guard that stopped is told once, and the next back key
+    /// asks the guards there are then.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Pages "a" and "b"; "b" has two guards that say no, each in a scope of its own. When told, the first disposes its scope
+    ///   and adds, in a new scope of the page, a guard that says yes; the second counts. "b"'s X focused.
+    ///
+    /// Steps:
+    /// - Press Alt+Left; read the pages and the counts. Let the second go; press Alt+Left; read the pages.
+    ///
+    /// Expected:
+    /// - "a b", first told 1, second 1; "a".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task GuardTold_MayChangeTheGuards()
+    {
+        Signal<IReadOnlyList<string>> pages = Signal.Create<IReadOnlyList<string>>(Ab);
+        Signal<bool> secondLets = Signal.Create(false);
+        var boxes = new Dictionary<string, Element>();
+        (int First, int Second) told = (0, 0);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(
+                PageStack(
+                    pages,
+                    s => s,
+                    page =>
+                    {
+                        if (page.Get() == "b")
+                        {
+                            ScopeHandle pageScope = Scope.Current;
+                            ScopeHandle first = default;
+                            void FirstTold()
+                            {
+                                told.First++;
+                                Scope.Dispose(first);
+                                _ = Scope.Run(pageScope, () => GuardBack(Signal.Create(true), () => { }));
+                            }
+
+                            first = Scope.Create(() => GuardBack(Signal.Create(false), FirstTold), "First guard");
+                            _ = Scope.Create(() => GuardBack(secondLets, () => told.Second++), "Second guard");
+                        }
+
+                        return boxes[page.Get()] = Box().Width(50).Height(20).Focusable();
+                    }
+                )
+            )
+        );
+        _ = app.PumpAndSettle();
+        _ = app.Focus(boxes["b"]);
+
+        _ = app.Keyboard.Press(Key.Left, KeyModifiers.Alt);
+        _ = app.PumpAndSettle();
+        (string Pages, int First, int Second) stopped = (string.Join(" ", pages.Get()), told.First, told.Second);
+        secondLets.Set(true);
+        _ = app.Keyboard.Press(Key.Left, KeyModifiers.Alt);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(("a b", 1, 1), stopped);
+        Assert.Equal("a", string.Join(" ", pages.Get()));
+    }
+
+    /// <summary>
+    /// A guard is added in a page; anywhere else, adding one throws.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window whose root function adds a guard outside any page stack.
+    ///
+    /// Steps:
+    /// - Start the window; read what the call threw.
+    ///
+    /// Expected:
+    /// - An <see cref="InvalidOperationException"/>.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task GuardBack_OutsideAPage_Throws()
+    {
+        Exception? thrown = null;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            thrown = Record.Exception(() => GuardBack(Signal.Create(false), () => { }));
+            return Box();
+        });
+
+        _ = Assert.IsType<InvalidOperationException>(thrown);
+    }
+
+    /// <summary>
     /// The arguments that cannot be null throw.
     /// </summary>
     /// <remarks>
@@ -642,11 +841,13 @@ public sealed class PageStackTests
             thrown.Add(Record.Exception(() => PageStack(null!, (string s) => s, _ => Box())));
             thrown.Add(Record.Exception(() => PageStack<string, string>(pages, null!, _ => Box())));
             thrown.Add(Record.Exception(() => PageStack(pages, s => s, null!)));
+            thrown.Add(Record.Exception(() => GuardBack(null!, () => { })));
+            thrown.Add(Record.Exception(() => GuardBack(Signal.Create(true), null!)));
             return Box();
         });
 
         Assert.All(thrown, e => Assert.IsType<ArgumentNullException>(e));
-        Assert.Equal(3, thrown.Count);
+        Assert.Equal(5, thrown.Count);
     }
 
     private static ShowMotion Fade => ShowMotion.Fade(TimeSpan.FromMilliseconds(100), Curve.Linear);
@@ -673,12 +874,22 @@ public sealed class PageStackTests
 
         public int OuterPresses { get; private set; }
 
+        public Signal<bool> FirstLets { get; } = Signal.Create(false);
+
+        public Signal<bool> SecondLets { get; } = Signal.Create(false);
+
+        public int FirstStops { get; private set; }
+
+        public int SecondStops { get; private set; }
+
+        public ScopeHandle SecondGuardScope { get; private set; }
+
         // The scene: the stack at the start of a column that counts the back actions and the extra buttons that reach it.
-        public static async Task<Scene> StartAsync(IReadOnlyList<string> pages, PageStackOptions? options = null)
+        public static async Task<Scene> StartAsync(IReadOnlyList<string> pages, PageStackOptions? options = null, string? guarded = null)
         {
             var scene = new Scene { Pages = Signal.Create(pages) };
             scene.App = await HeadlessApp.StartAsync(() =>
-                Column(scene.Root = PageStack(scene.Pages, s => s, page => scene.Page(page.Get()), options))
+                Column(scene.Root = PageStack(scene.Pages, s => s, page => scene.Page(page.Get(), guarded), options))
                     .AlignItems(AlignItems.Start)
                     .OnAction<PageStackActions.GoBack>((in ActionEvent<PageStackActions.GoBack> _) => scene.Outer++)
                     .On(PointerEventKind.Down, EventPhase.Bubble, (in PointerEvent e) =>
@@ -720,7 +931,7 @@ public sealed class PageStackTests
         // A page's panel: the parent of the page's column, whose parent X is.
         private NodeHandle PanelOf(string k) => App.Tree.Nodes.GetRef(App.Tree.Nodes.GetRef(X[k].Node).Parent).Parent;
 
-        private Element Page(string k)
+        private Element Page(string k, string? guarded)
         {
             _made[k] = _made.GetValueOrDefault(k) + 1;
             _ = Effect.Create(() =>
@@ -729,6 +940,12 @@ public sealed class PageStackTests
                 _runs[k] = _runs.GetValueOrDefault(k) + 1;
             });
             Scope.OnCleanup(() => _disposed[k] = _disposed.GetValueOrDefault(k) + 1);
+            if (k == guarded)
+            {
+                GuardBack(FirstLets, () => FirstStops++);
+                SecondGuardScope = Scope.Create(() => GuardBack(SecondLets, () => SecondStops++), "Second guard");
+            }
+
             return Column(X[k] = Box().Width(50).Height(20).Focusable(), Y[k] = Box().Width(50).Height(20).Focusable());
         }
     }
