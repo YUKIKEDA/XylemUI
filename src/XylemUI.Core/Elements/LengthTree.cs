@@ -113,6 +113,58 @@ internal sealed class LengthTree
     }
 
     /// <summary>
+    /// Gets the sums of <see cref="SumBefore"/> for an index and for the next index in one walk, when both are in one leaf. The second
+    /// is the same number SumBefore gives for the next index, as the leaf's lengths are added in the same order.
+    /// </summary>
+    /// <param name="index">The index; less than the count less 1.</param>
+    /// <param name="next">The sum and the number before the next index.</param>
+    /// <returns>The sum and the number before the index.</returns>
+    internal (double Length, int Rows) SumBeforeTwo(int index, out (double Length, int Rows) next)
+    {
+        double length = 0;
+        int measured = 0;
+        int rest = index;
+        Node node = _root;
+        while (node is Branch branch)
+        {
+            int i = 0;
+            while (rest >= branch.Counts[i])
+            {
+                rest -= branch.Counts[i];
+                length += branch.Lengths[i];
+                measured += branch.MeasuredCounts[i];
+                i++;
+            }
+
+            node = branch.Children[i];
+        }
+
+        var leaf = (Leaf)node;
+        for (int j = 0; j < rest; j++)
+        {
+            float value = leaf.Lengths[j];
+            if (!float.IsNaN(value))
+            {
+                length += value;
+                measured++;
+            }
+        }
+
+        if (rest + 1 < leaf.Count)
+        {
+            float value = leaf.Lengths[rest];
+            next = float.IsNaN(value) ? (length, measured) : (length + value, measured + 1);
+        }
+        else
+        {
+            // The next index is the first of the next leaf, whose sum the walk adds from the branches' sums.
+            next = SumBefore(index + 1);
+        }
+
+        return (length, measured);
+    }
+
+    /// <summary>
     /// Finds the row at a position: the last row that starts at or before it, where a row not measured takes the estimate and every
     /// row is followed by the gap.
     /// </summary>

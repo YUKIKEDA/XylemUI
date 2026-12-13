@@ -102,6 +102,12 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
     private int _stickyCount;
     private int[] _chain = new int[8];
 
+    // The parents one FindSticky has asked StickyParent for, by index: the walks up the chains ask for the same rows again, and the
+    // app's function can walk a tree for each. Up to the arrays' length; a row asked for after that is asked again.
+    private int[] _askedIndex = new int[32];
+    private int[] _askedParent = new int[32];
+    private int _askedCount;
+
     // The next number OutlineId gives a key.
     private int _nextOutlineId = 1;
 
@@ -390,8 +396,12 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
         }
 
         (double measured, int rows) = SumBefore(index);
-        return (float)(measured + ((index - rows) * (double)Estimate) + (index * (double)_gap));
+        return PositionFrom(index, measured, rows, Estimate);
     }
+
+    // The position of a row from the measured lengths before it and their number.
+    private float PositionFrom(int index, double measured, int rows, float estimate) =>
+        (float)(measured + ((index - rows) * (double)estimate) + (index * (double)_gap));
 
     /// <inheritdoc/>
     public float ContentLength() => _count == 0 ? 0 : PositionOf(_count) - _gap;
@@ -1102,19 +1112,40 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
         if (_list is not null)
         {
             // The tree finds the row in the logarithm of the count; the steps after it make the answer the binary search's below,
-            // which compares the positions in float.
-            int at = _spliceLengths.IndexAt(position, Estimate, _gap);
-            while (at > 0 && PositionOf(at) > position)
+            // which compares the positions in float. One walk gives the row's position and the next row's.
+            float estimate = Estimate;
+            int at = _spliceLengths.IndexAt(position, estimate, _gap);
+            while (true)
             {
-                at--;
-            }
+                if (at + 1 >= _count)
+                {
+                    while (at > 0 && PositionOf(at) > position)
+                    {
+                        at--;
+                    }
 
-            while (at + 1 < _count && PositionOf(at + 1) <= position)
-            {
+                    return at;
+                }
+
+                (double measured, int rows) = _spliceLengths.SumBeforeTwo(at, out (double Length, int Rows) next);
+                if (at > 0 && PositionFrom(at, measured, rows, estimate) > position)
+                {
+                    at--;
+                    while (at > 0 && PositionOf(at) > position)
+                    {
+                        at--;
+                    }
+
+                    return at;
+                }
+
+                if (PositionFrom(at + 1, next.Length, next.Rows, estimate) > position)
+                {
+                    return at;
+                }
+
                 at++;
             }
-
-            return at;
         }
 
         int low = 0;
@@ -1405,13 +1436,35 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
         return parent >= 0 && parent < index ? parent : -1;
     }
 
-    // Whether an item is below another in the chain of StickyParent.
-    private static bool Descends(Func<int, int> parentOf, int index, int ancestor)
+    // ParentIn for FindSticky, which keeps the answers of one pass.
+    private int AskedParent(Func<int, int> parentOf, int index)
     {
-        int at = ParentIn(parentOf, index);
+        for (int i = 0; i < _askedCount; i++)
+        {
+            if (_askedIndex[i] == index)
+            {
+                return _askedParent[i];
+            }
+        }
+
+        int parent = ParentIn(parentOf, index);
+        if (_askedCount < _askedIndex.Length)
+        {
+            _askedIndex[_askedCount] = index;
+            _askedParent[_askedCount] = parent;
+            _askedCount++;
+        }
+
+        return parent;
+    }
+
+    // Whether an item is below another in the chain of StickyParent.
+    private bool Descends(Func<int, int> parentOf, int index, int ancestor)
+    {
+        int at = AskedParent(parentOf, index);
         while (at > ancestor)
         {
-            at = ParentIn(parentOf, at);
+            at = AskedParent(parentOf, at);
         }
 
         return at == ancestor;
@@ -1427,7 +1480,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
             AddToChain(index, ref length);
         }
 
-        for (int at = ParentIn(parentOf, index); at >= 0; at = ParentIn(parentOf, at))
+        for (int at = AskedParent(parentOf, index); at >= 0; at = AskedParent(parentOf, at))
         {
             AddToChain(at, ref length);
         }
@@ -1465,6 +1518,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
     private void FindSticky(Func<int, int> parentOf, float offset)
     {
         _stickyCount = 0;
+        _askedCount = 0;
         if (_count == 0)
         {
             return;

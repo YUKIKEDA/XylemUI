@@ -24,7 +24,8 @@ public sealed partial class VirtualListTests
     ///
     /// Expected:
     /// - After each step the two lists agree on the scroll position, the range that shows, the first and last row laid out and their
-    ///   number, and the positions of 10 random rows and of the end.
+    ///   number, and the positions of 10 random rows and of the end; at each of those rows' start, just before it, and 7.5 into it,
+    ///   the two give the same row for the position.
     /// </remarks>
     /// <param name="seed">The seed of the random steps.</param>
     /// <returns>A task that completes when the test ends.</returns>
@@ -105,6 +106,11 @@ public sealed partial class VirtualListTests
             {
                 int index = random.Next(model.Count);
                 Assert.Equal(wholeHost.PositionOf(index), splicedHost.PositionOf(index));
+                float start = wholeHost.PositionOf(index);
+                foreach (float position in (ReadOnlySpan<float>)[start, MathF.BitDecrement(start), start + 7.5f])
+                {
+                    Assert.Equal(wholeHost.IndexAt(position), splicedHost.IndexAt(position));
+                }
             }
         }
     }
