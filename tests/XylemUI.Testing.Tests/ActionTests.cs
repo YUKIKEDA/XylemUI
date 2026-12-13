@@ -528,7 +528,7 @@ public sealed class ActionTests
         Assert.Contains("test::listedLater", later);
         Assert.DoesNotContain("test::listedLater", names);
 
-        _ = PerformanceAssert.DoesNotAllocate(1_000, _ => _ = ActionRegistry.Names);
+        _ = PerformanceAssert.DoesNotAllocate(1_000, static run => _ = ActionRegistry.Names);
     }
 
     /// <summary>
