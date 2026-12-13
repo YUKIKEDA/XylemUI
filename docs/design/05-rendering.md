@@ -279,7 +279,8 @@ public readonly ref struct DrawingScope : IDisposable { public void Dispose(); }
   - Avalonia 12.1.4 は、要素の `Clip`（`src/Avalonia.Base/Visual.cs` 200 行目）に `CombinedGeometry` の `Exclude`（`src/Avalonia.Base/CombinedGeometry.cs` 33 行目）を渡して抜く
   - 抜く形を持たない上流もある。GPUI の切り抜き（`ContentMask`）は矩形だけである（zed v1.25.3 の `crates/gpui/src/window.rs` 2231〜2234 行目）。WinUI の `PersonPicture` は、印の楕円を上に重ねるだけで抜かない（`controls/dev/PersonPicture/PersonPicture.xaml` 69〜70 行目、コミット `3f2cbed9`）
 - **描き方（行 B11 の測定で決まった）:**
-  - 抜く切り抜きは、角丸の切り抜きと同じ状態の行に入れる。レンダラは距離に掛ける倍率（`ClipCommand.Scale`）の符号を反転して書く。$\mathrm{saturate}(0.5 + d s) = 1 - \mathrm{saturate}(0.5 - d s)$ なので、同じ式が円の覆いの補数になり、画素シェーダは変えない
+  - 抜く切り抜きは、角丸の切り抜きと同じ状態の行に入れる。距離に掛ける倍率（`ClipCommand.Scale`）の符号を反転する。$\mathrm{saturate}(0.5 + d s) = 1 - \mathrm{saturate}(0.5 - d s)$ なので、同じ式が円の覆いの補数になり、画素シェーダは変えない
+  - 実装（行 R11 の PR）: 符号は表示リストが記録に書く。`PushClipOut` は `ClipCommand.Scale` を負の値で書き、`ClipCommand.Outside` は `Scale < 0` を返す。レンダラは `Scale` をそのまま状態の行に書くので、D3D11 の状態の書き込みも変えていない
   - 縁は、角丸の切り抜きと同じ距離の覆いでなめらかになる。試作の画素は、CPU の基準「角丸の覆い × (1 − 抜く円の覆い)」と各色 1 以内で一致した（WARP）
   - 符号を反転するだけなので、Linux と macOS のレンダラ（行 P04・P06）も同じ形で書ける
 - **まとめと外接矩形（提案。Issue #1319 の Steps の案から）:**
@@ -300,11 +301,14 @@ public static Element ClipOut(this Element element, float x, float y, float widt
 - **要素の口（問い 2 で決定。下の細部は提案）:**
   - `ClipOut` は、ノード自身の影・背景と枠線・描く関数・文字と、その部分木を切る。描く段は、ノードの影より前に `PushClipOut` を積み、部分木の後に戻す
   - Fluent のマスクが Avatar のアイコン・頭文字・画像と輪に掛かる（上の「上流の形」）のと同じく、Avatar の体（輪を描く枠と画像の切り抜きを持つノード）に 1 つ付ければ、全部に掛かる
-  - 1 つのノードに 1 つで、2 度目の呼び出しは前の値を置き換える。描く段と当たりを作り直す印（Paint と HitTest）を付け、layout の印は付けない。今の `ChangeKind.Color` は Paint だけを付ける（`src/XylemUI.Core/Layout/Invalidation.cs` 23 行目）ので、当たりも切る `ClipOut` には足りない。`ChangeKind` に新しい種類を足すか、既存の種類を使うかは、実装の PR で決めてこの項に書く（`FlagsFor` は閉じた `switch` なので、足す時はそこにも足す）
+  - 1 つのノードに 1 つで、2 度目の呼び出しは前の値を置き換える。描く段と当たりを作り直す印（Paint と HitTest）を付け、layout の印は付けない。`ChangeKind.Color` は Paint だけを付ける（`src/XylemUI.Core/Layout/Invalidation.cs`）ので、当たりも切る `ClipOut` には足りない
+  - 実装（行 R11 の PR）: `ChangeKind` に `Clip` を足し、`FlagsFor` は `Paint | HitTest` を返す（§2.13 の表）。同じ値での呼び出しは印を付けない
+  - 実装（行 R11 の PR。提案）: 描く段は、変換、抜く切り抜き、不透明度の順に積む。抜く切り抜きは border box の座標なので変換の内側に置き、不透明度 0 のノードでも当たりを切るように不透明度の外に置く
   - 幅か高さが 0 の時は何も抜かず、状態も作らない（`PushClip` が空の矩形で描くものを消すのとは逆で、抜く範囲が空なだけである）
   - `[UiThreadOnly]` で、UI スレッドを値より先に確かめる
 - **当たり（問い 4 で決定）:** 抜いた範囲はヒットテストでも外れる。今の角丸の切り抜きもヒット領域を切る（上の「ヒット領域と `DrawingContext`」の「クリップと変換」）ので、それと同じにする。Flutter 3.47.8 の `ClipPath` も、切り抜きの外の点を当てない（`packages/flutter/lib/src/rendering/proxy_box.dart` 2009〜2016 行目の `RenderClipPath.hitTest`）
-  - 持ち方（提案）: ヒット領域の項目が持つ切り抜き（角丸の切り抜きと同じ形の記録）に、内と外のどちらを残すかの印を足す。試作は `ClipCommand` に `bool` を足し、当たりの判定で距離の符号の向きを替えた（`b11-badge-cutout.md`「試作の差分」の `DisplayList.Hits.cs`）。項目の大きさが変わるかは、実装の PR で測って書く
+  - 持ち方（提案）: ヒット領域の項目が持つ切り抜き（角丸の切り抜きと同じ形の記録）に、内と外のどちらを残すかの印を足す。試作は `ClipCommand` に `bool` を足し、当たりの判定で距離の符号の向きを替えた（`b11-badge-cutout.md`「試作の差分」の `DisplayList.Hits.cs`）
+  - 実装（行 R11 の PR）: 印は `bool` を足さず、上の `Scale` の符号で持つ。`ClipCommand` は 64 バイトのままで、ヒット領域の項目（`HitTestEntry`）は状態の番号を持つだけなので、どちらの記録も大きくならない。当たりの判定（`InClips`）は、抜く切り抜きでは距離が負の点を外す。縁の上（距離 0）の点は半分覆われるので当たる
 - **費用（問い 5 で決定）:**
   - 行 B11 の測定（RTX 3060 Ti）では、Avatar 200 個で、抜く形の増えは CPU のフレームの中央値で 0.124 ms、GPU で 0.089 ms だった。CPU のフレームの p95 は 1.105〜1.208 ms で、§11.3 の予算に収まった
   - 1,000 個では、Draw の段の中央値が 1.45〜1.50 ms になり、GPU への提出の内訳 1.0 ms を超えた。抜く切り抜きの無い形も 0.95〜0.96 ms で、内訳の際にある

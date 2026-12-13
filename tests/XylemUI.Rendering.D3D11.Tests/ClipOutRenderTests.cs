@@ -467,6 +467,64 @@ public sealed unsafe class ClipOutRenderTests(UiThreadFixture ui)
         );
 
     /// <summary>
+    /// A shape drawn alone outside every state before a state's draw of another pixel shader, as an avatar's badge before an image
+    /// avatar, is drawn as a state's with the same pixels.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A WARP renderer and a display list at scale 1.
+    ///
+    /// Steps:
+    /// - For three avatars at x = 10, 80, and 150, y = 40: push the cut-out (x + 21, y + 21, 12, 12) of radius 6; push opacity 0.5;
+    ///   fill (x, y, 32, 32) of radius 16 with ink; pop twice; fill the badge (x + 22, y + 22, 10, 10) of radius 5 with paper. Read
+    ///   every pixel and the draws.
+    ///
+    /// Expected:
+    /// - Each avatar is ink times 0.5 times one less the cut-out's coverage, with the badge over it, over the clear color, each
+    ///   channel within 1. 6 draws: the faded avatar's and the badge's for each avatar, as the pixel shaders differ.
+    /// </remarks>
+    [Fact]
+    public void Shape_BeforeAnotherShadersStateDraw_KeepsItsPixels() =>
+        ui.Invoke(() =>
+            ShapeRenderTests.Compare(
+                list =>
+                {
+                    for (int k = 0; k < 3; k++)
+                    {
+                        float x = 10 + (70 * k);
+                        list.PushClipOut(x + 21, 61, 12, 12, new CornerRadii(6));
+                        list.PushOpacity(0.5f);
+                        list.FillRect(x, 40, 32, 32, new Paint(Ink), new CornerRadii(16));
+                        list.Pop();
+                        list.Pop();
+                        list.FillRect(x + 22, 62, 10, 10, new Paint(Paper), new CornerRadii(5));
+                    }
+                },
+                Window,
+                p =>
+                {
+                    Vector4 color = Vector4.Zero;
+                    for (int k = 0; k < 3; k++)
+                    {
+                        float x = 10 + (70 * k);
+                        Vector4 avatar =
+                            ShapeReference.Premultiply(Ink)
+                            * 0.5f
+                            * ShapeReference.Coverage(p, new Vector4(x, 40, 32, 32), new Vector4(16))
+                            * Out(p, new Vector4(x + 21, 61, 12, 12), 6);
+                        Vector4 badge =
+                            ShapeReference.Premultiply(Paper) * ShapeReference.Coverage(p, new Vector4(x + 22, 62, 10, 10), new Vector4(5));
+                        color += Over(badge, avatar);
+                    }
+
+                    return color;
+                },
+                tolerance: 1,
+                check: renderer => Assert.Equal((6, 0), (renderer.LastDrawCount, renderer.LayerCount))
+            )
+        );
+
+    /// <summary>
     /// A frame of avatars that cut circles out, with badges joined to the states' draw, text under a cut-out, and a cut-out past the
     /// limit in a layer allocates nothing once its textures and streams are made.
     /// </summary>
@@ -479,7 +537,7 @@ public sealed unsafe class ClipOutRenderTests(UiThreadFixture ui)
     ///   rounded clips and a cut-out in them; resolve, draw, and present. Measure the bytes allocated on this thread.
     ///
     /// Expected:
-    /// - 0 bytes; the list did not grow; one layer.
+    /// - 0 bytes; the list did not grow; the layer textures made in the warm-up are the ones used, none added.
     /// </remarks>
     [Fact]
     public void SteadyState_CutOuts_AllocateNothing() =>
@@ -529,9 +587,11 @@ public sealed unsafe class ClipOutRenderTests(UiThreadFixture ui)
             }
 
             int growth = list.GrowthCount;
+            (int layers, long bytes) = (renderer.LayerCount, renderer.LayerBytes);
             PerformanceAssert.DoesNotAllocate(100, i => Frame(i + 1_000));
             Assert.Equal(growth, list.GrowthCount);
-            Assert.Equal(1, renderer.LayerCount);
+            Assert.NotEqual(0, layers);
+            Assert.Equal((layers, bytes), (renderer.LayerCount, renderer.LayerBytes));
         });
 
     private static bool Inside(Vector2 p, Vector4 rect) => p.X >= rect.X && p.X < rect.X + rect.Z && p.Y >= rect.Y && p.Y < rect.Y + rect.W;
