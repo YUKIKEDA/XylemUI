@@ -126,8 +126,10 @@ public static partial class ElementExtensions
     /// <param name="all">The padding, finite and at or above 0.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="all"/> is negative or not a finite number.</exception>
+    [UiThreadOnly]
     public static Element Padding(this Element element, float all)
     {
+        UiThread.VerifyAccess();
         float a = Check(all, nameof(all));
         return Padding(element, a, a);
     }
@@ -143,6 +145,7 @@ public static partial class ElementExtensions
     [UiThreadOnly]
     public static Element Padding(this Element element, float horizontal, float vertical)
     {
+        UiThread.VerifyAccess();
         float h = Check(horizontal, nameof(horizontal));
         float v = Check(vertical, nameof(vertical));
         return Layout(element, style => style with { Padding = EdgeInsets.Px(h, v, h, v) });
@@ -161,6 +164,7 @@ public static partial class ElementExtensions
     [UiThreadOnly]
     public static Element Padding(this Element element, float left, float top, float right, float bottom)
     {
+        UiThread.VerifyAccess();
         float l = Check(left, nameof(left));
         float t = Check(top, nameof(top));
         float r = Check(right, nameof(right));

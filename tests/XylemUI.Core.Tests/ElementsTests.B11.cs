@@ -345,6 +345,97 @@ public sealed partial class ElementsTests
         });
 
     /// <summary>
+    /// <c>Reverse</c> on a wrapping row reverses each line and keeps the wrap: the row's other properties are not reset.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A scene of a row of 30 x 20 that wraps, holding four boxes of 10 x 10, reversed after the wrap is set.
+    ///
+    /// Steps:
+    /// - Mount; read the boxes' rectangles in the row, and the row's direction and wrap.
+    ///
+    /// Expected:
+    /// - The first line holds the first three boxes at x 20, 10, and 0, y 0; the fourth box starts the second line at x 20, y 10.
+    ///   The direction is row-reverse and the wrap is still wrap.
+    /// </remarks>
+    [Fact]
+    public void Reverse_OnAWrappingRow_ReversesEachLineAndKeepsTheWrap() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            Element[] boxes = new Element[4];
+            Element row = default;
+            scene.Mount(() =>
+            {
+                for (int i = 0; i < boxes.Length; i++)
+                {
+                    boxes[i] = Box().Width(10).Height(10);
+                }
+
+                row = Row(boxes).Width(30).Height(20);
+                var flex = (LayoutAlgorithm.Flex)UiTree.Current!.Nodes.GetRef(row.Node).Layout.Style.Algorithm;
+                UiTree.Current.SetStyle(
+                    row.Node,
+                    UiTree.Current.Nodes.GetRef(row.Node).Layout.Style with
+                    {
+                        Algorithm = flex with { Props = flex.Props with { Wrap = FlexWrap.Wrap } },
+                    }
+                );
+                return row.Reverse();
+            });
+
+            Assert.Equal(
+                [(20f, 0f), (10f, 0f), (0f, 0f), (20f, 10f)],
+                Array.ConvertAll(boxes, box => (scene.Tree.GetRect(box.Node).X, scene.Tree.GetRect(box.Node).Y))
+            );
+            Assert.Equal((FlexDirection.RowReverse, FlexWrap.Wrap), (FlexOf(scene, row).Direction, FlexOf(scene, row).Wrap));
+            scene.Dispose();
+        });
+
+    /// <summary>
+    /// <c>Reverse</c> on a column that is already reversed keeps it column-reverse and changes nothing, as on a row.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A scene of a reversed column of 10 x 60 with a box of 10 x 20, laid out and drawn by the first frame.
+    ///
+    /// Steps:
+    /// - Call <c>Reverse</c> on the column again; read the style's version, the column's marks, the layout roots, the frame asked
+    ///   for, the direction, and the box's rectangle.
+    ///
+    /// Expected:
+    /// - The version is as before, the column is not marked, no layout root is queued, no frame is asked for, the direction is
+    ///   still column-reverse, and the box is still at y 40.
+    /// </remarks>
+    [Fact]
+    public void Reverse_AgainOnAColumn_KeepsItColumnReverseAndChangesNothing() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            Element column = default;
+            Element box = default;
+            scene.Mount(() => column = Column(box = Box().Width(10).Height(20)).Width(10).Height(60).Reverse());
+            scene.Scheduler.Run();
+            Assert.False(scene.Scheduler.Pending);
+            ulong version = scene.Tree.Nodes.GetRef(column.Node).Versions.LayoutStyle;
+
+            _ = column.Reverse();
+
+            Assert.Equal(
+                (version, DirtyFlags.None, 0, false, FlexDirection.ColumnReverse),
+                (
+                    scene.Tree.Nodes.GetRef(column.Node).Versions.LayoutStyle,
+                    scene.Tree.Nodes.GetRef(column.Node).Dirty.SelfDirty,
+                    scene.Tree.LayoutRoots.Count,
+                    scene.Scheduler.Pending,
+                    FlexOf(scene, column).Direction
+                )
+            );
+            Assert.Equal(40, scene.Tree.GetRect(box.Node).Y);
+            scene.Dispose();
+        });
+
+    /// <summary>
     /// <c>Reverse</c> works on a row or a column only: on a box, a grid, or a virtualized list it throws and leaves the layout.
     /// </summary>
     /// <remarks>
@@ -484,7 +575,8 @@ public sealed partial class ElementsTests
         });
 
     /// <summary>
-    /// The B11 layout methods throw on a thread that is not the UI thread, and write nothing.
+    /// The B11 layout methods and <c>Padding</c> throw on a thread that is not the UI thread before they check their values, and
+    /// write nothing.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -492,10 +584,12 @@ public sealed partial class ElementsTests
     ///
     /// Steps:
     /// - On the test's thread, call <c>Margin(1)</c>, <c>Margin(1, 2)</c>, <c>Margin(1, 2, 3, 4)</c>, <c>Absolute(left: 1)</c>,
-    ///   <c>Reverse()</c>, <c>MaxWidth(10)</c>, and <c>MaxHeight(10)</c> on the row; then read its style on the UI thread.
+    ///   <c>Reverse()</c>, <c>MaxWidth(10)</c>, and <c>MaxHeight(10)</c> on the row, and the three <c>Padding</c> overloads with a
+    ///   first value of NaN; then read its style on the UI thread.
     ///
     /// Expected:
-    /// - Each call throws <see cref="InvalidOperationException"/>; the row's style and its version are as before the calls.
+    /// - Each call throws <see cref="InvalidOperationException"/>, the padding calls too: the thread is checked before the
+    ///   values. The row's style and its version are as before the calls.
     /// </remarks>
     [Fact]
     public void B11LayoutMethods_OffTheUiThread_Throw()
@@ -519,6 +613,9 @@ public sealed partial class ElementsTests
         Assert.Throws<InvalidOperationException>(() => row.Reverse());
         Assert.Throws<InvalidOperationException>(() => row.MaxWidth(10));
         Assert.Throws<InvalidOperationException>(() => row.MaxHeight(10));
+        Assert.Throws<InvalidOperationException>(() => row.Padding(float.NaN));
+        Assert.Throws<InvalidOperationException>(() => row.Padding(float.NaN, 1));
+        Assert.Throws<InvalidOperationException>(() => row.Padding(float.NaN, 1, 1, 1));
 
         ui.Invoke(() =>
         {
