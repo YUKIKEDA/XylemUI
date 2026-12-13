@@ -303,6 +303,7 @@ public static Element ClipOut(this Element element, float x, float y, float widt
   - Fluent のマスクが Avatar のアイコン・頭文字・画像と輪に掛かる（上の「上流の形」）のと同じく、Avatar の体（輪を描く枠と画像の切り抜きを持つノード）に 1 つ付ければ、全部に掛かる
   - 1 つのノードに 1 つで、2 度目の呼び出しは前の値を置き換える。描く段と当たりを作り直す印（Paint と HitTest）を付け、layout の印は付けない。`ChangeKind.Color` は Paint だけを付ける（`src/XylemUI.Core/Layout/Invalidation.cs`）ので、当たりも切る `ClipOut` には足りない
   - 実装（行 R11 の PR）: `ChangeKind` に `Clip` を足し、`FlagsFor` は `Paint | HitTest` を返す（§2.13 の表）。同じ値での呼び出しは印を付けない
+  - 実装（行 R11 の PR）: 値は `NodeVisual` が参照 1 つで持つ（抜く範囲と半径の小さな class。持たないノードは `null`）。`NodeVisual` は 192 バイトから 200 バイトになる（`WindowInputTests.Sizes_NodeAndLooks_StayWithinTheirBounds`）。見た目を持たないノードは大きくならない
   - 実装（行 R11 の PR。提案）: 描く段は、変換、抜く切り抜き、不透明度の順に積む。抜く切り抜きは border box の座標なので変換の内側に置き、不透明度 0 のノードでも当たりを切るように不透明度の外に置く
   - 幅か高さが 0 の時は何も抜かず、状態も作らない（`PushClip` が空の矩形で描くものを消すのとは逆で、抜く範囲が空なだけである）
   - `[UiThreadOnly]` で、UI スレッドを値より先に確かめる
