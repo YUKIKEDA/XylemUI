@@ -10,7 +10,7 @@ dotnet publish benchmarks/XylemUI.E2E -c Release -r win-x64 -p:IlcGenerateMapFil
 pwsh -NoProfile -File benchmarks/XylemUI.E2E/scene-runs.ps1 -Exe <dir>\XylemUI.E2E.exe -Scene hovercard -Runs 12 -Out <file.jsonl>
 ```
 
-場面は窓を開かない。`scene-runs.ps1` で論理プロセッサ 2 に固定し、優先度を高にして、`gate-exclusive.sh` の下で 12 回走らせた。機械は 13th Gen Intel Core i5-13400F で、このブランチの `234028a8` を NativeAOT の Release で発行した（ILC の map 付き、警告 0）。`hovercard` はこの PR で入る場面で、前の側が無い。そこで、1 本目の `dialog` と同じく後だけを走らせ、比べる値は同じ走りの中の、カードの無い箱の上の移動とした。表は 12 回の最良の値で、µs は各回の中央値である。
+場面は窓を開かない。`scene-runs.ps1` で論理プロセッサ 2 に固定し、優先度を高にして、`gate-exclusive.sh` の下で 12 回走らせた。機械は 13th Gen Intel Core i5-13400F で、このブランチの `234028a8` を NativeAOT の Release で発行した（ILC の map 付き、警告 0）。その後に main へ入った `HoverCard.cs` の変更（`aa8c6d27` と `a01ac5a9`、+15 / −3）は、アンカーに入った時とアンカーのフォーカスアウトの時に `_closedNearFocus` の印を消す所だけで（`git log 234028a8..origin/main -- src/XylemUI.Primitives/HoverCard.cs` で確かめた）、どちらも下の「測るもの」の移動（ノードの出入りが無い）では走らない。`HoverCardCost.cs` は変わっていない。そのため測り直していない。`hovercard` はこの PR で入る場面で、前の側が無い。そこで、1 本目の `dialog` と同じく後だけを走らせ、比べる値は同じ走りの中の、カードの無い箱の上の移動とした。表は 12 回の最良の値で、µs は各回の中央値である。
 
 ## 場面 `hovercard`
 

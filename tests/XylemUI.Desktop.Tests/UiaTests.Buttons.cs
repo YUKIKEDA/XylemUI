@@ -370,7 +370,7 @@ public sealed unsafe partial class UiaTests
     ///   COM client (the split buttons' parents come before their primary parts in the tree's order).
     ///
     /// Expected:
-    /// - The window's text of "Show menu" (PrimitiveStrings) for the first three; an empty text for "Wrap".
+    /// - The window's text of "Show menu" (PrimitiveStrings) for the first three; no text for "Wrap" (null or empty).
     /// </remarks>
     [Fact]
     public void Openers_AreDescribedByUia_AsShowMenu() =>
@@ -388,11 +388,12 @@ public sealed unsafe partial class UiaTests
             );
 
             nint hwnd = (nint)window.Window.Hwnd;
-            object?[] read = ReadByUia(() =>
+            string[] read = ReadByUia(() =>
             {
-                // The managed client does not know FullDescription by its id: the COM client reads it.
+                // The managed client does not know FullDescription by its id: the COM client reads it. A part with no description
+                // reads as an empty variant (null) or an empty string, by how UIA gives it; both are read as the empty string.
                 using var client = new UiaComClient(hwnd);
-                return DescriptionNames.Select(name => client.ReadByName(name, FullDescriptionId)).ToArray();
+                return DescriptionNames.Select(name => client.ReadByName(name, FullDescriptionId) as string ?? string.Empty).ToArray();
             });
 
             Assert.Equal([strings!.ShowMenuTooltip, strings.ShowMenuTooltip, strings.ShowMenuTooltip, string.Empty], read);
