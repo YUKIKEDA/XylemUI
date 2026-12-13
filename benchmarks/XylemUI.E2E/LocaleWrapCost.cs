@@ -22,11 +22,12 @@ namespace XylemUI.E2E;
 // - shared: every row wrapped with one signal of the scene, holding the English tables.
 //
 // Figures, each name prefixed with the way and the rows (own_1000_):
-// - cycle<c>_built_effects / cycle<c>_kept_effects / cycle<c>_kept_bytes, for 5 cycles: the rows built in a scope under the root
-//   function's, one frame drawn, then the scope disposed and one frame drawn. The effects are the live scopes over the count after
-//   the mount and its first frame (Scope.LiveCount: an effect owns one scope), counted with the rows built and after they are
-//   disposed; the bytes are the managed heap after the rows are disposed over the heap after the mount (GC.GetTotalMemory(true),
-//   approximate).
+// - cycle<c>_build_bytes / cycle<c>_built_scopes / cycle<c>_kept_effects / cycle<c>_kept_bytes, for 5 cycles: the rows built in a
+//   scope under the root function's, one frame drawn, then the scope disposed and one frame drawn. The build's bytes are counted
+//   around the build alone, not its frame. The scopes are the live scopes over the count after the mount and its first frame
+//   (Scope.LiveCount), with the rows built; after the rows' scope is disposed, the scopes left are the locale effects (an effect
+//   owns one scope). The kept bytes are the managed heap after the rows are disposed over the heap after the mount
+//   (GC.GetTotalMemory(true), approximate).
 // - slots: the node slots of the tree (Nodes.SlotCount), which the effect walks when its locale changes (UiTree.ShapeDefaultTextAgain).
 // - one_ja / one_en (own only): the first row's signal set to the Japanese tables (CldrLocales.Ja) and back, with every row built.
 //   all_ja / all_en: every row's signal (own: in one batch) or the shared signal set to the Japanese tables and back. Each change is
@@ -81,18 +82,19 @@ internal static class LocaleWrapCost
             long heap = GC.GetTotalMemory(true);
             for (int cycle = 1; cycle <= Cycles; cycle++)
             {
-                scene.Build();
+                long buildBytes = scene.Build();
                 int built = Scope.LiveCount;
                 scene.Clear();
                 int kept = Scope.LiveCount;
                 long keptHeap = GC.GetTotalMemory(true);
                 string name = prefix + "cycle" + cycle.ToString(CultureInfo.InvariantCulture) + "_";
-                report.Number(name + "built_effects", built - scopes);
+                report.Number(name + "build_bytes", buildBytes);
+                report.Number(name + "built_scopes", built - scopes);
                 report.Number(name + "kept_effects", kept - scopes);
                 report.Number(name + "kept_bytes", keptHeap - heap);
             }
 
-            scene.Build();
+            _ = scene.Build();
             report.Number(prefix + "slots", scene.Slots);
             if (own)
             {
@@ -228,14 +230,18 @@ internal static class LocaleWrapCost
 
         public int Slots => _tree.Nodes.SlotCount;
 
-        // The rows built in a scope under the root function's, and their first frame.
-        public void Build()
+        // The rows built in a scope under the root function's, and their first frame; returns the bytes of the build alone.
+        public long Build()
         {
             UiTree? previous = UiTree.Current;
             UiTree.Current = _tree;
+            long bytes;
             try
             {
-                if (!Scope.Run(_owner, _build))
+                long before = GC.GetAllocatedBytesForCurrentThread();
+                bool ran = Scope.Run(_owner, _build);
+                bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+                if (!ran)
                 {
                     throw new InvalidOperationException("The root function's scope was disposed before the build.");
                 }
@@ -246,6 +252,7 @@ internal static class LocaleWrapCost
             }
 
             _core.Frames.RunFrame();
+            return bytes;
         }
 
         // Disposes the rows and draws the empty column.
