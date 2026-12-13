@@ -986,6 +986,9 @@ public static partial class Primitive
                 : Back;
 
             /// <inheritdoc/>
+            SemanticsRange? IAccessibilityRange.Range => Range;
+
+            // The range assistive technology reads; a splitter always has one.
             public SemanticsRange Range
             {
                 get
