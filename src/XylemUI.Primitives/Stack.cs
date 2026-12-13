@@ -1,3 +1,4 @@
+using System.Numerics;
 using static XylemUI.Elements;
 using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 using ScopeRef = XylemUI.Handle<XylemUI.ScopeData>;
@@ -60,11 +61,11 @@ public static partial class Primitive
         private readonly Func<T, TKey> _key;
         private readonly IReadOnlySignal<TKey> _selected;
         private readonly Func<IReadOnlySignal<T>, Element> _content;
-        private readonly ShowMotion? _motion;
         private readonly Dictionary<TKey, Child> _children = [];
         private readonly Dictionary<TKey, int> _indexOf = [];
         private readonly List<Child> _gone = [];
         private readonly string? _maker;
+        private ShowMotion? _motion;
         private Presence? _presence;
         private UiTree _tree = null!;
         private ScopeRef _owner;
@@ -118,6 +119,20 @@ public static partial class Primitive
         public bool FocusFollowsSelection { get; private init; }
 
         /// <summary>
+        /// Gets what gives the motion of each change of the items, from the items before (<see langword="null"/> at the first) and
+        /// after: a page stack moves one way to go on and the other to go back (design §13.1, "The page stack", question 11).
+        /// <see langword="null"/> keeps the motion of the options for every change.
+        /// </summary>
+        public Func<IReadOnlyList<T>?, IReadOnlyList<T>, ShowMotion?>? MotionOf { get; private init; }
+
+        /// <summary>
+        /// Gets a value indicating whether every child shown takes the focus, as <see cref="FocusOnNextShow"/> makes the next one: a
+        /// page stack's page (design §13.1, "The page stack", question 9). The first child shows while the stack is made, before it
+        /// is in a window, where no node can take the focus.
+        /// </summary>
+        public bool FocusOnEveryShow { get; private init; }
+
+        /// <summary>
         /// Makes a stack in a scope of its own under the current one.
         /// </summary>
         /// <param name="items">The items.</param>
@@ -131,6 +146,8 @@ public static partial class Primitive
         /// nothing.</param>
         /// <param name="focusFollowsSelection">Whether a child that hides with the focus in it gives the focus to the child shown
         /// next.</param>
+        /// <param name="motionOf">What gives the motion of each change of the items; <see langword="null"/> for the options'.</param>
+        /// <param name="focusOnEveryShow">Whether every child shown takes the focus.</param>
         /// <returns>The stack.</returns>
         public static StackState<T, TKey> Create(
             IReadOnlySignal<IReadOnlyList<T>> items,
@@ -140,7 +157,9 @@ public static partial class Primitive
             StackOptions? options,
             Action<TKey, Element>? panelMade = null,
             Action? focusFallback = null,
-            bool focusFollowsSelection = false
+            bool focusFollowsSelection = false,
+            Func<IReadOnlyList<T>?, IReadOnlyList<T>, ShowMotion?>? motionOf = null,
+            bool focusOnEveryShow = false
         )
         {
             var stack = new StackState<T, TKey>(items, key, selected, content, options)
@@ -148,6 +167,8 @@ public static partial class Primitive
                 PanelMade = panelMade,
                 FocusFallback = focusFallback,
                 FocusFollowsSelection = focusFollowsSelection,
+                MotionOf = motionOf,
+                FocusOnEveryShow = focusOnEveryShow,
             };
             Element box = Box();
             stack._tree = box.Tree!;
@@ -156,7 +177,7 @@ public static partial class Primitive
                 () =>
                 {
                     stack._owner = Scope.CurrentRef;
-                    if (stack._motion is not null)
+                    if (stack._motion is not null || motionOf is not null)
                     {
                         stack._presence = new Presence(stack);
                         Scope.OnCleanup(stack._presence.Stop);
@@ -190,6 +211,11 @@ public static partial class Primitive
             TKey target = _selected.Get();
             if (!ReferenceEquals(list, _list))
             {
+                if (MotionOf is not null)
+                {
+                    _motion = MotionOf(_list, list);
+                }
+
                 ItemsChanged(list);
             }
 
@@ -258,10 +284,19 @@ public static partial class Primitive
                     _leaving = false;
                     Scope.Resume(_shown.Scope);
                     _presence.Run(1);
+                    _focusOnShow |= FocusOnEveryShow;
                     TakeFocus(_shown);
                 }
 
                 _focusOnShow = false;
+                return;
+            }
+
+            // A change with no motion (MotionOf): the child shown, or leaving, gives way at once.
+            if (_motion is null)
+            {
+                _leaving = false;
+                Switch();
                 return;
             }
 
@@ -293,7 +328,9 @@ public static partial class Primitive
 
             _shown = null;
             _leaving = false;
-            if (!_indexOf.TryGetValue(_target, out int index))
+
+            // A page stack with no pages selects the default key, null for a reference type, which no item has.
+            if (_target is null || !_indexOf.TryGetValue(_target, out int index))
             {
                 _focusOnShow = false;
                 return;
@@ -312,7 +349,7 @@ public static partial class Primitive
             _shown = next;
             if (_presence is not null)
             {
-                // A first child shows at once; a later one enters from nothing.
+                // A first child shows at once; a later one enters from nothing, at the first tick in a change with no motion.
                 _presence.Start(_shownBefore ? 0 : 1);
                 if (_shownBefore)
                 {
@@ -320,6 +357,7 @@ public static partial class Primitive
                 }
             }
 
+            _focusOnShow |= FocusOnEveryShow;
             _shownBefore = true;
             TakeFocus(next);
         }
@@ -498,10 +536,11 @@ public static partial class Primitive
                     _start = now;
                 }
 
-                ShowMotion motion = stack._motion!;
-                TimeSpan length = motion.Duration * Math.Abs(_to - _from);
+                // A move in a change with no motion (MotionOf) ends at its first tick.
+                ShowMotion? motion = stack._motion;
+                TimeSpan length = motion is null ? TimeSpan.Zero : motion.Duration * Math.Abs(_to - _from);
                 double progress = length <= TimeSpan.Zero ? 1 : (now - _start) / length;
-                if (progress < 1)
+                if (progress < 1 && motion is not null)
                 {
                     float p = (float)progress;
                     _value =
@@ -528,7 +567,7 @@ public static partial class Primitive
             {
                 if (stack._shown is { } shown && stack._tree.Nodes.IsAlive(shown.Panel))
                 {
-                    stack._tree.SetPresence(shown.Panel, _value, stack._motion!.Offset);
+                    stack._tree.SetPresence(shown.Panel, _value, stack._motion?.Offset ?? Vector2.Zero);
                 }
             }
         }
