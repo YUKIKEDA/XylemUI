@@ -924,10 +924,12 @@ public sealed class ScrollBarTests
     ///
     /// Steps:
     /// - Press the thumb at y = 25; move to y = 100; read the position and whether the pointer is captured. Disable the scroll view,
-    ///   and with it the bar; read the capture. Move to y = 190; release; settle; read the position.
+    ///   and with it the bar; read the capture. Move to y = 190; release; settle; read the position and whether the window holds the
+    ///   capture of the mouse.
     ///
     /// Expected:
-    /// - 300 and a capture during the drag; no capture after the bar is disabled; 300 after the move and the release.
+    /// - 300 and a capture during the drag; no capture after the bar is disabled; 300 after the move and the release, and the
+    ///   window's capture ended at the release (design §7).
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -950,6 +952,7 @@ public sealed class ScrollBarTests
 
         Assert.Equal((300f, true, false), (dragged, captured, capturedAfter));
         Assert.Equal(300, scene.State.Offset.Get().Y);
+        Assert.False(scene.App.Platform.Captured);
     }
 
     /// <summary>

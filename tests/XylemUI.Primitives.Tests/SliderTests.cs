@@ -396,18 +396,19 @@ public sealed class SliderTests
     }
 
     /// <summary>
-    /// A slider disabled during a drag ends the drag and the change, and the moves after it change nothing; a disabled slider takes
-    /// no press.
+    /// A slider disabled during a drag ends the drag and the change, and the moves after it change nothing; the window's capture of
+    /// the mouse still ends at the release (design §7); a disabled slider takes no press.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A slider at 0 with the step 1.
     ///
     /// Steps:
-    /// - Press the track at x 100; disable the slider; move to x 190; release; press at x 190.
+    /// - Press the track at x 100; disable the slider; move to x 190; release; read whether the window holds the capture; press at
+    ///   x 190.
     ///
     /// Expected:
-    /// - The value 50 throughout, one end of a change.
+    /// - The value 50 throughout, one end of a change; no capture after the release.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -422,11 +423,13 @@ public sealed class SliderTests
         int ends = scene.Ends;
         scene.App.Pointer.Move(190, 10);
         scene.App.Pointer.Up();
+        bool captured = scene.App.Platform.Captured;
         scene.App.Pointer.Click(190, 10);
         _ = scene.App.PumpAndSettle();
 
         Assert.Equal(50.0, value.Peek());
         Assert.Equal((1, 1), (ends, scene.Ends));
+        Assert.False(captured);
     }
 
     /// <summary>

@@ -295,17 +295,19 @@ public sealed class DialTests
     }
 
     /// <summary>
-    /// A drag ends when the dial is disabled, with the end of the change, and the moves after it do not move the value.
+    /// A drag ends when the dial is disabled, with the end of the change, and the moves after it do not move the value; the window's
+    /// capture of the mouse still ends at the release (design §7).
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A dial at 0 with the step 1, whose disabled state a signal sets.
     ///
     /// Steps:
-    /// - Press at (50, 0); disable the dial; move to (100, 50) and release; read the value and the ends.
+    /// - Press at (50, 0); disable the dial; move to (100, 50) and release; read the value, the ends, and whether the window holds
+    ///   the capture.
     ///
     /// Expected:
-    /// - 50; one end of a change.
+    /// - 50; one end of a change; no capture.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -323,7 +325,7 @@ public sealed class DialTests
         scene.App.Pointer.Up();
         _ = scene.App.PumpAndSettle();
 
-        Assert.Equal((50.0, 1), (value.Peek(), scene.Ends));
+        Assert.Equal((50.0, 1, false), (value.Peek(), scene.Ends, scene.App.Platform.Captured));
     }
 
     /// <summary>
