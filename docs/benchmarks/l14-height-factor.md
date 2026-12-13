@@ -18,6 +18,7 @@
   - base: この PR の base ff42c7ad。
   - size: ff42c7ad に、この PR の `LayoutStyle.cs` だけを当てた作業ツリー。欄が 1 つ増えるだけで、`Compute` は base のままである。
   - branch: この PR の 9e758d0e。
+  - 結果 1〜3 は、この 9e758d0e で測った。後で出荷の形にした 950cfc47（倍率の道を `ComputeScaled` に出した形）では、測り直していない。950cfc47 の `Compute` は、結果 4 の outlined と同じ形である。
 - 3 つとも、`benchmarks/XylemUI.E2E` に場面 `height-factor` を足して publish した。ff42c7ad の木では、倍率の変種の行を消した。
 - size を置いた理由: 1 回目の計測で、branch の `height` の場面の layout が base より 1 µs ほど遅く出た。その差が、構造体が大きくなった分か、`Compute` の仕事の分かを分けるためである（`bench.mdc`）。1 回目は、branch の回に負荷の高い回（74〜97 %）が混じっていた。この記録は、負荷を待つ形に直した 2 回目である。
 - 機械: Core i5-13400F、Windows 11。NativeAOT の Release で、論理プロセッサ 2 に固定し、優先度は高にした。排他のロックの中で走らせた。
@@ -128,7 +129,7 @@ dotnet publish benchmarks/XylemUI.E2E -c Release -r win-x64 -o <dir>
 
 ### 1 本目: 順を入れ替えても、差の向きは変わらない
 
-base ff42c7ad、size、branch 9e758d0e を比べた。走らせる前の負荷は 0〜56 % だった。表は、p50 の中央値（µs）と、branch の size に対する差である。
+base ff42c7ad、size、branch 9e758d0e を比べた。結果 1〜3 と同じく、1 回ごとに負荷が 25 % 未満に 3 回続くのを待った（10 分で打ち切る）。それでも、走らせる直前に読んだ負荷は 0〜56 % で、結果 1〜3（0〜22 %）より高い回があった。その回も表に含めた。表は、p50 の中央値（µs）と、branch の size に対する差である。
 
 | 項目 | 順 | base | size | branch | branch − size |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -146,11 +147,11 @@ base ff42c7ad、size、branch 9e758d0e を比べた。走らせる前の負荷�
 - 5 項目とも、どちらの順でも branch が size より遅かった。差は、#1283 で見たような場面の順によるものではない。
 - 倍率を持つノードの無い場面で、branch が `Compute` に足したものは 2 つある。
   - 比較 1 つ。
-  - フレームの `LayoutInput unscaled`（約 40 B）。参照を取られる構造体で、Core は `SkipLocalsInit` を使わない（`.locals init`）。そのため、毎回の `Compute` の入口で 0 に埋められる、と仮説を立てた。
+  - フレームの `LayoutInput unscaled`（約 40 B）。参照を取られる構造体で、Core は `SkipLocalsInit` を使わない（`.locals init`）。そのため、毎回の `Compute` の入口で 0 に埋められる、と仮説を立てた。IL と機械語で、`unscaled` を 0 で埋める命令があるかは確かめていない（未確認）。
 
 ### 2 本目: 倍率の道を別のメソッドに出した形（outlined）
 
-`ComputeScaled` と `Dispatch` に分けた形を 9e758d0e に当てて、size、branch と比べた。走らせる前の負荷は 1〜39 % だった。
+`ComputeScaled` と `Dispatch` に分けた形を 9e758d0e に当てて、size、branch と比べた。負荷の待ち方は 1 本目と同じで、走らせる直前に読んだ負荷は 1〜39 % だった。
 
 | 項目 | 順 | size | branch | outlined | branch − size | outlined − size |
 | --- | --- | ---: | ---: | ---: | ---: | ---: |
@@ -185,7 +186,7 @@ size と outlined を、`XylemUI.E2E.exe layout-loop grid width|change` で比�
   - 1 回の pass の layout の実行は、width で 501 回、change で 757 回で、どちらの木でも同じだった。
   - 差は 2〜3 % で、4 巡の測りと同じ向きである。
 - サンプル: Visual Studio の collector（`CpuUsageHigh`）で、40,000 回のループを 1 回ずつ採った。`xperf -a profile -detail` で、関数ごとの重みを比べた。
-  - プロセス全体の重みは、width で +3.1 %、change で +4.7 % だった。
+  - プロセス全体の重みは、width で +3.1 %、change で +4.7 % だった。重みは、固定しない 1 回の実行の、木を作る所まで含めた全体のサンプルである。そのため、上の 1 回の pass の時間の差（約 2〜3 %）とは同じ数にならない。ここで読むのは、関数ごとの割合の違いである。
   - 増えた分は、1 つの関数に集まっていない。`LayoutChild`、`MeasureCache.TryGet`、`KnownDimensionsCached`、`AnySpanned`、`IntrinsicSizer.MaxContent`、`ComputeGrid`、`DistributeUpToLimits` などが、それぞれ 0.2〜0.4 ポイントずつ増えた。
   - `Compute` 自身は、change で 7.46 % → 7.71 % だった。
 - 機械語: `dumpbin /disasm` で、2 つの exe の Core の関数 2,814 個を比べた。アドレスを取り除き、関数の中の飛び先は関数の先頭からの差に直してから比べた。
