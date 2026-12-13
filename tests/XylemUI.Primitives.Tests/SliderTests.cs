@@ -396,17 +396,19 @@ public sealed class SliderTests
     }
 
     /// <summary>
-    /// A slider disabled during a drag ends the drag and the change, and the moves after it change nothing; a disabled slider takes
-    /// no press.
+    /// A slider disabled during a drag ends the drag and the change and gives the pointer's capture back, as a release does; the moves
+    /// after it change nothing; a disabled slider takes no press.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A slider at 0 with the step 1.
     ///
     /// Steps:
-    /// - Press the track at x 100; disable the slider; move to x 190; release; press at x 190.
+    /// - Press the track at x 100; read whether the pointer is captured. Disable the slider; read the capture.
+    /// - Move to x 190; release; press at x 190.
     ///
     /// Expected:
+    /// - A capture during the drag and none after the slider is disabled.
     /// - The value 50 throughout, one end of a change.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
@@ -418,8 +420,10 @@ public sealed class SliderTests
 
         scene.App.Pointer.Move(100, 10);
         scene.App.Pointer.Down();
+        bool captured = !scene.App.Input.Capture.IsNone;
         scene.App.Tree.SetDisabled(scene.Slider.Node, true);
         int ends = scene.Ends;
+        bool capturedAfter = !scene.App.Input.Capture.IsNone;
         scene.App.Pointer.Move(190, 10);
         scene.App.Pointer.Up();
         scene.App.Pointer.Click(190, 10);
@@ -427,6 +431,7 @@ public sealed class SliderTests
 
         Assert.Equal(50.0, value.Peek());
         Assert.Equal((1, 1), (ends, scene.Ends));
+        Assert.Equal((true, false), (captured, capturedAfter));
     }
 
     /// <summary>

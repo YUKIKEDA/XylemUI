@@ -295,16 +295,19 @@ public sealed class DialTests
     }
 
     /// <summary>
-    /// A drag ends when the dial is disabled, with the end of the change, and the moves after it do not move the value.
+    /// A drag ends when the dial is disabled, with the end of the change, and gives the pointer's capture back, as a release does; the
+    /// moves after it do not move the value.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A dial at 0 with the step 1, whose disabled state a signal sets.
     ///
     /// Steps:
-    /// - Press at (50, 0); disable the dial; move to (100, 50) and release; read the value and the ends.
+    /// - Press at (50, 0); read whether the pointer is captured. Disable the dial; read the capture.
+    /// - Move to (100, 50) and release; read the value and the ends.
     ///
     /// Expected:
+    /// - A capture during the drag and none after the dial is disabled.
     /// - 50; one end of a change.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
@@ -317,12 +320,15 @@ public sealed class DialTests
 
         scene.App.Pointer.Move(50, 0);
         scene.App.Pointer.Down();
+        bool captured = !scene.App.Input.Capture.IsNone;
         disabled.Set(true);
         _ = scene.App.PumpAndSettle();
+        bool capturedAfter = !scene.App.Input.Capture.IsNone;
         scene.App.Pointer.Move(100, 50);
         scene.App.Pointer.Up();
         _ = scene.App.PumpAndSettle();
 
+        Assert.Equal((true, false), (captured, capturedAfter));
         Assert.Equal((50.0, 1), (value.Peek(), scene.Ends));
     }
 
