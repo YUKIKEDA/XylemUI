@@ -923,13 +923,19 @@ public sealed record ExpanderOptions
 {
     public ExpandDirection Direction { get; init; }
     public int? HeadingLevel { get; init; }   // null は見出しを作らない（1 巡目の 11）
+    public ExpandMotion? Motion { get; init; }   // null は一度に開け閉めする（実装の 5 つ目の問い 1。答え待ち）
 }
 
 public sealed record AccordionOptions
 {
     public int? HeadingLevel { get; init; }
     public bool Collapsible { get; init; } = true;   // 1 つだけ開く形で、開いている見出しを押すと閉じる（1 巡目の 12）
+    public ExpandMotion? Motion { get; init; }   // ExpanderOptions.Motion と同じ
 }
+
+public sealed class ExpandMotion(TimeSpan expandDuration, Curve expandCurve, TimeSpan collapseDuration, Curve collapseCurve);
+// 開く時と閉じる時に、別の長さと曲線を持つ（WinUI の Expander.xaml 43〜44・56〜57 行目、Fluent v9 の Collapse.ts 11〜15 行目）。
+// テーマが WinUI の値（開く 333 ms・(0, 0, 0, 1)、閉じる 167 ms・(1, 1, 0, 1)）を渡す。動きを減らす設定では一度に開け閉めする
 
 public sealed record SplitPane(Signal<double> Size)   // 1 巡目の 7
 {
