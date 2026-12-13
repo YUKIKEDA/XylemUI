@@ -356,7 +356,7 @@ public sealed class FluentCalendarTests
     /// - A wrapped app, light, in "en", of a calendar of one day with the week numbers shown, none chosen.
     ///
     /// Steps:
-    /// - Pump; read the first column head's rectangle and text style; read the first row head's rectangle, look, and text style.
+    /// - Pump; read Sunday's column head's rectangle and text style; read the first row head's rectangle, look, and text style.
     ///
     /// Expected:
     /// - 42 by 42 with Caption1Strong's size and weight; 42 by 42, colorNeutralForeground4, a border paint of colorNeutralStroke2,
@@ -374,7 +374,8 @@ public sealed class FluentCalendarTests
         );
         _ = app.PumpAndSettle();
 
-        Handle<UiNode> weekday = app.FindByRole(SemanticsRole.ColumnHeader)[0].Node;
+        // The first column head is the head of the weeks' numbers; Sunday's is the first weekday's.
+        Handle<UiNode> weekday = app.FindByRole(SemanticsRole.ColumnHeader, "Sunday")[0].Node;
         Handle<UiNode> week = app.FindByRole(SemanticsRole.RowHeader)[0].Node;
         Rect weekdayRect = app.Tree.GetRect(weekday);
         Rect weekRect = app.Tree.GetRect(week);
