@@ -401,6 +401,126 @@ public sealed class PinnedScrollTests(UiThreadFixture ui)
             _ => new LayoutAlgorithm.Grid(default(GridProps)),
         };
 
+    /// <summary>
+    /// <c>Pinned</c> takes its sides as <c>Absolute</c> does: in logical pixels, physical, a side not given auto, negative sides
+    /// taken; it marks the node absolute and pinned, and the next call sets all four sides again. With both sides of an axis auto,
+    /// the pinned child starts at the inner border edge.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A scroll view of 200 x 100 whose height scrolls, with a border of 3 and a scrollbar's room 10 wide, holding a column of a
+    ///   box 300 high, a badge of 20 x 10 with <c>Pinned(right: -2, bottom: 4)</c>, and a box of 30 x 10 with <c>Pinned()</c>.
+    ///
+    /// Steps:
+    /// - Mount; read the two pinned children's position, mark, inset, and rectangle. Call <c>Pinned(left: 1)</c> on the badge and
+    ///   read its inset.
+    ///
+    /// Expected:
+    /// - Both are absolute and pinned. The badge's inset is auto, auto, -2, 4 and its rectangle (200 - 3 + 2 - 20, 100 - 3 - 4 -
+    ///   10, 20, 10) = (179, 83, 20, 10): against the inner border edge, which holds the scrollbar's room. The other's inset is
+    ///   auto on every side and its rectangle (3, 3, 30, 10). After the second call the badge's inset is 1, auto, auto, auto.
+    /// </remarks>
+    [Fact]
+    public void Pinned_GivenSides_PlaceTheNodeAgainstTheInnerBorderEdge()
+    {
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            Element badge = default;
+            Element corner = default;
+            scene.Mount(() =>
+            {
+                Element view = ScrollView(Column(Box().Height(300)), new ScrollState()).Width(200).Height(100);
+                UiTree tree = UiTree.Current!;
+                tree.SetStyle(view.Node, tree.Nodes.GetRef(view.Node).Layout.Style with { ScrollbarWidth = 10, Border = EdgeInsets.All(3) });
+                badge = Box().Width(20).Height(10).Pinned(right: -2, bottom: 4);
+                corner = Box().Width(30).Height(10).Pinned();
+                tree.AppendChild(view.Node, badge.Node);
+                tree.AppendChild(view.Node, corner.Node);
+                return view;
+            });
+            LayoutStyle badgeStyle = scene.Tree.Nodes.GetRef(badge.Node).Layout.Style;
+            LayoutStyle cornerStyle = scene.Tree.Nodes.GetRef(corner.Node).Layout.Style;
+
+            Assert.Equal(
+                (Position.Absolute, true, Position.Absolute, true),
+                (badgeStyle.Position, badgeStyle.Pinned, cornerStyle.Position, cornerStyle.Pinned)
+            );
+            Assert.Equal(
+                new EdgeInsets<LengthPercentageAuto>(
+                    LengthPercentageAuto.Auto,
+                    LengthPercentageAuto.Auto,
+                    LengthPercentageAuto.Px(-2),
+                    LengthPercentageAuto.Px(4)
+                ),
+                badgeStyle.Inset
+            );
+            Assert.Equal(
+                new EdgeInsets<LengthPercentageAuto>(
+                    LengthPercentageAuto.Auto,
+                    LengthPercentageAuto.Auto,
+                    LengthPercentageAuto.Auto,
+                    LengthPercentageAuto.Auto
+                ),
+                cornerStyle.Inset
+            );
+            Assert.Equal(new Rect(179, 83, 20, 10), scene.Tree.Nodes.GetRef(badge.Node).Layout.Rect);
+            Assert.Equal(new Rect(3, 3, 30, 10), scene.Tree.Nodes.GetRef(corner.Node).Layout.Rect);
+
+            _ = badge.Pinned(left: 1);
+            Assert.Equal(
+                new EdgeInsets<LengthPercentageAuto>(
+                    LengthPercentageAuto.Px(1),
+                    LengthPercentageAuto.Auto,
+                    LengthPercentageAuto.Auto,
+                    LengthPercentageAuto.Auto
+                ),
+                scene.Tree.Nodes.GetRef(badge.Node).Layout.Style.Inset
+            );
+            scene.Dispose();
+        });
+    }
+
+    /// <summary>
+    /// A side of <c>Pinned</c> that is not a finite number throws, naming the side, and leaves the node unpinned in its parent's
+    /// layout.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A scene with a box in its parent's layout, with no inset.
+    ///
+    /// Steps:
+    /// - Call <c>Pinned(left: NaN)</c>, <c>Pinned(top: ∞)</c>, <c>Pinned(right: -∞)</c>, and <c>Pinned(bottom: NaN)</c>, each with
+    ///   the other sides at 0; read the position, the mark, and the inset.
+    ///
+    /// Expected:
+    /// - Each throws <see cref="ArgumentOutOfRangeException"/> naming <c>left</c>, <c>top</c>, <c>right</c>, and <c>bottom</c>; the
+    ///   box is still relative and not pinned, and its inset is auto on every side.
+    /// </remarks>
+    [Fact]
+    public void Pinned_SideNotFinite_ThrowsAndKeepsTheNodeInTheLayout()
+    {
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            Element box = default;
+            scene.Mount(() => box = Box());
+
+            string?[] names =
+            [
+                Assert.Throws<ArgumentOutOfRangeException>(() => box.Pinned(float.NaN, 0, 0, 0)).ParamName,
+                Assert.Throws<ArgumentOutOfRangeException>(() => box.Pinned(0, float.PositiveInfinity, 0, 0)).ParamName,
+                Assert.Throws<ArgumentOutOfRangeException>(() => box.Pinned(0, 0, float.NegativeInfinity, 0)).ParamName,
+                Assert.Throws<ArgumentOutOfRangeException>(() => box.Pinned(0, 0, 0, float.NaN)).ParamName,
+            ];
+            LayoutStyle style = scene.Tree.Nodes.GetRef(box.Node).Layout.Style;
+
+            Assert.Equal(["left", "top", "right", "bottom"], names);
+            Assert.Equal((Position.Relative, false, default(EdgeInsets<LengthPercentageAuto>)), (style.Position, style.Pinned, style.Inset));
+            scene.Dispose();
+        });
+    }
+
     // A scroll view of 200 x 100 whose height scrolls, with a scrollbar's room 10 wide, holding a column of four boxes 50 high and a
     // child 10 x 400 pinned at the top right.
     private static (Element View, Element Pinned) View(ScrollState state, bool background = false, List<int>? clicked = null)
@@ -424,17 +544,7 @@ public sealed class PinnedScrollTests(UiThreadFixture ui)
         Element view = ScrollView(Column(boxes), state).Width(200).Height(100);
         UiTree tree = UiTree.Current!;
         tree.SetStyle(view.Node, tree.Nodes.GetRef(view.Node).Layout.Style with { ScrollbarWidth = 10 });
-        Element pinned = Box()
-            .Width(10)
-            .Height(400)
-            .Pinned(
-                new EdgeInsets<LengthPercentageAuto>(
-                    LengthPercentageAuto.Auto,
-                    LengthPercentageAuto.Px(0),
-                    LengthPercentageAuto.Px(0),
-                    LengthPercentageAuto.Auto
-                )
-            );
+        Element pinned = Box().Width(10).Height(400).Pinned(top: 0, right: 0);
         if (background)
         {
             _ = pinned.Background(new Paint(Red));
