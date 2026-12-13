@@ -122,6 +122,9 @@
 //                              drags and keys, the bytes per frame with a drag's press and move frames apart, and the layouts
 //   viewbox                    a viewbox the window's width stretches, over 1,012 nodes of rows of text and boxes: the input,
 //                              layout, and frame stages of a resize, its bytes, and the layouts under the viewbox (row B3)
+//   splitview                  a split view's drag over two panes of 5,000 nodes, and its arrow, Enter, and window resize over three
+//                              panes, one keeping pixels: the input, layout, watcher, and frame stages, the bytes, and the layouts
+//                              (row B3, SplitViewCost.cs)
 //   navigation                 no window: a row that reads its own size and changes its pane at two widths, over 1,000 nodes of
 //                              rows of text and boxes: the stages and bytes of a resize inside a band, with and without the size,
 //                              of one that crosses a band, and of an effect that changes the tree after every layout (row B5);
@@ -340,6 +343,7 @@ return scenario switch
     "slider" => SliderCost.Run(),
     "selection" => SelectionCost.Run(),
     "viewbox" => ViewboxCost.Run(),
+    "splitview" => SplitViewCost.Run(),
     "navigation" => NavigationCost.Run(args.Length > 1 && args[1] == "nosize-first"),
     "overflow" => OverflowCost.Run(),
     "animations" => AnimationCost.Run(),
