@@ -301,6 +301,34 @@ public enum SemanticsOrientation : byte
 }
 
 /// <summary>
+/// Which current item of a set a node is: the page, the step, the place, the date, or the time the person is at (ARIA's
+/// <c>aria-current</c>; design §4.4.1, "Row exceptions"). Windows gives it as the <c>current</c> of UIA's AriaProperties.
+/// </summary>
+public enum SemanticsCurrent : byte
+{
+    /// <summary>Not the current item: nothing is written.</summary>
+    None,
+
+    /// <summary>The current item of a set that none of the other values names.</summary>
+    True,
+
+    /// <summary>The current page of a set of pages: a navigation view's selected item, a breadcrumb bar's last item.</summary>
+    Page,
+
+    /// <summary>The current step of a process: a stepper's selected step.</summary>
+    Step,
+
+    /// <summary>The current place in a flow or a chart.</summary>
+    Location,
+
+    /// <summary>The current date in a set of dates.</summary>
+    Date,
+
+    /// <summary>The current time in a set of times.</summary>
+    Time,
+}
+
+/// <summary>
 /// How a table is sorted by a column, given on the column's header (design §4.4.1, "The shape of AX4").
 /// </summary>
 public enum SemanticsSortDirection : byte
@@ -549,12 +577,22 @@ public sealed record AccessibilityInfo
     /// Gets how assistive technology reads out a change of the node's name (design §4.4.1, "Live regions"); with
     /// <see cref="SemanticsLive.Inherit"/>, the one its part gives, else its role's or its parent's.
     /// </summary>
-    public SemanticsLive Live { get; init; }
+    /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="SemanticsLive"/>'s.</exception>
+    public SemanticsLive Live
+    {
+        get;
+        init => field = value <= SemanticsLive.Assertive ? value : throw Undefined(value, nameof(Live));
+    }
 
     /// <summary>
     /// Gets which way the node's items run; with <see cref="SemanticsOrientation.None"/>, the one its part gives, else none.
     /// </summary>
-    public SemanticsOrientation Orientation { get; init; }
+    /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="SemanticsOrientation"/>'s.</exception>
+    public SemanticsOrientation Orientation
+    {
+        get;
+        init => field = value <= SemanticsOrientation.Vertical ? value : throw Undefined(value, nameof(Orientation));
+    }
 
     /// <summary>
     /// Gets the node's level, from 1: a heading's, or a tree item's depth; 0 for none.
@@ -585,6 +623,17 @@ public sealed record AccessibilityInfo
     {
         get;
         init => field = CheckCount(value, nameof(SizeOfSet));
+    }
+
+    /// <summary>
+    /// Gets which current item of its set the node is: the current page, step, place, date, or time; with
+    /// <see cref="SemanticsCurrent.None"/>, the one its part gives, else none.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not one of <see cref="SemanticsCurrent"/>'s.</exception>
+    public SemanticsCurrent Current
+    {
+        get;
+        init => field = value <= SemanticsCurrent.Time ? value : throw Undefined(value, nameof(Current));
     }
 
     /// <summary>
@@ -629,6 +678,7 @@ public sealed record AccessibilityInfo
                 Level = Level != 0 ? Level : under.Level,
                 PositionInSet = PositionInSet != 0 ? PositionInSet : under.PositionInSet,
                 SizeOfSet = SizeOfSet != 0 ? SizeOfSet : under.SizeOfSet,
+                Current = Current != SemanticsCurrent.None ? Current : under.Current,
                 Table =
                     Table is null ? under.Table
                     : under.Table is null ? Table
@@ -659,17 +709,23 @@ public sealed record AccessibilityInfo
 
     /// <summary>
     /// Gets a value indicating whether the information gives a value the accessibility tree keeps apart from its nodes
-    /// (<see cref="AccessibilityNode.More"/>): a live setting, an orientation, a level, a range with a step, a table's number, a
-    /// sort, a shortcut, or an access key.
+    /// (<see cref="AccessibilityNode.More"/>): a live setting, an orientation, a level, a current item, a range with a step, a
+    /// table's number, a sort, a shortcut, or an access key.
     /// </summary>
     internal bool GivesMore =>
         Live != SemanticsLive.Inherit
         || Orientation != SemanticsOrientation.None
         || Level != 0
+        || Current != SemanticsCurrent.None
         || Range is { Step: > 0 } or { LargeStep: > 0 }
         || Table is not null
         || KeyboardShortcut is not null
         || AccessKey is not null;
+
+    // A value of none of an enumeration's names would reach AccessKit, whose enumerations of one byte take only their own values
+    // (design §4.4.1, "Row exceptions"; the owner's answer on Issue #1258).
+    private static ArgumentOutOfRangeException Undefined(Enum value, string name) =>
+        new(name, value, $"The {name} of a node is one of the values its enumeration names.");
 
     // A with expression sets the members through their init accessors and does not call a constructor: the check is there.
     private static int CheckCount(int value, string name) =>

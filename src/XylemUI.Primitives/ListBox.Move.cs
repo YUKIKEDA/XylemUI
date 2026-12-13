@@ -59,7 +59,7 @@ public static partial class Primitive
                 _movingIndices.Clear();
                 foreach (TKey held in selection.HeldKeys)
                 {
-                    if (_indexOf.TryGetValue(held, out int index))
+                    if (TryIndexOf(held, out int index))
                     {
                         _movingIndices.Add(index);
                     }
@@ -125,7 +125,7 @@ public static partial class Primitive
 
             // The reveal waits for the items the app writes in the call; an app that writes none (it refused the move, or writes it
             // later) leaves no reveal that a later change of the items would run.
-            if (!Ask(first, last, forward ? last + 2 : first - 1) || ReferenceEquals(items.Get(), _items))
+            if (!Ask(first, last, forward ? last + 2 : first - 1) || ItemsUnchanged())
             {
                 _hasReveal = false;
             }
@@ -142,7 +142,7 @@ public static partial class Primitive
             }
 
             _hasReveal = false;
-            if (_indexOf.TryGetValue(_reveal, out int index))
+            if (TryIndexOf(_reveal, out int index))
             {
                 _list.ScrollToIndex(RowIndex(index));
             }
@@ -211,7 +211,7 @@ public static partial class Primitive
         private void Dropped(in DragEvent<ListMoveDrag> e)
         {
             int place = PlaceAt(e.Position);
-            if (_dragging && _indexOf.ContainsKey(_dragKey))
+            if (_dragging && HasKey(_dragKey))
             {
                 (int first, int last) = Gather(_dragKey);
                 _ = Ask(first, last, place);
@@ -272,8 +272,8 @@ public static partial class Primitive
                 _dragging
                 && _gap >= 0
                 && _tree.VirtualHostOf(_box) is { } host
-                && _indexOf.TryGetValue(_dragKey, out int dragged)
-                && _indexOf.TryGetValue(row.Key, out int index)
+                && TryIndexOf(_dragKey, out int dragged)
+                && TryIndexOf(row.Key, out int index)
             )
             {
                 float length = host.LengthOf(dragged);

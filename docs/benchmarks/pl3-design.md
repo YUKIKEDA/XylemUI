@@ -107,6 +107,8 @@ out\pl3spike.exe desk noassoc <file>.xylempl3noassoc7f3a null
 out\pl3spike.exe open sta <file>.xylempl3spike 40
 ```
 
+3 と 4 の走りは、主の作業木の `.dev/gate-exclusive.sh` の下で（ほかのビルドもゲートも走らせずに）走らせる。測る作業木の中から `bash <main>/.dev/gate-exclusive.sh <worktree> <purpose> -- timeout <s> <コマンド>` の形で呼ぶ（`.cursor/rules/workflow.mdc`「Rows side by side」）。
+
 ## スパイクのソース
 
 上の数を測った使い捨てのプログラムである（設計の PR #1098 のレビューで、再現の手順が作り直せないと指摘を受けて、ここに残した）。`Program.cs` は測った時の物そのままで、`pl3spike.csproj` は消えていたので、手順 1 の決まり（TerraFX.Interop.Windows 10.0.28000、`PublishAot`、`AllowUnsafeBlocks`）で書き直し、ビルドが通ることを確かめた。示す口（`reveal`）と関連付けの無いファイル（`noassoc`）は、オーナーの画面にエクスプローラの窓か「このファイルを開く方法を選んでください」の窓を出しうる。走らせる前に、画面を使う人に断る。

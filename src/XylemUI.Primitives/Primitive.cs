@@ -173,6 +173,17 @@ internal static class Roles
     public static AccessibilityInfo Button { get; } = new() { Role = SemanticsRole.Button };
 
     /// <summary>
+    /// Gets the information of an expander's header, or an accordion section's, whose content is open.
+    /// </summary>
+    public static AccessibilityInfo DisclosureOpen { get; } =
+        new() { Role = SemanticsRole.Disclosure, States = SemanticsStates.Expandable | SemanticsStates.Expanded };
+
+    /// <summary>
+    /// Gets the information of an expander's header, or an accordion section's, whose content is closed.
+    /// </summary>
+    public static AccessibilityInfo DisclosureClosed { get; } = new() { Role = SemanticsRole.Disclosure, States = SemanticsStates.Expandable };
+
+    /// <summary>
     /// Gets the information of a menu's panel.
     /// </summary>
     public static AccessibilityInfo Menu { get; } = new() { Role = SemanticsRole.Menu };
@@ -186,6 +197,32 @@ internal static class Roles
     /// Gets the information of an item of a menu or a menu bar.
     /// </summary>
     public static AccessibilityInfo MenuItem { get; } = new() { Role = SemanticsRole.MenuItem };
+
+    /// <summary>
+    /// Gets the information of a menu's check item that is not checked, which its role writes unchecked.
+    /// </summary>
+    public static AccessibilityInfo MenuItemCheckBox { get; } = new() { Role = SemanticsRole.MenuItemCheckBox };
+
+    /// <summary>
+    /// Gets the information of a menu's checked check item.
+    /// </summary>
+    public static AccessibilityInfo CheckedMenuItemCheckBox { get; } =
+        new() { Role = SemanticsRole.MenuItemCheckBox, States = SemanticsStates.Checked };
+
+    /// <summary>
+    /// Gets the information of a menu's radio item that is not chosen, which its role writes unchecked.
+    /// </summary>
+    public static AccessibilityInfo MenuItemRadio { get; } = new() { Role = SemanticsRole.MenuItemRadio };
+
+    /// <summary>
+    /// Gets the information of a menu's chosen radio item.
+    /// </summary>
+    public static AccessibilityInfo CheckedMenuItemRadio { get; } = new() { Role = SemanticsRole.MenuItemRadio, States = SemanticsStates.Checked };
+
+    /// <summary>
+    /// Gets the information of a separator between items, which takes no focus.
+    /// </summary>
+    public static AccessibilityInfo Separator { get; } = new() { Role = SemanticsRole.Separator };
 
     /// <summary>
     /// Gets the information of a select's box.
@@ -218,7 +255,7 @@ internal static class Roles
     public static AccessibilityInfo MultiselectableTree { get; } = new() { Role = SemanticsRole.Tree, States = SemanticsStates.Multiselectable };
 
     /// <summary>
-    /// Gets the information of a group of a list box with groups, named by its header (design §13.1, "Group headers").
+    /// Gets the information of a group of a list box with groups or a group box, named by its header (design §13.1, "Group headers", "GroupBox").
     /// </summary>
     public static AccessibilityInfo Group { get; } = new() { Role = SemanticsRole.Group };
 
@@ -294,6 +331,16 @@ internal static class Roles
     /// (design §13.1, "The a11y roles and states").
     /// </summary>
     public static AccessibilityInfo Slider { get; } = new() { Role = SemanticsRole.Slider };
+
+    /// <summary>
+    /// Gets the information of a progress, whose range its part gives (design §13.1, "The status and notification group").
+    /// </summary>
+    public static AccessibilityInfo ProgressBar { get; } = new() { Role = SemanticsRole.ProgressBar };
+
+    /// <summary>
+    /// Gets the information of a meter, whose range its part gives (design §13.1, "The status and notification group").
+    /// </summary>
+    public static AccessibilityInfo Meter { get; } = new() { Role = SemanticsRole.Meter };
 
     /// <summary>
     /// Gets a row of a grid, such as a week of a calendar.

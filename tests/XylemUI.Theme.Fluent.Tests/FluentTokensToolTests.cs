@@ -208,8 +208,9 @@ public sealed partial class FluentTokensToolTests
     ///   alias file (alias/lightColor.ts), a palette file (alias/highContrastColorPalette.ts, the <c>Object.assign(colorStatusTokens,
     ///   …)</c> of the review of PR #929), the persona palette of a palette file (a spread inside the template of
     ///   alias/lightColorPalette.ts, and an <c>Object.assign(personaColorPaletteTokens, …)</c> after the patches of
-    ///   alias/darkColorPalette.ts), the persona colors of global/colorPalette.ts (a spread in personaSharedColors), the shadows (utils/shadows.ts, a spread in the returned object), the name lists
-    ///   (sharedColorNames.ts), and after the typography styles (global/typographyStyles.ts).
+    ///   alias/darkColorPalette.ts), the persona colors of global/colorPalette.ts (a spread in personaSharedColors), the shadows
+    ///   (utils/shadows.ts, a spread in the returned object), the name lists (sharedColorNames.ts), and after the typography styles
+    ///   (global/typographyStyles.ts).
     ///
     /// Steps:
     /// - Run <c>FluentTokensTool generate</c> on the copy.

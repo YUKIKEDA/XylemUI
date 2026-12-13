@@ -17,6 +17,13 @@ internal abstract class Ticking
     /// <param name="now">The frame's time (<see cref="WindowFrames.FrameTime"/>).</param>
     /// <returns><see langword="true"/> while it still runs after this frame.</returns>
     internal abstract bool Tick(TimeSpan now);
+
+    /// <summary>
+    /// Learns that <see cref="AnimationClock.ReduceMotion"/> changed, when it watches the setting
+    /// (<see cref="AnimationClock.WatchMotion"/>): a motion that never ends, such as an indeterminate progress's, stops where it is
+    /// and goes on from there (design §2.14, "Reduced motion").
+    /// </summary>
+    internal virtual void ReduceMotionChanged() { }
 }
 
 /// <summary>
@@ -28,6 +35,7 @@ internal abstract class Ticking
 internal sealed class AnimationClock(UiTree tree)
 {
     private readonly List<Ticking> _running = [];
+    private readonly List<Ticking> _motionWatchers = [];
     private bool _reduceMotion;
 
     /// <summary>
@@ -130,6 +138,19 @@ internal sealed class AnimationClock(UiTree tree)
         }
     }
 
+    /// <summary>
+    /// Has a thing learn each change of <see cref="ReduceMotion"/> (<see cref="Ticking.ReduceMotionChanged"/>), until
+    /// <see cref="UnwatchMotion"/>.
+    /// </summary>
+    /// <param name="item">The thing.</param>
+    public void WatchMotion(Ticking item) => _motionWatchers.Add(item);
+
+    /// <summary>
+    /// Ends what <see cref="WatchMotion"/> started.
+    /// </summary>
+    /// <param name="item">The thing.</param>
+    public void UnwatchMotion(Ticking item) => _ = _motionWatchers.Remove(item);
+
     private void SetReduceMotion(bool value)
     {
         if (_reduceMotion != value)
@@ -138,6 +159,15 @@ internal sealed class AnimationClock(UiTree tree)
 
             // The animated images stop on the frame they show, or go on from it (design §5.0.4, "When it stops").
             tree.CachedImages.MotionChanged();
+
+            // From the end, so that one that stops watching here skips none.
+            for (int i = _motionWatchers.Count - 1; i >= 0; i--)
+            {
+                if (i < _motionWatchers.Count)
+                {
+                    _motionWatchers[i].ReduceMotionChanged();
+                }
+            }
         }
     }
 }
