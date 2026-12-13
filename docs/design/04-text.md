@@ -1328,6 +1328,7 @@ ICU MessageFormat 1 の範囲で、意味も ICU に合わせる。名前付き�
   | `DateOnly` | `DateOnly` |
   | `TimeOnly` | `TimeOnly` |
   | `DateTimeOffset` | `DateTimeOffset` |
+  | `Element`（行 B5 の設計の 3 つ目の PR の問い 2 で提案。下の「要素の差し込み」） | 書き手の版は `Element`、文字列の版は `string` |
 
   Dart の `num` は `double` も取るが、生成するメソッドの引数は `decimal` なので、アプリの書き手は `double` の値をそのまま渡せない。C# に `double` から `decimal` への暗黙の変換は無く、明示の変換は `NaN`・無限大・`decimal` の範囲の外の値で `OverflowException` を投げる。`double` の値を渡すなら、ARB の `type` を `double` にする。
 
@@ -1338,6 +1339,10 @@ ICU MessageFormat 1 の範囲で、意味も ICU に合わせる。名前付き�
 - **テンプレートの差し込みを使わない訳:** 許す。
   - **許す所とエラーの境目（2026-12-05 にオーナーが決定、[Issue #982](https://github.com/YUKIKEDA/XylemUI/issues/982#issuecomment-7431174001)）:** 下の「診断」の「差し込みの名前か型がロケールの間で食い違う時」のエラー（XYLEM021）は、次の 3 つとする。訳が、雛形に無い名前の差し込みを使う時。訳の ARB が `@キー` に型を書き、雛形の型と違う時。同じ名前の差し込みを、雛形と訳で違う使い方（雛形で `plural`、訳で `select`）にする時。訳が雛形の差し込みを使わない時と、訳の ARB が `@キー` を書かない時は許す。理由: 生成するメソッドの引数は雛形から作るので、雛形に無い差し込みは訳のメソッドに渡せない。型と使い方が違えば、引数の型が 1 つに決まらない。`@キー` を書かない訳の差し込みは、雛形の型で読む。
 - **書式を書かない数の差し込み（2026-12-05 にオーナーが決定、[Issue #982](https://github.com/YUKIKEDA/XylemUI/issues/982#issuecomment-7431174001)）:** `plural` の外で、数の型の差し込みを `format` なしで書いた時（`{n}`）も、`plural` の値の `{count}`（上の「書式を書かない差し込み」）と同じく、ロケールの小数の書式（`LocaleData.DecimalFormat`）で出す。上の「書式を書かない差し込み」は `plural` の値だけを書いていた。理由: ロケールの既定の数字（下の「既定の数字」。アラビア語はアラビア・インド数字）と桁区切りが、同じ文の `#` と揃う。.NET の `ToString()` は `InvariantGlobalization` のもとでロケールを見ない（§0.1）。
+- **要素の差し込み（行 B5 の設計の 3 つ目の PR の問い 2・3 で提案。オーナーの確認待ち）:** 文の中の差し込みの位置に、文字でなく部品（要素）を置く。行 B5 の PagerControl の「Page [欄] of N」（§13.1「PagerControl」、Q24）のためである。ARB の `type` に `Element` を書いた差し込みは、書き手の版では `global::XylemUI.Element` の引数になり、生成した本体はその位置で `writer.Inline(element)`（§4.8 のインラインの要素、行 T13。`NodeTextWriter.cs` 245 行目）を呼ぶ。文字列の版では、同じ差し込みは `string` の引数になり、その文字列を差し込む（部品はこの版を a11y の名前に使う。例えば欄の名前の「Page 3 of 10」）。訳の語順は、ほかの差し込みと同じく訳の文の順で書くので、日本語の「{page} / {count} ページ」も、欄を先に置いて書ける。実行時に構文を解釈しないこと（上の「生成」）は変わらない
+  - 使える所: 文の最上位にだけ書け、各ロケールの訳にちょうど 1 回出る。`plural`・`select`・`selectordinal` の中に書いた時、訳に無い時、2 回以上ある時は、エラー（下の「診断」の XYLEM031）にする。§4.8 の `Inline` は同じ要素を 1 回の書きで 2 度置くと `InvalidOperationException` を投げ、訳が落とした時は部品（PagerControl の欄）が画面から消えるので、ビルドで止める。上の「テンプレートの差し込みを使わない訳」を許す規則の例外である
+  - 比べた実装は、どれも文を差し込みの位置で分けない。WinUI 3f2cbed9 の PagerControl は「Page」と「of」を別の鍵の前後の文にし（`controls/dev/PagerControl/PagerControl.xaml` 149〜157 行目、`PagerControl.cpp` 88〜95 行目、`Strings/en-us/Resources.resw` 136〜138・144〜146 行目）、日本語の訳は語順を変えられず「of」を「/」にする（`Strings/ja-JP/Resources.resw` 145 行目）。総数が分からない時は後ろの文と総数を隠す（`PagerControl.xaml` 136〜140 行目）。Flutter 3.47.8 は、時刻の欄の並びを、ロケールのパターンから作った列挙 `TimeOfDayFormat`（`material/time.dart` 208 行目）で部品が切り替え（`material/time_picker.dart` 280〜293 行目）、`PaginatedDataTable` の「1–10 of 100」は 1 つの文字列にし、欄（行の数の選択）は前の文「Rows per page:」の後ろに固定の順で置く（`material/paginated_data_table.dart` 527・545〜552 行目）。Avalonia 12.1.4 と Fluent v9 には、文の中に部品を置く仕組みが無い（Avalonia は `Avalonia.Controls/Converters/StringFormatConverter.cs` 21 行目の `string.Format` で 1 つの文字列にする）
+  - 退けた形: 実行時に文を部分（文字と差し込みの番号）の並びにして返し、部品が文字の葉と欄を Row に並べる形は、文字の葉が分かれて行の折り返しと選択が文の途中で切れ、部分の並びを持つ型が要る。WinUI の前後の 2 つの鍵の形は Q24 で退けた
 
 **数値の書式（Issue #982 の Grill でオーナーが決定）:**
 
@@ -1569,6 +1574,7 @@ Primitives の英語の辞書と、行 LC4 の翻訳のパッケージは、モ�
   | XYLEM028 | Error | `[assembly: MessageTranslations]` の誤り（型が別のアセンブリの辞書の基底でない、同じ辞書を 2 度挙げた、基底のアセンブリに整った `Template` が無い、`Directory` か `TemplateDirectory` が無い、プロジェクトのフォルダが分からない、`TemplateDirectory` に雛形の ARB が無い、`Directory` に ARB が無い） | 型、条件 | 決定（[PR #1044 の問い 4](https://github.com/YUKIKEDA/XylemUI/pull/1044#issuecomment-7432966344)） |
   | XYLEM029 | Error | `[assembly: MessageLocales]` のタグが整った形でない | タグ | 決定（[PR #1044 の問い 4](https://github.com/YUKIKEDA/XylemUI/pull/1044#issuecomment-7432966344)） |
   | XYLEM030 | Error | 2 つのアセンブリが、1 つの辞書に同じロケール（文字体系を補うと同じ地域も）を与える | 2 つのアセンブリ、辞書、ロケール | 決定（[PR #1044 の問い 4](https://github.com/YUKIKEDA/XylemUI/pull/1044#issuecomment-7432966344)） |
+  | XYLEM031 | Error | `Element` の差し込みが、文の最上位に無い（`plural`・`select`・`selectordinal` の中にある）か、あるロケールの訳に無いか、2 回以上ある | 鍵、ロケール、差し込み | 提案（行 B5 の設計の 3 つ目の PR の問い 3。上の「要素の差し込み」） |
   | XYLEM140 | Error | LC4 の上書きのクラスが、差し込みのあるメッセージの文字列の版と書き手の版の片方だけを上書きした | クラス、メンバー | エラーにすることは上の「書き手の版を上書きする時」。アナライザーが調べることと番号は推奨（上の「調べる所」） |
 
   XYLEM028〜030 は、実装の 4 つ目（アセンブリをまたぐ辞書）が足した、16 項目の外の番号である（決定（[PR #1044 の問い 4](https://github.com/YUKIKEDA/XylemUI/pull/1044#issuecomment-7432966344)））。XYLEM140 は、ARB でなく C# のクラスを調べるので、16 項目の外である。アプリの C# のコードを調べるので、アナライザーの番号（100 から。§2.2）の、メッセージの辞書の組の 14x の最初にする（2026-12-05 にオーナーが決定、[Issue #982](https://github.com/YUKIKEDA/XylemUI/issues/982#issuecomment-7431174001)）。`@@x-xylem-untranslated` が、そのロケールで訳した鍵を挙げた時は、害が無いので警告しない（2026-12-05 にオーナーが決定、[Issue #982](https://github.com/YUKIKEDA/XylemUI/issues/982#issuecomment-7431174001)）。
