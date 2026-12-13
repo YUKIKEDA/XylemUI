@@ -1848,6 +1848,48 @@ Known inconsistency（PR #1262 のレビュー、2026-12-12）:
 
 ---
 
+## 状態と知らせの組の細部（行 B6）
+
+Decision（設計の PR #1303 の問い 1〜18。2026-12-13 にオーナーがすべて推奨の (a) に決定、https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744 ）:
+  通知の既定の表示時間は OS の設定（Windows の `SPI_GETMESSAGEDURATION`。読めない時は 5 秒）。止めた後の再開では最低 800 ms を残し、窓が非アクティブの間と、モーダルの後ろにある間は時間を止める。置き場所の既定は右下。開く口は `Toasts.Use()` の `ToastHost.Show`。同じ `Key` の通知は足さない。重さ `InfoSeverity` を InfoBar と共有し、警告は Alert、成功は Status。操作を走らせる既定のキーは足さない。進み具合は `ProgressState` を持ち、不定・一時停止・誤りを名前の前の文言で知らせる。Meter は範囲と Low・High・Optimum を持つ。TeachingTip は対象の無い形を持ち、役は Dialog（Modal なし）。進み具合のダイアログは `DialogHost.ProgressAsync` で、待たずに開く。実装の PR は 6 つ。設計書 §13.1「状態と知らせの組」、§6.0 の `IPlatformSettings.MessageDuration`、§7.3「ポップアップの 3 つの種類」。
+
+Reason:
+  WinUI `3f2cbed9`、Fluent v9 `1f59fc2`、Avalonia 12.1.4、Flutter 3.47.8、zed v1.25.3、GTK 4.18.6、Qt v6.12.1 の形を、読み上げ（UIA の役とライブリージョン）、通知を読む時間の利用者の設定（WCAG 2.2 の 2.2.1）、見えるものと操作できるものの一致（§7.3）で比べた。各問いの行は設計書の節と PR #1303 の本文にある。
+
+Rejected:
+  - 通知の既定の表示時間を決まった値にする: Fluent v9 の 3 秒（`react-toast/library/src/state/vanilla/createToaster.ts` 30 行目）、Flutter の 4 秒（`material/snack_bar.dart` 29 行目）、zed の 10 秒（`crates/workspace/src/toast_layer.rs` 15 行目）（OS の「通知を表示する時間」は、読むのに時間の要る利用者のための設定で、決まった値はそれを無視する。WinUI の ToolTip もこの設定を読む、`dxaml/xcp/dxaml/lib/ToolTipService_Partial.cpp` 449〜459 行目。問い 1 の (b)〜(d)）
+  - 再開した時に残りの時間のまま続ける（ポインタを離した直後に消えて読み終えられない。zed は `MINIMUM_RESUME_DURATION` で 800 ms を残す、`toast_layer.rs` 16 行目。問い 2 の (b)）
+  - 窓が非アクティブの間も時間を進める（Fluent v9 の既定 `pauseOnWindowBlur: false`、`createToaster.ts` 28 行目。Flutter と zed も止めない）（利用者が別の窓にいる間に消え、読む機会が無い。問い 3 の (b)）
+  - モーダルの中から出した通知をモーダルの層に置く、または通知をいつもモーダルより手前に置く（手前に置くと、見えるのに操作できない通知になり、§7.3「重なり」の見えるものと操作できるものを一致させる規則と合わない。Flutter も、SnackBar の時間を Scaffold の route が一番上の間だけ数える、`material/scaffold.dart` 616〜627 行目。問い 4 の (b)・(c)）
+  - 置き場所の既定を下の中央（zed、`toast_layer.rs` 232〜240 行目）か右上（Avalonia、`Notifications/WindowNotificationManager.cs` 29〜30 行目）にする（テーマの Fluent v9 の既定 `bottom-end` と合わない。どれも `ToastHostOptions.Placement` で選べる。問い 5 の (b)・(c)）
+  - 通知を宣言の形 `Toast(Signal<bool> isOpen, …)` にする（置いた部品どうしで、窓に 1 つの待ち行列を共有できない。問い 6 の (b)）
+  - 同じキーの通知の中身を置き換える（Fluent v9 の `updateToast`、`createToaster.ts` 75〜84 行目）、またはキーを持たない（キーが無いと、同じ誤りを繰り返し出すたびに 1 つずつ出す待ち行列が伸びる。Fluent v9 は同じ `toastId` の通知を足さない、`createToaster.ts` 105〜110 行目。問い 7 の (b)・(c)）
+  - 通知に重さを持たせず、いつも Status にする（Flutter の SnackBar はライブリージョンの真偽だけ、`material/snack_bar.dart` 828〜830 行目）（InfoBar と同じ重さの規則（問い 9）を通知に当てられない。Fluent v9 の Toast は `intent` を持つ、`useToastContainer.ts` 14〜19 行目。問い 8 の (b)）
+  - 警告と成功をどちらも Status にする、または情報だけを Status にする（Fluent v9。`react-message-bar/library/src/components/MessageBar/useMessageBar.ts` 22〜23 行目、`react-toast/library/src/components/ToastContainer/useToastContainer.ts` 14〜19 行目）（WinUI の InfoBar は誤りと警告を `ImportantAll`、情報と成功を `CurrentThenMostRecent` で知らせる、`controls/dev/InfoBar/InfoBarAutomationPeer.cpp` 45〜56 行目。問い 9 の (b)・(c)）
+  - 通知の操作を走らせる既定のキーに zed の `shift-alt-enter` を足す（`assets/keymaps/default-windows.json` 654 行目）（中へは §7.3 の Tab と F6 で入れる。既定の行を増やすと、アプリのキーと重なりうる。問い 10 の (b)）
+  - 進み具合に一時停止と誤りの状態を持たせない（色だけでは読み上げに伝わらない。WinUI の ProgressBar は `ShowPaused`・`ShowError` を名前に出す、`controls/dev/ProgressBar/ProgressBarAutomationPeer.cpp` 42〜63 行目。問い 11 の (b)）
+  - 不定の時に `Range` を書かないだけにする（Fluent v9、`react-progress/library/src/components/ProgressBar/useProgressBar.tsx` 83〜85 行目）（役と名前だけが読まれ、不定であることが伝わらないと見ている。未確認で、実装の 1 つ目の PR でオーナーが Narrator で確かめる。WinUI は名前の前に状態の文言を付ける、`ProgressBarAutomationPeer.cpp` 57〜59 行目。問い 12 の (b)）
+  - Meter に範囲だけを持たせる、または 0〜1 だけにする（行 CH1 のゲージが色の帯を要る。GTK の `GtkLevelBar` は low・high・full の区切りを持つ、`gtk/gtklevelbar.c` 1052〜1054 行目。問い 13 の (b)・(c)）
+  - TeachingTip の対象を必須にする（WinUI の `Target` は省ける、`controls/dev/TeachingTip/TeachingTip.idl` 104 行目。問い 14 の (b)）
+  - TeachingTip の役を WinUI の形（light dismiss がオンなら Window、オフなら Pane、`controls/dev/TeachingTip/TeachingTipAutomationPeer.cpp` 17〜26 行目）にする（同じ部品の役が設定で変わる。WinUI が開いた時に出す通知のイベントは、XylemUI では行 AX5 まで出せない。問い 15 の (b)）
+  - 進み具合のダイアログを宣言の形 `ProgressDialog(isOpen, value, onCancel)` にする（閉じる時と取り消しを、アプリが毎回つなぐことになる。問い 16 の (b)）
+  - 進み具合のダイアログを Qt と同じく既定で 4,000 ms 待ってから出す（`qprogressdialog.cpp` 32・710〜720 行目）（待つ間はモーダルが無く、利用者が作業の途中の窓を操作できる。問い 17 の (b)）
+  - 実装を Primitives の 1 つと Theme.Fluent の 1 つの PR にまとめる（部品ごとに前に要る行が違い、全体が行 B7 の実装の 4 つ目を待つ。問い 18 の (b)）
+
+Decision（設計の PR #1303 の問い 19〜22。2026-12-13 にオーナーが 1 問ずつ推奨の (a) に決定、https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7655075840 ）:
+  `ProgressDialogOptions` は `Message`・`CancelLabel`・`Dialog` を持つ。取り消しを押すと `CancellationToken` を取り消し、ボタンを使えなくし、作業が終わるまで開いたままにする。作業の例外はダイアログを閉じてから返す `Task` に載せ、`OperationCanceledException` は取り消し済みにする。§13.1 の「型の細部」は、書いたとおりに決める。
+
+Reason:
+  取り消しの後も作業が終わるまで窓に操作を届かせない（問い 17 と同じ）。作業の例外の中身を、`await` した側がそのまま受ける。
+
+Rejected:
+  - 取り消しのボタンを持たない形を選べる `Cancelable` を足す（問い 16 の「取り消しで `CancellationToken` を取り消す」を選べる形に広げる。問い 19 の (b)）
+  - 取り消しを押すとすぐ閉じ、作業は裏で終わらせる（作業が終わる前に窓を操作できる。問い 20 の (b)）
+  - 作業の例外を飲み込み、結果の値（終わった・取り消した・失敗した）を返す（例外の中身を失う。問い 21 の (b)）
+  - 型の細部を項ごとに問う、または決めずに実装の PR で問う（方針から外れる項が無く、実装の PR が細部を待たずに進める。問い 22 の (b)・(c)）
+
+---
+
 ## タッチとペン
 
 Decision:
