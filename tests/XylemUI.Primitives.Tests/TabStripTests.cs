@@ -288,6 +288,42 @@ public sealed class TabStripTests
     }
 
     /// <summary>
+    /// When the selected tab's item leaves, a hidden tab after it is passed, and a key no item has selects the first tab that is
+    /// shown: a hidden tab is not chosen in place of a key.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Tabs "a" to "e", "b" selected; "c"'s tab hidden by its style.
+    ///
+    /// Steps:
+    /// - Remove "b"; read. Show "c" again and hide "a"'s tab; select "zz"; read.
+    ///
+    /// Expected:
+    /// - d (past "c"); c (past "a"). Without the check of whether a tab is hidden: c; a.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ItemsChange_PassHiddenTabs()
+    {
+        await using Scene scene = await Scene.StartAsync(new TabStripOptions<string>(), "b", ["a", "b", "c", "d", "e"]);
+        var seen = new List<string>();
+
+        scene.SetHidden(scene.Tabs["c"], true);
+        _ = scene.App.PumpAndSettle();
+        scene.Items.Set(["a", "c", "d", "e"]);
+        _ = scene.App.PumpAndSettle();
+        seen.Add(scene.Selected.Peek());
+        scene.SetHidden(scene.Tabs["c"], false);
+        scene.SetHidden(scene.Tabs["a"], true);
+        _ = scene.App.PumpAndSettle();
+        scene.Selected.Set("zz");
+        _ = scene.App.PumpAndSettle();
+        seen.Add(scene.Selected.Peek());
+
+        Assert.Equal(["d", "c"], seen);
+    }
+
+    /// <summary>
     /// Assistive technology reads a set of tabs that requires a selection and runs the strip's way, and each tab with its place in
     /// the set and whether it is selected; the number of tabs is on the strip's node, where each tab's count is read (design §4.4.1,
     /// "The count on the container"); the places and the number follow the items.
@@ -703,6 +739,9 @@ public sealed class TabStripTests
         public Element Parent(Element element) => new(App.Tree, App.Tree.Nodes.GetRef(element.Node).Parent);
 
         public bool IsHidden(Element element) => App.Tree.Nodes.GetRef(element.Node).Layout.Style.Hidden;
+
+        public void SetHidden(Element element, bool hidden) =>
+            App.Tree.SetStyle(element.Node, App.Tree.Nodes.GetRef(element.Node).Layout.Style with { Hidden = hidden });
 
         public bool IsSelectedTab(string k) => (App.Tree.Nodes.GetRef(Tabs[k].Node).Pseudo & PseudoState.Selected) != 0;
 

@@ -493,8 +493,8 @@ public static partial class Primitive
             return -1;
         }
 
-        // Whether the item at an index can be chosen: by the app's function, and, once its tab is made, by the tab's marks (an
-        // ancestor disabled, the tab hidden).
+        // Whether the item at an index can be chosen: by the app's function, and, once its tab is made, by the tab's marks (the tab
+        // or an ancestor disabled or hidden).
         private bool CanChoose(int index)
         {
             T item = _items[index];
@@ -503,12 +503,14 @@ public static partial class Primitive
                 return false;
             }
 
-            return !_tabs.TryGetValue(key(item), out Tab? tab) || IsEnabledByMarks(_tree, tab.Node);
+            return !_tabs.TryGetValue(key(item), out Tab? tab) || (IsEnabledByMarks(_tree, tab.Node) && IsShown(tab.Node));
         }
 
         // Whether the strip may select the item at an index in place of a key that left or that no item has: as CanChoose, but a step
         // that cannot be reached from the step selected last is taken too, since the place it is reached from is the one replaced
-        // (a stepper's reach limits what the user chooses, not what the strip selects in place of a key).
+        // (a stepper's reach limits what the user chooses, not what the strip selects in place of a key). The tab's own disabled
+        // mark is the app's function and the reach together, so it is not read: the function is asked directly, and the ancestors'
+        // marks and whether the tab or an ancestor is hidden are read as CanChoose reads them.
         private bool CanTake(int index)
         {
             if (Reach is null)
@@ -517,7 +519,29 @@ public static partial class Primitive
             }
 
             T item = _items[index];
-            return (settings.IsEnabled is not { } enabled || enabled(item)) && IsEnabledByMarks(_tree, List);
+            if (settings.IsEnabled is { } enabled && !enabled(item))
+            {
+                return false;
+            }
+
+            return _tabs.TryGetValue(key(item), out Tab? tab)
+                ? IsEnabledByMarks(_tree, _tree.Nodes.GetRef(tab.Node).Parent) && IsShown(tab.Node)
+                : IsEnabledByMarks(_tree, List);
+        }
+
+        // Whether neither a node nor an ancestor hides its subtree (UiNode.HidesSubtree): a hidden tab takes no focus and is not
+        // chosen, as Avalonia's TabControl selects the first item that is shown and can be used (design §13.1, the key no item has).
+        private bool IsShown(NodeHandle node)
+        {
+            for (NodeHandle at = node; !at.IsNone; at = _tree.Nodes.GetRef(at).Parent)
+            {
+                if (_tree.Nodes.GetRef(at).HidesSubtree)
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         // The index of the item that can be chosen from an index by a step, past the others; round the ends when wrap is set, else
