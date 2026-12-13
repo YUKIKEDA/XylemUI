@@ -20,22 +20,24 @@ namespace XylemUI.E2E;
 // the bytes of the switch frames and of the slide frames apart.
 //
 // With "plain", the same set of tabs is Primitive.Tabs with no look, the tab being the text: the switch frame's stages and bytes of
-// the headless part, against which the Fluent switch frame's are read (no slide runs).
+// the headless part, against which the Fluent switch frame's are read (no slide runs). With "bold", the same with each tab's text
+// at weight 600 while selected and 400 else, as the Fluent tab's text changes: the part of the Fluent switch frame that the change
+// of weight takes.
 internal static class FluentTabsCost
 {
     private const int TabCount = 10;
     private const int Switches = 1_000;
     private static readonly TimeSpan Step = TimeSpan.FromMilliseconds(16);
 
-    public static int Run(bool plain)
+    public static int Run(string mode)
     {
         UiThread.Initialize();
 
         // The clock's first read runs Stopwatch's static constructor: before any counted window (.cursor/rules/bench.mdc).
         _ = Stopwatch.GetTimestamp();
         _ = Stopwatch.Frequency;
-        using var report = new Report(plain ? "fluent-tabs-plain" : "fluent-tabs");
-        using var scene = new TabsScene(plain);
+        using var report = new Report(mode.Length == 0 ? "fluent-tabs" : "fluent-tabs-" + mode);
+        using var scene = new TabsScene(mode);
         scene.Write(report);
         return 0;
     }
@@ -62,8 +64,9 @@ internal static class FluentTabsCost
         private readonly int _motions;
         private int _next;
 
-        public TabsScene(bool plain)
+        public TabsScene(string mode)
         {
+            bool plain = mode.Length > 0;
             _motions = plain ? 0 : 1;
             _tree = new UiTree(new TextContext(_fonts));
             NodeHandle root = _root = _tree.CreateNode(new LayoutStyle());
@@ -76,7 +79,7 @@ internal static class FluentTabsCost
                 _scope = Scope.Create(() =>
                 {
                     Element tabs = plain
-                        ? Primitive.Tabs(items, static t => t, _selected, Label, Content)
+                        ? Primitive.Tabs(items, static t => t, _selected, mode == "bold" ? BoldLabel : Label, Content)
                         : FluentTheme.Current.Provide(theme, () => Fluent.Tabs(items, static t => t, _selected, Label, Content));
                     _tree.AppendChild(root, tabs.Node);
                 });
@@ -215,6 +218,13 @@ internal static class FluentTabsCost
         }
 
         private static Element Label(TabLook<int> look) => Elements.Text(() => $"Tab {look.Item.Get()}");
+
+        private static Element BoldLabel(TabLook<int> look)
+        {
+            Element text = Label(look);
+            _ = Effect.Create(() => text.FontWeight(look.IsSelected.Get() ? new FontWeight(600) : new FontWeight(400)));
+            return text;
+        }
 
         // A tab's content: 10 rows of a text and 8 boxes of 8 x 8.
         private static Element Content(IReadOnlySignal<int> item)
