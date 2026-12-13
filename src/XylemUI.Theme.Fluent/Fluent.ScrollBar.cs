@@ -80,6 +80,7 @@ public static partial class Fluent
         private readonly GlyphText? _pressedGlyph;
         private readonly DrawFunc _one;
         private readonly DrawFunc _other;
+        private ScrollBarLooks? _looks;
         private bool _flip;
         private bool _started;
 
@@ -126,9 +127,12 @@ public static partial class Fluent
             }
 
             _ = Effect.Create(Follow);
+
+            // The theme's colors are looked up here, on a change of the theme, and not in each frame's draw: the look-up of the
+            // table was a fifth of the pieces' drawing in the scroll scene of measurement 2 (docs/benchmarks/b10-fluent-bars.md).
             _ = Effect.Create(() =>
             {
-                _ = _theme.Get();
+                _looks = ScrollBarLooks.Of(_theme.Get());
                 _ = _fade.Value.Get();
                 _ = _expand?.Value.Get();
                 _flip = !_flip;
@@ -178,7 +182,7 @@ public static partial class Fluent
                 return;
             }
 
-            ScrollBarLooks looks = ScrollBarLooks.Of(_theme.Get());
+            ScrollBarLooks looks = _looks!;
             PartStates states = Primitive.StatesOf(Element);
             switch (_kind)
             {
