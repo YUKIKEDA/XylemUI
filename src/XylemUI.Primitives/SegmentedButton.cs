@@ -213,7 +213,10 @@ public static partial class Primitive
             }
 
             int preferred = _options.MultiSelect ? last : first;
-            int stop = preferred >= 0 && IsEnabledByMarks(tree, _items[preferred]) && IsShown(tree, _items[preferred]) ? preferred : FirstEnabled(byMarks: true);
+            int stop =
+                preferred >= 0 && IsEnabledByMarks(tree, _items[preferred]) && IsShown(tree, _items[preferred])
+                    ? preferred
+                    : FirstEnabled(byMarks: true);
             if (stop < 0)
             {
                 stop = preferred >= 0 && OwnEnabled(preferred) ? preferred : FirstEnabled(byMarks: false);

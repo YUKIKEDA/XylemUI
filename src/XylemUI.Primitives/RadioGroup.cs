@@ -295,7 +295,10 @@ public static partial class Primitive
 
             for (NodeHandle node = _group; !node.IsNone; node = NextInSubtree(tree, node, _group))
             {
-                if (_radios.TryGetValue(node, out (T Value, bool Enabled) radio) && (byState ? IsEnabledByMarks(tree, node) && IsShown(tree, node) : radio.Enabled))
+                if (
+                    _radios.TryGetValue(node, out (T Value, bool Enabled) radio)
+                    && (byState ? IsEnabledByMarks(tree, node) && IsShown(tree, node) : radio.Enabled)
+                )
                 {
                     int index = tree.Nodes.GetRef(node).Input!.TabIndex;
                     if (first.IsNone || index < firstIndex)
