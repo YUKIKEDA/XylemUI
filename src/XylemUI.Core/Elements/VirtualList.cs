@@ -32,6 +32,25 @@ public sealed record VirtualOptions
     } = 250;
 
     /// <summary>
+    /// Gets or initializes a value indicating whether the rows loop (design §3.4, "回る一覧"): the items repeat along the
+    /// axis, so that the row after the last is the first again, and the list's indices are the positions along the axis, which hold
+    /// item <c>index mod count</c>. The rows of one copy of the items, or as many copies as the viewport needs, are made once and
+    /// moved as the list scrolls, are all laid out, and stay in the accessibility tree; a drag or a fling comes to rest with a row at
+    /// the middle. The rows take one length: <see cref="FixedExtent"/>, or without it the length the first row laid out takes. A
+    /// list that loops takes neither <see cref="StickyParent"/> nor <see cref="AccessibleParent"/>.
+    /// </summary>
+    public bool Loop { get; init; }
+
+    /// <summary>
+    /// Gets or initializes the number of rows the box's length along the axis holds once the rows' length is known; 0, the default,
+    /// leaves the box's length to its style. A list with it is made as one that loops is, with its rows made once and of one length,
+    /// also when it does not loop: it then has half that many rows of room before its first row and after its last, so that either
+    /// can come to the middle (design §3.4, "回る一覧"). A date or a time picker's columns show 7 (design §13.1, "DatePicker と
+    /// TimePicker").
+    /// </summary>
+    internal int ViewportRows { get; init; }
+
+    /// <summary>
     /// Gets the length of every row along the axis that scrolls, margins included, when the rows all have one: the rows are given
     /// it and are not measured, and a position is found by a division. With <see langword="null"/>, the default, each row takes its
     /// content's length, which is measured.
@@ -91,6 +110,15 @@ public sealed record VirtualOptions
     /// the list's node (the owner's decision, https://github.com/YUKIKEDA/XylemUI/pull/1238#issuecomment-7645138225).
     /// </summary>
     public Func<int, int>? AccessibleCount { get; init; }
+
+    /// <summary>
+    /// Gets the function that gives, for an item's index, the place in its table, from 1, of the item's row when the row's role is
+    /// <see cref="SemanticsRole.Row"/>; 0 for the default, the index plus 1 (design §4.4.1, "The shape of AX4"). A table that does not
+    /// count a row the list lays out (a header row it holds as an item) gives its own number. A row index the row's information gives
+    /// wins. It is called in each frame whose accessibility tree writes the row's node again, so it reads a number the app keeps rather
+    /// than counting; with it, a part gives the number without making information for each row.
+    /// </summary>
+    public Func<int, int>? AccessibleRowIndex { get; init; }
 
     /// <summary>
     /// Gets the function that gives the accessibility information of an item whose row the list does not lay out, when a row it lays

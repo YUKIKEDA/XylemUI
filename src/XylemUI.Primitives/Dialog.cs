@@ -165,11 +165,13 @@ public static partial class Primitive
         Element body = DialogRoot.Key.Provide(root, content);
         Element surface = Box(body).BlocksPointer().OnActionsOf<DialogAction>(root.Handle, root.Can);
 
-        // A drawer's surface takes the whole length of its edge; the content sets the other size (design §13.1, "Drawer").
+        // A drawer's surface takes the whole length of its edge; the content sets the other size (design §13.1, "Drawer"). The surface
+        // is a column, so that content taller than the room shrinks to it, and a scroll box inside scrolls ("Size").
         tree.SetStyle(
             surface.Node,
             new LayoutStyle
             {
+                Algorithm = LayoutAlgorithm.Flex.Column,
                 MaxWidth = Length.Percent(1),
                 MaxHeight = Length.Percent(1),
                 Width = side == DrawerSide.Bottom ? Length.Percent(1) : Length.Auto,

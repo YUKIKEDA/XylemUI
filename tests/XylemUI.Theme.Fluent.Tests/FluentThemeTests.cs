@@ -179,6 +179,47 @@ public sealed class FluentThemeTests
     }
 
     /// <summary>
+    /// Each variant takes Fluent's persona palette (personaSharedColors), with the patches the dark palette file makes and the OS's
+    /// colors in high contrast.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The light and dark themes without an accent; the high-contrast theme with eight OS colors that differ from each other.
+    ///
+    /// Steps:
+    /// - Read the three persona tokens of darkRed in each variant, and colorPaletteAnchorBackground2 and
+    ///   colorPalettePlumBackground2 in the dark theme.
+    ///
+    /// Expected:
+    /// - Light: colorPaletteDarkRedBackground2 darkRed.tint40 #d69ca5, colorPaletteDarkRedForeground2 darkRed.shade30 #420610,
+    ///   colorPaletteDarkRedBorderActive darkRed.primary #750b1c.
+    /// - Dark: colorPaletteDarkRedBackground2 darkRed.shade20 #590815 (dark's patch), colorPaletteDarkRedForeground2 darkRed.tint40
+    ///   #d69ca5, colorPaletteDarkRedBorderActive darkRed.tint30 #ac4f5e; colorPaletteAnchorBackground2 anchor.shade30 #202427 (the
+    ///   template); colorPalettePlumBackground2 plum.shade20 #5a003b (dark's patch).
+    /// - High contrast: colorPaletteDarkRedBackground2 is Window (Canvas), colorPaletteDarkRedForeground2 WindowText (CanvasText),
+    ///   colorPaletteDarkRedBorderActive Highlight.
+    /// </remarks>
+    [Fact]
+    public void Create_EachVariant_TakesFluentsPersonaPalette()
+    {
+        FluentColors light = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null).Colors;
+        FluentColors dark = FluentTheme.Create(ThemeVariant.Dark, Density.Standard, null).Colors;
+        FluentColors contrast = FluentTheme.Create(ThemeVariant.HighContrast, Density.Standard, null, Os).Colors;
+
+        Assert.Equal(Color.FromRgb(0xD69CA5), light.ColorPaletteDarkRedBackground2);
+        Assert.Equal(Color.FromRgb(0x420610), light.ColorPaletteDarkRedForeground2);
+        Assert.Equal(Color.FromRgb(0x750B1C), light.ColorPaletteDarkRedBorderActive);
+        Assert.Equal(Color.FromRgb(0x590815), dark.ColorPaletteDarkRedBackground2);
+        Assert.Equal(Color.FromRgb(0xD69CA5), dark.ColorPaletteDarkRedForeground2);
+        Assert.Equal(Color.FromRgb(0xAC4F5E), dark.ColorPaletteDarkRedBorderActive);
+        Assert.Equal(Color.FromRgb(0x202427), dark.ColorPaletteAnchorBackground2);
+        Assert.Equal(Color.FromRgb(0x5A003B), dark.ColorPalettePlumBackground2);
+        Assert.Equal(Os.Window, contrast.ColorPaletteDarkRedBackground2);
+        Assert.Equal(Os.WindowText, contrast.ColorPaletteDarkRedForeground2);
+        Assert.Equal(Os.Highlight, contrast.ColorPaletteDarkRedBorderActive);
+    }
+
+    /// <summary>
     /// Create refuses a high-contrast theme without the OS's colors, OS colors for another variant, and values outside the enums.
     /// </summary>
     /// <remarks>
