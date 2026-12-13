@@ -1252,7 +1252,7 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
   - **Stepper の線と輪（決定）:** 段をつなぐ線は長さ 16 の固定で、段の節点の中に絶対配置で置き、最後の段には出さない。段の節点は四辺に `spacingHorizontalXS`（4）の余白と `borderRadiusMedium` の角丸を持ち、フォーカスの輪は丸と名前だけを囲む。段と線の間の 8 は節点の端から測る（Flutter の `material/stepper.dart` 885〜931 行目）
   - **Stepper の誤りの段のハイコントラスト（決定）:** Canvas の塗りに、`ButtonText` の枠と「!」を描く
   - **区切りの太い線（決定）:** ドラッグ中とフォーカス中の太さ 2 の線は、layout の幅 1 を変えずに中心をそろえて重ね、両側に 0.5 ずつはみ出して描く。区画は動かず、layout は走らない
-- **実装の 7a の作り（作者の提案。オーナーの決定ではない）:**
+- **実装の 7a の作り（作者の判断。internal の口の名前と置き場で、オーナーの決定ではない）:**
   - テーマが帯の中に届く口として、Primitives に internal の欄を足した。`TabStripOptions.Gap`（タブの間。円の形のタブの間を react-tabs の `useTabListStyles.styles.ts` 31〜54 行目の値で書く）、`TabStripOptions.ShrinkTabs`（横の帯の list の最小幅を外し、`Equal` のタブを最小の幅まで縮める。WinUI の `TabView.cpp` 1180〜1230 行目の clamp と同じ幅になる）、`Primitive.TryLaidOutBox`（滑る印が選ばれたタブの矩形を読む）である。公開の API は増やしていない
   - `SplitViewOptions.HitThickness` の既定は Primitives で 8 なので、テーマは当たりの幅を書かない。アプリが渡した値はそのまま使う
   - 文書のタブの帯の背景と下の線は、テーマが `Leading` の中に置く横に広い背景の箱で描き、帯の根で横を切る（テーマは帯の list のノードに見た目を書けない）
