@@ -7,7 +7,7 @@ Web の Radix UI / shadcn/ui と同じ考え方で、**振る舞いだけを持�
 **出す部品の範囲（D14 の Grill でオーナーが決定、Issue #169）:** 出す部品は、デスクトップのアプリでよく使う部品を網羅する。比べた 3 つ（Flutter 3.47.8、Avalonia 12.1.4、GPUI と zed v1.25.3 の `ui`）と WinUI 3 Gallery にあるかどうかで絞らない。部品は機能ごとに 1 つに数え、同じ機能の別名と見た目の違い（Flutter の `ElevatedButton`・`FilledButton`・`OutlinedButton`・`TextButton`、Material と Cupertino の対）は 1 つにする。
 
 - **一覧の元:** Flutter・Avalonia・zed の `ui` の本体（下の表の宣言は、それぞれのタグで読んだ）、WinUI 3 Gallery のページ（`microsoft/WinUI-Gallery` の `WinUIGallery/SampleSupport/Data/ControlInfoData.json`、コミット `6de91fecca`、19 の組で 126 ページ）、デスクトップのツールキット（Qt Widgets と Qt Quick Controls、WPF、Windows Forms、GTK 4、libadwaita）と Web の部品のライブラリ（MUI と MUI X、Ant Design、Radix Primitives、shadcn/ui、Fluent 2 の React、WAI-ARIA APG のパターン）の公式の一覧のページ。Apple の HIG の一覧は読めなかったので、元にしていない
-- **Primitives とテーマ:** 振る舞い（キーの操作、フォーカス、a11y の役と状態）を持つ部品は、`XylemUI.Primitives`（見た目なし）とテーマ（§13.2）の両方に置く。見た目だけの部品（Card、区切り線、InfoBadge、Chip の飾り、人のアイコン、重ねたアバター、在席の印、Skeleton、空の状態、結果の画面、数値の強調、時系列、キーと値の一覧、キーの表記）は、テーマだけに置く。Switch は、Primitive としては ToggleButton と同じ振る舞いである（Avalonia の `ToggleSwitch` も `ToggleButton` の派生、`src/Avalonia.Controls/ToggleSwitch.cs` 19 行目）。a11y の役は Primitives が持つ決まりなので、Primitives にも入口 `Switch` を置き、中身は ToggleButton で、役だけを Switch にする（B1・B2 の Grill の 1 巡目でオーナーが決定、Issue #860。下の「ボタンの組」）。テーマの Switch は、この入口に被せる見た目である
+- **Primitives とテーマ:** 振る舞い（キーの操作、フォーカス、a11y の役と状態）を持つ部品は、`XylemUI.Primitives`（見た目なし）とテーマ（§13.2）の両方に置く。見た目だけの部品（Card、区切り線、InfoBadge、Chip の飾り、人のアイコン、重ねたアバター、在席の印、Skeleton、空の状態、結果の画面、数値の強調、時系列、キーと値の一覧、キーの表記）は、テーマだけに置く。重ねたアバターの「+N」で一覧を開く形は、行 B7 の Flyout を使う Primitive にする。Chip の飾りは行 B11 の見た目だけのチップで、振る舞いを持つチップは、その振る舞いを持つ行に置く（Grill の 13 巡目、Issue #931。持ち主の行の表は、下の「そのほかの組」）。Switch は、Primitive としては ToggleButton と同じ振る舞いである（Avalonia の `ToggleSwitch` も `ToggleButton` の派生、`src/Avalonia.Controls/ToggleSwitch.cs` 19 行目）。a11y の役は Primitives が持つ決まりなので、Primitives にも入口 `Switch` を置き、中身は ToggleButton で、役だけを Switch にする（B1・B2 の Grill の 1 巡目でオーナーが決定、Issue #860。下の「ボタンの組」）。テーマの Switch は、この入口に被せる見た目である
 - **時期:** 下の 12 の組の部品は、G1（§13.3）の前に入れる。組ごとにロードマップの 1 行（B1〜B12）とし、行ごとに Grill、設計の PR、実装の PR の順で進める。部品ごとの API とキーの表は、その行の Grill で決めて、この節に足す
 - **別の行にするもの:** 編集できる表（並べ替え、絞り込み、セルの編集、行のグループ、列の固定。行 DG1）、チャート（行 CH1）、予定表（行 SC1）、文書とコードの表示（行 DV1）、チャットの UI（行 CT1）は、部品 1 つでなく機能のまとまりなので、それぞれの行で Grill から始める。時期は G1 の後。ドッキング（パネルをドラッグして分け、タブにまとめる）は、比べた相手の本体にも WinUI 3 Gallery にも無いが、エディタ型のデスクトップのアプリに要るので、行 DK1 として G1 の後に Grill から始める。土台は、行 B3 の SplitView と Tabs、§7 のドラッグ＆ドロップである
 - **入れないもの:** タッチとモバイルが前提の形、Web のページに特有の形、用途の狭いもの、OS が持つ機能を包むもの、レイアウトの道具は入れない。一覧と理由は `docs/design-decisions.md`「デザインシステム / Gallery」
@@ -24,7 +24,7 @@ Web の Radix UI / shadcn/ui と同じ考え方で、**振る舞いだけを持�
 | メニューとツールバー（B8） | **Menu**、**MenuBar**、**ContextMenu**、CommandBar（ツールバー）、CommandBarFlyout、収まらない項目をメニューへ逃がす（Overflow）、コマンドパレット、ショートカットの入力と表示、絵文字の選択。コマンドパレットとショートカットの入力は、行 K2 の仕組みの上に作る |
 | 文字の入力（B9） | **TextField**、パスワードの欄、数値の欄（NumberBox）、型のある欄（MaskedTextBox）、AutoComplete、検索の欄、トークンの欄、1 文字ずつの欄（OTP）、`@` で候補を出す欄（AutoComplete・検索の欄・`@` の欄は、行 PP1 の見た目の無い「候補の一覧」の上に作る。行 PP1 の Grill の 1 巡目の 12）、内容で伸びる複数行の欄、欄の前後の付属物（欄の箱の中の `Leading`・`Trailing`。行 B9 の問い 2）、その場で編集できるラベル、フォームの枠（ラベル・補助の文・検証の知らせ）、情報ボタン付きのラベル、リッチテキストの欄と表示 |
 | スクロール（B10） | ScrollBar、目盛り付きの ScrollBar |
-| そのほか（B11） | テーマだけ: 人のアイコン（Avatar）、重ねたアバター、人の表示（Persona と在席の印）、区切り線、Card、Chip、キーの表記 |
+| そのほか（B11） | テーマだけ: 人のアイコン（Avatar）、重ねたアバター、人の表示（Persona と在席の印）、区切り線、Card、Chip（見た目だけ。振る舞いを持つチップの持ち主は下の「そのほかの組」）、キーの表記。Primitives: 重ねたアバターの「+N」の一覧（行 B7 の Flyout の上） |
 | 日付と時刻（B12） | Calendar、CalendarDatePicker、DatePicker、TimePicker、日付の範囲の選択、日付と時刻を 1 つで選ぶ欄とその範囲。月と曜日の名前と週の始まりが要るので、ローカライズの書式（§4.11、行 LC2）の後に入れる |
 
 読んだ宣言と一覧（部品の名前がそこにあることを確かめた。振る舞いは、それぞれの行の Grill で読む）:
@@ -2848,6 +2848,156 @@ public enum NumberBoxButton : byte { Increase, Decrease }
   6. 情報ボタン付きのラベルとその場で編集できるラベル（問い 21・22）。行 B7 の実装の 2 つ目の後
   7. Theme.Fluent（問い 60〜67・74・78〜80。行 B1 の実装の 5 つ目の後）
 
+**そのほかの組（行 B11。Grill は 6・12・13 巡目（Issue #910・#927・#931）と Issue #1309）:** §13.1「出す部品の範囲」の組 B11 の部品である。人のアイコン（Avatar）、重ねたアバター、人の表示（Persona と在席の印）、区切り線、Card、Chip、キーの表記で、どれもテーマだけに置く見た目の部品である。振る舞いを持つのは、重ねたアバターの「+N」で一覧を開く形だけで、それは Primitives に置く（13 巡目）。比べた版は Flutter 3.47.8、Avalonia 12.1.4、zed v1.25.3 で、Fluent v9 は microsoft/fluentui のコミット `1f59fc2`（§13.2「トークンの元」と同じ）、WinUI は microsoft-ui-xaml のコミット `3f2cbed9` である。どれも手元の `.repos/` で読んだ。
+
+オーナーが決めたことは、決めた巡か問いを書く。設計の PR #1316 の問い 1〜19 は、2026-12-13 にオーナーがすべて推奨のとおりに決めた（[Issue #1309 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1309#issuecomment-7656817005)）。その項に「問い N で決定」と書く。どの問いにも無かった細部は、この節を書いた設計の PR #1316 の提案で、項の頭に「提案」と書く。
+
+**決まったこと**
+
+- **見た目の API（12 巡目、Issue #927）:** 余白（margin）、絶対の位置と inset、並びの逆順、揃え、最小と最大の大きさを、公開の要素のメソッドにする（案 a）。重ねたアバターと在席の印に要る。zed v1.25.3 は、重ねたアバターを並びの逆順と負の余白で重ね（`crates/ui/src/components/facepile.rs` 70・78 行目）、在席の印を角に絶対の位置で置く（`crates/ui/src/components/avatar.rs` 232〜234 行目）。Theme.Fluent にだけ Core の内部を見せる形（案 b）は、ほかのテーマが同じ部品を作れないので採らない（`docs/design-decisions.md`「テーマが使える見た目の API、行 B11」）
+- **チップの持ち主（13 巡目、Issue #931）:** この行のチップは見た目だけで、押す口を持たない（zed v1.25.3 の `Chip` も、ラベル・アイコン・色・ツールチップだけを持つ。`crates/ui/src/components/chip.rs` 14〜25 行目）。振る舞いを持つチップは、その振る舞いを持つ行に置く。
+
+  | チップの形 | 持ち主の行 | 形 |
+  | --- | --- | --- |
+  | 見た目だけのチップ（ラベル、アイコン、色） | B11 | テーマの `Fluent.Chip` |
+  | 絞り込みのチップ（押して選ぶ） | B1 | ToggleButton と SegmentedButton にテーマが被せる見た目（上の「ボタンの組」の「ほかの行で作るもの」） |
+  | 消せるチップ | B9 | トークンの欄のチップ（上の「文字の入力の組」） |
+  | 押せるカード | B1 | Button にテーマが被せる見た目 |
+  | 重ねたアバターの「+N」で一覧を開く形 | B11 | 行 B7 の Flyout を使う Primitive（下の「「+N」の一覧」） |
+
+- **人の色の組（PR #929）:** Avatar が名前から選ぶ色の組（Fluent の `personaSharedColors` の 28 色）は、この行が `tools/FluentTokensTool` に足す（§13.2「色の組は状態の色だけ」）。実装の 1 つ目（PR #1315）が、明・暗・ハイコントラストのそれぞれに 84 個（28 色 × `Background2`・`Foreground2`・`BorderActive`）を `FluentColors` に足した
+- **文言（6 巡目、Issue #910）:** この行の部品の文言とその訳を、行 LC4 の辞書（`PrimitiveStrings`）に足す。テーマだけの部品の文言も、この辞書から読む。足す文言は下の「文言」
+
+**Core に足す公開の要素のメソッド（問い 1〜5 で決定）**
+
+§2.13 の `ElementExtensions` に足す。どれも layout の書き換え（`ChangeKind.Size`）で、UI スレッドから呼ぶ（`UiThreadOnly`）。長さは論理画素で、NaN と無限大は `ArgumentOutOfRangeException` を投げる。今の内部の欄（§3.2 の `LayoutStyle` の `Margin`・`Position`・`Inset`・`MaxWidth`・`MaxHeight` と、`FlexDirection` の `RowReverse`・`ColumnReverse`）に書くだけで、layout の算法は変えない。
+
+```csharp
+// 問い 2〜4 で決定。MaxWidth・MaxHeight は提案
+public static Element Margin(this Element e, float all);                                       // 負の値を許す（重ねたアバター）
+public static Element Margin(this Element e, float horizontal, float vertical);
+public static Element Margin(this Element e, float left, float top, float right, float bottom);
+public static Element Absolute(this Element e, float? left = null, float? top = null, float? right = null, float? bottom = null);
+public static Element Reverse(this Element e);            // Row と Column の並びを逆にする（row-reverse・column-reverse）
+public static Element MaxWidth(this Element e, float width);
+public static Element MaxHeight(this Element e, float height);
+```
+
+- **余白（問い 2 で決定）:** 4 辺の値を `LayoutStyle.Margin` に書く。`Padding` と同じ 3 つの多重定義にし、負の値を許す。Fluent v9 の重ねたアバター（stack）は、2 つ目からの項目に負の左の余白を付けて重ねる（`packages/react-components/react-avatar/library/src/components/AvatarGroupItem/useAvatarGroupItemStyles.styles.ts` 68〜71 行目、`calc(-1 * spacingHorizontalXS)` など）。zed v1.25.3 も `ml_neg_1` で重ねる（`facepile.rs` 78 行目）。Avalonia 12.1.4 の `Layoutable.Margin` も負の値を許す（`src/Avalonia.Base/Layout/Layoutable.cs` 115 行目）。Flutter 3.47.8 には余白の性質が無く、`Padding` と `Stack` で書く。`auto` の余白は持たない。中央や端への寄せは、公開済みの `JustifyContent`・`AlignItems` で書き、同じ置き方に 2 つの書き方を作らない
+- **絶対の位置（問い 3 で決定）:** ノードを親の並びから外し（`Position.Absolute`）、与えた辺を `Inset` に書く。null の辺は auto である。基準は、いつも親の padding box である（§3.2「絶対配置の基準は親」）。Flutter 3.47.8 の `Positioned`（`packages/flutter/lib/src/widgets/basic.dart` 4894 行目）と同じく、1 つの呼び出しで位置と辺を受ける。在席の印は `Absolute(right: 0, bottom: 0)` で角に置く（Fluent v9 の `useAvatarStyles.styles.ts` 182〜185 行目。zed は `bottom(-border_width)`・`right(-border_width)` で、`avatar.rs` 232〜234 行目）。負の辺も許す。`.Absolute()` と `.Inset()` を分ける形（GPUI）は採らない。`Inset` だけを呼ぶと relative のずらしになり、意図と違う置き方を黙って許すからである
+- **並びの逆順（問い 4 で決定）:** `Row` と `Column` の `FlexDirection` を `RowReverse`・`ColumnReverse` にする。Flex でない要素に呼ぶと、`JustifyContent` と同じく `InvalidOperationException` を投げる。GPUI は `flex_row_reverse`・`flex_col_reverse`（zed v1.25.3 の `crates/gpui/src/styled.rs` 160・174 行目）。`RowReverse(...)`・`ColumnReverse(...)` を `Elements` に足す形は採らない
+- **最大の大きさ（提案）:** `MaxWidth`・`MaxHeight` は、今の `MinWidth`・`MinHeight` と対で、枠の箱の最大を書く。CSS の `max-width`・`max-height`、Avalonia 12.1.4 の `MaxWidthProperty`・`MaxHeightProperty`（`Layoutable.cs` 97・109 行目）、GPUI の `max_w` と同じである。Persona の文字の列と Card の幅に使う
+- **揃え（問い 1 で決定）:** この行の部品が要るのは、容器の揃え（`AlignItems`・`JustifyContent`、行 P02h1 で公開済み）だけである。zed の重ねたアバターも `items_center` だけを使う（`facepile.rs` 71 行目）。子の側の `AlignSelf` などは、行 P02h が持つと書かれている（§2.13「容器の揃え」）。B11 は揃えの口を足さず、`AlignSelf` などは行 P02h のままにする。12 巡目の決定の「揃え」は、公開済みの容器の揃えで満たす
+- **辺の名前（問い 5 で決定）:** `Margin` と `Absolute` は、今の `Padding(left, top, right, bottom)` と同じく物理の辺で受ける。右から左の向きで反転させるかは、行 P03b が `Padding` と一緒に決める。Fluent v9 は CSS の `right` を右から左の向きで `left` に替えて使う（Griffel の自動の反転。`useAvatarStyles.styles.ts` 194〜198 行目のコメント）。Flutter 3.47.8 は、物理の辺の `Positioned` と、向きで読む `PositionedDirectional`（`basic.dart` 5142 行目）の両方を持つ。論理の辺（start・end）で受ける形は、`Padding` と辺の名前が食い違うので採らない
+
+**Avatar（問い 6〜8 で決定。API の形は提案）**
+
+```csharp
+// XylemUI.Theme.Fluent。提案
+public static partial class Fluent
+{
+    public static Element Avatar(AvatarOptions options);
+    public static Element PresenceBadge(PresenceStatus status, PresenceBadgeOptions? options = null);
+    public static Element Persona(PersonaOptions options);
+    public static Element AvatarGroup(IReadOnlyList<AvatarOptions> people, AvatarGroupOptions? options = null);
+}
+
+public sealed record AvatarOptions
+{
+    public string? Name { get; init; }                  // 頭文字、色、a11y の名前の元
+    public string? Initials { get; init; }              // null は Name から作る（問い 7）
+    public ImageSource? Image { get; init; }            // 読む間と読めない時は、頭文字かアイコンを見せる
+    public int Size { get; init; } = 32;                // Fluent の 14 段（16〜128）のどれか。ほかは ArgumentOutOfRangeException
+    public AvatarShape Shape { get; init; }             // Circular（既定）・Square
+    public AvatarColor Color { get; init; }             // Neutral（既定）・Brand・Colorful・30 の名前の色
+    public string? IdForColor { get; init; }            // Colorful の色を Name でなくこの文字から選ぶ
+    public AvatarActivity Activity { get; init; }       // Unset（既定）・Active・Inactive
+    public AvatarActiveAppearance ActiveAppearance { get; init; }   // Ring（既定）・Shadow・RingShadow
+    public PresenceStatus? Presence { get; init; }      // null は在席の印を出さない
+    public bool OutOfOffice { get; init; }
+}
+```
+
+- **写す元:** 値と形は Fluent v9 の `react-avatar`（`Avatar.types.ts`・`useAvatar.tsx`・`useAvatarStyles.styles.ts`）と `react-badge` の `PresenceBadge` である。大きさは 14 段（`Avatar.types.ts` 12 行目）、既定は 32（`useAvatar.tsx` 21 行目）
+- **見せる順:** 画像があれば画像、読む間と読めない時は頭文字、頭文字も無ければ人のアイコン（Fluent の `useAvatar.tsx` 97〜133 行目）。画像は Core の `Image` の `ImageOptions.Loading`・`Error`（§5.0.4）で頭文字に替える。アイコンは同梱の `FluentIcons` の Person の字形
+- **色（提案）:** `Colorful` は、名前（`IdForColor` があればそれ）の UTF-16 の符号単位から Fluent と同じ値を計算し（`useAvatar.tsx` 233〜242 行目の `getHashCode`）、30 色（同じファイルの 200〜231 行目。人の 28 色と、状態の色の組の red と marigold）から選ぶ。同じ名前が Fluent の Web のアプリと同じ色になる。.NET の `string.GetHashCode` はプロセスごとに値が変わるので使わない。色の値は `ColorPalette{Color}Background2`・`Foreground2`・`BorderActive`（上の「人の色の組」）
+- **在席の印の大きさ:** Avatar の大きさから Fluent と同じ段で選ぶ（`useAvatar.tsx` 184〜198 行目）。状態ごとの字形は Fluent と同じ表で選び（`usePresenceBadge.tsx` 25〜44 行目）、字形は同梱の `FluentIcons` にある（`Presence*` の 60 個）
+- **在席の印と Avatar の隙間（問い 6 で決定）:** Fluent v9 は、印の周りの Avatar を丸く抜いて透明の隙間にする（`useAvatarStyles.styles.ts` 91〜110 行目の `badgeMask`、radial-gradient のマスク）。Core の描画には、形を抜く切り抜きもマスクも無い（`DrawingContext` は矩形と角丸の切り抜きだけ、`src/XylemUI.Core/Rendering/DrawingContext.cs` 123 行目）。zed v1.25.3 は、印に背景の色の枠を付けて隙間に見せる（`avatar.rs` 224〜238 行目）。決定は、Core に円を抜く切り抜きを足し、Fluent と同じ透明の隙間にすることである。抜く切り抜きは Core の新しい行 R11（Issue #1319）で入れ、Avatar の実装の前に置く。行を立てる前に測った費用は `docs/benchmarks/b11-badge-cutout.md` にある。200 個の Avatar では CPU のフレームの p95 が 1.105〜1.208 ms で、§11.3 の予算に収まった。1,000 個では Draw の段の中央値が 1.45〜1.50 ms になり、GPU への提出の内訳 1.0 ms を超えたので、その分け方と減らし方は行 R11 で測る。印に後ろの面の色の輪を描いて隙間に見せる形（zed）は、Mica の窓（§13.2「Mica と Acrylic」）や画像の上で輪の色が後ろと合わないので採らない
+- **頭文字（問い 7 で決定）:** Fluent v9 の `getInitials`（`packages/react-components/react-avatar/library/src/utils/getInitials.ts` 44〜68・91〜120 行目）を写す。括弧の中と記号を除き、語が 2 つなら 1 つ目と 2 つ目、3 つなら 1 つ目と 3 つ目、4 つ以上なら 1 つ目の頭の字を大文字にする。大きさ 16 では 1 字だけにする（`useAvatar.tsx` 42 行目）。アラビア文字、ハングル、ひらがな、カタカナ、漢字で始まる名前と電話番号には頭文字を作らず、アイコンを見せる（`getInitials.ts` 32〜33・112〜117 行目）。右から左の向きでは 2 字を入れ替える（同 62〜65 行目）。アプリは `Initials` で上書きできる。WinUI の規則（2 語以上なら最初と最後の語、`controls/dev/PersonPicture/InitialsGenerator.cpp` 84〜111 行目）は採らない
+- **a11y（問い 8 で決定）:** Fluent v9 と同じく、Avatar を役 Image の 1 つの節にし、名前を `Name` にする（`useAvatar.tsx` 80〜88・145〜154 行目）。名前が無ければ頭文字を名前にする。在席の印があれば、その状態の文（「available」など。`usePresenceBadge.tsx` 46〜55・99〜100 行目）を名前の後ろに足す。`Activity` が `Active`・`Inactive` なら、その文も足す（`useAvatar.tsx` 12〜15・156〜169 行目）。画像、頭文字、アイコンの葉は a11y の木から外す。役 Text（WinUI、`controls/dev/PersonPicture/PersonPictureAutomationPeer.cpp` 18〜20 行目）と、節を作らない形（Flutter の `CircleAvatar`）は採らない。在席の状態は絵からしか読めないからである
+- **動き:** `Active` の輪と影、`Inactive` の縮みと薄さの切り替えは、Fluent の長さとカーブ（`useAvatarStyles.styles.ts` 47〜52・124〜128 行目。`durationUltraSlow`・`curveEasyEaseMax`）で `Transition`（§2.14）にする。動きを減らす OS の設定では動かさない
+
+**Persona と在席の印（提案）**
+
+- **Persona:** Avatar（または在席の印だけ）と 4 行までの文字を並べる。文字は `Name`（1 行目の既定）、2〜4 行目の任意の文字で、置き場所は後ろ（既定）・前・下、揃えは頭（既定）・中央、大きさは 6 段（Fluent v9 の `react-persona` の `Persona.types.ts` 49〜84 行目、`usePersona.ts` 18〜63 行目）。`PresenceOnly` では Avatar の代わりに在席の印だけを置く。Persona の根は役を持たない入れ物で、Avatar の節と文字の葉が並ぶ（Fluent の根も役の無い `div`）
+- **PresenceBadge:** 単独でも置ける。状態は Fluent と同じ 8 つ（`PresenceBadge.types.ts` 4〜12 行目）と、`OutOfOffice` の組み合わせである。単独の印は役 Image の節で、名前は状態の文（`usePresenceBadge.tsx` 102〜107 行目）
+
+**重ねたアバター（問い 9〜11・19 で決定）**
+
+- **並べ方（問い 11 で決定）:** Fluent v9 の 3 つの形、spread（間を空ける）・stack（負の余白で重ねる）・pie（円の中に 3 人まで切り分ける）を持つ（`AvatarGroup.types.ts` 16 行目、既定は spread で `useAvatarGroup.tsx` 41 行目）。stack は各項目の周りに `colorNeutralBackground2` の輪を描く（`useAvatarGroupItemStyles.styles.ts` 58〜67 行目、`box-shadow` の広げ）。pie は項目を絶対の位置に重ね、矩形の切り抜きで切り分ける（同 88〜151 行目）。pie を除く形は採らない
+- **溢れる人の数え方（問い 9 で決定）:** Fluent v9 は、数で分ける。`MaxInline`（既定 5）を超えたら、最後の `MaxInline - 1` 人を並べ、前の人たちを「+N」の一覧に入れる（`utils/partitionAvatarGroupItems.ts` 32〜38 行目）。pie は前の 3 人を描き、全員を一覧に入れる（同 25〜30 行目）。Core の `OverflowItems`（§13.1「収まらない項目」、`src/XylemUI.Core/Elements/ElementExtensions.Overflow.cs` 34 行目）は、幅で分ける。決定は Fluent の数で分ける形である。幅で分ける形と両方を持つ形は、窓の幅を変えるたびに「+N」の数が変わるので採らない
+- **a11y:** 並びの根は役 Group（Fluent の `useAvatarGroup.tsx` 45 行目の `role: 'group'`）。各 Avatar は上の Avatar の節である
+
+**「+N」の一覧（Primitives。13 巡目。形は問い 10・19 で決定）**
+
+```csharp
+// XylemUI.Primitives の Primitive。問い 19 で決定（重ねたアバター専用の AvatarGroupOverflow にはしない）。OverflowListOptions の欄は提案
+public static Element OverflowList(this Element button, Signal<bool> isOpen, Func<Element> items, OverflowListOptions? options = null);
+```
+
+- **振る舞い:** `button` は押すと、行 B7 の `Flyout` で一覧を開く。開いている間はフォーカスを一覧の中に閉じ込め（Fluent v9 の `useAvatarGroupPopover.tsx` 114 行目の `trapFocus`）、Esc と外の押下で閉じてフォーカスをボタンに戻す（行 B7 の Flyout のまま）
+- **a11y:** ボタンは役 Button で、名前は「さらに N 人を表示」（Fluent のツールチップの文が名前、`useAvatarGroupPopover.tsx` 142〜147 行目の `relationship: 'label'`）。一覧の面は名前「Overflow」の節で（同 135〜140 行目）、中身は役 List、各人は役 ListItem（同 128〜133 行目、`AvatarGroupItem` の `li`）
+- **一覧の中のフォーカス（問い 10 で決定）:** Fluent v9 は、面だけがフォーカスを取り（`tabIndex: 0`、同 138 行目）、各人はフォーカスを取らない。決定はこの形で、各人は押す口を持たないので止まる所を増やさない。各人がフォーカスを取り上下キーで動く形は採らない
+- **ボタンの文字:** 「+N」、99 を超えたら「99+」（`useAvatarGroupPopover.tsx` 93 行目）。大きさ 24 未満ではアイコン（MoreHorizontal）にする（同 29 行目）
+
+**区切り線（問い 12 で決定。形は提案）**
+
+- **形:** 横と縦、中身（文字）を持てて、中身の位置は頭・中央（既定）・末尾、見た目は default・brand・strong・subtle、`Inset` で両端に余白を置く（Fluent v9 の `react-divider` の `Divider.types.ts` 15〜44 行目、`useDivider.ts` 13 行目）
+- **a11y（問い 12 で決定）:** Fluent v9 は役 separator と向きを持ち、中身があればそれで名前を付ける（`useDivider.ts` 42〜50 行目）。Flutter 3.47.8 の `Divider` は意味の節を持たない（`packages/flutter/lib/src/material/divider.dart` に `Semantics` が無い）。`SemanticsRole.Separator` は Core にある。決定は役 Separator の節を作る形で、節を作らない形は採らない
+
+**Card（問い 13・14 で決定。形は提案）**
+
+- **形:** 見た目は filled（既定）・filled-alternative・outline・subtle、向きは縦（既定）・横、大きさは small・medium（既定）・large（Fluent v9 の `react-card` の `Card.types.ts` 54〜136 行目）。中の並びとして `CardHeader`（画像、題、説明、操作）・`CardPreview`・`CardFooter` を持つ
+- **押せるカード:** 行 B1 の Button に被せる見た目である（13 巡目）
+- **選べるカード（問い 13 で決定）:** Fluent v9 は、`selected`・`onSelectionChange` を渡すと、角にチェックボックスを出し、カードの押下と Enter で選択を切り替える（`useCardSelectable.ts` 53・82〜90・92〜119 行目）。決定は、行 B2a の Checkbox に被せる見た目にすること（役 CheckBox）で、13 巡目の「押せるカードは Button に被せる」と同じ考え方である。行 B4 の格子の一覧の選択だけで作る形と、持たない形は採らない
+- **中にフォーカスできるものがある時（問い 14 で決定）:** Fluent v9 は、押せるカードの既定を `no-tab` にし、Tab でカードに止まり、中へは Enter と矢印で入る（`useCard.ts` 11〜16・80〜97 行目。tabster の groupper）。決定は、カードを入れ物のままにし、Tab が中の部品に順に止まる形である（Flutter 3.47.8 の `Card` も意味の入れ物だけ、`packages/flutter/lib/src/material/card.dart` 253〜267 行目）。Fluent の groupper を Primitive にする形は、カードごとに止まる所が 1 つ増え、カードの格子で Tab の回数が倍になるので採らない
+
+**Chip（提案）**
+
+- 見た目だけの部品で、Fluent v9 の消さない `Tag`（根が `span`、`useTag.tsx` 56 行目）を写す。見た目は filled（既定）・outline・brand、形は rounded・circular、大きさは extra-small・small・medium（`react-tags` の `utils/types.ts` 4〜6 行目）。アイコンか Avatar を頭に置け、2 行目の文字を持てる（`Tag.types.ts` 7〜34 行目）。a11y は文字の葉のままで、役を足さない。ツールチップは、アプリが §13.1 の `Tooltip` を付ける
+
+**キーの表記（問い 15〜17 で決定）**
+
+- **入力（問い 16 で決定）:** `KeyBinding`、`Keystroke`、動作（`IAction`）を受ける。動作は、§7 の `KeyBindingFor` とメニューのキーの表示（§7「メニュー」）と同じく、キーマップから今のフォーカスの割り当てを引き、キーマップの行やフォーカスが変わると付いていく。表示の文字は §7「キーの表示」の `ToDisplayString(PrimitiveStrings)` の名前で、1 つのキーを 1 つの箱にする。zed v1.25.3 の `KeyBinding` は、キーストロークのほかに、動作を受けてキーマップから今のフォーカスの割り当てを引く（`crates/ui/src/components/keybinding.rs` 84〜90・191〜209 行目）
+- **見た目（問い 15 で決定）:** Fluent v9 にはキーの表記の部品が無い（`packages/react-components/` に該当の包みが無い）。WinUI はメニューの項目のキーを、caption の文字で 2 番目の文字の色にして並べる（`controls/dev/CommonStyles/MenuFlyout_themeresources.xaml` 31・392 行目）。zed v1.25.3 は、キーごとに枠の無い薄い色の文字を並べる（`keybinding.rs` 541〜561 行目）。GTK 4.18.6 は、キーごとに枠と下の影を持つ箱（keycap）にする（`gtk/theme/Default/_common.scss` 4349〜4365 行目）。決定はキーごとの箱（GTK の keycap の形）である。値は Fluent のトークンから作る（提案: `colorNeutralBackground1`、`colorNeutralStroke1`、`borderRadiusMedium`、caption1）。箱を持たず文字を並べる形は、メニューの項目が今の `ToDisplayString` の文字で既に出せるので採らない
+- **行 B8 との境（問い 17 で決定）:** キーの箱は B11 が持ち、行 B8 のショートカットの入力と表示はそれを使う。行 B8 が持つ形は採らない
+- **a11y:** 全体を 1 つの文字の節にし、名前を `ToDisplayString` の文字（「Ctrl+Shift+P」）にする。箱ごとの葉は木から外す
+
+**文言（行 LC4 に足すもの。提案）**
+
+- 在席の 8 つの状態と「不在（out of office）」（Fluent v9 の `usePresenceBadge.tsx` 46〜55 行目）
+- `Active`・`Inactive` の文（`useAvatar.tsx` 12〜15 行目）
+- 「+N」のボタンの名前「さらに {count} 人を表示」（Fluent の文は "View more people."、`useAvatarGroupPopover.tsx` 144 行目。数を入れる形にする）と、ボタンの文字「+{count}」、一覧の面の名前（"Overflow"、同 137 行目）
+- 英語は Fluent の文、日本語は手で書く（§4.11「部品の文言」の、Flutter に対応する文が無いメッセージと同じ扱い）
+
+**確かめ方（提案）**
+
+- `XylemUI.Core.Tests`: 足した 7 つのメソッドが `LayoutStyle` の欄に書くこと、負の余白で重なること、`Absolute` の辺、`Reverse` の並び、最大の大きさ、引数の確かめ。Taffy の XML テスト（`tests/XylemUI.Core.Tests/Fixtures/Taffy/`）の margin・absolute・reverse の場面を、公開のメソッドで組み立てても同じ結果になること
+- `XylemUI.Primitives.Tests`: `OverflowList` の開閉、フォーカスの閉じ込めと戻り、役と名前
+- `XylemUI.Theme.Fluent.Tests`: 頭文字の規則の表（Fluent の `getInitials` のテストの例）、`Colorful` の色が Fluent と同じ値になること、在席の印の大きさと字形の表、各部品の a11y の名前、テーマの切り替えで色が付いていくこと
+- golden: Avatar（画像・頭文字・アイコン、在席の印、Active の輪）、重ねたアバターの 3 つの形と「+N」、Persona の 3 つの置き場所、区切り線、Card の 4 つの見た目、Chip の 3 つの見た目、キーの表記を、明・暗・ハイコントラストで撮る
+- 費用: 見た目だけの部品は、作る時と描く時のほかにフレームの経路を持たない。重ねたアバターの stack の輪（広げの影）と pie の切り抜きは、描く命令の数を golden の表示リストで確かめる
+
+**実装の PR（問い 18 で決定）**
+
+1. 人の色の組（PR #1315。決まったことだけを入れた）
+2. Core の公開の要素のメソッド（問い 1〜5 の答え）
+3. Avatar・在席の印・Persona（問い 6〜8。行 R11 の後）
+4. 重ねたアバターと「+N」の Primitive（問い 9〜11・19）
+5. 区切り線・Card・Chip・キーの表記（問い 12〜17）
+
+各 PR は、その部品の文言を行 LC4 の辞書に足す。
+
 **日付と時刻の組（行 B12。Grill の 13 巡目、Issue #931 と、行 B12 の Grill の 1 巡目、Issue #1002 でオーナーが決定）:** Calendar、CalendarDatePicker、DatePicker、TimePicker、日付の範囲の選択、日付と時刻を 1 つで選ぶ欄とその範囲を出す。行番号を書いた比べ先は、Avalonia 12.1.4（`.repos/avalonia12`）と、AccessKit の `accesskit_windows` 0.35.1（`.repos/accesskit` の tag `accesskit_windows-v0.35.1`）だけである。同梱の accesskit-c 0.23.2 は `accesskit_windows` 0.35.2 を使うが、ここで引く `node.rs` の行は 0.35.2 でも同じである（§4.4.1「AX1 で足す形」）。スパイク S7（下の「スパイク」）で、次の比べ先も固定した版で読み、ファイルと行を書いた。Avalonia 12.1.4 のテーマの XAML（`src/Avalonia.Themes.Fluent/Controls`。作業木には無いが、`.repos/avalonia12` の tag `12.1.4` のオブジェクトにある）、Flutter 3.47.8（`.repos/flutter` の tag `3.47.8`）、Fluent UI React v9（`.repos/fluentui` のコミット `1f59fc2`。§13.2「トークンの元」と同じ。`packages/react-components/react-datepicker-compat`・`react-calendar-compat`）、WinUI 3 の文書（Microsoft Learn の「Calendar view」「Calendar date picker」「Date picker」「Time picker」「Date and time controls」の原稿。MicrosoftDocs/windows-dev-docs のコミット `a381231` の `hub/apps/develop/ui/controls/`）と WinUI 3 のソース（microsoft/microsoft-ui-xaml のコミット `63a885f`）、Windows Forms の `DateTimePicker` の文書（dotnet/dotnet-api-docs のコミット `ce24e14` の `xml/System.Windows.Forms/DateTimePicker.xml`）、Qt 6.10.3 の `QDateTimeEdit`（qt/qtbase の tag `v6.10.3` の `src/widgets/widgets/qdatetimeedit.cpp`）である。WAI-ARIA APG の「Date Picker Dialog」の例は Web で読んだので、ページの名前だけを書く。GPUI と zed v1.25.3 の `ui` には、日付と時刻の部品が無い（`crates/` に date や calendar の名前のファイルが無い）。設計の PR #1003 の本文の問い 0〜32 は、2026-12-05 にオーナーがすべて推奨のとおりに決めた（https://github.com/YUKIKEDA/XylemUI/issues/1002#issuecomment-7430349762 ）。下では、その項に「決定（PR #1003 の問い N）」と書く。
 
 - **範囲の選択と PR の分け方（1 巡目でオーナーが決定）:** 日付の範囲の選択は別の部品にせず、Calendar と CalendarDatePicker の選択のモードの 1 つにする。Avalonia も 1 つの `Calendar` の選択のモードで範囲を持つ（`src/Avalonia.Controls/Calendar/Calendar.cs` 438 行目の `SelectionMode`）。Flutter は別の関数（`showDateRangePicker`）を持ち、WinUI の CalendarView の選択のモード（`CalendarViewSelectionMode`）は None・Single・Multiple の 3 つで、範囲の値を持たない（learn.microsoft.com の「CalendarViewSelectionMode Enum」。手引きの「Calendar view」は "A user can select a single date or a range of dates." と書くが、範囲を表す型は無い）。日付と時刻の範囲は、始まりと終わりの 2 つの区切られた欄を並べる形にし、終わりが始まりより前なら Invalid にする。Flutter の範囲の文字の入力も、2 つの欄である。実装は、それぞれ単独でマージできる 4 つの PR に分け、設計の PR は 1 つにする。実装の 1 つ目は Calendar（月・年・10 年の表示と 4 つの選択のモード）、2 つ目は CalendarDatePicker（1 日と範囲）、3 つ目は区切られた欄（`DateTimeField` とその範囲）、4 つ目は回る列と DatePicker・TimePicker である。各部品のテーマ（`Fluent` の関数と見た目の record）とその golden は、部品を出す PR の後のテーマの PR で入れる（Calendar は PR #1150、区切られた欄は `Fluent.DateTimeField` の PR）。行 LC2 の `DateFormatter` に足す 2 つ（下の「誤り」の `WithMinimumYearDigits` と、「文字の解析の使い所」の `TryParse(out TimeOnly)`）は、それを初めて使う PR（前者は、4 桁の年を書く誤りの文が入る、行 B9 のフォームの枠とつなぐ PR（決定（実装の 2 つ目の問い 2、[Issue #1002 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1002#issuecomment-7621638678)））、後者は 3 つ目の区切られた欄の PR）で入れる
@@ -3358,7 +3508,7 @@ public enum Density { Standard, Compact }
   - **残っているもの:** 当てた後の map にも、ほかの record の `PrintMembers` と `ToString` が残る。公開の record で 14,236 B（`AccessibilityInfo`・`SpanStyle`・`ClipCommand`・`GlyphKey` ほか 31 の型）、internal の record で 27,236 B（`LayoutStyle` の 2,386 B ほか）で、どちらもメソッドのコードだけの数である。公開の型の多くは、テストやデバッグで文字として読まれる（`Rect`、`Size`、表示リストの命令など）。行 TH3 が、これらを含む出荷するアセンブリのすべての record に §0.1「record の文字」の形を当てると決め、当てた（Issue #1004）。当てた後の ThemeFollow の map では、XylemUI の `PrintMembers` は 0 B である
   - **採らなかった形:** ふつうの struct にして等しさを手で書く形と、参照で比べる形（`docs/design-decisions.md`「デザインシステム / Gallery」の TH2）
 - **半透明の色（PR #929 でオーナーが決定）:** `rgba(...)` のアルファは、255 を掛けて最も近い整数に丸め、ちょうど半分は 0 から遠い方にする（`0.12` は 31、`0.5` は 128）。`'transparent'` は透明の黒、`'#00000000'` は 8 桁の 16 進として読む
-- **色の組は状態の色だけ（PR #929 でオーナーが決定）:** `Colors` に入る色の組は、状態の 7 色（`statusSharedColors` の red・green・darkOrange・yellow・berry・lightGreen・marigold。`colorPalette{Red,…}*` の 66 個）と、状態の色（`colorStatus{Success,Warning,Danger}*` の 32 個）である。人の 28 色（`personaSharedColors`、`global/colorPalette.ts` 51〜80 行目）は入れない。これを使う部品は §13.1 の行 B11 の人のアイコン（Avatar）で、Fluent v9 の Avatar は名前から選ぶ色にこの組を使う（`packages/react-components/react-avatar/library/src/components/Avatar/useAvatarStyles.styles.ts` 262〜478 行目に 90 個）。人の色の組は、行 B11 が Avatar と一緒に道具に足す
+- **色の組は状態の色だけ（PR #929 でオーナーが決定）:** `Colors` に入る色の組は、状態の 7 色（`statusSharedColors` の red・green・darkOrange・yellow・berry・lightGreen・marigold。`colorPalette{Red,…}*` の 66 個）と、状態の色（`colorStatus{Success,Warning,Danger}*` の 32 個）である。人の 28 色（`personaSharedColors`、`global/colorPalette.ts` 51〜80 行目）は入れない。これを使う部品は §13.1 の行 B11 の人のアイコン（Avatar）で、Fluent v9 の Avatar は名前から選ぶ色にこの組を使う（`packages/react-components/react-avatar/library/src/components/Avatar/useAvatarStyles.styles.ts` 262〜478 行目に 90 個）。人の色の組は、行 B11 が Avatar と一緒に道具に足す（行 B11 の実装の 1 つ目、PR #1315。§13.1「そのほかの組」）
 - **ライセンス（PR #929 でオーナーが決定）:** トークンの値は fluentui の MIT で、リポジトリの `LICENSE` を `src/XylemUI.Theme.Fluent/LICENSE-FluentUI.txt` に置いた（アイコンの `LICENSE-FluentSystemIcons.txt` と同じ形）。ブランドの 16 段の色の変換（`CieLab`）は、theme designer の `colors/csswg.ts` を写したもので、そのファイルの元は CSS Color 4 の見本のコード（`drafts.csswg.org/css-color-4/conversions.js`。W3C Software and Document License）と、色域に収める関数（Lea Verou の `css.land` の `lch/lch.js`。MIT）である。曲線の点の取り方（`BrandRamp`）は `colors/geometry.ts` を写したもので、そのファイルは関数の多くを three.js（MIT）から移したと書く。この 3 つの表示を `src/XylemUI.Theme.Fluent/LICENSE-ColorConversions.txt` に置く（§9。three.js は PR #929 のレビュー）
 
 **テーマの鍵（Issue #868。根で置く方法は PR #882 のレビューの後、Issue #879 の Grill でオーナーが決定）:** `FluentTheme.Current`（`Context<IReadOnlySignal<FluentTheme>>`）は、既定値を持たない。置かれていない所で `Use` を呼ぶと、`Context` の `InvalidOperationException` を投げる（§2.13「値が無い時」）。Theme.Fluent の部品は `TryUse` で引き、値が無ければ、`[assembly: WindowTheme(typeof(FluentRoot))]` と `HeadlessOptions.RootWrapper` を名指しする文の `InvalidOperationException` を投げる。
