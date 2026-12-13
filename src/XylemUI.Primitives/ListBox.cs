@@ -147,7 +147,7 @@ public static partial class Primitive
 {
     /// <summary>
     /// Makes a list box (design §13.1, "The list and data group"): a box that scrolls along its orientation and makes a row for each
-    /// item that shows (<see cref="ElementExtensions.VirtualFor"/>), with the selection the app keeps. Each row takes the focus, and
+    /// item that shows (<see cref="ElementExtensions.VirtualFor{T, TKey}(Element, IReadOnlySignal{IReadOnlyList{T}}, Func{T, TKey}, Func{IReadOnlySignal{T}, Element}, VirtualListState?, VirtualOptions?)"/>), with the selection the app keeps. Each row takes the focus, and
     /// Tab stops once in the list: at the row focused last, or, with none, at the first selected row, or at the first row. The keys
     /// and the presses follow the selection's mode (the table of design §13.1): the arrows, Home, End, PageUp, and PageDown move and
     /// select in a list of <see cref="SelectionMode.Single"/> and <see cref="SelectionMode.Extended"/>, and only move in one of
@@ -184,6 +184,36 @@ public static partial class Primitive
         return new ListBoxState<T, TKey>(items, key, selection, row, options ?? new ListBoxOptions<T, TKey>()).Build();
     }
 
+    /// <summary>
+    /// Makes a list box of the items of a list signal, as
+    /// <see cref="ListBox{T, TKey}(IReadOnlySignal{IReadOnlyList{T}}, Func{T, TKey}, SelectionModel{TKey}, Func{ListRowLook{T}, Element}, ListBoxOptions{T, TKey}?)"/>
+    /// does, with the list's keys. A splice of the list costs in proportion to the rows it changes; the keys it removes leave the
+    /// selection when the batch ends, unless the same batch puts them back (design §3.4, "並びの一部の差し替え").
+    /// </summary>
+    /// <typeparam name="T">The type of an item.</typeparam>
+    /// <typeparam name="TKey">The type of an item's key.</typeparam>
+    /// <param name="items">The items, in the order of the list.</param>
+    /// <param name="selection">The selection, whose mode the list follows.</param>
+    /// <param name="row">Makes the look of a row; the row is the node it returns, which the list makes take the focus.</param>
+    /// <param name="options">Which way the list runs, which items can be chosen, how they are found by typing, and what invokes them;
+    /// the defaults when <see langword="null"/>.</param>
+    /// <returns>The list's box.</returns>
+    /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
+    public static Element ListBox<T, TKey>(
+        ListSignal<T, TKey> items,
+        SelectionModel<TKey> selection,
+        Func<ListRowLook<T>, Element> row,
+        ListBoxOptions<T, TKey>? options = null
+    )
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        ArgumentNullException.ThrowIfNull(selection);
+        ArgumentNullException.ThrowIfNull(row);
+        RequireScope(nameof(ListBox));
+        return new ListBoxState<T, TKey>(items, items.Key, selection, row, options ?? new ListBoxOptions<T, TKey>()).From(items).Build();
+    }
+
     // One list box: its rows, the row Tab stops at, the row focused last, and what was typed. The indices it keeps are the items';
     // a list with groups (GroupedListBoxState) puts its headers between them, and maps the indices of its virtualized rows.
     private partial class ListBoxState<T, TKey>(
@@ -192,7 +222,7 @@ public static partial class Primitive
         SelectionModel<TKey> selection,
         Func<ListRowLook<T>, Element> look,
         ListBoxOptions<T, TKey> settings
-    )
+    ) : IListSpliceListener
         where TKey : notnull
     {
         private static readonly TimeSpan TypeAhead = TimeSpan.FromSeconds(1);
@@ -204,12 +234,16 @@ public static partial class Primitive
         private readonly Dictionary<TKey, Row> _rowOf = [];
         private readonly Dictionary<NodeHandle, Row> _rowAt = [];
         private readonly List<TKey> _gone = [];
+
+        // The keys of the selection that a list signal's splices removed in the batch and did not put back.
+        private readonly HashSet<TKey> _removedKeys = [];
         private readonly char[] _typed = new char[64];
         private readonly SelectionMode _mode = selection.Mode;
         private Func<TKey, bool>? _exists;
         private UiTree _tree = null!;
         private NodeHandle _box;
         private IReadOnlyList<T> _items = [];
+        private ulong _seenVersion;
         private int _typedLength;
         private long _typedAt;
 
@@ -245,6 +279,18 @@ public static partial class Primitive
                 : PrimitiveKeyBindings.ListBoxContext;
 
         private bool Required => _mode == SelectionMode.Single && _settings.SelectionRequired;
+
+        // The list signal the items come from, whose splices the list takes in place; null for a signal of a list.
+        private ListSignal<T, TKey>? _spliced;
+
+        // Takes the items from a list signal: before Build.
+        public ListBoxState<T, TKey> From(ListSignal<T, TKey> spliced)
+        {
+            _spliced = spliced;
+            spliced.AddListener(this);
+            Scope.OnCleanup(() => spliced.RemoveListener(this));
+            return this;
+        }
 
         public Element Build()
         {
@@ -294,8 +340,11 @@ public static partial class Primitive
             };
         }
 
-        // Fills the box with the virtualized rows.
-        protected virtual void Fill(Element box, VirtualListState list) => _ = box.VirtualFor(items, key, MakeRow, list, _settings.Virtual);
+        // Fills the box with the virtualized rows: from the list signal's splices, or from the whole list on each change.
+        protected virtual void Fill(Element box, VirtualListState list) =>
+            _ = _spliced is { } spliced
+                ? box.VirtualFor(spliced, MakeRow, list, _settings.Virtual)
+                : box.VirtualFor(items, key, MakeRow, list, _settings.Virtual);
 
         // Takes the items in, before the list reads them (a list with groups makes its headers' rows).
         protected virtual void TakeItems(IReadOnlyList<T> list) { }
@@ -390,15 +439,28 @@ public static partial class Primitive
             IReadOnlyList<T> list = items.Get();
             TakeItems(list);
             _items = list;
-            _indexOf.Clear();
-            for (int i = 0; i < list.Count; i++)
+            if (!KeepsIndex)
             {
-                _indexOf[key(list[i])] = i;
+                // A list signal keeps the index of each key; the keys its splices removed in the batch, and did not put back, leave
+                // the selection (design §3.4, "並びの一部の差し替え", question 4). A tree prunes the keys of the nodes it lets go.
+                _seenVersion = _spliced?.Version ?? 0;
+                selection.ItemCount = ItemTotal(list);
+                selection.PruneKeys(_removedKeys);
+                _removedKeys.Clear();
+            }
+            else
+            {
+                _indexOf.Clear();
+                for (int i = 0; i < list.Count; i++)
+                {
+                    _indexOf[key(list[i])] = i;
+                }
+
+                selection.ItemCount = ItemTotal(list);
+                selection.Prune(_exists ??= Exists, _gone);
             }
 
-            selection.ItemCount = ItemTotal(list);
-            selection.Prune(_exists ??= Exists, _gone);
-            if (_hasCurrent && !_indexOf.ContainsKey(_current))
+            if (_hasCurrent && !HasKey(_current))
             {
                 (_current, _hasCurrent) = (default!, false);
             }
@@ -419,7 +481,7 @@ public static partial class Primitive
         }
 
         // Whether a key is still an item's; a tree's keys are those of the nodes it has read.
-        protected virtual bool Exists(TKey k) => _indexOf.ContainsKey(k);
+        protected virtual bool Exists(TKey k) => HasKey(k);
 
         private void KeepRequired()
         {
@@ -485,7 +547,7 @@ public static partial class Primitive
             if (e.TargetNode == _box)
             {
                 // Tab, or a press on the box past the rows: the focus goes on to the row Tab stops at.
-                if (_hasStop && _indexOf.TryGetValue(_stop, out int index))
+                if (_hasStop && TryIndexOf(_stop, out int index))
                 {
                     _ = _list.FocusIndex(RowIndex(index));
                 }
@@ -673,8 +735,8 @@ public static partial class Primitive
         private void SelectRange(int to, bool add)
         {
             int from =
-                selection.TryGetAnchor(out TKey anchor) && _indexOf.TryGetValue(anchor, out int a) ? a
-                : _hasCurrent && _indexOf.TryGetValue(_current, out int c) ? c
+                selection.TryGetAnchor(out TKey anchor) && TryIndexOf(anchor, out int a) ? a
+                : _hasCurrent && TryIndexOf(_current, out int c) ? c
                 : to;
             selection.SetAnchor(KeyAt(from));
             if (add)
@@ -690,7 +752,7 @@ public static partial class Primitive
         // The keys (design §13.1, the table of the keys), from the row that has the focus or holds it.
         private void Act(in ActionEvent<ListAction> e)
         {
-            if (RowOf(e.TargetNode) is not { } row || !_indexOf.TryGetValue(row.Key, out int at))
+            if (RowOf(e.TargetNode) is not { } row || !TryIndexOf(row.Key, out int at))
             {
                 e.Propagate();
                 return;
@@ -778,7 +840,7 @@ public static partial class Primitive
             SetCurrent(k);
             if (extend)
             {
-                if (!selection.TryGetAnchor(out TKey anchor) || !_indexOf.ContainsKey(anchor))
+                if (!selection.TryGetAnchor(out TKey anchor) || !HasKey(anchor))
                 {
                     selection.SetAnchor(KeyAt(from));
                 }
@@ -867,7 +929,7 @@ public static partial class Primitive
                 }
             }
 
-            int from = _hasCurrent && _indexOf.TryGetValue(_current, out int at) ? at : -1;
+            int from = _hasCurrent && TryIndexOf(_current, out int at) ? at : -1;
             int count = _items.Count;
             int start = _typedLength > 1 && from >= 0 ? from : from + 1;
             ReadOnlySpan<char> typed = _typed.AsSpan(0, _typedLength);
@@ -947,13 +1009,72 @@ public static partial class Primitive
         }
 
         // Whether the item of a key can be chosen; a key that is gone from the items is left to the prune.
-        private bool CanChoose(TKey k) => !_indexOf.TryGetValue(k, out int index) || Enabled(index);
+        private bool CanChoose(TKey k) => !TryIndexOf(k, out int index) || Enabled(index);
 
         private bool Enabled(int index) => _settings.IsEnabled?.Invoke(_items[index]) ?? true;
 
         private TKey KeyAt(int index) => key(_items[index]);
 
-        protected int IndexOf(TKey k) => _indexOf.TryGetValue(k, out int index) ? index : -1;
+        protected int IndexOf(TKey k) => TryIndexOf(k, out int index) ? index : -1;
+
+        // The items the list reads.
+        protected IReadOnlySignal<IReadOnlyList<T>> Items => items;
+
+        // Whether the list keeps an index of the items' keys of its own: not when the rows come from a list signal, or from a tree's.
+        protected virtual bool KeepsIndex => _spliced is null;
+
+        // The index of an item's key, from the list signal or from the index the list keeps.
+        protected virtual bool TryIndexOf(TKey k, out int index)
+        {
+            if (_spliced is { } spliced)
+            {
+                index = spliced.IndexOf(k);
+                return index >= 0;
+            }
+
+            return _indexOf.TryGetValue(k, out index);
+        }
+
+        private bool HasKey(TKey k) => TryIndexOf(k, out _);
+
+        // Whether the items are the ones the list read last: the version of a list signal, which stays the same object.
+        private bool ItemsUnchanged() => _spliced is { } spliced ? spliced.Version == _seenVersion : ReferenceEquals(items.Get(), _items);
+
+        /// <inheritdoc/>
+        void IListSpliceListener.Removing(int start, int count)
+        {
+            ListSignal<T, TKey>.Reader keys = _spliced!.From(start);
+            for (int i = 0; i < count; i++)
+            {
+                // Only the keys the selection holds are noted: the set stays as small as the selection, however many rows go.
+                TKey k = keys.Next(out _);
+                if (selection.Holds(k))
+                {
+                    _ = _removedKeys.Add(k);
+                }
+            }
+        }
+
+        /// <inheritdoc/>
+        void IListSpliceListener.Spliced(int start, int removed, int inserted) => OnSpliced(start, removed, inserted);
+
+        // Takes a splice of the list signal once the list holds the new items (a list with groups maps it to its rows).
+        protected virtual void OnSpliced(int start, int removed, int inserted) { }
+
+        /// <inheritdoc/>
+        void IListSpliceListener.Inserted(int start, int count)
+        {
+            if (_removedKeys.Count == 0)
+            {
+                return;
+            }
+
+            ListSignal<T, TKey>.Reader keys = _spliced!.From(start);
+            for (int i = 0; i < count; i++)
+            {
+                _ = _removedKeys.Remove(keys.Next(out _));
+            }
+        }
 
         // A made row: its key and its node.
         private sealed class Row(TKey key)

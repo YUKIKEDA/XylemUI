@@ -5,8 +5,8 @@ using System.Reflection.PortableExecutable;
 namespace XylemUI.Desktop.Tests;
 
 /// <summary>
-/// The samples a person checks with a screen reader on a Japanese system (docs/conventions.md: samples/Buttons and
-/// samples/Selection) declare Japanese, so that their windows give UIA the parts' words in Japanese.
+/// The samples a person checks with a screen reader on a Japanese system (docs/conventions.md: samples/Buttons,
+/// samples/Selection, and samples/Status) declare Japanese, so that their windows give UIA the parts' words in Japanese.
 /// </summary>
 public sealed class NarratorSampleTests
 {
@@ -16,19 +16,20 @@ public sealed class NarratorSampleTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - Buttons.dll and Selection.dll beside the tests, read as files: loading them would run their module initializers, which
+    /// - Buttons.dll, Selection.dll, and Status.dll beside the tests, read as files: loading them would run their module initializers, which
     ///   set the windows' root wrapper once in a process.
     ///
     /// Steps:
     /// - Decode the arguments of each assembly's MessageLocales attribute from its metadata.
     ///
     /// Expected:
-    /// - Both hold "ja".
+    /// - Each holds "ja".
     /// </remarks>
     /// <param name="sample">The sample's assembly file.</param>
     [Theory]
     [InlineData("Buttons.dll")]
     [InlineData("Selection.dll")]
+    [InlineData("Status.dll")]
     public void NarratorSample_DeclaresJapanese(string sample)
     {
         using var file = File.OpenRead(Path.Combine(AppContext.BaseDirectory, sample));

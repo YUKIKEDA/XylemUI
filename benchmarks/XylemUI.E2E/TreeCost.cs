@@ -25,7 +25,8 @@ namespace XylemUI.E2E;
 //      left_parent).
 //   2. The open nodes' set (round 3's question 5): in the tree of 1, Left on root 0, which closes it, and Right, which opens it, by
 //      turns (close_small, open_small): each writes a set of 1,000 keys and flattens the 11,000 nodes read again. In a tree of 1,000
-//      closed roots whose first has 10,000 children, Right on it, which opens it, and Left, which closes it (open_10k, close_10k).
+//      closed roots whose first has 10,000 children, Right on it, which opens it, and Left, which closes it (open_10k, close_10k);
+//      the same with 1,000, 10,000, and 100,000 children (series_N_open, series_N_close).
 //      In a tree of 100 closed roots whose first has 100 children of 99 children each (10,000 nodes below it), tree::ExpandSubtree
 //      on it (bound to Control+E in the scene), which opens it and its 100 children, and tree::CollapseAll (Control+W), by turns
 //      (expand_subtree, collapse_all).
@@ -40,79 +41,65 @@ namespace XylemUI.E2E;
 //      children, which changes none (sticky_same).
 internal static class TreeCost
 {
-    private const int Steps = 1_000;
     private const int Warm = 200;
-    private const int HeavySteps = 200;
     private const int HeavyWarm = 20;
     private const float RowHeight = 20;
 
-    public static int Run()
+    // For a profile: the one part to run (keys, scale, big, series, subtree, checks, unlinked, or chain), and how many times the steps.
+    private static string? _part;
+    private static int _repeat = 1;
+
+    private static int Steps => 1_000 * _repeat;
+
+    private static int HeavySteps => 200 * _repeat;
+
+    /// <summary>
+    /// Runs the scene, or one part of it with more steps for a profile.
+    /// </summary>
+    /// <param name="part">The part to run, or <see langword="null"/> for all.</param>
+    /// <param name="repeat">How many times the steps of each kind.</param>
+    /// <returns>The exit code.</returns>
+    public static int Run(string? part = null, int repeat = 1)
     {
+        (_part, _repeat) = (part, repeat);
         UiThread.Initialize();
         using var report = new Report("tree");
-
-        // 1,000 roots of 10 children each, all open.
-        var wide = new Dictionary<int, int[]>();
         int[] wideRoots = [.. Enumerable.Range(0, 1_000)];
-        foreach (int root in wideRoots)
-        {
-            wide[root] = [.. Enumerable.Range(1_000 + (root * 10), 10)];
-        }
-
-        using (var scene = new TreeScene(wideRoots, wide, open: wideRoots))
-        {
-            report.Number("keys_rows", 11_000);
-            double rowBytes = MakeRowBytes(report, scene);
-            Down(report, scene, rowBytes);
-            Turns(report, scene, "right_child", Key.Right, "left_parent", Key.Left, Steps, Warm, rowBytes, expectFocus: 0);
-            scene.CheckOpen(1_000);
-            Turns(report, scene, "close_small", Key.Left, "open_small", Key.Right, Steps, Warm, rowBytes, expectFocus: 0);
-            scene.CheckOpen(1_000);
-        }
-
-        // 1,000 closed roots, the first with 10,000 children.
         var big = new Dictionary<int, int[]> { [0] = [.. Enumerable.Range(100_000, 10_000)] };
-        using (var scene = new TreeScene(wideRoots, big, open: []))
+        if (Part("keys"))
         {
+            KeysPart(report, wideRoots);
+        }
+
+        if (Part("scale"))
+        {
+            ScalePart(report);
+        }
+
+        if (Part("big"))
+        {
+            // 1,000 closed roots, the first with 10,000 children.
+            using var scene = new TreeScene(wideRoots, big, open: []);
             double rowBytes = MakeRowBytes(report, scene, "big_");
             Turns(report, scene, "open_10k", Key.Right, "close_10k", Key.Left, HeavySteps, HeavyWarm, rowBytes, expectFocus: 0);
             scene.CheckOpen(0);
         }
 
-        // 100 closed roots, the first with 100 children of 99 children each.
-        var deep = new Dictionary<int, int[]> { [0] = [.. Enumerable.Range(1_000, 100)] };
-        for (int child = 0; child < 100; child++)
+        if (Part("series"))
         {
-            deep[1_000 + child] = [.. Enumerable.Range(100_000 + (child * 99), 99)];
+            SeriesPart(report, wideRoots);
         }
 
-        using (var scene = new TreeScene([.. Enumerable.Range(0, 100)], deep, open: []))
+        if (Part("subtree"))
         {
-            scene.Bind();
-            double rowBytes = MakeRowBytes(report, scene, "subtree_");
-            Turns(
-                report,
-                scene,
-                "expand_subtree",
-                Key.E,
-                "collapse_all",
-                Key.W,
-                HeavySteps,
-                HeavyWarm,
-                rowBytes,
-                expectFocus: 0,
-                KeyModifiers.Control
-            );
-            scene.CheckOpen(0);
-            scene.Key(Key.E, KeyModifiers.Control);
-            scene.Settle();
-            scene.CheckOpen(101);
+            SubtreePart(report);
         }
 
         // 100 roots, the first open with 10,000 children, with checks.
         int[] checkRoots = [.. Enumerable.Range(0, 100)];
-        using (var scene = new TreeScene(checkRoots, big, open: [0], checks: true))
+        if (Part("checks"))
         {
+            using var scene = new TreeScene(checkRoots, big, open: [0], checks: true);
             scene.Settle();
             Checks(report, scene, "check_parent", downs: 0, HeavySteps, HeavyWarm, 10_001);
             Checks(report, scene, "check_child", downs: 1, Steps, Warm, 1);
@@ -122,12 +109,101 @@ internal static class TreeCost
             Checks(report, scene, "check_child_full", downs: 1, HeavySteps, HeavyWarm, 9_999);
         }
 
-        using (var scene = new TreeScene(checkRoots, big, open: [0], checks: true, linked: false))
+        if (Part("unlinked"))
         {
+            using var scene = new TreeScene(checkRoots, big, open: [0], checks: true, linked: false);
             Checks(report, scene, "check_child_unlinked", downs: 1, Steps, Warm, 1);
         }
 
-        // A chain of 9 open nodes (0 to 8), whose last has two open children (9 and 10) with 1,000 children each.
+        if (Part("chain"))
+        {
+            ChainPart(report);
+        }
+
+        return 0;
+    }
+
+    private static bool Part(string name) => _part is null || _part == name;
+
+    // 1,000 roots of 10 children each, all open.
+    private static void KeysPart(Report report, int[] wideRoots)
+    {
+        var wide = new Dictionary<int, int[]>();
+        foreach (int root in wideRoots)
+        {
+            wide[root] = [.. Enumerable.Range(1_000 + (root * 10), 10)];
+        }
+
+        using var scene = new TreeScene(wideRoots, wide, open: wideRoots);
+        report.Number("keys_rows", 11_000);
+        double rowBytes = MakeRowBytes(report, scene);
+        Down(report, scene, rowBytes);
+        Turns(report, scene, "right_child", Key.Right, "left_parent", Key.Left, Steps, Warm, rowBytes, expectFocus: 0);
+        scene.CheckOpen(1_000);
+        Turns(report, scene, "close_small", Key.Left, "open_small", Key.Right, Steps, Warm, rowBytes, expectFocus: 0);
+        scene.CheckOpen(1_000);
+    }
+
+    // The same toggle of a root with 10 children in trees of 11,000, 100,000, and 1,000,000 shown rows (row P02e3, design §3.4,
+    // question 8): roots of 10 open children each, so that only the number of rows differs.
+    private static void ScalePart(Report report)
+    {
+        foreach (int rows in (int[])[11_000, 100_000, 1_000_000])
+        {
+            int[] scaleRoots = [.. Enumerable.Range(0, rows / 11)];
+            var scale = new Dictionary<int, int[]>();
+            foreach (int root in scaleRoots)
+            {
+                scale[root] = [.. Enumerable.Range(10_000_000 + (root * 10), 10)];
+            }
+
+            using var scene = new TreeScene(scaleRoots, scale, open: scaleRoots);
+            string name = "scale_" + rows.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            double rowBytes = MakeRowBytes(report, scene, name + "_");
+            int collections = GC.CollectionCount(2);
+            Turns(report, scene, name + "_close", Key.Left, name + "_open", Key.Right, HeavySteps, HeavyWarm, rowBytes, expectFocus: 0);
+            report.Number(name + "_gen2_collections", GC.CollectionCount(2) - collections);
+            scene.CheckOpen(scaleRoots.Length);
+        }
+    }
+
+    // The open and the close of a root among 1,000 closed roots, with 1,000, 10,000, and 100,000 children (row P02e3, design §3.4,
+    // "確かめ方"): the cost goes with the rows the step changes.
+    private static void SeriesPart(Report report, int[] wideRoots)
+    {
+        foreach (int children in (int[])[1_000, 10_000, 100_000])
+        {
+            var tree = new Dictionary<int, int[]> { [0] = [.. Enumerable.Range(1_000_000, children)] };
+            using var scene = new TreeScene(wideRoots, tree, open: []);
+            string name = "series_" + children.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            double rowBytes = MakeRowBytes(report, scene, name + "_");
+            Turns(report, scene, name + "_open", Key.Right, name + "_close", Key.Left, HeavySteps, HeavyWarm, rowBytes, expectFocus: 0);
+            scene.CheckOpen(0);
+        }
+    }
+
+    // 100 closed roots, the first with 100 children of 99 children each.
+    private static void SubtreePart(Report report)
+    {
+        var deep = new Dictionary<int, int[]> { [0] = [.. Enumerable.Range(1_000, 100)] };
+        for (int child = 0; child < 100; child++)
+        {
+            deep[1_000 + child] = [.. Enumerable.Range(100_000 + (child * 99), 99)];
+        }
+
+        using var scene = new TreeScene([.. Enumerable.Range(0, 100)], deep, open: []);
+        scene.Bind();
+        double rowBytes = MakeRowBytes(report, scene, "subtree_");
+        Turns(report, scene, "expand_subtree", Key.E, "collapse_all", Key.W, HeavySteps, HeavyWarm, rowBytes, expectFocus: 0, KeyModifiers.Control);
+        scene.CheckOpen(0);
+        scene.Key(Key.E, KeyModifiers.Control);
+        scene.Settle();
+        scene.CheckOpen(101);
+    }
+
+    // A chain of 9 open nodes (0 to 8), whose last has two open children (9 and 10) with 1,000 children each.
+    private static void ChainPart(Report report)
+    {
         var chain = new Dictionary<int, int[]>();
         for (int k = 0; k < 8; k++)
         {
@@ -137,12 +213,8 @@ internal static class TreeCost
         chain[8] = [9, 10];
         chain[9] = [.. Enumerable.Range(100_000, 1_000)];
         chain[10] = [.. Enumerable.Range(200_000, 1_000)];
-        using (var scene = new TreeScene([0], chain, open: [.. Enumerable.Range(0, 11)], sticky: true))
-        {
-            Sticky(report, scene, MakeRowBytes(report, scene, "chain_"));
-        }
-
-        return 0;
+        using var scene = new TreeScene([0], chain, open: [.. Enumerable.Range(0, 11)], sticky: true);
+        Sticky(report, scene, MakeRowBytes(report, scene, "chain_"));
     }
 
     // Down 40 times from Home, run after run.
@@ -509,7 +581,7 @@ internal static class TreeCost
             }
 
             _tree.TellWatchersAfterLayout();
-            _tree.PublishScrollRanges();
+            _tree.PublishLayoutValues();
             long t2 = Stopwatch.GetTimestamp();
             _scheduler.Drop();
             _frames.RunFrame();
