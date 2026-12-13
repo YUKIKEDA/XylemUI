@@ -1256,7 +1256,12 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
   - テーマが帯の中に届く口として、Primitives に internal の欄を足した。`TabStripOptions.Gap`（タブの間。円の形のタブの間を react-tabs の `useTabListStyles.styles.ts` 31〜54 行目の値で書く）、`TabStripOptions.ShrinkTabs`（横の帯の list の最小幅を外し、`Equal` のタブを最小の幅まで縮める。WinUI の `TabView.cpp` 1180〜1230 行目の clamp と同じ幅になる）、`Primitive.TryLaidOutBox`（滑る印が選ばれたタブの矩形を読む）である。公開の API は増やしていない
   - `SplitViewOptions.HitThickness` の既定は Primitives で 8 なので、テーマは当たりの幅を書かない。アプリが渡した値はそのまま使う
   - 文書のタブの帯の背景と下の線は、テーマが `Leading` の中に置く横に広い背景の箱で描き、帯の根で横を切る（テーマは帯の list のノードに見た目を書けない）
-  - 上流と違う所: 下線の印の丸い端は半径を保つ（react-tabs は `scaleX` で伸ばす）。円の形の内側のフォーカスの輪は太さ 2（`InnerRing` の太さは 1 つ）。選ばれたタブのアイコンは、ホバーと押下でも休みの時のブランドの色のままである。ハイコントラストの文書のタブで、タブにポインタが乗った時と押された時の閉じるボタンの色（WinUI の `TabView.xaml` 320・330 行目）は写さない（子のノードが親の疑似状態を見る口が無い）
+- **実装の 7a の上流と違う所（D1〜D4。2026-12-13 にオーナーが 4 つとも (a) に決定。[Issue #1089 のコメント 7669766915](https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7669766915)。退けた案は `docs/design-decisions.md` の「行 B3 のテーマ: 上流と違う所」）:**
+  - **滑る印の端（D1 で決定）:** 印は幅を動かし、端の丸みは保つ。react-tabs は印を `scaleX` で伸び縮みさせ、滑っている間は端も伸びる（`useTabAnimatedIndicator.styles.ts` 36〜49・88〜109 行目）。始まりと終わりの見た目は同じである
+  - **円の形のタブの内側の輪（D2 で決定）:** 外は `strokeWidthThick` の `colorStrokeFocus2`、内は `strokeWidthThin` の `colorNeutralStrokeOnBrand` で、上流と同じにする（`useTabStyles.styles.ts` 327〜341 行目）
+  - **親の状態に従う子の色（D3 で決定）:** 選ばれたタブのアイコンのホバーと押下の色（`useTabStyles.styles.ts` 158〜177 行目）と、ハイコントラストの文書のタブで、タブにポインタが乗った時と押された時の閉じるボタンの色（WinUI の `TabView.xaml` 320・330 行目）は、親の疑似状態で子の見た目を変える Core の口が要る。口は行 P02d5（Issue #1360）で足し、この 2 つの差はそこで写す。7a は子を休みの時の色のままにする
+  - **下線のタブのアイコンの大きさ（D4 で決定）:** 目印で見つけたアイコンに、テーマが small と medium で 20、large で 24 を書く（`useTabStyles.styles.ts` 540〜554 行目）
+  - 使えないタブの閉じるボタン（作者の判断）: 隠さずに使えない色で見せ、押しても閉じない。WinUI の閉じるボタンも、使えないタブで字を使えない色にして残す（`TabView.xaml` 401〜403 行目）
 - **見た目の口:** Primitives の部品は見た目を持たない（§13.1）。アプリが見た目を渡す所は、`TabStrip` と Tabs の `tab`、`TabStripOptions.Leading`・`Trailing`・`ScrollButton`、Stepper の `step`、Expander と Accordion の `header`、GroupBox の `header`、各部品の `content` である。区切りの線は `SplitViewOptions.Splitter`、当たりの幅は `SplitViewOptions.HitThickness` で受ける（4 巡目の 5 で決定）
 - **options の record の `ToString`:** 上の options の record と見え方の record struct は、§0.1「record の文字」の形の `ToString` を書く（行 TH3）
 - **スレッド:** 部品の関数は、ほかの `Element` を作る関数と同じく UI スレッドで呼ぶ（§2.12）
