@@ -6,7 +6,7 @@ using static XylemUI.Primitives.Primitive;
 namespace XylemUI.Desktop.Tests;
 
 // The access keys and names of the container group (row B3, design §13.1, "The container group", "Keys") in a headless app: the
-// expander's header and the group box's header, whose texts are laid out.
+// headers of the expander, the accordion's sections, and the group box, whose texts are laid out.
 public sealed class ContainerAccessKeyTests
 {
     /// <summary>
@@ -40,6 +40,40 @@ public sealed class ContainerAccessKeyTests
         _ = app.PumpAndSettle();
 
         Assert.Equal((true, false), (first, open.Get()));
+    }
+
+    /// <summary>
+    /// The access key of an access text in an accordion section's header opens that section, as a click on the header does.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A column: a focusable box, focused; an accordion that opens one, of the sections "_First" and "_Second", none open.
+    ///
+    /// Steps:
+    /// - Alt+S; read the open key. Alt+S again; read it.
+    ///
+    /// Expected:
+    /// - "_Second"; then none.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task AccordionHeader_AccessKey_Toggles()
+    {
+        var items = Signal.Create<IReadOnlyList<string>>(["_First", "_Second"]);
+        var open = Signal.Create<string?>(null);
+        Element start = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(start = Box().Width(50).Height(20).Focusable(), Accordion(items, s => s, open, s => AccessText(s), _ => Box().Height(10)))
+        );
+        _ = app.PumpAndSettle();
+        _ = app.Focus(start);
+
+        _ = app.Keyboard.Press(Key.S, KeyModifiers.Alt);
+        string? first = open.Get();
+        _ = app.Keyboard.Press(Key.S, KeyModifiers.Alt);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(("_Second", (string?)null), (first, open.Get()));
     }
 
     /// <summary>

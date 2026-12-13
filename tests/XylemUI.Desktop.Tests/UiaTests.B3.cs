@@ -137,4 +137,50 @@ public sealed unsafe partial class UiaTests
 
             Assert.Equal(("ControlType.Separator", 100.0, 40.0, 200.0, 10.0, true), read);
         });
+
+    /// <summary>
+    /// UIA's ExpandCollapse opens and closes an expander through its header, and an accordion's section through its own header,
+    /// which closes the section open before (design §13.1, "a11y").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A hidden window "UIA expander" with a closed expander whose header is "Details", and an accordion of the sections "One"
+    ///   and "Two" that opens one, "One" open.
+    ///
+    /// Steps:
+    /// - Expand "Details" through UIA; run the loop until it is open. Collapse it; run the loop until it is closed. Expand "Two";
+    ///   run the loop until it is the open key.
+    ///
+    /// Expected:
+    /// - The expander open, then closed; "Two" open.
+    /// </remarks>
+    [Fact]
+    public void ExpanderAndAccordion_ExpandAndCollapseThroughUia() =>
+        ui.Invoke(() =>
+        {
+            var details = Signal.Create(false);
+            var items = Signal.Create<IReadOnlyList<string>>(["One", "Two"]);
+            var open = Signal.Create<string?>("One");
+            using var window = new TestWindow(
+                () =>
+                    Column(
+                        Expander(details, Elements.Text("Details"), () => Box().Width(40).Height(20)),
+                        Accordion(items, s => s, open, s => Elements.Text(s), _ => Box().Width(40).Height(20))
+                    ),
+                new WindowOptions("UIA expander", 200, 200),
+                useWarp: true
+            );
+            ExpandCollapsePattern Pattern(AutomationElement root, string name) =>
+                (ExpandCollapsePattern)Named(root, name).GetCurrentPattern(ExpandCollapsePattern.Pattern);
+
+            ActByUia(window, root => Pattern(root, "Details").Expand(), () => details.Peek());
+            RunAccessibilityStage(window);
+            bool opened = details.Peek();
+            ActByUia(window, root => Pattern(root, "Details").Collapse(), () => !details.Peek());
+            RunAccessibilityStage(window);
+            bool closed = !details.Peek();
+            ActByUia(window, root => Pattern(root, "Two").Expand(), () => open.Peek() == "Two");
+
+            Assert.Equal((true, true, "Two"), (opened, closed, open.Peek()));
+        });
 }
