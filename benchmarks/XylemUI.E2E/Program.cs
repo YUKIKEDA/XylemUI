@@ -318,7 +318,8 @@ return scenario switch
         counts: args.Contains("--counts"),
         accessText: args.Contains("--access-text"),
         tableRows: args.Contains("--table-rows"),
-        focusableBox: Option("--focusable-box", 0)
+        focusableBox: Option("--focusable-box", 0),
+        drawn: Option("--drawn", 0)
     ),
     "menu" => MenuCost.Run(),
     "listbox" => ListBoxCost.Run(),
