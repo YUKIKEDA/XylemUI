@@ -20,7 +20,9 @@ namespace XylemUI.E2E;
 // VirtualFor or with For, and scroll it 7 px each frame: layout_ms is the materialization stage with its layout passes. --list sticky
 // (row B4) is the virtualized list in groups of 100 whose headers stay at the viewport's start. --bars (row B10, design §13.1, "The
 // scroll group", "Measures" 2) puts the Fluent scroll bars that always show, expanded with the track and the arrows, on the scroll
-// container of --scroll or on the list's box, dark: the frame draws them and moves the thumb with the position.
+// container of --scroll or on the list's box, dark: the frame draws them and moves the thumb with the position. Every 60 frames the
+// scene hides the bars from the layout or shows them again, and build_ms_bars and build_ms_no_bars split the draw stage's frames
+// by it, the two frames after each change left out: the two forms alternate in one process.
 // With --tree the scene draws in a window of the Windows host, through its window core (row PL1, Scene's `hosted`), on a thread in
 // COM's single-threaded apartment (StaThread); the frames stay run by this callback. Its report adds host, presents (the target's
 // presents, the first frame's and the resizes' included), frames_not_presented (frames, the warm ones included, whose RunFrame
@@ -76,6 +78,7 @@ internal static class Frames
         using TreeScene? treeScene = tree ? new TreeScene(scene, noText, hover, scroll, list, bars) : null;
         HostResize? hostResize = wmSize && treeScene is not null ? new HostResize(scene, treeScene.Target, resizes + resizesLate) : null;
         var layout = new List<double>(frames);
+        var barsPhase = new List<int>(frames);
         var input = new List<double>(frames);
         var accessibility = new List<double>(frames);
         scene.Renderer.StartMeasuringFrames();
@@ -133,6 +136,7 @@ internal static class Frames
             if (treeScene is not null)
             {
                 layout.Add(treeScene.Update(frame));
+                barsPhase.Add(treeScene.BarsPhase);
                 input.Add(treeScene.InputMilliseconds);
 
                 // The accessibility stage, timed apart and before t0: build_ms and cpu_frame_ms keep what they timed on main's
@@ -254,6 +258,12 @@ internal static class Frames
         report.Number("layers_refused", scene.Renderer.LayersRefused);
         report.Number("draws", scene.Renderer.LastDrawCount);
         report.Series("build_ms", [.. build.Skip(Warm)]);
+        if (bars)
+        {
+            report.Series("build_ms_bars", [.. build.Where((_, i) => i >= Warm && barsPhase[i] == 1)]);
+            report.Series("build_ms_no_bars", [.. build.Where((_, i) => i >= Warm && barsPhase[i] == 2)]);
+        }
+
         if (tree)
         {
             report.Series("layout_ms", [.. layout.Skip(Warm)]);

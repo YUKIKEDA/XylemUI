@@ -58,6 +58,7 @@ internal static class ScrollBarCost
         private readonly NodeHandle _thumb;
         private readonly float[] _offsets = new float[Frames];
         private int _step;
+        private int _made;
         private int _replayed = -1;
         private bool _barLaidOut;
 
@@ -83,9 +84,13 @@ internal static class ScrollBarCost
 
                     // A row's key is its item, so the item of a row never changes and one read is the row's color (XYLEM110).
 #pragma warning disable XYLEM110
-                    static Element Row(IReadOnlySignal<int> item) =>
-                        Box().Height(20).Background(new Paint((item.Get() & 1) == 0 ? Color.FromRgb(0xCC3333) : Color.FromRgb(0x33AA66)));
+                    Element Row(IReadOnlySignal<int> item)
+                    {
+                        _made++;
+                        return Box().Height(20).Background(new Paint((item.Get() & 1) == 0 ? Color.FromRgb(0xCC3333) : Color.FromRgb(0x33AA66)));
+                    }
 #pragma warning restore XYLEM110
+
                     Element Body() =>
                         box = Box()
                             .Width(Width)
@@ -119,7 +124,7 @@ internal static class ScrollBarCost
         {
             Pointer(PointerInputKind.Down, PointerButton.Left, PointerButtons.Left);
             Frame();
-            for (int i = 0; i < 200; i++)
+            for (int i = 0; i < 400; i++)
             {
                 _ = Step(out _, out _, out _);
             }
@@ -144,6 +149,7 @@ internal static class ScrollBarCost
             int lengthChanges = 0;
             int barLayoutsAtSameLength = 0;
             int moves = 0;
+            int made = _made;
             var bytes = default(StageBytes);
             for (int i = 0; i < Frames; i++)
             {
@@ -167,10 +173,12 @@ internal static class ScrollBarCost
             report.Number("drag_frames_thumb_length_changed", lengthChanges);
             report.Number("drag_frames_bar_laid_out_same_length", barLayoutsAtSameLength);
             report.Number("drag_frames_moved", moves);
+            report.Number("drag_rows_made", _made - made);
             Pointer(PointerInputKind.Up, PointerButton.Left, PointerButtons.None);
 
             // The control: the same positions set by the app, with no pointer, so that the materialization's bytes are the list's.
             var replayed = default(StageBytes);
+            made = _made;
             for (_replayed = 0; _replayed < Frames; _replayed++)
             {
                 StageBytes step = Step(out _, out _, out _);
@@ -178,6 +186,7 @@ internal static class ScrollBarCost
             }
 
             report.Number("set_layout_bytes_per_frame", (double)replayed.Layout / Frames);
+            report.Number("set_rows_made", _made - made);
         }
 
         public void Dispose()

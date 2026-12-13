@@ -43,8 +43,11 @@ internal sealed class TreeScene : IDisposable
     private readonly ScrollState? _scroll;
     private readonly ScopeHandle _listScope;
     private readonly ScopeHandle _barScope;
+    private readonly NodeHandle _bar;
     private readonly bool _list;
     private readonly int[] _targets = [-1, -1];
+    private int _barsToggled;
+    private int _sinceToggle;
 
     public TreeScene(Scene scene, bool noText, bool hover = false, bool scroll = false, string list = "", bool bars = false)
     {
@@ -65,6 +68,11 @@ internal sealed class TreeScene : IDisposable
             _list = true;
             float s = scene.Window.ScaleFactor;
             (_scroll, _listScope) = MountList(list, scene.Renderer.Width / s, scene.Renderer.Height / s, bars);
+            if (bars)
+            {
+                _bar = _tree.Nodes.GetRef(_tree.Nodes.GetRef(_root).LastChild).LastChild;
+            }
+
             _hidden = _tree.CreateNode(new LayoutStyle { Hidden = true });
             _tree.AppendChild(_root, _hidden);
             FirstFrame();
@@ -90,6 +98,7 @@ internal sealed class TreeScene : IDisposable
             {
                 NodeHandle container = parent;
                 _barScope = InScope(() => _ = Themed(() => new Element(_tree, container).ScrollBars(BarOptions())));
+                _bar = _tree.Nodes.GetRef(container).LastChild;
             }
         }
 
@@ -176,6 +185,7 @@ internal sealed class TreeScene : IDisposable
     // hover after the first frame, moves the pointer over the first box or the second instead, which changes the hover.
     public double Update(int frame)
     {
+        ToggleBars(frame);
         if (_list && _scroll is not null)
         {
             float range = Math.Max(1, _scroll.MaxOffsetValue.Y);
@@ -333,6 +343,34 @@ internal sealed class TreeScene : IDisposable
         {
             Scope.Dispose(_barScope);
         }
+    }
+
+    // With --bars, whether this frame drew the bars: 1 drawn, 2 hidden (the bar's root hidden from the layout, so that the draw
+    // stage skips it), 0 for the two frames after a change, which the comparison leaves out, and for a scene with no bars.
+    public int BarsPhase =>
+        _bar.IsNone || _sinceToggle < 2 ? 0
+        : (_barsToggled & 1) == 0 ? 1
+        : 2;
+
+    // Hides the bars every 60 frames and shows them again 60 frames later, so that the frames with and without them alternate in
+    // one process, in blocks, against the same layout of memory (design §13.1, "The scroll group", "Measures" 2).
+    private void ToggleBars(int frame)
+    {
+        if (_bar.IsNone)
+        {
+            return;
+        }
+
+        _sinceToggle++;
+        if (frame == 0 || frame % 60 != 0)
+        {
+            return;
+        }
+
+        _barsToggled++;
+        _sinceToggle = 0;
+        LayoutStyle style = _tree.Nodes.GetRef(_bar).Layout.Style;
+        _tree.SetStyle(_bar, style with { Hidden = (_barsToggled & 1) != 0 });
     }
 
     // The Fluent bars that always show: expanded, with the track and the arrows, which every frame draws.
