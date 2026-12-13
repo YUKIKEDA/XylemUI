@@ -94,6 +94,9 @@
 //                              back with no popup (row B12)
 //   datetimefield              a segmented date and time field over the todo sample: the frames of its arrows, a digit, and Enter,
 //                              in stages, with their bytes (row B12, DateTimeFieldCost.cs)
+//   rollingpicker [--a11y-tree]  a date picker and a time picker over the todo sample: the frames that open and close their
+//                              popups and of Up and Down in each column, in stages, with their bytes; with --a11y-tree, with the
+//                              accessibility tree alone (row B12, RollingPickerCost.cs)
 //   button-make                1,000 headless buttons made in a scope and taken out with it: the microseconds and bytes of each (row B7)
 //   form                       100 labelled text fields as fields of a form with a validation, and as plain rows: making them,
 //                              a keystroke that runs a validation, and FormState.Validate (row B9, FormCost.cs); with --accesskit,
@@ -103,6 +106,8 @@
 //   tooltip                    a tooltip over the todo sample: the frame that shows it, and a move with it shown (row P02d2)
 //   popup-kinds                1,000 buttons with a standard popup and one that takes no focus of 10 nodes: the frames that open and
 //                              close each, hover and Tab with it open, and Tab, Esc, and F6 into and out of it (row PP1, PopupKindCost.cs)
+//   progress-ring              1,000 buttons with and without an indeterminate ring that turns each frame: the steady frame's time,
+//                              bytes, and list builds (row B6, ProgressRingCost.cs)
 //   candidates                 a field with a candidate list of 1,000 and one without: a keystroke's frame, the keys that move the
 //                              selected candidate, a composition's update, and the frames that open and close the list (row PP1,
 //                              CandidateCost.cs)
@@ -321,6 +326,7 @@ return scenario switch
     : args.Length > 2 && args[1] == "--opens" ? DatePickerCost.Profile(Number(2, 2_000))
     : DatePickerCost.Run(),
     "datetimefield" => DateTimeFieldCost.Run(),
+    "rollingpicker" => RollingPickerCost.Run(a11yTree: args.Contains("--a11y-tree")),
     "button-make" => ButtonMakeCost.Run(),
     "text-edit" => TextEditCost.Run(),
     "form" => FormCost.Run(accessKit: args.Contains("--accesskit"), treeOnly: args.Contains("--a11y-tree")),
@@ -332,6 +338,7 @@ return scenario switch
     "tooltip" => TooltipCost.Run(),
     "hovercard" => HoverCardCost.Run(),
     "popup-kinds" => PopupKindCost.Run(),
+    "progress-ring" => ProgressRingCost.Run(ringFirst: args.Contains("--ring-first")),
     "candidates" => CandidateCost.Run(),
     "button-press" => ButtonPressCost.Run(),
     "segmented-arrow" => SegmentedArrowCost.Run(),
