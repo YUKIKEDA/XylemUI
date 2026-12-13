@@ -16,26 +16,32 @@ public sealed class MenuItemKindsTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A focusable anchor, focused, with a menu of one check item of a signal at false.
+    /// - A focusable anchor, focused, with a menu of one check item of a signal at false. Each write to the signal records whether
+    ///   the menu's signal was still true and how many popups were open, as it happened.
     ///
     /// Steps:
     /// - Open the menu and settle; read the item. Press Enter and settle. Open the menu again and settle; read the item. Click it
     ///   and settle.
     ///
     /// Expected:
-    /// - First read: no Checked, role MenuItemCheckBox, no state. After Enter: the signal true, no popup, the anchor focused. Second read: Checked, state Checked. After the click: the signal false and no popup.
+    /// - First read: no Checked, role MenuItemCheckBox, no state. After Enter: the signal true, no popup, the anchor focused.
+    ///   Second read: Checked, state Checked. After the click: the signal false and no popup. Both writes came after the menu
+    ///   closed: its signal false and no popup open.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
     public async Task MenuCheckboxItem_Chosen_ClosesTheMenu_ThenTurnsTheValueOver()
     {
         var open = Signal.Create(false);
-        var value = Signal.Create(false);
+        HeadlessApp? running = null;
+        var writes = new WriteProbe<bool>(() => (open.Peek(), running!.Popups.Count));
+        var value = Signal.Create(false, writes);
         Element anchor = default;
         Element item = default;
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
             anchor = Box().Width(100).Height(30).Focusable().Menu(open, () => Column(item = MenuCheckboxItem(value, Box().Width(200).Height(30))))
         );
+        running = app;
         _ = app.Focus(anchor);
         var seen = new List<(bool, SemanticsRole, SemanticsStates)>();
 
@@ -62,6 +68,7 @@ public sealed class MenuItemKindsTests
         Assert.Equal(0, popups);
         Assert.False(value.Get());
         Assert.Empty(app.Popups);
+        Assert.Equal([(false, 0), (false, 0)], writes.Seen);
     }
 
     /// <summary>
@@ -70,7 +77,8 @@ public sealed class MenuItemKindsTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A menu of three radio items of a signal at 1, for the values 1, 2, and 3.
+    /// - A menu of three radio items of a signal at 1, for the values 1, 2, and 3. Each write to the signal records whether the
+    ///   menu's signal was still true and how many popups were open, as it happened.
     ///
     /// Steps:
     /// - Open the menu and settle; read the three items. Press Down and Enter and settle. Open the menu again and settle; read
@@ -78,14 +86,17 @@ public sealed class MenuItemKindsTests
     ///
     /// Expected:
     /// - First: the first item checked (pseudo-state and state Checked), role MenuItemRadio for all. After Enter: the signal 2 and
-    ///   no popup. Second: the second item checked, the others not.
+    ///   no popup, written after the menu closed (its signal false, no popup open). Second: the second item checked, the others
+    ///   not.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
     public async Task MenuRadioItem_Chosen_WritesItsValue_AndTheGroupShowsIt()
     {
         var open = Signal.Create(false);
-        var group = Signal.Create(1);
+        HeadlessApp? running = null;
+        var writes = new WriteProbe<int>(() => (open.Peek(), running!.Popups.Count));
+        var group = Signal.Create(1, writes);
         var items = new Element[3];
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
             Box()
@@ -99,6 +110,7 @@ public sealed class MenuItemKindsTests
                     )
                 )
         );
+        running = app;
 
         open.Set(true);
         _ = app.PumpAndSettle();
@@ -122,6 +134,7 @@ public sealed class MenuItemKindsTests
         );
         Assert.Equal(2, chosen);
         Assert.Equal(0, popups);
+        Assert.Equal([(false, 0)], writes.Seen);
         Assert.Equal(
             [
                 (false, SemanticsRole.MenuItemRadio, SemanticsStates.None),
@@ -253,4 +266,18 @@ public sealed class MenuItemKindsTests
     }
 
     private sealed class Ping : IAction;
+
+    // A comparer that a signal asks on each write, before the value changes: it records what the probe reads at that moment.
+    private sealed class WriteProbe<T>(Func<(bool MenuOpen, int Popups)> probe) : IEqualityComparer<T>
+    {
+        public List<(bool MenuOpen, int Popups)> Seen { get; } = [];
+
+        public bool Equals(T? x, T? y)
+        {
+            Seen.Add(probe());
+            return EqualityComparer<T>.Default.Equals(x, y);
+        }
+
+        public int GetHashCode(T obj) => obj is null ? 0 : EqualityComparer<T>.Default.GetHashCode(obj);
+    }
 }
