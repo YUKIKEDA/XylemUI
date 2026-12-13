@@ -410,6 +410,9 @@ internal sealed class LoopBlock : IVirtualHost
     public int OutlineCount(int index) => 0;
 
     /// <inheritdoc/>
+    public int RowIndexOf(int index) => index + 1;
+
+    /// <inheritdoc/>
     public int OutlineId(int index) => 0;
 
     /// <inheritdoc/>
