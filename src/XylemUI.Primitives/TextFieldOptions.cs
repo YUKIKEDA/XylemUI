@@ -23,8 +23,9 @@ public sealed record TextFieldOptions
     }
 
     /// <summary>
-    /// Gets a value indicating whether the field holds many lines: it wraps them and scrolls down, and Enter breaks a line. A field of
-    /// one line scrolls sideways and keeps a pasted text's first line. <see langword="false"/> by default.
+    /// Gets a value indicating whether the field holds many lines: it wraps them and scrolls down, also with the wheel, under a
+    /// vertical scroll bar (<see cref="ScrollBars"/>), and Enter breaks a line. A field of one line scrolls sideways, only to show the
+    /// caret, with no bar, and keeps a pasted text's first line. <see langword="false"/> by default.
     /// </summary>
     public bool Multiline { get; init; }
 
@@ -164,4 +165,12 @@ public sealed record TextFieldOptions
     /// its text for the layout; <see langword="null"/> for none.
     /// </summary>
     public TextDecorator? Decorate { get; init; }
+
+    /// <summary>
+    /// Gets when the scroll bar of a field of many lines shows, how thick it is, and what draws it (design §13.1, "The parts that take
+    /// scroll bars"); <see langword="null"/> for the defaults, which follow the OS and draw nothing. The field puts it over its text
+    /// with <see cref="Primitive.ScrollBars"/>; a theme passes its own, such as Fluent's. A field of one line has no bar and does not
+    /// read it.
+    /// </summary>
+    public ScrollBarOptions? ScrollBars { get; init; }
 }

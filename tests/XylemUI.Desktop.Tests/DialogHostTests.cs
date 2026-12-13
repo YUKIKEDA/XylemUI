@@ -723,8 +723,9 @@ public sealed class DialogHostTests
 
     /// <summary>
     /// The surface of the default presenter keeps its title and its buttons in the window and scrolls a content taller than the
-    /// window; the box that scrolls takes the focus only while it can scroll, so that the first focus stays on the default button,
-    /// and the keys scroll it (design §13.1, "Size"; question 4 of the fifth implementation).
+    /// window under a scroll bar; the box that scrolls takes the focus only while it can scroll, so that the first focus stays on the
+    /// default button, and the keys scroll it (design §13.1, "Size"; question 4 of the fifth implementation; "The parts that take
+    /// scroll bars").
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -732,12 +733,13 @@ public sealed class DialogHostTests
     ///
     /// Steps:
     /// - Show a request "T" with a content 2,000 high and an "OK" button, the default; settle; read the box that scrolls, the
-    ///   focused button, and the button's bounds. Press Tab, then End; settle; read the focus and the box's offset. Close it with
-    ///   Esc. Show "Short" with a content 20 high; settle; read its box.
+    ///   scroll bars and their parent, the focused button, and the button's bounds. Press Tab, then End; settle; read the focus and
+    ///   the box's offset. Close it with Esc. Show "Short" with a content 20 high; settle; read its box and the scroll bars.
     ///
     /// Expected:
-    /// - The box: a ScrollViewer that takes the focus. The focus: "OK", whose bottom is within 600. After Tab: the box; after End: its
-    ///   offset at its largest, above 0. The task: 1. The short box takes no focus.
+    /// - The box: a ScrollViewer that takes the focus, with one scroll bar, its child. The focus: "OK", whose bottom is within 600.
+    ///   After Tab: the box; after End: its offset at its largest, above 0. The task: 1. The short box takes no focus and has no bar
+    ///   (it cannot scroll).
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -755,6 +757,7 @@ public sealed class DialogHostTests
         _ = app.PumpAndSettle();
         Element box = Assert.Single(app.FindByRole(SemanticsRole.ScrollViewer));
         bool tallFocusable = app.AccessibilityOf(box).IsFocusable;
+        IReadOnlyList<Element> bars = app.FindByRole(SemanticsRole.ScrollBar);
         string? first = FocusedName(app);
         Rect ok = app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.Button, "OK"))).Bounds;
         _ = app.Keyboard.Press(Key.Tab);
@@ -768,8 +771,10 @@ public sealed class DialogHostTests
         _ = host.ShowAsync(new DialogRequest<int>("Short", [new("OK", 1)]) { Content = () => Box().Width(100).Height(20) });
         _ = app.PumpAndSettle();
         bool shortFocusable = app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.ScrollViewer))).IsFocusable;
+        int shortBars = app.FindByRole(SemanticsRole.ScrollBar).Count;
 
         Assert.True(tallFocusable);
+        Assert.Equal(box.Node, app.Tree.Nodes.GetRef(Assert.Single(bars).Node).Parent);
         Assert.Equal("OK", first);
         Assert.InRange(ok.Y + ok.Height, 1, 600);
         Assert.True(boxFocused);
@@ -777,6 +782,7 @@ public sealed class DialogHostTests
         Assert.Equal(scrolled.Max, scrolled.Offset);
         Assert.Equal(1, Ended(tall));
         Assert.False(shortFocusable);
+        Assert.Equal(0, shortBars);
     }
 
     // A dialog's task ends on the UI thread, which the test holds: waiting for one that did not end would never return, so a test

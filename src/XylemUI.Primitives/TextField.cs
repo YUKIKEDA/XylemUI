@@ -160,7 +160,7 @@ public static partial class Primitive
             _ = field
                 .Focusable()
                 .Cursor(CursorKind.IBeam)
-                .Overflow(XylemUI.Overflow.Hidden, XylemUI.Overflow.Hidden)
+                .Overflow(XylemUI.Overflow.Hidden, options.Multiline ? XylemUI.Overflow.Scroll : XylemUI.Overflow.Hidden)
                 .ScrollState(_scroll)
                 .PartKeyContext(
                     options.Multiline
@@ -178,6 +178,13 @@ public static partial class Primitive
                 .On(PointerEventKind.Cancel, EventPhase.Bubble, PointerCancel)
                 .On(FocusEventKind.FocusIn, EventPhase.Bubble, FocusIn)
                 .On(FocusEventKind.FocusOut, EventPhase.Bubble, FocusOut);
+
+            // A field of many lines scrolls down with the wheel too, under its bar (design §13.1, "The parts that take scroll bars",
+            // question 3 of the fifth PR of row B10).
+            if (options.Multiline)
+            {
+                _ = field.ScrollBars(options.ScrollBars);
+            }
 
             // The field that shows the text being composed writes it to the app's TextEditing (design §4.7), and moves its atomic
             // ranges (design §13.1, "不可分の範囲の API").

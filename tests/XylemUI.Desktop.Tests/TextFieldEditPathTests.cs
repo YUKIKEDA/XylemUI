@@ -522,6 +522,83 @@ public sealed class TextFieldEditPathTests
     }
 
     /// <summary>
+    /// A field of many lines puts a vertical scroll bar over its text, as its options say, and the wheel scrolls it; a field of one
+    /// line has no bar, and the wheel does not scroll it (design §13.1, "The parts that take scroll bars", question 3 of the fifth PR
+    /// of row B10).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field of many lines with MaxLines 3 holding six lines of "n" (largest position 3 lines): with no bar options, and with a
+    ///   bar that never shows. A field of one line holding 60 "n" (wider than its 300 px).
+    ///
+    /// Steps:
+    /// - Read the scroll bars of each field and the parent of the first. Scroll each field of many lines to the top. Send a wheel of
+    ///   20 down at (100, 20) over each field, pump, and read its position.
+    ///
+    /// Expected:
+    /// - Many lines: one bar, a child of the edit, and the position 20 after the wheel; with the bar that never shows, no bar, and
+    ///   the position 20 all the same. One line: no bar, and the position the same before and after the wheel.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ManyLines_HaveABar_AndScrollWithTheWheel()
+    {
+        const string Six = "n\nn\nn\nn\nn\nn";
+        await using Field many = await Field.StartAsync(Signal.Create(Six), new TextFieldOptions { Multiline = true, MaxLines = 3 });
+        await using Field never = await Field.StartAsync(
+            Signal.Create(Six),
+            new TextFieldOptions
+            {
+                Multiline = true,
+                MaxLines = 3,
+                ScrollBars = new ScrollBarOptions { Visibility = ScrollBarVisibility.Never },
+            }
+        );
+        await using Field single = await Field.StartAsync(Signal.Create(new string('n', 60)));
+        IReadOnlyList<Element> bars = many.App.FindByRole(SemanticsRole.ScrollBar);
+        int neverBars = never.App.FindByRole(SemanticsRole.ScrollBar).Count;
+        int singleBars = single.App.FindByRole(SemanticsRole.ScrollBar).Count;
+
+        Vector2 singleBefore = single.App.Tree.ScrollOffsetOf(single.Edit);
+        float manyAfter = Wheeled(many, top: true);
+        float neverAfter = Wheeled(never, top: true);
+        _ = Wheeled(single, top: false);
+
+        Assert.Equal(many.Edit, many.App.Tree.Nodes.GetRef(Assert.Single(bars).Node).Parent);
+        Assert.Equal(0, neverBars);
+        Assert.Equal(0, singleBars);
+        Assert.Equal(20, manyAfter, 0.01f);
+        Assert.Equal(20, neverAfter, 0.01f);
+        Assert.Equal(singleBefore, single.App.Tree.ScrollOffsetOf(single.Edit));
+
+        static float Wheeled(Field field, bool top)
+        {
+            if (top)
+            {
+                field.App.Tree.ScrollStateOf(field.Edit)!.ScrollTo(Vector2.Zero);
+                _ = field.App.PumpAndSettle();
+            }
+
+            field.App.Input.Handle(
+                new PointerInput(
+                    PointerInputKind.Wheel,
+                    100,
+                    20,
+                    PointerButton.None,
+                    PointerButtons.None,
+                    KeyModifiers.None,
+                    0,
+                    field.App.Time.Elapsed,
+                    PointerType.Mouse,
+                    Delta: new Vector2(0, 20)
+                )
+            );
+            _ = field.App.PumpAndSettle();
+            return field.App.Tree.ScrollOffsetOf(field.Edit).Y;
+        }
+    }
+
+    /// <summary>
     /// The frames before and after the text sit beside the edit in a row with no role; a press on a frame gives the edit the focus,
     /// and one on a focusable node in a frame focuses that node; a field around it relates to the edit (design §13.1, "欄の前後の
     /// 付属物").
