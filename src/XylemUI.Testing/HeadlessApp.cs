@@ -418,6 +418,7 @@ public sealed class HeadlessApp : IAsyncDisposable
             node.Level + 1,
             node.PositionInSet + 1,
             Math.Max(node.SizeOfSet, 0),
+            node.Current,
             ElementsOf(accessibility, node.LabelledBy),
             ElementsOf(accessibility, node.DescribedBy),
             ElementsOf(accessibility, node.Controls),
@@ -652,6 +653,21 @@ public sealed class HeadlessApp : IAsyncDisposable
     {
         VerifyRunning();
         _settings.SetKeyboardRepeat(value);
+        _ = DrainQueue();
+    }
+
+    /// <summary>
+    /// Changes whether the app sees the OS as hiding the scroll bars, as turning "Always show scrollbars" on or off in Windows'
+    /// accessibility settings does while a desktop window is open (design §13.1, "The scroll group"): the window's tree takes the
+    /// value when it differs; then the work that queued runs.
+    /// </summary>
+    /// <param name="value">Whether the scroll bars hide.</param>
+    /// <exception cref="ObjectDisposedException">The app is disposed.</exception>
+    [UiThreadOnly]
+    internal void SetAutoHideScrollBars(bool value)
+    {
+        VerifyRunning();
+        _settings.SetAutoHideScrollBars(value);
         _ = DrainQueue();
     }
 

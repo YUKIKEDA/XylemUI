@@ -47,7 +47,7 @@ public sealed class Win32PlatformSettingsTests(UiThreadFixture ui)
                 Win32PlatformSettings.TextEditingReader = _ => editing;
                 Win32PlatformSettings.UiLanguagesReader = () => languages;
                 Win32PlatformSettings.Use24HourFormatReader = _ => use24HourForm;
-                var settings = new Win32PlatformSettings();
+                using var settings = new Win32PlatformSettings();
                 using var first = new Win32Window("settings 1", 200, 100) { SettingsMessageReceived = settings.ReadAgain };
                 using var second = new Win32Window("settings 2", 200, 100) { SettingsMessageReceived = settings.ReadAgain };
                 var notices = new List<PlatformSettingsChanges>();
@@ -108,7 +108,7 @@ public sealed class Win32PlatformSettingsTests(UiThreadFixture ui)
                 bool use24HourForm = false;
                 Win32PlatformSettings.ReducesMotionReader = _ => reduces;
                 Win32PlatformSettings.Use24HourFormatReader = _ => use24HourForm;
-                var settings = new Win32PlatformSettings();
+                using var settings = new Win32PlatformSettings();
                 var notices = new List<PlatformSettingsChanges>();
                 settings.Changed += notices.Add;
 
@@ -161,7 +161,7 @@ public sealed class Win32PlatformSettingsTests(UiThreadFixture ui)
                 Win32PlatformSettings.TextEditingReader = static _ => TextEditingSettings.Default;
                 Win32PlatformSettings.UiLanguagesReader = static () => ["ja-JP"];
                 Win32PlatformSettings.Use24HourFormatReader = static _ => false;
-                var settings = new Win32PlatformSettings();
+                using var settings = new Win32PlatformSettings();
                 var notices = new List<PlatformSettingsChanges>();
                 settings.Changed += notices.Add;
                 Win32PlatformSettings.ReducesMotionReader = static _ => true;
@@ -211,7 +211,7 @@ public sealed class Win32PlatformSettingsTests(UiThreadFixture ui)
             {
                 SystemAppearance current = default;
                 Win32PlatformSettings.AppearanceReader = _ => current;
-                var settings = new Win32PlatformSettings();
+                using var settings = new Win32PlatformSettings();
                 var notices = new List<PlatformSettingsChanges>();
                 settings.Changed += notices.Add;
                 var dark = new SystemAppearance(ColorScheme.Dark, false, Color.FromRgb(0x0078D4), null);
@@ -266,7 +266,7 @@ public sealed class Win32PlatformSettingsTests(UiThreadFixture ui)
                     befores.Add(before);
                     return current;
                 };
-                var settings = new Win32PlatformSettings();
+                using var settings = new Win32PlatformSettings();
                 var notices = new List<PlatformSettingsChanges>();
                 settings.Changed += notices.Add;
 
@@ -286,6 +286,59 @@ public sealed class Win32PlatformSettingsTests(UiThreadFixture ui)
             finally
             {
                 Win32PlatformSettings.KeyboardRepeatReader = previous;
+            }
+        });
+
+    /// <summary>
+    /// Whether the scroll bars hide is read when the settings are made and told only when a reading finds another value, marked as
+    /// the scroll bars only (design §13.1, "The scroll group").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A reader set by the test, put back after it, that records the value before it is given and returns false. Settings made
+    ///   with it, and a handler that records the settings' notices.
+    ///
+    /// Steps:
+    /// - Read the settings' value. Read again. Make the reader return true, and read again twice.
+    ///
+    /// Expected:
+    /// - The first read was given true (the value of a host that cannot read it); the settings held false. One notice, marked with
+    ///   the scroll bars only, after the reading that found the new value; the settings hold true.
+    /// </remarks>
+    [Fact]
+    public void ReadAgain_TheSameAutoHideScrollBars_TellsNothing_AnotherTellsOnce() =>
+        ui.Invoke(() =>
+        {
+            Func<bool, bool> previous = Win32PlatformSettings.AutoHideScrollBarsReader;
+            try
+            {
+                var befores = new List<bool>();
+                bool current = false;
+                Win32PlatformSettings.AutoHideScrollBarsReader = before =>
+                {
+                    befores.Add(before);
+                    return current;
+                };
+                using var settings = new Win32PlatformSettings();
+                var notices = new List<PlatformSettingsChanges>();
+                settings.Changed += notices.Add;
+
+                bool atStart = settings.AutoHideScrollBars;
+                settings.ReadAgain();
+                int afterSame = notices.Count;
+                current = true;
+                settings.ReadAgain();
+                settings.ReadAgain();
+
+                Assert.True(befores[0]);
+                Assert.False(atStart);
+                Assert.Equal(0, afterSame);
+                Assert.Equal([PlatformSettingsChanges.AutoHideScrollBars], notices);
+                Assert.True(settings.AutoHideScrollBars);
+            }
+            finally
+            {
+                Win32PlatformSettings.AutoHideScrollBarsReader = previous;
             }
         });
 
@@ -320,7 +373,7 @@ public sealed class Win32PlatformSettingsTests(UiThreadFixture ui)
                     reads++;
                     return current;
                 };
-                var settings = new Win32PlatformSettings();
+                using var settings = new Win32PlatformSettings();
                 using var window = new Win32Window("appearance", 200, 100) { SettingsMessageReceived = settings.ReadAgain };
                 var notices = new List<PlatformSettingsChanges>();
                 settings.Changed += notices.Add;
@@ -369,6 +422,7 @@ public sealed class Win32PlatformSettingsTests(UiThreadFixture ui)
 
         worker.Start();
         worker.Join();
+        ui.Invoke(settings!.Dispose);
 
         _ = Assert.IsType<InvalidOperationException>(thrown);
     }

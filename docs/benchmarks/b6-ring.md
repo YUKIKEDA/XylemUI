@@ -11,6 +11,8 @@ pwsh -NoProfile -File benchmarks/XylemUI.E2E/scene-runs.ps1 -Exe <dir>\XylemUI.E
 pwsh -NoProfile -File benchmarks/XylemUI.E2E/scene-runs.ps1 -Exe <dir>\XylemUI.E2E.exe -Scene "progress-ring --ring-first" -Runs 1 -Out <log>
 ```
 
+2 つの `scene-runs.ps1` は、主の作業木の `.dev/gate-exclusive.sh` の下で（ほかのビルドもゲートも走らせずに）走らせる。測る作業木の中から `bash <main>/.dev/gate-exclusive.sh <worktree> <purpose> -- timeout <s> pwsh -NoProfile -File ...` の形で呼ぶ（`.cursor/rules/workflow.mdc`「Rows side by side」）。
+
 場面は `benchmarks/XylemUI.E2E/ProgressRingCost.cs`（`progress-ring`）である。1,000 個の `Primitive.Button`（96×32、20 個ずつ 50 行）を 1,920×1,600 の窓に置き、文字は DirectWrite で描く。GPU は使わない（`IRenderTarget` は何もしない）。輪のある側では、32×32 の箱が 270 度の弧を描く。弧は、1 時間かけて動く `Animation` の値で回る。`Effect` がその値を読み、描く関数を差し替えて描き直させる。layout には触れない。時計は場面が 16 ms ずつ進める。フレームの時間は、捨てる 100 回の後の 201 回の中央値で、バイトは 1,000 フレームの合計である。
 
 `gate-exclusive.sh` の下で 6 回走らせた。順は、輪が後・先・先・後・後・先（A B B A）である。機械は 13th Gen Intel Core i5-13400F で、コードは `origin/main` の `5c435fda` にこの場面を足したものである。

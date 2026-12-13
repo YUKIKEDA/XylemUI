@@ -23,7 +23,7 @@ namespace XylemUI.E2E;
 // and press again and for the frames that only move.
 // - drag_: the slider's thumb pressed every 50 moves and moved 3 px a time over a sawtooth of its track (SliderCost.DragAt), with
 //   its value tip shown from the press (measures 1 and 5).
-// - range_drag_: the range slider's end thumb, the same way over the values 60 to 95 (measure 1).
+// - range_drag_: the range slider's end thumb, the same way over the values 60 to 93 (measure 1).
 // - dial_drag_: the dial pressed every 50 moves and moved 3 px a time over a sawtooth across its top, 20 px above its center, so
 //   each move turns the angle (measure 1).
 // - key_: Right on the slider's focused thumb, Left after 100 (measure 2).
@@ -158,7 +158,7 @@ internal static class SelectionCost
         // The slider's thumb: a press every 50 moves, then moves of 3 px over the track from its start, back at the start at the end.
         public void Drag() => DragAt(_sliderStart.X + 10, _sliderStart.Y, 280);
 
-        // The range slider's end thumb, over the values 60 to 95 of its 280 px of travel.
+        // The range slider's end thumb, over the values 60 to 93 of its 280 px of travel.
         public void RangeDrag() => DragAt(_rangeStart.X + 10 + 168, _rangeStart.Y, 96);
 
         // Across the dial's top, 20 px above its center, from 20 px left of it to 20 px right.
