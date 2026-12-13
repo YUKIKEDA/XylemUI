@@ -1,3 +1,4 @@
+using System.Numerics;
 using XylemUI.Testing;
 using XylemUI.Testing.XUnit;
 using static XylemUI.Elements;
@@ -201,6 +202,91 @@ public sealed class ScrollBarPartsTests
         {
             Assert.Equal(app.FindByRole(SemanticsRole.ListBox)[0].Node, app.Tree.Nodes.GetRef(found[0].Node).Parent);
         }
+    }
+
+    /// <summary>
+    /// A wheel over a list box or a tree with its bar allocates nothing in the steady state, with the accessibility tree made: the
+    /// bar's thumb moves and its range is read again on each frame.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A list box, or a tree, of 100 rows with a bar that always shows, scrolled to 400; the accessibility tree is made.
+    ///
+    /// Steps:
+    /// - Warm up 100 steps; then 1,000 steps in the measuring helper: a wheel of 7 down or up over the rows by the step's index, a
+    ///   settle, and the accessibility tree brought up to date. Read the position.
+    ///
+    /// Expected:
+    /// - No allocation; the position is 400 or 407.
+    /// </remarks>
+    /// <param name="tree">Whether the part is a tree (a list that nests its rows) rather than a list box.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SteadyState_WheelWithTheBar_AllocatesNothing(bool tree)
+    {
+        var bars = new ScrollBarOptions { Visibility = ScrollBarVisibility.Always };
+        IReadOnlySignal<IReadOnlyList<string>> none = Signal.Create<IReadOnlyList<string>>([]);
+        Element box = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            box = (
+                tree
+                    ? Tree(
+                        Signal.Create(Hundred),
+                        s => s,
+                        _ => none,
+                        _ => false,
+                        Signal.Create<IReadOnlySet<string>>(new HashSet<string>()),
+                        new SelectionModel<string>(SelectionMode.Single),
+                        s => s,
+                        _ => Box().Height(20),
+                        new TreeOptions<string, string> { ScrollBars = bars }
+                    )
+                    : ListBox(
+                        Signal.Create(Hundred),
+                        s => s,
+                        new SelectionModel<string>(SelectionMode.Single),
+                        Row,
+                        new ListBoxOptions<string, string> { ScrollBars = bars }
+                    )
+            )
+                .Width(200)
+                .Height(200)
+        );
+        _ = app.PumpAndSettle();
+        app.Tree.ScrollStateOf(box.Node)!.ScrollTo(new Vector2(0, 400));
+        _ = app.PumpAndSettle();
+        _ = app.AccessibilityTree();
+
+        void Step(int i)
+        {
+            app.Input.Handle(
+                new PointerInput(
+                    PointerInputKind.Wheel,
+                    100,
+                    100,
+                    PointerButton.None,
+                    PointerButtons.None,
+                    KeyModifiers.None,
+                    0,
+                    app.Time.Elapsed,
+                    PointerType.Mouse,
+                    Delta: new Vector2(0, (i & 1) == 0 ? 7 : -7)
+                )
+            );
+            _ = app.PumpAndSettle();
+            _ = app.AccessibilityTree();
+        }
+
+        for (int i = 0; i < 100; i++)
+        {
+            Step(i);
+        }
+
+        _ = PerformanceAssert.DoesNotAllocate(1_000, Step);
+
+        Assert.InRange(app.Tree.ScrollOffsetOf(box.Node).Y, 400, 407);
     }
 
     private static Element Row(ListRowLook<string> look) => Box().Height(20);
