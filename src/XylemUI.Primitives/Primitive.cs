@@ -188,6 +188,32 @@ internal static class Roles
     public static AccessibilityInfo MenuItem { get; } = new() { Role = SemanticsRole.MenuItem };
 
     /// <summary>
+    /// Gets the information of a menu's check item that is not checked, which its role writes unchecked.
+    /// </summary>
+    public static AccessibilityInfo MenuItemCheckBox { get; } = new() { Role = SemanticsRole.MenuItemCheckBox };
+
+    /// <summary>
+    /// Gets the information of a menu's checked check item.
+    /// </summary>
+    public static AccessibilityInfo CheckedMenuItemCheckBox { get; } =
+        new() { Role = SemanticsRole.MenuItemCheckBox, States = SemanticsStates.Checked };
+
+    /// <summary>
+    /// Gets the information of a menu's radio item that is not chosen, which its role writes unchecked.
+    /// </summary>
+    public static AccessibilityInfo MenuItemRadio { get; } = new() { Role = SemanticsRole.MenuItemRadio };
+
+    /// <summary>
+    /// Gets the information of a menu's chosen radio item.
+    /// </summary>
+    public static AccessibilityInfo CheckedMenuItemRadio { get; } = new() { Role = SemanticsRole.MenuItemRadio, States = SemanticsStates.Checked };
+
+    /// <summary>
+    /// Gets the information of a separator between items, which takes no focus.
+    /// </summary>
+    public static AccessibilityInfo Separator { get; } = new() { Role = SemanticsRole.Separator };
+
+    /// <summary>
     /// Gets the information of a select's box.
     /// </summary>
     public static AccessibilityInfo ComboBox { get; } = new() { Role = SemanticsRole.ComboBox };
