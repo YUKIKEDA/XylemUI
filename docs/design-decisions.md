@@ -235,7 +235,7 @@ Reason:
   中身は親の高さで押し縮められず、上に揃ったまま現れる。使う部品（行 B3 の Expander・Accordion）は、internal が見える Primitives にある。
 
 Rejected:
-  - 算法の結果の高さに毎回掛ける（行 B3 の設計の PR #1091 の試作）。列の flex は測った高さ（中身 × 倍率）を既知の高さとして渡して layout し直す（`LayoutEngine.Flex.cs` の最後の layout）ので、そこでもう一度掛かり、中身 × 倍率² になる。行 L14 のテスト（実装のブランチ `feat/1281-height-factor` の `tests/XylemUI.Core.Tests/LayoutHeightFactorTests.cs`）は、この形では 27 のうち 17 が落ちる（通る 10 は、0・1・例外 5 つ・Viewbox・aspect-ratio・最大の下の倍率 1 で、どれも倍率が 2 回掛かる場面を通らない）
+  - 算法の結果の高さに毎回掛ける（行 B3 の設計の PR #1091 の試作）。列の flex は測った高さ（中身 × 倍率）を既知の高さとして渡して layout し直す（`LayoutEngine.Flex.cs` の最後の layout）ので、そこでもう一度掛かり、中身 × 倍率² になる。行 L14 のテスト（実装の PR #1300 の `tests/XylemUI.Core.Tests/LayoutHeightFactorTests.cs`、`[Fact]` 12 と `[InlineData]` 15 の 27 件）は、この形では 27 のうち 17 が落ちる（通る 10 は、0・1・例外 5 つ・Viewbox・aspect-ratio・最大の下の倍率 1 で、どれも倍率が 2 回掛かる場面を通らない）
   - 自分の `Height`・`MinHeight`・`MaxHeight` を含む最後の高さに掛け、親が渡した高さを外側の高さとして、中身を「渡された高さ ÷ 倍率」で並べる（問い B の (A)）。flex の親は子の `Height`・`MinHeight`・`MaxHeight` を、子を測らずにスタイルから読む（`LayoutEngine.Flex.cs` の項目を作る所）。固定の高さの子に倍率を効かせるには、各親の側でも掛けることになる。Flutter の形とも違う
   - 親が高さを渡した時は、倍率を掛けずにその高さで中身を並べる。中身が flex の列なら、子が縮められる。「中身は算法が置いたまま」（1 巡目の 4）に反する
   - 中身を並べる時に、自分の `MinHeight`・`MaxHeight` も外す（Q1 の (b)。#1282 で一度設計に書いた形）。`MaxHeight` が 50 で中身が 300 の本体は高さが min(300 × t, 50) になり、t が 1/6 を超えた所で開き終わって見える。縮む flex の列では、t = 0.999 と 1 の間で子の置き場所が飛ぶ。設計は「Flutter の `loosen()` と同じ」と書いたが、`loosen()` は最大を残す（`rendering/box.dart` 215〜218 行目）
