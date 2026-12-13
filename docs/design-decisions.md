@@ -2914,6 +2914,7 @@ Rejected:
   - 押した時は繰り返しが始まるまで動かさない（行 B1 の RepeatButton と違う。C9）
   - 繰り返しの止め方と続け方を棒だけの決まりにする（C10）
   - a11y の Step と LargeStep を WinUI の値にする（キーと矢印で動く量と、支援技術に見せる量がずれる。C11）
+  - 設定の変化を、レジストリの `HKCU\Control Panel\Accessibility` を見張って知る（WinUI の古い `ScrollViewer` の形、`dxaml/xcp/dxaml/lib/DXamlCore.cpp` 4736〜4760 行目）。切り替えても `WM_SETTINGCHANGE` は届かず（オーナーが実機で確認、PR #1314 のコメント 7666983171）、オーナーは `IUISettings5::add_AutoHideScrollBarsChanged` を選んだ（PR #1314 のコメント 7667398252）
   - `.Pinned()` を internal のままにし、公開の時期を別の行で決める（行 B11 で `Absolute` が公開になり、PR #1317 で決めた公開の条件がそろった。D）
   - Core のスクロールする箱が棒を描く（Core に部品を置かない（§13.1）規則に反し、テーマが棒の見た目を変えられない。比べた 3 つも箱では描かない。Grill の 12 巡目、Issue #927）
   - OS の設定を読まず、いつも重ねて隠す（Flutter 3.47.8 と Avalonia 12.1.4 は読まない。どちらのリポジトリにも `AutoHideScrollBars` の語が無い）（「常にスクロールバーを表示する」は Windows の a11y の設定で、従わないと、それを選んだ利用者にも隠れる棒を出す。zed v1.25.3 は `ShowScrollbar::System` で読む（`crates/ui/src/components/scrollbar.rs` 43〜54・327〜337 行目、`crates/gpui_windows/src/platform.rs` 1652 行目）。同じ Grill）
