@@ -201,6 +201,14 @@ internal interface IVirtualHost : IVirtualizedFocusHost
     int OutlineCount(int index);
 
     /// <summary>
+    /// Returns the place in its table, from 1, of an item's row of the role <see cref="SemanticsRole.Row"/>
+    /// (<see cref="VirtualOptions.AccessibleRowIndex"/>): the function's, else the item's index plus 1.
+    /// </summary>
+    /// <param name="index">The item's index.</param>
+    /// <returns>The place.</returns>
+    int RowIndexOf(int index);
+
+    /// <summary>
     /// Returns a number for an item that stays the same until the accessibility tree releases it (<see cref="ReleaseOutlineId"/>): the
     /// key of the node the tree writes for an item with no row.
     /// </summary>
@@ -253,6 +261,12 @@ internal interface IVirtualHost : IVirtualizedFocusHost
     /// <param name="rect">The rectangle, in the coordinates of the box's border box with its content not scrolled, the coordinates
     /// the rows are laid out in; <see langword="null"/> hides the node.</param>
     void PlaceOverlay(Rect? rect);
+
+    /// <summary>
+    /// Takes the end of a drag or a fling of the box's scroll: a list whose rows loop comes to rest with a row at the middle
+    /// (design §3.4, "回る一覧"); any other list does nothing.
+    /// </summary>
+    void ScrollEnded();
 }
 
 /// <summary>

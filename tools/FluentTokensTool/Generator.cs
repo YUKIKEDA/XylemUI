@@ -72,8 +72,8 @@ internal static class Generator
             """
 
             /// <summary>
-            /// The colors of a <see cref="FluentTheme"/>: Fluent's alias colors (ColorTokens), its status palette (the status colors of
-            /// ColorPaletteTokens), and its status colors (ColorStatusTokens), one property for each token.
+            /// The colors of a <see cref="FluentTheme"/>: Fluent's alias colors (ColorTokens), its status palette and persona palette
+            /// (ColorPaletteTokens), and its status colors (ColorStatusTokens), one property for each token.
             /// </summary>
             public sealed partial record FluentColors
             {

@@ -63,6 +63,37 @@ public sealed class CandidateListTests
     }
 
     /// <summary>
+    /// The app's InsertAtomic is no user's edit and opens nothing; assistive technology's SetValue is the user's and opens the list
+    /// (design §13.1, "不可分の範囲の API", "a11y の SetValue"; PR #1212's questions 4 and 7).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An empty field of one line with a candidate list of six fruits filtered by their start, and the focus.
+    ///
+    /// Steps:
+    /// - InsertAtomic "a" at 0 and settle; read the popups. SetValue "b" as assistive technology does and settle.
+    ///
+    /// Expected:
+    /// - After InsertAtomic the text "a" and no popup; after SetValue the text "b", one popup, the rows "banana" and "blueberry".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task InsertAtomic_OpensNothing_AndSetValueOpens()
+    {
+        await using Candidates list = await Candidates.StartAsync();
+
+        list.Editing.InsertAtomic(new TextSelection(0, 0), "a", null);
+        _ = list.App.PumpAndSettle();
+        (string, int) inserted = (list.Text.Get(), list.App.Popups.Count);
+        Assert.True(list.App.Tree.SetAccessibilityValueFromOutside(list.Field.Node, "b"));
+        _ = list.App.PumpAndSettle();
+
+        Assert.Equal(("a", 0), inserted);
+        Assert.Equal(("b", 1), (list.Text.Get(), list.App.Popups.Count));
+        Assert.Equal(["banana", "blueberry"], list.Shown());
+    }
+
+    /// <summary>
     /// The keys move the selection and stop at the ends, Enter chooses: the list closes, the field's text takes the candidate's text,
     /// onChoose hears of it, and the write does not open the list again.
     /// </summary>
