@@ -146,7 +146,7 @@ internal sealed class AccessibilityTree(UiTree tree)
 
     /// <summary>
     /// Gets the number of children taken from the buffer that Make and Refresh copy the children they find into, for the tests: 0
-    /// between updates, since each gives back what it took.
+    /// whenever no update and no making of the tree is running, since each Make and Refresh gives back what it took.
     /// </summary>
     internal int ChildrenScratchTaken => _children.Top;
 
