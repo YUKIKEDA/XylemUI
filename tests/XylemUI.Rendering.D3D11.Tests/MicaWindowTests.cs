@@ -268,9 +268,10 @@ public sealed unsafe class MicaWindowTests(UiThreadFixture ui)
         {
             using var app = new Win32PlatformApp { UseWarp = true };
             using var core = new WindowCore(null, app.Settings, app.Clipboard, null, null, null);
+            using var settings = new Win32PlatformSettings();
 
             ArgumentOutOfRangeException thrown = Assert.Throws<ArgumentOutOfRangeException>(() =>
-                new Win32PlatformWindow(core, new Win32PlatformSettings(), "Bad", 200, 100, useWarp: true, backdrop: (WindowBackdrop)7)
+                new Win32PlatformWindow(core, settings, "Bad", 200, 100, useWarp: true, backdrop: (WindowBackdrop)7)
             );
 
             Assert.Equal("backdrop", thrown.ParamName);

@@ -271,6 +271,7 @@ internal static partial class LayoutEngine
         UiTree tree,
         NodeHandle firstChild,
         Size containerSize,
+        bool scrolls,
         in GridConstants c,
         in GridAxisLines columnLines,
         in GridAxisLines rowLines
@@ -287,6 +288,11 @@ internal static partial class LayoutEngine
             if (s.Hidden)
             {
                 HideSubtree(tree, child);
+            }
+            else if (s.Position == Position.Absolute && s.Pinned && scrolls)
+            {
+                // A pinned child is placed against the inner border edge, not the grid's lines (design §13.1, "The scroll group").
+                LayOutAbsoluteChild(tree, child, in s, containerSize, c.Border, PinnedStatic(c.Border.Left), PinnedStatic(c.Border.Top));
             }
             else if (s.Position == Position.Absolute)
             {

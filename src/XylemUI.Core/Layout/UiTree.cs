@@ -1132,13 +1132,21 @@ internal sealed partial class UiTree
 
     /// <summary>
     /// Returns how far the draw stage moves a node from its place in its parent: a virtualized list's row that stays at the viewport's
-    /// start (<see cref="IVirtualHost.StuckShift"/>) is moved along the list's axis; any other node is not.
+    /// start (<see cref="IVirtualHost.StuckShift"/>) is moved along the list's axis; a pinned child of a scroll container
+    /// (<see cref="LayoutStyle.Pinned"/>) by the container's scroll position, which cancels the translation of the container's
+    /// children; any other node is not.
     /// </summary>
     /// <param name="node">A live node.</param>
     /// <returns>The distance, in logical pixels.</returns>
     internal Vector2 StuckShiftOf(NodeHandle node)
     {
-        NodeHandle parent = Nodes.GetRef(node).Parent;
+        ref UiNode n = ref Nodes.GetRef(node);
+        NodeHandle parent = n.Parent;
+        if (n.Layout.Style.Pinned && !parent.IsNone && Nodes.GetRef(parent).Layout.Style.IsScrollContainer)
+        {
+            return ScrollOffsetOf(parent);
+        }
+
         if (parent.IsNone || VirtualHostOf(parent) is not { StickyCount: > 0 } host)
         {
             return Vector2.Zero;
@@ -1693,6 +1701,28 @@ internal sealed partial class UiTree
             // The node's box and its subtree's move for assistive technology too, as a layout that moves the node marks it.
             MarkAccessibility(node);
         }
+    }
+
+    /// <summary>
+    /// Sets the rounded rectangle cut out of a node and its subtree, from the node's border box (design §5.0, "The clip that cuts
+    /// out", row R11), in place of the one there; a width or a height of 0 cuts out nothing. Equal to the one there, nothing
+    /// changes. Another marks the node to be drawn and hit tested again, with no layout (<see cref="ChangeKind.Clip"/>).
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="box">The rectangle, in logical pixels from the top left of the node's border box.</param>
+    /// <param name="radii">The radius of each corner.</param>
+    public void SetClipOut(NodeHandle node, Rect box, CornerRadii radii)
+    {
+        // A node with no look and no cut-out is given no look for a cut-out of nothing.
+        NodeClipOut? old = Nodes.GetRef(node).Visual?.ClipOut;
+        bool empty = box.Width == 0 || box.Height == 0;
+        if (empty ? old is null : old is not null && old.Box == box && old.Radii == radii)
+        {
+            return;
+        }
+
+        VisualOf(node).ClipOut = empty ? null : new NodeClipOut(box, radii);
+        Invalidation.Invalidate(this, node, ChangeKind.Clip);
     }
 
     /// <summary>

@@ -1844,6 +1844,11 @@ Rejected:
   - 時刻だけの欄の読めない文を、Flutter の `invalidTimeLabel`（"Enter a valid time"、`material_en.arb` 382 行目）にする（設計の 5 つの文から外れる。「形式が無効です。」は時刻にも当たる。同じ PR の問い 6）
   - フォーカスが離れた時、`Field` の検証（`ValidationTiming.OnBlur`）を部品の読みより先に走らせたままにし、その順を決定として書く（1 回のフォーカスの移りで規則が 2 回呼ばれ、1 回目は読む前の古い値を見る。古い値の誤りの文が一時的に付き、読み上げられうる。読みを先にし、検証を 1 回にした。2026-12-12、Issue #1280 のコメント 7651941143）
   - 読みを先にした後、同じ値での 2 回目の検証（バッチの終わりの値の変化の Effect）を残す（規則が同じ値で 2 回呼ばれ、非同期や重い規則で無駄になる。`FieldValidation<T>` が最後に確かめた値と比べる形にした。同じ Issue のコメント 7652058475）
+  - 範囲で始まりだけを打って開いた時、開く時は欄の誤りを書かず、打った始まりも値に入れない（開くことは確定ではないので規則は単純だが、打った始まりがカレンダーに出ず、格子で選び直すことになる。2026-12-13 にオーナーが (a) の「始まりだけ取って待つ」に決めた、[Issue #1002 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1002#issuecomment-7667212471)）
+  - 範囲で始まりだけを打って開いた時、今までどおり両方を読み、空の終わりの欄を Invalid にしたまま開いて、そう設計に書く（誤りでない途中の入力に、支援技術が Invalid を読む。Flutter 3.47.8 の `showDateRangePicker` は打つ形からカレンダーへ替える時に検証しない、`material/date_picker.dart` 1558〜1582 行目。同じ決定）
+  - カレンダーで始まりの日を押して終わりを待つ間も、終わりの欄に始まりの日を出す（始まりだけを打って開いた道と見え方が違い、Flutter 3.47.8 は始まりを押すと終わりを null にする、`material/date_picker.dart` 2087〜2100 行目。2026-12-13 にオーナーが「待つ間は空、閉じたら書く」に決めた、[Issue #1002 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1002#issuecomment-7668805612)）
+  - 終わりを待つ間も、Esc で閉じた後も、終わりの欄を空にする（値は `DateRange(d, d)` なのに欄が空になり、次にフォーカスが出た時の読みで終わりの欄が Invalid になる。同じ決定）
+  - Fluent の Calendar で、選んだ日を押した時に押した見た目（`colorBrandBackgroundInvertedPressed`）を出す（選んだ日の押下も働くので受けたことは見えるが、Fluent v9 は選んだ日の `:hover`・hover の印・pressed の印を `colorBrandBackgroundInvertedSelected` のままにする、fluentui `1f59fc2` の `useCalendarDayGridStyles.styles.ts` 119〜126 行目。2026-12-13 にオーナーが (a) の「Fluent v9 に合わせる」に決めた、[PR #1359 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1359#issuecomment-7669518637)）
 
 ---
 
@@ -2021,6 +2026,7 @@ Rejected:
   - macOS への書き出しを、今の要素の MenuBar から a11y の名前で読む（名前が中身の文字をたたんだもので、題名として正しいとは限らない。問い 11）
   - 窓の中のメニューと OS のメニューを別の型で持つ（Flutter 3.47.8 の `PlatformMenuBar`、`packages/flutter/lib/src/widgets/platform_menu_bar.dart` 453 行目。Avalonia 12.1.4 の `NativeMenu`、`src/Avalonia.Controls/NativeMenu.cs` 10 行目）（アプリが同じメニューを 2 回書く。zed v1.25.3 は 1 つのデータから両方を作る（`crates/gpui/src/platform/app_menu.rs` 4〜12・76〜107 行目、`crates/title_bar/src/application_menu.rs` 55・126〜147 行目）。問い 11）
   - 実装の PR を 4 つにまとめる（待つ行がそれぞれ違い、まとめると一番遅い行まで出せない。問い 12）
+  - Theme.Fluent のメニューの項目の押下を、ハイコントラストでも明・暗と同じトークン `colorNeutralBackground1Pressed` にする（Fluent v9 `1f59fc2` は forced colors の中で `:hover` だけを Highlight にし（`packages/react-components/react-menu/library/src/components/MenuItem/useMenuItemStyles.styles.ts` 72〜83 行目）、`:hover:active` の色を forced colors で書いていない（同 62〜69 行目）ので、押している間もホバーの Highlight が続くと読む。押下は Highlight と HighlightText にすると、2026-12-13 に PR #1354 でオーナーが決定。https://github.com/YUKIKEDA/XylemUI/pull/1354#issuecomment-7668980799 ）
 
 Known inconsistency（PR #1327 のレビューの B4、2026-12-13）:
   CommandBar の帯の左右（問い 3）は端で回り、行 B5 の BreadcrumbBar の左右と NavigationView の左の形の上下は端で回らない（上の「Known inconsistency（PR #1262 のレビュー）」）。CommandBar は役 Toolbar で、同じ役の行 B1 の SegmentedButton と Fluent v9 の Toolbar に合わせた。問い 3 を聞いた時、推奨は行 B5 の前例を引いていなかった。b（WinUI に合わせて止める）を採れば行 B5 と同じになるが、同じ役 Toolbar の SegmentedButton と食い違う。CommandBarFlyout の左右は WinUI と同じく端で止め、上下は回す（提案。WinUI の `CommandBarFlyout/CommandBarFlyoutCommandBar.cpp` 1215〜1219 行目）。
@@ -2490,6 +2496,33 @@ Rejected:
   - キーの表記を行 B8 が持つ（見た目が 2 つになる。問い 17）
   - 実装を 3 つの PR にする（1 つの組の golden と a11y を PR ごとに見られない。問い 18）
   - 重ねたアバター専用の `AvatarGroupOverflow`（Primitives は見た目と用途を持たない。問い 19）
+
+Decision（抜く切り抜き、行 R11。設計の PR #1334 の問い 1〜6、[PR #1334 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1334#issuecomment-7665548802)）:
+  角丸の矩形（円を含む）の内側を消す切り抜きを、`DisplayList` と `DrawingContext` の `PushClipOut` と、要素の `ClipOut` で足す。角丸の切り抜きと同じ `MaxRoundedClips`（2）の枠を使い、抜いた範囲はヒットテストでも外れる。費用は内訳を分けて測り、大きいものから減らす（§5.0「抜く切り抜き」）。
+
+Reason:
+  行 B11 の Avatar の在席の印の周りを、Fluent v9 と同じ透明の隙間にするため（行 B11 の問い 6）。距離の符号を反転するだけで画素シェーダを変えずに描け、Avatar 200 個で CPU のフレームの p95 が §11.3 の予算に収まった（`docs/benchmarks/b11-badge-cutout.md`）。
+
+Rejected:
+  - `PushClip` に演算の引数（`ClipOp`）を足す（問い 1 の b。Skia の `clipRRect(rrect, op, doAntiAlias)`、`include/core/SkCanvas.h` 1075 行目と同じ形）（今の `PushClip` の呼び出しすべてに既定の引数が入る。Flutter 3.47.8 の dart:ui も `clipRRect` に演算を持たせない。`engine/src/flutter/lib/ui/painting.dart` 7093 行目）
+  - 要素の口を足さず、Avatar を描く関数 1 つで描く（問い 2 の b）（`DrawingContext` に画像を描く命令を公開し、画像の読み込み中と失敗の時の切り替え（§5.0.4）を Avatar の中で書き直すことになる）
+  - 要素の口だけにする（問い 2 の c）（描く関数で抜く形が書けない）
+  - `MaxRoundedClips` を 3 に上げる（問い 3 の b）（状態を持つ命令すべてで、状態の行の書き込みと `BeginState` のループが 1 回分増える。R4d で 2 に決めた測定の前提が変わる）
+  - 画像に角の半径を持たせ、画像の Avatar で角丸の切り抜きを使わない（問い 3 の c。GPUI の `paint_image`、zed v1.25.3 の `crates/gpui/src/window.rs` 5053〜5057 行目）（画像のシェーダに距離の計算が入る。別の行の仕事である）
+  - 描画だけを抜き、ヒットテストは抜かない（問い 4 の b）（今の角丸の切り抜きはヒット領域も切る。Flutter 3.47.8 の `RenderClipPath.hitTest` も切り抜きの外を当てない。`packages/flutter/lib/src/rendering/proxy_box.dart` 2009〜2016 行目）
+  - 1,000 個の場面で Draw の段の中央値を 1.0 ms 未満にすることを完了の条件にする（問い 5 の b）（抜く切り抜きの無い形がすでに 0.95〜0.96 ms で、増えをほぼ 0 にする必要がある。状態の中と外で同じシェーダを使う形は、R4d で状態の無い命令の GPU も延ばした）
+  - 任意の道（path）も抜く（問い 6 の b）（Core に道を描く命令がまだ無い。Issue #1319 の範囲の外）
+Decision（抜く切り抜きの実装の細部、行 R11 の PR #1353 の問い 1〜4。オーナーが推奨のとおりに決定、[PR #1353 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1353#issuecomment-7669152229)）:
+  抜く印は `ClipCommand.Scale` の符号で持つ（問い 1）。描く段は変換、抜く切り抜き、不透明度の順に積む（問い 2）。状態の外の形か影 1 つを、次の状態の描画に空の状態で入れる（問い 3）。値は `NodeVisual` の参照 1 つで持ち、`NodeVisual` は 200 バイトになる（問い 4）（§5.0「抜く切り抜き」の「実装」の項）。
+
+Reason:
+  `ClipCommand` は 64 バイトのままで、レンダラもシェーダも変えない。不透明度 0 のノードでも当たりを切れる。1,000 個の Avatar で描く回数が 3,002 回から 2,003 回に、Draw の段の中央値が 1.46 ms から 1.01 ms になった（`docs/benchmarks/r11-clip-out.md`）。
+
+Rejected:
+  - 演算を別のフィールドで持つ（問い 1 の b。Skia の `SkClipOp`、`include/core/SkClipOp.h` 14 行目）（`ClipCommand` が 64 バイトを超え、レンダラが状態の行に書く時に符号へ直す処理が要る）
+  - 不透明度の内側に積む（問い 2 の b）（画素は同じで、層が要る時の層の大きさだけが変わる）
+  - 2 つ以上続く形と角の無い矩形の塗りも入れる（問い 3 の b）（状態の中の塗りは矩形の覆いを計算するので、画素の一致を別に確かめる必要がある）
+  - 変換と抜く切り抜きを、まれな値の class に移す（問い 4 の b）（変換を持つノードの描く段に参照が 1 つ増える）
 
 Decision（チャートの置き場、行 CH1。Grill の 13 巡目、Issue #931）:
   チャートは、ほかの部品と同じく Primitives とテーマに置く。ゲージは行 B6 の Meter の見た目、スパークラインは行 B6 の「数値の強調」と同じくテーマだけの部品にする。

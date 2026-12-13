@@ -692,7 +692,8 @@ public sealed class WindowInputTests(UiThreadFixture ui)
     /// A node holds its input and its pseudo-states without growing past 592 bytes, and the state looks live apart from the box's
     /// look, so that a node with a background alone pays for neither (PR #319's review); the focus looks live apart from the hovered
     /// and pressed ones (row K1a), and the open look apart from the state looks (row P02d4). P02f added 16 bytes to 576: a grid
-    /// item's lines in its style (four lines of two bytes each) and the relative shift a baseline leaves out.
+    /// item's lines in its style (four lines of two bytes each) and the relative shift a baseline leaves out. R11 added 8 bytes to
+    /// the box look: the reference to the node's cut-out (<c>Element.ClipOut</c>).
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -706,8 +707,9 @@ public sealed class WindowInputTests(UiThreadFixture ui)
     ///   object made once, not a steady state that allocates nothing.
     ///
     /// Expected:
-    /// - The node is at most 592 bytes, a style at most 104, a box look at most 192, the state looks at most 344 (with the disabled
-    ///   look, row K1b, and the reference to the open look, row P02d4), and the focus looks at most 328. The rare looks are at
+    /// - The node is at most 592 bytes, a style at most 104, a box look at most 200 (192 before the cut-out's reference, row R11),
+    ///   the state looks at most 344 (with the disabled look, row K1b, and the reference to the open look, row P02d4), and the focus
+    ///   looks at most 328. The rare looks are at
     ///   most 432 (with the checked look, row B1: 224 before; with the selected look's 104 bytes, row B4, design §2.13: 328
     ///   before), and a node's input at most 120 (with the marks of Tab stops and of the focus while disabled, row B1: 112 before;
     ///   the window control's mark, row TB1, fits the padding). A pointer handler's entry is at most 32 bytes: the passive mark of
@@ -720,7 +722,7 @@ public sealed class WindowInputTests(UiThreadFixture ui)
         Assert.InRange(System.Runtime.CompilerServices.Unsafe.SizeOf<PaintStyle>(), 0, 104);
         Assert.InRange(System.Runtime.CompilerServices.Unsafe.SizeOf<PointerInput>(), 0, 64);
         Assert.InRange(System.Runtime.CompilerServices.Unsafe.SizeOf<HandlerEntry>(), 0, 32);
-        Assert.InRange(Allocated(static () => new NodeVisual()), 0, 192);
+        Assert.InRange(Allocated(static () => new NodeVisual()), 0, 200);
         Assert.InRange(Allocated(static () => new PseudoStyles()), 0, 344);
         Assert.InRange(Allocated(static () => new FocusStyles()), 0, 328);
 

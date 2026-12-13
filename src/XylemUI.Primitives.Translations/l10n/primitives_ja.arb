@@ -137,5 +137,7 @@
   "fieldRequiredError": "この項目は必須です。",
   "progressIndeterminateLabel": "不定",
   "progressPausedLabel": "一時停止",
-  "progressErrorLabel": "エラー"
+  "progressErrorLabel": "エラー",
+  "scrollBarVerticalLabel": "垂直",
+  "scrollBarHorizontalLabel": "水平"
 }

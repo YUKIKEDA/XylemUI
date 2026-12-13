@@ -366,13 +366,13 @@ public static partial class Primitive
         // The place of the tab under a point of the strip, else the last place.
         private int PlaceAt(NodeHandle strip, Vector2 point)
         {
-            // The point in the coordinates of the node that holds the tabs: less the origin of each box on the way down, plus the
-            // scroll of the viewport.
+            // The point in the coordinates of the node that holds the tabs: less the origin of each box on the way down, as the
+            // frame draws it (UiTree.StuckShiftOf), plus the scroll of the viewport.
             Vector2 at = point;
             for (NodeHandle node = List; !node.IsNone && node != strip; node = _tree.Nodes.GetRef(node).Parent)
             {
                 Rect box = _tree.Nodes.GetRef(node).Layout.Rect;
-                at -= new Vector2(box.X, box.Y);
+                at -= new Vector2(box.X, box.Y) + _tree.StuckShiftOf(node);
                 NodeHandle parent = _tree.Nodes.GetRef(node).Parent;
                 if (!parent.IsNone)
                 {

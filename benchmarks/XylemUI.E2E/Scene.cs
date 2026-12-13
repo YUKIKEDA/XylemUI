@@ -159,6 +159,7 @@ internal sealed class Scene : IDisposable
     );
 
     private ShapedGlyph[]? _brushedGlyphs;
+    private ShapedGlyph[]? _initials;
     private DisplayList[]? _lists;
     private ImageHandle[] _imageHandles = [];
 
@@ -189,6 +190,12 @@ internal sealed class Scene : IDisposable
         bool images = false
     )
     {
+        if (scopes.StartsWith("avatars", StringComparison.Ordinal))
+        {
+            BuildAvatars(frame, scopes, nested);
+            return;
+        }
+
         if (scopes.Length > 0)
         {
             BuildScopes(frame, scopes, nested);
@@ -368,6 +375,81 @@ internal sealed class Scene : IDisposable
             _ = List.DrawText(_shaper.Shape(_font, Line, _japanese), _font, 24, Atlas, 60, 30, Color.FromRgb(0xE8E8E8), Coverage, IsAliased);
         }
 
+        List.ResolveGlyphs(Atlas);
+    }
+
+    // A list of `count` avatars of Fluent v9's size 32 (row R11, docs/benchmarks/r11-clip-out.md): each a filled circle of radius 16
+    // with the initials "AB" at 12 px, or an image of 64 x 64 drawn at 32 x 32 in a circle (`-image` scopes), and a presence badge,
+    // a circle of radius 5 at the bottom right. "avatars" draws the badge over the avatar; "avatars-cutout" cuts a circle of radius 6
+    // (the badge's and Fluent's 1 px gap) out of the avatar and draws the badge after the scope; "avatars-image" draws the image
+    // in a rounded clip inside the cut-out, two of MaxRoundedClips; "avatars-image-rounded" puts the list in a rounded container,
+    // a third clip, so that each avatar is a layer. The avatars move 3 px a frame, placed as the plain scene's rectangles.
+    private void BuildAvatars(int frame, string scopes, int count)
+    {
+        bool image = scopes is "avatars-image" or "avatars-image-rounded";
+        bool cut = scopes != "avatars";
+        if (!image && scopes is not ("avatars" or "avatars-cutout"))
+        {
+            throw new ArgumentException($"No avatar scene is called {scopes}.", nameof(scopes));
+        }
+
+        Atlas.BeginFrame();
+        float scale = Window.ScaleFactor;
+        List.Reset(scale);
+        int width = (int)(Renderer.Width / scale);
+        int height = (int)(Renderer.Height / scale);
+        List.FillRect(0, 0, 40, 40, MarkerNow);
+        if (image && Images is null)
+        {
+            MakeImages();
+        }
+
+        _initials ??= _shaper.Shape(_font, "AB", TextLanguage.FromTag("en")).ToArray();
+        bool container = scopes == "avatars-image-rounded";
+        if (container)
+        {
+            List.PushClip(4, 44, width - 8, height - 48, new CornerRadii(8));
+        }
+
+        var circle = new CornerRadii(16);
+        Color fill = Color.FromRgb(0x3366CC);
+        Color ink = Color.FromRgb(0xFFFFFF);
+        Color badge = Color.FromRgb(0x13A10E);
+        for (int i = 0; i < count; i++)
+        {
+            float x = ((i * 37) + (frame * 3)) % Math.Max(1, width - 40);
+            float y = 50 + ((i * 11) % Math.Max(1, height - 90));
+            if (cut)
+            {
+                List.PushClipOut(x + 21, y + 21, 12, 12, new CornerRadii(6));
+            }
+
+            if (image)
+            {
+                List.PushClip(x, y, 32, 32, circle);
+                List.DrawImage(x, y, 32, 32, _imageHandles[i % _imageHandles.Length], new System.Numerics.Vector4(0, 0, 64, 64));
+                List.Pop();
+            }
+            else
+            {
+                List.FillRect(x, y, 32, 32, fill, circle);
+                _ = List.DrawText(_initials, _font, 12, Atlas, x + 8, y + 20, ink, Coverage, IsAliased);
+            }
+
+            if (cut)
+            {
+                List.Pop();
+            }
+
+            List.FillRect(x + 22, y + 22, 10, 10, badge, new CornerRadii(5));
+        }
+
+        if (container)
+        {
+            List.Pop();
+        }
+
+        _ = List.DrawText(_shaper.Shape(_font, Line, _japanese), _font, 24, Atlas, 60, 30, Color.FromRgb(0xE8E8E8), Coverage, IsAliased);
         List.ResolveGlyphs(Atlas);
     }
 
