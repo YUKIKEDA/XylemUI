@@ -245,7 +245,7 @@ public static partial class Fluent
             }
 
             IReadOnlySignal<FluentTheme> theme = _theme;
-            _ = Effect.Create(() => dress.Apply(theme.Get(), isSelected.Get()));
+            _ = Effect.Create(() => dress.Apply(theme.Get(), isSelected.Get(), Primitive.IconsMade(box)));
             return box;
         }
 
@@ -328,6 +328,7 @@ public static partial class Fluent
         private float _laidStroke;
         private FluentTextStyle _laidText;
         private FluentTextStyle _laidStrong;
+        private int _laidIcons;
 
         /// <summary>
         /// Initializes a new instance of the <see cref="TabDress"/> class.
@@ -365,7 +366,9 @@ public static partial class Fluent
         /// </summary>
         /// <param name="theme">The theme.</param>
         /// <param name="on">Whether the tab is selected.</param>
-        public void Apply(FluentTheme theme, bool on)
+        /// <param name="icons">The count of icons made in the tree (<see cref="Primitive.IconsMade"/>): the icons are dressed again when
+        /// it changes, so that one the content makes later takes its size, gap, and color at once.</param>
+        public void Apply(FluentTheme theme, bool on, int icons)
         {
             TabListAppearance appearance = _strip.Appearance;
             TabLooks looks = TabLooks.Of(theme, appearance, on);
@@ -409,10 +412,14 @@ public static partial class Fluent
                 _ = Box.Padding(x, y);
             }
 
-            if (!_laid || _laidGap != gap)
+            if (!_laid || _laidGap != gap || _laidIcons != icons)
             {
-                // The gap between the icon and the text (T lines 64 to 90), on the row that holds the icon in the content, and between
-                // the content and a close button.
+                // The icon 20 wide, or 24 when large (T lines 540 to 554; the owner's D4 on Issue #1089), and the gap between it and the
+                // text (T lines 64 to 90), on the row that holds the icon in the content; and the gap between the content and a close
+                // button. The size is not a token: Fluent writes the numbers.
+                float iconSize = large ? 24 : 20;
+                Primitive.SizeIcons(_shown, iconSize);
+                Primitive.SizeIcons(_reserved, iconSize);
                 Primitive.GapIcons(_shown, gap);
                 Primitive.GapIcons(_reserved, gap);
                 _ = Box.Gap(gap);
@@ -429,6 +436,7 @@ public static partial class Fluent
                 _ = Box.Border(stroke, looks.Border);
             }
 
+            _laidIcons = icons;
             (_laid, _laidOn, _laidX, _laidY, _laidGap, _laidInner, _laidStroke, _laidText, _laidStrong) = (
                 true,
                 on,
@@ -659,12 +667,12 @@ public static partial class Fluent
             float thick = theme.Sizes.StrokeWidths.StrokeWidthThick;
 
             // The focus ring of strokeWidthThick in colorStrokeFocus2 (T lines 309 to 326); the circular tabs' has a ring of
-            // colorNeutralStrokeOnBrand inside it (T lines 327 to 341), drawn as wide as the outer one, since a node's inner ring has
-            // one width. High contrast takes the theme's ring of two colors.
+            // colorNeutralStrokeOnBrand of strokeWidthThin inside it (T lines 327 to 341; the owner's D2 on Issue #1089). High contrast
+            // takes the theme's ring of two colors.
             InnerRing ring =
                 hc || appearance is TabListAppearance.Transparent or TabListAppearance.Subtle
                     ? ButtonLooks.FocusRing(theme, thick)
-                    : new InnerRing(c.ColorStrokeFocus2, thick, c.ColorNeutralStrokeOnBrand);
+                    : new InnerRing(c.ColorStrokeFocus2, thick, c.ColorNeutralStrokeOnBrand, theme.Sizes.StrokeWidths.StrokeWidthThin);
             var focus = new PaintStyle { InnerRing = ring };
             Color indicator = hc ? buttonText : c.ColorCompoundBrandStroke;
             Color indicatorHovered = hc ? buttonText : c.ColorCompoundBrandStrokeHover;
