@@ -1261,6 +1261,9 @@ Rejected:
   - 区切りの当たりの幅を 16 にする（Fluent の `useTableResizeHandleStyles.styles.ts` 23〜24 行目。両側の区画に 8 ずつ重なり、端のスクロールバーを奪う。Q8）
   - 区切りの当たりの幅を 4 にする（zed の `pane_group.rs` 22 行目。マウスでつかみにくい。Q8）
   - WinUI の色の資源（`Common_themeresources_any.xaml`）を Theme.Fluent に足して使う（トークンの組が 2 つになり、ブランドの色とハイコントラストの上書きが効かない。Q10）
+  - 文書のタブの `Compact` で、選ばれていないタブの label を幅 16 で切り取る（label がアイコンを先頭に置く約束が要り、約束を破った label は文字の端が出る。WinUI は文字の ContentPresenter だけを畳む、`TabView.xaml` 484〜490 行目。2026-12-13 にオーナーがアイコンだけを残す形に決定、https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7668631744 ）
+  - 文書のタブの `Compact` で、選ばれていないタブの label 全体を隠す（アイコンも消え、WinUI の 16 のアイコンの列が残らない。同じ決定）
+  - 文書のタブのアイコンの大きさ 16 と文字までの間 10 を、テーマが書かず XML docs に書くだけにする（値の表の 2 行がテーマで効かない。WinUI の IconBox は 16 に収めて Margin 0,0,10,0 を書く、`TabView_themeresources.xaml` 246〜247 行目。同じ決定）
 
 ## 行 B3 のテーマ: 下線のタブのアイコン（実装の 7a）
 

@@ -185,6 +185,11 @@ public static partial class Primitive
                 _ = Effect.Create(() => list.Gap(gap.Get()));
             }
 
+            if (Horizontal && settings.ShrinkTabs)
+            {
+                _ = list.MinWidth(0);
+            }
+
             (_tree, List) = (list.Tree!, list.Node);
             if (StepStates is not null)
             {
