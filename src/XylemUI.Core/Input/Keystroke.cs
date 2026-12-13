@@ -33,6 +33,7 @@ public readonly struct Keystroke : IEquatable<Keystroke>
         ("up", Key.Up),
         ("down", Key.Down),
         ("menu", Key.Apps),
+        ("back", Key.BrowserBack),
     ];
 
     /// <summary>
