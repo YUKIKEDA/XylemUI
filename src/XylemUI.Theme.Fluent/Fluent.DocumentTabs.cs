@@ -197,7 +197,7 @@ public static partial class Fluent
 
             _ = separator.Visibility(Computed.Create(() => Separates(k) ? Visibility.Visible : Visibility.Hidden));
             Computed<DocumentTabPlaces> places = Computed.Create(() => PlacesOf(k));
-            var parts = new DocumentTabParts(tab, content, label, outline, start, end, line, separator, look.CloseButton, _icons);
+            var parts = new DocumentTabParts(tab, label, outline, start, end, line, separator, look.CloseButton, _icons);
             _ = Effect.Create(() => parts.Apply(_theme.Get(), look.IsSelected.Get(), places.Get(), look.IsClosable.Get(), _widthMode));
             return tab;
         }
@@ -427,7 +427,6 @@ public static partial class Fluent
     // The nodes of one document tab, and the layout values written last.
     private sealed class DocumentTabParts(
         Element tab,
-        Element content,
         Element label,
         Element outline,
         DocumentTabFoot startFoot,
@@ -533,16 +532,22 @@ public static partial class Fluent
                 )
                 .Visibility(selected ? Visibility.Hidden : Visibility.Visible);
             bool compact = widthMode == TabWidthMode.Compact && !selected;
-            DressIcons(content, label, compact, icons);
+            DressIcons(label, compact, icons);
         }
 
-        // The label's icon, 16 with 10 before the text; in Compact, an unselected tab shows its icon alone (TX 484 to 490,
-        // TabViewItem.cpp lines 284 to 295). Until the icons under a label can be found, the label is cut to the icon's width.
-        private static void DressIcons(Element content, Element label, bool compact, List<Element> icons)
+        // The label's icons (Primitive.Icon), 16 with 10 between them and the text; in Compact, a tab that is not
+        // selected collapses all but its icons, with no room after them (TX 484 to 490, TabViewItem.cpp lines 284 to 295).
+        private static void DressIcons(Element label, bool compact, List<Element> icons)
         {
-            _ = label;
-            _ = icons;
-            _ = content.MaxWidth(compact ? DocumentTabSizes.IconSize : float.MaxValue);
+            icons.Clear();
+            Primitive.IconsUnder(label, icons);
+            foreach (Element icon in icons)
+            {
+                _ = icon.FontSize(DocumentTabSizes.IconSize);
+            }
+
+            Primitive.GapIcons(label, compact ? 0 : DocumentTabSizes.IconGap);
+            Primitive.CollapseAllButIcons(label, compact);
         }
     }
 }
