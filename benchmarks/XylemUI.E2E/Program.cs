@@ -127,6 +127,9 @@
 //                              drags and keys, the bytes per frame with a drag's press and move frames apart, and the layouts
 //   viewbox                    a viewbox the window's width stretches, over 1,012 nodes of rows of text and boxes: the input,
 //                              layout, and frame stages of a resize, its bytes, and the layouts under the viewbox (row B3)
+//   height-factor [factor|height]  a settings screen of 3,122 nodes whose one section opens by its height factor through a signal
+//                              (factor) or by its height (height): the input, layout, and frame stages, the bytes, and the layouts
+//                              (row L14)
 //   splitview                  a split view's drag over two panes of 5,000 nodes, and its arrow, Enter, and window resize over three
 //                              panes, one keeping pixels: the input, layout, watcher, and frame stages, the bytes, and the layouts
 //                              (row B3, SplitViewCost.cs)
@@ -315,7 +318,8 @@ return scenario switch
         counts: args.Contains("--counts"),
         accessText: args.Contains("--access-text"),
         tableRows: args.Contains("--table-rows"),
-        focusableBox: Option("--focusable-box", 0)
+        focusableBox: Option("--focusable-box", 0),
+        drawn: Option("--drawn", 0)
     ),
     "menu" => MenuCost.Run(),
     "listbox" => ListBoxCost.Run(),
@@ -350,6 +354,7 @@ return scenario switch
     "slider" => SliderCost.Run(),
     "selection" => SelectionCost.Run(),
     "viewbox" => ViewboxCost.Run(),
+    "height-factor" => HeightFactorCost.Run(args.Length > 1 ? args[1] : "factor"),
     "splitview" => SplitViewCost.Run(),
     "navigation" => NavigationCost.Run(args.Length > 1 && args[1] == "nosize-first"),
     "overflow" => OverflowCost.Run(),

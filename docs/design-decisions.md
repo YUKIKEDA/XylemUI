@@ -226,16 +226,21 @@ Rejected:
 
 Decision（行 L14 の Grill。2026-12-12 にオーナーが 6 つの問いすべてを推奨のとおりに決定。Issue #1281 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1281#issuecomment-7650265980 と https://github.com/YUKIKEDA/XylemUI/issues/1281#issuecomment-7650422289 ）:
   `LayoutStyle.HeightFactor`（0〜1、既定 1、範囲外と NaN は init で例外）を、中身から求めた高さにだけ掛ける。測る時にも掛ける。中身は高さが auto の時と同じに並べ、切らない。
-  自分の `MinHeight`・`MaxHeight` は倍率の後で挟み、自分の決まった高さと親が渡した高さは倍率に勝つ。internal だけで、公開のメソッドは持たない。設計書 §3.2「高さの倍率」。
+  中身は自分の `MinHeight`・`MaxHeight` の中で並べ、外すのは親が渡した高さだけである（#1300 のレビューの Q1 の (a)。Issue #1281 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1281#issuecomment-7653122044 ）。
+  倍率を掛けた高さも、padding と border の和より小さくしない（#1300 のレビューの Q2 の (a)。Issue #1281 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1281#issuecomment-7653538267 ）。
+  自分の `MinHeight`・`MaxHeight` は倍率の後でもう一度挟み、自分の決まった高さと親が渡した高さは倍率に勝つ。internal だけで、公開のメソッドは持たない。設計書 §3.2「高さの倍率」。
 
 Reason:
   Flutter の `Align` と同じく、外の制約が倍率の後で勝つ（`rendering/shifted_box.dart` 483〜489 行目）。列の flex が測った高さと layout した高さが一致し、倍率が 1 回だけ掛かる。
   中身は親の高さで押し縮められず、上に揃ったまま現れる。使う部品（行 B3 の Expander・Accordion）は、internal が見える Primitives にある。
 
 Rejected:
-  - 算法の結果の高さに毎回掛ける（行 B3 の設計の PR #1091 の試作）。列の flex は測った高さ（中身 × 倍率）を既知の高さとして渡して layout し直す（`LayoutEngine.Flex.cs` の最後の layout）ので、そこでもう一度掛かり、中身 × 倍率² になる。行 L14 のテスト（実装のブランチ `feat/1281-height-factor` の `tests/XylemUI.Core.Tests/LayoutHeightFactorTests.cs`）は、この形では 18 のうち 10 が落ちる（0・1 と例外と Viewbox の 8 つは通る）
+  - 算法の結果の高さに毎回掛ける（行 B3 の設計の PR #1091 の試作）。列の flex は測った高さ（中身 × 倍率）を既知の高さとして渡して layout し直す（`LayoutEngine.Flex.cs` の最後の layout）ので、そこでもう一度掛かり、中身 × 倍率² になる。行 L14 のテスト（実装のブランチ `feat/1281-height-factor` の `tests/XylemUI.Core.Tests/LayoutHeightFactorTests.cs`）は、この形では 27 のうち 17 が落ちる（通る 10 は、0・1・例外 5 つ・Viewbox・aspect-ratio・最大の下の倍率 1 で、どれも倍率が 2 回掛かる場面を通らない）
   - 自分の `Height`・`MinHeight`・`MaxHeight` を含む最後の高さに掛け、親が渡した高さを外側の高さとして、中身を「渡された高さ ÷ 倍率」で並べる（問い B の (A)）。flex の親は子の `Height`・`MinHeight`・`MaxHeight` を、子を測らずにスタイルから読む（`LayoutEngine.Flex.cs` の項目を作る所）。固定の高さの子に倍率を効かせるには、各親の側でも掛けることになる。Flutter の形とも違う
   - 親が高さを渡した時は、倍率を掛けずにその高さで中身を並べる。中身が flex の列なら、子が縮められる。「中身は算法が置いたまま」（1 巡目の 4）に反する
+  - 中身を並べる時に、自分の `MinHeight`・`MaxHeight` も外す（Q1 の (b)。#1282 で一度設計に書いた形）。`MaxHeight` が 50 で中身が 300 の本体は高さが min(300 × t, 50) になり、t が 1/6 を超えた所で開き終わって見える。縮む flex の列では、t = 0.999 と 1 の間で子の置き場所が飛ぶ。設計は「Flutter の `loosen()` と同じ」と書いたが、`loosen()` は最大を残す（`rendering/box.dart` 215〜218 行目）
+  - 最大だけ残し、最小は外す（Q1 の (c)。Flutter の `loosen()` と同じ形）。倍率 1 の道は最小を残すので、`MinHeight` を持つ列で `FlexGrow` の子が、t = 0.999 と 1 の間で伸び縮みする
+  - 倍率 0 なら、padding と border があっても高さを 0 にする（Q2 の (b)）。列の flex は項目の大きさを padding と border の和より小さくしない（`LayoutEngine.Flex.cs` の仮の大きさ）ので、flex と grid の項目の下限で、倍率を持つ項目だけを例外にすることになる。CSS の箱の規則から外れ、算法 3 つに枝が増える。0 まで閉じる部品は、Flutter の `Expansible` と同じく padding を内側の箱に置けば足りる
   - 幅の倍率も足す（Flutter の `widthFactor`）。使う部品が無い。要る部品が出たら、その行で足す（1 巡目の 1）
   - Flutter と同じく 0 以上で上限を置かない、または試作のとおり 0 を「指定なし」にする（1 巡目の 2）
   - 配置だけに掛け、測る時には掛けない。親が測った高さと layout した高さが食い違う（1 巡目の 3）
@@ -1890,6 +1895,8 @@ Rejected:
   - 設計の PR #1267 の問い A〜I で退けた形（https://github.com/YUKIKEDA/XylemUI/pull/1267#issuecomment-7648334849 ）: 一覧を開いている間、選んだタブの絵を開いた時の 1 回だけにする（Q18 の「選んだタブだけ毎回描く」と食い違う。問い A の (b)）。選んだタブを、部分木が変わったフレームだけ描き直す（Core に部分木ごとの変更の印が無く、新しく足すことになる。libadwaita は子の `invalidate-contents` で描き直す、`src/adw-tab-view.c` 1379〜1382 行目。問い A の (c)）。隠したタブを描くフレームだけ Scope を動かす（費用を測っていない。止めたまま描く形は 1 枚 約 0.96 ms と測った。問い B の (b)）。一度も選んでいないタブを、描くために作る（アプリのコードが走り、1 枚で 5 ms を超え 1.59 MB を割り当てる。問い C の (b)）。絵を 500 × 281 に収めて余白を付ける、または 500 × 281 で切り抜く（中身の区画が 16:9 でない時に、余白か欠けが出る。libadwaita は比から出す、`adw-tab-view.c` 1138〜1160 行目。問い D の (b)・(c)）。開いている間に窓の大きさか倍率が変わっても、開き直すまで絵を替えない（一覧を開いている間ずっと古い絵が出る。libadwaita は描き直す、同 1196〜1220・1231〜1236 行目。問い E の (b)）。開いた時に決めた順のまま描く（スクロールして見えた枠が、後の枠を待つ。問い F の (b)）。1 フレームに決まった枚数（p95 から 3 枚）を描く（1 枚の時間は機械とページで変わる。問い G の (b)）。画像の番号のシグナルをカードの見た目に渡し、見た目の側で描く（どのアプリの見た目も、枠を箱に合わせて描く同じコードを書くことになる。libadwaita も部品の中の `GtkPicture` に描く、`src/adw-tab-thumbnail.c` 599〜601 行目。問い H の (b)）。設計の 3 つ目の PR に回した残り（LC3 の口、Q1・Q19 の試作の計測、Q26、PR #1262 のレビューの残り）も PR #1267 に足す（問い I の (b)）
   - 同じ PR の問い J〜L で退けた形（https://github.com/YUKIKEDA/XylemUI/pull/1267#issuecomment-7648603292 ）: 箱と比の違う絵を、箱に収めて余白を付ける（カードごとに余白が出て、libadwaita の覆う形（`src/adw-tab-view.c` 1001〜1033 行目）と違う。問い J の (b)）。寄せをアプリが決める口を公開の API に足す（libadwaita のページごとの `thumbnail-xalign`・`thumbnail-yalign` に当たり、公開の API が 1 つ増える。問い J の (c)）。絵の要素を役 Image にし、名前を題名にする（題名がカードの ListItem と合わせて 2 度読まれる。問い K の (b)）。大きさが変わった時に古い絵を先に捨て、描き直すまで題名のカードを出す（問い E の「描き直すまでは古い絵を縮めて出す」を変えることになる。問い L の (b)）
   - 設計の PR #1262 の問い 2〜10 で退けた形（2026-12-12 にオーナーがすべて推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/pull/1262#issuecomment-7647053943 ）: 選んだキーが一覧から消えた時に隣を選ぶ（null を持たない行 B3 の規則を当てることになり、アプリの知らないうちにページが替わる。問い 2 の (b)）。隠れた項目のフォーカスを外す（キーボードの利用者が場所を見失う。問い 3 の (b)）。`ScrollState` の範囲を同じフレームの繰り返しに入れない（同じ batch で書く `LayoutSizeState` と 1 フレームずれる。問い 4 の (b)）。BreadcrumbBar の矢印を端で回す（WinUI の `controls/dev/Breadcrumb/BreadcrumbBar.cpp` 441 行目のループは端で終わる。問い 5 の (b)）。PipsPager の日本語名を WinUI の ja-JP の「ポケットベル」にする（意味が違う。問い 6 の (b)）。区分をまたぐ計測をこの PR に試作を入れて出す、または実装でだけ出す（文書の PR にコードが混ざる。Grill の「設計の PR で測る」から外れる。問い 7 の (b)・(c)）。D14 を守って Q26 を取り消す（問い 8 の (b)）。LC3 の口の形をこの PR で書く（この PR が遅れる。問い 9 の (b)）。実装の PR をもっと大きくまとめる（Core と部品の変更が 1 つのレビューに混ざる。問い 10 の (b)）
+  - `AccessibilityInfo.Current`・`Live`・`Orientation` の名前の無い値を、Platform の層で書かずに捨てるか、検査せずに native へ渡す（AccessKit の `AriaCurrent` などは `#[repr(u8)]` の enum で（`.repos/accesskit` の tag `accesskit_windows-v0.35.2` の `accesskit/src/lib.rs` 537〜546 行目）、範囲の外は Rust の未定義動作になる。捨てる形は、誤った値がアプリに知らされない。実装の 3 つ目でオーナーが init の `ArgumentOutOfRangeException` に決定、https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7650118782 ）
+  - `XylemUI.Testing` の `AccessibilityNodeInfo` に `Current` を足さず、テストが Core の internal で読む（公開のテストの API とエージェントが今のページや段を読めない。同じ決定）
 
 Known inconsistency（PR #1262 のレビュー、2026-12-12）:
   BreadcrumbBar の左右（PR の問い 5）と、NavigationView の左の形の上下（P20、PR の問い 1）は、端で回らない。WinUI に合わせた形である（`controls/dev/Breadcrumb/BreadcrumbBar.cpp` 441 行目のループは端で終わり、`NavigationView/NavigationView.cpp` 3282〜3287 行目の `FocusNextDownItem`・`FocusNextUpItem` も端で止まる）。ほかの組は端で回る。行 B1 の RadioGroup（設計書 §13.1 の 362 行目、問い 13）、行 B3 の Tabs・Stepper・SegmentedButton（665・1013・1017・1020 行目）である。Fluent v9 の `NavDrawerBody` と `Breadcrumb` の矢印も回る（`react-nav/library/src/components/NavDrawerBody/useNavDrawerBody.ts` 23〜25 行目、`react-breadcrumb/library/src/components/Breadcrumb/useBreadcrumb.ts` 74〜75 行目の `circular: true`）。問い 5 を聞いた時、(b) の欠点に「行 B3 の帯と同じにならない」と書いたが、B3 の帯は回るので、この理由は誤りだった。決定は WinUI の行に基づく。この訂正を添えて問い直し、2026-12-12 にオーナーが「(a) 回らないままにする」と答えた（https://github.com/YUKIKEDA/XylemUI/pull/1262#issuecomment-7647630891 ）。B1・B3 と Fluent v9 にそろえて回す形（問い直しの (b)）は退けた
@@ -1926,6 +1933,35 @@ Rejected:
 
 Known inconsistency（PR #1327 のレビューの B4、2026-12-13）:
   CommandBar の帯の左右（問い 3）は端で回り、行 B5 の BreadcrumbBar の左右と NavigationView の左の形の上下は端で回らない（上の「Known inconsistency（PR #1262 のレビュー）」）。CommandBar は役 Toolbar で、同じ役の行 B1 の SegmentedButton と Fluent v9 の Toolbar に合わせた。問い 3 を聞いた時、推奨は行 B5 の前例を引いていなかった。b（WinUI に合わせて止める）を採れば行 B5 と同じになるが、同じ役 Toolbar の SegmentedButton と食い違う。CommandBarFlyout の左右は WinUI と同じく端で止め、上下は回す（提案。WinUI の `CommandBarFlyout/CommandBarFlyoutCommandBar.cpp` 1215〜1219 行目）。
+
+---
+
+## ページの積み重ね（行 NS1）
+
+Decision（行 NS1 の Grill の 1 巡目、2026-12-13。オーナーが 12 の問いすべてを推奨のとおりに決定。記録は Issue #1325 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1325#issuecomment-7665019495 で、エージェントの書き起こし。PR #1328 のレビューで問い直した問 13〜16 も同じ日に推奨のとおりに決定。記録は https://github.com/YUKIKEDA/XylemUI/issues/1325#issuecomment-7665329032 。2 つの記録が書き起こしのとおりだという確認はエージェントの申告で、オーナーが申告の形で足りると決めた。束ねた問 16 を分けた問 17〜21 も同じ日に推奨のとおりに決定。記録は https://github.com/YUKIKEDA/XylemUI/issues/1325#issuecomment-7665555556 ）:
+  ページの一覧を `Signal<IReadOnlyList<T>>` で受け、行 B3 の `Stack` の上に作る。下のページは隠して Scope を止めて保つ。Alt+←・`Key.BrowserBack`・マウスの XButton1 で戻り、進む履歴は持たない。戻るボタンは別の部品 `BackButton` で、戻れない時は見せたまま使えない。ページは戻るのを止める口を持ち、結果は返さない。フォーカスは進むと中へ、戻ると元へ移す。入れ子では最も近い PageStack が受け、一覧が 1 つなら外へ渡す。止める口が止めた時は、その関数を呼んで外へは渡さない（問 13）。止めている間も戻るボタンは使え、押すと止めた口の関数を呼ぶ（問 14）。ページの外の戻るボタンは、アプリが作る `PageStackLink` で PageStack とつなぐ（問 15）。進むか戻るかは Flutter の `DefaultTransitionDelegate` と同じに見分け、並び替えだけなら動かない（問 17）。最初に見せるページはフォーカスを取らない（問 18）。実装は 4 つの PR に分ける（問 19）。公開の名前は `PageStack`・`GuardBack`・`BackButton`・`PushMotion`／`PopMotion`・`pagestack::GoBack`・文脈 `PageStack`・キー `back`・`PageStackLink`（問 20）。空の一覧は何も見せず戻れない（問 21）。動きは進むと戻るで別々に受け、PageStack は a11y の役を持たない（§13.1「ページの積み重ね」）。
+
+Rejected:
+  - 命令の形の `PushAsync`・`PopAsync`、または宣言と命令の両方を出す（Avalonia 12.1.4 の `src/Avalonia.Controls/Page/NavigationPage.cs` 892・953 行目、Flutter 3.47.8 の `Navigator.push`、`packages/flutter/lib/src/widgets/navigator.dart` 2336 行目）（履歴が部品の中に隠れ、NavigationView の選択と違う持ち方になる。保存と復元に別の口が要る。問 1）
+  - 下のページを捨てて、戻る時に作り直す、またはページごとに選ばせる（WinUI の Frame の既定、`dxaml/xcp/dxaml/lib/NavigationCache.cpp` 79・102 行目）（戻るとスクロールや入力の途中が失われる。行 B3 の `Stack` が隠して止める形をすでに持つ。問 2）
+  - 戻る入力を Alt+← だけにする、または Backspace を足す（マウスの戻るボタンとブラウザーの戻るキーが効かない。Backspace は文字の入力と衝突する。問 3）
+  - 進む履歴を持つ（WinUI の `Frame_Partial.cpp` 278 行目の `GoForwardImpl`）（ページの積み重ねは閲覧の履歴ではない。Flutter の Navigator と Avalonia の NavigationPage も持たない。問 4）
+  - PageStack が戻るボタンと題の帯を持つ（Avalonia の `PART_NavigationBar`・`PART_BackButton`、`NavigationPage.cs` 25〜26 行目）（NavigationView の `PaneHeader` に置けなくなる。帯の形をアプリが変えられない。問 5）
+  - 戻れない時に戻るボタンを隠す、または設定にする（Flutter の `packages/flutter/lib/src/material/app_bar.dart` 1013 行目、Avalonia の `NavigationPage.cs` 2065〜2067 行目）（隠すと題や周りの部品の位置が動く。NavigationView と並べた時に WinUI と違う見え方になる。問 6）
+  - 戻るのを止める口を、移る前のイベントで取り消す形にする、または持たない（Avalonia の `NavigatingFromEventArgs.Cancel`、`NavigationPage.cs` 905〜908 行目）（持たなければ、保存していない入力を失う。イベントの形は、今戻れるかを前もって渡せない。理由はこの PR で足した推論で、上流では確かめていない。問 7）
+  - 進むと `Task<T?>` を返し、戻る時の値で終える（Flutter の `Navigator.push` と `pop`、`navigator.dart` 2336・2806 行目）（宣言の形では、一覧をアプリが書くので、結果もアプリの状態で持てる。問 8）
+  - 進むと戻るでフォーカスを移さない（キーボードの利用者が、見えない下のページにフォーカスを残す。理由はこの PR で足した推論で、上流では確かめていない。問 9）
+  - 入れ子で最も近い PageStack だけが受ける（Flutter の `maybePop`、`navigator.dart` 2756〜2757 行目）（内の PageStack が根のページの時、外へ戻れない。理由はこの PR で足した推論で、上流では確かめていない。問 10）
+  - 進むと戻るで同じ 1 つの動きにする（Fluent と WinUI のページの遷移は、向きで動きが違う。理由はこの PR で足したもので、上流では確かめていない。問 11）
+  - 止める口が止めた時に、外の PageStack へ渡す、または関数を呼んだうえで外へも渡す（問 10 の答えの元の文言）（内のページが保存していない入力を理由に止めている間に外が戻り、内のページごと入力が失われる。Flutter の `maybePop` は止めた時に消費する、`packages/flutter/lib/src/widgets/navigator.dart` 5611〜5613 行目。問 13）
+  - 止めている間は戻るボタンを使えない状態にする（WinUI の `IsBackEnabled`、`controls/dev/NavigationView/NavigationView.idl` 246 行目）（利用者が、止めた理由を聞くダイアログを出せない。Flutter の `BackButton` は止めていても使える、`material/action_buttons.dart` 189・196 行目。問 14）
+  - ページの外の戻るボタンを、Context だけで探す、または Context を広く置く包み `PageStackScope` を足す（Context だけでは NavigationView の `PaneHeader` に置けない。包みは、アプリの木の形を PageStack のために変えさせる。理由はこの PR で足した推論で、上流では確かめていない。問 15）
+  - 進むか戻るかを、新しい最後のページが前の一覧にあったかだけで決める、一覧の長さで決める、またはアプリが向きを渡す（前の 2 つは、並び替えや「[a,b,c] から [a,d]」で Flutter と違う動きになる。向きを渡す形は API が 1 つ増える。Flutter は `packages/flutter/lib/src/widgets/navigator.dart` 1228〜1229・1261〜1262 行目。問 17）
+  - 最初に見せるページがフォーカスを取る（ほかの場所のフォーカスを奪うことがある。Flutter の `didAdd` の `setFirstFocus` は、囲む FocusScope にフォーカスがある時だけ効く、`packages/flutter/lib/src/widgets/routes.dart` 1697〜1700 行目。問 18）
+  - 実装を Issue の元の 3 つ（PageStack と `GuardBack` とキー、BackButton と文言、Fluent）、または Primitives 1 つと Fluent 1 つに分ける（止める口と戻るボタンを別々にレビューできない。問 19）
+  - 名前を Flutter・Avalonia・WinUI に合わせる（`Navigator`・`NavigationPage`・`Frame`、`PopScope`、`ForwardMotion`／`BackMotion`、`pagestack::Pop`、キー `browserback`、`PageStackController`）（Primitives の `Stack` と zed のキーの名前に合わせた形を選んだ。問 20）
+  - 空の一覧を誤りとして報告する（Flutter の `navigator.dart` 3807 行目）（行 B3 の `Stack` は選んだキーが無ければ何も見せず、NavigationView の中身を空にする場面で落ちない。問 21）
+  - ページの変化をライブリージョンで読ませる（フォーカスの移動で新しいページが読まれ、2 回読まれる。理由はこの PR で足した推論で、上流では確かめていない。問 12）
 
 ---
 

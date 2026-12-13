@@ -43,6 +43,13 @@ internal abstract record LayoutAlgorithm
     internal virtual LayoutAlgorithm? WithContainerAlignment(ContentAlignment? justify, ItemAlignment? align) => null;
 
     /// <summary>
+    /// Returns this layout with its main axis reversed, this same object when it is already reversed, or <see langword="null"/>
+    /// when it has no direction (anything but a flex container).
+    /// </summary>
+    /// <returns>The reversed layout, this object, or <see langword="null"/>.</returns>
+    internal virtual LayoutAlgorithm? WithReversedDirection() => null;
+
+    /// <summary>
     /// Stacks the children along the vertical axis (design §3.2: CSS block layout without margin collapsing, floats, or inline
     /// flow).
     /// </summary>
@@ -104,6 +111,15 @@ internal abstract record LayoutAlgorithm
             FlexProps props = Props with { JustifyContent = justify ?? Props.JustifyContent, AlignItems = align ?? Props.AlignItems };
             return props == Props ? this : new Flex(props);
         }
+
+        /// <inheritdoc/>
+        internal override LayoutAlgorithm WithReversedDirection() =>
+            Props.Direction switch
+            {
+                FlexDirection.Row => new Flex(Props with { Direction = FlexDirection.RowReverse }),
+                FlexDirection.Column => new Flex(Props with { Direction = FlexDirection.ColumnReverse }),
+                _ => this,
+            };
     }
 
     /// <summary>

@@ -8,7 +8,7 @@ namespace XylemUI.Tests;
 // owns the elements and runs their handlers, and the draw functions' exceptions. The text elements are tested in XylemUI.Text.Tests,
 // which loads HarfBuzz.
 [Collection(UiThreadGroup.Name)]
-public sealed class ElementsTests(UiThreadFixture ui)
+public sealed partial class ElementsTests(UiThreadFixture ui)
 {
     private static readonly Color Gray = Color.FromRgb(0x808080);
     private static readonly Color Red = Color.FromRgb(0xCC3333);
@@ -566,12 +566,12 @@ public sealed class ElementsTests(UiThreadFixture ui)
     /// Steps:
     /// - Give the box a border of 1, 2, 0, and 4 in red and the corners 1, 2, 3, and 4; read its layout and look. Give it a border
     ///   with a width of -1, then one of infinity, and read the layout. Give it the padding 1, 2, 3, 4, then one with a bottom of -1,
-    ///   one with a left of NaN, and one with a right of infinity, and read the layout.
+    ///   one with a left of NaN, one with a right of infinity, and one of -1 on all four sides, and read the layout.
     ///
     /// Expected:
     /// - The chain returns the box; the layout's border is 1, 2, 0, 4; the paint is red; the radii are 1, 2, 3, 4. Both bad widths
     ///   throw <see cref="ArgumentOutOfRangeException"/> for <c>widths</c>, and the border is still 1, 2, 0, 4. The padding is 1, 2, 3,
-    ///   4; the bad ones throw for <c>bottom</c>, <c>left</c>, and <c>right</c> and leave it.
+    ///   4; the bad ones throw for <c>bottom</c>, <c>left</c>, <c>right</c>, and <c>all</c> and leave it.
     /// </remarks>
     [Fact]
     public void BorderPaddingAndCorners_OfEachSide_WriteTheNode_AndABadWidthThrows() =>
@@ -604,6 +604,7 @@ public sealed class ElementsTests(UiThreadFixture ui)
                 Assert.Equal("bottom", Assert.Throws<ArgumentOutOfRangeException>(() => box.Padding(0, 0, 0, -1)).ParamName);
                 Assert.Equal("left", Assert.Throws<ArgumentOutOfRangeException>(() => box.Padding(float.NaN, 0, 0, 0)).ParamName);
                 Assert.Equal("right", Assert.Throws<ArgumentOutOfRangeException>(() => box.Padding(0, 0, float.PositiveInfinity, 0)).ParamName);
+                Assert.Equal("all", Assert.Throws<ArgumentOutOfRangeException>(() => box.Padding(-1)).ParamName);
                 Assert.Equal(padding, scene.Tree.Nodes.GetRef(box.Node).Layout.Style.Padding);
                 return box;
             });

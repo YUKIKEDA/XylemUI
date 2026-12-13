@@ -1061,7 +1061,7 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
     5. **たたんだ主の区画の範囲（問い 18）:** 値は見えている大きさの 0 で、最小を 0 まで広げた、今届く範囲を出す（問い 2 と同じ考え）
     6. **重みの和が 0 の時の動き（問い 20。[PR #1287 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1287#issuecomment-7652523377)）:** 重みの和が 0 の時に区切りを動かしたら（ドラッグとキー）、最初に区切りが動いた時に、見えている重みの区画すべてのシグナルに 1 を書き、それから動かす。動かない押下、クリック、ダブルクリックは書かない（動きではないので）。これは問い 11 の例外で、動く区切りが両側の 2 つの区画のシグナルの外に書くのは、この時だけである。書かないと、動かした 2 つの区画の重みが 0 でなくなり、ほかの重み 0 の区画が幅 0 へ跳ぶ。Escape で取り消すと、1 を書いた区画をドラッグの前の値に戻す（NaN のような数でない値も、そのまま戻す）。ドラッグの途中でキーが区切りを動かしても、戻すのはドラッグの前の値である（[PR #1287 のレビュー](https://github.com/YUKIKEDA/XylemUI/pull/1287#issuecomment-7653608719) の B17・B18）
     7. **1 を書いた区画のダブルクリック（問い 21。[PR #1287 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1287#issuecomment-7653111486)）:** 問い 20 で 1 を書いた区画は、ダブルクリックで戻す大きさ（作った時の大きさ）も 1 にする。ダブルクリックで両側の 2 つが 0 に戻り、ほかの 1 の区画の横で幅 0 へ跳ぶことが無い。1 巡目の 9 はそのままで、Escape で取り消すと、戻す大きさも元に戻す。zed はダブルクリックで全部の区画を重み 1 にする（`pane_group.rs` 1559〜1561 行目）
-- **Expander（9 巡目。形は 1 巡目の 11 で決定）:** `Signal<bool>` で開け閉めし、閉じた中身は保ったまま隠す（Flutter の `Expansible.maintainState` の既定 true）。向きは `Down` と `Up` で（WinUI の `Expander.idl` 46〜50 行目）、横の向きは持たない（横に開いて場所を取る区画は SplitView のたたむ動きと行 B5 の NavigationView が持つ）。開く前に取り消す口は持たない（WinUI の `ExpanderExpandingEventArgs` も何も持たない、`Expander.idl` 55〜58 行目）。開け閉めの高さは、中身を切り抜く箱に倍率（行 L14 の `LayoutStyle.HeightFactor`、0〜1）を付け、その値を動かす。倍率は、その layout で求めた中身の高さに掛ける（3 巡目の 1 で決定、Flutter の `Expansible` の `Align(heightFactor:)` と同じ形。下の「3 巡目で決めたこと」の 1）。倍率がどの高さに掛かり、何が倍率に勝つかは §3.2「高さの倍率」（行 L14）にある。倍率は中身を切らないので、Expander は中身を包む箱に `Overflow.Clip` を付ける
+- **Expander（9 巡目。形は 1 巡目の 11 で決定）:** `Signal<bool>` で開け閉めし、閉じた中身は保ったまま隠す（Flutter の `Expansible.maintainState` の既定 true）。向きは `Down` と `Up` で（WinUI の `Expander.idl` 46〜50 行目）、横の向きは持たない（横に開いて場所を取る区画は SplitView のたたむ動きと行 B5 の NavigationView が持つ）。開く前に取り消す口は持たない（WinUI の `ExpanderExpandingEventArgs` も何も持たない、`Expander.idl` 55〜58 行目）。開け閉めの高さは、中身を切り抜く箱に倍率（行 L14 の `LayoutStyle.HeightFactor`、0〜1）を付け、その値を動かす。倍率は、その layout で求めた中身の高さに掛ける（3 巡目の 1 で決定、Flutter の `Expansible` の `Align(heightFactor:)` と同じ形。下の「3 巡目で決めたこと」の 1）。倍率がどの高さに掛かり、何が倍率に勝つかは §3.2「高さの倍率」（行 L14）にある。倍率は中身を切らないので、Expander は中身を包む箱に `Overflow.Clip` を付ける。倍率を掛けた高さは padding と border の和より小さくならない（§3.2「高さの倍率」の「値」）ので、倍率と `Overflow.Clip` を持つ箱には padding も border も付けず、中身の余白はその内側の箱に置く（Flutter の `Expansible` も、余白を `Align(heightFactor:)` の内側に置く。`widgets/expansible.dart` 465〜467 行目）
   - **閉じた中身（4 巡目の 7 で決定。PR #1091 のレビューの O1）:** 中身（`content`）は初めて開いた時に作り、以後は保つ。閉じ終えたら中身の箱を `Hidden` で隠し、中身の Scope を止める（`Scope.Pause`。Stack と同じ）。開け閉めの間は隠さず、倍率を 0 と 1 の間で動かす。閉じ終えた時は `Hidden` にするので、倍率 0 のまま止めることはない。倍率だけで閉じると、Tab とナレーターが高さ 0 の中身に届くためである。Flutter の `Expansible` も、閉じ終えた中身を `Offstage` で隠し、`TickerMode` で止める（`widgets/expansible.dart` 454〜459 行目）。閉じている中身を作らないのは、Flutter の `ExpansionTile` の既定（`maintainState` が false、`material/expansion_tile.dart` 131 行目）と同じである。Accordion の区画も同じにする
 - **Accordion（9 巡目。閉じ方は 1 巡目の 12 で決定）:** 1 つだけ開く形（`Signal<TKey?>`）と、いくつも開く形（キーの集合）を持つ。1 つだけ開く形で開いている見出しを押すと閉じ、全部が閉じた状態（null）を許す（Flutter の `ExpansionPanelList.radio`、`material/expansion_panel.dart` 358 行目）。`Collapsible = false` では閉じず、上の a11y の表のとおり示す（Fluent v9 の既定、`useAccordion.ts` 55〜56 行目）。区画は Expander と同じく閉じた中身を保つ
 - **GroupBox（9 巡目）:** 見出しで名前の付く Group で、見出しにアクセスキーを持つ。アクセスキーは見出しの文字の書き方（§13.1「窓全体のアクセスキー・Label・メニューバー」）で付け、押すと中の最初のフォーカスできるノードへ動く
@@ -1569,7 +1569,7 @@ public sealed record CheckRowOptions
 
 - **部品:** NavigationView、BreadcrumbBar、PipsPager、PagerControl、ステータスバー（`StatusBar`）、タブの一覧（TabOverview）を、Primitives とテーマの両方に置く。Pivot と SelectorBar は部品を作らず、行 B3 の `TabStrip` を指す名前にする（9 巡目、Q25 で決定。下の「Pivot と SelectorBar」）。タイトルバーは行 TB1 の `TitleBar`、ページの積み重ねは行 NS1 である
 - **前に要る行:** 行 B3 の Stack・`TabStrip`・SplitView、行 B4 のツリーの受け方、行 B7 の Drawer と Flyout、行 B9 の NumberBox と検索の欄、行 P02d2 の Select、テーマの土台（行 TH1〜TH3）、a11y の役と状態（行 AX1）、キーマップ（行 KM1a〜KM3）、部品の文言（行 LC4）。どの実装の PR が、どの行を待つかは下の「実装の PR の分け方」に書く
-- **Core に足すもの:** 3 つある。ノードの layout の後の大きさをシグナルで読む口（`LayoutSizeState`、Q19）と、その値を書いた後に木が変わった時の同じフレームの layout のし直し（Q20）は §3.4.1「layout が出す値を Signal に書く時」と §2.10 に書く。収まらない子を隠す仕組み（Overflow、Q12）は、行 B8 の 11 巡目の案 a の形で、下の「Overflow の仕組み」に書く。「今のページ」の a11y の値（`SemanticsCurrent`、Q17）は §4.4.1「行の例外」に書く
+- **Core に足すもの:** 3 つある。ノードの layout の後の大きさをシグナルで読む口（`LayoutSizeState`、Q19）と、その値を書いた後に木が変わった時の同じフレームの layout のし直し（Q20）は §3.4.1「layout が出す値を Signal に書く時」と §2.10 に書く。収まらない子を隠す仕組み（Overflow、Q12）は、行 B8 の 11 巡目の案 a の形で、下の「Overflow の仕組み」に書く。「今のページ」の a11y の値（`SemanticsCurrent`、Q17）は §4.4.1「行の例外」に書く。名前の無い値の検査（`Live` と `Orientation` にも足す）と、`XylemUI.Testing` の `AccessibilityNodeInfo.Current` は、実装の 3 つ目でオーナーが決めた（[Issue #1258 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7650118782)。§4.4.1「行の例外」、§12.5）
 
 ```csharp
 // XylemUI.Core の Elements に足す。形は Q19 で決定（ScrollState と同じ、付ける状態の形）。§3.4.1「layout が出す値を Signal に書く時」
@@ -1592,7 +1592,7 @@ public static Element OverflowKeep(this Element item, IReadOnlySignal<bool> keep
 
 // XylemUI.Core の Accessibility に足す。7 つの値は Q17 で決定。§4.4.1「行の例外」
 public enum SemanticsCurrent : byte { None, True, Page, Step, Location, Date, Time }
-// AccessibilityInfo に足す: public SemanticsCurrent Current { get; init; }   // None は書かない
+// AccessibilityInfo に足す: public SemanticsCurrent Current { get; init; }   // None は書かない。名前の無い値は ArgumentOutOfRangeException（実装の 3 つ目で決定）
 ```
 
 ```csharp
@@ -1886,7 +1886,8 @@ public sealed record TabOverviewOptions
   11. **TabOverview（Q29〜Q32）:** 20 タブと 50 タブ、100・150・200 %。開いてから全部の絵を描き終えるまでの各フレームの段ごとの時間（隠したタブの layout、表示リストを作る、枠に描く、GPU）と、その中の絵を描く時間が、問い G の規則のとおり、和が約 4 ms に達した枚で止まること（約 4 ms に最後の 1 枚を足した長さを超えないこと。Q30・問い G）。描き終えた後の一覧のフレームの時間と割り当て 0（Q32。#1259 は CPU 3〜5 µs、GPU 0.06〜0.18 ms）と、選んだタブを描き直すフレームの時間と割り当て 0（問い A）。開いている間に窓の大きさを変えた後、描き直し終えるまでの各フレームの時間（問い E）。一覧を閉じた後に、GPU のメモリとプライベートメモリが開く前に戻ること（Q29）
   - 1・2 は、Grill（Q1・Q19）が「設計の PR で測る」とした。この設計の PR は文書だけなので、設計の 3 つ目の PR で使い捨ての試作で測ってオーナーに出し（Q26 と同じ PR）、Core の実装の PR（下の 1）で同じ場面を本物のコードで測り直す（PR の問い 7 で決定）
 - **確かめ方:** 入力は §12.4 のキーとポインタの注入で入れる
-  - `XylemUI.Core.Tests`: `LayoutSizeState` の書く時と等しい値を書かないこと、付け替え、同じフレームの layout の繰り返しと上限、木を変える Effect が読む `ScrollState` の範囲と `VisibleRange` も同じフレームで繰り返されること（PR の問い 4）、Overflow の両方の向きと `OverflowKeep`、隠した子が描かれず当たらず Tab で止まらず a11y の木に無いこと、`SemanticsCurrent` の 7 つの値が節に書かれること
+  - `XylemUI.Core.Tests`: `LayoutSizeState` の書く時と等しい値を書かないこと、付け替え、同じフレームの layout の繰り返しと上限、木を変える Effect が読む `ScrollState` の範囲と `VisibleRange` も同じフレームで繰り返されること（PR の問い 4）、Overflow の両方の向きと `OverflowKeep`、隠した子が描かれず当たらず Tab で止まらず a11y の木に無いこと、`SemanticsCurrent` の 7 つの値が節に書かれること、`Current`・`Live`・`Orientation` の名前の無い値が `ArgumentOutOfRangeException` になること
+  - `XylemUI.Testing.Tests`: `AccessibilityOf` が `Current` を返すこと
   - `XylemUI.Primitives.Tests`: キーの表の各行（修飾キーごと、端の動き）、Shift の付いた形（Shift+Tab が Tab の逆に入ること、表の矢印・Home・End・Enter・Space に Shift が付いた時はどの部品も受けず、キーが祖先へ渡ること。[レビューの後の 8 項の問い](https://github.com/YUKIKEDA/XylemUI/pull/1262#issuecomment-7647650335)）、モードの区分と閾値、開閉の状態の 3 つの規則（Q21）と「利用者が閉じた」の印の付け外し、上の形で `PaneOpen` を読まず書かないこと（P12）、Drawer の Esc と背景の押下で閉じること（Q2）、Drawer で子を持たない項目を選ぶと閉じること、子の Flyout が子を持たない項目を選んだ時だけ閉じること（P14）、選択の null と選んだキーが一覧から消えると null になること（PR の問い 2）、隠れた項目のフォーカスが「その他」のボタンへ移ること（PR の問い 3）、子を持つ項目の押下と祖先の印、上の形のあふれの入れ替え、BreadcrumbBar の隠す順と最後の項目の押下、PipsPager の `MaxVisiblePips`・`Wrap`、PagerControl の 4 つの形と `Auto` の閾値と番号の列の省き方と -1、a11y の表の役と状態と関係
   - 「範囲を読んだ Effect の木の変化は次のフレームに回る」形を前提にした既存のテストは、Core の実装の 1 つ目で調べると無かった。`XylemUI.Core.Tests` の `ScrollRangeReuseTests` は範囲を書く回数と値だけを確かめ、木を変える Effect を持たない。`XylemUI.Desktop.Tests` の `VirtualListTests` も、範囲を読む Effect で木を変えない。同じフレームの期待は、`XylemUI.Core.Tests` の `LayoutSizeTests` に足した（範囲と `VisibleRange` を読む Effect の場合を含む）
   - `XylemUI.Desktop.Tests`: UIA のクライアントで、項目の AriaProperties の `current=page`、Stepper の段の `current=step`、PipsPager の点の SelectionItem を読む
@@ -1907,6 +1908,74 @@ public sealed record TabOverviewOptions
   - 1・2・3 は互いにファイルが重ならないので、別々の worktree で並べて進める。設計の 2 つ目の PR（PR #1267、TabOverview の絵の仕組み）と 3 つ目の PR（LC3 の文を分ける口、Q1・Q19 の試作の計測、Q26 の計測）は、スパイク #1259 の後に、1〜3 と並べて進める（3 つ目に分けたのは PR #1267 の問い I で決定）
   - 設計の 3 つ目の PR は、この PR のレビューが挙げた、まだ書いていない動きも、上流を読んで書く: 上の形での見出し・区切り・`FooterItems`・`PaneHeader`・`PaneFooter` の置き方、TabOverview のポインタの押下、探す欄と `CreateTab` のボタンの a11y
 - **名前のある行が決めること:** 項目ごとのあふれる優先の順は行 B8（設計の PR #1327 の問い 1 で決定、実装の 3 つ目で入れる）、ページの積み重ねと戻るボタンは行 NS1、右から左の左右の入れ替えは行 P03b、NVDA での読み上げは行 Q27、AccessKit の LandmarkType は行 AX2 で出る
+
+**ページの積み重ね（行 NS1。Grill は 11 巡目（Issue #918）と、行 NS1 の Grill の 1 巡目（Issue #1325））:** ページを積んで進み、戻るボタンと戻るキーで前のページへ戻る部品である。ナビゲーションの組（行 B5）の NavigationView には入れない（11 巡目）。NavigationView の各中身の中に置く（上の「ナビゲーションの組」の「中身」）。1 巡目の 12 の問いは、2026-12-13 にオーナーがすべて推奨のとおりに決めた（[記録](https://github.com/YUKIKEDA/XylemUI/issues/1325#issuecomment-7665019495)。エージェントの書き起こしである）。PR #1328 のレビューで問い直した問 13〜16 も、同じ日にオーナーがすべて推奨のとおりに決めた（[記録](https://github.com/YUKIKEDA/XylemUI/issues/1325#issuecomment-7665329032)。Issue の記録を正とする）。2 つの記録が書き起こしのとおりだという確認は、エージェントの申告である。オーナーは、セッションの中で選択肢として答えた記録を正とし、申告の形で足りると決めた（PR #1328 の再レビューの B3。[記録](https://github.com/YUKIKEDA/XylemUI/issues/1325#issuecomment-7665555556)）。下では、その項に「問 N で決定」と書く。問 16（名前、見分け方、分け方をまとめて「提案のとおり」）は束ねた問いだったので、決定とは見ず、問 17〜21 として代案を付けて聞き直した（再レビューの B5）。オーナーは同じ日に、すべて推奨のとおりに決めた（[記録](https://github.com/YUKIKEDA/XylemUI/issues/1325#issuecomment-7665555556)）。
+
+比べた版と読み方は、Flutter 3.47.8、Avalonia 12.1.4、zed v1.25.3 が手元の `.repos/` の tag（`git show HEAD:`）、WinUI が `.repos/microsoft-ui-xaml` のコミット `3f2cbed9` である。WinUI のパスは `controls/dev/` か `dxaml/xcp/dxaml/lib/` から、Flutter は `packages/flutter/lib/src/` から、Avalonia は `src/Avalonia.Controls/` から書く。
+
+```csharp
+// XylemUI.Primitives の Primitive に足す。形（一覧を Signal で受けて Stack の上に作る）は問 1、PageStackLink でつなぐことは問 15 で決定。
+// 名前は問 20 で決定。PageStack・PageStackOptions の動き・PageStackActions・PageStackContext は、実装の作業用のブランチ
+// （feat/1325-ns1-page-stack）で実装してコンパイルした。GuardBack・BackButton・PageStackLink・Link は、仮の本体を置いて型の検査だけを通した
+public static Element PageStack<T, TKey>(Signal<IReadOnlyList<T>> pages, Func<T, TKey> key,
+    Func<IReadOnlySignal<T>, Element> content, PageStackOptions? options = null) where TKey : notnull;
+public static void GuardBack(IReadOnlySignal<bool> canGoBack, Action blocked);   // 問 7 の口
+public static Element BackButton(Element content, PageStackLink? link = null);   // 問 5・6・15。見た目（矢印）はテーマが content に渡す
+
+public sealed class PageStackLink { }   // 問 15。アプリが作り、PageStack と BackButton に同じものを渡す
+
+public sealed record PageStackOptions   // 問 11・15
+{
+    public PageStackLink? Link { get; init; }      // ページの外の BackButton とつなぐ。null は Context だけで探す
+    public ShowMotion? PushMotion { get; init; }   // 新しいページへ進む時。null は動かさない
+    public ShowMotion? PopMotion { get; init; }    // 一覧にあったページへ戻る時。null は動かさない
+}
+
+public static class PageStackActions   // 問 3・20
+{
+    [Action("pagestack::GoBack")] public sealed class GoBack : IAction;
+}
+
+public static class PrimitiveKeyBindings { public const string PageStackContext = "PageStack"; }
+```
+
+- **決まっていること（11 巡目、Issue #918）:** 戻るボタンは行 B1 の Button を使う。この行の文言とその訳を、行 LC4 の辞書に足す。英語は Flutter の material の `backButtonTooltip`（"Back"）で、WinUI の NavigationView の戻るボタンの名前と同じである（`NavigationView/Strings/en-us/Resources.resw` 140〜141 行目）。訳は Flutter の ARB から取り込む（§4.11「取り込みの道具」）
+- **API の形（問 1 で決定）:** 宣言の形にする。ページの一覧を `Signal<IReadOnlyList<T>>` で受け、最後の項目のページを見せる。中身は行 B3 の `Stack` に、一覧と「最後の項目のキー」を渡して作る。戻るボタンと戻るキーは、一覧の最後を取り除いてシグナルに書く。Flutter の `Navigator.pages` と `onDidRemovePage`（`widgets/navigator.dart` 1586・1674 行目）の形である。履歴がアプリの値なので、NavigationView の選択（行 B5）と同じく `Signal` で持ち、保存と復元も値の読み書きで済む。採らない案は、命令の `PushAsync`・`PopAsync`（Avalonia の `Page/NavigationPage.cs` 892・953 行目）と、両方を出す形（Flutter）
+  - キー（行 B3 の `Stack` に合わせた）: `Stack` と同じく `Func<T, TKey> key` を受け、ページのキーは互いに違う。ページを、一覧の中の位置ではなくキーで見分けるので、下のページを差し替えても、同じキーのページは作り直さない
+  - 空の一覧（問 21 で決定）: 何も見せず、戻れない。最初のページを積むと、そのページを見せる
+- **下のページ（問 2 で決定）:** 行 B3 の `Stack` のとおり、隠して（`Hidden`）Scope を止める（`Scope.Pause`）。戻ると、離れた時の状態のまま見える。一覧から取り除いたページだけ、Scope を捨てる。Flutter のルートの `maintainState` は既定で true（`widgets/routes.dart` 2394 行目）で、Avalonia は下のページを論理の木に残す（`NavigationPage.cs` 837〜842 行目）。WinUI の Frame は既定でページをキャッシュしない（`NavigationCache.cpp` 79・102 行目の `NavigationCacheMode_Disabled`）
+- **キー（問 3・4・10・13 で決定）:**
+
+  | 入力 | 働き | 置き場所 | 上流 |
+  | --- | --- | --- | --- |
+  | Alt+←、`Key.BrowserBack` | 戻る | PageStack の文脈のキーマップの行と動作 `PageStackActions.GoBack`（KM2 の規則） | Avalonia `NavigationPage.cs` 2163 行目、zed `assets/keymaps/default-windows.json` 516〜518 行目 |
+  | マウスの XButton1 | 戻る | 部品のポインタのハンドラ（キーマップはマウスのボタンを持たない） | WinUI `NavigationView/NavigationView.cpp` 3641〜3642 行目 |
+
+  - 進む履歴（Alt+→、XButton2）は持たない（問 4）。ページの積み重ねで、閲覧の履歴ではない。Flutter の Navigator と Avalonia の NavigationPage も持たない
+  - 入れ子では、フォーカスから最も近い PageStack が受ける。戻れなければ（一覧が 1 つ）、外の PageStack へ渡す（問 10）。問 7 の口が止めた時は、止めた口の関数を呼び、外へは渡さない（問 13。問 10 の答えの「または問 7 の `can` が false」を、この答えで変えた）。渡すのは、動作のハンドラが `Propagate()` を呼ぶ形である（§7「既定のキーと動作」の行 KM2b の、部品が受けられない動作は受けずに次へ進む形。`OnActionsOf<T>` の `can` は `CanDispatch` が聞くだけで、経路は変えない）。XButton1 も、一覧が 1 つなら止めずに外へ進み、問 7 の口が止めた時は、止めた口の関数を呼んで外へは進まない（問 13）
+  - 止めた時に外へ渡さないのは、内のページが保存していない入力を理由に止めている間に外の PageStack が戻ると、内のページごと入力が失われるためである（PR #1328 のレビューの B2）。Flutter の `maybePop` も、止めた時に `onPopInvokedWithResult(false)` を呼んで消費する（`widgets/navigator.dart` 5611〜5613 行目）
+  - Alt+← と `Key.BrowserBack` の文字の形（問 20 で決定）: キーマップの行は `alt-left` と `back` と書く。`back` は zed の Windows のキーマップの名前である（`default-windows.json` 516 行目）。`Keystroke` の名前の表に `back`（`Key.BrowserBack`）を足す
+- **戻るボタン（問 5・6・14・15 で決定）:** PageStack とは別の部品 `BackButton` にし、アプリが置く（NavigationView の `PaneHeader` か中身の側）。最も近い PageStack を Context で探す。Flutter の `BackButton` も最も近い Navigator に `maybePop` する（`material/action_buttons.dart` 189・196 行目）。戻れない時は、見せたまま使えない状態にする。WinUI の NavigationView の `IsBackEnabled`（`NavigationView/NavigationView.idl` 246 行目）と同じで、周りの位置が動かない
+  - PageStack は、Context を自分のページの中に置く。ページの外（NavigationView の `PaneHeader`）に置く戻るボタンには、アプリが `PageStackLink` を作り、`PageStackOptions.Link` と `BackButton` の `link` に同じものを渡す（問 15）。`link` を省くと Context で探す。WinUI でも、アプリが NavigationView の `BackRequested` で Frame を戻し、ボタンとスタックをアプリがつなぐ
+  - 問 7 の口が止めている間も、戻るボタンは使える状態のままで、押すと止めた口の関数を呼ぶ（問 14）。Flutter の `BackButton` も、押すと `maybePop` するだけで、`PopScope` が止めていても使える（`material/action_buttons.dart` 189・196 行目）。使えない状態にするのは、戻れるページが無い時だけである（問 6）
+- **戻るのを止める口（問 7 で決定）:** ページが「今戻ってよいか」のシグナルと、止めた時に呼ぶ関数を登録する。Flutter の `PopScope`（`widgets/pop_scope.dart` 125・165 行目）の形である
+  - 登録（Flutter の `PopScope` に合わせた）: ページの中身の Scope の中で `GuardBack(canGoBack, blocked)` を呼ぶ。登録は、呼んだ Scope が捨てられると外れる。1 つのページに複数あれば、すべてが true の時だけ戻る（Flutter の `PopScope` の `canPop` と同じ、`widgets/pop_scope.dart` 158〜160 行目）。ページの外で呼ぶと `InvalidOperationException` を投げる
+  - 止めるのは、戻るキー、XButton1、戻るボタンの戻り方だけである。アプリが一覧のシグナルを自分で書くのは止めない（Flutter の `Navigator.pop` も `PopScope` を通らない）
+- **結果（問 8 で決定）:** 部品は結果を返さない。ページの値と結果はアプリの状態で持つ
+- **フォーカス（問 9 で決定）:** 進むと、新しいページの最初のフォーカスできるノードへ移す。戻ると、そのページで最後にフォーカスしていたノードへ戻す。Flutter は、ルートごとの FocusScope にフォーカスを移す（`widgets/routes.dart` 1691〜1700 行目）
+  - 「最初のフォーカスできるノード」（行 B3 の Stack と Tabs の、中身へフォーカスを移す形（1 巡目の 4）に合わせた）: Tab の順で最初のノードである（`FocusManager.FocusFirstIn`）。無ければ、フォーカスはどこにも移らない
+  - 戻す元のノードの持ち場所（同じく行 B3 に合わせた）: `Stack` が子ごとに持つ「最後にフォーカスしていたノード」（子の `FocusIn` で書く）を使う。行 B3 の Tabs が中身へフォーカスを戻す時と同じ持ち場所である
+  - 最初に見せるページは、フォーカスを取らない（問 18 で決定）。PageStack を作る時に見せるページは、まだ窓に無く、フォーカスを取れない。窓を開いた時のフォーカスは、アプリが決める
+- **動き（問 11 で決定）:** Primitives は既定で動かさず、行 B3 の `StackOptions.Motion` と同じ口を、進むと戻るで別々に受ける。値は Fluent のテーマの PR で、WinUI のページの遷移から写す。値を決めるのはこの行の 3 つ目以降の PR で、行 NS1 の中で終わる
+  - 進むか戻るか（問 17 で決定）: Flutter の `DefaultTransitionDelegate` と同じに見分ける（`widgets/navigator.dart` 1228〜1229・1261〜1262 行目）。新しい最後のページが前の一覧に無ければ進む（`PushMotion`）。前の最後のページが一覧から消え、新しい最後のページが前の一覧にあれば戻る（`PopMotion`）。どちらでもない時（前の最後のページが一覧に残ったまま、別のページが最後へ動いただけの時）は、動かずにすぐ切り替える（Flutter の `markForAdd`）。一覧から取り除いたページは、Scope をすぐ捨てるので、戻る時に動くのは、下から出てくるページだけである
+- **a11y（問 12 で決定）:** PageStack は役を持たない（行 B3 の Stack と同じ）。隠したページは a11y の木から外れる。ページの変化は、フォーカスの移動で読まれる。戻るボタンは役 Button、名前は上の文言である
+- **測ること:** 1,000 ノードのページを 10 枚積んだ時の、進むと戻るのフレームの時間と割り当て（隠したページは layout も描画もしない）。戻るキーのフレームの割り当て 0
+- **実装の PR の分け方（問 19 で決定。PR #1328 のレビューの O4 で見直した）:**
+  1. Primitives: PageStack、`PageStackOptions`（動き）、フォーカス、戻るキーのキーマップの行と XButton1（問 1〜4・9〜12）
+  2. Primitives: `GuardBack`（問 7・13）
+  3. Primitives: BackButton、`PageStackLink`、文言（問 5・6・14・15）。行 LC4 の辞書に `backButtonTooltip` を足す
+  4. Theme.Fluent: 戻るボタンの見た目、動きの値、golden、Narrator での実機の確認
+- **範囲の外:** NavigationView そのものは行 B5。右から左での矢印の向きと Alt+→ の入れ替えは行 P03b
 
 **状態と知らせの組（行 B6。Grill は 6・11・13 巡目（Issue #910・#918・#931）と、行 B7 の Grill の 1 巡目の 16（Issue #1065）、行 PP1 の 2 巡目の問い 12（Issue #1094）。Issue #1302）:** §13.1「出す部品の範囲」の組 B6 の部品である。下で「決定（11 巡目）」などと書く項は、ロードマップの行 B6 の本文と上の Issue が記録したオーナーの決定である。設計の PR #1303 の問い 1〜18 は、2026-12-13 にオーナーがすべて推奨の (a) に決めた（[Issue #1302 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744)）。その項に「決定（問い N）」と書く。
 
@@ -3441,7 +3510,7 @@ public sealed record DateTimeFieldOptions
 - **右から左:** 左右の入れ替えは、行 B2a と同じく行 P03b まで扱わない
 - **a11y（13 巡目）:** 格子は役 Grid、週は Row、日は GridCell、曜日の見出しは ColumnHeader で出す（行 AX1）。UIA の Grid のパターンと、選ばれた項目が空になる問題は行 AX2 で解く
   - 決定（PR #1003 の問い 8）: 日のセルの名前は、日の数を先に置き、その後に曜日まで入れた日付の全体（スケルトン `"yMMMMEEEEd"`、41 個の中にある）を続ける。格子の中を動くたびに、変わる日の数が最初に読まれる。Flutter は日の数を先に置き、その後に日付の全体を続ける（`calendar_date_picker.dart` 1288〜1303 行目の `Semantics`。名前は 1295〜1296 行目の `'${localizations.formatDecimal(widget.day.day)}, ${widget.calendarDelegate.formatFullDate(widget.day, localizations)}$semanticLabelSuffix'` で、ロケールや文字の向きによらず日の数を最初に読ませるというコメントが 1289〜1294 行目にある）。Fluent UI React v9 の名前も、日の数・月の名前・年を `', '` でつないだ「5, March, 2025」の形で、日の数が先である（`react-calendar-compat` の `CalendarGridDayCell.tsx` 204〜209 行目。曜日は入らない）。2 つをつなぐ並びと区切りは、行 LC4 の文言（日の数と日付の 2 つの差し込み）にし、訳がロケールに合わせる。Flutter の区切りは、どのロケールでも `", "` である。選ばれた日は `Selected`、使えない日と月の外の日は Disabled にし、範囲と複数の日のモードでは格子を `Multiselectable` にする
-  - 決定（PR #1003 の問い 9）: 今日は、Flutter の `currentDateLabel`（`calendar_date_picker.dart` 1231 行目で、今日なら `', '` と続けて名前の後ろに足す）と同じく名前の後ろに行 LC4 の文言「今日」を足す。AccessKit は `aria_current` の `Date` を UIA の AriaProperties の `current=date` に出す（`adapters/windows/src/node.rs` 466〜478 行目）が、XylemUI の `AccessibilityInfo` には無い。名前に足せば今の木で伝わるので、§4.4.1「AX1 で足す形」の「公開の列挙型を行ごとに足さない」の例外（行 B1 の `Checkable`、§4.4.1「行の例外」）には当たらない。どちらが読まれるかをスパイク S4 で比べる。同梱の accesskit-c は `accesskit_node_set_aria_current` を持ち、値に DATE がある（`include/accesskit.h` 2193 行目と 157〜163 行目。行 B5 の設計が 0.23.2 で読み直し、§4.4.1「行の例外」に書いた）ので、上流の変更は要らない。行 B5 は「今のページ」（`current=page`）のために、この値を公開の `AccessibilityInfo` に足すと決めた（行 B5 の Grill の Q17、§4.4.1「行の例外」）。S4 で `aria-current` が要ると分かったら、行 B5 が足す形の値 DATE を使い、行 B12 では別の公開の型を足さない。行 B12 が B5 より先に入るなら、B5 の形を先に決めるかをオーナーに問う
+  - 決定（PR #1003 の問い 9）: 今日は、Flutter の `currentDateLabel`（`calendar_date_picker.dart` 1231 行目で、今日なら `', '` と続けて名前の後ろに足す）と同じく名前の後ろに行 LC4 の文言「今日」を足す。AccessKit は `aria_current` の `Date` を UIA の AriaProperties の `current=date` に出す（`adapters/windows/src/node.rs` 466〜478 行目）。XylemUI の `AccessibilityInfo` は、行 B5 の実装の 3 つ目（PR #1284）から `Current` でこの値を持つ。名前に足せば今の木で伝わるので、§4.4.1「AX1 で足す形」の「公開の列挙型を行ごとに足さない」の例外（行 B1 の `Checkable`、§4.4.1「行の例外」）には当たらない。どちらが読まれるかをスパイク S4 で比べる。同梱の accesskit-c は `accesskit_node_set_aria_current` を持ち、値に DATE がある（`include/accesskit.h` 2193 行目と 157〜163 行目。行 B5 の設計が 0.23.2 で読み直し、§4.4.1「行の例外」に書いた）ので、上流の変更は要らない。行 B5 は「今のページ」（`current=page`）のために、この値を公開の `AccessibilityInfo` に足した（行 B5 の Grill の Q17、§4.4.1「行の例外」）。S4 で `aria-current` が要ると分かったら、`SemanticsCurrent.Date` を使い、行 B12 では別の公開の型を足さない
   - 決定（PR #1003 の問い 10）: 格子の名前は、見せる月の見出しの文字（スケルトン `"yMMMM"`）にする。AX1 には labelled-by の口が無いので、名前を直接書く。月の見出しの節は polite のライブリージョンにし（APG と同じ。Flutter は `SemanticsService.sendAnnouncement` で読ませる）、月が変わった時に読ませる。読まれるかはスパイク S4 で確かめる。曜日の見出しは短い名前を見せ、a11y の名前は広い名前にする（APG の `abbr`）
 
 - **実装の 1 つ目で決めた細部（決定（PR #1140 の問い 1〜5、2026-12-07、オーナーが推奨のとおりに決定、[PR #1140 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1140#issuecomment-7475171907)））:** 設計が名前を決めていなかった所を、次のようにした。
