@@ -253,15 +253,12 @@ public static partial class ElementExtensions
     {
         UiThread.VerifyAccess();
         var inset = new EdgeInsets<LengthPercentageAuto>(
-            Side(left, nameof(left)),
-            Side(top, nameof(top)),
-            Side(right, nameof(right)),
-            Side(bottom, nameof(bottom))
+            InsetSide(left, nameof(left)),
+            InsetSide(top, nameof(top)),
+            InsetSide(right, nameof(right)),
+            InsetSide(bottom, nameof(bottom))
         );
         return Layout(element, style => style with { Position = Position.Absolute, Inset = inset });
-
-        static LengthPercentageAuto Side(float? value, string name) =>
-            value is { } pixels ? LengthPercentageAuto.Px(CheckFinite(pixels, name)) : LengthPercentageAuto.Auto;
     }
 
     /// <summary>
@@ -983,6 +980,40 @@ public static partial class ElementExtensions
         ArgumentNullException.ThrowIfNull(state);
         element.TreeOrThrow().SetScrollState(element.Node, state);
         return element;
+    }
+
+    /// <summary>
+    /// Pins the node in its parent scroll container (design §13.1, "The scroll group"): it is placed by the sides given against
+    /// the container's inner border edge, which holds the scrollbars' room, adds nothing to the range the container scrolls, and
+    /// is drawn and hit over the content without moving with it. A wheel over it still reaches the container. The sides are those
+    /// of <see cref="Absolute"/>: a side that is <see langword="null"/> is <c>auto</c>, and the sides are physical. With both sides
+    /// of an axis <c>auto</c>, the node starts at the inner border edge. On a parent that does not scroll the mark does nothing,
+    /// and the node is placed as <see cref="Absolute"/> places it. A virtualized list's box lays out its rows alone and takes no
+    /// pinned child.
+    /// </summary>
+    /// <param name="element">The child of a scroll container.</param>
+    /// <param name="left">The distance of the node's left side from the container's inner border edge, a finite number, or
+    /// <see langword="null"/>.</param>
+    /// <param name="top">The distance of the node's top side from the container's inner border edge, a finite number, or
+    /// <see langword="null"/>.</param>
+    /// <param name="right">The distance of the node's right side from the container's inner border edge, a finite number, or
+    /// <see langword="null"/>.</param>
+    /// <param name="bottom">The distance of the node's bottom side from the container's inner border edge, a finite number, or
+    /// <see langword="null"/>.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">A side is not <see langword="null"/> and not a finite number.</exception>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    public static Element Pinned(this Element element, float? left = null, float? top = null, float? right = null, float? bottom = null)
+    {
+        UiThread.VerifyAccess();
+        var inset = new EdgeInsets<LengthPercentageAuto>(
+            InsetSide(left, nameof(left)),
+            InsetSide(top, nameof(top)),
+            InsetSide(right, nameof(right)),
+            InsetSide(bottom, nameof(bottom))
+        );
+        return Layout(element, style => style with { Position = Position.Absolute, Pinned = true, Inset = inset });
     }
 
     /// <summary>
@@ -2059,6 +2090,10 @@ public static partial class ElementExtensions
         float.IsFinite(length) && length >= 0
             ? length
             : throw new ArgumentOutOfRangeException(name, length, "A length is a finite number at or above 0.");
+
+    // One side of Absolute or Pinned: a length in logical pixels, or auto for null.
+    private static LengthPercentageAuto InsetSide(float? value, string name) =>
+        value is { } pixels ? LengthPercentageAuto.Px(CheckFinite(pixels, name)) : LengthPercentageAuto.Auto;
 
     private static float CheckFinite(float length, string name) =>
         float.IsFinite(length) ? length : throw new ArgumentOutOfRangeException(name, length, "A length is a finite number.");

@@ -47,15 +47,16 @@ public static partial class Primitive
         return Button(Elements.Text(label), onClick);
     }
 
-    // A node's origin in the window's logical pixels: its layout box, moved by the scroll of the boxes it is in.
+    // A node's origin in the window's logical pixels: its layout box, moved by the scroll of the boxes it is in, as the frame draws
+    // it (UiTree.StuckShiftOf: a pinned child does not move with its container's scroll).
     private static Vector2 WindowOrigin(UiTree tree, NodeHandle node)
     {
         Rect rect = tree.Nodes.GetRef(node).Layout.Rect;
-        var point = new Vector2(rect.X, rect.Y);
+        var point = new Vector2(rect.X, rect.Y) + tree.StuckShiftOf(node);
         for (NodeHandle parent = tree.Nodes.GetRef(node).Parent; !parent.IsNone; parent = tree.Nodes.GetRef(parent).Parent)
         {
             Rect box = tree.Nodes.GetRef(parent).Layout.Rect;
-            point += new Vector2(box.X, box.Y) - tree.ScrollOffsetOf(parent);
+            point += new Vector2(box.X, box.Y) - tree.ScrollOffsetOf(parent) + tree.StuckShiftOf(parent);
         }
 
         return point;

@@ -432,14 +432,17 @@ internal sealed class FocusManager
         Rect rect = Tree.Nodes.GetRef(node).Layout.Rect;
         var start = new Vector2(rect.X, rect.Y);
         var size = new Vector2(rect.Width, rect.Height);
-        for (NodeHandle parent = Tree.Nodes.GetRef(node).Parent; !parent.IsNone; parent = Tree.Nodes.GetRef(parent).Parent)
+        NodeHandle below = node;
+        for (NodeHandle parent = Tree.Nodes.GetRef(node).Parent; !parent.IsNone; below = parent, parent = Tree.Nodes.GetRef(parent).Parent)
         {
             // start is in the parent's border box, before the parent's own scroll position.
             ref readonly LayoutState layout = ref Tree.Nodes.GetRef(parent).Layout;
             Overflow x = layout.Style.OverflowX;
             Overflow y = layout.Style.OverflowY;
             Vector2 origin = new(layout.Rect.X, layout.Rect.Y);
-            if (x >= Overflow.Hidden || y >= Overflow.Hidden)
+
+            // A pinned child does not move with its container's content: the container is not scrolled for it (design §13.1).
+            if ((x >= Overflow.Hidden || y >= Overflow.Hidden) && !Tree.Nodes.GetRef(below).Layout.Style.Pinned)
             {
                 var edge = new Vector2(layout.Border.Left, layout.Border.Top);
                 Size viewport = Tree.ViewportOf(parent);
@@ -455,7 +458,7 @@ internal sealed class FocusManager
                     // stops, as Flutter's ensureVisible goes idle through jumpTo (scroll_position.dart lines 868-874,
                     // scroll_position_with_single_context.dart lines 197-206).
                     input?.StopFling(parent);
-                    _ = Tree.ScrollStateFor(parent).SetOffset(next);
+                    _ = Tree.ScrollStateFor(parent).SetOffset(next, ScrollSource.BringIntoView);
                 }
 
                 start -= next;

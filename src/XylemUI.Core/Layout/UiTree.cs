@@ -1132,13 +1132,21 @@ internal sealed partial class UiTree
 
     /// <summary>
     /// Returns how far the draw stage moves a node from its place in its parent: a virtualized list's row that stays at the viewport's
-    /// start (<see cref="IVirtualHost.StuckShift"/>) is moved along the list's axis; any other node is not.
+    /// start (<see cref="IVirtualHost.StuckShift"/>) is moved along the list's axis; a pinned child of a scroll container
+    /// (<see cref="LayoutStyle.Pinned"/>) by the container's scroll position, which cancels the translation of the container's
+    /// children; any other node is not.
     /// </summary>
     /// <param name="node">A live node.</param>
     /// <returns>The distance, in logical pixels.</returns>
     internal Vector2 StuckShiftOf(NodeHandle node)
     {
-        NodeHandle parent = Nodes.GetRef(node).Parent;
+        ref UiNode n = ref Nodes.GetRef(node);
+        NodeHandle parent = n.Parent;
+        if (n.Layout.Style.Pinned && !parent.IsNone && Nodes.GetRef(parent).Layout.Style.IsScrollContainer)
+        {
+            return ScrollOffsetOf(parent);
+        }
+
         if (parent.IsNone || VirtualHostOf(parent) is not { StickyCount: > 0 } host)
         {
             return Vector2.Zero;

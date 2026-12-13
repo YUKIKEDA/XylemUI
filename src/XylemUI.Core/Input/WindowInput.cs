@@ -1378,7 +1378,7 @@ internal sealed partial class WindowInput
             delta = new Vector2(delta.Y, 0);
         }
 
-        return ScrollBy(node, new Vector2(horizontal ? delta.X : 0, vertical ? delta.Y : 0));
+        return ScrollBy(node, new Vector2(horizontal ? delta.X : 0, vertical ? delta.Y : 0), ScrollSource.Wheel);
     }
 
     /// <summary>
@@ -1446,7 +1446,7 @@ internal sealed partial class WindowInput
 
         // A fling of the container stops first, as Flutter's pointerScroll goes idle (row I1b).
         StopFling(node);
-        return delta != default && ScrollBy(node, delta);
+        return delta != default && ScrollBy(node, delta, ScrollSource.Key);
     }
 
     // Whether ScrollByStep would move the container. A container with a state is read through the state's signals, so that a
@@ -1530,13 +1530,13 @@ internal sealed partial class WindowInput
             style.OverflowY == Overflow.Scroll ? offset.Y - current.Y : 0
         );
         StopFling(node);
-        return delta != default && ScrollBy(node, delta);
+        return delta != default && ScrollBy(node, delta, ScrollSource.App);
     }
 
     // Moves a container's position by delta, kept in the range the last layout gave; a container without a state gets one the
-    // first time it scrolls. Returns whether the position changed. The state is looked up once: looking it up for the position,
-    // the range, and the write each made a wheel 0.02 µs longer than main's (PR for Issue #359).
-    private bool ScrollBy(NodeHandle node, Vector2 delta)
+    // first time it scrolls, and the state tells what moved it. Returns whether the position changed. The state is looked up once:
+    // looking it up for the position, the range, and the write each made a wheel 0.02 µs longer than main's (PR for Issue #359).
+    private bool ScrollBy(NodeHandle node, Vector2 delta, ScrollSource source)
     {
         ScrollState? state = _tree.ScrollStateOf(node);
         Vector2 current = state?.OffsetValue ?? Vector2.Zero;
@@ -1549,7 +1549,7 @@ internal sealed partial class WindowInput
 
         // A pending reveal inside the container yields to the scroll that moves it (design §7, "Bring into view").
         _tree.Focus.YieldReveal(node);
-        return (state ?? _tree.ScrollStateFor(node)).SetOffset(next);
+        return (state ?? _tree.ScrollStateFor(node)).SetOffset(next, source);
     }
 
     // The node the last display list puts at the position, or its nearest ancestor that is not disabled: a disabled node still takes
