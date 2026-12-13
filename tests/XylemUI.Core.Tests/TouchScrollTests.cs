@@ -618,6 +618,47 @@ public sealed class TouchScrollTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A reveal of a node inside an inner box that scrolls stops the fling of the outer box it moves: the reveal goes on from the inner
+    /// box to the outer one, and each box it moves stops its fling (the owner's decision on PR #1222).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The box whose height scrolls, its column 10,000 high, holding at y = 3,000 an inner box of 200 x 50 whose height scrolls,
+    ///   with a column 500 high and a focusable leaf (20 x 20) at y = 300 of it. Drawn once.
+    ///
+    /// Steps:
+    /// - Fling the outer box at 1,000; run two frames; focus the leaf; run a frame; run three more.
+    ///
+    /// Expected:
+    /// - The frame after the focus puts the inner box at 270 (the leaf's bottom at its viewport's bottom) and the outer box at 2,950
+    ///   (the inner box's leaf, at 3,030, with its bottom at the viewport's bottom); the outer box stays there with no frame asked
+    ///   for. Without the stop, the fling's next frame would put the outer box back on its course.
+    /// </remarks>
+    [Fact]
+    public void Fling_ARevealThroughAnInnerBox_StopsTheOuterFling() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene(contentHeight: 10_000);
+            NodeHandle inner = Box(scene.Tree, scene.Content, Scene.At(0, 3_000, 200, 50) with { OverflowY = Overflow.Scroll });
+            NodeHandle column = Box(scene.Tree, inner, new LayoutStyle { Width = Length.Px(200), Height = Length.Px(500) });
+            NodeHandle leaf = Box(scene.Tree, column, Scene.At(0, 300, 20, 20));
+            scene.Tree.SetFocusable(leaf, true);
+            scene.Draw();
+
+            scene.Swipe(fromY: 90, steps: 10, step: -10, milliseconds: 10);
+            scene.Frames(2);
+            bool flinging = scene.Scheduler.Pending;
+            Assert.True(scene.Tree.Focus.Focus(leaf));
+            scene.Frames(1);
+            (float Inner, float Outer) revealed = (scene.Tree.ScrollOffsetOf(inner).Y, scene.Offset.Y);
+            scene.Frames(3);
+
+            Assert.True(flinging);
+            Assert.Equal((270f, 2_950f), revealed);
+            Assert.Equal((2_950f, false), (scene.Offset.Y, scene.Scheduler.Pending));
+        });
+
+    /// <summary>
     /// A touch drag that moves the container after a move of the focus and before the next frame drops the pending reveal of the
     /// focused node inside it: the next frame keeps the position the drag set (Issue #1218).
     /// </summary>

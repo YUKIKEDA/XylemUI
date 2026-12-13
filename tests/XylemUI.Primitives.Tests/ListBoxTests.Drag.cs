@@ -465,6 +465,55 @@ public sealed partial class ListBoxTests
         Assert.Empty(moves);
     }
 
+    /// <summary>
+    /// The release that ends a drag over the list, which asks for the move and closes the drag's preview, allocates nothing in the
+    /// steady state: the preview's root leaves without an input part (row Q24).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A multiple list whose handler of moves counts the requests and moves nothing, with the default preview (the row's look made
+    ///   again).
+    ///
+    /// Steps:
+    /// - Warm up 100 drags. Then 1,000 runs in the measuring helper, each prepared unmeasured (press i3 at y 70, move to y 80 and to
+    ///   y 135, settle) and measured from the release to the settle after it.
+    ///
+    /// Expected:
+    /// - No allocation; one request for each drag: the warm-up's 100 and every run the helper returns.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SteadyState_DragRelease_AllocatesNothing()
+    {
+        int moves = 0;
+        var options = new ListBoxOptions<string, string> { OnMove = (keys, target) => moves++ };
+        await using Scene scene = await Scene.StartAsync(SelectionMode.Multiple, options);
+
+        void Prepare(int i)
+        {
+            Press(scene, 10, 70);
+            scene.App.Pointer.Move(10, 80);
+            scene.App.Pointer.Move(10, 135);
+            _ = scene.App.PumpAndSettle();
+        }
+
+        void Release(int i)
+        {
+            scene.App.Pointer.Up();
+            _ = scene.App.PumpAndSettle();
+        }
+
+        for (int i = 0; i < 100; i++)
+        {
+            Prepare(i);
+            Release(i);
+        }
+
+        int runs = PerformanceAssert.DoesNotAllocate(1_000, Prepare, Release);
+
+        Assert.Equal(100 + runs, moves);
+    }
+
     private static void Press(Scene scene, int x, int y)
     {
         scene.App.Pointer.Move(x, y);

@@ -295,6 +295,39 @@ public sealed class DialTests
     }
 
     /// <summary>
+    /// A change of the window's locale writes the dial's value text again in the new locale, the value kept.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A headless app supporting English and German (CLDR en, de), the OS's language English: a dial of 0 to 2,000 at 1,234.5
+    ///   with no value text.
+    ///
+    /// Steps:
+    /// - Read the node; make the OS's language German and settle; read it again.
+    ///
+    /// Expected:
+    /// - "1,234.5", then "1.234,5"; the range's value 1,234.5 both times.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Accessibility_LocaleChange_WritesTheValueTextAgain()
+    {
+        await using Scene scene = await Scene.StartAsync(
+            Signal.Create(1234.5),
+            new DialOptions { Maximum = 2000 },
+            "Angle",
+            headless: new HeadlessOptions { SupportedLocales = [CldrLocales.En, CldrLocales.De], SystemLocales = ["en"] }
+        );
+        AccessibilityNodeInfo first = scene.App.AccessibilityOf(scene.Dial);
+        scene.App.SetSystemLocales(["de"]);
+        _ = scene.App.PumpAndSettle();
+        AccessibilityNodeInfo again = scene.App.AccessibilityOf(scene.Dial);
+
+        Assert.Equal(("1,234.5", 1234.5), (first.Value, first.Range!.Value.Value));
+        Assert.Equal(("1.234,5", 1234.5), (again.Value, again.Range!.Value.Value));
+    }
+
+    /// <summary>
     /// A drag ends when the dial is disabled, with the end of the change, and the moves after it do not move the value.
     /// </summary>
     /// <remarks>
@@ -455,31 +488,35 @@ public sealed class DialTests
             Signal<double> value,
             DialOptions? options = null,
             string? name = null,
-            Signal<bool>? disabled = null
+            Signal<bool>? disabled = null,
+            HeadlessOptions? headless = null
         )
         {
             Element dial = default;
             var ends = new StrongBox<int>();
-            HeadlessApp app = await HeadlessApp.StartAsync(() =>
-            {
-                DialOptions made = (options ?? new DialOptions()) with
+            HeadlessApp app = await HeadlessApp.StartAsync(
+                () =>
                 {
-                    ChangeEnd = () => ends.Value++,
-                    Face = () => Box().Width(100).Height(100).Draw((context, bounds) => _ = value.Get()),
-                };
-                dial = Primitive.Dial(value, made);
-                if (name is not null)
-                {
-                    _ = dial.Accessible(new AccessibilityInfo { Name = name });
-                }
+                    DialOptions made = (options ?? new DialOptions()) with
+                    {
+                        ChangeEnd = () => ends.Value++,
+                        Face = () => Box().Width(100).Height(100).Draw((context, bounds) => _ = value.Get()),
+                    };
+                    dial = Primitive.Dial(value, made);
+                    if (name is not null)
+                    {
+                        _ = dial.Accessible(new AccessibilityInfo { Name = name });
+                    }
 
-                if (disabled is not null)
-                {
-                    _ = dial.Disabled(disabled);
-                }
+                    if (disabled is not null)
+                    {
+                        _ = dial.Disabled(disabled);
+                    }
 
-                return Column(Row(dial));
-            });
+                    return Column(Row(dial));
+                },
+                headless
+            );
             _ = app.PumpAndSettle();
             return new Scene(app, dial, ends);
         }

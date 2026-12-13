@@ -185,8 +185,12 @@ public sealed class ViewboxTests(UiThreadFixture ui)
             AccessibilityTree accessibility = scene.Tree.Accessibility;
             accessibility.Start();
             accessibility.Update();
-            Assert.NotEqual(SemanticsRole.ScrollViewer, accessibility.Find(first.Node)?.Role);
-            Assert.NotEqual(SemanticsRole.ScrollViewer, accessibility.Find(second.Node)?.Role);
+            AccessibilityNode? firstNode = accessibility.Find(first.Node);
+            AccessibilityNode? secondNode = accessibility.Find(second.Node);
+            Assert.NotNull(firstNode);
+            Assert.NotNull(secondNode);
+            Assert.NotEqual(SemanticsRole.ScrollViewer, firstNode.Role);
+            Assert.NotEqual(SemanticsRole.ScrollViewer, secondNode.Role);
         });
 
     /// <summary>
