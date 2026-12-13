@@ -3027,7 +3027,10 @@ public static Element OverflowList(this Element button, Signal<bool> isOpen, Fun
 
 - **形:** 見た目は filled（既定）・filled-alternative・outline・subtle、向きは縦（既定）・横、大きさは small・medium（既定）・large（Fluent v9 の `react-card` の `Card.types.ts` 54〜136 行目）。中の並びとして `CardHeader`（画像、題、説明、操作）・`CardPreview`・`CardFooter` を持つ
 - **押せるカード:** 行 B1 の Button に被せる見た目である（13 巡目）
-- **選べるカード（問い 13 で決定）:** Fluent v9 は、`selected`・`onSelectionChange` を渡すと、角にチェックボックスを出し、カードの押下と Enter で選択を切り替える（`useCardSelectable.ts` 53・82〜90・92〜119 行目）。決定は、行 B2a の Checkbox に被せる見た目にすること（役 CheckBox）で、13 巡目の「押せるカードは Button に被せる」と同じ考え方である。行 B4 の格子の一覧の選択だけで作る形と、持たない形は採らない
+- **選べるカード（問い 13 で決定）:** Fluent v9 は、`selected`・`onSelectionChange` を渡すと、選択を持つ checkbox の input を作り、カードの押下と Enter で選択を切り替える（`useCardSelectable.ts` 53・82〜90・92〜119 行目）。その input は見えない（`useCardStyles.styles.ts` 395〜403 行目の `hiddenCheckbox`、496 行目で付ける）。右上の場所（同 388〜393 行目の `select`、489 行目）は、アプリが渡す `floatingAction` を置く所である。決定は、行 B2a の Checkbox に被せる見た目にすること（役 CheckBox）で、13 巡目の「押せるカードは Button に被せる」と同じ考え方である。行 B4 の格子の一覧の選択だけで作る形と、持たない形は採らない
+  - **チェックボックスの箱（PR #1326 の問い Q1 で決定）:** 箱を描かない。選ばれていることは、カードの選択の背景と枠の色で見せる（Fluent の `hiddenCheckbox` と同じ）。右上に箱を描く形は採らない。決定の記録は https://github.com/YUKIKEDA/XylemUI/pull/1326#issuecomment-7665552104 と https://github.com/YUKIKEDA/XylemUI/issues/1309#issuecomment-7665553285
+  - **キー（PR #1326 の問い Q2 で決定）:** Space（行 B2a の Checkbox のキー）に加えて、カード自身にフォーカスがある時だけ Enter で切り替える（Fluent の `useCardSelectable.ts` 82〜90 行目）。中の部品にフォーカスがある時の Enter は、その部品のものである。Space だけで切り替える形は採らない。決定の記録は上の 2 つのコメント
+  - **中の部品の押下（提案）:** カードの中のフォーカスできる節（ボタンなど）か、その中の節の押下では切り替えない。Fluent v9 も、押下の的がカードの中のフォーカスできる要素の中にあれば切り替えない（`useCard.ts` 62〜77 行目の `shouldRestrictTriggerAction`）
 - **中にフォーカスできるものがある時（問い 14 で決定）:** Fluent v9 は、押せるカードの既定を `no-tab` にし、Tab でカードに止まり、中へは Enter と矢印で入る（`useCard.ts` 11〜16・80〜97 行目。tabster の groupper）。決定は、カードを入れ物のままにし、Tab が中の部品に順に止まる形である（Flutter 3.47.8 の `Card` も意味の入れ物だけ、`packages/flutter/lib/src/material/card.dart` 253〜267 行目）。Fluent の groupper を Primitive にする形は、カードごとに止まる所が 1 つ増え、カードの格子で Tab の回数が倍になるので採らない
 
 **Chip（提案）**

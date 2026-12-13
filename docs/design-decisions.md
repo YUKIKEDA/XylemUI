@@ -2364,6 +2364,16 @@ Rejected:
   - 実装を 3 つの PR にする（1 つの組の golden と a11y を PR ごとに見られない。問い 18）
   - 重ねたアバター専用の `AvatarGroupOverflow`（Primitives は見た目と用途を持たない。問い 19）
 
+Decision（選べるカードの箱とキー、行 B11 の実装の 5 つ目の PR #1326 の問い Q1・Q2、2026-12-13 にオーナーがすべて推奨のとおりに決定。https://github.com/YUKIKEDA/XylemUI/pull/1326#issuecomment-7665552104 、Issue #1309 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1309#issuecomment-7665553285 ）:
+  選べるカードはチェックボックスの箱を描かず、選択の背景と枠の色で選ばれていることを見せる（Q1）。Space に加えて、カード自身にフォーカスがある時だけ Enter で切り替える（Q2）。
+
+Reason:
+  Fluent v9 は選択を持つ checkbox の input を見えなくし（`useCardStyles.styles.ts` 395〜403 行目の `hiddenCheckbox`、496 行目）、右上の `select`（388〜393 行目、489 行目）はアプリが渡す `floatingAction` を置く所である。Enter で切り替え（`useCardSelectable.ts` 82〜90 行目）、押下やキーの的が中のフォーカスできる要素の中にあれば切り替えない（`useCard.ts` 62〜77 行目）。
+
+Rejected:
+  - 右上にチェックボックスの箱を描く（Fluent v9 は箱を描かない。右上は `floatingAction` の場所。問い Q1）
+  - Space だけで切り替える（Fluent v9 の Enter で切り替える振る舞いと違う。問い Q2）
+
 Decision（チャートの置き場、行 CH1。Grill の 13 巡目、Issue #931）:
   チャートは、ほかの部品と同じく Primitives とテーマに置く。ゲージは行 B6 の Meter の見た目、スパークラインは行 B6 の「数値の強調」と同じくテーマだけの部品にする。
 
