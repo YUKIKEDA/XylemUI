@@ -90,7 +90,7 @@ public sealed class FluentMenuTests
         Assert.Equal((Paint?)c.ColorNeutralBackground1Pressed, item.States.Pressed!.Value.Background);
         Assert.Equal(c.ColorNeutralForegroundDisabled, item.States.Disabled!.Value.Foreground);
         Assert.Equal((Paint?)c.ColorNeutralBackground1, item.States.Disabled.Value.Background);
-        Assert.Equal(ButtonLooks.FocusRing(light, light.Sizes.StrokeWidths.StrokeWidthThick), item.States.FocusVisible!.Value.InnerRing);
+        Assert.Equal(ButtonLooks.FocusRing(light, light.Sizes.StrokeWidths.StrokeWidthThick), item.States.Focus!.FocusVisible!.Value.InnerRing);
         Assert.Equal((16f, 16f), (app.Tree.GetRect(marks[0]).Width, app.Tree.GetRect(marks[0]).Height));
         Assert.Equal([1f, 0f, 1f, 0f], before);
         Assert.Equal([0f, 0f, 0f, 1f], after);
