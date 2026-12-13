@@ -868,33 +868,28 @@ internal sealed partial class WindowFrames
         // held, and neither drawn nor hit (design §3.4).
         IVirtualHost? list = !child.IsNone && container.Layout.Style.Algorithm is LayoutAlgorithm.Virtual ? _tree.VirtualHostOf(handle) : null;
 
-        // A scroll container's pinned children are drawn after the others, outside the scroll translation (design §13.1, "The
-        // scroll group"); the check reads a child's style only inside a scroll container.
-        bool scrolls = container.Layout.Style.IsScrollContainer;
-        bool pins = false;
-        while (!child.IsNone)
+        // A scroll container draws its children out of line, its pinned children after the others (DrawScrolled); every other
+        // node keeps this loop, which reads no child's style.
+        if (container.Layout.Style.IsScrollContainer)
         {
-            ref UiNode c = ref _tree.Nodes.GetRef(child);
-            if (scrolls && c.Layout.Style.Pinned)
-            {
-                pins = true;
-            }
-            else if (list is null || list.Draws(child))
-            {
-                DrawNode(child, box.X, box.Y, text, hitsOnly);
-            }
-
-            child = _tree.Nodes.GetRef(child).NextSibling;
+            rest = DrawScrolled(handle, child, list, box, text, hitsOnly, rest);
         }
-
-        if (list is not null && (list.StickyCount > 0 || !list.Overlay.IsNone))
+        else
         {
-            DrawSticky(list, box, text, hitsOnly);
-        }
+            while (!child.IsNone)
+            {
+                if (list is null || list.Draws(child))
+                {
+                    DrawNode(child, box.X, box.Y, text, hitsOnly);
+                }
 
-        if (pins)
-        {
-            rest = DrawPinned(handle, box, text, hitsOnly, rest);
+                child = _tree.Nodes.GetRef(child).NextSibling;
+            }
+
+            if (list is not null && (list.StickyCount > 0 || !list.Overlay.IsNone))
+            {
+                DrawSticky(list, box, text, hitsOnly);
+            }
         }
 
         for (int pop = rest >> 2; pop > 0; pop--)
@@ -944,11 +939,37 @@ internal sealed partial class WindowFrames
         }
     }
 
-    // Draws a scroll container's pinned children over its other children: the scroll translation, the last scope its children's
-    // scopes pushed, is popped first, and the clip stays. Returns what follows the children with the popped scope taken out.
+    // Draws a scroll container's children, out of DrawNode, which every node calls (a check of each child there cost every node of
+    // a tree that does not scroll, docs/benchmarks/b10-pinned.md). The pinned children go after the others, the rows a virtualized
+    // list keeps at its start after its rows, and the pinned children outside the scroll translation (design §13.1, "The scroll
+    // group"): the translation, the last scope the children's scopes pushed, is popped first, and the clip stays. Returns what
+    // follows the children with the popped scope taken out.
     [MethodImpl(MethodImplOptions.NoInlining)]
-    private int DrawPinned(NodeHandle handle, Rect box, Color text, bool hitsOnly, int rest)
+    private int DrawScrolled(NodeHandle handle, NodeHandle first, IVirtualHost? list, Rect box, Color text, bool hitsOnly, int rest)
     {
+        bool pins = false;
+        for (NodeHandle child = first; !child.IsNone; child = _tree.Nodes.GetRef(child).NextSibling)
+        {
+            if (_tree.Nodes.GetRef(child).Layout.Style.Pinned)
+            {
+                pins = true;
+            }
+            else if (list is null || list.Draws(child))
+            {
+                DrawNode(child, box.X, box.Y, text, hitsOnly);
+            }
+        }
+
+        if (list is not null && (list.StickyCount > 0 || !list.Overlay.IsNone))
+        {
+            DrawSticky(list, box, text, hitsOnly);
+        }
+
+        if (!pins)
+        {
+            return rest;
+        }
+
         if (rest >> 2 == 2)
         {
             _building.Pop();
