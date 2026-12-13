@@ -27,7 +27,7 @@ public sealed class ReducedMotionTests(UiThreadFixture ui)
     public unsafe void ReducesMotion_NewSettings_IsTheSetting() =>
         ui.Invoke(() =>
         {
-            var settings = new Win32PlatformSettings();
+            using var settings = new Win32PlatformSettings();
             BOOL animates;
 
             Assert.NotEqual(BOOL.FALSE, SystemParametersInfoW(SPI.SPI_GETCLIENTAREAANIMATION, 0, &animates, 0));
@@ -57,7 +57,7 @@ public sealed class ReducedMotionTests(UiThreadFixture ui)
             Func<bool, bool> previous = Win32PlatformSettings.ReducesMotionReader;
             try
             {
-                var settings = new Win32PlatformSettings();
+                using var settings = new Win32PlatformSettings();
                 using var first = new Win32Window("reduced motion 1", 200, 100) { SettingsMessageReceived = settings.ReadAgain };
                 using var second = new Win32Window("reduced motion 2", 200, 100) { SettingsMessageReceived = settings.ReadAgain };
                 bool next = !settings.ReducesMotion;
