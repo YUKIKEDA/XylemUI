@@ -18,7 +18,9 @@ namespace XylemUI.E2E;
 // draws them moved with no layout (layout_ms is the pass that finds nothing to do).
 // --list virtual and --list for (with --tree, row P02e) put a box over 10,000 rows 20 high in place of the boxes, made with
 // VirtualFor or with For, and scroll it 7 px each frame: layout_ms is the materialization stage with its layout passes. --list sticky
-// (row B4) is the virtualized list in groups of 100 whose headers stay at the viewport's start.
+// (row B4) is the virtualized list in groups of 100 whose headers stay at the viewport's start. --bars (row B10, design §13.1, "The
+// scroll group", "Measures" 2) puts the Fluent scroll bars that always show, expanded with the track and the arrows, on the scroll
+// container of --scroll or on the list's box, dark: the frame draws them and moves the thumb with the position.
 // With --tree the scene draws in a window of the Windows host, through its window core (row PL1, Scene's `hosted`), on a thread in
 // COM's single-threaded apartment (StaThread); the frames stay run by this callback. Its report adds host, presents (the target's
 // presents, the first frame's and the resizes' included), frames_not_presented (frames, the warm ones included, whose RunFrame
@@ -49,6 +51,7 @@ internal static class Frames
         bool noText = false,
         bool hover = false,
         bool scroll = false,
+        bool bars = false,
         string list = "",
         int resizes = 0,
         int resizesLate = 0,
@@ -70,7 +73,7 @@ internal static class Frames
             Win32MessageLoop.SetFrameClock(scene.Renderer.FrameLatencyWaitableObject, scene.Renderer.TryReadLastRefresh, scene.Renderer.RefreshRate);
         }
 
-        using TreeScene? treeScene = tree ? new TreeScene(scene, noText, hover, scroll, list) : null;
+        using TreeScene? treeScene = tree ? new TreeScene(scene, noText, hover, scroll, list, bars) : null;
         HostResize? hostResize = wmSize && treeScene is not null ? new HostResize(scene, treeScene.Target, resizes + resizesLate) : null;
         var layout = new List<double>(frames);
         var input = new List<double>(frames);
@@ -243,6 +246,7 @@ internal static class Frames
         report.Text("text", noText ? "no" : "yes");
         report.Text("hover", hover ? "yes" : "no");
         report.Text("scroll", scroll ? "yes" : "no");
+        report.Text("bars", bars ? "yes" : "no");
         report.Text("list", list.Length > 0 ? list : "none");
         report.Number("nested", nested);
         report.Number("layers", scene.Renderer.LayerCount);
