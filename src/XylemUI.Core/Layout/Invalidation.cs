@@ -23,6 +23,7 @@ internal static class Invalidation
             ChangeKind.Color => DirtyFlags.Paint,
             ChangeKind.TransformProp => DirtyFlags.Transform | DirtyFlags.Paint | DirtyFlags.HitTest,
             ChangeKind.A11yLabel => DirtyFlags.Semantics,
+            ChangeKind.Clip => DirtyFlags.Paint | DirtyFlags.HitTest,
             _ => throw new UnreachableException(),
         };
 

@@ -449,6 +449,61 @@ public sealed class TouchpadPanTests(UiThreadFixture ui)
             Assert.Equal((5f, 5f), (panned, afterFrame));
         });
 
+    /// <summary>
+    /// A touchpad's pan and the fling after it tell Scrolled with the pan as the source, once for each move of the position (row
+    /// B10, design §13.1, "The scroll group").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The scene, drawn; its state records each notice with the position it was told at.
+    ///
+    /// Steps:
+    /// - A pan at (50, 40): six updates of −20 on y, 16 ms apart; the end 16 ms after the last; then frames until none is asked for.
+    ///   After each input and each frame, the position is read, and each new position is kept.
+    ///
+    /// Expected:
+    /// - The updates and the fling kept more than five positions, and the notices are a pan at each of them, in order: one notice for
+    ///   each change of the position, and none for the update that only took the pan or a frame that changed nothing.
+    /// </remarks>
+    [Fact]
+    public void Scrolled_ByAPanAndItsFling_TellsThePanOncePerMove() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            scene.Draw();
+            ScrollState state = scene.Tree.ScrollStateFor(scene.Container);
+            var told = new List<(ScrollSource Source, float Y)>();
+            state.Scrolled += source => told.Add((source, state.OffsetValue.Y));
+            var moves = new List<(ScrollSource Source, float Y)>();
+            void Note()
+            {
+                float y = scene.Offset.Y;
+                if (y != (moves.Count > 0 ? moves[^1].Y : 0))
+                {
+                    moves.Add((ScrollSource.Pan, y));
+                }
+            }
+
+            scene.Pan(PointerInputKind.PanStart, default, 0);
+            for (int i = 1; i <= 6; i++)
+            {
+                scene.Pan(PointerInputKind.PanUpdate, new Vector2(0, -20), i * 16);
+                Note();
+            }
+
+            scene.Time.Advance(TimeSpan.FromMilliseconds(112) - scene.Time.Elapsed);
+            scene.Pan(PointerInputKind.PanEnd, default, 112);
+            Note();
+            for (int i = 0; i < 1_000 && scene.Scheduler.Pending; i++)
+            {
+                scene.Frames(1);
+                Note();
+            }
+
+            Assert.True(moves.Count > 5, $"{moves.Count} positions");
+            Assert.Equal(moves, told);
+        });
+
     // A window of 200 x 100 logical pixels: a box of the window's size whose height scrolls, holding a column of the height given,
     // with an item 200 x 50 at its top; the frames run on a clock the test moves.
     private sealed class Scene

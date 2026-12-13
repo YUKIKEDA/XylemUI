@@ -217,7 +217,7 @@ internal sealed partial class WindowInput : IExternalDropTarget
         if (drag.ScrolledAt is { } before && frameTime > before)
         {
             float seconds = (float)(frameTime - before).TotalSeconds;
-            if (!ScrollBy(drag.Scroll, new Vector2(dx, dy) * AutoScrollScalar * seconds))
+            if (!ScrollBy(drag.Scroll, new Vector2(dx, dy) * AutoScrollScalar * seconds, ScrollSource.App))
             {
                 drag.ScrolledAt = null;
                 return false;

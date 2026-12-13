@@ -606,7 +606,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
         _pendingAlign = align;
         float offset = AnchorOffset();
         Vector2 now = _state.Scroll.OffsetValue;
-        _ = _state.Scroll.SetOffset(_horizontal ? now with { X = offset } : now with { Y = offset });
+        _ = _state.Scroll.SetOffset(_horizontal ? now with { X = offset } : now with { Y = offset }, ScrollSource.App);
         _lastOffset = offset;
         _tree.NoteWork();
     }

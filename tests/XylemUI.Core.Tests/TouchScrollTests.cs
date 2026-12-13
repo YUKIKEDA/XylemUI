@@ -692,6 +692,69 @@ public sealed class TouchScrollTests(UiThreadFixture ui)
             Assert.Equal(dragged, scene.Offset.Y);
         });
 
+    /// <summary>
+    /// A touch pan and the fling after it tell Scrolled with the pan as the source, once for each move of the position (row B10,
+    /// design §13.1, "The scroll group").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The box of 200 x 100 whose height scrolls, drawn; its state records each notice with the position it was told at.
+    ///
+    /// Steps:
+    /// - Touch down at (50, 90); three moves of 10 up, 1 ms apart, that make it a drag; ten moves of 10 up, 10 ms apart, 100 ms
+    ///   later; the release with the last; then frames until none is asked for. After each input and each frame, the position is
+    ///   read, and each new position is kept.
+    ///
+    /// Expected:
+    /// - The moves and the fling kept more than ten positions, and the notices are a pan at each of them, in order: one notice for
+    ///   each change of the position, and none for an input or a frame that changed nothing.
+    /// </remarks>
+    [Fact]
+    public void Scrolled_ByAPanAndItsFling_TellsThePanOncePerMove() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            scene.Draw();
+            ScrollState state = scene.Tree.ScrollStateFor(scene.Container);
+            var told = new List<(ScrollSource Source, float Y)>();
+            state.Scrolled += source => told.Add((source, state.OffsetValue.Y));
+            var moves = new List<(ScrollSource Source, float Y)>();
+            void Note()
+            {
+                float y = scene.Offset.Y;
+                if (y != (moves.Count > 0 ? moves[^1].Y : 0))
+                {
+                    moves.Add((ScrollSource.Pan, y));
+                }
+            }
+
+            double now = 0;
+            int at = 90;
+            scene.Touch(PointerInputKind.Down, 1, 50, at, now);
+            for (int i = 0; i < 13; i++)
+            {
+                now +=
+                    i < 3 ? 1
+                    : i == 3 ? 110
+                    : 10;
+                at -= 10;
+                scene.Touch(PointerInputKind.Move, 1, 50, at, now);
+                Note();
+            }
+
+            scene.Time.Advance(TimeSpan.FromMilliseconds(now) - scene.Time.Elapsed);
+            scene.Touch(PointerInputKind.Up, 1, 50, at, now);
+            Note();
+            for (int i = 0; i < 1_000 && scene.Scheduler.Pending; i++)
+            {
+                scene.Frames(1);
+                Note();
+            }
+
+            Assert.True(moves.Count > 10, $"{moves.Count} positions");
+            Assert.Equal(moves, told);
+        });
+
     // A window of 200 x 100 logical pixels: a box of the window's size whose height scrolls, holding a column of the height given,
     // with an item 200 x 50 at its top; the frames run on a clock the test moves.
     private sealed class Scene

@@ -985,10 +985,9 @@ public static partial class Primitive
                 : PrimaryIsFront ? Front
                 : Back;
 
-            /// <inheritdoc/>
-            SemanticsRange? IAccessibilityRange.Range => Range;
-
-            // The range assistive technology reads; a splitter always has one.
+            /// <summary>
+            /// Gets the range assistive technology reads; a splitter always has one.
+            /// </summary>
             public SemanticsRange Range
             {
                 get
@@ -1009,6 +1008,9 @@ public static partial class Primitive
                     return new SemanticsRange(Math.Min(low, value), Math.Max(high, value), value, step);
                 }
             }
+
+            /// <inheritdoc/>
+            SemanticsRange? IAccessibilityRange.Range => Range;
 
             /// <inheritdoc/>
             public string? ValueText => null;

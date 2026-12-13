@@ -183,8 +183,9 @@ public sealed partial class DisplayList
         return true;
     }
 
-    // Whether a physical point is inside a state's rectangle and each of its rounded clips, each taken in its own coordinates, as the
-    // renderer's BeginState covers half a pixel or more.
+    // Whether a physical point is inside a state's rectangle and each of its rounded clips, and outside each of its clips that cut
+    // out, each taken in its own coordinates, as the renderer's BeginState covers half a pixel or more. A point on the edge of a clip
+    // that cuts out, at distance 0, is covered by half and hits, as on a rounded clip's edge.
     private bool InClips(in StateRecord state, Vector2 point)
     {
         Vector4 rect = state.ClipRect;
@@ -195,7 +196,8 @@ public sealed partial class DisplayList
 
         foreach (ClipCommand clip in _scopes!.Clips.AsSpan(state.ClipStart, state.ClipCount))
         {
-            if (RoundedRectDistance(Vector2.Transform(point, clip.Inverse), clip.X, clip.Y, clip.Width, clip.Height, clip.Radii) > 0)
+            float distance = RoundedRectDistance(Vector2.Transform(point, clip.Inverse), clip.X, clip.Y, clip.Width, clip.Height, clip.Radii);
+            if (clip.Outside ? distance < 0 : distance > 0)
             {
                 return false;
             }

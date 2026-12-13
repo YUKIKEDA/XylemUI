@@ -17,8 +17,10 @@
 //                              them in 100 groups of opacity 0.8, 50 of them layers or as many as --layers N, row R4c;
 //                              --scopes cards|rect|rounded|rotated|nested|nested-heavy|zoom|zoom-still puts them in clips
 //                              and transforms (cards and zoom-still are the scenes without them to compare with), with
-//                              --nested N rounded clips for nested and nested-heavy, row R4d; --images draws each rectangle as
-//                              one of 100 images of 64 x 64 at 16 x 16, row IM1)
+//                              --nested N rounded clips for nested and nested-heavy, row R4d; --scopes
+//                              avatars|avatars-cutout|avatars-image|avatars-image-rounded draws --nested N avatars with a
+//                              presence badge, over them or in a circle cut out of them, row R11; --images draws each rectangle
+//                              as one of 100 images of 64 x 64 at 16 x 16, row IM1)
 //                              (--tree draws the plain scene from a UI tree with WindowFrames, row V1b; --no-text leaves
 //                              the line of text out; --hover keeps its boxes still and changes the hover each frame, row V1c;
 //                              --scroll keeps them still in a scroll container and changes its scroll position each frame, row V2;
@@ -121,16 +123,23 @@
 //                              their stages and bytes (row B3, TabsCost.cs)
 //   tabs --count <n>           n tabs of 2,001 nodes, each selected for the first time, for a trace that counts their objects (row B3)
 //   tabs --closes <n>          n scenes of twenty tabs of 2,001 nodes, each tab closed by Delete, for a trace that counts the objects of a close
+//   page-stack                 ten pages of 1,001 nodes: the frames of going on to a new page and of Alt+Left back, their stages and
+//                              bytes (row NS1, PageStackCost.cs)
 //   select                     a 10-option select over the todo sample: the frame that opens it, and its key and hover frames (row P02d2)
 //   slider                     a slider and a range slider over the todo sample: the input, layout, and frame stages of a drag move
 //                              and of a key, the bytes per frame, and the layouts (row B2a)
 //   selection                  no window: row B2a's Fluent parts over the todo sample: the input, layout, and frame stages of
 //                              drags and keys, the bytes per frame with a drag's press and move frames apart, and the layouts
+//   card-hover                 no window: 20 selectable Fluent cards over the todo sample: the input, layout, and frame stages
+//                              of the pointer moved onto and off a card, the bytes per frame, the layouts, and the shadow's changes (row B11)
 //   viewbox                    a viewbox the window's width stretches, over 1,012 nodes of rows of text and boxes: the input,
 //                              layout, and frame stages of a resize, its bytes, and the layouts under the viewbox (row B3)
 //   height-factor [factor|height]  a settings screen of 3,122 nodes whose one section opens by its height factor through a signal
 //                              (factor) or by its height (height): the input, layout, and frame stages, the bytes, and the layouts
 //                              (row L14)
+//   expander                   an accordion of 20 sections of about 100 nodes that opens one, every content made, with WinUI's motion: the
+//                              input, layout, and frame stages of the frame that switches the open section and of the frames where
+//                              the two motions run, and the bytes of 1,000 switches (row B3, ExpanderCost.cs)
 //   splitview                  a split view's drag over two panes of 5,000 nodes, and its arrow, Enter, and window resize over three
 //                              panes, one keeping pixels: the input, layout, watcher, and frame stages, the bytes, and the layouts
 //                              (row B3, SplitViewCost.cs)
@@ -352,10 +361,13 @@ return scenario switch
     "tabs" => args.Length > 2 && args[1] == "--count" ? TabsCost.Count(Number(2, 21))
     : args.Length > 2 && args[1] == "--closes" ? TabsCost.Closes(Number(2, 1))
     : TabsCost.Run(),
+    "page-stack" => PageStackCost.Run(),
     "slider" => SliderCost.Run(),
     "selection" => SelectionCost.Run(),
+    "card-hover" => CardHoverCost.Run(),
     "viewbox" => ViewboxCost.Run(),
     "height-factor" => HeightFactorCost.Run(args.Length > 1 ? args[1] : "factor"),
+    "expander" => ExpanderCost.Run(),
     "splitview" => SplitViewCost.Run(),
     "navigation" => NavigationCost.Run(args.Length > 1 && args[1] == "nosize-first"),
     "overflow" => OverflowCost.Run(),

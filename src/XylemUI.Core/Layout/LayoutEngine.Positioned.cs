@@ -25,7 +25,9 @@ internal static partial class LayoutEngine
     )
     {
         bool row = constants.Row;
-        Edges border = WithGutter(EdgeInsets.ResolveOrZero(style.Border, parentWidth), in style);
+        bool scrolls = style.IsScrollContainer;
+        Edges frame = EdgeInsets.ResolveOrZero(style.Border, parentWidth);
+        Edges border = WithGutter(frame, in style);
         Edges inset = constants.Inset;
         float mainSize = row ? containerSize.Width : containerSize.Height;
         float crossSize = row ? containerSize.Height : containerSize.Width;
@@ -54,6 +56,10 @@ internal static partial class LayoutEngine
             {
                 HideSubtree(tree, child);
             }
+            else if (s.Position == Position.Absolute && s.Pinned && scrolls)
+            {
+                LayOutAbsoluteChild(tree, child, in s, containerSize, frame, PinnedStatic(frame.Left), PinnedStatic(frame.Top));
+            }
             else if (s.Position == Position.Absolute)
             {
                 ItemAlignment alignSelf = s.AlignSelf ?? constants.AlignItems;
@@ -78,6 +84,11 @@ internal static partial class LayoutEngine
         var origin = new StaticPosition(new StaticArea(0, 0), StaticEdge.Start, Safe: false);
         LayOutAbsoluteChild(tree, root, in style, viewport, default, origin, origin);
     }
+
+    // The static position of a scroll container's pinned child on one axis (LayoutStyle.Pinned): the start of the inner border
+    // edge, in a flex container, a block, and a grid alike, since the child is placed against that edge and not in the content
+    // (design §13.1, "The scroll group").
+    private static StaticPosition PinnedStatic(float start) => new(new StaticArea(start, start), StaticEdge.Start, Safe: false);
 
     // The edge of the content box that `align-self` takes an absolutely positioned flex child to.
     private static StaticEdge FlexCrossEdge(AlignItemsKeyword keyword, bool reversed) =>
@@ -104,7 +115,9 @@ internal static partial class LayoutEngine
         float alignOffset
     )
     {
-        Edges border = WithGutter(EdgeInsets.ResolveOrZero(style.Border, parentWidth), in style);
+        bool scrolls = style.IsScrollContainer;
+        Edges frame = EdgeInsets.ResolveOrZero(style.Border, parentWidth);
+        Edges border = WithGutter(frame, in style);
         float innerWidth = Math.Max(0, outerSize.Width - inset.Horizontal);
         var inlineArea = new StaticArea(inset.Left, outerSize.Width - inset.Right);
         float staticY = inset.Top;
@@ -122,6 +135,10 @@ internal static partial class LayoutEngine
                 // The flow ahead of the next static position, as LayOutBlockChildren stacked it (no margin collapsing).
                 Edges flowMargin = EdgeInsets.ResolveOrZero(s.Margin, innerWidth);
                 staticY += flowMargin.Top + c.Layout.Rect.Height + flowMargin.Bottom;
+            }
+            else if (s.Pinned && scrolls)
+            {
+                LayOutAbsoluteChild(tree, child, in s, outerSize, frame, PinnedStatic(frame.Left), PinnedStatic(frame.Top));
             }
             else
             {

@@ -847,6 +847,8 @@ internal static class ThemeFollowCost
 
         public KeyboardRepeat KeyboardRepeat => KeyboardRepeat.Default;
 
+        public bool AutoHideScrollBars => true;
+
         public void SetAppearance(SystemAppearance value)
         {
             if (value != Appearance)

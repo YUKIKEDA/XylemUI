@@ -126,6 +126,14 @@ public readonly ref struct DrawingContext
         return new DrawingScope(_list);
     }
 
+    /// <inheritdoc cref="DisplayList.PushClipOut(float, float, float, float, in CornerRadii)"/>
+    /// <returns>The scope, whose <see cref="DrawingScope.Dispose"/> ends the clip.</returns>
+    public DrawingScope PushClipOut(float x, float y, float width, float height, in CornerRadii radii)
+    {
+        _list.PushClipOut(x, y, width, height, radii);
+        return new DrawingScope(_list);
+    }
+
     /// <inheritdoc cref="DisplayList.PushTransform(in Matrix3x2)"/>
     /// <returns>The scope, whose <see cref="DrawingScope.Dispose"/> ends the transform.</returns>
     public DrawingScope PushTransform(in Matrix3x2 transform)

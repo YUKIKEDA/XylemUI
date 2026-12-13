@@ -84,6 +84,68 @@ public sealed partial class DisplayList
     }
 
     /// <summary>
+    /// Starts a clip that cuts out: the commands written until the matching <see cref="Pop"/> draw only outside the rectangle, given
+    /// in logical pixels, with its corners rounded by <paramref name="radii"/> (fitted as CSS fits them); a circle is a rectangle
+    /// whose radii are half its width and height (design §5.0, "The clip that cuts out", row R11). The rectangle is in the
+    /// coordinates of the transform pushed before it, and its edge is antialiased by the distance, as a rounded clip's. It takes the
+    /// clips around it together with it, and counts as one of the <see cref="MaxRoundedClips"/> rounded clips: past them, the
+    /// commands are drawn into a layer that is composited with the clips around it. It narrows neither the bounds of what can be
+    /// drawn nor the clips around it, and no clip is taken into it or it into another. A width or a height of 0 cuts out nothing
+    /// and starts no state. A scope with no command is left out.
+    /// </summary>
+    /// <param name="x">The left edge, in logical pixels.</param>
+    /// <param name="y">The top edge.</param>
+    /// <param name="width">The width.</param>
+    /// <param name="height">The height.</param>
+    /// <param name="radii">The radius of each corner.</param>
+    /// <exception cref="ArgumentOutOfRangeException">
+    /// An edge is not a number, or the width, the height, or a radius is negative or not a number.
+    /// </exception>
+    public void PushClipOut(float x, float y, float width, float height, in CornerRadii radii)
+    {
+        if (BadEdge(x, y, width, height) is { } name)
+        {
+            throw new ArgumentOutOfRangeException(name, "The clip's edges are numbers and its width and height are at or above 0.");
+        }
+
+        CheckRadius(radii.TopLeft, nameof(radii));
+        CheckRadius(radii.TopRight, nameof(radii));
+        CheckRadius(radii.BottomRight, nameof(radii));
+        CheckRadius(radii.BottomLeft, nameof(radii));
+
+        // An empty rectangle cuts out nothing; inside a transform that flattens the plane nothing is seen already (row R4d).
+        ScopeStreams scopes = _scopes ??= new ScopeStreams();
+        Matrix3x2 physical = Physical;
+        if (width == 0 || height == 0 || !Matrix3x2.Invert(physical, out Matrix3x2 inverse))
+        {
+            _ = PushStateFrame(scopes);
+            return;
+        }
+
+        // The scale's sign marks the clip that cuts out: the renderer writes it as it is, and the same coverage is the complement.
+        float scale = Scale;
+        Vector4 edges = Edges(x, y, width, height);
+        CornerRadii fitted = Scaled(Fitted(radii, width, height), scale);
+        Span<ClipCommand> clips = stackalloc ClipCommand[MaxRoundedClips + 1];
+        int count = CopyClips(clips);
+        clips[count++] = new ClipCommand(inverse, edges.X, edges.Y, edges.Z - edges.X, edges.W - edges.Y, fitted, -Spans(physical), _opacityDepth);
+
+        // Past MaxRoundedClips, a layer, as for a rounded clip.
+        bool layered = count > MaxRoundedClips;
+        if (layered)
+        {
+            PushGroup(1, clip: true);
+            clips[0] = clips[count - 1] with { Groups = _opacityDepth };
+            count = 1;
+        }
+
+        ref StateFrame frame = ref PushStateFrame(scopes);
+        frame.Layered = layered;
+        WriteState(ref frame, scopes, physical, clips[..count]);
+        UpdateMode();
+    }
+
+    /// <summary>
     /// Starts a transform: the positions of the commands written until the matching <see cref="Pop"/>, in logical pixels, are
     /// transformed by <paramref name="transform"/> and then by the transforms pushed before it. A transform that only moves by
     /// whole physical pixels keeps the edges of rectangles on pixels and ClearType text; any other draws its text in grayscale, at
@@ -266,9 +328,15 @@ public sealed partial class DisplayList
             GrowthCount++;
         }
 
+        // A clip that cuts out keeps the outside, so it does not narrow the bounds.
         Vector4 bounds = _clipRect;
         foreach (ClipCommand clip in clips)
         {
+            if (clip.Outside)
+            {
+                continue;
+            }
+
             bounds = Matrix3x2.Invert(clip.Inverse, out Matrix3x2 forward) ? Intersection(bounds, Bounds(forward, RectOf(clip))) : Vector4.Zero;
         }
 
@@ -314,7 +382,8 @@ public sealed partial class DisplayList
 
     // The clips with `clip` added, less those that contain another: a clip that contains `clip`, or the rectangle, is dropped, and
     // `clip` is not added when one of them contains it or it contains the rectangle. Only clips in the same coordinates are
-    // compared, and only by their rectangles' corners, so two that contain one another may both be kept, never the wrong one.
+    // compared, and only by their rectangles' corners, so two that contain one another may both be kept, never the wrong one. A
+    // clip that cuts out is not convex: it neither contains another nor is dropped, as dropping it would drop its hole (row R11).
     private static int Merged(Span<ClipCommand> clips, int count, in ClipCommand clip, Vector4 rect)
     {
         if (clip.Inverse.IsIdentity && float.IsFinite(rect.X) && float.IsFinite(rect.Z) && Contains(clip, rect))
@@ -324,7 +393,7 @@ public sealed partial class DisplayList
 
         foreach (ClipCommand other in clips[..count])
         {
-            if (other.Inverse == clip.Inverse && Contains(clip, RectOf(other)))
+            if (!other.Outside && other.Inverse == clip.Inverse && Contains(clip, RectOf(other)))
             {
                 return count;
             }
@@ -333,7 +402,7 @@ public sealed partial class DisplayList
         int kept = 0;
         foreach (ClipCommand other in clips[..count])
         {
-            if (other.Inverse != clip.Inverse || !Contains(other, RectOf(clip)))
+            if (other.Outside || other.Inverse != clip.Inverse || !Contains(other, RectOf(clip)))
             {
                 clips[kept++] = other;
             }
@@ -346,13 +415,13 @@ public sealed partial class DisplayList
     // A clip's rectangle as left, top, right, and bottom.
     private static Vector4 RectOf(in ClipCommand clip) => new(clip.X, clip.Y, clip.X + clip.Width, clip.Y + clip.Height);
 
-    // The clips less those in physical pixels that contain the rectangle; their count.
+    // The clips less those in physical pixels that contain the rectangle, clips that cut out kept; their count.
     private static int DropContaining(Span<ClipCommand> clips, Vector4 rect)
     {
         int kept = 0;
         foreach (ClipCommand clip in clips)
         {
-            if (!(clip.Inverse.IsIdentity && float.IsFinite(rect.X) && float.IsFinite(rect.Z) && Contains(clip, rect)))
+            if (clip.Outside || !(clip.Inverse.IsIdentity && float.IsFinite(rect.X) && float.IsFinite(rect.Z) && Contains(clip, rect)))
             {
                 clips[kept++] = clip;
             }

@@ -451,7 +451,7 @@ public readonly record struct TrackedScope(int Id, string Owner, bool IsEffect, 
 **ChangeKind→DirtyFlags依存関係マトリクス**: `DirtyFlags`を呼び出し側が直接操作するAPIにはしない。「何が変わったか(`ChangeKind`)」から「何を再計算すべきか」を機械的に導出する依存関係マトリクスを用意する。
 
 ```csharp
-public enum ChangeKind { TextContent, Font, Size, Color, TransformProp, A11yLabel }
+public enum ChangeKind { TextContent, Font, Size, Color, TransformProp, A11yLabel, Clip }   // Clip は行 R11（§5.0「抜く切り抜き」）
 
 [Flags]
 internal enum DirtyFlags : ushort
@@ -474,6 +474,7 @@ internal static DirtyFlags FlagsFor(ChangeKind kind) => kind switch
     ChangeKind.Color         => DirtyFlags.Paint,
     ChangeKind.TransformProp => DirtyFlags.Transform | DirtyFlags.Paint | DirtyFlags.HitTest,
     ChangeKind.A11yLabel     => DirtyFlags.Semantics,
+    ChangeKind.Clip          => DirtyFlags.Paint | DirtyFlags.HitTest,
     _ => throw new UnreachableException(),
 };
 
@@ -1755,8 +1756,16 @@ public static class ElementExtensions
     public static Element HeightFraction(this Element e, float fraction);   // 親の内容の箱の高さの割合（行 TH1）
     public static Element MinWidth(this Element e, float width);            // 枠の箱の最小の幅（行 TH1）
     public static Element MinHeight(this Element e, float height);          // 枠の箱の最小の高さ（行 B2a）
+    public static Element MaxWidth(this Element e, float width);            // 枠の箱の最大の幅（行 B11、§13.1「そのほかの組」）
+    public static Element MaxHeight(this Element e, float height);          // 枠の箱の最大の高さ（行 B11）
     public static Element Padding(this Element e, float all);
     public static Element Padding(this Element e, float horizontal, float vertical);
+    public static Element Padding(this Element e, float left, float top, float right, float bottom);   // 行 B1（下の「辺ごとの枠と余白」）
+    public static Element Margin(this Element e, float all);                // 枠の箱の外の余白。負の値を許す（行 B11）
+    public static Element Margin(this Element e, float horizontal, float vertical);
+    public static Element Margin(this Element e, float left, float top, float right, float bottom);
+    public static Element Absolute(this Element e, float? left = null, float? top = null, float? right = null, float? bottom = null);   // 行 B11。親の並びから外し、与えた辺に置く。null の辺は auto
+    public static Element Reverse(this Element e);                          // 行 B11。Row と Column の並びを逆にする。ほかの要素では投げる
     public static Element Gap(this Element e, float gap);
     public static Element JustifyContent(this Element e, JustifyContent value);   // P02h1。Flex と Grid の容器だけ（下の「容器の揃え」）
     public static Element AlignItems(this Element e, AlignItems value);           // P02h1。Flex と Grid の容器だけ
@@ -1779,6 +1788,8 @@ public static class ElementExtensions
     public static Element Foreground(this Element e, IReadOnlySignal<Color> color);
     public static Element Opacity(this Element e, float opacity);
     public static Element Transform(this Element e, Matrix3x2 transform);
+    // R11。border box の左上から角丸の矩形（円を含む）を抜く。自分と部分木を切り、当たりも切る（ChangeKind.Clip、§5.0「抜く切り抜き」）
+    public static Element ClipOut(this Element e, float x, float y, float width, float height, CornerRadii radii);
     public static Element Hovered(this Element e, PaintStyle style);
     public static Element Pressed(this Element e, PaintStyle style);
     public static Element Focused(this Element e, PaintStyle style);        // K1（§7「キーの入力とフォーカス」）

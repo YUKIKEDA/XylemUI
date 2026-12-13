@@ -676,7 +676,10 @@ internal static partial class LayoutEngine
         {
             ref UiNode c = ref tree.Nodes.GetRef(child);
             NodeHandle next = c.NextSibling;
-            bool hidden = c.Layout.Style.Hidden || c.OverflowHidden;
+
+            // A scroll container's pinned child stays in place while the content scrolls, so it adds nothing to the range (design
+            // §13.1); on a box that does not scroll the mark does nothing.
+            bool hidden = c.Layout.Style.Hidden || c.OverflowHidden || (scrolls && c.Layout.Style.Pinned);
             bool absolute = c.Layout.Style.Position == Position.Absolute;
             if (!hidden)
             {

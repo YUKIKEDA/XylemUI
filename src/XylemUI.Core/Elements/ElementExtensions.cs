@@ -253,15 +253,12 @@ public static partial class ElementExtensions
     {
         UiThread.VerifyAccess();
         var inset = new EdgeInsets<LengthPercentageAuto>(
-            Side(left, nameof(left)),
-            Side(top, nameof(top)),
-            Side(right, nameof(right)),
-            Side(bottom, nameof(bottom))
+            InsetSide(left, nameof(left)),
+            InsetSide(top, nameof(top)),
+            InsetSide(right, nameof(right)),
+            InsetSide(bottom, nameof(bottom))
         );
         return Layout(element, style => style with { Position = Position.Absolute, Inset = inset });
-
-        static LengthPercentageAuto Side(float? value, string name) =>
-            value is { } pixels ? LengthPercentageAuto.Px(CheckFinite(pixels, name)) : LengthPercentageAuto.Auto;
     }
 
     /// <summary>
@@ -754,6 +751,56 @@ public static partial class ElementExtensions
     }
 
     /// <summary>
+    /// Cuts a rounded rectangle out of the node and its subtree (design §5.0, "The clip that cuts out", row R11): the node's shadow,
+    /// background and border, draw function, and text, and its subtree, are drawn and hit only outside it. A circle is a rectangle
+    /// whose radii are half its width and height. The rectangle is placed from the top left of the node's border box and moves and
+    /// turns with the node's transform. A node has one: a second call replaces the first, and a width or a height of 0 cuts out
+    /// nothing. It changes no layout.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="x">The left edge, in logical pixels from the left of the node's border box.</param>
+    /// <param name="y">The top edge, from the top of the border box.</param>
+    /// <param name="width">The width, finite and at or above 0.</param>
+    /// <param name="height">The height, finite and at or above 0.</param>
+    /// <param name="radii">The radius of each corner, finite and at or above 0; fitted as CSS fits them when two on a side sum past
+    /// it.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">An edge is not a finite number, or the width, the height, or a radius is
+    /// negative or not a finite number.</exception>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    public static Element ClipOut(this Element element, float x, float y, float width, float height, CornerRadii radii)
+    {
+        UiThread.VerifyAccess();
+        if (!float.IsFinite(x))
+        {
+            throw new ArgumentOutOfRangeException(nameof(x), x, "The clip's edges are finite numbers.");
+        }
+
+        if (!float.IsFinite(y))
+        {
+            throw new ArgumentOutOfRangeException(nameof(y), y, "The clip's edges are finite numbers.");
+        }
+
+        float w = Check(width, nameof(width));
+        float h = Check(height, nameof(height));
+        CheckRadius(radii.TopLeft);
+        CheckRadius(radii.TopRight);
+        CheckRadius(radii.BottomRight);
+        CheckRadius(radii.BottomLeft);
+        element.TreeOrThrow().SetClipOut(element.Node, new Rect(x, y, w, h), radii);
+        return element;
+
+        static void CheckRadius(float radius)
+        {
+            if (!(radius >= 0) || !float.IsFinite(radius))
+            {
+                throw new ArgumentOutOfRangeException(nameof(radii), radius, "The radius is a finite number at or above 0.");
+            }
+        }
+    }
+
+    /// <summary>
     /// Sets what the hovered state lays over the node's look.
     /// </summary>
     /// <param name="element">The node.</param>
@@ -983,6 +1030,40 @@ public static partial class ElementExtensions
         ArgumentNullException.ThrowIfNull(state);
         element.TreeOrThrow().SetScrollState(element.Node, state);
         return element;
+    }
+
+    /// <summary>
+    /// Pins the node in its parent scroll container (design §13.1, "The scroll group"): it is placed by the sides given against
+    /// the container's inner border edge, which holds the scrollbars' room, adds nothing to the range the container scrolls, and
+    /// is drawn and hit over the content without moving with it. A wheel over it still reaches the container. The sides are those
+    /// of <see cref="Absolute"/>: a side that is <see langword="null"/> is <c>auto</c>, and the sides are physical. With both sides
+    /// of an axis <c>auto</c>, the node starts at the inner border edge. On a parent that does not scroll the mark does nothing,
+    /// and the node is placed as <see cref="Absolute"/> places it. A virtualized list's box lays out its rows alone and takes no
+    /// pinned child.
+    /// </summary>
+    /// <param name="element">The child of a scroll container.</param>
+    /// <param name="left">The distance of the node's left side from the container's inner border edge, a finite number, or
+    /// <see langword="null"/>.</param>
+    /// <param name="top">The distance of the node's top side from the container's inner border edge, a finite number, or
+    /// <see langword="null"/>.</param>
+    /// <param name="right">The distance of the node's right side from the container's inner border edge, a finite number, or
+    /// <see langword="null"/>.</param>
+    /// <param name="bottom">The distance of the node's bottom side from the container's inner border edge, a finite number, or
+    /// <see langword="null"/>.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">A side is not <see langword="null"/> and not a finite number.</exception>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    public static Element Pinned(this Element element, float? left = null, float? top = null, float? right = null, float? bottom = null)
+    {
+        UiThread.VerifyAccess();
+        var inset = new EdgeInsets<LengthPercentageAuto>(
+            InsetSide(left, nameof(left)),
+            InsetSide(top, nameof(top)),
+            InsetSide(right, nameof(right)),
+            InsetSide(bottom, nameof(bottom))
+        );
+        return Layout(element, style => style with { Position = Position.Absolute, Pinned = true, Inset = inset });
     }
 
     /// <summary>
@@ -2059,6 +2140,10 @@ public static partial class ElementExtensions
         float.IsFinite(length) && length >= 0
             ? length
             : throw new ArgumentOutOfRangeException(name, length, "A length is a finite number at or above 0.");
+
+    // One side of Absolute or Pinned: a length in logical pixels, or auto for null.
+    private static LengthPercentageAuto InsetSide(float? value, string name) =>
+        value is { } pixels ? LengthPercentageAuto.Px(CheckFinite(pixels, name)) : LengthPercentageAuto.Auto;
 
     private static float CheckFinite(float length, string name) =>
         float.IsFinite(length) ? length : throw new ArgumentOutOfRangeException(name, length, "A length is a finite number.");

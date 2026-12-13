@@ -40,4 +40,9 @@ internal enum PlatformSettingsChanges : byte
     /// <see cref="IPlatformSettings.KeyboardRepeat"/> changed.
     /// </summary>
     KeyboardRepeat = 32,
+
+    /// <summary>
+    /// <see cref="IPlatformSettings.AutoHideScrollBars"/> changed. 64 is left to row B6's <c>MessageDuration</c> (design §6.0).
+    /// </summary>
+    AutoHideScrollBars = 128,
 }
