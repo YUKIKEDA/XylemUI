@@ -806,6 +806,101 @@ public sealed class OverflowTests(UiThreadFixture ui)
             });
         });
 
+    /// <summary>
+    /// A row that hides its children refuses a later style that makes it wrap or leaves the flex algorithm, and keeps the style it
+    /// had; another style of a flex row in one line is taken (the owner's answer to question 8 on PR #1278, kept after the call).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A row with an overflow state.
+    ///
+    /// Steps:
+    /// - Set its style to the same flex algorithm that wraps; to the block algorithm; to a width of 120 with the algorithm it had.
+    ///
+    /// Expected:
+    /// - The first two throw an <see cref="ArgumentException"/> named "style" and leave the row's algorithm as it was; the third is
+    ///   taken.
+    /// </remarks>
+    [Fact]
+    public void SetStyle_OnARowThatHidesItsChildren_RefusesAWrapAndABlock() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene();
+            scene.Mount(() =>
+            {
+                UiTree tree = UiTree.Current!;
+                Element row = Row().OverflowItems(new OverflowState());
+                LayoutStyle style = tree.Nodes.GetRef(row.Node).Layout.Style;
+                var flex = (LayoutAlgorithm.Flex)style.Algorithm;
+                LayoutStyle wrapping = style with { Algorithm = flex with { Props = flex.Props with { Wrap = FlexWrap.Wrap } } };
+                LayoutStyle block = style with { Algorithm = LayoutAlgorithm.Block.Instance };
+
+                ArgumentException wraps = Assert.Throws<ArgumentException>(() => tree.SetStyle(row.Node, wrapping));
+                ArgumentException blocks = Assert.Throws<ArgumentException>(() => tree.SetStyle(row.Node, block));
+                Assert.Equal(("style", "style"), (wraps.ParamName, blocks.ParamName));
+                Assert.Equal(style.Algorithm, tree.Nodes.GetRef(row.Node).Layout.Style.Algorithm);
+                tree.SetStyle(row.Node, style with { Width = Length.Px(120) });
+                Assert.Equal(Length.Px(120), tree.Nodes.GetRef(row.Node).Layout.Style.Width);
+                return row;
+            });
+        });
+
+    /// <summary>
+    /// The count of hidden items is written after the layout, and the row's layout does not read it: while no effect changes the tree
+    /// from it (a menu that is closed), a frame lays out once; an effect that makes the tree from it (an open menu's items) is laid
+    /// out again in the same frame (design §13.1, "The overflow", and Q20's repeat).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window 200 wide; a row hiding from the end of 5 items of 50 and a button of 30, above a "menu" box; an effect that reads
+    ///   the count and, while a signal says the menu is open, gives the box a height of 20 for each hidden item.
+    ///
+    /// Steps:
+    /// - Mount it (2 hidden). Make the window 249 wide, the menu closed; read the passes. Open the menu and run its frame. Make the
+    ///   window 200 wide; read the passes, the box's height, and the count.
+    ///
+    /// Expected:
+    /// - 1 pass at 249, the count 1, and the box still 0 tall. 2 passes at 200 with the menu open; the box 40 tall in that frame;
+    ///   the count 2.
+    /// </remarks>
+    [Fact]
+    public void HiddenCount_AnEffectThatChangesTheTree_IsLaidOutAgainInTheFrame() =>
+        ui.Invoke(() =>
+        {
+            using var scene = new Scene();
+            var state = new OverflowState();
+            Signal<bool> open = Signal.Create(false);
+            Element menu = default;
+            _ = scene.MountRow(state, OverflowFrom.End, out _, wrap: (tree, row, items) =>
+            {
+                menu = Box().Width(50).Height(0);
+                NodeHandle node = menu.Node;
+                _ = Effect.Create(() =>
+                {
+                    int hidden = state.HiddenCount.Get();
+                    if (open.Get())
+                    {
+                        tree.SetStyle(node, tree.Nodes.GetRef(node).Layout.Style with { Height = Length.Px(20 * hidden) });
+                    }
+                });
+                return Column(row, menu).AlignItems(AlignItems.FlexStart);
+            });
+            Assert.Equal(2, state.HiddenCountValue);
+
+            scene.ResizeTo(249);
+            int closedPasses = scene.Frames.LayoutPasses;
+            float closedHeight = scene.Tree.GetRect(menu.Node).Height;
+            int closedCount = state.HiddenCountValue;
+            open.Set(true);
+            scene.Frame();
+            scene.ResizeTo(200);
+
+            Assert.Equal((1, 1, 0f), (closedPasses, closedCount, closedHeight));
+            Assert.Equal(2, scene.Frames.LayoutPasses);
+            Assert.Equal(40, scene.Tree.GetRect(menu.Node).Height);
+            Assert.Equal(2, state.HiddenCountValue);
+        });
+
     // The indices of the items whose subtree is hidden, or shown.
     private static int[] Hidden(Scene scene, Element[] items, bool hidden) =>
         [.. Enumerable.Range(0, items.Length).Where(i => scene.Tree.Nodes.GetRef(items[i].Node).HidesSubtree == hidden)];

@@ -2828,9 +2828,18 @@ internal sealed partial class UiTree
     /// </summary>
     /// <param name="node">The node.</param>
     /// <param name="style">The layout style.</param>
+    /// <exception cref="ArgumentException">
+    /// The node hides the children that do not fit (<see cref="ElementExtensions.OverflowItems"/>), and the style is not a flex
+    /// container, or it wraps its children.
+    /// </exception>
     public void SetStyle(NodeHandle node, LayoutStyle style)
     {
         ref UiNode n = ref Nodes.GetRef(node);
+        if (n.IsOverflowRow)
+        {
+            CheckOverflowRowStyle(in style, nameof(style));
+        }
+
         if (!n.Parent.IsNone && n.Layout.Style.IsInFlow != style.IsInFlow)
         {
             Nodes.GetRef(n.Parent).Layout.OutOfFlowChildren += style.IsInFlow ? -1 : 1;
