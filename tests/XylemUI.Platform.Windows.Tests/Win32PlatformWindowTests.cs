@@ -301,11 +301,11 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
         ui.Invoke(() =>
         {
             (WindowCore core, Win32PlatformWindow window, Win32PlatformSettings hostSettings) = Open(Elements.Box);
-            HANDLE clock = CreateSemaphoreW(null, 0, 10, null);
-            Assert.NotEqual(HANDLE.NULL, clock);
             using (hostSettings)
             using (core)
             {
+                HANDLE clock = CreateSemaphoreW(null, 0, 10, null);
+                Assert.NotEqual(HANDLE.NULL, clock);
                 try
                 {
                     int waits = 0;
