@@ -1896,14 +1896,14 @@ public sealed record TabOverviewOptions
   - 設計の 3 つ目の PR は、この PR のレビューが挙げた、まだ書いていない動きも、上流を読んで書く: 上の形での見出し・区切り・`FooterItems`・`PaneHeader`・`PaneFooter` の置き方、TabOverview のポインタの押下、探す欄と `CreateTab` のボタンの a11y
 - **名前のある行が決めること:** 項目ごとのあふれる優先の順は行 B8 の設計の PR、ページの積み重ねと戻るボタンは行 NS1、右から左の左右の入れ替えは行 P03b、NVDA での読み上げは行 Q27、AccessKit の LandmarkType は行 AX2 で出る
 
-**ページの積み重ね（行 NS1。Grill は 11 巡目（Issue #918）と、行 NS1 の Grill の 1 巡目（Issue #1325））:** ページを積んで進み、戻るボタンと戻るキーで前のページへ戻る部品である。ナビゲーションの組（行 B5）の NavigationView には入れない（11 巡目）。NavigationView の各中身の中に置く（上の「ナビゲーションの組」の「中身」）。1 巡目の 12 の問いは、まだオーナーの答えを待っている。下の項は、その問いの勧めを書く。答えが勧めと違えば、この節を直してから実装する。
+**ページの積み重ね（行 NS1。Grill は 11 巡目（Issue #918）と、行 NS1 の Grill の 1 巡目（Issue #1325））:** ページを積んで進み、戻るボタンと戻るキーで前のページへ戻る部品である。ナビゲーションの組（行 B5）の NavigationView には入れない（11 巡目）。NavigationView の各中身の中に置く（上の「ナビゲーションの組」の「中身」）。1 巡目の 12 の問いは、2026-12-13 にオーナーがすべて推奨のとおりに決めた（問い、案、答えは [Issue #1325 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1325#issuecomment-7665019495)）。下では、その項に「問 N で決定」と書く。
 
 比べた版と読み方は、Flutter 3.47.8、Avalonia 12.1.4、zed v1.25.3 が手元の `.repos/` の tag（`git show HEAD:`）、WinUI が `.repos/microsoft-ui-xaml` のコミット `3f2cbed9` である。WinUI のパスは `controls/dev/` か `dxaml/xcp/dxaml/lib/` から、Flutter は `packages/flutter/lib/src/` から、Avalonia は `src/Avalonia.Controls/` から書く。
 
 - **決まっていること（11 巡目、Issue #918）:** 戻るボタンは行 B1 の Button を使う。この行の文言とその訳を、行 LC4 の辞書に足す。英語は Flutter の material の `backButtonTooltip`（"Back"）で、WinUI の NavigationView の戻るボタンの名前と同じである（`NavigationView/Strings/en-us/Resources.resw` 140〜141 行目）。訳は Flutter の ARB から取り込む（§4.11「取り込みの道具」）
-- **API の形（勧め、問 1）:** 宣言の形にする。ページの一覧を `Signal<IReadOnlyList<T>>` で受け、最後の項目のページを見せる。中身は行 B3 の `Stack` に、一覧と「最後の項目のキー」を渡して作る。戻るボタンと戻るキーは、一覧の最後を取り除いてシグナルに書く。Flutter の `Navigator.pages` と `onDidRemovePage`（`widgets/navigator.dart` 1586・1674 行目）の形である。履歴がアプリの値なので、NavigationView の選択（行 B5）と同じく `Signal` で持ち、保存と復元も値の読み書きで済む。採らない案は、命令の `PushAsync`・`PopAsync`（Avalonia の `Page/NavigationPage.cs` 892・953 行目）と、両方を出す形（Flutter）
-- **下のページ（勧め、問 2）:** 行 B3 の `Stack` のとおり、隠して（`Hidden`）Scope を止める（`Scope.Pause`）。戻ると、離れた時の状態のまま見える。一覧から取り除いたページだけ、Scope を捨てる。Flutter のルートの `maintainState` は既定で true（`widgets/routes.dart` 2394 行目）で、Avalonia は下のページを論理の木に残す（`NavigationPage.cs` 837〜842 行目）。WinUI の Frame は既定でページをキャッシュしない（`NavigationCache.cpp` 79・102 行目の `NavigationCacheMode_Disabled`）
-- **キー（勧め、問 3・4・10）:**
+- **API の形（問 1 で決定）:** 宣言の形にする。ページの一覧を `Signal<IReadOnlyList<T>>` で受け、最後の項目のページを見せる。中身は行 B3 の `Stack` に、一覧と「最後の項目のキー」を渡して作る。戻るボタンと戻るキーは、一覧の最後を取り除いてシグナルに書く。Flutter の `Navigator.pages` と `onDidRemovePage`（`widgets/navigator.dart` 1586・1674 行目）の形である。履歴がアプリの値なので、NavigationView の選択（行 B5）と同じく `Signal` で持ち、保存と復元も値の読み書きで済む。採らない案は、命令の `PushAsync`・`PopAsync`（Avalonia の `Page/NavigationPage.cs` 892・953 行目）と、両方を出す形（Flutter）
+- **下のページ（問 2 で決定）:** 行 B3 の `Stack` のとおり、隠して（`Hidden`）Scope を止める（`Scope.Pause`）。戻ると、離れた時の状態のまま見える。一覧から取り除いたページだけ、Scope を捨てる。Flutter のルートの `maintainState` は既定で true（`widgets/routes.dart` 2394 行目）で、Avalonia は下のページを論理の木に残す（`NavigationPage.cs` 837〜842 行目）。WinUI の Frame は既定でページをキャッシュしない（`NavigationCache.cpp` 79・102 行目の `NavigationCacheMode_Disabled`）
+- **キー（問 3・4・10 で決定）:**
 
   | 入力 | 働き | 置き場所 | 上流 |
   | --- | --- | --- | --- |
@@ -1912,14 +1912,14 @@ public sealed record TabOverviewOptions
 
   - 進む履歴（Alt+→、XButton2）は持たない（問 4）。ページの積み重ねで、閲覧の履歴ではない。Flutter の Navigator と Avalonia の NavigationPage も持たない
   - 入れ子では、フォーカスから最も近い PageStack が受け、戻れなければ外の PageStack へ渡す（問 10）。`OnActionsOf<T>` の `can` が false の時に祖先へ渡る形である
-- **戻るボタン（勧め、問 5・6）:** PageStack とは別の部品 `BackButton` にし、アプリが置く（NavigationView の `PaneHeader` か中身の側）。最も近い PageStack を Context で探す。Flutter の `BackButton` も最も近い Navigator に `maybePop` する（`material/action_buttons.dart` 189・196 行目）。戻れない時は、見せたまま使えない状態にする。WinUI の NavigationView の `IsBackEnabled`（`NavigationView/NavigationView.idl` 246 行目）と同じで、周りの位置が動かない
-- **戻るのを止める口（勧め、問 7）:** ページが「今戻ってよいか」のシグナルと、止めた時に呼ぶ関数を登録する。Flutter の `PopScope`（`widgets/pop_scope.dart` 125・165 行目）の形である
-- **結果（勧め、問 8）:** 部品は結果を返さない。ページの値と結果はアプリの状態で持つ
-- **フォーカス（勧め、問 9）:** 進むと、新しいページの最初のフォーカスできるノードへ移す。戻ると、そのページで最後にフォーカスしていたノードへ戻す。Flutter は、ルートごとの FocusScope にフォーカスを移す（`widgets/routes.dart` 1691〜1700 行目）
-- **動き（勧め、問 11）:** Primitives は既定で動かさず、行 B3 の `StackOptions.Motion` と同じ口を、進むと戻るで別々に受ける。値は Fluent のテーマの PR で、WinUI のページの遷移から写す
-- **a11y（勧め、問 12）:** PageStack は役を持たない（行 B3 の Stack と同じ）。隠したページは a11y の木から外れる。ページの変化は、フォーカスの移動で読まれる。戻るボタンは役 Button、名前は上の文言である
+- **戻るボタン（問 5・6 で決定）:** PageStack とは別の部品 `BackButton` にし、アプリが置く（NavigationView の `PaneHeader` か中身の側）。最も近い PageStack を Context で探す。Flutter の `BackButton` も最も近い Navigator に `maybePop` する（`material/action_buttons.dart` 189・196 行目）。戻れない時は、見せたまま使えない状態にする。WinUI の NavigationView の `IsBackEnabled`（`NavigationView/NavigationView.idl` 246 行目）と同じで、周りの位置が動かない
+- **戻るのを止める口（問 7 で決定）:** ページが「今戻ってよいか」のシグナルと、止めた時に呼ぶ関数を登録する。Flutter の `PopScope`（`widgets/pop_scope.dart` 125・165 行目）の形である
+- **結果（問 8 で決定）:** 部品は結果を返さない。ページの値と結果はアプリの状態で持つ
+- **フォーカス（問 9 で決定）:** 進むと、新しいページの最初のフォーカスできるノードへ移す。戻ると、そのページで最後にフォーカスしていたノードへ戻す。Flutter は、ルートごとの FocusScope にフォーカスを移す（`widgets/routes.dart` 1691〜1700 行目）
+- **動き（問 11 で決定）:** Primitives は既定で動かさず、行 B3 の `StackOptions.Motion` と同じ口を、進むと戻るで別々に受ける。値は Fluent のテーマの PR で、WinUI のページの遷移から写す
+- **a11y（問 12 で決定）:** PageStack は役を持たない（行 B3 の Stack と同じ）。隠したページは a11y の木から外れる。ページの変化は、フォーカスの移動で読まれる。戻るボタンは役 Button、名前は上の文言である
 - **測ること:** 1,000 ノードのページを 10 枚積んだ時の、進むと戻るのフレームの時間と割り当て（隠したページは layout も描画もしない）。戻るキーのフレームの割り当て 0
-- **実装の PR の分け方（勧め）:**
+- **実装の PR の分け方:**
   1. Primitives: PageStack（問 1・2・4・7・9・10・11・12）と、戻るキーのキーマップの行と XButton1（問 3）
   2. Primitives: BackButton と文言（問 5・6）。行 LC4 の辞書に `backButtonTooltip` を足す
   3. Theme.Fluent: 戻るボタンの見た目、動きの値、golden、Narrator での実機の確認

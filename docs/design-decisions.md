@@ -1848,6 +1848,27 @@ Known inconsistency（PR #1262 のレビュー、2026-12-12）:
 
 ---
 
+## ページの積み重ね（行 NS1）
+
+Decision（行 NS1 の Grill の 1 巡目、2026-12-13 にオーナーが 12 の問いすべてを推奨のとおりに決定。Issue #1325 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1325#issuecomment-7665019495 ）:
+  ページの一覧を `Signal<IReadOnlyList<T>>` で受け、行 B3 の `Stack` の上に作る。下のページは隠して Scope を止めて保つ。Alt+←・`Key.BrowserBack`・マウスの XButton1 で戻り、進む履歴は持たない。戻るボタンは別の部品 `BackButton` で、戻れない時は見せたまま使えない。ページは戻るのを止める口を持ち、結果は返さない。フォーカスは進むと中へ、戻ると元へ移す。入れ子では最も近い PageStack が受け、戻れなければ外へ渡す。動きは進むと戻るで別々に受け、PageStack は a11y の役を持たない（§13.1「ページの積み重ね」）。
+
+Rejected:
+  - 命令の形の `PushAsync`・`PopAsync`、または宣言と命令の両方を出す（Avalonia 12.1.4 の `src/Avalonia.Controls/Page/NavigationPage.cs` 892・953 行目、Flutter 3.47.8 の `Navigator.push`、`packages/flutter/lib/src/widgets/navigator.dart` 2336 行目）（履歴が部品の中に隠れ、NavigationView の選択と違う持ち方になる。保存と復元に別の口が要る。問 1）
+  - 下のページを捨てて、戻る時に作り直す、またはページごとに選ばせる（WinUI の Frame の既定、`dxaml/xcp/dxaml/lib/NavigationCache.cpp` 79・102 行目）（戻るとスクロールや入力の途中が失われる。行 B3 の `Stack` が隠して止める形をすでに持つ。問 2）
+  - 戻る入力を Alt+← だけにする、または Backspace を足す（マウスの戻るボタンとブラウザーの戻るキーが効かない。Backspace は文字の入力と衝突する。問 3）
+  - 進む履歴を持つ（WinUI の `Frame_Partial.cpp` 278 行目の `GoForwardImpl`）（ページの積み重ねは閲覧の履歴ではない。Flutter の Navigator と Avalonia の NavigationPage も持たない。問 4）
+  - PageStack が戻るボタンと題の帯を持つ（Avalonia の `PART_NavigationBar`・`PART_BackButton`、`NavigationPage.cs` 25〜26 行目）（NavigationView の `PaneHeader` に置けなくなる。帯の形をアプリが変えられない。問 5）
+  - 戻れない時に戻るボタンを隠す、または設定にする（Flutter の `packages/flutter/lib/src/material/app_bar.dart` 1013 行目、Avalonia の `NavigationPage.cs` 2065〜2067 行目）（隠すと題や周りの部品の位置が動く。NavigationView と並べた時に WinUI と違う見え方になる。問 6）
+  - 戻るのを止める口を、移る前のイベントで取り消す形にする、または持たない（Avalonia の `NavigatingFromEventArgs.Cancel`、`NavigationPage.cs` 905〜908 行目）（イベントの形は、ボタンの使えない状態に今戻れるかを渡せない。持たなければ、保存していない入力を失う。問 7）
+  - 進むと `Task<T?>` を返し、戻る時の値で終える（Flutter の `Navigator.push` と `pop`、`navigator.dart` 2336・2806 行目）（宣言の形では、一覧をアプリが書くので、結果もアプリの状態で持てる。問 8）
+  - 進むと戻るでフォーカスを移さない（キーボードの利用者が、見えない下のページにフォーカスを残す。問 9）
+  - 入れ子で最も近い PageStack だけが受ける（Flutter の `maybePop`、`navigator.dart` 2756〜2757 行目）（内の PageStack が根のページの時、外へ戻れない。問 10）
+  - 進むと戻るで同じ 1 つの動きにする（Fluent と WinUI のページの遷移は、向きで動きが違う。問 11）
+  - ページの変化をライブリージョンで読ませる（フォーカスの移動で新しいページが読まれ、2 回読まれる。問 12）
+
+---
+
 ## タッチとペン
 
 Decision:
