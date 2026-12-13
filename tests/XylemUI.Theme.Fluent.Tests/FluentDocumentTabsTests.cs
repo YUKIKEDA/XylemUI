@@ -408,6 +408,76 @@ public sealed class FluentDocumentTabsTests
         await app.MatchesGoldenAsync(golden);
     }
 
+    /// <summary>
+    /// The close button of a tab that cannot be chosen stays, in the disabled colors; pressed, it asks for no close and takes no
+    /// focus (design §13.1, the author's call on a disabled tab's close button).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of a strip of the tabs "A", "B", and "C", each closable, "B" selected and "C" disabled; the requests to
+    ///   close are recorded.
+    ///
+    /// Steps:
+    /// - Pump; read whether "C"'s close button is hidden, whether it is disabled, and its disabled look. Read the focus; click the
+    ///   button and move the pointer off it; read the requests and the focus. Try to focus the button.
+    ///
+    /// Expected:
+    /// - The button is shown and disabled, its disabled look colorNeutralForegroundDisabled on colorSubtleBackground: WinUI keeps
+    ///   the close button of a disabled tab and grays its glyph (TabView.xaml lines 401 to 403).
+    /// - The click asks for no close and leaves the focus where it was; the button cannot take the focus.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task DocumentTabStrip_DisabledTab_ShowsAGrayCloseButtonThatDoesNothing()
+    {
+        string[] names = ["A", "B", "C"];
+        var closes = new Dictionary<string, Element?>();
+        var requests = new List<string>();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Fluent.DocumentTabStrip(
+                    Items(names),
+                    s => s,
+                    Signal.Create("B"),
+                    look =>
+                    {
+                        closes[look.Item.Get()] = look.CloseButton;
+                        return Elements.Text(() => look.Item.Get());
+                    },
+                    new TabStripOptions<string>
+                    {
+                        IsEnabled = s => s != "C",
+                        IsClosable = _ => true,
+                        CloseRequested = requests.Add,
+                    }
+                ),
+            Options(Light)
+        );
+        _ = app.PumpAndSettle();
+        Element close = closes["C"]!.Value;
+        ref UiNode node = ref app.Tree.Nodes.GetRef(close.Node);
+        FluentColors c = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null).Colors;
+        bool hidden = node.Layout.Style.Hidden;
+        bool disabled = (node.Pseudo & PseudoState.Disabled) != 0;
+        PaintStyle? look = node.Visual!.States!.Disabled;
+        NodeHandle focusBefore = app.Tree.Focus.Focused;
+
+        app.Pointer.Click(close);
+        app.Pointer.Move(1, 1);
+        _ = app.PumpAndSettle();
+        NodeHandle focusAfter = app.Tree.Focus.Focused;
+        bool focused = app.Focus(close);
+
+        Assert.False(hidden);
+        Assert.True(disabled);
+        Assert.Equal((Paint?)c.ColorSubtleBackground, look!.Value.Background);
+        Assert.Equal(c.ColorNeutralForegroundDisabled, look.Value.Foreground);
+        Assert.Empty(requests);
+        Assert.Equal(focusBefore, focusAfter);
+        Assert.False(focused);
+        Assert.NotEqual(close.Node, app.Tree.Focus.Focused);
+    }
+
     private static Signal<IReadOnlyList<string>> Items(string[] names) => Signal.Create<IReadOnlyList<string>>(names);
 
     // The tab of a label: the label lies in the tab's room for it.
