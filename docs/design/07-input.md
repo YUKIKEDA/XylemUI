@@ -649,7 +649,7 @@ public static bool Dispatch(this Element element, IAction action, Element? from)
 - **API:** `MenuItem(action, content)` を足す。`content` は、キーの行を読める値を受け取り、項目の中身を返す。行が増減すると、表示が変わる。有効・無効は部品が付け、選ぶと部品が、メニューを閉じてから動作を配る。
   - 動作を持たない項目のために、`MenuItem(content, onSelect, enabled)` は残す。
   - メニューバーの一番上の項目（`MenuBarItem`）は、メニューを開く項目のままにする。上の「メニューバーの項目」は、バーのメニューの中の項目である。
-  - チェックの付く項目（zed の `action_checked`、`context_menu.rs` 692〜699 行目）は、部品の組の行で扱う。
+  - チェックの付く項目（zed の `action_checked`、`context_menu.rs` 692〜699 行目）は、部品の組の行で扱う。行 B8 の `MenuCheckboxItem` と `MenuRadioItem` である（§13.1「メニューとツールバーの組」の「メニューの項目の種類」）。
 - **引数を持つ動作のキー:** キーの行は、動作の型が同じで、引数も等しいものだけを採る。`menubar::Open`（`Last = true`）を指す項目に、`Last = false` の行のキーを出さないためである。GPUI は値で比べる（`crates/gpui/src/keymap.rs` 108 行目の `partial_eq`。その実装をマクロが型の等しさから作る所は、読んでいない）。
   - 比べるコードは、Source Generator が生成する。名前を付けた動作（`[Action]`）の引数、つまり外から書き込める公開のプロパティを、型ごとの既定の比べ方（`EqualityComparer<T>.Default`）で全部比べる。名前を付けた動作は引数なしで作るので、引数はこのプロパティでしか渡せない。読むだけのプロパティと、外から書けないプロパティは比べない。名前から入れられない型のプロパティ（上の 5 種類のほか）も、比べる。名前から引数を入れるコード（上の「引数のある動作を名前から作る口」）と同じ所に出し、`ActionRegistry` に登録する。動作を書く人は、何も実装しない。
   - 引数の無い動作は、型だけで比べる。名前を付けていない動作も、型だけで比べる。

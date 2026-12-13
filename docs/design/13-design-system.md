@@ -21,7 +21,7 @@ Web の Radix UI / shadcn/ui と同じ考え方で、**振る舞いだけを持�
 | ナビゲーション（B5） | NavigationView、BreadcrumbBar、Pivot と SelectorBar（TabStrip）、PipsPager、PagerControl、ステータスバー、タイトルバー（HeaderBar。行 TB1 の `TitleBar` を指す。下の「タイトルバー（行 TB1）」）、タブの一覧（TabOverview） |
 | 状態と知らせ（B6） | **Tooltip**、ProgressBar、ProgressRing、計器（Meter）、InfoBar、通知（Toast）、TeachingTip、進み具合のダイアログ（行 B7 の Dialog の上に作る。行 B7 の Grill の 1 巡目の 16 で行 B7 から移した、Issue #1065）。テーマだけ: InfoBadge、Skeleton、空の状態、結果の画面、数値の強調、時系列、キーと値の一覧 |
 | ダイアログとフライアウト（B7） | **Dialog**、メッセージと確認のダイアログ、近くに出る小さな確認、値を 1 つ聞くダイアログ、ダイアログのボタンの並び、About のダイアログ、Flyout（Popover）、端から出るパネル（Drawer）、ホバーで出るカード |
-| メニューとツールバー（B8） | **Menu**、**MenuBar**、**ContextMenu**、CommandBar（ツールバー）、CommandBarFlyout、収まらない項目をメニューへ逃がす（Overflow）、コマンドパレット、ショートカットの入力と表示、絵文字の選択。コマンドパレットとショートカットの入力は、行 K2 の仕組みの上に作る |
+| メニューとツールバー（B8） | **Menu**、**MenuBar**、**ContextMenu**、メニューの項目の種類（チェック・ラジオ・区切り・見出し。下の「メニューとツールバーの組」）、CommandBar（ツールバー）、CommandBarFlyout、収まらない項目をメニューへ逃がす（Overflow）、コマンドパレット、ショートカットの入力と表示、絵文字の選択。コマンドパレットとショートカットの入力は、行 K2 の仕組みの上に作る |
 | 文字の入力（B9） | **TextField**、パスワードの欄、数値の欄（NumberBox）、型のある欄（MaskedTextBox）、AutoComplete、検索の欄、トークンの欄、1 文字ずつの欄（OTP）、`@` で候補を出す欄（AutoComplete・検索の欄・`@` の欄は、行 PP1 の見た目の無い「候補の一覧」の上に作る。行 PP1 の Grill の 1 巡目の 12）、内容で伸びる複数行の欄、欄の前後の付属物（欄の箱の中の `Leading`・`Trailing`。行 B9 の問い 2）、その場で編集できるラベル、フォームの枠（ラベル・補助の文・検証の知らせ）、情報ボタン付きのラベル、リッチテキストの欄と表示 |
 | スクロール（B10） | ScrollBar、目盛り付きの ScrollBar |
 | そのほか（B11） | テーマだけ: 人のアイコン（Avatar）、重ねたアバター、人の表示（Persona と在席の印）、区切り線、Card、Chip、キーの表記 |
@@ -2241,6 +2241,124 @@ public readonly record struct DialogSurface(Element? Title, Element? Message, El
   5. `PromptAsync`（行 B9 の実装の 1 つ目（フォームの枠）の後）と About
   6. Theme.Fluent: 上の「テーマ」の部品と値、Fluent の `DialogPresenter`、golden（行 B1 の実装の 5 つ目の後）
   - 文言を持つ 1・5・6 は、行 LC4 の実装の 2 つ目（翻訳のパッケージ）のマージを待つ
+
+**メニューとツールバーの組（行 B8。Grill は 6・7・11・12 巡目（Issue #910・#912・#918・#927）と Issue #1324）:** §13.1「出す部品の範囲」の組 B8 の部品である。Menu・MenuBar・ContextMenu は行 P02d〜P02d3 で入っている（上の「Menu と Dialog」「Tooltip・Select・メニューのアクセスキー」「窓全体のアクセスキー・Label・メニューバー」）。この節は、それに足す CommandBar（ツールバー）、CommandBarFlyout、メニューの項目の種類、コマンドパレット、ショートカットの入力、絵文字の選択を書く。Grill で決まったことは「決定（N 巡目）」と書き、それ以外は「提案」か、設計の PR（Issue #1324）の本文の「問い N」と書く。問いの答えが出たら、その項を「問い N で決定」に書き直し、退けた案を `docs/design-decisions.md` に足す。
+
+比べた版と読み方は、行 B5 と同じである。WinUI は `.repos/microsoft-ui-xaml` のコミット `3f2cbed9` で、Fluent v9 は `.repos/fluentui` のコミット `1f59fc2` で（`git show 1f59fc2:` で）、Avalonia 12.1.4 と Flutter 3.47.8 は手元の `.repos/` の tag で、zed は v1.25.3 で（`git show v1.25.3:` で）、GTK は 4.18.6 で読んだ。WinUI のパスは `controls/dev/` か `dxaml/` から、Fluent v9 は `packages/react-components/` から、Avalonia は `src/` から、Flutter は `packages/flutter/lib/src/` から書く。
+
+- **部品:** CommandBar、CommandBarFlyout、メニューの項目の種類（チェック・ラジオ・区切り・見出し）、コマンドパレット、ショートカットの入力は、振る舞いを持つので Primitives とテーマの両方に置く。収まらない項目をメニューへ逃がす形は、行 B5 の Overflow の仕組み（上の「ナビゲーションの組」の「Overflow の仕組み」）を CommandBar が使うもので、独立した部品にはしない（決定（11 巡目）。行 B5 の Q12）。ショートカットの表示は、行 B11 のキーの表記（キーの箱）を使い、この行は部品を持たない（決定（行 B11 の問い 17、Issue #1309 のコメント））。絵文字の選択も Primitives とテーマの両方に置く
+- **前に要る行:** 行 B1 の `.TabStop(bool)` と疑似状態 Checked、行 B5 の Overflow の仕組み、行 B7 の Flyout（`Transient` は行 B7 の実装の 4 つ目）、キーマップ（行 KM1a〜KM3）、部品の文言（行 LC4）、テーマの土台（行 TH1〜TH3）は済んでいるか進んでいる。ショートカットの入力は行 K3、絵文字の選択は行 P02e2、ショートカットの見た目は行 B11 のキーの表記の後に入る（下の「実装の PR の分け方」）
+- **名前のある行が決めること:** macOS のネイティブのメニューバーへの書き出しは行 P06、右から左の左右の入れ替えは行 P03b、「捕まえる」モードは行 K3、タイルの仮想化した格子は行 P02e2 である
+
+```csharp
+// XylemUI.Core の ActionRegistry に足す（提案。行 B8 の 12 巡目が「設計の PR に書く」とした口）
+public static IReadOnlyList<string> Names { get; }   // 登録した動作の名前を序数の順に並べたもの。登録が変わった時だけ作り直し、読むたびには割り当てない
+
+// XylemUI.Primitives の Primitive に足す（提案。形は問い 2〜8）
+public static Element CommandBar(IReadOnlyList<CommandBarItem> primary, IReadOnlyList<CommandBarItem>? secondary = null, CommandBarOptions? options = null);
+public static Element CommandBarFlyout(this Element anchor, Signal<bool> isOpen, IReadOnlyList<CommandBarItem> primary,
+    IReadOnlyList<CommandBarItem>? secondary = null, CommandBarFlyoutOptions? options = null);
+
+public static Element MenuCheckboxItem(Signal<bool> value, Element content, bool enabled = true);
+public static Element MenuCheckboxItem(IAction action, IReadOnlySignal<bool> isChecked, Func<Computed<KeyBinding?>, Element> content);
+public static Element MenuRadioItem<T>(Signal<T> group, T value, Element content, bool enabled = true);
+public static Element MenuSeparator();
+public static Element MenuGroupHeader(Element content);
+
+public static Element CommandPalette(Signal<bool> isOpen, CommandPaletteOptions? options = null);
+public static Element ShortcutInput(Signal<IReadOnlyList<Keystroke>> value, ShortcutInputOptions? options = null);
+public static Element EmojiPicker(Action<string> onPick, EmojiPickerOptions? options = null);
+```
+
+**CommandBar（決定（7・11・12 巡目）。細部は提案と問い 1〜3）**
+
+- **項目の形（決定（12 巡目）。受け方は問い 2）:** 項目は、`MenuItem` と同じく、動作（`IAction`。使えるかは `CanDispatch`、キーの表示は `KeyBindingFor`、§7「メニューの項目が動作を指す形」）とコールバックの両方の形で受ける。主の項目（帯に出し、収まらなければメニューへ逃がす）と副の項目（いつもメニューに出す）を分ける。Avalonia 12.1.4 も `PrimaryCommands` と `SecondaryCommands` を分けて持つ（`Avalonia.Controls/CommandBar/CommandBar.cs` 28〜35 行目）。項目の種類は、ボタン、トグル（`Signal<bool>`）、区切り、帯にだけ出す任意の中身（WinUI の `AppBarElementContainer` に当たる）の 4 つである（提案）
+- **帯とメニューの両方に出す（問い 2）:** 収まらない主の項目は、帯では行 B5 の仕組みで隠し、「その他」のメニューに項目として出す。WinUI と Avalonia は、同じ要素の見た目を `IsInOverflow` で切り替えて、帯からメニューへ移す（Avalonia の `CommandBar.cs` 742〜759 行目の `SetOverflowMode`）。XylemUI のノードは 2 つの所に置けないので、1 つの項目から帯のボタンとメニューの項目の 2 つのノードを作る形が要る。どう受けるかが問い 2 である
+- **ラベルの位置（決定（12 巡目））:** テーマが決める。Primitives は、項目のラベルの文字とアイコンをテーマの見た目の関数へ渡すだけで、位置を持たない。Avalonia の `DefaultLabelPosition`（`CommandBar.cs` 46 行目）に当たる値は Theme.Fluent の部品の引数にする（提案）
+- **「その他」のボタン（提案）:** 隠した主の項目か副の項目がある時だけ見せる。行 B5 の `OverflowButton` の印を付け、行 B1 の DropDownButton と同じキー（下キー・上キーで開く）と a11y（役 Button、`Expandable`）を持つ。名前と Tooltip は行 B5 の `moreButtonTooltip`（"More"）を使い、この行で文言を足さない。WinUI の名前は "More options" である（`dxaml/xcp/dxaml/dllsrv/winrt/Microsoft.UI.Xaml.Common.rc` 126 行目の `UIA_MORE_BUTTON`）
+- **メニューの中の順（提案）:** 隠した主の項目を帯の順に並べ、区切りを 1 つ置き、副の項目を続ける。隠した主の項目が無い時と副の項目が無い時は、区切りを置かない。Avalonia の `AddOverflowItems`（`CommandBar.cs` 827〜845 行目）と同じである。主の項目の中の区切りは、隣の項目と一緒に隠し、端に残った区切りと続いた区切りは隠す（Avalonia の `TrimOrphanedSeparatorsFromVisibleCommands`、884 行目から）
+- **項目ごとのあふれる順（問い 1）:** 行 B8 の残っていることの 1 と、行 B5 の「Overflow の仕組み」の「向き」がこの行に任せた点である。WinUI は `DynamicOverflowOrder` が正の項目を、値の小さい組から先にメニューへ移し、0 の項目は右の端から移す（`dxaml/xcp/dxaml/lib/CommandBar_Partial.cpp` 2853〜2918 行目の `FindMovablePrimaryCommands`、2928 行目からの `FindMovablePrimaryCommandsFromOrderSet`）。Avalonia 12.1.4 は値の小さい項目から残す（`CommandBar.cs` 714〜721 行目。値は `CommandBar/CommandBarButton.cs` 29〜30 行目）。Fluent v9 の `priority-overflow` は値の小さい項目から隠し、既定は 0 である（`priority-overflow/src/types.ts` 25〜28 行目）。3 つとも項目ごとの順を持つが、意味は 3 通りに分かれる
+- **キー（決定（7 巡目）。端と Tab の入る所は問い 3）:** 帯は Tab で 1 回だけ止まり、左右キーで項目の間を動く。止まらない項目は行 B1 の `.TabStop(false)` にし、部品が矢印のハンドラで `Element.Focus()` を呼ぶ（行 B1 の SegmentedButton と同じ作り方。上の「ボタンの組」）。隠した項目、使えない項目、区切りは飛ばす。「その他」のボタンも矢印の並びの最後に入る
+- **a11y（提案）:** 帯は役 Toolbar（`SemanticsRole.Toolbar`）で、Fluent v9 の Toolbar も `role: 'toolbar'` である（`react-toolbar/library/src/components/Toolbar/useToolbar.ts` 62 行目）。縦の帯は向きを持つ。ボタンは役 Button、トグルは Button と `Checkable`・`Checked`（行 B1 の ToggleButton と同じ）、区切りは役 Separator である。メニューに逃がした項目は、行 P02d のメニューの項目の役（MenuItem、トグルは MenuItemCheckBox）になる
+- **費用（提案）:** 矢印で動くフレームの割り当ては 0。窓の大きさを変えて項目が隠れる・戻るフレームを、行 B5 の `docs/benchmarks/b5-overflow.md` の 20 項目の場面に CommandBar の項目を載せて測り、段ごとの時間を書く。問い 1 で項目ごとの順を持つなら、順を持たない帯と持つ帯の両方を測る
+
+**CommandBarFlyout（提案。行 B7 の Flyout の上に作る）**
+
+- **形:** 主の項目を横に並べた帯と、副の項目を縦に並べた一覧を、行 B7 の Flyout の中に置く。WinUI の `CommandBarFlyout` と同じく、`Standard`（コンテキストメニューとして開く）では一覧を開いた形で出し、`Transient`（選択の近くに出す）では帯だけを出して一覧は閉じておく（`CommandBarFlyout/CommandBarFlyout.cpp` 173〜176・194〜197 行目）。`AlwaysExpanded` に当たる値（同 173〜176 行目）も持つ
+- **キー:** 上下キーは帯と一覧を通して動き、端で回る。左右キーは帯の中だけを動き、端で止まる。WinUI も上下だけを回す（`CommandBarFlyout/CommandBarFlyoutCommandBar.cpp` 1215〜1219 行目の `shouldLoop = isUp || isDown`）。一覧が閉じている時の Tab は一覧を開いて最初の項目へ移り（同 1172〜1188 行目）、Esc は Flyout を閉じる（同 1190〜1197 行目）
+- **項目:** CommandBar と同じ `CommandBarItem` を受ける。帯の項目はあふれない（WinUI の CommandBarFlyout も主の項目の帯を広げる。行 B5 の仕組みは使わない）
+
+**メニューの項目の種類（提案。形は問い 4）**
+
+- KM2c が「チェックの付く項目は、部品の組の行で扱う」とした項目である（§7「メニューの項目が動作を指す形」の「API」）。チェックの項目、ラジオの項目、区切り、見出しを足す
+- **チェックとラジオ:** 選ぶとメニューを閉じる（Flutter の `CheckboxMenuButton`・`RadioMenuButton` の `closeOnActivate` の既定は true、`material/menu_anchor.dart` 1363・1559 行目。Fluent v9 の `persistOnClick` の既定は false、`react-menu/library/src/components/MenuItem/MenuItem.types.ts` 53 行目）。役は MenuItemCheckBox と MenuItemRadio で、`Checked` を持つ。動作を指すチェックの項目は、zed の `toggleable_entry`（`crates/ui/src/components/context_menu.rs` 586 行目）と同じく、動作と「チェックが付いているか」を受ける
+- **区切りと見出し:** 区切りは役 Separator で、フォーカスを取らず、上下キーで止まらない。見出しは文字だけで、フォーカスを取らない。zed の `separator`・`header`（`context_menu.rs` 477・458 行目）、Fluent v9 の `MenuDivider`・`MenuGroupHeader`、WinUI の `MenuFlyoutSeparator` に当たる
+
+**コマンドパレット（決定（12 巡目）。細部は提案と問い 5〜8）**
+
+- **並べる動作（決定（12 巡目）。外す口は問い 5）:** `ActionRegistry` に登録した動作を、名前ごとに引数の既定で 1 つ作り（`ActionRegistry.TryCreate`）、`CanDispatch(action, from)` で絞る。`from` は、パレットを開く前にフォーカスがあったノードである（§7「メニューの項目が動作を指す形」の「文脈のノード」）。zed も、開く前のフォーカスで受けられる動作（`window.available_actions`、`crates/gpui/src/window.rs` 6741 行目）を並べ、`CommandPaletteFilter` が隠すものを外す（`crates/command_palette/src/command_palette.rs` 113〜137 行目、`crates/command_palette_hooks/src/command_palette_hooks.rs` 55・69・79 行目）
+- **並べる口（提案）:** 今の `ActionRegistry` は名前を並べる口を持たない（`src/XylemUI.Core/Input/ActionRegistry.cs`）。`ActionRegistry.Names` を足す。名前を序数の順に並べた読むだけの一覧で、登録が変わった時に作り直し、読むたびには割り当てない。登録はアプリの最初の窓より前に終わる（同ファイルの型の注記）ので、作り直しはパレットを開くフレームに来ない
+- **題名（決定（12 巡目）。辞書から読む形は問い 6）:** 行 LC3 の辞書から読み、無ければ動作の名前を人の読める形にする。人の読める形は zed の `humanize_action_name`（`command_palette.rs` 867 行目から）と同じ規則で、`editor::SelectAll` は `editor: select all` になる
+- **あいまい検索（決定（12 巡目）。採点の形は問い 7）:** 自前で書き、1 打ごとの割り当てを 0 にする。候補の配列と採点の作業の場所は開いた時に 1 回だけ作る（`docs/design-decisions.md` の 12 巡目）
+- **最近使った項目（決定（12 巡目）。並べ方は問い 8）:** 部品が持ち、保存はアプリに任せる。アプリは開く時に前の一覧を渡し、選んだ時の知らせで受け取る（提案）
+- **開き方と閉じ方（提案）:** 行 B7 の Dialog（モーダル）の上に、検索の欄と、行 B4 の仮想化した一覧を置く。zed もモーダルで開く（`command_palette.rs` 108〜110 行目の `toggle_modal`）。開く動作 `palette::Toggle` を Primitives が登録し、既定のキーは持たない（アプリが `ctrl-shift-p` などに割り当てる）。選ぶと、閉じ、開く前のフォーカスへ戻してから動作を配る（`command_palette.rs` 759〜761 行目。§13.1 の `MenuItem` と同じ順）。Esc と外の押下で閉じる
+- **欄と一覧のキーと a11y（提案）:** 行 PP1 の「候補の一覧」と同じ形にする。フォーカスは欄に残し、上下キーで選んでいる行を動かし、Enter で選ぶ。欄は役 ComboBox（`Expanded`）、一覧は役 ListBox、行は ListBoxItem で、名前は題名、キーの表示は行 B11 のキーの表記の a11y の文字を説明に入れる。欄の文字が空の時の文言（`commandPaletteHint`）と、合う動作が無い時の文言（`commandPaletteNoMatches`）を行 LC4 の辞書に足す。zed の文は "Execute a command..."（`command_palette.rs` 523〜525 行目）である
+- **測ること（決定（12 巡目）。行 B8 の残っていることの 2）:** 500 個の動作で、パレットを開くフレームの時間と割り当て、1 打のフレームの時間と割り当て（1 打は 0）。NativeAOT の Release で測り、`docs/benchmarks/` に書く
+
+**ショートカットの入力（決定（12 巡目）。行 K3 の後）**
+
+- **作り方（決定（12 巡目））:** 行 K3 の「捕まえる」モードの上に作る。モードの間は、キーマップ、アクセスキー、Alt のメニューバーを飛ばし、キーの事象を欄が受ける（行 K3 の文）
+- **終わり方（決定（12 巡目）。zed に合わせる）:** 記録は、止める動作（`shortcut_input::StopRecording`。既定のキーは、欄の文脈で `escape escape escape`）とフォーカスが離れた時に止める。zed v1.25.3 の `KeystrokeInput` も、止める動作（`assets/keymaps/default-windows.json` 1456〜1461 行目）とフォーカスが離れた時（`crates/keymap_editor/src/ui_components/keystroke_input.rs` 352〜358 行目）に止める。300 ms のタイマー（同 24〜25 行目）は、止めるキーの途中まで打った並びを忘れるだけで、記録を止めない（行 B8 の文。12 巡目の問いの「タイマーと明示の停止」は、この読み方に直した）
+- **始める・消す（提案）:** zed と同じく、欄の文脈で Enter が記録を始める動作（`shortcut_input::StartRecording`）、Delete が記録を消す動作（`shortcut_input::ClearKeystrokes`）である（`default-windows.json` 1456〜1461 行目）
+- **長さ（提案）:** 記録するキーは 3 つまでにする。zed の `KEYSTROKE_COUNT_MAX` も 3 である（`keystroke_input.rs` 71 行目）。§7 の「続けて押す形」は長さを決めていないので、ここで部品の上限として書く
+- **表示（決定（行 B11 の問い 17））:** 記録したキーは行 B11 のキーの表記で見せる。記録中の印と、空の時の文言（`shortcutInputHint`）を行 LC4 の辞書に足す（提案）
+- **a11y（提案）:** 役 Edit で、値は記録したキーの `ToDisplayString` の文字である。記録中は `Busy` でなく、名前の後ろの説明に「記録中」を入れる
+
+**絵文字の選択（決定（12 巡目）。行 P02e2 の後）**
+
+- **データ（決定（12 巡目））:** Unicode の `emoji-test.txt`（一覧と組）と、行 LC4 の言語の CLDR の注記（検索の名前）を同梱する。版と SHA-256 は `vendor/versions.lock` に書く（§9 の他のデータと同じ。提案）
+- **格子（決定（12 巡目））:** 行 P02e2 のタイルの仮想化の上に作る
+- **英語の注記で探すか（問い 9）:** GTK 4.18.6 は、今の言語の注記と英語の注記の両方で探す（`gtk/gtkemojichooser.c` 911〜917 行目）
+- **肌の色（問い 10）:** GTK は、肌の色を持つ絵文字の上で 5 つの色の違いを小さな一覧で出す（`gtkemojichooser.c` 497〜531 行目）
+- **最近使った項目（提案）:** コマンドパレットと同じく、部品が持ち、保存はアプリに任せる。数の既定は 21 で、GTK の `MAX_RECENT`（`7*3`、`gtkemojichooser.c` 330 行目）と同じである
+- **測ること（決定（12 巡目）。行 B8 の残っていることの 3）:** データを入れる前と後の NativeAOT の実行ファイルの大きさを、§0 の「Dependency Decision Matrix」の行に書く。測るのは、絵文字の選択の実装の PR の最初である
+
+**macOS へ書き出せる項目の形（決定（行 B8 の文）。形は問い 11）**
+
+- この行は、メニューの項目の形（動作・題名・キー）を書き出せるように保ち、書き出しそのものは行 P06 で入れる。今の `MenuItem(IAction, Func<Computed<KeyBinding?>, Element>)` と `MenuBarItem(Element, Func<Element>)` は題名を要素として受けるので、そのままでは OS のメニューに書き出せない
+- zed は、アプリのメニューバーをデータ（`Menu`・`MenuItem`、`crates/gpui/src/platform/app_menu.rs` 4〜12・76〜107 行目）で持ち、macOS では OS へ渡し、Windows と Linux では同じデータから窓の中のメニューを作る（`crates/title_bar/src/application_menu.rs` 55・126〜147 行目）。Flutter は `PlatformMenuBar`（`widgets/platform_menu_bar.dart` 453 行目）、Avalonia は `NativeMenu`（`Avalonia.Controls/NativeMenu.cs` 10 行目）を、窓の中のメニューとは別の型で持つ
+
+**文言（行 LC4 に足すことは決定（6 巡目）。鍵と文は提案）**
+
+| 鍵 | 英語 | 日本語 | 使う所 |
+| --- | --- | --- | --- |
+| `commandPaletteHint` | "Type a command" | 「コマンドを入力」 | パレットの欄が空の時 |
+| `commandPaletteNoMatches` | "No matching commands" | 「一致するコマンドはありません」 | 合う動作が無い時 |
+| `shortcutInputHint` | "Press a shortcut" | 「ショートカットを押してください」 | ショートカットの入力が空の時 |
+| `shortcutInputRecording` | "Recording" | 「記録中」 | 記録中の説明 |
+| `emojiPickerSearchHint` | "Search emoji" | 「絵文字を検索」 | 絵文字の検索の欄 |
+| `emojiPickerRecentLabel` | "Recently used" | 「最近使ったもの」 | 最近使った絵文字の組の見出し |
+
+- 「その他」のボタンは行 B5 の `moreButtonTooltip` を使う。絵文字の組の名前（`emoji-test.txt` の `# group:` の 10 個）は、この辞書の鍵にするか CLDR の注記から取るかを、絵文字の選択の実装の PR で決める（提案。CLDR の `annotations` は組の名前を持たないので、辞書の鍵になる見込みである。この見込みは実装の PR でデータを読んで確かめる）
+
+**確かめ方（提案）**
+
+- `XylemUI.Primitives.Tests`: CommandBar のキーの各行（端、Tab の入る所、隠した項目と使えない項目を飛ばすこと）、隠した項目がメニューに帯の順で出ること、区切りの扱い、動作の項目が `CanDispatch` で使えなくなること、トグルの値。メニューのチェックとラジオの値と閉じ方、区切りと見出しを上下キーが飛ばすこと。パレットの絞り込み、題名、選んだ後の閉じる順とフォーカス、最近使った項目。ショートカットの入力の終わり方の 3 つ（止める動作、フォーカスが離れた時、300 ms で途中の並びを忘れること）
+- golden: CommandBar（帯、隠れた項目のあるメニュー）、CommandBarFlyout の 2 つの形、チェックとラジオの項目、パレット、ショートカットの入力、絵文字の選択を、明・暗・ハイコントラストで撮る
+- 費用（`XylemUI.E2E`）: 上の CommandBar とパレットの「測ること」、絵文字の格子のスクロールのフレームの割り当て 0
+
+**実装の PR の分け方（問い 12）**
+
+1. Core: `ActionRegistry.Names`（問いに掛からないので、この設計の PR と並べて進める）
+2. メニューの項目の種類（問い 4）
+3. CommandBar と、項目ごとのあふれる順（問い 1〜3）
+4. CommandBarFlyout（行 B7 の実装の 4 つ目の `Transient` の後）
+5. コマンドパレットと 500 個の動作の測定（問い 5〜8）
+6. メニューの項目を書き出せる形（問い 11）
+7. ショートカットの入力（行 K3 と行 B11 のキーの表記の後）
+8. 絵文字の選択（行 P02e2 の後。データの大きさの測定から始める。問い 9・10）
+
+テーマ（Theme.Fluent）の見た目は、それぞれの PR で Primitives と一緒に入れる。
 
 **文字の入力の組（行 B9。Grill は 3・6・10・12・13 巡目（Issue #863・#910・#917・#927・#931）と、行 B9 の Grill の 1〜4 巡目（Issue #1151））:** §13.1「出す部品の範囲」の組 B9 の部品である。行 B9 の Grill の問い 1〜80 と、設計の PR #1212 の問い 1〜17 は、オーナーがすべて推奨のとおりに決めた。下では、Grill の答えの項に「問い N で決定」、PR の答えの項に「決定（PR #1212 の問い N）」と書く。答えと問いの本文は、次のコメントにある。
 
