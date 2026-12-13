@@ -535,6 +535,65 @@ public sealed class FluentCalendarTests
         );
     }
 
+    /// <summary>
+    /// A press on a day between a range's ends and on one of several days chosen leaves the day in
+    /// colorBrandBackgroundInvertedSelected, as Fluent v9's chosen cell; a press on a day of several not chosen lays
+    /// colorBrandBackgroundInvertedPressed over it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, in "en", of a calendar of a range from 2000-01-10 to 2000-01-12 and one of several days with 2000-01-05
+    ///   chosen, side by side, with the theme's looks.
+    ///
+    /// Steps:
+    /// - For 01-11 in the first, then 01-05 and 01-06 in the second: move the pointer to the content's center, press the button down,
+    ///   pump, read the content's pressed state, its press look, and its background; release it.
+    ///
+    /// Expected:
+    /// - 01-11 and 01-05 pressed, no press look, colorBrandBackgroundInvertedSelected.
+    /// - 01-06 pressed, the press look colorBrandBackgroundInvertedPressed with colorNeutralForeground1Static.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Press_LeavesARangesMiddleAndSeveralDaysInTheirColor()
+    {
+        FluentColors c = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null).Colors;
+        Signal<DateRange?> range = Signal.Create<DateRange?>(new DateRange(new DateOnly(2000, 1, 10), new DateOnly(2000, 1, 12)));
+        Signal<IReadOnlySet<DateOnly>> several = Signal.Create<IReadOnlySet<DateOnly>>(new HashSet<DateOnly> { new(2000, 1, 5) });
+        Element first = default;
+        Element second = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Row(first = Fluent.Calendar(range), second = Fluent.Calendar(several)),
+            English(Light) with
+            {
+                Width = 900,
+            }
+        );
+        _ = app.PumpAndSettle();
+        List<(bool Pressed, PaintStyle? PressLook, Paint? Background)> seen = [];
+
+        foreach ((Element calendar, int day) in (ReadOnlySpan<(Element, int)>)[(first, 11), (second, 5), (second, 6)])
+        {
+            Handle<UiNode> content = app.Tree.Nodes.GetRef(DayIn(app, calendar, new DateOnly(2000, 1, day))).FirstChild;
+            (int x, int y) = app.CenterOf(new Element(app.Tree, content));
+            app.Pointer.Move(x, y);
+            app.Pointer.Down();
+            _ = app.PumpAndSettle();
+            ref UiNode node = ref app.Tree.Nodes.GetRef(content);
+            seen.Add(((node.Pseudo & PseudoState.Pressed) != 0, node.Visual!.States!.Pressed, node.Visual!.Background));
+            app.Pointer.Up();
+            _ = app.PumpAndSettle();
+        }
+
+        (bool, PaintStyle?, Paint?) still = (true, default(PaintStyle), c.ColorBrandBackgroundInvertedSelected);
+        Assert.Equal(still, seen[0]);
+        Assert.Equal(still, seen[1]);
+        Assert.Equal(
+            (true, new PaintStyle { Background = c.ColorBrandBackgroundInvertedPressed, Foreground = c.ColorNeutralForeground1Static }),
+            (seen[2].Pressed, seen[2].PressLook)
+        );
+    }
+
     private static HeadlessOptions English(SystemAppearance appearance) => Options(appearance) with { SupportedLocales = [CldrLocales.En] };
 
     // The cell of a day: the focusable cell whose name holds its whole date, else the first that does.

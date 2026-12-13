@@ -129,6 +129,8 @@
 //                              and of a key, the bytes per frame, and the layouts (row B2a)
 //   selection                  no window: row B2a's Fluent parts over the todo sample: the input, layout, and frame stages of
 //                              drags and keys, the bytes per frame with a drag's press and move frames apart, and the layouts
+//   card-hover                 no window: 20 selectable Fluent cards over the todo sample: the input, layout, and frame stages
+//                              of the pointer moved onto and off a card, the bytes per frame, the layouts, and the shadow's changes (row B11)
 //   viewbox                    a viewbox the window's width stretches, over 1,012 nodes of rows of text and boxes: the input,
 //                              layout, and frame stages of a resize, its bytes, and the layouts under the viewbox (row B3)
 //   height-factor [factor|height]  a settings screen of 3,122 nodes whose one section opens by its height factor through a signal
@@ -368,6 +370,7 @@ return scenario switch
     "page-stack" => PageStackCost.Run(),
     "slider" => SliderCost.Run(),
     "selection" => SelectionCost.Run(),
+    "card-hover" => CardHoverCost.Run(),
     "viewbox" => ViewboxCost.Run(),
     "height-factor" => HeightFactorCost.Run(args.Length > 1 ? args[1] : "factor"),
     "expander" => ExpanderCost.Run(),
