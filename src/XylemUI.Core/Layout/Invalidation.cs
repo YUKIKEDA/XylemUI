@@ -348,6 +348,7 @@ internal static class Invalidation
     // covers it, whatever its reason (a window resize carries its own constraint and is stronger).
     private static void EnqueueLayoutRoot(UiTree tree, NodeHandle node)
     {
+        tree.LayoutRequestsMade++;
         foreach (LayoutRequest request in CollectionsMarshal.AsSpan(tree.LayoutRoots))
         {
             if (request.Node == node)
@@ -391,6 +392,7 @@ internal static class Invalidation
 
     private static void OverwriteLayoutRequest(UiTree tree, NodeHandle node, LayoutInput input, LayoutReason reason)
     {
+        tree.LayoutRequestsMade++;
         Span<LayoutRequest> roots = CollectionsMarshal.AsSpan(tree.LayoutRoots);
         for (int i = 0; i < roots.Length; i++)
         {

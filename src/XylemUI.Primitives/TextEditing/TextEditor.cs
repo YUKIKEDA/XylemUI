@@ -5,8 +5,9 @@ using XylemUI.Text.Unicode;
 namespace XylemUI.Primitives;
 
 /// <summary>
-/// The text of a text field and its selection, with the edits that change them and their undo (design §4.9). It knows nothing of
-/// the lines on the screen: a move by line is the field's, which sets the caret here.
+/// The text of a text field and its selection, with the edits that change them and their undo (design §4.9), the formatters each edit
+/// passes, and the atomic ranges each edit moves (design §13.1, "文字の入力の組", "編集の通り道"). It knows nothing of the lines on the
+/// screen: a move by line is the field's, which sets the caret here.
 /// </summary>
 /// <param name="multiline">Whether the field holds more than one line: a single-line field keeps a pasted text's first line.</param>
 internal sealed class TextEditor(bool multiline)
@@ -20,6 +21,8 @@ internal sealed class TextEditor(bool multiline)
     // Whether the next edit may join the last group: an edit of typing or deletion, with no move or other edit between.
     private bool _groupOpen;
     private TimeSpan _lastEdit;
+    private int? _maxLength;
+    private TextFormatter? _limit;
 
     /// <summary>
     /// Gets the text.
@@ -32,10 +35,35 @@ internal sealed class TextEditor(bool multiline)
     public TextSelection Selection { get; private set; }
 
     /// <summary>
-    /// Gets or sets the most grapheme clusters the text holds; <see langword="null"/> for no limit. Typing and pasting are cut to
-    /// fit; a text set from outside is not.
+    /// Gets or sets the most grapheme clusters the text holds; <see langword="null"/> for no limit. Each edit but undo passes
+    /// <see cref="TextFormatters.MaxLength(int)"/> after <see cref="Formatters"/>; a text set from outside does not.
     /// </summary>
-    public int? MaxLength { get; set; }
+    public int? MaxLength
+    {
+        get => _maxLength;
+        set => SetMaxLength(value);
+    }
+
+    /// <summary>
+    /// Gets or sets the formatters each edit but undo passes, in order, before the text is written; <see langword="null"/> for none.
+    /// </summary>
+    public IReadOnlyList<TextFormatter>? Formatters { get; set; }
+
+    /// <summary>
+    /// Gets or sets the atomic ranges the edits move, in order of their starts, none overlapping; <see langword="null"/> for a field
+    /// that has none (no <see cref="TextEditing"/>).
+    /// </summary>
+    public List<AtomicRange>? Ranges { get; set; }
+
+    /// <summary>
+    /// Gets or sets what runs after the ranges changed.
+    /// </summary>
+    public Action? RangesChanged { get; set; }
+
+    /// <summary>
+    /// Gets a value indicating whether the formatters changed the last edit: its text or its selection is not what the edit made.
+    /// </summary>
+    public bool Reshaped { get; private set; }
 
     /// <summary>
     /// Gets or sets a value indicating whether the text is hidden: a move or a deletion by word goes to the text's end, as in
@@ -59,8 +87,8 @@ internal sealed class TextEditor(bool multiline)
     public string SelectedText => Text.Substring(Selection.Start, Selection.Length);
 
     /// <summary>
-    /// Replaces the text from outside the field (the app wrote the signal): the caret goes to the end, and the undo is forgotten
-    /// (Avalonia's <c>TextBox</c>, lines 652 to 679).
+    /// Replaces the text from outside the field (the app wrote the signal): the caret goes to the end, the undo is forgotten
+    /// (Avalonia's <c>TextBox</c>, lines 652 to 679), and the atomic ranges are taken away (design §13.1, "アプリが文字を書いた時").
     /// </summary>
     /// <param name="text">The text.</param>
     public void Reset(string text)
@@ -71,16 +99,30 @@ internal sealed class TextEditor(bool multiline)
         _undo.Clear();
         _redo.Clear();
         _groupOpen = false;
+        if (Ranges is { Count: > 0 } ranges)
+        {
+            ranges.Clear();
+            RangesChanged?.Invoke();
+        }
     }
 
     /// <summary>
-    /// Sets the selection, its ends clamped to the text and moved to the boundaries of grapheme clusters; a move ends the group of
-    /// undo.
+    /// Sets the selection, its ends clamped to the text, moved to the boundaries of grapheme clusters, and moved out of the atomic
+    /// ranges to the nearer end; a move ends the group of undo.
     /// </summary>
     /// <param name="selection">The selection.</param>
-    public void Select(TextSelection selection)
+    public void Select(TextSelection selection) => Select(selection, 0, 0);
+
+    /// <summary>
+    /// Sets the selection, each end moved out of the atomic ranges toward a side: before (negative), after (positive), or the nearer
+    /// end (0).
+    /// </summary>
+    /// <param name="selection">The selection.</param>
+    /// <param name="anchorSide">The side the anchor moves to.</param>
+    /// <param name="caretSide">The side the caret moves to.</param>
+    public void Select(TextSelection selection, int anchorSide, int caretSide)
     {
-        var next = new TextSelection(Snap(selection.Anchor), Snap(selection.Caret));
+        var next = new TextSelection(Snap(selection.Anchor, anchorSide), Snap(selection.Caret, caretSide));
         if (next != Selection)
         {
             Selection = next;
@@ -93,12 +135,28 @@ internal sealed class TextEditor(bool multiline)
     /// </summary>
     /// <param name="offset">The position.</param>
     /// <param name="extend">Whether the anchor stays.</param>
-    public void MoveTo(int offset, bool extend) => Select(new TextSelection(extend ? Selection.Anchor : offset, offset));
+    /// <param name="side">The side the caret leaves an atomic range by: before (negative), after (positive), or the nearer end (0).</param>
+    public void MoveTo(int offset, bool extend, int side = 0)
+    {
+        TextSelection selection = Selection;
+        Select(new TextSelection(extend ? selection.Anchor : offset, offset), extend ? 0 : side, side);
+    }
 
     /// <summary>
     /// Selects the whole text.
     /// </summary>
     public void SelectAll() => Select(new TextSelection(0, Text.Length));
+
+    /// <summary>
+    /// Returns a selection widened to hold each atomic range it overlaps.
+    /// </summary>
+    /// <param name="selection">The selection, from its start to its end.</param>
+    /// <returns>The selection widened.</returns>
+    public TextSelection Widen(TextSelection selection)
+    {
+        (int start, int end) = Cover(selection.Start, selection.End);
+        return selection.Anchor <= selection.Caret ? new TextSelection(start, end) : new TextSelection(end, start);
+    }
 
     /// <summary>
     /// Returns the position one grapheme cluster before or after a position.
@@ -158,58 +216,100 @@ internal sealed class TextEditor(bool multiline)
     }
 
     /// <summary>
-    /// Returns the word around a position, for a double click: the boundaries of UAX #29 on either side.
+    /// Returns the word around a position, for a double click: the boundaries of UAX #29 on either side, widened to hold the atomic
+    /// ranges the word overlaps.
     /// </summary>
     /// <param name="offset">The position.</param>
     /// <returns>The word as a selection from its start to its end.</returns>
-    public TextSelection WordAt(int offset) => TextUnits.WordAt(Text, offset);
+    public TextSelection WordAt(int offset) => Widen(TextUnits.WordAt(Text, offset));
 
     /// <summary>
     /// Types text at the selection, which it replaces. Typing less than 300 ms after the last edit joins its group of undo.
     /// </summary>
     /// <param name="text">The text.</param>
     /// <param name="now">The time of the input.</param>
-    /// <returns>Whether the text changed.</returns>
-    public bool Type(string text, TimeSpan now) => Replace(text, now, joins: true);
+    /// <returns>Whether the text or the selection changed.</returns>
+    public bool Type(string text, TimeSpan now) => Replace(Selection.Start, Selection.End, text, now, joins: true);
 
     /// <summary>
     /// Pastes text at the selection, in a group of its own. A single-line field keeps the text before its first line break, as
-    /// Avalonia's <c>TextBox</c> does (lines 1257 to 1279).
+    /// Avalonia's <c>TextBox</c> does (lines 1257 to 1279). The atomic ranges of the text a field copied last come back when the
+    /// text pasted is that text and the formatters left it as it was (design §13.1, "コピーと貼り付け").
     /// </summary>
     /// <param name="text">The text.</param>
     /// <param name="now">The time of the input.</param>
-    /// <returns>Whether the text changed.</returns>
+    /// <returns>Whether the text or the selection changed.</returns>
     public bool Paste(string text, TimeSpan now)
     {
         ArgumentNullException.ThrowIfNull(text);
+        string pasted = multiline ? text : FirstLine(text);
+        TextSelection selection = Selection;
+        AtomicRange[]? carried = Ranges is not null ? AtomicClipboard.RangesOf(pasted, selection.Start) : null;
         _groupOpen = false;
-        bool changed = Replace(multiline ? text : FirstLine(text), now, joins: false);
+        bool changed = Apply(selection.Start, selection.End, pasted, now, joins: false, format: true, carried);
         _groupOpen = false;
         return changed;
     }
 
     /// <summary>
-    /// Deletes the selection, or with none the cluster or the word before or after the caret.
+    /// Replaces the whole text as assistive technology's SetValue asks, as a user's edit in a group of its own: the formatters run,
+    /// the caret goes to the end, and a single-line field keeps the first line (design §13.1, "編集の通り道").
+    /// </summary>
+    /// <param name="text">The text.</param>
+    /// <param name="now">The time of the request.</param>
+    /// <returns>Whether the text or the selection changed.</returns>
+    public bool SetValue(string text, TimeSpan now)
+    {
+        ArgumentNullException.ThrowIfNull(text);
+        _groupOpen = false;
+        bool changed = Apply(0, Text.Length, multiline ? text : FirstLine(text), now, joins: false, format: true, added: null);
+        _groupOpen = false;
+        return changed;
+    }
+
+    /// <summary>
+    /// Replaces a range with text and makes the text an atomic range, as the app's <see cref="TextEditing.InsertAtomic"/> asks: one
+    /// group of undo, passing no formatter (design §13.1, "取り消しとやり直し").
+    /// </summary>
+    /// <param name="start">The start of the range replaced.</param>
+    /// <param name="end">Its end.</param>
+    /// <param name="text">The text, not empty.</param>
+    /// <param name="tag">The range's tag.</param>
+    /// <param name="now">The time of the request.</param>
+    public void InsertAtomic(int start, int end, string text, object? tag, TimeSpan now)
+    {
+        _groupOpen = false;
+        _ = Apply(start, end, text, now, joins: false, format: false, [new AtomicRange(start, text.Length, tag)]);
+        _groupOpen = false;
+    }
+
+    /// <summary>
+    /// Deletes the selection, or with none the cluster or the word before or after the caret; a deletion that touches an atomic
+    /// range takes all of it (design §13.1, "1 つの編集の順").
     /// </summary>
     /// <param name="forward">Whether to delete after the caret (Delete) rather than before it (Backspace).</param>
     /// <param name="word">Whether to delete to the word's boundary (with Control).</param>
     /// <param name="now">The time of the input.</param>
-    /// <returns>Whether the text changed.</returns>
+    /// <returns>Whether the text or the selection changed.</returns>
     public bool Delete(bool forward, bool word, TimeSpan now)
     {
-        if (Selection.IsCollapsed)
+        TextSelection selection = Selection;
+        int start = selection.Start;
+        int end = selection.End;
+        if (selection.IsCollapsed)
         {
-            int caret = Selection.Caret;
+            int caret = selection.Caret;
             int to = word ? Word(caret, forward) : Character(caret, forward);
             if (to == caret)
             {
                 return false;
             }
 
-            Selection = new TextSelection(caret, to);
+            (start, end) = (Math.Min(caret, to), Math.Max(caret, to));
         }
 
-        return Replace(string.Empty, now, joins: true);
+        (start, end) = Cover(start, end);
+        return Replace(start, end, string.Empty, now, joins: true);
     }
 
     /// <summary>
@@ -226,7 +326,7 @@ internal sealed class TextEditor(bool multiline)
 
         string cut = SelectedText;
         _groupOpen = false;
-        _ = Replace(string.Empty, now, joins: false);
+        _ = Replace(Selection.Start, Selection.End, string.Empty, now, joins: false);
         _groupOpen = false;
         return cut;
     }
@@ -238,16 +338,17 @@ internal sealed class TextEditor(bool multiline)
     /// <param name="end">The end of the range.</param>
     /// <param name="text">The text.</param>
     /// <param name="now">The time of the input.</param>
-    /// <returns>Whether the text changed.</returns>
+    /// <returns>Whether the text or the selection changed.</returns>
     public bool ReplaceRange(int start, int end, string text, TimeSpan now)
     {
-        Selection = new TextSelection(Math.Clamp(start, 0, Text.Length), Math.Clamp(end, 0, Text.Length));
-        return Replace(text, now, joins: true);
+        start = Math.Clamp(start, 0, Text.Length);
+        return Replace(start, Math.Clamp(end, start, Text.Length), text, now, joins: true);
     }
 
     /// <summary>
-    /// Replaces a range with text an input method is composing, and puts the selection, with no undo and no maximum length: what a
-    /// composition writes is recorded once, when it ends (<see cref="EndComposition"/>, design §4.7, "The maximum length and undo").
+    /// Replaces a range with text an input method is composing, and puts the selection, with no undo, no formatter, and no move of
+    /// the atomic ranges: what a composition writes passes them once, when it ends (<see cref="EndComposition"/>, design §4.7, "The
+    /// maximum length and undo").
     /// </summary>
     /// <param name="start">The start of the range.</param>
     /// <param name="end">The end of the range.</param>
@@ -263,63 +364,36 @@ internal sealed class TextEditor(bool multiline)
     }
 
     /// <summary>
-    /// Ends a composition that started from a text: what it changed, cut to the room the maximum length leaves, is one group of undo
-    /// of its own (design §4.7, "The maximum length and undo"). A composition that changed nothing records nothing.
+    /// Ends a composition that started from a text: what it changed passes the formatters (the maximum length among them) and moves
+    /// the atomic ranges as one edit, one group of undo of its own (design §4.7, "The maximum length and undo"; design §13.1,
+    /// "formatter"). A composition that changed nothing records nothing.
     /// </summary>
     /// <param name="before">The text when the composition started.</param>
     /// <param name="selectionBefore">The selection when it started.</param>
     /// <param name="now">The time of the commit.</param>
-    /// <returns>Whether the maximum length cut the committed text.</returns>
+    /// <returns>Whether the formatters changed what the input method committed.</returns>
     public bool EndComposition(string before, TextSelection selectionBefore, TimeSpan now)
     {
         ArgumentNullException.ThrowIfNull(before);
-        int prefix = 0;
-        int shorter = Math.Min(before.Length, Text.Length);
-        while (prefix < shorter && before[prefix] == Text[prefix])
-        {
-            prefix++;
-        }
-
-        int suffix = 0;
-        while (suffix < shorter - prefix && before[before.Length - 1 - suffix] == Text[Text.Length - 1 - suffix])
-        {
-            suffix++;
-        }
-
+        string composed = Text;
+        TextSelection selection = Selection;
+        EditSpan part = EditSpan.Of(before, composed, int.MaxValue, int.MaxValue);
+        Text = before;
+        Selection = selectionBefore;
         _groupOpen = false;
-        string removed = before.Substring(prefix, before.Length - prefix - suffix);
-        string inserted = Text.Substring(prefix, Text.Length - prefix - suffix);
-        if (removed.Length == 0 && inserted.Length == 0)
+        if (part.Start == part.BeforeEnd && part.Start == part.AfterEnd)
         {
+            Selection = selection;
             return false;
         }
 
-        bool cut = false;
-        if (MaxLength is { } max && inserted.Length > 0)
-        {
-            int room = max - (Clusters(before) - Clusters(removed));
-            string kept = room <= 0 ? string.Empty : Take(inserted, room);
-            if (kept.Length != inserted.Length)
-            {
-                Text = string.Concat(Text.AsSpan(0, prefix), kept, Text.AsSpan(prefix + inserted.Length));
-                Selection = TextSelection.Collapsed(prefix + kept.Length);
-                inserted = kept;
-                cut = true;
-            }
-        }
-
-        if (removed.Length > 0 || inserted.Length > 0)
-        {
-            _undo.Add(new UndoGroup([new Edit(prefix, removed, inserted, selectionBefore, Selection)]));
-            _redo.Clear();
-        }
-
-        _lastEdit = now;
-        return cut;
+        _ = Apply(new TextEdit(composed, selection), part.Start, part.BeforeEnd, now, joins: false, format: true, added: null);
+        _groupOpen = false;
+        return Reshaped;
     }
 
     /// <summary>
-    /// Undoes the last group of edits.
+    /// Undoes the last group of edits, its atomic ranges with it (design §13.1, "取り消しとやり直し").
     /// </summary>
     /// <returns>Whether there was one.</returns>
     public bool Undo() => Step(_undo, _redo, back: true);
@@ -330,16 +404,29 @@ internal sealed class TextEditor(bool multiline)
     /// <returns>Whether there was one.</returns>
     public bool Redo() => Step(_redo, _undo, back: false);
 
-    // The number of grapheme clusters of a part of the text.
-    private static int Clusters(ReadOnlySpan<char> text)
+    /// <summary>
+    /// Returns the atomic ranges wholly inside a part of the text, from the part's start: what a copy of the part carries.
+    /// </summary>
+    /// <param name="start">The part's start.</param>
+    /// <param name="end">Its end.</param>
+    /// <returns>The ranges; <see langword="null"/> for none.</returns>
+    public AtomicRange[]? RangesIn(int start, int end)
     {
-        int count = 0;
-        for (int position = 0; position < text.Length; count++)
+        if (Ranges is not { Count: > 0 } ranges)
         {
-            position = Graphemes.NextBoundary(text, position);
+            return null;
         }
 
-        return count;
+        List<AtomicRange>? inside = null;
+        foreach (AtomicRange range in ranges)
+        {
+            if (range.Start >= start && range.Start + range.Length <= end)
+            {
+                (inside ??= []).Add(range with { Start = range.Start - start });
+            }
+        }
+
+        return inside?.ToArray();
     }
 
     /// <summary>
@@ -366,28 +453,55 @@ internal sealed class TextEditor(bool multiline)
         return text;
     }
 
-    /// <summary>
-    /// Returns the text cut to its first grapheme clusters, as many as given.
-    /// </summary>
-    /// <param name="text">The text.</param>
-    /// <param name="clusters">The most clusters to keep.</param>
-    /// <returns>The text cut.</returns>
-    internal static string Take(string text, int clusters)
+    private void SetMaxLength(int? value)
     {
-        int end = 0;
-        for (int i = 0; i < clusters && end < text.Length; i++)
-        {
-            end = Graphemes.NextBoundary(text, end);
-        }
-
-        return text[..end];
+        _maxLength = value;
+        _limit = value is { } max ? TextFormatters.MaxLength(max) : null;
     }
 
-    // A position at a boundary of a grapheme cluster: the start of the cluster it falls in.
-    private int Snap(int offset)
+    // A position at a boundary of a grapheme cluster (the start of the cluster it falls in), out of the atomic ranges toward a side.
+    private int Snap(int offset, int side)
     {
         offset = Math.Clamp(offset, 0, Text.Length);
-        return offset == 0 || offset == Text.Length || Graphemes.IsBoundary(Text, offset) ? offset : Graphemes.PreviousBoundary(Text, offset);
+        if (offset != 0 && offset != Text.Length && !Graphemes.IsBoundary(Text, offset))
+        {
+            offset = Graphemes.PreviousBoundary(Text, offset);
+        }
+
+        if (Ranges is not { Count: > 0 } ranges)
+        {
+            return offset;
+        }
+
+        foreach (AtomicRange range in ranges)
+        {
+            int end = range.Start + range.Length;
+            if (offset > range.Start && offset < end)
+            {
+                return side > 0 || (side == 0 && end - offset < offset - range.Start) ? end : range.Start;
+            }
+        }
+
+        return offset;
+    }
+
+    // A part of the text widened to hold each atomic range it overlaps.
+    private (int Start, int End) Cover(int start, int end)
+    {
+        if (Ranges is { Count: > 0 } ranges)
+        {
+            foreach (AtomicRange range in ranges)
+            {
+                int rangeEnd = range.Start + range.Length;
+                if (range.Start < end && rangeEnd > start)
+                {
+                    start = Math.Min(start, range.Start);
+                    end = Math.Max(end, rangeEnd);
+                }
+            }
+        }
+
+        return (start, end);
     }
 
     // Whether a part of the text is spaces and punctuation alone (Flutter's \p{Space_Separator}\p{Punctuation}).
@@ -404,26 +518,60 @@ internal sealed class TextEditor(bool multiline)
         return true;
     }
 
-    // Replaces the selection with text, cut to the room MaxLength leaves, and records the edit for undo: in the last group when
-    // `joins` and it is still open, else in a group of its own.
-    private bool Replace(string text, TimeSpan now, bool joins)
+    // Replaces a part with text and puts the caret after it, as one edit through the formatters.
+    private bool Replace(int start, int end, string text, TimeSpan now, bool joins) => Apply(start, end, text, now, joins, format: true, added: null);
+
+    private bool Apply(int start, int end, string text, TimeSpan now, bool joins, bool format, AtomicRange[]? added)
     {
-        TextSelection before = Selection;
-        if (MaxLength is { } max && text.Length > 0)
+        var after = new TextEdit(string.Concat(Text.AsSpan(0, start), text, Text.AsSpan(end)), TextSelection.Collapsed(start + text.Length));
+        return Apply(after, start, end, now, joins, format, added, text);
+    }
+
+    // One edit (design §13.1, "1 つの編集の順"): the formatters, then the ranges moved by the difference, then the text written and
+    // recorded for undo. The edit was the part from `start` to `end` of the text; the difference is anchored there.
+    private bool Apply(TextEdit raw, int start, int end, TimeSpan now, bool joins, bool format, AtomicRange[]? added, string? text = null)
+    {
+        var before = new TextEdit(Text, Selection);
+        TextEdit after = format ? Format(in before, raw) : raw;
+        Reshaped = (!ReferenceEquals(after.Text, raw.Text) && after.Text != raw.Text) || after.Selection != raw.Selection;
+
+        // The ranges pasted or inserted come only with the text that carried them, as it was; their part is the edit's own, even
+        // when the text put in is the text it replaced.
+        if (added is not null && (Reshaped || Ranges is null))
         {
-            int room = max - (Clusters(Text) - Clusters(Text.AsSpan(before.Start, before.Length)));
-            text = room <= 0 ? string.Empty : Take(text, room);
+            added = null;
         }
 
-        string removed = Text.Substring(before.Start, before.Length);
-        if (removed.Length == 0 && text.Length == 0)
+        // An edit the formatters left as it was differs from the text in its own part alone, which the diff anchored there would
+        // find by comparing all the text around it: the part is taken as it is. One they changed back to the text it started from
+        // is refused, even over a selection, where the diff anchored at the selection's ends would find the selection replaced by
+        // itself; the comparison runs only for an edit the formatters changed, so that typing pays none.
+        EditSpan part =
+            added is not null || !Reshaped ? new EditSpan(start, end, after.Text.Length - (Text.Length - end))
+            : string.Equals(after.Text, Text, StringComparison.Ordinal) ? new EditSpan(start, start, start)
+            : EditSpan.Of(Text, after.Text, start, Text.Length - end);
+        if (part.Start == part.BeforeEnd && part.Start == part.AfterEnd)
         {
-            return false;
+            // The formatters refused the edit: at most the selection moves.
+            TextSelection old = Selection;
+            Text = after.Text;
+            Select(after.Selection);
+            return Selection != old;
         }
 
-        Text = string.Concat(Text.AsSpan(0, before.Start), text, Text.AsSpan(before.End));
-        Selection = TextSelection.Collapsed(before.Start + text.Length);
-        var edit = new Edit(before.Start, removed, text, before, Selection);
+        // The text put in is the edit's own when the formatters left it: typing records no copy.
+        string removed = Text.Substring(part.Start, part.BeforeEnd - part.Start);
+        string inserted = text is not null && !Reshaped ? text : after.Text.Substring(part.Start, part.AfterEnd - part.Start);
+        AtomicRange[]? dropped = Move(part);
+        Text = after.Text;
+        AddRanges(added, 0);
+        Selection = new TextSelection(Snap(after.Selection.Anchor, 0), Snap(after.Selection.Caret, 0));
+        if (dropped is not null || added is not null)
+        {
+            RangesChanged?.Invoke();
+        }
+
+        var edit = new Edit(part.Start, new UndoText(removed, dropped), new UndoText(inserted, added), before.Selection, Selection);
         if (joins && _groupOpen && _undo.Count > 0 && now - _lastEdit < GroupInterval)
         {
             _undo[^1].Edits.Add(edit);
@@ -439,7 +587,114 @@ internal sealed class TextEditor(bool multiline)
         return true;
     }
 
-    // Moves the last group from one list to the other, applying its edits back or again.
+    // Runs the formatters in order, then the maximum length, each on the value the one before returned, its selection clamped to
+    // its text. The list is walked by index: a foreach over the interface boxes its enumerator (design §13.1, "測ること" 1).
+    private TextEdit Format(in TextEdit before, TextEdit after)
+    {
+        if (Formatters is { } formatters)
+        {
+            for (int i = 0; i < formatters.Count; i++)
+            {
+                after = Checked(formatters[i](in before, in after));
+            }
+        }
+
+        if (_limit is { } limit)
+        {
+            after = Checked(limit(in before, in after));
+        }
+
+        return after;
+    }
+
+    private static TextEdit Checked(TextEdit value)
+    {
+        if (value.Text is null)
+        {
+            ThrowNoText();
+        }
+
+        int length = value.Text.Length;
+        TextSelection selection = value.Selection;
+        return selection.Anchor is >= 0 && selection.Anchor <= length && selection.Caret >= 0 && selection.Caret <= length
+            ? value
+            : value with
+            {
+                Selection = new TextSelection(Math.Clamp(selection.Anchor, 0, length), Math.Clamp(selection.Caret, 0, length)),
+            };
+    }
+
+    [System.Diagnostics.CodeAnalysis.DoesNotReturn]
+    private static void ThrowNoText() => throw new InvalidOperationException("A text formatter returns a value whose text is not null.");
+
+    // Moves the atomic ranges by an edit's difference (design §13.1, "不可分の範囲の API"): a range before the part stays, one after it
+    // moves by the change of length, and one the part overlaps (its first character removed, or part of it replaced) is taken away.
+    // Returns the ranges taken away, in the coordinates before the edit; null for none, which allocates nothing.
+    private AtomicRange[]? Move(EditSpan part)
+    {
+        if (Ranges is not { Count: > 0 } ranges)
+        {
+            return null;
+        }
+
+        List<AtomicRange>? dropped = null;
+        bool moved = false;
+        int write = 0;
+        for (int i = 0; i < ranges.Count; i++)
+        {
+            AtomicRange range = ranges[i];
+            int end = range.Start + range.Length;
+            if (end <= part.Start)
+            {
+                ranges[write++] = range;
+            }
+            else if (range.Start >= part.BeforeEnd)
+            {
+                ranges[write++] = range with { Start = range.Start + part.Delta };
+                moved |= part.Delta != 0;
+            }
+            else
+            {
+                (dropped ??= []).Add(range);
+            }
+        }
+
+        ranges.RemoveRange(write, ranges.Count - write);
+        if (moved && dropped is null)
+        {
+            RangesChanged?.Invoke();
+        }
+
+        return dropped?.ToArray();
+    }
+
+    // Adds ranges, moved by an offset, in order of their starts; a range that overlaps one held is not added.
+    private void AddRanges(AtomicRange[]? added, int offset)
+    {
+        if (added is null || Ranges is not { } ranges)
+        {
+            return;
+        }
+
+        foreach (AtomicRange range in added)
+        {
+            int start = range.Start + offset;
+            int end = start + range.Length;
+            int at = 0;
+            while (at < ranges.Count && ranges[at].Start < start)
+            {
+                at++;
+            }
+
+            bool overlaps = (at > 0 && ranges[at - 1].Start + ranges[at - 1].Length > start) || (at < ranges.Count && ranges[at].Start < end);
+            if (!overlaps && start >= 0 && end <= Text.Length)
+            {
+                ranges.Insert(at, range with { Start = start });
+            }
+        }
+    }
+
+    // Moves the last group from one list to the other, applying its edits back or again, with their ranges.
     private bool Step(List<UndoGroup> from, List<UndoGroup> to, bool back)
     {
         if (from.Count == 0)
@@ -449,12 +704,18 @@ internal sealed class TextEditor(bool multiline)
 
         UndoGroup group = from[^1];
         from.RemoveAt(from.Count - 1);
+        bool ranges = false;
         if (back)
         {
             for (int i = group.Edits.Count - 1; i >= 0; i--)
             {
                 Edit edit = group.Edits[i];
-                Text = string.Concat(Text.AsSpan(0, edit.Start), edit.Removed, Text.AsSpan(edit.Start + edit.Inserted.Length));
+                string removed = edit.Removed.Text;
+                string inserted = edit.Inserted.Text;
+                _ = Move(new EditSpan(edit.Start, edit.Start + inserted.Length, edit.Start + removed.Length));
+                Text = string.Concat(Text.AsSpan(0, edit.Start), removed, Text.AsSpan(edit.Start + inserted.Length));
+                AddRanges(edit.Removed.Ranges, 0);
+                ranges |= edit.Removed.Ranges is not null || edit.Inserted.Ranges is not null;
                 Selection = edit.Before;
             }
         }
@@ -462,9 +723,19 @@ internal sealed class TextEditor(bool multiline)
         {
             foreach (Edit edit in group.Edits)
             {
-                Text = string.Concat(Text.AsSpan(0, edit.Start), edit.Inserted, Text.AsSpan(edit.Start + edit.Removed.Length));
+                string removed = edit.Removed.Text;
+                string inserted = edit.Inserted.Text;
+                _ = Move(new EditSpan(edit.Start, edit.Start + removed.Length, edit.Start + inserted.Length));
+                Text = string.Concat(Text.AsSpan(0, edit.Start), inserted, Text.AsSpan(edit.Start + removed.Length));
+                AddRanges(edit.Inserted.Ranges, 0);
+                ranges |= edit.Removed.Ranges is not null || edit.Inserted.Ranges is not null;
                 Selection = edit.After;
             }
+        }
+
+        if (ranges)
+        {
+            RangesChanged?.Invoke();
         }
 
         to.Add(group);
@@ -472,8 +743,9 @@ internal sealed class TextEditor(bool multiline)
         return true;
     }
 
-    // One edit: what it replaced where, and the selection before and after it.
-    private readonly record struct Edit(int Start, string Removed, string Inserted, TextSelection Before, TextSelection After)
+    // One edit: what it replaced where, and the selection before and after it. The atomic ranges it took away go with the text it
+    // removed, the ones it added with the text it put in.
+    private readonly record struct Edit(int Start, UndoText Removed, UndoText Inserted, TextSelection Before, TextSelection After)
     {
         /// <inheritdoc/>
         public override string ToString()
@@ -484,6 +756,39 @@ internal sealed class TextEditor(bool multiline)
             }
 
             var text = RecordText.Begin("Edit");
+            return RecordText.End(text, PrintMembers(text));
+        }
+    }
+
+    // A text an edit removed or put in, with the atomic ranges that went with it. It holds the string alone when there are none, so
+    // that an edit is as large as one without ranges: each keystroke records an edit (design §13.1, "測ること" 1 and 7).
+    private readonly struct UndoText
+    {
+        private readonly object _value;
+
+        public UndoText(string text, AtomicRange[]? ranges) => _value = ranges is null ? text : new Ranged(text, ranges);
+
+        // An empty text for the default value, which no edit records.
+        public string Text => _value as string ?? (_value as Ranged)?.Text ?? string.Empty;
+
+        public AtomicRange[]? Ranges => (_value as Ranged)?.Ranges;
+
+        /// <inheritdoc/>
+        public override string ToString() => Text;
+    }
+
+    // A text with its atomic ranges, in an edit's record.
+    private sealed record Ranged(string Text, AtomicRange[] Ranges)
+    {
+        /// <inheritdoc/>
+        public override string ToString()
+        {
+            if (!RecordText.IsEnabled)
+            {
+                return "Ranged";
+            }
+
+            var text = RecordText.Begin("Ranged");
             return RecordText.End(text, PrintMembers(text));
         }
     }

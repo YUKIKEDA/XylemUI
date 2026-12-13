@@ -264,4 +264,53 @@ public sealed partial class VirtualListTests
 
         return indices.Count == 0 ? (-1, -1, 0) : (indices.Min(), indices.Max(), indices.Count);
     }
+
+    /// <summary>
+    /// A list signal whose rows loop is made as a list of items whose rows loop: its rows are made once, and a splice that keeps the
+    /// items' number gives the rows their new items and makes none.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A list signal of 12 items whose rows are 20 high, in a box 140 high that scrolls, with rows that loop; the rows' item signals
+    ///   kept in the order they are made.
+    ///
+    /// Steps:
+    /// - Read the positions' count and the rows made. Splice item 0 out and 100 in at 0; read the rows made and their items.
+    ///
+    /// Expected:
+    /// - 1,200 positions and 12 rows made; after the splice still 12, the first showing 100 and the others 1 to 11.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ListSignal_Loop_MakesTheRowsOnce_AndASpliceGivesThemTheItems()
+    {
+        ListSignal<int, int> items = Signal.CreateList<int, int>([.. Enumerable.Range(0, 12)], static i => i);
+        var state = new VirtualListState();
+        var values = new List<IReadOnlySignal<int>>();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Box()
+                .Width(200)
+                .Height(140)
+                .Overflow(Overflow.Visible, Overflow.Scroll)
+                .VirtualFor(
+                    items,
+                    item =>
+                    {
+                        values.Add(item);
+                        return Box().Height(20);
+                    },
+                    state,
+                    new VirtualOptions { Loop = true }
+                )
+        );
+        _ = app.PumpAndSettle();
+        (int count, int made) = (state.Host!.Count, values.Count);
+
+        items.Splice(0, 1, [100]);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((1_200, 12), (count, made));
+        Assert.Equal(12, values.Count);
+        Assert.Equal([100, .. Enumerable.Range(1, 11)], values.Select(static v => v.Get()));
+    }
 }

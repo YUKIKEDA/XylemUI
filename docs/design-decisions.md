@@ -938,7 +938,7 @@ Decision（PR #1038 の読み物の後、2026-12-05 にオーナーが決定。I
   長押しで働くボタンの既定は 3000 ms のままにし、出どころを Qt の文書の既定とする（Qt のコードの既定は 300 ms だが、クリックとほとんど区別がつかず、取り消せない操作を確かめる部品の目的に合わない）。ボタンは密度 `Compact` でも余白と大きさを変えない（WinUI と同じ）。
 
 Decision（PR #1061 の問い 1〜5、オーナーが決定。https://github.com/YUKIKEDA/XylemUI/pull/1061#issuecomment-7435407296 ）:
-  DropDownButton と SplitButton のポップアップは外の押下をいつも取る。SplitButton と ToggleSplitButton は開く部分の中身 `arrow` を受ける。開く部分の説明 "Show menu" は行 LC4 の辞書（Issue #1058）が足す。アプリの `isOpen` の書き込みと支援技術の Expand で開いた時はフォーカスを動かさない。SegmentedButton の区画は Enter を受けない（設計書 §13.1「DropDownButton と SplitButton」と「キー」）。
+  DropDownButton と SplitButton のポップアップは外の押下をいつも取る。SplitButton と ToggleSplitButton は開く部分の中身 `arrow` を受ける。開く部分の説明 "Show menu" は、行 B1 の 8 本目が行 LC4 の辞書に足し、SplitButton と ToggleSplitButton の親の節と DropDownButton の節の説明に入れた。アプリの `isOpen` の書き込みと支援技術の Expand で開いた時はフォーカスを動かさない。SegmentedButton の区画は Enter を受けない（設計書 §13.1「DropDownButton と SplitButton」と「キー」）。
 
 Decision（PR #1061 の 2 回目の問い 1・2、オーナーが決定。https://github.com/YUKIKEDA/XylemUI/pull/1061#issuecomment-7436323946 ）:
   1 つだけ選ぶ SegmentedButton で、アプリが複数の値の集合を書いた時、選ばれた区画の押下はその区画だけの集合を書く。SplitButton と ToggleSplitButton のルートの名前は、主の部分を `LabelledBy` で指して取る。ToggleSplitButton の疑似状態 Checked は、ルートと 2 つの部分の 3 つに付ける（設計書 §13.1「ボタンの組」と「トグルの状態」）。
@@ -1423,7 +1423,7 @@ Rejected（1 巡目）:
   - `INotifyCollectionChanged` の 5 つの操作（Add・Remove・Replace・Move・Reset）（Move と Replace は範囲の差し替えで表せる。Avalonia と WinUI も移動を外して足すこととして扱う。問い 3）
   - 差し替えを記録して Materialization でまとめて当てる（それまで `FocusIndex`・`PositionOf`・`IndexAt` が古い番号で答える。問い 4）
   - 変化の範囲を 1 つの覆う範囲にまとめる（離れた 2 つの変化で間の全部を作り直す。問い 4）
-  - WinUI の `indexed_list` の形（64 個までのブロックと始めの位置の目録）（差し込みが O(64 + ブロックの数) で、n に比例する項が残る。設計の PR で B+ 木と並べて測り、予算の中で速ければ問い直す。問い 5）
+  - WinUI の `indexed_list` の形（64 個までのブロックと始めの位置の目録）（差し込みが O(64 + ブロックの数) で、n に比例する項が残る。設計の PR で B+ 木と並べて測った。どちらも予算に収まり、問い 26 で B+ 木のままにすると決めた。問い 5・26）
   - 平らな配列を memmove でずらし、累積の和を O(n) で作り直す（費用が行の数に比例し、受け入れに合わない。TreeDataGrid の `List<T>.InsertRange` の形。Flutter の TreeSliver はずらさず、開け閉めのたびに平らな並びを空にして全部を入れ直す（`widgets/sliver_tree.dart` 626〜635 行目）ので、こちらも行の数に比例する。問い 5）
   - 開いた節の集合の写しと全部の差を残し、受け入れを「変わった行の数と開いた節の数に比例」に書き直す（開いた節が多い木で予算を外れる。問い 6）
   - 開いた節の集合の公開の型を決め直す（3 巡目の 5 で退けた形に戻る。問い 6）
@@ -1620,7 +1620,7 @@ Rejected:
   - NumberBox の Compact のボタンを Medium の 16 のままにするか、欄の高さに合わせて伸ばす（WinUI）（前者は 2 つで 32 になり高さ 24 の欄に収まらず、後者は縦に重ねる形で Fluent v9 に無い寸法になる。問い 80）
 
 Decision（行 B9 の実装の 1 つ目（フォームの枠）の問い 1〜8、2026-12-12 にオーナーがすべて推奨のとおりに決定。問い 1〜7 は Issue #1151 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7625860349 、問い 8 は https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7625935900 ）:
-  `Field` は `control` を関数 `Func<Element>` で受け、`FieldContext` の文脈の内側で部品を作る。`default(Element)` のラベルはラベル無しで、labelled-by を付けない。`Form` の外では、1 行の欄の Enter で先に検証し、結果によらず `OnSubmit` を呼ぶ。「離れた時」に検証した欄は、その後は値が変わるたびに検証し直す。すべての `Field` が `Form` に登録され、部品の誤りがあれば `FormState.Validate()` は `false` を返してその欄にフォーカスを移す。`FieldValidation.Validate()` は、包んだ `Field` に部品の誤りがあれば、規則が通っても `false` を返す。`ReportProblem` は 1 つの `Field` に何度でも呼べ、呼んだ順で最初の `null` でない誤りを見せる。必須の誤りの文言は、英語 "This field is required."、日本語「この項目は必須です。」。
+  `Field` は `control` を関数 `Func<Element>` で受け、`FieldContext` の文脈の内側で部品を作る。`default(Element)` のラベルはラベル無しで、labelled-by を付けない。`Form` の外では、1 行の欄の Enter で先に検証し、結果によらず `OnSubmit` を呼ぶ。「離れた時」に検証した欄は、その後は値が変わるたびに検証し直す。すべての `Field` が `Form` に登録され、部品の誤りがあれば `FormState.Validate()` は `false` を返してその欄にフォーカスを移す。`FieldValidation.Validate()` は、包んだ `Field` に部品の誤りがあれば、規則が通っても `false` を返す。`ReportProblem` は 1 つの `Field` に何度でも呼べ、呼んだ順で最初の `null` でない誤りを見せる。必須の誤りの文言は、英語 "This field is required."、日本語「この項目は必須です。」。ただし、「離れた時」に検証した欄も含め、最後の検証が確かめた値への変化では検証し直さない（2026-12-12、Issue #1280 のコメント 7652058475。設計 §13.1「日付と時刻の組」の「フォーカスが離れた時と Enter の順」）
 
 Reason:
   Context は Scope の動的な文脈なので、組み立て済みの `Element` を受けると、包んだ部品が組み立ての時に `FieldContext.Current` を引けない（`Context.Provide` は `Func<Element>` の本体の内側だけに値を置く）。Flutter の `FormField` は builder で子を作り（`widgets/form.dart` 538・859 行目）、Fluent v9 は Provider の内側で子を描く（`renderField.tsx` 15〜24 行目）。部品の誤り（読めない値）がある欄を `Form` と `Validate()` が通すと、問い 25 の「部品の誤りが勝つ」が送る時に崩れる。必須の文言は欄を名指しせず（名前は labelled-by で読まれる）、Checkbox や Select を包んだ `Field` でも意味が通る形にした。
@@ -1647,6 +1647,52 @@ Rejected:
 
 Decision（PR #1231 の問い 2、2026-12-12 にオーナーが決定。PR #1231 のコメント https://github.com/YUKIKEDA/XylemUI/pull/1231#issuecomment-7627600845 ）:
   設計の「組み立ての時に」から実装で選んだ 5 つの形をそのまま決める。`Attach` と `ReportProblem` は組み立て終えた後に呼ぶと `InvalidOperationException`。`Field` が破棄されると `FieldValidation` は外れ、次の `Field` に渡せる。`FormState.Validate()` の木の順で、根を共有しない欄同士は登録の順。窓が非アクティブになっただけの時と、関係を付けるノードの中でのフォーカスの移動は「離れた時」に数えない。見せるものが無い `Field` は知らせのノードを作らない。
+
+Decision（行 B9 の実装の 2 つ目（編集の通り道）の問い 1〜6、2026-12-12 にオーナーがすべて推奨のとおりに決定。Issue #1151 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7646393623 ）:
+  問い 71〜73（範囲の取り消しとやり直し、アプリが文字を書いた時、コピーと貼り付け）は、範囲の API を公開する実装の 2 つ目で入れる。キャレットと選択の端は不可分の範囲の内側に止まらず、前へ動けば終わりへ、後ろへ動けば頭へ、押下は近い方の端へ寄る。`Ghost` の文字はその位置のキャレットの後ろに描き、選択の中では選択の色で描くがコピーには入らない。a11y の SetValue は利用者の編集として formatter を通し、元に戻す 1 回分にする。`InsertAtomic` は formatter を通さない。`Leading`・`Trailing` を渡した時だけ、役の無い外の箱に［前の枠、欄、後の枠］を並べる（設計書 §13.1「編集の通り道」）。
+
+Reason:
+  範囲の API だけを先に出すと、取り消しで範囲が戻らず、半分の機能になる。zed v1.25.3 も fold の内側の位置を向きに応じて端へ寄せる（`crates/editor/src/display_map/fold_map.rs` 1078〜1095 行目）。MaskedTextBox の空きの字では、打つ位置が空きの字の前にある。Flutter 3.47.8 も a11y の set text を利用者の編集として通す（`rendering/editable.dart` 1409〜1417 行目）。役 Edit は a11y の子を持たない（`AccessibilityTree.HasNoChildren`）ので、枠のボタンを欄の中に置くと読めない。Fluent v9 の Input も root の中に［contentBefore、input、contentAfter］を兄弟に並べる（`react-input/library/src/components/Input/renderInput.tsx` 14〜18 行目）。
+
+Rejected:
+  - 問い 71〜73 を設計の分け方のとおり実装の 5 つ目で入れ、2 つ目の間は問い 72 だけを先に入れる（公開した範囲が、取り消しで黙って消える。問い 1）
+  - 矢印の移動だけ範囲を飛ばし、押下では範囲の中にもキャレットを置ける（中に置いたキャレットで打つと範囲の一部が変わり、範囲が外れる。問い 2）
+  - キャレットを `Ghost` の後ろに描く（MaskedTextBox の空きの字で、打つ位置が空きの字の後ろに見える。問い 3）
+  - a11y の SetValue でも、アプリが書いた時と同じく元に戻す履歴を消す（利用者の編集が 1 回の取り消しで戻らない。問い 4）
+  - `InsertAtomic` も formatter に通す（formatter が範囲の文字の一部を落とすと、範囲と文字が合わなくなる。問い 5）
+  - `Leading`・`Trailing` が無くても、いつも外の箱を作る（今の欄の木と、`Field` に渡る control の形が変わる。問い 6）
+
+Decision（行 B9 の実装の 2 つ目の問い 7〜9、2026-12-12 にオーナーがすべて推奨のとおりに決定。Issue #1151 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7646785764 ）:
+  `InsertAtomic` は候補の一覧を開く利用者の編集に数えない。入力メソッドの確定を formatter が変えたか拒んだ時は、formatter 全体で入力メソッドに伝え直す。既定の `MinLines = 1`・`MaxLines = null` では行の数の上下限を掛けない（設計書 §13.1「編集の通り道」「内容で伸びる複数行の欄」）。
+
+Reason:
+  Flutter 3.47.8 は利用者の入力の道だけで `onChanged` を呼び（`widgets/editable_text.dart` 4764〜4766 行目）、整形した値が入力メソッドの知る値と違えば送り直す（同 4016〜4025 行目）。Avalonia 12.1.4 は `MinLines` が 0 より大きい時だけ高さを計算する（`TextBox.cs` 2729 行目）。
+
+Rejected:
+  - `InsertAtomic` を利用者の編集に数える（候補を選んだ直後に一覧が開き直し、`@` の欄が毎回閉じ直す。問い 7）
+  - `MaxLength` で切った時だけ伝え直す（`DigitsOnly` などで落とした字が入力メソッドの写しに残る。問い 8）
+  - 複数行の欄にはいつも上下限を掛ける（文字の形を作るたびにスタイルのフォントを引き、既定の欄の費用が増える。問い 9）
+
+Decision（行 B9 の実装の 2 つ目の問い 10、2026-12-12 にオーナーが推奨のとおりに決定。Issue #1151 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7647096028 ）:
+  組み込みの formatter に正規表現を受ける多重定義は足さない。正規表現を使いたいアプリは、`Allow`・`Deny` の述語の中で `[GeneratedRegex]` の正規表現を呼ぶ。その書き方を `TextFormatters.Allow` の文書に 1 つ載せる（設計書 §13.1「組み込みの formatter」）。
+
+Reason:
+  `samples/Todo` を NativeAOT で発行して比べると、文字ごとの述語は +4,608 B、述語の中の `[GeneratedRegex]` は +15,872 B、実行時の `new Regex` は +397,824 B だった（§13.1「測ること」の 4）。数字や英字で絞る主な使い方は、文字ごとの述語で足りる。
+
+Rejected:
+  - Flutter 3.47.8 の `FilteringTextInputFormatter` と同じく、`Allow(Regex)`・`Deny(Regex)` を足し、編集の後の文字全体に `allMatches` で掛ける（`services/text_formatter.dart` 269・273・365 行目）。入った文字だけを見る `Allow`・`Deny`（問い 34）と別の、2 つ目の絞り方になり、選択を付け直す処理も別に要る。実行時の `Regex` を渡すと、アプリが気付かずに 393 KB を払う
+  - `Allow(Regex)` を足し、入った文字に 1 つずつ掛ける（1 文字ごとに文字列を作って割り当て、複数の文字にまたがるパターンの意味も効かない）
+
+Decision（行 B9 の実装の 2 つ目の問い 11・12、2026-12-12 にオーナーが推奨のとおりに決定。Issue #1151 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7648963621 と https://github.com/YUKIKEDA/XylemUI/issues/1151#issuecomment-7649045593 ）:
+  「1 つの編集の順」の 5 の文言を事実に合わせ、飾りは値を書いた後、欄が文字の葉を書き直す時に（同じ配送の中で、layout の前に）計算すると書く。欄を作る割り当ての +88 B と、文字の葉 1 つあたりの +8 B（行の上下限）は、このまま許す（`docs/benchmarks/b9-editing.md`）。
+
+Reason:
+  文字の葉の書き手は Effect の中で走る（`src/XylemUI.Core/Elements/Elements.cs` 137〜160 行目）。増える大きさは欄を作る時だけのもので、1 打の割り当てと時間は main と同じだった。
+
+Rejected:
+  - 飾りを layout が文字を求めた時に計算する（文字の葉の仕組み（§2.13）を変える。問い 11）
+  - `TextEditor` の参照 4 つを、設定された時だけ作る 1 つの物にまとめる（編集のたびに参照を 1 つ多くたどり、減るのは 24 B。問い 12）
+  - 行の上下限を `UiTree` の横の表に置く（すべての葉が layout のたびに表を引く。問い 12）
 
 ---
 
@@ -1700,6 +1746,8 @@ Rejected:
   - 範囲の 2 つの欄のうち、始まりの欄を `Field` に `Attach` する（終わりの欄にラベルも誤りの文も付かず、終わりの欄の `EndBeforeStart` の文が始まりの欄に読まれる。2 つを包む Group を `Attach` する。同じ PR の問い 4）
   - 日付の欄の Enter で、欄を読む前に `Field` の検証を走らせる（文字の欄と同じ順）（規則が今打った値でなく前の値を見る。同じ PR の問い 5）
   - 時刻だけの欄の読めない文を、Flutter の `invalidTimeLabel`（"Enter a valid time"、`material_en.arb` 382 行目）にする（設計の 5 つの文から外れる。「形式が無効です。」は時刻にも当たる。同じ PR の問い 6）
+  - フォーカスが離れた時、`Field` の検証（`ValidationTiming.OnBlur`）を部品の読みより先に走らせたままにし、その順を決定として書く（1 回のフォーカスの移りで規則が 2 回呼ばれ、1 回目は読む前の古い値を見る。古い値の誤りの文が一時的に付き、読み上げられうる。読みを先にし、検証を 1 回にした。2026-12-12、Issue #1280 のコメント 7651941143）
+  - 読みを先にした後、同じ値での 2 回目の検証（バッチの終わりの値の変化の Effect）を残す（規則が同じ値で 2 回呼ばれ、非同期や重い規則で無駄になる。`FieldValidation<T>` が最後に確かめた値と比べる形にした。同じ Issue のコメント 7652058475）
 
 ---
 
@@ -1845,6 +1893,48 @@ Rejected:
 
 Known inconsistency（PR #1262 のレビュー、2026-12-12）:
   BreadcrumbBar の左右（PR の問い 5）と、NavigationView の左の形の上下（P20、PR の問い 1）は、端で回らない。WinUI に合わせた形である（`controls/dev/Breadcrumb/BreadcrumbBar.cpp` 441 行目のループは端で終わり、`NavigationView/NavigationView.cpp` 3282〜3287 行目の `FocusNextDownItem`・`FocusNextUpItem` も端で止まる）。ほかの組は端で回る。行 B1 の RadioGroup（設計書 §13.1 の 362 行目、問い 13）、行 B3 の Tabs・Stepper・SegmentedButton（665・1013・1017・1020 行目）である。Fluent v9 の `NavDrawerBody` と `Breadcrumb` の矢印も回る（`react-nav/library/src/components/NavDrawerBody/useNavDrawerBody.ts` 23〜25 行目、`react-breadcrumb/library/src/components/Breadcrumb/useBreadcrumb.ts` 74〜75 行目の `circular: true`）。問い 5 を聞いた時、(b) の欠点に「行 B3 の帯と同じにならない」と書いたが、B3 の帯は回るので、この理由は誤りだった。決定は WinUI の行に基づく。この訂正を添えて問い直し、2026-12-12 にオーナーが「(a) 回らないままにする」と答えた（https://github.com/YUKIKEDA/XylemUI/pull/1262#issuecomment-7647630891 ）。B1・B3 と Fluent v9 にそろえて回す形（問い直しの (b)）は退けた
+
+---
+
+## 状態と知らせの組の細部（行 B6）
+
+Decision（設計の PR #1303 の問い 1〜18。2026-12-13 にオーナーがすべて推奨の (a) に決定、https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7654148744 ）:
+  通知の既定の表示時間は OS の設定（Windows の `SPI_GETMESSAGEDURATION`。読めない時は 5 秒）。止めた後の再開では最低 800 ms を残し、窓が非アクティブの間と、モーダルの後ろにある間は時間を止める。置き場所の既定は右下。開く口は `Toasts.Use()` の `ToastHost.Show`。同じ `Key` の通知は足さない。重さ `InfoSeverity` を InfoBar と共有し、警告は Alert、成功は Status。操作を走らせる既定のキーは足さない。進み具合は `ProgressState` を持ち、不定・一時停止・誤りを名前の前の文言で知らせる。Meter は範囲と Low・High・Optimum を持つ。TeachingTip は対象の無い形を持ち、役は Dialog（Modal なし）。進み具合のダイアログは `DialogHost.ProgressAsync` で、待たずに開く。実装の PR は 6 つ。設計書 §13.1「状態と知らせの組」、§6.0 の `IPlatformSettings.MessageDuration`、§7.3「ポップアップの 3 つの種類」。
+
+Reason:
+  WinUI `3f2cbed9`、Fluent v9 `1f59fc2`、Avalonia 12.1.4、Flutter 3.47.8、zed v1.25.3、GTK 4.18.6、Qt v6.12.1 の形を、読み上げ（UIA の役とライブリージョン）、通知を読む時間の利用者の設定（WCAG 2.2 の 2.2.1）、見えるものと操作できるものの一致（§7.3）で比べた。各問いの行は設計書の節と PR #1303 の本文にある。
+
+Rejected:
+  - 通知の既定の表示時間を決まった値にする: Fluent v9 の 3 秒（`react-toast/library/src/state/vanilla/createToaster.ts` 30 行目）、Flutter の 4 秒（`material/snack_bar.dart` 29 行目）、zed の 10 秒（`crates/workspace/src/toast_layer.rs` 15 行目）（OS の「通知を表示する時間」は、読むのに時間の要る利用者のための設定で、決まった値はそれを無視する。WinUI の ToolTip もこの設定を読む、`dxaml/xcp/dxaml/lib/ToolTipService_Partial.cpp` 449〜459 行目。問い 1 の (b)〜(d)）
+  - 再開した時に残りの時間のまま続ける（ポインタを離した直後に消えて読み終えられない。zed は `MINIMUM_RESUME_DURATION` で 800 ms を残す、`toast_layer.rs` 16 行目。問い 2 の (b)）
+  - 窓が非アクティブの間も時間を進める（Fluent v9 の既定 `pauseOnWindowBlur: false`、`createToaster.ts` 28 行目。Flutter と zed も止めない）（利用者が別の窓にいる間に消え、読む機会が無い。問い 3 の (b)）
+  - モーダルの中から出した通知をモーダルの層に置く、または通知をいつもモーダルより手前に置く（手前に置くと、見えるのに操作できない通知になり、§7.3「重なり」の見えるものと操作できるものを一致させる規則と合わない。Flutter も、SnackBar の時間を Scaffold の route が一番上の間だけ数える、`material/scaffold.dart` 616〜627 行目。問い 4 の (b)・(c)）
+  - 置き場所の既定を下の中央（zed、`toast_layer.rs` 232〜240 行目）か右上（Avalonia、`Notifications/WindowNotificationManager.cs` 29〜30 行目）にする（テーマの Fluent v9 の既定 `bottom-end` と合わない。どれも `ToastHostOptions.Placement` で選べる。問い 5 の (b)・(c)）
+  - 通知を宣言の形 `Toast(Signal<bool> isOpen, …)` にする（置いた部品どうしで、窓に 1 つの待ち行列を共有できない。問い 6 の (b)）
+  - 同じキーの通知の中身を置き換える（Fluent v9 の `updateToast`、`createToaster.ts` 75〜84 行目）、またはキーを持たない（キーが無いと、同じ誤りを繰り返し出すたびに 1 つずつ出す待ち行列が伸びる。Fluent v9 は同じ `toastId` の通知を足さない、`createToaster.ts` 105〜110 行目。問い 7 の (b)・(c)）
+  - 通知に重さを持たせず、いつも Status にする（Flutter の SnackBar はライブリージョンの真偽だけ、`material/snack_bar.dart` 828〜830 行目）（InfoBar と同じ重さの規則（問い 9）を通知に当てられない。Fluent v9 の Toast は `intent` を持つ、`useToastContainer.ts` 14〜19 行目。問い 8 の (b)）
+  - 警告と成功をどちらも Status にする、または情報だけを Status にする（Fluent v9。`react-message-bar/library/src/components/MessageBar/useMessageBar.ts` 22〜23 行目、`react-toast/library/src/components/ToastContainer/useToastContainer.ts` 14〜19 行目）（WinUI の InfoBar は誤りと警告を `ImportantAll`、情報と成功を `CurrentThenMostRecent` で知らせる、`controls/dev/InfoBar/InfoBarAutomationPeer.cpp` 45〜56 行目。問い 9 の (b)・(c)）
+  - 通知の操作を走らせる既定のキーに zed の `shift-alt-enter` を足す（`assets/keymaps/default-windows.json` 654 行目）（中へは §7.3 の Tab と F6 で入れる。既定の行を増やすと、アプリのキーと重なりうる。問い 10 の (b)）
+  - 進み具合に一時停止と誤りの状態を持たせない（色だけでは読み上げに伝わらない。WinUI の ProgressBar は `ShowPaused`・`ShowError` を名前に出す、`controls/dev/ProgressBar/ProgressBarAutomationPeer.cpp` 42〜63 行目。問い 11 の (b)）
+  - 不定の時に `Range` を書かないだけにする（Fluent v9、`react-progress/library/src/components/ProgressBar/useProgressBar.tsx` 83〜85 行目）（役と名前だけが読まれ、不定であることが伝わらないと見ている。未確認で、実装の 1 つ目の PR でオーナーが Narrator で確かめる。WinUI は名前の前に状態の文言を付ける、`ProgressBarAutomationPeer.cpp` 57〜59 行目。問い 12 の (b)）
+  - Meter に範囲だけを持たせる、または 0〜1 だけにする（行 CH1 のゲージが色の帯を要る。GTK の `GtkLevelBar` は low・high・full の区切りを持つ、`gtk/gtklevelbar.c` 1052〜1054 行目。問い 13 の (b)・(c)）
+  - TeachingTip の対象を必須にする（WinUI の `Target` は省ける、`controls/dev/TeachingTip/TeachingTip.idl` 104 行目。問い 14 の (b)）
+  - TeachingTip の役を WinUI の形（light dismiss がオンなら Window、オフなら Pane、`controls/dev/TeachingTip/TeachingTipAutomationPeer.cpp` 17〜26 行目）にする（同じ部品の役が設定で変わる。WinUI が開いた時に出す通知のイベントは、XylemUI では行 AX5 まで出せない。問い 15 の (b)）
+  - 進み具合のダイアログを宣言の形 `ProgressDialog(isOpen, value, onCancel)` にする（閉じる時と取り消しを、アプリが毎回つなぐことになる。問い 16 の (b)）
+  - 進み具合のダイアログを Qt と同じく既定で 4,000 ms 待ってから出す（`qprogressdialog.cpp` 32・710〜720 行目）（待つ間はモーダルが無く、利用者が作業の途中の窓を操作できる。問い 17 の (b)）
+  - 実装を Primitives の 1 つと Theme.Fluent の 1 つの PR にまとめる（部品ごとに前に要る行が違い、全体が行 B7 の実装の 4 つ目を待つ。問い 18 の (b)）
+
+Decision（設計の PR #1303 の問い 19〜22。2026-12-13 にオーナーが 1 問ずつ推奨の (a) に決定、https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7655075840 ）:
+  `ProgressDialogOptions` は `Message`・`CancelLabel`・`Dialog` を持つ。取り消しを押すと `CancellationToken` を取り消し、ボタンを使えなくし、作業が終わるまで開いたままにする。作業の例外はダイアログを閉じてから返す `Task` に載せ、`OperationCanceledException` は取り消し済みにする。§13.1 の「型の細部」は、書いたとおりに決める。
+
+Reason:
+  取り消しの後も作業が終わるまで窓に操作を届かせない（問い 17 と同じ）。作業の例外の中身を、`await` した側がそのまま受ける。
+
+Rejected:
+  - 取り消しのボタンを持たない形を選べる `Cancelable` を足す（問い 16 の「取り消しで `CancellationToken` を取り消す」を選べる形に広げる。問い 19 の (b)）
+  - 取り消しを押すとすぐ閉じ、作業は裏で終わらせる（作業が終わる前に窓を操作できる。問い 20 の (b)）
+  - 作業の例外を飲み込み、結果の値（終わった・取り消した・失敗した）を返す（例外の中身を失う。問い 21 の (b)）
+  - 型の細部を項ごとに問う、または決めずに実装の PR で問う（方針から外れる項が無く、実装の PR が細部を待たずに進める。問い 22 の (b)・(c)）
 
 ---
 
@@ -2213,6 +2303,33 @@ Decision（チップの持ち主、行 B11。Grill の 13 巡目、Issue #931）
 Reason:
   振る舞いを持つ形は、その振る舞いを持つ行に置く（§13.1「同じ機能は 1 つに数える」）。zed v1.25.3 の `Chip` も、押す口を持たない見た目だけの部品である（`crates/ui/src/components/chip.rs` 14〜25 行目）。
 
+Decision（行 B11 の設計の PR #1316 の問い 1〜19、2026-12-13 にオーナーがすべて推奨のとおりに決定。Issue #1309 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1309#issuecomment-7656817005 ）:
+  B11 は揃えの口を足さない。`Margin` は `Padding` と同じ 3 つの多重定義で負の値を許し、`Absolute(left, top, right, bottom)` は 1 つの呼び出し、並びの逆順は `.Reverse()`、辺は物理の辺で受ける。在席の印の隙間は Core に足す円を抜く切り抜きで作る。頭文字は Fluent v9 の `getInitials`、Avatar は役 Image の節。重ねたアバターは数で溢れを分け、spread・stack・pie を持ち、「+N」は汎用の `Primitive.OverflowList` で、一覧の面だけがフォーカスを取る。区切り線は役 Separator。選べるカードは行 B2a の Checkbox に被せる見た目で、カードは入れ物のまま。キーの表記はキーごとの箱で、動作も受けてキーマップから引き、行 B8 はそれを使う。実装は 5 つの PR（設計書 §13.1「そのほかの組」）。
+
+Reason:
+  B11 の部品が要るのは公開済みの容器の揃えだけで、zed の重ねたアバターも `items_center` だけを使う。Mica の窓と画像の上では、背景の色の輪が後ろと合わない。テーマは Fluent v9 の値と形を写す。
+
+Rejected:
+  - B11 が `AlignSelf` だけを足す（B11 の部品が使わない口を足し、行 P02h の組を割る。問い 1）
+  - `auto` の余白を持つ（同じ置き方に 2 つの書き方ができる。問い 2）
+  - `.Absolute()` と `.Inset()` を分ける（`Inset` だけで relative のずらしを黙って許す。問い 3）
+  - `RowReverse(...)`・`ColumnReverse(...)` を足す（並びの関数が 4 つになる。問い 4）
+  - 論理の辺（start・end）で受ける（`Padding` と辺の名前が食い違う。右から左は行 P03b。問い 5）
+  - 印に後ろの面の色の輪を描く（zed。Mica と画像の上で色が合わない。問い 6）
+  - WinUI の頭文字の規則（最初と最後の語。テーマは Fluent v9 を写す。問い 7）
+  - Avatar を役 Text にする（WinUI）か、節を作らない（Flutter）（在席の状態が絵からしか読めない。問い 8）
+  - 幅で溢れを分ける、または両方を持つ（幅を変えるたびに「+N」の数が変わる。問い 9）
+  - 「+N」の一覧で各人がフォーカスを取る（押す口の無い所に止まる所が増える。問い 10）
+  - pie を除く（Fluent v9 の部品がそろわない。問い 11）
+  - 区切り線の節を作らない（Flutter、zed。中身のある区切り線が見出しの役を失う。問い 12）
+  - 選べるカードを行 B4 の格子の一覧の選択だけで作る、または持たない（単独の選べるカードが作れない。問い 13）
+  - Fluent の groupper を Primitive にする（カードの格子で Tab の回数が倍になる。問い 14）
+  - キーの表記を文字だけで並べる（WinUI、zed。今の `ToDisplayString` で既に出せる。問い 15）
+  - キーの表記が `KeyBinding` と `Keystroke` だけを受ける（利用者がキーを変えても付いていかない。問い 16）
+  - キーの表記を行 B8 が持つ（見た目が 2 つになる。問い 17）
+  - 実装を 3 つの PR にする（1 つの組の golden と a11y を PR ごとに見られない。問い 18）
+  - 重ねたアバター専用の `AvatarGroupOverflow`（Primitives は見た目と用途を持たない。問い 19）
+
 Decision（チャートの置き場、行 CH1。Grill の 13 巡目、Issue #931）:
   チャートは、ほかの部品と同じく Primitives とテーマに置く。ゲージは行 B6 の Meter の見た目、スパークラインは行 B6 の「数値の強調」と同じくテーマだけの部品にする。
 
@@ -2240,7 +2357,7 @@ Rejected:
   - MSAA の `IAccessible` を返す（Flutter の Windows の既定。UIA のクライアントは代理を通して読む）
   - 操作の要求を、鍵つきの共有のキューで UI スレッドへ渡す（窓の HWND への `PostMessage` なら、鍵が要らず、Windows のメッセージの順に乗る。Issue #637）
   - 範囲の外の行に、UIA の IsOffscreen が true になる矩形を書く（AccessKit は IsOffscreen を出さず、子を切る親の外の節を木から外す。Issue #637）
-  - スクロールの操作（ScrollUp など）を持つ（accesskit_windows 0.35.1 に UIA の Scroll のパターンが無く、届かない。Issue #637。Grill の 7 巡目で覆した: macOS と Linux の adapter が読み、Windows も上流に Scroll のパターンが入れば読むので、行 AX4 で上流を待たずに書く。Issue #912）
+  - スクロールの操作（ScrollUp など）を持つ（accesskit_windows 0.35.1 に UIA の Scroll のパターンが無く、届かない。Issue #637。Grill の 7 巡目で覆した: macOS と Linux の adapter が読み、Windows も上流に Scroll のパターンが入れば読むので、行 AX4 で上流を待たずに書く。Issue #912。行 AX4 で前提を直した: 同梱の accesskit_macos 0.27.2 と accesskit_atspi_common 0.21.1 はスクロールの操作を送らない。それでも書くことは、行 AX4 の問い 1 でオーナーが決めた（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7652058231)、設計書 §4.4.1「AX4 で足す形」））
   - Select の一覧を `List` のままにする（UIA の Selection が付かない。Issue #637）
 
 Decision（行 AX1、Grill の 5 巡目、Issue #872）:
@@ -2267,7 +2384,7 @@ Rejected:
   - ライブリージョンの atomic の印を持つ（Windows の adapter は AriaProperties にしか書かない。Status と Alert の名前のたたみで、知らせの全部が読まれる。Issue #872）
   - 深さと位置を AccessKit と同じく 0 から数える（UIA・ARIA・Avalonia は 1 から数え、アプリが 1 を足し忘れる。Issue #872）
   - 数を項目に付ける（ARIA の形。AccessKit は入れ物から読み、同じ親の中で組の違う兄弟を表せない。Issue #872）
-  - 表の番号・数・並びを、UIA に出ないまま先に公開の欄にする（行 AX2 で表のパターンと一緒に入れる。Issue #872。Grill の 7 巡目で覆した: 上流の表の変更を待つ日が決まらないので、上流を待たない欄は行 AX4 で先に入れ、macOS と Linux の adapter が読む。Issue #912）
+  - 表の番号・数・並びを、UIA に出ないまま先に公開の欄にする（行 AX2 で表のパターンと一緒に入れる。Issue #872。Grill の 7 巡目で覆した: 上流の表の変更を待つ日が決まらないので、上流を待たない欄は行 AX4 で先に入れ、macOS と Linux の adapter が読む。Issue #912。行 AX4 で前提を直した: 同梱の accesskit_macos 0.27.2 と accesskit_atspi_common 0.21.1 は番号・数・並びを読まない。それでも先に入れることは、行 AX4 の問い 1 でオーナーが決めた（[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7652058231)、設計書 §4.4.1「AX4 で足す形」））
   - 名前を ARIA の順（labelled-by をアプリの名前より先）や、部品の名前を labelled-by より先にする順で決める（アプリが書いた 2 つは部品の既定より先に来る。アプリの名前を先にするのは Avalonia の `ControlAutomationPeer.GetNameCore` と同じ。PR #881 のレビューの後、Issue #878）
   - 見出しの深さを、AriaProperties の `level` に合わせて 1 を引かずに渡す（UIA の Level が 1 大きくなる。上流の食い違いは行 AX2 で直す。PR #881 のレビューの後、Issue #878）
   - SearchBox と日付の入力の文字の SetValue を受けない（UIA が書ける Value を見せたまま捨てる。PR #881 のレビューの後、Issue #878）

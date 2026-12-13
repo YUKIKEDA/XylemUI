@@ -68,7 +68,14 @@ internal static partial class LayoutEngine
                         int hidden = tree.FindContentSnapshot(request.Node);
                         if (hidden >= 0)
                         {
+                            // A box that hides the children that do not fit measures the ones it hid too: under no hidden style, a
+                            // new content goes on to the parent, whose layout decides again (design §13.1, "The overflow").
+                            DirtyFlags flags = tree.ContentSnapshots[hidden].Flags;
                             tree.RemoveContentSnapshotAt(hidden);
+                            if (!IsInStyleHiddenSubtree(tree, request.Node))
+                            {
+                                Invalidation.MarkPath(tree, tree.Nodes.GetRef(request.Node).Parent, flags);
+                            }
                         }
 
                         continue;
@@ -617,7 +624,7 @@ internal static partial class LayoutEngine
         {
             ref UiNode c = ref tree.Nodes.GetRef(child);
             NodeHandle next = c.NextSibling;
-            bool hidden = c.Layout.Style.Hidden;
+            bool hidden = c.Layout.Style.Hidden || c.OverflowHidden;
             bool absolute = c.Layout.Style.Position == Position.Absolute;
             if (!hidden)
             {

@@ -635,7 +635,7 @@ internal static class ListBoxCost
             }
 
             _tree.TellWatchersAfterLayout();
-            _tree.PublishScrollRanges();
+            _tree.PublishLayoutValues();
             long t2 = Stopwatch.GetTimestamp();
             _scheduler.Drop();
             _frames.RunFrame();
