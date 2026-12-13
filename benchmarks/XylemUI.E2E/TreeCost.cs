@@ -25,7 +25,8 @@ namespace XylemUI.E2E;
 //      left_parent).
 //   2. The open nodes' set (round 3's question 5): in the tree of 1, Left on root 0, which closes it, and Right, which opens it, by
 //      turns (close_small, open_small): each writes a set of 1,000 keys and flattens the 11,000 nodes read again. In a tree of 1,000
-//      closed roots whose first has 10,000 children, Right on it, which opens it, and Left, which closes it (open_10k, close_10k).
+//      closed roots whose first has 10,000 children, Right on it, which opens it, and Left, which closes it (open_10k, close_10k);
+//      the same with 1,000, 10,000, and 100,000 children (series_N_open, series_N_close).
 //      In a tree of 100 closed roots whose first has 100 children of 99 children each (10,000 nodes below it), tree::ExpandSubtree
 //      on it (bound to Control+E in the scene), which opens it and its 100 children, and tree::CollapseAll (Control+W), by turns
 //      (expand_subtree, collapse_all).
@@ -44,7 +45,7 @@ internal static class TreeCost
     private const int HeavyWarm = 20;
     private const float RowHeight = 20;
 
-    // For a profile: the one part to run (keys, scale, big, subtree, checks, unlinked, or chain), and how many times the steps.
+    // For a profile: the one part to run (keys, scale, big, series, subtree, checks, unlinked, or chain), and how many times the steps.
     private static string? _part;
     private static int _repeat = 1;
 
@@ -82,6 +83,11 @@ internal static class TreeCost
             double rowBytes = MakeRowBytes(report, scene, "big_");
             Turns(report, scene, "open_10k", Key.Right, "close_10k", Key.Left, HeavySteps, HeavyWarm, rowBytes, expectFocus: 0);
             scene.CheckOpen(0);
+        }
+
+        if (Part("series"))
+        {
+            SeriesPart(report, wideRoots);
         }
 
         if (Part("subtree"))
@@ -158,6 +164,21 @@ internal static class TreeCost
             Turns(report, scene, name + "_close", Key.Left, name + "_open", Key.Right, HeavySteps, HeavyWarm, rowBytes, expectFocus: 0);
             report.Number(name + "_gen2_collections", GC.CollectionCount(2) - collections);
             scene.CheckOpen(scaleRoots.Length);
+        }
+    }
+
+    // The open and the close of a root among 1,000 closed roots, with 1,000, 10,000, and 100,000 children (row P02e3, design §3.4,
+    // "確かめ方"): the cost goes with the rows the step changes.
+    private static void SeriesPart(Report report, int[] wideRoots)
+    {
+        foreach (int children in (int[])[1_000, 10_000, 100_000])
+        {
+            var tree = new Dictionary<int, int[]> { [0] = [.. Enumerable.Range(1_000_000, children)] };
+            using var scene = new TreeScene(wideRoots, tree, open: []);
+            string name = "series_" + children.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            double rowBytes = MakeRowBytes(report, scene, name + "_");
+            Turns(report, scene, name + "_open", Key.Right, name + "_close", Key.Left, HeavySteps, HeavyWarm, rowBytes, expectFocus: 0);
+            scene.CheckOpen(0);
         }
     }
 
