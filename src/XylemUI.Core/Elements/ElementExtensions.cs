@@ -1469,6 +1469,59 @@ public static partial class ElementExtensions
     }
 
     /// <summary>
+    /// Fills an empty box with a row for each item of a list signal, as
+    /// <see cref="For{T, TKey}(Element, IReadOnlySignal{IReadOnlyList{T}}, Func{T, TKey}, Func{IReadOnlySignal{T}, Element})"/> does,
+    /// with the list's keys. A splice makes, removes, and moves only the rows of its range; the rows of keys removed in a batch are
+    /// kept until it ends, so that a key put back in the same batch keeps its row (design §2.7 and §3.4, "並びの一部の差し替え").
+    /// </summary>
+    /// <typeparam name="T">The type of an item.</typeparam>
+    /// <typeparam name="TKey">The type of an item's key.</typeparam>
+    /// <param name="container">The box, with no child.</param>
+    /// <param name="items">The items.</param>
+    /// <param name="render">Makes a row from its item's signal: a node of the box's tree with no parent. A render that throws, or
+    /// that returns a node the box cannot take, is reported to <see cref="ErrorReporting"/>, and its row is the error node (design
+    /// §2.2.2, "未処理の例外の行き先").</param>
+    /// <returns>The box, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentException">The box has children, or a <c>For</c> fills it already.</exception>
+    /// <exception cref="InvalidOperationException">There is no current scope.</exception>
+    public static Element For<T, TKey>(this Element container, ListSignal<T, TKey> items, Func<IReadOnlySignal<T>, Element> render)
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        ArgumentNullException.ThrowIfNull(render);
+        StartFor(container, items, items.Key);
+        ForSpliceBlock<T, TKey>.Create(container.Tree!, container.Node, items, render, null);
+        return container;
+    }
+
+    /// <summary>
+    /// Fills an empty box with a row for each item of a list signal, as
+    /// <see cref="For{T, TKey}(Element, ListSignal{T, TKey}, Func{IReadOnlySignal{T}, Element})"/> does, and gives each row the
+    /// signal of its place in the items too. A splice sets the place of every row after it.
+    /// </summary>
+    /// <typeparam name="T">The type of an item.</typeparam>
+    /// <typeparam name="TKey">The type of an item's key.</typeparam>
+    /// <param name="container">The box, with no child.</param>
+    /// <param name="items">The items.</param>
+    /// <param name="render">Makes a row from its item's signal and its place's signal.</param>
+    /// <returns>The box, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentException">The box has children, or a <c>For</c> fills it already.</exception>
+    /// <exception cref="InvalidOperationException">There is no current scope.</exception>
+    public static Element For<T, TKey>(
+        this Element container,
+        ListSignal<T, TKey> items,
+        Func<IReadOnlySignal<T>, IReadOnlySignal<int>, Element> render
+    )
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        ArgumentNullException.ThrowIfNull(render);
+        StartFor(container, items, items.Key);
+        ForSpliceBlock<T, TKey>.Create(container.Tree!, container.Node, items, null, render);
+        return container;
+    }
+
+    /// <summary>
     /// Fills an empty box that scrolls along one axis with rows for the items it shows, and keeps only those (design §3.4, "The
     /// shape of P02e"): the rows in the viewport, and those within <see cref="VirtualOptions.CacheExtent"/> before and after it,
     /// which are laid out but not drawn. A row is found again by its item's key, as <c>For</c> finds it, and is made in a scope of
@@ -1507,6 +1560,81 @@ public static partial class ElementExtensions
         where TKey : notnull
     {
         ArgumentNullException.ThrowIfNull(render);
+        options ??= new VirtualOptions();
+        UiTree tree = StartVirtual(container, items, key, options, ref state, out bool horizontal);
+        if (options.Loop || options.ViewportRows > 0)
+        {
+            LoopBlock.Create(tree, container.Node, items, key, render, state, options, horizontal);
+        }
+        else
+        {
+            VirtualBlock<T, TKey>.Create(tree, container.Node, items, key, render, state, options, horizontal);
+        }
+
+        return container;
+    }
+
+    /// <summary>
+    /// Fills an empty box that scrolls along one axis with rows for the items of a list signal it shows, as
+    /// <see cref="VirtualFor{T, TKey}(Element, IReadOnlySignal{IReadOnlyList{T}}, Func{T, TKey}, Func{IReadOnlySignal{T}, Element}, VirtualListState?, VirtualOptions?)"/>
+    /// does, with the list's keys. A splice of the list costs in proportion to the rows it changes: the rows after it move, the rows
+    /// it removes go when the batch ends unless the same batch puts their keys back, and the row at the viewport's start stays in place
+    /// (design §3.4, "並びの一部の差し替え"). With <see cref="VirtualOptions.Loop"/> or <see cref="VirtualOptions.ViewportRows"/>, every row
+    /// is made once, as the other overload makes them, and a change of the list reads the whole list.
+    /// </summary>
+    /// <typeparam name="T">The type of an item.</typeparam>
+    /// <typeparam name="TKey">The type of an item's key.</typeparam>
+    /// <param name="container">The box: with no child, and with exactly one axis that scrolls (<see cref="Overflow.Hidden"/> or
+    /// <see cref="Overflow.Scroll"/>).</param>
+    /// <param name="items">The items.</param>
+    /// <param name="render">Makes a row from its item's signal: a node of the box's tree with no parent. A render that throws, or
+    /// that returns a node the box cannot take, is reported to <see cref="ErrorReporting"/>, and its row is the error node (design
+    /// §2.2.2, "未処理の例外の行き先").</param>
+    /// <param name="state">The list's state, which the app reads and moves; with <see langword="null"/>, one with the box's scroll
+    /// state, or a new one.</param>
+    /// <param name="options">How the rows are made; with <see langword="null"/>, the defaults.</param>
+    /// <returns>The box, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentException">The box has children, a <c>For</c> fills it already, or it does not scroll along exactly
+    /// one axis; or the options loop the rows (<see cref="VirtualOptions.Loop"/>) with a <see cref="VirtualOptions.StickyParent"/>
+    /// or an <see cref="VirtualOptions.AccessibleParent"/>.</exception>
+    /// <exception cref="InvalidOperationException">There is no current scope.</exception>
+    [UiThreadOnly]
+    public static Element VirtualFor<T, TKey>(
+        this Element container,
+        ListSignal<T, TKey> items,
+        Func<IReadOnlySignal<T>, Element> render,
+        VirtualListState? state = null,
+        VirtualOptions? options = null
+    )
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        ArgumentNullException.ThrowIfNull(render);
+        options ??= new VirtualOptions();
+        UiTree tree = StartVirtual(container, items, items.Key, options, ref state, out bool horizontal);
+        if (options.Loop || options.ViewportRows > 0)
+        {
+            // A list whose rows loop, or a picker's column, makes every row once and reads the whole list (LoopBlock).
+            LoopBlock.Create(tree, container.Node, items, items.Key, render, state, options, horizontal);
+        }
+        else
+        {
+            VirtualBlock<T, TKey>.Create(tree, container.Node, items, render, state, options, horizontal);
+        }
+
+        return container;
+    }
+
+    // Checks the box of a virtualized list and makes it one: its layout, its gap, and its list state.
+    private static UiTree StartVirtual<T, TKey>(
+        Element container,
+        IReadOnlySignal<IReadOnlyList<T>> items,
+        Func<T, TKey> key,
+        VirtualOptions options,
+        [System.Diagnostics.CodeAnalysis.NotNull] ref VirtualListState? state,
+        out bool horizontal
+    )
+    {
         UiTree tree = container.TreeOrThrow();
         LayoutStyle style = tree.Nodes.GetRef(container.Node).Layout.Style;
         bool scrollsX = style.OverflowX >= XylemUI.Overflow.Hidden;
@@ -1535,17 +1663,8 @@ public static partial class ElementExtensions
             tree.SetScrollState(container.Node, state.Scroll);
         }
 
-        options ??= new VirtualOptions();
-        if (options.Loop || options.ViewportRows > 0)
-        {
-            LoopBlock.Create(tree, container.Node, items, key, render, state, options, scrollsX);
-        }
-        else
-        {
-            VirtualBlock<T, TKey>.Create(tree, container.Node, items, key, render, state, options, scrollsX);
-        }
-
-        return container;
+        horizontal = scrollsX;
+        return tree;
     }
 
     /// <summary>

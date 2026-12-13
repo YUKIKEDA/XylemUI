@@ -383,6 +383,43 @@ public sealed class SelectionModel<TKey>
         Changed();
     }
 
+    /// <summary>
+    /// Gets whether the selection holds a key: as selected, as left out of all, or as the anchor.
+    /// </summary>
+    /// <param name="key">The key.</param>
+    /// <returns><see langword="true"/> when a prune would take the key out.</returns>
+    internal bool Holds(TKey key) => _keys.Contains(key) || (_hasAnchor && EqualityComparer<TKey>.Default.Equals(_anchor, key));
+
+    /// <summary>
+    /// Takes out the keys of items that a list signal's splices removed, and forgets an anchor among them (design §13.1, "Keys that
+    /// are gone", and §3.4, "並びの一部の差し替え"): in proportion to the keys removed, not to the selection.
+    /// </summary>
+    /// <param name="removed">The keys removed and not put back.</param>
+    internal void PruneKeys(HashSet<TKey> removed)
+    {
+        if (removed.Count == 0)
+        {
+            return;
+        }
+
+        if (_hasAnchor && removed.Contains(_anchor))
+        {
+            _hasAnchor = false;
+            _anchor = default!;
+        }
+
+        bool changed = false;
+        foreach (TKey k in removed)
+        {
+            changed |= _keys.Remove(k);
+        }
+
+        if (changed)
+        {
+            Changed();
+        }
+    }
+
     private IEnumerable<TKey> Enumerate<T>(IReadOnlyList<T> items, Func<T, TKey> key)
     {
         for (int i = 0; i < items.Count; i++)
