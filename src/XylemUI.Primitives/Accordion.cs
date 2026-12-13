@@ -385,13 +385,15 @@ public static partial class Primitive
         }
 
         // Puts the sections in the order of the items: taken out together, and put back one after the other, which keeps the focus.
+        // Every section is seen here; a key that repeats is placed once, at its first item, which clears its mark.
         private void Order(IReadOnlyList<T> list)
         {
             _order.Clear();
             for (int i = 0; i < list.Count; i++)
             {
-                if (_sections.TryGetValue(_key(list[i]), out Section? section) && !_order.Contains(section))
+                if (_sections.TryGetValue(_key(list[i]), out Section? section) && section.Seen)
                 {
+                    section.Seen = false;
                     _order.Add(section);
                 }
             }
