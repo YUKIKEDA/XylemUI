@@ -15,12 +15,14 @@ namespace XylemUI.E2E;
 // 1. Going on: the app writes the pages with a new tenth page, which is made, takes the focus, and shows, while the ninth is hidden
 //    and paused. The frame is timed in three parts: the input (the write of the pages, which runs the stack's effect and makes the
 //    page), the layout pass, and the rest of the frame (the window's list built and drawn).
-// 2. Going back: Alt+Left on the tenth page's focused box takes it off, writes the pages, disposes the tenth page, and shows the
-//    ninth again, whose box takes the focus back. The same three parts.
+// 2. Stopped: Alt+Left on the tenth page's focused box while the page's guard (GuardBack) says no; the guard is told and nothing
+//    else changes. The same three parts.
+// 3. Going back: Alt+Left on the tenth page's focused box, its guard letting it go, takes it off, writes the pages, disposes the
+//    tenth page, and shows the ninth again, whose box takes the focus back. The same three parts.
 //
-// A going on and a going back alternate, so that every going on makes a new page and every going back frees it. Each part is the
-// median of 31 pairs after 100 to warm up; the bytes of each frame are the median of 1,000 more pairs, the app's list of a going
-// on counted apart.
+// Every page has one guard. The three alternate, so that every going on makes a new page and every going back frees it. Each part
+// is the median of 31 rounds after 100 to warm up; the bytes of each frame are the median of 1,000 more rounds, the app's list of a
+// going on counted apart.
 internal static class PageStackCost
 {
     private const int Samples = 31;
@@ -35,33 +37,40 @@ internal static class PageStackCost
         for (int i = 0; i < 100; i++)
         {
             _ = scene.Push();
+            _ = scene.Stopped();
             _ = scene.Back();
         }
 
         var push = new double[3][];
+        var stopped = new double[3][];
         var back = new double[3][];
         for (int s = 0; s < 3; s++)
         {
             push[s] = new double[Samples];
+            stopped[s] = new double[Samples];
             back[s] = new double[Samples];
         }
 
         for (int i = 0; i < Samples; i++)
         {
             (push[0][i], push[1][i], push[2][i], _) = scene.Push();
+            (stopped[0][i], stopped[1][i], stopped[2][i], _) = scene.Stopped();
             (back[0][i], back[1][i], back[2][i], _) = scene.Back();
         }
 
         var pushBytes = new List<double>(Frames);
+        var stoppedBytes = new List<double>(Frames);
         var backBytes = new List<double>(Frames);
         for (int i = 0; i < Frames; i++)
         {
             pushBytes.Add(scene.Push().Bytes);
+            stoppedBytes.Add(scene.Stopped().Bytes);
             backBytes.Add(scene.Back().Bytes);
         }
 
         Write(report, "push", push, pushBytes);
         report.Number("push_app_bytes", scene.AppBytes);
+        Write(report, "stopped", stopped, stoppedBytes);
         Write(report, "back", back, backBytes);
         return 0;
     }
@@ -97,11 +106,15 @@ internal static class PageStackCost
         private readonly int[] _below;
         private readonly Signal<IReadOnlyList<int>> _pages;
         private readonly Dictionary<int, NodeHandle> _firsts = [];
+        private readonly Signal<bool> _lets = Signal.Create(true);
+        private readonly Action _told;
         private int _next;
+        private int _stops;
 
         public PageStackScene(int pages, int rows)
         {
             _rows = rows;
+            _told = () => _stops++;
             _below = [.. Enumerable.Range(0, pages - 1)];
             _next = pages - 1;
             _pages = Signal.Create<IReadOnlyList<int>>([_below[0]]);
@@ -154,14 +167,26 @@ internal static class PageStackCost
             return timed;
         }
 
+        // Alt+Left from the focused box of the last page while its guard says no: the guard is told, and the pages stay.
+        public (double Input, double Layout, double Draw, long Bytes) Stopped()
+        {
+            int stops = _stops;
+            _lets.Set(false);
+            var timed = TimeOnce(PressBack);
+            _lets.Set(true);
+            Check(_below.Length + 1, _next - 1);
+            if (_stops != stops + 1)
+            {
+                throw new InvalidOperationException("The guard was not told once.");
+            }
+
+            return timed;
+        }
+
         // A going back by Alt+Left from the focused box of the last page; the scene forgets the page taken off.
         public (double Input, double Layout, double Draw, long Bytes) Back()
         {
-            var timed = TimeOnce(() =>
-            {
-                _ = _input.Handle(new KeyInput(KeyEventKind.Down, Key.Left, PhysicalKey.None, default, KeyModifiers.Alt, false, TimeSpan.Zero));
-                _ = _input.Handle(new KeyInput(KeyEventKind.Up, Key.Left, PhysicalKey.None, default, KeyModifiers.Alt, false, TimeSpan.Zero));
-            });
+            var timed = TimeOnce(PressBack);
             Check(_below.Length, _below[^1]);
             _ = _firsts.Remove(_next - 1);
             return timed;
@@ -172,6 +197,12 @@ internal static class PageStackCost
             Scope.Dispose(_scope);
             _atlas.Dispose();
             _fonts.Dispose();
+        }
+
+        private void PressBack()
+        {
+            _ = _input.Handle(new KeyInput(KeyEventKind.Down, Key.Left, PhysicalKey.None, default, KeyModifiers.Alt, false, TimeSpan.Zero));
+            _ = _input.Handle(new KeyInput(KeyEventKind.Up, Key.Left, PhysicalKey.None, default, KeyModifiers.Alt, false, TimeSpan.Zero));
         }
 
         // The three parts of one frame of an input, and its bytes.
@@ -203,10 +234,11 @@ internal static class PageStackCost
             }
         }
 
-        // A page: a column of rows of nine boxes, the first focusable.
+        // A page: a column of rows of nine boxes, the first focusable, and a guard.
         private Element Page(IReadOnlySignal<int> item)
         {
             int k = item.Get();
+            GuardBack(_lets, _told);
             Element first = Box().Width(8).Height(8).Focusable();
             _firsts[k] = first.Node;
             var rows = new Element[_rows];
