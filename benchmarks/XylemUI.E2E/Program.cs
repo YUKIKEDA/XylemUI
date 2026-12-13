@@ -135,6 +135,10 @@
 //   expander                   an accordion of 20 sections of about 100 nodes that opens one, every content made, with WinUI's motion: the
 //                              input, layout, and frame stages of the frame that switches the open section and of the frames where
 //                              the two motions run, and the bytes of 1,000 switches (row B3, ExpanderCost.cs)
+//   fluent-tabs [plain]        a Fluent.Tabs of 10 tabs over contents of about 100 nodes, every content made: the input, layout, and
+//                              frame stages of the frame that switches the tab and of the frames where the selected indicator
+//                              slides, and the bytes of each over 1,000 switches; plain: the same tabs with Primitive.Tabs and no
+//                              look (row B3's theme, FluentTabsCost.cs)
 //   splitview                  a split view's drag over two panes of 5,000 nodes, and its arrow, Enter, and window resize over three
 //                              panes, one keeping pixels: the input, layout, watcher, and frame stages, the bytes, and the layouts
 //                              (row B3, SplitViewCost.cs)
@@ -362,6 +366,7 @@ return scenario switch
     "viewbox" => ViewboxCost.Run(),
     "height-factor" => HeightFactorCost.Run(args.Length > 1 ? args[1] : "factor"),
     "expander" => ExpanderCost.Run(),
+    "fluent-tabs" => FluentTabsCost.Run(plain: args.Length > 1 && args[1] == "plain"),
     "splitview" => SplitViewCost.Run(),
     "navigation" => NavigationCost.Run(args.Length > 1 && args[1] == "nosize-first"),
     "overflow" => OverflowCost.Run(),
