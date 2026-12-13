@@ -88,43 +88,43 @@ public static partial class Fluent
         CheckDivider(appearance, alignment);
         IReadOnlySignal<FluentTheme> theme = FluentTheme.UseForControl();
 
-        // The lines grow as Fluent's ::before and ::after do (flex-grow 1 with a minimum of 8, useDividerStyles.styles.ts lines 34
-        // to 44 and 135 to 141): a grid whose tracks of the lines take the room left, the content's track its own size. Each line
-        // is drawn across the middle of its cell, which the grid stretches over the content's height (width when vertical): the
-        // middle is moved down to a whole pixel, since the center of a line of 16 put a line of 1 across two rows of pixels at half
-        // their color, which the golden showed as no line.
-        GridTrack grow = Track.MinMax(Track.Px(DividerEndLength), Track.Fr(1));
-        GridTrack end = Track.Px(DividerEndLength);
-        ReadOnlySpan<GridTrack> tracks = alignment switch
-        {
-            DividerAlignment.Start => [end, Track.Auto, grow],
-            DividerAlignment.End => [grow, Track.Auto, end],
-            _ => [grow, Track.Auto, grow],
-        };
-        var lines = new DividerLines(theme, appearance, vertical);
-        Element before = Elements.Box().Draw(lines.First);
-        Element after = Elements.Box().Draw(lines.First);
+        // Fluent's lines are the ::before and ::after of a flex row that grow with a minimum of 8 (useDividerStyles.styles.ts lines
+        // 34 to 44 and 135 to 141). Here the root is a row (a column when vertical) of the content alone, which keeps room for a line
+        // of 8 and the spacing of 12 at each end and puts the content at the start, the center, or the end of the rest; the root's
+        // draw function draws each line from the root's end to 12 from the content, whose size the content's layout size gives. A
+        // row needs no grid's layout code. Each line is drawn across the middle moved down to a whole pixel, since the center of a
+        // line of 16 put a line of 1 across two rows of pixels at half their color, which the golden showed as no line.
+        float room = DividerEndLength + DividerContentSpacing;
+        float end = inset ? DividerInset : 0;
         Element middle = Elements.Box(content);
+        var size = new LayoutSizeState();
+        _ = middle.LayoutSize(size);
+        JustifyContent place = alignment switch
+        {
+            DividerAlignment.Start => JustifyContent.Start,
+            DividerAlignment.End => JustifyContent.End,
+            _ => JustifyContent.Center,
+        };
         Element root;
         if (vertical)
         {
-            root = Elements.Grid([Track.Auto], tracks, before, middle, after).Gap(DividerContentSpacing).MinHeight(84);
+            // The vertical inset is a margin above and below (line 210), out of the root's box.
+            root = Elements.Column(middle).JustifyContent(place).AlignItems(AlignItems.Center).Padding(0, room, 0, room).MinHeight(84);
             if (inset)
             {
                 _ = root.Margin(0, DividerInset);
             }
+
+            end = 0;
         }
         else
         {
-            root = Elements.Grid(tracks, [Track.Auto], before, middle, after).Gap(DividerContentSpacing).WidthFraction(1);
-            if (inset)
-            {
-                _ = root.Padding(DividerInset, 0);
-            }
+            root = Elements.Row(middle).JustifyContent(place).AlignItems(AlignItems.Center).Padding(end + room, 0, end + room, 0).WidthFraction(1);
         }
 
+        var lines = new DividerLines(theme, appearance, alignment, vertical, end, size);
         SeparatorOf(root, vertical);
-        _ = root.LabelledBy(middle);
+        _ = root.LabelledBy(middle).Draw(lines.First);
         bool flip = false;
         _ = Effect.Create(() =>
         {
@@ -133,25 +133,36 @@ public static partial class Fluent
             FluentTextStyle text = current.Typography.Caption1;
             _ = root.FontSize(text.FontSize).LineHeight(text.LineHeight).FontWeight(text.Weight).Foreground(DividerText(c, appearance));
 
-            // A node is drawn again when its draw function changes: the lines swap theirs when the theme changes.
+            // A node is drawn again when its draw function changes: the lines swap theirs when the theme or the content's size
+            // changes.
+            _ = size.Size.Get();
             flip = !flip;
-            _ = before.Draw(flip ? lines.Again : lines.First);
-            _ = after.Draw(flip ? lines.Again : lines.First);
+            _ = root.Draw(flip ? lines.Again : lines.First);
         });
         return root;
     }
 
-    // The lines of a divider with content, each drawn by a draw function of its cell. Two functions draw a line the same, so that an
-    // effect can swap a cell's function to draw it again.
+    // The two lines of a divider with content, drawn by the root's draw function. Two functions draw them the same, so that an
+    // effect can swap the root's function to draw them again.
     private sealed class DividerLines
     {
         private readonly IReadOnlySignal<FluentTheme> _theme;
         private readonly DividerAppearance _appearance;
+        private readonly DividerAlignment _alignment;
         private readonly bool _vertical;
+        private readonly float _end;
+        private readonly LayoutSizeState _content;
 
-        public DividerLines(IReadOnlySignal<FluentTheme> theme, DividerAppearance appearance, bool vertical)
+        public DividerLines(
+            IReadOnlySignal<FluentTheme> theme,
+            DividerAppearance appearance,
+            DividerAlignment alignment,
+            bool vertical,
+            float end,
+            LayoutSizeState content
+        )
         {
-            (_theme, _appearance, _vertical) = (theme, appearance, vertical);
+            (_theme, _appearance, _alignment, _vertical, _end, _content) = (theme, appearance, alignment, vertical, end, content);
             First = Draw;
             Again = DrawAgain;
         }
@@ -160,22 +171,45 @@ public static partial class Fluent
 
         public DrawFunc Again { get; }
 
-        private void Draw(DrawingContext context, Rect box) => Line(context, box);
+        private void Draw(DrawingContext context, Rect box) => Lines(context, box);
 
-        private void DrawAgain(DrawingContext context, Rect box) => Line(context, box);
+        private void DrawAgain(DrawingContext context, Rect box) => Lines(context, box);
 
-        private void Line(DrawingContext context, Rect box)
+        // The lines along the root's box: from its start (past the inset) to 12 before the content, and from 12 after the content to
+        // its end. The content sits where the row's justification put it in the room between the root's paddings.
+        private void Lines(DrawingContext context, Rect box)
         {
             FluentTheme theme = _theme.Get();
             float stroke = theme.Sizes.StrokeWidths.StrokeWidthThin;
             Color color = DividerLine(theme.Colors, _appearance);
+            Size content = _content.Size.Get();
+            float from = _vertical ? box.Y : box.X;
+            float length = _vertical ? box.Height : box.Width;
+            float extent = _vertical ? content.Height : content.Width;
+            float room = DividerEndLength + DividerContentSpacing;
+            float start = from + _end + room;
+            float free = length - (2 * (_end + room)) - extent;
+            float at = _alignment switch
+            {
+                DividerAlignment.Start => start,
+                DividerAlignment.End => start + free,
+                _ => start + (free / 2),
+            };
+            float before = MathF.Round(at - DividerContentSpacing);
+            float after = MathF.Round(at + extent + DividerContentSpacing);
+            float first = from + _end;
+            float last = from + length - _end;
             if (_vertical)
             {
-                context.FillRect(box.X + MathF.Floor((box.Width - stroke) / 2), box.Y, stroke, box.Height, color, default);
+                float x = box.X + MathF.Floor((box.Width - stroke) / 2);
+                context.FillRect(x, first, stroke, MathF.Max(0, before - first), color, default);
+                context.FillRect(x, after, stroke, MathF.Max(0, last - after), color, default);
             }
             else
             {
-                context.FillRect(box.X, box.Y + MathF.Floor((box.Height - stroke) / 2), box.Width, stroke, color, default);
+                float y = box.Y + MathF.Floor((box.Height - stroke) / 2);
+                context.FillRect(first, y, MathF.Max(0, before - first), stroke, color, default);
+                context.FillRect(after, y, MathF.Max(0, last - after), stroke, color, default);
             }
         }
     }

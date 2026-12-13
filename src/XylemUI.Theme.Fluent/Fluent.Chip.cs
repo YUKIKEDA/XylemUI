@@ -10,7 +10,8 @@ public static partial class Fluent
     /// height (32, 24, or 20) with a border of <see cref="FluentStrokeWidths.StrokeWidthThin"/>, an icon or a media node such as an
     /// avatar before it, and a secondary text under it. A chip takes no input; a tooltip is the app's
     /// (<see cref="Primitive.Tooltip(Element, Func{Element}, TooltipOptions?)"/>). It adds no role: assistive technology reads its
-    /// text.
+    /// text. Marked disabled (<see cref="ElementExtensions.Disabled(Element, bool)"/>), it takes Fluent's disabled look, as a tag
+    /// given <c>disabled</c> does.
     /// </summary>
     /// <param name="content">The primary text: a node of the current tree with no parent.</param>
     /// <param name="appearance">The look.</param>

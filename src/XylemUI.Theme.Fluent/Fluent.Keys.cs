@@ -89,28 +89,19 @@ public static partial class Fluent
         return text.ToString();
     }
 
-    // A box for each modifier and for the key of each step, in the order KeyDisplayExtensions writes them: Ctrl, Alt, Win, Shift,
-    // then the key. The key's name is the display text of the step without its modifiers.
+    // A box for each modifier and for the key of each step, with the names and in the order the display text has them
+    // (KeyDisplayExtensions.AddKeyNames).
     private static KeyCap[] KeyCaps(Keystroke[] steps, PrimitiveStrings strings)
     {
         var caps = new List<KeyCap>();
+        var names = new List<string>(5);
         foreach (Keystroke step in steps)
         {
-            bool starts = caps.Count > 0;
-            Add(KeyModifiers.Control, strings.KeyboardKeyControl);
-            Add(KeyModifiers.Alt, strings.KeyboardKeyAlt);
-            Add(KeyModifiers.Meta, strings.KeyboardKeyMetaWindows);
-            Add(KeyModifiers.Shift, strings.KeyboardKeyShift);
-            Keystroke bare = step.IsCharacter && step.Character.Value != 0 ? new Keystroke(step.Character) : new Keystroke(step.Key);
-            caps.Add(new KeyCap(caps.Count, bare.ToDisplayString(strings), starts));
-
-            void Add(KeyModifiers modifier, string name)
+            names.Clear();
+            KeyDisplayExtensions.AddKeyNames(step, strings, names);
+            for (int i = 0; i < names.Count; i++)
             {
-                if ((step.Modifiers & modifier) != 0)
-                {
-                    caps.Add(new KeyCap(caps.Count, name, starts));
-                    starts = false;
-                }
+                caps.Add(new KeyCap(caps.Count, names[i], StartsStep: i == 0 && caps.Count > 0));
             }
         }
 

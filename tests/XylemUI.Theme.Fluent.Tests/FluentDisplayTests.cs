@@ -78,69 +78,70 @@ public sealed class FluentDisplayTests
     }
 
     /// <summary>
-    /// A divider with content puts the lines on both sides of it, 12 from it: in the middle the two lines are as long, at the start
-    /// the line before it is 8, at the end the line after it is 8; the content is in Caption1 and the appearance's color, and names
-    /// the separator.
+    /// A divider with content draws a line on each side of it, 12 from it, to the divider's ends: in the middle the two lines are
+    /// as long, at the start the line before it is 8, at the end the line after it is 8, and inset the lines stop 12 from the ends;
+    /// the content is in Caption1 and the appearance's color, and names the separator.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A wrapped app, light, of a column 400 wide of three dividers of the text "Label": centered, at the start, and at the end,
-    ///   the first brand.
+    /// - A wrapped app, light, of a column 400 wide of four dividers of the text "Label": centered and brand, at the start, at the
+    ///   end, and centered and inset.
     ///
     /// Steps:
-    /// - Pump; read the rectangles of each divider's cell before the content, content, and cell after it; draw each line cell's
-    ///   draw function on a display list; read the first divider's height and color; each divider's accessibility node.
+    /// - Pump; read each divider's content's rectangle; draw each divider's draw function on a display list; read the first
+    ///   divider's height and color; each divider's accessibility node.
     ///
     /// Expected:
-    /// - The centered cells as long, at least 8; the cell before the content at the start 8, and the one after it at the end 8;
-    ///   12 between each cell and the content; each cell draws one line 1 high across it at the whole pixel at or above its middle,
-    ///   in colorBrandStroke1 for the first; the first divider 16 high (Caption1's line) in colorBrandForeground1; each a
-    ///   horizontal Separator named "Label".
+    /// - Each divider draws two lines 1 high at the whole pixel at or above its middle: the first from the divider's start (12 when
+    ///   inset) to 12 before the content, the second from 12 after the content to the divider's end (388 when inset); the centered
+    ///   lines as long and at least 8; the line before the content at the start 8, and the one after it at the end 8; the first in
+    ///   colorBrandStroke1; the first divider 16 high (Caption1's line) in colorBrandForeground1; each a horizontal Separator named
+    ///   "Label".
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
     public async Task Divider_ContentAtEachAlignment_LinesFillTheRest()
     {
         FluentColors c = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null).Colors;
-        var dividers = new Element[3];
+        var dividers = new Element[4];
         await using HeadlessApp app = await HeadlessApp.StartAsync(
             () =>
                 Column(
                         dividers[0] = Fluent.Divider(Elements.Text("Label"), DividerAppearance.Brand),
                         dividers[1] = Fluent.Divider(Elements.Text("Label"), alignment: DividerAlignment.Start),
-                        dividers[2] = Fluent.Divider(Elements.Text("Label"), alignment: DividerAlignment.End)
+                        dividers[2] = Fluent.Divider(Elements.Text("Label"), alignment: DividerAlignment.End),
+                        dividers[3] = Fluent.Divider(Elements.Text("Label"), inset: true)
                     )
                     .Width(400),
             Options(Light)
         );
         _ = app.PumpAndSettle();
 
-        Rect[][] parts = Array.ConvertAll(dividers, d => Children(app, d.Node).Select(app.Tree.GetRect).ToArray());
-        foreach (Rect[] p in parts)
+        float[] ends = [0, 0, 0, 12];
+        var lines = new List<(float X, float Y, float Width, float Height, Color Color)>[4];
+        for (int i = 0; i < dividers.Length; i++)
         {
-            Assert.Equal(12f, p[1].X - (p[0].X + p[0].Width));
-            Assert.Equal(12f, p[2].X - (p[1].X + p[1].Width));
-            Assert.Equal(400f, p[2].X + p[2].Width);
+            Rect box = app.Tree.GetRect(dividers[i].Node);
+            Rect content = app.Tree.GetRect(First(app, dividers[i].Node));
+            lines[i] = DrawLines(app, dividers[i].Node);
+            Assert.Equal(2, lines[i].Count);
+            (float X, float Y, float Width, float Height, Color Color) before = lines[i][0];
+            (float X, float Y, float Width, float Height, Color Color) after = lines[i][1];
+            float middle = MathF.Floor((box.Height - 1) / 2);
+            Assert.Equal((middle, 1f, middle, 1f), (before.Y, before.Height, after.Y, after.Height));
+            Assert.Equal(ends[i], before.X);
+            Assert.Equal(content.X - 12, before.X + before.Width, 0.5f);
+            Assert.Equal(content.X + content.Width + 12, after.X, 0.5f);
+            Assert.Equal(400 - ends[i], after.X + after.Width, 0.5f);
         }
 
-        Assert.Equal(parts[0][0].Width, parts[0][2].Width, 0.01f);
-        Assert.True(parts[0][0].Width >= 8);
-        Assert.Equal(8f, parts[1][0].Width);
-        Assert.Equal(8f, parts[2][2].Width);
-        foreach (Element divider in dividers)
-        {
-            foreach (NodeHandle cell in new[] { Children(app, divider.Node)[0], Children(app, divider.Node)[2] })
-            {
-                Rect box = app.Tree.GetRect(cell);
-                (float X, float Y, float Width, float Height, Color Color) line = Assert.Single(DrawLines(app, cell));
-                Assert.Equal((0f, MathF.Floor((box.Height - 1) / 2), 1f), (line.X, line.Y, line.Height));
-
-                // The display list keeps the width at whole pixels.
-                Assert.Equal(box.Width, line.Width, 0.5f);
-            }
-        }
-
-        Assert.Equal(c.ColorBrandStroke1, DrawLines(app, First(app, dividers[0].Node))[0].Color);
+        Assert.Equal(lines[0][0].Width, lines[0][1].Width, 1f);
+        Assert.True(lines[0][0].Width >= 8);
+        Assert.Equal(8f, lines[1][0].Width, 0.5f);
+        Assert.Equal(8f, lines[2][1].Width, 0.5f);
+        Assert.Equal(lines[3][0].Width, lines[3][1].Width, 1f);
+        Assert.Equal(lines[0][0].Width - 12, lines[3][0].Width, 1f);
+        Assert.Equal(c.ColorBrandStroke1, lines[0][0].Color);
         Assert.Equal(16f, app.Tree.GetRect(dividers[0].Node).Height);
         Assert.Equal((Color?)c.ColorBrandForeground1, Visual(app, dividers[0]).Foreground);
         Assert.All(dividers, d =>
@@ -153,32 +154,34 @@ public sealed class FluentDisplayTests
 
     /// <summary>
     /// A vertical divider is a line of strokeWidthThin at least 20 high with no content and 84 with content, the content's lines
-    /// centered across it, and a vertical separator.
+    /// drawn down its middle, inset by a margin of 12 above and below, and a vertical separator.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A wrapped app, light, of a row that keeps its children's heights, of a vertical divider with no content, an inset one,
-    ///   and one of the text "Or".
+    ///   one of the text "Or", and an inset one of the text "Or".
     ///
     /// Steps:
-    /// - Pump; read the rectangles of the dividers and of the third one's line cells, draw the cells' draw functions on a display
-    ///   list, and read the accessibility nodes.
+    /// - Pump; read the dividers' rectangles and the content's of the third; draw the third's draw function on a display list;
+    ///   read the accessibility nodes.
     ///
     /// Expected:
-    /// - The first 1 wide and 20 high; the second 20 high, 12 below the row's top; the third 84 high, its line cells at least 8
-    ///   high, each drawing a line 1 wide down it at the whole pixel at or before its middle; each a Separator, Vertical.
+    /// - The first 1 wide and 20 high; the second 20 high, 12 below the row's top; the third 84 high at the row's top, drawing two
+    ///   lines 1 wide at the whole pixel at or before its middle, from its top to 12 above the content and from 12 below the
+    ///   content to its bottom, as long and at least 8; the fourth 84 high, 12 below the row's top; each a Separator, Vertical.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
     public async Task Divider_Vertical_IsAColumnOfTheMinimumHeight()
     {
-        var dividers = new Element[3];
+        var dividers = new Element[4];
         await using HeadlessApp app = await HeadlessApp.StartAsync(
             () =>
                 Row(
                         dividers[0] = Fluent.Divider(vertical: true),
                         dividers[1] = Fluent.Divider(vertical: true, inset: true),
-                        dividers[2] = Fluent.Divider(Elements.Text("Or"), vertical: true)
+                        dividers[2] = Fluent.Divider(Elements.Text("Or"), vertical: true),
+                        dividers[3] = Fluent.Divider(Elements.Text("Or"), vertical: true, inset: true)
                     )
                     .AlignItems(AlignItems.FlexStart),
             Options(Light)
@@ -188,17 +191,19 @@ public sealed class FluentDisplayTests
         Assert.Equal((1f, 20f), (app.Tree.GetRect(dividers[0].Node).Width, app.Tree.GetRect(dividers[0].Node).Height));
         Assert.Equal((20f, 12f), (app.Tree.GetRect(dividers[1].Node).Height, app.Tree.GetRect(dividers[1].Node).Y));
         Rect third = app.Tree.GetRect(dividers[2].Node);
-        Assert.Equal(84f, third.Height);
-        NodeHandle[] cells = Children(app, dividers[2].Node);
-        foreach (NodeHandle cell in new[] { cells[0], cells[2] })
-        {
-            Rect box = app.Tree.GetRect(cell);
-            (float X, float Y, float Width, float Height, Color Color) line = Assert.Single(DrawLines(app, cell));
-            Assert.Equal((MathF.Floor((box.Width - 1) / 2), 0f, 1f), (line.X, line.Y, line.Width));
-            Assert.Equal(box.Height, line.Height, 0.5f);
-            Assert.True(box.Height >= 8);
-        }
-
+        Assert.Equal((84f, 0f), (third.Height, third.Y));
+        Rect content = app.Tree.GetRect(First(app, dividers[2].Node));
+        List<(float X, float Y, float Width, float Height, Color Color)> lines = DrawLines(app, dividers[2].Node);
+        Assert.Equal(2, lines.Count);
+        float middle = MathF.Floor((third.Width - 1) / 2);
+        Assert.All(lines, l => Assert.Equal((middle, 1f), (l.X, l.Width)));
+        Assert.Equal(0f, lines[0].Y);
+        Assert.Equal(content.Y - 12, lines[0].Y + lines[0].Height, 0.5f);
+        Assert.Equal(content.Y + content.Height + 12, lines[1].Y, 0.5f);
+        Assert.Equal(84f, lines[1].Y + lines[1].Height, 0.5f);
+        Assert.Equal(lines[0].Height, lines[1].Height, 1f);
+        Assert.True(lines[0].Height >= 8);
+        Assert.Equal((84f, 12f), (app.Tree.GetRect(dividers[3].Node).Height, app.Tree.GetRect(dividers[3].Node).Y));
         Assert.All(dividers, d =>
             Assert.Equal((SemanticsRole.Separator, SemanticsOrientation.Vertical), (app.AccessibilityOf(d).Role, app.AccessibilityOf(d).Orientation))
         );
@@ -446,6 +451,103 @@ public sealed class FluentDisplayTests
     }
 
     /// <summary>
+    /// A press on a button inside a card that can be selected runs the button and does not turn the card, as Fluent's
+    /// shouldRestrictTriggerAction (useCard.ts lines 62 to 77); a press on the card's text turns it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of a card that can be selected, off, holding the text "Pick" and a footer of a Fluent button "Go"
+    ///   that counts its clicks.
+    ///
+    /// Steps:
+    /// - Click the button; pump; read the value and the count. Click the text; pump; read the value.
+    ///
+    /// Expected:
+    /// - After the button's click the value false and the count 1; after the text's click the value true.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Card_SelectableWithAButton_APressOnTheButtonDoesNotTurnIt()
+    {
+        Signal<bool> picked = null!;
+        Element go = default;
+        Element text = default;
+        int clicks = 0;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                picked = Signal.Create(false);
+                text = Elements.Text("Pick");
+                go = Fluent.Button(Elements.Text("Go"), () => clicks++);
+                return Fluent.Card(new CardOptions { Selected = picked }, text, Fluent.CardFooter(go));
+            },
+            Options(Light)
+        );
+        _ = app.PumpAndSettle();
+
+        app.Pointer.Click(go);
+        _ = app.PumpAndSettle();
+        Assert.Equal((false, 1), (picked.Peek(), clicks));
+
+        app.Pointer.Click(text);
+        _ = app.PumpAndSettle();
+        Assert.True(picked.Peek());
+    }
+
+    /// <summary>
+    /// A filled card that can be selected lifts to shadow8 while the pointer is over it and goes back to shadow4 when it leaves,
+    /// horizontal too; a card that cannot be selected keeps shadow4.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of a horizontal filled card that can be selected and a filled card that cannot, each holding a box
+    ///   of 20, in a column at the window's top left.
+    ///
+    /// Steps:
+    /// - Move the pointer over the first card; pump; read both surfaces' shadows and the first root's. Move it over the second;
+    ///   pump; read them. Move it off both; pump; read the first's.
+    ///
+    /// Expected:
+    /// - Over the first: its surface shadow8's key shadow and its root shadow8's ambient one. Over the second: the first back to
+    ///   shadow4's, the second shadow4's key shadow. Off both: the first shadow4's.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Card_SelectableHorizontal_LiftsToShadow8WhileHovered()
+    {
+        FluentShadows shadows = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null).Shadows;
+        Element across = default;
+        Element plain = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                var options = new CardOptions { Orientation = CardOrientation.Horizontal, Selected = Signal.Create(false) };
+                across = Fluent.Card(options, Box().Width(20).Height(20));
+                plain = Fluent.Card(Box().Width(20).Height(20));
+                return Column(across, plain).AlignItems(AlignItems.FlexStart).Gap(16);
+            },
+            Options(Light)
+        );
+        _ = app.PumpAndSettle();
+
+        BoxShadow? Key(Element card) => VisualOf(app, First(app, card.Node)).Shadow;
+        BoxShadow? Ambient(Element card) => VisualOf(app, card.Node).Shadow;
+
+        MoveOver(app, across);
+        _ = app.PumpAndSettle();
+        Assert.Equal((shadows.Shadow8.Key, shadows.Shadow8.Ambient), (Key(across), Ambient(across)));
+
+        MoveOver(app, plain);
+        _ = app.PumpAndSettle();
+        Assert.Equal((shadows.Shadow4.Key, shadows.Shadow4.Ambient), (Key(across), Ambient(across)));
+        Assert.Equal(shadows.Shadow4.Key, Key(plain));
+
+        app.Pointer.Move(600, 400);
+        _ = app.PumpAndSettle();
+        Assert.Equal(shadows.Shadow4.Key, Key(across));
+    }
+
+    /// <summary>
     /// A card is a container: Tab stops at the focusable nodes in it in turn, and not at the card (question 14).
     /// </summary>
     /// <remarks>
@@ -540,6 +642,64 @@ public sealed class FluentDisplayTests
     }
 
     /// <summary>
+    /// A chip's media node leads it with Fluent's room, and a secondary text goes under the primary one in Caption2, the primary
+    /// in Caption1 moved up by 2; a chip marked disabled takes the disabled look.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of a medium filled chip of the text "Tag" with a media box of 20 and the secondary text "Sub", and
+    ///   a filled chip of the text "Off" marked disabled.
+    ///
+    /// Steps:
+    /// - Pump; read the first chip's padding, its lead's and texts' rectangles, and their text styles; read the second chip's
+    ///   pseudo-state and the look it draws.
+    ///
+    /// Expected:
+    /// - No padding before the lead: its box right inside the border of 1, with the media 1 in and spacingHorizontalS (8) after it;
+    ///   the texts after it; "Tag" as high as Caption1's line and moved up by 2, "Sub" under it as high as Caption2's line; the
+    ///   second chip Disabled with the background colorNeutralBackgroundDisabled and the text colorNeutralForegroundDisabled.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Chip_WithMediaAndSecondary_LaysThemOutAndTakesTheDisabledLook()
+    {
+        FluentTheme light = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null);
+        FluentColors c = light.Colors;
+        FluentTypography type = light.Typography;
+        Element chip = default;
+        Element off = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Column(
+                        chip = Fluent.Chip(Elements.Text("Tag"), media: Box().Width(20).Height(20), secondary: "Sub"),
+                        off = Fluent.Chip(Elements.Text("Off")).Disabled()
+                    )
+                    .AlignItems(AlignItems.FlexStart),
+            Options(Light)
+        );
+        _ = app.PumpAndSettle();
+
+        NodeHandle[] parts = Children(app, chip.Node);
+        Rect lead = app.Tree.GetRect(parts[0]);
+        Rect media = app.Tree.GetRect(First(app, parts[0]));
+        Rect texts = app.Tree.GetRect(parts[1]);
+        Assert.Equal((1f, 1f, 20f), (lead.X, media.X, media.Width));
+        Assert.Equal(1 + 20 + 8, lead.Width);
+        Assert.Equal(lead.X + lead.Width, texts.X);
+        NodeHandle[] lines = Children(app, parts[1]);
+        Rect primary = app.Tree.GetRect(lines[0]);
+        Rect secondary = app.Tree.GetRect(lines[1]);
+        Assert.Equal((-2f, type.Caption1.LineHeight), (primary.Y, primary.Height));
+        Assert.Equal((primary.Y + primary.Height, type.Caption2.LineHeight), (secondary.Y, secondary.Height));
+        Assert.Equal("Sub", app.Tree.Nodes.GetRef(lines[1]).Text!.Text.ToString());
+
+        Assert.NotEqual(PseudoState.None, app.Tree.Nodes.GetRef(off.Node).Pseudo & PseudoState.Disabled);
+        PaintStyle disabled = VisualOf(app, off.Node).States!.Disabled!.Value;
+        Assert.Equal((Paint?)c.ColorNeutralBackgroundDisabled, disabled.Background);
+        Assert.Equal((Color?)c.ColorNeutralForegroundDisabled, disabled.Foreground);
+    }
+
+    /// <summary>
     /// The keys of a row are a box for each modifier and key, in the order Ctrl, Alt, Win, Shift, then the key, with the boxes of a
     /// later step further apart; to assistive technology they are one text named by the menu's text of the keys.
     /// </summary>
@@ -621,6 +781,107 @@ public sealed class FluentDisplayTests
         _ = app.PumpAndSettle();
         Assert.Empty(BoxTexts(app, keys));
         Assert.Equal(string.Empty, app.AccessibilityOf(keys).Name ?? string.Empty);
+    }
+
+    /// <summary>
+    /// The keys of an action follow the focus: a row whose condition holds only inside an editor shows while the focus is in it,
+    /// and not while it is elsewhere; with no row the keys are a text with an empty name and no box.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of a focusable box in a node of the context <c>Editor</c>, a focusable box outside it, and the keys
+    ///   of the action <c>Save</c>; the keymap binds <c>ctrl-s</c> to <c>Save</c> in <c>Editor</c>.
+    ///
+    /// Steps:
+    /// - Focus the outside box; pump; read the keys' boxes, name, role, and children. Focus the box in the editor; pump; read the
+    ///   boxes and the name. Focus the outside box again; pump; read them.
+    ///
+    /// Expected:
+    /// - Outside: a Text node named "" with no child node; in the editor: "Ctrl" and "S", named "Ctrl+S"; outside again: no box and
+    ///   the name "".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Keys_OfAnActionInAContext_FollowTheFocus()
+    {
+        Element keys = default;
+        Element inside = default;
+        Element outside = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                inside = Box().Width(20).Height(20).Focusable();
+                outside = Box().Width(20).Height(20).Focusable();
+                return Column(Box(inside).KeyContext("Editor"), outside, keys = Fluent.Keys(new Save()));
+            },
+            Options(Light)
+        );
+        _ = app.Keymap.Bind("ctrl-s", new Save(), "Editor");
+
+        Assert.True(app.Focus(outside));
+        _ = app.PumpAndSettle();
+        Assert.Equal(
+            (SemanticsRole.Text, string.Empty, 0),
+            (app.AccessibilityOf(keys).Role, app.AccessibilityOf(keys).Name ?? string.Empty, Children(app, keys.Node).Length)
+        );
+
+        Assert.True(app.Focus(inside));
+        _ = app.PumpAndSettle();
+        Assert.Equal(["Ctrl", "S"], BoxTexts(app, keys));
+        Assert.Equal("Ctrl+S", app.AccessibilityOf(keys).Name);
+
+        Assert.True(app.Focus(outside));
+        _ = app.PumpAndSettle();
+        Assert.Empty(BoxTexts(app, keys));
+        Assert.Equal(string.Empty, app.AccessibilityOf(keys).Name ?? string.Empty);
+    }
+
+    /// <summary>
+    /// The keys of an action read from a node read the conditions there, wherever the focus is.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of a box in a node of the context <c>Editor</c>, a box outside it, a focusable box, and two keys of
+    ///   the action <c>Save</c>, one from the box in the editor and one from the box outside; the keymap binds <c>ctrl-s</c> to
+    ///   <c>Save</c> in <c>Editor</c>.
+    ///
+    /// Steps:
+    /// - Focus the focusable box; pump; read both keys' boxes and names.
+    ///
+    /// Expected:
+    /// - The keys from the editor "Ctrl" and "S", named "Ctrl+S"; the keys from outside no box and the name "".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Keys_OfAnActionFromANode_ReadTheConditionsThere()
+    {
+        Element fromEditor = default;
+        Element fromOutside = default;
+        Element focusable = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                Element inside = Box().Width(20).Height(20);
+                Element outside = Box().Width(20).Height(20);
+                focusable = Box().Width(20).Height(20).Focusable();
+                return Column(
+                    Box(inside).KeyContext("Editor"),
+                    outside,
+                    focusable,
+                    fromEditor = Fluent.Keys(new Save(), inside),
+                    fromOutside = Fluent.Keys(new Save(), outside)
+                );
+            },
+            Options(Light)
+        );
+        _ = app.Keymap.Bind("ctrl-s", new Save(), "Editor");
+
+        Assert.True(app.Focus(focusable));
+        _ = app.PumpAndSettle();
+        Assert.Equal(["Ctrl", "S"], BoxTexts(app, fromEditor));
+        Assert.Equal("Ctrl+S", app.AccessibilityOf(fromEditor).Name);
+        Assert.Empty(BoxTexts(app, fromOutside));
+        Assert.Equal(string.Empty, app.AccessibilityOf(fromOutside).Name ?? string.Empty);
     }
 
     /// <summary>
@@ -835,6 +1096,22 @@ public sealed class FluentDisplayTests
         }
 
         return drawn;
+    }
+
+    // Moves the pointer to the middle of a node, in the window's pixels at scale 1.
+    private static void MoveOver(HeadlessApp app, Element element)
+    {
+        Rect rect = app.Tree.GetRect(element.Node);
+        float x = rect.X + (rect.Width / 2);
+        float y = rect.Y + (rect.Height / 2);
+        for (NodeHandle parent = app.Tree.Nodes.GetRef(element.Node).Parent; !parent.IsNone; parent = app.Tree.Nodes.GetRef(parent).Parent)
+        {
+            Rect box = app.Tree.GetRect(parent);
+            x += box.X;
+            y += box.Y;
+        }
+
+        app.Pointer.Move((int)x, (int)y);
     }
 
     // The room between two boxes side by side.

@@ -41,9 +41,10 @@ public static partial class Fluent
     /// taking the room left. A preview (<see cref="CardPreview"/>) reaches the card's border across the card, and along it when it is
     /// the first or the last child. The card clips its children to its corners. A card is a container: Tab stops at the focusable
     /// nodes inside it in turn (design §13.1, "中にフォーカスできるものがある時"). With <see cref="CardOptions.Selected"/> it is a
-    /// check box (<see cref="Primitive.Checkbox(Element, Signal{bool})"/>) that a press anywhere on it, Space, and Enter while it has
-    /// the focus itself turn, with Fluent's
-    /// interactive looks, its selected look while selected, and the focus ring inside its border (design §13.1, "選べるカード").
+    /// check box (<see cref="Primitive.Checkbox(Element, Signal{bool})"/>) that a press on it, Space, and Enter while it has the focus
+    /// itself turn, with Fluent's interactive looks, its selected look while selected, and the focus ring inside its border, and no
+    /// box of a check box drawn (design §13.1, "選べるカード"). A press on a focusable node inside it, such as a button, or on a node
+    /// inside one does not turn it, as in Fluent.
     /// </summary>
     /// <param name="options">The settings.</param>
     /// <param name="children">The children, such as <see cref="CardHeader"/>, <see cref="CardPreview"/>, and
@@ -77,7 +78,8 @@ public static partial class Fluent
         }
 
         // A horizontal card's last header or footer grows (useCardStyles.styles.ts lines 127 to 130): a grid whose tracks are the
-        // children's own sizes, the last one the room left.
+        // children's own sizes, the last one the room left. No public method makes a flex item grow, so the grid's layout code is
+        // kept in every app that makes a card, a vertical one too: 94,720 bytes of a NativeAOT executable (PR #1326).
         Element inner;
         if (horizontal)
         {
@@ -96,7 +98,7 @@ public static partial class Fluent
         }
 
         Signal<bool>? selected = options.Selected;
-        Element surface = selected is { } value ? Primitive.Checkbox(inner, value) : Elements.Box(inner);
+        Element surface = selected is { } value ? Primitive.CheckboxOverFocusables(inner, value) : Elements.Box(inner);
         Element root = Elements.Box(surface);
         bool shadowed = appearance is CardAppearance.Filled or CardAppearance.FilledAlternative;
 
@@ -160,9 +162,7 @@ public static partial class Fluent
 
             if (shadowed)
             {
-                FluentShadow shadow = hovered.Get() ? current.Shadows.Shadow8 : current.Shadows.Shadow4;
-                _ = root.CornerRadius(radius).Shadow(shadow.Ambient);
-                _ = surface.Shadow(shadow.Key);
+                _ = root.CornerRadius(radius);
             }
 
             for (int i = 0; i < parts.Length; i++)
@@ -178,6 +178,19 @@ public static partial class Fluent
                 _ = horizontal ? preview.Margin(start, -inside, end, -inside) : preview.Margin(-inside, start, -inside, end);
             }
         });
+
+        // The shadow is written by an effect of its own, so that a hover runs no more than it: the effect above makes the looks again.
+        if (shadowed)
+        {
+            _ = Effect.Create(() =>
+            {
+                FluentShadows shadows = theme.Get().Shadows;
+                FluentShadow shadow = hovered.Get() ? shadows.Shadow8 : shadows.Shadow4;
+                _ = root.Shadow(shadow.Ambient);
+                _ = surface.Shadow(shadow.Key);
+            });
+        }
+
         return root;
     }
 
@@ -197,34 +210,16 @@ public static partial class Fluent
     public static Element CardHeader(Element header, Element? description = null, Element? image = null, Element? action = null)
     {
         // Fluent's header is a grid of min-content, 1fr, and min-content columns, the image and the action spanning the two rows
-        // (useCardHeaderStyles.styles.ts lines 55 to 80); without a description, a row whose header grows (lines 82 to 94), which
-        // the grid of one row lays out the same.
-        int rows = description is null ? 1 : 2;
-        int column = 1;
-        var tracks = new List<GridTrack>(3);
-        var nodes = new List<Element>(4);
-        if (image is { } picture)
-        {
-            tracks.Add(Track.Auto);
-            nodes.Add(Elements.Box(picture).GridColumn(column++).GridRow(1, rows).Margin(0, 0, CardInnerGap, 0));
-        }
-
-        tracks.Add(Track.Fr(1));
-        nodes.Add(Elements.Box(header).GridColumn(column).GridRow(1));
-        if (description is { } under)
-        {
-            nodes.Add(Elements.Box(under).GridColumn(column).GridRow(2));
-        }
-
-        column++;
-        if (action is { } button)
-        {
-            tracks.Add(Track.Auto);
-            nodes.Add(Elements.Box(button).GridColumn(column).GridRow(1, rows).Margin(CardInnerGap, 0, 0, 0));
-        }
-
-        Element root = Elements
-            .Grid(tracks.ToArray(), rows == 1 ? [Track.Auto] : [Track.Auto, Track.Auto], nodes.ToArray())
+        // (useCardHeaderStyles.styles.ts lines 55 to 80); without a description, a row whose header grows (lines 82 to 94). Here it
+        // is a row of flex layout, so that a card needs no grid's layout code: the image and the text, and the action at the far end
+        // of the room (space-between), each centered across. The text keeps the width of its content, which the grid's 1fr column
+        // stretched; its text is drawn from its start in both, so the two look the same.
+        Element text = description is { } under ? Elements.Column(header, under) : Elements.Column(header);
+        Element lead = image is { } picture
+            ? Elements.Row(Elements.Box(picture).Margin(0, 0, CardInnerGap, 0), text).AlignItems(AlignItems.Center)
+            : text;
+        Element root = (action is { } button ? Elements.Row(lead, Elements.Box(button).Margin(CardInnerGap, 0, 0, 0)) : Elements.Row(lead))
+            .JustifyContent(JustifyContent.SpaceBetween)
             .AlignItems(AlignItems.Center);
         Register(root, CardPart.Header);
         return root;
