@@ -1,3 +1,4 @@
+using System.Numerics;
 using XylemUI.Testing;
 using XylemUI.Testing.XUnit;
 using static XylemUI.Elements;
@@ -291,5 +292,105 @@ public sealed partial class ListBoxTests
 
             Assert.True(reports.Count == 0 || apart, $"step {step}: a report without a group apart");
         }
+    }
+
+    /// <summary>
+    /// In list boxes over a list signal, with and without groups, moving with the arrows among the rows made and scrolling among
+    /// them allocate nothing in the steady state (design §3.4, "確かめ方", the scene of the list box).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An extended list box 200 high over a list signal of 120 items (two leaves), rows 20 high, whose cache extent holds all its
+    ///   rows, so that no scroll makes or drops one; and one with groups of 10 items with headers; i0 focused in each; warmed up with
+    ///   the iterations.
+    ///
+    /// Steps:
+    /// - In each, 1,000 iterations in the windows of <c>PerformanceAssert.DoesNotAllocate</c>: Down, Shift+Down, Ctrl+Up, Up by the
+    ///   iteration's number, and settle. Then 1,000 of scrolling to 100, 210, 230, or 150 by the iteration's number, and settling.
+    ///
+    /// Expected:
+    /// - No allocation; i0 has the focus in each.
+    /// </remarks>
+    /// <param name="groups">Whether the list box has groups.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ListSignal_SteadyState_ArrowsAndScroll_AllocateNothing(bool groups)
+    {
+        ListSignal<string, string> items = Signal.CreateList<string, string>([.. Enumerable.Range(0, 120).Select(i => $"i{i}")], static s => s);
+        var selection = new SelectionModel<string>(SelectionMode.Extended);
+        var rows = new Dictionary<string, NodeHandle>();
+        var options = new ListBoxOptions<string, string> { Virtual = new VirtualOptions { CacheExtent = 2_500 } };
+        Element Look(ListRowLook<string> look)
+        {
+            Element row = Box().Width(200).Height(20);
+            rows[look.Item.Get()] = row.Node;
+            return row;
+        }
+
+        Element box = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            box = (
+                groups
+                    ? ListBox(
+                        items,
+                        selection,
+                        Look,
+                        static s => int.Parse(s.AsSpan(1), System.Globalization.CultureInfo.InvariantCulture) / 10,
+                        static g => Box().Width(200).Height(20),
+                        options
+                    )
+                    : ListBox(items, selection, Look, options)
+            )
+                .Width(200)
+                .Height(200);
+            return box;
+        });
+        _ = app.PumpAndSettle();
+        Assert.True(app.Tree.Focus.Focus(rows["i0"]));
+        _ = app.PumpAndSettle();
+        ScrollState scroll = app.Tree.ScrollStateOf(box.Node)!;
+
+        void Keys(int i)
+        {
+            (Key key, KeyModifiers modifiers) = (i & 3) switch
+            {
+                0 => (Key.Down, KeyModifiers.None),
+                1 => (Key.Down, KeyModifiers.Shift),
+                2 => (Key.Up, KeyModifiers.Control),
+                _ => (Key.Up, KeyModifiers.None),
+            };
+            _ = app.Keyboard.Press(key, modifiers);
+            _ = app.PumpAndSettle();
+        }
+
+        void Scroll(int i)
+        {
+            scroll.ScrollTo(
+                new Vector2(
+                    0,
+                    (i & 3) switch
+                    {
+                        0 => 100,
+                        1 => 210,
+                        2 => 230,
+                        _ => 150,
+                    }
+                )
+            );
+            _ = app.PumpAndSettle();
+        }
+
+        for (int i = 0; i < 100; i++)
+        {
+            Keys(i);
+            Scroll(i);
+        }
+
+        _ = PerformanceAssert.DoesNotAllocate(1_000, Keys);
+        _ = PerformanceAssert.DoesNotAllocate(1_000, Scroll);
+        Assert.Equal(rows["i0"], app.Tree.Focus.Focused);
     }
 }
