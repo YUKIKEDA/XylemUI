@@ -122,6 +122,9 @@
 //   height-factor [factor|height]  a settings screen of 3,122 nodes whose one section opens by its height factor through a signal
 //                              (factor) or by its height (height): the input, layout, and frame stages, the bytes, and the layouts
 //                              (row L14)
+//   expander                   an accordion of 20 sections of 92 nodes that opens one, every content made, with WinUI's motion: the
+//                              input, layout, and frame stages of the frame that switches the open section and of the frames where
+//                              the two motions run, and the bytes of 1,000 switches (row B3, ExpanderCost.cs)
 //   overflow                   no window: a toolbar of 20 commands that hides those that do not fit, in the Core mechanism (a) and in
 //                              the trial that writes the first that does not fit to a signal and lays out again (b): the input,
 //                              layout, second layout, and frame stages of resizes that hide and show commands and that keep them,
@@ -332,6 +335,7 @@ return scenario switch
     "selection" => SelectionCost.Run(),
     "viewbox" => ViewboxCost.Run(),
     "height-factor" => HeightFactorCost.Run(args.Length > 1 ? args[1] : "factor"),
+    "expander" => ExpanderCost.Run(),
     "overflow" => OverflowCost.Run(),
     "animations" => AnimationCost.Run(),
     "frames-heavy" => Frames.Run(Number(2, 120), heavy: Number(1, 20_000), warp: false),
