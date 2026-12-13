@@ -71,48 +71,93 @@ public static class StatusApp
             .AlignItems(AlignItems.FlexStart);
     }
 
-    // A bar of 240 × 6: the value's share filled, or a third of the bar that slides with the phase while indeterminate.
-    private static Element ProgressLook(ProgressView view) =>
-        Box()
-            .Width(240)
-            .Height(6)
-            .Draw(
-                (context, box) =>
-                {
-                    context.FillRect(box.X, box.Y, box.Width, box.Height, Track);
-                    ProgressState state = view.State.Get();
-                    Color color =
-                        state == ProgressState.Error ? Regions[2]
-                        : state == ProgressState.Paused ? Regions[1]
-                        : Bar;
-                    if (view.Value.Get() is { } value)
-                    {
-                        context.FillRect(box.X, box.Y, (float)(box.Width * value), box.Height, color);
-                    }
-                    else
-                    {
-                        float width = box.Width / 3;
-                        float x = box.X - width + ((box.Width + width) * (float)view.Phase.Get());
-                        float start = Math.Max(x, box.X);
-                        float end = Math.Min(x + width, box.X + box.Width);
-                        if (end > start)
-                        {
-                            context.FillRect(start, box.Y, end - start, box.Height, color);
-                        }
-                    }
-                }
-            );
+    private static Element ProgressLook(ProgressView view) => new ProgressBar(view).Element;
 
-    // A bar of 240 × 6 filled to the value's place in the range, in the region's color.
-    private static Element MeterLook(MeterView view) =>
-        Box()
-            .Width(240)
-            .Height(6)
-            .Draw(
-                (context, box) =>
-                {
-                    context.FillRect(box.X, box.Y, box.Width, box.Height, Track);
-                    context.FillRect(box.X, box.Y, (float)(box.Width * view.Fraction.Get()), box.Height, Regions[(int)view.Region.Get()]);
-                }
-            );
+    private static Element MeterLook(MeterView view) => new MeterBar(view).Element;
+
+    // A bar of 240 × 6: the value's share filled, or a third of the bar that slides with the phase while indeterminate. An effect reads
+    // the view and swaps the bar's draw function between two made once, so that the bar is drawn again (a signal read inside a draw
+    // function is not followed), as the theme's parts do.
+    private sealed class ProgressBar
+    {
+        private readonly DrawFunc _one;
+        private readonly DrawFunc _other;
+        private double? _value;
+        private double _phase;
+        private ProgressState _state;
+        private bool _flip;
+
+        public ProgressBar(ProgressView view)
+        {
+            (_one, _other) = (Paint, PaintAgain);
+            Element bar = Box().Width(240).Height(6).Draw(_one);
+            Element = bar;
+            _ = Effect.Create(() =>
+            {
+                (_value, _phase, _state) = (view.Value.Get(), view.Phase.Get(), view.State.Get());
+                _flip = !_flip;
+                _ = bar.Draw(_flip ? _other : _one);
+            });
+        }
+
+        public Element Element { get; }
+
+        private void PaintAgain(DrawingContext context, Rect box) => Paint(context, box);
+
+        private void Paint(DrawingContext context, Rect box)
+        {
+            context.FillRect(box.X, box.Y, box.Width, box.Height, Track);
+            Color color =
+                _state == ProgressState.Error ? Regions[2]
+                : _state == ProgressState.Paused ? Regions[1]
+                : Bar;
+            if (_value is { } value)
+            {
+                context.FillRect(box.X, box.Y, (float)(box.Width * value), box.Height, color);
+                return;
+            }
+
+            float width = box.Width / 3;
+            float x = box.X - width + ((box.Width + width) * (float)_phase);
+            float start = Math.Max(x, box.X);
+            float end = Math.Min(x + width, box.X + box.Width);
+            if (end > start)
+            {
+                context.FillRect(start, box.Y, end - start, box.Height, color);
+            }
+        }
+    }
+
+    // A bar of 240 × 6 filled to the value's place in the range, in the region's color, drawn again as the progress's bar is.
+    private sealed class MeterBar
+    {
+        private readonly DrawFunc _one;
+        private readonly DrawFunc _other;
+        private double _fraction;
+        private MeterRegion _region;
+        private bool _flip;
+
+        public MeterBar(MeterView view)
+        {
+            (_one, _other) = (Paint, PaintAgain);
+            Element bar = Box().Width(240).Height(6).Draw(_one);
+            Element = bar;
+            _ = Effect.Create(() =>
+            {
+                (_fraction, _region) = (view.Fraction.Get(), view.Region.Get());
+                _flip = !_flip;
+                _ = bar.Draw(_flip ? _other : _one);
+            });
+        }
+
+        public Element Element { get; }
+
+        private void PaintAgain(DrawingContext context, Rect box) => Paint(context, box);
+
+        private void Paint(DrawingContext context, Rect box)
+        {
+            context.FillRect(box.X, box.Y, box.Width, box.Height, Track);
+            context.FillRect(box.X, box.Y, (float)(box.Width * _fraction), box.Height, Regions[(int)_region]);
+        }
+    }
 }

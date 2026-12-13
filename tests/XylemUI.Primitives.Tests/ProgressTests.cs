@@ -26,12 +26,12 @@ public sealed class ProgressTests
     /// - A progress at 0.4.
     ///
     /// Steps:
-    /// - Read the view's value and what assistive technology reads; set 1.5, -0.2, NaN, then 0.5, reading the view's value and the
-    ///   reports after each.
+    /// - Read the view's value and what assistive technology reads; set 1.5, -0.2, NaN, 0.5, then NaN again, reading the view's
+    ///   value and the reports after each.
     ///
     /// Expected:
     /// - 0.4, the role ProgressBar, read-only, the range 0 to 1 at 0.4, the value "40%", the name "Copy"; then 1, 0, 0 with one
-    ///   ArgumentException reported, and 0.5 with none.
+    ///   ArgumentException reported, 0.5 with none, and 0 with one again: a NaN after a number is reported anew.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -43,7 +43,7 @@ public sealed class ProgressTests
         double? first = scene.View.Value.Get();
         List<(double?, int)> seen = [];
 
-        foreach (double next in new[] { 1.5, -0.2, double.NaN, 0.5 })
+        foreach (double next in new[] { 1.5, -0.2, double.NaN, 0.5, double.NaN })
         {
             value.Set(next);
             _ = scene.App.PumpAndSettle();
@@ -55,25 +55,26 @@ public sealed class ProgressTests
         Assert.True((read.States & SemanticsStates.ReadOnly) != 0);
         Assert.Equal(new SemanticsRange(0, 1, 0.4), read.Range);
         Assert.Equal(("40%", "Copy"), (read.Value, read.Name));
-        Assert.Equal([(1, 0), (0, 0), (0, 1), (0.5, 0)], seen);
+        Assert.Equal([(1, 0), (0, 0), (0, 1), (0.5, 0), (0, 1)], seen);
     }
 
     /// <summary>
     /// An indeterminate progress has no range and no value for assistive technology, which reads "Busy" before its name; the window's
-    /// frames move the phase by the frame's share of a round of 3 seconds, and run no layout; a value stops the motion, takes the phase
-    /// back to 0, and leaves the name alone (design §13.1, "Progress").
+    /// frames move the phase by the frame's share of a round of 3 seconds, and a look that reads the phase in an effect is drawn again
+    /// on each of them, with no layout; a value stops the motion, takes the phase back to 0, and leaves the name alone (design §13.1,
+    /// "Progress").
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - An indeterminate progress.
     ///
     /// Steps:
-    /// - Read what assistive technology reads; run 4 frames of 16 ms, reading the phase, the running animations, and the layout passes
-    ///   after each; set 0.5 and read the phase, the animations, and the name.
+    /// - Read what assistive technology reads; run 4 frames of 16 ms, reading the phase, the look's draws, the running animations, and
+    ///   the layout passes after each; set 0.5 and read the phase, the animations, and the name.
     ///
     /// Expected:
-    /// - The role ProgressBar, no range, no value, the name "Busy Copy"; each frame after the first moves the phase by 16 / 3000, one
-    ///   animation runs, and no layout pass runs; then the phase 0, no animation, the name "Copy".
+    /// - The role ProgressBar, no range, no value, the name "Busy Copy"; each frame moves the phase by 16 / 3000 and draws the look
+    ///   once, one animation runs, and no layout pass runs; then the phase 0, no animation, the name "Copy".
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -82,15 +83,18 @@ public sealed class ProgressTests
         Signal<double?> value = Signal.Create<double?>(null);
         await using Scene scene = await Scene.StartAsync(value);
         AccessibilityNodeInfo read = scene.Read();
-        List<double> phases = [];
+        List<double> phases = [scene.View.Phase.Get()];
+        List<int> draws = [];
         int passes = 0;
         scene.App.Tree.LayoutRunHook = _ => passes++;
         int running = 0;
 
         for (int i = 0; i < 4; i++)
         {
+            int before = scene.Look.Draws;
             scene.App.Pump(16 * Ms);
             phases.Add(scene.View.Phase.Get());
+            draws.Add(scene.Look.Draws - before);
             running = Math.Max(running, scene.App.Tree.Animations.Count);
         }
 
@@ -104,6 +108,7 @@ public sealed class ProgressTests
             Assert.Equal(Step, phases[i] - phases[i - 1], 9);
         }
 
+        Assert.Equal([1, 1, 1, 1], draws);
         Assert.Equal(1, running);
         Assert.Equal(0, passes);
         Assert.Equal((0.0, 0, "Copy"), (scene.View.Phase.Get(), scene.App.Tree.Animations.Count, scene.Read().Name));
@@ -234,14 +239,15 @@ public sealed class ProgressTests
     /// <remarks>
     /// Preconditions:
     /// - Meters from 0 to 100: with no boundaries; with low 25, high 75, optimum 50; with low 25, high 75, optimum 10; with low 25,
-    ///   high 75, optimum 90.
+    ///   high 75, optimum 90; with low 25, high 75, and the optimum at each boundary, 25 and 75.
     ///
     /// Steps:
     /// - Set each to 10, 25, 50, 75, and 90, reading the region after each; read the fraction at 90.
     ///
     /// Expected:
     /// - All optimal; suboptimal, optimal, optimal, optimal, suboptimal; optimal, optimal, suboptimal, suboptimal, poor; poor,
-    ///   suboptimal, suboptimal, optimal, optimal; the fraction 0.9.
+    ///   suboptimal, suboptimal, optimal, optimal; for an optimum at a boundary, which counts as between them, suboptimal, optimal,
+    ///   optimal, optimal, suboptimal, twice; the fraction 0.9.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -270,6 +276,20 @@ public sealed class ProgressTests
                 Low = 25,
                 High = 75,
                 Optimum = 90,
+            },
+            new()
+            {
+                Maximum = 100,
+                Low = 25,
+                High = 75,
+                Optimum = 25,
+            },
+            new()
+            {
+                Maximum = 100,
+                Low = 25,
+                High = 75,
+                Optimum = 75,
             },
         ];
         List<MeterRegion[]> regions = [];
@@ -310,6 +330,8 @@ public sealed class ProgressTests
         Assert.Equal([S, O, O, O, S], regions[1]);
         Assert.Equal([O, O, S, S, P], regions[2]);
         Assert.Equal([P, S, S, O, O], regions[3]);
+        Assert.Equal([S, O, O, O, S], regions[4]);
+        Assert.Equal([S, O, O, O, S], regions[5]);
         Assert.Equal(0.9, fraction, 9);
     }
 
@@ -375,19 +397,21 @@ public sealed class ProgressTests
     }
 
     /// <summary>
-    /// The frames of an indeterminate progress, whose look reads the phase as it draws, allocate nothing; nor do the values the app
-    /// writes to a progress that has one (design §13.1, "Progress"; .cursor/rules/perf.mdc).
+    /// The frames of an indeterminate progress allocate nothing, each drawing its look again: the look reads the view in an effect
+    /// that swaps its draw function, so that the window's display list is made again on each frame; nor do the values the app writes
+    /// to a progress that has one, which draw the look again the same way (design §13.1, "Progress"; .cursor/rules/perf.mdc).
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - An indeterminate progress; 200 frames of 16 ms of warm-up.
     ///
     /// Steps:
-    /// - 1,000 times, run a frame of 16 ms, counting the frames that moved the phase; then set the value to 0.25 and 0.75 in turn
-    ///   1,000 times, settling after each, counting the changes of the view's value, after 200 of warm-up.
+    /// - 1,000 times, run a frame of 16 ms, counting the frames that moved the phase and drew the look; then set the value to 0.25 and
+    ///   0.75 in turn 1,000 times, settling after each, counting the changes of the view's value that drew the look, after 200 of
+    ///   warm-up.
     ///
     /// Expected:
-    /// - No allocation; each frame moved the phase, and each value changed the view's.
+    /// - No allocation; each frame moved the phase and drew the look, and each value changed the view's and drew the look.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -399,17 +423,17 @@ public sealed class ProgressTests
 
         void Frame(int i)
         {
-            double before = scene.View.Phase.Get();
+            (double phase, int drawn) = (scene.View.Phase.Get(), scene.Look.Draws);
             scene.App.Pump(16 * Ms);
-            changed += scene.View.Phase.Get() != before ? 1 : 0;
+            changed += scene.View.Phase.Get() != phase && scene.Look.Draws == drawn + 1 ? 1 : 0;
         }
 
         void Write(int i)
         {
-            double? before = scene.View.Value.Get();
+            (double? shown, int drawn) = (scene.View.Value.Get(), scene.Look.Draws);
             value.Set((i & 1) == 0 ? 0.25 : 0.75);
             _ = scene.App.PumpAndSettle();
-            changed += scene.View.Value.Get() != before ? 1 : 0;
+            changed += scene.View.Value.Get() != shown && scene.Look.Draws == drawn + 1 ? 1 : 0;
         }
 
         for (int i = 0; i < 200; i++)
@@ -432,20 +456,6 @@ public sealed class ProgressTests
 
     private static Element Look() => Box().Width(100).Height(8);
 
-    // A look that reads what the progress shows as it draws, as a theme's bar does.
-    private static Element Drawn(ProgressView view) =>
-        Box()
-            .Width(100)
-            .Height(8)
-            .Draw(
-                (context, box) =>
-                {
-                    _ = view.Value.Get();
-                    _ = view.Phase.Get();
-                    _ = view.State.Get();
-                }
-            );
-
     private static void Pump(Scene scene, int frames)
     {
         for (int i = 0; i < frames; i++)
@@ -454,13 +464,13 @@ public sealed class ProgressTests
         }
     }
 
-    // A progress named "Copy" whose look is a 100 × 8 box that keeps its view and reads it as it draws.
+    // A progress named "Copy" whose look is a DrawnLook.
     private sealed class Scene : IAsyncDisposable
     {
         private readonly Signal<double?> _value;
 
-        private Scene(HeadlessApp app, Signal<double?> value, Element progress, ProgressView view) =>
-            (App, _value, Progress, View) = (app, value, progress, view);
+        private Scene(HeadlessApp app, Signal<double?> value, Element progress, ProgressView view, DrawnLook look) =>
+            (App, _value, Progress, View, Look) = (app, value, progress, view, look);
 
         public HeadlessApp App { get; }
 
@@ -468,15 +478,18 @@ public sealed class ProgressTests
 
         public ProgressView View { get; }
 
+        public DrawnLook Look { get; }
+
         public static async Task<Scene> StartAsync(Signal<double?> value, ProgressOptions? progress = null, HeadlessOptions? options = null)
         {
             Element made = default;
             ProgressView view = default;
+            DrawnLook? look = null;
             HeadlessApp app = await HeadlessApp.StartAsync(
                 () =>
                 {
                     made = Primitive
-                        .Progress(value, (progress ?? new ProgressOptions()) with { Indicator = v => Drawn(view = v) })
+                        .Progress(value, (progress ?? new ProgressOptions()) with { Indicator = v => (look = new DrawnLook(view = v)).Element })
                         .Accessible(new AccessibilityInfo { Name = "Copy" });
                     return Column(made);
                 },
@@ -493,7 +506,7 @@ public sealed class ProgressTests
                 _ = app.PumpAndSettle();
             }
 
-            return new Scene(app, value, made, view);
+            return new Scene(app, value, made, view, look!);
         }
 
         public AccessibilityNodeInfo Read() => App.AccessibilityOf(Progress);
@@ -505,5 +518,38 @@ public sealed class ProgressTests
             _ = App.PumpAndSettle();
             return App.DisposeAsync();
         }
+    }
+
+    // A 100 × 8 box that reads what the progress shows in an effect and is drawn again when it changes, as a theme's bar is: the effect
+    // swaps the box's draw function between two made once (UiTree.SetDraw marks the node only when the function changes), as the
+    // dial's face and the checkbox's mark of Theme.Fluent do. It counts its draws.
+    private sealed class DrawnLook
+    {
+        private readonly DrawFunc _one;
+        private readonly DrawFunc _other;
+        private bool _flip;
+
+        public DrawnLook(ProgressView view)
+        {
+            (_one, _other) = (Draw, DrawAgain);
+            Element box = Box().Width(100).Height(8).Draw(_one);
+            Element = box;
+            _ = Effect.Create(() =>
+            {
+                _ = view.Value.Get();
+                _ = view.Phase.Get();
+                _ = view.State.Get();
+                _flip = !_flip;
+                _ = box.Draw(_flip ? _other : _one);
+            });
+        }
+
+        public Element Element { get; }
+
+        public int Draws { get; private set; }
+
+        private void Draw(DrawingContext context, Rect box) => Draws++;
+
+        private void DrawAgain(DrawingContext context, Rect box) => Draws++;
     }
 }

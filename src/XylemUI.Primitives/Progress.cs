@@ -14,7 +14,9 @@ public static partial class Primitive
     /// Makes a progress (design §13.1, "Progress"): ProgressBar and ProgressRing in one part, whose bar or ring is the look
     /// (<see cref="ProgressOptions.Indicator"/>). A value from 0 to 1 is how far the work is; a value outside is shown at the end of
     /// the range, and NaN, which goes to <see cref="ErrorReporting"/>, as 0. <see langword="null"/> makes it indeterminate: the
-    /// window's frames move <see cref="ProgressView.Phase"/>, which only the look's drawing reads, so that the motion runs no layout.
+    /// window's frames move <see cref="ProgressView.Phase"/>. The look reads it in an effect that has its element drawn again (a new
+    /// draw function, as the theme's parts do; a signal read inside a draw function is not followed), so that the motion runs no
+    /// layout.
     /// While the OS asks for less motion, the phase stops where it is and no frame is asked for, as an animated image stops; it goes
     /// on from there when the setting goes. To assistive technology it is a progress bar, read-only, with the value in a range of 0
     /// to 1, or with no range while it is indeterminate; the text of an indeterminate progress, of a paused one, or of one in error

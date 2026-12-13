@@ -3,8 +3,9 @@ using XylemUI.RecordTextSwitches.Primitives;
 namespace XylemUI.Primitives;
 
 /// <summary>
-/// What a progress gives its look (design §13.1, "The status and notification group", "Progress"): the look reads the signals to
-/// draw a bar or a ring, so that a change makes no element.
+/// What a progress gives its look (design §13.1, "The status and notification group", "Progress"): the look reads the signals in an
+/// effect that has its element drawn again, by a new draw function, to draw a bar or a ring, so that a change makes no element and
+/// runs no layout. A signal read inside a draw function is not followed: the element would not be drawn again.
 /// </summary>
 /// <param name="Value">The value shown, from 0 to 1: the app's, brought to the ends of the range, and 0 for NaN;
 /// <see langword="null"/> while the progress is indeterminate.</param>
