@@ -727,6 +727,50 @@ public sealed class PageStackTests
     }
 
     /// <summary>
+    /// A page made again under the key of a page taken off has its own guards: the taken-off page's scope is disposed before the
+    /// new page is made, so its cleanup does not take the new page's guards away, with a motion and with none.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Pages "a" and "b"; a linear fade of 100 ms to go back; "b"'s two guards say no.
+    ///
+    /// Steps:
+    /// - Write the pages "a"; 2 frames of 1/60 s; write the pages "a" and "b"; settle; focus "b"'s X; press Alt+Left; read the
+    ///   pages, the first guard's stops, and the pages made. Write the pages "a"; settle; write "a" and "b"; settle; focus "b"'s
+    ///   X; press Alt+Left; read the same.
+    ///
+    /// Expected:
+    /// - "a b", 1, "a1 b2"; "a b", 2, "a1 b3".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task PageMadeAgainUnderItsKey_HasItsGuards()
+    {
+        await using Scene scene = await Scene.StartAsync(Ab, new PageStackOptions { PopMotion = Fade }, guarded: "b");
+
+        scene.Pages.Set(A);
+        scene.Frames(2);
+        scene.Pages.Set(Ab);
+        _ = scene.App.PumpAndSettle();
+        (string Pages, int Stops, string Made) moving = Press(scene);
+        scene.Pages.Set(A);
+        _ = scene.App.PumpAndSettle();
+        scene.Pages.Set(Ab);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(("a b", 1, "a1 b2"), moving);
+        Assert.Equal(("a b", 2, "a1 b3"), Press(scene));
+
+        static (string, int, string) Press(Scene scene)
+        {
+            scene.Focus(scene.X["b"]);
+            _ = scene.App.Keyboard.Press(Key.Left, KeyModifiers.Alt);
+            _ = scene.App.PumpAndSettle();
+            return (scene.PagesText(), scene.FirstStops, scene.Made());
+        }
+    }
+
+    /// <summary>
     /// A guard told it stopped may take itself away and add another: every guard that stopped is told once, and the next back key
     /// asks the guards there are then.
     /// </summary>

@@ -190,9 +190,13 @@ public static partial class Primitive
     private sealed class PageGuards
     {
         // The guards that stopped going back, told after all are read, as a blocked function may add or remove guards. One buffer
-        // on the UI thread for every page, used as a stack: a page is made for each going on, and a buffer of its own would be
-        // allocated at its first stop. A blocked function that goes back again tells its guards above the ones being told.
-        private static BackGuard?[] _told = new BackGuard?[4];
+        // on each thread for every page, used as a stack, as the layout's scratch is: a page is made for each going on, and a
+        // buffer of its own would be allocated at its first stop. A blocked function that goes back again tells its guards above
+        // the ones being told.
+        [ThreadStatic]
+        private static BackGuard?[]? _told;
+
+        [ThreadStatic]
         private static int _top;
 
         private readonly List<BackGuard> _guards = [];
@@ -204,6 +208,7 @@ public static partial class Primitive
         // Whether a guard stops going back now; each guard that does is told.
         public bool Stops()
         {
+            _told ??= new BackGuard?[4];
             int start = _top;
             int end = start;
             foreach (BackGuard guard in _guards)
@@ -240,7 +245,8 @@ public static partial class Primitive
         }
     }
 
-    // One guard: whether it lets the page go now, and what it calls when it stops it.
+    // One guard: whether it lets the page go now, and what it calls when it stops it. A class, not a record: a guard is told apart
+    // by reference, so that the list removes the guard whose scope was disposed and not another with the same signal and function.
     private sealed class BackGuard(IReadOnlySignal<bool> canGoBack, Action blocked)
     {
         public IReadOnlySignal<bool> CanGoBack { get; } = canGoBack;
