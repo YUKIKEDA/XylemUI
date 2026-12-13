@@ -93,14 +93,6 @@ public sealed record TabStripOptions<T>
     /// </summary>
     public Func<ScrollButtonLook, Element>? ScrollButton { get; init; }
 
-    /// <summary>
-    /// Gets a value indicating whether the row of the tabs of a horizontal strip may be narrower than its tabs' widths, so that
-    /// tabs with a width and a least width shrink alike toward the least before they overflow; <see langword="false"/>, the
-    /// default, keeps the row as wide as its tabs. A theme sets it for WinUI's tabs of equal width (TabView.cpp lines 1180 to
-    /// 1230).
-    /// </summary>
-    internal bool ShrinkTabs { get; init; }
-
     /// <inheritdoc/>
     public override string ToString()
     {

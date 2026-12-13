@@ -180,11 +180,6 @@ public static partial class Primitive
         {
             TabMade = tabMade;
             Element list = Horizontal ? Row() : Column();
-            if (Horizontal && settings.ShrinkTabs)
-            {
-                _ = list.MinWidth(0);
-            }
-
             (_tree, List) = (list.Tree!, list.Node);
             if (StepStates is not null)
             {
