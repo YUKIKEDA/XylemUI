@@ -3272,7 +3272,33 @@ public enum NumberBoxButton : byte { Increase, Decrease }
   9. 溝と矢印は、押した時にまず 1 回動かし、その後に繰り返す（行 B1 の RepeatButton と同じ）
   10. 繰り返しは、ポインタが押した部分から出るか、つまみがポインタに着くと止まり、戻れば最初の遅れの後に続ける（RepeatButton と同じ）
   11. a11y の範囲の Step は 50、LargeStep は見える大きさの 0.8 倍（キーの量と同じ。読み取りだけなので値は動かさない）
-- **目盛り付きの ScrollBar（問い 13 で決定）:** 1 つの部品が、印の並びとラベルの並びの両方を、どちらも任意で受ける。印は（始まりの位置, 終わりの位置, 種類）で、テーマが種類ごとの色で溝に描く。zed のエディタは、カーソル、git の差分、検索の結果、診断を色の付いた範囲として溝に描く（`editor/src/element.rs` 6311〜6331 行目）。ラベルは（位置, 中身）で、重なったラベルは隠す。WinUI の `AnnotatedScrollBar` は、ラベルを位置に置き、重なれば一番下を残して隠し（`controls/dev/AnnotatedScrollBar/AnnotatedScrollBar.cpp` 395〜454 行目）、ポインタの位置の詳しいラベルをアプリに尋ね（`AnnotatedScrollBar.idl` 16〜20・57 行目）、押すとその位置へ飛ぶ（`AnnotatedScrollBar.cpp` 743〜756 行目）。詳しいラベルは §13.1 の Tooltip で出す
+- **目盛り付きの ScrollBar（問い 13 で決定）:** 1 つの部品が、印の並びとラベルの並びの両方を、どちらも任意で受ける。印は（始まりの位置, 終わりの位置, 種類）で、テーマが種類ごとの色で溝に描く。zed のエディタは、カーソル、git の差分、検索の結果、診断を色の付いた範囲として溝に描く（`editor/src/element.rs` 6311〜6331 行目）。ラベルは（位置, 中身）で、重なったラベルは隠す。WinUI の `AnnotatedScrollBar` は、ラベルを位置に置き、重なれば一番下を残して隠し（`controls/dev/AnnotatedScrollBar/AnnotatedScrollBar.cpp` 395〜454 行目）、ポインタの位置の詳しいラベルをアプリに尋ね（`AnnotatedScrollBar.idl` 16〜20・57 行目）、押すとその位置へ飛ぶ（`AnnotatedScrollBar.cpp` 743〜756 行目）。詳しいラベルは、Tooltip（行 P02d2）でなく、Slider の値の吹き出しと同じ一時のポップアップで出す（下の「目盛り付きの ScrollBar の形」の「詳しいラベル」。この項は前に「§13.1 の Tooltip で出す」と書いていて、Grill の 1 巡目の問い 6 で改めた）
+- **目盛り付きの ScrollBar の形（Issue #1310 の Grill の 1〜3 巡目で決定）:** 問い 13 の部品の形は、2026-12-13 の 3 巡の Grill で決めた。オーナーはどの問いも推奨の案を選んだ。記録は、1 巡目が [Issue #1310 のコメント 7672947851](https://github.com/YUKIKEDA/XylemUI/issues/1310#issuecomment-7672947851)、2 巡目が [コメント 7673089905](https://github.com/YUKIKEDA/XylemUI/issues/1310#issuecomment-7673089905)、3 巡目が [コメント 7673511035](https://github.com/YUKIKEDA/XylemUI/issues/1310#issuecomment-7673511035) である。項ごとに巡と問いの番号を書く。WinUI の行は `controls/dev/AnnotatedScrollBar/` の `AnnotatedScrollBar.cpp`・`.h`・`.idl`・`.xaml`・`AnnotatedScrollBar_themeresources.xaml` のもので、ファイル名を `.cpp` のように略して書く。どの問いにも無かった 5 つの細部は、この項を書いた設計の PR #1378 で問い、2026-12-13 にオーナーがどれも推奨の (a) を選んだ（[PR #1378 のコメント 7673785515](https://github.com/YUKIKEDA/XylemUI/pull/1378#issuecomment-7673785515)）。その文の頭に「PR #1378 の問い N で決定」と書く
+  1. 見せ方と場所（1 巡目の問い 1）: 既定では常に見せ、ラベルの列と棒の分の幅を取る。`AnnotatedScrollBarOptions.Bar` の既定は、`Visibility` が `Always` の `ScrollBarOptions` である。アプリは `Bar.Visibility` で見せ方を選べ、棒が隠れる時は印とラベルも一緒に隠れる。WinUI の `AnnotatedScrollBar` には隠れる状態が無い（`.xaml` 22〜104 行目）
+  2. 状態（3 巡目の問い 7）: 見えている間は、いつも広がった形（`ScrollBarState.Expanded`）にする。細い形（`Thin`）と、0.4 秒で広がり 0.5 秒で戻る動きは持たない。隠れている時の状態は `Hidden` である。WinUI の `AnnotatedScrollBar` も状態を持たない（`.xaml` 22〜104 行目）
+  3. つまみ（1 巡目の問い 2）: 普通の棒と同じく、見える大きさに比例させ、`Bar.MinThumbLength` を最小にする。WinUI はつまみを 30 × 3 の位置の印にする（`_themeresources.xaml` 35〜36 行目）が、それでは見えている割合が分からないので、ここは WinUI から外れる
+  4. 位置の換算（2 巡目の問い 3）: 印とラベルの位置は、中身全体の長さ（最大の位置 + 見える大きさ）に対する割合を溝の長さに掛けて、溝の中の位置にする。zed の印も、行の番号に 1 行あたりの溝の長さを掛ける（`editor/src/element.rs` 10589 行目）。WinUI の式（`.cpp` 471 行目）は採らない
+  5. 溝を押した時（1 巡目の問い 3、2 巡目の問い 4・5）: 押した位置へ飛び、離すまでそのままドラッグを続ける。飛んだ時は、つまみの上端（横の棒では始まりの辺）をポインタに合わせる。位置 = (ポインタ − 溝の始まり) ÷ (溝の長さ − つまみの長さ) × 最大の位置で、0 と最大の位置の間に収める。続くドラッグも同じ式で、つまみの中で押した点は保たない。押せる範囲は、ラベルの列を含む部品の幅すべてである。普通の棒は溝の押下で 1 ページずつ動く（上の「押した時」）が、目盛り付きの棒は押すと飛ぶ。WinUI は押すと飛び（`.cpp` 743〜756 行目）、ドラッグを続け（704〜708 行目）、ポインタの位置をつまみの上端にする（752・706 行目）。押下はラベルの列を含む格子で受ける（`.xaml` 40〜46 行目、`.cpp` 230〜234 行目）。zed は押した点につまみの中央を合わせる（`editor/src/element.rs` 6279〜6299 行目）。GTK 4.18.6 は既定で飛び、Shift を押すと 1 ページずつ動く（`gtk/gtkrange.c` 1962〜2008 行目）
+  6. ラベル（1 巡目の問い 4、2 巡目の問い 1・2）: 縦の棒では、ラベルの列を中身の側に置いて溝に寄せる。右から左の向きでは縦の棒が箱の左に来る（上の「右から左の棒の側」。PR #1377 が入れる、2 巡目の問い 17）ので、列も鏡にして溝の右に置く。列の幅は、最小 44（WinUI の `LabelsGridMinWidth`、`_themeresources.xaml` 37 行目）から最も長いラベルの幅までである。ラベルの上端を位置に合わせる（WinUI の `.xaml` 9〜17 行目）。横の棒では、ラベルの行を溝の中身の側（上）に置き、ラベルの始まりの辺を位置に合わせる。重なりは WinUI の規則で決める。最後のラベルから前へ見ていき、前に残したラベルと重なるラベルを隠す。最後のラベルはいつも残し、最初のラベルも、最後のラベルと重なる時のほかは残す。部品からはみ出すラベルは隠す（`.cpp` 395〜454 行目）。横の棒でも、ラベルの幅で同じ規則を使う。この計算は layout の時に、遅らせずに行う。WinUI は 50 ms と 500 ms 遅らせて計算する（`.cpp` 120・133・180・291〜322 行目）
+  7. ホバーの影（2 巡目の問い 6、3 巡目の問い 2・5）: ポインタが部品の上にある間、押せばつまみが着く所に、つまみと同じ長さの影を描く。押している間とドラッグの間は消す。タッチでは出さない。下の 12 で取り消された押下の後も出さない。WinUI の影は 30 × 3 の線で（`.xaml` 74〜83 行目）、タッチでも出す（`.cpp` 637〜661 行目は、ポインタの種類によらず `ShowHoverVisuals` を呼ぶ）。PR #1378 の問い 2 で決定: 影の見た目は `AnnotatedScrollBarOptions.Ghost`（`Func<ScrollBarLook, Element>?`。null なら影を出さない）で受ける
+  8. 印（1 巡目の問い 5、2 巡目の問い 7）: テーマが種類ごとの見た目を渡し、Primitives はすべての印を 1 つのノードの描く関数で矩形として描く。印ごとに要素は作らない。並べ方は zed と同じで（`editor/src/element.rs` 10556〜10620 行目）、位置の順に見て、同じ種類で隙間が 1 画素以内の印を 1 つの矩形につなぐ。最小の長さ・列・色は、テーマが種類ごとに決める。描く順は、溝、印、つまみである。PR #1378 の問い 1 で決定: 種類ごとの見た目は `AnnotatedScrollBarOptions.Mark`（`Func<int, ScrollMarkLook>?`。null なら印を描かない）で受ける。`ScrollMarkLook` は、色と、軸に交わる向きの始まりと長さ（溝の辺からの論理画素。テーマは列をこれで表す）と、軸の向きの最小と最大の長さを持つ。部品は、印の矩形を作り直す Effect の中でこの関数を呼ぶので、関数が読む Signal（テーマ）が変われば作り直す。ほかに作り直すのは、印の並び、溝の長さ、中身全体の長さが変わった時である
+  9. 詳しいラベル（1 巡目の問い 6、2 巡目の問い 8、3 巡目の問い 2）: ポインタが部品に入るとすぐに出し、ポインタに付いて動かす。ドラッグの間も出す。Tooltip（行 P02d2。400 ms 待ってから出し、どの押下でも隠れる）は使わず、Slider の値の吹き出し（上の「値の吹き出し」）と同じく、§7.3 の一時のポップアップ（`PopupOptions.IsTooltip`）で出す。中身は `AnnotatedScrollBarOptions.Detail`（`Func<IReadOnlySignal<double>, Element>?`。null なら出さない）で 1 度だけ作り、ポインタの下にある中身の位置を Signal で渡す。ポインタが動いても中身は作り直さない。WinUI は、ポインタが入った時（`.cpp` 637〜661 行目）と動くたび（663〜702 行目）にアプリに尋ね、中身を入れ替える（527〜569 行目）。縦の棒ではポインタの上に出し、横の位置は溝に中心を合わせる。はみ出す時は §7.3「置き場所」の反転とスライドで直す。タッチでは、指に隠れないように、ポインタより 22 上を基準にする（WinUI の `.h` 212 行目の `s_toolTipTouchOffset`、`.cpp` 655〜658 行目）。WinUI は `Placement="Top"` で出し（`.xaml` 46〜50 行目）、ツールチップの幅の半分だけずらす（`.cpp` 559〜566 行目）。PR #1378 の問い 3 で決定: 横の棒では、ポインタの位置に中心を合わせ、溝の上（中身の側）に出す。ポインタが部品から出ると隠すが、押している間とドラッグの間は出したままにする（WinUI も、マウスが格子から出ると隠す。`.cpp` 711〜741 行目）。WinUI の部品は縦の棒だけなので、横の棒の形は、この形を横に広げたものである
+  10. キーと a11y（1 巡目の問い 7、3 巡目の問い 11）: 普通の棒と同じである。Tab で止まらず、役 ScrollBar の節を出し、ラベルと印は a11y の木に出さない。文言は足さず、名前は普通の棒の「垂直」「水平」を使う。WinUI も `IsTabStop` を偽にし（`.xaml` 5 行目）、ラベルと矢印を `AccessibilityView="Raw"` で木から外す（15・35・98 行目）。Flutter の棒は a11y の節を出さない（`widgets/scrollbar.dart` 846 行目）
+  11. 矢印（1 巡目の問い 8、2 巡目の問い 9）: 1 回に動く量は、既定で見える大きさの 1/8 で、`AnnotatedScrollBarOptions.SmallChange` で変えられる。WinUI と同じ比である（`.h` 206 行目、`.cpp` 484〜490 行目、`.idl` 54 行目）。普通の棒の矢印は 50 画素で動く（上の「押した時」）が、目盛り付きの棒は WinUI に合わせる。押すとすぐに動き、繰り返しは普通の棒と同じである。WinUI は動きを許す設定の時に慣性で動かす（`.cpp` 944〜955 行目）が、普通の棒と §3.4 のキーのスクロールにそろえて、慣性は付けない
+  12. 動かす前の知らせと取り消し（1 巡目の問い 9、2 巡目の問い 10、3 巡目の問い 5）: 部品は位置を書く前に、`AnnotatedScrollBarOptions.Scrolling`（`Func<double, AnnotatedScrollBarScrollKind, bool>?`）を、行き先の位置と種類（`Press`・`Drag`・`ArrowStart`・`ArrowEnd`）で呼ぶ。false が返ると、その動きを取り消す。渡す位置は 0 と最大の位置の間に収めておく。取り消しても、ドラッグと矢印の繰り返しは続き、次の動きでまた尋ねる。押した状態とポインタのキャプチャも続き、詳しいラベルは出したままにする。影は出さない（上の 7）。書いた後に出る `Scrolled` の種類は、今までどおり `ScrollSource.ScrollBar` である。WinUI は `Scrolling` の事象の `Cancel` で取り消す（`.idl` 6〜12・24〜29・56 行目、`.cpp` 922〜925・960〜974 行目）。WinUI の押下の処理も、尋ねた答えによらず押した状態にし、キャプチャを取る（`.cpp` 750〜765 行目）
+  13. 使えない時（3 巡目の問い 8）: WinUI と同じにする。ラベルと印の色は変えず、つまみと矢印をテーマの使えない時の色にする。押下・ホバー・影・詳しいラベルは受けず、押している最中に使えなくなればキャプチャを離す（`.cpp` 151〜171 行目）
+  14. 仮想化した一覧（3 巡目の問い 10）: `AnnotatedScrollBar(VirtualListState list, …)` の多重定義を足す。この形では、印とラベルの位置を行の番号として読み、layout のたびに、その行の中身の位置（測った長さか見積もり。§3.4「大きさのキャッシュ」）に直す。zed も、印を行の番号で持ち、1 行の長さを掛けて溝の位置にする（`editor/src/element.rs` 6372〜6399・10589 行目）。PR #1378 の問い 4 で決定: この多重定義では、詳しいラベルの Signal も行の番号（小数）で渡す。`Scrolling` には、どちらの形でも中身の位置を渡す
+- **目盛り付きの ScrollBar の Theme.Fluent の見た目（Grill の 2・3 巡目で決定。記録は上の項と同じ）:** 値は WinUI `3f2cbed9` の `AnnotatedScrollBar` から写し、無い値は普通の Fluent の棒（PR #1374 の「Theme.Fluent の見た目」）にそろえる。
+  1. 入口（3 巡目の問い 9）: `Fluent.AnnotatedScrollBarOptions(visibility, style, marks, detail)` が、`Bar`・`Mark`・`Label`・`Detail`・`Ghost` を埋めた `AnnotatedScrollBarOptions` を返す。印の色は、名前付きの色（Brand・Danger・Warning・Success・Informative・Neutral）か、生の色で選ぶ。詳しいラベルの枠は Fluent が付け、アプリの `detail` は中身だけを作る。Primitives に枠の口（`DetailFrame`）は足さない。引数の型は PR #1378 の問い 5 で決めた（下の「公開する形」）。`marks[Kind]` がその種類の見た目で、列の数は `Column` の最大 + 1 である
+  2. つまみと溝（2 巡目の問い 11、3 巡目の問い 7）: 形は普通の Fluent の棒の広がった形（見える太さ 6）で、溝はいつも塗る。色は WinUI の `AnnotatedScrollBar` と同じ Accent（`AccentFillColorDefault`。ハイコントラストでは Highlight。`_themeresources.xaml` 11・21・31 行目）である
+  3. 矢印（2 巡目の問い 14）: いつも見せる。Caret の Filled 12 を 8 画素で描き、色は `TextFillColorPrimary`、ポインタの下は `TextFillColorSecondary`、押した時は `TextFillColorTertiary`、使えない時は `TextFillColorDisabled` である（`_themeresources.xaml` 15〜19 行目。ハイコントラストは 26〜29 行目）。片の大きさは最小 16 × 16 である
+  4. ラベル（2 巡目の問い 12、3 巡目の問い 4）: 字は `body1`（14）、色は `colorNeutralForeground1` である（WinUI のラベルも `BodyTextBlockStyle`、`.xaml` 14 行目）。溝との隔たりは縦も横も 4 で、WinUI の Slider の外の目盛りの隔たりと同じである（`controls/dev/CommonStyles/Slider_themeresources.xaml` 413 行目）。横の棒のラベルの行の高さは、`body1` の行の高さ 20 である
+  5. 詳しいラベル（2 巡目の問い 13）: Fluent のツールチップの見た目で、最大の幅 360、最小の高さ 40（`_themeresources.xaml` 38〜39 行目）、字は semibold である
+  6. 影（3 巡目の問い 1）: WinUI と同じ `AccentFillColorDisabled` で塗る（暗 #28FFFFFF、明 #37000000。`controls/dev/CommonStyles/Common_themeresources_any.xaml` 38・248 行目、`.xaml` 81 行目）。ハイコントラストでは Window の色（同 468 行目）なので、背景と同じで見えない
+  7. 印（3 巡目の問い 3）: zed の形にする。列の幅は（溝の幅 − 縁 1）÷ 列の数を切り捨てた値で、列の間に隙間を空けない（zed の `editor/src/element.rs` 10565〜10568 行目は、列を 3 つに固定して同じ式で幅を出す）。全幅の印は太さ 2 である（zed の `LINE_MARKER_HEIGHT`、同 10397 行目）。ハイコントラストでは、どの種類も CanvasText で描き、種類は列で見分ける。つまみは印の上に描く
+  8. golden（3 巡目の問い 6）: テーマごとに 1 枚（明・暗・ハイコントラスト）にする。1 枚に、縦の棒、ポインタの下の棒（影と詳しいラベル）、右から左の棒、横の棒、使えない棒をまとめる。PR #1374 の golden と同じ形である
+- **目盛り付きの ScrollBar の測ること（2 巡目の問い 16 で決定）:** 1. ラベル 50 個・印 1 万個の棒を付けた箱をホイールでスクロールするフレームは、layout の pass が 0 回で、割り当てが 0 バイトである。2. 詳しいラベルをポインタで動かすフレームの割り当ては 0 バイトである。3. 印 1 万個をつなぎ直す時間は 1 ms 以下である。4. 普通の棒との描く段の時間の差を示し、5 % を超えたら原因を調べる
+- **目盛り付きの ScrollBar の確かめ方（作者の判断。§12.1 の層）:** Primitives（ヘッドレス）: 押して飛ぶ位置と続くドラッグ、縦と横のラベルの重なりとはみ出し、印のつなぎ方、影の出し入れ（タッチで出ないこと）、詳しいラベルの出し入れと位置（タッチの 22）、矢印の 1/8 と `SmallChange`、取り消し、使えない時、a11y の木にラベルと印が無いこと、右から左の列の側、仮想化した一覧の行の番号。WARP: 上の golden。測ることの 1〜4 は NativeAOT の Release で測る（`.cursor/rules/bench.mdc`）
 - **仮想化した一覧（問い 14 で決定）:** 棒は `VirtualListState.Scroll`（§3.4）をそのまま読む。位置と最大は見積もりを含み（§3.4「大きさのキャッシュ」）、行を測るとつまみが少し動く。ドラッグは、ポインタの位置の割合を今の最大の位置に掛けるので、ドラッグの途中で見積もりが変わっても、つまみはポインタの下に残る。zed は、溝の中のつまみの始まりの割合を最大の位置に掛ける（`scrollbar.rs` 1121〜1152 行目の `compute_click_offset`）。WinUI は、ドラッグの量を最大の位置に直して足していく（`ScrollBar_Partial.cpp` 1024〜1075 行目の `m_dragValue += offset`）ので、最大が変わるとつまみがポインタから離れる
 - **棒を付ける部品（問い 15 で決定。形と範囲は実装の 5 つ目の PR の問い 1〜3 で決定、記録は [Issue #1310 のコメント 7672277094](https://github.com/YUKIKEDA/XylemUI/issues/1310#issuecomment-7672277094)）:** 軸が `Scroll` の箱を持つ Primitives の部品は、どれも自分の箱に `ScrollBars` で棒を付ける（問い 2）。ListBox、Tree、表、Select の一覧、CandidateList、複数行の TextField、ダイアログの本文、列の表示の横の軸である。表・格子の一覧・列のあるツリーのように行 B4 でこれから作る部品も、作る PR で付ける。回る一覧（RollingPicker）と TabStrip の帯は付けない（回る一覧は端が無く、WinUI の `LoopingSelector` にも棒が無い。帯の軸は `Hidden` で、送りのボタンで動く）。Flutter 3.47.8 も、デスクトップではスクロールする箱すべてに `RawScrollbar` を付ける（`widgets/scroll_configuration.dart` 160〜168 行目、`widgets/scrollable.dart` 1002〜1006 行目）。部品の options は `ScrollBarOptions? ScrollBars` を持ち、null なら既定（`System`、見た目なし）である。見せ方は `ScrollBars = new() { Visibility = ... }` で変え、Fluent の見た目は `Fluent.ScrollBarOptions(visibility)` を渡す（問い 1）。WinUI と Avalonia は、部品ごとに見せ方だけを attached property で受け、見た目はテーマのスタイルが一括で決める（WinUI `controls/dev/CommonStyles/ListBox_themeresources.xaml` 202 行目、Avalonia `Avalonia.Themes.Fluent/Controls/ListBox.xaml` 20〜21・35〜36 行目）。XylemUI には一括のスタイルが無く、見た目は `ScrollBarOptions` の関数で渡すので、options が `ScrollBarOptions` を受ける。複数行の TextField は縦の軸を `Scroll` にして棒を付け、ホイールでも動く（問い 3。前は `Hidden` で、ホイールで動かなかった）。1 行の欄は `Hidden` のままで、棒を付けない（Flutter の `widgets/editable_text.dart` 5933 行目の `scrollbars: _isMultiline`）。棒は a11y の節とドラッグという振る舞いを持つので、見た目だけのテーマに任せず、Primitives だけを使うアプリにも出す。仮想化した一覧の印の子（棒）は、行の範囲に関わらず一覧の子として a11y の木に出る。行を入れ子にする一覧（Tree）では、印の子が一覧の子で、行の節はその後に並ぶ（`AccessibilityNode.Outline` は子の後）。複数行の TextField の棒は a11y の木に出ない。欄の役割 `Edit` は子なしの役だからで（§4.4.1 の役の表）、支援技術は欄の値と位置で読む。WinUI の TextBox も、テンプレートの `ScrollViewer` を `AutomationProperties.AccessibilityView="Raw"` にして UIA の木から外す（`controls/dev/CommonStyles/TextBox_themeresources.xaml` 337 行目）
 - **右から左の棒の側（問い 17 で決定。目盛り付きの ScrollBar の Grill の 2 巡目で、行の外で見つけた点。記録は [Issue #1310 のコメント 7673089905](https://github.com/YUKIKEDA/XylemUI/issues/1310#issuecomment-7673089905)）:** `ScrollBars` は、棒を作る所のロケール（`Localization.Locale`）の書字の向き（`Localization.DirectionOf`）を読み、右から左なら縦の棒を箱の左に、左から右なら右に置く。ロケールが変われば置き直す。横の棒はどちらでも下である。2 本が見える間の角は、右から左では左下になり、横の棒の始まりを縦の棒の太さだけ空ける。Flutter 3.47.8 も、縦の棒を書字の向きで左右に置き、横の棒は下に置く（`widgets/scrollbar.dart` 492〜498 行目の `_resolvedOrientation`）。つまみの位置と矢印の向きは鏡にしない。XylemUI のスクロールの位置は、向きに関わらず物理の左上からの値だからである（向きで layout を反転するのは行 P03b）。常に見える縦の棒の溝（`ScrollbarWidth`）も棒と同じ側に取る（問い 18 で決定。記録は [Issue #1310 のコメント 7673511035](https://github.com/YUKIKEDA/XylemUI/issues/1310#issuecomment-7673511035)）。右から左では、溝を箱の左に取り、中身は溝の後から始まり、棒は中身を覆わない。`ScrollBars` が書字の向きから内部の印 `LayoutStyle.ScrollbarGutterAtStart` を書き、Core の layout（Flex・Block・Grid）、見える範囲（`ViewportOf`）、スクロールの範囲（`MaxScrollOffsetOf`）、フォーカスを見せる位置、仮想化した一覧の重ねる子の置き場所がそれを読む（§3.4.1「スクロールバーの幅」）。Taffy 0.15.1 も、右から左の箱では溝を左に取る（`compute/block.rs` 505〜507 行目、`compute/flexbox.rs` 530〜531 行目）。退けた案は、行 P03b まで溝を右に残す形と、右から左では常に見える棒も中身に重ねる形である。前者は、右から左の画面で、左の棒と右の空いた溝が並ぶ。後者は、常に見える棒が中身を覆わないという問い 5 の決まりを、右から左でだけ破る。行 P03b の「スクロールバーの側を向きで反転」のうち、棒の側と溝の側はこの決定で行 B10 に移った。行 P03b に残るのは、溝の側を箱の向き（`LayoutStyle.Direction`）から読むことである
@@ -3287,9 +3313,9 @@ public enum NumberBoxButton : byte { Increase, Decrease }
   6. 確かめ方: WARP の golden（明・暗・ハイコントラストの各 1 枚に、隠れた・細い・広がった棒）と、細い時の 2 画素・広がった時の 6 画素を画素で確かめるテスト、動きを減らす時の切り替え、状態を巡るフレームの割り当て 0 を確かめるテスト（`tests/XylemUI.Theme.Fluent.Tests/FluentScrollBarTests.cs`）
   7. 測ることの 2 の結果（問い 6。2026-12-13 にオーナーが案 (a) に決定、[Issue #1310 のコメント 7671918619](https://github.com/YUKIKEDA/XylemUI/issues/1310#issuecomment-7671918619)）: 1,000 個の箱のスクロールで、棒の有無による描く段の差は +5.3 µs（6.6 %、6 回の中央値）で、閾値の 5 % を超えた。色の表引きをテーマの変わる時だけにした後の値である。飾りの無い棒の分が約 3.6 % で、残りの大半は矢印の字形を毎フレーム文字の経路で描き、字の atlas を引き直す費用である（`docs/benchmarks/b10-fluent-bars.md`）。矢印は WinUI と同じ字形のまま残し、この超過は原因の分かった値とする。字形の引き直しを省く仕事は行 R12（Issue #1373）に分け、その行が差を 5 % 以下にする
 - **確かめ方（§12.1 の層）:** Core（すべての OS）: `.Pinned()` の子が平行移動されず、範囲に数えられず、中身より上でヒットし、その上のホイールが箱を動かす。`Scrolled` が入力の種類ごとに 1 回出る。Primitives: ドラッグ、溝の押下の繰り返しとつまみでの停止、矢印、4 つの見せ方と `MaxOffset` が 0 の軸、隠れる時間（偽の時計）、フォーカスが動かないこと、a11y の節。Windows: `AutoHideScrollBars` を読めること（レジストリの値と比べる）。WARP: Theme.Fluent の棒の 3 つの状態の golden
-- **実装の PR の分け方（A5 で決定）:** 4 つに分ける。1. OS の設定を読む（Platform と Core の内部。PR #1314）。2. Core の `.Pinned()` と `Scrolled`（PR #1317）。3. Primitives の ScrollBar と a11y と文言（PR #1329）。4. 目盛り付きの ScrollBar、仮想化した一覧の棒、既にある部品に棒を付けること。A5 の 4 つの中の割り振り（作者の判断）: Theme.Fluent の見た目と golden と、上の「測ること」の測定は 4 つ目に入れる
+- **実装の PR の分け方（A5 で決定）:** 4 つに分ける。1. OS の設定を読む（Platform と Core の内部。PR #1314）。2. Core の `.Pinned()` と `Scrolled`（PR #1317）。3. Primitives の ScrollBar と a11y と文言（PR #1329）。4. 目盛り付きの ScrollBar、仮想化した一覧の棒、既にある部品に棒を付けること。A5 の 4 つの中の割り振り（作者の判断）: Theme.Fluent の見た目と golden と、上の「測ること」の測定は 4 つ目に入れる。4 つ目は Theme.Fluent の棒（PR #1374）と、既にある部品に棒を付けること（5 つ目、PR #1377）に分けた。目盛り付きの ScrollBar は、Grill の 2 巡目の問い 15（作者の判断。前例は行 B2a の分け方と PR #1329・#1374）で、さらに 3 つに分ける。6. Primitives の目盛り付きの ScrollBar。7. その Theme.Fluent の見た目と golden。8. 列の表示（PR #1341）の横の軸の箱に棒を付けること（PR #1377 の「棒を付ける部品」が列の表示に残した仕事）
 
-**公開する形（A6 と D で決定）:** PR #1317・#1329 が実装する形と、目盛り付きの ScrollBar の形である。作業用のプロジェクトで、Core の参照に対してコンパイルした。
+**公開する形（A6 と D で決定）:** PR #1317・#1329 が実装する形と、目盛り付きの ScrollBar の形である。作業用のプロジェクトで、Core の参照に対してコンパイルした。目盛り付きの ScrollBar の形は、Grill の 1〜3 巡目（上の「目盛り付きの ScrollBar の形」）で A6 の形から改めた。`Mark` は印ごとの要素から種類ごとの見た目に（1 巡目の問い 5）、`Detail` は位置ごとに作る要素から位置の Signal を受けて 1 度だけ作る要素に（1 巡目の問い 6）変え、`SmallChange`・`Scrolling`・`Ghost` と仮想化した一覧の多重定義を足した。改めた形も、作業用のプロジェクトで Primitives の参照に対してコンパイルした（`ScrollBarStyle` は PR #1374 の型で、まだ `main` に無いので仮の型を置いた）。
 
 ```csharp
 // Core
@@ -3328,24 +3354,46 @@ public sealed record ScrollBarOptions
 public static Element ScrollBar(IScrollable scrollable, SemanticsOrientation orientation, ScrollBarOptions? options = null);
 public static Element ScrollBars(this Element container, ScrollBarOptions? options = null);
 
-// 目盛り付きの ScrollBar（問い 13。実装の 4 つ目）
-public readonly record struct ScrollMark(double Start, double End, int Kind);   // 位置は中身の座標
+// 目盛り付きの ScrollBar（問い 13。形は Grill の 1〜3 巡目。実装の 6 つ目）
+public readonly record struct ScrollMark(double Start, double End, int Kind);   // 位置は中身の座標（仮想化した一覧の多重定義では行の番号）
 public readonly record struct ScrollLabel(double Position, string Text);
+
+// 印の種類ごとの見た目（1 巡目の問い 5、2 巡目の問い 7）。形は PR #1378 の問い 1。Cross* は溝の辺から軸に交わる向きの論理画素、
+// MinLength・MaxLength は軸の向きの長さの範囲
+public readonly record struct ScrollMarkLook(Color Color, float CrossStart, float CrossLength, float MinLength, float MaxLength = float.PositiveInfinity);
+
+public enum AnnotatedScrollBarScrollKind : byte { Press, Drag, ArrowStart, ArrowEnd }   // 2 巡目の問い 10
 
 public sealed record AnnotatedScrollBarOptions
 {
-    public ScrollBarOptions Bar { get; init; } = new();
+    public ScrollBarOptions Bar { get; init; } = new() { Visibility = ScrollBarVisibility.Always };   // 1 巡目の問い 1
     public IReadOnlySignal<IReadOnlyList<ScrollMark>>? Marks { get; init; }
     public IReadOnlySignal<IReadOnlyList<ScrollLabel>>? Labels { get; init; }
-    public Func<ScrollMark, ScrollBarLook, Element>? Mark { get; init; }      // 印（種類ごとの色はテーマ）
+    public Func<int, ScrollMarkLook>? Mark { get; init; }                     // 種類ごとの見た目。null は印なし（1 巡目の問い 5）
     public Func<ScrollLabel, Element>? Label { get; init; }                   // ラベル
-    public Func<double, Element>? Detail { get; init; }                       // ポインタの位置の詳しいラベル（Tooltip で出す）
+    public Func<IReadOnlySignal<double>, Element>? Detail { get; init; }      // 詳しいラベル。1 度だけ作り、ポインタの下の位置を Signal で渡す（1 巡目の問い 6）
+    public Func<ScrollBarLook, Element>? Ghost { get; init; }                 // ホバーの影。null は影なし（PR #1378 の問い 2）
+    public double? SmallChange { get; init; }                                 // 矢印の量。null は見える大きさの 1/8（1 巡目の問い 8）
+    public Func<double, AnnotatedScrollBarScrollKind, bool>? Scrolling { get; init; }   // 位置を書く前に尋ね、false で取り消す（2 巡目の問い 10）
 }
 
 public static Element AnnotatedScrollBar(IScrollable scrollable, SemanticsOrientation orientation, AnnotatedScrollBarOptions? options = null);
+public static Element AnnotatedScrollBar(VirtualListState list, SemanticsOrientation orientation, AnnotatedScrollBarOptions? options = null);   // 3 巡目の問い 10
+
+// XylemUI.Theme.Fluent（引数は 3 巡目の問い 9。型は PR #1378 の問い 5）
+public enum ScrollMarkColor : byte { Brand, Danger, Warning, Success, Informative, Neutral }
+public readonly record struct FluentScrollMark(ScrollMarkColor Color, int? Column = null, Color? Custom = null);   // Custom があれば生の色。Column が null なら全幅
+
+public static partial class Fluent
+{
+    // marks[Kind] がその種類の見た目で、列の数は Column の最大 + 1
+    public static AnnotatedScrollBarOptions AnnotatedScrollBarOptions(
+        ScrollBarVisibility visibility = ScrollBarVisibility.Always, ScrollBarStyle? style = null,
+        IReadOnlyList<FluentScrollMark>? marks = null, Func<IReadOnlySignal<double>, Element>? detail = null);
+}
 ```
 
-見た目を渡す場所は、溝・つまみ・矢印の片が `ScrollBarOptions` の 3 つの関数、印とラベルと詳しいラベルが `AnnotatedScrollBarOptions` の 3 つの関数で、3 つの状態はどの関数も `ScrollBarLook.State` で受ける。
+見た目を渡す場所は、溝・つまみ・矢印の片が `ScrollBarOptions` の 3 つの関数、印・ラベル・詳しいラベル・影が `AnnotatedScrollBarOptions` の 4 つの関数である。3 つの状態は、溝・つまみ・矢印の片・影の関数が `ScrollBarLook.State` で受ける。
 
 **そのほかの組（行 B11。Grill は 6・12・13 巡目（Issue #910・#927・#931）と Issue #1309）:** §13.1「出す部品の範囲」の組 B11 の部品である。人のアイコン（Avatar）、重ねたアバター、人の表示（Persona と在席の印）、区切り線、Card、Chip、キーの表記で、どれもテーマだけに置く見た目の部品である。振る舞いを持つのは、重ねたアバターの「+N」で一覧を開く形だけで、それは Primitives に置く（13 巡目）。比べた版は Flutter 3.47.8、Avalonia 12.1.4、zed v1.25.3 で、Fluent v9 は microsoft/fluentui のコミット `1f59fc2`（§13.2「トークンの元」と同じ）、WinUI は microsoft-ui-xaml のコミット `3f2cbed9` である。どれも手元の `.repos/` で読んだ。
 
