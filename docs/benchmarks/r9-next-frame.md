@@ -94,4 +94,6 @@ dotnet publish benchmarks/XylemUI.E2E -c Release -r win-x64 -o <dir>
 <dir>/XylemUI.E2E.exe input-latency --presentmon <PresentMon.exe> --app <dir>/XylemUI.E2E.exe --app-args "app" --static --presses 100
 ```
 
+4 つの走りは、主の作業木の `.dev/gate-exclusive.sh` の下で（ほかのビルドもゲートも走らせずに）走らせる。測る作業木の中から `bash <main>/.dev/gate-exclusive.sh <worktree> <purpose> -- timeout <s> <コマンド>` の形で呼ぶ（`.cursor/rules/workflow.mdc`「Rows side by side」）。
+
 キーに続くアニメーションの場面は、`benchmarks/XylemUI.E2E/External.cs` の `app` に、環境変数 `R9_BURST`（キーの数、アニメーションのフレーム数、静止の長さ、出力先、PresentMon の場所）で動く口を足した試しのビルドで測った。口の差分と解析のスクリプトは、この PR には入れていない。行 R10 が同じ場面を使うときに、E2E の場面として入れる。

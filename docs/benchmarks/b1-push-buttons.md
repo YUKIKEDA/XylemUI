@@ -10,6 +10,8 @@ dotnet publish benchmarks/XylemUI.E2E -c Release -r win-x64 -o <dir>
 pwsh -NoProfile -File benchmarks/XylemUI.E2E/scene-runs.ps1 -Exe <dir>\XylemUI.E2E.exe -Scene button-press -Runs 3 -Out button-press.jsonl
 ```
 
+`scene-runs.ps1` は、主の作業木の `.dev/gate-exclusive.sh` の下で（ほかのビルドもゲートも走らせずに）走らせる。測る作業木の中から `bash <main>/.dev/gate-exclusive.sh <worktree> <purpose> -- timeout <s> <コマンド>` の形で呼ぶ（`.cursor/rules/workflow.mdc`「Rows side by side」）。
+
 `scene-runs.ps1` は、実行を論理プロセッサ 2 に固定して優先度を高にし、CPU の負荷が 25 % 未満で 3 回続くのを待ってから走らせる。
 
 ウィンドウは開かない。場面は `benchmarks/XylemUI.E2E/ButtonPressCost.cs` である。420 × 360 の窓（GPU なし、文字あり）に、Todo の 200 項目と、100 × 30 の RepeatButton と長押しで働くボタン（`HoldButton`）を置く。時計は、言われた時だけ進む手動の時計である。
