@@ -62,9 +62,30 @@ internal readonly record struct LayoutStyle
     /// Gets a value indicating whether an absolutely positioned child of a scroll container stays in place while the content
     /// scrolls (design §13.1, "The scroll group": a scroll bar, a button over a list). Its <see cref="Inset"/> places it against
     /// the container's inner border edge, which holds the scrollbars' room as well as the padding box; it adds nothing to the
-    /// range the container scrolls; and it is drawn and hit over the content, with no scroll translation.
+    /// range the container scrolls; and it is drawn and hit over the content, with no scroll translation. On a parent that does
+    /// not scroll, layout and drawing both ignore it, and the child is an absolutely positioned child like any other.
     /// </summary>
     public bool Pinned { get; init; }
+
+    /// <summary>
+    /// Gets the factor the node's height is multiplied by (row L14, design §3.2, Flutter's <c>Align.heightFactor</c>), from 0 to
+    /// 1: 1, the default, changes nothing, and 0 gives a height of 0. It does not clip: the children stay where the algorithm
+    /// placed them, from the top.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is below 0, above 1, or NaN.</exception>
+    public float HeightFactor
+    {
+        get;
+        init
+        {
+            if (!(value is >= 0 and <= 1))
+            {
+                throw new ArgumentOutOfRangeException(nameof(value), value, "The height factor is not from 0 to 1.");
+            }
+
+            field = value;
+        }
+    } = 1;
 
     /// <summary>
     /// Gets the width.

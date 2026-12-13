@@ -195,7 +195,7 @@ internal static partial class LayoutEngine
             {
                 var columnLines = new GridAxisLines(columns, columnCounts, columnNames);
                 var rowLines = new GridAxisLines(rows, rowCounts, rowNames);
-                LayOutGridOutOfFlowChildren(tree, firstChild, borderBox, in c, in columnLines, in rowLines);
+                LayOutGridOutOfFlowChildren(tree, firstChild, borderBox, style.IsScrollContainer, in c, in columnLines, in rowLines);
             }
 
             baselineItem = GridBaselineItem(items);

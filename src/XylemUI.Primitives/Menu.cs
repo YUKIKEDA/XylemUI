@@ -116,9 +116,22 @@ public static partial class Primitive
         RequireScope(nameof(MenuItem));
         bool inMenu = MenuContext.TryUseInside(out NodeHandle context);
         var named = new NamedAction(tree, action, inMenu, context);
-        Element item = Box(content(Computed.Create(named.Keys))).Focusable().Disabled(Computed.Create(named.Unavailable));
+        Computed<KeyBinding?> keys = Computed.Create(named.Keys);
+        Element item = Box(content(keys)).Focusable().Disabled(Computed.Create(named.Unavailable));
         var state = new MenuItemState(tree, item.Node, named.Dispatch, submenu: null);
-        return state.Attach(item);
+        item = state.Attach(item);
+
+        // The keys it shows are its node's shortcut too, in the same words (design §4.4.1, "The shape of AX4", questions 4 and 5),
+        // written again when the keymap or the language changes.
+        IReadOnlySignal<PrimitiveStrings> strings = PrimitiveStrings.Use();
+        NodeHandle node = item.Node;
+        _ = Effect.Create(() =>
+            tree.SetPartAccessibility(
+                node,
+                keys.Get() is { } bound ? Roles.MenuItem with { KeyboardShortcut = bound.ToDisplayString(strings.Get()) } : Roles.MenuItem
+            )
+        );
+        return item;
     }
 
     /// <summary>
@@ -395,10 +408,12 @@ public static partial class Primitive
     // One item of a menu: what choosing it does, and the submenu it opens, if any.
     private sealed class MenuItemState(UiTree tree, NodeHandle node, Action? onSelect, Submenu? submenu)
     {
-        public Element Attach(Element item)
+        public Element Attach(Element item) => Attach(item, Roles.MenuItem);
+
+        public Element Attach(Element item, AccessibilityInfo role)
         {
             RegisterItem(tree, node, Activate);
-            tree.SetPartAccessibility(item.Node, Roles.MenuItem);
+            tree.SetPartAccessibility(item.Node, role);
             item = item.OnClick(Click).On(PointerEventKind.Enter, EventPhase.Bubble, Enter);
 
             // The panel takes the item's other actions; only an item with a submenu has a handler of its own.

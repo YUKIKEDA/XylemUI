@@ -47,15 +47,16 @@ public static partial class Primitive
         return Button(Elements.Text(label), onClick);
     }
 
-    // A node's origin in the window's logical pixels: its layout box, moved by the scroll of the boxes it is in.
+    // A node's origin in the window's logical pixels: its layout box, moved by the scroll of the boxes it is in, as the frame draws
+    // it (UiTree.StuckShiftOf: a pinned child does not move with its container's scroll).
     private static Vector2 WindowOrigin(UiTree tree, NodeHandle node)
     {
         Rect rect = tree.Nodes.GetRef(node).Layout.Rect;
-        var point = new Vector2(rect.X, rect.Y);
+        var point = new Vector2(rect.X, rect.Y) + tree.StuckShiftOf(node);
         for (NodeHandle parent = tree.Nodes.GetRef(node).Parent; !parent.IsNone; parent = tree.Nodes.GetRef(parent).Parent)
         {
             Rect box = tree.Nodes.GetRef(parent).Layout.Rect;
-            point += new Vector2(box.X, box.Y) - tree.ScrollOffsetOf(parent);
+            point += new Vector2(box.X, box.Y) - tree.ScrollOffsetOf(parent) + tree.StuckShiftOf(parent);
         }
 
         return point;
@@ -188,6 +189,32 @@ internal static class Roles
     public static AccessibilityInfo MenuItem { get; } = new() { Role = SemanticsRole.MenuItem };
 
     /// <summary>
+    /// Gets the information of a menu's check item that is not checked, which its role writes unchecked.
+    /// </summary>
+    public static AccessibilityInfo MenuItemCheckBox { get; } = new() { Role = SemanticsRole.MenuItemCheckBox };
+
+    /// <summary>
+    /// Gets the information of a menu's checked check item.
+    /// </summary>
+    public static AccessibilityInfo CheckedMenuItemCheckBox { get; } =
+        new() { Role = SemanticsRole.MenuItemCheckBox, States = SemanticsStates.Checked };
+
+    /// <summary>
+    /// Gets the information of a menu's radio item that is not chosen, which its role writes unchecked.
+    /// </summary>
+    public static AccessibilityInfo MenuItemRadio { get; } = new() { Role = SemanticsRole.MenuItemRadio };
+
+    /// <summary>
+    /// Gets the information of a menu's chosen radio item.
+    /// </summary>
+    public static AccessibilityInfo CheckedMenuItemRadio { get; } = new() { Role = SemanticsRole.MenuItemRadio, States = SemanticsStates.Checked };
+
+    /// <summary>
+    /// Gets the information of a separator between items, which takes no focus.
+    /// </summary>
+    public static AccessibilityInfo Separator { get; } = new() { Role = SemanticsRole.Separator };
+
+    /// <summary>
     /// Gets the information of a select's box.
     /// </summary>
     public static AccessibilityInfo ComboBox { get; } = new() { Role = SemanticsRole.ComboBox };
@@ -294,6 +321,16 @@ internal static class Roles
     /// (design §13.1, "The a11y roles and states").
     /// </summary>
     public static AccessibilityInfo Slider { get; } = new() { Role = SemanticsRole.Slider };
+
+    /// <summary>
+    /// Gets the information of a progress, whose range its part gives (design §13.1, "The status and notification group").
+    /// </summary>
+    public static AccessibilityInfo ProgressBar { get; } = new() { Role = SemanticsRole.ProgressBar };
+
+    /// <summary>
+    /// Gets the information of a meter, whose range its part gives (design §13.1, "The status and notification group").
+    /// </summary>
+    public static AccessibilityInfo Meter { get; } = new() { Role = SemanticsRole.Meter };
 
     /// <summary>
     /// Gets a row of a grid, such as a week of a calendar.

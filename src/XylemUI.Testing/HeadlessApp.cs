@@ -379,7 +379,8 @@ public sealed class HeadlessApp : IAsyncDisposable
 
     /// <summary>
     /// Returns what assistive technology reads of a node (design §12.5): its role, name, value, and states, its box in the window, its
-    /// live setting, orientation, level, place and count (each from 1), and the nodes its relations name that are in the tree.
+    /// live setting, orientation, level, place and count (each from 1), the nodes its relations name that are in the tree, its table's
+    /// numbers (from 1), sort, shortcut, and access key, and the scrolling it offers.
     /// </summary>
     /// <param name="element">The node.</param>
     /// <returns>What the accessibility tree holds of it.</returns>
@@ -417,11 +418,22 @@ public sealed class HeadlessApp : IAsyncDisposable
             node.Level + 1,
             node.PositionInSet + 1,
             Math.Max(node.SizeOfSet, 0),
+            node.Current,
             ElementsOf(accessibility, node.LabelledBy),
             ElementsOf(accessibility, node.DescribedBy),
             ElementsOf(accessibility, node.Controls),
             ElementOf(accessibility, node.ErrorMessage),
-            ElementOf(accessibility, node.ActiveDescendant)
+            ElementOf(accessibility, node.ActiveDescendant),
+            node.RowIndex + 1,
+            node.ColumnIndex + 1,
+            node.RowCount,
+            node.ColumnCount,
+            node.RowSpan,
+            node.ColumnSpan,
+            node.SortDirection,
+            node.KeyboardShortcut,
+            node.AccessKey,
+            ScrollActionsOf(states)
         );
     }
 
@@ -436,6 +448,13 @@ public sealed class HeadlessApp : IAsyncDisposable
         accessibility.Update();
         return accessibility;
     }
+
+    private static AccessibilityScrollActions ScrollActionsOf(AccessibilityStates states) =>
+        ((states & AccessibilityStates.ScrollsUp) != 0 ? AccessibilityScrollActions.Up : AccessibilityScrollActions.None)
+        | ((states & AccessibilityStates.ScrollsDown) != 0 ? AccessibilityScrollActions.Down : AccessibilityScrollActions.None)
+        | ((states & AccessibilityStates.ScrollsLeft) != 0 ? AccessibilityScrollActions.Left : AccessibilityScrollActions.None)
+        | ((states & AccessibilityStates.ScrollsRight) != 0 ? AccessibilityScrollActions.Right : AccessibilityScrollActions.None)
+        | ((states & AccessibilityStates.SetsScrollOffset) != 0 ? AccessibilityScrollActions.SetOffset : AccessibilityScrollActions.None);
 
     private static SemanticsStates OwnStates(AccessibilityStates states) =>
         ((states & AccessibilityStates.Checked) != 0 ? SemanticsStates.Checked : SemanticsStates.None)
@@ -895,7 +914,8 @@ public sealed class HeadlessApp : IAsyncDisposable
 
     /// <summary>
     /// Returns the center of a node's box in the window's physical pixels: its layout box, moved by the scroll positions of the
-    /// scroll containers it is in. Transforms are not applied.
+    /// scroll containers it is in, except the container of a pinned child, which stays in place, and by the shift of a row that
+    /// stays at a virtualized list's start, as the frame draws them. Transforms are not applied.
     /// </summary>
     /// <param name="element">The node.</param>
     /// <returns>The point.</returns>
@@ -909,12 +929,12 @@ public sealed class HeadlessApp : IAsyncDisposable
         }
 
         Rect rect = tree.Nodes.GetRef(element.Node).Layout.Rect;
-        var point = new Vector2(rect.X + (rect.Width / 2), rect.Y + (rect.Height / 2));
+        var point = new Vector2(rect.X + (rect.Width / 2), rect.Y + (rect.Height / 2)) + tree.StuckShiftOf(element.Node);
         for (NodeHandle parent = tree.Nodes.GetRef(element.Node).Parent; !parent.IsNone; parent = tree.Nodes.GetRef(parent).Parent)
         {
             Rect box = tree.Nodes.GetRef(parent).Layout.Rect;
             point -= tree.ScrollOffsetOf(parent);
-            point += new Vector2(box.X, box.Y);
+            point += new Vector2(box.X, box.Y) + tree.StuckShiftOf(parent);
         }
 
         float scale = _options.Scale;

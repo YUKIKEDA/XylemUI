@@ -85,13 +85,54 @@ public static partial class ElementExtensions
         Layout(element, style => style with { MinHeight = Length.Px(Check(height, nameof(height))) });
 
     /// <summary>
+    /// Sets the largest width of the node's border box, as CSS's <c>max-width</c> does (design §13.1, "The other parts"): the layout
+    /// gives the node at most this width, also when its content or the width it is given is wider. A smallest width above it wins.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="width">The largest width, finite and at or above 0.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> is negative or not a finite number.</exception>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    public static Element MaxWidth(this Element element, float width)
+    {
+        UiThread.VerifyAccess();
+        Length value = Length.Px(Check(width, nameof(width)));
+        return Layout(element, style => style with { MaxWidth = value });
+    }
+
+    /// <summary>
+    /// Sets the largest height of the node's border box, as CSS's <c>max-height</c> does (design §13.1, "The other parts"): the
+    /// layout gives the node at most this height, also when its content or the height it is given is taller. A smallest height
+    /// above it wins.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="height">The largest height, finite and at or above 0.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="height"/> is negative or not a finite number.</exception>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    public static Element MaxHeight(this Element element, float height)
+    {
+        UiThread.VerifyAccess();
+        Length value = Length.Px(Check(height, nameof(height)));
+        return Layout(element, style => style with { MaxHeight = value });
+    }
+
+    /// <summary>
     /// Sets the padding on all four sides.
     /// </summary>
     /// <param name="element">The node.</param>
     /// <param name="all">The padding, finite and at or above 0.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="all"/> is negative or not a finite number.</exception>
-    public static Element Padding(this Element element, float all) => Padding(element, all, all);
+    [UiThreadOnly]
+    public static Element Padding(this Element element, float all)
+    {
+        UiThread.VerifyAccess();
+        float a = Check(all, nameof(all));
+        return Padding(element, a, a);
+    }
 
     /// <summary>
     /// Sets the padding on the left and right, and on the top and bottom.
@@ -104,6 +145,7 @@ public static partial class ElementExtensions
     [UiThreadOnly]
     public static Element Padding(this Element element, float horizontal, float vertical)
     {
+        UiThread.VerifyAccess();
         float h = Check(horizontal, nameof(horizontal));
         float v = Check(vertical, nameof(vertical));
         return Layout(element, style => style with { Padding = EdgeInsets.Px(h, v, h, v) });
@@ -122,11 +164,104 @@ public static partial class ElementExtensions
     [UiThreadOnly]
     public static Element Padding(this Element element, float left, float top, float right, float bottom)
     {
+        UiThread.VerifyAccess();
         float l = Check(left, nameof(left));
         float t = Check(top, nameof(top));
         float r = Check(right, nameof(right));
         float b = Check(bottom, nameof(bottom));
         return Layout(element, style => style with { Padding = EdgeInsets.Px(l, t, r, b) });
+    }
+
+    /// <summary>
+    /// Sets the margin on all four sides, outside the node's border box (CSS's <c>margin</c>, design §13.1, "The other parts"). A
+    /// negative margin pulls the node and the siblings after it over the space before it, as a stack of avatars overlaps.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="all">The margin, a finite number; negative values are allowed.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="all"/> is not a finite number.</exception>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    public static Element Margin(this Element element, float all)
+    {
+        UiThread.VerifyAccess();
+        float a = CheckFinite(all, nameof(all));
+        return Layout(element, style => style with { Margin = EdgeInsets.Margin(a) });
+    }
+
+    /// <summary>
+    /// Sets the margin on the left and right, and on the top and bottom, outside the node's border box (CSS's <c>margin</c>, design
+    /// §13.1, "The other parts").
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="horizontal">The left and right margin, a finite number; negative values are allowed.</param>
+    /// <param name="vertical">The top and bottom margin, a finite number; negative values are allowed.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">A margin is not a finite number.</exception>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    public static Element Margin(this Element element, float horizontal, float vertical)
+    {
+        UiThread.VerifyAccess();
+        float h = CheckFinite(horizontal, nameof(horizontal));
+        float v = CheckFinite(vertical, nameof(vertical));
+        return Layout(element, style => style with { Margin = EdgeInsets.Margin(h, v, h, v) });
+    }
+
+    /// <summary>
+    /// Sets the margin on each side, outside the node's border box (CSS's <c>margin</c>, design §13.1, "The other parts"). The sides
+    /// are physical: right-to-left text does not swap left and right.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="left">The left margin, a finite number; negative values are allowed.</param>
+    /// <param name="top">The top margin, a finite number; negative values are allowed.</param>
+    /// <param name="right">The right margin, a finite number; negative values are allowed.</param>
+    /// <param name="bottom">The bottom margin, a finite number; negative values are allowed.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">A margin is not a finite number.</exception>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    public static Element Margin(this Element element, float left, float top, float right, float bottom)
+    {
+        UiThread.VerifyAccess();
+        float l = CheckFinite(left, nameof(left));
+        float t = CheckFinite(top, nameof(top));
+        float r = CheckFinite(right, nameof(right));
+        float b = CheckFinite(bottom, nameof(bottom));
+        return Layout(element, style => style with { Margin = EdgeInsets.Margin(l, t, r, b) });
+    }
+
+    /// <summary>
+    /// Takes the node out of its parent's layout and places it by the sides given, as CSS's <c>position: absolute</c> with
+    /// <c>left</c>, <c>top</c>, <c>right</c>, and <c>bottom</c> does (design §13.1, "The other parts"). The distances are from the
+    /// parent's padding box, always the parent's (design §3.2). A side that is <see langword="null"/> is <c>auto</c>: the size or
+    /// the place where the node would be in the parent's layout decides it. Each call sets all four sides, and the sides are
+    /// physical: right-to-left text does not swap left and right.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="left">The distance of the node's left side from the parent's, a finite number, or <see langword="null"/>.</param>
+    /// <param name="top">The distance of the node's top side from the parent's, a finite number, or <see langword="null"/>.</param>
+    /// <param name="right">The distance of the node's right side from the parent's, a finite number, or
+    /// <see langword="null"/>.</param>
+    /// <param name="bottom">The distance of the node's bottom side from the parent's, a finite number, or
+    /// <see langword="null"/>.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">A side is not <see langword="null"/> and not a finite number.</exception>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    public static Element Absolute(this Element element, float? left = null, float? top = null, float? right = null, float? bottom = null)
+    {
+        UiThread.VerifyAccess();
+        var inset = new EdgeInsets<LengthPercentageAuto>(
+            Side(left, nameof(left)),
+            Side(top, nameof(top)),
+            Side(right, nameof(right)),
+            Side(bottom, nameof(bottom))
+        );
+        return Layout(element, style => style with { Position = Position.Absolute, Inset = inset });
+
+        static LengthPercentageAuto Side(float? value, string name) =>
+            value is { } pixels ? LengthPercentageAuto.Px(CheckFinite(pixels, name)) : LengthPercentageAuto.Auto;
     }
 
     /// <summary>
@@ -202,6 +337,31 @@ public static partial class ElementExtensions
         }
 
         return Align(element, null, new ItemAlignment((AlignItemsKeyword)value));
+    }
+
+    /// <summary>
+    /// Lays the children of a row out from right to left, or those of a column from bottom to top, as CSS's
+    /// <c>flex-direction: row-reverse</c> and <c>column-reverse</c> do (design §13.1, "The other parts"). The first child is at the
+    /// end. A row or a column that is already reversed stays reversed and changes nothing.
+    /// </summary>
+    /// <param name="element">The row or the column.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or the node is not a row or a
+    /// column.</exception>
+    [UiThreadOnly]
+    public static Element Reverse(this Element element)
+    {
+        UiThread.VerifyAccess();
+        UiTree tree = element.TreeOrThrow();
+        LayoutStyle style = tree.Nodes.GetRef(element.Node).Layout.Style;
+        LayoutAlgorithm algorithm = style.Algorithm.WithReversedDirection()
+            ?? throw new InvalidOperationException("Reverse works on a row or a column only.");
+        if (!ReferenceEquals(algorithm, style.Algorithm))
+        {
+            tree.SetStyle(element.Node, style with { Algorithm = algorithm });
+        }
+
+        return element;
     }
 
     /// <summary>
@@ -828,7 +988,9 @@ public static partial class ElementExtensions
     /// <summary>
     /// Pins the node in its parent scroll container (design §13.1, "The scroll group"): it is placed by <paramref name="inset"/>
     /// against the container's inner border edge, which holds the scrollbars' room, adds nothing to the range the container scrolls,
-    /// and is drawn and hit over the content without moving with it. A wheel over it still reaches the container.
+    /// and is drawn and hit over the content without moving with it. A wheel over it still reaches the container. On a parent
+    /// that does not scroll the mark does nothing, and the node is placed by <paramref name="inset"/> as any absolutely positioned
+    /// child is. A virtualized list's box lays out its rows alone and takes no pinned child.
     /// </summary>
     /// <param name="element">The child of a scroll container.</param>
     /// <param name="inset">The distances of its sides from the container's inner border edge.</param>
@@ -836,6 +998,23 @@ public static partial class ElementExtensions
     [UiThreadOnly]
     internal static Element Pinned(this Element element, EdgeInsets<LengthPercentageAuto> inset) =>
         Layout(element, style => style with { Position = Position.Absolute, Pinned = true, Inset = inset });
+
+    /// <summary>
+    /// Attaches a layout size state to the node: each layout that lays the node out writes the size of its border box to the state,
+    /// after the pass and before the frame is drawn (design §3.4.1, "layout が出す値を Signal に書く時"). An effect that reads it and
+    /// changes the tree is laid out again in the same frame. A state attached to another node is moved to this one; a node already
+    /// laid out writes its size at once.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="state">The state.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    [UiThreadOnly]
+    public static Element LayoutSize(this Element element, LayoutSizeState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        element.TreeOrThrow().SetLayoutSizeState(element.Node, state);
+        return element;
+    }
 
     /// <summary>
     /// Makes the node take the pointer with no handler, so that it does not reach the nodes behind it (design §7, "Pointer input").
@@ -1326,7 +1505,8 @@ public static partial class ElementExtensions
     /// <param name="options">How the rows are made; with <see langword="null"/>, the defaults.</param>
     /// <returns>The box, for the next call of the chain.</returns>
     /// <exception cref="ArgumentException">The box has children, a <c>For</c> fills it already, or it does not scroll along exactly
-    /// one axis.</exception>
+    /// one axis; or the options loop the rows (<see cref="VirtualOptions.Loop"/>) with a <see cref="VirtualOptions.StickyParent"/>
+    /// or an <see cref="VirtualOptions.AccessibleParent"/>.</exception>
     /// <exception cref="InvalidOperationException">There is no current scope. A change of the items that gives a key twice is reported
     /// to <see cref="ErrorReporting"/> with this type, and the list keeps the items before it.</exception>
     [UiThreadOnly]
@@ -1350,6 +1530,11 @@ public static partial class ElementExtensions
             throw new ArgumentException("A virtualized list's box scrolls along exactly one axis.", nameof(container));
         }
 
+        if (options is { Loop: true } && (options.StickyParent is not null || options.AccessibleParent is not null))
+        {
+            throw new ArgumentException("A virtualized list whose rows loop has no StickyParent or AccessibleParent.", nameof(options));
+        }
+
         StartFor(container, items, key);
         LengthPercentage gap = style.Algorithm switch
         {
@@ -1364,7 +1549,16 @@ public static partial class ElementExtensions
             tree.SetScrollState(container.Node, state.Scroll);
         }
 
-        VirtualBlock<T, TKey>.Create(tree, container.Node, items, key, render, state, options ?? new VirtualOptions(), scrollsX);
+        options ??= new VirtualOptions();
+        if (options.Loop || options.ViewportRows > 0)
+        {
+            LoopBlock.Create(tree, container.Node, items, key, render, state, options, scrollsX);
+        }
+        else
+        {
+            VirtualBlock<T, TKey>.Create(tree, container.Node, items, key, render, state, options, scrollsX);
+        }
+
         return container;
     }
 
@@ -1760,4 +1954,7 @@ public static partial class ElementExtensions
         float.IsFinite(length) && length >= 0
             ? length
             : throw new ArgumentOutOfRangeException(name, length, "A length is a finite number at or above 0.");
+
+    private static float CheckFinite(float length, string name) =>
+        float.IsFinite(length) ? length : throw new ArgumentOutOfRangeException(name, length, "A length is a finite number.");
 }

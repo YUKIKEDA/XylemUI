@@ -16,7 +16,9 @@ namespace XylemUI.E2E;
 //    popup), the layout pass, and the rest of the frame (the window's list and the popup's built, their glyphs rasterized by
 //    DirectWrite), with the bytes of the open and the close after it.
 // 2. A frame with the dialog open and nothing changed: its time and bytes.
-// 3. A frame of Tab inside the dialog (the focus between its two buttons): its time and bytes.
+// 3. A frame of Tab inside the dialog (the focus between its two buttons): its time and bytes, and its time in three stages (the
+//    delivery of the key, the layout pass, and the rest of the frame) as the prompt scene times its own, with the popup list's
+//    builds per frame (tab_list_builds_per_frame).
 // 4. The frames of the open and close motions, the surface and the backdrop moved apart (a fade of 200 ms and of 150 ms), stepped
 //    16 ms a frame by the scene's clock: the bytes of the frames after the one that opens, and of those after the one that closes.
 // 5. ConfirmAsync, opened, cancelled by Esc, and closed: the bytes of the call, and of the whole round, beside the same dialog
@@ -65,6 +67,11 @@ internal static class DialogCost
             report.Number("tab_frame_us_p50", tabUs);
             report.Number("tab_bytes_per_frame", (double)tabBytes / Frames);
             report.Number("tab_window_builds", tabBuilds);
+            (double tabInput, double tabLayout, double tabDraw, double tabListBuilds) = scene.TimeTabStages();
+            report.Number("tab_input_us_p50", tabInput);
+            report.Number("tab_layout_us_p50", tabLayout);
+            report.Number("tab_draw_stage_us_p50", tabDraw);
+            report.Number("tab_list_builds_per_frame", tabListBuilds);
             scene.Close();
 
             (long callBytes, long awaitedBytes, long declaredBytes) = scene.TimeConfirm();
@@ -247,6 +254,43 @@ internal static class DialogCost
         }
 
         public void Tab() => Key(XylemUI.Key.Tab, PhysicalKey.Tab);
+
+        // A Tab frame in three timed stages (the delivery of the key, the layout pass, and the rest of the frame), the median of each
+        // over the samples; a Tab that leaves the focus where it was, or outside the dialog, would time nothing.
+        public (double Input, double Layout, double Draw, double Builds) TimeTabStages()
+        {
+            int builds = _frames.Builds;
+            int mainBuilds = _frames.MainBuilds;
+            var input = new double[Samples];
+            var layout = new double[Samples];
+            var draw = new double[Samples];
+            for (int i = 0; i < Samples; i++)
+            {
+                NodeHandle from = _tree.Focus.Focused;
+                long start = Stopwatch.GetTimestamp();
+                Tab();
+                long delivered = Stopwatch.GetTimestamp();
+                LayoutEngine.RunLayoutPass(_tree);
+                long laidOut = Stopwatch.GetTimestamp();
+                _frames.RunFrame();
+                long end = Stopwatch.GetTimestamp();
+                if (_tree.Focus.Focused == from || _tree.Popups.PopupContaining(_tree.Focus.Focused) is null)
+                {
+                    throw new InvalidOperationException("Tab did not move the focus inside the dialog.");
+                }
+
+                input[i] = Stopwatch.GetElapsedTime(start, delivered).TotalMicroseconds;
+                layout[i] = Stopwatch.GetElapsedTime(delivered, laidOut).TotalMicroseconds;
+                draw[i] = Stopwatch.GetElapsedTime(laidOut, end).TotalMicroseconds;
+            }
+
+            if (_frames.MainBuilds != mainBuilds)
+            {
+                throw new InvalidOperationException("Tab built the window's list.");
+            }
+
+            return (Median(input), Median(layout), Median(draw), (double)(_frames.Builds - builds) / Samples);
+        }
 
         // ConfirmAsync called, and the task it returned.
         private Task<bool>? _confirm;
