@@ -1102,16 +1102,7 @@ Rejected:
   - V2 で見えるスクロールバーを作る（3 つとも中身に重ねる別の部品。行 B10 で部品として作る。D14 の Grill で §13.1 の表が B10 に置いた）
 
 Decision（行 B10、Grill の 12 巡目、Issue #927）:
-  見えるスクロールバーは B10 の Primitives の部品で、箱の `ScrollState` を読み書きする。Core は棒を描かず、中身と一緒に動かない重ねる場所と、「スクロールした」の知らせを足す。棒は既定で OS の設定に従い（Windows の `UISettings.AutoHideScrollBars`）、アプリが棒ごとに選べる。棒は Tab で止まらず、a11y では役 ScrollBar の節を出す。
-
-Reason:
-  比べた 3 つとも、スクロールする箱は棒を描かず、棒は別の部品である（Flutter 3.47.8 の `packages/flutter/lib/src/widgets/scrollbar.dart` 2268〜2271 行目、Avalonia 12.1.4 の `src/Avalonia.Themes.Fluent/Controls/ScrollViewer.xaml` 46・49 行目、zed v1.25.3 の `crates/ui/src/components/scrollbar.rs` 105 行目の `WithScrollbar`）。部品にすれば、テーマが棒の見た目を被せられる（§13.1）。
-
-Rejected:
-  - Core のスクロールする箱が棒を描く（Core に部品を置かない（§13.1）規則に反し、テーマが棒の見た目を変えられない。比べた 3 つも箱では描かない。Grill の 12 巡目、Issue #927）
-  - OS の設定を読まず、いつも重ねて隠す（Flutter 3.47.8 と Avalonia 12.1.4 は読まない。どちらのリポジトリにも `AutoHideScrollBars` の語が無い）（「常にスクロールバーを表示する」は Windows の a11y の設定で、従わないと、それを選んだ利用者にも隠れる棒を出す。zed v1.25.3 は `ShowScrollbar::System` で読む（`crates/ui/src/components/scrollbar.rs` 43〜54・327〜337 行目、`crates/gpui_windows/src/platform.rs` 1652 行目）。同じ Grill）
-  - 棒を Tab で止める（キーでのスクロールは箱が持つので、棒で止まると Tab の止まりが増えるだけになる。Avalonia 12.1.4 の `ScrollBar` は既定で `Focusable` が偽（`src/Avalonia.Controls/Primitives/ScrollBar.cs` 101 行目）、Flutter 3.47.8 の `widgets/scrollbar.dart` と zed v1.25.3 の `scrollbar.rs` にもフォーカスを取る所が無い。同じ Grill）
-  - 棒に a11y の節を出さない（Flutter 3.47.8 は `semanticsBuilder` を null にし（`packages/flutter/lib/src/widgets/scrollbar.dart` 846 行目）、zed v1.25.3 の `scrollbar.rs` に役の語が無い）（Avalonia 12.1.4 は `ScrollBarAutomationPeer` で ScrollBar の種類を出す（`src/Avalonia.Controls/Automation/Peers/ScrollBarAutomationPeer.cs` 18 行目）。役 ScrollBar は行 AX1 が入れた。同じ Grill）
+  見えるスクロールバーの決定と、退けた案は「スクロールの組（行 B10）」の節にまとめた。
 
 ---
 
@@ -2887,13 +2878,18 @@ Rejected:
 Decision（Grill の 12 巡目、Issue #927）:
   ScrollBar は行 B10 の Primitives の部品で、`ScrollState` を読み書きする。Core は棒を描かず、中身と一緒に動かない重ねる場所と「スクロールした」の知らせを足す。既定の見せ方は OS の設定（Windows の `UISettings.AutoHideScrollBars`）に従い、棒ごとに変えられる。棒は Tab で止まらず、a11y の役は ScrollBar で、読み取りだけの RangeValue を持つ。
 
-Decision（設計の PR #1311 の問い 1〜16、オーナーが推奨の案をすべて選んで決定。https://github.com/YUKIKEDA/XylemUI/pull/1311#issuecomment-7656152300 ）:
+Decision（設計の PR #1311 の問い 1〜16、オーナーが推奨の案をすべて選んで決定。Issue #1310 の https://github.com/YUKIKEDA/XylemUI/issues/1310#issuecomment-7656151990 が記録で、オーナーが PR #1311 の https://github.com/YUKIKEDA/XylemUI/pull/1311#issuecomment-7665329915 で、その答えのとおりと確かめた）:
   重ねる場所は子の印 `.Pinned()`、知らせは `ScrollState.Scrolled`（入力の種類 `ScrollSource` 付き）、棒は位置・最大・見える大きさと位置を書く口を持つ小さなインタフェースを読む。見せ方は `ScrollBarVisibility { System, AutoHide, Always, Never }` で、`Scroll` の軸はいつも溝を取る。溝の押下は見える大きさの 0.8 倍ずつ繰り返し、矢印は 50 画素、つまみの最小は 30 画素、繰り返しの最初は OS のキーの遅れで間隔は 50 ms。Primitives が 3 つの状態と WinUI の時間（2 秒・0.4 秒・0.5 秒）を持ち、位置の変化と箱の上のマウス・ペンの動きで出す。棒はフォーカスを取らない。既定の名前は "Vertical"・"Horizontal"。目盛り付きの ScrollBar は印とラベルの両方を任意で受ける。仮想化した一覧の棒は見積もりを含む位置を読み、ドラッグはポインタの割合を今の最大に掛ける。スクロールする箱を持つ Primitives の部品は自分で棒を付ける。OS の設定は `IPlatformSettings.AutoHideScrollBars` と `PlatformSettingsChanges.AutoHideScrollBars = 128`（設計書 §13.1「スクロールの組」、§6.0）。
 
 Reason:
+  12 巡目: 比べた 3 つとも、スクロールする箱は棒を描かず、棒は別の部品である（Flutter 3.47.8 の `packages/flutter/lib/src/widgets/scrollbar.dart` 2268〜2271 行目、Avalonia 12.1.4 の `src/Avalonia.Themes.Fluent/Controls/ScrollViewer.xaml` 46・49 行目、zed v1.25.3 の `crates/ui/src/components/scrollbar.rs` 105 行目の `WithScrollbar`）。部品にすれば、テーマが棒の見た目を被せられる（§13.1）。
   比べた 4 つ（WinUI `3f2cbed9`、Avalonia 12.1.4、Flutter 3.47.8、zed v1.25.3）の形と値のうち、XylemUI の分担（Core は描かない、テーマは見た目だけ）と既にある規則（§7 のキーの量、行 B1 の RepeatButton、§3.4.1 の `ScrollbarWidth`）に合うものを選んだ。上流の行は設計書 §13.1「スクロールの組」と PR #1311 の本文に書いた。
 
 Rejected:
+  - Core のスクロールする箱が棒を描く（Core に部品を置かない（§13.1）規則に反し、テーマが棒の見た目を変えられない。比べた 3 つも箱では描かない。Grill の 12 巡目、Issue #927）
+  - OS の設定を読まず、いつも重ねて隠す（Flutter 3.47.8 と Avalonia 12.1.4 は読まない。どちらのリポジトリにも `AutoHideScrollBars` の語が無い）（「常にスクロールバーを表示する」は Windows の a11y の設定で、従わないと、それを選んだ利用者にも隠れる棒を出す。zed v1.25.3 は `ShowScrollbar::System` で読む（`crates/ui/src/components/scrollbar.rs` 43〜54・327〜337 行目、`crates/gpui_windows/src/platform.rs` 1652 行目）。同じ Grill）
+  - 棒を Tab で止める（キーでのスクロールは箱が持つので、棒で止まると Tab の止まりが増えるだけになる。Avalonia 12.1.4 の `ScrollBar` は既定で `Focusable` が偽（`src/Avalonia.Controls/Primitives/ScrollBar.cs` 101 行目）、Flutter 3.47.8 の `widgets/scrollbar.dart` と zed v1.25.3 の `scrollbar.rs` にもフォーカスを取る所が無い。同じ Grill）
+  - 棒に a11y の節を出さない（Flutter 3.47.8 は `semanticsBuilder` を null にし（`packages/flutter/lib/src/widgets/scrollbar.dart` 846 行目）、zed v1.25.3 の `scrollbar.rs` に役の語が無い）（Avalonia 12.1.4 は `ScrollBarAutomationPeer` で ScrollBar の種類を出す（`src/Avalonia.Controls/Automation/Peers/ScrollBarAutomationPeer.cs` 18 行目）。役 ScrollBar は行 AX1 が入れた。同じ Grill）
   - 重ねる場所を箱の別の口 `.ScrollOverlay(Func<Element>)` にする（子と別の並びを、ノードから引く表に持つことになる。印なら費用はノードの 1 ビットで、「末尾へ」ボタンにも使える。問い 1）
   - 新しい知らせを足さず、`ScrollState.Offset` の Signal を知らせとする（入力の種類が分からず、WinUI のようにタッチとマウスで出し分けられない（`dxaml/xcp/dxaml/lib/ScrollViewer_Partial.cpp` 2723〜2728 行目）。問い 2）
   - 棒が `ScrollState` だけを受ける（描く関数で自分の中身を描く部品は layout が範囲を書けず、棒を付けられない。問い 3）
