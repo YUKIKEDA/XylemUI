@@ -638,6 +638,21 @@ public sealed class HeadlessApp : IAsyncDisposable
     }
 
     /// <summary>
+    /// Changes whether the app sees the OS as hiding the scroll bars, as turning "Always show scrollbars" on or off in Windows'
+    /// accessibility settings does while a desktop window is open (design §13.1, "The scroll group"): the window's tree takes the
+    /// value when it differs; then the work that queued runs.
+    /// </summary>
+    /// <param name="value">Whether the scroll bars hide.</param>
+    /// <exception cref="ObjectDisposedException">The app is disposed.</exception>
+    [UiThreadOnly]
+    internal void SetAutoHideScrollBars(bool value)
+    {
+        VerifyRunning();
+        _settings.SetAutoHideScrollBars(value);
+        _ = DrainQueue();
+    }
+
+    /// <summary>
     /// Makes the window active or inactive, as the OS does when another window takes the keyboard (design §7, "Keys and the
     /// focus"): the input takes it, and <see cref="WindowControls.IsActive"/> changes when it differs; it is active from the start.
     /// </summary>

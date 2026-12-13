@@ -10,14 +10,11 @@ namespace XylemUI.Platform.Windows;
 /// <c>UISettings</c>, high contrast from <c>SPI_GETHIGHCONTRAST</c>, and, while it is on, its eight colors from <c>GetSysColor</c>.
 /// </summary>
 /// <remarks>
-/// <c>UISettings</c> is activated with <c>RoActivateInstance</c> and called through its vtable (<c>IUISettings3</c>), with no WinRT
-/// projection (design §13.2, "WinRT の呼び方"; spike #888, <c>docs/benchmarks/th1-os-appearance.md</c>). It is activated for each
-/// reading and released in it, so that no reference outlives the reading on the UI thread.
+/// <c>UISettings</c> is made by <see cref="Win32UISettings.Query{T}"/> and called through <c>IUISettings3</c>'s vtable. It is
+/// activated for each reading and released in it, so that no reference outlives the reading on the UI thread.
 /// </remarks>
 internal static unsafe class Win32Appearance
 {
-    private const string UISettingsClass = "Windows.UI.ViewManagement.UISettings";
-
     /// <summary>
     /// Reads the OS's appearance now. A <c>UISettings</c> that cannot be made or read is read as light with no accent color (design
     /// §13.2, "WinRT の呼び方"); a <c>SPI_GETHIGHCONTRAST</c> that fails keeps whether high contrast was on before.
@@ -82,34 +79,13 @@ internal static unsafe class Win32Appearance
 
     private static bool IsLight(Color color) => (5 * color.G) + (2 * color.R) + color.B > 8 * 128;
 
-    // UISettings' foreground and accent colors; none of a call that fails. The activation and the QueryInterface each return a
-    // reference that this method releases before it returns.
+    // UISettings' foreground and accent colors; none of a call that fails. The reference Win32UISettings returns is released here.
     private static void ReadUISettings(out Color? foreground, out Color? accent)
     {
         foreground = null;
         accent = null;
-        IInspectable* instance = null;
-
-        // The string is a reference to the pinned constant, which outlives the activation: nothing to delete.
-        fixed (char* name = UISettingsClass)
-        {
-            HSTRING_HEADER header;
-            HSTRING id;
-            if (
-                WindowsCreateStringReference(name, (uint)UISettingsClass.Length, &header, &id) < 0
-                || RoActivateInstance(id, &instance) < 0
-                || instance is null
-            )
-            {
-                return;
-            }
-        }
-
-        IUISettings3* settings = null;
-        Guid iid = __uuidof<IUISettings3>();
-        int result = instance->QueryInterface(&iid, (void**)&settings);
-        _ = instance->Release();
-        if (result < 0 || settings is null)
+        IUISettings3* settings = Win32UISettings.Query<IUISettings3>();
+        if (settings is null)
         {
             return;
         }
