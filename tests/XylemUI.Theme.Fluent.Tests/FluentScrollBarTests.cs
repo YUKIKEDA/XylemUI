@@ -1,0 +1,302 @@
+using XylemUI.Primitives;
+using XylemUI.Testing.D3D11;
+using XylemUI.Testing.XUnit;
+using static XylemUI.Elements;
+using static XylemUI.Theme.Fluent.Tests.FluentHeadless;
+
+namespace XylemUI.Theme.Fluent.Tests;
+
+// The scroll bar of row B10 in the Fluent theme (design §13.1, "The scroll group"): the thumb's widths in pixels, its motion, the
+// high-contrast colors, the app's colors, and the goldens of the three states. The expected values are WinUI's at
+// microsoft-ui-xaml 3f2cbed9 (controls/dev/CommonStyles/ScrollBar_themeresources.xaml), as the theme copies them.
+public sealed class FluentScrollBarTests
+{
+    private static readonly TimeSpan Ms = TimeSpan.FromMilliseconds(1);
+
+    // Windows' black high-contrast theme, for the golden images.
+    private static readonly HighContrastColors Black = new(
+        Window: Color.FromRgb(0x000000),
+        WindowText: Color.FromRgb(0xFFFFFF),
+        Hotlight: Color.FromRgb(0x75E9FC),
+        GrayText: Color.FromRgb(0xA6A6A6),
+        Highlight: Color.FromRgb(0x8EE3F0),
+        HighlightText: Color.FromRgb(0x263B50),
+        ButtonFace: Color.FromRgb(0x000000),
+        ButtonText: Color.FromRgb(0xFFFFFF)
+    );
+
+    /// <summary>
+    /// Thin, the thumb is a line of 2 pixels 3 from the bar's outer edge; expanded, it is 6 in the bar's middle (WinUI's thumb box
+    /// of 8 moved 2 outward, grown to 12, each less its stroke of 6).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app of 200 x 200 with WARP, light, at scale 1: a scroll view 200 x 200 over a box 800 high, with the Fluent bars
+    ///   that hide.
+    ///
+    /// Steps:
+    /// - Move the mouse over the content; pump 100 ms; read the row at y 50 across the bar (x 188 to 199), and the pixels that
+    ///   differ from the bar's first column. Move the mouse onto the bar; pump 1 s; read the row again.
+    ///
+    /// Expected:
+    /// - Thin: x 195 and 196. Expanded: x 191 to 196.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Thumb_IsTwoPixelsThin_AndSixExpanded()
+    {
+        await using HeadlessApp app = await StartBarAsync(Light);
+        app.Pointer.Move(100, 50);
+        Frames(app, 100);
+        int[] thin = ThumbColumns(app, 50);
+
+        app.Pointer.Move(194, 50);
+        Frames(app, 1_000);
+        int[] expanded = ThumbColumns(app, 50);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal([195, 196], thin);
+        Assert.Equal([191, 192, 193, 194, 195, 196], expanded);
+    }
+
+    /// <summary>
+    /// The thumb grows along WinUI's curve over 167 ms; when the OS asks for less motion, it is 6 in the first frame after the bar
+    /// expands (decision A2).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The app of <see cref="Thumb_IsTwoPixelsThin_AndSixExpanded"/>, once with motion and once with ReduceMotion.
+    ///
+    /// Steps:
+    /// - Move the mouse over the content, then onto the bar; pump 400 ms, the expand delay, then one frame of 16 ms; count the
+    ///   thumb's columns at y 50. Pump 200 ms more; count again.
+    ///
+    /// Expected:
+    /// - With motion: more than 2 and fewer than 6, then 6. With less motion: 6, then 6.
+    /// </remarks>
+    /// <param name="reduceMotion">Whether the OS asks for less motion.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Expand_Animates_UnlessTheOsAsksForLessMotion(bool reduceMotion)
+    {
+        await using HeadlessApp app = await StartBarAsync(Light, reduceMotion);
+        app.Pointer.Move(100, 50);
+        Frames(app, 100);
+        app.Pointer.Move(194, 50);
+        Frames(app, 400);
+        Frames(app, 32);
+        int early = ThumbColumns(app, 50).Length;
+        Frames(app, 200);
+        int late = ThumbColumns(app, 50).Length;
+        _ = app.PumpAndSettle();
+
+        if (reduceMotion)
+        {
+            Assert.Equal((6, 6), (early, late));
+        }
+        else
+        {
+            Assert.InRange(early, 3, 5);
+            Assert.Equal(6, late);
+        }
+    }
+
+    /// <summary>
+    /// The frames that show, expand, contract, and hide the Fluent bar, with their animations, allocate nothing (design §13.1, "The
+    /// scroll group", "Measures" 3).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The app of <see cref="Thumb_IsTwoPixelsThin_AndSixExpanded"/>, after one round of the steps.
+    ///
+    /// Steps:
+    /// - Ten times: move the mouse over the content and pump frames for 100 ms (thin); onto the bar for 1 s (expanded); back over
+    ///   the content for 2.7 s (thin after 0.5 s, hidden after 2 s more).
+    ///
+    /// Expected:
+    /// - 0 bytes allocated.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task StateFrames_AllocateNothing()
+    {
+        await using HeadlessApp app = await StartBarAsync(Light);
+        void Round()
+        {
+            app.Pointer.Move(100, 50);
+            Frames(app, 100);
+            app.Pointer.Move(194, 50);
+            Frames(app, 1_000);
+            app.Pointer.Move(100, 60);
+            Frames(app, 2_700);
+        }
+
+        Round();
+        _ = PerformanceAssert.DoesNotAllocate(10, _ => Round());
+        _ = app.PumpAndSettle();
+    }
+
+    /// <summary>
+    /// In high contrast the thumb is ButtonText, Highlight under the pointer, and the expanded track is Window; a color the app sets
+    /// wins over the theme's.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The app of <see cref="Thumb_IsTwoPixelsThin_AndSixExpanded"/> in Windows' black high-contrast theme; and one, light, whose
+    ///   style sets the thumb red and the track blue.
+    ///
+    /// Steps:
+    /// - Expand each bar with the mouse over the track below the thumb (194, 150); read the pixels at (194, 50) and (189, 50), the
+    ///   track beside the thumb's fill. Move the mouse onto the thumb; pump a frame; read (194, 50).
+    ///
+    /// Expected:
+    /// - High contrast: the thumb white (ButtonText), the track black (Window), the hovered thumb #8EE3F0 (Highlight). Styled: the
+    ///   thumb red, the track blue, the hovered thumb red.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Colors_TakeHighContrast_AndTheAppsStyle()
+    {
+        Color red = Color.FromRgb(0xFF0000);
+        Color blue = Color.FromRgb(0x0000FF);
+        (Color Thumb, Color Track, Color Hovered) contrast;
+        await using (HeadlessApp app = await StartBarAsync(new SystemAppearance(ColorScheme.Dark, true, null, Black)))
+        {
+            contrast = ExpandAndRead(app);
+        }
+
+        (Color Thumb, Color Track, Color Hovered) styled;
+        await using (HeadlessApp app = await StartBarAsync(Light, style: new ScrollBarStyle { Thumb = red, Track = blue }))
+        {
+            styled = ExpandAndRead(app);
+        }
+
+        Assert.Equal((Black.ButtonText, Black.Window, Black.Highlight), contrast);
+        Assert.Equal((red, blue, red), styled);
+    }
+
+    /// <summary>
+    /// The three states of the Fluent bars match their goldens in each variant.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app of 440 x 160 with WARP: three scroll views of 120 x 120 with a gray border of 1, over a box of 400 x 400,
+    ///   that scroll on both axes;
+    ///   the first and the second with bars that hide, the third with bars that always show. The OS's appearance is light, dark, or
+    ///   Windows' black high-contrast theme, with no accent color.
+    ///
+    /// Steps:
+    /// - Move the mouse over the second view's content; pump 500 ms; compare the frame with the variant's golden.
+    ///
+    /// Expected:
+    /// - The first view's bars hidden, the second's thin, the third's expanded with the track and the arrows; the frame matches
+    ///   fluent-scrollbar-light.png, fluent-scrollbar-dark.png, or fluent-scrollbar-high-contrast.png.
+    /// </remarks>
+    /// <param name="variant">The variant of the OS's appearance.</param>
+    /// <param name="golden">The golden's file name.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(ThemeVariant.Light, "fluent-scrollbar-light.png")]
+    [InlineData(ThemeVariant.Dark, "fluent-scrollbar-dark.png")]
+    [InlineData(ThemeVariant.HighContrast, "fluent-scrollbar-high-contrast.png")]
+    public async Task ScrollBar_EachVariant_MatchesItsGolden(ThemeVariant variant, string golden)
+    {
+        SystemAppearance os = variant switch
+        {
+            ThemeVariant.Light => Light,
+            ThemeVariant.Dark => Dark,
+            _ => new SystemAppearance(ColorScheme.Dark, true, null, Black),
+        };
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                Element View(ScrollBarVisibility visibility) =>
+                    ScrollView(Box().Width(400).Height(400), new ScrollState())
+                        .Overflow(Overflow.Scroll, Overflow.Scroll)
+                        .Width(120)
+                        .Height(120)
+                        .Border(1, Color.FromRgb(0x808080))
+                        .ScrollBars(Fluent.ScrollBarOptions(visibility));
+
+                return Row(View(ScrollBarVisibility.AutoHide), View(ScrollBarVisibility.AutoHide), View(ScrollBarVisibility.Always))
+                    .Padding(20)
+                    .Gap(20);
+            },
+            Options(os) with
+            {
+                Width = 440,
+                Height = 160,
+                Renderer = () => new WarpRenderer(),
+            }
+        );
+        app.Pump(16 * Ms);
+        app.Pointer.Move(200, 60);
+        Frames(app, 500);
+
+        await app.MatchesGoldenAsync(golden);
+        _ = app.PumpAndSettle();
+    }
+
+    // A wrapped app with WARP of a scroll view 200 x 200 over a box 800 high, with the Fluent bars that hide.
+    private static Task<HeadlessApp> StartBarAsync(SystemAppearance os, bool reduceMotion = false, ScrollBarStyle? style = null) =>
+        HeadlessApp.StartAsync(
+            () =>
+                ScrollView(Box().Height(800), new ScrollState())
+                    .Width(200)
+                    .Height(200)
+                    .ScrollBars(Fluent.ScrollBarOptions(ScrollBarVisibility.AutoHide, style)),
+            Options(os) with
+            {
+                Width = 200,
+                Height = 200,
+                ReduceMotion = reduceMotion,
+                Renderer = () => new WarpRenderer(),
+            }
+        );
+
+    // Pumps frames of 16 ms over a time, as a window's frames run, so that an animation moves on the way.
+    private static void Frames(HeadlessApp app, int milliseconds)
+    {
+        for (int ms = 0; ms < milliseconds; ms += 16)
+        {
+            app.Pump(Math.Min(16, milliseconds - ms) * Ms);
+        }
+    }
+
+    // The columns of the bar (x 188 to 199) whose pixel in the row differs from the bar's first column: the thumb's fill.
+    private static int[] ThumbColumns(HeadlessApp app, int y)
+    {
+        Color[] pixels = app.Capture(out int width, out _);
+        Color first = pixels[(y * width) + 188];
+        var columns = new List<int>();
+        for (int x = 189; x < 200; x++)
+        {
+            if (pixels[(y * width) + x] != first)
+            {
+                columns.Add(x);
+            }
+        }
+
+        return [.. columns];
+    }
+
+    // Expands the bar with the mouse over its track below the thumb; reads the thumb and the track beside it, then the thumb under
+    // the mouse.
+    private static (Color Thumb, Color Track, Color Hovered) ExpandAndRead(HeadlessApp app)
+    {
+        app.Pointer.Move(100, 50);
+        Frames(app, 100);
+        app.Pointer.Move(194, 150);
+        Frames(app, 1_000);
+        Color[] pixels = app.Capture(out int width, out _);
+        (Color thumb, Color track) = (pixels[(50 * width) + 194], pixels[(50 * width) + 189]);
+        app.Pointer.Move(194, 50);
+        app.Pump(16 * Ms);
+        pixels = app.Capture(out width, out _);
+        Color hovered = pixels[(50 * width) + 194];
+        _ = app.PumpAndSettle();
+        return (thumb, track, hovered);
+    }
+}

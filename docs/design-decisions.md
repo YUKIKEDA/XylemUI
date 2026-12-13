@@ -2958,3 +2958,17 @@ Rejected:
   - 仮想化した一覧のつまみを項目の番号の割合で描く（行の高さが違うと、位置とつまみが合わない。問い 14）
   - Primitives の部品は棒を付けず、テーマの部品だけが付ける（WinUI のテンプレートの形。Primitives だけを使うアプリに a11y の節とドラッグが出ない。問い 15）
   - OS の設定を `ScrollBarSettings` の record にまとめる（今読む値は 1 つで、ほかの設定と同じく bool で足りる。問い 16）
+
+Decision（実装の 4 つ目の PR の問い 1〜5、Theme.Fluent の棒の見た目。2026-12-13 にオーナーが 5 問とも推奨の (a) を選んで決定。記録は [Issue #1310 のコメント 7669714737](https://github.com/YUKIKEDA/XylemUI/issues/1310#issuecomment-7669714737)）:
+  `Fluent.ScrollBarOptions(visibility, style)` が溝・つまみ・矢印を埋めた `ScrollBarOptions` を返す。つまみは WinUI の `ControlStrongFillColorDefault`、溝は in-app Acrylic の FallbackColor、つまみの太さは縁を引いた見える太さ（細い時 2 画素、広がった時 6 画素）、矢印は同梱の Fluent System Icons の Caret の Filled 12 を 8 画素で描く（設計書 §13.1「スクロールの組」の「Theme.Fluent の見た目」）。
+Reason:
+  fluentui `1f59fc2` の Fluent v9 には ScrollBar の部品も棒の token も無い。Windows のアプリの棒に合わせるため、WinUI `3f2cbed9` の `ScrollBar_themeresources.xaml` の値を写した。入口を Primitives の 2 つのままにすると、Fluent の部品が自分の箱に棒を付ける時も同じ口を使える。
+Rejected:
+  - `Fluent.ScrollBars` と `Fluent.ScrollBar` の 2 つの入口を足す（Primitives の入口と同じことをする口が 2 つ増える。問い 1）
+  - FluentRoot が Context で棒の既定の見た目を配る（Primitives に、テーマの既定を受ける新しい口が要る。問い 1）
+  - つまみを Fluent v9 の `colorNeutralStrokeAccessible` で塗る（不透明で、Windows の棒より濃い。問い 2）
+  - 広がった時の溝を Fluent v9 の `colorNeutralBackground1` で塗る（WinUI の溝の色と違う。問い 3）
+  - 広がった時も溝を塗らない（WinUI は広がった時に溝を塗る。問い 3）
+  - つまみを XAML の幅のまま 8 と 12 で塗る（WinUI は透明な縁 6 を引くので、見える太さは 2 と 6 である。問い 4）
+  - 矢印を Segoe Fluent Icons で描き、無い OS では Fluent System Icons にする（OS によって形が変わる。問い 5）
+  - 矢印をパスで描く（同梱のアイコンの字形で足りる。問い 5）
