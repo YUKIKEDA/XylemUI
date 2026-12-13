@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 using ScopeRef = XylemUI.Handle<XylemUI.ScopeData>;
 
@@ -139,6 +140,8 @@ public static partial class Primitive
     private sealed class TreeState<T, TKey> : ListBoxState<T, TKey>
         where TKey : notnull
     {
+        private static readonly Comparison<TreeNode> ByDepth = static (a, b) => a.Depth.CompareTo(b.Depth);
+
         private readonly ListSignal<Entry, RowKey> _rows;
         private readonly Signal<int> _version = Signal.Create(0);
 
@@ -166,6 +169,7 @@ public static partial class Primitive
         private readonly List<TKey> _inherit = [];
         private readonly List<TKey> _chain = [];
         private readonly List<TKey> _changes = [];
+        private readonly List<TreeNode> _changed = [];
         private readonly List<Frame> _walk = [];
         private readonly Dictionary<TKey, RowState> _rowOf = [];
         private readonly List<AccessibilityInfo?> _rowInfos = [];
@@ -217,6 +221,7 @@ public static partial class Primitive
             )
         {
             _rows = ((RowItems)Items).Rows;
+            ((RowItems)Items).Resolve = RowOfKey;
             _children = children;
             _hasChildren = hasChildren;
             _expanded = expanded;
@@ -430,24 +435,36 @@ public static partial class Primitive
             {
                 _shownFor = open;
 
-                // The newest change first: a subtree opened at once opens its deepest nodes while they are hidden, and its top last, with
-                // one insertion.
-                for (int i = 0; i < _changes.Count; i++)
+                // The nodes by depth: those that close from the top, so that a subtree closed at once removes its rows with its top and
+                // its deeper nodes close while they are hidden; and those that open from the deepest, so that a subtree opened at once
+                // opens its deeper nodes while they are hidden and inserts its rows with its top.
+                foreach (TKey k in _changes)
                 {
-                    if (_nodeOf.TryGetValue(_changes[i], out TreeNode? node))
+                    if (_nodeOf.TryGetValue(k, out TreeNode? node))
                     {
-                        if (open.Contains(node.Key))
-                        {
-                            OpenNode(node);
-                        }
-                        else
-                        {
-                            CloseNode(node);
-                        }
+                        _changed.Add(node);
+                    }
+                }
+
+                _changed.Sort(ByDepth);
+                foreach (TreeNode node in _changed)
+                {
+                    if (!open.Contains(node.Key))
+                    {
+                        CloseNode(node);
+                    }
+                }
+
+                for (int i = _changed.Count - 1; i >= 0; i--)
+                {
+                    if (open.Contains(_changed[i].Key))
+                    {
+                        OpenNode(_changed[i]);
                     }
                 }
 
                 _changes.Clear();
+                _changed.Clear();
             }
             finally
             {
@@ -662,7 +679,7 @@ public static partial class Primitive
             _ = _nodeOf.Remove(node.Key);
             if (node.Children is { } children)
             {
-                foreach (TreeNode child in children)
+                foreach (TreeNode child in CollectionsMarshal.AsSpan(children))
                 {
                     if (!child.Excluded)
                     {
@@ -682,7 +699,7 @@ public static partial class Primitive
 
             if (node.Children is { } children)
             {
-                foreach (TreeNode child in children)
+                foreach (TreeNode child in CollectionsMarshal.AsSpan(children))
                 {
                     if (!child.Excluded && !Remember(child))
                     {
@@ -700,7 +717,7 @@ public static partial class Primitive
             node.Depth = depth;
             if (node.Children is { } children)
             {
-                foreach (TreeNode child in children)
+                foreach (TreeNode child in CollectionsMarshal.AsSpan(children))
                 {
                     SetDepth(child, depth + 1);
                 }
@@ -725,7 +742,7 @@ public static partial class Primitive
 
             if (node.Children is { } children)
             {
-                foreach (TreeNode child in children)
+                foreach (TreeNode child in CollectionsMarshal.AsSpan(children))
                 {
                     Dispose(child);
                 }
@@ -736,7 +753,7 @@ public static partial class Primitive
         private static void Renumber(TreeNode node)
         {
             int place = 0;
-            foreach (TreeNode child in node.Children!)
+            foreach (TreeNode child in CollectionsMarshal.AsSpan(node.Children!))
             {
                 if (!child.Excluded)
                 {
@@ -753,7 +770,7 @@ public static partial class Primitive
         private static int RowsBelow(TreeNode node)
         {
             int rows = 0;
-            foreach (TreeNode child in node.Children!)
+            foreach (TreeNode child in CollectionsMarshal.AsSpan(node.Children!))
             {
                 rows += RowsOf(child);
             }
@@ -793,7 +810,10 @@ public static partial class Primitive
         }
 
         // A node's row, or -1 when it is not shown; -1 for the node above the roots.
-        private int RowOf(TreeNode node) => node == _top ? -1 : _rows.IndexOf(node.RowKey);
+        private int RowOf(TreeNode node) => node == _top ? -1 : _rows.IndexOfSlot(node);
+
+        // A row's key's row: its node's, at the node's level.
+        private int RowOfKey(RowKey k) => _nodeOf.TryGetValue(k.Key, out TreeNode? node) && node.Depth + 1 == k.Level ? RowOf(node) : -1;
 
         // The row where the shown rows of a node's child at an index start.
         private int StartOf(TreeNode node, int index)
@@ -1084,7 +1104,7 @@ public static partial class Primitive
                 Read(node);
             }
 
-            foreach (TreeNode child in node.Children!)
+            foreach (TreeNode child in CollectionsMarshal.AsSpan(node.Children!))
             {
                 Open(child, next);
             }
@@ -1201,7 +1221,7 @@ public static partial class Primitive
 
             bool any = false;
             bool all = true;
-            foreach (TreeNode child in node.Children!)
+            foreach (TreeNode child in CollectionsMarshal.AsSpan(node.Children!))
             {
                 if (child.Excluded)
                 {
@@ -1263,7 +1283,7 @@ public static partial class Primitive
 
             if (_link && node.Children is { } children)
             {
-                foreach (TreeNode child in children)
+                foreach (TreeNode child in CollectionsMarshal.AsSpan(children))
                 {
                     if (!child.Excluded)
                     {
@@ -1317,7 +1337,7 @@ public static partial class Primitive
 
         // A node the tree read: its item, its place in the tree, its children once read with the effect that reads them, whether it is
         // open, and the number of its shown descendants while it is open.
-        private sealed class TreeNode(TKey key, T item) : IListSpliceListener
+        private sealed class TreeNode(TKey key, T item) : ListSlot, IListSpliceListener
         {
             public readonly TKey Key = key;
             public T Item = item;
@@ -1344,8 +1364,6 @@ public static partial class Primitive
             public bool Excluded;
             public bool Inherited;
 
-            public RowKey RowKey => new(Key, Depth + 1);
-
             void IListSpliceListener.Removing(int start, int count) { }
 
             void IListSpliceListener.Inserted(int start, int count) { }
@@ -1361,7 +1379,12 @@ public static partial class Primitive
         // The rows of the shown nodes, as the items the list box part reads: a read records a read of the rows' list signal.
         private sealed class RowItems : IReadOnlySignal<IReadOnlyList<T>>, IReadOnlyList<T>
         {
-            public ListSignal<Entry, RowKey> Rows { get; } = new([], static e => new RowKey(e.Key, e.Level));
+            // The rows record their leaves in their nodes, and a key's row comes from its node (design §13.1, "ツリーの行").
+            public RowItems() => Rows = new(static e => new RowKey(e.Key, e.Level), static e => e.Node, k => Resolve!(k));
+
+            public ListSignal<Entry, RowKey> Rows { get; }
+
+            public Func<RowKey, int>? Resolve { get; set; }
 
             public int Count => Rows.Count;
 

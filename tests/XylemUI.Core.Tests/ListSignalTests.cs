@@ -502,6 +502,155 @@ public sealed class ListSignalTests(UiThreadFixture ui)
             }
         });
 
+    /// <summary>
+    /// A key function that throws in a splice or a Set leaves the list as it was, its key table included, and a write of a list of
+    /// the same type inside a splice's notice throws: the two would share the items staged.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A list of 0 to 99 whose key function throws for -1; a second list of the same type; a listener on the first that writes the
+    ///   second when told of a removal, once armed.
+    ///
+    /// Steps:
+    /// - Replace [10, 20) with 200 and -1; Set 300 and -1. Read the items and every key's index; replace [10, 20) with 200.
+    /// - Arm the listener and remove [0, 1).
+    ///
+    /// Expected:
+    /// - The splice and the Set throw the key function's exception; the items are 0 to 99 and each key's index is its own; 200 is
+    ///   not found; the good splice then passes and 200 is at 10.
+    /// - The removal throws <see cref="InvalidOperationException"/>.
+    /// </remarks>
+    [Fact]
+    public void KeyThrowsOrNestedWrite_LeavesTheListWhole() =>
+        ui.Invoke(() =>
+        {
+            int[] items = Enumerable.Range(0, 100).ToArray();
+            ListSignal<int, int> list = Signal.CreateList<int, int>(items, x => x < 0 ? throw new ArgumentException("No key.") : x);
+            ListSignal<int, int> other = Signal.CreateList<int, int>([1, 2], x => x);
+
+            Assert.Throws<ArgumentException>(() => list.Splice(10, 10, [200, -1]));
+            Assert.Throws<ArgumentException>(() => list.Set([300, -1]));
+
+            Assert.Equal(items, list.ToArray());
+            for (int i = 0; i < 100; i++)
+            {
+                Assert.Equal(i, list.IndexOf(i));
+            }
+
+            Assert.Equal(-1, list.IndexOf(200));
+            Assert.Null(list.Violation());
+            list.Splice(10, 10, [200]);
+            Assert.Equal(10, list.IndexOf(200));
+
+            list.AddListener(new Writer(other));
+            Assert.Throws<InvalidOperationException>(() => list.Splice(0, 1, []));
+        });
+
+    // Writes another list when told of a removal.
+    private sealed class Writer(ListSignal<int, int> other) : IListSpliceListener
+    {
+        public void Removing(int start, int count) => other.Splice(0, 0, [3]);
+
+        public void Inserted(int start, int count) { }
+    }
+
+    /// <summary>
+    /// In the slot mode each item's slot names its leaf through random splices and Sets, so that the index of a slot agrees with a
+    /// plain list, a removed item's slot names none, and the list keeps no key table.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An empty list in the slot mode over slots that are their own items, keyed by a number they hold; the resolver gives a key's
+    ///   index from a plain list. Seeds 1 to 3.
+    ///
+    /// Steps:
+    /// - 300 splices at random places of 0 to 200 removed items and 0 to 200 new ones, half through the public Splice and half through
+    ///   SpliceFrom; now and then a Set.
+    ///
+    /// Expected:
+    /// - After each step the items equal the plain list's; IndexOfSlot of 20 random items made so far, and IndexOf of their keys, agree
+    ///   with the plain list (-1 for an item removed); the tree's check, which checks each item's slot and that the key table is empty,
+    ///   finds nothing.
+    /// </remarks>
+    /// <param name="seed">The seed of the random steps.</param>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void SlotMode_RandomSplices_MatchPlainList(int seed) =>
+        ui.Invoke(() =>
+        {
+            var random = new Random(seed);
+            var model = new List<Slotted>();
+            var made = new List<Slotted>();
+            var list = new ListSignal<Slotted, int>(static x => x.Number, static x => x, k => model.FindIndex(x => x.Number == k));
+            for (int step = 0; step < 300; step++)
+            {
+                int start = random.Next(model.Count + 1);
+                int remove = random.Next(Math.Min(200, model.Count - start) + 1);
+                Slotted[] insert = new Slotted[random.Next(201)];
+                for (int i = 0; i < insert.Length; i++)
+                {
+                    insert[i] = new Slotted(made.Count);
+                    made.Add(insert[i]);
+                }
+
+                if (step % 40 == 39)
+                {
+                    model = [.. insert];
+                    list.Set(insert);
+                }
+                else
+                {
+                    model.RemoveRange(start, remove);
+                    model.InsertRange(start, insert);
+                    if (step % 2 == 0)
+                    {
+                        list.Splice(start, remove, insert);
+                    }
+                    else
+                    {
+                        var source = new SlottedSource(insert);
+                        list.SpliceFrom(start, remove, ref source);
+                    }
+                }
+
+                Assert.Equal(model, list.ToArray());
+                for (int k = 0; k < 20 && made.Count > 0; k++)
+                {
+                    Slotted item = made[random.Next(made.Count)];
+                    Assert.Equal(model.IndexOf(item), list.IndexOfSlot(item));
+                    Assert.Equal(model.IndexOf(item), list.IndexOf(item.Number));
+                }
+
+                Assert.Null(list.Violation());
+            }
+        });
+
+    // An item that is its own slot.
+    private sealed class Slotted(int number) : ListSlot
+    {
+        public int Number { get; } = number;
+    }
+
+    // Gives the items of an array of slotted items.
+    private struct SlottedSource(Slotted[] items) : IListSource<Slotted>
+    {
+        private int _next;
+
+        public bool TryNext(out Slotted item)
+        {
+            if (_next == items.Length)
+            {
+                item = null!;
+                return false;
+            }
+
+            item = items[_next++];
+            return true;
+        }
+    }
+
     // Gives the items of an array, as a part that collects its rows gives them.
     private struct ArraySource(int[] items) : IListSource<int>
     {

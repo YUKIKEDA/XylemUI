@@ -122,7 +122,10 @@ internal sealed class PersistentSet<T> : IReadOnlySet<T>
     public void ForgetOrigin() => Origin = null;
 
     /// <inheritdoc/>
-    public bool Contains(T item) => _root.Contains(item, Comparer.GetHashCode(item), 0, Comparer);
+    public bool Contains(T item) =>
+        typeof(T).IsValueType && ReferenceEquals(Comparer, EqualityComparer<T>.Default)
+            ? _root.ContainsByDefault(item)
+            : _root.Contains(item, Comparer.GetHashCode(item), 0, Comparer);
 
     /// <inheritdoc/>
     public IEnumerator<T> GetEnumerator()
@@ -352,6 +355,33 @@ internal sealed class PersistentSet<T> : IReadOnlySet<T>
 
                 node = node.Children[Index(node.ChildMap, bit)];
                 shift += Bits;
+            }
+        }
+
+        // Contains with the key type's own equality, called without an interface: a tree's checks ask it for each child of a node.
+        public bool ContainsByDefault(T key)
+        {
+            Node node = this;
+            int hash = EqualityComparer<T>.Default.GetHashCode(key);
+            for (int shift = 0; ; shift += Bits)
+            {
+                if (shift > MaxShift)
+                {
+                    return node.Contains(key, hash, shift, EqualityComparer<T>.Default);
+                }
+
+                uint bit = Bit(hash, shift);
+                if ((node.KeyMap & bit) != 0)
+                {
+                    return EqualityComparer<T>.Default.Equals(node.Keys[Index(node.KeyMap, bit)], key);
+                }
+
+                if ((node.ChildMap & bit) == 0)
+                {
+                    return false;
+                }
+
+                node = node.Children[Index(node.ChildMap, bit)];
             }
         }
 

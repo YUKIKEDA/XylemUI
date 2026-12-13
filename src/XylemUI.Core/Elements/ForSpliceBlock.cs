@@ -94,7 +94,6 @@ internal sealed class ForSpliceBlock<T, TKey> : IListSpliceListener
         Array.Copy(_rows, start + count, _rows, start, _count - start - count);
         _count -= count;
         Array.Clear(_rows, _count, count);
-        Renumber(start);
     }
 
     /// <inheritdoc/>
@@ -132,19 +131,21 @@ internal sealed class ForSpliceBlock<T, TKey> : IListSpliceListener
                 previous = row.Node;
             }
         }
-
-        Renumber(start);
     }
 
-    // The rows from an index on take their places, with a place signal.
-    private void Renumber(int start)
+    /// <inheritdoc/>
+    public void Spliced(int start, int removed, int inserted) => Renumber(start, removed == inserted ? start + inserted : _count);
+
+    // The rows from an index to another take their places, with a place signal: once a splice, and only the rows it replaced when it
+    // left the rows after them in place.
+    private void Renumber(int start, int end)
     {
         if (_renderIndexed is null)
         {
             return;
         }
 
-        for (int i = start; i < _count; i++)
+        for (int i = start; i < end; i++)
         {
             _rows[i].Place!.Set(i);
         }

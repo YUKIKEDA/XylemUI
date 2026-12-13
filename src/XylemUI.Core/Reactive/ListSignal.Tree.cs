@@ -14,7 +14,8 @@ public sealed partial class ListSignal<T, TKey>
     // of chunks for a million items is 16 KB.
     private const int StageShift = 9;
 
-    // Shared by every list of the closed type: only the UI thread writes a list, and no write runs inside another.
+    // Shared by every list of the closed type: only the UI thread writes a list, and no write runs inside another, which _writing
+    // makes sure of (a part that takes a splice writes no list of the same type while the splice runs).
     private static readonly List<Node> _added = [];
     private static readonly List<Node> _sequence = [];
     private static readonly List<Node> _next = [];
@@ -22,6 +23,7 @@ public sealed partial class ListSignal<T, TKey>
     private static readonly TKey[] _scratchKeys = new TKey[LeafCapacity];
     private static TKey[][] _staged = [];
     private static T[][] _stagedItems = [];
+    private static bool _writing;
 
     private Node _root;
 
@@ -40,7 +42,7 @@ public sealed partial class ListSignal<T, TKey>
     {
         string? violation = null;
         DepthOf(_root, ref violation);
-        if (violation is null && _leafOf.Count != _root.Count - (_counted is null ? 0 : _root.Counted))
+        if (violation is null && _leafOf.Count != (_slotOf is not null ? 0 : _root.Count - (_counted is null ? 0 : _root.Counted)))
         {
             violation = "the key table does not hold one entry per item";
         }
@@ -53,6 +55,27 @@ public sealed partial class ListSignal<T, TKey>
     /// </summary>
     /// <returns>The length in bytes.</returns>
     internal int LargestKeyTableArrayBytes() => _leafOf.LargestArrayBytes();
+
+    /// <summary>
+    /// Returns the index of the item whose slot is a slot, in the slot mode, in time in proportion to the logarithm of the count.
+    /// </summary>
+    /// <param name="slot">The slot.</param>
+    /// <returns>The index, or -1 when no item has the slot.</returns>
+    internal int IndexOfSlot(ListSlot slot)
+    {
+        if (slot.Leaf is not Leaf leaf)
+        {
+            return -1;
+        }
+
+        int offset = 0;
+        while (!ReferenceEquals(_slotOf!(leaf.Items[offset]), slot))
+        {
+            offset++;
+        }
+
+        return IndexUp(leaf, offset);
+    }
 
     /// <summary>
     /// Gets the number of the counted items, in the counted mode.
@@ -160,8 +183,22 @@ public sealed partial class ListSignal<T, TKey>
         return -1;
     }
 
-    // Whether an item's key is in the key table: every item's, or in the counted mode those of the items not counted.
-    private bool Hashed(T item) => _counted is null || !_counted(item);
+    // Whether an item's key is in the key table: every item's, in the counted mode those of the items not counted, and in the slot
+    // mode none.
+    private bool Hashed(T item) => _slotOf is null && (_counted is null || !_counted(item));
+
+    // Records the leaf an item is in: in its slot, or in the key table.
+    private void Place(T item, TKey key, Leaf leaf)
+    {
+        if (_slotOf is not null)
+        {
+            _slotOf(item).Leaf = leaf;
+        }
+        else if (Hashed(item))
+        {
+            _leafOf.SetExisting(key, leaf);
+        }
+    }
 
     private void Recount(Leaf leaf)
     {
@@ -276,6 +313,12 @@ public sealed partial class ListSignal<T, TKey>
             index++;
         }
 
+        return IndexUp(leaf, index);
+    }
+
+    // The index of the item at an offset in a leaf: the offset and the counts of the subtrees before the leaf's path.
+    private static int IndexUp(Leaf leaf, int index)
+    {
         Node node = leaf;
         for (Branch? parent = node.Parent; parent is not null; node = parent, parent = parent.Parent)
         {
@@ -302,7 +345,11 @@ public sealed partial class ListSignal<T, TKey>
             int n = Math.Min(leaf.Count - offset, count);
             for (int j = offset; j < offset + n; j++)
             {
-                if (Hashed(leaf.Items[j]))
+                if (_slotOf is not null)
+                {
+                    _slotOf(leaf.Items[j]).Leaf = null;
+                }
+                else if (Hashed(leaf.Items[j]))
                 {
                     _leafOf.Remove(leaf.Keys[j]);
                 }
@@ -328,7 +375,11 @@ public sealed partial class ListSignal<T, TKey>
             int n = Math.Min(leaf.Count - offset, count);
             for (int j = offset; j < offset + n; j++)
             {
-                if (Hashed(leaf.Items[j]))
+                if (_slotOf is not null)
+                {
+                    _slotOf(leaf.Items[j]).Leaf = leaf;
+                }
+                else if (Hashed(leaf.Items[j]))
                 {
                     _leafOf.TryAdd(leaf.Keys[j], leaf);
                 }
@@ -341,11 +392,26 @@ public sealed partial class ListSignal<T, TKey>
     }
 
     // Takes the items from the source, computes their keys once, keeps both for the insertion, and enters the keys into the key
-    // table with no leaf. When a key is already there, takes out the keys it entered and returns false.
+    // table with no leaf. When a key is already there, takes out the keys it entered and returns false; when the source or the key
+    // function throws, takes them out and lets the exception go on.
     private bool Stage<TSource>(ref TSource source, out int count)
         where TSource : IListSource<T>, allows ref struct
     {
         count = 0;
+        try
+        {
+            return TryStage(ref source, ref count);
+        }
+        catch
+        {
+            Unstage(count);
+            throw;
+        }
+    }
+
+    private bool TryStage<TSource>(ref TSource source, ref int count)
+        where TSource : IListSource<T>, allows ref struct
+    {
         while (source.TryNext(out T item))
         {
             int chunk = count >> StageShift;
@@ -366,27 +432,34 @@ public sealed partial class ListSignal<T, TKey>
             }
 
             TKey key = _key(item);
+            if (IsNull(key) || (Hashed(item) && !_leafOf.TryAdd(key, null)))
+            {
+                Unstage(count);
+                count = 0;
+                return false;
+            }
+
             int at = count & ((1 << StageShift) - 1);
             _stagedItems[chunk][at] = item;
             _staged[chunk][at] = key;
             count++;
-            if (IsNull(key) || (Hashed(item) && !_leafOf.TryAdd(key, null)))
-            {
-                for (int j = 0; j < count - 1; j++)
-                {
-                    if (Hashed(StagedItem(j)))
-                    {
-                        _leafOf.Remove(StagedKey(j));
-                    }
-                }
-
-                ClearStaged(count);
-                count = 0;
-                return false;
-            }
         }
 
         return true;
+    }
+
+    // Takes the keys of the staged items out of the key table, and clears them.
+    private void Unstage(int count)
+    {
+        for (int j = 0; j < count; j++)
+        {
+            if (Hashed(StagedItem(j)))
+            {
+                _leafOf.Remove(StagedKey(j));
+            }
+        }
+
+        ClearStaged(count);
     }
 
     private static void ClearStaged(int count)
@@ -403,30 +476,66 @@ public sealed partial class ListSignal<T, TKey>
     private bool TryBuild<TSource>(ref TSource source, bool notify)
         where TSource : IListSource<T>, allows ref struct
     {
+        BeginWrite();
         SegmentedHashMap<TKey, Leaf?> previous = _leafOf;
-        _leafOf = new SegmentedHashMap<TKey, Leaf?>();
-        if (!Stage(ref source, out int count))
+        try
         {
-            _leafOf = previous;
-            return false;
+            _leafOf = new SegmentedHashMap<TKey, Leaf?>();
+            bool staged;
+            int count;
+            try
+            {
+                staged = Stage(ref source, out count);
+            }
+            catch
+            {
+                _leafOf = previous;
+                throw;
+            }
+
+            if (!staged)
+            {
+                _leafOf = previous;
+                return false;
+            }
+
+            int removed = _root.Count;
+            if (notify)
+            {
+                NotifyRemoving(0, removed);
+            }
+
+            if (_slotOf is not null)
+            {
+                ForgetKeys(0, removed);
+            }
+
+            _root = new Leaf();
+            _readLeaf = null;
+            InsertRange(0, count);
+            if (notify)
+            {
+                NotifyInserted(0, count);
+                NotifySpliced(0, removed, count);
+            }
+
+            return true;
+        }
+        finally
+        {
+            _writing = false;
+        }
+    }
+
+    // Starts a write of a list of the closed type, which no other write may be inside of: they share the staged items.
+    private static void BeginWrite()
+    {
+        if (_writing)
+        {
+            throw new InvalidOperationException("A list signal was written while another list signal of its type was being written.");
         }
 
-        int removed = _root.Count;
-        if (notify)
-        {
-            NotifyRemoving(0, removed);
-        }
-
-        _root = new Leaf();
-        _readLeaf = null;
-        InsertRange(0, count);
-        if (notify)
-        {
-            NotifyInserted(0, count);
-            NotifySpliced(0, removed, count);
-        }
-
-        return true;
+        _writing = true;
     }
 
     // Puts the staged items before the item at an index.
@@ -457,10 +566,7 @@ public sealed partial class ListSignal<T, TKey>
                 TKey key = StagedKey(stagedStart + i);
                 leaf.Items[offset + i] = item;
                 leaf.Keys[offset + i] = key;
-                if (Hashed(item))
-                {
-                    _leafOf.SetExisting(key, leaf);
-                }
+                Place(item, key, leaf);
             }
 
             leaf.Count = total;
@@ -502,9 +608,9 @@ public sealed partial class ListSignal<T, TKey>
 
                 target.Items[j] = item;
                 target.Keys[j] = key;
-                if ((c > 0 || at >= offset) && Hashed(item))
+                if (c > 0 || at >= offset)
                 {
-                    _leafOf.SetExisting(key, target);
+                    Place(item, key, target);
                 }
             }
 
@@ -717,10 +823,7 @@ public sealed partial class ListSignal<T, TKey>
             {
                 a.Items[a.Count + j] = b.Items[j];
                 a.Keys[a.Count + j] = b.Keys[j];
-                if (Hashed(b.Items[j]))
-                {
-                    _leafOf.SetExisting(b.Keys[j], a);
-                }
+                Place(b.Items[j], b.Keys[j], a);
             }
 
             a.Count = total;
@@ -738,10 +841,7 @@ public sealed partial class ListSignal<T, TKey>
             {
                 a.Items[a.Count + j] = b.Items[j];
                 a.Keys[a.Count + j] = b.Keys[j];
-                if (Hashed(b.Items[j]))
-                {
-                    _leafOf.SetExisting(b.Keys[j], a);
-                }
+                Place(b.Items[j], b.Keys[j], a);
             }
 
             Array.Copy(b.Items, moved, b.Items, 0, b.Count - moved);
@@ -760,10 +860,7 @@ public sealed partial class ListSignal<T, TKey>
             {
                 b.Items[j] = a.Items[wanted + j];
                 b.Keys[j] = a.Keys[wanted + j];
-                if (Hashed(b.Items[j]))
-                {
-                    _leafOf.SetExisting(b.Keys[j], b);
-                }
+                Place(b.Items[j], b.Keys[j], b);
             }
 
             Array.Clear(a.Items, wanted, moved);
@@ -834,7 +931,14 @@ public sealed partial class ListSignal<T, TKey>
             int counted = 0;
             for (int j = 0; j < leaf.Count; j++)
             {
-                if (!Hashed(leaf.Items[j]))
+                if (_slotOf is not null)
+                {
+                    if (_slotOf(leaf.Items[j]).Leaf != leaf)
+                    {
+                        violation ??= "an item's slot does not name its leaf";
+                    }
+                }
+                else if (!Hashed(leaf.Items[j]))
                 {
                     counted++;
                 }

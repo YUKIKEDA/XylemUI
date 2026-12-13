@@ -28,6 +28,10 @@ public sealed partial class ListSignal<T, TKey> : ReactiveNode, IReadOnlySignal<
     // a counted item's key comes from the resolver (a list box's rows with group headers, design §13.1, question 21).
     private readonly Func<T, bool>? _counted;
     private readonly Func<TKey, int>? _resolve;
+
+    // In the slot mode, the slot an item records its leaf in; no key is in the key table, no two keys are compared, and the index of
+    // a key comes from the resolver (a tree's rows, which are its nodes, design §13.1, "ツリーの行").
+    private readonly Func<T, ListSlot>? _slotOf;
     private IListSpliceListener[] _listeners = [];
     private int _listenerCount;
 
@@ -61,6 +65,23 @@ public sealed partial class ListSignal<T, TKey> : ReactiveNode, IReadOnlySignal<
     {
         _key = key;
         _counted = counted;
+        _resolve = resolve;
+        _root = new Leaf();
+        _leafOf = new SegmentedHashMap<TKey, Leaf?>();
+    }
+
+    /// <summary>
+    /// Initializes a new instance of the <see cref="ListSignal{T, TKey}"/> class, empty and in the slot mode: each item records its
+    /// leaf in the slot <paramref name="slot"/> gives, which <see cref="IndexOfSlot"/> reads; the list keeps no key table and does not
+    /// check that the keys differ, and <see cref="IndexOf"/> asks <paramref name="resolve"/>.
+    /// </summary>
+    /// <param name="key">Returns an item's key.</param>
+    /// <param name="slot">Returns an item's slot, which no other item has.</param>
+    /// <param name="resolve">Returns the index of a key, or -1.</param>
+    internal ListSignal(Func<T, TKey> key, Func<T, ListSlot> slot, Func<TKey, int> resolve)
+    {
+        _key = key;
+        _slotOf = slot;
         _resolve = resolve;
         _root = new Leaf();
         _leafOf = new SegmentedHashMap<TKey, Leaf?>();
@@ -156,7 +177,7 @@ public sealed partial class ListSignal<T, TKey> : ReactiveNode, IReadOnlySignal<
             return -1;
         }
 
-        if (_leafOf.TryGetValue(key, out Leaf? leaf))
+        if (_slotOf is null && _leafOf.TryGetValue(key, out Leaf? leaf))
         {
             return leaf is not null ? IndexIn(leaf, key) : -1;
         }
@@ -246,35 +267,53 @@ public sealed partial class ListSignal<T, TKey> : ReactiveNode, IReadOnlySignal<
     private bool TrySplice<TSource>(int start, int removeCount, ref TSource source)
         where TSource : IListSource<T>, allows ref struct
     {
-        ForgetKeys(start, removeCount);
-        if (!Stage(ref source, out int count))
-        {
-            RememberKeys(start, removeCount);
-            return false;
-        }
-
-        if (removeCount == 0 && count == 0)
-        {
-            return true;
-        }
-
-        // The parts that take the splice may set signals; their effects wait until the list is whole and its readers are marked.
-        ReactiveRuntime.EnterBatch();
+        BeginWrite();
+        bool batch = false;
         try
         {
+            ForgetKeys(start, removeCount);
+            bool staged;
+            int count;
+            try
+            {
+                staged = Stage(ref source, out count);
+            }
+            catch
+            {
+                RememberKeys(start, removeCount);
+                throw;
+            }
+
+            if (!staged)
+            {
+                RememberKeys(start, removeCount);
+                return false;
+            }
+
+            if (removeCount == 0 && count == 0)
+            {
+                return true;
+            }
+
+            // The parts that take the splice may set signals; their effects wait until the list is whole and its readers are marked.
+            ReactiveRuntime.EnterBatch();
+            batch = true;
             NotifyRemoving(start, removeCount);
             RemoveRange(start, removeCount);
             InsertRange(start, count);
             NotifyInserted(start, count);
             NotifySpliced(start, removeCount, count);
             Changed();
+            return true;
         }
         finally
         {
-            ReactiveRuntime.ExitBatch();
+            _writing = false;
+            if (batch)
+            {
+                ReactiveRuntime.ExitBatch();
+            }
         }
-
-        return true;
     }
 
     /// <summary>
