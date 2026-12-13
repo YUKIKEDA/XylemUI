@@ -334,7 +334,7 @@ internal static class RollingPickerCost
             if (layout)
             {
                 _tree.TellWatchersAfterLayout();
-                _tree.PublishScrollRanges();
+                _tree.PublishLayoutValues();
             }
 
             long laidOut = Stopwatch.GetTimestamp();
