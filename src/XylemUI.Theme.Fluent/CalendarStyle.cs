@@ -9,6 +9,12 @@ namespace XylemUI.Theme.Fluent;
 /// then today. Hovered and pressed lie over all of them while the pointer is over a cell that can be pressed: hovered not on a day
 /// chosen or today, pressed not on today.
 /// </summary>
+/// <remarks>
+/// A day chosen keeps the pressed look, unlike Fluent v9's: there the chosen cell keeps <c>colorBrandBackgroundInvertedSelected</c>
+/// under its hover and pressed classes (<c>useCalendarDayGridStyles.styles.ts</c> lines 119 to 127 at microsoft/fluentui 1f59fc2).
+/// A press on a chosen day still acts: it chooses the day again (and closes a date picker), starts a new range, or takes the day out
+/// of several, and the pressed look shows that the press was taken. The hover stays off a chosen day, as on Fluent v9's.
+/// </remarks>
 public sealed record CalendarStyle
 {
     /// <summary>
