@@ -5,9 +5,6 @@ namespace XylemUI.Primitives;
 /// </content>
 public static partial class Primitive
 {
-    // The page whose content runs: what GuardBack adds a guard to.
-    private static readonly Context<PageGuards> PageOf = new();
-
     /// <summary>
     /// Makes a page stack (design §13.1, "The page stack"): a box that shows the last of its pages, on a <see cref="Stack"/> whose
     /// selected key is the last page's. A page is made the first time it is last, and kept after: while pages above it show, it is
@@ -15,9 +12,9 @@ public static partial class Primitive
     /// disposed, as a stack's child is. Going back takes the last page off the list and writes the list to
     /// <paramref name="pages"/>: Alt+Left and the browser's back key (<see cref="PageStackActions.GoBack"/>) from a node in the
     /// stack that has the focus, and the mouse's first extra button (<see cref="PointerButton.XButton1"/>) over the stack. A stack
-    /// of one page, or none, cannot go back, and leaves them to the page stacks around it. A guard of the last page can stop it
-    /// (<see cref="GuardBack"/>). There is no forward history. A page shown takes the focus, but the first, made with the stack:
-    /// the node in it that had the focus last, else its first node that can. The stack has no look and no role of its own.
+    /// of one page, or none, cannot go back, and leaves them to the page stacks around it. There is no forward history. A page shown
+    /// takes the focus, but the first, made with the stack: the node in it that had the focus last, else its first node that can.
+    /// The stack has no look and no role of its own.
     /// </summary>
     /// <typeparam name="T">The type of a page.</typeparam>
     /// <typeparam name="TKey">The type of a page's key, which tells the pages apart.</typeparam>
@@ -43,31 +40,7 @@ public static partial class Primitive
     }
 
     /// <summary>
-    /// Adds a guard to the page whose content runs (design §13.1, "The page stack", question 7; Flutter's <c>PopScope</c>): while
-    /// <paramref name="canGoBack"/> is false, going back from that page, by a key, the mouse, or a back button, does not take it
-    /// off, and calls <paramref name="blocked"/> instead. The guards of a page all have to let it go. The guard lasts as long as the
-    /// current scope. The app's own writes to the pages are not guarded.
-    /// </summary>
-    /// <param name="canGoBack">Whether going back may take the page off now.</param>
-    /// <param name="blocked">What is called when going back was asked and this guard stopped it.</param>
-    /// <exception cref="InvalidOperationException">No page's content runs: the current scope is in no page stack's page.</exception>
-    public static void GuardBack(IReadOnlySignal<bool> canGoBack, Action blocked)
-    {
-        ArgumentNullException.ThrowIfNull(canGoBack);
-        ArgumentNullException.ThrowIfNull(blocked);
-        RequireScope(nameof(GuardBack));
-        if (!PageOf.TryUse(out PageGuards? page))
-        {
-            throw new InvalidOperationException("GuardBack is called in a page of a page stack; the current scope is in none.");
-        }
-
-        var guard = new BackGuard(canGoBack, blocked);
-        page.Guards.Add(guard);
-        Scope.OnCleanup(() => page.Guards.Remove(guard));
-    }
-
-    /// <summary>
-    /// One page stack: its pages, the guards of each page made, and the stack it shows them on.
+    /// One page stack: its pages and the stack it shows them on.
     /// </summary>
     /// <typeparam name="T">The type of a page.</typeparam>
     /// <typeparam name="TKey">The type of a page's key.</typeparam>
@@ -75,8 +48,6 @@ public static partial class Primitive
         where TKey : notnull
     {
         private static readonly EqualityComparer<TKey> Keys = EqualityComparer<TKey>.Default;
-
-        private readonly Dictionary<TKey, PageGuards> _guards = [];
 
         public Element Build(Func<IReadOnlySignal<T>, Element> content)
         {
@@ -89,7 +60,7 @@ public static partial class Primitive
                 pages,
                 key,
                 last,
-                item => Page(item, content),
+                content,
                 options: null,
                 motionOf: options is null ? null : MotionOf,
                 focusOnEveryShow: true
@@ -98,16 +69,6 @@ public static partial class Primitive
                 .Element.PartKeyContext(PrimitiveKeyBindings.PageStackContext)
                 .OnActionsOf<PageStackActions.GoBack>(Act, _ => pages.Get().Count > 1)
                 .On(PointerEventKind.Down, EventPhase.Bubble, Down);
-        }
-
-        // A page's content, with its guards found by GuardBack.
-        private Element Page(IReadOnlySignal<T> item, Func<IReadOnlySignal<T>, Element> content)
-        {
-            TKey k = key(item.Get());
-            var page = new PageGuards();
-            _guards[k] = page;
-            Scope.OnCleanup(() => _guards.Remove(k));
-            return PageOf.Provide(page, () => content(item), "Page");
         }
 
         // A new last page that was in the list before goes back; a new one goes on.
@@ -147,18 +108,13 @@ public static partial class Primitive
             }
         }
 
-        // Takes the last page off unless a guard stops it; false when there is no page below the last.
+        // Takes the last page off; false when there is no page below the last.
         private bool GoBack()
         {
             IReadOnlyList<T> list = pages.Get();
             if (list.Count < 2)
             {
                 return false;
-            }
-
-            if (_guards.TryGetValue(key(list[^1]), out PageGuards? page) && page.Stops())
-            {
-                return true;
             }
 
             var next = new T[list.Count - 1];
@@ -171,29 +127,4 @@ public static partial class Primitive
             return true;
         }
     }
-
-    // The guards a page's content added (GuardBack).
-    private sealed class PageGuards
-    {
-        public List<BackGuard> Guards { get; } = [];
-
-        // Whether a guard stops going back now; each guard that does is told.
-        public bool Stops()
-        {
-            bool stops = false;
-            for (int i = 0; i < Guards.Count; i++)
-            {
-                BackGuard guard = Guards[i];
-                if (!guard.CanGoBack.Get())
-                {
-                    stops = true;
-                    guard.Blocked();
-                }
-            }
-
-            return stops;
-        }
-    }
-
-    private sealed record BackGuard(IReadOnlySignal<bool> CanGoBack, Action Blocked);
 }

@@ -7,8 +7,8 @@ namespace XylemUI.Primitives;
 public static class PageStackActions
 {
     /// <summary>
-    /// Goes back to the page below the last one, unless a guard of the last page stops it (<see cref="Primitive.GuardBack"/>); the
-    /// default of Alt+Left and the browser's back key. A stack of one page leaves the key to the stacks around it.
+    /// Goes back to the page below the last one; the default of Alt+Left and the browser's back key. A stack of one page leaves the
+    /// key to the stacks around it.
     /// </summary>
     [Action("pagestack::GoBack")]
     public sealed class GoBack : IAction;
