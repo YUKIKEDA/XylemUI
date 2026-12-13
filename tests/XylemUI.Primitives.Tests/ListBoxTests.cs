@@ -126,24 +126,30 @@ public sealed partial class ListBoxTests
     }
 
     /// <summary>
-    /// The keys pass the rows that cannot be chosen and stop at the ends; a row that cannot be chosen is disabled.
+    /// The keys pass the rows that cannot be chosen and stop at the ends, in a list that selects and in one that does not; a row
+    /// that cannot be chosen is disabled.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A single list whose items i1, i2, and i99 cannot be chosen, its first row focused.
+    /// - A list of the mode (Single or None) whose items i1, i2, and i99 cannot be chosen, its first row focused.
     ///
     /// Steps:
     /// - Read whether the row of i1 is disabled. Down, Up, Up, End, PageDown, Home, PageUp; read after each.
     ///
     /// Expected:
-    /// - Disabled. i3 [i3]; i0 [i0]; i0 [i0]; i98 [i98]; i98 [i98] (i99 cannot be chosen); i0 [i0]; i0 [i0].
+    /// - Disabled. The focus goes to i3, i0, i0, i98, i98 (i99 cannot be chosen), i0, i0; a single list selects the row focused
+    ///   ("i3 [i3]"), and a list of None selects nothing ("i3 []").
     /// </remarks>
+    /// <param name="mode">The mode.</param>
+    /// <param name="expected">The focused row and the selection after each key.</param>
     /// <returns>A task that completes when the test ends.</returns>
-    [UiFact]
-    public async Task Keys_PassRowsThatCannotBeChosen_AndStopAtTheEnds()
+    [UiTheory]
+    [InlineData(SelectionMode.Single, new[] { "i3 [i3]", "i0 [i0]", "i0 [i0]", "i98 [i98]", "i98 [i98]", "i0 [i0]", "i0 [i0]" })]
+    [InlineData(SelectionMode.None, new[] { "i3 []", "i0 []", "i0 []", "i98 []", "i98 []", "i0 []", "i0 []" })]
+    public async Task Keys_PassRowsThatCannotBeChosen_AndStopAtTheEnds(SelectionMode mode, string[] expected)
     {
         await using Scene scene = await Scene.StartAsync(
-            SelectionMode.Single,
+            mode,
             new ListBoxOptions<string, string> { IsEnabled = s => s is not ("i1" or "i2" or "i99") }
         );
 
@@ -160,7 +166,7 @@ public sealed partial class ListBoxTests
         );
 
         Assert.True(disabled);
-        Assert.Equal(["i3 [i3]", "i0 [i0]", "i0 [i0]", "i98 [i98]", "i98 [i98]", "i0 [i0]", "i0 [i0]"], seen);
+        Assert.Equal(expected, seen);
     }
 
     /// <summary>
@@ -598,6 +604,7 @@ public sealed partial class ListBoxTests
     [InlineData(SelectionMode.Multiple, "i9 i3", Key.Home, KeyModifiers.Control | KeyModifiers.Shift, "i0 [i0 i1 i2 i3 i9]")]
     [InlineData(SelectionMode.Multiple, "i97", Key.End, KeyModifiers.Shift, "i99 [i97 i98 i99]")]
     [InlineData(SelectionMode.Multiple, "i3", Key.PageUp, KeyModifiers.Shift, "i0 [i0 i1 i2 i3]")]
+    [InlineData(SelectionMode.Multiple, "i20 i5", Key.PageDown, KeyModifiers.Shift, "i15 [i5 i6 i7 i8 i9 i10 i11 i12 i13 i14 i15 i20]")]
     [InlineData(SelectionMode.Multiple, "i5", Key.Space, KeyModifiers.None, "i5 []")]
     [InlineData(SelectionMode.Multiple, "i5", Key.Space, KeyModifiers.Control, "i5 []")]
     [InlineData(SelectionMode.Multiple, "i8 i3", Key.Space, KeyModifiers.Shift, "i5 [i3 i4 i5 i8]")]
