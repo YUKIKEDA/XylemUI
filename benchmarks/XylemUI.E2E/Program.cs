@@ -130,6 +130,9 @@
 //                              and of a key, the bytes per frame, and the layouts (row B2a)
 //   scrollbar                  no window: a drag of the Fluent scroll bar's thumb over 10,000 rows of VirtualFor: the input, layout,
 //                              and frame stages, the bytes per frame, and the frames that lay the bar out (row B10, ScrollBarCost.cs)
+//   annotated-bar              no window: an annotated scroll bar with 50 labels and 10,000 marks: the layouts and bytes of wheel
+//                              frames and of the detail label's moves, the time to join the marks again, and the frame stage beside
+//                              a plain bar's (row B10, AnnotatedBarCost.cs)
 //   selection                  no window: row B2a's Fluent parts over the todo sample: the input, layout, and frame stages of
 //                              drags and keys, the bytes per frame with a drag's press and move frames apart, and the layouts
 //   card-hover                 no window: 20 selectable Fluent cards over the todo sample: the input, layout, and frame stages
@@ -367,6 +370,7 @@ return scenario switch
     "page-stack" => PageStackCost.Run(),
     "slider" => SliderCost.Run(),
     "scrollbar" => ScrollBarCost.Run(),
+    "annotated-bar" => AnnotatedBarCost.Run(),
     "selection" => SelectionCost.Run(),
     "card-hover" => CardHoverCost.Run(),
     "viewbox" => ViewboxCost.Run(),
