@@ -435,7 +435,7 @@ public sealed class FluentCalendarTests
 
     /// <summary>
     /// The pointer over a cell and its press set the hovered and the pressed states, which take the app's looks of CalendarStyle: the
-    /// hover on a plain day only, the press on a plain day and on a day chosen, and neither on today (CalendarStyle's remarks).
+    /// hover and the press on a plain day only, neither on a day chosen nor on today (CalendarStyle's remarks).
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -448,7 +448,7 @@ public sealed class FluentCalendarTests
     ///
     /// Expected:
     /// - Each content hovered and then pressed.
-    /// - 01-12: no hover look, the blue press; 01-01: neither; 01-13: the red hover and the blue press.
+    /// - 01-12 and 01-01: neither look; 01-13: the red hover and the blue press.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -484,9 +484,55 @@ public sealed class FluentCalendarTests
 
         PaintStyle red = new() { Background = Red };
         PaintStyle press = new() { Background = blue };
-        Assert.Equal((true, default(PaintStyle), true, press), seen[0]);
+        Assert.Equal((true, default(PaintStyle), true, default(PaintStyle)), seen[0]);
         Assert.Equal((true, default(PaintStyle), true, default(PaintStyle)), seen[1]);
         Assert.Equal((true, red, true, press), seen[2]);
+    }
+
+    /// <summary>
+    /// A press on a day chosen leaves it in colorBrandBackgroundInvertedSelected, as Fluent v9's, while a press on a plain day lays
+    /// colorBrandBackgroundInvertedPressed over it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, in "en", of a calendar of one day with 2000-01-12 chosen, with the theme's looks.
+    ///
+    /// Steps:
+    /// - For 01-12 (chosen), then 01-13 (plain): move the pointer to the cell's center, press the button down, pump, read the
+    ///   content's pressed state, its press look, its background, and its text color; release it.
+    ///
+    /// Expected:
+    /// - 01-12 pressed, no press look, colorBrandBackgroundInvertedSelected with colorNeutralForeground1Static.
+    /// - 01-13 pressed, the press look colorBrandBackgroundInvertedPressed with colorNeutralForeground1Static.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Press_LeavesADayChosenInItsColor()
+    {
+        FluentColors c = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null).Colors;
+        Signal<DateOnly?> value = Signal.Create<DateOnly?>(new DateOnly(2000, 1, 12));
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Fluent.Calendar(value), English(Light));
+        _ = app.PumpAndSettle();
+        List<(bool Pressed, PaintStyle? PressLook, Paint? Background, Color? Foreground)> seen = [];
+
+        foreach (int day in (int[])[12, 13])
+        {
+            Handle<UiNode> content = app.Tree.Nodes.GetRef(Day(app, new DateOnly(2000, 1, day))).FirstChild;
+            (int x, int y) = app.CenterOf(new Element(app.Tree, content));
+            app.Pointer.Move(x, y);
+            app.Pointer.Down();
+            _ = app.PumpAndSettle();
+            ref UiNode node = ref app.Tree.Nodes.GetRef(content);
+            seen.Add(((node.Pseudo & PseudoState.Pressed) != 0, node.Visual!.States!.Pressed, node.Visual!.Background, node.Visual!.Foreground));
+            app.Pointer.Up();
+            _ = app.PumpAndSettle();
+        }
+
+        Assert.Equal((true, default(PaintStyle), (Paint?)c.ColorBrandBackgroundInvertedSelected, (Color?)c.ColorNeutralForeground1Static), seen[0]);
+        Assert.Equal(
+            (true, new PaintStyle { Background = c.ColorBrandBackgroundInvertedPressed, Foreground = c.ColorNeutralForeground1Static }),
+            (seen[1].Pressed, seen[1].PressLook)
+        );
     }
 
     private static HeadlessOptions English(SystemAppearance appearance) => Options(appearance) with { SupportedLocales = [CldrLocales.En] };

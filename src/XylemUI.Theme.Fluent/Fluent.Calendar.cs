@@ -292,9 +292,8 @@ public static partial class Fluent
         // chosen colorBrandBackgroundInvertedSelected with colorNeutralForeground1Static, and a stroke of colorBrandStroke1 on a day
         // chosen alone or at a range's end; today colorBrandBackground with colorNeutralForegroundOnBrand and semibold, a day's in a
         // circle (WinUI's today fills the day's circle, CalendarViewBaseItemChrome.cpp lines 2102 to 2115); the hover and the press
-        // colorBrandBackgroundInvertedHover and Pressed, on a cell that can be pressed. Fluent v9's chosen cell keeps its color under
-        // both (useCalendarDayGridStyles.styles.ts lines 119 to 127 at microsoft/fluentui 1f59fc2); here the press lies over a day
-        // chosen too, since a press there still acts (CalendarStyle's remarks).
+        // colorBrandBackgroundInvertedHover and Pressed, on a cell that can be pressed. A chosen cell keeps its color under both, as
+        // Fluent v9's (useCalendarDayGridStyles.styles.ts lines 119 to 126 at microsoft/fluentui 1f59fc2).
         private void DressCell(Element box, CalendarDayState state, FluentTheme theme, bool day)
         {
             FluentColors c = theme.Colors;
@@ -363,9 +362,9 @@ public static partial class Fluent
             var pressed = new PaintStyle { Background = c.ColorBrandBackgroundInvertedPressed, Foreground = c.ColorNeutralForeground1Static };
             PaintStyle still = default;
 
-            // The hover leaves a day chosen as it is, as Fluent v9's, and today; the press leaves only today (CalendarStyle's remarks).
-            _ = box.Hovered(pressable && !state.IsSelected && !state.IsToday ? _style?.Hovered ?? hovered : still)
-                .Pressed(pressable && !state.IsToday ? _style?.Pressed ?? pressed : still);
+            // The hover and the press leave a day chosen and today as they are, as Fluent v9's (CalendarStyle's remarks).
+            bool lies = pressable && !state.IsSelected && !state.IsToday;
+            _ = box.Hovered(lies ? _style?.Hovered ?? hovered : still).Pressed(lies ? _style?.Pressed ?? pressed : still);
         }
 
         // The theme's look of a state over the one below, and the app's over the theme's: a value set wins.

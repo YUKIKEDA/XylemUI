@@ -6,14 +6,14 @@ namespace XylemUI.Theme.Fluent;
 /// What an app sets of a Fluent calendar's look (design §13.1, "The date and time group", "テーマ"; §13.2, "アプリが重ねた見た目"): a
 /// value that is set wins over the theme's, also after the theme changes; <see langword="null"/> takes the theme's. The looks of a
 /// cell's state lie over its own in this order, the later winning: outside the month or disabled, then inside a range or chosen,
-/// then today. Hovered and pressed lie over all of them while the pointer is over a cell that can be pressed: hovered not on a day
-/// chosen or today, pressed not on today.
+/// then today. Hovered and pressed lie over all of them while the pointer is over a cell that can be pressed and is neither chosen
+/// nor today.
 /// </summary>
 /// <remarks>
-/// A day chosen keeps the pressed look, unlike Fluent v9's: there the chosen cell keeps <c>colorBrandBackgroundInvertedSelected</c>
-/// under its hover and pressed classes (<c>useCalendarDayGridStyles.styles.ts</c> lines 119 to 127 at microsoft/fluentui 1f59fc2).
-/// A press on a chosen day still acts: it chooses the day again (and closes a date picker), starts a new range, or takes the day out
-/// of several, and the pressed look shows that the press was taken. The hover stays off a chosen day, as on Fluent v9's.
+/// A day chosen keeps its chosen look under the hover and the press, as Fluent v9's: there the chosen cell keeps
+/// <c>colorBrandBackgroundInvertedSelected</c> under its hover and pressed classes (<c>useCalendarDayGridStyles.styles.ts</c> lines
+/// 119 to 126 at microsoft/fluentui 1f59fc2). A press on a chosen day still acts: it chooses the day again (and closes a date
+/// picker), starts a new range, or takes the day out of several.
 /// </remarks>
 public sealed record CalendarStyle
 {
