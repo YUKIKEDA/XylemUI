@@ -324,6 +324,36 @@ public sealed class TabStripTests
     }
 
     /// <summary>
+    /// A tab is hidden when an ancestor hides it, too: with the tabs' list hidden, no tab can be chosen, so when the selected tab's
+    /// item leaves, the item after it is taken whether its own tab is hidden or not.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Tabs "a" to "e", "b" selected; "c"'s tab hidden by its style, and the list that holds the tabs hidden by its style.
+    ///
+    /// Steps:
+    /// - Remove "b"; read.
+    ///
+    /// Expected:
+    /// - c: no tab can be chosen, so the nearest after is taken (the second pass of the neighbours). Reading the tab's own mark alone,
+    ///   "d" would seem shown and be taken.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ItemsChange_AHiddenAncestorHidesEveryTab()
+    {
+        await using Scene scene = await Scene.StartAsync(new TabStripOptions<string>(), "b", ["a", "b", "c", "d", "e"]);
+
+        scene.SetHidden(scene.Tabs["c"], true);
+        scene.SetHidden(scene.List, true);
+        _ = scene.App.PumpAndSettle();
+        scene.Items.Set(["a", "c", "d", "e"]);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal("c", scene.Selected.Peek());
+    }
+
+    /// <summary>
     /// Assistive technology reads a set of tabs that requires a selection and runs the strip's way, and each tab with its place in
     /// the set and whether it is selected; the number of tabs is on the strip's node, where each tab's count is read (design §4.4.1,
     /// "The count on the container"); the places and the number follow the items.
