@@ -258,7 +258,7 @@ public sealed partial class Win32PlatformWindowTests
     public void Constructor_RefusesAValueThatIsNoTitleBar() =>
         ui.Invoke(() =>
         {
-            var settings = new Win32PlatformSettings();
+            using var settings = new Win32PlatformSettings();
             using var core = new WindowCore(null, settings, null, null, null, null);
 
             Exception? undefined = Record.Exception(() =>

@@ -60,7 +60,7 @@ public sealed class UiLanguagesTests(UiThreadFixture ui)
 
                 // A new array at each read, as Windows' reader gives: a list equal in its tags is the same list.
                 Win32PlatformSettings.UiLanguagesReader = () => [.. languages];
-                var settings = new Win32PlatformSettings();
+                using var settings = new Win32PlatformSettings();
                 using var first = new Win32Window("languages 1", 200, 100) { SettingsMessageReceived = settings.ReadAgain };
                 using var second = new Win32Window("languages 2", 200, 100) { SettingsMessageReceived = settings.ReadAgain };
                 var notices = new List<PlatformSettingsChanges>();

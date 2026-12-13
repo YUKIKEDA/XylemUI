@@ -47,7 +47,7 @@ public sealed class Win32PlatformSettingsTests(UiThreadFixture ui)
                 Win32PlatformSettings.TextEditingReader = _ => editing;
                 Win32PlatformSettings.UiLanguagesReader = () => languages;
                 Win32PlatformSettings.Use24HourFormatReader = _ => use24HourForm;
-                var settings = new Win32PlatformSettings();
+                using var settings = new Win32PlatformSettings();
                 using var first = new Win32Window("settings 1", 200, 100) { SettingsMessageReceived = settings.ReadAgain };
                 using var second = new Win32Window("settings 2", 200, 100) { SettingsMessageReceived = settings.ReadAgain };
                 var notices = new List<PlatformSettingsChanges>();
@@ -108,7 +108,7 @@ public sealed class Win32PlatformSettingsTests(UiThreadFixture ui)
                 bool use24HourForm = false;
                 Win32PlatformSettings.ReducesMotionReader = _ => reduces;
                 Win32PlatformSettings.Use24HourFormatReader = _ => use24HourForm;
-                var settings = new Win32PlatformSettings();
+                using var settings = new Win32PlatformSettings();
                 var notices = new List<PlatformSettingsChanges>();
                 settings.Changed += notices.Add;
 
@@ -161,7 +161,7 @@ public sealed class Win32PlatformSettingsTests(UiThreadFixture ui)
                 Win32PlatformSettings.TextEditingReader = static _ => TextEditingSettings.Default;
                 Win32PlatformSettings.UiLanguagesReader = static () => ["ja-JP"];
                 Win32PlatformSettings.Use24HourFormatReader = static _ => false;
-                var settings = new Win32PlatformSettings();
+                using var settings = new Win32PlatformSettings();
                 var notices = new List<PlatformSettingsChanges>();
                 settings.Changed += notices.Add;
                 Win32PlatformSettings.ReducesMotionReader = static _ => true;
@@ -211,7 +211,7 @@ public sealed class Win32PlatformSettingsTests(UiThreadFixture ui)
             {
                 SystemAppearance current = default;
                 Win32PlatformSettings.AppearanceReader = _ => current;
-                var settings = new Win32PlatformSettings();
+                using var settings = new Win32PlatformSettings();
                 var notices = new List<PlatformSettingsChanges>();
                 settings.Changed += notices.Add;
                 var dark = new SystemAppearance(ColorScheme.Dark, false, Color.FromRgb(0x0078D4), null);
@@ -266,7 +266,7 @@ public sealed class Win32PlatformSettingsTests(UiThreadFixture ui)
                     befores.Add(before);
                     return current;
                 };
-                var settings = new Win32PlatformSettings();
+                using var settings = new Win32PlatformSettings();
                 var notices = new List<PlatformSettingsChanges>();
                 settings.Changed += notices.Add;
 
@@ -319,7 +319,7 @@ public sealed class Win32PlatformSettingsTests(UiThreadFixture ui)
                     befores.Add(before);
                     return current;
                 };
-                var settings = new Win32PlatformSettings();
+                using var settings = new Win32PlatformSettings();
                 var notices = new List<PlatformSettingsChanges>();
                 settings.Changed += notices.Add;
 
@@ -373,7 +373,7 @@ public sealed class Win32PlatformSettingsTests(UiThreadFixture ui)
                     reads++;
                     return current;
                 };
-                var settings = new Win32PlatformSettings();
+                using var settings = new Win32PlatformSettings();
                 using var window = new Win32Window("appearance", 200, 100) { SettingsMessageReceived = settings.ReadAgain };
                 var notices = new List<PlatformSettingsChanges>();
                 settings.Changed += notices.Add;
@@ -422,6 +422,7 @@ public sealed class Win32PlatformSettingsTests(UiThreadFixture ui)
 
         worker.Start();
         worker.Join();
+        ui.Invoke(settings!.Dispose);
 
         _ = Assert.IsType<InvalidOperationException>(thrown);
     }
