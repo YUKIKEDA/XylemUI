@@ -3014,6 +3014,15 @@ Rejected:
   - Primitives の部品は棒を付けず、テーマの部品だけが付ける（WinUI のテンプレートの形。Primitives だけを使うアプリに a11y の節とドラッグが出ない。問い 15）
   - OS の設定を `ScrollBarSettings` の record にまとめる（今読む値は 1 つで、ほかの設定と同じく bool で足りる。問い 16）
 
+Decision（実装の 5 つ目の PR の問い 1〜3、既にある部品に棒を付けること。2026-12-13 にオーナーが 3 問とも推奨の (a) を選んで決定。記録は [Issue #1310 のコメント 7672277094](https://github.com/YUKIKEDA/XylemUI/issues/1310#issuecomment-7672277094)）:
+  部品の options は `ScrollBarOptions? ScrollBars` を持つ。軸が `Scroll` の箱を持つ Primitive は、ダイアログの本文と列の表示の横の軸を含め、どれも棒を付ける。複数行の TextField は縦の軸を `Scroll` にして棒を付ける。
+Reason:
+  XylemUI の棒の見た目は `ScrollBarOptions` の関数で渡すので、見せ方だけを受ける口では Fluent もほかのテーマも見た目を付けられない。Flutter 3.47.8 はデスクトップでスクロールする箱すべてに棒を付け（`widgets/scroll_configuration.dart` 160〜168 行目）、棒が無いとホイールの無いポインタでは本文の下に届かない。複数行の欄は、Avalonia 12.1.4 の TextBox と Flutter の複数行の欄と同じく、ホイールでも動くべきである。
+Rejected:
+  - 部品の options に `ScrollBarVisibility` だけを足し、見た目は Theme.Fluent が internal の口で入れる（Fluent 以外のテーマとアプリが見た目を付けられない。問い 1）
+  - 棒を付ける部品を問い 15 の一覧に限る（ダイアログの本文と列の表示の横の軸に棒が無く、ホイールの無いポインタで届かない。WinUI の ContentDialog は本文の棒を Disabled にする、`controls/dev/CommonStyles/ContentDialog_themeresources.xaml` 232 行目。問い 2）
+  - 複数行の TextField の縦の軸を `Hidden` のままにし、`ScrollBars` が `Hidden` の軸にも棒を付ける（棒では動くがホイールでは動かない。WinUI の TextBox は既定で棒を隠す、`controls/dev/CommonStyles/TextBox_themeresources.xaml` 189〜190 行目。問い 3）
+
 Decision（実装の 4 つ目の PR の問い 1〜5、Theme.Fluent の棒の見た目。2026-12-13 にオーナーが 5 問とも推奨の (a) を選んで決定。記録は [Issue #1310 のコメント 7669714737](https://github.com/YUKIKEDA/XylemUI/issues/1310#issuecomment-7669714737)）:
   `Fluent.ScrollBarOptions(visibility, style)` が溝・つまみ・矢印を埋めた `ScrollBarOptions` を返す。つまみは WinUI の `ControlStrongFillColorDefault`、溝は in-app Acrylic の FallbackColor、つまみの太さは縁を引いた見える太さ（細い時 2 画素、広がった時 6 画素）、矢印は同梱の Fluent System Icons の Caret の Filled 12 を 8 画素で描く（設計書 §13.1「スクロールの組」の「Theme.Fluent の見た目」）。
 Reason:
