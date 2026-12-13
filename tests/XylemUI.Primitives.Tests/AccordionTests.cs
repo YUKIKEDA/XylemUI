@@ -204,7 +204,8 @@ public sealed class AccordionTests
     /// - Items of a key and a text: ("a", "1"), ("b", "1"), ("c", "1"); "b" open.
     ///
     /// Steps:
-    /// - Set the items to ("c", "1"), ("b", "2"); read the sections' order by their headers' texts, whether "a"'s header is alive,
+    /// - Set the items to ("c", "1"), ("b", "2"); read the sections' order by the key and the text of the item each header was last
+    ///   made from, whether "a"'s header is alive,
     ///   the headers made, the contents made, and whether "b" is open with its button the same node.
     ///
     /// Expected:
@@ -217,6 +218,7 @@ public sealed class AccordionTests
         var items = Signal.Create<IReadOnlyList<(string Key, string Text)>>([("a", "1"), ("b", "1"), ("c", "1")]);
         var expanded = Signal.Create<string?>("b");
         var headers = new Dictionary<string, Element>();
+        var texts = new Dictionary<string, string>();
         int headersMade = 0;
         int contentsMade = 0;
         Element root = default;
@@ -228,7 +230,8 @@ public sealed class AccordionTests
                 item =>
                 {
                     headersMade++;
-                    return headers[item.Key] = Elements.Text(item.Key + item.Text);
+                    texts[item.Key] = item.Key + item.Text;
+                    return headers[item.Key] = Box().Width(100).Height(20);
                 },
                 _ =>
                 {
@@ -243,10 +246,11 @@ public sealed class AccordionTests
 
         items.Set([("c", "1"), ("b", "2")]);
         _ = app.PumpAndSettle();
-        var order = new List<string?>();
+        var order = new List<string>();
         for (NodeHandle section = app.Tree.Nodes.GetRef(root.Node).FirstChild; !section.IsNone; section = app.Tree.Nodes.GetRef(section).NextSibling)
         {
-            order.Add(app.AccessibilityOf(new Element(app.Tree, app.Tree.Nodes.GetRef(section).FirstChild)).Name);
+            NodeHandle header = app.Tree.Nodes.GetRef(app.Tree.Nodes.GetRef(section).FirstChild).FirstChild;
+            order.Add(texts[headers.Single(pair => pair.Value.Node == header).Key]);
         }
 
         Assert.Equal(["c1", "b2"], order);

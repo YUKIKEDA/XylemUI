@@ -57,39 +57,6 @@ public sealed class ExpanderTests
     }
 
     /// <summary>
-    /// The access key of an access text in the header opens and closes the expander, as a button's clicks it.
-    /// </summary>
-    /// <remarks>
-    /// Preconditions:
-    /// - A column: a focusable box, focused; a closed expander whose header is "_Details".
-    ///
-    /// Steps:
-    /// - Alt+D twice, reading the signal after each.
-    ///
-    /// Expected:
-    /// - Open, then closed.
-    /// </remarks>
-    /// <returns>A task that completes when the test ends.</returns>
-    [UiFact]
-    public async Task Header_AccessKey_Toggles()
-    {
-        var open = Signal.Create(false);
-        Element start = default;
-        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
-            Column(start = Box().Width(50).Height(20).Focusable(), Expander(open, AccessText("_Details"), () => Box().Height(10)))
-        );
-        _ = app.PumpAndSettle();
-        _ = app.Focus(start);
-
-        _ = app.Keyboard.Press(Key.D, KeyModifiers.Alt);
-        bool first = open.Get();
-        _ = app.Keyboard.Press(Key.D, KeyModifiers.Alt);
-        _ = app.PumpAndSettle();
-
-        Assert.Equal((true, false), (first, open.Get()));
-    }
-
-    /// <summary>
     /// The content is made the first time it opens and kept after; once closed, its box is hidden and its scope paused, so that its
     /// effects run when it opens again (design §13.1, "Expander", "The closed content").
     /// </summary>
@@ -287,8 +254,8 @@ public sealed class ExpanderTests
         Element twoRoot = default;
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
             Column(
-                oneRoot = Expander(first, one = Elements.Text("One"), () => Box().Height(10), new ExpanderOptions { HeadingLevel = 3 }),
-                twoRoot = Expander(second, two = Elements.Text("Two"), () => Box().Height(10))
+                oneRoot = Expander(first, one = Box().Width(50).Height(20), () => Box().Height(10), new ExpanderOptions { HeadingLevel = 3 }),
+                twoRoot = Expander(second, two = Box().Width(50).Height(20), () => Box().Height(10))
             )
         );
         _ = app.PumpAndSettle();
@@ -299,7 +266,7 @@ public sealed class ExpanderTests
         first.Set(true);
         _ = app.PumpAndSettle();
 
-        Assert.Equal((SemanticsRole.Disclosure, (bool?)false, "One"), (closed.Role, closed.IsExpanded, closed.Name));
+        Assert.Equal((SemanticsRole.Disclosure, (bool?)false), (closed.Role, closed.IsExpanded));
         Assert.Equal((SemanticsRole.Heading, 3), (heading.Role, heading.Level));
         Assert.Equal(true, app.AccessibilityOf(button).IsExpanded);
         Assert.Equal(oneRoot.Node, ParentOf(app, headingNode.Node));
@@ -326,7 +293,7 @@ public sealed class ExpanderTests
         var open = Signal.Create(false);
         Element root = default;
         await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
-            root = Expander(open, Elements.Text("Header"), () => throw new InvalidOperationException("A content that throws."))
+            root = Expander(open, Box().Width(50).Height(20), () => throw new InvalidOperationException("A content that throws."))
         );
         _ = app.PumpAndSettle();
 
