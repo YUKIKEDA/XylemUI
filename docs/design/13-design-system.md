@@ -1908,13 +1908,13 @@ public sealed record TabOverviewOptions
   - 設計の 3 つ目の PR は、この PR のレビューが挙げた、まだ書いていない動きも、上流を読んで書く: 上の形での見出し・区切り・`FooterItems`・`PaneHeader`・`PaneFooter` の置き方、TabOverview のポインタの押下、探す欄と `CreateTab` のボタンの a11y
 - **名前のある行が決めること:** 項目ごとのあふれる優先の順は行 B8 の設計の PR、ページの積み重ねと戻るボタンは行 NS1、右から左の左右の入れ替えは行 P03b、NVDA での読み上げは行 Q27、AccessKit の LandmarkType は行 AX2 で出る
 
-**ページの積み重ね（行 NS1。Grill は 11 巡目（Issue #918）と、行 NS1 の Grill の 1 巡目（Issue #1325））:** ページを積んで進み、戻るボタンと戻るキーで前のページへ戻る部品である。ナビゲーションの組（行 B5）の NavigationView には入れない（11 巡目）。NavigationView の各中身の中に置く（上の「ナビゲーションの組」の「中身」）。1 巡目の 12 の問いは、2026-12-13 にオーナーがすべて推奨のとおりに決めた（[記録](https://github.com/YUKIKEDA/XylemUI/issues/1325#issuecomment-7665019495)。エージェントの書き起こしである）。PR #1328 のレビューで問い直した問 13〜16 も、同じ日にオーナーがすべて推奨のとおりに決めた（[記録](https://github.com/YUKIKEDA/XylemUI/issues/1325#issuecomment-7665329032)。Issue の記録を正とする）。2 つの記録が書き起こしのとおりだという確認は、コーディネーターのエージェントの申告で、オーナー本人の言葉は記録に無い（PR #1328 の再レビューの B3）。下では、その項に「問 N で決定」と書く。問 16（名前、見分け方、分け方をまとめて「提案のとおり」）は束ねた問いだったので、決定とは見ず、問 17〜21 として代案を付けて聞き直している（再レビューの B5）。その項には「提案、問 N」と書く。
+**ページの積み重ね（行 NS1。Grill は 11 巡目（Issue #918）と、行 NS1 の Grill の 1 巡目（Issue #1325））:** ページを積んで進み、戻るボタンと戻るキーで前のページへ戻る部品である。ナビゲーションの組（行 B5）の NavigationView には入れない（11 巡目）。NavigationView の各中身の中に置く（上の「ナビゲーションの組」の「中身」）。1 巡目の 12 の問いは、2026-12-13 にオーナーがすべて推奨のとおりに決めた（[記録](https://github.com/YUKIKEDA/XylemUI/issues/1325#issuecomment-7665019495)。エージェントの書き起こしである）。PR #1328 のレビューで問い直した問 13〜16 も、同じ日にオーナーがすべて推奨のとおりに決めた（[記録](https://github.com/YUKIKEDA/XylemUI/issues/1325#issuecomment-7665329032)。Issue の記録を正とする）。2 つの記録が書き起こしのとおりだという確認は、エージェントの申告である。オーナーは、セッションの中で選択肢として答えた記録を正とし、申告の形で足りると決めた（PR #1328 の再レビューの B3。[記録](https://github.com/YUKIKEDA/XylemUI/issues/1325#issuecomment-7665555556)）。下では、その項に「問 N で決定」と書く。問 16（名前、見分け方、分け方をまとめて「提案のとおり」）は束ねた問いだったので、決定とは見ず、問 17〜21 として代案を付けて聞き直した（再レビューの B5）。オーナーは同じ日に、すべて推奨のとおりに決めた（[記録](https://github.com/YUKIKEDA/XylemUI/issues/1325#issuecomment-7665555556)）。
 
 比べた版と読み方は、Flutter 3.47.8、Avalonia 12.1.4、zed v1.25.3 が手元の `.repos/` の tag（`git show HEAD:`）、WinUI が `.repos/microsoft-ui-xaml` のコミット `3f2cbed9` である。WinUI のパスは `controls/dev/` か `dxaml/xcp/dxaml/lib/` から、Flutter は `packages/flutter/lib/src/` から、Avalonia は `src/Avalonia.Controls/` から書く。
 
 ```csharp
 // XylemUI.Primitives の Primitive に足す。形（一覧を Signal で受けて Stack の上に作る）は問 1、PageStackLink でつなぐことは問 15 で決定。
-// 名前は提案（問 20）。PageStack・PageStackOptions の動き・PageStackActions・PageStackContext は、実装の作業用のブランチ
+// 名前は問 20 で決定。PageStack・PageStackOptions の動き・PageStackActions・PageStackContext は、実装の作業用のブランチ
 // （feat/1325-ns1-page-stack）で実装してコンパイルした。GuardBack・BackButton・PageStackLink・Link は、仮の本体を置いて型の検査だけを通した
 public static Element PageStack<T, TKey>(Signal<IReadOnlyList<T>> pages, Func<T, TKey> key,
     Func<IReadOnlySignal<T>, Element> content, PageStackOptions? options = null) where TKey : notnull;
@@ -1930,7 +1930,7 @@ public sealed record PageStackOptions   // 問 11・15
     public ShowMotion? PopMotion { get; init; }    // 一覧にあったページへ戻る時。null は動かさない
 }
 
-public static class PageStackActions   // 問 3。名前は提案（問 20）
+public static class PageStackActions   // 問 3・20
 {
     [Action("pagestack::GoBack")] public sealed class GoBack : IAction;
 }
@@ -1941,7 +1941,7 @@ public static class PrimitiveKeyBindings { public const string PageStackContext 
 - **決まっていること（11 巡目、Issue #918）:** 戻るボタンは行 B1 の Button を使う。この行の文言とその訳を、行 LC4 の辞書に足す。英語は Flutter の material の `backButtonTooltip`（"Back"）で、WinUI の NavigationView の戻るボタンの名前と同じである（`NavigationView/Strings/en-us/Resources.resw` 140〜141 行目）。訳は Flutter の ARB から取り込む（§4.11「取り込みの道具」）
 - **API の形（問 1 で決定）:** 宣言の形にする。ページの一覧を `Signal<IReadOnlyList<T>>` で受け、最後の項目のページを見せる。中身は行 B3 の `Stack` に、一覧と「最後の項目のキー」を渡して作る。戻るボタンと戻るキーは、一覧の最後を取り除いてシグナルに書く。Flutter の `Navigator.pages` と `onDidRemovePage`（`widgets/navigator.dart` 1586・1674 行目）の形である。履歴がアプリの値なので、NavigationView の選択（行 B5）と同じく `Signal` で持ち、保存と復元も値の読み書きで済む。採らない案は、命令の `PushAsync`・`PopAsync`（Avalonia の `Page/NavigationPage.cs` 892・953 行目）と、両方を出す形（Flutter）
   - キー（行 B3 の `Stack` に合わせた）: `Stack` と同じく `Func<T, TKey> key` を受け、ページのキーは互いに違う。ページを、一覧の中の位置ではなくキーで見分けるので、下のページを差し替えても、同じキーのページは作り直さない
-  - 空の一覧（提案、問 21）: 何も見せず、戻れない。最初のページを積むと、そのページを見せる
+  - 空の一覧（問 21 で決定）: 何も見せず、戻れない。最初のページを積むと、そのページを見せる
 - **下のページ（問 2 で決定）:** 行 B3 の `Stack` のとおり、隠して（`Hidden`）Scope を止める（`Scope.Pause`）。戻ると、離れた時の状態のまま見える。一覧から取り除いたページだけ、Scope を捨てる。Flutter のルートの `maintainState` は既定で true（`widgets/routes.dart` 2394 行目）で、Avalonia は下のページを論理の木に残す（`NavigationPage.cs` 837〜842 行目）。WinUI の Frame は既定でページをキャッシュしない（`NavigationCache.cpp` 79・102 行目の `NavigationCacheMode_Disabled`）
 - **キー（問 3・4・10・13 で決定）:**
 
@@ -1953,7 +1953,7 @@ public static class PrimitiveKeyBindings { public const string PageStackContext 
   - 進む履歴（Alt+→、XButton2）は持たない（問 4）。ページの積み重ねで、閲覧の履歴ではない。Flutter の Navigator と Avalonia の NavigationPage も持たない
   - 入れ子では、フォーカスから最も近い PageStack が受ける。戻れなければ（一覧が 1 つ）、外の PageStack へ渡す（問 10）。問 7 の口が止めた時は、止めた口の関数を呼び、外へは渡さない（問 13。問 10 の答えの「または問 7 の `can` が false」を、この答えで変えた）。渡すのは、動作のハンドラが `Propagate()` を呼ぶ形である（§7「既定のキーと動作」の行 KM2b の、部品が受けられない動作は受けずに次へ進む形。`OnActionsOf<T>` の `can` は `CanDispatch` が聞くだけで、経路は変えない）。XButton1 も、一覧が 1 つなら止めずに外へ進み、問 7 の口が止めた時は、止めた口の関数を呼んで外へは進まない（問 13）
   - 止めた時に外へ渡さないのは、内のページが保存していない入力を理由に止めている間に外の PageStack が戻ると、内のページごと入力が失われるためである（PR #1328 のレビューの B2）。Flutter の `maybePop` も、止めた時に `onPopInvokedWithResult(false)` を呼んで消費する（`widgets/navigator.dart` 5611〜5613 行目）
-  - Alt+← と `Key.BrowserBack` の文字の形（提案、問 20）: キーマップの行は `alt-left` と `back` と書く。`back` は zed の Windows のキーマップの名前である（`default-windows.json` 516 行目）。`Keystroke` の名前の表に `back`（`Key.BrowserBack`）を足す
+  - Alt+← と `Key.BrowserBack` の文字の形（問 20 で決定）: キーマップの行は `alt-left` と `back` と書く。`back` は zed の Windows のキーマップの名前である（`default-windows.json` 516 行目）。`Keystroke` の名前の表に `back`（`Key.BrowserBack`）を足す
 - **戻るボタン（問 5・6・14・15 で決定）:** PageStack とは別の部品 `BackButton` にし、アプリが置く（NavigationView の `PaneHeader` か中身の側）。最も近い PageStack を Context で探す。Flutter の `BackButton` も最も近い Navigator に `maybePop` する（`material/action_buttons.dart` 189・196 行目）。戻れない時は、見せたまま使えない状態にする。WinUI の NavigationView の `IsBackEnabled`（`NavigationView/NavigationView.idl` 246 行目）と同じで、周りの位置が動かない
   - PageStack は、Context を自分のページの中に置く。ページの外（NavigationView の `PaneHeader`）に置く戻るボタンには、アプリが `PageStackLink` を作り、`PageStackOptions.Link` と `BackButton` の `link` に同じものを渡す（問 15）。`link` を省くと Context で探す。WinUI でも、アプリが NavigationView の `BackRequested` で Frame を戻し、ボタンとスタックをアプリがつなぐ
   - 問 7 の口が止めている間も、戻るボタンは使える状態のままで、押すと止めた口の関数を呼ぶ（問 14）。Flutter の `BackButton` も、押すと `maybePop` するだけで、`PopScope` が止めていても使える（`material/action_buttons.dart` 189・196 行目）。使えない状態にするのは、戻れるページが無い時だけである（問 6）
@@ -1964,12 +1964,12 @@ public static class PrimitiveKeyBindings { public const string PageStackContext 
 - **フォーカス（問 9 で決定）:** 進むと、新しいページの最初のフォーカスできるノードへ移す。戻ると、そのページで最後にフォーカスしていたノードへ戻す。Flutter は、ルートごとの FocusScope にフォーカスを移す（`widgets/routes.dart` 1691〜1700 行目）
   - 「最初のフォーカスできるノード」（行 B3 の Stack と Tabs の、中身へフォーカスを移す形（1 巡目の 4）に合わせた）: Tab の順で最初のノードである（`FocusManager.FocusFirstIn`）。無ければ、フォーカスはどこにも移らない
   - 戻す元のノードの持ち場所（同じく行 B3 に合わせた）: `Stack` が子ごとに持つ「最後にフォーカスしていたノード」（子の `FocusIn` で書く）を使う。行 B3 の Tabs が中身へフォーカスを戻す時と同じ持ち場所である
-  - 最初に見せるページは、フォーカスを取らない（提案、問 18）。PageStack を作る時に見せるページは、まだ窓に無く、フォーカスを取れない。窓を開いた時のフォーカスは、アプリが決める
+  - 最初に見せるページは、フォーカスを取らない（問 18 で決定）。PageStack を作る時に見せるページは、まだ窓に無く、フォーカスを取れない。窓を開いた時のフォーカスは、アプリが決める
 - **動き（問 11 で決定）:** Primitives は既定で動かさず、行 B3 の `StackOptions.Motion` と同じ口を、進むと戻るで別々に受ける。値は Fluent のテーマの PR で、WinUI のページの遷移から写す。値を決めるのはこの行の 3 つ目以降の PR で、行 NS1 の中で終わる
-  - 進むか戻るか（提案、問 17）: 新しい最後のページが、前の一覧にあったら戻る（`PopMotion`）、無かったら進む（`PushMotion`）。一覧から取り除いたページは、Scope をすぐ捨てるので、戻る時に動くのは、下から出てくるページだけである
+  - 進むか戻るか（問 17 で決定）: Flutter の `DefaultTransitionDelegate` と同じに見分ける（`widgets/navigator.dart` 1228〜1229・1261〜1262 行目）。新しい最後のページが前の一覧に無ければ進む（`PushMotion`）。前の最後のページが一覧から消え、新しい最後のページが前の一覧にあれば戻る（`PopMotion`）。どちらでもない時（前の最後のページが一覧に残ったまま、別のページが最後へ動いただけの時）は、動かずにすぐ切り替える（Flutter の `markForAdd`）。一覧から取り除いたページは、Scope をすぐ捨てるので、戻る時に動くのは、下から出てくるページだけである
 - **a11y（問 12 で決定）:** PageStack は役を持たない（行 B3 の Stack と同じ）。隠したページは a11y の木から外れる。ページの変化は、フォーカスの移動で読まれる。戻るボタンは役 Button、名前は上の文言である
 - **測ること:** 1,000 ノードのページを 10 枚積んだ時の、進むと戻るのフレームの時間と割り当て（隠したページは layout も描画もしない）。戻るキーのフレームの割り当て 0
-- **実装の PR の分け方（提案、問 19。PR #1328 のレビューの O4 で見直した）:**
+- **実装の PR の分け方（問 19 で決定。PR #1328 のレビューの O4 で見直した）:**
   1. Primitives: PageStack、`PageStackOptions`（動き）、フォーカス、戻るキーのキーマップの行と XButton1（問 1〜4・9〜12）
   2. Primitives: `GuardBack`（問 7・13）
   3. Primitives: BackButton、`PageStackLink`、文言（問 5・6・14・15）。行 LC4 の辞書に `backButtonTooltip` を足す

@@ -1903,8 +1903,8 @@ Known inconsistency（PR #1262 のレビュー、2026-12-12）:
 
 ## ページの積み重ね（行 NS1）
 
-Decision（行 NS1 の Grill の 1 巡目、2026-12-13。オーナーが 12 の問いすべてを推奨のとおりに決定。記録は Issue #1325 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1325#issuecomment-7665019495 で、エージェントの書き起こし。PR #1328 のレビューで問い直した問 13〜16 も同じ日に推奨のとおりに決定。記録は https://github.com/YUKIKEDA/XylemUI/issues/1325#issuecomment-7665329032 。2 つの記録が書き起こしのとおりだという確認は、コーディネーターのエージェントの申告である）:
-  ページの一覧を `Signal<IReadOnlyList<T>>` で受け、行 B3 の `Stack` の上に作る。下のページは隠して Scope を止めて保つ。Alt+←・`Key.BrowserBack`・マウスの XButton1 で戻り、進む履歴は持たない。戻るボタンは別の部品 `BackButton` で、戻れない時は見せたまま使えない。ページは戻るのを止める口を持ち、結果は返さない。フォーカスは進むと中へ、戻ると元へ移す。入れ子では最も近い PageStack が受け、一覧が 1 つなら外へ渡す。止める口が止めた時は、その関数を呼んで外へは渡さない（問 13）。止めている間も戻るボタンは使え、押すと止めた口の関数を呼ぶ（問 14）。ページの外の戻るボタンは、アプリが作る `PageStackLink` で PageStack とつなぐ（問 15）。名前、進むか戻るかの見分け方、最初のページのフォーカス、空の一覧、実装の PR の分け方は、束ねた問 16 を代案付きで聞き直している（問 17〜21）。動きは進むと戻るで別々に受け、PageStack は a11y の役を持たない（§13.1「ページの積み重ね」）。
+Decision（行 NS1 の Grill の 1 巡目、2026-12-13。オーナーが 12 の問いすべてを推奨のとおりに決定。記録は Issue #1325 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1325#issuecomment-7665019495 で、エージェントの書き起こし。PR #1328 のレビューで問い直した問 13〜16 も同じ日に推奨のとおりに決定。記録は https://github.com/YUKIKEDA/XylemUI/issues/1325#issuecomment-7665329032 。2 つの記録が書き起こしのとおりだという確認はエージェントの申告で、オーナーが申告の形で足りると決めた。束ねた問 16 を分けた問 17〜21 も同じ日に推奨のとおりに決定。記録は https://github.com/YUKIKEDA/XylemUI/issues/1325#issuecomment-7665555556 ）:
+  ページの一覧を `Signal<IReadOnlyList<T>>` で受け、行 B3 の `Stack` の上に作る。下のページは隠して Scope を止めて保つ。Alt+←・`Key.BrowserBack`・マウスの XButton1 で戻り、進む履歴は持たない。戻るボタンは別の部品 `BackButton` で、戻れない時は見せたまま使えない。ページは戻るのを止める口を持ち、結果は返さない。フォーカスは進むと中へ、戻ると元へ移す。入れ子では最も近い PageStack が受け、一覧が 1 つなら外へ渡す。止める口が止めた時は、その関数を呼んで外へは渡さない（問 13）。止めている間も戻るボタンは使え、押すと止めた口の関数を呼ぶ（問 14）。ページの外の戻るボタンは、アプリが作る `PageStackLink` で PageStack とつなぐ（問 15）。進むか戻るかは Flutter の `DefaultTransitionDelegate` と同じに見分け、並び替えだけなら動かない（問 17）。最初に見せるページはフォーカスを取らない（問 18）。実装は 4 つの PR に分ける（問 19）。公開の名前は `PageStack`・`GuardBack`・`BackButton`・`PushMotion`／`PopMotion`・`pagestack::GoBack`・文脈 `PageStack`・キー `back`・`PageStackLink`（問 20）。空の一覧は何も見せず戻れない（問 21）。動きは進むと戻るで別々に受け、PageStack は a11y の役を持たない（§13.1「ページの積み重ね」）。
 
 Rejected:
   - 命令の形の `PushAsync`・`PopAsync`、または宣言と命令の両方を出す（Avalonia 12.1.4 の `src/Avalonia.Controls/Page/NavigationPage.cs` 892・953 行目、Flutter 3.47.8 の `Navigator.push`、`packages/flutter/lib/src/widgets/navigator.dart` 2336 行目）（履歴が部品の中に隠れ、NavigationView の選択と違う持ち方になる。保存と復元に別の口が要る。問 1）
@@ -1921,6 +1921,11 @@ Rejected:
   - 止める口が止めた時に、外の PageStack へ渡す、または関数を呼んだうえで外へも渡す（問 10 の答えの元の文言）（内のページが保存していない入力を理由に止めている間に外が戻り、内のページごと入力が失われる。Flutter の `maybePop` は止めた時に消費する、`packages/flutter/lib/src/widgets/navigator.dart` 5611〜5613 行目。問 13）
   - 止めている間は戻るボタンを使えない状態にする（WinUI の `IsBackEnabled`、`controls/dev/NavigationView/NavigationView.idl` 246 行目）（利用者が、止めた理由を聞くダイアログを出せない。Flutter の `BackButton` は止めていても使える、`material/action_buttons.dart` 189・196 行目。問 14）
   - ページの外の戻るボタンを、Context だけで探す、または Context を広く置く包み `PageStackScope` を足す（Context だけでは NavigationView の `PaneHeader` に置けない。包みは、アプリの木の形を PageStack のために変えさせる。理由はこの PR で足した推論で、上流では確かめていない。問 15）
+  - 進むか戻るかを、新しい最後のページが前の一覧にあったかだけで決める、一覧の長さで決める、またはアプリが向きを渡す（前の 2 つは、並び替えや「[a,b,c] から [a,d]」で Flutter と違う動きになる。向きを渡す形は API が 1 つ増える。Flutter は `packages/flutter/lib/src/widgets/navigator.dart` 1228〜1229・1261〜1262 行目。問 17）
+  - 最初に見せるページがフォーカスを取る（ほかの場所のフォーカスを奪うことがある。Flutter の `didAdd` の `setFirstFocus` は、囲む FocusScope にフォーカスがある時だけ効く、`packages/flutter/lib/src/widgets/routes.dart` 1697〜1700 行目。問 18）
+  - 実装を Issue の元の 3 つ（PageStack と `GuardBack` とキー、BackButton と文言、Fluent）、または Primitives 1 つと Fluent 1 つに分ける（止める口と戻るボタンを別々にレビューできない。問 19）
+  - 名前を Flutter・Avalonia・WinUI に合わせる（`Navigator`・`NavigationPage`・`Frame`、`PopScope`、`ForwardMotion`／`BackMotion`、`pagestack::Pop`、キー `browserback`、`PageStackController`）（Primitives の `Stack` と zed のキーの名前に合わせた形を選んだ。問 20）
+  - 空の一覧を誤りとして報告する（Flutter の `navigator.dart` 3807 行目）（行 B3 の `Stack` は選んだキーが無ければ何も見せず、NavigationView の中身を空にする場面で落ちない。問 21）
   - ページの変化をライブリージョンで読ませる（フォーカスの移動で新しいページが読まれ、2 回読まれる。理由はこの PR で足した推論で、上流では確かめていない。問 12）
 
 ---
