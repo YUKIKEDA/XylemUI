@@ -174,6 +174,17 @@ internal static class Roles
     public static AccessibilityInfo Button { get; } = new() { Role = SemanticsRole.Button };
 
     /// <summary>
+    /// Gets the information of an expander's header, or an accordion section's, whose content is open.
+    /// </summary>
+    public static AccessibilityInfo DisclosureOpen { get; } =
+        new() { Role = SemanticsRole.Disclosure, States = SemanticsStates.Expandable | SemanticsStates.Expanded };
+
+    /// <summary>
+    /// Gets the information of an expander's header, or an accordion section's, whose content is closed.
+    /// </summary>
+    public static AccessibilityInfo DisclosureClosed { get; } = new() { Role = SemanticsRole.Disclosure, States = SemanticsStates.Expandable };
+
+    /// <summary>
     /// Gets the information of a menu's panel.
     /// </summary>
     public static AccessibilityInfo Menu { get; } = new() { Role = SemanticsRole.Menu };
@@ -245,7 +256,7 @@ internal static class Roles
     public static AccessibilityInfo MultiselectableTree { get; } = new() { Role = SemanticsRole.Tree, States = SemanticsStates.Multiselectable };
 
     /// <summary>
-    /// Gets the information of a group of a list box with groups, named by its header (design §13.1, "Group headers").
+    /// Gets the information of a group of a list box with groups or a group box, named by its header (design §13.1, "Group headers", "GroupBox").
     /// </summary>
     public static AccessibilityInfo Group { get; } = new() { Role = SemanticsRole.Group };
 

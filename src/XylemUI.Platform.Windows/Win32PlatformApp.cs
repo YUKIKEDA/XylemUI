@@ -7,7 +7,8 @@ namespace XylemUI.Platform.Windows;
 /// rasterizers, the OS's settings, the clipboard, the URI launcher, and the window it opens (<see cref="Win32PlatformWindow"/>), one at
 /// a time until row MW1. Making it initializes OLE on the UI thread, and sets the loop's dispatcher as <see cref="UiDispatcher.Current"/>
 /// and as the thread's synchronization context, and its writer of the standard error as <see cref="ErrorReporting.StandardError"/>;
-/// disposing it puts back the dispatcher, the context, and the writer it replaced, uninitializes OLE, and disposes the fonts.
+/// disposing it puts back the dispatcher, the context, and the writer it replaced, disposes the settings, uninitializes OLE, and
+/// disposes the fonts.
 /// </summary>
 /// <remarks>
 /// The loop is <see cref="Win32MessageLoop"/>, which is static: the process has one UI thread. The exceptions that callbacks throw
@@ -91,7 +92,8 @@ internal sealed class Win32PlatformApp : IPlatformApp
     /// <inheritdoc />
     /// <remarks>
     /// Read when the host is made, and again on each <c>WM_SETTINGCHANGE</c>, <c>WM_SYSCOLORCHANGE</c>, and
-    /// <c>WM_DWMCOLORIZATIONCOLORCHANGED</c> the host's window receives.
+    /// <c>WM_DWMCOLORIZATIONCOLORCHANGED</c> the host's window receives, and on each <c>AutoHideScrollBarsChanged</c> of
+    /// <c>UISettings</c>.
     /// </remarks>
     public IPlatformSettings Settings => _settings;
 
@@ -189,8 +191,8 @@ internal sealed class Win32PlatformApp : IPlatformApp
     public void Wake() => Win32MessageLoop.Wake();
 
     /// <summary>
-    /// Puts back the dispatcher and the synchronization context that the constructor replaced, uninitializes OLE, and disposes the
-    /// fonts. A second call on the UI thread does nothing. A call off the UI thread throws and changes nothing (design §6.0).
+    /// Puts back the dispatcher and the synchronization context that the constructor replaced, disposes the settings, uninitializes
+    /// OLE, and disposes the fonts. A second call on the UI thread does nothing. A call off the UI thread throws and changes nothing (design §6.0).
     /// </summary>
     /// <remarks>
     /// The app disposes the host after the window core and the text tools made from <see cref="Fonts"/> (design §6.0, "The order
@@ -214,6 +216,9 @@ internal sealed class Win32PlatformApp : IPlatformApp
         SynchronizationContext.SetSynchronizationContext(_previousContext);
         _ = UiDispatcher.Exchange(_previousDispatcher);
         ErrorReporting.StandardError = _previousStandardError;
+
+        // Before OLE, in whose apartment the settings made their UISettings: the handler of its event is removed here.
+        _settings.Dispose();
         Com.UninitializeUiThread();
 
         // In the reverse of the order the constructor made them: the fonts were made before OLE.

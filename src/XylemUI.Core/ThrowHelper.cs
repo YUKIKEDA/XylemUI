@@ -262,4 +262,29 @@ internal static class ThrowHelper
     [StackTraceHidden]
     internal static void ThrowModalNotStandard() =>
         throw new ArgumentException("Only a popup of the standard kind (PopupShowMode.Standard) can be modal.", "options");
+
+    /// <summary>
+    /// Throws <see cref="InvalidOperationException"/> when a write would give two items of a list signal equal keys.
+    /// </summary>
+    [DoesNotReturn]
+    [StackTraceHidden]
+    internal static void ThrowDuplicateListKey() =>
+        throw new InvalidOperationException("Two items of the list would have equal keys; the list is unchanged.");
+
+    /// <summary>
+    /// Throws <see cref="ArgumentOutOfRangeException"/> for an index or a count outside a list.
+    /// </summary>
+    /// <param name="parameterName">The name of the parameter.</param>
+    [DoesNotReturn]
+    [StackTraceHidden]
+    internal static void ThrowIndexOutOfRange(string parameterName) =>
+        throw new ArgumentOutOfRangeException(parameterName, "The index or the count is outside the list.");
+
+    /// <summary>
+    /// Throws <see cref="InvalidOperationException"/> when a list signal changed while an enumerator read it.
+    /// </summary>
+    [DoesNotReturn]
+    [StackTraceHidden]
+    internal static void ThrowListChangedDuringEnumeration() =>
+        throw new InvalidOperationException("The list changed after the enumerator was made.");
 }

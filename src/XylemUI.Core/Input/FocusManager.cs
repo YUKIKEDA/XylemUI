@@ -376,9 +376,17 @@ internal sealed class FocusManager
     /// <returns>Whether a node took the focus; with none that can, nothing changes.</returns>
     internal bool FocusFirstIn(NodeHandle root)
     {
-        NodeHandle first = Next(root, backward: false, current: default);
+        NodeHandle first = FirstIn(root);
         return !first.IsNone && Focus(first);
     }
+
+    /// <summary>
+    /// Returns the first node of a subtree in the order of Tab, the subtree's root included, that <see cref="FocusFirstIn"/> would
+    /// give the focus to: the node a group box's access key focuses (design §13.1, "GroupBox").
+    /// </summary>
+    /// <param name="root">The subtree's root.</param>
+    /// <returns>The node; none when no node of the subtree can take the focus.</returns>
+    internal NodeHandle FirstIn(NodeHandle root) => Next(root, backward: false, current: default);
 
     /// <summary>
     /// Asks the next frame to scroll a node into view, whether it has the focus or not, as <see cref="RevealPending"/> scrolls the

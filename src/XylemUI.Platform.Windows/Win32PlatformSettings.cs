@@ -7,7 +7,9 @@ namespace XylemUI.Platform.Windows;
 /// The OS's settings of the Windows host (design §6.0, "OS settings"): one object of the app tier. It reads whether Windows asks for
 /// less motion, the settings a text field draws with, the user's preferred UI languages, whether the short time format is in 24-hour
 /// form, the OS's appearance, and the key repeat when it is made, and again on each <c>WM_SETTINGCHANGE</c>, <c>WM_SYSCOLORCHANGE</c>, or
-/// <c>WM_DWMCOLORIZATIONCOLORCHANGED</c> a window of the host receives (<see cref="ReadAgain"/>).
+/// <c>WM_DWMCOLORIZATIONCOLORCHANGED</c> a window of the host receives (<see cref="ReadAgain"/>). Windows sends no such message when
+/// "Always show scrollbars" changes (the owner's check on PR #1314), so the settings also read again when <c>UISettings</c>' event
+/// <c>AutoHideScrollBarsChanged</c> comes (<see cref="Win32AutoHideScrollBarsWatch"/>), until they are disposed.
 /// </summary>
 /// <remarks>
 /// The loop's message-only windows cannot receive these messages: a message-only window receives no broadcast message (Microsoft's
@@ -15,7 +17,7 @@ namespace XylemUI.Platform.Windows;
 /// the change, the others read the same values, and the change is told once. One change of Windows' appearance sent up to 10 of them
 /// in spike #888; only the reading that finds another value tells it (design §13.2, "同じ値はまとめる").
 /// </remarks>
-internal sealed unsafe class Win32PlatformSettings : IPlatformSettings
+internal sealed unsafe class Win32PlatformSettings : IPlatformSettings, IDisposable
 {
     // GetCaretBlinkTime's value for a caret that does not blink (its documentation).
     private const uint NoBlink = uint.MaxValue;
@@ -23,10 +25,24 @@ internal sealed unsafe class Win32PlatformSettings : IPlatformSettings
     private string[] _uiLanguages;
     private PlatformSettingsChanges _pending;
     private Action? _raise;
+    private nint _id;
+    private IDisposable? _autoHideWatch;
+
+    // Reads the settings whose id was posted (PostReadAgain) again, on the UI thread; settings disposed since read nothing.
+    private static readonly SendOrPostCallback ReadAgainPosted = static state =>
+    {
+        if (NativeHandleTable.TryResolve((nint)state!, out Win32PlatformSettings? settings))
+        {
+            settings.ReadAgain();
+        }
+    };
 
     /// <summary>
-    /// Initializes a new instance of the <see cref="Win32PlatformSettings"/> class: reads Windows' settings now.
+    /// Initializes a new instance of the <see cref="Win32PlatformSettings"/> class on the UI thread: reads Windows' settings now, and
+    /// adds the handler of <c>AutoHideScrollBarsChanged</c>.
     /// </summary>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
     public Win32PlatformSettings()
     {
         ReducesMotion = ReducesMotionReader(false);
@@ -36,6 +52,16 @@ internal sealed unsafe class Win32PlatformSettings : IPlatformSettings
         Appearance = AppearanceReader(default);
         KeyboardRepeat = KeyboardRepeatReader(KeyboardRepeat.Default);
         AutoHideScrollBars = AutoHideScrollBarsReader(true);
+        _id = NativeHandleTable.Register(this);
+        try
+        {
+            _autoHideWatch = AutoHideScrollBarsWatcher(_id);
+        }
+        catch
+        {
+            NativeHandleTable.Release(_id);
+            throw;
+        }
     }
 
     /// <inheritdoc/>
@@ -126,6 +152,22 @@ internal sealed unsafe class Win32PlatformSettings : IPlatformSettings
     internal static Func<bool, bool> AutoHideScrollBarsReader { get; set; } = Win32ScrollBars.ReadAutoHide;
 
     /// <summary>
+    /// Gets or sets what starts watching <c>AutoHideScrollBarsChanged</c> for the settings whose id it is given, and returns what
+    /// stops it, or <see langword="null"/> when it cannot watch; for the tests of the event without changing a setting of Windows.
+    /// The watch calls <see cref="PostReadAgain"/> with the id, from any thread.
+    /// </summary>
+    internal static Func<nint, IDisposable?> AutoHideScrollBarsWatcher { get; set; } = Win32AutoHideScrollBarsWatch.Start;
+
+    /// <summary>
+    /// Posts to the UI thread's queue the reading again (<see cref="ReadAgain"/>) of the settings whose id is given, from any thread:
+    /// the handler of <c>AutoHideScrollBarsChanged</c> calls it on a thread of the thread pool, as WinUI's handler posts to its
+    /// dispatcher (microsoft-ui-xaml <c>3f2cbed9</c>, <c>dxaml/xcp/dxaml/lib/DXamlCoreLightup.cpp</c>, lines 59 to 68). Settings
+    /// disposed before the post runs read nothing.
+    /// </summary>
+    /// <param name="id">The settings' id in <see cref="NativeHandleTable"/>.</param>
+    internal static void PostReadAgain(nint id) => Win32MessageLoop.PostFromAnyThread(ReadAgainPosted, id);
+
+    /// <summary>
     /// Reads every setting again, and raises <see cref="IPlatformSettings.Changed"/> once, marked with the values that changed,
     /// when one did; through <see cref="SynchronousRenderGuard.RunOrDefer"/>, so that during a synchronous render it runs after the
     /// render (design §2.11.1). A window of the host calls it on <c>WM_SETTINGCHANGE</c>, <c>WM_SYSCOLORCHANGE</c>, and
@@ -198,6 +240,26 @@ internal sealed unsafe class Win32PlatformSettings : IPlatformSettings
             _pending |= changes;
             SynchronousRenderGuard.RunOrDefer(_raise ??= Raise);
         }
+    }
+
+    /// <summary>
+    /// Removes the handler of <c>AutoHideScrollBarsChanged</c> and releases the settings' id, so that an event already posted reads
+    /// nothing. A second call does nothing.
+    /// </summary>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    public void Dispose()
+    {
+        UiThread.VerifyAccess();
+        if (_id == 0)
+        {
+            return;
+        }
+
+        _autoHideWatch?.Dispose();
+        _autoHideWatch = null;
+        NativeHandleTable.Release(_id);
+        _id = 0;
     }
 
     // Whether the client area's animations are off (SPI_GETCLIENTAREAANIMATION); a call that fails keeps the value before.

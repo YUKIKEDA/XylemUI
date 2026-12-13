@@ -34,7 +34,7 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
     public void Open_SetsTheSwapChainAsTheClock_DisposeSetsTheTimerBack() =>
         ui.Invoke(() =>
         {
-            var settings = new Win32PlatformSettings();
+            using var settings = new Win32PlatformSettings();
             using var core = new WindowCore(null, settings, null, null, null, null);
             var window = new Win32PlatformWindow(core, settings, "clock", 200, 100, useWarp: true);
             HANDLE clock = (HANDLE)window.Renderer.FrameLatencyWaitableObject;

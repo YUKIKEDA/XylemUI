@@ -120,6 +120,8 @@
 //                              their stages and bytes (row B3, TabsCost.cs)
 //   tabs --count <n>           n tabs of 2,001 nodes, each selected for the first time, for a trace that counts their objects (row B3)
 //   tabs --closes <n>          n scenes of twenty tabs of 2,001 nodes, each tab closed by Delete, for a trace that counts the objects of a close
+//   page-stack                 ten pages of 1,001 nodes: the frames of going on to a new page and of Alt+Left back, their stages and
+//                              bytes (row NS1, PageStackCost.cs)
 //   select                     a 10-option select over the todo sample: the frame that opens it, and its key and hover frames (row P02d2)
 //   slider                     a slider and a range slider over the todo sample: the input, layout, and frame stages of a drag move
 //                              and of a key, the bytes per frame, and the layouts (row B2a)
@@ -130,6 +132,9 @@
 //   height-factor [factor|height]  a settings screen of 3,122 nodes whose one section opens by its height factor through a signal
 //                              (factor) or by its height (height): the input, layout, and frame stages, the bytes, and the layouts
 //                              (row L14)
+//   expander                   an accordion of 20 sections of about 100 nodes that opens one, every content made, with WinUI's motion: the
+//                              input, layout, and frame stages of the frame that switches the open section and of the frames where
+//                              the two motions run, and the bytes of 1,000 switches (row B3, ExpanderCost.cs)
 //   splitview                  a split view's drag over two panes of 5,000 nodes, and its arrow, Enter, and window resize over three
 //                              panes, one keeping pixels: the input, layout, watcher, and frame stages, the bytes, and the layouts
 //                              (row B3, SplitViewCost.cs)
@@ -323,7 +328,7 @@ return scenario switch
     ),
     "menu" => MenuCost.Run(),
     "listbox" => ListBoxCost.Run(),
-    "tree" => TreeCost.Run(),
+    "tree" => args.Length > 1 ? TreeCost.Run(args[1], Number(2, 1)) : TreeCost.Run(),
     "dialog" => args.Length > 2 && args[1] == "--count" ? DialogCost.Count(args[2], Number(3, 1_000)) : DialogCost.Run(),
     "prompt" => args.Length > 2 && args[1] == "--count" ? PromptCost.Count(args[2], Number(3, 1_000)) : PromptCost.Run(),
     "datepicker" => args.Length > 1 && args[1] == "--close-parts" ? DatePickerCost.CloseParts(Number(2, 1_000))
@@ -351,10 +356,12 @@ return scenario switch
     "tabs" => args.Length > 2 && args[1] == "--count" ? TabsCost.Count(Number(2, 21))
     : args.Length > 2 && args[1] == "--closes" ? TabsCost.Closes(Number(2, 1))
     : TabsCost.Run(),
+    "page-stack" => PageStackCost.Run(),
     "slider" => SliderCost.Run(),
     "selection" => SelectionCost.Run(),
     "viewbox" => ViewboxCost.Run(),
     "height-factor" => HeightFactorCost.Run(args.Length > 1 ? args[1] : "factor"),
+    "expander" => ExpanderCost.Run(),
     "splitview" => SplitViewCost.Run(),
     "navigation" => NavigationCost.Run(args.Length > 1 && args[1] == "nosize-first"),
     "overflow" => OverflowCost.Run(),
