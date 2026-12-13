@@ -174,5 +174,10 @@ internal sealed class TestHost(bool useWarp, Func<IRenderTarget, IRenderTarget>?
 
     public void Wake() => Win32MessageLoop.Wake();
 
-    public void Dispose() => _fonts.Dispose();
+    // In Win32PlatformApp.Dispose's order: the settings remove their AutoHideScrollBarsChanged handler, then the fonts go.
+    public void Dispose()
+    {
+        _settings.Dispose();
+        _fonts.Dispose();
+    }
 }
