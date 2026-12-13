@@ -357,6 +357,185 @@ public sealed class PageStackTests
     }
 
     /// <summary>
+    /// New pages with the same last page keep the motion under way, while the page below leaves and while the new page enters:
+    /// only a change of the last page moves.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Pages "a"; a linear fade of 100 ms to go on.
+    ///
+    /// Steps:
+    /// - Push "b"; 3 frames of 1/60 s; write a new list of "a" and "b"; 1 frame; read "a"'s presence and whether it is hidden.
+    ///   4 frames; write a new list of "a" and "b"; 1 frame; read "b"'s presence.
+    ///
+    /// Expected:
+    /// - "a" partly out and not hidden; "b" partly in.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task NewPagesWithTheSameLastPage_KeepTheMotion()
+    {
+        await using Scene scene = await Scene.StartAsync(A, new PageStackOptions { PushMotion = Fade });
+
+        scene.Pages.Set(Ab);
+        scene.Frames(3);
+        scene.Pages.Set(["a", "b"]);
+        scene.Frames(1);
+        (float Presence, bool Hidden) leaving = (scene.PresenceOf("a"), scene.IsHidden("a"));
+        scene.Frames(4);
+        scene.Pages.Set(["a", "b"]);
+        scene.Frames(1);
+        float entering = scene.PresenceOf("b");
+        _ = scene.App.PumpAndSettle();
+
+        Assert.InRange(leaving.Presence, 0.05f, 0.95f);
+        Assert.False(leaving.Hidden);
+        Assert.InRange(entering, 0.05f, 0.95f);
+    }
+
+    /// <summary>
+    /// A page pushed on a stack left with no pages goes on, even when its key is the default one, which an empty stack selects.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Pages keyed by numbers, the page 1; a linear fade of 100 ms to go on; each page a box.
+    ///
+    /// Steps:
+    /// - Write no pages; settle. Write the page 0; 3 frames of 1/60 s; read its presence.
+    ///
+    /// Expected:
+    /// - Partly in.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task PageOfTheDefaultKey_PushedOnAnEmptyStack_GoesOn()
+    {
+        Signal<IReadOnlyList<int>> pages = Signal.Create<IReadOnlyList<int>>([1]);
+        var boxes = new Dictionary<int, Element>();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(PageStack(pages, i => i, page => boxes[page.Get()] = Box().Width(50).Height(20), new PageStackOptions { PushMotion = Fade }))
+        );
+        _ = app.PumpAndSettle();
+
+        pages.Set([]);
+        _ = app.PumpAndSettle();
+        pages.Set([0]);
+        for (int i = 0; i < 3; i++)
+        {
+            app.Pump(TimeSpan.FromSeconds(1.0 / 60));
+        }
+
+        float presence = app.Tree.Nodes.GetRef(app.Tree.Nodes.GetRef(boxes[0].Node).Parent).Visual?.Presence ?? 1;
+        _ = app.PumpAndSettle();
+
+        Assert.InRange(presence, 0.05f, 0.95f);
+    }
+
+    /// <summary>
+    /// A stack with no pages shows nothing and cannot go back, with no options; its first page shows and still cannot go back
+    /// (design §13.1, "The page stack", question 21).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - No pages, no options, and no other handler of the back action; each page a box that takes the focus.
+    ///
+    /// Steps:
+    /// - Read whether the stack has a child, and ask whether the back action can be dispatched from it. Write the pages "a";
+    ///   settle; ask from "a". Push "b"; settle; ask from "b".
+    ///
+    /// Expected:
+    /// - No child, false; false; true.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task EmptyStack_ShowsNothing_CannotGoBack()
+    {
+        Signal<IReadOnlyList<string>> pages = Signal.Create<IReadOnlyList<string>>([]);
+        var boxes = new Dictionary<string, Element>();
+        Element stack = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Column(stack = PageStack(pages, s => s, page => boxes[page.Get()] = Box().Width(50).Height(20).Focusable()))
+        );
+        _ = app.PumpAndSettle();
+
+        (bool None, bool Can) empty = (app.Tree.Nodes.GetRef(stack.Node).FirstChild.IsNone, stack.CanDispatch(new PageStackActions.GoBack(), stack));
+        pages.Set(A);
+        _ = app.PumpAndSettle();
+        bool one = boxes["a"].CanDispatch(new PageStackActions.GoBack(), boxes["a"]);
+        pages.Set(Ab);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((true, false), empty);
+        Assert.False(one);
+        Assert.True(boxes["b"].CanDispatch(new PageStackActions.GoBack(), boxes["b"]));
+    }
+
+    /// <summary>
+    /// Alt+Left in a list across goes back when the list cannot move its rows, as a key goes on to the next row when nothing
+    /// handles the action of the deeper one; a list that can move its rows takes it, and the browser's back key still goes back.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Pages "a" to "c", each a list across of "x" and "y"; "c"'s list can move its rows and counts the requests.
+    ///
+    /// Steps:
+    /// - Focus "c"'s row "y"; press Alt+Left; read the pages and the requests. Press the browser's back key; read the pages.
+    ///   Focus "b"'s row "y"; press Alt+Left; read the pages.
+    ///
+    /// Expected:
+    /// - "a b c", 1; "a b"; "a".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task AltLeft_InAListAcross_GoesBackUnlessTheListMovesRows()
+    {
+        Signal<IReadOnlyList<string>> pages = Signal.Create<IReadOnlyList<string>>(Abc);
+        IReadOnlyList<string> rows = ["x", "y"];
+        var made = new Dictionary<string, Element>();
+        int moves = 0;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            PageStack(
+                pages,
+                s => s,
+                page =>
+                {
+                    string name = page.Get();
+                    var options = new ListBoxOptions<string, string>
+                    {
+                        Orientation = SemanticsOrientation.Horizontal,
+                        OnMove = name == "c" ? (_, _) => moves++ : null,
+                    };
+                    return ListBox(
+                            Signal.Create(rows),
+                            s => s,
+                            new SelectionModel<string>(SelectionMode.Single),
+                            look => made[name + look.Item.Get()] = Box().Width(20).Height(20),
+                            options
+                        )
+                        .Width(100)
+                        .Height(20);
+                }
+            )
+        );
+        _ = app.PumpAndSettle();
+
+        _ = app.Focus(made["cy"]);
+        _ = app.Keyboard.Press(Key.Left, KeyModifiers.Alt);
+        _ = app.PumpAndSettle();
+        (string Pages, int Moves) moved = (string.Join(" ", pages.Get()), moves);
+        _ = app.Keyboard.Press(Key.BrowserBack);
+        _ = app.PumpAndSettle();
+        string back = string.Join(" ", pages.Get());
+        _ = app.Focus(made["by"]);
+        _ = app.Keyboard.Press(Key.Left, KeyModifiers.Alt);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(("a b c", 1), moved);
+        Assert.Equal("a b", back);
+        Assert.Equal("a", string.Join(" ", pages.Get()));
+    }
+
+    /// <summary>
     /// A page that leaves with the focus in it, and comes back as the last page while it leaves, takes the focus back.
     /// </summary>
     /// <remarks>

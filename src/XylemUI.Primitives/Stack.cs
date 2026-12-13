@@ -120,8 +120,9 @@ public static partial class Primitive
 
         /// <summary>
         /// Gets what gives the motion of each change of the items, from the items before (<see langword="null"/> at the first) and
-        /// after: a page stack moves one way to go on and the other to go back (design §13.1, "The page stack", question 11).
-        /// <see langword="null"/> keeps the motion of the options for every change.
+        /// after: a page stack moves one way to go on and the other to go back (design §13.1, "The page stack", question 11). It is
+        /// asked only when the key to show changes, or nothing is shown, so that new items under the same key keep the motion
+        /// under way. <see langword="null"/> keeps the motion of the options for every change.
         /// </summary>
         public Func<IReadOnlyList<T>?, IReadOnlyList<T>, ShowMotion?>? MotionOf { get; private init; }
 
@@ -211,7 +212,8 @@ public static partial class Primitive
             TKey target = _selected.Get();
             if (!ReferenceEquals(list, _list))
             {
-                if (MotionOf is not null)
+                // New items with the same key to show keep the motion under way: only a change of the key shown moves.
+                if (MotionOf is not null && (_shown is null || !Keys.Equals(target, _target)))
                 {
                     _motion = MotionOf(_list, list);
                 }
