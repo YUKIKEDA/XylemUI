@@ -1,15 +1,16 @@
+using XylemUI.Primitives;
 using XylemUI.Testing;
 using XylemUI.Testing.XUnit;
 using static XylemUI.Elements;
 using static XylemUI.Primitives.Primitive;
 
-namespace XylemUI.Primitives.Tests;
+namespace XylemUI.Desktop.Tests;
 
 // Collapsing a content to its icons (design §13.1, "テーマ"; the owner's decision on Issue #1089, Q1 (D)): a theme's compact tab
 // takes out of the layout every node that is neither an icon nor an ancestor of one, and puts back only what it took out. These
-// tests read the nodes' hidden flags; the icons' text is not drawn.
-[Collection(UiThreadGroup.Name)]
-public sealed class IconCollapseTests(UiThreadFixture ui)
+// tests read the nodes' hidden flags; the icons' text is not drawn. An icon and the texts beside it are text, which needs HarfBuzz
+// (Windows only until rows P04 and P06), so these tests are here, not in XylemUI.Primitives.Tests, which CI runs on Linux and macOS.
+public sealed class IconCollapseTests
 {
     private static readonly IconGlyph Glyph = new("Icons", 0xF10A, 16);
 
@@ -33,7 +34,6 @@ public sealed class IconCollapseTests(UiThreadFixture ui)
     [UiFact]
     public async Task CollapseAllButIcons_HidesWhatHoldsNoIcon_AndRestoresOnlyThat()
     {
-        _ = ui;
         Element content = default,
             column = default,
             icon = default,
@@ -85,7 +85,6 @@ public sealed class IconCollapseTests(UiThreadFixture ui)
     [UiFact]
     public async Task CollapseAllButIcons_NoIconHidesTheRoot_AndANewIconIsKept()
     {
-        _ = ui;
         var withIcon = Signal.Create(false);
         Element content = default,
             text = default,
