@@ -183,4 +183,59 @@ public sealed unsafe partial class UiaTests
 
             Assert.Equal((true, true, "Two"), (opened, closed, open.Peek()));
         });
+
+    /// <summary>
+    /// In an accordion that opens one and does not collapse, UIA reads the open section's header as not enabled, and its Collapse
+    /// leaves the section open (design §13.1, "a11y": round 1's question 12).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A hidden window "UIA accordion" with an accordion of the sections "One" and "Two" that opens one and does not collapse,
+    ///   "One" open.
+    ///
+    /// Steps:
+    /// - On the client's thread, read whether "One" is enabled, and call its Collapse, noting whether UIA refused it as not enabled.
+    ///   Run the accessibility stage; read the open key.
+    ///
+    /// Expected:
+    /// - "One" not enabled; the open key still "One", whether UIA refused the call or passed it on.
+    /// </remarks>
+    [Fact]
+    public void Accordion_NotCollapsible_CollapseThroughUiaLeavesItOpen() =>
+        ui.Invoke(() =>
+        {
+            var items = Signal.Create<IReadOnlyList<string>>(["One", "Two"]);
+            var open = Signal.Create<string?>("One");
+            using var window = new TestWindow(
+                () =>
+                    Accordion(
+                        items,
+                        s => s,
+                        open,
+                        s => Elements.Text(s),
+                        _ => Box().Width(40).Height(20),
+                        new AccordionOptions { Collapsible = false }
+                    ),
+                new WindowOptions("UIA accordion", 200, 200),
+                useWarp: true
+            );
+            bool enabled = true;
+            ActByUia(
+                window,
+                root =>
+                {
+                    AutomationElement one = Named(root, "One");
+                    enabled = one.Current.IsEnabled;
+                    try
+                    {
+                        ((ExpandCollapsePattern)one.GetCurrentPattern(ExpandCollapsePattern.Pattern)).Collapse();
+                    }
+                    catch (ElementNotEnabledException) { }
+                },
+                () => true
+            );
+            RunAccessibilityStage(window);
+
+            Assert.Equal((false, "One"), (enabled, open.Peek()));
+        });
 }
