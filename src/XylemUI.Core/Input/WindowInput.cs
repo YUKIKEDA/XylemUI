@@ -1530,7 +1530,7 @@ internal sealed partial class WindowInput
             style.OverflowY == Overflow.Scroll ? offset.Y - current.Y : 0
         );
         StopFling(node);
-        return delta != default && ScrollBy(node, delta);
+        return delta != default && ScrollBy(node, delta, ScrollSource.App);
     }
 
     // Moves a container's position by delta, kept in the range the last layout gave; a container without a state gets one the

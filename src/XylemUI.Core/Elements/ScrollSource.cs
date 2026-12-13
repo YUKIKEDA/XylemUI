@@ -32,8 +32,8 @@ public enum ScrollSource : byte
     BringIntoView,
 
     /// <summary>
-    /// The app: <see cref="ScrollState.ScrollTo"/>, a virtualized list's move to an index, and the scroll at the edge while the
-    /// pointer drags.
+    /// The app: <see cref="ScrollState.ScrollTo"/>, a virtualized list's or a looping list's move to an index, a looping list's
+    /// rest on its middle row, the scroll at the edge while the pointer drags, and assistive technology's move to a position.
     /// </summary>
     App,
 }

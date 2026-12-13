@@ -272,6 +272,8 @@ internal sealed class LoopBlock : IVirtualHost
                 offset += shift * Stride;
                 middle += shift;
                 Vector2 now = _state.Scroll.OffsetValue;
+
+                // The rows stay where they show, so the move tells nothing, as a layout's correction does not (ScrollState.Scrolled).
                 _ = _state.Scroll.SetOffset(_horizontal ? now with { X = offset } : now with { Y = offset });
             }
         }
@@ -367,7 +369,7 @@ internal sealed class LoopBlock : IVirtualHost
         };
         target = Math.Max(0, target);
         Vector2 now = _state.Scroll.OffsetValue;
-        _ = _state.Scroll.SetOffset(_horizontal ? now with { X = target } : now with { Y = target });
+        _ = _state.Scroll.SetOffset(_horizontal ? now with { X = target } : now with { Y = target }, ScrollSource.App);
         _tree.NoteWork();
     }
 
@@ -455,7 +457,7 @@ internal sealed class LoopBlock : IVirtualHost
         if (target != offset)
         {
             Vector2 now = _state.Scroll.OffsetValue;
-            _ = _state.Scroll.SetOffset(_horizontal ? now with { X = target } : now with { Y = target });
+            _ = _state.Scroll.SetOffset(_horizontal ? now with { X = target } : now with { Y = target }, ScrollSource.App);
             _tree.NoteWork();
         }
     }
