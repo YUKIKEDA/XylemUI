@@ -234,21 +234,32 @@ public static unsafe class Win32MessageLoop
         return _frameScheduler ??= new Win32FrameScheduler();
     }
 
-    // A message-only window receives the wake messages. Unlike PostThreadMessage, a message posted to a window is not discarded
-    // while a modal loop (a resize drag, a message box) runs. A run that could not make it throws, and the next run tries again.
-    private static void EnsureWakeWindow()
+    /// <summary>
+    /// Makes the window that <paramref name="slot"/> keeps with <paramref name="create"/> when the slot holds none. A window that
+    /// could not be made throws and leaves the slot empty, so the next call tries again. <see cref="Run"/> calls it with the wake
+    /// window's slot; the tests call it with a slot of their own.
+    /// </summary>
+    /// <param name="slot">The window kept, as a handle's value; 0 for none.</param>
+    /// <param name="create">Makes the window; gives <see cref="HWND.NULL"/> and the system's error code when it could not.</param>
+    /// <exception cref="Win32Exception">The window could not be made; the system's error code is in
+    /// <see cref="Win32Exception.NativeErrorCode"/>.</exception>
+    internal static void EnsureWindow(ref nint slot, Func<(HWND Window, int Error)> create)
     {
-        if (_wakeWindow != 0)
+        if (Volatile.Read(ref slot) != 0)
         {
             return;
         }
 
-        HWND window = MessageWindow.Create(WakeClassName, out int error);
+        (HWND window, int error) = create();
         if (window == HWND.NULL)
         {
             throw new Win32Exception(error);
         }
 
-        Volatile.Write(ref _wakeWindow, (nint)window);
+        Volatile.Write(ref slot, (nint)window);
     }
+
+    // A message-only window receives the wake messages. Unlike PostThreadMessage, a message posted to a window is not discarded
+    // while a modal loop (a resize drag, a message box) runs. A run that could not make it throws, and the next run tries again.
+    private static void EnsureWakeWindow() => EnsureWindow(ref _wakeWindow, static () => (MessageWindow.Create(WakeClassName, out int error), error));
 }
