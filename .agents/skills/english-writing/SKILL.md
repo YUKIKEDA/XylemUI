@@ -65,6 +65,7 @@ Words to avoid:
 | "the UI" when one node or the tree is meant | "node", "element", or "tree" |
 | "fails" for throwing | "throws <see cref="InvalidOperationException"/>" (the concrete type) |
 | "fast" or "zero-cost" without a number | the measurement, or nothing |
+| "X writes it unchecked" for what assistive technology hears | "assistive technology reports it as unchecked", with the reason in its own sentence |
 
 ## After a review
 

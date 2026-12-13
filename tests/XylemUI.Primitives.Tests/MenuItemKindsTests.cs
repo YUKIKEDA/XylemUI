@@ -147,7 +147,8 @@ public sealed class MenuItemKindsTests
 
     /// <summary>
     /// A separator and a group's heading take no focus: the menu opens on the first item past the heading, and Up and Down pass
-    /// over both, round at the ends. Assistive technology reads the separator as one.
+    /// over both, round at the ends. Assistive technology reads the separator as one, and the heading has no node of its own: it
+    /// is its text alone (design §13.1, "The kinds of menu items").
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -155,11 +156,11 @@ public sealed class MenuItemKindsTests
     ///
     /// Steps:
     /// - Open the menu and settle; read the focused node. Press Down, Down, Up, settling after each; read the focused node after
-    ///   each. Read the separator's role.
+    ///   each. Read the separator's role and look for the heading in the accessibility tree.
     ///
     /// Expected:
-    /// - The first item, the second, the first, the second. The separator's role is Separator; neither it nor the heading can
-    ///   take the focus.
+    /// - The first item, the second, the first, the second. The separator's role is Separator; the heading is not in the
+    ///   accessibility tree; neither can take the focus.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -198,6 +199,7 @@ public sealed class MenuItemKindsTests
         Assert.Equal(SemanticsRole.Separator, app.AccessibilityOf(separator).Role);
         Assert.False(app.Tree.Focus.CanFocus(separator.Node));
         Assert.False(app.Tree.Focus.CanFocus(header.Node));
+        _ = Assert.Throws<InvalidOperationException>(() => app.AccessibilityOf(header));
     }
 
     /// <summary>
@@ -256,6 +258,118 @@ public sealed class MenuItemKindsTests
         Assert.Equal(focused.Node, focusedAfter);
         Assert.Equal((true, SemanticsRole.MenuItemCheckBox, SemanticsStates.Checked), second);
         Assert.Equal(shortcut, app.AccessibilityOf(item).KeyboardShortcut);
+    }
+
+    /// <summary>
+    /// A press on a radio item chooses it as Enter does: the menu closes, the group takes the item's value, and the item that was
+    /// checked is not any more.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A menu of three radio items of a signal at 1, for the values 1, 2, and 3.
+    ///
+    /// Steps:
+    /// - Open the menu and settle; click the third item and settle. Open the menu again and settle; read the three items.
+    ///
+    /// Expected:
+    /// - After the click: the signal 3 and no popup. The first item unchecked (no pseudo-state, no state), the second unchecked,
+    ///   the third checked (pseudo-state and state Checked).
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task MenuRadioItem_Clicked_ChecksIt_AndUnchecksTheOneBefore()
+    {
+        var open = Signal.Create(false);
+        var group = Signal.Create(1);
+        var items = new Element[3];
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Box()
+                .Width(100)
+                .Height(30)
+                .Menu(open, () =>
+                    Column(
+                        items[0] = MenuRadioItem(group, 1, Box().Width(200).Height(30)),
+                        items[1] = MenuRadioItem(group, 2, Box().Width(200).Height(30)),
+                        items[2] = MenuRadioItem(group, 3, Box().Width(200).Height(30))
+                    )
+                )
+        );
+
+        open.Set(true);
+        _ = app.PumpAndSettle();
+        app.Pointer.Click(items[2]);
+        _ = app.PumpAndSettle();
+        int chosen = group.Get();
+        int popups = app.Popups.Count;
+        open.Set(true);
+        _ = app.PumpAndSettle();
+        (bool, SemanticsRole, SemanticsStates)[] seen = [.. items.Select(i => Read(app, i))];
+
+        Assert.Equal(3, chosen);
+        Assert.Equal(0, popups);
+        Assert.Equal(
+            [
+                (false, SemanticsRole.MenuItemRadio, SemanticsStates.None),
+                (false, SemanticsRole.MenuItemRadio, SemanticsStates.None),
+                (true, SemanticsRole.MenuItemRadio, SemanticsStates.Checked),
+            ],
+            seen
+        );
+    }
+
+    /// <summary>
+    /// A disabled check item and a disabled radio item are not chosen by a press: the values stay, and the menu stays open. A
+    /// check item whose action no node would handle is disabled, and a press on it dispatches nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A menu of a disabled check item of a signal at false, a disabled radio item for 2 of a group at 1, and a check item that
+    ///   names <c>Ping</c> and reads a signal at false. No node handles <c>Ping</c>, so the action could not run from the
+    ///   context node (<c>CanDispatch</c> is false).
+    ///
+    /// Steps:
+    /// - Open the menu and settle; read whether each item is disabled. Click each of the three, settling after each.
+    ///
+    /// Expected:
+    /// - The three have the disabled pseudo-state. The check signal false, the group 1, the action's signal false, and the menu
+    ///   still open (one popup).
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task DisabledItems_AndAnActionNoneHandles_AreNotChosen()
+    {
+        var open = Signal.Create(false);
+        var value = Signal.Create(false);
+        var group = Signal.Create(1);
+        var isChecked = Signal.Create(false);
+        var items = new Element[3];
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Box()
+                .Width(100)
+                .Height(30)
+                .Menu(open, () =>
+                    Column(
+                        items[0] = MenuCheckboxItem(value, Box().Width(200).Height(30), enabled: false),
+                        items[1] = MenuRadioItem(group, 2, Box().Width(200).Height(30), enabled: false),
+                        items[2] = MenuCheckboxItem(new Ping(), isChecked, _ => Box().Width(200).Height(30))
+                    )
+                )
+        );
+
+        open.Set(true);
+        _ = app.PumpAndSettle();
+        bool[] disabled = [.. items.Select(i => (app.Tree.Nodes.GetRef(i.Node).Pseudo & PseudoState.Disabled) != 0)];
+        foreach (Element item in items)
+        {
+            app.Pointer.Click(item);
+            _ = app.PumpAndSettle();
+        }
+
+        Assert.Equal([true, true, true], disabled);
+        Assert.False(value.Get());
+        Assert.Equal(1, group.Get());
+        Assert.False(isChecked.Get());
+        _ = Assert.Single(app.Popups);
     }
 
     // The checked pseudo-state of an item, and its role and states to assistive technology.
