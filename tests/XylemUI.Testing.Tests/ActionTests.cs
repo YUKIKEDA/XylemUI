@@ -489,6 +489,49 @@ public sealed class ActionTests
     }
 
     /// <summary>
+    /// The registry lists the names of its actions in ordinal order, makes the list again only when a registration adds a name, and
+    /// reading the list again allocates nothing (design §13.1, "the menu and toolbar group": the command palette lists the actions
+    /// from these names).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - <c>Listed</c> is registered as <c>test::listed</c>, a name whose lower case puts it after the upper case names in ordinal
+    ///   order, and <c>test::Generated</c> is registered by the generator.
+    ///
+    /// Steps:
+    /// - Read the names twice; register the same pair again and read them; register <c>ListedLater</c> under a new name and read
+    ///   them; read them 1,000 times under the Zero-Alloc check.
+    ///
+    /// Expected:
+    /// - The names hold both names and are in ordinal order. The second read, and the read after the same pair, return the same
+    ///   list. After the new name the list is another one that holds it, and the list read before keeps its names. The reads
+    ///   allocate nothing.
+    /// </remarks>
+    [Fact]
+    public void ActionRegistry_Names_ListsTheNamesInOrdinalOrderAndIsMadeAgainOnlyForANewName()
+    {
+        ActionRegistry.Register("test::listed", static () => new Listed());
+
+        IReadOnlyList<string> names = ActionRegistry.Names;
+        Assert.Contains("test::listed", names);
+        Assert.Contains("test::Generated", names);
+        Assert.Equal([.. names.Order(StringComparer.Ordinal)], names);
+        Assert.Same(names, ActionRegistry.Names);
+
+        ActionRegistry.Register("test::listed", static () => new Listed());
+        IReadOnlyList<string> again = ActionRegistry.Names;
+        Assert.Same(names, again);
+
+        ActionRegistry.Register("test::listedLater", static () => new ListedLater());
+        IReadOnlyList<string> later = ActionRegistry.Names;
+        Assert.NotSame(names, later);
+        Assert.Contains("test::listedLater", later);
+        Assert.DoesNotContain("test::listedLater", names);
+
+        _ = PerformanceAssert.DoesNotAllocate(1_000, _ => _ = ActionRegistry.Names);
+    }
+
+    /// <summary>
     /// An action with <c>[Action]</c> is in the registry when the app starts, with no call of <c>Register</c> in the app's code: the
     /// source generator wrote the table and the module initializer that fills it.
     /// </summary>
@@ -520,6 +563,10 @@ public sealed class ActionTests
     }
 
     private class Save : IAction;
+
+    private sealed class Listed : IAction;
+
+    private sealed class ListedLater : IAction;
 
     private sealed class SaveAs : Save;
 
