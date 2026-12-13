@@ -119,15 +119,13 @@ public static partial class Primitive
             return ghost is { } made ? Column(track, marks, made, anchor, thumb) : Column(track, marks, anchor, thumb);
         }
 
-        // The track with the labels beside it: at its left (its right where the text runs right to left, Annotate) or above it.
+        // The track with the labels' column beside it: at its left (its right where the text runs right to left, Annotate) or above
+        // it. The column is there with no labels too, as WinUI's PART_LabelsGrid is (AnnotatedScrollBar.xaml lines 41 to 45), so that
+        // the ghost and the detail label show over it either way (design §13.1, "The shape of the annotated scroll bar", item 6).
         private Element AnnotatedMiddle(Element area)
         {
-            if (_annotated!.Labels is not { } labels || _annotated.Label is null)
-            {
-                return _vertical ? Row(area) : Column(area);
-            }
-
-            Element column = Grid([], []).For(labels, static label => label, LabelCell);
+            Element column =
+                _annotated!.Labels is { } labels && _annotated.Label is not null ? Grid([], []).For(labels, static label => label, LabelCell) : Box();
             _labels = column.Node;
             return _vertical ? Row(column, area) : Column(column, area);
         }
@@ -203,7 +201,7 @@ public static partial class Primitive
             }
 
             // The labels' column needs no mark for assistive technology: a scroll bar's node has no children (ScrollBar's role).
-            if (!_labels.IsNone && _vertical)
+            if (_vertical)
             {
                 style = _tree.Nodes.GetRef(_labels).Layout.Style;
                 _tree.SetStyle(_labels, style with { MinWidth = Length.Px(LabelsMinWidth) });
@@ -273,7 +271,7 @@ public static partial class Primitive
                 _tree.SetStyle(_middle, middle with { Algorithm = row });
             }
 
-            for (NodeHandle cell = _labels.IsNone ? default : _tree.Nodes.GetRef(_labels).FirstChild; !cell.IsNone; )
+            for (NodeHandle cell = _tree.Nodes.GetRef(_labels).FirstChild; !cell.IsNone; )
             {
                 AlignLabel(_tree, cell);
                 cell = _tree.Nodes.GetRef(cell).NextSibling;
@@ -327,12 +325,12 @@ public static partial class Primitive
         // hides that one instead unless it is the last label; the others show.
         private void PlaceLabels()
         {
-            if (_labels.IsNone || !_tree.Nodes.IsAlive(_labels))
+            if (!_tree.Nodes.IsAlive(_labels) || _annotated!.Labels is not { } source)
             {
                 return;
             }
 
-            IReadOnlyList<ScrollLabel> labels = _annotated!.Labels!.Get();
+            IReadOnlyList<ScrollLabel> labels = source.Get();
             Rect column = _tree.Nodes.GetRef(_labels).Layout.Rect;
             float extent = _vertical ? column.Height : column.Width;
             float length = TrackLength();
@@ -400,7 +398,7 @@ public static partial class Primitive
                 Invalidation.Invalidate(_tree, _marks, ChangeKind.Color);
             }
 
-            if (!_labels.IsNone && _tree.Nodes.IsAlive(_labels))
+            if (_tree.Nodes.IsAlive(_labels))
             {
                 _tree.SetVisibility(_labels, shown ? Visibility.Visible : Visibility.Hidden);
             }

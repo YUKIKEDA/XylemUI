@@ -9,8 +9,8 @@ namespace XylemUI.Primitives.Tests;
 // The annotated scroll bar (row B10, design §13.1, "The shape of the annotated scroll bar") in a headless window of 800 × 600, on the
 // virtual clock. Unless a test says otherwise, a scroll view of 200 × 200 at the top left holds a box 800 high, so the largest
 // position is 600 and the content's whole length 800, and the bar stands at its right, 200 high: the track is 200 long (a quarter of
-// the content), the thumb 50, and the room it moves in 150. With labels, their column is at the track's left, 44 wide unless a label
-// is wider, so the track is at x = 244 to 256. The labels, the ghost, and the detail label are boxes: no text is shaped.
+// the content), the thumb 50, and the room it moves in 150. The labels' column is at the track's left, with labels or none, 44 wide
+// unless a label is wider, so the track is at x = 244 to 256. The labels, the ghost, and the detail label are boxes: no text is shaped.
 public sealed class AnnotatedScrollBarTests
 {
     private static readonly TimeSpan Ms = TimeSpan.FromMilliseconds(1);
@@ -22,30 +22,35 @@ public sealed class AnnotatedScrollBarTests
 
     /// <summary>
     /// By default the bar always shows and is expanded, keeping its room; the labels' column is beside the track, as wide as the
-    /// widest label and no narrower than 44, and there is none with no labels.
+    /// widest label and no narrower than 44, and there with no labels too (design §13.1, item 6, PR #1379's question 1).
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - The scene with no labels, with a label 30 wide, and with labels 30 and 60 wide.
+    /// - The scene with no labels, with labels but nothing to make them, with a label 30 wide, and with labels 30 and 60 wide.
     ///
     /// Steps:
     /// - Read the bar's state and width, and the track's box in the bar.
     ///
     /// Expected:
-    /// - Expanded each time. No labels: 12 wide, the track at x = 0. A label 30 wide: 56 wide, the track at 44. Labels 30 and 60
-    ///   wide: 72 wide, the track at 60. The track is 12 × 200 each time.
+    /// - Expanded each time. No labels, nothing to make them, or a label 30 wide: 56 wide, the track at 44. Labels 30 and 60 wide:
+    ///   72 wide, the track at 60. The track is 12 × 200 each time.
     /// </remarks>
-    /// <param name="widest">The widest label's width, or 0 for no labels.</param>
+    /// <param name="widest">The widest label's width; 0 for no labels, −1 for labels with nothing to make them.</param>
     /// <param name="width">The bar's width expected.</param>
     /// <returns>A task that completes when the test ends.</returns>
     [UiTheory]
-    [InlineData(0, 12f)]
+    [InlineData(0, 56f)]
+    [InlineData(-1, 56f)]
     [InlineData(30, 56f)]
     [InlineData(60, 72f)]
     public async Task Default_IsAlwaysExpanded_WithTheLabelsColumnBeside(int widest, float width)
     {
-        AnnotatedScrollBarOptions options =
-            widest == 0 ? new() : new() { Labels = Labels(0, 400), Label = label => Box().Width(label.Position == 0 ? 30 : widest).Height(20) };
+        AnnotatedScrollBarOptions options = widest switch
+        {
+            0 => new(),
+            < 0 => new() { Labels = Labels(0, 400) },
+            _ => new() { Labels = Labels(0, 400), Label = label => Box().Width(label.Position == 0 ? 30 : widest).Height(20) },
+        };
         await using Scene scene = await Scene.StartAsync(options);
 
         Rect track = scene.BoxInBar(scene.Area);
@@ -214,7 +219,7 @@ public sealed class AnnotatedScrollBarTests
 
         foreach (int y in new[] { 6, 194 })
         {
-            scene.App.Pointer.Move(206, y);
+            scene.App.Pointer.Move(250, y);
             scene.App.Pointer.Down();
             scene.App.Pointer.Up();
             _ = scene.App.PumpAndSettle();
@@ -271,15 +276,15 @@ public sealed class AnnotatedScrollBarTests
             }
         );
 
-        scene.App.Pointer.Move(206, 78);
+        scene.App.Pointer.Move(250, 78);
         scene.App.Pointer.Down();
         bool captured = !scene.App.Input.Capture.IsNone;
-        scene.App.Pointer.Move(206, 111);
-        scene.App.Pointer.Move(206, 400);
+        scene.App.Pointer.Move(250, 111);
+        scene.App.Pointer.Move(250, 400);
         scene.App.Pointer.Up();
         foreach (int y in new[] { 6, 194 })
         {
-            scene.App.Pointer.Move(206, y);
+            scene.App.Pointer.Move(250, y);
             scene.App.Pointer.Down();
             scene.App.Pointer.Up();
         }
@@ -468,12 +473,12 @@ public sealed class AnnotatedScrollBarTests
     }
 
     /// <summary>
-    /// While a mouse or a pen is over the track or the labels and holds nothing, a ghost of the thumb shows where a press would put
-    /// it, kept in the room; a press, a touch, leaving, and a hidden bar hide it.
+    /// While a mouse or a pen is over the track or the labels' column, empty or not, and holds nothing, a ghost of the thumb shows
+    /// where a press would put it, kept in the room; a press, a touch, leaving, and a hidden bar hide it.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - The scene with a ghost and a label.
+    /// - The scene with a ghost and no labels: the labels' column is empty, at x = 200 to 244.
     ///
     /// Steps:
     /// - Move the mouse to (250, 100) and to (220, 190); press; release; move to (50, 100); reading after each whether the ghost
@@ -487,14 +492,7 @@ public sealed class AnnotatedScrollBarTests
     [UiFact]
     public async Task Ghost_ShowsWhereAPressWouldPutTheThumb_ForAMouseOrAPen()
     {
-        await using Scene scene = await Scene.StartAsync(
-            new()
-            {
-                Ghost = static _ => Box(),
-                Labels = Labels(0),
-                Label = BoxLabel,
-            }
-        );
+        await using Scene scene = await Scene.StartAsync(new() { Ghost = static _ => Box() });
         var seen = new List<(bool, float)>();
         void Read()
         {
@@ -524,16 +522,17 @@ public sealed class AnnotatedScrollBarTests
     }
 
     /// <summary>
-    /// While the pointer is over the track or the labels, or holds the bar, the detail label follows it in a popup, given the
-    /// position of the content under it; it is made once an opening, and closes when the pointer leaves or lets go outside.
+    /// While the pointer is over the track or the labels' column, empty or not, or holds the bar, the detail label follows it in a
+    /// popup, given the position of the content under it; it is made once an opening, and closes when the pointer leaves or lets go
+    /// outside.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - The scene with a detail label.
+    /// - The scene with a detail label and no labels: the labels' column is empty, at x = 200 to 244.
     ///
     /// Steps:
-    /// - Move the mouse to (206, 100); read the popups, the position given, the anchor's place, and the labels made. Move to
-    ///   (206, 150); read the same. Press; move to (50, 180); read the same. Release; read the popups. Move back to (206, 20); read
+    /// - Move the mouse to (250, 100); read the popups, the position given, the anchor's place, and the labels made. Move to
+    ///   (220, 150), over the empty column; read the same. Press; move to (50, 180); read the same. Release; read the popups. Move back to (250, 20); read
     ///   the popups and the labels made.
     ///
     /// Expected:
@@ -562,9 +561,9 @@ public sealed class AnnotatedScrollBarTests
             seen.Add((scene.App.Popups.Count, Math.Round(given?.Get() ?? -1, 3), scene.Placed(scene.Anchor, horizontal: false), made));
         }
 
-        scene.App.Pointer.Move(206, 100);
+        scene.App.Pointer.Move(250, 100);
         Read();
-        scene.App.Pointer.Move(206, 150);
+        scene.App.Pointer.Move(220, 150);
         Read();
         scene.App.Pointer.Down();
         scene.App.Pointer.Move(50, 180);
@@ -572,7 +571,7 @@ public sealed class AnnotatedScrollBarTests
         scene.App.Pointer.Up();
         _ = scene.App.PumpAndSettle();
         int afterRelease = scene.App.Popups.Count;
-        scene.App.Pointer.Move(206, 20);
+        scene.App.Pointer.Move(250, 20);
         _ = scene.App.PumpAndSettle();
 
         Assert.Equal([(1, 400.0, 100f, 1), (1, 600.0, 150f, 1), (1, 720.0, 180f, 1)], seen);
@@ -588,7 +587,7 @@ public sealed class AnnotatedScrollBarTests
     /// - The scene with a detail label 30 × 10.
     ///
     /// Steps:
-    /// - Move the mouse to (206, 100), then up by 5 to y = 60, settling after each; read the popups and the labels made.
+    /// - Move the mouse to (250, 100), then up by 5 to y = 60, settling after each; read the popups and the labels made.
     ///
     /// Expected:
     /// - One popup and one label made.
@@ -611,7 +610,7 @@ public sealed class AnnotatedScrollBarTests
 
         for (int y = 100; y >= 60; y -= 5)
         {
-            scene.App.Pointer.Move(206, y);
+            scene.App.Pointer.Move(250, y);
             _ = scene.App.PumpAndSettle();
         }
 
@@ -641,7 +640,7 @@ public sealed class AnnotatedScrollBarTests
     public async Task Detail_StandsAboveATouch_AndClosesWhenItLifts(bool horizontal)
     {
         await using Scene scene = await Scene.StartAsync(new() { Detail = static _ => Box().Width(30).Height(10) }, horizontal);
-        (int x, int y) = horizontal ? (100, 206) : (206, 100);
+        (int x, int y) = horizontal ? (100, 206) : (250, 100);
 
         scene.Send(PointerInputKind.Down, x, y, PointerType.Touch, contact: true);
         _ = scene.App.PumpAndSettle();
@@ -662,7 +661,7 @@ public sealed class AnnotatedScrollBarTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - The scene with a ghost and a detail label; the mouse at (206, 100), both shown.
+    /// - The scene with a ghost and a detail label; the mouse at (250, 100), both shown.
     ///
     /// Steps:
     /// - Disable the bar; settle; read whether the ghost shows and the popups. Press; release; read the position.
@@ -675,7 +674,7 @@ public sealed class AnnotatedScrollBarTests
     public async Task Disabled_HidesTheGhostAndTheDetail_AndAPressMovesNothing()
     {
         await using Scene scene = await Scene.StartAsync(new() { Ghost = static _ => Box(), Detail = static _ => Box().Width(30).Height(10) });
-        scene.App.Pointer.Move(206, 100);
+        scene.App.Pointer.Move(250, 100);
         _ = scene.App.PumpAndSettle();
         (bool, int) before = (!scene.Hidden(scene.Ghost.Node), scene.App.Popups.Count);
 
