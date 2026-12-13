@@ -301,6 +301,36 @@ public enum SemanticsOrientation : byte
 }
 
 /// <summary>
+/// How a table is sorted by a column, given on the column's header (design §4.4.1, "The shape of AX4").
+/// </summary>
+public enum SemanticsSortDirection : byte
+{
+    /// <summary>None given: the table is not sorted by the column.</summary>
+    None,
+
+    /// <summary>The rows run from the smallest value of the column to the largest.</summary>
+    Ascending,
+
+    /// <summary>The rows run from the largest value of the column to the smallest.</summary>
+    Descending,
+
+    /// <summary>The rows are sorted by the column in another order.</summary>
+    Other,
+}
+
+/// <summary>
+/// How far a scrolling request from assistive technology moves a node (design §4.4.1, "The shape of AX4").
+/// </summary>
+public enum SemanticsScrollUnit : byte
+{
+    /// <summary>One item: the step of a line, as an arrow key moves.</summary>
+    Item,
+
+    /// <summary>One page: most of the viewport, as Page Up and Page Down move.</summary>
+    Page,
+}
+
+/// <summary>
 /// The value of a node that takes one in a range (a slider, a progress bar, a meter, a spin button, a scroll bar).
 /// </summary>
 /// <param name="Minimum">The smallest value.</param>
@@ -348,6 +378,114 @@ public readonly record struct SemanticsRange(double Minimum, double Maximum, dou
         double.IsFinite(step) && step >= 0
             ? step
             : throw new ArgumentOutOfRangeException(name, step, $"The {name} of a range is 0 or a finite number above 0.");
+}
+
+/// <summary>
+/// A node's place and counts in a table, and the table's sort by a column (design §4.4.1, "The shape of AX4"): kept apart from
+/// <see cref="AccessibilityInfo"/>, so that the information of a node that is no part of a table holds one reference for them. Each
+/// number is 0 for none.
+/// </summary>
+/// <exception cref="ArgumentOutOfRangeException">A number is negative.</exception>
+public sealed record SemanticsTable
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "SemanticsTable";
+        }
+
+        var text = RecordText.Begin("SemanticsTable");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
+    /// <summary>
+    /// Gets the row's place in its table, from 1, given on a row; 0 for none. Given, it wins over the place a virtualized list gives
+    /// its row of the role <see cref="SemanticsRole.Row"/>.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
+    public int RowIndex
+    {
+        get;
+        init => field = CheckCount(value, nameof(RowIndex));
+    }
+
+    /// <summary>
+    /// Gets the cell's column in its table, from 1, given on a cell or a header; 0 for none.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
+    public int ColumnIndex
+    {
+        get;
+        init => field = CheckCount(value, nameof(ColumnIndex));
+    }
+
+    /// <summary>
+    /// Gets the number of rows in the table, given on the table, those a virtualized list has not made included; 0 for none.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
+    public int RowCount
+    {
+        get;
+        init => field = CheckCount(value, nameof(RowCount));
+    }
+
+    /// <summary>
+    /// Gets the number of columns in the table, given on the table; 0 for none.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
+    public int ColumnCount
+    {
+        get;
+        init => field = CheckCount(value, nameof(ColumnCount));
+    }
+
+    /// <summary>
+    /// Gets the number of rows the cell spans, given on a cell; 0 for none.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
+    public int RowSpan
+    {
+        get;
+        init => field = CheckCount(value, nameof(RowSpan));
+    }
+
+    /// <summary>
+    /// Gets the number of columns the cell spans, given on a cell; 0 for none.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is negative.</exception>
+    public int ColumnSpan
+    {
+        get;
+        init => field = CheckCount(value, nameof(ColumnSpan));
+    }
+
+    /// <summary>
+    /// Gets how the table is sorted by the column, given on the column's header; <see cref="SemanticsSortDirection.None"/> for none.
+    /// </summary>
+    public SemanticsSortDirection SortDirection { get; init; }
+
+    /// <summary>
+    /// Returns these values over another table's: each value this one leaves 0 or none is the other's.
+    /// </summary>
+    /// <param name="under">The values below, a part's.</param>
+    /// <returns>The values that result.</returns>
+    internal SemanticsTable Over(SemanticsTable under) =>
+        new()
+        {
+            RowIndex = RowIndex != 0 ? RowIndex : under.RowIndex,
+            ColumnIndex = ColumnIndex != 0 ? ColumnIndex : under.ColumnIndex,
+            RowCount = RowCount != 0 ? RowCount : under.RowCount,
+            ColumnCount = ColumnCount != 0 ? ColumnCount : under.ColumnCount,
+            RowSpan = RowSpan != 0 ? RowSpan : under.RowSpan,
+            ColumnSpan = ColumnSpan != 0 ? ColumnSpan : under.ColumnSpan,
+            SortDirection = SortDirection != SemanticsSortDirection.None ? SortDirection : under.SortDirection,
+        };
+
+    // A with expression sets the members through their init accessors and does not call a constructor: the check is there.
+    private static int CheckCount(int value, string name) =>
+        value >= 0 ? value : throw new ArgumentOutOfRangeException(name, value, $"The {name} of a table is 0 (none) or a number from 1.");
 }
 
 /// <summary>
@@ -450,6 +588,26 @@ public sealed record AccessibilityInfo
     }
 
     /// <summary>
+    /// Gets the node's place and counts in a table and the table's sort (design §4.4.1, "The shape of AX4"); with
+    /// <see langword="null"/>, the one its part gives. Each value it leaves 0 or <see cref="SemanticsSortDirection.None"/> is the
+    /// part's.
+    /// </summary>
+    public SemanticsTable? Table { get; init; }
+
+    /// <summary>
+    /// Gets the keys that run the node's command, as the person reads them (for example <c>Ctrl+S</c>); with
+    /// <see langword="null"/>, the one its part gives: a menu item of an action shows the keys the keymap binds to it. An empty text
+    /// gives none, not the part's either.
+    /// </summary>
+    public string? KeyboardShortcut { get; init; }
+
+    /// <summary>
+    /// Gets the character that, with Alt, acts on the node; with <see langword="null"/>, the one its part gives: the underlined
+    /// character of the access text the node holds.
+    /// </summary>
+    public char? AccessKey { get; init; }
+
+    /// <summary>
     /// Returns this information over another one: each value this one leaves unset is the other's, and the states of both join.
     /// </summary>
     /// <param name="under">The information below, a part's.</param>
@@ -471,6 +629,12 @@ public sealed record AccessibilityInfo
                 Level = Level != 0 ? Level : under.Level,
                 PositionInSet = PositionInSet != 0 ? PositionInSet : under.PositionInSet,
                 SizeOfSet = SizeOfSet != 0 ? SizeOfSet : under.SizeOfSet,
+                Table =
+                    Table is null ? under.Table
+                    : under.Table is null ? Table
+                    : Table.Over(under.Table),
+                KeyboardShortcut = KeyboardShortcut ?? under.KeyboardShortcut,
+                AccessKey = AccessKey ?? under.AccessKey,
                 PartStates = PartStates | under.PartStates,
                 Placeholder = Placeholder ?? under.Placeholder,
                 Url = Url ?? under.Url,
@@ -495,10 +659,17 @@ public sealed record AccessibilityInfo
 
     /// <summary>
     /// Gets a value indicating whether the information gives a value the accessibility tree keeps apart from its nodes
-    /// (<see cref="AccessibilityNode.More"/>): a live setting, an orientation, a level, or a range with a step.
+    /// (<see cref="AccessibilityNode.More"/>): a live setting, an orientation, a level, a range with a step, a table's number, a
+    /// sort, a shortcut, or an access key.
     /// </summary>
     internal bool GivesMore =>
-        Live != SemanticsLive.Inherit || Orientation != SemanticsOrientation.None || Level != 0 || Range is { Step: > 0 } or { LargeStep: > 0 };
+        Live != SemanticsLive.Inherit
+        || Orientation != SemanticsOrientation.None
+        || Level != 0
+        || Range is { Step: > 0 } or { LargeStep: > 0 }
+        || Table is not null
+        || KeyboardShortcut is not null
+        || AccessKey is not null;
 
     // A with expression sets the members through their init accessors and does not call a constructor: the check is there.
     private static int CheckCount(int value, string name) =>

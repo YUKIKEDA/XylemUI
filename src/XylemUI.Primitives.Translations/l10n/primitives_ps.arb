@@ -8,6 +8,14 @@
   "@dialogLabel": {"x-xylem-flutter": "material"},
   "alertDialogLabel": "خبرتیا",
   "@alertDialogLabel": {"x-xylem-flutter": "material"},
+  "aboutListTileTitle": "د {applicationName} په اړه",
+  "@aboutListTileTitle": {"x-xylem-flutter": "material"},
+  "viewLicensesButtonLabel": "لیدلس وګورئ",
+  "@viewLicensesButtonLabel": {"x-xylem-flutter": "material"},
+  "licensesPageTitle": "جوازونه",
+  "@licensesPageTitle": {"x-xylem-flutter": "material"},
+  "showMenuTooltip": "غورنۍ ښودل",
+  "@showMenuTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "تړل",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "previousMonthTooltip": "تیره میاشت",
@@ -17,5 +25,7 @@
   "currentDateLabel": "Date of today",
   "@currentDateLabel": {"x-xylem-flutter": "material"},
   "datePickerHelpText": "SELECT DATE",
-  "@datePickerHelpText": {"x-xylem-flutter": "material"}
+  "@datePickerHelpText": {"x-xylem-flutter": "material"},
+  "timePickerDialHelpText": "SELECT TIME",
+  "@timePickerDialHelpText": {"x-xylem-flutter": "material"}
 }
