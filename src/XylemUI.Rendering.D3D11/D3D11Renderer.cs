@@ -289,6 +289,11 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     internal int LastDrawCount { get; private set; }
 
     /// <summary>
+    /// Gets the number of instances the last list of the last draw wrote, for the measurements of how a frame is drawn (row R11).
+    /// </summary>
+    internal int LastInstanceCount { get; private set; }
+
+    /// <summary>
     /// Gets the number of layer textures the renderer holds (row R4c).
     /// </summary>
     internal int LayerCount => _layers.Count;
@@ -1767,7 +1772,17 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
 
             // A state's rows, and those of a copy of it for each layer that starts in it (the children's, without its clips).
             Span<Vector4> stateRows =
-                TMode.States && list.StateCount > 0 ? _stateRows.Map(_device, _context, (list.StateCount + list.GroupCount) * StateRows) : default;
+                TMode.States && list.StateCount > 0
+                    ? _stateRows.Map(_device, _context, (list.StateCount + list.GroupCount + 1) * StateRows)
+                    : default;
+
+            // The empty state after the others, for a shape outside every state that a state's draw takes in (AddToStatedMain).
+            int empty = list.StateCount + list.GroupCount;
+            if (!stateRows.IsEmpty)
+            {
+                WriteEmptyState(stateRows, empty);
+            }
+
             DisplayListReader reader = list.GetReader();
             Span<Vector4> shapes = list.ShapeCount > 0 ? _shapeRows.Map(_device, _context, list.ShapeCount * ShapeRows) : default;
             if (reader.Brushes.Length > 0)
@@ -1796,6 +1811,10 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
             int floor = 0;
             float textScale = 1;
             Vector4 at = default;
+
+            // The last instance that is a shape or a shadow outside every state and every layer's move, which the next draw of a
+            // state can take in; -1 for none.
+            int lone = -1;
             while (reader.TryNext(out CommandTag tag))
             {
                 // The common commands first. Inside a layer, `move` is the layer's origin, which each command subtracts from its
@@ -1803,7 +1822,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
                 // reading them back from the mapped buffers, which are write-combined, cost 120 us a frame for 1,000 rectangles in layers.
                 if (tag == CommandTag.FillRect)
                 {
-                    draws = AddToDraw(draws, i, PixelKind.Main, stated: TMode.States && state >= 0);
+                    draws = TMode.States && state >= 0 ? AddToStatedMain(draws, i, stream, lone, empty) : AddToDraw(draws, i, PixelKind.Main);
                     FillRectCommand rect = reader.ReadFillRect();
                     Stated<TMode>(stream, i, state, 1);
                     destination[i] = new QuadInstance
@@ -1817,14 +1836,36 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
                 else if (tag == CommandTag.Shape)
                 {
                     ShapeCommand command = reader.ReadShape();
-                    draws = AddToDraw(draws, i, TMode.Scoped && alpha < 1 ? PixelKind.Faded : PixelKind.Main, stated: TMode.States && state >= 0);
+                    if (TMode.Scoped && alpha < 1)
+                    {
+                        draws = AddToDraw(draws, i, PixelKind.Faded, stated: TMode.States && state >= 0);
+                    }
+                    else if (TMode.States && state >= 0)
+                    {
+                        draws = AddToStatedMain(draws, i, stream, lone, empty);
+                    }
+                    else
+                    {
+                        draws = AddToDraw(draws, i, PixelKind.Main);
+                        lone = TMode.States && move == default ? i : lone;
+                    }
+
                     Stated<TMode>(stream, i, state, 1);
                     destination[i] = WriteShape<TMode>(command, shapes, shape, alpha, at);
                     shape += ShapeRows;
                 }
                 else if (tag == CommandTag.Shadow)
                 {
-                    draws = AddToDraw(draws, i, PixelKind.Main, stated: TMode.States && state >= 0);
+                    if (TMode.States && state >= 0)
+                    {
+                        draws = AddToStatedMain(draws, i, stream, lone, empty);
+                    }
+                    else
+                    {
+                        draws = AddToDraw(draws, i, PixelKind.Main);
+                        lone = TMode.States && move == default ? i : lone;
+                    }
+
                     Stated<TMode>(stream, i, state, 1);
                     destination[i] = WriteShadow<TMode>(reader.ReadShadow(), shapes, shape, alpha, at);
                     shape += ShapeRows;
@@ -2022,6 +2063,7 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
                 last.Count = i - last.Start;
             }
 
+            LastInstanceCount = i;
             return draws;
         }
         finally
@@ -2420,6 +2462,44 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
                 Stated = stated,
             }
         );
+    }
+
+    // The draw of a FillRect, a shape, or a shadow in a state (row R11). When the last draw holds one shape or shadow alone, outside
+    // every state and drawn where it is (`lone`, no layer's move), it is taken into this draw, drawn in the empty state as a quad in
+    // physical pixels: not grown (VSStated grows no quad of text scale 0) and at the same place, so its pixels are those of the
+    // shader outside states, times a clip of 1. A shape between two scopes, as the badge drawn over an avatar that cuts a circle
+    // out, then splits no draw of states: the avatars scene drew 3N + 2 draws for N avatars, and draws 2N + 2
+    // (docs/benchmarks/r11-clip-out.md). A longer run outside states keeps its draw, and its pixels the shader outside states.
+    private int AddToStatedMain(int draws, int start, Span<StateRef> stream, int lone, int empty)
+    {
+        int main = DrawKey(DrawOp.Draw, PixelKind.Main, -1);
+        if (lone == start - 1 && draws > 0)
+        {
+            ref DrawRange last = ref _draws[draws - 1];
+            if (last.Key == main && last.Start == lone)
+            {
+                stream[lone] = new StateRef { State = (uint)empty, TextScale = 0 };
+                if (draws > 1 && _draws[draws - 2].Key == (main | StatedKey))
+                {
+                    return draws - 1;
+                }
+
+                last.Key = main | StatedKey;
+                last.Stated = true;
+                return draws;
+            }
+        }
+
+        return AddToDraw(draws, start, PixelKind.Main, stated: true);
+    }
+
+    // The empty state: no transform, no rectangle, no clip; a span of 1.
+    private static void WriteEmptyState(Span<Vector4> rows, int index)
+    {
+        int row = index * StateRows;
+        rows[row] = new Vector4(1, 0, 0, 1);
+        rows[row + 1] = new Vector4(0, 0, 1, 0);
+        rows[row + 2] = new Vector4(float.NegativeInfinity, float.NegativeInfinity, float.PositiveInfinity, float.PositiveInfinity);
     }
 
     private static int DrawKey(DrawOp op, PixelKind pixel, int layer) => (int)op | ((int)pixel << 4) | ((layer + 1) << 12);
