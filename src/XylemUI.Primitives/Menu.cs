@@ -408,10 +408,12 @@ public static partial class Primitive
     // One item of a menu: what choosing it does, and the submenu it opens, if any.
     private sealed class MenuItemState(UiTree tree, NodeHandle node, Action? onSelect, Submenu? submenu)
     {
-        public Element Attach(Element item)
+        public Element Attach(Element item) => Attach(item, Roles.MenuItem);
+
+        public Element Attach(Element item, AccessibilityInfo role)
         {
             RegisterItem(tree, node, Activate);
-            tree.SetPartAccessibility(item.Node, Roles.MenuItem);
+            tree.SetPartAccessibility(item.Node, role);
             item = item.OnClick(Click).On(PointerEventKind.Enter, EventPhase.Bubble, Enter);
 
             // The panel takes the item's other actions; only an item with a submenu has a handler of its own.
