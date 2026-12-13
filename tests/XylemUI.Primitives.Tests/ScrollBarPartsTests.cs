@@ -289,5 +289,61 @@ public sealed class ScrollBarPartsTests
         Assert.InRange(app.Tree.ScrollOffsetOf(box.Node).Y, 400, 407);
     }
 
+    /// <summary>
+    /// In right-to-left text, a list box's bar that always shows keeps its room at the left: the rows start after it, and the rubber
+    /// band's look, placed in the rows' coordinates, still covers the rectangle the pointer drew (design §13.1, "The side of the bars
+    /// in right-to-left text", question 18).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - In the locale "ar", an extended list box of 200 × 200 holding five rows 20 high (100 in all), with a band's look and a bar
+    ///   that always shows (12 of room).
+    ///
+    /// Steps:
+    /// - Read the first row's box. Press at (150, 180), below the rows, move to (60, 50), and settle; read the
+    ///   look's box in the window. Release.
+    ///
+    /// Expected:
+    /// - The row (12, 0, 188, 20), after the room (the rows do not fill the list, so the bar does not show, but its room stays); the
+    ///   look (60, 50, 90, 130), from the press to the pointer.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ListBox_RightToLeft_KeepsTheBarsRoomAtTheLeft_AndTheBandWhereItIsDrawn()
+    {
+        Element look = default;
+        var options = new ListBoxOptions<string, string>
+        {
+            ScrollBars = new ScrollBarOptions { Visibility = ScrollBarVisibility.Always },
+            RubberBandLook = () => look = Box(),
+        };
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Localization.Locale.Provide(Signal.Create(Locale.Parse("ar")), () =>
+                ListBox(
+                        Signal.Create<IReadOnlyList<string>>(["i0", "i1", "i2", "i3", "i4"]),
+                        s => s,
+                        new SelectionModel<string>(SelectionMode.Extended),
+                        Row,
+                        options
+                    )
+                    .Width(200)
+                    .Height(200)
+            )
+        );
+        _ = app.PumpAndSettle();
+
+        Rect row = app.Tree.GetRect(app.FindByRole(SemanticsRole.ListBoxItem)[0].Node);
+        app.Pointer.Move(150, 180);
+        app.Pointer.Down(PointerButton.Left);
+        app.Pointer.Move(60, 50);
+        _ = app.PumpAndSettle();
+        Rect band = app.Frames.WindowBox(look.Node);
+        app.Pointer.Up();
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(new Rect(12, 0, 188, 20), row);
+        Assert.Equal(new Rect(60, 50, 90, 130), band);
+    }
+
     private static Element Row(ListRowLook<string> look) => Box().Height(20);
 }

@@ -54,8 +54,9 @@ public static partial class Primitive
     /// <see cref="ScrollBar"/> of the container's scroll state (one is attached when it has none). The bars stay in place while the
     /// content scrolls, are hit over it, and a wheel over them scrolls the container. A bar that does not hide (<see
     /// cref="ScrollBarVisibility.Always"/>, or <see cref="ScrollBarVisibility.System"/> while the OS shows scroll bars) keeps its room
-    /// in the container on each of those axes, whether or not the content overflows: the bars own the container's
-    /// <c>ScrollbarWidth</c> from then on, and write the thickness or 0 to it whenever the visibility or the OS setting changes. A
+    /// in the container on each of those axes, whether or not the content overflows, at the side the bar is on: the bars own the
+    /// container's <c>ScrollbarWidth</c> and the side of its room from then on, and write them whenever the visibility, the OS
+    /// setting, or the locale changes. A
     /// bar that hides lies over the content, and
     /// shows thin also while a mouse or a pen moves over the container. Where both bars show, the vertical one ends above the
     /// horizontal one. Call it once, after the container's overflow is set.
@@ -114,9 +115,12 @@ public static partial class Primitive
             _ = Effect.Create(() => horizontal.EndAt(vertical.Present.Get() ? options.Thickness : 0));
         }
 
+        // The vertical bar's room is at the side its bar is pinned to: the left where the text runs right to left (question 18).
         NodeHandle node = container.Node;
+        IReadOnlySignal<Locale>? locale = Localization.Locale.TryUse(out IReadOnlySignal<Locale>? found) ? found : null;
         _ = Effect.Create(() =>
         {
+            bool atStart = vertical is not null && locale is not null && Localization.DirectionOf(locale.Get()) == Direction.Rtl;
             bool keeps = options.Visibility switch
             {
                 ScrollBarVisibility.Always => true,
@@ -130,9 +134,9 @@ public static partial class Primitive
             }
 
             LayoutStyle style = tree.Nodes.GetRef(node).Layout.Style;
-            if (style.ScrollbarWidth != gutter)
+            if (style.ScrollbarWidth != gutter || style.ScrollbarGutterAtStart != atStart)
             {
-                tree.SetStyle(node, style with { ScrollbarWidth = gutter });
+                tree.SetStyle(node, style with { ScrollbarWidth = gutter, ScrollbarGutterAtStart = atStart });
             }
         });
 
