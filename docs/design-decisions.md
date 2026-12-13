@@ -1848,6 +1848,38 @@ Known inconsistency（PR #1262 のレビュー、2026-12-12）:
 
 ---
 
+## メニューとツールバーの組の細部（行 B8）
+
+Decision（設計の PR #1327 の問い 1〜12。2026-12-13 にオーナーがすべて推奨のとおりに決定。https://github.com/YUKIKEDA/XylemUI/pull/1327#issuecomment-7665148883 ）:
+  CommandBar の項目はデータ（`CommandBarItem`）で受け、部品が帯のボタンとメニューの項目を作る。項目に優先の値を付け、値の小さい項目から隠し、行 B5 の `OverflowKeep` の項目は優先の値によらず隠さない。帯は端で回り（行 B5 の BreadcrumbBar と NavigationView は回らないので、Known inconsistency を下に書く）、Tab で入る所は最後にフォーカスした項目。メニューのチェックとラジオは `Signal<bool>` と `Signal<T>` で受ける。パレットは zed の形で名前空間と型を隠し、Core の `focus`・`popup`・`scroll` を既定で隠す。題名は動作の属性で辞書のメッセージを名指す。採点は nucleo の形。最近使った項目は最後に使った順。絵文字は英語の注記でも探し、肌の色は絵文字ごとに選ぶ。メニューバーはデータで書き、窓の中の MenuBar も macOS への書き出しも同じデータから作る。実装の PR は 8 つ。
+
+Rejected:
+  - 項目ごとのあふれる順を持たず、端から連続して隠す（行 B5 の `OverflowKeep` で「隠さない」は選べるが、値は 2 つ（隠す・隠さない）で、隠す項目の間の順は位置だけで決まる。保存を端に置いて保つと、狭い窓でも残すしかなく、編集の項目より後に隠すとは書けない。WinUI `3f2cbed9` の `DynamicOverflowOrder`（`dxaml/xcp/dxaml/lib/CommandBar_Partial.cpp` 2853〜2918 行目）、Avalonia 12.1.4（`src/Avalonia.Controls/CommandBar/CommandBar.cs` 714〜721 行目）、Fluent v9 `1f59fc2`（`packages/react-components/priority-overflow/src/types.ts` 25〜28 行目）がどれも持つ。問い 1）
+  - `OverflowKeep` を優先の値に吸収する（例えば最大の値を「隠さない」とする）（行 B5 の NavigationView の選んだ項目と BreadcrumbBar の最後の項目は状態で変わる固定で、シグナルの 2 値で書く方が合う。Fluent v9 も `priority` と別に `pinned` を持つ（`priority-overflow/src/types.ts` 40〜45 行目）。PR #1327 のレビューの B1）
+  - あふれる順を WinUI の形（正の値の項目を先に移し、0 の項目は端から）にする（0 と正の値で規則が 2 つになる。問い 1）
+  - あふれる順を Avalonia 12.1.4 の形（値の小さい項目を残す）にする（Theme.Fluent の写す元の Fluent v9 と逆の意味になる。問い 1）
+  - CommandBar の項目ごとに、帯の要素とメニューの要素の 2 つの関数をアプリが渡す（名前・使えるか・キーの表示が 2 つの形で食い違いうる。書き出しに使えない。問い 2）
+  - CommandBar の項目を、置き場所を引数にした 1 つの関数で受ける（WinUI の `IsInOverflow` を引数にした形）（題名が要素の中にあり、書き出しとパレットの題名に使えない。問い 2）
+  - 帯の矢印を端で止める（WinUI の `CommandBar_Partial.cpp` 1175 行目）（同じ役 Toolbar の行 B1 の SegmentedButton は回り、Fluent v9 の Toolbar も回る（`packages/react-components/react-toolbar/library/src/components/Toolbar/useToolbar.ts` 145〜149 行目）。問い 3。行 B5 の BreadcrumbBar と NavigationView は WinUI に合わせて止める（上の「Known inconsistency（PR #1262 のレビュー）」）が、CommandBar は役 Toolbar の行 B1 にそろえた）
+  - メニューのチェックとラジオを、項目ごとの `IsChecked` と文字の `GroupName` で束ねる（採った形の欠点は、項目ごとの `IsChecked` を読み書きする形が書けないことで、アプリは値のシグナルから読む。WinUI の `controls/dev/RadioMenuFlyoutItem/RadioMenuFlyoutItem.idl` 12〜13 行目、Avalonia 12.1.4 の `src/Avalonia.Controls/MenuItem.cs` 78〜91 行目）（束ねる鍵に型の検査が無く、選んだ値をアプリが項目ごとに読む。問い 4）
+  - メニューが名前ごとの値の一覧を持つ（Fluent v9 の `checkedValues`、`packages/react-components/react-menu/library/src/components/MenuList/MenuList.types.ts` 23・47 行目）（値が文字に限られる。問い 4）
+  - パレットに外す口を持たない（キーで動く Core の `focus::Next` などが、コマンドとして並ぶ。問い 5）
+  - パレットに出す動作に、動作の属性で印を付ける（印を付け忘れた動作が黙って出ない。問い 5）
+  - 動作の題名を、アプリがパレットに渡す関数で読む（抜けをビルドで見つけられず、書き出しにも別に渡す。問い 6）
+  - 動作の題名の ARB の鍵を、動作の名前から決める規約にする（動作の名前を変えると、題名が黙って人の読める形に落ちる。問い 6）
+  - あいまい検索の採点を zed v1.25.3 の `fuzzy` crate の形にする（12 巡目が退けた「nucleo のライブラリを使う」とは別で、採った形は nucleo の採点規則を自前のコードに写すもので、ライブラリには頼らない）（`crates/fuzzy/src/matcher.rs` 8〜10・73 行目）（zed の今のパレットは nucleo を使う（`crates/command_palette/src/command_palette.rs` 618〜627 行目）。問い 7）
+  - 最近使った項目を使った回数の順に並べる（使い始めた操作がなかなか上に来ない。zed v1.25.3 も使った時刻を先に比べる（`command_palette.rs` 218〜222 行目）。問い 8）
+  - 絵文字を今の言語の注記だけで探す（訳の短い言語で見つからない絵文字が出る。英語の注記は行 LC4 の言語として同梱するので、両方で探してもデータは増えない。GTK 4.18.6 も両方で探す（`gtk/gtkemojichooser.c` 911〜917 行目）。問い 9）
+  - 絵文字の肌の色を部品全体で 1 つ選ぶ、または違いを出さない（絵文字ごとに変えられない。GTK 4.18.6 は絵文字ごとに出す（`gtkemojichooser.c` 497〜531 行目）。問い 10）
+  - macOS への書き出しを、今の要素の MenuBar から a11y の名前で読む（名前が中身の文字をたたんだもので、題名として正しいとは限らない。問い 11）
+  - 窓の中のメニューと OS のメニューを別の型で持つ（Flutter 3.47.8 の `PlatformMenuBar`、`packages/flutter/lib/src/widgets/platform_menu_bar.dart` 453 行目。Avalonia 12.1.4 の `NativeMenu`、`src/Avalonia.Controls/NativeMenu.cs` 10 行目）（アプリが同じメニューを 2 回書く。zed v1.25.3 は 1 つのデータから両方を作る（`crates/gpui/src/platform/app_menu.rs` 4〜12・76〜107 行目、`crates/title_bar/src/application_menu.rs` 55・126〜147 行目）。問い 11）
+  - 実装の PR を 4 つにまとめる（待つ行がそれぞれ違い、まとめると一番遅い行まで出せない。問い 12）
+
+Known inconsistency（PR #1327 のレビューの B4、2026-12-13）:
+  CommandBar の帯の左右（問い 3）は端で回り、行 B5 の BreadcrumbBar の左右と NavigationView の左の形の上下は端で回らない（上の「Known inconsistency（PR #1262 のレビュー）」）。CommandBar は役 Toolbar で、同じ役の行 B1 の SegmentedButton と Fluent v9 の Toolbar に合わせた。問い 3 を聞いた時、推奨は行 B5 の前例を引いていなかった。b（WinUI に合わせて止める）を採れば行 B5 と同じになるが、同じ役 Toolbar の SegmentedButton と食い違う。CommandBarFlyout の左右は WinUI と同じく端で止め、上下は回す（提案。WinUI の `CommandBarFlyout/CommandBarFlyoutCommandBar.cpp` 1215〜1219 行目）。
+
+---
+
 ## タッチとペン
 
 Decision:
