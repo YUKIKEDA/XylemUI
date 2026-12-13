@@ -11,7 +11,8 @@ public static partial class Fluent
     /// the owner's decision of question 7 on Issue #1089): each step is a numbered circle of 24 (Flutter's <c>_kStepSize</c>) beside
     /// the name <paramref name="label"/> makes, and a line joins each step to the next. A step that is done shows a check mark, and a
     /// step in error an exclamation mark on the danger color; the selected step and the steps that are done fill the circle with the
-    /// brand's color, and the line after a step that is done takes it too. The line is 16 long, 8 from the step's box, which has a
+    /// brand's color, and the line after a step that is done takes it too. Every name is body1; the selected one changes only its
+    /// color. The line is 16 long, 8 from the step's box, which has a
     /// padding of 4 and the focus ring around the circle and the name alone (the owner's answers to questions a and d on Issue #1089).
     /// The density changes none of the sizes.
     /// </summary>
@@ -122,7 +123,10 @@ public static partial class Fluent
                 .CornerRadius(theme.Radii.BorderRadiusCircular);
             FluentTextStyle number = theme.Typography.Caption1Strong;
             _ = _circle.FontWeight(number.Weight).FontSize(number.FontSize).LineHeight(number.LineHeight);
-            FluentTextStyle name = selected ? theme.Typography.Body1Strong : theme.Typography.Body1;
+
+            // Every name is body1, the selected one too, so that a change of the selection lays nothing out (the owner's answer to
+            // question S1 on Issue #1089; Flutter's _titleStyle, material/stepper.dart lines 680 to 693).
+            FluentTextStyle name = theme.Typography.Body1;
             _ = _name
                 .FontWeight(name.Weight)
                 .FontSize(name.FontSize)

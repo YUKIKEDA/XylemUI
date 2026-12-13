@@ -48,7 +48,7 @@ public sealed class FluentStepperTests
     ///   colorNeutralForeground2 and colorNeutralForegroundDisabled.
     /// - The marks are the check mark, "2", the exclamation mark, "4", and "5".
     /// - The names colorNeutralForeground2, colorNeutralForeground1, colorStatusDangerForeground1, colorNeutralForeground2, and
-    ///   colorNeutralForegroundDisabled, the selected one's weight 600 (body1Strong) and the others' 400 (body1).
+    ///   colorNeutralForegroundDisabled, each of weight 400 (body1), the selected one too.
     /// - The line after "a" colorCompoundBrandStroke and the others colorNeutralStroke1; each 16 by 1, 8 after its step's box, at
     ///   15 from its top (the padding 4 and the circle's center); the last step's line 0 long; each step 32 before the next.
     /// - Each step's padding 4, its corners 4 (borderRadiusMedium), and its focus-visible ring 2 of colorStrokeFocus2.
@@ -112,7 +112,7 @@ public sealed class FluentStepperTests
             ],
             Array.ConvertAll(names, n => VisualOf(app, app.Tree.Nodes.GetRef(n.Node).Parent).Foreground!.Value)
         );
-        Assert.Equal([400, 600, 400, 400, 400], Array.ConvertAll(names, n => app.Tree.Nodes.GetRef(n.Node).Text!.Style.Font.Weight.Value));
+        Assert.Equal([400, 400, 400, 400, 400], Array.ConvertAll(names, n => app.Tree.Nodes.GetRef(n.Node).Text!.Style.Font.Weight.Value));
         Assert.Equal(
             [c.ColorCompoundBrandStroke, c.ColorNeutralStroke1, c.ColorNeutralStroke1, c.ColorNeutralStroke1],
             Array.ConvertAll(lines[..4], n => VisualOf(app, n).Background!.Value)
