@@ -53,4 +53,11 @@ internal interface IPlatformSettings
     /// press.
     /// </summary>
     KeyboardRepeat KeyboardRepeat { get; }
+
+    /// <summary>
+    /// Gets a value indicating whether the OS hides the scroll bars until the content scrolls or the pointer moves over it, where
+    /// it would otherwise show them always (design §13.1, "The scroll group"): Windows' <c>UISettings.AutoHideScrollBars</c>, false
+    /// while "Always show scrollbars" is on. A host that cannot read it gives <see langword="true"/>, Windows' default.
+    /// </summary>
+    bool AutoHideScrollBars { get; }
 }

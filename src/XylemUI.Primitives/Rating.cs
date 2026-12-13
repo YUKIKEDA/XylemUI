@@ -99,7 +99,7 @@ public static partial class Primitive
         public Element Element { get; }
 
         /// <inheritdoc/>
-        public SemanticsRange Range => new(0, _options.Max, Shown() ?? 0, _options.Step, _options.Step);
+        public SemanticsRange? Range => new(0, _options.Max, Shown() ?? 0, _options.Step, _options.Step);
 
         /// <inheritdoc/>
         public string? ValueText

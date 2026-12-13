@@ -456,20 +456,22 @@ public sealed class CalendarDatePickerTests
     }
 
     /// <summary>
-    /// The calendar of a range closes when the range's end is chosen, not at its start; Esc after the start keeps the range of that
-    /// day alone (design §13.1, PR #1003's question 6).
+    /// The calendar of a range closes when the range's end is chosen, not at its start, and the end field is empty while it waits
+    /// for the end; Esc after the start keeps the range of that day alone, which the end field then shows (design §13.1, "欄", PR
+    /// #1003's question 6, Issue #1002's comment 7668805612).
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A picker of a range, none chosen, opened with F4 from its start field.
     ///
     /// Steps:
-    /// - Press Enter on today, read the popup; press Right twice and Enter; read the popup, the value, and the fields' texts.
-    /// - Open it again, press Down and Enter, then Esc; read the popup and the value.
+    /// - Press Enter on today, read the popup and the fields' texts; press Right twice and Enter; read the popup, the value, and the
+    ///   fields' texts.
+    /// - Open it again, press Down and Enter, read the fields' texts; press Esc; read the popup, the value, and the fields' texts.
     ///
     /// Expected:
-    /// - Open after the start; closed after the end, 2000-01-01 to 2000-01-03, "1/1/2000" and "1/3/2000".
-    /// - Closed, 2000-01-08 to 2000-01-08.
+    /// - Open after the start, "1/1/2000" and ""; closed after the end, 2000-01-01 to 2000-01-03, "1/1/2000" and "1/3/2000".
+    /// - "1/8/2000" and "" while it waits; closed, 2000-01-08 to 2000-01-08, "1/8/2000" in both.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -483,7 +485,7 @@ public sealed class CalendarDatePickerTests
 
         _ = scene.App.Keyboard.Press(Key.Enter);
         _ = scene.App.PumpAndSettle();
-        bool afterStart = scene.IsOpen();
+        (bool afterStart, string? startText, string? waitingEnd) = (scene.IsOpen(), scene.Text(), scene.Text(1));
         _ = scene.App.Keyboard.Press(Key.Right);
         _ = scene.App.Keyboard.Press(Key.Right);
         _ = scene.App.Keyboard.Press(Key.Enter);
@@ -493,13 +495,192 @@ public sealed class CalendarDatePickerTests
         _ = scene.App.PumpAndSettle();
         _ = scene.App.Keyboard.Press(Key.Down);
         _ = scene.App.Keyboard.Press(Key.Enter);
+        _ = scene.App.PumpAndSettle();
+        (string? secondStart, string? secondEnd) = (scene.Text(), scene.Text(1));
         _ = scene.App.Keyboard.Press(Key.Escape);
         _ = scene.App.PumpAndSettle();
 
-        Assert.True(afterStart);
+        Assert.Equal((true, "1/1/2000", string.Empty), (afterStart, startText, waitingEnd));
+        Assert.Equal(("1/8/2000", string.Empty), (secondStart, secondEnd));
+        Assert.Equal(("1/8/2000", "1/8/2000"), (scene.Text(), scene.Text(1)));
         Assert.Equal((false, new DateRange(Today, new DateOnly(2000, 1, 3)), "1/1/2000", "1/3/2000"), (afterEnd, chosen, start, end));
         Assert.False(scene.IsOpen());
         Assert.Equal(new DateRange(new DateOnly(2000, 1, 8), new DateOnly(2000, 1, 8)), value.Peek());
+    }
+
+    /// <summary>
+    /// A range whose start is typed and whose end field is empty opens the calendar on the range of the start alone, waiting for
+    /// the end: the end field stays empty and is not invalid, and the press of the end closes the popup with the range. Esc keeps
+    /// the range of the start alone and shows it in both fields (design §13.1, "欄", Issue #1002's comment 7667212471).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A picker of a range, none chosen, writing to a signal of problems; its start field focused.
+    ///
+    /// Steps:
+    /// - Type 1/10/2000 and press Alt+Down; read the popup, the value, the end's text, both fields' invalid states, the problem, and
+    ///   the focused day. Press Right twice and Enter; read the popup, the value, and the texts.
+    /// - Empty the end field, type 1/20/2000 over the start, press Alt+Down, then Esc; read the popup, the value, the texts, and the
+    ///   end's invalid state.
+    ///
+    /// Expected:
+    /// - Open, 2000-01-10 to 2000-01-10, the end "", neither invalid, no problem, 2000-01-10 focused; closed, 2000-01-10 to
+    ///   2000-01-12, "1/10/2000" and "1/12/2000".
+    /// - Closed, 2000-01-20 to 2000-01-20, "1/20/2000" in both, the end not invalid.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Range_StartTypedAlone_OpensWaitingForTheEnd()
+    {
+        Signal<DateRange?> value = Signal.Create<DateRange?>(null);
+        Signal<DateInputProblem?> problem = Signal.Create<DateInputProblem?>(null);
+        await using Scene scene = await Scene.StartAsync(() => CalendarDatePicker(value, new CalendarDatePickerOptions { Problem = problem }));
+        _ = scene.App.Focus(scene.Field());
+
+        _ = scene.App.Keyboard.Type("1/10/2000");
+        _ = scene.App.Keyboard.Press(Key.Down, KeyModifiers.Alt);
+        _ = scene.App.PumpAndSettle();
+        (bool open, DateRange? waiting, string? emptyEnd) = (scene.IsOpen(), value.Peek(), scene.Text(1));
+        (bool startInvalid, bool endInvalid, DateInputProblem? none) = (
+            scene.IsInvalid(scene.Field()),
+            scene.IsInvalid(scene.Field(1)),
+            problem.Peek()
+        );
+        string? focused = scene.FocusedName();
+        _ = scene.App.Keyboard.Press(Key.Right);
+        _ = scene.App.Keyboard.Press(Key.Right);
+        _ = scene.App.Keyboard.Press(Key.Enter);
+        _ = scene.App.PumpAndSettle();
+        (bool closed, DateRange? chosen, string? start, string? end) = (scene.IsOpen(), value.Peek(), scene.Text(), scene.Text(1));
+        _ = scene.App.Focus(scene.Field(1));
+        ReplaceText(scene, string.Empty);
+        _ = scene.App.Focus(scene.Field());
+        ReplaceText(scene, "1/20/2000");
+        _ = scene.App.Keyboard.Press(Key.Down, KeyModifiers.Alt);
+        _ = scene.App.PumpAndSettle();
+        _ = scene.App.Keyboard.Press(Key.Escape);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal((true, new DateRange(new DateOnly(2000, 1, 10), new DateOnly(2000, 1, 10)), string.Empty), (open, waiting, emptyEnd));
+        Assert.Equal((false, false, (DateInputProblem?)null), (startInvalid, endInvalid, none));
+        Assert.Contains("January 10, 2000", focused, StringComparison.Ordinal);
+        Assert.Equal(
+            (false, new DateRange(new DateOnly(2000, 1, 10), new DateOnly(2000, 1, 12)), "1/10/2000", "1/12/2000"),
+            (closed, chosen, start, end)
+        );
+        Assert.Equal(
+            (false, new DateRange(new DateOnly(2000, 1, 20), new DateOnly(2000, 1, 20)), "1/20/2000", "1/20/2000", false),
+            (scene.IsOpen(), value.Peek(), scene.Text(), scene.Text(1), scene.IsInvalid(scene.Field(1)))
+        );
+    }
+
+    /// <summary>
+    /// A start typed alone that cannot be read is reported on the start field only when the calendar opens, and the value stays.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A picker of a range, none chosen, writing to a signal of problems; its start field focused.
+    ///
+    /// Steps:
+    /// - Type "x" and press Alt+Down; read the popup, the problem, both fields' invalid states, and the value.
+    ///
+    /// Expected:
+    /// - Open; unreadable; the start invalid and the end not; null.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Range_UnreadableStartAlone_MarksTheStartOnly()
+    {
+        Signal<DateRange?> value = Signal.Create<DateRange?>(null);
+        Signal<DateInputProblem?> problem = Signal.Create<DateInputProblem?>(null);
+        await using Scene scene = await Scene.StartAsync(() => CalendarDatePicker(value, new CalendarDatePickerOptions { Problem = problem }));
+        _ = scene.App.Focus(scene.Field());
+
+        _ = scene.App.Keyboard.Type("x");
+        _ = scene.App.Keyboard.Press(Key.Down, KeyModifiers.Alt);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.True(scene.IsOpen());
+        Assert.Equal(DateInputError.Unreadable, problem.Peek()?.Kind);
+        Assert.Equal((true, false), (scene.IsInvalid(scene.Field()), scene.IsInvalid(scene.Field(1))));
+        Assert.Null(value.Peek());
+    }
+
+    /// <summary>
+    /// In a range's popup, Tab from the grid closes the popup and moves the focus past the end field, as past a single field: the
+    /// popup was opened from the start field, and Tab does not stop at the end (design §13.1, "格子の後の Tab は閉じて欄の後ろへ").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A picker of a range, none chosen, opened with F4 from its start field, today's cell focused.
+    ///
+    /// Steps:
+    /// - Press Tab; read the popup and the focus.
+    ///
+    /// Expected:
+    /// - Closed; the box after the picker focused, not the end field.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Range_TabFromTheGrid_GoesPastTheEndField()
+    {
+        Signal<DateRange?> value = Signal.Create<DateRange?>(null);
+        await using Scene scene = await Scene.StartAsync(() => CalendarDatePicker(value));
+        _ = scene.App.Focus(scene.Field());
+        _ = scene.App.Keyboard.Press(Key.F4);
+        _ = scene.App.PumpAndSettle();
+        string? entry = scene.FocusedName();
+
+        _ = scene.App.Keyboard.Press(Key.Tab);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Contains("January 1, 2000", entry, StringComparison.Ordinal);
+        Assert.Equal((false, true, false), (scene.IsOpen(), scene.Focused(scene.After), scene.Focused(scene.Field(1))));
+    }
+
+    /// <summary>
+    /// Shift with an arrow reaches the range and leaves the popup open, since it is not a choice that closes it; Shift with Enter
+    /// ends the range and closes it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A picker of a range, none chosen, opened with F4 from its start field.
+    ///
+    /// Steps:
+    /// - Press Enter on today; Shift+Right twice, read the popup, the value, and the end field's text; Shift+Down, read the popup
+    ///   and the value; Shift+Enter, read them.
+    ///
+    /// Expected:
+    /// - Open with 2000-01-01 to 2000-01-03 and "1/3/2000" in the end field (the wait for the end is over); open with 2000-01-01
+    ///   to 2000-01-10; closed with 2000-01-01 to 2000-01-10.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Range_ShiftArrows_LeaveThePopupOpen()
+    {
+        Signal<DateRange?> value = Signal.Create<DateRange?>(null);
+        await using Scene scene = await Scene.StartAsync(() => CalendarDatePicker(value));
+        _ = scene.App.Focus(scene.Field());
+        _ = scene.App.Keyboard.Press(Key.F4);
+        _ = scene.App.PumpAndSettle();
+        _ = scene.App.Keyboard.Press(Key.Enter);
+        _ = scene.App.PumpAndSettle();
+
+        _ = scene.App.Keyboard.Press(Key.Right, KeyModifiers.Shift);
+        _ = scene.App.Keyboard.Press(Key.Right, KeyModifiers.Shift);
+        _ = scene.App.PumpAndSettle();
+        (bool, DateRange?) arrows = (scene.IsOpen(), value.Peek());
+        string? reachedEnd = scene.Text(1);
+        _ = scene.App.Keyboard.Press(Key.Down, KeyModifiers.Shift);
+        _ = scene.App.PumpAndSettle();
+        (bool, DateRange?) down = (scene.IsOpen(), value.Peek());
+        _ = scene.App.Keyboard.Press(Key.Enter, KeyModifiers.Shift);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal((true, (DateRange?)new DateRange(Today, new DateOnly(2000, 1, 3))), arrows);
+        Assert.Equal("1/3/2000", reachedEnd);
+        Assert.Equal((true, (DateRange?)new DateRange(Today, new DateOnly(2000, 1, 10))), down);
+        Assert.Equal((false, (DateRange?)new DateRange(Today, new DateOnly(2000, 1, 10))), (scene.IsOpen(), value.Peek()));
     }
 
     /// <summary>

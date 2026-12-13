@@ -16,8 +16,35 @@ public static class ActionRegistry
     private static readonly Dictionary<Type, string> ByType = [];
     private static readonly Dictionary<string, Setter> Setters = new(StringComparer.Ordinal);
     private static readonly Dictionary<Type, Func<IAction, IAction, bool>> Comparers = [];
+    private static System.Collections.ObjectModel.ReadOnlyCollection<string>? _names;
 
     private delegate bool Setter(ref IAction action, ReadOnlySpan<char> name, ReadOnlySpan<char> value);
+
+    /// <summary>
+    /// Gets the names of the registered actions, in ordinal order (design §13.1, "the menu and toolbar group": the command palette
+    /// lists the actions from them).
+    /// </summary>
+    /// <remarks>
+    /// The list is made again only after a registration adds a name; reading it again returns the same list and allocates nothing.
+    /// A list read before a registration keeps the names it had.
+    /// </remarks>
+    public static IReadOnlyList<string> Names
+    {
+        get
+        {
+            lock (Gate)
+            {
+                if (_names is null)
+                {
+                    string[] names = [.. ByName.Keys];
+                    Array.Sort(names, StringComparer.Ordinal);
+                    _names = Array.AsReadOnly(names);
+                }
+
+                return _names;
+            }
+        }
+    }
 
     /// <summary>
     /// Adds an action type under its name.
@@ -66,6 +93,7 @@ public static class ActionRegistry
 
             ByName.Add(name, create);
             ByType.Add(typeof(TAction), name);
+            _names = null;
             if (set is not null)
             {
                 Setters.Add(name, (ref IAction action, ReadOnlySpan<char> argument, ReadOnlySpan<char> value) =>

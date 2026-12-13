@@ -301,7 +301,7 @@ public sealed class TabStripTests
     ///
     /// Expected:
     /// - The list: Tab, Required, Vertical. Tabs: TabItem with no number of their own; "b" Selected; places 1 to 4 of 4. After: "b" 1
-    ///   of 3, "d" 3 of 3.
+    ///   of 3, "d" 3 of 3. No tab is a current item: only a stepper's selected step is (design §13.1, the table of roles).
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -318,6 +318,7 @@ public sealed class TabStripTests
 
         AccessibilityNodeInfo list = scene.App.AccessibilityOf(strip);
         string[] before = [.. Abcd.Select(Read)];
+        SemanticsCurrent[] current = [.. Abcd.Select(k => scene.App.AccessibilityOf(scene.Tabs[k]).Current)];
         scene.Items.Set(["b", "c", "d"]);
         _ = scene.App.PumpAndSettle();
         string[] after = [Read("b"), Read("d")];
@@ -325,6 +326,7 @@ public sealed class TabStripTests
         Assert.Equal((SemanticsRole.Tab, SemanticsStates.Required, SemanticsOrientation.Vertical), (list.Role, list.States, list.Orientation));
         Assert.Equal(["a TabItem None 1/4 own 0", "b TabItem Selected 2/4 own 0", "c TabItem None 3/4 own 0", "d TabItem None 4/4 own 0"], before);
         Assert.Equal(["b TabItem Selected 1/3 own 0", "d TabItem None 3/3 own 0"], after);
+        Assert.All(current, static value => Assert.Equal(SemanticsCurrent.None, value));
     }
 
     /// <summary>

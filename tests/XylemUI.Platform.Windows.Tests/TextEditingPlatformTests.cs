@@ -155,7 +155,7 @@ public sealed unsafe class TextEditingPlatformTests(UiThreadFixture ui)
     public void TextEditing_NewSettings_IsWindowsSettings() =>
         ui.Invoke(() =>
         {
-            var settings = new Win32PlatformSettings();
+            using var settings = new Win32PlatformSettings();
             uint blink = GetCaretBlinkTime();
             uint width;
             Assert.NotEqual(BOOL.FALSE, SystemParametersInfoW(SPI.SPI_GETCARETWIDTH, 0, &width, 0));
@@ -201,7 +201,7 @@ public sealed unsafe class TextEditingPlatformTests(UiThreadFixture ui)
             try
             {
                 Win32PlatformSettings.TextEditingReader = static before => before;
-                var settings = new Win32PlatformSettings();
+                using var settings = new Win32PlatformSettings();
                 using var first = new Win32Window("settings 1", 200, 100) { SettingsMessageReceived = settings.ReadAgain };
                 using var second = new Win32Window("settings 2", 200, 100) { SettingsMessageReceived = settings.ReadAgain };
                 var notices = new List<PlatformSettingsChanges>();

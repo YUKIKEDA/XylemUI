@@ -54,6 +54,10 @@ namespace XylemUI.E2E;
 // number. With --focusable-box N (row AX4, PR #1301's review O1), a group that takes the focus and holds N boxes with no text comes
 // after the buttons, and a frame renames it: the stage writes the group's node, whose access key is looked up in its N boxes
 // ("box_stage_us"). With --access-text too, the window has access texts, so that the lookup runs.
+// With --drawn N (row B5, PR #1284's review), a figure after the buttons has a draw function that adds N nodes of the role ListItem,
+// none a current item, whose information is made once before the run; the function also reads a signal, and a frame that sets it
+// runs the function again, which writes every drawn node again with the same values: it times the stage after it
+// ("drawn_stage_us") and the bytes it allocates ("drawn_stage_bytes").
 internal static class A11yCost
 {
     private const int Samples = 101;
@@ -72,7 +76,8 @@ internal static class A11yCost
         bool counts = false,
         bool accessText = false,
         bool tableRows = false,
-        int focusableBox = 0
+        int focusableBox = 0,
+        int drawn = 0
     )
     {
         if (targetsInRows && (!scroll || relations == 0 || relations + outsideTargets > buttonCount))
@@ -101,6 +106,19 @@ internal static class A11yCost
         {
             report.Number("relations", relations);
         }
+
+        if (drawn > 0)
+        {
+            report.Number("drawn", drawn);
+        }
+
+        var drawnInfos = new AccessibilityInfo[drawn];
+        for (int i = 0; i < drawn; i++)
+        {
+            drawnInfos[i] = new AccessibilityInfo { Role = SemanticsRole.ListItem, Name = $"d{i}" };
+        }
+
+        Signal<int> drawnTick = Signal.Create(0);
 
         if (accessText)
         {
@@ -230,6 +248,26 @@ internal static class A11yCost
                 }
 
                 Element content = labels.Length == 0 ? column : Elements.Column(column, Elements.Column(labels));
+                if (drawn > 0)
+                {
+                    Element figure = Elements
+                        .Box()
+                        .Width(800)
+                        .Height(100)
+                        .Accessible(new AccessibilityInfo { Role = SemanticsRole.Figure })
+                        .AccessibleChildren(
+                            (children, bounds) =>
+                            {
+                                _ = drawnTick.Get();
+                                for (int i = 0; i < drawnInfos.Length; i++)
+                                {
+                                    children.Add(i, new Rect((i % 80) * 10, (i / 80) * 8, 10, 8), drawnInfos[i]);
+                                }
+                            }
+                        );
+                    content = Elements.Column(content, figure);
+                }
+
                 if (rowItems is not null)
                 {
                     VirtualOptions? options = outline
@@ -379,6 +417,29 @@ internal static class A11yCost
             }
 
             report.Series("resize_stage_us", [.. resize]);
+        }
+
+        if (drawn > 0)
+        {
+            // Each frame runs the draw function again, which writes every drawn node with the values it had.
+            var drawnStage = new double[Samples];
+            var drawnBytes = new double[Samples];
+            for (int i = -10; i < Samples; i++)
+            {
+                drawnTick.Set(i & 1);
+                long allocated = GC.GetAllocatedBytesForCurrentThread();
+                long t0 = Stopwatch.GetTimestamp();
+                tree.Accessibility.Update();
+                long t1 = Stopwatch.GetTimestamp();
+                if (i >= 0)
+                {
+                    drawnStage[i] = Stopwatch.GetElapsedTime(t0, t1).TotalMicroseconds;
+                    drawnBytes[i] = GC.GetAllocatedBytesForCurrentThread() - allocated;
+                }
+            }
+
+            report.Series("drawn_stage_us", [.. drawnStage]);
+            report.Series("drawn_stage_bytes", [.. drawnBytes]);
         }
 
         if (listState is not null)

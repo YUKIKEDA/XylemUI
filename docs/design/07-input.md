@@ -485,9 +485,9 @@ internal sealed class FocusManager
   - Avalonia と同じ形である（`Button.cs` 307〜344・465〜469 行目。Avalonia の Enter はフォーカスを要らないが、ここではフォーカスしたボタンだけ）。Flutter は Enter と Space を Down と繰り返しのたびに Click にし（`widgets/app.dart` 1265〜1269 行目、`widgets/shortcuts.dart` 576〜580 行目）、GPUI はどちらも Up で Click にする（`div.rs` 3016〜3079 行目）
   - キーでの Click も、ボタンを元に `PointerEventKind.Click` を bubble で配る。`OnClick` と、祖先の Click のハンドラが同じに受ける。`ClickCount` は 0、`Position`・`LocalPosition` は NaN、`Button` と `Buttons` は `None`、`Modifiers` は `None`（修飾キーの無い Enter と Space だけが Click になる）、`PointerType` は `Mouse` にする。ハンドラは `ClickCount` の 0 でキーからの Click と見分ける。`PointerType` にキーボードの値は足さない（ポインタの機器の種類の列挙で、Touch と Pen の行 I1 が使う）（PR #352 のレビュー）。I1 で足した欄は、`PointerId` が 0、`IsPrimary` が true、`Pressure`・`TiltX`・`TiltY`・`Twist` が 0、`IsEraser`・`IsInverted` が false、`GetIntermediatePoints()` が空である（§7「タッチとペン」）
 - **キーボードでのスクロール（K1b）:** 既定のキーマップの行が動作 `scroll::` を頼み、どのハンドラも受けなければ木が受ける（行 KM2a、下の「既定のキーと動作」。K1b では、bubble の各ノードのハンドラの後で、そのノードが受けていた。今は、キーのハンドラより先である）。フォーカスしたノードから祖先へたどり、`Scroll` の軸を持つ箱が、修飾キーの無い Down（繰り返しを含む）を次のように受ける。位置が実際に変わったときだけ受け、端なら外側の箱へ渡す（ホイールと同じ連鎖、§3.4.1）。量は論理画素で、アニメーションは付けない（V2 と同じ。Flutter は 100 ms で動かす、`scrollable_helpers.dart` 512〜516 行目）
-  - 上下の矢印: 縦が `Scroll` なら ±50（Flutter の 1 行、`scrollable_helpers.dart` 445〜446 行目）
+  - 上下の矢印: 縦が `Scroll` なら ±50（Flutter の 1 行、`scrollable_helpers.dart` 444 行目）
   - 左右の矢印: 横が `Scroll` なら ±50
-  - PageUp と PageDown: 縦が `Scroll` なら、見える大きさ（`ScrollState.Viewport`）の高さの ±0.8 倍（Flutter の 1 ページ、同 438〜442 行目。Avalonia は見える大きさの 1 倍、`ScrollViewer.cs` 428〜433・797〜809 行目）
+  - PageUp と PageDown: 縦が `Scroll` なら、見える大きさ（`ScrollState.Viewport`）の高さの ±0.8 倍（Flutter の 1 ページ、同 445 行目。Avalonia は見える大きさの 1 倍、`ScrollViewer.cs` 428〜433・797〜809 行目）
   - Home と End: 縦が `Scroll` なら縦の 0 と最大へ、縦が無く横が `Scroll` なら横の 0 と最大へ
   - Flutter は Ctrl+矢印と PageUp・PageDown を割り当て、矢印だけはデスクトップではフォーカスの方向移動に使う（`app.dart` 1275〜1305 行目）。XylemUI は矢印でのフォーカス移動を部品に任せる（§7.2）ので、部品が止めなかった矢印を行のスクロールにし、Home と End を端にあてる（K1 の Grill の Q15）。GPUI はキーでスクロールしない（`div.rs` 2833 行目のホイールだけ）
 - **見える所まで動かす（K1b）:** キーボード（Tab）か `Element.Focus()` でフォーカスが移ったら、次のフレームの layout の pass の後（スクロールの範囲を書いた後、§3.4.1）、フォーカスしたノードから祖先へ、スクロールする箱（`Hidden` か `Scroll` の軸）ごとに、ノードの枠の箱が見える大きさに入るよう最小の量だけ位置を動かす。箱より大きいノードは、始まりの辺をそろえる。外側の箱へは、内側の箱で動かした後の位置で続ける。押したときのフォーカスでは動かさない。Flutter は移動の後に `Scrollable.ensureVisible` を呼び（`focus_traversal.dart` 202〜215 行目）、Avalonia は `BringIntoViewOnFocusChange`（既定 true、`ScrollViewer.cs` 22〜23・789〜795 行目）で同じことをする。フォーカスが移ってから次のフレームまでの間に、ホイール・`ScrollBy`・`ScrollTo` でその箱をスクロールしたときは、箱の中のノードを見える所まで動かす予約を取り消し、あとのスクロールを勝たせる。`ScrollBy` には、キー・ドラッグ・タッチパッドのパン・D&D の端での自動スクロールが通る（`WindowInput.ScrollBy`）。Avalonia はフォーカスが移ったその場で動かす（`ScrollContentPresenter.cs` 845〜849 行目）ので、あとから来たスクロールが勝つ。これと同じ結果にする（オーナーが決定、Issue #1218）
@@ -649,7 +649,7 @@ public static bool Dispatch(this Element element, IAction action, Element? from)
 - **API:** `MenuItem(action, content)` を足す。`content` は、キーの行を読める値を受け取り、項目の中身を返す。行が増減すると、表示が変わる。有効・無効は部品が付け、選ぶと部品が、メニューを閉じてから動作を配る。
   - 動作を持たない項目のために、`MenuItem(content, onSelect, enabled)` は残す。
   - メニューバーの一番上の項目（`MenuBarItem`）は、メニューを開く項目のままにする。上の「メニューバーの項目」は、バーのメニューの中の項目である。
-  - チェックの付く項目（zed の `action_checked`、`context_menu.rs` 692〜699 行目）は、部品の組の行で扱う。
+  - チェックの付く項目（zed の `action_checked`、`context_menu.rs` 692〜699 行目）は、部品の組の行で扱う。行 B8 の `MenuCheckboxItem` と `MenuRadioItem` である（§13.1「メニューとツールバーの組」の「メニューの項目の種類」）。
 - **引数を持つ動作のキー:** キーの行は、動作の型が同じで、引数も等しいものだけを採る。`menubar::Open`（`Last = true`）を指す項目に、`Last = false` の行のキーを出さないためである。GPUI は値で比べる（`crates/gpui/src/keymap.rs` 108 行目の `partial_eq`。その実装をマクロが型の等しさから作る所は、読んでいない）。
   - 比べるコードは、Source Generator が生成する。名前を付けた動作（`[Action]`）の引数、つまり外から書き込める公開のプロパティを、型ごとの既定の比べ方（`EqualityComparer<T>.Default`）で全部比べる。名前を付けた動作は引数なしで作るので、引数はこのプロパティでしか渡せない。読むだけのプロパティと、外から書けないプロパティは比べない。名前から入れられない型のプロパティ（上の 5 種類のほか）も、比べる。名前から引数を入れるコード（上の「引数のある動作を名前から作る口」）と同じ所に出し、`ActionRegistry` に登録する。動作を書く人は、何も実装しない。
   - 引数の無い動作は、型だけで比べる。名前を付けていない動作も、型だけで比べる。

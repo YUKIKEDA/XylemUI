@@ -15,6 +15,7 @@ internal sealed class NodeVisual
 {
     private float _opacity = 1;
     private Matrix3x2? _transform;
+    private NodeClipOut? _clipOut;
 
     /// <summary>
     /// Gets or sets the shadow under the box; <see langword="null"/> for none.
@@ -53,7 +54,7 @@ internal sealed class NodeVisual
     public float Opacity
     {
         get => _opacity;
-        internal set => SetScope(value, _transform);
+        internal set => SetScope(value, _transform, _clipOut);
     }
 
     /// <summary>
@@ -63,12 +64,22 @@ internal sealed class NodeVisual
     public Matrix3x2? Transform
     {
         get => _transform;
-        internal set => SetScope(_opacity, value);
+        internal set => SetScope(_opacity, value, _clipOut);
     }
 
     /// <summary>
-    /// Gets a value indicating whether the node has an opacity below 1 or a transform, so that the draw stage pushes a scope around
-    /// its subtree. The draw stage reads it instead of the two values, which a frame would otherwise copy for every node (row V1c).
+    /// Gets or sets the rounded rectangle cut out of the node and its subtree, from the node's border box; <see langword="null"/>
+    /// for none (design §5.0, "The clip that cuts out", row R11).
+    /// </summary>
+    public NodeClipOut? ClipOut
+    {
+        get => _clipOut;
+        internal set => SetScope(_opacity, _transform, value);
+    }
+
+    /// <summary>
+    /// Gets a value indicating whether the node has an opacity below 1, a transform, or a clip that cuts out, so that the draw stage
+    /// pushes a scope around its subtree. The draw stage reads it instead of the two values, which a frame would otherwise copy for every node (row V1c).
     /// </summary>
     internal bool Scoped { get; private set; }
 
@@ -93,12 +104,32 @@ internal sealed class NodeVisual
     /// </summary>
     internal Vector2 PresenceOffset { get; set; }
 
-    private void SetScope(float opacity, Matrix3x2? transform)
+    private void SetScope(float opacity, Matrix3x2? transform, NodeClipOut? clipOut)
     {
         _opacity = opacity;
         _transform = transform;
-        Scoped = opacity != 1 || transform is not null;
+        _clipOut = clipOut;
+        Scoped = opacity != 1 || transform is not null || clipOut is not null;
     }
+}
+
+/// <summary>
+/// The rounded rectangle a node cuts out of itself and its subtree (design §5.0, "The clip that cuts out", row R11): its place from
+/// the node's border box and its size, in logical pixels, and its corner radii. Its width and height are above 0.
+/// </summary>
+/// <param name="box">The rectangle, from the top left of the node's border box.</param>
+/// <param name="radii">The radius of each corner.</param>
+internal sealed class NodeClipOut(Rect box, CornerRadii radii)
+{
+    /// <summary>
+    /// Gets the rectangle, from the top left of the node's border box.
+    /// </summary>
+    public Rect Box { get; } = box;
+
+    /// <summary>
+    /// Gets the radius of each corner.
+    /// </summary>
+    public CornerRadii Radii { get; } = radii;
 }
 
 /// <summary>

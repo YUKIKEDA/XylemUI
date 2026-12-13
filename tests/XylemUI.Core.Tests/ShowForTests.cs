@@ -7,7 +7,7 @@ namespace XylemUI.Tests;
 // Show and For (row V3a, design §2.7, "The shape of V3"): the parts and rows in place with no box around them, their scopes, the
 // diff's moves, and the costs: no sibling walk when For removes rows, and no allocation when rows only move or change value.
 [Collection(UiThreadGroup.Name)]
-public sealed class ShowForTests(UiThreadFixture ui)
+public sealed partial class ShowForTests(UiThreadFixture ui)
 {
     private static readonly Color Gray = Color.FromRgb(0x808080);
 

@@ -800,7 +800,7 @@ public static partial class Primitive
         // "区切られた欄", "a11y"): an empty segment's text is its hint, and its value its least, as a rating with no value gives 0.
         private sealed class SegmentRange(SegmentedFieldState owner, DateTimeSegments segments, int segment) : IAccessibilityRange
         {
-            public SemanticsRange Range
+            public SemanticsRange? Range
             {
                 get
                 {
