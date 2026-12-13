@@ -559,6 +559,78 @@ public sealed class HeadlessAppTests
     }
 
     /// <summary>
+    /// A looping list tells Scrolled with the app as the source when the app moves it to an index and when a drag that ends between
+    /// rows comes to rest on the middle row; the drag's own moves tell the pan (row B10, design §13.1, "The scroll group").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An app of a box 200 x 140 whose height scrolls, holding a looping list of 12 items in rows 20 high; its state records the
+    ///   notices.
+    ///
+    /// Steps:
+    /// - Move the list to index 600, centered; pump. Touch down at (100, 100), move up 32 in steps of 4, 1 ms apart, with a pump after
+    ///   each; hold 200 ms; release; pump.
+    ///
+    /// Expected:
+    /// - The move to the index tells App alone. The drag tells Pan, one or more times, and then App once, for the rest on a whole row.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Scrolled_ALoopingList_TellsTheAppForItsMoves()
+    {
+        var state = new VirtualListState();
+        Signal<IReadOnlyList<int>> items = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, 12)]);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Box()
+                .Width(200)
+                .Height(140)
+                .Overflow(Overflow.Visible, Overflow.Scroll)
+                .VirtualFor(items, static i => i, static item => Box().Height(20), state, new VirtualOptions { Loop = true })
+        );
+        _ = app.PumpAndSettle();
+        var told = new List<ScrollSource>();
+        state.Scroll.Scrolled += told.Add;
+
+        state.ScrollToIndex(600, ScrollAlign.Center);
+        _ = app.PumpAndSettle();
+        ScrollSource[] moved = [.. told];
+        told.Clear();
+        Touch(PointerInputKind.Down, 100);
+        for (int y = 96; y >= 68; y -= 4)
+        {
+            app.Time.Advance(TimeSpan.FromMilliseconds(1));
+            Touch(PointerInputKind.Move, y);
+            _ = app.PumpAndSettle();
+        }
+
+        app.Time.Advance(TimeSpan.FromMilliseconds(200));
+        Touch(PointerInputKind.Up, 68);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal([ScrollSource.App], moved);
+        Assert.Equal(ScrollSource.App, told[^1]);
+        Assert.NotEmpty(told[..^1]);
+        Assert.All(told[..^1], source => Assert.Equal(ScrollSource.Pan, source));
+        Assert.Equal(0f, state.Scroll.Offset.Get().Y % 20f);
+
+        void Touch(PointerInputKind kind, int y) =>
+            app.Input.Handle(
+                new PointerInput(
+                    kind,
+                    100,
+                    y,
+                    kind == PointerInputKind.Move ? PointerButton.None : PointerButton.Left,
+                    kind == PointerInputKind.Up ? PointerButtons.None : PointerButtons.Left,
+                    KeyModifiers.None,
+                    kind == PointerInputKind.Move ? 0 : 1,
+                    app.Time.Elapsed,
+                    PointerType.Touch,
+                    PointerId: 1
+                )
+            );
+    }
+
+    /// <summary>
     /// A key goes to the focused node, and the window's activation moves the focus out and back in.
     /// </summary>
     /// <remarks>

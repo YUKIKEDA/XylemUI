@@ -153,8 +153,8 @@ public sealed class PinnedScrollTests(UiThreadFixture ui)
 
     /// <summary>
     /// Scrolled tells once what moved the position, for each source a window handles here: the wheel, a key's scroll, the app's
-    /// ScrollTo, a scroll bar's write, and bringing a node into view. A move that changes nothing, and a layout that keeps the
-    /// position in a range that shrank, tell nothing.
+    /// ScrollTo, a scroll bar's write, bringing a node into view, and assistive technology's move to a position. A move that changes
+    /// nothing, and a layout that keeps the position in a range that shrank, tell nothing.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -164,11 +164,11 @@ public sealed class PinnedScrollTests(UiThreadFixture ui)
     /// Steps:
     /// - A wheel of (0, 10) at (10, 10). A line down from the column (the key's scroll). ScrollTo (0, 200). A scroll bar's write of
     ///   (0, 220). Bring the eighth box into view after ScrollTo (0, 0) and run the reveal. ScrollTo the same position again. Scroll
-    ///   to the end and make the last box 0 high; run the frame.
+    ///   to the end and make the last box 0 high; run the frame. Move the view to (0, 100) as assistive technology does.
     ///
     /// Expected:
-    /// - The notices are Wheel, Key, App, ScrollBar, App, BringIntoView, App, in that order: none for the repeated position or the
-    ///   layout's correction, which still moved the position to (0, 350).
+    /// - The notices are Wheel, Key, App, ScrollBar, App, BringIntoView, App, App, in that order: none for the repeated position or
+    ///   the layout's correction to (0, 350); the last one for assistive technology's move, which left the position at (0, 100).
     /// </remarks>
     [Fact]
     public void Scrolled_TellsEachSourceOnce_AndNothingWithoutAnInput()
@@ -178,6 +178,7 @@ public sealed class PinnedScrollTests(UiThreadFixture ui)
             var scene = new Scene();
             var state = new ScrollState();
             Element column = default;
+            Element view = default;
             Element[] boxes = new Element[10];
             scene.Mount(() =>
             {
@@ -187,7 +188,8 @@ public sealed class PinnedScrollTests(UiThreadFixture ui)
                 }
 
                 column = Column(boxes);
-                return ScrollView(column, state).Width(200).Height(100);
+                view = ScrollView(column, state).Width(200).Height(100);
+                return view;
             });
             var told = new List<ScrollSource>();
             state.Scrolled += told.Add;
@@ -204,9 +206,13 @@ public sealed class PinnedScrollTests(UiThreadFixture ui)
             state.ScrollTo(new Vector2(0, 400));
             _ = boxes[9].Height(0);
             scene.Scheduler.Run();
+            Vector2 corrected = state.Offset.Get();
+            bool moved = scene.Input.ScrollTo(view.Node, new Vector2(0, 100));
 
             Assert.Equal(new Vector2(0, 300), revealed);
-            Assert.Equal(new Vector2(0, 350), state.Offset.Get());
+            Assert.Equal(new Vector2(0, 350), corrected);
+            Assert.True(moved);
+            Assert.Equal(new Vector2(0, 100), state.Offset.Get());
             Assert.Equal(
                 [
                     ScrollSource.Wheel,
@@ -215,6 +221,7 @@ public sealed class PinnedScrollTests(UiThreadFixture ui)
                     ScrollSource.ScrollBar,
                     ScrollSource.App,
                     ScrollSource.BringIntoView,
+                    ScrollSource.App,
                     ScrollSource.App,
                 ],
                 told
