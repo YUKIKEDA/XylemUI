@@ -78,7 +78,8 @@ public sealed partial class Win32PlatformWindowTests
     public void Minimize_PostsTheSystemMenusCommand_AndToggleMaximize_PostsTheWindowsRequest() =>
         ui.Invoke(() =>
         {
-            (WindowCore core, Win32PlatformWindow window) = Open(Elements.Box);
+            (WindowCore core, Win32PlatformWindow window, Win32PlatformSettings hostSettings) = Open(Elements.Box);
+            using (hostSettings)
             using (core)
             {
                 HWND hwnd = window.Window.Hwnd;
@@ -125,7 +126,8 @@ public sealed partial class Win32PlatformWindowTests
     public void ToggleMaximize_TwiceBeforeTheLoopRuns_MaximizesAndThenRestores() =>
         ui.Invoke(() =>
         {
-            (WindowCore core, Win32PlatformWindow window) = Open(Elements.Box);
+            (WindowCore core, Win32PlatformWindow window, Win32PlatformSettings hostSettings) = Open(Elements.Box);
+            using (hostSettings)
             using (core)
             {
                 HWND hwnd = window.Window.Hwnd;
@@ -166,7 +168,8 @@ public sealed partial class Win32PlatformWindowTests
     public void ToggleMaximize_OfAMinimizedWindow_TurnsToTheOtherStateItWasIn() =>
         ui.Invoke(() =>
         {
-            (WindowCore core, Win32PlatformWindow window) = Open(Elements.Box);
+            (WindowCore core, Win32PlatformWindow window, Win32PlatformSettings hostSettings) = Open(Elements.Box);
+            using (hostSettings)
             using (core)
             {
                 HWND hwnd = window.Window.Hwnd;
@@ -216,7 +219,8 @@ public sealed partial class Win32PlatformWindowTests
     public unsafe void Requests_WhenTheQueueIsFull_Throw() =>
         ui.Invoke(() =>
         {
-            (WindowCore core, Win32PlatformWindow window) = Open(Elements.Box);
+            (WindowCore core, Win32PlatformWindow window, Win32PlatformSettings hostSettings) = Open(Elements.Box);
+            using (hostSettings)
             using (core)
             {
                 const uint Filler = WM.WM_APP + 50;
@@ -288,7 +292,8 @@ public sealed partial class Win32PlatformWindowTests
     public void SizeMessage_MaximizedAndRestored_ReachTheCoreBeforeTheFrame() =>
         ui.Invoke(() =>
         {
-            (WindowCore core, Win32PlatformWindow window) = Open(Elements.Box);
+            (WindowCore core, Win32PlatformWindow window, Win32PlatformSettings hostSettings) = Open(Elements.Box);
+            using (hostSettings)
             using (core)
             {
                 Win32Window native = window.Window;
@@ -337,7 +342,8 @@ public sealed partial class Win32PlatformWindowTests
     public void Attach_BindsTheActivationAndTheMaximizedStateToTheCore() =>
         ui.Invoke(() =>
         {
-            (WindowCore core, Win32PlatformWindow window) = Open(Elements.Box);
+            (WindowCore core, Win32PlatformWindow window, Win32PlatformSettings hostSettings) = Open(Elements.Box);
+            using (hostSettings)
             using (core)
             {
                 Win32Window native = window.Window;
@@ -375,7 +381,8 @@ public sealed partial class Win32PlatformWindowTests
     public void SizeMessage_DuringASynchronousRender_ReachesTheCoreAfterTheFrame() =>
         ui.Invoke(() =>
         {
-            (WindowCore core, Win32PlatformWindow window) = Open(Elements.Box);
+            (WindowCore core, Win32PlatformWindow window, Win32PlatformSettings hostSettings) = Open(Elements.Box);
+            using (hostSettings)
             using (core)
             {
                 Win32Window native = window.Window;
@@ -432,7 +439,8 @@ public sealed partial class Win32PlatformWindowTests
     public void ActivateMessage_DuringASynchronousRender_ReachesTheCoreAfterTheFrame() =>
         ui.Invoke(() =>
         {
-            (WindowCore core, Win32PlatformWindow window) = Open(Elements.Box);
+            (WindowCore core, Win32PlatformWindow window, Win32PlatformSettings hostSettings) = Open(Elements.Box);
+            using (hostSettings)
             using (core)
             {
                 Win32Window native = window.Window;
@@ -483,7 +491,7 @@ public sealed partial class Win32PlatformWindowTests
         ui.Invoke(() =>
         {
             int presses = 0;
-            (WindowCore core, Win32PlatformWindow window) = Open(
+            (WindowCore core, Win32PlatformWindow window, Win32PlatformSettings hostSettings) = Open(
                 () =>
                     Elements
                         .Row(
@@ -502,6 +510,7 @@ public sealed partial class Win32PlatformWindowTests
             Win32Window native = window.Window;
             nint drag;
             nint close;
+            using (hostSettings)
             using (core)
             {
                 native.Show();

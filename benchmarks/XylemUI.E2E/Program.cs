@@ -17,8 +17,10 @@
 //                              them in 100 groups of opacity 0.8, 50 of them layers or as many as --layers N, row R4c;
 //                              --scopes cards|rect|rounded|rotated|nested|nested-heavy|zoom|zoom-still puts them in clips
 //                              and transforms (cards and zoom-still are the scenes without them to compare with), with
-//                              --nested N rounded clips for nested and nested-heavy, row R4d; --images draws each rectangle as
-//                              one of 100 images of 64 x 64 at 16 x 16, row IM1)
+//                              --nested N rounded clips for nested and nested-heavy, row R4d; --scopes
+//                              avatars|avatars-cutout|avatars-image|avatars-image-rounded draws --nested N avatars with a
+//                              presence badge, over them or in a circle cut out of them, row R11; --images draws each rectangle
+//                              as one of 100 images of 64 x 64 at 16 x 16, row IM1)
 //                              (--tree draws the plain scene from a UI tree with WindowFrames, row V1b; --no-text leaves
 //                              the line of text out; --hover keeps its boxes still and changes the hover each frame, row V1c;
 //                              --scroll keeps them still in a scroll container and changes its scroll position each frame, row V2;
@@ -130,6 +132,8 @@
 //                              and frame stages, the bytes per frame, and the frames that lay the bar out (row B10, ScrollBarCost.cs)
 //   selection                  no window: row B2a's Fluent parts over the todo sample: the input, layout, and frame stages of
 //                              drags and keys, the bytes per frame with a drag's press and move frames apart, and the layouts
+//   card-hover                 no window: 20 selectable Fluent cards over the todo sample: the input, layout, and frame stages
+//                              of the pointer moved onto and off a card, the bytes per frame, the layouts, and the shadow's changes (row B11)
 //   viewbox                    a viewbox the window's width stretches, over 1,012 nodes of rows of text and boxes: the input,
 //                              layout, and frame stages of a resize, its bytes, and the layouts under the viewbox (row B3)
 //   height-factor [factor|height]  a settings screen of 3,122 nodes whose one section opens by its height factor through a signal
@@ -364,6 +368,7 @@ return scenario switch
     "slider" => SliderCost.Run(),
     "scrollbar" => ScrollBarCost.Run(),
     "selection" => SelectionCost.Run(),
+    "card-hover" => CardHoverCost.Run(),
     "viewbox" => ViewboxCost.Run(),
     "height-factor" => HeightFactorCost.Run(args.Length > 1 ? args[1] : "factor"),
     "expander" => ExpanderCost.Run(),

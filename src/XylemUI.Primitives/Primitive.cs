@@ -200,7 +200,8 @@ internal static class Roles
     public static AccessibilityInfo MenuItem { get; } = new() { Role = SemanticsRole.MenuItem };
 
     /// <summary>
-    /// Gets the information of a menu's check item that is not checked, which its role writes unchecked.
+    /// Gets the information of a menu's check item that is not checked. It has no Checked state, and
+    /// the role alone makes assistive technology report the item as unchecked.
     /// </summary>
     public static AccessibilityInfo MenuItemCheckBox { get; } = new() { Role = SemanticsRole.MenuItemCheckBox };
 
@@ -211,7 +212,8 @@ internal static class Roles
         new() { Role = SemanticsRole.MenuItemCheckBox, States = SemanticsStates.Checked };
 
     /// <summary>
-    /// Gets the information of a menu's radio item that is not chosen, which its role writes unchecked.
+    /// Gets the information of a menu's radio item that is not chosen. It has no Checked state, and
+    /// the role alone makes assistive technology report the item as unchecked.
     /// </summary>
     public static AccessibilityInfo MenuItemRadio { get; } = new() { Role = SemanticsRole.MenuItemRadio };
 
@@ -276,8 +278,8 @@ internal static class Roles
     public static AccessibilityInfo Dialog { get; } = new() { Role = SemanticsRole.Dialog };
 
     /// <summary>
-    /// Gets the information of a toggle button that is not checked: a button that can be checked, which Windows writes unchecked
-    /// (design §13.1, "The button group", "The checkable state").
+    /// Gets the information of a toggle button that is not checked: a button that can be checked but is not.
+    /// Windows reports it as unchecked (design §13.1, "The button group", "The checkable state").
     /// </summary>
     public static AccessibilityInfo ToggleButton { get; } = new() { Role = SemanticsRole.Button, States = SemanticsStates.Checkable };
 
@@ -288,7 +290,8 @@ internal static class Roles
         new() { Role = SemanticsRole.Button, States = SemanticsStates.Checkable | SemanticsStates.Checked };
 
     /// <summary>
-    /// Gets the information of a switch that is off, which its role writes unchecked.
+    /// Gets the information of a switch that is off. It has no Checked state, and
+    /// the role alone makes assistive technology report the switch as off.
     /// </summary>
     public static AccessibilityInfo Switch { get; } = new() { Role = SemanticsRole.Switch };
 
@@ -303,7 +306,8 @@ internal static class Roles
     public static AccessibilityInfo Hyperlink { get; } = new() { Role = SemanticsRole.Hyperlink };
 
     /// <summary>
-    /// Gets the information of a check box that is not checked, which its role writes unchecked.
+    /// Gets the information of a check box that is not checked. It has no Checked state, and
+    /// the role alone makes assistive technology report the box as unchecked.
     /// </summary>
     public static AccessibilityInfo CheckBox { get; } = new() { Role = SemanticsRole.CheckBox };
 
@@ -318,7 +322,8 @@ internal static class Roles
     public static AccessibilityInfo MixedCheckBox { get; } = new() { Role = SemanticsRole.CheckBox, States = SemanticsStates.Mixed };
 
     /// <summary>
-    /// Gets the information of a radio button that is not chosen, which its role writes unchecked.
+    /// Gets the information of a radio button that is not chosen. It has no Checked state, and
+    /// the role alone makes assistive technology report the button as unchecked.
     /// </summary>
     public static AccessibilityInfo RadioButton { get; } = new() { Role = SemanticsRole.RadioButton };
 

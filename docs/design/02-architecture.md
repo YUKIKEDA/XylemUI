@@ -451,7 +451,7 @@ public readonly record struct TrackedScope(int Id, string Owner, bool IsEffect, 
 **ChangeKind→DirtyFlags依存関係マトリクス**: `DirtyFlags`を呼び出し側が直接操作するAPIにはしない。「何が変わったか(`ChangeKind`)」から「何を再計算すべきか」を機械的に導出する依存関係マトリクスを用意する。
 
 ```csharp
-public enum ChangeKind { TextContent, Font, Size, Color, TransformProp, A11yLabel }
+public enum ChangeKind { TextContent, Font, Size, Color, TransformProp, A11yLabel, Clip }   // Clip は行 R11（§5.0「抜く切り抜き」）
 
 [Flags]
 internal enum DirtyFlags : ushort
@@ -474,6 +474,7 @@ internal static DirtyFlags FlagsFor(ChangeKind kind) => kind switch
     ChangeKind.Color         => DirtyFlags.Paint,
     ChangeKind.TransformProp => DirtyFlags.Transform | DirtyFlags.Paint | DirtyFlags.HitTest,
     ChangeKind.A11yLabel     => DirtyFlags.Semantics,
+    ChangeKind.Clip          => DirtyFlags.Paint | DirtyFlags.HitTest,
     _ => throw new UnreachableException(),
 };
 
@@ -1787,6 +1788,8 @@ public static class ElementExtensions
     public static Element Foreground(this Element e, IReadOnlySignal<Color> color);
     public static Element Opacity(this Element e, float opacity);
     public static Element Transform(this Element e, Matrix3x2 transform);
+    // R11。border box の左上から角丸の矩形（円を含む）を抜く。自分と部分木を切り、当たりも切る（ChangeKind.Clip、§5.0「抜く切り抜き」）
+    public static Element ClipOut(this Element e, float x, float y, float width, float height, CornerRadii radii);
     public static Element Hovered(this Element e, PaintStyle style);
     public static Element Pressed(this Element e, PaintStyle style);
     public static Element Focused(this Element e, PaintStyle style);        // K1（§7「キーの入力とフォーカス」）
