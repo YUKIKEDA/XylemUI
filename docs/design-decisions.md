@@ -1759,6 +1759,7 @@ Rejected:
   - 範囲で始まりだけを打って開いた時、今までどおり両方を読み、空の終わりの欄を Invalid にしたまま開いて、そう設計に書く（誤りでない途中の入力に、支援技術が Invalid を読む。Flutter 3.47.8 の `showDateRangePicker` は打つ形からカレンダーへ替える時に検証しない、`material/date_picker.dart` 1558〜1582 行目。同じ決定）
   - カレンダーで始まりの日を押して終わりを待つ間も、終わりの欄に始まりの日を出す（始まりだけを打って開いた道と見え方が違い、Flutter 3.47.8 は始まりを押すと終わりを null にする、`material/date_picker.dart` 2087〜2100 行目。2026-12-13 にオーナーが「待つ間は空、閉じたら書く」に決めた、[Issue #1002 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1002#issuecomment-7668805612)）
   - 終わりを待つ間も、Esc で閉じた後も、終わりの欄を空にする（値は `DateRange(d, d)` なのに欄が空になり、次にフォーカスが出た時の読みで終わりの欄が Invalid になる。同じ決定）
+  - Fluent の Calendar で、選んだ日を押した時に押した見た目（`colorBrandBackgroundInvertedPressed`）を出す（選んだ日の押下も働くので受けたことは見えるが、Fluent v9 は選んだ日の `:hover`・hover の印・pressed の印を `colorBrandBackgroundInvertedSelected` のままにする、fluentui `1f59fc2` の `useCalendarDayGridStyles.styles.ts` 119〜126 行目。2026-12-13 にオーナーが (a) の「Fluent v9 に合わせる」に決めた、[PR #1359 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1359#issuecomment-7669518637)）
 
 ---
 
