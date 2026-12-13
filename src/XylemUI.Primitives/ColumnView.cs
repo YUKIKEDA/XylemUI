@@ -386,7 +386,18 @@ public static partial class Primitive
         }
 
         // The place of a column: its depth, and the key of the node it shows the children of (none for the roots).
-        private readonly record struct ColumnId(int Depth, TKey Parent);
+        private readonly struct ColumnId(int depth, TKey parent) : IEquatable<ColumnId>
+        {
+            public int Depth { get; } = depth;
+
+            public TKey Parent { get; } = parent;
+
+            public bool Equals(ColumnId other) => Depth == other.Depth && (Depth == 0 || Keys.Equals(Parent, other.Parent));
+
+            public override bool Equals(object? obj) => obj is ColumnId other && Equals(other);
+
+            public override int GetHashCode() => Depth == 0 ? 0 : HashCode.Combine(Depth, Keys.GetHashCode(Parent));
+        }
 
         // A column the path shows.
         private sealed class Column(ColumnId id, IReadOnlySignal<IReadOnlyList<T>> items)
