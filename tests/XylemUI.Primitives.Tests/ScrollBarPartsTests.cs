@@ -1,0 +1,207 @@
+using XylemUI.Testing;
+using XylemUI.Testing.XUnit;
+using static XylemUI.Elements;
+using static XylemUI.Primitives.Primitive;
+
+namespace XylemUI.Primitives.Tests;
+
+// The parts that put scroll bars over their own scroll container (row B10, design §13.1, "The parts that take scroll bars"): the
+// list box, the tree, and the select's list. In a headless window of 800 × 600, whose OS setting hides scroll bars. Each part holds
+// 100 rows 20 high in a box of 200 × 200, so the largest position is 1,800.
+public sealed class ScrollBarPartsTests
+{
+    private static readonly IReadOnlyList<string> Hundred = [.. Enumerable.Range(0, 100).Select(i => $"i{i}")];
+
+    /// <summary>
+    /// A list box puts a vertical bar over its box, which its options show as they say: by the OS's setting by default, never with
+    /// <see cref="ScrollBarVisibility.Never"/>, and always with <see cref="ScrollBarVisibility.Always"/>, keeping its room.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A list box of 100 rows: with no options, with a bar that never shows, and with one that always shows.
+    ///
+    /// Steps:
+    /// - Read the scroll bars in the accessibility tree, the parent and the orientation of the first, and the width of the first row.
+    ///
+    /// Expected:
+    /// - No options: one bar, a child of the list's box, vertical; the row 200 wide (the hidden bar lies over the rows). Never: no
+    ///   bar; the row 200 wide. Always: one bar; the row 188 wide (the bar's 12 kept at the right).
+    /// </remarks>
+    /// <param name="visibility">The visibility the options give, or <see langword="null"/> for no options.</param>
+    /// <param name="bars">The scroll bars expected in the accessibility tree.</param>
+    /// <param name="rowWidth">The first row's width expected.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(null, 1, 200f)]
+    [InlineData(ScrollBarVisibility.Never, 0, 200f)]
+    [InlineData(ScrollBarVisibility.Always, 1, 188f)]
+    public async Task ListBox_PutsItsBar_AsItsOptionsSay(ScrollBarVisibility? visibility, int bars, float rowWidth)
+    {
+        ListBoxOptions<string, string>? options = visibility is { } v
+            ? new ListBoxOptions<string, string> { ScrollBars = new ScrollBarOptions { Visibility = v } }
+            : null;
+        Element box = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            box = ListBox(Signal.Create(Hundred), s => s, new SelectionModel<string>(SelectionMode.Single), Row, options).Width(200).Height(200)
+        );
+        _ = app.PumpAndSettle();
+
+        IReadOnlyList<Element> found = app.FindByRole(SemanticsRole.ScrollBar);
+        Element first = app.FindByRole(SemanticsRole.ListBoxItem)[0];
+
+        Assert.Equal(bars, found.Count);
+        if (bars > 0)
+        {
+            Assert.Equal(box.Node, app.Tree.Nodes.GetRef(found[0].Node).Parent);
+            Assert.Equal(SemanticsOrientation.Vertical, app.AccessibilityOf(found[0]).Orientation);
+        }
+
+        Assert.Equal(rowWidth, app.Tree.GetRect(first.Node).Width);
+    }
+
+    /// <summary>
+    /// A press on a list box's bar scrolls the list and leaves its focus and its selection alone: the list's own presses (selecting
+    /// a row, starting a rubber band) do not see it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A list box of 100 rows of the single mode with a bar that always shows (its thumb 30 long at the top), the row "i0" focused
+    ///   and selected.
+    ///
+    /// Steps:
+    /// - Press the track at (194, 150), below the thumb, and release it; settle.
+    ///
+    /// Expected:
+    /// - The position is 160 (a page of 0.8 times the 200 viewport); the focus is on "i0", and the selection is "i0" alone.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ListBox_PressOnTheBar_ScrollsAndKeepsTheFocusAndSelection()
+    {
+        var selection = new SelectionModel<string>(SelectionMode.Single);
+        Element box = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            box = ListBox(
+                    Signal.Create(Hundred),
+                    s => s,
+                    selection,
+                    Row,
+                    new ListBoxOptions<string, string> { ScrollBars = new ScrollBarOptions { Visibility = ScrollBarVisibility.Always } }
+                )
+                .Width(200)
+                .Height(200)
+        );
+        _ = app.PumpAndSettle();
+        NodeHandle row = app.FindByRole(SemanticsRole.ListBoxItem)[0].Node;
+        _ = app.Focus(new Element(app.Tree, row));
+        selection.Select("i0");
+        _ = app.PumpAndSettle();
+
+        app.Pointer.Move(194, 150);
+        app.Pointer.Down();
+        app.Pointer.Up();
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(160, app.Tree.ScrollOffsetOf(box.Node).Y);
+        Assert.Equal(row, app.Tree.Focus.Focused);
+        Assert.Equal((1, true), (selection.Count, selection.IsSelected("i0")));
+    }
+
+    /// <summary>
+    /// A tree puts a vertical bar over its box, and passes its options' bars on to it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A tree of 100 roots with no children: with no options, and with a bar that never shows.
+    ///
+    /// Steps:
+    /// - Read the scroll bars in the accessibility tree, and the parent of the first.
+    ///
+    /// Expected:
+    /// - No options: one bar, a child of the tree's box. Never: none.
+    /// </remarks>
+    /// <param name="never">Whether the options give a bar that never shows.</param>
+    /// <param name="bars">The scroll bars expected in the accessibility tree.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(false, 1)]
+    [InlineData(true, 0)]
+    public async Task Tree_PutsItsBar_AsItsOptionsSay(bool never, int bars)
+    {
+        IReadOnlySignal<IReadOnlyList<string>> none = Signal.Create<IReadOnlyList<string>>([]);
+        TreeOptions<string, string>? options = never
+            ? new TreeOptions<string, string> { ScrollBars = new ScrollBarOptions { Visibility = ScrollBarVisibility.Never } }
+            : null;
+        Element tree = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            tree = Tree(
+                    Signal.Create(Hundred),
+                    s => s,
+                    _ => none,
+                    _ => false,
+                    Signal.Create<IReadOnlySet<string>>(new HashSet<string>()),
+                    new SelectionModel<string>(SelectionMode.Single),
+                    s => s,
+                    _ => Box().Height(20),
+                    options
+                )
+                .Width(200)
+                .Height(200)
+        );
+        _ = app.PumpAndSettle();
+
+        IReadOnlyList<Element> found = app.FindByRole(SemanticsRole.ScrollBar);
+
+        Assert.Equal(bars, found.Count);
+        if (bars > 0)
+        {
+            Assert.Equal(tree.Node, app.Tree.Nodes.GetRef(found[0].Node).Parent);
+        }
+    }
+
+    /// <summary>
+    /// A select puts a vertical bar over its open list, as its options say.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A select of 20 options 20 high (400 in all, past the list's most height of 200), focused: with no options, and with a bar
+    ///   that never shows.
+    ///
+    /// Steps:
+    /// - Open the list with Enter; read the scroll bars in the accessibility tree, and whether the first is a child of the list.
+    ///
+    /// Expected:
+    /// - No options: one bar, a child of the list (the node of the list box role). Never: none.
+    /// </remarks>
+    /// <param name="never">Whether the options give a bar that never shows.</param>
+    /// <param name="bars">The scroll bars expected in the accessibility tree.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(false, 1)]
+    [InlineData(true, 0)]
+    public async Task Select_PutsABarOverItsList_AsItsOptionsSay(bool never, int bars)
+    {
+        string[] many = [.. Enumerable.Range(0, 20).Select(i => $"o{i}")];
+        SelectOptions<string>? options = never
+            ? new SelectOptions<string> { ScrollBars = new ScrollBarOptions { Visibility = ScrollBarVisibility.Never } }
+            : null;
+        Element select = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            select = Select(Signal.Create("o0"), many, _ => Box().Width(60).Height(20), options).Width(150)
+        );
+        _ = app.PumpAndSettle();
+        _ = app.Focus(select);
+        _ = app.Keyboard.Press(Key.Enter);
+        _ = app.PumpAndSettle();
+
+        IReadOnlyList<Element> found = app.FindByRole(SemanticsRole.ScrollBar);
+
+        Assert.Equal(bars, found.Count);
+        if (bars > 0)
+        {
+            Assert.Equal(app.FindByRole(SemanticsRole.ListBox)[0].Node, app.Tree.Nodes.GetRef(found[0].Node).Parent);
+        }
+    }
+
+    private static Element Row(ListRowLook<string> look) => Box().Height(20);
+}
