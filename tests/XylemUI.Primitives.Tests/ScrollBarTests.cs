@@ -1066,6 +1066,59 @@ public sealed class ScrollBarTests
         Assert.Equal((new Vector2(0, 260), ScrollSource.ScrollBar), (scrollable.Offset.Get(), scrollable.LastSource));
     }
 
+    /// <summary>
+    /// The bars of a virtualized list's box stay its children while the list makes and drops rows, are laid out at its edge, and a
+    /// drag of the thumb scrolls the list (design §13.1, "The scroll group", "The virtualized list").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A box of 200 × 200 that scrolls vertically over 1,000 rows 20 high made with VirtualFor (largest position 19,800), with the
+    ///   bars that always show: the thumb is 30 long (its least) and moves in 170.
+    ///
+    /// Steps:
+    /// - Press the thumb at (194, 15); move to (194, 100), 85 down, frame by frame; release; settle. Read the position, the box's
+    ///   last child, and the bar's box.
+    ///
+    /// Expected:
+    /// - The position 9,900, half the largest; the last child is the pinned bar, at (188, 0) and 12 × 200.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task VirtualList_KeepsItsBar_AndTheThumbScrollsIt()
+    {
+        IReadOnlySignal<IReadOnlyList<int>> items = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, 1_000)]);
+        var state = new VirtualListState();
+        Element box = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Row(
+                box = Box()
+                    .Width(200)
+                    .Height(200)
+                    .Overflow(Overflow.Visible, Overflow.Scroll)
+                    .VirtualFor(items, static i => i, static _ => Box().Height(20), state)
+                    .ScrollBars(Always)
+            )
+        );
+        _ = app.PumpAndSettle();
+
+        app.Pointer.Move(BarX, 15);
+        app.Pointer.Down();
+        for (int y = 15; y <= 100; y += 5)
+        {
+            app.Pointer.Move(BarX, y);
+            app.Pump(Frame);
+        }
+
+        app.Pointer.Up();
+        _ = app.PumpAndSettle();
+        NodeHandle last = app.Tree.Nodes.GetRef(box.Node).LastChild;
+        Rect bar = app.Tree.GetRect(last);
+
+        Assert.Equal(9_900, state.Scroll.Offset.Get().Y, 0.5f);
+        Assert.True(app.Tree.Nodes.GetRef(last).Layout.Style.Pinned);
+        Assert.Equal(new Rect(188, 0, 12, 200), bar);
+    }
+
     // Runs frames 10 ms apart for a time, as a window's refresh moves it.
     private static void Frames(HeadlessApp app, TimeSpan duration)
     {

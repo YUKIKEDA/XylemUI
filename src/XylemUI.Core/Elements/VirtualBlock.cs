@@ -39,6 +39,10 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
     private readonly Dictionary<NodeHandle, Row> _rowOf = [];
     private readonly List<Row> _order = [];
     private readonly List<Row> _dropped = [];
+
+    // The box's pinned children (LayoutStyle.Pinned), such as its scroll bars, which Relink puts back after the rows; kept here
+    // between its detach and its links, so that a relink allocates nothing.
+    private readonly List<NodeHandle> _pinned = [];
     private ScopeRef _rowsOwner;
 
     // The lengths a list signal's splices removed in the batch, by key (question 17).
@@ -1334,6 +1338,14 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
         ReactiveRuntime.EnterBatch();
         try
         {
+            for (NodeHandle child = _tree.Nodes.GetRef(_box).FirstChild; !child.IsNone; child = _tree.Nodes.GetRef(child).NextSibling)
+            {
+                if (child != _overlay && _tree.Nodes.GetRef(child).Layout.Style.Pinned)
+                {
+                    _pinned.Add(child);
+                }
+            }
+
             _tree.DetachChildren(_box);
             foreach (Row row in _dropped)
             {
@@ -1354,10 +1366,19 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
             if (!_overlay.IsNone && _tree.Nodes.IsAlive(_overlay))
             {
                 _tree.InsertAfter(_box, previous, _overlay);
+                previous = _overlay;
+            }
+
+            // The pinned children last, in their order, so that they draw and hit over the rows (design §13.1, "The scroll group").
+            foreach (NodeHandle pinned in _pinned)
+            {
+                _tree.InsertAfter(_box, previous, pinned);
+                previous = pinned;
             }
         }
         finally
         {
+            _pinned.Clear();
             ReactiveRuntime.ExitBatch();
         }
     }
