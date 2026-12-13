@@ -61,6 +61,10 @@ public static partial class Primitive
         private readonly Signal<string> _startText = Signal.Create(string.Empty);
         private readonly Signal<string> _endText = Signal.Create(string.Empty);
         private readonly Signal<bool> _open = Signal.Create(false);
+
+        // The start read alone from the start field before the popup opened, while the popup is open: the end field stays empty
+        // over the range of that day alone (design §13.1, "欄").
+        private readonly Signal<DateOnly?> _awaitFrom = Signal.Create<DateOnly?>(null);
         private readonly Signal<DateInputProblem?> _problem;
         private UiTree _tree = null!;
         private IReadOnlySignal<LocaleData> _locale = null!;
@@ -151,6 +155,17 @@ public static partial class Primitive
 
             // The value shown: the field's text follows the value and the locale, and a value written clears what was found wrong.
             _ = Effect.Create(ShowValue);
+
+            // The popup closing ends the wait for the end: the end field then shows the range of the start alone, as after Esc on a
+            // start chosen in the calendar (design §13.1, PR #1003's question 6), and keeps what the last reading reported.
+            _ = Effect.Create(() =>
+            {
+                if (!_open.Get() && _awaitFrom.Peek() is not null)
+                {
+                    _keepReport = true;
+                    _awaitFrom.Set(null);
+                }
+            });
             _ = Effect.Create(() =>
             {
                 bool open = _open.Get();
@@ -277,7 +292,11 @@ public static partial class Primitive
         // question 26). It is not modal: the window behind it can still be used.
         private Element Popup()
         {
-            CalendarState state = new(_single is not null ? CalendarMode.Single : CalendarMode.Range, _options.Calendar) { OnChosen = Chosen };
+            CalendarState state = new(_single is not null ? CalendarMode.Single : CalendarMode.Range, _options.Calendar)
+            {
+                OnChosen = Chosen,
+                AwaitingEndFrom = _awaitFrom.Peek(),
+            };
             Element calendar = _single is not null ? state.Build(single: _single) : state.Build(range: _range);
             _calendar = state;
 
@@ -309,7 +328,8 @@ public static partial class Primitive
                 if (TwoFields)
                 {
                     _startText.Set(range is { } r ? format.Of(r.Start).ToString() : string.Empty);
-                    _endText.Set(range is { } e ? format.Of(e.End).ToString() : string.Empty);
+                    bool waiting = _awaitFrom.Get() is { } from && range == new DateRange(from, from);
+                    _endText.Set(range is { } e && !waiting ? format.Of(e.End).ToString() : string.Empty);
                 }
                 else
                 {
@@ -337,7 +357,8 @@ public static partial class Primitive
         }
 
         // Reads the fields (design §13.1, "欄"): on Enter, when the focus leaves them, and before the calendar opens, as Avalonia's
-        // TogglePopUp reads its text first (CalendarDatePicker.cs lines 685 to 698).
+        // TogglePopUp reads its text first (CalendarDatePicker.cs lines 685 to 698), except a range's start typed alone
+        // (ReadStartAlone).
         private void Read()
         {
             DateFormatter format = FormatOf(Untracked(_locale));
@@ -532,8 +553,38 @@ public static partial class Primitive
                 _ = _tree.Focus.Focus(_start);
             }
 
-            Read();
+            if (!ReadStartAlone())
+            {
+                Read();
+            }
+
             _open.Set(true);
+        }
+
+        // Before the calendar of a range opens, an empty end field with a start typed reads the start alone: the range of that day
+        // is written and the calendar waits for the end, with the end field empty and not invalid (design §13.1, "欄"; the owner's
+        // decision, Issue #1002's comment 7667212471). Flutter's range picker shows the calendar from a typed start the same way, with
+        // no check (date_picker.dart lines 1558 to 1582 at 3.47.8). False when the fields are read as a whole.
+        private bool ReadStartAlone()
+        {
+            string startText = _startText.Peek();
+            if (!TwoFields || string.IsNullOrWhiteSpace(startText) || !string.IsNullOrWhiteSpace(_endText.Peek()))
+            {
+                return false;
+            }
+
+            DateFormatter format = FormatOf(Untracked(_locale));
+            if (Check(format, startText, out DateOnly start) is { } problem)
+            {
+                Report(problem, true, false);
+                return true;
+            }
+
+            _awaitFrom.Set(start);
+            Write(_range!, new DateRange(start, start));
+            _startText.Set(format.Of(start).ToString());
+            Report(null, false, false);
+            return true;
         }
 
         private void Close() => _block.Dismiss();
@@ -600,7 +651,9 @@ public static partial class Primitive
         // The focus leaving the fields for a node outside them reads them (design §13.1, "欄").
         private void FocusOut(in FocusEvent e)
         {
-            if (InFields(e.TargetNode) && !InFields(_tree.Focus.Focused))
+            // The focus going into the open popup reads nothing: the fields were read when it opened (Open).
+            NodeHandle focused = _tree.Focus.Focused;
+            if (InFields(e.TargetNode) && !InFields(focused) && !(IsOpen && !focused.IsNone && Within(focused, _popupRoot)))
             {
                 Read();
             }
