@@ -9,6 +9,42 @@ namespace XylemUI.Theme.Fluent.Tests;
 // files of microsoft/fluentui at the pinned commit, which vendor/build.ps1 takes into vendor/out/fluent/tokens.
 public sealed partial class FluentTokensToolTests
 {
+    // personaSharedColorNames of sharedColorNames.ts at the pinned commit, capitalized as the palette files capitalize them.
+    private static readonly string[] PersonaColors =
+    [
+        "DarkRed",
+        "Cranberry",
+        "Pumpkin",
+        "Peach",
+        "Gold",
+        "Brass",
+        "Brown",
+        "Forest",
+        "Seafoam",
+        "DarkGreen",
+        "LightTeal",
+        "Teal",
+        "Steel",
+        "Blue",
+        "RoyalBlue",
+        "Cornflower",
+        "Navy",
+        "Lavender",
+        "Purple",
+        "Grape",
+        "Lilac",
+        "Pink",
+        "Magenta",
+        "Plum",
+        "Beige",
+        "Mink",
+        "Platinum",
+        "Anchor",
+    ];
+
+    // The suffixes of the persona template of each palette file.
+    private static readonly string[] PersonaSuffixes = ["Background2", "Foreground2", "BorderActive"];
+
     /// <summary>
     /// The tool writes, from the pinned token files, the file the repository holds.
     /// </summary>
@@ -43,7 +79,7 @@ public sealed partial class FluentTokensToolTests
     }
 
     /// <summary>
-    /// Each variant has the same 184 alias colors, besides the status palette and the status colors.
+    /// Each variant has the same 184 alias colors, besides the status and persona palettes and the status colors.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -74,6 +110,51 @@ public sealed partial class FluentTokensToolTests
             int end = generated.IndexOf("};", start, StringComparison.Ordinal);
             string[] assigned = Assignment().Matches(generated[start..end]).Select(match => match.Groups[1].Value).Where(IsAlias).ToArray();
             Assert.Equal(alias.Order(StringComparer.Ordinal), assigned.Order(StringComparer.Ordinal));
+        }
+    }
+
+    /// <summary>
+    /// Each variant has the three tokens of each of the 28 persona colors (personaSharedColorNames): 84 persona tokens, besides the
+    /// 66 of the status palette.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - FluentColors and the committed FluentTokens.g.cs.
+    ///
+    /// Steps:
+    /// - Name colorPalette{Color}Background2, colorPalette{Color}Foreground2, and colorPalette{Color}BorderActive for each of the 28
+    ///   persona colors of sharedColorNames.ts; read FluentColors' properties whose names start with ColorPalette; in each of the
+    ///   generated Light, Dark, and HighContrast tables, read the assignments of such a property.
+    ///
+    /// Expected:
+    /// - 84 persona names; FluentColors has each of them, and 150 ColorPalette properties in all; each table assigns each of the 150
+    ///   once.
+    /// </remarks>
+    [Fact]
+    public void Generate_EachVariant_Has84PersonaColors()
+    {
+        string[] persona = PersonaColors.SelectMany(color => PersonaSuffixes.Select(suffix => $"ColorPalette{color}{suffix}")).ToArray();
+        string[] palette = typeof(FluentColors)
+            .GetProperties(BindingFlags.Public | BindingFlags.Instance)
+            .Where(property => property.PropertyType == typeof(Color))
+            .Select(property => property.Name)
+            .Where(name => name.StartsWith("ColorPalette", StringComparison.Ordinal))
+            .ToArray();
+        string generated = File.ReadAllText(Path.Combine(RepositoryRoot(), "src", "XylemUI.Theme.Fluent", "FluentTokens.g.cs"));
+
+        Assert.Equal(84, persona.Distinct(StringComparer.Ordinal).Count());
+        Assert.Subset(palette.ToHashSet(StringComparer.Ordinal), persona.ToHashSet(StringComparer.Ordinal));
+        Assert.Equal(150, palette.Length);
+        foreach (string variant in new[] { "Light", "Dark", "HighContrast" })
+        {
+            int start = generated.IndexOf($"internal static FluentColors {variant}(", StringComparison.Ordinal);
+            int end = generated.IndexOf("};", start, StringComparison.Ordinal);
+            string[] assigned = Assignment()
+                .Matches(generated[start..end])
+                .Select(match => match.Groups[1].Value)
+                .Where(name => name.StartsWith("ColorPalette", StringComparison.Ordinal))
+                .ToArray();
+            Assert.Equal(palette.Order(StringComparer.Ordinal), assigned.Order(StringComparer.Ordinal));
         }
     }
 
@@ -125,7 +206,9 @@ public sealed partial class FluentTokensToolTests
     /// - A copy of the token files in a temporary folder, with one line added to one file. The cases cover each reader: outside the
     ///   objects of an object file (global/colors.ts) and inside a read object (global/spacings.ts, a spread), after the function of an
     ///   alias file (alias/lightColor.ts), a palette file (alias/highContrastColorPalette.ts, the <c>Object.assign(colorStatusTokens,
-    ///   …)</c> of the review of PR #929), the shadows (utils/shadows.ts, a spread in the returned object), the name lists
+    ///   …)</c> of the review of PR #929), the persona palette of a palette file (a spread inside the template of
+    ///   alias/lightColorPalette.ts, and an <c>Object.assign(personaColorPaletteTokens, …)</c> after the patches of
+    ///   alias/darkColorPalette.ts), the persona colors of global/colorPalette.ts (a spread in personaSharedColors), the shadows (utils/shadows.ts, a spread in the returned object), the name lists
     ///   (sharedColorNames.ts), and after the typography styles (global/typographyStyles.ts).
     ///
     /// Steps:
@@ -142,6 +225,17 @@ public sealed partial class FluentTokensToolTests
     [InlineData("global/spacings.ts", "  m: '12px',", "  ...extraSpacings,")]
     [InlineData("alias/lightColor.ts", "", "export const extraColor = grey[14];")]
     [InlineData("alias/highContrastColorPalette.ts", "", "Object.assign(colorStatusTokens, { colorStatusDangerBackground4: hcCanvas });")]
+    [InlineData(
+        "alias/lightColorPalette.ts",
+        "    [`colorPalette${color}BorderActive`]: personaSharedColors[sharedColor].primary,",
+        "    ...extraPersonaTokens,"
+    )]
+    [InlineData(
+        "alias/darkColorPalette.ts",
+        "personaColorPaletteTokens.colorPalettePlumBackground2 = personaSharedColors.plum.shade20;",
+        "Object.assign(personaColorPaletteTokens, { colorPaletteGoldBackground2: personaSharedColors.gold.shade20 });"
+    )]
+    [InlineData("global/colorPalette.ts", "export const personaSharedColors: PersonaSharedColors = {", "  ...extraPersonaColors,")]
     [InlineData("utils/shadows.ts", "  return {", "    ...extraShadows,")]
     [InlineData("sharedColorNames.ts", "", "export const extraNames = statusSharedColorNames.concat(['pink']);")]
     [InlineData("global/typographyStyles.ts", "", "Object.assign(typographyStyles, {});")]
