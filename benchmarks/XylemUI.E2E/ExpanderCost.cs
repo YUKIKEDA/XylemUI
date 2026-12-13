@@ -16,7 +16,8 @@ namespace XylemUI.E2E;
 // A switch writes the next key: the frame of the write (the input runs the sections' effects, which start the two motions), and the
 // frames after it while the section that closes and the one that opens both move, checked to have two motions running. Each frame
 // is timed in three stages: the input or the animations' move, the layout pass, and the rest of the frame; with the median and the
-// largest. Over 1,000 switches (each to its end) it counts the bytes of every frame.
+// largest. Then 1,000 timed switches count the frames over 100 us in each stage. Over 1,000 more switches (each to its end) it counts
+// the bytes of every frame.
 internal static class ExpanderCost
 {
     private const int Sections = 20;
@@ -31,6 +32,8 @@ internal static class ExpanderCost
         scene.Write(report);
         return 0;
     }
+
+    private static int Over(List<double> values) => values.Count(static v => v > 100);
 
     private static double Median(List<double> values)
     {
@@ -140,6 +143,23 @@ internal static class ExpanderCost
             report.Number("overlap_layout_us_max", layout.Max());
             report.Number("overlap_frame_us_p50", Median(frame));
             report.Number("overlap_frame_us_max", frame.Max());
+
+            // The frames over 100 us in each stage, over 1,000 timed switches: how often a large frame comes, and in which stage.
+            var tail = new Stages([], [], [], [], [], []);
+            for (int i = 0; i < Switches; i++)
+            {
+                _ = Switch(tail);
+            }
+
+            report.Number("tail_switch_frames", tail.Input.Count);
+            report.Number("tail_overlap_frames", tail.Frame.Count);
+            report.Number("tail_switch_input_over_100us", Over(tail.Input));
+            report.Number("tail_switch_layout_over_100us", Over(tail.InputLayout));
+            report.Number("tail_switch_frame_over_100us", Over(tail.InputFrame));
+            report.Number("tail_overlap_tick_over_100us", Over(tail.Tick));
+            report.Number("tail_overlap_layout_over_100us", Over(tail.Layout));
+            report.Number("tail_overlap_frame_over_100us", Over(tail.Frame));
+            report.Number("tail_overlap_frame_us_max", tail.Frame.Max());
 
             long before = GC.GetAllocatedBytesForCurrentThread();
             int frames = 0;
