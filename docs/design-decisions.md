@@ -1262,6 +1262,22 @@ Rejected:
   - 区切りの当たりの幅を 4 にする（zed の `pane_group.rs` 22 行目。マウスでつかみにくい。Q8）
   - WinUI の色の資源（`Common_themeresources_any.xaml`）を Theme.Fluent に足して使う（トークンの組が 2 つになり、ブランドの色とハイコントラストの上書きが効かない。Q10）
 
+## 行 B3 のテーマの Stepper と区切り（実装の 7a）
+
+Decision（2026-12-13 にオーナーが 4 問とも推奨のとおりに決定。Issue #1089 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7668579456 と https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7668631744 ）:
+  段をつなぐ線は、段の節点の中に絶対配置で置く。段の節点は丸と名前だけを流れに入れ、フォーカスの輪はそれだけを囲む。線は長さ 16 の固定で、段の後ろの余白（8、線、8）に描き、最後の段には出さない（Q-a）。ハイコントラストの誤りの段は、Canvas の塗りに ButtonText の枠と「!」を描く（Q-b）。区切りの線は layout では strokeWidthThin のまま幅を変えない。ドラッグ中とフォーカス中の strokeWidthThick の線は、その上に中心をそろえて描き、両側の区画に 0.5 ずつはみ出させる（Q-c）。段の節点には、四辺に spacingHorizontalXS（4）の余白と borderRadiusMedium の角丸を付け、段と線の間の 8 は節点の端から測る（Q-d）。
+
+Reason:
+  Primitives の Stepper では、`step` の返す要素がそのままフォーカスを取る段の節点になる（`TabStrip.cs` 586〜604 行目）ので、線は段の中に置くしかない。Flutter の横の Stepper は、フォーカスがアイコンと名前だけを囲む（`material/stepper.dart` 885〜911 行目）。線の長さ 16 は、Flutter の `_buildLine`（480〜484 行目）である。トークンのままでは、誤りの段の塗り（WindowText）と「!」（ButtonText）が黒の HC で同じ白になる。CSS の forced-colors は背景を Canvas に、文字を CanvasText にし、Fluent の Badge は HC でも見えるように透明な枠を持つ（`useBadgeStyles.styles.ts` 29〜30 行目）。zed は区切りの線を区画の端に重ねて描く（`pane_group.rs` 1336〜1341・1546〜1549 行目）。この形なら、押した時とフォーカスが移った時に、区画が動かず、layout も走らない。輪は InnerRing なので、余白が 0 だと幅 2 の輪が丸と文字に重なる。
+
+Rejected:
+  - 線を段の中の流れに入れ、flex-grow で帯の幅いっぱいに伸ばす（フォーカスの輪が線まで囲む。テーマが Stepper の根から帯の list をたどることになる。Q-a）
+  - 伸ばす線を、輪で囲まずに描く（祖先のフォーカス表示の状態を部品の見た目に渡す機能が Core に要る。Q-a）
+  - 誤りの段を、WindowText の塗りに Canvas の「!」で描く（forced-colors の描き方と逆になる。Q-b）
+  - 区切りの layout の幅を、ドラッグ中とフォーカス中に 1 から 2 にする（押した時とフォーカスが移った時に、区画が 1 px 動き、layout が 1 回走る。Q-c）
+  - 段の節点の余白を 0 にする（輪が丸と文字に重なる。Q-d）
+  - 段の節点に、下線のタブの medium の余白（spacingVerticalM・spacingHorizontalMNudge）を付ける（段の高さが 48 になる。Q-d）
+
 ## 部分木のつなぎ替え（行 RP1）
 
 Decision（Grill の 9 巡目、Issue #916）:
