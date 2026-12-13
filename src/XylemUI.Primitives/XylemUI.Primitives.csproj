@@ -13,7 +13,8 @@
   <ItemGroup>
     <!-- The text field's editing model is tested apart from its nodes (design §4.9, row P02b). -->
     <InternalsVisibleTo Include="XylemUI.Primitives.Tests" />
-    <!-- The segmented time field is internal until row B12's time picker holds it; its tests need text, which runs on Windows. -->
+    <!-- The date and time fields' tests make the problems they expect with DateInputProblem's internal constructor; they need text,
+         which runs on Windows. -->
     <InternalsVisibleTo Include="XylemUI.Desktop.Tests" />
     <!-- The theme styles the parts of a split button and a segmented button (row B1's fifth PR, question 4), until row C0 sets the public bounds. -->
     <InternalsVisibleTo Include="XylemUI.Theme.Fluent" />
