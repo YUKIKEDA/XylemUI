@@ -791,6 +791,73 @@ public sealed class PageStackTests
     }
 
     /// <summary>
+    /// A guard told it stopped may go back in another page stack: every guard of both that stopped is told once, and the other
+    /// stack goes back when its guards let it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two page stacks side by side, each of pages "a" and "b". The left "b" has two guards that say no: when told, the first
+    ///   dispatches the back action from the right stack's "b", and the second counts. The right "b" has two guards that count and
+    ///   say what a signal says, no at first. The left "b" focused.
+    ///
+    /// Steps:
+    /// - Press Alt+Left; read both stacks' pages and the four counts. Let the right guards go; press Alt+Left; read the same.
+    ///
+    /// Expected:
+    /// - "a b" and "a b", 1 1 1 1; "a b" and "a", 2 2 1 1.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task GuardTold_MayGoBackInAnotherStack()
+    {
+        Signal<IReadOnlyList<string>> left = Signal.Create<IReadOnlyList<string>>(Ab);
+        Signal<IReadOnlyList<string>> right = Signal.Create<IReadOnlyList<string>>(Ab);
+        Signal<bool> rightLets = Signal.Create(false);
+        var boxes = new Dictionary<string, Element>();
+        int[] told = new int[4];
+        void FirstTold()
+        {
+            told[0]++;
+            _ = boxes["right b"].Dispatch(new PageStackActions.GoBack(), boxes["right b"]);
+        }
+
+        Element Page(string side, string k)
+        {
+            if (k == "b" && side == "left")
+            {
+                GuardBack(Signal.Create(false), FirstTold);
+                GuardBack(Signal.Create(false), () => told[1]++);
+            }
+            else if (k == "b")
+            {
+                GuardBack(rightLets, () => told[2]++);
+                GuardBack(rightLets, () => told[3]++);
+            }
+
+            return boxes[$"{side} {k}"] = Box().Width(50).Height(20).Focusable();
+        }
+
+        string Read() => $"{string.Join(" ", left.Get())} / {string.Join(" ", right.Get())}, {string.Join(" ", told)}";
+
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Row(PageStack(left, s => s, page => Page("left", page.Get())), PageStack(right, s => s, page => Page("right", page.Get())))
+        );
+        _ = app.PumpAndSettle();
+        _ = app.Focus(boxes["left b"]);
+
+        _ = app.Keyboard.Press(Key.Left, KeyModifiers.Alt);
+        _ = app.PumpAndSettle();
+        string stopped = Read();
+        rightLets.Set(true);
+        _ = app.Keyboard.Press(Key.Left, KeyModifiers.Alt);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal("a b / a b, 1 1 1 1", stopped);
+        Assert.Equal("a b / a, 2 2 1 1", Read());
+        Assert.Empty(app.TakeExceptions());
+    }
+
+    /// <summary>
     /// A guard is added in a page; anywhere else, adding one throws.
     /// </summary>
     /// <remarks>

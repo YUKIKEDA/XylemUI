@@ -189,10 +189,13 @@ public static partial class Primitive
     // The guards a page's content added (GuardBack).
     private sealed class PageGuards
     {
-        private readonly List<BackGuard> _guards = [];
+        // The guards that stopped going back, told after all are read, as a blocked function may add or remove guards. One buffer
+        // on the UI thread for every page, used as a stack: a page is made for each going on, and a buffer of its own would be
+        // allocated at its first stop. A blocked function that goes back again tells its guards above the ones being told.
+        private static BackGuard?[] _told = new BackGuard?[4];
+        private static int _top;
 
-        // The guards that stop going back, told after all are read: a blocked function may add or remove guards.
-        private BackGuard?[] _stopping = [];
+        private readonly List<BackGuard> _guards = [];
 
         public void Add(BackGuard guard) => _guards.Add(guard);
 
@@ -201,7 +204,8 @@ public static partial class Primitive
         // Whether a guard stops going back now; each guard that does is told.
         public bool Stops()
         {
-            int count = 0;
+            int start = _top;
+            int end = start;
             foreach (BackGuard guard in _guards)
             {
                 if (guard.CanGoBack.Get())
@@ -209,22 +213,30 @@ public static partial class Primitive
                     continue;
                 }
 
-                if (count == _stopping.Length)
+                if (end == _told.Length)
                 {
-                    Array.Resize(ref _stopping, Math.Max(4, count * 2));
+                    Array.Resize(ref _told, end * 2);
                 }
 
-                _stopping[count++] = guard;
+                _told[end++] = guard;
             }
 
-            for (int i = 0; i < count; i++)
+            _top = end;
+            try
             {
-                BackGuard guard = _stopping[i]!;
-                _stopping[i] = null;
-                guard.Blocked();
+                for (int i = start; i < end; i++)
+                {
+                    _told[i]!.Blocked();
+                }
+            }
+            finally
+            {
+                // The buffer keeps no guard of a page that may be disposed.
+                _told.AsSpan(start, end - start).Clear();
+                _top = start;
             }
 
-            return count > 0;
+            return end > start;
         }
     }
 
