@@ -11,7 +11,7 @@ namespace XylemUI;
 /// <see cref="MaxOffset"/> and <see cref="Viewport"/> are written after each layout of the node, before it is drawn, and when the
 /// state is attached to a node already laid out.
 /// </remarks>
-public sealed class ScrollState
+public sealed class ScrollState : IScrollable
 {
     private readonly Signal<Vector2> _offset = Signal.Create(Vector2.Zero);
     private readonly Signal<Vector2> _maxOffset = Signal.Create(Vector2.Zero);
@@ -78,9 +78,13 @@ public sealed class ScrollState
     [UiThreadOnly]
     public void ScrollTo(Vector2 offset) => MoveTo(offset, ScrollSource.App);
 
+    /// <inheritdoc/>
+    [UiThreadOnly]
+    void IScrollable.ScrollTo(Vector2 offset, ScrollSource source) => MoveTo(offset, source);
+
     /// <summary>
     /// Scrolls to a position as <see cref="ScrollTo"/> does, telling <see cref="Scrolled"/> what moved it: a scroll bar
-    /// of the Primitives writes <see cref="ScrollSource.ScrollBar"/>.
+    /// of the Primitives writes <see cref="ScrollSource.ScrollBar"/> through <see cref="IScrollable.ScrollTo"/>.
     /// </summary>
     /// <param name="offset">The position, in logical pixels.</param>
     /// <param name="source">What moved it.</param>
