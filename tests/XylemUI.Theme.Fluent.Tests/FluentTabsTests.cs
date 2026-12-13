@@ -113,8 +113,8 @@ public sealed class FluentTabsTests
     /// - Subtle: colorSubtleBackground and its hover; the same text.
     /// - SubtleCircular: selected colorBrandBackground2 with a border of colorCompoundBrandStroke and text colorBrandForeground2;
     ///   not, colorSubtleBackground with colorTransparentStroke and colorNeutralForeground2, hovered with a border of
-    ///   colorNeutralStroke1Hover; corners 10,000; border 1; padding 10 and 5; a focus ring of 2 with colorNeutralStrokeOnBrand
-    ///   inside; no draw function; a gap of 8.
+    ///   colorNeutralStroke1Hover; corners 10,000; border 1; padding 10 and 5; a focus ring of 2 with a ring of 1 in
+    ///   colorNeutralStrokeOnBrand inside; no draw function; a gap of 8.
     /// - FilledCircular: selected colorBrandBackground with colorNeutralForegroundOnBrand; not, colorNeutralBackground3 with
     ///   colorNeutralForeground2; disabled, colorNeutralBackgroundDisabled with colorNeutralForegroundDisabled.
     /// </remarks>
@@ -175,7 +175,7 @@ public sealed class FluentTabsTests
         Assert.Equal((1f, 1f, 1f, 1f), BorderOf(app, on[2]));
         Assert.Equal((10f, 5f, 10f, 5f), Pad(app, on[3]));
         Assert.Equal(new InnerRing(c.ColorStrokeFocus2, 2), FocusRingOf(app, on[0]));
-        Assert.Equal(new InnerRing(c.ColorStrokeFocus2, 2, c.ColorNeutralStrokeOnBrand), FocusRingOf(app, on[2]));
+        Assert.Equal(new InnerRing(c.ColorStrokeFocus2, 2, c.ColorNeutralStrokeOnBrand, 1), FocusRingOf(app, on[2]));
         Assert.NotNull(VisualOf(app, on[1]).Draw);
         Assert.Null(VisualOf(app, on[2]).Draw);
         Assert.Equal([0f, 0f, 8f, 8f], Array.ConvertAll(on, t => app.Tree.GetRect(off[Array.IndexOf(on, t)]).X - Right(app.Tree.GetRect(t))));
@@ -307,6 +307,117 @@ public sealed class FluentTabsTests
         );
         float[] after = [app.Tree.GetRect(TabOf(app, labels[0])).Width, app.Tree.GetRect(TabOf(app, labels[2])).Width];
         Assert.Equal(widths, after);
+    }
+
+    /// <summary>
+    /// The theme sizes the icons in a tab's content 20 in a small or medium strip and 24 in a large one, in the content shown and in
+    /// the one that keeps the strong text's width (react-tabs' useTabStyles.styles.ts lines 540 to 554; the owner's D4 on Issue
+    /// #1089).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of a small, a medium, and a large transparent strip of "Home" and "Files", each tab's content a row of
+    ///   the icon Home16Regular made 16 and the text.
+    ///
+    /// Steps:
+    /// - Pump; read the size of every icon of each strip.
+    ///
+    /// Expected:
+    /// - The small strip's 4 icons (2 tabs, each content made twice) 20, the medium's 20, the large's 24.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task TabStrip_EachSize_SizesItsIcons()
+    {
+        TabSize[] sizes = [TabSize.Small, TabSize.Medium, TabSize.Large];
+        var labels = sizes.Select(_ => new List<Element>()).ToArray();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Column([
+                    .. sizes.Select(
+                        (size, i) =>
+                            Fluent.TabStrip(
+                                Signal.Create<IReadOnlyList<string>>(Two),
+                                s => s,
+                                Signal.Create("Home"),
+                                look =>
+                                {
+                                    Element label = Row(Primitive.Icon(FluentIcons.Home16Regular, 16), Elements.Text(() => look.Item.Get()));
+                                    labels[i].Add(label);
+                                    return label;
+                                },
+                                size: size
+                            )
+                    ),
+                ]),
+            Options(Light)
+        );
+        _ = app.PumpAndSettle();
+
+        float[][] iconSizes = [.. labels.Select(list => list.Select(l => app.Tree.TextStyleOf(First(app, l.Node)).Size).ToArray())];
+
+        Assert.Equal(
+            [
+                [20f, 20f, 20f, 20f],
+                [20f, 20f, 20f, 20f],
+                [24f, 24f, 24f, 24f],
+            ],
+            iconSizes
+        );
+    }
+
+    /// <summary>
+    /// An icon the content makes after the tab was dressed takes the theme's size, gap, and selected color when it is made, not at the
+    /// tab's next change.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of a medium transparent strip of "Home" and "Files" with "Home" selected, each tab's content a row of
+    ///   an icon Home20Regular shown while a signal is true (false at first) and the text.
+    ///
+    /// Steps:
+    /// - Pump; set the signal and pump; read "Home"'s icon's size and color and the gap between it and the text.
+    ///
+    /// Expected:
+    /// - The icon 20, colorCompoundBrandForeground1, and 6 from the text.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task TabStrip_IconMadeLater_IsDressedAtOnce()
+    {
+        FluentColors c = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null).Colors;
+        var labels = new List<Element>();
+        Signal<bool> withIcon = Signal.Create(false);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Fluent.TabStrip(
+                    Signal.Create<IReadOnlyList<string>>(Two),
+                    s => s,
+                    Signal.Create("Home"),
+                    look =>
+                    {
+                        Element label = Row(
+                            Show(withIcon, static () => Primitive.Icon(FluentIcons.Home20Regular, 12)),
+                            Elements.Text(() => look.Item.Get())
+                        );
+                        labels.Add(label);
+                        return label;
+                    }
+                ),
+            Options(Light)
+        );
+        _ = app.PumpAndSettle();
+
+        withIcon.Set(true);
+        _ = app.PumpAndSettle();
+
+        NodeHandle icon = First(app, labels[0].Node);
+        Rect box = app.Tree.GetRect(icon);
+        Rect text = app.Tree.GetRect(app.Tree.Nodes.GetRef(labels[0].Node).LastChild);
+        Assert.Equal(
+            (20f, (Color?)c.ColorCompoundBrandForeground1, 6f),
+            (app.Tree.TextStyleOf(icon).Size, VisualOf(app, icon).Foreground, text.X - Right(box))
+        );
     }
 
     /// <summary>

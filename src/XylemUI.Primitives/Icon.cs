@@ -118,6 +118,45 @@ public static partial class Primitive
     }
 
     /// <summary>
+    /// Returns a count of the icons made in a node's tree by <see cref="Icon"/>, which goes up with each one (design §13.1, "テーマ"):
+    /// a theme that sizes, spaces, or colors the icons under a part reads it in the effect that does, so that an icon the app adds
+    /// later, as a <c>Show</c> in the content makes one, is dressed when it is made, not at the part's next change.
+    /// </summary>
+    /// <param name="root">A node of the tree.</param>
+    /// <returns>The count; 0 before the first icon, and for a node with no tree.</returns>
+    internal static int IconsMade(Element root) => root.Tree is { } tree ? IconsOf.GetValue(tree, static _ => new IconMarks()).Made.Get() : 0;
+
+    /// <summary>
+    /// Sets the size of each icon under a node, made by <see cref="Icon"/> (design §13.1, "テーマ"): Fluent's tab draws its icon 20
+    /// wide, or 24 when large (react-tabs' useTabStyles.styles.ts lines 540 to 554; the owner's D4 on Issue #1089). The same size again
+    /// changes nothing.
+    /// </summary>
+    /// <param name="root">The node whose subtree is searched, itself included.</param>
+    /// <param name="size">The size in logical pixels, a finite number greater than 0.</param>
+    internal static void SizeIcons(Element root, float size)
+    {
+        if (root.Tree is not { } tree || !tree.Nodes.IsAlive(root.Node) || !IconsOf.TryGetValue(tree, out IconMarks? marks) || marks.Count == 0)
+        {
+            return;
+        }
+
+        SizeIcons(tree, marks, root.Node, size);
+    }
+
+    private static void SizeIcons(UiTree tree, IconMarks marks, NodeHandle node, float size)
+    {
+        if (marks.Contains(node, out _))
+        {
+            _ = new Element(tree, node).FontSize(size);
+        }
+
+        for (NodeHandle child = tree.Nodes.GetRef(node).FirstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
+        {
+            SizeIcons(tree, marks, child, size);
+        }
+    }
+
+    /// <summary>
     /// Sets the gap of the row, the column, or the grid that holds each icon under a node, made by <see cref="Icon"/> (design §13.1,
     /// "テーマ"): the room Fluent's tab leaves between its icon and its text (react-tabs' useTabStyles.styles.ts lines 64 to 90). A
     /// holder outside the node's subtree, or one with no gap (a box), is left as it is.
@@ -300,6 +339,12 @@ public static partial class Primitive
 
         public HashSet<NodeHandle> Kept { get; } = [];
 
+        // The count of icons made, which IconsMade reads; it is written as the icon is made, so a theme's effect that reads it runs
+        // after the icon's builder.
+        public Signal<int> Made { get; } = Signal.Create(0);
+
+        private int _made;
+
         public bool Contains(NodeHandle node, out bool ownColor) => _icons.TryGetValue(node, out ownColor);
 
         public void Add(UiTree tree, NodeHandle node, bool ownColor)
@@ -319,6 +364,7 @@ public static partial class Primitive
             }
 
             _icons[node] = ownColor;
+            Made.Set(++_made);
         }
     }
 }
