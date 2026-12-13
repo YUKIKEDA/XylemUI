@@ -1452,6 +1452,8 @@ Rejected（3 巡目）:
   - 測定を受けて `indexed_list` の形に変える（100 万行で区画の配列と区画の Fenwick 木（それぞれ約 125 KB）が LOH に入り、問い 9 と合わない。差し替えは B+ 木が 3〜43 倍速く、読みの遅れは 1 回 18〜208 ns で予算の 0.05 % 未満（`docs/benchmarks/p02e3-structure.md`）。問い 26）
   - `Set` で前の並びと中身を比べ、同じなら知らせない（比べるのが O(n) になる。Flutter の `ValueNotifier` も、値を差し替える時は等号で比べるだけで一覧の中身までは比べない、`packages/flutter/lib/src/foundation/change_notifier.dart` 559 行目。提案 A）
   - ツリーが開いた節の子孫の行を、公開の `Splice` に配列で渡して書く（見えている子孫が約 10,000 を越えるとその配列が LOH に入る。提案 B）
+Rejected（実装の PR #1312、[P1](https://github.com/YUKIKEDA/XylemUI/pull/1312#issuecomment-7665942014)）:
+  - ツリーの行の `ListSignal` も、ほかと同じくキーから葉への表を持つ（ツリーは節を節の表に持つので表が 2 つになり、1 万の子を開け閉めする歩の時間の約 25 % が表の引き・足し・消しだった。`docs/benchmarks/p02e3-list-signal.md`）
 
 ---
 
