@@ -533,8 +533,8 @@ public sealed class TextFieldEditPathTests
     ///   bar that never shows. A field of one line holding 60 "n" (wider than its 300 px).
     ///
     /// Steps:
-    /// - Read the edit's pinned children (the bars) of each field, and the scroll bars in each accessibility tree. Scroll each field
-    ///   of many lines to the top. Send a wheel of 20 down at (100, 20) over each field, pump, and read its position.
+    /// - Read the edit's pinned children (the bars) of each field, and the scroll bars in each accessibility tree. Put the caret at the
+    ///   start of each field of many lines and scroll it to the top. Send a wheel of 20 down at (100, 20) over each field, pump, and read its position.
     ///
     /// Expected:
     /// - Many lines: one pinned child, the bar, in the accessibility tree of the role ScrollBar nowhere, and the position 20 after
@@ -589,6 +589,8 @@ public sealed class TextFieldEditPathTests
         {
             if (top)
             {
+                // The caret at the start, so that keeping it in view holds the text at the top.
+                field.Client.Select(TextSelection.Collapsed(0));
                 field.App.Tree.ScrollStateOf(field.Edit)!.ScrollTo(Vector2.Zero);
                 _ = field.App.PumpAndSettle();
             }
