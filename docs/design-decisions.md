@@ -1850,8 +1850,8 @@ Known inconsistency（PR #1262 のレビュー、2026-12-12）:
 
 ## ページの積み重ね（行 NS1）
 
-Decision（行 NS1 の Grill の 1 巡目、2026-12-13。記録は Issue #1325 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1325#issuecomment-7665019495 で、12 の問いすべてを推奨のとおりに選んだと書かれている。エージェントの書き起こしで、オーナーの確認を待つ）:
-  ページの一覧を `Signal<IReadOnlyList<T>>` で受け、行 B3 の `Stack` の上に作る。下のページは隠して Scope を止めて保つ。Alt+←・`Key.BrowserBack`・マウスの XButton1 で戻り、進む履歴は持たない。戻るボタンは別の部品 `BackButton` で、戻れない時は見せたまま使えない。ページは戻るのを止める口を持ち、結果は返さない。フォーカスは進むと中へ、戻ると元へ移す。入れ子では最も近い PageStack が受け、戻れなければ（一覧が 1 つ、または問 7 の「今戻ってよいか」が false）外へ渡す（止めている時の扱いは問い直している）。動きは進むと戻るで別々に受け、PageStack は a11y の役を持たない（§13.1「ページの積み重ね」）。
+Decision（行 NS1 の Grill の 1 巡目、2026-12-13。オーナーが 12 の問いすべてを推奨のとおりに決定。記録は Issue #1325 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1325#issuecomment-7665019495 で、エージェントの書き起こしをオーナーが確かめた。PR #1328 のレビューで問い直した問 13〜16 も同じ日に推奨のとおりに決定。記録は https://github.com/YUKIKEDA/XylemUI/issues/1325#issuecomment-7665329032 ）:
+  ページの一覧を `Signal<IReadOnlyList<T>>` で受け、行 B3 の `Stack` の上に作る。下のページは隠して Scope を止めて保つ。Alt+←・`Key.BrowserBack`・マウスの XButton1 で戻り、進む履歴は持たない。戻るボタンは別の部品 `BackButton` で、戻れない時は見せたまま使えない。ページは戻るのを止める口を持ち、結果は返さない。フォーカスは進むと中へ、戻ると元へ移す。入れ子では最も近い PageStack が受け、一覧が 1 つなら外へ渡す。止める口が止めた時は、その関数を呼んで外へは渡さない（問 13）。止めている間も戻るボタンは使え、押すと止めた口の関数を呼ぶ（問 14）。ページの外の戻るボタンは、アプリが作る `PageStackLink` で PageStack とつなぐ（問 15）。名前と実装の PR の分け方は、設計の PR の案のとおり（問 16）。動きは進むと戻るで別々に受け、PageStack は a11y の役を持たない（§13.1「ページの積み重ね」）。
 
 Rejected:
   - 命令の形の `PushAsync`・`PopAsync`、または宣言と命令の両方を出す（Avalonia 12.1.4 の `src/Avalonia.Controls/Page/NavigationPage.cs` 892・953 行目、Flutter 3.47.8 の `Navigator.push`、`packages/flutter/lib/src/widgets/navigator.dart` 2336 行目）（履歴が部品の中に隠れ、NavigationView の選択と違う持ち方になる。保存と復元に別の口が要る。問 1）
@@ -1865,6 +1865,9 @@ Rejected:
   - 進むと戻るでフォーカスを移さない（キーボードの利用者が、見えない下のページにフォーカスを残す。理由はこの PR で足した推論で、上流では確かめていない。問 9）
   - 入れ子で最も近い PageStack だけが受ける（Flutter の `maybePop`、`navigator.dart` 2756〜2757 行目）（内の PageStack が根のページの時、外へ戻れない。理由はこの PR で足した推論で、上流では確かめていない。問 10）
   - 進むと戻るで同じ 1 つの動きにする（Fluent と WinUI のページの遷移は、向きで動きが違う。理由はこの PR で足したもので、上流では確かめていない。問 11）
+  - 止める口が止めた時に、外の PageStack へ渡す、または関数を呼んだうえで外へも渡す（問 10 の答えの元の文言）（内のページが保存していない入力を理由に止めている間に外が戻り、内のページごと入力が失われる。Flutter の `maybePop` は止めた時に消費する、`packages/flutter/lib/src/widgets/navigator.dart` 5611〜5613 行目。問 13）
+  - 止めている間は戻るボタンを使えない状態にする（WinUI の `IsBackEnabled`、`controls/dev/NavigationView/NavigationView.idl` 246 行目）（利用者が、止めた理由を聞くダイアログを出せない。Flutter の `BackButton` は止めていても使える、`material/action_buttons.dart` 189・196 行目。問 14）
+  - ページの外の戻るボタンを、Context だけで探す、または Context を広く置く包み `PageStackScope` を足す（Context だけでは NavigationView の `PaneHeader` に置けない。包みは、アプリの木の形を PageStack のために変えさせる。理由はこの PR で足した推論で、上流では確かめていない。問 15）
   - ページの変化をライブリージョンで読ませる（フォーカスの移動で新しいページが読まれ、2 回読まれる。理由はこの PR で足した推論で、上流では確かめていない。問 12）
 
 ---
