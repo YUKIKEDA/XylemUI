@@ -456,20 +456,22 @@ public sealed class CalendarDatePickerTests
     }
 
     /// <summary>
-    /// The calendar of a range closes when the range's end is chosen, not at its start; Esc after the start keeps the range of that
-    /// day alone (design §13.1, PR #1003's question 6).
+    /// The calendar of a range closes when the range's end is chosen, not at its start, and the end field is empty while it waits
+    /// for the end; Esc after the start keeps the range of that day alone, which the end field then shows (design §13.1, "欄", PR
+    /// #1003's question 6, Issue #1002's comment 7668805612).
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A picker of a range, none chosen, opened with F4 from its start field.
     ///
     /// Steps:
-    /// - Press Enter on today, read the popup; press Right twice and Enter; read the popup, the value, and the fields' texts.
-    /// - Open it again, press Down and Enter, then Esc; read the popup and the value.
+    /// - Press Enter on today, read the popup and the fields' texts; press Right twice and Enter; read the popup, the value, and the
+    ///   fields' texts.
+    /// - Open it again, press Down and Enter, read the fields' texts; press Esc; read the popup, the value, and the fields' texts.
     ///
     /// Expected:
-    /// - Open after the start; closed after the end, 2000-01-01 to 2000-01-03, "1/1/2000" and "1/3/2000".
-    /// - Closed, 2000-01-08 to 2000-01-08.
+    /// - Open after the start, "1/1/2000" and ""; closed after the end, 2000-01-01 to 2000-01-03, "1/1/2000" and "1/3/2000".
+    /// - "1/8/2000" and "" while it waits; closed, 2000-01-08 to 2000-01-08, "1/8/2000" in both.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -483,7 +485,7 @@ public sealed class CalendarDatePickerTests
 
         _ = scene.App.Keyboard.Press(Key.Enter);
         _ = scene.App.PumpAndSettle();
-        bool afterStart = scene.IsOpen();
+        (bool afterStart, string? startText, string? waitingEnd) = (scene.IsOpen(), scene.Text(), scene.Text(1));
         _ = scene.App.Keyboard.Press(Key.Right);
         _ = scene.App.Keyboard.Press(Key.Right);
         _ = scene.App.Keyboard.Press(Key.Enter);
@@ -493,10 +495,14 @@ public sealed class CalendarDatePickerTests
         _ = scene.App.PumpAndSettle();
         _ = scene.App.Keyboard.Press(Key.Down);
         _ = scene.App.Keyboard.Press(Key.Enter);
+        _ = scene.App.PumpAndSettle();
+        (string? secondStart, string? secondEnd) = (scene.Text(), scene.Text(1));
         _ = scene.App.Keyboard.Press(Key.Escape);
         _ = scene.App.PumpAndSettle();
 
-        Assert.True(afterStart);
+        Assert.Equal((true, "1/1/2000", string.Empty), (afterStart, startText, waitingEnd));
+        Assert.Equal(("1/8/2000", string.Empty), (secondStart, secondEnd));
+        Assert.Equal(("1/8/2000", "1/8/2000"), (scene.Text(), scene.Text(1)));
         Assert.Equal((false, new DateRange(Today, new DateOnly(2000, 1, 3)), "1/1/2000", "1/3/2000"), (afterEnd, chosen, start, end));
         Assert.False(scene.IsOpen());
         Assert.Equal(new DateRange(new DateOnly(2000, 1, 8), new DateOnly(2000, 1, 8)), value.Peek());
@@ -641,10 +647,12 @@ public sealed class CalendarDatePickerTests
     /// - A picker of a range, none chosen, opened with F4 from its start field.
     ///
     /// Steps:
-    /// - Press Enter on today; Shift+Right twice, read the popup and the value; Shift+Down, read them; Shift+Enter, read them.
+    /// - Press Enter on today; Shift+Right twice, read the popup, the value, and the end field's text; Shift+Down, read the popup
+    ///   and the value; Shift+Enter, read them.
     ///
     /// Expected:
-    /// - Open with 2000-01-01 to 2000-01-03; open with 2000-01-01 to 2000-01-10; closed with 2000-01-01 to 2000-01-10.
+    /// - Open with 2000-01-01 to 2000-01-03 and "1/3/2000" in the end field (the wait for the end is over); open with 2000-01-01
+    ///   to 2000-01-10; closed with 2000-01-01 to 2000-01-10.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -662,6 +670,7 @@ public sealed class CalendarDatePickerTests
         _ = scene.App.Keyboard.Press(Key.Right, KeyModifiers.Shift);
         _ = scene.App.PumpAndSettle();
         (bool, DateRange?) arrows = (scene.IsOpen(), value.Peek());
+        string? reachedEnd = scene.Text(1);
         _ = scene.App.Keyboard.Press(Key.Down, KeyModifiers.Shift);
         _ = scene.App.PumpAndSettle();
         (bool, DateRange?) down = (scene.IsOpen(), value.Peek());
@@ -669,6 +678,7 @@ public sealed class CalendarDatePickerTests
         _ = scene.App.PumpAndSettle();
 
         Assert.Equal((true, (DateRange?)new DateRange(Today, new DateOnly(2000, 1, 3))), arrows);
+        Assert.Equal("1/3/2000", reachedEnd);
         Assert.Equal((true, (DateRange?)new DateRange(Today, new DateOnly(2000, 1, 10))), down);
         Assert.Equal((false, (DateRange?)new DateRange(Today, new DateOnly(2000, 1, 10))), (scene.IsOpen(), value.Peek()));
     }

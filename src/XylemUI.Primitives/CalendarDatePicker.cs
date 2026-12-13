@@ -62,8 +62,8 @@ public static partial class Primitive
         private readonly Signal<string> _endText = Signal.Create(string.Empty);
         private readonly Signal<bool> _open = Signal.Create(false);
 
-        // The start read alone from the start field before the popup opened, while the popup is open: the end field stays empty
-        // over the range of that day alone (design §13.1, "欄").
+        // The first day of the range while the popup is open and waits for its end, read alone from the start field before it
+        // opened or pressed in the calendar: the end field stays empty over the range of that day alone (design §13.1, "欄").
         private readonly Signal<DateOnly?> _awaitFrom = Signal.Create<DateOnly?>(null);
         private readonly Signal<DateInputProblem?> _problem;
         private UiTree _tree = null!;
@@ -156,8 +156,9 @@ public static partial class Primitive
             // The value shown: the field's text follows the value and the locale, and a value written clears what was found wrong.
             _ = Effect.Create(ShowValue);
 
-            // The popup closing ends the wait for the end: the end field then shows the range of the start alone, as after Esc on a
-            // start chosen in the calendar (design §13.1, PR #1003's question 6), and keeps what the last reading reported.
+            // The popup closing ends the wait for the end: the end field then writes the end of the range of the start alone, kept
+            // by Esc (design §13.1, "欄", PR #1003's question 6), so that the fields and the value agree; what the last reading
+            // reported stays.
             _ = Effect.Create(() =>
             {
                 if (!_open.Get() && _awaitFrom.Peek() is not null)
@@ -296,6 +297,7 @@ public static partial class Primitive
             {
                 OnChosen = Chosen,
                 AwaitingEndFrom = _awaitFrom.Peek(),
+                OnAwaitingEnd = from => _awaitFrom.Set(from),
             };
             Element calendar = _single is not null ? state.Build(single: _single) : state.Build(range: _range);
             _calendar = state;

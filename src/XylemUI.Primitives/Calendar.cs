@@ -252,6 +252,10 @@ public static partial class Primitive
         // alone, the calendar waits for the press that ends it, as after a press on the start (PR #1003's question 6).
         public DateOnly? AwaitingEndFrom { get; init; }
 
+        // What runs before the calendar writes a range: the first day of the range while it waits for the press that ends it, or
+        // null. A date picker leaves its end field empty while the calendar waits (design §13.1, "欄").
+        public Action<DateOnly?>? OnAwaitingEnd { get; init; }
+
         public Element Build(Signal<DateOnly?>? single = null, Signal<DateRange?>? range = null, Signal<IReadOnlySet<DateOnly>>? multiple = null)
         {
             RequireScope(nameof(Calendar));
@@ -1201,6 +1205,7 @@ public static partial class Primitive
         private void WriteRange(DateRange range)
         {
             _written = range;
+            OnAwaitingEnd?.Invoke(_awaitingEnd ? _anchor : null);
             _range!.Set(range);
         }
 
