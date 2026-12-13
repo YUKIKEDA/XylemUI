@@ -828,7 +828,9 @@ public static partial class ElementExtensions
     /// <summary>
     /// Pins the node in its parent scroll container (design §13.1, "The scroll group"): it is placed by <paramref name="inset"/>
     /// against the container's inner border edge, which holds the scrollbars' room, adds nothing to the range the container scrolls,
-    /// and is drawn and hit over the content without moving with it. A wheel over it still reaches the container.
+    /// and is drawn and hit over the content without moving with it. A wheel over it still reaches the container. On a parent
+    /// that does not scroll the mark does nothing, and the node is placed by <paramref name="inset"/> as any absolutely positioned
+    /// child is. A virtualized list's box lays out its rows alone and takes no pinned child.
     /// </summary>
     /// <param name="element">The child of a scroll container.</param>
     /// <param name="inset">The distances of its sides from the container's inner border edge.</param>

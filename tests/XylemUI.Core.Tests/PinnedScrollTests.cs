@@ -2,6 +2,7 @@ using System.Numerics;
 using XylemUI.Text;
 using static XylemUI.Elements;
 using static XylemUI.Tests.FrameDoubles;
+using static XylemUI.Tests.LayoutTestTree;
 
 namespace XylemUI.Tests;
 
@@ -13,6 +14,14 @@ public sealed class PinnedScrollTests(UiThreadFixture ui)
 {
     private static readonly Color Gray = Color.FromRgb(0x808080);
     private static readonly Color Red = Color.FromRgb(0xCC3333);
+
+    // Top 0 and right 0, the other sides automatic.
+    private static readonly EdgeInsets<LengthPercentageAuto> TopRight = new(
+        LengthPercentageAuto.Auto,
+        LengthPercentageAuto.Px(0),
+        LengthPercentageAuto.Px(0),
+        LengthPercentageAuto.Auto
+    );
 
     /// <summary>
     /// A pinned child is placed against the inner border edge, in the scrollbar's room; it adds nothing to the range; and after a
@@ -213,6 +222,177 @@ public sealed class PinnedScrollTests(UiThreadFixture ui)
             scene.Dispose();
         });
     }
+
+    /// <summary>
+    /// In a flex container, a block, and a grid that scroll and have a border, padding, and a scrollbar's room, a pinned child is
+    /// placed against the inner border edge, which holds the scrollbar's room and the padding; with no inset it is at the edge's
+    /// start; and it adds nothing to the range.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - In a root of 400 x 400, two boxes of 200 x 100 of the algorithm given whose height scrolls, each with a border of 3, padding
+    ///   of 5, and a scrollbar's room 10 wide, holding a child 150 x 300 in the flow that does not shrink and an absolutely positioned child 10 x 10 with
+    ///   top 0 and right 0. The first box also holds a pinned child 10 x 500 with top 0 and right 0, and a pinned child 20 x 20 with
+    ///   no inset.
+    ///
+    /// Steps:
+    /// - Lay out.
+    ///
+    /// Expected:
+    /// - The first pinned child is at (187, 3): against the border, in the scrollbar's room (an absolutely positioned child that is
+    ///   not pinned is at (177, 3), before the room). The second is at (3, 3), the border's start, not the content's.
+    /// - The first box's largest position is the second box's, which has no pinned child.
+    /// </remarks>
+    /// <param name="algorithm">The algorithm of the box: "flex", "block", or "grid".</param>
+    [Theory]
+    [InlineData("flex")]
+    [InlineData("block")]
+    [InlineData("grid")]
+    public void Pinned_IsPlacedAgainstTheBorder_InEachAlgorithm(string algorithm) =>
+        ui.Invoke(() =>
+        {
+            var tree = new UiTree();
+            NodeHandle root = tree.CreateNode(new LayoutStyle());
+            LayoutStyle box = Fixed(200, 100) with
+            {
+                Algorithm = AlgorithmOf(algorithm),
+                OverflowY = Overflow.Scroll,
+                ScrollbarWidth = 10,
+                Border = EdgeInsets.All(3),
+                Padding = EdgeInsets.All(5),
+            };
+            NodeHandle pinning = Box(tree, root, box);
+            NodeHandle plain = Box(tree, root, box);
+            NodeHandle absolute = default;
+            foreach (NodeHandle parent in new[] { pinning, plain })
+            {
+                _ = Box(tree, parent, Fixed(150, 300) with { FlexShrink = 0 });
+                absolute = Box(tree, parent, Fixed(10, 10) with { Position = Position.Absolute, Inset = TopRight });
+            }
+
+            NodeHandle right = Box(tree, pinning, Fixed(10, 500) with { Position = Position.Absolute, Pinned = true, Inset = TopRight });
+            NodeHandle start = Box(tree, pinning, Fixed(20, 20) with { Position = Position.Absolute, Pinned = true });
+
+            LayOut(tree, root, 400, 400);
+
+            Assert.Equal(new Rect(187, 3, 10, 500), tree.Nodes.GetRef(right).Layout.Rect);
+            Assert.Equal(new Rect(177, 3, 10, 10), tree.Nodes.GetRef(absolute).Layout.Rect);
+            Assert.Equal(new Rect(3, 3, 20, 20), tree.Nodes.GetRef(start).Layout.Rect);
+            Assert.True(tree.MaxScrollOffsetOf(plain).Height > 0);
+            Assert.Equal(tree.MaxScrollOffsetOf(plain), tree.MaxScrollOffsetOf(pinning));
+        });
+
+    /// <summary>
+    /// On a parent that does not scroll, the mark does nothing: the child is placed, counted in the parent's overflow, and drawn in
+    /// its order as an absolutely positioned child that is not pinned.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - In a root of 400 x 400, two blocks of 200 x 100 that do not scroll, each with a border of 3 and padding of 5, holding a child
+    ///   10 x 500 with top 0 and right 0 and no other inset, red, and then a child 50 x 50 in the flow, gray. The child of the first
+    ///   block is pinned.
+    ///
+    /// Steps:
+    /// - Draw the tree in a window of 400 x 400.
+    ///
+    /// Expected:
+    /// - Both red children are at (187, 3), and the two blocks' overflow is the same.
+    /// - The fills are red, gray, red, gray: each block's red child is drawn before its gray one, in the tree's order.
+    /// </remarks>
+    [Fact]
+    public void Pinned_OnAParentThatDoesNotScroll_IsAnAbsoluteChild()
+    {
+        ui.Invoke(() =>
+        {
+            var tree = new UiTree();
+            NodeHandle root = tree.CreateNode(new LayoutStyle());
+            LayoutStyle block = Fixed(200, 100) with { Border = EdgeInsets.All(3), Padding = EdgeInsets.All(5) };
+            var reds = new NodeHandle[2];
+            var blocks = new NodeHandle[2];
+            for (int i = 0; i < 2; i++)
+            {
+                blocks[i] = Box(tree, root, block);
+                reds[i] = Box(tree, blocks[i], Fixed(10, 500) with { Position = Position.Absolute, Pinned = i == 0, Inset = TopRight });
+                tree.SetBackground(reds[i], new Paint(Red));
+                NodeHandle gray = Box(tree, blocks[i], Fixed(50, 50));
+                tree.SetBackground(gray, new Paint(Gray));
+            }
+
+            using var atlas = new GlyphAtlas(new NoGlyphs());
+            var frames = new WindowFrames(tree, root, new CountingTarget(), atlas, new CountingScheduler(), Gray);
+            frames.Resize(new Size(400, 400), 1);
+
+            Assert.Equal(new Rect(187, 3, 10, 500), tree.Nodes.GetRef(reds[0]).Layout.Rect);
+            Assert.Equal(tree.Nodes.GetRef(reds[1]).Layout.Rect, tree.Nodes.GetRef(reds[0]).Layout.Rect);
+            Assert.Equal(LayoutEngine.ScrollableOverflowOf(tree, blocks[1]), LayoutEngine.ScrollableOverflowOf(tree, blocks[0]));
+            Assert.Equal([Red, Gray, Red, Gray], Fills(frames.List).Select(f => f.Color));
+        });
+    }
+
+    /// <summary>
+    /// The frames of wheels over a scroll container with a pinned child run no layout, tell Scrolled for each wheel, and allocate
+    /// nothing, the handler's call included.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The scroll view of the first test, drawn, with a handler on Scrolled that counts the notices; the tree's layout runs are
+    ///   counted.
+    ///
+    /// Steps:
+    /// - 20 times, then 1,000 times measured: a wheel of (0, 50) at (10, 10) and its frame, and a wheel of (0, −50) and its frame.
+    ///
+    /// Expected:
+    /// - No bytes were allocated; no layout ran; every frame presented; two notices for each iteration; the last fill is the pinned
+    ///   child, at (190, 0).
+    /// </remarks>
+    [Fact]
+    public void SteadyState_WheelFramesWithAPinnedChild_RunNoLayout_AndAllocateNothing()
+    {
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            var state = new ScrollState();
+            scene.Mount(() => View(state, background: true).View);
+            int told = 0;
+            state.Scrolled += _ => told++;
+            int layouts = 0;
+            scene.Tree.LayoutRunHook = _ => layouts++;
+            int iterations = 0;
+
+            void Iteration(int index)
+            {
+                iterations++;
+                scene.Wheel(10, 10, new Vector2(0, 50));
+                scene.Scheduler.Run();
+                scene.Wheel(10, 10, new Vector2(0, -50));
+                scene.Scheduler.Run();
+            }
+
+            for (int i = 0; i < 20; i++)
+            {
+                Iteration(i);
+            }
+
+            int presents = scene.Target.Presents;
+            int runs = PerformanceAssert.DoesNotAllocate(1_000, Iteration);
+
+            // The helper runs 100 unmeasured iterations before the 1,000, and a window again when a background GC overlapped it.
+            Assert.Equal(presents + (2 * runs), scene.Target.Presents);
+            Assert.Equal(0, layouts);
+            Assert.Equal(2 * iterations, told);
+            FillRectCommand last = Fills(scene.Frames.List)[^1];
+            Assert.Equal((Red, 190f, 0f), (last.Color, last.X, last.Y));
+            scene.Dispose();
+        });
+    }
+
+    private static LayoutAlgorithm AlgorithmOf(string name) =>
+        name switch
+        {
+            "flex" => LayoutAlgorithm.Flex.Column,
+            "block" => LayoutAlgorithm.Block.Instance,
+            _ => new LayoutAlgorithm.Grid(default(GridProps)),
+        };
 
     // A scroll view of 200 x 100 whose height scrolls, with a scrollbar's room 10 wide, holding a column of four boxes 50 high and a
     // child 10 x 400 pinned at the top right.
