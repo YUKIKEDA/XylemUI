@@ -1704,6 +1704,28 @@ internal sealed partial class UiTree
     }
 
     /// <summary>
+    /// Sets the rounded rectangle cut out of a node and its subtree, from the node's border box (design §5.0, "The clip that cuts
+    /// out", row R11), in place of the one there; a width or a height of 0 cuts out nothing. Equal to the one there, nothing
+    /// changes. Another marks the node to be drawn and hit tested again, with no layout (<see cref="ChangeKind.Clip"/>).
+    /// </summary>
+    /// <param name="node">The node.</param>
+    /// <param name="box">The rectangle, in logical pixels from the top left of the node's border box.</param>
+    /// <param name="radii">The radius of each corner.</param>
+    public void SetClipOut(NodeHandle node, Rect box, CornerRadii radii)
+    {
+        // A node with no look and no cut-out is given no look for a cut-out of nothing.
+        NodeClipOut? old = Nodes.GetRef(node).Visual?.ClipOut;
+        bool empty = box.Width == 0 || box.Height == 0;
+        if (empty ? old is null : old is not null && old.Box == box && old.Radii == radii)
+        {
+            return;
+        }
+
+        VisualOf(node).ClipOut = empty ? null : new NodeClipOut(box, radii);
+        Invalidation.Invalidate(this, node, ChangeKind.Clip);
+    }
+
+    /// <summary>
     /// Sets what the hovered state lays over a node's look, or <see langword="null"/> for nothing; equal to the one there, nothing
     /// changes. Another marks the node to be drawn again, with no layout.
     /// </summary>

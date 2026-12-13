@@ -751,6 +751,56 @@ public static partial class ElementExtensions
     }
 
     /// <summary>
+    /// Cuts a rounded rectangle out of the node and its subtree (design §5.0, "The clip that cuts out", row R11): the node's shadow,
+    /// background and border, draw function, and text, and its subtree, are drawn and hit only outside it. A circle is a rectangle
+    /// whose radii are half its width and height. The rectangle is placed from the top left of the node's border box and moves and
+    /// turns with the node's transform. A node has one: a second call replaces the first, and a width or a height of 0 cuts out
+    /// nothing. It changes no layout.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="x">The left edge, in logical pixels from the left of the node's border box.</param>
+    /// <param name="y">The top edge, from the top of the border box.</param>
+    /// <param name="width">The width, finite and at or above 0.</param>
+    /// <param name="height">The height, finite and at or above 0.</param>
+    /// <param name="radii">The radius of each corner, finite and at or above 0; fitted as CSS fits them when two on a side sum past
+    /// it.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">An edge is not a finite number, or the width, the height, or a radius is
+    /// negative or not a finite number.</exception>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    public static Element ClipOut(this Element element, float x, float y, float width, float height, CornerRadii radii)
+    {
+        UiThread.VerifyAccess();
+        if (!float.IsFinite(x))
+        {
+            throw new ArgumentOutOfRangeException(nameof(x), x, "The clip's edges are finite numbers.");
+        }
+
+        if (!float.IsFinite(y))
+        {
+            throw new ArgumentOutOfRangeException(nameof(y), y, "The clip's edges are finite numbers.");
+        }
+
+        float w = Check(width, nameof(width));
+        float h = Check(height, nameof(height));
+        CheckRadius(radii.TopLeft);
+        CheckRadius(radii.TopRight);
+        CheckRadius(radii.BottomRight);
+        CheckRadius(radii.BottomLeft);
+        element.TreeOrThrow().SetClipOut(element.Node, new Rect(x, y, w, h), radii);
+        return element;
+
+        static void CheckRadius(float radius)
+        {
+            if (!(radius >= 0) || !float.IsFinite(radius))
+            {
+                throw new ArgumentOutOfRangeException(nameof(radii), radius, "The radius is a finite number at or above 0.");
+            }
+        }
+    }
+
+    /// <summary>
     /// Sets what the hovered state lays over the node's look.
     /// </summary>
     /// <param name="element">The node.</param>

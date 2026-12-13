@@ -249,6 +249,7 @@ public sealed class InvalidationTests(UiThreadFixture ui)
     [InlineData(ChangeKind.Color, DirtyFlags.Paint)]
     [InlineData(ChangeKind.TransformProp, DirtyFlags.Transform | DirtyFlags.Paint | DirtyFlags.HitTest)]
     [InlineData(ChangeKind.A11yLabel, DirtyFlags.Semantics)]
+    [InlineData(ChangeKind.Clip, DirtyFlags.Paint | DirtyFlags.HitTest)]
     internal void FlagsFor_EachKind_FollowsTheMatrix(ChangeKind kind, DirtyFlags expected) => Assert.Equal(expected, Invalidation.FlagsFor(kind));
 
     /// <summary>

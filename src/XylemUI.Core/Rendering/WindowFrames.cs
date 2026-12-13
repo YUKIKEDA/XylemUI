@@ -762,9 +762,9 @@ internal sealed partial class WindowFrames
     }
 
     // A node and its subtree, in tree order (design §5.0, "Opacity, transforms, and pseudo-states"): the look resolved with the
-    // node's pseudo-states, the transform and the opacity around the subtree, then the shadow, the background and border, the hit
-    // region, the draw function, the text, and the children. Under an opacity of 0 only the hit regions are written. The refs are
-    // taken again after each call that can run the user's code (design §2.5).
+    // node's pseudo-states, the transform, the cut-out, and the opacity around the subtree, then the shadow, the background and
+    // border, the hit region, the draw function, the text, and the children. Under an opacity of 0 only the hit regions are written.
+    // The refs are taken again after each call that can run the user's code (design §2.5).
     private void DrawNode(NodeHandle handle, float parentX, float parentY, Color inheritedText, bool hitsOnly)
     {
         ref UiNode node = ref _tree.Nodes.GetRef(handle);
@@ -1052,7 +1052,8 @@ internal sealed partial class WindowFrames
     }
 
     // A node with a look of its state or a scope: its values, with the hovered, the pressed, and the focus styles laid over them where
-    // the node is in that state; the transform and the opacity pushed around the subtree; then its box. Returns the scopes pushed.
+    // the node is in that state; the transform, the cut-out, and the opacity pushed around the subtree; then its box. Returns the
+    // scopes pushed.
     [MethodImpl(MethodImplOptions.NoInlining)]
     private int DrawResolved(NodeVisual visual, PseudoState state, Edges border, Rect box, ref Color text, ref bool hitsOnly)
     {
@@ -1150,6 +1151,16 @@ internal sealed partial class WindowFrames
             // About the box's center: moved there, transformed, and moved back (System.Numerics applies the left one first).
             var center = new Vector2(box.X + (box.Width * 0.5f), box.Y + (box.Height * 0.5f));
             _building.PushTransform(Matrix3x2.CreateTranslation(-center) * matrix * Matrix3x2.CreateTranslation(center));
+            pushed++;
+        }
+
+        // The cut-out goes inside the transform, which moves it with the node, and around the opacity's group, so that a layer of
+        // the group is cut once as it is composited rather than child by child (design §5.0, "The clip that cuts out"). It is pushed
+        // under an opacity of 0 too, for the hit regions.
+        if (visual.ClipOut is { } cut)
+        {
+            Rect at = cut.Box;
+            _building.PushClipOut(box.X + at.X, box.Y + at.Y, at.Width, at.Height, cut.Radii);
             pushed++;
         }
 

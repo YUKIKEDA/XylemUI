@@ -2412,6 +2412,33 @@ Rejected:
   - 実装を 3 つの PR にする（1 つの組の golden と a11y を PR ごとに見られない。問い 18）
   - 重ねたアバター専用の `AvatarGroupOverflow`（Primitives は見た目と用途を持たない。問い 19）
 
+Decision（抜く切り抜き、行 R11。設計の PR #1334 の問い 1〜6、[PR #1334 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1334#issuecomment-7665548802)）:
+  角丸の矩形（円を含む）の内側を消す切り抜きを、`DisplayList` と `DrawingContext` の `PushClipOut` と、要素の `ClipOut` で足す。角丸の切り抜きと同じ `MaxRoundedClips`（2）の枠を使い、抜いた範囲はヒットテストでも外れる。費用は内訳を分けて測り、大きいものから減らす（§5.0「抜く切り抜き」）。
+
+Reason:
+  行 B11 の Avatar の在席の印の周りを、Fluent v9 と同じ透明の隙間にするため（行 B11 の問い 6）。距離の符号を反転するだけで画素シェーダを変えずに描け、Avatar 200 個で CPU のフレームの p95 が §11.3 の予算に収まった（`docs/benchmarks/b11-badge-cutout.md`）。
+
+Rejected:
+  - `PushClip` に演算の引数（`ClipOp`）を足す（問い 1 の b。Skia の `clipRRect(rrect, op, doAntiAlias)`、`include/core/SkCanvas.h` 1075 行目と同じ形）（今の `PushClip` の呼び出しすべてに既定の引数が入る。Flutter 3.47.8 の dart:ui も `clipRRect` に演算を持たせない。`engine/src/flutter/lib/ui/painting.dart` 7093 行目）
+  - 要素の口を足さず、Avatar を描く関数 1 つで描く（問い 2 の b）（`DrawingContext` に画像を描く命令を公開し、画像の読み込み中と失敗の時の切り替え（§5.0.4）を Avatar の中で書き直すことになる）
+  - 要素の口だけにする（問い 2 の c）（描く関数で抜く形が書けない）
+  - `MaxRoundedClips` を 3 に上げる（問い 3 の b）（状態を持つ命令すべてで、状態の行の書き込みと `BeginState` のループが 1 回分増える。R4d で 2 に決めた測定の前提が変わる）
+  - 画像に角の半径を持たせ、画像の Avatar で角丸の切り抜きを使わない（問い 3 の c。GPUI の `paint_image`、zed v1.25.3 の `crates/gpui/src/window.rs` 5053〜5057 行目）（画像のシェーダに距離の計算が入る。別の行の仕事である）
+  - 描画だけを抜き、ヒットテストは抜かない（問い 4 の b）（今の角丸の切り抜きはヒット領域も切る。Flutter 3.47.8 の `RenderClipPath.hitTest` も切り抜きの外を当てない。`packages/flutter/lib/src/rendering/proxy_box.dart` 2009〜2016 行目）
+  - 1,000 個の場面で Draw の段の中央値を 1.0 ms 未満にすることを完了の条件にする（問い 5 の b）（抜く切り抜きの無い形がすでに 0.95〜0.96 ms で、増えをほぼ 0 にする必要がある。状態の中と外で同じシェーダを使う形は、R4d で状態の無い命令の GPU も延ばした）
+  - 任意の道（path）も抜く（問い 6 の b）（Core に道を描く命令がまだ無い。Issue #1319 の範囲の外）
+Decision（抜く切り抜きの実装の細部、行 R11 の PR #1353 の問い 1〜4。オーナーが推奨のとおりに決定、[PR #1353 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1353#issuecomment-7669152229)）:
+  抜く印は `ClipCommand.Scale` の符号で持つ（問い 1）。描く段は変換、抜く切り抜き、不透明度の順に積む（問い 2）。状態の外の形か影 1 つを、次の状態の描画に空の状態で入れる（問い 3）。値は `NodeVisual` の参照 1 つで持ち、`NodeVisual` は 200 バイトになる（問い 4）（§5.0「抜く切り抜き」の「実装」の項）。
+
+Reason:
+  `ClipCommand` は 64 バイトのままで、レンダラもシェーダも変えない。不透明度 0 のノードでも当たりを切れる。1,000 個の Avatar で描く回数が 3,002 回から 2,003 回に、Draw の段の中央値が 1.46 ms から 1.01 ms になった（`docs/benchmarks/r11-clip-out.md`）。
+
+Rejected:
+  - 演算を別のフィールドで持つ（問い 1 の b。Skia の `SkClipOp`、`include/core/SkClipOp.h` 14 行目）（`ClipCommand` が 64 バイトを超え、レンダラが状態の行に書く時に符号へ直す処理が要る）
+  - 不透明度の内側に積む（問い 2 の b）（画素は同じで、層が要る時の層の大きさだけが変わる）
+  - 2 つ以上続く形と角の無い矩形の塗りも入れる（問い 3 の b）（状態の中の塗りは矩形の覆いを計算するので、画素の一致を別に確かめる必要がある）
+  - 変換と抜く切り抜きを、まれな値の class に移す（問い 4 の b）（変換を持つノードの描く段に参照が 1 つ増える）
+
 Decision（チャートの置き場、行 CH1。Grill の 13 巡目、Issue #931）:
   チャートは、ほかの部品と同じく Primitives とテーマに置く。ゲージは行 B6 の Meter の見た目、スパークラインは行 B6 の「数値の強調」と同じくテーマだけの部品にする。
 

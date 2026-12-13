@@ -9,7 +9,9 @@ namespace XylemUI.E2E;
 // is more than 1.5 times the median missed a refresh. `heavy` loads the GPU with full-window translucent rectangles. The text is
 // ClearType where the window allows it, or grayscale with --gray (roadmap row T2); the report names it and the draws of a frame.
 // --shapes, --curves, and --groups change the scene's rectangles (rows R4a, R4b, and R4c, Scene.Build); --scopes puts them in clips
-// and transforms (row R4d); --images draws them as images (row IM1). --tree draws the plain scene from a UI tree with WindowFrames (row V1b, TreeScene): build_ms is then the
+// and transforms (row R4d), or draws avatars in place of them (row R11, Scene.BuildAvatars); --images draws them as images (row
+// IM1). The plain scene's report adds the last frame's instances, commands, and states, and frame_bytes, the bytes its frames
+// allocate from the build to the present. --tree draws the plain scene from a UI tree with WindowFrames (row V1b, TreeScene): build_ms is then the
 // draw stage (the display list from the tree and its glyphs), layout_ms the layout pass after the boxes moved, and cpu_frame_ms
 // leaves the layout out. --no-text leaves the line of text out of either scene, so that the draw stages compare the boxes alone.
 // --hover (with --tree, row V1c) keeps the boxes still with a hovered background and moves the pointer between two of them each
@@ -111,6 +113,9 @@ internal static class Frames
             }
         };
 
+        // The bytes the plain scene's frames allocate, from the build to the present, the warm frames left out.
+        const int Warm = 10;
+        long frameBytes = 0;
         int frame = 0;
         int notPresented = 0;
         long last = 0;
@@ -149,9 +154,10 @@ internal static class Frames
             }
             else
             {
+                long bytes = GC.GetAllocatedBytesForCurrentThread();
                 scene.Build(frame, heavy, shapes, curves, groups, layers, scopes, nested, noText, images);
                 t1 = Stopwatch.GetTimestamp();
-                if (images)
+                if (scene.Images is not null)
                 {
                     scene.Renderer.Draw(scene.Lists, scene.Clear, scene.Atlas, scene.Images);
                 }
@@ -163,6 +169,7 @@ internal static class Frames
                 t2 = Stopwatch.GetTimestamp();
                 scene.Renderer.Present();
                 t3 = Stopwatch.GetTimestamp();
+                frameBytes += frame >= Warm ? GC.GetAllocatedBytesForCurrentThread() - bytes : 0;
 
                 // A callback that presents says so, or the next frame waits on the 16 ms timer in place of the swap chain (design
                 // §2.11, I1c).
@@ -220,7 +227,6 @@ internal static class Frames
         }
 
         // The first frames warm the atlas and the buffers; they are left out.
-        const int Warm = 10;
         double median = interval.Skip(Warm).Order().ElementAt(interval.Count / 2);
         int missed = interval.Skip(Warm).Count(ms => ms > 1.5 * median);
         using var report = new Report(
@@ -249,6 +255,14 @@ internal static class Frames
         report.Number("layer_bytes", scene.Renderer.LayerBytes);
         report.Number("layers_refused", scene.Renderer.LayersRefused);
         report.Number("draws", scene.Renderer.LastDrawCount);
+        if (!tree)
+        {
+            report.Number("instances", scene.Renderer.LastInstanceCount);
+            report.Number("commands", scene.List.CommandCount);
+            report.Number("states", scene.List.StateCount);
+            report.Number("frame_bytes", frameBytes);
+        }
+
         report.Series("build_ms", [.. build.Skip(Warm)]);
         if (tree)
         {
