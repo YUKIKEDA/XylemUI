@@ -48,8 +48,9 @@ public static partial class Primitive
     }
 
     /// <summary>
-    /// Puts scroll bars over a scroll container (design §13.1, "The scroll group"): a vertical bar at its right when its height's
-    /// overflow is <see cref="Overflow.Scroll"/>, and a horizontal bar at its bottom when its width's is, each a
+    /// Puts scroll bars over a scroll container (design §13.1, "The scroll group"): a vertical bar at its right, or at its left where
+    /// the locale's text runs right to left (<see cref="Localization.DirectionOf"/>), when its height's overflow is
+    /// <see cref="Overflow.Scroll"/>, and a horizontal bar at its bottom when its width's is, each a
     /// <see cref="ScrollBar"/> of the container's scroll state (one is attached when it has none). The bars stay in place while the
     /// content scrolls, are hit over it, and a wheel over them scrolls the container. A bar that does not hide (<see
     /// cref="ScrollBarVisibility.Always"/>, or <see cref="ScrollBarVisibility.System"/> while the OS shows scroll bars) keeps its room
@@ -186,6 +187,10 @@ public static partial class Primitive
         private TimeSpan _leftAt;
         private TimeSpan _activeAt;
 
+        // The pinned bar's end short of the corner, and whether the text it is made in runs right to left (Pin).
+        private float _corner;
+        private bool _rtl;
+
         // The thumb's length as a share of the track, last written to its style.
         private float _share = float.NaN;
 
@@ -292,17 +297,44 @@ public static partial class Primitive
 
         private TimeSpan Now => _tree.Time.GetElapsedTime(0);
 
-        // Pins the bar along the container's end: the right for a vertical bar, the bottom for a horizontal one.
-        public void Pin() => _ = _vertical ? Element.Pinned(top: 0, right: 0, bottom: 0) : Element.Pinned(left: 0, right: 0, bottom: 0);
+        // Pins the bar along the container's edge: a vertical bar at the right, or at the left where the text the bar is made in
+        // runs right to left (Flutter's _resolvedOrientation, widgets/scrollbar.dart lines 492 to 498; design §13.1, "The parts
+        // that take scroll bars", question 17), and a horizontal one at the bottom. The side follows the locale when it changes.
+        public void Pin()
+        {
+            _ = Element.Pinned();
+            IReadOnlySignal<Locale>? locale = Localization.Locale.TryUse(out IReadOnlySignal<Locale>? found) ? found : null;
+            _ = Effect.Create(() =>
+            {
+                _rtl = locale is not null && Localization.DirectionOf(locale.Get()) == Direction.Rtl;
+                WriteInset();
+            });
+        }
 
-        // The distances of the bar's sides from the container's inner border edge, its end short of the corner by a length.
-        private EdgeInsets<LengthPercentageAuto> InsetEndingAt(float end) =>
-            _vertical
-                ? new(LengthPercentageAuto.Auto, LengthPercentageAuto.Px(0), LengthPercentageAuto.Px(0), LengthPercentageAuto.Px(end))
-                : new(LengthPercentageAuto.Px(0), LengthPercentageAuto.Auto, LengthPercentageAuto.Px(end), LengthPercentageAuto.Px(0));
+        // The distances of the pinned bar's sides from the container's inner border edge, its end short of the corner by a length.
+        // Right to left, the corner of the two bars is at the bottom left, so a horizontal bar starts short of it there.
+        private EdgeInsets<LengthPercentageAuto> Inset(float corner)
+        {
+            LengthPercentageAuto zero = LengthPercentageAuto.Px(0);
+            LengthPercentageAuto auto = LengthPercentageAuto.Auto;
+            LengthPercentageAuto end = LengthPercentageAuto.Px(corner);
+            return (_vertical, _rtl) switch
+            {
+                (true, false) => new(auto, zero, zero, end),
+                (true, true) => new(zero, zero, auto, end),
+                (false, false) => new(zero, auto, end, zero),
+                (false, true) => new(end, auto, zero, zero),
+            };
+        }
 
         // Ends the pinned bar short of the corner by a length: the other bar's thickness while that one shows.
         public void EndAt(float end)
+        {
+            _corner = end;
+            WriteInset();
+        }
+
+        private void WriteInset()
         {
             if (!_tree.Nodes.IsAlive(_root))
             {
@@ -310,7 +342,7 @@ public static partial class Primitive
             }
 
             LayoutStyle style = _tree.Nodes.GetRef(_root).Layout.Style;
-            EdgeInsets<LengthPercentageAuto> inset = InsetEndingAt(end);
+            EdgeInsets<LengthPercentageAuto> inset = Inset(_corner);
             if (style.Inset != inset)
             {
                 _tree.SetStyle(_root, style with { Inset = inset });

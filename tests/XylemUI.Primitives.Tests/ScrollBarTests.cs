@@ -1129,6 +1129,104 @@ public sealed class ScrollBarTests
     }
 
     // A scroll view of 200 × 200 at the top left with its bars, and a focusable box below it.
+    /// <summary>
+    /// The vertical bar of ScrollBars is at the container's right where the locale's text runs left to right and at its left where
+    /// it runs right to left, as Flutter's (design §13.1, "The parts that take scroll bars", question 17); the horizontal bar stays
+    /// at the bottom, short of the corner of the two bars, which is at the bottom right or the bottom left.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A scroll view of 200 × 200 that scrolls on both axes over a box of 400 × 800, with bars that hide (they take no room), in a
+    ///   provided locale: "en", "ar", or "he".
+    ///
+    /// Steps:
+    /// - Read the boxes of the vertical and the horizontal bar in the container.
+    ///
+    /// Expected:
+    /// - "en": the vertical bar (188, 0, 12, 188), the horizontal one (0, 188, 188, 12). "ar" and "he": the vertical bar
+    ///   (0, 0, 12, 188), the horizontal one (12, 188, 188, 12).
+    /// </remarks>
+    /// <param name="tag">The locale's tag.</param>
+    /// <param name="rightToLeft">Whether its text runs right to left.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData("en", false)]
+    [InlineData("ar", true)]
+    [InlineData("he", true)]
+    public async Task Bars_TakeTheSideOfTheTextsDirection(string tag, bool rightToLeft)
+    {
+        await using Sides sides = await Sides.StartAsync(tag);
+
+        (Rect vertical, Rect horizontal) = sides.Bars();
+
+        Assert.Equal(rightToLeft ? new Rect(0, 0, 12, 188) : new Rect(188, 0, 12, 188), vertical);
+        Assert.Equal(rightToLeft ? new Rect(12, 188, 188, 12) : new Rect(0, 188, 188, 12), horizontal);
+    }
+
+    /// <summary>
+    /// The bars move to the other side when the locale changes to one whose text runs the other way.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The scene of the test above in the locale "en", whose signal the test changes.
+    ///
+    /// Steps:
+    /// - Set the locale to "ar" and settle; read the bars' boxes. Set it back to "en" and settle; read them.
+    ///
+    /// Expected:
+    /// - After "ar": the vertical bar (0, 0, 12, 188), the horizontal one (12, 188, 188, 12). After "en": (188, 0, 12, 188) and
+    ///   (0, 188, 188, 12).
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Bars_FollowTheLocale_WhenItChanges()
+    {
+        await using Sides sides = await Sides.StartAsync("en");
+
+        sides.Locale.Set(Locale.Parse("ar"));
+        _ = sides.App.PumpAndSettle();
+        (Rect, Rect) rightToLeft = sides.Bars();
+        sides.Locale.Set(Locale.Parse("en"));
+        _ = sides.App.PumpAndSettle();
+        (Rect, Rect) leftToRight = sides.Bars();
+
+        Assert.Equal((new Rect(0, 0, 12, 188), new Rect(12, 188, 188, 12)), rightToLeft);
+        Assert.Equal((new Rect(188, 0, 12, 188), new Rect(0, 188, 188, 12)), leftToRight);
+    }
+
+    // A scroll view of 200 × 200 that scrolls on both axes over a box of 400 × 800, with bars that hide, in a locale the test sets.
+    private sealed class Sides : IAsyncDisposable
+    {
+        private Sides(HeadlessApp app, Signal<Locale> locale) => (App, Locale) = (app, locale);
+
+        public HeadlessApp App { get; }
+
+        public Signal<Locale> Locale { get; }
+
+        public static async Task<Sides> StartAsync(string tag)
+        {
+            Signal<Locale> locale = Signal.Create(XylemUI.Locale.Parse(tag));
+            HeadlessApp app = await HeadlessApp.StartAsync(() =>
+                Localization.Locale.Provide(locale, () =>
+                    ScrollView(Box().Width(400).Height(800)).Width(200).Height(200).Overflow(Overflow.Scroll, Overflow.Scroll).ScrollBars(AutoHide)
+                )
+            );
+            _ = app.PumpAndSettle();
+            return new Sides(app, locale);
+        }
+
+        // The boxes of the vertical bar and the horizontal one, in the container.
+        public (Rect Vertical, Rect Horizontal) Bars()
+        {
+            IReadOnlyList<Element> bars = App.FindByRole(SemanticsRole.ScrollBar);
+            Element vertical = bars.Single(b => App.AccessibilityOf(b).Orientation == SemanticsOrientation.Vertical);
+            Element horizontal = bars.Single(b => App.AccessibilityOf(b).Orientation == SemanticsOrientation.Horizontal);
+            return (App.Tree.GetRect(vertical.Node), App.Tree.GetRect(horizontal.Node));
+        }
+
+        public ValueTask DisposeAsync() => App.DisposeAsync();
+    }
+
     private sealed class Scene : IAsyncDisposable
     {
         private ScrollBarLook _look;
