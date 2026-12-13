@@ -135,7 +135,7 @@ public sealed partial class KeyFocusTests
     /// <remarks>
     /// Preconditions:
     /// - A started scene with an anchor of 10 x 10 whose popup (a fade of 10 s) holds a focusable box of 50 x 20 that counts its downs;
-    ///   the popup opened and drawn.
+    ///   the popup opened at once (motion reduced) and drawn, and the reduction taken off.
     ///
     /// Steps:
     /// - Read the popup's root (the top of the content's parents) and whether it has an input part. Close the popup; run the frame;
@@ -176,9 +176,13 @@ public sealed partial class KeyFocusTests
                 UiTree.Current = null;
             }
 
+            // The popup arrives at once and leaves with the motion: the scene's clock is the real one, and a fade still coming in when
+            // the close starts would leave in the part of 10 s it came in.
             scene.Start();
+            scene.Tree.Animations.ReduceMotion = true;
             open.Set(true);
             scene.Draw();
+            scene.Tree.Animations.ReduceMotion = false;
             NodeHandle root = content.Node;
             while (!scene.Tree.Nodes.GetRef(root).Parent.IsNone)
             {

@@ -150,11 +150,13 @@ public sealed class ViewboxTests(UiThreadFixture ui)
     ///
     /// Steps:
     /// - Mount both in a column; read the first viewbox's box. Focus the focusable box; run the frame. Bring the accessibility tree up to date.
+    ///   In a second scene, a box of 50 x 50 that scrolls a box 200 high; bring its accessibility tree up to date.
     ///
     /// Expected:
     /// - The first viewbox is 100 x 5 (its height from its width, as a flex item's cross size follows its main size) and scales by 0.25. Neither viewbox is a scroll container: the second has no scroll offset
     ///   after the focus (a scroll container would scroll to reveal the focused box, design §7), and the accessibility tree gives
-    ///   neither the scroll viewer role (which follows <see cref="LayoutStyle.IsScrollContainer"/>).
+    ///   neither the scroll viewer role (which follows <see cref="LayoutStyle.IsScrollContainer"/>): a node with no role has no
+    ///   accessibility node, so the scrolling box of the second scene is read too, and has the role.
     /// </remarks>
     [Fact]
     public void Clip_IsNoScrollContainer_AndShrinksInARow() =>
@@ -185,12 +187,15 @@ public sealed class ViewboxTests(UiThreadFixture ui)
             AccessibilityTree accessibility = scene.Tree.Accessibility;
             accessibility.Start();
             accessibility.Update();
-            AccessibilityNode? firstNode = accessibility.Find(first.Node);
-            AccessibilityNode? secondNode = accessibility.Find(second.Node);
-            Assert.NotNull(firstNode);
-            Assert.NotNull(secondNode);
-            Assert.NotEqual(SemanticsRole.ScrollViewer, firstNode.Role);
-            Assert.NotEqual(SemanticsRole.ScrollViewer, secondNode.Role);
+            Assert.NotEqual(SemanticsRole.ScrollViewer, accessibility.Find(first.Node)?.Role);
+            Assert.NotEqual(SemanticsRole.ScrollViewer, accessibility.Find(second.Node)?.Role);
+
+            using var control = new Scene();
+            Element scroller = default;
+            control.Mount(() => scroller = Box(Box().Height(200)).Overflow(Overflow.Scroll, Overflow.Scroll).Width(50).Height(50));
+            control.Tree.Accessibility.Start();
+            control.Tree.Accessibility.Update();
+            Assert.Equal(SemanticsRole.ScrollViewer, control.Tree.Accessibility.Find(scroller.Node)?.Role);
         });
 
     /// <summary>
