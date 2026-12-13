@@ -5,9 +5,11 @@ using static XylemUI.Elements;
 namespace XylemUI.Primitives;
 
 /// <summary>
-/// How wide a column view's columns are (design §13.1, "The list and data group", "Column view").
+/// How wide a column view's columns are, and what shows after a node with no children (design §13.1, "The list and data group",
+/// "Column view").
 /// </summary>
-public sealed record ColumnViewOptions
+/// <typeparam name="T">The type of an item.</typeparam>
+public sealed record ColumnViewOptions<T>
 {
     /// <inheritdoc/>
     public override string ToString()
@@ -34,6 +36,15 @@ public sealed record ColumnViewOptions
                     ? value
                     : throw new ArgumentOutOfRangeException(nameof(ColumnWidth), value, "A column's width is a finite number above 0.");
     } = 220;
+
+    /// <summary>
+    /// Gets what makes the column a node with no children shows after it while it ends the path (design §13.1, "Column view"; the
+    /// answer to question 45 asked on Issue #1323), as Qt's preview widget does, from the node's item; <see langword="null"/>, the
+    /// default, shows no column there. It is called when such a node comes to the end of the path, and the signal takes the item's new
+    /// value while the node stays there. The column is as wide as the others, and assistive technology reads its content after the
+    /// path's nodes.
+    /// </summary>
+    public Func<IReadOnlySignal<T>, Element>? Preview { get; init; }
 }
 
 /// <content>
@@ -74,7 +85,7 @@ public static partial class Primitive
         Signal<IReadOnlyList<TKey>> path,
         Func<T, string> textOf,
         Func<TreeRowLook<T>, Element> row,
-        ColumnViewOptions? options = null
+        ColumnViewOptions<T>? options = null
     )
         where TKey : notnull
     {
@@ -86,7 +97,7 @@ public static partial class Primitive
         ArgumentNullException.ThrowIfNull(textOf);
         ArgumentNullException.ThrowIfNull(row);
         RequireScope(nameof(ColumnView));
-        return new ColumnViewState<T, TKey>(roots, key, children, hasChildren, path, textOf, row, options ?? new ColumnViewOptions()).Build();
+        return new ColumnViewState<T, TKey>(roots, key, children, hasChildren, path, textOf, row, options ?? new ColumnViewOptions<T>()).Build();
     }
 
     // One column view: the columns the path shows, by depth, and the column Tab stops in.
@@ -98,10 +109,16 @@ public static partial class Primitive
         Signal<IReadOnlyList<TKey>> path,
         Func<T, string> textOf,
         Func<TreeRowLook<T>, Element> look,
-        ColumnViewOptions options
+        ColumnViewOptions<T> options
     )
         where TKey : notnull
     {
+        // The width a drag leaves a column at least (Qt's QColumnView::initializeColumn, qcolumnview.cpp line 770).
+        private const float MinimumWidth = 100;
+
+        // The width of a column's grip, inside the column at its right edge.
+        private const float GripWidth = 6;
+
         private static readonly EqualityComparer<TKey> Keys = EqualityComparer<TKey>.Default;
 
         // The column itself is no node of the accessibility tree: its rows are the tree's items.
@@ -116,6 +133,15 @@ public static partial class Primitive
         private readonly List<Column> _next = [];
         private readonly ScrollState _scroll = new();
 
+        // The width of the column at each depth, which a drag of the column's grip sets (the answer to question 48 asked on Issue #1323).
+        private readonly List<float> _widths = [];
+
+        // The grip being dragged: the column's depth and node, where the drag started, and the width it started at.
+        private int _dragDepth = -1;
+        private Handle<UiNode> _dragColumn;
+        private float _dragFrom;
+        private float _dragWidth;
+
         // The children's lists of the nodes on the path, by key, which the view follows while the node stays on it; the ones of the
         // path before.
         private Dictionary<TKey, IReadOnlySignal<IReadOnlyList<T>>> _childrenOf = [];
@@ -124,6 +150,9 @@ public static partial class Primitive
         // The path's length that its keys reach, and the column Tab stops in.
         private int _valid;
         private int _tab = -1;
+
+        // The column focused last, which Tab stops in; -1 while none was focused, when Tab stops in the path's last node's column.
+        private int _focusedColumn = -1;
         private bool _reveal;
 
         public Element Build()
@@ -163,6 +192,11 @@ public static partial class Primitive
                 T item = items[at];
                 if (!_hasChildren(item))
                 {
+                    if (options.Preview is not null && valid == keys.Count)
+                    {
+                        _next.Add(PreviewOf(depth + 1, keys[depth], item));
+                    }
+
                     break;
                 }
 
@@ -185,7 +219,8 @@ public static partial class Primitive
                 _reveal = true;
             }
 
-            int tab = _tab < 0 ? Math.Max(0, Math.Min(valid, _next.Count) - 1) : Math.Min(_tab, _next.Count - 1);
+            // The column focused last, or, with none, the column of the path's last node (design §13.1; question 49).
+            int tab = _focusedColumn >= 0 ? Math.Min(_focusedColumn, _next.Count - 1) : Math.Max(0, Math.Min(valid, _next.Count) - 1);
             SetTab(tab);
             for (int depth = 0; depth < _made.Count; depth++)
             {
@@ -203,7 +238,32 @@ public static partial class Primitive
         {
             IReadOnlyList<Column> shown = _columns.Peek();
             var id = new ColumnId(depth, parent);
-            return depth < shown.Count && shown[depth].Id.Equals(id) ? shown[depth] : new Column(id, source);
+            return depth < shown.Count && shown[depth].Id.Equals(id) ? shown[depth] : new Column(id, source, null);
+        }
+
+        // The preview column after a node with no children, the one shown when it is the same, with the node's item.
+        private Column PreviewOf(int depth, TKey parent, T item)
+        {
+            IReadOnlyList<Column> shown = _columns.Peek();
+            var id = new ColumnId(depth, parent, preview: true);
+            if (depth < shown.Count && shown[depth].Id.Equals(id))
+            {
+                shown[depth].Item!.Set(item);
+                return shown[depth];
+            }
+
+            return new Column(id, roots, Signal.Create(item));
+        }
+
+        // The width of the column at a depth.
+        private float WidthAt(int depth)
+        {
+            while (_widths.Count <= depth)
+            {
+                _widths.Add(options.ColumnWidth);
+            }
+
+            return _widths[depth];
         }
 
         private bool SameColumns()
@@ -253,12 +313,51 @@ public static partial class Primitive
         {
             Column column = spec.Get();
             int depth = column.Id.Depth;
+            float width = WidthAt(depth);
+            if (column.Item is { } preview)
+            {
+                return Row(options.Preview!(preview)).Width(width).MinWidth(width);
+            }
+
             var state = new ColumnState(this, depth, column.Items);
-            Element element = state
-                .Build()
-                .Width(options.ColumnWidth)
-                .MinWidth(options.ColumnWidth)
-                .On(FocusEventKind.FocusIn, EventPhase.Bubble, (in FocusEvent _) => SetTab(depth));
+            Element list = state.Build();
+            UiTree tree = list.Tree!;
+            tree.SetStyle(
+                list.Node,
+                tree.Nodes.GetRef(list.Node).Layout.Style with
+                {
+                    FlexGrow = 1,
+                    FlexShrink = 1,
+                    FlexBasis = Length.Px(0),
+                    MinWidth = Length.Px(0),
+                }
+            );
+
+            // The grip at the column's right edge: no look of its own, and no node of the accessibility tree.
+            Element grip = Box().Width(GripWidth).Cursor(CursorKind.ResizeEW);
+            tree.SetPartAccessibility(grip.Node, Roles.Excluded);
+            Element element = Row(list, grip)
+                .Width(width)
+                .MinWidth(width)
+                .On(FocusEventKind.FocusIn, EventPhase.Bubble, (in FocusEvent _) =>
+                {
+                    _focusedColumn = depth;
+                    SetTab(depth);
+                });
+            Handle<UiNode> gripNode = grip.Node;
+            Handle<UiNode> columnNode = element.Node;
+            _ = grip.On(PointerEventKind.Down, EventPhase.Bubble, (in PointerEvent e) =>
+                {
+                    if (e.Button == PointerButton.Left)
+                    {
+                        e.StopPropagation();
+                        e.Capture(new Element(tree, gripNode));
+                        (_dragDepth, _dragColumn, _dragFrom, _dragWidth) = (depth, columnNode, e.Position.X, WidthAt(depth));
+                    }
+                })
+                .On(PointerEventKind.Move, EventPhase.Bubble, DragGrip)
+                .On(PointerEventKind.Up, EventPhase.Bubble, (in PointerEvent _) => _dragDepth = -1)
+                .On(PointerEventKind.Cancel, EventPhase.Bubble, (in PointerEvent _) => _dragDepth = -1);
             while (_made.Count <= depth)
             {
                 _made.Add(null);
@@ -277,6 +376,25 @@ public static partial class Primitive
             state.Show(chosen ? keys[depth] : default!, chosen);
             state.Watch();
             return element;
+        }
+
+        // A drag of a grip sets its column's width, 100 at least.
+        private void DragGrip(in PointerEvent e)
+        {
+            if (_dragDepth < 0)
+            {
+                return;
+            }
+
+            e.StopPropagation();
+            float width = Math.Max(MinimumWidth, _dragWidth + e.Position.X - _dragFrom);
+            _widths[_dragDepth] = width;
+            UiTree tree = e.Target.Tree!;
+            if (tree.Nodes.IsAlive(_dragColumn))
+            {
+                LayoutStyle style = tree.Nodes.GetRef(_dragColumn).Layout.Style;
+                tree.SetStyle(_dragColumn, style with { Width = Length.Px(width), MinWidth = Length.Px(width) });
+            }
         }
 
         // The column Tab stops in; the others are no stop.
@@ -364,35 +482,47 @@ public static partial class Primitive
             e.Propagate();
         }
 
-        // Scrolls across to the last column after the columns changed, once the box's range holds it.
+        // Scrolls across to the last column after the columns changed, once the box is laid out and its range holds the column. A
+        // change that needs no scroll ends there, so that a later change of the range (a grip's drag) does not scroll.
         private void Reveal()
         {
             Vector2 max = _scroll.MaxOffset.Get();
+            float viewport = _scroll.Viewport.Get().Width;
             int count = _columns.Get().Count;
-            if (!_reveal)
+            if (!_reveal || viewport <= 0)
             {
                 return;
             }
 
-            float end = (count * options.ColumnWidth) - _scroll.ViewportValue.Width;
-            if (max.X + 0.5f >= end)
+            float total = 0;
+            for (int depth = 0; depth < count; depth++)
+            {
+                total += WidthAt(depth);
+            }
+
+            float end = total - viewport;
+            if (end <= _scroll.OffsetValue.X)
             {
                 _reveal = false;
-                if (end > _scroll.OffsetValue.X)
-                {
-                    _scroll.ScrollTo(new Vector2(end, _scroll.OffsetValue.Y));
-                }
+            }
+            else if (max.X + 0.5f >= end)
+            {
+                _reveal = false;
+                _scroll.ScrollTo(new Vector2(end, _scroll.OffsetValue.Y));
             }
         }
 
         // The place of a column: its depth, and the key of the node it shows the children of (none for the roots).
-        private readonly struct ColumnId(int depth, TKey parent) : IEquatable<ColumnId>
+        private readonly struct ColumnId(int depth, TKey parent, bool preview = false) : IEquatable<ColumnId>
         {
             public int Depth { get; } = depth;
 
             public TKey Parent { get; } = parent;
 
-            public bool Equals(ColumnId other) => Depth == other.Depth && (Depth == 0 || Keys.Equals(Parent, other.Parent));
+            public bool Preview { get; } = preview;
+
+            public bool Equals(ColumnId other) =>
+                Depth == other.Depth && Preview == other.Preview && (Depth == 0 || Keys.Equals(Parent, other.Parent));
 
             public override bool Equals(object? obj) => obj is ColumnId other && Equals(other);
 
@@ -400,11 +530,14 @@ public static partial class Primitive
         }
 
         // A column the path shows.
-        private sealed class Column(ColumnId id, IReadOnlySignal<IReadOnlyList<T>> items)
+        private sealed class Column(ColumnId id, IReadOnlySignal<IReadOnlyList<T>> items, Signal<T>? item)
         {
             public ColumnId Id { get; } = id;
 
             public IReadOnlySignal<IReadOnlyList<T>> Items { get; } = items;
+
+            // The item a preview column shows; null for a column of nodes.
+            public Signal<T>? Item { get; } = item;
         }
 
         // A column: a list box of one selected row, the path's node at its depth.

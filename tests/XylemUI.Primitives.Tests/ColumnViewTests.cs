@@ -137,6 +137,75 @@ public sealed class ColumnViewTests
     }
 
     /// <summary>
+    /// Before any row was focused, Tab stops in the column of the path's last node, also after the app writes the path anew (the review
+    /// of PR #1341, B4; question 49 (a)).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An empty path; the box before the view focused.
+    ///
+    /// Steps:
+    /// - Write the path a, a1; Tab.
+    ///
+    /// Expected:
+    /// - a1, in the second column.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Tab_NoRowFocusedYet_StopsAtThePathsLastNode()
+    {
+        await using Scene scene = await Scene.StartAsync([]);
+        _ = scene.App.Focus(scene.Before);
+        _ = scene.App.PumpAndSettle();
+        scene.Path.Set(["a", "a1"]);
+        _ = scene.App.PumpAndSettle();
+
+        string[] seen = scene.Keys(Key.Tab);
+
+        Assert.Equal(["a1 [a a1]"], seen);
+    }
+
+    /// <summary>
+    /// An arrow along a column of nodes with no children allocates the new path's array alone (question 51 (a), the exception Issue
+    /// #1323 records).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The path b, b5; b5 focused; 50 steps of Down and Up run first.
+    ///
+    /// Steps:
+    /// - Press Down and Up 1,000 times in turn, reading the bytes the thread allocated.
+    ///
+    /// Expected:
+    /// - 40 bytes a step: an array of two string references.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SteadyState_ArrowInAColumn_AllocatesThePathAlone()
+    {
+        await using Scene scene = await Scene.StartAsync(["b", "b5"], focus: "b5");
+        void Step(int i)
+        {
+            _ = scene.App.Keyboard.Press(i % 2 == 0 ? Key.Down : Key.Up, KeyModifiers.None);
+            _ = scene.App.PumpAndSettle();
+        }
+
+        for (int i = 0; i < 50; i++)
+        {
+            Step(i);
+        }
+
+        long before = GC.GetAllocatedBytesForCurrentThread();
+        for (int i = 0; i < 1_000; i++)
+        {
+            Step(i);
+        }
+
+        long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+        Assert.Equal(40.0, bytes / 1_000.0, 1.0);
+    }
+
+    /// <summary>
     /// Typing finds a node in the focused column only, and selects it.
     /// </summary>
     /// <remarks>
@@ -230,6 +299,85 @@ public sealed class ColumnViewTests
     }
 
     /// <summary>
+    /// A node with no children at the end of the path shows the preview after it, made from its item, and the preview's item follows
+    /// the path; a node with children, or one before the path's end, shows none (the answer to question 45 asked on Issue #1323).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A view with a preview that records its item's value; the path c.
+    ///
+    /// Steps:
+    /// - Read the previews made and the value shown; write the path a, a2; read them; write the path a; read the previews alive.
+    ///
+    /// Expected:
+    /// - One preview of c, at the second column's place; then one more of a2, the first gone; then none alive.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Preview_AfterAChildlessNodeEndingThePath_FollowsIt()
+    {
+        List<(IReadOnlySignal<string> Item, Element Box)> previews = [];
+        var options = new ColumnViewOptions<string>
+        {
+            ColumnWidth = 200,
+            Preview = item =>
+            {
+                Element box = Box().Width(50).Height(20);
+                previews.Add((item, box));
+                return box;
+            },
+        };
+        await using Scene scene = await Scene.StartAsync(["c"], options: options);
+
+        Rect view = scene.App.Frames.WindowBox(scene.Box.Node);
+        (int count, string first, float x) = (previews.Count, previews[0].Item.Get(), scene.App.Frames.WindowBox(previews[0].Box.Node).X);
+        scene.Path.Set(["a", "a2"]);
+        _ = scene.App.PumpAndSettle();
+        (int second, string shown) = (previews.Count, previews[^1].Item.Get());
+        scene.Path.Set(["a"]);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal((1, "c", view.X + 200), (count, first, x));
+        Assert.Equal((2, "a2"), (second, shown));
+        Assert.DoesNotContain(previews, p => scene.App.Tree.Nodes.IsAlive(p.Box.Node));
+    }
+
+    /// <summary>
+    /// A drag of a column's grip, at its right edge, sets the column's width, 100 at least, with no scroll of the view, and a column
+    /// made again at that depth keeps it (the answer to question 48 asked on Issue #1323).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The path a; two columns of 200 fill the view.
+    ///
+    /// Steps:
+    /// - Drag the first column's grip 40 to the right; drag it 300 to the left; drag the second column's grip 40 to the right; write
+    ///   the path b, which makes the second column again for b's children.
+    ///
+    /// Expected:
+    /// - The first column 240 wide with the view not scrolled, then 100; the second column, made again, 240.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Grip_DragSetsTheWidth_AtLeast100_KeptByDepth()
+    {
+        await using Scene scene = await Scene.StartAsync(["a"]);
+        float left = scene.App.Frames.WindowBox(scene.Box.Node).X;
+
+        scene.Drag((int)left + 197, 100, 40);
+        (float wider, float x) = (scene.ColumnOf("a").Width, scene.ColumnOf("a").X - left);
+        scene.Drag((int)left + 237, 100, -300);
+        float narrowest = scene.ColumnOf("a").Width;
+        scene.Drag((int)left + 297, 100, 40);
+        scene.Path.Set(["b"]);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal((240, 0), (wider, x));
+        Assert.Equal(100, narrowest);
+        Assert.Equal((100, 240), (scene.ColumnOf("b").Width, scene.ColumnOf("b0").Width));
+    }
+
+    /// <summary>
     /// The options' width must be a finite number above 0, and their text names the width.
     /// </summary>
     /// <remarks>
@@ -245,10 +393,10 @@ public sealed class ColumnViewTests
     [Fact]
     public void Options_WidthNotAboveZeroOrNotFinite_Throws()
     {
-        _ = Assert.Throws<ArgumentOutOfRangeException>(() => new ColumnViewOptions { ColumnWidth = 0 });
-        _ = Assert.Throws<ArgumentOutOfRangeException>(() => new ColumnViewOptions { ColumnWidth = float.NaN });
-        _ = Assert.Throws<ArgumentOutOfRangeException>(() => new ColumnViewOptions { ColumnWidth = float.PositiveInfinity });
-        Assert.Equal(220, new ColumnViewOptions().ColumnWidth);
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => new ColumnViewOptions<string> { ColumnWidth = 0 });
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => new ColumnViewOptions<string> { ColumnWidth = float.NaN });
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => new ColumnViewOptions<string> { ColumnWidth = float.PositiveInfinity });
+        Assert.Equal(220, new ColumnViewOptions<string>().ColumnWidth);
     }
 
     private sealed class Scene : IAsyncDisposable
@@ -270,7 +418,7 @@ public sealed class ColumnViewTests
 
         public Element After { get; private set; }
 
-        public static async Task<Scene> StartAsync(string[] path, string? focus = null)
+        public static async Task<Scene> StartAsync(string[] path, string? focus = null, ColumnViewOptions<string>? options = null)
         {
             var scene = new Scene();
             scene.Children["a"] = Signal.Create<IReadOnlyList<string>>(["a1", "a2", "a3"]);
@@ -288,7 +436,7 @@ public sealed class ColumnViewTests
                         scene.Path,
                         s => s,
                         scene.MakeRow,
-                        new ColumnViewOptions { ColumnWidth = 200 }
+                        options ?? new ColumnViewOptions<string> { ColumnWidth = 200 }
                     )
                     .Width(400)
                     .Height(200);
@@ -319,6 +467,25 @@ public sealed class ColumnViewTests
             }
 
             return seen;
+        }
+
+        // The box of the column of a node's row (the row's list, then the column with its grip).
+        public Rect ColumnOf(string node)
+        {
+            NodeHandle list = App.Tree.Nodes.GetRef(Row(node).Node).Parent;
+            return App.Frames.WindowBox(App.Tree.Nodes.GetRef(list).Parent);
+        }
+
+        // A press of the left button at a point, a move by a distance across, and the release.
+        public void Drag(int x, int y, int by)
+        {
+            App.Pointer.Move(x, y);
+            App.Pointer.Down();
+            _ = App.PumpAndSettle();
+            App.Pointer.Move(x + by, y);
+            _ = App.PumpAndSettle();
+            App.Pointer.Up();
+            _ = App.PumpAndSettle();
         }
 
         public void Type(string text)
