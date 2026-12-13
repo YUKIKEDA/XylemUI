@@ -1074,11 +1074,11 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
   2. **Accordion の見出しの作り直し:** 同じキーの項目の値が変わると、見出しを作り直す。押せる外の箱（フォーカス、Disclosure の役、キー）は保ち、中の見出しだけを、区画の中の自分の Scope で作り直す（Flutter 3.47.8 の `material/expansion_panel.dart` は、build のたびに `headerBuilder` を呼ぶ）
   3. **項目に無い開いたキー:** 1 つだけ開く形で、開いているキーを持つ項目が無い時も、一覧から消えた時も、シグナルは書き換えず、何も開かない。そのキーが一覧に戻ると、その区画が開く（Fluent v9 1f59fc2 の `useAccordion.ts` 53〜64 行目は、制御された `openItems` を項目と照らして書き換えない。Stack の選んだキーと同じ）
   4. **`Up` の開け閉めの途中:** 中身は Down と同じく、切り抜く箱の上端にそろえる（行 L14 の倍率は子を箱の上にそろえたまま置く、§3.2「切らない」）。親が下にそろえる配置では、見出しは止まったままで、中身は見出しの側から上へ出てくる。WinUI の ExpandUp（`Expander.xaml` 72〜73 行目、中身の `TranslateY` を NegativeContentHeight から 0 へ動かす）と同じ見え方である
-- **実装の 5 つ目の提案（オーナーの決定ではない）:** 上の 4 つの決定の外で、実装が選んだこと
-  - **途中で向きが変わった時:** 今の倍率から、新しい向きの長さに残りの距離を掛けた長さで、その向きの曲線に沿って戻る
-  - **見出しを作り直す時:** 項目の値を `EqualityComparer<T>.Default` で比べ、違う時に作り直す
-  - **いくつも開く形の集合:** 項目に無いキーを含んでいても、1 つだけ開く形と同じく書き換えない
-  - **見出しのアクセスキー:** Expander と Accordion の見出しの中のアクセスキー（§13.1「窓全体のアクセスキー・Label・メニューバー」）は、ボタンと同じく見出しを押し、開け閉めする。根拠は、WinUI 3f2cbed9 の Expander の見出しが ToggleButton で、`IsChecked` を `IsExpanded` と双方向に結ぶこと（`controls/dev/Expander/Expander.xaml` 111 行目）と、上の a11y の表で見出しが UIA の Button でもあることである
+- **実装の 5 つ目の P1〜P4（PR #1331 のレビューの B1 から出た 4 つの問い。2026-12-13 にオーナーが 4 つとも推奨のとおりに決定。[Issue #1089 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7667112566)）:**
+  - **途中で向きが変わった時（P1 で決定）:** 今の倍率から、新しい向きの長さに残りの距離の割合を掛けた長さで、その向きの曲線に沿って戻る（Flutter 3.47.8 の `animation/animation_controller.dart` 652〜666 行目の `remainingFraction`）。WinUI の、端から全部やり直す形（`Expander.xaml` 43・56 行目の `KeyTime="0"` の値）は採らない
+  - **見出しを作り直す時（P2 で決定）:** 同じキーの項目の新旧を `EqualityComparer<T>.Default` で比べ、違う時だけ作り直す
+  - **いくつも開く形の集合（P3 で決定）:** 項目に無いキーを含んでいても、1 つだけ開く形（問い 3）と同じく書き換えず、何も開かない（Fluent v9 1f59fc2 の `useAccordion.ts` 61 行目、Flutter 3.47.8 の `expansion_panel.dart` 339 行目）
+  - **見出しのアクセスキー（P4 で決定）:** Expander と Accordion の見出しの中のアクセスキー（§13.1「窓全体のアクセスキー・Label・メニューバー」）は、ボタンと同じく見出しを押し、開け閉めする。WinUI 3f2cbed9 の Expander の見出しは ToggleButton で、`IsChecked` を `IsExpanded` と双方向に結ぶ（`controls/dev/Expander/Expander.xaml` 111 行目）。Avalonia 12.1.4 も ToggleButton（`src/Avalonia.Themes.Fluent/Controls/Expander.xaml` 230〜236 行目）で、GTK 4.18.6 の `GtkExpander` はニーモニックで開閉を反転する（`gtk/gtkexpander.c` 806〜810・846〜857 行目）
 - **Accordion（9 巡目。閉じ方は 1 巡目の 12 で決定）:** 1 つだけ開く形（`Signal<TKey?>`）と、いくつも開く形（キーの集合）を持つ。1 つだけ開く形で開いている見出しを押すと閉じ、全部が閉じた状態（null）を許す（Flutter の `ExpansionPanelList.radio`、`material/expansion_panel.dart` 358 行目）。`Collapsible = false` では閉じず、上の a11y の表のとおり示す（Fluent v9 の既定、`useAccordion.ts` 55〜56 行目）。区画は Expander と同じく閉じた中身を保つ
 - **GroupBox（9 巡目）:** 見出しで名前の付く Group で、見出しにアクセスキーを持つ。アクセスキーは見出しの文字の書き方（§13.1「窓全体のアクセスキー・Label・メニューバー」）で付け、押すと中の最初のフォーカスできるノードへ動く
 - **Stepper（1 巡目の 13 で決定）:** `TabStrip` に段ごとの状態（済み、誤り）と使えるか、「順に進む」の設定を足した部品で、選び方は手動（`TabSelection.Manual`）である。順に進む時は、済んだ段と今の段の次までしか選べない。中身は Stack で、選んだ段のキーで出す。「次へ」「戻る」のボタンは持たず、アプリが置いてキーのシグナルを書く（Flutter の `controlsBuilder`、`material/stepper.dart` 344 行目も、ボタンをアプリに作らせる口である）。キーと a11y は MUI と同じ形である（段は役 tab、`aria-posinset`・`aria-setsize`、`StepButton.js` 118〜121 行目。順に進むのが既定、`Stepper.js` 121 行目）
