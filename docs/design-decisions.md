@@ -1222,6 +1222,24 @@ Rejected:
 
 ---
 
+## Expander と Accordion の細部（行 B3 の実装の 5 つ目）
+
+Decision（PR #1331 のレビューの B1 から出た P1〜P4。2026-12-13 にオーナーが 4 つとも推奨の (a) に決定。Issue #1089 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7667112566 ）:
+  開け閉めの途中で向きが変わると、今の倍率から、新しい向きの長さに残りの距離の割合を掛けた長さで戻る（P1）。Accordion の見出しは、同じキーの項目の新旧が `EqualityComparer<T>.Default` で違う時だけ作り直す（P2）。いくつも開く形の集合に項目に無いキーがあっても、書き換えず何も開かない（P3）。Expander と Accordion の見出しの中のアクセスキーは、見出しを押して開け閉めする（P4）。§13.1「入れ物の組」の「実装の 5 つ目の P1〜P4」
+
+Reason:
+  P1 は跳ばずに、戻る距離に見合った時間で戻る（Flutter 3.47.8 の `animation/animation_controller.dart` 652〜666 行目）。P2 は値の変わらない区画の見出しを作り直さないので、一覧の一部が変わった時の費用が小さく、record の項目も値で比べられる。P3 は Fluent v9 と Flutter と同じで、1 つだけ開く形の問い 3 とそろう。P4 は WinUI・Avalonia・GTK の 3 つがそろってこの動きである
+
+Rejected:
+  - 向きが変わったら、新しい向きの動きを端から全部やり直す（WinUI 3f2cbed9 の `controls/dev/Expander/Expander.xaml` 43・56 行目の `DiscreteDoubleKeyFrame KeyTime="0"`）（途中の位置から端へ跳ぶ。P1）
+  - 向きが変わったら、今の倍率から、新しい向きの長さを全部使って戻る（少し戻すだけでも、全部の長さがかかる。P1）
+  - 一覧が変わるたびに、残る区画すべての見出しを作り直す（Flutter 3.47.8 の `material/expansion_panel.dart` 395 行目は build のたびに `headerBuilder` を呼ぶ）（値の変わらない区画も作り直す。P2）
+  - 項目の参照が違う時だけ見出しを作り直す（値の同じ record を作り直した一覧で、すべての見出しを作り直す。P2）
+  - いくつも開く形で、項目に無いキーを集合から外して書き直す（キーが一覧に戻った時に開かなくなり、問い 3 の 1 つだけ開く形と動きが違う。P3）
+  - 見出しのアクセスキーで見出しにフォーカスを移すだけにする（Primitives の、ホストの無いアクセスキーの既定）（WinUI・Avalonia・GTK のどれとも違う。P4）
+
+---
+
 ## 部分木のつなぎ替え（行 RP1）
 
 Decision（Grill の 9 巡目、Issue #916）:

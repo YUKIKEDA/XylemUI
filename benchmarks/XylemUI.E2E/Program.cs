@@ -132,6 +132,9 @@
 //   height-factor [factor|height]  a settings screen of 3,122 nodes whose one section opens by its height factor through a signal
 //                              (factor) or by its height (height): the input, layout, and frame stages, the bytes, and the layouts
 //                              (row L14)
+//   expander                   an accordion of 20 sections of about 100 nodes that opens one, every content made, with WinUI's motion: the
+//                              input, layout, and frame stages of the frame that switches the open section and of the frames where
+//                              the two motions run, and the bytes of 1,000 switches (row B3, ExpanderCost.cs)
 //   splitview                  a split view's drag over two panes of 5,000 nodes, and its arrow, Enter, and window resize over three
 //                              panes, one keeping pixels: the input, layout, watcher, and frame stages, the bytes, and the layouts
 //                              (row B3, SplitViewCost.cs)
@@ -358,6 +361,7 @@ return scenario switch
     "selection" => SelectionCost.Run(),
     "viewbox" => ViewboxCost.Run(),
     "height-factor" => HeightFactorCost.Run(args.Length > 1 ? args[1] : "factor"),
+    "expander" => ExpanderCost.Run(),
     "splitview" => SplitViewCost.Run(),
     "navigation" => NavigationCost.Run(args.Length > 1 && args[1] == "nosize-first"),
     "overflow" => OverflowCost.Run(),

@@ -923,13 +923,19 @@ public sealed record ExpanderOptions
 {
     public ExpandDirection Direction { get; init; }
     public int? HeadingLevel { get; init; }   // null は見出しを作らない（1 巡目の 11）
+    public ExpandMotion? Motion { get; init; }   // null は一度に開け閉めする（実装の 5 つ目の問い 1 で決定）
 }
 
 public sealed record AccordionOptions
 {
     public int? HeadingLevel { get; init; }
     public bool Collapsible { get; init; } = true;   // 1 つだけ開く形で、開いている見出しを押すと閉じる（1 巡目の 12）
+    public ExpandMotion? Motion { get; init; }   // ExpanderOptions.Motion と同じ
 }
+
+public sealed class ExpandMotion(TimeSpan expandDuration, Curve expandCurve, TimeSpan collapseDuration, Curve collapseCurve);
+// 開く時と閉じる時に、別の長さと曲線を持つ（WinUI の Expander.xaml 43〜44・56〜57 行目、Fluent v9 の Collapse.ts 11〜15 行目）。
+// テーマが WinUI の値（開く 333 ms・(0, 0, 0, 1)、閉じる 167 ms・(1, 1, 0, 1)）を渡す。動きを減らす設定では一度に開け閉めする
 
 public sealed record SplitPane(Signal<double> Size)   // 1 巡目の 7
 {
@@ -1063,6 +1069,16 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
     7. **1 を書いた区画のダブルクリック（問い 21。[PR #1287 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1287#issuecomment-7653111486)）:** 問い 20 で 1 を書いた区画は、ダブルクリックで戻す大きさ（作った時の大きさ）も 1 にする。ダブルクリックで両側の 2 つが 0 に戻り、ほかの 1 の区画の横で幅 0 へ跳ぶことが無い。1 巡目の 9 はそのままで、Escape で取り消すと、戻す大きさも元に戻す。zed はダブルクリックで全部の区画を重み 1 にする（`pane_group.rs` 1559〜1561 行目）
 - **Expander（9 巡目。形は 1 巡目の 11 で決定）:** `Signal<bool>` で開け閉めし、閉じた中身は保ったまま隠す（Flutter の `Expansible.maintainState` の既定 true）。向きは `Down` と `Up` で（WinUI の `Expander.idl` 46〜50 行目）、横の向きは持たない（横に開いて場所を取る区画は SplitView のたたむ動きと行 B5 の NavigationView が持つ）。開く前に取り消す口は持たない（WinUI の `ExpanderExpandingEventArgs` も何も持たない、`Expander.idl` 55〜58 行目）。開け閉めの高さは、中身を切り抜く箱に倍率（行 L14 の `LayoutStyle.HeightFactor`、0〜1）を付け、その値を動かす。倍率は、その layout で求めた中身の高さに掛ける（3 巡目の 1 で決定、Flutter の `Expansible` の `Align(heightFactor:)` と同じ形。下の「3 巡目で決めたこと」の 1）。倍率がどの高さに掛かり、何が倍率に勝つかは §3.2「高さの倍率」（行 L14）にある。倍率は中身を切らないので、Expander は中身を包む箱に `Overflow.Clip` を付ける。倍率を掛けた高さは padding と border の和より小さくならない（§3.2「高さの倍率」の「値」）ので、倍率と `Overflow.Clip` を持つ箱には padding も border も付けず、中身の余白はその内側の箱に置く（Flutter の `Expansible` も、余白を `Align(heightFactor:)` の内側に置く。`widgets/expansible.dart` 465〜467 行目）
   - **閉じた中身（4 巡目の 7 で決定。PR #1091 のレビューの O1）:** 中身（`content`）は初めて開いた時に作り、以後は保つ。閉じ終えたら中身の箱を `Hidden` で隠し、中身の Scope を止める（`Scope.Pause`。Stack と同じ）。開け閉めの間は隠さず、倍率を 0 と 1 の間で動かす。閉じ終えた時は `Hidden` にするので、倍率 0 のまま止めることはない。倍率だけで閉じると、Tab とナレーターが高さ 0 の中身に届くためである。Flutter の `Expansible` も、閉じ終えた中身を `Offstage` で隠し、`TickerMode` で止める（`widgets/expansible.dart` 454〜459 行目）。閉じている中身を作らないのは、Flutter の `ExpansionTile` の既定（`maintainState` が false、`material/expansion_tile.dart` 131 行目）と同じである。Accordion の区画も同じにする
+- **実装の 5 つ目の問い（2026-12-13 にオーナーが 4 つとも推奨のとおりに決定。[Issue #1089 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7665019283)）:**
+  1. **開け閉めの動き:** 公開の `ExpandMotion` を足し、`ExpanderOptions.Motion` と `AccordionOptions.Motion` で受ける。開く時と閉じる時に別の長さと曲線を持つ（WinUI 3f2cbed9 の `controls/dev/Expander/Expander.xaml` 43〜44・56〜57 行目は、開くのが 0.333 秒・(0, 0, 0, 1)、閉じるのが 0.167 秒・(1, 1, 0, 1)。Fluent v9 の `Collapse.ts` 11〜15 行目も、閉じる時の値を別に持つ）。既定の null と、動きを減らす設定では一度に開け閉めする。テーマ（実装の 7 つ目）が WinUI の値を渡す
+  2. **Accordion の見出しの作り直し:** 同じキーの項目の値が変わると、見出しを作り直す。押せる外の箱（フォーカス、Disclosure の役、キー）は保ち、中の見出しだけを、区画の中の自分の Scope で作り直す（Flutter 3.47.8 の `material/expansion_panel.dart` は、build のたびに `headerBuilder` を呼ぶ）
+  3. **項目に無い開いたキー:** 1 つだけ開く形で、開いているキーを持つ項目が無い時も、一覧から消えた時も、シグナルは書き換えず、何も開かない。そのキーが一覧に戻ると、その区画が開く（Fluent v9 1f59fc2 の `useAccordion.ts` 53〜64 行目は、制御された `openItems` を項目と照らして書き換えない。Stack の選んだキーと同じ）
+  4. **`Up` の開け閉めの途中:** 中身は Down と同じく、切り抜く箱の上端にそろえる（行 L14 の倍率は子を箱の上にそろえたまま置く、§3.2「切らない」）。親が下にそろえる配置では、見出しは止まったままで、中身は見出しの側から上へ出てくる。WinUI の ExpandUp（`Expander.xaml` 72〜73 行目、中身の `TranslateY` を NegativeContentHeight から 0 へ動かす）と同じ見え方である
+- **実装の 5 つ目の P1〜P4（PR #1331 のレビューの B1 から出た 4 つの問い。2026-12-13 にオーナーが 4 つとも推奨のとおりに決定。[Issue #1089 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7667112566)）:**
+  - **途中で向きが変わった時（P1 で決定）:** 今の倍率から、新しい向きの長さに残りの距離の割合を掛けた長さで、その向きの曲線に沿って戻る（Flutter 3.47.8 の `animation/animation_controller.dart` 652〜666 行目の `remainingFraction`）。WinUI の、端から全部やり直す形（`Expander.xaml` 43・56 行目の `KeyTime="0"` の値）は採らない
+  - **見出しを作り直す時（P2 で決定）:** 同じキーの項目の新旧を `EqualityComparer<T>.Default` で比べ、違う時だけ作り直す
+  - **いくつも開く形の集合（P3 で決定）:** 項目に無いキーを含んでいても、1 つだけ開く形（問い 3）と同じく書き換えず、何も開かない（Fluent v9 1f59fc2 の `useAccordion.ts` 61 行目、Flutter 3.47.8 の `expansion_panel.dart` 339 行目）
+  - **見出しのアクセスキー（P4 で決定）:** Expander と Accordion の見出しの中のアクセスキー（§13.1「窓全体のアクセスキー・Label・メニューバー」）は、ボタンと同じく見出しを押し、開け閉めする。WinUI 3f2cbed9 の Expander の見出しは ToggleButton で、`IsChecked` を `IsExpanded` と双方向に結ぶ（`controls/dev/Expander/Expander.xaml` 111 行目）。Avalonia 12.1.4 も ToggleButton（`src/Avalonia.Themes.Fluent/Controls/Expander.xaml` 230〜236 行目）で、GTK 4.18.6 の `GtkExpander` はニーモニックで開閉を反転する（`gtk/gtkexpander.c` 806〜810・846〜857 行目）
 - **Accordion（9 巡目。閉じ方は 1 巡目の 12 で決定）:** 1 つだけ開く形（`Signal<TKey?>`）と、いくつも開く形（キーの集合）を持つ。1 つだけ開く形で開いている見出しを押すと閉じ、全部が閉じた状態（null）を許す（Flutter の `ExpansionPanelList.radio`、`material/expansion_panel.dart` 358 行目）。`Collapsible = false` では閉じず、上の a11y の表のとおり示す（Fluent v9 の既定、`useAccordion.ts` 55〜56 行目）。区画は Expander と同じく閉じた中身を保つ
 - **GroupBox（9 巡目）:** 見出しで名前の付く Group で、見出しにアクセスキーを持つ。アクセスキーは見出しの文字の書き方（§13.1「窓全体のアクセスキー・Label・メニューバー」）で付け、押すと中の最初のフォーカスできるノードへ動く
 - **Stepper（1 巡目の 13 で決定）:** `TabStrip` に段ごとの状態（済み、誤り）と使えるか、「順に進む」の設定を足した部品で、選び方は手動（`TabSelection.Manual`）である。順に進む時は、済んだ段と今の段の次までしか選べない。中身は Stack で、選んだ段のキーで出す。「次へ」「戻る」のボタンは持たず、アプリが置いてキーのシグナルを書く（Flutter の `controlsBuilder`、`material/stepper.dart` 344 行目も、ボタンをアプリに作らせる口である）。キーと a11y は MUI と同じ形である（段は役 tab、`aria-posinset`・`aria-setsize`、`StepButton.js` 118〜121 行目。順に進むのが既定、`Stepper.js` 121 行目）
