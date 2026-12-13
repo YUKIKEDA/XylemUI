@@ -117,6 +117,11 @@ public static partial class Primitive
             // The text fields are made outside the form field: the picker reads their text before the form field's validation runs
             // on Enter (Submit), and relates the form field to its own node (design §13.1, "行 B9 の `Field` との結び方").
             Element fields = FieldContext.Current.Provide(null, Fields);
+
+            // The read is on the node the form field relates to, added before the form field's own handler of the focus leaving: it
+            // reads the text first, so that a validation that runs when the focus leaves runs once, on the value read (design §13.1,
+            // "フォーカスが離れた時と Enter の順").
+            _ = fields.On(FocusEventKind.FocusOut, EventPhase.Bubble, FocusOut);
             _ = Effect.Create(() => MarkFields(_strings.Get()));
             if (_field is { } field)
             {
@@ -160,10 +165,7 @@ public static partial class Primitive
                     }
                 );
             });
-            return anchor
-                .PartKeyContext(PrimitiveKeyBindings.DatePickerContext)
-                .OnActionsOf<SelectAction>(FieldAction)
-                .On(FocusEventKind.FocusOut, EventPhase.Bubble, FocusOut);
+            return anchor.PartKeyContext(PrimitiveKeyBindings.DatePickerContext).OnActionsOf<SelectAction>(FieldAction);
         }
 
         // The text fields: one, or the start and the end of a range that is typed, in a group that a form field relates to. They are

@@ -1,6 +1,10 @@
 {
   "dialogLabel": "Dialogue",
   "@dialogLabel": {"x-xylem-flutter": "material"},
+  "viewLicensesButtonLabel": "View licences",
+  "@viewLicensesButtonLabel": {"x-xylem-flutter": "material"},
+  "licensesPageTitle": "Licences",
+  "@licensesPageTitle": {"x-xylem-flutter": "material"},
   "dateRangeStartLabel": "Start date",
   "@dateRangeStartLabel": {"x-xylem-flutter": "material"},
   "dateRangeEndLabel": "End date",

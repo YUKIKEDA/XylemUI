@@ -797,7 +797,8 @@ public static partial class Primitive
         // A tab's close button: it asks for the tab's close, is no Tab stop and keeps the focus where it is on a press (WinUI's
         // TabView.xaml line 576), keeps its press from the tab, is hidden while the tab cannot be closed (WinUI's TabViewItem.cpp
         // lines 251 to 258), is named Close, and its tooltip adds the keys of tabs::Close on the selected tab (zed's
-        // Tooltip::for_action_in, pane.rs lines 3037 to 3048).
+        // Tooltip::for_action_in, pane.rs lines 3037 to 3048); on the selected tab, its node holds those keys as its shortcut (design
+        // §4.4.1, "Shortcuts and access keys"; Avalonia's ButtonAutomationPeer.cs lines 22 to 32).
         private Element CloseButton(Element icon, TKey k, IReadOnlySignal<bool> closable, Signal<bool> isSelected)
         {
             IReadOnlySignal<PrimitiveStrings> strings = PrimitiveStrings.Use();
@@ -823,8 +824,19 @@ public static partial class Primitive
                 )
             );
             _ = Effect.Create(() =>
-                tree.SetPartAccessibility(node, new AccessibilityInfo { Role = SemanticsRole.Button, Name = strings.Get().CloseButtonLabel })
-            );
+            {
+                PrimitiveStrings words = strings.Get();
+                string? shortcut = isSelected.Get() && button.KeyBindingFor(CloseAction, button) is { } keys ? keys.ToDisplayString(words) : null;
+                tree.SetPartAccessibility(
+                    node,
+                    new AccessibilityInfo
+                    {
+                        Role = SemanticsRole.Button,
+                        Name = words.CloseButtonLabel,
+                        KeyboardShortcut = shortcut,
+                    }
+                );
+            });
             _ = Effect.Create(() =>
             {
                 bool shown = closable.Get();

@@ -826,6 +826,23 @@ public static partial class ElementExtensions
     }
 
     /// <summary>
+    /// Attaches a layout size state to the node: each layout that lays the node out writes the size of its border box to the state,
+    /// after the pass and before the frame is drawn (design §3.4.1, "layout が出す値を Signal に書く時"). An effect that reads it and
+    /// changes the tree is laid out again in the same frame. A state attached to another node is moved to this one; a node already
+    /// laid out writes its size at once.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="state">The state.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    [UiThreadOnly]
+    public static Element LayoutSize(this Element element, LayoutSizeState state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+        element.TreeOrThrow().SetLayoutSizeState(element.Node, state);
+        return element;
+    }
+
+    /// <summary>
     /// Makes the node take the pointer with no handler, so that it does not reach the nodes behind it (design §7, "Pointer input").
     /// </summary>
     /// <param name="element">The node.</param>
@@ -1314,7 +1331,8 @@ public static partial class ElementExtensions
     /// <param name="options">How the rows are made; with <see langword="null"/>, the defaults.</param>
     /// <returns>The box, for the next call of the chain.</returns>
     /// <exception cref="ArgumentException">The box has children, a <c>For</c> fills it already, or it does not scroll along exactly
-    /// one axis.</exception>
+    /// one axis; or the options loop the rows (<see cref="VirtualOptions.Loop"/>) with a <see cref="VirtualOptions.StickyParent"/>
+    /// or an <see cref="VirtualOptions.AccessibleParent"/>.</exception>
     /// <exception cref="InvalidOperationException">There is no current scope. A change of the items that gives a key twice is reported
     /// to <see cref="ErrorReporting"/> with this type, and the list keeps the items before it.</exception>
     [UiThreadOnly]
@@ -1338,6 +1356,11 @@ public static partial class ElementExtensions
             throw new ArgumentException("A virtualized list's box scrolls along exactly one axis.", nameof(container));
         }
 
+        if (options is { Loop: true } && (options.StickyParent is not null || options.AccessibleParent is not null))
+        {
+            throw new ArgumentException("A virtualized list whose rows loop has no StickyParent or AccessibleParent.", nameof(options));
+        }
+
         StartFor(container, items, key);
         LengthPercentage gap = style.Algorithm switch
         {
@@ -1352,7 +1375,16 @@ public static partial class ElementExtensions
             tree.SetScrollState(container.Node, state.Scroll);
         }
 
-        VirtualBlock<T, TKey>.Create(tree, container.Node, items, key, render, state, options ?? new VirtualOptions(), scrollsX);
+        options ??= new VirtualOptions();
+        if (options.Loop || options.ViewportRows > 0)
+        {
+            LoopBlock.Create(tree, container.Node, items, key, render, state, options, scrollsX);
+        }
+        else
+        {
+            VirtualBlock<T, TKey>.Create(tree, container.Node, items, key, render, state, options, scrollsX);
+        }
+
         return container;
     }
 

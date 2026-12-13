@@ -48,9 +48,9 @@ internal sealed record ShadowToken(string Name, ShadowLayer Ambient, ShadowLayer
 /// Each file is read whole, line by line, and every line must be one of three kinds, or the tool stops: a line it reads (an entry,
 /// an alias color, a template, a patch, a shadow, a name); a line any file may hold (blank, a comment, an import); or a line of the
 /// file's JavaScript scaffolding that the pinned files hold, listed by its reader. An object of an object file that the tool does
-/// not read (fonts.ts's families, the brand ramps of other products, the persona palette) is passed over whole, up to its
-/// <c>};</c>, and the persona template of a palette file is passed over too. So an upstream change that adds a statement, such as
-/// <c>Object.assign(colorStatusTokens, …)</c>, stops the tool rather than being left out of the theme.
+/// not read (fonts.ts's families, the brand ramps of other products) is passed over whole, up to its <c>};</c>. So an upstream
+/// change that adds a statement, such as <c>Object.assign(colorStatusTokens, …)</c>, stops the tool rather than being left out of
+/// the theme.
 /// </summary>
 internal sealed partial class TokenSources
 {
@@ -124,7 +124,7 @@ internal sealed partial class TokenSources
 
     /// <summary>
     /// Gets the names of the color tokens in the order of the light theme: the alias colors, then the status palette, then the
-    /// status colors.
+    /// persona palette, then the status colors.
     /// </summary>
     public IReadOnlyList<string> ColorNames { get; private set; } = [];
 
@@ -581,17 +581,28 @@ internal sealed partial class TokenSources
         return tokens;
     }
 
-    // The status palette and the status colors of a palette file (design §13.2: statusSharedColors and mappedStatusColors). The
-    // persona palette is not read.
+    // The status palette, the persona palette, and the status colors of a palette file (design §13.2: statusSharedColors,
+    // personaSharedColors, and mappedStatusColors).
     private void ReadPalette(string path, OrderedTokens tokens)
     {
-        List<string> statusNames = ReadStatusNames();
+        List<string> statusNames = ReadNameList("sharedColorNames.ts", "statusSharedColorNames");
+        List<string> personaNames = ReadNameList("sharedColorNames.ts", "personaSharedColorNames");
         List<(string Status, string Color)> mapping = ReadStatusMapping();
-        Dictionary<string, List<(string Key, string Value)>> palette = Objects("global/colorPalette.ts", "statusSharedColors", "mappedStatusColors");
-        HashSet<string> statusShared = SharedNames(palette, "statusSharedColors");
-        HashSet<string> mappedShared = SharedNames(palette, "mappedStatusColors");
+        Dictionary<string, List<(string Key, string Value)>> palette = Objects(
+            "global/colorPalette.ts",
+            "statusSharedColors",
+            "personaSharedColors",
+            "mappedStatusColors"
+        );
+        var tables = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal)
+        {
+            ["statusSharedColors"] = SharedNames(palette, "statusSharedColors"),
+            ["personaSharedColors"] = SharedNames(palette, "personaSharedColors"),
+            ["mappedStatusColors"] = SharedNames(palette, "mappedStatusColors"),
+        };
 
         var paletteTemplate = new List<(string Suffix, string Source)>();
+        var personaTemplate = new List<(string Suffix, string Source)>();
         var statusTemplate = new List<(string Suffix, string Source)>();
         var patches = new List<(string Target, string Name, string Source)>();
         string block = string.Empty;
@@ -629,11 +640,15 @@ internal sealed partial class TokenSources
                 {
                     paletteTemplate.Add((palettePart.Groups[1].Value, palettePart.Groups[2].Value));
                 }
+                else if (block == "persona" && palettePart.Success)
+                {
+                    personaTemplate.Add((palettePart.Groups[1].Value, palettePart.Groups[2].Value));
+                }
                 else if (block == "status" && statusPart.Success)
                 {
                     statusTemplate.Add((statusPart.Groups[1].Value, statusPart.Groups[2].Value));
                 }
-                else if (block != "persona")
+                else
                 {
                     throw new InvalidDataException($"{path}: the line \"{raw}\" is not a template this tool reads.");
                 }
@@ -650,10 +665,7 @@ internal sealed partial class TokenSources
                     throw new InvalidDataException($"{path}: the line \"{raw}\" is not a patch this tool reads.");
                 }
 
-                if (patch.Groups[1].Value != "personaColorPaletteTokens")
-                {
-                    patches.Add((patch.Groups[1].Value, patch.Groups[2].Value, patch.Groups[3].Value));
-                }
+                patches.Add((patch.Groups[1].Value, patch.Groups[2].Value, patch.Groups[3].Value));
             }
             else
             {
@@ -661,46 +673,40 @@ internal sealed partial class TokenSources
             }
         }
 
-        if (paletteTemplate.Count == 0 || statusTemplate.Count == 0)
+        if (paletteTemplate.Count == 0 || personaTemplate.Count == 0 || statusTemplate.Count == 0)
         {
-            throw new InvalidDataException($"{path} has no status palette or no status colors.");
+            throw new InvalidDataException($"{path} has no status palette, no persona palette, or no status colors.");
         }
 
-        // statusColorPaletteTokens: each status color with the template, then the patches, as the TypeScript assigns them.
-        foreach (string name in statusNames)
+        // Each object as the TypeScript makes it: each color with the template, then the patches of that object. colorPaletteTokens
+        // spreads the status palette and then the persona palette.
+        void Add(List<(string Name, string Color)> colors, List<(string Suffix, string Source)> template, string prefix, string target)
         {
-            foreach ((string suffix, string source) in paletteTemplate)
+            foreach ((string name, string color) in colors)
             {
-                tokens.Set($"colorPalette{Capitalize(name)}{suffix}", PaletteSource(source, name, statusShared, mappedShared, mapping));
+                foreach ((string suffix, string source) in template)
+                {
+                    tokens.Set($"{prefix}{Capitalize(name)}{suffix}", PaletteSource(source, color, tables, mapping));
+                }
+            }
+
+            foreach ((string _, string name, string source) in patches.Where(patch => patch.Target == target))
+            {
+                tokens.Set(name, PaletteSource(source, null, tables, mapping));
             }
         }
 
-        foreach ((string _, string name, string source) in patches.Where(patch => patch.Target == "statusColorPaletteTokens"))
-        {
-            tokens.Set(name, PaletteSource(source, null, statusShared, mappedShared, mapping));
-        }
-
-        foreach ((string status, string color) in mapping)
-        {
-            foreach ((string suffix, string source) in statusTemplate)
-            {
-                tokens.Set($"colorStatus{Capitalize(status)}{suffix}", PaletteSource(source, color, statusShared, mappedShared, mapping));
-            }
-        }
-
-        foreach ((string _, string name, string source) in patches.Where(patch => patch.Target == "colorStatusTokens"))
-        {
-            tokens.Set(name, PaletteSource(source, null, statusShared, mappedShared, mapping));
-        }
+        Add(statusNames.Select(name => (name, name)).ToList(), paletteTemplate, "colorPalette", "statusColorPaletteTokens");
+        Add(personaNames.Select(name => (name, name)).ToList(), personaTemplate, "colorPalette", "personaColorPaletteTokens");
+        Add(mapping, statusTemplate, "colorStatus", "colorStatusTokens");
     }
 
-    // A source of the palette: `statusSharedColors[sharedColor].v`, `statusSharedColors.name.v`, `mappedStatusColors[sharedColor].v`,
-    // `mappedStatusColors[statusColorMapping.status].v`, or a high-contrast constant.
+    // A source of the palette: `{table}[sharedColor].v` or `{table}.name.v` for statusSharedColors, personaSharedColors, and
+    // mappedStatusColors; `mappedStatusColors[statusColorMapping.status].v`; or a high-contrast constant.
     private ColorSource PaletteSource(
         string expression,
         string? sharedColor,
-        HashSet<string> statusShared,
-        HashSet<string> mappedShared,
+        Dictionary<string, HashSet<string>> tables,
         List<(string Status, string Color)> mapping
     )
     {
@@ -717,28 +723,21 @@ internal sealed partial class TokenSources
 
         string variant = expression[(variantAt + 1)..];
         string reference = expression[..variantAt];
-        (string table, HashSet<string> names, string color) = reference switch
+        int tableEnd = reference.IndexOfAny(['[', '.']);
+        string table = tableEnd < 0 ? reference : reference[..tableEnd];
+        if (!tables.TryGetValue(table, out HashSet<string>? names))
         {
-            "statusSharedColors[sharedColor]" => (
-                "statusSharedColors",
-                statusShared,
-                sharedColor ?? throw new InvalidDataException($"{expression} has no color.")
-            ),
-            "mappedStatusColors[sharedColor]" => (
-                "mappedStatusColors",
-                mappedShared,
-                sharedColor ?? throw new InvalidDataException($"{expression} has no color.")
-            ),
-            _ when reference.StartsWith("statusSharedColors.", StringComparison.Ordinal) => (
-                "statusSharedColors",
-                statusShared,
-                reference["statusSharedColors.".Length..]
-            ),
-            _ when reference.StartsWith("mappedStatusColors[statusColorMapping.", StringComparison.Ordinal) && reference.EndsWith(']') => (
-                "mappedStatusColors",
-                mappedShared,
-                mapping.Single(entry => entry.Status == reference["mappedStatusColors[statusColorMapping.".Length..^1]).Color
-            ),
+            throw new InvalidDataException($"{expression} is not a palette source this tool reads.");
+        }
+
+        string rest = reference[table.Length..];
+        string color = rest switch
+        {
+            "[sharedColor]" => sharedColor ?? throw new InvalidDataException($"{expression} has no color."),
+            _ when rest.StartsWith('.') && !rest.Contains('[', StringComparison.Ordinal) => rest[1..],
+            _ when table == "mappedStatusColors" && rest.StartsWith("[statusColorMapping.", StringComparison.Ordinal) && rest.EndsWith(']') => mapping
+                .Single(entry => entry.Status == rest["[statusColorMapping.".Length..^1])
+                .Color,
             _ => throw new InvalidDataException($"{expression} is not a palette source this tool reads."),
         };
         if (!names.Contains(color))
@@ -748,8 +747,6 @@ internal sealed partial class TokenSources
 
         return ParseColor(GlobalColor(color, variant), $"{color}.{variant}");
     }
-
-    private List<string> ReadStatusNames() => ReadNameList("sharedColorNames.ts", "statusSharedColorNames");
 
     private List<string> ReadNameList(string path, string name)
     {
