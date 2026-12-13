@@ -1958,7 +1958,7 @@ Rejected:
   - macOS への書き出しを、今の要素の MenuBar から a11y の名前で読む（名前が中身の文字をたたんだもので、題名として正しいとは限らない。問い 11）
   - 窓の中のメニューと OS のメニューを別の型で持つ（Flutter 3.47.8 の `PlatformMenuBar`、`packages/flutter/lib/src/widgets/platform_menu_bar.dart` 453 行目。Avalonia 12.1.4 の `NativeMenu`、`src/Avalonia.Controls/NativeMenu.cs` 10 行目）（アプリが同じメニューを 2 回書く。zed v1.25.3 は 1 つのデータから両方を作る（`crates/gpui/src/platform/app_menu.rs` 4〜12・76〜107 行目、`crates/title_bar/src/application_menu.rs` 55・126〜147 行目）。問い 11）
   - 実装の PR を 4 つにまとめる（待つ行がそれぞれ違い、まとめると一番遅い行まで出せない。問い 12）
-  - Theme.Fluent のメニューの項目の押下を、ハイコントラストでも明・暗と同じトークン `colorNeutralBackground1Pressed` にする（Fluent v9 `1f59fc2` は forced colors の中で `:hover` だけを Highlight にし（`packages/react-components/react-menu/library/src/components/MenuItem/useMenuItemStyles.styles.ts` 72〜83 行目）、`:hover:active` の色を forced colors で書いていない（同 62〜69 行目）ので、押している間もホバーの Highlight が続くと読む。押下は Highlight と HighlightText にすると、2026-12-13 に PR #1354 でオーナーが決定。https://github.com/YUKIKEDA/XylemUI/pull/1354#issuecomment-7668980799 ）
+  - Theme.Fluent のメニューの項目の押下を、ハイコントラストでも明・暗と同じトークン `colorNeutralBackground1Pressed` にする（Fluent v9 `1f59fc2` は forced colors の中で `:hover` だけを Highlight にし（`packages/react-components/react-menu/library/src/components/MenuItem/useMenuItemStyles.styles.ts` 72〜83 行目）、`:hover:active` の色を forced colors で書いていない（同 62〜69 行目）ので、押している間もホバーの Highlight が続くと読む。押下は Highlight と HighlightText にすると、2026-12-13 に PR #1354 でオーナーが決定。採った形は、押下の色もハイコントラストの色の組（Highlight と HighlightText）の中に収まり、利用者が選んだ強制色から外れない。退けた形は、押している間だけトークンの色が出て、強制色から外れる。https://github.com/YUKIKEDA/XylemUI/pull/1354#issuecomment-7668980799 ）
 
 Known inconsistency（PR #1327 のレビューの B4、2026-12-13）:
   CommandBar の帯の左右（問い 3）は端で回り、行 B5 の BreadcrumbBar の左右と NavigationView の左の形の上下は端で回らない（上の「Known inconsistency（PR #1262 のレビュー）」）。CommandBar は役 Toolbar で、同じ役の行 B1 の SegmentedButton と Fluent v9 の Toolbar に合わせた。問い 3 を聞いた時、推奨は行 B5 の前例を引いていなかった。b（WinUI に合わせて止める）を採れば行 B5 と同じになるが、同じ役 Toolbar の SegmentedButton と食い違う。CommandBarFlyout の左右は WinUI と同じく端で止め、上下は回す（提案。WinUI の `CommandBarFlyout/CommandBarFlyoutCommandBar.cpp` 1215〜1219 行目）。
@@ -2465,6 +2465,15 @@ Reason:
 Rejected:
   - 右上にチェックボックスの箱を描く（Fluent v9 は箱を描かない。右上は `floatingAction` の場所。問い Q1）
   - Space だけで切り替える（Fluent v9 の Enter で切り替える振る舞いと違う。問い Q2）
+
+Decision（横向きの Card の残りの幅、行 B11 の実装の 5 つ目の PR #1326 の問い Q3、2026-12-13 にオーナーが推奨のとおりに決定。https://github.com/YUKIKEDA/XylemUI/pull/1326#issuecomment-7670807513 ）:
+  Core に公開の flex-grow を足す設計の PR を先に出し、入ったら横向きの Card を `Row` にして Grid を外す（行 L18、Issue #1365）。PR #1326 は横向きの Card の Grid を残し、行 L18 の実装が外す。
+
+Reason:
+  横向きの Card は、最後の CardHeader か CardFooter に残りの幅を取らせる（Fluent v9 `f9720c3` の `useCardStyles.styles.ts` 127〜130 行目の `flexGrow: 1`）。Core の `FlexGrow` は `LayoutStyle` が `internal readonly record struct`（`src/XylemUI.Core/Layout/LayoutStyle.cs` 10 行目）なので公開の口が無く、PR #1326 は Grid の残りの幅の列で書いた。Grid を使う部品は、縦の Card と区切り線だけを使うアプリにも Grid の layout のコードを持ち込み、NativeAOT の実行ファイルが 94,720 B 増えた（PR #1326 の本文の Risk）。比べた実装はどれも項目を伸ばす口を公開する（Flutter 3.47.8 の `Expanded`、`packages/flutter/lib/src/widgets/basic.dart` 6021 行目。zed v1.25.3 の `flex_grow`、`crates/gpui/src/styled.rs` 224 行目）。
+
+Rejected:
+  - 横向きの Card を Grid のままにし、実行ファイルの増えを受け入れる（Card を使うどのアプリにも Grid のコードが残る。アプリが項目を伸ばす口も無いまま。問い Q3 の b）
 
 Decision（チャートの置き場、行 CH1。Grill の 13 巡目、Issue #931）:
   チャートは、ほかの部品と同じく Primitives とテーマに置く。ゲージは行 B6 の Meter の見た目、スパークラインは行 B6 の「数値の強調」と同じくテーマだけの部品にする。
