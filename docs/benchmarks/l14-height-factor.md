@@ -170,8 +170,28 @@ base ff42c7ad、size、branch 9e758d0e を比べた。走らせる前の負荷�
   - `grid_first`: +2.1・+6.0 % → +0.1・+2.7 %。
   - `percent_width` は、この回は branch でも差が無く（+0.2・0.0 %）、outlined も 0.0・−0.8 % だった。
   - 縮み方は、`unscaled` がフレームから消えた分という仮説と合う。この形を、この PR のコードにした。
-- `grid_change` と `grid_width` は、outlined でも +1.6〜3.3 % 残った。
-  - branch の差（+0.7〜3.5 %）と同じ幅で、`Compute` の呼び出しの少ない項目である（グリッドの変更 1 回で数百回）。
-  - outlined と size の違いは、`Compute` の中のコードの並びだけである。この差の原因は、この 2 本からは言い切れない。
-  - 次に調べるなら、`XylemUI.E2E.exe layout-loop grid width` で size と outlined のプロファイルを比べる（`cpu-profile`）。
+- `grid_change` と `grid_width` は、outlined でも +1.6〜3.3 % 残った。branch の差（+0.7〜3.5 %）と同じ幅である。下の 3 本目で、これはコードの配置の差だと確かめた。
 
+### 3 本目: `grid` の変更と幅のプロファイル（コードの配置）
+
+size と outlined を、`XylemUI.E2E.exe layout-loop grid width|change` で比べた（`cpu-profile`）。どちらも NativeAOT の publish である。
+- 時間: 20,000 回のループを、論理プロセッサ 2 に固定して交互に 3 回ずつ走らせた。1 回の pass あたりの時間である。
+
+  | 項目 | size | outlined |
+  | --- | --- | --- |
+  | width | 284.6〜287.5 µs | 289.3〜301.5 µs |
+  | change | 312.0〜316.1 µs | 319.4〜322.7 µs |
+
+  - 1 回の pass の layout の実行は、width で 501 回、change で 757 回で、どちらの木でも同じだった。
+  - 差は 2〜3 % で、4 巡の測りと同じ向きである。
+- サンプル: Visual Studio の collector（`CpuUsageHigh`）で、40,000 回のループを 1 回ずつ採った。`xperf -a profile -detail` で、関数ごとの重みを比べた。
+  - プロセス全体の重みは、width で +3.1 %、change で +4.7 % だった。
+  - 増えた分は、1 つの関数に集まっていない。`LayoutChild`、`MeasureCache.TryGet`、`KnownDimensionsCached`、`AnySpanned`、`IntrinsicSizer.MaxContent`、`ComputeGrid`、`DistributeUpToLimits` などが、それぞれ 0.2〜0.4 ポイントずつ増えた。
+  - `Compute` 自身は、change で 7.46 % → 7.71 % だった。
+- 機械語: `dumpbin /disasm` で、2 つの exe の Core の関数 2,814 個を比べた。アドレスを取り除き、関数の中の飛び先は関数の先頭からの差に直してから比べた。
+  - 違ったのは 10 個だけである。`Compute` と `ScrollableOverflowOf`（変えた所とその隣）、`NodeProperties` と `WindowImageCache` の静的コンストラクタ、`KeyContextPredicate.Compare.Evaluate`、それに局所関数の名前の番号（`_87_0` → `_91_0` など）が変わっただけの grid の 5 個である。
+  - 上で重みの増えた grid の関数は、命令がすべて同じだった。outlined では、`Compute` が 632 命令から 686 命令になり、`ComputeScaled`（252 命令）が増えた。その後ろにある grid の関数は、0x9A0 バイト後ろへずれた。
+  - その結果、grid の関数の先頭の 64 バイトの境界に対する位置が変わった。たとえば `ComputeGrid`・`GenerateGridItems`・`PositionGridItem`・`TrackSizing`・`PlaceGridItems` は 32 → 0、`AnySpanned`・`DistributeUpToLimits`・`SizeTracksForSingleSpanItems`・`OnRectChanged` は 0 → 32、`KnownDimensionsCached` は 16 → 48 である。
+- 結論:
+  - grid の変更と幅の 2〜3 % は、命令の同じ関数が、置かれた位置の違いで遅くなった分である（`bench.mdc` のコードの配置）。倍率の道の仕事ではない。
+  - 位置は、ほかの変更が入るたびに動く。そのため、コードで取り戻すことはしない（`bench.mdc`）。
