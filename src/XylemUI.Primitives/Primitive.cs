@@ -322,6 +322,16 @@ internal static class Roles
     public static AccessibilityInfo Slider { get; } = new() { Role = SemanticsRole.Slider };
 
     /// <summary>
+    /// Gets the information of a progress, whose range its part gives (design §13.1, "The status and notification group").
+    /// </summary>
+    public static AccessibilityInfo ProgressBar { get; } = new() { Role = SemanticsRole.ProgressBar };
+
+    /// <summary>
+    /// Gets the information of a meter, whose range its part gives (design §13.1, "The status and notification group").
+    /// </summary>
+    public static AccessibilityInfo Meter { get; } = new() { Role = SemanticsRole.Meter };
+
+    /// <summary>
     /// Gets a row of a grid, such as a week of a calendar.
     /// </summary>
     public static AccessibilityInfo Row { get; } = new() { Role = SemanticsRole.Row };

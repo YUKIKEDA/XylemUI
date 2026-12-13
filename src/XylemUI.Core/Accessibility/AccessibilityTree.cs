@@ -1000,6 +1000,10 @@ internal sealed class AccessibilityTree(UiTree tree)
         if (source is not null)
         {
             name ??= source.Name;
+            if (source.NamePrefix is { } prefix)
+            {
+                name = name is null ? prefix : string.Concat(prefix, " ", name);
+            }
         }
 
         string? value = info?.Value ?? source?.ValueText ?? tree.AccessibilityValueOf(handle);
