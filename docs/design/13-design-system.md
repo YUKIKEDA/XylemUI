@@ -2302,7 +2302,7 @@ public static Element EmojiPicker(Action<string> onPick, EmojiPickerOptions? opt
 - **あいまい検索（決定（12 巡目）。採点の形は問い 7）:** 自前で書き、1 打ごとの割り当てを 0 にする。候補の配列と採点の作業の場所は開いた時に 1 回だけ作る（`docs/design-decisions.md` の 12 巡目）
 - **最近使った項目（決定（12 巡目）。並べ方は問い 8）:** 部品が持ち、保存はアプリに任せる。アプリは開く時に前の一覧を渡し、選んだ時の知らせで受け取る（提案）
 - **開き方と閉じ方（提案）:** 行 B7 の Dialog（モーダル）の上に、検索の欄と、行 B4 の仮想化した一覧を置く。zed もモーダルで開く（`command_palette.rs` 108〜110 行目の `toggle_modal`）。開く動作 `palette::Toggle` を Primitives が登録し、既定のキーは持たない（アプリが `ctrl-shift-p` などに割り当てる）。選ぶと、閉じ、開く前のフォーカスへ戻してから動作を配る（`command_palette.rs` 759〜761 行目。§13.1 の `MenuItem` と同じ順）。Esc と外の押下で閉じる
-- **欄と一覧のキーと a11y（提案）:** 行 PP1 の「候補の一覧」と同じ形にする。フォーカスは欄に残し、上下キーで選んでいる行を動かし、Enter で選ぶ。欄は役 ComboBox（`Expanded`）、一覧は役 ListBox、行は ListBoxItem で、名前は題名、キーの表示は行 B11 のキーの表記の a11y の文字を説明に入れる。欄の文字が空の時の文言（`commandPaletteHint`）と、合う動作が無い時の文言（`commandPaletteNoMatches`）を行 LC4 の辞書に足す。zed の文は "Execute a command..."（`command_palette.rs` 523〜525 行目）である
+- **欄と一覧のキーと a11y（提案）:** 一覧はポップアップでなくダイアログの中に置くが、キーと a11y は行 PP1 の「候補の一覧」と同じ規則にする。フォーカスは欄に残し、上下キーで選んでいる行を動かし、Enter で選ぶ。欄から一覧への controls と、選んでいる行への active-descendant を持つ。欄は役 ComboBox（`Expanded`）、一覧は役 ListBox、行は ListBoxItem で、名前は題名、キーの表示は行 B11 のキーの表記の a11y の文字を説明に入れる。欄の文字が空の時の文言（`commandPaletteHint`）と、合う動作が無い時の文言（`commandPaletteNoMatches`）を行 LC4 の辞書に足す。zed の文は "Execute a command..."（`command_palette.rs` 523〜525 行目）である
 - **測ること（決定（12 巡目）。行 B8 の残っていることの 2）:** 500 個の動作で、パレットを開くフレームの時間と割り当て、1 打のフレームの時間と割り当て（1 打は 0）。NativeAOT の Release で測り、`docs/benchmarks/` に書く
 
 **ショートカットの入力（決定（12 巡目）。行 K3 の後）**
