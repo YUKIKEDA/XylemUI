@@ -178,5 +178,9 @@
   "progressPausedLabel": "Paused",
   "@progressPausedLabel": {"description": "What assistive technology reads before the name of a paused progress (design §13.1, \"状態と知らせの組\", \"進み具合\"); WinUI's ProgressBarPausedStatus."},
   "progressErrorLabel": "Error",
-  "@progressErrorLabel": {"description": "What assistive technology reads before the name of a progress in error (design §13.1, \"状態と知らせの組\", \"進み具合\"); WinUI's ProgressBarErrorStatus."}
+  "@progressErrorLabel": {"description": "What assistive technology reads before the name of a progress in error (design §13.1, \"状態と知らせの組\", \"進み具合\"); WinUI's ProgressBarErrorStatus."},
+  "scrollBarVerticalLabel": "Vertical",
+  "@scrollBarVerticalLabel": {"description": "The name of a vertical scroll bar, which assistive technology reads (design §13.1, \"スクロールの組\", \"a11y と文言\"; WinUI's UIA_SCROLLBAR_VERTICAL)."},
+  "scrollBarHorizontalLabel": "Horizontal",
+  "@scrollBarHorizontalLabel": {"description": "The name of a horizontal scroll bar, which assistive technology reads (design §13.1, \"スクロールの組\", \"a11y と文言\"; WinUI's UIA_SCROLLBAR_HORIZONTAL)."}
 }
