@@ -581,7 +581,7 @@ public static partial class Primitive
             protected override AccessibilityInfo RowInfo(TKey k, bool selected)
             {
                 int at = IndexOf(k);
-                IReadOnlyList<T> items = Items;
+                IReadOnlyList<T> items = ItemsRead;
                 bool expandable = at >= 0 && at < items.Count && _view._hasChildren(items[at]);
                 int index = (selected ? 1 : 0) + (expandable ? 2 : 0);
                 return _infos[index] ??= new AccessibilityInfo
@@ -619,7 +619,7 @@ public static partial class Primitive
 
             public void FocusFirst()
             {
-                if (Items.Count > 0)
+                if (ItemsRead.Count > 0)
                 {
                     MoveTo(0, 0, extend: false, keep: false);
                 }

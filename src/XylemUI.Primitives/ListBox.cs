@@ -273,7 +273,7 @@ public static partial class Primitive
         protected VirtualListState List => _list;
 
         // The items the list read last.
-        protected IReadOnlyList<T> Items => _items;
+        protected IReadOnlyList<T> ItemsRead => _items;
 
         // Whether the list holds the stop of Tab; a column view's columns hold it one at a time.
         protected virtual bool TakesTab => true;
