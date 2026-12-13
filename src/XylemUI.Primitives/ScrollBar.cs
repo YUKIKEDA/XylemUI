@@ -53,7 +53,9 @@ public static partial class Primitive
     /// <see cref="ScrollBar"/> of the container's scroll state (one is attached when it has none). The bars stay in place while the
     /// content scrolls, are hit over it, and a wheel over them scrolls the container. A bar that does not hide (<see
     /// cref="ScrollBarVisibility.Always"/>, or <see cref="ScrollBarVisibility.System"/> while the OS shows scroll bars) keeps its room
-    /// in the container on each of those axes, whether or not the content overflows; a bar that hides lies over the content, and
+    /// in the container on each of those axes, whether or not the content overflows: the bars own the container's
+    /// <c>ScrollbarWidth</c> from then on, and write the thickness or 0 to it whenever the visibility or the OS setting changes. A
+    /// bar that hides lies over the content, and
     /// shows thin also while a mouse or a pen moves over the container. Where both bars show, the vertical one ends above the
     /// horizontal one. Call it once, after the container's overflow is set.
     /// </summary>
@@ -100,7 +102,7 @@ public static partial class Primitive
         {
             if (bar is not null)
             {
-                _ = bar.Element.Pinned(bar.InsetEndingAt(0));
+                bar.Pin();
                 tree.AppendChild(container.Node, bar.Element.Node);
             }
         }
@@ -156,7 +158,7 @@ public static partial class Primitive
         private static readonly TimeSpan ExpandDelay = TimeSpan.FromMilliseconds(400);
         private static readonly TimeSpan ContractDelay = TimeSpan.FromMilliseconds(500);
         private static readonly TimeSpan RepeatInterval = TimeSpan.FromMilliseconds(50);
-        private static readonly SendOrPostCallback Fire = static state => ((ScrollBarDriver)state!).Elapsed();
+        private static readonly SendOrPostCallback Fire = static state => ((ScrollBarDriver)state!).TimerFired();
 
         private readonly IScrollable _scrollable;
         private readonly ScrollBarOptions _options;
@@ -175,6 +177,8 @@ public static partial class Primitive
         // The clock of the states: what the timer waits for, and when the pointer came, left, and the bar last moved or was moved.
         private ITimer? _timer;
         private Waiting _waiting;
+        private TimeSpan _dueAt;
+        private TimeSpan _armedAt = TimeSpan.MaxValue;
         private bool _hides;
         private bool _over;
         private bool _held;
@@ -228,6 +232,7 @@ public static partial class Primitive
                 _tree.Animations.Remove(this);
                 _timer?.Dispose();
                 _timer = null;
+                _armedAt = TimeSpan.MaxValue;
             });
 
             Element = root.KeepsFocusOnPress()
@@ -269,7 +274,7 @@ public static partial class Primitive
         public Signal<bool> Present => _present;
 
         /// <inheritdoc/>
-        public SemanticsRange Range
+        public SemanticsRange? Range
         {
             get
             {
@@ -287,8 +292,11 @@ public static partial class Primitive
 
         private TimeSpan Now => _tree.Time.GetElapsedTime(0);
 
+        // Pins the bar along the container's end: the right for a vertical bar, the bottom for a horizontal one.
+        public void Pin() => _ = _vertical ? Element.Pinned(top: 0, right: 0, bottom: 0) : Element.Pinned(left: 0, right: 0, bottom: 0);
+
         // The distances of the bar's sides from the container's inner border edge, its end short of the corner by a length.
-        public EdgeInsets<LengthPercentageAuto> InsetEndingAt(float end) =>
+        private EdgeInsets<LengthPercentageAuto> InsetEndingAt(float end) =>
             _vertical
                 ? new(LengthPercentageAuto.Auto, LengthPercentageAuto.Px(0), LengthPercentageAuto.Px(0), LengthPercentageAuto.Px(end))
                 : new(LengthPercentageAuto.Px(0), LengthPercentageAuto.Auto, LengthPercentageAuto.Px(end), LengthPercentageAuto.Px(0));
@@ -745,16 +753,25 @@ public static partial class Primitive
             }
         }
 
-        // Waits on the timer; a time already past acts at once.
+        // Waits on the timer; a time already past acts at once. A timer already set to fire no later is kept, and when it fires it
+        // waits again for the rest: each move of a mouse over the container moves the time to hide later, and does not reset the
+        // timer.
         private void Wait(Waiting waiting, TimeSpan delay)
         {
             _waiting = waiting;
             if (waiting == Waiting.None)
             {
-                _ = _timer?.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+                if (_armedAt != TimeSpan.MaxValue)
+                {
+                    _ = _timer?.Change(Timeout.InfiniteTimeSpan, Timeout.InfiniteTimeSpan);
+                    _armedAt = TimeSpan.MaxValue;
+                }
+
                 return;
             }
 
+            TimeSpan now = Now;
+            _dueAt = now + delay;
             if (delay <= TimeSpan.Zero)
             {
                 Elapsed();
@@ -767,6 +784,12 @@ public static partial class Primitive
                 return;
             }
 
+            if (_armedAt <= _dueAt)
+            {
+                return;
+            }
+
+            _armedAt = _dueAt;
             if (_timer is null)
             {
                 _timer = _tree.Time.CreateTimer(static state => ((ScrollBarDriver)state!).TimerFired(), this, delay, Timeout.InfiniteTimeSpan);
@@ -777,12 +800,19 @@ public static partial class Primitive
             }
         }
 
-        // The timer may fire on another thread: its work runs on the UI thread.
+        // The timer may fire on another thread: its work runs on the UI thread. A timer kept for a later time waits for the rest.
         private void TimerFired()
         {
             if (SynchronizationContext.Current != _ui)
             {
                 _ui!.Post(Fire, this);
+                return;
+            }
+
+            _armedAt = TimeSpan.MaxValue;
+            if (_waiting != Waiting.None && Now < _dueAt)
+            {
+                Wait(_waiting, _dueAt - Now);
                 return;
             }
 

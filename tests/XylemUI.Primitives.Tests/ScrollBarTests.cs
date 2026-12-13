@@ -914,6 +914,158 @@ public sealed class ScrollBarTests
         _ = PerformanceAssert.DoesNotAllocate(1_000, Step);
     }
 
+    /// <summary>
+    /// A bar disabled during a drag ends the drag and gives the pointer's capture back, as a release does; moves after it leave the
+    /// position.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The scene, with a bar that always shows.
+    ///
+    /// Steps:
+    /// - Press the thumb at y = 25; move to y = 100; read the position and whether the pointer is captured. Disable the scroll view,
+    ///   and with it the bar; read the capture. Move to y = 190; release; settle; read the position.
+    ///
+    /// Expected:
+    /// - 300 and a capture during the drag; no capture after the bar is disabled; 300 after the move and the release.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Disabled_DuringADrag_EndsItAndReleasesTheCapture()
+    {
+        Element scroll = default;
+        await using Scene scene = await Scene.StartAsync(Always, view: view => scroll = view);
+
+        scene.App.Pointer.Move(BarX, 25);
+        scene.App.Pointer.Down();
+        scene.App.Pointer.Move(BarX, 100);
+        float dragged = scene.State.Offset.Get().Y;
+        bool captured = !scene.App.Input.Capture.IsNone;
+        scene.App.Tree.SetDisabled(scroll.Node, true);
+        _ = scene.App.PumpAndSettle();
+        bool capturedAfter = !scene.App.Input.Capture.IsNone;
+        scene.App.Pointer.Move(BarX, 190);
+        scene.App.Pointer.Up();
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal((300f, true, false), (dragged, captured, capturedAfter));
+        Assert.Equal(300, scene.State.Offset.Get().Y);
+    }
+
+    /// <summary>
+    /// Each move of a mouse over the container moves the time to hide later without setting a new timer, and the frames that
+    /// show, expand, contract, and hide a bar allocate nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The scene with a bar that hides.
+    ///
+    /// Steps:
+    /// - Move the mouse over the content; read the timers. Pump 1 s; move it 1 px; read the timers; pump 1 s, 999 ms, and 1 ms,
+    ///   reading the state after each.
+    /// - 20 times, then 200 times measured: move the mouse over the content, run a frame, move it onto the bar, pump 400 ms, move it off the bar, pump
+    ///   500 ms and 2 s, reading the states.
+    ///
+    /// Expected:
+    /// - The same count of timers after both moves; thin, thin, hidden: 2 s after the second move.
+    /// - Each cycle is thin, expanded, thin, hidden; no bytes were allocated.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task MovesOverTheContainer_MoveTheTimeToHide_AndTheStatesAllocateNothing()
+    {
+        await using Scene scene = await Scene.StartAsync(AutoHide);
+        var seen = new List<ScrollBarState>();
+
+        scene.Send(PointerInputKind.Move, 50, 50, PointerType.Mouse, contact: false);
+        int timers = scene.App.Time.PendingTimers;
+        scene.App.Pump(TimeSpan.FromSeconds(1));
+        scene.Send(PointerInputKind.Move, 51, 50, PointerType.Mouse, contact: false);
+        int timersAfter = scene.App.Time.PendingTimers;
+        scene.App.Pump(TimeSpan.FromSeconds(1));
+        seen.Add(scene.BarState);
+        scene.App.Pump(999 * Ms);
+        seen.Add(scene.BarState);
+        scene.App.Pump(Ms);
+        seen.Add(scene.BarState);
+
+        Assert.Equal(timers, timersAfter);
+        Assert.Equal([ScrollBarState.Thin, ScrollBarState.Thin, ScrollBarState.Hidden], seen);
+
+        var states = new ScrollBarState[4];
+        bool cycled = true;
+
+        void Cycle(int i)
+        {
+            scene.Send(PointerInputKind.Move, 50, 50, PointerType.Mouse, contact: false);
+            scene.App.Pump(Frame);
+            states[0] = scene.BarState;
+            scene.Send(PointerInputKind.Move, BarX, 100, PointerType.Mouse, contact: false);
+            scene.App.Pump(400 * Ms);
+            states[1] = scene.BarState;
+            scene.Send(PointerInputKind.Move, 50, 50, PointerType.Mouse, contact: false);
+            scene.App.Pump(500 * Ms);
+            states[2] = scene.BarState;
+            scene.App.Pump(TimeSpan.FromSeconds(2));
+            states[3] = scene.BarState;
+            cycled &= states is [ScrollBarState.Thin, ScrollBarState.Expanded, ScrollBarState.Thin, ScrollBarState.Hidden];
+        }
+
+        for (int i = 0; i < 20; i++)
+        {
+            Cycle(i);
+        }
+
+        _ = PerformanceAssert.DoesNotAllocate(200, Cycle);
+        Assert.True(cycled, string.Join(", ", states));
+    }
+
+    /// <summary>
+    /// The end of a bar's scope stops listening to the scrollable, takes the bar's repeats off the window's frames, and disposes its
+    /// timer.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A scrollable of the test; a vertical bar that hides over it, 200 high at the top left, shown while a signal is true; the
+    ///   count of timers read.
+    ///
+    /// Steps:
+    /// - Scroll the scrollable to (0, 100) as the app; run a frame; press the track at (6, 150); read the listeners, the running animations, and
+    ///   the timers. Set the signal to false; settle; read them again; pump 3 s.
+    ///
+    /// Expected:
+    /// - One listener, a running animation, and one timer more than before while the bar is there; no listener, no animation, and
+    ///   the timers of before after it is gone; the scrollable is at (0, 260), the one page of the press, moved by the scroll bar,
+    ///   and the 3 s after brought no repeat.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ScopeEnd_StopsListening_AndDisposesTheTimer()
+    {
+        var scrollable = new TestScrollable();
+        var shown = Signal.Create(true);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Row(Show(shown, () => ScrollBar(scrollable, SemanticsOrientation.Vertical, AutoHide).Height(200)))
+        );
+        _ = app.PumpAndSettle();
+        int before = app.Time.PendingTimers;
+
+        scrollable.ScrollTo(new Vector2(0, 100), ScrollSource.App);
+        app.Pump(Frame);
+        app.Pointer.Move(6, 150);
+        app.Pointer.Down();
+        (int Listeners, bool Running, int Timers) during = (scrollable.Listeners, app.Tree.Animations.Count > 0, app.Time.PendingTimers);
+        shown.Set(false);
+        _ = app.PumpAndSettle();
+        (int Listeners, bool Running, int Timers) after = (scrollable.Listeners, app.Tree.Animations.Count > 0, app.Time.PendingTimers);
+        app.Pump(TimeSpan.FromSeconds(3));
+        app.Pointer.Up();
+
+        Assert.Equal((1, true, before + 1), during);
+        Assert.Equal((0, false, before), after);
+        Assert.Equal((new Vector2(0, 260), ScrollSource.ScrollBar), (scrollable.Offset.Get(), scrollable.LastSource));
+    }
+
     // Runs frames 10 ms apart for a time, as a window's refresh moves it.
     private static void Frames(HeadlessApp app, TimeSpan duration)
     {
@@ -1061,6 +1213,8 @@ public sealed class ScrollBarTests
         public IReadOnlySignal<Size> Viewport => _viewport;
 
         public ScrollSource? LastSource { get; private set; }
+
+        public int Listeners => Scrolled?.GetInvocationList().Length ?? 0;
 
         public void ScrollTo(Vector2 offset, ScrollSource source)
         {
