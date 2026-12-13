@@ -272,6 +272,12 @@ internal enum ScrollStep
     /// <summary>Down by a page.</summary>
     PageDown,
 
+    /// <summary>Left by a page: assistive technology's ScrollLeft by a page, which no key asks for.</summary>
+    PageLeft,
+
+    /// <summary>Right by a page: assistive technology's ScrollRight by a page, which no key asks for.</summary>
+    PageRight,
+
     /// <summary>To the start.</summary>
     ToStart,
 

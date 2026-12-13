@@ -201,6 +201,14 @@ internal interface IVirtualHost : IVirtualizedFocusHost
     int OutlineCount(int index);
 
     /// <summary>
+    /// Returns the place in its table, from 1, of an item's row of the role <see cref="SemanticsRole.Row"/>
+    /// (<see cref="VirtualOptions.AccessibleRowIndex"/>): the function's, else the item's index plus 1.
+    /// </summary>
+    /// <param name="index">The item's index.</param>
+    /// <returns>The place.</returns>
+    int RowIndexOf(int index);
+
+    /// <summary>
     /// Returns a number for an item that stays the same until the accessibility tree releases it (<see cref="ReleaseOutlineId"/>): the
     /// key of the node the tree writes for an item with no row.
     /// </summary>
