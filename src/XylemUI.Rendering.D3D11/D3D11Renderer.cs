@@ -2127,9 +2127,10 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
         where TMode : struct, IListMode
     {
         ImageCommand command = reader.ReadImage();
-        draws = TMode.States && state >= 0
-            ? AddToStated(draws, i, PixelKind.Image, stream, command.Image.Index)
-            : AddToDraw(draws, i, PixelKind.Image, command.Image.Index);
+        draws =
+            TMode.States && state >= 0
+                ? AddToStated(draws, i, PixelKind.Image, stream, command.Image.Index)
+                : AddToDraw(draws, i, PixelKind.Image, command.Image.Index);
         Stated<TMode>(stream, i, state, 1);
         ImageHandle handle = command.Image;
         if ((uint)handle.Index >= (uint)_images.Length || _images[handle.Index].View is null || _images[handle.Index].Generation != handle.Generation)
@@ -2471,8 +2472,9 @@ public sealed unsafe class D3D11Renderer : IDisposable, IRenderTarget
     // the shader outside states, times a clip of 1. It joins the state's draw before it when that is a shape's too. A shape between
     // two scopes, as the badge drawn over an avatar that cuts a circle out, then neither splits the draws of states nor switches
     // to the vertex shader outside states and back: for 1,000 avatars the Draw stage took 1.46 ms with 3,002 draws and takes
-    // 1.01 ms with 2,003 (docs/benchmarks/r11-clip-out.md). A longer run outside states keeps its draw, and its pixels the
-    // shader outside states.
+    // 1.01 ms with 2,003; for 1,000 image avatars, whose next draw is an image's, the GPU time went from 1.53 to 0.86 ms with the
+    // same 2,002 draws (docs/benchmarks/r11-clip-out.md). A longer run outside states keeps its draw, and its pixels the shader
+    // outside states.
     private int AddToStated(int draws, int start, PixelKind pixel, Span<StateRef> stream, int layer = -1)
     {
         int main = DrawKey(DrawOp.Draw, PixelKind.Main, -1);
