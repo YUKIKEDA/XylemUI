@@ -1262,6 +1262,18 @@ Rejected:
   - 区切りの当たりの幅を 4 にする（zed の `pane_group.rs` 22 行目。マウスでつかみにくい。Q8）
   - WinUI の色の資源（`Common_themeresources_any.xaml`）を Theme.Fluent に足して使う（トークンの組が 2 つになり、ブランドの色とハイコントラストの上書きが効かない。Q10）
 
+## 行 B3 のテーマ: 下線のタブのアイコン（実装の 7a）
+
+Decision（2026-12-13 にオーナーが B に決定。Issue #1089 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7668579456 ）:
+  Primitives に internal の目印を 1 つ足し、`Primitive.Icon` で作ったノードを見分ける。下線のタブは、選ばれたタブのアイコンを `colorCompoundBrandForeground1` に、文字を `colorNeutralForeground1` にし、アイコンと文字の間に大きさの間を置く。
+
+Reason:
+  公開 API の `label` はタブの中身を 1 つのノードで返すので、テーマはどのノードがアイコンかを知れない。上流は icon と content を別のスロットに持ち、選ばれたタブのアイコンだけをブランドの色にする（react-tabs の `useTabStyles.styles.ts` 158〜177 行目）。目印があれば、上流と同じ見た目になる。
+
+Rejected:
+  - A: テーマはタブ全体の文字の色だけを書き、アイコンは文字と同じ色にする（選ばれたタブのアイコンがブランドの色にならず、上流と違う）
+  - C: テーマは間も色の区別も書かず、アプリに任せる（どのアプリも同じ見た目を自分で作ることになる）
+
 ## 部分木のつなぎ替え（行 RP1）
 
 Decision（Grill の 9 巡目、Issue #916）:
