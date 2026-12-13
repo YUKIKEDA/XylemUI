@@ -63,7 +63,8 @@ public static partial class Primitive
         private readonly Signal<bool> _open = Signal.Create(false);
 
         // The first day of the range while the popup is open and waits for its end, read alone from the start field before it
-        // opened or pressed in the calendar: the end field stays empty over the range of that day alone (design §13.1, "欄").
+        // opened or pressed in the calendar: the end field stays empty over the range of that day alone (design §13.1, "欄"). Only
+        // two fields wait: one field of a range that cannot be typed in shows the value as it is, and its close keeps no report.
         private readonly Signal<DateOnly?> _awaitFrom = Signal.Create<DateOnly?>(null);
         private readonly Signal<DateInputProblem?> _problem;
         private UiTree _tree = null!;
@@ -297,7 +298,7 @@ public static partial class Primitive
             {
                 OnChosen = Chosen,
                 AwaitingEndFrom = _awaitFrom.Peek(),
-                OnAwaitingEnd = from => _awaitFrom.Set(from),
+                OnAwaitingEnd = TwoFields ? from => _awaitFrom.Set(from) : null,
             };
             Element calendar = _single is not null ? state.Build(single: _single) : state.Build(range: _range);
             _calendar = state;
@@ -653,7 +654,8 @@ public static partial class Primitive
         // The focus leaving the fields for a node outside them reads them (design §13.1, "欄").
         private void FocusOut(in FocusEvent e)
         {
-            // The focus going into the open popup reads nothing: the fields were read when it opened (Open).
+            // The focus going into the open popup reads nothing: the fields were read when it opened (Open). This is the author's
+            // choice in PR #1359, not the owner's: reading again would mark the empty end field of a start read alone (ReadStartAlone).
             NodeHandle focused = _tree.Focus.Focused;
             if (InFields(e.TargetNode) && !InFields(focused) && !(IsOpen && !focused.IsNone && Within(focused, _popupRoot)))
             {
