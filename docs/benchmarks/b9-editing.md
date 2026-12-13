@@ -104,7 +104,7 @@ pwsh -NoProfile -File benchmarks/XylemUI.E2E/scene-runs.ps1 -Exe <dir>\XylemUI.E
 
 - 割り当ては、8 つの形とも 3 回とも 2,128 B で、上の表と同じだった。
 - 配送の段は 3 回の最良で、`plain_end_` 0.6、`identity_end_` 0.7、`plain_start_` 0.7、`ranges_start_` 0.8、`decorated_start_` 0.9、`mentions_start_` 3.6、`grow_end_` 0.6、`lines_end_` 0.6 µs だった。上の表と同じか、0.2 µs 以内である。整形が変えない打鍵は、新しい比べる処理を通らない。
-- 計の最良は、`mentions_start_` を除く 7 つの形で 125.7〜128.1 µs だった。上の表で速い状態だった形（`plain_start_`・`ranges_start_`・`decorated_start_`・`grow_end_`・`lines_end_`）の 123.9〜128.7 µs の幅の中にある。
+- 計の最良は、`mentions_start_` を除く 7 つの形（`plain_end_`・`identity_end_`・`plain_start_`・`ranges_start_`・`decorated_start_`・`grow_end_`・`lines_end_`）で 125.7〜128.1 µs だった。上の表で速い状態だった 5 つの形（`plain_start_`・`ranges_start_`・`decorated_start_`・`grow_end_`・`lines_end_`）の 123.9〜128.7 µs の幅の中にある。上の表で遅い状態だった `plain_end_`（137.9 µs）と `identity_end_`（138.2 µs）も、この測り直しでは同じ幅に入った。
 - `mentions_start_` の計の最良は 140.6 µs で、上の表の 138.4 µs より 2.2 µs 長い。段ごとの最良では、配送 3.6（表 3.4）、layout 85.6（表 84.0）、描く 50.2（表 49.7）で、差の大半は layout の +1.6 µs である。
   - `0b922c9c` と `a1742228` の間で、layout と描く段のコード（`XylemUI.Core` の layout と文字、`XylemUI.Text`、`XylemUI.Rendering.D3D11`）は変わっていない（`git diff --stat` で確かめた。`XylemUI.Core` で変わったのは a11y の木と日付の整形だけ）。
   - layout の同じコードを通る、変わっていない形の layout の最良も、2 つの測定の間で動いた: `decorated_start_` は 83.4 → 85.4 µs（+2.0）、`plain_start_` は 85.7 → 85.0 µs（−0.7）。`mentions_start_` の +1.6 µs は、この −0.7〜+2.0 µs の幅の中にある。
@@ -247,7 +247,7 @@ map の差を持ち主ごとに分けた（+42,023 B）:
 
 （「ほか」は XylemUI・OS・ビルドのどれでもないプロセスで、`scene-runs.ps1` は名前を書かない。）
 
-- ほかのプロセスの負荷は時間を延ばすことしかしないので、各側の最良どうしを比べる。6 回の最良は、`frame_1000` が main 488.4・枝 445.2、`select_all_1000` が main 472.2・枝 452.3、`drag_50` が main 364.3・枝 364.2、`drag_gap_50` が main 365.5・枝 362.9 である。4 つとも枝の最良は main の最良以下で、文字の葉が 8 B 大きいことは、この場面の時間を延ばさない。
+- ほかのプロセスの負荷は時間を延ばすことしかしないので、各側の最良どうしを比べる。6 回の最良は、`frame_1000` が main 488.4・枝 445.2、`select_all_1000` が main 472.2・枝 452.3、`drag_50` が main 364.3・枝 364.2、`drag_gap_50` が main 365.5・枝 362.9 である。4 つとも枝の最良は main の最良以下で、文字の葉が 8 B 大きいことによる延びは、この測りでは見えなかった。同じ側の値は回ごとに大きく動く（枝の `drag_50` は 6 回で 364.2〜406.6 µs）ので、その幅より小さい延びは分けられない。
 - 枝の最良が短い 2 つ（`frame_1000` の −8.8%、`select_all_1000` の −4.2%）を、枝が速いとは言わない。原因を示せないためである。
 - ほかのプロセスがほぼ走っていない 2 回目と 3 回目どうしでも、同じ実行ファイルの値は回ごとに動く（枝の `frame_1000` は 445.2 と 476.3、`drag_50` は 394.5 と 364.2 で、向きが逆）。この揺れの原因は分かっていないので、揺れの大きさを結論には使わない。
 

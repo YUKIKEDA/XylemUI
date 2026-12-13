@@ -494,6 +494,136 @@ public sealed class HeadlessAppTests
     }
 
     /// <summary>
+    /// A pinned child of a scrolled container stays where it is drawn: a click reaches it there, and its accessibility box is there
+    /// (row B10, design §13.1, "The scroll group").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An app of a scroll view 100 x 100 over a column of five boxes 100 high, each counting its clicks, and a pinned child "pin"
+    ///   20 x 20 at its top right, a button that counts its clicks; a scale of 2.
+    ///
+    /// Steps:
+    /// - Scroll to 100; pump; click "pin"; read its accessibility.
+    ///
+    /// Expected:
+    /// - The pointer is at (90, 10) logical, (180, 20) physical; "pin" counted 1 and no box counted any.
+    /// - Its accessibility box is (80, 0, 20, 20).
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Click_APinnedChildInAScrolledContainer_ReachesItWhereItIsDrawn()
+    {
+        var clicks = new int[5];
+        int pinClicks = 0;
+        var state = new ScrollState();
+        Element pin = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                var boxes = new Element[5];
+                for (int i = 0; i < 5; i++)
+                {
+                    int index = i;
+                    boxes[i] = Box().Width(100).Height(100).OnClick(() => clicks[index]++);
+                }
+
+                Element view = ScrollView(Column(boxes), state).Width(100).Height(100);
+                pin = Box()
+                    .Width(20)
+                    .Height(20)
+                    .TestId("pin")
+                    .OnClick(() => pinClicks++)
+                    .Accessible(new AccessibilityInfo { Role = SemanticsRole.Button, Name = "Pin" })
+                    .Pinned(top: 0, right: 0);
+                UiTree.Current!.AppendChild(view.Node, pin.Node);
+                return view;
+            },
+            new HeadlessOptions { Scale = 2 }
+        );
+
+        state.ScrollTo(new Vector2(0, 100));
+        _ = app.PumpAndSettle();
+        app.Pointer.Click(app.Find("pin"));
+
+        Assert.Equal((180, 20), app.Pointer.Position);
+        Assert.Equal(1, pinClicks);
+        Assert.Equal([0, 0, 0, 0, 0], clicks);
+        Assert.Equal(new Rect(80, 0, 20, 20), app.AccessibilityOf(pin).Bounds);
+    }
+
+    /// <summary>
+    /// A looping list tells Scrolled with the app as the source when the app moves it to an index and when a drag that ends between
+    /// rows comes to rest on the middle row; the drag's own moves tell the pan (row B10, design §13.1, "The scroll group").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An app of a box 200 x 140 whose height scrolls, holding a looping list of 12 items in rows 20 high; its state records the
+    ///   notices.
+    ///
+    /// Steps:
+    /// - Move the list to index 600, centered; pump. Touch down at (100, 100), move up 32 in steps of 4, 1 ms apart, with a pump after
+    ///   each; hold 200 ms; release; pump.
+    ///
+    /// Expected:
+    /// - The move to the index tells App alone. The drag tells Pan, one or more times, and then App once, for the rest on a whole row.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Scrolled_ALoopingList_TellsTheAppForItsMoves()
+    {
+        var state = new VirtualListState();
+        Signal<IReadOnlyList<int>> items = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, 12)]);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Box()
+                .Width(200)
+                .Height(140)
+                .Overflow(Overflow.Visible, Overflow.Scroll)
+                .VirtualFor(items, static i => i, static item => Box().Height(20), state, new VirtualOptions { Loop = true })
+        );
+        _ = app.PumpAndSettle();
+        var told = new List<ScrollSource>();
+        state.Scroll.Scrolled += told.Add;
+
+        state.ScrollToIndex(600, ScrollAlign.Center);
+        _ = app.PumpAndSettle();
+        ScrollSource[] moved = [.. told];
+        told.Clear();
+        Touch(PointerInputKind.Down, 100);
+        for (int y = 96; y >= 68; y -= 4)
+        {
+            app.Time.Advance(TimeSpan.FromMilliseconds(1));
+            Touch(PointerInputKind.Move, y);
+            _ = app.PumpAndSettle();
+        }
+
+        app.Time.Advance(TimeSpan.FromMilliseconds(200));
+        Touch(PointerInputKind.Up, 68);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal([ScrollSource.App], moved);
+        Assert.Equal(ScrollSource.App, told[^1]);
+        Assert.NotEmpty(told[..^1]);
+        Assert.All(told[..^1], source => Assert.Equal(ScrollSource.Pan, source));
+        Assert.Equal(0f, state.Scroll.Offset.Get().Y % 20f);
+
+        void Touch(PointerInputKind kind, int y) =>
+            app.Input.Handle(
+                new PointerInput(
+                    kind,
+                    100,
+                    y,
+                    kind == PointerInputKind.Move ? PointerButton.None : PointerButton.Left,
+                    kind == PointerInputKind.Up ? PointerButtons.None : PointerButtons.Left,
+                    KeyModifiers.None,
+                    kind == PointerInputKind.Move ? 0 : 1,
+                    app.Time.Elapsed,
+                    PointerType.Touch,
+                    PointerId: 1
+                )
+            );
+    }
+
+    /// <summary>
     /// A key goes to the focused node, and the window's activation moves the focus out and back in.
     /// </summary>
     /// <remarks>

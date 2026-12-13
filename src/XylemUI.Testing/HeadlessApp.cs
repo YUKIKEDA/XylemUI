@@ -418,6 +418,7 @@ public sealed class HeadlessApp : IAsyncDisposable
             node.Level + 1,
             node.PositionInSet + 1,
             Math.Max(node.SizeOfSet, 0),
+            node.Current,
             ElementsOf(accessibility, node.LabelledBy),
             ElementsOf(accessibility, node.DescribedBy),
             ElementsOf(accessibility, node.Controls),
@@ -652,6 +653,21 @@ public sealed class HeadlessApp : IAsyncDisposable
     {
         VerifyRunning();
         _settings.SetKeyboardRepeat(value);
+        _ = DrainQueue();
+    }
+
+    /// <summary>
+    /// Changes whether the app sees the OS as hiding the scroll bars, as turning "Always show scrollbars" on or off in Windows'
+    /// accessibility settings does while a desktop window is open (design §13.1, "The scroll group"): the window's tree takes the
+    /// value when it differs; then the work that queued runs.
+    /// </summary>
+    /// <param name="value">Whether the scroll bars hide.</param>
+    /// <exception cref="ObjectDisposedException">The app is disposed.</exception>
+    [UiThreadOnly]
+    internal void SetAutoHideScrollBars(bool value)
+    {
+        VerifyRunning();
+        _settings.SetAutoHideScrollBars(value);
         _ = DrainQueue();
     }
 
@@ -898,7 +914,8 @@ public sealed class HeadlessApp : IAsyncDisposable
 
     /// <summary>
     /// Returns the center of a node's box in the window's physical pixels: its layout box, moved by the scroll positions of the
-    /// scroll containers it is in. Transforms are not applied.
+    /// scroll containers it is in, except the container of a pinned child, which stays in place, and by the shift of a row that
+    /// stays at a virtualized list's start, as the frame draws them. Transforms are not applied.
     /// </summary>
     /// <param name="element">The node.</param>
     /// <returns>The point.</returns>
@@ -912,12 +929,12 @@ public sealed class HeadlessApp : IAsyncDisposable
         }
 
         Rect rect = tree.Nodes.GetRef(element.Node).Layout.Rect;
-        var point = new Vector2(rect.X + (rect.Width / 2), rect.Y + (rect.Height / 2));
+        var point = new Vector2(rect.X + (rect.Width / 2), rect.Y + (rect.Height / 2)) + tree.StuckShiftOf(element.Node);
         for (NodeHandle parent = tree.Nodes.GetRef(element.Node).Parent; !parent.IsNone; parent = tree.Nodes.GetRef(parent).Parent)
         {
             Rect box = tree.Nodes.GetRef(parent).Layout.Rect;
             point -= tree.ScrollOffsetOf(parent);
-            point += new Vector2(box.X, box.Y);
+            point += new Vector2(box.X, box.Y) + tree.StuckShiftOf(parent);
         }
 
         float scale = _options.Scale;

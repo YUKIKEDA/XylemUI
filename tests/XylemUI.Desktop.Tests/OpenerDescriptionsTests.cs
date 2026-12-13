@@ -85,6 +85,11 @@ public sealed class OpenerDescriptionsTests
     /// Expected:
     /// - Before: トグル スイッチ, 分割ボタン, トグル スイッチ, 分割ボタン, and none for the drop-down button; メニューを表示 three
     ///   times. After: every node is freed, and the tree holds no kind and no part's information for any of them.
+    ///
+    /// No input of the current code makes this test fail: each of these effects goes with the scope that made its node, and a run
+    /// without the effects' check of <c>IsAlive</c> (494c4f29) passed too. The test guards that shape. Freeing a node removes its kind
+    /// and its part's information from the tree; an effect that outlived its node would set them again under the freed handle
+    /// (<c>SetPartAccessibility</c>, <c>SetAccessibilityRoleDescription</c>) when the locale changes, and the last two checks read them.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]

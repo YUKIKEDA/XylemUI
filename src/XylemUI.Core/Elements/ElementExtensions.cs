@@ -85,13 +85,54 @@ public static partial class ElementExtensions
         Layout(element, style => style with { MinHeight = Length.Px(Check(height, nameof(height))) });
 
     /// <summary>
+    /// Sets the largest width of the node's border box, as CSS's <c>max-width</c> does (design §13.1, "The other parts"): the layout
+    /// gives the node at most this width, also when its content or the width it is given is wider. A smallest width above it wins.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="width">The largest width, finite and at or above 0.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="width"/> is negative or not a finite number.</exception>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    public static Element MaxWidth(this Element element, float width)
+    {
+        UiThread.VerifyAccess();
+        Length value = Length.Px(Check(width, nameof(width)));
+        return Layout(element, style => style with { MaxWidth = value });
+    }
+
+    /// <summary>
+    /// Sets the largest height of the node's border box, as CSS's <c>max-height</c> does (design §13.1, "The other parts"): the
+    /// layout gives the node at most this height, also when its content or the height it is given is taller. A smallest height
+    /// above it wins.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="height">The largest height, finite and at or above 0.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="height"/> is negative or not a finite number.</exception>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    public static Element MaxHeight(this Element element, float height)
+    {
+        UiThread.VerifyAccess();
+        Length value = Length.Px(Check(height, nameof(height)));
+        return Layout(element, style => style with { MaxHeight = value });
+    }
+
+    /// <summary>
     /// Sets the padding on all four sides.
     /// </summary>
     /// <param name="element">The node.</param>
     /// <param name="all">The padding, finite and at or above 0.</param>
     /// <returns>The same node, for the next call of the chain.</returns>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="all"/> is negative or not a finite number.</exception>
-    public static Element Padding(this Element element, float all) => Padding(element, all, all);
+    [UiThreadOnly]
+    public static Element Padding(this Element element, float all)
+    {
+        UiThread.VerifyAccess();
+        float a = Check(all, nameof(all));
+        return Padding(element, a, a);
+    }
 
     /// <summary>
     /// Sets the padding on the left and right, and on the top and bottom.
@@ -104,6 +145,7 @@ public static partial class ElementExtensions
     [UiThreadOnly]
     public static Element Padding(this Element element, float horizontal, float vertical)
     {
+        UiThread.VerifyAccess();
         float h = Check(horizontal, nameof(horizontal));
         float v = Check(vertical, nameof(vertical));
         return Layout(element, style => style with { Padding = EdgeInsets.Px(h, v, h, v) });
@@ -122,11 +164,101 @@ public static partial class ElementExtensions
     [UiThreadOnly]
     public static Element Padding(this Element element, float left, float top, float right, float bottom)
     {
+        UiThread.VerifyAccess();
         float l = Check(left, nameof(left));
         float t = Check(top, nameof(top));
         float r = Check(right, nameof(right));
         float b = Check(bottom, nameof(bottom));
         return Layout(element, style => style with { Padding = EdgeInsets.Px(l, t, r, b) });
+    }
+
+    /// <summary>
+    /// Sets the margin on all four sides, outside the node's border box (CSS's <c>margin</c>, design §13.1, "The other parts"). A
+    /// negative margin pulls the node and the siblings after it over the space before it, as a stack of avatars overlaps.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="all">The margin, a finite number; negative values are allowed.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="all"/> is not a finite number.</exception>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    public static Element Margin(this Element element, float all)
+    {
+        UiThread.VerifyAccess();
+        float a = CheckFinite(all, nameof(all));
+        return Layout(element, style => style with { Margin = EdgeInsets.Margin(a) });
+    }
+
+    /// <summary>
+    /// Sets the margin on the left and right, and on the top and bottom, outside the node's border box (CSS's <c>margin</c>, design
+    /// §13.1, "The other parts").
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="horizontal">The left and right margin, a finite number; negative values are allowed.</param>
+    /// <param name="vertical">The top and bottom margin, a finite number; negative values are allowed.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">A margin is not a finite number.</exception>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    public static Element Margin(this Element element, float horizontal, float vertical)
+    {
+        UiThread.VerifyAccess();
+        float h = CheckFinite(horizontal, nameof(horizontal));
+        float v = CheckFinite(vertical, nameof(vertical));
+        return Layout(element, style => style with { Margin = EdgeInsets.Margin(h, v, h, v) });
+    }
+
+    /// <summary>
+    /// Sets the margin on each side, outside the node's border box (CSS's <c>margin</c>, design §13.1, "The other parts"). The sides
+    /// are physical: right-to-left text does not swap left and right.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="left">The left margin, a finite number; negative values are allowed.</param>
+    /// <param name="top">The top margin, a finite number; negative values are allowed.</param>
+    /// <param name="right">The right margin, a finite number; negative values are allowed.</param>
+    /// <param name="bottom">The bottom margin, a finite number; negative values are allowed.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">A margin is not a finite number.</exception>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    public static Element Margin(this Element element, float left, float top, float right, float bottom)
+    {
+        UiThread.VerifyAccess();
+        float l = CheckFinite(left, nameof(left));
+        float t = CheckFinite(top, nameof(top));
+        float r = CheckFinite(right, nameof(right));
+        float b = CheckFinite(bottom, nameof(bottom));
+        return Layout(element, style => style with { Margin = EdgeInsets.Margin(l, t, r, b) });
+    }
+
+    /// <summary>
+    /// Takes the node out of its parent's layout and places it by the sides given, as CSS's <c>position: absolute</c> with
+    /// <c>left</c>, <c>top</c>, <c>right</c>, and <c>bottom</c> does (design §13.1, "The other parts"). The distances are from the
+    /// parent's padding box, always the parent's (design §3.2). A side that is <see langword="null"/> is <c>auto</c>: the size or
+    /// the place where the node would be in the parent's layout decides it. Each call sets all four sides, and the sides are
+    /// physical: right-to-left text does not swap left and right.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="left">The distance of the node's left side from the parent's, a finite number, or <see langword="null"/>.</param>
+    /// <param name="top">The distance of the node's top side from the parent's, a finite number, or <see langword="null"/>.</param>
+    /// <param name="right">The distance of the node's right side from the parent's, a finite number, or
+    /// <see langword="null"/>.</param>
+    /// <param name="bottom">The distance of the node's bottom side from the parent's, a finite number, or
+    /// <see langword="null"/>.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">A side is not <see langword="null"/> and not a finite number.</exception>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    public static Element Absolute(this Element element, float? left = null, float? top = null, float? right = null, float? bottom = null)
+    {
+        UiThread.VerifyAccess();
+        var inset = new EdgeInsets<LengthPercentageAuto>(
+            InsetSide(left, nameof(left)),
+            InsetSide(top, nameof(top)),
+            InsetSide(right, nameof(right)),
+            InsetSide(bottom, nameof(bottom))
+        );
+        return Layout(element, style => style with { Position = Position.Absolute, Inset = inset });
     }
 
     /// <summary>
@@ -202,6 +334,31 @@ public static partial class ElementExtensions
         }
 
         return Align(element, null, new ItemAlignment((AlignItemsKeyword)value));
+    }
+
+    /// <summary>
+    /// Lays the children of a row out from right to left, or those of a column from bottom to top, as CSS's
+    /// <c>flex-direction: row-reverse</c> and <c>column-reverse</c> do (design §13.1, "The other parts"). The first child is at the
+    /// end. A row or a column that is already reversed stays reversed and changes nothing.
+    /// </summary>
+    /// <param name="element">The row or the column.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or the node is not a row or a
+    /// column.</exception>
+    [UiThreadOnly]
+    public static Element Reverse(this Element element)
+    {
+        UiThread.VerifyAccess();
+        UiTree tree = element.TreeOrThrow();
+        LayoutStyle style = tree.Nodes.GetRef(element.Node).Layout.Style;
+        LayoutAlgorithm algorithm = style.Algorithm.WithReversedDirection()
+            ?? throw new InvalidOperationException("Reverse works on a row or a column only.");
+        if (!ReferenceEquals(algorithm, style.Algorithm))
+        {
+            tree.SetStyle(element.Node, style with { Algorithm = algorithm });
+        }
+
+        return element;
     }
 
     /// <summary>
@@ -594,6 +751,56 @@ public static partial class ElementExtensions
     }
 
     /// <summary>
+    /// Cuts a rounded rectangle out of the node and its subtree (design §5.0, "The clip that cuts out", row R11): the node's shadow,
+    /// background and border, draw function, and text, and its subtree, are drawn and hit only outside it. A circle is a rectangle
+    /// whose radii are half its width and height. The rectangle is placed from the top left of the node's border box and moves and
+    /// turns with the node's transform. A node has one: a second call replaces the first, and a width or a height of 0 cuts out
+    /// nothing. It changes no layout.
+    /// </summary>
+    /// <param name="element">The node.</param>
+    /// <param name="x">The left edge, in logical pixels from the left of the node's border box.</param>
+    /// <param name="y">The top edge, from the top of the border box.</param>
+    /// <param name="width">The width, finite and at or above 0.</param>
+    /// <param name="height">The height, finite and at or above 0.</param>
+    /// <param name="radii">The radius of each corner, finite and at or above 0; fitted as CSS fits them when two on a side sum past
+    /// it.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">An edge is not a finite number, or the width, the height, or a radius is
+    /// negative or not a finite number.</exception>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    public static Element ClipOut(this Element element, float x, float y, float width, float height, CornerRadii radii)
+    {
+        UiThread.VerifyAccess();
+        if (!float.IsFinite(x))
+        {
+            throw new ArgumentOutOfRangeException(nameof(x), x, "The clip's edges are finite numbers.");
+        }
+
+        if (!float.IsFinite(y))
+        {
+            throw new ArgumentOutOfRangeException(nameof(y), y, "The clip's edges are finite numbers.");
+        }
+
+        float w = Check(width, nameof(width));
+        float h = Check(height, nameof(height));
+        CheckRadius(radii.TopLeft);
+        CheckRadius(radii.TopRight);
+        CheckRadius(radii.BottomRight);
+        CheckRadius(radii.BottomLeft);
+        element.TreeOrThrow().SetClipOut(element.Node, new Rect(x, y, w, h), radii);
+        return element;
+
+        static void CheckRadius(float radius)
+        {
+            if (!(radius >= 0) || !float.IsFinite(radius))
+            {
+                throw new ArgumentOutOfRangeException(nameof(radii), radius, "The radius is a finite number at or above 0.");
+            }
+        }
+    }
+
+    /// <summary>
     /// Sets what the hovered state lays over the node's look.
     /// </summary>
     /// <param name="element">The node.</param>
@@ -823,6 +1030,40 @@ public static partial class ElementExtensions
         ArgumentNullException.ThrowIfNull(state);
         element.TreeOrThrow().SetScrollState(element.Node, state);
         return element;
+    }
+
+    /// <summary>
+    /// Pins the node in its parent scroll container (design §13.1, "The scroll group"): it is placed by the sides given against
+    /// the container's inner border edge, which holds the scrollbars' room, adds nothing to the range the container scrolls, and
+    /// is drawn and hit over the content without moving with it. A wheel over it still reaches the container. The sides are those
+    /// of <see cref="Absolute"/>: a side that is <see langword="null"/> is <c>auto</c>, and the sides are physical. With both sides
+    /// of an axis <c>auto</c>, the node starts at the inner border edge. On a parent that does not scroll the mark does nothing,
+    /// and the node is placed as <see cref="Absolute"/> places it. A virtualized list's box lays out its rows alone and takes no
+    /// pinned child.
+    /// </summary>
+    /// <param name="element">The child of a scroll container.</param>
+    /// <param name="left">The distance of the node's left side from the container's inner border edge, a finite number, or
+    /// <see langword="null"/>.</param>
+    /// <param name="top">The distance of the node's top side from the container's inner border edge, a finite number, or
+    /// <see langword="null"/>.</param>
+    /// <param name="right">The distance of the node's right side from the container's inner border edge, a finite number, or
+    /// <see langword="null"/>.</param>
+    /// <param name="bottom">The distance of the node's bottom side from the container's inner border edge, a finite number, or
+    /// <see langword="null"/>.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentOutOfRangeException">A side is not <see langword="null"/> and not a finite number.</exception>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread.</exception>
+    [UiThreadOnly]
+    public static Element Pinned(this Element element, float? left = null, float? top = null, float? right = null, float? bottom = null)
+    {
+        UiThread.VerifyAccess();
+        var inset = new EdgeInsets<LengthPercentageAuto>(
+            InsetSide(left, nameof(left)),
+            InsetSide(top, nameof(top)),
+            InsetSide(right, nameof(right)),
+            InsetSide(bottom, nameof(bottom))
+        );
+        return Layout(element, style => style with { Position = Position.Absolute, Pinned = true, Inset = inset });
     }
 
     /// <summary>
@@ -1309,6 +1550,59 @@ public static partial class ElementExtensions
     }
 
     /// <summary>
+    /// Fills an empty box with a row for each item of a list signal, as
+    /// <see cref="For{T, TKey}(Element, IReadOnlySignal{IReadOnlyList{T}}, Func{T, TKey}, Func{IReadOnlySignal{T}, Element})"/> does,
+    /// with the list's keys. A splice makes, removes, and moves only the rows of its range; the rows of keys removed in a batch are
+    /// kept until it ends, so that a key put back in the same batch keeps its row (design §2.7 and §3.4, "並びの一部の差し替え").
+    /// </summary>
+    /// <typeparam name="T">The type of an item.</typeparam>
+    /// <typeparam name="TKey">The type of an item's key.</typeparam>
+    /// <param name="container">The box, with no child.</param>
+    /// <param name="items">The items.</param>
+    /// <param name="render">Makes a row from its item's signal: a node of the box's tree with no parent. A render that throws, or
+    /// that returns a node the box cannot take, is reported to <see cref="ErrorReporting"/>, and its row is the error node (design
+    /// §2.2.2, "未処理の例外の行き先").</param>
+    /// <returns>The box, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentException">The box has children, or a <c>For</c> fills it already.</exception>
+    /// <exception cref="InvalidOperationException">There is no current scope.</exception>
+    public static Element For<T, TKey>(this Element container, ListSignal<T, TKey> items, Func<IReadOnlySignal<T>, Element> render)
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        ArgumentNullException.ThrowIfNull(render);
+        StartFor(container, items, items.Key);
+        ForSpliceBlock<T, TKey>.Create(container.Tree!, container.Node, items, render, null);
+        return container;
+    }
+
+    /// <summary>
+    /// Fills an empty box with a row for each item of a list signal, as
+    /// <see cref="For{T, TKey}(Element, ListSignal{T, TKey}, Func{IReadOnlySignal{T}, Element})"/> does, and gives each row the
+    /// signal of its place in the items too. A splice sets the place of every row after it.
+    /// </summary>
+    /// <typeparam name="T">The type of an item.</typeparam>
+    /// <typeparam name="TKey">The type of an item's key.</typeparam>
+    /// <param name="container">The box, with no child.</param>
+    /// <param name="items">The items.</param>
+    /// <param name="render">Makes a row from its item's signal and its place's signal.</param>
+    /// <returns>The box, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentException">The box has children, or a <c>For</c> fills it already.</exception>
+    /// <exception cref="InvalidOperationException">There is no current scope.</exception>
+    public static Element For<T, TKey>(
+        this Element container,
+        ListSignal<T, TKey> items,
+        Func<IReadOnlySignal<T>, IReadOnlySignal<int>, Element> render
+    )
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        ArgumentNullException.ThrowIfNull(render);
+        StartFor(container, items, items.Key);
+        ForSpliceBlock<T, TKey>.Create(container.Tree!, container.Node, items, null, render);
+        return container;
+    }
+
+    /// <summary>
     /// Fills an empty box that scrolls along one axis with rows for the items it shows, and keeps only those (design §3.4, "The
     /// shape of P02e"): the rows in the viewport, and those within <see cref="VirtualOptions.CacheExtent"/> before and after it,
     /// which are laid out but not drawn. A row is found again by its item's key, as <c>For</c> finds it, and is made in a scope of
@@ -1347,6 +1641,81 @@ public static partial class ElementExtensions
         where TKey : notnull
     {
         ArgumentNullException.ThrowIfNull(render);
+        options ??= new VirtualOptions();
+        UiTree tree = StartVirtual(container, items, key, options, ref state, out bool horizontal);
+        if (options.Loop || options.ViewportRows > 0)
+        {
+            LoopBlock.Create(tree, container.Node, items, key, render, state, options, horizontal);
+        }
+        else
+        {
+            VirtualBlock<T, TKey>.Create(tree, container.Node, items, key, render, state, options, horizontal);
+        }
+
+        return container;
+    }
+
+    /// <summary>
+    /// Fills an empty box that scrolls along one axis with rows for the items of a list signal it shows, as
+    /// <see cref="VirtualFor{T, TKey}(Element, IReadOnlySignal{IReadOnlyList{T}}, Func{T, TKey}, Func{IReadOnlySignal{T}, Element}, VirtualListState?, VirtualOptions?)"/>
+    /// does, with the list's keys. A splice of the list costs in proportion to the rows it changes: the rows after it move, the rows
+    /// it removes go when the batch ends unless the same batch puts their keys back, and the row at the viewport's start stays in place
+    /// (design §3.4, "並びの一部の差し替え"). With <see cref="VirtualOptions.Loop"/> or <see cref="VirtualOptions.ViewportRows"/>, every row
+    /// is made once, as the other overload makes them, and a change of the list reads the whole list.
+    /// </summary>
+    /// <typeparam name="T">The type of an item.</typeparam>
+    /// <typeparam name="TKey">The type of an item's key.</typeparam>
+    /// <param name="container">The box: with no child, and with exactly one axis that scrolls (<see cref="Overflow.Hidden"/> or
+    /// <see cref="Overflow.Scroll"/>).</param>
+    /// <param name="items">The items.</param>
+    /// <param name="render">Makes a row from its item's signal: a node of the box's tree with no parent. A render that throws, or
+    /// that returns a node the box cannot take, is reported to <see cref="ErrorReporting"/>, and its row is the error node (design
+    /// §2.2.2, "未処理の例外の行き先").</param>
+    /// <param name="state">The list's state, which the app reads and moves; with <see langword="null"/>, one with the box's scroll
+    /// state, or a new one.</param>
+    /// <param name="options">How the rows are made; with <see langword="null"/>, the defaults.</param>
+    /// <returns>The box, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentException">The box has children, a <c>For</c> fills it already, or it does not scroll along exactly
+    /// one axis; or the options loop the rows (<see cref="VirtualOptions.Loop"/>) with a <see cref="VirtualOptions.StickyParent"/>
+    /// or an <see cref="VirtualOptions.AccessibleParent"/>.</exception>
+    /// <exception cref="InvalidOperationException">There is no current scope.</exception>
+    [UiThreadOnly]
+    public static Element VirtualFor<T, TKey>(
+        this Element container,
+        ListSignal<T, TKey> items,
+        Func<IReadOnlySignal<T>, Element> render,
+        VirtualListState? state = null,
+        VirtualOptions? options = null
+    )
+        where TKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(items);
+        ArgumentNullException.ThrowIfNull(render);
+        options ??= new VirtualOptions();
+        UiTree tree = StartVirtual(container, items, items.Key, options, ref state, out bool horizontal);
+        if (options.Loop || options.ViewportRows > 0)
+        {
+            // A list whose rows loop, or a picker's column, makes every row once and reads the whole list (LoopBlock).
+            LoopBlock.Create(tree, container.Node, items, items.Key, render, state, options, horizontal);
+        }
+        else
+        {
+            VirtualBlock<T, TKey>.Create(tree, container.Node, items, render, state, options, horizontal);
+        }
+
+        return container;
+    }
+
+    // Checks the box of a virtualized list and makes it one: its layout, its gap, and its list state.
+    private static UiTree StartVirtual<T, TKey>(
+        Element container,
+        IReadOnlySignal<IReadOnlyList<T>> items,
+        Func<T, TKey> key,
+        VirtualOptions options,
+        [System.Diagnostics.CodeAnalysis.NotNull] ref VirtualListState? state,
+        out bool horizontal
+    )
+    {
         UiTree tree = container.TreeOrThrow();
         LayoutStyle style = tree.Nodes.GetRef(container.Node).Layout.Style;
         bool scrollsX = style.OverflowX >= XylemUI.Overflow.Hidden;
@@ -1375,17 +1744,8 @@ public static partial class ElementExtensions
             tree.SetScrollState(container.Node, state.Scroll);
         }
 
-        options ??= new VirtualOptions();
-        if (options.Loop || options.ViewportRows > 0)
-        {
-            LoopBlock.Create(tree, container.Node, items, key, render, state, options, scrollsX);
-        }
-        else
-        {
-            VirtualBlock<T, TKey>.Create(tree, container.Node, items, key, render, state, options, scrollsX);
-        }
-
-        return container;
+        horizontal = scrollsX;
+        return tree;
     }
 
     /// <summary>
@@ -1780,4 +2140,11 @@ public static partial class ElementExtensions
         float.IsFinite(length) && length >= 0
             ? length
             : throw new ArgumentOutOfRangeException(name, length, "A length is a finite number at or above 0.");
+
+    // One side of Absolute or Pinned: a length in logical pixels, or auto for null.
+    private static LengthPercentageAuto InsetSide(float? value, string name) =>
+        value is { } pixels ? LengthPercentageAuto.Px(CheckFinite(pixels, name)) : LengthPercentageAuto.Auto;
+
+    private static float CheckFinite(float length, string name) =>
+        float.IsFinite(length) ? length : throw new ArgumentOutOfRangeException(name, length, "A length is a finite number.");
 }

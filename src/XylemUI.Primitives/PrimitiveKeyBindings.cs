@@ -170,6 +170,11 @@ public static class PrimitiveKeyBindings
     public const string TabsContext = "Tabs";
 
     /// <summary>
+    /// The context of a page stack's box (<see cref="Primitive.PageStack"/>), which holds its pages.
+    /// </summary>
+    public const string PageStackContext = "PageStack";
+
+    /// <summary>
     /// The context of a split view's splitter; a splitter between panes side by side also has <see cref="HorizontalContext"/>, so
     /// that the left and the right arrows move it.
     /// </summary>
@@ -232,6 +237,15 @@ public static class PrimitiveKeyBindings
         AddListBox(keymap);
         AddTabs(keymap);
         AddSplitter(keymap);
+        AddPageStack(keymap);
+    }
+
+    // The rows of a page stack (design §13.1, "The page stack", "Keys"): Alt+Left and the browser's back key go back, as zed's pane
+    // does (assets/keymaps/default-windows.json lines 516 and 518) and Avalonia's NavigationPage (Page/NavigationPage.cs line 2163).
+    private static void AddPageStack(Keymap keymap)
+    {
+        _ = keymap.Bind("alt-left", new PageStackActions.GoBack(), PageStackContext);
+        _ = keymap.Bind("back", new PageStackActions.GoBack(), PageStackContext);
     }
 
     // The rows of a split view's splitter (design §13.1, "The container group", "Keys"): the two arrows along its move, the other

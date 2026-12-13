@@ -206,10 +206,26 @@ public static unsafe class Win32MessageLoop
         }
     }
 
+    /// <summary>
+    /// Queues a callback on the UI thread's queue from any thread: what the OS calls on a thread of its own posts through it, as
+    /// WinUI's handler of <c>AutoHideScrollBarsChanged</c> posts to its dispatcher (design §2.12). Does nothing before the UI thread
+    /// has made its queue, which the host does when it is made.
+    /// </summary>
+    /// <param name="callback">The callback, run on the UI thread in a batch of its own.</param>
+    /// <param name="state">The object passed to <paramref name="callback"/>.</param>
+    internal static void PostFromAnyThread(SendOrPostCallback callback, object? state) =>
+        Volatile.Read(ref _dispatcher)?.PostCallback(callback, state);
+
     private static UiDispatcher GetDispatcher()
     {
         UiThread.VerifyAccess();
-        return _dispatcher ??= new UiDispatcher(Wake);
+        if (_dispatcher is null)
+        {
+            // Written whole before another thread can read it (PostFromAnyThread).
+            Volatile.Write(ref _dispatcher, new UiDispatcher(Wake));
+        }
+
+        return _dispatcher;
     }
 
     private static Win32FrameScheduler GetFrameScheduler()

@@ -161,6 +161,8 @@ python -I benchmarks/XylemUI.E2E/mapgroups.py <before.map.xml> <after.map.xml> "
 
 ## NativeAOT の実行ファイル
 
+この節の表は、どれも `094873f0` に場面を足した作業木（上の「再現」）で測った値である。PR #1150 と行 L15 を取り込んだ `e3baacc7`（上の「マージした先頭での値」）では測り直していない。マージの後に測り直したのは、時間と割り当てと回数だけである。
+
 E2E は、ギャラリーの外の実行ファイルである。前は、同じ作業木から `Program.cs` の `datepicker` の行を除いて発行した。これで CalendarDatePicker と Calendar を呼ぶ所が無くなり、両方が刈り込まれる。後は、上の場面を入れたものである。発行の警告は、前も後も 0 だった。
 
 | | 前 | 後 | 差 | ILC の map の差 |

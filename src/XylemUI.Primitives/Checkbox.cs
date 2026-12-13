@@ -28,6 +28,23 @@ public static partial class Primitive
     }
 
     /// <summary>
+    /// Makes a check box of two states, as <see cref="Checkbox(Element, Signal{bool})"/> does, that a press on a focusable node
+    /// inside it, or on a node inside one, does not turn: Fluent v9's selectable card, which does not turn at a press on a button
+    /// in it (design §13.1, "Card", "中の部品の押下").
+    /// </summary>
+    /// <param name="content">The content: a node of the current tree with no parent.</param>
+    /// <param name="isChecked">Whether it is checked, written both ways.</param>
+    /// <returns>The check box.</returns>
+    /// <exception cref="InvalidOperationException">No window's root function is running, or there is no current scope.</exception>
+    /// <exception cref="ArgumentException">The content is no node, is of another tree, or has a parent.</exception>
+    internal static Element CheckboxOverFocusables(Element content, Signal<bool> isChecked)
+    {
+        ArgumentNullException.ThrowIfNull(isChecked);
+        RequireScope(nameof(Checkbox));
+        return new CheckboxState(content, isChecked, null, threeState: false, passesFocusables: true).Element;
+    }
+
+    /// <summary>
     /// Makes a check box whose value can be mixed (design §13.1, "Checkbox"): <see langword="null"/> is mixed. With
     /// <see cref="CheckboxOptions.ThreeState"/>, the user turns it unchecked, checked, mixed, and unchecked again, and the plus,
     /// equals, and minus keys do nothing; without it, the user turns it between unchecked and checked, and a press from mixed checks
@@ -55,11 +72,12 @@ public static partial class Primitive
         private readonly UiTree _tree;
         private readonly NodeHandle _node;
 
-        public CheckboxState(Element content, Signal<bool>? two, Signal<bool?>? three, bool threeState)
+        public CheckboxState(Element content, Signal<bool>? two, Signal<bool?>? three, bool threeState, bool passesFocusables = false)
         {
             (_two, _three, _threeState) = (two, three, threeState);
-            Element box = Box(content).Focusable().OnClick(Turn);
+            Element box = Box(content).Focusable();
             (_tree, _node) = (box.Tree!, box.Node);
+            _ = passesFocusables ? box.On(PointerEventKind.Click, EventPhase.Bubble, PressOverFocusables) : box.OnClick(Turn);
 
             // An access text in the content turns the value, as a press does (design §13.1, "Access keys").
             RegisterHost(_tree, _node, ButtonHost.Instance);
@@ -71,6 +89,21 @@ public static partial class Primitive
 
         // The value as three states: true, false, or null for mixed.
         private bool? Value => _two is { } two ? two.Get() : _three!.Get();
+
+        // A press turns the value unless it is on a focusable node inside the box or on a node inside one (Fluent v9's
+        // shouldRestrictTriggerAction, useCard.ts lines 62 to 77).
+        private void PressOverFocusables(in PointerEvent e)
+        {
+            for (NodeHandle at = e.TargetNode; !at.IsNone && at != _node; at = _tree.Nodes.GetRef(at).Parent)
+            {
+                if (_tree.Nodes.GetRef(at).Input is { Focusable: true })
+                {
+                    return;
+                }
+            }
+
+            Turn();
+        }
 
         // A press, Space, and the access key turn the value: with three states unchecked, checked, mixed; with two, mixed checks it.
         private void Turn()

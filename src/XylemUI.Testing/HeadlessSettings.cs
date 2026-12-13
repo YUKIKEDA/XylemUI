@@ -50,6 +50,12 @@ internal sealed class HeadlessSettings(HeadlessOptions options) : IPlatformSetti
     /// </remarks>
     public KeyboardRepeat KeyboardRepeat { get; private set; } = options.KeyboardRepeat;
 
+    /// <inheritdoc/>
+    /// <remarks>
+    /// <see cref="HeadlessOptions.AutoHideScrollBars"/> at the start.
+    /// </remarks>
+    public bool AutoHideScrollBars { get; private set; } = options.AutoHideScrollBars;
+
     /// <summary>
     /// Sets the OS's languages; tells the change when the list differs from the one before, in its tags or their order.
     /// </summary>
@@ -103,6 +109,19 @@ internal sealed class HeadlessSettings(HeadlessOptions options) : IPlatformSetti
         {
             KeyboardRepeat = value;
             Changed?.Invoke(PlatformSettingsChanges.KeyboardRepeat);
+        }
+    }
+
+    /// <summary>
+    /// Sets whether the OS hides the scroll bars; tells the change when the value differs from the one before.
+    /// </summary>
+    /// <param name="value">Whether the scroll bars hide.</param>
+    public void SetAutoHideScrollBars(bool value)
+    {
+        if (value != AutoHideScrollBars)
+        {
+            AutoHideScrollBars = value;
+            Changed?.Invoke(PlatformSettingsChanges.AutoHideScrollBars);
         }
     }
 }

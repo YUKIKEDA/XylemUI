@@ -19,6 +19,26 @@ public static class Signal
         UiThread.VerifyAccess();
         return new Signal<T>(value, comparer);
     }
+
+    /// <summary>
+    /// Creates a list signal that holds <paramref name="items"/> and replaces a part of itself at a cost in proportion to the rows
+    /// it changes (design §3.4, "並びの一部の差し替え").
+    /// </summary>
+    /// <typeparam name="T">The type of the items.</typeparam>
+    /// <typeparam name="TKey">The type of the keys.</typeparam>
+    /// <param name="items">The first items.</param>
+    /// <param name="key">Returns an item's key; no two items of the list may have equal keys. It may be called more than once for an item.</param>
+    /// <returns>The new list signal.</returns>
+    /// <exception cref="ArgumentNullException"><paramref name="key"/> is <see langword="null"/>.</exception>
+    /// <exception cref="InvalidOperationException">The calling thread is not the UI thread, or two of <paramref name="items"/> have equal keys.</exception>
+    [UiThreadOnly]
+    public static ListSignal<T, TKey> CreateList<T, TKey>(ReadOnlySpan<T> items, Func<T, TKey> key)
+        where TKey : notnull
+    {
+        UiThread.VerifyAccess();
+        ArgumentNullException.ThrowIfNull(key);
+        return new ListSignal<T, TKey>(items, key);
+    }
 }
 
 /// <summary>

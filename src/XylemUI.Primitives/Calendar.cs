@@ -248,10 +248,23 @@ public static partial class Primitive
         // popup then (design §13.1, "CalendarDatePicker", "開閉"). The arrows with Shift, which reach a range, do not run it.
         public Action? OnChosen { get; init; }
 
+        // The start a date picker read alone from its field before it opened (design §13.1, "欄"): while the range is that day
+        // alone, the calendar waits for the press that ends it, as after a press on the start (PR #1003's question 6).
+        public DateOnly? AwaitingEndFrom { get; init; }
+
+        // What runs before the calendar writes a range: the first day of the range while it waits for the press that ends it, or
+        // null. A date picker leaves its end field empty while the calendar waits (design §13.1, "欄").
+        public Action<DateOnly?>? OnAwaitingEnd { get; init; }
+
         public Element Build(Signal<DateOnly?>? single = null, Signal<DateRange?>? range = null, Signal<IReadOnlySet<DateOnly>>? multiple = null)
         {
             RequireScope(nameof(Calendar));
             (_single, _range, _multiple) = (single, range, multiple);
+            if (AwaitingEndFrom is { } from && range?.Peek() == new DateRange(from, from))
+            {
+                (_anchor, _awaitingEnd, _written) = (from, true, range.Peek());
+            }
+
             _owner = Scope.Current;
             _locale = Localization.Data.Use();
             _strings = PrimitiveStrings.Use();
@@ -1192,6 +1205,7 @@ public static partial class Primitive
         private void WriteRange(DateRange range)
         {
             _written = range;
+            OnAwaitingEnd?.Invoke(_awaitingEnd ? _anchor : null);
             _range!.Set(range);
         }
 
