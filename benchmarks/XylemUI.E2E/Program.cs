@@ -75,7 +75,8 @@
 //   image-scroll [frames]      the 100 images of design §11.3 scrolled under the default limits of the image cache: the frame's
 //                              CPU time, the bytes allocated, and the cache's counts (row IM1, 3a)
 //   listbox                    no window: a list box of 10,000 items, and one in 100 groups: the arrows', typing's, the band's,
-//                              and the staying headers' steps, timed by stage, with their bytes (row B4, ListBoxCost.cs)
+//                              and the staying headers' steps, timed by stage, with their bytes (row B4, ListBoxCost.cs); with
+//                              --a11y, the lists in groups with the accessibility tree, its update a stage of its own
 //   tree                       no window: trees of 11,000 rows, of a node with 10,000 children, and 10 deep: the keys', the open
 //                              nodes' set's, the checks', and the staying ancestors' steps, timed by stage, with their bytes
 //                              (row B4, TreeCost.cs)
@@ -322,7 +323,7 @@ return scenario switch
         drawn: Option("--drawn", 0)
     ),
     "menu" => MenuCost.Run(),
-    "listbox" => ListBoxCost.Run(),
+    "listbox" => ListBoxCost.Run(accessibility: args.Contains("--a11y")),
     "tree" => args.Length > 1 ? TreeCost.Run(args[1], Number(2, 1)) : TreeCost.Run(),
     "dialog" => args.Length > 2 && args[1] == "--count" ? DialogCost.Count(args[2], Number(3, 1_000)) : DialogCost.Run(),
     "prompt" => args.Length > 2 && args[1] == "--count" ? PromptCost.Count(args[2], Number(3, 1_000)) : PromptCost.Run(),

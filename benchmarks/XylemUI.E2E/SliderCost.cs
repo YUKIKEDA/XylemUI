@@ -126,7 +126,8 @@ internal static class SliderCost
         // One move of a drag on the slider: a press every 50 moves, then moves of 3 px over x 20 to 278, back to 20 at the end.
         public void Drag() => DragAt(10, 258);
 
-        // One move of a drag of the range slider's end thumb, over x 190 to 286 (the values 60 to 95).
+        // One move of a drag of the range slider's end thumb, over x 190 to 283 (the values the report's range_drag_range_end_min and
+        // range_drag_range_end_max give: the thumb moves by the pointer's offset from where it was grabbed, Slider's _grab).
         public void RangeDrag() => DragAt(30, 96, from: 190);
 
         // A new size of the window's root, 420 or 440 wide in turn, which asks for a layout: the next frame lays the tree out (the
@@ -196,13 +197,21 @@ internal static class SliderCost
             int layouts = _layouts;
             int changes = _changes;
             int builds = _frames.MainBuilds;
+            double low = double.MaxValue;
+            double high = double.MinValue;
             long before = GC.GetAllocatedBytesForCurrentThread();
             for (int i = 0; i < Frames; i++)
             {
                 Frame(input);
+
+                // The range slider's end value the frame shows, which the record gives for its drag (no allocation, a struct read).
+                double end = _range.Peek().End;
+                (low, high) = (Math.Min(low, end), Math.Max(high, end));
             }
 
             long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+            report.Number(prefix + "range_end_min", low);
+            report.Number(prefix + "range_end_max", high);
             report.Number(prefix + "bytes_per_frame", (double)bytes / Frames);
             report.Number(prefix + "layouts", _layouts - layouts);
             report.Number(prefix + "value_changes", _changes - changes);
