@@ -93,6 +93,11 @@ public sealed class FieldContext
     internal void Submitted() => OnSubmitted?.Invoke();
 
     /// <summary>
+    /// Gets a value indicating whether a part can attach its node now: the field is being made and no part attached one.
+    /// </summary>
+    internal bool CanAttach => !_built && _target.IsNone;
+
+    /// <summary>
     /// Marks the field made: a part made later attaches no node and reports no error to it.
     /// </summary>
     internal void Built() => _built = true;

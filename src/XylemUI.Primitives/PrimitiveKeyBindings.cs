@@ -115,6 +115,22 @@ public static class PrimitiveKeyBindings
     public const string DateTimeFieldContext = "DateTimeField";
 
     /// <summary>
+    /// The context of a date picker's field, whose keys open its columns.
+    /// </summary>
+    public const string PickerFieldContext = "PickerField";
+
+    /// <summary>
+    /// The context of a column of a date or a time picker's popup, whose keys move its value (a row, a page, or to an end) and move
+    /// between the columns.
+    /// </summary>
+    public const string PickerColumnContext = "PickerColumn";
+
+    /// <summary>
+    /// The context of the popup of a date or a time picker, whose keys close it and take Tab past its ends.
+    /// </summary>
+    public const string PickerPopupContext = "PickerPopup";
+
+    /// <summary>
     /// The context of a list box's node, which holds its rows; a list whose rows run across also has <see cref="HorizontalContext"/>.
     /// </summary>
     public const string ListBoxContext = "ListBox";
@@ -123,6 +139,12 @@ public static class PrimitiveKeyBindings
     /// The name a list whose rows run across adds to its context, so that the left and the right arrows move in it.
     /// </summary>
     public const string HorizontalContext = "horizontal";
+
+    /// <summary>
+    /// The name a tree adds to <see cref="ListBoxContext"/>: its rows take the list's keys, and the left and the right arrows close and
+    /// open its nodes.
+    /// </summary>
+    public const string TreeContext = "tree";
 
     /// <summary>
     /// The context of a tab strip's node, which holds its tabs; a strip whose tabs run across also has <see cref="HorizontalContext"/>,
@@ -140,6 +162,12 @@ public static class PrimitiveKeyBindings
     /// The context of the root of a set of tabs (<see cref="Primitive.Tabs"/>), which holds its strip and its content.
     /// </summary>
     public const string TabsContext = "Tabs";
+
+    /// <summary>
+    /// The context of a split view's splitter; a splitter between panes side by side also has <see cref="HorizontalContext"/>, so
+    /// that the left and the right arrows move it.
+    /// </summary>
+    public const string SplitterContext = "Splitter";
 
     /// <summary>
     /// Adds the default rows of the parts.
@@ -193,9 +221,27 @@ public static class PrimitiveKeyBindings
         AddSwatchPicker(keymap);
         AddCalendar(keymap);
         AddDatePicker(keymap);
+        AddRollingPicker(keymap);
         AddDateTimeField(keymap);
         AddListBox(keymap);
         AddTabs(keymap);
+        AddSplitter(keymap);
+    }
+
+    // The rows of a split view's splitter (design §13.1, "The container group", "Keys"): the two arrows along its move, the other
+    // two left to the ancestors; Home and End; Enter, which collapses; and Escape, which ends a drag.
+    private static void AddSplitter(Keymap keymap)
+    {
+        const string Across = SplitterContext + " && " + HorizontalContext;
+        const string Down = SplitterContext + " && !" + HorizontalContext;
+        _ = keymap.Bind("left", new SplitterActions.MoveBackward(), Across);
+        _ = keymap.Bind("right", new SplitterActions.MoveForward(), Across);
+        _ = keymap.Bind("up", new SplitterActions.MoveBackward(), Down);
+        _ = keymap.Bind("down", new SplitterActions.MoveForward(), Down);
+        _ = keymap.Bind("home", new SplitterActions.ToMinimum(), SplitterContext);
+        _ = keymap.Bind("end", new SplitterActions.ToMaximum(), SplitterContext);
+        _ = keymap.Bind("enter", new SplitterActions.ToggleCollapse(), SplitterContext);
+        _ = keymap.Bind("escape", new SplitterActions.CancelDrag(), SplitterContext);
     }
 
     // The rows of a tab strip and of a set of tabs (design §13.1, "The container group", "Keys"): the arrows along the strip, the
@@ -287,6 +333,34 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("shift-tab", new SelectActions.CloseAndFocusPrevious(), DatePickerPopupContext);
     }
 
+    // The rows of a date picker's field, and of the columns and the popup of a date or a time picker (design §13.1, "DatePicker と
+    // TimePicker", "キー" and "開閉"): the field opens on Enter and Space, and opens and closes on Alt+Down, Alt+Up, and F4, as a
+    // calendar date picker's (a time picker's field takes DatePickerContext's keys, its segments take Enter and Space); in a column
+    // Up and Down move one row and PageUp and PageDown four (Avalonia's DateTimePickerPanel.cs lines 365 to 387 at 12.1.4), Left and
+    // Right move between the columns, and Enter confirms. Alt+Up, Alt+Down, and F4 close the popup; Tab moves through it.
+    private static void AddRollingPicker(Keymap keymap)
+    {
+        _ = keymap.Bind("alt-up", new SelectActions.Toggle(), PickerFieldContext);
+        _ = keymap.Bind("alt-down", new SelectActions.Toggle(), PickerFieldContext);
+        _ = keymap.Bind("f4", new SelectActions.Toggle(), PickerFieldContext);
+        _ = keymap.Bind("enter", new SelectActions.Open(), PickerFieldContext);
+        _ = keymap.Bind("space", new SelectActions.Open(), PickerFieldContext);
+        _ = keymap.Bind("up", new MenuActions.SelectPrevious(), PickerColumnContext);
+        _ = keymap.Bind("down", new MenuActions.SelectNext(), PickerColumnContext);
+        _ = keymap.Bind("home", new MenuActions.SelectFirst(), PickerColumnContext);
+        _ = keymap.Bind("end", new MenuActions.SelectLast(), PickerColumnContext);
+        _ = keymap.Bind("pageup", new SelectActions.PageUp(), PickerColumnContext);
+        _ = keymap.Bind("pagedown", new SelectActions.PageDown(), PickerColumnContext);
+        _ = keymap.Bind("left", new MenuBarActions.Previous(), PickerColumnContext);
+        _ = keymap.Bind("right", new MenuBarActions.Next(), PickerColumnContext);
+        _ = keymap.Bind("enter", new MenuActions.Confirm(), PickerColumnContext);
+        _ = keymap.Bind("alt-up", new SelectActions.Toggle(), PickerPopupContext);
+        _ = keymap.Bind("alt-down", new SelectActions.Toggle(), PickerPopupContext);
+        _ = keymap.Bind("f4", new SelectActions.Toggle(), PickerPopupContext);
+        _ = keymap.Bind("tab", new SelectActions.CloseAndFocusNext(), PickerPopupContext);
+        _ = keymap.Bind("shift-tab", new SelectActions.CloseAndFocusPrevious(), PickerPopupContext);
+    }
+
     // The rows of a list box (design §13.1, "The list and data group", "Keys"): the arrows along the list, the ends, and the pages,
     // each alone, with Control (the focus only), with Shift (the range from the anchor), and with both (the range added), but the
     // pages, which take Shift alone; Space, Control+A, Enter, and Alt with the arrows along the list to move rows.
@@ -329,6 +403,13 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("alt-down", new ListActions.MoveNext(), Vertical);
         _ = keymap.Bind("alt-left", new ListActions.MovePrevious(), Horizontal);
         _ = keymap.Bind("alt-right", new ListActions.MoveNext(), Horizontal);
+
+        // A tree's nodes (design §13.1, "Keys"; the answer to question 40): the arrows across open and close them as APG's tree view
+        // does, and * opens the siblings, typed with Shift or not.
+        const string Tree = ListBoxContext + " && " + TreeContext;
+        _ = keymap.Bind("right", new TreeActions.Expand(), Tree);
+        _ = keymap.Bind("left", new TreeActions.Collapse(), Tree);
+        _ = keymap.Bind("*", new TreeActions.ExpandSiblings(), Tree);
     }
 
     // The rows of a rating (design §13.1, "The selection group", "Keys"): the arrows and the ends, with the slider's actions, as a

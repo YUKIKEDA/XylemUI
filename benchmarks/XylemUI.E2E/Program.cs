@@ -76,10 +76,16 @@
 //                              CPU time, the bytes allocated, and the cache's counts (row IM1, 3a)
 //   listbox                    no window: a list box of 10,000 items, and one in 100 groups: the arrows', typing's, the band's,
 //                              and the staying headers' steps, timed by stage, with their bytes (row B4, ListBoxCost.cs)
+//   tree                       no window: trees of 11,000 rows, of a node with 10,000 children, and 10 deep: the keys', the open
+//                              nodes' set's, the checks', and the staying ancestors' steps, timed by stage, with their bytes
+//                              (row B4, TreeCost.cs)
 //   menu                       a 10-item menu over the todo sample: the frame that opens it, and its key and hover frames (row P02d)
 //   menubar                    a 5-item menu bar over the todo sample: the frames that select it, move in it, open a menu, and switch menus (row P02d3)
 //   dialog                     a confirm dialog over 1,000 buttons: the frame that opens it, its steady, Tab, and motion frames, and ConfirmAsync (row B7)
 //   dialog --count <form> [n]  n rounds of the awaited or the declared dialog, for a trace that counts their objects (row B7)
+//   prompt                     PromptAsync and an about dialog over 1,000 buttons: the frames that open them, the steady, Tab, and
+//                              typing frames, and the rounds of PromptAsync and ConfirmAsync (row B7, PromptCost.cs)
+//   prompt --count <form> [n]  n rounds of PromptAsync, ConfirmAsync, or the about dialog, for a trace that counts their objects (row B7)
 //   datepicker                 a calendar date picker of one day, one of a range, and one whose days are empty boxes, over the
 //                              todo sample: the frames that open and close the calendar, in stages, with their bytes (row B12,
 //                              DatePickerCost.cs)
@@ -88,6 +94,9 @@
 //                              back with no popup (row B12)
 //   datetimefield              a segmented date and time field over the todo sample: the frames of its arrows, a digit, and Enter,
 //                              in stages, with their bytes (row B12, DateTimeFieldCost.cs)
+//   rollingpicker [--a11y-tree]  a date picker and a time picker over the todo sample: the frames that open and close their
+//                              popups and of Up and Down in each column, in stages, with their bytes; with --a11y-tree, with the
+//                              accessibility tree alone (row B12, RollingPickerCost.cs)
 //   button-make                1,000 headless buttons made in a scope and taken out with it: the microseconds and bytes of each (row B7)
 //   form                       100 labelled text fields as fields of a form with a validation, and as plain rows: making them,
 //                              a keystroke that runs a validation, and FormState.Validate (row B9, FormCost.cs); with --accesskit,
@@ -97,6 +106,8 @@
 //   tooltip                    a tooltip over the todo sample: the frame that shows it, and a move with it shown (row P02d2)
 //   popup-kinds                1,000 buttons with a standard popup and one that takes no focus of 10 nodes: the frames that open and
 //                              close each, hover and Tab with it open, and Tab, Esc, and F6 into and out of it (row PP1, PopupKindCost.cs)
+//   progress-ring              1,000 buttons with and without an indeterminate ring that turns each frame: the steady frame's time,
+//                              bytes, and list builds (row B6, ProgressRingCost.cs)
 //   candidates                 a field with a candidate list of 1,000 and one without: a keystroke's frame, the keys that move the
 //                              selected candidate, a composition's update, and the frames that open and close the list (row PP1,
 //                              CandidateCost.cs)
@@ -116,6 +127,20 @@
 //                              drags and keys, the bytes per frame with a drag's press and move frames apart, and the layouts
 //   viewbox                    a viewbox the window's width stretches, over 1,012 nodes of rows of text and boxes: the input,
 //                              layout, and frame stages of a resize, its bytes, and the layouts under the viewbox (row B3)
+//   height-factor [factor|height]  a settings screen of 3,122 nodes whose one section opens by its height factor through a signal
+//                              (factor) or by its height (height): the input, layout, and frame stages, the bytes, and the layouts
+//                              (row L14)
+//   splitview                  a split view's drag over two panes of 5,000 nodes, and its arrow, Enter, and window resize over three
+//                              panes, one keeping pixels: the input, layout, watcher, and frame stages, the bytes, and the layouts
+//                              (row B3, SplitViewCost.cs)
+//   navigation                 no window: a row that reads its own size and changes its pane at two widths, over 1,000 nodes of
+//                              rows of text and boxes: the stages and bytes of a resize inside a band, with and without the size,
+//                              of one that crosses a band, and of an effect that changes the tree after every layout (row B5);
+//                              `navigation nosize-first` runs the tree with no size first
+//   overflow                   no window: a toolbar of 20 commands that hides those that do not fit, in the Core mechanism (a) and in
+//                              the trial that writes the first that does not fit to a signal and lays out again (b): the input,
+//                              layout, second layout, and frame stages of resizes that hide and show commands and that keep them,
+//                              their bytes, and the layouts (row B5, OverflowCost.cs)
 //   touchpad                   a frame's poll of a hidden window's DirectManipulation viewport with no contact (row I1c)
 //   segment                    grapheme clusters and line break opportunities of a screen of text, per character (row T1)
 //   record-text                no window: the text of a record of each kind, the type's name in a NativeAOT publish and the
@@ -290,16 +315,24 @@ return scenario switch
         targetsInRows: args.Contains("--targets-in-rows"),
         outsideTargets: Option("--outside-targets", 0),
         outline: args.Contains("--tree"),
-        counts: args.Contains("--counts")
+        counts: args.Contains("--counts"),
+        accessText: args.Contains("--access-text"),
+        tableRows: args.Contains("--table-rows"),
+        focusableBox: Option("--focusable-box", 0),
+        drawn: Option("--drawn", 0)
     ),
     "menu" => MenuCost.Run(),
     "listbox" => ListBoxCost.Run(),
+    "tree" => args.Length > 1 ? TreeCost.Run(args[1], Number(2, 1)) : TreeCost.Run(),
     "dialog" => args.Length > 2 && args[1] == "--count" ? DialogCost.Count(args[2], Number(3, 1_000)) : DialogCost.Run(),
+    "prompt" => args.Length > 2 && args[1] == "--count" ? PromptCost.Count(args[2], Number(3, 1_000)) : PromptCost.Run(),
     "datepicker" => args.Length > 1 && args[1] == "--close-parts" ? DatePickerCost.CloseParts(Number(2, 1_000))
     : args.Length > 2 && args[1] == "--opens" ? DatePickerCost.Profile(Number(2, 2_000))
     : DatePickerCost.Run(),
     "datetimefield" => DateTimeFieldCost.Run(),
+    "rollingpicker" => RollingPickerCost.Run(a11yTree: args.Contains("--a11y-tree")),
     "button-make" => ButtonMakeCost.Run(),
+    "text-edit" => TextEditCost.Run(),
     "form" => FormCost.Run(accessKit: args.Contains("--accesskit"), treeOnly: args.Contains("--a11y-tree")),
     "actions" => ActionCost.Run(),
     "keymap" => args.Contains("--first-pieces") ? KeymapCost.FirstPieces() : KeymapCost.Run(countFaults: !args.Contains("--no-faults")),
@@ -309,6 +342,7 @@ return scenario switch
     "tooltip" => TooltipCost.Run(),
     "hovercard" => HoverCardCost.Run(),
     "popup-kinds" => PopupKindCost.Run(),
+    "progress-ring" => ProgressRingCost.Run(ringFirst: args.Contains("--ring-first")),
     "candidates" => CandidateCost.Run(),
     "button-press" => ButtonPressCost.Run(),
     "segmented-arrow" => SegmentedArrowCost.Run(),
@@ -320,6 +354,10 @@ return scenario switch
     "slider" => SliderCost.Run(),
     "selection" => SelectionCost.Run(),
     "viewbox" => ViewboxCost.Run(),
+    "height-factor" => HeightFactorCost.Run(args.Length > 1 ? args[1] : "factor"),
+    "splitview" => SplitViewCost.Run(),
+    "navigation" => NavigationCost.Run(args.Length > 1 && args[1] == "nosize-first"),
+    "overflow" => OverflowCost.Run(),
     "animations" => AnimationCost.Run(),
     "frames-heavy" => Frames.Run(Number(2, 120), heavy: Number(1, 20_000), warp: false),
     "event-latency" => EventLatency.Run(Number(1, 100), External.Option(args, "--presentmon")),

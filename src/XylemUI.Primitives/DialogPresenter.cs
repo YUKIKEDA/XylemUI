@@ -44,32 +44,59 @@ public abstract class DialogPresenter
     /// </summary>
     public virtual DialogOptions? Dialog => null;
 
-    // The presenter with no look.
+    // The presenter with no look: the title, the message and the content in a box that scrolls, and the buttons, in a column (design
+    // §13.1, "Size": the title and the buttons stay, and the rest scrolls).
     private sealed class PlainPresenter : DialogPresenter
     {
         public override Element Surface(DialogSurface surface)
         {
-            Span<Element> parts = new Element[4];
+            Span<Element> parts = new Element[3];
             int count = 0;
             if (surface.Title is { } title)
             {
                 parts[count++] = Primitive.DialogTitle(title);
             }
 
-            if (surface.Message is { } message)
+            if (surface.Message is not null || surface.Content is not null)
             {
-                parts[count++] = Primitive.DialogDescription(message);
-            }
-
-            if (surface.Content is { } content)
-            {
-                parts[count++] = content;
+                parts[count++] = Scrolled(surface.Message, surface.Content);
             }
 
             parts[count++] = surface.Buttons;
-            return Column(parts[..count]);
+            return Shrinking(Column(parts[..count]));
         }
 
         public override Element Button(DialogButtonLook button, Action onClick) => Primitive.Button(button.Label, onClick);
+
+        // The message and the content in a box that scrolls down. While it can scroll, it takes the focus, so that the keys scroll it
+        // (design §7, "Keyboard scrolling"); while it cannot, it does not, so that the first focus stays the dialog's ("The first
+        // focus").
+        private static Element Scrolled(Element? message, Element? content)
+        {
+            Span<Element> parts = new Element[2];
+            int count = 0;
+            if (message is { } text)
+            {
+                parts[count++] = Primitive.DialogDescription(text);
+            }
+
+            if (content is { } made)
+            {
+                parts[count++] = made;
+            }
+
+            var state = new ScrollState();
+            Element box = Shrinking(ScrollView(Column(parts[..count]), state));
+            _ = Effect.Create(() => box.Focusable(state.MaxOffset.Get().Y > 0));
+            return box;
+        }
+
+        // A box whose height may go below its content's, inside the surface's column.
+        private static Element Shrinking(Element element)
+        {
+            UiTree tree = element.Tree!;
+            tree.SetStyle(element.Node, tree.Nodes.GetRef(element.Node).Layout.Style with { MinHeight = Length.Px(0) });
+            return element;
+        }
     }
 }
