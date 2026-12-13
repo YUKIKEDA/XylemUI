@@ -134,5 +134,8 @@
   "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
   "dateOutOfRangeError": "{date} は範囲（{min}〜{max}）の外です。",
   "dateDisabledError": "この日付は選べません。",
-  "fieldRequiredError": "この項目は必須です。"
+  "fieldRequiredError": "この項目は必須です。",
+  "progressIndeterminateLabel": "不定",
+  "progressPausedLabel": "一時停止",
+  "progressErrorLabel": "エラー"
 }

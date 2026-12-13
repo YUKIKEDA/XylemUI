@@ -172,5 +172,11 @@
   "dateDisabledError": "This date can't be chosen.",
   "@dateDisabledError": {"description": "The error of a date field whose date is one the app disabled, or of a range over such a date, which the form field around it shows and assistive technology reads (design §13.1, \"日付と時刻の組\", \"誤り\")."},
   "fieldRequiredError": "This field is required.",
-  "@fieldRequiredError": {"description": "The error a field's validation finds in an empty value of a field that needs one, which the field shows and assistive technology reads (design §13.1, \"文字の入力の組\", \"必須\")."}
+  "@fieldRequiredError": {"description": "The error a field's validation finds in an empty value of a field that needs one, which the field shows and assistive technology reads (design §13.1, \"文字の入力の組\", \"必須\")."},
+  "progressIndeterminateLabel": "Busy",
+  "@progressIndeterminateLabel": {"description": "What assistive technology reads before the name of a progress that has no value: it is indeterminate (design §13.1, \"状態と知らせの組\", \"進み具合\"); WinUI's ProgressBarIndeterminateStatus."},
+  "progressPausedLabel": "Paused",
+  "@progressPausedLabel": {"description": "What assistive technology reads before the name of a paused progress (design §13.1, \"状態と知らせの組\", \"進み具合\"); WinUI's ProgressBarPausedStatus."},
+  "progressErrorLabel": "Error",
+  "@progressErrorLabel": {"description": "What assistive technology reads before the name of a progress in error (design §13.1, \"状態と知らせの組\", \"進み具合\"); WinUI's ProgressBarErrorStatus."}
 }

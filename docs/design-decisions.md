@@ -1102,16 +1102,7 @@ Rejected:
   - V2 で見えるスクロールバーを作る（3 つとも中身に重ねる別の部品。行 B10 で部品として作る。D14 の Grill で §13.1 の表が B10 に置いた）
 
 Decision（行 B10、Grill の 12 巡目、Issue #927）:
-  見えるスクロールバーは B10 の Primitives の部品で、箱の `ScrollState` を読み書きする。Core は棒を描かず、中身と一緒に動かない重ねる場所と、「スクロールした」の知らせを足す。棒は既定で OS の設定に従い（Windows の `UISettings.AutoHideScrollBars`）、アプリが棒ごとに選べる。棒は Tab で止まらず、a11y では役 ScrollBar の節を出す。
-
-Reason:
-  比べた 3 つとも、スクロールする箱は棒を描かず、棒は別の部品である（Flutter 3.47.8 の `packages/flutter/lib/src/widgets/scrollbar.dart` 2268〜2271 行目、Avalonia 12.1.4 の `src/Avalonia.Themes.Fluent/Controls/ScrollViewer.xaml` 46・49 行目、zed v1.25.3 の `crates/ui/src/components/scrollbar.rs` 105 行目の `WithScrollbar`）。部品にすれば、テーマが棒の見た目を被せられる（§13.1）。
-
-Rejected:
-  - Core のスクロールする箱が棒を描く（Core に部品を置かない（§13.1）規則に反し、テーマが棒の見た目を変えられない。比べた 3 つも箱では描かない。Grill の 12 巡目、Issue #927）
-  - OS の設定を読まず、いつも重ねて隠す（Flutter 3.47.8 と Avalonia 12.1.4 は読まない。どちらのリポジトリにも `AutoHideScrollBars` の語が無い）（「常にスクロールバーを表示する」は Windows の a11y の設定で、従わないと、それを選んだ利用者にも隠れる棒を出す。zed v1.25.3 は `ShowScrollbar::System` で読む（`crates/ui/src/components/scrollbar.rs` 43〜54・327〜337 行目、`crates/gpui_windows/src/platform.rs` 1652 行目）。同じ Grill）
-  - 棒を Tab で止める（キーでのスクロールは箱が持つので、棒で止まると Tab の止まりが増えるだけになる。Avalonia 12.1.4 の `ScrollBar` は既定で `Focusable` が偽（`src/Avalonia.Controls/Primitives/ScrollBar.cs` 101 行目）、Flutter 3.47.8 の `widgets/scrollbar.dart` と zed v1.25.3 の `scrollbar.rs` にもフォーカスを取る所が無い。同じ Grill）
-  - 棒に a11y の節を出さない（Flutter 3.47.8 は `semanticsBuilder` を null にし（`packages/flutter/lib/src/widgets/scrollbar.dart` 846 行目）、zed v1.25.3 の `scrollbar.rs` に役の語が無い）（Avalonia 12.1.4 は `ScrollBarAutomationPeer` で ScrollBar の種類を出す（`src/Avalonia.Controls/Automation/Peers/ScrollBarAutomationPeer.cs` 18 行目）。役 ScrollBar は行 AX1 が入れた。同じ Grill）
+  見えるスクロールバーの決定と、退けた案は「スクロールの組（行 B10）」の節にまとめた。
 
 ---
 
@@ -1457,6 +1448,8 @@ Rejected（3 巡目）:
   - 測定を受けて `indexed_list` の形に変える（100 万行で区画の配列と区画の Fenwick 木（それぞれ約 125 KB）が LOH に入り、問い 9 と合わない。差し替えは B+ 木が 3〜43 倍速く、読みの遅れは 1 回 18〜208 ns で予算の 0.05 % 未満（`docs/benchmarks/p02e3-structure.md`）。問い 26）
   - `Set` で前の並びと中身を比べ、同じなら知らせない（比べるのが O(n) になる。Flutter の `ValueNotifier` も、値を差し替える時は等号で比べるだけで一覧の中身までは比べない、`packages/flutter/lib/src/foundation/change_notifier.dart` 559 行目。提案 A）
   - ツリーが開いた節の子孫の行を、公開の `Splice` に配列で渡して書く（見えている子孫が約 10,000 を越えるとその配列が LOH に入る。提案 B）
+Rejected（実装の PR #1312、[P1](https://github.com/YUKIKEDA/XylemUI/pull/1312#issuecomment-7665942014)）:
+  - ツリーの行の `ListSignal` も、ほかと同じくキーから葉への表を持つ（ツリーは節を節の表に持つので表が 2 つになり、1 万の子を開け閉めする歩の時間の約 25 % が表の引き・足し・消しだった。`docs/benchmarks/p02e3-list-signal.md`）
 
 ---
 
@@ -1895,9 +1888,44 @@ Rejected:
   - 設計の PR #1267 の問い A〜I で退けた形（https://github.com/YUKIKEDA/XylemUI/pull/1267#issuecomment-7648334849 ）: 一覧を開いている間、選んだタブの絵を開いた時の 1 回だけにする（Q18 の「選んだタブだけ毎回描く」と食い違う。問い A の (b)）。選んだタブを、部分木が変わったフレームだけ描き直す（Core に部分木ごとの変更の印が無く、新しく足すことになる。libadwaita は子の `invalidate-contents` で描き直す、`src/adw-tab-view.c` 1379〜1382 行目。問い A の (c)）。隠したタブを描くフレームだけ Scope を動かす（費用を測っていない。止めたまま描く形は 1 枚 約 0.96 ms と測った。問い B の (b)）。一度も選んでいないタブを、描くために作る（アプリのコードが走り、1 枚で 5 ms を超え 1.59 MB を割り当てる。問い C の (b)）。絵を 500 × 281 に収めて余白を付ける、または 500 × 281 で切り抜く（中身の区画が 16:9 でない時に、余白か欠けが出る。libadwaita は比から出す、`adw-tab-view.c` 1138〜1160 行目。問い D の (b)・(c)）。開いている間に窓の大きさか倍率が変わっても、開き直すまで絵を替えない（一覧を開いている間ずっと古い絵が出る。libadwaita は描き直す、同 1196〜1220・1231〜1236 行目。問い E の (b)）。開いた時に決めた順のまま描く（スクロールして見えた枠が、後の枠を待つ。問い F の (b)）。1 フレームに決まった枚数（p95 から 3 枚）を描く（1 枚の時間は機械とページで変わる。問い G の (b)）。画像の番号のシグナルをカードの見た目に渡し、見た目の側で描く（どのアプリの見た目も、枠を箱に合わせて描く同じコードを書くことになる。libadwaita も部品の中の `GtkPicture` に描く、`src/adw-tab-thumbnail.c` 599〜601 行目。問い H の (b)）。設計の 3 つ目の PR に回した残り（LC3 の口、Q1・Q19 の試作の計測、Q26、PR #1262 のレビューの残り）も PR #1267 に足す（問い I の (b)）
   - 同じ PR の問い J〜L で退けた形（https://github.com/YUKIKEDA/XylemUI/pull/1267#issuecomment-7648603292 ）: 箱と比の違う絵を、箱に収めて余白を付ける（カードごとに余白が出て、libadwaita の覆う形（`src/adw-tab-view.c` 1001〜1033 行目）と違う。問い J の (b)）。寄せをアプリが決める口を公開の API に足す（libadwaita のページごとの `thumbnail-xalign`・`thumbnail-yalign` に当たり、公開の API が 1 つ増える。問い J の (c)）。絵の要素を役 Image にし、名前を題名にする（題名がカードの ListItem と合わせて 2 度読まれる。問い K の (b)）。大きさが変わった時に古い絵を先に捨て、描き直すまで題名のカードを出す（問い E の「描き直すまでは古い絵を縮めて出す」を変えることになる。問い L の (b)）
   - 設計の PR #1262 の問い 2〜10 で退けた形（2026-12-12 にオーナーがすべて推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/pull/1262#issuecomment-7647053943 ）: 選んだキーが一覧から消えた時に隣を選ぶ（null を持たない行 B3 の規則を当てることになり、アプリの知らないうちにページが替わる。問い 2 の (b)）。隠れた項目のフォーカスを外す（キーボードの利用者が場所を見失う。問い 3 の (b)）。`ScrollState` の範囲を同じフレームの繰り返しに入れない（同じ batch で書く `LayoutSizeState` と 1 フレームずれる。問い 4 の (b)）。BreadcrumbBar の矢印を端で回す（WinUI の `controls/dev/Breadcrumb/BreadcrumbBar.cpp` 441 行目のループは端で終わる。問い 5 の (b)）。PipsPager の日本語名を WinUI の ja-JP の「ポケットベル」にする（意味が違う。問い 6 の (b)）。区分をまたぐ計測をこの PR に試作を入れて出す、または実装でだけ出す（文書の PR にコードが混ざる。Grill の「設計の PR で測る」から外れる。問い 7 の (b)・(c)）。D14 を守って Q26 を取り消す（問い 8 の (b)）。LC3 の口の形をこの PR で書く（この PR が遅れる。問い 9 の (b)）。実装の PR をもっと大きくまとめる（Core と部品の変更が 1 つのレビューに混ざる。問い 10 の (b)）
+  - `AccessibilityInfo.Current`・`Live`・`Orientation` の名前の無い値を、Platform の層で書かずに捨てるか、検査せずに native へ渡す（AccessKit の `AriaCurrent` などは `#[repr(u8)]` の enum で（`.repos/accesskit` の tag `accesskit_windows-v0.35.2` の `accesskit/src/lib.rs` 537〜546 行目）、範囲の外は Rust の未定義動作になる。捨てる形は、誤った値がアプリに知らされない。実装の 3 つ目でオーナーが init の `ArgumentOutOfRangeException` に決定、https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7650118782 ）
+  - `XylemUI.Testing` の `AccessibilityNodeInfo` に `Current` を足さず、テストが Core の internal で読む（公開のテストの API とエージェントが今のページや段を読めない。同じ決定）
 
 Known inconsistency（PR #1262 のレビュー、2026-12-12）:
   BreadcrumbBar の左右（PR の問い 5）と、NavigationView の左の形の上下（P20、PR の問い 1）は、端で回らない。WinUI に合わせた形である（`controls/dev/Breadcrumb/BreadcrumbBar.cpp` 441 行目のループは端で終わり、`NavigationView/NavigationView.cpp` 3282〜3287 行目の `FocusNextDownItem`・`FocusNextUpItem` も端で止まる）。ほかの組は端で回る。行 B1 の RadioGroup（設計書 §13.1 の 362 行目、問い 13）、行 B3 の Tabs・Stepper・SegmentedButton（665・1013・1017・1020 行目）である。Fluent v9 の `NavDrawerBody` と `Breadcrumb` の矢印も回る（`react-nav/library/src/components/NavDrawerBody/useNavDrawerBody.ts` 23〜25 行目、`react-breadcrumb/library/src/components/Breadcrumb/useBreadcrumb.ts` 74〜75 行目の `circular: true`）。問い 5 を聞いた時、(b) の欠点に「行 B3 の帯と同じにならない」と書いたが、B3 の帯は回るので、この理由は誤りだった。決定は WinUI の行に基づく。この訂正を添えて問い直し、2026-12-12 にオーナーが「(a) 回らないままにする」と答えた（https://github.com/YUKIKEDA/XylemUI/pull/1262#issuecomment-7647630891 ）。B1・B3 と Fluent v9 にそろえて回す形（問い直しの (b)）は退けた
+
+---
+
+## メニューとツールバーの組の細部（行 B8）
+
+Decision（設計の PR #1327 の問い 1〜12。2026-12-13 にオーナーがすべて推奨のとおりに選んだ。記録は https://github.com/YUKIKEDA/XylemUI/pull/1327#issuecomment-7665148883 ）:
+  CommandBar の項目はデータ（`CommandBarItem`）で受け、部品が帯のボタンとメニューの項目を作る。項目に優先の値（既定 0）を付け、値の小さい項目から隠し、行 B5 の `OverflowKeep` も残す（問い 1'b）。帯は端で回り（行 B5 の BreadcrumbBar と NavigationView は回らないので、Known inconsistency を下に書く）、Tab で入る所は最後にフォーカスした項目。メニューのチェックとラジオは `Signal<bool>` と `Signal<T>` で受ける。パレットは zed の形で名前空間と型を隠し、Core の `focus`・`popup`・`scroll` を既定で隠す。題名は動作の属性で辞書のメッセージを名指す。採点は nucleo の形。最近使った項目は最後に使った順。絵文字は英語の注記でも探し、肌の色は絵文字ごとに選ぶ。メニューバーはデータで書き、窓の中の MenuBar も macOS への書き出しも同じデータから作る。実装の PR は 8 つ。
+  答えはオーナーがセッションで選び、エージェントが Issue #1324 と PR #1327 に書き起こした。問い 1・3・7 は、前提に誤りのある版（head afd92c41）で答えを得た。問い 1 は案 a の欠点（行 B5 の `OverflowKeep` に触れていなかった）、問い 3 は行 B5 の前例、問い 7 は 12 巡目の却下との関係を、PR #1327 のレビューの後に直した。問い 1 と問い 3 は直した前提で聞き直し（問い 1' と 3'）、2026-12-13 にオーナーが推奨の 1'b（優先の値を足し、`OverflowKeep` も残す。既定 0）と 3'a（端で回る）を選んだ（[PR #1327 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1327#issuecomment-7666018096)、Issue #1324 にも同じ記録がある）。問い 7 は、規則を読む後の段取りがあるので聞き直していない。
+
+Rejected:
+  - 項目ごとのあふれる順を持たず、端から連続して隠す（行 B5 の `OverflowKeep` で「隠さない」は選べるが、値は 2 つ（隠す・隠さない）で、隠す項目の間の順は位置だけで決まる。保存を端に置いて保つと、狭い窓でも残すしかなく、編集の項目より後に隠すとは書けない。WinUI `3f2cbed9` の `DynamicOverflowOrder`（`dxaml/xcp/dxaml/lib/CommandBar_Partial.cpp` 2853〜2918 行目）、Avalonia 12.1.4（`src/Avalonia.Controls/CommandBar/CommandBar.cs` 714〜721 行目）、Fluent v9 `1f59fc2`（`packages/react-components/priority-overflow/src/types.ts` 25〜28 行目）がどれも持つ。問い 1）
+  - `OverflowKeep` を優先の値に吸収する（問い 1'b で残すと決めた。例えば最大の値を「隠さない」とする）（行 B5 の NavigationView の選んだ項目と BreadcrumbBar の最後の項目は状態で変わる固定で、シグナルの 2 値で書く方が合う。Fluent v9 も `priority` と別に `pinned` を持つ（`priority-overflow/src/types.ts` 40〜45 行目）。PR #1327 のレビューの B1）
+  - あふれる順を WinUI の形（正の値の項目を先に移し、0 の項目は端から）にする（0 と正の値で規則が 2 つになる。問い 1）
+  - あふれる順を Avalonia 12.1.4 の形（値の小さい項目を残す）にする（Theme.Fluent の写す元の Fluent v9 と逆の意味になる。問い 1）
+  - CommandBar の項目ごとに、帯の要素とメニューの要素の 2 つの関数をアプリが渡す（名前・使えるか・キーの表示が 2 つの形で食い違いうる。書き出しに使えない。問い 2）
+  - CommandBar の項目を、置き場所を引数にした 1 つの関数で受ける（WinUI の `IsInOverflow` を引数にした形）（題名が要素の中にあり、書き出しとパレットの題名に使えない。問い 2）
+  - 帯の矢印を端で止める（WinUI の `CommandBar_Partial.cpp` 1175 行目）（同じ役 Toolbar の行 B1 の SegmentedButton は回り、Fluent v9 の Toolbar も回る（`packages/react-components/react-toolbar/library/src/components/Toolbar/useToolbar.ts` 145〜149 行目）。問い 3。行 B5 の BreadcrumbBar と NavigationView は WinUI に合わせて止める（上の「Known inconsistency（PR #1262 のレビュー）」）が、CommandBar は役 Toolbar の行 B1 にそろえた）
+  - メニューのチェックとラジオを、項目ごとの `IsChecked` と文字の `GroupName` で束ねる（採った形の欠点は、項目ごとの `IsChecked` を読み書きする形が書けないことで、アプリは値のシグナルから読む。WinUI の `controls/dev/RadioMenuFlyoutItem/RadioMenuFlyoutItem.idl` 12〜13 行目、Avalonia 12.1.4 の `src/Avalonia.Controls/MenuItem.cs` 78〜91 行目）（束ねる鍵に型の検査が無く、選んだ値をアプリが項目ごとに読む。問い 4）
+  - メニューが名前ごとの値の一覧を持つ（Fluent v9 の `checkedValues`、`packages/react-components/react-menu/library/src/components/MenuList/MenuList.types.ts` 23・47 行目）（値が文字に限られる。問い 4）
+  - パレットに外す口を持たない（キーで動く Core の `focus::Next` などが、コマンドとして並ぶ。問い 5）
+  - パレットに出す動作に、動作の属性で印を付ける（印を付け忘れた動作が黙って出ない。問い 5）
+  - 動作の題名を、アプリがパレットに渡す関数で読む（抜けをビルドで見つけられず、書き出しにも別に渡す。問い 6）
+  - 動作の題名の ARB の鍵を、動作の名前から決める規約にする（動作の名前を変えると、題名が黙って人の読める形に落ちる。問い 6）
+  - あいまい検索の採点を zed v1.25.3 の `fuzzy` crate の形にする（12 巡目が退けた「nucleo のライブラリを使う」とは別で、採った形は nucleo の採点規則を自前のコードに写すもので、ライブラリには頼らない）（`crates/fuzzy/src/matcher.rs` 8〜10・73 行目）（zed の今のパレットは nucleo を使う（`crates/command_palette/src/command_palette.rs` 618〜627 行目）。問い 7）
+  - 最近使った項目を使った回数の順に並べる（使い始めた操作がなかなか上に来ない。zed v1.25.3 も使った時刻を先に比べる（`command_palette.rs` 218〜222 行目）。問い 8）
+  - 絵文字を今の言語の注記だけで探す（訳の短い言語で見つからない絵文字が出る。英語の注記は行 LC4 の言語として同梱するので、両方で探してもデータは増えない。GTK 4.18.6 も両方で探す（`gtk/gtkemojichooser.c` 911〜917 行目）。問い 9）
+  - 絵文字の肌の色を部品全体で 1 つ選ぶ、または違いを出さない（絵文字ごとに変えられない。GTK 4.18.6 は絵文字ごとに出す（`gtkemojichooser.c` 497〜531 行目）。問い 10）
+  - macOS への書き出しを、今の要素の MenuBar から a11y の名前で読む（名前が中身の文字をたたんだもので、題名として正しいとは限らない。問い 11）
+  - 窓の中のメニューと OS のメニューを別の型で持つ（Flutter 3.47.8 の `PlatformMenuBar`、`packages/flutter/lib/src/widgets/platform_menu_bar.dart` 453 行目。Avalonia 12.1.4 の `NativeMenu`、`src/Avalonia.Controls/NativeMenu.cs` 10 行目）（アプリが同じメニューを 2 回書く。zed v1.25.3 は 1 つのデータから両方を作る（`crates/gpui/src/platform/app_menu.rs` 4〜12・76〜107 行目、`crates/title_bar/src/application_menu.rs` 55・126〜147 行目）。問い 11）
+  - 実装の PR を 4 つにまとめる（待つ行がそれぞれ違い、まとめると一番遅い行まで出せない。問い 12）
+
+Known inconsistency（PR #1327 のレビューの B4、2026-12-13）:
+  CommandBar の帯の左右（問い 3）は端で回り、行 B5 の BreadcrumbBar の左右と NavigationView の左の形の上下は端で回らない（上の「Known inconsistency（PR #1262 のレビュー）」）。CommandBar は役 Toolbar で、同じ役の行 B1 の SegmentedButton と Fluent v9 の Toolbar に合わせた。問い 3 を聞いた時、推奨は行 B5 の前例を引いていなかった。b（WinUI に合わせて止める）を採れば行 B5 と同じになるが、同じ役 Toolbar の SegmentedButton と食い違う。CommandBarFlyout の左右は WinUI と同じく端で止め、上下は回す（提案。WinUI の `CommandBarFlyout/CommandBarFlyoutCommandBar.cpp` 1215〜1219 行目）。
 
 ---
 
@@ -2843,3 +2871,72 @@ Rejected:
   - 隣り合う文節の下線の間を空けない（同じ形の文節が隣り合うと区切りが見えない。Blink と WPF は空ける、Issue #518）
   - 変換中も `MaxLength` で打つたびに切る（Flutter の Windows の既定。Avalonia・WPF・Blink は確定のときに切る、Issue #518）
   - 確定した文字を、直前に打った文字と同じ元に戻すの 1 回分にまとめてよいとする（Blink・Avalonia。WPF と zed は 1 回の変換を 1 回分にまとめる、Issue #518）
+
+---
+
+## スクロールの組（行 B10）
+
+Decision（Grill の 12 巡目、Issue #927）:
+  ScrollBar は行 B10 の Primitives の部品で、`ScrollState` を読み書きする。Core は棒を描かず、中身と一緒に動かない重ねる場所と「スクロールした」の知らせを足す。既定の見せ方は OS の設定（Windows の `UISettings.AutoHideScrollBars`）に従い、棒ごとに変えられる。棒は Tab で止まらず、a11y の役は ScrollBar で、読み取りだけの RangeValue を持つ。
+
+Decision（設計の PR #1311 の問い 1〜16、オーナーが推奨の案をすべて選んで決定。Issue #1310 の https://github.com/YUKIKEDA/XylemUI/issues/1310#issuecomment-7656151990 が記録で、オーナーが PR #1311 の https://github.com/YUKIKEDA/XylemUI/pull/1311#issuecomment-7665329915 で、その答えのとおりと確かめた）:
+  重ねる場所は子の印 `.Pinned()`、知らせは `ScrollState.Scrolled`（入力の種類 `ScrollSource` 付き）、棒は位置・最大・見える大きさと位置を書く口を持つ小さなインタフェースを読む。見せ方は `ScrollBarVisibility { System, AutoHide, Always, Never }` で、`Scroll` の軸はいつも溝を取る。溝の押下は見える大きさの 0.8 倍ずつ繰り返し、矢印は 50 画素、つまみの最小は 30 画素、繰り返しの最初は OS のキーの遅れで間隔は 50 ms。Primitives が 3 つの状態と WinUI の時間（2 秒・0.4 秒・0.5 秒）を持ち、位置の変化と箱の上のマウス・ペンの動きで出す。棒はフォーカスを取らない。既定の名前は "Vertical"・"Horizontal"。目盛り付きの ScrollBar は印とラベルの両方を任意で受ける。仮想化した一覧の棒は見積もりを含む位置を読み、ドラッグはポインタの割合を今の最大に掛ける。スクロールする箱を持つ Primitives の部品は自分で棒を付ける。OS の設定は `IPlatformSettings.AutoHideScrollBars` と `PlatformSettingsChanges.AutoHideScrollBars = 128`（設計書 §13.1「スクロールの組」、§6.0）。
+
+
+Decision（問いに無かった細部 A1〜A6、実装の PR #1317 の 9 点 B1〜B9、PR #1329 の 11 点 C1〜C11、`.Pinned()` の公開 D。2026-12-13 にオーナーがすべて推奨の (a) を選んで決定。https://github.com/YUKIKEDA/XylemUI/issues/1310#issuecomment-7667342287 ）:
+  棒はポインタが上にある間とドラッグの間は隠れず、動きを減らす時は消え方を動かさず、つまみの最小は `MinThumbLength` で変えられる。測ることの閾値と 4 つの実装の PR の分け方は設計書のとおり。知らせの種類は、ドラッグ＆ドロップの端の自動スクロール・支援技術の SetScrollOffset・回る一覧の `ScrollToIndex` と寄せが `App`、fling が `Pan`、精密タッチパッドの `WM_MOUSEWHEEL` が `Wheel` で、clamp・合わせ直し・リングの付け替えは知らせない。印の子にフォーカスが入っても親の箱は動かさない。印の子の静的な位置は枠線の内側の箱の始まりで、スクロールしない親では印は何もしない。ScrollBar の 11 点は PR #1329 の実装のとおり。`.Pinned()` は、行 B11 の `Absolute` と同じ辺の形で公開にする（設計書 §13.1「スクロールの組」）。
+Reason:
+  12 巡目: 比べた 3 つとも、スクロールする箱は棒を描かず、棒は別の部品である（Flutter 3.47.8 の `packages/flutter/lib/src/widgets/scrollbar.dart` 2268〜2271 行目、Avalonia 12.1.4 の `src/Avalonia.Themes.Fluent/Controls/ScrollViewer.xaml` 46・49 行目、zed v1.25.3 の `crates/ui/src/components/scrollbar.rs` 105 行目の `WithScrollbar`）。部品にすれば、テーマが棒の見た目を被せられる（§13.1）。
+  比べた 4 つ（WinUI `3f2cbed9`、Avalonia 12.1.4、Flutter 3.47.8、zed v1.25.3）の形と値のうち、XylemUI の分担（Core は描かない、テーマは見た目だけ）と既にある規則（§7 のキーの量、行 B1 の RepeatButton、§3.4.1 の `ScrollbarWidth`）に合うものを選んだ。上流の行は設計書 §13.1「スクロールの組」と PR #1311 の本文に書いた。
+
+Rejected:
+  - ポインタが棒の上にある間とドラッグの間も、2 秒で隠す（つかんでいる棒が消える。A1）
+  - 動きを減らす時も、消え方をアニメーションにする（§6.0 の設定に従わない。A2）
+  - つまみの最小を 30 に固定する（テーマが細い棒や大きい画面に合わせられない。WinUI もリソースで上書きできる。A3）
+  - 測ることの閾値をオーナーが別に決める（A4）
+  - 実装の PR を 4 つと違う形に分ける（A5）
+  - 公開する形を変える（A6）
+  - ドラッグ＆ドロップの端の自動スクロールに種類 `DragDrop` を足す（Flutter の `EdgeDraggingAutoScroller` もアプリと同じ `animateTo` で動かす。B1）
+  - 印の子にフォーカスが入ったら親の箱を動かす（印の子は中身と一緒に動かないので、動かしても見え方が変わらない。B2）
+  - fling に種類 `Fling` を足す（WinUI は慣性を操作の続きとし、出す印を変えない。B3）
+  - clamp・合わせ直し・リングの付け替えを種類 `Layout` で知らせる（WinUI と Avalonia の形。利用者が動かしていないのに棒が出る。B4）
+  - 精密タッチパッドの `WM_MOUSEWHEEL` を見分けて別の種類にする（Flutter の Windows の窓もマウスとして渡す。B5）
+  - 支援技術の SetScrollOffset と、回る一覧の `ScrollToIndex` と寄せに別の種類を足す（WinUI の a11y もアプリと同じ口で動かす。B6・B7）
+  - 印の子の静的な位置を、印の無い絶対位置の子と同じく layout ごとに変える（flex と block で棒の位置が内容の箱にずれる。B8）
+  - スクロールしない親の下の印を誤りにする（箱の設定を後で変える部品が、そのたびに誤りを避ける必要がある。B9）
+  - 隠れた棒がポインタを受ける、または a11y の木から外す（見えない棒が中身の端の押下を奪う。木から外すと支援技術が範囲を読めない。C1）
+  - 溝をつまみより細くする（C2）
+  - 矢印を常に置き、テーマが隠す（使わない矢印のノードが残る。C3）
+  - 日本語の名前を「縦」「横」にする（C4）
+  - 縦横の 2 本が見える時、片方を角まで伸ばす（C5）
+  - どちらの軸もスクロールしない箱への `ScrollBars` を何もしない（付けたつもりの棒が出ない誤りに気付けない。C6）
+  - タッチでも箱の上の動きで棒を出す（タッチは動き自体がパンで、`Scrolled` で出る。C7）
+  - ドラッグの位置をフレームごとに書く（ポインタが止まっていても書き続ける。C8）
+  - 押した時は繰り返しが始まるまで動かさない（行 B1 の RepeatButton と違う。C9）
+  - 繰り返しの止め方と続け方を棒だけの決まりにする（C10）
+  - a11y の Step と LargeStep を WinUI の値にする（キーと矢印で動く量と、支援技術に見せる量がずれる。C11）
+  - 設定の変化を、レジストリの `HKCU\Control Panel\Accessibility` を見張って知る（WinUI の古い `ScrollViewer` の形、`dxaml/xcp/dxaml/lib/DXamlCore.cpp` 4736〜4760 行目）。切り替えても `WM_SETTINGCHANGE` は届かず（オーナーが実機で確認、PR #1314 のコメント 7666983171）、オーナーは `IUISettings5::add_AutoHideScrollBarsChanged` を選んだ（PR #1314 のコメント 7667398252）
+  - `.Pinned()` を internal のままにし、公開の時期を別の行で決める（行 B11 で `Absolute` が公開になり、PR #1317 で決めた公開の条件がそろった。D）
+  - Core のスクロールする箱が棒を描く（Core に部品を置かない（§13.1）規則に反し、テーマが棒の見た目を変えられない。比べた 3 つも箱では描かない。Grill の 12 巡目、Issue #927）
+  - OS の設定を読まず、いつも重ねて隠す（Flutter 3.47.8 と Avalonia 12.1.4 は読まない。どちらのリポジトリにも `AutoHideScrollBars` の語が無い）（「常にスクロールバーを表示する」は Windows の a11y の設定で、従わないと、それを選んだ利用者にも隠れる棒を出す。zed v1.25.3 は `ShowScrollbar::System` で読む（`crates/ui/src/components/scrollbar.rs` 43〜54・327〜337 行目、`crates/gpui_windows/src/platform.rs` 1652 行目）。同じ Grill）
+  - 棒を Tab で止める（キーでのスクロールは箱が持つので、棒で止まると Tab の止まりが増えるだけになる。Avalonia 12.1.4 の `ScrollBar` は既定で `Focusable` が偽（`src/Avalonia.Controls/Primitives/ScrollBar.cs` 101 行目）、Flutter 3.47.8 の `widgets/scrollbar.dart` と zed v1.25.3 の `scrollbar.rs` にもフォーカスを取る所が無い。同じ Grill）
+  - 棒に a11y の節を出さない（Flutter 3.47.8 は `semanticsBuilder` を null にし（`packages/flutter/lib/src/widgets/scrollbar.dart` 846 行目）、zed v1.25.3 の `scrollbar.rs` に役の語が無い）（Avalonia 12.1.4 は `ScrollBarAutomationPeer` で ScrollBar の種類を出す（`src/Avalonia.Controls/Automation/Peers/ScrollBarAutomationPeer.cs` 18 行目）。役 ScrollBar は行 AX1 が入れた。同じ Grill）
+  - 重ねる場所を箱の別の口 `.ScrollOverlay(Func<Element>)` にする（子と別の並びを、ノードから引く表に持つことになる。印なら費用はノードの 1 ビットで、「末尾へ」ボタンにも使える。問い 1）
+  - 新しい知らせを足さず、`ScrollState.Offset` の Signal を知らせとする（入力の種類が分からず、WinUI のようにタッチとマウスで出し分けられない（`dxaml/xcp/dxaml/lib/ScrollViewer_Partial.cpp` 2723〜2728 行目）。問い 2）
+  - 棒が `ScrollState` だけを受ける（描く関数で自分の中身を描く部品は layout が範囲を書けず、棒を付けられない。問い 3）
+  - 表示（Auto/Visible/Hidden/Disabled）と自動で隠すかの bool を別に持つ（WinUI・Avalonia。組み合わせの意味が重なる。zed の `ShowScrollbar` の 4 つで足りる。問い 4）
+  - 常に見せる棒を重ねて場所を取らない（WinUI。「スクロールバーを常に表示する」を選んだ利用者の中身の端を棒が覆う。問い 5）
+  - スクロールできる時だけ溝を取る（できる・できないの境で中身の幅が変わり、layout をやり直す。問い 5）
+  - 溝の押下で 1 ページを見える大きさの 1 倍にする（Avalonia。キーの PageDown の 0.8 倍とずれる。問い 6）
+  - 溝の押下でつまみの中央を押した点へ飛ばす（zed、WinUI の `AnnotatedScrollBar`。Windows の棒の押下は 1 ページずつ動く。問い 6）
+  - 矢印を持たず、つまみの最小を 18（Flutter）か 25（zed）にする（Windows の棒は矢印を持ち、最小は 30。問い 7）
+  - 繰り返しの間隔も OS のキーの繰り返しにする（行 B1 の RepeatButton の既定のまま。WinUI の棒の矢印は 50 ms。問い 8）
+  - 隠れ方の時間を Avalonia（0.5 秒・2 秒）、zed（1 秒）、Flutter（600 ms）の値にする（Windows の棒の値は WinUI の値。問い 9）
+  - 隠れた棒を位置の変化だけで出す（zed。マウスを箱に載せても棒が出ず、つかめない。問い 10）
+  - 押すと棒がフォーカスを取り、PageUp・PageDown を受ける（Avalonia。棒を押すと文字の欄などのフォーカスが外れる。問い 11）
+  - 名前を付けず、役と向きだけにする（Avalonia。読み上げで棒を見分けにくい。問い 12）
+  - 目盛り付きの ScrollBar を WinUI の `AnnotatedScrollBar` の形だけ、または zed のエディタの印だけにする（どちらかの使い方が作れない。問い 13）
+  - 仮想化した一覧のドラッグで、動かした量を足していく（WinUI の `m_dragValue += offset`。見積もりが変わると、つまみがポインタから離れる。問い 14）
+  - 仮想化した一覧のつまみを項目の番号の割合で描く（行の高さが違うと、位置とつまみが合わない。問い 14）
+  - Primitives の部品は棒を付けず、テーマの部品だけが付ける（WinUI のテンプレートの形。Primitives だけを使うアプリに a11y の節とドラッグが出ない。問い 15）
+  - OS の設定を `ScrollBarSettings` の record にまとめる（今読む値は 1 つで、ほかの設定と同じく bool で足りる。問い 16）

@@ -80,7 +80,7 @@ public static partial class Primitive
         public Element Element { get; }
 
         /// <inheritdoc/>
-        public SemanticsRange Range => new(_options.Minimum, _options.Maximum, Shown(), SmallStep, LargeStep);
+        public SemanticsRange? Range => new(_options.Minimum, _options.Maximum, Shown(), SmallStep, LargeStep);
 
         /// <inheritdoc/>
         /// <remarks>The app's text, else the number in the window's locale (issue #1043, item 5).</remarks>

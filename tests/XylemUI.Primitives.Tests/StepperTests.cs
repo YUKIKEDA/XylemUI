@@ -307,6 +307,36 @@ public sealed class StepperTests
     }
 
     /// <summary>
+    /// The selected step is the current step, and no other step is (design §13.1, the table of roles; row B5's Q17); the mark moves
+    /// with the selection.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Steps "a" to "e", in any order, "b" selected.
+    ///
+    /// Steps:
+    /// - Read each step's current item. Select "c"; settle; read again.
+    ///
+    /// Expected:
+    /// - Only "b" is Step; then only "c" is.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task SelectedStep_IsTheCurrentStep()
+    {
+        await using Scene scene = await Scene.StartAsync(new StepperOptions<string> { IsLinear = false }, "b");
+        SemanticsCurrent[] Read() => [.. Abcde.Select(k => scene.App.AccessibilityOf(scene.Steps[k]).Current)];
+
+        SemanticsCurrent[] before = Read();
+        scene.Selected.Set("c");
+        _ = scene.App.PumpAndSettle();
+
+        SemanticsCurrent n = SemanticsCurrent.None;
+        Assert.Equal([n, SemanticsCurrent.Step, n, n, n], before);
+        Assert.Equal([n, n, SemanticsCurrent.Step, n, n], Read());
+    }
+
+    /// <summary>
     /// The look of each step is made once, and its signals follow the item, the place, the state, the selection, and whether the
     /// step can be chosen.
     /// </summary>

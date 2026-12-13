@@ -1755,8 +1755,16 @@ public static class ElementExtensions
     public static Element HeightFraction(this Element e, float fraction);   // 親の内容の箱の高さの割合（行 TH1）
     public static Element MinWidth(this Element e, float width);            // 枠の箱の最小の幅（行 TH1）
     public static Element MinHeight(this Element e, float height);          // 枠の箱の最小の高さ（行 B2a）
+    public static Element MaxWidth(this Element e, float width);            // 枠の箱の最大の幅（行 B11、§13.1「そのほかの組」）
+    public static Element MaxHeight(this Element e, float height);          // 枠の箱の最大の高さ（行 B11）
     public static Element Padding(this Element e, float all);
     public static Element Padding(this Element e, float horizontal, float vertical);
+    public static Element Padding(this Element e, float left, float top, float right, float bottom);   // 行 B1（下の「辺ごとの枠と余白」）
+    public static Element Margin(this Element e, float all);                // 枠の箱の外の余白。負の値を許す（行 B11）
+    public static Element Margin(this Element e, float horizontal, float vertical);
+    public static Element Margin(this Element e, float left, float top, float right, float bottom);
+    public static Element Absolute(this Element e, float? left = null, float? top = null, float? right = null, float? bottom = null);   // 行 B11。親の並びから外し、与えた辺に置く。null の辺は auto
+    public static Element Reverse(this Element e);                          // 行 B11。Row と Column の並びを逆にする。ほかの要素では投げる
     public static Element Gap(this Element e, float gap);
     public static Element JustifyContent(this Element e, JustifyContent value);   // P02h1。Flex と Grid の容器だけ（下の「容器の揃え」）
     public static Element AlignItems(this Element e, AlignItems value);           // P02h1。Flex と Grid の容器だけ
