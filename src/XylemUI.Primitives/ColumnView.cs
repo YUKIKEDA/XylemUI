@@ -192,7 +192,7 @@ public static partial class Primitive
                 T item = items[at];
                 if (!_hasChildren(item))
                 {
-                    if (options.Preview is not null && valid == keys.Count)
+                    if (options.Preview is not null)
                     {
                         _next.Add(PreviewOf(depth + 1, keys[depth], item));
                     }
@@ -482,14 +482,15 @@ public static partial class Primitive
             e.Propagate();
         }
 
-        // Scrolls across to the last column after the columns changed, once the box is laid out and its range holds the column. A
-        // change that needs no scroll ends there, so that a later change of the range (a grip's drag) does not scroll.
+        // Scrolls across to the last column after the columns changed, once the box's range holds it. The box's viewport is read too,
+        // so that a change made before the first layout is settled by it, and a later change of the range (a grip's drag) does not
+        // scroll.
         private void Reveal()
         {
             Vector2 max = _scroll.MaxOffset.Get();
             float viewport = _scroll.Viewport.Get().Width;
             int count = _columns.Get().Count;
-            if (!_reveal || viewport <= 0)
+            if (!_reveal)
             {
                 return;
             }
@@ -501,11 +502,7 @@ public static partial class Primitive
             }
 
             float end = total - viewport;
-            if (end <= _scroll.OffsetValue.X)
-            {
-                _reveal = false;
-            }
-            else if (max.X + 0.5f >= end)
+            if (max.X + 0.5f >= end)
             {
                 _reveal = false;
                 _scroll.ScrollTo(new Vector2(end, _scroll.OffsetValue.Y));

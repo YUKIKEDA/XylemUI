@@ -70,6 +70,54 @@ public sealed class ColumnViewTests
     }
 
     /// <summary>
+    /// A path with a key after a node with no children is cut after the node, where no column follows to cut it (question 47 (a)).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The path c, z: c has no children.
+    ///
+    /// Steps:
+    /// - Read the path.
+    ///
+    /// Expected:
+    /// - c.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Path_KeyAfterAChildlessNode_IsCut()
+    {
+        await using Scene scene = await Scene.StartAsync(["c", "z"]);
+
+        Assert.Equal(["c"], scene.Path.Peek());
+    }
+
+    /// <summary>
+    /// When the app writes a shorter path, a column past it lets its node go: no row there stays selected.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The path a, a1.
+    ///
+    /// Steps:
+    /// - Write the path a; read a1's information.
+    ///
+    /// Expected:
+    /// - a1 is not selected, and the path stays a.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Path_WrittenShorter_LetsTheColumnsNodeGo()
+    {
+        await using Scene scene = await Scene.StartAsync(["a", "a1"]);
+
+        scene.Path.Set(["a"]);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(SemanticsStates.None, scene.App.AccessibilityOf(scene.Row("a1")).States & SemanticsStates.Selected);
+        Assert.Equal(["a"], scene.Path.Peek());
+    }
+
+    /// <summary>
     /// A path whose key is not a child of the node before it is cut there and written back; so is a path whose node goes from its
     /// parent's children (the answer to question 47 asked on Issue #1323, (a)).
     /// </summary>
@@ -134,6 +182,35 @@ public sealed class ColumnViewTests
         );
 
         Assert.Equal(["a1 [a a1]", "after [a a1]", "a1 [a a1]", "a [a]", "after [a]", "a [a]"], seen);
+    }
+
+    /// <summary>
+    /// Once a row was focused, Tab stops in its column also after the app writes a longer path (question 49 (a): the column focused
+    /// last comes before the path's last node).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The path a; a focused, in the first column.
+    ///
+    /// Steps:
+    /// - Focus the box before the view; write the path a, a1; Tab.
+    ///
+    /// Expected:
+    /// - a, in the first column, not a1.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Tab_AfterTheAppWritesThePath_StopsInTheColumnFocusedLast()
+    {
+        await using Scene scene = await Scene.StartAsync(["a"], focus: "a");
+        _ = scene.App.Focus(scene.Before);
+        _ = scene.App.PumpAndSettle();
+        scene.Path.Set(["a", "a1"]);
+        _ = scene.App.PumpAndSettle();
+
+        string[] seen = scene.Keys(Key.Tab);
+
+        Assert.Equal(["a [a a1]"], seen);
     }
 
     /// <summary>
@@ -242,11 +319,11 @@ public sealed class ColumnViewTests
     /// - The path a, a1.
     ///
     /// Steps:
-    /// - Read the view's role, and a's, a2's, a1's, and a1y's information.
+    /// - Read the view's role, and a's, a2's, a1's, a1y's, and b's information.
     ///
     /// Expected:
     /// - Tree; a: level 1, 1 of 3, selected, open; a2: level 2, 2 of 3, not selected, closed (no children: not expandable); a1:
-    ///   level 2, selected, open; a1y: level 3, 2 of 2.
+    ///   level 2, selected, open; a1y: level 3, 2 of 2; b: expandable, closed.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -260,6 +337,7 @@ public sealed class ColumnViewTests
         AccessibilityNodeInfo a2 = scene.App.AccessibilityOf(scene.Row("a2"));
         AccessibilityNodeInfo a1 = scene.App.AccessibilityOf(scene.Row("a1"));
         AccessibilityNodeInfo a1y = scene.App.AccessibilityOf(scene.Row("a1y"));
+        AccessibilityNodeInfo b = scene.App.AccessibilityOf(scene.Row("b"));
 
         Assert.Equal(SemanticsRole.Tree, box.Role);
         Assert.Equal(
@@ -269,6 +347,7 @@ public sealed class ColumnViewTests
         Assert.Equal((2, 2, SemanticsStates.None, (bool?)null), (a2.Level, a2.PositionInSet, a2.States & SemanticsStates.Selected, a2.IsExpanded));
         Assert.Equal((2, SemanticsStates.Selected, (bool?)true), (a1.Level, a1.States & SemanticsStates.Selected, a1.IsExpanded));
         Assert.Equal((3, 2), (a1y.Level, a1y.PositionInSet));
+        Assert.Equal((bool?)false, b.IsExpanded);
     }
 
     /// <summary>
