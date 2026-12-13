@@ -71,7 +71,8 @@ public static partial class Primitive
                 .On(PointerEventKind.Down, EventPhase.Bubble, Down);
         }
 
-        // A new last page that was in the list before goes back; a new one goes on.
+        // Flutter's DefaultTransitionDelegate (widgets/navigator.dart lines 1228 and 1262): a new last page goes on; a last page that
+        // left the list, under a page that was in it, goes back; a page that only moved to the end changes at once.
         private ShowMotion? MotionOf(IReadOnlyList<T>? before, IReadOnlyList<T> after)
         {
             if (before is null || after.Count == 0)
@@ -79,16 +80,25 @@ public static partial class Primitive
                 return null;
             }
 
-            TKey top = key(after[^1]);
-            for (int i = 0; i < before.Count; i++)
+            if (!Has(before, key(after[^1])))
             {
-                if (Keys.Equals(key(before[i]), top))
+                return options!.PushMotion;
+            }
+
+            return Has(after, key(before[^1])) ? null : options!.PopMotion;
+        }
+
+        private bool Has(IReadOnlyList<T> list, TKey k)
+        {
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (Keys.Equals(key(list[i]), k))
                 {
-                    return options!.PopMotion;
+                    return true;
                 }
             }
 
-            return options!.PushMotion;
+            return false;
         }
 
         private void Act(in ActionEvent<PageStackActions.GoBack> e)

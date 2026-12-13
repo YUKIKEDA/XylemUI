@@ -9,14 +9,15 @@ namespace XylemUI.Primitives;
 public sealed record PageStackOptions
 {
     /// <summary>
-    /// Gets how the page shown leaves and a new last page enters, as <see cref="StackOptions.Motion"/> does;
-    /// <see langword="null"/>, the default, changes them at once.
+    /// Gets how the page shown leaves and a new last page, one the list did not have, enters, as <see cref="StackOptions.Motion"/>
+    /// does; <see langword="null"/>, the default, changes them at once.
     /// </summary>
     public ShowMotion? PushMotion { get; init; }
 
     /// <summary>
-    /// Gets how the page below enters when the pages above it are taken off, as <see cref="StackOptions.Motion"/> does: the pages
-    /// taken off are gone at once, so the page below only enters; <see langword="null"/>, the default, shows it at once.
+    /// Gets how the page below enters when the last page is taken off, as <see cref="StackOptions.Motion"/> does: the pages taken off
+    /// are gone at once, so the page below only enters; <see langword="null"/>, the default, shows it at once. A page that only moves
+    /// to the end of the list, with the last page still in it, shows at once whatever the motions.
     /// </summary>
     public ShowMotion? PopMotion { get; init; }
 

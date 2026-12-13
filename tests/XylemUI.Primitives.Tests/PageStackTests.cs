@@ -294,7 +294,7 @@ public sealed class PageStackTests
 
     /// <summary>
     /// Going back runs the pop motion: the page taken off is gone at once and the page below enters; going on with no push motion
-    /// shows the new page at once. A page that was in the list before, below the last, goes back however far.
+    /// shows the new page at once. Taking off several pages at once goes back too.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -328,6 +328,32 @@ public sealed class PageStackTests
         _ = scene.App.PumpAndSettle();
         Assert.True(scene.App.Tree.Nodes.GetRef(scene.Root.Node).FirstChild.IsNone);
         Assert.Empty(scene.App.TakeExceptions());
+    }
+
+    /// <summary>
+    /// A page that only moves to the end of the list, the last page still in it, shows at once with either motion, as Flutter's
+    /// default transition delegate adds it with no motion (design §13.1, "The page stack", question 17).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Pages "a" to "c"; a linear fade of 100 ms to go on and to go back.
+    ///
+    /// Steps:
+    /// - Write the pages "a", "c", "b"; 1 frame of 1/60 s; read "b"'s presence and whether "c" is hidden.
+    ///
+    /// Expected:
+    /// - "b" at 1, "c" hidden.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task PageMovedToTheEnd_ShowsAtOnce()
+    {
+        await using Scene scene = await Scene.StartAsync(Abc, new PageStackOptions { PushMotion = Fade, PopMotion = Fade });
+
+        scene.Pages.Set(["a", "c", "b"]);
+        scene.Frames(1);
+
+        Assert.Equal((1f, true), (scene.PresenceOf("b"), scene.IsHidden("c")));
     }
 
     /// <summary>
