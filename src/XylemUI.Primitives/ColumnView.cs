@@ -56,7 +56,8 @@ public static partial class Primitive
     /// Makes a column view, the Miller columns of Qt's <c>QColumnView</c> (design §13.1, "The list and data group", "Column view"): the
     /// roots in the first column, and after each node of the path the node's children in a column of their own, side by side in a box
     /// that scrolls across and shows a column as it comes. Each column is a list box of <see cref="SelectionMode.Single"/>
-    /// (<see cref="ListBox{T, TKey}"/>) whose selected row is the path's node: moving in a column selects the node reached and shows
+    /// (<see cref="ListBox{T, TKey}(IReadOnlySignal{IReadOnlyList{T}}, Func{T, TKey}, SelectionModel{TKey}, Func{ListRowLook{T}, Element}, ListBoxOptions{T, TKey}?)"/>)
+    /// whose selected row is the path's node: moving in a column selects the node reached and shows
     /// its children after it, the left arrow moves to the parent in the column before and the right arrow to the first child in the
     /// column after (<see cref="ColumnViewActions"/>). Typing finds a node in the focused column. Tab stops once in the view, in the
     /// column focused last, or, with none, in the column of the path's last node. Assistive technology reads a tree whose items have
