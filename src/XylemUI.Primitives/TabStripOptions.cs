@@ -93,6 +93,13 @@ public sealed record TabStripOptions<T>
     /// </summary>
     public Func<ScrollButtonLook, Element>? ScrollButton { get; init; }
 
+    /// <summary>
+    /// Gets the gap between the tabs, in logical pixels, written again when it changes; <see langword="null"/>, the default, for
+    /// none. A theme sets it from its spacing: Fluent's circular tabs stand apart (react-tabs' useTabListStyles.styles.ts lines 31
+    /// to 54).
+    /// </summary>
+    internal IReadOnlySignal<float>? Gap { get; init; }
+
     /// <inheritdoc/>
     public override string ToString()
     {

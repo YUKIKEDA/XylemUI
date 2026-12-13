@@ -1,6 +1,8 @@
+using System.Runtime.CompilerServices;
 using XylemUI.RecordTextSwitches.Primitives;
 using XylemUI.Text;
 using static XylemUI.Elements;
+using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
 namespace XylemUI.Primitives;
 
@@ -32,6 +34,9 @@ public readonly record struct IconGlyph(string Family, int CodePoint, float Size
 /// </content>
 public static partial class Primitive
 {
+    // The icons each tree made, which a theme finds under a part's content to size and color them apart from the text (IconMarks).
+    private static readonly ConditionalWeakTable<UiTree, IconMarks> IconsOf = [];
+
     /// <summary>
     /// Makes an icon: a text node that draws one glyph of an icon font (Flutter's <c>Icon</c>), in the color of the text it is
     /// in unless <paramref name="color"/> is given. Without <paramref name="label"/> it is decorative: it is left out of the
@@ -78,8 +83,140 @@ public static partial class Primitive
             _ = icon.Foreground(c);
         }
 
+        IconsOf.GetValue(tree, static _ => new IconMarks()).Add(tree, icon.Node, ownColor: color is not null);
+
         return icon.Accessible(
             label is null ? new AccessibilityInfo { Excluded = true } : new AccessibilityInfo { Role = SemanticsRole.Image, Name = label }
         );
+    }
+
+    /// <summary>
+    /// Adds the icons under a node, made by <see cref="Icon"/>, to a list, in the order of a walk depth first (design §13.1,
+    /// "テーマ"): a theme sizes, colors, or hides the icons of an app's content apart from its text, as Fluent's tabs do.
+    /// </summary>
+    /// <param name="root">The node whose subtree is searched, itself included; none is added when it is not alive.</param>
+    /// <param name="icons">The list the icons are added to.</param>
+    internal static void IconsUnder(Element root, List<Element> icons)
+    {
+        if (root.Tree is { } tree && tree.Nodes.IsAlive(root.Node) && IconsOf.TryGetValue(tree, out IconMarks? marks) && marks.Count > 0)
+        {
+            IconsUnder(tree, marks, root.Node, icons);
+        }
+    }
+
+    private static void IconsUnder(UiTree tree, IconMarks marks, NodeHandle node, List<Element> icons)
+    {
+        if (marks.Contains(node, out _))
+        {
+            icons.Add(new Element(tree, node));
+        }
+
+        for (NodeHandle child = tree.Nodes.GetRef(node).FirstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
+        {
+            IconsUnder(tree, marks, child, icons);
+        }
+    }
+
+    /// <summary>
+    /// Sets the gap of the row, the column, or the grid that holds each icon under a node, made by <see cref="Icon"/> (design §13.1,
+    /// "テーマ"): the room Fluent's tab leaves between its icon and its text (react-tabs' useTabStyles.styles.ts lines 64 to 90). A
+    /// holder outside the node's subtree, or one with no gap (a box), is left as it is.
+    /// </summary>
+    /// <param name="root">The node whose subtree is searched, itself included.</param>
+    /// <param name="gap">The gap, finite and at or above 0.</param>
+    internal static void GapIcons(Element root, float gap)
+    {
+        if (root.Tree is not { } tree || !tree.Nodes.IsAlive(root.Node) || !IconsOf.TryGetValue(tree, out IconMarks? marks) || marks.Count == 0)
+        {
+            return;
+        }
+
+        GapIcons(tree, marks, root.Node, LengthPercentage.Px(gap));
+    }
+
+    private static void GapIcons(UiTree tree, IconMarks marks, NodeHandle node, LengthPercentage gap)
+    {
+        for (NodeHandle child = tree.Nodes.GetRef(node).FirstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
+        {
+            if (marks.Contains(child, out _))
+            {
+                ref readonly LayoutStyle style = ref tree.Nodes.GetRef(node).Layout.Style;
+                if (style.Algorithm.WithGap(gap) is { } spaced)
+                {
+                    tree.SetStyle(node, style with { Algorithm = spaced });
+                }
+            }
+
+            GapIcons(tree, marks, child, gap);
+        }
+    }
+
+    /// <summary>
+    /// Gives the icons under a node that were made without a color of their own (<see cref="Icon"/>) a color, or takes it away so
+    /// that they take the text's color again (design §13.1, "テーマ"): Fluent's selected tab draws its icon in the brand's color and
+    /// its text in another (react-tabs' useTabStyles.styles.ts lines 158 to 177; the owner's decision on Issue #1089). An icon given
+    /// a color also takes <paramref name="disabled"/> while it or an ancestor is disabled.
+    /// </summary>
+    /// <param name="root">The node whose subtree is searched, itself included.</param>
+    /// <param name="color">The icons' color; <see langword="null"/> takes it away.</param>
+    /// <param name="disabled">The icons' color while disabled, used with <paramref name="color"/>.</param>
+    internal static void ColorIcons(Element root, Color? color, Color disabled)
+    {
+        if (root.Tree is not { } tree || !tree.Nodes.IsAlive(root.Node) || !IconsOf.TryGetValue(tree, out IconMarks? marks) || marks.Count == 0)
+        {
+            return;
+        }
+
+        PaintStyle? look = color is null ? null : new PaintStyle { Foreground = disabled };
+        ColorIcons(tree, marks, root.Node, color, look);
+    }
+
+    private static void ColorIcons(UiTree tree, IconMarks marks, NodeHandle node, Color? color, PaintStyle? disabled)
+    {
+        if (marks.Contains(node, out bool ownColor) && !ownColor)
+        {
+            tree.SetForeground(node, color);
+            tree.SetDisabledStyle(node, disabled);
+        }
+
+        for (NodeHandle child = tree.Nodes.GetRef(node).FirstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
+        {
+            ColorIcons(tree, marks, child, color, disabled);
+        }
+    }
+
+    // The icons of one tree, each with whether it was made with a color of its own. A removed node's handle is never alive again (its slot's generation moves on), so
+    // the set keeps such handles until it has grown to twice its size after the last sweep, and then drops them: no icon needs a
+    // cleanup of its own. A value of a ConditionalWeakTable is a class of our own whose constructor is not public (aot.mdc).
+    private sealed class IconMarks
+    {
+        private const int FirstSweep = 64;
+
+        private readonly Dictionary<NodeHandle, bool> _icons = [];
+        private int _sweepAt = FirstSweep;
+
+        internal IconMarks() { }
+
+        public int Count => _icons.Count;
+
+        public bool Contains(NodeHandle node, out bool ownColor) => _icons.TryGetValue(node, out ownColor);
+
+        public void Add(UiTree tree, NodeHandle node, bool ownColor)
+        {
+            if (_icons.Count >= _sweepAt)
+            {
+                foreach (KeyValuePair<NodeHandle, bool> icon in _icons)
+                {
+                    if (!tree.Nodes.IsAlive(icon.Key))
+                    {
+                        _ = _icons.Remove(icon.Key);
+                    }
+                }
+
+                _sweepAt = Math.Max(FirstSweep, _icons.Count * 2);
+            }
+
+            _icons[node] = ownColor;
+        }
     }
 }
