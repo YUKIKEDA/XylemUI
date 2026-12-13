@@ -445,12 +445,355 @@ public sealed class DialogHostTests
         Assert.Empty(app.Popups);
     }
 
+    /// <summary>
+    /// <see cref="DialogHost.PromptAsync"/> opens a dialog named by its title, with a field of one line labelled by the message and
+    /// focused with its first text selected; it ends with the field's text for "OK" or Enter, an empty text included, and with null for
+    /// "Cancel" and Esc. The message labels the field and does not describe the dialog (question 1 of the fifth implementation).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window whose root takes a host; English strings.
+    ///
+    /// Steps:
+    /// - Prompt "Rename" / "New name:" over "old"; read the dialog, the focused node, and the buttons; type "new"; press Enter.
+    /// - Prompt again with no text; press Enter. Prompt again; click "Cancel". Prompt again; press Esc. Settle after each.
+    ///
+    /// Expected:
+    /// - The dialog: Dialog, Modal, named "Rename", no description. The focused node: an Edit named "New name:", labelled by one node.
+    ///   The buttons: "OK", "Cancel". The tasks: "new", "", null, null; no popup at the end.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task PromptAsync_EndsWithTheText_OrNull_AndTheMessageLabelsTheField()
+    {
+        DialogHost? host = null;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            host = Dialogs.Use();
+            return Box();
+        });
+        Task<string?> first = host!.PromptAsync("Rename", "New name:", new PromptOptions { InitialText = "old" });
+        _ = app.PumpAndSettle();
+        AccessibilityNodeInfo dialog = app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.Dialog)));
+        AccessibilityNodeInfo field = app.AccessibilityOf(new Element(app.Tree, app.Tree.Focus.Focused));
+        string?[] buttons = [.. app.FindByRole(SemanticsRole.Button).Select(b => app.AccessibilityOf(b).Name)];
+        _ = app.Keyboard.Type("new");
+        _ = app.Keyboard.Press(Key.Enter);
+        _ = app.PumpAndSettle();
+        Task<string?> second = host.PromptAsync("Rename", "New name:");
+        _ = app.PumpAndSettle();
+        _ = app.Keyboard.Press(Key.Enter);
+        _ = app.PumpAndSettle();
+        Task<string?> third = host.PromptAsync("Rename", "New name:");
+        _ = app.PumpAndSettle();
+        app.Pointer.Click(Assert.Single(app.FindByRole(SemanticsRole.Button, "Cancel")), PointerButton.Left);
+        _ = app.PumpAndSettle();
+        Task<string?> fourth = host.PromptAsync("Rename", "New name:", new PromptOptions { InitialText = "kept" });
+        _ = app.PumpAndSettle();
+        _ = app.Keyboard.Press(Key.Escape);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(("Rename", (string?)null), (dialog.Name, dialog.Description));
+        Assert.Equal(SemanticsStates.Modal, dialog.States & SemanticsStates.Modal);
+        Assert.Equal((SemanticsRole.Edit, "New name:"), (field.Role, field.Name));
+        _ = Assert.Single(field.LabelledBy);
+        Assert.Equal(["OK", "Cancel"], buttons);
+        Assert.Equal(["new", string.Empty, null, null], new[] { Ended(first), Ended(second), Ended(third), Ended(fourth) });
+        Assert.Empty(app.Popups);
+    }
+
+    /// <summary>
+    /// A prompt's rule runs when the button that confirms or Enter is pressed, not before (design §13.1, "The dialog that asks for a
+    /// value"): an error keeps the dialog open, shows the error at the field as its error message with Invalid, and moves the focus
+    /// back to the field; after it, the rule runs at each change of the text; a text it accepts ends the task. The labels given
+    /// replace "OK" and "Cancel".
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window whose root takes a host; a rule that says "Too short" below 3 characters; the labels "Save" and "Discard"; the
+    ///   first text "ab".
+    ///
+    /// Steps:
+    /// - Prompt; read the field. Press Enter; read the field and the error. Click "Save"; read the focused node. Type "x", which
+    ///   replaces the text the focus selected; read the error. Type "yz"; read the field. Click "Save".
+    ///
+    /// Expected:
+    /// - At first: not Invalid, and the rule not called. After Enter: open, Invalid, the error message's text "Too short". After the
+    ///   click: open, the focus on the field. After "x": "Too short" with no press. After "yz": not Invalid. The task: "xyz". The
+    ///   buttons: "Save", "Discard".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task PromptAsync_Validate_KeepsItOpen_ShowsTheError_AndRunsAgainAtEachChange()
+    {
+        DialogHost? host = null;
+        int calls = 0;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            host = Dialogs.Use();
+            return Box();
+        });
+        var options = new PromptOptions
+        {
+            InitialText = "ab",
+            ConfirmLabel = "Save",
+            CancelLabel = "Discard",
+            Validate = text =>
+            {
+                calls++;
+                return text.Length < 3 ? "Too short" : null;
+            },
+        };
+        Task<string?> prompt = host!.PromptAsync("Rename", "New name:", options);
+        _ = app.PumpAndSettle();
+        Element field = Assert.Single(app.FindByRole(SemanticsRole.Edit));
+        (bool Invalid, int Calls) opened = (IsInvalid(app, field), calls);
+        string?[] buttons = [.. app.FindByRole(SemanticsRole.Button).Select(b => app.AccessibilityOf(b).Name)];
+        _ = app.Keyboard.Press(Key.Enter);
+        _ = app.PumpAndSettle();
+        (bool Open, bool Invalid, string? Error) entered = (!prompt.IsCompleted, IsInvalid(app, field), ErrorText(app, field));
+        app.Pointer.Click(Assert.Single(app.FindByRole(SemanticsRole.Button, "Save")), PointerButton.Left);
+        _ = app.PumpAndSettle();
+        (bool Open, bool Focused) clicked = (!prompt.IsCompleted, app.Tree.Focus.Focused == field.Node);
+        _ = app.Keyboard.Type("x");
+        _ = app.PumpAndSettle();
+        string? shortError = ErrorText(app, field);
+        _ = app.Keyboard.Type("yz");
+        _ = app.PumpAndSettle();
+        bool fixedInvalid = IsInvalid(app, field);
+        app.Pointer.Click(Assert.Single(app.FindByRole(SemanticsRole.Button, "Save")), PointerButton.Left);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((false, 0), opened);
+        Assert.Equal(["Save", "Discard"], buttons);
+        Assert.Equal((true, true, "Too short"), entered);
+        Assert.Equal((true, true), clicked);
+        Assert.Equal("Too short", shortError);
+        Assert.False(fixedInvalid);
+        Assert.Equal("xyz", Ended(prompt));
+        Assert.Empty(app.Popups);
+    }
+
+    /// <summary>
+    /// A prompt closed by other means than its buttons ends with null, as its cancel button does: its owner's scope disposed, its
+    /// token cancelled while it is open (the task not cancelled); one asked for after its owner went, or with a token cancelled
+    /// before, ends with null at once and shows nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A host taken in a part shown while a signal is true; a host taken at the root; the first text "kept" in each prompt.
+    ///
+    /// Steps:
+    /// - From the part's host, prompt; settle; set the signal false; settle; prompt again and read the task and the popups at once.
+    ///   From the root's host, prompt with a token; settle; cancel it; settle. Prompt with the token cancelled already and a
+    ///   surface that fades in 200 ms; read the task at once; run 16 ms of frames; read the popups; settle.
+    ///
+    /// Expected:
+    /// - One popup open each time it was shown; null, null (completed successfully); the prompt after the owner and the one with the
+    ///   cancelled token: null at once, with no popup (the latter not even one fading out); no popup at the end.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task PromptAsync_ClosedByOwnerOrToken_EndsWithNull()
+    {
+        var shown = Signal.Create(true);
+        DialogHost? part = null;
+        DialogHost? root = null;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            root = Dialogs.Use();
+            return Show(shown, () =>
+            {
+                part = Dialogs.Use();
+                return Box();
+            });
+        });
+        var options = new PromptOptions { InitialText = "kept" };
+        Task<string?> owned = part!.PromptAsync("Rename", "New name:", options);
+        _ = app.PumpAndSettle();
+        int openOwned = app.Popups.Count;
+        shown.Set(false);
+        _ = app.PumpAndSettle();
+        Task<string?> afterOwner = part.PromptAsync("Rename", "New name:", options);
+        (bool AtOnce, int Popups) gone = (afterOwner.IsCompletedSuccessfully, app.Popups.Count);
+        using var source = new CancellationTokenSource();
+        Task<string?> tokened = root!.PromptAsync("Rename", "New name:", options, source.Token);
+        _ = app.PumpAndSettle();
+        int openTokened = app.Popups.Count;
+        source.Cancel();
+        _ = app.PumpAndSettle();
+        PromptOptions moving = options with { Dialog = new DialogOptions { Motion = ShowMotion.Fade(TimeSpan.FromMilliseconds(200)) } };
+        Task<string?> before = root.PromptAsync("Rename", "New name:", moving, source.Token);
+        bool beforeAtOnce = before.IsCompletedSuccessfully;
+        app.Pump(TimeSpan.FromMilliseconds(16));
+        (bool AtOnce, int Popups) cancelled = (beforeAtOnce, app.Popups.Count);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((1, 1), (openOwned, openTokened));
+        Assert.True(owned.IsCompletedSuccessfully);
+        Assert.Null(owned.Result);
+        Assert.True(tokened.IsCompletedSuccessfully);
+        Assert.Null(tokened.Result);
+        Assert.Equal((true, 0), gone);
+        Assert.Null(afterOwner.Result);
+        Assert.Equal((true, 0), cancelled);
+        Assert.Null(before.Result);
+        Assert.Empty(app.Popups);
+    }
+
+    /// <summary>
+    /// A prompt ends with the field's text as it is, with its spaces before and after (question 8 of PR #1264); its rule sees the
+    /// same text.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window whose root takes a host; the first text "  a "; a rule that keeps the text it sees and accepts it.
+    ///
+    /// Steps:
+    /// - Prompt; settle; press Enter; settle.
+    ///
+    /// Expected:
+    /// - The task: "  a ". The rule saw "  a ".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task PromptAsync_ReturnsTheText_NotTrimmed()
+    {
+        DialogHost? host = null;
+        string? seen = null;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            host = Dialogs.Use();
+            return Box();
+        });
+        var options = new PromptOptions
+        {
+            InitialText = "  a ",
+            Validate = text =>
+            {
+                seen = text;
+                return null;
+            },
+        };
+        Task<string?> prompt = host!.PromptAsync("Rename", "New name:", options);
+        _ = app.PumpAndSettle();
+        _ = app.Keyboard.Press(Key.Enter);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal("  a ", Ended(prompt));
+        Assert.Equal("  a ", seen);
+    }
+
+    /// <summary>
+    /// <see cref="DialogHost.PromptAsync"/> throws for a null title or message, and opens nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window whose root takes a host.
+    ///
+    /// Steps:
+    /// - Prompt with a null title; prompt with a null message; settle.
+    ///
+    /// Expected:
+    /// - Two ArgumentNullException, for "title" and "message"; no popup.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task PromptAsync_NullTitleOrMessage_Throws()
+    {
+        DialogHost? host = null;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            host = Dialogs.Use();
+            return Box();
+        });
+        ArgumentNullException title = Assert.Throws<ArgumentNullException>(() =>
+        {
+            _ = host!.PromptAsync(null!, "New name:");
+        });
+        ArgumentNullException message = Assert.Throws<ArgumentNullException>(() =>
+        {
+            _ = host!.PromptAsync("Rename", null!);
+        });
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(("title", "message"), (title.ParamName, message.ParamName));
+        Assert.Empty(app.Popups);
+    }
+
+    /// <summary>
+    /// The surface of the default presenter keeps its title and its buttons in the window and scrolls a content taller than the
+    /// window; the box that scrolls takes the focus only while it can scroll, so that the first focus stays on the default button,
+    /// and the keys scroll it (design §13.1, "Size"; question 4 of the fifth implementation).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window of 800 × 600 whose root takes a host.
+    ///
+    /// Steps:
+    /// - Show a request "T" with a content 2,000 high and an "OK" button, the default; settle; read the box that scrolls, the
+    ///   focused button, and the button's bounds. Press Tab, then End; settle; read the focus and the box's offset. Close it with
+    ///   Esc. Show "Short" with a content 20 high; settle; read its box.
+    ///
+    /// Expected:
+    /// - The box: a ScrollViewer that takes the focus. The focus: "OK", whose bottom is within 600. After Tab: the box; after End: its
+    ///   offset at its largest, above 0. The task: 1. The short box takes no focus.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task DefaultPresenter_ScrollsATallContent_AndTakesTheFocusOnlyWhenItScrolls()
+    {
+        DialogHost? host = null;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            host = Dialogs.Use();
+            return Box();
+        });
+        Task<int> tall = host!.ShowAsync(
+            new DialogRequest<int>("T", [new("OK", 1) { IsDefault = true }]) { Content = () => Box().Width(100).Height(2_000) }
+        );
+        _ = app.PumpAndSettle();
+        Element box = Assert.Single(app.FindByRole(SemanticsRole.ScrollViewer));
+        bool tallFocusable = app.AccessibilityOf(box).IsFocusable;
+        string? first = FocusedName(app);
+        Rect ok = app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.Button, "OK"))).Bounds;
+        _ = app.Keyboard.Press(Key.Tab);
+        bool boxFocused = app.Tree.Focus.Focused == box.Node;
+        _ = app.Keyboard.Press(Key.End);
+        _ = app.PumpAndSettle();
+        ScrollState state = app.Tree.ScrollStateOf(box.Node)!;
+        (float Offset, float Max) scrolled = (state.Offset.Get().Y, state.MaxOffset.Get().Y);
+        _ = app.Keyboard.Press(Key.Escape);
+        _ = app.PumpAndSettle();
+        _ = host.ShowAsync(new DialogRequest<int>("Short", [new("OK", 1)]) { Content = () => Box().Width(100).Height(20) });
+        _ = app.PumpAndSettle();
+        bool shortFocusable = app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.ScrollViewer))).IsFocusable;
+
+        Assert.True(tallFocusable);
+        Assert.Equal("OK", first);
+        Assert.InRange(ok.Y + ok.Height, 1, 600);
+        Assert.True(boxFocused);
+        Assert.True(scrolled.Max > 0);
+        Assert.Equal(scrolled.Max, scrolled.Offset);
+        Assert.Equal(1, Ended(tall));
+        Assert.False(shortFocusable);
+    }
+
     // A dialog's task ends on the UI thread, which the test holds: waiting for one that did not end would never return, so a test
     // reads only an ended one.
     private static T Ended<T>(Task<T> task)
     {
         Assert.True(task.IsCompleted, "The dialog has not ended.");
         return task.Result;
+    }
+
+    private static bool IsInvalid(HeadlessApp app, Element field) => app.AccessibilityOf(field).States.HasFlag(SemanticsStates.Invalid);
+
+    // The text of the field's error message node, read while the field is invalid; null when it is valid.
+    private static string? ErrorText(HeadlessApp app, Element field)
+    {
+        AccessibilityNodeInfo info = app.AccessibilityOf(field);
+        return info.States.HasFlag(SemanticsStates.Invalid) && !info.ErrorMessage.IsNone ? app.AccessibilityOf(info.ErrorMessage).Name : null;
     }
 
     private static string? FocusedName(HeadlessApp app) => app.AccessibilityOf(new Element(app.Tree, app.Tree.Focus.Focused)).Name;
