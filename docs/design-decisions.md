@@ -1899,12 +1899,12 @@ Known inconsistency（PR #1262 のレビュー、2026-12-12）:
 ## メニューとツールバーの組の細部（行 B8）
 
 Decision（設計の PR #1327 の問い 1〜12。2026-12-13 にオーナーがすべて推奨のとおりに選んだ。記録は https://github.com/YUKIKEDA/XylemUI/pull/1327#issuecomment-7665148883 ）:
-  CommandBar の項目はデータ（`CommandBarItem`）で受け、部品が帯のボタンとメニューの項目を作る。項目に優先の値を付け、値の小さい項目から隠す。帯は端で回り（行 B5 の BreadcrumbBar と NavigationView は回らないので、Known inconsistency を下に書く）、Tab で入る所は最後にフォーカスした項目。メニューのチェックとラジオは `Signal<bool>` と `Signal<T>` で受ける。パレットは zed の形で名前空間と型を隠し、Core の `focus`・`popup`・`scroll` を既定で隠す。題名は動作の属性で辞書のメッセージを名指す。採点は nucleo の形。最近使った項目は最後に使った順。絵文字は英語の注記でも探し、肌の色は絵文字ごとに選ぶ。メニューバーはデータで書き、窓の中の MenuBar も macOS への書き出しも同じデータから作る。実装の PR は 8 つ。
-  答えはオーナーがセッションで選び、エージェントが Issue #1324 と PR #1327 に書き起こした。問い 1・3・7 は、前提に誤りのある版（head afd92c41）で答えを得た。問い 1 は案 a の欠点（行 B5 の `OverflowKeep` に触れていなかった）、問い 3 は行 B5 の前例、問い 7 は 12 巡目の却下との関係を、PR #1327 のレビューの後に直した。直した前提でも推奨は変わらないというのは著者の判断で、問い 1 と問い 3 は直した前提でオーナーに聞き直している（PR #1327 の再レビューの N2）。
+  CommandBar の項目はデータ（`CommandBarItem`）で受け、部品が帯のボタンとメニューの項目を作る。項目に優先の値（既定 0）を付け、値の小さい項目から隠し、行 B5 の `OverflowKeep` も残す（問い 1'b）。帯は端で回り（行 B5 の BreadcrumbBar と NavigationView は回らないので、Known inconsistency を下に書く）、Tab で入る所は最後にフォーカスした項目。メニューのチェックとラジオは `Signal<bool>` と `Signal<T>` で受ける。パレットは zed の形で名前空間と型を隠し、Core の `focus`・`popup`・`scroll` を既定で隠す。題名は動作の属性で辞書のメッセージを名指す。採点は nucleo の形。最近使った項目は最後に使った順。絵文字は英語の注記でも探し、肌の色は絵文字ごとに選ぶ。メニューバーはデータで書き、窓の中の MenuBar も macOS への書き出しも同じデータから作る。実装の PR は 8 つ。
+  答えはオーナーがセッションで選び、エージェントが Issue #1324 と PR #1327 に書き起こした。問い 1・3・7 は、前提に誤りのある版（head afd92c41）で答えを得た。問い 1 は案 a の欠点（行 B5 の `OverflowKeep` に触れていなかった）、問い 3 は行 B5 の前例、問い 7 は 12 巡目の却下との関係を、PR #1327 のレビューの後に直した。問い 1 と問い 3 は直した前提で聞き直し（問い 1' と 3'）、2026-12-13 にオーナーが推奨の 1'b（優先の値を足し、`OverflowKeep` も残す。既定 0）と 3'a（端で回る）を選んだ（[PR #1327 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1327#issuecomment-7666018096)、Issue #1324 にも同じ記録がある）。問い 7 は、規則を読む後の段取りがあるので聞き直していない。
 
 Rejected:
   - 項目ごとのあふれる順を持たず、端から連続して隠す（行 B5 の `OverflowKeep` で「隠さない」は選べるが、値は 2 つ（隠す・隠さない）で、隠す項目の間の順は位置だけで決まる。保存を端に置いて保つと、狭い窓でも残すしかなく、編集の項目より後に隠すとは書けない。WinUI `3f2cbed9` の `DynamicOverflowOrder`（`dxaml/xcp/dxaml/lib/CommandBar_Partial.cpp` 2853〜2918 行目）、Avalonia 12.1.4（`src/Avalonia.Controls/CommandBar/CommandBar.cs` 714〜721 行目）、Fluent v9 `1f59fc2`（`packages/react-components/priority-overflow/src/types.ts` 25〜28 行目）がどれも持つ。問い 1）
-  - `OverflowKeep` を優先の値に吸収する（オーナーの決定ではなく、PR #1327 のレビューの B1 を直す中で著者が選んだ提案の退けた案。例えば最大の値を「隠さない」とする）（行 B5 の NavigationView の選んだ項目と BreadcrumbBar の最後の項目は状態で変わる固定で、シグナルの 2 値で書く方が合う。Fluent v9 も `priority` と別に `pinned` を持つ（`priority-overflow/src/types.ts` 40〜45 行目）。PR #1327 のレビューの B1）
+  - `OverflowKeep` を優先の値に吸収する（問い 1'b で残すと決めた。例えば最大の値を「隠さない」とする）（行 B5 の NavigationView の選んだ項目と BreadcrumbBar の最後の項目は状態で変わる固定で、シグナルの 2 値で書く方が合う。Fluent v9 も `priority` と別に `pinned` を持つ（`priority-overflow/src/types.ts` 40〜45 行目）。PR #1327 のレビューの B1）
   - あふれる順を WinUI の形（正の値の項目を先に移し、0 の項目は端から）にする（0 と正の値で規則が 2 つになる。問い 1）
   - あふれる順を Avalonia 12.1.4 の形（値の小さい項目を残す）にする（Theme.Fluent の写す元の Fluent v9 と逆の意味になる。問い 1）
   - CommandBar の項目ごとに、帯の要素とメニューの要素の 2 つの関数をアプリが渡す（名前・使えるか・キーの表示が 2 つの形で食い違いうる。書き出しに使えない。問い 2）
