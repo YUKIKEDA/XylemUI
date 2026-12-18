@@ -48,6 +48,13 @@ namespace XylemUI.E2E;
 //      item 7 to before item 8, and the rows between shift; drag_gap_change), and between y 135 and y 137, which do not
 //      (drag_gap_same). The drop: item 2 dragged to before item 8 and released, then dragged back to before item 3 and released; the
 //      release is measured (drop). Below the list, a check box's row turned by Space (check_row_space).
+//
+// With --a11y, the lists in groups run twice instead, without the accessibility tree (plain_) and with it started (a11y_), as a
+// window's screen reader starts it. The frame brings the tree up to date after the layout (WindowFrames.RunFrame), so the tree's
+// update is in the rest of the step: the difference between the two runs' figures is the tree's cost. The list of groups of 10 runs
+// its scroll steps and Down as in 1 (group_make_row_bytes, group_down), so that the rows and the headers it makes, and the header the
+// keys pass, are written to the tree; the list of groups of 100 runs the scrolls of 4 (sticky_change, sticky_same), which change the
+// header that stays. After each kind with the tree, the node of the focused row, or of each header the list shows, is read from it.
 internal static class ListBoxCost
 {
     private const int Items = 10_000;
@@ -58,11 +65,16 @@ internal static class ListBoxCost
     private const int Warm = 200;
     private const float RowHeight = 20;
 
-    public static int Run()
+    public static int Run(bool accessibility = false)
     {
         UiThread.Initialize();
-        using var report = new Report("listbox");
+        using var report = new Report(accessibility ? "listbox-a11y" : "listbox");
         report.Number("items", Items);
+        if (accessibility)
+        {
+            return RunAccessibility(report);
+        }
+
         using (var scene = new ListBoxScene(0))
         {
             (double rowBytes, _) = MakeRowBytes(report, scene, string.Empty);
@@ -115,6 +127,38 @@ internal static class ListBoxCost
             Drags(report, scene);
             Drops(report, scene);
             CheckRowSpace(report, scene);
+        }
+
+        return 0;
+    }
+
+    // The lists in groups without the accessibility tree and with it: Down in groups of 10, and the staying header's scrolls in groups
+    // of 100.
+    private static int RunAccessibility(Report report)
+    {
+        report.Number("group_down_group_items", SmallGroup);
+        report.Number("groups", Groups);
+        foreach (bool accessibility in (bool[])[false, true])
+        {
+            string prefix = accessibility ? "a11y_" : "plain_";
+            using (var scene = new ListBoxScene(SmallGroup, accessibility: accessibility))
+            {
+                (double rowBytes, double headerBytes) = MakeRowBytes(report, scene, prefix + "group_");
+                Arrows(report, scene, prefix + "group_down", KeyModifiers.None, rowBytes, headerBytes);
+                if (accessibility)
+                {
+                    scene.CheckAccessibleFocus();
+                }
+            }
+
+            using (var scene = new ListBoxScene(Items / Groups, accessibility: accessibility))
+            {
+                Sticky(report, scene, prefix);
+                if (accessibility)
+                {
+                    scene.CheckAccessibleSticky();
+                }
+            }
         }
 
         return 0;
@@ -398,11 +442,15 @@ internal static class ListBoxCost
         scene.Settle();
     }
 
-    private static void Sticky(Report report, ListBoxScene scene)
+    private static void Sticky(Report report, ListBoxScene scene, string prefix = "")
     {
         // Group 50's header starts at 50 groups of 101 rows; every row is 20 high.
         float header = 50 * 101 * RowHeight;
-        (string Name, float Low, float High)[] kinds = [("sticky_change", header - 5, header + 5), ("sticky_same", header + 30, header + 40)];
+        (string Name, float Low, float High)[] kinds =
+        [
+            (prefix + "sticky_change", header - 5, header + 5),
+            (prefix + "sticky_same", header + 30, header + 40),
+        ];
         foreach ((string name, float low, float high) in kinds)
         {
             scene.ScrollTo(low);
@@ -559,8 +607,8 @@ internal static class ListBoxCost
 
         // groupItems: the items in a group, 0 for a list with no groups; sticky: whether a group's header stays at the start; moves:
         // whether the rows move, the app swapping orders made before, with a check box's row below the list; spliced: whether the items
-        // come from a list signal.
-        public ListBoxScene(int groupItems, bool sticky = true, bool moves = false, bool spliced = false)
+        // come from a list signal; accessibility: whether the accessibility tree is started, which each frame then brings up to date.
+        public ListBoxScene(int groupItems, bool sticky = true, bool moves = false, bool spliced = false, bool accessibility = false)
         {
             for (int i = 0; i < _texts.Length; i++)
             {
@@ -612,6 +660,11 @@ internal static class ListBoxCost
             Frame();
             _scroll = _tree.ScrollStateOf(_box.Node) ?? throw new InvalidOperationException("The list box has no scroll state.");
             _ = _tree.Focus.Focus(_box.Node);
+            if (accessibility)
+            {
+                _tree.Accessibility.Start();
+            }
+
             Settle();
         }
 
@@ -671,6 +724,32 @@ internal static class ListBoxCost
             for (int i = 0; i < 8 && _scheduler.Run(); i++)
             {
                 _time.Advance(TimeSpan.FromMilliseconds(16));
+            }
+        }
+
+        // The accessibility tree has a node for the focused row, the steps having written the rows they made.
+        public void CheckAccessibleFocus()
+        {
+            if (_tree.Accessibility.Find(_tree.Focus.Focused) is null)
+            {
+                throw new InvalidOperationException("The accessibility tree has no node for the focused row.");
+            }
+        }
+
+        // The accessibility tree has a node for each header the list keeps at the start.
+        public void CheckAccessibleSticky()
+        {
+            if (StickyCount == 0)
+            {
+                throw new InvalidOperationException("No header stays at the start.");
+            }
+
+            for (NodeHandle at = _tree.Nodes.GetRef(_box.Node).FirstChild; !at.IsNone; at = _tree.Nodes.GetRef(at).NextSibling)
+            {
+                if (!_rowItems.ContainsKey(at.Index) && _tree.Accessibility.Find(at) is null && !_tree.Nodes.GetRef(at).HidesSubtree)
+                {
+                    throw new InvalidOperationException("The accessibility tree has no node for a header the list shows.");
+                }
             }
         }
 

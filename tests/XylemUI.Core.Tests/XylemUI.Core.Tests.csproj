@@ -22,6 +22,9 @@
       Private="false"
       SkipGetTargetFrameworkProperties="true"
     />
+    <!-- Compiled in: the tests give the generator's download a fetch of their own, so that a timeout is tried without the network
+         (CldrTableGenTests, PR #925's review). -->
+    <Compile Include="..\..\tools\CldrTableGen\ZipDownload.cs" Link="CldrTableGen\ZipDownload.cs" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" />

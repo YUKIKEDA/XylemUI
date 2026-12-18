@@ -1355,11 +1355,18 @@ public readonly record struct FlipButtonLook(ScrollDirection Direction, bool IsE
 
 public static Element ColumnView<T, TKey>(IReadOnlySignal<IReadOnlyList<T>> roots, Func<T, TKey> key,
     Func<T, IReadOnlySignal<IReadOnlyList<T>>> children, Func<T, bool> hasChildren, Signal<IReadOnlyList<TKey>> path,
-    Func<T, string> textOf, Func<TreeRowLook<T>, Element> row, ColumnViewOptions? options = null) where TKey : notnull;   // Miller columns（1 巡目の 19）
+    Func<T, string> textOf, Func<TreeRowLook<T>, Element> row, ColumnViewOptions<T>? options = null) where TKey : notnull;   // Miller columns（1 巡目の 19）
 
-public sealed record ColumnViewOptions
+public sealed record ColumnViewOptions<T>   // T は Preview のため（実装の 9 つ目の問い 45）
 {
     public float ColumnWidth { get; init; } = 220;   // 提案。値はテーマが渡す
+    public Func<IReadOnlySignal<T>, Element>? Preview { get; init; }   // 子の無い節が道筋の最後の時、右に出す列。null は出さない（実装の 9 つ目の問い 45 で決定）
+}
+
+public static class ColumnViewActions   // 文脈 `ListBox columnview` の左右（実装の 9 つ目の問い 44・49 で決定）
+{
+    public sealed class Parent : ColumnViewAction;   // `columnview::Parent`。Left
+    public sealed class Child : ColumnViewAction;    // `columnview::Child`。Right
 }
 
 public sealed record PropertyItem(string Name, string Category, Func<Element> Editor)   // 10 巡目。リフレクションを使わない
@@ -1404,7 +1411,7 @@ public sealed record CheckRowOptions
     - **Alt と矢印（問い 31・32）:** フォーカスのある行が選ばれていれば選んだ行をすべて項目の順で、そうでなければフォーカスのある行だけを動かす。Alt+Up は動かす最初の行の前の項目の前へ（無ければ先頭の動かさない項目の前へ）、Alt+Down は動かす最後の行の次の項目の後ろへ動かす。並びが変わらない時は要求を出さない（Flutter も変わらない時は呼ばない、1016〜1029 行目）。横の一覧は Alt+Left・Alt+Right で、動作は `list::MovePrevious`・`list::MoveNext` である
     - **ドラッグの範囲（問い 33）:** その一覧の行から始め、その一覧の中で離した時だけ要求を出す。運ぶ値は Primitives の内部の型で、ほかの一覧とアプリのドロップ先は受けない。窓の外へは持ち出さない。一覧の外で離すと取り消しで、何も動かさない
     - **ドラッグを始めた時の選択（問い 36）:** Extended で選ばれた行を修飾キーなしで押してドラッグすると、離した時の「その行だけに置き換える」は行わず（ドラッグの後は Click が来ない、§7「ドラッグ＆ドロップ」）、選択を保ったまま選んだ行をすべて動かす
-    - **実装の 5 つ目で書いた形（提案。オーナーの決定ではない）:** (1) 落とす場所は、ポインタが乗った行の前半なら行の前、後半なら行の後ろで、行の位置は隙間でずらす前の layout の位置（測ったか見積もった位置）で決める。(2) ドラッグした行も平行移動して、落とす場所に置く（Flutter は元の場所を空の箱にし、WinUI はドラッグした行を薄くする。Primitives は平行移動だけを書くので、薄くするかは見た目が決める）。複数の行を動かす時、隙間を開けるのはドラッグした行の分だけで、ほかの選んだ行は元の場所に残す。(3) ドラッグ中に作った行（アプリが項目を変えた時など）も、作った時にずらす。(4) `OnMove` に渡すキーの一覧は一覧が持つ使い回しの一覧で、呼び出しの間だけ読める（割り当て 0 のため）。(5) Alt と矢印の後、アプリが `OnMove` の呼び出しの中で項目を書き換えたら、フォーカスのある行を見える所へスクロールする（`ScrollToIndex`、`Nearest`）。呼び出しの後で（確認のダイアログの後や非同期で）書き換えた時は、スクロールしない。(6) 平行移動は行の見た目が持つ変換を置き換える。グループの一覧は 3 巡目の 16 のとおり並べ替えない
+    - **実装の 5 つ目で書いた形（提案。オーナーの決定ではない）:** (1) 落とす場所は、ポインタが乗った行の前半なら行の前、後半なら行の後ろで、行の位置は隙間でずらす前の layout の位置（測ったか見積もった位置）で決める。(2) ドラッグした行も平行移動して、落とす場所に置く（Flutter は元の場所を空の箱にし、WinUI はドラッグした行を薄くする。Primitives は平行移動だけを書くので、薄くするかは見た目が決める）。複数の行を動かす時、隙間を開けるのはドラッグした行の分だけで、ほかの選んだ行は元の場所に残す。(3) ドラッグ中に作った行（アプリが項目を変えた時など）も、作った時にずらす。(4) `OnMove` に渡すキーの一覧は一覧が持つ使い回しの一覧で、呼び出しの間だけ読める（割り当て 0 のため）。(5) Alt と矢印の後、アプリが `OnMove` の呼び出しの中で項目を書き換えたら、フォーカスのある行を見える所へスクロールする（`ScrollToIndex`、`Nearest`）。呼び出しの後で（確認のダイアログの後や非同期で）書き換えた時は、スクロールしない。同じ参照の一覧を書き直した時も、呼び出しの中なら見える所へスクロールする（PR #1246 のレビューの指摘。PR #1362 で入れた）。(6) 平行移動は行の見た目が持つ変換を置き換える。グループの一覧は 3 巡目の 16 のとおり並べ替えない
   - 1 巡目の 11 の文の `TKey? before` は、`TKey` が値の型（`int` のキー）の時に「末尾へ」を表せない（`where TKey : notnull` の型の引数に付けた `?` は、値の型では null を持てない）。設計を書く時に見つけた。行き先は値 `MoveTarget<TKey>(Before, AtEnd)` で渡す（3 巡目の 21 で決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457329843)）
 - **チェックや切り替えの付いた行（10 巡目）:** 行そのものが部品で、Tab で 1 回止まり、Space で切り替え、a11y は CheckBox か Switch である。行の選択（UI の状態）とチェック（データ）は分ける（Flutter の `CheckboxListTile`、libadwaita の `AdwSwitchRow` の形）
   - **キー（実装の 5 つ目の問い 34 で決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7642646852)）:** 役が CheckBox の行は `Primitive.Checkbox` と同じキーで、Enter は祖先へ渡し、+・=・- でチェックと外しをする。`IsSwitch` の行は `Primitive.Switch` と同じキーで、Enter でも切り替え、役の説明は「Toggle Switch」である。Flutter の `CheckboxListTile` は Enter でも切り替え（`material/checkbox_list_tile.dart` 614 行目の onTap と、`widgets/app.dart` 1265〜1267 行目の `ActivateIntent`）、WinUI の ToggleSwitch は Space だけである（`ToggleSwitch_Partial.cpp` 1007〜1008 行目）。同じ役の部品が同じキーで動くことを選んだ
@@ -1435,6 +1442,16 @@ public sealed record CheckRowOptions
 - **FlipView（1 巡目の 18、2 巡目の 12 で決定）:** 横の `VirtualFor`（`FixedExtent` を見える幅にする）の上に作り、Core のスナップでページの境目に止める。ボタンと矢印は `ScrollToIndex` で動かす。WinUI の FlipView は ScrollViewer に `MandatorySingle` を置き（`controls/dev/CommonStyles/FlipView_themeresources.xaml` 94・297 行目）、Flutter の `PageView` は `PageScrollPhysics` を使う（`widgets/page_view.dart` 567 行目）
   - 前と次のボタンは、ポインタが上にある時かフォーカスがある時だけ見せ、見せる時だけ a11y の木に載せ、Tab では止めない（WinUI の `FlipView_themeresources.xaml` 300〜303 行目、`FlipView_Partial.cpp` 1242〜1277 行目）。a11y の役は ListBox で、今のページを選ばれた項目にする
 - **列で階層を見せる一覧（1 巡目の 19 で決定）:** ツリーと同じく子を返す関数と「子を持つか」の述語で受け、状態は選んだ道筋のキーの列（`Signal<IReadOnlyList<TKey>>`）である。列ごとに 1 つの `VirtualFor` を使い、列を横に並べ、新しい列が出たら横にスクロールして見せる。Left・Right で列を移る。a11y はツリー全体を Tree・TreeItem（Level 付き）にする。Qt の `QColumnView` の形である（比べた 4 つの本体には無い）。外が横、各列が縦の箱なので、斜めのホイールは軸ごとに渡す（2 巡目の 8）
+  - **実装の 9 つ目が問うた 8 つ（問い 44〜51、Issue #1323）:** 2026-12-13 にオーナーがすべて推奨のとおりに決めた（[Issue #1323 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1323#issuecomment-7665942536)）。上流は Qt 6.8.0 の `src/widgets/itemviews/qcolumnview.cpp` と AccessKit v0.25.1 で読んだ
+    - **列の間のキー（問い 44）:** Left は前の列の親へ動き、道筋の最後のキーを外す。Right は子を持つ節で次の列の最初の子へ動いて道筋に足し、子の無い節では何もしない。Qt の `moveCursor` は子の無い節の Right で次の兄弟へ動く（346〜355 行目）が、下矢印と同じことを別のキーに持たせるので退けた。列の中の上下・Home・End・PageUp・PageDown は動いて選び、道筋をその列までとその節にする
+    - **プレビュー（問い 45）:** `ColumnViewOptions<T>.Preview` で、子の無い節が道筋の最後にある時、その要素を右の列に出す。Qt の `setPreviewWidget`（806〜850 行目）と同じ機能である。options は `T` を持つ型になる
+    - **列をまたぐ a11y の入れ子（問い 46）:** Core に、箱の a11y の節を、ノードの木の親でなく指したノードの子として出す口（`AccessibleOwner`、ARIA の `aria-owns` の形）を足し、道筋の行は作る範囲の外でも作ったままにする。AccessKit の節の子は木の作り手が決める id の並びである（`accesskit/src/lib.rs` 2028 行目）。合成の木（フォーカスを持つ行が a11y の木に無い）と、列ごとの List（列の間のつながりが読めない）は退けた。この口は実装の 9 つ目の続きの PR で入れる。道筋の行を作ったままにするには `VirtualBlock.cs` を変える。それまで、列の項目は Tree の下に並び、Level と兄弟の組の位置と数だけが階層を伝える
+    - **つながらない道筋（問い 47）:** つながる所までを見せ、道筋のシグナルをその長さに書き直す。列の項目から道筋の節が消えた時も同じである。Qt の `closeColumns` も根から届かない道筋を受けない（576〜579 行目）
+    - **列の幅（問い 48）:** 列の右の端のつまみ（列の中の幅 6 論理画素、見た目は持たず a11y の節にしない）をドラッグして、その列の幅を変える。幅は深さごとに一覧が持ち、最小は 100 論理画素である。Qt の `resizeGripsVisible`（105〜110 行目）と `initializeColumn` の最小 100（770 行目）と同じである。キーボードの手段は持たない
+    - **Tab と打って探す範囲（問い 49）:** Tab は一覧全体で 1 回止まる。止まる列は、最後にフォーカスのあった列、無ければ道筋の最後の節の列（道筋が空なら最初の列）である。打って探すのはフォーカスのある列の項目だけ。キーの文脈は `ListBox columnview` である
+    - **測る場面（問い 50）:** `XylemUI.E2E` の `columnview` の場面で測り、記録は `docs/benchmarks/b4i-columnview.md` に書く（下の「測ること」）
+    - **割り当ての例外（問い 51）:** 列の中の矢印・Left・Right は、アプリの道筋を新しい一覧に書き換えるので、配列を 1 つ割り当てる（長さ k の道筋で `TKey` の k 個）。`perf` の規則の例外で、Issue #1323 に書いた。行 NS1 の戻るキー（Issue #1325）と同じ扱いである
+  - **実装の 9 つ目で書いた形（提案。オーナーの決定ではない）:** (1) 列は `SelectionMode.Single` の一覧で、選んだ行が道筋の節である。(2) 列の同一性は（深さ、親のキー）で、道筋が変わっても同じ親の列は作り直さない。プレビューの列は（深さ、節のキー）である。(3) 子の並びは、節が道筋にある間 `children` から受けたものを読み続ける。(4) 新しい列が箱の外に出たら、箱を横にスクロールして最後の列を見せる。(5) 支援技術の Expand はその節を選び、Collapse はその節から先の道筋を切る
 - **グループの見出し（2 巡目の 9 で決定）:** ListBox と GridView は、項目からグループのキーを返す関数と、見出しを描く関数を受ける。見出しは平らにした並びの中の、フォーカスを取らず選べない行で、キーの移動と選択と「全部選ぶ」は見出しを飛ばす。見出しはスクロールしても上に残ることを既定にし、`StickyGroupHeaders` で切れる（Core の上に残す口）。a11y では、グループを名前付きの Group にして中の項目を入れ子にし、項目の位置と数はグループの中で数える。位置は項目の節に、グループの件数は Group の節に書く（§4.4.1「数は入れ物に」。UIA は項目の数を、数を持つ最も近い祖先から読む）。位置と数は `AccessiblePlace`・`AccessibleCount` で渡し、一覧は位置の記録を作らない。そのため、どのグループの大きさでもキーの 1 歩は割り当てない（行 B13、Issue #1229）。WinUI の ListView は上に残すのが既定で（`AreStickyGroupHeadersEnabled`、`dxaml/xcp/components/DependencyObject/DependencyProperty.cpp` 368〜372 行目）、グループは UIA の Group になる（`GroupItemAutomationPeer_Partial.cpp` 182・188〜190 行目）。表の行のグループは行 DG1 である
 - **PropertyGrid（10 巡目、2 巡目の 13 で決定）:** アプリが渡す記述の一覧（名前、分類、説明、`Func<Element>` の編集の部品）で作り、リフレクションは使わない。分類ごとに見出しを出し（上のグループの見出しと同じ部品）、分類と項目の順はアプリが渡す順にする。上に検索の欄を置き、打った語を名前・説明・分類の語の前方一致で比べ（打って探すと同じ比べ方）、合わない項目と空になった分類を隠す。記述に `Reset` があれば、項目に「既定に戻す」ボタンを出す。zed の設定の画面と同じ 3 つの機能である（`settings_ui/src/settings_ui.rs` 1088・1202〜1203・2443〜2452・1440〜1448 行目）。名前の順への並べ替えと入れ子の項目は持たない
 - **設定の行（10 巡目、2 巡目の 14 で決定）:** テーマだけに置く。題と説明を左、部品を右に置き、題が部品の名前になる（`Label` の相手）。行を名前付きの Group にしない（zed の `settings_ui.rs` 1408〜1428 行目）。行の幅がテーマの閾値（写す元の SettingsCard は 476 論理画素）より狭い時は、部品を題の下へ折り返す。押せる行（行そのものが Button で、名前は題、説明は説明。右に矢印の印）と、子の行を開く行（行 B3 の Expander の見出しに題と部品を置き、中に設定の行を並べる）もテーマに置く。Toolkit の SettingsCard（`SettingsCard/SettingsCard.xaml` 110〜111・313〜343 行目）と SettingsExpander（`SettingsExpander/SettingsExpander.xaml` 77〜113 行目）の形で、SettingsCard の Group の役は付けない
@@ -1488,7 +1505,7 @@ public sealed record CheckRowOptions
   | 幅を変えるモードの見出し | 左右、Enter、Esc | 見出し | `KeyboardStep` ずつ変える、決める、元の幅に戻す | 2 巡目の 6 |
   | FlipView | 左・上、右・下、PageUp・PageDown | FlipView | 前と次のページ。端で止まる。右から左では左右を入れ替える | 2 巡目の 12 |
   | FlipView | Home・End | FlipView | 最初と最後のページ | 2 巡目の 12 |
-  | 列で階層を見せる一覧 | 左右 | 一覧 | 前と次の列へ移る | 1 巡目の 19 |
+  | 列で階層を見せる一覧 | 左右 | `ListBox columnview` | 前の列の親へ（`columnview::Parent`。道筋を切る）、次の列の最初の子へ（`columnview::Child`。子の無い節では何もしない） | 1 巡目の 19、実装の 9 つ目の問い 44・49 |
   | チェックや切り替えの付いた行 | Space | 行 | 切り替える | 10 巡目 |
 
   - ツリーの左右は右から左で入れ替える（行 P03b）。APG と WinUI の TreeView（`controls/dev/TreeView/TreeViewItem.cpp` 664〜710 行目）で同じ動きである。Avalonia のテンキーの `+`・`-`・`*`・`/` と Ctrl+左右（`TreeViewItem.cs` 232〜236・263〜271 行目）、zed の Ctrl+左右の全部を開け閉め（`assets/keymaps/default-windows.json` 991・993 行目）は既定に置かず、アプリがキーマップに行を足せば同じにできる
@@ -1532,6 +1549,7 @@ public sealed record CheckRowOptions
   12. NativeAOT の実行ファイルの増分: B4 の部品を使う sample の前後で比べ、ILC の map で内訳を出す
   - 部品の PR（下の 1〜12）は、自分の場面の段ごとの時間と割り当て 0 を NativeAOT の Release で測り、割り当て 0 はヘッドレスのテストでも確かめる。テーマの PR（13）は 11 と 12 を測る（2 巡目の 1）
   - 実装の 5 つ目は `listbox` の場面に、Alt+Down と Alt+Up、ドラッグ中に動くフレーム（落とす場所が変わる時と変わらない時）、落としたフレーム、CheckRow の Space の 4 つを足して測る（問い 35 で決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7642646852)）。記録は `docs/benchmarks/b4e-move.md` である
+  - 実装の 9 つ目は `columnview` の場面を作り、列の中の下矢印（右の列を作り直す時と、作り直さない時）、右、左、新しい列を見せる横のスクロールのフレームの段ごとの時間と割り当てを測る（問い 50）。列を替えない歩の割り当ては、道筋の配列 1 つだけである（問い 51）。列を作り直す歩は、それに加えて列と行を作る分を割り当てる。記録は `docs/benchmarks/b4i-columnview.md` である
   - 実装の 6 つ目は `tree` の場面を作り、5 と 6 に加えて、ツリーの矢印のフレームと、節を開け閉めするフレーム（開いた節の集合を書く形、3 巡目の 5）を測る。記録は `docs/benchmarks/b4f-tree.md` である
   - **大きいツリーの開け閉め（2026-12-12 にオーナーが決定、[PR #1273 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1273#issuecomment-7650098585)）:** 実装の 6 つ目のツリーは、開け閉めのたびに平らにした並び全体を `ListBox` と `VirtualFor` に渡し直す。11,000 行で入力の段は約 0.33 ms で、費用は行の数に比例し、約 17,000 行で 0.5 ms に届く（見積もり）。`VirtualFor` と `ListBox` に並びの一部だけを差し替える口を足し、開け閉めの費用を変わった行の数に比例させる。行 P02e3（Issue #1277）で、口の形は設計の PR で決める。WinUI の TreeView も、開いた節の子孫だけを平らな並びに差し込む（`controls/dev/TreeView/ViewModel.cpp` 867〜884 行目。前の版は 866〜882 行目と書いていたが、866 行目は空行で、関数は 884 行目まで）。実装の 6 つ目は、今の形のまま出す
     - **行 P02e3 の口（Grill の 1〜3 巡目でオーナーが決定、Issue #1277。3 巡目の問い 16〜26 の答えは [3 巡目](https://github.com/YUKIKEDA/XylemUI/pull/1297#issuecomment-7655910814)）:** この項と下の 6 つの項の上流は、WinUI は microsoft-ui-xaml の `3f2cbed9` で読んだ（この節の初めの `63a885f3d6` ではない）。口は §3.4「並びの一部の差し替え」の `ListSignal<T, TKey>`（`Splice` と `Set`）である。ListBox は `ListSignal` を受ける key の引数の無い overload を持ち、グループのある ListBox も持つ（問い 1・11。下のコードの塊）。ListBox は `ListSignal` のキーの表から番号を引き、自分の表を持たない（問い 10）。消えたキーを選択から外すのと、フォーカスを覚えたキーと Tab の止まりを外すのは、batch の終わりに 1 回、その batch で外して足し直されなかったキーだけに行う（問い 4）
@@ -1756,7 +1774,7 @@ public sealed record TabOverviewOptions<T>
 - 実装の PR で決めた細部（[実装の PR #1278 の問い](https://github.com/YUKIKEDA/XylemUI/pull/1278#issuecomment-7650913225)でオーナーが決定）:
   - 項目の幅: 仮の主軸の大きさに外側の余白を足した幅で、項目の間に箱の間隔を数える（問い 1）。Flutter の OverflowBar も間隔を足して比べ（`widgets/overflow_bar.dart` 489〜490 行目）、WinUI の CommandBar は余白を含む DesiredSize を引く（`CommandBar_Partial.cpp` 2901〜2903 行目）
   - 幅が決まらない時（問い 3）: max-content の制約では全部の項目が収まり、min-content の制約ではボタンと `OverflowKeep` の項目だけが残る。幅が auto の箱は、与えられた幅の中で決め、最大の幅で抑える。最低 1 つの項目を残すのは部品の側で、`OverflowKeep` を使う（WinUI の NavigationView は少なくとも 1 項目を残す、`NavigationView.cpp` 4469〜4476 行目）
-  - 書き方の誤り（問い 4・5・7・8）: flex でない箱と、子を折り返す箱（flex-wrap）は `ArgumentException` を投げる。逆向きの箱（`*-reverse`）は受け、`OverflowFrom` の端は子の並びの端とする。逆向きの横の箱では、`End` が隠す末尾の子は左（見た目の先頭）にある。状態を別の箱に付けると、前の箱から外れ、前の箱は隠した子をまた見せる。`OverflowButton` の印が複数あれば、すべてをボタンとして扱う
+  - 書き方の誤り（問い 4・5・7・8）: flex でない箱と、子を折り返す箱（flex-wrap）は `ArgumentException` を投げる。印を付けた後に `SetStyle` でそういう style を与えた時も、同じ `ArgumentException` を投げる（PR #1278 のレビューの指摘。PR #1362 で入れた）。逆向きの箱（`*-reverse`）は受け、`OverflowFrom` の端は子の並びの端とする。逆向きの横の箱では、`End` が隠す末尾の子は左（見た目の先頭）にある。状態を別の箱に付けると、前の箱から外れ、前の箱は隠した子をまた見せる。`OverflowButton` の印が複数あれば、すべてをボタンとして扱う
   - フォーカスのあるボタンが隠れたら（問い 6 と[その補い](https://github.com/YUKIKEDA/XylemUI/pull/1278#issuecomment-7651034399)）、ボタンにいちばん近い見えている項目へフォーカスを移す。`End` の箱では子の並びで最後の見えている項目、`Start` の箱では最初の見えている項目である。移せなければフォーカスを失う。WinUI の CommandBar も、並べ替えの後に、移った先へフォーカスを戻す（`CommandBar_Partial.cpp` 4048 行目からの `RestoreCommandBarElementFocus`）
   - 付け替え（問い 9）: `OverflowButton` と `OverflowKeep` の印はノードについて回り、別の箱へ移しても残る。Avalonia の `DynamicOverflowOrder` も要素の値である（`CommandBar/CommandBarButton.cs` 29〜30・75 行目）。layout が付けた「隠した」の印は、親から外す時に消す
 - `OverflowState.HiddenCount` は、ほかの layout が出す値と同じく layout の後の batch で書く（§3.4.1「layout が出す値を Signal に書く時」）。帯の layout はこの値を読まない。メニューが閉じている間は、値を書いても木は変わらず、2 回目の layout は無い。メニューが開いている間は、この数から中身を作る Effect がメニューの木を変え、Q20 の繰り返しでもう一度 layout する。案 b との違いは、帯のどの子を隠すかが 1 回目の layout で決まることで、帯が古い形で 1 フレーム出ることも、帯の子を測り直すことも無い

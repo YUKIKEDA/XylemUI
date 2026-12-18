@@ -294,6 +294,49 @@ public sealed class SegmentedButtonTests
     }
 
     /// <summary>
+    /// A hidden segment is no stop of Tab, even when it is the chosen one, so that Tab still enters the row; shown again, it is the
+    /// stop again.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Segments "a" to "d", one at a time, "a" chosen.
+    ///
+    /// Steps:
+    /// - Hide "a" and settle; focus the box before, Tab, read the focus; Tab, read the focus. Show "a" and settle; focus the box
+    ///   before, Tab, read the focus.
+    ///
+    /// Expected:
+    /// - "b" entered while "a" is hidden, then the box after; "a" entered once it is shown.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task HiddenSegment_IsNoStop_EvenWhenChosen()
+    {
+        await using Scene scene = await Scene.StartAsync(new SegmentedButtonOptions<string>(), "a");
+        Element a = scene.Segment("a");
+        string Enter()
+        {
+            _ = scene.App.Focus(scene.Before);
+            _ = scene.App.Keyboard.Press(Key.Tab);
+            return scene.Focused();
+        }
+
+        scene.App.Tree.SetStyle(a.Node, scene.App.Tree.Nodes.GetRef(a.Node).Layout.Style with { Hidden = true });
+        _ = scene.App.PumpAndSettle();
+        string whileHidden = Enter();
+        _ = scene.App.Keyboard.Press(Key.Tab);
+        NodeHandle next = scene.App.Tree.Focus.Focused;
+        scene.App.Tree.SetStyle(a.Node, scene.App.Tree.Nodes.GetRef(a.Node).Layout.Style with { Hidden = false });
+        _ = scene.App.PumpAndSettle();
+        string shownAgain = Enter();
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal("b", whileHidden);
+        Assert.Equal(scene.After.Node, next);
+        Assert.Equal("a", shownAgain);
+    }
+
+    /// <summary>
     /// Shift+Tab stops at the same segment as Tab; where several can be chosen, the stop follows the segment the arrows focused last,
     /// in both directions.
     /// </summary>
