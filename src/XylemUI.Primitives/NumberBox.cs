@@ -158,7 +158,10 @@ public static partial class Primitive
 
         private Element Button(NumberBoxButton which, string glyph, double step, Func<bool> atEnd)
         {
-            Element button = RepeatButton(Elements.Text(glyph), () => Move(step)).Focusable(false).KeepsFocusOnPress().Disabled(Computed.Create(atEnd));
+            Element button = RepeatButton(Elements.Text(glyph), () => Move(step))
+                .Focusable(false)
+                .KeepsFocusOnPress()
+                .Disabled(Computed.Create(atEnd));
             UiTree tree = button.Tree!;
             NodeHandle node = button.Node;
             _ = Effect.Create(() =>

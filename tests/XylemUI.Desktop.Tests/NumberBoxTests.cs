@@ -74,7 +74,12 @@ public sealed class NumberBoxTests
     public async Task Read_WrongText_StaysAndMarksTheFieldInvalid()
     {
         Signal<double?> value = Signal.Create<double?>(5);
-        var options = new NumberBoxOptions { Min = 0, Max = 10, Required = true };
+        var options = new NumberBoxOptions
+        {
+            Min = 0,
+            Max = 10,
+            Required = true,
+        };
         await using Scene scene = await Scene.StartAsync(() => NumberBox(value, options));
         _ = scene.App.Focus(scene.Field());
         var seen = new List<(double?, string?, SemanticsStates)>();
@@ -116,7 +121,11 @@ public sealed class NumberBoxTests
     {
         await using Scene scene = await Scene.StartAsync(() =>
             Column(
-                Field(Elements.Text("Both"), () => NumberBox(Signal.Create<double?>(null), new NumberBoxOptions { Min = 1, Max = 1000 }), new FieldOptions { Required = true }),
+                Field(
+                    Elements.Text("Both"),
+                    () => NumberBox(Signal.Create<double?>(null), new NumberBoxOptions { Min = 1, Max = 1000 }),
+                    new FieldOptions { Required = true }
+                ),
                 Field(Elements.Text("Min"), () => NumberBox(Signal.Create<double?>(null), new NumberBoxOptions { Min = 1 })),
                 Field(Elements.Text("Max"), () => NumberBox(Signal.Create<double?>(null), new NumberBoxOptions { Max = 1000 }))
             )
@@ -173,18 +182,30 @@ public sealed class NumberBoxTests
     public async Task ArrowsAndPages_MoveByTheSteps()
     {
         Signal<double?> value = Signal.Create<double?>(0);
-        await using Scene scene = await Scene.StartAsync(() => NumberBox(value, new NumberBoxOptions { Min = -100, Max = 100, Step = 2 }));
+        await using Scene scene = await Scene.StartAsync(() =>
+            NumberBox(
+                value,
+                new NumberBoxOptions
+                {
+                    Min = -100,
+                    Max = 100,
+                    Step = 2,
+                }
+            )
+        );
         _ = scene.App.Focus(scene.Field());
         var seen = new List<double?>();
-        foreach ((Key key, KeyModifiers modifiers) in new[]
-        {
-            (Key.Up, KeyModifiers.None),
-            (Key.Up, KeyModifiers.Shift),
-            (Key.Down, KeyModifiers.Control),
-            (Key.PageUp, KeyModifiers.Alt),
-            (Key.PageDown, KeyModifiers.None),
-            (Key.PageUp, KeyModifiers.Control | KeyModifiers.Shift),
-        })
+        foreach (
+            (Key key, KeyModifiers modifiers) in new[]
+            {
+                (Key.Up, KeyModifiers.None),
+                (Key.Up, KeyModifiers.Shift),
+                (Key.Down, KeyModifiers.Control),
+                (Key.PageUp, KeyModifiers.Alt),
+                (Key.PageDown, KeyModifiers.None),
+                (Key.PageUp, KeyModifiers.Control | KeyModifiers.Shift),
+            }
+        )
         {
             _ = scene.App.Keyboard.Press(key, modifiers);
             seen.Add(value.Peek());
@@ -308,7 +329,18 @@ public sealed class NumberBoxTests
         Signal<double?> both = Signal.Create<double?>(3);
         Signal<double?> one = Signal.Create<double?>(3);
         await using Scene scene = await Scene.StartAsync(() =>
-            Column(NumberBox(both, new NumberBoxOptions { Min = 0, Max = 3, Wrap = true }), NumberBox(one, new NumberBoxOptions { Max = 3, Wrap = true }))
+            Column(
+                NumberBox(
+                    both,
+                    new NumberBoxOptions
+                    {
+                        Min = 0,
+                        Max = 3,
+                        Wrap = true,
+                    }
+                ),
+                NumberBox(one, new NumberBoxOptions { Max = 3, Wrap = true })
+            )
         );
         _ = scene.App.Focus(scene.Field());
         _ = scene.App.Keyboard.Press(Key.Up);
@@ -420,7 +452,15 @@ public sealed class NumberBoxTests
         await using Scene scene = await Scene.StartAsync(() =>
             Column(
                 NumberBox(value, options),
-                NumberBox(Signal.Create<double?>(2), new NumberBoxOptions { Min = 0, Max = 2, Wrap = true }),
+                NumberBox(
+                    Signal.Create<double?>(2),
+                    new NumberBoxOptions
+                    {
+                        Min = 0,
+                        Max = 2,
+                        Wrap = true,
+                    }
+                ),
                 NumberBox(Signal.Create<double?>(0), new NumberBoxOptions { SpinButtons = false })
             )
         );
@@ -470,9 +510,17 @@ public sealed class NumberBoxTests
         Signal<double?> value = Signal.Create<double?>(0.5);
         await using Scene scene = await Scene.StartAsync(() =>
             Column(
-                Field(
-                    Elements.Text("Ratio"),
-                    () => NumberBox(value, new NumberBoxOptions { Min = 0, Max = 1, Step = 0.01, Formatter = NumberFormatter.Percent(CldrLocales.En) })
+                Field(Elements.Text("Ratio"), () =>
+                    NumberBox(
+                        value,
+                        new NumberBoxOptions
+                        {
+                            Min = 0,
+                            Max = 1,
+                            Step = 0.01,
+                            Formatter = NumberFormatter.Percent(CldrLocales.En),
+                        }
+                    )
                 ),
                 NumberBox(Signal.Create<double?>(null))
             )
@@ -692,17 +740,13 @@ public sealed class NumberBoxTests
                     Element made = box();
                     after = Box().Width(20).Height(20).Focusable();
                     return Column(before, made, after)
-                        .On(
-                            KeyEventKind.Down,
-                            EventPhase.Bubble,
-                            (in KeyEvent e) =>
+                        .On(KeyEventKind.Down, EventPhase.Bubble, (in KeyEvent e) =>
+                        {
+                            if (e.Key == Key.Escape)
                             {
-                                if (e.Key == Key.Escape)
-                                {
-                                    escapes.Value++;
-                                }
+                                escapes.Value++;
                             }
-                        )
+                        })
                         .OnAction<TextActions.Submit>((in ActionEvent<TextActions.Submit> e) => enters.Value++);
                 },
                 new HeadlessOptions
@@ -723,7 +767,8 @@ public sealed class NumberBoxTests
 
         public string? Problem(int index = 0) => App.AccessibilityOf(Field(index)).Description;
 
-        public SemanticsStates States(int index = 0) => App.AccessibilityOf(Field(index)).States & (SemanticsStates.Invalid | SemanticsStates.Required);
+        public SemanticsStates States(int index = 0) =>
+            App.AccessibilityOf(Field(index)).States & (SemanticsStates.Invalid | SemanticsStates.Required);
 
         public bool Focused(Element element) => App.Tree.Focus.Focused == element.Node;
 

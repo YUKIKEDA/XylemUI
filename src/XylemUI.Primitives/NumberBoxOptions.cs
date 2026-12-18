@@ -28,7 +28,11 @@ public sealed record NumberBoxOptions
     public double? Min
     {
         get;
-        init => field = value is { } number && double.IsNaN(number) ? throw new ArgumentOutOfRangeException(nameof(Min), number, "The Min of a number box is a number.") : value;
+        init =>
+            field =
+                value is { } number && double.IsNaN(number)
+                    ? throw new ArgumentOutOfRangeException(nameof(Min), number, "The Min of a number box is a number.")
+                    : value;
     }
 
     /// <summary>
@@ -38,7 +42,11 @@ public sealed record NumberBoxOptions
     public double? Max
     {
         get;
-        init => field = value is { } number && double.IsNaN(number) ? throw new ArgumentOutOfRangeException(nameof(Max), number, "The Max of a number box is a number.") : value;
+        init =>
+            field =
+                value is { } number && double.IsNaN(number)
+                    ? throw new ArgumentOutOfRangeException(nameof(Max), number, "The Max of a number box is a number.")
+                    : value;
     }
 
     /// <summary>
@@ -108,5 +116,7 @@ public sealed record NumberBoxOptions
     public Func<NumberBoxButton, Element, Element>? SpinButton { get; init; }
 
     private static double CheckStep(double value, string name) =>
-        value > 0 && double.IsFinite(value) ? value : throw new ArgumentOutOfRangeException(name, value, $"The {name} of a number box is above 0 and finite.");
+        value > 0 && double.IsFinite(value)
+            ? value
+            : throw new ArgumentOutOfRangeException(name, value, $"The {name} of a number box is above 0 and finite.");
 }

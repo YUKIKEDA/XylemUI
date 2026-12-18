@@ -187,14 +187,38 @@ internal static class NumberBoxCost
             _value.Set(Start);
             _frames.RunFrame();
             (int x, int y) = CenterOf(_increase);
-            _input.Handle(new PointerInput(PointerInputKind.Down, x, y, PointerButton.Left, PointerButtons.Left, KeyModifiers.None, 1, _time.GetElapsedTime(0), PointerType.Mouse));
+            _input.Handle(
+                new PointerInput(
+                    PointerInputKind.Down,
+                    x,
+                    y,
+                    PointerButton.Left,
+                    PointerButtons.Left,
+                    KeyModifiers.None,
+                    1,
+                    _time.GetElapsedTime(0),
+                    PointerType.Mouse
+                )
+            );
             _scheduler.Run();
         }
 
         public void ReleaseIncrease()
         {
             (int x, int y) = CenterOf(_increase);
-            _input.Handle(new PointerInput(PointerInputKind.Up, x, y, PointerButton.Left, PointerButtons.None, KeyModifiers.None, 1, _time.GetElapsedTime(0), PointerType.Mouse));
+            _input.Handle(
+                new PointerInput(
+                    PointerInputKind.Up,
+                    x,
+                    y,
+                    PointerButton.Left,
+                    PointerButtons.None,
+                    KeyModifiers.None,
+                    1,
+                    _time.GetElapsedTime(0),
+                    PointerType.Mouse
+                )
+            );
             _scheduler.Run();
         }
 

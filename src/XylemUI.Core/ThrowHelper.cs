@@ -210,8 +210,7 @@ internal static class ThrowHelper
     /// </summary>
     [DoesNotReturn]
     [StackTraceHidden]
-    internal static void ThrowNumberParseNotSupported() =>
-        throw new InvalidOperationException("A compact format does not parse text.");
+    internal static void ThrowNumberParseNotSupported() => throw new InvalidOperationException("A compact format does not parse text.");
 
     /// <summary>
     /// Throws <see cref="OverflowException"/> when a rounded number is outside the range of <see cref="decimal"/>.

@@ -84,7 +84,12 @@ internal static class NumberBoxExpression
     {
         int at = text.Length > 0 && text[0] == '-' ? 1 : 0;
         int start = at;
-        while (at < text.Length && !Operators.Contains(text[at], StringComparison.Ordinal) && text[at] is not ('(' or ')') && !char.IsWhiteSpace(text[at]))
+        while (
+            at < text.Length
+            && !Operators.Contains(text[at], StringComparison.Ordinal)
+            && text[at] is not ('(' or ')')
+            && !char.IsWhiteSpace(text[at])
+        )
         {
             at++;
         }
@@ -113,7 +118,11 @@ internal static class NumberBoxExpression
                     postfix.Add(token);
                     break;
                 case TokenKind.Operator:
-                    while (operators.TryPeek(out Token top) && top.Kind != TokenKind.Parenthesis && Precedence(top.Character) >= Precedence(token.Character))
+                    while (
+                        operators.TryPeek(out Token top)
+                        && top.Kind != TokenKind.Parenthesis
+                        && Precedence(top.Character) >= Precedence(token.Character)
+                    )
                     {
                         postfix.Add(operators.Pop());
                     }
