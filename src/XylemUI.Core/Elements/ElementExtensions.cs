@@ -1603,18 +1603,20 @@ public static partial class ElementExtensions
     }
 
     /// <summary>
-    /// Fills an empty box that scrolls along one axis with rows for the items it shows, and keeps only those (design §3.4, "The
+    /// Fills an empty box that scrolls with rows for the items it shows, and keeps only those (design §3.4, "The
     /// shape of P02e"): the rows in the viewport, and those within <see cref="VirtualOptions.CacheExtent"/> before and after it,
     /// which are laid out but not drawn. A row is found again by its item's key, as <c>For</c> finds it, and is made in a scope of
     /// its own; a row that leaves the range is disposed with its scope, unless it holds the focus, the pointer's capture, or a drag's
-    /// source, or its <see cref="KeepAlive"/> signal is true. The rows fill the box's content box across, take their content's
-    /// length along the axis, and are apart by the box's gap (<see cref="Gap"/>). The box's scroll position follows the row at the
-    /// start of its viewport, which stays in place when the rows above it are measured.
+    /// source, or its <see cref="KeepAlive"/> signal is true. The rows fill the box's content box across, or, in a box that also
+    /// scrolls across, take their content's length across when it is longer; they take their content's length along the axis, and
+    /// are apart by the box's gap (<see cref="Gap"/>). The box's scroll position follows the row at the start of its viewport, which
+    /// stays in place when the rows above it are measured.
     /// </summary>
     /// <typeparam name="T">The type of an item.</typeparam>
     /// <typeparam name="TKey">The type of an item's key; the keys of the items differ.</typeparam>
-    /// <param name="container">The box: with no child, and with exactly one axis that scrolls (<see cref="Overflow.Hidden"/> or
-    /// <see cref="Overflow.Scroll"/>).</param>
+    /// <param name="container">The box: with no child, and with an axis that scrolls (<see cref="Overflow.Hidden"/> or
+    /// <see cref="Overflow.Scroll"/>). A box that scrolls along both axes virtualizes the one <see cref="VirtualOptions.Axis"/> names,
+    /// and scrolls across the rows along the other.</param>
     /// <param name="items">The items.</param>
     /// <param name="key">The key of an item.</param>
     /// <param name="render">Makes a row from its item's signal: a node of the box's tree with no parent. A render that throws, or
@@ -1624,8 +1626,9 @@ public static partial class ElementExtensions
     /// state, or a new one.</param>
     /// <param name="options">How the rows are made; with <see langword="null"/>, the defaults.</param>
     /// <returns>The box, for the next call of the chain.</returns>
-    /// <exception cref="ArgumentException">The box has children, a <c>For</c> fills it already, or it does not scroll along exactly
-    /// one axis; or the options loop the rows (<see cref="VirtualOptions.Loop"/>) with a <see cref="VirtualOptions.StickyParent"/>
+    /// <exception cref="ArgumentException">The box has children, a <c>For</c> fills it already, or it scrolls along no axis; or it
+    /// scrolls along both and the options name no <see cref="VirtualOptions.Axis"/>, or the options name an axis it does not scroll
+    /// along; or the options loop the rows (<see cref="VirtualOptions.Loop"/>) with a <see cref="VirtualOptions.StickyParent"/>
     /// or an <see cref="VirtualOptions.AccessibleParent"/>.</exception>
     /// <exception cref="InvalidOperationException">There is no current scope. A change of the items that gives a key twice is reported
     /// to <see cref="ErrorReporting"/> with this type, and the list keeps the items before it.</exception>
@@ -1656,7 +1659,7 @@ public static partial class ElementExtensions
     }
 
     /// <summary>
-    /// Fills an empty box that scrolls along one axis with rows for the items of a list signal it shows, as
+    /// Fills an empty box that scrolls with rows for the items of a list signal it shows, as
     /// <see cref="VirtualFor{T, TKey}(Element, IReadOnlySignal{IReadOnlyList{T}}, Func{T, TKey}, Func{IReadOnlySignal{T}, Element}, VirtualListState?, VirtualOptions?)"/>
     /// does, with the list's keys. A splice of the list costs in proportion to the rows it changes: the rows after it move, the rows
     /// it removes go when the batch ends unless the same batch puts their keys back, and the row at the viewport's start stays in place
@@ -1665,8 +1668,9 @@ public static partial class ElementExtensions
     /// </summary>
     /// <typeparam name="T">The type of an item.</typeparam>
     /// <typeparam name="TKey">The type of an item's key.</typeparam>
-    /// <param name="container">The box: with no child, and with exactly one axis that scrolls (<see cref="Overflow.Hidden"/> or
-    /// <see cref="Overflow.Scroll"/>).</param>
+    /// <param name="container">The box: with no child, and with an axis that scrolls (<see cref="Overflow.Hidden"/> or
+    /// <see cref="Overflow.Scroll"/>). A box that scrolls along both axes virtualizes the one <see cref="VirtualOptions.Axis"/> names,
+    /// and scrolls across the rows along the other.</param>
     /// <param name="items">The items.</param>
     /// <param name="render">Makes a row from its item's signal: a node of the box's tree with no parent. A render that throws, or
     /// that returns a node the box cannot take, is reported to <see cref="ErrorReporting"/>, and its row is the error node (design
@@ -1675,8 +1679,9 @@ public static partial class ElementExtensions
     /// state, or a new one.</param>
     /// <param name="options">How the rows are made; with <see langword="null"/>, the defaults.</param>
     /// <returns>The box, for the next call of the chain.</returns>
-    /// <exception cref="ArgumentException">The box has children, a <c>For</c> fills it already, or it does not scroll along exactly
-    /// one axis; or the options loop the rows (<see cref="VirtualOptions.Loop"/>) with a <see cref="VirtualOptions.StickyParent"/>
+    /// <exception cref="ArgumentException">The box has children, a <c>For</c> fills it already, or it scrolls along no axis; or it
+    /// scrolls along both and the options name no <see cref="VirtualOptions.Axis"/>, or the options name an axis it does not scroll
+    /// along; or the options loop the rows (<see cref="VirtualOptions.Loop"/>) with a <see cref="VirtualOptions.StickyParent"/>
     /// or an <see cref="VirtualOptions.AccessibleParent"/>.</exception>
     /// <exception cref="InvalidOperationException">There is no current scope.</exception>
     [UiThreadOnly]
@@ -1720,10 +1725,24 @@ public static partial class ElementExtensions
         LayoutStyle style = tree.Nodes.GetRef(container.Node).Layout.Style;
         bool scrollsX = style.OverflowX >= XylemUI.Overflow.Hidden;
         bool scrollsY = style.OverflowY >= XylemUI.Overflow.Hidden;
-        if (scrollsX == scrollsY)
+        if (!scrollsX && !scrollsY)
         {
-            throw new ArgumentException("A virtualized list's box scrolls along exactly one axis.", nameof(container));
+            throw new ArgumentException("A virtualized list's box scrolls along an axis.", nameof(container));
         }
+
+        // A box that scrolls along both axes virtualizes the one the options name; the other scrolls across the rows (design §3.4,
+        // "行 B4 で広げること", decided in row B4's round 3, question 10).
+        bool alongX = options.Axis switch
+        {
+            null when scrollsX && scrollsY => throw new ArgumentException(
+                "A virtualized list's box that scrolls along both axes needs VirtualOptions.Axis.",
+                nameof(options)
+            ),
+            null => scrollsX,
+            ScrollAxis.Horizontal when scrollsX => true,
+            ScrollAxis.Vertical when scrollsY => false,
+            _ => throw new ArgumentException("A virtualized list's box scrolls along the axis VirtualOptions.Axis names.", nameof(options)),
+        };
 
         if (options is { Loop: true } && (options.StickyParent is not null || options.AccessibleParent is not null))
         {
@@ -1733,18 +1752,18 @@ public static partial class ElementExtensions
         StartFor(container, items, key);
         LengthPercentage gap = style.Algorithm switch
         {
-            LayoutAlgorithm.Flex flex => scrollsX ? flex.Props.ColumnGap : flex.Props.RowGap,
+            LayoutAlgorithm.Flex flex => alongX ? flex.Props.ColumnGap : flex.Props.RowGap,
             LayoutAlgorithm.Virtual list => list.Props.Gap,
             _ => default,
         };
-        tree.SetStyle(container.Node, style with { Algorithm = new LayoutAlgorithm.Virtual(new VirtualProps { Horizontal = scrollsX, Gap = gap }) });
+        tree.SetStyle(container.Node, style with { Algorithm = new LayoutAlgorithm.Virtual(new VirtualProps { Horizontal = alongX, Gap = gap }) });
         state ??= new VirtualListState(tree.ScrollStateFor(container.Node));
         if (state.Scroll.Tree != tree || state.Scroll.Node != container.Node)
         {
             tree.SetScrollState(container.Node, state.Scroll);
         }
 
-        horizontal = scrollsX;
+        horizontal = alongX;
         return tree;
     }
 

@@ -42,6 +42,14 @@ public sealed record VirtualOptions
     public bool Loop { get; init; }
 
     /// <summary>
+    /// Gets the axis the list virtualizes in a box that scrolls along both axes (design §3.4, "行 B4 で広げること"): the rows go along
+    /// it, and the other axis scrolls without virtualization, each row as long across as the box's content box or as its content
+    /// asks, whichever is longer. With <see langword="null"/>, the default, the list virtualizes the one axis its box scrolls along,
+    /// and a box that scrolls along both throws.
+    /// </summary>
+    public ScrollAxis? Axis { get; init; }
+
+    /// <summary>
     /// Gets or initializes the number of rows the box's length along the axis holds once the rows' length is known; 0, the default,
     /// leaves the box's length to its style. A list with it is made as one that loops is, with its rows made once and of one length,
     /// also when it does not loop: it then has half that many rows of room before its first row and after its last, so that either
@@ -284,6 +292,22 @@ public sealed class VirtualListState
     }
 
     private IVirtualHost HostOrThrow() => Host ?? throw new InvalidOperationException("The state is not the state of a virtualized list.");
+}
+
+/// <summary>
+/// An axis a box scrolls along (design §3.4, "行 B4 で広げること").
+/// </summary>
+public enum ScrollAxis : byte
+{
+    /// <summary>
+    /// The vertical axis: the rows go down.
+    /// </summary>
+    Vertical,
+
+    /// <summary>
+    /// The horizontal axis: the rows go to the right.
+    /// </summary>
+    Horizontal,
 }
 
 /// <summary>
