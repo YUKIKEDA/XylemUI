@@ -122,6 +122,45 @@ public sealed class FluentPeopleTests
     public void Initials_SurrogatesPartedByAnEnclosure_Join() => Assert.Equal("\U00010000L", AvatarInitials.Of("\ud800[Team]\udc00 Lovelace", false));
 
     /// <summary>
+    /// An enclosure inside an enclosure ends at the first closing mark, as the expression Fluent's <c>getInitials</c> pins
+    /// (react-avatar's getInitials.ts at 1f59fc2, lines 4 and 71: an opening mark, then anything but a closing mark): the open
+    /// mark left before it is taken out with the other marks, and its word stays.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The name "Anna (x (y) Zed Q".
+    ///
+    /// Steps:
+    /// - Make the initials left to right.
+    ///
+    /// Expected:
+    /// - "AQ": "(x (y)" goes, which leaves "Anna  Zed Q", three words.
+    /// </remarks>
+    [Fact]
+    public void Initials_EnclosureInAnOpenOne_EndsAtTheFirstClose() => Assert.Equal("AQ", AvatarInitials.Of("Anna (x (y) Zed Q", false));
+
+    /// <summary>
+    /// A letter whose upper case is two letters stays one: the initials are upper-cased with <c>ToUpperInvariant</c>, not with
+    /// JavaScript's <c>toUpperCase</c>, which makes ß into SS (design-decisions.md, the decision on the initials' upper case).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The name "ßa Ørn".
+    ///
+    /// Steps:
+    /// - Make the initials left to right, and with the first initial only.
+    ///
+    /// Expected:
+    /// - "ßØ" and "ß".
+    /// </remarks>
+    [Fact]
+    public void Initials_SharpS_StaysOneLetter()
+    {
+        Assert.Equal("ßØ", AvatarInitials.Of("ßa Ørn", false));
+        Assert.Equal("ß", AvatarInitials.Of("ßa Ørn", false, firstInitialOnly: true));
+    }
+
+    /// <summary>
     /// A colorful avatar takes the named color Fluent's hash of its text chooses, from <c>IdForColor</c> before the name.
     /// </summary>
     /// <remarks>
@@ -530,6 +569,38 @@ public sealed class FluentPeopleTests
     }
 
     /// <summary>
+    /// An avatar with neither a name nor initials is named by its presence and its activity alone, and with neither by nothing
+    /// (design-decisions.md, the decision on the name of an avatar with no name and no initials).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of an avatar with no name and no initials, the presence Busy, and the activity Active; and one
+    ///   with no setting.
+    ///
+    /// Steps:
+    /// - Pump; read both names.
+    ///
+    /// Expected:
+    /// - "busy active" and "".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Avatar_NoNameNoInitials_NamedByPresenceAndActivity()
+    {
+        Element busy = default;
+        Element plain = default;
+        AvatarOptions options = new() { Presence = Signal.Create(PresenceStatus.Busy), Activity = Signal.Create(AvatarActivity.Active) };
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Column(busy = Fluent.Avatar(options), plain = Fluent.Avatar(new AvatarOptions())),
+            Options(Light)
+        );
+        _ = app.PumpAndSettle();
+
+        Assert.Equal("busy active", app.AccessibilityOf(busy).Name);
+        Assert.Equal(string.Empty, app.AccessibilityOf(plain).Name);
+    }
+
+    /// <summary>
     /// Where the locale writes right to left, the two initials are swapped.
     /// </summary>
     /// <remarks>
@@ -648,11 +719,11 @@ public sealed class FluentPeopleTests
     ///   root's drawn scale; settle; read what the halo draws, the halo's opacity, the root's opacity and transform, and the name.
     ///
     /// Expected:
-    /// - The halo and the face; the halo at (-4, -4), 40 x 40, drawing shadow8's ambient and key shadows and a ring of the border 2 of
-    ///   colorBrandStroke1, all at (0, 0), 40 x 40, with corners 20; named "Mona Kane active"; the second's halo at (0, 0), 72 x 72,
+    /// - The halo and the face; the halo on the face's box, (0, 0), 32 x 32, drawing shadow8's ambient and key shadows and a ring of
+    ///   the border 2 of colorBrandStroke1, all out to (-4, -4), 40 x 40, with corners 20; named "Mona Kane active"; the second's halo at (0, 0), 72 x 72,
     ///   drawing shadow28's at (0, 0), 72 x 72 and no ring. After 100 ms the opacity is 0.8 (durationFaster is 100 ms). After 250
     ///   ms the ring is still 2 wide and has moved in by 4 x curveDecelerateMin(0.5) on each side, its corners half its width; the
-    ///   scale is still moving. Settled: the ring 2 wide at (4, 4), 32 x 32 with corners 16, the halo's opacity 0, the root at 0.8
+    ///   scale is still moving. Settled: the ring 2 wide at (0, 0), 32 x 32 with corners 16, the halo's opacity 0, the root at 0.8
     ///   and a scale of 0.875, named "Mona Kane inactive".
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
@@ -685,11 +756,11 @@ public sealed class FluentPeopleTests
         NodeHandle[] layers = Children(app, ringed.Node);
         Assert.Equal(2, layers.Length);
         NodeHandle halo = layers[0];
-        Assert.Equal((-4f, -4f, 40f, 40f), Box(app, halo));
+        Assert.Equal((0f, 0f, 32f, 32f), Box(app, halo));
         (List<ShadowCommand> shadows, List<ShapeCommand> rings) = DrawHalo(app, halo);
-        Assert.Equal([Cast(theme.Shadows.Shadow8.Ambient, 0, 40), Cast(theme.Shadows.Shadow8.Key, 0, 40)], shadows);
+        Assert.Equal([Cast(theme.Shadows.Shadow8.Ambient, -4, 40), Cast(theme.Shadows.Shadow8.Key, -4, 40)], shadows);
         ShapeCommand ring = Assert.Single(rings);
-        Assert.Equal((0f, 0f, 40f, 40f), (ring.X, ring.Y, ring.Width, ring.Height));
+        Assert.Equal((-4f, -4f, 40f, 40f), (ring.X, ring.Y, ring.Width, ring.Height));
         Assert.Equal(
             (new BorderWidths(2, 2, 2, 2), theme.Colors.ColorBrandStroke1, new CornerRadii(20)),
             (ring.BorderWidths, ring.BorderColor, ring.Radii)
@@ -717,12 +788,49 @@ public sealed class FluentPeopleTests
         Assert.Equal(20 - inside, middle.Radii.TopLeft, 0.01f);
         Assert.InRange(middleScale, 0.876f, 0.999f);
         ShapeCommand rest = Assert.Single(DrawHalo(app, halo).Rings);
-        Assert.Equal((4f, 4f, 32f, 32f), (rest.X, rest.Y, rest.Width, rest.Height));
+        Assert.Equal((0f, 0f, 32f, 32f), (rest.X, rest.Y, rest.Width, rest.Height));
         Assert.Equal((new BorderWidths(2, 2, 2, 2), new CornerRadii(16)), (rest.BorderWidths, rest.Radii));
         Assert.Equal(0f, VisualOf(app, halo).Opacity);
         Assert.Equal(0.8f, VisualOf(app, ringed.Node).Opacity);
         Assert.Equal(Matrix3x2.CreateScale(0.875f), VisualOf(app, ringed.Node).Transform);
         Assert.Equal("Mona Kane inactive", app.AccessibilityOf(ringed).Name);
+    }
+
+    /// <summary>
+    /// A theme whose ring width differs moves the margin with the ring: the ring is drawn 2 ring widths out from the face, of the
+    /// width of the theme it is drawn at.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of an avatar at 32 with the activity Active (the ring look) under a theme signal of the light theme.
+    ///
+    /// Steps:
+    /// - Pump; set the theme to the light one with StrokeWidthThick 3; pump; read what the halo draws.
+    ///
+    /// Expected:
+    /// - The ring at (-6, -6), 44 x 44, 3 wide.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Avatar_ThemeChange_MarginTakesTheNewRingWidth()
+    {
+        FluentTheme light = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null);
+        Signal<FluentTheme> theme = Signal.Create(light);
+        Element avatar = default;
+        AvatarOptions options = new() { Name = "Mona Kane", Activity = Signal.Create(AvatarActivity.Active) };
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Column(FluentTheme.Current.Provide(theme, () => avatar = Fluent.Avatar(options))).Padding(8),
+            Options(Light)
+        );
+        _ = app.PumpAndSettle();
+
+        FluentStrokeWidths strokes = light.Sizes.StrokeWidths with { StrokeWidthThick = 3 };
+        theme.Set(light with { Sizes = light.Sizes with { StrokeWidths = strokes } });
+        _ = app.PumpAndSettle();
+
+        ShapeCommand ring = Assert.Single(DrawHalo(app, First(app, avatar.Node)).Rings);
+        Assert.Equal((-6f, -6f, 44f, 44f), (ring.X, ring.Y, ring.Width, ring.Height));
+        Assert.Equal(new BorderWidths(3, 3, 3, 3), ring.BorderWidths);
     }
 
     /// <summary>
@@ -736,7 +844,7 @@ public sealed class FluentPeopleTests
     /// - Pump; set the activity to Inactive; pump one frame; read the drawn opacity and scale and what the halo draws.
     ///
     /// Expected:
-    /// - 0.8 and 0.875; the ring at (4, 4), 32 x 32.
+    /// - 0.8 and 0.875; the ring at (0, 0), 32 x 32, on the face.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -758,7 +866,7 @@ public sealed class FluentPeopleTests
         Assert.Equal(0.8f, Shown(app, avatar.Node).Opacity, 0.001f);
         Assert.Equal(0.875f, Shown(app, avatar.Node).Transform!.Value.M11, 0.001f);
         ShapeCommand ring = Assert.Single(DrawHalo(app, First(app, avatar.Node)).Rings);
-        Assert.Equal((4f, 4f, 32f, 32f), (ring.X, ring.Y, ring.Width, ring.Height));
+        Assert.Equal((0f, 0f, 32f, 32f), (ring.X, ring.Y, ring.Width, ring.Height));
     }
 
     /// <summary>
@@ -1116,6 +1224,56 @@ public sealed class FluentPeopleTests
                 Rect box = app.Tree.GetRect(First(app, p.Node));
                 return (box.Width, box.Height);
             }));
+    }
+
+    /// <summary>
+    /// The name, the presence, and the out-of-office flag the avatar's settings give win over the persona's, as Fluent's avatar
+    /// props win over the default props its persona gives (usePersona.ts lines 43 to 52); the persona's out-of-office flag goes
+    /// with the persona's presence only.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of four medium personas of the name "Kat Larrson" and the presence Busy: with avatar settings of the
+    ///   name "Kat"; out of office, with avatar settings of the presence Away; out of office, with avatar settings that give no
+    ///   presence; and with avatar settings of the presence Away, out of office.
+    ///
+    /// Steps:
+    /// - Pump; read each avatar's name.
+    ///
+    /// Expected:
+    /// - "Kat busy", "Kat Larrson away", "Kat Larrson busy out of office", and "Kat Larrson away out of office".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Persona_AvatarSettings_WinOverThePersonas()
+    {
+        var personas = new Element[4];
+        IReadOnlySignal<PresenceStatus> away = Signal.Create(PresenceStatus.Away);
+        IReadOnlySignal<bool> outOfOffice = Signal.Create(true);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                PersonaOptions kat = new() { Name = "Kat Larrson", Presence = Signal.Create(PresenceStatus.Busy) };
+                PersonaOptions gone = kat with { OutOfOffice = outOfOffice };
+                personas[0] = Fluent.Persona(kat with { Avatar = new AvatarOptions { Name = "Kat" } });
+                personas[1] = Fluent.Persona(gone with { Avatar = new AvatarOptions { Presence = away } });
+                personas[2] = Fluent.Persona(gone with { Avatar = new AvatarOptions() });
+                personas[3] = Fluent.Persona(
+                    kat with
+                    {
+                        Avatar = new AvatarOptions { Presence = away, OutOfOffice = outOfOffice },
+                    }
+                );
+                return Column(personas).AlignItems(AlignItems.FlexStart);
+            },
+            Options(Light)
+        );
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(
+            ["Kat busy", "Kat Larrson away", "Kat Larrson busy out of office", "Kat Larrson away out of office"],
+            Array.ConvertAll(personas, p => app.AccessibilityOf(new Element(app.Tree, First(app, p.Node))).Name)
+        );
     }
 
     /// <summary>

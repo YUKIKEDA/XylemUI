@@ -428,8 +428,7 @@ public static partial class Fluent
         return badge;
     }
 
-    // Follows the activity: the root's opacity and scale, and the ring's and the shadow's, which go back to the face's box and fade
-    // when it is not active (useAvatarStyles.styles.ts lines 124 to 179), each moving along Fluent's duration and curve.
+    // Follows the activity (useAvatarStyles.styles.ts lines 124 to 179), each property moving along Fluent's duration and curve.
     // The root shrinks to 0.875 and takes the opacity 0.8 when inactive, and the ring and the shadow fade in when active and out
     // otherwise (useAvatarStyles.styles.ts lines 124 to 133 and 169 to 178); the halo moves their margin itself.
     private static void Follow(Element root, Element? halo, IReadOnlySignal<AvatarActivity> activity) =>
