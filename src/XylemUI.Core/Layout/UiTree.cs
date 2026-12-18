@@ -15,6 +15,9 @@ internal sealed partial class UiTree
 {
     private readonly Comparison<LayoutRequest> _shallowestFirst;
     private readonly List<LayoutRequest> _deferred = [];
+
+    // The columns of the tables whose cells are in the tree (VirtualColumns), in the order they came.
+    private readonly List<VirtualColumns> _columns = [];
     private List<LayoutRequest> _layoutRoots = [];
     private List<LayoutRequest> _layoutRootsSpare = [];
     private List<NodeHandle> _paintUpdates = [];
@@ -912,7 +915,7 @@ internal sealed partial class UiTree
     /// </summary>
     internal void PublishLayoutValues()
     {
-        if (_scrollStates.Count == 0 && _layoutSizeStates.Count == 0)
+        if (_scrollStates.Count == 0 && _layoutSizeStates.Count == 0 && _columns.Count == 0)
         {
             return;
         }
@@ -946,12 +949,30 @@ internal sealed partial class UiTree
             {
                 pair.Value.NotePosition();
             }
+
+            // The widest content of the columns of a table's rows (design §13.1, "列の仮想化").
+            foreach (VirtualColumns columns in _columns)
+            {
+                columns.PublishMeasured();
+            }
         }
         finally
         {
             ReactiveRuntime.ExitBatch();
         }
     }
+
+    /// <summary>
+    /// Takes in the columns of a table whose cells are in the tree, whose widest content is written after each layout.
+    /// </summary>
+    /// <param name="columns">The columns.</param>
+    internal void AddColumns(VirtualColumns columns) => _columns.Add(columns);
+
+    /// <summary>
+    /// Lets go of the columns of a table whose scope ended.
+    /// </summary>
+    /// <param name="columns">The columns.</param>
+    internal void RemoveColumns(VirtualColumns columns) => _ = _columns.Remove(columns);
 
     // Writes the size of a laid-out node's border box to its state.
     private void PublishLayoutSize(NodeHandle node, LayoutSizeState state)

@@ -1,0 +1,391 @@
+using System.Numerics;
+using XylemUI.Testing.XUnit;
+using static XylemUI.Elements;
+
+namespace XylemUI.Desktop.Tests;
+
+// The virtualized columns of a table's rows (row B4's second implementation PR, design §13.1, "列の仮想化", the owner's answers to
+// the questions of PR #1393): the columns find one range from the list's position across, and each row and the header make the cells
+// of that range, keyed by the column's key.
+public sealed partial class VirtualListTests
+{
+    /// <summary>
+    /// The rows and the header make the cells of the range only, each at its column's start and as wide as the column, and a row is
+    /// as wide as all the columns.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A table of 1,000 rows 20 high and 100 columns 100 wide, in a box 400 x 300 that scrolls along both axes; a header row with the
+    ///   same columns above it, with no height of its own and a box 24 high in each cell; the cache extent is 250.
+    ///
+    /// Steps:
+    /// - Settle; read the range, the cells of row 0 and of the header, the box of the cell of row 0 and column 3, row 0's width, and
+    ///   the largest position.
+    ///
+    /// Expected:
+    /// - Columns 0 to 6 (to 650, the viewport's 400 and the cache's 250); 7 cells in row 0 and in the header; the cell at x 300 (and
+    ///   y 24, under the header) and 100 wide, as tall as the row; the header 24 high, as its tallest cell; the row 10,000 wide; the
+    ///   largest position across 9,600.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Columns_RowsMakeTheCellsOfTheRange_AtTheirColumns()
+    {
+        var table = new TableScene();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(table.Build);
+        _ = app.PumpAndSettle();
+
+        Rect cell = RectOf(app, "c0_3");
+
+        Assert.Equal(new IndexRange(0, 7), table.Columns.Range.Get());
+        Assert.Equal(7, CellsOf(app, "row0"));
+        Assert.Equal(7, CellsOf(app, "header"));
+        Assert.Equal((300f, 24f, 100f, 20f), (cell.X, cell.Y, cell.Width, cell.Height));
+        Assert.Equal(24, RectOf(app, "header").Height);
+        Assert.Equal(10_000, RectOf(app, "row0").Width);
+        Assert.Equal(9_600, table.State.Scroll.MaxOffset.Get().X);
+    }
+
+    /// <summary>
+    /// A scroll across that keeps the range writes no range, makes and lays out nothing, and allocates nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The table of <see cref="Columns_RowsMakeTheCellsOfTheRange_AtTheirColumns"/>, settled, scrolled to 40 across; the cells made
+    ///   counted; the tree's layout runs counted; an effect counts its reads of the range.
+    ///
+    /// Steps:
+    /// - Wheel 4 px right, settle; wheel 4 px left, settle. Then 1,000 iterations in the windows of
+    ///   <c>PerformanceAssert.DoesNotAllocate</c>: wheel 4 px right or left by the iteration's number, and settle.
+    ///
+    /// Expected:
+    /// - The position moved and came back; no cell made, no layout run, no new read of the range; 0 bytes in every window.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Columns_ScrollAcrossWithinTheRange_DoesNothingAndAllocatesNothing()
+    {
+        var table = new TableScene();
+        int reads = 0;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            Element built = table.Build();
+            _ = Effect.Create(() =>
+            {
+                _ = table.Columns.Range.Get();
+                reads++;
+            });
+            return built;
+        });
+        table.State.Scroll.ScrollTo(new Vector2(40, 0));
+        _ = app.PumpAndSettle();
+        int made = table.Made;
+        int readsBefore = reads;
+        int runs = 0;
+        app.Tree.LayoutRunHook = _ => runs++;
+        void Step(int index) => Wheel(app, new Vector2(index % 2 == 0 ? 4 : -4, 0));
+
+        Step(0);
+        float moved = table.State.Scroll.Offset.Get().X;
+        Step(1);
+
+        Assert.Equal(44, moved);
+        Assert.Equal(40, table.State.Scroll.Offset.Get().X);
+        Assert.Equal(made, table.Made);
+        Assert.Equal(0, runs);
+        Assert.Equal(readsBefore, reads);
+        for (int i = 0; i < 20; i++)
+        {
+            Step(i);
+        }
+
+        PerformanceAssert.DoesNotAllocate(1_000, Step);
+    }
+
+    /// <summary>
+    /// A scroll across a column's edge makes only the cells of the columns that come in, keeps the nodes of the cells that stay, and
+    /// takes out those that leave.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The table of <see cref="Columns_RowsMakeTheCellsOfTheRange_AtTheirColumns"/>, settled; the rows made counted (with the
+    ///   header); the cells made counted.
+    ///
+    /// Steps:
+    /// - Read the node of the cell of row 0 and column 3. Scroll to 110 across; settle; read the range, the cells made since, and the
+    ///   node. Scroll to 400; settle; read the range, the cells made since, the node, whether row 0 has the cell of column 0, and the
+    ///   box of its cell of column 10.
+    ///
+    /// Expected:
+    /// - Columns 0 to 7, one cell made for each row (column 7), the same node. Columns 1 to 10, three cells made for each row (8 to 10),
+    ///   the same node, no cell of column 0, the cell of column 10 at x 1,000 in its row.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Columns_ScrollAcrossAnEdge_MakesOnlyTheNewCells()
+    {
+        var table = new TableScene();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(table.Build);
+        _ = app.PumpAndSettle();
+        NodeHandle kept = app.Find("c0_3").Node;
+        int rows = CountRows(app);
+        int made = table.Made;
+
+        table.State.Scroll.ScrollTo(new Vector2(110, 0));
+        _ = app.PumpAndSettle();
+        IndexRange first = table.Columns.Range.Get();
+        int firstMade = table.Made - made;
+        NodeHandle firstNode = app.Find("c0_3").Node;
+        made = table.Made;
+        table.State.Scroll.ScrollTo(new Vector2(400, 0));
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(new IndexRange(0, 8), first);
+        Assert.Equal(rows, firstMade);
+        Assert.Equal(kept, firstNode);
+        Assert.Equal(new IndexRange(1, 11), table.Columns.Range.Get());
+        Assert.Equal(3 * rows, table.Made - made);
+        Assert.Equal(kept, app.Find("c0_3").Node);
+        Assert.Empty(app.FindAll("c0_0"));
+        Assert.Equal(1_000, app.Tree.Nodes.GetRef(app.Find("c0_10").Node).Layout.Rect.X);
+    }
+
+    /// <summary>
+    /// A column's new width moves the cells after it, sizes its own cells, and narrows the row; the range follows, and only the cells
+    /// of the column that comes in are made. A frame of a width's change that keeps the range allocates nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The table of <see cref="Columns_RowsMakeTheCellsOfTheRange_AtTheirColumns"/>, settled; the rows counted (with the header);
+    ///   the cells made counted.
+    ///
+    /// Steps:
+    /// - Set column 0's width to 50; settle; read the cell of row 0 and column 3, the header's cell of column 3, the cell of row 0 and
+    ///   column 0, row 0's width, the position of column 3, the total width, the range, and the cells made since. Set the width to
+    ///   40, which keeps the range; settle; read the cell of row 0 and column 3, and the range. Then 1,000
+    ///   iterations in the windows of <c>PerformanceAssert.DoesNotAllocate</c>: set column 0's width to 120 or 130 by the iteration's
+    ///   number, which keeps the range, and settle.
+    ///
+    /// Expected:
+    /// - Both cells at x 250; the cell of column 0 50 wide; the row 9,950 wide; 250 and 9,950; columns 0 to 7 (to 650); one cell made
+    ///   for each row. Then the cell at x 240 and columns 0 to 7: the rows are laid out again with no new range. 0 bytes in every
+    ///   window.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Columns_WidthChange_MovesTheCellsAfterIt()
+    {
+        var table = new TableScene();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(table.Build);
+        _ = app.PumpAndSettle();
+        int rows = CountRows(app);
+        int made = table.Made;
+
+        table.Columns.SetWidth(0, 50);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(250, RectOf(app, "c0_3").X);
+        Assert.Equal(250, RectOf(app, "h3").X);
+        Assert.Equal(50, RectOf(app, "c0_0").Width);
+        Assert.Equal(9_950, RectOf(app, "row0").Width);
+        Assert.Equal((250f, 9_950f), (table.Columns.PositionOf(3), table.Columns.TotalWidth));
+        Assert.Equal(new IndexRange(0, 8), table.Columns.Range.Get());
+        Assert.Equal(rows, table.Made - made);
+
+        table.Columns.SetWidth(0, 40);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(240, RectOf(app, "c0_3").X);
+        Assert.Equal(new IndexRange(0, 8), table.Columns.Range.Get());
+        void Step(int index)
+        {
+            table.Columns.SetWidth(0, index % 2 == 0 ? 120 : 130);
+            _ = app.PumpAndSettle();
+        }
+
+        for (int i = 0; i < 20; i++)
+        {
+            Step(i);
+        }
+
+        PerformanceAssert.DoesNotAllocate(1_000, Step);
+    }
+
+    /// <summary>
+    /// The columns give the widest content of the cells made in each column, after the layout, and nothing for a column with no cell
+    /// made; a reader runs again when a cell's content widens, when the row of the widest cell goes, and when the range moves on.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The table of <see cref="Columns_RowsMakeTheCellsOfTheRange_AtTheirColumns"/>, each cell holding a box 50 wide, the cell of
+    ///   row 2 and column 2 a box as wide as a signal (180); an effect reads column 2's widest content.
+    ///
+    /// Steps:
+    /// - Settle; read columns 0, 2, and 50. Set the signal to 220; settle; read column 2 and the effect's last value. Keep rows 0 and
+    ///   1 only, which makes no row; settle; read column 2 and the effect's last value. Scroll to 400 across, then to 500, which
+    ///   moves the range from columns 1 to 10 to columns 2 to 11 with as many cells, each of the same width; settle each time; read
+    ///   columns 1 and 2.
+    ///
+    /// Expected:
+    /// - 50, 180, and not a number; then 220, which the effect read; then 50, which the effect read; then not a number and 50.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Columns_MeasuredWidth_IsTheWidestCellMade()
+    {
+        Signal<float> wide = Signal.Create(180f);
+        var table = new TableScene(wide);
+        float seen = 0;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            Element built = table.Build();
+            _ = Effect.Create(() => seen = table.Columns.MeasuredWidth(2));
+            return built;
+        });
+        _ = app.PumpAndSettle();
+        (float, float, float) first = (table.Columns.MeasuredWidth(0), table.Columns.MeasuredWidth(2), table.Columns.MeasuredWidth(50));
+
+        wide.Set(220);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(50, first.Item1);
+        Assert.Equal(180, first.Item2);
+        Assert.True(float.IsNaN(first.Item3));
+        Assert.Equal((220f, 220f), (table.Columns.MeasuredWidth(2), seen));
+
+        table.KeepRows(2);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((50f, 50f), (table.Columns.MeasuredWidth(2), seen));
+
+        table.State.Scroll.ScrollTo(new Vector2(400, 0));
+        _ = app.PumpAndSettle();
+        table.State.Scroll.ScrollTo(new Vector2(500, 0));
+        _ = app.PumpAndSettle();
+
+        Assert.True(float.IsNaN(table.Columns.MeasuredWidth(1)));
+        Assert.Equal(50, table.Columns.MeasuredWidth(2));
+    }
+
+    /// <summary>
+    /// The columns check their arguments, and are made in a scope only.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Columns with widths 10, 20, and 30, made in a scope.
+    ///
+    /// Steps:
+    /// - Read the count and the positions of 0 and 3; set widths with a negative one and with NaN; set the width of column 3; read the
+    ///   width of column -1 and the position of 4. Make columns with no current scope.
+    ///
+    /// Expected:
+    /// - 3, 0, and 60; ArgumentOutOfRangeException for each of the five; InvalidOperationException.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Columns_CheckTheirArguments()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Box());
+        VirtualColumns columns = null!;
+        ScopeHandle scope = Scope.Create(() => columns = new VirtualColumns(new VirtualListState()));
+        columns.SetWidths([10, 20, 30]);
+
+        Assert.Equal((3, 0f, 60f), (columns.Count, columns.PositionOf(0), columns.PositionOf(3)));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => columns.SetWidths([10, -1]));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => columns.SetWidths([float.NaN]));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => columns.SetWidth(3, 10));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => columns.WidthOf(-1));
+        _ = Assert.Throws<ArgumentOutOfRangeException>(() => columns.PositionOf(4));
+        _ = Assert.Throws<InvalidOperationException>(() => new VirtualColumns(new VirtualListState()));
+        Scope.Dispose(scope);
+    }
+
+    private static Rect RectOf(HeadlessApp app, string id) => app.Frames.WindowBox(app.Find(id).Node);
+
+    private static int CellsOf(HeadlessApp app, string id) => ChildrenOf(app, app.Find(id).Node);
+
+    // The rows of the list's box, made now, and the header.
+    private static int CountRows(HeadlessApp app) => ChildrenOf(app, app.Tree.Nodes.GetRef(app.Find("row0").Node).Parent) + 1;
+
+    private static int ChildrenOf(HeadlessApp app, NodeHandle node)
+    {
+        int count = 0;
+        for (NodeHandle child = app.Tree.Nodes.GetRef(node).FirstChild; !child.IsNone; child = app.Tree.Nodes.GetRef(child).NextSibling)
+        {
+            count++;
+        }
+
+        return count;
+    }
+
+    // A header as tall as its cells' boxes (24) and 1,000 rows 20 high, each with a cell for each of 100 columns 100 wide, the rows in
+    // a box 400 x 300 that scrolls along both axes. A cell of row r and column c has the test ID "c{r}_{c}", the header's "h{c}"; the cells made are counted.
+    private sealed class TableScene(Signal<float>? wide = null)
+    {
+        private readonly Signal<IReadOnlyList<int>> _columns = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, 100)]);
+        private readonly Signal<IReadOnlyList<int>> _rows = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, 1_000)]);
+
+        public VirtualListState State { get; } = new();
+
+        public VirtualColumns Columns { get; private set; } = null!;
+
+        public int Made { get; private set; }
+
+        public void KeepRows(int count) => _rows.Set([.. Enumerable.Range(0, count)]);
+
+        public Element Build()
+        {
+            Columns = new VirtualColumns(State);
+            Columns.SetWidths([.. Enumerable.Repeat(100f, 100)]);
+            Element header = Box().TestId("header").VirtualCells(Columns, _columns, static c => c, column => HeaderCell($"h{column.Get()}"));
+            Element list = Box()
+                .Width(400)
+                .Height(300)
+                .Overflow(Overflow.Scroll, Overflow.Scroll)
+                .VirtualFor(
+                    _rows,
+                    static r => r,
+                    row =>
+                    {
+                        int r = row.Get();
+                        return Box()
+                            .Height(20)
+                            .TestId($"row{r}")
+                            .VirtualCells(
+                                Columns,
+                                _columns,
+                                static c => c,
+                                column => Cell($"c{r}_{column.Get()}", r == 2 && column.Get() == 2 ? wide : null)
+                            );
+                    },
+                    State,
+                    new VirtualOptions { Axis = ScrollAxis.Vertical }
+                );
+            return Column(header, list);
+        }
+
+        // A header's cell holds a box 24 high, which the header's height comes from.
+        private Element HeaderCell(string id)
+        {
+            Made++;
+            return Box(Box().Height(24)).TestId(id);
+        }
+
+        private Element Cell(string id, Signal<float>? width)
+        {
+            Made++;
+            if (wide is null)
+            {
+                return Box().TestId(id);
+            }
+
+            Element content = Box().Height(10).Width(50);
+            if (width is not null)
+            {
+                _ = Effect.Create(() => content.Width(width.Get()));
+            }
+
+            return Box(content).TestId(id);
+        }
+    }
+}

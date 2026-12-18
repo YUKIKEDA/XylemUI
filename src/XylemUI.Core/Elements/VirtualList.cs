@@ -280,6 +280,12 @@ public sealed class VirtualListState
     internal IVirtualHost? Host { get; set; }
 
     /// <summary>
+    /// Gets or sets the length before and after the viewport whose rows the list makes (<see cref="VirtualOptions.CacheExtent"/>),
+    /// which the columns of its rows use across (<see cref="VirtualColumns"/>).
+    /// </summary>
+    internal float CacheExtent { get; set; } = 250;
+
+    /// <summary>
     /// Writes the rows that show, when they changed.
     /// </summary>
     /// <param name="range">The rows.</param>

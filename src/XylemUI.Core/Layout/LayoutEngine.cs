@@ -572,6 +572,11 @@ internal static partial class LayoutEngine
             size = ComputeBlock(tree, in style, blockLayout.Props, firstChild, in input, commit);
             baselineChild = firstChild;
         }
+        else if (style.Algorithm is LayoutAlgorithm.Cells cells)
+        {
+            // A row of a table, its cells in their columns (design §13.1, "列の仮想化").
+            size = ComputeCells(tree, in style, cells.Host, firstChild, in input, commit);
+        }
         else
         {
             // A box that scales its one child to fit, sized as a leaf of the child's scaled size (design §13.1, Viewbox). Tested

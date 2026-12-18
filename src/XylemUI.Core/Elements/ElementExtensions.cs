@@ -1711,6 +1711,47 @@ public static partial class ElementExtensions
         return container;
     }
 
+    /// <summary>
+    /// Fills an empty row of a table with a cell for each column in the columns' range (<see cref="VirtualColumns.Range"/>), and keeps
+    /// only those (design §13.1, "列の仮想化"): a cell is found again by its column's key, as <c>For</c> finds a row, and is made in a
+    /// scope of its own, so that a scroll across keeps the cells of the columns that stay. Each cell stands at its column's start, as
+    /// wide as the column and as tall as the row; the row is as wide as all the columns and as tall as its tallest cell. A header row
+    /// outside the list's box takes the same columns, and makes the cells of the same range.
+    /// </summary>
+    /// <typeparam name="TColumn">The type of a column's item.</typeparam>
+    /// <typeparam name="TColumnKey">The type of a column's key; the keys of the columns differ.</typeparam>
+    /// <param name="row">The row: a box with no child.</param>
+    /// <param name="columns">The table's columns, whose widths and range the row reads.</param>
+    /// <param name="items">The columns' items, in the order of the columns' widths.</param>
+    /// <param name="key">The key of a column's item.</param>
+    /// <param name="render">Makes a cell from its column's item: a node of the row's tree with no parent. A render that throws is
+    /// reported to <see cref="ErrorReporting"/>, and its cell is the error node, as a row of <c>For</c>.</param>
+    /// <returns>The row, for the next call of the chain.</returns>
+    /// <exception cref="ArgumentException">The row has children, or a <c>For</c> fills it already.</exception>
+    /// <exception cref="InvalidOperationException">There is no current scope, or the columns' cells are in another tree.</exception>
+    [UiThreadOnly]
+    public static Element VirtualCells<TColumn, TColumnKey>(
+        this Element row,
+        VirtualColumns columns,
+        IReadOnlySignal<IReadOnlyList<TColumn>> items,
+        Func<TColumn, TColumnKey> key,
+        Func<IReadOnlySignal<TColumn>, Element> render
+    )
+        where TColumnKey : notnull
+    {
+        ArgumentNullException.ThrowIfNull(columns);
+        ArgumentNullException.ThrowIfNull(render);
+        StartFor(row, items, key);
+        UiTree tree = row.Tree!;
+        var host = new CellsHost(tree, row.Node, columns);
+        columns.Add(host);
+        Scope.OnCleanup(() => columns.Remove(host));
+        tree.SetStyle(row.Node, tree.Nodes.GetRef(row.Node).Layout.Style with { Algorithm = new LayoutAlgorithm.Cells(host) });
+        Computed<IReadOnlyList<TColumn>> window = Computed.Create(() => host.Window(items.Get(), columns.Range.Get()));
+        ForBlock<TColumn, TColumnKey>.Create(tree, row.Node, window, key, render, null);
+        return row;
+    }
+
     // Checks the box of a virtualized list and makes it one: its layout, its gap, and its list state.
     private static UiTree StartVirtual<T, TKey>(
         Element container,
@@ -1763,6 +1804,7 @@ public static partial class ElementExtensions
             tree.SetScrollState(container.Node, state.Scroll);
         }
 
+        state.CacheExtent = options.CacheExtent;
         horizontal = alongX;
         return tree;
     }
