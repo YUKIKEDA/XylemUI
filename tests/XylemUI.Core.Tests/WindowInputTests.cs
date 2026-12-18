@@ -734,6 +734,7 @@ public sealed class WindowInputTests(UiThreadFixture ui)
     private static long Allocated(Func<object> make)
     {
         _ = make();
+        PerformanceAssert.EndBackgroundGc();
         long before = GC.GetAllocatedBytesForCurrentThread();
         object made = make();
         long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
