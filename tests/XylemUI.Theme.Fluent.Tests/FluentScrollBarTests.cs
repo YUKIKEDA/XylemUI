@@ -178,44 +178,43 @@ public sealed class FluentScrollBarTests
     }
 
     /// <summary>
-    /// Disabled, the thumb, the track, and the arrows take the theme's disabled colors, also over the colors the app sets, as WinUI's
-    /// Disabled visual state puts its brushes over the app's: GrayText and Window in high contrast; light, the thumb
-    /// ControlStrongFillColorDisabled (#51000000) over the track #F9F9F9.
+    /// Disabled, the thumb, the track, and the arrows take the disabled colors of the app's style, or the theme's for those it does
+    /// not set; the style's enabled colors have no effect, as WinUI's Disabled visual state puts the brushes of its own keys over the
+    /// app's: GrayText and Window in high contrast; light, the thumb ControlStrongFillColorDisabled (#51000000) over the track
+    /// #F9F9F9.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A disabled scroll view 200 x 200 over a box 800 high with the Fluent bars that always show (expanded, with the track and
-    ///   the arrows), whose style sets the thumb and the arrows red and the track blue; in Windows' black high-contrast theme, and
-    ///   light.
+    ///   the arrows). Three apps: whose style sets only the enabled colors (the thumb and the arrows red, the track blue), in
+    ///   Windows' black high-contrast theme and light; and, in high contrast, whose style also sets the disabled colors (the thumb
+    ///   and the arrows green, the track cyan).
     ///
     /// Steps:
     /// - Pump 100 ms; read the thumb (194, 30), the track below it (194, 150), and the pixels of the lower arrow's room (x 188 to
     ///   199, y 188 to 195) that are not the track's.
     ///
     /// Expected:
-    /// - High contrast: the thumb GrayText, the track Window, and the arrow's pixels gray (GrayText over Window), GrayText among
-    ///   them. Light: the thumb #AAAAAA
-    ///   within 1 (#51000000 over #F9F9F9), the track #F9F9F9.
+    /// - Enabled colors only, high contrast: the thumb GrayText, the track Window, and the arrow's pixels gray (GrayText over
+    ///   Window), GrayText among them. Light: the thumb #AAAAAA within 1 (#51000000 over #F9F9F9), the track #F9F9F9.
+    /// - Disabled colors set: the thumb green, the track cyan, and the arrow's pixels with no red (green over cyan, and the
+    ///   track's rounded end over the window), green among them.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
-    public async Task Disabled_TakesTheThemesColors_OverTheAppsStyle()
+    public async Task Disabled_TakesTheStylesDisabledColors_OrTheThemes()
     {
+        Color green = Color.FromRgb(0x00FF00);
+        Color cyan = Color.FromRgb(0x00FFFF);
         var style = new ScrollBarStyle
         {
             Thumb = Color.FromRgb(0xFF0000),
             Track = Color.FromRgb(0x0000FF),
             Arrow = Color.FromRgb(0xFF0000),
         };
+        var contrastOs = new SystemAppearance(ColorScheme.Dark, true, null, Black);
         (Color Thumb, Color Track, Color[] Arrow) contrast;
-        await using (
-            HeadlessApp app = await StartBarAsync(
-                new SystemAppearance(ColorScheme.Dark, true, null, Black),
-                style: style,
-                visibility: ScrollBarVisibility.Always,
-                disabled: true
-            )
-        )
+        await using (HeadlessApp app = await StartBarAsync(contrastOs, style: style, visibility: ScrollBarVisibility.Always, disabled: true))
         {
             contrast = ReadDisabled(app);
         }
@@ -226,12 +225,22 @@ public sealed class FluentScrollBarTests
             light = ReadDisabled(app);
         }
 
+        (Color Thumb, Color Track, Color[] Arrow) own;
+        ScrollBarStyle disabledStyle = style with { ThumbDisabled = green, TrackDisabled = cyan, ArrowDisabled = green };
+        await using (HeadlessApp app = await StartBarAsync(contrastOs, style: disabledStyle, visibility: ScrollBarVisibility.Always, disabled: true))
+        {
+            own = ReadDisabled(app);
+        }
+
         Assert.Equal((Black.GrayText, Black.Window), (contrast.Thumb, contrast.Track));
         Assert.Contains(Black.GrayText, contrast.Arrow);
         Assert.All(contrast.Arrow, static pixel => Assert.Equal((pixel.R, pixel.R), (pixel.G, pixel.B)));
         Assert.InRange(light.Thumb.R, 0xA9, 0xAB);
         Assert.Equal((light.Thumb.R, light.Thumb.R), (light.Thumb.G, light.Thumb.B));
         Assert.Equal(Color.FromRgb(0xF9F9F9), light.Track);
+        Assert.Equal((green, cyan), (own.Thumb, own.Track));
+        Assert.Contains(green, own.Arrow);
+        Assert.All(own.Arrow, static pixel => Assert.Equal(0, pixel.R));
     }
 
     /// <summary>
