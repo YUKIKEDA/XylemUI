@@ -31,7 +31,10 @@ public sealed partial class UiaTests
     ///   of 0 to 100. The control types are recorded in the test's output, for the words of the Narrator check.
     /// </remarks>
     [Fact]
-    public void Status_IsReadByUia_WithItsStateAndRange() =>
+    public void Status_IsReadByUia_WithItsStateAndRange()
+    {
+        // TestContext.Current does not flow to the fixture's UI thread; read it here.
+        ITestOutputHelper? output = TestContext.Current.TestOutputHelper;
         ui.Invoke(() =>
         {
             using var window = new TestWindow(
@@ -75,11 +78,12 @@ public sealed partial class UiaTests
                     })
                     .ToArray()
             );
-            TestContext.Current.TestOutputHelper?.WriteLine(string.Join("; ", read.Select((r, i) => $"{StatusNames[i]}: {r}")));
+            output?.WriteLine(string.Join("; ", read.Select((r, i) => $"{StatusNames[i]}: {r}")));
 
             Assert.Equal("ControlType.ProgressBar", read[0].Type);
             Assert.Null(read[0].Range);
             Assert.Equal(("ControlType.ProgressBar", (0.4, true, 0.0, 1.0)), (read[1].Type, read[1].Range));
             Assert.Equal((40.0, true, 0.0, 100.0), read[2].Range);
         });
+    }
 }
