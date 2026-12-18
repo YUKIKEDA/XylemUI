@@ -97,5 +97,7 @@
   "invalidDateFormatLabel": "פורמט לא חוקי.",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "טווח לא תקף.",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "drawerLabel": "תפריט ניווט",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

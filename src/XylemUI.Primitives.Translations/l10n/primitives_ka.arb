@@ -97,5 +97,7 @@
   "invalidDateFormatLabel": "ფორმატი არასწორია.",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "დიაპაზონი არასწორია.",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "drawerLabel": "ნავიგაციის მენიუ",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

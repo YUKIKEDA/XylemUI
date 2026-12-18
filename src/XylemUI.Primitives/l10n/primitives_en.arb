@@ -182,5 +182,7 @@
   "scrollBarVerticalLabel": "Vertical",
   "@scrollBarVerticalLabel": {"description": "The name of a vertical scroll bar, which assistive technology reads (design §13.1, \"スクロールの組\", \"a11y と文言\"; WinUI's UIA_SCROLLBAR_VERTICAL)."},
   "scrollBarHorizontalLabel": "Horizontal",
-  "@scrollBarHorizontalLabel": {"description": "The name of a horizontal scroll bar, which assistive technology reads (design §13.1, \"スクロールの組\", \"a11y と文言\"; WinUI's UIA_SCROLLBAR_HORIZONTAL)."}
+  "@scrollBarHorizontalLabel": {"description": "The name of a horizontal scroll bar, which assistive technology reads (design §13.1, \"スクロールの組\", \"a11y と文言\"; WinUI's UIA_SCROLLBAR_HORIZONTAL)."},
+  "drawerLabel": "Navigation menu",
+  "@drawerLabel": {"description": "The name of a navigation view's pane and of the button that opens and closes it, which assistive technology reads (design §13.1, \"ナビゲーションの組\", \"文言\"); the button's state, not its name, tells whether the pane is open.", "x-xylem-flutter": "material"}
 }

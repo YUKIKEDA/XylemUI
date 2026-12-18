@@ -97,5 +97,7 @@
   "invalidDateFormatLabel": "Format i pavlefshëm.",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "Gamë e pavlefshme.",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "drawerLabel": "Menyja e navigimit",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

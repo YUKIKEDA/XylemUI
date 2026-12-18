@@ -97,5 +97,7 @@
   "invalidDateFormatLabel": "Formatuak ez du balio.",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "Tarteak ez du balio.",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "drawerLabel": "Nabigazio-menua",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

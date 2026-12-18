@@ -43,5 +43,7 @@
   "invalidDateFormatLabel": "Format je nevažeći.",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "Period je nevažeći.",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "drawerLabel": "Meni za navigaciju",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

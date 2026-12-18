@@ -97,5 +97,7 @@
   "invalidDateFormatLabel": "Format non valide.",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "Plage non valide.",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "drawerLabel": "Menu de navigation",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

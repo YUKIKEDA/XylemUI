@@ -97,5 +97,7 @@
   "invalidDateFormatLabel": "Ugyldig format.",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "Ugyldig periode.",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "drawerLabel": "Navigasjonsmeny",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

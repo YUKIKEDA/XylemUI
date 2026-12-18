@@ -97,5 +97,7 @@
   "invalidDateFormatLabel": "අවලංගු ආකෘතියකි.",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "අවලංගු පරාසයකි.",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "drawerLabel": "සංචාලන මෙනුව",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

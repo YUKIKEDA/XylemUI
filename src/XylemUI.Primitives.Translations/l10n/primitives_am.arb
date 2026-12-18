@@ -97,5 +97,7 @@
   "invalidDateFormatLabel": "ልክ ያልሆነ ቅርጸት።",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "ልክ ያልኾነ ክልል።",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "drawerLabel": "የዳሰሳ ምናሌ",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

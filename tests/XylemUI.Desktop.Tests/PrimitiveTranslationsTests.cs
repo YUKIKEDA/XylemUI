@@ -209,7 +209,7 @@ public sealed class PrimitiveTranslationsTests
     /// - This test app, which declares ps; Flutter 3.47.8's material_ps.arb has the English for 30 of the keys the template
     ///   takes from it, no text for selectYearSemanticsLabel, and Pashto for closeButtonLabel, the four words of the dialogs (OK,
     ///   Cancel, Dialog, Alert), the about dialog's title and its two words of the licenses, the calendar's previousMonthTooltip and
-    ///   nextMonthTooltip, and showMenuTooltip; its currentDateLabel is "Date of today", not the template's "Today", its
+    ///   nextMonthTooltip, showMenuTooltip, and drawerLabel; its currentDateLabel is "Date of today", not the template's "Today", its
     ///   datePickerHelpText "SELECT DATE", not "Select date", and its timePickerDialHelpText "SELECT TIME", not "Select time", so each
     ///   is taken as a text of its own.
     ///
@@ -217,7 +217,7 @@ public sealed class PrimitiveTranslationsTests
     /// - Read the untranslated keys of ps.
     ///
     /// Expected:
-    /// - Every key of the template, primitives_en.arb, in its order, but the fourteen translated keys: 78 keys (Flutter's Pashto has
+    /// - Every key of the template, primitives_en.arb, in its order, but the fifteen translated keys: 78 keys (Flutter's Pashto has
     ///   the English for the segmented field's hour and minute and the date fields' errors of a format and of a range too).
     /// </remarks>
     [Fact]
@@ -241,6 +241,7 @@ public sealed class PrimitiveTranslationsTests
             "datePickerHelpText",
             "timePickerDialHelpText",
             "showMenuTooltip",
+            "drawerLabel",
         ];
         string[] expected =
         [

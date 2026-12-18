@@ -97,5 +97,7 @@
   "invalidDateFormatLabel": "Formáid neamhbhailí.",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "Raon neamhbhailí.",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "drawerLabel": "Roghchlár nascleanúna",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }
