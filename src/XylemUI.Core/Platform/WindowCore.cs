@@ -115,7 +115,8 @@ internal sealed class WindowCore : IDisposable
     /// its title bar, and whether it is active and maximized now; then gives the tree the window's input method
     /// and the OS's settings now, less motion and the text fields' settings, follows the settings' changes from here on, and paints
     /// what the window's surface is told from here on. The frames ask the window's scheduler for a frame whenever the tree queues
-    /// work. The core owns the window and the atlas from this call on, also when it throws.
+    /// work. The core owns the window and the atlas from this call on, also when it throws once it has begun, past the null checks
+    /// of its arguments.
     /// </summary>
     /// <param name="window">The window tier.</param>
     /// <param name="atlas">The glyph atlas the target draws glyphs from.</param>
@@ -123,8 +124,9 @@ internal sealed class WindowCore : IDisposable
     /// clears with transparency instead.</param>
     /// <param name="time">The clock a frame reads its time from; the system's when not given.</param>
     /// <exception cref="ArgumentException">The window's text rendering is bilevel with ClearType coverage.</exception>
-    /// <exception cref="InvalidOperationException">The core was connected before, also when that call threw; the core then takes
-    /// neither the window nor the atlas of this call, and keeps those of the first.</exception>
+    /// <exception cref="InvalidOperationException">The core was connected before, also when that call threw once it had begun, past
+    /// the null checks of its arguments; the core then takes neither the window nor the atlas of this call, and keeps those of the
+    /// first.</exception>
     public void Connect(IPlatformWindow window, GlyphAtlas atlas, Color background, TimeProvider? time = null)
     {
         ArgumentNullException.ThrowIfNull(window);
@@ -195,7 +197,7 @@ internal sealed class WindowCore : IDisposable
     /// <exception cref="InvalidOperationException">The wrapper returned no node of the window's tree, or one that has a parent; or
     /// the wrapper called the root function a second time (the second call throws, and the root function
     /// does not run again), or returned without calling it (design §13.2, "根で置くもの"); or the core was not connected, or was
-    /// mounted before, also when that call threw.</exception>
+    /// mounted before, also when that call threw once it had begun, past the check of its appearance.</exception>
     public void Mount(
         Func<Element> root,
         Func<Func<Element>, Element>? wrapper,

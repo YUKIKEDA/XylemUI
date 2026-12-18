@@ -218,6 +218,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
 
             Assert.Same(clipboard, core.Tree.Clipboard);
             Assert.Equal("settings", thrown.ParamName);
+            core.Dispose();
         });
 
     /// <summary>
@@ -484,11 +485,12 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
     ///
     /// Steps:
     /// - Connect the core to the second window and atlas. Dispose the root; read whether the settings have a handler. Dispose the
-    ///   core.
+    ///   core, then the second atlas.
     ///
     /// Expected:
     /// - The second call throws <see cref="InvalidOperationException"/>, and the core's frames are those of before it. After the
-    ///   root is disposed, the settings have no handler. The first list is "window", "atlas", and the second is empty.
+    ///   root is disposed, the settings have no handler. The first list is "window", "atlas"; the second is "atlas" alone, from the
+    ///   test's own disposal of the second atlas.
     /// </remarks>
     [Fact]
     public void Connect_Twice_ThrowsAndKeepsTheFirstWindow() =>
@@ -516,19 +518,21 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
         });
 
     /// <summary>
-    /// A core is mounted once, after it was connected: a call before Connect, and a second call, throw and run no root function, and
-    /// the first mount's root scope stays (PR #948's review, the same gap as a second Connect).
+    /// A core is mounted once, after it was connected: a call before Connect, a second call, and a second call after a first that
+    /// threw once it had begun, throw and run no root function, and the first mount's root scope stays (PR #948's review, the same
+    /// gap as a second Connect).
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A core that is not connected; a connected core mounted with a box.
+    /// - A core that is not connected; a connected core mounted with a box; a connected core whose mount threw a
+    ///   <see cref="FormatException"/> from its wrapper.
     ///
     /// Steps:
-    /// - Mount the first with a root function that counts its runs. Mount the second again with the same function.
+    /// - Mount the first with a root function that counts its runs. Mount the second and the third again with the same function.
     ///
     /// Expected:
-    /// - Both throw <see cref="InvalidOperationException"/>; the function never ran; the second core's root scope is the one of its
-    ///   first mount and is alive.
+    /// - All three throw <see cref="InvalidOperationException"/>; the function never ran; the second core's root scope is the one of
+    ///   its first mount and is alive; the third core's root scope is none.
     /// </remarks>
     [Fact]
     public void Mount_BeforeConnectOrTwice_Throws() =>
@@ -545,14 +549,22 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
             (WindowCore core, _) = Connected(atlas);
             core.Mount(Box, null, default, "WindowCoreTests", new Size(200, 100), 1);
             ScopeHandle root = core.RootScope;
+            using var failedAtlas = new GlyphAtlas(new NoGlyphs());
+            (WindowCore failed, _) = Connected(failedAtlas);
+            _ = Assert.Throws<FormatException>(() =>
+                failed.Mount(Box, _ => throw new FormatException("The wrapper throws."), default, "WindowCoreTests", new Size(200, 100), 1)
+            );
 
             _ = Assert.Throws<InvalidOperationException>(() => unconnected.Mount(counting, null, default, "WindowCoreTests", new Size(200, 100), 1));
             _ = Assert.Throws<InvalidOperationException>(() => core.Mount(counting, null, default, "WindowCoreTests", new Size(200, 100), 1));
+            _ = Assert.Throws<InvalidOperationException>(() => failed.Mount(counting, null, default, "WindowCoreTests", new Size(200, 100), 1));
 
             Assert.Equal(0, runs);
             Assert.Equal(root, core.RootScope);
             Assert.True(Scope.IsAlive(core.RootScope));
+            Assert.True(failed.RootScope.IsNone);
             core.DisposeRoot();
+            failed.DisposeRoot();
             unconnected.Dispose();
         });
 
@@ -1067,6 +1079,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
             _ = Assert.Throws<InvalidOperationException>(() => core.Mount(Box, wrapper, default, "WindowCoreTests", new Size(200, 100), 1));
 
             Assert.True(core.RootScope.IsNone);
+            core.DisposeRoot();
         });
 
     /// <summary>
@@ -1131,6 +1144,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
             Assert.Same(before, UiTree.Current);
             Assert.Equal(afterRoot, !box.IsNone);
             Assert.True(box.IsNone || !core.Tree.Nodes.IsAlive(box.Node));
+            core.DisposeRoot();
         });
 
     /// <summary>
@@ -1188,6 +1202,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
             Assert.True(core.RootScope.IsNone);
             Assert.Same(before, UiTree.Current);
             Assert.Equal(nodes, core.Tree.Nodes.Count);
+            core.DisposeRoot();
         });
 
     /// <summary>
