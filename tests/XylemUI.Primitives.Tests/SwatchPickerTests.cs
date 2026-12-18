@@ -106,6 +106,49 @@ public sealed class SwatchPickerTests
     }
 
     /// <summary>
+    /// A hidden swatch is no stop of Tab, even when it is the chosen one, so that Tab still enters the picker; shown again, it is the
+    /// stop again.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Swatches "a", "b", "c", "a" chosen.
+    ///
+    /// Steps:
+    /// - Hide "a" and settle; focus the box before, Tab, read the focus; Tab, read the focus. Show "a" and settle; focus the box
+    ///   before, Tab, read the focus.
+    ///
+    /// Expected:
+    /// - "b" entered while "a" is hidden, then the box after; "a" entered once it is shown.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task HiddenSwatch_IsNoStop_EvenWhenChosen()
+    {
+        await using Scene scene = await Scene.StartAsync(Signal.Create<string?>("a"));
+        Element a = scene.SwatchOf("a");
+        NodeHandle Enter()
+        {
+            _ = scene.App.Focus(scene.Before);
+            _ = scene.App.Keyboard.Press(Key.Tab);
+            return scene.App.Tree.Focus.Focused;
+        }
+
+        scene.App.Tree.SetStyle(a.Node, scene.App.Tree.Nodes.GetRef(a.Node).Layout.Style with { Hidden = true });
+        _ = scene.App.PumpAndSettle();
+        NodeHandle whileHidden = Enter();
+        _ = scene.App.Keyboard.Press(Key.Tab);
+        NodeHandle next = scene.App.Tree.Focus.Focused;
+        scene.App.Tree.SetStyle(a.Node, scene.App.Tree.Nodes.GetRef(a.Node).Layout.Style with { Hidden = false });
+        _ = scene.App.PumpAndSettle();
+        NodeHandle shownAgain = Enter();
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(scene.SwatchOf("b").Node, whileHidden);
+        Assert.Equal(scene.After.Node, next);
+        Assert.Equal(a.Node, shownAgain);
+    }
+
+    /// <summary>
     /// In one row, Right and Down choose the swatch after, Left and Up the one before, past a disabled swatch and round the ends; with
     /// Control they move the focus only.
     /// </summary>

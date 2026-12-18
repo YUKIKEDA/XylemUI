@@ -147,6 +147,29 @@ internal static class ThrowHelper
         throw new InvalidOperationException("The root wrapper calls the window's root function once; this is the second call.");
 
     /// <summary>
+    /// Throws <see cref="InvalidOperationException"/> when a window core is connected a second time.
+    /// </summary>
+    [DoesNotReturn]
+    [StackTraceHidden]
+    internal static void ThrowWindowCoreConnectedTwice() =>
+        throw new InvalidOperationException("The window core is connected once; this is the second call.");
+
+    /// <summary>
+    /// Throws <see cref="InvalidOperationException"/> when a window core is mounted before it was connected.
+    /// </summary>
+    [DoesNotReturn]
+    [StackTraceHidden]
+    internal static void ThrowWindowCoreNotConnected() => throw new InvalidOperationException("The window core is mounted after it was connected.");
+
+    /// <summary>
+    /// Throws <see cref="InvalidOperationException"/> when a window core is mounted a second time.
+    /// </summary>
+    [DoesNotReturn]
+    [StackTraceHidden]
+    internal static void ThrowWindowCoreMountedTwice() =>
+        throw new InvalidOperationException("The window core is mounted once; this is the second call.");
+
+    /// <summary>
     /// Throws <see cref="InvalidOperationException"/> when a wrapper returned without calling the window's root function.
     /// </summary>
     [DoesNotReturn]

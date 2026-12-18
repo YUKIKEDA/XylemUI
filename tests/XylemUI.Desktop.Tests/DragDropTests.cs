@@ -1,3 +1,4 @@
+using System.Numerics;
 using XylemUI.Primitives;
 using XylemUI.Testing.XUnit;
 using static XylemUI.Elements;
@@ -597,6 +598,152 @@ public sealed class DragDropTests
 
         Assert.InRange(scrolled, 80, 100);
         Assert.Equal(scrolled, after);
+    }
+
+    /// <summary>
+    /// A drag past the right edge of a box that scrolls across scrolls it on that axis alone, at the same speed as down.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A box 100 x 100 whose width scrolls, holding a row 1,000 wide of a source 30 x 100 dragging "a" and a filler (it scrolls 900).
+    ///   The window is 300 x 300.
+    ///
+    /// Steps:
+    /// - Start a drag; move into the box, then 50 px right of it; pump 100 ms in frames of 10 ms; read the offset; release.
+    ///
+    /// Expected:
+    /// - x between 80 and 100 (20 × 50 × 0.09 s, as down), y 0.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Drag_PastTheRightEdge_ScrollsAcross()
+    {
+        Element source = default;
+        Element view = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                source = Box().Width(30).Height(100).DragSource(() => "a");
+                view = Box(Row(source, Box().Width(970).Height(100)).Width(1000)).Overflow(Overflow.Scroll, Overflow.Visible).Width(100).Height(100);
+                return Column(view);
+            },
+            new HeadlessOptions { Width = 300, Height = 300 }
+        );
+        _ = app.PumpAndSettle();
+
+        Start(app, source);
+        app.Pointer.Move(50, 50);
+        app.Pointer.Move(150, 50);
+        for (int i = 0; i < 10; i++)
+        {
+            app.Pump(TimeSpan.FromMilliseconds(10));
+        }
+
+        Vector2 scrolled = app.Tree.ScrollOffsetOf(view.Node);
+        app.Pointer.Up();
+        _ = app.PumpAndSettle();
+
+        Assert.InRange(scrolled.X, 80, 100);
+        Assert.Equal(0, scrolled.Y);
+    }
+
+    /// <summary>
+    /// A drag past a corner of a box that scrolls on both axes scrolls it on both at once, each by its own distance past the edge.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A box 100 x 100 whose width and height scroll, holding a box 1,000 x 1,000 whose first child is a source 30 x 30 dragging "a"
+    ///   (it scrolls 900 on each axis). The window is 300 x 300.
+    ///
+    /// Steps:
+    /// - Start a drag; move into the box, then 50 px right of it and 50 px below it; pump 100 ms in frames of 10 ms; read the offset;
+    ///   release.
+    ///
+    /// Expected:
+    /// - x and y both between 80 and 100.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Drag_PastACorner_ScrollsBothAxes()
+    {
+        Element source = default;
+        Element view = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                source = Box().Width(30).Height(30).DragSource(() => "a");
+                view = Box(Column(source).Width(1000).Height(1000)).Overflow(Overflow.Scroll, Overflow.Scroll).Width(100).Height(100);
+                return Column(view);
+            },
+            new HeadlessOptions { Width = 300, Height = 300 }
+        );
+        _ = app.PumpAndSettle();
+
+        Start(app, source);
+        app.Pointer.Move(50, 50);
+        app.Pointer.Move(150, 150);
+        for (int i = 0; i < 10; i++)
+        {
+            app.Pump(TimeSpan.FromMilliseconds(10));
+        }
+
+        Vector2 scrolled = app.Tree.ScrollOffsetOf(view.Node);
+        app.Pointer.Up();
+        _ = app.PumpAndSettle();
+
+        Assert.InRange(scrolled.X, 80, 100);
+        Assert.InRange(scrolled.Y, 80, 100);
+    }
+
+    /// <summary>
+    /// A drag past the edges of nested boxes that scroll moves the innermost box under the pointer's last hit alone: at its end it
+    /// stops, and the outer box, which could still scroll, is not moved (design §7, "The edge's scroll": not passed to the outer box).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An outer scroll view 200 x 100 holding a column of an inner scroll view 200 x 50 and a filler 200 x 250 (the outer scrolls
+    ///   200). The inner one holds a column 500 tall of a filler 470 and a source 200 x 30 dragging "a" (it scrolls 450), scrolled to
+    ///   its end, where the source shows. The window is 300 x 300.
+    ///
+    /// Steps:
+    /// - Start a drag on the source; move 50 px below the outer view; pump 100 ms in frames of 10 ms; read both offsets; release.
+    ///
+    /// Expected:
+    /// - The inner offset 450 and the outer 0.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Drag_PastNestedBoxes_MovesTheInnermostAlone()
+    {
+        Element source = default;
+        Element inner = default;
+        Element outer = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                source = Box().Width(200).Height(30).DragSource(() => "a");
+                inner = ScrollView(Column(Box().Width(200).Height(470), source)).Width(200).Height(50);
+                outer = ScrollView(Column(inner, Box().Width(200).Height(250))).Width(200).Height(100);
+                return Column(outer);
+            },
+            new HeadlessOptions { Width = 300, Height = 300 }
+        );
+        _ = app.PumpAndSettle();
+        app.Tree.ScrollStateFor(inner.Node).ScrollTo(new Vector2(0, 450));
+        _ = app.PumpAndSettle();
+
+        Start(app, source);
+        app.Pointer.Move(100, 150);
+        for (int i = 0; i < 10; i++)
+        {
+            app.Pump(TimeSpan.FromMilliseconds(10));
+        }
+
+        (float Inner, float Outer) scrolled = (app.Tree.ScrollOffsetOf(inner.Node).Y, app.Tree.ScrollOffsetOf(outer.Node).Y);
+        app.Pointer.Up();
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((450f, 0f), scrolled);
     }
 
     /// <summary>

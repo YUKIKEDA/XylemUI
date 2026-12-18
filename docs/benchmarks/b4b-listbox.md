@@ -150,5 +150,41 @@ pwsh -NoProfile -File benchmarks/XylemUI.E2E/scene-runs.ps1 -Exe <dir>\XylemUI.E
 
 ### この測定が覆わないこと
 
-- グループの一覧を a11y の木と一緒に動かす場面は無い。キーの歩で a11y の木を作った時の割り当てが 0 であることは、ヘッドレスのテスト `Groups_OneLargeGroup_KeysAmongTheRowsMade_AllocateNothing`（2,000 件の 1 つのグループ、行をすべて作り、a11y の木を毎歩書く）が確かめる
+- 下の「グループの一覧と a11y の木」の場面ができるまで、グループの一覧を a11y の木と一緒に動かす場面は無かった。キーの歩で a11y の木を作った時の割り当てが 0 であることは、ヘッドレスのテスト `Groups_OneLargeGroup_KeysAmongTheRowsMade_AllocateNothing`（2,000 件の 1 つのグループ、行をすべて作り、a11y の木を毎歩書く）も確かめる
+
+## グループの一覧と a11y の木（`listbox --a11y`）
+
+Issue #1345 の片付けの PR（PR #1238 のレビューの任意 3）。グループの一覧を、a11y の木なし（`plain_`）と、木を始めたもの（`a11y_`）とで、同じ実行の中で 2 度ずつ走らせる。フレームはレイアウトの後に木を更新する（`WindowFrames.RunFrame`）ので、木の費用は「残り」の段に入る。2 つの差が木の費用である。
+
+- 小さなグループの一覧（10 件ずつ）: 1 行ずつのスクロール（`group_scroll_making`）と、下の矢印（`group_down`）。作った行と見出し、キーが越える見出しが木に書かれる。最後に、フォーカスした行の節が木にあることを確かめる
+- グループの一覧（100 件ずつ）: 「上に残る見出し」の 4 と同じスクロール（`sticky_change`、`sticky_same`）。最後に、一覧が見せる見出しのそれぞれの節が木にあることを確かめる
+
+### 再現
+
+```powershell
+$env:PATH += ';C:\Program Files (x86)\Microsoft Visual Studio\Installer'
+dotnet publish benchmarks/XylemUI.E2E -c Release -r win-x64 -o <dir>
+pwsh -NoProfile -File benchmarks/XylemUI.E2E/scene-runs.ps1 -Exe <dir>\XylemUI.E2E.exe -Scene 'listbox --a11y' -Runs 3 -Out listbox-a11y.jsonl
+```
+
+NativeAOT の Release で、排他のロック（`.dev/gate-exclusive.sh`）の下で 3 回走らせた（2026-12-13、a60f92b7）。時間は 3 回の最良で、3 回の幅はどの値も 3.3 µs 以内だった。バイトは 3 回とも同じだった。
+
+### 結果
+
+時間は µs の中央値。「計」は歩ごとの段の合計の中央値である。
+
+| 歩 | 残り（なし → 木） | 計（なし → 木） | バイト/歩（なし → 木） |
+| --- | ---: | ---: | ---: |
+| `group_scroll_making`（行か見出しを 1 つ作る） | 6.6 → 17.3 | 17.8 → 28.5 | 2,981 → 3,382 |
+| `group_down`（行を作らない） | 7.4 → 14.5 | 14.6 → 21.8 | 0 → 0 |
+| `group_down_making`（行を作る） | 9.2 → 20.7 | 24.8 → 37.3 | 3,317 → 3,766 |
+| `sticky_change`（残る見出しが変わる） | 5.8 → 14.2 | 13.8 → 22.8 | 0 → 0 |
+| `sticky_change_making` | 5.4 → 14.4 | 14.2 → 24.0 | 976 → 1,096 |
+| `sticky_same`（残る見出しが変わらない） | 5.8 → 13.6 | 9.0 → 16.9 | 0 → 0 |
+
+- 木は、どの歩にも残りの段で 7〜12 µs を足す。入力とレイアウトの段は、木のありなしでほぼ同じである（スクロールのレイアウト 11.0 と 11.0、下の入力 3.8 と 4.0）
+- 行を作らない歩の割り当ては、木があっても 0 である（`group_down`、`sticky_change`、`sticky_same`）
+- 小さなグループの一覧で、行を 1 つ作る分は 3,192 B から 3,472 B に、見出しを 1 つ作る分は 976 B から 1,376 B になる。記録の `group_make_row_bytes` と `group_make_header_bytes`（`MakeRowBytes`。1 行ずつのスクロールで、項目の行だけ、または見出しの行だけを作った歩の、1 行あたりのバイトの中央値）である。差の 280 B と 400 B が、木がその行と見出しのために作る分である
+- 表の `sticky_change_making` の 976 → 1,096 B は別の一覧の値である。100 件ずつのグループの一覧で、残る見出しの前へ戻る歩が、範囲の外で上に残るグループ 49 の見出しを作り直す。その歩の 1 歩あたりのバイトで、木の分は 120 B である。小さなグループの一覧で見出しを作る歩の 400 B より 280 B 少ない。280 B は行 1 つの節の分と同じだが、この差の内訳も、次の 760 B と同じく突き止めておらず、行 AX8 で調べる
+- 木があると、行を作った歩の一部で、作った行と見出しの分を引いても割り当てが残る。スクロールの 1,000 歩のうち 360 歩、下の行を作る 1,000 歩のうち 390 歩で、どちらも最大 760 B である。木がなければ残りは無い。この 760 B の内訳は、この PR では突き止めていない。内訳の調査は行 AX8（Issue #1363）で行う（[オーナーの決定](https://github.com/YUKIKEDA/XylemUI/pull/1362#issuecomment-7670720619)）
 

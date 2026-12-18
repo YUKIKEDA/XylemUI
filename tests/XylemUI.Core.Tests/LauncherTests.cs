@@ -72,6 +72,34 @@ public sealed class LauncherTests
     }
 
     /// <summary>
+    /// A launcher refuses a fully qualified path that holds a NUL, wherever it stands: the OS reads a path up to its first NUL, so
+    /// the path would open another item than the one the app named (PR #1102's review).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A path that is fully qualified on the OS the test runs on, with a NUL inside it, at its end, or after its root.
+    ///
+    /// Steps:
+    /// - Ask <see cref="Launcher.AcceptsPath"/>; ask it of the same path with the NUL taken out.
+    ///
+    /// Expected:
+    /// - The first is refused; the second is taken.
+    /// </remarks>
+    /// <param name="windowsPath">The path on Windows.</param>
+    /// <param name="unixPath">The path on macOS and Linux.</param>
+    [Theory]
+    [InlineData("C:\\a\0b", "/a\0b")]
+    [InlineData("C:\\a\\b\0", "/a/b\0")]
+    [InlineData("C:\\\0a", "/\0a")]
+    public void AcceptsPath_WithANul_Refuses(string windowsPath, string unixPath)
+    {
+        string path = OperatingSystem.IsWindows() ? windowsPath : unixPath;
+
+        Assert.False(Launcher.AcceptsPath(path));
+        Assert.True(Launcher.AcceptsPath(path.Replace("\0", string.Empty, StringComparison.Ordinal)));
+    }
+
+    /// <summary>
     /// A null path is no path to refuse: the check throws, as each launcher's method does before it (design §6.0,
     /// "ファイルを開く口と選んで示す口", "結果").
     /// </summary>
@@ -172,5 +200,28 @@ public sealed class LauncherTests
         Assert.Equal("https://example.com/a%20b", first);
         Assert.Same(first, Launcher.TextOf(absolute));
         Assert.Equal("docs/a b", Launcher.TextOf(relative));
+    }
+
+    /// <summary>
+    /// A NUL in a URI's text reaches no launcher as a NUL: <see cref="Uri"/> escapes it in the absolute URI that the host gives the
+    /// OS, so the URI's check needs none of the path's NUL check (PR #1102's review).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The text of an https URI with a NUL in its path.
+    ///
+    /// Steps:
+    /// - Make an absolute URI of it; ask <see cref="Launcher.Accepts"/>; read <see cref="Uri.AbsoluteUri"/>.
+    ///
+    /// Expected:
+    /// - It is taken, and its absolute URI holds <c>%00</c> and no NUL.
+    /// </remarks>
+    [Fact]
+    public void Accepts_AUriWithANul_GivesTheOsItEscaped()
+    {
+        var uri = new Uri("https://example.com/a\0b");
+
+        Assert.True(Launcher.Accepts(uri));
+        Assert.Equal("https://example.com/a%00b", uri.AbsoluteUri);
     }
 }

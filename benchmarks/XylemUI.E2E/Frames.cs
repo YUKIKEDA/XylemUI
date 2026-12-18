@@ -40,6 +40,9 @@ namespace XylemUI.E2E;
 // (HostResize) instead of the window core's Resize, and adds HostResize's fields.
 internal static class Frames
 {
+    // How long the loop may run no frame before the scene ends with an error.
+    private static readonly TimeSpan StallLimit = TimeSpan.FromSeconds(10);
+
     public static int Run(
         int frames,
         int heavy,
@@ -125,6 +128,21 @@ internal static class Frames
         int frame = 0;
         int notPresented = 0;
         long last = 0;
+
+        // The loop's deadline (PR #943's review): a run whose frames stop, as when the tree's request replaces the callback after
+        // the window was hidden or minimized, ends with an error after StallLimit with no frame, in place of a loop that only whoever
+        // runs it can stop. Every report kept on the measuring machine (218, in .dev/logs on 2026-12-13) has an interval_ms_max of
+        // 696 ms or less.
+        long lastFrame = Stopwatch.GetTimestamp();
+        bool stalled = false;
+        SendOrPostCallback checkStall = _ =>
+        {
+            if (!stalled && frame < frames && Stopwatch.GetElapsedTime(lastFrame) > StallLimit)
+            {
+                stalled = true;
+                Win32MessageLoop.Quit(1);
+            }
+        };
         Action? step = null;
         step = () =>
         {
@@ -135,6 +153,7 @@ internal static class Frames
             }
 
             last = t0;
+            lastFrame = t0;
             long t1;
             long t2;
             long t3;
@@ -211,8 +230,23 @@ internal static class Frames
         // replace it and stop the run (TreeScene.SendFrameRequestsTo).
         treeScene?.SendFrameRequestsTo(step);
         Win32MessageLoop.FrameScheduler.RequestFrame(step);
-        _ = Win32MessageLoop.Run();
+        using (
+            ITimer deadline = TimeProvider.System.CreateTimer(
+                _ => Win32MessageLoop.PostFromAnyThread(checkStall, null),
+                null,
+                TimeSpan.FromSeconds(1),
+                TimeSpan.FromSeconds(1)
+            )
+        )
+        {
+            _ = Win32MessageLoop.Run();
+        }
+
         Win32MessageLoop.IterationHook = null;
+        if (stalled)
+        {
+            throw new TimeoutException($"No frame ran for {StallLimit.TotalSeconds} s, at frame {frame} of {frames}: the scene's loop stopped.");
+        }
 
         // A scene checks that it measured what it says it measures (bench.mdc): the late resizes run only when a frame after frame
         // 300 waits for its late start, and a run where none did would report no resize and exit 0 (PR #943's review).

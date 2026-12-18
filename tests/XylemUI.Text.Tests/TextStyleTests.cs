@@ -72,12 +72,14 @@ public sealed class TextStyleTests(UiThreadFixture ui) : IDisposable
             scene.Draw();
             TextLeaf leaf = scene.Leaf(text);
             (int Count, int Committed) lines = (leaf.LineBreaks!.Count, leaf.LineBreaks.Committed);
+            LineBreakEntry committed = leaf.LineBreaks[lines.Committed];
 
             // The scene's draw keeps the leaf's own marks (as in row TS1's scenes): they are taken off before each write is read.
             Unmark(scene, text);
             scene.Tree.SetTextStyle(text.Node, Style() with { Color = Red });
             DirtyFlags marks = Marks(scene, text);
             (bool Shaped, int Count, int Committed) caches = (leaf.Shaped!.Valid, leaf.LineBreaks.Count, leaf.LineBreaks.Committed);
+            LineBreakEntry committedAfter = leaf.LineBreaks[caches.Committed];
             bool asked = scene.Scheduler.Pending;
             scene.Draw();
             List<TextScene.Drawn> drawn = scene.Commands();
@@ -87,7 +89,7 @@ public sealed class TextStyleTests(UiThreadFixture ui) : IDisposable
 
             Assert.Equal(DirtyFlags.Paint, marks & (DirtyFlags.Paint | DirtyFlags.Layout | DirtyFlags.Text));
             Assert.Equal((true, lines.Count, lines.Committed), caches);
-            Assert.True(lines.Committed >= 0);
+            Assert.Same(committed, committedAfter);
             Assert.True(asked);
             Assert.Equal(Red, leaf.Color);
             Assert.Equal([new TextScene.Drawn(CommandTag.GlyphRun, 0, 0, 0, 0, Red, 2, null)], drawn);
@@ -414,8 +416,8 @@ public sealed class TextStyleTests(UiThreadFixture ui) : IDisposable
         ui.Invoke(() =>
         {
             var layout = new TextLayout("nn", Style());
-            int committed = -2;
-            (bool Laid, bool Shaped, int Committed) afterColor = default;
+            LineBreakEntry? committed = null;
+            (bool Laid, bool Shaped, LineBreakEntry? Committed) afterColor = default;
             bool laidAfterSize = true;
 
             using var scene = new TextScene(_font);
@@ -430,9 +432,10 @@ public sealed class TextStyleTests(UiThreadFixture ui) : IDisposable
                                     // Back to the first style, should the frames draw the box more than once.
                                     layout.SetStyle(Style());
                                     _ = context.LayoutText(layout, float.PositiveInfinity);
-                                    committed = layout.Leaf.LineBreaks!.Committed;
+                                    LineBreakCache lines = layout.Leaf.LineBreaks!;
+                                    committed = lines[lines.Committed];
                                     layout.SetStyle(Style() with { Color = Red });
-                                    afterColor = (layout.Laid, layout.Leaf.Shaped!.Valid, layout.Leaf.LineBreaks.Committed);
+                                    afterColor = (layout.Laid, layout.Leaf.Shaped!.Valid, lines[lines.Committed]);
                                     context.DrawText(layout, 0, 0);
                                     layout.SetStyle(Style() with { Size = 30, Color = Red });
                                     laidAfterSize = layout.Laid;
@@ -442,8 +445,9 @@ public sealed class TextStyleTests(UiThreadFixture ui) : IDisposable
                     .Foreground(Ink)
             );
 
-            Assert.True(committed >= 0);
-            Assert.Equal((true, true, committed), afterColor);
+            Assert.NotNull(committed);
+            Assert.Equal((true, true), (afterColor.Laid, afterColor.Shaped));
+            Assert.Same(committed, afterColor.Committed);
             Assert.False(laidAfterSize);
             Assert.Equal([Red], scene.Commands().ConvertAll(drawn => drawn.Color));
         });

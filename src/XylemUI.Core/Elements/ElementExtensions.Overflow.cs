@@ -23,7 +23,8 @@ public static partial class ElementExtensions
     /// nearest it: the last in the children's order from the end, the first from the start. The ends follow the children's order, not
     /// the screen: in a reversed row, <see cref="OverflowFrom.End"/> hides the last children, drawn at the row's left. A state
     /// attached to another box is moved to this one. The marks of <see cref="OverflowButton"/> and <see cref="OverflowKeep"/> stay
-    /// with a node moved to another box.
+    /// with a node moved to another box. A later style of the box that is not a flex container in one line throws
+    /// <see cref="ArgumentException"/> too.
     /// </summary>
     /// <param name="row">The flex container.</param>
     /// <param name="state">The state the number of hidden items is written to.</param>
@@ -40,16 +41,7 @@ public static partial class ElementExtensions
         }
 
         UiTree tree = row.TreeOrThrow();
-        if (tree.Nodes.GetRef(row.Node).Layout.Style.Algorithm is not LayoutAlgorithm.Flex flex)
-        {
-            throw new ArgumentException("The box that hides its children is a flex container.", nameof(row));
-        }
-
-        if (flex.Props.Wrap != FlexWrap.NoWrap)
-        {
-            throw new ArgumentException("The box that hides its children lays them out in one line.", nameof(row));
-        }
-
+        UiTree.CheckOverflowRowStyle(in tree.Nodes.GetRef(row.Node).Layout.Style, nameof(row));
         tree.SetOverflowRow(row.Node, state, from);
         return row;
     }
