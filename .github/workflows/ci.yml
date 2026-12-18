@@ -39,7 +39,7 @@ jobs:
       fail-fast: false
       matrix:
         # Windows is the merge gate. Linux and macOS run the same script for the layers that do not need a GPU (design §12.1).
-        os: [windows-latest, ubuntu-latest, macos-latest]
+        os: [windows-latest]
     runs-on: ${{ matrix.os }}
     # The sum of the limits of the two long steps below, with 5 minutes for the rest.
     timeout-minutes: 75
@@ -96,9 +96,17 @@ jobs:
       # A gate that hangs is stopped after 45 minutes, with or without the cache. On 2026-12-05 the
       # Windows gate took 16 to 30 minutes when it passed (29.7 in two runs), and a 30-minute limit
       # stopped PR #1056's run while its last test project was passing.
-      - name: Gate
-        timeout-minutes: 45
-        run: ./build.ps1
+      - name: UIA probe (Issue #1399, not for merging)
+        timeout-minutes: 50
+        run: ./.github/uia-probe.ps1
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: uia-probe-${{ github.run_attempt }}
+          path: artifacts/uia-probe
+          if-no-files-found: ignore
+          retention-days: 7
 
       # The dump that build.ps1 writes when the Desktop tests hang (row Q5).
       - uses: actions/upload-artifact@v7

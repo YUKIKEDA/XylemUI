@@ -518,7 +518,11 @@ public sealed unsafe partial class UiaTests
         {
             try
             {
-                act(AutomationElement.FromHandle((nint)hwnd));
+                Trace("ActByUia reader started");
+                AutomationElement root = AutomationElement.FromHandle((nint)hwnd);
+                Trace("ActByUia FromHandle done");
+                act(root);
+                Trace("ActByUia act done");
             }
             catch (Exception exception)
             {
@@ -534,10 +538,12 @@ public sealed unsafe partial class UiaTests
             IsBackground = true,
         };
         thread.SetApartmentState(ApartmentState.MTA);
+        Trace("ActByUia start");
         thread.Start();
         using (var watchdog = new LoopWatchdog())
         {
             LoopTestHelpers.RunLoop(watchdog, () => finished.IsSet && (error is not null || done()), () => { });
+            Trace($"ActByUia loop end expired={watchdog.Expired} finished={finished.IsSet}");
             Assert.False(watchdog.Expired);
         }
 
