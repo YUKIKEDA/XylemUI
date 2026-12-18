@@ -577,6 +577,7 @@ Rejected:
   - macOS の frame clock に `CVDisplayLink` を直接繋ぐ
   - マネージドオブジェクトのアドレスやピン留めポインタを `GWLP_USERDATA` に渡す
   - `GCHandle.ToIntPtr` を OS 側の ID として使う
+  - Windows のクリップボードを `OpenClipboard(NULL)` で開き、所有の窓を持たない（Microsoft の「OpenClipboard function」のページは、その後の `EmptyClipboard` が所有者を `NULL` にし、`SetClipboardData` が失敗すると書く。Windows 11 build 26300 では、`SetText` の所有の窓の確かめを外した変異でも成功したが、1 台の動きでなく文書の契約に従う。PR #1368）
   - `[ComImport]` の RCW で D3D11 を呼ぶ
   - Windows / Linux に C/C++ の中間 shim を既定で置く（性能でも NativeAOT でも利点が無く、ABI がもう 1 つ増える。Avalonia の Win32・X11・Wayland と GPUI の 3 つの OS は、中継層を置かずに OS を直に呼ぶ。D3 の Grill、Issue #441）
   - Core をスレッドセーフにする（全操作にロック）
@@ -2003,7 +2004,7 @@ Rejected:
     - 問い 6-4 縦の区切りの寸法: 決定は、幅 1、高さ 24、余白 `3,0,4,0`（`NavigationView.xaml` 591〜594 行目、`NavigationView_themeresources.xaml` 224・249 行目）。退けた案は、高さを帯いっぱいにする（Fluent の見た目と違う）
     - 問い 6-5 あふれる時の見出しと区切り: 決定は、項目と同じく並びの順に「その他」へ移す（`NavigationView.cpp` 4524〜4541 行目は型を見ず、添字と幅で選ぶ）。退けた案は、帯に残す（帯の幅を取り続ける）と、帯からもメニューからも消す（メニューの中で群の境と名前が消える）
     - 問い 6-6 見出しと区切りの置き方: 決定は、主の一覧と下の一覧のどちらでも、項目の並びの中のその位置に置く（`NavigationView.xaml` 232 行目の 1 つの `ItemsRepeater` に同じデータで並べる）。退けた案は、主の一覧だけで受ける（左の形では下の一覧にも置けるので、左と上で形が変わる）
-  - TabOverview の閉じる口（問い 1〜6-2）。設計の 3 つ目の PR #1352 の問い 7 の答えに作者が足した細部（行 B3 に合わせた作者の提案）を、#1352 の再レビューの注記のとおり点ごとに聞き直した。2026-12-13 にオーナーが 8 問とも推奨の (a) を選んだ（https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7671083554 ）。上流の主な行（WinUI の `TabView.idl` 219 行目、`TabView.xaml` 576 行目、`TabViewItem.cpp` 251〜258・457〜459 行目、libadwaita 1.7.0 の `adw-tab-thumbnail.ui` 38 行目、`adw-tab-grid.c` 3474〜3487・2015〜2016 行目）は、記録を書いたエージェントが開いて確かめた。推奨の理由は、行 B3 の帯の閉じる口と、WinUI と libadwaita の形にそろえることである
+  - TabOverview の閉じる口（問い 1〜6-2）。設計の 3 つ目の PR #1352 の問い 7 の答えに作者が足した細部（行 B3 に合わせた作者の提案）を、#1352 の再レビューの注記のとおり点ごとに聞き直した。2026-12-13 にオーナーが 8 問とも推奨の (a) を選んだ（https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7671083554 ）。上流の主な行（WinUI の `TabView.idl` 219 行目、`TabView.xaml` 576 行目、`TabViewItem.cpp` 251〜258・457〜459 行目、libadwaita 1.7.0 の `adw-tab-thumbnail.ui` 38 行目、`adw-tab-grid.c` 3474〜3487・2015〜2016 行目）は、記録を書いたエージェントが開いて確かめた。推奨の理由は、行 B3 の帯の閉じる口と、WinUI と libadwaita の形にそろえることである。下の各問いの退けた案の理由は作者の整理で、オーナーの表と行 B3 の帯から作者がまとめた（オーナーが決めたのは各問いの案である）
     - 問い 1 閉じる口の名前と型: 決定は、行 B3 と同じ `IsClosable`（`Func<T, bool>`）・`CloseRequested`（`Action<T>`）・`CloseButton` で、両方がある時だけ要求を出し、項目を消すのはアプリ（WinUI の `TabView.idl` 219 行目の `IsClosable` と 124 行目の `TabCloseRequested`、libadwaita の `adw_tab_view_close_page`、行 B3 の `TabStripOptions<T>`）。退けた案は、Fluent の `Dismissible`・`DismissRequested`・`DismissIcon`（b）と、Flutter の `onDeleted` の形（c）（どちらも行 B3 の帯の口と名前がそろわない）
     - 問い 2 公開の形: 決定は、`TabOverviewOptions<T>` に 3 つの口を足し、`TabCardLook<T>` に `IReadOnlySignal<bool> IsClosable` と `Element? CloseButton` を渡す（行 B3 の `TabLook<T>` と同じ形。libadwaita のカードもピン留めを `pinned` で持つ）。退けた案は、Tabs の `TabStripOptions<T>` を使い回す（b、libadwaita の形）と、`TabCardLook<T>.IsClosable` を外す（c。行 B3 の `TabLook<T>` と形がずれる。libadwaita のカードも `pinned` を持つ）
     - 問い 3 フォーカスのあるカードの Delete: 決定は、閉じる要求を出し、閉じられない時と口が無い時はキーを祖先へ渡す（行 B3 の帯の Delete）。退けた案は、受けない（b、libadwaita と WinUI の形。帯では Delete で閉じられるタブを、一覧では閉じられない）と、Delete と Backspace の両方で閉じる（c、Fluent v9 の消せる Tag の形。fluentui の `useTag.tsx` 51 行目は Delete と Backspace のどちらでも消す。行 B3 の帯の閉じるキーは Delete だけで、帯とずれる）

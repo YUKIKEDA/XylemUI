@@ -159,7 +159,7 @@ internal static class ThrowHelper
     /// </summary>
     [DoesNotReturn]
     [StackTraceHidden]
-    internal static void ThrowWindowCoreNotConnected() => throw new InvalidOperationException("The window core is mounted after it was connected.");
+    internal static void ThrowWindowCoreNotConnected() => throw new InvalidOperationException("The window core is mounted before it was connected.");
 
     /// <summary>
     /// Throws <see cref="InvalidOperationException"/> when a window core is mounted a second time.
