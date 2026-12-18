@@ -630,6 +630,47 @@ public sealed class AnnotatedScrollBarTests
     }
 
     /// <summary>
+    /// The ghost and the detail label show over the track and the labels' column together, WinUI's PART_VerticalGrid, and hide
+    /// when the pointer leaves it: onto an arrow, beside an arrow, or out of the bar (PR #1378's comment 7842416354).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The scene with arrows 12 high, a ghost, a detail label, and no labels: the empty labels' column at x = 200 to 244, the
+    ///   track at x = 244 to 256 from y = 12 to 188, the arrows above and below it.
+    ///
+    /// Steps:
+    /// - Move the mouse to (220, 100) over the labels' column, to (250, 6) on the start arrow, back to (220, 100), to (220, 194)
+    ///   beside the end arrow, to (250, 100) over the track, and to (50, 100) out of the bar; read after each whether the ghost
+    ///   shows and how many popups are open.
+    ///
+    /// Expected:
+    /// - Shown and one; hidden and none; shown and one; hidden and none; shown and one; hidden and none.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task GhostAndDetail_ShowOverTheTrackAndTheLabelsColumn_AndHideOffIt()
+    {
+        await using Scene scene = await Scene.StartAsync(
+            new()
+            {
+                Bar = Arrows(),
+                Ghost = static _ => Box(),
+                Detail = static _ => Box().Width(30).Height(10),
+            }
+        );
+        var seen = new List<(bool, int)>();
+
+        foreach ((int x, int y) in new[] { (220, 100), (250, 6), (220, 100), (220, 194), (250, 100), (50, 100) })
+        {
+            scene.App.Pointer.Move(x, y);
+            _ = scene.App.PumpAndSettle();
+            seen.Add((!scene.Hidden(scene.Ghost.Node), scene.App.Popups.Count));
+        }
+
+        Assert.Equal([(true, 1), (false, 0), (true, 1), (false, 0), (true, 1), (false, 0)], seen);
+    }
+
+    /// <summary>
     /// The detail label takes no pointer, as WinUI's tooltip (ToolTip_Partial.cpp line 129): a mouse that moves up the track, under
     /// the label just placed above it, stays over the bar, and the label stays open, made once.
     /// </summary>
