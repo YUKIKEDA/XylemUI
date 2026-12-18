@@ -1175,7 +1175,10 @@ public sealed class ScrollBarTests
         NodeHandle bar = linked[^1];
 
         Assert.Equal((36, 36), (linked.Count(rows.Contains), linked.Where(rows.Contains).Distinct().Count()));
-        Assert.Equal((false, true, bar), (rows.Contains(bar), app.Tree.Nodes.GetRef(bar).Layout.Style.Pinned, app.Tree.Nodes.GetRef(box.Node).LastChild));
+        Assert.Equal(
+            (false, true, bar),
+            (rows.Contains(bar), app.Tree.Nodes.GetRef(bar).Layout.Style.Pinned, app.Tree.Nodes.GetRef(box.Node).LastChild)
+        );
         Assert.Equal(37, linked.Count);
     }
 

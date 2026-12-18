@@ -534,7 +534,11 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
         // Before the box's pinned children, where Relink puts it, so that the order of drawing and of hits is the same before the
         // first relink and after it: the bars over the overlay.
         NodeHandle previous = default;
-        for (NodeHandle child = _tree.Nodes.GetRef(_box).FirstChild; !child.IsNone && !IsPinnedChild(child); child = _tree.Nodes.GetRef(child).NextSibling)
+        for (
+            NodeHandle child = _tree.Nodes.GetRef(_box).FirstChild;
+            !child.IsNone && !IsPinnedChild(child);
+            child = _tree.Nodes.GetRef(child).NextSibling
+        )
         {
             previous = child;
         }
