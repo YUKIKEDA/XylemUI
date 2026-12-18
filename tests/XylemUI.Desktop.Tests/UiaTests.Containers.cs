@@ -12,7 +12,7 @@ public sealed partial class UiaTests
 {
     /// <summary>
     /// UIA reads the Fluent parts of row B3, as samples/Containers puts them, with the design's roles, names, states, and the
-    /// Japanese kinds and descriptions Narrator speaks (design §13.1, "入れ物の組", the accessibility table); the theme's chevrons and
+    /// app's Japanese words that Narrator speaks (design §13.1, "入れ物の組", the accessibility table); the theme's chevrons and
     /// frames add nothing to the tree.
     /// </summary>
     /// <remarks>
@@ -26,16 +26,17 @@ public sealed partial class UiaTests
     ///
     /// Steps:
     /// - On the client's thread, walk UIA's control view below the window, leaving out the OS's title bar and the texts that hold
-    ///   no other element, and describe each element: its control type, name, localized control type, patterns' states, and full
-    ///   description; write the lines to the test's output, for the words of the Narrator check.
+    ///   no other element, and describe each element: its control type, name, patterns' states, and full description; write the
+    ///   lines with each element's localized control type to the test's output, for the words of the Narrator check. The
+    ///   localized control types are the OS's words in its own language, so they are written and not checked.
     ///
     /// Expected:
     /// - The tabs are a Tab of TabItems, "Home" selected; the document tabs hold two Buttons "閉じる"; the steps are TabItems,
     ///   "Account" described "完了" and "Review" "エラー"; the splitter is a Separator named "Right", the pane it acts on, with a
     ///   RangeValue.
     /// - "Advanced options" is a Button Collapsed; "General" a Button Expanded and "Privacy" Collapsed, each the only element of a
-    ///   heading, a Text "見出し" (the level UIA gives is row AX2's); none of the three holds an element, so the theme's chevrons and
-    ///   frames add nothing to the tree.
+    ///   heading, a Text with no name (the level UIA gives is row AX2's); none of the three holds an element, so the theme's
+    ///   chevrons and frames add nothing to the tree.
     /// - The group box is a Group named "Display" whose first element is the CheckBox "Wrap lines", on.
     /// </remarks>
     [Fact]
@@ -58,14 +59,14 @@ public sealed partial class UiaTests
                     useWarp: true
                 );
                 nint hwnd = (nint)window.Window.Hwnd;
-                string[] read = ReadByUia(() =>
+                (string[] read, string[] kinds) = ReadByUia(() =>
                 {
                     using var client = new UiaComClient(hwnd);
                     return DescribeForNarrator(AutomationElement.FromHandle(hwnd), client);
                 });
-                foreach (string line in read)
+                for (int i = 0; i < read.Length; i++)
                 {
-                    output?.WriteLine(line);
+                    output?.WriteLine($"{read[i]}  ({kinds[i]})");
                 }
 
                 // A line by what it says, whatever its depth; its depth; and whether the next line is below it.
@@ -73,22 +74,23 @@ public sealed partial class UiaTests
                 int Depth(int index) => read[index].Length - read[index].TrimStart().Length;
                 bool HasChildren(int index) => index + 1 < read.Length && Depth(index + 1) > Depth(index);
 
-                int home = At("TabItem Home | タブ項目 | Selected:True");
+                // The words the app translates (PrimitiveStrings) are checked in Japanese; the localized control types are the OS's.
+                int home = At("TabItem Home | Selected:True");
                 Assert.True(home > 0);
-                Assert.StartsWith("Tab  | タブ", read[home - 1].TrimStart(), StringComparison.Ordinal);
-                Assert.True(At("TabItem Files | タブ項目") > home);
-                Assert.Equal(2, read.Count(l => l.TrimStart() == "Button 閉じる | ボタン"));
-                Assert.True(At("TabItem Account | タブ項目 | 完了") > 0);
-                Assert.True(At("TabItem Review | タブ項目 | エラー") > 0);
-                Assert.Contains(read, l => l.TrimStart().StartsWith("Separator Right | 区切り | Range:", StringComparison.Ordinal));
-                int advanced = At("Button Advanced options | ボタン | Expand:Collapsed");
-                int general = At("Button General | ボタン | Expand:Expanded");
-                int privacy = At("Button Privacy | ボタン | Expand:Collapsed");
+                Assert.Equal("Tab ", read[home - 1].TrimStart());
+                Assert.True(At("TabItem Files") > home);
+                Assert.Equal(2, read.Count(l => l.TrimStart() == "Button 閉じる"));
+                Assert.True(At("TabItem Account | 完了") > 0);
+                Assert.True(At("TabItem Review | エラー") > 0);
+                Assert.Contains(read, l => l.TrimStart().StartsWith("Separator Right | Range:", StringComparison.Ordinal));
+                int advanced = At("Button Advanced options | Expand:Collapsed");
+                int general = At("Button General | Expand:Expanded");
+                int privacy = At("Button Privacy | Expand:Collapsed");
                 Assert.All([advanced, general, privacy], index => Assert.False(index < 0 || HasChildren(index), read[Math.Max(index, 0)]));
-                Assert.All([general, privacy], index => Assert.Equal("Text  | 見出し", read[index - 1].TrimStart()));
-                int group = At("Group Display | グループ");
+                Assert.All([general, privacy], index => Assert.Equal("Text ", read[index - 1].TrimStart()));
+                int group = At("Group Display");
                 Assert.True(group > 0);
-                Assert.Equal("CheckBox Wrap lines | チェック ボックス | Toggle:On", read[group + 1].TrimStart());
+                Assert.Equal("CheckBox Wrap lines | Toggle:On", read[group + 1].TrimStart());
                 Assert.Equal(Depth(group) + 2, Depth(group + 1));
             }
             finally
@@ -163,14 +165,15 @@ public sealed partial class UiaTests
     }
 
     // Each element of the control view below the window but the OS's title bar and the texts that hold nothing, indented by its
-    // level: "<control
-    // type> <name> | <localized control type>", then " | Selected:", " Expand:", " Toggle:", and " Range:<value>" for the patterns
-    // it has, then " | <full description>" when a tab item has one (the COM client reads it by the first element of the name).
-    private static string[] DescribeForNarrator(AutomationElement root, UiaComClient client)
+    // level: "<control type> <name>", then " | Selected:", " Expand:", " Toggle:", and " Range:<value>" for the patterns it has,
+    // then " | <full description>" when a tab item has one (the COM client reads it by the first element of the name). Beside each
+    // line, the localized control type, which the OS words in its own language: for the output only.
+    private static (string[] Lines, string[] Kinds) DescribeForNarrator(AutomationElement root, UiaComClient client)
     {
         var lines = new List<string>();
+        var kinds = new List<string>();
         Walk(root, 0);
-        return [.. lines];
+        return ([.. lines], [.. kinds]);
 
         void Walk(AutomationElement parent, int depth)
         {
@@ -190,7 +193,7 @@ public sealed partial class UiaTests
                 }
 
                 string type = child.Current.ControlType.ProgrammaticName["ControlType.".Length..];
-                string text = $"{new string(' ', depth * 2)}{type} {child.Current.Name} | {child.Current.LocalizedControlType}";
+                string text = $"{new string(' ', depth * 2)}{type} {child.Current.Name}";
                 string patterns = string.Empty;
                 if (child.TryGetCurrentPattern(SelectionItemPattern.Pattern, out object? item))
                 {
@@ -227,6 +230,7 @@ public sealed partial class UiaTests
                 }
 
                 lines.Add(text);
+                kinds.Add(child.Current.LocalizedControlType);
                 Walk(child, depth + 1);
             }
         }
