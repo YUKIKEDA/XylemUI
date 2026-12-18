@@ -1350,7 +1350,7 @@ public static Element Viewbox(Element content, ImageFit fit = ImageFit.Contain);
 
 ```csharp
 // XylemUI.Core に足す。足すことは 1 巡目の 15・18、2 巡目の 7〜11、10 巡目で決定。下の口の形は 3 巡目で決定。
-// ScrollAxis の名前と値は提案（オーナーの確認待ち）。FocusIndex の戻り値と a11y の入れ子の 2 つの口は、実装の 1 つ目の問い 14・15 で決定
+// ScrollAxis の名前と値は実装の 2 つ目の問い 6 で決定（PR #1393）。FocusIndex の戻り値と a11y の入れ子の 2 つの口は、実装の 1 つ目の問い 14・15 で決定
 public sealed record VirtualOptions
 {
     // 今の 3 つ（CacheExtent、FixedExtent、EstimatedExtent）に足す
@@ -1373,9 +1373,33 @@ public sealed class VirtualListState
 }
 
 public static Element ScrollSnap(this Element box, float? interval = null);   // null は見える大きさ（3 巡目の 13 で決定）
+
+// 列の仮想化（実装の 2 つ目の問い 1〜5 で決定、PR #1393）。ScrollAxis の名前と値は問い 6 で決定
+public sealed class VirtualColumns
+{
+    public VirtualColumns(VirtualListState list);          // 縦の一覧の状態。今の Scope の Effect で範囲を引く
+    public int Count { get; }
+    public IReadOnlySignal<IndexRange> Range { get; }       // 見える列と前後の CacheExtent の列
+    public float TotalWidth { get; }
+    public void SetWidths(ReadOnlySpan<float> widths);      // 画素の幅（問い 3）
+    public void SetWidth(int index, float width);           // 1 つの列。ドラッグの 1 フレームに 1 回
+    public float WidthOf(int index);
+    public float PositionOf(int index);                     // 0 から列の数まで（数は最後の列の終わり）
+    public float MeasuredWidth(int index);                  // 作ったセルの内容の最大幅。作ったセルが無ければ NaN（問い 3）
+}
+
+public static Element VirtualCells<TColumn, TColumnKey>(this Element row, VirtualColumns columns,
+    IReadOnlySignal<IReadOnlyList<TColumn>> items, Func<TColumn, TColumnKey> key, Func<IReadOnlySignal<TColumn>, Element> render)
+    where TColumnKey : notnull;                             // 列のキーでセルを見分ける（問い 2）
 ```
 
-- 列の仮想化の Core の形は、表が持つ列の範囲を各行のセルの入れ物が読む TreeDataGrid の形である（3 巡目の 11 で決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457329843)）。型は実装の 2 つ目の Issue で書く。行 V2D は、この行の実装の 2 つ目が入れる交差軸のスクロールと列の仮想化の上に、編集できる表（行 DG1）と予定表（行 SC1）に要る残り（作る範囲の外のセルへのフォーカス、列の固定の区画）を足す行にする。2 つの形の比べは、この行の実装の 7 つ目（10 万行 × 100 列）が測る（3 巡目の 22 で決定）
+- 列の仮想化の Core の形は、表が持つ列の範囲を各行のセルの入れ物が読む TreeDataGrid の形である（3 巡目の 11 で決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7457329843)）。型は実装の 2 つ目（PR #1393）が問い、2026-12-19 にオーナーが 6 つの問いすべてを推奨の (A) に決めた（[PR #1393 のコメント](https://github.com/YUKIKEDA/XylemUI/pull/1393#issuecomment-7845408190)。下のコードの塊と、`docs/design-decisions.md`「一覧とデータの組の細部（行 B4）」）
+  - **列の範囲（問い 1）:** Core の公開の型 `VirtualColumns` が持つ。表が作り、`VirtualFor` の箱の `ScrollState` の横の位置と見える幅を読む Effect を 1 つ持つ。列の幅は Fenwick 木に持ち、範囲は表で 1 回だけ引く。範囲が変わらない横のスクロールでは何も書かず、行の Effect も layout も走らない
+  - **セルの入れ物（問い 2）:** `row.VirtualCells(columns, items, key, render)` である。行の中は `For` と同じく列のキーでセルを見分け、項目の並びのうち範囲の中の列だけを渡す。範囲が動くと、入ってきた列のセルだけを作り、出た列のセルを捨て、残る列のセルはそのまま残す。行の layout（`LayoutAlgorithm.Cells`）は、k 番目のセルを範囲の始めから k 番目の列の始めに、列の幅で置き、セルの高さは行の内容の高さにする。行の幅は全部の列の幅の和、高さは最も高いセルである
+  - **幅と「中身に合わせる」（問い 3）:** Core は画素の幅だけを受ける（`SetWidths`・`SetWidth`）。layout はセルを置いた後、各セルを内容の大きさで測り、layout の後の batch で、列ごとの最大を `MeasuredWidth` に書く。値が変わった時だけ読み手が走る
+  - **前後に作る長さ（問い 4）:** 箱の `VirtualOptions.CacheExtent` を使う
+  - **見出しの行（問い 5）:** 箱の外の見出しの行も、同じ `VirtualColumns` で `VirtualCells` を使い、本体と同じ範囲の列だけを作る
+  - 範囲は、箱の padding の箱の始めからの横の位置で引く。行が padding の分だけ右にずれても、ずれは `CacheExtent` の中に収まる行 V2D は、この行の実装の 2 つ目が入れる交差軸のスクロールと列の仮想化の上に、編集できる表（行 DG1）と予定表（行 SC1）に要る残り（作る範囲の外のセルへのフォーカス、列の固定の区画）を足す行にする。2 つの形の比べは、この行の実装の 7 つ目（10 万行 × 100 列）が測る（3 巡目の 22 で決定）
 
 ```csharp
 // XylemUI.Primitives に足す。モードの 4 つ（10 巡目）、補集合を持つ自分の型と読む口（1 巡目の 2）、
@@ -1717,7 +1741,7 @@ public sealed record CheckRowOptions
   - 費用（`XylemUI.E2E`）: 上の「測ること」
 - **実装の PR の分け方（2 巡目の 1 で決定）:** どの PR も、入れる部品のキーと a11y を同じ PR に持ち、半分だけの機能を出さない（`scope` の規則）
   1. Core の一覧: `VirtualListState` の 2 つの口、行を上に残す口、平らにしたツリーの a11y の入れ子
-  2. Core の 2 次元: `VirtualFor` の交差軸のスクロール、列の仮想化、ホイールを軸ごとに渡すこと
+  2. Core の 2 次元: `VirtualFor` の交差軸のスクロール、列の仮想化、ホイールを軸ごとに渡すこと。PR #1393 で入れた。列の仮想化の型は、その PR の問い 1〜6 で決めた（上の「列の仮想化の Core の形」）
   3. Core のスナップ
   4. Primitives: `SelectionModel<TKey>` と ListBox。1 の後。2 つの PR に分ける（実装の 4 つ目の問い 19 で決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7473855505)）
      - 4a（PR #1138）: `SelectionModel<TKey>`、ListBox の 4 つのモード、キー、a11y、打って探す、開く動作、右押し、Tab、消えたキー、疑似状態 `Selected`
