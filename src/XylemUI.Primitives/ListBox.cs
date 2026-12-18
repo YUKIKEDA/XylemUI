@@ -272,6 +272,12 @@ public static partial class Primitive
 
         protected VirtualListState List => _list;
 
+        // The items the list read last.
+        protected IReadOnlyList<T> ItemsRead => _items;
+
+        // Whether the list holds the stop of Tab; a column view's columns hold it one at a time.
+        protected virtual bool TakesTab => true;
+
         // The context of the list's keys; a tree adds its own name.
         protected virtual string KeyContext =>
             _settings.Orientation == SemanticsOrientation.Horizontal
@@ -399,7 +405,7 @@ public static partial class Primitive
                 _tree.SetPseudoState(node, PseudoState.Selected, on);
                 _tree.SetPartAccessibility(node, RowInfo(row.Key, on));
             });
-            _tree.SetTabStop(node, _hasStop && Keys.Equals(_stop, row.Key));
+            _tree.SetTabStop(node, TakesTab && _hasStop && Keys.Equals(_stop, row.Key));
             ShowContainerStop();
             if (CanMove)
             {
@@ -527,7 +533,18 @@ public static partial class Primitive
             (_stop, _hasStop) = (stop, has);
             if (has && _rowOf.TryGetValue(stop, out Row? row))
             {
-                _tree.SetTabStop(row.Node, true);
+                _tree.SetTabStop(row.Node, TakesTab);
+            }
+
+            ShowContainerStop();
+        }
+
+        // Writes the stops of Tab again after TakesTab changed.
+        protected void ShowStops()
+        {
+            if (_hasStop && _rowOf.TryGetValue(_stop, out Row? row))
+            {
+                _tree.SetTabStop(row.Node, TakesTab);
             }
 
             ShowContainerStop();
@@ -538,7 +555,7 @@ public static partial class Primitive
         {
             if (_tree.Nodes.IsAlive(_box))
             {
-                _tree.SetTabStop(_box, !(_hasStop && _rowOf.ContainsKey(_stop)));
+                _tree.SetTabStop(_box, TakesTab && !(_hasStop && _rowOf.ContainsKey(_stop)));
             }
         }
 
