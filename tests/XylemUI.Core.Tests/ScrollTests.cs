@@ -503,6 +503,52 @@ public sealed class ScrollTests(UiThreadFixture ui)
     }
 
     /// <summary>
+    /// A mouse's vertical wheel with Shift held that an inner container at its end across cannot use goes on to the container
+    /// outside, which moves across with it; while the inner container moves across, the outer one does not.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - An outer box of 100 x 100 that scrolls across (overflow Scroll and Visible), holding a row 200 wide of an inner box of
+    ///   100 x 100 that scrolls across (its content 200 wide) and a box 100 wide.
+    ///
+    /// Steps:
+    /// - Send a mouse's wheel of (0, 200) with Shift at (10, 10), over the inner box. Send a mouse's wheel of (0, 40) with Shift there.
+    ///
+    /// Expected:
+    /// - The inner box at its end (100, 0), the outer at (0, 0). Then the inner box at (100, 0) and the outer at (40, 0).
+    /// </remarks>
+    [Fact]
+    public void Wheel_ShiftAtTheInnerEnd_GoesOutward()
+    {
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            var outer = new ScrollState();
+            var inner = new ScrollState();
+            scene.Mount(() =>
+            {
+                Element innerBox = Box(Box().Width(200).Height(50))
+                    .Overflow(Overflow.Scroll, Overflow.Visible)
+                    .ScrollState(inner)
+                    .Width(100)
+                    .Height(100);
+                return Box(Row(innerBox, Box().Width(100).Height(50)).Width(200))
+                    .Overflow(Overflow.Scroll, Overflow.Visible)
+                    .ScrollState(outer)
+                    .Width(100)
+                    .Height(100);
+            });
+
+            scene.Wheel(10, 10, new Vector2(0, 200), KeyModifiers.Shift);
+            Assert.Equal((new Vector2(100, 0), Vector2.Zero), (inner.Offset.Get(), outer.Offset.Get()));
+
+            scene.Wheel(10, 10, new Vector2(0, 40), KeyModifiers.Shift);
+            Assert.Equal((new Vector2(100, 0), new Vector2(40, 0)), (inner.Offset.Get(), outer.Offset.Get()));
+            scene.Dispose();
+        });
+    }
+
+    /// <summary>
     /// A scroll state follows the node it is attached to: attached to another node it leaves the first, and a node taken out of
     /// the tree leaves its state.
     /// </summary>
