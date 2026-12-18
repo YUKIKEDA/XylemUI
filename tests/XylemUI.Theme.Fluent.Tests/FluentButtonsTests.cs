@@ -379,6 +379,115 @@ public sealed class FluentButtonsTests
     }
 
     /// <summary>
+    /// Every look a button's node holds is the one <see cref="ButtonLooks"/> gives for its appearance in the theme: its own colors and
+    /// those of each state, so that the contrast tests, which read <see cref="ButtonLooks"/>, read what the buttons draw (PR #1072's
+    /// review).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, dark, or in high contrast (eight OS colors that differ from each other), of a button, a toggle
+    ///   button, a drop-down button, and a toggle split button of each of the five appearances, and a hyperlink button.
+    ///
+    /// Steps:
+    /// - Pump; read each button's node, and the split button's two parts: the background, the border, the text, and the hovered,
+    ///   pressed, focus-visible, disabled, checked, and open looks.
+    ///
+    /// Expected:
+    /// - Each equals the values of ButtonLooks.Of for the node's appearance, or the hyperlink button's, in a theme made from the
+    ///   same OS colors; the toggle button and the split button's parts hold the checked look, the drop-down button the open look,
+    ///   and the others neither.
+    /// </remarks>
+    /// <param name="variant">The variant of the OS's appearance.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(ThemeVariant.Light)]
+    [InlineData(ThemeVariant.Dark)]
+    [InlineData(ThemeVariant.HighContrast)]
+    public async Task Button_EachAppearanceAndState_WritesTheLooksOfButtonLooks(ThemeVariant variant)
+    {
+        ButtonAppearance[] appearances =
+        [
+            ButtonAppearance.Standard,
+            ButtonAppearance.Primary,
+            ButtonAppearance.Outline,
+            ButtonAppearance.Subtle,
+            ButtonAppearance.Transparent,
+        ];
+        var made = new List<(string Name, ButtonAppearance? Appearance, bool Checks, bool Opens, Element Node)>();
+        SystemAppearance os = variant switch
+        {
+            ThemeVariant.Light => Light,
+            ThemeVariant.Dark => Dark,
+            _ => HighContrast,
+        };
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                var children = new List<Element>();
+                foreach (ButtonAppearance a in appearances)
+                {
+                    Element button = Fluent.Button(Elements.Text("A"), () => { }, a);
+                    Element toggle = Fluent.ToggleButton(Elements.Text("A"), Signal.Create(false), appearance: a);
+                    Element dropDown = Fluent.DropDownButton(Elements.Text("A"), Signal.Create(false), () => Box(), appearance: a);
+                    Element split = Fluent.ToggleSplitButton(
+                        Elements.Text("A"),
+                        Signal.Create(false),
+                        Signal.Create(false),
+                        () => Box(),
+                        appearance: a
+                    );
+                    made.Add(($"{a} button", a, false, false, button));
+                    made.Add(($"{a} toggle", a, true, false, toggle));
+                    made.Add(($"{a} drop-down", a, false, true, dropDown));
+                    made.Add(($"{a} split", a, true, false, split));
+                    children.Add(Row(button, toggle, dropDown, split));
+                }
+
+                Element link = Fluent.HyperlinkButton(Elements.Text("A"), () => { });
+                made.Add(("Hyperlink", null, false, false, link));
+                children.Add(link);
+                return Column([.. children]);
+            },
+            Options(os)
+        );
+        _ = app.PumpAndSettle();
+        FluentTheme theme =
+            variant == ThemeVariant.HighContrast
+                ? FluentTheme.Create(variant, Density.Standard, null, DarkContrast)
+                : FluentTheme.Create(variant, Density.Standard, null);
+
+        var expected = new List<(string, Written)>();
+        var written = new List<(string, Written)>();
+        foreach ((string name, ButtonAppearance? appearance, bool checks, bool opens, Element node) in made)
+        {
+            ButtonLooks looks = ButtonLooks.Of(theme, appearance);
+            var look = new Written(
+                looks.Background,
+                looks.Border,
+                looks.Foreground,
+                looks.Hovered,
+                looks.Pressed,
+                looks.FocusVisible,
+                looks.Disabled,
+                checks ? looks.Checked : null,
+                opens ? looks.Open : null
+            );
+
+            // The split button's row holds its two parts, the primary first.
+            Handle<UiNode>[] nodes = name.EndsWith(" split", StringComparison.Ordinal)
+                ? [app.Tree.Nodes.GetRef(node.Node).FirstChild, app.Tree.Nodes.GetRef(app.Tree.Nodes.GetRef(node.Node).FirstChild).NextSibling]
+                : [node.Node];
+            foreach (Handle<UiNode> part in nodes)
+            {
+                expected.Add((name, look));
+                written.Add((name, WrittenOf(app, part)));
+            }
+        }
+
+        Assert.Equal(expected, written);
+    }
+
+    /// <summary>
     /// Every field of <see cref="ButtonStyle"/> wins over the theme's: the colors, the radius, the looks of the states, the
     /// checked look, and the icon's color.
     /// </summary>
@@ -1105,6 +1214,151 @@ public sealed class FluentButtonsTests
         await app.MatchesGoldenAsync(golden);
     }
 
+    /// <summary>
+    /// The five appearances and the hyperlink button hovered, pressed, with the focus visible, and disabled, the five drop-down
+    /// buttons open, and the parts the goldens of the rest leave out (a checked toggle split button, the circular and the square
+    /// shapes, and a button of an icon and a text) match their goldens in light, dark, and high contrast (WARP; PR #1072's review,
+    /// O4).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app of 680 x 280 with WARP: four rows of a button of each appearance and a hyperlink button, each of the text
+    ///   "Save" ("Help" for the hyperlink); a row of a drop-down button of each appearance; a row of a checked toggle split button,
+    ///   a circular button, a square button, and a button of the icon Add before the text "Add". The OS's appearance is light,
+    ///   dark, or Windows' black high-contrast theme, with no accent color.
+    ///
+    /// Steps:
+    /// - Pump; set the pseudo-states on the nodes, as the pointer, the keyboard's focus, the app, and the popup do: hovered on the
+    ///   first row; hovered and pressed on the second; focused and focus visible on the third; disabled on the fourth; open on the
+    ///   drop-down buttons. Pump; compare the frame with the variant's golden.
+    ///
+    /// Expected:
+    /// - The frame matches fluent-buttons-states-light.png, fluent-buttons-states-dark.png, or
+    ///   fluent-buttons-states-high-contrast.png.
+    /// </remarks>
+    /// <param name="variant">The variant of the OS's appearance.</param>
+    /// <param name="golden">The golden's file name.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(ThemeVariant.Light, "fluent-buttons-states-light.png")]
+    [InlineData(ThemeVariant.Dark, "fluent-buttons-states-dark.png")]
+    [InlineData(ThemeVariant.HighContrast, "fluent-buttons-states-high-contrast.png")]
+    public async Task ButtonStates_EachVariant_MatchTheirGolden(ThemeVariant variant, string golden)
+    {
+        SystemAppearance os = variant switch
+        {
+            ThemeVariant.Light => Light,
+            ThemeVariant.Dark => Dark,
+            _ => new SystemAppearance(ColorScheme.Dark, true, null, Black),
+        };
+        var rows = new Element[5][];
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Column(
+                        Row(rows[0] = Appearances()).Gap(8),
+                        Row(rows[1] = Appearances()).Gap(8),
+                        Row(rows[2] = Appearances()).Gap(8),
+                        Row(rows[3] = Appearances()).Gap(8),
+                        Row(
+                                rows[4] = [
+                                    Fluent.DropDownButton(Elements.Text("Save"), Signal.Create(false), () => Box()),
+                                    Fluent.DropDownButton(
+                                        Elements.Text("Save"),
+                                        Signal.Create(false),
+                                        () => Box(),
+                                        appearance: ButtonAppearance.Primary
+                                    ),
+                                    Fluent.DropDownButton(
+                                        Elements.Text("Save"),
+                                        Signal.Create(false),
+                                        () => Box(),
+                                        appearance: ButtonAppearance.Outline
+                                    ),
+                                    Fluent.DropDownButton(
+                                        Elements.Text("Save"),
+                                        Signal.Create(false),
+                                        () => Box(),
+                                        appearance: ButtonAppearance.Subtle
+                                    ),
+                                    Fluent.DropDownButton(
+                                        Elements.Text("Save"),
+                                        Signal.Create(false),
+                                        () => Box(),
+                                        appearance: ButtonAppearance.Transparent
+                                    ),
+                                ]
+                            )
+                            .Gap(8),
+                        Row(
+                                Fluent.ToggleSplitButton(Elements.Text("Bold"), Signal.Create(true), Signal.Create(false), () => Box()),
+                                Fluent.Button(Elements.Text("Save"), () => { }, shape: ButtonShape.Circular),
+                                Fluent.Button(Elements.Text("Save"), () => { }, shape: ButtonShape.Square),
+                                Fluent.Button(Elements.Text("Add"), () => { }, icon: FluentIcons.Add20Regular)
+                            )
+                            .Gap(8)
+                    )
+                    .Padding(16)
+                    .Gap(8),
+            Options(os) with
+            {
+                Width = 680,
+                Height = 280,
+                Renderer = () => new WarpRenderer(),
+            }
+        );
+        _ = app.PumpAndSettle();
+
+        Set(app, rows[0], PseudoState.Hovered);
+        Set(app, rows[1], PseudoState.Hovered, PseudoState.Pressed);
+        Set(app, rows[2], PseudoState.Focused, PseudoState.FocusVisible);
+        Set(app, rows[3], PseudoState.Disabled);
+        Set(app, rows[4], PseudoState.Open);
+        _ = app.PumpAndSettle();
+
+        await app.MatchesGoldenAsync(golden);
+    }
+
+    // A button of each appearance and a hyperlink button.
+    private static Element[] Appearances() =>
+        [
+            Fluent.Button(Elements.Text("Save"), () => { }),
+            Fluent.Button(Elements.Text("Save"), () => { }, ButtonAppearance.Primary),
+            Fluent.Button(Elements.Text("Save"), () => { }, ButtonAppearance.Outline),
+            Fluent.Button(Elements.Text("Save"), () => { }, ButtonAppearance.Subtle),
+            Fluent.Button(Elements.Text("Save"), () => { }, ButtonAppearance.Transparent),
+            Fluent.HyperlinkButton(Elements.Text("Help"), () => { }),
+        ];
+
+    // Sets pseudo-states on nodes, one state at a time, as the tree takes them.
+    private static void Set(HeadlessApp app, Element[] nodes, params ReadOnlySpan<PseudoState> states)
+    {
+        foreach (Element node in nodes)
+        {
+            foreach (PseudoState state in states)
+            {
+                app.Tree.SetPseudoState(node.Node, state, on: true);
+            }
+        }
+    }
+
+    // The looks a button's node holds: its own colors, then those of its states.
+    private static Written WrittenOf(HeadlessApp app, Handle<UiNode> node)
+    {
+        NodeVisual v = app.Tree.Nodes.GetRef(node).Visual!;
+        PseudoStyles s = v.States!;
+        return new Written(
+            v.Background,
+            v.BorderPaint,
+            v.Foreground,
+            s.Hovered,
+            s.Pressed,
+            s.Focus?.FocusVisible,
+            s.Disabled,
+            s.Rare?.Checked,
+            s.Rare?.Open
+        );
+    }
+
     private static Element Sized(ButtonSize size) =>
         Row(
                 Fluent.Button(Elements.Text("Save"), () => { }, size: size),
@@ -1181,4 +1435,17 @@ public sealed class FluentButtonsTests
         TextStyleKey style = app.Tree.Nodes.GetRef(text.Node).Text!.Style;
         return (style.Font.Weight.Value, style.Size, style.LineHeight);
     }
+
+    // A button's colors and the looks of its states, as a node holds them or as ButtonLooks gives them.
+    private readonly record struct Written(
+        Paint? Background,
+        Paint? Border,
+        Color? Foreground,
+        PaintStyle? Hovered,
+        PaintStyle? Pressed,
+        PaintStyle? FocusVisible,
+        PaintStyle? Disabled,
+        PaintStyle? Checked,
+        PaintStyle? Open
+    );
 }
