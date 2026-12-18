@@ -146,9 +146,16 @@
 //   expander                   an accordion of 20 sections of about 100 nodes that opens one, every content made, with WinUI's motion: the
 //                              input, layout, and frame stages of the frame that switches the open section and of the frames where
 //                              the two motions run, and the bytes of 1,000 switches (row B3, ExpanderCost.cs)
+//   fluent-tabs [plain|bold]   a Fluent.Tabs of 10 tabs over contents of about 100 nodes, every content made: the input, layout, and
+//                              frame stages of the frame that switches the tab and of the frames where the selected indicator
+//                              slides, and the bytes of each over 1,000 switches; plain: the same tabs with Primitive.Tabs and no
+//                              look; bold: plain with the selected tab's text at weight 600 (row B3's theme, FluentTabsCost.cs)
 //   splitview                  a split view's drag over two panes of 5,000 nodes, and its arrow, Enter, and window resize over three
 //                              panes, one keeping pixels: the input, layout, watcher, and frame stages, the bytes, and the layouts
 //                              (row B3, SplitViewCost.cs)
+//   fluent-step                no window: row B3's Fluent stepper and splitter over the todo sample: the input, layout, and frame
+//                              stages and the bytes of a splitter's press and release and of a step's selection (FluentStepCost.cs);
+//                              `fluent-step primitive` makes the stepper without the theme's look
 //   navigation                 no window: a row that reads its own size and changes its pane at two widths, over 1,000 nodes of
 //                              rows of text and boxes: the stages and bytes of a resize inside a band, with and without the size,
 //                              of one that crosses a band, and of an effect that changes the tree after every layout (row B5);
@@ -376,7 +383,9 @@ return scenario switch
     "viewbox" => ViewboxCost.Run(),
     "height-factor" => HeightFactorCost.Run(args.Length > 1 ? args[1] : "factor"),
     "expander" => ExpanderCost.Run(),
+    "fluent-tabs" => FluentTabsCost.Run(args.Length > 1 && args[1] is "plain" or "bold" ? args[1] : string.Empty),
     "splitview" => SplitViewCost.Run(),
+    "fluent-step" => FluentStepCost.Run(args.Length > 1 && args[1] == "primitive"),
     "navigation" => NavigationCost.Run(args.Length > 1 && args[1] == "nosize-first"),
     "overflow" => OverflowCost.Run(),
     "animations" => AnimationCost.Run(),

@@ -1240,6 +1240,86 @@ Rejected:
 
 ---
 
+## 行 B3 のテーマ（実装の 7 つ目）
+
+Decision（2026-12-13 にオーナーがすべて推奨のとおりに決定。Issue #1089 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7668457130 ）:
+  実装の 7 つ目を 2 つの PR に分ける。7a は Tabs の帯の 2 つの形、Stepper、区切りで、7b は Expander、Accordion、GroupBox、測ること 8・9、Narrator である。公開 API と値の表は、7a の最初のコミットで §13.1 に書く（Q0）。下線の形と文書のタブは別の関数にする（Q1）。下線の選んだ印は前のタブから滑らせる（Q2）。Accordion は大きさ 4 種と印の位置 2 つを写し（Q3）、高さだけを 200 ms・(0.8, 0, 0.2, 1) で動かす（Q4）。Expander の印は下向きの字を回す（Q5）。GroupBox は Card の outline の形の枠にする（Q6）。Stepper は番号の丸と名前を線でつなぐ（Q7）。区切りの当たりの幅は 8 にする（Q8）。WinUI から写す部品の色は Fluent 2 のトークンに置き換える（Q10）。
+
+Reason:
+  見積もりは合わせて 4,500〜5,500 行で、1 回のレビューで読める大きさを超える。設計の Issue を作らずに、B3 の前の PR と同じく設計を PR の docs に書く。下線のタブと文書のタブは、上流でも別の部品で、受ける設定が重ならない。上流と同じ見た目にするため、印の動き・大きさ・印の位置は上流を写す。不透明度の動きは、Primitives の `ExpandMotion` に欄を足すほどの違いがない。GroupBox の役（中身を箱で区切る）に合うのは枠の形である。区切りの当たりは、区画の端のスクロールバーを奪わず、マウスでつかめる幅にする。テーマ全体の色を 1 つのトークンの組で決めれば、ブランドの色とハイコントラストの上書きがそのまま効く（Calendar の問い 1 と同じ）。
+
+Rejected:
+  - 実装の 7 つ目を 1 つの PR のままにする（1 回のレビューで読み切れない）
+  - 設計だけの PR を先にマージする（設計の Issue を作れず、B3 の前の PR の形とも違う。Q0）
+  - 1 つの関数で、タブの帯の形を列挙で選ぶ（2 つの形の設定が重ならず、使わない引数が残る。Q1）
+  - 選んだ印を滑らせず、新しいタブにすぐ移す（react-tabs の `useTabAnimatedIndicator.styles.ts` 23〜28 行目の動きと違う。Q2）
+  - Accordion の大きさを Medium、印の位置を Start だけにする（`AccordionHeader.types.ts` 5〜6 行目の設定の一部が使えない。Q3）
+  - Accordion の開け閉めで、不透明度も動かす（Primitives の `ExpandMotion` に欄を足すことになる。Q4）
+  - Expander の印の字を、開け閉めの始まりに一度に替える（WinUI の Lottie の動き、`Expander_themeresources.xaml` 281〜287 行目から遠い。Q5）
+  - GroupBox を見出しの文字だけにする、または見出しの後ろに線を引く（中身の範囲が見えない。Q6）
+  - Stepper に番号の丸を使わず、下線のタブに状態の字を添える（段の番号と状態が一目で読めない。Q7）
+  - 区切りの当たりの幅を 16 にする（Fluent の `useTableResizeHandleStyles.styles.ts` 23〜24 行目。両側の区画に 8 ずつ重なり、端のスクロールバーを奪う。Q8）
+  - 区切りの当たりの幅を 4 にする（zed の `pane_group.rs` 22 行目。マウスでつかみにくい。Q8）
+  - WinUI の色の資源（`Common_themeresources_any.xaml`）を Theme.Fluent に足して使う（トークンの組が 2 つになり、ブランドの色とハイコントラストの上書きが効かない。Q10）
+  - 文書のタブの `Compact` で、選ばれていないタブの label を幅 16 で切り取る（label がアイコンを先頭に置く約束が要り、約束を破った label は文字の端が出る。WinUI は文字の ContentPresenter だけを畳む、`TabView.xaml` 484〜490 行目。2026-12-13 にオーナーがアイコンだけを残す形に決定、https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7668631744 ）
+  - 文書のタブの `Compact` で、選ばれていないタブの label 全体を隠す（アイコンも消え、WinUI の 16 のアイコンの列が残らない。同じ決定）
+  - 文書のタブのアイコンの大きさ 16 と文字までの間 10 を、テーマが書かず XML docs に書くだけにする（値の表の 2 行がテーマで効かない。WinUI の IconBox は 16 に収めて Margin 0,0,10,0 を書く、`TabView_themeresources.xaml` 246〜247 行目。同じ決定）
+
+## 行 B3 のテーマ: 下線のタブのアイコン（実装の 7a）
+
+Decision（2026-12-13 にオーナーが B に決定。Issue #1089 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7668579456 ）:
+  Primitives に internal の目印を 1 つ足し、`Primitive.Icon` で作ったノードを見分ける。下線のタブは、選ばれたタブのアイコンを `colorCompoundBrandForeground1` に、文字を `colorNeutralForeground1` にし、アイコンと文字の間に大きさの間を置く。
+
+Reason:
+  公開 API の `label` はタブの中身を 1 つのノードで返すので、テーマはどのノードがアイコンかを知れない。上流は icon と content を別のスロットに持ち、選ばれたタブのアイコンだけをブランドの色にする（react-tabs の `useTabStyles.styles.ts` 158〜177 行目）。目印があれば、上流と同じ見た目になる。
+
+Rejected:
+  - A: テーマはタブ全体の文字の色だけを書き、アイコンは文字と同じ色にする（選ばれたタブのアイコンがブランドの色にならず、上流と違う）
+  - C: テーマは間も色の区別も書かず、アプリに任せる（どのアプリも同じ見た目を自分で作ることになる）
+
+## 行 B3 のテーマの Stepper と区切り（実装の 7a）
+
+Decision（2026-12-13 にオーナーが 4 問とも推奨のとおりに決定。Issue #1089 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7668579456 と https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7668631744 ）:
+  段をつなぐ線は、段の節点の中に絶対配置で置く。段の節点は丸と名前だけを流れに入れ、フォーカスの輪はそれだけを囲む。線は長さ 16 の固定で、段の後ろの余白（8、線、8）に描き、最後の段には出さない（Q-a）。ハイコントラストの誤りの段は、Canvas の塗りに ButtonText の枠と「!」を描く（Q-b）。区切りの線は layout では strokeWidthThin のまま幅を変えない。ドラッグ中とフォーカス中の strokeWidthThick の線は、その上に中心をそろえて描き、両側の区画に 0.5 ずつはみ出させる（Q-c）。段の節点には、四辺に spacingHorizontalXS（4）の余白と borderRadiusMedium の角丸を付け、段と線の間の 8 は節点の端から測る（Q-d）。
+
+Reason:
+  Primitives の Stepper では、`step` の返す要素がそのままフォーカスを取る段の節点になる（`TabStrip.cs` 586〜604 行目）ので、線は段の中に置くしかない。Flutter の横の Stepper は、フォーカスがアイコンと名前だけを囲む（`material/stepper.dart` 885〜911 行目）。線の長さ 16 は、Flutter の `_buildLine`（480〜484 行目）である。トークンのままでは、誤りの段の塗り（WindowText）と「!」（ButtonText）が黒の HC で同じ白になる。CSS の forced-colors は背景を Canvas に、文字を CanvasText にし、Fluent の Badge は HC でも見えるように透明な枠を持つ（`useBadgeStyles.styles.ts` 29〜30 行目）。zed は区切りの線を区画の端に重ねて描く（`pane_group.rs` 1336〜1341・1546〜1549 行目）。この形なら、押した時とフォーカスが移った時に、区画が動かず、layout も走らない。輪は InnerRing なので、余白が 0 だと幅 2 の輪が丸と文字に重なる。
+
+Rejected:
+  - 線を段の中の流れに入れ、flex-grow で帯の幅いっぱいに伸ばす（フォーカスの輪が線まで囲む。テーマが Stepper の根から帯の list をたどることになる。Q-a）
+  - 伸ばす線を、輪で囲まずに描く（祖先のフォーカス表示の状態を部品の見た目に渡す機能が Core に要る。Q-a）
+  - 誤りの段を、WindowText の塗りに Canvas の「!」で描く（forced-colors の描き方と逆になる。Q-b）
+  - 区切りの layout の幅を、ドラッグ中とフォーカス中に 1 から 2 にする（押した時とフォーカスが移った時に、区画が 1 px 動き、layout が 1 回走る。Q-c）
+  - 段の節点の余白を 0 にする（輪が丸と文字に重なる。Q-d）
+  - 段の節点に、下線のタブの medium の余白（spacingVerticalM・spacingHorizontalMNudge）を付ける（段の高さが 48 になる。Q-d）
+
+## 行 B3 のテーマ: 上流と違う所（実装の 7a）
+
+Decision（2026-12-13 にオーナーが D1〜D4 を 4 つとも (a) に決定。Issue #1089 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7669766915 ）:
+  下線の印は幅を動かして端の丸みを保つ（D1）。円の形のタブの内側の輪は上流と同じく太さ 1 にする（D2）。親のホバーと押下に従う子の色は、Core に口を足す行 P02d5（Issue #1360）で写し、7a は子を休みの時の色で出す（D3）。下線のタブのアイコンの大きさ 20 と 24 はテーマが書く（D4）。
+
+Reason:
+  始まりと終わりの印は上流と同じで、端が楕円になるのは CSS の transform の副作用である（D1）。内側の輪の太さの違いは見て分かる（D2）。親の状態で子の見た目を変える口は他の部品にも効くので、別の行で設計する（D3）。文書のタブでアイコンの大きさをテーマが書く決定と同じ形にする（D4）。
+
+Rejected:
+  - 印を `scaleX` と同じく端ごと伸ばす（react-tabs の `useTabAnimatedIndicator.styles.ts` 36〜49・88〜109 行目。印の節点に伸縮の変形が要る。D1）
+  - 円の形のタブの内側の輪も太さ 2 にする（`useTabStyles.styles.ts` 327〜341 行目の太さ 1 と違う。D2）
+  - 親の状態に従う子の色を写さない（上流との差が残る。D3）
+  - 7a の中で Core に口を足す（7a が Core の設計を含んで大きくなる。D3）
+  - アイコンの大きさをアプリ任せにして XML docs に書く（どのアプリも同じ大きさを自分で書くことになる。D4）
+
+## 行 B3 のテーマ: Stepper の選ばれた段の名前（実装の 7a）
+
+Decision（2026-12-13 にオーナーが (3) に決定。Issue #1089 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7669811584 ）:
+  選ばれた段の名前の太さは変えず、色だけを変える（Flutter の `material/stepper.dart` 680〜693 行目と同じ）。
+
+Reason:
+  Fluent v9 には Stepper が無く、写す元は Flutter である。太さを変えなければ、選ぶたびに後ろの段がずれず、選択の 1 フレームの layout も見た目のない Stepper と同じ 11 ノードで済む（JIT の目安。太くすると 129 ノード）。
+
+Rejected:
+  - 選ばれた段の名前を body1Strong にする（選ぶたびに後ろの段が太字の幅の差だけずれ、layout が 129 ノードに広がる）
+  - react-tabs の `reserveSelectedTabSpace`（`TabList.types.ts` 53〜60 行目、`useTabStyles.styles.ts` 755〜769 行目）の形で、太い名前の幅を前もって取る（段はずれないが、layout が 290 ノードに増え、`label` を段ごとに 2 回呼ぶ）
+
 ## 部分木のつなぎ替え（行 RP1）
 
 Decision（Grill の 9 巡目、Issue #916）:
