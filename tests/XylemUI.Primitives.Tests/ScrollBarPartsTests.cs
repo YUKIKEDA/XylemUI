@@ -161,6 +161,74 @@ public sealed class ScrollBarPartsTests
     }
 
     /// <summary>
+    /// A virtualized list's bar is a child of the list in the accessibility tree, beside the rows it lays out: in a list box after its
+    /// rows, as the node tree orders them; in a tree, which nests its rows, as its only child, its rows following in its outline
+    /// (design §13.1, "The parts that take scroll bars"; design §4.4.1, "Virtualized lists").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A list box of 100 rows 20 high, 200 × 200, with a bar that always shows; a tree of 100 roots with no children, the same.
+    ///
+    /// Steps:
+    /// - Read the roles of the list box's children in the accessibility tree; read the roles of the tree's children and of its
+    ///   outline.
+    ///
+    /// Expected:
+    /// - The list box: list box items (the rows it lays out, at least the 10 that fill it), then one scroll bar, the last. The tree: one
+    ///   scroll bar; its outline: tree items only, at least 10.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Lists_HoldTheirBar_AmongTheirChildren_InTheAccessibilityTree()
+    {
+        var always = new ScrollBarOptions { Visibility = ScrollBarVisibility.Always };
+        IReadOnlySignal<IReadOnlyList<string>> none = Signal.Create<IReadOnlyList<string>>([]);
+        Element box = default;
+        Element tree = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+        {
+            box = ListBox(
+                    Signal.Create(Hundred),
+                    s => s,
+                    new SelectionModel<string>(SelectionMode.Single),
+                    Row,
+                    new ListBoxOptions<string, string> { ScrollBars = always }
+                )
+                .Width(200)
+                .Height(200);
+            tree = Tree(
+                    Signal.Create(Hundred),
+                    s => s,
+                    _ => none,
+                    _ => false,
+                    Signal.Create<IReadOnlySet<string>>(new HashSet<string>()),
+                    new SelectionModel<string>(SelectionMode.Single),
+                    s => s,
+                    _ => Box().Height(20),
+                    new TreeOptions<string, string> { ScrollBars = always }
+                )
+                .Width(200)
+                .Height(200);
+            return XylemUI.Elements.Row(box, tree);
+        });
+        _ = app.PumpAndSettle();
+
+        AccessibilityTree accessibility = app.AccessibilityTree();
+        AccessibilityNode list = accessibility.Find(box.Node)!;
+        AccessibilityNode nested = accessibility.Find(tree.Node)!;
+        SemanticsRole[] listRoles = [.. list.Children.Select(c => c.Role)];
+        SemanticsRole[] treeRoles = [.. nested.Children.Select(c => c.Role)];
+        SemanticsRole[] outlineRoles = [.. nested.Outline.Select(c => c.Role)];
+
+        Assert.Equal(SemanticsRole.ScrollBar, listRoles[^1]);
+        Assert.InRange(listRoles.Length - 1, 10, 100);
+        Assert.All(listRoles[..^1], role => Assert.Equal(SemanticsRole.ListBoxItem, role));
+        Assert.Equal([SemanticsRole.ScrollBar], treeRoles);
+        Assert.InRange(outlineRoles.Length, 10, 100);
+        Assert.All(outlineRoles, role => Assert.Equal(SemanticsRole.TreeItem, role));
+    }
+
+    /// <summary>
     /// A select puts a vertical bar over its open list, as its options say.
     /// </summary>
     /// <remarks>
