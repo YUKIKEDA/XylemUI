@@ -63,6 +63,9 @@
 //                              and back and Standard to Compact and back, the OS's appearance changed light to dark and back
 //                              while the window follows it, the way back from the app's theme to the OS's, each in stages
 //                              with its bytes and frames, and a hover frame (row TH1, ThemeFollowCost.cs)
+//   locale-wrap                no window: 10, 100, and 1,000 text rows each wrapped in Localization.Provide with a signal of
+//                              its own, against one shared signal: the locale effects and heap they keep after they are
+//                              disposed, over 5 builds, and a change of one row's and of every row's locale (Issue #1345)
 //   layout [samples]           the four layout times of 10,101 nodes in three scenes (design §3.2, row L1a)
 //   layout-loop scene kind N   one of them (kind change, fixed_row, content, or width; scene absolute: its change) repeated N times on one tree, for a profile
 //   glyph-refused [requests]   a request refused at the atlas's page limit, against a cached one
@@ -320,6 +323,7 @@ return scenario switch
     "todo" => TodoCost.Run(),
     "context" => ContextCost.Run(),
     "theme-follow" => ThemeFollowCost.Run(),
+    "locale-wrap" => LocaleWrapCost.Run(),
     "a11y" => A11yCost.Run(
         Number(1, 1_000),
         accessKit: args.Contains("--accesskit"),
