@@ -77,9 +77,10 @@ public static partial class Primitive
     /// <summary>
     /// Makes a back button (design §13.1, "The page stack", "Back button"): a <see cref="Button(Element, Action)"/> that goes back
     /// in a page stack as its back keys do, a guard of the last page stopping it as it stops them. The stack is the one that holds
-    /// <paramref name="link"/> (<see cref="PageStackLink"/>), or, without a link, the innermost one whose page the button is in. While the stack has no page
-    /// below its last, or no stack holds the link, the button stays where it is and cannot be used; a guard that stops going back
-    /// does not disable it. Assistive technology reads it as a button named Back in the window's language; the app's name wins.
+    /// <paramref name="link"/> (<see cref="PageStackLink"/>), or, without a link, the innermost one whose page the button is in.
+    /// While the stack has no page below its last, or no stack holds the link, the button stays where it is and cannot be used; a
+    /// guard that stops going back does not disable it. Its tooltip reads Back in the window's language, and assistive technology
+    /// reads it as a button of that name; the app's name wins.
     /// </summary>
     /// <param name="content">What the button shows; the theme gives it an arrow.</param>
     /// <param name="link">The link the page stack outside holds; <see langword="null"/> finds the page stack the button is in.</param>
@@ -107,7 +108,11 @@ public static partial class Primitive
 
         // The effect goes with the scope that made the node, which frees it: it never runs for a freed node.
         _ = Effect.Create(() => tree.SetPartAccessibility(node, Roles.Button with { Name = strings.Get().BackButtonTooltip }));
-        return button;
+
+        // The tooltip of the owner's decision on PR #1395, as a tab's close button shows Close: Flutter's BackButton passes the text
+        // as its IconButton's tooltip (material/action_buttons.dart line 54), and WinUI's NavigationView has
+        // NavigationBackButtonToolTip.
+        return button.Tooltip(() => Elements.Text(() => strings.Get().BackButtonTooltip));
     }
 
     /// <summary>

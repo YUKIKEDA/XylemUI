@@ -2083,6 +2083,13 @@ Rejected:
   - 戻るキーの割り当てを 0 にするため、使い回す一覧のビューの型を足す（アプリが持つ古い一覧の中身が変わり、一覧を値として持つ約束が崩れる。オーナーが推奨の (a) を選んだ。https://github.com/YUKIKEDA/XylemUI/issues/1325#issuecomment-7665903039 。例外は Issue #1343）
   - ページの変化をライブリージョンで読ませる（フォーカスの移動で新しいページが読まれ、2 回読まれる。理由はこの PR で足した推論で、上流では確かめていない。問 12）
 
+Decision（実装の PR #1395 の問い 1・2、2026-12-19。オーナーがどちらも推奨のとおりに決定。記録は https://github.com/YUKIKEDA/XylemUI/pull/1395#issuecomment-7845527976 ）:
+  1 つの `PageStackLink` を持つ PageStack が同時に 2 つ以上ある時は、最後に作ったものが持ち、それが捨てられると、残りのうち最後に作ったものが持ち直す。戻るボタンは文言 `backButtonTooltip`（"Back"／「戻る」）をツールチップに出す（§13.1「ページの積み重ね」の「戻るボタン」）。
+
+Rejected:
+  - 1 つのリンクを持つ 2 つ目の PageStack を例外にする（Flutter 3.47.8 の GlobalKey の重複、`packages/flutter/lib/src/widgets/framework.dart` 3248〜3254 行目）（`Show` と行 B3 の `Stack` は新しい部分を作ってから古い部分を捨てる、`src/XylemUI.Core/Elements/ShowBlock.cs` の `Build`。差し替えるだけで例外になる。問い 1）
+  - 戻るボタンにツールチップを出さず、名前だけにする（WinUI は `controls/dev/NavigationView/Strings/en-us/Resources.resw` 144〜146 行目の `NavigationBackButtonToolTip` を、Flutter は `packages/flutter/lib/src/material/action_buttons.dart` 54 行目の `tooltip` を出す。問い 2）
+
 ---
 
 ## 状態と知らせの組の細部（行 B6）

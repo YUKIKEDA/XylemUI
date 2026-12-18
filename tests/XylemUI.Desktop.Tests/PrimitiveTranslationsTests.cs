@@ -129,37 +129,58 @@ public sealed class PrimitiveTranslationsTests
     }
 
     /// <summary>
-    /// A back button is named in the window's language (design §13.1, "ページの積み重ね", "a11y"): Flutter's Japanese in a window in
-    /// ja, and Back again when the window's locale becomes English.
+    /// A back button is named, and its tooltip reads, in the window's language (design §13.1, "ページの積み重ね", "a11y" and "戻るボタン"):
+    /// Flutter's Japanese in a window in ja, and Back again when the window's locale becomes English.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - This test app, which declares ja; a headless app that supports ja and en, with the OS's locales ja, holding a page stack of
-    ///   one page with a back button in it.
+    ///   one page with a 40 × 20 back button in it.
     ///
     /// Steps:
-    /// - Read the button's name; set the OS's locales to en, pump, and read it again.
+    /// - Read the button's name; move the pointer onto it, pump 400 ms, read the tooltip's text, move the pointer away and settle.
+    ///   Set the OS's locales to en, pump, and do the same again.
     ///
     /// Expected:
-    /// - 戻る (Flutter's material_ja.arb); Back.
+    /// - 戻る and 戻る (Flutter's material_ja.arb); Back and Back.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
-    public async Task BackButton_IsNamedInTheWindowsLanguage()
+    public async Task BackButton_IsNamedAndTippedInTheWindowsLanguage()
     {
         Element button = default;
         string[] pages = ["a"];
         await using HeadlessApp app = await HeadlessApp.StartAsync(
-            () => Primitive.PageStack(Signal.Create<IReadOnlyList<string>>(pages), static s => s, _ => button = Primitive.BackButton(Box())),
+            () =>
+                Column(
+                        Primitive.PageStack(
+                            Signal.Create<IReadOnlyList<string>>(pages),
+                            static s => s,
+                            _ => button = Primitive.BackButton(Box().Width(40).Height(20))
+                        )
+                    )
+                    .AlignItems(AlignItems.Start),
             new HeadlessOptions { SupportedLocales = [CldrLocales.Ja, CldrLocales.En], SystemLocales = ["ja"] }
         );
         _ = app.PumpAndSettle();
+        (string? Name, string Tip) Read()
+        {
+            string? name = app.AccessibilityOf(button).Name;
+            (int x, int y) = app.CenterOf(button);
+            app.Pointer.Move(x, y);
+            app.Pump(TimeSpan.FromMilliseconds(400));
+            string tip = TextOf(app, Assert.Single(app.Popups).Node);
+            app.Pointer.Move(700, 500);
+            _ = app.PumpAndSettle();
+            return (name, tip);
+        }
 
-        string? japanese = app.AccessibilityOf(button).Name;
+        (string? Name, string Tip) japanese = Read();
         app.SetSystemLocales(["en"]);
         _ = app.PumpAndSettle();
 
-        Assert.Equal(("戻る", "Back"), (japanese, app.AccessibilityOf(button).Name));
+        Assert.Equal(("戻る", "戻る"), japanese);
+        Assert.Equal(("Back", "Back"), Read());
     }
 
     /// <summary>
@@ -443,5 +464,26 @@ public sealed class PrimitiveTranslationsTests
         ) { }
 
         return strings;
+    }
+
+    // The text of the leaves under a node, in order, with a space between them; empty leaves left out.
+    private static string TextOf(HeadlessApp app, NodeHandle node)
+    {
+        var parts = new List<string>();
+        void Walk(NodeHandle at)
+        {
+            if (app.Tree.Nodes.GetRef(at).Text?.Text.ToString() is { Length: > 0 } text)
+            {
+                parts.Add(text);
+            }
+
+            for (NodeHandle child = app.Tree.Nodes.GetRef(at).FirstChild; !child.IsNone; child = app.Tree.Nodes.GetRef(child).NextSibling)
+            {
+                Walk(child);
+            }
+        }
+
+        Walk(node);
+        return string.Join(" ", parts);
     }
 }
