@@ -3059,7 +3059,7 @@ Rejected:
   - 目盛り付きの棒の文言（種類の名前）を足す（普通の棒の「垂直」「水平」で足りる。3 巡目の問い 11）
 
 Decision（設計の PR #1378 の問い 1〜5、目盛り付きの ScrollBar の Grill に無かった細部。2026-12-13 にオーナーが 5 問とも推奨の (a) を選んで決定。記録は [PR #1378 のコメント 7673785515](https://github.com/YUKIKEDA/XylemUI/pull/1378#issuecomment-7673785515)）:
-  印の種類ごとの見た目は `ScrollMarkLook`（色、軸に交わる向きの始まりと長さ、軸の向きの最小と最大の長さ）で、テーマが返す。ホバーの影の見た目は `AnnotatedScrollBarOptions.Ghost` で受ける。横の棒の詳しいラベルは、ポインタに中心を合わせて溝の上に出し、ポインタが部品から出ると隠す（押している間とドラッグの間は出したまま）。仮想化した一覧の多重定義では、詳しいラベルに行の番号（小数）を、`Scrolling` に中身の位置を渡す。Fluent の入口の `marks` は `IReadOnlyList<FluentScrollMark>` で、列の数は `Column` の最大 + 1 である（設計書 §13.1「目盛り付きの ScrollBar の形」の 7・8・9・14 と「Theme.Fluent の見た目」の 1）。
+  印の種類ごとの見た目は `ScrollMarkLook`（色、軸に交わる向きの始まりと長さ、軸の向きの最小の長さ）で、テーマが返す。軸の向きの最大の長さ `MaxLength`（既定 `float.PositiveInfinity`）は作者の提案（オーナー未確認）で、この決定に含まない。ホバーの影の見た目は `AnnotatedScrollBarOptions.Ghost` で受ける。横の棒の詳しいラベルは、ポインタに中心を合わせて溝の上に出し、ポインタが部品から出ると隠す（押している間とドラッグの間は出したまま）。仮想化した一覧の多重定義では、詳しいラベルに行の番号（小数）を、`Scrolling` に中身の位置を渡す。Fluent の入口の `marks` は `IReadOnlyList<FluentScrollMark>` で、列の数は `Column` の最大 + 1 である（設計書 §13.1「目盛り付きの ScrollBar の形」の 7・8・9・14 と「Theme.Fluent の見た目」の 1）。
 Reason:
   列の幅と縁の決め方（Fluent の「溝の幅 − 1 を列の数で割る」）をテーマに残せ、Primitives は矩形を描くだけで済む。§13.1 は、部品が画面に出す部分ごとに見た目の口を持つと決めている。横の棒の詳しいラベルは、WinUI の縦の棒の形（`controls/dev/AnnotatedScrollBar/AnnotatedScrollBar.cpp` 711〜741 行目）を横に広げた。3 巡目の問い 9 の 4 つの引数のまま、列の数が決まる。
 Rejected:
