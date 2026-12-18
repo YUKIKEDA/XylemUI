@@ -1241,6 +1241,86 @@ Rejected:
 
 ---
 
+## 行 B3 のテーマ（実装の 7 つ目）
+
+Decision（2026-12-13 にオーナーがすべて推奨のとおりに決定。Issue #1089 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7668457130 ）:
+  実装の 7 つ目を 2 つの PR に分ける。7a は Tabs の帯の 2 つの形、Stepper、区切りで、7b は Expander、Accordion、GroupBox、測ること 8・9、Narrator である。公開 API と値の表は、7a の最初のコミットで §13.1 に書く（Q0）。下線の形と文書のタブは別の関数にする（Q1）。下線の選んだ印は前のタブから滑らせる（Q2）。Accordion は大きさ 4 種と印の位置 2 つを写し（Q3）、高さだけを 200 ms・(0.8, 0, 0.2, 1) で動かす（Q4）。Expander の印は下向きの字を回す（Q5）。GroupBox は Card の outline の形の枠にする（Q6）。Stepper は番号の丸と名前を線でつなぐ（Q7）。区切りの当たりの幅は 8 にする（Q8）。WinUI から写す部品の色は Fluent 2 のトークンに置き換える（Q10）。
+
+Reason:
+  見積もりは合わせて 4,500〜5,500 行で、1 回のレビューで読める大きさを超える。設計の Issue を作らずに、B3 の前の PR と同じく設計を PR の docs に書く。下線のタブと文書のタブは、上流でも別の部品で、受ける設定が重ならない。上流と同じ見た目にするため、印の動き・大きさ・印の位置は上流を写す。不透明度の動きは、Primitives の `ExpandMotion` に欄を足すほどの違いがない。GroupBox の役（中身を箱で区切る）に合うのは枠の形である。区切りの当たりは、区画の端のスクロールバーを奪わず、マウスでつかめる幅にする。テーマ全体の色を 1 つのトークンの組で決めれば、ブランドの色とハイコントラストの上書きがそのまま効く（Calendar の問い 1 と同じ）。
+
+Rejected:
+  - 実装の 7 つ目を 1 つの PR のままにする（1 回のレビューで読み切れない）
+  - 設計だけの PR を先にマージする（設計の Issue を作れず、B3 の前の PR の形とも違う。Q0）
+  - 1 つの関数で、タブの帯の形を列挙で選ぶ（2 つの形の設定が重ならず、使わない引数が残る。Q1）
+  - 選んだ印を滑らせず、新しいタブにすぐ移す（react-tabs の `useTabAnimatedIndicator.styles.ts` 23〜28 行目の動きと違う。Q2）
+  - Accordion の大きさを Medium、印の位置を Start だけにする（`AccordionHeader.types.ts` 5〜6 行目の設定の一部が使えない。Q3）
+  - Accordion の開け閉めで、不透明度も動かす（Primitives の `ExpandMotion` に欄を足すことになる。Q4）
+  - Expander の印の字を、開け閉めの始まりに一度に替える（WinUI の Lottie の動き、`Expander_themeresources.xaml` 281〜287 行目から遠い。Q5）
+  - GroupBox を見出しの文字だけにする、または見出しの後ろに線を引く（中身の範囲が見えない。Q6）
+  - Stepper に番号の丸を使わず、下線のタブに状態の字を添える（段の番号と状態が一目で読めない。Q7）
+  - 区切りの当たりの幅を 16 にする（Fluent の `useTableResizeHandleStyles.styles.ts` 23〜24 行目。両側の区画に 8 ずつ重なり、端のスクロールバーを奪う。Q8）
+  - 区切りの当たりの幅を 4 にする（zed の `pane_group.rs` 22 行目。マウスでつかみにくい。Q8）
+  - WinUI の色の資源（`Common_themeresources_any.xaml`）を Theme.Fluent に足して使う（トークンの組が 2 つになり、ブランドの色とハイコントラストの上書きが効かない。Q10）
+  - 文書のタブの `Compact` で、選ばれていないタブの label を幅 16 で切り取る（label がアイコンを先頭に置く約束が要り、約束を破った label は文字の端が出る。WinUI は文字の ContentPresenter だけを畳む、`TabView.xaml` 484〜490 行目。2026-12-13 にオーナーがアイコンだけを残す形に決定、https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7668631744 ）
+  - 文書のタブの `Compact` で、選ばれていないタブの label 全体を隠す（アイコンも消え、WinUI の 16 のアイコンの列が残らない。同じ決定）
+  - 文書のタブのアイコンの大きさ 16 と文字までの間 10 を、テーマが書かず XML docs に書くだけにする（値の表の 2 行がテーマで効かない。WinUI の IconBox は 16 に収めて Margin 0,0,10,0 を書く、`TabView_themeresources.xaml` 246〜247 行目。同じ決定）
+
+## 行 B3 のテーマ: 下線のタブのアイコン（実装の 7a）
+
+Decision（2026-12-13 にオーナーが B に決定。Issue #1089 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7668579456 ）:
+  Primitives に internal の目印を 1 つ足し、`Primitive.Icon` で作ったノードを見分ける。下線のタブは、選ばれたタブのアイコンを `colorCompoundBrandForeground1` に、文字を `colorNeutralForeground1` にし、アイコンと文字の間に大きさの間を置く。
+
+Reason:
+  公開 API の `label` はタブの中身を 1 つのノードで返すので、テーマはどのノードがアイコンかを知れない。上流は icon と content を別のスロットに持ち、選ばれたタブのアイコンだけをブランドの色にする（react-tabs の `useTabStyles.styles.ts` 158〜177 行目）。目印があれば、上流と同じ見た目になる。
+
+Rejected:
+  - A: テーマはタブ全体の文字の色だけを書き、アイコンは文字と同じ色にする（選ばれたタブのアイコンがブランドの色にならず、上流と違う）
+  - C: テーマは間も色の区別も書かず、アプリに任せる（どのアプリも同じ見た目を自分で作ることになる）
+
+## 行 B3 のテーマの Stepper と区切り（実装の 7a）
+
+Decision（2026-12-13 にオーナーが 4 問とも推奨のとおりに決定。Issue #1089 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7668579456 と https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7668631744 ）:
+  段をつなぐ線は、段の節点の中に絶対配置で置く。段の節点は丸と名前だけを流れに入れ、フォーカスの輪はそれだけを囲む。線は長さ 16 の固定で、段の後ろの余白（8、線、8）に描き、最後の段には出さない（Q-a）。ハイコントラストの誤りの段は、Canvas の塗りに ButtonText の枠と「!」を描く（Q-b）。区切りの線は layout では strokeWidthThin のまま幅を変えない。ドラッグ中とフォーカス中の strokeWidthThick の線は、その上に中心をそろえて描き、両側の区画に 0.5 ずつはみ出させる（Q-c）。段の節点には、四辺に spacingHorizontalXS（4）の余白と borderRadiusMedium の角丸を付け、段と線の間の 8 は節点の端から測る（Q-d）。
+
+Reason:
+  Primitives の Stepper では、`step` の返す要素がそのままフォーカスを取る段の節点になる（`TabStrip.cs` 586〜604 行目）ので、線は段の中に置くしかない。Flutter の横の Stepper は、フォーカスがアイコンと名前だけを囲む（`material/stepper.dart` 885〜911 行目）。線の長さ 16 は、Flutter の `_buildLine`（480〜484 行目）である。トークンのままでは、誤りの段の塗り（WindowText）と「!」（ButtonText）が黒の HC で同じ白になる。CSS の forced-colors は背景を Canvas に、文字を CanvasText にし、Fluent の Badge は HC でも見えるように透明な枠を持つ（`useBadgeStyles.styles.ts` 29〜30 行目）。zed は区切りの線を区画の端に重ねて描く（`pane_group.rs` 1336〜1341・1546〜1549 行目）。この形なら、押した時とフォーカスが移った時に、区画が動かず、layout も走らない。輪は InnerRing なので、余白が 0 だと幅 2 の輪が丸と文字に重なる。
+
+Rejected:
+  - 線を段の中の流れに入れ、flex-grow で帯の幅いっぱいに伸ばす（フォーカスの輪が線まで囲む。テーマが Stepper の根から帯の list をたどることになる。Q-a）
+  - 伸ばす線を、輪で囲まずに描く（祖先のフォーカス表示の状態を部品の見た目に渡す機能が Core に要る。Q-a）
+  - 誤りの段を、WindowText の塗りに Canvas の「!」で描く（forced-colors の描き方と逆になる。Q-b）
+  - 区切りの layout の幅を、ドラッグ中とフォーカス中に 1 から 2 にする（押した時とフォーカスが移った時に、区画が 1 px 動き、layout が 1 回走る。Q-c）
+  - 段の節点の余白を 0 にする（輪が丸と文字に重なる。Q-d）
+  - 段の節点に、下線のタブの medium の余白（spacingVerticalM・spacingHorizontalMNudge）を付ける（段の高さが 48 になる。Q-d）
+
+## 行 B3 のテーマ: 上流と違う所（実装の 7a）
+
+Decision（2026-12-13 にオーナーが D1〜D4 を 4 つとも (a) に決定。Issue #1089 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7669766915 ）:
+  下線の印は幅を動かして端の丸みを保つ（D1）。円の形のタブの内側の輪は上流と同じく太さ 1 にする（D2）。親のホバーと押下に従う子の色は、Core に口を足す行 P02d5（Issue #1360）で写し、7a は子を休みの時の色で出す（D3）。下線のタブのアイコンの大きさ 20 と 24 はテーマが書く（D4）。
+
+Reason:
+  始まりと終わりの印は上流と同じで、端が楕円になるのは CSS の transform の副作用である（D1）。内側の輪の太さの違いは見て分かる（D2）。親の状態で子の見た目を変える口は他の部品にも効くので、別の行で設計する（D3）。文書のタブでアイコンの大きさをテーマが書く決定と同じ形にする（D4）。
+
+Rejected:
+  - 印を `scaleX` と同じく端ごと伸ばす（react-tabs の `useTabAnimatedIndicator.styles.ts` 36〜49・88〜109 行目。印の節点に伸縮の変形が要る。D1）
+  - 円の形のタブの内側の輪も太さ 2 にする（`useTabStyles.styles.ts` 327〜341 行目の太さ 1 と違う。D2）
+  - 親の状態に従う子の色を写さない（上流との差が残る。D3）
+  - 7a の中で Core に口を足す（7a が Core の設計を含んで大きくなる。D3）
+  - アイコンの大きさをアプリ任せにして XML docs に書く（どのアプリも同じ大きさを自分で書くことになる。D4）
+
+## 行 B3 のテーマ: Stepper の選ばれた段の名前（実装の 7a）
+
+Decision（2026-12-13 にオーナーが (3) に決定。Issue #1089 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1089#issuecomment-7669811584 ）:
+  選ばれた段の名前の太さは変えず、色だけを変える（Flutter の `material/stepper.dart` 680〜693 行目と同じ）。
+
+Reason:
+  Fluent v9 には Stepper が無く、写す元は Flutter である。太さを変えなければ、選ぶたびに後ろの段がずれず、選択の 1 フレームの layout も見た目のない Stepper と同じ 11 ノードで済む（JIT の目安。太くすると 129 ノード）。
+
+Rejected:
+  - 選ばれた段の名前を body1Strong にする（選ぶたびに後ろの段が太字の幅の差だけずれ、layout が 129 ノードに広がる）
+  - react-tabs の `reserveSelectedTabSpace`（`TabList.types.ts` 53〜60 行目、`useTabStyles.styles.ts` 755〜769 行目）の形で、太い名前の幅を前もって取る（段はずれないが、layout が 290 ノードに増え、`label` を段ごとに 2 回呼ぶ）
+
 ## 部分木のつなぎ替え（行 RP1）
 
 Decision（Grill の 9 巡目、Issue #916）:
@@ -1869,8 +1949,8 @@ Rejected:
 
 ## ナビゲーションの組の細部（行 B5）
 
-Decision（行 B5 の Grill の 1 巡目と 2 巡目、2026-12-12 にオーナーが 28 の問いすべてを推奨のとおりに決定。1 巡目は Issue #1258 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7646496579 、2 巡目は https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7646743950 。TabOverview の絵の仕組みの 3 巡目（問い 29〜32）も、同じ日にスパイク #1259 の Result を前提にオーナーがすべて推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7648067960 。その後の細部、設計の PR #1267 の問い A〜I と J〜L も、同じ日にオーナーがすべて推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/pull/1267#issuecomment-7648334849 と https://github.com/YUKIKEDA/XylemUI/pull/1267#issuecomment-7648603292 。設計の 3 つ目の PR #1352 の問い 1〜8（行 LC3 の要素の差し込み、上の形の置き方、TabOverview のポインタと a11y、中身のスワイプ）も、2026-12-13 にオーナーがすべて推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/pull/1352#issuecomment-7668842122 。そのうち問い 3・4・7・8 の (a) は、代わりの案を示した点だけの答えとし（https://github.com/YUKIKEDA/XylemUI/pull/1352#issuecomment-7669036193 ）、残りの点を問い 9〜19 として聞き直して、同じ日にオーナーがすべて推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/pull/1352#issuecomment-7669112768 ）:
-  NavigationView は既定の Auto で、部品自身の幅（Core の `LayoutSizeState`）で左・細い形・最小を選ぶ。細い形で開いたペインは Drawer として重ね、左の形で閉じると細い帯に縮む。中身は Stack で出し、項目は Tree の受け方、選択は null を許す。子を持つ項目は選んで開け閉めし、閉じた祖先に「今のページ」を付ける。上の形のあふれは「その他」のメニューへ移し、選んだ項目を帯に残す。収まらない子を同じ layout のパスで隠す Core の仕組みは行 B5 で作る。BreadcrumbBar は根から隠し、最後の項目も押せる。PipsPager と PagerControl の役は List で、矢印はフォーカスだけを動かす。公開の `AccessibilityInfo` に AccessKit と同じ 7 つの値の `Current` を足す。大きさを書いた後の木の変化は同じフレームで layout し直す（上限 10）。テーマの寸法は Fluent v9 が先。Pivot と SelectorBar は部品を作らない。中身のスワイプは、測った後に `StackOptions.Swipe` として入れ、ドラッグの始めに隣のページを見せて Scope を戻す（PR #1352 の問い 4）。受けるのはタッチとペンで、半分を越えるか払う速さが閾値を越えたら進み、既定は切る（問い 11〜13）。PagerControl の欄の a11y の名前は変わらない「Page」で、番号は欄の値で読み、総数が分からない時は別の鍵「Page {page}」を使う（問い 9・10）。PagerControl の欄は、行 LC3 の `Element` の差し込みで 1 つの文の中に置く（同じ PR の問い 2・3）。上の形の帯は WinUI と同じ並びで、下の項目は右の別の一覧に置いてあふれさせず、見出しと区切りは項目と同じくあふれのメニューへ移る（問い 5-1〜6-6）。TabOverview は libadwaita の形で、各タブの絵は一覧を開いている間だけ持ち、開いた時にフレームごとに約 4 ms ずつ、見える枠から、500 × 281 論理 px × 倍率でミップ無しに描く。絵は `TextureCache` のレンダラが描く画像の枠に、`IRenderTarget` の部分木を描く口で描き、一覧は `DrawImage` で出す。カードは中ボタンと閉じるボタンで閉じ、新しいタブのボタンは探している間は隠す（問い 7・8）。カードは押して同じカードで離すと選んで閉じ、文脈のメニューはアプリが行 B7 の ContextMenu で付け、ドラッグはしない。探す欄は行 B9 の `SearchField`、新しいタブのボタンの名前は「New tab」、アイコンは `CreateTabIcon` で受ける（問い 14〜19）。選んだタブは一覧のフレームごとに描き直し、隠したタブは Scope を止めたまま描き、一度も選んでいないタブは題名のカードのままにする。絵の大きさは libadwaita と同じく中身の区画の比から出す。設計書 §13.1「ナビゲーションの組」、§3.4.1「layout が出す値を Signal に書く時」、§4.4.1「行の例外」。
+Decision（行 B5 の Grill の 1 巡目と 2 巡目、2026-12-12 にオーナーが 28 の問いすべてを推奨のとおりに決定。1 巡目は Issue #1258 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7646496579 、2 巡目は https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7646743950 。TabOverview の絵の仕組みの 3 巡目（問い 29〜32）も、同じ日にスパイク #1259 の Result を前提にオーナーがすべて推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7648067960 。その後の細部、設計の PR #1267 の問い A〜I と J〜L も、同じ日にオーナーがすべて推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/pull/1267#issuecomment-7648334849 と https://github.com/YUKIKEDA/XylemUI/pull/1267#issuecomment-7648603292 。設計の 3 つ目の PR #1352 の問い 1〜8（行 LC3 の要素の差し込み、上の形の置き方、TabOverview のポインタと a11y、中身のスワイプ）も、2026-12-13 にオーナーがすべて推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/pull/1352#issuecomment-7668842122 。そのうち問い 3・4・7・8 の (a) は、代わりの案を示した点だけの答えとし（https://github.com/YUKIKEDA/XylemUI/pull/1352#issuecomment-7669036193 ）、残りの点を問い 9〜19 として聞き直して、同じ日にオーナーがすべて推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/pull/1352#issuecomment-7669112768 。問い 7 に作者が足した TabOverview の閉じる口の細部も、問い 1〜6-2 として聞き直し、同じ日にオーナーがすべて推奨の (a) を選んだ、https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7671083554 ）:
+  NavigationView は既定の Auto で、部品自身の幅（Core の `LayoutSizeState`）で左・細い形・最小を選ぶ。細い形で開いたペインは Drawer として重ね、左の形で閉じると細い帯に縮む。中身は Stack で出し、項目は Tree の受け方、選択は null を許す。子を持つ項目は選んで開け閉めし、閉じた祖先に「今のページ」を付ける。上の形のあふれは「その他」のメニューへ移し、選んだ項目を帯に残す。収まらない子を同じ layout のパスで隠す Core の仕組みは行 B5 で作る。BreadcrumbBar は根から隠し、最後の項目も押せる。PipsPager と PagerControl の役は List で、矢印はフォーカスだけを動かす。公開の `AccessibilityInfo` に AccessKit と同じ 7 つの値の `Current` を足す。大きさを書いた後の木の変化は同じフレームで layout し直す（上限 10）。テーマの寸法は Fluent v9 が先。Pivot と SelectorBar は部品を作らない。中身のスワイプは、測った後に `StackOptions.Swipe` として入れ、ドラッグの始めに隣のページを見せて Scope を戻す（PR #1352 の問い 4）。受けるのはタッチとペンで、半分を越えるか払う速さが閾値を越えたら進み、既定は切る（問い 11〜13）。PagerControl の欄の a11y の名前は変わらない「Page」で、番号は欄の値で読み、総数が分からない時は別の鍵「Page {page}」を使う（問い 9・10）。PagerControl の欄は、行 LC3 の `Element` の差し込みで 1 つの文の中に置く（同じ PR の問い 2・3）。上の形の帯は WinUI と同じ並びで、下の項目は右の別の一覧に置いてあふれさせず、見出しと区切りは項目と同じくあふれのメニューへ移る（問い 5-1〜6-6）。TabOverview は libadwaita の形で、各タブの絵は一覧を開いている間だけ持ち、開いた時にフレームごとに約 4 ms ずつ、見える枠から、500 × 281 論理 px × 倍率でミップ無しに描く。絵は `TextureCache` のレンダラが描く画像の枠に、`IRenderTarget` の部分木を描く口で描き、一覧は `DrawImage` で出す。カードは中ボタンと閉じるボタンで閉じ、新しいタブのボタンは探している間は隠す（問い 7・8）。閉じる口は行 B3 の帯と同じ名前と型で、フォーカスのあるカードの Delete でも閉じ、閉じた後は選び直したタブのカードへフォーカスを動かし、一覧の中の Ctrl+F4 は受けない（#1258 の TabOverview の問い 1〜6-2）。カードは押して同じカードで離すと選んで閉じ、文脈のメニューはアプリが行 B7 の ContextMenu で付け、ドラッグはしない。探す欄は行 B9 の `SearchField`、新しいタブのボタンの名前は「New tab」、アイコンは `CreateTabIcon` で受ける（問い 14〜19）。選んだタブは一覧のフレームごとに描き直し、隠したタブは Scope を止めたまま描き、一度も選んでいないタブは題名のカードのままにする。絵の大きさは libadwaita と同じく中身の区画の比から出す。設計書 §13.1「ナビゲーションの組」、§3.4.1「layout が出す値を Signal に書く時」、§4.4.1「行の例外」。
 
 Reason:
   WinUI `3f2cbed9`、Fluent v9 `1f59fc2`、Avalonia 12.1.4、Flutter 3.47.8、GTK 4.18.6、libadwaita 1.7.0、accesskit-c 0.23.2 の形を、利用者の読み上げ（UIA の役とパターン）、窓の幅を変えるフレームで古い形が出ないこと、フレームの経路の割り当て 0 で比べた。各問いの理由は Issue のコメントにある。
@@ -1924,6 +2004,15 @@ Rejected:
     - 問い 6-4 縦の区切りの寸法: 決定は、幅 1、高さ 24、余白 `3,0,4,0`（`NavigationView.xaml` 591〜594 行目、`NavigationView_themeresources.xaml` 224・249 行目）。退けた案は、高さを帯いっぱいにする（Fluent の見た目と違う）
     - 問い 6-5 あふれる時の見出しと区切り: 決定は、項目と同じく並びの順に「その他」へ移す（`NavigationView.cpp` 4524〜4541 行目は型を見ず、添字と幅で選ぶ）。退けた案は、帯に残す（帯の幅を取り続ける）と、帯からもメニューからも消す（メニューの中で群の境と名前が消える）
     - 問い 6-6 見出しと区切りの置き方: 決定は、主の一覧と下の一覧のどちらでも、項目の並びの中のその位置に置く（`NavigationView.xaml` 232 行目の 1 つの `ItemsRepeater` に同じデータで並べる）。退けた案は、主の一覧だけで受ける（左の形では下の一覧にも置けるので、左と上で形が変わる）
+  - TabOverview の閉じる口（問い 1〜6-2）。設計の 3 つ目の PR #1352 の問い 7 の答えに作者が足した細部（行 B3 に合わせた作者の提案）を、#1352 の再レビューの注記のとおり点ごとに聞き直した。2026-12-13 にオーナーが 8 問とも推奨の (a) を選んだ（https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7671083554 ）。上流の主な行（WinUI の `TabView.idl` 219 行目、`TabView.xaml` 576 行目、`TabViewItem.cpp` 251〜258・457〜459 行目、libadwaita 1.7.0 の `adw-tab-thumbnail.ui` 38 行目、`adw-tab-grid.c` 3474〜3487・2015〜2016 行目）は、記録を書いたエージェントが開いて確かめた。推奨の理由は、行 B3 の帯の閉じる口と、WinUI と libadwaita の形にそろえることである
+    - 問い 1 閉じる口の名前と型: 決定は、行 B3 と同じ `IsClosable`（`Func<T, bool>`）・`CloseRequested`（`Action<T>`）・`CloseButton` で、両方がある時だけ要求を出し、項目を消すのはアプリ（WinUI の `TabView.idl` 219 行目の `IsClosable` と 124 行目の `TabCloseRequested`、libadwaita の `adw_tab_view_close_page`、行 B3 の `TabStripOptions<T>`）。退けた案は、Fluent の `Dismissible`・`DismissRequested`・`DismissIcon`（b）と、Flutter の `onDeleted` の形（c）（どちらも行 B3 の帯の口と名前がそろわない）
+    - 問い 2 公開の形: 決定は、`TabOverviewOptions<T>` に 3 つの口を足し、`TabCardLook<T>` に `IReadOnlySignal<bool> IsClosable` と `Element? CloseButton` を渡す（行 B3 の `TabLook<T>` と同じ形。libadwaita のカードもピン留めを `pinned` で持つ）。退けた案は、Tabs の `TabStripOptions<T>` を使い回す（b、libadwaita の形）と、`TabCardLook<T>.IsClosable` を外す（c。行 B3 の `TabLook<T>` と形がずれる。libadwaita のカードも `pinned` を持つ）
+    - 問い 3 フォーカスのあるカードの Delete: 決定は、閉じる要求を出し、閉じられない時と口が無い時はキーを祖先へ渡す（行 B3 の帯の Delete）。退けた案は、受けない（b、libadwaita と WinUI の形。帯では Delete で閉じられるタブを、一覧では閉じられない）と、Delete と Backspace の両方で閉じる（c、Fluent v9 の消せる Tag の形。fluentui の `useTag.tsx` 51 行目は Delete と Backspace のどちらでも消す。行 B3 の帯の閉じるキーは Delete だけで、帯とずれる）
+    - 問い 4-1 閉じるボタンの Tab: 決定は、止まらず、a11y の木には子の Button として残す（WinUI の `TabView.xaml` 576 行目の `IsTabStop="False"`、libadwaita の `adw-tab-thumbnail.ui` 38 行目の `can-focus` False）。退けた案は、止まる（b、Flutter の Chip と Fluent の InteractionTag の形。WinUI と libadwaita のタブの閉じるボタンと違い、カードごとに Tab の止まりが 1 つ増える）
+    - 問い 4-2 閉じるボタンの名前: 決定は、行 B3 と同じ `closeButtonLabel`（「Close」・「閉じる」。Flutter の `closeButtonLabel` の訳）。退けた案は、新しい鍵「Close tab」・「タブを閉じる」（b。WinUI の `Resources.resw` 128〜129 行目の形だが、行 B3 の帯と名前がずれる）
+    - 問い 5 閉じられないタブ: 決定は、閉じるボタンを `Hidden` にし、中のボタンと Delete でも要求を出さない（WinUI の `TabViewItem.cpp` 251〜258 行目で Collapsed にし、457〜459 行目で中のボタンでも `IsClosable` を確かめる）。退けた案は、要求は出してアプリが断る（b、libadwaita の形。`IsClosable` を持つ行 B3 の帯と動きがずれる）と、Disabled で見せる（c。WinUI は隠す）
+    - 問い 6-1 閉じた後のフォーカス: 決定は、選び直したタブのカードへ動かす（行 B3 の閉じた後のフォーカス。libadwaita の `adw-tab-grid.c` 2015〜2016 行目も、フォーカスのあるタブのページが外れると選んだタブへ動かす）。退けた案は、格子の上の隣のカードへ動かす（b。行 B3 とも libadwaita とも違う）
+    - 問い 6-2 一覧の中の Ctrl+F4: 決定は、受けず、Delete で足りるとする（libadwaita の格子と一覧のキーに閉じるキーは無い、`adw-tab-grid.c` 3474〜3487 行目）。退けた案は、選ばれたタブを閉じる（b、行 B3 の Tabs と WinUI の形。libadwaita の格子と一覧には閉じるキーが無く、一覧で閉じるキーは Delete で足りる）
   - `AccessibilityInfo.Current`・`Live`・`Orientation` の名前の無い値を、Platform の層で書かずに捨てるか、検査せずに native へ渡す（AccessKit の `AriaCurrent` などは `#[repr(u8)]` の enum で（`.repos/accesskit` の tag `accesskit_windows-v0.35.2` の `accesskit/src/lib.rs` 537〜546 行目）、範囲の外は Rust の未定義動作になる。捨てる形は、誤った値がアプリに知らされない。実装の 3 つ目でオーナーが init の `ArgumentOutOfRangeException` に決定、https://github.com/YUKIKEDA/XylemUI/issues/1258#issuecomment-7650118782 ）
   - `XylemUI.Testing` の `AccessibilityNodeInfo` に `Current` を足さず、テストが Core の internal で読む（公開のテストの API とエージェントが今のページや段を読めない。同じ決定）
 

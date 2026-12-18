@@ -760,8 +760,46 @@ public sealed partial class KeyFocusTests
         });
 
     /// <summary>
+    /// A ring with a second color of its own width draws the second at that width, just inside the first: Fluent's circular tab, an
+    /// outer ring of 2 and an inner one of 1 (design §13.1, "円の形のタブの内側の輪").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A focusable gray box (10, 10, 50 x 50) with corners of 6 and no border, and a focus-visible look of a blue ring of 2 with a
+    ///   red ring of 1 inside. The window is active.
+    ///
+    /// Steps:
+    /// - Tab to the box, draw, and read the shapes.
+    ///
+    /// Expected:
+    /// - The box, then a blue ring at (10, 10, 50 x 50) with corners of 6 and a border of 2, then a red ring at (12, 12, 46 x 46) with
+    ///   corners of 4 and a border of 1.
+    /// </remarks>
+    [Fact]
+    public void DisplayList_RingWithAnInsideWidth_DrawsTheSecondAtItsOwnWidth() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            NodeHandle box = scene.Focusable(scene.Root, 10, 10, 50, 50);
+            scene.Tree.SetBackground(box, new Paint(Gray));
+            scene.Tree.SetCornerRadii(box, new CornerRadii(6));
+            scene.Tree.SetFocusVisibleStyle(box, new PaintStyle { InnerRing = new InnerRing(Blue, 2, Red, InsideWidth: 1) });
+            scene.Start();
+
+            Assert.True(scene.Tab());
+            scene.Draw();
+            List<ShapeCommand> shapes = Shapes(scene);
+
+            Assert.Equal(3, shapes.Count);
+            (ShapeCommand outer, ShapeCommand inner) = (shapes[1], shapes[2]);
+            Assert.Equal((new CornerRadii(6), new BorderWidths(2, 2, 2, 2), Blue), (outer.Radii, outer.BorderWidths, outer.BorderColor));
+            Assert.Equal((12f, 12f, 46f, 46f), (inner.X, inner.Y, inner.Width, inner.Height));
+            Assert.Equal((new CornerRadii(4), new BorderWidths(1, 1, 1, 1), Red), (inner.Radii, inner.BorderWidths, inner.BorderColor));
+        });
+
+    /// <summary>
     /// A style keeps its foreground, opacity, transform, and ring as packed values, and each still reads as set or unset: a value set
-    /// reads back, one set to <see langword="null"/> reads unset, a ring's second color reads back set or unset, two styles with the
+    /// reads back, one set to <see langword="null"/> reads unset, a ring's second color and its width read back set or unset, two styles with the
     /// same values are equal, and the style stays 96 bytes, within the 104 of the state looks' bounds (design §13.1, "The two remaining
     /// parts of focus-visible").
     /// </summary>
@@ -770,12 +808,12 @@ public sealed partial class KeyFocusTests
     /// - A style with a red foreground, an opacity of 0.5, a scale of 2, and a blue ring of 1.5 with a red second color.
     ///
     /// Steps:
-    /// - Read its values; make a copy with each set to <see langword="null"/>; make a copy whose ring has no second color; make the
-    ///   same style again; read the size of a style.
+    /// - Read its values; make a copy with each set to <see langword="null"/>; make a copy whose ring has no second color; make a copy
+    ///   whose ring is 2 wide with red inside 1 wide; make the same style again; read the size of a style.
     ///
     /// Expected:
-    /// - Red, 0.5, the scale, and the ring of 1.5 with red inside; the copy reads four unsets and equals an empty style; the ring of
-    ///   the other copy reads no second color; the two same styles are equal; the size is at most 96 bytes.
+    /// - Red, 0.5, the scale, and the ring of 1.5 with red inside and no width of its own; the copy reads four unsets and equals an
+    ///   empty style; the ring of the other copy reads no second color; a ring of 2 with red inside 1 wide reads back; the two same styles are equal; the size is at most 96 bytes.
     /// </remarks>
     [Fact]
     public void PaintStyle_PackedValues_ReadAsSetOrUnset()
@@ -799,6 +837,8 @@ public sealed partial class KeyFocusTests
         Assert.Equal(default(PaintStyle), cleared);
         Assert.Equal(new InnerRing(Blue, 1.5f), single.InnerRing);
         Assert.Null(single.InnerRing?.Inside);
+        Assert.Null(style.InnerRing?.InsideWidth);
+        Assert.Equal(new InnerRing(Blue, 2, Red, 1), (style with { InnerRing = new InnerRing(Blue, 2, Red, 1) }).InnerRing);
         Assert.Equal(
             new PaintStyle
             {
