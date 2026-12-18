@@ -530,7 +530,16 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
         _overlay = node;
         ref UiNode n = ref _tree.Nodes.GetRef(node);
         _tree.SetStyle(node, n.Layout.Style with { Position = Position.Absolute, Hidden = true });
-        _tree.InsertAfter(_box, _tree.Nodes.GetRef(_box).LastChild, node);
+
+        // Before the box's pinned children, where Relink puts it, so that the order of drawing and of hits is the same before the
+        // first relink and after it: the bars over the overlay.
+        NodeHandle previous = default;
+        for (NodeHandle child = _tree.Nodes.GetRef(_box).FirstChild; !child.IsNone && !IsPinnedChild(child); child = _tree.Nodes.GetRef(child).NextSibling)
+        {
+            previous = child;
+        }
+
+        _tree.InsertAfter(_box, previous, node);
     }
 
     /// <inheritdoc/>
@@ -1340,7 +1349,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
         {
             for (NodeHandle child = _tree.Nodes.GetRef(_box).FirstChild; !child.IsNone; child = _tree.Nodes.GetRef(child).NextSibling)
             {
-                if (child != _overlay && _tree.Nodes.GetRef(child).Layout.Style.Pinned)
+                if (IsPinnedChild(child))
                 {
                     _pinned.Add(child);
                 }
@@ -1381,6 +1390,26 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
             _pinned.Clear();
             ReactiveRuntime.ExitBatch();
         }
+    }
+
+    // Whether a child of the box is one of its pinned children (LayoutStyle.Pinned), such as its scroll bars: not a row, made or
+    // dropped, whose template may pin it too, and not the overlay.
+    private bool IsPinnedChild(NodeHandle child)
+    {
+        if (child == _overlay || !_tree.Nodes.GetRef(child).Layout.Style.Pinned || _rowOf.ContainsKey(child))
+        {
+            return false;
+        }
+
+        foreach (Row row in _dropped)
+        {
+            if (row.Node == child)
+            {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     // The lengths by index from the lengths kept by key, and the trees over them.

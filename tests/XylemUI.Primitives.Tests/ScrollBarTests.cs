@@ -1119,6 +1119,163 @@ public sealed class ScrollBarTests
         Assert.Equal(new Rect(188, 0, 12, 200), bar);
     }
 
+    /// <summary>
+    /// A row whose template pins it is linked once, as a row: the box keeps its bar after the rows, and no row twice, while the list
+    /// makes and drops rows.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The box of <see cref="VirtualList_KeepsItsBar_AndTheThumbScrollsIt"/> whose rows' template is pinned (<c>.Pinned()</c>).
+    ///
+    /// Steps:
+    /// - Scroll to 4,000 by the scroll state; settle; walk the box's children.
+    ///
+    /// Expected:
+    /// - 36 children that are rows, each once (the 10 the viewport shows and 13 on each side for the cache extent of 250), then the
+    ///   bar, the box's last child and its only child that is not a row.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task VirtualList_PinnedRows_AreLinkedOnce()
+    {
+        IReadOnlySignal<IReadOnlyList<int>> items = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, 1_000)]);
+        var state = new VirtualListState();
+        Element box = default;
+        var rows = new HashSet<NodeHandle>();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Row(
+                box = Box()
+                    .Width(200)
+                    .Height(200)
+                    .Overflow(Overflow.Visible, Overflow.Scroll)
+                    .VirtualFor(
+                        items,
+                        static i => i,
+                        item =>
+                        {
+                            Element row = Box().Height(20).Pinned();
+                            _ = rows.Add(row.Node);
+                            return row;
+                        },
+                        state
+                    )
+                    .ScrollBars(Always)
+            )
+        );
+        _ = app.PumpAndSettle();
+
+        state.Scroll.ScrollTo(new Vector2(0, 4_000));
+        _ = app.PumpAndSettle();
+        var linked = new List<NodeHandle>();
+        for (NodeHandle child = app.Tree.Nodes.GetRef(box.Node).FirstChild; !child.IsNone; child = app.Tree.Nodes.GetRef(child).NextSibling)
+        {
+            linked.Add(child);
+        }
+
+        NodeHandle bar = linked[^1];
+
+        Assert.Equal((36, 36), (linked.Count(rows.Contains), linked.Where(rows.Contains).Distinct().Count()));
+        Assert.Equal((false, true, bar), (rows.Contains(bar), app.Tree.Nodes.GetRef(bar).Layout.Style.Pinned, app.Tree.Nodes.GetRef(box.Node).LastChild));
+        Assert.Equal(37, linked.Count);
+    }
+
+    /// <summary>
+    /// A node the list holds over its rows (<c>SetOverlay</c>) goes before the box's bar, where the list puts it back when it links
+    /// its rows again: the bar draws and hits over it before the first relink and after it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The box of <see cref="VirtualList_KeepsItsBar_AndTheThumbScrollsIt"/>, settled; then a node set as its overlay.
+    ///
+    /// Steps:
+    /// - Read the box's last two children. Scroll to 4,000 by the scroll state; settle; read them again.
+    ///
+    /// Expected:
+    /// - The overlay, then the bar, both times.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task VirtualList_Overlay_StaysUnderTheBar_AfterARelink()
+    {
+        IReadOnlySignal<IReadOnlyList<int>> items = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, 1_000)]);
+        var state = new VirtualListState();
+        Element box = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Row(
+                box = Box()
+                    .Width(200)
+                    .Height(200)
+                    .Overflow(Overflow.Visible, Overflow.Scroll)
+                    .VirtualFor(items, static i => i, static _ => Box().Height(20), state)
+                    .ScrollBars(Always)
+            )
+        );
+        _ = app.PumpAndSettle();
+        NodeHandle bar = app.Tree.Nodes.GetRef(box.Node).LastChild;
+        NodeHandle overlay = app.Tree.CreateNode(new LayoutStyle());
+        app.Tree.VirtualHostOf(box.Node)!.SetOverlay(overlay);
+        (NodeHandle, NodeHandle) LastTwo()
+        {
+            NodeHandle before = default;
+            NodeHandle child = app.Tree.Nodes.GetRef(box.Node).FirstChild;
+            for (; !app.Tree.Nodes.GetRef(child).NextSibling.IsNone; child = app.Tree.Nodes.GetRef(child).NextSibling)
+            {
+                before = child;
+            }
+
+            return (before, child);
+        }
+
+        (NodeHandle, NodeHandle) first = LastTwo();
+        state.Scroll.ScrollTo(new Vector2(0, 4_000));
+        _ = app.PumpAndSettle();
+        (NodeHandle, NodeHandle) relinked = LastTwo();
+
+        Assert.Equal((overlay, bar), first);
+        Assert.Equal((overlay, bar), relinked);
+    }
+
+    /// <summary>
+    /// A pinned child of a virtualized list's box that is hidden from the layout gets an empty box, and so does its subtree.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The box of <see cref="VirtualList_KeepsItsBar_AndTheThumbScrollsIt"/>, settled, its bar at (188, 0) and 12 × 200.
+    ///
+    /// Steps:
+    /// - Hide the bar from the layout (its style's Hidden); settle; read the bar's box and the box of its first child, the track.
+    ///
+    /// Expected:
+    /// - Both empty.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task VirtualList_HiddenPinnedChild_GetsAnEmptyBox()
+    {
+        IReadOnlySignal<IReadOnlyList<int>> items = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, 1_000)]);
+        Element box = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            Row(
+                box = Box()
+                    .Width(200)
+                    .Height(200)
+                    .Overflow(Overflow.Visible, Overflow.Scroll)
+                    .VirtualFor(items, static i => i, static _ => Box().Height(20), new VirtualListState())
+                    .ScrollBars(Always)
+            )
+        );
+        _ = app.PumpAndSettle();
+        NodeHandle bar = app.Tree.Nodes.GetRef(box.Node).LastChild;
+        NodeHandle track = app.Tree.Nodes.GetRef(bar).FirstChild;
+        Rect shown = app.Tree.GetRect(track);
+
+        app.Tree.SetStyle(bar, app.Tree.Nodes.GetRef(bar).Layout.Style with { Hidden = true });
+        _ = app.PumpAndSettle();
+
+        Assert.NotEqual(default, shown);
+        Assert.Equal((default(Rect), default(Rect)), (app.Tree.GetRect(bar), app.Tree.GetRect(track)));
+    }
+
     // Runs frames 10 ms apart for a time, as a window's refresh moves it.
     private static void Frames(HeadlessApp app, TimeSpan duration)
     {
