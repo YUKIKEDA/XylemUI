@@ -720,10 +720,19 @@ public static partial class Primitive
             public bool HasParent { get; } = hasParent;
         }
 
-        // The places of a list's items among those that can be chosen, from 1 (0 for a heading or a line), and their count.
-        private sealed class Places(int[] of, int count)
+        // A run of a list's items: those before the first heading, or a heading and those after it up to the next. Assistive
+        // technology counts the places of the items that can be chosen, from 1 (0 for a line), and their number in each run, as
+        // WinUI's GetPositionOrSetCountHelper starts again at each heading (NavigationViewItemAutomationPeer.cpp lines 279 to 310).
+        private sealed class Section(NavigationKey<TKey> key, T header, T[] items, int[] places, int count)
         {
-            public int[] Of { get; } = of;
+            // The heading's key; none for the run before the first heading.
+            public NavigationKey<TKey> Key { get; } = key;
+
+            public T Header { get; } = header;
+
+            public T[] Items { get; } = items;
+
+            public int[] Places { get; } = places;
 
             public int Count { get; } = count;
         }
@@ -823,30 +832,21 @@ public static partial class Primitive
 
             public NodeHandle Box { get; private set; }
 
-            // The list's box, filled with an item for each item, read as a list, or as a group under an item.
+            // The list's box, filled with its runs of items, read as a list, or as a group under an item.
             public Element Build()
             {
                 NavigationViewState<T, TKey> owner = Owner;
-                IReadOnlySignal<Places> places = Computed.Create(() =>
-                {
-                    IReadOnlyList<T> list = items.Get();
-                    int[] of = new int[list.Count];
-                    int count = 0;
-                    for (int i = 0; i < list.Count; i++)
-                    {
-                        if (owner.KindOf(list[i]) == NavigationItemKind.Item)
-                        {
-                            of[i] = ++count;
-                        }
-                    }
-
-                    return new Places(of, count);
-                });
-                Element box = Column().For(items, owner._key, (item, place) => Render(item, place, places));
+                IReadOnlySignal<IReadOnlyList<Section>> sections = Computed.Create(() => Split(items.Get()));
+                Element box = Column().For(sections, static s => s.Key, RenderSection);
                 Box = box.Node;
                 UiTree tree = box.Tree!;
                 NodeHandle node = box.Node;
-                _ = Effect.Create(() => tree.SetPartAccessibility(node, owner.ListInfo(top, places.Get().Count)));
+                _ = Effect.Create(() =>
+                {
+                    IReadOnlyList<Section> list = sections.Get();
+                    int count = list.Count > 0 && !list[0].Key.Has ? list[0].Count : 0;
+                    tree.SetPartAccessibility(node, owner.ListInfo(top, count));
+                });
                 if (top)
                 {
                     _ = box.PartKeyContext(PrimitiveKeyBindings.NavigationViewContext).OnActionsOf<NavigationViewAction>(Act);
@@ -856,8 +856,78 @@ public static partial class Primitive
                 return box;
             }
 
-            // An item: a heading, a line, or an item that can be chosen, with the box of its children under it.
-            private Element Render(IReadOnlySignal<T> item, IReadOnlySignal<int> place, IReadOnlySignal<Places> places)
+            // The runs of a list's items, split at each heading; a run before the first heading only when it holds an item.
+            private Section[] Split(IReadOnlyList<T> list)
+            {
+                NavigationViewState<T, TKey> owner = Owner;
+                var runs = new List<Section>();
+                NavigationKey<TKey> key = default;
+                T header = default!;
+                int start = 0;
+                for (int i = 0; i <= list.Count; i++)
+                {
+                    if (i < list.Count && owner.KindOf(list[i]) != NavigationItemKind.Header)
+                    {
+                        continue;
+                    }
+
+                    if (key.Has || i > start)
+                    {
+                        var run = new T[i - start];
+                        int[] places = new int[run.Length];
+                        int count = 0;
+                        for (int j = 0; j < run.Length; j++)
+                        {
+                            run[j] = list[start + j];
+                            places[j] = owner.KindOf(run[j]) == NavigationItemKind.Item ? ++count : 0;
+                        }
+
+                        runs.Add(new Section(key, header, run, places, count));
+                    }
+
+                    if (i < list.Count)
+                    {
+                        key = new NavigationKey<TKey>(owner._key(list[i]));
+                        header = list[i];
+                        start = i + 1;
+                    }
+                }
+
+                return [.. runs];
+            }
+
+            // A run of items; one after a heading is a group that holds the heading and counts its items' places.
+            private Element RenderSection(IReadOnlySignal<Section> section)
+            {
+                NavigationViewState<T, TKey> owner = Owner;
+                UiTree tree = owner._tree;
+                Element items = Column()
+                    .For(Computed.Create(() => (IReadOnlyList<T>)section.Get().Items), owner._key, (item, place) => Render(item, place, section));
+                if (!Untracked(section).Key.Has)
+                {
+                    return items;
+                }
+
+                Element header = owner._look(
+                    new(
+                        Computed.Create(() => section.Get().Header),
+                        level,
+                        NavigationItemKind.Header,
+                        owner._false,
+                        owner._false,
+                        owner._false,
+                        owner._mode
+                    )
+                );
+                tree.SetPartAccessibility(header.Node, HeaderInfo);
+                Element group = Column(header, items);
+                NodeHandle node = group.Node;
+                _ = Effect.Create(() => tree.SetPartAccessibility(node, owner.ListInfo(top: false, section.Get().Count)));
+                return group;
+            }
+
+            // An item: a line, or an item that can be chosen with the box of its children under it.
+            private Element Render(IReadOnlySignal<T> item, IReadOnlySignal<int> place, IReadOnlySignal<Section> section)
             {
                 NavigationViewState<T, TKey> owner = Owner;
                 UiTree tree = owner._tree;
@@ -866,7 +936,7 @@ public static partial class Primitive
                 if (kind != NavigationItemKind.Item)
                 {
                     Element mark = owner._look(new(item, level, kind, owner._false, owner._false, owner._false, owner._mode));
-                    tree.SetPartAccessibility(mark.Node, kind == NavigationItemKind.Header ? HeaderInfo : SeparatorInfo);
+                    tree.SetPartAccessibility(mark.Node, SeparatorInfo);
                     return mark;
                 }
 
@@ -921,7 +991,7 @@ public static partial class Primitive
                     tree.SetPseudoState(node, PseudoState.Selected, on);
                     tree.SetPartAccessibility(
                         node,
-                        owner.ItemInfo(PlaceOf(places.Get(), place.Get()), level, on, on || childSelected.Get(), hasChildren, expanded.Get())
+                        owner.ItemInfo(PlaceOf(section.Get(), place.Get()), level, on, on || childSelected.Get(), hasChildren, expanded.Get())
                     );
                 });
                 if (view.FlyoutOpen is { } flyout)
@@ -959,8 +1029,8 @@ public static partial class Primitive
                 return Column(element, children);
             }
 
-            // The place of an item among those that can be chosen; 0 while the list and the places of its rows disagree.
-            private static int PlaceOf(Places places, int index) => index >= 0 && index < places.Of.Length ? places.Of[index] : 0;
+            // The place of an item among those of its run that can be chosen; 0 while the run and the places of its rows disagree.
+            private static int PlaceOf(Section section, int index) => index >= 0 && index < section.Places.Length ? section.Places[index] : 0;
 
             // The list of a flyout of an item's children, at the items' level.
             private Element FlyoutList(ItemView root)

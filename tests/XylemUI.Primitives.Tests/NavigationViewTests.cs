@@ -13,6 +13,9 @@ public sealed class NavigationViewTests
 {
     private const string Menu = "Navigation menu";
 
+    // The items Accessibility_EachHeading_StartsANewSet reads the places of.
+    private static readonly string[] SetItems = ["home", "docs", "music", "video", "photos"];
+
     /// <summary>
     /// The automatic form follows the view's own width: the left form from 1,008 up, the minimal form under 641, and the compact
     /// form between them; a fixed form stays at any width.
@@ -522,8 +525,8 @@ public sealed class NavigationViewTests
     }
 
     /// <summary>
-    /// Assistive technology reads the pane as navigation named "Navigation menu"; the lists at the top as lists and the children as
-    /// groups, each with its count of items; each item as a list item with its level and place, selected or not, expandable and
+    /// Assistive technology reads the pane as navigation named "Navigation menu"; the lists at the top as lists, and the children and
+    /// each heading's run as groups, each with its count of items; each item as a list item with its level and place, selected or not, expandable and
     /// expanded when it has children, and the current page when selected; a heading as a heading of level 3; and no line.
     /// </summary>
     /// <remarks>
@@ -535,9 +538,10 @@ public sealed class NavigationViewTests
     ///   Separator, and the values of docs, d1, d2, and music.
     ///
     /// Expected:
-    /// - One navigation named "Navigation menu"; lists of 3 and 1; a group of 2; six list items; one heading of level 3; no
-    ///   separator. docs: level 1, place 2, not selected, expanded, not current. d1: level 2, place 1, selected, not expandable,
-    ///   the current page. d2: level 2, place 2, collapsed. music: level 1, place 3, not expandable.
+    /// - One navigation named "Navigation menu"; lists of 2 (home and docs, before the heading) and 1; groups of 2 (docs's
+    ///   children) and 1 (the heading's run); six list items; one heading of level 3; no separator. docs: level 1, place 2, not
+    ///   selected, expanded, not current. d1: level 2, place 1, selected, not expandable, the current page. d2: level 2, place 2,
+    ///   collapsed. music: level 1, place 1 in its heading's run, not expandable.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -557,8 +561,8 @@ public sealed class NavigationViewTests
         AccessibilityNodeInfo music = app.AccessibilityOf(scene.Item("music"));
 
         Assert.Equal(Menu, app.AccessibilityOf(navigation).Name);
-        Assert.Equal([3, 1], lists);
-        Assert.Equal([2], groups);
+        Assert.Equal([2, 1], lists);
+        Assert.Equal([2, 1], groups);
         Assert.Equal(6, items);
         Assert.Equal(3, app.AccessibilityOf(heading).Level);
         Assert.Empty(app.FindByRole(SemanticsRole.Separator));
@@ -571,7 +575,40 @@ public sealed class NavigationViewTests
             (d1.Level, d1.PositionInSet, d1.States, d1.IsExpanded, d1.Current)
         );
         Assert.Equal((2, 2, (bool?)false), (d2.Level, d2.PositionInSet, d2.IsExpanded));
-        Assert.Equal((1, 3, (bool?)null), (music.Level, music.PositionInSet, music.IsExpanded));
+        Assert.Equal((1, 1, (bool?)null), (music.Level, music.PositionInSet, music.IsExpanded));
+    }
+
+    /// <summary>
+    /// Each heading starts a new set: assistive technology counts the places and the number of the items that can be chosen in the
+    /// run before the first heading and in each heading's run apart, past lines (WinUI's GetPositionOrSetCountHelper,
+    /// NavigationViewItemAutomationPeer.cpp lines 279 to 310).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The view at 1,100 whose main list holds home, docs, a heading, music, a line, video, a second heading, and photos.
+    ///
+    /// Steps:
+    /// - Read the count of the list and of each group in the tree's order, and the place of each item.
+    ///
+    /// Expected:
+    /// - The list 2, the groups 2 (music and video) and 1 (photos); home 1, docs 2, music 1, video 2, photos 1.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Accessibility_EachHeading_StartsANewSet()
+    {
+        await using Scene scene = await Scene.StartAsync();
+        scene.Roots.Set(["home", "docs", "head", "music", "line", "video", "head2", "photos"]);
+        _ = scene.App.PumpAndSettle();
+        HeadlessApp app = scene.App;
+
+        int list = app.AccessibilityOf(app.FindByRole(SemanticsRole.List)[0]).SizeOfSet;
+        int[] groups = [.. app.FindByRole(SemanticsRole.Group).Where(g => g.Node != scene.Before.Node).Select(g => app.AccessibilityOf(g).SizeOfSet)];
+        int[] places = [.. SetItems.Select(k => app.AccessibilityOf(scene.Item(k)).PositionInSet)];
+
+        Assert.Equal(2, list);
+        Assert.Equal([2, 1], groups);
+        Assert.Equal([1, 2, 1, 2, 1], places);
     }
 
     /// <summary>
@@ -739,12 +776,9 @@ public sealed class NavigationViewTests
             options = (options ?? new NavigationViewOptions<string, string>()) with
             {
                 KindOf = static s =>
-                    s switch
-                    {
-                        "line" => NavigationItemKind.Separator,
-                        "head" => NavigationItemKind.Header,
-                        _ => NavigationItemKind.Item,
-                    },
+                    s.StartsWith("line", StringComparison.Ordinal) ? NavigationItemKind.Separator
+                    : s.StartsWith("head", StringComparison.Ordinal) ? NavigationItemKind.Header
+                    : NavigationItemKind.Item,
                 FooterItems = scene.Footer,
                 Expanded = scene.Expanded,
                 PaneToggleIcon = static () => Box().Width(48).Height(40),
