@@ -20,7 +20,8 @@ public static partial class Primitive
     /// asks <see cref="AnnotatedScrollBarOptions.Scrolling"/>, which can keep it. The marks join as zed joins its markers and are
     /// drawn by one node; the labels at the content's side of a vertical track (its left, or its right where the text runs right to
     /// left) or above a horizontal one hide by WinUI's rule where they collide or leave the bar. While a mouse or a pen is over the
-    /// track or the labels, a ghost of the thumb shows where a press would put it; while the pointer is over them, or holds the bar,
+    /// track or the labels, a ghost of the thumb shows where a press would put it, unless a move was refused since it came or last
+    /// pressed; while the pointer is over them, or holds the bar,
     /// a detail label follows it in a popup. It takes no focus, and assistive technology sees the scroll bar alone, with no labels
     /// or marks. Its look is the options': <see cref="AnnotatedScrollBarOptions.Bar"/> for the track, the thumb, and the arrows,
     /// and the other functions for the rest.
@@ -101,6 +102,10 @@ public static partial class Primitive
         private Vector2 _hoverAt;
         private PointerType _hoverType;
         private bool _hovering;
+
+        // A move the options refused: no ghost until the pointer leaves or presses again (design §13.1, "The shape of the annotated
+        // scroll bar", items 7 and 12).
+        private bool _refused;
         private float _markLength = float.NaN;
 
         // The labels' places along the track, their lengths, and whether each shows, for the rule of collisions.
@@ -418,7 +423,14 @@ public static partial class Primitive
 
         private void Left()
         {
-            _hovering = false;
+            (_hovering, _refused) = (false, false);
+            Hover();
+        }
+
+        // The options refused a move: the ghost hides until the pointer leaves or presses again.
+        private void Refused()
+        {
+            _refused = true;
             Hover();
         }
 
@@ -450,7 +462,7 @@ public static partial class Primitive
             float along = AlongArea(_hoverAt);
             if (!_ghost.IsNone && _tree.Nodes.IsAlive(_ghost))
             {
-                bool ghost = shown && over && _press == Press.None && !touch;
+                bool ghost = shown && over && _press == Press.None && !touch && !_refused;
                 if (ghost)
                 {
                     float at = Math.Clamp(along, 0, Room());

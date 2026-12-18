@@ -522,6 +522,57 @@ public sealed class AnnotatedScrollBarTests
     }
 
     /// <summary>
+    /// After a press or a drag the options refused, the ghost does not show until the pointer leaves the bar or presses again
+    /// (design §13.1, "The shape of the annotated scroll bar", items 7 and 12).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The scene with a ghost and a <see cref="AnnotatedScrollBarOptions.Scrolling"/> that refuses every move until told.
+    ///
+    /// Steps:
+    /// - Move the mouse to (250, 100); press; release with no move; move to (250, 120); move out to (50, 100) and back to
+    ///   (250, 100); press and release; then let the moves through, and press and release. Read after each whether the ghost shows.
+    ///
+    /// Expected:
+    /// - Shown; hidden (pressed); hidden (refused); hidden (refused, the pointer still over); shown (it left and came back); hidden
+    ///   (refused again); shown (a press that was let through).
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Ghost_StaysHiddenAfterARefusedPress_UntilThePointerLeavesOrPressesAgain()
+    {
+        bool refuse = true;
+        await using Scene scene = await Scene.StartAsync(new() { Ghost = static _ => Box(), Scrolling = (_, _) => !refuse });
+        var seen = new List<bool>();
+        void Read()
+        {
+            _ = scene.App.PumpAndSettle();
+            seen.Add(!scene.Hidden(scene.Ghost.Node));
+        }
+
+        scene.App.Pointer.Move(250, 100);
+        Read();
+        scene.App.Pointer.Down();
+        Read();
+        scene.App.Pointer.Up();
+        Read();
+        scene.App.Pointer.Move(250, 120);
+        Read();
+        scene.App.Pointer.Move(50, 100);
+        scene.App.Pointer.Move(250, 100);
+        Read();
+        scene.App.Pointer.Down();
+        scene.App.Pointer.Up();
+        Read();
+        refuse = false;
+        scene.App.Pointer.Down();
+        scene.App.Pointer.Up();
+        Read();
+
+        Assert.Equal([true, false, false, false, true, false, true], seen);
+    }
+
+    /// <summary>
     /// While the pointer is over the track or the labels' column, empty or not, or holds the bar, the detail label follows it in a
     /// popup, given the position of the content under it; it is made once an opening, and closes when the pointer leaves or lets go
     /// outside.

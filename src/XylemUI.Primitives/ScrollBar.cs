@@ -642,6 +642,9 @@ public static partial class Primitive
                 return;
             }
 
+            // A new press may put the ghost back after a refused one (Refused).
+            _refused = false;
+
             // The capture first: it sends the node the press captured before a cancel, which ends no press yet.
             e.Capture(Element);
             e.StopPropagation();
@@ -825,6 +828,7 @@ public static partial class Primitive
                 along = Math.Clamp(along, 0, Math.Max(0, Along(_scrollable.MaxOffset.Get())));
                 if (!ask(along, kind))
                 {
+                    Refused();
                     return;
                 }
             }
