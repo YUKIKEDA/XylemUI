@@ -11,8 +11,8 @@ namespace XylemUI.Platform.Windows;
 /// <remarks>
 /// What it puts on the clipboard is owned by a message-only window of its own (<see cref="Owner"/>): Microsoft's "OpenClipboard
 /// function" page says that after <c>OpenClipboard(NULL)</c>, <c>EmptyClipboard</c> sets the owner to <c>NULL</c> and
-/// <c>SetClipboardData</c> then fails. On Windows 11 build 26300 that sequence succeeded (a mutant without the owner check in
-/// <see cref="SetText"/>, PR #1368); the code follows the documented contract, not one machine.
+/// <c>SetClipboardData</c> then fails. The code follows that documented contract even where one machine lets the sequence succeed
+/// (<c>docs/design-decisions.md</c>, "Interop / Platform").
 /// The window is the host's, not an app window's: the clipboard is the OS's one and belongs to the app tier, and it reads and
 /// writes with no app window open (design §6.0). The loop's wake window is not used, so that <c>Win32MessageLoop.Wake</c> still
 /// does nothing before the loop starts (Issue #928).

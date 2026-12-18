@@ -577,6 +577,7 @@ Rejected:
   - macOS の frame clock に `CVDisplayLink` を直接繋ぐ
   - マネージドオブジェクトのアドレスやピン留めポインタを `GWLP_USERDATA` に渡す
   - `GCHandle.ToIntPtr` を OS 側の ID として使う
+  - Windows のクリップボードを `OpenClipboard(NULL)` で開き、所有の窓を持たない（Microsoft の「OpenClipboard function」のページは、その後の `EmptyClipboard` が所有者を `NULL` にし、`SetClipboardData` が失敗すると書く。Windows 11 build 26300 では、`SetText` の所有の窓の確かめを外した変異でも成功したが、1 台の動きでなく文書の契約に従う。PR #1368）
   - `[ComImport]` の RCW で D3D11 を呼ぶ
   - Windows / Linux に C/C++ の中間 shim を既定で置く（性能でも NativeAOT でも利点が無く、ABI がもう 1 つ増える。Avalonia の Win32・X11・Wayland と GPUI の 3 つの OS は、中継層を置かずに OS を直に呼ぶ。D3 の Grill、Issue #441）
   - Core をスレッドセーフにする（全操作にロック）
