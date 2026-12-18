@@ -35,8 +35,8 @@ public sealed record PersonaOptions
 
     /// <summary>
     /// Gets the settings of the avatar; <see langword="null"/> for the default ones. The persona's size replaces their
-    /// <see cref="AvatarOptions.Size"/>, and its presence, when given, their <see cref="AvatarOptions.Presence"/> and
-    /// <see cref="AvatarOptions.OutOfOffice"/>.
+    /// <see cref="AvatarOptions.Size"/>; the persona's name and presence are used where they give none, as Fluent's persona gives
+    /// its avatar's slot (usePersona.ts lines 43 to 52).
     /// </summary>
     public AvatarOptions? Avatar { get; init; }
 

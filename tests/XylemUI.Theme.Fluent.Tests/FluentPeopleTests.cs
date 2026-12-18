@@ -955,22 +955,25 @@ public sealed class FluentPeopleTests
     /// <remarks>
     /// Preconditions:
     /// - A wrapped app, light, of a small persona of the name "Kat Larrson", the second line "Designer", and the presence Busy alone;
-    ///   the same centered; and a medium one with the avatar and the presence Busy.
+    ///   the same centered; a medium one with the avatar and the presence Busy; and the same whose avatar's settings give the
+    ///   presence Away and the name "Kat".
     ///
     /// Steps:
     /// - Pump; read the first's badge's box and its holder's, and its lines' x; read the second's badge's y and the lines' height;
-    ///   read the third's avatar's name.
+    ///   read the third's and the fourth's avatars' names.
     ///
     /// Expected:
     /// - The first's badge 10 across centered in a holder of Body1's line height, the lines 6 after the holder; the second's badge
-    ///   centered on the lines; the third's avatar named "Kat Larrson busy".
+    ///   centered on the lines; the third's avatar named "Kat Larrson busy"; the fourth's "Kat away" (the avatar's own settings
+    ///   come first, as Fluent's slot props over its default props).
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
     public async Task Persona_PresenceOnly_BadgeOnTheFirstLine()
     {
         FluentTypography type = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null).Typography;
-        var personas = new Element[3];
+        var personas = new Element[4];
+        AvatarOptions own = new() { Name = "Kat", Presence = Signal.Create(PresenceStatus.Away) };
         await using HeadlessApp app = await HeadlessApp.StartAsync(
             () =>
             {
@@ -985,6 +988,7 @@ public sealed class FluentPeopleTests
                 personas[0] = Fluent.Persona(kat);
                 personas[1] = Fluent.Persona(kat with { TextAlignment = PersonaTextAlignment.Center });
                 personas[2] = Fluent.Persona(kat with { PresenceOnly = false, Size = PersonaSize.Medium });
+                personas[3] = Fluent.Persona(kat with { PresenceOnly = false, Size = PersonaSize.Medium, Avatar = own });
                 return Column(personas).AlignItems(AlignItems.FlexStart);
             },
             Options(Light)
@@ -1005,6 +1009,7 @@ public sealed class FluentPeopleTests
 
         NodeHandle avatar = First(app, personas[2].Node);
         Assert.Equal("Kat Larrson busy", app.AccessibilityOf(new Element(app.Tree, avatar)).Name);
+        Assert.Equal("Kat away", app.AccessibilityOf(new Element(app.Tree, First(app, personas[3].Node))).Name);
     }
 
     /// <summary>

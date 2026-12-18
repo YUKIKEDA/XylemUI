@@ -3647,7 +3647,7 @@ public sealed record PersonaOptions
     public string? SecondaryText { get; init; }
     public string? TertiaryText { get; init; }
     public string? QuaternaryText { get; init; }
-    public AvatarOptions? Avatar { get; init; }         // 大きさは Persona の Size が決める
+    public AvatarOptions? Avatar { get; init; }         // 大きさは Persona の Size が決める。名前と在席は Avatar の設定が先
     public IReadOnlySignal<PresenceStatus>? Presence { get; init; }
     public IReadOnlySignal<bool>? OutOfOffice { get; init; }
     public bool PresenceOnly { get; init; }             // Presence が無いと ArgumentException

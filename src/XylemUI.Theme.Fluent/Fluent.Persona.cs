@@ -45,8 +45,8 @@ public static partial class Fluent
                 {
                     Name = avatar.Name ?? options.Name,
                     Size = PersonaAvatarSize(size),
-                    Presence = options.Presence ?? avatar.Presence,
-                    OutOfOffice = options.Presence is null ? avatar.OutOfOffice : options.OutOfOffice,
+                    Presence = avatar.Presence ?? options.Presence,
+                    OutOfOffice = avatar.Presence is null ? options.OutOfOffice : avatar.OutOfOffice,
                 }
             );
         }
