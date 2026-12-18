@@ -500,6 +500,8 @@ internal sealed partial class WindowInput
             pointer.Type = input.PointerType;
             pointer.Inside = false;
             pointer.Capture = default;
+
+            // Nothing to release: only the mouse takes the window's capture, and its slot, number 0, never ends.
             pointer.OsCaptured = false;
             pointer.ClickOrigin = default;
             pointer.Hit = default;
@@ -560,13 +562,7 @@ internal sealed partial class WindowInput
         if (!captured && !target.IsNone)
         {
             pointer.Capture = target;
-
-            // Win32 captures a touch and a pen in contact to the window by itself; only the mouse asks.
-            if (pointer.Type == PointerType.Mouse)
-            {
-                _platform.Capture();
-                pointer.OsCaptured = true;
-            }
+            TakeOsCapture(pointer);
         }
 
         if (input.Button == PointerButton.Left && !target.IsNone)
@@ -725,6 +721,17 @@ internal sealed partial class WindowInput
         }
 
         return pointer.Capture;
+    }
+
+    // Takes the window's capture for the mouse, which a release gives back (ReleaseOsCapture). Win32 captures a touch and a pen in
+    // contact to the window by itself; only the mouse asks.
+    private void TakeOsCapture(PointerState pointer)
+    {
+        if (pointer.Type == PointerType.Mouse)
+        {
+            _platform.Capture();
+            pointer.OsCaptured = true;
+        }
     }
 
     // Releases the window's capture of the mouse when the pointer's press took it, once.

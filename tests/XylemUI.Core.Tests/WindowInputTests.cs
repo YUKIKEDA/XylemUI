@@ -244,6 +244,37 @@ public sealed class WindowInputTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// The window's capture of the mouse is released once: an up or a capture lost that comes after the release gives nothing back
+    /// again (design §7).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A box (10, 10, 50 x 50) with a down handler; the window is 200 x 100.
+    ///
+    /// Steps:
+    /// - Press the left button at (20, 20); release there; release there again; report the capture lost.
+    ///
+    /// Expected:
+    /// - The platform captured once and released once.
+    /// </remarks>
+    [Fact]
+    public void Capture_AnUpOrACaptureLostAfterTheRelease_ReleasesNothingAgain() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            NodeHandle box = scene.Place(scene.Root, 10, 10, 50, 50);
+            scene.Tree.AddPointerHandler(box, PointerEventKind.Down, EventPhase.Bubble, (in PointerEvent _) => { });
+            scene.Draw();
+
+            scene.Press(20, 20);
+            scene.Release(20, 20);
+            scene.Release(20, 20);
+            scene.Send(PointerInputKind.CaptureLost, 0, 0, PointerButton.None, PointerButtons.None);
+
+            Assert.Equal((1, 1), (scene.Platform.Captures, scene.Platform.Releases));
+        });
+
+    /// <summary>
     /// Moving between nodes sends the leaves of the nodes left, innermost first, then the enters of the nodes entered, outermost
     /// first; the nodes both chains share get neither.
     /// </summary>
