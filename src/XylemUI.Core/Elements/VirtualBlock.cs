@@ -571,7 +571,7 @@ internal sealed class VirtualBlock<T, TKey> : IVirtualHost, IListSpliceListener
             // resolves against the width of the box's parent, as the layout resolves it.
             ref UiNode box = ref _tree.Nodes.GetRef(_box);
             float basis = box.Parent.IsNone ? 0 : _tree.Nodes.GetRef(box.Parent).Layout.Rect.Width;
-            float left = r.X - box.Layout.Style.Border.Left.ResolveOrZero(basis);
+            float left = r.X - box.Layout.Style.Border.Left.ResolveOrZero(basis) - box.Layout.Style.ScrollbarGutterLeft;
             float top = r.Y - box.Layout.Style.Border.Top.ResolveOrZero(basis);
             placed = style with
             {

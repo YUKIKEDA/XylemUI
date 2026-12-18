@@ -874,8 +874,9 @@ internal static partial class LayoutEngine
             : size;
     }
 
-    // Edges with the scrollbars' room added inside them: the vertical scrollbar's at the right, the horizontal one's at the bottom
-    // (Taffy's scrollbar gutter, left to right). A style with no room returns the edges as they are: the addition, not inlined
+    // Edges with the scrollbars' room added inside them: the vertical scrollbar's at the right, or at the left where the style puts
+    // it at the start (LayoutStyle.ScrollbarGutterAtStart, Taffy 0.15.1's block.rs lines 504 to 507 and flexbox.rs lines 530 to
+    // 531), and the horizontal one's at the bottom. A style with no room returns the edges as they are: the addition, not inlined
     // there, took 2.5 % of a width change of row L1a's percent scene (row V2).
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     private static Edges WithGutter(Edges edges, in LayoutStyle style)
@@ -886,7 +887,9 @@ internal static partial class LayoutEngine
         }
 
         Size gutter = style.ScrollbarGutter;
-        return new Edges(edges.Left, edges.Top, edges.Right + gutter.Width, edges.Bottom + gutter.Height);
+        return style.ScrollbarGutterAtStart
+            ? new Edges(edges.Left + gutter.Width, edges.Top, edges.Right, edges.Bottom + gutter.Height)
+            : new Edges(edges.Left, edges.Top, edges.Right + gutter.Width, edges.Bottom + gutter.Height);
     }
 
     // The padding and the border, which CSS resolves against the parent's width on every side.
