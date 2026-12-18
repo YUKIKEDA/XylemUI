@@ -3,13 +3,17 @@
   "isRoot": true,
   "tools": {
     "csharpier": {
-      "version": "1.4.2",
-      "commands": ["csharpier"],
+      "version": "1.4.3",
+      "commands": [
+        "csharpier"
+      ],
       "rollForward": false
     },
     "dotnet-trace": {
       "version": "10.0.750501",
-      "commands": ["dotnet-trace"],
+      "commands": [
+        "dotnet-trace"
+      ],
       "rollForward": false
     }
   }
