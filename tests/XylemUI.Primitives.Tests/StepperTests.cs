@@ -238,6 +238,35 @@ public sealed class StepperTests
     }
 
     /// <summary>
+    /// When the selected step leaves a stepper taken in order, the step after it whose tab is hidden is passed, and the next one is
+    /// selected though it cannot be reached: the reach does not limit the step selected in place of a key, and a hidden tab is not
+    /// chosen.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Steps "a" to "e", in order; the app selects "c"; "d"'s tab hidden by its style ("e" cannot be reached from "c").
+    ///
+    /// Steps:
+    /// - Remove "c"; read the selection.
+    ///
+    /// Expected:
+    /// - "e" ("d" without the check of the tab's own marks).
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Linear_InPlaceOfAKey_PassesAStepWhoseTabIsHidden()
+    {
+        await using Scene scene = await Scene.StartAsync(new StepperOptions<string>(), selected: "c");
+        NodeHandle d = scene.Steps["d"].Node;
+        scene.App.Tree.SetStyle(d, scene.App.Tree.Nodes.GetRef(d).Layout.Style with { Hidden = true });
+        _ = scene.App.PumpAndSettle();
+        scene.Items.Set(["a", "b", "d", "e"]);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal("e", scene.Selected.Peek());
+    }
+
+    /// <summary>
     /// Assistive technology reads the steps as a set of tabs that requires a selection, each step as a tab with its place, the
     /// selected one selected, a step that cannot be reached disabled, and a step that is done or in error described so; each content
     /// is the panel of its step, which controls it and names it. A change of a state changes the description.

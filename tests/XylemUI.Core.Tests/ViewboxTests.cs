@@ -150,11 +150,13 @@ public sealed class ViewboxTests(UiThreadFixture ui)
     ///
     /// Steps:
     /// - Mount both in a column; read the first viewbox's box. Focus the focusable box; run the frame. Bring the accessibility tree up to date.
+    ///   In a second scene, a box of 50 x 50 that scrolls a box 200 high; bring its accessibility tree up to date.
     ///
     /// Expected:
     /// - The first viewbox is 100 x 5 (its height from its width, as a flex item's cross size follows its main size) and scales by 0.25. Neither viewbox is a scroll container: the second has no scroll offset
     ///   after the focus (a scroll container would scroll to reveal the focused box, design §7), and the accessibility tree gives
-    ///   neither the scroll viewer role (which follows <see cref="LayoutStyle.IsScrollContainer"/>).
+    ///   neither the scroll viewer role (which follows <see cref="LayoutStyle.IsScrollContainer"/>): neither has a role, so neither
+    ///   has an accessibility node. The scrolling box of the second scene has a node, with the role.
     /// </remarks>
     [Fact]
     public void Clip_IsNoScrollContainer_AndShrinksInARow() =>
@@ -185,8 +187,15 @@ public sealed class ViewboxTests(UiThreadFixture ui)
             AccessibilityTree accessibility = scene.Tree.Accessibility;
             accessibility.Start();
             accessibility.Update();
-            Assert.NotEqual(SemanticsRole.ScrollViewer, accessibility.Find(first.Node)?.Role);
-            Assert.NotEqual(SemanticsRole.ScrollViewer, accessibility.Find(second.Node)?.Role);
+            Assert.Null(accessibility.Find(first.Node));
+            Assert.Null(accessibility.Find(second.Node));
+
+            using var control = new Scene();
+            Element scroller = default;
+            control.Mount(() => scroller = Box(Box().Height(200)).Overflow(Overflow.Scroll, Overflow.Scroll).Width(50).Height(50));
+            control.Tree.Accessibility.Start();
+            control.Tree.Accessibility.Update();
+            Assert.Equal(SemanticsRole.ScrollViewer, control.Tree.Accessibility.Find(scroller.Node)?.Role);
         });
 
     /// <summary>

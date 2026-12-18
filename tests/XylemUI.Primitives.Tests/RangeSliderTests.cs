@@ -182,6 +182,37 @@ public sealed class RangeSliderTests
     }
 
     /// <summary>
+    /// A change of the window's locale writes each thumb's value text again in the new locale, the values kept.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A headless app supporting English and German (CLDR en, de), the OS's language English: a range slider of 0 to 2,000 at
+    ///   1,000 to 1,234 with the step 1 and no value text.
+    ///
+    /// Steps:
+    /// - Read both thumbs' nodes; make the OS's language German and settle; read them again.
+    ///
+    /// Expected:
+    /// - "1,000" and "1,234", then "1.000" and "1.234".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Accessibility_LocaleChange_WritesTheValueTextsAgain()
+    {
+        await using Scene scene = await Scene.StartAsync(
+            Signal.Create(new SliderRange(1000, 1234)),
+            maximum: 2000,
+            headless: new HeadlessOptions { SupportedLocales = [CldrLocales.En, CldrLocales.De], SystemLocales = ["en"] }
+        );
+        (string?, string?) first = (scene.App.AccessibilityOf(scene.Start).Value, scene.App.AccessibilityOf(scene.End).Value);
+        scene.App.SetSystemLocales(["de"]);
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(("1,000", "1,234"), first);
+        Assert.Equal(("1.000", "1.234"), (scene.App.AccessibilityOf(scene.Start).Value, scene.App.AccessibilityOf(scene.End).Value));
+    }
+
+    /// <summary>
     /// The moves of a drag of either thumb allocate nothing in steady state, with the value tip shown. Opening the tip makes its
     /// content, so each press that opens it goes before the measured run.
     /// </summary>
@@ -267,47 +298,58 @@ public sealed class RangeSliderTests
 
         public int Ends => _ends.Value;
 
-        public static async Task<Scene> StartAsync(Signal<SliderRange> value, string? startName = null, string? name = null, bool tip = false)
+        public static async Task<Scene> StartAsync(
+            Signal<SliderRange> value,
+            string? startName = null,
+            string? name = null,
+            bool tip = false,
+            double maximum = 100,
+            HeadlessOptions? headless = null
+        )
         {
             Element before = default;
             Element start = default;
             Element end = default;
             var counter = new StrongBox<int>();
-            HeadlessApp app = await HeadlessApp.StartAsync(() =>
-            {
-                before = Box().Width(20).Height(20).Focusable();
-                Element slider = Slider(
-                    value,
-                    new SliderOptions
-                    {
-                        Step = 1,
-                        StartName = startName,
-                        ChangeEnd = () => counter.Value++,
-                        ValueTip = tip ? _ => Box().Width(30).Height(16) : null,
-                        Track = () => Box().Width(200).Height(20),
-                        Thumb = thumb =>
-                        {
-                            Element made = Box().Width(20).Height(20);
-                            if (thumb == SliderThumb.Start)
-                            {
-                                start = made;
-                            }
-                            else
-                            {
-                                end = made;
-                            }
-
-                            return made;
-                        },
-                    }
-                );
-                if (name is not null)
+            HeadlessApp app = await HeadlessApp.StartAsync(
+                () =>
                 {
-                    _ = slider.Accessible(new AccessibilityInfo { Name = name });
-                }
+                    before = Box().Width(20).Height(20).Focusable();
+                    Element slider = Slider(
+                        value,
+                        new SliderOptions
+                        {
+                            Step = 1,
+                            Maximum = maximum,
+                            StartName = startName,
+                            ChangeEnd = () => counter.Value++,
+                            ValueTip = tip ? _ => Box().Width(30).Height(16) : null,
+                            Track = () => Box().Width(200).Height(20),
+                            Thumb = thumb =>
+                            {
+                                Element made = Box().Width(20).Height(20);
+                                if (thumb == SliderThumb.Start)
+                                {
+                                    start = made;
+                                }
+                                else
+                                {
+                                    end = made;
+                                }
 
-                return Column(before, Row(slider));
-            });
+                                return made;
+                            },
+                        }
+                    );
+                    if (name is not null)
+                    {
+                        _ = slider.Accessible(new AccessibilityInfo { Name = name });
+                    }
+
+                    return Column(before, Row(slider));
+                },
+                headless
+            );
             _ = app.PumpAndSettle();
             return new Scene(app, before, start, end, counter);
         }

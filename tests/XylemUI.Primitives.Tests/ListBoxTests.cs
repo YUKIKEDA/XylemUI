@@ -898,10 +898,11 @@ public sealed partial class ListBoxTests
             bool groups = false,
             float paddingRight = 0,
             bool horizontal = false,
-            int groupItems = 10
+            int groupItems = 10,
+            IEqualityComparer<IReadOnlyList<string>>? itemsComparer = null
         )
         {
-            var list = Signal.Create<IReadOnlyList<string>>(items ?? [.. Enumerable.Range(0, 100).Select(i => $"i{i}")]);
+            var list = Signal.Create<IReadOnlyList<string>>(items ?? [.. Enumerable.Range(0, 100).Select(i => $"i{i}")], itemsComparer);
             var scene = new Scene(list, new SelectionModel<string>(mode)) { _horizontal = horizontal };
             if (horizontal)
             {

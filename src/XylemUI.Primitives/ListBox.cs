@@ -97,8 +97,10 @@ public sealed record ListBoxOptions<T, TKey>
     /// meanwhile the rows between move aside by the dragged row's length and the dragged row shows at the place, by a transform the
     /// list writes on the rows (a look's own transform on a row is replaced while it moves); released outside the list, nothing
     /// moves. Alt and the up or the down arrow (the left or the right arrow in a horizontal list) move them one place past the row
-    /// before or after them; a move that would leave the order as it is asks nothing. The list of keys is the list's own, read during
-    /// the call: copy it to keep it. A list made with groups does not move its rows.
+    /// before or after them; a move that would leave the order as it is asks nothing. After a move by the keys, the focused row is
+    /// brought into view only when the app writes the items inside the call; items written later (after a confirmation, or from a
+    /// task) move the rows without bringing the focused one into view. The list of keys is the list's own, read during the call:
+    /// copy it to keep it. A list made with groups does not move its rows.
     /// </summary>
     public Action<IReadOnlyList<TKey>, MoveTarget<TKey>>? OnMove { get; init; }
 
@@ -244,6 +246,7 @@ public static partial class Primitive
         private NodeHandle _box;
         private IReadOnlyList<T> _items = [];
         private ulong _seenVersion;
+        private ulong _seenItemsVersion;
         private int _typedLength;
         private long _typedAt;
 
@@ -445,6 +448,7 @@ public static partial class Primitive
             IReadOnlyList<T> list = items.Get();
             TakeItems(list);
             _items = list;
+            _seenItemsVersion = ItemsVersion();
             if (!KeepsIndex)
             {
                 // A list signal keeps the index of each key; the keys its splices removed in the batch, and did not put back, leave
@@ -1054,8 +1058,15 @@ public static partial class Primitive
 
         private bool HasKey(TKey k) => TryIndexOf(k, out _);
 
-        // Whether the items are the ones the list read last: the version of a list signal, which stays the same object.
-        private bool ItemsUnchanged() => _spliced is { } spliced ? spliced.Version == _seenVersion : ReferenceEquals(items.Get(), _items);
+        // Whether the items are the ones the list read last: the version of a list signal, which stays the same object; else the same
+        // list at the same version of the signal, since a signal with a comparer that lets it notify can be set again with the list it
+        // holds, changed in place.
+        private bool ItemsUnchanged() =>
+            _spliced is { } spliced ? spliced.Version == _seenVersion : ReferenceEquals(items.Get(), _items) && ItemsVersion() == _seenItemsVersion;
+
+        // The version of the items' signal (ReactiveNode.Version), or 0 for a signal of the app's own type, which only the list it
+        // gives tells apart.
+        private ulong ItemsVersion() => items is ReactiveNode node ? node.Version : 0;
 
         /// <inheritdoc/>
         void IListSpliceListener.Removing(int start, int count)
