@@ -225,6 +225,7 @@ internal static class AnnotatedBarCost
                 _ = Wheel(i, out _);
             }
 
+            EndBackgroundCollection();
             _layouts = 0;
             long bytes = 0;
             long input = 0;
@@ -249,6 +250,16 @@ internal static class AnnotatedBarCost
             report.Number(name + "_first_allocating_frame", first);
         }
 
+        // Ends a background collection the setup's garbage started, untimed, before a window that counts bytes: the end of its mark
+        // empties the thread's allocation context and counts the unused rest as allocated, up to about 8 KB in one frame that
+        // allocated nothing (Issue #332, `.cursor/rules/bench.mdc`). Without it, the first window counted 3,120 to 7,424 bytes in one
+        // frame in up to 6 runs of 8, at a different node each time; with concurrent GC off, in none of 8.
+        private static void EndBackgroundCollection()
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+        }
+
         // A wheel over the content and its frame: the bytes of both, and of the input alone.
         private long Wheel(int i, out long input)
         {
@@ -268,6 +279,7 @@ internal static class AnnotatedBarCost
                 _ = Move(i);
             }
 
+            EndBackgroundCollection();
             int made = _made;
             _layouts = 0;
             long bytes = 0;
