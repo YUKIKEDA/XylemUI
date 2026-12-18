@@ -18,7 +18,6 @@
 //
 // --zip reads that file in place of the download (its SHA-256 is checked all the same), --lock reads the cldr-json line from that
 // file, and --out writes under that directory, at the same paths relative to it as under the repository.
-using System.Security.Cryptography;
 using System.Text;
 using XylemUI.Tools.CldrTableGen;
 
@@ -168,7 +167,7 @@ static string FindRoot()
 }
 
 // The zip of the lock, downloaded into vendor/.cache once (as tools/UnicodeTableGen keeps UCD.zip). Each URL of the line is tried in
-// turn, as vendor/build.ps1 does; a cached file whose SHA-256 is not the lock's is downloaded again.
+// turn (ZipDownload); a cached file whose SHA-256 is not the lock's is downloaded again.
 static async Task<byte[]> Download(string root, PinnedRelease release)
 {
     string cache = Path.Combine(root, "vendor", ".cache");
@@ -186,36 +185,8 @@ static async Task<byte[]> Download(string root, PinnedRelease release)
     }
 
     using var client = new HttpClient();
-    foreach (string url in release.Urls)
-    {
-        Console.WriteLine("download " + url);
-        byte[] bytes;
-        try
-        {
-            bytes = await client.GetByteArrayAsync(new Uri(url));
-        }
-        catch (HttpRequestException exception)
-        {
-            Console.WriteLine("    failed: " + exception.Message);
-            continue;
-        }
-        catch (TaskCanceledException exception) when (exception.InnerException is TimeoutException)
-        {
-            // HttpClient's timeout (100 seconds by default) ends the request with a TaskCanceledException whose inner exception is a
-            // TimeoutException: that is what the documentation of HttpClient.Timeout says for .NET 5 and later, not seen in a run
-            // here. Nothing else cancels the request, so the next URL is tried.
-            Console.WriteLine("    timed out: " + exception.Message);
-            continue;
-        }
-
-        if (release.Matches(bytes))
-        {
-            await File.WriteAllBytesAsync(path, bytes);
-            return bytes;
-        }
-
-        Console.WriteLine("    SHA-256 " + Convert.ToHexStringLower(SHA256.HashData(bytes)) + " is not the lock's");
-    }
-
-    throw new InvalidDataException("No URL of the cldr-json line gave the zip with its SHA-256.");
+    byte[] bytes = await ZipDownload.FirstMatching(release.Urls, client.GetByteArrayAsync, release.Matches, Console.Out)
+        ?? throw new InvalidDataException("No URL of the cldr-json line gave the zip with its SHA-256.");
+    await File.WriteAllBytesAsync(path, bytes);
+    return bytes;
 }
