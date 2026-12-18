@@ -4,7 +4,9 @@ namespace XylemUI.Theme.Fluent;
 
 /// <summary>
 /// What an app sets of a Fluent scroll bar's look (design §13.1, "The scroll group"). A value that is set wins over the theme's in
-/// every state, also after the theme changes; <see langword="null"/> takes the theme's. The bar's states still fade the colors.
+/// every state but disabled, also after the theme changes; <see langword="null"/> takes the theme's. A disabled bar takes the
+/// theme's disabled colors, as WinUI's Disabled visual state puts its own brushes over the ones an app gives. The bar's states still
+/// fade the colors.
 /// </summary>
 public sealed record ScrollBarStyle
 {

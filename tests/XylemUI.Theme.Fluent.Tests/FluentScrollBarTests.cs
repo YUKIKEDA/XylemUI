@@ -178,6 +178,141 @@ public sealed class FluentScrollBarTests
     }
 
     /// <summary>
+    /// Disabled, the thumb, the track, and the arrows take the theme's disabled colors, also over the colors the app sets, as WinUI's
+    /// Disabled visual state puts its brushes over the app's: GrayText and Window in high contrast; light, the thumb
+    /// ControlStrongFillColorDisabled (#51000000) over the track #F9F9F9.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A disabled scroll view 200 x 200 over a box 800 high with the Fluent bars that always show (expanded, with the track and
+    ///   the arrows), whose style sets the thumb and the arrows red and the track blue; in Windows' black high-contrast theme, and
+    ///   light.
+    ///
+    /// Steps:
+    /// - Pump 100 ms; read the thumb (194, 30), the track below it (194, 150), and the pixels of the lower arrow's room (x 188 to
+    ///   199, y 188 to 195) that are not the track's.
+    ///
+    /// Expected:
+    /// - High contrast: the thumb GrayText, the track Window, and the arrow's pixels gray (GrayText over Window), GrayText among
+    ///   them. Light: the thumb #AAAAAA
+    ///   within 1 (#51000000 over #F9F9F9), the track #F9F9F9.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Disabled_TakesTheThemesColors_OverTheAppsStyle()
+    {
+        var style = new ScrollBarStyle
+        {
+            Thumb = Color.FromRgb(0xFF0000),
+            Track = Color.FromRgb(0x0000FF),
+            Arrow = Color.FromRgb(0xFF0000),
+        };
+        (Color Thumb, Color Track, Color[] Arrow) contrast;
+        await using (
+            HeadlessApp app = await StartBarAsync(
+                new SystemAppearance(ColorScheme.Dark, true, null, Black),
+                style: style,
+                visibility: ScrollBarVisibility.Always,
+                disabled: true
+            )
+        )
+        {
+            contrast = ReadDisabled(app);
+        }
+
+        (Color Thumb, Color Track, Color[] Arrow) light;
+        await using (HeadlessApp app = await StartBarAsync(Light, style: style, visibility: ScrollBarVisibility.Always, disabled: true))
+        {
+            light = ReadDisabled(app);
+        }
+
+        Assert.Equal((Black.GrayText, Black.Window), (contrast.Thumb, contrast.Track));
+        Assert.Contains(Black.GrayText, contrast.Arrow);
+        Assert.All(contrast.Arrow, static pixel => Assert.Equal((pixel.R, pixel.R), (pixel.G, pixel.B)));
+        Assert.InRange(light.Thumb.R, 0xA9, 0xAB);
+        Assert.Equal((light.Thumb.R, light.Thumb.R), (light.Thumb.G, light.Thumb.B));
+        Assert.Equal(Color.FromRgb(0xF9F9F9), light.Track);
+    }
+
+    /// <summary>
+    /// A pressed arrow draws its caret at 0.875 of its size (ScrollBarButtonArrowScalePressed): its ink is 0.875² of the caret's
+    /// under the pointer, which has the same color.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A scroll view 200 x 200 over a box 800 high with the Fluent bars that always show, light.
+    ///
+    /// Steps:
+    /// - Move the mouse onto the lower arrow (194, 192); pump 100 ms; sum the darkness of the arrow's room (x 188 to 199, y 188 to
+    ///   199) against the track #F9F9F9. Press; pump a frame; sum again; release.
+    ///
+    /// Expected:
+    /// - The pressed sum is between 0.70 and 0.83 of the hovered one (0.875² is 0.766).
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Arrow_Pressed_DrawsItsCaretAtSevenEighths()
+    {
+        await using HeadlessApp app = await StartBarAsync(Light, visibility: ScrollBarVisibility.Always);
+        app.Pointer.Move(194, 192);
+        Frames(app, 100);
+        int hovered = ArrowInk(app);
+        app.Pointer.Down();
+        app.Pump(16 * Ms);
+        int pressed = ArrowInk(app);
+        app.Pointer.Up();
+        _ = app.PumpAndSettle();
+
+        Assert.InRange((double)pressed / hovered, 0.70, 0.83);
+    }
+
+    /// <summary>
+    /// A horizontal bar draws its thumb across the other axis as the vertical one does: thin, 2 pixels 3 from the bar's outer
+    /// edge; expanded, 6 in its middle.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A scroll view 200 x 200 over a box 800 wide that scrolls across, with the Fluent bars that hide, light.
+    ///
+    /// Steps:
+    /// - Move the mouse over the content; pump 100 ms; read the column at x 50 across the bar (y 188 to 199), the rows that differ
+    ///   from the bar's first row. Move the mouse onto the bar (50, 194); pump 1 s; read again.
+    ///
+    /// Expected:
+    /// - Thin: y 195 and 196. Expanded: y 191 to 196.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Thumb_Horizontal_IsTwoPixelsThin_AndSixExpanded()
+    {
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                ScrollView(Box().Width(800).Height(200), new ScrollState())
+                    .Overflow(Overflow.Scroll, Overflow.Visible)
+                    .Width(200)
+                    .Height(200)
+                    .ScrollBars(Fluent.ScrollBarOptions(ScrollBarVisibility.AutoHide)),
+            Options(Light) with
+            {
+                Width = 200,
+                Height = 200,
+                Renderer = () => new WarpRenderer(),
+            }
+        );
+        app.Pointer.Move(100, 50);
+        Frames(app, 100);
+        int[] thin = ThumbRows(app, 50);
+
+        app.Pointer.Move(50, 194);
+        Frames(app, 1_000);
+        int[] expanded = ThumbRows(app, 50);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal([195, 196], thin);
+        Assert.Equal([191, 192, 193, 194, 195, 196], expanded);
+    }
+
+    /// <summary>
     /// The three states of the Fluent bars match their goldens in each variant.
     /// </summary>
     /// <remarks>
@@ -239,14 +374,21 @@ public sealed class FluentScrollBarTests
         _ = app.PumpAndSettle();
     }
 
-    // A wrapped app with WARP of a scroll view 200 x 200 over a box 800 high, with the Fluent bars that hide.
-    private static Task<HeadlessApp> StartBarAsync(SystemAppearance os, bool reduceMotion = false, ScrollBarStyle? style = null) =>
+    // A wrapped app with WARP of a scroll view 200 x 200 over a box 800 high, with the Fluent bars that hide unless it says.
+    private static Task<HeadlessApp> StartBarAsync(
+        SystemAppearance os,
+        bool reduceMotion = false,
+        ScrollBarStyle? style = null,
+        ScrollBarVisibility visibility = ScrollBarVisibility.AutoHide,
+        bool disabled = false
+    ) =>
         HeadlessApp.StartAsync(
             () =>
                 ScrollView(Box().Height(800), new ScrollState())
                     .Width(200)
                     .Height(200)
-                    .ScrollBars(Fluent.ScrollBarOptions(ScrollBarVisibility.AutoHide, style)),
+                    .Disabled(disabled)
+                    .ScrollBars(Fluent.ScrollBarOptions(visibility, style)),
             Options(os) with
             {
                 Width = 200,
@@ -280,6 +422,64 @@ public sealed class FluentScrollBarTests
         }
 
         return [.. columns];
+    }
+
+    // The rows of the horizontal bar (y 188 to 199) whose pixel in the column differs from the bar's first row: the thumb's fill.
+    private static int[] ThumbRows(HeadlessApp app, int x)
+    {
+        Color[] pixels = app.Capture(out int width, out _);
+        Color first = pixels[(188 * width) + x];
+        var rows = new List<int>();
+        for (int y = 189; y < 200; y++)
+        {
+            if (pixels[(y * width) + x] != first)
+            {
+                rows.Add(y);
+            }
+        }
+
+        return [.. rows];
+    }
+
+    // The darkness of the lower arrow's room (x 188 to 199, y 188 to 199) against the light track, summed over its channels.
+    private static int ArrowInk(HeadlessApp app)
+    {
+        Color[] pixels = app.Capture(out int width, out _);
+        int ink = 0;
+        for (int y = 188; y < 200; y++)
+        {
+            for (int x = 188; x < 200; x++)
+            {
+                Color pixel = pixels[(y * width) + x];
+                ink += (3 * 0xF9) - pixel.R - pixel.G - pixel.B;
+            }
+        }
+
+        return ink;
+    }
+
+    // Reads a disabled bar that always shows: its thumb, its track below the thumb, and the pixels of the lower arrow's room before
+    // the end's margin that are not the track's.
+    private static (Color Thumb, Color Track, Color[] Arrow) ReadDisabled(HeadlessApp app)
+    {
+        Frames(app, 100);
+        Color[] pixels = app.Capture(out int width, out _);
+        Color track = pixels[(150 * width) + 194];
+        var arrow = new List<Color>();
+        for (int y = 188; y < 196; y++)
+        {
+            for (int x = 188; x < 200; x++)
+            {
+                Color pixel = pixels[(y * width) + x];
+                if (pixel != track)
+                {
+                    arrow.Add(pixel);
+                }
+            }
+        }
+
+        _ = app.PumpAndSettle();
+        return (pixels[(30 * width) + 194], track, [.. arrow]);
     }
 
     // Expands the bar with the mouse over its track below the thumb; reads the thumb and the track beside it, then the thumb under
