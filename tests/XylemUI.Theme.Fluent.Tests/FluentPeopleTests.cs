@@ -767,8 +767,9 @@ public sealed class FluentPeopleTests
     /// <remarks>
     /// Preconditions:
     /// - A wrapped app, light, of an avatar with an activity signal at Active and the ring and shadow look, pumped. The activity
-    ///   goes between Active and Unset, which moves the ring and the shadow and their opacity but not the avatar's scale: the
-    ///   scale's frames scale the initials' text, which this test does not measure.
+    ///   goes between Active and Unset, which moves the ring and the shadow and their opacity but not the avatar's scale. The
+    ///   inactive shrink is left out until row R13 (Issue #1397): text under a moving scale adds a glyph to the atlas for each
+    ///   scale, so those frames allocate.
     ///
     /// Steps:
     /// - Under <c>PerformanceAssert.DoesNotAllocate</c>, 100 runs: before each, unmeasured, set the other of Active and Unset and
