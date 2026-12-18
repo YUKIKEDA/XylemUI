@@ -525,8 +525,9 @@ public sealed unsafe class ClipOutRenderTests(UiThreadFixture ui)
         );
 
     /// <summary>
-    /// A shadow or a shape drawn alone outside every state, before the draw of a state of each kind (a shape's, an image's, a
-    /// ClearType run's, a curve's), is drawn in that state's draw with the pixels it has outside states.
+    /// A shape or a shadow drawn alone outside every state, before the draw of a state of each kind (a shape's, a solid rectangle's,
+    /// a faded shape's, an image's, a ClearType run's, a grayscale run's, a curve's, a shadow's), is drawn in that state's draw with
+    /// the pixels it has outside states.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -534,24 +535,45 @@ public sealed unsafe class ClipOutRenderTests(UiThreadFixture ui)
     ///   four colors, and a display list at scale 1.
     ///
     /// Steps:
-    /// - Two frames of three avatars at x = 10, 80, and 150, y = 40. Each avatar is drawn in the cut-out (x + 21, 61, 12, 12) of
-    ///   radius 6: for "shadow" a filled circle (x, 40, 32, 32) of radius 16, for "image" the image at (x, 40, 32, 32), and for
-    ///   "text" "AB" in ClearType, 20 px, at (x + 4, 64), and for "curve" the ellipse at (x + 16, 56) of radii 16. After the pop comes the badge (x + 22, 62, 10, 10) of radius 5: for
-    ///   "shadow" its shadow (offset (0, 1), blur 3) alone, else the filled circle. The first frame draws a paper square
-    ///   (230, 110, 1, 1) after each badge, so no badge is the last draw before a state's; the second draws the three squares last.
-    ///   Read every pixel of (0, 0, 240, 120) and the shapes taken into a state's draw.
+    /// - Two frames of three avatars at x = 10, 80, and 150, y = 40.
+    /// - Each avatar pushes the cut-out (x + 21, 61, 12, 12) of radius 6 and draws, by `next`:
+    ///   - "shape": a filled circle (x, 40, 32, 32) of radius 16;
+    ///   - "rect": the solid rectangle (x, 40, 32, 32);
+    ///   - "faded": the circle in opacity 0.5;
+    ///   - "image": the image at (x, 40, 32, 32);
+    ///   - "cleartype" and "gray": "AB", 20 px, at (x + 4, 64), in ClearType or grayscale;
+    ///   - "curve": the ellipse at (x + 16, 56) of radii 16;
+    ///   - "shadow": the circle's shadow (offset (0, 2), blur 4).
+    /// - After the pop comes the badge (x + 22, 62, 10, 10) of radius 5, by `lone`: the filled circle ("shape") or its shadow
+    ///   (offset (0, 1), blur 3) alone ("shadow").
+    /// - The first frame draws a paper square (230, 110, 1, 1) after each badge, so that no badge is the last draw before a state's.
+    ///   The second draws the three squares last.
+    /// - Read every pixel of (0, 0, 240, 120) and the shapes taken into a state's draw.
     ///
     /// Expected:
-    /// - Each pixel of the two frames is the same, each channel within 1. The first frame takes no shape in; the second takes in
-    ///   the first two badges (the last is followed by no state).
+    /// - Each pixel of the two frames is the same, each channel within 1.
+    /// - The first frame takes no shape in; the second takes in the first two badges (the last is followed by no state).
     /// </remarks>
-    /// <param name="next">The kind of the avatars: "shadow", "image", "text", or "curve".</param>
+    /// <param name="lone">The badge drawn alone outside the states: "shape" or "shadow".</param>
+    /// <param name="next">The kind of the state's draw after the badge.</param>
     [Theory]
-    [InlineData("shadow")]
-    [InlineData("image")]
-    [InlineData("text")]
-    [InlineData("curve")]
-    public void Lone_BeforeEachKindOfStateDraw_KeepsItsPixels(string next) =>
+    [InlineData("shape", "shape")]
+    [InlineData("shape", "rect")]
+    [InlineData("shape", "faded")]
+    [InlineData("shape", "image")]
+    [InlineData("shape", "cleartype")]
+    [InlineData("shape", "gray")]
+    [InlineData("shape", "curve")]
+    [InlineData("shape", "shadow")]
+    [InlineData("shadow", "shape")]
+    [InlineData("shadow", "rect")]
+    [InlineData("shadow", "faded")]
+    [InlineData("shadow", "image")]
+    [InlineData("shadow", "cleartype")]
+    [InlineData("shadow", "gray")]
+    [InlineData("shadow", "curve")]
+    [InlineData("shadow", "shadow")]
+    public void Lone_BeforeEachKindOfStateDraw_KeepsItsPixels(string lone, string next) =>
         ui.Invoke(() =>
         {
             using D3D11Renderer renderer = D3D11Renderer.CreateOffscreen(240, 120);
@@ -580,14 +602,28 @@ public sealed unsafe class ClipOutRenderTests(UiThreadFixture ui)
                     list.PushClipOut(x + 21, 61, 12, 12, new CornerRadii(6));
                     switch (next)
                     {
+                        case "rect":
+                            list.FillRect(x, 40, 32, 32, Ink);
+                            break;
+                        case "faded":
+                            list.PushOpacity(0.5f);
+                            list.FillRect(x, 40, 32, 32, new Paint(Ink), new CornerRadii(16));
+                            list.Pop();
+                            break;
                         case "image":
                             list.DrawImage(x, 40, 32, 32, image, new Vector4(0, 0, 32, 32));
                             break;
-                        case "text":
+                        case "cleartype":
                             _ = list.DrawText(initials, font, 20, atlas, x + 4, 64, Ink, GlyphCoverage.Rgb);
+                            break;
+                        case "gray":
+                            _ = list.DrawText(initials, font, 20, atlas, x + 4, 64, Ink, GlyphCoverage.Gray);
                             break;
                         case "curve":
                             list.FillEllipse(x + 16, 56, 16, 16, new Paint(Ink));
+                            break;
+                        case "shadow":
+                            list.DrawShadow(x, 40, 32, 32, new CornerRadii(16), new BoxShadow(Ink, new Vector2(0, 2), 4));
                             break;
                         default:
                             list.FillRect(x, 40, 32, 32, new Paint(Ink), new CornerRadii(16));
@@ -595,7 +631,7 @@ public sealed unsafe class ClipOutRenderTests(UiThreadFixture ui)
                     }
 
                     list.Pop();
-                    if (next == "shadow")
+                    if (lone == "shadow")
                     {
                         list.DrawShadow(x + 22, 62, 10, 10, new CornerRadii(5), new BoxShadow(HalfRed, new Vector2(0, 1), 3));
                     }

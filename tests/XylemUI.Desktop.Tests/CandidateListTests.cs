@@ -878,6 +878,7 @@ public sealed class CandidateListTests
         Rect field = list.App.Frames.WindowBox(list.Field.Node);
 
         Assert.Equal(new Rect(field.X, 100, frame.Width, 200), frame);
+        Assert.True(frame.Y <= field.Y && frame.Y + frame.Height >= field.Y + field.Height, $"The frame {frame}, the field {field}.");
     }
 
     /// <summary>

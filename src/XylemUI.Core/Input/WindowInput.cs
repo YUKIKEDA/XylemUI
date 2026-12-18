@@ -500,6 +500,9 @@ internal sealed partial class WindowInput
             pointer.Type = input.PointerType;
             pointer.Inside = false;
             pointer.Capture = default;
+
+            // Nothing to release: only the mouse takes the window's capture, and its slot, number 0, never ends.
+            pointer.OsCaptured = false;
             pointer.ClickOrigin = default;
             pointer.Hit = default;
             pointer.HoveredCount = 0;
@@ -559,12 +562,7 @@ internal sealed partial class WindowInput
         if (!captured && !target.IsNone)
         {
             pointer.Capture = target;
-
-            // Win32 captures a touch and a pen in contact to the window by itself; only the mouse asks.
-            if (pointer.Type == PointerType.Mouse)
-            {
-                _platform.Capture();
-            }
+            TakeOsCapture(pointer);
         }
 
         if (input.Button == PointerButton.Left && !target.IsNone)
@@ -616,16 +614,18 @@ internal sealed partial class WindowInput
             EndDrag(pointer, input, fling: true);
         }
 
-        if (input.Buttons == PointerButtons.None && !pointer.Capture.IsNone)
+        // The capture ends when every button is up (design §7), also when its node gave it up before (`PointerEvent.Capture(null)`,
+        // a control disabled mid-drag): the window's capture was taken at the press and is released here.
+        if (input.Buttons == PointerButtons.None)
         {
-            pointer.Capture = default;
-            if (pointer.Type == PointerType.Mouse)
+            ReleaseOsCapture(pointer);
+            if (!pointer.Capture.IsNone)
             {
-                _platform.ReleaseCapture();
-            }
+                pointer.Capture = default;
 
-            // The hover followed the capture until now.
-            UpdateHover(pointer, input);
+                // The hover followed the capture until now.
+                UpdateHover(pointer, input);
+            }
         }
     }
 
@@ -675,6 +675,9 @@ internal sealed partial class WindowInput
 
         NodeHandle captured = CapturedNode(pointer);
         pointer.Capture = default;
+
+        // The window no longer holds the capture: the OS took it, or the caller released it before.
+        pointer.OsCaptured = false;
         pointer.ClickOrigin = default;
         pointer.Pressing = false;
         pointer.PressedLink = -1;
@@ -714,13 +717,31 @@ internal sealed partial class WindowInput
         if (!pointer.Capture.IsNone && !_tree.Nodes.IsAlive(pointer.Capture))
         {
             pointer.Capture = default;
-            if (pointer.Type == PointerType.Mouse)
-            {
-                _platform.ReleaseCapture();
-            }
+            ReleaseOsCapture(pointer);
         }
 
         return pointer.Capture;
+    }
+
+    // Takes the window's capture for the mouse, which a release gives back (ReleaseOsCapture). Win32 captures a touch and a pen in
+    // contact to the window by itself; only the mouse asks.
+    private void TakeOsCapture(PointerState pointer)
+    {
+        if (pointer.Type == PointerType.Mouse)
+        {
+            _platform.Capture();
+            pointer.OsCaptured = true;
+        }
+    }
+
+    // Releases the window's capture of the mouse when the pointer's press took it, once.
+    private void ReleaseOsCapture(PointerState pointer)
+    {
+        if (pointer.OsCaptured)
+        {
+            pointer.OsCaptured = false;
+            _platform.ReleaseCapture();
+        }
     }
 
     // Tests the position, and changes the pointer's hover to the node hit and its ancestors; while captured, to the capture's node
@@ -1008,11 +1029,7 @@ internal sealed partial class WindowInput
                 NodeHandle captured = pointer.Live ? CapturedNode(pointer) : default;
                 if (!captured.IsNone && _tree.Popups.PopupContaining(captured)?.Root != modalRoot)
                 {
-                    if (pointer.Type == PointerType.Mouse)
-                    {
-                        _platform.ReleaseCapture();
-                    }
-
+                    ReleaseOsCapture(pointer);
                     CaptureLost(pointer, pointer.Last);
                 }
             }
@@ -1669,6 +1686,10 @@ internal sealed partial class WindowInput
         public PointerType Type;
         public bool Inside;
         public NodeHandle Capture;
+
+        // Whether the window holds the OS capture for this pointer (the mouse's press took it): it is released when every button is
+        // up, whether or not a node still holds the capture, and never twice.
+        public bool OsCaptured;
         public NodeHandle ClickOrigin;
         public NodeHandle Hit;
         public PointerInput Last;

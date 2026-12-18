@@ -11,10 +11,13 @@ namespace XylemUI;
 /// <param name="Color">The color of the ring.</param>
 /// <param name="Width">The width of the ring, in logical pixels; a width of 0 or less draws nothing. A <see cref="PaintStyle"/> keeps it
 /// as a <see cref="Half"/>, which holds a whole or half pixel exactly.</param>
-/// <param name="Inside">The color of a second ring of the same width just inside the first; <see langword="null"/> for none. Two
-/// colors keep the ring seen on a face of either (design §13.1, "ハイコントラストのフォーカス": high contrast's focus indicator on a
-/// face of Highlight and on one of HighlightText).</param>
-public readonly record struct InnerRing(Color Color, float Width, Color? Inside = null)
+/// <param name="Inside">The color of a second ring just inside the first; <see langword="null"/> for none. Two colors keep the ring
+/// seen on a face of either (design §13.1, "ハイコントラストのフォーカス": high contrast's focus indicator on a face of Highlight and
+/// on one of HighlightText).</param>
+/// <param name="InsideWidth">The width of the second ring, in logical pixels; <see langword="null"/> for <paramref name="Width"/>. Fluent's
+/// circular tab draws its outer ring 2 wide and its inner one 1 wide (design §13.1, "円の形のタブの内側の輪"). A
+/// <see cref="PaintStyle"/> keeps it as a <see cref="Half"/>, as it keeps <paramref name="Width"/>.</param>
+public readonly record struct InnerRing(Color Color, float Width, Color? Inside = null, float? InsideWidth = null)
 {
     /// <inheritdoc/>
     public override string ToString()

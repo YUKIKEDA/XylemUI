@@ -2875,9 +2875,18 @@ internal sealed partial class UiTree
     /// </summary>
     /// <param name="node">The node.</param>
     /// <param name="style">The layout style.</param>
+    /// <exception cref="ArgumentException">
+    /// The node hides the children that do not fit (<see cref="ElementExtensions.OverflowItems"/>), and the style is not a flex
+    /// container, or it wraps its children.
+    /// </exception>
     public void SetStyle(NodeHandle node, LayoutStyle style)
     {
         ref UiNode n = ref Nodes.GetRef(node);
+        if (n.IsOverflowRow)
+        {
+            CheckOverflowRowStyle(in style, nameof(style));
+        }
+
         if (!n.Parent.IsNone && n.Layout.Style.IsInFlow != style.IsInFlow)
         {
             Nodes.GetRef(n.Parent).Layout.OutOfFlowChildren += style.IsInFlow ? -1 : 1;
@@ -2885,11 +2894,7 @@ internal sealed partial class UiTree
 
         ref UiNode changed = ref Nodes.GetRef(node);
         bool hides = style.Hidden && !changed.Layout.Style.Hidden;
-        if (style.Hidden != changed.Layout.Style.Hidden)
-        {
-            Actions.OrderChanged();
-        }
-
+        bool orderChanges = style.Hidden != changed.Layout.Style.Hidden;
         changed.Layout.Style = style;
         changed.Layout.UsesPercentOfParentWidth = style.UsesPercentOfParentWidth;
         changed.Layout.UsesPercentOfParentHeight = style.UsesPercentOfParentHeight;
@@ -2914,6 +2919,13 @@ internal sealed partial class UiTree
         if (hides)
         {
             Focus.Lose(node);
+        }
+
+        // A move of the focus has a node more or fewer to go to (FocusActions). It is told once the style is in place: a part's effect
+        // that tracks the order runs at once and reads whether the node is hidden (the stop of Tab in a radio group, for one).
+        if (orderChanges)
+        {
+            Actions.OrderChanged();
         }
     }
 

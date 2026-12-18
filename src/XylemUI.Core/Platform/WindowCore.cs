@@ -11,10 +11,10 @@ namespace XylemUI;
 /// and the app tier's settings (<see cref="IPlatformSettings"/>).
 /// </summary>
 /// <remarks>
-/// It belongs to the UI thread. A host makes it, then calls <see cref="Connect"/> once, then <see cref="Mount"/> once; the order
-/// in which the host makes its own parts around these calls is its own (design §6.0, "The order of creation"). From
-/// <see cref="Connect"/> on it owns the window and the atlas, and disposes them with itself. It follows the settings' changes from
-/// <see cref="Connect"/> until the root is disposed; the settings are the app's, and outlive it.
+/// It belongs to the UI thread. A host makes it, then calls <see cref="Connect"/> once, then <see cref="Mount"/> once, and a call
+/// out of that order throws; the order in which the host makes its own parts around these calls is its own (design §6.0, "The
+/// order of creation"). From <see cref="Connect"/> on it owns the window and the atlas, and disposes them with itself. It follows
+/// the settings' changes from <see cref="Connect"/> until the root is disposed; the settings are the app's, and outlive it.
 /// </remarks>
 internal sealed class WindowCore : IDisposable
 {
@@ -115,7 +115,8 @@ internal sealed class WindowCore : IDisposable
     /// its title bar, and whether it is active and maximized now; then gives the tree the window's input method
     /// and the OS's settings now, less motion and the text fields' settings, follows the settings' changes from here on, and paints
     /// what the window's surface is told from here on. The frames ask the window's scheduler for a frame whenever the tree queues
-    /// work. The core owns the window and the atlas from this call on, also when it throws.
+    /// work. The core owns the window and the atlas from this call on, also when it throws once it has begun, past the null checks
+    /// of its arguments.
     /// </summary>
     /// <param name="window">The window tier.</param>
     /// <param name="atlas">The glyph atlas the target draws glyphs from.</param>
@@ -123,10 +124,21 @@ internal sealed class WindowCore : IDisposable
     /// clears with transparency instead.</param>
     /// <param name="time">The clock a frame reads its time from; the system's when not given.</param>
     /// <exception cref="ArgumentException">The window's text rendering is bilevel with ClearType coverage.</exception>
+    /// <exception cref="InvalidOperationException">The core was connected before, also when that call threw once it had begun, past
+    /// the null checks of its arguments; the core then takes neither the window nor the atlas of this call, and keeps those of the
+    /// first.</exception>
     public void Connect(IPlatformWindow window, GlyphAtlas atlas, Color background, TimeProvider? time = null)
     {
         ArgumentNullException.ThrowIfNull(window);
         ArgumentNullException.ThrowIfNull(atlas);
+
+        // A second call would follow the settings twice and leave the first window, its frames, and its atlas to nobody (PR #948's
+        // review).
+        if (_window is not null)
+        {
+            ThrowHelper.ThrowWindowCoreConnectedTwice();
+        }
+
         _window = window;
         _atlas = atlas;
         IFrameScheduler scheduler = window.FrameScheduler;
@@ -184,7 +196,8 @@ internal sealed class WindowCore : IDisposable
     /// <see cref="SystemAppearance.Contrast"/> of <paramref name="appearance"/> says high contrast is on.</exception>
     /// <exception cref="InvalidOperationException">The wrapper returned no node of the window's tree, or one that has a parent; or
     /// the wrapper called the root function a second time (the second call throws, and the root function
-    /// does not run again), or returned without calling it (design §13.2, "根で置くもの").</exception>
+    /// does not run again), or returned without calling it (design §13.2, "根で置くもの"); or the core was not connected, or was
+    /// mounted before, also when that call threw once it had begun, past the check of its appearance.</exception>
     public void Mount(
         Func<Element> root,
         Func<Func<Element>, Element>? wrapper,
@@ -194,6 +207,17 @@ internal sealed class WindowCore : IDisposable
         float scale
     )
     {
+        // A second call would make a second root scope and leave the first to nobody; a call before Connect has no frames to run.
+        if (_scheduler is null)
+        {
+            ThrowHelper.ThrowWindowCoreNotConnected();
+        }
+
+        if (_locale is not null)
+        {
+            ThrowHelper.ThrowWindowCoreMountedTwice();
+        }
+
         var windowAppearance = new WindowAppearance(WindowAppearance.Check(appearance, nameof(appearance)));
         var locale = new WindowLocale(_supportedLocales, _resolveLocale, _settings.UiLanguages, _settings.Use24HourFormat);
         _locale = locale;
