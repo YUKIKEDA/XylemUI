@@ -258,11 +258,11 @@ public sealed class NumberBoxTests
     /// - A number box with no value and no range; one from 5 to 50 with no value.
     ///
     /// Steps:
-    /// - In the first, press Up; in the second, press Down, then type "x", press Enter, and press Up; read the values, and the
+    /// - In the first, press Up; in the second, press Up, then type "x", press Enter, and press Up; read the values, and the
     ///   second's text and states.
     ///
     /// Expected:
-    /// - 1; 5, then 6 with the text "6" and the field not invalid.
+    /// - 1; 6 (from Min, not from 0, which the range would raise to 5), then 7 with the text "7" and the field not invalid.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -276,16 +276,16 @@ public sealed class NumberBoxTests
         _ = scene.App.Focus(scene.Field());
         _ = scene.App.Keyboard.Press(Key.Up);
         _ = scene.App.Focus(scene.Field(1));
-        _ = scene.App.Keyboard.Press(Key.Down);
-        double? down = bounded.Peek();
+        _ = scene.App.Keyboard.Press(Key.Up);
+        double? up = bounded.Peek();
         ReplaceText(scene, "x");
         _ = scene.App.Keyboard.Press(Key.Enter);
         SemanticsStates wrong = scene.States(1);
         _ = scene.App.Keyboard.Press(Key.Up);
 
-        Assert.Equal((1, 5), (free.Peek(), down));
+        Assert.Equal((1, 6), (free.Peek(), up));
         Assert.Equal(SemanticsStates.Invalid, wrong);
-        Assert.Equal((6, "6", SemanticsStates.None), (bounded.Peek(), scene.Text(1), scene.States(1)));
+        Assert.Equal((7, "7", SemanticsStates.None), (bounded.Peek(), scene.Text(1), scene.States(1)));
     }
 
     /// <summary>

@@ -70,13 +70,14 @@ public sealed class PasswordFieldTests
     ///
     /// Steps:
     /// - Focus the field, type "pw"; read the shown text and the button's state; click the button; read the shown text, the focus,
-    ///   the button's name and state, and the field's value; press Control+A, Control+C, Control+X; read the clipboard and the text.
+    ///   the button's name and state, and the field's value; press Control+A; ask whether Copy and Cut can run; press Control+C,
+    ///   Control+X; read the clipboard and the text.
     ///   Click the button; read the shown text. Click it again; press Tab; read the shown text; focus the field and type; read the
     ///   shown text.
     ///
     /// Expected:
-    /// - "●●" and not checked; "pw", the field focused, "Show password" checked, no value; "before" and "pw"; "●●"; "●●●" after
-    ///   the focus came back and the text hid.
+    /// - "●●" and not checked; "pw", the field focused, "Show password" checked, no value; neither can run; "before" and "pw";
+    ///   "●●"; "●●●" after the focus came back and the text hid.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -99,6 +100,8 @@ public sealed class PasswordFieldTests
             scene.App.AccessibilityOf(scene.Field()).Value
         );
         _ = scene.App.Keyboard.Press(Key.A, KeyModifiers.Control);
+        Element field = scene.Field();
+        (bool, bool) can = (field.CanDispatch(new TextActions.Copy()), field.CanDispatch(new TextActions.Cut()));
         _ = scene.App.Keyboard.Press(Key.C, KeyModifiers.Control);
         _ = scene.App.Keyboard.Press(Key.X, KeyModifiers.Control);
         (string?, string) copied = (scene.App.Clipboard.Text, text.Get());
@@ -115,6 +118,7 @@ public sealed class PasswordFieldTests
         SemanticsStates toggle = SemanticsStates.Checkable;
         Assert.Equal(("●●", toggle), hidden);
         Assert.Equal(("pw", true, "Show password", toggle | SemanticsStates.Checked, null), shown);
+        Assert.Equal((false, false), can);
         Assert.Equal(("before", "pw"), copied);
         Assert.Equal("●●", again);
         Assert.Equal("●●●", scene.Shown());
