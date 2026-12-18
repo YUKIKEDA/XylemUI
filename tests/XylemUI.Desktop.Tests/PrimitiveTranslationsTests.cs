@@ -129,6 +129,40 @@ public sealed class PrimitiveTranslationsTests
     }
 
     /// <summary>
+    /// A back button is named in the window's language (design §13.1, "ページの積み重ね", "a11y"): Flutter's Japanese in a window in
+    /// ja, and Back again when the window's locale becomes English.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - This test app, which declares ja; a headless app that supports ja and en, with the OS's locales ja, holding a page stack of
+    ///   one page with a back button in it.
+    ///
+    /// Steps:
+    /// - Read the button's name; set the OS's locales to en, pump, and read it again.
+    ///
+    /// Expected:
+    /// - 戻る (Flutter's material_ja.arb); Back.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task BackButton_IsNamedInTheWindowsLanguage()
+    {
+        Element button = default;
+        string[] pages = ["a"];
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Primitive.PageStack(Signal.Create<IReadOnlyList<string>>(pages), static s => s, _ => button = Primitive.BackButton(Box())),
+            new HeadlessOptions { SupportedLocales = [CldrLocales.Ja, CldrLocales.En], SystemLocales = ["ja"] }
+        );
+        _ = app.PumpAndSettle();
+
+        string? japanese = app.AccessibilityOf(button).Name;
+        app.SetSystemLocales(["en"]);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(("戻る", "Back"), (japanese, app.AccessibilityOf(button).Name));
+    }
+
+    /// <summary>
     /// A declared locale with a region finds its bundle by its likely script (design §4.11, "アセンブリをまたぐ辞書"): zh-HK and zh-MO
     /// the zh_Hant bundle, zh-TW its own, fr-CA its own over fr's.
     /// </summary>
@@ -201,15 +235,15 @@ public sealed class PrimitiveTranslationsTests
 
     /// <summary>
     /// Flutter's Pashto copies the English for text it has not translated: those keys are listed as untranslated, with the keys
-    /// Flutter has no text for; the title bar's close button and the split button's "Show menu", which Flutter's Pashto translates,
-    /// are not.
+    /// Flutter has no text for; the title bar's close button, the split button's "Show menu", and the back button's name, which
+    /// Flutter's Pashto translates, are not.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - This test app, which declares ps; Flutter 3.47.8's material_ps.arb has the English for 30 of the keys the template
     ///   takes from it, no text for selectYearSemanticsLabel, and Pashto for closeButtonLabel, the four words of the dialogs (OK,
     ///   Cancel, Dialog, Alert), the about dialog's title and its two words of the licenses, the calendar's previousMonthTooltip and
-    ///   nextMonthTooltip, and showMenuTooltip; its currentDateLabel is "Date of today", not the template's "Today", its
+    ///   nextMonthTooltip, showMenuTooltip, and backButtonTooltip; its currentDateLabel is "Date of today", not the template's "Today", its
     ///   datePickerHelpText "SELECT DATE", not "Select date", and its timePickerDialHelpText "SELECT TIME", not "Select time", so each
     ///   is taken as a text of its own.
     ///
@@ -217,7 +251,7 @@ public sealed class PrimitiveTranslationsTests
     /// - Read the untranslated keys of ps.
     ///
     /// Expected:
-    /// - Every key of the template, primitives_en.arb, in its order, but the fourteen translated keys: 78 keys (Flutter's Pashto has
+    /// - Every key of the template, primitives_en.arb, in its order, but the fifteen translated keys: 78 keys (Flutter's Pashto has
     ///   the English for the segmented field's hour and minute and the date fields' errors of a format and of a range too).
     /// </remarks>
     [Fact]
@@ -241,6 +275,7 @@ public sealed class PrimitiveTranslationsTests
             "datePickerHelpText",
             "timePickerDialHelpText",
             "showMenuTooltip",
+            "backButtonTooltip",
         ];
         string[] expected =
         [

@@ -97,5 +97,7 @@
   "invalidDateFormatLabel": "ভুল ফর্ম্যাট।",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "তারিখ সঠিক নয়।",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "backButtonTooltip": "ফিরে যান",
+  "@backButtonTooltip": {"x-xylem-flutter": "material"}
 }

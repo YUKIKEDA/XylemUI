@@ -97,5 +97,7 @@
   "invalidDateFormatLabel": "格式无效。",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "范围无效。",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "backButtonTooltip": "返回",
+  "@backButtonTooltip": {"x-xylem-flutter": "material"}
 }

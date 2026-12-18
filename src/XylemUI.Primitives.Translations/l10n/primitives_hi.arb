@@ -97,5 +97,7 @@
   "invalidDateFormatLabel": "अमान्य फ़ॉर्मैट.",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "तारीख की अमान्य सीमा.",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "backButtonTooltip": "वापस जाएं",
+  "@backButtonTooltip": {"x-xylem-flutter": "material"}
 }

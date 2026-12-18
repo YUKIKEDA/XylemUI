@@ -97,5 +97,7 @@
   "invalidDateFormatLabel": "Ifomethi engavumelekile.",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "Ibanga elingavumelekile.",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "backButtonTooltip": "Emuva",
+  "@backButtonTooltip": {"x-xylem-flutter": "material"}
 }

@@ -97,5 +97,7 @@
   "invalidDateFormatLabel": "Formato no válido.",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "Periodo no válido.",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "backButtonTooltip": "Atrás",
+  "@backButtonTooltip": {"x-xylem-flutter": "material"}
 }

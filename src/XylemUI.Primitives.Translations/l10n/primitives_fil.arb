@@ -97,5 +97,7 @@
   "invalidDateFormatLabel": "Invalid ang format.",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "Invalid ang hanay.",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "backButtonTooltip": "Bumalik",
+  "@backButtonTooltip": {"x-xylem-flutter": "material"}
 }

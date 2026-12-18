@@ -97,5 +97,7 @@
   "invalidDateFormatLabel": "Format tidak sah.",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "Julat tidak sah.",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "backButtonTooltip": "Kembali",
+  "@backButtonTooltip": {"x-xylem-flutter": "material"}
 }

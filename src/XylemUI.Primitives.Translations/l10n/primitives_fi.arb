@@ -97,5 +97,7 @@
   "invalidDateFormatLabel": "Virheellinen muoto",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "Virheellinen päivämääräväli",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "backButtonTooltip": "Takaisin",
+  "@backButtonTooltip": {"x-xylem-flutter": "material"}
 }

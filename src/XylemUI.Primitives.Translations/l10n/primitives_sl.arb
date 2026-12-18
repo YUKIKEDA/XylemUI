@@ -97,5 +97,7 @@
   "invalidDateFormatLabel": "Neveljavna oblika",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "Neveljavno obdobje",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "backButtonTooltip": "Nazaj",
+  "@backButtonTooltip": {"x-xylem-flutter": "material"}
 }

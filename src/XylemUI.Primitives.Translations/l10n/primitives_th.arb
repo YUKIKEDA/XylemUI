@@ -97,5 +97,7 @@
   "invalidDateFormatLabel": "รูปแบบไม่ถูกต้อง",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "ช่วงไม่ถูกต้อง",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "backButtonTooltip": "กลับ",
+  "@backButtonTooltip": {"x-xylem-flutter": "material"}
 }

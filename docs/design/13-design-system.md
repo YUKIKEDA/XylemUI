@@ -2151,7 +2151,8 @@ public sealed record TabOverviewOptions<T>
 ```csharp
 // XylemUI.Primitives の Primitive に足す。形（一覧を Signal で受けて Stack の上に作る）は問 1、PageStackLink でつなぐことは問 15 で決定。
 // 名前は問 20 で決定。PageStack・PageStackOptions の動き・PageStackActions・PageStackContext は、実装の作業用のブランチ
-// （feat/1325-ns1-page-stack）で実装してコンパイルした。GuardBack・BackButton・PageStackLink・Link は、仮の本体を置いて型の検査だけを通した
+// （feat/1325-ns1-page-stack）で実装してコンパイルした。GuardBack・BackButton・PageStackLink・Link は、仮の本体を置いて型の検査だけを通した。
+// 実装は、PageStack と GuardBack が PR #1340・#1358、BackButton・PageStackLink・Link が行 NS1 の 3 つ目の PR である
 public static Element PageStack<T, TKey>(Signal<IReadOnlyList<T>> pages, Func<T, TKey> key,
     Func<IReadOnlySignal<T>, Element> content, PageStackOptions? options = null) where TKey : notnull;
 public static void GuardBack(IReadOnlySignal<bool> canGoBack, Action blocked);   // 問 7 の口
@@ -2192,6 +2193,8 @@ public static class PrimitiveKeyBindings { public const string PageStackContext 
   - Alt+← と `Key.BrowserBack` の文字の形（問 20 で決定）: キーマップの行は `alt-left` と `back` と書く。`back` は zed の Windows のキーマップの名前である（`default-windows.json` 516 行目）。`Keystroke` の名前の表に `back`（`Key.BrowserBack`）を足す
 - **戻るボタン（問 5・6・14・15 で決定）:** PageStack とは別の部品 `BackButton` にし、アプリが置く（NavigationView の `PaneHeader` か中身の側）。最も近い PageStack を Context で探す。Flutter の `BackButton` も最も近い Navigator に `maybePop` する（`material/action_buttons.dart` 189・196 行目）。戻れない時は、見せたまま使えない状態にする。WinUI の NavigationView の `IsBackEnabled`（`NavigationView/NavigationView.idl` 246 行目）と同じで、周りの位置が動かない
   - PageStack は、Context を自分のページの中に置く。ページの外（NavigationView の `PaneHeader`）に置く戻るボタンには、アプリが `PageStackLink` を作り、`PageStackOptions.Link` と `BackButton` の `link` に同じものを渡す（問 15）。`link` を省くと Context で探す。WinUI でも、アプリが NavigationView の `BackRequested` で Frame を戻し、ボタンとスタックをアプリがつなぐ
+  - 1 つの `PageStackLink` を持つ PageStack が同時に 2 つ以上ある時は、最後に作ったものがリンクを持つ。それが捨てられると、残りのうち最後に作ったものが持ち直し、1 つも無ければ戻るボタンは使えない状態になる。行 B3 の `Stack` や `Show` は、新しい部分を作ってから古い部分を捨てる（`src/XylemUI.Core/Elements/ShowBlock.cs` の `Build`）ので、2 つ目を誤りにすると、PageStack を差し替えるだけで例外になる。Flutter の `GlobalKey` は 2 つ目を誤りにする（`widgets/framework.dart` 3252 行目）が、差し替えは同じフレームの中の付け替えとして扱う
+  - `link` を省いて、ページの外で `BackButton` を作ると、`InvalidOperationException` を投げる（`GuardBack` と同じ）。Flutter の `BackButton` も、押した時の `Navigator.maybePop` が、外に Navigator が無いと誤りになる（`widgets/navigator.dart` 2757・2958〜2963 行目）
   - 問 7 の口が止めている間も、戻るボタンは使える状態のままで、押すと止めた口の関数を呼ぶ（問 14）。Flutter の `BackButton` も、押すと `maybePop` するだけで、`PopScope` が止めていても使える（`material/action_buttons.dart` 189・196 行目）。使えない状態にするのは、戻れるページが無い時だけである（問 6）
 - **戻るのを止める口（問 7 で決定）:** ページが「今戻ってよいか」のシグナルと、止めた時に呼ぶ関数を登録する。Flutter の `PopScope`（`widgets/pop_scope.dart` 125・165 行目）の形である
   - 登録（Flutter の `PopScope` に合わせた）: ページの中身の Scope の中で `GuardBack(canGoBack, blocked)` を呼ぶ。登録は、呼んだ Scope が捨てられると外れる。1 つのページに複数あれば、すべてが true の時だけ戻る（Flutter の `PopScope` の `canPop` と同じ、`widgets/pop_scope.dart` 158〜160 行目）。ページの外で呼ぶと `InvalidOperationException` を投げる

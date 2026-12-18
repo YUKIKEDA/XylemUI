@@ -97,5 +97,7 @@
   "invalidDateFormatLabel": "ልክ ያልሆነ ቅርጸት።",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "ልክ ያልኾነ ክልል።",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "backButtonTooltip": "ተመለስ",
+  "@backButtonTooltip": {"x-xylem-flutter": "material"}
 }

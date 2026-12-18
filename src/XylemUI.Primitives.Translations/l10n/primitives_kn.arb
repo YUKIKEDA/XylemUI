@@ -97,5 +97,7 @@
   "invalidDateFormatLabel": "ಅಮಾನ್ಯವಾದ ಫಾರ್ಮ್ಯಾಟ್.",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "ಅಮಾನ್ಯ ಶ್ರೇಣಿ.",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "backButtonTooltip": "ಹಿಂತಿರುಗಿ",
+  "@backButtonTooltip": {"x-xylem-flutter": "material"}
 }

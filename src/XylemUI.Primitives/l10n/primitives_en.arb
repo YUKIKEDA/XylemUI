@@ -182,5 +182,7 @@
   "scrollBarVerticalLabel": "Vertical",
   "@scrollBarVerticalLabel": {"description": "The name of a vertical scroll bar, which assistive technology reads (design §13.1, \"スクロールの組\", \"a11y と文言\"; WinUI's UIA_SCROLLBAR_VERTICAL)."},
   "scrollBarHorizontalLabel": "Horizontal",
-  "@scrollBarHorizontalLabel": {"description": "The name of a horizontal scroll bar, which assistive technology reads (design §13.1, \"スクロールの組\", \"a11y と文言\"; WinUI's UIA_SCROLLBAR_HORIZONTAL)."}
+  "@scrollBarHorizontalLabel": {"description": "The name of a horizontal scroll bar, which assistive technology reads (design §13.1, \"スクロールの組\", \"a11y と文言\"; WinUI's UIA_SCROLLBAR_HORIZONTAL)."},
+  "backButtonTooltip": "Back",
+  "@backButtonTooltip": {"description": "The name of a back button, which assistive technology reads (design §13.1, \"ページの積み重ね\", \"戻るボタン\"); Flutter's tooltip of its back button, and the name of WinUI's NavigationView's back button.", "x-xylem-flutter": "material"}
 }

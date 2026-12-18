@@ -97,5 +97,7 @@
   "invalidDateFormatLabel": "ਅਵੈਧ ਫਾਰਮੈਟ।",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "ਅਵੈਧ ਰੇਂਜ।",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "backButtonTooltip": "ਪਿੱਛੇ",
+  "@backButtonTooltip": {"x-xylem-flutter": "material"}
 }

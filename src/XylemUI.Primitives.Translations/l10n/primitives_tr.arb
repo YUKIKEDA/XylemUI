@@ -97,5 +97,7 @@
   "invalidDateFormatLabel": "Geçersiz biçim.",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "Geçersiz aralık.",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "backButtonTooltip": "Geri",
+  "@backButtonTooltip": {"x-xylem-flutter": "material"}
 }

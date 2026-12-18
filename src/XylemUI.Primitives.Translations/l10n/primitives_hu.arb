@@ -97,5 +97,7 @@
   "invalidDateFormatLabel": "Érvénytelen formátum.",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "Érvénytelen tartomány.",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "backButtonTooltip": "Vissza",
+  "@backButtonTooltip": {"x-xylem-flutter": "material"}
 }

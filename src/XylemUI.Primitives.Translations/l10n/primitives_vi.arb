@@ -97,5 +97,7 @@
   "invalidDateFormatLabel": "Định dạng không hợp lệ.",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "Phạm vi không hợp lệ.",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "backButtonTooltip": "Quay lại",
+  "@backButtonTooltip": {"x-xylem-flutter": "material"}
 }

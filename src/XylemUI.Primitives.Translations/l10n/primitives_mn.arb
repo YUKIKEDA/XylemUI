@@ -97,5 +97,7 @@
   "invalidDateFormatLabel": "Буруу формат байна.",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "Буруу интервал байна.",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "backButtonTooltip": "Буцах",
+  "@backButtonTooltip": {"x-xylem-flutter": "material"}
 }
