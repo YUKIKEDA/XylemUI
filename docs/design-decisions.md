@@ -2125,6 +2125,18 @@ Rejected:
   - 作業の例外を飲み込み、結果の値（終わった・取り消した・失敗した）を返す（例外の中身を失う。問い 21 の (b)）
   - 型の細部を項ごとに問う、または決めずに実装の PR で問う（方針から外れる項が無く、実装の PR が細部を待たずに進める。問い 22 の (b)・(c)）
 
+Decision（実装の PR #1391 の問い 1〜4。2026-12-19 にオーナーが 4 つとも推奨のとおりに決定、https://github.com/YUKIKEDA/XylemUI/pull/1391#issuecomment-7845185406 ）:
+  InfoBar の部品（題・本文・操作・閉じるボタン）は、作る時に 1 回だけ作り、閉じている間も残して根を `Hidden` にする。閉じるボタンは中身の無いボタンで、字形はテーマの `Panel` が描く。`Panel` が null の時は、WinUI のテンプレートの順に、塗りの無い 1 行に並べる。閉じた時は節を黙って外し、読み上げない。閉じた時の読み上げは、行 AX5 で命令で読ませる口を決める時に決め直す。設計書 §13.1「状態と知らせの組」の「InfoBar」。
+
+Reason:
+  WinUI（`3f2cbed9`）の InfoBar は、テンプレートを残したまま閉じる時に a11y の木から外し（`controls/dev/InfoBar/InfoBar.cpp` 215〜216 行目）、題・本文・操作・閉じるボタンをこの順に置く（`controls/dev/InfoBar/InfoBar.xaml` 113〜115・127 行目）。返す要素がいつも同じノードなので、アプリが付けた `.Margin` などが開閉で消えない。Primitives は字形のフォントを持たない。XylemUI には命令で読ませる口も UIA の通知のイベントも無く（AccessKit の Windows の adapter が出さない。§4.4.1「ライブリージョン」）、節を外しても読み上げのイベントは出ない。Fluent v9（`1f59fc2`）の MessageBar も、出た時にだけ読ませる（`react-message-bar/library/src/components/MessageBar/useMessageBar.ts` 36〜42 行目）。
+
+Rejected:
+  - 開くたびに部品を作る（返す要素が開閉で替わり、アプリが付けた設定が残らない。WinUI もテンプレートを残す。問い 1）
+  - 閉じるボタンの字形を Primitives が描く（Primitives は字形のフォントを持たない。問い 2）
+  - `Panel` が null の時に、縦に積むなど WinUI のテンプレートと違う並びにする（問い 3）
+  - WinUI と同じく、閉じた時に訳した知らせ（「InfoBar dismissed」）を読ませる（WinUI は UIA の通知のイベントで出す。`InfoBar.cpp` 208〜212 行目、`InfoBarAutomationPeer.cpp` 33〜43 行目、`Strings/en-us/Resources.resw` 128〜130 行目。XylemUI にはその口が無い。行 AX5 で決め直す。問い 4 の (a)）
+
 ---
 
 ## タッチとペン
