@@ -17,8 +17,10 @@ namespace XylemUI.E2E;
 // loop's clock, and TSF), and a window core (WindowCore) connects to it, as XylemApp.OpenWindow does. The core draws on the target
 // the host gives it, which the host makes from its renderer through WrapTarget: a TimingTarget that records when Draw and Present
 // start and end (Issue #928). The window is made hidden, placed, and shown before the core connects; the host made its renderer
-// before it showed, as for an app, whose window shows after its first frame (Issue #907). The plain scene (Build) stays on its own
-// window and renderer.
+// before it showed, as for an app, whose window shows after its first frame (Issue #907). The hosted scene shapes and draws its
+// text with its own font provider (OneFont, the test font inside the executable), not with the font provider the host makes
+// (DirectWrite's system fonts, row PL1); the host makes that one and disposes it unused (PR #963's review). The plain scene
+// (Build) stays on its own window and renderer.
 internal sealed class Scene : IDisposable
 {
     public const string Line = "Hello, World! 日本語のテキスト";

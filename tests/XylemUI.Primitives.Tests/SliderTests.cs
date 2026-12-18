@@ -634,6 +634,48 @@ public sealed class SliderTests
     }
 
     /// <summary>
+    /// A change of the window's locale writes a thumb's value text again in the new locale, the value kept.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A headless app supporting English and German (CLDR en, de), the OS's language English: a slider of 0 to 2,000 at 1,234.5
+    ///   with no step and no value text.
+    ///
+    /// Steps:
+    /// - Read the thumb's node; make the OS's language German and settle; read it again.
+    ///
+    /// Expected:
+    /// - "1,234.5", then "1.234,5".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Accessibility_LocaleChange_WritesTheValueTextAgain()
+    {
+        var value = Signal.Create(1234.5);
+        Element thumb = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Slider(
+                    value,
+                    new SliderOptions
+                    {
+                        Maximum = 2000,
+                        Track = () => Box().Width(200).Height(20),
+                        Thumb = _ => thumb = Box().Width(20).Height(20),
+                    }
+                ),
+            new HeadlessOptions { SupportedLocales = [CldrLocales.En, CldrLocales.De], SystemLocales = ["en"] }
+        );
+        _ = app.PumpAndSettle();
+
+        string? first = app.AccessibilityOf(thumb).Value;
+        app.SetSystemLocales(["de"]);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(("1,234.5", "1.234,5"), (first, app.AccessibilityOf(thumb).Value));
+    }
+
+    /// <summary>
     /// A number assistive technology sets goes to the step and ends the change; Increment and Decrement move by the step.
     /// </summary>
     /// <remarks>

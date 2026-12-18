@@ -237,7 +237,7 @@ public sealed partial class ListBoxTests
     }
 
     /// <summary>
-    /// A row moved out of the viewport by Alt and an arrow is brought into view once the app has moved it.
+    /// A row moved out of the viewport by Alt and an arrow is brought into view when the app writes the moved items inside the call.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -255,6 +255,51 @@ public sealed partial class ListBoxTests
     {
         var moves = new List<string>();
         await using Scene scene = await StartMoving(SelectionMode.Multiple, moves, focus: "i9");
+
+        _ = scene.App.Keyboard.Press(Key.Down, KeyModifiers.Alt);
+        _ = scene.App.PumpAndSettle();
+        Assert.Equal("i9", scene.Items.Get()[10]);
+        Assert.Equal("i9", scene.FocusedText());
+        Assert.True(scene.List.Draws(scene.Row("i9").Node));
+    }
+
+    /// <summary>
+    /// A row moved by Alt and an arrow is brought into view also when the app moves it in the list the items' signal holds and sets
+    /// the signal again with that list, through a comparer that lets the same list notify.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A multiple list of 100 rows of 20 in a list 200 tall (i0 to i9 show), the items in a list the app changes in place, their
+    ///   signal with a comparer that finds no two values equal; the focus on i9.
+    ///
+    /// Steps:
+    /// - Alt+Down: the handler moves i9 after i10 in the same list and sets the signal with it; settle; read whether the list draws
+    ///   the row.
+    ///
+    /// Expected:
+    /// - i9 is the eleventh item, focused, and drawn (without the signal's version in the check, the same list read as no change and
+    ///   the row stayed past the viewport).
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task AltArrow_BringsTheMovedRowIntoView_WhenTheSameListIsSetAgain()
+    {
+        List<string> list = [.. Enumerable.Range(0, 100).Select(i => $"i{i}")];
+        Signal<IReadOnlyList<string>>? items = null;
+        var options = new ListBoxOptions<string, string>
+        {
+            OnMove = (keys, target) =>
+            {
+                string[] moved = Moved(list, keys, target);
+                list.Clear();
+                list.AddRange(moved);
+                items!.Set(list);
+            },
+        };
+        await using Scene scene = await Scene.StartAsync(SelectionMode.Multiple, options, focus: "i9", itemsComparer: NeverEqual.Instance);
+        items = scene.Items;
+        items.Set(list);
+        _ = scene.App.PumpAndSettle();
 
         _ = scene.App.Keyboard.Press(Key.Down, KeyModifiers.Alt);
         _ = scene.App.PumpAndSettle();
@@ -359,4 +404,14 @@ public sealed partial class ListBoxTests
     }
 
     private static string Head(Scene scene, int count) => string.Join(' ', scene.Items.Get().Take(count));
+
+    // A comparer that finds no two lists equal, so that a signal set again with the list it holds notifies.
+    private sealed class NeverEqual : IEqualityComparer<IReadOnlyList<string>>
+    {
+        public static readonly NeverEqual Instance = new();
+
+        public bool Equals(IReadOnlyList<string>? x, IReadOnlyList<string>? y) => false;
+
+        public int GetHashCode(IReadOnlyList<string> obj) => 0;
+    }
 }
