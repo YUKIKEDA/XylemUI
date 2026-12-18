@@ -39,7 +39,7 @@ public sealed class BackButtonTests
         _ = app.PumpAndSettle();
 
         AccessibilityNodeInfo b = app.AccessibilityOf(buttons["b"]);
-        app.Pointer.Click(buttons["b"]);
+        Press(app, buttons["b"]);
         _ = app.PumpAndSettle();
         (string Pages, bool Disabled, float Width) first = (
             string.Join(' ', pages.Get()),
@@ -98,7 +98,7 @@ public sealed class BackButtonTests
         );
         _ = app.PumpAndSettle();
 
-        app.Pointer.Click(buttons["b"]);
+        Press(app, buttons["b"]);
         _ = app.PumpAndSettle();
 
         Assert.Equal((false, "a b", 1), (app.AccessibilityOf(buttons["b"]).IsDisabled, string.Join(' ', pages.Get()), stops));
@@ -143,7 +143,7 @@ public sealed class BackButtonTests
         _ = app.PumpAndSettle();
 
         bool disabled = app.AccessibilityOf(button).IsDisabled;
-        app.Pointer.Click(button);
+        Press(app, button);
         _ = app.PumpAndSettle();
 
         Assert.True(disabled);
@@ -195,13 +195,13 @@ public sealed class BackButtonTests
         _ = app.PumpAndSettle();
 
         bool before = app.AccessibilityOf(button).IsDisabled;
-        app.Pointer.Click(button);
+        Press(app, button);
         _ = app.PumpAndSettle();
         (string Pages, bool Disabled) inQ = (string.Join(' ', q.Get()), app.AccessibilityOf(button).IsDisabled);
         shown.Set(true);
         _ = app.PumpAndSettle();
         bool held = app.AccessibilityOf(button).IsDisabled;
-        app.Pointer.Click(button);
+        Press(app, button);
         _ = app.PumpAndSettle();
         (string Pages, bool Disabled, string S) inP = (string.Join(' ', p.Get()), app.AccessibilityOf(button).IsDisabled, string.Join(' ', s.Get()));
         shown.Set(false);
@@ -290,12 +290,12 @@ public sealed class BackButtonTests
         );
         _ = app.PumpAndSettle();
 
-        app.Pointer.Click(button);
+        Press(app, button);
         _ = app.PumpAndSettle();
         string last = string.Join(' ', p.Get()) + " / " + string.Join(' ', q.Get());
         shown.Set(false);
         _ = app.PumpAndSettle();
-        app.Pointer.Click(button);
+        Press(app, button);
         _ = app.PumpAndSettle();
 
         Assert.Equal("a b / a", last);
@@ -354,5 +354,14 @@ public sealed class BackButtonTests
         _ = app.PumpAndSettle();
 
         Assert.Equal("Up", app.AccessibilityOf(button).Name);
+    }
+
+    // Clicks a back button and moves the pointer off it, to a place no part covers, before any time passes, so that the button's
+    // tooltip never shows: its text needs HarfBuzz, which this project does not load on Linux and macOS (as TabCloseTests'
+    // ClickCloseButton does). (1, 1) would be over the buttons here, which sit at the window's top left.
+    private static void Press(HeadlessApp app, Element button)
+    {
+        app.Pointer.Click(button);
+        app.Pointer.Move(700, 500);
     }
 }
