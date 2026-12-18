@@ -34,12 +34,13 @@ env:
 
 jobs:
   gate:
-    name: build.ps1 (${{ matrix.os }})
+    name: build.ps1 (${{ matrix.os }} ${{ matrix.probe }})
     strategy:
       fail-fast: false
       matrix:
         # Windows is the merge gate. Linux and macOS run the same script for the layers that do not need a GPU (design §12.1).
         os: [windows-latest]
+        probe: [1, 2, 3, 4, 5, 6]
     runs-on: ${{ matrix.os }}
     # The sum of the limits of the two long steps below, with 5 minutes for the rest.
     timeout-minutes: 75
@@ -103,7 +104,7 @@ jobs:
       - uses: actions/upload-artifact@v7
         if: always()
         with:
-          name: uia-probe-${{ github.run_attempt }}
+          name: uia-probe-${{ matrix.probe }}-${{ github.run_attempt }}
           path: artifacts/uia-probe
           if-no-files-found: ignore
           retention-days: 7

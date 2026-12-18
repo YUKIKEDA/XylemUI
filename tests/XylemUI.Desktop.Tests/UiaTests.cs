@@ -676,11 +676,20 @@ public sealed unsafe partial class UiaTests(UiThreadFixture ui)
     }
 
     // Runs the read on a thread of its own while the UI thread runs the loop, which answers the client's messages.
+    private static bool _probed;
+
     internal static void Trace(string what) => ProbeTrace.Log(what);
 
     private static T ReadByUia<T>(Func<T> read, [System.Runtime.CompilerServices.CallerMemberName] string caller = "")
     {
         Trace($"ReadByUia start {caller}");
+        bool first = !_probed;
+        _probed = true;
+        if (first)
+        {
+            ProbeModuleInit.Snapshot();
+        }
+
         T? result = default;
         Exception? error = null;
         using var done = new ManualResetEventSlim();
@@ -711,6 +720,11 @@ public sealed unsafe partial class UiaTests(UiThreadFixture ui)
         {
             LoopTestHelpers.RunLoop(watchdog, () => done.IsSet, () => { });
             Trace($"ReadByUia loop end expired={watchdog.Expired}");
+            if (first)
+            {
+                ProbeModuleInit.Diff("first ReadByUia");
+            }
+
             Assert.False(watchdog.Expired);
         }
 
