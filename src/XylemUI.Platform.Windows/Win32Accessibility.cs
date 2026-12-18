@@ -91,10 +91,7 @@ internal sealed unsafe class Win32Accessibility : IAccessibilityBridge, IDisposa
             Push();
         }
 
-        long t0 = TimeProvider.System.GetTimestamp();
-        ProbeTrace.Log($"ui WM_GETOBJECT l={(nint)lParam} begin");
         AccessKit.OptionalLresult answer = AccessKit.WindowsAdapterHandleWmGetObject(_adapter, (nuint)wParam, (nint)lParam, &OnActivate, _id);
-        ProbeTrace.Log($"ui WM_GETOBJECT l={(nint)lParam} end {TimeProvider.System.GetElapsedTime(t0).TotalMilliseconds:F1} ms");
         if (!answer.HasValue)
         {
             return false;

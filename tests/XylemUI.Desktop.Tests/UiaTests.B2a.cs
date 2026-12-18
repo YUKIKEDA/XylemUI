@@ -63,20 +63,10 @@ public sealed partial class UiaTests
                 RatingSliderNames
                     .Select(name =>
                     {
-                        Trace("cctor AutomationElement");
-                        System.Runtime.CompilerServices.RuntimeHelpers.RunClassConstructor(typeof(AutomationElement).TypeHandle);
-                        Trace("FromHandle");
-                        AutomationElement r = AutomationElement.FromHandle((nint)window.Hwnd);
-                        Trace("PropertyCondition");
-                        var c = new PropertyCondition(AutomationElement.NameProperty, name);
-                        Trace("FindFirst");
-                        AutomationElement element = r.FindFirst(TreeScope.Descendants, c);
-                        Trace("ControlType");
-                        string ct = element.Current.ControlType.ProgrammaticName;
-                        Trace("Localized");
-                        string l = element.Current.LocalizedControlType;
-                        Trace("props done");
-                        return (ct, l);
+                        AutomationElement element = AutomationElement
+                            .FromHandle((nint)window.Hwnd)
+                            .FindFirst(TreeScope.Descendants, new PropertyCondition(AutomationElement.NameProperty, name));
+                        return (element.Current.ControlType.ProgrammaticName, element.Current.LocalizedControlType);
                     })
                     .ToArray()
             );

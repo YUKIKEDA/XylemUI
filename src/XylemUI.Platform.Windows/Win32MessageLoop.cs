@@ -146,30 +146,17 @@ public static unsafe class Win32MessageLoop
                 }
 
                 _ = TranslateMessage(&message);
-                long d0 = TimeProvider.System.GetTimestamp();
                 _ = DispatchMessageW(&message);
-                double dms = TimeProvider.System.GetElapsedTime(d0).TotalMilliseconds;
-                if (dms > 50)
-                {
-                    ProbeTrace.Log($"loop dispatch msg=0x{message.message:X} hwnd={(nint)message.hwnd} took {dms:F1} ms");
-                }
             }
 
             // Runs on the first iteration too, before the first wait: work posted before the loop started (when Wake still did
             // nothing) is not lost.
-            long r0 = TimeProvider.System.GetTimestamp();
             _ = dispatcher.Drain();
-            double rms = TimeProvider.System.GetElapsedTime(r0).TotalMilliseconds;
-            if (rms > 50)
-            {
-                ProbeTrace.Log($"loop drain took {rms:F1} ms");
-            }
 
             IterationHook?.Invoke();
 
             HANDLE frameClock = frames.WaitHandle;
             uint handleCount = frames.HasPendingFrame ? 1u : 0u;
-            long w0 = TimeProvider.System.GetTimestamp();
             uint result = MsgWaitForMultipleObjectsEx(
                 handleCount,
                 handleCount == 0 ? null : &frameClock,
@@ -177,12 +164,6 @@ public static unsafe class Win32MessageLoop
                 (uint)QS.QS_ALLINPUT,
                 (uint)MWMO.MWMO_INPUTAVAILABLE
             );
-
-            double wms = TimeProvider.System.GetElapsedTime(w0).TotalMilliseconds;
-            if (wms > 200 && IterationHook is not null)
-            {
-                ProbeTrace.Log($"loop wait took {wms:F1} ms result={result} handles={handleCount}");
-            }
 
             if (result == WAIT.WAIT_FAILED)
             {
@@ -193,13 +174,7 @@ public static unsafe class Win32MessageLoop
             // goes with it, so that the benchmarks can count the frames run on the timeout.
             if (handleCount == 1 && (result == WAIT.WAIT_OBJECT_0 || result == WAIT.WAIT_TIMEOUT))
             {
-                long f0 = TimeProvider.System.GetTimestamp();
                 frames.RunFrame(result);
-                double fms = TimeProvider.System.GetElapsedTime(f0).TotalMilliseconds;
-                if (fms > 50)
-                {
-                    ProbeTrace.Log($"loop frame took {fms:F1} ms");
-                }
             }
 
             // WAIT_OBJECT_0 + handleCount means input is available; the next iteration handles it.

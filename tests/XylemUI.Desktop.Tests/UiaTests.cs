@@ -654,19 +654,16 @@ public sealed unsafe partial class UiaTests(UiThreadFixture ui)
             IsBackground = true,
         };
         thread.SetApartmentState(ApartmentState.MTA);
-        Trace("ListenByUia start");
         thread.Start();
         using (var watchdog = new LoopWatchdog())
         {
             LoopTestHelpers.RunLoop(watchdog, () => ready.IsSet, () => { });
-            Trace($"ListenByUia ready loop end expired={watchdog.Expired}");
             Assert.False(watchdog.Expired);
         }
 
         using (var watchdog = new LoopWatchdog())
         {
             LoopTestHelpers.RunLoop(watchdog, () => finished.IsSet, change);
-            Trace($"ListenByUia finished loop end expired={watchdog.Expired}");
             Assert.False(watchdog.Expired);
         }
 
@@ -676,11 +673,8 @@ public sealed unsafe partial class UiaTests(UiThreadFixture ui)
     }
 
     // Runs the read on a thread of its own while the UI thread runs the loop, which answers the client's messages.
-    internal static void Trace(string what) => ProbeTrace.Log(what);
-
-    private static T ReadByUia<T>(Func<T> read, [System.Runtime.CompilerServices.CallerMemberName] string caller = "")
+    private static T ReadByUia<T>(Func<T> read)
     {
-        Trace($"ReadByUia start {caller}");
         T? result = default;
         Exception? error = null;
         using var done = new ManualResetEventSlim();
@@ -688,9 +682,7 @@ public sealed unsafe partial class UiaTests(UiThreadFixture ui)
         {
             try
             {
-                Trace("reader thread started");
                 result = read();
-                Trace("reader read done");
             }
             catch (Exception exception)
             {
@@ -710,7 +702,6 @@ public sealed unsafe partial class UiaTests(UiThreadFixture ui)
         using (var watchdog = new LoopWatchdog())
         {
             LoopTestHelpers.RunLoop(watchdog, () => done.IsSet, () => { });
-            Trace($"ReadByUia loop end expired={watchdog.Expired}");
             Assert.False(watchdog.Expired);
         }
 
