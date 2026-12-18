@@ -65,7 +65,7 @@ head2 の `--tree --scroll --bars` を 6,000 フレーム、Visual Studio の co
 - 描く段（`WindowFrames.Build`）のうち、棒の片の描く関数（`CallDraw` から `ScrollBarPiece.Paint`）は約 3 % だった。棒が出ているのはフレームの半分なので、棒の有るフレームでは描く段の約 6 % になる。
 - `Paint` の中は、矢印の字形（`DrawingContext.DrawText` が 37 %、`GlyphText.Draw` の `LayoutText` が 15 %）が半分を占めた。次に、テーマの色を `ConditionalWeakTable` から引く `ScrollBarLooks.Of` が 22 % だった。
 
-色の表引きは、テーマが変わった時に描き直しの Effect で 1 度だけ行い、片が覚えるようにした（`3e45452c`）。head3 の差は head2 より約 0.8 µs 小さい。
+色の表引きは、テーマが変わった時に描き直しの Effect で 1 度だけ行い、片が覚えるようにした（`3e45452c`）。head3 の差の中央値は、head2 より 0.75〜0.95 µs 小さい（`--tree --list virtual --bars` で 0.75、`--tree --scroll --bars` で 0.95）。
 
 残りの大半は、矢印 2 つの字形を毎フレーム文字の経路で描く費用である。表示リストは毎フレーム作り直すので、描く関数の字形は毎回、行の並びを読み、字の atlas を引き直す。
 
