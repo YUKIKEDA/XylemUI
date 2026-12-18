@@ -615,6 +615,56 @@ public sealed class TextFieldEditPathTests
     }
 
     /// <summary>
+    /// A key that moves the caret brings the text a wheel moved away back to the caret, even where the caret stays; the wheel alone
+    /// leaves the text where it moved it (design §4.9, "Scroll"; Flutter's _updateSelection brings the caret into view on each such
+    /// key).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A focused field of many lines with MaxLines 3 holding six lines of "n" (largest position 3 lines), its caret at the start
+    ///   and its text at the top.
+    ///
+    /// Steps:
+    /// - Send a wheel of 20 down over it; pump; read the position. Press Left (the caret stays at the start); pump; read the
+    ///   position and the caret.
+    ///
+    /// Expected:
+    /// - After the wheel: 20. After Left: 0, and the caret still at 0.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ManyLines_ACaretKey_BringsTheTextBackToTheCaret()
+    {
+        await using Field field = await Field.StartAsync(Signal.Create("n\nn\nn\nn\nn\nn"), new TextFieldOptions { Multiline = true, MaxLines = 3 });
+        field.Client.Select(TextSelection.Collapsed(0));
+        field.App.Tree.ScrollStateOf(field.Edit)!.ScrollTo(Vector2.Zero);
+        _ = field.App.PumpAndSettle();
+
+        field.App.Input.Handle(
+            new PointerInput(
+                PointerInputKind.Wheel,
+                100,
+                20,
+                PointerButton.None,
+                PointerButtons.None,
+                KeyModifiers.None,
+                0,
+                field.App.Time.Elapsed,
+                PointerType.Mouse,
+                Delta: new Vector2(0, 20)
+            )
+        );
+        _ = field.App.PumpAndSettle();
+        float wheeled = field.App.Tree.ScrollOffsetOf(field.Edit).Y;
+        _ = field.App.Keyboard.Press(Key.Left);
+        _ = field.App.PumpAndSettle();
+
+        Assert.Equal(20, wheeled, 0.01f);
+        Assert.Equal(0, field.App.Tree.ScrollOffsetOf(field.Edit).Y, 0.01f);
+        Assert.Equal(0, field.Client.Selection.Caret);
+    }
+
+    /// <summary>
     /// The frames before and after the text sit beside the edit in a row with no role; a press on a frame gives the edit the focus,
     /// and one on a focusable node in a frame focuses that node; a field around it relates to the edit (design §13.1, "欄の前後の
     /// 付属物").

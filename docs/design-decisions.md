@@ -3014,6 +3014,21 @@ Rejected:
   - Primitives の部品は棒を付けず、テーマの部品だけが付ける（WinUI のテンプレートの形。Primitives だけを使うアプリに a11y の節とドラッグが出ない。問い 15）
   - OS の設定を `ScrollBarSettings` の record にまとめる（今読む値は 1 つで、ほかの設定と同じく bool で足りる。問い 16）
 
+Decision（右から左の棒の側。目盛り付きの ScrollBar の Grill の 2 巡目の問い 17。2026-12-13 にオーナーが推奨の (a) を選んで決定。記録は [Issue #1310 のコメント 7673089905](https://github.com/YUKIKEDA/XylemUI/issues/1310#issuecomment-7673089905)）:
+  `ScrollBars` は棒を作る所のロケールの書字の向きを読み、右から左なら縦の棒を箱の左に置く。横の棒は下のままで、2 本の角は左下になる（設計書 §13.1「右から左の棒の側」）。
+Reason:
+  Flutter 3.47.8 は、縦の棒を書字の向きで左右に置く（`widgets/scrollbar.dart` 492〜498 行目の `_resolvedOrientation`）。右から左の画面では、行の始まりが右にあり、棒が右にあると始まりの文字と重なる。
+Rejected:
+  - 今のまま、向きに関わらず縦の棒を右に置き、反転は行 P03b に任せる（行 P03b まで、右から左の画面で棒が行の始まりの側に残る。問い 17）
+
+Decision（右から左の溝の側。実装の 5 つ目の PR の問い 18。2026-12-13 にオーナーが推奨の (a) を選んで決定。記録は [Issue #1310 のコメント 7673511035](https://github.com/YUKIKEDA/XylemUI/issues/1310#issuecomment-7673511035)）:
+  常に見える縦の棒の溝（`ScrollbarWidth`）も棒と同じ側に取る。Core の `LayoutStyle` の内部の印 `ScrollbarGutterAtStart` を `ScrollBars` が書字の向きから書き、Flex・Block・Grid の layout、スクロールの範囲、フォーカスを見せる位置、仮想化した一覧の重ねる子が読む（設計書 §13.1「右から左の棒の側」、§3.4.1「スクロールバーの幅」）。
+Reason:
+  Taffy 0.15.1 は、右から左の箱では溝を左に取る（`src/compute/block.rs` 505〜507 行目、`src/compute/flexbox.rs` 530〜531 行目、`src/compute/grid/mod.rs` 676 行目）。棒だけを左に移すと、常に見える棒が中身を覆う。
+Rejected:
+  - 溝は行 P03b まで右に残す（右から左の画面で、左の棒と右の空いた溝が並び、左の棒が中身を覆う。問い 18 の (b)）
+  - 右から左では、常に見える棒も中身に重ねる（常に見える棒は中身を覆わないという問い 5 の決まりを、右から左でだけ破る。問い 18 の (c)）
+
 Decision（実装の 5 つ目の PR の問い 1〜3、既にある部品に棒を付けること。2026-12-13 にオーナーが 3 問とも推奨の (a) を選んで決定。記録は [Issue #1310 のコメント 7672277094](https://github.com/YUKIKEDA/XylemUI/issues/1310#issuecomment-7672277094)）:
   部品の options は `ScrollBarOptions? ScrollBars` を持つ。軸が `Scroll` の箱を持つ Primitive は、ダイアログの本文と列の表示の横の軸を含め、どれも棒を付ける。複数行の TextField は縦の軸を `Scroll` にして棒を付ける。
 Reason:
