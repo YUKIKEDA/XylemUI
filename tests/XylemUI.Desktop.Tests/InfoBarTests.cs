@@ -1,14 +1,17 @@
+using XylemUI.Primitives;
 using XylemUI.Testing;
 using XylemUI.Testing.XUnit;
 using static XylemUI.Elements;
 using static XylemUI.Primitives.Primitive;
 
-namespace XylemUI.Primitives.Tests;
+namespace XylemUI.Desktop.Tests;
 
 // The info bar (row B6, design §13.1, "The status and notification group", "InfoBar") in a headless window: the role and the live
 // setting of each severity, the name folded from the title and the message, the room it takes open and closed, the close button, the
 // parts its panel lays out, and the checks of its arguments. Each bar is the first child of a column with a gap of 10, before a box
 // of 100 × 20.
+// The title and the message are text, which needs HarfBuzz (Windows only until rows P04 and P06), so these tests are here, not in
+// XylemUI.Primitives.Tests, which CI runs on Linux and macOS.
 public sealed class InfoBarTests
 {
     /// <summary>
