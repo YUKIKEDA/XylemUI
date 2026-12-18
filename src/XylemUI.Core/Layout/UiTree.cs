@@ -1003,7 +1003,8 @@ internal sealed partial class UiTree
 
     /// <summary>
     /// Returns the largest scroll position of a node from its last committed layout, in logical pixels: the reachable end of its
-    /// scrollable overflow less its padding box, without the scrollbars' room, and at least 0 (Taffy main's
+    /// scrollable overflow less its padding box, without the scrollbars' room, and at least 0. A vertical scrollbar's room at the left
+    /// is already before the content, in the overflow's right edge (Taffy main's
     /// <c>Layout.scroll_width</c> and <c>scroll_height</c>, design §3.4.1).
     /// </summary>
     /// <param name="node">The node.</param>
@@ -1015,8 +1016,9 @@ internal sealed partial class UiTree
         Size gutter = layout.Style.ScrollbarGutter;
         Rect rect = layout.Rect;
         Edges border = layout.Border;
+        float trailing = gutter.Width - layout.Style.ScrollbarGutterLeft;
         return new Size(
-            Math.Max(0, right + Math.Min(gutter.Width, rect.Width) - rect.Width + border.Left + border.Right),
+            Math.Max(0, right + Math.Min(trailing, rect.Width) - rect.Width + border.Left + border.Right),
             Math.Max(0, bottom + Math.Min(gutter.Height, rect.Height) - rect.Height + border.Top + border.Bottom)
         );
     }

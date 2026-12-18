@@ -49,6 +49,13 @@ public sealed record SelectOptions<T>
     /// Gets how the list comes in and leaves; <see langword="null"/> for at once.
     /// </summary>
     public ShowMotion? Motion { get; init; }
+
+    /// <summary>
+    /// Gets when the scroll bars of the open list show, how thick they are, and what draws them (design §13.1, "The parts that take
+    /// scroll bars"); <see langword="null"/> for the defaults, which follow the OS and draw nothing. The select puts them over the
+    /// list with <see cref="Primitive.ScrollBars"/>; a theme passes its own, such as Fluent's.
+    /// </summary>
+    public ScrollBarOptions? ScrollBars { get; init; }
 }
 
 /// <content>
@@ -150,7 +157,7 @@ public static partial class Primitive
                 );
             }
 
-            Element list = ScrollView(Column(rows));
+            Element list = ScrollView(Column(rows)).ScrollBars(settings.ScrollBars);
             _tree.SetPartAccessibility(list.Node, Roles.ListBox);
             float width = _tree.Nodes.GetRef(_box).Layout.Rect.Width;
             _tree.SetStyle(

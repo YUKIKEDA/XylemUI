@@ -67,4 +67,11 @@ public sealed record TreeOptions<T, TKey>
     /// <see cref="VirtualOptions.AccessibleCount"/> itself, in place of these.
     /// </summary>
     public VirtualOptions? Virtual { get; init; }
+
+    /// <summary>
+    /// Gets when the tree's scroll bars show, how thick they are, and what draws them (design §13.1, "The parts that take scroll
+    /// bars"); <see langword="null"/> for the defaults, which follow the OS and draw nothing. The tree puts them over its box with
+    /// <see cref="Primitive.ScrollBars"/>; a theme passes its own, such as Fluent's.
+    /// </summary>
+    public ScrollBarOptions? ScrollBars { get; init; }
 }

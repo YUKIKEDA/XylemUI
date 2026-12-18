@@ -522,6 +522,149 @@ public sealed class TextFieldEditPathTests
     }
 
     /// <summary>
+    /// A field of many lines puts a vertical scroll bar over its text, as its options say, and the wheel scrolls it; a field of one
+    /// line has no bar, and the wheel does not scroll it (design §13.1, "The parts that take scroll bars", question 3 of the fifth PR
+    /// of row B10). The bar is no node of the accessibility tree: an edit holds no children there (design §4.4.1), as WinUI's
+    /// TextBox keeps its scroll viewer out of UI Automation.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A field of many lines with MaxLines 3 holding six lines of "n" (largest position 3 lines): with no bar options, and with a
+    ///   bar that never shows. A field of one line holding 60 "n" (wider than its 300 px).
+    ///
+    /// Steps:
+    /// - Read the edit's pinned children (the bars) of each field, and the scroll bars in each accessibility tree. Put the caret at the
+    ///   start of each field of many lines and scroll it to the top. Send a wheel of 20 down at (100, 20) over each field, pump, and read its position.
+    ///
+    /// Expected:
+    /// - Many lines: one pinned child, the bar, in the accessibility tree of the role ScrollBar nowhere, and the position 20 after
+    ///   the wheel; with the bar that never shows, the same (the bar is there, not shown), and the position 20 all the same. One
+    ///   line: no pinned child, and the position the same before and after the wheel.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ManyLines_HaveABar_AndScrollWithTheWheel()
+    {
+        const string Six = "n\nn\nn\nn\nn\nn";
+        await using Field many = await Field.StartAsync(Signal.Create(Six), new TextFieldOptions { Multiline = true, MaxLines = 3 });
+        await using Field never = await Field.StartAsync(
+            Signal.Create(Six),
+            new TextFieldOptions
+            {
+                Multiline = true,
+                MaxLines = 3,
+                ScrollBars = new ScrollBarOptions { Visibility = ScrollBarVisibility.Never },
+            }
+        );
+        await using Field single = await Field.StartAsync(Signal.Create(new string('n', 60)));
+        (int Pinned, int Accessible) manyBars = Bars(many);
+        (int Pinned, int Accessible) neverBars = Bars(never);
+        (int Pinned, int Accessible) singleBars = Bars(single);
+
+        Vector2 singleBefore = single.App.Tree.ScrollOffsetOf(single.Edit);
+        float manyAfter = Wheeled(many, top: true);
+        float neverAfter = Wheeled(never, top: true);
+        _ = Wheeled(single, top: false);
+
+        Assert.Equal((1, 0), manyBars);
+        Assert.Equal((1, 0), neverBars);
+        Assert.Equal((0, 0), singleBars);
+        Assert.Equal(20, manyAfter, 0.01f);
+        Assert.Equal(20, neverAfter, 0.01f);
+        Assert.Equal(singleBefore, single.App.Tree.ScrollOffsetOf(single.Edit));
+
+        static (int Pinned, int Accessible) Bars(Field field)
+        {
+            int pinned = 0;
+            UiTree tree = field.App.Tree;
+            for (NodeHandle child = tree.Nodes.GetRef(field.Edit).FirstChild; !child.IsNone; child = tree.Nodes.GetRef(child).NextSibling)
+            {
+                pinned += tree.Nodes.GetRef(child).Layout.Style.Pinned ? 1 : 0;
+            }
+
+            return (pinned, field.App.FindByRole(SemanticsRole.ScrollBar).Count);
+        }
+
+        static float Wheeled(Field field, bool top)
+        {
+            if (top)
+            {
+                // The caret at the start, so that keeping it in view holds the text at the top.
+                field.Client.Select(TextSelection.Collapsed(0));
+                field.App.Tree.ScrollStateOf(field.Edit)!.ScrollTo(Vector2.Zero);
+                _ = field.App.PumpAndSettle();
+            }
+
+            field.App.Input.Handle(
+                new PointerInput(
+                    PointerInputKind.Wheel,
+                    100,
+                    20,
+                    PointerButton.None,
+                    PointerButtons.None,
+                    KeyModifiers.None,
+                    0,
+                    field.App.Time.Elapsed,
+                    PointerType.Mouse,
+                    Delta: new Vector2(0, 20)
+                )
+            );
+            _ = field.App.PumpAndSettle();
+            return field.App.Tree.ScrollOffsetOf(field.Edit).Y;
+        }
+    }
+
+    /// <summary>
+    /// A key that moves the caret brings the text a wheel moved away back to the caret, even where the caret stays; the wheel alone
+    /// leaves the text where it moved it (design §4.9, "Scroll"; Flutter's _updateSelection brings the caret into view on each such
+    /// key).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A focused field of many lines with MaxLines 3 holding six lines of "n" (largest position 3 lines), its caret at the start
+    ///   and its text at the top.
+    ///
+    /// Steps:
+    /// - Send a wheel of 20 down over it; pump; read the position. Press Left (the caret stays at the start); pump; read the
+    ///   position and the caret.
+    ///
+    /// Expected:
+    /// - After the wheel: 20. After Left: 0, and the caret still at 0.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ManyLines_ACaretKey_BringsTheTextBackToTheCaret()
+    {
+        await using Field field = await Field.StartAsync(Signal.Create("n\nn\nn\nn\nn\nn"), new TextFieldOptions { Multiline = true, MaxLines = 3 });
+        field.Client.Select(TextSelection.Collapsed(0));
+        field.App.Tree.ScrollStateOf(field.Edit)!.ScrollTo(Vector2.Zero);
+        _ = field.App.PumpAndSettle();
+
+        field.App.Input.Handle(
+            new PointerInput(
+                PointerInputKind.Wheel,
+                100,
+                20,
+                PointerButton.None,
+                PointerButtons.None,
+                KeyModifiers.None,
+                0,
+                field.App.Time.Elapsed,
+                PointerType.Mouse,
+                Delta: new Vector2(0, 20)
+            )
+        );
+        _ = field.App.PumpAndSettle();
+        float wheeled = field.App.Tree.ScrollOffsetOf(field.Edit).Y;
+        _ = field.App.Keyboard.Press(Key.Left);
+        _ = field.App.PumpAndSettle();
+
+        Assert.Equal(20, wheeled, 0.01f);
+        Assert.Equal(0, field.App.Tree.ScrollOffsetOf(field.Edit).Y, 0.01f);
+        Assert.Equal(0, field.Client.Selection.Caret);
+    }
+
+    /// <summary>
     /// The frames before and after the text sit beside the edit in a row with no role; a press on a frame gives the edit the focus,
     /// and one on a focusable node in a frame focuses that node; a field around it relates to the edit (design §13.1, "欄の前後の
     /// 付属物").
