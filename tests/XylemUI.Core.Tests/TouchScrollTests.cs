@@ -154,6 +154,40 @@ public sealed class TouchScrollTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A mouse press that a container another finger drags takes asks the window for the capture, and its release gives it back
+    /// (design §7).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The box of 200 x 100 whose height scrolls, at position 0.
+    ///
+    /// Steps:
+    /// - Touch down at (50, 90); move to (50, 60) and to (50, 50), so that the drag starts and moves the box. Press the mouse at
+    ///   (50, 50); release it there.
+    ///
+    /// Expected:
+    /// - The box took the press: the position stays where the touch left it. The platform captured once and released once.
+    /// </remarks>
+    [Fact]
+    public void Drag_AMousePressTheBoxTakes_ReleasesTheWindowsCapture() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            scene.Draw();
+
+            scene.Touch(PointerInputKind.Down, 1, 50, 90, 0);
+            scene.Touch(PointerInputKind.Move, 1, 50, 60, 10);
+            scene.Touch(PointerInputKind.Move, 1, 50, 50, 20);
+            float dragged = scene.Offset.Y;
+            scene.Mouse(PointerInputKind.Down, 50, 50, 30);
+            scene.Mouse(PointerInputKind.Up, 50, 50, 40);
+
+            Assert.True(dragged > 0);
+            Assert.Equal(dragged, scene.Offset.Y);
+            Assert.Equal((1, 1), (scene.Platform.Captures, scene.Platform.Releases));
+        });
+
+    /// <summary>
     /// The innermost container with the drag's axis takes it: a vertical drag over a container that scrolls across moves the
     /// container outside it that scrolls down.
     /// </summary>
@@ -769,11 +803,13 @@ public sealed class TouchScrollTests(UiThreadFixture ui)
             Content = Box(Tree, Container, new LayoutStyle { Width = Length.Px(200), Height = Length.Px(contentHeight) });
             Item = Box(Tree, Content, At(0, 0, 200, 50));
             FrameRunner = new WindowFrames(Tree, Root, Target, new GlyphAtlas(new NoGlyphs()), Scheduler, Gray, time: Time);
-            Input = new WindowInput(Tree, FrameRunner, new NoPlatform());
+            Input = new WindowInput(Tree, FrameRunner, Platform);
             FrameRunner.Input = Input;
         }
 
         public UiTree Tree { get; } = new();
+
+        public FakePlatform Platform { get; } = new();
 
         public NodeHandle Root { get; }
 
@@ -905,11 +941,16 @@ public sealed class TouchScrollTests(UiThreadFixture ui)
         }
     }
 
-    private sealed class NoPlatform : IPointerPlatform
+    // Counts the window's captures and releases.
+    private sealed class FakePlatform : IPointerPlatform
     {
-        public void Capture() { }
+        public int Captures { get; private set; }
 
-        public void ReleaseCapture() { }
+        public int Releases { get; private set; }
+
+        public void Capture() => Captures++;
+
+        public void ReleaseCapture() => Releases++;
 
         public void SetCursor(CursorKind cursor) { }
     }

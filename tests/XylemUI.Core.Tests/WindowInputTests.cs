@@ -210,6 +210,71 @@ public sealed class WindowInputTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// A node that gives the capture up while the button is down (<c>PointerEvent.Capture(null)</c>) leaves the window's capture of
+    /// the mouse to the release: it still ends when every button is up (design §7).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A box (10, 10, 50 x 50) whose down handler releases the capture; the window is 200 x 100.
+    ///
+    /// Steps:
+    /// - Press the left button at (20, 20); read the capture and the platform's captures and releases. Move to (150, 90); release
+    ///   there.
+    ///
+    /// Expected:
+    /// - No node holds the capture after the press, and the window still holds it: the platform captured once and released none.
+    /// - After the release, it released once.
+    /// </remarks>
+    [Fact]
+    public void Capture_ReleasedByItsNodeDuringThePress_EndsAtTheRelease() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            NodeHandle box = scene.Place(scene.Root, 10, 10, 50, 50);
+            scene.Tree.AddPointerHandler(box, PointerEventKind.Down, EventPhase.Bubble, (in PointerEvent e) => e.Capture(null));
+            scene.Draw();
+
+            scene.Press(20, 20);
+            (bool, int, int) pressed = (scene.Input.Capture.IsNone, scene.Platform.Captures, scene.Platform.Releases);
+            scene.Move(150, 90, PointerButtons.Left);
+            scene.Release(150, 90);
+
+            Assert.Equal((true, 1, 0), pressed);
+            Assert.Equal(1, scene.Platform.Releases);
+        });
+
+    /// <summary>
+    /// The window's capture of the mouse is released once: an up or a capture lost that comes after the release gives nothing back
+    /// again (design §7).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A box (10, 10, 50 x 50) with a down handler; the window is 200 x 100.
+    ///
+    /// Steps:
+    /// - Press the left button at (20, 20); release there; release there again; report the capture lost.
+    ///
+    /// Expected:
+    /// - The platform captured once and released once.
+    /// </remarks>
+    [Fact]
+    public void Capture_AnUpOrACaptureLostAfterTheRelease_ReleasesNothingAgain() =>
+        ui.Invoke(() =>
+        {
+            var scene = new Scene();
+            NodeHandle box = scene.Place(scene.Root, 10, 10, 50, 50);
+            scene.Tree.AddPointerHandler(box, PointerEventKind.Down, EventPhase.Bubble, (in PointerEvent _) => { });
+            scene.Draw();
+
+            scene.Press(20, 20);
+            scene.Release(20, 20);
+            scene.Release(20, 20);
+            scene.Send(PointerInputKind.CaptureLost, 0, 0, PointerButton.None, PointerButtons.None);
+
+            Assert.Equal((1, 1), (scene.Platform.Captures, scene.Platform.Releases));
+        });
+
+    /// <summary>
     /// Moving between nodes sends the leaves of the nodes left, innermost first, then the enters of the nodes entered, outermost
     /// first; the nodes both chains share get neither.
     /// </summary>

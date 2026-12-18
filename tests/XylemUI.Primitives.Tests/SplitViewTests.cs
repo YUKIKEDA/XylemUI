@@ -1153,11 +1153,12 @@ public sealed class SplitViewTests
     ///
     /// Steps:
     /// - Disable the first view; lose the second's capture; take the third view's last item out; take the fourth's second item out,
-    ///   so that the first splitter lies between the first and the third pane. Then move each pointer by 20 more.
+    ///   so that the first splitter lies between the first and the third pane. Then move each pointer by 20 more, and release it.
     ///
     /// Expected:
     /// - Each look shows no drag, no node holds the pointer's capture, and the sizes the moves after the end would write are not
-    ///   written.
+    ///   written. The window's capture of the mouse ends at the release in the views that ended the drag themselves (design §7);
+    ///   the second lost it to the OS.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -1197,6 +1198,7 @@ public sealed class SplitViewTests
         foreach (Scene scene in (Scene[])[disabled, lost, leaves, rebound])
         {
             scene.App.Pointer.Move(scene.App.Pointer.Position.X + 20, 50);
+            scene.App.Pointer.Up();
             _ = scene.App.PumpAndSettle();
         }
 
@@ -1206,6 +1208,7 @@ public sealed class SplitViewTests
         Assert.Equal(lostSize, lost.Size(0));
         Assert.Equal(leavesSize, leaves.Size(1));
         Assert.Equal(reboundSize, rebound.Size(0));
+        Assert.All((Scene[])[disabled, leaves, rebound], scene => Assert.False(scene.App.Platform.Captured));
     }
 
     /// <summary>
