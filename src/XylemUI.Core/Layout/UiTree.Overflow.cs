@@ -18,6 +18,26 @@ internal sealed partial class UiTree
         _overflowRows.States.Count > 0 && _overflowRows.States.TryGetValue(node, out OverflowState? state) ? state : null;
 
     /// <summary>
+    /// Throws <see cref="ArgumentException"/> when a style is not one a box that hides its children takes: a flex container that lays
+    /// its children out in one line.
+    /// </summary>
+    /// <param name="style">The style.</param>
+    /// <param name="parameterName">The name of the parameter that gave it.</param>
+    /// <exception cref="ArgumentException">The style is not a flex container, or it wraps its children.</exception>
+    internal static void CheckOverflowRowStyle(in LayoutStyle style, string parameterName)
+    {
+        if (style.Algorithm is not LayoutAlgorithm.Flex flex)
+        {
+            throw new ArgumentException("The box that hides its children is a flex container.", parameterName);
+        }
+
+        if (flex.Props.Wrap != FlexWrap.NoWrap)
+        {
+            throw new ArgumentException("The box that hides its children lays them out in one line.", parameterName);
+        }
+    }
+
+    /// <summary>
     /// Makes a flex container hide the children that do not fit, from <paramref name="from"/>, and write their number to
     /// <paramref name="state"/>; a state attached to another box is moved to this one, and the state the box had is detached. The
     /// box is laid out again.

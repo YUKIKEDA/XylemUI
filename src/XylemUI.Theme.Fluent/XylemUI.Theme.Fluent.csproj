@@ -18,4 +18,18 @@
     <None Include="LICENSE-FluentUI.txt" Pack="true" PackagePath="\" />
     <None Include="LICENSE-ColorConversions.txt" Pack="true" PackagePath="\" />
   </ItemGroup>
+  <!-- A pack without a notice would ship what it covers without it, so it fails with the notice's name, as XylemUI.Core's does
+       without CLDR's (PR #929's review). NuGet's pack also stops on a missing file (NU5019 on SDK 10.0.404, tried with one of the
+       three moved away); this check runs before it and names the package. -->
+  <Target Name="XylemCheckLicensesInPackage" BeforeTargets="GenerateNuspec">
+    <Error
+      Condition="!Exists('LICENSE-FluentSystemIcons.txt')"
+      Text="LICENSE-FluentSystemIcons.txt was not found where XylemUI.Theme.Fluent packs it from."
+    />
+    <Error Condition="!Exists('LICENSE-FluentUI.txt')" Text="LICENSE-FluentUI.txt was not found where XylemUI.Theme.Fluent packs it from." />
+    <Error
+      Condition="!Exists('LICENSE-ColorConversions.txt')"
+      Text="LICENSE-ColorConversions.txt was not found where XylemUI.Theme.Fluent packs it from."
+    />
+  </Target>
 </Project>

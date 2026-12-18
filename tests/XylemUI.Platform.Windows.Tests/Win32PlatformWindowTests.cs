@@ -617,6 +617,49 @@ public sealed partial class Win32PlatformWindowTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// The callback given to the window runs once also when disposing its parts throws, and the exception reaches the caller: the
+    /// app counts the window as open until the callback runs (Win32PlatformApp.OpenWindow; PR #937's review).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A window core, not connected, and a hidden window on WARP for it with a callback that counts its calls; the disposal of
+    ///   the window's parts is wrapped so that it throws an <see cref="InvalidOperationException"/> after the parts are disposed.
+    ///
+    /// Steps:
+    /// - Dispose the window; dispose it again.
+    ///
+    /// Expected:
+    /// - The first disposal throws the wrapper's exception; the callback ran once and the window is not alive.
+    /// - The second disposal throws nothing and does not call the callback again.
+    /// </remarks>
+    [Fact]
+    public void Dispose_WhenThePartsThrow_StillCallsTheCallbackOnce() =>
+        ui.Invoke(() =>
+        {
+            using var settings = new Win32PlatformSettings();
+            using var core = new WindowCore(null, settings, null, null, null, null);
+            int disposed = 0;
+            var window = new Win32PlatformWindow(core, settings, "throwing parts", 200, 100, useWarp: true, onDisposed: () => disposed++);
+            var thrown = new InvalidOperationException("A part threw.");
+            Action parts = window.DisposeParts;
+            window.DisposeParts = () =>
+            {
+                parts();
+                throw thrown;
+            };
+
+            Exception? first = Record.Exception(window.Dispose);
+            int afterFirst = disposed;
+            Exception? second = Record.Exception(window.Dispose);
+
+            Assert.Same(thrown, first);
+            Assert.Equal(1, afterFirst);
+            Assert.False(window.Window.IsAlive);
+            Assert.Null(second);
+            Assert.Equal(1, disposed);
+        });
+
+    /// <summary>
     /// <c>SetDarkTitleBar</c> sets the window's <c>DWMWA_USE_IMMERSIVE_DARK_MODE</c> (design §13.2, "題名の棒"), which DWM gives
     /// back as it was set.
     /// </summary>

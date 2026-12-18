@@ -77,28 +77,31 @@ internal static class SliderCost
                         _ = model.Add($"Item {i + 1}");
                     }
 
-                    Element slider = Slider(
-                        _value,
-                        new SliderOptions
-                        {
-                            Step = 1,
-                            Track = () => Box().Width(300).Height(20).Background(Color.FromRgb(0x3F4A66)),
-                            Thumb = _ => Box().Width(20).Height(20).Background(Color.FromRgb(0x0078D4)),
-                        }
-                    );
-                    _thumb = _tree.Nodes.GetRef(slider.Node).LastChild;
-                    Element range = Slider(
-                        _range,
-                        new SliderOptions
-                        {
-                            Step = 1,
-                            Track = () => Box().Width(300).Height(20).Background(Color.FromRgb(0x3F4A66)),
-                            Thumb = _ => Box().Width(20).Height(20).Background(Color.FromRgb(0x0078D4)),
-                        }
-                    );
-
-                    // The Todo sample has a dialog, which reads the primitives' strings of the locale.
-                    Func<Element> window = () => Column(Row(slider), Row(range), TodoApp.Todo(model));
+                    // The sliders write their values in the locale's numbers, and the Todo sample has a dialog, which reads the
+                    // primitives' strings of the locale: all are made under it.
+                    Func<Element> window = () =>
+                    {
+                        Element slider = Slider(
+                            _value,
+                            new SliderOptions
+                            {
+                                Step = 1,
+                                Track = () => Box().Width(300).Height(20).Background(Color.FromRgb(0x3F4A66)),
+                                Thumb = _ => Box().Width(20).Height(20).Background(Color.FromRgb(0x0078D4)),
+                            }
+                        );
+                        _thumb = _tree.Nodes.GetRef(slider.Node).LastChild;
+                        Element range = Slider(
+                            _range,
+                            new SliderOptions
+                            {
+                                Step = 1,
+                                Track = () => Box().Width(300).Height(20).Background(Color.FromRgb(0x3F4A66)),
+                                Thumb = _ => Box().Width(20).Height(20).Background(Color.FromRgb(0x0078D4)),
+                            }
+                        );
+                        return Column(Row(slider), Row(range), TodoApp.Todo(model));
+                    };
                     _tree.AppendChild(root, Localization.Provide(Signal.Create(CldrLocales.En), window).Node);
 
                     // Counts the changes of the values, so that the report says how many moves changed one.
@@ -126,7 +129,9 @@ internal static class SliderCost
         // One move of a drag on the slider: a press every 50 moves, then moves of 3 px over x 20 to 278, back to 20 at the end.
         public void Drag() => DragAt(10, 258);
 
-        // One move of a drag of the range slider's end thumb, over x 190 to 286 (the values 60 to 95).
+        // One move of a drag of the range slider's end thumb, over x 190 to 283: the values 61 to 98 (the report's
+        // range_drag_range_end_min and range_drag_range_end_max), as the thumb moves by the pointer's offset from where it was grabbed
+        // (Slider's _grab).
         public void RangeDrag() => DragAt(30, 96, from: 190);
 
         // A new size of the window's root, 420 or 440 wide in turn, which asks for a layout: the next frame lays the tree out (the
@@ -196,13 +201,21 @@ internal static class SliderCost
             int layouts = _layouts;
             int changes = _changes;
             int builds = _frames.MainBuilds;
+            double low = double.MaxValue;
+            double high = double.MinValue;
             long before = GC.GetAllocatedBytesForCurrentThread();
             for (int i = 0; i < Frames; i++)
             {
                 Frame(input);
+
+                // The range slider's end value the frame shows, which the record gives for its drag (no allocation, a struct read).
+                double end = _range.Peek().End;
+                (low, high) = (Math.Min(low, end), Math.Max(high, end));
             }
 
             long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+            report.Number(prefix + "range_end_min", low);
+            report.Number(prefix + "range_end_max", high);
             report.Number(prefix + "bytes_per_frame", (double)bytes / Frames);
             report.Number(prefix + "layouts", _layouts - layouts);
             report.Number(prefix + "value_changes", _changes - changes);

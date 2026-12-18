@@ -3,6 +3,7 @@ using System.Globalization;
 using System.IO.Compression;
 using System.Security.Cryptography;
 using System.Text;
+using XylemUI.Tools.CldrTableGen;
 
 namespace XylemUI.Tests;
 
@@ -437,6 +438,158 @@ public sealed class CldrTableGenTests
         {
             Directory.Delete(directory, recursive: true);
         }
+    }
+
+    /// <summary>
+    /// Plural parents that go round in a cycle stop the generator, which names the tag, in place of following them for ever (UTS #35
+    /// part 1, "Parent Locales": every path must lead to root; PR #925's review).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The zip of the first test, whose plurals component names pt-XA as the plural parent of pt-AO and pt-AO as that of pt-XA;
+    ///   plurals.json has rules for neither.
+    ///
+    /// Steps:
+    /// - Run the tool into an empty directory.
+    ///
+    /// Expected:
+    /// - It ends with 1, and says that the plural parents of pt-AO go round in a cycle.
+    /// </remarks>
+    [Fact]
+    public void Tool_PluralParentsInACycle_Stops()
+    {
+        string directory = Directory.CreateTempSubdirectory("xylemui-cldr-").FullName;
+        try
+        {
+            string zip = WriteZip(directory, withBo: true, "{ \"pt-AO\": \"pt-XA\", \"pt-XA\": \"pt-AO\" }");
+            string lockFile = WriteLock(directory, Convert.ToHexStringLower(SHA256.HashData(File.ReadAllBytes(zip))));
+
+            (int exit, string text) = RunTool("--zip", zip, "--lock", lockFile, "--out", Path.Combine(directory, "out"));
+
+            Assert.Equal(1, exit);
+            Assert.Contains("The plural parents of pt-AO go round in a cycle.", text, StringComparison.Ordinal);
+        }
+        finally
+        {
+            Directory.Delete(directory, recursive: true);
+        }
+    }
+
+    /// <summary>
+    /// An unknown option, also as the last argument with no value after it, prints the usage and ends with 1 before the tool reads
+    /// a lock or a zip (PR #925's review).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - None: no zip, lock, or output is named.
+    ///
+    /// Steps:
+    /// - Run the tool with --help alone, and with --zip x.zip --help.
+    ///
+    /// Expected:
+    /// - Both end with 1 and print the usage.
+    /// </remarks>
+    /// <param name="arguments">The arguments, separated by spaces.</param>
+    [Theory]
+    [InlineData("--help")]
+    [InlineData("--zip x.zip --help")]
+    public void Tool_UnknownOption_PrintsTheUsage(string arguments)
+    {
+        (int exit, string text) = RunTool(arguments.Split(' '));
+
+        Assert.Equal(1, exit);
+        Assert.Contains("Usage: CldrTableGen [--zip <zip>] [--lock <versions.lock>] [--out <directory>]", text, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// A URL whose request times out, or fails, is written down and the next URL is tried; the first bytes that match are returned
+    /// (tools/CldrTableGen/ZipDownload.cs, PR #925's review).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Four URLs and a fetch with no network: the first throws HttpClient's timeout (a <see cref="TaskCanceledException"/> whose
+    ///   inner exception is a <see cref="TimeoutException"/>), the second an <see cref="HttpRequestException"/>, the third gives
+    ///   bytes that do not match, and the fourth the bytes that match.
+    ///
+    /// Steps:
+    /// - Ask for the first matching bytes.
+    ///
+    /// Expected:
+    /// - The fourth URL's bytes; all four URLs were fetched in order; the log says "timed out", "failed", and "is not the lock's",
+    ///   in that order.
+    /// </remarks>
+    [Fact]
+    public async Task Download_TimeoutOrFailure_TriesTheNextUrl()
+    {
+        byte[] zip = [1, 2, 3];
+        var fetched = new List<string>();
+        using var log = new StringWriter();
+
+        Task<byte[]> Fetch(Uri uri)
+        {
+            fetched.Add(uri.Host);
+            return uri.Host switch
+            {
+                "a.example" => Task.FromException<byte[]>(new TaskCanceledException("The timeout elapsed.", new TimeoutException())),
+                "b.example" => Task.FromException<byte[]>(new HttpRequestException("No route.")),
+                "c.example" => Task.FromResult<byte[]>([9]),
+                _ => Task.FromResult(zip),
+            };
+        }
+
+        Task<byte[]?> found = ZipDownload.FirstMatching(
+            ["https://a.example/z.zip", "https://b.example/z.zip", "https://c.example/z.zip", "https://d.example/z.zip"],
+            Fetch,
+            bytes => bytes.AsSpan().SequenceEqual(zip),
+            log
+        );
+
+        Assert.True(found.IsCompleted);
+        Assert.Same(zip, await found);
+        Assert.Equal(["a.example", "b.example", "c.example", "d.example"], fetched);
+        string text = log.ToString();
+        int timedOut = text.IndexOf("timed out", StringComparison.Ordinal);
+        int failed = text.IndexOf("failed: No route.", StringComparison.Ordinal);
+        int other = text.IndexOf("is not the lock's", StringComparison.Ordinal);
+        Assert.True(timedOut >= 0 && timedOut < failed && failed < other, text);
+    }
+
+    /// <summary>
+    /// A request cancelled by anything but its timeout is not taken for a timeout: the cancellation goes out, and no other URL is
+    /// tried (tools/CldrTableGen/ZipDownload.cs, PR #925's review).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Two URLs and a fetch with no network whose first request throws a <see cref="TaskCanceledException"/> with no inner
+    ///   exception.
+    ///
+    /// Steps:
+    /// - Ask for the first matching bytes.
+    ///
+    /// Expected:
+    /// - The task is cancelled, and waiting for it throws that exception; only the first URL was fetched.
+    /// </remarks>
+    [Fact]
+    public async Task Download_OtherCancellation_GoesOut()
+    {
+        var cancelled = new TaskCanceledException("Cancelled.");
+        int fetches = 0;
+        using var log = new StringWriter();
+
+        Task<byte[]?> found = ZipDownload.FirstMatching(
+            ["https://a.example/z.zip", "https://b.example/z.zip"],
+            _ =>
+            {
+                fetches++;
+                return Task.FromException<byte[]>(cancelled);
+            },
+            _ => true,
+            log
+        );
+
+        Assert.True(found.IsCanceled);
+        Assert.Same(cancelled, await Assert.ThrowsAsync<TaskCanceledException>(() => found));
+        Assert.Equal(1, fetches);
     }
 
     /// <summary>
