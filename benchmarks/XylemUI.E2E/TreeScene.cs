@@ -1,5 +1,7 @@
 using System.Diagnostics;
+using XylemUI.Primitives;
 using XylemUI.Text;
+using XylemUI.Theme.Fluent;
 using NodeHandle = XylemUI.Handle<XylemUI.UiNode>;
 
 namespace XylemUI.E2E;
@@ -40,11 +42,20 @@ internal sealed class TreeScene : IDisposable
     private readonly WindowInput? _input;
     private readonly ScrollState? _scroll;
     private readonly ScopeHandle _listScope;
+    private readonly ScopeHandle _barScope;
+    private readonly NodeHandle _bar;
     private readonly bool _list;
     private readonly int[] _targets = [-1, -1];
+    private int _barsToggled;
+    private int _sinceToggle;
 
-    public TreeScene(Scene scene, bool noText, bool hover = false, bool scroll = false, string list = "")
+    public TreeScene(Scene scene, bool noText, bool hover = false, bool scroll = false, string list = "", bool bars = false)
     {
+        if (bars && !scroll && list.Length == 0)
+        {
+            throw new ArgumentException("The bars go on a box that scrolls: give --scroll or --list with --bars.", nameof(bars));
+        }
+
         _scene = scene;
         _core = scene.Core ?? throw new ArgumentException("A tree scene draws in the host's window: make the scene with hosted.", nameof(scene));
         _target = scene.Timing ?? throw new ArgumentException("The host gave the core no timing target.", nameof(scene));
@@ -56,7 +67,12 @@ internal sealed class TreeScene : IDisposable
         {
             _list = true;
             float s = scene.Window.ScaleFactor;
-            (_scroll, _listScope) = MountList(list, scene.Renderer.Width / s, scene.Renderer.Height / s);
+            (_scroll, _listScope) = MountList(list, scene.Renderer.Width / s, scene.Renderer.Height / s, bars);
+            if (bars)
+            {
+                _bar = _tree.Nodes.GetRef(_tree.Nodes.GetRef(_root).LastChild).LastChild;
+            }
+
             _hidden = _tree.CreateNode(new LayoutStyle { Hidden = true });
             _tree.AppendChild(_root, _hidden);
             FirstFrame();
@@ -78,6 +94,12 @@ internal sealed class TreeScene : IDisposable
             _tree.AppendChild(_root, parent);
             _ = Absolute(parent, 0, 2_000, 16, 16);
             _scroll = _tree.ScrollStateFor(parent);
+            if (bars)
+            {
+                NodeHandle container = parent;
+                _barScope = InScope(() => _ = Themed(() => new Element(_tree, container).ScrollBars(BarOptions())));
+                _bar = _tree.Nodes.GetRef(container).LastChild;
+            }
         }
 
         for (int i = 0; i < _boxes.Length; i++)
@@ -163,6 +185,7 @@ internal sealed class TreeScene : IDisposable
     // hover after the first frame, moves the pointer over the first box or the second instead, which changes the hover.
     public double Update(int frame)
     {
+        ToggleBars(frame);
         if (_list && _scroll is not null)
         {
             float range = Math.Max(1, _scroll.MaxOffsetValue.Y);
@@ -315,6 +338,63 @@ internal sealed class TreeScene : IDisposable
         {
             Scope.Dispose(_listScope);
         }
+
+        if (!_barScope.IsNone)
+        {
+            Scope.Dispose(_barScope);
+        }
+    }
+
+    // With --bars, whether this frame drew the bars: 1 drawn, 2 hidden (the bar's root hidden from the layout, so that the draw
+    // stage skips it), 0 for the two frames after a change, which the comparison leaves out, and for a scene with no bars.
+    public int BarsPhase =>
+        _bar.IsNone || _sinceToggle < 2 ? 0
+        : (_barsToggled & 1) == 0 ? 1
+        : 2;
+
+    // Hides the bars every 60 frames and shows them again 60 frames later, so that the frames with and without them alternate in
+    // one process, in blocks, against the same layout of memory (design §13.1, "The scroll group", "Measures" 2).
+    private void ToggleBars(int frame)
+    {
+        if (_bar.IsNone)
+        {
+            return;
+        }
+
+        _sinceToggle++;
+        if (frame == 0 || frame % 60 != 0)
+        {
+            return;
+        }
+
+        _barsToggled++;
+        _sinceToggle = 0;
+        LayoutStyle style = _tree.Nodes.GetRef(_bar).Layout.Style;
+        _tree.SetStyle(_bar, style with { Hidden = (_barsToggled & 1) != 0 });
+    }
+
+    // The Fluent bars that always show: expanded, with the track and the arrows, which every frame draws.
+    private static ScrollBarOptions BarOptions() => Fluent.ScrollBarOptions(ScrollBarVisibility.Always);
+
+    // Makes the elements under the dark Fluent theme and the English strings, which the bars read.
+    private static Element Themed(Func<Element> body)
+    {
+        Signal<FluentTheme> theme = Signal.Create(FluentTheme.Create(ThemeVariant.Dark, Density.Standard, null));
+        return Localization.Provide(Signal.Create(CldrLocales.En), () => FluentTheme.Current.Provide(theme, body));
+    }
+
+    // Runs the work in a new scope of the tree, as a window's root function would.
+    private ScopeHandle InScope(Action work)
+    {
+        UiTree.Current = _tree;
+        try
+        {
+            return Scope.Create(work);
+        }
+        finally
+        {
+            UiTree.Current = null;
+        }
     }
 
     // The first frame as the window core's Mount runs it after the root function (design §6.0, "The order of creation", step 7):
@@ -342,7 +422,7 @@ internal sealed class TreeScene : IDisposable
         };
 
     // The box that scrolls over 10,000 rows, in a scope of its own, put under the root: a virtualized list, or For in a column.
-    private (ScrollState Scroll, ScopeHandle Scope) MountList(string list, float width, float height)
+    private (ScrollState Scroll, ScopeHandle Scope) MountList(string list, float width, float height, bool bars)
     {
         IReadOnlySignal<IReadOnlyList<int>> items = Signal.Create<IReadOnlyList<int>>([.. Enumerable.Range(0, 10_000)]);
         var state = new VirtualListState();
@@ -360,14 +440,16 @@ internal sealed class TreeScene : IDisposable
 #pragma warning restore XYLEM110
                 VirtualOptions? options =
                     list == "sticky" ? new VirtualOptions { StickyParent = static i => i % 100 == 0 ? -1 : i - (i % 100) } : null;
-                box = list is "virtual" or "sticky"
-                    ? Elements
-                        .Box()
-                        .Width(width)
-                        .Height(height)
-                        .Overflow(Overflow.Visible, Overflow.Scroll)
-                        .VirtualFor(items, static i => i, Row, state, options)
-                    : Elements.ScrollView(Elements.Column().For(items, static i => i, Row), state.Scroll).Width(width).Height(height);
+                Element Box() =>
+                    list is "virtual" or "sticky"
+                        ? Elements
+                            .Box()
+                            .Width(width)
+                            .Height(height)
+                            .Overflow(Overflow.Visible, Overflow.Scroll)
+                            .VirtualFor(items, static i => i, Row, state, options)
+                        : Elements.ScrollView(Elements.Column().For(items, static i => i, Row), state.Scroll).Width(width).Height(height);
+                box = bars ? Themed(() => Box().ScrollBars(BarOptions())) : Box();
                 _tree.AppendChild(_root, box.Node);
             });
         }

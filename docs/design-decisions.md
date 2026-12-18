@@ -3113,6 +3113,30 @@ Rejected:
   - Primitives の部品は棒を付けず、テーマの部品だけが付ける（WinUI のテンプレートの形。Primitives だけを使うアプリに a11y の節とドラッグが出ない。問い 15）
   - OS の設定を `ScrollBarSettings` の record にまとめる（今読む値は 1 つで、ほかの設定と同じく bool で足りる。問い 16）
 
+Decision（右から左の棒の側。目盛り付きの ScrollBar の Grill の 2 巡目の問い 17。2026-12-13 にオーナーが推奨の (a) を選んで決定。記録は [Issue #1310 のコメント 7673089905](https://github.com/YUKIKEDA/XylemUI/issues/1310#issuecomment-7673089905)）:
+  `ScrollBars` は棒を作る所のロケールの書字の向きを読み、右から左なら縦の棒を箱の左に置く。横の棒は下のままで、2 本の角は左下になる（設計書 §13.1「右から左の棒の側」）。
+Reason:
+  Flutter 3.47.8 は、縦の棒を書字の向きで左右に置く（`widgets/scrollbar.dart` 492〜498 行目の `_resolvedOrientation`）。右から左の画面では、行の始まりが右にあり、棒が右にあると始まりの文字と重なる。
+Rejected:
+  - 今のまま、向きに関わらず縦の棒を右に置き、反転は行 P03b に任せる（行 P03b まで、右から左の画面で棒が行の始まりの側に残る。問い 17）
+
+Decision（右から左の溝の側。実装の 5 つ目の PR の問い 18。2026-12-13 にオーナーが推奨の (a) を選んで決定。記録は [Issue #1310 のコメント 7673511035](https://github.com/YUKIKEDA/XylemUI/issues/1310#issuecomment-7673511035)）:
+  常に見える縦の棒の溝（`ScrollbarWidth`）も棒と同じ側に取る。Core の `LayoutStyle` の内部の印 `ScrollbarGutterAtStart` を `ScrollBars` が書字の向きから書き、Flex・Block・Grid の layout、スクロールの範囲、フォーカスを見せる位置、仮想化した一覧の重ねる子が読む（設計書 §13.1「右から左の棒の側」、§3.4.1「スクロールバーの幅」）。
+Reason:
+  Taffy 0.15.1 は、右から左の箱では溝を左に取る（`src/compute/block.rs` 505〜507 行目、`src/compute/flexbox.rs` 530〜531 行目、`src/compute/grid/mod.rs` 676 行目）。棒だけを左に移すと、常に見える棒が中身を覆う。
+Rejected:
+  - 溝は行 P03b まで右に残す（右から左の画面で、左の棒と右の空いた溝が並び、左の棒が中身を覆う。問い 18 の (b)）
+  - 右から左では、常に見える棒も中身に重ねる（常に見える棒は中身を覆わないという問い 5 の決まりを、右から左でだけ破る。問い 18 の (c)）
+
+Decision（実装の 5 つ目の PR の問い 1〜3、既にある部品に棒を付けること。2026-12-13 にオーナーが 3 問とも推奨の (a) を選んで決定。記録は [Issue #1310 のコメント 7672277094](https://github.com/YUKIKEDA/XylemUI/issues/1310#issuecomment-7672277094)）:
+  部品の options は `ScrollBarOptions? ScrollBars` を持つ。軸が `Scroll` の箱を持つ Primitive は、ダイアログの本文と列の表示の横の軸を含め、どれも棒を付ける。複数行の TextField は縦の軸を `Scroll` にして棒を付ける。
+Reason:
+  XylemUI の棒の見た目は `ScrollBarOptions` の関数で渡すので、見せ方だけを受ける口では Fluent もほかのテーマも見た目を付けられない。Flutter 3.47.8 はデスクトップでスクロールする箱すべてに棒を付け（`widgets/scroll_configuration.dart` 160〜168 行目）、棒が無いとホイールの無いポインタでは本文の下に届かない。複数行の欄は、Avalonia 12.1.4 の TextBox と Flutter の複数行の欄と同じく、ホイールでも動くべきである。
+Rejected:
+  - 部品の options に `ScrollBarVisibility` だけを足し、見た目は Theme.Fluent が internal の口で入れる（Fluent 以外のテーマとアプリが見た目を付けられない。問い 1）
+  - 棒を付ける部品を問い 15 の一覧に限る（ダイアログの本文と列の表示の横の軸に棒が無く、ホイールの無いポインタで届かない。WinUI の ContentDialog は本文の棒を Disabled にする、`controls/dev/CommonStyles/ContentDialog_themeresources.xaml` 232 行目。問い 2）
+  - 複数行の TextField の縦の軸を `Hidden` のままにし、`ScrollBars` が `Hidden` の軸にも棒を付ける（棒では動くがホイールでは動かない。WinUI の TextBox は既定で棒を隠す、`controls/dev/CommonStyles/TextBox_themeresources.xaml` 189〜190 行目。問い 3）
+
 Decision（目盛り付きの ScrollBar の Grill の 1〜3 巡目。2026-12-13 にオーナーがどの問いも推奨の案を選んで決定。記録は [Issue #1310 のコメント 7672947851](https://github.com/YUKIKEDA/XylemUI/issues/1310#issuecomment-7672947851)（1 巡目）、[コメント 7673089905](https://github.com/YUKIKEDA/XylemUI/issues/1310#issuecomment-7673089905)（2 巡目）、[コメント 7673511035](https://github.com/YUKIKEDA/XylemUI/issues/1310#issuecomment-7673511035)（3 巡目））:
   目盛り付きの ScrollBar は、既定で常に見え、いつも広がった形で、つまみは見える大きさに比例する。溝を押すとつまみの上端がポインタに来る位置へ飛び、離すまでドラッグを続ける。ラベルは WinUI の重なりの規則で layout の時に隠し、印は種類ごとの見た目で 1 つのノードにまとめて描く。詳しいラベルは Slider の値の吹き出しと同じ一時のポップアップで、すぐ出してポインタに付ける。矢印は見える大きさの 1/8 で、位置を書く前にアプリが取り消せる。Theme.Fluent は WinUI の `AnnotatedScrollBar` の値（Accent のつまみ、ツールチップの寸法、影の色）を写す（設計書 §13.1「スクロールの組」の「目盛り付きの ScrollBar の形」と、それに続く 3 つの項）。
 Reason:
@@ -3175,3 +3199,19 @@ Reason:
 Rejected（理由は作者の整理。2 つの記録にあるのは退けた案だけで、理由は無い）:
   - 詳しいラベルと影を溝に入った時だけ出し、溝から出たら隠す（1 巡目の問い 6 の文言のまま。ラベルを押すとその位置へ飛ぶのに、ラベルの上では行き先の影と詳しいラベルが出ない。WinUI の範囲とも違う。PR #1378 のオーナーの判断）
   - はみ出す最後のラベルを溝の中へずらして残す（ずらしたラベルは、そのラベルの位置を指さなくなる。WinUI ははみ出すラベルを最後でも隠す。PR #1379 の O1 のオーナーの判断）
+
+Decision（実装の 4 つ目の PR の問い 1〜5、Theme.Fluent の棒の見た目。2026-12-13 にオーナーが 5 問とも推奨の (a) を選んで決定。記録は [Issue #1310 のコメント 7669714737](https://github.com/YUKIKEDA/XylemUI/issues/1310#issuecomment-7669714737)）:
+  `Fluent.ScrollBarOptions(visibility, style)` が溝・つまみ・矢印を埋めた `ScrollBarOptions` を返す。つまみは WinUI の `ControlStrongFillColorDefault`、溝は in-app Acrylic の FallbackColor、つまみの太さは縁を引いた見える太さ（細い時 2 画素、広がった時 6 画素）、矢印は同梱の Fluent System Icons の Caret の Filled 12 を 8 画素で描く（設計書 §13.1「スクロールの組」の「Theme.Fluent の見た目」）。
+Reason:
+  fluentui `1f59fc2` の Fluent v9 には ScrollBar の部品も棒の token も無い。Windows のアプリの棒に合わせるため、WinUI `3f2cbed9` の `ScrollBar_themeresources.xaml` の値を写した。入口を Primitives の 2 つのままにすると、Fluent の部品が自分の箱に棒を付ける時も同じ口を使える。
+Rejected:
+  - `Fluent.ScrollBars` と `Fluent.ScrollBar` の 2 つの入口を足す（Primitives の入口と同じことをする口が 2 つ増える。問い 1）
+  - FluentRoot が Context で棒の既定の見た目を配る（Primitives に、テーマの既定を受ける新しい口が要る。問い 1）
+  - つまみを Fluent v9 の `colorNeutralStrokeAccessible` で塗る（不透明で、Windows の棒より濃い。問い 2）
+  - 広がった時の溝を Fluent v9 の `colorNeutralBackground1` で塗る（WinUI の溝の色と違う。問い 3）
+  - 広がった時も溝を塗らない（WinUI は広がった時に溝を塗る。問い 3）
+  - つまみを XAML の幅のまま 8 と 12 で塗る（WinUI は透明な縁 6 を引くので、見える太さは 2 と 6 である。問い 4）
+  - 矢印を Segoe Fluent Icons で描き、無い OS では Fluent System Icons にする（OS によって形が変わる。問い 5）
+  - 矢印をパスで描く（同梱のアイコンの字形で足りる。問い 5）
+  - 測ることの 2 の超過（+5.3 µs、6.6 %）を消すため、矢印を角を丸めた三角の図形で描く（問い 5 の決定と、矢印を字形で描く WinUI の `ScrollBar_themeresources.xaml` 186・258 行目から外れる。問い 6。2026-12-13 にオーナーが (a) の「字形のまま、超過は説明した値とし、行 R12 に分ける」に決定、[Issue #1310 のコメント 7671918619](https://github.com/YUKIKEDA/XylemUI/issues/1310#issuecomment-7671918619)）
+  - 字形を 1 度だけ並べ、毎フレームは `DrawingContext.GlyphRun` で描く形に `GlyphText` を変える（減るのは約 1 µs の見込みで 5 % を下回るか分からず、チェックボックスと評価の golden がずれるおそれがある。同じ決定）

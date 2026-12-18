@@ -61,6 +61,9 @@ public static partial class Primitive
         private ITimer? _timer;
         private SynchronizationContext? _ui;
         private bool _caretShown = true;
+
+        // The caret's box the field last scrolled to show, in the content's coordinates; null while no caret is drawn.
+        private Rect? _revealed;
         private bool _writing;
         private bool _appWrite;
         private float? _preferredX;
@@ -160,7 +163,7 @@ public static partial class Primitive
             _ = field
                 .Focusable()
                 .Cursor(CursorKind.IBeam)
-                .Overflow(XylemUI.Overflow.Hidden, XylemUI.Overflow.Hidden)
+                .Overflow(XylemUI.Overflow.Hidden, options.Multiline ? XylemUI.Overflow.Scroll : XylemUI.Overflow.Hidden)
                 .ScrollState(_scroll)
                 .PartKeyContext(
                     options.Multiline
@@ -178,6 +181,13 @@ public static partial class Primitive
                 .On(PointerEventKind.Cancel, EventPhase.Bubble, PointerCancel)
                 .On(FocusEventKind.FocusIn, EventPhase.Bubble, FocusIn)
                 .On(FocusEventKind.FocusOut, EventPhase.Bubble, FocusOut);
+
+            // A field of many lines scrolls down with the wheel too, under its bar (design §13.1, "The parts that take scroll bars",
+            // question 3 of the fifth PR of row B10).
+            if (options.Multiline)
+            {
+                _ = field.ScrollBars(options.ScrollBars);
+            }
 
             // The field that shows the text being composed writes it to the app's TextEditing (design §4.7), and moves its atomic
             // ranges (design §13.1, "不可分の範囲の API").
@@ -769,12 +779,15 @@ public static partial class Primitive
         }
 
         // The caret, over the text: its geometry from the leaf's lines, at the width Windows asks for, while the field has the focus,
-        // the selection is collapsed, and the blink shows it. The field scrolls to keep it in view.
+        // the selection is collapsed, and the blink shows it. The field scrolls to show it when it appears or moves, and not
+        // otherwise: a wheel or a scroll bar moves the text away from a caret that stays (Flutter's _scheduleShowCaretOnScreen runs
+        // when the user changes the value and when the focus comes, editable_text.dart lines 3722 to 3726 and 4947 to 4949).
         private void DrawCaret(DrawingContext context, Rect bounds)
         {
             TellLayout();
             if (!Focused || !_editor.Selection.IsCollapsed || !CaretRect(out Rect caret))
             {
+                _revealed = null;
                 return;
             }
 
@@ -782,7 +795,13 @@ public static partial class Primitive
             float width = Math.Max(1, _tree.TextEditing.CaretWidth);
             float x = origin.X + caret.X;
             float y = origin.Y + caret.Y;
-            Reveal(x, y, width, caret.Height);
+            var box = new Rect(x, y, width, caret.Height);
+            if (_revealed != box)
+            {
+                _revealed = box;
+                Reveal(x, y, width, caret.Height);
+            }
+
             if (_caretShown)
             {
                 context.FillRect(bounds.X + x, bounds.Y + y, width, caret.Height, options.CaretColor ?? Foreground());
@@ -845,8 +864,8 @@ public static partial class Primitive
                 next.Y = y + height - viewport.Height;
             }
 
-            // This runs at each display list (the caret is drawn at each one), so it scrolls only when the offset changes: a frame with
-            // the caret in view marks nothing. A scroll draws at the next frame, one frame late.
+            // This runs at a display list, so it scrolls only when the offset changes: a caret in view marks nothing. A scroll draws at
+            // the next frame, one frame late.
             if (next != offset)
             {
                 _scroll.ScrollTo(next);
@@ -1092,6 +1111,10 @@ public static partial class Primitive
                 _preferredX = null;
             }
 
+            // A key that moves the caret shows it again, even where it stays (Left at the start): the text a wheel or a bar moved away
+            // comes back to it, as Flutter's _updateSelection brings the caret into view on every such key (editable_text.dart line
+            // 5628).
+            _revealed = null;
             _editor.MoveTo(offset, extend, side);
             Changed(selectionOnly: true);
             return true;

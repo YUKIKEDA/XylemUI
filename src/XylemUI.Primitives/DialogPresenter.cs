@@ -68,9 +68,10 @@ public abstract class DialogPresenter
 
         public override Element Button(DialogButtonLook button, Action onClick) => Primitive.Button(button.Label, onClick);
 
-        // The message and the content in a box that scrolls down. While it can scroll, it takes the focus, so that the keys scroll it
-        // (design §7, "Keyboard scrolling"); while it cannot, it does not, so that the first focus stays the dialog's ("The first
-        // focus").
+        // The message and the content in a box that scrolls down, under a scroll bar of the defaults, with no look as the rest of this
+        // presenter (design §13.1, "The parts that take scroll bars"). While it can scroll, it takes the focus, so that the keys
+        // scroll it (design §7, "Keyboard scrolling"); while it cannot, it does not, so that the first focus stays the dialog's ("The
+        // first focus").
         private static Element Scrolled(Element? message, Element? content)
         {
             Span<Element> parts = new Element[2];
@@ -86,7 +87,7 @@ public abstract class DialogPresenter
             }
 
             var state = new ScrollState();
-            Element box = Shrinking(ScrollView(Column(parts[..count]), state));
+            Element box = Shrinking(ScrollView(Column(parts[..count]), state).ScrollBars());
             _ = Effect.Create(() => box.Focusable(state.MaxOffset.Get().Y > 0));
             return box;
         }
