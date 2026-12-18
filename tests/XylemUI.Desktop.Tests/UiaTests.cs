@@ -679,11 +679,11 @@ public sealed unsafe partial class UiaTests(UiThreadFixture ui)
     // Loads UIAutomationClient once per process, before the first helper starts its watchdog. A process's first element of a window
     // loads, after the window's provider has answered, the client-side providers and the WPF assemblies under them
     // (UIAutomationClientSideProviders, WindowsBase, PresentationCore, DirectWriteForwarder). On the Windows runner, whose disk had
-    // not read them yet, the first read of a process took 478 to 1,455 ms in seven processes, nearly all of it in that load, and
+    // not read them yet, the first read of a process took 478 to 1,455 ms in seven processes, most of it in that load, and
     // over 5 s in the six failed runs of Issue #1399, all in a process's first UIA test; the watchdog then ended a read that takes
     // 63 to 86 ms once they are loaded. The desktop window's element loads the same assemblies, and another process owns that
-    // window, so the UI thread's loop need not run. The bound is not the watchdog's: in one failed run the load went on past the
-    // next test's 5 s too, over 11 s in all.
+    // window, so the UI thread's loop need not run. The bound is not the watchdog's: in two failed runs the next test's read ran
+    // into its watchdog too, waiting on the same load, which then took over 11 s.
     private static void LoadUiaClient()
     {
         if (_uiaClientLoaded)
