@@ -162,6 +162,7 @@ internal sealed class WindowCore : IDisposable
         Tree.SetTextEditing(_settings.TextEditing);
         Tree.KeyboardRepeat = _settings.KeyboardRepeat;
         Tree.SetAutoHideScrollBars(_settings.AutoHideScrollBars);
+        Tree.SetPasswordRevealDisabled(_settings.PasswordRevealDisabled);
         _settings.Changed += _onSettingsChanged;
 
         // The root wrapper tells the surface its values from Mount on (design §13.2, "根の箱" and "題名の棒").
@@ -526,6 +527,18 @@ internal sealed class WindowCore : IDisposable
             catch (Exception scrollBarsError)
             {
                 (errors ??= []).Add(scrollBarsError);
+            }
+        }
+
+        if ((changes & PlatformSettingsChanges.PasswordRevealDisabled) != 0)
+        {
+            try
+            {
+                Tree.SetPasswordRevealDisabled(_settings.PasswordRevealDisabled);
+            }
+            catch (Exception revealError)
+            {
+                (errors ??= []).Add(revealError);
             }
         }
 

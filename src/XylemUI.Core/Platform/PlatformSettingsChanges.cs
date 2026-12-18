@@ -4,7 +4,7 @@ namespace XylemUI;
 /// The values of the OS's settings that one reading changed (<see cref="IPlatformSettings.Changed"/>).
 /// </summary>
 [Flags]
-internal enum PlatformSettingsChanges : byte
+internal enum PlatformSettingsChanges : ushort
 {
     /// <summary>
     /// No value changed.
@@ -45,4 +45,9 @@ internal enum PlatformSettingsChanges : byte
     /// <see cref="IPlatformSettings.AutoHideScrollBars"/> changed. 64 is left to row B6's <c>MessageDuration</c> (design §6.0).
     /// </summary>
     AutoHideScrollBars = 128,
+
+    /// <summary>
+    /// <see cref="IPlatformSettings.PasswordRevealDisabled"/> changed.
+    /// </summary>
+    PasswordRevealDisabled = 256,
 }

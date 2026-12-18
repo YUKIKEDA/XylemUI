@@ -187,6 +187,22 @@ internal sealed partial class UiTree
     /// <param name="value">Whether the scroll bars hide.</param>
     internal void SetAutoHideScrollBars(bool value) => _autoHideScrollBars.Set(value);
 
+    /// <summary>
+    /// Gets whether the OS forbids showing the text of a password field (design §13.1, "文字の入力の組", "見せるボタンのキーとポリシー"),
+    /// which a password field reads: the window core sets it when it connects and when the OS's settings change it;
+    /// <see langword="false"/> before.
+    /// </summary>
+    internal IReadOnlySignal<bool> PasswordRevealDisabled => _passwordRevealDisabled;
+
+    // Written only by SetPasswordRevealDisabled, so that a part cannot change the OS's value.
+    private readonly Signal<bool> _passwordRevealDisabled = Signal.Create(false);
+
+    /// <summary>
+    /// Sets whether the OS forbids showing a password; the window core calls it from the OS's settings.
+    /// </summary>
+    /// <param name="value">Whether showing a password is forbidden.</param>
+    internal void SetPasswordRevealDisabled(bool value) => _passwordRevealDisabled.Set(value);
+
     // Whether the access keys are underlined (design §13.1); _altCues and _menuCues below say why.
     private readonly Signal<bool> _accessKeyCues = Signal.Create(false);
 

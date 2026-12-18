@@ -56,6 +56,12 @@ internal sealed class HeadlessSettings(HeadlessOptions options) : IPlatformSetti
     /// </remarks>
     public bool AutoHideScrollBars { get; private set; } = options.AutoHideScrollBars;
 
+    /// <inheritdoc/>
+    /// <remarks>
+    /// <see cref="HeadlessOptions.PasswordRevealDisabled"/> at the start.
+    /// </remarks>
+    public bool PasswordRevealDisabled { get; private set; } = options.PasswordRevealDisabled;
+
     /// <summary>
     /// Sets the OS's languages; tells the change when the list differs from the one before, in its tags or their order.
     /// </summary>
@@ -122,6 +128,19 @@ internal sealed class HeadlessSettings(HeadlessOptions options) : IPlatformSetti
         {
             AutoHideScrollBars = value;
             Changed?.Invoke(PlatformSettingsChanges.AutoHideScrollBars);
+        }
+    }
+
+    /// <summary>
+    /// Sets whether the OS forbids showing a password; tells the change when the value differs from the one before.
+    /// </summary>
+    /// <param name="value">Whether showing a password is forbidden.</param>
+    public void SetPasswordRevealDisabled(bool value)
+    {
+        if (value != PasswordRevealDisabled)
+        {
+            PasswordRevealDisabled = value;
+            Changed?.Invoke(PlatformSettingsChanges.PasswordRevealDisabled);
         }
     }
 }

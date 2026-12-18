@@ -6,7 +6,7 @@ namespace XylemUI.Platform.Windows;
 /// <summary>
 /// The OS's settings of the Windows host (design §6.0, "OS settings"): one object of the app tier. It reads whether Windows asks for
 /// less motion, the settings a text field draws with, the user's preferred UI languages, whether the short time format is in 24-hour
-/// form, the OS's appearance, and the key repeat when it is made, and again on each <c>WM_SETTINGCHANGE</c>, <c>WM_SYSCOLORCHANGE</c>, or
+/// form, the OS's appearance, the key repeat, and the policy on showing passwords when it is made, and again on each <c>WM_SETTINGCHANGE</c>, <c>WM_SYSCOLORCHANGE</c>, or
 /// <c>WM_DWMCOLORIZATIONCOLORCHANGED</c> a window of the host receives (<see cref="ReadAgain"/>). Windows sends no such message when
 /// "Always show scrollbars" changes (the owner's check on PR #1314), so the settings also read again when <c>UISettings</c>' event
 /// <c>AutoHideScrollBarsChanged</c> comes (<see cref="Win32AutoHideScrollBarsWatch"/>), until they are disposed.
@@ -52,6 +52,7 @@ internal sealed unsafe class Win32PlatformSettings : IPlatformSettings, IDisposa
         Appearance = AppearanceReader(default);
         KeyboardRepeat = KeyboardRepeatReader(KeyboardRepeat.Default);
         AutoHideScrollBars = AutoHideScrollBarsReader(true);
+        PasswordRevealDisabled = PasswordRevealDisabledReader(false);
         _id = NativeHandleTable.Register(this);
         try
         {
@@ -110,6 +111,13 @@ internal sealed unsafe class Win32PlatformSettings : IPlatformSettings, IDisposa
     /// </remarks>
     public bool AutoHideScrollBars { get; private set; }
 
+    /// <inheritdoc/>
+    /// <remarks>
+    /// Read by <see cref="Win32PasswordReveal.ReadDisabled"/> when the settings are made and on <c>WM_SETTINGCHANGE</c>, which a
+    /// change of group policy sends to the top-level windows (decided in PR #1212's question 5).
+    /// </remarks>
+    public bool PasswordRevealDisabled { get; private set; }
+
     /// <summary>
     /// Gets or sets what reads <see cref="ReducesMotion"/> from the value before it, for the tests of the change without changing a
     /// setting of Windows.
@@ -152,6 +160,12 @@ internal sealed unsafe class Win32PlatformSettings : IPlatformSettings, IDisposa
     internal static Func<bool, bool> AutoHideScrollBarsReader { get; set; } = Win32ScrollBars.ReadAutoHide;
 
     /// <summary>
+    /// Gets or sets what reads <see cref="PasswordRevealDisabled"/> from the value before it, for the tests of the change without
+    /// changing a policy of Windows.
+    /// </summary>
+    internal static Func<bool, bool> PasswordRevealDisabledReader { get; set; } = Win32PasswordReveal.ReadDisabled;
+
+    /// <summary>
     /// Gets or sets what starts watching <c>AutoHideScrollBarsChanged</c> for the settings whose id it is given, and returns what
     /// stops it, or <see langword="null"/> when it cannot watch; for the tests of the event without changing a setting of Windows.
     /// The watch calls <see cref="PostReadAgain"/> with the id, from any thread.
@@ -190,6 +204,7 @@ internal sealed unsafe class Win32PlatformSettings : IPlatformSettings, IDisposa
         SystemAppearance appearance = AppearanceReader(Appearance);
         KeyboardRepeat keyboardRepeat = KeyboardRepeatReader(KeyboardRepeat);
         bool autoHideScrollBars = AutoHideScrollBarsReader(AutoHideScrollBars);
+        bool passwordRevealDisabled = PasswordRevealDisabledReader(PasswordRevealDisabled);
 
         PlatformSettingsChanges changes = PlatformSettingsChanges.None;
         if (reducesMotion != ReducesMotion)
@@ -232,6 +247,12 @@ internal sealed unsafe class Win32PlatformSettings : IPlatformSettings, IDisposa
         {
             AutoHideScrollBars = autoHideScrollBars;
             changes |= PlatformSettingsChanges.AutoHideScrollBars;
+        }
+
+        if (passwordRevealDisabled != PasswordRevealDisabled)
+        {
+            PasswordRevealDisabled = passwordRevealDisabled;
+            changes |= PlatformSettingsChanges.PasswordRevealDisabled;
         }
 
         if (changes != PlatformSettingsChanges.None)

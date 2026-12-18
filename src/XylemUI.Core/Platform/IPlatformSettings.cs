@@ -60,4 +60,11 @@ internal interface IPlatformSettings
     /// while "Always show scrollbars" is on. A host that cannot read it gives <see langword="true"/>, Windows' default.
     /// </summary>
     bool AutoHideScrollBars { get; }
+
+    /// <summary>
+    /// Gets a value indicating whether the OS forbids showing the text of a password field (design §13.1, "文字の入力の組",
+    /// "見せるボタンのキーとポリシー"): Windows' group policy <c>CredUI\DisablePasswordReveal</c>. A host that cannot read it gives
+    /// <see langword="false"/>.
+    /// </summary>
+    bool PasswordRevealDisabled { get; }
 }

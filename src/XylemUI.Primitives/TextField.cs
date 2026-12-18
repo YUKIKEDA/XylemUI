@@ -61,6 +61,7 @@ public static partial class Primitive
         private ITimer? _timer;
         private SynchronizationContext? _ui;
         private bool _caretShown = true;
+        private bool _textShown;
 
         // The caret's box the field last scrolled to show, in the content's coordinates; null while no caret is drawn.
         private Rect? _revealed;
@@ -114,6 +115,10 @@ public static partial class Primitive
         private Signal<int>? _canEpoch;
 
         private bool Focused => _tree.Nodes.IsAlive(_field) && (_tree.Nodes.GetRef(_field).Pseudo & PseudoState.Focused) != 0;
+
+        // Whether the text shows as bullets: a password field's, unless its part shows it (design §13.1, "パスワードの欄"). Shown, it
+        // is still a password: it is not copied or cut, the input method stays off, and assistive technology reads no value.
+        private bool Hidden => options.Password && !_textShown;
 
         private TextLeaf Leaf => _tree.Nodes.GetRef(_leaf).Text!;
 
@@ -250,6 +255,26 @@ public static partial class Primitive
             if (options.ContextMenu is { } menu)
             {
                 _menu = new ContextMenuHost(_tree, _field, menu);
+            }
+
+            // A password field's part shows its text or hides it again: the leaf writes the text or its bullets, and the selection
+            // follows the positions of what it shows.
+            if (options.Password && options.Revealed is { } revealed)
+            {
+                _ = Effect.Create(() =>
+                {
+                    bool now = revealed.Get();
+                    if (now == _textShown)
+                    {
+                        return;
+                    }
+
+                    _textShown = now;
+                    _clusterStarts = [];
+                    _version.Set(_version.Peek() + 1);
+                    PaintSelection();
+                    Invalidation.Invalidate(_tree, _caret, ChangeKind.Color);
+                });
             }
 
             _tree.SetTextInputClient(_field, this);
@@ -399,7 +424,7 @@ public static partial class Primitive
                 return;
             }
 
-            if (_composition is not { } composition || options.Password)
+            if (_composition is not { } composition || Hidden)
             {
                 writer.Write(shown);
                 return;
@@ -455,7 +480,7 @@ public static partial class Primitive
             ReadOnlySpan<SpanStyle> looks = decorations.Styles;
             ReadOnlySpan<string> ghostTexts = decorations.GhostTexts;
             ReadOnlySpan<SpanStyle> ghostLooks = decorations.GhostStyles;
-            (int Start, int End) composing = _composition is { } shownComposition && !options.Password ? shownComposition : (0, 0);
+            (int Start, int End) composing = _composition is { } shownComposition && !Hidden ? shownComposition : (0, 0);
             int clauses = composing.End > composing.Start ? _clauseCount : 0;
             int ghost = 0;
             int at = 0;
@@ -583,7 +608,7 @@ public static partial class Primitive
         // The text on the screen: the text itself, or one bullet for each cluster of a hidden text.
         private string Shown()
         {
-            if (!options.Password)
+            if (!Hidden)
             {
                 return _editor.Text;
             }
@@ -654,7 +679,7 @@ public static partial class Primitive
         // A position of the text as one of the shown text, whose clusters are bullets for a hidden text, and back.
         private int ToBullets(int offset)
         {
-            if (!options.Password)
+            if (!Hidden)
             {
                 return offset;
             }
@@ -666,7 +691,7 @@ public static partial class Primitive
 
         private int FromBullets(int offset)
         {
-            if (!options.Password)
+            if (!Hidden)
             {
                 return offset;
             }

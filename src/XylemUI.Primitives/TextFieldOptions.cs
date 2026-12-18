@@ -71,6 +71,12 @@ public sealed record TextFieldOptions
     public bool Password { get; init; }
 
     /// <summary>
+    /// Gets whether a password field shows its text, which its part writes (design §13.1, "パスワードの欄"); <see langword="null"/>
+    /// for a field that always hides it. Only a field with <see cref="Password"/> reads it.
+    /// </summary>
+    internal IReadOnlySignal<bool>? Revealed { get; init; }
+
+    /// <summary>
     /// Gets the kind of text the field takes, which the input method and the touch keyboard read (design §4.7, "The kinds of
     /// input"): a URL, an email address, a number, or a telephone number lay out their keys for it. <see cref="TextInputKind.Text"/>
     /// by default. A field with <see cref="Password"/> is a password field whatever this says.

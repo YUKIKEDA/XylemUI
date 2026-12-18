@@ -343,6 +343,59 @@ public sealed class Win32PlatformSettingsTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// Whether the policy forbids showing a password is read when the settings are made and told only when a reading finds another
+    /// value, marked as the policy only (design §13.1, "文字の入力の組", "見せるボタンのキーとポリシー").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A reader set by the test, put back after it, that records the value before it is given and returns false. Settings made
+    ///   with it, and a handler that records the settings' notices.
+    ///
+    /// Steps:
+    /// - Read the settings' value. Read again. Make the reader return true, and read again twice.
+    ///
+    /// Expected:
+    /// - The first read was given false (the value of a host that cannot read it); the settings held false. One notice, marked with
+    ///   the policy only, after the reading that found the new value; the settings hold true.
+    /// </remarks>
+    [Fact]
+    public void ReadAgain_TheSamePasswordRevealPolicy_TellsNothing_AnotherTellsOnce() =>
+        ui.Invoke(() =>
+        {
+            Func<bool, bool> previous = Win32PlatformSettings.PasswordRevealDisabledReader;
+            try
+            {
+                var befores = new List<bool>();
+                bool current = false;
+                Win32PlatformSettings.PasswordRevealDisabledReader = before =>
+                {
+                    befores.Add(before);
+                    return current;
+                };
+                using var settings = new Win32PlatformSettings();
+                var notices = new List<PlatformSettingsChanges>();
+                settings.Changed += notices.Add;
+
+                bool atStart = settings.PasswordRevealDisabled;
+                settings.ReadAgain();
+                int afterSame = notices.Count;
+                current = true;
+                settings.ReadAgain();
+                settings.ReadAgain();
+
+                Assert.False(befores[0]);
+                Assert.False(atStart);
+                Assert.Equal(0, afterSame);
+                Assert.Equal([PlatformSettingsChanges.PasswordRevealDisabled], notices);
+                Assert.True(settings.PasswordRevealDisabled);
+            }
+            finally
+            {
+                Win32PlatformSettings.PasswordRevealDisabledReader = previous;
+            }
+        });
+
+    /// <summary>
     /// Each of the three messages that come when Windows' appearance changes reads the settings again once (design §13.2, "読み直す
     /// 時"): <c>WM_SETTINGCHANGE</c> with <c>"ImmersiveColorSet"</c> (light and dark), <c>WM_SYSCOLORCHANGE</c> (high contrast),
     /// and <c>WM_DWMCOLORIZATIONCOLORCHANGED</c> (the accent color); the change they read is told once.

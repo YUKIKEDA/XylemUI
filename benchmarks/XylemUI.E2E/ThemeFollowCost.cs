@@ -849,6 +849,8 @@ internal static class ThemeFollowCost
 
         public bool AutoHideScrollBars => true;
 
+        public bool PasswordRevealDisabled => false;
+
         public void SetAppearance(SystemAppearance value)
         {
             if (value != Appearance)

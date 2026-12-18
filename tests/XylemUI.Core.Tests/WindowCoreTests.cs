@@ -772,6 +772,52 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
         });
 
     /// <summary>
+    /// The tree takes whether the OS forbids showing a password when the window connects, and again only on a notice that marks it
+    /// (design §13.1, "文字の入力の組", "見せるボタンのキーとポリシー").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Settings that forbid nothing; a window connected to them, whose root function records the tree's value in an effect.
+    ///
+    /// Steps:
+    /// - Make the settings forbid it. Tell a notice that marks less motion only, then one that marks the policy.
+    ///
+    /// Expected:
+    /// - The effect recorded false, then true once, after the second notice only.
+    /// </remarks>
+    [Fact]
+    public void SettingsChanged_PasswordRevealDisabled_ChangesTheTreeOnItsMarkOnly() =>
+        ui.Invoke(() =>
+        {
+            using var atlas = new GlyphAtlas(new NoGlyphs());
+            var settings = new FakeSettings();
+            (WindowCore core, _) = Connected(atlas, settings, [CldrLocales.En]);
+            var seen = new List<bool>();
+            IReadOnlySignal<bool> disabled = core.Tree.PasswordRevealDisabled;
+            core.Mount(
+                () =>
+                {
+                    _ = Effect.Create(() => seen.Add(disabled.Get()));
+                    return Box();
+                },
+                null,
+                default,
+                "WindowCoreTests",
+                new Size(200, 100),
+                1
+            );
+            settings.PasswordRevealDisabled = true;
+
+            settings.Tell(PlatformSettingsChanges.ReducesMotion);
+            bool[] afterOther = [.. seen];
+            settings.Tell(PlatformSettingsChanges.PasswordRevealDisabled);
+            core.DisposeRoot();
+
+            Assert.Equal([false], afterOther);
+            Assert.Equal([false, true], seen);
+        });
+
+    /// <summary>
     /// A marked value whose giving throws does not stop the others: every marked value is given, and the notice then throws that
     /// exception itself.
     /// </summary>
@@ -1731,6 +1777,8 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
         public KeyboardRepeat KeyboardRepeat { get; set; } = KeyboardRepeat.Default;
 
         public bool AutoHideScrollBars { get; set; } = true;
+
+        public bool PasswordRevealDisabled { get; set; }
 
         public Exception? TextEditingError { get; set; }
 
