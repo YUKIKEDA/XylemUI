@@ -633,9 +633,9 @@ public sealed class FluentPeopleTests
     }
 
     /// <summary>
-    /// Active, an avatar has a ring of its color's ring color 2 ring widths out with a gap of one, or a shadow; inactive, it shrinks
-    /// to 0.875 and takes the opacity 0.8 while the ring fades and goes back to the face's box, moving along the durations; the name
-    /// reads the activity.
+    /// Active, an avatar's ring of its color's ring color and its shadow lie 2 ring widths out from the face; inactive, they move
+    /// back to the face along curveDecelerateMin over 500 ms with the ring's line keeping its width, and fade out, while the avatar
+    /// shrinks to 0.875 and takes the opacity 0.8; the name reads the activity.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -643,19 +643,21 @@ public sealed class FluentPeopleTests
     ///   look, and one at 72 with the shadow look.
     ///
     /// Steps:
-    /// - Pump; read the first's layers: the shadow's and the ring's boxes, the ring's border, the shadows, and the name; read the
-    ///   second's shadow. Set the activity to Inactive; pump 0 ms, then 100 ms; read the root's opacity; settle; read the root's opacity and
-    ///   transform, the ring's opacity and transform, and the name.
+    /// - Pump; read the first's layers, its halo's box and what the halo draws, and the name; read the second's halo. Set the
+    ///   activity to Inactive; pump 0 ms, then 100 ms; read the root's drawn opacity; pump 150 ms; read what the halo draws and the
+    ///   root's drawn scale; settle; read what the halo draws, the halo's opacity, the root's opacity and transform, and the name.
     ///
     /// Expected:
-    /// - The shadow and the ring at (-4, -4), 40 x 40, the ring's border 2 of colorBrandStroke1 with corners 20; shadow8's ambient
-    ///   and key shadows; named "Mona Kane active"; the second with shadow28 at (0, 0); after 100 ms the opacity at 0.8 (durationFaster
-    ///   is 100 ms) and the scale still moving; settled, the root at 0.8 and a scale of 0.875, the ring at 0 and a scale of 32 / 40,
-    ///   named "Mona Kane inactive".
+    /// - The halo and the face; the halo at (-4, -4), 40 x 40, drawing shadow8's ambient and key shadows and a ring of the border 2 of
+    ///   colorBrandStroke1, all at (0, 0), 40 x 40, with corners 20; named "Mona Kane active"; the second's halo at (0, 0), 72 x 72,
+    ///   drawing shadow28's at (0, 0), 72 x 72 and no ring. After 100 ms the opacity is 0.8 (durationFaster is 100 ms). After 250
+    ///   ms the ring is still 2 wide and has moved in by 4 x curveDecelerateMin(0.5) on each side, its corners half its width; the
+    ///   scale is still moving. Settled: the ring 2 wide at (4, 4), 32 x 32 with corners 16, the halo's opacity 0, the root at 0.8
+    ///   and a scale of 0.875, named "Mona Kane inactive".
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
-    public async Task Avatar_Activity_RingShadowAndInactive()
+    public async Task Avatar_Activity_RingKeepsItsWidthAsItMoves()
     {
         FluentTheme theme = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null);
         Signal<AvatarActivity> activity = Signal.Create(AvatarActivity.Active);
@@ -681,46 +683,60 @@ public sealed class FluentPeopleTests
         _ = app.PumpAndSettle();
 
         NodeHandle[] layers = Children(app, ringed.Node);
-        Assert.Equal(3, layers.Length);
-        Assert.Equal((-4f, -4f, 40f, 40f), Box(app, layers[0]));
-        Assert.Equal((-4f, -4f, 40f, 40f), Box(app, layers[1]));
-        Assert.Equal(2f, app.Tree.Nodes.GetRef(layers[1]).Layout.Style.Border.Left.Value);
-        Assert.Equal((Paint?)theme.Colors.ColorBrandStroke1, VisualOf(app, layers[1]).BorderPaint);
-        Assert.Equal(new CornerRadii(20), VisualOf(app, layers[1]).Radii);
-        Assert.Equal(theme.Shadows.Shadow8.Ambient, VisualOf(app, layers[0]).Shadow);
-        Assert.Equal(theme.Shadows.Shadow8.Key, VisualOf(app, First(app, layers[0])).Shadow);
+        Assert.Equal(2, layers.Length);
+        NodeHandle halo = layers[0];
+        Assert.Equal((-4f, -4f, 40f, 40f), Box(app, halo));
+        (List<ShadowCommand> shadows, List<ShapeCommand> rings) = DrawHalo(app, halo);
+        Assert.Equal([Cast(theme.Shadows.Shadow8.Ambient, 0, 40), Cast(theme.Shadows.Shadow8.Key, 0, 40)], shadows);
+        ShapeCommand ring = Assert.Single(rings);
+        Assert.Equal((0f, 0f, 40f, 40f), (ring.X, ring.Y, ring.Width, ring.Height));
+        Assert.Equal(
+            (new BorderWidths(2, 2, 2, 2), theme.Colors.ColorBrandStroke1, new CornerRadii(20)),
+            (ring.BorderWidths, ring.BorderColor, ring.Radii)
+        );
         Assert.Equal("Mona Kane active", app.AccessibilityOf(ringed).Name);
         NodeHandle shadow = First(app, shadowed.Node);
         Assert.Equal((0f, 0f, 72f, 72f), Box(app, shadow));
-        Assert.Equal(theme.Shadows.Shadow28.Ambient, VisualOf(app, shadow).Shadow);
+        (List<ShadowCommand> cast, List<ShapeCommand> none) = DrawHalo(app, shadow);
+        Assert.Equal([Cast(theme.Shadows.Shadow28.Ambient, 0, 72), Cast(theme.Shadows.Shadow28.Key, 0, 72)], cast);
+        Assert.Empty(none);
 
         activity.Set(AvatarActivity.Inactive);
         app.Pump(TimeSpan.Zero);
         app.Pump(TimeSpan.FromMilliseconds(100));
-        (float midOpacity, Matrix3x2? midTransform) = Shown(app, ringed.Node);
+        float earlyOpacity = Shown(app, ringed.Node).Opacity;
+        app.Pump(TimeSpan.FromMilliseconds(150));
+        ShapeCommand middle = Assert.Single(DrawHalo(app, halo).Rings);
+        float middleScale = Shown(app, ringed.Node).Transform.GetValueOrDefault(Matrix3x2.Identity).M11;
         _ = app.PumpAndSettle();
-        Assert.Equal(0.8f, midOpacity, 0.01f);
-        Assert.InRange(midTransform.GetValueOrDefault(Matrix3x2.Identity).M11, 0.876f, 0.999f);
 
+        Assert.Equal(0.8f, earlyOpacity, 0.01f);
+        float inside = 4 * FluentMotion.CurveDecelerateMin.Transform(0.5f);
+        Assert.Equal(new BorderWidths(2, 2, 2, 2), middle.BorderWidths);
+        Assert.Equal(40 - (2 * inside), middle.Width, 1f);
+        Assert.Equal(20 - inside, middle.Radii.TopLeft, 0.01f);
+        Assert.InRange(middleScale, 0.876f, 0.999f);
+        ShapeCommand rest = Assert.Single(DrawHalo(app, halo).Rings);
+        Assert.Equal((4f, 4f, 32f, 32f), (rest.X, rest.Y, rest.Width, rest.Height));
+        Assert.Equal((new BorderWidths(2, 2, 2, 2), new CornerRadii(16)), (rest.BorderWidths, rest.Radii));
+        Assert.Equal(0f, VisualOf(app, halo).Opacity);
         Assert.Equal(0.8f, VisualOf(app, ringed.Node).Opacity);
         Assert.Equal(Matrix3x2.CreateScale(0.875f), VisualOf(app, ringed.Node).Transform);
-        Assert.Equal(0f, VisualOf(app, layers[1]).Opacity);
-        Assert.Equal(Matrix3x2.CreateScale(32f / 40), VisualOf(app, layers[1]).Transform);
         Assert.Equal("Mona Kane inactive", app.AccessibilityOf(ringed).Name);
     }
 
     /// <summary>
-    /// Where the OS asks for less motion, an avatar takes its inactive look at once.
+    /// Where the OS asks for less motion, an avatar takes its inactive look at once, its ring back at the face.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A wrapped app, light, with reduced motion, of an avatar with an activity signal at Active.
+    /// - A wrapped app, light, with reduced motion, of an avatar at 32 with an activity signal at Active (the ring look).
     ///
     /// Steps:
-    /// - Pump; set the activity to Inactive; pump one frame; read the drawn opacity and scale.
+    /// - Pump; set the activity to Inactive; pump one frame; read the drawn opacity and scale and what the halo draws.
     ///
     /// Expected:
-    /// - 0.8 and 0.875.
+    /// - 0.8 and 0.875; the ring at (4, 4), 32 x 32.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -741,6 +757,55 @@ public sealed class FluentPeopleTests
         app.Pump(TimeSpan.FromMilliseconds(16));
         Assert.Equal(0.8f, Shown(app, avatar.Node).Opacity, 0.001f);
         Assert.Equal(0.875f, Shown(app, avatar.Node).Transform!.Value.M11, 0.001f);
+        ShapeCommand ring = Assert.Single(DrawHalo(app, First(app, avatar.Node)).Rings);
+        Assert.Equal((4f, 4f, 32f, 32f), (ring.X, ring.Y, ring.Width, ring.Height));
+    }
+
+    /// <summary>
+    /// The frames of the ring's and the shadow's move allocate nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of an avatar with an activity signal at Active and the ring and shadow look, pumped. The activity
+    ///   goes between Active and Unset, which moves the ring and the shadow and their opacity but not the avatar's scale: the
+    ///   scale's frames scale the initials' text, which this test does not measure.
+    ///
+    /// Steps:
+    /// - Under <c>PerformanceAssert.DoesNotAllocate</c>, 100 runs: before each, unmeasured, set the other of Active and Unset and
+    ///   pump 16 ms (the frame that starts the move); the run pumps 16 ms, a frame of the move.
+    ///
+    /// Expected:
+    /// - 0 bytes in every window; the runs presented frames.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Avatar_RingFrames_AllocateNothing()
+    {
+        Signal<AvatarActivity> activity = Signal.Create(AvatarActivity.Active);
+        AvatarOptions options = new()
+        {
+            Name = "Mona Kane",
+            Activity = activity,
+            ActiveAppearance = AvatarActiveAppearance.RingShadow,
+        };
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() => Column(Fluent.Avatar(options)), Options(Light));
+        _ = app.PumpAndSettle();
+        int presented = 0;
+
+        int runs = PerformanceAssert.DoesNotAllocate(
+            100,
+            _ =>
+            {
+                activity.Set(activity.Get() == AvatarActivity.Active ? AvatarActivity.Unset : AvatarActivity.Active);
+                app.Pump(TimeSpan.FromMilliseconds(16));
+                presented = app.PresentCount;
+            },
+            _ => app.Pump(TimeSpan.FromMilliseconds(16))
+        );
+
+        Assert.True(app.PresentCount > presented);
+        Assert.True(runs >= 100);
+        _ = app.PumpAndSettle();
     }
 
     /// <summary>
@@ -1340,6 +1405,45 @@ public sealed class FluentPeopleTests
             ref shadow
         );
         return (opacity, transform);
+    }
+
+    // What a halo's draw function draws, in the halo's own box: its shadows and its rings.
+    private static (List<ShadowCommand> Shadows, List<ShapeCommand> Rings) DrawHalo(HeadlessApp app, NodeHandle halo)
+    {
+        Rect box = app.Tree.GetRect(halo);
+        var list = new DisplayList();
+        list.Reset(1);
+        VisualOf(app, halo).Draw!(new DrawingContext(list, halo), new Rect(0, 0, box.Width, box.Height));
+        var shadows = new List<ShadowCommand>();
+        var rings = new List<ShapeCommand>();
+        DisplayListReader reader = list.GetReader();
+        while (reader.TryNext(out CommandTag tag))
+        {
+            switch (tag)
+            {
+                case CommandTag.Shadow:
+                    shadows.Add(reader.ReadShadow());
+                    break;
+                case CommandTag.Shape:
+                    rings.Add(reader.ReadShape());
+                    break;
+                default:
+                    throw new InvalidOperationException($"The test reads no {tag}.");
+            }
+        }
+
+        return (shadows, rings);
+    }
+
+    // The shadow command a box shadow makes for a square box at an offset and of a side.
+    private static ShadowCommand Cast(BoxShadow shadow, float at, float side)
+    {
+        var list = new DisplayList();
+        list.Reset(1);
+        list.DrawShadow(at, at, side, side, new CornerRadii(side / 2), shadow);
+        DisplayListReader reader = list.GetReader();
+        _ = reader.TryNext(out _);
+        return reader.ReadShadow();
     }
 
     private static NodeVisual VisualOf(HeadlessApp app, NodeHandle node) => app.Tree.Nodes.GetRef(node).Visual!;

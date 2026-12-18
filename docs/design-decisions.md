@@ -2574,14 +2574,16 @@ Reason:
 Rejected:
   - 値で受ける（設計の提案の形。状態の切り替えが動かない。問い 1）
 
-Decision（Active の輪の広がり、行 B11 の実装の 3 つ目の PR #1392 の問い 2、2026-12-19 にオーナーが推奨のとおりに決定。https://github.com/YUKIKEDA/XylemUI/pull/1392#issuecomment-7845353154 ）:
-  輪と影の層の広がりの動きは、Avatar の大きさから広がった大きさへの拡大の `Transform` で表す。
+Decision（Active の輪の広がり、行 B11 の実装の 3 つ目の PR #1392 の問い 2、2026-12-19 にオーナーが決め直した。https://github.com/YUKIKEDA/XylemUI/pull/1392#issuecomment-7845801543 。前の記録 https://github.com/YUKIKEDA/XylemUI/pull/1392#issuecomment-7845353154 の (c) を置き換える）:
+  輪と影は、`Animation` の値を読む描画の関数で描く。描画の関数は、広がった大きさの箱の中に、今の余白の所へ影と太さ ringWidth の輪を描き、値かテーマが変わると描画の関数を差し替えて描き直す（`Fluent.ScrollBar` の形）。動きは 500 ms（`durationUltraSlow`）で、Active へは `curveEasyEaseMax`、ほかへは `curveDecelerateMin`。不透明度は今の `Transition` のまま。動きを減らす OS の設定では終わりに飛ぶ。
 
 Reason:
-  Fluent v9 は輪と影の疑似要素の `margin` を動かす（`packages/react-components/react-avatar/library/src/components/Avatar/useAvatarStyles.styles.ts` 45〜49 行目）。Core の `Transition` は余白を動かさない。輪は枠の円（同 55〜58 行目）なので、動きの間だけ枠の線も一緒に縮む。
+  Fluent v9 の輪は、太さ ringWidth の枠の円である（fluentui `1f59fc2` の `packages/react-components/react-avatar/library/src/components/Avatar/useAvatarStyles.styles.ts` 54〜57 行目）。広がる間も線の太さは変わらず、動くのは疑似要素の `margin` だけである（同 45〜49 行目、500 ms）。前の決定は「輪は塗りの円なので、拡大と見た目は同じ」という誤った前提の上にあった。描画の関数は Fluent と同じ見た目で、layout は走らない。`Animation`（`src/XylemUI.Core/Animation/Animation.cs` 76・109 行目）と描画の関数の差し替え（`src/XylemUI.Theme.Fluent/Fluent.ScrollBar.cs` 94〜97 行目）は、Core に足すものが無い。
 
 Rejected:
-  - Core の `Transition` に余白を足す行を立てる（問い 2）
+  - (b) 輪の節の `Absolute` を毎フレーム書き直す（見た目は同じだが、動きの間は layout が走る。問い 2）
+  - (c) 拡大の `Transform` で動かす（PR #1392 の最初の形。動き始めの線が細い。大きさ 32 で 1.6 px、96 で約 3.43 px。問い 2）
+  - Core の `Transition` に余白を足す行を立てる（Core に足さずに同じ見た目にできる）
 
 Decision（名前も頭文字も無い Avatar の a11y の名前、行 B11 の実装の 3 つ目の PR #1392 の問い 3、2026-12-19 にオーナーが推奨のとおりに決定。https://github.com/YUKIKEDA/XylemUI/pull/1392#issuecomment-7845353154 ）:
   名前も頭文字も無い Avatar は、在席と活動の文だけを名前にする（無ければ空）。

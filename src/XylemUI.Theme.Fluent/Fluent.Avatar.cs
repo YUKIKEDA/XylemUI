@@ -86,23 +86,20 @@ public static partial class Fluent
 
         _ = face.Width(size).Height(size).Overflow(Overflow.Clip, Overflow.Clip).Accessible(new AccessibilityInfo { Excluded = true });
 
-        // The ring is the root's ::before and the shadow its ::after (lines 36 to 57): behind the face, 2 ring widths out from it.
+        // The ring is the root's ::before and the shadow its ::after (lines 36 to 57): behind the face, moving out to 2 ring widths
+        // from it when active (AvatarHalo).
         IReadOnlySignal<AvatarActivity>? activity = options.Activity;
         AvatarActiveAppearance appearance = options.ActiveAppearance;
         bool ringed = activity is not null && appearance is AvatarActiveAppearance.Ring or AvatarActiveAppearance.RingShadow;
         bool shadowed = activity is not null && appearance is AvatarActiveAppearance.Shadow or AvatarActiveAppearance.RingShadow;
-        float ringWidth = RingWidth(size, theme.Get());
-        float outset = ringed ? 2 * ringWidth : 0;
-        Element? ring = ringed ? Elements.Box().Absolute(-outset, -outset, -outset, -outset) : null;
-        Element? keyShadow = shadowed ? Elements.Box().Absolute(0, 0, 0, 0) : null;
-        Element? shadow = keyShadow is { } key ? Elements.Box(key).Absolute(-outset, -outset, -outset, -outset) : null;
+        AvatarHalo? halo = activity is not null && (ringed || shadowed) ? new AvatarHalo(theme, options, activity, ringed, shadowed) : null;
 
         // The badge's gap is cut out of the face and the ring (lines 91 to 110 and 139 to 141), not of the badge: they go in a box of
         // their own with the cut.
         Element? body = null;
         Element root;
         PresenceBadgeSize badgeSize = AvatarBadgeSize(size);
-        Element[] layers = Layers(shadow, ring, face);
+        Element[] layers = halo is { } behind ? [behind.Element, face] : [face];
         if (options.Presence is { } presence)
         {
             Element mark = PresenceBadgeOf(theme, presence, options.OutOfOffice, badgeSize)
@@ -154,7 +151,7 @@ public static partial class Fluent
             FluentTheme current = theme.Get();
             FluentColors c = current.Colors;
             float radius = AvatarRadius(size, options.Shape, current.Radii);
-            (Color background, Color foreground, Color ringColor) = AvatarColors(c, ColorOf(options));
+            (Color background, Color foreground, _) = AvatarColors(c, ColorOf(options));
             FluentTextStyle text = AvatarText(size, current.Typography);
             _ = face.Background(background)
                 .Foreground(foreground)
@@ -162,20 +159,6 @@ public static partial class Fluent
                 .FontSize(text.FontSize)
                 .LineHeight(text.FontSize)
                 .FontWeight(current.Typography.Body1Strong.Weight);
-            float ringRadius = options.Shape == AvatarShape.Circular ? (size / 2f) + outset : radius;
-            float width = RingWidth(size, current);
-            if (ring is { } circle)
-            {
-                _ = circle.Border(width, ringColor).CornerRadius(ringRadius);
-            }
-
-            if (shadow is { } ambient && keyShadow is { } below)
-            {
-                FluentShadow cast = AvatarShadow(size, current.Shadows);
-                _ = ambient.CornerRadius(ringRadius).Shadow(cast.Ambient);
-                _ = below.CornerRadius(ringRadius).Shadow(cast.Key);
-            }
-
             if (body is { } cutOut)
             {
                 // The cut: a circle about the badge's center, the badge's radius and the gap wider (lines 201 to 224).
@@ -194,7 +177,7 @@ public static partial class Fluent
 
         if (activity is not null)
         {
-            Follow(root, ring, shadow, activity, size, outset);
+            Follow(root, halo?.Element, activity);
         }
 
         return root;
@@ -447,42 +430,25 @@ public static partial class Fluent
 
     // Follows the activity: the root's opacity and scale, and the ring's and the shadow's, which go back to the face's box and fade
     // when it is not active (useAvatarStyles.styles.ts lines 124 to 179), each moving along Fluent's duration and curve.
-    private static void Follow(Element root, Element? ring, Element? shadow, IReadOnlySignal<AvatarActivity> activity, int size, float outset)
-    {
-        float back = outset > 0 ? size / (size + (2 * outset)) : 1;
+    // The root shrinks to 0.875 and takes the opacity 0.8 when inactive, and the ring and the shadow fade in when active and out
+    // otherwise (useAvatarStyles.styles.ts lines 124 to 133 and 169 to 178); the halo moves their margin itself.
+    private static void Follow(Element root, Element? halo, IReadOnlySignal<AvatarActivity> activity) =>
         _ = Effect.Create(() =>
         {
             AvatarActivity now = activity.Get();
-            Curve curve = now == AvatarActivity.Inactive ? FluentMotion.CurveDecelerateMin : FluentMotion.CurveEasyEaseMax;
             bool inactive = now == AvatarActivity.Inactive;
+            Curve curve = inactive ? FluentMotion.CurveDecelerateMin : FluentMotion.CurveEasyEaseMax;
             _ = root.Transition(NodeProperties.Transform, FluentMotion.DurationUltraSlow, curve)
                 .Transition(NodeProperties.Opacity, FluentMotion.DurationFaster, FluentMotion.CurveLinear)
                 .Transform(inactive ? Matrix3x2.CreateScale(InactiveScale) : Matrix3x2.Identity)
                 .Opacity(inactive ? InactiveOpacity : 1);
-            bool shown = now == AvatarActivity.Active;
-            Matrix3x2 scale = shown ? Matrix3x2.Identity : Matrix3x2.CreateScale(back);
-            foreach (Element? layer in (ReadOnlySpan<Element?>)[ring, shadow])
+            if (halo is { } layer)
             {
-                if (layer is { } node)
-                {
-                    _ = node.Transition(NodeProperties.Transform, FluentMotion.DurationUltraSlow, curve)
-                        .Transition(NodeProperties.Opacity, FluentMotion.DurationSlower, FluentMotion.CurveLinear)
-                        .Transform(scale)
-                        .Opacity(shown ? 1 : 0);
-                }
+                _ = layer
+                    .Transition(NodeProperties.Opacity, FluentMotion.DurationSlower, FluentMotion.CurveLinear)
+                    .Opacity(now == AvatarActivity.Active ? 1 : 0);
             }
         });
-    }
-
-    // The layers that are given, in order.
-    private static Element[] Layers(Element? shadow, Element? ring, Element face) =>
-        (shadow, ring) switch
-        {
-            ({ } a, { } b) => [a, b, face],
-            ({ } a, null) => [a, face],
-            (null, { } b) => [b, face],
-            _ => [face],
-        };
 
     private static string Join(string first, string second) =>
         first.Length == 0 ? second
