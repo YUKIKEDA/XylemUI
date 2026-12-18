@@ -135,10 +135,11 @@ public sealed class PrimitiveTranslationsTests
     /// <remarks>
     /// Preconditions:
     /// - This test app, which declares ja; a headless app that supports ja and en, with the OS's locales ja, holding a page stack of
-    ///   one page with a 40 × 20 back button in it.
+    ///   the pages "a" and "b", each a 40 × 20 back button; "b"'s can go back (a button that cannot takes no pointer, so it shows
+    ///   no tooltip).
     ///
     /// Steps:
-    /// - Read the button's name; move the pointer onto it, pump 400 ms, read the tooltip's text, move the pointer away and settle.
+    /// - Read "b"'s button's name; move the pointer onto it, pump 400 ms, read the tooltip's text, move the pointer away and settle.
     ///   Set the OS's locales to en, pump, and do the same again.
     ///
     /// Expected:
@@ -149,7 +150,7 @@ public sealed class PrimitiveTranslationsTests
     public async Task BackButton_IsNamedAndTippedInTheWindowsLanguage()
     {
         Element button = default;
-        string[] pages = ["a"];
+        string[] pages = ["a", "b"];
         await using HeadlessApp app = await HeadlessApp.StartAsync(
             () =>
                 Column(
