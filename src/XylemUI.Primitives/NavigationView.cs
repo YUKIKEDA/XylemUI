@@ -38,7 +38,8 @@ public static partial class Primitive
     /// <typeparam name="TKey">The type of an item's key, which tells the items apart in the whole tree.</typeparam>
     /// <param name="roots">The items of the pane's main list, in their order.</param>
     /// <param name="key">The function that gives an item's key; the keys of the items differ, and an item whose key came before is
-    /// left out with the items under it.</param>
+    /// left out with the items under it, from the selection's search and from the lists drawn, and each change that gives a key twice
+    /// is reported once to <see cref="ErrorReporting"/>.</param>
     /// <param name="children">The function that gives an item's children; the view calls it once for an item.</param>
     /// <param name="hasChildren">Whether an item has children, read when its look is made.</param>
     /// <param name="selected">The key of the selected item, written both ways; <see langword="null"/> selects none.</param>
@@ -506,10 +507,10 @@ public static partial class Primitive
             IReadOnlyList<T>? foot = _options.FooterItems?.Get();
             _entries.Clear();
             var all = new List<T>();
-            Walk(roots, default!, hasParent: false, all);
+            bool repeated = Walk(roots, default!, hasParent: false, all);
             if (foot is not null)
             {
-                Walk(foot, default!, hasParent: false, all);
+                repeated |= Walk(foot, default!, hasParent: false, all);
             }
 
             _all.Set(all);
@@ -518,27 +519,56 @@ public static partial class Primitive
             {
                 _selected.Clear();
             }
+
+            // A key given twice leaves the later item out with the items under it, and each change that does reports once, as a
+            // tree's repeated key does (design §13.1, "TreeView", row B4's question 42).
+            if (repeated)
+            {
+                ErrorReporting.Report(
+                    new InvalidOperationException(
+                        "The items of a navigation view have a key each: a key came again, and the later item is left out with the items below it."
+                    ),
+                    ExceptionSource.Effect
+                );
+            }
         }
 
-        private void Walk(IReadOnlyList<T> items, TKey parent, bool hasParent, List<T> all)
+        // Reads a list's items and those under them; whether a key came again.
+        private bool Walk(IReadOnlyList<T> items, TKey parent, bool hasParent, List<T> all)
         {
+            bool repeated = false;
             for (int i = 0; i < items.Count; i++)
             {
                 T item = items[i];
-                TKey k = _key(item);
-                NavigationItemKind kind = KindOf(item);
-                if (kind != NavigationItemKind.Item || _entries.ContainsKey(k))
+                if (KindOf(item) != NavigationItemKind.Item)
                 {
                     continue;
                 }
 
-                _entries[k] = new Entry(parent, hasParent);
+                TKey k = _key(item);
+                if (_entries.ContainsKey(k))
+                {
+                    repeated = true;
+                    continue;
+                }
+
+                _entries[k] = new Entry(parent, hasParent, items, i);
                 all.Add(item);
                 if (_hasChildren(item))
                 {
-                    Walk(ChildrenOf(item).Get(), k, hasParent: true, all);
+                    repeated |= Walk(ChildrenOf(item).Get(), k, hasParent: true, all);
                 }
             }
+
+            return repeated;
+        }
+
+        // Whether the item at a place of a list is the one its key was read for: false for a later item of a key given twice.
+        private bool IsKept(IReadOnlyList<T> list, int index)
+        {
+            T item = list[index];
+            return KindOf(item) != NavigationItemKind.Item
+                || (_entries.TryGetValue(_key(item), out Entry? entry) && ReferenceEquals(entry.List, list) && entry.Index == index);
         }
 
         private NavigationItemKind KindOf(T item) => _options.KindOf?.Invoke(item) ?? NavigationItemKind.Item;
@@ -715,12 +745,16 @@ public static partial class Primitive
             return info;
         }
 
-        // An item read: its parent's key, when it has one.
-        private sealed class Entry(TKey parent, bool hasParent)
+        // An item read: its parent's key, when it has one, and the list and place it was read at.
+        private sealed class Entry(TKey parent, bool hasParent, IReadOnlyList<T> list, int index)
         {
             public TKey Parent { get; } = parent;
 
             public bool HasParent { get; } = hasParent;
+
+            public IReadOnlyList<T> List { get; } = list;
+
+            public int Index { get; } = index;
         }
 
         // A run of a list's items: those before the first heading, or a heading and those after it up to the next. Assistive
@@ -859,10 +893,13 @@ public static partial class Primitive
                 return box;
             }
 
-            // The runs of a list's items, split at each heading; a run before the first heading only when it holds an item.
-            private Section[] Split(IReadOnlyList<T> list)
+            // The runs of a list's items, split at each heading; a run before the first heading only when it holds an item. An item
+            // of a key given before is left out with the items under it, as the table of items leaves it out.
+            private Section[] Split(IReadOnlyList<T> read)
             {
                 NavigationViewState<T, TKey> owner = Owner;
+                _ = owner._generation.Get();
+                IReadOnlyList<T> list = Kept(owner, read);
                 var runs = new List<Section>();
                 NavigationKey<TKey> key = default;
                 T header = default!;
@@ -897,6 +934,29 @@ public static partial class Primitive
                 }
 
                 return [.. runs];
+            }
+
+            // The items of a list that the table of items kept: the list itself when it keeps them all.
+            private static IReadOnlyList<T> Kept(NavigationViewState<T, TKey> owner, IReadOnlyList<T> list)
+            {
+                List<T>? kept = null;
+                for (int i = 0; i < list.Count; i++)
+                {
+                    if (owner.IsKept(list, i))
+                    {
+                        kept?.Add(list[i]);
+                    }
+                    else if (kept is null)
+                    {
+                        kept = new List<T>(list.Count);
+                        for (int j = 0; j < i; j++)
+                        {
+                            kept.Add(list[j]);
+                        }
+                    }
+                }
+
+                return kept ?? list;
             }
 
             // A run of items; one after a heading is a group that holds the heading and counts its items' places.

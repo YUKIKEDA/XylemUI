@@ -267,26 +267,27 @@ public sealed class NavigationViewTests
 
     /// <summary>
     /// While the pane is closed to the strip, an item at the top with children shows them in a flyout beside it: an item with
-    /// children opens in the flyout and keeps it open, an item with no children selected in it closes it, and opening the pane closes
-    /// it.
+    /// children opens in the flyout and keeps it open, an item with no children selected in it closes it, one SelectsOnInvoked refuses
+    /// keeps it open (WinUI's CloseFlyoutIfRequired runs only after a selection, NavigationView.cpp lines 1127 to 1130), and opening
+    /// the pane closes it.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - The automatic view at 1,100, the pane closed by its button.
+    /// - The automatic view at 1,100 whose SelectsOnInvoked refuses d1, the pane closed by its button.
     ///
     /// Steps:
     /// - Click docs; read the selection, the dialogs (a flyout is a dialog that is not modal), and whether docs reads as expanded.
-    ///   Click d2 in the flyout; read the open items and the dialogs. Click d2a; read the selection and the dialogs. Click docs again,
-    ///   press the pane's button, and read the dialogs.
+    ///   Click d2 in the flyout; read the open items and the dialogs. Click d1; read the selection and the dialogs. Click d2a; read
+    ///   the selection and the dialogs. Click docs again, press the pane's button, and read the dialogs.
     ///
     /// Expected:
-    /// - docs, 1, expanded; {d2}, 1; d2a, 0; 0.
+    /// - docs, 1, expanded; {d2}, 1; still d2, 1; d2a, 0; 0.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
     public async Task Strip_ShowsTheChildrenOfATopItem_InAFlyout()
     {
-        await using Scene scene = await Scene.StartAsync();
+        await using Scene scene = await Scene.StartAsync(new NavigationViewOptions<string, string> { SelectsOnInvoked = static s => s != "d1" });
         scene.PressToggle();
         var seen = new List<string>();
 
@@ -294,13 +295,15 @@ public sealed class NavigationViewTests
         seen.Add($"{scene.Selected.Get()} {scene.Dialogs()} {scene.App.AccessibilityOf(scene.Item("docs")).IsExpanded}");
         scene.Click("d2");
         seen.Add($"{scene.OpenText()} {scene.Dialogs()}");
+        scene.Click("d1");
+        seen.Add($"{scene.Selected.Get()} {scene.Dialogs()}");
         scene.Click("d2a");
         seen.Add($"{scene.Selected.Get()} {scene.Dialogs()}");
         scene.Click("docs");
         scene.PressToggle();
         seen.Add($"{scene.Dialogs()}");
 
-        Assert.Equal(["docs 1 True", "{d2} 1", "d2a 0", "0"], seen);
+        Assert.Equal(["docs 1 True", "{d2} 1", "d2 1", "d2a 0", "0"], seen);
     }
 
     /// <summary>
@@ -612,6 +615,53 @@ public sealed class NavigationViewTests
     }
 
     /// <summary>
+    /// A key given twice leaves the later item out with the items under it, when the view draws as when it reads the items, and each
+    /// change that gives one reports once to ErrorReporting (design §13.1, "NavigationView", as row B4's tree does with question 42).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The view at 1,100, docs open.
+    ///
+    /// Steps:
+    /// - Set the main list to home, docs, music, home, and docs; read the reports, the items read as list items, the list's count,
+    ///   and whether docs is still the node it was. Settle again and read the reports.
+    ///
+    /// Expected:
+    /// - One report; home, docs, d1, d2, music, and settings once each; the count 3; the same docs; no report more.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Key_GivenTwice_LeavesTheLaterItemOut()
+    {
+        bool? debug = ErrorReporting.DebugMode;
+        ErrorReporting.DebugMode = false;
+        try
+        {
+            await using Scene scene = await Scene.StartAsync(open: ["docs"]);
+            HeadlessApp app = scene.App;
+            NodeHandle docs = scene.Item("docs").Node;
+            scene.Roots.Set(["home", "docs", "music", "home", "docs"]);
+            _ = app.PumpAndSettle();
+
+            int reports = app.TakeExceptions().Count;
+            string[] items = [.. app.FindByRole(SemanticsRole.ListItem).Select(e => scene.KeyOf(e)).Order(StringComparer.Ordinal)];
+            int count = app.AccessibilityOf(app.FindByRole(SemanticsRole.List)[0]).SizeOfSet;
+            bool same = scene.Item("docs").Node == docs;
+            _ = app.PumpAndSettle();
+
+            Assert.Equal(1, reports);
+            Assert.Equal(["d1", "d2", "docs", "home", "music", "settings"], items);
+            Assert.Equal(3, count);
+            Assert.True(same);
+            Assert.Empty(app.TakeExceptions());
+        }
+        finally
+        {
+            ErrorReporting.DebugMode = debug;
+        }
+    }
+
+    /// <summary>
     /// With Resizable, a splitter between the open pane and the content of the left form changes the pane's width, no narrower than
     /// the strip; the closed pane has none.
     /// </summary>
@@ -826,6 +876,9 @@ public sealed class NavigationViewTests
         }
 
         // The pane's button made last: the drawer's over the pane's and the minimal form's.
+        // The key of the item a node is, among the items made.
+        public string KeyOf(Element element) => _items.Last(i => i.Node.Node == element.Node).Key;
+
         public Element Toggle() => App.FindByRole(SemanticsRole.Button, Menu)[^1];
 
         public void PressToggle()

@@ -2048,13 +2048,14 @@ public sealed record TabOverviewOptions<T>
   - **実装の 4 つ目の細部（PR #1394 の問い 1〜4・6〜9。同じ日にオーナーが推奨のとおりに決定、同じコメント）:**
     1. 最小の形へ移ると、いつもペインを閉じる（WinUI の `UpdateAdaptiveLayout`、`NavigationView.cpp` 1698〜1701 行目）。Q21 の 3 つの規則に足す
     2. 初めの形が細い形か最小の形なら、閉じて始める（同 1679〜1684 行目）。アプリが初めに `PaneOpen` に false を渡すと「利用者が閉じた」の印が付く（`OnIsPaneOpenChanged`、同 4882〜4904 行目）
-    3. Drawer で子を持たない項目を押すと、`SelectsOnInvoked` が false でも Drawer を閉じる（`ClosePaneIfNeccessaryAfterItemIsClicked`、同 5390〜5396 行目）。子の Flyout は、選んだ時だけ閉じる（P14）
+    3. Drawer で子を持たない項目を押すと、`SelectsOnInvoked` が false でも Drawer を閉じる（`ClosePaneIfNeccessaryAfterItemIsClicked`、同 5390〜5396 行目）。子の Flyout は、選んだ時だけ閉じる（P14）。`SelectsOnInvoked` が false の項目を押しても Flyout は開いたままである。WinUI も、Flyout を閉じる `CloseFlyoutIfRequired` を、選択を書いた時だけ呼ぶ（同 1127〜1130 行目。PR #1394 のレビューの O2）
     4. 上下の矢印が表示中の項目の端で止まった時は、キーを祖先へ渡す
     5. 選択が一覧にあるかは、木全体を先に読んで確かめる（WinUI の `SearchEntireTreeForIndexPath`）。`children` はキーごとに 1 度だけ呼ぶ
     6. `Resizable` の区切りの最小は `CompactPaneLength` で、最大は無い。ペインの区画をたためる区画（`SplitPane.Collapsible`）にするので、区切りはペインの幅を読み、Home はペインを最小にし、Enter（`splitter::ToggleCollapse`）はペインを帯に閉じる
     7. 最小の形の開閉のボタンは、中身の左上に重ねて置く。`PaneSearch` はいつもペインの中に置く
     8. 帯の子の Flyout は、項目を包む役の無い箱に付ける。Flyout の基点は、Flyout が開いている間だけ開いていると読まれるので、項目に付けると、開いたペインで子を開いても閉じていると読まれる
     - Flyout の面の見た目の口と、`NavigationItemLook` に入れるペインの状態（PR #1394 の問い 10）は、実装の 9 つ目（Fluent の見た目）で決める
+  - **同じキーの項目（PR #1394 のレビューの O1）:** 同じキーが木の中に 2 回出た時は、後から出た項目をその下の項目ごと、選択を探す表からも描く一覧からも除き、変更ごとに `ErrorReporting` へ 1 回知らせる。行 B4 の Tree の同じキーの節（問い 42）と同じ扱いである。WinUI の NavigationView はキーを持たず、項目のオブジェクトで見分けるので、前例は無い
 
 - **キー（決定。置き場所は KM2 の規則。新しいキーは修飾キーの無いものだけを受ける（行 B1 の問い 13））:**
 
