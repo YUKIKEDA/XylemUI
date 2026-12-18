@@ -1111,6 +1111,10 @@ public static partial class Primitive
                 _preferredX = null;
             }
 
+            // A key that moves the caret shows it again, even where it stays (Left at the start): the text a wheel or a bar moved away
+            // comes back to it, as Flutter's _updateSelection brings the caret into view on every such key (editable_text.dart line
+            // 5628).
+            _revealed = null;
             _editor.MoveTo(offset, extend, side);
             Changed(selectionOnly: true);
             return true;
