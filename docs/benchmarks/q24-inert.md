@@ -11,7 +11,7 @@ pwsh -NoProfile -File benchmarks/XylemUI.E2E/scene-runs.ps1 -Exe <dir>\XylemUI.E
 pwsh -NoProfile -File benchmarks/XylemUI.E2E/scene-runs.ps1 -Exe <dir>\XylemUI.E2E.exe -Scene listbox -Runs 1 -Out listbox.jsonl
 ```
 
-どちらの場面もウィンドウを開かない。base は origin/main（`4e720592`）、head は `f1ecf289`（後のコミットはテストだけ）。NativeAOT の Release で、論理プロセッサ 2 に固定して走らせた。
+どちらの場面もウィンドウを開かない。base は origin/main（`4e720592`）、head は `f1ecf289`（後のコミットはテストだけ）。NativeAOT の Release で、論理プロセッサ 2 に固定して走らせた。排他のロック（`.dev/gate-exclusive.sh`）を持って走らせたかは分からない。PR #1244 の本文、Issue #1239、この記録、git の履歴のどれにも書かれておらず、測った時の記録（`.dev/logs/`）も残っていない（PR #1244 のレビューの指摘、2026-12-13 に確かめた）。
 
 ## 割り当て
 

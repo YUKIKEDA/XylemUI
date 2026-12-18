@@ -95,6 +95,7 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
 
         _core = core;
         _onDisposed = onDisposed;
+        DisposeParts = DisposeOwnParts;
         Title = title;
         TitleBar = titleBar;
         try
@@ -287,7 +288,7 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
     private static unsafe bool ReadsSystemBackdrop() => SystemBackdropSupported();
 
     // The order of the design (§6.0, "What the host owns"), as the desktop window before row PL1 disposed its parts.
-    private void DisposeParts()
+    private void DisposeOwnParts()
     {
         if (Window is not null)
         {
@@ -325,6 +326,12 @@ internal sealed class Win32PlatformWindow : IPlatformWindow
             Renderer.Dispose();
         }
     }
+
+    /// <summary>
+    /// Gets or sets what <see cref="Dispose"/> runs before the callback given to the constructor: the disposal of the window's parts,
+    /// in the order of the design (§6.0, "What the host owns"). The tests wrap it to make it throw after the parts are disposed.
+    /// </summary>
+    internal Action DisposeParts { get; set; }
 
     /// <summary>
     /// Gets or sets what waits for DWM's next composition after the synchronous resize path presented (design §2.11.1, "画面に出る時期",

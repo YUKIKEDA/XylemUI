@@ -375,7 +375,7 @@ internal sealed partial class WindowInput : IExternalDropTarget
             ReactiveRuntime.ExitBatch();
         }
 
-        _platform.ReleaseCapture();
+        ReleaseOsCapture(pointer);
         DragEffects effect = _platform.StartExternalDrag(data, drag.Entry.Options.Allowed);
         ReactiveRuntime.EnterBatch();
         try

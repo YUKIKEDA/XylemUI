@@ -79,7 +79,7 @@ public static partial class Fluent
 
         // A horizontal card's last header or footer grows (useCardStyles.styles.ts lines 127 to 130): a grid whose tracks are the
         // children's own sizes, the last one the room left. No public method makes a flex item grow, so the grid's layout code is
-        // kept in every app that makes a card, a vertical one too: 94,720 bytes of a NativeAOT executable (PR #1326).
+        // kept in every app that makes a card, a vertical one too. Row L18 adds that method and makes this card a row.
         Element inner;
         if (horizontal)
         {

@@ -23,7 +23,7 @@ public static partial class Primitive
         private readonly List<int> _movingIndices = [];
         private bool _movingSelected;
 
-        // The focused row a key's move asked for, which the list brings into view once the app has moved it.
+        // The focused row a key's move asked for, which the list brings into view when the app writes the items inside the call.
         private TKey _reveal = default!;
         private bool _hasReveal;
 
@@ -117,7 +117,7 @@ public static partial class Primitive
 
         // Alt and an arrow (design §13.1, "Reordering", the answer to question 31): the rows go one place toward the start, before the
         // item before the first of them, or toward the end, past the item after the last of them. At an end, rows apart gather there.
-        // The focused row is brought into view once the app has moved it.
+        // The focused row is brought into view when the app writes the moved items inside the call.
         private void MoveOnePlace(Row row, bool forward)
         {
             (int first, int last) = Gather(row.Key);

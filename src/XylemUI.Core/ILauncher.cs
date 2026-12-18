@@ -33,10 +33,10 @@ public interface ILauncher
     /// <param name="path">The file's or the folder's path, fully qualified.</param>
     /// <returns>
     /// A task that completes on the UI thread with whether the OS took the path. A path that is not fully qualified (a relative
-    /// path, <c>C:foo</c>, the empty string, a URI's text) is not given to the OS and gives <see langword="false"/>, as does a path
-    /// the OS refused, such as one that does not exist; neither throws. Whether the path exists is not checked first. For a type no
-    /// app handles, Windows shows its window to choose an app and the task gives <see langword="true"/>, which does not say that an
-    /// app was chosen (design §6.0, "関連付けの無いファイル").
+    /// path, <c>C:foo</c>, the empty string, a URI's text) or that holds a NUL is not given to the OS and gives
+    /// <see langword="false"/>, as does a path the OS refused, such as one that does not exist; neither throws. Whether the path
+    /// exists is not checked first. For a type no app handles, Windows shows its window to choose an app and the task gives
+    /// <see langword="true"/>, which does not say that an app was chosen (design §6.0, "関連付けの無いファイル").
     /// </returns>
     /// <remarks>
     /// The launcher does not refuse a program: the path of an <c>.exe</c> runs it, and the OS asks first only for a file from the
@@ -92,7 +92,8 @@ public static class Launcher
 
     /// <summary>
     /// Returns whether a path may be given to the OS to open or to select (design §6.0, "ファイルを開く口と選んで示す口", question
-    /// 2): a path that is fully qualified on the OS the app runs on. Every launcher, the host's and the headless one, asks it first.
+    /// 2): a path that is fully qualified on the OS the app runs on and holds no NUL. Every launcher, the host's and the headless one,
+    /// asks it first.
     /// </summary>
     /// <param name="path">The path.</param>
     /// <returns>Whether the path may be given to the OS.</returns>
@@ -100,9 +101,10 @@ public static class Launcher
     /// ShellExecute looks for a name with no path in the current folder and opens a URI's text too, so a path that is not fully
     /// qualified could open what the app did not name. On Windows a drive path from the root, a UNC path, and a path that starts
     /// with <c>\\?\</c> or <c>\\.\</c> pass, and <c>C:foo</c>, which is relative to the drive's current folder, does not; on macOS
-    /// and Linux a path that starts with <c>/</c> passes.
+    /// and Linux a path that starts with <c>/</c> passes. A path with a NUL does not: the OS reads a path up to its first NUL, so
+    /// <c>C:\a</c>, a NUL, and <c>b</c> would open <c>C:\a</c>, which the app did not name (PR #1102's review).
     /// </remarks>
-    internal static bool AcceptsPath(string path) => Path.IsPathFullyQualified(path);
+    internal static bool AcceptsPath(string path) => Path.IsPathFullyQualified(path) && !path.Contains('\0', StringComparison.Ordinal);
 
     /// <summary>
     /// Returns the text assistive technology reads as the URI a link opens: the absolute URI a launcher gives the OS, or, for a

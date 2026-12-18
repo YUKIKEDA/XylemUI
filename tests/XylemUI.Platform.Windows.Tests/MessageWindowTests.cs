@@ -51,4 +51,42 @@ public sealed class MessageWindowTests(UiThreadFixture ui)
                 }
             }
         });
+
+    /// <summary>
+    /// A loop's run whose wake window could not be made throws the system's error and keeps no window, so the next run tries
+    /// again; the window made then is kept, and a later run makes none (design §6.0; PR #937's review).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A slot of the test's own with no window, and a function that counts its calls, gives no window and error 8
+    ///   (<c>ERROR_NOT_ENOUGH_MEMORY</c>) at the first, and a handle value of the test's own after (no window is made).
+    ///
+    /// Steps:
+    /// - On the UI thread, ensure the window three times.
+    ///
+    /// Expected:
+    /// - The first throws <see cref="System.ComponentModel.Win32Exception"/> with error 8 and leaves the slot empty; the second
+    ///   and the third throw nothing; the function was called twice, and the slot keeps the handle.
+    /// </remarks>
+    [Fact]
+    public void EnsureWindow_NotMade_ThrowsAndTheNextCallMakesIt() =>
+        ui.Invoke(() =>
+        {
+            nint[] slot = [0];
+            int made = 0;
+            Func<(HWND Window, int Error)> create = () => ++made == 1 ? (HWND.NULL, 8) : ((HWND)0x1234, 0);
+
+            Exception? first = Record.Exception(() => Win32MessageLoop.EnsureWindow(ref slot[0], create));
+            nint keptAfterFirst = slot[0];
+            Exception? second = Record.Exception(() => Win32MessageLoop.EnsureWindow(ref slot[0], create));
+            Exception? third = Record.Exception(() => Win32MessageLoop.EnsureWindow(ref slot[0], create));
+
+            var failure = Assert.IsType<System.ComponentModel.Win32Exception>(first);
+            Assert.Equal(8, failure.NativeErrorCode);
+            Assert.Equal(0, keptAfterFirst);
+            Assert.Null(second);
+            Assert.Null(third);
+            Assert.Equal(2, made);
+            Assert.Equal(0x1234, slot[0]);
+        });
 }

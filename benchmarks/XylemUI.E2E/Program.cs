@@ -64,6 +64,9 @@
 //                              and back and Standard to Compact and back, the OS's appearance changed light to dark and back
 //                              while the window follows it, the way back from the app's theme to the OS's, each in stages
 //                              with its bytes and frames, and a hover frame (row TH1, ThemeFollowCost.cs)
+//   locale-wrap                no window: 10, 100, and 1,000 text rows each wrapped in Localization.Provide with a signal of
+//                              its own, against one shared signal: the locale effects and heap they keep after they are
+//                              disposed, over 5 builds, and a change of one row's and of every row's locale (Issue #1345)
 //   layout [samples]           the four layout times of 10,101 nodes in three scenes (design §3.2, row L1a)
 //   layout-loop scene kind N   one of them (kind change, fixed_row, content, or width; scene absolute: its change) repeated N times on one tree, for a profile
 //   glyph-refused [requests]   a request refused at the atlas's page limit, against a cached one
@@ -78,10 +81,14 @@
 //   image-scroll [frames]      the 100 images of design §11.3 scrolled under the default limits of the image cache: the frame's
 //                              CPU time, the bytes allocated, and the cache's counts (row IM1, 3a)
 //   listbox                    no window: a list box of 10,000 items, and one in 100 groups: the arrows', typing's, the band's,
-//                              and the staying headers' steps, timed by stage, with their bytes (row B4, ListBoxCost.cs)
+//                              and the staying headers' steps, timed by stage, with their bytes (row B4, ListBoxCost.cs); with
+//                              --a11y, the lists in groups with the accessibility tree, its update a stage of its own
 //   tree                       no window: trees of 11,000 rows, of a node with 10,000 children, and 10 deep: the keys', the open
 //                              nodes' set's, the checks', and the staying ancestors' steps, timed by stage, with their bytes
 //                              (row B4, TreeCost.cs)
+//   columnview                 no window: a column view of 100 roots, 10,000 children, and 100,000 leaves: the arrows' steps in a
+//                              column, with and without a column made again, Right and Left across columns, and the scroll across,
+//                              timed by stage, with their bytes (row B4, ColumnViewCost.cs)
 //   menu                       a 10-item menu over the todo sample: the frame that opens it, and its key and hover frames (row P02d)
 //   menubar                    a 5-item menu bar over the todo sample: the frames that select it, move in it, open a menu, and switch menus (row P02d3)
 //   dialog                     a confirm dialog over 1,000 buttons: the frame that opens it, its steady, Tab, and motion frames, and ConfirmAsync (row B7)
@@ -142,9 +149,16 @@
 //   expander                   an accordion of 20 sections of about 100 nodes that opens one, every content made, with WinUI's motion: the
 //                              input, layout, and frame stages of the frame that switches the open section and of the frames where
 //                              the two motions run, and the bytes of 1,000 switches (row B3, ExpanderCost.cs)
+//   fluent-tabs [plain|bold]   a Fluent.Tabs of 10 tabs over contents of about 100 nodes, every content made: the input, layout, and
+//                              frame stages of the frame that switches the tab and of the frames where the selected indicator
+//                              slides, and the bytes of each over 1,000 switches; plain: the same tabs with Primitive.Tabs and no
+//                              look; bold: plain with the selected tab's text at weight 600 (row B3's theme, FluentTabsCost.cs)
 //   splitview                  a split view's drag over two panes of 5,000 nodes, and its arrow, Enter, and window resize over three
 //                              panes, one keeping pixels: the input, layout, watcher, and frame stages, the bytes, and the layouts
 //                              (row B3, SplitViewCost.cs)
+//   fluent-step                no window: row B3's Fluent stepper and splitter over the todo sample: the input, layout, and frame
+//                              stages and the bytes of a splitter's press and release and of a step's selection (FluentStepCost.cs);
+//                              `fluent-step primitive` makes the stepper without the theme's look
 //   navigation                 no window: a row that reads its own size and changes its pane at two widths, over 1,000 nodes of
 //                              rows of text and boxes: the stages and bytes of a resize inside a band, with and without the size,
 //                              of one that crosses a band, and of an effect that changes the tree after every layout (row B5);
@@ -320,6 +334,7 @@ return scenario switch
     "todo" => TodoCost.Run(),
     "context" => ContextCost.Run(),
     "theme-follow" => ThemeFollowCost.Run(),
+    "locale-wrap" => LocaleWrapCost.Run(),
     "a11y" => A11yCost.Run(
         Number(1, 1_000),
         accessKit: args.Contains("--accesskit"),
@@ -335,8 +350,9 @@ return scenario switch
         drawn: Option("--drawn", 0)
     ),
     "menu" => MenuCost.Run(),
-    "listbox" => ListBoxCost.Run(),
+    "listbox" => ListBoxCost.Run(accessibility: args.Contains("--a11y")),
     "tree" => args.Length > 1 ? TreeCost.Run(args[1], Number(2, 1)) : TreeCost.Run(),
+    "columnview" => ColumnViewCost.Run(),
     "dialog" => args.Length > 2 && args[1] == "--count" ? DialogCost.Count(args[2], Number(3, 1_000)) : DialogCost.Run(),
     "prompt" => args.Length > 2 && args[1] == "--count" ? PromptCost.Count(args[2], Number(3, 1_000)) : PromptCost.Run(),
     "datepicker" => args.Length > 1 && args[1] == "--close-parts" ? DatePickerCost.CloseParts(Number(2, 1_000))
@@ -372,7 +388,9 @@ return scenario switch
     "viewbox" => ViewboxCost.Run(),
     "height-factor" => HeightFactorCost.Run(args.Length > 1 ? args[1] : "factor"),
     "expander" => ExpanderCost.Run(),
+    "fluent-tabs" => FluentTabsCost.Run(args.Length > 1 && args[1] is "plain" or "bold" ? args[1] : string.Empty),
     "splitview" => SplitViewCost.Run(),
+    "fluent-step" => FluentStepCost.Run(args.Length > 1 && args[1] == "primitive"),
     "navigation" => NavigationCost.Run(args.Length > 1 && args[1] == "nosize-first"),
     "overflow" => OverflowCost.Run(),
     "animations" => AnimationCost.Run(),

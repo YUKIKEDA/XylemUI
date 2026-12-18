@@ -194,10 +194,7 @@ internal sealed partial class WindowInput
         if (CapturedNode(pointer).IsNone)
         {
             pointer.Capture = holder;
-            if (pointer.Type == PointerType.Mouse)
-            {
-                _platform.Capture();
-            }
+            TakeOsCapture(pointer);
         }
 
         pointer.ClickOrigin = default;

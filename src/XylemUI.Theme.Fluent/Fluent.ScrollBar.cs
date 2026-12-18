@@ -115,10 +115,13 @@ public static partial class Fluent
             _one = Draw;
             _other = DrawAgain;
             Element = Elements.Box().Draw(_one);
+
+            // A look for each state the piece is drawn by, so that a change of one draws the piece again; the draw function reads the
+            // states. The track changes only when disabled.
+            _ = Element.Disabled(default(PaintStyle));
             if (kind != ScrollBarPieceKind.Track)
             {
-                // A look for each state, so that a change of one draws the piece again; the draw function reads the states.
-                _ = Element.Hovered(default(PaintStyle)).Pressed(default(PaintStyle)).Disabled(default(PaintStyle));
+                _ = Element.Hovered(default(PaintStyle)).Pressed(default(PaintStyle));
             }
 
             if (kind is ScrollBarPieceKind.Start or ScrollBarPieceKind.End)
@@ -187,7 +190,7 @@ public static partial class Fluent
             switch (_kind)
             {
                 case ScrollBarPieceKind.Track:
-                    context.FillRect(box.X, box.Y, box.Width, box.Height, Fade(_style?.Track ?? looks.Track, opacity), default);
+                    context.FillRect(box.X, box.Y, box.Width, box.Height, Fade(TrackColor(looks, states), opacity), default);
                     break;
                 case ScrollBarPieceKind.Thumb:
                     PaintThumb(context, box, looks, states, opacity);
@@ -200,8 +203,8 @@ public static partial class Fluent
 
         // The thumb's box across the axis grows from 8, 2 toward the outer edge, to the bar's thickness; its fill is inset by 3 on
         // every side, the half of WinUI's transparent stroke that a shape takes inside (shape.cpp lines 121 to 122). Disabled, it
-        // takes ScrollBarThumbFillDisabled (line 29), as question 2 of the fourth PR decided; WinUI's thumb template also fades it
-        // out (line 404), which the theme does not copy.
+        // takes ScrollBarThumbFillDisabled (line 29), as question 2 of the fourth PR decided, or the app's disabled color, never its
+        // enabled one (ScrollBarStyle); WinUI's thumb template also fades it out (line 404), which the theme does not copy.
         private void PaintThumb(DrawingContext context, Rect box, ScrollBarLooks looks, PartStates states, float opacity)
         {
             float t = _expand!.Value.Get();
@@ -218,7 +221,7 @@ public static partial class Fluent
 
             Color color =
                 (states & PartStates.Disabled) != 0
-                    ? looks.ThumbDisabled
+                    ? _style?.ThumbDisabled ?? looks.ThumbDisabled
                     : _style?.Thumb
                         ?? (
                             (states & PartStates.Pressed) != 0 ? looks.ThumbPressed
@@ -251,9 +254,9 @@ public static partial class Fluent
                 : start
                     ? new CornerRadii(corner, 0, 0, corner)
                     : new CornerRadii(0, corner, corner, 0);
-            context.FillRect(box.X, box.Y, box.Width, box.Height, Fade(_style?.Track ?? looks.Track, opacity), radii);
+            context.FillRect(box.X, box.Y, box.Width, box.Height, Fade(TrackColor(looks, states), opacity), radii);
             Color color =
-                (states & PartStates.Disabled) != 0 ? looks.ArrowDisabled
+                (states & PartStates.Disabled) != 0 ? _style?.ArrowDisabled ?? looks.ArrowDisabled
                 : _style?.Arrow is { } own ? own
                 : (states & PartStates.Pressed) != 0 ? looks.ArrowPressed
                 : (states & PartStates.Hovered) != 0 ? looks.ArrowHovered
@@ -276,6 +279,10 @@ public static partial class Fluent
 
             glyph.Draw(context, x, y, width, height, Fade(color, opacity));
         }
+
+        // The track's color: disabled, the app's disabled color or the theme's, as the thumb's and the arrows' (ScrollBarStyle).
+        private Color TrackColor(ScrollBarLooks looks, PartStates states) =>
+            (states & PartStates.Disabled) != 0 ? _style?.TrackDisabled ?? looks.Track : _style?.Track ?? looks.Track;
 
         private static Color Fade(Color color, float opacity) =>
             opacity >= 1 ? color : new Color(color.R, color.G, color.B, (byte)((color.A * opacity) + 0.5f));
