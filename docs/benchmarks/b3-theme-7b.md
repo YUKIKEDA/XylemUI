@@ -92,7 +92,7 @@ map の差との違い 5,997 B のうち、3,584 B が `.pdata` と `.reloc`、�
 
 | 組 | B | 中身 |
 | --- | ---: | --- |
-| 実行時の型の読み込み（`S_P_TypeLoader` と、リフレクションの型の解決） | +174,606 | 実行時に総称の型を作る仕組み。前 B（7a の部品だけ）でも +176,052 で、7b では増えない（+26） |
+| 実行時の型の読み込み（`S_P_TypeLoader` と、リフレクションの型の解決） | +174,606 | 実行時に総称の型を作る仕組み。Core の操作の配り方の `Type.IsSubclassOf` が持ち込む（下の「実行時の型の読み込みを持ち込むもの」）。前 B（7a の部品だけ）でも +176,052 で、7b では増えない（+26） |
 | Core | +165,290 | `ForBlock<,>`（帯・Stepper・Accordion の項目）、ポップアップ（タブのあふれのメニュー）、スクロールなど |
 | 7a の部品（Primitives と Fluent の Tab・Step・Split） | +152,074 | |
 | 7b の部品（Primitives と Fluent の Expander・Accordion・GroupBox） | +35,262 | 上の表の Expander・Accordion・GroupBox の 3 組とほぼ同じ範囲（正規表現が違う） |
@@ -101,4 +101,28 @@ map の差との違い 5,997 B のうち、3,584 B が `.pdata` と `.reloc`、�
 | sample とそのほか | +43,860 | |
 | 計 | +813,183 | |
 
-- 実行時の型の読み込みは、7a の部品が持ち込みます。前 B でも同じ大きさで入るので、7b の増分には入りません。何が持ち込むかは、この PR では調べていません。Todo でも、ほかの理由で残っています（`docs/benchmarks/weak-table-values-size.md`）。
+### 実行時の型の読み込みを持ち込むもの
+
+実行時の型の読み込み（`S_P_TypeLoader`）は、Core の `ActionHandlerEntry.Handles`（`src/XylemUI.Core/Input/ActionDispatch.cs` 439 行目）の `Type.IsSubclassOf` が持ち込みます。部品の側ではありません。
+
+- **部品ごとに分けた:** 前 A と同じ根に部品を 1 つだけ置いた作業用の sample を 7 つ発行し、map の中の `S_P_TypeLoader` の節点を数えました。
+
+  | 根に置いたもの | `S_P_TypeLoader` の節点 | `Type.IsSubclassOf` |
+  | --- | ---: | --- |
+  | 文字だけ | 168 | 無い |
+  | `Fluent.Tabs` | 2,161 | ある |
+  | `Fluent.DocumentTabs` | 2,163 | ある |
+  | `Fluent.Stepper` | 2,163 | ある |
+  | `Fluent.SplitView` | 2,161 | ある |
+  | `Fluent.Accordion` | 170 | 無い |
+  | `Fluent.Expander` | 170 | 無い |
+
+  168 の節点は、起動の時に型の読み込みを初めに整える部分で、どのアプリにも入ります。
+
+- **依存の理由をたどった:** `Fluent.SplitView` の sample を `-p:IlcGenerateDgmlFile=true` で発行し、ILC の依存のグラフ（`*.scan.dgml.xml`）を逆にたどりました。
+  1. `SplitView` が `OnActionsOf<SplitterAction>`（派生の操作も受ける登録。`src/XylemUI.Primitives/SplitView.cs` 113 行目）で操作の処理を登録し、`ActionHandlerEntry<SplitterAction>` を作ります。
+  2. それで `ActionHandlerEntry.Handles` が残ります。この中の、派生の操作を受ける時の `type.IsSubclassOf(ActionType)` が `Type.IsSubclassOf` を使います。
+  3. NativeAOT の `Type.IsSubclassOf` は `RuntimeType.BaseType` を読み、それがリフレクションの型の解決（`TypeResolver`、`TypeUnifier`）を通ります。その中の `ExecutionEnvironment.TryGetByRefTypeForTargetType` と `TryGetConstructedGenericTypeForComponentsNoConstraintCheck` の仮想の呼び出しが、`TypeLoaderEnvironment` のメソッドと `TypeBuilder` を残します。
+  - Tabs、文書のタブ、Stepper は、帯の `OnActionsOf<TabStripAction>`（`src/XylemUI.Primitives/TabStrip.cs` 228 行目）で同じ所を通ります。Accordion と Expander は操作の処理を登録しないので入りません。
+
+- **規則との関係:** `Type.IsSubclassOf` は `aot` の規則が挙げる禁止の API（`MakeGenericType` など）ではなく、トリムと AOT の解析器も警告を出しません。ただし、操作の処理を 1 つでも登録するアプリは、すべて約 175 KB の型の読み込みを持つことになります。直す場所は Core の操作の配り方なので、行 B3 の外です。この PR では直さず、コーディネーターに報告しました。Todo で型の読み込みが残る「ほかの理由」（`docs/benchmarks/weak-table-values-size.md`）も、同じものかもしれません（確かめていません）。
