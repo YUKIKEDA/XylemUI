@@ -424,7 +424,10 @@ public static partial class Primitive
                     BackdropMotion = look?.BackdropMotion,
                 }
             );
-            return Row(strip, main, toggle, drawer).LayoutSize(_size);
+
+            // Only the automatic form reads the view's width; a fixed form writes no size after a layout.
+            Element view = Row(strip, main, toggle, drawer);
+            return _options.Mode == NavigationViewMode.Auto ? view.LayoutSize(_size) : view;
         }
 
         // Reads a signal without making the running computation depend on it.
