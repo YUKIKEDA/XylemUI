@@ -511,7 +511,6 @@ public sealed unsafe partial class UiaTests
     // took effect.
     private static void ActByUia(TestWindow window, Action<AutomationElement> act, Func<bool> done)
     {
-        LoadUiaClient();
         HWND hwnd = window.Window.Hwnd;
         Exception? error = null;
         using var finished = new ManualResetEventSlim();
