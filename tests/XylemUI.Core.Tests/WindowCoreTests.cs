@@ -218,6 +218,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
 
             Assert.Same(clipboard, core.Tree.Clipboard);
             Assert.Equal("settings", thrown.ParamName);
+            core.Dispose();
         });
 
     /// <summary>
@@ -563,6 +564,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
             Assert.True(Scope.IsAlive(core.RootScope));
             Assert.True(failed.RootScope.IsNone);
             core.DisposeRoot();
+            failed.DisposeRoot();
             unconnected.Dispose();
         });
 
@@ -1077,6 +1079,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
             _ = Assert.Throws<InvalidOperationException>(() => core.Mount(Box, wrapper, default, "WindowCoreTests", new Size(200, 100), 1));
 
             Assert.True(core.RootScope.IsNone);
+            core.DisposeRoot();
         });
 
     /// <summary>
@@ -1141,6 +1144,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
             Assert.Same(before, UiTree.Current);
             Assert.Equal(afterRoot, !box.IsNone);
             Assert.True(box.IsNone || !core.Tree.Nodes.IsAlive(box.Node));
+            core.DisposeRoot();
         });
 
     /// <summary>
@@ -1198,6 +1202,7 @@ public sealed partial class WindowCoreTests(UiThreadFixture ui)
             Assert.True(core.RootScope.IsNone);
             Assert.Same(before, UiTree.Current);
             Assert.Equal(nodes, core.Tree.Nodes.Count);
+            core.DisposeRoot();
         });
 
     /// <summary>
