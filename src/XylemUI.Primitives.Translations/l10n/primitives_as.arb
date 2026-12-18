@@ -72,6 +72,8 @@
   "@licensesPageTitle": {"x-xylem-flutter": "material"},
   "showMenuTooltip": "মেনুখন দেখুৱাওক",
   "@showMenuTooltip": {"x-xylem-flutter": "material"},
+  "moreButtonTooltip": "অধিক",
+  "@moreButtonTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "বন্ধ কৰক",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "previousMonthTooltip": "পূৰ্বৱৰ্তী মাহ",

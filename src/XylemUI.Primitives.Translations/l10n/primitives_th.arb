@@ -72,6 +72,8 @@
   "@licensesPageTitle": {"x-xylem-flutter": "material"},
   "showMenuTooltip": "แสดงเมนู",
   "@showMenuTooltip": {"x-xylem-flutter": "material"},
+  "moreButtonTooltip": "เพิ่มเติม",
+  "@moreButtonTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "ปิด",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "previousMonthTooltip": "เดือนที่แล้ว",
