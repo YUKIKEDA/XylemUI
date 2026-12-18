@@ -3624,7 +3624,7 @@ public sealed record AvatarOptions
     public string? Name { get; init; }                  // 頭文字、色、a11y の名前の元
     public string? Initials { get; init; }              // null は Name から作る（問い 7）
     public ImageSource? Image { get; init; }            // 読む間と読めない時は、頭文字かアイコンを見せる
-    public int Size { get; init; } = 32;                // Fluent の 14 段（16〜128）のどれか。ほかは ArgumentOutOfRangeException
+    public int? Size { get; init; }                     // Fluent の 14 段（16〜128）のどれか。ほかは ArgumentOutOfRangeException。null は 32（Persona の中では Persona の大きさ）
     public AvatarShape Shape { get; init; }             // Circular（既定）・Square
     public AvatarColor Color { get; init; }             // Neutral（既定）・Brand・Colorful・30 の名前の色
     public string? IdForColor { get; init; }            // Colorful の色を Name でなくこの文字から選ぶ
@@ -3647,7 +3647,7 @@ public sealed record PersonaOptions
     public string? SecondaryText { get; init; }
     public string? TertiaryText { get; init; }
     public string? QuaternaryText { get; init; }
-    public AvatarOptions? Avatar { get; init; }         // 大きさは Persona の Size が決める。名前と在席は Avatar の設定が先
+    public AvatarOptions? Avatar { get; init; }         // 大きさ・名前・在席は Avatar の設定が先。無ければ Persona のもの
     public IReadOnlySignal<PresenceStatus>? Presence { get; init; }
     public IReadOnlySignal<bool>? OutOfOffice { get; init; }
     public bool PresenceOnly { get; init; }             // Presence が無いと ArgumentException
@@ -3657,20 +3657,20 @@ public sealed record PersonaOptions
 }
 ```
 
-- **変わる状態はシグナルで受ける（実装の PR 3 で決めた提案）:** `Activity`・`Presence`・`OutOfOffice` は、値でなくシグナルで受ける。値で受けると、状態が変わるたびに Avatar を作り直すことになり、下の「動き」の `Transition` が働かない。§13.1 の `ProgressOptions.State` と同じ形である。名前、頭文字、画像、大きさ、形、色は作る時の値で、変えるときは作り直す
+- **変わる状態はシグナルで受ける（PR #1392 の問い 1 で決定）:** `Activity`・`Presence`・`OutOfOffice` は、値でなくシグナルで受ける。値で受けると、状態が変わるたびに Avatar を作り直すことになり、下の「動き」の `Transition` が働かない。§13.1 の `ProgressOptions.State` と同じ形である。名前、頭文字、画像、大きさ、形、色は作る時の値で、変えるときは作り直す
 
 - **写す元:** 値と形は Fluent v9 の `react-avatar`（`Avatar.types.ts`・`useAvatar.tsx`・`useAvatarStyles.styles.ts`）と `react-badge` の `PresenceBadge` である。大きさは 14 段（`Avatar.types.ts` 12 行目）、既定は 32（`useAvatar.tsx` 21 行目）
-- **見せる順:** 画像があれば画像、読む間と読めない時は頭文字、頭文字も無ければ人のアイコン（Fluent の `useAvatar.tsx` 97〜133 行目）。画像は Core の `Image` の `ImageOptions.Loading`・`Error`（§5.0.4）で頭文字に替える。アイコンは同梱の `FluentIcons` の Person の字形。画像は Avatar の端まで覆い、頭文字とアイコンだけが `colorTransparentStroke` の細い枠を持つ（`useAvatarStyles.styles.ts` 60〜89 行目。ハイコントラストでだけ見える枠）。頭文字の大文字は `ToUpperInvariant` で作り、JavaScript の `toUpperCase` と違って 1 字が 2 字になる対応（ß を SS にするなど）は持たない（実装の PR 3）
+- **見せる順:** 画像があれば画像、読む間と読めない時は頭文字、頭文字も無ければ人のアイコン（Fluent の `useAvatar.tsx` 97〜133 行目）。画像は Core の `Image` の `ImageOptions.Loading`・`Error`（§5.0.4）で頭文字に替える。アイコンは同梱の `FluentIcons` の Person の字形。画像は Avatar の端まで覆い、頭文字とアイコンだけが `colorTransparentStroke` の細い枠を持つ（`useAvatarStyles.styles.ts` 60〜89 行目。ハイコントラストでだけ見える枠）。頭文字の大文字は `ToUpperInvariant` で作り、JavaScript の `toUpperCase` と違って 1 字が 2 字になる対応（ß を SS にするなど）は持たない（PR #1392 の問い 4 で決定）
 - **色（提案）:** `Colorful` は、名前（`IdForColor` があればそれ）の UTF-16 の符号単位から Fluent と同じ値を計算し（`useAvatar.tsx` 233〜242 行目の `getHashCode`）、30 色（同じファイルの 200〜231 行目。人の 28 色と、状態の色の組の red と marigold）から選ぶ。同じ名前が Fluent の Web のアプリと同じ色になる。.NET の `string.GetHashCode` はプロセスごとに値が変わるので使わない。色の値は `ColorPalette{Color}Background2`・`Foreground2`・`BorderActive`（上の「人の色の組」）
 - **在席の印の大きさ:** Avatar の大きさから Fluent と同じ段で選ぶ（`useAvatar.tsx` 184〜198 行目）。状態ごとの字形は Fluent と同じ表で選び（`usePresenceBadge.tsx` 25〜44 行目）、字形は同梱の `FluentIcons` にある（`Presence*` の 60 個）
 - **在席の印と Avatar の隙間（問い 6 で決定）:** Fluent v9 は、印の周りの Avatar を丸く抜いて透明の隙間にする（`useAvatarStyles.styles.ts` 91〜110 行目の `badgeMask`、radial-gradient のマスク）。Core の描画には、形を抜く切り抜きもマスクも無い（`DrawingContext` は矩形と角丸の切り抜きだけ、`src/XylemUI.Core/Rendering/DrawingContext.cs` 123 行目）。zed v1.25.3 は、印に背景の色の枠を付けて隙間に見せる（`avatar.rs` 224〜238 行目）。決定は、Core に円を抜く切り抜きを足し、Fluent と同じ透明の隙間にすることである。抜く切り抜きは Core の新しい行 R11（Issue #1319）で入れ、Avatar の実装の前に置く。行を立てる前に測った費用は `docs/benchmarks/b11-badge-cutout.md` にある。200 個の Avatar では CPU のフレームの p95 が 1.105〜1.208 ms で、§11.3 の予算に収まった。1,000 個では Draw の段の中央値が 1.45〜1.50 ms になり、GPU への提出の内訳 1.0 ms を超えたので、その分け方と減らし方は行 R11 で測る。印に後ろの面の色の輪を描いて隙間に見せる形（zed）は、Mica の窓（§13.2「Mica と Acrylic」）や画像の上で輪の色が後ろと合わないので採らない
 - **頭文字（問い 7 で決定）:** Fluent v9 の `getInitials`（`packages/react-components/react-avatar/library/src/utils/getInitials.ts` 44〜68・91〜120 行目）を写す。括弧の中と記号を除き、語が 2 つなら 1 つ目と 2 つ目、3 つなら 1 つ目と 3 つ目、4 つ以上なら 1 つ目の頭の字を大文字にする。大きさ 16 では 1 字だけにする（`useAvatar.tsx` 42 行目）。アラビア文字、ハングル、ひらがな、カタカナ、漢字で始まる名前と電話番号には頭文字を作らず、アイコンを見せる（`getInitials.ts` 32〜33・112〜117 行目）。右から左の向きでは 2 字を入れ替える（同 62〜65 行目）。向きは、窓が与える `Localization.Locale` から `Localization.DirectionOf` で読む（§4.11。実装の PR 3）。アプリは `Initials` で上書きできる。WinUI の規則（2 語以上なら最初と最後の語、`controls/dev/PersonPicture/InitialsGenerator.cpp` 84〜111 行目）は採らない
-- **a11y（問い 8 で決定）:** Fluent v9 と同じく、Avatar を役 Image の 1 つの節にし、名前を `Name` にする（`useAvatar.tsx` 80〜88・145〜154 行目）。名前が無ければ頭文字を名前にする。在席の印があれば、その状態の文（「available」など。`usePresenceBadge.tsx` 46〜55・99〜100 行目）を名前に入れる。`Activity` が `Active`・`Inactive` なら、その文も入れる（`useAvatar.tsx` 12〜15・156〜169 行目）。文を名前の後ろに足す順は提案である。画像、頭文字、アイコンの葉を a11y の木から外すことも提案である。役 Text（WinUI、`controls/dev/PersonPicture/PersonPictureAutomationPeer.cpp` 18〜20 行目）と、節を作らない形（Flutter の `CircleAvatar`）は採らない。在席の状態は絵からしか読めないからである
-- **動き:** `Active` の輪と影、`Inactive` の縮みと薄さの切り替えは、Fluent の長さとカーブ（`useAvatarStyles.styles.ts` 47〜52・124〜128 行目。`durationUltraSlow`・`curveEasyEaseMax`）で `Transition`（§2.14）にする。動きを減らす OS の設定では動かさない。Fluent は輪を `margin` で外へ広げて動かすが、Core の `Transition` は余白を動かさないので、輪と影の層を Avatar の大きさから広がった大きさへの `Transform` の拡大で動かす（実装の PR 3。提案）
+- **a11y（問い 8 で決定）:** Fluent v9 と同じく、Avatar を役 Image の 1 つの節にし、名前を `Name` にする（`useAvatar.tsx` 80〜88・145〜154 行目）。名前が無ければ頭文字を名前にし、頭文字も無ければ在席と活動の文だけを名前にする（PR #1392 の問い 3 で決定）。在席の印があれば、その状態の文（「available」など。`usePresenceBadge.tsx` 46〜55・99〜100 行目）を名前に入れる。`Activity` が `Active`・`Inactive` なら、その文も入れる（`useAvatar.tsx` 12〜15・156〜169 行目）。文を名前の後ろに足す順は提案である。画像、頭文字、アイコンの葉を a11y の木から外すことも提案である。役 Text（WinUI、`controls/dev/PersonPicture/PersonPictureAutomationPeer.cpp` 18〜20 行目）と、節を作らない形（Flutter の `CircleAvatar`）は採らない。在席の状態は絵からしか読めないからである
+- **動き:** `Active` の輪と影、`Inactive` の縮みと薄さの切り替えは、Fluent の長さとカーブ（`useAvatarStyles.styles.ts` 47〜52・124〜128 行目。`durationUltraSlow`・`curveEasyEaseMax`）で `Transition`（§2.14）にする。動きを減らす OS の設定では動かさない。Fluent は輪を `margin` で外へ広げて動かすが、Core の `Transition` は余白を動かさないので、輪と影の層を Avatar の大きさから広がった大きさへの `Transform` の拡大で動かす（PR #1392 の問い 2 で決定）
 
 **Persona と在席の印（提案）**
 
-- **Persona:** Avatar（または在席の印だけ）と 4 行までの文字を並べる。文字は `Name`（1 行目の既定）、2〜4 行目の任意の文字で、置き場所は後ろ（既定）・前・下、揃えは頭（既定）・中央、大きさは 6 段（Fluent v9 の `react-persona` の `Persona.types.ts` 49〜84 行目、`usePersona.ts` 18〜63 行目）。`PresenceOnly` では Avatar の代わりに在席の印だけを置く。Persona の根は役を持たない入れ物で、Avatar の節と文字の葉が並ぶ（Fluent の根も役の無い `div`）
+- **Persona:** Avatar（または在席の印だけ）と 4 行までの文字を並べる。文字は `Name`（1 行目の既定）、2〜4 行目の任意の文字で、置き場所は後ろ（既定）・前・下、揃えは頭（既定）・中央、大きさは 6 段（Fluent v9 の `react-persona` の `Persona.types.ts` 49〜84 行目、`usePersona.ts` 18〜63 行目）。`PresenceOnly` では Avatar の代わりに在席の印だけを置く。Avatar の大きさ・名前・在席は、`PersonaOptions.Avatar` に渡した値が Persona の値に勝つ（Fluent の `usePersona.ts` 43〜52 行目で、Persona の値は Avatar の `defaultProps`。PR #1392 の問い 5 で決定）。Persona の根は役を持たない入れ物で、Avatar の節と文字の葉が並ぶ（Fluent の根も役の無い `div`）
 - **PresenceBadge:** 単独でも置ける。状態は Fluent と同じ 8 つ（`PresenceBadge.types.ts` 4〜12 行目）と、`OutOfOffice` の組み合わせである。単独の印は役 Image の節で、名前は状態の文（`usePresenceBadge.tsx` 102〜107 行目）
 
 **重ねたアバター（問い 9〜11・19 で決定）**

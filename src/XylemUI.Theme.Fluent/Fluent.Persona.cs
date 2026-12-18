@@ -8,8 +8,8 @@ public static partial class Fluent
     /// Makes a persona drawn as Fluent v9's (design §13.1, "Persona と在席の印"): an avatar (<see cref="Avatar"/>), or a presence badge
     /// alone (<see cref="PresenceBadge"/>), with up to four lines of text after it, before it, or below it. The first line is in
     /// <see cref="FluentTypography.Body1"/> and <c>colorNeutralForeground1</c>, the others in <see cref="FluentTypography.Caption1"/>
-    /// and <c>colorNeutralForeground2</c>, the second moved up by 2; the size sets the avatar's or the badge's size, the room between
-    /// it and the text, and at the larger sizes the text's. The persona adds no role: assistive technology reads the avatar or the
+    /// and <c>colorNeutralForeground2</c>, the second moved up by 2; the size sets the badge's size, the avatar's when its settings
+    /// give none, the room between it and the text, and at the larger sizes the text's. The persona adds no role: assistive technology reads the avatar or the
     /// badge as an image and the lines as text.
     /// </summary>
     /// <param name="options">The settings.</param>
@@ -44,7 +44,7 @@ public static partial class Fluent
                 avatar with
                 {
                     Name = avatar.Name ?? options.Name,
-                    Size = PersonaAvatarSize(size),
+                    Size = avatar.Size ?? PersonaAvatarSize(size),
                     Presence = avatar.Presence ?? options.Presence,
                     OutOfOffice = avatar.Presence is null ? options.OutOfOffice : avatar.OutOfOffice,
                 }

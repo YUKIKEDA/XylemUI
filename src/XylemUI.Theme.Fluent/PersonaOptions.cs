@@ -34,9 +34,8 @@ public sealed record PersonaOptions
     public string? QuaternaryText { get; init; }
 
     /// <summary>
-    /// Gets the settings of the avatar; <see langword="null"/> for the default ones. The persona's size replaces their
-    /// <see cref="AvatarOptions.Size"/>; the persona's name and presence are used where they give none, as Fluent's persona gives
-    /// its avatar's slot (usePersona.ts lines 43 to 52).
+    /// Gets the settings of the avatar; <see langword="null"/> for the default ones. The persona's size, name, and presence are used
+    /// where they give none, as Fluent's persona gives them to its avatar's slot as default props (usePersona.ts lines 43 to 52).
     /// </summary>
     public AvatarOptions? Avatar { get; init; }
 

@@ -36,7 +36,7 @@ public static partial class Fluent
         IReadOnlySignal<FluentTheme> theme = FluentTheme.UseForControl();
         IReadOnlySignal<PrimitiveStrings> strings = PrimitiveStrings.Use();
         IReadOnlySignal<Locale> locale = Localization.Locale.Use();
-        int size = options.Size;
+        int size = options.Size ?? 32;
 
         // The initials (useAvatar.tsx lines 37 to 47 and 108 to 121): the app's as they are, else the name's; with none, the icon
         // (lines 123 to 133). Whether there are any does not change with the direction, which only swaps them.
@@ -574,7 +574,7 @@ public static partial class Fluent
 
     private static void CheckAvatar(AvatarOptions options)
     {
-        if (options.Size is not (16 or 20 or 24 or 28 or 32 or 36 or 40 or 48 or 56 or 64 or 72 or 96 or 120 or 128))
+        if (options.Size is not (null or 16 or 20 or 24 or 28 or 32 or 36 or 40 or 48 or 56 or 64 or 72 or 96 or 120 or 128))
         {
             throw new ArgumentOutOfRangeException(nameof(options), options.Size, "The avatar's size is not one of Fluent's 14 sizes.");
         }

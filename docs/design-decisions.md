@@ -2565,6 +2565,51 @@ Reason:
 Rejected:
   - 横向きの Card を Grid のままにし、実行ファイルの増えを受け入れる（Card を使うどのアプリにも Grid のコードが残る。アプリが項目を伸ばす口も無いまま。問い Q3 の b）
 
+Decision（Avatar の変わる状態、行 B11 の実装の 3 つ目の PR #1392 の問い 1、2026-12-19 にオーナーが推奨のとおりに決定。https://github.com/YUKIKEDA/XylemUI/pull/1392#issuecomment-7845353154 ）:
+  `AvatarOptions` の `Activity`・`Presence`・`OutOfOffice`（と `PersonaOptions`・`PresenceBadgeOptions` の同じ欄）は、値でなくシグナルで受ける。
+
+Reason:
+  値では状態が変わるたびに Avatar を作り直すので、輪と縮みの `Transition`（§13.1「動き」）が働かない。前例は §13.1 の `ProgressOptions.State`。
+
+Rejected:
+  - 値で受ける（設計の提案の形。状態の切り替えが動かない。問い 1）
+
+Decision（Active の輪の広がり、行 B11 の実装の 3 つ目の PR #1392 の問い 2、2026-12-19 にオーナーが推奨のとおりに決定。https://github.com/YUKIKEDA/XylemUI/pull/1392#issuecomment-7845353154 ）:
+  輪と影の層の広がりの動きは、Avatar の大きさから広がった大きさへの拡大の `Transform` で表す。
+
+Reason:
+  Fluent v9 は輪と影の疑似要素の `margin` を動かす（`packages/react-components/react-avatar/library/src/components/Avatar/useAvatarStyles.styles.ts` 45〜49 行目）。Core の `Transition` は余白を動かさない。輪は枠の円（同 55〜58 行目）なので、動きの間だけ枠の線も一緒に縮む。
+
+Rejected:
+  - Core の `Transition` に余白を足す行を立てる（問い 2）
+
+Decision（名前も頭文字も無い Avatar の a11y の名前、行 B11 の実装の 3 つ目の PR #1392 の問い 3、2026-12-19 にオーナーが推奨のとおりに決定。https://github.com/YUKIKEDA/XylemUI/pull/1392#issuecomment-7845353154 ）:
+  名前も頭文字も無い Avatar は、在席と活動の文だけを名前にする（無ければ空）。
+
+Reason:
+  Fluent v9 はこの場合 `aria-label` を付けない。在席と活動は絵からしか読めない（§13.1「a11y」の理由）。
+
+Rejected:
+  - 名前を空のままにする（在席の状態が支援技術に届かない。問い 3）
+
+Decision（頭文字の大文字、行 B11 の実装の 3 つ目の PR #1392 の問い 4、2026-12-19 にオーナーが推奨のとおりに決定。https://github.com/YUKIKEDA/XylemUI/pull/1392#issuecomment-7845353154 ）:
+  頭文字は `ToUpperInvariant` で大文字にし、1 字が 2 字になる対応（ß を SS にするなど）は持たない。
+
+Reason:
+  1 字が 2 字になると、頭文字が 3 字以上になりうる。
+
+Rejected:
+  - 特殊な対応表を足して JavaScript の `toUpperCase` と同じにする（問い 4）
+
+Decision（Persona と Avatar の大きさ、行 B11 の実装の 3 つ目の PR #1392 の問い 5、2026-12-19 にオーナーが推奨のとおりに決定。https://github.com/YUKIKEDA/XylemUI/pull/1392#issuecomment-7845353154 ）:
+  `AvatarOptions.Size` は `int?` にする。null は「渡していない」で、Avatar だけなら 32、Persona の中なら Persona の `Size` の大きさになる。アプリが Avatar に大きさを渡した時は、Persona の `Size` に勝つ。
+
+Reason:
+  Fluent v9 の Persona は、自分の大きさを Avatar の `defaultProps` として渡すだけで、Avatar の slot に渡した size が勝つ（`packages/react-components/react-persona/library/src/components/Persona/usePersona.ts` 43〜52 行目）。名前と在席も同じ順にする。作りやすさは理由にしない。
+
+Rejected:
+  - Persona の `Size` がいつも勝つ（PR #1392 の最初の形。`int` の既定 32 では渡したかどうかを区別できなかった。問い 5）
+
 Decision（チャートの置き場、行 CH1。Grill の 13 巡目、Issue #931）:
   チャートは、ほかの部品と同じく Primitives とテーマに置く。ゲージは行 B6 の Meter の見た目、スパークラインは行 B6 の「数値の強調」と同じくテーマだけの部品にする。
 

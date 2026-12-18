@@ -1013,6 +1013,46 @@ public sealed class FluentPeopleTests
     }
 
     /// <summary>
+    /// A size the avatar's settings give wins over the persona's, as Fluent's avatar props win over the default props its persona
+    /// gives (usePersona.ts lines 43 to 52); with none given, the persona's size chooses the avatar's.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of three personas of the name "Kat Larrson": medium with avatar settings of the size 48, medium with
+    ///   avatar settings that give no size, and large with no avatar settings.
+    ///
+    /// Steps:
+    /// - Pump; read each avatar's box.
+    ///
+    /// Expected:
+    /// - 48 x 48, 32 x 32 (medium's), and 36 x 36 (large's).
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Persona_AvatarSize_GivenWinsElseThePersonas()
+    {
+        var personas = new Element[3];
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                PersonaOptions kat = new() { Name = "Kat Larrson" };
+                personas[0] = Fluent.Persona(kat with { Avatar = new AvatarOptions { Size = 48 } });
+                personas[1] = Fluent.Persona(kat with { Avatar = new AvatarOptions() });
+                personas[2] = Fluent.Persona(kat with { Size = PersonaSize.Large });
+                return Column(personas).AlignItems(AlignItems.FlexStart);
+            },
+            Options(Light)
+        );
+        _ = app.PumpAndSettle();
+
+        Assert.Equal([(48f, 48f), (32f, 32f), (36f, 36f)], Array.ConvertAll(personas, p =>
+            {
+                Rect box = app.Tree.GetRect(First(app, p.Node));
+                return (box.Width, box.Height);
+            }));
+    }
+
+    /// <summary>
     /// The settings are checked: a size that is not one of Fluent's, an enum's value out of its enum, and a persona of a presence
     /// alone with no presence.
     /// </summary>

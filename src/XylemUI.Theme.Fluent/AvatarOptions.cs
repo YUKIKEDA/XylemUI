@@ -26,10 +26,11 @@ public sealed record AvatarOptions
     public ImageSource? Image { get; init; }
 
     /// <summary>
-    /// Gets the width and the height, one of Fluent's 14 sizes: 16, 20, 24, 28, 32 (the default), 36, 40, 48, 56, 64, 72, 96, 120,
-    /// and 128.
+    /// Gets the width and the height, one of Fluent's 14 sizes: 16, 20, 24, 28, 32, 36, 40, 48, 56, 64, 72, 96, 120, and 128;
+    /// <see langword="null"/> for not given: 32 alone, the persona's size's in <see cref="Fluent.Persona"/>. A size given here wins
+    /// over the persona's, as Fluent's avatar props win over the default props its persona gives (usePersona.ts lines 43 to 52).
     /// </summary>
-    public int Size { get; init; } = 32;
+    public int? Size { get; init; }
 
     /// <summary>
     /// Gets the shape.
