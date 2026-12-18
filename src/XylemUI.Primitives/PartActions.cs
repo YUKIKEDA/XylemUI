@@ -1023,3 +1023,30 @@ public static class CalendarActions
         internal override bool Extends => Extend;
     }
 }
+
+/// <summary>
+/// The actions of a number box (design §13.1, "NumberBox", "キー"; §7, "The default keys and actions"). The number box whose field
+/// has the focus handles them.
+/// </summary>
+public static class NumberBoxActions
+{
+    /// <summary>
+    /// Puts the value's text back over text typed and not read yet; with none, the key goes on. The default of Esc.
+    /// </summary>
+    [Action("numberbox::Revert")]
+    public sealed class Revert : IAction;
+}
+
+/// <summary>
+/// The actions of a password field (design §13.1, "パスワードの欄"; §7, "The default keys and actions"). The password field whose
+/// field has the focus handles them.
+/// </summary>
+public static class PasswordFieldActions
+{
+    /// <summary>
+    /// Shows the text or hides it again, as the field's button does, when the button may show; otherwise the key goes on. The
+    /// default of Alt+F8.
+    /// </summary>
+    [Action("password::ToggleReveal")]
+    public sealed class ToggleReveal : IAction;
+}

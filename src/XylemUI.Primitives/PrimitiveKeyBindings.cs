@@ -181,6 +181,18 @@ public static class PrimitiveKeyBindings
     public const string SplitterContext = "Splitter";
 
     /// <summary>
+    /// The name a number box adds to its field's <see cref="TextFieldContext"/>, whose keys move the value (design §13.1,
+    /// "NumberBox", "キー").
+    /// </summary>
+    public const string NumberBoxContext = "NumberBox";
+
+    /// <summary>
+    /// The name a password field adds to its field's <see cref="TextFieldContext"/>, whose key shows the text (design §13.1,
+    /// "パスワードの欄").
+    /// </summary>
+    public const string PasswordFieldContext = "PasswordField";
+
+    /// <summary>
     /// Adds the default rows of the parts.
     /// </summary>
     /// <param name="keymap">The keymap.</param>
@@ -188,6 +200,8 @@ public static class PrimitiveKeyBindings
     {
         ArgumentNullException.ThrowIfNull(keymap);
         AddTextField(keymap);
+        AddNumberBox(keymap);
+        _ = keymap.Bind("alt-f8", new PasswordFieldActions.ToggleReveal(), PasswordFieldContext);
         _ = keymap.Bind("ctrl-a", new TextActions.SelectAll(), SelectionAreaContext);
         _ = keymap.Bind("ctrl-insert", new TextActions.Copy(), SelectionAreaContext);
         _ = keymap.Bind("ctrl-c", new TextActions.Copy(), SelectionAreaContext);
@@ -508,6 +522,25 @@ public static class PrimitiveKeyBindings
         _ = keymap.Bind("up", new SegmentedButtonActions.Previous(), SegmentedButtonContext);
         _ = keymap.Bind("right", new SegmentedButtonActions.Next(), SegmentedButtonContext);
         _ = keymap.Bind("down", new SegmentedButtonActions.Next(), SegmentedButtonContext);
+    }
+
+    // The rows of a number box's field (design §13.1, "NumberBox", the table of the keys), after the field's, so that they win over
+    // its rows of the same keys: the arrows and the page keys move the value whatever the modifiers (PR #1212's question 12), Home
+    // and End with no Shift go to an end there is (or on to the field's rows), and Esc puts the value's text back.
+    private static void AddNumberBox(Keymap keymap)
+    {
+        const string Box = NumberBoxContext;
+        foreach (string modifiers in (string[])[string.Empty, "shift-", "ctrl-", "alt-", "ctrl-shift-", "alt-shift-", "ctrl-alt-", "ctrl-alt-shift-"])
+        {
+            _ = keymap.Bind(modifiers + "up", new SliderActions.Increase(), Box);
+            _ = keymap.Bind(modifiers + "down", new SliderActions.Decrease(), Box);
+            _ = keymap.Bind(modifiers + "pageup", new SliderActions.IncreaseLarge(), Box);
+            _ = keymap.Bind(modifiers + "pagedown", new SliderActions.DecreaseLarge(), Box);
+        }
+
+        _ = keymap.Bind("home", new SliderActions.ToMinimum(), Box);
+        _ = keymap.Bind("end", new SliderActions.ToMaximum(), Box);
+        _ = keymap.Bind("escape", new NumberBoxActions.Revert(), Box);
     }
 
     // The rows of design §7's table for the text field (design §4.9, the table of the field's keys).

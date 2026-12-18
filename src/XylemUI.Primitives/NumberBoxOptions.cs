@@ -1,0 +1,112 @@
+using XylemUI.RecordTextSwitches.Primitives;
+
+namespace XylemUI.Primitives;
+
+/// <summary>
+/// The range, the steps, the reading and the writing of the text, and the looks of a number box (design §13.1, "文字の入力の組",
+/// "NumberBox").
+/// </summary>
+public sealed record NumberBoxOptions
+{
+    /// <inheritdoc/>
+    public override string ToString()
+    {
+        if (!RecordText.IsEnabled)
+        {
+            return "NumberBoxOptions";
+        }
+
+        var text = RecordText.Begin("NumberBoxOptions");
+        return RecordText.End(text, PrintMembers(text));
+    }
+
+    /// <summary>
+    /// Gets the smallest value; <see langword="null"/>, the default, for none. A typed value below it is not moved into the range: it
+    /// is a problem, and marks the box invalid; the arrows, the wheel, and the buttons stop at it.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not a number.</exception>
+    public double? Min
+    {
+        get;
+        init => field = value is { } number && double.IsNaN(number) ? throw new ArgumentOutOfRangeException(nameof(Min), number, "The Min of a number box is a number.") : value;
+    }
+
+    /// <summary>
+    /// Gets the largest value; <see langword="null"/>, the default, for none. As <see cref="Min"/>.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not a number.</exception>
+    public double? Max
+    {
+        get;
+        init => field = value is { } number && double.IsNaN(number) ? throw new ArgumentOutOfRangeException(nameof(Max), number, "The Max of a number box is a number.") : value;
+    }
+
+    /// <summary>
+    /// Gets how far Up, Down, a notch of the wheel, and the buttons move the value; 1 by default. Its fraction digits are those the
+    /// default format shows, and a value read or moved is rounded to them (Fluent v9's precision).
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not above 0 or not finite.</exception>
+    public double Step
+    {
+        get;
+        init => field = CheckStep(value, nameof(Step));
+    } = 1;
+
+    /// <summary>
+    /// Gets how far Page Up and Page Down move the value; <see langword="null"/>, the default, for 10 times <see cref="Step"/>.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException">The value is not above 0 or not finite.</exception>
+    public double? LargeStep
+    {
+        get;
+        init => field = value is { } step ? CheckStep(step, nameof(LargeStep)) : null;
+    }
+
+    /// <summary>
+    /// Gets or initializes a value indicating whether the box shows the buttons that increase and decrease the value; <see langword="true"/> by default.
+    /// </summary>
+    public bool SpinButtons { get; init; } = true;
+
+    /// <summary>
+    /// Gets or initializes a value indicating whether a move past one end of the range goes on from the other end; <see langword="false"/> by default. It works only
+    /// when both <see cref="Min"/> and <see cref="Max"/> are given.
+    /// </summary>
+    public bool Wrap { get; init; }
+
+    /// <summary>
+    /// Gets or initializes a value indicating whether the box computes the text as an expression of the four operations, powers (<c>^</c>), and parentheses when it
+    /// reads it; <see langword="false"/> by default. A division by 0 and an expression that cannot be computed are unreadable.
+    /// </summary>
+    public bool AcceptsExpression { get; init; }
+
+    /// <summary>
+    /// Gets or initializes a value indicating whether an empty box is a problem; the form field's <see cref="FieldContext.Required"/> makes it one too.
+    /// </summary>
+    public bool Required { get; init; }
+
+    /// <summary>
+    /// Gets the format the box writes and reads the value with: a decimal, a percent, or a currency format;
+    /// <see langword="null"/>, the default, for the window locale's decimal format with the fraction digits of <see cref="Step"/>.
+    /// </summary>
+    public NumberFormatter? Formatter { get; init; }
+
+    /// <summary>
+    /// Gets the function that reads the text, which returns <see langword="null"/> for text that is no number; it wins over
+    /// <see cref="Formatter"/>.
+    /// </summary>
+    public Func<ReadOnlySpan<char>, double?>? Parse { get; init; }
+
+    /// <summary>
+    /// Gets the function that writes the value; it wins over <see cref="Formatter"/>.
+    /// </summary>
+    public Func<double, string>? Format { get; init; }
+
+    /// <summary>
+    /// Gets the look of a button that increases or decreases the value: it takes which button and the button, and returns what
+    /// shows it; <see langword="null"/>, the default, shows the button as it is.
+    /// </summary>
+    public Func<NumberBoxButton, Element, Element>? SpinButton { get; init; }
+
+    private static double CheckStep(double value, string name) =>
+        value > 0 && double.IsFinite(value) ? value : throw new ArgumentOutOfRangeException(name, value, $"The {name} of a number box is above 0 and finite.");
+}

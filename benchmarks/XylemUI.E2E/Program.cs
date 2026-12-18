@@ -382,6 +382,7 @@ return scenario switch
     : TabsCost.Run(),
     "page-stack" => PageStackCost.Run(),
     "slider" => SliderCost.Run(),
+    "number-box" => NumberBoxCost.Run(),
     "scrollbar" => ScrollBarCost.Run(),
     "selection" => SelectionCost.Run(),
     "card-hover" => CardHoverCost.Run(),

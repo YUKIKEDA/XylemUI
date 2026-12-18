@@ -171,9 +171,9 @@ public static partial class Primitive
                 .Overflow(XylemUI.Overflow.Hidden, options.Multiline ? XylemUI.Overflow.Scroll : XylemUI.Overflow.Hidden)
                 .ScrollState(_scroll)
                 .PartKeyContext(
-                    options.Multiline
-                        ? PrimitiveKeyBindings.TextFieldContext + " " + PrimitiveKeyBindings.MultilineContext
-                        : PrimitiveKeyBindings.TextFieldContext
+                    options.Multiline ? PrimitiveKeyBindings.TextFieldContext + " " + PrimitiveKeyBindings.MultilineContext
+                    : options.KeyContext is { } added ? PrimitiveKeyBindings.TextFieldContext + " " + added
+                    : PrimitiveKeyBindings.TextFieldContext
                 )
                 .On(KeyEventKind.Down, EventPhase.Bubble, KeyDown)
                 .On(KeyEventKind.Up, EventPhase.Bubble, KeyUp)
@@ -321,6 +321,7 @@ public static partial class Primitive
             }
 
             Scope.OnCleanup(StopBlink);
+            options.FieldMade?.Invoke(field);
             return options.Leading is null && options.Trailing is null ? field : Framed(field);
         }
 
@@ -732,6 +733,12 @@ public static partial class Primitive
                 {
                     editing.UserEdited?.Invoke();
                 }
+            }
+
+            // A part built on the field hears of a user's edit before the text signal takes it (design §13.1, "見せるボタンを出す条件").
+            if (!selectionOnly && !_appWrite)
+            {
+                options.UserEdited?.Invoke();
             }
 
             // The signals take committed text only: the text being composed is the field's until its commit (as Avalonia keeps it
