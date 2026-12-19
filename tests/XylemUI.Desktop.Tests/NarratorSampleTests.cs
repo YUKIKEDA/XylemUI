@@ -8,7 +8,8 @@ namespace XylemUI.Desktop.Tests;
 /// <summary>
 /// The samples a person checks with a screen reader on a Japanese system (docs/conventions.md: samples/Buttons,
 /// samples/Selection, samples/Status, samples/Containers, samples/PageStack, samples/Commands, samples/Columns,
-/// samples/Navigation, and samples/Dialogs) declare Japanese, so that their windows give UIA the parts' words in Japanese.
+/// samples/Navigation, samples/Dialogs, samples/Calendar, and samples/TitleBar), and samples/Todo, whose menu names keys in the
+/// window's words, declare Japanese, so that their windows give UIA the parts' words and the dates in Japanese.
 /// </summary>
 public sealed class NarratorSampleTests
 {
@@ -18,9 +19,9 @@ public sealed class NarratorSampleTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - Buttons.dll, Selection.dll, Status.dll, Containers.dll, PageStack.dll, Commands.dll, Columns.dll, Navigation.dll, and
-    ///   Dialogs.dll beside the tests, read as files: loading them would run their module initializers, which set the windows' root
-    ///   wrapper once in a process.
+    /// - Buttons.dll, Selection.dll, Status.dll, Containers.dll, PageStack.dll, Commands.dll, Columns.dll, Navigation.dll,
+    ///   Dialogs.dll, Calendar.dll, TitleBar.dll, and Todo.dll beside the tests, read as files: loading them would run their module
+    ///   initializers, which set the windows' root wrapper once in a process.
     ///
     /// Steps:
     /// - Decode the arguments of each assembly's MessageLocales attribute from its metadata.
@@ -39,6 +40,9 @@ public sealed class NarratorSampleTests
     [InlineData("Navigation.dll")]
     [InlineData("PageStack.dll")]
     [InlineData("Dialogs.dll")]
+    [InlineData("Calendar.dll")]
+    [InlineData("TitleBar.dll")]
+    [InlineData("Todo.dll")]
     public void NarratorSample_DeclaresJapanese(string sample)
     {
         using var file = File.OpenRead(Path.Combine(AppContext.BaseDirectory, sample));
@@ -79,8 +83,8 @@ public sealed class NarratorSampleTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - Buttons.dll, Selection.dll, Status.dll, Containers.dll, PageStack.dll, Commands.dll, Columns.dll, Navigation.dll, and
-    ///   Dialogs.dll beside the tests, read as files, as above.
+    /// - Buttons.dll, Selection.dll, Status.dll, Containers.dll, PageStack.dll, Commands.dll, Columns.dll, Navigation.dll,
+    ///   Dialogs.dll, Calendar.dll, TitleBar.dll, and Todo.dll beside the tests, read as files, as above.
     ///
     /// Steps:
     /// - In each method body of the assembly, find the call of <c>CldrLocales.get_Ja</c> and of <c>WindowOptions.set_SupportedLocales</c>
@@ -101,6 +105,9 @@ public sealed class NarratorSampleTests
     [InlineData("Navigation.dll")]
     [InlineData("PageStack.dll")]
     [InlineData("Dialogs.dll")]
+    [InlineData("Calendar.dll")]
+    [InlineData("TitleBar.dll")]
+    [InlineData("Todo.dll")]
     public void NarratorSample_SupportsJapanese(string sample)
     {
         using var file = File.OpenRead(Path.Combine(AppContext.BaseDirectory, sample));
