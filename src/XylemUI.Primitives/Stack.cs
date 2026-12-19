@@ -72,9 +72,12 @@ public static partial class Primitive
         private ScopeRef _owner;
         private IReadOnlyList<T>? _list;
 
-        // The child whose panel shows, or leaves while _leaving; the key selected last; whether a child was shown before.
+        // The child of the key selected last, which has the focus: shown, or, while a child leaves, waiting wholly out over it. The
+        // child that leaves, and the information its part gave its panel before the stack left it out of the accessibility tree. The
+        // key selected last; whether a child was shown before.
         private Child? _shown;
-        private bool _leaving;
+        private Child? _leaving;
+        private AccessibilityInfo? _leavingInfo;
         private TKey _target = default!;
         private bool _shownBefore;
 
@@ -258,13 +261,18 @@ public static partial class Primitive
                 }
             }
 
+            bool leftGone = false;
             foreach (Child child in _gone)
             {
                 _ = _children.Remove(child.Key);
 
-                // The child shown, or leaving, is gone: Apply then shows the selected child at once, which ends the leaving and its
-                // motion.
-                if (child == _shown)
+                // The child that leaves is gone: its motion ends, and the child waiting enters. The child shown, or waiting, is gone:
+                // Apply then shows the selected child.
+                if (child == _leaving)
+                {
+                    (_leaving, _leavingInfo, leftGone) = (null, null, true);
+                }
+                else if (child == _shown)
                 {
                     _shown = null;
                     if (_hasLeavingFocus && Keys.Equals(child.Key, _leavingFocus) && _tree.IsInSubtree(_tree.Focus.Focused, child.Panel))
@@ -278,50 +286,86 @@ public static partial class Primitive
 
             _gone.Clear();
             (_leavingFocus, _hasLeavingFocus) = (default!, false);
+            if (leftGone)
+            {
+                Enter();
+            }
         }
 
-        // Shows the child of a key: at once with no motion or nothing shown yet; else the child shown leaves first, or, when its key
-        // comes back while it leaves, enters again from where it is, and takes back the focus it gave up when it began to leave
-        // (design §13.1, "Stepper", question 5).
+        // Shows the child of a key: at once with no motion or nothing shown yet. Else the child shown leaves first, and the child of
+        // the key takes the focus at once and waits wholly out over it until it has left (Issue #1428). When the key of the child that
+        // leaves comes back, that child enters again from where it is and takes back the focus (design §13.1, "Stepper", question 5).
         private void Apply(TKey target)
         {
             _target = target;
-            if (_presence is null || _shown is null)
+            if (_presence is null || (_shown is null && _leaving is null))
             {
                 Switch();
                 return;
             }
 
-            if (Keys.Equals(_shown.Key, target))
+            if (_leaving is { } leaving)
             {
-                if (_leaving)
+                if (Keys.Equals(leaving.Key, target))
                 {
-                    _leaving = false;
-                    Scope.Resume(_shown.Scope);
+                    if (_shown is { } waiting)
+                    {
+                        Park(waiting);
+                    }
+
+                    (_shown, _leaving) = (leaving, null);
+                    Rejoin(leaving);
+                    Scope.Resume(leaving.Scope);
                     _presence.Run(1);
                     _focusOnShow |= FocusOnEveryShow;
-                    TakeFocus(_shown);
+                    TakeFocus(leaving);
+                    return;
                 }
 
+                // A change with no motion (MotionOf): the child that leaves gives way at once.
+                if (_motion is null)
+                {
+                    EndLeaving();
+                    Switch();
+                    return;
+                }
+
+                if (_shown is { } shown)
+                {
+                    if (Keys.Equals(shown.Key, target))
+                    {
+                        _focusOnShow = false;
+                        return;
+                    }
+
+                    Park(shown);
+                    _shown = null;
+                }
+
+                Wait(target);
+                return;
+            }
+
+            Child old = _shown!;
+            if (Keys.Equals(old.Key, target))
+            {
                 _focusOnShow = false;
                 return;
             }
 
-            // A change with no motion (MotionOf): the child shown, or leaving, gives way at once.
+            // A change with no motion (MotionOf): the child shown gives way at once.
             if (_motion is null)
             {
-                _leaving = false;
                 Switch();
                 return;
             }
 
-            if (!_leaving)
-            {
-                _leaving = true;
-                Hiding(_shown.Panel);
-                Scope.Pause(_shown.Scope);
-                _presence.Run(0);
-            }
+            Hiding(old.Panel);
+            Scope.Pause(old.Scope);
+            Leave(old);
+            _shown = null;
+            Wait(target);
+            _presence.Run(0);
         }
 
         // The child of the target key shows in place of the one shown, which is hidden and paused.
@@ -342,23 +386,9 @@ public static partial class Primitive
             }
 
             _shown = null;
-            _leaving = false;
-
-            // A page stack with no pages selects the default key, null for a reference type, which no item has.
-            if (_target is null || !_indexOf.TryGetValue(_target, out int index))
+            if (Reveal(_target) is not { } next)
             {
-                _focusOnShow = false;
                 return;
-            }
-
-            if (!_children.TryGetValue(_target, out Child? next))
-            {
-                next = Build(_target, _list![index]);
-            }
-            else
-            {
-                Scope.Resume(next.Scope);
-                SetHidden(next.Panel, hidden: false);
             }
 
             _shown = next;
@@ -378,6 +408,99 @@ public static partial class Primitive
             TakeFocus(next);
         }
 
+        // The child of a key, made the first time, or shown again and its scope resumed; null for a key no item has, which gives up a
+        // focus asked for. A page stack with no pages selects the default key, null for a reference type.
+        private Child? Reveal(TKey target)
+        {
+            if (target is null || !_indexOf.TryGetValue(target, out int index))
+            {
+                _focusOnShow = false;
+                return null;
+            }
+
+            if (!_children.TryGetValue(target, out Child? child))
+            {
+                return Build(target, _list![index]);
+            }
+
+            Scope.Resume(child.Scope);
+            SetHidden(child.Panel, hidden: false);
+            return child;
+        }
+
+        // The child of a key waits, while the child that leaves goes out: wholly out, out of the stack's layout over the top of it,
+        // and with the focus and its place in the accessibility tree (Issue #1428).
+        private void Wait(TKey target)
+        {
+            if (Reveal(target) is not { } next)
+            {
+                return;
+            }
+
+            _shown = next;
+            SetWaiting(next.Panel, waiting: true);
+            _tree.SetPresence(next.Panel, 0, _motion, Vector2.One);
+            _focusOnShow |= FocusOnEveryShow;
+            _shownBefore = true;
+            TakeFocus(next);
+        }
+
+        // A child waiting gives way to another key: it is hidden and paused, as a child shown is.
+        private void Park(Child child)
+        {
+            Hiding(child.Panel);
+            Scope.Pause(child.Scope);
+            SetWaiting(child.Panel, waiting: false);
+            SetHidden(child.Panel, hidden: true);
+        }
+
+        // A child begins to leave: it takes neither the pointer nor the focus, and the accessibility tree leaves it out, as a removed
+        // page (WinUI's Frame) or a route that goes back (Flutter's ModalRoute) is (Issue #1428).
+        private void Leave(Child child)
+        {
+            _leaving = child;
+            _tree.SetInert(child.Panel, inert: true);
+            _leavingInfo = _tree.PartAccessibilityOf(child.Panel);
+            _tree.SetPartAccessibility(child.Panel, (_leavingInfo ?? new AccessibilityInfo()) with { Excluded = true });
+        }
+
+        // The child that left, or that enters again, takes the pointer and the focus again and gives back its part's information.
+        private void Rejoin(Child child)
+        {
+            _tree.SetInert(child.Panel, inert: false);
+            if (_leavingInfo is { } info)
+            {
+                _tree.SetPartAccessibility(child.Panel, info);
+            }
+            else
+            {
+                _tree.ClearPartAccessibility(child.Panel);
+            }
+
+            _leavingInfo = null;
+        }
+
+        // The child that leaves has left: it is hidden, and the child waiting enters.
+        private void EndLeaving()
+        {
+            Child old = _leaving!;
+            _leaving = null;
+            Rejoin(old);
+            SetHidden(old.Panel, hidden: true);
+            Enter();
+        }
+
+        // The child waiting enters from nothing, in the stack's layout, after the change's wait (DelayOf).
+        private void Enter()
+        {
+            if (_shown is { } next)
+            {
+                SetWaiting(next.Panel, waiting: false);
+                _presence!.Start(0);
+                _presence.Run(1, _motion is null ? TimeSpan.Zero : _delay);
+            }
+        }
+
         // A panel hides: it gives up the focus, which goes to the child shown next when the focus follows the selection.
         private void Hiding(NodeHandle panel)
         {
@@ -389,13 +512,12 @@ public static partial class Primitive
             _tree.Focus.Lose(panel);
         }
 
-        // The child that left gives way to the child of the key selected last.
+        // The child that left gives way to the child waiting.
         private void Arrived(float presence)
         {
-            if (presence == 0 && _leaving)
+            if (presence == 0 && _leaving is not null)
             {
-                _leaving = false;
-                Switch();
+                EndLeaving();
             }
         }
 
@@ -492,6 +614,20 @@ public static partial class Primitive
             }
         }
 
+        // A panel waiting is out of the stack's layout, placed at its top and across its width, so that the stack keeps the size of
+        // the child that leaves until it has left.
+        private void SetWaiting(NodeHandle node, bool waiting)
+        {
+            LayoutStyle style = _tree.Nodes.GetRef(node).Layout.Style;
+            Position position = waiting ? Position.Absolute : Position.Relative;
+            if (style.Position != position)
+            {
+                LengthPercentageAuto zero = LengthPercentageAuto.Px(0);
+                EdgeInsets<LengthPercentageAuto> inset = waiting ? new(zero, zero, zero, LengthPercentageAuto.Auto) : default;
+                _tree.SetStyle(node, style with { Position = position, Inset = inset });
+            }
+        }
+
         // A child made: its key, its item's signal, its scope, its panel, and the node in it that had the focus last.
         private sealed class Child(TKey key, Signal<T> item)
         {
@@ -506,8 +642,8 @@ public static partial class Primitive
             public NodeHandle LastFocused { get; set; }
         }
 
-        // How far the shown panel is in, moved on the window's frames along the motion's curve, as a Show's part is (design §2.14):
-        // the panel's presence, which the frame multiplies into its opacity and its offset.
+        // How far the panel shown, or the one that leaves, is in, moved on the window's frames along the motion's curve, as a Show's
+        // part is (design §2.14): the panel's presence, which the frame multiplies into its opacity and its offset.
         private sealed class Presence(StackState<T, TKey> stack) : Ticking
         {
             private PresenceCourse _course = new();
@@ -585,9 +721,9 @@ public static partial class Primitive
 
             private void Write()
             {
-                if (stack._shown is { } shown && stack._tree.Nodes.IsAlive(shown.Panel))
+                if ((stack._leaving ?? stack._shown) is { } moving && stack._tree.Nodes.IsAlive(moving.Panel))
                 {
-                    stack._tree.SetPresence(shown.Panel, _course.Value, stack._motion, Vector2.One);
+                    stack._tree.SetPresence(moving.Panel, _course.Value, stack._motion, Vector2.One);
                 }
             }
         }

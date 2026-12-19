@@ -6,8 +6,9 @@ using static XylemUI.Tests.FrameDoubles;
 namespace XylemUI.Tests;
 
 // The current item of a set (row B5; design §4.4.1, "Row exceptions", and §13.1, "The navigation group"): each value of
-// SemanticsCurrent reaches the node of the accessibility tree, the app's over the part's, and a node that stops giving one goes back
-// to none. A value of none of the names of SemanticsCurrent, SemanticsLive, or SemanticsOrientation throws.
+// SemanticsCurrent reaches the node of the accessibility tree, the app's over the part's, a part's information taken away leaves the
+// node as if the part had given none, and a node that stops giving one goes back to none. A value of none of the names of
+// SemanticsCurrent, SemanticsLive, or SemanticsOrientation throws.
 [Collection(UiThreadGroup.Name)]
 public sealed class AccessibilityCurrentTests(UiThreadFixture ui)
 {
@@ -106,6 +107,70 @@ public sealed class AccessibilityCurrentTests(UiThreadFixture ui)
                 (SemanticsCurrent.Page, SemanticsCurrent.Step),
                 (accessibility.Find(over.Node)!.Current, accessibility.Find(kept.Node)!.Current)
             );
+        });
+
+    /// <summary>
+    /// Taking away the information a part gave a node leaves the node as if the part had given none, and marks it for the next
+    /// update; a node the part gave nothing is left as it is (a stack's panel that leaves, design §13.1, "Stack").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Three boxes, each a group named by the app: the part gives the first the current step, the second the current step and
+    ///   leaves it out of the accessibility tree, and the third nothing. The tree made.
+    ///
+    /// Steps:
+    /// - Read the first node's current value and whether each box is left out. Take away the part's information of the three;
+    ///   read whether each box is left out; update the tree; read the changes it reported and the current values of the three.
+    ///
+    /// Expected:
+    /// - Step; the second alone left out. None left out after; the first updated, the second added, nothing for the third; the
+    ///   three at None.
+    /// </remarks>
+    [Fact]
+    public void ClearPartAccessibility_TakesAwayThePartsInformation_AndLeavesANodeWithoutIt() =>
+        ui.Invoke(() =>
+        {
+            Element current = default;
+            Element excluded = default;
+            Element plain = default;
+            using var scene = new Scene();
+            scene.Mount(() =>
+            {
+                Element Group(string name) => Box().Width(20).Height(5).Accessible(new AccessibilityInfo { Role = SemanticsRole.Group, Name = name });
+                current = Group("current");
+                excluded = Group("excluded");
+                plain = Group("plain");
+                UiTree.Current!.SetPartAccessibility(current.Node, new AccessibilityInfo { Current = SemanticsCurrent.Step });
+                UiTree.Current!.SetPartAccessibility(excluded.Node, new AccessibilityInfo { Current = SemanticsCurrent.Step, Excluded = true });
+                return Column(current, excluded, plain);
+            });
+            AccessibilityTree accessibility = scene.Start();
+            UiTree tree = scene.Tree;
+            Element[] boxes = [current, excluded, plain];
+            bool[] Excluded() => [.. boxes.Select(box => tree.IsAccessibilityExcluded(box.Node))];
+            SemanticsCurrent before = accessibility.Find(current.Node)!.Current;
+            bool[] excludedBefore = Excluded();
+            AccessibilityNodeId plainId = accessibility.Find(plain.Node)!.Id;
+
+            foreach (Element box in boxes)
+            {
+                tree.ClearPartAccessibility(box.Node);
+            }
+
+            bool[] excludedAfter = Excluded();
+            var recorder = new Recorder();
+            accessibility.Bridge = recorder;
+            accessibility.Update();
+            accessibility.Bridge = null;
+            AccessibilityNode[] nodes = [.. boxes.Select(box => accessibility.Find(box.Node)!)];
+
+            Assert.Equal(SemanticsCurrent.Step, before);
+            Assert.Equal([false, true, false], excludedBefore);
+            Assert.Equal([false, false, false], excludedAfter);
+            Assert.Contains(new AccessibilityChange(nodes[0].Id, AccessibilityChangeKind.Updated), recorder.Changes);
+            Assert.Contains(new AccessibilityChange(nodes[1].Id, AccessibilityChangeKind.Added), recorder.Changes);
+            Assert.DoesNotContain(recorder.Changes, change => change.Id == plainId);
+            Assert.All(nodes, node => Assert.Equal(SemanticsCurrent.None, node.Current));
         });
 
     /// <summary>

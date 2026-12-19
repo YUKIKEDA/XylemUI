@@ -94,18 +94,22 @@ public sealed class TabsTests
     }
 
     /// <summary>
-    /// With a motion, Ctrl+Shift+Tab back to the content that leaves after Ctrl+Tab gives that content back the focus, on the node
-    /// that had it last (design §13.1, "Stepper", question 5, the owner's answer in PR #1266).
+    /// With a motion, Ctrl+Tab gives the focus at once to the next content, which waits while the content that leaves goes out, and
+    /// assistive technology reads the next panel alone (Issue #1428). Ctrl+Shift+Tab back to the content that leaves gives that
+    /// content back the focus, on the node that had it last, and its panel back to assistive technology (design §13.1, "Stepper",
+    /// question 5, the owner's answer in PR #1266).
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - Tabs "a" to "d", "a" selected, a linear fade of 100 ms between contents, the focus on "a"'s "y".
     ///
     /// Steps:
-    /// - Ctrl+Tab; 3 frames of 1/60 s, while "a" leaves; read the focus. Ctrl+Shift+Tab; settle; read the selection and the focus.
+    /// - Ctrl+Tab; 3 frames of 1/60 s, while "a" leaves; read the focus, whether assistive technology reads "a"'s panel, and the
+    ///   role of "b"'s. Ctrl+Shift+Tab; settle; read the selection, the focus, and the role of "a"'s panel.
     ///
     /// Expected:
-    /// - Not "a"'s "y" while it leaves; "a" selected and "a"'s "y" focused at the end.
+    /// - "b"'s "x" while "a" leaves, "a"'s panel not read, "b"'s a TabPanel; "a" selected, "a"'s "y" focused, and "a"'s panel a
+    ///   TabPanel at the end.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -124,11 +128,16 @@ public sealed class TabsTests
         }
 
         string leaving = scene.Focused();
+        bool aRead = Record.Exception(() => scene.App.AccessibilityOf(scene.PanelOf("a"))) is null;
+        SemanticsRole bRole = scene.App.AccessibilityOf(scene.PanelOf("b")).Role;
         _ = scene.App.Keyboard.Press(Key.Tab, KeyModifiers.Control | KeyModifiers.Shift);
         _ = scene.App.PumpAndSettle();
 
-        Assert.NotEqual("a.y", leaving);
-        Assert.Equal(("a", "a.y"), (scene.Selected.Peek(), scene.Focused()));
+        Assert.Equal(("b.x", false, SemanticsRole.TabPanel), (leaving, aRead, bRole));
+        Assert.Equal(
+            ("a", "a.y", SemanticsRole.TabPanel),
+            (scene.Selected.Peek(), scene.Focused(), scene.App.AccessibilityOf(scene.PanelOf("a")).Role)
+        );
     }
 
     /// <summary>
