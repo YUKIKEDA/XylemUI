@@ -175,17 +175,17 @@ public static partial class Fluent
     /// Sets a dialog's button row's gap, and, in a window at most 480 wide, stacks its buttons and stretches them across.
     /// </summary>
     /// <param name="row">The row.</param>
-    /// <param name="width">The window's size; <see langword="null"/> for a row that never stacks.</param>
-    internal static void DressDialogButtons(Element row, IReadOnlySignal<Size>? width)
+    /// <param name="windowSize">The window's size; <see langword="null"/> for a row that never stacks.</param>
+    internal static void DressDialogButtons(Element row, IReadOnlySignal<Size>? windowSize)
     {
         _ = row.Gap(DialogGap);
-        if (width is null)
+        if (windowSize is null)
         {
             return;
         }
 
         // The row is laid out again only when the window crosses 480, not at each change of its size.
-        Computed<bool> narrow = Computed.Create(() => width.Get().Width is > 0 and <= NarrowWindow);
+        Computed<bool> narrow = Computed.Create(() => windowSize.Get().Width is > 0 and <= NarrowWindow);
         _ = Effect.Create(() => ThemeLayout.StackRow(row, narrow.Get()));
     }
 }

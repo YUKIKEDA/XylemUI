@@ -72,24 +72,28 @@ public sealed class FluentDialogTests
 
     /// <summary>
     /// In a window at most 480 wide, the Fluent dialog's surface fills the room inside the margin of 24, and its button row stacks
-    /// its buttons and stretches them across; in a wider window, the buttons stand in a row at its end, 8 apart.
+    /// its buttons and stretches them across; in a wider window, the surface is as wide as the room up to 600, and the buttons stand
+    /// in a row at its end, 8 apart. 480 stacks and 481 does not.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - A wrapped app, light, of 400 × 400 or 800 × 400, with a closed Fluent dialog of a column of a box of 100 × 40 and a
-    ///   Fluent button row of "Save" (the default) and "Cancel".
+    /// - A wrapped app, light, 400 high and 400, 480, 481, or 800 wide, with a closed Fluent dialog of a column of a box of 100 × 40
+    ///   and a Fluent button row of "Save" (the default) and "Cancel".
     ///
     /// Steps:
-    /// - Open it; settle; read the surface's box and the two buttons.
+    /// - Open it; settle; read the box around the surface and the two buttons.
     ///
     /// Expected:
-    /// - 400 wide: the box around the surface is 352 wide at x 24; the buttons are as wide as the row, the one under the other.
-    ///   800 wide: the box is 600 wide; the buttons are on one line, 8 apart, the last one ending at the row's end.
+    /// - The box is the window's width less 48, at most 600, centered: 352, 432, 433, and 600. At 400 and 480 the buttons are as
+    ///   wide as the row, the one 8 under the other; at 481 and 800 they are on one line, 8 apart, the last one ending at the
+    ///   row's end.
     /// </remarks>
     /// <param name="width">The window's width.</param>
     /// <returns>A task that completes when the test ends.</returns>
     [UiTheory]
     [InlineData(400f)]
+    [InlineData(480f)]
+    [InlineData(481f)]
     [InlineData(800f)]
     public async Task Dialog_InANarrowWindow_FillsTheRoomAndStacksTheButtons(float width)
     {
@@ -106,26 +110,107 @@ public sealed class FluentDialogTests
         );
         open.Set(true);
         _ = app.PumpAndSettle();
-        NodeHandle wrap = Parent(app, Parent(app, Parent(app, box.Node)));
-        Rect r = app.Tree.GetRect(row.Node);
-        NodeHandle first = app.Tree.Nodes.GetRef(row.Node).FirstChild;
-        NodeHandle second = app.Tree.Nodes.GetRef(first).NextSibling;
-        Rect a = app.Tree.GetRect(first);
-        Rect b = app.Tree.GetRect(second);
+        Rect wrap = WindowRect(app, Parent(app, Parent(app, Parent(app, box.Node))));
+        float expected = MathF.Min(width - 48, 600);
 
-        if (width <= 480)
-        {
-            Assert.Equal((24f, 352f), (WindowRect(app, wrap).X, WindowRect(app, wrap).Width));
-            Assert.Equal((r.Width, r.Width), (a.Width, b.Width));
-            Assert.Equal(a.Y + a.Height + 8, b.Y);
-        }
-        else
-        {
-            Assert.Equal(600f, app.Tree.GetRect(wrap).Width);
-            Assert.Equal(a.Y, b.Y);
-            Assert.Equal(a.X + a.Width + 8, b.X);
-            Assert.Equal(r.Width, b.X + b.Width);
-        }
+        Assert.Equal(((width - expected) / 2, expected), (wrap.X, wrap.Width));
+        AssertButtonRow(app, row.Node, stacked: width <= 480);
+    }
+
+    /// <summary>
+    /// A Fluent dialog that is open while the window crosses 480 stacks its buttons and puts them back in a row.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of 800 × 400, with an open Fluent dialog of a box and a Fluent button row of "Save" (the default)
+    ///   and "Cancel"; settled.
+    ///
+    /// Steps:
+    /// - Read the buttons. Make the window 480 wide; settle; read them. Make it 481 wide; settle; read them.
+    ///
+    /// Expected:
+    /// - In a row, then stacked, then in a row again.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Dialog_WhenTheWindowCrosses480WhileOpen_StacksAndUnstacksTheButtons()
+    {
+        var open = Signal.Create(true);
+        Element row = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Fluent.Dialog(open, () => Column(Box().Width(100).Height(40), row = Fluent.DialogButtons(Buttons, _ => { }))),
+            Options(Light) with
+            {
+                Width = 800,
+                Height = 400,
+            }
+        );
+        _ = app.PumpAndSettle();
+        AssertButtonRow(app, row.Node, stacked: false);
+
+        app.Resize(480, 400);
+        _ = app.PumpAndSettle();
+        AssertButtonRow(app, row.Node, stacked: true);
+
+        app.Resize(481, 400);
+        _ = app.PumpAndSettle();
+        AssertButtonRow(app, row.Node, stacked: false);
+    }
+
+    /// <summary>
+    /// Fluent's about dialog draws its surfaces and buttons with the Fluent dialog presenter, whatever presenter is provided where it
+    /// is declared, and its backdrop with the theme's color at the time it opens.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, in which a presenter of plain boxes is provided, with a closed Fluent about dialog of "Notes" with
+    ///   one license.
+    ///
+    /// Steps:
+    /// - Open it; settle; read its surface, its buttons, and the backdrop; close it; settle. Turn the OS dark; open it; settle;
+    ///   read the backdrop.
+    ///
+    /// Expected:
+    /// - The surface colorNeutralBackground1 with corners borderRadiusXLarge; "Close", the default, colorBrandBackground, and
+    ///   "View licenses" colorNeutralBackground1; the backdrop the light theme's colorBackgroundOverlay, then the dark theme's.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task AboutDialog_TakesTheFluentPresenter_AndTheThemeAtTheTimeItOpens()
+    {
+        var open = Signal.Create(false);
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                DialogPresenter.Current.Provide(new PlainPresenter(), () =>
+                    Fluent.AboutDialog(open, new AboutInfo("Notes") { Licenses = [new LicenseEntry("XylemUI", "MIT License")] })
+                ),
+            Options(Light)
+        );
+        FluentTheme light = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null);
+        FluentColors c = light.Colors;
+
+        open.Set(true);
+        _ = app.PumpAndSettle();
+        NodeHandle root = app.FindByRole(SemanticsRole.Dialog).Single().Node;
+        NodeVisual surface = VisualOf(app, app.Tree.Nodes.GetRef(app.Tree.Nodes.GetRef(root).FirstChild).FirstChild);
+        Element close = app.FindByRole(SemanticsRole.Button, "Close").Single();
+        Element licenses = app.FindByRole(SemanticsRole.Button, "View licenses").Single();
+        (Paint? Surface, CornerRadii Radii) look = (surface.Background, surface.Radii);
+        (Paint? Close, Paint? Licenses) buttons = (VisualOf(app, close.Node).Background, VisualOf(app, licenses.Node).Background);
+        Paint? lightBackdrop = VisualOf(app, Parent(app, root)).Background;
+        open.Set(false);
+        _ = app.PumpAndSettle();
+        app.SetSystemAppearance(Dark);
+        _ = app.PumpAndSettle();
+        open.Set(true);
+        _ = app.PumpAndSettle();
+        Paint? darkBackdrop = VisualOf(app, Parent(app, app.FindByRole(SemanticsRole.Dialog).Single().Node)).Background;
+
+        Color darkOverlay = FluentTheme.Create(ThemeVariant.Dark, Density.Standard, null).Colors.ColorBackgroundOverlay;
+        Assert.Equal(((Paint?)c.ColorNeutralBackground1, new CornerRadii(light.Radii.BorderRadiusXLarge)), look);
+        Assert.Equal(((Paint?)c.ColorBrandBackground, (Paint?)c.ColorNeutralBackground1), buttons);
+        Assert.Equal((Paint?)new Paint(c.ColorBackgroundOverlay), lightBackdrop);
+        Assert.Equal((Paint?)new Paint(darkOverlay), darkBackdrop);
     }
 
     /// <summary>
@@ -343,6 +428,74 @@ public sealed class FluentDialogTests
     }
 
     /// <summary>
+    /// A Fluent drawer at the start or the end of a window narrower than its size takes the window's width.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, of 300 × 400, with a closed small Fluent drawer (320) of a box of 100 × 40 at the edge.
+    ///
+    /// Steps:
+    /// - Open it; settle; read the box around the surface.
+    ///
+    /// Expected:
+    /// - (0, 0, 300, 400).
+    /// </remarks>
+    /// <param name="side">The edge.</param>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiTheory]
+    [InlineData(DrawerSide.Start)]
+    [InlineData(DrawerSide.End)]
+    public async Task Drawer_InAWindowNarrowerThanItsSize_TakesTheWindowsWidth(DrawerSide side)
+    {
+        var open = Signal.Create(false);
+        Element content = default;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () => Fluent.Drawer(open, () => content = Box().Width(100).Height(40), DrawerSize.Small, new DrawerOptions { Side = side }),
+            Options(Light) with
+            {
+                Width = 300,
+                Height = 400,
+            }
+        );
+        open.Set(true);
+        _ = app.PumpAndSettle();
+        Rect box = WindowRect(app, Parent(app, Parent(app, content.Node)));
+
+        Assert.Equal((0f, 0f, 300f, 400f), (box.X, box.Y, box.Width, box.Height));
+    }
+
+    /// <summary>
+    /// A Fluent drawer of a size that is not a value of <see cref="DrawerSize"/> throws ArgumentOutOfRangeException naming the
+    /// size.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app, light, whose root function makes a Fluent drawer of the size 4.
+    ///
+    /// Steps:
+    /// - Start the app; read what the call threw.
+    ///
+    /// Expected:
+    /// - ArgumentOutOfRangeException whose parameter is "size".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Drawer_SizeNotADrawerSize_Throws()
+    {
+        Exception? thrown = null;
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+            {
+                thrown = Record.Exception(() => Fluent.Drawer(Signal.Create(false), static () => Box(), (DrawerSize)4));
+                return Box();
+            },
+            Options(Light)
+        );
+
+        Assert.Equal("size", Assert.IsType<ArgumentOutOfRangeException>(thrown).ParamName);
+    }
+
+    /// <summary>
     /// A Fluent drawer's surface fades and slides in by its own size from its edge, in the size's time along curveDecelerateMid,
     /// and leaves along curveAccelerateMin; its backdrop fades in the same time along curveLinear.
     /// </summary>
@@ -464,6 +617,27 @@ public sealed class FluentDialogTests
     // "Save", the default, and "Cancel".
     private static readonly DialogButton<int>[] Buttons = [new("Save", 1) { IsDefault = true }, new("Cancel", 0, DialogButtonKind.Cancel)];
 
+    // Checks the two buttons of a dialog's row: stacked, as wide as the row and 8 apart down it; or on one line, 8 apart, the last
+    // one ending at the row's end.
+    private static void AssertButtonRow(HeadlessApp app, NodeHandle row, bool stacked)
+    {
+        Rect r = app.Tree.GetRect(row);
+        NodeHandle first = app.Tree.Nodes.GetRef(row).FirstChild;
+        Rect a = app.Tree.GetRect(first);
+        Rect b = app.Tree.GetRect(app.Tree.Nodes.GetRef(first).NextSibling);
+        if (stacked)
+        {
+            Assert.Equal((r.Width, r.Width), (a.Width, b.Width));
+            Assert.Equal(a.Y + a.Height + 8, b.Y);
+        }
+        else
+        {
+            Assert.Equal(a.Y, b.Y);
+            Assert.Equal(a.X + a.Width + 8, b.X);
+            Assert.Equal(r.Width, b.X + b.Width);
+        }
+    }
+
     // A node's box in the window's coordinates: its layout box moved by its ancestors' (nothing here scrolls).
     private static Rect WindowRect(HeadlessApp app, NodeHandle node)
     {
@@ -495,5 +669,13 @@ public sealed class FluentDialogTests
         }
 
         throw new InvalidOperationException("The title holds no text.");
+    }
+
+    // A presenter of plain boxes: what Fluent's about dialog must not use.
+    private sealed class PlainPresenter : DialogPresenter
+    {
+        public override Element Surface(DialogSurface surface) => Box(surface.Buttons);
+
+        public override Element Button(DialogButtonLook button, Action onClick) => Primitive.Button(button.Label, onClick);
     }
 }
