@@ -1512,6 +1512,7 @@ public sealed record ColumnViewOptions<T>   // T は Preview のため（実装�
 {
     public float ColumnWidth { get; init; } = 220;   // 提案。値はテーマが渡す
     public Func<IReadOnlySignal<T>, Element>? Preview { get; init; }   // 子の無い節が道筋の最後の時、右に出す列。null は出さない（実装の 9 つ目の問い 45 で決定）
+    public ScrollBarOptions? ScrollBars { get; init; }   // 横にスクロールする箱の棒と、各列の ListBox の縦の棒。null は既定（行 B10 の「棒を付ける部品」、実装の 8 つ目の PR）
 }
 
 public static class ColumnViewActions   // 文脈 `ListBox columnview` の左右（実装の 9 つ目の問い 44・49 で決定）
