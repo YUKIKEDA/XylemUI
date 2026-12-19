@@ -2804,6 +2804,8 @@ public readonly record struct DialogSurface(Element? Title, Element? Message, El
     - Flyout の面の大きさ（問い 2）: Fluent v9 の既定の `medium`（余白 16 px）の 1 つにし、大きさの引数を `Fluent.Flyout`・`Fluent.HoverCard`・`Fluent.Popconfirm` に足さない。余白を変えたいアプリは `content` に書く
     - Flyout とホバーカードの出の動き（問い 3）: Fluent v9 のとおり出の動きを持たず、閉じたらすぐ消す
   - `await` の API の Fluent の面は、題を `DialogTitle`、本文を `DialogDescription` で包む
+  - 窓の幅（実装の 6 つ目）: 面を 600 px と窓の幅まで広げることと、窓の幅が 480 px 以下でボタンを縦に積むことは、Fluent v9 のとおり窓の幅（CSS の viewport）で決める。`FluentRoot.Wrap` は根の箱に Core の `LayoutSizeState`（上の「ナビゲーションの組」の Q19）を付け、その大きさを Theme.Fluent の中の文脈で部品に渡す。ボタンの並びは 480 px をまたいだ時だけ、Drawer の面は長さが変わった時だけ、layout をし直す。Drawer の大きさの上限（`maxWidth` 100vw、`maxHeight` 100vh）と full も、同じ窓の大きさで決める
+  - テーマの値を読む時（実装の 6 つ目）: 背景の色、動き、余白は、ダイアログと Drawer を開くたびに、その時のテーマから読む。Primitives は、開くたびに options を読む内部の口（`ThemedDialog`・`ThemedDrawer`・`ThemedAboutDialog`・`ThemedPopconfirm`）と、Core の内部の layout を使う並べ方（`ThemeLayout`）を Theme.Fluent に見せる。公開の API は上の形のままである
 - **見た目の口:** Primitives の部品は見た目を持たない（§13.1）。アプリが見た目を渡す所は、`Dialog`・`Flyout`・`Drawer`・`HoverCard`・`Popconfirm` の `content`（返した要素がそのまま面になる）、`DialogButtonsOptions.Button`、`DialogPresenter` の 2 つのメソッドである。テーマの無いアプリの `await` の API は、`DialogPresenter.Current` の既定値（見た目の無い presenter。題、本文と中身を入れたスクロールの箱、並びを縦に並べる。上の「実装の 5 つ目で決めた細部」の問い 4）で出る
 - **options の record の `ToString`:** 上の options の record と `DialogButton<T>`・`DialogButtonLook`・`DialogSurface`・`AboutInfo`・`LicenseEntry`・`DialogRequest<T>` は、§0.1「record の文字」の形の `ToString` を書く（行 TH3）
 - **引数の確かめ:** null の関数・シグナル・一覧・文字は `ArgumentNullException`。`HoverCardOptions` の 2 つの時間が負なら、init アクセサーで `ArgumentOutOfRangeException`。上の「API の形」のボタンの数と種類の規則に反すれば `ArgumentException`
