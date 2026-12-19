@@ -185,6 +185,10 @@ internal static partial class NvdaRun
             HWND window = MainWindow(app);
             BringToFront(window, (uint)app.Id);
 
+            // The pointer goes to the screen's corner: a toast pauses its time under the pointer, and on the CI runner Status's error
+            // toast stayed open past 9 seconds in one run of two, its following toast waiting behind it.
+            _ = SetCursorPos(0, 0);
+
             marks.Add((DateTime.Now, 0));
             var start = new ProcessStartInfo(nvda) { UseShellExecute = false };
             foreach (string argument in (string[])["-m", "--no-sr-flag", "--config-path=" + config, "--log-file=" + log, "--log-level=10"])
