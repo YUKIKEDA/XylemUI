@@ -18,7 +18,7 @@ namespace XylemUI.ScreenReader.Tests;
 /// system's screen reader flag stays as it was, and with its own copy of <c>nvda.ini</c> in a new folder. A run needs the desktop to
 /// itself: a window that takes the foreground stops it (build.ps1 runs this project alone, and a local run holds the exclusive gate).
 /// So the tests run only when asked (<c>XYLEM_NVDA_TESTS=1</c>, which <c>build.ps1 -ScreenReader</c> sets), on an idle desktop, and
-/// keep only what NVDA logged while the sample held the foreground.
+/// keep only what NVDA logged while the sample held the foreground, after an event of the sample's process (<see cref="SpeechLog"/>).
 /// </remarks>
 internal static partial class NvdaRun
 {
@@ -129,8 +129,18 @@ internal static partial class NvdaRun
         try
         {
             File.Copy(Path.Combine(AppContext.BaseDirectory, "nvda.ini"), Path.Combine(config, "nvda.ini"));
-            Exception? failed = Drive(sample, parsed, exe, nvda, config, log, out List<(DateTime Time, int Step)> marks, out lost);
-            SpeechLog speech = SpeechLog.Read(sample, parsed, log, kept, marks);
+            Exception? failed = Drive(
+                sample,
+                parsed,
+                exe,
+                nvda,
+                config,
+                log,
+                out List<(DateTime Time, int Step)> marks,
+                out (int Sample, int Reader) process,
+                out lost
+            );
+            SpeechLog speech = SpeechLog.Read(sample, parsed, log, kept, marks, process.Sample, process.Reader);
             if (failed is not null)
             {
                 speech.Fail(failed.Message);
@@ -154,17 +164,24 @@ internal static partial class NvdaRun
         string config,
         string log,
         out List<(DateTime Time, int Step)> marks,
+        out (int Sample, int Reader) process,
         out string? lost
     )
     {
         lost = null;
         marks = [];
+        process = (0, 0);
         Exception? failed = null;
         Process? app = null;
         Process? reader = null;
         try
         {
-            app = Process.Start(new ProcessStartInfo(exe) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe) })!;
+            // The checklists' words are Japanese; the sample takes its locale from the argument, not from the user's languages,
+            // which are English alone on a CI runner (Windows has no Japanese UI language there without a 28-minute install).
+            app = Process.Start(
+                new ProcessStartInfo(exe, ["--locale", "ja"]) { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe) }
+            )!;
+            process.Sample = app.Id;
             HWND window = MainWindow(app);
             BringToFront(window, (uint)app.Id);
 
@@ -176,6 +193,7 @@ internal static partial class NvdaRun
             }
 
             reader = Process.Start(start)!;
+            process.Reader = reader.Id;
             WaitForLog(reader, log, "NVDA initialized");
             Thread.Sleep(StartupSettleMs);
 

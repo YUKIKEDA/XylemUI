@@ -21,7 +21,8 @@ param(
     [string] $WindowTests = "All",
 
     # Run the NVDA tests too (tests/XylemUI.ScreenReader.Tests). CI passes it. A local run takes the keyboard and the foreground
-    # for minutes, and NVDA logs what a person at the desktop does, so it is asked for only while nobody uses the desktop.
+    # for minutes, and NVDA logs what a person at the desktop does, so it is asked for only while nobody uses the desktop (the
+    # owner's decision: https://github.com/YUKIKEDA/XylemUI/issues/1444#issuecomment-7869208945).
     [switch] $ScreenReader
 )
 

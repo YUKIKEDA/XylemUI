@@ -104,12 +104,6 @@ jobs:
             vendor/.cache/nvda-*
           key: nvda-${{ hashFiles('tests/XylemUI.ScreenReader.Tests/nvda.lock', 'tests/XylemUI.ScreenReader.Tests/get-nvda.ps1') }}
 
-      # The samples NVDA reads choose their words from the user's languages (GetUserPreferredUILanguages); the runner's are
-      # English, and the tests expect the Japanese words a Japanese system gets. The step stops the job when ja-JP is not first.
-      - name: Japanese first among the user's languages
-        if: runner.os == 'Windows'
-        run: ./tests/XylemUI.ScreenReader.Tests/use-japanese.ps1
-
       # A gate that hangs is stopped after 45 minutes, with or without the cache. On 2026-12-05 the
       # Windows gate took 16 to 30 minutes when it passed (29.7 in two runs), and a 30-minute limit
       # stopped PR #1056's run while its last test project was passing. -ScreenReader runs the NVDA
