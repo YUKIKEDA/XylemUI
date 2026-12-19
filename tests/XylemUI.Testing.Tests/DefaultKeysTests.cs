@@ -483,6 +483,7 @@ public sealed class DefaultKeysTests
         Assert.False(box.CanDispatch<Shaped>());
         Assert.True(box.CanDispatch<IShaped>());
         Assert.Empty(log);
+        _ = app.PumpAndSettle();
     }
 
     /// <summary>
@@ -514,6 +515,7 @@ public sealed class DefaultKeysTests
         Assert.True(box.CanDispatch<FocusActions.Next>());
         Assert.False(box.CanDispatch<CoreAction>());
         Assert.False(box.CanDispatch<Other>());
+        _ = app.PumpAndSettle();
     }
 
     private interface IShaped : IAction;
