@@ -8,7 +8,8 @@ namespace XylemUI.Primitives.Tests;
 // The stepper (row B3, design §13.1, "The container group", "Stepper") in a headless window: the keys of a strip that selects by
 // hand, the steps taken in order, the content and where the focus goes when the selection changes, what assistive technology reads,
 // the look's signals, the orientations, the empty items, and the arguments. Each step is a box of 40 × 20; the content of "c" has
-// no node that takes the focus, and the others have two, x and y. A focusable box comes before the stepper.
+// no node that takes the focus, and the others have two, x and y; each content's effect counts its runs of a signal of the scene. A
+// focusable box comes before the stepper.
 public sealed class StepperTests
 {
     private static readonly string[] Abcde = ["a", "b", "c", "d", "e"];
@@ -450,18 +451,18 @@ public sealed class StepperTests
     }
 
     /// <summary>
-    /// The focus follows the selection into the new content when the content changes with a motion too: the content that leaves
-    /// gives the focus up at once, and the content that enters takes it when it shows.
+    /// The focus follows the selection into the new content when the content changes with a motion too: at once, while the content
+    /// that leaves goes out and the new content waits wholly out (Issue #1428), and it stays there when the new content has entered.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - Steps "a" to "e", not in order, a fade of 100 ms between contents, "a" selected.
     ///
     /// Steps:
-    /// - Focus a.x; the app selects "b"; settle (the fade out and in); read the focus.
+    /// - Focus a.x; the app selects "b"; 1 frame of 1/60 s; read the focus. Settle (the fade out and in); read the focus.
     ///
     /// Expected:
-    /// - b.x.
+    /// - b.x, then b.x.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -474,14 +475,16 @@ public sealed class StepperTests
         _ = scene.App.Focus(scene.X["a"]);
 
         scene.Selected.Set("b");
+        scene.App.Pump(TimeSpan.FromSeconds(1.0 / 60));
+        string leaving = scene.Focused();
         _ = scene.App.PumpAndSettle();
 
-        Assert.Equal("b.x", scene.Focused());
+        Assert.Equal(("b.x", "b.x"), (leaving, scene.Focused()));
     }
 
     /// <summary>
-    /// When the selection comes back to a content while it leaves, the content enters again and takes back the focus it gave up
-    /// when it began to leave, on the node that had it last (design §13.1, "Stepper", question 5, the owner's answer in PR #1266).
+    /// When the selection comes back to a content while it leaves, the content enters again and takes back the focus it gave to
+    /// the content selected when it began to leave, on the node that had it last (design §13.1, "Stepper", question 5, the owner's answer in PR #1266).
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -492,7 +495,7 @@ public sealed class StepperTests
     ///   the content shown.
     ///
     /// Expected:
-    /// - Not in "a" while it leaves; a.y, and "a" shown, at the end.
+    /// - b.x while "a" leaves; a.y, and "a" shown, at the end.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -514,8 +517,82 @@ public sealed class StepperTests
         scene.Selected.Set("a");
         _ = scene.App.PumpAndSettle();
 
-        Assert.NotEqual("a.y", leaving);
+        Assert.Equal("b.x", leaving);
         Assert.Equal("a/a.y/a", scene.State());
+    }
+
+    /// <summary>
+    /// When a third key is selected while a content leaves and the next one waits, the content waiting is hidden and its scope
+    /// stopped, the content of the third key is made and waits, and it takes the focus; the content that leaves goes on leaving
+    /// from where it is (design §13.1, "Stack", "動きのある切り替えの間", question 4, Issue #1428). The scope of a content waiting runs
+    /// from when it is made (question 3).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Steps "a" to "e", not in order, a linear fade of 100 ms between contents, "a" selected, a.x focused. Each content's effect
+    ///   counts its runs of the scene's signal.
+    ///
+    /// Steps:
+    /// - The app selects "b"; 2 frames of 1/60 s; read "a"'s presence. Set the signal; 1 frame; read "b"'s runs.
+    /// - The app selects "d"; 1 frame; read "a"'s presence, whether "b" is hidden and placed out of the layout, whether "d" is
+    ///   hidden, placed out of the layout, and its presence, and the focus. Set the signal; 1 frame; read the runs of "b" and "d".
+    /// - Settle; read the selection, the focus, the content shown, and "d"'s presence.
+    ///
+    /// Expected:
+    /// - "a" partly out; "b" ran twice (made, then the signal) while it waits.
+    /// - "a" further out than before and not back in; "b" hidden and in the layout; "d" not hidden, out of the layout, at 0, and
+    ///   d.x focused. "b" still at 2 runs, "d" at 2 (made, then the signal).
+    /// - "d" selected, d.x focused, "d" shown, at 1.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task ThirdKey_WhileTheContentLeaves_HidesTheWaitingOne_AndItsContentWaitsWithTheFocus()
+    {
+        await using Scene scene = await Scene.StartAsync(
+            new StepperOptions<string> { IsLinear = false },
+            stack: new StackOptions { Motion = ShowMotion.Fade(TimeSpan.FromMilliseconds(100), Curve.Linear) }
+        );
+        _ = scene.App.Focus(scene.X["a"]);
+        UiTree tree = scene.App.Tree;
+        float PresenceOf(string k) => tree.Nodes.GetRef(scene.Parent(scene.Contents[k]).Node).Visual?.Presence ?? 1;
+        ref LayoutStyle StyleOf(string k) => ref tree.Nodes.GetRef(scene.Parent(scene.Contents[k]).Node).Layout.Style;
+        void Frames(int count)
+        {
+            for (int i = 0; i < count; i++)
+            {
+                scene.App.Pump(TimeSpan.FromSeconds(1.0 / 60));
+            }
+        }
+
+        scene.Selected.Set("b");
+        Frames(2);
+        float leaving = PresenceOf("a");
+        scene.Tick.Set(1);
+        Frames(1);
+        int bWaiting = scene.RunsOf("b");
+        scene.Selected.Set("d");
+        Frames(1);
+        var third = (
+            PresenceOf("a") < leaving,
+            StyleOf("b").Hidden,
+            StyleOf("b").Position,
+            StyleOf("d").Hidden,
+            StyleOf("d").Position,
+            PresenceOf("d"),
+            scene.Focused()
+        );
+        float stillLeaving = PresenceOf("a");
+        scene.Tick.Set(2);
+        Frames(1);
+        (int B, int D) runs = (scene.RunsOf("b"), scene.RunsOf("d"));
+        _ = scene.App.PumpAndSettle();
+
+        Assert.InRange(leaving, 0.3f, 0.95f);
+        Assert.Equal(2, bWaiting);
+        Assert.InRange(stillLeaving, 0.05f, 0.9f);
+        Assert.Equal((true, true, Position.Relative, false, Position.Absolute, 0f, "d.x"), third);
+        Assert.Equal((2, 2), runs);
+        Assert.Equal(("d/d.x/d", 1f), (scene.State(), PresenceOf("d")));
     }
 
     /// <summary>
@@ -683,6 +760,8 @@ public sealed class StepperTests
 
     private sealed class Scene : IAsyncDisposable
     {
+        private readonly Dictionary<string, int> _runs = [];
+
         public HeadlessApp App { get; private set; } = null!;
 
         public Signal<IReadOnlyList<string>> Items { get; private set; } = null!;
@@ -698,6 +777,8 @@ public sealed class StepperTests
         public Dictionary<string, Element> X { get; } = [];
 
         public Dictionary<string, Element> Y { get; } = [];
+
+        public Signal<int> Tick { get; } = Signal.Create(0);
 
         public int LooksMade { get; private set; }
 
@@ -734,6 +815,11 @@ public sealed class StepperTests
                     {
                         string k = item.Get();
                         scene.ContentsMade++;
+                        _ = Effect.Create(() =>
+                        {
+                            _ = scene.Tick.Get();
+                            scene._runs[k] = scene._runs.GetValueOrDefault(k) + 1;
+                        });
                         if (k == "c")
                         {
                             return scene.Contents[k] = Box().Width(50).Height(20);
@@ -822,6 +908,9 @@ public sealed class StepperTests
             string shown = Contents.FirstOrDefault(p => !App.Tree.Nodes.GetRef(Parent(p.Value).Node).Layout.Style.Hidden).Key ?? "none";
             return $"{Selected.Peek()}/{Focused()}/{shown}";
         }
+
+        // The runs of a content's effect, which reads the scene's signal.
+        public int RunsOf(string k) => _runs.GetValueOrDefault(k);
 
         public ValueTask DisposeAsync() => App.DisposeAsync();
     }
