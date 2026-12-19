@@ -15,7 +15,9 @@ public abstract class TableAction : IAction
     /// <summary>
     /// Gets or sets a value indicating whether a change of the width is four times the table's
     /// <see cref="TableOptions{T, TKey, TColumnKey}.KeyboardStep"/>, as Shift makes it; only <see cref="TableActions.NarrowColumn"/>
-    /// and <see cref="TableActions.WidenColumn"/> read it.
+    /// and <see cref="TableActions.WidenColumn"/> read it. It is set where the action is made and the table never changes it: one
+    /// instance is bound to its keys and shared by every table. It can be set because an action made by its name takes its
+    /// arguments through the properties' setters (XYLEM006).
     /// </summary>
     public bool Large { get; set; }
 
