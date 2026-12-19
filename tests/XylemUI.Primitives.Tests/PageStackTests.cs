@@ -606,7 +606,8 @@ public sealed class PageStackTests
     }
 
     /// <summary>
-    /// A page that leaves with the focus in it, and comes back as the last page while it leaves, takes the focus back.
+    /// A page that leaves with the focus in it gives the focus at once to the page pushed, which waits while it leaves (Issue #1428);
+    /// when it comes back as the last page while it leaves, it takes the focus back.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -616,7 +617,7 @@ public sealed class PageStackTests
     /// - Push "b"; 2 frames of 1/60 s; read the focused node. Write the pages "a"; settle; read the focused node.
     ///
     /// Expected:
-    /// - Nothing focused; "a"'s Y.
+    /// - "b"'s X; "a"'s Y.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -631,7 +632,7 @@ public sealed class PageStackTests
         scene.Pages.Set(A);
         _ = scene.App.PumpAndSettle();
 
-        Assert.True(leaving.IsNone);
+        Assert.Equal(scene.X["b"].Node, leaving);
         Assert.Equal(scene.Y["a"].Node, scene.App.Tree.Focus.Focused);
     }
 
