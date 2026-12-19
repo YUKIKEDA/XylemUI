@@ -724,10 +724,12 @@ internal sealed partial class WindowInput
     }
 
     // Takes the window's capture for the mouse, which a release gives back (ReleaseOsCapture). Win32 captures a touch and a pen in
-    // contact to the window by itself; only the mouse asks.
+    // contact to the window by itself; only the mouse asks. A press that comes while the window still holds the capture asks
+    // nothing again: its node gave the capture up (PointerEvent.Capture(null)) with a button still down, and the window's capture
+    // is taken once and released once.
     private void TakeOsCapture(PointerState pointer)
     {
-        if (pointer.Type == PointerType.Mouse)
+        if (pointer.Type == PointerType.Mouse && !pointer.OsCaptured)
         {
             _platform.Capture();
             pointer.OsCaptured = true;

@@ -95,6 +95,8 @@
 //   menubar                    a 5-item menu bar over the todo sample: the frames that select it, move in it, open a menu, and switch menus (row P02d3)
 //   dialog                     a confirm dialog over 1,000 buttons: the frame that opens it, its steady, Tab, and motion frames, and ConfirmAsync (row B7)
 //   dialog --count <form> [n]  n rounds of the awaited or the declared dialog, for a trace that counts their objects (row B7)
+//   show-motion                the draw stage of 1,000 Shows, a popup of 1,000 boxes, and 500 stacks on their way in or out under
+//                              each motion (fade, slide, scale, by size), and their bytes (row B7, ShowMotionCost.cs)
 //   prompt                     PromptAsync and an about dialog over 1,000 buttons: the frames that open them, the steady, Tab, and
 //                              typing frames, and the rounds of PromptAsync and ConfirmAsync (row B7, PromptCost.cs)
 //   prompt --count <form> [n]  n rounds of PromptAsync, ConfirmAsync, or the about dialog, for a trace that counts their objects (row B7)
@@ -141,6 +143,9 @@
 //                              and of a key, the bytes per frame, and the layouts (row B2a)
 //   scrollbar                  no window: a drag of the Fluent scroll bar's thumb over 10,000 rows of VirtualFor: the input, layout,
 //                              and frame stages, the bytes per frame, and the frames that lay the bar out (row B10, ScrollBarCost.cs)
+//   table-scroll               no window: 10,000 rows of VirtualFor with 100 virtualized columns (VirtualCells) set 3 px a frame
+//                              across, then down: the input, layout, and frame stages, the bytes per frame, the cells made, and the
+//                              frames laid out again (row B4, TableScrollCost.cs)
 //   annotated-bar              no window: an annotated scroll bar with 50 labels and 10,000 marks: the layouts and bytes of wheel
 //                              frames and of the detail label's moves, the time to join the marks again, and the frame stage beside
 //                              a plain bar's (row B10, AnnotatedBarCost.cs); `annotated-bar fluent` with the Fluent looks
@@ -251,6 +256,7 @@ using System.Globalization;
 using XylemUI.E2E;
 
 string scenario = args.Length > 0 ? args[0] : "frames";
+SceneErrors.Watch();
 MonitorChoice.Configure(args);
 XylemUI.Platform.Windows.Win32FrameScheduler.LateStartEnabled = !args.Contains("--no-late-start");
 float Scale() => Array.IndexOf(args, "--scale") is int at and >= 0 ? float.Parse(args[at + 1], System.Globalization.CultureInfo.InvariantCulture) : 0;
@@ -325,148 +331,152 @@ int RunApp()
     return args.Contains("--tree") ? StaThread.Run(Run) : Run();
 }
 
-return scenario switch
-{
-    "startup" => Startup.Launch(Number(1, 10), Scopes()),
-    "startup-child" => Startup.Child(idle: args.Contains("--idle"), gray: args.Contains("--gray"), scopes: Scopes()),
-    "idle" => Startup.Idle(Number(1, 3), gray: args.Contains("--gray")),
-    "startup-check" => Startup.Check(Number(1, 5)),
-    "frames" => RunFrames(wmSize: false),
-    "wm-size" => RunFrames(wmSize: true),
-    "image-upload" => ImageUpload.Run(Number(1, 20)),
-    "image-decode" => ImageCost.Decode(args[1], Number(2, 20)),
-    "image-tree" => ImageCost.Tree(Number(1, 600)),
-    "image-scroll" => ImageCost.Scroll(Number(1, 600)),
-    "image-play" => ImagePlay.Run(args[1], Number(2, 10), args.Contains("--warp")),
-    "input" => InputCost.Run(),
-    "touchpad" => TouchpadCost.Run(),
-    "lists" => ListCost.Run(testIds: args.Contains("--test-ids")),
-    "todo" => TodoCost.Run(),
-    "context" => ContextCost.Run(),
-    "theme-follow" => ThemeFollowCost.Run(),
-    "locale-wrap" => LocaleWrapCost.Run(),
-    "a11y" => A11yCost.Run(
-        Number(1, 1_000),
-        accessKit: args.Contains("--accesskit"),
-        relations: Option("--relations", 0),
-        scroll: args.Contains("--scroll"),
-        targetsInRows: args.Contains("--targets-in-rows"),
-        outsideTargets: Option("--outside-targets", 0),
-        outline: args.Contains("--tree"),
-        counts: args.Contains("--counts"),
-        accessText: args.Contains("--access-text"),
-        tableRows: args.Contains("--table-rows"),
-        focusableBox: Option("--focusable-box", 0),
-        drawn: Option("--drawn", 0)
-    ),
-    "menu" => MenuCost.Run(),
-    "listbox" => ListBoxCost.Run(accessibility: args.Contains("--a11y")),
-    "tree" => args.Length > 1 ? TreeCost.Run(args[1], Number(2, 1)) : TreeCost.Run(),
-    "columnview" => ColumnViewCost.Run(),
-    "dialog" => args.Length > 2 && args[1] == "--count" ? DialogCost.Count(args[2], Number(3, 1_000)) : DialogCost.Run(),
-    "prompt" => args.Length > 2 && args[1] == "--count" ? PromptCost.Count(args[2], Number(3, 1_000)) : PromptCost.Run(),
-    "datepicker" => args.Length > 1 && args[1] == "--close-parts" ? DatePickerCost.CloseParts(Number(2, 1_000))
-    : args.Length > 2 && args[1] == "--opens" ? DatePickerCost.Profile(Number(2, 2_000))
-    : DatePickerCost.Run(),
-    "datetimefield" => DateTimeFieldCost.Run(),
-    "rollingpicker" => RollingPickerCost.Run(a11yTree: args.Contains("--a11y-tree")),
-    "button-make" => ButtonMakeCost.Run(),
-    "text-edit" => TextEditCost.Run(),
-    "form" => FormCost.Run(accessKit: args.Contains("--accesskit"), treeOnly: args.Contains("--a11y-tree")),
-    "actions" => ActionCost.Run(),
-    "keymap" => args.Contains("--first-pieces") ? KeymapCost.FirstPieces() : KeymapCost.Run(countFaults: !args.Contains("--no-faults")),
-    "readers" => ReaderCost.Run(),
-    "menubar" => MenuBarCost.Run(),
-    "dragdrop" => DragDropCost.Run(),
-    "tooltip" => TooltipCost.Run(),
-    "hovercard" => HoverCardCost.Run(),
-    "popup-kinds" => PopupKindCost.Run(),
-    "toast" => ToastCost.Run(),
-    "progress-ring" => ProgressRingCost.Run(ringFirst: args.Contains("--ring-first")),
-    "candidates" => CandidateCost.Run(),
-    "button-press" => ButtonPressCost.Run(),
-    "segmented-arrow" => SegmentedArrowCost.Run(),
-    "icons" => IconCost.Run(),
-    "select" => SelectCost.Run(),
-    "tabs" => args.Length > 2 && args[1] == "--count" ? TabsCost.Count(Number(2, 21))
-    : args.Length > 2 && args[1] == "--closes" ? TabsCost.Closes(Number(2, 1))
-    : TabsCost.Run(),
-    "page-stack" => PageStackCost.Run(),
-    "slider" => SliderCost.Run(),
-    "scrollbar" => ScrollBarCost.Run(),
-    "annotated-bar" => AnnotatedBarCost.Run(args.Length > 1 && args[1] == "fluent"),
-    "selection" => SelectionCost.Run(),
-    "card-hover" => CardHoverCost.Run(),
-    "viewbox" => ViewboxCost.Run(),
-    "height-factor" => HeightFactorCost.Run(args.Length > 1 ? args[1] : "factor"),
-    "expander" => ExpanderCost.Run(),
-    "fluent-tabs" => FluentTabsCost.Run(args.Length > 1 && args[1] is "plain" or "bold" ? args[1] : string.Empty),
-    "splitview" => SplitViewCost.Run(),
-    "fluent-step" => FluentStepCost.Run(args.Length > 1 && args[1] == "primitive"),
-    "navigation" => args.Length > 2 && args[1] == "--count"
-        ? NavigationCost.Count(Number(2, 21))
-        : NavigationCost.Run(args.Length > 1 && args[1] == "nosize-first"),
-    "overflow" => OverflowCost.Run(),
-    "animations" => AnimationCost.Run(),
-    "frames-heavy" => Frames.Run(Number(2, 120), heavy: Number(1, 20_000), warp: false),
-    "event-latency" => EventLatency.Run(Number(1, 100), External.Option(args, "--presentmon")),
-    "resize-text" => CoreCosts.ResizeText(Number(1, 51)),
-    "text-style" => TextStyleCost.Run(Number(1, 21)),
-    "text-style-buttons" => TextStyleCost.Buttons(Number(1, 1_000), Number(2, 21)),
-    "layout" => LayoutCost.Run(Number(1, 15)),
-    "input-loop" => InputLoop.Run(args.Length > 1 ? args[1] : "wheel", Number(2, 10_000)),
-    "layout-loop" => LayoutCost.Loop(args.Length > 1 ? args[1] : "s6b", args.Length > 2 ? args[2] : "change", Number(3, 10_000)),
-    "glyph-refused" => CoreCosts.GlyphRefused(Number(1, 2_000)),
-    "glyph-resolve" => GlyphResolve.Run(Number(1, 5)),
-    "dpi-awareness" => DpiAwareness.Run(),
-    "fill-rect" => GlyphResolve.FillRectCost(
-        args.Length > 1 && !args[1].StartsWith("--", StringComparison.Ordinal) ? float.Parse(args[1], CultureInfo.InvariantCulture) : 1,
-        grouped: args.Contains("--grouped")
-    ),
-    "hit-region" => HitCost.Run(),
-    "nchittest" => StaThread.Run(() => NcHitTestCost.Run(Option("--calls", 10_000), args.Contains("--warp"), args.Contains("--fluent"))),
-    "segment" => SegmentCost.Run(),
-    "record-text" => RecordTextScene.Run(),
-    "number-format" => NumberFormatCost.Run(Option("--calls", 200_000)),
-    "date-format" => DateFormatCost.Run(Option("--calls", 200_000)),
-    "messages-switch" => MessagesCost.Switch(
-        sameText: args.Contains("--same-text"),
-        reader: Array.IndexOf(args, "--reader") is int readerAt and >= 0 && readerAt + 1 < args.Length ? args[readerAt + 1] : "switch"
-    ),
-    "messages-plural" => MessagesCost.Plural(),
-    "messages-offset" => MessagesOffsetCost.Run(Option("--calls", 2_000_000)),
-    "messages-format" => MessagesFormatCost.Run(Option("--calls", 2_000_000), args.Contains("--direct-first")),
-    "message-reads" => MessagesCost.Reads(args.Length > 1 ? args[1] : "switch", Number(2, 1_000)),
-    "rich-text" => RichTextCost.Run(args.Length > 1 ? args[1] : null),
-    "inline-objects" => InlineCost.Run(args.Length > 1 ? args[1] : null),
-    "shapes" => ShapeGallery.Run(),
-    "titlebar" => StaThread.Run(() => TitleBarManual.Run(args.Contains("--mica"))),
-    "resize-capture" => ResizeCapture.Run(args),
-    "curves" => CurveGallery.Run(),
-    "draw-text" => GlyphResolve.DrawTextCost(cold: args.Contains("--cold")),
-    "glyph-resolve-child" => GlyphResolve.Child(
-        Number(1, 431),
-        Number(2, 1),
-        emoji: args.Contains("--emoji"),
-        from: Array.IndexOf(args, "--from") is int at and >= 0 ? Number(at + 1, 0) : 0
-    ),
-    "font-fallback" => CoreCosts.FontFallbackCost(Number(1, 2_000)),
-    "dependency-order" => CoreCosts.DependencyOrder(Number(1, 10_000)),
-    "scope-cost" => ScopeCost.Run(),
-    "text" => TextQuality.Run(
-        dark: args.Contains("--dark"),
-        gray: args.Contains("--gray"),
-        frames: Array.IndexOf(args, "--frames") is int at and >= 0 ? Number(at + 1, 0) : 0,
-        aliased: args.Contains("--aliased"),
-        scale: Scale()
-    ),
-    "text-capture" => TextCapture.Run(args[1], args[2], string.Join(' ', args.Skip(3))),
-    "app" => RunApp(),
-    "external" => External.Run(args),
-    "app-startup" => AppStartup.Run(args),
-    "input-latency" => InputLatency.Run(args),
-    _ => Unknown(scenario),
-};
+return SceneErrors.Finish(
+    scenario switch
+    {
+        "startup" => Startup.Launch(Number(1, 10), Scopes()),
+        "startup-child" => Startup.Child(idle: args.Contains("--idle"), gray: args.Contains("--gray"), scopes: Scopes()),
+        "idle" => Startup.Idle(Number(1, 3), gray: args.Contains("--gray")),
+        "startup-check" => Startup.Check(Number(1, 5)),
+        "frames" => RunFrames(wmSize: false),
+        "wm-size" => RunFrames(wmSize: true),
+        "image-upload" => ImageUpload.Run(Number(1, 20)),
+        "image-decode" => ImageCost.Decode(args[1], Number(2, 20)),
+        "image-tree" => ImageCost.Tree(Number(1, 600)),
+        "image-scroll" => ImageCost.Scroll(Number(1, 600)),
+        "image-play" => ImagePlay.Run(args[1], Number(2, 10), args.Contains("--warp")),
+        "input" => InputCost.Run(),
+        "touchpad" => TouchpadCost.Run(),
+        "lists" => ListCost.Run(testIds: args.Contains("--test-ids")),
+        "todo" => TodoCost.Run(),
+        "context" => ContextCost.Run(),
+        "theme-follow" => ThemeFollowCost.Run(),
+        "locale-wrap" => LocaleWrapCost.Run(),
+        "a11y" => A11yCost.Run(
+            Number(1, 1_000),
+            accessKit: args.Contains("--accesskit"),
+            relations: Option("--relations", 0),
+            scroll: args.Contains("--scroll"),
+            targetsInRows: args.Contains("--targets-in-rows"),
+            outsideTargets: Option("--outside-targets", 0),
+            outline: args.Contains("--tree"),
+            counts: args.Contains("--counts"),
+            accessText: args.Contains("--access-text"),
+            tableRows: args.Contains("--table-rows"),
+            focusableBox: Option("--focusable-box", 0),
+            drawn: Option("--drawn", 0)
+        ),
+        "menu" => MenuCost.Run(),
+        "listbox" => ListBoxCost.Run(accessibility: args.Contains("--a11y")),
+        "tree" => args.Length > 1 ? TreeCost.Run(args[1], Number(2, 1)) : TreeCost.Run(),
+        "columnview" => ColumnViewCost.Run(),
+        "dialog" => args.Length > 2 && args[1] == "--count" ? DialogCost.Count(args[2], Number(3, 1_000)) : DialogCost.Run(),
+        "prompt" => args.Length > 2 && args[1] == "--count" ? PromptCost.Count(args[2], Number(3, 1_000)) : PromptCost.Run(),
+        "datepicker" => args.Length > 1 && args[1] == "--close-parts" ? DatePickerCost.CloseParts(Number(2, 1_000))
+        : args.Length > 2 && args[1] == "--opens" ? DatePickerCost.Profile(Number(2, 2_000))
+        : DatePickerCost.Run(),
+        "datetimefield" => DateTimeFieldCost.Run(),
+        "rollingpicker" => RollingPickerCost.Run(a11yTree: args.Contains("--a11y-tree")),
+        "button-make" => ButtonMakeCost.Run(),
+        "text-edit" => TextEditCost.Run(),
+        "form" => FormCost.Run(accessKit: args.Contains("--accesskit"), treeOnly: args.Contains("--a11y-tree")),
+        "actions" => ActionCost.Run(),
+        "keymap" => args.Contains("--first-pieces") ? KeymapCost.FirstPieces() : KeymapCost.Run(countFaults: !args.Contains("--no-faults")),
+        "readers" => ReaderCost.Run(),
+        "menubar" => MenuBarCost.Run(),
+        "dragdrop" => DragDropCost.Run(),
+        "tooltip" => TooltipCost.Run(),
+        "hovercard" => HoverCardCost.Run(),
+        "popup-kinds" => PopupKindCost.Run(),
+        "toast" => ToastCost.Run(),
+        "progress-ring" => ProgressRingCost.Run(ringFirst: args.Contains("--ring-first")),
+        "candidates" => CandidateCost.Run(),
+        "button-press" => ButtonPressCost.Run(),
+        "segmented-arrow" => SegmentedArrowCost.Run(),
+        "icons" => IconCost.Run(),
+        "select" => SelectCost.Run(),
+        "tabs" => args.Length > 2 && args[1] == "--count" ? TabsCost.Count(Number(2, 21))
+        : args.Length > 2 && args[1] == "--closes" ? TabsCost.Closes(Number(2, 1))
+        : TabsCost.Run(),
+        "page-stack" => PageStackCost.Run(),
+        "slider" => SliderCost.Run(),
+        "scrollbar" => ScrollBarCost.Run(),
+        "table-scroll" => TableScrollCost.Run(),
+        "annotated-bar" => AnnotatedBarCost.Run(args.Length > 1 && args[1] == "fluent"),
+        "selection" => SelectionCost.Run(),
+        "card-hover" => CardHoverCost.Run(),
+        "viewbox" => ViewboxCost.Run(),
+        "height-factor" => HeightFactorCost.Run(args.Length > 1 ? args[1] : "factor"),
+        "expander" => ExpanderCost.Run(),
+        "fluent-tabs" => FluentTabsCost.Run(args.Length > 1 && args[1] is "plain" or "bold" ? args[1] : string.Empty),
+        "splitview" => SplitViewCost.Run(),
+        "fluent-step" => FluentStepCost.Run(args.Length > 1 && args[1] == "primitive"),
+        "navigation" => args.Length > 2 && args[1] == "--count"
+            ? NavigationCost.Count(Number(2, 21))
+            : NavigationCost.Run(args.Length > 1 && args[1] == "nosize-first"),
+        "overflow" => OverflowCost.Run(),
+        "animations" => AnimationCost.Run(),
+        "show-motion" => ShowMotionCost.Run(),
+        "frames-heavy" => Frames.Run(Number(2, 120), heavy: Number(1, 20_000), warp: false),
+        "event-latency" => EventLatency.Run(Number(1, 100), External.Option(args, "--presentmon")),
+        "resize-text" => CoreCosts.ResizeText(Number(1, 51)),
+        "text-style" => TextStyleCost.Run(Number(1, 21)),
+        "text-style-buttons" => TextStyleCost.Buttons(Number(1, 1_000), Number(2, 21)),
+        "layout" => LayoutCost.Run(Number(1, 15)),
+        "input-loop" => InputLoop.Run(args.Length > 1 ? args[1] : "wheel", Number(2, 10_000)),
+        "layout-loop" => LayoutCost.Loop(args.Length > 1 ? args[1] : "s6b", args.Length > 2 ? args[2] : "change", Number(3, 10_000)),
+        "glyph-refused" => CoreCosts.GlyphRefused(Number(1, 2_000)),
+        "glyph-resolve" => GlyphResolve.Run(Number(1, 5)),
+        "dpi-awareness" => DpiAwareness.Run(),
+        "fill-rect" => GlyphResolve.FillRectCost(
+            args.Length > 1 && !args[1].StartsWith("--", StringComparison.Ordinal) ? float.Parse(args[1], CultureInfo.InvariantCulture) : 1,
+            grouped: args.Contains("--grouped")
+        ),
+        "hit-region" => HitCost.Run(),
+        "nchittest" => StaThread.Run(() => NcHitTestCost.Run(Option("--calls", 10_000), args.Contains("--warp"), args.Contains("--fluent"))),
+        "segment" => SegmentCost.Run(),
+        "record-text" => RecordTextScene.Run(),
+        "number-format" => NumberFormatCost.Run(Option("--calls", 200_000)),
+        "date-format" => DateFormatCost.Run(Option("--calls", 200_000)),
+        "messages-switch" => MessagesCost.Switch(
+            sameText: args.Contains("--same-text"),
+            reader: Array.IndexOf(args, "--reader") is int readerAt and >= 0 && readerAt + 1 < args.Length ? args[readerAt + 1] : "switch"
+        ),
+        "messages-plural" => MessagesCost.Plural(),
+        "messages-offset" => MessagesOffsetCost.Run(Option("--calls", 2_000_000)),
+        "messages-format" => MessagesFormatCost.Run(Option("--calls", 2_000_000), args.Contains("--direct-first")),
+        "message-reads" => MessagesCost.Reads(args.Length > 1 ? args[1] : "switch", Number(2, 1_000)),
+        "rich-text" => RichTextCost.Run(args.Length > 1 ? args[1] : null),
+        "inline-objects" => InlineCost.Run(args.Length > 1 ? args[1] : null),
+        "shapes" => ShapeGallery.Run(),
+        "titlebar" => StaThread.Run(() => TitleBarManual.Run(args.Contains("--mica"))),
+        "resize-capture" => ResizeCapture.Run(args),
+        "curves" => CurveGallery.Run(),
+        "draw-text" => GlyphResolve.DrawTextCost(cold: args.Contains("--cold")),
+        "glyph-resolve-child" => GlyphResolve.Child(
+            Number(1, 431),
+            Number(2, 1),
+            emoji: args.Contains("--emoji"),
+            from: Array.IndexOf(args, "--from") is int at and >= 0 ? Number(at + 1, 0) : 0
+        ),
+        "font-fallback" => CoreCosts.FontFallbackCost(Number(1, 2_000)),
+        "dependency-order" => CoreCosts.DependencyOrder(Number(1, 10_000)),
+        "scope-cost" => ScopeCost.Run(),
+        "text" => TextQuality.Run(
+            dark: args.Contains("--dark"),
+            gray: args.Contains("--gray"),
+            frames: Array.IndexOf(args, "--frames") is int at and >= 0 ? Number(at + 1, 0) : 0,
+            aliased: args.Contains("--aliased"),
+            scale: Scale()
+        ),
+        "text-capture" => TextCapture.Run(args[1], args[2], string.Join(' ', args.Skip(3))),
+        "app" => RunApp(),
+        "external" => External.Run(args),
+        "app-startup" => AppStartup.Run(args),
+        "input-latency" => InputLatency.Run(args),
+        _ => Unknown(scenario),
+    }
+);
 
 static int Unknown(string scenario)
 {

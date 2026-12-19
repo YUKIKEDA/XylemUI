@@ -427,6 +427,7 @@ public sealed unsafe class Win32MessageLoopTests(UiThreadFixture ui)
     /// - The bytes are counted with GC.GetAllocatedBytesForCurrentThread, not PerformanceAssert: the loop runs the frames and
     ///   calls back between them, so the bytes are read at frames 10 and 70 inside the callback, where PerformanceAssert cannot
     ///   drive the runs.
+    /// - End a background GC in progress (<see cref="PerformanceAssert.EndBackgroundGc"/>) at frame 10, before its read.
     ///
     /// Expected:
     /// - The two readings are equal.

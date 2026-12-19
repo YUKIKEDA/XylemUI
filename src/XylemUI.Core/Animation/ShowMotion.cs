@@ -150,26 +150,6 @@ public sealed class ShowMotion
     /// <returns>The motion.</returns>
     public ShowMotion WithoutExit() => Make(OutScale, ExitDuration, ExitCurve, hasExit: false);
 
-    /// <summary>
-    /// Returns the presence at a progress of a run from one presence to another (design §2.14, "Extending ShowMotion"): an entry runs
-    /// <see cref="Curve"/> forward; an exit runs <see cref="ExitCurve"/> on its progress, or <see cref="Curve"/> backward. A run that
-    /// keeps the exit's curve (<paramref name="exitCurve"/>, a turn halfway through an exit) runs it backward on the way in.
-    /// </summary>
-    /// <param name="from">The presence the run starts at.</param>
-    /// <param name="to">The end it goes to, 0 or 1.</param>
-    /// <param name="progress">The run's progress, 0 to 1.</param>
-    /// <param name="exitCurve">Whether the run moves along <see cref="ExitCurve"/>.</param>
-    /// <returns>The presence.</returns>
-    internal float Along(float from, float to, float progress, bool exitCurve)
-    {
-        if (to > from)
-        {
-            return exitCurve ? from + ((to - from) * (1 - ExitCurve!.Transform(1 - progress))) : from + ((to - from) * Curve.Transform(progress));
-        }
-
-        return exitCurve ? from - ((from - to) * ExitCurve!.Transform(progress)) : to + ((from - to) * Curve.Transform(1 - progress));
-    }
-
     private ShowMotion Make(float outScale, TimeSpan exitDuration, Curve? exitCurve, bool hasExit) =>
         new(Duration, Curve, Offset, OffsetBySize)
         {

@@ -12,7 +12,9 @@ internal struct PresenceCourse
     private float _from;
     private float _to;
 
-    // Whether the run moves along the motion's exit curve: chosen when a run starts at an end, and kept through turns.
+    // The curve the run moves along, and whether it is the exit's own: chosen when a run starts at an end, and kept through turns
+    // and through a change of the motion, until the run reaches an end.
+    private Curve? _curve;
     private bool _exitCurve;
 
     /// <summary>
@@ -50,9 +52,10 @@ internal struct PresenceCourse
     /// <returns><see langword="true"/> when the run moves over frames; <see langword="false"/> when it arrived at once.</returns>
     public bool Begin(float to, ShowMotion? motion, bool reduceMotion)
     {
-        if (Value is 0 or 1)
+        if (Value is 0 or 1 || _curve is null)
         {
             _exitCurve = to < Value && motion?.ExitCurve is not null;
+            _curve = _exitCurve ? motion!.ExitCurve : motion?.Curve;
         }
 
         _from = Value;
@@ -75,11 +78,24 @@ internal struct PresenceCourse
         motion is null ? TimeSpan.Zero : (_to > _from ? motion.Duration : motion.ExitDuration) * Math.Abs(_to - _from);
 
     /// <summary>
-    /// Moves to a progress of the run, below 1.
+    /// Moves to a progress of the run, below 1, along the curve chosen when it started (design §2.14, "Extending ShowMotion"): an
+    /// entry runs the motion's curve forward; an exit runs the exit's own curve on its progress, or the motion's curve backward. A run
+    /// on the exit's curve that turned halfway runs it backward on the way in.
     /// </summary>
-    /// <param name="motion">The motion.</param>
+    /// <param name="motion">The motion, whose curve a run that started with none of its own takes.</param>
     /// <param name="progress">The progress, 0 to 1.</param>
-    public void At(ShowMotion motion, float progress) => Value = motion.Along(_from, _to, progress, _exitCurve && motion.ExitCurve is not null);
+    public void At(ShowMotion motion, float progress)
+    {
+        Curve curve = _curve ?? motion.Curve;
+        float distance = Math.Abs(_to - _from);
+        Value = (_to > _from, _exitCurve) switch
+        {
+            (true, false) => _from + (distance * curve.Transform(progress)),
+            (true, true) => _from + (distance * (1 - curve.Transform(1 - progress))),
+            (false, false) => _to + (distance * curve.Transform(1 - progress)),
+            (false, true) => _from - (distance * curve.Transform(progress)),
+        };
+    }
 
     /// <summary>
     /// Ends the run at its end.

@@ -331,6 +331,76 @@ public sealed class PageStackTests
     }
 
     /// <summary>
+    /// Going back, the page below waits the pop delay, wholly out, before it enters with the pop motion; going on waits nothing,
+    /// the new page entering as the page shown has left (design §13.1, "ページの積み重ね", "Fluent の見た目と動き").
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - Pages "a" and "b"; a linear fade of 100 ms to go on and to go back, and a pop delay of 50 ms.
+    ///
+    /// Steps:
+    /// - Write the pages "a"; pump a frame, then 40 ms; read "a"'s presence. Pump 60 ms; read it. Settle; push "b"; pump a frame,
+    ///   then 100 ms, as "a" has left; then 50 ms; read "b"'s presence.
+    ///
+    /// Expected:
+    /// - 0, 0.5, 0.5.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task PopDelay_WaitsBeforeThePageBelowEnters_GoingBackOnly()
+    {
+        await using Scene scene = await Scene.StartAsync(
+            Ab,
+            new PageStackOptions
+            {
+                PushMotion = Fade,
+                PopMotion = Fade,
+                PopDelay = TimeSpan.FromMilliseconds(50),
+            }
+        );
+
+        scene.Pages.Set(A);
+        scene.App.Pump(TimeSpan.Zero);
+        scene.App.Pump(TimeSpan.FromMilliseconds(40));
+        float waiting = scene.PresenceOf("a");
+        scene.App.Pump(TimeSpan.FromMilliseconds(60));
+        float back = scene.PresenceOf("a");
+        _ = scene.App.PumpAndSettle();
+        scene.Pages.Set(Ab);
+        scene.App.Pump(TimeSpan.Zero);
+        scene.App.Pump(TimeSpan.FromMilliseconds(100));
+        scene.App.Pump(TimeSpan.FromMilliseconds(50));
+        float on = scene.PresenceOf("b");
+        _ = scene.App.PumpAndSettle();
+
+        Assert.Equal(0f, waiting);
+        Assert.Equal(0.5f, back, 0.01f);
+        Assert.Equal(0.5f, on, 0.01f);
+    }
+
+    /// <summary>
+    /// A pop delay below zero is refused; zero, the default, waits nothing.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - None.
+    ///
+    /// Steps:
+    /// - Make page stack options with a pop delay of −1 ms; read the default's.
+    ///
+    /// Expected:
+    /// - An <see cref="ArgumentOutOfRangeException"/>; zero.
+    /// </remarks>
+    [Fact]
+    public void PopDelay_BelowZero_Throws()
+    {
+        Exception? thrown = Record.Exception(() => new PageStackOptions { PopDelay = TimeSpan.FromMilliseconds(-1) });
+
+        Assert.IsType<ArgumentOutOfRangeException>(thrown);
+        Assert.Equal(TimeSpan.Zero, new PageStackOptions().PopDelay);
+    }
+
+    /// <summary>
     /// A page that only moves to the end of the list, the last page still in it, shows at once with either motion, as Flutter's
     /// default transition delegate adds it with no motion (design §13.1, "The page stack", question 17).
     /// </summary>
