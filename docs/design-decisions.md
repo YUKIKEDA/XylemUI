@@ -2090,6 +2090,15 @@ Rejected:
   - 1 つのリンクを持つ 2 つ目の PageStack を例外にする（Flutter 3.47.8 の GlobalKey の重複、`packages/flutter/lib/src/widgets/framework.dart` 3248〜3254 行目）（`Show` と行 B3 の `Stack` は新しい部分を作ってから古い部分を捨てる、`src/XylemUI.Core/Elements/ShowBlock.cs` の `Build`。差し替えるだけで例外になる。問い 1）
   - 戻るボタンにツールチップを出さず、名前だけにする（WinUI は `controls/dev/NavigationView/Strings/en-us/Resources.resw` 144〜146 行目の `NavigationBackButtonToolTip` を、Flutter は `packages/flutter/lib/src/material/action_buttons.dart` 54 行目の `tooltip` を出す。問い 2）
 
+Decision（行 NS1 の 4 つ目の PR（Theme.Fluent）の問い 1〜3、2026-12-19。オーナーがすべて推奨の (a) に決定。記録は https://github.com/YUKIKEDA/XylemUI/issues/1325#issuecomment-7857330288 ）:
+  戻るボタンは Fluent v9 の `Hamburger` の形（透明、アイコンだけ、Medium の 32 × 32、`ArrowLeft20Filled`）にする。動きは、進む時が `ShowMotion.FadeSlide(0, 140, durationSlow, curveDecelerateMax)`、戻る時が `ShowMotion.Fade(durationSlow, curveDecelerateMax)` で、WinUI の 150 ms の出る動きと待ちは写さない。入口は `Fluent.PageStack` と `Fluent.BackButton` である（§13.1「ページの積み重ね」の「Fluent の見た目と動き」）。
+
+Rejected:
+  - 戻るボタンを subtle の見た目と `ArrowLeft20Regular` にする（Fluent v9 のナビゲーションの部品の戻る形は `Hamburger` で、`react-nav/library/src/components/Hamburger/useHamburger.tsx` 18 行目が transparent で 20 の filled のアイコンだけを渡す。問い 1 の (b)）
+  - 戻るボタンを WinUI の `NavigationBackButton` の形（40 × 36、グリフ 16）にする（`controls/dev/NavigationView/NavigationBackButton.xaml` 6〜18 行目、`NavigationBackButton_themeresources.xaml` 5・14・15 行目）（Fluent のアイコンに `ArrowLeft16` が無く、テーマのほかのボタンの大きさとも合わない。問い 1 の (c)）
+  - Core の `ShowMotion` に待ちと出る時の値を足し、WinUI の出るページの 150 ms と入るページの待ちを写す（`dxaml/phone/lib/ThemeTransitions.cpp` 3179〜3186 行目）（Core の設計の PR が先に要り、行 NS1 の中で終わらない。問い 2 の (b)）
+  - 動きの値だけを `FluentMotions` に出し、アプリが `PageStackOptions` を組む（アプリごとに組み方がずれ、テーマの部品の入口がほかの部品と揃わない。問い 3 の (b)）
+
 ---
 
 ## 状態と知らせの組の細部（行 B6）
