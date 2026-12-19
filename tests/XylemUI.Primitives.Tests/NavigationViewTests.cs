@@ -276,12 +276,13 @@ public sealed class NavigationViewTests
     /// - The automatic view at 1,100 whose SelectsOnInvoked refuses d1, the pane closed by its button.
     ///
     /// Steps:
-    /// - Click docs; read the selection, the dialogs (a flyout is a dialog that is not modal), and whether docs reads as expanded.
-    ///   Click d2 in the flyout; read the open items and the dialogs. Click d1; read the selection and the dialogs. Click d2a; read
+    /// - Click docs; read the selection, the dialogs (a flyout is a dialog that is not modal), whether docs reads as expanded, and
+    ///   the nodes that name the flyout. Click d2 in the flyout; read the open items and the dialogs. Click d1; read the selection and the dialogs. Click d2a; read
     ///   the selection and the dialogs. Click docs again, press the pane's button, and read the dialogs.
     ///
     /// Expected:
-    /// - docs, 1, expanded; {d2}, 1; still d2, 1; d2a, 0; 0.
+    /// - docs, 1, expanded, the flyout named by the item docs (not by the box around it that anchors it; PR #1443); {d2}, 1; still
+    ///   d2, 1; d2a, 0; 0.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -293,6 +294,8 @@ public sealed class NavigationViewTests
 
         scene.Click("docs");
         seen.Add($"{scene.Selected.Get()} {scene.Dialogs()} {scene.App.AccessibilityOf(scene.Item("docs")).IsExpanded}");
+        IReadOnlyList<Element> namedBy = scene.App.AccessibilityOf(Assert.Single(scene.App.FindByRole(SemanticsRole.Dialog))).LabelledBy;
+        Element docs = scene.Item("docs");
         scene.Click("d2");
         seen.Add($"{scene.OpenText()} {scene.Dialogs()}");
         scene.Click("d1");
@@ -304,6 +307,7 @@ public sealed class NavigationViewTests
         seen.Add($"{scene.Dialogs()}");
 
         Assert.Equal(["docs 1 True", "{d2} 1", "d2 1", "d2a 0", "0"], seen);
+        Assert.Equal([docs], namedBy);
     }
 
     /// <summary>

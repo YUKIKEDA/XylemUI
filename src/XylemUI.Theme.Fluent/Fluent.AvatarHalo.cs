@@ -33,7 +33,8 @@ public static partial class Fluent
             AvatarOptions options,
             IReadOnlySignal<AvatarActivity> activity,
             bool ringed,
-            bool shadowed
+            bool shadowed,
+            bool cornerless
         )
         {
             _theme = theme;
@@ -54,7 +55,7 @@ public static partial class Fluent
                 FluentTheme current = _theme.Get();
                 _ringColor = AvatarColors(current.Colors, ColorOf(_options)).Ring;
                 _ringWidth = RingWidth(_size, current);
-                _radius = AvatarRadius(_size, _options.Shape, current.Radii);
+                _radius = cornerless ? 0 : AvatarRadius(_size, _options.Shape, current.Radii);
                 _cast = AvatarShadow(_size, current.Shadows);
                 Repaint();
             });
