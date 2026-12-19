@@ -82,11 +82,23 @@ public static partial class Primitive
         ArgumentNullException.ThrowIfNull(isOpen);
         ArgumentNullException.ThrowIfNull(content);
         DialogOptions dialog = options ?? new DialogOptions();
+        return ThemedDialog(isOpen, content, () => dialog);
+    }
 
+    /// <summary>
+    /// Makes a modal dialog whose options are read each time it opens (<see cref="Dialog(Signal{bool}, Func{Element}, DialogOptions?)"/>):
+    /// a theme's dialog, whose backdrop follows the theme at the time it opens (design §13.1, "Theme").
+    /// </summary>
+    /// <param name="isOpen">Whether the dialog is open.</param>
+    /// <param name="content">The dialog's content.</param>
+    /// <param name="options">Gives the dialog's options: read when the dialog is made and each time it opens.</param>
+    /// <returns>A node of no size, out of its parent's flow, which the dialog's popup belongs to.</returns>
+    internal static Element ThemedDialog(Signal<bool> isOpen, Func<Element> content, Func<DialogOptions> options)
+    {
         // The anchor is out of its parent's flow, so that it takes no room, nor a gap of a flex parent.
         Element anchor = ModalAnchor();
         UiTree tree = anchor.Tree!;
-        _ = OpenDialog(tree, anchor.Node, isOpen, content, dialog, ofWindow: false);
+        _ = OpenDialog(tree, anchor.Node, isOpen, content, options, ofWindow: false);
         return anchor;
     }
 
@@ -114,7 +126,7 @@ public static partial class Primitive
     /// <param name="anchor">The anchor: a node of no size, or the tree's root.</param>
     /// <param name="isOpen">Whether the dialog is open.</param>
     /// <param name="content">The dialog's content.</param>
-    /// <param name="dialog">The dialog's options.</param>
+    /// <param name="options">Gives the dialog's options: read when the block is made, for how it closes, and each time it opens.</param>
     /// <param name="ofWindow">Whether the anchor is the window's root (<see cref="PopupOptions.OfWindow"/>).</param>
     /// <param name="side">The edge a drawer's surface sits at (<see cref="Drawer"/>); <see langword="null"/> centers a dialog's.</param>
     /// <returns>The popup's block.</returns>
@@ -123,7 +135,7 @@ public static partial class Primitive
         NodeHandle anchor,
         Signal<bool> isOpen,
         Func<Element> content,
-        DialogOptions dialog,
+        Func<DialogOptions> options,
         bool ofWindow,
         DrawerSide? side = null
     )
@@ -134,7 +146,7 @@ public static partial class Primitive
         {
             IsModal = true,
             Placement = PopupPlacement.Fill,
-            DismissOnOutsidePress = dialog.DismissOnBackdropPress,
+            DismissOnOutsidePress = options().DismissOnBackdropPress,
             OfWindow = ofWindow,
         };
         DialogRoot? made = null;
@@ -142,7 +154,7 @@ public static partial class Primitive
             tree,
             anchor,
             isOpen,
-            () => Backdrop(tree, isOpen, content, dialog, strings, side, out made),
+            () => Backdrop(tree, isOpen, content, options(), strings, side, out made),
             popup,
             _ => made?.FocusFirst()
         );
