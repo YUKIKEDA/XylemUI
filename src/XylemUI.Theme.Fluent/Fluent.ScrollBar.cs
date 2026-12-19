@@ -412,5 +412,14 @@ public static partial class Fluent
     }
 
     // The colors of a bar's arrows in their states.
-    private readonly record struct ArrowColors(Color Rest, Color Hovered, Color Pressed, Color Disabled);
+    private readonly struct ArrowColors(Color rest, Color hovered, Color pressed, Color disabled)
+    {
+        public Color Rest { get; } = rest;
+
+        public Color Hovered { get; } = hovered;
+
+        public Color Pressed { get; } = pressed;
+
+        public Color Disabled { get; } = disabled;
+    }
 }
