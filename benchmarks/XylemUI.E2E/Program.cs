@@ -25,6 +25,8 @@
 //                              the line of text out; --hover keeps its boxes still and changes the hover each frame, row V1c;
 //                              --scroll keeps them still in a scroll container and changes its scroll position each frame, row V2;
 //                              --bars puts the Fluent scroll bars that always show on the scroll container or the list, row B10;
+//                              --avatars N draws N Fluent avatars whose ring moves, alternating with the same avatars
+//                              without it every 60 frames, row B11;
 //                              --resizes N presents N frames on the synchronous resize path first, as a resize drag does, row R3;
 //                              --resizes-late N presents N of them after frame 300 while a frame waits for its late start)
 //                              (with --tree the window is the Windows host's and the tree its window core's, on a thread in COM's
@@ -137,6 +139,9 @@
 //                              and of a key, the bytes per frame, and the layouts (row B2a)
 //   scrollbar                  no window: a drag of the Fluent scroll bar's thumb over 10,000 rows of VirtualFor: the input, layout,
 //                              and frame stages, the bytes per frame, and the frames that lay the bar out (row B10, ScrollBarCost.cs)
+//   annotated-bar              no window: an annotated scroll bar with 50 labels and 10,000 marks: the layouts and bytes of wheel
+//                              frames and of the detail label's moves, the time to join the marks again, and the frame stage beside
+//                              a plain bar's (row B10, AnnotatedBarCost.cs)
 //   selection                  no window: row B2a's Fluent parts over the todo sample: the input, layout, and frame stages of
 //                              drags and keys, the bytes per frame with a drag's press and move frames apart, and the layouts
 //   card-hover                 no window: 20 selectable Fluent cards over the todo sample: the input, layout, and frame stages
@@ -292,6 +297,7 @@ int RunFrames(bool wmSize)
             hover: args.Contains("--hover"),
             scroll: args.Contains("--scroll"),
             bars: args.Contains("--bars"),
+            avatars: Option("--avatars", 0),
             list: Array.IndexOf(args, "--list") is int listAt and >= 0 && listAt + 1 < args.Length ? args[listAt + 1] : string.Empty,
             resizes: resizes,
             resizesLate: resizesLate,
@@ -384,6 +390,7 @@ return scenario switch
     "page-stack" => PageStackCost.Run(),
     "slider" => SliderCost.Run(),
     "scrollbar" => ScrollBarCost.Run(),
+    "annotated-bar" => AnnotatedBarCost.Run(),
     "selection" => SelectionCost.Run(),
     "card-hover" => CardHoverCost.Run(),
     "viewbox" => ViewboxCost.Run(),

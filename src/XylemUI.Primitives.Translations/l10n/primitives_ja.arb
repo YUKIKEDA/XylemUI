@@ -141,5 +141,15 @@
   "progressPausedLabel": "一時停止",
   "progressErrorLabel": "エラー",
   "scrollBarVerticalLabel": "垂直",
-  "scrollBarHorizontalLabel": "水平"
+  "scrollBarHorizontalLabel": "水平",
+  "presenceAvailableLabel": "連絡可能",
+  "presenceAwayLabel": "退席中",
+  "presenceBusyLabel": "取り込み中",
+  "presenceDoNotDisturbLabel": "応答不可",
+  "presenceOfflineLabel": "オフライン",
+  "presenceOutOfOfficeLabel": "不在",
+  "presenceBlockedLabel": "ブロック中",
+  "presenceUnknownLabel": "状態不明",
+  "avatarActiveLabel": "アクティブ",
+  "avatarInactiveLabel": "非アクティブ"
 }

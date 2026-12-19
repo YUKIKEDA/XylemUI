@@ -92,10 +92,15 @@ public static partial class Fluent
             _vertical = vertical;
 
             // The circle shows the number while the step is neither done nor in error, else the check mark (ic_fluent_checkmark_12)
-            // or the exclamation mark (ic_fluent_important_12); a change of the state makes the mark again.
+            // or the exclamation mark (ic_fluent_important_12); a change of the state makes the mark again. The number is left out
+            // of the accessibility tree as the marks are, so that the step's name is its label alone in every state; its place is
+            // PositionInSet (MUI's StepIcon hides its number the same way: SvgIcon.js line 139).
             Element mark = Elements.Show(
                 Computed.Create(() => state.Get() == StepState.None),
-                () => Elements.Text(() => (index.Get() + 1).ToString(CultureInfo.InvariantCulture)),
+                () =>
+                    Elements
+                        .Text(() => (index.Get() + 1).ToString(CultureInfo.InvariantCulture))
+                        .Accessible(new AccessibilityInfo { Excluded = true }),
                 () =>
                     Elements.Show(
                         Computed.Create(() => state.Get() == StepState.Completed),
