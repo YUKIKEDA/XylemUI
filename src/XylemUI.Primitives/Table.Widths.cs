@@ -141,9 +141,26 @@ public static partial class Primitive
                 return;
             }
 
+            // A drag of one column changes one width, or with shares every share's: those are written at once, so that the rows are
+            // told once, not once a column.
+            int changed = 0;
+            int last = -1;
             for (int i = 0; i < n; i++)
             {
-                _cells.SetWidth(i, widths[i]);
+                if (_cells.WidthValue(i) != widths[i])
+                {
+                    changed++;
+                    last = i;
+                }
+            }
+
+            if (changed > 1)
+            {
+                _cells.SetWidths(widths);
+            }
+            else if (last >= 0)
+            {
+                _cells.SetWidth(last, widths[last]);
             }
         }
 

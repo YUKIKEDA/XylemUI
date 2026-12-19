@@ -146,6 +146,10 @@
 //   table-scroll               no window: 10,000 rows of VirtualFor with 100 virtualized columns (VirtualCells) set 3 px a frame
 //                              across, then down: the input, layout, and frame stages, the bytes per frame, the cells made, and the
 //                              frames laid out again (row B4, TableScrollCost.cs)
+//   table                      no window: Primitive.Table over 100,000 rows and 100 columns set 3 px a frame across, then down,
+//                              beside the same rows with every column's cell made, and drags of a column's edge in a table of
+//                              shares that grows and in one that redistributes: the input, layout, and frame stages, the bytes
+//                              per frame, the cells made, and the frames laid out again (row B4, TableCost.cs)
 //   annotated-bar              no window: an annotated scroll bar with 50 labels and 10,000 marks: the layouts and bytes of wheel
 //                              frames and of the detail label's moves, the time to join the marks again, and the frame stage beside
 //                              a plain bar's (row B10, AnnotatedBarCost.cs); `annotated-bar fluent` with the Fluent looks
@@ -400,6 +404,7 @@ return scenario switch
     "slider" => SliderCost.Run(),
     "scrollbar" => ScrollBarCost.Run(),
     "table-scroll" => TableScrollCost.Run(),
+    "table" => TableCost.Run(),
     "annotated-bar" => AnnotatedBarCost.Run(args.Length > 1 && args[1] == "fluent"),
     "selection" => SelectionCost.Run(),
     "card-hover" => CardHoverCost.Run(),
