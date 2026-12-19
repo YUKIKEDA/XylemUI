@@ -436,6 +436,9 @@ public static partial class Primitive
         private List<NodeHandle>? _descriptions;
         private NodeHandle _node;
 
+        // Whether the surface is labelled by NamedBy now: until a title names it.
+        private bool _namedByAnchor;
+
         /// <summary>
         /// Gets the key the content of a dialog finds its root by.
         /// </summary>
@@ -450,6 +453,14 @@ public static partial class Primitive
         /// <see cref="PopupActions.Dismiss"/>.
         /// </summary>
         public bool EscDismisses { get; init; }
+
+        /// <summary>
+        /// Gets the node that names the dialog while its content has no title: a flyout's and a popconfirm's anchor, or the item a
+        /// navigation view's flyout opens from (design §13.1, "題と本文", the owner's decision on PR #1443), so that it is read in
+        /// the anchor's words and language. A title, made before the surface or after it, takes its place; with no name in that
+        /// node either, the part's name is read. None for a dialog.
+        /// </summary>
+        public NodeHandle NamedBy { get; init; }
 
         /// <summary>
         /// Gets the row of buttons the keys use: the one made last of those in the content, or <see langword="null"/>. A row that
@@ -512,6 +523,12 @@ public static partial class Primitive
             foreach (NodeHandle title in _titles ?? [])
             {
                 _ = surface.LabelledBy(new Element(tree, title));
+            }
+
+            if (_titles is null && !NamedBy.IsNone && tree.Nodes.IsAlive(NamedBy))
+            {
+                tree.AddAccessibilityRelation(node, AccessibilityRelation.LabelledBy, NamedBy);
+                _namedByAnchor = true;
             }
 
             foreach (NodeHandle description in _descriptions ?? [])
@@ -674,6 +691,12 @@ public static partial class Primitive
             {
                 (nodes ??= []).Add(node);
                 return;
+            }
+
+            if (title && _namedByAnchor)
+            {
+                tree.RemoveAccessibilityRelation(_node, AccessibilityRelation.LabelledBy, NamedBy);
+                _namedByAnchor = false;
             }
 
             var surface = new Element(tree, _node);

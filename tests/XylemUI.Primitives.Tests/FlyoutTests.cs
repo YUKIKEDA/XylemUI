@@ -13,7 +13,8 @@ public sealed class FlyoutTests
 {
     /// <summary>
     /// A flyout focuses its first focusable node when it opens, keeps Tab in it, and gives the focus back on Esc; assistive
-    /// technology reads a dialog that is not modal, named "Dialog" when it has no title, and the opener expanded while it is open.
+    /// technology reads a dialog that is not modal, named "Dialog" when neither a title nor its opener names it, and the opener
+    /// expanded while it is open.
     /// </summary>
     /// <remarks>
     /// Preconditions:
@@ -62,6 +63,82 @@ public sealed class FlyoutTests
         Assert.False(open.Get());
         Assert.Equal(scene.Opener.Node, app.Tree.Focus.Focused);
         Assert.False(app.AccessibilityOf(scene.Opener).IsExpanded);
+    }
+
+    /// <summary>
+    /// A flyout with no title is named by its anchor, in the anchor's words as they change, until a title made in its content names
+    /// it in the anchor's place; a popconfirm with no title is named by its anchor too (design §13.1, "題と本文", the owner's
+    /// decision on PR #1443).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A button node named by a signal "Flyout" with a closed flyout of a box and, while a second signal is true, a title: a
+    ///   group named "Title". A button node "Remove" with a closed popconfirm of a box and "Remove" (true, default) and "Cancel"
+    ///   (false, Cancel), made by a presenter of boxes.
+    ///
+    /// Steps:
+    /// - Open the flyout and settle; read the node of role Dialog. Name the anchor "フライアウト" and settle; read. Show the title
+    ///   and settle; read. Close it, open the popconfirm, and settle; read its node of role Dialog.
+    ///
+    /// Expected:
+    /// - The flyout named "Flyout", labelled by the anchor; then "フライアウト"; then "Title", labelled by the title alone. The
+    ///   popconfirm named "Remove", labelled by its anchor.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task FlyoutAndPopconfirm_WithNoTitle_AreNamedByTheirAnchor_UntilATitleNamesThem()
+    {
+        var flyout = Signal.Create(false);
+        var popconfirm = Signal.Create(false);
+        var titled = Signal.Create(false);
+        var anchorName = Signal.Create("Flyout");
+        Element flyoutAnchor = default;
+        Element popconfirmAnchor = default;
+        Element title = default;
+        DialogButton<bool>[] buttons = [new("Remove", true) { IsDefault = true }, new("Cancel", false, DialogButtonKind.Cancel)];
+        await using HeadlessApp app = await HeadlessApp.StartAsync(() =>
+            DialogPresenter.Current.Provide(new BoxPresenter(), () => Column(flyoutAnchor = FlyoutAnchor(), popconfirmAnchor = PopconfirmAnchor()))
+        );
+
+        Element FlyoutAnchor() =>
+            Box()
+                .Width(100)
+                .Height(30)
+                .Accessible(Computed.Create(() => new AccessibilityInfo { Role = SemanticsRole.Button, Name = anchorName.Get() }))
+                .Flyout(flyout, () => Column(Box().Width(50).Height(20), Show(titled, () => title = DialogTitle(TitleBox()))));
+
+        Element PopconfirmAnchor() =>
+            Box()
+                .Width(100)
+                .Height(30)
+                .Accessible(new AccessibilityInfo { Role = SemanticsRole.Button, Name = "Remove" })
+                .Popconfirm(popconfirm, () => Box().Width(50).Height(20), buttons, static _ => { });
+
+        static Element TitleBox() => Box().Width(50).Height(20).Accessible(new AccessibilityInfo { Role = SemanticsRole.Group, Name = "Title" });
+
+        AccessibilityNodeInfo Read() => app.AccessibilityOf(Assert.Single(app.FindByRole(SemanticsRole.Dialog)));
+
+        flyout.Set(true);
+        _ = app.PumpAndSettle();
+        AccessibilityNodeInfo byAnchor = Read();
+        anchorName.Set("フライアウト");
+        _ = app.PumpAndSettle();
+        string? renamed = Read().Name;
+        titled.Set(true);
+        _ = app.PumpAndSettle();
+        AccessibilityNodeInfo byTitle = Read();
+        flyout.Set(false);
+        popconfirm.Set(true);
+        _ = app.PumpAndSettle();
+        AccessibilityNodeInfo asked = Read();
+
+        Assert.Equal("Flyout", byAnchor.Name);
+        Assert.Equal([flyoutAnchor], byAnchor.LabelledBy);
+        Assert.Equal("フライアウト", renamed);
+        Assert.Equal("Title", byTitle.Name);
+        Assert.Equal([title], byTitle.LabelledBy);
+        Assert.Equal("Remove", asked.Name);
+        Assert.Equal([popconfirmAnchor], asked.LabelledBy);
     }
 
     /// <summary>

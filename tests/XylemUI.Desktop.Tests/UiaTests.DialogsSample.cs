@@ -37,10 +37,10 @@ public sealed partial class UiaTests
     ///   "Delete" and "キャンセル". The confirmation: described "The file report.txt is changed.", with "OK" and "キャンセル". The
     ///   message: described "The file report.txt is saved.", with "OK". The prompt: a modal Window "Rename" with no description, an
     ///   edit box named by its message, "OK", and "キャンセル". The drawer: a modal Window "Settings" with the button "Close" and
-    ///   with the text "The settings of the sample.". The flyout: a Window that is not modal, with only the default name
-    ///   "ダイアログ" and no description, its anchor "Flyout" Expanded, the button "Open folder", and the text "Saved to the
-    ///   cloud.". The popconfirm: the same Window, its anchor "Remove" Expanded, the buttons "Remove" and "Cancel", and the text
-    ///   "Remove the item?". The about dialog: a modal Window "Dialogs について" described "1.0 The sample of row B7.", with
+    ///   with the text "The settings of the sample.". The flyout: a Window that is not modal, named by its anchor "Flyout" (it has
+    ///   no title; the owner's decision on PR #1443) and with no description, its anchor "Flyout" Expanded, the button "Open
+    ///   folder", and the text "Saved to the cloud.". The popconfirm: a Window that is not modal, named by its anchor "Remove",
+    ///   its anchor "Remove" Expanded, the buttons "Remove" and "Cancel", and the text "Remove the item?". The about dialog: a modal Window "Dialogs について" described "1.0 The sample of row B7.", with
     ///   "ライセンスを表示" and "閉じる", and the text "The sample of row B7.". The hover card, by the focus and by the pointer: a
     ///   Group with no name and the text "Mathematician".
     /// - Every line is recorded in the test's output, for the words of the check, each with the localized control type UIA gives
@@ -168,12 +168,12 @@ public sealed partial class UiaTests
                         Assert.Contains("The settings of the sample.", texts);
                         break;
                     case "flyout":
-                        Assert.Contains("ダイアログ |  | modal:False", windows[0], StringComparison.Ordinal);
+                        Assert.StartsWith("Flyout |  | modal:False", windows[0], StringComparison.Ordinal);
                         Assert.True(Has("Button Flyout | Expand:Expanded") && Has("Button Open folder"));
                         Assert.Contains("Saved to the cloud.", texts);
                         break;
                     case "popconfirm":
-                        Assert.Contains("ダイアログ |  | modal:False", windows[0], StringComparison.Ordinal);
+                        Assert.StartsWith("Remove |  | modal:False", windows[0], StringComparison.Ordinal);
                         Assert.True(Has("Button Remove | Expand:Expanded") && Has("Button Remove") && Has("Button Cancel"));
                         Assert.Contains("Remove the item?", texts);
                         break;
