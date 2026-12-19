@@ -97,5 +97,7 @@
   "invalidDateFormatLabel": "Недійсний формат.",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "Недійсний діапазон.",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "drawerLabel": "Меню навігації",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }
