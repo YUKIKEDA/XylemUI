@@ -2125,7 +2125,7 @@ Decision（行 NS1 の 4 つ目の PR（Theme.Fluent）の問い 1〜3、2026-12
 Rejected:
   - 戻るボタンを subtle の見た目と `ArrowLeft20Regular` にする（Fluent v9 のナビゲーションの部品の戻る形は `Hamburger` で、`react-nav/library/src/components/Hamburger/useHamburger.tsx` 18 行目が transparent で 20 の filled のアイコンだけを渡す。問い 1 の (b)）
   - 戻るボタンを WinUI の `NavigationBackButton` の形（40 × 36、グリフ 16）にする（`controls/dev/NavigationView/NavigationBackButton.xaml` 6〜18 行目、`NavigationBackButton_themeresources.xaml` 5・14・15 行目）（Fluent のアイコンに `ArrowLeft16` が無く、テーマのほかのボタンの大きさとも合わない。問い 1 の (c)）
-  - Core の `ShowMotion` に待ちと出る時の値を足し、WinUI の出るページの 150 ms と入るページの待ちを写す（`dxaml/phone/lib/ThemeTransitions.cpp` 3179〜3186 行目）（Core の設計の PR が先に要り、行 NS1 の中で終わらない。問い 2 の (b)）
+  - Core の `ShowMotion` に待ちと出る時の値を足し、WinUI の出るページの 150 ms と入るページの待ちを写す（`dxaml/phone/lib/ThemeTransitions.cpp` 3179〜3186 行目）（Core の設計の PR が先に要り、行 NS1 の中で終わらない。出の時間は §2.14「`ShowMotion` を広げる」（行 B7）で足すと後に決まったが、まだ入っておらず、入りの遅れはその設計の PR の問いである。問い 2 の (b)）
   - 動きの値だけを `FluentMotions` に出し、アプリが `PageStackOptions` を組む（アプリごとに組み方がずれ、テーマの部品の入口がほかの部品と揃わない。問い 3 の (b)）
 
 ---
