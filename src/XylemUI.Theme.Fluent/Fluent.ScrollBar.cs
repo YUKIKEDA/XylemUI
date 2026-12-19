@@ -244,7 +244,9 @@ public static partial class Fluent
                         : (states & PartStates.Hovered) != 0 ? looks.ThumbHovered
                         : looks.Thumb
                     );
-            if (color.A == 0)
+
+            // High contrast has no ghost: its Window color would cover the marks under it.
+            if (_kind == ScrollBarPieceKind.Ghost && color.A == 0)
             {
                 return;
             }

@@ -154,6 +154,124 @@ public sealed class FluentAnnotatedScrollBarTests
     }
 
     /// <summary>
+    /// An arrow's part is the plain Fluent bar's: as wide as the track (12) across the bar, with the track's color behind its caret
+    /// and the track's rounded end at the bar's end, and its caret drawn smaller (0.875 of 8) while it is pressed.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The scene, light, at the position 0.
+    ///
+    /// Steps:
+    /// - Read the upper arrow's cell (the bar's first child), the pixels at (244, 0), (249, 1), and (249, 100), and the
+    ///   caret's area in the upper arrow inside its rounded end (x 245 to 254, y 4 to 15). Press the arrow at (249, 8); pump a frame;
+    ///   read the area again; release.
+    ///
+    /// Expected:
+    /// - The cell 12 × 16; (249, 1) the track's color, as at (249, 100), and (244, 0), outside the rounded end, not; the pressed
+    ///   caret's area (each pixel's darkening of the track over a full pixel's, #72000000 pressed and #E4000000 at rest) between 0.65
+    ///   and 0.87 of the area at rest, as 0.875 squared is 0.77.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Arrow_IsTwelveAcross_RoundedAtTheEnd_AndSmallerPressed()
+    {
+        Element bar = default;
+        var state = new ScrollState();
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Row(
+                        ScrollView(Box().Height(800), state).Width(200).Height(200),
+                        bar = Primitive.AnnotatedScrollBar(state, SemanticsOrientation.Vertical, Fluent.AnnotatedScrollBarOptions())
+                    )
+                    .Height(200),
+            Options(Light) with
+            {
+                Width = 300,
+                Height = 200,
+                Renderer = () => new WarpRenderer(),
+            }
+        );
+        _ = app.PumpAndSettle();
+        Rect cell = app.Tree.GetRect(app.Tree.Nodes.GetRef(bar.Node).FirstChild);
+        Color[] pixels = app.Capture(out int width, out _);
+        Color track = pixels[(100 * width) + 249];
+        (Color corner, Color behind) = (pixels[244], pixels[width + 249]);
+        double rest = Caret(pixels, width, track, 0xE4);
+        app.Pointer.Move(249, 8);
+        app.Pump(16 * Ms);
+        app.Pointer.Down();
+        app.Pump(16 * Ms);
+        double pressed = Caret(app.Capture(out _, out _), width, track, 0x72);
+        app.Pointer.Up();
+        app.Pointer.Move(100, 100);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal((12f, 16f), (cell.Width, cell.Height));
+        Assert.Equal(track, behind);
+        Assert.NotEqual(track, corner);
+        Assert.InRange(pressed / rest, 0.65, 0.87);
+    }
+
+    /// <summary>
+    /// The arrows draw their carets dark in WinUI's dark text colors (<c>TextFillColorPrimary</c> #FFFFFF, <c>Secondary</c>
+    /// #C5FFFFFF under the pointer, <c>Tertiary</c> #87FFFFFF pressed) and in high contrast in ButtonText, then Highlight under the
+    /// pointer and pressed.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The scene, dark, and in Windows' black high-contrast theme, at the position 0.
+    ///
+    /// Steps:
+    /// - Dark: read the brightest channel in the upper arrow (x 244 to 255, y 0 to 15); move the mouse onto it (249, 8); pump 100 ms;
+    ///   read it again; press; pump a frame; read it again; release. High contrast: the same, reading whether a pixel in the arrow is
+    ///   ButtonText (#FFFFFF) and whether one is Highlight (#8EE3F0).
+    ///
+    /// Expected:
+    /// - Dark: at rest at least 0xF0 (#FFFFFF); hovered between 0xC0 and 0xDF (#C5FFFFFF over #2C2C2C is 0xCF); pressed between 0x90
+    ///   and 0xAA (#87FFFFFF over #2C2C2C is 0x9C). High contrast: ButtonText at rest and no Highlight; Highlight under the pointer and
+    ///   pressed.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Arrows_TakeWinUIsDarkTextColors_AndTheHighContrastColors()
+    {
+        int rest;
+        int hovered;
+        int pressed;
+        await using (HeadlessApp app = await StartAsync(Dark))
+        {
+            rest = Brightest(app);
+            app.Pointer.Move(249, 8);
+            Frames(app, 100);
+            hovered = Brightest(app);
+            app.Pointer.Down();
+            app.Pump(16 * Ms);
+            pressed = Brightest(app);
+            app.Pointer.Up();
+            _ = app.PumpAndSettle();
+        }
+
+        bool[] contrast = new bool[6];
+        await using (HeadlessApp app = await StartAsync(new SystemAppearance(ColorScheme.Dark, true, null, Black)))
+        {
+            (contrast[0], contrast[1]) = (InArrow(app, Black.ButtonText), InArrow(app, Black.Highlight));
+            app.Pointer.Move(249, 8);
+            Frames(app, 100);
+            (contrast[2], contrast[3]) = (InArrow(app, Black.ButtonText), InArrow(app, Black.Highlight));
+            app.Pointer.Down();
+            app.Pump(16 * Ms);
+            (contrast[4], contrast[5]) = (InArrow(app, Black.ButtonText), InArrow(app, Black.Highlight));
+            app.Pointer.Up();
+            _ = app.PumpAndSettle();
+        }
+
+        Assert.InRange(rest, 0xF0, 0xFF);
+        Assert.InRange(hovered, 0xC0, 0xDF);
+        Assert.InRange(pressed, 0x90, 0xAA);
+        Assert.Equal([true, false, false, true, false, true], contrast);
+    }
+
+    /// <summary>
     /// The marks are drawn as zed draws its markers: the kinds in columns share the track less a border of 1 at the content's side,
     /// rounded down, and the kind with no column spans the rest of the track and is 2 long; the named colors are Fluent v9's ghost
     /// badge's text colors, an app's own color wins, a kind with no look is not drawn, and in high contrast every mark is CanvasText.
@@ -221,6 +339,43 @@ public sealed class FluentAnnotatedScrollBarTests
             Assert.Equal([245, 246, 247, 248, 249], Marked(150));
             Assert.Equal([245, 246, 247, 248, 249], Marked(125));
         }
+    }
+
+    /// <summary>
+    /// The named colors not in the test above are Fluent v9's ghost badge's text colors too: Warning
+    /// <c>colorPaletteYellowForeground2</c>, Informative <c>colorNeutralForeground3</c>, and Neutral <c>colorNeutralForeground1</c>.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The scene, light, with the looks Warning in column 0, Informative in column 1, and Neutral across the track; and marks of
+    ///   kind 0 at 600 to 700, kind 1 at 300 to 400, and kind 2 at 500.
+    ///
+    /// Steps:
+    /// - Read the row at y 150 (kind 0), the row at y 90 (kind 1), and the rows 118 to 125 at x 250 (kind 2), across the track.
+    ///
+    /// Expected:
+    /// - Kind 0 <c>colorPaletteYellowForeground2</c> at x 245 to 249; kind 1 <c>colorNeutralForeground3</c> at x 250 to 254; kind 2
+    ///   <c>colorNeutralForeground1</c> in 2 rows, 121 and 122, from x 245 to 255.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Marks_TakeTheBadgesWarningInformativeAndNeutralColors()
+    {
+        FluentScrollMark[] looks = [new(ScrollMarkColor.Warning, 0), new(ScrollMarkColor.Informative, 1), new(ScrollMarkColor.Neutral)];
+        AnnotatedScrollBarOptions options = Fluent.AnnotatedScrollBarOptions(marks: looks) with
+        {
+            Marks = Signal.Create<IReadOnlyList<ScrollMark>>([new(300, 400, 1), new(500, 500, 2), new(600, 700, 0)]),
+        };
+        FluentColors c = LightTheme.Colors;
+        await using HeadlessApp app = await StartAsync(Light, options);
+        Color[] pixels = app.Capture(out int width, out _);
+        Color At(int x, int y) => pixels[(y * width) + x];
+        int[] Marked(int y, Color color) => [.. Enumerable.Range(244, 12).Where(x => At(x, y) == color)];
+
+        Assert.Equal([245, 246, 247, 248, 249], Marked(150, c.ColorPaletteYellowForeground2));
+        Assert.Equal([250, 251, 252, 253, 254], Marked(90, c.ColorNeutralForeground3));
+        Assert.Equal([121, 122], Enumerable.Range(118, 8).Where(y => At(250, y) == c.ColorNeutralForeground1));
+        Assert.Equal(Enumerable.Range(245, 11), Marked(121, c.ColorNeutralForeground1));
     }
 
     /// <summary>
@@ -312,6 +467,43 @@ public sealed class FluentAnnotatedScrollBarTests
         Assert.Equal([247, 248, 249, 250, 251, 252], columns);
         Assert.InRange(ghost.R, gray - 1, gray + 1);
         Assert.Equal((ghost.R, ghost.R), (ghost.G, ghost.B));
+    }
+
+    /// <summary>
+    /// In high contrast the theme draws no ghost of the thumb: WinUI's is Window (<c>Common_themeresources_any.xaml</c> line 468),
+    /// which shows nothing but would cover the marks under it.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - The scene in Windows' black high-contrast theme, with the look Danger in column 0 and a mark of it at 500 to 550 (y 121 to
+    ///   131).
+    ///
+    /// Steps:
+    /// - Move the mouse onto the track at (250, 126); pump a frame; read the rows at y 126 and y 140 across the track.
+    ///
+    /// Expected:
+    /// - At y 126, the mark, in the only column (x 245 to 255), is CanvasText (#FFFFFF) and the border at x 244 Window (#000000); at
+    ///   y 140, the whole track is Window.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task Ghost_IsNotDrawn_InHighContrast()
+    {
+        AnnotatedScrollBarOptions options = Fluent.AnnotatedScrollBarOptions(marks: [new(ScrollMarkColor.Danger, 0)]) with
+        {
+            Marks = Signal.Create<IReadOnlyList<ScrollMark>>([new(500, 550, 0)]),
+        };
+        await using HeadlessApp app = await StartAsync(new SystemAppearance(ColorScheme.Dark, true, null, Black), options);
+        app.Pointer.Move(250, 126);
+        app.Pump(16 * Ms);
+        Color[] pixels = app.Capture(out int width, out _);
+        int[] Marked(int y, Color color) => [.. Enumerable.Range(244, 12).Where(x => pixels[(y * width) + x] == color)];
+        app.Pointer.Move(100, 100);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(Enumerable.Range(245, 11), Marked(126, Black.WindowText));
+        Assert.Equal([244], Marked(126, Black.Window));
+        Assert.Equal(Enumerable.Range(244, 12), Marked(140, Black.Window));
     }
 
     /// <summary>
@@ -541,6 +733,58 @@ public sealed class FluentAnnotatedScrollBarTests
         }
 
         return darkest;
+    }
+
+    // The brightest channel in the upper arrow (x 244 to 255, y 0 to 15).
+    private static int Brightest(HeadlessApp app)
+    {
+        Color[] pixels = app.Capture(out int width, out _);
+        int brightest = 0;
+        for (int y = 0; y < 16; y++)
+        {
+            for (int x = 244; x < 256; x++)
+            {
+                Color pixel = pixels[(y * width) + x];
+                brightest = Math.Max(brightest, Math.Max(pixel.R, Math.Max(pixel.G, pixel.B)));
+            }
+        }
+
+        return brightest;
+    }
+
+    // Whether a pixel in the upper arrow (x 244 to 255, y 0 to 15) is the color.
+    private static bool InArrow(HeadlessApp app, Color color)
+    {
+        Color[] pixels = app.Capture(out int width, out _);
+        for (int y = 0; y < 16; y++)
+        {
+            for (int x = 244; x < 256; x++)
+            {
+                if (pixels[(y * width) + x] == color)
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
+    // The caret's area in pixels in the upper arrow, inside its rounded end (x 245 to 254, y 4 to 15): each pixel's darkening of the
+    // track's red, over the darkening a full pixel of the caret's black of that alpha makes.
+    private static double Caret(Color[] pixels, int width, Color track, int alpha)
+    {
+        double full = track.R * alpha / 255.0;
+        double area = 0;
+        for (int y = 4; y < 16; y++)
+        {
+            for (int x = 245; x < 255; x++)
+            {
+                area += (track.R - pixels[(y * width) + x].R) / full;
+            }
+        }
+
+        return area;
     }
 
     // The first label's box: in the bar's middle (its second child, after the upper arrow's cell), the labels' column comes first,
