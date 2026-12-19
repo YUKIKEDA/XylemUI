@@ -18,8 +18,9 @@ public static class StatusApp
     private static readonly Color[] Regions = [Color.FromRgb(0x107C10), Color.FromRgb(0xF7630C), Color.FromRgb(0xC50F1F)];
 
     /// <summary>
-    /// Makes the root: the line of the values, the progress and its buttons, the meter and its buttons, the info bars and the
-    /// buttons that open them, then the buttons that show toasts at the window's bottom right.
+    /// Makes the root: the line of the values, the progress and its buttons (a row for the value, a row for the state), the meter and
+    /// its buttons, the info bars and the buttons that open them, then the buttons that show toasts at the window's bottom right. The
+    /// five buttons of the progress in one row would be wider than the window of 560.
     /// </summary>
     /// <returns>The column.</returns>
     public static Element Root()
@@ -46,7 +47,10 @@ public static class StatusApp
                     .Accessible(new AccessibilityInfo { Name = "Copying files" }),
                 Row(
                         Fluent.Button(Text("+10%"), () => progress.Set(Math.Min((progress.Get() ?? 0) + 0.1, 1))),
-                        Fluent.Button(Text("Indeterminate"), () => progress.Set(null)),
+                        Fluent.Button(Text("Indeterminate"), () => progress.Set(null))
+                    )
+                    .Gap(8),
+                Row(
                         Fluent.Button(Text("Normal"), () => state.Set(ProgressState.Normal)),
                         Fluent.Button(Text("Paused"), () => state.Set(ProgressState.Paused)),
                         Fluent.Button(Text("Error"), () => state.Set(ProgressState.Error))

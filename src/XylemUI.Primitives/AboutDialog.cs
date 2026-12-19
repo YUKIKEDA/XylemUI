@@ -39,10 +39,32 @@ public static partial class Primitive
 
         // The presenter, the strings, and the options of where the dialog is declared, as the awaited dialogs take them (PR #1107's
         // question 8; question 5 of the fifth implementation, https://github.com/YUKIKEDA/XylemUI/issues/1065#issuecomment-7646331256).
+        // The presenter's options are read each time the dialog opens, so that a theme's backdrop follows the theme of that time.
         DialogPresenter presenter = DialogPresenter.Current.Use();
+        return ThemedAboutDialog(isOpen, info, licenses, presenter, () => options ?? presenter.Dialog ?? new DialogOptions());
+    }
+
+    /// <summary>
+    /// Makes the dialog about an application (<see cref="AboutDialog(Signal{bool}, AboutInfo, DialogOptions?)"/>) with a presenter
+    /// and options that are read each time it opens: a theme's about dialog.
+    /// </summary>
+    /// <param name="isOpen">Whether the dialog is open.</param>
+    /// <param name="info">What the dialog shows; checked by the caller.</param>
+    /// <param name="licenses">The licenses of the information, checked.</param>
+    /// <param name="presenter">The presenter of the surfaces and the buttons.</param>
+    /// <param name="options">Gives the options of the dialog and of the licenses' dialog.</param>
+    /// <returns>A node of no size, out of its parent's flow, which the dialog's popup belongs to.</returns>
+    internal static Element ThemedAboutDialog(
+        Signal<bool> isOpen,
+        AboutInfo info,
+        IReadOnlyList<LicenseEntry> licenses,
+        DialogPresenter presenter,
+        Func<DialogOptions> options
+    )
+    {
         IReadOnlySignal<PrimitiveStrings> strings = PrimitiveStrings.Use();
-        DialogOptions dialog = (options ?? presenter.Dialog ?? new DialogOptions()) with { Kind = DialogKind.Dialog };
-        return Dialog(isOpen, () => AboutSurface(presenter, strings.Get(), info, licenses, isOpen, dialog), dialog);
+        DialogOptions Of() => options() with { Kind = DialogKind.Dialog };
+        return ThemedDialog(isOpen, () => AboutSurface(presenter, strings.Get(), info, licenses, isOpen, Of), Of);
     }
 
     // The about dialog's surface, made each time it opens; the dialog of the licenses is declared inside it, so that it goes with it.
@@ -52,7 +74,7 @@ public static partial class Primitive
         AboutInfo info,
         IReadOnlyList<LicenseEntry> licenses,
         Signal<bool> isOpen,
-        DialogOptions dialog
+        Func<DialogOptions> dialog
     )
     {
         // Made with each opening, so that each opening starts with the licenses closed and holds no state of the last one. (The about
@@ -99,7 +121,9 @@ public static partial class Primitive
             new DialogButtonsOptions { Button = presenter.Button }
         );
         Element content =
-            licenses.Count > 0 ? Column(body, Dialog(licensesOpen, () => LicensesSurface(presenter, strings, licenses, licensesOpen), dialog)) : body;
+            licenses.Count > 0
+                ? Column(body, ThemedDialog(licensesOpen, () => LicensesSurface(presenter, strings, licenses, licensesOpen), dialog))
+                : body;
         return presenter.Surface(
             new DialogSurface(Elements.Text(strings.AboutListTileTitle(info.ApplicationName)), null, content, row, DialogKind.Dialog)
         );
