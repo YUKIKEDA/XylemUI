@@ -3239,6 +3239,18 @@ Rejected（理由は作者の整理。記録 7673785515 にあるのは退けた
   - 仮想化した一覧の多重定義で、詳しいラベルにも中身の位置を渡す（印とラベルは行の番号で受けるので、アプリが位置を行に直す手間が残り、測っていない行の位置は見積もりでずれる。PR #1378 の問い 4）
   - Fluent の入口の `marks` を `Func<int, FluentScrollMark>` にし、列の数を別の引数で渡す（3 巡目の問い 9 の 4 つの引数から外れ、関数からは列の最大が分からない。PR #1378 の問い 5）
 
+Decision（行 B10 の実装の 7 つ目の PR の問い 1〜5、目盛り付きの ScrollBar の Fluent の見た目の細部。2026-12-19 にオーナーが 5 問とも推奨の (a) を選んで決定。記録は [Issue #1310 のコメント 7857658424](https://github.com/YUKIKEDA/XylemUI/issues/1310#issuecomment-7857658424)）:
+  矢印の片は軸の向きに 16、交わる向きは溝の太さ（12）で、普通の Fluent の棒の片と同じく溝の色で塗って端を丸め、押すと字形を 0.875 倍にする。詳しいラベルの字は `body1Strong`（14、semibold）。印の名前付きの色は Fluent v9 の Badge の ghost の文字の色で、Neutral は `colorNeutralForeground1`。つまみの Accent は `colorCompoundBrandBackground`（設計書 §13.1「目盛り付きの ScrollBar の Theme.Fluent の見た目」の 2・3・5・7）。
+Reason:
+  WinUI `3f2cbed9` の矢印の最小 16 × 16（`controls/dev/AnnotatedScrollBar/AnnotatedScrollBar_themeresources.xaml` 43〜44 行目）は、44 以上ある格子に置く RepeatButton の大きさで、XylemUI の片は Primitives が棒の太さにする溝の列にある。片の描き方は、3 巡目の問い 7 の「いつも広がった形」を普通の Fluent の棒の広がった形として読む。詳しいラベルの字は WinUI の `BaseTextBlockStyle`（`AnnotatedScrollBar.xaml` 63 行目、`controls/dev/CommonStyles/TextBlock_themeresources.xaml` 10〜13 行目）である。Badge の ghost の文字の色は、中立の地の上で読める色の組である（fluentui `f9720c35` の `react-badge/library/src/components/Badge/useBadgeStyles.styles.ts` 148〜172 行目）。`colorCompoundBrandBackground` は Fluent v9 の Slider と Switch がブランドの色の塗りに使うトークンで、ハイコントラストでは WinUI と同じ Highlight になる（`useSliderStyles.styles.ts` 74〜75 行目、`useSwitchStyles.styles.ts` 160 行目）。
+Rejected（理由は作者の整理。記録にあるのは退けた案だけで、理由は無い）:
+  - 片を 16 × 16 にし、Primitives のセルを溝より 4 広げてラベルの側へはみ出させる（矢印が溝の列から外れ、普通の Fluent の棒の広がった形とそろわない。問い 1 の (b)）
+  - この棒だけ `Thickness` を 16 にする（広がったつまみの見える太さが 10 になり、2 巡目の問い 11 の 6 から外れる。問い 1 の (c)）
+  - 片の地を WinUI のとおり透明にし、押しても縮まない（溝の両端が四角く残り、普通の Fluent の棒の広がった形とそろわない。`_themeresources.xaml` 5 行目、72〜78 行目。問い 2 の (b)）
+  - 詳しいラベルの字を 12 の semibold（`caption1Strong`）にする（WinUI の字は 14 で、2 巡目の問い 13 で退けた案 (b) も字 12 だった。問い 3 の (b)）
+  - 印の名前付きの色を Badge の filled の地の色にする（`useBadgeStyles.styles.ts` 111〜141 行目。Informative の `colorNeutralBackground5` は明で #EBEBEB で、明るい溝 #F9F9F9 との WCAG の対比は 1.13 しかない。問い 4 の (b)）
+  - 暗のつまみに、WinUI の AccentLight2 に近いブランドの段を内部の色として選ぶ（その段を使う意味のトークンが Fluent v9 に無い。問い 5 の (b)）
+
 Decision（目盛り付きの ScrollBar の 2 つの細部。2026-12-18 にオーナーがどちらも推奨の (a) を選んで決定。記録は [PR #1378 のコメント 7842416354](https://github.com/YUKIKEDA/XylemUI/pull/1378#issuecomment-7842416354) と [PR #1379 のコメント 7842415540](https://github.com/YUKIKEDA/XylemUI/pull/1379#issuecomment-7842415540)）:
   詳しいラベルと影は、溝とラベルの列を合わせた範囲に入ると出し、その範囲から出ると隠す。ラベルの列はラベルが無くても作るので、範囲はラベルの有無で変わらない（PR #1379 の問い 1、[PR #1379 のコメント 7674977574](https://github.com/YUKIKEDA/XylemUI/pull/1379#issuecomment-7674977574)）。隠すラベルは、溝の長さの範囲からのはみ出しを先に見て、はみ出すラベルは最後のラベルでも隠す。「最後のラベルを残す」は重なった時だけの規則である（設計書 §13.1「目盛り付きの ScrollBar の形」の 6・7・9）。
 Reason:
