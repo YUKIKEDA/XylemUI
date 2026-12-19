@@ -19,32 +19,28 @@ public sealed class PerformanceAssertTests : IDisposable
     }
 
     /// <summary>
-    /// A background GC in progress has ended when <see cref="PerformanceAssert.EndBackgroundGc"/> returns.
+    /// <see cref="PerformanceAssert.EndBackgroundGc"/> waits for a background GC in progress as
+    /// <see cref="PerformanceAssert.DoesNotAllocate(int, Action{int})"/> does before its first window: by its blocking collection
+    /// of generation 2, which a background GC in progress ends before.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - The tests run with concurrent GC (tests/Directory.Build.props); the index of the last background GC that ended is read.
+    /// - The wait replaced by a count of its calls, as a background GC cannot be made to be in progress on demand.
     ///
     /// Steps:
-    /// - Allocate 64 MB of garbage in arrays of 64 KB; start a background collection of generation 2
-    ///   (<c>GC.Collect(2, GCCollectionMode.Forced, blocking: false)</c>); end it; read the index again.
+    /// - End the background GC; read the count.
     ///
     /// Expected:
-    /// - The index of the last background GC that ended is above the one read before.
+    /// - The wait ran once.
     /// </remarks>
     [Fact]
-    public void EndBackgroundGc_ABackgroundGcInProgress_HasEnded()
+    public void EndBackgroundGc_TakesTheWaitOfDoesNotAllocate()
     {
-        long before = GC.GetGCMemoryInfo(GCKind.Background).Index;
-        for (int i = 0; i < 1_024; i++)
-        {
-            GC.KeepAlive(new byte[64 * 1_024]);
-        }
-
-        GC.Collect(2, GCCollectionMode.Forced, blocking: false);
+        int settled = 0;
+        PerformanceAssert.Settle = () => settled++;
         PerformanceAssert.EndBackgroundGc();
 
-        Assert.True(GC.GetGCMemoryInfo(GCKind.Background).Index > before);
+        Assert.Equal(1, settled);
     }
 
     /// <summary>
