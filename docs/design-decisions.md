@@ -1504,7 +1504,7 @@ Rejected（問い 2）:
   - 番号で受ける `Func<int, Element>`（範囲が動くと同じ列のセルが別の番号になり、§3.4 のキーで見分ける決まりに合わない）
 
 Decision（同じ PR の問い 3。同じコメント）:
-  Core は列の幅を画素で受ける。固定・比率・中身に合わせるの 3 つの種類は、Primitives の表が画素に解く。layout の後、作ったセルの内容の最大幅を、列ごとに `VirtualColumns` から読めるようにする。値が変わった時だけ、読み手が走り直す。口の名前（`SetWidths`・`SetWidth`・`WidthOf`・`Count`・`MeasuredWidth`）、測る幅に margin を含めること、作ったセルが無い列を NaN にすることは、決定に含まない提案である（§13.1）。
+  Core は列の幅を画素で受ける。固定・比率・中身に合わせるの 3 つの種類は、Primitives の表が画素に解く。layout の後、作ったセルの内容の最大幅を、列ごとに `VirtualColumns` から読めるようにする。値が変わった時だけ、読み手が走り直す。口の名前と、測る幅の細部は、下の「列の仮想化の細部」で決めた。
 
 Reason:
   「中身に合わせる」の列は作ったセルだけを測る（9 巡目）。測るのは layout なので、Core が測って渡せば測る経路は 1 つで済む。TreeDataGrid も、セルの測った幅を列に返す（`Models/TreeDataGrid/ColumnList.cs` 23〜28 行目の `CellMeasured`）。幅は `CommitActualWidths` で確定する（`Primitives/TreeDataGridColumnarPresenterBase.cs` 40 行目）。
@@ -1521,6 +1521,47 @@ Reason:
 Rejected（問い 4・5）:
   - 列だけの値を別に持つ（同じ箱に、行と列で別の長さの設定が 2 つできる。問い 4）
   - 見出しは全部の列を作る（100 列の表で見出しだけが全部の列のノードと layout を持つ。問い 5）
+
+Decision（列の仮想化の細部。#1393 のマージの後、オーナーが推奨どおりに決定、[Issue #1095 のコメント](https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7859062223)）:
+  列の範囲は、箱の内容の箱の始め（箱の左の padding を引いた位置）からの横の位置で引く。表で 1 回だけ引く形は変えない。
+
+Reason:
+  行は箱の padding の内側から始まる。TreeDataGrid は、各 presenter が自分の箱で切った effective viewport から範囲を引き、padding の分のずれを持たない（Avalonia.Controls.TreeDataGrid 914572f の `src/Avalonia.Controls.TreeDataGrid/Primitives/TreeDataGridPresenterBase.cs` 450〜452 行目）。
+
+Rejected:
+  - 箱の padding の箱の始めから引く（#1393 の実装。範囲が padding の分だけずれ、ずれを `CacheExtent` で吸う）
+  - 行ごとに自分の位置から引く（表で 1 回だけ引く、という問い 1 の決定に反する）
+
+Decision（同じコメント）:
+  隠れたセルは幅 0 を測ったことにする。全部のセルが隠れた列は 0 になる。
+
+Reason:
+  Avalonia の見えない要素の DesiredSize は 0 で（Avalonia 12.1.4 の `src/Avalonia.Base/Layout/Layoutable.cs` 546・620〜623 行目）、TreeDataGrid はその DesiredSize をそのまま列に返す（`Primitives/TreeDataGridCellsPresenter.cs` 71〜75 行目）。Flutter の Offstage も、最大の固有の幅を 0 にする（`packages/flutter/lib/src/rendering/proxy_box.dart` 3864〜3867 行目）。
+
+Rejected:
+  - 隠れたセルを測らず、全部隠れた列を NaN にする（#1393 の O1 の直しの形。上流のどれとも違い、「測って 0」と「作っていない」を混ぜる）
+
+Decision（同じコメント）:
+  次の 4 つは #1393 の形のまま決めた。測る幅にセルの margin を含める。作ったセルが無い列は NaN にする。行の幅は列の幅の和に行の padding を足した値にする。行の高さは最も高いセルにする。
+
+Reason:
+  Avalonia と WinUI の DesiredSize は margin を含む（`Layoutable.cs` 605〜606 行目、microsoft-ui-xaml の `dxaml/xcp/core/core/elements/framework.cpp` 1788〜1789 行目）。TreeDataGrid の列の幅は、測るまで NaN である（`Models/TreeDataGrid/IColumn.cs` 14〜16 行目）。Flutter の表の幅は列の幅の和で（`packages/flutter/lib/src/rendering/table.dart` 1295 行目）、行の高さは最も高いセルである（同 1298〜1318 行目）。
+
+Rejected:
+  - margin を含めず、内容の箱の幅だけを測る
+  - 作ったセルが無い列を 0 にする（「測って 0」と「まだ測っていない」を見分けられない）
+  - 比率の列で見える幅まで行を広げる（Core は画素の幅だけを受ける。比率を解くのは Primitives の表である。問い 3）
+  - 一覧が決める同じ高さに行をそろえる
+
+Decision（同じコメント）:
+  口の名前は `Count`・`SetWidths`・`SetWidth`・`WidthOf`・`MeasuredWidth` にする。
+
+Reason:
+  TreeDataGrid の列の集まりも `IReadOnlyList` の `Count` を持ち、測った幅を返す口は `CellMeasured` である（`Models/TreeDataGrid/IColumns.cs` 29 行目）。`SetWidth`・`WidthOf` は、問い 1 で決めた `PositionOf` と、`VirtualListState` の `PositionOf`・`IndexAt` の並びに合わせる。
+
+Rejected:
+  - TreeDataGrid の `SetColumnWidth(int, GridLength)` と `ActualWidth`（`IColumns.cs` 60 行目、`IColumn.cs` 16・34 行目）。`ActualWidth` は比率などを解いた後の幅で、画素の幅だけを持つ Core には当たるものがない
+  - Avalonia と WinUI の DesiredSize に揃えた `DesiredWidth`
 
 ---
 
