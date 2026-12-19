@@ -785,6 +785,7 @@ public sealed partial class VirtualListTests
     ///   children found is still taken after the stage (and after the tree was made).
     /// - The bytes are counted with GC.GetAllocatedBytesForCurrentThread, not PerformanceAssert: the steady state allocates the new
     ///   row's nodes in each frame.
+    /// - End a background GC in progress (<see cref="PerformanceAssert.EndBackgroundGc"/>) before the first counted frame.
     ///
     /// Expected:
     /// - Each measured stage made one row's node, holding its button; every stage allocated the same bytes; none of the buffer is
