@@ -72,6 +72,8 @@
   "@licensesPageTitle": {"x-xylem-flutter": "material"},
   "showMenuTooltip": "Rodyti meniu",
   "@showMenuTooltip": {"x-xylem-flutter": "material"},
+  "moreButtonTooltip": "Daugiau",
+  "@moreButtonTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "Uždaryti",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "previousMonthTooltip": "Ankstesnis mėnuo",
@@ -97,5 +99,9 @@
   "invalidDateFormatLabel": "Netinkamas formatas.",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "Netinkamas diapazonas.",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "backButtonTooltip": "Atgal",
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "Naršymo meniu",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

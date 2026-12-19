@@ -6,9 +6,10 @@ using static XylemUI.Elements;
 namespace Status;
 
 /// <summary>
-/// The app of the real-machine check of row B6's first implementation PR (design §13.1, "状態と知らせの組"): a progress, a meter,
-/// and buttons that change the progress's value and state and the meter's value, with a line of text that says each, so that what a
-/// screen reader reads can be compared. The looks are plain boxes until the Fluent looks of row B6's sixth PR.
+/// The app of the real-machine checks of row B6's first, second, and third implementation PRs (design §13.1, "状態と知らせの組"): a
+/// progress, a meter, and buttons that change the progress's value and state and the meter's value, with a line of text that says
+/// each; then an informational info bar and one with an error, each with a button that opens it; then buttons that show toasts, so
+/// that what a screen reader reads can be compared. The looks are plain boxes until the Fluent looks of row B6's sixth PR.
 /// </summary>
 public static class StatusApp
 {
@@ -17,7 +18,8 @@ public static class StatusApp
     private static readonly Color[] Regions = [Color.FromRgb(0x107C10), Color.FromRgb(0xF7630C), Color.FromRgb(0xC50F1F)];
 
     /// <summary>
-    /// Makes the root: the line of the values, the progress and its buttons, then the meter and its buttons.
+    /// Makes the root: the line of the values, the progress and its buttons, the meter and its buttons, the info bars and the
+    /// buttons that open them, then the buttons that show toasts at the window's bottom right.
     /// </summary>
     /// <returns>The column.</returns>
     public static Element Root()
@@ -25,6 +27,9 @@ public static class StatusApp
         var progress = Signal.Create<double?>(0.3);
         var state = Signal.Create(ProgressState.Normal);
         var disk = Signal.Create(40.0);
+        var saved = Signal.Create(false);
+        var offline = Signal.Create(false);
+        ToastHost toasts = Toasts.Use(new ToastHostOptions { Panel = ToastLook });
 
         return Column(
                 Text(
@@ -64,6 +69,33 @@ public static class StatusApp
                         Fluent.Button(Text("-10 GB"), () => disk.Set(Math.Max(disk.Get() - 10, 0))),
                         Fluent.Button(Text("+10 GB"), () => disk.Set(Math.Min(disk.Get() + 10, 100)))
                     )
+                    .Gap(8),
+                Row(Fluent.Button(Text("Show info"), () => saved.Set(true)), Fluent.Button(Text("Show error"), () => offline.Set(true))).Gap(8),
+                Primitive.InfoBar(
+                    saved,
+                    new InfoBarContent("Saved")
+                    {
+                        Message = "All files are on the disk.",
+                        Action = () => Fluent.Button(Text("Open folder"), static () => { }),
+                    },
+                    new InfoBarOptions { Panel = InfoBarLook }
+                ),
+                Primitive.InfoBar(
+                    offline,
+                    new InfoBarContent("Offline") { Message = "Check the cable.", Severity = InfoSeverity.Error },
+                    new InfoBarOptions { Panel = InfoBarLook }
+                ),
+                Row(
+                        Fluent.Button(Text("Toast"), () => toasts.Show(new ToastRequest("Copied") { Message = "The link is on the clipboard." })),
+                        Fluent.Button(Text("Error toast"), () =>
+                            toasts.Show(new ToastRequest("Not sent") { Message = "The server did not answer.", Severity = InfoSeverity.Error })
+                        ),
+                        Fluent.Button(Text("Toast with action"), () =>
+                            toasts.Show(
+                                new ToastRequest("Deleted") { Message = "3 files were deleted.", Action = new ToastAction("Undo", static () => { }) }
+                            )
+                        )
+                    )
                     .Gap(8)
             )
             .Padding(24)
@@ -74,6 +106,41 @@ public static class StatusApp
     private static Element ProgressLook(ProgressView view) => new ProgressBar(view).Element;
 
     private static Element MeterLook(MeterView view) => new MeterBar(view).Element;
+
+    // A row of 400 wide on a pale box: the title, the message, the action, and a close button of 24 × 24 drawn as a gray square.
+    private static Element InfoBarLook(InfoBarParts parts)
+    {
+        List<Element> row = [parts.Title];
+        foreach (Element? part in new[] { parts.Message, parts.Action })
+        {
+            if (part is { } given)
+            {
+                row.Add(given);
+            }
+        }
+
+        if (parts.CloseButton is { } close)
+        {
+            row.Add(
+                close
+                    .Width(24)
+                    .Height(24)
+                    .Draw(static (context, box) => context.FillRect(box.X + 6, box.Y + 6, box.Width - 12, box.Height - 12, Track))
+            );
+        }
+
+        Color back = parts.Severity == InfoSeverity.Error ? Color.FromRgb(0xFDE7E9) : Color.FromRgb(0xEBF3FC);
+        return Row([.. row])
+            .Width(400)
+            .Padding(8)
+            .Gap(8)
+            .AlignItems(AlignItems.Center)
+            .Draw((context, box) => context.FillRect(box.X, box.Y, box.Width, box.Height, back));
+    }
+
+    // A toast as the info bar's row: the parts are the same but for the close button, which a toast always has.
+    private static Element ToastLook(ToastParts parts) =>
+        InfoBarLook(new InfoBarParts(parts.Title, parts.Message, parts.Action, parts.CloseButton, parts.Severity)).Margin(16);
 
     // A bar of 240 × 6: the value's share filled, or a third of the bar that slides with the phase while indeterminate. An effect reads
     // the view and swaps the bar's draw function between two made once, so that the bar is drawn again (a signal read inside a draw

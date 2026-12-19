@@ -72,6 +72,8 @@
   "@licensesPageTitle": {"x-xylem-flutter": "material"},
   "showMenuTooltip": "مینیو دکھائیں",
   "@showMenuTooltip": {"x-xylem-flutter": "material"},
+  "moreButtonTooltip": "مزید",
+  "@moreButtonTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "بند کریں",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "previousMonthTooltip": "پچھلا مہینہ",
@@ -97,5 +99,9 @@
   "invalidDateFormatLabel": "غلط فارمیٹ۔",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "غلط رینج۔",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "backButtonTooltip": "پیچھے",
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "نیویگیشن مینیو",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

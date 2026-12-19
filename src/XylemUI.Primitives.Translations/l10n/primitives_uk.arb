@@ -72,6 +72,8 @@
   "@licensesPageTitle": {"x-xylem-flutter": "material"},
   "showMenuTooltip": "Показати меню",
   "@showMenuTooltip": {"x-xylem-flutter": "material"},
+  "moreButtonTooltip": "Інші",
+  "@moreButtonTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "Закрити",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "previousMonthTooltip": "Попередній місяць",
@@ -97,5 +99,9 @@
   "invalidDateFormatLabel": "Недійсний формат.",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "Недійсний діапазон.",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "backButtonTooltip": "Назад",
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "Меню навігації",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

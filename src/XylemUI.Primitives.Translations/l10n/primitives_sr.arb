@@ -72,6 +72,8 @@
   "@licensesPageTitle": {"x-xylem-flutter": "material"},
   "showMenuTooltip": "Прикажи мени",
   "@showMenuTooltip": {"x-xylem-flutter": "material"},
+  "moreButtonTooltip": "Још",
+  "@moreButtonTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "Затвори",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "previousMonthTooltip": "Претходни месец",
@@ -97,5 +99,9 @@
   "invalidDateFormatLabel": "Формат је неважећи.",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "Период је неважећи.",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "backButtonTooltip": "Назад",
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "Мени за навигацију",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

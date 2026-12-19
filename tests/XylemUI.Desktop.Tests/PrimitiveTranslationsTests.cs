@@ -129,6 +129,62 @@ public sealed class PrimitiveTranslationsTests
     }
 
     /// <summary>
+    /// A back button is named, and its tooltip reads, in the window's language (design §13.1, "ページの積み重ね", "a11y" and "戻るボタン"):
+    /// Flutter's Japanese in a window in ja, and Back again when the window's locale becomes English.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - This test app, which declares ja; a headless app that supports ja and en, with the OS's locales ja, holding a page stack of
+    ///   the pages "a" and "b", each a 40 × 20 back button; "b"'s can go back (a button that cannot takes no pointer, so it shows
+    ///   no tooltip).
+    ///
+    /// Steps:
+    /// - Read "b"'s button's name; move the pointer onto it, pump 400 ms, read the tooltip's text, move the pointer away and settle.
+    ///   Set the OS's locales to en, pump, and do the same again.
+    ///
+    /// Expected:
+    /// - 戻る and 戻る (Flutter's material_ja.arb); Back and Back.
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task BackButton_IsNamedAndTippedInTheWindowsLanguage()
+    {
+        Element button = default;
+        string[] pages = ["a", "b"];
+        await using HeadlessApp app = await HeadlessApp.StartAsync(
+            () =>
+                Column(
+                        Primitive.PageStack(
+                            Signal.Create<IReadOnlyList<string>>(pages),
+                            static s => s,
+                            _ => button = Primitive.BackButton(Box().Width(40).Height(20))
+                        )
+                    )
+                    .AlignItems(AlignItems.Start),
+            new HeadlessOptions { SupportedLocales = [CldrLocales.Ja, CldrLocales.En], SystemLocales = ["ja"] }
+        );
+        _ = app.PumpAndSettle();
+        (string? Name, string Tip) Read()
+        {
+            string? name = app.AccessibilityOf(button).Name;
+            (int x, int y) = app.CenterOf(button);
+            app.Pointer.Move(x, y);
+            app.Pump(TimeSpan.FromMilliseconds(400));
+            string tip = TextOf(app, Assert.Single(app.Popups).Node);
+            app.Pointer.Move(700, 500);
+            _ = app.PumpAndSettle();
+            return (name, tip);
+        }
+
+        (string? Name, string Tip) japanese = Read();
+        app.SetSystemLocales(["en"]);
+        _ = app.PumpAndSettle();
+
+        Assert.Equal(("戻る", "戻る"), japanese);
+        Assert.Equal(("Back", "Back"), Read());
+    }
+
+    /// <summary>
     /// A declared locale with a region finds its bundle by its likely script (design §4.11, "アセンブリをまたぐ辞書"): zh-HK and zh-MO
     /// the zh_Hant bundle, zh-TW its own, fr-CA its own over fr's.
     /// </summary>
@@ -201,24 +257,25 @@ public sealed class PrimitiveTranslationsTests
 
     /// <summary>
     /// Flutter's Pashto copies the English for text it has not translated: those keys are listed as untranslated, with the keys
-    /// Flutter has no text for; the title bar's close button and the split button's "Show menu", which Flutter's Pashto translates,
-    /// are not.
+    /// Flutter has no text for; the title bar's close button, the split button's "Show menu", and the back button's name, which
+    /// Flutter's Pashto translates, are not.
     /// </summary>
     /// <remarks>
     /// Preconditions:
-    /// - This test app, which declares ps; Flutter 3.47.8's material_ps.arb has the English for 30 of the keys the template
+    /// - This test app, which declares ps; Flutter 3.47.8's material_ps.arb has the English for 31 of the keys the template
     ///   takes from it, no text for selectYearSemanticsLabel, and Pashto for closeButtonLabel, the four words of the dialogs (OK,
     ///   Cancel, Dialog, Alert), the about dialog's title and its two words of the licenses, the calendar's previousMonthTooltip and
-    ///   nextMonthTooltip, and showMenuTooltip; its currentDateLabel is "Date of today", not the template's "Today", its
-    ///   datePickerHelpText "SELECT DATE", not "Select date", and its timePickerDialHelpText "SELECT TIME", not "Select time", so each
-    ///   is taken as a text of its own.
+    ///   nextMonthTooltip, showMenuTooltip, drawerLabel, and backButtonTooltip; its currentDateLabel is "Date of today", not the
+    ///   template's "Today", its datePickerHelpText "SELECT DATE", not "Select date", and its timePickerDialHelpText "SELECT TIME",
+    ///   not "Select time", so each is taken as a text of its own.
     ///
     /// Steps:
     /// - Read the untranslated keys of ps.
     ///
     /// Expected:
-    /// - Every key of the template, primitives_en.arb, in its order, but the fourteen translated keys: 92 keys (Flutter's Pashto has
-    ///   the English for the segmented field's hour and minute and the date fields' errors of a format and of a range too).
+    /// - Every key of the template, primitives_en.arb, in its order, but the sixteen translated keys: 93 keys (Flutter's Pashto has
+    ///   the English for the segmented field's hour and minute, the date fields' errors of a format and of a range, and the "More"
+    ///   button's moreButtonTooltip too).
     /// </remarks>
     [Fact]
     public void Pashto_ListsTheCopiesOfTheEnglishAsUntranslated()
@@ -241,6 +298,8 @@ public sealed class PrimitiveTranslationsTests
             "datePickerHelpText",
             "timePickerDialHelpText",
             "showMenuTooltip",
+            "backButtonTooltip",
+            "drawerLabel",
         ];
         string[] expected =
         [
@@ -249,7 +308,7 @@ public sealed class PrimitiveTranslationsTests
 
         IReadOnlyList<string> keys = PrimitiveStrings.UntranslatedFor(Locale.Parse("ps"));
 
-        Assert.Equal(92, expected.Length);
+        Assert.Equal(93, expected.Length);
         Assert.Equal(expected, keys);
     }
 
@@ -408,5 +467,26 @@ public sealed class PrimitiveTranslationsTests
         ) { }
 
         return strings;
+    }
+
+    // The text of the leaves under a node, in order, with a space between them; empty leaves left out.
+    private static string TextOf(HeadlessApp app, NodeHandle node)
+    {
+        var parts = new List<string>();
+        void Walk(NodeHandle at)
+        {
+            if (app.Tree.Nodes.GetRef(at).Text?.Text.ToString() is { Length: > 0 } text)
+            {
+                parts.Add(text);
+            }
+
+            for (NodeHandle child = app.Tree.Nodes.GetRef(at).FirstChild; !child.IsNone; child = app.Tree.Nodes.GetRef(child).NextSibling)
+            {
+                Walk(child);
+            }
+        }
+
+        Walk(node);
+        return string.Join(" ", parts);
     }
 }

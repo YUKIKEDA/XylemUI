@@ -72,6 +72,8 @@
   "@licensesPageTitle": {"x-xylem-flutter": "material"},
   "showMenuTooltip": "Menyunu göstərin",
   "@showMenuTooltip": {"x-xylem-flutter": "material"},
+  "moreButtonTooltip": "Daha çox",
+  "@moreButtonTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "Bağlayın",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "previousMonthTooltip": "Keçən ay",
@@ -97,5 +99,9 @@
   "invalidDateFormatLabel": "Yanlış format.",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "Yanlış aralıq.",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "backButtonTooltip": "Geri",
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "Naviqasiya menyusu",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

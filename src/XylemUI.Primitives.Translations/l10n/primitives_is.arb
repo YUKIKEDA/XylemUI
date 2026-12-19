@@ -72,6 +72,8 @@
   "@licensesPageTitle": {"x-xylem-flutter": "material"},
   "showMenuTooltip": "Sýna valmynd",
   "@showMenuTooltip": {"x-xylem-flutter": "material"},
+  "moreButtonTooltip": "Meira",
+  "@moreButtonTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "Loka",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "previousMonthTooltip": "Fyrri mánuður",
@@ -97,5 +99,9 @@
   "invalidDateFormatLabel": "Ógilt snið.",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "Ógilt svið.",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "backButtonTooltip": "Til baka",
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "Yfirlitsvalmynd",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

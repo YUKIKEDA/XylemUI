@@ -1,2 +1,6 @@
 T:System.Diagnostics.Process;Open through the platform host (ShellExecuteExW on Windows, design §6.0): Process adds about 286 KB to a NativeAOT binary (.cursor/rules/aot.mdc)
 T:System.Diagnostics.ProcessStartInfo;Open through the platform host (ShellExecuteExW on Windows, design §6.0): Process adds about 286 KB to a NativeAOT binary (.cursor/rules/aot.mdc)
+M:System.Type.IsSubclassOf(System.Type);Cast an instance or an empty array (`x is T`, `T[]`) instead: on NativeAOT it reads Type.BaseType and keeps the runtime type loader, about 175 KB (Issue #1406, .cursor/rules/aot.mdc)
+M:System.Type.IsAssignableFrom(System.Type);Cast an instance or an empty array (`x is T`, `T[]`) instead: on NativeAOT it keeps the runtime type loader, about 175 KB (Issue #1406, .cursor/rules/aot.mdc)
+M:System.Type.IsAssignableTo(System.Type);Cast an instance or an empty array (`x is T`, `T[]`) instead: it calls IsAssignableFrom, which on NativeAOT keeps the runtime type loader, about 175 KB (Issue #1406, .cursor/rules/aot.mdc)
+P:System.Type.BaseType;On NativeAOT it resolves the type through reflection and keeps the runtime type loader, about 175 KB (Issue #1406, .cursor/rules/aot.mdc)

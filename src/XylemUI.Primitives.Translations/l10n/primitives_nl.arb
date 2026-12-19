@@ -72,6 +72,8 @@
   "@licensesPageTitle": {"x-xylem-flutter": "material"},
   "showMenuTooltip": "Menu tonen",
   "@showMenuTooltip": {"x-xylem-flutter": "material"},
+  "moreButtonTooltip": "Meer",
+  "@moreButtonTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "Sluiten",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "previousMonthTooltip": "Vorige maand",
@@ -97,5 +99,9 @@
   "invalidDateFormatLabel": "Ongeldige indeling.",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "Ongeldige periode.",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "backButtonTooltip": "Terug",
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "Navigatiemenu",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

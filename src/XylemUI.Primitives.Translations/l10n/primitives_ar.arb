@@ -72,6 +72,8 @@
   "@licensesPageTitle": {"x-xylem-flutter": "material"},
   "showMenuTooltip": "عرض القائمة",
   "@showMenuTooltip": {"x-xylem-flutter": "material"},
+  "moreButtonTooltip": "المزيد",
+  "@moreButtonTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "الإغلاق",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "previousMonthTooltip": "الشهر السابق",
@@ -97,5 +99,9 @@
   "invalidDateFormatLabel": "التنسيق غير صالح.",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "النطاق غير صالح.",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "backButtonTooltip": "رجوع",
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "قائمة تنقل",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

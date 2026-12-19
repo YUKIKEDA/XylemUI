@@ -72,6 +72,8 @@
   "@licensesPageTitle": {"x-xylem-flutter": "material"},
   "showMenuTooltip": "Shfaq menynë",
   "@showMenuTooltip": {"x-xylem-flutter": "material"},
+  "moreButtonTooltip": "Më shumë",
+  "@moreButtonTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "Mbyll",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "previousMonthTooltip": "Muaji i mëparshëm",
@@ -97,5 +99,9 @@
   "invalidDateFormatLabel": "Format i pavlefshëm.",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "Gamë e pavlefshme.",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "backButtonTooltip": "Prapa",
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "Menyja e navigimit",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

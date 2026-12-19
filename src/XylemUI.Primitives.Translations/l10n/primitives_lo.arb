@@ -72,6 +72,8 @@
   "@licensesPageTitle": {"x-xylem-flutter": "material"},
   "showMenuTooltip": "ສະແດງເມນູ",
   "@showMenuTooltip": {"x-xylem-flutter": "material"},
+  "moreButtonTooltip": "ເພີ່ມເຕີມ",
+  "@moreButtonTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "ປິດ",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "previousMonthTooltip": "ເດືອນແລ້ວ",
@@ -97,5 +99,9 @@
   "invalidDateFormatLabel": "ຮູບແບບບໍ່ຖືກຕ້ອງ.",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "ໄລຍະບໍ່ຖືກຕ້ອງ.",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "backButtonTooltip": "ກັບຄືນ",
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "ເມນູນຳທາງ",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }

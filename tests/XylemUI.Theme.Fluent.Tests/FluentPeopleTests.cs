@@ -313,6 +313,7 @@ public sealed class FluentPeopleTests
     /// </summary>
     /// <remarks>
     /// Preconditions:
+    /// - The tests' UI thread, where a glyph is read: the first read registers its font, which checks the thread.
     /// - The light theme's colors.
     ///
     /// Steps:
@@ -323,7 +324,7 @@ public sealed class FluentPeopleTests
     /// - The rows of usePresenceBadge.tsx's iconMap and of the style's colors; the 10 glyph for tiny and extra small, 12 small, 16
     ///   medium, 20 large and extra large.
     /// </remarks>
-    [Fact]
+    [UiFact]
     public void PresenceGlyph_EachPresence_IsFluents()
     {
         FluentColors c = FluentTheme.Create(ThemeVariant.Light, Density.Standard, null).Colors;

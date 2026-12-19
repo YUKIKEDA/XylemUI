@@ -866,6 +866,8 @@ internal static class ThemeFollowCost
 
         public KeyboardRepeat KeyboardRepeat => KeyboardRepeat.Default;
 
+        public TimeSpan MessageDuration => IPlatformSettings.DefaultMessageDuration;
+
         public bool AutoHideScrollBars => true;
 
         public void SetAppearance(SystemAppearance value)

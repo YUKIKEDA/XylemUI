@@ -35,6 +35,12 @@ public sealed class ScrollState : IScrollable
     public IReadOnlySignal<Size> Viewport => _viewport;
 
     /// <summary>
+    /// Gets or sets where a virtualized list's last layout put its rows across, from the start of the viewport: the box's left
+    /// padding. The layout writes it; the columns of the rows publish it after the layout pass (<see cref="VirtualColumns"/>).
+    /// </summary>
+    internal float RowsStartX { get; set; }
+
+    /// <summary>
     /// Occurs after an input or the app moved the position, with what moved it (design §13.1, "The scroll group"); a scroll bar that
     /// hides shows itself on it. It is not raised when the position did not change, nor when a layout kept the position in a range
     /// that shrank. Raising it allocates nothing.

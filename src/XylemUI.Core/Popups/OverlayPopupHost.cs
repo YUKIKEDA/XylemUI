@@ -616,6 +616,19 @@ internal sealed class OverlayPopupHost(UiTree tree) : IPopupHost
         }
     }
 
+    /// <summary>
+    /// Returns whether a modal popup that is not leaving is in front of a popup: a popup that takes no focus, opened against a node
+    /// outside the top modal popup, is put behind it (design §7.3, "Layers"), and a toast's time stops there (design §13.1, "Toast").
+    /// A computation that reads it after <see cref="ActionDispatch.TrackPopups"/> runs again when a popup opens or starts to leave.
+    /// </summary>
+    /// <param name="popup">The popup.</param>
+    /// <returns>Whether a modal popup is in front of it; <see langword="false"/> for a popup that is not open.</returns>
+    public bool IsBehindModal(PopupHandle popup)
+    {
+        int index = _open.IndexOf(popup);
+        return index >= 0 && TopModalBelow(_open.Count) is int modal && modal > index;
+    }
+
     // The index of the top modal popup that is not leaving below an index, or null.
     private int? TopModalBelow(int end)
     {

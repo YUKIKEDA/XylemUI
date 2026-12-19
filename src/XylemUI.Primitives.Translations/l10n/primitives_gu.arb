@@ -72,6 +72,8 @@
   "@licensesPageTitle": {"x-xylem-flutter": "material"},
   "showMenuTooltip": "મેનૂ બતાવો",
   "@showMenuTooltip": {"x-xylem-flutter": "material"},
+  "moreButtonTooltip": "વધુ",
+  "@moreButtonTooltip": {"x-xylem-flutter": "material"},
   "closeButtonLabel": "બંધ કરો",
   "@closeButtonLabel": {"x-xylem-flutter": "material"},
   "previousMonthTooltip": "પાછલો મહિનો",
@@ -97,5 +99,9 @@
   "invalidDateFormatLabel": "અમાન્ય ફોર્મેટ.",
   "@invalidDateFormatLabel": {"x-xylem-flutter": "material"},
   "invalidDateRangeLabel": "અમાન્ય રેંજ.",
-  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"}
+  "@invalidDateRangeLabel": {"x-xylem-flutter": "material"},
+  "backButtonTooltip": "પાછળ",
+  "@backButtonTooltip": {"x-xylem-flutter": "material"},
+  "drawerLabel": "નૅવિગેશન મેનૂ",
+  "@drawerLabel": {"x-xylem-flutter": "material"}
 }
