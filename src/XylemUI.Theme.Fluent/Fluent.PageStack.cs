@@ -9,8 +9,9 @@ public static partial class Fluent
     // WinUI's EntranceNavigationTransitionInfo, the Frame's default (microsoft-ui-xaml 3f2cbed9, dxaml/phone/lib/ThemeTransitions.cpp
     // lines 3179 to 3186): the page that enters slides 140 up over 300 ms along (0.1, 0.9, 0.2, 1) going on, and fades in over the
     // same going back; these are Fluent 2's durationSlow and curveDecelerateMax. Its 150 ms of the leaving page and of the entering
-    // page's wait are not copied: a ShowMotion has one duration, so the page shown leaves along the same motion run backward before
-    // the new page enters, and a page taken off leaves at once (question 17).
+    // page's wait are not copied yet: a ShowMotion has one duration, so the page shown leaves along the same motion run backward
+    // before the new page enters, and a page taken off leaves at once (question 17). Row NS1's next PR copies them (PR #1409,
+    // question 5).
     private static readonly ShowMotion PushMotion = ShowMotion.FadeSlide(0, 140, FluentMotion.DurationSlow, FluentMotion.CurveDecelerateMax);
     private static readonly ShowMotion PopMotion = ShowMotion.Fade(FluentMotion.DurationSlow, FluentMotion.CurveDecelerateMax);
     private static readonly PageStackOptions Motions = new() { PushMotion = PushMotion, PopMotion = PopMotion };
