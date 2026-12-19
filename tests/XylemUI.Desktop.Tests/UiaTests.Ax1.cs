@@ -15,7 +15,6 @@ public sealed unsafe partial class UiaTests
     private const int LiveSettingId = 30135;
     private const int LevelId = 30154;
     private const int FullDescriptionId = 30159;
-    private const int LiveRegionChangedEventId = 20024;
     private const int AriaPropertiesId = 30102;
     private const int ControllerForId = 30104;
 
@@ -755,22 +754,17 @@ public sealed unsafe partial class UiaTests
     /// <remarks>
     /// Preconditions:
     /// - A hidden window "UIA live event" with a Status holding a text from a signal "Saving"; a client listening for
-    ///   LiveRegionChanged (20024), which the managed client must know by its id.
+    ///   LiveRegionChanged.
     ///
     /// Steps:
     /// - Set the signal to "Saved" and run the accessibility stage; run the loop until the client got an event.
     ///
     /// Expected:
-    /// - An event. Skipped, naming the reason, when the managed client does not know the event's id: then a screen reader checks it.
+    /// - An event.
     /// </remarks>
     [Fact]
     public void StatusTextChange_RaisesLiveRegionChanged()
     {
-        if (AutomationEvent.LookupById(LiveRegionChangedEventId) is null)
-        {
-            Assert.Skip("UIAutomationClient's managed classes do not know LiveRegionChanged (20024); a screen reader checks the event.");
-        }
-
         ui.Invoke(() =>
         {
             Signal<string> text = Signal.Create("Saving");
@@ -794,7 +788,7 @@ public sealed unsafe partial class UiaTests
                         }
                     );
                     Automation.AddAutomationEventHandler(
-                        AutomationEvent.LookupById(LiveRegionChangedEventId),
+                        AutomationElementIdentifiers.LiveRegionChangedEvent,
                         AutomationElement.FromHandle((nint)hwnd),
                         TreeScope.Subtree,
                         handler
