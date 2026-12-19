@@ -300,7 +300,7 @@ public sealed class SampleSpeechTests
         log.AssertSaid(profile, "Profile タブ 選択 2の4");
         log.AssertSaid(account, "Account タブ 完了 1の4");
         log.AssertSaid(review, "Review タブ エラー 3の4");
-        log.AssertSaidStart(splitter, "Right 区切り ");
+        log.AssertSaid(splitter, "Right 区切り 50");
         Assert.NotEmpty(log[splitterLeft]);
         log.AssertSaid(expander, "Advanced options ボタン 折りたたみ");
         log.AssertSaid(expanded, "展開");
@@ -397,10 +397,10 @@ public sealed class SampleSpeechTests
         log.AssertSaid(italic, "Italic トグルボタン 押されていません");
         log.AssertSaid(more, "その他 ボタン 折りたたみ");
         log.AssertSaid(wrapped, "Cut ボタン");
-        log.AssertSaidStart(share, "Share");
-        log.AssertSaidStart(delete, "Delete");
-        log.AssertSaidStart(wordWrap, "Word wrap");
-        log.AssertSaidStart(settings, "Settings");
+        log.AssertSaid(share, "Share メニュー項目 1の4");
+        log.AssertSaid(delete, "Delete メニュー項目 2の4");
+        log.AssertSaid(wordWrap, "Word wrap メニュー項目 チェックなし 3の4");
+        log.AssertSaid(settings, "Settings メニュー項目 4の4");
         log.AssertSaid(closed, "その他 ボタン 折りたたみ");
     }
 
@@ -632,8 +632,7 @@ public sealed class SampleSpeechTests
     /// - Flyout opens a dialog that reads "Saved to the cloud." with the focus on "Open folder"; Escape gives the collapsed Flyout
     ///   back. Remove opens one that reads "Remove the item?" with the buttons Remove and Cancel; Escape gives Remove back.
     /// - The hover card opens beside the focused button, and reads "Ada Lovelace" and "Mathematician".
-    /// - The name of the flyout's and the popconfirm's dialog (now "ダイアログ ダイアログ") is #1443's: only the end of the utterance is
-    ///   checked.
+    /// - The flyout's and the popconfirm's dialogs are named by their anchors, "Flyout" and "Remove" (PR #1443).
     /// </remarks>
     [Fact]
     public void Dialogs_OpeningTheFlyoutsAndTheHoverCard_ReadsTheirContent()
@@ -657,15 +656,71 @@ public sealed class SampleSpeechTests
 
         SpeechLog log = NvdaRun.Run("Dialogs", keys.Text);
 
-        log.AssertSaidEnd(flyout, "ダイアログ Saved to the cloud.");
+        log.AssertSaid(flyout, "Flyout ダイアログ Saved to the cloud.");
         log.AssertSaid(flyout, "Open folder ボタン");
         log.AssertSaid(flyoutClosed, "Flyout ボタン 折りたたみ");
-        log.AssertSaidEnd(remove, "ダイアログ Remove the item?");
+        log.AssertSaid(remove, "Remove ダイアログ Remove the item?");
         log.AssertSaid(remove, "Remove ボタン");
         log.AssertSaid(cancel, "Cancel ボタン");
         log.AssertSaid(removeClosed, "Remove ボタン 折りたたみ");
         log.AssertSaid(ada - 1, "Ada Lovelace ボタン");
         log.AssertSaid(name, "Ada Lovelace");
         log.AssertSaid(title, "Mathematician");
+    }
+
+    /// <summary>
+    /// Row B11's people parts (PR #1424's checklist): an avatar is an image named by the name, the presence, and the activity, and
+    /// its name follows the presence; an avatar group's "+N" button opens a list of the other people.
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - samples/People: the avatar "Mona Kane" available and active, a presence badge of do not disturb, the persona "Kat
+    ///   Larrson" away, and a spread avatar group of seven people.
+    ///
+    /// Steps:
+    /// - Tab to Available; read its parent and the objects before and after the parent (NVDA+Shift+Up, Left, and Right).
+    /// - Tab to Busy and press Enter; read the avatar again.
+    /// - Tab to the group's "+N" button and press Enter; Down in the list; Escape.
+    ///
+    /// Expected:
+    /// - The avatar is read "Mona Kane 連絡可能 アクティブ", the badge "応答不可", the persona "Kat Larrson 退席中"; after Busy, the
+    ///   avatar is read "Mona Kane 取り込み中 アクティブ".
+    /// - The "+N" button is "さらに 3 人を表示", collapsed; Enter opens the list "残りの項目" at Kat Larrson, and Down reads Ada
+    ///   Lovelace; Escape gives the collapsed button back.
+    /// </remarks>
+    [Fact]
+    public void People_WalkedWithTheKeys_ReadsTheAvatarsAndTheGroup()
+    {
+        var keys = new KeySteps();
+        int available = keys.Add("tab");
+        _ = keys.Add("nvda+shift+up");
+        int avatar = keys.Add("nvda+shift+left");
+        _ = keys.Add("nvda+shift+right");
+        int badge = keys.Add("nvda+shift+right");
+        int persona = keys.Add("nvda+shift+right");
+        int busy = keys.Add("tab");
+        _ = keys.Add("enter");
+        _ = keys.Add("nvda+shift+up");
+        int busyAvatar = keys.Add("nvda+shift+left");
+        int more = keys.Add("tab", 4);
+        int list = keys.Add("enter");
+        _ = keys.Add("wait:600");
+        int ada = keys.Add("down");
+        int closed = keys.Add("escape");
+        _ = keys.Add("wait:600");
+
+        SpeechLog log = NvdaRun.Run("People", keys.Text);
+
+        log.AssertSaid(available, "Available ボタン");
+        log.AssertSaid(avatar, "Mona Kane 連絡可能 アクティブ グラフィック");
+        log.AssertSaid(badge, "応答不可 グラフィック");
+        log.AssertSaid(persona, "Kat Larrson 退席中 グラフィック");
+        log.AssertSaid(busy, "Busy ボタン");
+        log.AssertSaid(busyAvatar, "Mona Kane 取り込み中 アクティブ グラフィック");
+        log.AssertSaid(more, "さらに 3 人を表示 ボタン 折りたたみ");
+        log.AssertSaid(list, "残りの項目 ダイアログ");
+        log.AssertSaid(list, "Kat Larrson 1の3");
+        log.AssertSaid(ada, "Ada Lovelace 2の3");
+        log.AssertSaid(closed, "さらに 3 人を表示 ボタン 折りたたみ");
     }
 }

@@ -201,7 +201,7 @@ internal static partial class NvdaRun
             {
                 if (ForegroundProcess() != (uint)app.Id)
                 {
-                    lost = $"{sample} lost the foreground before step {i + 1} ({parsed[i]}): {ForegroundName()} took it.";
+                    lost = $"{sample} lost the foreground before step {i + 1} ({parsed[i]}) to another window.";
                     break;
                 }
 
@@ -218,7 +218,7 @@ internal static partial class NvdaRun
 
             if (lost is null && ForegroundProcess() != (uint)app.Id)
             {
-                lost = $"{sample} lost the foreground after the last step: {ForegroundName()} took it.";
+                lost = $"{sample} lost the foreground to another window after the last step.";
             }
         }
         catch (Exception exception)
@@ -413,27 +413,6 @@ internal static partial class NvdaRun
         input.ki.wScan = (ushort)MapVirtualKeyW(key, MAPVK_VK_TO_VSC);
         input.ki.dwFlags = (up ? KEYEVENTF_KEYUP : 0u) | (IsExtended(key) ? KEYEVENTF_EXTENDEDKEY : 0u);
         return input;
-    }
-
-    // The foreground window's process and title, for the message of a run that lost it.
-    private static unsafe string ForegroundName()
-    {
-        HWND window = GetForegroundWindow();
-        char* title = stackalloc char[256];
-        int length = GetWindowTextW(window, title, 256);
-        uint process = ForegroundProcess();
-        string name;
-        try
-        {
-            using Process owner = Process.GetProcessById((int)process);
-            name = owner.ProcessName;
-        }
-        catch (ArgumentException)
-        {
-            name = "process " + process;
-        }
-
-        return $"{name} (\"{new string(title, 0, length)}\")";
     }
 
     private static unsafe uint ForegroundProcess()

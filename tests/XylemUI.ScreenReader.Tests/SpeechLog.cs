@@ -94,32 +94,6 @@ internal sealed partial class SpeechLog
     }
 
     /// <summary>
-    /// Fails unless an utterance after the step ends with the text: for an utterance whose start another Issue changes.
-    /// </summary>
-    /// <param name="step">The step's number, from 1; 0 for the start.</param>
-    /// <param name="end">The end of the utterance.</param>
-    public void AssertSaidEnd(int step, string end)
-    {
-        if (!_speech[step].Exists(said => said.EndsWith(end, StringComparison.Ordinal)))
-        {
-            Fail($"After step {step} ({StepName(step)}) of {_sample}, NVDA said nothing that ends with \"{end}\".");
-        }
-    }
-
-    /// <summary>
-    /// Fails unless an utterance after the step starts with the text: for an utterance whose end is the sample's own changing text.
-    /// </summary>
-    /// <param name="step">The step's number, from 1; 0 for the start.</param>
-    /// <param name="start">The start of the utterance.</param>
-    public void AssertSaidStart(int step, string start)
-    {
-        if (!_speech[step].Exists(said => said.StartsWith(start, StringComparison.Ordinal)))
-        {
-            Fail($"After step {step} ({StepName(step)}) of {_sample}, NVDA said nothing that starts with \"{start}\".");
-        }
-    }
-
-    /// <summary>
     /// Fails when an utterance after the step holds the text.
     /// </summary>
     /// <param name="step">The step's number, from 1; 0 for the start.</param>
@@ -249,6 +223,14 @@ internal sealed partial class SpeechLog
             {
                 _sampleEvent = framework.Groups[1].Value == "XylemUI";
             }
+        }
+
+        // A key that the test sent, while the sample held the foreground: what NVDA speaks for it is the sample's until another
+        // process's event comes. Object navigation moves through the sample with no event; on 2026-12-20 its speech counted as the
+        // last event's, of another window.
+        if (entry.StartsWith("Input: ", StringComparison.Ordinal))
+        {
+            _sampleEvent = true;
         }
 
         bool sample = _sampleEvent != false;
