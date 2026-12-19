@@ -23,14 +23,15 @@ public sealed partial class UiaTests
     ///
     /// Steps:
     /// - On the client's thread, read the back button's control type, name, and whether it is enabled, and the control types and
-    ///   names of the buttons; focus Next and invoke it; wait until the focus is on another element than Next and the window (on
-    ///   which UIA puts it while the page leaves), and read its name and the back button's enabled state; invoke the back button;
-    ///   wait until the focus moves again the same way, and read its name. Write the lines with
-    ///   each element's localized control type to the test's output, for the words of the Narrator check.
+    ///   names of the buttons; focus Next and invoke it; wait until the focus leaves Next, and read the name of the element it
+    ///   lands on first and the back button's enabled state; invoke the back button; wait until the focus leaves that element, and
+    ///   read the name of the element it lands on first. Write the lines with each element's localized control type to the test's
+    ///   output, for the words of the Narrator check.
     ///
     /// Expected:
-    /// - The back button a Button "戻る", disabled; the buttons "Button of page 1" and "Next"; after Next, the focus on "Button of
-    ///   page 2" and the back button enabled; after going back, the focus on "Next".
+    /// - The back button a Button "戻る", disabled; the buttons "Button of page 1" and "Next"; after Next, the focus at once on
+    ///   "Button of page 2", not on the window while the page leaves, and the back button enabled; after going back, the focus at
+    ///   once on "Next".
     /// </remarks>
     [Fact]
     public void PageStack_InJapanese_IsReadByUiaAsNarratorGetsIt()
@@ -67,15 +68,15 @@ public sealed partial class UiaTests
                             }),
                         ];
 
-                    // The name of the element the focus lands on next, other than the one before it and the window: while the page
-                    // shown leaves, its node has given up the focus, and UIA reports the window.
+                    // The name of the first element the focus lands on after the one before it: the invoke runs on the window's
+                    // thread after it returns, so the focus is read until it moves.
                     string FocusAfter(string before)
                     {
                         var clock = Stopwatch.StartNew();
                         while (clock.Elapsed < TimeSpan.FromSeconds(10))
                         {
                             string name = AutomationElement.FocusedElement.Current.Name;
-                            if (name != before && name != "UIA page stack")
+                            if (name != before)
                             {
                                 return name;
                             }
