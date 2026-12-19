@@ -3348,3 +3348,12 @@ Rejected:
   - 矢印をパスで描く（同梱のアイコンの字形で足りる。問い 5）
   - 測ることの 2 の超過（+5.3 µs、6.6 %）を消すため、矢印を角を丸めた三角の図形で描く（問い 5 の決定と、矢印を字形で描く WinUI の `ScrollBar_themeresources.xaml` 186・258 行目から外れる。問い 6。2026-12-13 にオーナーが (a) の「字形のまま、超過は説明した値とし、行 R12 に分ける」に決定、[Issue #1310 のコメント 7671918619](https://github.com/YUKIKEDA/XylemUI/issues/1310#issuecomment-7671918619)）
   - 字形を 1 度だけ並べ、毎フレームは `DrawingContext.GlyphRun` で描く形に `GlyphText` を変える（減るのは約 1 µs の見込みで 5 % を下回るか分からず、チェックボックスと評価の golden がずれるおそれがある。同じ決定）
+
+Decision（行 R14、つまみの長さを描く段の値にする。2026-12-19 にオーナーが問い 1・2 とも推奨の案を選んで決定。記録は [Issue #1419 のコメント 7860085322](https://github.com/YUKIKEDA/XylemUI/issues/1419#issuecomment-7860085322)）:
+  つまみの長さは layout で決めない。Core に internal の口 `UiTree.SetDrawnSize` を足し、ノードの描く大きさを置く。描く段・ヒットテスト・a11y の矩形がそれを使い、書き込みは描画とヒットテストの印だけを付ける（問い 1 の (a)）。つまみの子は layout の長さで並ぶ。棒は、範囲が変わった時と溝の長さが変わった時にだけ長さを計算して書く（問い 2 の (i)）（設計書 §13.1「スクロールの組」の「つまみは変形で動かす」、§5.0「描く大きさ」）
+Reason:
+  範囲が変わる歩で `SetStyle` がつまみの割合を書き直し、layout の pass が走っていた。行 B4 の `columnview` の場面では、残りの段が約 2 µs 長い（NativeAOT、`SizeLikeThumb` を空にした版と交互に 3 回ずつ。Issue #1419）。Flutter 3.47.8 は、範囲が変わると描き直すだけで、`paint` の中でつまみの長さを決める（`packages/flutter/lib/src/widgets/scrollbar.dart` 523〜540・653・669 行目、`_setThumbExtent` は 430〜468 行目）。押下の判定もその矩形で行う（790〜818 行目）。WinUI `3f2cbed9`（`dxaml/xcp/dxaml/lib/ScrollBar_Partial.cpp` 1496・1520 行目）と Avalonia 12.1.4（`src/Avalonia.Controls/Primitives/Track.cs` 212〜227・369〜389 行目）は layout で決める。(a) は (b) と同じく layout の pass を 0 回にし、テーマとアプリがつまみを要素で渡す形と、その疑似状態を保つ
+Rejected:
+  - Flutter の形で、棒が自分の描く関数でつまみを描き、`ScrollBarOptions.Thumb` を描く関数の型にする（公開の API が変わり、テーマはつまみを要素と疑似状態で作れない。§13.1 の headless な部品の契約から外れる。問い 1 の (b)）
+  - スタイルの書き込みを残し、つまみの部分木だけを lay out する（受け入れの「範囲が変わるフレームで棒の layout の pass が走らない」を満たさない。問い 1 の (c)）
+  - 描くたびに長さを計算する（Flutter の形。位置だけが動くフレームでも計算し、Core の描く段から部品を呼ぶ口が要る。問い 2 の (ii)）
