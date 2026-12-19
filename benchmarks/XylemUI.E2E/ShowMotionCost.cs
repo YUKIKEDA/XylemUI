@@ -145,6 +145,10 @@ internal static class ShowMotionCost
                 draws[i] = Frame();
             }
 
+            // A background GC that the garbage of the scenes before started, whose mark ends in the counted span, adds up to about
+            // 8 KB to the thread's count (Issue #332, .cursor/rules/bench.mdc): a blocking collection ends it first, untimed.
+            GC.Collect(2, GCCollectionMode.Forced, blocking: true);
+            GC.WaitForPendingFinalizers();
             _counting = true;
             for (int i = 0; i < Counted; i++)
             {
