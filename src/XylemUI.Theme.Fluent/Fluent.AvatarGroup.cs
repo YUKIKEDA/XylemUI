@@ -31,7 +31,7 @@ public static partial class Fluent
     /// is itself the button, with every person in its list. The button opens the list of those people in a flyout
     /// (<see cref="Primitive.OverflowList(Element, Signal{bool}, Func{Element}, OverflowListOptions?)"/>), each an avatar of 24 and
     /// the name, and is named, with a tooltip of the same text, "View N more people" in the window's language. To assistive
-    /// technology the group is a group of the avatars' images and the button.
+    /// technology the group is a group of the avatars' images and the button, and each item of the list is named by its avatar.
     /// </summary>
     /// <param name="people">The people, in the order they are listed.</param>
     /// <param name="options">The settings; <see langword="null"/> for the default ones.</param>
@@ -324,6 +324,9 @@ public static partial class Fluent
         // The list of the people the group does not show (useAvatarGroupPopoverStyles.styles.ts lines 22 to 43, renderAvatarGroupItem.tsx,
         // useAvatarGroupItemStyles.styles.ts lines 30 and 47 to 53): each an avatar of 24 and the name in body1 8 after it, 4 around
         // both; the name is left out for assistive technology, which reads it in the avatar (useAvatarGroupItem.ts lines 95 to 102).
+        // The row, the list's item, is named by its avatar: AccessKit names a node by its label and the nodes that label it only
+        // (accesskit_consumer's node.rs, write_label), and a list item takes the text of its content, which here is left out; WinUI
+        // names an item with no name by its content (ItemAutomationPeer_Partial.cpp lines 578 to 581).
         // The list is the popover's surface: colorNeutralForeground1 on colorNeutralBackground1 in a border of 1 colorTransparentStroke,
         // corners borderRadiusMedium, the key shadow of shadow16, 8 inside, scrolling down past its height.
         private Element List()
@@ -342,6 +345,8 @@ public static partial class Fluent
                 {
                     rows[i] = Elements.Row(avatar).AlignItems(AlignItems.Center);
                 }
+
+                _ = rows[i].LabelledBy(avatar);
             }
 
             Element list = Elements.Column(rows).Overflow(Overflow.Clip, Overflow.Scroll).ScrollBars(ScrollBarOptions());

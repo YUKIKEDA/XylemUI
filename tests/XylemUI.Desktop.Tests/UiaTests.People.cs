@@ -41,8 +41,8 @@ public sealed partial class UiaTests
     /// Expected:
     /// - The Images "Mona Kane 連絡可能 アクティブ", "応答不可", and "Kat Larrson 退席中"; a Group whose elements are the Images "Mona
     ///   Kane", "Alan Turing", "Edsger Dijkstra", and "Barbara Liskov", in order, and the Button "さらに 3 人を表示" collapsed.
-    /// - Once open: the button expanded; a Window named "残りの項目" that holds a List of three ListItems, not selected, each holding
-    ///   the Image of "Kat Larrson", "Ada Lovelace", and "Grace Hopper".
+    /// - Once open: the button expanded; a Window named "残りの項目" that holds a List of three ListItems, not selected, each named
+    ///   by and holding the Image of "Kat Larrson", "Ada Lovelace", and "Grace Hopper".
     /// </remarks>
     [Fact]
     public void People_InJapanese_AreReadByUiaAsNarratorGetsThem()
@@ -111,8 +111,17 @@ public sealed partial class UiaTests
 
                 // A list item is given a selection state whether it can be selected or not (Win32Accessibility, WinUI's
                 // TabViewItemAutomationPeer.cpp lines 20 to 28).
-                const string item = "ListItem  | Selected:False";
-                Assert.Equal([item, "Image Kat Larrson", item, "Image Ada Lovelace", item, "Image Grace Hopper"], items.Take(6));
+                Assert.Equal(
+                    [
+                        "ListItem Kat Larrson | Selected:False",
+                        "Image Kat Larrson",
+                        "ListItem Ada Lovelace | Selected:False",
+                        "Image Ada Lovelace",
+                        "ListItem Grace Hopper | Selected:False",
+                        "Image Grace Hopper",
+                    ],
+                    items.Take(6)
+                );
             }
             finally
             {

@@ -360,7 +360,7 @@ public sealed class FluentAvatarGroupTests
     ///   of the list and the button.
     ///
     /// Expected:
-    /// - A List of three ListItems; the list 238 wide, its first row at (9, 9) inside the padding 8 and the border 1 of
+    /// - A List of three ListItems named by their avatars, "Kat Larrson", "Ada Lovelace", and "Grace Hopper"; the list 238 wide, its first row at (9, 9) inside the padding 8 and the border 1 of
     ///   colorTransparentStroke, corners 4, the key shadow, its parent the ambient shadow; the first row's avatar 24 x 24 at (4, 4),
     ///   named "Kat Larrson", its name "Kat Larrson" at x 36, left out; the dialog named "Overflow"; the button expanded; the
     ///   list's center on the button's x, its bottom at the button's top, within a pixel of the rounding.
@@ -381,7 +381,10 @@ public sealed class FluentAvatarGroupTests
         _ = app.PumpAndSettle();
 
         Element list = Assert.Single(app.FindByRole(SemanticsRole.List));
-        Assert.Equal(3, app.FindByRole(SemanticsRole.ListItem).Count);
+        Assert.Equal(
+            ["Kat Larrson", "Ada Lovelace", "Grace Hopper"],
+            app.FindByRole(SemanticsRole.ListItem).Select(item => app.AccessibilityOf(item).Name)
+        );
         NodeVisual look = Visual(app, list);
         Assert.Equal(238f, app.Tree.GetRect(list.Node).Width);
         Assert.Equal((9f, 9f), (app.Tree.GetRect(First(app, list.Node)).X, app.Tree.GetRect(First(app, list.Node)).Y));
