@@ -10,6 +10,13 @@ internal sealed class CellsHost
     private float[] _measured = [];
     private int _measuredCount;
 
+    // The two windows a range's change takes in turn, so that a change makes no window: the For's computation sees another object
+    // each time and compares by reference (Computed.cs line 170), and neither it (it keeps the last value only, line 173) nor the For
+    // (ForBlock.cs lines 108 to 115 copy the keys, and the rows keep their items, not the window) keeps the window of the change
+    // before the last, which the next change writes again.
+    private object? _window;
+    private object? _otherWindow;
+
     /// <summary>
     /// Initializes a new instance of the <see cref="CellsHost"/> class.
     /// </summary>
@@ -62,7 +69,15 @@ internal sealed class CellsHost
             Columns.Measured();
         }
 
-        return new CellWindow<T>(items, start, end - start);
+        (_window, _otherWindow) = (_otherWindow, _window);
+        if (_window is not CellWindow<T> window)
+        {
+            window = new CellWindow<T>();
+            _window = window;
+        }
+
+        window.Set(items, start, end - start);
+        return window;
     }
 
     /// <summary>
@@ -130,18 +145,29 @@ internal sealed class CellsHost
         }
     }
 
-    // The items of a range of columns, as a For reads them: by index and count.
-    private sealed class CellWindow<T>(IReadOnlyList<T> items, int start, int count) : IReadOnlyList<T>
+    // The items of a range of columns, as a For reads them: by index and count. The host writes it again for a later range.
+    private sealed class CellWindow<T> : IReadOnlyList<T>
     {
-        public int Count => count;
+        private IReadOnlyList<T> _items = [];
+        private int _start;
+        private int _count;
 
-        public T this[int index] => (uint)index < (uint)count ? items[start + index] : throw new ArgumentOutOfRangeException(nameof(index));
+        public int Count => _count;
+
+        public T this[int index] => (uint)index < (uint)_count ? _items[_start + index] : throw new ArgumentOutOfRangeException(nameof(index));
+
+        public void Set(IReadOnlyList<T> items, int start, int count)
+        {
+            _items = items;
+            _start = start;
+            _count = count;
+        }
 
         public IEnumerator<T> GetEnumerator()
         {
-            for (int i = 0; i < count; i++)
+            for (int i = 0; i < _count; i++)
             {
-                yield return items[start + i];
+                yield return _items[_start + i];
             }
         }
 
