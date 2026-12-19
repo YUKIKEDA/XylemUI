@@ -363,18 +363,20 @@ public sealed class DatePickerTests
     }
 
     /// <summary>
-    /// A column's rows are list box items named by their text, the middle one selected, each with its place and the count of one
-    /// cycle of the items; the column shows seven rows.
+    /// A column's rows are list box items named by their text, the middle one selected, each with its place in one cycle of the
+    /// items; the column's node holds the count of one cycle, which assistive technology reads as each row's (design §4.4.1,
+    /// "数は入れ物に"), not the positions the loop repeats; the column shows seven rows.
     /// </summary>
     /// <remarks>
     /// Preconditions:
     /// - A picker of 2000-03-04, open.
     ///
     /// Steps:
-    /// - Read the month column's rows: names, Selected, PositionInSet, SizeOfSet; and its height over a row's length.
+    /// - Read the month column's rows: names, Selected, PositionInSet, SizeOfSet; the SizeOfSet of the column's node in the
+    ///   accessibility tree; and its height over a row's length.
     ///
     /// Expected:
-    /// - 12 rows; only March selected; March at 3 of 12, every row's count 12; 7 rows high.
+    /// - 12 rows; only March selected, at place 3; no row gives a count; the column's node holds 12; 7 rows high.
     /// </remarks>
     /// <returns>A task that completes when the test ends.</returns>
     [UiFact]
@@ -394,7 +396,8 @@ public sealed class DatePickerTests
         float height = scene.App.Tree.Nodes.GetRef(column.Node).Layout.Rect.Height;
 
         Assert.Equal(12, rows.Count);
-        Assert.All(rows, static r => Assert.Equal((SemanticsRole.ListBoxItem, 12), (r.Role, r.SizeOfSet)));
+        Assert.Equal(12, scene.App.AccessibilityOf(column).SizeOfSet);
+        Assert.All(rows, static r => Assert.Equal((SemanticsRole.ListBoxItem, 0), (r.Role, r.SizeOfSet)));
         Assert.Equal(("March", 3), (Assert.Single(selected).Name, selected[0].PositionInSet));
         Assert.Equal(7f, height / extent, 3);
     }
