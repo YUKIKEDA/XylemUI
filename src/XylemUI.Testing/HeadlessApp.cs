@@ -945,9 +945,10 @@ public sealed class HeadlessApp : IAsyncDisposable
     }
 
     /// <summary>
-    /// Returns the center of a node's box in the window's physical pixels: its layout box, moved by the scroll positions of the
-    /// scroll containers it is in, except the container of a pinned child, which stays in place, and by the shift of a row that
-    /// stays at a virtualized list's start, as the frame draws them. Transforms are not applied.
+    /// Returns the center of a node's box in the window's physical pixels: its drawn box (its layout box with the drawn size of
+    /// design §5.0 put on it, as a scroll bar's thumb has), moved by the scroll positions of the scroll containers it is in,
+    /// except the container of a pinned child, which stays in place, and by the shift of a row that stays at a virtualized list's
+    /// start, as the frame draws them. Transforms are not applied.
     /// </summary>
     /// <param name="element">The node.</param>
     /// <returns>The point.</returns>
@@ -960,7 +961,7 @@ public sealed class HeadlessApp : IAsyncDisposable
             throw new ArgumentException("The node is not in this app's tree.", nameof(element));
         }
 
-        Rect rect = tree.Nodes.GetRef(element.Node).Layout.Rect;
+        Rect rect = tree.DrawnRectOf(element.Node);
         var point = new Vector2(rect.X + (rect.Width / 2), rect.Y + (rect.Height / 2)) + tree.StuckShiftOf(element.Node);
         for (NodeHandle parent = tree.Nodes.GetRef(element.Node).Parent; !parent.IsNone; parent = tree.Nodes.GetRef(parent).Parent)
         {
