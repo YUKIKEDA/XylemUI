@@ -669,6 +669,7 @@ public static partial class Primitive
         // A day's cell after a change of its day or its state: its content again, its name and role, and whether it takes the focus.
         private void ShowDay(CalendarCell cell, DateOnly date, CalendarDayState.Flags bits, LocaleData locale, PrimitiveStrings strings)
         {
+            Renew(cell, date);
             (cell.Date, cell.Bits, cell.Locale, cell.Strings, cell.Key) = (date, bits, locale, strings, 0);
             var state = new CalendarDayState(bits);
             Func<DateOnly, CalendarDayState, Element>? day = _options.Day;
@@ -823,6 +824,7 @@ public static partial class Primitive
 
         private void ShowPeriod(CalendarCell cell, DateOnly first, CalendarDayState.Flags bits, LocaleData locale, int key)
         {
+            Renew(cell, first);
             (cell.Date, cell.Bits, cell.Locale, cell.Key) = (first, bits, locale, key);
             CalendarView view = _view;
             var state = new CalendarDayState(bits);
@@ -842,6 +844,18 @@ public static partial class Primitive
             _tree.SetVisibility(cell.Node, Visibility.Visible);
             _tree.SetFocusable(cell.Node, !state.IsOutsideMonth);
             _tree.SetDisabled(cell.Node, state.IsOutsideMonth || state.IsDisabled);
+        }
+
+        // A cell that shows another day or period gets a new node of the accessibility tree, as WinUI's items and Flutter's cells
+        // stand for one date each (CalendarViewGeneratorHost.cpp lines 240 to 253 and 292; calendar_date_picker.dart lines 1150 to
+        // 1153), so that assistive technology does not read the old focused cell's new name before the focus moves on (PR #1456,
+        // the owner's option A; design §4.4.1 and §13.1). A cell whose state or language alone changed keeps its node.
+        private void Renew(CalendarCell cell, DateOnly date)
+        {
+            if (cell.Date != date)
+            {
+                _tree.RenewAccessibility(cell.Node);
+            }
         }
 
         private void HidePeriod(CalendarCell cell)

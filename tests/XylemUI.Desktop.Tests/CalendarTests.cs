@@ -207,6 +207,58 @@ public sealed class CalendarTests
     }
 
     /// <summary>
+    /// A change of the period shown gives each cell that shows another day or period a new node, and the focus the new node of the
+    /// day it moves to: the node the focus leaves goes away and is not renamed, so that the screen reader does not read the old
+    /// focused cell under its new date before the focus moves (PR #1456, the owner's option A; design §4.4.1 and §13.1).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A calendar of one day, 2000-01-15 focused (January 2000), the accessibility tree made and its changes recorded.
+    ///
+    /// Steps:
+    /// - Read the focused node's id; press Page Down; read the changes the frame handed the Platform and the focused node. Press
+    ///   Control and Up (the year view), read the focused node's id, press Page Down, and read them again.
+    ///
+    /// Expected:
+    /// - For each Page Down: the id the focus left is removed and not updated; the focus is on a node of another id, named
+    ///   "15, Tuesday, February 15, 2000" and then "February 2001".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task PageChange_GivesTheCellsOfOtherDaysNewNodes()
+    {
+        Signal<DateOnly?> value = Signal.Create<DateOnly?>(null);
+        await using Scene scene = await Scene.StartAsync(() => Calendar(value));
+        _ = scene.App.Focus(scene.Day(new DateOnly(2000, 1, 15)));
+        _ = scene.App.AccessibilityTree();
+        var bridge = new Recorder();
+        scene.App.Tree.Accessibility.Bridge = bridge;
+
+        (bool Removed, bool Updated, bool NewId, string? Name) PageDown()
+        {
+            AccessibilityNodeId left = scene.App.Tree.Accessibility.FocusNode()!.Id;
+            bridge.Changes.Clear();
+            _ = scene.App.Keyboard.Press(Key.PageDown);
+            _ = scene.App.PumpAndSettle();
+            AccessibilityNode focus = scene.App.Tree.Accessibility.FocusNode()!;
+            return (
+                bridge.Changes.Contains(new AccessibilityChange(left, AccessibilityChangeKind.Removed)),
+                bridge.Changes.Contains(new AccessibilityChange(left, AccessibilityChangeKind.Updated)),
+                focus.Id != left,
+                focus.Name
+            );
+        }
+
+        (bool, bool, bool, string?) month = PageDown();
+        _ = scene.App.Keyboard.Press(Key.Up, KeyModifiers.Control);
+        _ = scene.App.PumpAndSettle();
+        (bool, bool, bool, string?) year = PageDown();
+
+        Assert.Equal((true, false, true, "15, Tuesday, February 15, 2000"), month);
+        Assert.Equal((true, false, true, "February 2001"), year);
+    }
+
+    /// <summary>
     /// A change of the window's language, which renames every cell and head of the grid, is read out once too, by the grid's new
     /// name.
     /// </summary>
@@ -1561,6 +1613,14 @@ public sealed class CalendarTests
     }
 
     // A calendar between two focusable boxes, in a window of the "en" locale.
+    // Records the changes the tree hands the Platform.
+    private sealed class Recorder : IAccessibilityBridge
+    {
+        public List<AccessibilityChange> Changes { get; } = [];
+
+        public void NodesChanged(ReadOnlySpan<AccessibilityChange> changes) => Changes.AddRange(changes);
+    }
+
     private sealed class Scene : IAsyncDisposable
     {
         private Scene(HeadlessApp app, Element before, Element calendar, Element after) =>
