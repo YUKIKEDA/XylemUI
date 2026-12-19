@@ -18,6 +18,8 @@ namespace XylemUI.E2E;
 //   2. A slow drag of 60 to the left from page 500, 10 every 200 ms, and its release, which goes back to the page (release_back).
 //   3. A wheel's notch down and up by turns with Shift held, which turns it across, 300 ms apart, between pages 500 and 501
 //      (wheel_next, wheel_back): the input and the frame it asks for.
+//   4. For comparison, the app's ScrollTo, which does not snap, to page 501 and back to 500 by turns (app_next, app_back): the
+//      write and the frames it asks for. Its pages cost what the moves above make, so that what a page costs is the list's.
 internal static class FlipViewCost
 {
     private const int Pages = 1_000;
@@ -38,6 +40,8 @@ internal static class FlipViewCost
         Back(report, scene);
         scene.Go(500);
         Wheels(report, scene);
+        scene.Go(500);
+        Apps(report, scene);
         return 0;
     }
 
@@ -86,6 +90,22 @@ internal static class FlipViewCost
 
         next.Write(report, "wheel_next");
         back.Write(report, "wheel_back");
+    }
+
+    // The app's ScrollTo to page 501 and back by turns, which does not snap.
+    private static void Apps(Report report, PageScene scene)
+    {
+        var next = new Figures();
+        var back = new Figures();
+        for (int i = -Warm; i < Swipes; i++)
+        {
+            bool forward = (i & 1) == 0;
+            scene.App(forward ? 501 : 500, i >= 0 ? (forward ? next : back) : null);
+            scene.Check(forward ? 501 * Width : 500 * Width);
+        }
+
+        next.Write(report, "app_next");
+        back.Write(report, "app_back");
     }
 
     // The frames of a move: each frame's time and bytes, and the pages made; the frames a move took.
@@ -266,6 +286,17 @@ internal static class FlipViewCost
                     new Vector2(0, amount)
                 )
             );
+            figures?.Input(Stopwatch.GetElapsedTime(start).TotalMicroseconds, GC.GetAllocatedBytesForCurrentThread() - before);
+            Run(figures);
+        }
+
+        // The app's ScrollTo to a page, with the frames it asks for.
+        public void App(int page, Figures? figures)
+        {
+            _time.Advance(TimeSpan.FromMilliseconds(300));
+            long before = GC.GetAllocatedBytesForCurrentThread();
+            long start = Stopwatch.GetTimestamp();
+            _scroll.ScrollTo(new Vector2(page * Width, 0));
             figures?.Input(Stopwatch.GetElapsedTime(start).TotalMicroseconds, GC.GetAllocatedBytesForCurrentThread() - before);
             Run(figures);
         }
