@@ -16,7 +16,8 @@ namespace XylemUI.E2E;
 // scale 1), slide (FadeSlide of (0, 8)), scale (a fade scaled from 0.9), and bysize (FadeSlideBySize of (0, 1)); to measure a build
 // from before PR #1414, which has only the first two, the last two are taken out of a copy. A sample moves the clock by 16 ms, moves the animation list and lays out apart, and then times the
 // frame: what is left of it is the draw stage (the lists of the window and of the popups built). 201 samples after 20 unmeasured;
-// the bytes of 200 such frames (the list's move, the layout pass, and the frame) are counted around them. The bytes of one
+// the bytes of 200 such frames are counted by stage (the list's move, the layout pass, and the frame), with the number of frames
+// that allocated. The bytes of one
 // NodeVisual are counted around 1,000 of them made.
 internal static class ShowMotionCost
 {
@@ -38,9 +39,12 @@ internal static class ShowMotionCost
             foreach ((string name, ShowMotion motion) in Motions())
             {
                 using var scene = new MotionScene(kind, motion);
-                (double draw, long bytes, bool moving) = scene.Time();
+                (double draw, long[] bytes, bool moving) = scene.Time();
                 report.Number($"{kind}_{name}_draw_stage_us_p50", draw);
-                report.Number($"{kind}_{name}_bytes", bytes);
+                report.Number($"{kind}_{name}_tick_bytes", bytes[0]);
+                report.Number($"{kind}_{name}_layout_bytes", bytes[1]);
+                report.Number($"{kind}_{name}_frame_bytes", bytes[2]);
+                report.Number($"{kind}_{name}_allocating_frames", bytes[3]);
                 report.Number($"{kind}_{name}_moving", moving ? 1 : 0);
             }
         }
@@ -84,6 +88,7 @@ internal static class ShowMotionCost
         private readonly Signal<bool> _on = Signal.Create(true);
         private readonly Signal<int> _selected = Signal.Create(0);
         private readonly List<Signal<bool>> _opens = [];
+        private bool _counting;
 
         public MotionScene(string kind, ShowMotion motion)
         {
@@ -121,9 +126,13 @@ internal static class ShowMotionCost
             }
         }
 
-        // The median of the draw stage in microseconds, the bytes of the counted frames, and whether the parts were still moving at
-        // the end.
-        public (double Draw, long Bytes, bool Moving) Time()
+        // The bytes of the counted frames by stage: the list's move, the layout pass, and the frame; and the number of frames that
+        // allocated.
+        public long[] StageBytes { get; } = new long[4];
+
+        // The median of the draw stage in microseconds, the bytes of the counted frames by stage, and whether the parts were still
+        // moving at the end.
+        public (double Draw, long[] Bytes, bool Moving) Time()
         {
             for (int i = 0; i < Warmup; i++)
             {
@@ -136,15 +145,15 @@ internal static class ShowMotionCost
                 draws[i] = Frame();
             }
 
-            long before = GC.GetAllocatedBytesForCurrentThread();
+            _counting = true;
             for (int i = 0; i < Counted; i++)
             {
                 _ = Frame();
             }
 
-            long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
+            _counting = false;
             Array.Sort(draws);
-            return (draws[Samples / 2], bytes, _tree.Animations.Count > 0);
+            return (draws[Samples / 2], StageBytes, _tree.Animations.Count > 0);
         }
 
         public void Dispose()
@@ -207,11 +216,24 @@ internal static class ShowMotionCost
         private double Frame()
         {
             _time.Now += TimeSpan.FromMilliseconds(16);
+            long first = _counting ? GC.GetAllocatedBytesForCurrentThread() : 0;
             _tree.Animations.Tick(_time.Now);
+            long ticked = _counting ? GC.GetAllocatedBytesForCurrentThread() : 0;
             LayoutEngine.RunLayoutPass(_tree);
+            long laidOut = _counting ? GC.GetAllocatedBytesForCurrentThread() : 0;
             long start = Stopwatch.GetTimestamp();
             _frames.RunFrame();
-            return Stopwatch.GetElapsedTime(start).TotalMicroseconds;
+            long end = Stopwatch.GetTimestamp();
+            if (_counting)
+            {
+                long drawn = GC.GetAllocatedBytesForCurrentThread();
+                StageBytes[0] += ticked - first;
+                StageBytes[1] += laidOut - ticked;
+                StageBytes[2] += drawn - laidOut;
+                StageBytes[3] += drawn > first ? 1 : 0;
+            }
+
+            return Stopwatch.GetElapsedTime(start, end).TotalMicroseconds;
         }
     }
 
