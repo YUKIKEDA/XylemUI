@@ -25,6 +25,8 @@
 //                              the line of text out; --hover keeps its boxes still and changes the hover each frame, row V1c;
 //                              --scroll keeps them still in a scroll container and changes its scroll position each frame, row V2;
 //                              --bars puts the Fluent scroll bars that always show on the scroll container or the list, row B10;
+//                              --avatars N draws N Fluent avatars whose ring moves, alternating with the same avatars
+//                              without it every 60 frames, row B11;
 //                              --resizes N presents N frames on the synchronous resize path first, as a resize drag does, row R3;
 //                              --resizes-late N presents N of them after frame 300 while a frame waits for its late start)
 //                              (with --tree the window is the Windows host's and the tree its window core's, on a thread in COM's
@@ -294,6 +296,7 @@ int RunFrames(bool wmSize)
             hover: args.Contains("--hover"),
             scroll: args.Contains("--scroll"),
             bars: args.Contains("--bars"),
+            avatars: Option("--avatars", 0),
             list: Array.IndexOf(args, "--list") is int listAt and >= 0 && listAt + 1 < args.Length ? args[listAt + 1] : string.Empty,
             resizes: resizes,
             resizesLate: resizesLate,
