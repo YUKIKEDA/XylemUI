@@ -1522,6 +1522,22 @@ Rejected（問い 4・5）:
   - 列だけの値を別に持つ（同じ箱に、行と列で別の長さの設定が 2 つできる。問い 4）
   - 見出しは全部の列を作る（100 列の表で見出しだけが全部の列のノードと layout を持つ。問い 5）
 
+Decision（行 B4 の実装の 3 つ目（Core のスナップ）の問い 52〜58。2026-12-19 にオーナーがすべて推奨のとおりに決定。記録は Issue #1095 のコメント https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7857471337 ）:
+  `ScrollSnap` の箱は、スクロールするすべての軸で、間隔の倍数と範囲の端に止まる（問い 58）。ホイールの 1 ノッチはその向きの次の境目へアニメーションなしで跳び（問い 52）、同じ向きのホイールは前のホイールから 200 ms 以内なら動かさずに受け取る（問い 53）。タッチとタッチパッドで離した時は、多くても 1 ページを、§7 の流す条件で向きを決めて、Flutter の既定のばねで動く（問い 54・55）。キーと支援技術の 1 行と 1 ページ、スクロールバーの矢印と溝は次の境目へ跳び、スクロールバーのつまみは離した時に近い方の境目へ跳ぶ。アプリと BringIntoView は揃えない（問い 56）。間隔が null の軸は、見える大きさが変わってもページの番号を保つ（問い 57）。形は §3.4.1「スナップ」にある。
+
+Reason:
+  FlipView のページは、ホイールでもタッチでも 1 枚ずつめくれる。WinUI の FlipView はホイールの 1 回で 1 ページめくり（microsoft-ui-xaml 3f2cbed9 の `dxaml/xcp/dxaml/lib/FlipView_Partial.cpp` 717〜728 行目）、ScrollPresenter はホイールのような impulse の慣性で今の点を飛ばして隣へ進む（`controls/dev/ScrollPresenter/SnapPoint.cpp` 624〜676 行目）。Avalonia 12.1.4 もホイールを向きの次の点へ送る（`src/Avalonia.Controls/Presenters/ScrollContentPresenter.cs` 791・1055〜1056・1078〜1079 行目）。離した時の形は Flutter 3.47.8 の `PageScrollPhysics`（`packages/flutter/lib/src/widgets/page_view.dart` 590〜620 行目）と WinUI の `MandatorySingle`（`controls/dev/CommonStyles/FlipView_themeresources.xaml` 94・297 行目）で、閾値は Core がもう持つ流す条件にそろえ、閾値を 2 つ持たない。
+
+Rejected（問い 52〜58）:
+  - ホイールの量だけ動かしてから近い境目に丸める（Flutter の形。`widgets/scroll_position_with_single_context.dart` 210〜236 行目の `pointerScroll` が `goBallistic(0)` を呼び、`page_view.dart` 590〜598 行目が丸める）（1 ノッチの 100 論理画素は、幅が 200 を超えるページで元のページへ戻り、ホイールでめくれない。問い 52 (B)）
+  - ホイールのたびに次の境目へ動く（Avalonia の形、`ScrollContentPresenter.cs` 791 行目）（ホイールのメッセージで来るタッチパッドのひと払いが、何十ページも飛ぶ。問い 53 (B)）
+  - ホイールの量を溜め、半ページを越えたら動く（比べた中に無い形で、マウスの 1 ノッチが幅の広いページをめくれない。問い 53 (C)）
+  - 慣性の止まる位置に近い境目へ動き、何ページも飛べる（Avalonia の形、`ScrollContentPresenter.cs` 655〜671・699〜731 行目。指を離した時は 693 行目でアニメーションなしで跳ぶ）（FlipView の 1 枚ずつめくる動きにならない。問い 54 (B)）
+  - 閾値を Flutter の許容 $1/(0.05 \cdot s)$ か Avalonia の 800 にする（Core の流す条件と別の閾値ができ、流れる箱とスナップの箱で同じ払いの扱いが変わる。問い 55 (B)・(C)）
+  - ホイールとパンだけを揃える（キーの PageDown（見える大きさの 0.8 倍）とスクロールバーで、境目の途中に止まる。問い 56 (B)）。すべての動きを揃える（WinUI の `ScrollTo` の既定、`controls/dev/ScrollPresenter/ScrollingScrollOptions.h` 22 行目）（アプリの `ScrollTo` と、フォーカスの見せる動きで、頼んだ位置へ行かない。問い 56 (C)）
+  - 見える大きさが変わっても位置を保つ（窓の大きさを変えると、次のスクロールまでページの境目の途中に止まる。Flutter は `_PagePosition.applyViewportDimension`（`page_view.dart` 468〜493 行目）でページを保つ。問い 57 (B)）
+  - 軸ごとに揃えるかを選ぶ（Avalonia の `HorizontalSnapPointsType`・`VerticalSnapPointsType`、`ScrollContentPresenter.cs` 56〜63 行目）（3 巡目の 13 で決めた口 `ScrollSnap(float? interval)` は軸を受けない。問い 58）
+
 ---
 
 ## 編集できる表（行 DG1）
