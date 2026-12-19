@@ -117,7 +117,8 @@
 //                              the keystrokes' accessibility stage in a hidden window's tree; with --a11y-tree, in the tree alone
 //   dragdrop                   a drag over the todo sample's rows: the frame of each move that changes the drop target (row DD1)
 //   hovercard                  a hover card over the todo sample: a move over its anchor and over it, with it open (row B7)
-//   tooltip                    a tooltip over the todo sample: the frame that shows it, and a move with it shown (row P02d2)
+//   tooltip [fluent]           a tooltip over the todo sample: the frame that shows it, with its bytes, and a move with it shown
+//                              (row P02d2); with fluent, Fluent's tooltip on its board under the theme (row B6, TooltipCost.cs)
 //   popup-kinds                1,000 buttons with a standard popup and one that takes no focus of 10 nodes: the frames that open and
 //                              close each, hover and Tab with it open, and Tab, Esc, and F6 into and out of it (row PP1, PopupKindCost.cs)
 //   toast                      1,000 buttons and a toast host: the frames that show and close a toast, by stage, with their bytes,
@@ -387,7 +388,7 @@ return SceneErrors.Finish(
         "readers" => ReaderCost.Run(),
         "menubar" => MenuBarCost.Run(),
         "dragdrop" => DragDropCost.Run(),
-        "tooltip" => TooltipCost.Run(),
+        "tooltip" => TooltipCost.Run(args.Length > 1 && args[1] == "fluent"),
         "hovercard" => HoverCardCost.Run(),
         "popup-kinds" => PopupKindCost.Run(),
         "toast" => ToastCost.Run(),
