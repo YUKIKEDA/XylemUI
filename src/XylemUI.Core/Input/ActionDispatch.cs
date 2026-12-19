@@ -121,16 +121,19 @@ internal sealed class ActionDispatch
     /// Returns whether a dispatch of an action of a type from a node would find a handler: an enabled node of the route has one, in
     /// either phase.
     /// </summary>
+    /// <typeparam name="TAction">The type of the action.</typeparam>
     /// <param name="target">The node the route would start from.</param>
-    /// <param name="type">The type of the action.</param>
     /// <returns>Whether a handler would be called.</returns>
-    public bool IsAvailable(NodeHandle target, Type type)
+    public bool IsAvailable<TAction>(NodeHandle target)
+        where TAction : class, IAction
     {
         if (target.IsNone || !Tree.Nodes.IsAlive(target))
         {
             return false;
         }
 
+        Type type = typeof(TAction);
+        TAction[] none = [];
         for (NodeHandle node = target; !node.IsNone; node = Tree.KeyParent(node))
         {
             if (EnabledInput(node) is not { } input)
@@ -140,7 +143,7 @@ internal sealed class ActionDispatch
 
             foreach (ActionHandlerEntry entry in input.ActionHandlers)
             {
-                if (entry.Handles(type))
+                if (entry.Handles(type, none))
                 {
                     return true;
                 }
@@ -148,7 +151,7 @@ internal sealed class ActionDispatch
         }
 
         // The tree takes an action of its own with no handler; whether it changes anything then is not asked here.
-        return Fallback is not null && type.IsSubclassOf(typeof(CoreAction));
+        return Fallback is not null && type != typeof(CoreAction) && none is CoreAction[];
     }
 
     /// <summary>
@@ -176,7 +179,7 @@ internal sealed class ActionDispatch
 
             foreach (ActionHandlerEntry entry in input.ActionHandlers)
             {
-                if (entry.Handles(type) && entry.CanHandle(action))
+                if (entry.Handles(type, action) && entry.CanHandle(action))
                 {
                     return true;
                 }
@@ -341,7 +344,7 @@ internal sealed class ActionDispatch
 
         foreach (ActionHandlerEntry entry in input.ActionHandlers)
         {
-            if (entry.Phase != phase || !entry.Handles(type))
+            if (entry.Phase != phase || !entry.Handles(type, action))
             {
                 continue;
             }
@@ -432,11 +435,37 @@ internal abstract class ActionHandlerEntry
     public bool Derived { get; }
 
     /// <summary>
-    /// Returns whether the handler is called for an action of a type.
+    /// Returns whether the handler is called for an action.
     /// </summary>
-    /// <param name="type">The type of the action that is dispatched.</param>
+    /// <param name="type">The type of the action, <paramref name="action"/>'s.</param>
+    /// <param name="action">The action that is dispatched.</param>
+    /// <returns>Whether the action's type is the handler's, or derived from it when the handler takes those.</returns>
+    public bool Handles(Type type, IAction action) => ActionType == type || (Derived && IsDerived(action));
+
+    /// <summary>
+    /// Returns whether the handler is called for an action of a type, which no action is at hand to ask with.
+    /// </summary>
+    /// <param name="type">The type of the action.</param>
+    /// <param name="none">An empty array of the type: the cast of an array tells whether its element type derives from another.</param>
     /// <returns>Whether the type is the handler's, or derived from it when the handler takes those.</returns>
-    public bool Handles(Type type) => ActionType == type || (Derived && type.IsSubclassOf(ActionType));
+    public bool Handles(Type type, Array none) => ActionType == type || (Derived && IsDerived(none));
+
+    /// <summary>
+    /// Returns whether an action is of a type derived from <see cref="ActionType"/>, by a cast: <c>Type.IsSubclassOf</c> and
+    /// <c>Type.IsAssignableFrom</c> keep NativeAOT's type loader (<c>S_P_TypeLoader</c>, about 175 KB) in every app that registers
+    /// a handler (Issue #1406).
+    /// </summary>
+    /// <param name="action">The action.</param>
+    /// <returns>Whether the action's type derives from the handler's.</returns>
+    private protected abstract bool IsDerived(IAction action);
+
+    /// <summary>
+    /// Returns whether the element type of an empty array derives from <see cref="ActionType"/>, by a cast of the array, as
+    /// <see cref="IsDerived(IAction)"/> does with an action.
+    /// </summary>
+    /// <param name="none">An empty array of the type.</param>
+    /// <returns>Whether the array's element type derives from the handler's.</returns>
+    private protected abstract bool IsDerived(Array none);
 
     /// <summary>
     /// Gets the phase of the route.
@@ -489,11 +518,19 @@ internal sealed class ActionHandlerEntry<TAction> : ActionHandlerEntry
     /// <param name="derived">Whether the handler is also called for the types derived from the action's.</param>
     /// <param name="can">What answers whether the handler can take an action now; <see langword="null"/> when it always can.</param>
     public ActionHandlerEntry(EventPhase phase, ActionHandler<TAction> handler, ScopeRef scope, bool derived = false, Func<TAction, bool>? can = null)
-        : base(typeof(TAction), phase, handler, scope, derived)
+        : base(typeof(TAction), phase, handler, scope, derived && !typeof(TAction).IsInterface)
     {
+        // An interface has no derived types in Type.IsSubclassOf's sense, which the derived check had: a handler of one takes only
+        // the actions of exactly that type, as before (Issue #1406).
         _handler = handler;
         _can = can;
     }
+
+    /// <inheritdoc/>
+    private protected override bool IsDerived(IAction action) => action is TAction;
+
+    /// <inheritdoc/>
+    private protected override bool IsDerived(Array none) => none is TAction[];
 
     /// <inheritdoc/>
     public override bool CanHandle(IAction action) => _can is null || _can((TAction)action);
