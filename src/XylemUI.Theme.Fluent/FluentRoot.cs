@@ -1,3 +1,5 @@
+using XylemUI.Primitives;
+
 namespace XylemUI.Theme.Fluent;
 
 /// <summary>
@@ -18,8 +20,9 @@ public static class FluentRoot
     /// the app asked for with <see cref="FluentTheme.RequestForWindow"/>, or else the one made from the OS's appearance
     /// (<see cref="SystemAppearance.Current"/>): high contrast with the OS's colors while it is on, else dark or light, with the
     /// OS's accent color and <see cref="Density.Standard"/>. The box takes the theme's background and color of text, and the
-    /// window's surface (<see cref="WindowSurface.Current"/>) is told the background and whether the title bar is dark, each time
-    /// the theme changes.
+    /// window's surface (<see cref="WindowSurface.Current"/>) is told the background, whether the title bar is dark, and the color the
+    /// popups' text starts from, each time the theme changes. Each tooltip in the window shows its content on Fluent's board
+    /// (<see cref="Primitive.TooltipFrame"/>, design §13.1, "Fluent のツールチップ").
     /// </summary>
     /// <param name="root">The function that runs the window's root function; it is called once.</param>
     /// <returns>The box.</returns>
@@ -39,7 +42,9 @@ public static class FluentRoot
         // that finds one: each change of the OS's appearance makes a new theme.
         Computed<FluentTheme> fromSystem = Computed.Create(() => FromSystem(system.Get()));
         Computed<FluentTheme> theme = Computed.Create(() => request.Get() is { } asked ? asked.Get() : fromSystem.Get());
-        return Request.Provide(request, () => FluentTheme.Current.Provide(theme, () => RootBox(root(), theme, surface)));
+        return Request.Provide(request, () =>
+            FluentTheme.Current.Provide(theme, () => Primitive.TooltipFrame.Provide(Fluent.TooltipFrame, () => RootBox(root(), theme, surface)))
+        );
     }
 
     /// <summary>

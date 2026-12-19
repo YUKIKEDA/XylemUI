@@ -190,6 +190,54 @@ public sealed class FluentTooltipTests
     }
 
     /// <summary>
+    /// Under FluentRoot, a tooltip of the primitive and the tooltips the parts make themselves (here the command bar's "More"
+    /// button, as the back button and the tab strip's buttons do) show their content on Fluent's board: FluentRoot provides it under
+    /// <c>Primitive.TooltipFrame</c>, as WinUI's ToolTipService puts content that is not a ToolTip into one
+    /// (ToolTipService_Partial.cpp lines 537 to 571; Issue #1302's answer (a)).
+    /// </summary>
+    /// <remarks>
+    /// Preconditions:
+    /// - A wrapped app of 320 × 160, dark: an anchor of 100 × 32 at (16, 16) with the primitive's tooltip of a bare text "Plain",
+    ///   and a command bar of a button "Cut" and a secondary button "Settings", 60 down the window.
+    ///
+    /// Steps:
+    /// - Rest the mouse on the anchor; read the board's colors and its text; move away and wait 600 ms; rest it on "More" and read
+    ///   the same.
+    ///
+    /// Expected:
+    /// - Both boards are on colorNeutralBackground1 with the text colorNeutralForeground1; their texts "Plain" and "More".
+    /// </remarks>
+    /// <returns>A task that completes when the test ends.</returns>
+    [UiFact]
+    public async Task PrimitiveAndPartsTooltips_UnderFluentRoot_AreOnFluentsBoard()
+    {
+        await using HeadlessApp app = await StartAsync(Dark, () =>
+            Column(
+                    Anchor().Tooltip(static () => Elements.Text("Plain")),
+                    Box().Height(12),
+                    Fluent.CommandBar([new CommandBarButton(() => "Cut", () => { })], [new CommandBarButton(() => "Settings", () => { })])
+                )
+                .AlignItems(AlignItems.FlexStart)
+        );
+        var seen = new List<(Paint? Background, Color? Foreground, string? Text)>();
+        Rest(app);
+        seen.Add(BoardOf(app));
+        app.Pointer.Move(300, 150);
+        app.Pump(600 * Ms);
+        _ = app.PumpAndSettle();
+        Rect more = app.Frames.WindowBox(app.FindByRole(SemanticsRole.Button, "More")[0].Node);
+        app.Pointer.Move((int)(more.X + (more.Width / 2)), (int)(more.Y + (more.Height / 2)));
+        Rest(app);
+        seen.Add(BoardOf(app));
+
+        FluentColors c = DarkTheme.Colors;
+        Assert.Equal(
+            [(c.ColorNeutralBackground1, c.ColorNeutralForeground1, "Plain"), (c.ColorNeutralBackground1, c.ColorNeutralForeground1, "More")],
+            seen
+        );
+    }
+
+    /// <summary>
     /// The text of a popup whose content sets no color starts from the theme's <c>colorNeutralForeground1</c>, which FluentRoot
     /// tells the window (WindowSurface.SetForeground), as Fluent v9's portal takes the provider's class (react-portal,
     /// usePortalMountNode.ts, line 255); a change of the theme draws it in the new color.

@@ -10,10 +10,19 @@ public static partial class Fluent
     private const float TooltipMaxWidth = 240;
 
     /// <summary>
+    /// Gets the frame <see cref="FluentRoot.Wrap"/> provides under <see cref="Primitive.TooltipFrame"/>: Fluent's board around a
+    /// tooltip's content (<see cref="TooltipBoard"/>), in <c>caption1</c>, at most 240 wide, in the theme where the tooltip shows.
+    /// </summary>
+    internal static Func<Element, Element> TooltipFrame { get; } =
+        static content =>
+            TooltipBoard(FluentTheme.UseForControl(), Elements.Box(content).MaxWidth(TooltipMaxWidth), static theme => theme.Typography.Caption1);
+
+    /// <summary>
     /// Shows Fluent's tooltip for the node (design §13.1, "Tooltip"): <see cref="Primitive.Tooltip(Element, Func{Element},
     /// TooltipOptions?)"/> with the content on Fluent's board, in <c>caption1</c>, at most 240 wide (useTooltipStyles.styles.ts lines
     /// 18 to 37), as WinUI's ToolTip and Fluent v9's Tooltip put the app's content on the theme's board. It shows and hides as the
-    /// primitive's does.
+    /// primitive's does. Under <see cref="FluentRoot.Wrap"/>, the primitive's tooltip has the same board; this one has it wherever
+    /// Fluent's theme is provided.
     /// </summary>
     /// <param name="anchor">The node the tooltip is for.</param>
     /// <param name="content">The tooltip's content, made each time it shows.</param>
@@ -25,12 +34,8 @@ public static partial class Fluent
     public static Element Tooltip(Element anchor, Func<Element> content, TooltipOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(content);
-        IReadOnlySignal<FluentTheme> theme = FluentTheme.UseForControl();
-        return Primitive.Tooltip(
-            anchor,
-            () => TooltipBoard(theme, Elements.Box(content()).MaxWidth(TooltipMaxWidth), static current => current.Typography.Caption1),
-            options
-        );
+        _ = FluentTheme.UseForControl();
+        return Primitive.TooltipFrame.Provide(TooltipFrame, () => Primitive.Tooltip(anchor, content, options));
     }
 
     /// <summary>

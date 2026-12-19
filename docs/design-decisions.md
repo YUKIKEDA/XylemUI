@@ -2294,6 +2294,14 @@ Rejected:
   - ポップアップの文字の色を、アンカーの解決した文字の色から引き継ぐ（塗りのボタンのツールチップが白い文字になる。Q1）
   - 板だけを返す `Fluent.TooltipFrame` を公開し、アプリが Primitives の `Tooltip` に渡す（呼ぶたびに 2 つを組み合わせる手間が残る）、または拡張の `x.FluentTooltip`（拡張の `Tooltip` は Primitives の名前とぶつかり、別の名前は WinUI と Fluent v9 の名前から外れる）（Q2）
   - Fluent v9 の `inverted` の見た目を `TooltipAppearance` で持つ（WinUI の ToolTip には無い。Q3）
+
+Decision（Primitives が作るツールチップの板。2026-12-19 にオーナーが (a) に決定。記録は [Issue #1302 のコメント 7863042019](https://github.com/YUKIKEDA/XylemUI/issues/1302#issuecomment-7863042019)）:
+  Primitives に `Primitive.TooltipFrame`（中身を包む関数の Context、既定は null）を足し、`Tooltip` は呼んだ所の値で中身を包む。`FluentRoot.Wrap` が Fluent の板を配る。戻るボタン・コマンドバーの「その他」・タブの帯の閉じるボタンとスクロールのボタンのツールチップも、同じ PR で板に載る（設計書 §13.1「Tooltip・Select・メニューのアクセスキー」の「テーマの見た目」）。
+Reason:
+  Primitives には、板の無い文字で自分のツールチップを作る所が 4 つあり（`PageStack.cs` 115 行目、`CommandBar.cs` 367 行目、`TabStrip.cs` 838・893 行目）、Theme.Fluent からは包めない。WinUI は、ToolTip でない中身をいつもテーマの ToolTip で包む（`dxaml/xcp/dxaml/lib/ToolTipService_Partial.cpp` 537〜571 行目の `ConvertToToolTip`）。
+Rejected:
+  - 部品ごとの options に、ツールチップの中身の口を足す（口が 4 つ増え、アプリが Primitives の `Tooltip` で作るツールチップには効かない。(b)）
+  - この PR では扱わず、行に分ける（症状の元の戻るボタンが直らず、半分の修正になる。(c)）
 ---
 
 ## タッチとペン
