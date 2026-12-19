@@ -719,20 +719,20 @@ internal sealed partial class WindowFrames
     }
 
     /// <summary>
-    /// Returns a node's border box in the window's logical pixels, as the frame draws it: its position in each parent, the scroll
-    /// positions of the scroll containers above it, and the transforms of its own and its ancestors' looks, up to its render root. A
-    /// transformed box is the rectangle around its corners.
+    /// Returns a node's border box in the window's logical pixels, as the frame draws it (its drawn size included, row R14):
+    /// its position in each parent, the scroll positions of the scroll containers above it, and the transforms of its own and
+    /// its ancestors' looks, up to its render root. A transformed box is the rectangle around its corners.
     /// </summary>
     /// <param name="node">A live node.</param>
     /// <returns>The box.</returns>
     internal Rect WindowBox(NodeHandle node)
     {
-        Rect rect = _tree.Nodes.GetRef(node).Layout.Rect;
+        Rect rect = _tree.DrawnRectOf(node);
         Span<Vector2> corners = [new(0, 0), new(rect.Width, 0), new(0, rect.Height), new(rect.Width, rect.Height)];
         for (NodeHandle at = node; !at.IsNone; at = _tree.Nodes.GetRef(at).Parent)
         {
             ref UiNode n = ref _tree.Nodes.GetRef(at);
-            Rect box = n.Layout.Rect;
+            Rect box = _tree.DrawnRectOf(at);
             var origin = new Vector2(box.X, box.Y) + _tree.StuckShiftOf(at);
             Matrix3x2? transform = n.Visual?.Transform;
             var center = new Vector2(box.X + (box.Width * 0.5f), box.Y + (box.Height * 0.5f));
@@ -827,6 +827,14 @@ internal sealed partial class WindowFrames
         int pushed = 0;
         if (visual is not null)
         {
+            // A drawn size gives the node's own box another width or height from the same top left (design §5.0, "The drawn size",
+            // row R14): its look, hit region, draw function, transform, cut-out, and content clip take it, and its children keep
+            // their places from its top left.
+            if (visual.DrawnSize is { } drawn)
+            {
+                box = drawn.Apply(box);
+            }
+
             PseudoStyles? styles = visual.States;
             if (styles is not null)
             {

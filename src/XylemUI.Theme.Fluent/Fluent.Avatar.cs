@@ -33,6 +33,13 @@ public static partial class Fluent
     {
         ArgumentNullException.ThrowIfNull(options);
         CheckAvatar(options);
+        return AvatarCore(options, cornerless: false);
+    }
+
+    // An avatar whose settings are checked; a cornerless one, a slice of a pie avatar group, has square corners of 0 whatever its
+    // shape (useAvatarGroupItemStyles.styles.ts line 41).
+    private static Element AvatarCore(AvatarOptions options, bool cornerless)
+    {
         IReadOnlySignal<FluentTheme> theme = FluentTheme.UseForControl();
         IReadOnlySignal<PrimitiveStrings> strings = PrimitiveStrings.Use();
         IReadOnlySignal<Locale> locale = Localization.Locale.Use();
@@ -56,7 +63,7 @@ public static partial class Fluent
             {
                 FluentTheme current = theme.Get();
                 _ = slot.Border(current.Sizes.StrokeWidths.StrokeWidthThin, current.Colors.ColorTransparentStroke)
-                    .CornerRadius(AvatarRadius(size, options.Shape, current.Radii));
+                    .CornerRadius(cornerless ? 0 : AvatarRadius(size, options.Shape, current.Radii));
             });
             return slot;
         }
@@ -92,7 +99,8 @@ public static partial class Fluent
         AvatarActiveAppearance appearance = options.ActiveAppearance;
         bool ringed = activity is not null && appearance is AvatarActiveAppearance.Ring or AvatarActiveAppearance.RingShadow;
         bool shadowed = activity is not null && appearance is AvatarActiveAppearance.Shadow or AvatarActiveAppearance.RingShadow;
-        AvatarHalo? halo = activity is not null && (ringed || shadowed) ? new AvatarHalo(theme, options, activity, ringed, shadowed) : null;
+        AvatarHalo? halo =
+            activity is not null && (ringed || shadowed) ? new AvatarHalo(theme, options, activity, ringed, shadowed, cornerless) : null;
 
         // The badge's gap is cut out of the face and the ring (lines 91 to 110 and 139 to 141), not of the badge: they go in a box of
         // their own with the cut.
@@ -150,7 +158,7 @@ public static partial class Fluent
         {
             FluentTheme current = theme.Get();
             FluentColors c = current.Colors;
-            float radius = AvatarRadius(size, options.Shape, current.Radii);
+            float radius = cornerless ? 0 : AvatarRadius(size, options.Shape, current.Radii);
             (Color background, Color foreground, _) = AvatarColors(c, ColorOf(options));
             FluentTextStyle text = AvatarText(size, current.Typography);
             _ = face.Background(background)
@@ -387,15 +395,16 @@ public static partial class Fluent
         };
 
     /// <summary>
-    /// Returns the color an avatar's settings resolve to, <see cref="AvatarColor.Colorful"/> to the named color its text chooses
+    /// Returns the color an avatar's settings resolve to: none given to <see cref="AvatarColor.Neutral"/>, and
+    /// <see cref="AvatarColor.Colorful"/> to the named color its text chooses
     /// (<c>useAvatar.tsx</c> lines 31 to 35).
     /// </summary>
     /// <param name="options">The settings.</param>
     /// <returns>The color, never <see cref="AvatarColor.Colorful"/>.</returns>
     internal static AvatarColor ColorOf(AvatarOptions options) =>
-        options.Color == AvatarColor.Colorful
+        (options.Color ?? AvatarColor.Neutral) == AvatarColor.Colorful
             ? AvatarColor.DarkRed + AvatarInitials.ColorIndex(options.IdForColor ?? options.Name ?? string.Empty)
-            : options.Color;
+            : options.Color ?? AvatarColor.Neutral;
 
     // A badge with no name: the glyph on its background (usePresenceBadgeStyles.styles.ts lines 22 to 42), following the presence.
     private static Element PresenceBadgeOf(
