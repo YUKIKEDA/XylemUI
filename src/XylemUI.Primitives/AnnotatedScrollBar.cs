@@ -434,13 +434,14 @@ public static partial class Primitive
             Hover();
         }
 
-        // A press ended: a touch leaves the bar with its finger (WinUI's AnnotatedScrollBar.cpp lines 812 to 819).
+        // A press ended: a touch leaves the bar with its finger (WinUI's AnnotatedScrollBar.cpp lines 812 to 819), and its leaving
+        // ends a refusal as a mouse's does (Left).
         private void Released(in PointerEvent e)
         {
             _hoverAt = e.LocalPosition;
             if (e.PointerType == PointerType.Touch)
             {
-                _hovering = false;
+                (_hovering, _refused) = (false, false);
             }
 
             Hover();
