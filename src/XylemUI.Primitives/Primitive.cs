@@ -371,6 +371,11 @@ internal static class Roles
     public static AccessibilityInfo ColumnHeader { get; } = new() { Role = SemanticsRole.ColumnHeader };
 
     /// <summary>
+    /// Gets a cell of a table whose column is not known.
+    /// </summary>
+    public static AccessibilityInfo Cell { get; } = new() { Role = SemanticsRole.Cell };
+
+    /// <summary>
     /// Gets the head of a row of a grid, such as the number of a calendar's week.
     /// </summary>
     public static AccessibilityInfo RowHeader { get; } = new() { Role = SemanticsRole.RowHeader };

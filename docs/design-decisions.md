@@ -3503,3 +3503,15 @@ Reason:
 Rejected:
   - 描く箱を読むのを、描く・ヒットテスト・a11y の矩形だけにし、変換の中心と 2 つの切り抜きは layout の箱のままにする（中心で拡大するつまみや角丸で切るつまみが、描く長さと違う箱で崩れる。(f)）
   - 長さの軸だけを渡す口 `SetDrawnLength(axis, length)` と、外す口 `ClearDrawnSize` に分ける。両方の軸を必ず渡し、外すのは別の口にする（後者は、横の太さが layout で変わるたびに棒が書き直す。どちらも軸ごとの「置かない」を表す慣習から外れる。(g)）
+
+## 表の列の幅をキーボードで変える（行 B4 の実装の 7）
+
+Decision（実装の 7 つ目の問い 10・12。2026-12-19 にオーナーが推奨の案を選んで決定。https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7861582584 と https://github.com/YUKIKEDA/XylemUI/issues/1095#issuecomment-7861616183 ）:
+  表の見出しは、列のメニューの「列の幅を変更」のモードに加えて、Alt+左右で列の幅を `KeyboardStep` ずつ変える。Alt+Shift+左右と、モードの中の Shift+左右は `KeyboardStep` の 4 倍で変える（設計書 §13.1「表」）。
+
+Reason:
+  2 巡目の 6 を決めた時、設計書は「比べた 4 つはどれもキーボードで幅を変えられない」と書いた。WinUI の TableView（microsoft-ui-xaml `3f2cbed9`）は、見出しの Alt+左右で幅を変える（`TableView_Keyboard.cpp` 224・257 行目）ので、この文は誤りだった。メニューだけでは、幅を 1 歩変えるのにメニューを開いて項目を選び、モードに入る手間が要る。WinUI の 4 倍の歩幅は `ResizeGripper.cpp` 20 行目の定数である。
+
+Rejected:
+  - 列のメニューのモードだけで幅を変える（2 巡目の 6 の形。上流の WinUI にある近道を持たない。問い 10）
+  - Shift の版を置かない（広い列を変えるのに、同じキーを何度も押すことになる。WinUI は 4 倍の版を持つ。問い 12）
