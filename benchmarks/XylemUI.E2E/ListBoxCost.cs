@@ -395,7 +395,10 @@ internal static class ListBoxCost
     {
         scene.Key(Key.Home, KeyModifiers.None);
         scene.Settle();
-        scene.Press(310, 10);
+
+        // In the room beside the rows, left of the list's scroll bar (PR #1377), which lies over the room's right 12 and shows
+        // under the pointer: a press on it would drag the thumb, not start the band.
+        scene.Press(302, 10);
         scene.Move(150, 200);
         scene.Settle();
         var moves = new Tally(Steps);
