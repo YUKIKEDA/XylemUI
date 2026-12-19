@@ -87,15 +87,41 @@ public static partial class Primitive
         ArgumentNullException.ThrowIfNull(isOpen);
         ArgumentNullException.ThrowIfNull(content);
         DrawerOptions drawer = options ?? new DrawerOptions();
+        return ThemedDrawer(isOpen, content, () => drawer);
+    }
+
+    /// <summary>
+    /// Makes a drawer whose options are read each time it opens (<see cref="Drawer(Signal{bool}, Func{Element}, DrawerOptions?)"/>):
+    /// a theme's drawer, whose backdrop follows the theme at the time it opens (design §13.1, "Theme").
+    /// </summary>
+    /// <param name="isOpen">Whether the drawer is open.</param>
+    /// <param name="content">The drawer's content.</param>
+    /// <param name="options">Gives the drawer's options: read when the drawer is made and each time it opens. Its edge is read
+    /// when it is made.</param>
+    /// <returns>A node of no size, out of its parent's flow, which the drawer's popup belongs to.</returns>
+    internal static Element ThemedDrawer(Signal<bool> isOpen, Func<Element> content, Func<DrawerOptions> options)
+    {
         Element anchor = ModalAnchor();
-        var dialog = new DialogOptions
-        {
-            DismissOnBackdropPress = drawer.DismissOnBackdropPress,
-            Backdrop = drawer.Backdrop,
-            Motion = drawer.Motion,
-            BackdropMotion = drawer.BackdropMotion,
-        };
-        _ = OpenDialog(anchor.Tree!, anchor.Node, isOpen, content, dialog, ofWindow: false, drawer.Side);
+        DrawerSide side = options().Side;
+        _ = OpenDialog(
+            anchor.Tree!,
+            anchor.Node,
+            isOpen,
+            content,
+            () =>
+            {
+                DrawerOptions drawer = options();
+                return new DialogOptions
+                {
+                    DismissOnBackdropPress = drawer.DismissOnBackdropPress,
+                    Backdrop = drawer.Backdrop,
+                    Motion = drawer.Motion,
+                    BackdropMotion = drawer.BackdropMotion,
+                };
+            },
+            ofWindow: false,
+            side
+        );
         return anchor;
     }
 }

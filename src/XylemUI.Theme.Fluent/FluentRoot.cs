@@ -1,3 +1,5 @@
+using XylemUI.Primitives;
+
 namespace XylemUI.Theme.Fluent;
 
 /// <summary>
@@ -11,6 +13,9 @@ public static class FluentRoot
     /// wrapper provides a signal of its own, which holds <see langword="null"/> while the app asks for none.
     /// </summary>
     internal static Context<Signal<IReadOnlySignal<FluentTheme>?>> Request { get; } = new();
+
+    // The window's client area, the root box's laid-out size.
+    private static Context<IReadOnlySignal<Size>> Size { get; } = new();
 
     /// <summary>
     /// Wraps a window's root function (design §13.2, "FluentRoot.Wrap がすること"): provides the window's theme under
@@ -39,8 +44,23 @@ public static class FluentRoot
         // that finds one: each change of the OS's appearance makes a new theme.
         Computed<FluentTheme> fromSystem = Computed.Create(() => FromSystem(system.Get()));
         Computed<FluentTheme> theme = Computed.Create(() => request.Get() is { } asked ? asked.Get() : fromSystem.Get());
-        return Request.Provide(request, () => FluentTheme.Current.Provide(theme, () => RootBox(root(), theme, surface)));
+
+        // The root box's laid-out size is the window's client area: a dialog's button row reads it to stack its buttons in a narrow
+        // window. The Fluent dialog presenter is provided for the awaited dialogs (design §13.1, "Theme").
+        var size = new LayoutSizeState();
+        var presenter = new FluentDialogPresenter(theme, size.Size);
+        return Request.Provide(request, () =>
+            FluentTheme.Current.Provide(theme, () =>
+                Size.Provide(size.Size, () => DialogPresenter.Current.Provide(presenter, () => RootBox(root(), theme, surface, size)))
+            )
+        );
     }
+
+    /// <summary>
+    /// Returns the window's size where a wrapped root provides it (the root box's laid-out size).
+    /// </summary>
+    /// <returns>The size; <see langword="null"/> outside a wrapped root.</returns>
+    internal static IReadOnlySignal<Size>? WindowSize() => Size.TryUse(out IReadOnlySignal<Size>? size) ? size : null;
 
     /// <summary>
     /// Returns whether a color reads as dark, by the negation of <c>IsColorLight</c> in Microsoft's "Support Dark and Light themes
@@ -66,9 +86,9 @@ public static class FluentRoot
 
     // The box that fills the window, and its one effect, which follows the theme as a part does (design §13.2, "根の箱" and "題名の
     // 棒"). The background and the color of text are those of Fluent's provider (useFluentProviderStyles.styles.ts lines 15 and 16).
-    private static Element RootBox(Element content, Computed<FluentTheme> theme, WindowSurface surface)
+    private static Element RootBox(Element content, Computed<FluentTheme> theme, WindowSurface surface, LayoutSizeState size)
     {
-        Element box = Elements.Box(content).WidthFraction(1).HeightFraction(1);
+        Element box = Elements.Box(content).WidthFraction(1).HeightFraction(1).LayoutSize(size);
         _ = Effect.Create(() =>
         {
             FluentTheme value = theme.Get();

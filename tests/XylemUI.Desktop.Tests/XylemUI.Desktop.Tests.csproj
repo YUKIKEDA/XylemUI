@@ -19,6 +19,9 @@
     <ProjectReference Include="..\..\samples\Selection\Selection.csproj" />
     <ProjectReference Include="..\..\samples\Status\Status.csproj" />
     <ProjectReference Include="..\..\samples\Containers\Containers.csproj" />
+    <ProjectReference Include="..\..\samples\Commands\Commands.csproj" />
+    <ProjectReference Include="..\..\samples\Columns\Columns.csproj" />
+    <ProjectReference Include="..\..\samples\Navigation\Navigation.csproj" />
     <ProjectReference Include="..\..\samples\PageStack\PageStack.csproj" />
     <ProjectReference Include="..\..\samples\People\People.csproj" />
     <!-- The app tests run headless, as [UiFact] tests (design §12, row P02a). -->

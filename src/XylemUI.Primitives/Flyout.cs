@@ -166,6 +166,31 @@ public static partial class Primitive
         PopconfirmOptions? options = null
     )
     {
+        return ThemedPopconfirm(anchor, isOpen, content, buttons, onChoose, options, static (above, row) => Column(above, row));
+    }
+
+    /// <summary>
+    /// Makes a popconfirm (<see cref="Popconfirm"/>) whose content and button row a theme puts together: the theme's surface around
+    /// them.
+    /// </summary>
+    /// <param name="anchor">The node the popconfirm is placed against.</param>
+    /// <param name="isOpen">Whether it is open.</param>
+    /// <param name="content">The content above the buttons.</param>
+    /// <param name="buttons">The buttons.</param>
+    /// <param name="onChoose">What choosing runs.</param>
+    /// <param name="options">The placement and the motion.</param>
+    /// <param name="compose">Puts the content and the button row together, each time it opens.</param>
+    /// <returns>The same node, for the next call of the chain.</returns>
+    internal static Element ThemedPopconfirm(
+        Element anchor,
+        Signal<bool> isOpen,
+        Func<Element> content,
+        IReadOnlyList<DialogButton<bool>> buttons,
+        Action<bool> onChoose,
+        PopconfirmOptions? options,
+        Func<Element, Element, Element> compose
+    )
+    {
         ArgumentNullException.ThrowIfNull(isOpen);
         ArgumentNullException.ThrowIfNull(content);
         ArgumentNullException.ThrowIfNull(buttons);
@@ -184,7 +209,7 @@ public static partial class Primitive
             {
                 DialogPresenter presenter = DialogPresenter.Current.Use();
                 Element above = content();
-                return Column(above, DialogButtons(buttons, choice.Choose, new DialogButtonsOptions { Button = presenter.Button }));
+                return compose(above, DialogButtons(buttons, choice.Choose, new DialogButtonsOptions { Button = presenter.Button }));
             },
             popconfirm.Placement,
             popconfirm.Motion
